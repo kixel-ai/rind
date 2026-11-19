@@ -39,7 +39,7 @@ pub(crate) fn bignum_add(z: &mut [u64], x: &[u64], y: &[u64]) -> u64 {
 pub(crate) fn bignum_bitsize(x: &[u64]) -> usize {
     let mut bits = 0;
     for (i, w) in x.iter().enumerate() {
-        let here = i as u64 * 64 + word_bits(*w);
+        let here = (i as u64 * 64).wrapping_add(word_bits(*w));
         bits = select(nonzero(*w), here, bits);
     }
     bits as usize
@@ -130,7 +130,7 @@ pub(crate) fn bignum_copy_row_from_table(
 pub(crate) fn bignum_ctz(x: &[u64]) -> usize {
     let mut zeros = 64 * x.len() as u64;
     for (i, w) in x.iter().enumerate().rev() {
-        let here = i as u64 * 64 + word_ctz(*w);
+        let here = (i as u64 * 64).wrapping_add(word_ctz(*w));
         zeros = select(nonzero(*w), here, zeros);
     }
     zeros as usize
