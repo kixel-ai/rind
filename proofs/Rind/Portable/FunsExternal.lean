@@ -31,8 +31,9 @@ opaque low.generic.sha1.sha1_compress_blocks
   : Array Std.U32 5#usize → Slice Std.U8 → Result (Array Std.U32 5#usize)
 
 /-- `low::ct::opaque_u64`, the value barrier `low::ct::opaque` runs: an empty
-inline assembly block that hands the compiler back its operand unseen, so the
-value itself, as `core.hint.black_box` is. -/
+inline assembly block, or `core::hint::black_box` where rind has none, that
+hides its operand from the compiler and returns it unchanged, so the identity
+here. -/
 def low.ct.opaque_u64 (x : Std.U64) : Result Std.U64 :=
   ok x
 
