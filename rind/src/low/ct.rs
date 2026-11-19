@@ -140,7 +140,10 @@ pub(crate) trait Opaque: Copy {
 
 cfg_if::cfg_if! {
     // An empty `asm!` hides a register's value at no cost, where inline
-    // assembly is stable; `black_box` hides it too, but through memory.
+    // assembly is stable: the value stays in the register it is tied to, so
+    // the compiler can neither see it nor move it anywhere a branch could
+    // rebuild it. `black_box` is only a best-effort hint, and works through
+    // memory.
     if #[cfg(all(
         not(miri),
         any(
@@ -152,6 +155,7 @@ cfg_if::cfg_if! {
             target_arch = "riscv64",
             target_arch = "loongarch64",
             target_arch = "s390x",
+            rind_asm_powerpc,
         )
     ))] {
         #[inline(always)]
@@ -183,8 +187,8 @@ cfg_if::cfg_if! {
             (u64::from(opaque_u32((v >> 32) as u32)) << 32) | u64::from(opaque_u32(v as u32))
         }
     } else {
-        // PowerPC's and WebAssembly's inline assembly is unstable, and Miri
-        // runs none.
+        // WebAssembly's inline assembly is unstable, as PowerPC's is before
+        // Rust 1.95 (build.rs), and Miri runs none.
         #[inline(always)]
         fn opaque_u32(v: u32) -> u32 {
             core::hint::black_box(v)
@@ -219,54 +223,61 @@ impl Opaque for usize {
     }
 }
 
-/// `x + y`, wrapping. This and [`wrapping_sub`] and [`wrapping_mul`] are for
-/// arithmetic proven never to overflow, such as fiat-crypto's: a debug
-/// build's overflow check would branch on each secret result.
-#[inline(always)]
-pub(crate) fn wrapping_add<T: Wrapping>(x: T, y: T) -> T {
-    x.add(y)
-}
+// fiat-crypto's arithmetic, which only armv7 and the portable backend run.
+#[cfg(any(rind_backend = "arm", rind_backend = "portable", test))]
+pub(crate) use wrapping::{wrapping_add, wrapping_mul, wrapping_sub};
 
-/// `x - y`, wrapping.
-#[inline(always)]
-pub(crate) fn wrapping_sub<T: Wrapping>(x: T, y: T) -> T {
-    x.sub(y)
-}
+#[cfg(any(rind_backend = "arm", rind_backend = "portable", test))]
+mod wrapping {
+    /// `x + y`, wrapping. This and [`wrapping_sub`] and [`wrapping_mul`] are for
+    /// arithmetic proven never to overflow, such as fiat-crypto's: a debug
+    /// build's overflow check would branch on each secret result.
+    #[inline(always)]
+    pub(crate) fn wrapping_add<T: Wrapping>(x: T, y: T) -> T {
+        x.add(y)
+    }
 
-/// `x * y`, wrapping.
-#[inline(always)]
-pub(crate) fn wrapping_mul<T: Wrapping>(x: T, y: T) -> T {
-    x.mul(y)
-}
+    /// `x - y`, wrapping.
+    #[inline(always)]
+    pub(crate) fn wrapping_sub<T: Wrapping>(x: T, y: T) -> T {
+        x.sub(y)
+    }
 
-/// An integer with wrapping arithmetic. A free function over it, unlike a
-/// method, takes an untyped literal operand, as fiat-crypto's `(0x2 * x)`.
-pub(crate) trait Wrapping: Copy {
-    /// `self + y`, wrapping.
-    fn add(self, y: Self) -> Self;
-    /// `self - y`, wrapping.
-    fn sub(self, y: Self) -> Self;
-    /// `self * y`, wrapping.
-    fn mul(self, y: Self) -> Self;
-}
+    /// `x * y`, wrapping.
+    #[inline(always)]
+    pub(crate) fn wrapping_mul<T: Wrapping>(x: T, y: T) -> T {
+        x.mul(y)
+    }
 
-macro_rules! wrapping {
-    ($($t:ty),*) => {$(
-        impl Wrapping for $t {
-            #[inline(always)]
-            fn add(self, y: Self) -> Self {
-                self.wrapping_add(y)
+    /// An integer with wrapping arithmetic. A free function over it, unlike a
+    /// method, takes an untyped literal operand, as fiat-crypto's `(0x2 * x)`.
+    pub(crate) trait Wrapping: Copy {
+        /// `self + y`, wrapping.
+        fn add(self, y: Self) -> Self;
+        /// `self - y`, wrapping.
+        fn sub(self, y: Self) -> Self;
+        /// `self * y`, wrapping.
+        fn mul(self, y: Self) -> Self;
+    }
+
+    macro_rules! wrapping {
+        ($($t:ty),*) => {$(
+            impl Wrapping for $t {
+                #[inline(always)]
+                fn add(self, y: Self) -> Self {
+                    self.wrapping_add(y)
+                }
+                #[inline(always)]
+                fn sub(self, y: Self) -> Self {
+                    self.wrapping_sub(y)
+                }
+                #[inline(always)]
+                fn mul(self, y: Self) -> Self {
+                    self.wrapping_mul(y)
+                }
             }
-            #[inline(always)]
-            fn sub(self, y: Self) -> Self {
-                self.wrapping_sub(y)
-            }
-            #[inline(always)]
-            fn mul(self, y: Self) -> Self {
-                self.wrapping_mul(y)
-            }
-        }
-    )*};
-}
+        )*};
+    }
 
-wrapping!(u8, u16, u32, u64, u128, i8, i16, i32, i64, i128);
+    wrapping!(u8, u16, u32, u64, u128, i8, i16, i32, i64, i128);
+}

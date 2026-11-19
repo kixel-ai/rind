@@ -60,9 +60,8 @@ impl Poly1305 {
         full_reduce(&mut self.h);
 
         // add s with carry
-        let prev = self.h[0];
-        self.h[0] = self.h[0].wrapping_add(self.s[0]);
-        let carry = ct::opaque((self.h[0] < prev) as u64);
+        let (h0, carry) = add_carry(self.h[0], self.s[0], 0);
+        self.h[0] = h0;
         self.h[1] = self.h[1].wrapping_add(self.s[1]).wrapping_add(carry);
 
         let mut r = [0u8; 16];
@@ -181,21 +180,35 @@ fn mul(h: &mut [u64; 3], r: &[u64; 2]) {
 }
 
 fn full_reduce(h: &mut [u64; 3]) {
-    // Each borrow is hidden before it is used, so the compiler cannot turn
-    // the subtraction or mask it feeds into a branch on it.
-    let (g0, carry0) = h[0].overflowing_sub(0u64.wrapping_sub(5));
-    let (g1, carry1a) = h[1].overflowing_sub(ct::opaque(carry0 as u64));
-    let (g1, carry1b) = g1.overflowing_sub(0u64.wrapping_sub(1));
-    let borrow1 = ct::opaque(carry1a as u64).wrapping_add(ct::opaque(carry1b as u64));
-    let (g2, carry2a) = h[2].overflowing_sub(borrow1);
-    let (_, carry2b) = g2.overflowing_sub(3);
+    // h - p, with each borrow a word from the top bits, so the compiler sees
+    // no comparison to turn into a branch.
+    let (g0, borrow) = sub_borrow(h[0], 0u64.wrapping_sub(5), 0);
+    let (g1, borrow) = sub_borrow(h[1], u64::MAX, borrow);
+    let (_, negative) = sub_borrow(h[2], 3, borrow);
 
-    let negative = ct::opaque(carry2a as u64) | ct::opaque(carry2b as u64);
     let positive_mask = ct::opaque(negative.wrapping_sub(1));
     let negative_mask = !positive_mask;
     h[0] = (h[0] & negative_mask) | (g0 & positive_mask);
     h[1] = (h[1] & negative_mask) | (g1 & positive_mask);
     // `finish` reads only the low 128 bits, so `h[2]` is left as it is.
+}
+
+/// `x + y + carry`, where `carry` is 0 or 1, and its carry out, from the top
+/// bits of the operands and the sum (Hacker's Delight 2-13), hidden: an
+/// `overflowing_add` flag or a compare is a branch where the target has no
+/// conditional move.
+#[inline(always)]
+fn add_carry(x: u64, y: u64, carry: u64) -> (u64, u64) {
+    let sum = x.wrapping_add(y).wrapping_add(carry);
+    (sum, ct::opaque(((x & y) | ((x | y) & !sum)) >> 63))
+}
+
+/// `x - y - borrow`, where `borrow` is 0 or 1, and its borrow out, as
+/// `add_carry` computes its carry.
+#[inline(always)]
+fn sub_borrow(x: u64, y: u64, borrow: u64) -> (u64, u64) {
+    let diff = x.wrapping_sub(y).wrapping_sub(borrow);
+    (diff, ct::opaque(((!x & y) | (!(x ^ y) & diff)) >> 63))
 }
 
 #[cfg(test)]

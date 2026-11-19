@@ -26,6 +26,10 @@
 //! call. `--cfg rind_limb="32"` forces 32-bit limbs on a 64-bit target, so
 //! CI checks both widths on x86_64; like `rind_portable`, it is for testing.
 //!
+//! It sets `rind_asm_powerpc` on PowerPC where the compiler takes inline
+//! assembly there, which stable Rust does from 1.95, so `low::ct::opaque`
+//! can hide a value in its register rather than through memory.
+//!
 //! And it sets `rind_std` where the target has an operating system and
 //! `std`, the only places rind may use `std`: every target but those for
 //! bare metal (`target_os = "none"`), UEFI, and Linux without a libc, such
@@ -41,6 +45,7 @@ fn main() {
 
     println!(r#"cargo::rustc-check-cfg=cfg(rind_limb, values("32", "64"))"#);
     println!("cargo::rustc-check-cfg=cfg(rind_std)");
+    println!("cargo::rustc-check-cfg=cfg(rind_asm_powerpc)");
 
     let os = env::var("CARGO_CFG_TARGET_OS").expect("cargo sets the target os");
     let libc = env::var("CARGO_CFG_TARGET_ENV").is_ok_and(|e| !e.is_empty());
@@ -49,6 +54,10 @@ fn main() {
     }
 
     let arch = env::var("CARGO_CFG_TARGET_ARCH").expect("cargo sets the target arch");
+    if matches!(arch.as_str(), "powerpc" | "powerpc64") && rustc_minor() >= 95 {
+        println!("cargo::rustc-cfg=rind_asm_powerpc");
+    }
+
     let little = env::var("CARGO_CFG_TARGET_ENDIAN").is_ok_and(|e| e == "little");
     let forced = env::var_os("CARGO_CFG_RIND_PORTABLE").is_some();
     let enabled = |feature: &str| {
@@ -70,6 +79,21 @@ fn main() {
         let limb = if wide { 64 } else { 32 };
         println!(r#"cargo::rustc-cfg=rind_limb="{limb}""#);
     }
+}
+
+/// The compiler's minor version, as 95 for `rustc 1.95.0`.
+fn rustc_minor() -> u32 {
+    let rustc = env::var_os("RUSTC").expect("cargo sets the compiler");
+    let out = std::process::Command::new(rustc)
+        .arg("--version")
+        .output()
+        .expect("the compiler runs");
+    let version = String::from_utf8(out.stdout).expect("the version is UTF-8");
+    version
+        .split(['.', ' '])
+        .nth(2)
+        .and_then(|minor| minor.parse().ok())
+        .unwrap_or_else(|| panic!("unrecognised compiler version {version:?}"))
 }
 
 /// Whether the 32-bit ARM target's triple names ARMv7 or later, as in
