@@ -218,3 +218,55 @@ impl Opaque for usize {
         opaque_u64(self as u64) as Self
     }
 }
+
+/// `x + y`, wrapping. This and [`wrapping_sub`] and [`wrapping_mul`] are for
+/// arithmetic proven never to overflow, such as fiat-crypto's: a debug
+/// build's overflow check would branch on each secret result.
+#[inline(always)]
+pub(crate) fn wrapping_add<T: Wrapping>(x: T, y: T) -> T {
+    x.add(y)
+}
+
+/// `x - y`, wrapping.
+#[inline(always)]
+pub(crate) fn wrapping_sub<T: Wrapping>(x: T, y: T) -> T {
+    x.sub(y)
+}
+
+/// `x * y`, wrapping.
+#[inline(always)]
+pub(crate) fn wrapping_mul<T: Wrapping>(x: T, y: T) -> T {
+    x.mul(y)
+}
+
+/// An integer with wrapping arithmetic. A free function over it, unlike a
+/// method, takes an untyped literal operand, as fiat-crypto's `(0x2 * x)`.
+pub(crate) trait Wrapping: Copy {
+    /// `self + y`, wrapping.
+    fn add(self, y: Self) -> Self;
+    /// `self - y`, wrapping.
+    fn sub(self, y: Self) -> Self;
+    /// `self * y`, wrapping.
+    fn mul(self, y: Self) -> Self;
+}
+
+macro_rules! wrapping {
+    ($($t:ty),*) => {$(
+        impl Wrapping for $t {
+            #[inline(always)]
+            fn add(self, y: Self) -> Self {
+                self.wrapping_add(y)
+            }
+            #[inline(always)]
+            fn sub(self, y: Self) -> Self {
+                self.wrapping_sub(y)
+            }
+            #[inline(always)]
+            fn mul(self, y: Self) -> Self {
+                self.wrapping_mul(y)
+            }
+        }
+    )*};
+}
+
+wrapping!(u8, u16, u32, u64, u128, i8, i16, i32, i64, i128);

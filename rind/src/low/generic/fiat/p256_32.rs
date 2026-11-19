@@ -24,7 +24,7 @@
 #![allow(unused_parens)]
 #![allow(non_camel_case_types)]
 
-use crate::low::ct::opaque;
+use crate::low::ct::{opaque, wrapping_add, wrapping_mul, wrapping_sub};
 
 /// Since `Index` and `IndexMut` aren't callable in `const` contexts yet, this helper type helps unify
 /// arrays and user-defined array-wrapper types into a single type which can be indexed in `const`
@@ -143,7 +143,7 @@ impl<'a, 'b> IndexConst<&'a mut &'b mut fiat_p256_non_montgomery_domain_field_el
 ///   out2: [0x0 ~> 0x1]
 #[inline]
 pub fn fiat_p256_addcarryx_u32(out1: &mut u32, out2: &mut fiat_p256_u1, arg1: fiat_p256_u1, arg2: u32, arg3: u32) {
-  let x1: u64 = (((arg1 as u64) + (arg2 as u64)) + (arg3 as u64));
+  let x1: u64 = wrapping_add(wrapping_add((arg1 as u64), (arg2 as u64)), (arg3 as u64));
   let x2: u32 = ((x1 & (0xffffffff as u64)) as u32);
   let x3: fiat_p256_u1 = ((x1 >> 32) as fiat_p256_u1);
   *out1 = x2;
@@ -165,11 +165,11 @@ pub fn fiat_p256_addcarryx_u32(out1: &mut u32, out2: &mut fiat_p256_u1, arg1: fi
 ///   out2: [0x0 ~> 0x1]
 #[inline]
 pub fn fiat_p256_subborrowx_u32(out1: &mut u32, out2: &mut fiat_p256_u1, arg1: fiat_p256_u1, arg2: u32, arg3: u32) {
-  let x1: i64 = (((arg2 as i64) - (arg1 as i64)) - (arg3 as i64));
+  let x1: i64 = wrapping_sub(wrapping_sub((arg2 as i64), (arg1 as i64)), (arg3 as i64));
   let x2: fiat_p256_i1 = ((x1 >> 32) as fiat_p256_i1);
   let x3: u32 = ((x1 & (0xffffffff as i64)) as u32);
   *out1 = x3;
-  *out2 = (((0x0 as fiat_p256_i2) - (x2 as fiat_p256_i2)) as fiat_p256_u1);
+  *out2 = (wrapping_sub((0x0 as fiat_p256_i2), (x2 as fiat_p256_i2)) as fiat_p256_u1);
 }
 
 /// The function fiat_p256_mulx_u32 is a multiplication, returning the full double-width result.
@@ -186,7 +186,7 @@ pub fn fiat_p256_subborrowx_u32(out1: &mut u32, out2: &mut fiat_p256_u1, arg1: f
 ///   out2: [0x0 ~> 0xffffffff]
 #[inline]
 pub fn fiat_p256_mulx_u32(out1: &mut u32, out2: &mut u32, arg1: u32, arg2: u32) {
-  let x1: u64 = ((arg1 as u64) * (arg2 as u64));
+  let x1: u64 = wrapping_mul((arg1 as u64), (arg2 as u64));
   let x2: u32 = ((x1 & (0xffffffff as u64)) as u32);
   let x3: u32 = ((x1 >> 32) as u32);
   *out1 = x2;
@@ -207,7 +207,7 @@ pub fn fiat_p256_mulx_u32(out1: &mut u32, out2: &mut u32, arg1: u32, arg2: u32) 
 #[inline]
 pub fn fiat_p256_cmovznz_u32(out1: &mut u32, arg1: fiat_p256_u1, arg2: u32, arg3: u32) {
   let x1: fiat_p256_u1 = (!(!arg1));
-  let x2: u32 = ((((((0x0 as fiat_p256_i2) - (x1 as fiat_p256_i2)) as fiat_p256_i1) as i64) & (0xffffffff as i64)) as u32);
+  let x2: u32 = ((((wrapping_sub((0x0 as fiat_p256_i2), (x1 as fiat_p256_i2)) as fiat_p256_i1) as i64) & (0xffffffff as i64)) as u32);
   let x3: u32 = ((opaque(x2) & arg3) | (opaque((!x2)) & arg2));
   *out1 = x3;
 }
@@ -276,7 +276,7 @@ pub fn fiat_p256_mul(mut out1: &mut fiat_p256_montgomery_domain_field_element, a
   let mut x37: u32 = 0;
   let mut x38: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x37, &mut x38, x36, x12, x9);
-  let x39: u32 = ((x38 as u32) + x10);
+  let x39: u32 = wrapping_add((x38 as u32), x10);
   let mut x40: u32 = 0;
   let mut x41: u32 = 0;
   fiat_p256_mulx_u32(&mut x40, &mut x41, x23, 0xffffffff);
@@ -295,7 +295,7 @@ pub fn fiat_p256_mul(mut out1: &mut fiat_p256_montgomery_domain_field_element, a
   let mut x50: u32 = 0;
   let mut x51: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x50, &mut x51, x49, x45, x42);
-  let x52: u32 = ((x51 as u32) + x43);
+  let x52: u32 = wrapping_add((x51 as u32), x43);
   let mut x53: u32 = 0;
   let mut x54: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x53, &mut x54, 0x0, x23, x46);
@@ -368,7 +368,7 @@ pub fn fiat_p256_mul(mut out1: &mut fiat_p256_montgomery_domain_field_element, a
   let mut x99: u32 = 0;
   let mut x100: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x99, &mut x100, x98, x74, x71);
-  let x101: u32 = ((x100 as u32) + x72);
+  let x101: u32 = wrapping_add((x100 as u32), x72);
   let mut x102: u32 = 0;
   let mut x103: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x102, &mut x103, 0x0, x55, x85);
@@ -414,7 +414,7 @@ pub fn fiat_p256_mul(mut out1: &mut fiat_p256_montgomery_domain_field_element, a
   let mut x130: u32 = 0;
   let mut x131: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x130, &mut x131, x129, x125, x122);
-  let x132: u32 = ((x131 as u32) + x123);
+  let x132: u32 = wrapping_add((x131 as u32), x123);
   let mut x133: u32 = 0;
   let mut x134: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x133, &mut x134, 0x0, x102, x126);
@@ -442,7 +442,7 @@ pub fn fiat_p256_mul(mut out1: &mut fiat_p256_montgomery_domain_field_element, a
   let mut x149: u32 = 0;
   let mut x150: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x149, &mut x150, x148, x118, x121);
-  let x151: u32 = ((x150 as u32) + (x119 as u32));
+  let x151: u32 = wrapping_add((x150 as u32), (x119 as u32));
   let mut x152: u32 = 0;
   let mut x153: u32 = 0;
   fiat_p256_mulx_u32(&mut x152, &mut x153, x2, (*IndexConst(arg2).index(7)));
@@ -488,7 +488,7 @@ pub fn fiat_p256_mul(mut out1: &mut fiat_p256_montgomery_domain_field_element, a
   let mut x180: u32 = 0;
   let mut x181: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x180, &mut x181, x179, x155, x152);
-  let x182: u32 = ((x181 as u32) + x153);
+  let x182: u32 = wrapping_add((x181 as u32), x153);
   let mut x183: u32 = 0;
   let mut x184: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x183, &mut x184, 0x0, x135, x166);
@@ -534,7 +534,7 @@ pub fn fiat_p256_mul(mut out1: &mut fiat_p256_montgomery_domain_field_element, a
   let mut x211: u32 = 0;
   let mut x212: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x211, &mut x212, x210, x206, x203);
-  let x213: u32 = ((x212 as u32) + x204);
+  let x213: u32 = wrapping_add((x212 as u32), x204);
   let mut x214: u32 = 0;
   let mut x215: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x214, &mut x215, 0x0, x183, x207);
@@ -562,7 +562,7 @@ pub fn fiat_p256_mul(mut out1: &mut fiat_p256_montgomery_domain_field_element, a
   let mut x230: u32 = 0;
   let mut x231: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x230, &mut x231, x229, x199, x202);
-  let x232: u32 = ((x231 as u32) + (x200 as u32));
+  let x232: u32 = wrapping_add((x231 as u32), (x200 as u32));
   let mut x233: u32 = 0;
   let mut x234: u32 = 0;
   fiat_p256_mulx_u32(&mut x233, &mut x234, x3, (*IndexConst(arg2).index(7)));
@@ -608,7 +608,7 @@ pub fn fiat_p256_mul(mut out1: &mut fiat_p256_montgomery_domain_field_element, a
   let mut x261: u32 = 0;
   let mut x262: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x261, &mut x262, x260, x236, x233);
-  let x263: u32 = ((x262 as u32) + x234);
+  let x263: u32 = wrapping_add((x262 as u32), x234);
   let mut x264: u32 = 0;
   let mut x265: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x264, &mut x265, 0x0, x216, x247);
@@ -654,7 +654,7 @@ pub fn fiat_p256_mul(mut out1: &mut fiat_p256_montgomery_domain_field_element, a
   let mut x292: u32 = 0;
   let mut x293: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x292, &mut x293, x291, x287, x284);
-  let x294: u32 = ((x293 as u32) + x285);
+  let x294: u32 = wrapping_add((x293 as u32), x285);
   let mut x295: u32 = 0;
   let mut x296: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x295, &mut x296, 0x0, x264, x288);
@@ -682,7 +682,7 @@ pub fn fiat_p256_mul(mut out1: &mut fiat_p256_montgomery_domain_field_element, a
   let mut x311: u32 = 0;
   let mut x312: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x311, &mut x312, x310, x280, x283);
-  let x313: u32 = ((x312 as u32) + (x281 as u32));
+  let x313: u32 = wrapping_add((x312 as u32), (x281 as u32));
   let mut x314: u32 = 0;
   let mut x315: u32 = 0;
   fiat_p256_mulx_u32(&mut x314, &mut x315, x4, (*IndexConst(arg2).index(7)));
@@ -728,7 +728,7 @@ pub fn fiat_p256_mul(mut out1: &mut fiat_p256_montgomery_domain_field_element, a
   let mut x342: u32 = 0;
   let mut x343: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x342, &mut x343, x341, x317, x314);
-  let x344: u32 = ((x343 as u32) + x315);
+  let x344: u32 = wrapping_add((x343 as u32), x315);
   let mut x345: u32 = 0;
   let mut x346: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x345, &mut x346, 0x0, x297, x328);
@@ -774,7 +774,7 @@ pub fn fiat_p256_mul(mut out1: &mut fiat_p256_montgomery_domain_field_element, a
   let mut x373: u32 = 0;
   let mut x374: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x373, &mut x374, x372, x368, x365);
-  let x375: u32 = ((x374 as u32) + x366);
+  let x375: u32 = wrapping_add((x374 as u32), x366);
   let mut x376: u32 = 0;
   let mut x377: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x376, &mut x377, 0x0, x345, x369);
@@ -802,7 +802,7 @@ pub fn fiat_p256_mul(mut out1: &mut fiat_p256_montgomery_domain_field_element, a
   let mut x392: u32 = 0;
   let mut x393: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x392, &mut x393, x391, x361, x364);
-  let x394: u32 = ((x393 as u32) + (x362 as u32));
+  let x394: u32 = wrapping_add((x393 as u32), (x362 as u32));
   let mut x395: u32 = 0;
   let mut x396: u32 = 0;
   fiat_p256_mulx_u32(&mut x395, &mut x396, x5, (*IndexConst(arg2).index(7)));
@@ -848,7 +848,7 @@ pub fn fiat_p256_mul(mut out1: &mut fiat_p256_montgomery_domain_field_element, a
   let mut x423: u32 = 0;
   let mut x424: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x423, &mut x424, x422, x398, x395);
-  let x425: u32 = ((x424 as u32) + x396);
+  let x425: u32 = wrapping_add((x424 as u32), x396);
   let mut x426: u32 = 0;
   let mut x427: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x426, &mut x427, 0x0, x378, x409);
@@ -894,7 +894,7 @@ pub fn fiat_p256_mul(mut out1: &mut fiat_p256_montgomery_domain_field_element, a
   let mut x454: u32 = 0;
   let mut x455: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x454, &mut x455, x453, x449, x446);
-  let x456: u32 = ((x455 as u32) + x447);
+  let x456: u32 = wrapping_add((x455 as u32), x447);
   let mut x457: u32 = 0;
   let mut x458: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x457, &mut x458, 0x0, x426, x450);
@@ -922,7 +922,7 @@ pub fn fiat_p256_mul(mut out1: &mut fiat_p256_montgomery_domain_field_element, a
   let mut x473: u32 = 0;
   let mut x474: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x473, &mut x474, x472, x442, x445);
-  let x475: u32 = ((x474 as u32) + (x443 as u32));
+  let x475: u32 = wrapping_add((x474 as u32), (x443 as u32));
   let mut x476: u32 = 0;
   let mut x477: u32 = 0;
   fiat_p256_mulx_u32(&mut x476, &mut x477, x6, (*IndexConst(arg2).index(7)));
@@ -968,7 +968,7 @@ pub fn fiat_p256_mul(mut out1: &mut fiat_p256_montgomery_domain_field_element, a
   let mut x504: u32 = 0;
   let mut x505: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x504, &mut x505, x503, x479, x476);
-  let x506: u32 = ((x505 as u32) + x477);
+  let x506: u32 = wrapping_add((x505 as u32), x477);
   let mut x507: u32 = 0;
   let mut x508: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x507, &mut x508, 0x0, x459, x490);
@@ -1014,7 +1014,7 @@ pub fn fiat_p256_mul(mut out1: &mut fiat_p256_montgomery_domain_field_element, a
   let mut x535: u32 = 0;
   let mut x536: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x535, &mut x536, x534, x530, x527);
-  let x537: u32 = ((x536 as u32) + x528);
+  let x537: u32 = wrapping_add((x536 as u32), x528);
   let mut x538: u32 = 0;
   let mut x539: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x538, &mut x539, 0x0, x507, x531);
@@ -1042,7 +1042,7 @@ pub fn fiat_p256_mul(mut out1: &mut fiat_p256_montgomery_domain_field_element, a
   let mut x554: u32 = 0;
   let mut x555: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x554, &mut x555, x553, x523, x526);
-  let x556: u32 = ((x555 as u32) + (x524 as u32));
+  let x556: u32 = wrapping_add((x555 as u32), (x524 as u32));
   let mut x557: u32 = 0;
   let mut x558: u32 = 0;
   fiat_p256_mulx_u32(&mut x557, &mut x558, x7, (*IndexConst(arg2).index(7)));
@@ -1088,7 +1088,7 @@ pub fn fiat_p256_mul(mut out1: &mut fiat_p256_montgomery_domain_field_element, a
   let mut x585: u32 = 0;
   let mut x586: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x585, &mut x586, x584, x560, x557);
-  let x587: u32 = ((x586 as u32) + x558);
+  let x587: u32 = wrapping_add((x586 as u32), x558);
   let mut x588: u32 = 0;
   let mut x589: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x588, &mut x589, 0x0, x540, x571);
@@ -1134,7 +1134,7 @@ pub fn fiat_p256_mul(mut out1: &mut fiat_p256_montgomery_domain_field_element, a
   let mut x616: u32 = 0;
   let mut x617: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x616, &mut x617, x615, x611, x608);
-  let x618: u32 = ((x617 as u32) + x609);
+  let x618: u32 = wrapping_add((x617 as u32), x609);
   let mut x619: u32 = 0;
   let mut x620: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x619, &mut x620, 0x0, x588, x612);
@@ -1162,7 +1162,7 @@ pub fn fiat_p256_mul(mut out1: &mut fiat_p256_montgomery_domain_field_element, a
   let mut x635: u32 = 0;
   let mut x636: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x635, &mut x636, x634, x604, x607);
-  let x637: u32 = ((x636 as u32) + (x605 as u32));
+  let x637: u32 = wrapping_add((x636 as u32), (x605 as u32));
   let mut x638: u32 = 0;
   let mut x639: fiat_p256_u1 = 0;
   fiat_p256_subborrowx_u32(&mut x638, &mut x639, 0x0, x621, 0xffffffff);
@@ -1279,7 +1279,7 @@ pub fn fiat_p256_square(mut out1: &mut fiat_p256_montgomery_domain_field_element
   let mut x37: u32 = 0;
   let mut x38: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x37, &mut x38, x36, x12, x9);
-  let x39: u32 = ((x38 as u32) + x10);
+  let x39: u32 = wrapping_add((x38 as u32), x10);
   let mut x40: u32 = 0;
   let mut x41: u32 = 0;
   fiat_p256_mulx_u32(&mut x40, &mut x41, x23, 0xffffffff);
@@ -1298,7 +1298,7 @@ pub fn fiat_p256_square(mut out1: &mut fiat_p256_montgomery_domain_field_element
   let mut x50: u32 = 0;
   let mut x51: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x50, &mut x51, x49, x45, x42);
-  let x52: u32 = ((x51 as u32) + x43);
+  let x52: u32 = wrapping_add((x51 as u32), x43);
   let mut x53: u32 = 0;
   let mut x54: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x53, &mut x54, 0x0, x23, x46);
@@ -1371,7 +1371,7 @@ pub fn fiat_p256_square(mut out1: &mut fiat_p256_montgomery_domain_field_element
   let mut x99: u32 = 0;
   let mut x100: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x99, &mut x100, x98, x74, x71);
-  let x101: u32 = ((x100 as u32) + x72);
+  let x101: u32 = wrapping_add((x100 as u32), x72);
   let mut x102: u32 = 0;
   let mut x103: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x102, &mut x103, 0x0, x55, x85);
@@ -1417,7 +1417,7 @@ pub fn fiat_p256_square(mut out1: &mut fiat_p256_montgomery_domain_field_element
   let mut x130: u32 = 0;
   let mut x131: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x130, &mut x131, x129, x125, x122);
-  let x132: u32 = ((x131 as u32) + x123);
+  let x132: u32 = wrapping_add((x131 as u32), x123);
   let mut x133: u32 = 0;
   let mut x134: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x133, &mut x134, 0x0, x102, x126);
@@ -1445,7 +1445,7 @@ pub fn fiat_p256_square(mut out1: &mut fiat_p256_montgomery_domain_field_element
   let mut x149: u32 = 0;
   let mut x150: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x149, &mut x150, x148, x118, x121);
-  let x151: u32 = ((x150 as u32) + (x119 as u32));
+  let x151: u32 = wrapping_add((x150 as u32), (x119 as u32));
   let mut x152: u32 = 0;
   let mut x153: u32 = 0;
   fiat_p256_mulx_u32(&mut x152, &mut x153, x2, (*IndexConst(arg1).index(7)));
@@ -1491,7 +1491,7 @@ pub fn fiat_p256_square(mut out1: &mut fiat_p256_montgomery_domain_field_element
   let mut x180: u32 = 0;
   let mut x181: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x180, &mut x181, x179, x155, x152);
-  let x182: u32 = ((x181 as u32) + x153);
+  let x182: u32 = wrapping_add((x181 as u32), x153);
   let mut x183: u32 = 0;
   let mut x184: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x183, &mut x184, 0x0, x135, x166);
@@ -1537,7 +1537,7 @@ pub fn fiat_p256_square(mut out1: &mut fiat_p256_montgomery_domain_field_element
   let mut x211: u32 = 0;
   let mut x212: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x211, &mut x212, x210, x206, x203);
-  let x213: u32 = ((x212 as u32) + x204);
+  let x213: u32 = wrapping_add((x212 as u32), x204);
   let mut x214: u32 = 0;
   let mut x215: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x214, &mut x215, 0x0, x183, x207);
@@ -1565,7 +1565,7 @@ pub fn fiat_p256_square(mut out1: &mut fiat_p256_montgomery_domain_field_element
   let mut x230: u32 = 0;
   let mut x231: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x230, &mut x231, x229, x199, x202);
-  let x232: u32 = ((x231 as u32) + (x200 as u32));
+  let x232: u32 = wrapping_add((x231 as u32), (x200 as u32));
   let mut x233: u32 = 0;
   let mut x234: u32 = 0;
   fiat_p256_mulx_u32(&mut x233, &mut x234, x3, (*IndexConst(arg1).index(7)));
@@ -1611,7 +1611,7 @@ pub fn fiat_p256_square(mut out1: &mut fiat_p256_montgomery_domain_field_element
   let mut x261: u32 = 0;
   let mut x262: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x261, &mut x262, x260, x236, x233);
-  let x263: u32 = ((x262 as u32) + x234);
+  let x263: u32 = wrapping_add((x262 as u32), x234);
   let mut x264: u32 = 0;
   let mut x265: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x264, &mut x265, 0x0, x216, x247);
@@ -1657,7 +1657,7 @@ pub fn fiat_p256_square(mut out1: &mut fiat_p256_montgomery_domain_field_element
   let mut x292: u32 = 0;
   let mut x293: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x292, &mut x293, x291, x287, x284);
-  let x294: u32 = ((x293 as u32) + x285);
+  let x294: u32 = wrapping_add((x293 as u32), x285);
   let mut x295: u32 = 0;
   let mut x296: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x295, &mut x296, 0x0, x264, x288);
@@ -1685,7 +1685,7 @@ pub fn fiat_p256_square(mut out1: &mut fiat_p256_montgomery_domain_field_element
   let mut x311: u32 = 0;
   let mut x312: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x311, &mut x312, x310, x280, x283);
-  let x313: u32 = ((x312 as u32) + (x281 as u32));
+  let x313: u32 = wrapping_add((x312 as u32), (x281 as u32));
   let mut x314: u32 = 0;
   let mut x315: u32 = 0;
   fiat_p256_mulx_u32(&mut x314, &mut x315, x4, (*IndexConst(arg1).index(7)));
@@ -1731,7 +1731,7 @@ pub fn fiat_p256_square(mut out1: &mut fiat_p256_montgomery_domain_field_element
   let mut x342: u32 = 0;
   let mut x343: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x342, &mut x343, x341, x317, x314);
-  let x344: u32 = ((x343 as u32) + x315);
+  let x344: u32 = wrapping_add((x343 as u32), x315);
   let mut x345: u32 = 0;
   let mut x346: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x345, &mut x346, 0x0, x297, x328);
@@ -1777,7 +1777,7 @@ pub fn fiat_p256_square(mut out1: &mut fiat_p256_montgomery_domain_field_element
   let mut x373: u32 = 0;
   let mut x374: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x373, &mut x374, x372, x368, x365);
-  let x375: u32 = ((x374 as u32) + x366);
+  let x375: u32 = wrapping_add((x374 as u32), x366);
   let mut x376: u32 = 0;
   let mut x377: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x376, &mut x377, 0x0, x345, x369);
@@ -1805,7 +1805,7 @@ pub fn fiat_p256_square(mut out1: &mut fiat_p256_montgomery_domain_field_element
   let mut x392: u32 = 0;
   let mut x393: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x392, &mut x393, x391, x361, x364);
-  let x394: u32 = ((x393 as u32) + (x362 as u32));
+  let x394: u32 = wrapping_add((x393 as u32), (x362 as u32));
   let mut x395: u32 = 0;
   let mut x396: u32 = 0;
   fiat_p256_mulx_u32(&mut x395, &mut x396, x5, (*IndexConst(arg1).index(7)));
@@ -1851,7 +1851,7 @@ pub fn fiat_p256_square(mut out1: &mut fiat_p256_montgomery_domain_field_element
   let mut x423: u32 = 0;
   let mut x424: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x423, &mut x424, x422, x398, x395);
-  let x425: u32 = ((x424 as u32) + x396);
+  let x425: u32 = wrapping_add((x424 as u32), x396);
   let mut x426: u32 = 0;
   let mut x427: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x426, &mut x427, 0x0, x378, x409);
@@ -1897,7 +1897,7 @@ pub fn fiat_p256_square(mut out1: &mut fiat_p256_montgomery_domain_field_element
   let mut x454: u32 = 0;
   let mut x455: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x454, &mut x455, x453, x449, x446);
-  let x456: u32 = ((x455 as u32) + x447);
+  let x456: u32 = wrapping_add((x455 as u32), x447);
   let mut x457: u32 = 0;
   let mut x458: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x457, &mut x458, 0x0, x426, x450);
@@ -1925,7 +1925,7 @@ pub fn fiat_p256_square(mut out1: &mut fiat_p256_montgomery_domain_field_element
   let mut x473: u32 = 0;
   let mut x474: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x473, &mut x474, x472, x442, x445);
-  let x475: u32 = ((x474 as u32) + (x443 as u32));
+  let x475: u32 = wrapping_add((x474 as u32), (x443 as u32));
   let mut x476: u32 = 0;
   let mut x477: u32 = 0;
   fiat_p256_mulx_u32(&mut x476, &mut x477, x6, (*IndexConst(arg1).index(7)));
@@ -1971,7 +1971,7 @@ pub fn fiat_p256_square(mut out1: &mut fiat_p256_montgomery_domain_field_element
   let mut x504: u32 = 0;
   let mut x505: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x504, &mut x505, x503, x479, x476);
-  let x506: u32 = ((x505 as u32) + x477);
+  let x506: u32 = wrapping_add((x505 as u32), x477);
   let mut x507: u32 = 0;
   let mut x508: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x507, &mut x508, 0x0, x459, x490);
@@ -2017,7 +2017,7 @@ pub fn fiat_p256_square(mut out1: &mut fiat_p256_montgomery_domain_field_element
   let mut x535: u32 = 0;
   let mut x536: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x535, &mut x536, x534, x530, x527);
-  let x537: u32 = ((x536 as u32) + x528);
+  let x537: u32 = wrapping_add((x536 as u32), x528);
   let mut x538: u32 = 0;
   let mut x539: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x538, &mut x539, 0x0, x507, x531);
@@ -2045,7 +2045,7 @@ pub fn fiat_p256_square(mut out1: &mut fiat_p256_montgomery_domain_field_element
   let mut x554: u32 = 0;
   let mut x555: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x554, &mut x555, x553, x523, x526);
-  let x556: u32 = ((x555 as u32) + (x524 as u32));
+  let x556: u32 = wrapping_add((x555 as u32), (x524 as u32));
   let mut x557: u32 = 0;
   let mut x558: u32 = 0;
   fiat_p256_mulx_u32(&mut x557, &mut x558, x7, (*IndexConst(arg1).index(7)));
@@ -2091,7 +2091,7 @@ pub fn fiat_p256_square(mut out1: &mut fiat_p256_montgomery_domain_field_element
   let mut x585: u32 = 0;
   let mut x586: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x585, &mut x586, x584, x560, x557);
-  let x587: u32 = ((x586 as u32) + x558);
+  let x587: u32 = wrapping_add((x586 as u32), x558);
   let mut x588: u32 = 0;
   let mut x589: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x588, &mut x589, 0x0, x540, x571);
@@ -2137,7 +2137,7 @@ pub fn fiat_p256_square(mut out1: &mut fiat_p256_montgomery_domain_field_element
   let mut x616: u32 = 0;
   let mut x617: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x616, &mut x617, x615, x611, x608);
-  let x618: u32 = ((x617 as u32) + x609);
+  let x618: u32 = wrapping_add((x617 as u32), x609);
   let mut x619: u32 = 0;
   let mut x620: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x619, &mut x620, 0x0, x588, x612);
@@ -2165,7 +2165,7 @@ pub fn fiat_p256_square(mut out1: &mut fiat_p256_montgomery_domain_field_element
   let mut x635: u32 = 0;
   let mut x636: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x635, &mut x636, x634, x604, x607);
-  let x637: u32 = ((x636 as u32) + (x605 as u32));
+  let x637: u32 = wrapping_add((x636 as u32), (x605 as u32));
   let mut x638: u32 = 0;
   let mut x639: fiat_p256_u1 = 0;
   fiat_p256_subborrowx_u32(&mut x638, &mut x639, 0x0, x621, 0xffffffff);
@@ -2488,7 +2488,7 @@ pub fn fiat_p256_from_montgomery(mut out1: &mut fiat_p256_non_montgomery_domain_
   fiat_p256_addcarryx_u32(&mut x18, &mut x19, x17, (0x0 as u32), x12);
   let mut x20: u32 = 0;
   let mut x21: fiat_p256_u1 = 0;
-  fiat_p256_addcarryx_u32(&mut x20, &mut x21, x19, (0x0 as u32), ((x13 as u32) + x5));
+  fiat_p256_addcarryx_u32(&mut x20, &mut x21, x19, (0x0 as u32), wrapping_add((x13 as u32), x5));
   let mut x22: u32 = 0;
   let mut x23: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x22, &mut x23, 0x0, x16, (*IndexConst(arg1).index(1)));
@@ -2527,7 +2527,7 @@ pub fn fiat_p256_from_montgomery(mut out1: &mut fiat_p256_non_montgomery_domain_
   fiat_p256_addcarryx_u32(&mut x44, &mut x45, x43, x26, x38);
   let mut x46: u32 = 0;
   let mut x47: fiat_p256_u1 = 0;
-  fiat_p256_addcarryx_u32(&mut x46, &mut x47, x45, ((x27 as u32) + (x21 as u32)), ((x39 as u32) + x31));
+  fiat_p256_addcarryx_u32(&mut x46, &mut x47, x45, wrapping_add((x27 as u32), (x21 as u32)), wrapping_add((x39 as u32), x31));
   let mut x48: u32 = 0;
   let mut x49: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x48, &mut x49, 0x0, x2, x22);
@@ -2572,7 +2572,7 @@ pub fn fiat_p256_from_montgomery(mut out1: &mut fiat_p256_non_montgomery_domain_
   fiat_p256_addcarryx_u32(&mut x74, &mut x75, x73, x56, x68);
   let mut x76: u32 = 0;
   let mut x77: fiat_p256_u1 = 0;
-  fiat_p256_addcarryx_u32(&mut x76, &mut x77, x75, ((x57 as u32) + (x47 as u32)), ((x69 as u32) + x61));
+  fiat_p256_addcarryx_u32(&mut x76, &mut x77, x75, wrapping_add((x57 as u32), (x47 as u32)), wrapping_add((x69 as u32), x61));
   let mut x78: u32 = 0;
   let mut x79: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x78, &mut x79, x77, x1, (0x0 as u32));
@@ -2584,7 +2584,7 @@ pub fn fiat_p256_from_montgomery(mut out1: &mut fiat_p256_non_montgomery_domain_
   fiat_p256_addcarryx_u32(&mut x82, &mut x83, x81, x50, x52);
   let mut x84: u32 = 0;
   let mut x85: fiat_p256_u1 = 0;
-  fiat_p256_addcarryx_u32(&mut x84, &mut x85, x83, ((x51 as u32) + x29), x58);
+  fiat_p256_addcarryx_u32(&mut x84, &mut x85, x83, wrapping_add((x51 as u32), x29), x58);
   let mut x86: u32 = 0;
   let mut x87: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x86, &mut x87, 0x0, x72, (*IndexConst(arg1).index(3)));
@@ -2608,7 +2608,7 @@ pub fn fiat_p256_from_montgomery(mut out1: &mut fiat_p256_non_montgomery_domain_
   fiat_p256_addcarryx_u32(&mut x98, &mut x99, x97, x84, (0x0 as u32));
   let mut x100: u32 = 0;
   let mut x101: fiat_p256_u1 = 0;
-  fiat_p256_addcarryx_u32(&mut x100, &mut x101, x99, ((x85 as u32) + x59), (0x0 as u32));
+  fiat_p256_addcarryx_u32(&mut x100, &mut x101, x99, wrapping_add((x85 as u32), x59), (0x0 as u32));
   let mut x102: u32 = 0;
   let mut x103: u32 = 0;
   fiat_p256_mulx_u32(&mut x102, &mut x103, x86, 0xffffffff);
@@ -2638,7 +2638,7 @@ pub fn fiat_p256_from_montgomery(mut out1: &mut fiat_p256_non_montgomery_domain_
   fiat_p256_addcarryx_u32(&mut x118, &mut x119, x117, x90, x112);
   let mut x120: u32 = 0;
   let mut x121: fiat_p256_u1 = 0;
-  fiat_p256_addcarryx_u32(&mut x120, &mut x121, x119, x92, ((x113 as u32) + x105));
+  fiat_p256_addcarryx_u32(&mut x120, &mut x121, x119, x92, wrapping_add((x113 as u32), x105));
   let mut x122: u32 = 0;
   let mut x123: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x122, &mut x123, x121, x94, (0x0 as u32));
@@ -2707,7 +2707,7 @@ pub fn fiat_p256_from_montgomery(mut out1: &mut fiat_p256_non_montgomery_domain_
   fiat_p256_addcarryx_u32(&mut x164, &mut x165, x163, x136, x158);
   let mut x166: u32 = 0;
   let mut x167: fiat_p256_u1 = 0;
-  fiat_p256_addcarryx_u32(&mut x166, &mut x167, x165, x138, ((x159 as u32) + x151));
+  fiat_p256_addcarryx_u32(&mut x166, &mut x167, x165, x138, wrapping_add((x159 as u32), x151));
   let mut x168: u32 = 0;
   let mut x169: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x168, &mut x169, x167, x140, (0x0 as u32));
@@ -2722,7 +2722,7 @@ pub fn fiat_p256_from_montgomery(mut out1: &mut fiat_p256_non_montgomery_domain_
   fiat_p256_addcarryx_u32(&mut x174, &mut x175, x173, x146, x148);
   let mut x176: u32 = 0;
   let mut x177: fiat_p256_u1 = 0;
-  fiat_p256_addcarryx_u32(&mut x176, &mut x177, x175, ((x147 as u32) + (x131 as u32)), x149);
+  fiat_p256_addcarryx_u32(&mut x176, &mut x177, x175, wrapping_add((x147 as u32), (x131 as u32)), x149);
   let mut x178: u32 = 0;
   let mut x179: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x178, &mut x179, 0x0, x162, (*IndexConst(arg1).index(5)));
@@ -2776,7 +2776,7 @@ pub fn fiat_p256_from_montgomery(mut out1: &mut fiat_p256_non_montgomery_domain_
   fiat_p256_addcarryx_u32(&mut x210, &mut x211, x209, x182, x204);
   let mut x212: u32 = 0;
   let mut x213: fiat_p256_u1 = 0;
-  fiat_p256_addcarryx_u32(&mut x212, &mut x213, x211, x184, ((x205 as u32) + x197));
+  fiat_p256_addcarryx_u32(&mut x212, &mut x213, x211, x184, wrapping_add((x205 as u32), x197));
   let mut x214: u32 = 0;
   let mut x215: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x214, &mut x215, x213, x186, (0x0 as u32));
@@ -2791,7 +2791,7 @@ pub fn fiat_p256_from_montgomery(mut out1: &mut fiat_p256_non_montgomery_domain_
   fiat_p256_addcarryx_u32(&mut x220, &mut x221, x219, x192, x194);
   let mut x222: u32 = 0;
   let mut x223: fiat_p256_u1 = 0;
-  fiat_p256_addcarryx_u32(&mut x222, &mut x223, x221, ((x193 as u32) + (x177 as u32)), x195);
+  fiat_p256_addcarryx_u32(&mut x222, &mut x223, x221, wrapping_add((x193 as u32), (x177 as u32)), x195);
   let mut x224: u32 = 0;
   let mut x225: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x224, &mut x225, 0x0, x208, (*IndexConst(arg1).index(6)));
@@ -2845,7 +2845,7 @@ pub fn fiat_p256_from_montgomery(mut out1: &mut fiat_p256_non_montgomery_domain_
   fiat_p256_addcarryx_u32(&mut x256, &mut x257, x255, x228, x250);
   let mut x258: u32 = 0;
   let mut x259: fiat_p256_u1 = 0;
-  fiat_p256_addcarryx_u32(&mut x258, &mut x259, x257, x230, ((x251 as u32) + x243));
+  fiat_p256_addcarryx_u32(&mut x258, &mut x259, x257, x230, wrapping_add((x251 as u32), x243));
   let mut x260: u32 = 0;
   let mut x261: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x260, &mut x261, x259, x232, (0x0 as u32));
@@ -2860,7 +2860,7 @@ pub fn fiat_p256_from_montgomery(mut out1: &mut fiat_p256_non_montgomery_domain_
   fiat_p256_addcarryx_u32(&mut x266, &mut x267, x265, x238, x240);
   let mut x268: u32 = 0;
   let mut x269: fiat_p256_u1 = 0;
-  fiat_p256_addcarryx_u32(&mut x268, &mut x269, x267, ((x239 as u32) + (x223 as u32)), x241);
+  fiat_p256_addcarryx_u32(&mut x268, &mut x269, x267, wrapping_add((x239 as u32), (x223 as u32)), x241);
   let mut x270: u32 = 0;
   let mut x271: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x270, &mut x271, 0x0, x254, (*IndexConst(arg1).index(7)));
@@ -2914,7 +2914,7 @@ pub fn fiat_p256_from_montgomery(mut out1: &mut fiat_p256_non_montgomery_domain_
   fiat_p256_addcarryx_u32(&mut x302, &mut x303, x301, x274, x296);
   let mut x304: u32 = 0;
   let mut x305: fiat_p256_u1 = 0;
-  fiat_p256_addcarryx_u32(&mut x304, &mut x305, x303, x276, ((x297 as u32) + x289));
+  fiat_p256_addcarryx_u32(&mut x304, &mut x305, x303, x276, wrapping_add((x297 as u32), x289));
   let mut x306: u32 = 0;
   let mut x307: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x306, &mut x307, x305, x278, (0x0 as u32));
@@ -2929,7 +2929,7 @@ pub fn fiat_p256_from_montgomery(mut out1: &mut fiat_p256_non_montgomery_domain_
   fiat_p256_addcarryx_u32(&mut x312, &mut x313, x311, x284, x286);
   let mut x314: u32 = 0;
   let mut x315: fiat_p256_u1 = 0;
-  fiat_p256_addcarryx_u32(&mut x314, &mut x315, x313, ((x285 as u32) + (x269 as u32)), x287);
+  fiat_p256_addcarryx_u32(&mut x314, &mut x315, x313, wrapping_add((x285 as u32), (x269 as u32)), x287);
   let mut x316: u32 = 0;
   let mut x317: fiat_p256_u1 = 0;
   fiat_p256_subborrowx_u32(&mut x316, &mut x317, 0x0, x300, 0xffffffff);
@@ -3066,7 +3066,7 @@ pub fn fiat_p256_to_montgomery(mut out1: &mut fiat_p256_montgomery_domain_field_
   fiat_p256_addcarryx_u32(&mut x49, &mut x50, x48, x19, x43);
   let mut x51: u32 = 0;
   let mut x52: fiat_p256_u1 = 0;
-  fiat_p256_addcarryx_u32(&mut x51, &mut x52, x50, x23, ((x44 as u32) + x36));
+  fiat_p256_addcarryx_u32(&mut x51, &mut x52, x50, x23, wrapping_add((x44 as u32), x36));
   let mut x53: u32 = 0;
   let mut x54: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x53, &mut x54, x52, x25, (0x0 as u32));
@@ -3081,7 +3081,7 @@ pub fn fiat_p256_to_montgomery(mut out1: &mut fiat_p256_montgomery_domain_field_
   fiat_p256_addcarryx_u32(&mut x59, &mut x60, x58, x31, x33);
   let mut x61: u32 = 0;
   let mut x62: fiat_p256_u1 = 0;
-  fiat_p256_addcarryx_u32(&mut x61, &mut x62, x60, ((x32 as u32) + x10), x34);
+  fiat_p256_addcarryx_u32(&mut x61, &mut x62, x60, wrapping_add((x32 as u32), x10), x34);
   let mut x63: u32 = 0;
   let mut x64: u32 = 0;
   fiat_p256_mulx_u32(&mut x63, &mut x64, x1, 0x4);
@@ -3171,7 +3171,7 @@ pub fn fiat_p256_to_montgomery(mut out1: &mut fiat_p256_montgomery_domain_field_
   fiat_p256_addcarryx_u32(&mut x119, &mut x120, x118, x91, x113);
   let mut x121: u32 = 0;
   let mut x122: fiat_p256_u1 = 0;
-  fiat_p256_addcarryx_u32(&mut x121, &mut x122, x120, x93, ((x114 as u32) + x106));
+  fiat_p256_addcarryx_u32(&mut x121, &mut x122, x120, x93, wrapping_add((x114 as u32), x106));
   let mut x123: u32 = 0;
   let mut x124: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x123, &mut x124, x122, x95, (0x0 as u32));
@@ -3186,7 +3186,7 @@ pub fn fiat_p256_to_montgomery(mut out1: &mut fiat_p256_montgomery_domain_field_
   fiat_p256_addcarryx_u32(&mut x129, &mut x130, x128, x101, x103);
   let mut x131: u32 = 0;
   let mut x132: fiat_p256_u1 = 0;
-  fiat_p256_addcarryx_u32(&mut x131, &mut x132, x130, (((x102 as u32) + (x62 as u32)) + ((x86 as u32) + x64)), x104);
+  fiat_p256_addcarryx_u32(&mut x131, &mut x132, x130, wrapping_add(wrapping_add((x102 as u32), (x62 as u32)), wrapping_add((x86 as u32), x64)), x104);
   let mut x133: u32 = 0;
   let mut x134: u32 = 0;
   fiat_p256_mulx_u32(&mut x133, &mut x134, x2, 0x4);
@@ -3276,7 +3276,7 @@ pub fn fiat_p256_to_montgomery(mut out1: &mut fiat_p256_montgomery_domain_field_
   fiat_p256_addcarryx_u32(&mut x189, &mut x190, x188, x161, x183);
   let mut x191: u32 = 0;
   let mut x192: fiat_p256_u1 = 0;
-  fiat_p256_addcarryx_u32(&mut x191, &mut x192, x190, x163, ((x184 as u32) + x176));
+  fiat_p256_addcarryx_u32(&mut x191, &mut x192, x190, x163, wrapping_add((x184 as u32), x176));
   let mut x193: u32 = 0;
   let mut x194: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x193, &mut x194, x192, x165, (0x0 as u32));
@@ -3291,7 +3291,7 @@ pub fn fiat_p256_to_montgomery(mut out1: &mut fiat_p256_montgomery_domain_field_
   fiat_p256_addcarryx_u32(&mut x199, &mut x200, x198, x171, x173);
   let mut x201: u32 = 0;
   let mut x202: fiat_p256_u1 = 0;
-  fiat_p256_addcarryx_u32(&mut x201, &mut x202, x200, (((x172 as u32) + (x132 as u32)) + ((x156 as u32) + x134)), x174);
+  fiat_p256_addcarryx_u32(&mut x201, &mut x202, x200, wrapping_add(wrapping_add((x172 as u32), (x132 as u32)), wrapping_add((x156 as u32), x134)), x174);
   let mut x203: u32 = 0;
   let mut x204: u32 = 0;
   fiat_p256_mulx_u32(&mut x203, &mut x204, x3, 0x4);
@@ -3381,7 +3381,7 @@ pub fn fiat_p256_to_montgomery(mut out1: &mut fiat_p256_montgomery_domain_field_
   fiat_p256_addcarryx_u32(&mut x259, &mut x260, x258, x231, x253);
   let mut x261: u32 = 0;
   let mut x262: fiat_p256_u1 = 0;
-  fiat_p256_addcarryx_u32(&mut x261, &mut x262, x260, x233, ((x254 as u32) + x246));
+  fiat_p256_addcarryx_u32(&mut x261, &mut x262, x260, x233, wrapping_add((x254 as u32), x246));
   let mut x263: u32 = 0;
   let mut x264: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x263, &mut x264, x262, x235, (0x0 as u32));
@@ -3396,7 +3396,7 @@ pub fn fiat_p256_to_montgomery(mut out1: &mut fiat_p256_montgomery_domain_field_
   fiat_p256_addcarryx_u32(&mut x269, &mut x270, x268, x241, x243);
   let mut x271: u32 = 0;
   let mut x272: fiat_p256_u1 = 0;
-  fiat_p256_addcarryx_u32(&mut x271, &mut x272, x270, (((x242 as u32) + (x202 as u32)) + ((x226 as u32) + x204)), x244);
+  fiat_p256_addcarryx_u32(&mut x271, &mut x272, x270, wrapping_add(wrapping_add((x242 as u32), (x202 as u32)), wrapping_add((x226 as u32), x204)), x244);
   let mut x273: u32 = 0;
   let mut x274: u32 = 0;
   fiat_p256_mulx_u32(&mut x273, &mut x274, x4, 0x4);
@@ -3486,7 +3486,7 @@ pub fn fiat_p256_to_montgomery(mut out1: &mut fiat_p256_montgomery_domain_field_
   fiat_p256_addcarryx_u32(&mut x329, &mut x330, x328, x301, x323);
   let mut x331: u32 = 0;
   let mut x332: fiat_p256_u1 = 0;
-  fiat_p256_addcarryx_u32(&mut x331, &mut x332, x330, x303, ((x324 as u32) + x316));
+  fiat_p256_addcarryx_u32(&mut x331, &mut x332, x330, x303, wrapping_add((x324 as u32), x316));
   let mut x333: u32 = 0;
   let mut x334: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x333, &mut x334, x332, x305, (0x0 as u32));
@@ -3501,7 +3501,7 @@ pub fn fiat_p256_to_montgomery(mut out1: &mut fiat_p256_montgomery_domain_field_
   fiat_p256_addcarryx_u32(&mut x339, &mut x340, x338, x311, x313);
   let mut x341: u32 = 0;
   let mut x342: fiat_p256_u1 = 0;
-  fiat_p256_addcarryx_u32(&mut x341, &mut x342, x340, (((x312 as u32) + (x272 as u32)) + ((x296 as u32) + x274)), x314);
+  fiat_p256_addcarryx_u32(&mut x341, &mut x342, x340, wrapping_add(wrapping_add((x312 as u32), (x272 as u32)), wrapping_add((x296 as u32), x274)), x314);
   let mut x343: u32 = 0;
   let mut x344: u32 = 0;
   fiat_p256_mulx_u32(&mut x343, &mut x344, x5, 0x4);
@@ -3591,7 +3591,7 @@ pub fn fiat_p256_to_montgomery(mut out1: &mut fiat_p256_montgomery_domain_field_
   fiat_p256_addcarryx_u32(&mut x399, &mut x400, x398, x371, x393);
   let mut x401: u32 = 0;
   let mut x402: fiat_p256_u1 = 0;
-  fiat_p256_addcarryx_u32(&mut x401, &mut x402, x400, x373, ((x394 as u32) + x386));
+  fiat_p256_addcarryx_u32(&mut x401, &mut x402, x400, x373, wrapping_add((x394 as u32), x386));
   let mut x403: u32 = 0;
   let mut x404: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x403, &mut x404, x402, x375, (0x0 as u32));
@@ -3606,7 +3606,7 @@ pub fn fiat_p256_to_montgomery(mut out1: &mut fiat_p256_montgomery_domain_field_
   fiat_p256_addcarryx_u32(&mut x409, &mut x410, x408, x381, x383);
   let mut x411: u32 = 0;
   let mut x412: fiat_p256_u1 = 0;
-  fiat_p256_addcarryx_u32(&mut x411, &mut x412, x410, (((x382 as u32) + (x342 as u32)) + ((x366 as u32) + x344)), x384);
+  fiat_p256_addcarryx_u32(&mut x411, &mut x412, x410, wrapping_add(wrapping_add((x382 as u32), (x342 as u32)), wrapping_add((x366 as u32), x344)), x384);
   let mut x413: u32 = 0;
   let mut x414: u32 = 0;
   fiat_p256_mulx_u32(&mut x413, &mut x414, x6, 0x4);
@@ -3696,7 +3696,7 @@ pub fn fiat_p256_to_montgomery(mut out1: &mut fiat_p256_montgomery_domain_field_
   fiat_p256_addcarryx_u32(&mut x469, &mut x470, x468, x441, x463);
   let mut x471: u32 = 0;
   let mut x472: fiat_p256_u1 = 0;
-  fiat_p256_addcarryx_u32(&mut x471, &mut x472, x470, x443, ((x464 as u32) + x456));
+  fiat_p256_addcarryx_u32(&mut x471, &mut x472, x470, x443, wrapping_add((x464 as u32), x456));
   let mut x473: u32 = 0;
   let mut x474: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x473, &mut x474, x472, x445, (0x0 as u32));
@@ -3711,7 +3711,7 @@ pub fn fiat_p256_to_montgomery(mut out1: &mut fiat_p256_montgomery_domain_field_
   fiat_p256_addcarryx_u32(&mut x479, &mut x480, x478, x451, x453);
   let mut x481: u32 = 0;
   let mut x482: fiat_p256_u1 = 0;
-  fiat_p256_addcarryx_u32(&mut x481, &mut x482, x480, (((x452 as u32) + (x412 as u32)) + ((x436 as u32) + x414)), x454);
+  fiat_p256_addcarryx_u32(&mut x481, &mut x482, x480, wrapping_add(wrapping_add((x452 as u32), (x412 as u32)), wrapping_add((x436 as u32), x414)), x454);
   let mut x483: u32 = 0;
   let mut x484: u32 = 0;
   fiat_p256_mulx_u32(&mut x483, &mut x484, x7, 0x4);
@@ -3801,7 +3801,7 @@ pub fn fiat_p256_to_montgomery(mut out1: &mut fiat_p256_montgomery_domain_field_
   fiat_p256_addcarryx_u32(&mut x539, &mut x540, x538, x511, x533);
   let mut x541: u32 = 0;
   let mut x542: fiat_p256_u1 = 0;
-  fiat_p256_addcarryx_u32(&mut x541, &mut x542, x540, x513, ((x534 as u32) + x526));
+  fiat_p256_addcarryx_u32(&mut x541, &mut x542, x540, x513, wrapping_add((x534 as u32), x526));
   let mut x543: u32 = 0;
   let mut x544: fiat_p256_u1 = 0;
   fiat_p256_addcarryx_u32(&mut x543, &mut x544, x542, x515, (0x0 as u32));
@@ -3816,7 +3816,7 @@ pub fn fiat_p256_to_montgomery(mut out1: &mut fiat_p256_montgomery_domain_field_
   fiat_p256_addcarryx_u32(&mut x549, &mut x550, x548, x521, x523);
   let mut x551: u32 = 0;
   let mut x552: fiat_p256_u1 = 0;
-  fiat_p256_addcarryx_u32(&mut x551, &mut x552, x550, (((x522 as u32) + (x482 as u32)) + ((x506 as u32) + x484)), x524);
+  fiat_p256_addcarryx_u32(&mut x551, &mut x552, x550, wrapping_add(wrapping_add((x522 as u32), (x482 as u32)), wrapping_add((x506 as u32), x484)), x524);
   let mut x553: u32 = 0;
   let mut x554: fiat_p256_u1 = 0;
   fiat_p256_subborrowx_u32(&mut x553, &mut x554, 0x0, x537, 0xffffffff);
@@ -4075,30 +4075,30 @@ pub fn fiat_p256_from_bytes(mut out1: &mut [u32; 8], arg1: &[u8; 32]) {
   let x30: u32 = (((*IndexConst(arg1).index(2)) as u32) << 16);
   let x31: u32 = (((*IndexConst(arg1).index(1)) as u32) << 8);
   let x32: u8 = (*IndexConst(arg1).index(0));
-  let x33: u32 = (x31 + (x32 as u32));
-  let x34: u32 = (x30 + x33);
-  let x35: u32 = (x29 + x34);
-  let x36: u32 = (x27 + (x28 as u32));
-  let x37: u32 = (x26 + x36);
-  let x38: u32 = (x25 + x37);
-  let x39: u32 = (x23 + (x24 as u32));
-  let x40: u32 = (x22 + x39);
-  let x41: u32 = (x21 + x40);
-  let x42: u32 = (x19 + (x20 as u32));
-  let x43: u32 = (x18 + x42);
-  let x44: u32 = (x17 + x43);
-  let x45: u32 = (x15 + (x16 as u32));
-  let x46: u32 = (x14 + x45);
-  let x47: u32 = (x13 + x46);
-  let x48: u32 = (x11 + (x12 as u32));
-  let x49: u32 = (x10 + x48);
-  let x50: u32 = (x9 + x49);
-  let x51: u32 = (x7 + (x8 as u32));
-  let x52: u32 = (x6 + x51);
-  let x53: u32 = (x5 + x52);
-  let x54: u32 = (x3 + (x4 as u32));
-  let x55: u32 = (x2 + x54);
-  let x56: u32 = (x1 + x55);
+  let x33: u32 = wrapping_add(x31, (x32 as u32));
+  let x34: u32 = wrapping_add(x30, x33);
+  let x35: u32 = wrapping_add(x29, x34);
+  let x36: u32 = wrapping_add(x27, (x28 as u32));
+  let x37: u32 = wrapping_add(x26, x36);
+  let x38: u32 = wrapping_add(x25, x37);
+  let x39: u32 = wrapping_add(x23, (x24 as u32));
+  let x40: u32 = wrapping_add(x22, x39);
+  let x41: u32 = wrapping_add(x21, x40);
+  let x42: u32 = wrapping_add(x19, (x20 as u32));
+  let x43: u32 = wrapping_add(x18, x42);
+  let x44: u32 = wrapping_add(x17, x43);
+  let x45: u32 = wrapping_add(x15, (x16 as u32));
+  let x46: u32 = wrapping_add(x14, x45);
+  let x47: u32 = wrapping_add(x13, x46);
+  let x48: u32 = wrapping_add(x11, (x12 as u32));
+  let x49: u32 = wrapping_add(x10, x48);
+  let x50: u32 = wrapping_add(x9, x49);
+  let x51: u32 = wrapping_add(x7, (x8 as u32));
+  let x52: u32 = wrapping_add(x6, x51);
+  let x53: u32 = wrapping_add(x5, x52);
+  let x54: u32 = wrapping_add(x3, (x4 as u32));
+  let x55: u32 = wrapping_add(x2, x54);
+  let x56: u32 = wrapping_add(x1, x55);
   *IndexConst(&mut out1).index_mut(0) = x35;
   *IndexConst(&mut out1).index_mut(1) = x38;
   *IndexConst(&mut out1).index_mut(2) = x41;
