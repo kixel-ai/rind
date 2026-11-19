@@ -6,9 +6,10 @@ use core::hint::black_box;
 // The negations wrap, since a debug build's overflow check would branch on
 // the secret.
 
-/// Copy `if_false` into `output` if `cond` is false.
-pub(crate) fn ct_copy<const N: usize>(cond: bool, output: &mut [u8; N], if_false: &[u8; N]) {
-    let mask = (black_box(cond as i16).wrapping_neg() >> 8) as u8;
+/// Copy `if_false` into `output` if `cond` is 0, keeping `output` if it is 1.
+/// `cond` is a word, not a bool: PowerPC makes a bool a value with a branch.
+pub(crate) fn ct_copy<const N: usize>(cond: u64, output: &mut [u8; N], if_false: &[u8; N]) {
+    let mask = black_box(cond).wrapping_neg() as u8;
     for (out, ff) in output.iter_mut().zip(if_false.iter()) {
         *out = *ff ^ (mask & (*out ^ *ff));
     }
@@ -31,7 +32,7 @@ mod tests {
         // cond == true: `output` is left untouched, `if_false` is ignored.
         let mut output = [1u8, 2, 3, 4];
         let if_false = [10u8, 20, 30, 40];
-        ct_copy(true, &mut output, &if_false);
+        ct_copy(1, &mut output, &if_false);
         assert_eq!(output, [1, 2, 3, 4]);
     }
 
@@ -40,7 +41,7 @@ mod tests {
         // cond == false: `output` is overwritten with `if_false`.
         let mut output = [1u8, 2, 3, 4];
         let if_false = [10u8, 20, 30, 40];
-        ct_copy(false, &mut output, &if_false);
+        ct_copy(0, &mut output, &if_false);
         assert_eq!(output, [10, 20, 30, 40]);
     }
 
@@ -52,10 +53,10 @@ mod tests {
         let if_false = [0xff, 0x00, 0x55, 0xaa, 0x80, 0x01];
 
         let mut kept = output;
-        ct_copy(true, &mut kept, &if_false);
+        ct_copy(1, &mut kept, &if_false);
         assert_eq!(kept, output);
 
-        ct_copy(false, &mut output, &if_false);
+        ct_copy(0, &mut output, &if_false);
         assert_eq!(output, if_false);
     }
 
@@ -63,24 +64,24 @@ mod tests {
     fn empty_arrays_are_a_no_op() {
         let mut output = [0u8; 0];
         let if_false = [0u8; 0];
-        ct_copy(true, &mut output, &if_false);
-        ct_copy(false, &mut output, &if_false);
+        ct_copy(1, &mut output, &if_false);
+        ct_copy(0, &mut output, &if_false);
         assert_eq!(output, [0u8; 0]);
     }
 
     #[test]
     fn single_byte() {
         let mut output = [0x42u8];
-        ct_copy(true, &mut output, &[0x99]);
+        ct_copy(1, &mut output, &[0x99]);
         assert_eq!(output, [0x42]);
-        ct_copy(false, &mut output, &[0x99]);
+        ct_copy(0, &mut output, &[0x99]);
         assert_eq!(output, [0x99]);
     }
 
     #[test]
     fn equal_inputs_unchanged_either_way() {
         // when both sides are equal, the result is that value regardless of cond.
-        for cond in [true, false] {
+        for cond in [1, 0] {
             let mut output = [7u8; 16];
             ct_copy(cond, &mut output, &[7u8; 16]);
             assert_eq!(output, [7u8; 16]);
@@ -97,10 +98,10 @@ mod tests {
         }
         let original = output;
 
-        ct_copy(true, &mut output, &if_false);
+        ct_copy(1, &mut output, &if_false);
         assert_eq!(output, original);
 
-        ct_copy(false, &mut output, &if_false);
+        ct_copy(0, &mut output, &if_false);
         assert_eq!(output, if_false);
     }
 

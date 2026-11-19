@@ -447,7 +447,7 @@ impl VerifyingKey {
         let s_len = salt.len(em.len(), hash.len());
         pkcs1::encode_pss_sig::<H>(em, em_bits, rng, hash, s_len)?;
         let m = secret_int(em);
-        if !ct::into_public(m.is_coprime(n)) {
+        if ct::into_public(m.is_coprime(n)) != 1 {
             return Err(KeyFormatError::RsaModulus.into());
         }
 
@@ -460,11 +460,11 @@ impl VerifyingKey {
             rng.fill(candidate)?;
             candidate[0] &= 0xff >> (k * 8 - self.0.modulus_len_bits());
             let r = secret_int(candidate);
-            if !ct::into_public(r.less_than(n)) {
+            if ct::into_public(r.less_than(n)) != 1 {
                 continue;
             }
             let inverse = r.mod_inverse(n);
-            if ct::into_public(self.0.mul(&r, &inverse).equals(&n.fixed_one())) {
+            if ct::into_public(self.0.mul(&r, &inverse).equals(&n.fixed_one())) == 1 {
                 break (r, inverse);
             }
         };
@@ -500,14 +500,14 @@ impl VerifyingKey {
             return Err(Error::BadSignature);
         }
         let z = RsaInt::from_bytes(blind_signature).map_err(|_| Error::BadSignature)?;
-        if !z.less_than(&self.0.n) {
+        if z.less_than(&self.0.n) != 1 {
             return Err(Error::BadSignature);
         }
 
         // `z` and the inverse are below `n`, and so is their product.
         let s = self.0.mul(&z, &unblinder.inverse);
         let m = self.0.public_op(s.clone())?;
-        if !ct::into_public(m.equals(&unblinder.m)) {
+        if ct::into_public(m.equals(&unblinder.m)) != 1 {
             return Err(Error::BadSignature);
         }
         // The signature is the client's to reveal, once it is checked.

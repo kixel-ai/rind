@@ -13,6 +13,8 @@
 //! it is defined: Stein's binary gcd and inversion (HAC 14.54 and 14.61)
 //! rearranged to run a fixed number of steps.
 
+use crate::low::ct::{self, opaque};
+
 /// The widest value any of these takes: an 8192-bit modulus.
 pub(super) const MAX_WORDS: usize = 128;
 
@@ -24,10 +26,7 @@ pub(super) const MAX_WORDS: usize = 128;
 pub(crate) fn bignum_add(z: &mut [u64], x: &[u64], y: &[u64]) -> u64 {
     let mut carry = 0;
     for (i, z) in z.iter_mut().enumerate() {
-        let (sum, c1) = word(x, i).overflowing_add(word(y, i));
-        let (sum, c2) = sum.overflowing_add(carry);
-        *z = sum;
-        carry = u64::from(c1 | c2);
+        (*z, carry) = add_carry(word(x, i), word(y, i), carry);
     }
     carry
 }
@@ -40,7 +39,7 @@ pub(crate) fn bignum_add(z: &mut [u64], x: &[u64], y: &[u64]) -> u64 {
 pub(crate) fn bignum_bitsize(x: &[u64]) -> usize {
     let mut bits = 0;
     for (i, w) in x.iter().enumerate() {
-        let here = (i as u64 * 64 + 64).wrapping_sub(u64::from(w.leading_zeros()));
+        let here = i as u64 * 64 + word_bits(*w);
         bits = select(nonzero(*w), here, bits);
     }
     bits as usize
@@ -52,9 +51,7 @@ pub(crate) fn bignum_bitsize(x: &[u64]) -> usize {
 pub(crate) fn bignum_cmp_lt(x: &[u64], y: &[u64]) -> u64 {
     let mut borrow = 0;
     for i in 0..x.len().max(y.len()) {
-        let (diff, b1) = word(x, i).overflowing_sub(word(y, i));
-        let (_, b2) = diff.overflowing_sub(borrow);
-        borrow = u64::from(b1 | b2);
+        (_, borrow) = sub_borrow(word(x, i), word(y, i), borrow);
     }
     borrow
 }
@@ -62,7 +59,17 @@ pub(crate) fn bignum_cmp_lt(x: &[u64], y: &[u64]) -> u64 {
 /// Test bignums for coprimality, gcd(x,y) = 1
 ///
 /// Inputs x[m], y[n]; output function return; temporary buffer t[>=2*max(m,n)]
+///
+/// Always inlined, so a caller widening the bool to a word, as a secret
+/// verdict must stay, does so before PowerPC keeps it in a condition
+/// register bit, which without `isel` it makes a value with a branch.
+#[inline(always)]
 pub(crate) fn bignum_coprime(x: &[u64], y: &[u64], t: &mut [u64]) -> bool {
+    ct::flag(coprime(x, y, t))
+}
+
+/// `bignum_coprime`, as a word: 1 if `gcd(x, y) = 1`, else 0.
+fn coprime(x: &[u64], y: &[u64], t: &mut [u64]) -> u64 {
     let w = x.len().max(y.len());
     let (a, rest) = t.split_at_mut(w);
     let b = &mut rest[..w];
@@ -88,7 +95,7 @@ pub(crate) fn bignum_coprime(x: &[u64], y: &[u64], t: &mut [u64]) -> bool {
     for w in a.iter().skip(1) {
         not_one |= w;
     }
-    (nonzero(not_one) ^ 1) & (x_odd | y_odd) == 1
+    opaque((nonzero(not_one) ^ 1) & (x_odd | y_odd))
 }
 
 /// Given table: uint64_t[height*width], copy table[idx*width...(idx+1)*width-1]
@@ -123,7 +130,7 @@ pub(crate) fn bignum_copy_row_from_table(
 pub(crate) fn bignum_ctz(x: &[u64]) -> usize {
     let mut zeros = 64 * x.len() as u64;
     for (i, w) in x.iter().enumerate().rev() {
-        let here = (i as u64 * 64).wrapping_add(u64::from(w.trailing_zeros()));
+        let here = i as u64 * 64 + word_ctz(*w);
         zeros = select(nonzero(*w), here, zeros);
     }
     zeros as usize
@@ -253,10 +260,7 @@ fn mod_halve(x: &mut [u64], m: &[u64]) {
 fn add_masked(x: &mut [u64], y: &[u64], keep: u64) -> u64 {
     let mut carry = 0;
     for (x, y) in x.iter_mut().zip(y) {
-        let (sum, c1) = x.overflowing_add(y & keep);
-        let (sum, c2) = sum.overflowing_add(carry);
-        *x = sum;
-        carry = u64::from(c1 | c2);
+        (*x, carry) = add_carry(*x, y & keep, carry);
     }
     carry
 }
@@ -265,12 +269,28 @@ fn add_masked(x: &mut [u64], y: &[u64], keep: u64) -> u64 {
 fn sub_masked(x: &mut [u64], y: &[u64], keep: u64) -> u64 {
     let mut borrow = 0;
     for (x, y) in x.iter_mut().zip(y) {
-        let (diff, b1) = x.overflowing_sub(y & keep);
-        let (diff, b2) = diff.overflowing_sub(borrow);
-        *x = diff;
-        borrow = u64::from(b1 | b2);
+        (*x, borrow) = sub_borrow(*x, y & keep, borrow);
     }
     borrow
+}
+
+/// The bits `w` takes, 64 less its leading zeros. `leading_zeros` itself
+/// branches on zero where the CPU counts no leading zeros, as riscv64
+/// without Zbb does, so this smears the top set bit down and counts the
+/// ones, which every CPU does without branching.
+fn word_bits(mut w: u64) -> u64 {
+    for shift in [1, 2, 4, 8, 16, 32] {
+        w |= w >> shift;
+    }
+    u64::from(opaque(w).count_ones())
+}
+
+/// `w`'s trailing zeros, 64 for zero, without `trailing_zeros`, which
+/// branches on zero where the CPU counts no trailing zeros: the ones below
+/// its lowest set bit. The barrier keeps the compiler from folding the count
+/// back into `trailing_zeros`.
+fn word_ctz(w: u64) -> u64 {
+    u64::from((w & opaque(w.wrapping_neg())).wrapping_sub(1).count_ones())
 }
 
 /// The `i`th word of `x`, or zero beyond its length.
@@ -280,7 +300,25 @@ pub(super) fn word(x: &[u64], i: usize) -> u64 {
 
 /// One if `x` is nonzero, zero if not.
 pub(super) fn nonzero(x: u64) -> u64 {
-    (x | x.wrapping_neg()) >> 63
+    opaque((x | opaque(x.wrapping_neg())) >> 63)
+}
+
+/// `x + y + carry`, where `carry` is 0 or 1, and its carry out, from the top
+/// bits of the operands and the sum. An `overflowing_add`'s flag is a
+/// comparison, which LLVM lowers with a branch where a word takes two
+/// registers and the CPU has no conditional move, as on 32-bit PowerPC.
+#[inline(always)]
+fn add_carry(x: u64, y: u64, carry: u64) -> (u64, u64) {
+    let sum = x.wrapping_add(y).wrapping_add(carry);
+    (sum, opaque(((x & y) | ((x | y) & !sum)) >> 63))
+}
+
+/// `x - y - borrow`, where `borrow` is 0 or 1, and its borrow out, as
+/// `add_carry` computes its carry.
+#[inline(always)]
+fn sub_borrow(x: u64, y: u64, borrow: u64) -> (u64, u64) {
+    let diff = x.wrapping_sub(y).wrapping_sub(borrow);
+    (diff, opaque(((!x & y) | (!(x ^ y) & diff)) >> 63))
 }
 
 /// `x` where `bit` is one, `y` where it is zero.
@@ -288,10 +326,10 @@ pub(super) fn select(bit: u64, x: u64, y: u64) -> u64 {
     y ^ ((x ^ y) & mask(bit))
 }
 
-/// All ones for one and zero for zero, through `black_box` so the compiler
-/// cannot turn the select it feeds into a branch.
+/// All ones for one and zero for zero, hidden so the compiler cannot turn the
+/// select it feeds into a branch.
 fn mask(bit: u64) -> u64 {
-    core::hint::black_box(0u64.wrapping_sub(bit))
+    opaque(0u64.wrapping_sub(bit))
 }
 
 /// Checks each routine against s2n-bignum's, word for word.

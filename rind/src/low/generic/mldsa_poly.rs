@@ -83,10 +83,11 @@ fn fqmul(a: i32, b: i32) -> i32 {
     montgomery_reduce((a as i64).wrapping_mul(b as i64))
 }
 
-/// All ones when `a` is negative, else zero.
+/// All ones when `a` is negative, else zero, hidden so the compiler cannot
+/// turn the select it feeds into a branch on the coefficient.
 #[inline(always)]
 fn negative_mask(a: i32) -> i32 {
-    a >> 31
+    low::ct::opaque(a >> 31)
 }
 
 /// Forward NTT: coefficients bounded by `q` map to ones bounded by `9q`, in
@@ -200,7 +201,10 @@ fn decompose<const GAMMA2: i32>(a1: &mut [i32; 256], a0: &mut [i32; 256]) {
             r1 &= 15;
         } else {
             r1 = r1.wrapping_mul(11275).wrapping_add(1 << 23) >> 24;
-            r1 &= !negative_mask(43i32.wrapping_sub(r1));
+            // `r1` is known to be small here, so the compiler would read the
+            // sign of `43 - r1` as the compare `r1 > 43`, a branch where no
+            // conditional move exists; hiding `r1` keeps it a subtraction.
+            r1 &= !negative_mask(43i32.wrapping_sub(low::ct::opaque(r1)));
         }
         let mut r0 = a.wrapping_sub(r1.wrapping_mul(2 * GAMMA2));
         r0 = r0.wrapping_sub(negative_mask(((Q - 1) / 2).wrapping_sub(r0)) & Q);
@@ -333,7 +337,11 @@ fn rej_eta(
     let mut ctr = offset;
     for b in buf {
         for t in [(*b & 0x0f) as u32, (*b >> 4) as u32] {
-            if ctr < r.len() && low::ct::into_public(t < bound) {
+            // `t < bound`, as the sign of a hidden difference: a comparison
+            // would be a branch on `t` before it is revealed, where the CPU
+            // has no conditional move.
+            let accept = low::ct::opaque(t.wrapping_sub(bound)) >> 31;
+            if ctr < r.len() && low::ct::into_public(accept) == 1 {
                 r[ctr] = map(t);
                 ctr += 1;
             }

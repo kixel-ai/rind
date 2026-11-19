@@ -528,9 +528,16 @@ theorem public_op_spec (key : mid.rsa_pub.RsaPublicKey) (hinv : PubKeyInv key)
   unfold low.ct.into_public
   simp only [bind_ok]
   split
+  · rename_i hge
+    simp only [WP.spec_ok]
+    by_contra hlt
+    have : b = 1#u64 := UScalar.eq_of_val_eq (by rw [hb]; split <;> first | rfl | omega)
+    simp [this] at hge
   · rename_i hlt
-    rw [hb] at hlt
-    have hlt : wordsNat (lowWords c c.used) < wordsNat (lowWords key.n key.n.used) := by simpa using hlt
+    have hlt : wordsNat (lowWords c c.used) < wordsNat (lowWords key.n key.n.used) := by
+      by_contra h
+      have : b = 0#u64 := UScalar.eq_of_val_eq (by rw [hb]; split <;> first | rfl | omega)
+      simp [this] at hlt
     have hNR : wordsNat (lowWords key.n key.n.used) < 2 ^ (64 * key.n.used.val) := by
       have := wordsNat_lt' (lowWords key.n key.n.used); rwa [lowWords_length _ hk] at this
     have hR : Nat.Coprime (2 ^ (64 * key.n.used.val)) (wordsNat (lowWords key.n key.n.used)) :=
@@ -590,9 +597,5 @@ theorem public_op_spec (key : mid.rsa_pub.RsaPublicKey) (hinv : PubKeyInv key)
     obtain ⟨hu, hN, hv⟩ := hres
     split <;> rename_i hin <;> simp only [hin, ↓reduceIte] at hu hN hv <;> simp only [WP.spec_ok] <;>
       exact ⟨hlt, hu, (Nat.mod_eq_of_lt hN).symm.trans hv⟩
-  · rename_i hge
-    rw [hb] at hge
-    simp only [WP.spec_ok]
-    simpa using hge
 
 end rind.x86_64

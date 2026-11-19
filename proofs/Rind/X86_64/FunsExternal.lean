@@ -293,6 +293,12 @@ def low.generic.zeroise.ZeroableRef.new {T : Type} (value : T) :
     Result (low.generic.zeroise.ZeroableRef T) :=
   ok value
 
+/-- `low::ct::opaque_u64`, the value barrier `low::ct::opaque` runs: an empty
+inline assembly block that hands the compiler back its operand unseen, so the
+value itself, as `core.hint.black_box` is. -/
+def low.ct.opaque_u64 (x : Std.U64) : Result Std.U64 :=
+  ok x
+
 /-! The entry guard and CPU dispatch, which read no input. -/
 
 opaque low.entry.Entry.new_secret : Result low.entry.Entry

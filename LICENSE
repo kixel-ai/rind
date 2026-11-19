@@ -79,7 +79,9 @@ libcrux <https://github.com/cryspen/libcrux>
 HACL* <https://github.com/hacl-star/hacl-star>, through libcrux
 
   What: rind/src/low/arm/chacha20.rs, the ChaCha20 block function that
-  libcrux-chacha20poly1305 0.0.10 compiles from HACL*'s Hacl_Chacha20.
+  libcrux-chacha20poly1305 0.0.10 compiles from HACL*'s Hacl_Chacha20, and
+  rind/src/low/portable/hacl_poly1305.rs, the streaming Poly1305 that
+  libcrux-poly1305 0.0.7 compiles from HACL*'s Hacl_MAC_Poly1305.
   Copyright (c) 2016-2022 INRIA, CMU and Microsoft Corporation
   Copyright (c) 2022-2023 HACL* Contributors
   Copyright 2023 Cryspen Sarl
@@ -232,6 +234,17 @@ curve25519-dalek <https://github.com/dalek-cryptography/curve25519-dalek>
   Copyright (c) 2016-2021 isis agora lovecruft. All rights reserved.
   Copyright (c) 2016-2021 Henry de Valence. All rights reserved.
   License: BSD-3-Clause.
+
+fiat-crypto <https://github.com/mit-plv/fiat-crypto>
+
+  What: the files under rind/src/low/generic/fiat, which admin/import-fiat
+  takes from fiat-crypto's generated Rust at commit
+  67316f05d771f7f2db62beede59e9b56406a9efd, its fiat-crypto crate's 0.3.0
+  release: the P-256, P-384, and P-521 field arithmetic and the P-256 and
+  P-384 scalar arithmetic, on 64-bit and 32-bit words.
+  Copyright (c) 2015-2020 the fiat-crypto authors.
+  License: MIT OR Apache-2.0 OR BSD-1-Clause, which the files keep, taken
+  under Apache-2.0. fiat-crypto has no NOTICE file.
 
 pyca/verified-garbage <https://github.com/pyca/verified-garbage>
 

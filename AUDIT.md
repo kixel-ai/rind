@@ -104,6 +104,7 @@ The pins, as `admin/audit` renders them from the files that hold them, so
 | OpenSSL | `2f4e3a5fec05` | `admin/import-openssl` | copied code |
 | HACL\* | `f557259007db` | `admin/import-hacl` | Vale's x86_64 AES-GCM |
 | pyca/verified-garbage | `0aa40d6c21fd` | `admin/import-vg` | copied code and the Lean ISA models its proofs rest on |
+| fiat-crypto | `67316f05d771` | `admin/import-fiat` | the NIST curves' field arithmetic on armv7 and the portable backend |
 | s2n-bignum | `3f01260ff1bd` | `thirdparty/s2n-bignum/RIND.md` | assembly and the HOL Light proofs of it |
 | aws-lc | `c21d40da4bbe` | `admin/prove-bytes` | the routines aws-lc-verification's SHA-384/512 proofs are about |
 | ACVP-Server | `975de31eb83d` | `admin/sync-acvp` | test vectors |
@@ -119,12 +120,10 @@ The pins, as `admin/audit` renders them from the files that hold them, so
 | RFC 9591 | `127452b93acb` | `admin/sync-vectors` | FROST test vectors |
 | cfg-if | 1.0.5 | `Cargo.lock` | a macro for `cfg` blocks |
 | curve25519-dalek | 5.0.0 | `Cargo.lock` | X25519, Ed25519, and ristretto255 on armv7 and the portable backend |
-| fiat-crypto | 0.3.0 | `Cargo.lock` | the NIST curves' field arithmetic on armv7 and the portable backend |
 | getrandom | 0.4.3 | `Cargo.lock` | the operating system's random source |
 | libc | 0.2.191 | `Cargo.lock` | `getauxval`, for armv7's crypto extension bits |
-| libcrux-hacl-rs | 0.0.6 | `Cargo.lock` | the runtime of the HACL\* ChaCha20 rounds rind copied |
+| libcrux-hacl-rs | 0.0.6 | `Cargo.lock` | the runtime of the HACL\* ChaCha20 rounds and Poly1305 rind copied |
 | libcrux-macros | 0.0.4 | `Cargo.lock` | the same |
-| libcrux-poly1305 | 0.0.7 | `Cargo.lock` | HACL\*'s Poly1305, on 32-bit portable targets |
 | libcrux-sha2 | 0.0.9 | `Cargo.lock` | HACL\*'s SHA-2 block functions, on the portable backend |
 <!-- admin/audit pins: end -->
 
@@ -132,7 +131,7 @@ Code taken once, with no importer to rerun, carries no machine-readable pin:
 Graviola, whose aarch64 ChaCha20 and Poly1305 began as cifra's; aws-lc's
 C, which rind ported to Rust by hand; mlkem-native at `d1b2fe78` and mldsa-native at v2.0.0 (`834a90d5`), whose C
 rind ported to Rust; libcrux 0.0.10's bitsliced AES and HACL\*'s ChaCha20
-rounds; and curve25519-dalek 5.0.0's AVX2 backend, ported to intrinsics.
+rounds; libcrux-poly1305 0.0.7's HACL\* Poly1305; and curve25519-dalek 5.0.0's AVX2 backend, ported to intrinsics.
 The recurring [upstream-updates quest](/quest/m2/upstream-updates.md)
 reviews every source for changes since its pin every two weeks, since `cargo deny` sees advisories
 only for crates.

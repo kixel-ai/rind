@@ -1067,6 +1067,8 @@ hashes=(
     --opaque crate::mid::md5
     --opaque crate::low
     --include crate::low::ct
+    --opaque crate::low::ct::opaque_u32
+    --opaque crate::low::ct::opaque_u64
     --include crate::low::generic::blockwise
     --include crate::low::generic::ct_equal
     --include crate::low::generic::chacha20
@@ -1178,6 +1180,8 @@ extract_armv7() {
         --opaque crate::mid::aes \
         --opaque crate::low \
         --include crate::low::ct \
+        --opaque crate::low::ct::opaque_u32 \
+        --opaque crate::low::ct::opaque_u64 \
         --include crate::low::generic::chacha20 \
         --dest-file "$PWD/../$out/armv7.llbc" \
         -- -p rind --lib --target armv7-unknown-linux-gnueabihf)

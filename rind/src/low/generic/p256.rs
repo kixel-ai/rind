@@ -24,7 +24,8 @@
 pub(super) use super::fiat_p256::fiat_p256_montgomery_domain_field_element as Fe;
 pub(super) use super::fiat_p256_scalar::fiat_p256_scalar_montgomery_domain_field_element as Fs;
 use super::p256_mul::{fe_mul, fe_sqr, fs_mul, fs_sqr};
-use super::{Limb, Wide, fiat_p256 as fp, fiat_p256_scalar as fs};
+use super::{Limb, fiat_p256 as fp, fiat_p256_scalar as fs};
+use crate::low::ct::opaque;
 
 /// Limbs in a field element.
 const LIMBS: usize = (256 / Limb::BITS) as usize;
@@ -365,7 +366,7 @@ fn booth_w5(k: &[u64; 4]) -> impl Iterator<Item = (u8, u8)> {
                 (pair >> (bit % 8)) as u8 & 0x3f
             }
         };
-        let sign = !((value >> 5).wrapping_sub(1));
+        let sign = opaque(!((value >> 5).wrapping_sub(1)));
         let d = 63u8.wrapping_sub(value);
         let d = (d & sign) | (value & !sign);
         ((d >> 1).wrapping_add(d & 1), sign & 1)
@@ -450,13 +451,13 @@ pub(super) fn reduce(x: [Limb; LIMBS], m: &[Limb; LIMBS]) -> [Limb; LIMBS] {
 /// `x - y` and its borrow out.
 pub(super) fn sub(x: &[Limb; LIMBS], y: &[Limb; LIMBS]) -> ([Limb; LIMBS], u8) {
     let mut diff = [0; LIMBS];
-    let mut borrow = 0;
-    for ((d, x), y) in diff.iter_mut().zip(x).zip(y) {
-        let t = Wide::from(*x)
-            .wrapping_sub(Wide::from(*y))
-            .wrapping_sub(borrow);
-        *d = t as Limb;
-        borrow = t >> (Wide::BITS - 1);
+    let mut borrow: Limb = 0;
+    for ((d, &x), &y) in diff.iter_mut().zip(x).zip(y) {
+        *d = x.wrapping_sub(y).wrapping_sub(borrow);
+        // The borrow out, from the top bits of the operands and the difference:
+        // LLVM lowers a double-width subtraction's borrow with a branch on some
+        // targets with no conditional move, such as s390x before z196.
+        borrow = opaque(((!x & y) | (!(x ^ y) & *d)) >> (Limb::BITS - 1));
     }
     (diff, borrow as u8)
 }
@@ -521,12 +522,12 @@ fn fe_from_mont(x: &Fe) -> [Limb; LIMBS] {
 fn nonzero(x: &Fe) -> u8 {
     let mut any = 0;
     fp::fiat_p256_nonzero(&mut any, &x.0);
-    opaque(((any | any.wrapping_neg()) >> (Limb::BITS - 1)) as u8)
+    opaque(((any | opaque(any.wrapping_neg())) >> (Limb::BITS - 1)) as u8)
 }
 
 /// 1 if `x` is nonzero, else 0.
 fn nonzero_u8(x: u8) -> u8 {
-    opaque((x | x.wrapping_neg()) >> 7)
+    opaque((x | opaque(x.wrapping_neg())) >> 7)
 }
 
 /// `if_nonzero` if `flag` is 1, else `if_zero`.
@@ -543,12 +544,6 @@ fn select_point(flag: u8, if_zero: &[Fe; 3], if_nonzero: &[Fe; 3]) -> [Fe; 3] {
 fn select_u8(flag: u8, if_zero: u8, if_nonzero: u8) -> u8 {
     let mask = flag.wrapping_neg();
     (if_nonzero & mask) | (if_zero & !mask)
-}
-
-/// Hides that `x` is a flag or mask, so the optimiser cannot turn the
-/// arithmetic selecting with it into a secret-dependent branch or cmov.
-pub(super) fn opaque<T>(x: T) -> T {
-    core::hint::black_box(x)
 }
 
 fn coords(p: &[u64; 12]) -> [Fe; 3] {

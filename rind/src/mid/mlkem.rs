@@ -11,7 +11,7 @@ use core::panic::{RefUnwindSafe, UnwindSafe};
 use crate::error::{Error, KeyFormatError};
 use crate::low;
 use crate::{
-    low::{ct_copy, ct_equal, ct_select_i16},
+    low::{ct_copy, ct_equal_word, ct_select_i16},
     mid::{
         rng::{RandomSource, SystemRandom},
         sha3,
@@ -464,7 +464,7 @@ impl<P: Params> DecapKey<P> {
         // 9. - 11. if c != c' then K' <- K‾
         // 12. return K'
         ct_copy(
-            ct_equal(c.0.as_ref(), c_prime.0.as_ref()),
+            ct_equal_word(c.0.as_ref(), c_prime.0.as_ref()),
             &mut k_prime.0,
             &k_bar.0,
         );

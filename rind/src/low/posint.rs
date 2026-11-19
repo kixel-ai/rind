@@ -136,11 +136,15 @@ impl<const N: usize> PosInt<N> {
         Ok(r)
     }
 
-    /// Sets the width to `words`, returning whether the value fits in it,
-    /// without branching on the value. A value that does not fit loses its
-    /// words above `words`.
+    /// Sets the width to `words`, returning 1 if the value fits in it and 0
+    /// if not, without branching on the value. A value that does not fit
+    /// loses its words above `words`.
+    ///
+    /// This and the other predicates on a possibly secret value return a
+    /// word, 0 or 1, rather than a bool: PowerPC keeps a bool in a condition
+    /// register bit, and without `isel` makes it a value with a branch.
     #[must_use]
-    pub(crate) fn fit(&mut self, words: usize) -> bool {
+    pub(crate) fn fit(&mut self, words: usize) -> u64 {
         assert!(words <= N);
         let mut high = 0;
         for word in self.words.iter_mut().take(self.used).skip(words) {
@@ -148,7 +152,7 @@ impl<const N: usize> PosInt<N> {
             *word = 0;
         }
         self.used = words;
-        high == 0
+        low::ct::is_zero(high)
     }
 
     // Indexes rather than zipping reversed `as_chunks_mut`, which Aeneas
@@ -212,16 +216,21 @@ impl<const N: usize> PosInt<N> {
         low::bignum_ctz(self.as_words())
     }
 
-    pub(crate) fn is_even(&self) -> bool {
-        self.words[0] & 1 == 0
+    /// 1 if `self` is even, else 0.
+    pub(crate) fn is_even(&self) -> u64 {
+        low::ct::opaque((self.words[0] & 1) ^ 1)
     }
 
-    /// Return true if `gcd(self, other)` is one
-    pub(crate) fn is_coprime(&self, other: &Self) -> bool {
+    /// 1 if `gcd(self, other)` is one, else 0.
+    pub(crate) fn is_coprime(&self, other: &Self) -> u64 {
         const { assert!(N <= MAX_SCRATCH_WORDS) };
         // On the stack, so nothing derived from a key outlives the call.
         let mut tmp = [0u64; 2 * MAX_SCRATCH_WORDS];
-        low::bignum_coprime(self.as_words(), other.as_words(), &mut tmp[..N + N])
+        u64::from(low::bignum_coprime(
+            self.as_words(),
+            other.as_words(),
+            &mut tmp[..N + N],
+        ))
     }
 
     /// The significant words.
@@ -241,9 +250,9 @@ impl<const N: usize> PosInt<N> {
         &self.words[..len.used]
     }
 
-    /// Constant-time equality
-    pub(crate) fn equals(&self, other: &Self) -> bool {
-        low::bignum_eq(self.as_words(), other.as_words())
+    /// 1 if `self` equals `other`, else 0, in constant time.
+    pub(crate) fn equals(&self, other: &Self) -> u64 {
+        u64::from(low::bignum_eq(self.as_words(), other.as_words()))
     }
 
     #[cfg(test)]
@@ -271,9 +280,9 @@ impl<const N: usize> PosInt<N> {
         self.words[..s_used] == other.words[..o_used]
     }
 
-    /// Returns `self` < `other`.
-    pub(crate) fn less_than(&self, other: &Self) -> bool {
-        low::bignum_cmp_lt(self.as_words(), other.as_words()) > 0
+    /// 1 if `self` < `other`, else 0.
+    pub(crate) fn less_than(&self, other: &Self) -> u64 {
+        low::ct::opaque(low::bignum_cmp_lt(self.as_words(), other.as_words()))
     }
 
     /// Returns the "montifier" for arithmetic mod `self`: M^2 mod self.
@@ -977,8 +986,9 @@ mod tests {
                         }
                     }
                     let got = x.mont_exp(one_mont.clone(), &e, &n, n_0);
-                    assert!(
+                    assert_eq!(
                         got.equals(&want),
+                        1,
                         "{k} words, case {case}, {len}-word exponent"
                     );
                 }
@@ -1096,14 +1106,14 @@ mod tests {
                 assert_eq!(got.used, len.min(16).div_ceil(8));
                 for words in 0..=2 {
                     let mut fitted = got.clone();
-                    let fits = low::ct::into_public(fitted.fit(words));
+                    let fits = low::ct::into_public(fitted.fit(words)) == 1;
                     assert_eq!(fits, want.used <= words, "{len} bytes, {zeroes} zeroes");
                     assert_eq!(fitted.used, words);
                     if fits {
                         assert!(low::ct::into_public(fitted).pub_equals(&want));
                     }
                 }
-                assert!(low::ct::into_public(got.fit(2)));
+                assert_eq!(low::ct::into_public(got.fit(2)), 1);
                 assert!(low::ct::into_public(got).pub_equals(&want));
             }
         }
@@ -1228,32 +1238,32 @@ mod tests {
         let max_one_word = PosInt::<1>::word(u64::MAX);
 
         assert_eq!(zero.len_bits(), 0);
-        assert!(zero.is_even());
-        assert!(zero.equals(&zero));
+        assert_eq!(zero.is_even(), 1);
+        assert_eq!(zero.equals(&zero), 1);
         assert_eq!(zero.count_trailing_zeroes(), 0);
-        assert!(zero.less_than(&one));
-        assert!(!one.less_than(&zero));
+        assert_eq!(zero.less_than(&one), 1);
+        assert_eq!(one.less_than(&zero), 0);
 
         assert_eq!(one.len_bits(), 1);
-        assert!(!one.is_even());
+        assert_eq!(one.is_even(), 0);
         assert_eq!(one.count_trailing_zeroes(), 0);
-        assert!(one.equals(&one));
+        assert_eq!(one.equals(&one), 1);
 
         assert_eq!(two.len_bits(), 2);
-        assert!(two.is_even());
+        assert_eq!(two.is_even(), 1);
         assert_eq!(two.count_trailing_zeroes(), 1);
-        assert!(two.equals(&two));
+        assert_eq!(two.equals(&two), 1);
 
         assert_eq!(max_one_word.len_bits(), 64);
-        assert!(!max_one_word.is_even());
-        assert!(max_one_word.equals(&max_one_word));
-        assert!(one.less_than(&max_one_word));
+        assert_eq!(max_one_word.is_even(), 0);
+        assert_eq!(max_one_word.equals(&max_one_word), 1);
+        assert_eq!(one.less_than(&max_one_word), 1);
 
         let two_words = PosInt::<2>::from_bytes(&[0xff; 16]).unwrap();
         assert_eq!(two_words.len_bits(), 128);
-        assert!(!two_words.is_even());
-        assert!(two_words.equals(&two_words));
-        assert!(two_words.fixed_one().less_than(&two_words));
+        assert_eq!(two_words.is_even(), 0);
+        assert_eq!(two_words.equals(&two_words), 1);
+        assert_eq!(two_words.fixed_one().less_than(&two_words), 1);
 
         let mut two_words = PosInt::<2>::zero();
         const LOW_ORDER_WORD: u64 = 0xfedcba9876543210;
@@ -1285,8 +1295,8 @@ mod tests {
     #[test]
     fn is_coprime() {
         let (four, six, nine) = (PosInt::<1>::word(4), PosInt::word(6), PosInt::word(9));
-        assert!(four.is_coprime(&nine));
-        assert!(!four.is_coprime(&six));
+        assert_eq!(four.is_coprime(&nine), 1);
+        assert_eq!(four.is_coprime(&six), 0);
     }
 
     // A one-word modulus, which the bits shift in one at a time.

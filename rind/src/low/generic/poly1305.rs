@@ -62,7 +62,7 @@ impl Poly1305 {
         // add s with carry
         let prev = self.h[0];
         self.h[0] = self.h[0].wrapping_add(self.s[0]);
-        let carry = (self.h[0] < prev) as u64;
+        let carry = ct::opaque((self.h[0] < prev) as u64);
         self.h[1] = self.h[1].wrapping_add(self.s[1]).wrapping_add(carry);
 
         let mut r = [0u8; 16];
@@ -181,13 +181,17 @@ fn mul(h: &mut [u64; 3], r: &[u64; 2]) {
 }
 
 fn full_reduce(h: &mut [u64; 3]) {
+    // Each borrow is hidden before it is used, so the compiler cannot turn
+    // the subtraction or mask it feeds into a branch on it.
     let (g0, carry0) = h[0].overflowing_sub(0u64.wrapping_sub(5));
-    let (g1, carry1a) = h[1].overflowing_sub(carry0 as u64);
+    let (g1, carry1a) = h[1].overflowing_sub(ct::opaque(carry0 as u64));
     let (g1, carry1b) = g1.overflowing_sub(0u64.wrapping_sub(1));
-    let (g2, carry2a) = h[2].overflowing_sub((carry1a as u64).wrapping_add(carry1b as u64));
+    let borrow1 = ct::opaque(carry1a as u64).wrapping_add(ct::opaque(carry1b as u64));
+    let (g2, carry2a) = h[2].overflowing_sub(borrow1);
     let (_, carry2b) = g2.overflowing_sub(3);
 
-    let positive_mask = ((carry2a | carry2b) as u64).wrapping_sub(1);
+    let negative = ct::opaque(carry2a as u64) | ct::opaque(carry2b as u64);
+    let positive_mask = ct::opaque(negative.wrapping_sub(1));
     let negative_mask = !positive_mask;
     h[0] = (h[0] & negative_mask) | (g0 & positive_mask);
     h[1] = (h[1] & negative_mask) | (g1 & positive_mask);

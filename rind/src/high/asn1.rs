@@ -494,10 +494,10 @@ impl<'a> Integer<'a> {
     }
 
     pub(crate) fn is_negative(&self) -> bool {
-        self.twos_complement
-            .first()
-            .map(|b| b & 0x80 == 0x80)
-            .unwrap_or_default()
+        // The top bit of the first byte, if any. The two cases meet on the
+        // byte, not the bool, as `ct::flag` explains.
+        let first = self.twos_complement.first().copied().unwrap_or(0);
+        ct::flag(u64::from(first >> 7))
     }
 
     /// The two's complement bytes, borrowed for as long as what was parsed,
@@ -534,7 +534,7 @@ impl<'a> Integer<'a> {
         // revealed.
         if let Some(first_two) = twos_complement.get(..2) {
             let extended = 0u8.wrapping_sub(first_two[1] >> 7);
-            if ct::into_public(first_two[0] == extended) {
+            if ct::into_public(ct::is_zero(u64::from(first_two[0] ^ extended))) == 1 {
                 return Err(Error::IntegerOutOfRange);
             }
         }

@@ -225,7 +225,10 @@ impl AesKek {
         // last block, and every byte after it is zero, checked without
         // branching on any. Each folds into the one word revealed, since the
         // compiler splits `a & b` of two bools into a branch on each.
-        let claimed = u64::from(u32::from_be_bytes(*aiv.last_chunk().unwrap()));
+        // `claimed` is hidden, or the compiler, knowing it fits 32 bits, reads
+        // each `past` below as a comparison and branches on it where the CPU
+        // has no conditional move.
+        let claimed = black_box(u64::from(u32::from_be_bytes(*aiv.last_chunk().unwrap())));
         let mut bad = black_box((key.len() as u64).wrapping_sub(claimed) >> 3);
         // Indexed rather than iterating `enumerate().skip()`, which Aeneas
         // cannot translate, so `proofs/` can prove it.

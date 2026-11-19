@@ -13,7 +13,8 @@
 //! Arithmetic on secrets wraps: the bounds rule out overflow, and a debug
 //! build's overflow check would branch on secret values.
 
-use super::p256::{Fe, Fs, N, P, opaque, select_words, split, sub};
+use super::p256::{Fe, Fs, N, P, select_words, split, sub};
+use crate::low::ct::opaque;
 
 /// `x * y / 2^256 mod p_256`, for `x` and `y` below p.
 pub(super) fn fe_mul(x: &Fe, y: &Fe) -> Fe {

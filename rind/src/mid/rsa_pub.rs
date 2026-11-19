@@ -19,7 +19,7 @@ impl low::Zeroable for RsaPublicKey {}
 impl RsaPublicKey {
     pub(crate) fn new(n: RsaPosInt, e: u64) -> Result<Self, Error> {
         low::Entry::assert_held();
-        if n.is_even()
+        if n.is_even() == 1
             || !(MIN_PUBLIC_MODULUS_BITS..=MAX_PUBLIC_MODULUS_BITS).contains(&n.len_bits())
         {
             return Err(KeyFormatError::RsaModulus.into());
@@ -58,7 +58,7 @@ impl RsaPublicKey {
     /// Constant time in `c`, which is secret when encrypting or checking a
     /// private operation, apart from whether it is below `n`.
     pub(crate) fn public_op(&self, mut c: RsaPosInt) -> Result<RsaPosInt, Error> {
-        if !low::ct::into_public(c.less_than(&self.n)) {
+        if low::ct::into_public(c.less_than(&self.n)) != 1 {
             return Err(Error::WrongLength);
         }
         c.expand(&self.n);

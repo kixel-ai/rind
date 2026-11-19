@@ -17,6 +17,12 @@ s2n-bignum's and aws-lc's routines and what each theorem takes as a hypothesis.
 
 namespace rind.aarch64
 
+/-- `low::ct::opaque_u64`, the value barrier `low::ct::opaque` runs: an empty
+inline assembly block that hands the compiler back its operand unseen, so the
+value itself, as `core.hint.black_box` is. -/
+def low.ct.opaque_u64 (x : Std.U64) : Result Std.U64 :=
+  ok x
+
 /-! s2n-bignum's routines, transliterated to inline assembly. -/
 
 opaque low.aarch64.curve25519_x25519base.curve25519_x25519base

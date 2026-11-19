@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
 //! Poly1305 with aws-lc's NEON code where the CPU has NEON, and HACL*'s
-//! verified streaming `Hacl_MAC_Poly1305`, as libcrux-poly1305 ships it,
+//! verified streaming `Hacl_MAC_Poly1305`, from libcrux-poly1305,
 //! otherwise.
 
 use super::cpu::HaveNeon;

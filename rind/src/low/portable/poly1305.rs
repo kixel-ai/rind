@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
-//! Poly1305 on HACL*'s verified streaming `Hacl_MAC_Poly1305`, as
-//! libcrux-poly1305 ships it, on 32-bit targets, as armv7 runs it without
-//! NEON. Its 26-bit limbs take 32-bit multiplies, and it takes at most
-//! `u32::MAX` bytes, which a 32-bit address space cannot exceed. 64-bit
+//! Poly1305 on HACL*'s verified streaming `Hacl_MAC_Poly1305`, from
+//! libcrux-poly1305 (`hacl_poly1305.rs`), on 32-bit targets, as armv7 runs
+//! it without NEON. Its 26-bit limbs take 32-bit multiplies, and it takes at
+//! most `u32::MAX` bytes, which a 32-bit address space cannot exceed. 64-bit
 //! targets run rind's 64-bit limbs in `generic::poly1305` instead, as x86_64
 //! does without SSE4.1, since AEAD messages there can be longer.
 
@@ -12,7 +12,12 @@ pub(crate) use Hacl as Poly1305;
 #[cfg(any(target_pointer_width = "32", test))]
 use libcrux_hacl_rs::streaming_types::error_code;
 #[cfg(any(target_pointer_width = "32", test))]
-use libcrux_poly1305::hacl::mac_poly1305::{self, state_t};
+use mac_poly1305::state_t;
+
+#[cfg(any(target_pointer_width = "32", test))]
+#[path = "hacl_poly1305.rs"]
+#[allow(dead_code, unreachable_pub, unused_parens)]
+mod mac_poly1305;
 
 #[cfg(all(rind_backend = "portable", target_pointer_width = "64"))]
 pub(crate) use crate::low::generic::poly1305::Poly1305;

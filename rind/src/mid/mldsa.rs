@@ -749,20 +749,21 @@ fn public_key_from_secret<P: Params>(sk: &[u8], pk: &mut [u8], expanded: &mut [P
     expand_a::<P>(rho, a);
     let mut t0_packed = alloc::vec![0u8; P::K * T0_PACKED];
     compute_t::<P>(a, s1, s2, &mut pk[SEED_LEN..], t0, &mut t0_packed);
-    let t0_matches = low::ct_equal(&t0_packed, &sk[layout.t0]);
+    let t0_matches = low::ct_equal_word(&t0_packed, &sk[layout.t0]);
     low::zeroise(&mut t0_packed);
 
     let mut tr = [0u8; TR_LEN];
     let mut h = Shake256Sponge::new();
     h.absorb(pk);
     Shake256::new(&h).read(&mut tr);
-    let tr_matches = low::ct_equal(&tr, &sk[layout.tr]);
+    let tr_matches = low::ct_equal_word(&tr, &sk[layout.tr]);
     low::ct::public_slice(pk);
     ntt_all(s2);
     ntt_all(t0);
 
     // `&`, not `&&`, which would branch on each before declassifying.
-    low::ct::into_public((out_of_range == 0) & t0_matches & tr_matches)
+    let in_range = low::ct::is_zero(out_of_range);
+    low::ct::into_public(in_range & t0_matches & tr_matches) == 1
 }
 
 /// FIPS 204's `ML-DSA.Sign_internal`: signs `mu` with expanded private key

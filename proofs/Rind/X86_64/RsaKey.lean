@@ -1050,8 +1050,8 @@ theorem rsa_public_key_new_spec (h : low.entry.Entry.assert_held = ok ()) (n : R
       | .Ok key => key.n = n ∧ key.e = e ∧ PubKeyInv key ∧
         key.n.used.val = ((wordsNat (lowWords n n.used)).size + 63) / 64
       | .Err _ => ¬ PubKeyOk n e ⦄ := by
-  unfold mid.rsa_pub.RsaPublicKey.new low.posint.PosInt.is_even
-  simp only [h, bind_ok, lift]
+  unfold mid.rsa_pub.RsaPublicKey.new low.posint.PosInt.is_even low.ct.opaque
+  simp only [h, bind_ok, lift, U64.Insts.RindLowCtOpaque.opaque, low.ct.opaque_u64]
   step as ⟨w0, hw0⟩
   generalize hN : wordsNat (lowWords n n.used) = N at htight
   have hwl : n.words.val.length = 128 := by simp
@@ -1070,11 +1070,17 @@ theorem rsa_public_key_new_spec (h : low.entry.Entry.assert_held = ok ()) (n : R
     rw [UScalar.val_and]; simp [Nat.and_one_is_mod]
   have hzero : n.used.val = 0 → N = 0 := by
     intro h0; rw [← hN, lowWords, h0]; simp [wordsNat_nil]
+  -- `is_even` is the low word's low bit, flipped.
+  have hflip : (w0 &&& 1#u64) ^^^ 1#u64 = 1#u64 ↔ w0.val % 2 = 0 := by
+    rcases Nat.mod_two_eq_zero_or_one w0.val with hw | hw
+    · have : w0 &&& 1#u64 = 0#u64 := UScalar.eq_of_val_eq (by rw [hw0and, hw]; rfl)
+      rw [this, hw]; decide
+    · have : w0 &&& 1#u64 = 1#u64 := UScalar.eq_of_val_eq (by rw [hw0and, hw]; rfl)
+      rw [this, hw]; decide
   split
   · rename_i heven
     simp only [error.Error.Insts.CoreConvertFromKeyFormatError.from, bind_ok, WP.spec_ok]
-    have : w0.val % 2 = 0 := by
-      have := congrArg UScalar.val (of_decide_eq_true heven); rw [hw0and] at this; simpa using this
+    have : w0.val % 2 = 0 := hflip.mp heven
     rintro ⟨hodd, -⟩
     simp only [hN] at hodd
     rcases Nat.eq_zero_or_pos n.used.val with h0 | h1
@@ -1128,9 +1134,9 @@ theorem rsa_public_key_new_spec (h : low.entry.Entry.assert_held = ok ()) (n : R
         omega
       have hodd' : N % 2 = 1 := by
         rw [hpar (by omega)]
-        have h0 : ¬ (w0 &&& 1#u64).val = 0 := by
-          intro h0; apply hodd; simp only [decide_eq_true_eq]; rw [UScalar.eq_equiv]; exact h0
-        rw [hw0and] at h0; omega
+        have h0 : ¬ w0.val % 2 = 0 := by
+          intro h0; exact hodd (hflip.mpr h0)
+        omega
       have htop : 2 ^ (64 * (n.used.val - 1)) ≤ N := by rcases htight with h | h <;> [omega; exact h]
       step with pub_montifier_spec n (by omega) hk (by rw [hN]; exact hodd') (by rw [hN]; exact htop)
         as ⟨m, hmu, hm⟩

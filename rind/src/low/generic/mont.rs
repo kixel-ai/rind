@@ -352,10 +352,7 @@ fn abs_diff(z: &mut [Limb], x: &[Limb], y: &[Limb]) -> Limb {
     for (i, z) in z.iter_mut().enumerate() {
         let x = x.get(i).copied().unwrap_or(0);
         let y = y.get(i).copied().unwrap_or(0);
-        let (diff, b1) = x.overflowing_sub(y);
-        let (diff, b2) = diff.overflowing_sub(borrow);
-        *z = diff;
-        borrow = Limb::from(b1 | b2);
+        (*z, borrow) = sub_borrow(x, y, borrow);
     }
     // x - y wrapped to 2^bk + x - y where x < y; its complement plus one
     // is y - x.
@@ -518,9 +515,7 @@ fn neg_inverse(m: Limb) -> Limb {
 fn cmp_lt_limbs(x: &[Limb], y: &[Limb]) -> Limb {
     let mut borrow = 0;
     for (x, y) in x.iter().zip(y) {
-        let (diff, b1) = x.overflowing_sub(*y);
-        let (_, b2) = diff.overflowing_sub(borrow);
-        borrow = Limb::from(b1 | b2);
+        (_, borrow) = sub_borrow(*x, *y, borrow);
     }
     borrow
 }
@@ -529,11 +524,20 @@ fn cmp_lt_limbs(x: &[Limb], y: &[Limb]) -> Limb {
 fn sub_limbs_masked(x: &mut [Limb], y: &[Limb], keep: Limb) {
     let mut borrow = 0;
     for (x, y) in x.iter_mut().zip(y) {
-        let (diff, b1) = x.overflowing_sub(y & keep);
-        let (diff, b2) = diff.overflowing_sub(borrow);
-        *x = diff;
-        borrow = Limb::from(b1 | b2);
+        (*x, borrow) = sub_borrow(*x, y & keep, borrow);
     }
+}
+
+/// `x - y - borrow`, where `borrow` is 0 or 1, and its borrow out, taken from
+/// the top bits (Hacker's Delight 2-13) and hidden: an `overflowing_sub` flag
+/// is a branch where the target has no conditional move.
+#[inline(always)]
+fn sub_borrow(x: Limb, y: Limb, borrow: Limb) -> (Limb, Limb) {
+    let diff = x.wrapping_sub(y).wrapping_sub(borrow);
+    (
+        diff,
+        ct::opaque(((!x & y) | (!(x ^ y) & diff)) >> (Limb::BITS - 1)),
+    )
 }
 
 /// Checks each routine against s2n-bignum's, word for word.

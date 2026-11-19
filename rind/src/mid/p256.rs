@@ -1228,9 +1228,15 @@ impl Scalar {
 
         // Whether a scalar is in range is public: a key or signature is refused
         // on it, and a rejected nonce candidate says nothing of the one accepted.
-        match low::ct::into_public(reduced.private_eq(&self) & !self.is_zero()) {
-            true => Ok(self),
-            false => Err(KeyFormatError::ScalarOutOfRange.into()),
+        // In words, 0 or 1, each hidden as it is widened: two bools merged
+        // become a condition register bit on PowerPC, which without `isel`
+        // it turns back into a word with a branch.
+        let equal = low::ct::opaque(u64::from(reduced.private_eq(&self)));
+        let zero = low::ct::opaque(u64::from(self.is_zero()));
+        let in_range = equal & (zero ^ 1);
+        match low::ct::into_public(in_range) {
+            1 => Ok(self),
+            _ => Err(KeyFormatError::ScalarOutOfRange.into()),
         }
     }
 

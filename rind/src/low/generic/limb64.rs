@@ -7,10 +7,28 @@
 //!
 //! Each module here is also `limb32`'s, over 32-bit limbs.
 
-use fiat_crypto::{
-    p256_64 as fiat_p256, p256_scalar_64 as fiat_p256_scalar, p384_64 as fiat_p384,
-    p384_scalar_64 as fiat_p384_scalar, p521_64 as fiat_p521,
-};
+// fiat-crypto's field arithmetic on 64-bit words, with each select's mask
+// behind a value barrier: see admin/import-fiat.
+#[path = "fiat/p256_64.rs"]
+#[rustfmt::skip]
+#[allow(clippy::all, dead_code, trivial_numeric_casts, unreachable_pub, unused_mut)]
+pub(crate) mod fiat_p256;
+#[path = "fiat/p256_scalar_64.rs"]
+#[rustfmt::skip]
+#[allow(clippy::all, dead_code, trivial_numeric_casts, unreachable_pub, unused_mut)]
+mod fiat_p256_scalar;
+#[path = "fiat/p384_64.rs"]
+#[rustfmt::skip]
+#[allow(clippy::all, dead_code, trivial_numeric_casts, unreachable_pub, unused_mut)]
+mod fiat_p384;
+#[path = "fiat/p384_scalar_64.rs"]
+#[rustfmt::skip]
+#[allow(clippy::all, dead_code, trivial_numeric_casts, unreachable_pub, unused_mut)]
+mod fiat_p384_scalar;
+#[path = "fiat/p521_64.rs"]
+#[rustfmt::skip]
+#[allow(clippy::all, dead_code, trivial_numeric_casts, unreachable_pub, unused_mut)]
+mod fiat_p521;
 
 /// One limb.
 type Limb = u64;
