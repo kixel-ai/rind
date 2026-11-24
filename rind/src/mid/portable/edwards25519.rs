@@ -143,7 +143,11 @@ impl Scalar {
     /// on each byte (see UPSTREAM.md, "subtle's comparisons branch on 32-bit
     /// PowerPC").
     pub(crate) fn is_zero(&self) -> bool {
-        let any = self.0.as_bytes().iter().fold(0, |acc, b| acc | u64::from(*b));
+        let any = self
+            .0
+            .as_bytes()
+            .iter()
+            .fold(0, |acc, b| acc | u64::from(*b));
         low::ct::flag(low::ct::is_zero(any))
     }
 
