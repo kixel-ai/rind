@@ -129,7 +129,7 @@ impl Scalar {
     ///
     /// Whether `self` is zero is public; the value stays secret.
     pub(crate) fn invert(&self) -> Option<Self> {
-        let zero = low::ct::into_public(self.0 == curve25519_dalek::Scalar::ZERO);
+        let zero = low::ct::into_public(self.is_zero());
         (!zero).then(|| Self(self.0.invert()))
     }
 
@@ -138,10 +138,13 @@ impl Scalar {
         Self(-self.0)
     }
 
-    /// Whether this is zero, computed in constant time: dalek compares
-    /// scalars with `ct_eq`.
+    /// Whether this is zero, computed in constant time. Not dalek's `==`:
+    /// on 32-bit PowerPC, LLVM compiles subtle's byte comparisons to a branch
+    /// on each byte (see UPSTREAM.md, "subtle's comparisons branch on 32-bit
+    /// PowerPC").
     pub(crate) fn is_zero(&self) -> bool {
-        self.0 == curve25519_dalek::Scalar::ZERO
+        let any = self.0.as_bytes().iter().fold(0, |acc, b| acc | u64::from(*b));
+        low::ct::flag(low::ct::is_zero(any))
     }
 
     /// A uniformly random nonzero scalar: 64 bytes from the system's random
@@ -159,5 +162,35 @@ impl Scalar {
             }
         }
         Err(Error::RngFailed)
+    }
+}
+
+#[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
+mod tests {
+    use super::*;
+
+    /// `is_zero` and `invert` agree with dalek's comparison on zero, on `L`,
+    /// which reduces to it, and on every single set bit, which a check of
+    /// only some bytes would miss.
+    #[test]
+    fn is_zero_sees_every_bit() {
+        let order: [u8; 32] =
+            hex::decode("edd3f55c1a631258d69cf7a2def9de1400000000000000000000000000000010")
+                .unwrap()
+                .try_into()
+                .unwrap();
+        let mut inputs = vec![[0; 32], order];
+        for bit in 0..256 {
+            let mut bytes = [0; 32];
+            bytes[bit / 8] = 1 << (bit % 8);
+            inputs.push(bytes);
+        }
+        for bytes in inputs {
+            let s = curve25519_dalek::Scalar::from_bytes_mod_order(bytes);
+            let zero = s == curve25519_dalek::Scalar::ZERO;
+            assert_eq!(Scalar(s).is_zero(), zero, "{bytes:02x?}");
+            assert_eq!(Scalar(s).invert().is_none(), zero, "{bytes:02x?}");
+        }
     }
 }
