@@ -11,7 +11,7 @@
     # The quest CLI, which also serves the quest guide and skills the stubs in
     # .claude/skills call. Bump the rev to upgrade them.
     quest = {
-      url = "github:moq-dev/quest";
+      url = "github:kixel-ai/quest";
       inputs.nixpkgs.follows = "nixpkgs";
       inputs.flake-utils.follows = "flake-utils";
     };
@@ -101,16 +101,6 @@
               PYJWT_SRC = pkgs.python3Packages.pyjwt.src;
               JOSERFC_SRC = pkgs.python3Packages.joserfc.src;
             };
-          };
-
-          timing-shell = {
-            packages = [
-              rust-stable.minimal
-              # admin/timing finds the binary cargo built.
-              pkgs.jq
-            ]
-            # taskset pins the tests to one core.
-            ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [ pkgs.util-linux ];
           };
 
           # rind itself builds for armv7 without C. Only its tests need this
@@ -524,6 +514,10 @@
                   cmake
                   pkg-config
                   openssl
+                  # admin/build-cost's vendored OpenSSL configures with it. A
+                  # host's own can lack core modules, as Fedora's lacks FindBin;
+                  # git already brings this one.
+                  perl
                   cargo-deny
                   # admin/mutants and the mutants workflow.
                   cargo-mutants
@@ -561,13 +555,13 @@
               };
             };
 
-            # dudect needs only Rust, without Marvin's Python and toolkit fetches.
-            dudect = mkDevShell timing-shell;
-
             # The Marvin toolkit's RSA ciphertexts, timed by rind-timing and
             # analysed by tlsfuzzer.
             timing = mkDevShell {
-              packages = timing-shell.packages ++ [
+              packages = [
+                rust-stable.minimal
+                # admin/timing finds the binary cargo built.
+                pkgs.jq
                 (
                   (pkgs.python3.override {
                     packageOverrides = _: super: {
@@ -606,7 +600,9 @@
                 )
                 # The Marvin keys and certificates.
                 pkgs.openssl
-              ];
+              ]
+              # taskset pins the test to one core.
+              ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [ pkgs.util-linux ];
 
               env = {
                 MARVIN_TOOLKIT = pkgs.fetchFromGitHub {

@@ -66,7 +66,6 @@ CRATES = {
     "libc": "`getauxval`, for armv7's crypto extension bits",
     "libcrux-hacl-rs": "the runtime of the HACL\\* ChaCha20 rounds and Poly1305 rind copied",
     "libcrux-macros": "the same",
-    "libcrux-sha2": "HACL\\*'s SHA-2 block functions, on the portable backend",
 }
 
 
