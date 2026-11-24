@@ -12,7 +12,8 @@
 // `low::ct::opaque`. Without that, LLVM reads each as a comparison and
 // turns it, or the subtraction its mask selects, into a branch on the tag
 // where the CPU has no conditional move, as s390x and 32-bit PowerPC have
-// none.
+// none. See UPSTREAM.md, "HACL\*'s Poly1305 finish selects with no value
+// barrier".
 
 #![allow(non_snake_case)]
 #![allow(non_upper_case_globals)]

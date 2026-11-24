@@ -298,6 +298,30 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 - **Reported:** [curve25519-dalek#601](https://github.com/dalek-cryptography/curve25519-dalek/issues/601).
 - **Goes when:** curve25519-dalek falls back to its serial backend where the target lacks SSE.
 
+### fiat-crypto's Rust selects with no value barrier
+
+- **Breaks:** fiat-crypto's printed Rust computes each `cmovznz` mask in the open, and its C printer's `--use-value-barrier` has no Rust counterpart, so LLVM turns the select into a branch on the secret flag where the target has no conditional move: riscv64 without Zicond, s390x before z196, and PowerPC without `isel`. Every NIST curve field and scalar operation reaches one. As rind's own code, its unwrapped `+`, `-`, and `*` would also branch on secret carries in debug builds.
+- **Reproduce:** `admin/ctgrind unit --target "$RIND_QEMU_TARGET" --release -- hash_to_curve` in `nix develop .#ctgrind-riscv64`, with the `fiat-crypto` 0.3.0 crate in place of `low/generic/fiat/`.
+- **Workaround:** `admin/import-fiat` vendors fiat-crypto's `fiat-rust/src` into `rind/src/low/generic/fiat/`, with each mask behind `low::ct::opaque` and the arithmetic wrapping; `admin/import-fiat --check` undoes the edits to upstream's files.
+- **Reported:** no.
+- **Goes when:** fiat-crypto's Rust printer emits a value barrier and wrapping arithmetic, and a release carries them.
+
+### HACL\*'s Poly1305 finish selects with no value barrier
+
+- **Breaks:** libcrux-poly1305's `poly1305_finish` reduces the tag with krmllib's `eq_mask` and `gte_mask`, which LLVM reads as comparisons and turns into branches on the tag on s390x and 32-bit PowerPC.
+- **Reproduce:** `admin/ctgrind unit --target "$RIND_QEMU_TARGET" --release -- poly1305` in `nix develop .#ctgrind-s390x`, with libcrux-poly1305 0.0.7 in place of `low/portable/hacl_poly1305.rs`.
+- **Workaround:** `rind/src/low/portable/hacl_poly1305.rs` is libcrux-poly1305 0.0.7's `mac_poly1305.rs` with those two masks hidden behind `low::ct::opaque`.
+- **Reported:** no.
+- **Goes when:** libcrux-poly1305 or libcrux-hacl-rs hides the masks, and a release carries it.
+
+### subtle's comparisons branch on 32-bit PowerPC
+
+- **Breaks:** LLVM compiles subtle 2.6.1's `u16::ct_eq` to a compare and branch where the target has no conditional move, ahead of subtle's own barrier, so curve25519-dalek 5.0.0's `LookupTable::select` branches on the secret window on 32-bit PowerPC, as PLATFORMS.md details.
+- **Reproduce:** `admin/ctgrind unit --target "$RIND_QEMU_TARGET" --release -- agreement::tests::agrees` in `nix develop .#ctgrind-powerpc`.
+- **Workaround:** none: [PLATFORMS.md](PLATFORMS.md) states the residual.
+- **Reported:** no.
+- **Goes when:** subtle or curve25519-dalek keeps the comparison branch-free there.
+
 ### blind-rsa-signatures 0.18 does not build on rsa 0.10.0
 
 - **Breaks:** blind-rsa-signatures 0.18.0, the latest release, accepts `rsa` `^0.10.0-rc.18` but implements the release candidates' `PrivateKeyParts`, so it fails to compile against 0.10.0, the first release patched for RUSTSEC-2023-0071. A workspace holds one `rsa` 0.10, so rind-bench's 0.10.0 breaks rind's tests, which check blind RSA against it.

@@ -17,7 +17,8 @@ release), with four mechanical edits:
   `value_barrier` when printed with `--use-value-barrier`, an option its Rust
   printer lacks. Without it, LLVM turns the select into a branch on the
   secret flag where the target has no conditional move, such as riscv64,
-  s390x, and big-endian PowerPC;
+  s390x, and big-endian PowerPC (see UPSTREAM.md, "fiat-crypto's Rust
+  selects with no value barrier");
 - each `(a + b)`, `(a - b)`, and `(a * b)` becomes `wrapping_add(a, b)`,
   `wrapping_sub(a, b)`, or `wrapping_mul(a, b)` from `crate::low::ct`. fiat
   proves the arithmetic never overflows, but a debug build's overflow check
