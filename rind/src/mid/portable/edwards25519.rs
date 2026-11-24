@@ -99,7 +99,9 @@ impl Scalar {
     /// Whether it is below `L` is public; the value stays secret.
     pub(crate) fn from_canonical_bytes(bytes: &[u8; 32]) -> Option<Self> {
         let s = curve25519_dalek::Scalar::from_canonical_bytes(*bytes);
-        let canonical = low::ct::into_public(bool::from(s.is_some()));
+        // Revealed as subtle's byte, before it is a bool: PowerPC turns a
+        // comparison into a bool with a branch where it has no `isel`.
+        let canonical = low::ct::into_public(s.is_some().unwrap_u8()) == 1;
         // `unwrap_or` selects in constant time, where `unwrap` branches.
         canonical.then(|| Self(s.unwrap_or(curve25519_dalek::Scalar::ZERO)))
     }
