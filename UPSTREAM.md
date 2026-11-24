@@ -300,8 +300,8 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 
 ### fiat-crypto's Rust selects with no value barrier
 
-- **Breaks:** fiat-crypto's printed Rust computes each `cmovznz` mask in the open, and its C printer's `--use-value-barrier` has no Rust counterpart, so LLVM turns the select into a branch on the secret flag where the target has no conditional move: riscv64 without Zicond, s390x before z196, and PowerPC without `isel`. Every NIST curve field and scalar operation reaches one. As rind's own code, its unwrapped `+`, `-`, and `*` would also branch on secret carries in debug builds.
-- **Reproduce:** `admin/ctgrind unit --target "$RIND_QEMU_TARGET" --release -- hash_to_curve` in `nix develop .#ctgrind-riscv64`, with the `fiat-crypto` 0.3.0 crate in place of `low/generic/fiat/`.
+- **Breaks:** fiat-crypto's printed Rust computes each `cmovznz` mask in the open, and its C printer's `--use-value-barrier` has no Rust counterpart, so LLVM turns the select into a branch on the secret flag where the target has no conditional move: riscv64 without Zicond, s390x before z196, and PowerPC without `isel`. Every NIST curve field operation, and every P-256 and P-384 scalar one, reaches one. As rind's own code, its unwrapped `+`, `-`, and `*` would also branch on secret carries in debug builds.
+- **Reproduce:** `admin/ctgrind unit --target "$RIND_QEMU_TARGET" --release -- hash_to_curve` in kixel-ai/rind#859's `nix develop .#ctgrind-riscv64`, with the `fiat-crypto` 0.3.0 crate in place of `low/generic/fiat/`.
 - **Workaround:** `admin/import-fiat` vendors fiat-crypto's `fiat-rust/src` into `rind/src/low/generic/fiat/`, with each mask behind `low::ct::opaque` and the arithmetic wrapping; `admin/import-fiat --check` undoes the edits to upstream's files.
 - **Reported:** no.
 - **Goes when:** fiat-crypto's Rust printer emits a value barrier and wrapping arithmetic, and a release carries them.
@@ -309,16 +309,16 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 ### HACL\*'s Poly1305 finish selects with no value barrier
 
 - **Breaks:** libcrux-poly1305's `poly1305_finish` reduces the tag with krmllib's `eq_mask` and `gte_mask`, which LLVM reads as comparisons and turns into branches on the tag on s390x and 32-bit PowerPC.
-- **Reproduce:** `admin/ctgrind unit --target "$RIND_QEMU_TARGET" --release -- poly1305` in `nix develop .#ctgrind-s390x`, with libcrux-poly1305 0.0.7 in place of `low/portable/hacl_poly1305.rs`.
+- **Reproduce:** `admin/ctgrind unit --target "$RIND_QEMU_TARGET" --release -- poly1305` in kixel-ai/rind#859's `nix develop .#ctgrind-s390x`, with libcrux-poly1305 0.0.7 in place of `low/portable/hacl_poly1305.rs`.
 - **Workaround:** `rind/src/low/portable/hacl_poly1305.rs` is libcrux-poly1305 0.0.7's `mac_poly1305.rs` with those two masks hidden behind `low::ct::opaque`.
 - **Reported:** no.
 - **Goes when:** libcrux-poly1305 or libcrux-hacl-rs hides the masks, and a release carries it.
 
 ### subtle's comparisons branch on 32-bit PowerPC
 
-- **Breaks:** LLVM compiles subtle 2.6.1's `u16::ct_eq` to a compare and branch where the target has no conditional move, ahead of subtle's own barrier, so curve25519-dalek 5.0.0's `LookupTable::select` branches on the secret window on 32-bit PowerPC, as PLATFORMS.md details.
-- **Reproduce:** `admin/ctgrind unit --target "$RIND_QEMU_TARGET" --release -- agreement::tests::agrees` in `nix develop .#ctgrind-powerpc`.
-- **Workaround:** none: [PLATFORMS.md](PLATFORMS.md) states the residual.
+- **Breaks:** LLVM compiles subtle 2.6.1's integer `ct_eq` to a compare and branch where the target has no conditional move, ahead of subtle's own barrier. On 32-bit PowerPC, curve25519-dalek 5.0.0's `LookupTable::select` so branches on the secret window, as PLATFORMS.md details, and its `Scalar == Scalar` on each byte of the scalars.
+- **Reproduce:** `admin/ctgrind unit --target "$RIND_QEMU_TARGET" --release -- agreement::tests::agrees` in kixel-ai/rind#859's `nix develop .#ctgrind-powerpc`.
+- **Workaround:** `Scalar::is_zero` and `Scalar::invert` in `rind/src/mid/portable/edwards25519.rs` test for zero without dalek's `==`; the table lookup has none, and [PLATFORMS.md](PLATFORMS.md) states that residual.
 - **Reported:** no.
 - **Goes when:** subtle or curve25519-dalek keeps the comparison branch-free there.
 

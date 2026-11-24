@@ -175,8 +175,8 @@ mod tests {
     use super::*;
 
     /// `is_zero` and `invert` agree with dalek's comparison on zero, on `L`,
-    /// which reduces to it, and on every single set bit, which a check of
-    /// only some bytes would miss.
+    /// which reduces to it, and on each single bit below 252 (the higher ones
+    /// reduce to several), which a check of only some bytes would miss.
     #[test]
     fn is_zero_sees_every_bit() {
         let order: [u8; 32] =
