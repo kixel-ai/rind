@@ -15,6 +15,8 @@ Rust's `is_aarch64_feature_detected!("dit")` reports DIT only on Linux, Android,
 
 Decided 2026-11-24 (maintainer, /quest-run): ✅ measure first, then choose between the registry read and upstream detection (rejected: propose upstream now; read the registry now; drop the quest).
 
-## Waiting
+The host itself is [An aarch64 Windows or BSD host with FEAT_DIT is reachable over SSH](/quest/m2/confidence/dit-windows-host.md), planned 2026-11-28 (maintainer): set up the machine another day, as its own quest.
 
-- Maintainer: an aarch64 Windows or BSD host with FEAT_DIT that agents can reach over SSH. Check by SSHing to it and reading ID_AA64PFR0_EL1's DIT field.
+## Required
+
+- [An aarch64 Windows or BSD host with FEAT_DIT is reachable over SSH](/quest/m2/confidence/dit-windows-host.md) - the host this measures and detects DIT on
