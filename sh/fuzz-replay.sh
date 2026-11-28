@@ -64,8 +64,10 @@ case "$arch" in
         ;;
     # The crypto extension, NEON alone, and neither. arm64 Linux refuses the
     # 32-bit personality on a CPU without AArch32, as sh/armv7-tiers.sh
-    # explains; there qemu's `max` CPU, which has the extension, runs it. See
-    # UPSTREAM.md, "Some GitHub arm64 runners lack AArch32".
+    # explains; there qemu's `max` CPU, which has the extension, runs it, with
+    # `keys` signing once per SLH-DSA set, as under SDE, since emulation runs
+    # about eight times slower than the native replay. See UPSTREAM.md, "Some
+    # GitHub arm64 runners lack AArch32".
     armv7)
         if [[ $(uname -m) != aarch64 ]] || ! setarch linux32 true 2>/dev/null; then
             if ! command -v qemu-arm >/dev/null; then
@@ -73,7 +75,7 @@ case "$arch" in
                 exit 1
             fi
             echo "==> $(uname -m) host without AArch32 ($(lscpu | sed -n 's/^Model name: *//p' | head -n1)): replaying under qemu-arm" >&2
-            runner=(qemu-arm -cpu max)
+            runner=(env RIND_FUZZ_SIGN_ONCE=1 qemu-arm -cpu max)
         fi
         tiers=(
             ""

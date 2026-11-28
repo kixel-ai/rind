@@ -228,8 +228,8 @@ jobs:
           RIND_TEST_ARM_SHA3: 0
           RIND_TEST_ARM_SVE2: 0
 
-  # The arm64 runner executes 32-bit ARM natively, so an armhf valgrind checks
-  # the armv7 build without emulation. Its core has NEON and the crypto
+  # Most arm64 runners execute 32-bit ARM natively, so an armhf valgrind checks
+  # the armv7 build without emulation. Their core has NEON and the crypto
   # extension, but valgrind hides `AT_HWCAP2` from the program, so the NEON
   # code is checked here and the extension's by `armv7-qemu` (see
   # `admin/ctgrind`). A runner whose CPU lacks AArch32 fails the job first
