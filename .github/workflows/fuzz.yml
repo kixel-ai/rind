@@ -333,7 +333,8 @@ jobs:
       # several times that, and libFuzzer stops at the first hang, which costs
       # at most 300 s more. `keys` signs once per SLH-DSA set under SDE, so a
       # tier costs at most twelve signatures however large the corpus grows.
-      # The other replays run natively and keep -timeout=30.
+      # The other replays keep -timeout=30: they run natively, or armv7's under
+      # qemu-arm, whose slowest `keys` input took 14 s.
       - name: Replay the corpus
         run: |
           chmod +x "bin/$TARGET"
