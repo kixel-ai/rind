@@ -6,7 +6,7 @@ Find and reduce a rind cost visible in MoQ's packet throughput or connection aut
 
 ## Plan
 
-Start with MoQ's `moq-uring` benchmark `echo_quic` on the moq-quic backend and `moq-auth`'s `verify` benchmark, which distinguishes key import and warm verification from the complete connect decision. Record both repositories' revisions, backend, packet or token workload, CPU features and worker count. Attribute time to rind before choosing a kernel or adapter change.
+Pin a MoQ revision compatible with both rind builds, using [the rind adapter port](https://github.com/moq-dev/moq/blob/main/quest/m0/rind-adapters.md) while main still consumes the older API. Start with MoQ's `moq-uring` benchmark `echo_quic` on the moq-quic backend and `moq-auth`'s `verify` benchmark, which distinguishes key import and warm verification from the complete connect decision. Record both repositories' revisions, backend, packet or token workload, CPU features and worker count. Attribute time to rind before choosing a kernel or adapter change.
 
 Re-run the same consumer benchmark with only the rind change, and compare the affected primitive with aws-lc-rs on the same hardware. Report CPU per unit of work alongside throughput or latency. A measured absence of a worthwhile rind bottleneck closes the investigation. MoQ's [relay performance epic](https://github.com/moq-dev/moq/blob/main/quest/m4/perf/README.md) owns costs outside rind.
 
