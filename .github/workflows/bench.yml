@@ -275,7 +275,10 @@ jobs:
       # Hosted hardware can change under the same label. The personality
       # makes the kernel list the features the target's code sees, such as
       # the crypto instructions aws-lc-rs uses. Arm kernels call that list
-      # `Features`, and x86 ones `flags`.
+      # `Features`, and x86 ones `flags`. On an arm64 runner whose CPU lacks
+      # AArch32, `setarch linux32` fails here, failing an armv7 row before it
+      # builds, as qemu's times would mean nothing: see UPSTREAM.md, "Some
+      # GitHub arm64 runners lack AArch32".
       - name: Record the CPU
         if: steps.select.outputs.skip != 'true'
         shell: bash
