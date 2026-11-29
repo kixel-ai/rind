@@ -3,7 +3,7 @@
 //!
 //! rind refuses what `ed25519_dalek`'s lenient `verify` lets through: a
 //! small-order public key and a non-canonical signature, as its `verify_strict`
-//! does.
+//! does. Unlike `verify_strict`, it accepts a small-order `R`.
 
 use core::fmt;
 

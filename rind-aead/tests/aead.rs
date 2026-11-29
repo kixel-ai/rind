@@ -172,7 +172,7 @@ fn inout_forms<A: AeadInOut + KeyInit>() {
         aead.decrypt_inout_detached(&nonce, &aad, in_buf, &tag)
             .unwrap();
         assert_eq!(clear, plaintext);
-        // A wrong tag is refused, and no plaintext is left in the buffer.
+        // A wrong tag is refused, and the buffer is cleared, as the README says.
         if len > 0 {
             let mut bad = tag;
             bad[0] ^= 1;
@@ -182,8 +182,8 @@ fn inout_forms<A: AeadInOut + KeyInit>() {
                     .is_err()
             );
             assert!(
-                data != plaintext,
-                "a refused message left its plaintext behind"
+                data.iter().all(|&byte| byte == 0),
+                "a refused open did not clear its buffer"
             );
         }
     }

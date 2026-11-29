@@ -23,7 +23,7 @@ assert_eq!(cipher.decrypt(&nonce, sealed.as_slice()).unwrap(), b"hello");
 
 ## What rind cannot back
 
-- `AesGcm` and `ChaChaPoly1305`, the generic types the aliases name, so AES-192-GCM, nonces other than 12 bytes and tags other than 16: rind's AEADs are those three with a 12-byte nonce and a 16-byte tag. Each of `Aes128Gcm`, `Aes256Gcm` and `ChaCha20Poly1305` is a type of its own here.
+- `AesGcm` and `ChaChaPoly1305`, the generic types the aliases name, so AES-192-GCM (`AesGcm<Aes192, U12>`), nonces other than 12 bytes and tags other than 16: each takes its block cipher or stream cipher as a type, and rind has no raw AES block API or ChaCha20 type to fill it with, though `rind::aead` has AES-192-GCM, and `rind::aead::gcm` other nonce and tag lengths, under its own API. Each of `Aes128Gcm`, `Aes256Gcm` and `ChaCha20Poly1305` is a type of its own here.
 - `XChaCha20Poly1305` and its `XNonce`: rind offers XChaCha20-Poly1305 only with a nonce it draws itself. `ChaCha8Poly1305`, `ChaCha12Poly1305`, `XChaCha8Poly1305` and `XChaCha12Poly1305` (the `reduced-round` feature), and the `aes` block cipher re-export: rind has no reduced-round ChaCha and no raw AES block API.
 - The `zeroize` feature's `ZeroizeOnDrop` marker: rind's keys wipe themselves on drop whatever the features, without it.
 - A refused open clears the ciphertext it was given, where RustCrypto leaves the buffer unspecified; an appended tag stays, and a buffer shorter than the tag is refused before anything is cleared.

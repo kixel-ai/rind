@@ -2,7 +2,6 @@
 //! algorithm, on fixed and pseudo-random inputs and at the edges.
 
 use digest::common::AlgorithmName;
-use digest::const_oid::AssociatedOid;
 use digest::{Digest, DynDigest, FixedOutputReset, KeyInit, Mac, Reset};
 
 /// A fixed-seed generator, so a failure reproduces.
@@ -45,15 +44,14 @@ fn name<T: AlgorithmName>() -> String {
 
 fn same_as_rustcrypto<Ours, Theirs>()
 where
-    Ours: Digest + AlgorithmName + AssociatedOid,
-    Theirs: Digest + AlgorithmName + AssociatedOid,
+    Ours: Digest + AlgorithmName,
+    Theirs: Digest + AlgorithmName,
 {
     assert_eq!(
         <Ours as Digest>::output_size(),
         <Theirs as Digest>::output_size()
     );
     assert_eq!(name::<Ours>(), name::<Theirs>());
-    assert_eq!(Ours::OID, Theirs::OID);
     let mut rng = Xorshift(0x9e37_79b9_7f4a_7c15);
     for &len in LENGTHS {
         let data = rng.bytes(len);
@@ -77,11 +75,23 @@ where
     }
 }
 
+/// The OID the `oid` feature gives each hash, as RustCrypto's crates give theirs.
+#[cfg(feature = "oid")]
+fn same_oid<Ours, Theirs>()
+where
+    Ours: digest::const_oid::AssociatedOid,
+    Theirs: digest::const_oid::AssociatedOid,
+{
+    assert_eq!(Ours::OID, Theirs::OID);
+}
+
 macro_rules! hash_tests {
     ($($test:ident: $ours:ty, $theirs:ty;)*) => {$(
         #[test]
         fn $test() {
             same_as_rustcrypto::<$ours, $theirs>();
+            #[cfg(feature = "oid")]
+            same_oid::<$ours, $theirs>();
             clone_forks_and_reset_restarts::<$ours, $theirs>();
             dyn_digest::<$ours, $theirs>();
         }
