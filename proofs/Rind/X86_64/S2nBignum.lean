@@ -867,6 +867,7 @@ theorem curve25519_x25519_mux_spec {o : Option low.x86_64.curve25519_ifma.Curve2
     low.x86_64.adx_mux.curve25519_x25519 res scalar point ⦃ r =>
       wordsNat r.val = cpuX25519 o (wordsNat scalar.val) (wordsNat point.val) ⦄ := by
   obtain ⟨-, -, ⟨t, ht⟩, -⟩ := h
+  obtain ⟨hi1, hi2⟩ := hi
   unfold low.x86_64.adx_mux.curve25519_x25519
   rw [hi, ht]
   rcases o with _ | ifma
@@ -881,6 +882,7 @@ theorem curve25519_x25519base_mux_spec {o : Option low.x86_64.curve25519_ifma.Cu
     low.x86_64.adx_mux.curve25519_x25519base res scalar ⦃ r =>
       wordsNat r.val = cpuX25519 o (wordsNat scalar.val) 9 ⦄ := by
   obtain ⟨-, -, ⟨t, ht⟩, -⟩ := h
+  obtain ⟨hi1, -⟩ := hi
   unfold low.x86_64.adx_mux.curve25519_x25519base
   rw [hi, ht]
   rcases o with _ | ifma
