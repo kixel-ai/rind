@@ -10,9 +10,12 @@ A caller whose interface hands it the random source, such as the KEM traits' `en
 
 [steelhead99x/rind#162](https://github.com/steelhead99x/rind/pull/162) (`claude/kem-supplied-message`, a fork PR) carries the work. Its measured and tested results: Wycheproof's and ACVP's ML-KEM encapsulation vectors pass through the public type for all three sets; aws-lc-rs decapsulates what a supplied message encapsulates; a dropped `Message` is zero in every byte (`rind/tests/zeroing.rs`); `admin/ctgrind unit --release -- high::kem` runs 18 tests with 0 errors under valgrind; `admin/mutants --in-diff` found one missed mutant (`Debug for Message`), killed by a test added afterwards; and its strict gate (`CI_STRICT=1`) passed. A review by a model other than the writer scored it 9.5/10 with no High or Medium finding.
 
-The decision, with the rejected alternatives:
+Decided 2026-11-29 (maintainer, /quest-run): ✅ A, a public `kem::Message` newtype consumed by `Message::encapsulate(key)`, with `EncapsulationKey::encapsulate()` unchanged (rejected: B `encapsulate_with_message`, C a breaking `encapsulate`, D no KEM traits).
+Decided 2026-11-29 (maintainer, /quest-run): ✅ its own small quest PR first (rejected: folding it into #896's adapter work).
 
-- Add one public type, `kem::Message`, in the shape the repo already uses for caller-supplied secret randomness (`ed25519::Seed`, `ml_dsa::Seed`, `vrf::Seed`, X-Wing's `Seed<A>`): a newtype that wipes on drop ✅ (rejected: the three below).
+The design, with the rejected alternatives:
+
+- Add one public type, `kem::Message`, in the shape the repo already uses for caller-supplied secret randomness (`ed25519::Seed`, `ml_dsa::Seed`, `vrf::Seed`, X-Wing's `Seed<A>`): a newtype that wipes on drop.
   - `Message::from_random_bytes(&mut [u8; 32])` takes fresh random bytes and zeroes the caller's array, so the caller keeps no copy to reuse.
   - `Message::encapsulate(self, &EncapsulationKey<A>)` consumes the message, so one message is used once. The type has no `Clone`, `Copy`, `Default`, or public bytes, and its `Debug` prints none.
   - Its docs say the bytes must be fresh, uniform, from a CSPRNG, and never reused, guessable, or attacker-chosen, because the secret derives from them; the type cannot check that.
@@ -26,16 +29,7 @@ The decision, with the rejected alternatives:
 - X-Wing's derandomized encapsulation takes a 64-byte seed and HPKE derives its keys separately, so neither reuses this 32-byte type; it stays ML-KEM's.
 - It is additive and adds no wire change, so no `!`.
 
-Decision rule, by which the work is taken or refused:
-
-- Take it if the maintainer picks option A under Waiting: land #162's `Message` as its own quest PR, with its tests: the vectors for all three sets, same message and key giving the same ciphertext and secret and another message not, aws-lc-rs decapsulating the result, the zeroing test, and `admin/ctgrind` marking the message secret. The traits quest's `rind-kem` then calls `Message::from_random_bytes(&mut m).encapsulate(&key)` on the bytes the trait's `CryptoRng` fills.
-- Refuse it, delete this quest, and delete the KEM traits line from [rind implements RustCrypto's traits](/quest/m2/rustcrypto/traits.md) if the maintainer picks D: with no way to supply the message, `rind-kem` cannot honestly implement the trait.
-- B or C replace the type with the form chosen; the tests above carry over to it unchanged.
-
-## Waiting
-
-- Maintainer: how `rind::kem` accepts a caller's ML-KEM message, which `kem` 0.3's `Encapsulate::encapsulate_with_rng` needs and the review of the fork draft finds close to the `foo_with_x` rule. Options: (A) a public `rind::kem::Message` newtype (32 secret bytes, wiped on drop, no `Clone` or `Copy`, consumed by `Message::encapsulate(key)`), with `EncapsulationKey::encapsulate()` unchanged, additive; (B) `EncapsulationKey::encapsulate_with_message(&[u8; 32])`, which `quest context` forbids and which leaves reuse and kept copies easy; (C) a breaking change to `encapsulate` to take a random-source handle, which breaks rind-rustls, rind-openmls, and rind-aws-lc-rs and makes `rind::rng::RandomSource` public; (D) leave the KEM traits out of the adapter and delete that line of the traits quest. Recommendation: A, because it is additive, one-use, and wiped, and is the only option that serves the trait without a breaking change. The owner has chosen A. Done when this item is removed and the PR merges.
-- Maintainer: the route. Options: (A) land this quest first, as its own small PR; (B) land it with the adapter work under #896's claim. Recommendation: A, since it is a public API addition that deserves its own review and #896's adapters need it only for the `kem-0_3` family.
+Work to land, as its own quest PR: #162's `Message` with its tests: the vectors for all three sets, same message and key giving the same ciphertext and secret and another message not, aws-lc-rs decapsulating the result, the zeroing test, and `admin/ctgrind` marking the message secret. The traits quest's `rind-kem` then calls `Message::from_random_bytes(&mut m).encapsulate(&key)` on the bytes the trait's `CryptoRng` fills.
 
 ## Related
 
