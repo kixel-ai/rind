@@ -6,9 +6,9 @@ Someone checks whether Bun.WebView's chrome backend still leaves `evaluate`, `cl
 
 ## Plan
 
-Found on [kixel-ai/rind#1171](https://github.com/kixel-ai/rind/pull/1171), which bounds every Bun.WebView call in `site/scripts/browser.ts` with a 45 s deadline and Chrome's `Inspector.targetCrashed` event after the site check hung for 44 minutes in CI. That bound stays whatever Bun does, so this quest changes no rind code.
+Found on [kixel-ai/rind#1171](https://github.com/kixel-ai/rind/pull/1171), which bounds every Bun.WebView call in `site/scripts/browser.ts` with a 45 s deadline and Chrome's `Inspector.targetCrashed` event after the site check hung for 44 minutes in CI. Until it lands, those calls still wait unbounded. That bound stays whatever Bun does, so this quest changes no rind code.
 
-Decided with the maintainer on 2026-11-28: ✅ don't file now; open this quest to verify first (rejected: file as drafted now).
+Decided 2026-11-29 (maintainer, [on kixel-ai/rind#1171](https://github.com/kixel-ai/rind/pull/1171#issuecomment-7251931701)): ✅ verify on the newest Bun before filing (rejected: file as drafted now).
 
 - oven-sh/bun is outside [the orgs AGENTS.md lists](/AGENTS.md#development): an agent posts there only text the maintainer approved, with no standing approval.
 - Rerun the repro below on the newest stable Bun and Chromium, outside `nix develop .#site` if nixpkgs lags. If it no longer reproduces, say which Bun version fixed it, and the quest finishes without filing.
@@ -77,8 +77,8 @@ Draft issue for oven-sh/bun:
 
 - Maintainer: approve posting the drafted Bun.WebView issue (calls never settling after a renderer crash or on a busy page) to oven-sh/bun, once it has been rerun on the newest Bun and oven-sh/bun has been searched for duplicates. An agent may not post outside the maintainer's orgs without this approval.
   - File as drafted (Recommended) - if it still reproduces on the newest Bun: the root fix belongs in Bun, and the repro is minimal and self-contained
-  - Don't file - rind's site check is already bounded, and nothing else in rind uses Bun.WebView
+  - Don't file - rind's site check is bounded once kixel-ai/rind#1171 lands, and nothing else in rind uses Bun.WebView
 
 ## Related
 
-- [Upstream reports](/quest/m2/upstream-reports.md) - reports rind's `UPSTREAM.md` workarounds in a batch, once the maintainer says rind is mature enough; this report is separate, at the maintainer's call (2026-11-28)
+- [Upstream reports](/quest/m2/upstream-reports.md) - reports rind's `UPSTREAM.md` workarounds in a batch, once the maintainer says rind is mature enough; this report is separate, at the maintainer's call (2026-11-29)
