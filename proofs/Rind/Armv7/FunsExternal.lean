@@ -12,6 +12,13 @@ about them beyond what each theorem takes as a hypothesis.
 
 namespace rind.armv7
 
+/-- `low::ct::opaque_u64`, the value barrier `low::ct::opaque` runs: an empty
+inline assembly block, or `core::hint::black_box` where rind has none, that
+hides its operand from the compiler and returns it unchanged, so the identity
+here. -/
+def low.ct.opaque_u64 (x : Std.U64) : Result Std.U64 :=
+  ok x
+
 /-! The entry guards, which read no input. -/
 
 opaque low.entry.Entry.new_secret : Result low.entry.Entry

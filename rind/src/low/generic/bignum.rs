@@ -171,15 +171,17 @@ fn sub_masked(x: &mut [u64], y: &[u64], keep: u64) -> u64 {
     borrow
 }
 
-/// The bits `w` takes, 64 less its leading zeros. `leading_zeros` itself
-/// branches on zero where the CPU counts no leading zeros, as riscv64
-/// without Zbb does, so this smears the top set bit down and counts the
-/// ones, which every CPU does without branching.
-fn word_bits(mut w: u64) -> u64 {
-    for shift in [1, 2, 4, 8, 16, 32] {
-        w |= w >> shift;
+/// The bits `w` takes, 64 less its leading zeros: one more than the highest
+/// set bit's index. `leading_zeros` branches where the CPU counts none: on
+/// zero on riscv64 without Zbb, and on 32-bit PowerPC on whether the high
+/// half is zero. A bit at a time, rather than smearing the top bit down and
+/// counting ones, since Aeneas translates no `count_ones`.
+fn word_bits(w: u64) -> u64 {
+    let mut bits = 0;
+    for j in 0..64 {
+        bits = select((w >> j) & 1, j + 1, bits);
     }
-    u64::from(opaque(w).count_ones())
+    bits
 }
 
 /// `w`'s trailing zeros, 64 for zero, without `trailing_zeros`, which
