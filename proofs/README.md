@@ -1769,10 +1769,8 @@ through by-8's table and the IV's length block, and the
 tag's prefix is compared through `ct_equal`. They refuse an empty IV, one of
 2^61 bytes or more, and AAD and messages past GCM's bounds with
 `WrongLength`, leaving the buffer as it was (`check_gcm_iv_spec`,
-`check_gcm_lengths_eq`), but those refusals are stated only for
-`encrypt_any` and `decrypt_any`: the 96-bit path's theorems, and the
-`gcm::Key` theorems above both, still take the AAD and message bounds as
-hypotheses.
+`check_gcm_lengths_eq`), as the 96-bit path's theorems and the `gcm::Key`
+theorems above both state too.
 The AVX-512 tier's messages below 2 KB, which run rind's by-16 AES-CTR and
 GHASH from 256 bytes and by-8 below that, are proven in
 `Rind/X86_64/AesGcmAvx512.lean`, over `Rind/X86_64/AesGcmModel.lean`'s hand
