@@ -561,7 +561,14 @@ step() {
                     # dependency, which only ctgrind.yml otherwise builds.
                     # bindgen accepts syn and prettyplease releases that don't
                     # compile together, so a lockfile update can pair them.
-                    run cargo clippy -p rind --features __ctgrind --lib --locked --profile test-fast -- --deny warnings
+                    # Its build script needs libclang: on Linux only the
+                    # ctgrind shell has it, whose minimal toolchain has no
+                    # clippy; macOS has Xcode's.
+                    if [[ $(uname -s) == Linux ]]; then
+                        RUSTC_WORKSPACE_WRAPPER='' run nix develop .#ctgrind --command cargo check -p rind --features __ctgrind --lib --locked
+                    else
+                        run cargo clippy -p rind --features __ctgrind --lib --locked --profile test-fast -- --deny warnings
+                    fi
                 fi
             fi
             # The FIPS module's own code compiles only under its cfg, which a
