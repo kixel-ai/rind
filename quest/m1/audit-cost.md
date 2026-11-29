@@ -6,7 +6,7 @@ Run the `cost` audit: `quest audit cost` prints what it checks, what each findin
 
 ## Plan
 
-Keep targeted mutation runs. Before optimizing the weekly changed-lines campaign, trace its survivors to distinct missing behavioral tests or fixes, equivalent mutants and pin maintenance. Pair those outcomes with each run's summed job time and the triage effort the record supports. [The adapter campaign](https://github.com/kixel-ai/rind/pull/792) found that a reversed ticket-length check could pass its tests. The old per-PR campaign's hours do not price the weekly job. Use the weekly evidence to recommend keeping, narrowing or retiring the schedule. Invest in focused tests with full-suite fallback for survivors only if the campaign earns its cost.
+Mutation testing is out of scope: the maintainer chose on 2026-11-29 to delete it all ([Mutation testing is gone](/quest/m0/ci-speed/delete-mutants.md)), after its weekly campaign stopped finishing and its finds came from targeted runs. Don't recommend bringing it back without new evidence.
 
 ## Audit
 
