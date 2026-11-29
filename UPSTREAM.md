@@ -242,29 +242,13 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 - **Reported:** no.
 - **Goes when:** Mathlib's cache and Lake's release archives unpack through Lake's artifact cache, or Reservoir serves Mathlib's outputs.
 
-## Mutation testing
+### Lean's `.olean` differs between builds of the same inputs
 
-### cargo-mutants cannot see into `cfg_if!`
-
-- **Breaks:** cargo-mutants finds no module declared inside a `cfg_if!` invocation, so it mutates none of that module's code.
-- **Workaround:** `rind/src/low/mod.rs` declares the backend modules outside `cfg_if!`, and `rind/src/mid/mod.rs` swaps its portable modules with a `#[cfg]` pair and a plain `#[path]`, since cargo-mutants also ignores a `path` inside `cfg_attr`.
+- **Breaks:** two builds of a module whose inputs Lake hashes the same can write `.olean` files that differ, and Lake hashes an importer's inputs over its imports' `.olean` files. So a host that built a module itself matches none of the importers another host's Lake outputs hold for it, and builds them again.
+- **Reproduce:** build `proofs/` at one commit on two Linux hosts, each without the other's outputs: the same input hash's `outputs/rind/<hash>.json` in each Lake cache names the same `.ilean`, `.c`, and `.ir`, but another `.olean`.
+- **Workaround:** `admin/prove`'s `lake_get` drops this host's mappings for a shared entry's inputs before unstaging it, and the checkout's build, so both take that entry's outputs over their own.
 - **Reported:** no.
-- **Goes when:** cargo-mutants expands `cfg_if!` and `cfg_attr`, or rind stops using them.
-
-### cargo-mutants misses compound `cfg(test)`s
-
-- **Breaks:** cargo-mutants skips code under a bare `#[cfg(test)]`, but not under one that also names an architecture, such as `cfg(all(test, rind_backend = "x86_64"))`, so it mutates test helpers.
-- **Workaround:** `.cargo/mutants.toml` excludes `rind/src/low/tests.rs` by glob and `\btests::` by regex.
-- **Reported:** no.
-- **Goes when:** cargo-mutants treats any `cfg` that requires `test` as test-only.
-
-### cargo-mutants matches `#[path]` with `..` literally
-
-- **Breaks:** cargo-mutants 27.1.0, the version nixpkgs pins in `flake.lock`, records a module included by `#[path = "../generic/aes_nohw.rs"]` as `rind/src/low/portable/../generic/aes_nohw.rs` (and the `x86_64` twin). `--in-diff` compares that string to the Git path, which has no `..`. Nothing matches, and a diff that selects no mutants exits 0, so the portable campaign reports success without testing the change. The same gap hits every campaign, because `x86_64` includes that file through the same kind of path.
-- **Reproduce:** `cargo mutants --list -p rind | grep /\.\./` prints the names, and `cargo mutants --list -p rind --in-diff` over a diff of `rind/src/low/generic/aes_nohw.rs` lists none of them; `admin/mutants --expand-diff-self-test` checks the rewrite. `SourceFile::load` in cargo-mutants 27.1.0 `src/source.rs` keeps a path whose `..` never climbs out of the tree, and `diff_filter` in `src/in_diff.rs` matches it with no normalization; `NoMutants` uses the success exit code.
-- **Workaround:** `admin/mutants` copies each diff section onto those un-normalized names before passing `--in-diff`. Survivor aggregation still strips one `/<dir>/../` when it joins outcomes.
-- **Reported:** no.
-- **Goes when:** cargo-mutants normalizes `..` before matching a diff.
+- **Goes when:** Lean writes the same `.olean` for the same inputs, or Lake hashes an importer over its imports' inputs.
 
 ## Emulators
 
@@ -347,14 +331,6 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 
 ## CI tools
 
-### actionlint rejects `concurrency.queue`
-
-- **Breaks:** actionlint 1.7.12 errors on `queue: max`, which GitHub's concurrency groups accept since May 2026, as `unexpected key "queue" for "concurrency" section`.
-- **Reproduce:** `actionlint .github/workflows/mutants.yml` without the ignore below.
-- **Workaround:** `.github/actionlint.yaml` ignores that error in `mutants.yml`.
-- **Reported:** [rhysd/actionlint#657](https://github.com/rhysd/actionlint/issues/657), with a fix in [rhysd/actionlint#654](https://github.com/rhysd/actionlint/pull/654).
-- **Goes when:** an actionlint release in nixpkgs accepts `queue`.
-
 ### acvptool sends ML-DSA's externalMu for the external interface
 
 - **Breaks:** NIST's ML-DSA sigGen and sigVer sets give external-interface groups `externalMu: false`, and aws-lc's `acvptool` (through v5.11 and its `main`) forwards it to the module wrapper whatever the group's `signatureInterface`. A wrapper, aws-lc's own included, reads a present flag as the internal interface, so it signs and verifies the external interface's tests without their context and domain separation, and answers them wrongly.
@@ -371,6 +347,14 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 - **Goes when:** Dependabot holds its whole lockfile update to the cooldown.
 
 ## CI runner images
+
+### Some GitHub arm64 runners lack AArch32
+
+- **Breaks:** most `ubuntu-24.04-arm` machines execute 32-bit ARM code, but a few have a CPU without AArch32, which GitHub does not document. There an armhf binary fails with `ENOEXEC`, and run through `env` the shell then reads it as a script: `fuzz.yml`'s "Replay oaep on armv7" failed with `bin/oaep: 1: Syntax error: word unexpected (expecting ")")` on image 20261122.193 while the 29 other armv7 replays in the same run passed. Other projects have hit the same machines: [viamrobotics/rdk#6575](https://github.com/viamrobotics/rdk/pull/6575) and [sdr-enthusiasts/common-github-workflows#216](https://github.com/sdr-enthusiasts/common-github-workflows/pull/216).
+- **Reproduce:** on such a runner, `setarch linux32 true` fails with `Invalid argument`; it succeeds on the rest.
+- **Workaround:** each armv7 job decides from that check at setup. `sh/armv7-tiers.sh` (`build.yml`'s `armv7`, `coverage.yml`'s `armv7` tier) and `sh/fuzz-replay.sh` (`fuzz.yml`'s `replay-armv7`, which installs `qemu-user` only there) run the armv7 binaries under qemu-arm. `ctgrind.yml`'s `armv7` jobs fail first thing, since armhf valgrind under qemu-arm would take days, and `bench.yml`'s armv7 rows fail at "Record the CPU", since qemu's times mean nothing; a re-run draws another machine.
+- **Reported:** no; GitHub documents no AArch32 support on its arm64 runners either way.
+- **Goes when:** every machine behind GitHub's arm64 labels runs AArch32, or a label guarantees it. If such machines become common instead, ctgrind's and bench's armv7 rows need a runner that does.
 
 ### Ubuntu's AppArmor denies Intel SDE's sandbox
 

@@ -169,6 +169,25 @@ opaque low.x86_64.aes_gcm_vaes.VaesKernel.avx512
 opaque low.x86_64.aes_gcm_vaes.VaesKernel.avx2
   : Std.U128 → low.x86_64.cpu.HaveVaesAvx2ForAesGcm → Result low.x86_64.aes_gcm_vaes.VaesKernel
 
+/-- The empty cell for VG's AES-GCM context, on the CPUs that run it. -/
+opaque low.x86_64.aes_gcm_vg.LazyVgKey.new
+  : low.x86_64.cpu.HaveAvx512ForAesGcm → Result (Option low.x86_64.aes_gcm_vg.LazyVgKey)
+
+/-- Wiping and freeing VG's AES-GCM context, which no proof observes. -/
+opaque low.x86_64.aes_gcm_vg.LazyVgKey.wipe
+  : low.x86_64.aes_gcm_vg.LazyVgKey → Result low.x86_64.aes_gcm_vg.LazyVgKey
+
+opaque low.x86_64.aes_gcm_vg.LazyVgKey.get
+  : low.x86_64.aes_gcm_vg.LazyVgKey → low.x86_64.aes.HwKey → Result low.x86_64.aes_gcm_vg.VgKey
+
+opaque low.x86_64.aes_gcm_vg.VgKey.seal
+  : low.x86_64.aes_gcm_vg.VgKey → Std.Array U8 12#usize → Slice U8 → Slice U8 →
+    Result ((Std.Array U8 16#usize) × (Slice U8))
+
+opaque low.x86_64.aes_gcm_vg.VgKey.open
+  : low.x86_64.aes_gcm_vg.VgKey → Std.Array U8 12#usize → Slice U8 → Slice U8 →
+    Std.Array U8 16#usize → Result (Bool × (Slice U8))
+
 /-- Wiping a value, which no proof observes: the translation ignores drops. -/
 opaque low.generic.zeroise.zeroise_value {T : Type} (ZeroableInst : low.generic.zeroise.Zeroable T) :
   T → Result T
@@ -967,7 +986,8 @@ opaque low.x86_64.bignum_copy_row_from_table.bignum_copy_row_from_table
 /-! aws-lc's Montgomery products, behind their Rust wrappers, which
 `Rind.X86_64.RsaMont` states: `nohw_spec` restates rind's HOL Light proof of
 `bn_mul_mont_nohw`, `mul4x_spec` and `mulx4x_spec` its Lean proofs of
-`bn_mul4x_mont` and `bn_mulx4x_mont`, and `AwsLcMont` `bn_sqr8x_mont` for
+`bn_mul4x_mont` and `bn_mulx4x_mont`, `sqrx8x_spec` its Lean proof of
+`bn_sqrx8x_mont`, and `AwsLcMont` `bn_sqr8x_mont` without BMI2 and ADX for
 the theorems that need it. -/
 
 opaque low.x86_64.mont.nohw

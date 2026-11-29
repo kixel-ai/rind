@@ -9,7 +9,7 @@ A primitive is checked five ways:
 - **Vectors**: published known-answer tests, from [Wycheproof] (each file's
   name below, in `thirdparty/vectors/wycheproof/testvectors_v1/`), NIST's CAVP
   (`thirdparty/vectors/cavp/`) and [ACVP](thirdparty/acvp/README.md) samples, the RFCs, [CCTV], and the [aws-lc and BoringSSL
-  files](thirdparty/vectors/README.md), run by `cargo test`.
+  files](thirdparty/vectors/README.md), run by `cargo nextest run`.
 - **Fuzz target**: a `fuzz/fuzzer/` target that compares rind with aws-lc-rs
   and with the row's independent oracle on fuzzed input, and fails on any
   disagreement. aws-lc-rs decides what to accept, and the oracle checks the
@@ -22,7 +22,7 @@ A primitive is checked five ways:
 - **Differential test**: a test in one of `rind/tests/crosschecks_*.rs`, a
   binary per family of primitives, that compares rind with aws-lc-rs and with its **independent oracle**, a Rust implementation
   that shares no code with the path rind runs on that tier, run by
-  `cargo test`. aws-lc-rs runs some of the same code rind does, such as
+  `cargo nextest run`. aws-lc-rs runs some of the same code rind does, such as
   s2n-bignum's, mlkem-native's, and aws-lc's own assembly, so on those paths
   it checks only rind's glue around the routine, and the oracle checks the
   routine. A protocol's oracle implements the protocol; the rows it builds
@@ -74,7 +74,7 @@ at every length up to 1100 bytes and, for the AEADs, 2000 to 2600 around
 AES-GCM's 512-bit kernel, so an access outside it faults. Valgrind
 cannot decode the fastest tiers and AddressSanitizer does not instrument
 assembly, so this is the only bounds check on them. It is an ordinary unit
-test on Unix, so it runs wherever the [tier table](#tiers) runs `cargo test`;
+test on Unix, so it runs wherever the [tier table](#tiers) runs the tests;
 `planted_over_read_faults` shows a read one byte past either end kills a
 forked child.
 
@@ -85,7 +85,7 @@ or when a row names no independent oracle or a crate rind does not depend on for
 
 ## Tiers
 
-`cargo test` runs the vectors and the differential tests together, so each
+The tests run the vectors and the differential tests together, so each
 tier's row says where all of them run, which fuzz targets reach it, and which
 constant-time checks. A primitive's cell on a tier is its row in the
 [primitives table](#primitives) narrowed to what the tier's row runs. A
@@ -107,7 +107,7 @@ an Intel SDE CPU model, as `admin/x86-cpu` names them.
 | aarch64 | crypto extension, SHA-512 and SHA-3 instructions, and SVE2 where the CPU has it (Graviton 3, Apple M; Cobalt 100 with SVE2) | `build.yml` on the arm64 runners | the arm64 runner | `admin/ct-qemu`: AES-GCM, HMAC-SHA384 and HMAC-SHA512, and ML-KEM, for SHA3's Keccak kernels, and ChaCha20 and ChaCha20-Poly1305, for verified-garbage's SVE2 routines; ctgrind for the rest, as the next row |
 | aarch64 | crypto extension without SHA-3 or SVE2 (Graviton 2, Raspberry Pi 5) | denied | denied | ctgrind on the arm64 runner, which valgrind hides SHA3 and SVE2 from |
 | aarch64 | no crypto extension (Raspberry Pi 4) | denied | denied | ctgrind: denied (`aarch64-portable`); `admin/ct-binsec`: denied |
-| armv7 | crypto extension (most 32-bit Android) | `just armv7`: natively on an aarch64 host whose AArch32 has the extension, such as `build.yml`'s arm64 runner, else qemu `max` | the arm64 runner, which runs armv7 natively | `admin/ct-qemu`: AES, AES-CBC, AES-KW, AES-GCM, HMAC |
+| armv7 | crypto extension (most 32-bit Android) | `just armv7`: natively on an aarch64 host whose AArch32 has the extension, such as `build.yml`'s arm64 runner, else qemu `max` | the arm64 runner: natively where its CPU has AArch32, else qemu `max` | `admin/ct-qemu`: AES, AES-CBC, AES-KW, AES-GCM, HMAC |
 | armv7 | NEON without the crypto extension | `just armv7`: qemu Cortex-A15 | denied | ctgrind on the arm64 runner, which valgrind hides the crypto extension from |
 | armv7 | no NEON | `just armv7`: denied, natively on an aarch64 host that runs AArch32 code, else on qemu Cortex-A15 | denied | ctgrind: denied (`no-neon`) |
 | portable | forced on x86_64 (`--cfg rind_portable`) | `just portable`: clippy and release vectors and differential tests | `fuzz.yml`'s `fuzz-portable` job: every target, from the x86_64 corpus and a corpus of its own | ctgrind: the `portable` job forces this backend, in release and debug builds; the schedule skips the 32-bit limbs' debug row, which a dispatch naming it runs |
@@ -156,7 +156,7 @@ neither as rind uses them. [rind-acvp](rind-acvp/README.md)'s offline test
 answers the sets for rind-fips's module through aws-lc's `acvptool`, on each
 CPU path, with the sets it builds for what the samples lack.
 
-These suites run wherever the [tier table](#tiers) runs `cargo test`, including
+These suites run wherever the [tier table](#tiers) runs the tests, including
 the forced portable backend. The nightly `build.yml` runs the million-case
 accumulation in native release builds, on every denied x86_64/aarch64 tier,
 and through `just portable`. `just armv7` and `x86-cpu.yml`'s SDE models use
@@ -430,7 +430,7 @@ not run on macOS.
 ## Scheduled workflows
 
 The heavy suites run weekly on GitHub's hosted runners: `fuzz`, `ctgrind`,
-`bench`, and `mutants` on Saturday, `miri`, `x86-cpu`, `timing`, and the
+and `bench` on Saturday, `miri`, `x86-cpu`, `timing`, and the
 ESP32-S3 SHA-256 layout check on Sunday (UTC),
 each hours from the others, as their `cron:` lines set, so no two fill the
 organization's 60 concurrent hosted jobs together, and off the hour, which
@@ -446,20 +446,22 @@ pass. Each runs on demand with
 `gh workflow run <name> --ref <branch>`; a dispatched `bench` measures every
 bench target unless `-f benches='aes_gcm sha2'` names the ones to measure,
 and each CPU-tier row then times only those of them it covers.
+rind-bench's benchmarks are kixel-ai/swole `#[bench]` functions, which the
+`swole` that `flake.nix` pins with Valgrind counts and times.
 `bench`'s `instructions` job counts each benchmark's instructions under
-Valgrind with kixel-ai/swole's `swole`, which `flake.nix` pins with
-Valgrind, and uploads them for Kixel Quest, which bisects a count that moved
-by dispatching the workflow with `benchmarks`, the IDs to count. Valgrind
+Valgrind with `swole sim`, and uploads them for Kixel Quest, which bisects a
+count that moved by dispatching the workflow with `benchmarks`, the names to
+count. Its other jobs time the CPU tiers with `swole bench`. Valgrind
 hides AVX-512, VAES, VPCLMULQDQ, and the SHA extensions, and the `bench` shell
 sets `VALGRIND_BUG_494162`, so the counts measure the x86_64 tier with AVX2
 and ADX, Broadwell's to Cooper Lake's, on any host CPU that has them, and counts
 compare only under one `swole` fingerprint. swole fixes the randomness glibc
 hands out, and the `bench` shell builds aws-lc without CPU-jitter seeding and
-masks RDRAND from it, so each count repeats exactly on one commit. Benchmark
-sets must not depend on the CPU, since the runner lists them natively and
-counts them under Valgrind: `rsa_gen`, which registers nothing without
-`NOISY_BENCHMARKS`, is left out, and the count build drops the Graviola
-handshakes. A dispatched
+masks RDRAND from it, so each count repeats exactly on one commit, RSA key
+generation's included. The job lists the benchmarks natively and counts them
+under Valgrind, so it leaves out by name the rows a count would get wrong:
+the Graviola handshakes, which assert ADX, and the threaded handshakes,
+which count what the scheduler runs. A dispatched
 `ctgrind` runs every job unless `-f jobs='x86_64-sde:rsa4096 armv7:no-neon'`
 names some, each whole or narrowed to the rows with the named matrix values,
 as `sh/select-jobs.sh` describes, and a dispatched `prove` every job unless

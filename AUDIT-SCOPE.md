@@ -62,7 +62,11 @@ importer writes at its pin, so a reviewer reads the importer and its pin
 ([AUDIT.md's Provenance](AUDIT.md#provenance)), not the output. rind's
 structured copy of aws-lc's aarch64 ChaCha20-Poly1305
 (`rind/src/low/aarch64/chacha20poly1305/`) is hand-written: no importer
-writes it. Hand-written lines include each file's inline unit tests. Tests under `rind/tests` and
+writes it. rind's structured copy of aws-lc's x86_64 AVX2 seal
+(`rind/src/low/x86_64/chacha20poly1305/`) is generated, by
+`admin/chacha20poly1305-x86/generate`, which a reviewer reads with the Lean
+program it also writes, and which fails if the aws-lc text it copies
+changes. Hand-written lines include each file's inline unit tests. Tests under `rind/tests` and
 `rind/src/test`, vectors, fuzz targets, and tooling are not counted, since
 they are not what ships. The Lean split is by file name, from
 [`proofs/README.md`'s layout](proofs/README.md#layout), and is a reading aid:
@@ -163,7 +167,7 @@ says how to run them. The ones an auditor will want:
 
 | What | Command | Notes |
 |---|---|---|
-| Unit tests, vectors, differential tests | `nix develop --command cargo test --workspace` | Wycheproof, CAVP, ACVP, CCTV, and RFC vectors, and aws-lc-rs as a differential oracle. `SLOW_TESTS=1` adds the large sets. |
+| Unit tests, vectors, differential tests | `nix develop --command cargo nextest run --workspace` | Wycheproof, CAVP, ACVP, CCTV, and RFC vectors, and aws-lc-rs as a differential oracle. `SLOW_TESTS=1` adds the large sets. |
 | CI's whole gate | `nix develop --command just gate` | CI's gate over every crate, with the lints, structure, license, adapter-API, and constant-time scans among them. `just ci` and `just check` pick checks from the branch's diff, so on a clean checkout of a tag they can skip the ones a source change would trigger. |
 | Constant time under valgrind | `nix develop .#ctgrind --command admin/ctgrind` | Weekly in CI. Sees only the paths the tests take. |
 | Constant time, symbolically | `nix develop .#binsec --command admin/ct-binsec` | Checks each `ct_binsec_...` region for every secret. |
@@ -171,7 +175,7 @@ says how to run them. The ones an auditor will want:
 | Variable-time instructions | `nix develop .#ct-vartime --command admin/ct-vartime` | Scans release builds for divisions and floating point. |
 | HOL Light and Lean proofs | `nix develop .#prove --command admin/prove`, on x86_64 Linux with AVX2 (aarch64 macOS runs only `admin/prove lean`, per [TESTING.md](TESTING.md)) | Also `admin/prove bytes`, which checks the release build holds the bytes each proof is about. |
 | Imported code matches its pin | `nix develop .#regenerate --command admin/regenerate` | Reruns every importer; fails on a difference. |
-| Zeroing and heap scratch | `nix develop --command cargo test -p rind --test zeroing --test heap_scratch` | |
+| Zeroing and heap scratch | `nix develop --command cargo nextest run -p rind --test zeroing --test heap_scratch` | |
 
 The audit should name a commit, ideally a release tag, and the auditor should
 report the commit each finding was made at, since the proofs and `regenerate`
@@ -229,10 +233,12 @@ restated as a work list:
    backend, ported to intrinsics.
 3. Imported assembly that runs without a proof: aws-lc's ChaCha20-Poly1305 on
    x86_64, RSAZ, Montgomery multiplication without ADX, the AVX2 SHA-2, VAES
-   AES-GCM, and all of armv7's; and rind's structured copy of aws-lc's
-   aarch64 ChaCha20-Poly1305, read in its four `.s` files rather than through
-   the importer, which Lean proves constant-time but not that it computes the
-   AEAD.
+   AES-GCM, and all of armv7's but its NEON GHASH, its SHA-256 with the
+   crypto extension, and its NEON SHA-384/512; rind's structured copy of
+   aws-lc's aarch64 ChaCha20-Poly1305, read in its four `.s` files rather
+   than through the importer; and its copy of aws-lc's x86_64 AVX2 seal, read
+   through `admin/chacha20poly1305-x86/generate`. Lean proves both copies
+   constant-time but not that they compute the AEAD.
 4. The Lean trust base: for each restated axiom, that it is the upstream
    theorem at the pinned revision with the preconditions rind's call sites
    meet; for each hand model, that it is what the Rust it quotes does; for
