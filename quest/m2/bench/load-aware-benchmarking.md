@@ -6,6 +6,8 @@ Every benchmark row records the load it ran under, and the project knows, by mea
 
 ## Plan
 
+Decided 2026-11-29 (maintainer, /quest-run): whether the report carries `shared`-load rows and an energy column is decided with the data, so it stays a `Maintainer:` item under Waiting until step 6 has measurements.
+
 Its first output is a measurement and a recommendation, not a code change; a maintainer decision appears under Waiting once the data supports one. It does not touch the gate's queue: the hosted-CI cuts of [CI stops making PRs wait](/quest/m0/ci-speed/README.md) landed with [kixel-ai/rind#893](https://github.com/kixel-ai/rind/pull/893), which merged on 2026-11-19, together with [kixel-ai/rind#906](https://github.com/kixel-ai/rind/pull/906) and [kixel-ai/rind#909](https://github.com/kixel-ai/rind/pull/909), so nothing here waits on them. They cut hosted job-hours; this quest is about the benchmark hosts' own load.
 
 Why it came up (measured on 2026-11-19, on a 24-core laptop that also ran the agents doing the benchmarking):
@@ -20,8 +22,8 @@ What to work out, in order:
 2. **Decide whether a loaded row is usable.** Test an adaptive rule against the fixed 1.02 control rule: accept a run when the paired rind-over-competitor ratio has a bootstrap interval narrower than a stated width (for example 2% at 95%), taking more interleaved rounds under load instead of waiting. Count how many rounds that takes at each load level, and whether it ever accepts a run the fixed rule would reject and that a quiet rerun then contradicts.
 3. **Name the load levels a row can carry.** For example `quiet` (no other work, load average below a stated bound), `shared` (the host's normal mix of CI runners and agents), and `stressed` (a stated synthetic load). Record the level with the row's host data beside the existing control spread: load average before and after, the CPU clock, the temperature and throttle state where the platform exposes it, and the number of runnable tasks.
 4. **Measure energy per operation, where the host allows it.** Energy is optional per host: the load and state-recording script (step 3, and the first done criterion) needs no sudo, and a host without an unprivileged energy source simply has no energy columns. What each source needs:
-   - Linux x86, RAPL (`/sys/class/powercap/*/energy_uj`, `perf stat -e power/energy-pkg/`): root or `CAP_PERFMON`, since the PLATYPUS mitigation made the counters unreadable to ordinary users. Without it: leave energy out, or the owner makes a one-time choice to relax it (a udev rule setting group read on the `energy_uj` files, or `sysctl kernel.perf_event_paranoid` lowered for the perf route), or use an external meter.
-   - Apple silicon, `powermetrics --samplers cpu_power`: needs root. There is no unprivileged equivalent worth relying on here. Without it: leave energy out, run `powermetrics` once under sudo that the owner chooses to allow, or use an external meter.
+   - Linux x86, RAPL (`/sys/class/powercap/*/energy_uj`, `perf stat -e power/energy-pkg/`): root or `CAP_PERFMON`, since the PLATYPUS mitigation made the counters unreadable to ordinary users. Without it: leave energy out, or the host's owner makes a one-time choice to relax it (a udev rule setting group read on the `energy_uj` files, or `sysctl kernel.perf_event_paranoid` lowered for the perf route), or use an external meter.
+   - Apple silicon, `powermetrics --samplers cpu_power`: needs root. There is no unprivileged equivalent worth relying on here. Without it: leave energy out, run `powermetrics` once under sudo that the host's owner chooses to allow, or use an external meter.
    - Raspberry Pi, `vcgencmd pmic_read_adc` (Pi 5): readable without root where the user can open `/dev/vcio` (the `video` group); the Pi 4 has no PMIC reading, so use an external meter or leave energy out.
    - Jetson, `tegrastats`: readable by the user on the stock image; if not, leave energy out or use an external meter.
    - Any host: an external meter at the wall gives whole-device energy and needs no privilege on the host.
@@ -42,12 +44,15 @@ Things to keep in mind:
 - A synthetic load is not the real mix. Include at least one run with the real mix (the hosts' actual CI runners and agents) so the table can say how far the synthetic levels stand in for it.
 - Energy numbers need the sensor named, its resolution, and whether it covers the package or the whole device.
 
-Decision rule, by which the work is taken or refused: take the whole of it if step 1's table shows a rind-over-aws-lc-rs ratio that moves by more than the 1.02 control rule at a load the benchmark hosts actually run under (the 0.87 to 1.22 drift above), on at least two host classes. Refuse the rest, record the table in BENCHMARKS.md's method section, and delete this quest if the ratio holds within 1.02 at `shared` load: the fixed rule then already works, and the only cost is the wait, which is `quest gate`'s to bound, not the report's. Energy (step 4) is taken only for hosts that read it without root or with an option the owner chose below, and never blocks the rest.
+Decision rule, by which the work is taken or refused: take the whole of it if step 1's table shows a rind-over-aws-lc-rs ratio that moves by more than the 1.02 control rule at a load the benchmark hosts actually run under (the 0.87 to 1.22 drift above), on at least two host classes. Refuse the rest, record the table in BENCHMARKS.md's method section, and delete this quest if the ratio holds within 1.02 at `shared` load: the fixed rule then already works, and the only cost is the wait, which is `quest gate`'s to bound, not the report's. Energy (step 4) is taken only for hosts that read it without root or with an option the host's owner chose (see Waiting), and never blocks the rest.
 
 ## Waiting
 
 - steelhead99x: choose which hosts to measure first and which can read energy without root. Check with `ls /sys/class/powercap`, `powermetrics --samplers cpu_power` (needs sudo) and `vcgencmd pmic_read_adc`. For each host that cannot read energy: (A) leave energy out of that host's rows; (B) a one-time udev rule or sysctl relaxation on the host; (C) an external wall meter. Recommendation: A, since steps 1 to 3 need no energy and a missing column is recorded as such, with B only on the hosts where the measurement is most wanted.
-- Maintainer: once step 6 has a recommendation, whether the report may carry a row measured under `shared` load, and whether it gains an energy column. Options: (A) a `shared` row is published with its label and the host's recorded state, and energy is added only where measured; (B) only `quiet` rows are published, and loaded runs stay diagnostic; (C) no change to the report, and `quest gate` alone gains a bounded loaded mode. The options and a recommendation are filled in with the data.
+- Maintainer: once step 6 has a recommendation from the measurements, whether the report may carry a row measured under `shared` load, and whether it gains an energy column.
+  - Publish `shared` rows with their label (Recommended) - a `shared` row is published with its label and the host's recorded state, and energy is added only where measured; the contributor's lean, to be confirmed against the data
+  - Publish only `quiet` rows - loaded runs stay diagnostic
+  - No change to the report - `quest gate` alone gains a bounded loaded mode
 
 ## Related
 
