@@ -179,7 +179,35 @@ impl HaveAvx512ForAesGcm {
             false => None,
         }
     }
+
+    /// pyca/verified-garbage's AVX-512 AES-GCM, where it is faster for long
+    /// messages: on AMD's family 1Ah (Zen 5), and nowhere else measured.
+    pub(crate) fn vg(self) -> Option<HaveAvx512ForVgAesGcm> {
+        has(FAMILY_1AH).then(|| self.vg_anywhere())
+    }
+
+    /// pyca/verified-garbage's AVX-512 AES-GCM, which runs on every CPU this
+    /// token is for, whether or not it is faster there.
+    pub(crate) fn vg_anywhere(self) -> HaveAvx512ForVgAesGcm {
+        const {
+            assert!(
+                (AES_GCM_BASE | AVX512F | AVX512BW | AVX512VL | VPCLMULQDQ | VAES) & VG_AES_GCM
+                    == VG_AES_GCM
+            )
+        };
+        HaveAvx512ForVgAesGcm(())
+    }
 }
+
+/// Proof that the CPU has what pyca/verified-garbage's AVX-512 AES-GCM runs:
+/// SSSE3, PCLMULQDQ, AVX, AVX2, AVX-512 F and BW, VAES, VPCLMULQDQ, and
+/// AES-NI, its `_FEATURES` for seal and open, of which its key preparation
+/// needs a subset.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct HaveAvx512ForVgAesGcm(());
+
+const VG_AES_GCM: u32 =
+    SSSE3 | PCLMULQDQ | AVX | AVX2 | AVX512F | AVX512BW | VAES | VPCLMULQDQ | AES;
 
 /// Token type reflecting the check for CPU features needed for VAES-AES-GCM
 /// on 256-bit vectors.
@@ -238,8 +266,34 @@ pub(crate) struct HaveAvx512ForVgMlKem(());
 
 impl HaveAvx512ForVgMlKem {
     pub(crate) fn check() -> Option<Self> {
+        #[cfg(test)]
+        if FORCE_AVX512_FOR_VG_MLKEM.get() {
+            return Some(Self(()));
+        }
         has(AVX | AVX2 | AVX512F | AVX512BW | AVX512VL).then_some(Self(()))
     }
+}
+
+#[cfg(test)]
+std::thread_local! {
+    /// Whether [`HaveAvx512ForVgMlKem::check`] passes on this thread whatever
+    /// the CPU has: for `admin/ct-binsec`, which stubs VG's AVX-512 routines
+    /// by their contracts, natively too, so that BINSEC checks the Rust
+    /// around them on a CPU without AVX-512 and with AVX-512 denied. Set
+    /// only by [`force_avx512_for_vg_mlkem`].
+    static FORCE_AVX512_FOR_VG_MLKEM: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+}
+
+/// Makes [`HaveAvx512ForVgMlKem::check`] pass on this thread from now on,
+/// in a test `admin/ct-binsec` runs: it sets `RIND_CT_BINSEC` and stubs VG's
+/// AVX-512 routines, so none runs on a CPU without AVX-512 F, BW, and VL.
+#[cfg(test)]
+pub(crate) fn force_avx512_for_vg_mlkem() {
+    assert!(
+        std::env::var_os("RIND_CT_BINSEC").is_some(),
+        "only admin/ct-binsec, which stubs VG's AVX-512 routines, may force them"
+    );
+    FORCE_AVX512_FOR_VG_MLKEM.set(true);
 }
 
 /// Proof that the CPU has what RSA with AVX-512 IFMA runs: AVX-512 F, VL,
@@ -260,6 +314,18 @@ impl HaveAvx512ForRsa {
     /// 512-bit CRT for 2048-bit keys by it.
     pub(crate) fn fp16(self) -> bool {
         has(AVX512FP16)
+    }
+}
+
+/// Proof that the CPU has what pyca/verified-garbage's X25519 and Ed25519
+/// for AVX-512 IFMA run: AVX-512 F, VL, and IFMA, with AVX, AVX2, BMI1,
+/// BMI2, and ADX, the union of their `_FEATURES`.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct HaveIfmaForCurve25519(());
+
+impl HaveIfmaForCurve25519 {
+    pub(crate) fn check() -> Option<Self> {
+        has(AVX | AVX2 | BMI1 | BMI2 | ADX | AVX512F | AVX512VL | AVX512IFMA).then_some(Self(()))
     }
 }
 
@@ -322,15 +388,56 @@ impl HaveAvx512Vl {
     }
 }
 
-/// Proof that the CPU has the SHA512 instructions, and the AVX2 that
-/// OpenSSL's routine for them also uses.
+/// Proof that the CPU has what pyca/verified-garbage's AVX-512 IFMA
+/// ChaCha20-Poly1305 runs: AVX-512 F and IFMA, with AVX, for its seal, and
+/// AVX2 and AVX-512 VL too for its open, whose AVX-512 VL body takes 449 to
+/// 639 bytes.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct HaveSha512(());
+pub(crate) struct HaveIfmaForVgChaCha20Poly1305(());
 
-impl HaveSha512 {
+impl HaveIfmaForVgChaCha20Poly1305 {
     pub(crate) fn check() -> Option<Self> {
-        has(SHA512 | AVX | AVX2).then_some(Self(()))
+        has(AVX | AVX2 | AVX512F | AVX512VL | AVX512IFMA).then_some(Self(()))
     }
+
+    /// As [`check`](Self::check), but not for a seal of fewer than 800 bytes
+    /// on AMD's family 19h: of its CPUs only Zen 4 has AVX-512 IFMA, and
+    /// there aws-lc's AVX2 one pass seals those faster, by up to 1.14x (see
+    /// [`runs_vg`]).
+    pub(crate) fn check_seal(len: usize) -> Option<Self> {
+        if runs_vg(has(FAMILY_19H), len, 800) {
+            Self::check()
+        } else {
+            None
+        }
+    }
+
+    /// As [`check_seal`](Self::check_seal), for an open of fewer than 512
+    /// bytes.
+    pub(crate) fn check_open(len: usize) -> Option<Self> {
+        if runs_vg(has(FAMILY_19H), len, 512) {
+            Self::check()
+        } else {
+            None
+        }
+    }
+}
+
+/// Whether VG's ChaCha20-Poly1305 runs a message of `len` bytes, where it
+/// runs none on AMD's family 19h below `vg_from`. In `bench` runs on a Zen 4
+/// EPYC 9V74, VG's routines under rind's glue took 1.07 to 1.04 of aws-lc's
+/// AVX2 routine's time sealing 32 to 512 bytes and 1.05 to 1.11 opening up to
+/// 256, and 0.99 and 0.90 at 1200, so from there they run. A sweep of 16 to
+/// 16384 bytes put VG at 1.03 to 1.14 of aws-lc's through 320 bytes, both
+/// ways, but at 0.90 to 0.92 sealing 384 to 448 bytes, and opening at 1.06 to
+/// 1.13 to 448 and 0.78 to 1.00 from 512 but for 992 to 1088, up to 1.11;
+/// sealing from 800 bytes it took 0.78 to 1.05. The two codes' costs step at
+/// different blocks, which makes the crossover ragged; each limit leaves the
+/// benchmark's sizes on the faster side. Every other CPU with AVX-512 IFMA
+/// runs VG's at every length: on Granite Rapids and Zen 5 it matched or beat
+/// aws-lc's at each size measured.
+fn runs_vg(family_19h: bool, len: usize, vg_from: usize) -> bool {
+    !family_19h || len >= vg_from
 }
 
 /// Proof that the CPU has AES-NI and PCLMULQDQ, and the SSSE3 and SSE4.1
@@ -401,6 +508,29 @@ impl HaveBmi2Adx {
     }
 }
 
+/// Proof that the CPU has what pyca/verified-garbage's BMI2 and ADX P-256
+/// routines and P-384 `d·G` run: BMI2, ADX, AVX, and AVX2.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct HaveAdxForVg(());
+
+impl HaveAdxForVg {
+    pub(crate) fn check() -> Option<Self> {
+        has(BMI2 | ADX | AVX | AVX2).then_some(Self(()))
+    }
+}
+
+/// Proof that the CPU has what pyca/verified-garbage's AVX-512 IFMA P-256
+/// ECDH and ECDSA verification run: AVX-512 F, VL, and IFMA, with what
+/// [`HaveAdxForVg`] proves.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct HaveIfmaForVgP256(());
+
+impl HaveIfmaForVgP256 {
+    pub(crate) fn check() -> Option<Self> {
+        has(BMI2 | ADX | AVX | AVX2 | AVX512F | AVX512VL | AVX512IFMA).then_some(Self(()))
+    }
+}
+
 /// Whether the CPU is Intel's, for code that is fastest on one vendor's cores.
 pub(crate) fn is_intel() -> bool {
     has(INTEL)
@@ -427,9 +557,12 @@ const MOVBE: u32 = 1 << 17;
 const AVX512DQ: u32 = 1 << 18;
 const AVX512IFMA: u32 = 1 << 19;
 const BMI1: u32 = 1 << 20;
-const SHA512: u32 = 1 << 21;
 const AVX512FP16: u32 = 1 << 22;
 const INTEL: u32 = 1 << 30;
+/// AMD's family 19h (Zen 3 and 4), by CPUID leaf 1's family and vendor.
+const FAMILY_19H: u32 = 1 << 21;
+/// AMD's family 1Ah (Zen 5), likewise.
+const FAMILY_1AH: u32 = 1 << 23;
 /// What rind's AVX2 kernels use, for [`HaveAvx2`].
 const AVX2_KERNELS: u32 = AVX | AVX2 | BMI1 | BMI2 | POPCNT | SSSE3;
 /// What the AES-GCM kernels for wider vectors build on: the AVX2 ISA, AES-NI
@@ -440,9 +573,14 @@ const AES_GCM_BASE: u32 = AES | PCLMULQDQ | SSSE3 | SSE41 | AVX | AVX2 | MOVBE;
 const DETECTED: u32 = 1 << 31;
 
 /// Whether the CPU has every feature in `wanted`.
+///
+/// True at compile time for features the target enables (`cpu_enabled`): a
+/// build for a CPU with BMI2 and ADX carries no `_alt` routine. A build that
+/// can deny a feature still asks.
 #[inline]
 fn has(wanted: u32) -> bool {
-    features() & wanted == wanted
+    use super::super::{CPU_DENIABLE, cpu_enabled};
+    cpu_enabled(CPU_DENIABLE, ENABLED, wanted) || features() & wanted == wanted
 }
 
 static FEATURES: AtomicU32 = AtomicU32::new(0);
@@ -466,82 +604,191 @@ fn detect_once() -> u32 {
     features
 }
 
+/// The features rind tests for, with `std`'s name for each, which
+/// `RIND_CPU_DISABLE_<name>` takes without its dots.
+macro_rules! named {
+    ($($bit:ident: $name:tt),+ $(,)?) => {
+        const NAMED: &[(u32, &str)] = &[$(($bit, $name)),+];
+
+        /// Those the target enables at compile time, which every CPU that
+        /// runs the binary has, as `is_x86_feature_detected!` also reports.
+        const ENABLED: u32 = 0 $(| if cfg!(target_feature = $name) { $bit } else { 0 })+;
+
+        /// What `std` detects, which `detect` must match.
+        #[cfg(test)]
+        fn std_detected() -> u32 {
+            0 $(| if is_x86_feature_detected!($name) { $bit } else { 0 })+
+        }
+    };
+}
+
+named! {
+    AES: "aes",
+    VAES: "vaes",
+    PCLMULQDQ: "pclmulqdq",
+    VPCLMULQDQ: "vpclmulqdq",
+    BMI1: "bmi1",
+    BMI2: "bmi2",
+    ADX: "adx",
+    POPCNT: "popcnt",
+    SSSE3: "ssse3",
+    SSE41: "sse4.1",
+    AVX: "avx",
+    AVX2: "avx2",
+    AVX512F: "avx512f",
+    AVX512DQ: "avx512dq",
+    AVX512IFMA: "avx512ifma",
+    AVX512BW: "avx512bw",
+    AVX512VL: "avx512vl",
+    AVX512VBMI: "avx512vbmi",
+    AVX512VBMI2: "avx512vbmi2",
+    AVX512FP16: "avx512fp16",
+    SHA: "sha",
+    MOVBE: "movbe",
+}
+
 fn detect() -> u32 {
-    macro_rules! detect {
-        ($name:tt, $bit:expr) => {
-            if test_toggle($name, is_x86_feature_detected!($name)) {
-                $bit
-            } else {
-                0
-            }
-        };
-    }
-
-    // "GenuineIntel", spread over ebx, edx, and ecx.
-    // `__cpuid` is safe from Rust 1.94 but `unsafe` on the 1.90 MSRV.
-    #[allow(unused_unsafe)]
-    // SAFETY: every x86_64 CPU has `cpuid`.
-    let id = unsafe { __cpuid(0) };
-    let intel = (id.ebx, id.edx, id.ecx) == (0x756e_6547, 0x4965_6e69, 0x6c65_746e);
-
     // Valgrind runs ADX instructions but hides them from `cpuid`
     // (https://bugs.kde.org/show_bug.cgi?id=494162), so `admin/ctgrind` builds
     // with this switch to check the ADX routines rather than their `_alt`
     // twins.
     // See UPSTREAM.md, "Valgrind hides ADX from `cpuid`".
-    let adx = is_x86_feature_detected!("adx") || option_env!("VALGRIND_BUG_494162").is_some();
-
-    (if test_toggle("intel", intel) {
-        INTEL
+    let valgrind = if option_env!("VALGRIND_BUG_494162").is_some() {
+        ADX
     } else {
         0
-    }) | (if test_toggle("adx", adx) { ADX } else { 0 })
-        | detect!("aes", AES)
-        | detect!("vaes", VAES)
-        | detect!("pclmulqdq", PCLMULQDQ)
-        | detect!("vpclmulqdq", VPCLMULQDQ)
-        | detect!("bmi1", BMI1)
-        | detect!("bmi2", BMI2)
-        | detect!("popcnt", POPCNT)
-        | detect!("ssse3", SSSE3)
-        | detect!("sse4.1", SSE41)
-        | detect!("avx", AVX)
-        | detect!("avx2", AVX2)
-        | detect!("avx512f", AVX512F)
-        | detect!("avx512dq", AVX512DQ)
-        | detect!("avx512ifma", AVX512IFMA)
-        | detect!("avx512bw", AVX512BW)
-        | detect!("avx512vl", AVX512VL)
-        | detect!("avx512vbmi", AVX512VBMI)
-        | detect!("avx512vbmi2", AVX512VBMI2)
-        | detect!("avx512fp16", AVX512FP16)
-        | detect!("sha", SHA)
-        | detect!("sha512", SHA512)
-        | detect!("movbe", MOVBE)
+    };
+    let found = decode(registers()) | ENABLED | valgrind;
+    let vendor = [
+        (INTEL, "intel"),
+        (FAMILY_19H, "family19h"),
+        (FAMILY_1AH, "family1ah"),
+    ]
+    .into_iter()
+    .filter(|&(bit, name)| found & bit != 0 && !super::super::cpu_denied(name))
+    .fold(0, |features, (bit, _)| features | bit);
+    NAMED
+        .iter()
+        .filter(|&&(bit, name)| found & bit != 0 && !super::super::cpu_denied(name))
+        .fold(vendor, |features, &(bit, _)| features | bit)
 }
 
-#[cfg(not(any(debug_assertions, rind_cpu_disable)))]
-fn test_toggle(_id: &str, detected: bool) -> bool {
-    detected
+/// The `cpuid` and `xgetbv` registers that name the features rind tests for.
+#[derive(Clone, Copy, Default)]
+struct Registers {
+    intel: bool,
+    amd: bool,
+    /// Leaf 1's EAX, which holds the CPU's family, or zero where the CPU has
+    /// no leaf 1.
+    eax1: u32,
+    /// Leaf 1's ECX, or zero where the CPU has no leaf 1.
+    ecx1: u32,
+    /// Leaf 7's EBX, ECX, and EDX, or zero where the CPU has no leaf 7.
+    ebx7: u32,
+    ecx7: u32,
+    edx7: u32,
+    /// XCR0, or `None` where the OS has not enabled `xgetbv`.
+    xcr0: Option<u64>,
 }
 
-/// Lets a debug build deny a feature with `RIND_CPU_DISABLE_<id>`, so a CPU
-/// with it also tests the code for one without. `--cfg rind_cpu_disable`
-/// does the same for a release build, so benches and ctgrind time and check
-/// the code that ships; only `RUSTFLAGS` sets it, never a dependent crate.
-/// The variable drops the dot from `sse4.1`, since shells drop variables
-/// whose names have one.
-#[cfg(any(debug_assertions, rind_cpu_disable))]
-fn test_toggle(id: &str, detected: bool) -> bool {
-    if std::env::var(format!("RIND_CPU_DISABLE_{}", id.replace('.', ""))).is_ok() {
-        // The FIPS module honours the mask in its release build, where its
-        // caller's stdout is not its own.
-        #[cfg(not(rind_fips))]
-        println!("DEBUG: denying cpuid {id:?}");
-        false
-    } else {
-        detected
+/// Reads the registers `decode` reads.
+#[allow(unused_unsafe)]
+fn registers() -> Registers {
+    let mut found = Registers::default();
+    // An SGX enclave cannot trust `cpuid`, so `std` reports nothing there.
+    if cfg!(target_env = "sgx") {
+        return found;
     }
+    // `__cpuid` is safe from Rust 1.94 but `unsafe` on the 1.90 MSRV.
+    // SAFETY: every x86_64 CPU has `cpuid`, and no leaf past the highest it
+    // reports is read.
+    let leaf0 = unsafe { __cpuid(0) };
+    // "GenuineIntel", spread over ebx, edx, and ecx.
+    found.intel = (leaf0.ebx, leaf0.edx, leaf0.ecx) == (0x756e_6547, 0x4965_6e69, 0x6c65_746e);
+    // "AuthenticAMD".
+    found.amd = (leaf0.ebx, leaf0.edx, leaf0.ecx) == (0x6874_7541, 0x6974_6e65, 0x444d_4163);
+    if leaf0.eax >= 1 {
+        // SAFETY: as above.
+        let leaf1 = unsafe { __cpuid(1) };
+        (found.eax1, found.ecx1) = (leaf1.eax, leaf1.ecx);
+    }
+    if leaf0.eax >= 7 {
+        // SAFETY: as above.
+        let leaf7 = unsafe { __cpuid_count(7, 0) };
+        (found.ebx7, found.ecx7, found.edx7) = (leaf7.ebx, leaf7.ecx, leaf7.edx);
+    }
+    // XSAVE, and OSXSAVE: the OS has enabled `xgetbv`.
+    if found.ecx1 & (1 << 26 | 1 << 27) == 1 << 26 | 1 << 27 {
+        // SAFETY: the CPU has XSAVE, and the OS has enabled it.
+        found.xcr0 = Some(unsafe { _xgetbv(0) });
+    }
+    found
+}
+
+/// What the registers say the CPU has and the OS saves the state of, read
+/// as `std`'s `is_x86_feature_detected!` reads them (its
+/// `std_detect/src/detect/os/x86.rs`), so a hosted build picks the paths it
+/// did with `std`, and a build without an OS can ask too: `cpuid` and
+/// `xgetbv` need none. A kernel that never enabled the AVX or AVX-512 state
+/// in XCR0 gets no AVX tier, rather than a fault on its first `vmovdqu`.
+fn decode(r: Registers) -> u32 {
+    let bit = |register: u32, at: u32| register >> at & 1 != 0;
+    let mut features = 0;
+    let mut set = |on: bool, feature: u32| {
+        if on {
+            features |= feature;
+        }
+    };
+    set(r.intel, INTEL);
+    // The family is leaf 1's EAX bits 11:8, plus bits 27:20 where those are 0xf.
+    let family = (r.eax1 >> 8 & 0xf)
+        + if r.eax1 >> 8 & 0xf == 0xf {
+            r.eax1 >> 20 & 0xff
+        } else {
+            0
+        };
+    set(r.amd && family == 0x19, FAMILY_19H);
+    set(r.amd && family == 0x1a, FAMILY_1AH);
+    set(bit(r.ecx1, 1), PCLMULQDQ);
+    set(bit(r.ecx1, 9), SSSE3);
+    set(bit(r.ecx1, 19), SSE41);
+    set(bit(r.ecx1, 22), MOVBE);
+    set(bit(r.ecx1, 23), POPCNT);
+    set(bit(r.ecx1, 25), AES);
+    set(bit(r.ebx7, 3), BMI1);
+    set(bit(r.ebx7, 8), BMI2);
+    set(bit(r.ebx7, 19), ADX);
+    set(bit(r.ebx7, 29), SHA);
+    set(bit(r.ecx7, 9), VAES);
+    set(bit(r.ecx7, 10), VPCLMULQDQ);
+
+    let xcr0 = r.xcr0.unwrap_or(0);
+    // The OS saves the SSE and AVX state.
+    if xcr0 & 0b110 == 0b110 {
+        set(bit(r.ecx1, 28), AVX);
+        set(bit(r.ebx7, 5), AVX2);
+        // And the AVX-512 state. Rust's `avx512f` implies FMA and F16C,
+        // which Intel does not promise with it, so `std` requires them.
+        let (fma, f16c) = (bit(r.ecx1, 12), bit(r.ecx1, 29));
+        if xcr0 & 0b1110_0000 == 0b1110_0000 && fma && f16c {
+            set(bit(r.ebx7, 16), AVX512F);
+            set(bit(r.ebx7, 17), AVX512DQ);
+            set(bit(r.ebx7, 21), AVX512IFMA);
+            set(bit(r.ebx7, 30), AVX512BW);
+            set(bit(r.ebx7, 31), AVX512VL);
+            set(bit(r.ecx7, 1), AVX512VBMI);
+            set(bit(r.ecx7, 6), AVX512VBMI2);
+            set(bit(r.edx7, 23), AVX512FP16);
+        }
+    }
+
+    // Some Skylakes report BMI1 and BMI2 without them (Intel's erratum
+    // SKL052); all of those lack AVX, so `std` drops both on Intel's CPUs
+    // without it.
+    if r.intel && features & AVX == 0 {
+        features &= !(BMI1 | BMI2);
+    }
+    features
 }
 
 // --- Safe abstractions over common intrinsics operations ---
@@ -610,17 +857,211 @@ mod tests {
         assert_ne!(call!(ct_compare_16, &[1; 16], &[2; 16]), 0);
     }
 
-    /// Whether std detects every feature named, less those `test_toggle`
+    /// Whether std detects every feature named, less those `RIND_CPU_DISABLE_<id>`
     /// denies.
     macro_rules! available {
         ($($name:tt),+) => {
-            true $(&& is_x86_feature_detected!($name) && !denied($name))+
+            true $(&& is_x86_feature_detected!($name) && !crate::low::cpu_denied($name))+
         };
     }
 
-    fn denied(name: &str) -> bool {
-        cfg!(any(debug_assertions, rind_cpu_disable))
-            && std::env::var(format!("RIND_CPU_DISABLE_{}", name.replace('.', ""))).is_ok()
+    /// The registers decode as `std` reads them on this host.
+    #[test]
+    fn detects_what_std_does() {
+        assert_eq!(
+            (decode(registers()) | ENABLED) & !(INTEL | FAMILY_19H | FAMILY_1AH),
+            std_detected()
+        );
+    }
+
+    /// Where each feature's bit is, and the registers `decode` needs before
+    /// it reads any bit that hangs on AVX-512 support: the OS saving every
+    /// vector state, and FMA and F16C.
+    const FMA_F16C: u32 = 1 << 12 | 1 << 29;
+    /// The registers `BITS` names.
+    #[derive(Clone, Copy)]
+    enum Leaf {
+        Ecx1,
+        Ebx7,
+        Ecx7,
+        Edx7,
+    }
+
+    impl Leaf {
+        fn of(self, r: &mut Registers) -> &mut u32 {
+            match self {
+                Self::Ecx1 => &mut r.ecx1,
+                Self::Ebx7 => &mut r.ebx7,
+                Self::Ecx7 => &mut r.ecx7,
+                Self::Edx7 => &mut r.edx7,
+            }
+        }
+    }
+
+    const BITS: &[(Leaf, u32, u32)] = &[
+        (Leaf::Ecx1, 1, PCLMULQDQ),
+        (Leaf::Ecx1, 9, SSSE3),
+        (Leaf::Ecx1, 19, SSE41),
+        (Leaf::Ecx1, 22, MOVBE),
+        (Leaf::Ecx1, 23, POPCNT),
+        (Leaf::Ecx1, 25, AES),
+        (Leaf::Ecx1, 28, AVX),
+        (Leaf::Ebx7, 3, BMI1),
+        (Leaf::Ebx7, 5, AVX2),
+        (Leaf::Ebx7, 8, BMI2),
+        (Leaf::Ebx7, 16, AVX512F),
+        (Leaf::Ebx7, 17, AVX512DQ),
+        (Leaf::Ebx7, 19, ADX),
+        (Leaf::Ebx7, 21, AVX512IFMA),
+        (Leaf::Ebx7, 29, SHA),
+        (Leaf::Ebx7, 30, AVX512BW),
+        (Leaf::Ebx7, 31, AVX512VL),
+        (Leaf::Ecx7, 1, AVX512VBMI),
+        (Leaf::Ecx7, 6, AVX512VBMI2),
+        (Leaf::Ecx7, 9, VAES),
+        (Leaf::Ecx7, 10, VPCLMULQDQ),
+        (Leaf::Edx7, 23, AVX512FP16),
+    ];
+
+    /// Each feature is read from its own bit, and from no other.
+    #[test]
+    fn decodes_each_bit() {
+        let base = Registers {
+            ecx1: FMA_F16C,
+            xcr0: Some(u64::MAX),
+            ..Registers::default()
+        };
+        assert_eq!(decode(base), 0);
+        for &(leaf, at, feature) in BITS {
+            let mut r = base;
+            *leaf.of(&mut r) |= 1 << at;
+            assert_eq!(decode(r), feature, "bit {at}");
+        }
+        assert_eq!(BITS.len(), NAMED.len());
+    }
+
+    /// The AVX features need the OS to save the AVX state, and the AVX-512
+    /// ones its AVX-512 state, FMA, and F16C, as `std` requires.
+    #[test]
+    fn decodes_vector_features_only_where_the_os_saves_them() {
+        let all = Registers {
+            intel: false,
+            amd: false,
+            eax1: 0,
+            ecx1: u32::MAX,
+            ebx7: u32::MAX,
+            ecx7: u32::MAX,
+            edx7: u32::MAX,
+            xcr0: Some(u64::MAX),
+        };
+        let named = NAMED.iter().fold(0, |all, &(bit, _)| all | bit);
+        assert_eq!(decode(all), named);
+        assert_eq!(decode(Registers { intel: true, ..all }), named | INTEL);
+
+        let avx512 = AVX512F
+            | AVX512DQ
+            | AVX512IFMA
+            | AVX512BW
+            | AVX512VL
+            | AVX512VBMI
+            | AVX512VBMI2
+            | AVX512FP16;
+        let avx = AVX | AVX2 | avx512;
+        for xcr0 in [None, Some(0), Some(0b010), Some(0b100), Some(!0b110)] {
+            assert_eq!(decode(Registers { xcr0, ..all }), named & !avx, "{xcr0:?}");
+        }
+        for xcr0 in [0b110, 0b0110_0110, 0b1010_0110, 0b1100_0110] {
+            let r = Registers {
+                xcr0: Some(xcr0),
+                ..all
+            };
+            assert_eq!(decode(r), named & !avx512, "{xcr0:#x}");
+        }
+        for missing in [1 << 12, 1 << 29] {
+            let r = Registers {
+                ecx1: !missing,
+                ..all
+            };
+            assert_eq!(decode(r), named & !avx512);
+        }
+    }
+
+    /// AMD's family 19h is leaf 1's family 0xf plus extended family 0xa, as on
+    /// Zen 4's models 0x11 and 0x61, and Zen 3's 0x21, and family 1Ah plus
+    /// 0xb, as on Zen 5; no other vendor's, and no other family, such as Zen
+    /// 2's 0x17.
+    #[test]
+    fn decodes_amd_families() {
+        let zen4 = Registers {
+            amd: true,
+            eax1: 0x00a1_0f11,
+            ..Registers::default()
+        };
+        assert_eq!(decode(zen4), FAMILY_19H);
+        assert_eq!(
+            decode(Registers {
+                eax1: 0x00a2_0f10,
+                ..zen4
+            }),
+            FAMILY_19H
+        );
+        assert_eq!(decode(Registers { amd: false, ..zen4 }), 0);
+        assert_eq!(
+            decode(Registers {
+                intel: true,
+                amd: false,
+                ..zen4
+            }),
+            INTEL
+        );
+        // Zen 5's model 0x44 is family 1Ah.
+        assert_eq!(
+            decode(Registers {
+                eax1: 0x00b4_0f41,
+                ..zen4
+            }),
+            FAMILY_1AH
+        );
+        assert_eq!(
+            decode(Registers {
+                amd: false,
+                eax1: 0x00b4_0f41,
+                ..zen4
+            }),
+            0
+        );
+        for eax1 in [0x0086_0f01, 0x0000_0f11, 0x0000_1911, 0x0010_0f11] {
+            assert_eq!(decode(Registers { eax1, ..zen4 }), 0, "{eax1:#x}");
+        }
+    }
+
+    /// Only AMD's family 19h runs VG's routines from the length it names.
+    #[test]
+    fn family_19h_runs_vg_from_its_length() {
+        for len in [0, 1, 511, 512, 799, 800, 1200, usize::MAX] {
+            assert!(runs_vg(false, len, 800));
+            assert_eq!(runs_vg(true, len, 800), len >= 800);
+            assert_eq!(runs_vg(true, len, 512), len >= 512);
+        }
+    }
+
+    /// Intel's CPUs without AVX lose BMI1 and BMI2 (erratum SKL052); other
+    /// vendors' keep them.
+    #[test]
+    fn drops_bmi_on_intel_without_avx() {
+        let r = Registers {
+            ebx7: 1 << 3 | 1 << 8,
+            ..Registers::default()
+        };
+        assert_eq!(decode(r), BMI1 | BMI2);
+        assert_eq!(decode(Registers { intel: true, ..r }), INTEL);
+        let avx = Registers {
+            intel: true,
+            ecx1: 1 << 28,
+            xcr0: Some(0b110),
+            ..r
+        };
+        assert_eq!(decode(avx), INTEL | AVX | BMI1 | BMI2);
     }
 
     // Each feature has a bit of its own, so no check can pass for one
@@ -650,7 +1091,6 @@ mod tests {
             AVX512DQ,
             AVX512IFMA,
             BMI1,
-            SHA512,
             AVX512FP16,
             INTEL,
             DETECTED,
@@ -667,7 +1107,7 @@ mod tests {
     #[test]
     fn checks_need_their_features() {
         let adx = (is_x86_feature_detected!("adx") || option_env!("VALGRIND_BUG_494162").is_some())
-            && !denied("adx");
+            && !crate::low::cpu_denied("adx");
         let gcm = available!(
             "aes",
             "pclmulqdq",
@@ -730,6 +1170,18 @@ mod tests {
                 ) && available!("avx512fp16"),
             ),
             (
+                HaveIfmaForCurve25519::check().is_some(),
+                adx && available!(
+                    "avx",
+                    "avx2",
+                    "bmi1",
+                    "bmi2",
+                    "avx512f",
+                    "avx512vl",
+                    "avx512ifma"
+                ),
+            ),
+            (
                 HaveSha1::check().is_some(),
                 available!("sha", "ssse3", "sse4.1"),
             ),
@@ -747,10 +1199,6 @@ mod tests {
                     && available!("avx512f", "avx512vl"),
             ),
             (
-                HaveSha512::check().is_some(),
-                available!("sha512", "avx", "avx2"),
-            ),
-            (
                 HaveAesHardware::check().is_some(),
                 available!("aes", "pclmulqdq", "ssse3", "sse4.1"),
             ),
@@ -758,6 +1206,19 @@ mod tests {
             (HaveSsse3::check().is_some(), available!("ssse3")),
             (HaveSse41::check().is_some(), available!("ssse3", "sse4.1")),
             (HaveBmi2Adx::check().is_some(), available!("bmi2") && adx),
+            (
+                HaveAdxForVg::check().is_some(),
+                adx && available!("bmi2", "avx", "avx2"),
+            ),
+            (
+                HaveIfmaForVgP256::check().is_some(),
+                adx && available!("bmi2", "avx", "avx2")
+                    && available!("avx512f", "avx512vl", "avx512ifma"),
+            ),
+            (
+                HaveIfmaForVgChaCha20Poly1305::check().is_some(),
+                available!("avx", "avx2") && available!("avx512f", "avx512vl", "avx512ifma"),
+            ),
         ];
         for (i, (check, expected)) in checks.into_iter().enumerate() {
             assert_eq!(check, expected, "check {i}");
@@ -769,7 +1230,7 @@ mod tests {
         let vendor = [id.ebx, id.edx, id.ecx].map(u32::to_le_bytes);
         assert_eq!(
             is_intel(),
-            vendor.as_flattened() == b"GenuineIntel" && !denied("intel")
+            vendor.as_flattened() == b"GenuineIntel" && !crate::low::cpu_denied("intel")
         );
     }
 
@@ -799,9 +1260,6 @@ mod tests {
             assert_eq!(HaveSha256::check().is_some(), expected == "1");
             assert_eq!(HaveSha1::check().is_some(), expected == "1");
         }
-        if let Some(expected) = std::env::var_os("RIND_TEST_X86_SHA512") {
-            assert_eq!(HaveSha512::check().is_some(), expected == "1");
-        }
         if let Some(expected) = std::env::var_os("RIND_TEST_X86_VAES_AES_GCM") {
             assert_eq!(HaveVaesAvx2ForAesGcm::check().is_some(), expected == "1");
         }
@@ -816,6 +1274,16 @@ mod tests {
         }
         if let Some(expected) = std::env::var_os("RIND_TEST_X86_AVX512_RSA") {
             assert_eq!(HaveAvx512ForRsa::check().is_some(), expected == "1");
+        }
+        // Every CPU and SDE model with AVX-512 IFMA has the rest of what
+        // each needs, so RSA's tiers name X25519's and Ed25519's, and
+        // ChaCha20-Poly1305's, too.
+        if let Some(expected) = std::env::var_os("RIND_TEST_X86_AVX512_RSA") {
+            assert_eq!(HaveIfmaForCurve25519::check().is_some(), expected == "1");
+            assert_eq!(
+                HaveIfmaForVgChaCha20Poly1305::check().is_some(),
+                expected == "1"
+            );
         }
     }
 }

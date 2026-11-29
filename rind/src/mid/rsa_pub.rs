@@ -31,8 +31,7 @@ impl RsaPublicKey {
             return Err(KeyFormatError::RsaExponent.into());
         }
 
-        // determine M^2 mod n
-        let montifier = n.pub_montifier();
+        let montifier = Self::montifier_of(&n)?;
 
         // and its inverse such that n * n0 == -1 (mod 2^64)
         let n0 = n.mont_neg_inverse();
@@ -43,6 +42,33 @@ impl RsaPublicKey {
             montifier,
             n0,
         })
+    }
+
+    /// `R^2 mod n`, `R = 2^(64w)` for `n`'s `w` words: by
+    /// pyca/verified-garbage's routine where it is faster, and otherwise by
+    /// `PosInt::pub_montifier`, for an odd `n` of 1017 to 8192 bits.
+    fn montifier_of(n: &RsaPosInt) -> Result<RsaPosInt, Error> {
+        let Some(vg) = low::rsa_vg::Precompute::check(n.as_words()) else {
+            return Ok(n.pub_montifier());
+        };
+        let k = n.len_bytes();
+        let w = n.as_words().len();
+        let mut bytes = [0u8; MAX_PUBLIC_MODULUS_BYTES];
+        n.to_bytes_fixed(&mut bytes[..k]);
+        // pyca/verified-garbage's precomputed values of `n`: `n` and then
+        // `R^2 mod n`.
+        let mut pre = [0u64; 2 * MAX_PUBLIC_MODULUS_WORDS];
+        // The routine refuses only moduli `new` already has.
+        if !vg.precompute(&mut pre[..2 * w], &bytes[..k]) {
+            return Err(KeyFormatError::RsaModulus.into());
+        }
+        RsaPosInt::from_words(&pre[w..2 * w])
+    }
+
+    /// `R^2 mod n`, which the CRT of a private key of this modulus takes.
+    #[cfg(rind_backend = "x86_64")]
+    pub(crate) fn montifier_words(&self) -> &[u64] {
+        self.montifier.as_words_with_len_of(&self.n)
     }
 
     pub(crate) fn modulus_len_bytes(&self) -> usize {
@@ -109,15 +135,19 @@ impl RsaPublicKey {
     #[cfg(rind_backend = "x86_64")]
     fn public_op_ifma(&self, ifma: low::RsaIfma, c: &RsaPosInt) -> Result<RsaPosInt, Error> {
         let k = self.modulus_len_bytes();
+        // pyca/verified-garbage's precomputed values of `n`: `n` and then
+        // `2^(128w) mod n`, `w` words each for `n`'s `w`.
+        let w = self.n.as_words().len();
         let mut pre = [0u64; 2 * MAX_PUBLIC_MODULUS_WORDS];
-        let pre = self.precomputed(&mut pre);
+        pre[..w].copy_from_slice(self.n.as_words());
+        pre[w..2 * w].copy_from_slice(self.montifier.as_words_with_len_of(&self.n));
         let e = self.e.to_be_bytes();
         let e = &e[self.e.leading_zeros() as usize / 8..];
         let mut x = [0u8; MAX_PUBLIC_MODULUS_BYTES];
         c.to_bytes_fixed(&mut x[..k]);
         let mut m = [0u8; MAX_PUBLIC_MODULUS_BYTES];
         // `new` checked `n` and `e` as the routine does, and the caller `c`.
-        if !ifma.public(&mut m[..k], pre, e, &x[..k]) {
+        if !ifma.public(&mut m[..k], &pre[..2 * w], e, &x[..k]) {
             return Err(Error::WrongLength);
         }
         // As wide as `n`, without reading `m`'s value.
@@ -141,16 +171,6 @@ impl RsaPublicKey {
         Some([self.public_op_ifma(ifma, &c).unwrap(), want])
     }
 
-    /// Writes `n` and then `2^(128w) mod n`, `w` words each for `n`'s `w`, to
-    /// the front of `pre`: pyca/verified-garbage's precomputed values of `n`.
-    #[cfg(rind_backend = "x86_64")]
-    pub(crate) fn precomputed<'a>(&self, pre: &'a mut [u64]) -> &'a mut [u64] {
-        let w = self.n.as_words().len();
-        pre[..w].copy_from_slice(self.n.as_words());
-        pre[w..2 * w].copy_from_slice(self.montifier.as_words());
-        &mut pre[..2 * w]
-    }
-
     /// a * b mod n, for `a` and `b` below `n`. Constant time in both.
     pub(crate) fn mul(&self, a: &RsaPosInt, b: &RsaPosInt) -> RsaPosInt {
         // a * b * R^-1, then * R^2 * R^-1.
@@ -165,8 +185,11 @@ pub(crate) const MAX_PUBLIC_MODULUS_BYTES: usize = MAX_PUBLIC_MODULUS_BITS / 8;
 
 const MAX_PUBLIC_EXPONENT_BITS: u32 = 33;
 
-// Legacy verification's floor; anything smaller is refused outright.
-const MIN_PUBLIC_MODULUS_BITS: usize = 1024;
+// Legacy verification's floor counted in whole bytes, as ring counts it:
+// the fewest bits that fill 1024 bits' 128 bytes. Each algorithm then holds
+// its own floor in `VerificationAlgorithm`; anything smaller is refused
+// outright.
+const MIN_PUBLIC_MODULUS_BITS: usize = 1017;
 
 type RsaPosInt = low::PosInt<MAX_PUBLIC_MODULUS_WORDS>;
 
