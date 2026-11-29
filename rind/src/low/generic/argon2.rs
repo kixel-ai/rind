@@ -11,7 +11,7 @@ use alloc::vec::Vec;
 use core::mem::MaybeUninit;
 
 use crate::Error;
-#[cfg(rind_backend = "x86_64")]
+#[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
 use crate::low::Argon2Kernel;
 use crate::low::zero_bytes;
 
@@ -184,11 +184,11 @@ impl Drop for Argon2Memory {
 }
 
 /// The portable G, where no faster one runs.
-#[cfg(not(rind_backend = "x86_64"))]
+#[cfg(not(any(rind_backend = "x86_64", rind_backend = "aarch64")))]
 #[derive(Clone, Copy)]
 pub(crate) struct Argon2Kernel;
 
-#[cfg(not(rind_backend = "x86_64"))]
+#[cfg(not(any(rind_backend = "x86_64", rind_backend = "aarch64")))]
 impl Argon2Kernel {
     /// The fastest G this CPU runs, picked once so no block checks again.
     pub(crate) fn new() -> Self {
@@ -204,6 +204,8 @@ impl Argon2Kernel {
 
 /// Writes G(`x`, `y`) to `out`.
 #[inline(always)]
+// aarch64 runs NEON instead, and only its tests compare against this.
+#[cfg_attr(all(rind_backend = "aarch64", not(test)), allow(dead_code))]
 pub(crate) fn argon2_compress(x: &Argon2Block, y: &Argon2Block, out: Argon2Out<'_>) {
     let r = Argon2Block(core::array::from_fn(|i| x.0[i] ^ y.0[i]));
     let mut q = r.clone();
@@ -238,6 +240,7 @@ pub(crate) fn argon2_compress(x: &Argon2Block, y: &Argon2Block, out: Argon2Out<'
 // RFC 9106's P, over the sixteen words of `block` that `at` maps 0 through
 // 15 to.
 #[inline(always)]
+#[cfg_attr(all(rind_backend = "aarch64", not(test)), allow(dead_code))]
 fn permute(block: &mut Argon2Block, at: impl Fn(usize) -> usize) {
     let words = &mut block.0;
     let mut v = [0u64; 16];
@@ -260,6 +263,7 @@ fn permute(block: &mut Argon2Block, at: impl Fn(usize) -> usize) {
 // RFC 9106's GB: BLAKE2b's G with each addition `a + b` replaced by
 // `a + b + 2 * lo(a) * lo(b)`, and no message words.
 #[inline(always)]
+#[cfg_attr(all(rind_backend = "aarch64", not(test)), allow(dead_code))]
 fn gb(v: &mut [u64; 16], a: usize, b: usize, c: usize, d: usize) {
     v[a] = fbla(v[a], v[b]);
     v[d] = (v[d] ^ v[a]).rotate_right(32);
@@ -272,9 +276,43 @@ fn gb(v: &mut [u64; 16], a: usize, b: usize, c: usize, d: usize) {
 }
 
 #[inline(always)]
+#[cfg_attr(all(rind_backend = "aarch64", not(test)), allow(dead_code))]
 fn fbla(x: u64, y: u64) -> u64 {
     // Wrapping: a 32x32-bit product cannot overflow, but a debug build's
     // overflow check would still branch on the secret operands.
     let product = (x as u32 as u64).wrapping_mul(y as u32 as u64);
     x.wrapping_add(y).wrapping_add(product.wrapping_mul(2))
+}
+
+/// Checks `compress` against the portable G on random blocks, setting and
+/// xoring.
+#[cfg(all(test, any(rind_backend = "x86_64", rind_backend = "aarch64")))]
+pub(in crate::low) fn assert_matches_portable(
+    compress: impl Fn(&Argon2Block, &Argon2Block, Argon2Out<'_>),
+) {
+    let mut seed = 1u64;
+    let mut block = || {
+        let mut b = Argon2Block::ZERO;
+        for w in &mut b.0 {
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            *w = seed;
+        }
+        b
+    };
+    for _ in 0..16 {
+        let (x, y, old) = (block(), block(), block());
+        let (mut ours, mut theirs) = (old.clone(), old);
+        compress(&x, &y, Argon2Out::Xor(&mut ours));
+        argon2_compress(&x, &y, Argon2Out::Xor(&mut theirs));
+        assert_eq!(ours.0, theirs.0);
+
+        let (mut ours, mut theirs) = (MaybeUninit::uninit(), MaybeUninit::uninit());
+        compress(&x, &y, Argon2Out::Set(&mut ours));
+        argon2_compress(&x, &y, Argon2Out::Set(&mut theirs));
+        // SAFETY: each `Set` wrote its whole block.
+        let (ours, theirs) = unsafe { (ours.assume_init(), theirs.assume_init()) };
+        assert_eq!(ours.0, theirs.0);
+    }
 }
