@@ -18,13 +18,20 @@ qemu. iOS devices' code is only built.
   [ALGORITHMS.md](ALGORITHMS.md)), `rind::cpu::has_aes_hardware()` is false, and
   rind-rustls and rind-dimpl prefer ChaCha20-Poly1305. Where the CPU has
   SVE2, as Armv9 cores from Neoverse N2 and Cortex-A710 on do,
-  ChaCha20-Poly1305 runs [verified-garbage]'s SVE2 assembly, and aws-lc's
-  NEON assembly otherwise. On Apple's platforms,
-  secret-dependent code runs with data-independent timing (DIT), set and
-  cleared in each call unless `rind::cpu::Dit::hold()` holds it across a batch
-  of calls. rind sets no DIT on other aarch64 platforms, where Arm says it
-  changes nothing on current cores.
-- `x86_64` runs on every x86_64 CPU. Without `aes` and `pclmulqdq`, as on
+  ChaCha20-Poly1305 runs [verified-garbage]'s SVE2 assembly; otherwise it
+  runs verified-garbage's NEON assembly or aws-lc's, whichever is faster at
+  the message's length (see [ALGORITHMS.md](ALGORITHMS.md)). Where the CPU has DIT, as Armv8.4 cores and
+  Apple's do, secret-dependent code runs with data-independent timing, set
+  and cleared in each call unless `rind::cpu::Dit::hold()` holds it across a
+  batch of calls, as Arm
+  [recommends](https://developer.arm.com/documentation/ka005181/1-0/). It
+  runs without DIT wherever the OS doesn't report it: Rust's detection finds
+  it only on Linux, Android, and Apple's platforms, not on Windows or the
+  BSDs, and a hypervisor may hide it, as that of GitHub's Neoverse N2
+  runners does.
+- `x86_64` runs on every x86_64 CPU. It needs a target that enables SSE2,
+  as every one with an OS does; `x86_64-unknown-none` and
+  `x86_64-unknown-uefi` disable it and run the portable backend. Without `aes` and `pclmulqdq`, as on
   Core 2 and Nehalem, AES and GHASH run [aws-lc]'s SSSE3 assembly instead
   (see [ALGORITHMS.md](ALGORITHMS.md)), `rind::cpu::has_aes_hardware()` is false,
   and rind-rustls and rind-dimpl prefer ChaCha20-Poly1305. Without `avx2`, as
@@ -44,6 +51,8 @@ qemu. iOS devices' code is only built.
   its integer assembly, and ChaCha20 [HACL\*]'s verified rounds.
   Without `adx`, as on Haswell, AMD's cores before Zen, and virtual CPUs
   that hide it, [s2n-bignum]'s `_alt` routines replace those that use it,
+  P-384's `d·G`, for key generation and ECDSA signing, runs
+  [verified-garbage]'s baseline routine and its ECDSA verification rind's own,
   and [aws-lc]'s Montgomery multiplication replaces its Karatsuba routines
   for RSA; with `avx2` there, as on Haswell, RSA-2048 signing runs aws-lc's
   RSAZ exponentiation, and Ed25519 verification's multiplication a port of
@@ -51,18 +60,22 @@ qemu. iOS devices' code is only built.
   Intel's cores before Ice Lake and AMD's before Zen, SLH-DSA's SHA-2
   parameter sets hash eight SHA-256 inputs at once with a port of the
   SPHINCS+ team's AVX2 code. With `avx512ifma`, as on Ice Lake,
-  Sapphire Rapids, and AMD's Zen 4 and 5, RSA-2048 and 4096 signing and
+  Sapphire Rapids, and AMD's Zen 4 and 5, ChaCha20-Poly1305 runs
+  [verified-garbage]'s assembly (on Zen 4 from 800 bytes sealing and 512 opening, below which aws-lc's is faster), RSA-2048 and 4096 signing and
   the public operation of 2048-, 3072-, and 4096-bit moduli with
   e = 65537 run [verified-garbage]'s routines, and RSA-3072 signing too with `avx512fp16`, as on Intel's
   since Sapphire Rapids, and aws-lc's dual AVX-512 RSAZ without it, as
-  for the 3969- to 4032-bit keys VG's CRT does not take.
+  for the 3969- to 4032-bit keys VG's CRT does not take. On AMD's Zen 5,
+  AES-GCM seals and opens of 6 KB or more run [verified-garbage]'s AVX-512
+  assembly, which is slower on Intel's cores and for shorter messages.
 - 32-bit `arm` from ARMv7 on (tested on `armv7-unknown-linux-gnueabihf` and
   `armv7-linux-androideabi`) runs portable Rust instead, mostly from
   [libcrux] (see [ALGORITHMS.md](ALGORITHMS.md)), and needs no CPU features. RSA's
   Montgomery multiplication runs [aws-lc]'s assembly, with NEON where the CPU
   has it. Where
   the CPU has the ARMv8 crypto extension, as most 32-bit Android devices do,
-  AES, GHASH, SHA1, and SHA256 run [aws-lc]'s assembly for it instead.
+  AES, GHASH, SHA1, and SHA256 run [aws-lc]'s assembly for it instead, and
+  without it AES and GHASH run aws-lc's NEON assembly where the CPU has NEON.
   Without it, `rind::cpu::has_aes_hardware()` is false, and rind-rustls and
   rind-dimpl prefer ChaCha20-Poly1305, which is faster there: ChaCha20 runs
   aws-lc's assembly, and so does Poly1305 where the CPU has NEON. SHA-384,
@@ -70,11 +83,11 @@ qemu. iOS devices' code is only built.
   CPU has it, as do SHA-1 and SHA-256 without the crypto extension, and with
   NEON, X25519's shared secret runs [BoringSSL]'s assembly. SHA-3's, ML-KEM's,
   and ML-DSA's Keccak-f runs [OpenSSL]'s assembly, on NEON where the CPU has it.
-  That assembly is A32 on every target, but `armv7-linux-androideabi` and
-  the `thumbv7` targets build Rust as Thumb-2, the inline assembly of the
-  constant-time compares included, so the compares' proofs (see
-  [proofs/README.md](proofs/README.md)) cover only targets that build A32,
-  such as `armv7-unknown-linux-gnueabihf`.
+  That assembly, the constant-time compares' included, is A32 on every
+  target, though `armv7-linux-androideabi` and the `thumbv7` targets build
+  Rust as Thumb-2, so the compares' proofs (see
+  [proofs/README.md](proofs/README.md)), which hold for a caller in either
+  instruction set, cover every target.
 
 - Builds with `-Z cf-protection=branch` or `-Z branch-protection=bti`, both
   unstable, are unsupported: rind calls aws-lc's x86_64 and aarch64 routines
@@ -98,13 +111,11 @@ qemu. iOS devices' code is only built.
   Raspberry Pi 1 and Zero), on `arm-linux-androideabi`, which Rust builds for
   ARMv5TE, on `powerpc64le` and big-endian `powerpc64` and `powerpc` Linux,
   and on `x86_64`,
-  where `--cfg rind_portable` forces it. `just ci` also compiles the library
-  for `wasm32-wasip2` and `wasm32-unknown-unknown`
-  when a change touches rind, the workspace manifest or lockfile, or the
-  flake, and `just gate` always does. It compiles every published adapter
-  for both, and rind-rustls's and rind-ring's tests for `wasm32-wasip2`, when
-  a change touches an adapter, rind's manifest, the workspace manifest or
-  lockfile, or the flake. `wasm32-unknown-unknown` enables `getrandom/wasm_js`
+  where `--cfg rind_portable` forces it. `just gate`, nightly, also compiles the
+  library for `wasm32-wasip2` and `wasm32-unknown-unknown` (its `cross`
+  module), and every published adapter for both, with rind-rustls's and
+  rind-ring's tests for each (`wasm`); `CHECK_MODULES='cross wasm' just ci`
+  does so over a branch's diff. `wasm32-unknown-unknown` enables `getrandom/wasm_js`
   for JavaScript randomness, as rind-ring's `wasm32_unknown_unknown_js` does
   for a ring caller; the WASI target uses its system random source. There the
   adapters' upstreams need what they need with any backend, which
@@ -112,9 +123,13 @@ qemu. iOS devices' code is only built.
   (`rustls-pki-types/web`) and the random sources of jsonwebtoken and str0m.
   The nightly `build.yml` runs rind's vector tests and rind-rustls's and
   rind-ring's tests on `wasm32-wasip2` under wasmtime (`just wasm`), without
-  the differential tests, since aws-lc does not build for wasm; the adapters'
-  handshakes run rind against itself. `wasm32-unknown-unknown` stays
-  compile-only: its tests need a JavaScript host. Constant time is unchecked on
+  the differential tests, since aws-lc does not build for wasm; Ed25519's CCTV
+  vectors and the expanded ML-DSA wipe check run against data recorded from
+  aws-lc instead, and the adapters' handshakes run rind against itself. It
+  runs rind-rustls's and rind-ring's tests again on `wasm32-unknown-unknown`
+  in Node, under wasm-bindgen's test runner, where rind takes its random
+  source and rustls its clock from JavaScript; rind's own tests read their
+  vectors from files, which that target cannot open. Constant time is unchecked on
   wasm: ctgrind and the trace checks inspect native code, and a wasm engine
   compiles rind again, so its JIT may turn a select into a branch.
   RSA and the NIST curves run on 64-bit limbs on 64-bit targets and on
@@ -124,6 +139,57 @@ qemu. iOS devices' code is only built.
 
 A backend requires only what its target enables at compile time, so rind runs
 on every CPU its target does; every other feature only picks a faster path.
+On x86_64 and aarch64, a release build for a CPU with a feature, such as one
+with `-C target-cpu=icelake-server`, links no code for the CPUs without it,
+so it is smaller: a rustls client over rind-rustls drops from 5.4 MB to
+4.5 MB there.
+
+rind is `no_std` with `alloc`, so a target without `std` builds it, given a
+global allocator. CI builds it for `x86_64-unknown-none`,
+`aarch64-unknown-none`, and `armv7a-none-eabi`. rind-ring builds there as
+ring does, rind-rustls with its `std` feature off as rustls does, and
+rind-aws-lc-rs as it is, though aws-lc-rs needs `std`; CI builds all three
+for `x86_64-unknown-none`. Without an OS:
+
+- rind draws random bytes from [getrandom], which has no source there until
+  the caller supplies one: pass `--cfg getrandom_backend="custom"` to every
+  crate, through `RUSTFLAGS` or the target's `rustflags` in
+  `.cargo/config.toml` rather than `cargo rustc`, and define
+  `__getrandom_v03_custom` in the application, as getrandom's documentation
+  says.
+- The x86_64 backend, which a target needs SSE2 for (`x86_64-unknown-none`
+  runs the portable one), reads `cpuid` and XCR0 itself, as `std` does, so it
+  takes a vector path only where the CPU has it and XCR0 says its registers
+  are saved. It detects once, at its first call, for every core and every
+  later call. So without a kernel, before that call the firmware must enable
+  every vector state the target enables at compile time, and the state XCR0
+  then enables must stay enabled; every core that runs rind must report the
+  same features and XCR0; and the code that switches contexts must save
+  every state XCR0 enables (or, where the target leaves AVX off, XCR0's AVX
+  bit can stay clear throughout).
+- aarch64 cannot ask without an OS, so it runs what the target enables at
+  compile time: `-C target-feature=+aes,+sha2` turns on its crypto extension
+  paths, `+sha3` those that use the SHA3 extension, such as SHA-512's and
+  four-way Keccak-f1600's (fewer states run on it only on Apple's cores, so
+  not here), and `+sve2`
+  the SVE2 ChaCha20-Poly1305. 32-bit `arm` asks only Linux and Android, so
+  elsewhere it runs the code for a core with neither NEON nor the crypto
+  extension, whatever the target enables.
+- curve25519-dalek, which the portable backend runs X25519 and Ed25519 on,
+  compiles its AVX2 backend on every x86_64 target, which LLVM fails to do
+  where SSE is off, as on `x86_64-unknown-none` and `x86_64-unknown-uefi`
+  ([curve25519-dalek#601]): build with
+  `--cfg curve25519_dalek_backend="serial"` there, as UPSTREAM.md's
+  "curve25519-dalek cannot compile without SSE" says.
+- The aarch64 and `arm` assembly makes unaligned loads and stores and runs
+  vector instructions, so it needs what an OS sets up for its code: the MMU
+  on, buffers in Normal memory, alignment checking off (SCTLR.A clear), and
+  Advanced SIMD, and SVE in a `+sve2` build, untrapped at every exception
+  level that runs rind. The `*-none` targets
+  build Rust with `strict-align` for code that runs before that.
+- `RIND_CPU_DISABLE_*` does nothing, and `rind::cpu::Dit::hold()` holds
+  nothing, since there are no threads to count guards per: on aarch64 each
+  call sets DIT itself where the target enables `+dit`.
 
 [rind-fips](rind-fips/README.md)'s FIPS 140-3 module builds only for glibc
 Linux on `x86_64` and `aarch64`, and runs only the fastest paths there: on
@@ -184,8 +250,11 @@ Intel guarantees the timing of the instructions it lists as data-independent
   enclave on one that does runs with it set whatever the OS does
   ([Intel DOITM]). Linux does not set it, as of 7.4, nor does KVM pass it to
   guests, and rind knows of no other kernel that does. Intel's list leaves out
-  the `VSHA512` instructions, which SHA-384 and SHA-512 run where the CPU has
-  them, as from Arrow Lake and Lunar Lake on.
+  the `VSHA512` instructions (`VSHA512RNDS2`, `VSHA512MSG1`, and
+  `VSHA512MSG2`). SHA-384 and SHA-512 do not run them, including on Arrow Lake
+  and Lunar Lake: they take OpenSSL's AVX2 routine on every CPU with AVX2, BMI1, BMI2, POPCNT, and SSSE3,
+  and `admin/ct-vartime` refuses `vsha512*`. Should Intel add them to its
+  list, the SHA512-extension routine is worth importing again.
 - On Intel processors that do not report `MCDT_NO`, such as its Core processors
   from Skylake to Alder Lake, only while MXCSR holds `0x1FBF`: otherwise some
   vector integer multiplies, such as `vpmuludq` and `vpmullw`, may take a cycle
@@ -195,9 +264,10 @@ Intel guarantees the timing of the instructions it lists as data-independent
   and around every call on 32-bit `x86`, whose compiled arithmetic may use
   them anywhere, then
   restores the caller's MXCSR. On the x86_64 backend, `admin/ct-vartime`
-  checks that nothing rind exports reaches one except through a function that
-  enters the mitigation. It counts all of such a function as covered, so each
-  enters first, holds it to its end, and never inlines into its caller. On
+  checks that nothing rind exports reaches one unless the mitigation is held
+  on every path to it: in a function that enters it, it follows the control
+  flow from the function's start, so a multiply before the mitigation is
+  entered or after it ends still fails. On
   32-bit `x86` and the portable backend, coverage rests on every call's
   `Entry`, which the scan does not check. aws-lc and BoringSSL do not
   mitigate this.
@@ -206,6 +276,8 @@ Intel guarantees the timing of the instructions it lists as data-independent
 family since 2004, and of some AMD cores.
 
 [s2n-bignum]: https://github.com/awslabs/s2n-bignum
+[getrandom]: https://docs.rs/getrandom
+[curve25519-dalek#601]: https://github.com/dalek-cryptography/curve25519-dalek/issues/601
 [curve25519-dalek]: https://github.com/dalek-cryptography/curve25519-dalek
 [HACL\*]: https://github.com/hacl-star/hacl-star
 [mlkem-native]: https://github.com/pq-code-package/mlkem-native
