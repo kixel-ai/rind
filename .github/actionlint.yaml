@@ -1,8 +1,4 @@
 self-hosted-runner:
   labels:
     - rind-queue
-paths:
-  # See UPSTREAM.md, "actionlint rejects `concurrency.queue`".
-  .github/workflows/mutants.yml:
-    ignore:
-      - 'unexpected key "queue" for "concurrency" section'
+    - rind-queue-linux

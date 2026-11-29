@@ -17,6 +17,8 @@
 //! destructor wipes the rest with [`zeroise_all`], as aws-lc's
 //! `rand_thread_state_clear_all` does.
 
+use alloc::boxed::Box;
+use alloc::vec::Vec;
 use core::cell::RefCell;
 use core::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{PoisonError, RwLock, RwLockWriteGuard};
@@ -251,19 +253,31 @@ mod tests {
         assert!(out[out.len() - 64..].iter().any(|&b| b != 0));
     }
 
+    /// Threads draw independently, and threads that instantiate, draw, and
+    /// exit while others draw contend for the registry: Miri and
+    /// ThreadSanitizer fail an access to an instance that races its
+    /// registration, a draw, or its thread's exit.
     #[cfg(not(target_family = "wasm"))]
     #[test]
-    fn threads_draw_independently() {
-        let mut ours = [0u8; 32];
-        fill(&mut ours).unwrap();
-        let theirs = std::thread::spawn(|| {
-            let mut out = [0u8; 32];
-            fill(&mut out).unwrap();
-            out
-        })
-        .join()
-        .unwrap();
-        assert_ne!(ours, theirs);
+    fn threads_come_and_go() {
+        std::thread::scope(|s| {
+            for _ in 0..4 {
+                s.spawn(|| {
+                    for _ in 0..2 {
+                        let mut ours = [0u8; 32];
+                        fill(&mut ours).unwrap();
+                        let theirs = std::thread::spawn(|| {
+                            let mut out = [0u8; 32];
+                            fill(&mut out).unwrap();
+                            out
+                        })
+                        .join()
+                        .unwrap();
+                        assert_ne!(ours, theirs);
+                    }
+                });
+            }
+        });
     }
 
     /// Set by the fork test, so a thread inside the self-test waits there
@@ -343,18 +357,12 @@ mod tests {
 
         RELEASE.store(true, Ordering::Release);
         drawer.join().unwrap();
+        // A child hung instantiating is ended by the test runner's hang
+        // bound, which knows how slow this run may be.
         let mut status = 0;
-        for _ in 0..1000 {
-            // SAFETY: `pid` is our child and `status` a valid out pointer.
-            let done = unsafe { libc::waitpid(pid, &mut status, libc::WNOHANG) };
-            if done == pid {
-                assert!(libc::WIFEXITED(status) && libc::WEXITSTATUS(status) == 0);
-                return;
-            }
-            std::thread::sleep(core::time::Duration::from_millis(10));
-        }
-        // SAFETY: `pid` is our child, still running.
-        unsafe { libc::kill(pid, libc::SIGKILL) };
-        panic!("the forked child hung instantiating");
+        // SAFETY: `pid` is our child and `status` a valid out pointer.
+        let reaped = unsafe { libc::waitpid(pid, &mut status, 0) };
+        assert_eq!(reaped, pid, "waitpid failed");
+        assert!(libc::WIFEXITED(status) && libc::WEXITSTATUS(status) == 0);
     }
 }

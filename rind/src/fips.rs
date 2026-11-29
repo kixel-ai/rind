@@ -77,6 +77,10 @@ impl SelfTest {
     /// Runs this self-test, returning the name of the first function whose
     /// answer was wrong.
     pub fn run(self) -> Result<(), &'static str> {
+        // Some tests compute through crate-internal primitives, such as the
+        // SHA-256 they compare outputs with, which make no `Entry` of their
+        // own; the inputs are all fixed, so a public one covers them.
+        let _entry = crate::low::Entry::new_public();
         match self {
             Self::Sha1 => kat::sha1(),
             Self::Sha256 => kat::sha256(),
@@ -186,6 +190,9 @@ errors! {
         DuplicateIdentifier,
         UnknownIdentifier,
         MismatchedCommitments,
+        UnknownPkcs8Algorithm,
+        UnsupportedCurve,
+        X25519CannotSign,
     ],
     asn1: [
         UnexpectedTag,
@@ -268,6 +275,8 @@ pub fn check_rsa_modulus(key: &crate::rsa::PublicKey, legacy_1024: bool) -> Resu
 
 /// The known answers, from the standards' own examples where they give one.
 mod kat {
+    use alloc::vec::Vec;
+
     use super::broken;
     use crate::high::hash::{Hash, Sha256};
 
@@ -565,7 +574,7 @@ mod kat {
         let ek = key.encapsulation_key();
         check(
             "ml_kem_keygen",
-            sha256_of(&ek.as_bytes())[..] == hex(ML_KEM_EK_SHA256)
+            sha256_of(ek.as_bytes())[..] == hex(ML_KEM_EK_SHA256)
                 && sha256_of(&key.as_bytes())[..] == hex(ML_KEM_DK_SHA256),
         )?;
 
