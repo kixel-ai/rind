@@ -1809,7 +1809,7 @@ sha3=(
 )
 # The hash, HMAC, and header-protection paths, which every target translates,
 # and the curves', signatures', and AES modes', which only the assembly targets
-# do, with the SHA-3 sponge's.
+# do.
 hashes=(
     --start-from '{impl crate::high::digest::Variant for _}'
     --start-from '{impl crate::high::hash::Hash for _}'

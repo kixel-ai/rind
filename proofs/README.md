@@ -2339,7 +2339,8 @@ beyond Lean's own.
   transliterated, and its proof that it is `Rind/Spec.lean`'s.
 - `admin/prove` copies the other `Rind/X86_64/` models and proofs to
   `Rind/Aarch64/` with the target renamed, and the hash, KDF,
-  header-protection, and RSA verification ones to `Rind/Portable/`.
+  header-protection, SHA-3 and SHAKE, and RSA verification ones to
+  `Rind/Portable/`.
 - `Rind/Portable/{TypesExternal,FunsExternal,Compare,Sha256Compress,Sha512Compress,Sha512Entry,ShaBlocks,CtEqual,Mont,RsaMont,Bignum}.lean`:
   the portable backend's opaque items, its compares' hand model, and its own
   proofs, which [the portable backend](#the-portable-backend) describes.
