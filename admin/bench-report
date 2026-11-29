@@ -73,6 +73,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import tomllib
 
@@ -732,13 +733,24 @@ def background_others(cmd, env):
         helper.stdin.close()
         helper.wait()
         fail("the demote helper failed to start")
+    proc = subprocess.Popen(cmd, env=env)
+    stopped = threading.Event()
+
+    def watch():
+        # Timing on without the helper would time against the work it moved back.
+        helper.wait()
+        if proc.poll() is None:
+            stopped.set()
+            proc.terminate()
+
+    threading.Thread(target=watch, daemon=True).start()
     try:
-        code = subprocess.run(cmd, env=env).returncode
+        code = proc.wait()
     finally:
         helper.stdin.close()
         summary = helper.stdout.read()
-        if helper.wait() != 0:
-            fail(f"the demote helper exited with {helper.returncode}")
+        if helper.wait() != 0 or stopped.is_set():
+            fail(f"the demote helper exited with {helper.returncode}, so the run stopped")
     return code, json.loads(summary)["moved"]
 
 
@@ -808,13 +820,18 @@ def to_background(procs, keep, seen, moved):
 
 def set_background(pid, on):
     """Moves `pid` into or out of the background band, as `taskpolicy -b -p`
-    and `-B -p` do; false if it has ended."""
+    and `-B -p` do; false if it has ended or is no longer this user's, as
+    after exec of a setuid program such as ps."""
     libc = ctypes.CDLL(None, use_errno=True)
     if libc.setpriority(PRIO_DARWIN_PROCESS, pid, PRIO_DARWIN_BG if on else 0) == 0:
         return True
     err = ctypes.get_errno()
     if err == errno.ESRCH:
         return False
+    if err == errno.EPERM:
+        owner = subprocess.run(["ps", "-o", "uid=", "-p", str(pid)], capture_output=True, text=True).stdout.strip()
+        if owner != str(os.geteuid()):
+            return False
     fail(f"setpriority({pid}): {os.strerror(err)}")
 
 
@@ -849,14 +866,15 @@ def demote(args):
         # every process moved goes back, even if one cannot.
         procs = user_processes()
         to_background(procs, process_tree(procs, keep_root), seen, moved)
-        failed = []
-        for pid, start in moved.items():
+        failed = False
+        for pid in moved:
             try:
                 set_background(pid, False)
-            except SystemExit:
-                failed.append(pid)
-        if failed:
-            fail(f"could not move {failed} out of the background band")
+            except SystemExit as e:
+                print(e.code, file=sys.stderr)
+                failed = True
+    if failed:
+        fail("some processes stay in the background band")
     print(json.dumps({"moved": len(count)}))
 
 
