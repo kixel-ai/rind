@@ -19,6 +19,7 @@ Decided 2026-11-29 (maintainer, /quest-plan):
 - Goal as above ✅ (rejected: keep the release waiting on mutation testing, made faster some other way; drop the quest and keep running the check by hand).
 - Merging: ✅ the maintainer approves the release PR whenever they want a release, and it merges by itself once the check passes on its head (rejected: merging whenever the check passes, which ships every green `main` and takes release timing from the maintainer; the check only reports and the maintainer merges by hand). CONTRIBUTING.md's Reviews section changes to match.
 - Drift: ✅ a pass carries to a newer head when the diff between them touches no file that `cargo package --list` ships in any crate the release publishes, and none of the workflows and scripts the release job runs. Any other change reruns the check (rejected: every change reruns, which on a busy day never settles). This automates what the maintainer accepted by hand for #1178.
+- A release PR that raises rind's minor version doesn't merge on approval alone while the benchmark refresh CONTRIBUTING.md's Releases section requires is missing: approval plus a passing check must not skip it. How the gate tells (the refresh quest still in the tree, or BENCHMARKS.md unchanged since the last minor release) is the implementer's call.
 - A pass means every workflow the check runs passed. The maintainer held 0.4.0 for a clean run rather than accept failures in unpublished crates, so the check has no list of failures it tolerates.
 
 Recommended, not decided:
