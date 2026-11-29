@@ -39,7 +39,8 @@ runs them, and runs the repository lints that take a second.
 A change to rind's private code under `rind/src/low/` skips its dependents, and
 one to `rind/src/{low,mid,high}/` runs only rind's tests for the primitive
 families it touches, by the map in `admin/test-scope.toml`, and skips the
-dependents too unless it changes a public signature; a test added to
+dependents too unless it changes a public signature or a file other than Rust
+source; a test added to
 `rind/tests/`, or a primitive's new file, needs its entry there, which `just
 check` checks. `just ci` runs the PR check's gate over the same diff, adding
 the Rust targets' other builds and the docs, the site, the semver marks, the

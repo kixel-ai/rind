@@ -485,7 +485,9 @@ step() {
             # dependents still compile against it, and rind's own tests, its
             # differential ones among them, cover what it does: only the
             # crates the diff changes outside rind, and their dependents, run.
-            if [[ -n "$filter" ]]; then
+            # Not for a change to a file other than Rust source, such as a
+            # key under rind/src/high/ the fuzz targets include.
+            if [[ -n "$filter" ]] && ! grep '^rind/' "$changed" | grep -qv '\.rs$'; then
                 grep -v '^rind/' "$changed" >"$logs/rs.outside" || true
                 mapfile -t rest < <(sh/select.sh "$logs/rs.outside")
             fi
