@@ -2,7 +2,7 @@
 
 ## Goal
 
-ECVRF (RFC 9381), OPRF and VOPRF (RFC 9497), and FROST (RFC 9591) earn `benchmarks/verified.toml`'s strict `✓` in Lean via Aeneas on x86_64 and aarch64 over rind's proven `ristretto255`, `hash-to-curve`, elliptic-curve, and MSM routines.
+ECVRF (RFC 9381), OPRF and VOPRF (RFC 9497), and FROST (RFC 9591) are formally proven in Lean via Aeneas on x86_64 and aarch64 over rind's proven `ristretto255`, `hash-to-curve`, elliptic-curve, and MSM routines, earning `benchmarks/verified.toml`'s strict `✓` on their reported rows (with FROST documented in `proofs/README.md` unless FROST report rows are registered first).
 
 ## Plan
 
@@ -15,7 +15,7 @@ Decided 2026-11-28 (maintainer, `/quest-plan`): ✅ group ECVRF, OPRF/VOPRF, and
 - **FROST (`rind/src/high/frost.rs` and `high/frost/`)**:
   - Translate `high/frost/` via Aeneas and prove trusted dealer splitting, VSS share verification, binding factor computation, group commitment, round-2 signature share generation, share verification, aggregation, and group signature verification against RFC 9591 for `ED25519-SHA512`, `RISTRETTO255-SHA512`, and `P256-SHA256`.
 - Compose with `/quest/m2/speed/public-msm-protocols.md`'s Lean MSM proofs where public verification uses Straus/Pippenger.
-- Pin top-level theorems in `proofs/Rind/{X86_64,Aarch64}/Axioms.lean` and add `benchmarks/verified.toml` entries.
+- Pin top-level theorems in `proofs/Rind/{X86_64,Aarch64}/Axioms.lean`, document all three protocols in `proofs/README.md`, and add `benchmarks/verified.toml` entries for the existing ECVRF and OPRF/VOPRF `admin/bench-report` `OPERATIONS` rows (only adding FROST `verified.toml` entries if FROST benchmarks and `OPERATIONS` rows are registered first).
 
 ## Required
 

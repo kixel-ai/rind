@@ -2,13 +2,13 @@
 
 ## Goal
 
-Every remaining `pyca/verified-garbage` (VG) assembly routine vendored in `rind/src/low/x86_64/vg/mod.rs` and `rind/src/low/aarch64/vg/mod.rs` beyond the first three in `/quest/m2/verified-garbage/leakage-contracts.md` (including NEON and IFMA ChaCha20-Poly1305, X25519/Ed25519 IFMA, RSA IFMA, x86_64 and aarch64 P-256/P-384, aarch64 ML-KEM-768 encaps, aarch64 Keccak-f, aarch64 PBKDF2/HMAC, and Zen 5 AVX-512 AES-GCM) has its VG `ConstantTime` leakage contract imported into Lean and its Rust wrapper checked by a `ct_binsec_*` region, retiring only the VG cases from each dedicated SDE/QEMU trace harness once its wrapper region lands.
+Every remaining `pyca/verified-garbage` (VG) entry-point routine that rind calls on x86_64 and aarch64 (enumerated from `admin/import-vg`'s `ROOTS` and Rust call sites, beyond the first three in `/quest/m2/verified-garbage/leakage-contracts.md`) has its VG `ConstantTime` leakage contract imported into Lean and its Rust wrapper checked by a `ct_binsec_*` region, retiring only the VG cases from each dedicated SDE/QEMU trace harness once its wrapper region lands.
 
 ## Plan
 
 Follows the settled choices recorded in `/quest/m2/verified-garbage/leakage-contracts.md` (2026-11-21):
 
-- Use `rind/src/low/x86_64/vg/mod.rs` and `rind/src/low/aarch64/vg/mod.rs` as the authoritative inventory of remaining vendored VG routines. For each routine set:
+- Build the authoritative inventory from `admin/import-vg`'s `ROOTS` and actual Rust call sites (not raw `vg/mod.rs` listings, which pull in transitive internal assembly helpers like `vg_chacha20_xor_avx2` that have no standalone VG contract or Rust wrapper; internal callees are covered through their entry-point contracts). For each entry-point routine set:
   - vendor its `Impl/` closure and bind its `Prog` to rind's bytes via `admin/vg-bytes --progs`;
   - verify every declared leakage projection in VG's contract is genuinely public in rind's call;
   - state `ConstantTime` of that `Prog` in `proofs/Rind/<Arch>/` and pin it in `Axioms.lean`;

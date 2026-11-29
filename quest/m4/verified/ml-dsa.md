@@ -12,4 +12,4 @@ ML-DSA-44, ML-DSA-65, and ML-DSA-87 key generation, signing, and verification ea
 - Translate `mid/mldsa.rs` (and `high/signature` ML-DSA dispatch) through Aeneas to Lean and prove:
   - packing/unpacking (`pk`, `sk`, `sig`, `t1`, `t0`, `s1`, `s2`, `z`, `w1`, hint bit-packing), `Power2Round`, `Decompose`, `UseHint`, `MakeHint`, `ExpandA`, `ExpandS`, `ExpandMask`, and `SampleInBall`;
   - key generation, verification, and signing (proving every returned signature valid against FIPS 204's rejection-sampling loop, without proving loop termination, matching the settled rule for ECDSA signing).
-- Pin all top-level theorems in `proofs/Rind/{X86_64,Aarch64}/Axioms.lean` and add `benchmarks/verified.toml` entries.
+- Pin all top-level theorems in `proofs/Rind/{X86_64,Aarch64}/Axioms.lean`, document ML-DSA-44, ML-DSA-65, and ML-DSA-87 in `proofs/README.md`, and add `benchmarks/verified.toml` entries for the existing `mldsa65` rows in `admin/bench-report`'s `OPERATIONS` (registering `mldsa44`/`mldsa87` rows first if badging them).

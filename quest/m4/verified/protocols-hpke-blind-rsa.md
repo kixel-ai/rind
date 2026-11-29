@@ -13,11 +13,12 @@ Decided 2026-11-28 (maintainer, `/quest-plan`): ✅ group HPKE and Blind RSA int
   - Compose with `X25519.lean`, `P256.lean`, `P384.lean`, `Hkdf.lean`, `AesGcmApi.lean`, and `ChaCha20Poly1305.lean` (and P-521 / PQ HPKE once `/quest/m4/verified/p521.md` and `/quest/m4/protocols/hpke-pq.md` land).
 - **Blind RSA (`rind/src/high/blind_rsa.rs`)**:
   - Translate `high/blind_rsa.rs` through Aeneas to Lean and prove `Blind`, `BlindSign`, `Finalize`, and `Verify` (all four RSABSSA-SHA384-PSS modes, randomized and deterministic, PSS and PSSZero) against RFC 9474 over `RsaPublic.lean`, `RsaPrivate.lean`, `RsaPss.lean`, and `Sha512.lean`, including blinding-factor coprimality and unblinding inversion (`safegcd` / modular inverse).
-- Pin top-level HPKE and Blind RSA theorems in `proofs/Rind/{X86_64,Aarch64}/Axioms.lean` and add `benchmarks/verified.toml` entries.
+- Pin top-level HPKE and Blind RSA theorems in `proofs/Rind/{X86_64,Aarch64}/Axioms.lean`, document all proven suites in `proofs/README.md`, and add `benchmarks/verified.toml` entries for the existing `admin/bench-report` `OPERATIONS` rows (`blind-rsa2048-*` and HPKE `X25519`/`AES-128-GCM`; register additional HPKE suite rows first if badging them).
 
 ## Required
 
-- [RSA signing, decryption, and key generation are proven](/quest/m4/verified/rsa-sign.md) - proves the underlying RSA private operation and PSS encoding that Blind RSA composes over
+- [RSA signing, decryption, and key generation are proven](/quest/m4/verified/rsa-sign.md) - proves the underlying x86_64 RSA private operation and PSS encoding that Blind RSA composes over
+- [RSA verification and signing are proven end to end on aarch64](/quest/m4/verified/rsa-aarch64-end-to-end.md) - instantiates `MontProducts` and `RsaPrivate` on aarch64 for Blind RSA's aarch64 `✓`
 
 ## Related
 

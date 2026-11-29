@@ -2,14 +2,16 @@
 
 ## Goal
 
-Public verification in VOPRF (batch DLEQ), ECVRF, and FROST runs ~30-50%+ faster by replacing serial constant-time `Point::mul` calls and per-term field inversions with shared-doubling variable-time multi-scalar multiplication (MSM), proven in Lean via Aeneas over s2n-bignum's point routines.
+Public multi-scalar verification in `public_mul_sum` (`mid/p256.rs:399-412`, `mid/p384.rs`, `mid/p521.rs`, used by VOPRF batch DLEQ and FROST multi-term checks) and the Edwards/ristretto255 verification paths (`high/vrf.rs`, `high/oprf/voprf.rs`) runs measurably faster by replacing serial constant-time `Point::mul` calls and per-term field inversions with shared-doubling variable-time multi-scalar multiplication (reusing rind's existing variable-time `public_twin_multiply` and proven `low::edwards25519_msm` where applicable), proven in Lean via Aeneas over s2n-bignum's point routines.
 
 ## Plan
 
-- `rind/src/mid/p256.rs` (`public_mul_sum`), `mid/p384.rs`, `mid/p521.rs`, `high/vrf.rs`, and `high/oprf/voprf.rs` currently compute public multi-scalar sums by running separate constant-time scalar multiplications (even on ECVRF's 128-bit public challenge `c`) with a full field inversion per term.
-- Implement variable-time Straus/Shamir (2-3 terms, using short-scalar bounds where available) and Pippenger (for larger VOPRF and FROST verification batches) over the existing proven s2n-bignum point addition and doubling routines with a single final inversion, gated strictly to public inputs (`low::ct::public_slice` / public verification paths only; never called on secret scalars).
-- Prove the MSM routines in Lean via Aeneas over s2n-bignum's point-operation axioms, mirroring `proofs/Rind/X86_64/Ed25519Msm.lean`, so `/quest/m4/verified/protocols-vrf-oprf-frost.md` composes directly on top.
-- Benchmark ECVRF verify, VOPRF verify (single and batch), and FROST verify on x86_64 and aarch64, and check with `ctgrind` that no secret input ever enters the variable-time MSM paths.
+- Audit which public multi-scalar paths already run variable-time multi-scalar code vs serial constant-time multiplication:
+  - NIST `public_mul_base_add` (`rind/src/mid/p256.rs:386-390`) already calls variable-time `public_twin_multiply` (used by P-256 ECVRF at `high/vrf.rs:425` and FROST at `high/frost.rs:489-495`), and `low::edwards25519_msm` (`proofs/Rind/X86_64/Ed25519Msm.lean`) already provides proven variable-time Edwards MSM. Do not duplicate those.
+  - Replace the serial constant-time loops that remain: `public_mul_sum` in `mid/p256.rs:399-412`, `mid/p384.rs`, and `mid/p521.rs` (which currently run constant-time `Point::mul` plus a field inversion per term), and Edwards25519/ristretto255 public verification in `high/vrf.rs` (including the 128-bit public challenge `c`) and `high/oprf/voprf.rs`.
+- Reuse `public_twin_multiply` (2-term NIST sums) and `low::edwards25519_msm` (Edwards/ristretto255), and implement variable-time Straus/Pippenger for general `k`-term `public_mul_sum` batches over the existing proven s2n-bignum point addition and doubling routines with a single final inversion, gated strictly to public inputs (`low::ct::public_slice` / public verification paths only; never called on secret scalars).
+- Prove any new MSM routines in Lean via Aeneas over s2n-bignum's point-operation axioms, mirroring `proofs/Rind/X86_64/Ed25519Msm.lean`, so `/quest/m4/verified/protocols-vrf-oprf-frost.md` composes directly on top.
+- Benchmark ECVRF verify (Edwards25519), VOPRF verify (single and batch across all suites), and FROST multi-term verification on x86_64 and aarch64, and check with `ctgrind` that no secret input ever enters the variable-time MSM paths.
 
 ## Related
 

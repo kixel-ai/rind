@@ -2,12 +2,12 @@
 
 ## Goal
 
-SLH-DSA SHAKE parameter sets run eight lanes at a time on x86_64 CPUs with AVX-512 (without ZMM downclock) using rind's already-proven 8-way AVX-512 Keccak-f (`proofs/Rind/X86_64/Keccak8Avx512.lean`), closing the ~1.8-2.5x gap against 4-way batching.
+SLH-DSA SHAKE parameter sets run eight lanes at a time on x86_64 CPUs with AVX-512 (behind `HaveAvx512Vl`) using rind's already-proven 8-way AVX-512 Keccak-f (`proofs/Rind/X86_64/Keccak8Avx512.lean`), closing the ~1.8-2.5x gap against 4-way batching.
 
 ## Plan
 
 - `rind/src/mid/slhdsa.rs` already defines `MAX_LANES = 8` and asserts `(1 << HP) >= 8 && (1 << A) >= 8`, but hardcodes `lanes = 4` (`shake256_x4`) for all SHAKE parameter sets.
-- Wire an 8-way SHAKE256 path in `mid/slhdsa.rs` over `low::x86_64::keccak` 8-way AVX-512 Keccak-f, gated by the ZMM downclock rule (`/quest/m2/speed/avoid-zmm.md`) so Intel cores that downclock on 512-bit vectors stay on the 4-way AVX2 path (`/quest/m4/pq/slh-dsa-shake-x86.md`).
+- Wire an 8-way SHAKE256 path in `mid/slhdsa.rs` over `low::x86_64::sha3_keccak8_f1600` (`rind/src/low/x86_64/sha3_keccak8_f1600.rs:18`), gated on the same `HaveAvx512Vl` feature check that 8-way Keccak-f already uses; do not add an unmeasured Intel CPU-model exclusion here (per the 2026-11-15 measure-first decision in `/quest/m2/speed/avoid-zmm.md`, which tracks the 512-bit inventory for hardware measurement).
 - Keep the 8-way driver Aeneas-friendly so `/quest/m4/verified/slh-dsa.md` composes directly with `Rind/X86_64/Keccak8Avx512.lean` without adding unproven assembly.
 - Benchmark all SLH-DSA SHAKE parameter sets on Zen 5 (`fedora`), and verify with ACVP, Wycheproof, `ctgrind`, and `admin/ct-sde`.
 

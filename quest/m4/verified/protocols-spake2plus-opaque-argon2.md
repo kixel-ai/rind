@@ -2,7 +2,7 @@
 
 ## Goal
 
-SPAKE2+ (RFC 9383 and Matter PASE), OPAQUE (RFC 9807), and Argon2id (RFC 9106) earn `benchmarks/verified.toml`'s strict `✓` in Lean via Aeneas on x86_64 and aarch64 over rind's proven P-256, `ristretto255`, OPRF, HKDF, HMAC, and BLAKE2b/BlaMka routines.
+SPAKE2+ (RFC 9383 and Matter PASE), OPAQUE (RFC 9807), and Argon2id (RFC 9106) are formally proven in Lean via Aeneas on x86_64 and aarch64 over rind's proven P-256, `ristretto255`, OPRF, HKDF, HMAC, and BLAKE2b/BlaMka routines, earning `benchmarks/verified.toml`'s strict `✓` on their reported rows (with OPAQUE documented in `proofs/README.md` unless OPAQUE report rows are registered first).
 
 ## Plan
 
@@ -14,7 +14,7 @@ Decided 2026-11-28 (maintainer, `/quest-plan`): ✅ group password-based protoco
   - Translate BLAKE2b and Argon2id via Aeneas to Lean and prove `H_0`, `H'`, `G` / `BlaMka` (including SIMD BlaMka intrinsics models paired with `/quest/m4/protocols/argon2-simd.md`), segment indexing (noting Argon2id's RFC-permitted data-dependent addressing after pass 0 slice 1 is declassified for CT checks), and final block extraction against RFC 9106.
 - **OPAQUE (`rind/src/high/opaque.rs` and `high/opaque/`)**:
   - Translate `high/opaque/` via Aeneas and prove client and server registration, envelope creation/recovery, `3DH` AKE (`KE1`, `KE2`, `KE3`), fake-record handling for unregistered accounts, and session-key derivation against RFC 9807 over `/quest/m4/verified/protocols-vrf-oprf-frost.md`'s OPRF proof and the Argon2id/HKDF/HMAC/P-256/`ristretto255` proofs.
-- Pin top-level theorems in `proofs/Rind/{X86_64,Aarch64}/Axioms.lean` and add `benchmarks/verified.toml` entries.
+- Pin top-level theorems in `proofs/Rind/{X86_64,Aarch64}/Axioms.lean`, document all three in `proofs/README.md`, and add `benchmarks/verified.toml` entries for the existing SPAKE2+ and Argon2id `admin/bench-report` `OPERATIONS` rows (only adding OPAQUE `verified.toml` entries if OPAQUE benchmarks and `OPERATIONS` rows are registered first).
 
 ## Required
 
