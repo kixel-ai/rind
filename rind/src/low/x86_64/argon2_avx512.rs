@@ -128,7 +128,7 @@ fn g2(
 }
 
 #[target_feature(enable = "avx512f")]
-unsafe fn diagonalize(
+fn diagonalize(
     b0: &mut __m512i,
     c0: &mut __m512i,
     d0: &mut __m512i,
@@ -145,7 +145,7 @@ unsafe fn diagonalize(
 }
 
 #[target_feature(enable = "avx512f")]
-unsafe fn undiagonalize(
+fn undiagonalize(
     b0: &mut __m512i,
     c0: &mut __m512i,
     d0: &mut __m512i,
@@ -162,7 +162,7 @@ unsafe fn undiagonalize(
 }
 
 #[target_feature(enable = "avx512f")]
-unsafe fn blake2_round(
+fn blake2_round(
     a0: &mut __m512i,
     b0: &mut __m512i,
     c0: &mut __m512i,
@@ -172,19 +172,16 @@ unsafe fn blake2_round(
     c1: &mut __m512i,
     d1: &mut __m512i,
 ) {
-    // SAFETY: each helper requires only AVX-512F.
-    unsafe {
-        g1(a0, b0, c0, d0, a1, b1, c1, d1);
-        g2(a0, b0, c0, d0, a1, b1, c1, d1);
-        diagonalize(b0, c0, d0, b1, c1, d1);
-        g1(a0, b0, c0, d0, a1, b1, c1, d1);
-        g2(a0, b0, c0, d0, a1, b1, c1, d1);
-        undiagonalize(b0, c0, d0, b1, c1, d1);
-    }
+    g1(a0, b0, c0, d0, a1, b1, c1, d1);
+    g2(a0, b0, c0, d0, a1, b1, c1, d1);
+    diagonalize(b0, c0, d0, b1, c1, d1);
+    g1(a0, b0, c0, d0, a1, b1, c1, d1);
+    g2(a0, b0, c0, d0, a1, b1, c1, d1);
+    undiagonalize(b0, c0, d0, b1, c1, d1);
 }
 
 #[target_feature(enable = "avx512f")]
-unsafe fn swap_halves(a: &mut __m512i, b: &mut __m512i) {
+fn swap_halves(a: &mut __m512i, b: &mut __m512i) {
     let t0 = _mm512_shuffle_i64x2::<{ shuffle(1, 0, 1, 0) }>(*a, *b);
     let t1 = _mm512_shuffle_i64x2::<{ shuffle(3, 2, 3, 2) }>(*a, *b);
     *a = t0;
@@ -192,30 +189,24 @@ unsafe fn swap_halves(a: &mut __m512i, b: &mut __m512i) {
 }
 
 #[target_feature(enable = "avx512f")]
-unsafe fn swap_quarters(a: &mut __m512i, b: &mut __m512i) {
-    // SAFETY: AVX-512F, from the caller's feature gate.
-    unsafe {
-        swap_halves(a, b);
-        let idx = _mm512_setr_epi64(0, 1, 4, 5, 2, 3, 6, 7);
-        *a = _mm512_permutexvar_epi64(idx, *a);
-        *b = _mm512_permutexvar_epi64(idx, *b);
-    }
+fn swap_quarters(a: &mut __m512i, b: &mut __m512i) {
+    swap_halves(a, b);
+    let idx = _mm512_setr_epi64(0, 1, 4, 5, 2, 3, 6, 7);
+    *a = _mm512_permutexvar_epi64(idx, *a);
+    *b = _mm512_permutexvar_epi64(idx, *b);
 }
 
 #[target_feature(enable = "avx512f")]
-unsafe fn unswap_quarters(a: &mut __m512i, b: &mut __m512i) {
-    // SAFETY: AVX-512F, from the caller's feature gate.
-    unsafe {
-        let idx = _mm512_setr_epi64(0, 1, 4, 5, 2, 3, 6, 7);
-        *a = _mm512_permutexvar_epi64(idx, *a);
-        *b = _mm512_permutexvar_epi64(idx, *b);
-        swap_halves(a, b);
-    }
+fn unswap_quarters(a: &mut __m512i, b: &mut __m512i) {
+    let idx = _mm512_setr_epi64(0, 1, 4, 5, 2, 3, 6, 7);
+    *a = _mm512_permutexvar_epi64(idx, *a);
+    *b = _mm512_permutexvar_epi64(idx, *b);
+    swap_halves(a, b);
 }
 
 /// Column round. The reference's macro binds its arguments `(A0, C0, B0, D0, A1, C1, B1, D1)`.
 #[target_feature(enable = "avx512f")]
-unsafe fn round1(state: &mut [__m512i; 16], i: usize) {
+fn round1(state: &mut [__m512i; 16], i: usize) {
     let b = 8 * i;
     let (mut a0, mut c0, mut b0, mut d0, mut a1, mut c1, mut b1, mut d1) = (
         state[b],
@@ -227,20 +218,17 @@ unsafe fn round1(state: &mut [__m512i; 16], i: usize) {
         state[b + 6],
         state[b + 7],
     );
-    // SAFETY: AVX-512F, from the caller's feature gate.
-    unsafe {
-        swap_halves(&mut a0, &mut b0);
-        swap_halves(&mut c0, &mut d0);
-        swap_halves(&mut a1, &mut b1);
-        swap_halves(&mut c1, &mut d1);
-        blake2_round(
-            &mut a0, &mut b0, &mut c0, &mut d0, &mut a1, &mut b1, &mut c1, &mut d1,
-        );
-        swap_halves(&mut a0, &mut b0);
-        swap_halves(&mut c0, &mut d0);
-        swap_halves(&mut a1, &mut b1);
-        swap_halves(&mut c1, &mut d1);
-    }
+    swap_halves(&mut a0, &mut b0);
+    swap_halves(&mut c0, &mut d0);
+    swap_halves(&mut a1, &mut b1);
+    swap_halves(&mut c1, &mut d1);
+    blake2_round(
+        &mut a0, &mut b0, &mut c0, &mut d0, &mut a1, &mut b1, &mut c1, &mut d1,
+    );
+    swap_halves(&mut a0, &mut b0);
+    swap_halves(&mut c0, &mut d0);
+    swap_halves(&mut a1, &mut b1);
+    swap_halves(&mut c1, &mut d1);
     state[b] = a0;
     state[b + 1] = c0;
     state[b + 2] = b0;
@@ -253,7 +241,7 @@ unsafe fn round1(state: &mut [__m512i; 16], i: usize) {
 
 /// Row round. Arguments are `(A0, A1, B0, B1, C0, C1, D0, D1)`.
 #[target_feature(enable = "avx512f")]
-unsafe fn round2(state: &mut [__m512i; 16], i: usize) {
+fn round2(state: &mut [__m512i; 16], i: usize) {
     let (mut a0, mut a1, mut b0, mut b1, mut c0, mut c1, mut d0, mut d1) = (
         state[i],
         state[2 + i],
@@ -264,20 +252,17 @@ unsafe fn round2(state: &mut [__m512i; 16], i: usize) {
         state[12 + i],
         state[14 + i],
     );
-    // SAFETY: AVX-512F, from the caller's feature gate.
-    unsafe {
-        swap_quarters(&mut a0, &mut a1);
-        swap_quarters(&mut b0, &mut b1);
-        swap_quarters(&mut c0, &mut c1);
-        swap_quarters(&mut d0, &mut d1);
-        blake2_round(
-            &mut a0, &mut b0, &mut c0, &mut d0, &mut a1, &mut b1, &mut c1, &mut d1,
-        );
-        unswap_quarters(&mut a0, &mut a1);
-        unswap_quarters(&mut b0, &mut b1);
-        unswap_quarters(&mut c0, &mut c1);
-        unswap_quarters(&mut d0, &mut d1);
-    }
+    swap_quarters(&mut a0, &mut a1);
+    swap_quarters(&mut b0, &mut b1);
+    swap_quarters(&mut c0, &mut c1);
+    swap_quarters(&mut d0, &mut d1);
+    blake2_round(
+        &mut a0, &mut b0, &mut c0, &mut d0, &mut a1, &mut b1, &mut c1, &mut d1,
+    );
+    unswap_quarters(&mut a0, &mut a1);
+    unswap_quarters(&mut b0, &mut b1);
+    unswap_quarters(&mut c0, &mut c1);
+    unswap_quarters(&mut d0, &mut d1);
     state[i] = a0;
     state[2 + i] = a1;
     state[4 + i] = b0;
