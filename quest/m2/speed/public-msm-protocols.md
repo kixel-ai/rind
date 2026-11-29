@@ -16,4 +16,3 @@ Public multi-scalar verification in `public_mul_sum` (`mid/p256.rs:399-412`, `mi
 ## Related
 
 - [ECVRF, OPRF/VOPRF, and FROST are proven](/quest/m4/verified/protocols-vrf-oprf-frost.md) - composes the MSM proofs into end-to-end protocol proofs
-- [ristretto255 variable-base multiplication uses AVX2](/quest/m2/speed/ristretto255-avx2.md) - covers single-scalar ristretto255 speed
