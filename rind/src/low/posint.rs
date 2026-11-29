@@ -234,11 +234,7 @@ impl<const N: usize> PosInt<N> {
         const { assert!(N <= MAX_SCRATCH_WORDS) };
         // On the stack, so nothing derived from a key outlives the call.
         let mut tmp = [0u64; 2 * MAX_SCRATCH_WORDS];
-        u64::from(low::bignum_coprime(
-            self.as_words(),
-            other.as_words(),
-            &mut tmp[..N + N],
-        ))
+        low::bignum_coprime(self.as_words(), other.as_words(), &mut tmp[..N + N])
     }
 
     /// The significant words.

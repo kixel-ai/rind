@@ -1,8 +1,6 @@
 // Written for Graviola by Joe Birr-Pixton, 2024.
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
-use core::hint::black_box;
-
 use super::hash::{Hash, HashContext};
 use crate::Error;
 use crate::error::KeyFormatError;
@@ -376,7 +374,7 @@ pub(crate) fn decode_oaep<'a, H: Hash>(
     let mut one_index = 0usize;
     for (i, byte) in ps_one_m.iter().enumerate() {
         let is_one = ct_is_zero(*byte ^ 0x01);
-        let found = black_box(looking & is_one);
+        let found = ct::opaque(looking & is_one);
         one_index ^= (one_index ^ i) & usize::from(found & 1).wrapping_neg();
         bad |= looking & !is_one & !ct_is_zero(*byte);
         looking &= !is_one;
@@ -396,12 +394,12 @@ pub(crate) fn decode_oaep<'a, H: Hash>(
 
 /// All ones if `b` is zero, else zero, without a branch.
 fn ct_is_zero(b: u8) -> u8 {
-    (u32::from(black_box(b)).wrapping_sub(1) >> 8) as u8
+    (u32::from(ct::opaque(b)).wrapping_sub(1) >> 8) as u8
 }
 
 /// All ones if `b` is 1, else zero, without a branch.
 fn ct_mask(b: u64) -> u8 {
-    black_box(b).wrapping_neg() as u8
+    ct::opaque(b).wrapping_neg() as u8
 }
 
 /// How many zero octets `bytes` starts with.

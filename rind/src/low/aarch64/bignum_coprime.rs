@@ -207,7 +207,7 @@ macro_rules! tt {
 /// buffer t needs to be 2 * max(m,n) digits long. The return value is
 /// 1 if coprime(x,y) and 0 otherwise.
 #[inline(never)]
-pub(crate) fn bignum_coprime(x: &[u64], y: &[u64], t: &mut [u64]) -> bool {
+pub(crate) fn bignum_coprime(x: &[u64], y: &[u64], t: &mut [u64]) -> u64 {
     let ret: u64;
     assert!(t.len() >= 2 * core::cmp::max(x.len(), y.len()));
     // SAFETY: inline assembly. see [crate::low::inline_assembly_safety] for safety info.
@@ -596,7 +596,7 @@ pub(crate) fn bignum_coprime(x: &[u64], y: &[u64], t: &mut [u64]) -> bool {
         out("x9") _,
             )
     };
-    ret > 0
+    ret
 }
 
 #[cfg(test)]

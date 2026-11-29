@@ -25,15 +25,14 @@
 //! the gcd leave `f`, `g`, `d`, and `e` as they are, so batches round up.
 //!
 //! Each runs in time that depends only on its lengths, never on its values:
-//! loops run a count fixed by those, and selects are masks, kept from the
-//! compiler as libsecp256k1 keeps them in `volatile`s. Arithmetic on values
-//! wraps, though the bounds rule out overflow, since a debug build's
-//! overflow check would branch on them.
-
-use core::hint::black_box;
+//! loops run a count fixed by those, and selects are masks, hidden from the
+//! compiler behind `ct::opaque` as libsecp256k1 keeps them in `volatile`s.
+//! Arithmetic on values wraps, though the bounds rule out overflow, since a
+//! debug build's overflow check would branch on them.
 
 use super::super::bignum::{MAX_WORDS, nonzero, select, word};
 use super::{Limb, Signed, SignedWide};
+use crate::low::ct;
 
 /// The bits of each signed limb below the top one, and the divsteps a batch
 /// takes: a batch's matrix entries reach 2^B in magnitude, so each pass's
@@ -98,10 +97,11 @@ pub(crate) fn bignum_modinv(z: &mut [u64], a: &[u64], b: &[u64], _t: &mut [u64])
 
 /// Test bignums for coprimality, gcd(x,y) = 1
 ///
-/// Inputs x[m], y[n]; output function return; temporary buffer t[>=2*max(m,n)]
+/// Inputs x[m], y[n]; output function return, 1 or 0; temporary buffer
+/// t[>=2*max(m,n)]
 ///
 /// `_t` is s2n-bignum's scratch space, which this does not need.
-pub(crate) fn bignum_coprime(x: &[u64], y: &[u64], _t: &mut [u64]) -> bool {
+pub(crate) fn bignum_coprime(x: &[u64], y: &[u64], _t: &mut [u64]) -> u64 {
     let k = x.len().max(y.len());
     let n = signed_len(k);
 
@@ -136,7 +136,7 @@ pub(crate) fn bignum_coprime(x: &[u64], y: &[u64], _t: &mut [u64]) -> bool {
         minus |= (limb ^ minus_one) as Limb;
     }
     let one = (nonzero(u64::from(plus)) & nonzero(u64::from(minus))) ^ 1;
-    one & (x_odd | y_odd) == 1
+    one & (x_odd | y_odd)
 }
 
 /// `B` divsteps on the bottom limbs of `f` and `g` from `zeta`, returning
@@ -150,8 +150,8 @@ fn divsteps(mut zeta: Signed, f0: Signed, g0: Signed) -> (Signed, [Signed; 4]) {
     let (mut f, mut g) = (f0 as Limb, g0 as Limb);
     for _ in 0..B {
         // All ones where zeta < 0, that is, delta > 0, and where g is odd.
-        let c1 = black_box((zeta >> (Signed::BITS - 1)) as Limb);
-        let c2 = black_box(Limb::wrapping_sub(0, g & 1));
+        let c1 = ct::opaque((zeta >> (Signed::BITS - 1)) as Limb);
+        let c2 = ct::opaque(Limb::wrapping_sub(0, g & 1));
         // -f, -u, -v where delta > 0, added to g, q, r where g is odd.
         let x = (f ^ c1).wrapping_sub(c1);
         let y = (u ^ c1).wrapping_sub(c1);
@@ -200,8 +200,8 @@ fn update_de(d: &mut [Signed], e: &mut [Signed], t: &[Signed; 4], m: &[Signed], 
     let [u, v, q, r] = *t;
     // Multiples of m to add: u and q where d is negative, v and r where e is,
     // then less what clears the bottom B bits of the sum.
-    let sd = d[n - 1] >> (Signed::BITS - 1);
-    let se = e[n - 1] >> (Signed::BITS - 1);
+    let sd = ct::opaque(d[n - 1] >> (Signed::BITS - 1));
+    let se = ct::opaque(e[n - 1] >> (Signed::BITS - 1));
     let mut md = (u & sd).wrapping_add(v & se);
     let mut me = (q & sd).wrapping_add(r & se);
     let [u, v, q, r] = t.map(SignedWide::from);
@@ -231,17 +231,17 @@ fn update_de(d: &mut [Signed], e: &mut [Signed], t: &[Signed; 4], m: &[Signed], 
 /// `normalize_62`.
 fn normalize(r: &mut [Signed], sign: Signed, m: &[Signed]) {
     let n = r.len();
-    let add = black_box(r[n - 1] >> (Signed::BITS - 1));
+    let add = ct::opaque(r[n - 1] >> (Signed::BITS - 1));
     for (r, m) in r.iter_mut().zip(m) {
         *r = r.wrapping_add(m & add);
     }
-    let negate = black_box(sign >> (Signed::BITS - 1));
+    let negate = ct::opaque(sign >> (Signed::BITS - 1));
     for r in r.iter_mut() {
         *r = (*r ^ negate).wrapping_sub(negate);
     }
     carry(r);
     // r is in (-m, m) now; add m once more if it is negative.
-    let add = black_box(r[n - 1] >> (Signed::BITS - 1));
+    let add = ct::opaque(r[n - 1] >> (Signed::BITS - 1));
     for (r, m) in r.iter_mut().zip(m) {
         *r = r.wrapping_add(m & add);
     }
@@ -371,7 +371,7 @@ mod tests {
     }
 
     fn coprime(x: &[u64], y: &[u64]) -> bool {
-        into_public(bignum_coprime(&secret(x), &secret(y), &mut []))
+        into_public(bignum_coprime(&secret(x), &secret(y), &mut [])) == 1
     }
 
     /// Miri on a 32-bit target runs the proptests below for hours and then
@@ -466,10 +466,10 @@ mod tests {
             #[test]
             fn matches(x in words(0, 6), y in words(0, 6), (m, a, _) in modulus(20)) {
                 let w = x.len().max(y.len());
-                prop_assert_eq!(coprime(&x, &y), low::bignum_coprime(&x, &y, &mut vec![0; 2 * w]));
+                prop_assert_eq!(coprime(&x, &y), low::bignum_coprime(&x, &y, &mut vec![0; 2 * w]) == 1);
 
                 let k = m.len();
-                if low::bignum_coprime(&a, &m, &mut vec![0; 2 * k]) {
+                if low::bignum_coprime(&a, &m, &mut vec![0; 2 * k]) == 1 {
                     let mut theirs = vec![0; k];
                     low::bignum_modinv(&mut theirs, &a, &m, &mut vec![0; 3 * k]);
                     prop_assert_eq!(modinv(&a, &m), theirs);
