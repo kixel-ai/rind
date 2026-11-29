@@ -22,9 +22,11 @@ In the `bench` shell (`flake.nix`, `bench = mkDevShell {`) that gives `NIX_LDFLA
 
 The fix: set `NIX_NO_SELF_RPATH = "1"` in `mkDevShell`, so every dev shell gets it and nothing is left to configure. No shell installs anything into `outputs/out`, so the self-RPATH points at a directory that never exists. Setting it on the bench shell dropped the checkout entry and kept the store ones (checked 2026-11-29). This beats unsetting `out`/`outputs`, which other stdenv hooks read, and beats stripping the RPATH after linking, which would mean a step after every cargo build.
 
+The RPATH is not the only path in a benchmark binary. `rind-bench/benches/rustls.rs` builds its key fixtures' directory from `env!("CARGO_MANIFEST_DIR")`, an absolute string literal that swole's path remapping leaves alone. Embed the fixtures with `include_bytes!` instead, so the binary holds their contents and no path. Do the same for any other compile-time absolute path the scan below finds.
+
 Verify the change both ways:
 
-- `readelf -d` on a `rind-bench` benchmark built in the bench shell shows no RUNPATH entry outside `/nix/store`.
+- No benchmark executable that `cargo bench -p rind-bench --no-run` builds in the bench shell contains the checkout path: `grep -c` over each one finds none, and `readelf -d` shows no RUNPATH entry outside `/nix/store`.
 - Build and count the same benchmark, such as `nix develop .#bench --command swole sim -- -p rind-bench --bench sha2`, from two checkouts at paths of different lengths. Record in the PR that the counts and labels match exactly.
 
-If they still differ, find what else embeds the path before landing.
+Count `rustls` the same way. If they still differ, find what else embeds the path before landing.
