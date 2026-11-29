@@ -25,6 +25,13 @@ on:
       - ".release-plz.toml"
       - ".github/workflows/release.yml"
   workflow_dispatch:
+    inputs:
+      # Where `main` stood before a release whose crates still need attesting,
+      # such as after a fix to this workflow; empty covers only main's head.
+      before:
+        description: Commit of main to release and attest the commits after
+        required: false
+        default: ""
 
 jobs:
   # The proofs gate no merge but gate a release: before a release PR's commit
@@ -55,7 +62,7 @@ jobs:
       - name: Wait for the proofs
         run: sh/release-proved.sh "$BEFORE"
         env:
-          BEFORE: ${{ github.event.before }}
+          BEFORE: ${{ github.event.before || inputs.before }}
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
 
@@ -100,8 +107,8 @@ jobs:
         run: nix develop --command just release "$BEFORE"
         env:
           # `main` before this push, so a release PR that landed mid-batch still
-          # publishes; empty when dispatched.
-          BEFORE: ${{ github.event.before }}
+          # publishes; a dispatch's `before`, empty by default.
+          BEFORE: ${{ github.event.before || inputs.before }}
           GITHUB_TOKEN: ${{ steps.generate-token.outputs.token }}
 
       # release-plz tags pyrind's version rather than publishing it, and does
@@ -150,7 +157,7 @@ jobs:
           crates=$(nix develop --command sh/released-crates.sh "$BEFORE")
           echo "crates=$crates" >>"$GITHUB_OUTPUT"
         env:
-          BEFORE: ${{ github.event.before }}
+          BEFORE: ${{ github.event.before || inputs.before }}
 
   crates-attest:
     name: Attest crates

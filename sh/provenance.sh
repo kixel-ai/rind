@@ -39,10 +39,10 @@ jq -n \
             internalParameters: {github: {
                 event_name: $event, repository_id: $repository_id,
                 repository_owner_id: $owner_id, runner_environment: $runner}},
-            resolvedDependencies: [
-                {uri: "git+\($repo)@\($run_ref)", digest: {gitCommit: $run_sha}},
-                {uri: "git+\($repo)@\($ref)", digest: {gitCommit: $commit}}
-            ]
+            resolvedDependencies: (
+                {uri: "git+\($repo)@\($run_ref)", digest: {gitCommit: $run_sha}} as $run
+                | {uri: "git+\($repo)@\($ref)", digest: {gitCommit: $commit}} as $built
+                | [$run] + (if $built == $run then [] else [$built] end))
         },
         runDetails: {builder: {id: $builder}, metadata: {invocationId: $invocation}}
     }'
