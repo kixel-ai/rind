@@ -9,16 +9,16 @@
 //! hash, as aws-lc-rs's algorithms do, and verifies with SHA-256, SHA-384,
 //! and SHA-512.
 
-use core::ffi::{c_char, c_int, c_void};
+use core::ffi::{c_char, c_int, c_uint, c_void};
 use core::slice;
 use std::sync::Arc;
 
 use rind::digest;
 
-use crate::ec::{Hash, Key, KeyData};
+use crate::ec::{Curve, Hash, Key, KeyData};
 use crate::ffi::{
-    CtxDup, CtxFree, CtxGetParams, CtxParamList, CtxSetParams, Dispatch, INTEGER, OCTET_STRING,
-    Param, SIGNATURE_DIGEST_SIGN, SIGNATURE_DIGEST_SIGN_FINAL, SIGNATURE_DIGEST_SIGN_INIT,
+    CtxDup, CtxFree, CtxGetParams, CtxParamList, CtxSetParams, Dispatch, OCTET_STRING, Param,
+    SIGNATURE_DIGEST_SIGN, SIGNATURE_DIGEST_SIGN_FINAL, SIGNATURE_DIGEST_SIGN_INIT,
     SIGNATURE_DIGEST_SIGN_UPDATE, SIGNATURE_DIGEST_VERIFY, SIGNATURE_DIGEST_VERIFY_FINAL,
     SIGNATURE_DIGEST_VERIFY_INIT, SIGNATURE_DIGEST_VERIFY_UPDATE, SIGNATURE_DUPCTX,
     SIGNATURE_FREECTX, SIGNATURE_GET_CTX_PARAMS, SIGNATURE_GETTABLE_CTX_PARAMS, SIGNATURE_NEWCTX,
@@ -27,8 +27,8 @@ use crate::ffi::{
     SIGNATURE_SIGN_MESSAGE_UPDATE, SIGNATURE_VERIFY, SIGNATURE_VERIFY_INIT,
     SIGNATURE_VERIFY_MESSAGE_FINAL, SIGNATURE_VERIFY_MESSAGE_INIT, SIGNATURE_VERIFY_MESSAGE_UPDATE,
     SignatureDigestInit, SignatureInit, SignatureNewctx, SignatureQueryKeyTypes, SignatureSign,
-    SignatureSignFinal, SignatureUpdate, SignatureVerify, SignatureVerifyFinal, UNSIGNED_INTEGER,
-    UTF8_STRING, entry,
+    SignatureSignFinal, SignatureUpdate, SignatureVerify, SignatureVerifyFinal,
+    SignatureVerifyMessageFinal, UNSIGNED_INTEGER, UTF8_STRING, entry,
 };
 use crate::params::{Params, ParamsMut};
 use crate::provider::{Failure, Provider};
@@ -75,8 +75,8 @@ pub(crate) static SIGNATURE: [Dispatch; 27] = [
     entry!(SIGNATURE_VERIFY_MESSAGE_UPDATE, update, SignatureUpdate),
     entry!(
         SIGNATURE_VERIFY_MESSAGE_FINAL,
-        verify_final,
-        SignatureVerifyFinal
+        verify_message_final,
+        SignatureVerifyMessageFinal
     ),
     entry!(SIGNATURE_FREECTX, freectx, CtxFree),
     entry!(SIGNATURE_DUPCTX, dupctx, CtxDup),
@@ -112,6 +112,9 @@ struct Signing {
     /// The hash of the message so far, which exists once an update has
     /// begun it, and then fixes the hash.
     hashing: Option<(Hash, digest::Context)>,
+    /// The signature `EVP_PKEY_verify_message_final` checks, which the
+    /// context's `signature` parameter sets.
+    signature: Option<Vec<u8>>,
 }
 
 impl Signing {
@@ -139,6 +142,7 @@ impl Signing {
         verifying: bool,
     ) -> Result<(), Failure> {
         // OpenSSL begins again without a key to change only the parameters.
+        self.signature = None;
         if keydata.is_null() && self.key.is_some() && self.verifying == verifying {
             self.hashing = None;
         } else {
@@ -186,8 +190,23 @@ impl Signing {
         {
             return Err(Failure::invalid("properties must be a UTF-8 string"));
         }
-        // rind's nonces are random.
+        if let Some(signature) = params.find(c"signature") {
+            let signature = signature
+                .octets()
+                .ok_or_else(|| Failure::invalid("the signature must be an octet string"))?;
+            // No longer than P-521's longest, so a caller cannot make the
+            // context hold more.
+            if signature.len() > Curve::P521.max_signature_len() {
+                return Err(Failure::invalid(
+                    "the signature is longer than any ECDSA one",
+                ));
+            }
+            self.signature = Some(signature.to_vec());
+        }
+        // rind's nonces are random. OpenSSL's parameter is unsigned, and a
+        // signed one is taken too.
         if let Some(nonce) = params.find(c"nonce-type")
+            && nonce.uint() != Some(0)
             && nonce.int() != Some(0)
         {
             return Err(Failure::unsupported(
@@ -393,6 +412,7 @@ unsafe extern "C" fn newctx(provctx: *mut c_void, _propq: *const c_char) -> *mut
         verifying: false,
         hash: None,
         hashing: None,
+        signature: None,
     }))
     .cast()
 }
@@ -553,6 +573,22 @@ unsafe extern "C" fn verify_final(ctx: *mut c_void, signature: *const u8, len: u
     ctx.provider.status(result)
 }
 
+/// `EVP_PKEY_verify_message_final`: the message the updates gave against
+/// the signature the `signature` parameter set.
+unsafe extern "C" fn verify_message_final(ctx: *mut c_void) -> c_int {
+    // SAFETY: OpenSSL passes a context of this signature.
+    let Some(ctx) = (unsafe { Signing::from_ptr(ctx) }) else {
+        return 0;
+    };
+    let digest = ctx.finish();
+    let result = match (&ctx.signature, digest) {
+        (_, Err(failure)) => Err(failure),
+        (None, _) => Err(Failure::invalid("no signature is set")),
+        (Some(signature), Ok(digest)) => ctx.verify_digest(signature, &digest),
+    };
+    ctx.provider.status(result)
+}
+
 unsafe extern "C" fn freectx(ctx: *mut c_void) {
     if !ctx.is_null() {
         // SAFETY: OpenSSL frees a context `newctx` or `dupctx` made.
@@ -588,10 +624,11 @@ static GETTABLE_CTX: [Param; 4] = [
     Param::END,
 ];
 
-static SETTABLE_CTX: [Param; 4] = [
+static SETTABLE_CTX: [Param; 5] = [
     Param::describe(Some(c"digest"), UTF8_STRING, 0),
     Param::describe(Some(c"properties"), UTF8_STRING, 0),
-    Param::describe(Some(c"nonce-type"), INTEGER, size_of::<c_int>()),
+    Param::describe(Some(c"nonce-type"), UNSIGNED_INTEGER, size_of::<c_uint>()),
+    Param::describe(Some(c"signature"), OCTET_STRING, 0),
     Param::END,
 ];
 
@@ -645,4 +682,83 @@ unsafe extern "C" fn set_ctx_params(ctx: *mut c_void, params: *const Param) -> c
 
 unsafe extern "C" fn settable_ctx_params(_ctx: *mut c_void, _provctx: *mut c_void) -> *const Param {
     SETTABLE_CTX.as_ptr()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ec::{free_test_key, test_key};
+
+    /// `EVP_PKEY_verify_message_final` takes only the context, and checks the
+    /// signature the `signature` parameter set against the message the
+    /// updates gave.
+    #[test]
+    fn a_streamed_message_verifies_against_the_signature_parameter() {
+        let key = test_key(Curve::P384);
+        let new = || {
+            Box::into_raw(Box::new(Signing {
+                provider: Provider::for_tests(),
+                key: None,
+                verifying: false,
+                hash: None,
+                hashing: None,
+                signature: None,
+            }))
+            .cast::<c_void>()
+        };
+        let set_signature = |ctx, signature: &mut [u8]| {
+            let params = [
+                Param {
+                    key: c"signature".as_ptr(),
+                    data_type: OCTET_STRING,
+                    data: signature.as_mut_ptr().cast(),
+                    data_size: signature.len(),
+                    return_size: 0,
+                },
+                Param::END,
+            ];
+            // SAFETY: a live context, and a terminated array.
+            unsafe { set_ctx_params(ctx, params.as_ptr()) }
+        };
+        // SAFETY: each context is live until it is freed, and the key until
+        // the end.
+        unsafe {
+            let signer = new();
+            assert_eq!(sign_message_init(signer, key, core::ptr::null()), 1);
+            assert_eq!(update(signer, b"two ".as_ptr(), 4), 1);
+            assert_eq!(update(signer, b"parts".as_ptr(), 5), 1);
+            let mut signature = [0u8; 104];
+            let mut len = 0;
+            assert_eq!(
+                sign_final(signer, signature.as_mut_ptr(), &mut len, signature.len()),
+                1
+            );
+            freectx(signer);
+            let signature = &mut signature[..len];
+
+            let verify = |message: &[u8], signature: Option<&mut [u8]>| {
+                let verifier = new();
+                assert_eq!(verify_message_init(verifier, key, core::ptr::null()), 1);
+                if let Some(signature) = signature {
+                    assert_eq!(set_signature(verifier, signature), 1);
+                }
+                assert_eq!(update(verifier, message.as_ptr(), message.len()), 1);
+                let ok = verify_message_final(verifier);
+                freectx(verifier);
+                ok
+            };
+            assert_eq!(verify(b"two parts", Some(&mut *signature)), 1);
+            assert_eq!(verify(b"two parts!", Some(&mut *signature)), 0);
+            assert_eq!(verify(b"two parts", None), 0);
+            signature[len / 2] ^= 1;
+            assert_eq!(verify(b"two parts", Some(&mut *signature)), 0);
+            // No longer than any ECDSA signature.
+            let mut long = [0u8; 142];
+            let verifier = new();
+            assert_eq!(verify_message_init(verifier, key, core::ptr::null()), 1);
+            assert_eq!(set_signature(verifier, &mut long), 0);
+            freectx(verifier);
+        }
+        free_test_key(key);
+    }
 }

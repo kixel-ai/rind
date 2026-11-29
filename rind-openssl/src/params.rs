@@ -6,7 +6,7 @@
 //! its size, and a null key ends it. Its values are the caller's, and are
 //! checked as hostile.
 
-use core::ffi::{CStr, c_int};
+use core::ffi::{CStr, c_int, c_uint};
 use core::marker::PhantomData;
 use core::slice;
 
@@ -126,6 +126,25 @@ impl Param {
             _ => return None,
         };
         c_int::try_from(value).ok()
+    }
+
+    /// The value of an `OSSL_PARAM_UNSIGNED_INTEGER` of 1, 2, 4, or 8 bytes,
+    /// as `OSSL_PARAM_get_uint` reads it, refused if it does not fit a
+    /// `c_uint`.
+    pub(crate) fn uint(&self) -> Option<c_uint> {
+        if self.data_type != UNSIGNED_INTEGER || self.data.is_null() {
+            return None;
+        }
+        // SAFETY: a parameter's data is valid for its size.
+        let bytes = unsafe { slice::from_raw_parts(self.data.cast::<u8>(), self.data_size) };
+        let value = match *bytes {
+            [a] => u64::from(a),
+            [a, b] => u64::from(u16::from_ne_bytes([a, b])),
+            [a, b, c, d] => u64::from(u32::from_ne_bytes([a, b, c, d])),
+            [a, b, c, d, e, f, g, h] => u64::from_ne_bytes([a, b, c, d, e, f, g, h]),
+            _ => return None,
+        };
+        c_uint::try_from(value).ok()
     }
 
     /// The value of an `OSSL_PARAM_UNSIGNED_INTEGER` of any size, as

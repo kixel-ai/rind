@@ -19,6 +19,7 @@ use std::sync::{Arc, OnceLock};
 use rind::agreement::{self, ECDH_P256, ECDH_P384, ECDH_P521};
 use rind::digest::{self, SHA256, SHA384, SHA512};
 use rind::ecdsa::{self, KeyPair, sign, verify};
+use rind::hpke;
 use zeroize::Zeroizing;
 
 use crate::ffi::{
@@ -232,6 +233,24 @@ impl Private {
             sign: ManuallyDrop::new(sign),
             agree: ManuallyDrop::new(cell),
         })
+    }
+
+    /// Derives a key from `ikm` as RFC 9180's `DeriveKeyPair` does, which
+    /// OpenSSL's default provider takes only at the curve's scalar length or
+    /// longer.
+    fn derive(curve: Curve, ikm: &[u8]) -> Result<Self, Failure> {
+        if ikm.len() < curve.scalar_len() {
+            return Err(Failure::invalid(
+                "dhkem-ikm must hold at least the curve's scalar length",
+            ));
+        }
+        let kem = match curve {
+            Curve::P256 => &hpke::DHKEM_P256_HKDF_SHA256,
+            Curve::P384 => &hpke::DHKEM_P384_HKDF_SHA384,
+            Curve::P521 => &hpke::DHKEM_P521_HKDF_SHA512,
+        };
+        let derived = hpke::PrivateKey::derive(kem, ikm)?;
+        Ok(Self::from_scalar(curve, derived.to_scalar().as_ref())?)
     }
 
     fn generate(curve: Curve) -> Result<Self, rind::Error> {
@@ -476,6 +495,9 @@ struct Gen {
     provider: Arc<Provider>,
     selection: c_int,
     curve: Option<Curve>,
+    /// RFC 9180's `DeriveKeyPair` input, as `OSSL_HPKE_keygen` gives it,
+    /// which wipes itself.
+    ikm: Option<Zeroizing<Vec<u8>>>,
 }
 
 pub(crate) static KEYMGMT: [Dispatch; 22] = {
@@ -662,9 +684,11 @@ unsafe extern "C" fn types(selection: c_int) -> *const Param {
 /// does not back.
 const EXPLICIT: [&CStr; 6] = [c"p", c"a", c"b", c"order", c"generator", c"field-type"];
 
-/// Checks the encodings a key arrives with: named curves and uncompressed
-/// points, the two rind writes.
-fn check_encodings(params: Params<'_>) -> Result<(), Refusal> {
+/// Checks the encodings a key arrives with: named curves, and uncompressed
+/// points, the format rind writes. A key `imported` from another provider
+/// may prefer compressed points too, since that provider keeps the key and
+/// its preference; rind's copy only runs operations.
+fn check_encodings(params: Params<'_>, imported: bool) -> Result<(), Refusal> {
     if let Some(name) = EXPLICIT.iter().find(|name| params.find(name).is_some()) {
         return Err(Refusal::Unsupported(format!(
             "rind backs only named curves, not explicit domain parameters ({name:?} is given)"
@@ -679,6 +703,7 @@ fn check_encodings(params: Params<'_>) -> Result<(), Refusal> {
     }
     if let Some(format) = params.find(c"point-format")
         && format.utf8() != Some(b"uncompressed")
+        && !(imported && format.utf8() == Some(b"compressed"))
     {
         return Err(Refusal::Unsupported(
             "rind backs only uncompressed points as a key's format".into(),
@@ -769,7 +794,7 @@ fn load(
     selection: c_int,
     params: Params<'_>,
 ) -> Result<(Option<Curve>, Held), Loading> {
-    check_encodings(params)?;
+    check_encodings(params, true)?;
     let curve = group(params)?.or(current);
     if selection & SELECT_KEYPAIR == 0 {
         return Ok((curve, Held::Empty));
@@ -823,9 +848,12 @@ fn load(
         (Some(scalar), public) => {
             let private = Private::from_scalar(curve, &scalar)?;
             if let Some(public) = public {
-                // The same point, whichever way it is encoded.
-                let given = agreement::PublicKey::new(curve.agreement(), public)?;
-                if given.as_ref() != private.point() {
+                // The same point, whichever way it is encoded. One rind
+                // refuses, such as the point at infinity, is no point of the
+                // private key's, and the key must not run elsewhere either.
+                let matches = agreement::PublicKey::new(curve.agreement(), public)
+                    .is_ok_and(|given| given.as_ref() == private.point());
+                if !matches {
                     return Ok((Some(curve), Held::Refused(Refusal::Mismatched)));
                 }
             }
@@ -897,8 +925,9 @@ unsafe extern "C" fn export(
         key.and_then(Key::private),
     ) {
         (true, Some(private)) => Some(private.scalar()),
-        (true, None) => return 0,
-        (false, _) => None,
+        // A public key moves without the private half it lacks, as OpenSSL's
+        // default provider exports one.
+        (true, None) | (false, _) => None,
     };
     let mut native = scalar.as_ref().map(|scalar| {
         let mut native = Zeroizing::new(scalar.as_ref().to_vec());
@@ -1023,7 +1052,7 @@ unsafe extern "C" fn set_params(keydata: *mut c_void, params: *const Param) -> c
         return 0;
     };
     let result = (|| {
-        check_encodings(params).map_err(|refusal| refusal.failure())?;
+        check_encodings(params, false).map_err(|refusal| refusal.failure())?;
         // The cofactor of every curve here is 1, so the flag changes nothing.
         if let Some(param) = params.find(c"use-cofactor-flag")
             && param.int().is_none()
@@ -1069,6 +1098,7 @@ unsafe extern "C" fn gen_init(
         provider,
         selection,
         curve: None,
+        ikm: None,
     }));
     // SAFETY: `generation` is the context just made, and OpenSSL passes an
     // array.
@@ -1105,7 +1135,7 @@ unsafe extern "C" fn gen_set_params(genctx: *mut c_void, params: *const Param) -
         return 0;
     };
     let result = (|| {
-        check_encodings(params).map_err(|refusal| refusal.failure())?;
+        check_encodings(params, false).map_err(|refusal| refusal.failure())?;
         if let Some(curve) = group(params).map_err(|refusal| refusal.failure())? {
             generation.curve = Some(curve);
         }
@@ -1120,13 +1150,22 @@ unsafe extern "C" fn gen_set_params(genctx: *mut c_void, params: *const Param) -
         {
             return Err(Failure::invalid("ecdh-cofactor-mode is -1, 0, or 1"));
         }
+        if let Some(ikm) = params.find(c"dhkem-ikm")
+            && !(ikm.data.is_null() || ikm.data_size == 0)
+        {
+            let ikm = ikm
+                .octets()
+                .ok_or_else(|| Failure::invalid("dhkem-ikm must be an octet string"))?;
+            generation.ikm = Some(Zeroizing::new(ikm.to_vec()));
+        }
         Ok(())
     })();
     generation.provider.status(result)
 }
 
-static GEN_SETTABLE: [Param; 6] = [
+static GEN_SETTABLE: [Param; 7] = [
     Param::describe(Some(c"group"), UTF8_STRING, 0),
+    Param::describe(Some(c"dhkem-ikm"), OCTET_STRING, 0),
     Param::describe(Some(c"encoding"), UTF8_STRING, 0),
     Param::describe(Some(c"point-format"), UTF8_STRING, 0),
     Param::describe(Some(c"properties"), UTF8_STRING, 0),
@@ -1160,7 +1199,11 @@ unsafe extern "C" fn generate(
     if generation.selection & SELECT_KEYPAIR == 0 {
         return KeyData::boxed(provider, Some(curve), Held::Empty);
     }
-    match Private::generate(curve) {
+    let private = match &generation.ikm {
+        Some(ikm) => Private::derive(curve, ikm),
+        None => Private::generate(curve).map_err(Failure::from),
+    };
+    match private {
         Ok(private) => {
             let key = Key {
                 curve,
@@ -1168,8 +1211,8 @@ unsafe extern "C" fn generate(
             };
             KeyData::boxed(provider, Some(curve), Held::Key(Arc::new(key)))
         }
-        Err(error) => {
-            provider.status(Err(error.into()));
+        Err(failure) => {
+            provider.status(Err(failure));
             core::ptr::null_mut()
         }
     }
@@ -1215,6 +1258,23 @@ unsafe extern "C" fn dup(keydata: *const c_void, selection: c_int) -> *mut c_voi
         Held::Refused(_) | Held::Empty => Held::Empty,
     };
     KeyData::boxed(data.provider.clone(), curve, held)
+}
+
+/// A key object holding a fresh key on `curve`, for other modules' tests.
+#[cfg(test)]
+pub(crate) fn test_key(curve: Curve) -> *mut c_void {
+    let key = Key {
+        curve,
+        material: Material::Private(Private::generate(curve).unwrap()),
+    };
+    KeyData::boxed(Provider::for_tests(), Some(curve), Held::Key(Arc::new(key)))
+}
+
+/// Frees a key object [`test_key`] made.
+#[cfg(test)]
+pub(crate) fn free_test_key(key: *mut c_void) {
+    // SAFETY: `test_key` made it, and this is its last use.
+    unsafe { free(key) };
 }
 
 #[cfg(test)]

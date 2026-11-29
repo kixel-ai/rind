@@ -328,6 +328,9 @@ pub(crate) type SignatureUpdate = unsafe extern "C" fn(*mut c_void, *const u8, u
 pub(crate) type SignatureSignFinal =
     unsafe extern "C" fn(*mut c_void, *mut u8, *mut usize, usize) -> c_int;
 pub(crate) type SignatureVerifyFinal = unsafe extern "C" fn(*mut c_void, *const u8, usize) -> c_int;
+/// `signature_verify_message_final`, which takes the signature through the
+/// context's `signature` parameter instead.
+pub(crate) type SignatureVerifyMessageFinal = unsafe extern "C" fn(*mut c_void) -> c_int;
 
 // What the key exchange and signature contexts share.
 pub(crate) type CtxFree = unsafe extern "C" fn(*mut c_void);

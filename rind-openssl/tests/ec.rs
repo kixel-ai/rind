@@ -26,6 +26,11 @@ unsafe extern "C" {
     fn EVP_PKEY_CTX_get_params(ctx: *mut EVP_PKEY_CTX, params: *mut OSSL_PARAM) -> c_int;
     fn OSSL_PARAM_construct_int(key: *const c_char, buf: *mut c_int) -> OSSL_PARAM;
     fn OSSL_PARAM_construct_BN(key: *const c_char, buf: *mut u8, len: usize) -> OSSL_PARAM;
+    fn EVP_PKEY_set_utf8_string_param(
+        pkey: *mut EVP_PKEY,
+        key: *const c_char,
+        value: *const c_char,
+    ) -> c_int;
     fn EVP_PKEY_sign_init(ctx: *mut EVP_PKEY_CTX) -> c_int;
     fn EVP_DigestSignInit_ex(
         ctx: *mut EVP_MD_CTX,
@@ -728,6 +733,117 @@ fn wycheproof_through_the_provider() {
             }
         }
     }
+}
+
+/// `OSSL_HPKE_keygen`'s RFC 9180 `DeriveKeyPair` from `dhkem-ikm` gives the
+/// key the default provider derives, and refuses input shorter than a
+/// scalar as it does.
+#[test]
+fn dhkem_ikm_derives_the_default_providers_key() {
+    let ctx = Context::new();
+    for (curve, len) in [("prime256v1", 32), ("secp384r1", 48), ("secp521r1", 66)] {
+        let derive = |propq: &CStr, ikm: &mut [u8]| unsafe {
+            let pctx = non_null(EVP_PKEY_CTX_new_from_name(
+                ctx.0,
+                c"EC".as_ptr(),
+                propq.as_ptr(),
+            ));
+            check(EVP_PKEY_keygen_init(pctx));
+            let mut group = CString::new(curve).unwrap().into_bytes_with_nul();
+            let params = [
+                OSSL_PARAM_construct_utf8_string(c"group".as_ptr(), group.as_mut_ptr().cast(), 0),
+                OSSL_PARAM_construct_octet_string(
+                    c"dhkem-ikm".as_ptr(),
+                    ikm.as_mut_ptr().cast(),
+                    ikm.len(),
+                ),
+                OSSL_PARAM_construct_end(),
+            ];
+            let mut key = null_mut();
+            let ok = EVP_PKEY_CTX_set_params(pctx, params.as_ptr()) == 1
+                && EVP_PKEY_generate(pctx, &mut key) == 1;
+            EVP_PKEY_CTX_free(pctx);
+            ERR_clear_error();
+            ok.then(|| Key(key))
+        };
+        let mut ikm: Vec<u8> = (0..len as u8).collect();
+        let rind = derive(c"", &mut ikm).unwrap();
+        let default = derive(DEFAULT, &mut ikm).unwrap();
+        assert_eq!(rind.provider(), "rind");
+        assert_eq!(rind.bn(c"priv"), default.bn(c"priv"), "{curve}");
+        let mut short = vec![7u8; len - 1];
+        assert!(derive(c"", &mut short).is_none(), "{curve}");
+        assert!(derive(DEFAULT, &mut short).is_none(), "{curve}");
+    }
+}
+
+/// A public key rind holds moves to the default provider whole, and one the
+/// default provider prefers compressed moves to rind.
+#[test]
+fn public_keys_move_either_way() {
+    let ctx = Context::new();
+    for curve in CURVES {
+        let key = ctx.generate(curve, c"").unwrap();
+        let message = b"public halves";
+        // Named, since the default provider's default is SHA-256 on every
+        // curve and rind's the curve's own.
+        let md = match curve {
+            "prime256v1" => c"SHA256",
+            "secp384r1" => c"SHA384",
+            _ => c"SHA512",
+        }
+        .as_ptr();
+        let (signature, _) = ctx.sign(&key, md, message, null()).unwrap();
+        let point = {
+            let mut point = vec![0u8; 133];
+            let mut len = 0;
+            check(unsafe {
+                EVP_PKEY_get_octet_string_param(
+                    key.0,
+                    c"pub".as_ptr(),
+                    point.as_mut_ptr(),
+                    point.len(),
+                    &mut len,
+                )
+            });
+            point.truncate(len);
+            point
+        };
+        let public = ctx.import(curve, Some(&point), None).unwrap();
+        assert_eq!(public.provider(), "rind");
+        let (ok, verifier) = ctx
+            .verify(&public, md, message, &signature, DEFAULT.as_ptr())
+            .unwrap();
+        assert!(ok && verifier == "default", "{curve}");
+
+        let compressed = ctx.generate(curve, DEFAULT).unwrap();
+        check(unsafe {
+            EVP_PKEY_set_utf8_string_param(
+                compressed.0,
+                c"point-format".as_ptr(),
+                c"compressed".as_ptr(),
+            )
+        });
+        let (signature, signer) = ctx.sign(&compressed, md, message, null()).unwrap();
+        assert_eq!(signer, "rind", "{curve}");
+        let (ok, verifier) = ctx
+            .verify(&compressed, md, message, &signature, DEFAULT.as_ptr())
+            .unwrap();
+        assert!(ok && verifier == "default", "{curve}");
+    }
+}
+
+/// A private key given with a public point rind refuses, such as the point
+/// at infinity, holds neither and fails each use, as a mismatched pair does,
+/// rather than signing on the default provider.
+#[test]
+fn a_private_key_with_an_invalid_point_fails_every_use() {
+    let ctx = Context::new();
+    let mut scalar = vec![0x11u8; 32];
+    scalar[0] = 1;
+    let key = ctx.import("prime256v1", Some(&[0]), Some(&scalar)).unwrap();
+    let error = ctx.sign(&key, null(), b"m", null()).unwrap_err();
+    assert!(error.contains("not the private key's"), "{error}");
 }
 
 /// A private key moves between the providers as OpenSSL needs, whole.

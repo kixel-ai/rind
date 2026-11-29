@@ -850,6 +850,40 @@ unsafe extern "C" fn collect(params: *const Param, arg: *mut c_void) -> c_int {
     }
 }
 
+/// As [`collect`], for an EC key, which also exports its curve and
+/// encodings as UTF-8 strings, and `priv` as a native-endian unsigned
+/// integer, kept big-endian here.
+unsafe extern "C" fn ec_collect(params: *const Param, arg: *mut c_void) -> c_int {
+    // SAFETY: `ec_export` passes the `Exported` its caller gave.
+    let out = unsafe { &mut *arg.cast::<Exported>() };
+    let mut at = params;
+    loop {
+        // SAFETY: the array runs to its terminator.
+        let param = unsafe { &*at };
+        if param.key.is_null() {
+            return 1;
+        }
+        // SAFETY: the data is valid for its size.
+        let mut bytes =
+            unsafe { core::slice::from_raw_parts(param.data.cast::<u8>(), param.data_size) }
+                .to_vec();
+        // SAFETY: keys are C strings.
+        match (unsafe { CStr::from_ptr(param.key) }.to_bytes(), param.data_type) {
+            (b"group" | b"encoding" | b"point-format", UTF8_STRING) => {}
+            (b"pub", OCTET_STRING) => out.public = Some(bytes),
+            (b"priv", UNSIGNED_INTEGER) => {
+                if cfg!(target_endian = "little") {
+                    bytes.reverse();
+                }
+                out.private = Some(bytes);
+            }
+            (key, data_type) => panic!("exported {key:?} of type {data_type}"),
+        }
+        // SAFETY: the array has not ended.
+        at = unsafe { at.add(1) };
+    }
+}
+
 impl Keymgmt {
     fn get<F: Copy>(&self, id: c_int) -> F {
         lookup(self.table, id)
@@ -895,6 +929,15 @@ impl Keymgmt {
     }
 
     fn export(&self, key: *mut c_void, selection: c_int) -> Option<Exported> {
+        self.export_with(key, selection, collect)
+    }
+
+    fn export_with(
+        &self,
+        key: *mut c_void,
+        selection: c_int,
+        collect: unsafe extern "C" fn(*const Param, *mut c_void) -> c_int,
+    ) -> Option<Exported> {
         let export: Export = self.get(KEYMGMT_EXPORT);
         let mut out = Exported::default();
         // SAFETY: the key is live, and the callback takes the `Exported`.
@@ -1120,7 +1163,7 @@ fn ec_check(provider: &Provider, key: *mut c_void) {
     // SAFETY: the key is live.
     let (public, private) = unsafe { (has(key, PUBLIC_KEY) == 1, has(key, PRIVATE_KEY) == 1) };
     assert!(public || !private, "a private key without its public half");
-    let exported = keymgmt.export(key, KEYPAIR);
+    let exported = keymgmt.export_with(key, KEYPAIR, ec_collect);
     if let Some(exported) = exported {
         assert_eq!(exported.public.is_some(), public);
         assert_eq!(exported.private.is_some(), private);
