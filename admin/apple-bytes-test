@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Tests admin/apple-bytes's policy and byte masking on synthetic input.
+"""Tests admin/apple-bytes's policy, layout reading, and byte masking on
+synthetic input.
 
 Usage: admin/apple-bytes-test
 """
@@ -53,6 +54,12 @@ class Policy(unittest.TestCase):
         self.assertEqual(failures, [])
         self.assertIn("no row names it", report[0])
 
+    def test_a_row_naming_the_rust_function_covers_its_upstream_routine(self):
+        rows = [row("x86_64", "rsa2048-pkcs1-sha256-verify", "proofs of bignum_cmp_lt and others")]
+        ab.rows = lambda: rows
+        failures, _, _ = ab.judge({("x86_64", "bignum_lt", "rind::low::x86_64::bignum_cmp_lt::bignum_cmp_lt"): ("differs", "detail")})
+        self.assertEqual(failures, [("x86_64", "bignum_lt")])
+
     def test_a_name_must_match_whole(self):
         failures, _, _ = self.judge([row("x86_64", "sha512/*", "sha512_block_data_order_avx2")], "differs")
         self.assertEqual(failures, [])
@@ -67,9 +74,12 @@ class Policy(unittest.TestCase):
         failures, _, _ = self.judge([without_avx], "differs", name="gcm128_encrypt_opt")
         self.assertEqual(failures, [])
 
-    def test_a_matching_routine_under_a_marked_row_is_reported(self):
-        _, report, _ = self.judge([row("x86_64", "sha512/*", "sha512_block_data_order_avx", os="linux")], "same")
-        self.assertTrue(report[0].startswith("matches"))
+    def test_a_routine_matching_only_in_this_layout_fails_under_an_unmarked_row(self):
+        failures, report, _ = self.judge([row("x86_64", "sha512/*", "down to sha512_block_data_order_avx")], "fragile")
+        self.assertEqual(failures, [("x86_64", "sha512_block_data_order_avx")])
+        failures, report, _ = self.judge([row("x86_64", "sha512/*", "down to sha512_block_data_order_avx", os="linux")], "fragile")
+        self.assertEqual(failures, [])
+        self.assertTrue(report[0].startswith("fragile"))
 
 
 class Masking(unittest.TestCase):
@@ -174,11 +184,40 @@ class Extraction(unittest.TestCase):
             ab.extract("x86_64", "x86_64-unknown-linux-gnu", "naked", "rind::low::f", {"rind::low::f": [("a.o", "f"), ("b.o", "f")]})
 
 
-class VerifiedGarbage(unittest.TestCase):
-    def test_an_unmarked_row_naming_a_vg_routine_is_listed_and_a_marked_one_is_not(self):
-        rsa = row("x86_64", "rsa2048-pss-sha256-verify", "down to vg_rsa_public_precomputed_checked_ifma")
-        ab.rows = lambda: [rsa, {**rsa, "os": "linux"}, row("x86_64", "sha512/*", "sha512_block_data_order_avx")]
-        self.assertEqual(ab.vg_rows(), [rsa])
+class Layout(unittest.TestCase):
+    def test_an_inner_alignment_above_the_promised_one_is_fragile(self):
+        body = ["\tvmovdqa %xmm0, %xmm1", "\t.p2align\t4", "Lloop:", "\tvpaddq %xmm0, %xmm1, %xmm2"]
+        self.assertEqual(ab.fragile(body, 4), 16)
+        self.assertEqual(ab.fragile(body, 16), 0)
+
+    def test_a_trailing_alignment_pads_nothing_of_the_routine(self):
+        self.assertEqual(ab.fragile(["\t.inst\t0xd65f03c0", "\t.p2align\t6", "\t.cfi_endproc"], 4), 0)
+
+    def test_balign_counts_bytes_and_align_a_power(self):
+        self.assertEqual(ab.fragile(["\t.balign 32", "\tret"], 4), 32)
+        self.assertEqual(ab.fragile(["\t.align 5", "\t.quad 0"], 4), 32)
+
+    def test_a_comment_after_an_alignment_is_not_content(self):
+        self.assertEqual(ab.fragile(["\t.p2align\t4", "\t## the end"], 4), 0)
+
+    def test_one_asm_block_is_split_from_its_function(self):
+        body = ["\tpushq %rbp", "\t## InlineAsm Start", "\tmulx %rax, %rbx, %rcx", "\t## InlineAsm End", "\tpopq %rbp"]
+        self.assertEqual(ab.block_lines(True, body), (body[:1], body[2:3]))
+        self.assertIsNone(ab.block_lines(True, body + body[1:4]))
+
+
+class Rows(unittest.TestCase):
+    def test_a_marked_row_whose_routines_all_match_is_liftable(self):
+        ab.rows = lambda: [row("x86_64", "sha256/*", "sha256_block_data_order_avx2 and bignum_eq", os="linux")]
+        _, report, _ = ab.judge({("x86_64", "sha256_block_data_order_avx2", "p"): ("same", ""), ("x86_64", "bignum_eq", "q"): ("same", "")})
+        self.assertTrue(report[-1].startswith("liftable"))
+        _, report, _ = ab.judge({("x86_64", "sha256_block_data_order_avx2", "p"): ("fragile", ""), ("x86_64", "bignum_eq", "q"): ("same", "")})
+        self.assertFalse(any(r.startswith("liftable") for r in report))
+
+    def test_a_routine_in_neither_build_fails(self):
+        ab.rows = lambda: []
+        failures, _, _ = ab.judge({("x86_64", "f", "p"): ("absent", "in neither build")})
+        self.assertEqual(failures, [("x86_64", "f")])
 
 
 if __name__ == "__main__":

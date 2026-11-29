@@ -22,8 +22,8 @@
 # An argument checks only those proofs, `bytes` only that the assembly rind
 # imports is the object code its upstream's proofs checked, declares
 # each register they let it change, and that rind's Apple build holds the same
-# bytes as its Linux build for each proven routine or its row says
-# `os = "linux"`, which `admin/apple-bytes` describes. `hol-light <arch>`
+# bytes as its Linux build for each proven routine, whatever its layout, or its
+# row says `os = "linux"`, which `admin/apple-bytes` describes. `hol-light <arch>`
 # checks only that target's HOL Light proofs, so CI runs each target in its
 # own job.
 # `cosim`, which no other run includes

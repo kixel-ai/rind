@@ -1997,7 +1997,7 @@ return their results at the modulus's width of k words, and
 with BMI2 and ADX, from s2n-bignum's theorems; on any CPU at a width that is
 not a multiple of eight, from `nohw_spec`, which restates rind's HOL Light
 proof of `bn_mul_mont_nohw` below, of the Linux build's object, so not of the
-macOS one ([its quest](/quest/m4/verified/apple-bytes.md)), and from eight
+macOS one, whose bytes `admin/apple-bytes` finds differ, and from eight
 words at a multiple of four from `mul4x_spec` and `mulx4x_spec`, which restate
 `Mul4xProof.lean`'s and `Mulx4xProof.lean`'s theorems above, and squaring at
 a multiple of eight with BMI2 and ADX from `sqrx8x_spec`, which restates
