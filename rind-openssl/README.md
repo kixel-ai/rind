@@ -32,7 +32,7 @@ It also sets `nodejs_conf`, since Node.js otherwise reads only its own section o
 | Ed25519 | signing and verifying | 2.6-5.4x on signing, 2.2-4.7x on verifying |
 | ML-KEM-512, ML-KEM-768, ML-KEM-1024 | key generation, from a `seed` too, encapsulation, decapsulation, keys loaded from their seed or FIPS 203's expanded form, and the encoded public key TLS sends; OpenSSL's hybrid X25519MLKEM768 runs on rind's ML-KEM-768 and X25519 | 1.6-3.6x on generation, 2.6-8.8x on encapsulation, 2.6-6x on decapsulation |
 | ML-DSA-44, ML-DSA-65, ML-DSA-87 | key generation, from a `seed` too, signing and verifying pure ML-DSA, keys loaded from their seed or FIPS 204's expanded form, and their TLS 1.3 signature schemes | 2.8-6.4x on generation, 11-20x on signing, 17-38x on verifying |
-| ECDSA and ECDH on P-256, P-384, and P-521, with `ec = 1` | key import and generation, signing and verifying through `EVP_DigestSign` and `EVP_DigestVerify`, ECDH, and the TLS 1.3 groups | P-256: 2.0x signing, 1.6x verifying, 1.3x ECDH, 1.3x generation. P-384: 4.5x, 2.3x, 1.9x, 4.1x. P-521: 3.0x, 1.8x, 1.3x, 1.9x |
+| ECDSA and ECDH on P-256, P-384, and P-521, with `ec = 1` | key import and generation, RFC 9180's `DeriveKeyPair` from `dhkem-ikm`, signing and verifying through `EVP_DigestSign` and `EVP_DigestVerify`, ECDH, and the TLS 1.3 groups | P-256: 2.0x signing, 1.6x verifying, 1.3x ECDH, 1.3x generation. P-384: 4.5x, 2.3x, 1.9x, 4.1x. P-521: 3.0x, 1.8x, 1.3x, 1.9x |
 
 Measured against OpenSSL 3.5.9's default provider, under load: X25519 and Ed25519 on an AMD Ryzen 9 9950X with `openssl speed`, with Node.js 24, and with Python's `cryptography`, changing only `OPENSSL_CONF`; ML-KEM and ML-DSA on an Apple M5 Pro with `openssl speed`.
 
