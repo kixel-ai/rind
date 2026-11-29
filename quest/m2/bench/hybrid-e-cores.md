@@ -2,7 +2,7 @@
 
 ## Goal
 
-A speed gap on `desktop`, the one hybrid Intel host in the report, shows how rind and the fastest library compare on its E-cores as well as its P-cores. A gap that reverses on the E-cores is visible before anyone plans a quest on it.
+In each benchmark report refresh, a speed gap on `desktop`, the one hybrid Intel host in the report, shows how rind and the fastest library compare on its E-cores as well as its P-cores. A gap that reverses on the E-cores is visible before anyone plans a quest on it.
 
 ## Plan
 
@@ -14,6 +14,6 @@ Found by [kixel-ai/rind#1166](https://github.com/kixel-ai/rind/pull/1166) and [k
 
 ## Waiting
 
-- Maintainer: Should `desktop`'s weekly report rows also time its E-cores, reserving two of them beside the two P-cores that the 2026-11-27 decision reserves?
+- Maintainer: Should `admin/bench-report collect`, which refreshes the benchmark report, also time `desktop`'s E-cores, reserving two of them beside the two P-cores that the 2026-11-27 decision reserves?
   - Time both core types (Recommended) - both Arrow Lake VG switches turned on E-core results that the report cannot show, and a hybrid CPU's threads run on either kind
   - Keep P-cores only - the run reserves no extra cores, and E-core checks stay manual for each quest
