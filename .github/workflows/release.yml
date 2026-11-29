@@ -84,8 +84,6 @@ jobs:
       pyrind: ${{ steps.pypi.outputs.pyrind }}
       pyrind-commit: ${{ steps.pypi.outputs.pyrind-commit }}
       pyrind-cryptography: ${{ steps.pypi.outputs.pyrind-cryptography }}
-      openssl: ${{ steps.openssl.outputs.tag }}
-      openssl-commit: ${{ steps.openssl.outputs.commit }}
 
     steps:
       # A GitHub App token, since the repository does not let GITHUB_TOKEN open
@@ -131,14 +129,31 @@ jobs:
             fi
           done
 
-      # release-plz tags rind-openssl and creates its release, without the
-      # libraries, which build from the commit the tag names.
-      - name: Find an unattached rind-openssl release
+  # release-plz tags rind-openssl and creates its release, without the
+  # libraries, which build from the commit the tag names. Its own job, outside
+  # `release`, so a failed lookup holds back only rind-openssl's libraries.
+  openssl:
+    name: Find an unattached rind-openssl release
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.openssl.outputs.tag }}
+      commit: ${{ steps.openssl.outputs.commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/nix
+
+      - name: Find the release
         id: openssl
         env:
-          GH_TOKEN: ${{ steps.generate-token.outputs.token }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          tag=$(nix develop --command env GH_TOKEN="$GH_TOKEN" sh/openssl-unreleased.sh)
+          tag=$(nix develop --command sh/openssl-unreleased.sh)
           echo "tag=$tag" >>"$GITHUB_OUTPUT"
           if [[ -n "$tag" ]]; then
             git fetch --quiet origin "refs/tags/$tag:refs/tags/$tag"
@@ -339,14 +354,14 @@ jobs:
 
   openssl-libraries:
     name: rind-openssl libraries
-    needs: release
-    if: needs.release.outputs.openssl != ''
+    needs: openssl
+    if: needs.openssl.outputs.tag != ''
     permissions:
       contents: read
     uses: ./.github/workflows/openssl-libraries.yml
     with:
       # The tag's commit, which a branch of the same name cannot shadow.
-      ref: ${{ needs.release.outputs.openssl-commit }}
+      ref: ${{ needs.openssl.outputs.commit }}
 
   # Attests and attaches the libraries the job above built, tested, and
   # rebuilt bit for bit, with their SHA-256 sums, to the release release-plz
@@ -354,7 +369,7 @@ jobs:
   # a complete release; a rerun after a partial one replaces what it holds.
   openssl-release:
     name: rind-openssl release
-    needs: [release, openssl-libraries]
+    needs: [openssl, openssl-libraries]
     runs-on: ubuntu-latest
     environment: publish
     permissions:
@@ -395,8 +410,8 @@ jobs:
       # run's commit, so the provenance names the tag after the run's own ref.
       - name: Describe the build
         env:
-          COMMIT: ${{ needs.release.outputs.openssl-commit }}
-          REF: refs/tags/${{ needs.release.outputs.openssl }}
+          COMMIT: ${{ needs.openssl.outputs.commit }}
+          REF: refs/tags/${{ needs.openssl.outputs.tag }}
         run: source/sh/provenance.sh "$COMMIT" "$REF" >"$RUNNER_TEMP/provenance.json"
 
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
@@ -408,7 +423,7 @@ jobs:
       - name: Attach the libraries
         env:
           GH_TOKEN: ${{ steps.generate-token.outputs.token }}
-          TAG: ${{ needs.release.outputs.openssl }}
+          TAG: ${{ needs.openssl.outputs.tag }}
         run: |
           gh release upload "$TAG" libraries/rind_openssl-* --clobber --repo "$GITHUB_REPOSITORY"
           gh release upload "$TAG" SHA256SUMS --clobber --repo "$GITHUB_REPOSITORY"

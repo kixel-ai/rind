@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 # Load a built rind-openssl LIBRARY into the `openssl` on PATH through the
-# README's configuration, and check its classical algorithms against
-# OpenSSL's default provider, which every OpenSSL 3 has: an Ed25519
-# signature made by one verifies under the other, and an X25519 exchange
-# between a key of each agrees. rind makes its keys with `-propquery
-# provider=rind`, which fails rather than fall back to the default provider;
-# signing and exchange take the configuration's preference for rind, as a
-# deployment does (a mandatory query there would also bar the default
-# provider's file loader). The crate's provider and pq tests check which
-# provider ran each operation, ML-KEM and ML-DSA included. The release runs
-# this on each library before attaching it, against the OpenSSL its runner's
-# system ships.
+# README's configuration, and check each algorithm rind registers against
+# OpenSSL's default provider: an Ed25519 or ML-DSA signature made by one
+# verifies under the other, an ML-KEM secret one encapsulates the other
+# decapsulates, and an X25519 exchange between a key of each agrees. rind
+# makes its keys with `-propquery provider=rind`, which fails rather than
+# fall back to the default provider; signing and exchange take the
+# configuration's preference for rind, as a deployment does (a mandatory
+# query there would also bar the default provider's file loader). The
+# crate's provider and pq tests check which provider ran each operation. The
+# release runs this on each library before attaching it, against the OpenSSL
+# its runner's system ships.
 #
 # Usage: sh/openssl-smoke.sh LIBRARY
 set -euo pipefail
@@ -39,18 +39,47 @@ openssl version
 rind list -providers | tee "$work/providers"
 grep -qE '^ +rind$' "$work/providers" || { echo "error: OpenSSL did not load rind" >&2; exit 1; }
 
+# OpenSSL's default provider has ML-DSA and ML-KEM from 3.5, so against an
+# older one only the classical algorithms are checked, saying so.
+signatures=(ED25519)
+pq=
+if default list -kem-algorithms | grep -q ML-KEM-768; then
+    signatures+=(ML-DSA-65)
+    pq=1
+else
+    echo "rind-openssl: $(openssl version) has no ML-KEM or ML-DSA of its own to check rind's against"
+fi
+
 head -c 1000 /dev/urandom >"$work/message"
-for maker in rind default; do
-    for checker in rind default; do
-        query=()
-        [[ "$maker" == rind ]] && query=(-propquery provider=rind)
-        "$maker" genpkey -algorithm ED25519 ${query[@]+"${query[@]}"} -out "$work/ed.pem"
-        "$maker" pkeyutl -sign -rawin -inkey "$work/ed.pem" -in "$work/message" -out "$work/sig"
-        "$checker" pkey -in "$work/ed.pem" -pubout -out "$work/ed.pub"
-        "$checker" pkeyutl -verify -rawin -pubin -inkey "$work/ed.pub" \
-            -in "$work/message" -sigfile "$work/sig"
+for algorithm in "${signatures[@]}"; do
+    for maker in rind default; do
+        for checker in rind default; do
+            query=()
+            [[ "$maker" == rind ]] && query=(-propquery provider=rind)
+            "$maker" genpkey -algorithm "$algorithm" ${query[@]+"${query[@]}"} -out "$work/key.pem"
+            "$maker" pkeyutl -sign -rawin -inkey "$work/key.pem" -in "$work/message" -out "$work/sig"
+            "$checker" pkey -in "$work/key.pem" -pubout -out "$work/key.pub"
+            "$checker" pkeyutl -verify -rawin -pubin -inkey "$work/key.pub" \
+                -in "$work/message" -sigfile "$work/sig"
+        done
     done
 done
+
+# A secret one encapsulates to the other's key decapsulates to the same.
+if [[ -n "$pq" ]]; then
+    for maker in rind default; do
+        for checker in rind default; do
+            query=()
+            [[ "$maker" == rind ]] && query=(-propquery provider=rind)
+            "$maker" genpkey -algorithm ML-KEM-768 ${query[@]+"${query[@]}"} -out "$work/kem.pem"
+            "$checker" pkey -in "$work/kem.pem" -pubout -out "$work/kem.pub"
+            "$checker" pkeyutl -encap -pubin -inkey "$work/kem.pub" -out "$work/ct" -secret "$work/sent"
+            "$maker" pkeyutl -decap -inkey "$work/kem.pem" -in "$work/ct" -secret "$work/received"
+            cmp "$work/sent" "$work/received"
+            [[ $(wc -c <"$work/sent") -eq 32 ]]
+        done
+    done
+fi
 
 rind genpkey -algorithm X25519 -propquery provider=rind -out "$work/a.pem"
 default genpkey -algorithm X25519 -out "$work/b.pem"

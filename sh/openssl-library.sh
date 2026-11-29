@@ -30,7 +30,8 @@ library="$out/rind_openssl-$target.$ext"
 cp "target/$target/release/$file" "$library"
 
 if [[ "$ext" == so ]]; then
-    newest=$(objdump -T "$library" | grep -oE 'GLIBC_[0-9.]+' | sed 's/GLIBC_//' | sort -uV | tail -n 1)
+    newest=$(objdump -T "$library" | { grep -oE 'GLIBC_[0-9.]+' || true; } | sed 's/GLIBC_//' | sort -uV | tail -n 1)
+    [[ -n "$newest" ]] || { echo "error: objdump lists no glibc symbol version in $library" >&2; exit 1; }
     if [[ "$(printf '%s\n' "$newest" 2.17 | sort -V | tail -n 1)" != 2.17 ]]; then
         echo "error: $library needs glibc $newest, past the 2.17 floor" >&2
         exit 1
