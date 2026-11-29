@@ -8,9 +8,7 @@ import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart';
 import 'package:cryptography/dart.dart';
-import 'package:rind/ecdsa.dart' as ecdsa;
 import 'package:rind/rind.dart' as rind;
-import 'package:rind/rsa.dart' as rsa;
 import 'package:rind_cryptography/rind_cryptography.dart';
 import 'package:test/test.dart';
 
@@ -867,16 +865,16 @@ void main() {
   group('ECDSA', () {
     final curves = {
       _rind.ecdsaP256(_rind.sha256()): (
-        ecdsa.SigningAlgorithm.p256Sha256Fixed,
-        ecdsa.VerificationAlgorithm.p256Sha256Fixed,
+        rind.EcdsaSigningAlgorithm.p256Sha256Fixed,
+        rind.VerificationAlgorithm.ecdsaP256Sha256Fixed,
       ),
       _rind.ecdsaP384(_rind.sha384()): (
-        ecdsa.SigningAlgorithm.p384Sha384Fixed,
-        ecdsa.VerificationAlgorithm.p384Sha384Fixed,
+        rind.EcdsaSigningAlgorithm.p384Sha384Fixed,
+        rind.VerificationAlgorithm.ecdsaP384Sha384Fixed,
       ),
       _rind.ecdsaP521(_rind.sha512()): (
-        ecdsa.SigningAlgorithm.p521Sha512Fixed,
-        ecdsa.VerificationAlgorithm.p521Sha512Fixed,
+        rind.EcdsaSigningAlgorithm.p521Sha512Fixed,
+        rind.VerificationAlgorithm.ecdsaP521Sha512Fixed,
       ),
     };
 
@@ -889,7 +887,7 @@ void main() {
         final message = _bytes(100);
 
         final signature = await algorithm.sign(message, keyPair: pair);
-        ecdsa.PublicKey(
+        rind.PublicKey(
           verification,
           point,
         ).verify(message, Uint8List.fromList(signature.bytes));
@@ -900,10 +898,10 @@ void main() {
         );
 
         // The package's own PKCS#8 and SPKI encodings, which rind reads.
-        final rindPair = ecdsa.KeyPair.fromPkcs8(signing, data.toDer());
+        final rindPair = rind.EcdsaKeyPair.fromPkcs8(signing, data.toDer());
         expect(rindPair.publicKey.bytes, point);
         expect(
-          ecdsa.PublicKey.fromSpki(verification, data.publicKey.toDer()).bytes,
+          rind.PublicKey.fromSpki(verification, data.publicKey.toDer()).bytes,
           point,
         );
         final rindSignature = Signature(
@@ -954,17 +952,18 @@ void main() {
       // signature at all means they round-tripped.
       final message = _bytes(100);
       for (final (hash, verification) in [
-        (_rind.sha256(), rsa.VerificationAlgorithm.pkcs1Sha256),
-        (_rind.sha384(), rsa.VerificationAlgorithm.pkcs1Sha384),
-        (_rind.sha512(), rsa.VerificationAlgorithm.pkcs1Sha512),
+        (_rind.sha256(), rind.VerificationAlgorithm.rsaPkcs1Sha256),
+        (_rind.sha384(), rind.VerificationAlgorithm.rsaPkcs1Sha384),
+        (_rind.sha512(), rind.VerificationAlgorithm.rsaPkcs1Sha512),
       ]) {
         final pkcs1 = _rind.rsaSsaPkcs1v15(hash);
         final signature = await pkcs1.sign(message, keyPair: data);
         expect(signature.publicKey, data.publicKey);
-        rsa.PublicKey.fromComponents(
+        rind.PublicKey.fromComponents(
+          verification,
           n: Uint8List.fromList(data.n),
           e: Uint8List.fromList(data.e),
-        ).verify(verification, message, Uint8List.fromList(signature.bytes));
+        ).verify(message, Uint8List.fromList(signature.bytes));
         expect(await pkcs1.verify(message, signature: signature), isTrue);
         expect(
           await pkcs1.verify([...message, 0], signature: signature),
@@ -976,9 +975,9 @@ void main() {
     test('PSS signs and verifies with its salt length', () async {
       final message = _bytes(100);
       for (final (hash, verification) in [
-        (_rind.sha256(), rsa.PssVerificationAlgorithm.sha256),
-        (_rind.sha384(), rsa.PssVerificationAlgorithm.sha384),
-        (_rind.sha512(), rsa.PssVerificationAlgorithm.sha512),
+        (_rind.sha256(), rind.RsaVerificationAlgorithm.pssSha256),
+        (_rind.sha384(), rind.RsaVerificationAlgorithm.pssSha384),
+        (_rind.sha512(), rind.RsaVerificationAlgorithm.pssSha512),
       ]) {
         for (final salt in [0, 16, hash.hashLengthInBytes]) {
           final pss = _rind.rsaPss(hash, nonceLengthInBytes: salt);
@@ -988,14 +987,11 @@ void main() {
             await pss.verify([...message, 0], signature: signature),
             isFalse,
           );
-          rsa.PublicKey.fromComponents(
+          rind.PublicKey.fromComponents(
+            verification(salt),
             n: Uint8List.fromList(data.n),
             e: Uint8List.fromList(data.e),
-          ).verify(
-            verification(salt),
-            message,
-            Uint8List.fromList(signature.bytes),
-          );
+          ).verify(message, Uint8List.fromList(signature.bytes));
 
           // Another salt length refuses it, as WebCrypto's does.
           final other = _rind.rsaPss(hash, nonceLengthInBytes: salt + 1);

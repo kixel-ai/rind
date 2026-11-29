@@ -1282,9 +1282,8 @@ given FIPS 202's round constants and nothing of the CPU. Each round is
 
 ML-KEM's polynomial arithmetic, against FIPS 203 as SymCrypt's Lean spec
 (`Rind/SymCrypt/MlKem.lean`, MIT) states it, and of rind's Rust the coding
-below it and, on aarch64, the matrix sampling and ML-KEM-768's K-PKE
-decryption and encryption; key generation, the encapsulation-key checks, and
-the Fujisaki-Okamoto transform have
+below it and, on aarch64, the matrix sampling and ML-KEM-768's K-PKE and its
+key encapsulation; x86_64's construction has
 [its quest](/quest/m4/verified/mlkem-construction.md):
 
 - `NTT_get`, `NTTInv_get` (`Rind/MlKem.lean`): Algorithms 9 and 10 compute
@@ -1383,22 +1382,44 @@ first 256 12-bit candidates below `q`. `sampleNTT_eq` (`Rind/MlKemSample.lean`)
 shows, with no Rust, that those are `SampleNTT`'s, through the spec's
 incremental sponge.
 
+`kpke_keygen_fips` (`Rind/Aarch64/MlKemKeygen.lean`): on aarch64,
+`DecapKey::kpke_keygen` is FIPS 203's `K-PKE.KeyGen` (Algorithm 13) for
+ML-KEM-768, and the encapsulation key it returns holds its bytes, their hash,
+and the decoded form `kpke_encrypt_fips` takes (`EkHolds`), on the routines'
+and SHA-3's axioms and s2n-bignum's rejection sampling's, given `Halts` for
+the matrix's nine inputs. `mul_add_spec` and `transpose_spec` state
+`Coeffs::mul_add` and `Coeffs::transpose`, and `keygen_eq` unrolls the spec's
+loops to the same terms.
+
+`Rind/Aarch64/MlKemKem.lean` composes them to FIPS 203's internal functions
+for ML-KEM-768 on aarch64, where rind's arithmetic runs:
+`encaps_rind_fips` and `decaps_rind_fips` state `EncapKey::encaps_rind` as
+`ML-KEM.Encaps_internal` (Algorithm 17) and `DecapKey::decaps_rind` as
+`ML-KEM.Decaps_internal` (Algorithm 18), the latter over the constant-time
+compare's axioms in `Rind/Aarch64/CtEqual.lean` and `ct_copy_spec`; and the
+entry points each `Params` method calls reach them: `keygen_mitigated_fips`
+(`ML-KEM.KeyGen_internal`, Algorithm 16, from the seed `d ‖ z`),
+`decaps_mitigated_fips`, for a key that holds its decoded form, as every key
+rind makes on aarch64 does, and, on CPUs without the SHA-3 instructions, where
+pyca/verified-garbage's encapsulation does not run (`NoVgEncaps`),
+`encaps_mitigated_fips` and `parse_mitigated_fips`, which accepts a key
+exactly when FIPS 203's encapsulation key check (`Encaps.KeyCheck`, section
+7.2) does. Each that samples a matrix assumes `Halts` for its inputs.
+
 `Rind/MlKemCoding.lean` states what they need of the spec, with no Rust:
 `ByteEncode_bit`, `ByteDecode_get`, and `SamplePolyCBD_get` give each bit or
 coefficient of FIPS 203's `ByteEncode`, `ByteDecode`, and `SamplePolyCBD`,
 which the spec writes as loops, and `Compress_val` and `Decompress_val` give
 `Compress` and `Decompress`, which it writes as rounded rationals, as
-quotients of naturals. K-PKE's decryption and encryption call them; its key
-generation, the Fujisaki-Okamoto transform, and x86_64's encodings are the
+quotients of naturals. K-PKE calls them; x86_64's encodings are the
 quest's.
 
 Ed25519 on x86_64 and aarch64, from the signature API's `ed25519::KeyPair`
 and `ed25519::PublicKey` to s2n-bignum's routines and the SHA-512 proof above, in
 `Rind/X86_64/Ed25519.lean`, which `admin/prove` also writes for aarch64, and
-for x86_64's verification in `Rind/X86_64/Ed25519Verify.lean`. Both targets'
-verification checks a multiple of RFC 8032's equation with half-size scalars;
-aarch64's is [not proven yet](/quest/m4/verified/ed25519-half-scalar.md), so
-the last two theorems below are x86_64's only. On
+for verification in each target's `Rind/<Arch>/Ed25519Verify.lean`, since
+aarch64's recomputes R with s2n-bignum's `edwards25519_scalarmuldouble` while
+x86_64's checks a multiple of RFC 8032's equation with half-size scalars. On
 x86_64 these assume `NoCurveIfma`, that the CPU lacks AVX-512 IFMA:
 
 - `ed25519_generate`: the key pair's seed is the 32 drawn bytes, and a failed
@@ -1410,14 +1431,14 @@ x86_64 these assume `NoCurveIfma`, that the CPU lacks AVX-512 IFMA:
   of the message under the seed;
 - `ed25519_key_pair_public_key`: the public key's bytes are RFC 8032's public
   key of the seed;
-- `ed25519_public_key_new` (x86_64): a public key is refused unless it is 32
-  bytes, refused if its low 255 bits are one of libsodium's seven small-order
+- `ed25519_public_key_new`: a public key is refused unless it is 32 bytes,
+  refused if its low 255 bits are one of libsodium's seven small-order
   y-coordinates, refused unless it encodes a point of the group, and
   otherwise its `verify` accepts exactly the signatures `ed25519Verifies`
   accepts with that point: 64 bytes, S below L, and R the encoding of SB - kA,
   for k the hash reduced mod L, rind's cofactorless check;
-- `ed25519_key_pair_verify` (x86_64): a key pair's public key verifies the
-  same way, with its point the base point times its secret scalar.
+- `ed25519_key_pair_verify`: a key pair's public key verifies the same way,
+  with its point the base point times its secret scalar.
 
 The spec, in `Rind/Ed25519.lean`, is RFC 8032 over HOL Light's
 `edwards25519_group`, whose multiplication and power transliterate HOL Light's
@@ -1426,7 +1447,8 @@ The spec, in `Rind/Ed25519.lean`, is RFC 8032 over HOL Light's
 addition and multiples of the twisted Edwards group in `Rind/Edwards.lean`,
 with no axiom. Each theorem
 assumes `Runs` and `RunsSha512`, and each with a message bounds it at
-2^64 - 64 bytes. The two that verify also assume `MsmS2n`, that the CPU runs
+2^64 - 64 bytes. The two that verify also assume, on aarch64, `RunsDouble`,
+which holds on every aarch64 CPU, and on x86_64 `MsmS2n`, that the CPU runs
 the multi-scalar multiplication over s2n-bignum's point routines (it has BMI2
 and ADX, or lacks AVX2) rather than the AVX2 port, which
 `quest/m4/verified/ed25519-avx2-verify.md` plans to prove. `Rind/X86_64/Ed25519Msm.lean`
@@ -1440,11 +1462,10 @@ the group's orders: every point times 8L, and the base point times L, is the
 identity. From them its `half_size_iff` proves
 that the half-size check accepts exactly what `ed25519Verifies` does, and
 `Rind/X86_64/HalfSize.lean` proves that `mid::half_size::split` returns
-`u ≡ v k (mod 8L)` with `v` odd and below 2^128. `ed25519_key_pair_verify`
-takes the base point's multiples to be points of the group from
-`Rind/Ed25519Group.lean`'s `edOnCurve_pow`. The `ed25519` module calls no
-function pointer, so these theorems are about its translation, with no hand
-model.
+`u ≡ v k (mod 8L)` with `v` odd and below 2^128. Both targets'
+`ed25519_key_pair_verify` take the base point's multiples to be points of the
+group from `Rind/Ed25519Group.lean`'s `edOnCurve_pow`. The `ed25519` module calls no function pointer, so these theorems are
+about its translation, with no hand model.
 
 Ed25519 on armv7, from the same API to curve25519-dalek's serial 32-bit
 backend, in the same six theorems, in `Rind/Armv7/Ed25519.lean`, which
@@ -1562,7 +1583,7 @@ On x86_64, `Rind/X86_64/AesModesApi.lean` proves the same over
 `hw_cbc_encrypt_spec`, and `hw_cbc_decrypt_spec` restate HOL Light theorems
 of aws-lc's `aes_hw_ctr32_encrypt_blocks` and `aes_hw_cbc_encrypt` that are
 pending: `hol-light/x86_64/aes_hw_cbc_encrypt.ml` proves CBC encryption and
-most of decryption, and CTR has no proof yet. Until they are, those theorems are not in
+decryption, and CTR has no proof yet. Until both are, those theorems are not in
 `Rind/X86_64/Axioms.lean` and earn no ✓, which [the AES modes
 quest](/quest/m4/verified/aes-modes.md) owns.
 
@@ -2033,26 +2054,20 @@ statics are built wholly by quoted code.
 `admin/prove` translates the portable backend too, under `--cfg
 rind_portable`, the cfg CI's portable jobs build with, on x86_64, into
 `Rind/Portable/`: the hash, HMAC, KDF, and header-protection paths, down to
-the SHA-2 block functions, and the Keccak-f above, alone. None of that Rust
-picks by CPU, and Aeneas's `usize` is either width, so the theorems hold on
-every target the backend builds for, but the two SHA-2 bodies 32-bit
-microcontrollers run instead, which
+the SHA-2 block functions, RSA verification, down to `low::generic`'s word
+routines and Montgomery products, and the Keccak-f above, alone. None of
+that Rust picks by CPU, and Aeneas's `usize` is either width, so the
+theorems hold on every target the backend builds for, but RSA's on 32-bit
+limbs, which most 32-bit targets run and the translation, on x86_64, leaves
+out, and the two SHA-2 bodies 32-bit microcontrollers run instead, which
 [the next section](#32-bit-microcontrollers) proves. The
 x86_64 proofs of SHA-256's padding, the SHA-512 family, HMAC's keyed states,
-the digest, HMAC, HKDF, and PBKDF2 APIs, and ChaCha20 header protection are
-written for it with the target renamed, as for aarch64, over what differs.
-
-RSA verification has no proof here for now. Its Montgomery products' row
-`mul_add` issues four products a block before their carry chain, which
-measured portable RSA at 0.78 to 0.93 of aws-lc's C time against 0.85 to 0.97
-for the one-limb loop, and `Mont.lean`'s `mul_add_spec` covers only that
-loop. So `Mont.lean`, `Bignum.lean`, and `RsaMont.lean`, below, are parked in
-`proofs/parked/Rind/Portable/`, outside the `Rind` library's glob, which no
-build reads, and `admin/prove` no longer writes the x86_64 RSA verification
-proofs to `Rind/Portable/` (they lost the sections marked as x86_64's alone
-and gained the lines marked as the portable backend's).
-[Its quest](/quest/m4/verified/rsa-verify-portable-four-product.md) reproves
-`mul_add` over the blocks and brings them back:
+the digest, HMAC, HKDF, and PBKDF2 APIs, ChaCha20 header protection, and
+RSA verification are written for it with the target renamed, as for
+aarch64, over what differs. RSA's lose the sections marked as x86_64's
+alone, its AVX-512 IFMA public operation and pyca/verified-garbage's
+`R² mod n`, which this backend never runs, and gain the lines marked as the
+portable backend's in their place:
 
 - `Rind/Portable/Sha256Compress.lean` and `Rind/Portable/Sha512Compress.lean`:
   SHA-256's and SHA-512's block functions, `low::generic::sha256` and
@@ -2071,16 +2086,16 @@ and gained the lines marked as the portable backend's).
   constant-time compares behind `hmac::verify` and `pbkdf2::Secret::verify`,
   Rust here, read through raw pointers and `black_box`, so modelled by hand
   and proven, where x86_64 and aarch64 take HOL Light's theorems as axioms.
-- `parked/Rind/Portable/Mont.lean`, parked: `low::generic::mont`'s routines on 64-bit
+- `Rind/Portable/Mont.lean`: `low::generic::mont`'s routines on 64-bit
   limbs, each against `Nat` arithmetic: CIOS's interleaved loop, the
   schoolbook passes and Karatsuba's split of products and squares, with
   their scratch bounds as recursive functions checked at 128 limbs, and
   `redc`'s reduction with its final conditional subtraction.
-- `parked/Rind/Portable/RsaMont.lean`, parked: `mont_mul` and `mont_sqr` return
+- `Rind/Portable/RsaMont.lean`: `mont_mul` and `mont_sqr` return
   `MontResult` at every width to 128 words, so `mont_products` discharges
   the `MontProducts` hypothesis RSA's theorems take, and `Runs`, the entry
   checks, in place of x86_64's CPU checks.
-- `parked/Rind/Portable/Bignum.lean`, parked: `low::generic::bignum`'s comparison, bit
+- `Rind/Portable/Bignum.lean`: `low::generic::bignum`'s comparison, bit
   length, and `-n⁻¹ mod 2^64` by Newton's iteration, proven in the shapes of
   x86_64's s2n-bignum axioms.
 
@@ -2106,8 +2121,8 @@ these quests prove its code, whose proofs then run on this translation:
 - P-256, P-384, and P-521: [armv7's NIST curves](/quest/m5/verified-armv7/nist-curves.md),
   whose point arithmetic `low/generic/limb64.rs` builds again over
   fiat-crypto's 64-bit field and scalar arithmetic;
-- RSA: [verification over the four-product `mul_add`](/quest/m4/verified/rsa-verify-portable-four-product.md),
-  [signing](/quest/m4/verified/rsa-sign.md), over the same products, and
+- RSA: [signing](/quest/m4/verified/rsa-sign.md), over the products
+  verification's proof runs on here, and
   [verification on 32-bit limbs](/quest/m5/verified/rsa-portable-limb32.md);
 - SHA-1: `low::generic::sha1`, the block function `Sha1Blocks` stands for
   here, in [SHA-1's quest](/quest/m5/verified/sha1.md);
@@ -2306,7 +2321,9 @@ beyond Lean's own.
   `Rind/Aarch64/MlKemEncrypt.lean`: its encryption; `Rind/MlKemSample.lean`:
   FIPS 203's `SampleNTT` as SHAKE128's first 256 candidates below `q`;
   `Rind/Aarch64/MlKemSample.lean`: rind's matrix sampling and ML-KEM-768's
-  `Decoded::new`.
+  `Decoded::new`; `Rind/Aarch64/MlKemKeygen.lean`: its K-PKE key generation;
+  `Rind/Aarch64/MlKemKem.lean`: its key encapsulation, as FIPS 203's internal
+  functions.
 - `Rind/<Arch>/ShaBlocks.lean`: SHA-1 and SHA-256's block functions on each
   target, SHA-1's padded last blocks, and SHA-256's padded last blocks and
   finish; `Rind/Aarch64/Sha256Hw.lean`, the axiom for aarch64's routine with
@@ -2318,15 +2335,11 @@ beyond Lean's own.
   `Rind/S2nChaCha20Poly1305.lean`, rind's HOL Light ChaCha20-Poly1305 spec,
   transliterated, and its proof that it is `Rind/Spec.lean`'s.
 - `admin/prove` copies the other `Rind/X86_64/` models and proofs to
-  `Rind/Aarch64/` with the target renamed, and the hash, KDF, and
-  header-protection ones to `Rind/Portable/`.
-- `Rind/Portable/{TypesExternal,FunsExternal,Compare,Sha256Compress,Sha512Compress,Sha512Entry,ShaBlocks,CtEqual}.lean`:
+  `Rind/Aarch64/` with the target renamed, and the hash, KDF,
+  header-protection, and RSA verification ones to `Rind/Portable/`.
+- `Rind/Portable/{TypesExternal,FunsExternal,Compare,Sha256Compress,Sha512Compress,Sha512Entry,ShaBlocks,CtEqual,Mont,RsaMont,Bignum}.lean`:
   the portable backend's opaque items, its compares' hand model, and its own
   proofs, which [the portable backend](#the-portable-backend) describes.
-- `parked/Rind/Portable/{Mont,RsaMont,Bignum}.lean`: the portable backend's
-  RSA verification proofs, which no build reads until
-  [their quest](/quest/m4/verified/rsa-verify-portable-four-product.md)
-  reproves them.
 - `admin/prove` copies the portable backend's hash, HMAC, and
   header-protection files to `Rind/Mcu/` with the namespace renamed.
   `Rind/Mcu/{TypesExternal,FunsExternal,Sha256IramModel,Sha256Iram,Sha512Rolled,Sha512Entry,ShaBlocks,HashAxioms,Axioms}.lean`:

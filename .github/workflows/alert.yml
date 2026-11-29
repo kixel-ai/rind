@@ -20,14 +20,12 @@ on:
       - build
       - dart-libraries
       - ESP32-S3 SHA-256 layout
-      - ESP32-S3 SHA-512 layout
       - Dart release
       - Check
       - coverage
       - ctgrind
       - fuzz
       - miri
-      - mutants
       - prove
       - python
       - quality lints
@@ -38,7 +36,6 @@ on:
       - Release
       - timing
       - x86-cpu
-      - xtensa
     types:
       - completed
 

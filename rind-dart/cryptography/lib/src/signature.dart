@@ -2,10 +2,11 @@
 
 part of 'cryptography.dart';
 
-/// Whether [verify] returns, so that only a bad signature returns false.
-bool _verifies(void Function() verify) {
+/// Whether [signature] verifies [message] under [key], so that only a bad
+/// signature returns false.
+bool _verifies(rind.PublicKey key, List<int> message, List<int> signature) {
   try {
-    verify();
+    key.verify(_bytes(message), _bytes(signature));
     return true;
   } on rind.RindException catch (e) {
     if (e.error == rind.RindError.badSignature) return false;
@@ -29,11 +30,11 @@ final class _Ed25519 extends Ed25519 {
     );
   }
 
-  static ed25519.KeyPair _key(List<int> seed) {
+  static rind.Ed25519KeyPair _key(List<int> seed) {
     if (seed.length != 32) {
       throw ArgumentError.value(seed.length, 'seed', 'Must be 32 bytes');
     }
-    return ed25519.KeyPair.fromSeed(_bytes(seed));
+    return rind.Ed25519KeyPair.fromSeed(_bytes(seed));
   }
 
   @override
@@ -71,18 +72,19 @@ final class _Ed25519 extends Ed25519 {
     }
     KeyPairType.ed25519.checkPublicKeyBytesFormat(publicKey.bytes);
     Ed25519.checkSignatureLength(signature.bytes.length);
-    final ed25519.PublicKey key;
+    final rind.PublicKey key;
     try {
-      key = ed25519.PublicKey(_bytes(publicKey.bytes));
+      key = rind.PublicKey(
+        rind.VerificationAlgorithm.ed25519,
+        _bytes(publicKey.bytes),
+      );
     } on rind.RindException catch (e) {
       // The Dart implementation, too, verifies nothing under a public key
       // that is no point, rather than throwing.
       if (e.error == rind.RindError.keyRejected) return false;
       rethrow;
     }
-    return _verifies(
-      () => key.verify(_bytes(message), _bytes(signature.bytes)),
-    );
+    return _verifies(key, message, signature.bytes);
   }
 }
 
@@ -103,7 +105,7 @@ final class _Ecdsa extends Ecdsa {
 
   @override
   Future<EcKeyPair> newKeyPair() async {
-    final key = ecdsa.KeyPair.generate(_curve.signing);
+    final key = rind.EcdsaKeyPair.generate(_curve.signing);
     return _curve.pair(key.toScalar(), key.publicKey.bytes);
   }
 
@@ -118,7 +120,7 @@ final class _Ecdsa extends Ecdsa {
     final key = _keyArgument(
       'keyPair',
       data,
-      () => ecdsa.KeyPair.fromScalarAndPublicKey(
+      () => rind.EcdsaKeyPair.fromScalarAndPublicKey(
         _curve.signing,
         parts.d,
         parts.point,
@@ -141,10 +143,8 @@ final class _Ecdsa extends Ecdsa {
     final key = _keyArgument(
       'signature.publicKey',
       publicKey,
-      () => ecdsa.PublicKey(_curve.verification, point),
+      () => rind.PublicKey(_curve.verification, point),
     );
-    return _verifies(
-      () => key.verify(_bytes(message), _bytes(signature.bytes)),
-    );
+    return _verifies(key, message, signature.bytes);
   }
 }
