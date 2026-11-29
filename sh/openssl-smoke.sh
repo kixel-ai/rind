@@ -4,8 +4,8 @@
 # OpenSSL's default provider: an Ed25519 or ML-DSA signature made by one
 # verifies under the other, an ML-KEM secret one encapsulates the other
 # decapsulates, and an X25519 exchange between a key of each agrees. rind
-# makes its keys with `-propquery provider=rind`, which fails rather than
-# fall back to the default provider; signing and exchange take the
+# makes its keys but ML-KEM's with `-propquery provider=rind`, which fails
+# rather than fall back to the default provider; signing and exchange take the
 # configuration's preference for rind, as a deployment does (a mandatory
 # query there would also bar the default provider's file loader). The
 # crate's provider and pq tests check which provider ran each operation. The
@@ -65,13 +65,15 @@ for algorithm in "${signatures[@]}"; do
     done
 done
 
-# A secret one encapsulates to the other's key decapsulates to the same.
+# A secret one encapsulates to the other's key decapsulates to the same. The
+# key takes the configuration's preference for rind: writing it out hands it
+# to the default provider, whose import from OpenSSL 3.5 checks it with an
+# encapsulation that draws on the default provider's random generator, which
+# a mandatory query would bar.
 if [[ -n "$pq" ]]; then
     for maker in rind default; do
         for checker in rind default; do
-            query=()
-            [[ "$maker" == rind ]] && query=(-propquery provider=rind)
-            "$maker" genpkey -algorithm ML-KEM-768 ${query[@]+"${query[@]}"} -out "$work/kem.pem"
+            "$maker" genpkey -algorithm ML-KEM-768 -out "$work/kem.pem"
             "$checker" pkey -in "$work/kem.pem" -pubout -out "$work/kem.pub"
             "$checker" pkeyutl -encap -pubin -inkey "$work/kem.pub" -out "$work/ct" -secret "$work/sent"
             "$maker" pkeyutl -decap -inkey "$work/kem.pem" -in "$work/ct" -secret "$work/received"
