@@ -6,11 +6,11 @@
 
 ## Plan
 
-- **Private-key loading (`mid/rsa_priv.rs` and `low/posint.rs`)**:
-  - `exponents_agree` calls `PosInt::reduce_even` four times (`rind/src/low/posint.rs`), which reduces bit by bit via `bignum_modadd` doubling (over 8,000 calls for RSA-8192).
-  - Replace `reduce_even` with a constant-time word-step reduction (e.g., constant-time Barrett or Knuth word division) plus a direct constant-time check for `dp * e == 1 (mod p - 1)` when `e <= 2^33`.
-  - Removing the bit-by-bit `bignum_modadd` loop also retires the inlined-`bignum_modadd` `prove-bytes` exception noted in `ALGORITHMS.md`.
-  - Prove the replacement inside `proofs/Rind/X86_64/RsaPrivKey.lean` via Aeneas, and verify constant time with `ctgrind` and `admin/ct-binsec`.
+- **Private-key loading (`mid/rsa_priv.rs`, `mid/rsa_priv/generate.rs`, and `low/posint.rs`)**:
+  - `PosInt::reduce_even` (`rind/src/low/posint.rs`) reduces bit by bit via `bignum_modadd` doubling (over 8,000 calls for RSA-8192). It is called four times in `exponents_agree` (`mid/rsa_priv.rs:371-381`), at `mid/rsa_priv.rs:452-453`, and in key generation at `mid/rsa_priv/generate.rs:212`.
+  - Replace `PosInt::reduce_even` across all of its callers with a constant-time word-step reduction (e.g., constant-time Barrett or Knuth word division), plus a direct constant-time check for `dp * e == 1 (mod p - 1)` when `e <= 2^33`.
+  - Removing `reduce_even`'s bit-by-bit `bignum_modadd` loop across every caller retires the inlined-`bignum_modadd` `prove-bytes` exception noted in `ALGORITHMS.md`.
+  - Prove the replacement inside `proofs/Rind/X86_64/RsaPrivKey.lean` via Aeneas (keeping any key-generation proofs green too), and verify constant time with `ctgrind` and `admin/ct-binsec`.
 - **One-shot public-key verification glue (`mid/rsa_pub.rs`)**:
   - On AVX-512 IFMA, `RsaPublicKey::new` and one-shot verification round-trip `PosInt <-> bytes <-> pre` twice and compute `n0` even when `vg_rsa_public_precomputed_checked_ifma` does not use it.
   - Eliminate the redundant conversions and unused precomputation on the IFMA path, keeping `RsaDispatch.lean` and `RsaPublic.lean` proven in the same PR.

@@ -2,13 +2,13 @@
 
 ## Goal
 
-HMAC-SHA384, HMAC-SHA512, HKDF-SHA384, and HKDF-SHA512 (and SHA-384 where reported) carry the `✓` in `benchmarks/verified.toml`, `BENCHMARKS.md`, and `proofs/README.md` on every x86_64, aarch64, and portable tier where `RunsSha512` is proven, closing the TLS 1.3 `TLS_AES_256_GCM_SHA384` reporting gap.
+HMAC-SHA384, HMAC-SHA512, HKDF-SHA384, and HKDF-SHA512 have report rows in `admin/bench-report` and carry the `✓` in `benchmarks/verified.toml`, `BENCHMARKS.md`, and `proofs/README.md` on every x86_64, aarch64, and portable tier where `RunsSha512` is proven.
 
 ## Plan
 
-- `proofs/Rind/X86_64/HmacApi.lean` and `proofs/Rind/X86_64/Hkdf.lean` (and the aarch64 proofs generated from them) already prove `HMAC_SHA384`, `HMAC_SHA512`, `HKDF_SHA384`, and `HKDF_SHA512` over `RunsSha512`, yet `benchmarks/verified.toml` currently lists only `sha512/*` beside `hmac-sha256/*` and `hkdf-sha256/*`.
+- `proofs/Rind/X86_64/HmacApi.lean` and `proofs/Rind/X86_64/Hkdf.lean` (and the aarch64 proofs generated from them) already prove `HMAC_SHA384`, `HMAC_SHA512`, `HKDF_SHA384`, and `HKDF_SHA512` over `RunsSha512`, yet `admin/bench-report`'s `OPERATIONS` currently defines HMAC and HKDF rows only for SHA-256 (`admin/bench-report:201`), and `admin/bench-report`'s validator rejects `benchmarks/verified.toml` patterns that match no report row (`admin/bench-report:1469`).
 - Confirm each top-level SHA-384/512 HMAC and HKDF theorem is pinned in `proofs/Rind/{X86_64,Aarch64,Portable}/Axioms.lean` with no unproven hypotheses.
-- Check `admin/bench-report`'s `OPERATIONS` and `verified.toml` validation rules: add the missing `[[verified]]` entries for `hmac-sha384/*`, `hmac-sha512/*`, `hkdf-sha384/*`, and `hkdf-sha512/*` (and `sha384/*` if reported), update `proofs/README.md`, and verify `admin/bench-report render --check` passes.
+- Add the SHA-384 and SHA-512 HMAC and HKDF rows to `admin/bench-report`'s `OPERATIONS` (matching the existing `hmac-sha256` and `hkdf-sha256` rows), then add the corresponding `[[verified]]` entries in `benchmarks/verified.toml` for `hmac-sha384/*`, `hmac-sha512/*`, `hkdf-sha384/*`, and `hkdf-sha512/*`, update `proofs/README.md`, and verify `admin/bench-report render --check` passes.
 
 ## Related
 
