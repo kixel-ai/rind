@@ -20,6 +20,8 @@ Measured in #223, ns per permutation, median of 5 rounds, a standalone harness l
 
 Why #884 and #851 may not cover it: #884's hybrid takes four states at once, and #851 made SHA-3 run rind's code off Apple's cores, but the sponge absorbs and squeezes one state at a time (a SHA3-256 of 16 KB runs about 120 permutations, so 0.44 µs saved each is about 52 of the 55 µs gap to aws-lc-rs), and one to three states still run one at a time on the scalar routine. Why they might: if the "before" column above already included both, it is settled; if it was taken before #851 or #884 merged, `main` may differ.
 
+Decided 2026-11-29 (maintainer, /quest-run): the threshold and scope after the check: ✅ A, a 5% bar on the A72 only (rejected: B a 10% bar, C widening to unmeasured cores after measuring each).
+
 Decision rule, measured on a Cortex-A72 at `main` and at #223's head merged with `main`, interleaved, one pinned core, a same-run aws-lc-rs baseline, `bench` run for `sha3` and `mlkem` only (`gh workflow run bench --ref <branch> -f benches='sha3 mlkem'` where a runner exists, else by hand on the Pi 4):
 
 - Take it if, on the A72, SHA3-256 of 16 KB at `main` is at least 5% slower than with `_alt2`, and no ML-KEM-768 operation or SHA3-256 of 32 B gets slower. #223's numbers are 32%, 30%, and 10 to 14%.
@@ -37,7 +39,6 @@ If taken, #223's changes land as it carries them:
 ## Waiting
 
 - steelhead99x: the A72 check, on the Raspberry Pi 4 they hold, since an agent has no A72 host. Options: (A) run the decision rule's interleaved `main` against #223-merged-with-`main` comparison and post both tables in the quest's PR; (B) lend the maintainer SSH access to the Pi 4 for the run; (C) skip the check and take #223's numbers as they stand. Recommendation: A, because #223's base is not `main` and the rule needs the `main` column; C risks landing a dispatch that #884 and #851 already made redundant. Check: the PR body holds the two tables.
-- Maintainer: confirm the 5% threshold and the A72-only scope once the check is in. Options: (A) take the rule as written, `_alt2` on Cortex-A72 only; (B) a higher bar of 10% on SHA3-256 of 16 KB, trading the 52 µs of #223's gap for less dispatch code; (C) widen to other cores without the SHA3 instructions that #223 did not measure, such as the Cortex-A53, after a measurement on each. Recommendation: A, as the Pi 4 is the one core whose lone-state gap to aws-lc-rs is measured, and every other row in #223's table is slower with `_alt2`.
 
 ## Related
 
