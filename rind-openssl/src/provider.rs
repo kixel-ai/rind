@@ -11,9 +11,8 @@ use crate::ffi::{
     CoreHandle, CoreNewError, CoreVsetError, Dispatch, INTEGER, Item, OP_KEM, OP_KEYEXCH,
     OP_KEYMGMT, OP_SIGNATURE, PROVIDER_GET_CAPABILITIES, PROVIDER_GET_PARAMS,
     PROVIDER_GET_REASON_STRINGS, PROVIDER_GETTABLE_PARAMS, PROVIDER_QUERY_OPERATION,
-    PROVIDER_TEARDOWN, Param, ProviderGetCapabilities, ProviderGetParams,
-    ProviderGetReasonStrings, ProviderGettableParams, ProviderQueryOperation, ProviderTeardown,
-    UNMODIFIED, UTF8_PTR, entry,
+    PROVIDER_TEARDOWN, Param, ProviderGetCapabilities, ProviderGetParams, ProviderGetReasonStrings,
+    ProviderGettableParams, ProviderQueryOperation, ProviderTeardown, UNMODIFIED, UTF8_PTR, entry,
 };
 use crate::params::ParamsMut;
 use crate::{ec, ecdh, ecdsa, ed25519, ml_dsa, ml_kem, x25519};

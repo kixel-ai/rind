@@ -4808,6 +4808,7 @@ dependencies = [
  "crabgrind 0.4.0",
  "openssl-sys",
  "rind",
+ "serde_json",
  "zeroize",
 ]
 

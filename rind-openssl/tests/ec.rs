@@ -5,7 +5,7 @@
 #![cfg(unix)]
 #![allow(clippy::undocumented_unsafe_blocks)]
 
-use std::ffi::{CStr, CString, c_char, c_int, c_long, c_void};
+use std::ffi::{CStr, CString, c_char, c_int, c_long};
 use std::ptr::{null, null_mut};
 
 use openssl_sys::*;
@@ -25,6 +25,7 @@ unsafe extern "C" {
     fn EVP_PKEY_CTX_set_params(ctx: *mut EVP_PKEY_CTX, params: *const OSSL_PARAM) -> c_int;
     fn EVP_PKEY_CTX_get_params(ctx: *mut EVP_PKEY_CTX, params: *mut OSSL_PARAM) -> c_int;
     fn OSSL_PARAM_construct_int(key: *const c_char, buf: *mut c_int) -> OSSL_PARAM;
+    fn OSSL_PARAM_construct_BN(key: *const c_char, buf: *mut u8, len: usize) -> OSSL_PARAM;
     fn EVP_PKEY_sign_init(ctx: *mut EVP_PKEY_CTX) -> c_int;
     fn EVP_DigestSignInit_ex(
         ctx: *mut EVP_MD_CTX,
@@ -313,7 +314,7 @@ fn ec_is_registered_only_by_the_config() {
             provider,
             "{extra:?}"
         );
-        // Ed25519 is rind's either way.
+        // Signing follows the key type's registration.
         assert_eq!(
             ctx.sign(
                 &ctx.generate("prime256v1", c"").unwrap(),
@@ -572,6 +573,163 @@ fn ecdh_agrees_with_the_default_provider() {
     assert!(ctx.derive(&p256, &p384, null()).is_err());
 }
 
+/// The Wycheproof vector file `name`.
+fn wycheproof(name: &str) -> serde_json::Value {
+    let path = format!(
+        "{}/../thirdparty/vectors/wycheproof/testvectors_v1/{name}",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap()
+}
+
+fn unhex(value: &serde_json::Value) -> Vec<u8> {
+    let text = value.as_str().unwrap();
+    (0..text.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&text[i..i + 2], 16).unwrap())
+        .collect()
+}
+
+impl Context {
+    /// Imports a key on `group` into rind, as OpenSSL moves one between
+    /// providers: `public` as a point, `private` as a big-endian bignum.
+    fn import(
+        &self,
+        group: &str,
+        public: Option<&[u8]>,
+        private: Option<&[u8]>,
+    ) -> Result<Key, String> {
+        let mut group = CString::new(group).unwrap().into_bytes_with_nul();
+        let mut public = public.map(<[u8]>::to_vec);
+        // `OSSL_PARAM_construct_BN` takes the native byte order.
+        let mut private = private.map(|be| {
+            let mut native = be.to_vec();
+            if cfg!(target_endian = "little") {
+                native.reverse();
+            }
+            native
+        });
+        unsafe {
+            let mut params = vec![OSSL_PARAM_construct_utf8_string(
+                c"group".as_ptr(),
+                group.as_mut_ptr().cast(),
+                0,
+            )];
+            if let Some(public) = public.as_mut() {
+                params.push(OSSL_PARAM_construct_octet_string(
+                    c"pub".as_ptr(),
+                    public.as_mut_ptr().cast(),
+                    public.len(),
+                ));
+            }
+            if let Some(private) = private.as_mut() {
+                params.push(OSSL_PARAM_construct_BN(
+                    c"priv".as_ptr(),
+                    private.as_mut_ptr(),
+                    private.len(),
+                ));
+            }
+            params.push(OSSL_PARAM_construct_end());
+            let selection = match private {
+                Some(_) => EVP_PKEY_KEYPAIR,
+                None => EVP_PKEY_PUBLIC_KEY,
+            };
+            let pctx = non_null(EVP_PKEY_CTX_new_from_name(
+                self.0,
+                c"EC".as_ptr(),
+                RIND.as_ptr(),
+            ));
+            check(EVP_PKEY_fromdata_init(pctx));
+            let mut key = null_mut();
+            let ok = EVP_PKEY_fromdata(pctx, &mut key, selection, params.as_mut_ptr());
+            EVP_PKEY_CTX_free(pctx);
+            match ok {
+                1 => Ok(Key(key)),
+                _ => Err(errors()),
+            }
+        }
+    }
+}
+
+/// Wycheproof's ECDSA and ECDH vectors on the three curves, through the
+/// provider as OpenSSL calls it: a valid case passes, an invalid one fails at
+/// import or at use, and an acceptable one that passes gives the right
+/// secret.
+#[test]
+fn wycheproof_through_the_provider() {
+    let ctx = Context::new();
+    for name in [
+        "ecdsa_secp256r1_sha256_test.json",
+        "ecdsa_secp256r1_sha512_test.json",
+        "ecdsa_secp384r1_sha256_test.json",
+        "ecdsa_secp384r1_sha384_test.json",
+        "ecdsa_secp384r1_sha512_test.json",
+        "ecdsa_secp521r1_sha512_test.json",
+    ] {
+        let file = wycheproof(name);
+        for group in file["testGroups"].as_array().unwrap() {
+            let curve = group["publicKey"]["curve"].as_str().unwrap();
+            let md = CString::new(group["sha"].as_str().unwrap()).unwrap();
+            let key = ctx
+                .import(
+                    curve,
+                    Some(&unhex(&group["publicKey"]["uncompressed"])),
+                    None,
+                )
+                .unwrap();
+            assert_eq!(key.provider(), "rind");
+            for test in group["tests"].as_array().unwrap() {
+                let (ok, verifier) = ctx
+                    .verify(
+                        &key,
+                        md.as_ptr(),
+                        &unhex(&test["msg"]),
+                        &unhex(&test["sig"]),
+                        RIND.as_ptr(),
+                    )
+                    .unwrap();
+                assert_eq!(verifier, "rind");
+                let id = &test["tcId"];
+                match test["result"].as_str().unwrap() {
+                    "valid" => assert!(ok, "{name} {id}"),
+                    "invalid" => assert!(!ok, "{name} {id}"),
+                    _ => {}
+                }
+            }
+        }
+    }
+    for name in [
+        "ecdh_secp256r1_ecpoint_test.json",
+        "ecdh_secp384r1_ecpoint_test.json",
+        "ecdh_secp521r1_ecpoint_test.json",
+    ] {
+        let file = wycheproof(name);
+        for group in file["testGroups"].as_array().unwrap() {
+            let curve = group["curve"].as_str().unwrap();
+            for test in group["tests"].as_array().unwrap() {
+                let id = &test["tcId"];
+                let key = ctx
+                    .import(curve, None, Some(&unhex(&test["private"])))
+                    .unwrap();
+                assert_eq!(key.provider(), "rind");
+                let secret = ctx
+                    .import(curve, Some(&unhex(&test["public"])), None)
+                    .and_then(|peer| ctx.derive(&key, &peer, RIND.as_ptr()));
+                unsafe { ERR_clear_error() };
+                match (test["result"].as_str().unwrap(), secret) {
+                    ("invalid", secret) => assert!(secret.is_err(), "{name} {id}"),
+                    ("valid", Err(error)) => panic!("{name} {id}: {error}"),
+                    (_, Ok((secret, provider))) => {
+                        assert_eq!(provider, "rind");
+                        assert_eq!(secret, unhex(&test["shared"]), "{name} {id}");
+                    }
+                    (_, Err(_)) => {}
+                }
+            }
+        }
+    }
+}
+
 /// A private key moves between the providers as OpenSSL needs, whole.
 #[test]
 fn keys_move_between_providers() {
@@ -582,12 +740,12 @@ fn keys_move_between_providers() {
         for key in [&rind, &default] {
             let private = key.bn(c"priv");
             assert!(!private.is_empty() && private.len() <= 66);
-            // The same key, held by the other provider, signs the same.
             unsafe {
                 assert_eq!(EVP_PKEY_eq(key.0, key.0), 1);
             }
         }
-        // `EVP_PKEY_eq` across providers exports one to the other.
+        // `EVP_PKEY_eq` across providers exports one to the other, and two
+        // fresh keys differ.
         unsafe {
             assert_ne!(EVP_PKEY_eq(rind.0, default.0), 1);
         }
@@ -670,29 +828,26 @@ fn tls13_handshake_over_the_nist_curves() {
     }
 }
 
-// Silences an unused import when no test needs it.
-#[allow(dead_code)]
-fn _void(_: *mut c_void) {}
-
-/// Prints how fast each provider signs, verifies, and agrees, as the README's
-/// table: `cargo test --release -p rind-openssl --test ec -- --ignored
-/// --nocapture`. The default provider is OpenSSL's own build, so the numbers
-/// depend on the system.
+/// Prints rind's rate over the default provider's for each curve and
+/// operation, as the README's table:
+/// `cargo nextest run --release -p rind-openssl --test ec --run-ignored ignored-only --no-capture benchmark`.
+/// The providers run in alternating slices, so load from other programs
+/// weighs on both alike, and each line gives the lowest, median, and highest
+/// ratio of seven rounds. The default provider is the system's OpenSSL, so
+/// the numbers depend on its build.
 #[test]
 #[ignore = "a benchmark"]
 fn benchmark_against_the_default_provider() {
     use std::time::{Duration, Instant};
 
     fn rate(mut op: impl FnMut()) -> f64 {
-        for _ in 0..20 {
+        for _ in 0..5 {
             op();
         }
         let (start, mut n) = (Instant::now(), 0u32);
-        while start.elapsed() < Duration::from_secs(1) {
-            for _ in 0..20 {
-                op();
-            }
-            n += 20;
+        while start.elapsed() < Duration::from_millis(250) {
+            op();
+            n += 1;
         }
         f64::from(n) / start.elapsed().as_secs_f64()
     }
@@ -700,96 +855,38 @@ fn benchmark_against_the_default_provider() {
     let ctx = Context::new();
     let message = [0x78u8; 64];
     for curve in CURVES {
-        // Rind has no digests of its own, so it is the preference.
-        for (provider, propq) in [("default", DEFAULT), ("rind", c"")] {
+        // rind has no digests of its own, so it runs as the preference.
+        let setup = [DEFAULT, c""].map(|propq| {
             let key = ctx.generate(curve, propq).unwrap();
             let peer = ctx.generate(curve, propq).unwrap();
             let (signature, _) = ctx.sign(&key, null(), &message, propq.as_ptr()).unwrap();
-            let sign = rate(|| {
-                ctx.sign(&key, null(), &message, propq.as_ptr()).unwrap();
-            });
-            let verify = rate(|| {
-                let ok = ctx
-                    .verify(&key, null(), &message, &signature, propq.as_ptr())
-                    .unwrap();
-                assert!(ok.0);
-            });
-            let agree = rate(|| {
-                ctx.derive(&key, &peer, propq.as_ptr()).unwrap();
-            });
-            let generate = rate(|| {
-                ctx.generate(curve, propq).unwrap();
-            });
-            println!(
-                "{curve:11} {provider:8} sign {sign:8.0}/s verify {verify:8.0}/s ecdh {agree:8.0}/s keygen {generate:8.0}/s"
-            );
-        }
-    }
-}
-
-/// Where one P-256 ECDH's time goes, in one process: the library alone, the
-/// provider's `derive` through an `EVP_PKEY_CTX` reused across operations (as
-/// `openssl speed ecdh` runs it), and the whole path with a new context each
-/// time (as `benchmark_against_the_default_provider` runs it).
-/// Run: `cargo test --release -p rind-openssl --test ec -- --ignored --nocapture p256_ecdh_layers`
-#[test]
-#[ignore = "a benchmark"]
-fn p256_ecdh_layers() {
-    use std::hint::black_box;
-    use std::time::{Duration, Instant};
-
-    fn micros(mut op: impl FnMut()) -> f64 {
-        for _ in 0..200 {
-            op();
-        }
-        let (start, mut n) = (Instant::now(), 0u32);
-        while start.elapsed() < Duration::from_secs(2) {
-            for _ in 0..50 {
-                op();
-            }
-            n += 50;
-        }
-        start.elapsed().as_secs_f64() * 1e6 / f64::from(n)
-    }
-
-    let ctx = Context::new();
-    // rind's library, with the peer as the bytes a TLS peer sends.
-    let library = {
-        use rind::agreement::{ECDH_P256, PrivateKey};
-        let ours = PrivateKey::generate(&ECDH_P256).unwrap();
-        let peer = PrivateKey::generate(&ECDH_P256).unwrap();
-        let peer_public = peer.public_key().as_ref().to_vec();
-        micros(|| {
-            black_box(ours.agree(black_box(&peer_public)).unwrap());
-        })
-    };
-    println!("library      agree (stored key, peer bytes)        {library:7.2} us");
-    for (provider, propq) in [("default", DEFAULT), ("rind", c"")] {
-        let key = ctx.generate("prime256v1", propq).unwrap();
-        let peer = ctx.generate("prime256v1", propq).unwrap();
-        unsafe {
-            let pctx = non_null(EVP_PKEY_CTX_new_from_pkey(ctx.0, key.0, propq.as_ptr()));
-            assert_eq!(EVP_PKEY_derive_init(pctx), 1);
-            assert_eq!(EVP_PKEY_derive_set_peer(pctx, peer.0), 1);
-            let mut secret = [0u8; 66];
-            let reused = micros(|| {
-                let mut len = secret.len();
-                assert_eq!(EVP_PKEY_derive(pctx, secret.as_mut_ptr(), &mut len), 1);
-                black_box(&secret);
-            });
-            let mut size_and_derive = || {
-                let mut len = 0;
-                assert_eq!(EVP_PKEY_derive(pctx, null_mut(), &mut len), 1);
-                let mut len = secret.len();
-                assert_eq!(EVP_PKEY_derive(pctx, secret.as_mut_ptr(), &mut len), 1);
+            (propq, key, peer, signature)
+        });
+        for op in ["sign", "verify", "ecdh", "keygen"] {
+            let run = |at: usize| {
+                let (propq, key, peer, signature) = &setup[at];
+                match op {
+                    "sign" => drop(ctx.sign(key, null(), &message, propq.as_ptr()).unwrap()),
+                    "verify" => {
+                        let (ok, _) = ctx
+                            .verify(key, null(), &message, signature, propq.as_ptr())
+                            .unwrap();
+                        assert!(ok);
+                    }
+                    "ecdh" => drop(ctx.derive(key, peer, propq.as_ptr()).unwrap()),
+                    _ => drop(ctx.generate(curve, propq).unwrap()),
+                }
             };
-            let two_calls = micros(&mut size_and_derive);
-            EVP_PKEY_CTX_free(pctx);
-            let fresh = micros(|| {
-                black_box(ctx.derive(&key, &peer, propq.as_ptr()).unwrap());
-            });
+            let mut ratios: Vec<f64> = (0..7)
+                .map(|_| {
+                    let default = rate(|| run(0));
+                    rate(|| run(1)) / default
+                })
+                .collect();
+            ratios.sort_by(f64::total_cmp);
             println!(
-                "{provider:8}     reused ctx, one derive call           {reused:7.2} us\n{provider:8}     reused ctx, size query then derive    {two_calls:7.2} us\n{provider:8}     new ctx + init + set_peer + both calls {fresh:6.2} us"
+                "{curve:11} {op:6} rind/default {:.2} {:.2} {:.2}",
+                ratios[0], ratios[3], ratios[6]
             );
         }
     }

@@ -1217,8 +1217,6 @@ unsafe extern "C" fn dup(keydata: *const c_void, selection: c_int) -> *mut c_voi
     KeyData::boxed(data.provider.clone(), curve, held)
 }
 
-/// The digest `hash` names for `digest::digest`, for the verifier's other
-/// hashes.
 #[cfg(test)]
 mod tests {
     use std::alloc::{Layout, dealloc};
