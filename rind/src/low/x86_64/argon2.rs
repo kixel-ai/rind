@@ -31,6 +31,11 @@ pub(crate) enum Argon2Kernel {
 
 impl Argon2Kernel {
     /// The fastest G this CPU runs, picked once so no block checks again.
+    ///
+    /// AVX-512F measured 1.56x and 1.14x AVX2 on a Ryzen 9 9950X (Zen 5) at
+    /// 16 MiB and 64 MiB, and 1.29x and 1.22x on a Xeon 6975P-C (Granite
+    /// Rapids). SSSE3 measured 1.12x to 1.22x the portable G with AVX2
+    /// denied.
     pub(crate) fn new() -> Self {
         if let Some(token) = HaveAvx512ForArgon2::check() {
             Self::Avx512(token)

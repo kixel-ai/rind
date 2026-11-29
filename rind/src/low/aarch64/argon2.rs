@@ -3,7 +3,7 @@
 // ISC license, which ports the Argon2 reference implementation's SSSE3
 // rounds, Copyright 2015 Daniel Dinu, Dmitry Khovratovich, Jean-Philippe
 // Aumasson, and Samuel Neves, under CC0-1.0.
-// SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
+// SPDX-License-Identifier: ISC
 
 //! Argon2's compression function G on NEON.
 //!
@@ -212,7 +212,9 @@ mod scalar {
     /// `x + y + 2 * (x mod 2^32) * (y mod 2^32)`.
     #[inline(always)]
     fn blamka(x: u64, y: u64) -> u64 {
-        let product = (x & 0xFFFF_FFFF) * (y & 0xFFFF_FFFF);
+        // Wrapping: the product cannot overflow, but a debug build's
+        // overflow check would still branch on the secret operands.
+        let product = (x as u32 as u64).wrapping_mul(y as u32 as u64);
         x.wrapping_add(y)
             .wrapping_add(product.wrapping_add(product))
     }

@@ -1007,7 +1007,7 @@ mod tests {
         (
             "aarch64/argon2.rs",
             "blamka2_umlal",
-            "one `umlal` on registers the compiler allocates, which no ABI governs",
+            "four `umlal`/`umlal2` on registers the compiler allocates, which no ABI governs",
         ),
         (
             "x86_64/sha256.rs",
