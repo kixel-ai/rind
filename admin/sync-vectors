@@ -17,9 +17,9 @@ BORINGSSL=a003590712db258f80de823b660ee788589c98cf
 HPKE=b1f7cb0cdeab6906c61b3d6574e8bdfdbe1cd3fb
 # RFC 9380's repository, whose `poc/vectors` are its Appendix J and K.
 HASH_TO_CURVE=664b13592116cecc9e52fb192dcde0ade36f904e
-# blind-rsa-signatures 0.18.0, whose JSON holds all four of RFC 9474's
+# blind-rsa-signatures 0.19.0, whose JSON holds all four of RFC 9474's
 # vectors; the CFRG draft's repository holds stale ones.
-BLIND_RSA=45d0abfa829c3623389daae30bc35e9b2f3b550c
+BLIND_RSA=910a4d905ba27267e7b6be96022fac830ea532a2
 WYCHEPROOF=65ca494727a52944c204441c860b039e6786b99b
 # ctz/cavp mirrors NIST's CAVP sample responses.
 CAVP=0220357e399badc6e9b87e237c428463a00d0992
