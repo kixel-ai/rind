@@ -14,7 +14,7 @@ README.md names three conditions, and each is open work:
 
 - The API takes one shape. The per-algorithm signature modules landed in [kixel-ai/rind#781](https://github.com/kixel-ai/rind/pull/781); [the API epic](quest/m2/api/README.md) holds what remains.
 - Every key type loads, exports, and names things the same way.
-- No breaking change is planned. [rind 0.4 ships once](quest/m2/api/release-0.4.md) carries every one planned so far.
+- No breaking change is planned. rind 0.4.0 shipped every one planned by then, on 2026-11-29.
 
 1.0 also requires two things README.md does not say:
 
@@ -30,4 +30,4 @@ What rind lacks today, which README.md also says:
 - An outside audit, which [the audit scope quest](quest/m2/trust/third-party-audit-scope.md) prepares.
 - FIPS 140-3 validation, which 1.0 does not wait for.
 
-The checks a release already passes are in [TESTING.md](TESTING.md): constant time (ctgrind and the `ct-vartime` scan), fuzzing, nightly coverage, mutation testing, and the proofs a release waits for.
+The checks a release already passes are in [TESTING.md](TESTING.md): constant time (ctgrind and the `ct-vartime` scan), fuzzing, nightly coverage, and the proofs a release waits for.

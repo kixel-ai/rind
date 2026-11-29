@@ -35,7 +35,7 @@ It also sets `nodejs_conf`, since Node.js otherwise reads only its own section o
 
 Measured against OpenSSL 3.5.9's default provider, under load: X25519 and Ed25519 on an AMD Ryzen 9 9950X with `openssl speed`, with Node.js 24, and with Python's `cryptography`, changing only `OPENSSL_CONF`; ML-KEM and ML-DSA on an Apple M5 Pro with `openssl speed`.
 
-ML-KEM and ML-DSA need OpenSSL 3.5 or later, whose default provider has the encoders, decoders, and TLS hybrid group that use them.
+ML-KEM and ML-DSA need OpenSSL 3.5 or later, whose default provider has the encoders, decoders, and TLS hybrid group that use them; OpenSSL 3.0 also refuses rind's ML-DSA signature functions, which, like 3.5's own, offer no `sign_init`.
 
 OpenSSL's own encoders and decoders still read and write the keys, which move between the two providers as OpenSSL needs them.
 OpenSSL's `evp_test` passes on its X25519, Ed25519, ML-KEM, and ML-DSA data with this provider loaded and preferred, less the stanzas that ask for what is listed below, as [`sh/openssl.sh`](../sh/openssl.sh) runs it.
@@ -45,7 +45,7 @@ OpenSSL's `evp_test` passes on its X25519, Ed25519, ML-KEM, and ML-DSA data with
 - Ed25519ph and Ed25519ctx, asked of the `ED25519` signature algorithm through its `instance` parameter: rind signs only pure Ed25519, and fails these with an `unsupported by rind` error. The separate `ED25519ph` and `ED25519ctx` signature algorithms of OpenSSL 3.4 on stay the default provider's.
 - ECDSA and ECDH over P-256, P-384, and P-521. OpenSSL gives every curve one `EC` key type, and signs a digest the caller made, which rind's API does not take.
 - ML-KEM encapsulation from the caller's randomness, OpenSSL's `ikme`, which fails with an `unsupported by rind` error.
-- ML-DSA other than pure, hedged, with the empty context, as TLS and X.509 use it: a context string, external mu, or the raw message encoding fails an operation, and deterministic signing or `test-entropy` fails a signature, with an `unsupported by rind` error. Verifying ignores the last two, which change only signing.
+- ML-DSA other than pure and hedged: external mu or the raw message encoding fails an operation, and deterministic signing or `test-entropy` fails a signature, with an `unsupported by rind` error. Verifying ignores the last two, which change only signing.
 - The expanded private key, OpenSSL's `priv`, of an ML-DSA key made or loaded from its seed, which rind keeps instead: `EVP_PKEY_get_raw_private_key` fails on one. It moves to other providers and encoders as its seed and public key, from which they rebuild it.
 - OpenSSL's `ml-kem.retain_seed=no` configuration setting, which makes the default provider drop an ML-KEM key's seed once made or loaded: rind always keeps it, so `EVP_PKEY_get_octet_string_param` still returns a `seed` where the default provider's would not.
 - OpenSSL's `ml-kem.prefer_seed=no` configuration setting, which makes the default provider load the expanded key, and keep no seed, when an import gives both: rind always loads from the seed, after checking the expanded key against it.
