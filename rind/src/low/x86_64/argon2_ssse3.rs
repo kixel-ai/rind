@@ -30,8 +30,7 @@ pub(crate) unsafe fn compress(x: &Argon2Block, y: &Argon2Block, out: Argon2Out<'
         Argon2Out::Xor(out) => (core::ptr::from_mut(out), true),
     };
 
-    let mut state: [__m128i; 64] =
-        core::array::from_fn(|i| _mm_xor_si128(load(x, i), load(y, i)));
+    let mut state: [__m128i; 64] = core::array::from_fn(|i| _mm_xor_si128(load(x, i), load(y, i)));
     // Only an `Xor` block is read, and it holds a whole initialized block.
     let r: [__m128i; 64] = core::array::from_fn(|i| match xor {
         true => _mm_xor_si128(state[i], load(out, i)),
@@ -40,7 +39,10 @@ pub(crate) unsafe fn compress(x: &Argon2Block, y: &Argon2Block, out: Argon2Out<'
 
     for i in 0..8 {
         let b = 8 * i;
-        ssse3_round(&mut state, [b, b + 1, b + 2, b + 3, b + 4, b + 5, b + 6, b + 7]);
+        ssse3_round(
+            &mut state,
+            [b, b + 1, b + 2, b + 3, b + 4, b + 5, b + 6, b + 7],
+        );
     }
     for i in 0..8 {
         ssse3_round(

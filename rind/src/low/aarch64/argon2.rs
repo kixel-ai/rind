@@ -333,7 +333,8 @@ macro_rules! fill {
                         round_with_scalar!(v, s);
                         for (k, word) in s.into_iter().enumerate() {
                             let w = 2 * (r + 8 * (k / 2)) + k % 2;
-                            next.add(w).write(word ^ words(xy.as_mut_ptr()).add(w).read());
+                            next.add(w)
+                                .write(word ^ words(xy.as_mut_ptr()).add(w).read());
                         }
                     } else {
                         round!(v);
