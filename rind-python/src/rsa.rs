@@ -46,7 +46,8 @@ algorithm!(
     VerificationAlgorithm(rsa::VerificationAlgorithm) as "pyrind.rsa"."VerificationAlgorithm" {}
 );
 
-/// An RSA public key of 1024 to 8192 bits, bound to no algorithm, whose
+/// An RSA public key with a modulus of 1017 to 8192 bits, bound to no
+/// algorithm, whose
 /// `bytes` are its PKCS#1 `RSAPublicKey`.
 #[pyclass(frozen, module = "pyrind.rsa")]
 pub(crate) struct PublicKey(Box<rsa::PublicKey>);
@@ -83,8 +84,8 @@ impl PublicKey {
     }
 
     /// Checks `signature` over `message` with `algorithm`; raises
-    /// `KeyRejected` if the modulus is below the algorithm's floor, before
-    /// reading the signature, and `BadSignature` if it does not verify.
+    /// `KeyRejected` if the modulus is below the algorithm's floor, which it
+    /// checks before verifying, and `BadSignature` if it does not verify.
     fn verify(
         &self,
         algorithm: &Bound<'_, VerificationAlgorithm>,

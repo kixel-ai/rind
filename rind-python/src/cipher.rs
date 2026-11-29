@@ -148,16 +148,34 @@ impl Kek {
         mode: KeyWrapMode,
         wrapped: Bytes<'_>,
     ) -> PyResult<Bound<'py, PyBytes>> {
-        // rind refuses a `wrapped` too short for `mode` before it reads the
-        // buffer. KWP's key is known only once unwrapped, so it lands in
-        // scratch first, wiped before it is freed.
-        let mut key = Zeroizing::new(vec![0; wrapped.len().saturating_sub(8)]);
-        let len = self
-            .0
-            .unwrap_key(mode.into(), &wrapped, &mut key)
-            .map_err(error)?
-            .len();
-        Ok(bytes(py, &key[..len]))
+        // Refused before anything is allocated for it.
+        let min = match mode {
+            KeyWrapMode::Kw => 24,
+            KeyWrapMode::Kwp => 16,
+        };
+        if wrapped.len() < min || !wrapped.len().is_multiple_of(8) {
+            return Err(error(rind::Error::DecryptFailed));
+        }
+        let len = wrapped.len() - 8;
+        match mode {
+            KeyWrapMode::Kw => bytes_with(py, &[], len, |out| {
+                self.0
+                    .unwrap_key(Mode::Kw, &wrapped, out)
+                    .map(|_| ())
+                    .map_err(error)
+            }),
+            // The unwrapped key's length is known only once unwrapped, so it
+            // lands in scratch first, wiped before it is freed.
+            KeyWrapMode::Kwp => {
+                let mut key = Zeroizing::new(vec![0; len]);
+                let len = self
+                    .0
+                    .unwrap_key(Mode::Kwp, &wrapped, &mut key)
+                    .map_err(error)?
+                    .len();
+                Ok(bytes(py, &key[..len]))
+            }
+        }
     }
 }
 
