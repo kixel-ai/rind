@@ -533,7 +533,8 @@ struct Handshake {
 
 impl Handshake {
     fn run(&self) {
-        let key = usize::from(self.key) % KEYS.len();
+        // TLS 1.2 has no ML-DSA suite, so it draws from the first five keys.
+        let key = usize::from(self.key) % if self.tls13 { KEYS.len() } else { 5 };
         let rsa = key == 4;
         let suites = rind_rustls::ALL_CIPHER_SUITES
             .iter()

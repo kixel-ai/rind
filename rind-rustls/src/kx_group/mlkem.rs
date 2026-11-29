@@ -116,6 +116,8 @@ mod tests {
     use crabgrind::memcheck::{self, MemState};
     use crabgrind::valgrind::{self, RunningMode};
     use rustls::ProtocolVersion;
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     use super::*;
     use crate::kx_group::{MLKEM768, MLKEM1024};
