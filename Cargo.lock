@@ -4764,6 +4764,8 @@ dependencies = [
  "aws-lc-rs",
  "crabgrind 0.4.0",
  "dimpl",
+ "p256 0.14.0",
+ "p384 0.14.0",
  "pem",
  "rcgen",
  "rind",

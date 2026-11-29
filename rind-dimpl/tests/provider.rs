@@ -189,17 +189,6 @@ fn invalid_key_shares_are_refused() {
     }
 }
 
-/// Applies the dimpl fuzzer's `Edit` to `share`: XOR, then cut from the end.
-fn edit_share(share: &mut Vec<u8>, flips: &[(u16, u8)], cut: u8) {
-    if !share.is_empty() {
-        for &(index, xor) in flips {
-            let index = usize::from(index) % share.len();
-            share[index] ^= xor;
-        }
-    }
-    share.truncate(share.len().saturating_sub(usize::from(cut)));
-}
-
 fn accepts(provider: &CryptoProvider, group: NamedGroup, share: &[u8]) -> bool {
     provider
         .kx_groups
@@ -212,20 +201,16 @@ fn accepts(provider: &CryptoProvider, group: NamedGroup, share: &[u8]) -> bool {
         .is_ok()
 }
 
-/// A fresh aws-lc public key, edited as the fuzzer does, whose hybrid prefix
-/// matches `y`. aws-lc accepts that point and refuses the other parity.
-fn matching_hybrid(group: NamedGroup, flips: &[(u16, u8)]) -> Vec<u8> {
-    let aws = aws_lc_rs::default_provider();
-    let kx = aws.kx_groups.iter().find(|kx| kx.name() == group).unwrap();
-    for _ in 0..64 {
-        let mut share = kx.start_exchange(Buf::new()).unwrap().pub_key().to_vec();
-        assert_eq!(share[0], 0x04, "{group:?} publishes an uncompressed point");
-        edit_share(&mut share, flips, 0);
-        if (share[0] & 1) == (share[share.len() - 1] & 1) {
-            return share;
-        }
-    }
-    panic!("{group:?} produced no parity-matching hybrid share");
+/// rind-dimpl's public key and the secret it agrees on with `share`, if it
+/// takes it.
+fn agree(group: NamedGroup, share: &[u8]) -> Option<(Vec<u8>, Vec<u8>)> {
+    let provider = rind();
+    let kx = provider.kx_groups.iter().find(|kx| kx.name() == group);
+    let exchange = kx.unwrap().start_exchange(Buf::new()).unwrap();
+    let ours = exchange.pub_key().to_vec();
+    let mut secret = Buf::new();
+    exchange.complete(share, &mut secret).ok()?;
+    Some((ours, secret.into_vec()))
 }
 
 /// `point`, an uncompressed NIST point, in SEC1 compressed form.
@@ -236,52 +221,97 @@ fn compress(point: &[u8]) -> Vec<u8> {
     compressed
 }
 
-/// The dimpl fuzzer inputs `Av9paRCkAHn///cAAP8AAAIK` (P-256) and
-/// `09a0ff97fbffffff970100000340002b01db0d250c0c06` (P-384) are `KeyShare`
-/// edits of a fresh uncompressed point: P-256 XORs index 247 with 0 and index
-/// 0 with 2, and P-384 XORs index 0 with 3. Neither cuts. The prefix becomes
-/// SEC1 hybrid `0x06` or `0x07`, and the coordinates stay. aws-lc-rs accepts
-/// that point when the prefix's low bit matches `y`; rind-dimpl refuses every
-/// hybrid point, as dimpl's RustCrypto provider does, and takes the same point
-/// compressed.
+/// `point`, an uncompressed NIST point, in X9.62 hybrid form: prefix `0x06`
+/// or `0x07` by `y`'s parity, then both coordinates.
+fn hybrid(point: &[u8]) -> Vec<u8> {
+    let mut hybrid = point.to_vec();
+    hybrid[0] = 6 | (point[point.len() - 1] & 1);
+    hybrid
+}
+
+/// `key` in a DER `SubjectPublicKeyInfo` with `spki`'s `AlgorithmIdentifier`.
+fn rewrap(spki: &[u8], key: &[u8]) -> Vec<u8> {
+    let mut body = spki[2..4 + usize::from(spki[3])].to_vec();
+    body.extend([0x03, u8::try_from(key.len() + 1).unwrap(), 0]);
+    body.extend_from_slice(key);
+    let mut der = vec![0x30, u8::try_from(body.len()).unwrap()];
+    der.extend(body);
+    der
+}
+
+/// A peer's NIST share in each form aws-lc-rs reads, uncompressed,
+/// compressed, or hybrid, raw or in a `SubjectPublicKeyInfo` with or without
+/// bytes after it: rind-dimpl takes each, as dimpl's aws-lc-rs provider does,
+/// and agrees on the secret RustCrypto's ECDH computes. A hybrid prefix
+/// naming the other `y` is refused by both.
 #[test]
-fn nist_hybrid_key_shares_are_refused() {
-    let aws = aws_lc_rs::default_provider();
-    let rind = rind();
-    let cases = [
-        (NamedGroup::Secp256r1, &[(247u16, 0u8), (0, 2)][..]),
-        (NamedGroup::Secp384r1, &[(0, 3)][..]),
+fn nist_share_forms_match_aws_lc_and_rustcrypto() {
+    use p256::pkcs8::EncodePublicKey;
+
+    type Agree = Box<dyn Fn(&[u8]) -> Vec<u8>>;
+    let p256_key = p256::SecretKey::from_slice(&[7; 32]).unwrap();
+    let p384_key = p384::SecretKey::from_slice(&[7; 48]).unwrap();
+    let peers: [(NamedGroup, Box<[u8]>, Vec<u8>, Agree); 2] = [
+        (
+            NamedGroup::Secp256r1,
+            p256_key.public_key().to_sec1_bytes(),
+            p256_key
+                .public_key()
+                .to_public_key_der()
+                .unwrap()
+                .into_vec(),
+            Box::new(move |ours| {
+                let ours = p256::PublicKey::from_sec1_bytes(ours).unwrap();
+                let secret =
+                    p256::ecdh::diffie_hellman(p256_key.to_nonzero_scalar(), ours.as_affine());
+                secret.raw_secret_bytes().to_vec()
+            }),
+        ),
+        (
+            NamedGroup::Secp384r1,
+            p384_key.public_key().to_sec1_bytes(),
+            p384_key
+                .public_key()
+                .to_public_key_der()
+                .unwrap()
+                .into_vec(),
+            Box::new(move |ours| {
+                let ours = p384::PublicKey::from_sec1_bytes(ours).unwrap();
+                let secret =
+                    p384::ecdh::diffie_hellman(p384_key.to_nonzero_scalar(), ours.as_affine());
+                secret.raw_secret_bytes().to_vec()
+            }),
+        ),
     ];
-    for (group, flips) in cases {
-        let share = matching_hybrid(group, flips);
-        assert!(
-            accepts(&aws, group, &share),
-            "{group:?} aws-lc-rs refused a hybrid point"
-        );
-        assert!(!accepts(&rind, group, &share), "{group:?} hybrid");
+    let aws = aws_lc_rs::default_provider();
+    for (group, point, spki, theirs) in peers {
+        assert_eq!(point[0], 0x04);
+        assert_eq!(rewrap(&spki, &point), spki);
+        let mut shares = Vec::new();
+        for raw in [point.to_vec(), compress(&point), hybrid(&point)] {
+            let wrapped = rewrap(&spki, &raw);
+            let trailing = [&wrapped[..], &[0x30, 0x00, 0xff]].concat();
+            shares.extend([raw, wrapped, trailing]);
+        }
+        for share in &shares {
+            assert!(accepts(&aws, group, share), "{group:?} {share:02x?}");
+            let (ours, secret) = agree(group, share).expect("rind-dimpl takes the share");
+            assert_eq!(secret, theirs(&ours), "{group:?} {share:02x?}");
+        }
 
-        let mut mismatched = share.clone();
-        mismatched[0] ^= 1;
-        assert!(!accepts(&aws, group, &mismatched));
-        assert!(!accepts(&rind, group, &mismatched), "{group:?} parity");
-
-        let mut uncompressed = share.clone();
-        uncompressed[0] = 0x04;
-        let compressed = compress(&uncompressed);
-        assert!(accepts(&aws, group, &compressed), "{group:?}");
-        assert!(accepts(&rind, group, &compressed), "{group:?} compressed");
-
-        for peer in [&[0u8][..], &compressed[..compressed.len() - 1]] {
-            assert!(!accepts(&aws, group, peer), "{group:?} {peer:?}");
-            assert!(!accepts(&rind, group, peer), "{group:?} {peer:?}");
+        let mut other_y = hybrid(&point);
+        other_y[0] ^= 1;
+        for share in [rewrap(&spki, &other_y), other_y] {
+            assert!(!accepts(&aws, group, &share), "{group:?} {share:02x?}");
+            assert!(agree(group, &share).is_none(), "{group:?} {share:02x?}");
         }
     }
 }
 
-/// Every malformed neighbour of a fresh compressed NIST share, and of an
-/// uncompressed or `0x05` one, gets the same verdict from rind-dimpl as from
-/// dimpl's aws-lc-rs provider: the other `y`, `x` all ones (at least the field
-/// prime), a flipped `x` bit, an off-curve `y`, one byte short or long, prefix
+/// Every malformed neighbour of a fresh compressed or hybrid NIST share, and
+/// of a `0x05` one, gets the same verdict from rind-dimpl as from dimpl's
+/// aws-lc-rs provider: the other `y`, `x` all ones (at least the field prime),
+/// a flipped `x` bit, an off-curve `y`, one byte short or long, prefix
 /// `0x05`, and the point at infinity alone or padded.
 #[test]
 fn nist_share_edges_match_aws_lc() {
@@ -291,7 +321,7 @@ fn nist_share_edges_match_aws_lc() {
         let kx = aws.kx_groups.iter().find(|kx| kx.name() == group).unwrap();
         let point = kx.start_exchange(Buf::new()).unwrap().pub_key().to_vec();
         let field = (point.len() - 1) / 2;
-        let mut bases = vec![compress(&point)];
+        let mut bases = vec![compress(&point), hybrid(&point)];
         let mut share = point.clone();
         share[0] = 0x05;
         bases.push(share);
@@ -329,36 +359,86 @@ fn nist_share_edges_match_aws_lc() {
     }
 }
 
-/// A share wrapped in an X.509 `SubjectPublicKeyInfo` is a known difference:
-/// aws-lc-rs's `ParsedPublicKey::new` (`aws-lc-rs-1.19.0/src/agreement.rs`,
-/// lines 747-790) tries `parse_rfc5280_public_key` before the raw point, so
-/// dimpl's aws-lc-rs provider takes it, and rind-dimpl, like dimpl's
-/// RustCrypto provider, `PublicKey::new` and rind-aws-lc-rs, refuses it.
+/// A share in a `SubjectPublicKeyInfo`, which aws-lc-rs tries before the raw
+/// key: rind-dimpl agrees on aws-lc-rs's secret with it, with or without bytes
+/// after it, and refuses a malformed one, or one naming another group, as
+/// dimpl's aws-lc-rs provider does. X25519 reads a 32-byte share raw when the
+/// `SubjectPublicKeyInfo` it starts with holds no 32-byte key.
 #[test]
-fn spki_key_shares_are_refused() {
-    let aws = aws_lc_rs::default_provider();
-    let rind = rind();
-    for (group, algorithm) in [
-        (NamedGroup::Secp256r1, &rcgen::PKCS_ECDSA_P256_SHA256),
-        (NamedGroup::Secp384r1, &rcgen::PKCS_ECDSA_P384_SHA384),
-    ] {
-        let key = rcgen::KeyPair::generate_for(algorithm).unwrap();
-        let spki = pem::parse(key.public_key_pem()).unwrap().into_contents();
-        assert!(accepts(&aws, group, &spki), "{group:?}");
-        assert!(!accepts(&rind, group, &spki), "{group:?}");
-    }
+fn spki_shares_match_aws_lc() {
+    use ::aws_lc_rs::agreement::{self, PrivateKey, UnparsedPublicKey};
+    use ::aws_lc_rs::encoding::AsDer;
 
-    let kx = aws
-        .kx_groups
-        .iter()
-        .find(|kx| kx.name() == NamedGroup::X25519)
-        .unwrap();
-    let mut spki = vec![
-        0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x6e, 0x03, 0x21, 0x00,
-    ];
-    spki.extend_from_slice(kx.start_exchange(Buf::new()).unwrap().pub_key());
-    assert!(accepts(&aws, NamedGroup::X25519, &spki));
-    assert!(!accepts(&rind, NamedGroup::X25519, &spki));
+    let aws = aws_lc_rs::default_provider();
+    let peers = [
+        (NamedGroup::X25519, &agreement::X25519),
+        (NamedGroup::Secp256r1, &agreement::ECDH_P256),
+        (NamedGroup::Secp384r1, &agreement::ECDH_P384),
+    ]
+    .map(|(group, algorithm)| {
+        let private = PrivateKey::generate(algorithm).unwrap();
+        let public = private.compute_public_key().unwrap();
+        let spki = AsDer::as_der(&public).unwrap().as_ref().to_vec();
+        (group, algorithm, private, spki)
+    });
+    for (group, algorithm, private, spki) in &peers {
+        let group = *group;
+        let trailing = [&spki[..], &[0x05, 0x00]].concat();
+        for share in [spki, &trailing] {
+            let (ours, secret) = agree(group, share).expect("rind-dimpl takes the share");
+            let theirs = agreement::agree(
+                private,
+                UnparsedPublicKey::new(*algorithm, &ours),
+                (),
+                |secret| Ok(secret.to_vec()),
+            );
+            assert_eq!(Ok(secret), theirs, "{group:?} {share:02x?}");
+        }
+
+        let bit_string = 4 + usize::from(spki[3]);
+        let mut padded = spki.clone();
+        padded[bit_string + 2] = 1;
+        let mut inner = spki.clone();
+        inner[1] += 1;
+        inner.push(0);
+        let mut long_form = vec![0x30, 0x81];
+        long_form.extend_from_slice(&spki[1..]);
+        let mut shares = vec![
+            (spki.clone(), true),
+            (trailing, true),
+            (spki[..spki.len() - 1].to_vec(), false),
+            (padded, false),
+            (inner, false),
+            (long_form, false),
+        ];
+        for (other, _, _, other_spki) in &peers {
+            shares.push((other_spki.clone(), *other == group));
+        }
+        if group == NamedGroup::X25519 {
+            let params = [
+                0x30, 0, 0x30, 0x07, 0x06, 0x03, 0x2b, 0x65, 0x6e, 0x05, 0x00,
+            ];
+            shares.push((rewrap(&params, &spki[12..]), false));
+            let mut raw = vec![0x30, 0x0b];
+            raw.extend_from_slice(&spki[2..9]);
+            raw.extend([0x03, 0x02, 0x00]);
+            raw.resize(32, 9);
+            shares.push((raw, true));
+        }
+        let rind = rind();
+        for (share, accepted) in shares {
+            assert_eq!(
+                accepts(&aws, group, &share),
+                accepted,
+                "{group:?} {share:02x?}"
+            );
+            assert_eq!(
+                accepts(&rind, group, &share),
+                accepted,
+                "{group:?} {share:02x?}"
+            );
+        }
+    }
 }
 
 #[test]
