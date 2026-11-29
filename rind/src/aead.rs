@@ -4,7 +4,7 @@ use core::fmt;
 use core::mem::ManuallyDrop;
 
 use crate::Error;
-use crate::low::{Zeroable, ZeroableRef, zeroise_value};
+use crate::low::{Entry, Zeroable, ZeroableRef, zeroise_value};
 use crate::mid::aes_gcm::AesGcm;
 use crate::mid::chacha20poly1305::ChaCha20Poly1305;
 use crate::mid::rng::{RandomSource, SystemRandom};
@@ -130,8 +130,16 @@ pub static CHACHA20_POLY1305: Algorithm = Algorithm {
 ///
 /// A clone copies the expanded key, without expanding it again, and wipes its
 /// copy on its own drop.
-#[derive(Clone)]
 pub struct Key(Inner);
+
+impl Clone for Key {
+    fn clone(&self) -> Self {
+        // The copy loads the expanded key, so it runs with the CPU's
+        // secret-data protections on, as every other use of the key does.
+        let _entry = Entry::new_secret();
+        Self(self.0.clone())
+    }
+}
 
 impl Key {
     /// Expands `key` for `algorithm`, failing with [`Error::WrongLength`] if
