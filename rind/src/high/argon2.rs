@@ -54,7 +54,7 @@ impl Params {
         })
     }
 
-    fn cost(self) -> Cost {
+    pub(super) const fn cost(self) -> Cost {
         Cost {
             memory_kib: self.memory_kib,
             passes: self.passes,
@@ -171,6 +171,11 @@ mod tests {
         Ok(params) => params,
         Err(_) => panic!(),
     };
+
+    #[test]
+    fn debug_shows_no_secret() {
+        assert_eq!(format!("{:?}", Secret::new(b"password")), "Secret(..)");
+    }
 
     #[test]
     fn params() {
