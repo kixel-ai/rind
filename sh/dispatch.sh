@@ -4,8 +4,8 @@
 # repository lints that take a second. ci over a diff, the run before opening
 # or updating a PR, runs check's modules, adding the Rust targets' other builds
 # and docs, and the modules marked `pr` below. CHECK_QUEUE=1 leaves the `pr`
-# ones out, for the merge queue. `ci --all`, check.yml's nightly run, runs every module over
-# the whole tree.
+# ones out, for the merge queue. `ci --all`, check.yml's nightly run, runs
+# every module over the whole tree.
 # check and ci run CHECK_JOBS lanes of modules at once (default 3); 1 runs
 # them in order and streams their output. CHECK_MODULES limits the selection to
 # the modules it names, or skips those named with a leading `-`; ci's may name
