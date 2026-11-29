@@ -91,7 +91,7 @@ reason = "Noise: other tenants share `ovh-iad`'s VPS, whose load the report cann
 [[gap]]
 operations = ["chacha20poly1305/16KB"]
 on = ["desktop"]
-quest = "/quest/m2/speed/arrow-lake-vg-chacha20-poly1305.md"
+reason = "Decided in [kixel-ai/rind#1166](https://github.com/kixel-ai/rind/pull/1166): `desktop`'s Arrow Lake has AVX2 and AVX-IFMA but no AVX-512, so rind runs aws-lc's AVX2 one pass and pyca/verified-garbage its AVX2 seal and open, which have no AVX-IFMA variant. Under rind's glue, VG's took 0.91 of aws-lc's time to seal 16 KB and 0.86 to open it on the P-cores, but 1.07 and 1.09 on the E-cores, which outnumber them 16 to 8, and 1.04 to 1.08 there at 1200 and 1350 B; at 512 B and below it lost on the P-cores, by up to 1.12, where it won on the E-cores. No length wins on both, and a thread runs on either, so aws-lc's stays."
 
 [[gap]]
 operations = ["sha512/*"]
