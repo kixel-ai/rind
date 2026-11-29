@@ -10,9 +10,10 @@ open Aeneas Aeneas.Std Result rind.vale rind.simd rind.modes
 run aws-lc's `aes_hw_ctr32_encrypt_blocks` and `aes_hw_cbc_encrypt` for a key
 `expand_key` or `AesDecKey::new` expanded on the AES instructions. The axioms
 below assume HOL Light theorems of both routines, as rind's build emits them,
-that are not proven yet: `proofs/hol-light/x86_64/aes_hw_cbc_encrypt.ml`
-proves CBC encryption and part of decryption, and CTR has no proof, so
-`Axioms.lean` lists none of them and [the AES modes
+that are not all proven yet: `proofs/hol-light/x86_64/aes_hw_cbc_encrypt.ml`
+proves CBC encryption and decryption, and CTR (`hw_ctr32_spec`) has no proof, so
+`Axioms.lean` lists none of them, the formal check that each axiom restates its
+theorem waits for CTR, and [the AES modes
 quest](/quest/m4/verified/aes-modes.md) owns the rest. Each states its block's
 result in `proofs/hol-light/x86_64/aes_hw_spec.ml`'s `aes_hw_encrypt`,
 `aes_hw_decrypt`, and `aes_ctr32_block`: the round keys `ks`, read
@@ -114,7 +115,9 @@ axiom hw_cbc_encrypt_spec (k : low.x86_64.aes.HwKey) (iv : Std.Array U8 16#usize
         (loadBytes blocks.val[i]!.val ^^^
           if i = 0 then loadBytes iv.val else loadBytes r.val[i - 1]!.val) ⦄
 
-/-- `aes_hw_cbc_encrypt`'s theorem for decryption, not yet proven: block `i`, read
+/-- `aes_hw_cbc_encrypt`'s theorem for decryption, which
+`proofs/hol-light/x86_64/aes_hw_cbc_encrypt.ml` proves as
+`AES_HW_CBC_ENCRYPT_DECRYPT_SUBROUTINE_CORRECT`: block `i`, read
 little-endian, becomes `aes_hw_decrypt ks` of itself XORed with the IV for the
 first and the previous input block for the rest. -/
 @[step]
@@ -309,7 +312,8 @@ theorem expand_key128_mode_spec (h : RunsAesHw) (key : Slice U8) (hk : key.lengt
       k128.round_keys.val = keyToRoundKeys .AES_128 (seqNat8ToSeqNat32LE (bvs key.val)) ∧
       k128.rounds = 9#u32 ⦄ := by
   obtain ⟨-, ⟨hw, hhw⟩, ⟨ss, hss⟩⟩ := h
-  unfold mid.aes.expand_key low.x86_64.aes.AesKey.new low.x86_64.aes.AesKey128.new
+  rw [expand_key_16_eq key hk]
+  unfold mid.aes.expand_copy low.x86_64.aes.AesKey.new low.x86_64.aes.AesKey128.new
   step*
   have hl : copy_key1.len.val = 16 := by rw [Slice.len_val, copy_key1_post]; exact hk
   have hl' : copy_key1.len = 16#usize := by scalar_tac
@@ -327,7 +331,8 @@ theorem expand_key256_mode_spec (h : RunsAesHw) (key : Slice U8) (hk : key.lengt
       k256.round_keys.val = keyToRoundKeys .AES_256 (seqNat8ToSeqNat32LE (bvs key.val)) ∧
       k256.rounds = 13#u32 ⦄ := by
   obtain ⟨-, ⟨hw, hhw⟩, ⟨ss, hss⟩⟩ := h
-  unfold mid.aes.expand_key low.x86_64.aes.AesKey.new low.x86_64.aes.AesKey256.new
+  rw [expand_key_32_eq key hk]
+  unfold mid.aes.expand_copy low.x86_64.aes.AesKey.new low.x86_64.aes.AesKey256.new
   step*
   have hl : copy_key1.len.val = 32 := by rw [Slice.len_val, copy_key1_post]; exact hk
   have hl' : copy_key1.len = 32#usize := by scalar_tac
@@ -345,7 +350,8 @@ theorem expand_key192_mode_spec (h : RunsAesHw) (key : Slice U8) (hk : key.lengt
       k192.round_keys.val = keyToRoundKeys .AES_192 (seqNat8ToSeqNat32LE (bvs key.val)) ∧
       k192.rounds = 11#u32 ⦄ := by
   obtain ⟨-, ⟨hw, hhw⟩, ⟨ss, hss⟩⟩ := h
-  unfold mid.aes.expand_key low.x86_64.aes.AesKey.new low.x86_64.aes.AesKey192.new
+  rw [expand_key_24_eq key hk]
+  unfold mid.aes.expand_copy low.x86_64.aes.AesKey.new low.x86_64.aes.AesKey192.new
   step*
   have hl : copy_key1.len.val = 24 := by rw [Slice.len_val, copy_key1_post]; exact hk
   have hl' : copy_key1.len = 24#usize := by scalar_tac

@@ -25,6 +25,13 @@ opaque low.x86_64.p256_vg.P256 : Type
 /-- The token proving the CPU runs pyca/verified-garbage's AVX-512 IFMA X25519
 and Ed25519, which no proof here covers. -/
 opaque low.x86_64.curve25519_ifma.Curve25519Ifma : Type
+/-- The token proving the CPU runs pyca/verified-garbage's P-384 `d·G`, which
+no proof here covers. -/
+opaque low.x86_64.p384_vg.MulBase : Type
+
+/-- The token proving the CPU runs pyca/verified-garbage's P-384 ECDSA
+verification, which no proof here covers. -/
+opaque low.x86_64.p384_vg.Verify : Type
 
 /-- The token proving the CPU has BMI2 and ADX. -/
 opaque low.x86_64.cpu.HaveBmi2Adx : Type
@@ -35,14 +42,17 @@ opaque low.x86_64.cpu.HaveAvx512ForRsa : Type
 
 /-- The tokens proving the CPU has what each SHA-1, SHA-256, SHA-512, and
 ChaCha20-Poly1305 routine needs: the SHA extensions, AVX and SSSE3, AVX2,
-SSSE3, the SHA512 instructions, and SSE4.1. -/
+SSSE3, and SSE4.1. -/
 opaque low.x86_64.cpu.HaveSha1 : Type
 opaque low.x86_64.cpu.HaveSha256 : Type
 opaque low.x86_64.cpu.HaveAvx : Type
 opaque low.x86_64.cpu.HaveAvx2 : Type
 opaque low.x86_64.cpu.HaveSsse3 : Type
-opaque low.x86_64.cpu.HaveSha512 : Type
 opaque low.x86_64.cpu.HaveSse41 : Type
+
+/-- The token proving pyca/verified-garbage's AVX-512 IFMA ChaCha20-Poly1305
+runs here. -/
+opaque low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305 : Type
 
 /-- The tokens proving pyca/verified-garbage's ML-KEM-768 encapsulation, and
 its key generation and decapsulation, run here. -/
@@ -84,6 +94,11 @@ opaque low.x86_64.ghash_ssse3_x86_64.Ssse3Table : Type
 opaque low.x86_64.ghash_nohw.NohwTable : Type
 opaque low.x86_64.aes_gcm_vaes.VaesKernel : Type
 
+/-- pyca/verified-garbage's AES-GCM key context, which a key on Zen 5 makes on
+its first long message, and the cell that holds it. -/
+opaque low.x86_64.aes_gcm_vg.LazyVgKey : Type
+opaque low.x86_64.aes_gcm_vg.VgKey : Type
+
 /-- A `&'static T` that a wiped value may hold, as `Rind.X86_64.Dispatch` models it:
 the `T`, since only the drop that wipes it leaves it `None`. -/
 @[reducible] def low.generic.zeroise.ZeroableRef (T : Type) : Type := T
@@ -122,8 +137,8 @@ proves: what pyca/verified-garbage's AVX-512 VL ChaCha20 needs. -/
 opaque low.x86_64.cpu.HaveAvx512Vl : Type
 
 /-- pyca/verified-garbage's ChaCha20 streaming state, as its routines see it:
-the 768 bytes of memory they keep it in, which `Rind.VgChaCha20` reads as VG's
-spec reads memory. Rust leaves it uninitialised: `init` writes the bytes
+the 768 bytes of memory they keep it in, all that VG's spec reads of it, as
+`Rind.VgChaCha20` proves. Rust leaves it uninitialised: `init` writes the bytes
 `apply` reads on entry, and `apply` writes its scratch before reading it, so
 the model gives the rest any bytes.
 `admin/prove` fails unless this quote is still the type:
