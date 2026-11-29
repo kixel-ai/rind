@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 # Load a built rind-openssl LIBRARY into the `openssl` on PATH through the
-# README's configuration, and check each algorithm rind registers against
-# OpenSSL's default provider: an Ed25519 signature made by one verifies under
-# the other, and an X25519 exchange between a key of each agrees. rind makes
-# its keys with `-propquery provider=rind`, which fails rather than fall back
-# to the default provider; signing and exchange take the configuration's
-# preference for rind, as a deployment does (a mandatory query there would
-# also bar the default provider's file loader). The crate's provider tests
-# check which provider ran each operation. The release runs this on each
-# library before attaching it, against the OpenSSL its runner's system ships.
+# README's configuration, and check its classical algorithms against
+# OpenSSL's default provider, which every OpenSSL 3 has: an Ed25519
+# signature made by one verifies under the other, and an X25519 exchange
+# between a key of each agrees. rind makes its keys with `-propquery
+# provider=rind`, which fails rather than fall back to the default provider;
+# signing and exchange take the configuration's preference for rind, as a
+# deployment does (a mandatory query there would also bar the default
+# provider's file loader). The crate's provider and pq tests check which
+# provider ran each operation, ML-KEM and ML-DSA included. The release runs
+# this on each library before attaching it, against the OpenSSL its runner's
+# system ships.
 #
 # Usage: sh/openssl-smoke.sh LIBRARY
 set -euo pipefail

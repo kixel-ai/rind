@@ -104,9 +104,10 @@ jobs:
         run: sh/openssl-smoke.sh "$RUNNER_TEMP"/libraries/rind_openssl-"$TARGET".*
 
       # The provider's own tests, which check which provider runs each
-      # operation, against the same OpenSSL.
+      # operation, against the same OpenSSL. The pq ones need OpenSSL 3.5's
+      # default provider and pass vacuously, saying so, against an older one.
       - name: Test the provider
-        run: cargo test --release --locked -p rind-openssl --test provider
+        run: cargo test --release --locked -p rind-openssl --test provider --test pq
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
