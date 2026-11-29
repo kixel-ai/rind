@@ -465,7 +465,8 @@ step() {
             # The local loop leaves out rind's dependents on a change to its
             # private low-level code (sh/select.sh), and runs only rind's
             # tests for the primitive families the diff touches
-            # (admin/test-scope); ci runs every test.
+            # (admin/test-scope), leaving out the dependents then too; ci
+            # runs every test.
             local select=() rind='' rest=() scoped=() filter='' i
             [[ "$action" == ci ]] || select=(--no-dependents-on-low)
             mapfile -t packages < <(sh/select.sh "$changed" "$all" "${select[@]}")
@@ -479,6 +480,14 @@ step() {
             done
             if [[ "$action" == check && -n "$rind" ]]; then
                 filter=$(python3 admin/test-scope args "$changed" "$merge_base") || return 1
+            fi
+            # A change the map scopes alters no public signature, so rind's
+            # dependents still compile against it, and rind's own tests, its
+            # differential ones among them, cover what it does: only the
+            # crates the diff changes outside rind, and their dependents, run.
+            if [[ -n "$filter" ]]; then
+                grep -v '^rind/' "$changed" >"$logs/rs.outside" || true
+                mapfile -t rest < <(sh/select.sh "$logs/rs.outside")
             fi
             # Every member, without `--all`, which would also format the path
             # dependencies outside the workspace: thirdparty/'s vendored
