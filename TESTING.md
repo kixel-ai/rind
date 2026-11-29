@@ -430,7 +430,7 @@ not run on macOS.
 ## Scheduled workflows
 
 The heavy suites run weekly on GitHub's hosted runners: `fuzz`, `ctgrind`,
-`bench`, and `mutants` on Saturday, `miri`, `x86-cpu`, `timing`, and the
+and `bench` on Saturday, `miri`, `x86-cpu`, `timing`, and the
 ESP32-S3 SHA-256 layout check on Sunday (UTC),
 each hours from the others, as their `cron:` lines set, so no two fill the
 organization's 60 concurrent hosted jobs together, and off the hour, which

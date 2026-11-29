@@ -6,7 +6,7 @@ Run the `cost` audit: `quest audit cost` prints what it checks, what each findin
 
 ## Plan
 
-Mutation testing is out of scope: the maintainer chose on 2026-11-29 to delete it all ([Mutation testing is gone](/quest/m0/ci-speed/delete-mutants.md)), after its weekly campaign stopped finishing and its finds came from targeted runs. Don't recommend bringing it back without new evidence.
+Mutation testing is out of scope: the maintainer chose on 2026-11-29 to delete it all, after its weekly campaign stopped finishing and its finds came from targeted runs. Don't recommend bringing it back without new evidence.
 
 ## Audit
 

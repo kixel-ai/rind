@@ -12,7 +12,7 @@ Why: rind 0.4.0's release (release PR [kixel-ai/rind#1058](https://github.com/ki
 
 - `just release-check` is a local script that dispatches every scheduled workflow on the release PR and waits for all of them. An agent's two-hour background limit killed it twice before it recorded a status.
 - Every merge to `main` rewrites the release PR, so a passed check went stale mid-run: [kixel-ai/rind#1178](https://github.com/kixel-ai/rind/pull/1178), a bench-harness bump, moved the head while ctgrind was still running.
-- Mutation testing of everything since 0.3.2 needed 2 to 3 days. [Mutation testing is gone](/quest/m0/ci-speed/delete-mutants.md) deletes it.
+- Mutation testing of everything since 0.3.2 needed 2 to 3 days. It is deleted, so the check runs none.
 
 Decided 2026-11-29 (maintainer, /quest-plan):
 
@@ -28,7 +28,3 @@ Recommended, not decided:
 - When a run finds the drift rule satisfied, it copies the pass to the new head instead of rerunning.
 - A failed check alerts the way a failed scheduled run does (`alert.yml`), and leaves the approval standing, so a fix on `main` plus the release PR's next update reruns it.
 - `release.yml`'s Proofs gate is unchanged: it still waits for `prove` on `main` before anything publishes.
-
-## Required
-
-- [Mutation testing is gone](/quest/m0/ci-speed/delete-mutants.md) - the check no longer waits days on mutants

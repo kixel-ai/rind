@@ -244,7 +244,7 @@ mod tests {
 
     #[test]
     fn aes128_limits_match_aes256() {
-        // Both AES suites use the same bounds. A mutant of one suite's shift
+        // Both AES suites use the same bounds. A change to one suite's shift
         // no longer matches the other, and the public test checks AES-256
         // against rustls's aws-lc-rs provider.
         assert_eq!(

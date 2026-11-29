@@ -624,8 +624,6 @@
                   cargo-vet
                   # `just powerset` and the quality lints workflow.
                   cargo-hack
-                  # admin/mutants and the mutants workflow.
-                  cargo-mutants
                   cargo-nextest
                   cargo-semver-checks
                   # Linters used by `just check` and `just fix`, which skip a
