@@ -71,7 +71,7 @@ points scanners here.
   published to crates.io, pyrind's and pyrind-cryptography's files on PyPI,
   and rind-dart's prebuilt libraries on its GitHub release. The provenance's
   first resolved dependency is the commit that started the run, and a second,
-  when present, is the older commit the file was built from. Check a file with
+  when present, is the ref and commit the file was built from. Check a file with
   `gh attestation verify <file> --repo kixel-ai/rind`; cargo keeps each
   crate it downloaded under `~/.cargo/registry/cache/`.
 - **Reproducible builds.** Each build of rind-dart's prebuilt libraries and
