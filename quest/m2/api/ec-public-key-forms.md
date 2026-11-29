@@ -15,14 +15,7 @@ Where rind and aws-lc 0.47 differ today:
 - `id-ecDH`, which rind's `agreement::PublicKey::from_spki` takes (WebCrypto uses it) and aws-lc's `EVP_parse_public_key` refuses, since only `id-ecPublicKey` names its EC method. rind-aws-lc-rs's `ParsedPublicKey::new` inherits it.
 - Explicit curve parameters matching a named curve, which aws-lc accepts in a `SubjectPublicKeyInfo` (`EC_KEY_parse_parameters_and_type`). rind-aws-lc-rs's README lists them as refused for private keys; they are refused for public keys too.
 
-Recommended: accept hybrid points in `sec1::uncompressed` (rewritten uncompressed once the parity matches, as rind-dimpl does now), then drop rind-dimpl's rewrite and rind-aws-lc-rs's README line. Settle the other three by the maintainer's answer below, moving `rind-dimpl/src/spki.rs` into whichever crate the answer puts aws-lc's reading in. Test each against aws-lc-rs, Wycheproof's ECDH suites, and RustCrypto's `p256`/`p384`, as rind-dimpl's `tests/provider.rs` does.
+Decided 2026-11-29 (maintainer, kixelated):
 
-## Waiting
-
-- Maintainer: Should rind core accept X9.62 hybrid points, which aws-lc-rs accepts and BoringSSL refuses?
-  - Accept them in core (Recommended) - AGENTS.md's "follow aws-lc-rs" and the 2026-11-29 decision on key shares; rind-aws-lc-rs loses a documented difference, and rind-dimpl drops its own rewrite
-  - Keep refusing them in core - rind-aws-lc-rs keeps its README line and rind-dimpl keeps its adapter-only rewrite
-- Maintainer: Should `agreement::PublicKey::from_spki` follow aws-lc on the rest: ignore bytes after the `SubjectPublicKeyInfo`, refuse `id-ecDH`, and take explicit parameters that match a named curve?
-  - Match aws-lc only in rind-aws-lc-rs (Recommended) - its `ParsedPublicKey::new` promises aws-lc-rs's behavior, while rind's own `from_spki` stays strict and keeps WebCrypto's `id-ecDH`
-  - Match aws-lc in core too - one parser everywhere, at the cost of accepting trailing bytes in rind's own API
-  - Leave both as they are and list the differences in rind-aws-lc-rs's README
+- ✅ rind core accepts hybrid points (rejected: keep refusing them in core). `sec1::uncompressed` takes them, rewritten uncompressed once the parity matches, as rind-dimpl does now; rind-dimpl drops its rewrite and rind-aws-lc-rs its README line.
+- ✅ `from_spki` matches aws-lc's looser rules, trailing bytes ignored, `id-ecDH` refused, and explicit parameters matching a named curve taken, only in rind-aws-lc-rs; rind's own `from_spki` stays strict and keeps WebCrypto's `id-ecDH` (rejected: match aws-lc in core too; leave both and list the differences in rind-aws-lc-rs's README). aws-lc's reading, now `rind-dimpl/src/spki.rs`, moves into rind-aws-lc-rs; rind-dimpl, which also matches an aws-lc-rs provider, keeps its own copy only if sharing it would make rind-dimpl depend on rind-aws-lc-rs. Test each against aws-lc-rs, Wycheproof's ECDH suites, and RustCrypto's `p256`/`p384`, as rind-dimpl's `tests/provider.rs` does.
