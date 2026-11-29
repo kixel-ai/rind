@@ -144,12 +144,20 @@ EOF
     # The hook caches its build, which must be this instrumented one, and no
     # later `dart test` may reuse it.
     dart_build() {
-        rm -rf rind-dart/.dart_tool/hooks_runner rind-dart/.dart_tool/lib
+        rm -rf rind-dart/.dart_tool/hooks_runner
     }
     dart_build
     trap dart_build EXIT
     (cd rind-dart && dart pub get && PATH="$out/bin:$PATH" dart test)
-    install -m 755 rind-dart/.dart_tool/lib/librind_dart.* "$objects/"
+    # `dart test` loads a copy it deletes afterwards, so take the library from
+    # the one build output the hook just recorded.
+    hook_outputs=(rind-dart/.dart_tool/hooks_runner/rind/*/output.json)
+    if [[ ${#hook_outputs[@]} -ne 1 || ! -f ${hook_outputs[0]} ]]; then
+        echo "expected one rind build hook output, found: ${hook_outputs[*]}" >&2
+        exit 1
+    fi
+    dart_library=$(jq -er '[.assets[] | select(.type == "code_assets/code") | .encoding.file] | if length == 1 then .[0] else error("expected one code asset, found \(length)") end' "${hook_outputs[0]}")
+    install -m 755 "$dart_library" "$objects/"
 
     sh/python.sh test
     install -m 755 "$target"/pyrind/site/pyrind/_rind.*.so "$objects/"
