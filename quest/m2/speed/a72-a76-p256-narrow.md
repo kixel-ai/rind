@@ -26,7 +26,9 @@ Measured in #141, microseconds, median of per-round medians, one pinned core, a 
 
 Own routines win keygen, ECDH, and sign in every one of the 7 A72 rounds, and verify is unchanged because it keeps VG's. On the Jetson Orin Nano's Cortex-A78AE the wide path is untouched and already 0.945 for keygen, 0.749 for ECDH. Neoverse N1 and N2 were never timed by #141 and stay on VG; the published N2 tier cell (1.01 and 1.04) is from older code.
 
-Decision rule, measured at `main` and at #141's head merged with `main`, interleaved, one pinned core, a same-run aws-lc-rs control (a round whose control moved more than 2% is dropped), on an A72 and an A76:
+Decided 2026-11-29 (maintainer, /quest-run): the bar and scope after the rerun: ✅ A, a 5% bar on the A72 and A76 only (rejected: B a 10% bar, C also timing Neoverse N1).
+
+Decision rule, with the 5% bar the maintainer confirmed, measured at `main` and at #141's head merged with `main`, interleaved, one pinned core, a same-run aws-lc-rs control (a round whose control moved more than 2% is dropped), on an A72 and an A76:
 
 - Take it, for that core, if keygen, ECDH, and sign are each at least 5% faster than at `main` and verify is no more than 2% slower. #141's numbers are 7 to 29%.
 - Refuse it for a core where any of the three is within 5%: a core-keyed dispatch, a second Lean branch, and a second proof surface are not worth less than that. Delete this quest if neither core passes, and record the numbers in ALGORITHMS.md's P-256 note.
@@ -44,7 +46,6 @@ If taken, #141's changes land as it carries them:
 ## Waiting
 
 - steelhead99x: rerun #141's A/B at current `main` on the Pi 4 and Pi 5 they hold, since the numbers above are against `c9304441`, and run `admin/ctgrind` and `admin/prove bytes` on the selection, which #141 did not. Options: (A) rerun both cores, interleaved as the rule says, and post the tables in the quest's PR; (B) give the maintainer SSH access to the Pis; (C) skip the rerun and take #141's numbers. Recommendation: A, because `main` has moved since `c9304441` and the rule needs a `main` column; C risks landing a selection that a later VG change already made redundant. Check: the PR body holds the two tables and the ctgrind and `prove bytes` results.
-- Maintainer: confirm the 5% bar and the two-core scope once the rerun is in. Options: (A) the rule as written, A72 and A76 only; (B) a 10% bar, which still passes every op measured here except A72 keygen (7.3%) and sign (6%); (C) also time Neoverse N1 (Graviton 2, Ampere Altra), where `main` keeps VG, and widen to it if it passes. Recommendation: A, since each core is added only on its own measurement, and N1 is not in hand.
 
 ## Related
 
