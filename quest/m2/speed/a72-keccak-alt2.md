@@ -38,7 +38,7 @@ If taken, #223's changes land as it carries them:
 
 ## Waiting
 
-- steelhead99x: the A72 check, on the Raspberry Pi 4 they hold, since an agent has no A72 host. Options: (A) run the decision rule's interleaved `main` against #223-merged-with-`main` comparison and post both tables in the quest's PR; (B) lend the maintainer SSH access to the Pi 4 for the run. Recommendation: A, because #223's base is not `main` and the rule needs the `main` column; without it the quest could land a dispatch that #884 and #851 already made redundant. Check: the PR body holds the two tables.
+- steelhead99x: the A72 check, on the Raspberry Pi 4 they hold, since an agent has no A72 host. Options: (A) run the decision rule's interleaved comparison of `main` against `main` plus only #223's Keccak change, on the exact control commit and through the same harness and post both tables in the quest's PR; (B) lend the maintainer SSH access to the Pi 4 for the run. Recommendation: A, because #223's base is not `main` and the rule needs the `main` column; without it the quest could land a dispatch that #884 and #851 already made redundant. Check: the PR body holds the two tables.
 
 ## Related
 
