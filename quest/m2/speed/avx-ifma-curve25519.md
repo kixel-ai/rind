@@ -39,7 +39,7 @@ If taken, #178's changes land as it carries them:
 - The unproven tier shows in `benchmarks/verified.toml` only where dispatch selects it: both existing proven paths (AVX-512 IFMA, and s2n-bignum's mulx) stay eligible for the ✓, and the saved CPUID records are updated so a host that lacks `avxifma` still matches. Only a host with `avxifma` set and `avx512ifma` clear loses the ✓ for X25519 and Ed25519 verification, and ALGORITHMS.md marks that tier with ⚡, not ✓.
 - Differential: 100,000 X25519 and 10,000 Ed25519 verifications against aws-lc-rs, 0 mismatches and the same result digest with the tier and with it denied; 200 tier tests pass both ways. A second run on 1,000,000 X25519 and 100,000 Ed25519 gave the same.
 
-The proof is not this quest's: [its own quest](/quest/m4/verified/avx-ifma-curve25519.md) proves the converter's output equal to VG's Lean-modelled bytes, or is deleted if VG ships VEX variants first, which supersede `admin/avx-ifma`.
+The proof is not this quest's: [its own quest](/quest/m4/verified/avx-ifma-curve25519.md) proves the converter's output equal to VG's Lean-modelled bytes, or, if VG ships VEX variants first, which supersede `admin/avx-ifma`, composes their theorems through the wrapper and dispatch, as that quest says.
 
 Not covered by #178: Zen 5, Windows runs (CI only), the aarch64 stub build, `admin/regenerate` in CI, BINSEC, and a P-core re-run on an idle host.
 
