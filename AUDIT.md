@@ -131,7 +131,7 @@ The pins, as `admin/audit` renders them from the files that hold them, so
 | draft-connolly-cfrg-xwing-kem | `984c2f7a93b8` | `admin/sync-vectors` | X-Wing test vectors |
 | draft-ietf-hpke-pq | `6433c8fce0b8` | `admin/sync-vectors` | MLKEM768-X25519 test vectors |
 | cfg-if | 1.0.5 | `Cargo.lock` | a macro for `cfg` blocks |
-| curve25519-dalek | 5.0.0 | `Cargo.lock` | X25519, Ed25519, and ristretto255 on armv7 and the portable backend |
+| curve25519-dalek | 5.1.0 | `Cargo.lock` | X25519, Ed25519, and ristretto255 on armv7 and the portable backend |
 | fiat-crypto | 0.3.0 | `Cargo.lock` | the NIST curves' field arithmetic on armv7 and the portable backend |
 | getrandom | 0.4.3 | `Cargo.lock` | the operating system's random source |
 | libc | 0.2.191 | `Cargo.lock` | `getauxval`, for armv7's crypto extension bits |
