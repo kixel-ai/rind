@@ -744,10 +744,11 @@ mod tests {
         }
     }
 
-    // The one-block path, which three to eight lanes of at most 32 output
-    // bytes take through the registers on a CPU with AVX2, eight at once with
-    // AVX-512, against the one-state sponge, at the part sizes SLH-DSA hashes
-    // and at the edges of one block.
+    // The one-block path for lanes of at most 32 output bytes, against the
+    // one-state sponge, at the part sizes SLH-DSA hashes and at the edges of
+    // one block. Three or four lanes go through the registers on a CPU with
+    // AVX2; five to eight do only with AVX-512 VL, eight at once, and
+    // otherwise take two four-way sponges.
     #[cfg(feature = "slh-dsa")]
     #[test]
     fn shake256_xn_one_block_matches_single() {

@@ -901,7 +901,7 @@ and FORS nodes hash several at a time on every CPU.
   (`Rind/X86_64/Keccak8Avx512.lean`), on every vendor's cores. Hashes of
   several blocks, short batches, and other backends move the lanes into
   four states around the backend's four-way Keccak-f, as ML-KEM's (see
-  [ML-KEM-768](#ml-kem-768)); a single lane, as verification's paths up
+  [ML-KEM-768](#ml-kem)); a single lane, as verification's paths up
   each tree hash, runs one state.
 - On an AVX2-only Arrow Lake core (Core Ultra 7 270K Plus) the SHAKE sets
   sign in 0.98-1.00x the time of SPHINCS+'s `shake-avx2` built by GCC with

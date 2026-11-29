@@ -483,8 +483,13 @@ mod tests {
             (x >> 56) as u8
         });
         let inputs = inputs(&bytes, [16, 32, 16]);
-        let mut out = [[0u8; 32]; 8];
-        super::super::ct_sde::traced(|| sha3_keccak8x_shake256(&inputs, &RC, &mut out, vl));
+        // Returned, so `traced`'s `black_box` keeps the digests' stores and
+        // the permutation feeding them between its marks.
+        super::super::ct_sde::traced(|| {
+            let mut out = [[0u8; 32]; 8];
+            sha3_keccak8x_shake256(&inputs, &RC, &mut out, vl);
+            out
+        });
     }
 
     // Every count of states, each against the one-state routine, with

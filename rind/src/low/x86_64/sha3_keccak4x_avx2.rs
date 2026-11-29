@@ -404,6 +404,9 @@ mod tests {
                 unsafe { shake256(&inputs, &crate::mid::sha3::RC, &mut got) };
                 assert_eq!(got, want, "{parts:?}");
                 if vl {
+                    // Starts as the complement of each digest, so a lane the
+                    // VL copy leaves unwritten fails.
+                    let mut got = want.map(|d| d.map(|b| !b));
                     // SAFETY: AVX-512 F and VL were checked above.
                     unsafe { shake256_vl(&inputs, &crate::mid::sha3::RC, &mut got) };
                     assert_eq!(got, want, "{parts:?} VL");
@@ -430,12 +433,15 @@ mod tests {
             inputs(&bytes, [16, 32, 16]),
             shared(inputs(&bytes, [16, 32, 16])),
         ];
-        let mut out = [[0u8; 32]; 4];
+        // Returned, so `traced`'s `black_box` keeps every digest's stores
+        // and the permutations feeding them between its marks.
         ct_sde::traced(|| {
-            for inputs in &inputs {
+            inputs.each_ref().map(|inputs| {
+                let mut out = [[0u8; 32]; 4];
                 // SAFETY: AVX-512 F and VL were checked above.
-                unsafe { shake256_vl(inputs, &crate::mid::sha3::RC, &mut out) }
-            }
+                unsafe { shake256_vl(inputs, &crate::mid::sha3::RC, &mut out) };
+                out
+            })
         });
     }
 }
