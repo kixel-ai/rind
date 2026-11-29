@@ -99,8 +99,8 @@ ChaCha20-Poly1305 on the no AVX2 column's aws-lc ⚡ (see
   point multiplication rather than verified-garbage's, which measured 1.02
   to 1.06× slower there (see [ECC](#ecc)).
 - Ed25519 verification: rather than recompute `[S]B - [k]A` by s2n-bignum's
-  verified `edwards25519_scalarmuldouble`, x86_64 checks `[v S]B - [v]R -
-  [u]A = O` for scalars `u ≡ v k (mod 8L)` of about 128 bits, after
+  verified `edwards25519_scalarmuldouble`, x86_64 and aarch64 check `[v S]B -
+  [v]R - [u]A = O` for scalars `u ≡ v k (mod 8L)` of about 128 bits, after
   ElSheikh et al., ["Accelerating EdDSA Signature Verification with Faster
   Scalar Size Halving"][half-size] (TCHES 2025), which halves the doublings.
   Solving modulo `8L` rather than the paper's `L`, with `v` odd, makes it
@@ -111,8 +111,12 @@ ChaCha20-Poly1305 on the no AVX2 column's aws-lc ⚡ (see
   curve25519-dalek's AVX2 backend. On an Arrow Lake core under load, it
   verified in 0.72 to 0.73× aws-lc-rs's time against 0.89 to 0.92×, 0.77 to
   0.83× against 0.86 to 0.88× with ADX denied, and 0.93× against 1.10× with
-  AVX2 denied as well. aarch64 keeps `edwards25519_scalarmuldouble_alt` until
-  the half-size check measures faster there.
+  AVX2 denied as well. aarch64 runs it over the `_alt` point routines, giving
+  up s2n-bignum's proven `edwards25519_scalarmuldouble_alt` until [its
+  proof](quest/m4/verified/ed25519-half-scalar-aarch64.md) lands: it
+  verified in 0.48× aws-lc-rs's time against 0.66× on GitHub's Neoverse N2
+  runner, 0.75× against 0.91× on an Apple M4, and 0.71× against 0.88× on an
+  Apple M5 Pro.
 - ChaCha20-Poly1305 without AES-NI and on SSE2, which lack SSE4.1: rind runs
   Graviola's scalar Poly1305 there, and aws-lc BoringSSL's SSE2
   `poly1305_vec.c`, which rind doesn't port for CPUs older than Westmere.
@@ -156,7 +160,7 @@ with portable Rust in place of the assembly armv7 runs regardless.
 | SPAKE2+ | rind, over P-256 |  |  |  |
 | OPAQUE, over the rows it builds on | rind |  |  |  |
 | X25519 | s2n-bignum ✓ |  | BoringSSL ⚡ + curve25519-dalek ⚡ | curve25519-dalek ⚡ |
-| Ed25519 | s2n-bignum ✓ + Graviola |  | curve25519-dalek ⚡ + rind ⚡ |  |
+| Ed25519 | s2n-bignum ✓ + Graviola + rind ⚡ |  | curve25519-dalek ⚡ + rind ⚡ |  |
 | ristretto255 | s2n-bignum ✓ + rind |  | curve25519-dalek | curve25519-dalek |
 | P-256 ECDH, ECDSA | verified-garbage ✓ + s2n-bignum ✓ + Graviola |  | fiat-crypto ✓ + rind ⚡ + Graviola ⚡ | fiat-crypto ✓ + rind + Graviola ⚡ |
 | P-384 ECDH, ECDSA | s2n-bignum ✓ + rind ⚡ + Graviola ⚡ + verified-garbage ✓ |  | fiat-crypto ✓ + rind ⚡ | fiat-crypto ✓ + rind |
@@ -396,7 +400,6 @@ BINSEC.
 | `edwards25519_pdouble_alt` | `edwards25519_pdouble_alt`: none | not imported |
 | `edwards25519_scalarmulbase` | `edwards25519_scalarmulbase`: `EDWARDS25519_SCALARMULBASE_SUBROUTINE_SAFE` | `edwards25519_scalarmulbase_alt`: `EDWARDS25519_SCALARMULBASE_ALT_SUBROUTINE_SAFE` |
 | `edwards25519_scalarmulbase_alt` | `edwards25519_scalarmulbase_alt`: `EDWARDS25519_SCALARMULBASE_ALT_SUBROUTINE_SAFE` | not imported |
-| `edwards25519_scalarmuldouble` | not imported | `edwards25519_scalarmuldouble_alt`: `EDWARDS25519_SCALARMULDOUBLE_ALT_SUBROUTINE_SAFE` |
 | `mldsa_caddq` | `mldsa_caddq`: `MLDSA_CADDQ_SUBROUTINE_SAFE` | `mldsa_caddq`: `MLDSA_CADDQ_SUBROUTINE_SAFE` |
 | `mldsa_chknorm` | `mldsa_chknorm`: `MLDSA_CHKNORM_SUBROUTINE_SAFE` | `mldsa_chknorm`: `MLDSA_CHKNORM_SUBROUTINE_SAFE` |
 | `mldsa_decompose_32` | `mldsa_decompose_32`: `MLDSA_DECOMPOSE_32_SUBROUTINE_SAFE` | `mldsa_decompose_32`: `MLDSA_DECOMPOSE_32_SUBROUTINE_SAFE` |
@@ -573,7 +576,7 @@ On x86_64 and aarch64, all ECC field and scalar arithmetic are provided by
 s2n-bignum, except P256's on x86_64 where aws-lc's is named below, and
 Ed25519 verification's on x86_64 CPUs with AVX2 but without ADX, and
 ristretto255's and edwards25519's constant-time multiplication's there and on
-Zen 3, which run curve25519-dalek's AVX2 backend. x86_64's Ed25519 verification splits `k`
+Zen 3, which run curve25519-dalek's AVX2 backend. Ed25519 verification splits `k`
 by the extended Euclidean algorithm on `8L` and `k`, stopped halfway, then
 sums four multiples by Straus's method: width-5 non-adjacent forms of the
 two half-size scalars over tables of `-R`'s and `±A`'s odd multiples, and
