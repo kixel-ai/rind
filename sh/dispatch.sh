@@ -3,8 +3,8 @@
 # check, the local loop before a push, runs only the Rust tests and the
 # repository lints that take a second. ci over a diff, the run before opening
 # or updating a PR, runs check's modules, adding the Rust targets' other builds
-# and docs, and the modules marked `pr` below. CHECK_QUEUE=1 leaves the `pr` ones out, for
-# the merge queue. `ci --all`, check.yml's nightly run, runs every module over
+# and docs, and the modules marked `pr` below. CHECK_QUEUE=1 leaves the `pr`
+# ones out, for the merge queue. `ci --all`, check.yml's nightly run, runs every module over
 # the whole tree.
 # check and ci run CHECK_JOBS lanes of modules at once (default 3); 1 runs
 # them in order and streams their output. CHECK_MODULES limits the selection to
@@ -84,8 +84,8 @@ fi
 #   pr                 `just ci` over a diff runs it too, but not the merge
 #                      queue, where it would cost every group minutes to
 #                      catch only a break two PRs make together, which
-#                      check.yml's nightly run catches. A module marked neither `check`
-#                      nor `pr` runs only there.
+#                      check.yml's nightly run catches. A module marked
+#                      neither `check` nor `pr` runs only there.
 #   fix                `just fix` runs it too.
 declare -A scope=() tools=() check_tools=() compiles=() lane=()
 cis=()
