@@ -171,7 +171,7 @@ agreement keys refuse.
 | `encapsulation_key()?`, then `EncapsulationKey::key_bytes()?` | `public_key()`, a borrowed `EncapsulationKey` built once at load, and its bytes through `AsRef<[u8]>` |
 | `EncapsulationKey::new(&ML_KEM_768, bytes)`, `encapsulate()` | `EncapsulationKey::<MlKem768>::new(bytes)`, `encapsulate()` |
 | `decapsulate(Ciphertext::from(bytes))` | `decapsulate(&Ciphertext::<MlKem768>::new(bytes)?)`, where `new` checks the length and `decapsulate` cannot fail |
-| `DecapsulationKey::new(alg, bytes)`, `DecapsulationKey::key_bytes()` | none: decapsulation keys are ephemeral |
+| `DecapsulationKey::new(alg, bytes)`, `DecapsulationKey::key_bytes()` | `DecapsulationKey::<MlKem768>::new(bytes)`, `to_bytes()`, FIPS 203's expanded form; or the 64-byte seed, `from_seed(seed)` and `to_seed()`, which aws-lc-rs lacks |
 | `algorithm()`, `Algorithm::id()`, `AlgorithmId`, `AlgorithmIdentifier` | none |
 
 ring has no `kem`.
@@ -194,7 +194,7 @@ an enum over the modules' key pairs.
 | `UnparsedPublicKey::new(&ECDSA_P256_SHA256_ASN1, bytes).verify(m, s)` | `ecdsa::PublicKey::new(&ecdsa::verify::P256_SHA256_ASN1, bytes)?.verify(m, s)` |
 | `UnparsedPublicKey::new(&ED25519, bytes).verify(m, s)` | `ed25519::PublicKey::new(bytes)?.verify(m, s)` |
 | `UnparsedPublicKey::new(&RSA_PKCS1_2048_8192_SHA256, der).verify(m, s)` | `rsa::PublicKey::new(der)?.verify(&rsa::verify::PKCS1_SHA256, m, s)` |
-| `UnparsedPublicKey::new(&ML_DSA_65, bytes).verify(m, s)` | `ml_dsa::PublicKey::<MlDsa65>::new(bytes)?.verify(m, s)` |
+| `UnparsedPublicKey::new(&ML_DSA_65, bytes).verify(m, s)` | `ml_dsa::PublicKey::<MlDsa65>::new(bytes)?.verify(&[], m, s)` |
 | `UnparsedPublicKey::parse`, `ParsedPublicKey::new(alg, bytes)`, `verify_sig` | the module's `PublicKey::new`, or `PublicKey::from_spki` for a `SubjectPublicKeyInfo`, then `verify` |
 | `VerificationAlgorithm` trait, `&'static dyn VerificationAlgorithm` | none: each module's own algorithm type, or none for Ed25519 and ML-DSA |
 | `ParsedPublicKey::as_der()` | `PublicKey::to_spki()` |
@@ -268,12 +268,18 @@ one set fails to compile where another's is expected.
 | `PqdsaKeyPair::generate(&ML_DSA_65_SIGNING)` | `ml_dsa::KeyPair::<MlDsa65>::generate()` |
 | `PqdsaKeyPair::from_seed(&alg, seed)`, `from_pkcs8(&alg, der)` | `ml_dsa::KeyPair::<P>::from_seed(seed)`, `from_pkcs8(der)`, which takes the seed, expanded, and both forms |
 | `PqdsaKeyPair::to_pkcs8v1()`, `to_pkcs8()` | `to_pkcs8()`, the seed form, or the expanded form for a key loaded without its seed, where aws-lc-rs fails |
-| `PqdsaKeyPair::sign(m, &mut sig)` | `sign(m)`, returning an `ml_dsa::Signature<P>` of the set's fixed length |
+| `PqdsaKeyPair::sign(m, &mut sig)` | `sign(&[], m)`, returning an `ml_dsa::Signature<P>` of the set's fixed length |
 | `PqdsaKeyPair::from_raw_private_key`, `private_key().as_raw_bytes()` | none: load the expanded key as PKCS#8 |
 | `ML_DSA_44`, `ML_DSA_65`, `ML_DSA_87` for verification | `ml_dsa::PublicKey::<MlDsa44>::new(bytes)`, the raw key, or `from_spki(der)`, and so on |
 
 `ml_dsa::PublicKey::new` refuses a `SubjectPublicKeyInfo`, which aws-lc-rs
 takes, and `from_spki` takes it.
+
+From rind 0.4, `KeyPair::sign` and `PublicKey::verify` take FIPS 204's
+context string first, up to 255 bytes: pass `&[]` for the empty context that
+TLS and X.509 use, which is all aws-lc-rs's `sign` and `verify` offer. A
+longer context is `Error::WrongLength` to sign, and a bad signature to
+verify.
 
 ## slh_dsa
 
@@ -305,7 +311,7 @@ encryption.
 | OpenSSL's `RSA_PSS_SALTLEN_AUTO`, pyca's `PSS.AUTO` (not in aws-lc-rs) | `rsa::verify::PSS_SHA256_ANY_SALT` and so on |
 | `RsaParameters::{public_modulus_len, min_modulus_len, max_modulus_len}` | none |
 | `RsaKeyPair::from_der` | `rsa::KeyPair::from_pkcs1` |
-| `RsaKeyPair::from_components`, `KeyPairComponents` | none: load the key as PKCS#1 or PKCS#8 |
+| `RsaKeyPair::from_components(&KeyPairComponents { public_key, d, p, q, dP, dQ, qInv })` | `rsa::KeyPair::from_components(&rsa::KeyPairComponents { public_key, d, p, q, dp, dq, qi })`, whose fields take JWK's names |
 | `RsaKeyPair::sign(alg, rng, m, &mut sig)` | `sign(&alg, m)`, which takes no random source and returns an `rsa::Signature` |
 | `verify_digest` and `sign_digest` for RSA | none |
 | `rsa::KeySize`, `RsaKeyPair::generate(size)` | the same; `KeySize` adds `Rsa6144` |
@@ -471,11 +477,12 @@ as its cipher suite order.
 
 ### rind-rcgen
 
-`rind_rcgen::KeyPair` offers `rcgen::KeyPair`'s API as rcgen's default `ring`
+`rind_rcgen::KeyPair` offers `rcgen::KeyPair`'s API as rcgen's `aws_lc_rs`
 backend builds it, so code swaps the type in unchanged. It signs with ECDSA
-P-256 and P-384, Ed25519, and RSA with PKCS#1 v1.5, loading only PKCS#8 keys
-and generating no RSA keys. Its [README](rind-rcgen/README.md) lists what it
-leaves out, such as P-521, which rcgen names only with its `aws_lc_rs` feature.
+P-256 and P-384, Ed25519, and RSA with PKCS#1 v1.5, generates RSA keys, and
+loads PKCS#8, SEC1 ECDSA, and PKCS#1 RSA keys. Its
+[README](rind-rcgen/README.md) lists what it leaves out, such as P-521, which
+rcgen names only with its `aws_lc_rs` feature.
 
 Without rcgen's `crypto` feature, rcgen needs each certificate's
 `serial_number` set, and writes key identifiers only when
@@ -589,13 +596,13 @@ install ring's if nothing is installed first.
 | Crate | What ties it | On rind |
 |---|---|---|
 | hickory-proto, hickory-net, hickory-resolver 0.26 | TLS, HTTPS, and QUIC need a `*-ring` or `*-aws-lc-rs` feature; DNSSEC validation calls them internally | **Patch**: the `*-ring` features. Plain DNS is unaffected |
-| domain 0.12 | DNSSEC and TSIG need ring or OpenSSL | **Patch**: `ring`, `tsig`, and `unstable-validator`. `unstable-sign` builds RSA keys from components, which rind-ring leaves out |
+| domain 0.12 | DNSSEC and TSIG need ring or OpenSSL | **Patch**: `ring`, `tsig`, `unstable-validator`, and `unstable-sign` |
 
 ### Certificates, ACME, and tokens
 
 | Crate | What ties it | On rind |
 |---|---|---|
-| rcgen 0.14 | default `ring`, or `aws_lc_rs`, gates `KeyPair` | **rind-rcgen**: ECDSA P-256 and P-384, Ed25519, and loaded RSA keys. Without rcgen's `crypto` feature, set each certificate's serial number, and its `key_identifier_method` or the key identifiers are empty |
+| rcgen 0.14 | default `ring`, or `aws_lc_rs`, gates `KeyPair` | **rind-rcgen**: ECDSA P-256 and P-384, Ed25519, and RSA. Without rcgen's `crypto` feature, set each certificate's serial number, and its `key_identifier_method` or the key identifiers are empty |
 | instant-acme | 0.8 calls aws-lc-rs or ring; the unreleased 0.9 takes a `CryptoProvider` | Unsupported: 0.8 has no provider hook, and 0.9 is unreleased |
 | rustls-acme 0.15, tokio-rustls-acme 0.9 | account keys and CSRs call ring or aws-lc-rs | **Patch**: rustls-acme's `ring` without its default `aws-lc-rs` |
 | x509-parser 0.18 | `verify` is ring, `verify-aws` aws-lc-rs | **Patch**: `verify`, or verify `tbs_certificate` with the key's module, such as `rind::ecdsa::PublicKey::verify` |

@@ -7,18 +7,23 @@ Usage:
   admin/bench-report render [--from DIR] [--check]
   admin/bench-report gate DIR [--previous DIR]
   admin/bench-report summary DIR
+  admin/bench-report names [--match REGEX] [--timed] [CARGO_ARGS...]
+  admin/bench-report results METRICS
 
 `collect` copies one commit to each host in turn, waits for room under
 `quest gate` and for any lease it has, builds rind-bench there in the commit's Nix dev shell with
 its pinned toolchain, and times every operation in OPERATIONS for every
 library that offers it, then measures each library's build cost with
-admin/build-cost. It runs here for the host this is, and over ssh for the
+admin/build-cost. On a host that CI runners and agent sessions share, it
+times them on two cores it reserves for the run, and measures no build
+cost: see reserve(). It runs here for the host this is, and over ssh for the
 others. A host that is busy, unreachable, or fails is recorded and skipped,
 never measured. DIR (default `.tmp/bench-report/<commit>`) gets one
 `<host>.json` per host, with its CPU, OS, toolchain, and library versions.
 
 `weekly` saves the latest weekly `bench` run's results on main, with gh, as
-the report's CPU tiers. `render` writes BENCHMARKS.md and its SVGs, among
+the report's CPU tiers, and that run's measure of rind's bytes in
+admin/build-cost-fixtures' programs. `render` writes BENCHMARKS.md and its SVGs, among
 them the overview the README shows, and benchmarks/report.json, the same
 report as data for the site's benchmarks page, from benchmarks/data, the verified code in
 benchmarks/verified.toml, and the decision on each gap in
@@ -34,6 +39,12 @@ run, given by `--previous`, showed too. The weekly bench runs it.
 `summary` prints a Markdown table of a collection: rind's time per operation
 and host, against the fastest other library's.
 
+`names` prints the names of the rind-bench benchmarks CARGO_ARGS select, such
+as `--bench sha2`, a line each, by running each once natively as swole lists
+them, keeping those whose ID matches REGEX, built as `swole sim` builds them or, with
+`--timed`, as `swole bench` does. `results` prints the IDs and times
+of a `swole bench --out` file as JSON. The weekly bench's native rows run both.
+
 `run` is the host side of `collect`, run from the copied checkout. Results
 written to DIR are measurements, not history: rerun `collect` to refresh them.
 """
@@ -41,6 +52,7 @@ written to DIR are measurements, not history: rerun `collect` to refresh them.
 import argparse
 import ctypes
 import datetime
+import fcntl
 import fnmatch
 import glob
 import json
@@ -50,9 +62,11 @@ import re
 import resource
 import shlex
 import shutil
+import signal
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 import tomllib
 
@@ -60,26 +74,28 @@ import tomllib
 # destination where it isn't the name, and `note` describes the machine in the
 # report. Other work on a host with a `lease` holds that lock file with
 # flock(1) for its whole run, so collect holds it too, or skips the host as
-# busy, and leaves no copy, build, or download cache behind.
+# busy, and leaves no copy, build, or download cache behind. A host with
+# `reserve` also runs CI runners and agent sessions, which keep it at about
+# twice its CPU count, so collect times it on cores it reserves: see reserve().
 VPS_NOTE = "OVH VPS in {}, 4 shared vCPUs: other tenants add noise that a dedicated host's times lack."
 HOSTS = {
-    "nixos": {"jobs": 16},
-    "desktop": {"jobs": 12},
+    "nixos": {"jobs": 16, "reserve": True},
+    "desktop": {"jobs": 12, "reserve": True},
     "fedora": {
         "jobs": 16,
+        "reserve": True,
         "note": "The maintainer's Fedora workstation and the report's only AVX-512 host, so the one whose table "
-        "times rind's AVX-512 AES-GCM, IFMA RSA, and 8-way ML-KEM sampler against every library. It also runs CI "
-        "runners and agent sessions, so its times are noisier than the other dedicated hosts'. Zen 5 keeps its "
+        "times rind's AVX-512 AES-GCM, IFMA RSA, and 8-way ML-KEM sampler against every library. Zen 5 keeps its "
         "clock with 512-bit vectors, so this host cannot show what they cost on the Intel cores that slow down.",
     },
     "kixtop": {
         "jobs": 4,
-        "note": "The maintainer's MacBook, in daily use. Its cores have DIT, and this run timed rind two ways. "
-        "The AES-GCM, ChaCha20-Poly1305, header protection, SHA-2, HMAC, and HKDF rows hold "
-        "`rind::cpu::Dit::hold()` across calls, as MoQ does and as the report's rind column assumes. rind's other "
-        "rows set DIT around each call. In the run before, rows timed both ways paid 20 to 120 ns a call for that "
-        "toggle, so the other primitive rows likely overstate rind's time until re-measured holding DIT. In the rustls rows, holding DIT would also run rustls' own "
-        "code with it on, a cost not yet measured, so which way they would move is open.",
+        "note": "The maintainer's MacBook Air, in daily use. Its cores have DIT, and every rind row holds "
+        "`rind::cpu::Dit::hold()` across calls, as MoQ does, so the rustls rows run rustls' own code with DIT on "
+        "too. On every logical CPU, rind-rustls's handshakes gain less than aws-lc-rs's from the 6 efficiency "
+        "cores: more of their time is multiplication-heavy assembly, which those cores run at 34-45% of a "
+        "performance core's speed. The Air has no fan, so its performance cores slow within a minute there, "
+        "giving those cores a larger share.",
     },
     "ovh-iad": {
         "jobs": 4,
@@ -100,16 +116,39 @@ HOSTS = {
 # under a single-threaded benchmark.
 BUSY_SHARE = 0.1
 
+# How many whole cores a shared host's run reserves for the benchmarks.
+RESERVED_CORES = 2
+
+# The top-level cgroup slice a reserved run's benchmarks run in, outside every
+# slice the reservation keeps off their cores. A dash would nest it under another.
+RESERVE_SLICE = "benchreport.slice"
+
+# The transient timer that releases a reservation if its run dies without
+# doing so, and how long after the reservation starts: longer than the
+# benchmarks take.
+RESERVE_RELEASE_UNIT = "bench-report-release"
+RESERVE_RELEASE_AFTER = "3h"
+
+# The every-logical-CPU rows, which a reserved run leaves out: two cores
+# cannot time them, and the other cores are busy.
+EVERY_CPU = re.compile(r"^rustls-[a-z]+-handshake-threads/")
+
 # Where each host keeps each collection's copy and result, and the build they
 # share, under its home directory; this host uses the checkout's `.tmp/` instead.
 REMOTE_DIR = ".cache/rind-bench-report"
 
-# Criterion's timing, shortened from 3 s of warm-up and 5 s of measurement so
-# that a host's run takes about half an hour.
-CRITERION_ARGS = ["--noplot", "--warm-up-time", "1", "--measurement-time", "3"]
+# What swole adds to RUSTFLAGS for every build, and what `swole bench` adds
+# after it to keep the symbols it attributes time by, so a listing builds what
+# swole then counts or times rather than a second copy.
+SWOLE_CFG = "--cfg=codspeed"
+SWOLE_BENCH_FLAGS = "-Cdebuginfo=limited -Cstrip=none"
 
-# The report's operations by section, most common first, as criterion IDs
-# with `{lib}` in the library's place. Each is timed for every library
+# The prefix of a row rind-bench times rind alone in, without `Dit::hold()`,
+# naming the row it repeats.
+DIT_PER_CALL = "dit-per-call/"
+
+# The report's operations by section, most common first, as benchmark IDs
+# (see `bench_id`) with `{lib}` in the library's place. Each is timed for every library
 # rind-bench has a row for.
 SECTIONS = [
     # Both peers in one process.
@@ -127,6 +166,11 @@ SECTIONS = [
             "rustls-bulk/aes128-gcm/{lib}",
             "rustls-bulk/aes256-gcm/{lib}",
             "rustls-bulk/chacha20poly1305/{lib}",
+            *(
+                f"rustls-records/{suite}/{{lib}}/{size}"
+                for suite in ["aes128-gcm", "chacha20poly1305"]
+                for size in ["64B", "256B", "1KB"]
+            ),
         ],
     ),
     (
@@ -245,6 +289,29 @@ SECTIONS = [
         [f"spake2plus-p256-{side}-{step}/{{lib}}" for step in ["start", "finish"] for side in ["prover", "verifier"]],
     ),
     ("Argon2id", ["argon2id-16MiB-t1-p1/{lib}", "argon2id-64MiB-t3-p4/{lib}"]),
+    (
+        "SLH-DSA",
+        [
+            f"slhdsa-{set}-{step}/{{lib}}"
+            for set in ["sha2-128s", "sha2-128f", "shake-128f"]
+            for step in ["keygen", "sign", "verify"]
+        ],
+    ),
+    # rind's rows again, timed without `Dit::hold()`, so they pay the DIT
+    # toggle rind makes around each call, as a caller holding no guard does.
+    # rind-bench times them on aarch64 alone.
+    (
+        "rind setting DIT around each call",
+        [
+            *(f"{DIT_PER_CALL}{aead}/{{lib}}/{size}" for aead in ["aes128-gcm", "chacha20poly1305"] for size in ["32B", "1350B"]),
+            f"{DIT_PER_CALL}x25519-ecdh/{{lib}}",
+            f"{DIT_PER_CALL}ed25519-sign/{{lib}}",
+            f"{DIT_PER_CALL}ed25519-verify/{{lib}}",
+            f"{DIT_PER_CALL}p256-ecdsa-sign/{{lib}}",
+            f"{DIT_PER_CALL}p256-ecdsa-verify/{{lib}}",
+            f"{DIT_PER_CALL}rustls-records/aes128-gcm/{{lib}}/64B",
+        ],
+    ),
 ]
 OPERATIONS = [op for _, ops in SECTIONS for op in ops]
 
@@ -301,6 +368,7 @@ CRATES = {
         "vrf-rfc9381",
         "spake2plus",
         "argon2",
+        "slh-dsa",
     ],
     "graviola": ["graviola", "rustls-graviola"],
     "libcrux": [
@@ -331,23 +399,66 @@ def fail(message):
     sys.exit(f"bench-report: {message}")
 
 
-def operation_regex(refused=()):
-    """A criterion filter matching exactly the report's operations, without
-    the libraries in `refused`."""
-    lib = "[^/]+"
-    if refused:
-        # The regex crate has no lookahead, so name the rest.
-        lib = "(" + "|".join(re.escape(row) for row, name in LIBRARIES.items() if name not in refused) + ")"
-    ops = "|".join(re.escape(op).replace(re.escape("{lib}"), lib) for op in OPERATIONS)
-    return f"^({ops})$"
+def bench_id(name):
+    """The ID of a swole benchmark's name, as rind-bench/benches/common/mod.rs
+    describes it: `rind-bench/benches/sha2.rs::sha256::rind[32B]` is
+    `sha256/rind/32B`, the path after the file with `/` for `::` and `-` for
+    `_`, then the argument."""
+    file, sep, path = name.partition("::")
+    m = re.fullmatch(r"([A-Za-z0-9_:]+)(?:\[(.+)\])?", path)
+    if not (file.endswith(".rs") and sep and m):
+        fail(f"{name!r} is not a rind-bench benchmark's name")
+    path, arg = m.groups()
+    path = path.replace("::", "/").replace("_", "-")
+    return f"{path}/{arg}" if arg else path
+
+
+def bench_names(cargo, env, args, match=None, timed=False):
+    """The rind-bench benchmarks `args` select, as swole names them, by running
+    each once natively as swole lists them, keeping those whose ID `match`
+    keeps. `timed` builds them as `swole bench` does, rather than as `swole
+    sim` does."""
+    env = dict(env)
+    ours = f"{SWOLE_CFG} {SWOLE_BENCH_FLAGS}" if timed else SWOLE_CFG
+    env["RUSTFLAGS"] = f"{env['RUSTFLAGS']} {ours}" if env.get("RUSTFLAGS") else ours
+    out = subprocess.run(
+        cargo + ["bench", "-q", "-p", "rind-bench", *args], env=env, check=True, stdout=subprocess.PIPE, text=True
+    ).stdout
+    names = [line[len("swole ran ") :] for line in out.splitlines() if line.startswith("swole ran ")]
+    if not names:
+        fail(f"cargo bench {' '.join(args)} ran no benchmark")
+    return [n for n in names if match is None or match(bench_id(n))]
+
+
+def swole_times(path):
+    """Each benchmark's ID and nanoseconds a call in a `swole bench --out` file."""
+    with open(path) as f:
+        samples = json.load(f)["samples"]
+    # With a base, the base's sample comes first; the run's own is last.
+    times = []
+    for name, measures in samples[-1]["metrics"].items():
+        (measure,) = [m for m in measures if m.startswith("time (")]
+        times.append({"id": bench_id(name), "ns": measures[measure]["value"]})
+    return times
+
+
+def swole():
+    """The swole flake.nix pins, built."""
+    out = subprocess.run(
+        ["nix", "build", f"path:{ROOT}#swole", "--no-link", "--print-out-paths"],
+        check=True,
+        stdout=subprocess.PIPE,
+        text=True,
+    ).stdout
+    return os.path.join(out.strip(), "bin", "swole")
 
 
 def operation_of(full_id):
-    """The operation and library of a criterion ID, or None if it is not one."""
+    """The operation and library of a benchmark ID, or None if it is not one."""
     for op in OPERATIONS:
         pattern = "^" + re.escape(op).replace(re.escape("{lib}"), "([^/]+)") + "$"
         m = re.match(pattern, full_id)
-        if m:
+        if m and m.group(1) in LIBRARIES:
             return op, m.group(1)
     return None
 
@@ -357,6 +468,15 @@ def pinned_toolchain():
         m = re.search(r'rust-bin\.stable\."([0-9.]+)"', f.read())
     if not m:
         fail("flake.nix names no pinned stable toolchain")
+    return m.group(1)
+
+
+def pinned_swole():
+    """The commit of kixel-ai/swole that flake.nix pins."""
+    with open(os.path.join(ROOT, "flake.nix")) as f:
+        m = re.search(r'swole\.url = "github:kixel-ai/swole/([0-9a-f]{40})"', f.read())
+    if not m:
+        fail("flake.nix pins no swole commit")
     return m.group(1)
 
 
@@ -371,8 +491,19 @@ def busy_limit():
     return max(1.0, BUSY_SHARE * cpu_count())
 
 
-def cpu_times():
-    """The system's (busy, total) CPU time in clock ticks."""
+def cpu_times(cpus=None):
+    """The system's (busy, total) CPU time in clock ticks, or only that of
+    the logical CPUs in `cpus`, on Linux."""
+    if cpus is not None:
+        busy = total = 0
+        with open("/proc/stat") as f:
+            for line in f:
+                name, *fields = line.split()
+                if name.startswith("cpu") and name[3:] and int(name[3:]) in cpus:
+                    fields = [int(x) for x in fields[:8]]
+                    busy += sum(fields) - fields[3] - fields[4]
+                    total += sum(fields)
+        return busy, total
     if sys.platform == "darwin":
         # host_statistics(HOST_CPU_LOAD_INFO): user, system, idle, nice.
         libc = ctypes.CDLL(None)
@@ -383,17 +514,19 @@ def cpu_times():
         user, system, idle, nice = ticks
         return user + system + nice, user + system + idle + nice
     # The first eight fields, since user and nice already count guest time.
+    # The per-CPU lines above read them the same way.
     with open("/proc/stat") as f:
         fields = [int(x) for x in f.readline().split()[1:9]]
     idle = fields[3] + fields[4]
     return sum(fields) - idle, sum(fields)
 
 
-def busy_cpus_since(start):
-    """How many logical CPUs were busy on average since `start`, a cpu_times()."""
+def busy_cpus_since(start, cpus=None):
+    """How many logical CPUs were busy on average since `start`, a
+    cpu_times(cpus), of all of them or of those in `cpus`."""
     # macOS's counters are 32 bits, so they wrap after weeks of uptime.
-    busy, total = ((now - then) % 2**32 for now, then in zip(cpu_times(), start))
-    return busy / max(1, total) * cpu_count()
+    busy, total = ((now - then) % 2**32 for now, then in zip(cpu_times(cpus), start))
+    return busy / max(1, total) * (cpu_count() if cpus is None else len(cpus))
 
 
 def busy_cpus(seconds=5):
@@ -412,6 +545,124 @@ def check_idle(when):
 
 class Busy(Exception):
     pass
+
+
+def parse_cpu_list(text):
+    """The CPUs in a kernel CPU list such as `0-3,8`."""
+    cpus = []
+    for part in text.strip().split(","):
+        first, _, last = part.partition("-")
+        cpus.extend(range(int(first), int(last or first) + 1))
+    return cpus
+
+
+def reserved_cpus(candidates, siblings):
+    """The logical CPUs of the last RESERVED_CORES whole cores among
+    `candidates`, as `siblings(cpu)` lists each one's core."""
+    reserved, cores = [], 0
+    for cpu in reversed(candidates):
+        if cpu in reserved:
+            continue
+        core = siblings(cpu)
+        if not set(core) <= set(candidates):
+            fail(f"CPU {cpu}'s core holds CPUs {core}, not all of them candidates")
+        reserved.extend(core)
+        cores += 1
+        if cores == RESERVED_CORES:
+            return sorted(reserved)
+    fail(f"{len(candidates)} CPUs hold fewer than {RESERVED_CORES} whole cores to reserve")
+
+
+def reserve_candidates():
+    """The logical CPUs a reservation may take: a hybrid Intel CPU's
+    performance cores, which Linux lists in /sys/devices/cpu_core, since the
+    other hosts' tables time those; otherwise every CPU."""
+    try:
+        with open("/sys/devices/cpu_core/cpus") as f:
+            return parse_cpu_list(f.read())
+    except FileNotFoundError:
+        return list(range(cpu_count()))
+
+
+def core_siblings(cpu):
+    with open(f"/sys/devices/system/cpu/cpu{cpu}/topology/thread_siblings_list") as f:
+        return parse_cpu_list(f.read())
+
+
+def cpu_list(cpus):
+    return ",".join(map(str, cpus))
+
+
+def sudo(*cmd, check=True, **kwargs):
+    return subprocess.run(["sudo", "-n", *cmd], check=check, **kwargs)
+
+
+def reserve_lock():
+    """The host's reservation lock, held once this returns until the file it
+    returns is closed. A reserved run holds it from before its load sample
+    through the release, so another collection neither releases its cores,
+    stops its timer, nor runs on them meanwhile. Every collection on a host
+    runs as the user collect reaches it as."""
+    lock_dir = os.path.join(os.path.expanduser("~"), REMOTE_DIR)
+    os.makedirs(lock_dir, exist_ok=True)
+    lock = open(os.path.join(lock_dir, "reserve.lock"), "a")
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    return lock
+
+
+def reserve(cmd, env, cpus):
+    """Runs `cmd` as this user, with `env`, on the logical CPUs `cpus` alone,
+    keeping every other top-level cgroup slice, which holds every CI runner,
+    agent session, and Nix build, off them meanwhile, and returns its exit
+    status. Other work keeps every other core, so it slows little and mbx
+    sizes its pool from them. The reservation ends with `cmd`, or after
+    RESERVE_RELEASE_AFTER if this process dies without ending it. The caller
+    holds reserve_lock(). Needs systemd and passwordless sudo."""
+    if sys.platform != "linux":
+        fail("reserving cores needs Linux's cgroups")
+    others = cpu_list(c for c in range(cpu_count()) if c not in cpus)
+    slices = sorted(n for n in os.listdir("/sys/fs/cgroup") if n.endswith(".slice") and n != RESERVE_SLICE)
+    # The whole range, since systemd 262 leaves the cpuset as it was for an
+    # empty AllowedCPUs=.
+    everything = f"0-{cpu_count() - 1}"
+    release = "; ".join(f"systemctl set-property --runtime {s} AllowedCPUs={everything}" for s in slices)
+
+    def stop(signum, frame):
+        sys.exit(128 + signum)
+
+    for signum in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
+        signal.signal(signum, stop)
+    # sudo drops the environment, which holds the dev shell, so a file only
+    # this user can read carries it: on sudo's command line, which other users
+    # see and sudo logs, it would expose any credential it holds.
+    fd, env_file = tempfile.mkstemp(prefix="bench-report-env.")
+    try:
+        with os.fdopen(fd, "w") as f:
+            json.dump(env, f)
+        # A timer an earlier run left would end this reservation early.
+        sudo("systemctl", "stop", "--quiet", f"{RESERVE_RELEASE_UNIT}.timer", check=False, stderr=subprocess.DEVNULL)
+        timer = ["systemd-run", "--quiet", "--collect", f"--unit={RESERVE_RELEASE_UNIT}"]
+        sudo(*timer, f"--on-active={RESERVE_RELEASE_AFTER}", "sh", "-c", release)
+        for s in slices:
+            sudo("systemctl", "set-property", "--runtime", s, f"AllowedCPUs={others}")
+        print(f"bench-report: reserved CPUs {cpu_list(cpus)}", file=sys.stderr)
+        scope = ["systemd-run", "--scope", "--quiet", f"--slice={RESERVE_SLICE}"]
+        scope.append(f"--property=AllowedCPUs={cpu_list(cpus)}")
+        # setpriv drops root's groups, which sudo would keep.
+        user = ["setpriv", f"--reuid={os.getuid()}", f"--regid={os.getgid()}", "--init-groups"]
+        load = (
+            "import json, os, sys; env = json.load(open(sys.argv[1])); os.unlink(sys.argv[1]); "
+            "os.execve(sys.argv[2], sys.argv[2:], env)"
+        )
+        return sudo(*scope, "--", *user, "--", sys.executable, "-c", load, env_file, *cmd, check=False).returncode
+    finally:
+        # The command removes it once read, unless it never started.
+        if os.path.exists(env_file):
+            os.unlink(env_file)
+        sudo("sh", "-c", release, check=False)
+        sudo("systemctl", "stop", "--quiet", f"{RESERVE_RELEASE_UNIT}.timer", check=False, stderr=subprocess.DEVNULL)
+        for signum in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
+            signal.signal(signum, signal.SIG_DFL)
 
 
 def output(cmd, env=None):
@@ -440,15 +691,50 @@ def os_name():
     return f"{pretty} (Linux {platform.release()})"
 
 
-def locked_versions():
-    """Each package's versions in Cargo.lock, with the commit of one from git,
-    such as verified-garbage, whose version never changes."""
-    versions = {}
-    with open(os.path.join(ROOT, "Cargo.lock")) as f:
-        pattern = r'\[\[package\]\]\nname = "([^"]+)"\nversion = "([^"]+)"(?:\nsource = "git\+[^"#]*#([0-9a-f]+)")?'
-        for name, version, commit in re.findall(pattern, f.read()):
-            versions.setdefault(name, []).append(f"{version} ({commit[:8]})" if commit else version)
-    return versions
+def bench_versions(lock):
+    """Each package's version that rind-bench builds, from a Cargo.lock's
+    text, with the commit of one from git, such as verified-garbage, whose
+    version never changes, and the directory of a fork rind vendors, such as
+    blind-rsa-signatures, whose crates.io release differs: the one rind-bench
+    names, or every one it reaches. A workspace crate's entry also lists its
+    dev-dependencies, so the walk passes through none but rind-bench."""
+    forks = {}
+    for path in tomllib.loads(open(os.path.join(ROOT, "Cargo.toml")).read())["workspace"].get("exclude", []):
+        with open(os.path.join(ROOT, path, "Cargo.toml"), "rb") as f:
+            forks[tomllib.load(f)["package"]["name"]] = path
+    packages = tomllib.loads(lock)["package"]
+    by_name = {}
+    for p in packages:
+        by_name.setdefault(p["name"], []).append(p)
+
+    def resolve(dep):
+        name, _, version = dep.partition(" ")
+        found = [p for p in by_name[name] if not version or p["version"] == version]
+        if len(found) != 1:
+            fail(f"Cargo.lock's {dep} names {len(found)} packages, not one")
+        return found[0]
+
+    def version(p):
+        commit = re.search(r"^git\+[^#]*#([0-9a-f]+)$", p.get("source", ""))
+        if commit:
+            return f"{p['version']} ({commit[1][:8]})"
+        if "source" not in p and p["name"] in forks:
+            return f"{p['version']} (rind's fork in `{forks[p['name']]}`)"
+        return p["version"]
+
+    (bench,) = by_name["rind-bench"]
+    direct = [resolve(d) for d in bench["dependencies"]]
+    seen, stack, reached = set(), list(direct), {}
+    while stack:
+        p = stack.pop()
+        if (p["name"], p["version"]) in seen:
+            continue
+        seen.add((p["name"], p["version"]))
+        reached.setdefault(p["name"], set()).add(version(p))
+        if "source" in p:
+            stack += [resolve(d) for d in p.get("dependencies", [])]
+    versions = {name: ", ".join(sorted(v)) for name, v in reached.items()}
+    return versions | {p["name"]: version(p) for p in direct}
 
 
 def toolchain(env):
@@ -479,28 +765,32 @@ def run(args):
             json.dump(result, f, indent=1)
             f.write("\n")
 
-    try:
-        idle_before_build = check_idle("before the build")
-    except Busy as e:
-        finish("busy", reason=str(e))
-        fail(f"{args.host}: {e}")
+    # A reserved run's host is never idle, and its benchmarks share no core
+    # with other work, so only their own cores' load counts.
+    reserved = reserved_cpus(reserve_candidates(), core_siblings) if args.reserve else None
+    if reserved is None:
+        try:
+            idle_before_build = check_idle("before the build")
+        except Busy as e:
+            finish("busy", reason=str(e))
+            fail(f"{args.host}: {e}")
 
     env = dict(os.environ, CARGO_BUILD_JOBS=str(args.jobs), CARGO_TERM_COLOR="never")
     env["CARGO_TARGET_DIR"] = os.path.abspath(args.target_dir)
     # The every-logical-CPU rows refuse to run on fewer CPUs than this, so the
-    # report's "all N logical CPUs" is what they measured.
-    env["RIND_BENCH_CPUS"] = str(result["cpu"]["logical_cpus"])
+    # report's "all N logical CPUs" is what they measured. A reserved run
+    # times none, but listing still runs each once, on the reserved cores.
+    if not args.reserve:
+        env["RIND_BENCH_CPUS"] = str(result["cpu"]["logical_cpus"])
     cargo, versions, openssl = toolchain(env)
     result["toolchain"] = versions
-    locked = locked_versions()
-    result["libraries"] = {
-        lib: {crate: ", ".join(locked.get(crate, ["?"])) for crate in crates} for lib, crates in CRATES.items()
-    }
+    with open(os.path.join(ROOT, "Cargo.lock")) as f:
+        locked = bench_versions(f.read())
+    result["libraries"] = {lib: {crate: locked.get(crate, "?") for crate in crates} for lib, crates in CRATES.items()}
     # The OpenSSL the benchmarks link, beside its crates.
     result["libraries"]["openssl"]["linked"] = output([openssl, "version"], env)
 
-    bench = cargo + ["bench", "-p", "rind-bench", "--features", "__bench_openssl"]
-    subprocess.run(bench + ["--no-run"], env=env, check=True)
+    swole_bin = swole()
     # The CPU features rind reads, which pick its paths on this host.
     result["rind_cpu"] = json.loads(output(cargo + ["run", "-q", "--release", "-p", "rind-cpuid"], env))
     # Each library this CPU lacks a required feature for, with the features.
@@ -510,66 +800,89 @@ def run(args):
         for lib, features in REQUIRED.items()
         if (missing := [f for f in features.get(host_arch(result), []) if not cpuid[f]])
     }
+    # rind-bench leaves out Graviola's rows where it would panic, as listing
+    # them runs each once.
+    if "graviola" in result["refused"]:
+        env["RIND_BENCH_NO_GRAVIOLA"] = "1"
+    # The report's rows, built and listed: only the report's libraries, so a
+    # bench's extra row (slhdsa's fips205) runs once, to list it, and is
+    # neither timed nor ranked.
+    bench_args = ["--features", "__bench_openssl"]
+    names = bench_names(
+        cargo,
+        env,
+        bench_args,
+        match=lambda i: operation_of(i) and not (reserved and EVERY_CPU.match(i)),
+        timed=True,
+    )
+    # Beside the result, in this collection's own copy, since another may
+    # share the target directory.
+    listed = os.path.join(os.path.dirname(os.path.abspath(args.out)), "bench-report.benchmarks")
+    with open(listed, "w") as f:
+        f.writelines(f"{n}\n" for n in names)
 
-    try:
-        idle_before_run = check_idle("before the benchmarks")
-    except Busy as e:
-        finish("busy", reason=str(e))
-        fail(f"{args.host}: {e}")
+    if reserved is None:
+        try:
+            idle_before_run = check_idle("before the benchmarks")
+        except Busy as e:
+            finish("busy", reason=str(e))
+            fail(f"{args.host}: {e}")
 
-    criterion_dir = os.path.join(env["CARGO_TARGET_DIR"], "criterion")
-    shutil.rmtree(criterion_dir, ignore_errors=True)
-    criterion_args = CRITERION_ARGS + [operation_regex(result["refused"])]
+    times = os.path.join(os.path.dirname(listed), "bench-report.times.json")
+    swole_args = ["bench", "--benchmarks", listed, "--out", times, "--", "-p", "rind-bench", *bench_args]
+    lock = reserve_lock() if reserved else None
     wall0 = time.monotonic()
-    ticks0 = cpu_times()
+    ticks0, reserved0 = cpu_times(), reserved and cpu_times(reserved)
     ours0 = resource.getrusage(resource.RUSAGE_CHILDREN)
-    subprocess.run(bench + ["--"] + criterion_args, env=env, check=True)
+    if reserved is None:
+        subprocess.run([swole_bin, *swole_args], env=env, check=True)
+    elif (code := reserve([swole_bin, *swole_args], env, reserved)) != 0:
+        fail(f"{args.host}: swole bench exited with {code}")
     ours1 = resource.getrusage(resource.RUSAGE_CHILDREN)
     wall = time.monotonic() - wall0
 
-    # Other work during the run: the system's busy CPUs less the benchmarks'.
+    # Other work during the run: the busy CPUs less the benchmarks', on the
+    # whole system, and on a reserved run's own cores, which alone count.
     ours = (ours1.ru_utime + ours1.ru_stime) - (ours0.ru_utime + ours0.ru_stime)
     other = round(max(0.0, busy_cpus_since(ticks0) - ours / wall), 2)
-    load = {
-        "limit_cpus": round(busy_limit(), 2),
-        "busy_cpus_before_build": idle_before_build,
-        "busy_cpus_before_run": idle_before_run,
-        "other_busy_cpus_during_run": other,
-        "noisy": other > busy_limit(),
-    }
+    if lock:
+        on_reserved = round(max(0.0, busy_cpus_since(reserved0, reserved) - ours / wall), 2)
+        lock.close()
+    if reserved is None:
+        load = {
+            "limit_cpus": round(busy_limit(), 2),
+            "busy_cpus_before_build": idle_before_build,
+            "busy_cpus_before_run": idle_before_run,
+            "other_busy_cpus_during_run": other,
+            "noisy": other > busy_limit(),
+        }
+    else:
+        limit = BUSY_SHARE * len(reserved)
+        load = {
+            "reserved_cpus": cpu_list(reserved),
+            "limit_cpus": round(limit, 2),
+            "other_busy_cpus_on_reserved": on_reserved,
+            "other_busy_cpus_during_run": other,
+            "noisy": on_reserved > limit,
+        }
 
     results = []
-    for path in sorted(glob.glob(os.path.join(criterion_dir, "**", "new", "benchmark.json"), recursive=True)):
-        with open(path) as f:
-            meta = json.load(f)
-        found = operation_of(meta["full_id"])
-        if found is None:
-            continue
-        op, lib = found
-        with open(os.path.join(os.path.dirname(path), "estimates.json")) as f:
-            estimates = json.load(f)
-        estimate = estimates.get("slope") or estimates["mean"]
-        results.append(
-            {
-                "operation": op,
-                "library": LIBRARIES.get(lib, lib),
-                "id": meta["full_id"],
-                "ns": estimate["point_estimate"],
-                "ns_low": estimate["confidence_interval"]["lower_bound"],
-                "ns_high": estimate["confidence_interval"]["upper_bound"],
-                "throughput": meta.get("throughput"),
-            }
-        )
+    for timed in swole_times(times):
+        op, lib = operation_of(timed["id"])
+        results.append({"operation": op, "library": LIBRARIES[lib], **timed})
     order = {op: i for i, op in enumerate(OPERATIONS)}
     results.sort(key=lambda r: (order[r["operation"]], r["library"]))
     finished = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
     finish(
         "ok",
         finished=finished,
-        criterion_args=criterion_args,
+        # What timed the report's rows, less the files it read and wrote.
+        swole_args=[a for a in swole_args if a not in (listed, times, "--benchmarks", "--out")],
         load=load,
         results=results,
-        build_cost=build_cost(env, args.jobs, result["refused"]),
+        # A cold build's wall time on a host other work keeps busy measures
+        # that work, so only dedicated hosts measure build cost.
+        **({} if reserved else {"build_cost": build_cost(env, args.jobs, result["refused"])}),
     )
 
 
@@ -662,6 +975,10 @@ def collect_host(host, commit, out_dir):
         f"--host {q(host)} --commit {q(commit)} --jobs {HOSTS[host]['jobs']} "
         f"--target-dir ../target --out result.json"
     )
+    # A revision older than the reservation takes its own idle-check path.
+    runner = output(["git", "-C", ROOT, "show", f"{commit}:admin/bench-report"])
+    if HOSTS[host].get("reserve") and '"--reserve"' in runner:
+        cmd += " --reserve"
     # The gate admits the run only while the host has room, but other gated
     # work may share it, so these numbers are noisier than the weekly
     # runners'. The gate is this checkout's quest, so a commit pinning an
@@ -734,18 +1051,19 @@ def summary(args):
     print()
     print("| operation | " + " | ".join(h["host"] for h in measured) + " |")
     print("|---|" + "---|" * len(measured))
+    host_times = [times(h) for h in measured]
     for op in OPERATIONS:
         cells = []
-        for h in measured:
-            times = {r["library"]: r["ns"] for r in h["results"] if r["operation"] == op}
-            others = {lib: ns for lib, ns in times.items() if lib != "rind"}
-            if "rind" not in times or not others:
+        for t in host_times:
+            libs = ranked_against(t, row_name(op))
+            others = {lib: ns for lib, ns in libs.items() if lib != "rind"}
+            if "rind" not in libs or not others:
                 cells.append("-")
                 continue
             best = min(others, key=others.get)
-            ratio = times["rind"] / others[best]
-            cells.append(f"{human(times['rind'])}, {ratio:.2f}× {best}")
-        print(f"| {op.replace('/{lib}', '')} | " + " | ".join(cells) + " |")
+            ratio = libs["rind"] / others[best]
+            cells.append(f"{human(libs['rind'])}, {ratio:.2f}× {best}")
+        print(f"| {row_name(op)} | " + " | ".join(cells) + " |")
 
 
 # --- report -----------------------------------------------------------------
@@ -791,6 +1109,8 @@ NAMES = {
     "rustls-bulk/aes128-gcm": "1 MB transfer, AES-128-GCM",
     "rustls-bulk/aes256-gcm": "1 MB transfer, AES-256-GCM",
     "rustls-bulk/chacha20poly1305": "1 MB transfer, ChaCha20-Poly1305",
+    "rustls-records/aes128-gcm": "one record, AES-128-GCM",
+    "rustls-records/chacha20poly1305": "one record, ChaCha20-Poly1305",
     "aes128-gcm": "AES-128-GCM seal",
     "aes128-gcm-open": "AES-128-GCM open",
     "aes256-gcm": "AES-256-GCM seal",
@@ -860,7 +1180,15 @@ NAMES = {
     "spake2plus-p256-verifier-finish": "SPAKE2+ P-256 verifier key",
     "argon2id-16MiB-t1-p1": "Argon2id 16 MiB t=1 p=1",
     "argon2id-64MiB-t3-p4": "Argon2id 64 MiB t=3 p=4",
+    **{
+        f"slhdsa-{set}-{step}": f"SLH-DSA-{set.replace('sha2', 'SHA2').replace('shake', 'SHAKE')} {name}"
+        for set in ["sha2-128s", "sha2-128f", "shake-128f"]
+        for step, name in [("keygen", "key generation"), ("sign", "sign"), ("verify", "verify")]
+    },
 }
+
+# Where `weekly` saves the run's bytes of rind, from admin/binary-size.
+SIZES = os.path.join(DATA_DIR, "binary-size.json")
 
 # Each build of admin/build-cost, as the report names it.
 BUILDS = {
@@ -877,6 +1205,8 @@ BUILDS = {
     "rustls-aws-lc-rs": "rustls + aws-lc-rs",
     "rustls-ring": "rustls + ring",
 }
+# The admin/build-cost build of each program admin/binary-size measures.
+SIZED = {"rind": "rind", "rustls": "rustls-rind"}
 
 # The libraries the README compares rind with, by library, each with the
 # page a reader goes to.
@@ -885,6 +1215,7 @@ COMPARED = {
     "aws-lc-rs": "https://github.com/aws/aws-lc-rs",
     "ring": "https://github.com/briansmith/ring",
     "rustcrypto": "https://github.com/RustCrypto",
+    "openssl": "https://github.com/sfackler/rust-openssl",
 }
 
 # The comparison's algorithms, as patterns over a row name, which each match
@@ -912,16 +1243,25 @@ ALGORITHMS = [
     ("VRF", r"vrf-"),
     ("SPAKE2+", r"spake2plus-"),
     ("Argon2id", r"argon2id-"),
+    ("SLH-DSA", r"slhdsa-"),
 ]
 
 # Rows that time an integration rather than an algorithm, which the
-# comparison leaves out: rind-bench times only some libraries through them.
-INTEGRATIONS = [r"rustls-", r"quic-header-protection/"]
+# comparison leaves out: rind-bench times only some libraries through them,
+# or, setting DIT per call, rind alone.
+INTEGRATIONS = [r"rustls-", r"quic-header-protection/", re.escape(DIT_PER_CALL)]
 
 # Algorithms rind-bench times under a library's name through something other
 # than that library's API, by library and algorithm, with what it runs.
 OUTSIDE_API = {
     ("aws-lc-rs", "XChaCha20-Poly1305"): "aws-lc has it, through aws-lc-sys",
+}
+
+# Why a library's column lacks an algorithm it has, by library and algorithm,
+# shown only while the results time none of its rows under that library.
+UNTIMED = {
+    ("openssl", "SHA-3"): "OpenSSL has it, not yet timed",
+    ("openssl", "HPKE"): "OpenSSL has it, but the openssl crate does not",
 }
 
 # A comparison cell with no data behind it, which must never read as "none".
@@ -939,7 +1279,7 @@ CPU_FEATURES = {
     # feature and is no host's arch, so its ✓ shows in the proof table alone.
     "portable": set(),
     "x86_64": {
-        "intel", "adx", "aes", "vaes", "pclmulqdq", "vpclmulqdq", "bmi1", "bmi2", "movbe", "popcnt", "ssse3", "sse4.1",
+        "intel", "zen4", "adx", "aes", "vaes", "pclmulqdq", "vpclmulqdq", "bmi1", "bmi2", "movbe", "popcnt", "ssse3", "sse4.1",
         "avx", "avx2", "avx512f", "avx512dq", "avx512ifma", "avx512bw", "avx512vl", "avx512vbmi", "avx512vbmi2",
         "sha", "sha512",
     },
@@ -967,8 +1307,9 @@ TIERS = [
     (("x86_64-unknown-linux-gnu", True, "generic"), "portable"),
 ]
 
-# The libraries the weekly bench times rind against.
-BASELINES = ["aws-lc-rs", "ring"]
+# The libraries the weekly bench times rind against. It times RustCrypto only
+# for Argon2id, SLH-DSA, and the protocols, which neither of the others offers.
+BASELINES = ["aws-lc-rs", "ring", "rustcrypto"]
 
 # Libraries the weekly bench also times, which the tier heatmap ranks rind
 # against like the baselines but the gate never counts: a cell where
@@ -1006,6 +1347,13 @@ TIER_ROWS = [
     ("JSON Web Tokens", r"jwt-[^/]+/\*/token$"),
     ("rind-rustls handshakes", r"rustls-(full|resumed)-"),
     ("rind-rustls 1 MB transfer", r"rustls-bulk/"),
+    ("rind-rustls small records", r"rustls-records/"),
+    ("Blind RSA", r"blind-rsa\d+-"),
+    ("OPRF, VOPRF", r"v?oprf-"),
+    ("ECVRF", r"vrf-"),
+    ("SPAKE2+", r"spake2plus-"),
+    ("Argon2id", r"argon2id-"),
+    ("SLH-DSA", r"slhdsa-"),
 ]
 
 # The weekly benchmarks no CPU-tier row ranks, and why. Every other
@@ -1018,11 +1366,10 @@ UNRANKED = [
         "so only `token`, which includes loading, compares",
     ),
     (
-        r"(blind-rsa\d+|v?oprf|vrf|spake2plus|argon2id)-",
-        "blind RSA, OPRF, VRF, SPAKE2+, and Argon2id: neither aws-lc-rs nor ring offers the protocol, "
-        "so there is no baseline, and the report's hosts compare it",
+        re.escape(DIT_PER_CALL),
+        "DIT set per call: rind's rows timed again without holding DIT, on aarch64, which only rind "
+        "is timed in, so they compare with its rows holding it",
     ),
-    (r"slhdsa-", "SLH-DSA: neither aws-lc-rs nor ring offers it, so there is no baseline"),
 ]
 
 # rind's time over the fastest library's above which benchmarks/gaps.toml
@@ -1034,7 +1381,7 @@ SPEED_BINS = [SLOWER, 1.25, 1.5, 2, 4, 8]
 SPEED_LABELS = ["fastest, or within 10%", "to 1.25×", "to 1.5×", "to 2×", "to 4×", "to 8×", "over 8×"]
 
 # The tier heatmap's title.
-TIERS_TITLE = "rind's time over the fastest of aws-lc-rs, ring, and verified-garbage, by CPU tier"
+TIERS_TITLE = "rind's time over the fastest of aws-lc-rs, ring, RustCrypto, and verified-garbage, by CPU tier"
 
 # rind's time over the fastest rival's, binned around the ~2% noise.
 TIER_BINS = [0.8, 0.9, 0.98, 1.02, 1.1, 1.25]
@@ -1068,6 +1415,8 @@ def row_name(op):
 
 
 def label(row):
+    if row.startswith(DIT_PER_CALL):
+        return f"{label(row.removeprefix(DIT_PER_CALL))}, DIT set per call"
     m = re.fullmatch(r"(.+)/(\d+)(K?B)", row)
     if m:
         return f"{NAMES[m.group(1)]}, {m.group(2)} {m.group(3)}"
@@ -1081,6 +1430,12 @@ def bin_of(value, edges):
 def host_arch(host):
     arch = host["cpu"]["arch"]
     return {"arm64": "aarch64", "amd64": "x86_64", "armv7l": "armv7", "armv8l": "armv7"}.get(arch, arch)
+
+
+def applies(host, op):
+    """Whether a host can time an operation: only aarch64 has DIT, so only it
+    times the DIT-per-call rows."""
+    return host_arch(host) == "aarch64" or not op.startswith(DIT_PER_CALL)
 
 
 def host_os(host):
@@ -1130,7 +1485,8 @@ def proof_for(verified, library, row, host, any_os=False):
             continue
         if not all(cpuid.get(f.removeprefix("!")) == (0 if f.startswith("!") else 1) for f in e.get("cpu", [])):
             continue
-        if any(fnmatch.fnmatchcase(row, p) for p in e["operations"]):
+        # A DIT-per-call row runs the same code as the row it repeats.
+        if any(fnmatch.fnmatchcase(row.removeprefix(DIT_PER_CALL), p) for p in e["operations"]):
             return e
     return None
 
@@ -1151,6 +1507,46 @@ def times(host):
     for r in host["results"]:
         out.setdefault(row_name(r["operation"]), {})[r["library"]] = r["ns"]
     return out
+
+
+def ranked_against(host_times, row):
+    """The times a host's row is ranked against: its own, and for a
+    DIT-per-call row, which only rind has, the other libraries' in the row it
+    repeats, as a caller holding no guard would compare them."""
+    libs = host_times.get(row, {})
+    if not row.startswith(DIT_PER_CALL):
+        return libs
+    held = host_times.get(row.removeprefix(DIT_PER_CALL), {})
+    return {lib: ns for lib, ns in held.items() if lib != "rind"} | libs
+
+
+# The DIT-per-call rows short enough that the toggle's tens of ns stand above
+# run-to-run noise; a signature's noise alone outweighs it.
+DIT_COST_ROWS = [
+    *(f"{aead}/{{lib}}/32B" for aead in ["aes128-gcm", "chacha20poly1305"]),
+    "rustls-records/aes128-gcm/{lib}/64B",
+]
+
+
+def dit_cost(host):
+    """What setting DIT around each call costs rind over holding it, on a
+    host that times both, as report lines. rind sets DIT only where the OS
+    reports it, so elsewhere the two rows run the same code and differ only
+    by noise."""
+    if not host.get("rind_cpu", {}).get("cpuid", {}).get("dit"):
+        return []
+    t = times(host)
+    pairs = [(t.get(row_name(DIT_PER_CALL + op), {}), t.get(row_name(op), {})) for op in DIT_COST_ROWS]
+    costs = [per_call["rind"] - held["rind"] for per_call, held in pairs if "rind" in per_call and "rind" in held]
+    if not costs:
+        return []
+    spread = human(costs[0]) if len(costs) == 1 else f"{human(min(costs))} to {human(max(costs))}"
+    rows = "the row" if len(costs) == 1 else f"the {len(costs)} rows"
+    return [
+        f"Setting DIT around each call, as rind does for a caller holding no `rind::cpu::Dit::hold()` guard, "
+        f"takes rind {spread} more a call than holding it, in {rows} timed both ways short enough to show it: 32 B AEAD calls and a 64 B rustls record.",
+        "",
+    ]
 
 
 def tier_rows(tier, rivals):
@@ -1232,7 +1628,9 @@ def gaps_of(hosts, tiers):
     (operation, host or tier), as (ratio, fastest library)."""
     out = {}
     for name, host in hosts.items():
-        for row, libs in times(host).items():
+        host_times = times(host)
+        for row in host_times:
+            libs = ranked_against(host_times, row)
             others = {lib: ns for lib, ns in libs.items() if lib != "rind"}
             if "rind" in libs and others:
                 best = min(others, key=others.get)
@@ -1451,7 +1849,8 @@ def standing(hosts):
     ratios = [
         libs["rind"] / libs[fastest(libs)]
         for h in hosts.values()
-        for libs in times(h).values()
+        for t in [times(h)]
+        for libs in (ranked_against(t, row) for row in t)
         if "rind" in libs and any(lib != "rind" for lib in libs)
     ]
     return sum(r <= SLOWER for r in ratios), len(ratios)
@@ -1493,7 +1892,7 @@ def overview_svg(hosts, verified, theme):
                     libs = host_times[name].get(row, {})
                     if lib not in libs:
                         continue
-                    ratio = libs[lib] / libs[fastest(libs)]
+                    ratio = libs[lib] / min(ranked_against(host_times[name], row).values())
                     fill = svg.theme["speed"][bin_of(ratio, SPEED_BINS)]
                     proof = proof_for(verified, lib, row, hosts[name])
                     title = f"{label(row)}, {COLUMNS[lib]} on {name}: {human(libs[lib])}, {ratio:.2f}× the fastest"
@@ -1522,6 +1921,9 @@ def host_svg(name, host, verified, theme):
 
     y = top + 8
     for section, ops in SECTIONS:
+        ops = [op for op in ops if applies(host, op)]
+        if not ops:
+            continue
         y += SECTION
         svg.text(12, y - 8, section, weight="bold")
         svg.line(12, y - 4, width - 12, y - 4)
@@ -1533,7 +1935,7 @@ def host_svg(name, host, verified, theme):
                 x = label_width + c * cell + 2
                 if lib not in libs:
                     continue
-                ratio = libs[lib] / libs[fastest(libs)]
+                ratio = libs[lib] / min(ranked_against(host_times, row).values())
                 fill = svg.theme["speed"][bin_of(ratio, SPEED_BINS)]
                 proof = proof_for(verified, lib, row, host)
                 title = f"{label(row)}, {COLUMNS[lib]}: {human(libs[lib])}, {ratio:.2f}× the fastest"
@@ -1655,7 +2057,7 @@ def host_table(host, verified):
         "| Operation | " + " | ".join(COLUMNS[lib] for lib in libs_shown) + " |",
         "|---|" + "---|" * len(libs_shown),
     ]
-    for op in OPERATIONS:
+    for op in filter(lambda op: applies(host, op), OPERATIONS):
         row = row_name(op)
         libs = host_times.get(row, {})
         cells = []
@@ -1699,6 +2101,9 @@ def comparison_table(hosts, verified):
     for (lib, name), why in OUTSIDE_API.items():
         if lib not in COMPARED or name not in dict(ALGORITHMS):
             fail(f"OUTSIDE_API names {lib} and {name}, which the comparison lacks")
+    for (lib, name), why in UNTIMED.items():
+        if lib not in COMPARED or name not in dict(ALGORITHMS):
+            fail(f"UNTIMED names {lib} and {name}, which the comparison lacks")
     offered = {lib: set() for lib in COMPARED}
     for h in hosts.values():
         for row, libs in times(h).items():
@@ -1719,8 +2124,9 @@ def comparison_table(hosts, verified):
                 if b["name"] == lib:
                     tools.update(b["tools"])
                     built = True
+        notes = OUTSIDE_API | UNTIMED
         lacks = [
-            f"{name} ({OUTSIDE_API[lib, name]})" if (lib, name) in OUTSIDE_API else name
+            f"{name} ({notes[lib, name]})" if (lib, name) in notes else name
             for name in timed
             if name not in offered[lib] or (lib, name) in OUTSIDE_API
         ]
@@ -1757,7 +2163,12 @@ def comparison_table(hosts, verified):
         ]
         lead = timings = 0
         for h in hosts.values():
-            for libs in times(h).values():
+            t = times(h)
+            for row in t:
+                # Only rind times a DIT-per-call row; the rest are the held row's.
+                if row.startswith(DIT_PER_CALL) and lib != "rind":
+                    continue
+                libs = ranked_against(t, row)
                 if lib in libs and any(other != lib for other in libs):
                     timings += 1
                     lead += libs[lib] / libs[fastest(libs)] <= SLOWER
@@ -1810,7 +2221,7 @@ def site_data(hosts, tiers, verified, gaps):
 
     def cells(libraries, libs, best):
         return [
-            [human(libs[lib]), bin_of(libs[lib] / libs[best], SPEED_BINS), round(libs[lib] / libs[best], 2)]
+            [human(libs[lib]), bin_of(libs[lib] / best, SPEED_BINS), round(libs[lib] / best, 2)]
             if lib in libs
             else None
             for lib in libraries
@@ -1833,6 +2244,9 @@ def site_data(hosts, tiers, verified, gaps):
         its benchmark."""
         if lib in h.get("refused", {}):
             return "refused"
+        # Only rind runs a DIT-per-call row, and only where it applies.
+        if row.startswith(DIT_PER_CALL) and (lib != "rind" or not applies(h, row)):
+            return "untimed"
         if entry := proof_for(verified, lib, row, h):
             return proof_index[id(entry)]
         if entry := proof_for(verified, lib, row, h, any_os=True):
@@ -1866,13 +2280,15 @@ def site_data(hosts, tiers, verified, gaps):
             },
             "gaps": {},
         }
-        for row, libs in times(h).items():
+        host_times = times(h)
+        for row, libs in host_times.items():
             if row not in rows:
                 continue
-            best = fastest(libs)
-            out["times"][row] = cells(out["libraries"], libs, best)
+            against = ranked_against(host_times, row)
+            best = fastest(against)
+            out["times"][row] = cells(out["libraries"], libs, against[best])
             # One library alone has no rival, so no fastest.
-            if len(libs) > 1:
+            if len(against) > 1:
                 out["fastest"][row] = best
             proofs = {
                 lib: proof_index[id(p)]
@@ -1930,7 +2346,7 @@ def site_data(hosts, tiers, verified, gaps):
             if not rivals:
                 continue
             best = min(rivals, key=rivals.get)
-            out["times"][key] = cells(out["libraries"], libs, best)
+            out["times"][key] = cells(out["libraries"], libs, rivals[best])
             if len(rivals) > 1:
                 out["fastest"][key] = best
             if (key, name) in gap_of:
@@ -2007,7 +2423,95 @@ def site_data(hosts, tiers, verified, gaps):
     return data
 
 
-def report(hosts, tiers, verified, gaps):
+def methodology(hosts, shown):
+    """How the hosts' times were taken, and the versions each timed."""
+    toolchain = pinned_toolchain()
+    md = [
+        "## Methodology",
+        "",
+        "Each host lists the report's rows by running each of `rind-bench`'s once, then times them with "
+        "[swole](https://github.com/kixel-ai/swole), which `flake.nix` pins, as `swole_args` in its "
+        "`benchmarks/data/<host>.json` records: `swole bench` runs each row in a process of its own, in samples "
+        "of as many calls as fill a millisecond, for a second and ten samples at least, and takes the samples' "
+        "median time a call.",
+        *(
+            [
+                "",
+                "A host whose record holds `criterion_args` instead was timed with criterion, before `rind-bench` "
+                "moved to swole: "
+                + ", ".join(f"`{n}`" for n in shown if "criterion_args" in hosts[n])
+                + ".",
+            ]
+            if any("criterion_args" in hosts[n] for n in shown)
+            else []
+        ),
+        "",
+        "On aarch64, every rind row except those marked *DIT set per call* holds a `rind::cpu::Dit::hold()` guard "
+        "across its calls "
+        "(`Dit` in `rind-bench/benches/common/mod.rs`), so it pays for turning DIT on and off once, as "
+        "a caller holding the guard around a batch of calls does. A caller holding none pays it on every call: "
+        "the rows marked *DIT set per call* time rind that way. On x86_64 the guard does nothing, and no other "
+        "library sets DIT.",
+        "",
+        "To time rows without Nix, install the pinned toolchain and swole, and time a bench target, here "
+        "AES-GCM's rows, or name rows in a file given by `--benchmarks`. aws-lc-rs and ring need a C compiler, "
+        "and on Unix the OpenSSL column needs OpenSSL 3's headers and pkg-config, and OpenSSL 3.5 for its "
+        "post-quantum rows.",
+        "",
+        "```sh",
+        f"rustup toolchain install {toolchain}",
+        f"cargo install --locked --git https://github.com/kixel-ai/swole --rev {pinned_swole()} cargo-swole",
+        f"RUSTUP_TOOLCHAIN={toolchain} swole bench -- -p rind-bench --features __bench_openssl --bench aes_gcm",
+        "```",
+        "",
+        "### Versions",
+        "",
+        "The versions of each library's crates that `rind-bench` built, from `Cargo.lock` at each host's "
+        "measured commit, and the OpenSSL each host linked. A version some hosts did not build names the hosts that did.",
+        "",
+        "| Library | Crate | Version |",
+        "|---|---|---|",
+    ]
+    libs = {lib: None for host in shown for lib in hosts[host].get("libraries", {})}
+    for lib in libs:
+        crates = {c: None for host in shown for c in hosts[host].get("libraries", {}).get(lib, {})}
+        for crate in crates:
+            by_version = {}
+            for host in shown:
+                version = hosts[host].get("libraries", {}).get(lib, {}).get(crate, "?")
+                if version != "?":
+                    by_version.setdefault(version, []).append(f"`{host}`")
+            if not by_version:
+                continue
+            if len(by_version) == 1 and sum(map(len, by_version.values())) == len(shown):
+                cell = next(iter(by_version))
+            else:
+                cell = "; ".join(f"{v} on {', '.join(h)}" for v, h in by_version.items())
+            name = COLUMNS.get(lib, "rustls" if lib == "tls" else lib)
+            md.append(f"| {name} | {'linked library' if crate == 'linked' else f'`{crate}`'} | {cell} |")
+    md.append("")
+    return md
+
+
+def size_table(sizes):
+    """rind's bytes in each program, from the weekly run that measured them."""
+    return [
+        "### rind's own bytes",
+        "",
+        f"What rind and rind-rustls add to the rind and rustls + rind-rustls programs, by `admin/binary-size` in "
+        f"the weekly `bench` workflow's [run]({sizes['url']}) of {sizes['date'][:10]} at "
+        f"{commit_link(sizes['commit'])}, with {sizes['rustc']} for {sizes['target']}: the bytes of their "
+        "functions and tables the linker kept, in a release build with one codegen unit. A pull request's "
+        "check reports its change to them.",
+        "",
+        "| Build | rind's bytes |",
+        "|---|---:|",
+        *(f"| {BUILDS[SIZED[f]]} | {n:,} |" for f, n in sizes["bytes"].items()),
+        "",
+    ]
+
+
+def report(hosts, tiers, verified, gaps, sizes=None):
     """BENCHMARKS.md, its SVGs, the site's data, and the README with its
     comparison, by path."""
     files = {}
@@ -2036,10 +2540,14 @@ def report(hosts, tiers, verified, gaps):
     if missing:
         md += [f"Not measured yet: {', '.join(missing)}.", ""]
     md += [
-        "Each host builds with the pinned toolchain in the Nix dev shell, and runs "
-        "`admin/bench-report` only when idle. Times are criterion's estimates.",
+        "Each host builds with the pinned toolchain in the Nix dev shell. A dedicated host runs "
+        "`admin/bench-report` only when idle. A host that CI runners and agent sessions keep busy runs it on "
+        "two whole cores it keeps that work off for the timing, so the work shares only the caches and power "
+        "budget, and it times no every-logical-CPU rows and no build cost.",
         "",
     ]
+    if shown:
+        md += methodology(hosts, shown)
     if shown:
         md += [
             "## Speed",
@@ -2051,7 +2559,8 @@ def report(hosts, tiers, verified, gaps):
             "the host didn't time it, as its section says.",
             "",
             "The rustls rows run both peers in one process. The every-logical-CPU rows run one handshake per "
-            "thread on all of the host's logical CPUs at once, each thread with its own client and server, and give the "
+            "thread on all of a dedicated host's logical CPUs at once, each thread with its own client and server, "
+            "and give the "
             "machine's time per handshake; each host's text gives rind-rustls's throughput there over its "
             "one-thread rate. A full handshake over rind-rustls's default provider, both peers, makes 245 heap "
             "allocations with an ECDSA P-256 certificate on x86_64, which `rind-rustls/tests/allocations.rs` pins. "
@@ -2067,15 +2576,21 @@ def report(hosts, tiers, verified, gaps):
         if name not in hosts:
             continue
         h = hosts[name]
-        untimed = [label(row_name(op)) for op in OPERATIONS if row_name(op) not in times(h)]
+        untimed = [label(row_name(op)) for op in OPERATIONS if row_name(op) not in times(h) and applies(h, op)]
         md += [
             f"### `{name}`: {h['cpu']['model']}",
             "",
             f"Measured {measured(h)}, on {h['os']} with {h['toolchain']['rustc']}.",
             "",
             *([HOSTS[name]["note"], ""] if "note" in HOSTS[name] else []),
+            *(
+                [f"Timed on CPUs {h['load']['reserved_cpus']}, two whole cores reserved for the run.", ""]
+                if "reserved_cpus" in h.get("load", {})
+                else []
+            ),
             *([f"Not timed on `{name}`: {', '.join(untimed)}.", ""] if untimed else []),
             *scaling(h),
+            *dit_cost(h),
             *(
                 f"{COLUMNS[lib]} isn't timed on `{name}`: it requires {and_list([f.upper() for f in missing])}, "
                 "which this CPU lacks."
@@ -2106,6 +2621,7 @@ def report(hosts, tiers, verified, gaps):
             "its size; the vendored build is the static figure. verified-garbage has no P-256 key generation, so "
             "its binary imports a random scalar instead, and no rustls provider, so it has no rustls build.",
             "",
+            *(size_table(sizes) if sizes else []),
         ]
     for name in shown:
         cost = hosts[name].get("build_cost")
@@ -2139,8 +2655,11 @@ def report(hosts, tiers, verified, gaps):
             "backend, forced with `--cfg rind_portable`, against aws-lc's C built without assembly; ring has no "
             "such build, and verified-garbage runs its assembly there, so both sit that column out. Each cell is "
             "rind's time over the fastest of aws-lc-rs, ring, and verified-garbage (without ring where a feature "
-            "is denied, since ring can't be denied one), in the row's benchmark where rind trails most. Known gaps "
-            "compares a tier against aws-lc-rs and ring only, so a cell that only verified-garbage beats gets "
+            "is denied, since ring can't be denied one), in the row's benchmark where rind trails most. Argon2id, "
+            "SLH-DSA, and the protocols, which neither aws-lc-rs nor ring offers, are timed against RustCrypto "
+            "instead, on the x86_64, aarch64, and armv7 columns alone, since RustCrypto's CPU detection can't be "
+            "denied a feature. Known gaps "
+            "compares a tier against aws-lc-rs, ring, and RustCrypto only, so a cell that only verified-garbage beats gets "
             "a quest that switches rind to its proven code, not an entry there. An empty cell isn't timed: it runs the same code as the cell to its left, or, in a row "
             "built on other primitives such as `rustls-bulk/*` or HPKE, its tier times only those primitives, "
             "whose own rows show the difference.",
@@ -2193,9 +2712,13 @@ def report(hosts, tiers, verified, gaps):
         "`admin/build-cost`, on each benchmark host in turn over ssh, in the Nix dev",
         "shell and under `quest gate`, which waits for the host to have room but",
         "shares it with other gated work, so its numbers are noisier than the weekly",
-        "`bench` workflow's runners, which give the clean ones; it skips any host that is still busy, and writes their results and the hosts' details as JSON under",
+        "`bench` workflow's runners, which give the clean ones. On a host that CI runners",
+        "and agent sessions share, it times the benchmarks on two whole cores it keeps",
+        "other work off for the run, and skips the build cost; this needs systemd and",
+        "passwordless sudo there.",
+        "It skips any other host that is still busy, and writes their results and the hosts' details as JSON under",
         "`.tmp/bench-report/`. `admin/bench-report weekly` saves the latest weekly",
-        "`bench` run's results, and `admin/bench-report render --from DIR` copies a",
+        "`bench` run's results and binary sizes, and `admin/bench-report render --from DIR` copies a",
         "collection's measured hosts into `benchmarks/data/` and writes",
         "`BENCHMARKS.md`, its SVGs, which the README shows too, the README's comparison table, and",
         "`benchmarks/verified.toml`, and",
@@ -2235,6 +2758,10 @@ def render(args):
         with open(tiers_path) as f:
             tiers = json.load(f)
     verified = load_verified()
+    sizes = None
+    if os.path.exists(SIZES):
+        with open(SIZES) as f:
+            sizes = json.load(f)
     generated = sorted(glob.glob(os.path.join(REPORT_DIR, "*.svg")))
     if os.path.exists(REPORT):
         generated.append(REPORT)
@@ -2244,7 +2771,7 @@ def render(args):
         if not args.check:
             fail("no results in benchmarks/data: run `collect`, then `render --from DIR`")
         return
-    files = report(hosts, tiers, verified, load_gaps(hosts, tiers))
+    files = report(hosts, tiers, verified, load_gaps(hosts, tiers), sizes)
     if args.check:
         stale = [p for p in files if not os.path.exists(p) or open(p).read() != files[p]]
         stale += [p for p in generated if p not in files]
@@ -2328,6 +2855,27 @@ def gate(args):
     print(f"Every gap over {SLOWER}× has a decision in benchmarks/gaps.toml.")
 
 
+def run_sizes(run, scratch):
+    """The bytes of rind `run` measured, None if it measured none, failing
+    when they exist but cannot be read."""
+    artifacts = output(
+        ["gh", "api", f"repos/{REPO}/actions/runs/{run['databaseId']}/artifacts", "--paginate"]
+        + ["--jq", '.artifacts[] | select(.name == "binary-size") | .name']
+    )
+    if not artifacts.strip():
+        return None
+    subprocess.run(
+        ["gh", "run", "download", str(run["databaseId"]), "--repo", REPO, "--name", "binary-size", "--dir", scratch],
+        check=True,
+    )
+    with open(os.path.join(scratch, "binary-size.json")) as f:
+        measured = json.load(f)
+    if set(measured["bytes"]) != set(SIZED):
+        fail(f"run {run['databaseId']} measured {', '.join(measured['bytes'])}, not {', '.join(SIZED)}")
+    saved = {"schema": 1, "run": run["databaseId"], "url": run["url"], "commit": run["headSha"], "date": run["createdAt"]}
+    return saved | {k: measured[k] for k in ("target", "rustc", "bytes")}
+
+
 def weekly(args):
     """Saves the latest weekly bench's results on main as the CPU tiers,
     from a run that timed every tier, since the report reads an empty cell as
@@ -2359,6 +2907,10 @@ def weekly(args):
             incomplete.append(f"{run['databaseId']} lacks {', '.join(dict(TIERS)[k] for k in sorted(missing))}")
             continue
         tiers.sort(key=lambda t: order.get((t["target"], t["portable"], t["tier"]), len(order)))
+        # Read before either file is written, so a failure leaves both as
+        # they were: the report never pairs one run's tiers with another's
+        # sizes.
+        sizes = run_sizes(run, os.path.join(scratch, "binary-size"))
         os.makedirs(DATA_DIR, exist_ok=True)
         with open(os.path.join(DATA_DIR, "tiers.json"), "w") as f:
             json.dump(
@@ -2374,10 +2926,29 @@ def weekly(args):
                 indent=1,
             )
             f.write("\n")
+        if sizes:
+            with open(SIZES, "w") as f:
+                json.dump(sizes, f, indent=1)
+                f.write("\n")
+        else:
+            print(f"bench-report: run {run['databaseId']} measured no binary sizes", file=sys.stderr)
+            if os.path.exists(SIZES):
+                os.remove(SIZES)
         shutil.rmtree(scratch)
         print(f"bench-report: tiers from run {run['databaseId']}", file=sys.stderr)
         return
     fail("no completed weekly bench run on main timed every tier" + "".join(f"; run {r}" for r in incomplete))
+
+
+def names(args):
+    match = re.compile(args.match).search if args.match else None
+    for name in bench_names(["cargo"], os.environ, args.cargo_args, match=match, timed=args.timed):
+        print(name)
+
+
+def results(args):
+    json.dump(swole_times(args.metrics), sys.stdout, indent=1)
+    print()
 
 
 def main():
@@ -2407,15 +2978,30 @@ def main():
     p.add_argument("--previous", metavar="DIR", help="the previous run's, to fail only on a gap both show")
     p.set_defaults(func=gate)
 
+    p = sub.add_parser("names", help="list the benchmarks cargo bench arguments select")
+    p.add_argument("--match", metavar="REGEX", help="keep only the benchmarks whose ID this matches")
+    p.add_argument("--timed", action="store_true", help="build them as swole bench does, not swole sim")
+    p.set_defaults(func=names)
+
+    p = sub.add_parser("results", help="print a swole bench --out file's times by benchmark ID")
+    p.add_argument("metrics")
+    p.set_defaults(func=results)
+
     p = sub.add_parser("run", help="the host side of collect")
     p.add_argument("--host", required=True)
     p.add_argument("--commit", required=True)
     p.add_argument("--jobs", type=int, required=True)
     p.add_argument("--target-dir", required=True)
     p.add_argument("--out", required=True)
+    p.add_argument("--reserve", action="store_true", help="time the benchmarks on cores reserved for them")
     p.set_defaults(func=run)
 
-    args = parser.parse_args()
+    # `names` passes what it doesn't know to cargo bench, such as `--bench sha2`.
+    args, rest = parser.parse_known_args()
+    if args.command == "names":
+        args.cargo_args = rest
+    elif rest:
+        parser.error(f"unrecognized arguments: {' '.join(rest)}")
     args.func(args)
 
 

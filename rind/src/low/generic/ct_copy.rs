@@ -8,10 +8,12 @@ use core::hint::black_box;
 
 /// Copy `if_false` into `output` if `cond` is 0, keeping `output` if it is 1.
 /// `cond` is a word, not a bool: PowerPC makes a bool a value with a branch.
+// Indexed rather than zipped, which Aeneas cannot translate.
+#[allow(clippy::needless_range_loop)]
 pub(crate) fn ct_copy<const N: usize>(cond: u64, output: &mut [u8; N], if_false: &[u8; N]) {
     let mask = black_box(cond).wrapping_neg() as u8;
-    for (out, ff) in output.iter_mut().zip(if_false.iter()) {
-        *out = *ff ^ (mask & (*out ^ *ff));
+    for i in 0..N {
+        output[i] = if_false[i] ^ (mask & (output[i] ^ if_false[i]));
     }
 }
 
