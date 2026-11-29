@@ -186,16 +186,69 @@ theorem mul_add_spec (x y : Slice U64) (u : U64) (hy : y.length = x.length) :
 
 /-! ## Subtraction with borrow -/
 
-/-- One limb of a subtraction with borrow, as two `overflowing_sub`s. -/
-theorem sub_step (xi yi bw diff0 diff1 : Nat) (b1 b2 : Bool) (hxi : xi < 2 ^ 64) (hyi : yi < 2 ^ 64)
-    (hbw : bw ≤ 1)
-    (h1 : if xi < yi then diff0 + yi = xi + 2 ^ 64 ∧ b1 = true else diff0 = xi - yi ∧ b1 = false)
-    (h2 : if diff0 < bw then diff1 + bw = diff0 + 2 ^ 64 ∧ b2 = true else diff1 = diff0 - bw ∧ b2 = false) :
-    (xi : Int) - yi - bw = diff1 - 2 ^ 64 * (b1 || b2).toNat := by
-  split_ifs at h1 h2 <;> obtain ⟨h1, rfl⟩ := h1 <;> obtain ⟨h2, rfl⟩ := h2 <;> simp <;> omega
+/-! ## Borrows from top bits
 
-theorem from_bool_val (b : Bool) : (core.convert.num.FromU64Bool.from b).val = b.toNat := by
-  cases b <;> rfl
+`sub_borrow` takes `x - y - b`'s borrow from the top bits of `x`, `y`, and the
+difference (Hacker's Delight 2-13), not from an overflow flag. -/
+
+
+/-- A word shifted right by 63 is its top bit. -/
+theorem ushr63_toNat (v : BitVec 64) : (v >>> 63).toNat = if v.msb then 1 else 0 := by
+  rw [BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow, BitVec.msb_eq_decide]
+  have := v.isLt
+  split <;> rename_i h <;> simp at h <;> omega
+
+/-- Hacker's Delight 2-13: the borrow out of `x - y - b` from the top bits. -/
+theorem borrow_bv (x y b : BitVec 64) (hb : b.toNat ≤ 1) :
+    (((~~~x &&& y) ||| (~~~(x ^^^ y) &&& (x - y - b))) >>> 63).toNat =
+      if x.toNat < y.toNat + b.toNat then 1 else 0 := by
+  rw [ushr63_toNat]
+  simp only [BitVec.msb_or, BitVec.msb_and, BitVec.msb_not, BitVec.msb_xor]
+  simp only [BitVec.msb_eq_decide, BitVec.toNat_sub]
+  have hx := x.isLt; have hy := y.isLt
+  have hb' := b.isLt
+  generalize hX : decide (2 ^ (64 - 1) ≤ x.toNat) = X
+  generalize hY : decide (2 ^ (64 - 1) ≤ y.toNat) = Y
+  generalize hD : decide (2 ^ (64 - 1) ≤ (2 ^ 64 - b.toNat + (2 ^ 64 - y.toNat + x.toNat) % 2 ^ 64) % 2 ^ 64) = D
+  cases X <;> cases Y <;> cases D <;> simp at hX hY hD ⊢ <;> omega
+
+/-- `sub_borrow`'s difference and borrow, from their bit vectors. -/
+theorem sub_borrow_val (x y b : U64) (hb : b.val ≤ 1) (d t : U64)
+    (hd : d.bv = x.bv - y.bv - b.bv)
+    (ht : t.bv = ((~~~x.bv &&& y.bv) ||| (~~~(x.bv ^^^ y.bv) &&& (x.bv - y.bv - b.bv))) >>> 63) :
+    t.val ≤ 1 ∧ (x.val : Int) - y.val - b.val = d.val - 2 ^ 64 * t.val := by
+  have hbv := borrow_bv x.bv y.bv b.bv (by simpa using hb)
+  rw [← ht] at hbv
+  have htv : t.val = if x.val < y.val + b.val then 1 else 0 := hbv
+  have hdv : d.val = (2 ^ 64 - b.val + (2 ^ 64 - y.val + x.val) % 2 ^ 64) % 2 ^ 64 := by
+    show d.bv.toNat = _; rw [hd, BitVec.toNat_sub, BitVec.toNat_sub]; rfl
+  have hx := x.hBounds; have hy := y.hBounds
+  simp only [UScalarTy.numBits] at hx hy
+  rw [htv, hdv]
+  split_ifs <;> constructor <;> push_cast <;> omega
+
+@[step]
+theorem mont_sub_borrow_spec (x y b : U64) (hb : b.val ≤ 1) :
+    low.generic.limb64.mont.sub_borrow x y b ⦃ r =>
+      r.2.val ≤ 1 ∧ (x.val : Int) - y.val - b.val = r.1.val - 2 ^ 64 * r.2.val ⦄ := by
+  unfold low.generic.limb64.mont.sub_borrow
+  simp only [lift, bind_ok, low.ct.opaque, U64.Insts.RindLowCtOpaque.opaque, low.ct.opaque_u64]
+  step as ⟨i7, hi7⟩
+  step as ⟨i8, hi8v, hi8⟩
+  apply sub_borrow_val x y b hb
+  · simp
+  · simp [hi8, hi7, UScalarTy.numBits]
+
+@[step]
+theorem bignum_sub_borrow_spec (x y b : U64) (hb : b.val ≤ 1) :
+    low.generic.bignum.sub_borrow x y b ⦃ r =>
+      r.2.val ≤ 1 ∧ (x.val : Int) - y.val - b.val = r.1.val - 2 ^ 64 * r.2.val ⦄ := by
+  unfold low.generic.bignum.sub_borrow
+  simp only [lift, bind_ok, low.ct.opaque, U64.Insts.RindLowCtOpaque.opaque, low.ct.opaque_u64]
+  step as ⟨i8, hi8v, hi8⟩
+  apply sub_borrow_val x y b hb
+  · simp
+  · simp [hi8]
 
 /-- The chain's invariant after `i` limbs: the difference of the prefixes is
 the limbs written so far, less the borrow out of them. -/
@@ -249,14 +302,9 @@ theorem cmp_lt_limbs_loop_spec (x y : Slice U64) (hy : y.length = x.length)
       have hyL : y.length = y.val.length := rfl
       step as ⟨xi, hxi⟩
       step as ⟨yi, hyi⟩
-      step as ⟨diff, b1, hd1⟩
-      step as ⟨diff1, b2, hd2⟩
-      simp only [lift, bind_ok, WP.spec_ok]
-      have hstep := sub_step xi.val yi.val bw.val diff.val diff1.val b1 b2 xi.hBounds yi.hBounds hb
-        (by simpa [u64_size] using hd1) (by simpa [u64_size] using hd2)
-      rw [← from_bool_val] at hstep
+      step with mont_sub_borrow_spec xi yi bw hb as ⟨diff1, b, hrb, hstep⟩
       have hc := sub_chain_step it.start.val hv hstep
-      refine ⟨by rw [hend1, he], by omega, by rw [from_bool_val]; cases (b1 || b2) <;> simp,
+      refine ⟨by rw [hend1, he], by omega, hrb,
         ⟨D + 2 ^ (64 * it.start.val) * diff1.val, ?_, ?_⟩, by omega⟩
       · rw [hst, show 64 * (it.start.val + 1) = 64 * it.start.val + 64 by ring, pow_add]
         have := diff1.hBounds
@@ -349,20 +397,15 @@ theorem sub_limbs_masked_loop_spec (x0 y : Slice U64) (keep : U64) (hk : IsMask 
       step as ⟨xi, hxi⟩
       step as ⟨yi, hyi⟩
       step as ⟨ym, hym⟩
-      step as ⟨diff, b1, hd1⟩
-      step as ⟨diff1, b2, hd2⟩
+      step with mont_sub_borrow_spec xi ym bw hb as ⟨diff1, b, hrb, hstep⟩
       step as ⟨s, hs⟩
-      simp only [lift, bind_ok, WP.spec_ok]
       have hymv : ym.val = if keep.val = 0 then 0 else yi.val := by rw [hym]; exact and_mask_val yi keep hk
-      have hstep := sub_step xi.val ym.val bw.val diff.val diff1.val b1 b2 xi.hBounds ym.hBounds hb
-        (by simpa [u64_size] using hd1) (by simpa [u64_size] using hd2)
-      rw [← from_bool_val] at hstep
       have hc := sub_chain_step it.start.val hv hstep
       have hxi0 : xi = x0.val[it.start.val]! := by
         rw [hxi, ← getElem!_pos]; exact getElem!_of_drop_eq hd
       have hsv : s.val = v.val.set it.start.val diff1 := by rw [hs]; simp
       refine ⟨by rw [hend1, he], by omega, by rw [hs]; simp at hvl ⊢; omega,
-        by rw [from_bool_val]; cases (b1 || b2) <;> simp, ?_, ?_, by omega⟩
+        hrb, ?_, ?_, by omega⟩
       · rw [hst, hsv, drop_set_succ']
         rw [List.drop_eq_getElem_cons (show it.start.val < v.val.length by omega),
           List.drop_eq_getElem_cons (show it.start.val < x0.val.length by omega)] at hd
@@ -1692,19 +1735,14 @@ theorem abs_diff_loop0_spec (x y : Slice U64) (h : Nat) (hx : x.length ≤ h) (h
       step with slice_get_spec y it.start as ⟨o3, ho3⟩
       step as ⟨o4, ho4⟩
       step as ⟨yi, hyi⟩
-      step as ⟨diff, b1, hd1⟩
-      step as ⟨diff1, b2, hd2⟩
+      step with mont_sub_borrow_spec xi yi bw hb as ⟨diff1, b, hrb, hstep⟩
       step as ⟨w1, hw1⟩
-      simp only [lift, bind_ok, WP.spec_ok]
       have hxi' : xi = x.val[it.start.val]! := by rw [hxi, ho2, ho1, unwrap_get]
       have hyi' : yi = y.val[it.start.val]! := by rw [hyi, ho4, ho3, unwrap_get]
-      have hstep := sub_step xi.val yi.val bw.val diff.val diff1.val b1 b2 xi.hBounds yi.hBounds hb
-        (by simpa [u64_size] using hd1) (by simpa [u64_size] using hd2)
-      rw [← from_bool_val] at hstep
       have hc := sub_chain_step it.start.val hv hstep
       have hw1v : w1.val = w.val.set it.start.val diff1 := by rw [hw1]; simp
       refine ⟨by rw [hend1, he], by omega, by rw [hw1]; simp at hwl ⊢; omega,
-        by rw [from_bool_val]; cases (b1 || b2) <;> simp, ?_, by omega⟩
+        hrb, ?_, by omega⟩
       rw [hst, hw1v, take_set_succ' _ _ _ (by omega), wordsNat_append, wordsNat_cons, wordsNat_nil,
         List.length_take, Nat.min_eq_left (by omega), wordsNat_take_succ_any, wordsNat_take_succ_any,
         ← hxi', ← hyi']

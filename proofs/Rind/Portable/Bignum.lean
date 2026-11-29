@@ -29,7 +29,7 @@ theorem nonzero_top (x : BitVec 64) (hx : x.toNat ≠ 0) : (x ||| -x).toNat >>> 
 theorem nonzero_spec (x : U64) :
     low.generic.bignum.nonzero x ⦃ r => r.val = if x.val = 0 then 0 else 1 ⦄ := by
   unfold low.generic.bignum.nonzero core.num.U64.wrapping_neg
-  simp only [lift, bind_ok]
+  simp only [lift, bind_ok, low.ct.opaque, U64.Insts.RindLowCtOpaque.opaque, low.ct.opaque_u64]
   step as ⟨r, hr⟩
   rw [hr]
   split
@@ -45,8 +45,8 @@ theorem nonzero_spec (x : U64) :
 @[step]
 theorem select_spec (bit x y : U64) (hb : bit.val ≤ 1) :
     low.generic.bignum.select bit x y ⦃ r => r = if bit.val = 0 then y else x ⦄ := by
-  unfold low.generic.bignum.select low.generic.bignum.mask core.hint.black_box
-  simp only [lift, bind_ok, WP.spec_ok]
+  unfold low.generic.bignum.select low.generic.bignum.mask
+  simp only [lift, bind_ok, WP.spec_ok, low.ct.opaque, U64.Insts.RindLowCtOpaque.opaque, low.ct.opaque_u64]
   have hm := and_mask_val (x ^^^ y) _ (neg_bit_mask bit hb)
   rw [neg_bit_val bit hb] at hm
   apply UScalar.eq_of_val_eq
@@ -131,14 +131,9 @@ theorem cmp_lt_loop_spec (x y : Slice U64)
       rw [he] at hlt
       step as ⟨xi, hxi⟩
       step as ⟨yi, hyi⟩
-      step as ⟨diff, b1, hd1⟩
-      step as ⟨diff1, b2, hd2⟩
-      simp only [lift, bind_ok, WP.spec_ok]
-      have hstep := sub_step xi.val yi.val bw.val diff.val diff1.val b1 b2 xi.hBounds yi.hBounds hb
-        (by simpa [u64_size] using hd1) (by simpa [u64_size] using hd2)
-      rw [← from_bool_val] at hstep
+      step with bignum_sub_borrow_spec xi yi bw hb as ⟨diff1, b, hrb, hstep⟩
       have hc := sub_chain_step it.start.val hv hstep
-      refine ⟨by rw [hend1, he], by omega, by rw [from_bool_val]; cases (b1 || b2) <;> simp,
+      refine ⟨by rw [hend1, he], by omega, hrb,
         ⟨D + 2 ^ (64 * it.start.val) * diff1.val, ?_, ?_⟩, by omega⟩
       · rw [hst, show 64 * (it.start.val + 1) = 64 * it.start.val + 64 by ring, pow_add]
         have := diff1.hBounds
@@ -184,24 +179,66 @@ theorem size_add_top (X w i : Nat) (hX : X < 2 ^ (64 * i)) (hw : 0 < w) :
         _ ≤ X + 2 ^ (64 * i) * w := by omega
     omega
 
-/-- A word's bits: 64 less its leading zeros. -/
-theorem size_eq_log (w : Nat) (hw : w ≠ 0) : w.size = Nat.log 2 w + 1 := by
-  apply le_antisymm
-  · exact Nat.size_le.mpr (Nat.lt_pow_succ_log_self (by norm_num) w)
-  · exact Nat.lt_size.mpr (Nat.pow_log_le_self 2 hw)
+/-- Bit `j` of `w`, on top of its bits below, sets its bit length to `j + 1`. -/
+theorem size_mod_pow_succ (w j : Nat) :
+    (w % 2 ^ (j + 1)).size = if w / 2 ^ j % 2 = 1 then j + 1 else (w % 2 ^ j).size := by
+  rw [show j + 1 = Nat.succ j from rfl, Nat.mod_pow_succ]
+  have hlt : w % 2 ^ j < 2 ^ j := Nat.mod_lt _ (by positivity)
+  split
+  · rename_i h
+    rw [h, mul_one]
+    apply le_antisymm
+    · apply Nat.size_le.mpr; rw [pow_succ]; omega
+    · exact Nat.lt_size.mpr (by omega)
+  · rename_i h
+    rw [show w / 2 ^ j % 2 = 0 by omega, mul_zero, add_zero]
 
-theorem size_word (w : U64) (hw : w.val ≠ 0) :
-    64 - (core.num.U64.leading_zeros w).val = w.val.size := by
-  have hlt := w.hBounds
-  simp only [UScalarTy.numBits] at hlt
-  have hbv : w.bv ≠ 0 := by intro h; apply hw; show w.bv.toNat = 0; rw [h]; rfl
-  have hlog : Nat.log 2 w.val < 64 := Nat.log_lt_of_lt_pow hw (by simpa using hlt)
-  rw [size_eq_log _ hw]
-  simp only [core.num.U64.leading_zeros, BitVec.leadingZeros, hbv, ↓reduceIte]
-  show 64 - (BitVec.ofNat 32 (64 - Nat.log 2 w.bv.toNat - 1)).toNat = _
-  rw [BitVec.toNat_ofNat]
-  show 64 - (64 - Nat.log 2 w.val - 1) % 2 ^ 32 = _
-  omega
+theorem word_bits_loop_spec (w : U64) (iter : core.ops.range.Range U64) (bits : U64)
+    (hend : iter.end.val = 64) (hi : iter.start.val ≤ 64)
+    (hinv : bits.val = (w.val % 2 ^ iter.start.val).size) :
+    low.generic.bignum.word_bits_loop iter w bits ⦃ r => r.val = w.val.size ⦄ := by
+  unfold low.generic.bignum.word_bits_loop
+  apply loop.spec_decr_nat (fun x' => 64 - x'.1.start.val)
+    (fun x' : core.ops.range.Range U64 × U64 =>
+      x'.1.end.val = 64 ∧ x'.1.start.val ≤ 64 ∧ x'.2.val = (w.val % 2 ^ x'.1.start.val).size)
+  · rintro ⟨it, bw⟩ ⟨he, hs, hv⟩
+    simp only at he hs hv
+    unfold low.generic.bignum.word_bits_loop.body
+    step as ⟨op, iter1, hop, hend1⟩
+    cases op with
+    | none =>
+      have h0 : it.start.val = 64 := by
+        split at hop
+        · simp at hop
+        · scalar_tac
+      simp only [WP.spec_ok]
+      have hw := w.hBounds
+      simp only [UScalarTy.numBits] at hw
+      rw [hv, h0, Nat.mod_eq_of_lt hw]
+    | some j =>
+      have hlt : it.start.val < it.end.val := by
+        by_contra hc; simp [hc] at hop
+      simp only [hlt, ↓reduceIte, Option.some.injEq] at hop
+      obtain ⟨rfl, hst⟩ := hop
+      rw [he] at hlt
+      step as ⟨i, hiv, hib⟩
+      simp only [lift, bind_ok]
+      step as ⟨i2, hi2⟩
+      have hbit : (i &&& 1#u64).val = w.val / 2 ^ it.start.val % 2 := by
+        rw [UScalar.val_and, hiv, Nat.shiftRight_eq_div_pow]
+        simp [Nat.and_one_is_mod]
+      step with select_spec (i &&& 1#u64) i2 bw (by rw [hbit]; omega) as ⟨bits1, hb1⟩
+      refine ⟨by rw [hend1, he], by omega, ?_, by omega⟩
+      rw [hst, size_mod_pow_succ, ← hbit, hb1]
+      split_ifs <;> omega
+  · exact ⟨hend, hi, hinv⟩
+
+/-- `word_bits`: a word's bit length. -/
+@[step]
+theorem word_bits_spec (w : U64) :
+    low.generic.bignum.word_bits w ⦃ r => r.val = w.val.size ⦄ := by
+  unfold low.generic.bignum.word_bits
+  exact word_bits_loop_spec w { start := 0#u64, «end» := 64#u64 } 0#u64 (by simp) (by simp) (by simp [Nat.mod_one, Nat.size_zero])
 
 theorem bitsize_loop_spec (x : Slice U64) (hx : x.length < 2 ^ 26)
     (iter : core.ops.range.Range Usize) (bits : U64)
@@ -238,35 +275,27 @@ theorem bitsize_loop_spec (x : Slice U64) (hx : x.length < 2 ^ 26)
       step as ⟨i2, hi2⟩
       step as ⟨i3, hi3⟩
       step as ⟨i4, hi4⟩
-      step as ⟨i5, hi5⟩
       simp only [lift_eq, bind_ok]
-      step as ⟨i7, hi7⟩
+      step as ⟨i5, hi5⟩
       step as ⟨bits1, hb1⟩
-      · split at hi7 <;> omega
+      · split at hi5 <;> omega
       refine ⟨by rw [hend1, he], by omega, ?_, by omega⟩
-      have hw : i4 = x.val[it.start.val]! := by rw [hi4, getElem!_pos x.val _ hlt']
+      have hw : i3 = x.val[it.start.val]! := by rw [hi3, getElem!_pos x.val _ hlt']
       rw [hst, wordsNat_take_succ' _ _ hlt', ← hw, hb1]
-      by_cases h0 : i4.val = 0
-      · simp only [h0, ↓reduceIte] at hi7
-        simp only [hi7, ↓reduceIte, h0, Nat.mul_zero, Nat.add_zero, hv]
-      · simp only [h0, ↓reduceIte] at hi7
-        simp only [hi7, one_ne_zero, ↓reduceIte, core.num.U64.wrapping_sub_val_eq,
-          core.convert.num.FromU64U32.from_val_eq]
+      by_cases h0 : i3.val = 0
+      · simp only [h0, ↓reduceIte] at hi5
+        simp only [hi5, ↓reduceIte, h0, Nat.mul_zero, Nat.add_zero, hv]
+      · simp only [h0, ↓reduceIte] at hi5
+        simp only [hi5, one_ne_zero, ↓reduceIte, core.num.U64.wrapping_add_val_eq]
         have hX : wordsNat (x.val.take it.start.val) < 2 ^ (64 * it.start.val) := by
           have := wordsNat_lt' (x.val.take it.start.val)
           rwa [List.length_take, Nat.min_eq_left hlt'.le] at this
-        rw [size_add_top _ _ _ hX (Nat.pos_of_ne_zero h0), ← size_word i4 h0, hi5]
-        have hlz : (core.num.U64.leading_zeros i4).val ≤ 64 := by
-          have h1 := size_word i4 h0
-          have h2 : 0 < i4.val.size := Nat.size_pos.mpr (Nat.pos_of_ne_zero h0)
-          omega
-        have hA : i3.val = it.start.val * 64 + 64 := by rw [hi3, hi2, hi1v]
+        rw [size_add_top _ _ _ hX (Nat.pos_of_ne_zero h0), ← hi4]
+        have hs64 : i3.val.size ≤ 64 := Nat.size_le.mpr (by simpa using i3.hBounds)
+        have hA : i2.val = it.start.val * 64 := by rw [hi2, hi1v]
         have hsz : UScalar.size UScalarTy.U64 = 2 ^ 64 := by simp [u64_size]
         have hlen : it.start.val < 2 ^ 26 := by simp only [Slice.length] at hlt hx; omega
-        rw [hA, hsz]
-        rw [show it.start.val * 64 + 64 + (2 ^ 64 - (core.num.U64.leading_zeros i4).val) =
-          (it.start.val * 64 + 64 - (core.num.U64.leading_zeros i4).val) + 2 ^ 64 by omega,
-          Nat.add_mod_right, Nat.mod_eq_of_lt (by omega)]
+        rw [hA, hsz, hi4, Nat.mod_eq_of_lt (by omega)]
         omega
   · exact ⟨hend, hi, hinv⟩
 
