@@ -18,7 +18,7 @@ use super::sha3_keccak4_f1600_alt::sha3_keccak4_f1600 as sha3_keccak4_f1600_alt;
 #[allow(clippy::needless_range_loop)]
 #[inline]
 pub(crate) fn sha3_keccak_nof4_f1600<const N: usize>(a: &mut [[u64; 25]; 4], rc: &[u64; 24]) {
-    match super::cpu::HaveSha3::check_keccak() {
+    match super::cpu::HaveSha3::check_fast() {
         // SAFETY: This branch is only called if the CPU has the SHA3 feature.
         // It permutes the states two at a time, then any odd one.
         Some(_) => unsafe {

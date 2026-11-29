@@ -68,6 +68,10 @@ qemu. iOS devices' code is only built.
   for the 3969- to 4032-bit keys VG's CRT does not take. On AMD's Zen 5,
   AES-GCM seals and opens of 6 KB or more run [verified-garbage]'s AVX-512
   assembly, which is slower on Intel's cores and for shorter messages.
+  Intel's cores from Skylake-SP to Tiger Lake lower their clock while
+  512-bit registers are in use. rind still runs a 512-bit kernel there
+  wherever the core has the features it needs, without having measured
+  whether that slows other work sharing the core.
 - 32-bit `arm` from ARMv7 on (tested on `armv7-unknown-linux-gnueabihf` and
   `armv7-linux-androideabi`) runs portable Rust instead, mostly from
   [libcrux] (see [ALGORITHMS.md](ALGORITHMS.md)), and needs no CPU features. RSA's
