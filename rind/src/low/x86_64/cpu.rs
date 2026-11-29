@@ -361,15 +361,15 @@ impl HaveSha256 {
     }
 }
 
-/// Proof that the CPU has AVX-512F, all Argon2's AVX-512 fill uses, and the
-/// AVX2 every such CPU has, so that denying AVX2 denies it too, as it does
-/// rind's other AVX-512 paths.
+/// Proof that the CPU has AVX-512F, all Argon2's AVX-512 fill uses, and what
+/// `HaveAvx2` proves, which every such CPU has, so that denying AVX2 or SSSE3
+/// denies it too, as it does rind's other AVX-512 paths.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct HaveAvx512ForArgon2(());
 
 impl HaveAvx512ForArgon2 {
     pub(crate) fn check() -> Option<Self> {
-        has(AVX2 | AVX512F).then_some(Self(()))
+        has(AVX2_KERNELS | AVX512F).then_some(Self(()))
     }
 }
 
@@ -1216,7 +1216,7 @@ mod tests {
             ),
             (
                 HaveAvx512ForArgon2::check().is_some(),
-                available!("avx2", "avx512f"),
+                available!("avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3", "avx512f"),
             ),
             (HaveAvx::check().is_some(), available!("avx", "ssse3")),
             (HaveSsse3::check().is_some(), available!("ssse3")),
