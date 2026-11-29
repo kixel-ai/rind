@@ -18,6 +18,7 @@
 // suggestion for `chunks_exact(G::ELEMENT_LEN)` would need.
 #![allow(clippy::chunks_exact_to_as_chunks)]
 
+use alloc::vec::Vec;
 use core::cmp::Ordering;
 use core::fmt;
 
@@ -589,9 +590,7 @@ fn decode_element<G: Group>(bytes: &[u8]) -> Result<Bytes<MAX_ELEMENT>, Error> {
 
 /// The error for the identity where RFC 9591 forbids it, which no honest
 /// run is known to reach.
-fn identity() -> Error {
-    KeyFormatError::SmallOrder.into()
-}
+const IDENTITY_ERROR: KeyFormatError = KeyFormatError::SmallOrder;
 
 /// A participant's identifier: a nonzero scalar, unique within a group.
 ///
@@ -968,7 +967,7 @@ fn deal_with<G: Group>(
 }
 
 /// A participant's share of a group's signing key, with its identifier and
-/// the group's public key, wiped on drop under the `wipe` feature.
+/// the group's public key, wiped on drop.
 pub struct SigningShare {
     suite: ZeroableRef<Suite>,
     identifier: Identifier,
@@ -1063,7 +1062,7 @@ impl fmt::Debug for SigningShare {
     }
 }
 
-/// An encoded signing share, wiped on drop under the `wipe` feature.
+/// An encoded signing share, wiped on drop.
 pub struct Scalar([u8; SCALAR_LEN]);
 
 impl AsRef<[u8]> for Scalar {
@@ -1084,8 +1083,7 @@ impl fmt::Debug for Scalar {
     }
 }
 
-/// A participant's nonces for one signature, wiped on drop under the `wipe`
-/// feature.
+/// A participant's nonces for one signature, wiped on drop.
 ///
 /// [`Self::sign`] consumes them, and they cannot be copied or encoded, so a
 /// pair of nonces signs at most once.
@@ -1410,7 +1408,7 @@ impl SigningPackage {
             terms.push((binding, rho));
         }
         let group_commitment =
-            G::element_to_bytes(&G::public_mul_sum(&terms).ok_or_else(identity)?);
+            G::element_to_bytes(&G::public_mul_sum(&terms).ok_or(IDENTITY_ERROR)?);
         let challenge =
             G::scalar_to_bytes(&challenge::<G>(&group_commitment, public_key, message)?);
         Ok(Self {

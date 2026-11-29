@@ -2,6 +2,8 @@
 
 //! Argon2id, standardized in [RFC 9106](https://datatracker.ietf.org/doc/html/rfc9106).
 
+use alloc::boxed::Box;
+use alloc::vec::Vec;
 use core::fmt;
 
 use crate::Error;
@@ -52,7 +54,7 @@ impl Params {
         })
     }
 
-    fn cost(self) -> Cost {
+    pub(super) const fn cost(self) -> Cost {
         Cost {
             memory_kib: self.memory_kib,
             passes: self.passes,
@@ -61,8 +63,7 @@ impl Params {
     }
 }
 
-/// A password, kept for every salt and cost it derives with; wiped on drop
-/// under the `wipe` feature.
+/// A password, kept for every salt and cost it derives with; wiped on drop.
 pub struct Secret(
     /// A copy of the password, `None` only once wiped.
     Option<Box<[u8]>>,
@@ -170,6 +171,11 @@ mod tests {
         Ok(params) => params,
         Err(_) => panic!(),
     };
+
+    #[test]
+    fn debug_shows_no_secret() {
+        assert_eq!(format!("{:?}", Secret::new(b"password")), "Secret(..)");
+    }
 
     #[test]
     fn params() {

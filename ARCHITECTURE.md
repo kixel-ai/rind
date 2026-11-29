@@ -13,7 +13,15 @@ run time. [MIGRATING.md][migrating] maps each ring and aws-lc-rs item to it.
   `Signature`, so a key of one algorithm cannot reach another's call, and a
   program links only the algorithms it names. A caller that picks the
   algorithm at run time, such as a TLS stack, holds an enum of the modules'
-  public keys.
+  public keys. One private key of unknown type, read from a key file, loads
+  as `rind::KeyPair`, an enum of the modules' key pairs, whose
+  `from_pkcs8` reads the algorithm identifier and links every module. Since
+  that call is the one way to link an algorithm unnamed, the two a caller
+  most often does without, ML-DSA and SLH-DSA, are the Cargo features
+  `ml-dsa` and `slh-dsa`, on by default: a build without one leaves its
+  module and `KeyPair` variants out, as the adapters that sign with neither
+  do. No other algorithm has a
+  feature, since leaving it unnamed already leaves it out of the binary.
 - Algorithms only old protocols should use sit in `legacy` submodules, such
   as `digest::legacy::SHA1`.
 - Key pairs name the DER format they load or encode (`from_pkcs8`,
@@ -21,7 +29,7 @@ run time. [MIGRATING.md][migrating] maps each ring and aws-lc-rs item to it.
   from `public_key()`, which encodes itself (`to_spki`).
 - Encodings, signatures, and shared secrets are owned values of fixed
   capacity, such as `encoding::Pkcs8`, rather than caller buffers or
-  allocations. Keys wipe their secrets on drop under the `wipe` feature, and
+  allocations. Keys wipe their secrets on drop, and
   their `Debug` shows only their algorithm.
 - No call takes a random source: rind draws from the system's when it needs
   one, and `rand::fill` gives callers the same.
@@ -68,8 +76,8 @@ The modules:
   scalar.
 - `ed25519`: Ed25519 key pairs, from a seed or PKCS#8, and public keys,
   which refuse a point of small order.
-- `ml_dsa`: ML-DSA-44, ML-DSA-65, and ML-DSA-87 (pure, with the empty
-  context), whose parameter set is a type, so a key of one set fails to
+- `ml_dsa`: ML-DSA-44, ML-DSA-65, and ML-DSA-87 (pure, under a
+  context string), whose parameter set is a type, so a key of one set fails to
   compile where another's is expected and a signature is a fixed-size
   array.
 - `slh_dsa`: SLH-DSA's twelve parameter sets (FIPS 205, pure, with the empty
@@ -87,6 +95,10 @@ The modules:
 - `argon2`: Argon2id, deriving or verifying a key from a password at a memory and time cost.
 - `spake2plus`: SPAKE2+ on P-256 (RFC 9383, and Matter PASE's draft-01
   schedule), a password-authenticated key exchange whose suite is a type.
+- `opaque`: RFC 9807's OPAQUE-3DH over ristretto255 and P-256, each with
+  RFC 9807's Argon2id: a server's setup that registers clients and answers
+  their logins, an unknown account's with a fake record, and each side's
+  state as a type its next step consumes.
 - `encoding`: the PKCS#8, SEC1, and `SubjectPublicKeyInfo` encodings key
   types export.
 - `constant_time`: comparing secrets such as MACs without a timing leak.
@@ -96,11 +108,20 @@ The modules:
 
 The public modules wrap three private layers:
 
-- `low`: low level primitives. platform-specific. unsafe allowed. minimal std and alloc.
-- `mid`: constructions, protocols and encodings. platform agnostic. no unsafe. minimal std and alloc.
+- `low`: low level primitives. platform-specific. unsafe allowed. minimal alloc.
+- `mid`: constructions, protocols and encodings. platform agnostic. no unsafe. minimal alloc.
 - `high`: high level encodings and operations. platform agnostic. no unsafe.
 
-`low` code should not refer to `mid`, nor `mid` to `high`.
+rind is `no_std` with `alloc`. It uses `std` only where build.rs's `rind_std`
+says the target has an OS, and only for what needs one: aarch64's run-time CPU
+detection, the `RIND_CPU_DISABLE_*` switches (read by debug builds and by
+release ones with `--cfg rind_cpu_disable`), the debug builds' `Entry` check,
+the `Dit` guard's per-thread count on aarch64, and the FIPS module.
+
+`low` code should not refer to `mid`, nor `mid` to `high`. The one exception,
+which `admin/structure` allows by name: on x86_64, pyca/verified-garbage's
+P-256 `d·G` reads `mid`'s generator table, which Lean proves where it is,
+in place of a second copy of the same 148 KB.
 
 `low` must present the same interface irrespective of platform.  To this end,
 `low::generic` contains pure-rust polyfills for items we don't have assembler-

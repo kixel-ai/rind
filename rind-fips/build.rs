@@ -85,6 +85,9 @@ fn main() {
 
     println!("cargo::rustc-link-search=native={}", lib.display());
     println!("cargo::rustc-link-lib=dylib=rind_fips_module");
+    // A dependent's build script reads it as `DEP_RIND_FIPS_MODULE_LIB`, as
+    // `rind-acvp`'s does to find the module outside cargo.
+    println!("cargo::metadata=lib={}", lib.display());
     // Tests find the module to tamper with a copy of it.
     println!("cargo::rustc-env=RIND_FIPS_MODULE={}", module.display());
 }
@@ -97,16 +100,50 @@ fn build(manifest: &Path, out: &Path, target: &str) -> PathBuf {
         flags.extend(["--cfg", "rind_fips_break"]);
     }
     flags.push(concat!("-Clink-arg=-Wl,-soname,", "librind_fips_module.so"));
-    // Until `wipe` is rind's default, the module turns it on here: as a
-    // dependency in its manifest, it would turn it on for every crate a
-    // workspace build compiles with the module. Under valgrind the module
-    // keeps line tables, so ctgrind's suppressions match inlined frames.
+    // Under valgrind the module keeps line tables, so ctgrind's suppressions
+    // match inlined frames.
     let ctgrind = env::var_os("CARGO_FEATURE___CTGRIND").is_some();
-    let (features, debug) = if ctgrind {
-        ("rind/wipe,rind/__ctgrind", "line-tables-only")
+    let debug = if ctgrind { "line-tables-only" } else { "false" };
+    // A sanitizer the caller runs, as `sanitizers.yml` does, checks inside
+    // the module too. Under cargo fuzz, which sets `--cfg fuzzing`, the module
+    // also takes the fuzzer's coverage and checks flags, so
+    // `fuzz/fuzzer/fips.rs` sees inside it as it does inside rind.
+    let caller = env::var("CARGO_ENCODED_RUSTFLAGS").unwrap_or_default();
+    let caller: Vec<&str> = caller.split('\x1f').collect();
+    let fuzzing = caller.windows(2).any(|pair| pair == ["--cfg", "fuzzing"]);
+    let forwarded: &[&str] = if fuzzing {
+        &[
+            "-Zsanitizer",
+            "-Cpasses=sancov",
+            "-Cllvm-args=-sanitizer-coverage",
+            "-Cdebug-assertions",
+            "-Coverflow",
+        ]
     } else {
-        ("rind/wipe", "false")
+        &["-Zsanitizer"]
     };
+    // The integrity test reads the module's whole loaded image, globals'
+    // redzones included, and AddressSanitizer would register a fuzzer's
+    // coverage counters as globals with relocations a shared library cannot
+    // take, so it leaves the module's globals unchecked; their heap and stack
+    // it still checks.
+    if caller.contains(&"-Zsanitizer=address") {
+        flags.push("-Cllvm-args=-asan-globals=0");
+    }
+    flags.extend(
+        caller
+            .iter()
+            .filter(|flag| forwarded.iter().any(|prefix| flag.starts_with(prefix))),
+    );
+    let mut features = Vec::new();
+    if ctgrind {
+        features.push("rind/__ctgrind");
+    }
+    // `rind-acvp`'s build: the deterministic forms of the randomized
+    // services, for testing only.
+    if env::var_os("CARGO_FEATURE___ACVP").is_some() {
+        features.push("acvp");
+    }
 
     let mut command = Command::new(env::var_os("CARGO").unwrap());
     command
@@ -122,7 +159,6 @@ fn build(manifest: &Path, out: &Path, target: &str) -> PathBuf {
         .arg(manifest.join("module/Cargo.toml"))
         .arg("--target-dir")
         .arg(&target_dir)
-        .args(["--features", features])
         // These flags replace any the caller set, which would otherwise
         // reach the module through the environment.
         .env("CARGO_ENCODED_RUSTFLAGS", flags.join("\x1f"))
@@ -138,6 +174,9 @@ fn build(manifest: &Path, out: &Path, target: &str) -> PathBuf {
         .env_remove("RUSTC_WORKSPACE_WRAPPER")
         .env_remove("CARGO_TARGET_DIR")
         .env_remove("CARGO_BUILD_TARGET");
+    if !features.is_empty() {
+        command.args(["--features", &features.join(",")]);
+    }
     // Cargo sets these for this script from the caller's cfgs and features,
     // and sets them again for each nested build script only where they hold
     // there, so one the caller's flags set, such as `rind_portable`, would

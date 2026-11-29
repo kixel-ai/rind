@@ -14,7 +14,13 @@
 //! Its API is rustls's `crypto::aws_lc_rs` provider's, item for item, short of
 //! the ML-KEM-1024 key exchange group and ML-DSA, which it does not back yet.
 
-use std::sync::Arc;
+#![no_std]
+
+extern crate alloc;
+#[cfg(test)]
+extern crate std;
+
+use alloc::sync::Arc;
 
 use rustls::SignatureScheme;
 use rustls::SupportedCipherSuite;
@@ -217,6 +223,9 @@ impl KeyProvider for Rind {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    use wasm_bindgen_test::wasm_bindgen_test as test;
+
     use super::*;
 
     #[test]
@@ -244,9 +253,12 @@ mod tests {
     // does not back yet; everything else it offers, this crate offers too.
     // Tests build rustls with `tls12`, so its TLS 1.2 suites are there to
     // compare.
-    #[cfg(feature = "tls12")]
+    // aws-lc-rs does not build for wasm.
+    #[cfg(all(feature = "tls12", not(target_family = "wasm")))]
     #[test]
     fn aws_lc_rs_parity() {
+        use std::vec::Vec;
+
         use rustls::crypto::aws_lc_rs;
         use rustls::pki_types::{SignatureVerificationAlgorithm, alg_id};
         use rustls::{NamedGroup, SignatureScheme};
@@ -336,7 +348,8 @@ mod tests {
     // Every public item of rustls's aws-lc-rs provider, doc-hidden ones
     // included, short of `kx_group::MLKEM1024`, has the same name and type
     // here. This fails to compile on a divergence.
-    #[cfg(all(feature = "std", feature = "tls12"))]
+    // aws-lc-rs does not build for wasm.
+    #[cfg(all(feature = "std", feature = "tls12", not(target_family = "wasm")))]
     #[test]
     fn aws_lc_rs_items() {
         use rustls::crypto::aws_lc_rs as theirs;

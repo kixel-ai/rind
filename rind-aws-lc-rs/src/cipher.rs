@@ -179,7 +179,7 @@ impl DecryptionContext {
     }
 }
 
-/// A key not yet given a mode; wiped on drop under the `wipe` feature.
+/// A key not yet given a mode; wiped on drop.
 pub struct UnboundCipherKey {
     algorithm: &'static Algorithm,
     key: Key,
@@ -271,7 +271,7 @@ fn ctr(key: &UnboundCipherKey) -> Result<rind::cipher::AesCtr, Unspecified> {
         .map_err(crate::error::unspecified)
 }
 
-/// A key that encrypts in CBC, without padding, or CTR mode; wiped on drop under the `wipe` feature.
+/// A key that encrypts in CBC, without padding, or CTR mode; wiped on drop.
 pub struct EncryptingKey {
     algorithm: &'static Algorithm,
     key: Encrypting,
@@ -364,7 +364,7 @@ impl Decrypting {
     }
 }
 
-/// A key that decrypts in CBC, without padding, or CTR mode; wiped on drop under the `wipe` feature.
+/// A key that decrypts in CBC, without padding, or CTR mode; wiped on drop.
 pub struct DecryptingKey {
     algorithm: &'static Algorithm,
     key: Decrypting,
@@ -426,7 +426,7 @@ impl fmt::Debug for DecryptingKey {
     }
 }
 
-/// A key that pads with PKCS#7 and encrypts in CBC mode; wiped on drop under the `wipe` feature.
+/// A key that pads with PKCS#7 and encrypts in CBC mode; wiped on drop.
 pub struct PaddedBlockEncryptingKey {
     algorithm: &'static Algorithm,
     key: rind::cipher::AesCbcEncryptingKey,
@@ -495,7 +495,7 @@ impl fmt::Debug for PaddedBlockEncryptingKey {
     }
 }
 
-/// A key that decrypts in CBC mode and removes PKCS#7 padding; wiped on drop under the `wipe` feature.
+/// A key that decrypts in CBC mode and removes PKCS#7 padding; wiped on drop.
 pub struct PaddedBlockDecryptingKey {
     algorithm: &'static Algorithm,
     key: rind::cipher::AesCbcDecryptingKey,
@@ -541,5 +541,20 @@ impl fmt::Debug for PaddedBlockDecryptingKey {
             .field("mode", &self.mode())
             .field("padding", &format_args!("PKCS7"))
             .finish_non_exhaustive()
+    }
+}
+
+#[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
+mod tests {
+    use super::*;
+
+    /// Only this crate can name the key aws-lc-rs's `TryInto` gives, so only
+    /// it can call the conversion, which keeps the key.
+    #[test]
+    fn unbound_keys_convert_to_the_held_key() {
+        let key = UnboundCipherKey::new(&AES_128, &[7; 16]).unwrap();
+        let held: private::SymmetricCipherKey = key.try_into().unwrap();
+        assert_eq!(held.0.algorithm(), &AES_128);
     }
 }

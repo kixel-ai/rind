@@ -1442,6 +1442,21 @@ let x86_PBLENDW = new_definition
      let res = msimd8 fn imm8 x y in
      (dest := res) s`;;
 
+let x86_PANDN = new_definition
+  `x86_PANDN dest src s =
+    let x = read dest s in
+    let y = read src s in
+    (dest := word_and (word_not x) y) s`;;
+
+let x86_PCMPEQD = new_definition
+  `x86_PCMPEQD dest src s =
+    let x = read dest s in
+    let y = read src s in
+    let res:(128)word = simd4 (\(x:32 word) (y:32 word).
+        if x = y then (word 0xffffffff) else (word 0))
+        x y in
+    (dest := res) s`;;
+
 let x86_PCMPGTD = new_definition
   `x86_PCMPGTD dest src s =
     let x = read dest s in
@@ -1850,6 +1865,18 @@ let x86_SHL = new_definition
        (if c = 0 then
           AF := read AF s
         else UNDEFINED_VALUES[AF])) s`;;
+
+(*** BMI2's flagless shifts by a register, its count masked to the width. ***)
+
+let x86_SHLX = new_definition
+ `x86_SHLX dest src c (s:x86state) =
+      let x:N word = read src s in
+      (dest := word_shl x c) s`;;
+
+let x86_SHRX = new_definition
+ `x86_SHRX dest src c (s:x86state) =
+      let x:N word = read src s in
+      (dest := word_ushr x c) s`;;
 
 (*** With masked counts > dimindex(:N) (only possible for 16-bit operands
  *** since the count is masked to 5 bits) the result and all flags are
@@ -2484,6 +2511,19 @@ let x86_VPSHUFB = new_definition
         (dest := (word_zx res):N word) s
       else
         let res = f128 (word_zx x) (word_zx ix) in
+        (dest := (word_zx res):N word) s`;;
+
+let x86_VPSHUFD = new_definition
+  `x86_VPSHUFD dest src imm8 (s:x86state) =
+      let (x:N word) = read src s
+      and od = read imm8 s in
+      let f = \(w:int128). (usimd4 (\(i:(2)word).
+          (word_subword:int128->num#num->int32) w ((val i)*32,32)) od:int128) in
+      if dimindex(:N) = 256 then
+        let res:(256)word = usimd2 f (word_zx x) in
+        (dest := (word_zx res):N word) s
+      else
+        let res = f (word_zx x) in
         (dest := (word_zx res):N word) s`;;
 
 let x86_VPSUBB = new_definition
@@ -3489,6 +3529,18 @@ let x86_execute = define
        (\s. x86_PBLENDW (OPERAND128_SSE dest s) (OPERAND128_SSE src s)
                         (OPERAND8 imm8 s) s)) s
        else (\s'. F)
+    | PANDN dest src ->
+       if aligned_OPERAND128 src s then
+       (add_load_event dest s ,, add_load_event src s ,,
+        add_store_event dest s ,,
+       (\s. x86_PANDN (OPERAND128_SSE dest s) (OPERAND128_SSE src s) s)) s
+       else (\s'. F)
+    | PCMPEQD dest src ->
+       if aligned_OPERAND128 src s then
+       (add_load_event dest s ,, add_load_event src s ,,
+        add_store_event dest s ,,
+       (\s. x86_PCMPEQD (OPERAND128_SSE dest s) (OPERAND128_SSE src s) s)) s
+       else (\s'. F)
     | PCMPGTD dest src ->
        if aligned_OPERAND128 src s then
        (add_load_event dest s ,, add_load_event src s ,,
@@ -3721,6 +3773,22 @@ let x86_execute = define
                         (val(read (OPERAND8 src s) s) MOD 32)
          | 8 -> x86_SHL (OPERAND8 dest s)
                         (val(read (OPERAND8 src s) s) MOD 32)) s)) s
+    | SHLX dest src cnt ->
+       (add_load_event src s ,, add_load_event cnt s ,,
+        add_store_event dest s ,,
+       (\s. (match operand_size dest with
+           64 -> x86_SHLX (OPERAND64 dest s) (OPERAND64 src s)
+                          (val(read (OPERAND64 cnt s) s) MOD 64)
+         | 32 -> x86_SHLX (OPERAND32 dest s) (OPERAND32 src s)
+                          (val(read (OPERAND32 cnt s) s) MOD 32)) s)) s
+    | SHRX dest src cnt ->
+       (add_load_event src s ,, add_load_event cnt s ,,
+        add_store_event dest s ,,
+       (\s. (match operand_size dest with
+           64 -> x86_SHRX (OPERAND64 dest s) (OPERAND64 src s)
+                          (val(read (OPERAND64 cnt s) s) MOD 64)
+         | 32 -> x86_SHRX (OPERAND32 dest s) (OPERAND32 src s)
+                          (val(read (OPERAND32 cnt s) s) MOD 32)) s)) s
     | SHLD dest src c ->
         (add_load_event dest s ,, add_load_event src s ,,
          add_store_event dest s ,,
@@ -4083,6 +4151,11 @@ let x86_execute = define
                              (OPERAND256 src2 s)
         | 128 -> x86_VPMULLW (OPERAND128 dest s) (OPERAND128 src1 s)
                              (OPERAND128 src2 s)) s)) s
+    | VPSHUFD dest src imm8 ->
+        (add_load_event src s ,, add_store_event dest s ,,
+        (\s. (match operand_size dest with
+          256 -> x86_VPSHUFD (OPERAND256 dest s) (OPERAND256 src s) (OPERAND8 imm8 s)
+        | 128 -> x86_VPSHUFD (OPERAND128 dest s) (OPERAND128 src s) (OPERAND8 imm8 s)) s)) s
     | VPSHUFB dest src1 src2 ->
         (add_load_event src1 s ,, add_load_event src2 s ,,
          add_store_event dest s ,,
@@ -5101,6 +5174,7 @@ let EXPAND_SIMD_RULE =
 let x86_PADDD_ALT = EXPAND_SIMD_RULE x86_PADDD;;
 let x86_PADDQ_ALT = EXPAND_SIMD_RULE x86_PADDQ;;
 let x86_PBLENDW_ALT = EXPAND_SIMD_RULE x86_PBLENDW;;
+let x86_PCMPEQD_ALT = EXPAND_SIMD_RULE x86_PCMPEQD;;
 let x86_PCMPGTD_ALT = EXPAND_SIMD_RULE x86_PCMPGTD;;
 let x86_PCMPGTW_ALT = EXPAND_SIMD_RULE x86_PCMPGTW;;
 
@@ -5171,6 +5245,7 @@ let x86_VPMULHW_ALT = EXPAND_SIMD_RULE x86_VPMULHW;;
 let x86_VPMULLD_ALT = EXPAND_SIMD_RULE x86_VPMULLD;;
 let x86_VPMULLW_ALT = EXPAND_SIMD_RULE x86_VPMULLW;;
 let x86_VPSHUFB_ALT = EXPAND_SIMD_RULE x86_VPSHUFB;;
+let x86_VPSHUFD_ALT = EXPAND_SIMD_RULE x86_VPSHUFD;;
 let x86_VPSLLD_ALT = EXPAND_SIMD_RULE x86_VPSLLD;;
 let x86_VPSLLVD_ALT = EXPAND_SIMD_RULE x86_VPSLLVD;;
 let x86_VPSLLQ_ALT = EXPAND_SIMD_RULE x86_VPSLLQ;;
@@ -5237,7 +5312,7 @@ let X86_OPERATION_CLAUSES =
     x86_MOV; x86_MOVAPS; x86_MOVDQA; x86_MOVDQU; x86_MOVD; x86_MOVQ; x86_VMOVD; x86_VMOVQ;
     x86_VMOVHPD; x86_MOVSX; x86_MOVUPS; x86_MOVSB_ALT;
     x86_MOVZX; x86_MUL2; x86_MULX4; x86_NEG; x86_NOP; x86_NOP_N; x86_NOT; x86_OR;
-    x86_PADDD_ALT; x86_PADDQ_ALT; x86_PALIGNR; x86_PAND; x86_PBLENDW_ALT; x86_PCMPGTD_ALT; x86_PCMPGTW_ALT;
+    x86_PADDD_ALT; x86_PADDQ_ALT; x86_PALIGNR; x86_PAND; x86_PANDN; x86_PBLENDW_ALT; x86_PCMPEQD_ALT; x86_PCMPGTD_ALT; x86_PCMPGTW_ALT;
     x86_PEXT_ALT; x86_PEXTRB; x86_PEXTRQ; x86_PINSRB; x86_PINSRD; x86_PINSRQ; x86_PMOVMSKB_ALT; x86_POP_ALT; x86_POPCNT;
     x86_POR; x86_PSHUFB_ALT; x86_PSHUFD_ALT; x86_PSLLD_ALT; x86_PSLLDQ; x86_PSRAD_ALT;
     x86_PSRLD_ALT; x86_PSRLDQ; x86_PSRLW_ALT;
@@ -5245,7 +5320,7 @@ let X86_OPERATION_CLAUSES =
     x86_RCL; x86_RCR; x86_RET; x86_ROL; x86_ROR; x86_RORX;
     x86_SAR; x86_SBB_ALT; x86_SET;
     x86_SHA256RNDS2; x86_SHA256MSG1; x86_SHA256MSG2;
-    x86_SHL_ALT; x86_SHLD_ALT; x86_SHR_ALT; x86_SHRD_ALT;
+    x86_SHL_ALT; x86_SHLD_ALT; x86_SHLX; x86_SHR_ALT; x86_SHRD_ALT; x86_SHRX;
     x86_STC; x86_STD; x86_SUB_ALT; x86_TEST; x86_TZCNT; x86_XCHG; x86_XOR;
     (*** AVX2 instructions ***)
     x86_VBROADCASTI128; x86_VPALIGNR_ALT;
@@ -5256,7 +5331,7 @@ let X86_OPERATION_CLAUSES =
     x86_VPSRLW_ALT; x86_VPBROADCASTD_ALT; x86_VPBROADCASTW_ALT; x86_VPSLLD_ALT; x86_VPSLLVD_ALT; x86_VPSLLQ_ALT; x86_VPSLLW_ALT;
     x86_VMOVDQA_ALT; x86_VMOVDQU_ALT; x86_VPMADDUBSW_ALT; x86_VPMADDWD_ALT; x86_VPMULDQ_ALT; x86_VMOVSHDUP_ALT; x86_VMOVSLDUP_ALT;
     x86_VPACKUSWB_ALT; x86_VPBLENDVB_ALT;
-    x86_VPBLENDD_ALT; x86_VPBLENDW_ALT; x86_VPCLMULQDQ_ALT; x86_VPERMD_ALT; x86_VPERMQ_ALT; x86_VPSHUFB_ALT;
+    x86_VPBLENDD_ALT; x86_VPBLENDW_ALT; x86_VPCLMULQDQ_ALT; x86_VPERMD_ALT; x86_VPERMQ_ALT; x86_VPSHUFB_ALT; x86_VPSHUFD_ALT;
     x86_VPUNPCKLQDQ_ALT; x86_VPUNPCKHQDQ_ALT; x86_VPBROADCASTQ_ALT; x86_VPERM2I128_ALT;
     x86_VMOVMSKPS_ALT; x86_VPABSD_ALT; x86_VPMOVMSKB_ALT; x86_VPMOVSXBD_ALT;
     x86_VPMOVZXBD_ALT; x86_VPMOVZXBW_ALT; x86_VPSUBB_ALT; x86_VPTEST_ALT; x86_VZEROUPPER_ALT;

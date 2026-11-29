@@ -3,18 +3,35 @@
 
 use std::sync::Arc;
 
-use rustls::crypto::{CryptoProvider, aws_lc_rs, ring};
+use rustls::crypto::CryptoProvider;
+#[cfg(not(target_family = "wasm"))]
+use rustls::crypto::{aws_lc_rs, ring};
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer};
 use rustls::quic::{self, Connection, DirectionalKeys, KeyChange, PacketKey, Version};
 use rustls::{CipherSuite, ClientConfig, RootCertStore, ServerConfig, Side, SupportedCipherSuite};
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+use wasm_bindgen_test::wasm_bindgen_test as test;
+
+/// The providers rind runs against.
+#[cfg(not(target_family = "wasm"))]
+fn others() -> [CryptoProvider; 2] {
+    [aws_lc_rs::default_provider(), ring::default_provider()]
+}
+
+/// rustls's own providers build for neither wasm target, so there rind runs
+/// against itself.
+#[cfg(target_family = "wasm")]
+fn others() -> [CryptoProvider; 1] {
+    [rind_rustls::default_provider()]
+}
 
 #[test]
 fn initial_keys() {
     // Initial keys always use AES-128-GCM, derived from the client's first destination CID.
     let dcid = b"initial dcid";
     let rind = rind_rustls::default_provider();
-    for other in [aws_lc_rs::default_provider(), ring::default_provider()] {
+    for other in others() {
         check_keys(
             &initial(&rind, dcid, Side::Client),
             &initial(&other, dcid, Side::Server),
@@ -38,7 +55,7 @@ fn all_suites() {
             ..rind_rustls::default_provider()
         }
         .into();
-        for other in [aws_lc_rs::default_provider(), ring::default_provider()] {
+        for other in others() {
             let other = Arc::new(other);
             handshake(suite, rind.clone(), other.clone());
             handshake(suite, other, rind.clone());
@@ -195,18 +212,12 @@ fn seal_open(send: &dyn PacketKey, recv: &dyn PacketKey) {
 }
 
 fn server_config(provider: Arc<CryptoProvider>) -> Arc<ServerConfig> {
-    let cert_chain = CertificateDer::pem_file_iter(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/tests/keys/ecdsa-p256/end.fullchain"
-    ))
-    .unwrap()
-    .collect::<Result<Vec<_>, _>>()
-    .unwrap();
-    let key = PrivateKeyDer::from_pem_file(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/tests/keys/ecdsa-p256/end.key"
-    ))
-    .unwrap();
+    // Compiled in, since the browser's target has no file system.
+    let cert_chain =
+        CertificateDer::pem_slice_iter(include_bytes!("keys/ecdsa-p256/end.fullchain"))
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
+    let key = PrivateKeyDer::from_pem_slice(include_bytes!("keys/ecdsa-p256/end.key")).unwrap();
     ServerConfig::builder_with_provider(provider)
         .with_protocol_versions(&[&rustls::version::TLS13])
         .unwrap()
@@ -219,13 +230,7 @@ fn server_config(provider: Arc<CryptoProvider>) -> Arc<ServerConfig> {
 fn client_config(provider: Arc<CryptoProvider>) -> Arc<ClientConfig> {
     let mut roots = RootCertStore::empty();
     roots
-        .add(
-            CertificateDer::from_pem_file(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/tests/keys/ecdsa-p256/ca.cert"
-            ))
-            .unwrap(),
-        )
+        .add(CertificateDer::from_pem_slice(include_bytes!("keys/ecdsa-p256/ca.cert")).unwrap())
         .unwrap();
     ClientConfig::builder_with_provider(provider)
         .with_protocol_versions(&[&rustls::version::TLS13])

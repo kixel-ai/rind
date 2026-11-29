@@ -6,8 +6,9 @@ use pyo3::prelude::*;
 use pyo3::types::PyBytes;
 use rind::cipher::{self, CbcIv};
 use rind::key_wrap::{AesKek, Mode};
+use zeroize::Zeroizing;
 
-use crate::{Bytes, WrongLength, algorithm, bytes, bytes_with, constants, error};
+use crate::{Bytes, Secret, WrongLength, algorithm, bytes, bytes_with, constants, error};
 
 algorithm!(
     /// An AES key size.
@@ -27,7 +28,7 @@ struct AesCbcEncryptingKey(Box<cipher::AesCbcEncryptingKey>);
 impl AesCbcEncryptingKey {
     /// Expands `key` for `algorithm`; raises `WrongLength` unless it is that size.
     #[new]
-    fn new(algorithm: &Bound<'_, Algorithm>, key: Bytes<'_>) -> PyResult<Self> {
+    fn new(algorithm: &Bound<'_, Algorithm>, key: Secret<'_>) -> PyResult<Self> {
         cipher::AesCbcEncryptingKey::new(algorithm.get().inner, &key)
             .map(Box::new)
             .map(Self)
@@ -59,7 +60,7 @@ struct AesCbcDecryptingKey(Box<cipher::AesCbcDecryptingKey>);
 impl AesCbcDecryptingKey {
     /// Expands `key` for `algorithm`; raises `WrongLength` unless it is that size.
     #[new]
-    fn new(algorithm: &Bound<'_, Algorithm>, key: Bytes<'_>) -> PyResult<Self> {
+    fn new(algorithm: &Bound<'_, Algorithm>, key: Secret<'_>) -> PyResult<Self> {
         cipher::AesCbcDecryptingKey::new(algorithm.get().inner, &key)
             .map(Box::new)
             .map(Self)
@@ -87,12 +88,11 @@ impl AesCbcDecryptingKey {
     frozen,
     eq,
     eq_int,
-    hash,
     from_py_object,
     module = "pyrind.key_wrap",
     name = "Mode"
 )]
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum KeyWrapMode {
     #[pyo3(name = "KW")]
     Kw,
@@ -118,7 +118,7 @@ struct Kek(Box<AesKek>);
 impl Kek {
     /// Expands `key` for `algorithm`; raises `WrongLength` unless it is that size.
     #[new]
-    fn new(algorithm: &Bound<'_, Algorithm>, key: Bytes<'_>) -> PyResult<Self> {
+    fn new(algorithm: &Bound<'_, Algorithm>, key: Secret<'_>) -> PyResult<Self> {
         AesKek::new(algorithm.get().inner, &key)
             .map(Box::new)
             .map(Self)
@@ -131,12 +131,10 @@ impl Kek {
         &self,
         py: Python<'py>,
         mode: KeyWrapMode,
-        key: Bytes<'_>,
+        key: Secret<'_>,
     ) -> PyResult<Bound<'py, PyBytes>> {
-        let len = match mode {
-            KeyWrapMode::Kw => key.len() + 8,
-            KeyWrapMode::Kwp => key.len().next_multiple_of(8) + 8,
-        };
+        // Both modes' wrapped length, as KW takes only a multiple of 8.
+        let len = key.len().next_multiple_of(8) + 8;
         bytes_with(py, &[], len, |out| {
             self.0.wrap_key(mode.into(), &key, out).map_err(error)
         })
@@ -150,31 +148,16 @@ impl Kek {
         mode: KeyWrapMode,
         wrapped: Bytes<'_>,
     ) -> PyResult<Bound<'py, PyBytes>> {
-        let min = match mode {
-            KeyWrapMode::Kw => 24,
-            KeyWrapMode::Kwp => 16,
-        };
-        if wrapped.len() < min || !wrapped.len().is_multiple_of(8) {
-            return Err(error(rind::Error::DecryptFailed));
-        }
-        match mode {
-            KeyWrapMode::Kw => bytes_with(py, &[], wrapped.len() - 8, |out| {
-                self.0
-                    .unwrap_key(Mode::Kw, &wrapped, out)
-                    .map(|_| ())
-                    .map_err(error)
-            }),
-            // The unpadded key is shorter than the buffer, so it is copied out.
-            KeyWrapMode::Kwp => {
-                let mut key = vec![0; wrapped.len() - 8];
-                let len = self
-                    .0
-                    .unwrap_key(Mode::Kwp, &wrapped, &mut key)
-                    .map_err(error)?
-                    .len();
-                Ok(bytes(py, &key[..len]))
-            }
-        }
+        // rind refuses a `wrapped` too short for `mode` before it reads the
+        // buffer. KWP's key is known only once unwrapped, so it lands in
+        // scratch first, wiped before it is freed.
+        let mut key = Zeroizing::new(vec![0; wrapped.len().saturating_sub(8)]);
+        let len = self
+            .0
+            .unwrap_key(mode.into(), &wrapped, &mut key)
+            .map_err(error)?
+            .len();
+        Ok(bytes(py, &key[..len]))
     }
 }
 

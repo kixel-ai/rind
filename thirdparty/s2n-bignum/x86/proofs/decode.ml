@@ -704,6 +704,12 @@ let decode_aux = new_definition `!pfxs rex l. decode_aux pfxs rex l =
                     else simd_of_RM Lower_128 rm in
             SOME (MOVQ dst src, l)
         | _ -> NONE)
+    | [0x76:8] ->
+      let sz = Lower_128 in
+      read_ModRM rex l >>= \((reg,rm),l).
+      (match pfxs with
+       | (T, Rep0, SG0) -> SOME (PCMPEQD (mmreg reg sz) (simd_of_RM sz rm), l)
+       | _ -> NONE)
     | [0xd7:8] ->
       read_ModRM rex l >>= \((reg,rm),l).
       if is_memop rm then NONE else
@@ -717,6 +723,12 @@ let decode_aux = new_definition `!pfxs rex l. decode_aux pfxs rex l =
       read_ModRM rex l >>= \((reg,rm),l).
       (match pfxs with
        | (T, Rep0, SG0) -> SOME (PAND (mmreg reg sz) (simd_of_RM sz rm), l)
+       | _ -> NONE)
+    | [0xdf:8] ->
+      let sz = Lower_128 in
+      read_ModRM rex l >>= \((reg,rm),l).
+      (match pfxs with
+       | (T, Rep0, SG0) -> SOME (PANDN (mmreg reg sz) (simd_of_RM sz rm), l)
        | _ -> NONE)
     | [0xeb:8] ->
       let sz = Lower_128 in
@@ -1002,6 +1014,17 @@ let decode_aux = new_definition `!pfxs rex l. decode_aux pfxs rex l =
              if L then NONE
              else SOME (MULX4 (reg, %(Gpr v sz)) (%(Gpr (word 2) sz), rm), l)
           | _ -> NONE)
+        | [0xf7:8] ->
+          let sz = if rex_W rex then Full_64 else Lower_32 in
+          read_ModRM_operand rex sz l >>= \((reg,rm),l).
+          (match pfxs with
+          | (T, Rep0, SG0) ->
+             if L then NONE
+             else SOME (SHLX reg rm (%(Gpr v sz)), l)
+          | (F, RepNZ, SG0) ->
+             if L then NONE
+             else SOME (SHRX reg rm (%(Gpr v sz)), l)
+          | _ -> NONE)
         | _ -> NONE)
     | VEXM_0F ->
         read_byte l >>= \(b,l).
@@ -1020,6 +1043,14 @@ let decode_aux = new_definition `!pfxs rex l. decode_aux pfxs rex l =
            let src = simd_of_RM Lower_256 rm in
            match pfxs with
            | (F, Rep0, SG0) -> SOME (VMOVMSKPS dest src, l)
+           | _ -> NONE)
+        else NONE
+        | [0x70:8] -> if word_not v = (word 0b1111:4 word) then
+          let sz = vexL_size L in
+          (read_ModRM rex l >>= \((reg,rm),l).
+           read_imm Byte l >>= \(imm8,l).
+           match pfxs with
+           | (T, Rep0, SG0) -> SOME (VPSHUFD (mmreg reg sz) (simd_of_RM sz rm) imm8,l)
            | _ -> NONE)
         else NONE
         | [0xd7:8] -> if word_not v = (word 0b1111:4 word) /\ L then
