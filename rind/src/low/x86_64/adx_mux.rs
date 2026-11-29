@@ -3,7 +3,8 @@
 //! Picks s2n-bignum's routines that use BMI2 and ADX where the CPU has them,
 //! and otherwise their `_alt` twins, which use only `mul`, `adc`, and `sbb`.
 //! Without ADX, Ed25519 verification on CPUs with AVX2 runs a port of
-//! curve25519-dalek's AVX2 backend instead, and with AVX-512 IFMA, X25519
+//! curve25519-dalek's AVX2 backend instead, as does edwards25519's
+//! constant-time multiplication there and on Zen 3, and with AVX-512 IFMA, X25519
 //! runs pyca/verified-garbage's routines, `super::curve25519_ifma`.
 //!
 //! The Karatsuba multipliers and `bignum_emontredc_8n` have no `_alt` twin;
@@ -104,23 +105,24 @@ pub(crate) fn edwards25519_msm(
 
 /// `[scalar]P` in constant time on curve25519-dalek's AVX2 formulas, from
 /// the scalar's signed radix-16 digits and the point's extended coordinates,
-/// or `None` with ADX, where s2n-bignum's routines run it faster.
+/// or `None` where s2n-bignum's routines run it faster
+/// ([`HaveAvx2::check_edwards25519_mul`]).
 #[inline]
 pub(crate) fn edwards25519_mul_avx2(digits: &[i8; 64], point: &[u64; 16]) -> Option<[u64; 16]> {
-    if HaveBmi2Adx::check().is_some() {
-        return None;
-    }
-    edwards25519_mul_avx2_any(digits, point)
+    HaveAvx2::check_edwards25519_mul().map(|token| edwards25519_mul(digits, point, token))
 }
 
-/// `edwards25519_mul_avx2` on any CPU with AVX2, ADX or not, so tests run it
-/// on one with ADX.
-#[inline]
+/// `edwards25519_mul_avx2` on any CPU with AVX2, so tests run it wherever
+/// s2n-bignum's is faster too.
+#[cfg(test)]
 pub(crate) fn edwards25519_mul_avx2_any(digits: &[i8; 64], point: &[u64; 16]) -> Option<[u64; 16]> {
-    let token = HaveAvx2::check()?;
+    HaveAvx2::check().map(|token| edwards25519_mul(digits, point, token))
+}
+
+fn edwards25519_mul(digits: &[i8; 64], point: &[u64; 16], token: HaveAvx2) -> [u64; 16] {
     let mut res = [0; 16];
     super::edwards25519_msm_avx2::edwards25519_mul(&mut res, digits, point, token);
-    Some(res)
+    res
 }
 
 #[cfg(test)]

@@ -46,7 +46,7 @@ quest = "/quest/m2/speed/mlkem768-keygen-lazy-decode.md"
 [[gap]]
 operations = ["oprf-ristretto255-blind", "oprf-ristretto255-evaluate", "oprf-ristretto255-blind/*", "oprf-ristretto255-evaluate/*"]
 on = ["nixos", "ovh-iad", "ovh-sea", "x86_64"]
-quest = "/quest/m2/speed/ristretto255-avx2.md"
+reason = "Measured before [kixel-ai/rind#943](https://github.com/kixel-ai/rind/pull/943), which runs curve25519-dalek's AVX2 formulas for the multiplication without ADX, as on the `ovh` Haswell VPSs, and on Zen 3, as on `nixos` and the x86_64 tier's EPYC 7763. On `nixos` it took blinding to 0.94 and evaluation to 0.90 of the time before, and with ADX denied, as on Haswell, to 0.85 and 0.80, which brings these rows within 10% of RustCrypto's by this data's times. The next refresh rechecks them."
 
 [[gap]]
 operations = ["aes256-gcm/1350B"]

@@ -7,8 +7,9 @@
 //! Each field and point routine is HOL Light-proven in s2n-bignum. What this
 //! module composes from them (the ladder, the square root of a ratio, the
 //! inversion, and the signed recoding) is rind's own, covered by tests only.
-//! On x86_64 CPUs with AVX2 but without ADX the multiplication instead runs a
-//! port of curve25519-dalek's AVX2 formulas, which nothing proves.
+//! On x86_64 CPUs with AVX2 but without ADX, and on Zen 3, the multiplication
+//! instead runs a port of curve25519-dalek's AVX2 formulas, which nothing
+//! proves.
 
 use crate::error::Error;
 use crate::low;
@@ -283,9 +284,9 @@ impl Point {
         self.0[..12].try_into().unwrap()
     }
 
-    /// `[scalar]self`, in constant time: on x86_64 CPUs with AVX2 but without
-    /// ADX, curve25519-dalek's AVX2 formulas, which measured faster there (and
-    /// slower with ADX), and elsewhere `mul_s2n_bignum`.
+    /// `[scalar]self`, in constant time: curve25519-dalek's AVX2 formulas
+    /// where they measured faster (`low::edwards25519_mul_avx2`), and
+    /// elsewhere `mul_s2n_bignum`.
     pub(crate) fn mul(&self, scalar: &Scalar) -> Self {
         #[cfg(rind_backend = "x86_64")]
         if let Some(r) = low::edwards25519_mul_avx2(&scalar.signed_radix_16(), &self.0) {
@@ -559,13 +560,12 @@ mod tests {
         for p in &points {
             for s in &scalars {
                 assert_eq!(p.mul(s).to_bytes(), p.mul_s2n_bignum(s).to_bytes());
-                // `mul` runs s2n-bignum's on a CPU with ADX, so run AVX2's too.
+                // `mul` may run s2n-bignum's, so run AVX2's too.
                 #[cfg(rind_backend = "x86_64")]
                 {
                     // The digits and the point are secret to ctgrind, which
-                    // then checks AVX2's multiplication on a runner with ADX,
-                    // where `mul` runs s2n-bignum's; the product is
-                    // declassified, as a public key is.
+                    // so checks AVX2's multiplication on any runner with AVX2;
+                    // the product is declassified, as a public key is.
                     let digits = low::ct::into_secret(s.signed_radix_16());
                     let point = low::ct::into_secret(p.0);
                     if let Some(r) = low::edwards25519_mul_avx2_any(&digits, &point) {
