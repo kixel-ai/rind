@@ -2,19 +2,20 @@
 //! The provider itself: its entry point, its parameters, the algorithms it
 //! registers, and the errors it raises on OpenSSL's queue.
 
-use core::ffi::{CStr, c_int, c_void};
+use core::ffi::{CStr, c_char, c_int, c_uint, c_void};
 use std::ffi::CString;
 use std::sync::Arc;
 
 use crate::ffi::{
-    Algorithm, CORE_NEW_ERROR, CORE_VSET_ERROR, CoreHandle, CoreNewError, CoreVsetError, Dispatch,
-    INTEGER, Item, OP_KEYEXCH, OP_KEYMGMT, OP_SIGNATURE, PROVIDER_GET_PARAMS,
-    PROVIDER_GET_REASON_STRINGS, PROVIDER_GETTABLE_PARAMS, PROVIDER_QUERY_OPERATION,
-    PROVIDER_TEARDOWN, Param, ProviderGetParams, ProviderGetReasonStrings, ProviderGettableParams,
+    Algorithm, CORE_NEW_ERROR, CORE_VSET_ERROR, Callback, CoreHandle, CoreNewError, CoreVsetError,
+    Dispatch, INTEGER, Item, OP_KEM, OP_KEYEXCH, OP_KEYMGMT, OP_SIGNATURE,
+    PROVIDER_GET_CAPABILITIES, PROVIDER_GET_PARAMS, PROVIDER_GET_REASON_STRINGS,
+    PROVIDER_GETTABLE_PARAMS, PROVIDER_QUERY_OPERATION, PROVIDER_TEARDOWN, Param,
+    ProviderGetCapabilities, ProviderGetParams, ProviderGetReasonStrings, ProviderGettableParams,
     ProviderQueryOperation, ProviderTeardown, UTF8_PTR, entry,
 };
 use crate::params::ParamsMut;
-use crate::{ed25519, x25519};
+use crate::{ed25519, ml_dsa, ml_kem, x25519};
 
 /// One activation of the provider, in one OpenSSL library context: the
 /// core's handle and the functions that raise errors through it.
@@ -213,7 +214,7 @@ pub(crate) unsafe fn init(
     1
 }
 
-static FUNCTIONS: [Dispatch; 6] = [
+static FUNCTIONS: [Dispatch; 7] = [
     entry!(PROVIDER_TEARDOWN, teardown, ProviderTeardown),
     entry!(
         PROVIDER_GETTABLE_PARAMS,
@@ -225,6 +226,11 @@ static FUNCTIONS: [Dispatch; 6] = [
         PROVIDER_QUERY_OPERATION,
         query_operation,
         ProviderQueryOperation
+    ),
+    entry!(
+        PROVIDER_GET_CAPABILITIES,
+        get_capabilities,
+        ProviderGetCapabilities
     ),
     entry!(
         PROVIDER_GET_REASON_STRINGS,
@@ -282,9 +288,15 @@ unsafe extern "C" fn get_params(_provctx: *mut c_void, params: *mut Param) -> c_
     1
 }
 
-static KEYMGMT: [Algorithm; 3] = [
+static KEYMGMT: [Algorithm; 9] = [
     Algorithm::new(c"X25519:1.3.101.110", &x25519::KEYMGMT),
     Algorithm::new(c"ED25519:1.3.101.112", &ed25519::KEYMGMT),
+    Algorithm::new(ML_KEM_512, &ml_kem::KEYMGMT_512),
+    Algorithm::new(ML_KEM_768, &ml_kem::KEYMGMT_768),
+    Algorithm::new(ML_KEM_1024, &ml_kem::KEYMGMT_1024),
+    Algorithm::new(ML_DSA_44, &ml_dsa::KEYMGMT_44),
+    Algorithm::new(ML_DSA_65, &ml_dsa::KEYMGMT_65),
+    Algorithm::new(ML_DSA_87, &ml_dsa::KEYMGMT_87),
     Algorithm::END,
 ];
 
@@ -293,10 +305,28 @@ static KEYEXCH: [Algorithm; 2] = [
     Algorithm::END,
 ];
 
-static SIGNATURE: [Algorithm; 2] = [
+static SIGNATURE: [Algorithm; 5] = [
     Algorithm::new(c"ED25519:1.3.101.112", &ed25519::SIGNATURE),
+    Algorithm::new(ML_DSA_44, &ml_dsa::SIGNATURE_44),
+    Algorithm::new(ML_DSA_65, &ml_dsa::SIGNATURE_65),
+    Algorithm::new(ML_DSA_87, &ml_dsa::SIGNATURE_87),
     Algorithm::END,
 ];
+
+static KEM: [Algorithm; 4] = [
+    Algorithm::new(ML_KEM_512, &ml_kem::KEM_512),
+    Algorithm::new(ML_KEM_768, &ml_kem::KEM_768),
+    Algorithm::new(ML_KEM_1024, &ml_kem::KEM_1024),
+    Algorithm::END,
+];
+
+// The names OpenSSL 3.5's default provider gives each parameter set.
+const ML_KEM_512: &CStr = c"ML-KEM-512:MLKEM512:id-alg-ml-kem-512:2.16.840.1.101.3.4.4.1";
+const ML_KEM_768: &CStr = c"ML-KEM-768:MLKEM768:id-alg-ml-kem-768:2.16.840.1.101.3.4.4.2";
+const ML_KEM_1024: &CStr = c"ML-KEM-1024:MLKEM1024:id-alg-ml-kem-1024:2.16.840.1.101.3.4.4.3";
+const ML_DSA_44: &CStr = c"ML-DSA-44:MLDSA44:2.16.840.1.101.3.4.3.17:id-ml-dsa-44";
+const ML_DSA_65: &CStr = c"ML-DSA-65:MLDSA65:2.16.840.1.101.3.4.3.18:id-ml-dsa-65";
+const ML_DSA_87: &CStr = c"ML-DSA-87:MLDSA87:2.16.840.1.101.3.4.3.19:id-ml-dsa-87";
 
 unsafe extern "C" fn query_operation(
     _provctx: *mut c_void,
@@ -312,8 +342,58 @@ unsafe extern "C" fn query_operation(
         OP_KEYMGMT => KEYMGMT.as_ptr(),
         OP_KEYEXCH => KEYEXCH.as_ptr(),
         OP_SIGNATURE => SIGNATURE.as_ptr(),
+        OP_KEM => KEM.as_ptr(),
         _ => core::ptr::null(),
     }
+}
+
+// The X25519 TLS group, as OpenSSL's default provider describes it. Through
+// OpenSSL 3.4 a group is offered only when the provider that lists it also
+// backs its algorithm, so with rind preferred, as in the README's
+// configuration, the default provider's X25519 group is dropped and TLS has
+// none unless rind lists it.
+static GROUP_ID: c_uint = 29;
+static GROUP_SECURITY_BITS: c_uint = 128;
+/// `TLS1_VERSION`.
+static GROUP_MIN_TLS: c_int = 0x0301;
+/// No maximum.
+static GROUP_NO_MAX: c_int = 0;
+/// `DTLS1_VERSION`.
+static GROUP_MIN_DTLS: c_int = 0xFEFF;
+
+static TLS_GROUP: [Param; 10] = [
+    Param::text(c"tls-group-name", c"x25519"),
+    Param::text(c"tls-group-name-internal", c"X25519"),
+    Param::text(c"tls-group-alg", c"X25519"),
+    Param::unsigned(c"tls-group-id", &GROUP_ID),
+    Param::unsigned(c"tls-group-sec-bits", &GROUP_SECURITY_BITS),
+    Param::signed(c"tls-min-tls", &GROUP_MIN_TLS),
+    Param::signed(c"tls-max-tls", &GROUP_NO_MAX),
+    Param::signed(c"tls-min-dtls", &GROUP_MIN_DTLS),
+    Param::signed(c"tls-max-dtls", &GROUP_NO_MAX),
+    Param::END,
+];
+
+unsafe extern "C" fn get_capabilities(
+    _provctx: *mut c_void,
+    capability: *const c_char,
+    callback: Callback,
+    arg: *mut c_void,
+) -> c_int {
+    // SAFETY: OpenSSL passes a C string.
+    if unsafe { CStr::from_ptr(capability) } == c"TLS-SIGALG" {
+        // SAFETY: as below.
+        return unsafe { ml_dsa::tls_sigalgs(callback, arg) };
+    }
+    // SAFETY: OpenSSL passes a C string.
+    if unsafe { CStr::from_ptr(capability) } != c"TLS-GROUP" {
+        // Nothing to give for any other, which is how a provider without
+        // this function answers.
+        return 1;
+    }
+    // SAFETY: the callback is OpenSSL's, and takes the parameters it is
+    // given to read for the call.
+    unsafe { callback(TLS_GROUP.as_ptr(), arg) }
 }
 
 unsafe extern "C" fn reason_strings(_provctx: *mut c_void) -> *const Item {

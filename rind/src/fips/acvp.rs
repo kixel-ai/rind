@@ -15,9 +15,10 @@ use crate::high::hmac_drbg::HmacDrbg;
 use crate::high::signature::ml_dsa::ParameterSet;
 use crate::kem::Algorithm;
 use crate::low::Entry;
-use crate::mid::mldsa::{self, Array as _, KeyPair};
-use crate::mid::mlkem::{Array, Ciphertext, DecapKey, EncapKey, Message};
+use crate::mid::mldsa::{self, KeyPair};
+use crate::mid::mlkem::{Ciphertext, DecapKey, EncapKey, FixedArray, Message};
 use crate::mid::sha3::Sha3_256Context;
+use crate::mid::util::Array as _;
 
 /// One prediction-resistant generate's inputs: the entropy it reseeds with,
 /// and the additional input it reseeds with.
@@ -70,7 +71,7 @@ pub fn ml_kem_key_gen<P: Algorithm>(
     seed[32..].copy_from_slice(z);
     let key = DecapKey::<P>::keygen_internal(&seed);
     crate::low::zeroise(&mut seed);
-    (key.encapsulation_key().as_bytes(), key.as_bytes())
+    (key.encapsulation_key().as_bytes().clone(), key.as_bytes())
 }
 
 /// FIPS 203's `ML-KEM.Encaps_internal` of message `m` to encapsulation key
