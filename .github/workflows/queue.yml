@@ -23,7 +23,7 @@ on:
   # with a `GITHUB_TOKEN`, which starts none, gets the contexts from any edit
   # to its PR's title or body.
   pull_request_target:
-    branches: [main]
+    branches: [main, scratch/queue-probe-base]
     # `edited` covers a PR retargeted to main, which needs the contexts too,
     # and a title or body edit, whose run would otherwise hide them.
     types: [opened, synchronize, reopened, edited]
