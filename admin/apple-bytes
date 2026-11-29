@@ -13,15 +13,17 @@ Mach-O object the macOS build emits. This builds rind's release library for
 each architecture's Apple target as `admin/prove` builds it for Linux,
 `cargo rustc --lib --release -C codegen-units=16`, reads both builds' objects
 with `llvm-objdump`, and compares each proven routine: the bytes of each
-`asm!` block and of each naked function, with a relocation's field masked and
-its target and addend compared, and trailing alignment padding left out.
-Linux builds' bytes are the ones the proofs assert, so equal bytes mean the
-proof covers the Apple build too.
+`asm!` block and of each naked function, with a relocation's field masked,
+the symbol it reaches and the offset into it compared, and the bytes of each
+static it reaches, and trailing alignment padding left out. Linux builds'
+bytes are the ones the proofs assert, so equal bytes mean the proof covers the
+Apple build too.
 
 The routines are `admin/prove-bytes list`'s, `admin/prove`'s
 `hol_light_proofs`, those `proofs/verified-garbage/RindIsa/Proven.lean`
-proves, and every pyca/verified-garbage `vg_*` function rind defines; a row
-covers one whose upstream or Rust name its proof names. A routine is covered on macOS only if its bytes match and they would
+proves, and every pyca/verified-garbage `vg_*` function rind defines, and the
+statics their proofs read through a register; a row covers one whose upstream
+or Rust name its proof names. A routine is covered on macOS only if its bytes match and they would
 match in any layout: on Linux each naked function has a section of its own,
 whose alignment the routine's own `.p2align` sets, but Mach-O puts them all in
 one `__text` and promises the entry only the alignment rustc writes before it
@@ -30,12 +32,12 @@ entry lands, and an `asm!` block by wherever rustc places it in its function.
 Such a routine matching here (as x86_64's `sha512_block_data_order_avx` does
 at 16 codegen units) promises nothing about another build.
 
-A routine that differs or matches only in this layout passes only if every
-`benchmarks/verified.toml` row of its architecture whose proof names it has
-`os = "linux"`: such a row is checked against nothing on macOS. One that no
-row names is listed and does not fail the check, since no ✓ covers it. A row
-with `os = "linux"` whose every routine matches in any layout is listed too,
-since it could drop the mark.
+A routine that differs or matches only in this layout passes only if
+`UNCHECKED` says why no row without `os = "linux"` runs it, and no such row
+names it: a row's proof may describe a routine without naming it, so names
+alone cannot show which rows run it. A routine in neither build passes, as
+`admin/prove` lets it. A row with `os = "linux"` whose every routine matches
+in any layout is listed, since it could drop the mark.
 """
 
 import argparse
@@ -63,9 +65,11 @@ def tools_dir():
     return os.path.join(rustc("--print", "sysroot").strip(), "lib", "rustlib", host, "bin")
 
 
-# An instruction that only fills space: a NOP, or the zero bytes an
-# assembler pads a section with.
-PADDING = re.compile(r"^(nop\w*|data16|cs\s+nop\w*|xchg\s+%ax,\s*%ax|xchgw\s+%ax,\s*%ax|\.byte\s+0x0*|udf\s+#0x0|<unknown>)")
+# An instruction that only fills space, by its text: a NOP. Zero bytes, which
+# an assembler also pads with, are told by their bytes (`is_padding`).
+NOP = re.compile(r"^(nop\w*|data16|cs nop\w*|xchgw? %ax, ?%ax)\b")
+# Where each architecture's disassembly starts a comment.
+COMMENT = {"x86_64": "#", "aarch64": "//"}
 BRANCH = re.compile(r"^(b|bl|b\.\w+|cbz|cbnz|tbz|tbnz|adr|j\w+|call\w*|loop\w*)\s")
 # An alignment directive in Apple assembly, where `.align` is a power of two.
 ALIGN = re.compile(r"^\t\.(p2align|balign|align)\s+(\d+)")
@@ -98,6 +102,12 @@ def routines():
         if arch not in ARCHES:
             continue
         found.setdefault((arch, path), (arch, "block" if file.endswith(".bin") else "naked", path, path.rsplit("::", 1)[1]))
+    # The statics proofs read through a register, which no relocation in the
+    # routine names: `hol_light_data`'s, a `listed` routine's table, and the
+    # ones `Proven.lean` lists.
+    data = re.search(r"^hol_light_data=\((.*?)^\)", source, re.M | re.S)
+    statics = re.findall(r'^\s*"(\w+) \S+ (\S+)"$', data.group(1), re.M) if data else []
+    statics += [(line.split()[0], line.split()[4]) for line in listing.splitlines() if line.split()[1] == "listed" and line.split()[4] != "-"]
     # The naked functions `admin/prove`'s `rind_isa` checks, which rind proves
     # in its own extension of VG's models.
     proven = open(os.path.join(ROOT, "proofs", "verified-garbage", "RindIsa", "Proven.lean")).read()
@@ -106,6 +116,10 @@ def routines():
         sys.exit("admin/apple-bytes: proofs/verified-garbage/RindIsa/Proven.lean names no function")
     for path, arch in paths:
         found.setdefault((arch, path), (arch, "naked", path, path.rsplit("::", 1)[1]))
+    statics += [(path.split("::")[2], path) for path in re.findall(r'\(\w+\.\w+, "(rind::low::\w+::[\w:]+)"', proven)]
+    for arch, path in statics:
+        if arch in ARCHES:
+            found.setdefault((arch, path), (arch, "static", path, path.rsplit("::", 1)[1]))
     return sorted(found.values())
 
 
@@ -137,16 +151,92 @@ def index(triple):
     """Maps each defined function's demangled path to [(object, symbol)]."""
     found = {}
     units = os.path.join(OUT, "asm", f"{triple}-units")
-    for obj in sorted(os.path.join(units, f) for f in os.listdir(units) if f.endswith(".rcgu.o")):
-        raw = tool("llvm-nm", "--defined-only", obj).splitlines()
-        dem = tool("llvm-nm", "--defined-only", "-C", obj).splitlines()
-        for r, d in zip(raw, dem):
-            rp, dp = r.split(None, 2), d.split(None, 2)
-            if len(rp) < 3 or rp[1] not in "tT":
-                continue
-            path = re.sub(r" \(\.llvm\.\d+\)$", "", dp[2])
-            found.setdefault(path, []).append((obj, rp[2]))
+    for obj in units_of(triple):
+        names = demangled(obj)
+        for raw in tool("llvm-nm", "--defined-only", "-p", obj).splitlines():
+            if m := re.match(r"^[0-9a-f]+ ([tT]) (.*)$", raw):
+                found.setdefault(names[m.group(2)], []).append((obj, m.group(2)))
     return found
+
+
+def units_of(triple):
+    units = os.path.join(OUT, "asm", f"{triple}-units")
+    return sorted(os.path.join(units, f) for f in os.listdir(units) if f.endswith(".rcgu.o"))
+
+
+@functools.cache
+def demangled(obj):
+    """Maps each symbol name `obj` defines or uses to the name both builds
+    give it: a Rust path without the crate hash or LLVM's `.llvm.<n>`, or a C
+    name without Mach-O's leading underscore."""
+    raw = tool("llvm-nm", "-p", obj).splitlines()
+    dem = tool("llvm-nm", "-p", "-C", obj).splitlines()
+    if len(raw) != len(dem):
+        sys.exit(f"admin/apple-bytes: llvm-nm lists {obj}'s symbols differently when demangling")
+    out = {}
+    entry = re.compile(r"^(?:[0-9a-f]+)?\s+\S (.*)$")
+    for r, d in zip(raw, dem):
+        name, path = entry.match(r).group(1), re.sub(r"( \(\.llvm\.\d+\)|\.llvm\.\d+)$", "", entry.match(d).group(1))
+        if path == name and name.startswith("_") and "apple" in obj:
+            path = name[1:]
+        out[name] = path
+    return out
+
+
+@functools.cache
+def defs(triple):
+    """Each name `demangled` gives a symbol the `triple` build defines, to
+    [(object, symbol, section, address, size or None)]."""
+    found = {}
+    for obj in units_of(triple):
+        names = demangled(obj)
+        for addr, section, size, name in symbols(obj):
+            if name in names:
+                found.setdefault(names[name], []).append((obj, name, section, addr, size))
+    return found
+
+
+def is_text(section):
+    return section.startswith(".text") or section == "__TEXT,__text"
+
+
+@functools.cache
+def section_bytes(obj, section):
+    """The contents of `section` in `obj`, and the address they start at."""
+    data, start, mine = bytearray(), None, False
+    # llvm-objdump selects a Mach-O section by its name without the segment,
+    # which `__TEXT,__const` and `__DATA,__const` share, so this keeps the
+    # dump headed by the whole name.
+    for line in tool("llvm-objdump", "-s", f"--section={section.split(',')[-1]}", obj).splitlines():
+        if line.startswith("Contents of section "):
+            mine = line == f"Contents of section {section}:"
+            continue
+        m = re.match(r"^ ([0-9a-f]+) ((?:[0-9a-f]{2,8} ?){1,4})", line)
+        if mine and m:
+            at = int(m.group(1), 16)
+            if start is None:
+                start = at
+            if at != start + len(data):
+                sys.exit(f"admin/apple-bytes: {obj}'s {section} dump skips to {m.group(1)}")
+            data += bytes.fromhex(m.group(2).replace(" ", ""))
+    if start is None:
+        sys.exit(f"admin/apple-bytes: {obj} has no contents in {section}")
+    return bytes(data), start
+
+
+def static_bytes(triple, name):
+    """The bytes of the static `demangled` names `name` in the `triple`
+    build: as many as its ELF size says, or on Mach-O up to the next symbol
+    in its section, which may add the padding after it."""
+    found = defs(triple).get(name, [])
+    if len(found) != 1:
+        sys.exit(f"admin/apple-bytes: the {triple} build defines {name} {len(found)} times")
+    obj, sym, section, addr, size = found[0]
+    data, start = section_bytes(obj, section)
+    if size is None:
+        later = [a for a, sec, _, _ in symbols(obj) if sec == section and a > addr]
+        size = (min(later) if later else start + len(data)) - addr
+    return data[addr - start:addr - start + size]
 
 
 @functools.cache
@@ -156,7 +246,7 @@ def symbols(obj):
     out = []
     for line in tool("llvm-objdump", "-t", obj).splitlines():
         m = re.match(r"^([0-9a-f]{16}) (.{7}) (\S+)\s+(?:([0-9a-f]{16})\s+)?(?:\.(?:hidden|protected|internal)\s+)?(\S+)$", line)
-        if m and "d" not in m.group(2) and not m.group(5).startswith("$"):
+        if m and "d" not in m.group(2) and m.group(3) != "*UND*" and not m.group(5).startswith("$"):
             out.append((int(m.group(1), 16), m.group(3), int(m.group(4), 16) if m.group(4) else None, m.group(5)))
     return out
 
@@ -185,7 +275,7 @@ def extent(obj, sym):
     return labels
 
 
-def disassemble(obj, sym):
+def disassemble(arch, obj, sym):
     """Each instruction of `sym` in `obj` as [offset, bytes, text]. A Mach-O
     object's function runs to the next one's, so this includes the padding
     after it; `trim` drops that."""
@@ -197,7 +287,7 @@ def disassemble(obj, sym):
         raw = bytes.fromhex(re.sub(r"\s", "", m.group(2)))
         if re.fullmatch(r"[0-9a-f]{8}", m.group(2).strip()):
             raw = raw[::-1]  # aarch64 prints the word, not its bytes
-        text = re.sub(r"\s+", " ", re.split(r"//|#|;", m.group(3))[0]).strip()
+        text = re.sub(r"\s+", " ", m.group(3).split(COMMENT[arch])[0]).strip()
         if not text and insns:
             insns[-1][1] += raw  # a continuation line of a long instruction
             continue
@@ -207,8 +297,12 @@ def disassemble(obj, sym):
     return insns
 
 
+def is_padding(insn):
+    return bool(NOP.match(insn[2])) or not any(insn[1])
+
+
 def trim(insns):
-    while insns and PADDING.match(insns[-1][2]):
+    while insns and is_padding(insns[-1]):
         insns.pop()
     return insns
 
@@ -240,26 +334,38 @@ def relocations(obj, sym, lo, hi):
     return found
 
 
-def canonical(arch, apple, relocs):
-    """`relocs` as (offset, target, addend) comparable across the two builds.
-    A C-named global's name is compared (a Mach-O one has one more leading
-    underscore). A local label, section symbol, or Rust-mangled name, which
-    the two formats and targets name differently, becomes the order its
-    target first appears in, so a routine that reaches a different table, or
-    one table twice where the other build reaches two, differs. An addend is
-    compared on aarch64 only: an x86-64 Mach-O field holds the part of the
-    addend that an ELF record adds to its own -4 for the instruction's end,
-    and the two are not compared."""
-    local, out = {}, []
-    for off, _, target, addend in sorted(relocs, key=lambda r: r[0]):
-        name = target[1:] if apple and target.startswith("_") else None if apple else target
-        if not apple and target.startswith(".text."):
-            name = target[len(".text."):]
-        if name is not None and (name.startswith(".") or re.match(r"_(R[A-Z]|ZN)", name)):
-            name = None  # a mangled name holds a hash that differs by target
-        key = name if name is not None else ("local", local.setdefault(target, len(local)))
-        out.append((off, key, (addend or 0) if arch == "aarch64" else None))
-    return out
+def effective(arch, apple, kind, addend, field, to_end):
+    """The offset into its target a relocation reaches. An aarch64 record
+    states it. An x86-64 ELF record states it less the bytes from the field
+    to the instruction's end, which the CPU adds; a Mach-O one keeps it in
+    the field. A type this does not read stops the check."""
+    known = {"x86_64": ("X86_64_RELOC_SIGNED", "X86_64_RELOC_BRANCH") if apple else ("R_X86_64_PC32", "R_X86_64_PLT32")}
+    if arch not in known:
+        return addend or 0
+    if kind not in known[arch]:
+        sys.exit(f"admin/apple-bytes: no reading of an x86_64 {kind} relocation")
+    return field if apple else (addend or 0) + to_end
+
+
+def resolve(obj, target, offset):
+    """A relocation's target as (`demangled`'s name for the symbol it
+    reaches, offset into it). An ELF record may name the section, or
+    Mach-O's a section-start label `ltmp<n>`, and an offset into it: this
+    finds the symbol there."""
+    syms = symbols(obj)
+    if target.startswith(".") or re.fullmatch(r"ltmp\d+", target):
+        anchor = [(a, sec) for a, sec, _, n in syms if n == target]
+        section, base = (anchor[0][1], anchor[0][0]) if anchor else (target, 0)
+        at = base + offset
+        found = [(a, n) for a, sec, _, n in syms if sec == section and a <= at and not re.fullmatch(r"ltmp\d+", n)]
+        if not found:
+            sys.exit(f"admin/apple-bytes: {obj}'s {target}+{offset} reaches no symbol")
+        a, target = max(found)
+        offset = at - a
+    names = demangled(obj)
+    if target not in names:
+        sys.exit(f"admin/apple-bytes: {obj} has no symbol {target}")
+    return names[target], offset
 
 
 def assembly(triple, obj, sym):
@@ -327,21 +433,33 @@ def asm_block(arch, triple, obj, sym):
     count = lambda lines: sum(1 for line in lines if re.match(r"^\t[a-z]", line))
     before = count(pre)
     after = count(body[len(pre) + 1 + len(block):])
-    insns = trim(disassemble(obj, sym))
+    insns = trim(disassemble(arch, obj, sym))
     n = len(insns) - before - after
     if n <= 0:
         return None, None
     return insns[before:before + n], block
 
 
-def masked(arch, insns, obj, sym, apple=False):
+def masked(arch, triple, insns, obj, sym):
     """The routine's bytes with relocation fields zeroed, its relocations as
-    `canonical` gives them."""
+    (offset, target, offset into it), and the bytes of each static they
+    reach, by name."""
+    apple = "apple" in triple
     lo = insns[0][0]
     hi = insns[-1][0] + len(insns[-1][1])
-    relocs = relocations(obj, sym, lo, hi)
+    ends = {}
+    for at, raw, _ in insns:
+        for b in range(at - lo, at - lo + len(raw)):
+            ends[b] = at - lo + len(raw)
     data = bytearray(b"".join(i[1] for i in insns))
-    for off, kind, _, _ in relocs:
+    relocs, statics = [], {}
+    for off, kind, target, addend in sorted(relocations(obj, sym, lo, hi)):
+        field = int.from_bytes(data[off:off + 4], "little", signed=True)
+        name, offset = resolve(obj, target, effective(arch, apple, kind, addend, field, ends[off] - off))
+        relocs.append((off, name, offset))
+        found = defs(triple).get(name)
+        if found and not is_text(found[0][2]):
+            statics[name] = static_bytes(triple, name)
         if arch == "aarch64":
             word = int.from_bytes(data[off:off + 4], "little")
             adrp = (word & 0x9F000000) == 0x90000000
@@ -349,14 +467,20 @@ def masked(arch, insns, obj, sym, apple=False):
             data[off:off + 4] = word.to_bytes(4, "little")
         else:
             data[off:off + 4] = bytes(4)
-    return bytes(data), canonical(arch, apple, relocs)
+    return bytes(data), relocs, statics
+
+
+def same_statics(lin, app):
+    """Whether each static a routine reaches holds the Linux build's bytes in
+    the Apple build, whose extent may run on into padding."""
+    return lin.keys() == app.keys() and all(app[n][:len(b)] == b and len(app[n]) >= len(b) for n, b in lin.items())
 
 
 def same_instructions(a, b):
     """Whether two routines hold the same instructions in order, ignoring
     padding and branch targets' addresses: the difference is only alignment."""
     def texts(insns):
-        return [re.sub(r"0x[0-9a-f]+.*$|<.*>", "", i[2]) if BRANCH.match(i[2]) else re.sub(r"-?0x[0-9a-f]+(?=\(%rip\))|<.*>", "", i[2]) for i in insns if not PADDING.match(i[2])]
+        return [re.sub(r"0x[0-9a-f]+.*$|<.*>", "", i[2]) if BRANCH.match(i[2]) else re.sub(r"-?0x[0-9a-f]+(?=\(%rip\))|<.*>", "", i[2]) for i in insns if not is_padding(i)]
     return texts(a) == texts(b)
 
 
@@ -368,7 +492,7 @@ def extract(arch, triple, kind, path, found):
     obj, sym = found[path][0]
     apple = "apple" in triple
     if kind == "naked":
-        insns = trim(disassemble(obj, sym))
+        insns = trim(disassemble(arch, obj, sym))
         body, entry = assembly(triple, obj, sym) if apple else ([], 1)
         layout = fragile(body, entry)
     else:
@@ -378,8 +502,8 @@ def extract(arch, triple, kind, path, found):
         layout = fragile(block, 4 if arch == "aarch64" else 1) if apple and block else 0
     if not insns:
         return None
-    data, relocs = masked(arch, insns, obj, sym, apple)
-    return {"insns": insns, "data": data, "relocs": relocs, "entry": insns[0][0], "fragile": layout}
+    data, relocs, statics = masked(arch, triple, insns, obj, sym)
+    return {"insns": insns, "data": data, "relocs": relocs, "statics": statics, "entry": insns[0][0], "fragile": layout}
 
 
 @functools.cache
@@ -416,12 +540,22 @@ def covering(arch, name, path=""):
 
 
 def compare(arch, kind, path, linux_idx, apple_idx):
+    if kind == "static":
+        here = [path in defs(t) for t in (LINUX[arch], APPLE[arch])]
+        if not any(here):
+            return "absent", "in neither build"
+        if not all(here):
+            return "differs", f"only in the {'Linux' if here[0] else 'Apple'} build"
+        lin, app = static_bytes(LINUX[arch], path), static_bytes(APPLE[arch], path)
+        return ("same", f"{len(lin)} B") if same_statics({path: lin}, {path: app}) else ("differs", "its bytes differ")
     lin = extract(arch, LINUX[arch], kind, path, linux_idx)
     app = extract(arch, APPLE[arch], kind, path, apple_idx)
     if not lin and not app:
         return "absent", "in neither build"
     if not lin or not app:
         return "differs", f"only in the {'Linux' if lin else 'Apple'} build"
+    if not same_statics(lin["statics"], app["statics"]):
+        return "differs", "a static it reaches holds other bytes: " + ", ".join(n for n in lin["statics"] if lin["statics"][n] != app["statics"].get(n, b"")[:len(lin["statics"][n])])
     if lin["data"] != app["data"] or lin["relocs"] != app["relocs"]:
         why = "padding only" if same_instructions(lin["insns"], app["insns"]) else "instructions differ"
         return "differs", f"{why}: linux {len(lin['data'])} B, apple {len(app['data'])} B, apple entry at {app['entry'] % 64} mod 64"
@@ -448,8 +582,40 @@ def check(args):
         print(line)
     print(f"{counts['same']} routines match, {counts['fragile']} match only in this layout, {counts['differs']} differ, {counts['absent']} in neither build")
     if failures:
-        print(f"admin/apple-bytes: {len(failures)} routine(s) are not covered on macOS under a row that does not say os = \"linux\"", file=sys.stderr)
+        print(f"admin/apple-bytes: {len(failures)} routine(s) fail: mark the rows that run them os = \"linux\" and add them to UNCHECKED, or drop a stale entry", file=sys.stderr)
         sys.exit(1)
+
+
+# The routines whose Apple bytes may differ from Linux's, or match only in one
+# layout, each with why no row without `os = "linux"` runs it. Any other such
+# routine fails the check, so a row that runs one without naming it, as an
+# AES-GCM row runs its kernels' `_alt` forms, cannot keep a macOS ✓ on bytes
+# nothing checked; an entry whose routine now matches fails too, so the list
+# stays exact.
+UNCHECKED = {
+    ("aarch64", "bn_mul_mont"): "RSA's Montgomery products, which no aarch64 row covers",
+    ("aarch64", "chacha20_poly1305_open"): "aws-lc's ChaCha20-Poly1305, which runs without SVE2, where no row covers it",
+    ("aarch64", "chacha20_poly1305_seal"): "aws-lc's ChaCha20-Poly1305, which runs without SVE2, where no row covers it",
+    ("aarch64", "vg_sha256_compress_sha2"): "PBKDF2-HMAC-SHA256's block function, which no row covers",
+    ("x86_64", "aes_hw_cbc_encrypt"): "AES-CBC, which no row covers",
+    ("x86_64", "bn_mul4x_mont"): "RSA's Montgomery products outside the Karatsuba ones the RSA rows name",
+    ("x86_64", "bn_mul_mont_nohw"): "RSA's Montgomery products outside the Karatsuba ones the RSA rows name",
+    ("x86_64", "bn_mulx4x_mont"): "RSA's Montgomery products outside the Karatsuba ones the RSA rows name",
+    ("x86_64", "bn_sqrx8x_internal"): "RSA's Montgomery products outside the Karatsuba ones the RSA rows name",
+    ("x86_64", "bn_sqrx8x_mont"): "RSA's Montgomery products outside the Karatsuba ones the RSA rows name",
+    ("x86_64", "chacha20_ctr32_ssse3_4x"): "ChaCha20 without AVX2, which no row covers",
+    ("x86_64", "compute_iv_stdcall"): "AES-GCM with AVX and MOVBE, whose row says os = \"linux\"",
+    ("x86_64", "ecp_nistz256_point_add_affine"): "P-256, whose x86_64 rows say os = \"linux\"",
+    ("x86_64", "ecp_nistz256_point_add_affinex"): "P-256, whose x86_64 rows say os = \"linux\"",
+    ("x86_64", "gcm128_decrypt_opt"): "AES-GCM with AVX and MOVBE, whose row says os = \"linux\"",
+    ("x86_64", "gcm128_encrypt_opt"): "AES-GCM with AVX and MOVBE, whose row says os = \"linux\"",
+    ("x86_64", "gcm256_decrypt_opt"): "AES-GCM with AVX and MOVBE, whose row says os = \"linux\"",
+    ("x86_64", "gcm256_encrypt_opt"): "AES-GCM with AVX and MOVBE, whose row says os = \"linux\"",
+    ("x86_64", "seal_avx2"): "aws-lc's ChaCha20-Poly1305, which runs without AVX-512 IFMA or on Zen 4 below 800 bytes, where no row covers it",
+    ("x86_64", "sha256_block_data_order_avx2"): "SHA-256 with AVX2, whose rows say os = \"linux\"",
+    ("x86_64", "sha512_block_data_order_avx"): "SHA-512 with AVX, whose rows say os = \"linux\"",
+    ("x86_64", "sha512_block_data_order_avx2"): "SHA-512 with AVX2, whose rows say os = \"linux\"",
+}
 
 
 def judge(results):
@@ -459,21 +625,24 @@ def judge(results):
     counts = {"same": 0, "fragile": 0, "differs": 0, "absent": 0}
     for (arch, name, path), (state, detail) in sorted(results.items()):
         counts[state] += 1
-        owners = covering(arch, name, path)
-        marked = [r for r in owners if r.get("os") == "linux"]
-        unmarked = [r for r in owners if r.get("os") != "linux"]
-        if state == "absent":
-            # admin/prove bytes fails first on a routine it cannot find.
+        unmarked = [r for r in covering(arch, name, path) if r.get("os") != "linux"]
+        if state in ("same", "absent"):
+            # admin/prove marks a routine no build keeps absent, and checks nothing of it.
+            if (arch, name) in UNCHECKED:
+                failures.append((arch, name))
+                report.append(f"FAIL     {arch} {name}: {'matches in any layout' if state == 'same' else detail}, so UNCHECKED should drop it")
+            continue
+        if (arch, name) not in UNCHECKED or unmarked:
             failures.append((arch, name))
-            report.append(f"FAIL     {arch} {name}: {detail}")
-        elif state != "same" and unmarked:
-            failures.append((arch, name))
-            report.append(f"FAIL     {arch} {name}: {detail}")
+            report.append(f"FAIL     {arch} {name}: {detail}" + ("" if (arch, name) in UNCHECKED else "; UNCHECKED does not say why no checked row runs it"))
             for r in unmarked:
                 report.append(f"           row without os = \"linux\": {r['operations'][0]} ({r.get('cpu', 'any cpu')})")
-        elif state != "same":
-            label = "fragile " if state == "fragile" else "differs "
-            report.append(f"{label} {arch} {name}: {detail}; " + (f"{len(marked)} row(s) say os = \"linux\"" if owners else "no row names it"))
+        else:
+            report.append(f"{state:<8} {arch} {name}: {detail}; {UNCHECKED[(arch, name)]}")
+    seen = {(arch, name) for arch, name, _ in results}
+    for key in sorted(set(UNCHECKED) - seen):
+        failures.append(key)
+        report.append(f"FAIL     {key[0]} {key[1]}: UNCHECKED names it, but no list does")
     # A marked row is reported once every routine it names is covered.
     for r in rows():
         if r.get("os") != "linux":
