@@ -33,6 +33,8 @@ version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1973cfbc1a2daf9cf550e74e1f088c28e7f7d8c1e1418fb6c9dc5184b7e84c99"
 dependencies = [
+ "arrayvec",
+ "bytes",
  "crypto-common 0.2.2",
  "inout 0.2.6",
 ]
@@ -3033,6 +3035,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "libcrux-poly1305"
+version = "0.0.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "095f778be28b50af4c32887b31c8cc1911c8cd3cb3d51529232f17434cb90c20"
+dependencies = [
+ "libcrux-hacl-rs 0.0.7",
+ "libcrux-macros 0.0.4",
+]
+
+[[package]]
 name = "libcrux-rsa"
 version = "0.0.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4519,11 +4531,11 @@ dependencies = [
  "libc",
  "libcrux-curve25519 0.0.10",
  "libcrux-ed25519 0.0.11",
- "libcrux-hacl-rs 0.0.6",
+ "libcrux-hacl-rs 0.0.7",
  "libcrux-kem 0.0.10",
  "libcrux-macros 0.0.4",
  "libcrux-p256 0.0.10",
- "libcrux-poly1305 0.0.7",
+ "libcrux-poly1305 0.0.8",
  "matter-crypto",
  "md-5",
  "ml-dsa",
@@ -4562,9 +4574,21 @@ version = "0.1.0"
 dependencies = [
  "aws-lc-rs",
  "hex",
- "num-bigint 0.4.8",
+ "num-bigint 0.5.1",
  "rind-fips",
  "serde_json",
+]
+
+[[package]]
+name = "rind-aead"
+version = "0.6.0"
+dependencies = [
+ "aead 0.6.1",
+ "aes-gcm 0.11.1",
+ "chacha20poly1305 0.11.0",
+ "crabgrind 0.4.0",
+ "rind",
+ "zeroize",
 ]
 
 [[package]]
@@ -4659,6 +4683,18 @@ version = "0.1.1"
 dependencies = [
  "crabgrind 0.4.0",
  "rind",
+]
+
+[[package]]
+name = "rind-digest"
+version = "0.11.0"
+dependencies = [
+ "crabgrind 0.4.0",
+ "digest 0.11.3",
+ "hmac 0.13.0",
+ "rind",
+ "sha2 0.11.1",
+ "sha3 0.12.0",
 ]
 
 [[package]]
@@ -4815,6 +4851,7 @@ dependencies = [
  "crabgrind 0.4.0",
  "openssl-sys",
  "rind",
+ "serde_json",
  "zeroize",
 ]
 
@@ -4887,6 +4924,27 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "wasm-bindgen-test",
+]
+
+[[package]]
+name = "rind-signature"
+version = "3.0.0"
+dependencies = [
+ "crabgrind 0.4.0",
+ "crypto-common 0.2.2",
+ "ecdsa 0.17.0",
+ "ed25519 3.0.0",
+ "ed25519-dalek 3.0.0",
+ "ml-dsa",
+ "p256 0.14.0",
+ "p384 0.14.0",
+ "p521 0.14.0",
+ "rind",
+ "rind-digest",
+ "rsa",
+ "sha2 0.11.1",
+ "signature 3.0.0",
+ "zeroize",
 ]
 
 [[package]]

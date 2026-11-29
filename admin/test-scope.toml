@@ -40,7 +40,7 @@ rsa = [
 ]
 mlkem = ['mlkem[\w-]*', 'vg_mlkem\w*', 'kem']
 mldsa = ['mldsa[\w-]*', 'ml_dsa']
-slhdsa = ['slhdsa', 'slh_dsa', 'sha256x8']
+slhdsa = ['slhdsa', 'slh_dsa', 'sha256x8', 'sha3', 'keccak4x', 'sha3_keccak4x_avx2', 'sha3_keccak8_f1600']
 argon2 = ['argon2\w*', 'blake2b']
 hpke = ['hpke']
 oprf = ['oprf', 'voprf']

@@ -9,14 +9,17 @@ Usage:
   admin/bench-report summary DIR
   admin/bench-report names [--match REGEX] [--timed] [CARGO_ARGS...]
   admin/bench-report results METRICS
+  admin/bench-report demote
 
 `collect` copies one commit to each host in turn, waits for room under
 `quest gate` and for any lease it has, builds rind-bench there in the commit's Nix dev shell with
 its pinned toolchain, and times every operation in OPERATIONS for every
 library that offers it, then measures each library's build cost with
 admin/build-cost. On a host that CI runners and agent sessions share, it
-times them on two cores it reserves for the run, and measures no build
-cost: see reserve(). It runs here for the host this is, and over ssh for the
+times them on cores it keeps for the run, and measures no build cost: on
+Linux two cores it reserves, see reserve(); on macOS the fastest cores, which
+the run frees by moving its user's other processes into the background band,
+see background_others(). It runs here for the host this is, and over ssh for the
 others. A host that is busy, unreachable, or fails is recorded and skipped,
 never measured. DIR (default `.tmp/bench-report/<commit>`) gets one
 `<host>.json` per host, with its CPU, OS, toolchain, and library versions.
@@ -45,13 +48,16 @@ them, keeping those whose ID matches REGEX, built as `swole sim` builds them or,
 `--timed`, as `swole bench` does. `results` prints the IDs and times
 of a `swole bench --out` file as JSON. The weekly bench's native rows run both.
 
-`run` is the host side of `collect`, run from the copied checkout. Results
+`run` is the host side of `collect`, run from the copied checkout, and
+`demote` the helper its macOS runs start: see background_others(). Results
 written to DIR are measurements, not history: rerun `collect` to refresh them.
 """
 
 import argparse
+import collections
 import ctypes
 import datetime
+import errno
 import fcntl
 import fnmatch
 import glob
@@ -60,6 +66,7 @@ import os
 import platform
 import re
 import resource
+import select
 import shlex
 import shutil
 import signal
@@ -67,6 +74,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import tomllib
 
@@ -76,7 +84,8 @@ import tomllib
 # flock(1) for its whole run, so collect holds it too, or skips the host as
 # busy, and leaves no copy, build, or download cache behind. A host with
 # `reserve` also runs CI runners and agent sessions, which keep it at about
-# twice its CPU count, so collect times it on cores it reserves: see reserve().
+# its CPU count or more, so collect times it on cores it keeps for the run:
+# see reserve() on Linux and background_others() on macOS.
 VPS_NOTE = "OVH VPS in {}, 4 shared vCPUs: other tenants add noise that a dedicated host's times lack."
 HOSTS = {
     "nixos": {"jobs": 16, "reserve": True},
@@ -96,6 +105,14 @@ HOSTS = {
         "cores: more of their time is multiplication-heavy assembly, which those cores run at 34-45% of a "
         "performance core's speed. The Air has no fan, so its performance cores slow within a minute there, "
         "giving those cores a larger share.",
+    },
+    "mini": {
+        "jobs": 8,
+        "reserve": True,
+        "note": "The maintainer's Mac mini, the report's desktop Apple-silicon host beside `kixtop`'s fanless laptop. "
+        "Its cores have DIT, and every rind row holds `rind::cpu::Dit::hold()` as on `kixtop`. It also runs the "
+        "merge queue's aarch64 Linux runner VM and agent sessions, which run as background work while it is "
+        "timed.",
     },
     "ovh-iad": {
         "jobs": 4,
@@ -129,7 +146,7 @@ RESERVE_SLICE = "benchreport.slice"
 RESERVE_RELEASE_UNIT = "bench-report-release"
 RESERVE_RELEASE_AFTER = "3h"
 
-# The every-logical-CPU rows, which a reserved run leaves out: two cores
+# The every-logical-CPU rows, which a reserved run leaves out: its kept cores
 # cannot time them, and the other cores are busy.
 EVERY_CPU = re.compile(r"^rustls-[a-z]+-handshake-threads/")
 
@@ -504,7 +521,20 @@ def busy_limit():
 
 def cpu_times(cpus=None):
     """The system's (busy, total) CPU time in clock ticks, or only that of
-    the logical CPUs in `cpus`, on Linux."""
+    the logical CPUs in `cpus`."""
+    if cpus is not None and sys.platform == "darwin":
+        # host_processor_info(PROCESSOR_CPU_LOAD_INFO): user, system, idle,
+        # nice per CPU, in memory this task must free.
+        libc = ctypes.CDLL(None)
+        libc.mach_host_self.restype = libc.mach_task_self.restype = ctypes.c_uint32
+        n, info, words = ctypes.c_uint32(), ctypes.POINTER(ctypes.c_uint32)(), ctypes.c_uint32()
+        if libc.host_processor_info(libc.mach_host_self(), 2, ctypes.byref(n), ctypes.byref(info), ctypes.byref(words)):
+            fail("host_processor_info failed")
+        try:
+            loads = [info[4 * cpu : 4 * cpu + 4] for cpu in cpus]
+        finally:
+            libc.vm_deallocate(libc.mach_task_self(), ctypes.cast(info, ctypes.c_void_p), ctypes.c_size_t(4 * words.value))
+        return sum(user + system + nice for user, system, _, nice in loads), sum(map(sum, loads))
     if cpus is not None:
         busy = total = 0
         with open("/proc/stat") as f:
@@ -676,6 +706,221 @@ def reserve(cmd, env, cpus):
             signal.signal(signum, signal.SIG_DFL)
 
 
+def fastest_cpus():
+    """macOS's logical CPUs of its fastest cores (hw.perflevel0), which it
+    numbers last, as the Mac mini's per-CPU load shows."""
+    fast = int(output(["sysctl", "-n", "hw.perflevel0.logicalcpu"]))
+    return list(range(cpu_count() - fast, cpu_count()))
+
+
+# setpriority(2)'s background band on macOS, as `taskpolicy -b -p` sets it: the
+# scheduler keeps a process in it off the fastest cores and throttles its I/O,
+# and a process it forks inherits it. ps reports such a process's priority as 4.
+PRIO_DARWIN_PROCESS = 4
+PRIO_DARWIN_BG = 0x1000
+BACKGROUND_PRI = 4
+
+# How often the demote helper looks for new processes to move.
+DEMOTE_EVERY = 1.0
+
+
+def background_others(cmd, env):
+    """Runs `cmd` with `env` while every other process of this user, the CI
+    runner VMs and agent sessions among them, runs in macOS's background band,
+    so the benchmarks have the fastest cores to themselves; returns its exit
+    status and how many processes the run moved. The `demote` helper moves
+    them, and moves each back when this process ends, however it ends, since
+    it waits on a pipe only this process holds. Processes of other users,
+    such as Spotlight's, stay where they are: moving them needs root."""
+    if sys.platform != "darwin":
+        fail("demoting other work needs macOS")
+    helper = subprocess.Popen(
+        [sys.executable, os.path.realpath(__file__), "demote"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        text=True,
+        start_new_session=True,
+    )
+    if helper.stdout.readline() != "ready\n":
+        helper.stdin.close()
+        helper.wait()
+        fail("the demote helper failed to start")
+    proc = subprocess.Popen(cmd, env=env)
+    stopped = threading.Event()
+
+    def watch():
+        # Timing on without the helper would time against the work it moved back.
+        helper.wait()
+        if proc.poll() is None:
+            stopped.set()
+            proc.terminate()
+
+    threading.Thread(target=watch, daemon=True).start()
+    try:
+        code = proc.wait()
+    finally:
+        helper.stdin.close()
+        summary = helper.stdout.read()
+        if helper.wait() != 0 or stopped.is_set():
+            fail(f"the demote helper exited with {helper.returncode}, so the run stopped")
+    return code, json.loads(summary)["moved"]
+
+
+# A process as ps lists it; `start` tells a reused pid apart.
+Proc = collections.namedtuple("Proc", "ppid pgid pri start")
+
+
+def user_processes():
+    """This user's processes, by effective user ID, as {pid: Proc}."""
+    out = output(
+        ["ps", "-u", str(os.geteuid()), "-o", "pid=,ppid=,pgid=,pri=,lstart="], env=dict(os.environ, LC_ALL="C")
+    )
+    procs = {}
+    for line in out.splitlines():
+        pid, ppid, pgid, pri, start = line.split(None, 4)
+        procs[int(pid)] = Proc(int(ppid), int(pgid), int(pri), start.strip())
+    return procs
+
+
+def process_tree(procs, root):
+    """`root` and its descendants among `procs`."""
+    children = {}
+    for pid, proc in procs.items():
+        children.setdefault(proc.ppid, []).append(pid)
+    tree, stack = set(), [root]
+    while stack:
+        pid = stack.pop()
+        if pid not in tree:
+            tree.add(pid)
+            stack += children.get(pid, [])
+    return tree
+
+
+class Demotion:
+    """What the demote helper has done: `moved` maps each pid it moved, or
+    that inherited the band from one it moved, to its start; `seen` holds the
+    (pid, start) of every process judged; `groups` the process group of each
+    process moved."""
+
+    def __init__(self):
+        self.moved, self.seen, self.groups = {}, set(), set()
+
+    def to_background(self, procs, keep, first=False):
+        """The pids among `procs` to move into the background band: each new
+        one outside `keep` that is not there yet, and each moved one that left
+        it; the caller passes each move that fails to forget(). A process
+        found already in the band is left there, unless it appeared after the
+        `first` pass and inherited the band: its parent was moved, or its
+        parent has ended and it stayed in a moved process's group, as an
+        orphan does, where a job launchd starts leads a group of its own."""
+        move = []
+        # Moves made this pass have not happened yet, so no child inherited
+        # them, but a child of a process that inherited the band did.
+        from_moved = dict(self.moved)
+
+        def inherited(pid, proc):
+            if first:
+                return False
+            if proc.ppid in procs:
+                return from_moved.get(proc.ppid) == procs[proc.ppid].start
+            return proc.pgid != pid and proc.pgid in self.groups
+
+        def judge(pid):
+            proc = procs[pid]
+            if (pid, proc.start) in self.seen:
+                return
+            self.seen.add((pid, proc.start))
+            if proc.ppid in procs and proc.ppid not in keep:
+                judge(proc.ppid)
+            if proc.pri != BACKGROUND_PRI:
+                move.append(pid)
+            elif inherited(pid, proc):
+                from_moved[pid] = proc.start
+            else:
+                return
+            self.moved[pid] = proc.start
+            self.groups.add(proc.pgid)
+
+        for pid, proc in procs.items():
+            if pid in keep:
+                continue
+            if self.moved.get(pid) == proc.start:
+                if proc.pri != BACKGROUND_PRI:
+                    move.append(pid)
+            else:
+                judge(pid)
+        # Forget processes that have ended, so a reused pid is judged afresh.
+        for pid, start in list(self.moved.items()):
+            if pid not in procs or procs[pid].start != start:
+                del self.moved[pid]
+        self.seen.intersection_update((pid, proc.start) for pid, proc in procs.items())
+        return move
+
+    def forget(self, pid):
+        """Drops `pid`, whose move failed, from what this moved."""
+        self.moved.pop(pid, None)
+
+
+def set_background(pid, on):
+    """Moves `pid` into or out of the background band, as `taskpolicy -b -p`
+    and `-B -p` do; false if it has ended or is no longer this user's, as
+    after exec of a setuid program such as ps."""
+    libc = ctypes.CDLL(None, use_errno=True)
+    if libc.setpriority(PRIO_DARWIN_PROCESS, pid, PRIO_DARWIN_BG if on else 0) == 0:
+        return True
+    err = ctypes.get_errno()
+    if err == errno.ESRCH:
+        return False
+    if err == errno.EPERM:
+        owner = subprocess.run(["ps", "-o", "uid=", "-p", str(pid)], capture_output=True, text=True).stdout.strip()
+        if owner != str(os.geteuid()):
+            return False
+    fail(f"setpriority({pid}): {os.strerror(err)}")
+
+
+def demote(args):
+    """background_others()'s helper: keeps every process of this user outside
+    its parent's process tree in the background band until stdin closes, then
+    moves those it moved back and prints how many it moved. It prints `ready`
+    once the first pass is done."""
+    keep_root = os.getppid()
+    demotion, count = Demotion(), set()
+
+    def step(first=False):
+        procs = user_processes()
+        for pid in demotion.to_background(procs, process_tree(procs, keep_root), first):
+            if set_background(pid, True):
+                count.add((pid, demotion.moved[pid]))
+            else:
+                demotion.forget(pid)
+
+    def stop(signum, frame):
+        sys.exit(128 + signum)
+
+    for signum in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
+        signal.signal(signum, stop)
+    try:
+        step(first=True)
+        print("ready", flush=True)
+        while not select.select([sys.stdin], [], [], DEMOTE_EVERY)[0] or sys.stdin.read(1):
+            step()
+    finally:
+        # A last look records any child that inherited the band since, and
+        # every process moved goes back, even if one cannot.
+        procs = user_processes()
+        demotion.to_background(procs, process_tree(procs, keep_root))
+        failed = False
+        for pid in demotion.moved:
+            try:
+                set_background(pid, False)
+            except SystemExit as e:
+                print(e.code, file=sys.stderr)
+                failed = True
+    if failed:
+        fail("some processes stay in the background band")
+    print(json.dumps({"moved": len(count)}))
+
+
 def output(cmd, env=None):
     return subprocess.run(cmd, capture_output=True, text=True, check=True, env=env).stdout.strip()
 
@@ -778,7 +1023,9 @@ def run(args):
 
     # A reserved run's host is never idle, and its benchmarks share no core
     # with other work, so only their own cores' load counts.
-    reserved = reserved_cpus(reserve_candidates(), core_siblings) if args.reserve else None
+    reserved = None
+    if args.reserve:
+        reserved = fastest_cpus() if sys.platform == "darwin" else reserved_cpus(reserve_candidates(), core_siblings)
     if reserved is None:
         try:
             idle_before_build = check_idle("before the build")
@@ -845,9 +1092,14 @@ def run(args):
     wall0 = time.monotonic()
     ticks0, reserved0 = cpu_times(), reserved and cpu_times(reserved)
     ours0 = resource.getrusage(resource.RUSAGE_CHILDREN)
+    moved = None
     if reserved is None:
         subprocess.run([swole_bin, *swole_args], env=env, check=True)
-    elif (code := reserve([swole_bin, *swole_args], env, reserved)) != 0:
+    elif sys.platform == "darwin":
+        code, moved = background_others([swole_bin, *swole_args], env)
+    else:
+        code = reserve([swole_bin, *swole_args], env, reserved)
+    if reserved and code != 0:
         fail(f"{args.host}: swole bench exited with {code}")
     ours1 = resource.getrusage(resource.RUSAGE_CHILDREN)
     wall = time.monotonic() - wall0
@@ -876,6 +1128,8 @@ def run(args):
             "other_busy_cpus_during_run": other,
             "noisy": on_reserved > limit,
         }
+        if moved is not None:
+            load["background_processes"] = moved
 
     results = []
     for timed in swole_times(times):
@@ -974,7 +1228,7 @@ def collect_host(host, commit, out_dir):
             f.write("\n")
         print(f"bench-report: {host}: {status}: {reason}", file=sys.stderr)
 
-    probe = on_host(host, "true", capture_output=True, text=True)
+    probe = on_host(host, "uname -s", capture_output=True, text=True)
     if probe.returncode != 0:
         return record("unreachable", probe.stderr.strip())
 
@@ -986,9 +1240,11 @@ def collect_host(host, commit, out_dir):
         f"--host {q(host)} --commit {q(commit)} --jobs {HOSTS[host]['jobs']} "
         f"--target-dir ../target --out result.json"
     )
-    # A revision older than the reservation takes its own idle-check path.
+    # A revision older than the reservation takes its own idle-check path, and
+    # one older than macOS's reserves only on Linux.
     runner = output(["git", "-C", ROOT, "show", f"{commit}:admin/bench-report"])
-    if HOSTS[host].get("reserve") and '"--reserve"' in runner:
+    reserves = '"--reserve"' in runner and (probe.stdout.strip() != "Darwin" or "def background_others" in runner)
+    if HOSTS[host].get("reserve") and reserves:
         cmd += " --reserve"
     # The gate admits the run only while the host has room, but other gated
     # work may share it, so these numbers are noisier than the weekly
@@ -2022,6 +2278,20 @@ def commit_link(commit):
     return f"[`{commit[:8]}`](https://github.com/{REPO}/commit/{commit})"
 
 
+def kept_cores(load):
+    """The lines saying which cores a reserved run kept for its benchmarks."""
+    if "background_processes" in load:
+        return [
+            f"Timed on CPUs {load['reserved_cpus']}, the fastest cores, while every other process of its user ran "
+            f"in macOS's background band, which keeps them off those cores: {load['background_processes']} "
+            "processes over the run.",
+            "",
+        ]
+    if "reserved_cpus" in load:
+        return [f"Timed on CPUs {load['reserved_cpus']}, two whole cores reserved for the run.", ""]
+    return []
+
+
 def measured(host):
     noisy = ", noisy" if host.get("load", {}).get("noisy") else ""
     return f"{host['started'][:10]} at {commit_link(host['commit'])}{noisy}"
@@ -2559,8 +2829,9 @@ def report(hosts, tiers, verified, gaps, sizes=None):
     md += [
         "Each host builds with the pinned toolchain in the Nix dev shell. A dedicated host runs "
         "`admin/bench-report` only when idle. A host that CI runners and agent sessions keep busy runs it on "
-        "two whole cores it keeps that work off for the timing, so the work shares only the caches and power "
-        "budget, and it times no every-logical-CPU rows and no build cost.",
+        "cores it keeps that work off for the timing: on Linux two whole cores, and on macOS the fastest cores, "
+        "by moving the work into the background band. The work then shares only the caches and power budget, "
+        "and the host times no every-logical-CPU rows and no build cost.",
         "",
     ]
     if shown:
@@ -2600,11 +2871,7 @@ def report(hosts, tiers, verified, gaps, sizes=None):
             f"Measured {measured(h)}, on {h['os']} with {h['toolchain']['rustc']}.",
             "",
             *([HOSTS[name]["note"], ""] if "note" in HOSTS[name] else []),
-            *(
-                [f"Timed on CPUs {h['load']['reserved_cpus']}, two whole cores reserved for the run.", ""]
-                if "reserved_cpus" in h.get("load", {})
-                else []
-            ),
+            *kept_cores(h.get("load", {})),
             *([f"Not timed on `{name}`: {', '.join(untimed)}.", ""] if untimed else []),
             *scaling(h),
             *dit_cost(h),
@@ -3012,6 +3279,9 @@ def main():
     p.add_argument("--out", required=True)
     p.add_argument("--reserve", action="store_true", help="time the benchmarks on cores reserved for them")
     p.set_defaults(func=run)
+
+    p = sub.add_parser("demote", help="run's macOS helper: keep other work in the background band")
+    p.set_defaults(func=demote)
 
     # `names` passes what it doesn't know to cargo bench, such as `--bench sha2`.
     args, rest = parser.parse_known_args()
