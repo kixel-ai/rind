@@ -779,28 +779,33 @@ def process_tree(procs, root):
     return tree
 
 
-def to_background(procs, keep, seen, moved):
+def to_background(procs, keep, seen, moved, first=False):
     """The pids among `procs` to move into the background band: each new one
     outside `keep` that is not there yet, and each that `moved` holds and that
     left it. `seen` holds the (pid, start) of every process judged, and
     `moved` maps each pid this run moved, or that inherited the band from one
-    it moved, to its start; both are updated. A process already in the band
-    when first seen is left there."""
+    it moved, to its start; both are updated, and the caller drops from
+    `moved` each move that fails. A process already in the band on the
+    `first` pass is left there; one that appears in the band later is left
+    there only if its parent is this user's and was never moved, since a
+    parent that has ended or handed it to launchd may have been."""
     move = []
+    # Moves made this pass have not happened yet, so no child inherited them,
+    # but a child of a process that inherited the band inherited it too.
+    from_moved = dict(moved)
 
     def judge(pid):
         ppid, pri, start = procs[pid]
         if (pid, start) in seen:
             return
         seen.add((pid, start))
-        # A child inherits its parent's band, so the parent is judged first.
         if ppid in procs and ppid not in keep:
             judge(ppid)
         if pri != BACKGROUND_PRI:
             move.append(pid)
             moved[pid] = start
-        elif ppid in procs and moved.get(ppid) == procs[ppid][2]:
-            moved[pid] = start
+        elif not first and (ppid not in procs or from_moved.get(ppid) == procs[ppid][2]):
+            moved[pid] = from_moved[pid] = start
 
     for pid, (_, pri, start) in procs.items():
         if pid in keep:
@@ -843,9 +848,9 @@ def demote(args):
     keep_root = os.getppid()
     seen, moved, count = set(), {}, set()
 
-    def step():
+    def step(first=False):
         procs = user_processes()
-        for pid in to_background(procs, process_tree(procs, keep_root), seen, moved):
+        for pid in to_background(procs, process_tree(procs, keep_root), seen, moved, first):
             if set_background(pid, True):
                 count.add((pid, moved[pid]))
             else:
@@ -857,7 +862,7 @@ def demote(args):
     for signum in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
         signal.signal(signum, stop)
     try:
-        step()
+        step(first=True)
         print("ready", flush=True)
         while not select.select([sys.stdin], [], [], DEMOTE_EVERY)[0] or sys.stdin.read(1):
             step()
@@ -1185,7 +1190,7 @@ def collect_host(host, commit, out_dir):
             f.write("\n")
         print(f"bench-report: {host}: {status}: {reason}", file=sys.stderr)
 
-    probe = on_host(host, "true", capture_output=True, text=True)
+    probe = on_host(host, "uname -s", capture_output=True, text=True)
     if probe.returncode != 0:
         return record("unreachable", probe.stderr.strip())
 
@@ -1197,9 +1202,11 @@ def collect_host(host, commit, out_dir):
         f"--host {q(host)} --commit {q(commit)} --jobs {HOSTS[host]['jobs']} "
         f"--target-dir ../target --out result.json"
     )
-    # A revision older than the reservation takes its own idle-check path.
+    # A revision older than the reservation takes its own idle-check path, and
+    # one older than macOS's reserves only on Linux.
     runner = output(["git", "-C", ROOT, "show", f"{commit}:admin/bench-report"])
-    if HOSTS[host].get("reserve") and '"--reserve"' in runner:
+    reserves = '"--reserve"' in runner and (probe.stdout.strip() != "Darwin" or "def background_others" in runner)
+    if HOSTS[host].get("reserve") and reserves:
         cmd += " --reserve"
     # The gate admits the run only while the host has room, but other gated
     # work may share it, so these numbers are noisier than the weekly
