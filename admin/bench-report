@@ -2231,9 +2231,9 @@ def kept_cores(load):
     """The lines saying which cores a reserved run kept for its benchmarks."""
     if "background_processes" in load:
         return [
-            f"Timed on CPUs {load['reserved_cpus']}, the fastest cores, while its user's "
-            f"{load['background_processes']} other processes ran in macOS's background band, which keeps them off "
-            "those cores.",
+            f"Timed on CPUs {load['reserved_cpus']}, the fastest cores, while every other process of its user ran "
+            f"in macOS's background band, which keeps them off those cores: {load['background_processes']} "
+            "processes over the run.",
             "",
         ]
     if "reserved_cpus" in load:
@@ -2778,8 +2778,9 @@ def report(hosts, tiers, verified, gaps, sizes=None):
     md += [
         "Each host builds with the pinned toolchain in the Nix dev shell. A dedicated host runs "
         "`admin/bench-report` only when idle. A host that CI runners and agent sessions keep busy runs it on "
-        "two whole cores it keeps that work off for the timing, so the work shares only the caches and power "
-        "budget, and it times no every-logical-CPU rows and no build cost.",
+        "cores it keeps that work off for the timing: on Linux two whole cores, and on macOS the fastest cores, "
+        "by moving the work into the background band. The work then shares only the caches and power budget, "
+        "and the host times no every-logical-CPU rows and no build cost.",
         "",
     ]
     if shown:
