@@ -622,43 +622,47 @@ step() {
                 # An adapter whose upstream needs a newer Rust declares that
                 # rust-version instead, which its users need anyway, so it is
                 # checked on its own version, in the flake's msrv-<version>
-                # shell, rather than on rind's. An unpublished crate with a
-                # rust-version of its own, or none, is left out: no user
-                # builds it on that version.
-                local newer args=() i name version
-                local -A own=() versions=()
-                mapfile -t newer < <(cargo metadata --format-version 1 --no-deps --locked |
-                    jq -r '(.packages[] | select(.name == "rind") | .rust_version) as $v | .packages[] | select(.rust_version != $v) | "\(.name) \(if .publish == [] or .rust_version == null then "" else .rust_version end)"')
-                for name in "${newer[@]}"; do
-                    own[${name% *}]=${name#* }
-                done
+                # shell. An unpublished crate with a rust-version of its own
+                # is left out, since no user builds it on that version; a
+                # published one with none promises no Rust version, an error.
+                local own args=() versions=() i name version
+                # Plain assignments, so a failing cargo or jq stops the module.
+                own=$(cargo metadata --format-version 1 --no-deps --locked)
+                own=$(jq -r '(.packages[] | select(.name == "rind") | .rust_version) as $v
+                    | .packages[] | select(.rust_version != $v)
+                    | if .publish == [] then "\(.name) -"
+                      elif .rust_version == null then error("\(.name) is published but declares no rust-version")
+                      else "\(.name) \(.rust_version)" end' <<<"$own" | LC_ALL=C sort)
                 for ((i = 0; i < ${#packages[@]}; i++)); do
                     if [[ "${packages[i]}" == -p ]]; then
                         i=$((i + 1))
-                        name=${packages[i]}
-                        if [[ ! -v own[$name] ]]; then
-                            args+=(-p "$name")
-                        elif [[ -n "${own[$name]}" ]]; then
-                            versions[${own[$name]}]+=" -p $name"
+                        version=$(awk -v name="${packages[i]}" '$1 == name { print $2 }' <<<"$own")
+                        if [[ -z "$version" ]]; then
+                            args+=(-p "${packages[i]}")
+                        elif [[ "$version" != - ]]; then
+                            versions+=("$version ${packages[i]}")
                         fi
                     elif [[ "${packages[i]}" == --workspace ]]; then
                         args+=(--workspace)
-                        for name in "${!own[@]}"; do
+                        while read -r name version; do
+                            [[ -n "$name" ]] || continue
                             args+=(--exclude "$name")
-                            [[ -z "${own[$name]}" ]] || versions[${own[$name]}]+=" -p $name"
-                        done
+                            [[ "$version" == - ]] || versions+=("$version $name")
+                        done <<<"$own"
                     fi
                 done
                 if ((${#args[@]} > 0)); then
                     run nix develop .#msrv --command cargo check "${args[@]}" --locked
                 fi
-                for version in "${!versions[@]}"; do
-                    # This rustc is not the one building target/, so its
-                    # check keeps to its own directory instead of making
-                    # that build start over.
-                    # shellcheck disable=SC2086 # each entry is "-p NAME" pairs
-                    run nix develop ".#msrv-${version//./_}" --command \
-                        cargo check ${versions[$version]} --locked --target-dir "target/msrv-${version//./_}"
+                # One check per declared version. cargo keys its outputs by
+                # rustc version, so these share target/ with the check above
+                # without rebuilding each other's.
+                for version in $(printf '%s\n' "${versions[@]}" | cut -d' ' -f1 | sort -u); do
+                    args=()
+                    for name in "${versions[@]}"; do
+                        [[ "${name%% *}" != "$version" ]] || args+=(-p "${name#* }")
+                    done
+                    run nix develop ".#msrv-${version//./_}" --command cargo check "${args[@]}" --locked
                 done
             fi
             # rind and rind-rustls on each other backend this change reaches.
