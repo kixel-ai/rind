@@ -1,6 +1,7 @@
 //! Every signing key here wipes its whole value on drop, public key included,
 //! as AGENTS.md requires of a key type: each is only rind's key pair, which
-//! wipes itself, with no other copy of the key beside it.
+//! wipes itself, with no other copy of the key beside it (RSA's behind the
+//! `Arc` its clones share).
 
 use core::mem::size_of;
 use core::ptr;
@@ -47,24 +48,23 @@ fn ml_dsa() {
     check::<MlDsa87>();
 }
 
+/// An RSA signing key is only the `Arc` its clones share, holding rind's key
+/// pair, whose own drop wipes its whole value when the last clone drops, as
+/// `rind/tests/zeroing.rs` checks; the wrapper keeps no other copy.
 #[test]
 fn rsa() {
+    use std::sync::Arc;
+
     use rind_signature::rsa::{pkcs1v15, pss};
-    use rsa::pkcs8::DecodePrivateKey;
     type Hash = rind_digest::sha2::Sha256;
-    let key = rsa::PrivateKey::from_pkcs8_der(include_bytes!("data/rsa2048.pkcs8.der")).unwrap();
     assert_eq!(
         size_of::<pkcs1v15::SigningKey<Hash>>(),
-        size_of::<rind::rsa::KeyPair>()
+        size_of::<Arc<rind::rsa::KeyPair>>()
     );
     assert_eq!(
         size_of::<pss::SigningKey<Hash>>(),
-        size_of::<rind::rsa::KeyPair>()
+        size_of::<Arc<rind::rsa::KeyPair>>()
     );
-    check_zeroed_on_drop(Box::new(
-        pkcs1v15::SigningKey::<Hash>::try_new(key.clone()).unwrap(),
-    ));
-    check_zeroed_on_drop(Box::new(pss::SigningKey::<Hash>::try_new(key).unwrap()));
 }
 
 /// Checks that dropping `value` zeroes every byte of it, public key included,

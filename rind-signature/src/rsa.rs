@@ -7,6 +7,7 @@
 //! generator rind cannot use. rind refuses a modulus under 2048 bits, which `rsa`
 //! accepts.
 
+use alloc::sync::Arc;
 use core::marker::PhantomData;
 
 use ::rsa::pkcs1::EncodeRsaPublicKey;
@@ -185,13 +186,13 @@ pub mod pkcs1v15 {
         }
     }
 
-    /// A private key that signs PKCS#1 v1.5 over `D`: rind's key pair, which
-    /// wipes its whole value, public key included, on drop. The wrapper is
-    /// only that pair: it holds no other copy of the key, and `rsa`'s key is
-    /// read into rind as wiped buffers.
+    /// A private key that signs PKCS#1 v1.5 over `D`: rind's key pair, shared
+    /// with the key's clones, which wipes its whole value, public key
+    /// included, when the last of them drops. It holds no other copy of the
+    /// key, and `rsa`'s key is read into rind as wiped buffers.
     #[repr(transparent)]
     pub struct SigningKey<D: Hash> {
-        pair: rind::rsa::KeyPair,
+        pair: Arc<rind::rsa::KeyPair>,
         hash: PhantomData<D>,
     }
 
@@ -200,7 +201,7 @@ pub mod pkcs1v15 {
         /// 2048 bits or it is otherwise not one it signs with.
         pub fn try_new(key: ::rsa::PrivateKey) -> Result<Self, Error> {
             Ok(Self {
-                pair: key_pair(&key)?,
+                pair: Arc::new(key_pair(&key)?),
                 hash: PhantomData,
             })
         }
@@ -230,14 +231,12 @@ pub mod pkcs1v15 {
         }
     }
 
-    // rind's key pair is not `Clone`, so a clone is the key reloaded from its
-    // PKCS#8 encoding, which wipes itself on drop.
+    // Clones share rind's key pair, which is not `Clone`: copying it out would
+    // run its encoder over the private integers, which is not constant time.
     impl<D: Hash> Clone for SigningKey<D> {
         fn clone(&self) -> Self {
-            let pair = rind::rsa::KeyPair::from_pkcs8(self.pair.to_pkcs8().as_ref())
-                .expect("rind reloads the PKCS#8 it encodes");
             Self {
-                pair,
+                pair: Arc::clone(&self.pair),
                 hash: PhantomData,
             }
         }
@@ -342,11 +341,12 @@ pub mod pss {
         }
     }
 
-    /// A private key that signs PSS over `D`: rind's key pair, which wipes
-    /// its whole value on drop, and nothing else, as the PKCS#1 v1.5 key is.
+    /// A private key that signs PSS over `D`: rind's key pair, shared with the
+    /// key's clones and wiped when the last of them drops, and nothing else,
+    /// as the PKCS#1 v1.5 key is.
     #[repr(transparent)]
     pub struct SigningKey<D: Hash> {
-        pair: rind::rsa::KeyPair,
+        pair: Arc<rind::rsa::KeyPair>,
         hash: PhantomData<D>,
     }
 
@@ -354,7 +354,7 @@ pub mod pss {
         /// A signing key for `key`, refused as [`super::pkcs1v15::SigningKey::try_new`] does.
         pub fn try_new(key: ::rsa::PrivateKey) -> Result<Self, Error> {
             Ok(Self {
-                pair: key_pair(&key)?,
+                pair: Arc::new(key_pair(&key)?),
                 hash: PhantomData,
             })
         }
@@ -385,14 +385,12 @@ pub mod pss {
         }
     }
 
-    // rind's key pair is not `Clone`, so a clone is the key reloaded from its
-    // PKCS#8 encoding, which wipes itself on drop.
+    // Clones share rind's key pair, which is not `Clone`: copying it out would
+    // run its encoder over the private integers, which is not constant time.
     impl<D: Hash> Clone for SigningKey<D> {
         fn clone(&self) -> Self {
-            let pair = rind::rsa::KeyPair::from_pkcs8(self.pair.to_pkcs8().as_ref())
-                .expect("rind reloads the PKCS#8 it encodes");
             Self {
-                pair,
+                pair: Arc::clone(&self.pair),
                 hash: PhantomData,
             }
         }
