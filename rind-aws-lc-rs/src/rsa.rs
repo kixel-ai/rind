@@ -787,7 +787,6 @@ impl OaepAlgorithm {
         }
     }
 
-    /// The algorithm's slot in a key's per-algorithm cache.
     /// This algorithm's slot in `keys`, which holds one per algorithm.
     fn slot<'a, T>(&self, keys: &'a [T; 4]) -> &'a T {
         let [sha1, sha256, sha384, sha512] = keys;

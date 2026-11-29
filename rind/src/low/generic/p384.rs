@@ -420,8 +420,9 @@ fn coords(p: &[u64; 18]) -> [Fe; 3] {
     fes(p)
 }
 
-/// The first `M` field elements of `words`, six words each.
-fn fes<const M: usize>(words: &[u64]) -> [Fe; M] {
+/// The `M` field elements of `words`, six words each.
+fn fes<const M: usize, const W: usize>(words: &[u64; W]) -> [Fe; M] {
+    const { assert!(W == 6 * M) };
     let mut r = [Fe([0; LIMBS]); M];
     for (r, w) in r.iter_mut().zip(words.as_chunks::<6>().0) {
         *r = fe(w);

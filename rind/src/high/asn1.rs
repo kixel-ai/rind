@@ -886,7 +886,8 @@ impl<'a, 's> Encoder<'a> {
     }
 }
 
-// Saturates: a length past usize::MAX fits no output, so encoding it fails.
+// Saturates: a length rind never encodes, 4 GiB or more, or one past
+// usize::MAX, fits no output, so encoding it fails.
 fn encoded_length_for(len: usize) -> usize {
     // The tag, the length's first byte, and its further bytes.
     let header = match len {
@@ -895,7 +896,7 @@ fn encoded_length_for(len: usize) -> usize {
         0x01_00..=0xff_ff => 4,
         0x01_00_00..=0xff_ff_ff => 5,
         0x01_00_00_00..=0xff_ff_ff_ff => 6,
-        _ => unimplemented!("extremely long asn1 object"),
+        _ => return usize::MAX,
     };
     len.saturating_add(header)
 }
@@ -1306,10 +1307,10 @@ mod tests {
     }
 
     #[test]
-    #[should_panic]
     #[cfg(target_pointer_width = "64")]
     fn test_encode_len_limit() {
-        let _ = encoded_length_for(4294967296);
+        assert_eq!(encoded_length_for(4294967295), 4294967301);
+        assert_eq!(encoded_length_for(4294967296), usize::MAX);
     }
 
     #[test]

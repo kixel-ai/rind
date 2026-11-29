@@ -794,7 +794,13 @@ impl Labels {
     }
 
     /// `LabeledExpand(prk, label, info, len(out))`, as [`labeled_expand`].
-    fn expand(&self, prk: &Prk, label: &[u8], info: &[&[u8]], out: &mut [u8]) -> Result<(), Error> {
+    fn expand<const I: usize>(
+        &self,
+        prk: &Prk,
+        label: &[u8],
+        info: &[&[u8]; I],
+        out: &mut [u8],
+    ) -> Result<(), Error> {
         labeled_expand(self.suite_id(), prk, label, info, out)
     }
 }
@@ -804,18 +810,18 @@ impl Labels {
 ///
 /// Fails with [`Error::WrongLength`], leaving `out` unchanged, past 255 hash
 /// outputs.
-fn labeled_expand(
+fn labeled_expand<const I: usize>(
     suite_id: &[u8],
     prk: &Prk,
     label: &[u8],
-    info: &[&[u8]],
+    info: &[&[u8]; I],
     out: &mut [u8],
 ) -> Result<(), Error> {
     let len = u16::try_from(out.len())
         .map_err(|_| Error::WrongLength)?
         .to_be_bytes();
     // An unused part is empty, which adds nothing to the concatenation.
-    debug_assert!(info.len() <= 2);
+    const { assert!(I <= 2) };
     let mut parts: [&[u8]; 6] = [&len, VERSION, suite_id, label, &[], &[]];
     for (slot, part) in parts.iter_mut().skip(4).zip(info) {
         *slot = part;

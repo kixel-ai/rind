@@ -461,14 +461,6 @@ impl<P: Params> DecapKey<P> {
 
     /// [`Self::keygen_internal`], under the caller's MXCSR mitigation.
     #[expect(
-        clippy::arithmetic_side_effects,
-        reason = "K is 2, 3 or 4, so 768 * K + 64 fits in usize"
-    )]
-    #[expect(
-        clippy::indexing_slicing,
-        reason = "VG runs only for ML-KEM-768, whose 2400-byte key holds 768 * 3 + 64 bytes"
-    )]
-    #[expect(
         clippy::unwrap_used,
         reason = "VG's 2400-byte key is ML-KEM-768's DecapKeyBytes, the only set VG runs for, and the 64-byte seed splits at 32 into two 32-byte halves"
     )]

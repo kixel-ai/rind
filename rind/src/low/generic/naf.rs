@@ -12,7 +12,7 @@
 #[expect(
     clippy::indexing_slicing,
     clippy::arithmetic_side_effects,
-    reason = "callers pass a nonempty k and W of 5 or 8, so 1 << W fits and W >= 1; window stays below 2^W, so each step fits in i32; i < digits.len()"
+    reason = "callers pass a nonempty k and W from 5 to 8, so 1 << W fits and W >= 1; window stays below 2^W, so each step fits in i32; i < digits.len()"
 )]
 pub(crate) fn public_naf<const W: u32>(k: &[u64], digits: &mut [i8]) {
     // The low W bits of what remains of k, above the digits written.
