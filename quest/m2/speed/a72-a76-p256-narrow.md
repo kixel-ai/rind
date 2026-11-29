@@ -36,10 +36,9 @@ Decision rule, with the 5% bar the maintainer confirmed, measured at `main` and 
 
 If taken, #141's changes land as it carries them:
 
-- `cpu::narrow_p256_core` reads `MIDR_EL1` and names part 0xd08 (A72) and 0xd0b (A76), cached, with the `RIND_CPU_*` override and fixture the other cores use. `p256_vg.rs` keeps VG for verification and everywhere else; keygen, ECDH, and signing take s2n-bignum's `p256_scalarmulbase` and `p256_scalarmul` on those two cores.
+- `cpu::narrow_p256_core` reads `MIDR_EL1` and names part 0xd08 (A72) and 0xd0b (A76), cached only where the host is known homogeneous (no big.LITTLE mix such as an RK3588's A76 and A55, where a process can migrate off the core it was identified on), with the `RIND_CPU_*` override and fixture the other cores use. `p256_vg.rs` keeps VG for verification, for every other core, and for any host not known homogeneous; keygen, ECDH, and signing take s2n-bignum's `p256_scalarmulbase` and `p256_scalarmul` on those two cores.
 - No assembly is added: both routines are already imported and are s2n-bignum's proven ones, so `admin/prove bytes` has nothing new to check, but #141 did not run it on this selection. Run it.
-- Lean, so the ✓ keeps covering every core: `P256.check_ecdh` is declared in `proofs/Rind/{Aarch64,X86_64}/FunsExternal.lean`, `NoVgP256` gains it, and `diffie_hellman_spec` uses `hvg.eq_ecdh`. `admin/prove lean` must pass (3735 jobs at #141's head) and the axiom list must not grow.
-- `.cargo/mutants.toml` excludes `check_ecdh`'s equivalent mutant and re-pins `cpu_forced`; `admin/mutants --pins` passes.
+- Lean, so the ✓ keeps covering every core: `P256.check_ecdh` is declared in `proofs/Rind/{Aarch64,X86_64}/FunsExternal.lean`, and `RunsP256`, which covers both outcomes of the dispatch (VG, the default on most Arm cores, and the narrow routines), gains the new dispatch check, so `diffie_hellman_spec` keeps both branches rather than proving only the non-VG one. `admin/prove lean` must pass (3735 jobs at #141's head) and the axiom list must not grow.
 - `admin/ctgrind` runs the selection in a forced pass and asserts which routine ran. #141 did not run ctgrind on it: the narrow routines were ctgrind-run when imported, but the new selection was not, and Valgrind runs on the Pi 5 and Pi 4 natively. Run it there.
 - ALGORITHMS.md's P-256 note, PLATFORMS.md, and BENCHMARKS.md say which cores take which routines, with the table above.
 
