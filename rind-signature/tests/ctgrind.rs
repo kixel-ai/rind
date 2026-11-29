@@ -39,6 +39,12 @@ fn ed25519_seed() {
     key.verifying_key()
         .verify(b"public message", &signature)
         .unwrap();
+    // Comparing and cloning keys reads both seeds.
+    let other = rind_signature::ed25519::SigningKey::from_bytes(&[0x9eu8; 32]);
+    secret(&other);
+    let equal = key == other.clone();
+    public(&equal);
+    assert!(!equal);
 }
 
 macro_rules! ecdsa {
@@ -58,6 +64,10 @@ macro_rules! ecdsa {
             key.verifying_key()
                 .verify(b"public message", &fixed)
                 .unwrap();
+            // Comparing and cloning keys reads both scalars.
+            let equal = key == key.clone();
+            public(&equal);
+            assert!(equal);
         }
     };
 }
