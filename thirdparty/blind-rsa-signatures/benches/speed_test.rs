@@ -1,5 +1,5 @@
-use blind_rsa_signatures::{DefaultRng, KeyPair, Randomized, Sha384, PSS};
-use criterion::{criterion_group, criterion_main, BenchmarkId, Criterion};
+use blind_rsa_signatures::{DefaultRng, KeyPair, PSS, Randomized, Sha384};
+use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
 
 type MyKeyPair = KeyPair<Sha384, PSS, Randomized>;
 

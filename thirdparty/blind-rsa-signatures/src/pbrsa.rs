@@ -41,6 +41,7 @@ use std::marker::PhantomData;
 use crypto_bigint::modular::{BoxedMontyForm, BoxedMontyParams, MontyParams};
 use crypto_bigint::{BoxedUint, Gcd, Integer, NonZero, Odd, Resize};
 use digest::DynDigest;
+use rsa::CrtValue;
 use rsa::hazmat::rsa_decrypt_and_check;
 use rsa::pkcs1::{DecodeRsaPrivateKey as _, DecodeRsaPublicKey as _};
 use rsa::pkcs8::{
@@ -48,7 +49,6 @@ use rsa::pkcs8::{
 };
 use rsa::rand_core::CryptoRng;
 use rsa::traits::{PrivateKeyParts, PublicKeyParts};
-use rsa::CrtValue;
 use rsa::{PrivateKey as RsaPrivateKey, PublicKey as RsaPublicKey};
 
 #[cfg(feature = "serde")]
@@ -57,9 +57,9 @@ use serde::{Deserialize, Serialize};
 use crate::brsa::{blind as rsa_blind, unblind as rsa_unblind};
 use crate::mgf1::mgf1_xor;
 use crate::{
-    to_bytes_be_padded, BlindMessage, BlindSignature, BlindingResult, Deterministic, Error,
-    HashAlgorithm, MessagePrepare, MessageRandomizer, PSS, PSSZero, Randomized, SaltMode, Secret,
-    Sha384, Signature,
+    BlindMessage, BlindSignature, BlindingResult, Deterministic, Error, HashAlgorithm,
+    MessagePrepare, MessageRandomizer, PSS, PSSZero, Randomized, SaltMode, Secret, Sha384,
+    Signature, to_bytes_be_padded,
 };
 
 pub use crate::DefaultRng;
@@ -304,7 +304,6 @@ fn derive_exponent_for_metadata<H: HashAlgorithm>(
     Ok(e2)
 }
 
-
 fn compute_phi(p: &BoxedUint, q: &BoxedUint) -> BoxedUint {
     let one_p = BoxedUint::one_with_precision(p.bits_precision());
     let one_q = BoxedUint::one_with_precision(q.bits_precision());
@@ -338,7 +337,12 @@ struct PbrsaRawKey {
 }
 
 impl PbrsaRawKey {
-    fn new(n: BoxedUint, e: BoxedUint, d: BoxedUint, primes: Vec<Odd<BoxedUint>>) -> Result<Self, Error> {
+    fn new(
+        n: BoxedUint,
+        e: BoxedUint,
+        d: BoxedUint,
+        primes: Vec<Odd<BoxedUint>>,
+    ) -> Result<Self, Error> {
         let n_odd = Odd::new(n.clone())
             .into_option()
             .ok_or(Error::InternalError)?;
@@ -411,11 +415,7 @@ pub struct PartiallyBlindRsa<H: HashAlgorithm, S: SaltMode, M: MessagePrepare> {
 impl<H: HashAlgorithm, S: SaltMode, M: MessagePrepare> PartiallyBlindRsa<H, S, M> {
     /// Get the salt length for this configuration
     pub const fn salt_len() -> usize {
-        if S::USE_SALT {
-            H::SALT_LEN
-        } else {
-            0
-        }
+        if S::USE_SALT { H::SALT_LEN } else { 0 }
     }
 
     /// Check if this configuration uses randomized message preparation
@@ -465,11 +465,7 @@ impl<H: HashAlgorithm, S: SaltMode, M: MessagePrepare> PartiallyBlindPublicKey<H
     }
 
     fn salt_len() -> usize {
-        if S::USE_SALT {
-            H::SALT_LEN
-        } else {
-            0
-        }
+        if S::USE_SALT { H::SALT_LEN } else { 0 }
     }
 
     pub fn to_der(&self) -> Result<Vec<u8>, Error> {
@@ -859,14 +855,20 @@ impl<H: HashAlgorithm, S: SaltMode, M: MessagePrepare> PartiallyBlindSecretKey<H
             SecretKeyInner::Master(k) => {
                 let blind_sig = rsa_decrypt_and_check(k, Some(rng), &blind_msg_uint)
                     .map_err(|_| Error::InternalError)?;
-                Ok(BlindSignature(to_bytes_be_padded(&blind_sig, modulus_bytes)))
+                Ok(BlindSignature(to_bytes_be_padded(
+                    &blind_sig,
+                    modulus_bytes,
+                )))
             }
             SecretKeyInner::Derived { n, e, d, primes } => {
                 // Use PbrsaRawKey for derived keys to bypass exponent validation
                 let raw_key = PbrsaRawKey::new(n.clone(), e.clone(), d.clone(), primes.clone())?;
                 let blind_sig = rsa_decrypt_and_check(&raw_key, Some(rng), &blind_msg_uint)
                     .map_err(|_| Error::InternalError)?;
-                Ok(BlindSignature(to_bytes_be_padded(&blind_sig, modulus_bytes)))
+                Ok(BlindSignature(to_bytes_be_padded(
+                    &blind_sig,
+                    modulus_bytes,
+                )))
             }
         }
     }
@@ -880,10 +882,20 @@ impl<H: HashAlgorithm, S: SaltMode, M: MessagePrepare> PartialEq
     fn eq(&self, other: &Self) -> bool {
         match (&self.inner, &other.inner) {
             (SecretKeyInner::Master(a), SecretKeyInner::Master(b)) => a == b,
-            (SecretKeyInner::Derived { n: n1, e: e1, d: d1, primes: p1 },
-             SecretKeyInner::Derived { n: n2, e: e2, d: d2, primes: p2 }) => {
-                n1 == n2 && e1 == e2 && d1 == d2 && p1 == p2
-            }
+            (
+                SecretKeyInner::Derived {
+                    n: n1,
+                    e: e1,
+                    d: d1,
+                    primes: p1,
+                },
+                SecretKeyInner::Derived {
+                    n: n2,
+                    e: e2,
+                    d: d2,
+                    primes: p2,
+                },
+            ) => n1 == n2 && e1 == e2 && d1 == d2 && p1 == p2,
             _ => false,
         }
     }
@@ -965,12 +977,8 @@ impl<H: HashAlgorithm, S: SaltMode, M: MessagePrepare> PartiallyBlindKeyPair<H, 
         let pk = self.pk.derive_public_key_for_metadata(metadata)?;
         let d2 = mod_inverse(&e2_wide, &phi).ok_or(Error::InternalError)?;
 
-        let sk = PartiallyBlindSecretKey::new_derived(
-            n.clone(),
-            e2,
-            d2,
-            vec![p.clone(), q.clone()],
-        );
+        let sk =
+            PartiallyBlindSecretKey::new_derived(n.clone(), e2, d2, vec![p.clone(), q.clone()]);
 
         Ok(PartiallyBlindKeyPair { pk, sk })
     }
@@ -1085,22 +1093,40 @@ mod tests {
 
         let derived_e2 = derived_kp.pk.components().e();
         let expected_e2 = hex_to_bytes(expected_e2_hex);
-        assert_eq!(derived_e2, expected_e2, "Derived e2 does not match Zig test vector");
+        assert_eq!(
+            derived_e2, expected_e2,
+            "Derived e2 does not match Zig test vector"
+        );
 
         match &derived_kp.sk.inner {
             SecretKeyInner::Derived { d, .. } => {
                 let derived_d2 = to_bytes_be_padded(d, 256);
                 let expected_d2 = hex_to_bytes(expected_d2_hex);
-                assert_eq!(derived_d2, expected_d2, "Derived d2 does not match Zig test vector");
+                assert_eq!(
+                    derived_d2, expected_d2,
+                    "Derived d2 does not match Zig test vector"
+                );
             }
             _ => panic!("Expected derived key"),
         }
 
         let msg = b"hello world";
-        let blinding_result = derived_kp.pk.blind(&mut DefaultRng, msg, Some(metadata)).unwrap();
-        let blind_sig = derived_kp.sk.blind_sign(&blinding_result.blind_message).unwrap();
-        let sig = derived_kp.pk.finalize(&blind_sig, &blinding_result, msg, Some(metadata)).unwrap();
-        derived_kp.pk.verify(&sig, blinding_result.msg_randomizer, msg, Some(metadata)).unwrap();
+        let blinding_result = derived_kp
+            .pk
+            .blind(&mut DefaultRng, msg, Some(metadata))
+            .unwrap();
+        let blind_sig = derived_kp
+            .sk
+            .blind_sign(&blinding_result.blind_message)
+            .unwrap();
+        let sig = derived_kp
+            .pk
+            .finalize(&blind_sig, &blinding_result, msg, Some(metadata))
+            .unwrap();
+        derived_kp
+            .pk
+            .verify(&sig, blinding_result.msg_randomizer, msg, Some(metadata))
+            .unwrap();
     }
 
     #[test]
@@ -1112,10 +1138,22 @@ mod tests {
         let derived_kp = kp.derive_key_pair_for_metadata(metadata).unwrap();
 
         let msg = b"test message";
-        let blinding_result = derived_kp.pk.blind(&mut DefaultRng, msg, Some(metadata)).unwrap();
-        let blind_sig = derived_kp.sk.blind_sign(&blinding_result.blind_message).unwrap();
-        let sig = derived_kp.pk.finalize(&blind_sig, &blinding_result, msg, Some(metadata)).unwrap();
-        derived_kp.pk.verify(&sig, blinding_result.msg_randomizer, msg, Some(metadata)).unwrap();
+        let blinding_result = derived_kp
+            .pk
+            .blind(&mut DefaultRng, msg, Some(metadata))
+            .unwrap();
+        let blind_sig = derived_kp
+            .sk
+            .blind_sign(&blinding_result.blind_message)
+            .unwrap();
+        let sig = derived_kp
+            .pk
+            .finalize(&blind_sig, &blinding_result, msg, Some(metadata))
+            .unwrap();
+        derived_kp
+            .pk
+            .verify(&sig, blinding_result.msg_randomizer, msg, Some(metadata))
+            .unwrap();
     }
 
     #[test]
@@ -1150,9 +1188,11 @@ mod tests {
 
     #[test]
     fn test_pbrsa_deterministic() {
-        let kp =
-            PartiallyBlindKeyPair::<Sha384, PSSZero, Deterministic>::generate(&mut DefaultRng, 1024)
-                .unwrap();
+        let kp = PartiallyBlindKeyPair::<Sha384, PSSZero, Deterministic>::generate(
+            &mut DefaultRng,
+            1024,
+        )
+        .unwrap();
 
         let metadata = b"metadata";
         let derived_kp = kp.derive_key_pair_for_metadata(metadata).unwrap();

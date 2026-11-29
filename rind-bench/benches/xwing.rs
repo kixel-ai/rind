@@ -1,47 +1,48 @@
-mod criterion;
+mod common;
+
 use std::hint::black_box;
 
-use criterion::{Criterion, Throughput, criterion_group, criterion_main};
+use common::{Dit, dit};
 
 // X-Wing (draft-connolly-cfrg-xwing-kem), the X25519 and ML-KEM-768 hybrid.
 // aws-lc-rs has no X-Wing. libcrux-kem follows draft 06, whose combiner is the
 // final draft's, and RustCrypto's `x-wing` the final draft; the tests in
-// `rind::kem` check all three against each other byte for byte.
+// `rind::kem` check all three against each other byte for byte, and `agree`
+// checks them again before any row is timed.
 //
 // Each row does what a protocol does with one key: keygen draws a seed and
-// yields the encapsulation key's bytes; encaps parses a received key and
+// yields the encapsulation key; encaps parses a received key and
 // encapsulates; decaps parses a received ciphertext and decapsulates with a
 // key loaded once, as each library keeps it.
 
-fn libcrux_rng() -> getrandom::SysRng {
-    getrandom::SysRng
-}
-
 fn libcrux_keypair() -> (libcrux_kem::PrivateKey, libcrux_kem::PublicKey) {
-    libcrux_kem::key_gen(libcrux_kem::Algorithm::XWingKemDraft06, &mut libcrux_rng()).unwrap()
+    libcrux_kem::key_gen(
+        libcrux_kem::Algorithm::XWingKemDraft06,
+        &mut getrandom::SysRng,
+    )
+    .unwrap()
 }
 
+/// Each library decapsulates what the others encapsulate to its key.
 fn agree() {
     use rind::kem::*;
-    use x_wing::{Decapsulate, Decapsulator, Generate, KeyExport};
+    use x_wing::{Decapsulate, Decapsulator, KeyExport};
 
-    // Each library decapsulates what the others encapsulate to its key.
     let ours = DecapsulationKey::<XWing>::generate().unwrap();
-    let rustcrypto =
-        x_wing::DecapsulationKey::from(<[u8; 32]>::try_from(ours.to_seed().as_ref()).unwrap());
+    let seed = ours.to_seed().unwrap();
+    let rustcrypto = x_wing::DecapsulationKey::from(<[u8; 32]>::try_from(seed.as_ref()).unwrap());
     assert_eq!(
         rustcrypto.encapsulation_key().to_bytes().as_slice(),
         ours.public_key().as_ref()
     );
     let (ciphertext, secret) = ours.public_key().encapsulate().unwrap();
-    let ciphertext = Ciphertext::<XWing>::new(ciphertext.as_ref()).unwrap();
-    assert_eq!(ours.decapsulate(&ciphertext).as_ref(), secret.as_ref());
     assert_eq!(
         rustcrypto
             .decapsulate(&ciphertext.as_ref().try_into().unwrap())
             .as_slice(),
         secret.as_ref()
     );
+
     let (libcrux_sk, libcrux_pk) = libcrux_keypair();
     let theirs = EncapsulationKey::<XWing>::new(&libcrux_pk.encode()).unwrap();
     let (ciphertext, secret) = theirs.encapsulate().unwrap();
@@ -52,125 +53,142 @@ fn agree() {
         ciphertext.decapsulate(&libcrux_sk).unwrap().encode(),
         secret.as_ref()
     );
-    let _ = x_wing::DecapsulationKey::generate();
 }
 
-fn xwing_keygen(c: &mut Criterion) {
+fn rind_agreed() -> Dit<()> {
     agree();
-    let mut group = c.benchmark_group("xwing-keygen");
-    group.throughput(Throughput::Elements(1));
-
-    group.bench_function("libcrux-kem", |b| {
-        b.iter(|| {
-            let (sk, pk) = libcrux_keypair();
-            black_box((sk.encode(), pk.encode()))
-        })
-    });
-
-    group.bench_function("rustcrypto", |b| {
-        use x_wing::{Decapsulator, Generate, KeyExport};
-
-        b.iter(|| {
-            let key = x_wing::DecapsulationKey::generate();
-            black_box(key.encapsulation_key().to_bytes())
-        })
-    });
-
-    group.bench_function("rind", |b| {
-        use rind::kem::*;
-
-        b.iter(|| {
-            let key = DecapsulationKey::<XWing>::generate().unwrap();
-            black_box(key.public_key().as_ref().len())
-        })
-    });
+    dit()
 }
 
-fn xwing_encaps(c: &mut Criterion) {
-    let mut group = c.benchmark_group("xwing-encaps");
-    group.throughput(Throughput::Elements(1));
+mod xwing_keygen {
+    use swole::bench;
 
-    group.bench_function("libcrux-kem", |b| {
-        let (_, pk) = libcrux_keypair();
-        let bytes = pk.encode();
+    use super::*;
 
-        b.iter(|| {
-            let pk =
-                libcrux_kem::PublicKey::decode(libcrux_kem::Algorithm::XWingKemDraft06, &bytes)
-                    .unwrap();
-            black_box(pk.encapsulate(&mut libcrux_rng()).unwrap())
-        })
-    });
-
-    group.bench_function("rustcrypto", |b| {
-        use x_wing::{Decapsulator, Encapsulate, Generate, KeyExport};
-
-        let key = x_wing::DecapsulationKey::generate();
-        let bytes = key.encapsulation_key().to_bytes();
-
-        b.iter(|| {
-            let pk = x_wing::EncapsulationKey::try_from(bytes.as_slice()).unwrap();
-            black_box(pk.encapsulate())
-        })
-    });
-
-    group.bench_function("rind", |b| {
-        use rind::kem::*;
-
-        let pk = DecapsulationKey::<XWing>::generate()
-            .unwrap()
-            .public_key()
-            .clone();
-
-        b.iter(|| {
-            let pk = EncapsulationKey::<XWing>::new(pk.as_ref()).unwrap();
-            black_box(pk.encapsulate().unwrap())
-        })
-    });
-}
-
-fn xwing_decaps(c: &mut Criterion) {
-    let mut group = c.benchmark_group("xwing-decaps");
-    group.throughput(Throughput::Elements(1));
-
-    group.bench_function("libcrux-kem", |b| {
+    #[bench]
+    fn libcrux_kem() {
         let (sk, pk) = libcrux_keypair();
-        let (_, ct) = pk.encapsulate(&mut libcrux_rng()).unwrap();
-        let bytes = ct.encode();
+        black_box((sk.encode(), pk.encode()));
+    }
 
-        b.iter(|| {
-            let ct =
-                libcrux_kem::Ct::decode(libcrux_kem::Algorithm::XWingKemDraft06, &bytes).unwrap();
-            black_box(ct.decapsulate(&sk).unwrap())
-        })
-    });
+    #[bench]
+    fn rustcrypto() {
+        use x_wing::{Decapsulator, Generate, KeyExport};
+        let key = x_wing::DecapsulationKey::generate();
+        black_box(key.encapsulation_key().to_bytes());
+    }
 
-    group.bench_function("rustcrypto", |b| {
-        use x_wing::{Decapsulate, Decapsulator, Encapsulate, Generate};
+    #[bench(setup = rind_agreed)]
+    fn rind(_dit: &Dit<()>) {
+        use rind::kem::*;
+        black_box(DecapsulationKey::<XWing>::generate().unwrap());
+    }
+}
 
+mod xwing_encaps {
+    use swole::bench;
+
+    use super::*;
+
+    fn libcrux_key() -> Vec<u8> {
+        libcrux_keypair().1.encode()
+    }
+
+    #[bench(setup = libcrux_key)]
+    fn libcrux_kem(bytes: &[u8]) {
+        let pk =
+            libcrux_kem::PublicKey::decode(libcrux_kem::Algorithm::XWingKemDraft06, bytes).unwrap();
+        black_box(pk.encapsulate(&mut getrandom::SysRng).unwrap());
+    }
+
+    fn rustcrypto_key() -> Vec<u8> {
+        use x_wing::{Decapsulator, Generate, KeyExport};
+        let key = x_wing::DecapsulationKey::generate();
+        key.encapsulation_key().to_bytes().to_vec()
+    }
+
+    #[bench(setup = rustcrypto_key)]
+    fn rustcrypto(bytes: &[u8]) {
+        use x_wing::Encapsulate;
+        let pk = x_wing::EncapsulationKey::try_from(bytes).unwrap();
+        black_box(pk.encapsulate());
+    }
+
+    fn rind_key() -> Dit<rind::kem::EncapsulationKey<rind::kem::XWing>> {
+        use rind::kem::*;
+        agree();
+        Dit::hold(
+            DecapsulationKey::<XWing>::generate()
+                .unwrap()
+                .public_key()
+                .clone(),
+        )
+    }
+
+    #[bench(setup = rind_key)]
+    fn rind(key: &Dit<rind::kem::EncapsulationKey<rind::kem::XWing>>) {
+        use rind::kem::*;
+        let key = EncapsulationKey::<XWing>::new(key.as_ref()).unwrap();
+        black_box(key.encapsulate().unwrap());
+    }
+}
+
+mod xwing_decaps {
+    use swole::bench;
+
+    use super::*;
+
+    fn libcrux_pair() -> (libcrux_kem::PrivateKey, Vec<u8>) {
+        let (sk, pk) = libcrux_keypair();
+        let (_, ct) = pk.encapsulate(&mut getrandom::SysRng).unwrap();
+        (sk, ct.encode())
+    }
+
+    #[bench(setup = libcrux_pair)]
+    fn libcrux_kem((sk, bytes): &(libcrux_kem::PrivateKey, Vec<u8>)) {
+        let ct = libcrux_kem::Ct::decode(libcrux_kem::Algorithm::XWingKemDraft06, bytes).unwrap();
+        black_box(ct.decapsulate(sk).unwrap());
+    }
+
+    fn rustcrypto_pair() -> (x_wing::DecapsulationKey, Vec<u8>) {
+        use x_wing::{Decapsulator, Encapsulate, Generate};
         let key = x_wing::DecapsulationKey::generate();
         let (ct, _) = key.encapsulation_key().encapsulate();
-        let bytes = ct.as_slice().to_vec();
+        (key, ct.as_slice().to_vec())
+    }
 
-        b.iter(|| {
-            let ct = x_wing::Ciphertext::try_from(bytes.as_slice()).unwrap();
-            black_box(key.decapsulate(&ct))
-        })
-    });
+    #[bench(setup = rustcrypto_pair)]
+    fn rustcrypto((key, bytes): &(x_wing::DecapsulationKey, Vec<u8>)) {
+        use x_wing::Decapsulate;
+        let ct = x_wing::Ciphertext::try_from(bytes.as_slice()).unwrap();
+        black_box(key.decapsulate(&ct));
+    }
 
-    group.bench_function("rind", |b| {
+    fn rind_pair() -> Dit<(
+        rind::kem::DecapsulationKey<rind::kem::XWing>,
+        rind::kem::Ciphertext<rind::kem::XWing>,
+    )> {
         use rind::kem::*;
-
+        agree();
         let key = DecapsulationKey::<XWing>::generate().unwrap();
-        let (ct, _) = key.public_key().encapsulate().unwrap();
-        let bytes = ct.as_ref().to_vec();
+        let (ciphertext, _) = key.public_key().encapsulate().unwrap();
+        Dit::hold((key, ciphertext))
+    }
 
-        b.iter(|| {
-            let ct = Ciphertext::<XWing>::new(&bytes).unwrap();
-            black_box(key.decapsulate(&ct))
-        })
-    });
+    #[bench(setup = rind_pair)]
+    fn rind(
+        pair: &Dit<(
+            rind::kem::DecapsulationKey<rind::kem::XWing>,
+            rind::kem::Ciphertext<rind::kem::XWing>,
+        )>,
+    ) {
+        use rind::kem::*;
+        let (key, ciphertext) = &**pair;
+        let ciphertext = Ciphertext::<XWing>::new(ciphertext.as_ref()).unwrap();
+        black_box(key.decapsulate(&ciphertext));
+    }
 }
 
-criterion_group!(benches, xwing_keygen, xwing_encaps, xwing_decaps);
-criterion_main!(benches);
+fn main() {
+    swole::main();
+}

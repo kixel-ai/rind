@@ -14,8 +14,10 @@ use crate::high::hash::Sha512;
 use crate::high::hmac_drbg::HmacDrbg;
 use crate::high::signature::ml_dsa::ParameterSet;
 use crate::low::Entry;
-use crate::mid::mldsa::{self, Array as _, KeyPair};
-use crate::mid::mlkem::{Array, Ciphertext, DecapKey, EncapKey, Message, Params};
+use crate::mid::mldsa::{self, KeyPair};
+use crate::mid::mlkem::{Ciphertext, DecapKey, EncapKey, FixedArray, Message, Params};
+use crate::mid::sha3::Sha3_256Context;
+use crate::mid::util::Array as _;
 
 /// An ML-KEM parameter set, [`crate::kem::MlKem512`], [`crate::kem::MlKem768`],
 /// or [`crate::kem::MlKem1024`]: the sets the ML-KEM functions below take.
@@ -23,7 +25,6 @@ use crate::mid::mlkem::{Array, Ciphertext, DecapKey, EncapKey, Message, Params};
 pub trait MlKemSet: Params {}
 
 impl<P: Params> MlKemSet for P {}
-use crate::mid::sha3::Sha3_256Context;
 
 /// One prediction-resistant generate's inputs: the entropy it reseeds with,
 /// and the additional input it reseeds with.

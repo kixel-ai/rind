@@ -37,11 +37,10 @@ const X25519_LEN: usize = 32;
 const LABEL: [u8; 6] = [0x5c, 0x2e, 0x2f, 0x2f, 0x5e, 0x5c];
 
 /// An X-Wing decapsulation key as the draft's `expandDecapsulationKey`
-/// leaves it: the seed it expands from, and the expanded keys, which
-/// decapsulation then does not derive again.
+/// leaves it, which decapsulation then does not derive again. The seed it
+/// expands from is its holder's to keep.
 #[doc(hidden)]
 pub struct DecapKey {
-    seed: [u8; SEED_LEN],
     /// `sk_X`.
     x: x25519::PrivateKey,
     /// `pk_X`, which the combiner hashes in.
@@ -51,15 +50,15 @@ pub struct DecapKey {
 }
 
 impl DecapKey {
-    /// Generate a key from the system random source: the draft's
-    /// `GenerateKeyPair`.
+    /// Generate a key from the system random source, the draft's
+    /// `GenerateKeyPair`, and the seed it came from.
     ///
     /// This fails only if random material generation fails.
-    pub(crate) fn generate() -> Result<Self, Error> {
+    pub(crate) fn generate() -> Result<(Self, [u8; SEED_LEN]), Error> {
         let _entry = low::Entry::new_secret();
         let mut seed = [0u8; SEED_LEN];
         SystemRandom.fill(&mut seed)?;
-        Ok(Self::from_seed(&seed))
+        Ok((Self::from_seed(&seed), seed))
     }
 
     /// Expand `seed`, which is the private key: the draft's
@@ -85,17 +84,7 @@ impl DecapKey {
         let x = x25519::PrivateKey::from_array(&x_seed);
         let pk_x = x.public_key().as_bytes();
 
-        Self {
-            seed: *seed,
-            x,
-            pk_x,
-            mlkem,
-        }
-    }
-
-    /// The seed this key expands from, still secret.
-    pub(crate) fn seed(&self) -> [u8; SEED_LEN] {
-        self.seed
+        Self { x, pk_x, mlkem }
     }
 
     /// Return the corresponding [`EncapKey`].

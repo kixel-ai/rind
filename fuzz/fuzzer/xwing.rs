@@ -22,7 +22,7 @@ fuzz_target!(|input: ([u8; 32], [u8; 64], edit::Edit, Vec<u8>)| {
 
     let ours = DecapsulationKey::<XWing>::from_seed(&seed).unwrap();
     let theirs = x_wing::DecapsulationKey::from(seed);
-    assert_eq!(ours.to_seed().as_ref(), seed);
+    assert_eq!(ours.to_seed().unwrap().as_ref(), seed);
     let theirs_public = theirs.encapsulation_key();
     assert_eq!(
         ours.public_key().as_ref(),

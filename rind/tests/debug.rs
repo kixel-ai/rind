@@ -130,16 +130,21 @@ fn hmac() {
 
 #[test]
 fn kem() {
-    use rind::kem::{DecapsulationKey, MlKem768};
-    let key = DecapsulationKey::<MlKem768>::generate().unwrap();
-    assert_eq!(format!("{key:?}"), "DecapsulationKey { .. }");
-    let public = key.public_key();
-    let shown = format!("{:?}", public.as_ref());
-    assert_eq!(format!("{public:?}"), format!("EncapsulationKey({shown})"));
-    let (ciphertext, secret) = public.encapsulate().unwrap();
-    let shown = format!("{:?}", ciphertext.as_ref());
-    assert_eq!(format!("{ciphertext:?}"), format!("Ciphertext({shown})"));
-    assert_eq!(format!("{secret:?}"), "SharedSecret(..)");
+    use rind::kem::{Algorithm, DecapsulationKey, MlKem768, XWing};
+    fn check<A: Algorithm>() {
+        let key = DecapsulationKey::<A>::generate().unwrap();
+        assert_eq!(format!("{key:?}"), "DecapsulationKey { .. }");
+        assert_eq!(format!("{:?}", key.to_seed().unwrap()), "Seed(..)");
+        let public = key.public_key();
+        let shown = format!("{:?}", public.as_ref());
+        assert_eq!(format!("{public:?}"), format!("EncapsulationKey({shown})"));
+        let (ciphertext, secret) = public.encapsulate().unwrap();
+        let shown = format!("{:?}", ciphertext.as_ref());
+        assert_eq!(format!("{ciphertext:?}"), format!("Ciphertext({shown})"));
+        assert_eq!(format!("{secret:?}"), "SharedSecret(..)");
+    }
+    check::<MlKem768>();
+    check::<XWing>();
 }
 
 #[test]
@@ -163,6 +168,25 @@ fn rsa() {
     assert_eq!(format!("{ciphertext:?}"), format!("Ciphertext({bytes})"));
     let plaintext = key.decrypt(ciphertext.as_ref(), b"").unwrap();
     assert_eq!(show(&plaintext), "Plaintext(..)");
+
+    use rind::rsa::{KeyPairComponents, PublicKeyComponents};
+    let private = [0xffu8];
+    let components = KeyPairComponents {
+        public_key: PublicKeyComponents {
+            n: &[1u8][..],
+            e: &[3],
+        },
+        d: &private,
+        p: &private,
+        q: &private,
+        dp: &private,
+        dq: &private,
+        qi: &private,
+    };
+    assert_eq!(
+        show(&components),
+        "KeyPairComponents { public_key: PublicKeyComponents { n: [1], e: [3] }, .. }"
+    );
 }
 
 #[test]
@@ -237,7 +261,7 @@ fn signature() {
         format!("{public:?}"),
         format!("PublicKey {{ algorithm: ML-DSA-65, bytes: {bytes} }}")
     );
-    let signature = pair.sign(b"").unwrap();
+    let signature = pair.sign(b"", b"").unwrap();
     let bytes = format!("{:?}", signature.as_ref());
     assert_eq!(format!("{signature:?}"), format!("Signature({bytes})"));
     assert_eq!(format!("{:?}", pair.to_seed().unwrap()), "Seed(..)");
@@ -315,13 +339,4 @@ fn vrf_algorithms_differ() {
     assert_eq!(ECVRF_P256_SHA256_TAI, ECVRF_P256_SHA256_TAI);
     assert_eq!(ECVRF_EDWARDS25519_SHA512_TAI, ECVRF_EDWARDS25519_SHA512_TAI);
     assert_ne!(ECVRF_EDWARDS25519_SHA512_TAI, ECVRF_P256_SHA256_TAI);
-}
-
-#[test]
-fn xwing_seed() {
-    use rind::kem::{DecapsulationKey, XWing};
-    let key = DecapsulationKey::<XWing>::generate().unwrap();
-    assert_eq!(format!("{key:?}"), "DecapsulationKey { .. }");
-    let seed = key.to_seed();
-    assert!(!format!("{seed:?}").contains(&format!("{:?}", seed.as_ref())));
 }
