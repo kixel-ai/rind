@@ -874,7 +874,7 @@ fn sign_internal<P: Params>(
         // 2017, Lemma 4.3) lets the later checks reveal their results once z
         // is accepted, but no proof covers revealing them for an attempt
         // whose z is rejected.
-        let z_packed = &mut signature.as_mut()[P::CTILDE_LEN..P::CTILDE_LEN + l * P::Z_PACKED];
+        let (_, z_packed) = signature.as_mut().split_at_mut(P::CTILDE_LEN);
         for (i, (s1, y)) in s1.iter().zip(y.iter()).enumerate() {
             #[expect(
                 clippy::arithmetic_side_effects,
@@ -901,7 +901,10 @@ fn sign_internal<P: Params>(
             low::mldsa_intt(&mut tmp.0);
             sub(w0, &tmp);
             low::mldsa_reduce(&mut w0.0);
-            if rejected(low::mldsa_chknorm(&w0.0, (P::GAMMA2 - P::BETA) as u64)) {
+            if rejected(low::mldsa_chknorm(
+                &w0.0,
+                const { P::GAMMA2 - P::BETA } as u64,
+            )) {
                 continue 'attempts;
             }
 

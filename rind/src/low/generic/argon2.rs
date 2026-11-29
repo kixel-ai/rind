@@ -226,8 +226,13 @@ impl Argon2Kernel {
 
 /// Writes G(`x`, `y`) to `out`.
 #[inline(always)]
-// aarch64 runs NEON instead, and only its tests compare against this.
-#[cfg_attr(all(rind_backend = "aarch64", not(test)), allow(dead_code))]
+#[cfg_attr(
+    all(rind_backend = "aarch64", not(test)),
+    allow(
+        dead_code,
+        reason = "aarch64 runs NEON instead, and only its tests compare against this"
+    )
+)]
 #[expect(
     clippy::arithmetic_side_effects,
     reason = "row, column < 8 and v < 16, so every word index is below 128"
@@ -269,7 +274,10 @@ pub(crate) fn argon2_compress(x: &Argon2Block, y: &Argon2Block, out: Argon2Out<'
 // RFC 9106's P, over the sixteen words of `block` that `at` maps 0 through
 // 15 to.
 #[inline(always)]
-#[cfg_attr(all(rind_backend = "aarch64", not(test)), allow(dead_code))]
+#[cfg_attr(
+    all(rind_backend = "aarch64", not(test)),
+    allow(dead_code, reason = "only argon2_compress calls this")
+)]
 #[expect(
     clippy::indexing_slicing,
     reason = "argon2_compress passes an at that maps 0..16 below 128 = words.len()"
@@ -296,7 +304,10 @@ fn permute(block: &mut Argon2Block, at: impl Fn(usize) -> usize) {
 // RFC 9106's GB: BLAKE2b's G with each addition `a + b` replaced by
 // `a + b + 2 * lo(a) * lo(b)`, and no message words.
 #[inline(always)]
-#[cfg_attr(all(rind_backend = "aarch64", not(test)), allow(dead_code))]
+#[cfg_attr(
+    all(rind_backend = "aarch64", not(test)),
+    allow(dead_code, reason = "only argon2_compress calls this")
+)]
 #[expect(
     clippy::indexing_slicing,
     reason = "permute passes a, b, c, and d below 16 = v.len()"
@@ -313,7 +324,10 @@ fn gb(v: &mut [u64; 16], a: usize, b: usize, c: usize, d: usize) {
 }
 
 #[inline(always)]
-#[cfg_attr(all(rind_backend = "aarch64", not(test)), allow(dead_code))]
+#[cfg_attr(
+    all(rind_backend = "aarch64", not(test)),
+    allow(dead_code, reason = "only argon2_compress calls this")
+)]
 fn fbla(x: u64, y: u64) -> u64 {
     // Wrapping: a 32x32-bit product cannot overflow, but a debug build's
     // overflow check would still branch on the secret operands.

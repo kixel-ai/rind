@@ -222,6 +222,10 @@ mod scalar {
     /// Half of each of four G steps: the rotations by 32 and 24, or by 16
     /// and 63.
     #[inline(always)]
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "gs is COLUMNS or DIAGONALS, whose words are all below 16"
+    )]
     pub(super) fn half(s: &mut [u64; 16], gs: &[[usize; 4]; 4], r1: u32, r2: u32) {
         for &[a, b, c, d] in gs {
             s[a] = blamka(s[a], s[b]);
@@ -249,6 +253,11 @@ macro_rules! fill {
         /// # Safety
         /// The CPU must have every feature this function enables.
         #[target_feature(enable = $features)]
+        #[expect(
+            clippy::arithmetic_side_effects,
+            clippy::indexing_slicing,
+            reason = "col, row < 8, j < 2, and k < 16, so every lane index is below 64 and every word index below 128"
+        )]
         pub(super) unsafe fn compress(
             prev: &Argon2Block,
             reference: &Argon2Block,

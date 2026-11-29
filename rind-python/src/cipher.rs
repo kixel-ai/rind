@@ -133,8 +133,14 @@ impl Kek {
         mode: KeyWrapMode,
         key: Secret<'_>,
     ) -> PyResult<Bound<'py, PyBytes>> {
-        // Both modes' wrapped length, as KW takes only a multiple of 8.
-        let len = key.len().next_multiple_of(8) + 8;
+        // Both modes' wrapped length, as KW takes only a multiple of 8;
+        // `usize::MAX` on overflow, which `bytes_with` refuses as past
+        // `isize::MAX`.
+        let len = key
+            .len()
+            .checked_next_multiple_of(8)
+            .and_then(|len| len.checked_add(8))
+            .unwrap_or(usize::MAX);
         bytes_with(py, &[], len, |out| {
             self.0.wrap_key(mode.into(), &key, out).map_err(error)
         })
@@ -148,15 +154,16 @@ impl Kek {
         mode: KeyWrapMode,
         wrapped: Bytes<'_>,
     ) -> PyResult<Bound<'py, PyBytes>> {
-        // Refused before anything is allocated for it.
+        // Refused before anything is allocated for it: the unwrapped
+        // length's least.
         let min = match mode {
-            KeyWrapMode::Kw => 24,
-            KeyWrapMode::Kwp => 16,
+            KeyWrapMode::Kw => 16,
+            KeyWrapMode::Kwp => 8,
         };
-        if wrapped.len() < min || !wrapped.len().is_multiple_of(8) {
-            return Err(error(rind::Error::DecryptFailed));
-        }
-        let len = wrapped.len() - 8;
+        let len = match wrapped.len().checked_sub(8) {
+            Some(len) if len >= min && len.is_multiple_of(8) => len,
+            _ => return Err(error(rind::Error::DecryptFailed)),
+        };
         match mode {
             KeyWrapMode::Kw => bytes_with(py, &[], len, |out| {
                 self.0
@@ -168,12 +175,11 @@ impl Kek {
             // lands in scratch first, wiped before it is freed.
             KeyWrapMode::Kwp => {
                 let mut key = Zeroizing::new(vec![0; len]);
-                let len = self
+                let unwrapped = self
                     .0
                     .unwrap_key(Mode::Kwp, &wrapped, &mut key)
-                    .map_err(error)?
-                    .len();
-                Ok(bytes(py, &key[..len]))
+                    .map_err(error)?;
+                Ok(bytes(py, unwrapped))
             }
         }
     }

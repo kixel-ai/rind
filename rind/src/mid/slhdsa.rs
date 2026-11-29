@@ -611,7 +611,8 @@ fn wots_gen_leaves<P: Params>(
 ) {
     let lanes = lanes::<P>();
     let n = P::N;
-    let mask = const { self::lanes::<P>() as u32 - 1 };
+    #[expect(clippy::arithmetic_side_effects, reason = "lanes is 4 or 8")]
+    let mask = lanes as u32 - 1;
     // The lane whose chains sign, if any.
     let signing = ((leaf_idx ^ sign_leaf) & !mask == 0).then_some((sign_leaf & mask) as usize);
     let (leaf_addrs, _) = leaf_addrs.split_at_mut(lanes);
@@ -630,14 +631,15 @@ fn wots_gen_leaves<P: Params>(
     let mut public_keys = [[0u8; MAX_LEN * MAX_N]; MAX_LANES];
     // Each chain's nodes, F taking them from one buffer to the other.
     let mut nodes = [[[0u8; MAX_N]; MAX_LANES]; 2];
-    for chain in 0..P::LEN {
-        for addr in &mut leaf_addrs[..lanes] {
-            addr.set_chain(chain as u32);
+    // `sig` is `len` chains of `n` bytes.
+    for (chain, (&step, sig_chain)) in (0u32..).zip(steps.iter().zip(sig.chunks_exact_mut(n))) {
+        for addr in leaf_addrs.iter_mut() {
+            addr.set_chain(chain);
             addr.set_hash(0);
             addr.set_type(WOTS_PRF);
         }
-        hasher.prf(&leaf_addrs[..lanes], &mut nodes[0]);
-        for addr in &mut leaf_addrs[..lanes] {
+        hasher.prf(leaf_addrs, &mut nodes[0]);
+        for addr in leaf_addrs.iter_mut() {
             addr.set_type(WOTS_HASH);
         }
 
@@ -648,7 +650,9 @@ fn wots_gen_leaves<P: Params>(
             if let Some(lane) = signing
                 && k == step
             {
-                sig[chain * n..(chain + 1) * n].copy_from_slice(&from[lane][..n]);
+                #[expect(clippy::indexing_slicing, reason = "lane = sign_leaf & mask < lanes")]
+                let node = &from[lane];
+                sig_chain.copy_from_slice(node.split_at(n).0);
             }
             if k == W - 1 {
                 break;
@@ -656,11 +660,23 @@ fn wots_gen_leaves<P: Params>(
             for addr in leaf_addrs.iter_mut() {
                 addr.set_hash(k);
             }
-            hasher.f(from, &leaf_addrs[..lanes], to);
+            hasher.f(from, leaf_addrs, to);
         }
-        let last = &nodes[(W as usize - 1) % 2];
-        for (public_key, node) in public_keys.iter_mut().zip(&last[..lanes]) {
-            public_key[chain * n..(chain + 1) * n].copy_from_slice(&node[..n]);
+        let [even, odd] = &nodes;
+        let last = if const { (W - 1).is_multiple_of(2) } {
+            even
+        } else {
+            odd
+        };
+        let chain = chain as usize;
+        for (public_key, node) in public_keys.iter_mut().zip(last).take(lanes) {
+            #[expect(
+                clippy::arithmetic_side_effects,
+                clippy::indexing_slicing,
+                reason = "chain < len, so (chain + 1) * n <= len * n <= MAX_LEN * MAX_N"
+            )]
+            let public_key = &mut public_key[chain * n..(chain + 1) * n];
+            public_key.copy_from_slice(node.split_at(n).0);
         }
     }
 
@@ -786,8 +802,13 @@ fn fors_sign<P: Params>(
     let mut roots = [0u8; MAX_K * MAX_N];
     // The leaves' secret values, which F hashes into the leaves.
     let mut sks = [[0u8; MAX_N]; MAX_LANES];
-    for (i, tree) in sig.chunks_exact_mut((P::A + 1) * n).enumerate() {
-        let idx_offset = (i as u32) << P::A;
+    // `sig` is `k` trees, and `roots` has room for `k` roots.
+    let trees = sig.chunks_exact_mut(const { (P::A + 1) * P::N });
+    for ((i, tree), (&index, root_out)) in (0u32..)
+        .zip(trees)
+        .zip(indices.iter().zip(roots.chunks_exact_mut(n)))
+    {
+        let idx_offset = i << P::A;
         let (sk, auth_path) = tree.split_at_mut(n);
 
         #[expect(
@@ -820,11 +841,11 @@ fn fors_sign<P: Params>(
                     addr.set_tree_index(tree_index);
                     addr.set_type(FORS_PRF);
                 }
-                hasher.prf(&leaf_addrs[..lanes], &mut sks);
-                for addr in &mut leaf_addrs[..lanes] {
+                hasher.prf(leaf_addrs, &mut sks);
+                for addr in leaf_addrs.iter_mut() {
                     addr.set_type(FORS_TREE);
                 }
-                hasher.f(&sks, &leaf_addrs[..lanes], leaves);
+                hasher.f(&sks, leaf_addrs, leaves);
             },
         );
         root_out.copy_from_slice(root.split_at(n).0);
@@ -1161,8 +1182,13 @@ impl<P: Params> Hasher<P> {
         addrs: &[Address],
         out: &mut [[u8; MAX_N]; MAX_LANES],
     ) {
-        let inputs: [&[u8]; MAX_LANES] = core::array::from_fn(|j| &nodes[j][..P::N]);
-        self.thash(&inputs[..addrs.len()], addrs, out);
+        let inputs = nodes.each_ref().map(|node| node.split_at(P::N).0);
+        #[expect(
+            clippy::indexing_slicing,
+            reason = "addrs holds at most lanes <= MAX_LANES"
+        )]
+        let inputs = &inputs[..addrs.len()];
+        self.thash(inputs, addrs, out);
     }
 
     /// `T_l(PK.seed, ADRS, M)`, F and H as its one- and two-block cases, of
@@ -1179,11 +1205,21 @@ impl<P: Params> Hasher<P> {
                 shake256(&[pk_seed, &addr.0, input], out[0].split_at_mut(P::N).0);
                 return;
             }
+            #[expect(
+                clippy::arithmetic_side_effects,
+                clippy::indexing_slicing,
+                reason = "inputs is not empty, and addrs holds as many, so j <= inputs.len() - 1 indexes both"
+            )]
             let parts: [[&[u8]; 3]; MAX_LANES] = core::array::from_fn(|j| {
                 let j = Ord::min(j, inputs.len() - 1);
                 [pk_seed, &addrs[j].0, inputs[j]]
             });
-            shake256_xn(&parts[..inputs.len()], out);
+            #[expect(
+                clippy::indexing_slicing,
+                reason = "inputs holds at most lanes <= MAX_LANES"
+            )]
+            let parts = &parts[..inputs.len()];
+            shake256_xn(parts, out);
             return;
         }
         // F and H fill a small buffer, which zeroing costs little against.
