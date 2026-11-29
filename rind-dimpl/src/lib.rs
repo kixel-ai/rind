@@ -22,6 +22,7 @@ use dimpl::crypto::CryptoProvider;
 mod digest;
 mod kx;
 mod sign;
+mod spki;
 mod suite;
 
 /// Returns a dimpl [`CryptoProvider`] backed by rind.
