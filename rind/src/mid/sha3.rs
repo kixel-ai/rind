@@ -262,24 +262,93 @@ impl<const R: usize> Shake8x<R> {
     }
 }
 
-/// SHAKE256 of each of `inputs`, one to four, four at once, writing the
-/// first `OUT` bytes of each, at most a block, to its item of `outputs`.
+/// SHAKE256 of each of `inputs`, one to eight, writing the first `OUT` bytes
+/// of each, at most a block, to its item of `outputs`.
 /// Items of `outputs` past the inputs stay as they were.
 /// Each input is its `P` parts in turn, and the inputs' parts agree in
 /// length, so they absorb in place, without being copied together.
 ///
 /// SLH-DSA hashes this way; unlike `Shake8x`, an input may span blocks.
 #[cfg(feature = "slh-dsa")]
-pub(crate) fn shake256_x4<const OUT: usize, const P: usize>(
+pub(crate) fn shake256_xn<const OUT: usize, const P: usize>(
     inputs: &[[&[u8]; P]],
     outputs: &mut [[u8; OUT]],
 ) {
-    const R: usize = SHAKE_256_R_BYTES;
-    const { assert!(OUT <= R) };
+    const { assert!(OUT <= SHAKE_256_R_BYTES) };
     let lanes = inputs.len();
-    assert!((1..=4).contains(&lanes) && outputs.len() >= lanes);
+    assert!((1..=8).contains(&lanes) && outputs.len() >= lanes);
     Entry::assert_held();
 
+    // Inputs under a block, of whole words, which every F, H, and PRF of
+    // SLH-DSA is, three or more at once: each lane's words go into the
+    // vectors and its digest out of them in registers, eight at once where
+    // the CPU permutes eight. A short batch repeats its last lane. Lengths
+    // are public.
+    let total: usize = inputs[0].iter().map(|part| part.len()).sum();
+    let words = inputs[0].iter().all(|part| part.len() % 8 == 0);
+    if total < SHAKE_256_R_BYTES && words && OUT <= 32 && lanes >= 3 {
+        let done = match lanes {
+            5.. => batch(inputs, outputs, crate::low::sha3_keccak8x_shake256::<P>),
+            _ => batch(inputs, outputs, crate::low::sha3_keccak4x_shake256::<P>),
+        };
+        if done {
+            return;
+        }
+    }
+    if lanes > 4 {
+        shake256_x4(&inputs[..4], &mut outputs[..4]);
+        shake256_x4(&inputs[4..], &mut outputs[4..lanes]);
+    } else {
+        shake256_x4(inputs, outputs);
+    }
+}
+
+/// A SHAKE256 kernel of `L` lanes of `P` parts, as
+/// `low::sha3_keccak4x_shake256`, which returns whether the CPU has it.
+#[cfg(feature = "slh-dsa")]
+type Kernel<const L: usize, const P: usize> =
+    fn(&[[&[u8]; P]; L], &[u64; 24], &mut [[u8; 32]; L]) -> bool;
+
+/// Runs `hash`, a kernel of `L` lanes, on `inputs`, writing the first `OUT`
+/// bytes of each digest to `outputs`, and whether the CPU has the kernel. A
+/// full batch of 32-byte outputs, which signing nearly always makes, is
+/// hashed in place; anything else through copies, a short batch repeating
+/// its last input. Reading digests a kernel just stored as vectors back in
+/// smaller pieces waits on those stores.
+#[cfg(feature = "slh-dsa")]
+#[inline(always)]
+fn batch<const L: usize, const OUT: usize, const P: usize>(
+    inputs: &[[&[u8]; P]],
+    outputs: &mut [[u8; OUT]],
+    hash: Kernel<L, P>,
+) -> bool {
+    let lanes = inputs.len();
+    if OUT == 32
+        && let Ok(full) = inputs.try_into()
+        && let Some(out) = outputs
+            .as_flattened_mut()
+            .as_chunks_mut::<32>()
+            .0
+            .first_chunk_mut::<L>()
+    {
+        return hash(full, &RC, out);
+    }
+    let full = core::array::from_fn(|j| inputs[Ord::min(j, lanes - 1)]);
+    let mut digests = [[0u8; 32]; L];
+    let done = hash(&full, &RC, &mut digests);
+    if done {
+        for (output, digest) in outputs.iter_mut().zip(&digests[..lanes]) {
+            output.copy_from_slice(&digest[..OUT]);
+        }
+    }
+    done
+}
+
+/// `shake256_xn` of one to four inputs, a state each.
+#[cfg(feature = "slh-dsa")]
+fn shake256_x4<const OUT: usize, const P: usize>(inputs: &[[&[u8]; P]], outputs: &mut [[u8; OUT]]) {
+    const R: usize = SHAKE_256_R_BYTES;
+    let lanes = inputs.len();
     // A short batch leaves stale states in the unused lanes, whose outputs
     // are never read.
     let permute = |states: &mut [[u64; 25]; 4]| match lanes {
@@ -648,19 +717,19 @@ mod tests {
 
     #[cfg(feature = "slh-dsa")]
     #[test]
-    fn shake256_x4_matches_single() {
+    fn shake256_xn_matches_single() {
         let _entry = Entry::new_secret();
-        let inputs: [[u8; 300]; 4] =
+        let inputs: [[u8; 300]; 8] =
             core::array::from_fn(|n| core::array::from_fn(|i| (i * 7 + n * 31) as u8));
         for len in [0, 1, 135, 136, 137, 271, 272, 300] {
-            for lanes in 1..=4 {
+            for lanes in 1..=8 {
                 // Split unevenly, so parts straddle lanes and blocks.
                 let inputs: Vec<[&[u8]; 3]> = inputs[..lanes]
                     .iter()
                     .map(|i| [&i[..len / 3], &i[len / 3..len / 2], &i[len / 2..len]])
                     .collect();
-                let mut outputs = [[0xA5u8; 40]; 4];
-                shake256_x4(&inputs, &mut outputs);
+                let mut outputs = [[0xA5u8; 40]; 8];
+                shake256_xn(&inputs, &mut outputs);
                 assert!(outputs[lanes..].iter().all(|o| *o == [0xA5; 40]));
                 for (input, output) in inputs.iter().zip(&outputs) {
                     let mut sponge = Shake256Sponge::new();
@@ -673,6 +742,59 @@ mod tests {
                 }
             }
         }
+    }
+
+    // The one-block path for lanes of at most 32 output bytes, against the
+    // one-state sponge, at the part sizes SLH-DSA hashes and at the edges of
+    // one block. Three or four lanes go through the registers on a CPU with
+    // AVX2; five to eight do only with AVX-512 VL, eight at once, and
+    // otherwise take two four-way sponges.
+    #[cfg(feature = "slh-dsa")]
+    #[test]
+    fn shake256_xn_one_block_matches_single() {
+        fn check<const OUT: usize>(inputs: &[[u8; 400]; 8]) {
+            let _entry = Entry::new_secret();
+            for parts in [
+                [16, 32, 16],
+                [16, 32, 32],
+                [24, 32, 48],
+                [32, 32, 64],
+                [0, 0, 0],
+                [1, 1, 1],
+                [40, 40, 54],
+                [45, 45, 45],
+            ] {
+                for lanes in 1..=8 {
+                    let inputs: Vec<[&[u8]; 3]> = inputs[..lanes]
+                        .iter()
+                        .map(|i| {
+                            let (a, b) = (parts[0], parts[0] + parts[1]);
+                            [&i[..a], &i[a..b], &i[b..b + parts[2]]]
+                        })
+                        .collect();
+                    let mut outputs = [[0xa5u8; OUT]; 8];
+                    shake256_xn(&inputs, &mut outputs);
+                    assert!(
+                        outputs[lanes..].iter().all(|o| *o == [0xa5; OUT]),
+                        "{parts:?}, {lanes} lanes"
+                    );
+                    for (input, output) in inputs.iter().zip(&outputs) {
+                        let mut sponge = Shake256Sponge::new();
+                        for part in input {
+                            sponge.absorb(part);
+                        }
+                        let mut single = [0u8; OUT];
+                        Shake::new(&sponge).read(&mut single);
+                        assert_eq!(*output, single, "{parts:?}, {lanes} lanes, {OUT} bytes");
+                    }
+                }
+            }
+        }
+        let inputs: [[u8; 400]; 8] =
+            core::array::from_fn(|n| core::array::from_fn(|i| (i * 11 + n * 37 + 5) as u8));
+        check::<16>(&inputs);
+        check::<24>(&inputs);
+        check::<32>(&inputs);
     }
 
     const SEED: &[u8; 32] = b"Damn right its better than yours";

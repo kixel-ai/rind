@@ -7,8 +7,9 @@
 //! `wots.c`, and `merkle.c`, with the multi-lane tree hashing of its AVX2
 //! builds (`treehashx4` and `treehashx8`, generalised over the lane count).
 //!
-//! SHAKE runs four Keccak-f permutations at once, as rind's four-way
-//! Keccak-f does with AVX2 or two two-way SHA-3 calls on aarch64, and the
+//! SHAKE hashes four lanes at once, or eight on x86_64 with AVX-512, whose
+//! one-block hashes run XKCP's four-way Keccak-f with AVX2 and rind's
+//! eight-way one with AVX-512 (see `mid::sha3::shake256_xn`), and the
 //! SHA-2 sets run eight SHA-256 hashes at once, which AVX2 does without the
 //! SHA extensions.
 //!
@@ -31,7 +32,7 @@ use crate::error::KeyFormatError;
 use crate::low::{self, Entry, UpdateBlocks};
 use crate::mid::rng::{RandomSource, SystemRandom};
 use crate::mid::sha2::{Sha256Context, Sha256State, Sha512Context, Sha512State};
-use crate::mid::sha3::{Shake256Sponge, shake256_x4};
+use crate::mid::sha3::{Shake256Sponge, shake256_xn};
 use crate::mid::util::Array;
 
 /// The largest `n`, the hash output length.
@@ -44,7 +45,7 @@ const MAX_A: usize = 14;
 const MAX_K: usize = 35;
 /// The largest message digest length `m`.
 const MAX_M: usize = 49;
-/// The hashes run at once: four SHAKE, or eight SHA-256.
+/// The most hashes run at once: eight SHAKE with AVX-512 or eight SHA-256.
 const MAX_LANES: usize = 8;
 /// The Winternitz parameter `w`, for `lg_w = 4`.
 const W: u32 = 16;
@@ -186,9 +187,14 @@ const fn digest_len<P: Params>() -> usize {
     (P::K * P::A).div_ceil(8) + (P::H - P::HP).div_ceil(8) + P::HP.div_ceil(8)
 }
 
-/// The hashes a parameter set runs at once.
-const fn lanes<P: Params>() -> usize {
-    if P::SHAKE { 4 } else { 8 }
+/// The hashes a parameter set runs at once: SHAKE four, or eight where the
+/// CPU's Keccak-f takes eight states, and SHA-256 eight.
+fn lanes<P: Params>() -> usize {
+    if P::SHAKE && !low::sha3_keccak8x_available() {
+        4
+    } else {
+        8
+    }
 }
 
 /// A key pair: FIPS 205's private key encoding, whose second half is the
@@ -594,24 +600,27 @@ fn wots_gen_leaves<P: Params>(
     }
 
     let mut public_keys = [[0u8; MAX_LEN * MAX_N]; MAX_LANES];
+    // Each chain's nodes, F taking them from one buffer to the other.
+    let mut nodes = [[[0u8; MAX_N]; MAX_LANES]; 2];
     for chain in 0..P::LEN {
         for addr in &mut leaf_addrs[..lanes] {
             addr.set_chain(chain as u32);
             addr.set_hash(0);
             addr.set_type(WOTS_PRF);
         }
-        let mut nodes = [[0u8; MAX_N]; MAX_LANES];
-        hasher.prf(&leaf_addrs[..lanes], &mut nodes);
+        hasher.prf(&leaf_addrs[..lanes], &mut nodes[0]);
         for addr in &mut leaf_addrs[..lanes] {
             addr.set_type(WOTS_HASH);
         }
 
         let step = u32::from(steps[chain]);
         for k in 0..W {
+            let [even, odd] = &mut nodes;
+            let (from, to) = if k % 2 == 0 { (even, odd) } else { (odd, even) };
             if let Some(lane) = signing
                 && k == step
             {
-                sig[chain * n..(chain + 1) * n].copy_from_slice(&nodes[lane][..n]);
+                sig[chain * n..(chain + 1) * n].copy_from_slice(&from[lane][..n]);
             }
             if k == W - 1 {
                 break;
@@ -619,9 +628,10 @@ fn wots_gen_leaves<P: Params>(
             for addr in &mut leaf_addrs[..lanes] {
                 addr.set_hash(k);
             }
-            hasher.f_in_place(&mut nodes, &leaf_addrs[..lanes]);
+            hasher.f(from, &leaf_addrs[..lanes], to);
         }
-        for (public_key, node) in public_keys.iter_mut().zip(&nodes[..lanes]) {
+        let last = &nodes[(W as usize - 1) % 2];
+        for (public_key, node) in public_keys.iter_mut().zip(&last[..lanes]) {
             public_key[chain * n..(chain + 1) * n].copy_from_slice(&node[..n]);
         }
     }
@@ -662,16 +672,23 @@ fn wots_pk_from_sig<P: Params>(
     }
 
     let mut addrs = [*addr; MAX_LANES];
+    // The chains' nodes, F taking them from one buffer to the other.
+    let mut nodes = [[[0u8; MAX_N]; MAX_LANES]; 2];
     for group in order[..P::LEN].chunks(lanes) {
-        let mut nodes = [[0u8; MAX_N]; MAX_LANES];
         for (j, &chain) in group.iter().enumerate() {
             addrs[j].set_chain(chain as u32);
-            nodes[j][..n].copy_from_slice(&pk[chain * n..(chain + 1) * n]);
+            nodes[0][j][..n].copy_from_slice(&pk[chain * n..(chain + 1) * n]);
         }
         let mut active = group.len();
         for k in 0..W {
+            let [even, odd] = &mut nodes;
+            let (from, to) = if k % 2 == 0 { (even, odd) } else { (odd, even) };
+            // A chain done leaves its node here, which the next hash's
+            // buffer does not hold.
             while active > 0 && k == u32::from(steps[group[active - 1]]) {
                 active -= 1;
+                let chain = group[active];
+                pk[chain * n..(chain + 1) * n].copy_from_slice(&from[active][..n]);
             }
             if active == 0 {
                 break;
@@ -679,10 +696,7 @@ fn wots_pk_from_sig<P: Params>(
             for (addr, &chain) in addrs.iter_mut().zip(&group[..active]) {
                 addr.set_hash(k + u32::from(start[chain]));
             }
-            hasher.f_in_place(&mut nodes, &addrs[..active]);
-        }
-        for (node, &chain) in nodes.iter().zip(group) {
-            pk[chain * n..(chain + 1) * n].copy_from_slice(&node[..n]);
+            hasher.f(from, &addrs[..active], to);
         }
     }
 }
@@ -723,6 +737,8 @@ fn fors_sign<P: Params>(
 
     let indices = fors_indices::<P>(md);
     let mut roots = [0u8; MAX_K * MAX_N];
+    // The leaves' secret values, which F hashes into the leaves.
+    let mut sks = [[0u8; MAX_N]; MAX_LANES];
     for (i, tree) in sig.chunks_exact_mut((P::A + 1) * n).enumerate() {
         let idx_offset = (i as u32) << P::A;
         let (sk, auth_path) = tree.split_at_mut(n);
@@ -747,11 +763,11 @@ fn fors_sign<P: Params>(
                     addr.set_tree_index(addr_idx + j as u32);
                     addr.set_type(FORS_PRF);
                 }
-                hasher.prf(&leaf_addrs[..lanes], leaves);
+                hasher.prf(&leaf_addrs[..lanes], &mut sks);
                 for addr in &mut leaf_addrs[..lanes] {
                     addr.set_type(FORS_TREE);
                 }
-                hasher.f_in_place(leaves, &leaf_addrs[..lanes]);
+                hasher.f(&sks, &leaf_addrs[..lanes], leaves);
             },
         );
         roots[i * n..(i + 1) * n].copy_from_slice(&root[..n]);
@@ -866,7 +882,9 @@ fn treehash<P: Params>(
         loop {
             if h >= tree_height - lane_bits {
                 if h == tree_height {
-                    *root = current[lanes as usize - 1];
+                    // Only `n` bytes: the batched SHAKE hashes fill all 32,
+                    // and the root is declassified.
+                    root[..n].copy_from_slice(&current[lanes as usize - 1][..n]);
                     return;
                 }
                 prev_left_adj = left_adj;
@@ -1054,16 +1072,22 @@ impl<P: Params> Hasher<P> {
         self.thash(&inputs[..addrs.len()], addrs, out);
     }
 
-    /// F of each of `nodes`' first `addrs.len()` lanes, in place.
-    fn f_in_place(&self, nodes: &mut [[u8; MAX_N]; MAX_LANES], addrs: &[Address]) {
-        let copy = *nodes;
-        let inputs: [&[u8]; MAX_LANES] = core::array::from_fn(|j| &copy[j][..P::N]);
-        self.thash(&inputs[..addrs.len()], addrs, nodes);
+    /// F of each of `nodes`' first `addrs.len()` lanes, into `out`. Callers
+    /// alternate two buffers rather than hash in place, whose copy of the
+    /// nodes costs a `memcpy` call per hash.
+    fn f(
+        &self,
+        nodes: &[[u8; MAX_N]; MAX_LANES],
+        addrs: &[Address],
+        out: &mut [[u8; MAX_N]; MAX_LANES],
+    ) {
+        let inputs: [&[u8]; MAX_LANES] = core::array::from_fn(|j| &nodes[j][..P::N]);
+        self.thash(&inputs[..addrs.len()], addrs, out);
     }
 
     /// `T_l(PK.seed, ADRS, M)`, F and H as its one- and two-block cases, of
     /// each of `inputs`, of equal length, under its item of `addrs`, writing
-    /// `n` bytes to its item of `out`.
+    /// `n` bytes to the start of its item of `out`, whose rest it may change.
     fn thash(&self, inputs: &[&[u8]], addrs: &[Address], out: &mut [[u8; MAX_N]; MAX_LANES]) {
         debug_assert!(inputs.len() <= lanes::<P>() && addrs.len() >= inputs.len());
         if P::SHAKE {
@@ -1075,15 +1099,11 @@ impl<P: Params> Hasher<P> {
                 shake256(&[pk_seed, &addrs[0].0, input], &mut out[0][..P::N]);
                 return;
             }
-            let parts: [[&[u8]; 3]; 4] = core::array::from_fn(|j| {
+            let parts: [[&[u8]; 3]; MAX_LANES] = core::array::from_fn(|j| {
                 let j = Ord::min(j, inputs.len() - 1);
                 [pk_seed, &addrs[j].0, inputs[j]]
             });
-            let mut digests = [[0u8; MAX_N]; 4];
-            shake256_x4(&parts[..inputs.len()], &mut digests);
-            for (out, digest) in out.iter_mut().zip(&digests[..inputs.len()]) {
-                out[..P::N].copy_from_slice(&digest[..P::N]);
-            }
+            shake256_xn(&parts[..inputs.len()], out);
             return;
         }
         // F and H fill a small buffer, which zeroing costs little against.
@@ -1129,6 +1149,17 @@ impl<P: Params> Hasher<P> {
 mod tests {
     use super::*;
     use crate::test::{Acvp, CTGRIND_DEBUG, acvp};
+
+    // SHA-256 sets always hash eight at once and SHAKE sets four, or eight
+    // where the CPU's Keccak-f takes eight states.
+    #[test]
+    fn lanes_follow_the_cpu() {
+        assert_eq!(lanes::<SlhDsaSha2_128f>(), 8);
+        assert_eq!(lanes::<SlhDsaSha2_256s>(), 8);
+        let shake = if low::sha3_keccak8x_available() { 8 } else { 4 };
+        assert_eq!(lanes::<SlhDsaShake128f>(), shake);
+        assert_eq!(lanes::<SlhDsaShake256s>(), shake);
+    }
 
     /// Runs `$f::<P>($args)` for the parameter set ACVP names `$set`.
     macro_rules! by_set {
