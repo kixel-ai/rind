@@ -44,7 +44,7 @@ If taken, #191's changes land as it carries them, except that the new Poly1305 i
 - Gates at #191's head `f0dd735a`: `CI_STRICT=1 quest gate sh/dispatch.sh ci` every module passed, `cross` (728 s) and `vartime` (221 s) included; 7 tests in `poly1305_32` and 12 on the portable backend passed; fmt, clippy on the host and `--cfg rind_portable`, `admin/mutants --pins`, `admin/scan-license`, and `quest check` pass.
 - Proof, for the ✓ that the portable ChaCha20-Poly1305 loses: a Lean proof of `poly1305_32` against RFC 8439, by Aeneas as [the portable ChaCha20-Poly1305 proof quest](/quest/m5/verified/chacha20-poly1305-portable.md) plans for the other scalar Poly1305, with HACL* the differential reference, and the badge waits on the whole seal and open paths being proven end to end, as that quest requires. That quest now plans this one's proof beside Graviola's 64-bit one.
 
-Not run for #191: the esp toolchain `xtensa-esp32s3-espidf` check at the final head, and any board run after the restack. `libcrux-poly1305` and `libcrux-hacl-rs` stay dependencies: HACL*'s Poly1305 keeps running on 64-bit portable targets, armv7 without NEON, and each class that has not passed its gate.
+Not run for #191: the esp toolchain `xtensa-esp32s3-espidf` check at the final head, and any board run after the restack. `libcrux-poly1305` and `libcrux-hacl-rs` stay dependencies: HACL*'s Poly1305 keeps running on armv7 without NEON and on each 32-bit class that has not passed its gate, while 64-bit portable targets keep `generic::poly1305`'s 64-bit limbs (`rind/src/low/portable/poly1305.rs`).
 
 ## Waiting
 
