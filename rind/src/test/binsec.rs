@@ -25,28 +25,36 @@ fn secret<const N: usize>(fill: u8) -> [u8; N] {
 // software AES, `malloc`, or a hash's buffering.
 const MESSAGE: usize = 75;
 
-// Not on aarch64, where BINSEC cannot finish the NEON GHASH that runs
-// without PMULL in a scheduled run's time.
-#[cfg(not(rind_backend = "aarch64"))]
-#[test]
-#[ignore = "admin/ct-binsec runs it under BINSEC"]
-fn ct_binsec_aes_gcm() {
-    use crate::aead::*;
+// One region per key size, so that aarch64's NEON GHASH, which runs without
+// PMULL, and its vpaes, each explore in a scheduled run's time.
+macro_rules! aes_gcm {
+    ($($name:ident => $algorithm:ident,)*) => {$(
+        #[test]
+        #[ignore = "admin/ct-binsec runs it under BINSEC"]
+        fn $name() {
+            use crate::aead::*;
 
-    checked(|| {
-        for algorithm in [&AES_128_GCM, &AES_192_GCM, &AES_256_GCM] {
-            let key = Key::new(algorithm, &secret::<32>(1)[..algorithm.key_len()]).unwrap();
-            let nonce = || Nonce::assume_unique_for_key([2; 12]);
-            let mut msg = secret::<MESSAGE>(3);
-            let tag = key
-                .seal_in_place_separate_tag(nonce(), &[4; 21], &mut msg)
-                .unwrap();
-            black_box(
-                key.open_in_place_separate_tag(nonce(), &[4; 21], tag, &mut msg)
-                    .is_ok(),
-            );
+            checked(|| {
+                let algorithm = &$algorithm;
+                let key = Key::new(algorithm, &secret::<32>(1)[..algorithm.key_len()]).unwrap();
+                let nonce = || Nonce::assume_unique_for_key([2; 12]);
+                let mut msg = secret::<MESSAGE>(3);
+                let tag = key
+                    .seal_in_place_separate_tag(nonce(), &[4; 21], &mut msg)
+                    .unwrap();
+                black_box(
+                    key.open_in_place_separate_tag(nonce(), &[4; 21], tag, &mut msg)
+                        .is_ok(),
+                );
+            });
         }
-    });
+    )*};
+}
+
+aes_gcm! {
+    ct_binsec_aes_gcm_128 => AES_128_GCM,
+    ct_binsec_aes_gcm_192 => AES_192_GCM,
+    ct_binsec_aes_gcm_256 => AES_256_GCM,
 }
 
 #[test]
@@ -479,29 +487,35 @@ fn ct_binsec_rsa2048_oaep() {
     });
 }
 
-// Not on aarch64, where BINSEC cannot finish it in a scheduled run's time.
-#[cfg(all(feature = "ml-dsa", not(rind_backend = "aarch64")))]
-#[test]
-#[ignore = "admin/ct-binsec runs it under BINSEC"]
-fn ct_binsec_mldsa() {
-    use crate::ml_dsa::*;
+// One region per parameter set, so that each signs in a scheduled run's
+// time.
+#[cfg(feature = "ml-dsa")]
+macro_rules! mldsa {
+    ($($name:ident => $set:ident,)*) => {$(
+        #[test]
+        #[ignore = "admin/ct-binsec runs it under BINSEC"]
+        fn $name() {
+            use crate::ml_dsa::*;
 
-    fn sign<P: ParameterSet>() {
-        let key = KeyPair::<P>::from_seed(&secret::<32>(1)).unwrap();
-        black_box(key.sign(&[], &[2; 40]).is_ok());
-    }
+            checked(|| {
+                let key = KeyPair::<$set>::from_seed(&secret::<32>(1)).unwrap();
+                black_box(key.sign(&[], &[2; 40]).is_ok());
+            });
+        }
+    )*};
+}
 
-    checked(|| {
-        sign::<MlDsa44>();
-        sign::<MlDsa65>();
-        sign::<MlDsa87>();
-    });
+#[cfg(feature = "ml-dsa")]
+mldsa! {
+    ct_binsec_mldsa_44 => MlDsa44,
+    ct_binsec_mldsa_65 => MlDsa65,
+    ct_binsec_mldsa_87 => MlDsa87,
 }
 
 // Both ends of HPKE's base mode on X25519 and P-256: encapsulation,
 // decapsulation, the key schedule, a message each way, and an export. It
 // seals with ChaCha20-Poly1305, since BINSEC cannot finish aarch64's AES-GCM
-// (see `ct_binsec_aes_gcm`), and HPKE runs the same code around either AEAD.
+// (see `aes_gcm`), and HPKE runs the same code around either AEAD.
 #[test]
 #[ignore = "admin/ct-binsec runs it under BINSEC"]
 fn ct_binsec_hpke() {
