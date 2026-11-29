@@ -170,6 +170,11 @@ impl Param {
     /// It keeps `value`'s length, rather than stripping its leading zeros as
     /// `OSSL_PARAM_set_BN` does, so that a private key's length is not a
     /// secret-dependent size the caller reads.
+    #[expect(
+        clippy::arithmetic_side_effects,
+        clippy::indexing_slicing,
+        reason = "k < size, and at = value.len() - 1 - k only when that does not underflow"
+    )]
     pub(crate) fn set_unsigned_be(&mut self, value: &[u8]) -> bool {
         if self.data_type != UNSIGNED_INTEGER {
             self.return_size = 0;

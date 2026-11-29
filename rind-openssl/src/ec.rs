@@ -153,6 +153,10 @@ impl Curve {
 
     /// The longest DER signature, which `max-size` reports as OpenSSL's
     /// `ECDSA_size` does.
+    #[expect(
+        clippy::arithmetic_side_effects,
+        reason = "scalar_len is at most P-521's 66 bytes"
+    )]
     pub(crate) fn max_signature_len(self) -> usize {
         // A `SEQUENCE` of two `INTEGER`s, each with a sign byte.
         let content = 2 * (2 + self.scalar_len() + 1);
@@ -322,10 +326,18 @@ impl Public {
             len: parsed.as_ref().len(),
             verifier: ManuallyDrop::new(OnceLock::new()),
         };
+        #[expect(
+            clippy::indexing_slicing,
+            reason = "a parsed point is at most P-521's uncompressed MAX_LEN bytes"
+        )]
         public.point[..public.len].copy_from_slice(parsed.as_ref());
         Ok(public)
     }
 
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "new sets len to a parsed point's, at most MAX_LEN"
+    )]
     fn point(&self) -> &[u8] {
         &self.point[..self.len]
     }
@@ -348,9 +360,11 @@ impl Drop for Public {
     }
 }
 
-/// What a key holds. A key is made once and shared, so the size difference
-/// between its variants costs nothing worth a box.
-#[allow(clippy::large_enum_variant)]
+/// What a key holds.
+#[allow(
+    clippy::large_enum_variant,
+    reason = "a key is made once and shared, so the size difference between its variants costs nothing worth a box"
+)]
 pub(crate) enum Material {
     Public(Public),
     Private(Private),
@@ -867,6 +881,7 @@ fn load(
                 let len = curve.scalar_len();
                 let mut scalar = Zeroizing::new(vec![0u8; len]);
                 if value.len() >= len {
+                    #[expect(clippy::arithmetic_side_effects, reason = "value.len() >= len")]
                     let (excess, tail) = value.split_at(value.len() - len);
                     // Whether any excess byte is set: folded into one byte
                     // behind an optimization barrier, which a compiler cannot
@@ -880,6 +895,11 @@ fn load(
                     }
                     scalar.copy_from_slice(tail);
                 } else {
+                    #[expect(
+                        clippy::arithmetic_side_effects,
+                        clippy::indexing_slicing,
+                        reason = "value.len() < len = scalar.len()"
+                    )]
                     scalar[len - value.len()..].copy_from_slice(&value);
                 }
                 Ok(scalar)
