@@ -6,7 +6,7 @@ A caller whose interface hands it the random source, such as the KEM traits' `en
 
 ## Plan
 
-`rind::kem` draws ML-KEM's 32-byte message from the system source with no way to supply it. An adapter that ignored the caller's RNG would silently drop the randomness the caller chose, so [rind implements RustCrypto's traits](/quest/m2/rustcrypto/traits.md) cannot honestly implement `kem` 0.3's `Encapsulate`, and a known-answer replay through the public API is impossible. [kixel-ai/rind#896](https://github.com/kixel-ai/rind/pull/896) holds that quest's claim and lists the KEM traits; this quest does not touch its adapters.
+`rind::kem` draws ML-KEM's 32-byte message from the system source with no way to supply it. An adapter that ignored the caller's RNG would silently drop the randomness the caller chose, so [rind-kem](/quest/m2/rustcrypto/traits.md) cannot honestly implement `kem` 0.3's `Encapsulate`, and a known-answer replay through the public API is impossible. That quest's adapter waits on this one; this quest does not touch it.
 
 [steelhead99x/rind#162](https://github.com/steelhead99x/rind/pull/162) (`claude/kem-supplied-message`, a fork PR) carries the work. Its measured and tested results: Wycheproof's and ACVP's ML-KEM encapsulation vectors pass through the public type for all three sets; aws-lc-rs decapsulates what a supplied message encapsulates; a dropped `Message` is zero in every byte (`rind/tests/zeroing.rs`); `admin/ctgrind unit --release -- high::kem` runs 18 tests with 0 errors under valgrind; `admin/mutants --in-diff` found one missed mutant (`Debug for Message`), killed by a test added afterwards; and its strict gate (`CI_STRICT=1`) passed. A review by a model other than the writer scored it 9.5/10 with no High or Medium finding.
 
@@ -33,4 +33,4 @@ Work to land, as its own quest PR: #162's `Message` with its tests: the vectors 
 
 ## Related
 
-- [rind implements RustCrypto's traits](/quest/m2/rustcrypto/traits.md) - the consumer, `rind-kem`'s `Encapsulate::encapsulate_with_rng`
+- [rind-kem implements RustCrypto's KEM traits](/quest/m2/rustcrypto/traits.md) - the consumer, `rind-kem`'s `Encapsulate::encapsulate_with_rng`
