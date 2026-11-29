@@ -22,8 +22,8 @@ on:
   # file and runs without approval. A head no run reached, such as one pushed
   # with a `GITHUB_TOKEN`, which starts none, gets the contexts from any edit
   # to its PR's title or body.
-  pull_request_target:
-    branches: [main, scratch/queue-probe-base]
+  pull_request:
+    branches: [scratch/queue-probe-base]
     # `edited` covers a PR retargeted to main, which needs the contexts too,
     # and a title or body edit, whose run would otherwise hide them.
     types: [opened, synchronize, reopened, edited]
@@ -46,7 +46,7 @@ jobs:
   # so the build call below skips and reports neither context.
   guard:
     name: Queue guard
-    if: github.event_name == 'pull_request_target'
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
