@@ -248,10 +248,17 @@ fn rewrap(spki: &[u8], key: &[u8]) -> Vec<u8> {
 fn nist_share_forms_match_aws_lc_and_rustcrypto() {
     use p256::pkcs8::EncodePublicKey;
 
-    type Agree = Box<dyn Fn(&[u8]) -> Vec<u8>>;
+    /// A curve, the peer's uncompressed point and `SubjectPublicKeyInfo`,
+    /// and its ECDH with rind-dimpl's public key.
+    type Peer = (
+        NamedGroup,
+        Box<[u8]>,
+        Vec<u8>,
+        Box<dyn Fn(&[u8]) -> Vec<u8>>,
+    );
     let p256_key = p256::SecretKey::from_slice(&[7; 32]).unwrap();
     let p384_key = p384::SecretKey::from_slice(&[7; 48]).unwrap();
-    let peers: [(NamedGroup, Box<[u8]>, Vec<u8>, Agree); 2] = [
+    let peers: [Peer; 2] = [
         (
             NamedGroup::Secp256r1,
             p256_key.public_key().to_sec1_bytes(),
@@ -388,7 +395,7 @@ fn spki_shares_match_aws_lc() {
             let (ours, secret) = agree(group, share).expect("rind-dimpl takes the share");
             let theirs = agreement::agree(
                 private,
-                UnparsedPublicKey::new(*algorithm, &ours),
+                UnparsedPublicKey::new(algorithm, &ours),
                 (),
                 |secret| Ok(secret.to_vec()),
             );
