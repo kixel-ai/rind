@@ -11,7 +11,7 @@ Decided 2026-11-28 (maintainer, `/quest-plan`): ✅ group password-based protoco
 - **SPAKE2+ (`rind/src/high/spake2plus.rs`)**:
   - Translate `high/spake2plus.rs` via Aeneas and prove `ProverSecrets`, `VerifierRecord`, transcript hashing (`TT`), `M`/`N` blinding point checks, key schedule (`Ka`/`Ke`/`KcA`/`KcB`), and mutual confirmation against RFC 9383 (P-256) and Matter PASE.
 - **Argon2id and BLAKE2b (`rind/src/mid/blake2b.rs`, `rind/src/mid/argon2.rs`, `rind/src/high/argon2.rs`)**:
-  - Translate BLAKE2b and Argon2id via Aeneas to Lean and prove `H_0`, `H'`, `G` / `BlaMka` (including SIMD BlaMka intrinsics models paired with `/quest/m4/protocols/argon2-simd.md`), segment indexing (noting Argon2id's RFC-permitted data-dependent addressing after pass 0 slice 1 is declassified for CT checks), and final block extraction against RFC 9106.
+  - Translate BLAKE2b and Argon2id via Aeneas to Lean and prove `H_0`, `H'`, `G` / `BlaMka` (including models of the AVX-512F, AVX2, SSSE3, and NEON BlaMka intrinsics `low::x86_64::argon2*` and `low::aarch64::argon2` run), segment indexing (noting Argon2id's RFC-permitted data-dependent addressing after pass 0 slice 1 is declassified for CT checks), and final block extraction against RFC 9106.
 - **OPAQUE (`rind/src/high/opaque.rs` and `high/opaque/`)**:
   - Translate `high/opaque/` via Aeneas and prove client and server registration, envelope creation/recovery, `3DH` AKE (`KE1`, `KE2`, `KE3`), fake-record handling for unregistered accounts, and session-key derivation against RFC 9807 over `/quest/m4/verified/protocols-vrf-oprf-frost.md`'s OPRF proof and the Argon2id/HKDF/HMAC/P-256/`ristretto255` proofs.
 - Pin top-level theorems in `proofs/Rind/{X86_64,Aarch64}/Axioms.lean`, document all three in `proofs/README.md`, and add `benchmarks/verified.toml` entries for the existing SPAKE2+ and Argon2id `admin/bench-report` `OPERATIONS` rows (only adding OPAQUE `verified.toml` entries if OPAQUE benchmarks and `OPERATIONS` rows are registered first).
@@ -20,7 +20,3 @@ Decided 2026-11-28 (maintainer, `/quest-plan`): ✅ group password-based protoco
 
 - [ristretto255 and hash-to-curve are proven](/quest/m4/verified/ristretto255-and-hash-to-curve.md) - proves `ristretto255` and hash-to-curve used by OPAQUE
 - [ECVRF, OPRF/VOPRF, and FROST are proven](/quest/m4/verified/protocols-vrf-oprf-frost.md) - proves the OPRF building block OPAQUE composes over
-
-## Related
-
-- [Argon2id uses SIMD on every hot tier](/quest/m4/protocols/argon2-simd.md) - adds NEON, AVX-512, and SSSE3 BlaMka paths proved alongside Argon2id
