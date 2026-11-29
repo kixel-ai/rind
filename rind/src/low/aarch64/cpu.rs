@@ -4,17 +4,11 @@
 use core::sync::atomic::{AtomicU8, Ordering};
 
 pub(crate) fn enter_cpu_state() -> u32 {
-    #[cfg(target_vendor = "apple")]
-    return dit::maybe_enable();
-    #[cfg(not(target_vendor = "apple"))]
-    0
+    dit::maybe_enable()
 }
 
 pub(crate) fn leave_cpu_state(old: u32) {
-    #[cfg(target_vendor = "apple")]
     dit::maybe_disable(old);
-    #[cfg(not(target_vendor = "apple"))]
-    let _ = old;
 }
 
 /// Effectively memset(ptr, 0, len), but not visible to optimiser
@@ -128,7 +122,7 @@ pub(crate) struct HaveCryptoExt(());
 impl HaveCryptoExt {
     /// Detects the extension once, then answers from the cached result.
     pub(crate) fn check() -> Option<Self> {
-        (features() & CRYPTO_EXT != 0).then_some(Self(()))
+        has(CRYPTO_EXT).then_some(Self(()))
     }
 }
 
@@ -140,7 +134,20 @@ pub(crate) struct HaveSha3(());
 
 impl HaveSha3 {
     pub(crate) fn check() -> Option<Self> {
-        (features() & SHA3 != 0).then_some(Self(()))
+        has(SHA3).then_some(Self(()))
+    }
+
+    /// The token where Keccak-f runs on the SHA3 instructions: only on Apple
+    /// targets, whose cores run them on every SIMD unit. Other cores, such as
+    /// Neoverse N2, run them on fewer, so scalar Keccak-f measured twice as
+    /// fast there; mlkem-native and verified-garbage choose the same way, by
+    /// target, so Linux on Apple's cores runs scalar code too.
+    pub(crate) fn check_keccak() -> Option<Self> {
+        if cfg!(target_vendor = "apple") {
+            Self::check()
+        } else {
+            None
+        }
     }
 }
 
@@ -152,18 +159,45 @@ pub(crate) struct HaveSve2(());
 
 impl HaveSve2 {
     pub(crate) fn check() -> Option<Self> {
-        (features() & SVE2 != 0).then_some(Self(()))
+        has(SVE2).then_some(Self(()))
     }
 }
 
 const CRYPTO_EXT: u8 = 1 << 1;
 const SHA3: u8 = 1 << 2;
-#[cfg(target_vendor = "apple")]
 const DIT: u8 = 1 << 3;
 #[cfg(target_vendor = "apple")]
 const SB: u8 = 1 << 4;
 const SVE2: u8 = 1 << 5;
 const DETECTED: u8 = 1 << 7;
+
+/// Those the target enables at compile time, which every CPU that runs the
+/// binary has. Rust's `aes` covers PMULL, and its `sha2` SHA-1.
+const ENABLED: u8 = (if cfg!(all(target_feature = "aes", target_feature = "sha2")) {
+    CRYPTO_EXT
+} else {
+    0
+}) | (if cfg!(target_feature = "sha3") {
+    SHA3
+} else {
+    0
+}) | (if cfg!(target_feature = "sve2") {
+    SVE2
+} else {
+    0
+});
+
+/// Whether the CPU has the feature `wanted`.
+///
+/// True at compile time for a feature the target enables (`cpu_enabled`):
+/// Apple's targets, which enable the crypto extension and SHA3, carry no
+/// table-free AES. A build that can deny a feature still asks.
+#[inline]
+fn has(wanted: u8) -> bool {
+    use super::super::{CPU_DENIABLE, cpu_enabled};
+    cpu_enabled(CPU_DENIABLE, u32::from(ENABLED), u32::from(wanted))
+        || features() & wanted == wanted
+}
 
 static FEATURES: AtomicU8 = AtomicU8::new(0);
 
@@ -186,7 +220,21 @@ fn detect_once() -> u8 {
 }
 
 fn detect() -> u8 {
+    // `std` asks the OS, which alone may read the CPU's ID registers. Without
+    // one there is no portable way to ask, so a target with no OS runs what
+    // it enables at compile time, as `std` does on an OS it cannot ask.
+    #[cfg(rind_std)]
     use std::arch::is_aarch64_feature_detected as detected;
+    #[cfg(not(rind_std))]
+    macro_rules! detected {
+        // Rust's `aes` target feature covers PMULL too.
+        ("pmull") => {
+            cfg!(target_feature = "aes")
+        };
+        ($feature:tt) => {
+            cfg!(target_feature = $feature)
+        };
+    }
 
     let crypto_ext = test_toggle("aes", detected!("aes"))
         && test_toggle("pmull", detected!("pmull"))
@@ -194,16 +242,13 @@ fn detect() -> u8 {
         && test_toggle("sha2", detected!("sha2"));
     let sha3 = test_toggle("sha3", detected!("sha3"));
     let sve2 = test_toggle("sve2", detected!("sve2"));
+    let dit = test_toggle("dit", detected!("dit"));
     let features = (if crypto_ext { CRYPTO_EXT } else { 0 })
         | (if sha3 { SHA3 } else { 0 })
-        | (if sve2 { SVE2 } else { 0 });
+        | (if sve2 { SVE2 } else { 0 })
+        | (if dit { DIT } else { 0 });
     #[cfg(target_vendor = "apple")]
     let features = features
-        | if test_toggle("dit", detected!("dit")) {
-            DIT
-        } else {
-            0
-        }
         | if test_toggle("sb", detected!("sb")) {
             SB
         } else {
@@ -212,11 +257,13 @@ fn detect() -> u8 {
     features
 }
 
-// DIT changes what runs only on Apple's cores, where from the M3 it turns off
-// the data memory-dependent prefetcher that GoFetch reads secrets through. Arm
-// says it has no effect on any current Arm core, so elsewhere rind skips the
-// cost of setting it.
-#[cfg(target_vendor = "apple")]
+// Set on every core whose OS reports it, which a hypervisor, Windows, or a
+// BSD may not (PLATFORMS.md): Arm says some cores with DIT, such as
+// Neoverse V1, may run the instructions it covers in data-dependent time
+// without it, and strongly recommends that software set it (KA005181,
+// https://developer.arm.com/documentation/ka005181/1-0/). On
+// Apple's cores from the M3 it also turns off the data memory-dependent
+// prefetcher that GoFetch reads secrets through.
 mod dit {
     pub(super) fn maybe_enable() -> u32 {
         if super::features() & super::DIT != 0 {
@@ -266,6 +313,7 @@ mod dit {
             // Arm requires no barrier after a PSTATE write, but Apple asks
             // for a speculation barrier after setting DIT, so that nothing
             // after it runs speculatively without DIT.
+            #[cfg(target_vendor = "apple")]
             if super::features() & super::SB != 0 {
                 // SAFETY: in this branch, we verified `sb` cpu feature is supported
                 unsafe { speculation_barrier() }
@@ -280,6 +328,7 @@ mod dit {
     }
 
     /// Runs nothing after it speculatively until everything before it completes.
+    #[cfg(target_vendor = "apple")]
     #[target_feature(enable = "sb")]
     pub(super) fn speculation_barrier() {
         // SAFETY: `sb` is defined only if `sb` cpu feature is supported
@@ -287,25 +336,10 @@ mod dit {
     }
 }
 
-#[cfg(not(any(debug_assertions, rind_cpu_disable)))]
-fn test_toggle(_id: &str, detected: bool) -> bool {
-    detected
-}
-
-/// Lets a debug build, or a release one with `--cfg rind_cpu_disable`, deny a
-/// feature with `RIND_CPU_DISABLE_<id>`, as on x86_64, so a CPU with the
+/// `detected`, unless `RIND_CPU_DISABLE_<id>` denies it, so a CPU with the
 /// crypto extension also tests the code for one without.
-#[cfg(any(debug_assertions, rind_cpu_disable))]
 fn test_toggle(id: &str, detected: bool) -> bool {
-    if std::env::var(format!("RIND_CPU_DISABLE_{id}")).is_ok() {
-        // The FIPS module honours the mask in its release build, where its
-        // caller's stdout is not its own.
-        #[cfg(not(rind_fips))]
-        println!("DEBUG: denying cpuid {id:?}");
-        false
-    } else {
-        detected
-    }
+    detected && !crate::low::cpu_denied(id)
 }
 
 /// Read-only prefetch hint.
@@ -343,7 +377,6 @@ mod tests {
         unsafe { call!(unsafe zero_bytes, bytes.as_mut_ptr(), 100) };
         assert_eq!(bytes, [0; 100]);
         call!(prefetch_ro::<u8>, bytes.as_ptr());
-        #[cfg(target_vendor = "apple")]
         if std::arch::is_aarch64_feature_detected!("dit") {
             // SAFETY: the CPU has DIT, which this leaves as it found it.
             unsafe {
@@ -361,17 +394,12 @@ mod tests {
         assert_ne!(call!(ct_compare_16, &[1; 16], &[2; 16]), 0);
     }
 
-    /// Whether std detects every feature named, less those `test_toggle`
+    /// Whether std detects every feature named, less those `RIND_CPU_DISABLE_<id>`
     /// denies.
     macro_rules! available {
         ($($name:tt),+) => {
-            true $(&& std::arch::is_aarch64_feature_detected!($name) && !denied($name))+
+            true $(&& std::arch::is_aarch64_feature_detected!($name) && !crate::low::cpu_denied($name))+
         };
-    }
-
-    fn denied(name: &str) -> bool {
-        cfg!(any(debug_assertions, rind_cpu_disable))
-            && std::env::var(format!("RIND_CPU_DISABLE_{name}")).is_ok()
     }
 
     // Each check names the features its kernels need, which the OS reports
@@ -383,6 +411,10 @@ mod tests {
             available!("aes", "pmull", "sha2")
         );
         assert_eq!(HaveSha3::check().is_some(), available!("sha3"));
+        assert_eq!(
+            HaveSha3::check_keccak().is_some(),
+            cfg!(target_vendor = "apple") && available!("sha3")
+        );
         assert_eq!(HaveSve2::check().is_some(), available!("sve2"));
         #[cfg(target_vendor = "apple")]
         assert_eq!(features() & SB != 0, available!("sb"));
@@ -405,18 +437,28 @@ mod tests {
     }
 
     // A core that runs `mrs DIT` has DIT, whatever the OS reports, so a child
-    // process runs it.
-    #[cfg(target_vendor = "apple")]
+    // process runs it, on a Unix OS, which reports the illegal instruction
+    // as a signal. A hypervisor may hide DIT, as GitHub's arm64 runners'
+    // does, but no OS reports it on a core without it, and macOS reports it
+    // on every core with it.
+    #[cfg(unix)]
     #[test]
-    fn enables_dit_whenever_the_cpu_has_it() {
+    #[cfg_attr(
+        feature = "__ctgrind",
+        ignore = "valgrind hides DIT from the test but not from its child"
+    )]
+    fn enables_dit_whenever_the_os_reports_it() {
         let has_dit = child_reads_dit();
+        let reported = std::arch::is_aarch64_feature_detected!("dit");
+        assert!(has_dit || !reported, "the OS reports DIT the core lacks");
+        #[cfg(target_vendor = "apple")]
+        assert_eq!(reported, has_dit);
 
-        let expected = test_toggle("dit", has_dit);
+        let expected = test_toggle("dit", reported);
         assert_eq!(features() & DIT != 0, expected);
-        // A denied DIT is left alone, as under `admin/ctgrind`, whose
-        // valgrind runs no DIT instruction.
+        // A DIT the OS hides or the caller denies is left alone.
         if has_dit && !expected {
-            // SAFETY: this core has DIT, though `test_toggle` denies it.
+            // SAFETY: this core has DIT, though rind may not set it.
             unsafe { dit::write(0) };
             drop(crate::low::Entry::new_secret());
             let _held = crate::cpu::Dit::hold();
@@ -440,7 +482,6 @@ mod tests {
         }
     }
 
-    #[cfg(target_vendor = "apple")]
     #[test]
     fn dit_hold_keeps_dit_on_across_calls() {
         if features() & DIT == 0 {
@@ -466,11 +507,22 @@ mod tests {
         assert_eq!(unsafe { dit::read() }, 0);
     }
 
-    #[cfg(target_vendor = "apple")]
+    #[cfg(unix)]
     fn child_reads_dit() -> bool {
         let test = concat!(module_path!(), "::reads_dit");
         let test = test.split_once("::").unwrap().1;
-        let out = std::process::Command::new(std::env::current_exe().unwrap())
+        // Under qemu-user, as `just qemu aarch64` runs the tests on another
+        // host, the child needs qemu too.
+        let mut runner = std::env::var("CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUNNER")
+            .ok()
+            .filter(|_| cfg!(all(target_os = "linux", target_env = "gnu")))
+            .unwrap_or_default()
+            .split_whitespace()
+            .map(std::ffi::OsString::from)
+            .collect::<Vec<_>>();
+        runner.push(std::env::current_exe().unwrap().into());
+        let out = std::process::Command::new(&runner[0])
+            .args(&runner[1..])
             .args([test, "--exact", "--nocapture"])
             .env("RIND_TEST_READ_DIT", "1")
             .output()
@@ -487,7 +539,7 @@ mod tests {
 
     /// Runs `mrs DIT` for `child_reads_dit`, which an illegal instruction
     /// kills on a core without DIT.
-    #[cfg(target_vendor = "apple")]
+    #[cfg(unix)]
     #[test]
     fn reads_dit() {
         if std::env::var_os("RIND_TEST_READ_DIT").is_some() {

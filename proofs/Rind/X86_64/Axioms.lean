@@ -9,34 +9,80 @@ import Rind.X86_64.Pbkdf2
 import Rind.X86_64.ChaCha20
 import Rind.X86_64.AesGcm
 import Rind.X86_64.ChaCha20Poly1305
+import Rind.X86_64.VgChaCha20Poly1305
+import Rind.X86_64.ChaCha20Cipher
 import Rind.X86_64.GcmKey
 import Rind.X86_64.Ed25519
+import Rind.X86_64.Ed25519Ifma
+import Rind.X86_64.Ed25519Verify
 import Rind.X86_64.RsaDispatch
+import Rind.X86_64.RsaPrivate
+import Rind.X86_64.RsaPrivKey
 import Rind.X86_64.Sha3
 import Rind.X86_64.AesKw
 import Rind.X86_64.P256Signature
+import Rind.X86_64.P384Signature
 import Rind.X86_64.PointSelect
+import Rind.X86_64.MlKemCoding
+import Rind.X86_64.VgMlKem768Ct
+import Rind.X86_64.MlKemCbd
 open rind.x86_64
 
 /-!
 The axioms each theorem rests on, beyond Lean's own: s2n-bignum's contracts
 in `Rind.X86_64.S2nBignum` for X25519, P-256 key generation, ECDH, and
-ECDSA, P-384, Ed25519, RSA verification, and the Keccak-f of SHA-3 and
-ML-KEM's SHAKE; for the SHA-512 family, for HMAC, HKDF, and PBKDF2, which
-cover SHA-384 and SHA-512, and for Ed25519's hashes, aws-lc's AVX routine's in
-`Rind.X86_64.AwsLc` and rind's HOL Light proof there of OpenSSL's AVX2
-routine; for SHA-256, which the theorems over every HMAC algorithm cover,
+ECDSA, P-384, Ed25519, RSA verification, key loading, and the private
+operation, and the Keccak-f of SHA-3 and ML-KEM's SHAKE; for the SHA-512
+family, for HMAC, HKDF,
+and PBKDF2, which cover SHA-384 and SHA-512, and for Ed25519's hashes, aws-lc's
+AVX routine's in `Rind.X86_64.AwsLc` and rind's HOL Light proof there of
+OpenSSL's AVX2 routine; for SHA-256, which the theorems over every HMAC algorithm cover,
 rind's HOL Light proofs of its routines for the SHA extensions in
-`Rind.X86_64.Sha256Shaext`; Vale's in
-`Rind.X86_64.ValeAesGcm` for AES-GCM, rind's HOL Light proofs of its
-constant-time compares in `Rind.X86_64.CtEqual` for HMAC's and PBKDF2's
-`verify`, AES-GCM's tag check, ChaCha20-Poly1305's and XChaCha20-Poly1305's
-tag checks, RSASSA-PSS's hash compare, and key wrap's `unwrap` and
-`unwrap_padded` checks, and nothing else.
-ChaCha20-Poly1305's theorems also take aws-lc's one-pass routines as the
-hypothesis `RunsChaCha20Poly1305`, which no axiom states. The generator
+`Rind.X86_64.Sha256Shaext` and of OpenSSL's AVX2 routine in
+`Rind.X86_64.ShaBlocks`; Vale's in
+`Rind.X86_64.ValeAesGcm` for AES-GCM, rind's HOL Light proof of aws-lc's
+`bn_mul_mont_nohw` in `Rind.X86_64.RsaMont` for RSA's Montgomery products at
+the widths aws-lc's 4x and 8x routines do not take, and its Lean proofs there
+of `bn_mul4x_mont` and `bn_mulx4x_mont` for the 4x products and of its
+`bn_sqrx8x_mont` for the 8x squares with BMI2 and ADX, rind's HOL Light proofs
+of its constant-time compares in `Rind.X86_64.CtEqual` for HMAC's and PBKDF2's
+`verify`, AES-GCM's tag check, ChaCha20-Poly1305's one-pass tag check,
+RSASSA-PSS's hash compare, and key wrap's `unwrap` and
+`unwrap_padded` checks; for RSA's public operation on AVX-512 IFMA, which
+verification and the private operation's fault check run,
+pyca/verified-garbage's Lean proof of its routine, which
+`Rind.X86_64.VgRsa` restates; pyca/verified-garbage's for ChaCha20's
+`apply_keystream` in `Rind.X86_64.VgChaCha20`, with rind's HOL Light proof of
+aws-lc's SSSE3 routine in `Rind.X86_64.ChaCha20Cipher`, for X25519 and Ed25519 on
+AVX-512 IFMA in `Rind.X86_64.VgCurve25519`, and for P-256's public key, ECDH,
+and ECDSA verification in `Rind.X86_64.VgP256`, and for P-384's `d·G`,
+which key generation and each ECDSA signature's nonce point take, and its
+ECDSA verification, in `Rind.X86_64.VgP384`, and for ChaCha20-Poly1305's
+and XChaCha20-Poly1305's one pass on AVX-512 IFMA in
+`Rind.X86_64.VgChaCha20Poly1305`, and, for the leakage of its ML-KEM-768
+routines (which no theorem about rind's wrappers uses), in
+`Rind.X86_64.VgMlKem768Ct`; and nothing else.
+Ed25519 verification takes the hypothesis `MsmS2n`, that the CPU runs its
+multi-scalar multiplication over s2n-bignum's point routines rather than the
+AVX2 port. ChaCha20-Poly1305's one pass also takes aws-lc's routines and rind's copy of
+its AVX2 seal as the hypotheses `RunsSeal` and `RunsOpen`, which no axiom states, whose `OnePass`
+takes them on CPUs without IFMA, and on Zen 4 for short messages, and the AEAD API above it takes the one pass
+as the hypotheses `Seals` and `Opens`. None of these hypotheses states an axiom.
+RSA's Montgomery squares at the widths aws-lc's `bn_sqr8x_mont` takes, on
+CPUs without BMI2 and ADX, take it as the hypothesis `AwsLcMont`,
+which no axiom states either. ChaCha20's
+`apply_keystream` takes the hypothesis `LinuxBuild`, which no axiom states
+either, where `new` picks no VG routine and finds SSSE3, since rind's HOL Light
+proof of the SSSE3 routine covers the `x86_64-unknown-linux-gnu` build's object,
+not Apple's; `Rind.X86_64.ChaCha20Avx2` proves rind's two-block kernel
+over `Rind.X86_64.Simd`'s models of the AVX2 intrinsics, and
+`Rind.X86_64.Keccak8Avx512` rind's eight-way Keccak-f, which SHA-3's and
+SHAKE's theorems take on AVX-512, over its models of the AVX-512 ones and
+`Rind.X86_64.FunsExternal`'s hand model of its one store. The generator
 tables' point selects rest on no axiom, only on the hand model in
-`Rind.X86_64.PointSelectModel`. P-256's generator multiplication also rests
+`Rind.X86_64.PointSelectModel`, as RSA's AVX2 table gather does on
+`Rind.X86_64.GatherModel`; without AVX2, the gather rests on s2n-bignum's
+`bignum_copy_row_from_table`. P-256's generator multiplication also rests
 on `p256_point_add_affine_spec` in `Rind.X86_64.S2nBignum`, which restates
 rind's HOL Light proofs of aws-lc's mixed addition. A change here is a
 change to the trust base.
@@ -46,7 +92,8 @@ change to the trust base.
  Classical.choice,
  Quot.sound,
  curve25519_x25519base_alt_spec,
- curve25519_x25519base_spec] -/
+ curve25519_x25519base_spec,
+ vg_x25519_base_spec] -/
 #guard_msgs in
 #print axioms x25519_generate
 
@@ -54,7 +101,8 @@ change to the trust base.
  Classical.choice,
  Quot.sound,
  curve25519_x25519base_alt_spec,
- curve25519_x25519base_spec] -/
+ curve25519_x25519base_spec,
+ vg_x25519_base_spec] -/
 #guard_msgs in
 #print axioms x25519_from_scalar
 
@@ -67,7 +115,8 @@ change to the trust base.
  Quot.sound,
  bignum_eq_spec,
  curve25519_x25519_alt_spec,
- curve25519_x25519_spec] -/
+ curve25519_x25519_spec,
+ vg_x25519_exchange_spec] -/
 #guard_msgs in
 #print axioms x25519_agree
 
@@ -92,7 +141,8 @@ change to the trust base.
  bignum_neg_p256_spec,
  bignum_tomont_p256_alt_spec,
  bignum_tomont_p256_spec,
- p256_point_add_affine_spec] -/
+ p256_point_add_affine_spec,
+ vg_p256_public_key_spec] -/
 #guard_msgs in
 #print axioms p256_generate
 
@@ -113,7 +163,8 @@ change to the trust base.
  bignum_neg_p256_spec,
  bignum_tomont_p256_alt_spec,
  bignum_tomont_p256_spec,
- p256_point_add_affine_spec] -/
+ p256_point_add_affine_spec,
+ vg_p256_public_key_spec] -/
 #guard_msgs in
 #print axioms p256_from_scalar
 
@@ -135,7 +186,8 @@ change to the trust base.
  bignum_tomont_p256_alt_spec,
  bignum_tomont_p256_spec,
  p256_scalarmul_alt_spec,
- p256_scalarmul_spec] -/
+ p256_scalarmul_spec,
+ vg_p256_ecdh_spec] -/
 #guard_msgs in
 #print axioms p256_agree
 
@@ -163,7 +215,8 @@ change to the trust base.
  p384_montjdouble_alt_spec,
  p384_montjdouble_spec,
  p384_montjmixadd_alt_spec,
- p384_montjmixadd_spec] -/
+ p384_montjmixadd_spec,
+ vg_p384_public_key_spec] -/
 #guard_msgs in
 #print axioms p384_generate
 
@@ -187,7 +240,8 @@ change to the trust base.
  p384_montjdouble_alt_spec,
  p384_montjdouble_spec,
  p384_montjmixadd_alt_spec,
- p384_montjmixadd_spec] -/
+ p384_montjmixadd_spec,
+ vg_p384_public_key_spec] -/
 #guard_msgs in
 #print axioms p384_from_scalar
 
@@ -239,6 +293,7 @@ change to the trust base.
  Quot.sound,
  compress_avx_spec,
  finish_padded_spec,
+ sha256_compress_blocks_avx2_spec,
  sha256_compress_blocks_shaext_spec,
  sha512_block_data_order_avx2_spec] -/
 #guard_msgs in
@@ -249,6 +304,7 @@ change to the trust base.
  Quot.sound,
  compress_avx_spec,
  finish_padded_spec,
+ sha256_compress_blocks_avx2_spec,
  sha256_compress_blocks_shaext_spec,
  sha512_block_data_order_avx2_spec] -/
 #guard_msgs in
@@ -261,6 +317,7 @@ change to the trust base.
  ct_compare_16_spec,
  ct_compare_bytes_spec,
  finish_padded_spec,
+ sha256_compress_blocks_avx2_spec,
  sha256_compress_blocks_shaext_spec,
  sha512_block_data_order_avx2_spec] -/
 #guard_msgs in
@@ -271,6 +328,7 @@ change to the trust base.
  Quot.sound,
  compress_avx_spec,
  finish_padded_spec,
+ sha256_compress_blocks_avx2_spec,
  sha256_compress_blocks_shaext_spec,
  sha512_block_data_order_avx2_spec] -/
 #guard_msgs in
@@ -281,6 +339,7 @@ change to the trust base.
  Quot.sound,
  compress_avx_spec,
  finish_padded_spec,
+ sha256_compress_blocks_avx2_spec,
  sha256_compress_blocks_shaext_spec,
  sha512_block_data_order_avx2_spec] -/
 #guard_msgs in
@@ -291,6 +350,7 @@ change to the trust base.
  Quot.sound,
  compress_avx_spec,
  finish_padded_spec,
+ sha256_compress_blocks_avx2_spec,
  sha256_compress_blocks_shaext_spec,
  sha512_block_data_order_avx2_spec] -/
 #guard_msgs in
@@ -301,6 +361,7 @@ change to the trust base.
  Quot.sound,
  compress_avx_spec,
  finish_padded_spec,
+ sha256_compress_blocks_avx2_spec,
  sha256_compress_blocks_shaext_spec,
  sha512_block_data_order_avx2_spec] -/
 #guard_msgs in
@@ -311,6 +372,7 @@ change to the trust base.
  Quot.sound,
  compress_avx_spec,
  finish_padded_spec,
+ sha256_compress_blocks_avx2_spec,
  sha256_compress_blocks_shaext_spec,
  sha512_block_data_order_avx2_spec] -/
 #guard_msgs in
@@ -321,6 +383,7 @@ change to the trust base.
  Quot.sound,
  compress_avx_spec,
  finish_padded_spec,
+ sha256_compress_blocks_avx2_spec,
  sha256_compress_blocks_shaext_spec,
  sha512_block_data_order_avx2_spec] -/
 #guard_msgs in
@@ -331,6 +394,7 @@ change to the trust base.
  Quot.sound,
  compress_avx_spec,
  finish_padded_spec,
+ sha256_compress_blocks_avx2_spec,
  sha256_compress_blocks_shaext_spec,
  sha512_block_data_order_avx2_spec] -/
 #guard_msgs in
@@ -341,6 +405,7 @@ change to the trust base.
  Quot.sound,
  compress_avx_spec,
  finish_padded_spec,
+ sha256_compress_blocks_avx2_spec,
  sha256_compress_blocks_shaext_spec,
  sha512_block_data_order_avx2_spec] -/
 #guard_msgs in
@@ -353,6 +418,7 @@ change to the trust base.
  ct_compare_16_spec,
  ct_compare_bytes_spec,
  finish_padded_spec,
+ sha256_compress_blocks_avx2_spec,
  sha256_compress_blocks_shaext_spec,
  sha512_block_data_order_avx2_spec] -/
 #guard_msgs in
@@ -365,6 +431,24 @@ change to the trust base.
 /-- info: 'rind.x86_64.chacha20_mask' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms chacha20_mask
+
+/-- info: 'rind.x86_64.chacha20_apply_keystream' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ chacha20_ctr32_ssse3_4x_spec,
+ vg_chacha20_apply_avx2_spec,
+ vg_chacha20_apply_avx512vl_spec,
+ vg_chacha20_init_spec] -/
+#guard_msgs in
+#print axioms chacha20_apply_keystream
+
+/-- info: 'rind.x86_64.avx2.kernel' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms avx2.kernel
+
+/-- info: 'rind.x86_64.generic.cipher_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms generic.cipher_spec
 
 /-- info: 'rind.x86_64.chacha20_poly1305_new' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -382,19 +466,11 @@ change to the trust base.
 #guard_msgs in
 #print axioms chacha20_poly1305_seal_append_tag_vec
 
-/-- info: 'rind.x86_64.chacha20_poly1305_open_separate_tag' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- ct_compare_16_spec,
- ct_compare_bytes_spec] -/
+/-- info: 'rind.x86_64.chacha20_poly1305_open_separate_tag' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms chacha20_poly1305_open_separate_tag
 
-/-- info: 'rind.x86_64.chacha20_poly1305_open' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- ct_compare_16_spec,
- ct_compare_bytes_spec] -/
+/-- info: 'rind.x86_64.chacha20_poly1305_open' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms chacha20_poly1305_open
 
@@ -406,13 +482,22 @@ change to the trust base.
 #guard_msgs in
 #print axioms randomized_nonce_key_seal_append_tag_vec
 
-/-- info: 'rind.x86_64.randomized_nonce_key_open' depends on axioms: [propext,
+/-- info: 'rind.x86_64.randomized_nonce_key_open' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms randomized_nonce_key_open
+
+/-- info: 'rind.x86_64.seals' depends on axioms: [propext, Classical.choice, Quot.sound, vg_chacha20_poly1305_seal_ifma_spec] -/
+#guard_msgs in
+#print axioms seals
+
+/-- info: 'rind.x86_64.opens' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  ct_compare_16_spec,
- ct_compare_bytes_spec] -/
+ ct_compare_bytes_spec,
+ vg_chacha20_poly1305_open_ifma_spec] -/
 #guard_msgs in
-#print axioms randomized_nonce_key_open
+#print axioms opens
 
 /-- info: 'rind.x86_64.aes_new' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -564,6 +649,89 @@ change to the trust base.
 #guard_msgs in
 #print axioms ed25519_key_pair_public_key
 
+/-- info: 'rind.x86_64.ed25519_key_pair_verify' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_cmp_lt_spec,
+ bignum_madd_n25519_alt_spec,
+ bignum_madd_n25519_spec,
+ bignum_mod_n25519_spec,
+ bignum_mul_p25519_alt_spec,
+ bignum_mul_p25519_spec,
+ bignum_neg_p25519_spec,
+ compress_avx_spec,
+ edwards25519_decode_alt_spec,
+ edwards25519_decode_spec,
+ edwards25519_epadd_alt_spec,
+ edwards25519_epadd_spec,
+ edwards25519_epdouble_alt_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_alt_spec,
+ edwards25519_pdouble_spec,
+ sha512_block_data_order_avx2_spec] -/
+#guard_msgs in
+#print axioms ed25519_key_pair_verify
+
+/-- info: 'rind.x86_64.ed25519_public_key_new' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_cmp_lt_spec,
+ bignum_eq_spec,
+ bignum_madd_n25519_alt_spec,
+ bignum_madd_n25519_spec,
+ bignum_mod_n25519_spec,
+ bignum_mul_p25519_alt_spec,
+ bignum_mul_p25519_spec,
+ bignum_neg_p25519_spec,
+ compress_avx_spec,
+ edwards25519_decode_alt_spec,
+ edwards25519_decode_spec,
+ edwards25519_epadd_alt_spec,
+ edwards25519_epadd_spec,
+ edwards25519_epdouble_alt_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_alt_spec,
+ edwards25519_pdouble_spec,
+ sha512_block_data_order_avx2_spec] -/
+#guard_msgs in
+#print axioms ed25519_public_key_new
+
+/-- info: 'rind.x86_64.ed25519_generate_ifma' depends on axioms: [propext, Classical.choice, Quot.sound, vg_ed25519_key_pair_spec] -/
+#guard_msgs in
+#print axioms ed25519_generate_ifma
+
+/-- info: 'rind.x86_64.ed25519_from_seed_and_public_key_ifma' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ vg_ed25519_key_pair_spec] -/
+#guard_msgs in
+#print axioms ed25519_from_seed_and_public_key_ifma
+
+/-- info: 'rind.x86_64.ed25519_sign_ifma' depends on axioms: [propext, Classical.choice, Quot.sound, vg_ed25519_sign_spec] -/
+#guard_msgs in
+#print axioms ed25519_sign_ifma
+
+/-- info: 'rind.x86_64.ed25519_key_pair_public_key_ifma' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ed25519_key_pair_public_key_ifma
+
+/-- info: 'rind.x86_64.ed25519_key_pair_verify_ifma' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ vg_ed25519_verify_spec] -/
+#guard_msgs in
+#print axioms ed25519_key_pair_verify_ifma
+
+/-- info: 'rind.x86_64.ed25519_public_key_new_ifma' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_eq_spec,
+ edwards25519_decode_alt_spec,
+ edwards25519_decode_spec,
+ vg_ed25519_verify_spec] -/
+#guard_msgs in
+#print axioms ed25519_public_key_new_ifma
+
 /-- info: 'rind.x86_64.p256_ecdsa_generate' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -581,7 +749,8 @@ change to the trust base.
  bignum_neg_p256_spec,
  bignum_tomont_p256_alt_spec,
  bignum_tomont_p256_spec,
- p256_point_add_affine_spec] -/
+ p256_point_add_affine_spec,
+ vg_p256_public_key_spec] -/
 #guard_msgs in
 #print axioms p256_ecdsa_generate
 
@@ -602,7 +771,8 @@ change to the trust base.
  bignum_neg_p256_spec,
  bignum_tomont_p256_alt_spec,
  bignum_tomont_p256_spec,
- p256_point_add_affine_spec] -/
+ p256_point_add_affine_spec,
+ vg_p256_public_key_spec] -/
 #guard_msgs in
 #print axioms p256_ecdsa_from_scalar_and_public_key
 
@@ -629,7 +799,9 @@ change to the trust base.
  bignum_tomont_p256_spec,
  finish_padded_spec,
  p256_point_add_affine_spec,
- sha256_compress_blocks_shaext_spec] -/
+ sha256_compress_blocks_avx2_spec,
+ sha256_compress_blocks_shaext_spec,
+ vg_p256_public_key_spec] -/
 #guard_msgs in
 #print axioms p256_ecdsa_sign
 
@@ -662,7 +834,9 @@ change to the trust base.
  p256_montjdouble_spec,
  p256_montjmixadd_alt_spec,
  p256_montjmixadd_spec,
- sha256_compress_blocks_shaext_spec] -/
+ sha256_compress_blocks_avx2_spec,
+ sha256_compress_blocks_shaext_spec,
+ vg_p256_verify_spec] -/
 #guard_msgs in
 #print axioms p256_ecdsa_key_pair_verify
 
@@ -692,15 +866,164 @@ change to the trust base.
  p256_montjdouble_spec,
  p256_montjmixadd_alt_spec,
  p256_montjmixadd_spec,
- sha256_compress_blocks_shaext_spec] -/
+ sha256_compress_blocks_avx2_spec,
+ sha256_compress_blocks_shaext_spec,
+ vg_p256_verify_spec] -/
 #guard_msgs in
 #print axioms p256_ecdsa_public_key_new
+
+/-- info: 'rind.x86_64.p384_ecdsa_generate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p384_spec,
+ bignum_demont_p384_alt_spec,
+ bignum_demont_p384_spec,
+ bignum_eq_spec,
+ bignum_inv_p384_spec,
+ bignum_mod_n384_spec,
+ bignum_montmul_p384_alt_spec,
+ bignum_montmul_p384_spec,
+ bignum_montsqr_p384_alt_spec,
+ bignum_montsqr_p384_spec,
+ bignum_mux_spec,
+ bignum_neg_p384_spec,
+ bignum_tomont_p384_alt_spec,
+ bignum_tomont_p384_spec,
+ p384_montjdouble_alt_spec,
+ p384_montjdouble_spec,
+ p384_montjmixadd_alt_spec,
+ p384_montjmixadd_spec,
+ vg_p384_public_key_spec] -/
+#guard_msgs in
+#print axioms p384_ecdsa_generate
+
+/-- info: 'rind.x86_64.p384_ecdsa_from_scalar_and_public_key' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p384_spec,
+ bignum_demont_p384_alt_spec,
+ bignum_demont_p384_spec,
+ bignum_eq_spec,
+ bignum_inv_p384_spec,
+ bignum_mod_n384_spec,
+ bignum_montmul_p384_alt_spec,
+ bignum_montmul_p384_spec,
+ bignum_montsqr_p384_alt_spec,
+ bignum_montsqr_p384_spec,
+ bignum_mux_spec,
+ bignum_neg_p384_spec,
+ bignum_tomont_p384_alt_spec,
+ bignum_tomont_p384_spec,
+ p384_montjdouble_alt_spec,
+ p384_montjdouble_spec,
+ p384_montjmixadd_alt_spec,
+ p384_montjmixadd_spec,
+ vg_p384_public_key_spec] -/
+#guard_msgs in
+#print axioms p384_ecdsa_from_scalar_and_public_key
+
+/-- info: 'rind.x86_64.p384_ecdsa_sign' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p384_spec,
+ bignum_demont_p384_alt_spec,
+ bignum_demont_p384_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p384_spec,
+ bignum_mod_n384_spec,
+ bignum_modadd_spec,
+ bignum_modinv_spec,
+ bignum_montmul_p384_alt_spec,
+ bignum_montmul_p384_spec,
+ bignum_montmul_spec,
+ bignum_montsqr_p384_alt_spec,
+ bignum_montsqr_p384_spec,
+ bignum_mux_spec,
+ bignum_neg_p384_spec,
+ bignum_tomont_p384_alt_spec,
+ bignum_tomont_p384_spec,
+ compress_avx_spec,
+ p384_montjdouble_alt_spec,
+ p384_montjdouble_spec,
+ p384_montjmixadd_alt_spec,
+ p384_montjmixadd_spec,
+ sha512_block_data_order_avx2_spec,
+ vg_p384_public_key_spec] -/
+#guard_msgs in
+#print axioms p384_ecdsa_sign
+
+/-- info: 'rind.x86_64.p384_ecdsa_key_pair_public_key' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms p384_ecdsa_key_pair_public_key
+
+/-- info: 'rind.x86_64.p384_ecdsa_key_pair_verify' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_demont_p384_alt_spec,
+ bignum_demont_p384_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p384_spec,
+ bignum_mod_n384_spec,
+ bignum_modinv_spec,
+ bignum_montmul_p384_alt_spec,
+ bignum_montmul_p384_spec,
+ bignum_montmul_spec,
+ bignum_montsqr_p384_alt_spec,
+ bignum_montsqr_p384_spec,
+ bignum_neg_p384_spec,
+ bignum_tomont_p384_alt_spec,
+ bignum_tomont_p384_spec,
+ compress_avx_spec,
+ p384_montjadd_alt_spec,
+ p384_montjadd_spec,
+ p384_montjdouble_alt_spec,
+ p384_montjdouble_spec,
+ p384_montjmixadd_alt_spec,
+ p384_montjmixadd_spec,
+ sha512_block_data_order_avx2_spec,
+ vg_p384_verify_spec] -/
+#guard_msgs in
+#print axioms p384_ecdsa_key_pair_verify
+
+/-- info: 'rind.x86_64.p384_ecdsa_public_key_new' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p384_spec,
+ bignum_demont_p384_alt_spec,
+ bignum_demont_p384_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p384_spec,
+ bignum_mod_n384_spec,
+ bignum_modinv_spec,
+ bignum_montmul_p384_alt_spec,
+ bignum_montmul_p384_spec,
+ bignum_montmul_spec,
+ bignum_montsqr_p384_alt_spec,
+ bignum_montsqr_p384_spec,
+ bignum_neg_p384_spec,
+ bignum_tomont_p384_alt_spec,
+ bignum_tomont_p384_spec,
+ compress_avx_spec,
+ p384_montjadd_alt_spec,
+ p384_montjadd_spec,
+ p384_montjdouble_alt_spec,
+ p384_montjdouble_spec,
+ p384_montjmixadd_alt_spec,
+ p384_montjmixadd_spec,
+ sha512_block_data_order_avx2_spec,
+ vg_p384_verify_spec] -/
+#guard_msgs in
+#print axioms p384_ecdsa_public_key_new
 
 /-- info: 'rind.x86_64.rsa_signature_new_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  bignum_bitsize_spec,
- bignum_negmodinv_spec] -/
+ bignum_negmodinv_spec,
+ rsa_vg_precompute_spec] -/
 #guard_msgs in
 #print axioms rsa_signature_new_spec
 
@@ -708,7 +1031,8 @@ change to the trust base.
  Classical.choice,
  Quot.sound,
  bignum_bitsize_spec,
- bignum_negmodinv_spec] -/
+ bignum_negmodinv_spec,
+ rsa_vg_precompute_spec] -/
 #guard_msgs in
 #print axioms rsa_signature_from_spki_spec
 
@@ -716,7 +1040,8 @@ change to the trust base.
  Classical.choice,
  Quot.sound,
  bignum_bitsize_spec,
- bignum_negmodinv_spec] -/
+ bignum_negmodinv_spec,
+ rsa_vg_precompute_spec] -/
 #guard_msgs in
 #print axioms rsa_signature_from_components_spec
 
@@ -727,6 +1052,8 @@ change to the trust base.
  bignum_cmp_lt_spec,
  bignum_negmodinv_spec,
  finish_padded_spec,
+ rsa_ifma_public_spec,
+ sha256_compress_blocks_avx2_spec,
  sha256_compress_blocks_shaext_spec] -/
 #guard_msgs in
 #print axioms rsa_pkcs1_sha256_verify_spec
@@ -740,6 +1067,8 @@ change to the trust base.
  ct_compare_16_spec,
  ct_compare_bytes_spec,
  finish_padded_spec,
+ rsa_ifma_public_spec,
+ sha256_compress_blocks_avx2_spec,
  sha256_compress_blocks_shaext_spec] -/
 #guard_msgs in
 #print axioms rsa_pss_sha256_verify_spec
@@ -756,6 +1085,63 @@ change to the trust base.
  bignum_optsub_spec] -/
 #guard_msgs in
 #print axioms rsa2048_mont_products
+
+/-- info: 'rind.x86_64.mont_products' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_cmp_lt_spec,
+ bignum_emontredc_8n_spec,
+ bignum_kmul_16_32_spec,
+ bignum_kmul_32_64_spec,
+ bignum_ksqr_16_32_spec,
+ bignum_ksqr_32_64_spec,
+ bignum_optsub_spec,
+ mul4x_spec,
+ mulx4x_spec,
+ nohw_spec,
+ sqrx8x_spec] -/
+#guard_msgs in
+#print axioms mont_products
+
+/-- info: 'rind.x86_64.private_op_rsa2048_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_spec,
+ bignum_bitsize_spec,
+ bignum_cmp_lt_spec,
+ bignum_copy_row_from_table_spec,
+ bignum_digitsize_spec,
+ bignum_emontredc_8n_spec,
+ bignum_eq_spec,
+ bignum_kmul_16_32_spec,
+ bignum_kmul_32_64_spec,
+ bignum_ksqr_16_32_spec,
+ bignum_ksqr_32_64_spec,
+ bignum_modsub_spec,
+ bignum_montredc_spec,
+ bignum_mul_spec,
+ bignum_negmodinv_spec,
+ bignum_optsub_spec,
+ ifma_crt_spec,
+ rsa_ifma_public_spec] -/
+#guard_msgs in
+#print axioms private_op_rsa2048_spec
+
+/-- info: 'rind.x86_64.rsa_private_key_new_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_bitsize_spec,
+ bignum_cmp_lt_spec,
+ bignum_eq_spec,
+ bignum_modadd_spec,
+ bignum_montifier_spec,
+ bignum_montredc_spec,
+ bignum_mul_spec,
+ bignum_negmodinv_spec,
+ bignum_optsub_spec,
+ rsa_vg_precompute_spec] -/
+#guard_msgs in
+#print axioms rsa_private_key_new_spec
 
 /-- info: 'rind.x86_64.sha3_family_digest' depends on axioms: [propext, Classical.choice, Quot.sound, sha3_keccak_f1600_spec] -/
 #guard_msgs in
@@ -899,3 +1285,97 @@ change to the trust base.
  p256_point_add_affine_spec] -/
 #guard_msgs in
 #print axioms P256Base.base_multiply_spec
+
+/-- info: 'rind.x86_64.MlKemCoding.decompress_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemCoding.decompress_spec
+
+/-- info: 'rind.x86_64.MlKemCoding.from_message_bits_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemCoding.from_message_bits_spec
+
+/-- info: 'rind.x86_64.MlKemCoding.to_message_bits_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemCoding.to_message_bits_spec
+
+/-- info: 'rind.x86_64.MlKemCoding.sample_cbd2_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemCoding.sample_cbd2_spec
+
+/-- info: 'rind.x86_64.MlKemCoding.sample_cbd3_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemCoding.sample_cbd3_spec
+
+/-- info: 'rind.x86_64.vg_mlkem768_keygen_avx512_ct' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ vg_mlkem768_keygen_avx512_ct] -/
+#guard_msgs in
+#print axioms vg_mlkem768_keygen_avx512_ct
+
+/-- info: 'rind.x86_64.vg_mlkem768_encaps_h_avx512_ct' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ vg_mlkem768_encaps_h_avx512_ct] -/
+#guard_msgs in
+#print axioms vg_mlkem768_encaps_h_avx512_ct
+
+/-- info: 'rind.x86_64.vg_mlkem768_encaps_avx512_ct' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ vg_mlkem768_encaps_avx512_ct] -/
+#guard_msgs in
+#print axioms vg_mlkem768_encaps_avx512_ct
+
+/-- info: 'rind.x86_64.vg_mlkem768_decaps_avx512_ct' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ vg_mlkem768_decaps_avx512_ct] -/
+#guard_msgs in
+#print axioms vg_mlkem768_decaps_avx512_ct
+
+/-- info: 'rind.x86_64.vg_mlkem768_encaps_h_avx2_ct' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ vg_mlkem768_encaps_h_avx2_ct] -/
+#guard_msgs in
+#print axioms vg_mlkem768_encaps_h_avx2_ct
+
+/-- info: 'rind.x86_64.vg_mlkem768_encaps_avx2_ct' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ vg_mlkem768_encaps_avx2_ct] -/
+#guard_msgs in
+#print axioms vg_mlkem768_encaps_avx2_ct
+
+/-- info: 'rind.x86_64.vg_mlkem768_encaps_h_avx_ct' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ vg_mlkem768_encaps_h_avx_ct] -/
+#guard_msgs in
+#print axioms vg_mlkem768_encaps_h_avx_ct
+
+/-- info: 'rind.x86_64.vg_mlkem768_encaps_avx_ct' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ vg_mlkem768_encaps_avx_ct] -/
+#guard_msgs in
+#print axioms vg_mlkem768_encaps_avx_ct
+
+/-- info: 'rind.x86_64.vg_mlkem768_encaps_h_ct' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ vg_mlkem768_encaps_h_ct] -/
+#guard_msgs in
+#print axioms vg_mlkem768_encaps_h_ct
+
+/-- info: 'rind.x86_64.vg_mlkem768_encaps_ct' depends on axioms: [propext, Classical.choice, Quot.sound, vg_mlkem768_encaps_ct] -/
+#guard_msgs in
+#print axioms vg_mlkem768_encaps_ct
+/-- info: 'rind.x86_64.MlKemCbd.sample_poly_cbd_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha3_keccak4_f1600_alt_spec,
+ sha3_keccak_f1600_spec] -/
+#guard_msgs in
+#print axioms MlKemCbd.sample_poly_cbd_spec
