@@ -868,7 +868,10 @@ unsafe extern "C" fn ec_collect(params: *const Param, arg: *mut c_void) -> c_int
             unsafe { core::slice::from_raw_parts(param.data.cast::<u8>(), param.data_size) }
                 .to_vec();
         // SAFETY: keys are C strings.
-        match (unsafe { CStr::from_ptr(param.key) }.to_bytes(), param.data_type) {
+        match (
+            unsafe { CStr::from_ptr(param.key) }.to_bytes(),
+            param.data_type,
+        ) {
             (b"group" | b"encoding" | b"point-format", UTF8_STRING) => {}
             (b"pub", OCTET_STRING) => out.public = Some(bytes),
             (b"priv", UNSIGNED_INTEGER) => {
