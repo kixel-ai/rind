@@ -739,9 +739,9 @@ fn point_format(params: Params<'_>) -> Result<Option<bool>, Refusal> {
         return Ok(None);
     };
     // OpenSSL matches the names without regard to case.
-    match format.utf8().map(<[u8]>::to_ascii_lowercase).as_deref() {
-        Some(b"uncompressed") => Ok(Some(false)),
-        Some(b"compressed") => Ok(Some(true)),
+    match format.utf8() {
+        Some(name) if name.eq_ignore_ascii_case(b"uncompressed") => Ok(Some(false)),
+        Some(name) if name.eq_ignore_ascii_case(b"compressed") => Ok(Some(true)),
         _ => Err(Refusal::Unsupported(
             "rind writes uncompressed and compressed points, not hybrid ones".into(),
         )),

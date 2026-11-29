@@ -722,7 +722,9 @@ fn wycheproof_through_the_provider() {
         let file = wycheproof(name);
         for group in file["testGroups"].as_array().unwrap() {
             let curve = group["publicKey"]["curve"].as_str().unwrap();
-            let md = CString::new(group["sha"].as_str().unwrap()).unwrap();
+            // OpenSSL 3.0 finds `SHA256` but not `SHA-256` under
+            // `provider=rind`, which offers no digests.
+            let md = CString::new(group["sha"].as_str().unwrap().replace('-', "")).unwrap();
             let key = ctx
                 .import(
                     curve,
@@ -958,10 +960,17 @@ fn point_formats_follow_the_default_provider() {
                 EVP_PKEY_CTX_free(pctx);
                 Key(key)
             };
+            // Before 3.0.8 the default provider wrote `pub` compressed
+            // whatever the key's `point-format` (openssl/openssl@999509c235).
+            let pub_follows_format =
+                provider == "rind" || unsafe { OpenSSL_version_num() } >= 0x3000_0080;
             let key = generate(None);
             assert_eq!(key.provider(), provider);
-            let uncompressed = key.octets(c"pub");
+            let uncompressed = key.encoded_public();
             assert_eq!(uncompressed[0], 4, "{curve} {provider}");
+            if pub_follows_format {
+                assert_eq!(key.octets(c"pub"), uncompressed, "{curve} {provider}");
+            }
             assert_eq!(key.utf8(c"point-format"), "uncompressed");
 
             check(unsafe {
@@ -979,7 +988,10 @@ fn point_formats_follow_the_default_provider() {
 
             let child = generate(Some(&key));
             assert_eq!(child.provider(), provider);
-            assert_eq!(child.octets(c"pub")[0], 4, "{curve} {provider}");
+            assert_eq!(child.encoded_public()[0], 4, "{curve} {provider}");
+            if pub_follows_format {
+                assert_eq!(child.octets(c"pub")[0], 4, "{curve} {provider}");
+            }
             assert_eq!(child.utf8(c"point-format"), "uncompressed");
         }
     }
