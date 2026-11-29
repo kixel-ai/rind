@@ -38,12 +38,22 @@ Graviola <https://github.com/ctz/graviola>
 
 Argon2's reference implementation <https://github.com/P-H-C/phc-winner-argon2>
 
-  What: rind/src/low/x86_64/argon2.rs, a Rust port of its AVX2 BlaMka
+  What: rind/src/low/x86_64/argon2.rs, argon2_avx512.rs, and
+  argon2_ssse3.rs, Rust ports of its AVX2, AVX-512F, and SSSE3 BlaMka
   rounds, blamka-round-opt.h.
   Copyright 2015 Daniel Dinu, Dmitry Khovratovich, Jean-Philippe
   Aumasson, and Samuel Neves
   License: CC0-1.0 OR Apache-2.0, taken under CC0-1.0, so the port
   carries rind's own license.
+
+libsodium <https://github.com/jedisct1/libsodium>
+
+  What: rind/src/low/aarch64/argon2.rs, a Rust port of its NEON Argon2
+  fill, blamka-round-neon.h and argon2-fill-block-neon.c, which port the
+  reference implementation's SSSE3 rounds.
+  Copyright (c) 2013-2026 Frank Denis
+  License: ISC; argon2-fill-block-neon.c is CC0-1.0, as the reference's
+  code is. libsodium has no NOTICE file.
 
 s2n-bignum <https://github.com/awslabs/s2n-bignum>
 
@@ -251,9 +261,12 @@ curve25519-dalek <https://github.com/dalek-cryptography/curve25519-dalek>
   What: rind/src/low/x86_64/edwards25519_msm_avx2.rs, a port of
   curve25519-dalek 5.0.0's AVX2 backend (its field arithmetic, point
   formulas, and table of the base point's odd multiples), for Ed25519
-  verification on x86_64 CPUs with AVX2 but without ADX.
+  verification on x86_64 CPUs with AVX2 but without ADX. Builds for
+  armv7 and the portable backend also link curve25519-dalek 5.1 itself,
+  whose license adds the Beneficial AI Foundation's line below.
   Copyright (c) 2016-2021 isis agora lovecruft. All rights reserved.
   Copyright (c) 2016-2021 Henry de Valence. All rights reserved.
+  Copyright (c) 2025-2026 The Beneficial AI Foundation. All rights reserved.
   License: BSD-3-Clause.
 
 pyca/verified-garbage <https://github.com/pyca/verified-garbage>
@@ -603,6 +616,7 @@ BSD 3-Clause license
 
 Copyright (c) 2016-2021 isis agora lovecruft. All rights reserved.
 Copyright (c) 2016-2021 Henry de Valence. All rights reserved.
+Copyright (c) 2025-2026 The Beneficial AI Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
