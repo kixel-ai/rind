@@ -248,10 +248,13 @@ target has no conditional move (UPSTREAM.md, "subtle's comparisons branch
 on 32-bit PowerPC"). That lookup runs in every Edwards and
 ristretto255 multiplication, fixed-base and variable-base: Ed25519 key
 derivation and signing, X25519 public-key derivation, and ristretto255's for
-FROST, OPRF and VOPRF, and ECVRF-edwards25519. Unoptimized builds of
-curve25519-dalek, wherever armv7 or the portable backend runs it, also branch
-in X25519's ladder, on each scalar bit's test against `Option`'s niche, which
-`opt-level = 3` folds away, as rind's own workspace builds it (`Cargo.toml`).
+FROST, OPRF and VOPRF, and ECVRF-edwards25519. Its field-element `ct_eq`
+branches the same way inside `sqrt_ratio_i`, which ristretto255's encoding and
+hash-to-group run on secret elements, such as an OPRF's input and output.
+Unoptimized builds of curve25519-dalek, wherever armv7 or the portable backend
+runs it, also branch in X25519's ladder, on each scalar bit's test against
+`Option`'s niche, which `opt-level = 3` folds away, as rind's own workspace
+builds it (`Cargo.toml`).
 rind's own portable code compiles without a secret branch on `powerpc`,
 `powerpc64`, `riscv64gc`, and `s390x`, as ctgrind checks under qemu in release
 and debug builds, though only from Rust 1.95 on PowerPC, whose inline assembly

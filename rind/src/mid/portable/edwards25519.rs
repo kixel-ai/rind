@@ -8,6 +8,7 @@ use curve25519_dalek::edwards::{CompressedEdwardsY, EdwardsPoint};
 use crate::error::Error;
 use crate::low;
 use crate::mid::rng::{RandomSource, SystemRandom};
+use crate::mid::util;
 
 // Both are plain integer arrays in every dalek backend, so all zeroes is a
 // value they can hold.
@@ -107,12 +108,18 @@ impl Scalar {
     ///
     /// Whether it is below `L` is public; the value stays secret.
     pub(crate) fn from_canonical_bytes(bytes: &[u8; 32]) -> Option<Self> {
-        let s = curve25519_dalek::Scalar::from_canonical_bytes(*bytes);
-        // Revealed as subtle's byte, before it is a bool: PowerPC turns a
-        // comparison into a bool with a branch where it has no `isel`.
-        let canonical = low::ct::into_public(s.is_some().unwrap_u8()) == 1;
-        // `unwrap_or` selects in constant time, where `unwrap` branches.
-        canonical.then(|| Self(s.unwrap_or(curve25519_dalek::Scalar::ZERO)))
+        // rind compares against `L` itself: dalek's canonicity check goes
+        // through subtle's `ct_eq`, which branches on 32-bit PowerPC. A
+        // canonical scalar is its own reduction.
+        const ORDER: [u64; 4] = [
+            0x5812631a5cf5d3ed,
+            0x14def9dea2f79cd6,
+            0x0000000000000000,
+            0x1000000000000000,
+        ];
+        let canonical = low::bignum_cmp_lt(&util::little_endian_to_u64x4(bytes), &ORDER);
+        (low::ct::into_public(canonical) == 1)
+            .then(|| Self(curve25519_dalek::Scalar::from_bytes_mod_order(*bytes)))
     }
 
     /// Reduces 64 little-endian bytes modulo `L`.

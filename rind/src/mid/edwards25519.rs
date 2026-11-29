@@ -322,7 +322,7 @@ impl Point {
         for (i, row) in table.iter().enumerate() {
             // 1 where `i == magnitude`, hidden from the optimiser so it stays
             // arithmetic rather than a branch.
-            let hit = core::hint::black_box((i as u64 ^ magnitude).wrapping_sub(1) >> 63);
+            let hit = low::ct::opaque((i as u64 ^ magnitude).wrapping_sub(1) >> 63);
             let mask = hit.wrapping_neg();
             for (out, word) in p.iter_mut().zip(row) {
                 *out |= word & mask;

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
 use core::fmt;
-use core::hint::black_box;
 use core::mem::ManuallyDrop;
 
 use crate::Error;
@@ -230,21 +229,21 @@ impl AesKek {
         // `claimed` is hidden, or the compiler, knowing it fits 32 bits, reads
         // each `past` below as a comparison and branches on it where the CPU
         // has no conditional move.
-        let claimed = black_box(u64::from(u32::from_be_bytes(*aiv.last_chunk().unwrap())));
-        let mut bad = black_box((key.len() as u64).wrapping_sub(claimed) >> 3);
+        let claimed = low::ct::opaque(u64::from(u32::from_be_bytes(*aiv.last_chunk().unwrap())));
+        let mut bad = low::ct::opaque((key.len() as u64).wrapping_sub(claimed) >> 3);
         // Indexed rather than iterating `enumerate().skip()`, which Aeneas
         // cannot translate, so `proofs/` can prove it.
         #[allow(clippy::needless_range_loop)]
         for i in key.len() - 8..key.len() {
             // all ones if `i` is at or past the claimed length
             let past = ((i as u64).wrapping_sub(claimed) >> 63).wrapping_sub(1);
-            bad |= black_box(past & u64::from(key[i]));
+            bad |= low::ct::opaque(past & u64::from(key[i]));
         }
         // The AIV's verdict stays secret until `bad` is revealed, so no
         // check above becomes a branch of its own.
         bad |= ct_equal_word(&aiv[..4], &AIV) ^ 1;
 
-        if low::ct::into_public(black_box(bad)) == 0 {
+        if low::ct::into_public(low::ct::opaque(bad)) == 0 {
             low::ct::public_slice(key);
             Ok(&mut key[..low::ct::into_public(claimed) as usize])
         } else {

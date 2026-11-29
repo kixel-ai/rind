@@ -332,9 +332,9 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 
 ### subtle's comparisons branch on 32-bit PowerPC
 
-- **Breaks:** LLVM compiles subtle 2.6.1's integer `ct_eq` to a compare and branch where the target has no conditional move, ahead of subtle's own barrier. On 32-bit PowerPC, curve25519-dalek 5.0.0's `LookupTable::select` so branches on the secret window, as PLATFORMS.md details, and its `Scalar == Scalar` on each byte of the scalars.
+- **Breaks:** LLVM compiles subtle 2.6.1's integer `ct_eq` to a compare and branch where the target has no conditional move, ahead of subtle's own barrier. On 32-bit PowerPC, curve25519-dalek 5.0.0's `LookupTable::select` so branches on the secret window, as PLATFORMS.md details, as do its field-element `ct_eq` in `sqrt_ratio_i`, `Scalar::is_canonical`, and its `Scalar == Scalar`, on each byte compared.
 - **Reproduce:** `admin/ctgrind unit --target "$RIND_QEMU_TARGET" --release -- agreement::tests::agrees` in kixel-ai/rind#859's `nix develop .#ctgrind-powerpc`.
-- **Workaround:** `Scalar::is_zero` and `Scalar::invert` in `rind/src/mid/portable/edwards25519.rs` test for zero without dalek's `==`; the table lookup has none, and [PLATFORMS.md](PLATFORMS.md) states that residual.
+- **Workaround:** `Scalar::is_zero`, `Scalar::invert`, and `Scalar::from_canonical_bytes` in `rind/src/mid/portable/edwards25519.rs` test for zero and canonicity without dalek's `==` or `is_canonical`; the table lookup and `sqrt_ratio_i` have none, and [PLATFORMS.md](PLATFORMS.md) states that residual.
 - **Reported:** no.
 - **Goes when:** subtle or curve25519-dalek keeps the comparison branch-free there.
 
