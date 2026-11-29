@@ -556,6 +556,11 @@ step() {
                     for features in ml-dsa slh-dsa; do
                         run cargo clippy -p rind --no-default-features --features "$features" --lib --locked --profile test-fast -- --deny warnings
                     done
+                    # rind's `__ctgrind` hooks, and crabgrind's bindgen build
+                    # dependency, which only ctgrind.yml otherwise builds.
+                    # bindgen accepts syn and prettyplease releases that don't
+                    # compile together, so a lockfile update can pair them.
+                    run cargo clippy -p rind --features __ctgrind --lib --locked --profile test-fast -- --deny warnings
                 fi
             fi
             # The FIPS module's own code compiles only under its cfg, which a
