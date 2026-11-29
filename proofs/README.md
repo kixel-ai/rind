@@ -1424,10 +1424,12 @@ quest's.
 Ed25519 on x86_64 and aarch64, from the signature API's `ed25519::KeyPair`
 and `ed25519::PublicKey` to s2n-bignum's routines and the SHA-512 proof above, in
 `Rind/X86_64/Ed25519.lean`, which `admin/prove` also writes for aarch64, and
-for verification in each target's `Rind/<Arch>/Ed25519Verify.lean`, since
-aarch64's recomputes R with s2n-bignum's `edwards25519_scalarmuldouble` while
-x86_64's checks a multiple of RFC 8032's equation with half-size scalars. On
-x86_64 these assume `NoCurveIfma`, that the CPU lacks AVX-512 IFMA:
+on x86_64 for verification in `Rind/X86_64/Ed25519Verify.lean`, which checks
+a multiple of RFC 8032's equation with half-size scalars. aarch64 runs the
+same check, over the point routines' `_alt` twins, which [no theorem covers
+yet](/quest/m4/verified/ed25519-half-scalar-aarch64.md), so it lacks the two
+that verify. On x86_64 these assume `NoCurveIfma`, that the CPU lacks AVX-512
+IFMA:
 
 - `ed25519_generate`: the key pair's seed is the 32 drawn bytes, and a failed
   draw is refused;
@@ -1454,8 +1456,7 @@ The spec, in `Rind/Ed25519.lean`, is RFC 8032 over HOL Light's
 addition and multiples of the twisted Edwards group in `Rind/Edwards.lean`,
 with no axiom. Each theorem
 assumes `Runs` and `RunsSha512`, and each with a message bounds it at
-2^64 - 64 bytes. The two that verify also assume, on aarch64, `RunsDouble`,
-which holds on every aarch64 CPU, and on x86_64 `MsmS2n`, that the CPU runs
+2^64 - 64 bytes. The two that verify also assume `MsmS2n`, that the CPU runs
 the multi-scalar multiplication over s2n-bignum's point routines (it has BMI2
 and ADX, or lacks AVX2) rather than the AVX2 port, which
 `quest/m4/verified/ed25519-avx2-verify.md` plans to prove. `Rind/X86_64/Ed25519Msm.lean`
@@ -1469,8 +1470,8 @@ the group's orders: every point times 8L, and the base point times L, is the
 identity. From them its `half_size_iff` proves
 that the half-size check accepts exactly what `ed25519Verifies` does, and
 `Rind/X86_64/HalfSize.lean` proves that `mid::half_size::split` returns
-`u ≡ v k (mod 8L)` with `v` odd and below 2^128. Both targets'
-`ed25519_key_pair_verify` take the base point's multiples to be points of the
+`u ≡ v k (mod 8L)` with `v` odd and below 2^128.
+`ed25519_key_pair_verify` takes the base point's multiples to be points of the
 group from `Rind/Ed25519Group.lean`'s `edOnCurve_pow`. The `ed25519` module calls no function pointer, so these theorems are
 about its translation, with no hand model.
 
