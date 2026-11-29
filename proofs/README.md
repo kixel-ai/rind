@@ -1736,8 +1736,9 @@ proves, and otherwise `composed`, rind's AES-CTR and then GHASH over each
 `ghash_add_spec`, so `cipher_spec` and the theorems above it take AES-192 on a
 table without `eight_way`. `Rind/Aarch64/AesGcmAead.lean` and
 `Rind/Aarch64/AesGcmAny.lean` state `AesGcm`'s key setup, `encrypt`,
-`decrypt`, `encrypt_any`, and `decrypt_any`, and the AEAD API above them, as
-x86_64's files of those names do, under `RunsAesGcm alg`: the entry guard
+`decrypt`, `encrypt_any`, and `decrypt_any`, and the AEAD API above them,
+refusals included, as x86_64's `AesGcmAead`, `AesGcmApi`, and `AesGcmAny`
+do, under `RunsAesGcm alg`: the entry guard
 passes, the CPU-feature checks find the crypto extension, and, where they find
 SHA3, the key is not AES-192.
 

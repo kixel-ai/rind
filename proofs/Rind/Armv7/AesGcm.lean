@@ -877,8 +877,8 @@ theorem aes_gcm_encrypt_any_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
     apply WP.spec_bind (check_gcm_lengths_eq _ _)
     rintro r rfl
     rw [Slice.len_val, Slice.len_val]
-    by_cases hrf : 2 ^ 61 ≤ aad.length ∨ 2 ^ 36 - 32 < inout.length
-    · simp only [hrf, ite_true, bind_ok,
+    by_cases hl : 2 ^ 61 ≤ aad.length ∨ 2 ^ 36 - 32 < inout.length
+    · simp only [hl, ite_true, bind_ok,
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
         core.convert.FromSame.from, bind_tc_ok]
       exact (WP.spec_ok _).2 (by simp_all)
@@ -929,8 +929,8 @@ theorem aes_gcm_decrypt_any_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
     apply WP.spec_bind (check_gcm_lengths_eq _ _)
     rintro r rfl
     rw [Slice.len_val, Slice.len_val]
-    by_cases hrf : 2 ^ 61 ≤ aad.length ∨ 2 ^ 36 - 32 < inout.length
-    · simp only [hrf, ite_true, bind_ok,
+    by_cases hl : 2 ^ 61 ≤ aad.length ∨ 2 ^ 36 - 32 < inout.length
+    · simp only [hl, ite_true, bind_ok,
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
         core.convert.FromSame.from, bind_tc_ok]
       exact (WP.spec_ok _).2 (by simp_all)
