@@ -4532,6 +4532,7 @@ dependencies = [
  "libcrux-curve25519 0.0.10",
  "libcrux-ed25519 0.0.11",
  "libcrux-hacl-rs 0.0.7",
+ "libcrux-kem 0.0.10",
  "libcrux-macros 0.0.4",
  "libcrux-p256 0.0.10",
  "libcrux-poly1305 0.0.8",
@@ -4563,6 +4564,7 @@ dependencies = [
  "slh-dsa",
  "voprf 0.5.0",
  "vrf-rfc9381",
+ "x-wing",
  "zeroize",
 ]
 
@@ -4632,6 +4634,7 @@ dependencies = [
  "libcrux-ed25519 0.0.10",
  "libcrux-hkdf 0.0.9",
  "libcrux-hmac 0.0.9",
+ "libcrux-kem 0.0.10",
  "libcrux-ml-dsa",
  "libcrux-ml-kem 0.0.11",
  "libcrux-rsa",
@@ -4665,6 +4668,7 @@ dependencies = [
  "verified-garbage",
  "voprf 0.6.0-pre.2",
  "vrf-rfc9381",
+ "x-wing",
  "x25519-dalek 3.0.0",
 ]
 
@@ -4796,6 +4800,7 @@ dependencies = [
  "str0m-aws-lc-rs",
  "voprf 0.5.0",
  "vrf-rfc9381",
+ "x-wing",
 ]
 
 [[package]]

@@ -106,7 +106,7 @@ Measured 2026-11-27 at [`c23c1a7e`](https://github.com/kixel-ai/rind/commit/c23c
 
 Timed on CPUs 14,15,30,31, two whole cores reserved for the run.
 
-Not timed on `nixos`: full handshake, X25519, every logical CPU, resumed handshake, X25519, every logical CPU.
+Not timed on `nixos`: full handshake, X25519, every logical CPU, resumed handshake, X25519, every logical CPU, X-Wing key generation, X-Wing encapsulate, X-Wing decapsulate.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="benchmarks/nixos-dark.svg">
@@ -191,6 +191,9 @@ Not timed on `nixos`: full handshake, X25519, every logical CPU, resumed handsha
 | ML-KEM-512 key generation | 5.44 µs | 6.10 µs | - | - | - | 13.97 µs | - | - |
 | ML-KEM-512 encapsulate | 5.82 µs | 6.67 µs | - | - | - | 12.18 µs | - | - |
 | ML-KEM-512 decapsulate | 5.22 µs | 8.26 µs | - | - | - | 12.95 µs | - | - |
+| X-Wing key generation | - | - | - | - | - | - | - | - |
+| X-Wing encapsulate | - | - | - | - | - | - | - | - |
+| X-Wing decapsulate | - | - | - | - | - | - | - | - |
 | ML-DSA-65 key generation | 30.52 µs | 35.97 µs | - | 273.39 µs | - | 47.90 µs | 141.68 µs | 50.90 µs |
 | ML-DSA-65 sign | 55.86 µs | 99.24 µs | - | 933.30 µs | - | 121.10 µs | 715.71 µs | 92.12 µs |
 | ML-DSA-65 verify | 6.85 µs | 33.52 µs | - | 120.13 µs | - | 53.74 µs | 149.87 µs | 28.12 µs |
@@ -243,7 +246,7 @@ Measured 2026-11-27 at [`a91db19e`](https://github.com/kixel-ai/rind/commit/a91d
 
 Timed on CPUs 6,7, two whole cores reserved for the run.
 
-Not timed on `desktop`: full handshake, X25519, every logical CPU, resumed handshake, X25519, every logical CPU.
+Not timed on `desktop`: full handshake, X25519, every logical CPU, resumed handshake, X25519, every logical CPU, X-Wing key generation, X-Wing encapsulate, X-Wing decapsulate.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="benchmarks/desktop-dark.svg">
@@ -328,6 +331,9 @@ Not timed on `desktop`: full handshake, X25519, every logical CPU, resumed hands
 | ML-KEM-512 key generation | 3.99 µs | 5.84 µs | - | - | - | 11.65 µs | - | - |
 | ML-KEM-512 encapsulate | 4.32 µs | 6.28 µs | - | - | - | 9.94 µs | - | - |
 | ML-KEM-512 decapsulate | 3.76 µs | 6.02 µs | - | - | - | 10.26 µs | - | - |
+| X-Wing key generation | - | - | - | - | - | - | - | - |
+| X-Wing encapsulate | - | - | - | - | - | - | - | - |
+| X-Wing decapsulate | - | - | - | - | - | - | - | - |
 | ML-DSA-65 key generation | 22.66 µs | 28.11 µs | - | 147.75 µs | - | 41.34 µs | 95.04 µs | 40.76 µs |
 | ML-DSA-65 sign | 39.19 µs | 73.98 µs | - | 442.21 µs | - | 93.57 µs | 401.09 µs | 61.66 µs |
 | ML-DSA-65 verify | 4.76 µs | 24.95 µs | - | 53.67 µs | - | 41.55 µs | 92.17 µs | 19.45 µs |
@@ -382,7 +388,7 @@ The maintainer's Fedora workstation and the report's only AVX-512 host, so the o
 
 Timed on CPUs 14,15,30,31, two whole cores reserved for the run.
 
-Not timed on `fedora`: full handshake, X25519, every logical CPU, resumed handshake, X25519, every logical CPU.
+Not timed on `fedora`: full handshake, X25519, every logical CPU, resumed handshake, X25519, every logical CPU, X-Wing key generation, X-Wing encapsulate, X-Wing decapsulate.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="benchmarks/fedora-dark.svg">
@@ -467,6 +473,9 @@ Not timed on `fedora`: full handshake, X25519, every logical CPU, resumed handsh
 | ML-KEM-512 key generation | 3.80 µs | 5.89 µs | - | - | - | 10.84 µs | - | - |
 | ML-KEM-512 encapsulate | 3.84 µs | 6.51 µs | - | - | - | 9.14 µs | - | - |
 | ML-KEM-512 decapsulate | 3.56 µs | 7.84 µs | - | - | - | 9.59 µs | - | - |
+| X-Wing key generation | - | - | - | - | - | - | - | - |
+| X-Wing encapsulate | - | - | - | - | - | - | - | - |
+| X-Wing decapsulate | - | - | - | - | - | - | - | - |
 | ML-DSA-65 key generation | 16.07 µs | 32.19 µs | - | 179.83 µs | - | 37.63 µs | 114.54 µs | 41.56 µs |
 | ML-DSA-65 sign | 35.57 µs | 89.76 µs | - | 528.92 µs | - | 89.37 µs | 489.01 µs | 64.76 µs |
 | ML-DSA-65 verify | 4.90 µs | 28.00 µs | - | 66.00 µs | - | 39.97 µs | 113.46 µs | 19.02 µs |
@@ -518,6 +527,8 @@ Not timed on `fedora`: full handshake, X25519, every logical CPU, resumed handsh
 Measured 2026-11-26 at [`8656d89b`](https://github.com/kixel-ai/rind/commit/8656d89bd9ade57720e72802fd6096b8b2bcdc82), on macOS 26.6.2 (25.6.0) with rustc 1.98.1 (48a229cea 2026-09-01).
 
 The maintainer's MacBook Air, in daily use. Its cores have DIT, and every rind row holds `rind::cpu::Dit::hold()` across calls, as MoQ does, so the rustls rows run rustls' own code with DIT on too. On every logical CPU, rind-rustls's handshakes gain less than aws-lc-rs's from the 6 efficiency cores: more of their time is multiplication-heavy assembly, which those cores run at 34-45% of a performance core's speed. The Air has no fan, so its performance cores slow within a minute there, giving those cores a larger share.
+
+Not timed on `kixtop`: X-Wing key generation, X-Wing encapsulate, X-Wing decapsulate.
 
 rind-rustls on all 10 logical CPUs runs full handshakes at 5.1 times and resumed handshakes at 4.8 times its one-thread rate.
 
@@ -606,6 +617,9 @@ Setting DIT around each call, as rind does for a caller holding no `rind::cpu::D
 | ML-KEM-512 key generation | 4.17 µs | 5.10 µs | - | - | - | 6.21 µs | - | - |
 | ML-KEM-512 encapsulate | 4.15 µs | 5.69 µs | - | - | - | 5.39 µs | - | - |
 | ML-KEM-512 decapsulate | 3.18 µs | 4.95 µs | - | - | - | 5.34 µs | - | - |
+| X-Wing key generation | - | - | - | - | - | - | - | - |
+| X-Wing encapsulate | - | - | - | - | - | - | - | - |
+| X-Wing decapsulate | - | - | - | - | - | - | - | - |
 | ML-DSA-65 key generation | 22.42 µs | 23.83 µs | - | 132.92 µs | - | 46.74 µs | 82.37 µs | 21.16 µs |
 | ML-DSA-65 sign | 35.76 µs | 63.86 µs | - | 459.95 µs | - | 131.12 µs | 399.32 µs | 52.39 µs |
 | ML-DSA-65 verify | 4.10 µs | 20.24 µs | - | 50.72 µs | - | 36.03 µs | 73.41 µs | 17.39 µs |
@@ -670,7 +684,7 @@ The maintainer's Mac mini, the report's desktop Apple-silicon host beside `kixto
 
 Timed on CPUs 10,11,12,13,14, the fastest cores, while every other process of its user ran in macOS's background band, which keeps them off those cores: 1384 processes over the run.
 
-Not timed on `mini`: full handshake, X25519, every logical CPU, resumed handshake, X25519, every logical CPU.
+Not timed on `mini`: full handshake, X25519, every logical CPU, resumed handshake, X25519, every logical CPU, X-Wing key generation, X-Wing encapsulate, X-Wing decapsulate.
 
 Setting DIT around each call, as rind does for a caller holding no `rind::cpu::Dit::hold()` guard, takes rind 42 ns to 63 ns more a call than holding it, in the 3 rows timed both ways short enough to show it: 32 B AEAD calls and a 64 B rustls record.
 
@@ -757,6 +771,9 @@ Setting DIT around each call, as rind does for a caller holding no `rind::cpu::D
 | ML-KEM-512 key generation | 4.09 µs | 5.29 µs | - | - | - | 6.29 µs | - | - |
 | ML-KEM-512 encapsulate | 4.13 µs | 5.80 µs | - | - | - | 5.23 µs | - | - |
 | ML-KEM-512 decapsulate | 2.94 µs | 4.59 µs | - | - | - | 4.99 µs | - | - |
+| X-Wing key generation | - | - | - | - | - | - | - | - |
+| X-Wing encapsulate | - | - | - | - | - | - | - | - |
+| X-Wing decapsulate | - | - | - | - | - | - | - | - |
 | ML-DSA-65 key generation | 21.30 µs | 23.00 µs | - | 116.52 µs | - | 42.40 µs | 81.64 µs | 20.07 µs |
 | ML-DSA-65 sign | 33.35 µs | 59.04 µs | - | 367.19 µs | - | 118.54 µs | 344.60 µs | 49.23 µs |
 | ML-DSA-65 verify | 3.77 µs | 18.92 µs | - | 43.09 µs | - | 32.50 µs | 69.20 µs | 16.19 µs |
@@ -818,6 +835,8 @@ Setting DIT around each call, as rind does for a caller holding no `rind::cpu::D
 Measured 2026-11-27 at [`8656d89b`](https://github.com/kixel-ai/rind/commit/8656d89bd9ade57720e72802fd6096b8b2bcdc82), on NixOS 26.11 (Zokor) (Linux 6.18.40) with rustc 1.98.1 (48a229cea 2026-09-01).
 
 OVH VPS in Virginia, 4 shared vCPUs: other tenants add noise that a dedicated host's times lack.
+
+Not timed on `ovh-iad`: X-Wing key generation, X-Wing encapsulate, X-Wing decapsulate.
 
 rind-rustls on all 4 logical CPUs runs full handshakes at 3.5 times and resumed handshakes at 3.4 times its one-thread rate.
 
@@ -906,6 +925,9 @@ graviola isn't timed on `ovh-iad`: it requires ADX, which this CPU lacks.
 | ML-KEM-512 key generation | 11.17 µs | 14.69 µs | - | - | 25.92 µs | - | - |
 | ML-KEM-512 encapsulate | 12.43 µs | 15.18 µs | - | - | 24.10 µs | - | - |
 | ML-KEM-512 decapsulate | 10.76 µs | 17.98 µs | - | - | 24.78 µs | - | - |
+| X-Wing key generation | - | - | - | - | - | - | - |
+| X-Wing encapsulate | - | - | - | - | - | - | - |
+| X-Wing decapsulate | - | - | - | - | - | - | - |
 | ML-DSA-65 key generation | 65.12 µs | 84.52 µs | - | 445.73 µs | 97.12 µs | 309.68 µs | 115.69 µs |
 | ML-DSA-65 sign | 116.24 µs | 233.72 µs | - | 1.47 ms | 251.15 µs | 1.49 ms | 206.85 µs |
 | ML-DSA-65 verify | 13.59 µs | 75.01 µs | - | 162.16 µs | 104.07 µs | 297.28 µs | 62.79 µs |
@@ -957,6 +979,8 @@ graviola isn't timed on `ovh-iad`: it requires ADX, which this CPU lacks.
 Measured 2026-11-27 at [`8656d89b`](https://github.com/kixel-ai/rind/commit/8656d89bd9ade57720e72802fd6096b8b2bcdc82), on NixOS 26.11 (Zokor) (Linux 6.18.40) with rustc 1.98.1 (48a229cea 2026-09-01).
 
 OVH VPS in Oregon, 4 shared vCPUs: other tenants add noise that a dedicated host's times lack.
+
+Not timed on `ovh-sea`: X-Wing key generation, X-Wing encapsulate, X-Wing decapsulate.
 
 rind-rustls on all 4 logical CPUs runs full handshakes at 3.8 times and resumed handshakes at 3.7 times its one-thread rate.
 
@@ -1045,6 +1069,9 @@ graviola isn't timed on `ovh-sea`: it requires ADX, which this CPU lacks.
 | ML-KEM-512 key generation | 10.86 µs | 13.96 µs | - | - | 25.10 µs | - | - |
 | ML-KEM-512 encapsulate | 11.70 µs | 15.21 µs | - | - | 22.75 µs | - | - |
 | ML-KEM-512 decapsulate | 9.95 µs | 17.39 µs | - | - | 24.11 µs | - | - |
+| X-Wing key generation | - | - | - | - | - | - | - |
+| X-Wing encapsulate | - | - | - | - | - | - | - |
+| X-Wing decapsulate | - | - | - | - | - | - | - |
 | ML-DSA-65 key generation | 61.18 µs | 79.65 µs | - | 427.60 µs | 94.49 µs | 272.46 µs | 110.70 µs |
 | ML-DSA-65 sign | 110.41 µs | 220.53 µs | - | 1.37 ms | 239.09 µs | 1.42 ms | 200.50 µs |
 | ML-DSA-65 verify | 12.70 µs | 69.17 µs | - | 147.38 µs | 99.12 µs | 270.13 µs | 59.45 µs |

@@ -6,6 +6,15 @@
 //! rind; nothing here is a primitive or an encoding. The README lists what rind
 //! cannot back.
 #![no_std]
+// Library code never panics by accident: what can fail returns an error, and
+// what cannot states why it holds. Tests may panic (clippy.toml).
+#![warn(
+    clippy::allow_attributes_without_reason,
+    clippy::indexing_slicing,
+    clippy::panic,
+    clippy::unwrap_used
+)]
+#![cfg_attr(not(test), warn(clippy::arithmetic_side_effects))]
 
 // One wrapper type over rind's `digest::Context` for each hash. rind's context
 // is `Clone`, so a clone forks the running hash as `Clone` promises, and it

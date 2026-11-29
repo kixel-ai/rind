@@ -123,13 +123,20 @@ pub(crate) fn sha3_keccak8x_shake256<const P: usize>(
 /// the inputs, so only the digests are transposed.
 #[cfg(feature = "slh-dsa")]
 #[target_feature(enable = "avx512f")]
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "the eight inputs' parts agree in length and total under the rate's 17 words, so w + k < 17 < 25, and j < 8"
+)]
 fn shake256<const P: usize>(inputs: &[[&[u8]; P]; 8], rc: &[u64; 24], out: &mut [[u8; 32]; 8]) {
     // No closures here: they would not inline into this function's target
     // features.
     let mut v = [_mm512_setzero_si512(); 25];
     let mut w = 0;
-    // `p` picks the same part of each of the eight inputs.
-    #[allow(clippy::needless_range_loop)]
+    #[allow(
+        clippy::needless_range_loop,
+        reason = "`p` picks the same part of each of the eight inputs"
+    )]
     for p in 0..P {
         let n = inputs[0][p].len() / 8;
         let l = [
@@ -186,6 +193,11 @@ fn rows(a: &[[u64; 25]; 8], i: usize) -> [__m512i; 8] {
 }
 
 /// Lanes `i` to `i + 7` of `s`, lane `i` in element 0.
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "callers pass i of 0, 8, or 16, so i + 7 < 25 = s.len()"
+)]
 #[inline]
 #[target_feature(enable = "avx512f")]
 fn row(s: &[u64; 25], i: usize) -> __m512i {
@@ -219,6 +231,11 @@ fn set_rows(a: &mut [[u64; 25]; 8], i: usize, r: [__m512i; 8]) {
 //
 // The one store through a pointer, which `proofs/` models by hand: LLVM splits
 // a store built from `v`'s elements into 128-bit pieces.
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "callers pass i of 0, 8, or 16, so i + 8 <= 25 = s.len()"
+)]
 #[inline]
 #[target_feature(enable = "avx512f")]
 fn set_row(s: &mut [u64; 25], i: usize, v: __m512i) {
@@ -269,7 +286,11 @@ fn transpose(r: [__m512i; 8]) -> [__m512i; 8] {
 /// `state[i]`.
 //
 // A range loop, since Aeneas translates no iterator over `rc`.
-#[allow(clippy::needless_range_loop)]
+#[allow(
+    clippy::needless_range_loop,
+    reason = "Aeneas translates no iterator over rc"
+)]
+#[expect(clippy::indexing_slicing, reason = "i < 24 = rc.len()")]
 #[target_feature(enable = "avx512f")]
 pub(super) fn keccak8_f1600(state: &mut [__m512i; 25], rc: &[u64; 24]) {
     for i in 0..24 {

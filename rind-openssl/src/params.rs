@@ -170,6 +170,11 @@ impl Param {
     /// It keeps `value`'s length, rather than stripping its leading zeros as
     /// `OSSL_PARAM_set_BN` does, so that a private key's length is not a
     /// secret-dependent size the caller reads.
+    #[expect(
+        clippy::arithmetic_side_effects,
+        clippy::indexing_slicing,
+        reason = "k < size, and at = value.len() - 1 - k only when that does not underflow"
+    )]
     pub(crate) fn set_unsigned_be(&mut self, value: &[u8]) -> bool {
         if self.data_type != UNSIGNED_INTEGER {
             self.return_size = 0;
@@ -247,6 +252,10 @@ impl Param {
         // truncated, refused unless the truncated bytes are all sign and
         // what is left keeps the sign, as `params.c`'s `copy_integer` does.
         let size = self.data_size;
+        #[expect(
+            clippy::arithmetic_side_effects,
+            reason = "size is 1 to 7 in the shifting arms, so 8 * size - 1 is 7 to 55 and -half fits in i64"
+        )]
         let fits = match size {
             0 => false,
             8.. => true,
@@ -264,6 +273,7 @@ impl Param {
         let data = self.data.cast::<u8>();
         for k in 0..size {
             let byte = le.get(k).copied().unwrap_or(pad);
+            #[expect(clippy::arithmetic_side_effects, reason = "k < size")]
             let at = match cfg!(target_endian = "little") {
                 true => k,
                 false => size - 1 - k,

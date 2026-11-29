@@ -87,6 +87,11 @@ macro_rules! keccak4x {
         /// by a 4x4 transpose, and the rest by 64-bit loads. The digests
         /// leave by a transpose too.
         #[target_feature(enable = $features)]
+        #[expect(
+            clippy::arithmetic_side_effects,
+            clippy::indexing_slicing,
+            reason = "the four inputs' parts agree in length and total under the rate, so w + k < RATE_WORDS, and x < 5, j < 4"
+        )]
         fn $hash<const P: usize>(inputs: &[[&[u8]; P]; 4], rc: &[u64; 24], out: &mut [[u8; 32]; 4]) {
             // The rate's words, which the loop below indexes at run time:
             // `a`, which the rounds index by constants only, then stays in

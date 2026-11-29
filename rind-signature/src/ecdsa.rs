@@ -147,11 +147,17 @@ macro_rules! curve {
                         // The length is public, so padding on it leaks nothing. The
                         // padded copy is a stack temporary, which rind does not wipe.
                         let mut padded = <$field>::default();
-                        let len = padded.len();
-                        if !(24..=len).contains(&bytes.len()) {
+                        if bytes.len() < 24 {
                             return Err(Error::new());
                         }
-                        padded[len - bytes.len()..].copy_from_slice(bytes);
+                        let Some(tail) = padded
+                            .len()
+                            .checked_sub(bytes.len())
+                            .and_then(|start| padded.get_mut(start..))
+                        else {
+                            return Err(Error::new());
+                        };
+                        tail.copy_from_slice(bytes);
                         // rind derives the public point from the scalar through its
                         // key agreement key, which wipes itself on drop.
                         let private = ::rind::agreement::PrivateKey::from_scalar(

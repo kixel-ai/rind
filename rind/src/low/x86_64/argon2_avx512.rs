@@ -21,6 +21,7 @@ use crate::low::generic::argon2::{Argon2Block, Argon2Out};
 /// # Safety
 /// The CPU must have AVX-512F.
 #[target_feature(enable = "avx512f")]
+#[expect(clippy::indexing_slicing, reason = "i < 16 = state.len() = r.len()")]
 pub(crate) unsafe fn compress(x: &Argon2Block, y: &Argon2Block, out: Argon2Out<'_>) {
     // SAFETY: `i` is below 16, so the 64 bytes read lie in the block, whose
     // 64-byte alignment aligns them.
@@ -206,6 +207,11 @@ fn unswap_quarters(a: &mut __m512i, b: &mut __m512i) {
 
 /// Column round. The reference's macro binds its arguments `(A0, C0, B0, D0, A1, C1, B1, D1)`.
 #[target_feature(enable = "avx512f")]
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "compress passes i < 2, so 8 * i + 7 < 16 = state.len()"
+)]
 fn round1(state: &mut [__m512i; 16], i: usize) {
     let b = 8 * i;
     let (mut a0, mut c0, mut b0, mut d0, mut a1, mut c1, mut b1, mut d1) = (
@@ -241,6 +247,11 @@ fn round1(state: &mut [__m512i; 16], i: usize) {
 
 /// Row round. Arguments are `(A0, A1, B0, B1, C0, C1, D0, D1)`.
 #[target_feature(enable = "avx512f")]
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "compress passes i < 2, so 14 + i < 16 = state.len()"
+)]
 fn round2(state: &mut [__m512i; 16], i: usize) {
     let (mut a0, mut a1, mut b0, mut b1, mut c0, mut c1, mut d0, mut d1) = (
         state[i],
