@@ -12,7 +12,7 @@ The audit found rind level or ahead in every ranked cell on mainline x86_64, aar
 
 All three have landed since: the weekly bench fails on a gap nobody decided once the run before it showed the same gap, so one noisy run does not fail it and a real gap fails on its second ([kixel-ai/rind#560](https://github.com/kixel-ai/rind/pull/560); `admin/bench-report gate --previous`, `.github/workflows/bench.yml:363`), it has rows for the tiers nothing timed ([kixel-ai/rind#556](https://github.com/kixel-ai/rind/pull/556)) and for the AEADs at 128, 256, and 512 B ([kixel-ai/rind#559](https://github.com/kixel-ai/rind/pull/559)), and `admin/bench-report` refuses a benchmark ID no decision lists.
 
-The benchmark report refresh, which each minor release's quest creates, keeps the report on the dedicated hosts. This epic makes the weekly bench catch what lands between refreshes.
+The benchmark report refresh, which CONTRIBUTING.md's Releases section runs before each minor release, keeps the report on the dedicated hosts. This epic makes the weekly bench catch what lands between refreshes.
 
 Decided 2026-11-12 (maintainer, /quest-audit), after an audit of what the benchmarks still cannot see:
 

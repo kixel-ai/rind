@@ -26,7 +26,6 @@ on:
       - ctgrind
       - fuzz
       - miri
-      - mutants
       - prove
       - python
       - quality lints
