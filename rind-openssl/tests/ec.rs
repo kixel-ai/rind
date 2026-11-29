@@ -735,13 +735,33 @@ fn wycheproof_through_the_provider() {
     }
 }
 
-/// `OSSL_HPKE_keygen`'s RFC 9180 `DeriveKeyPair` from `dhkem-ikm` gives the
-/// key the default provider derives, and refuses input shorter than a
-/// scalar as it does.
+/// `OSSL_HPKE_keygen`'s RFC 9180 `DeriveKeyPair` from `dhkem-ikm` gives
+/// RFC 9180's keys (appendix A.3 and A.6), and from OpenSSL 3.2, whose
+/// default provider takes `dhkem-ikm`, the key it derives; input shorter
+/// than a scalar is refused, and an empty one makes a random key, as there.
 #[test]
-fn dhkem_ikm_derives_the_default_providers_key() {
+fn dhkem_ikm_derives_rfc_9180s_keys() {
     let ctx = Context::new();
-    for (curve, len) in [("prime256v1", 32), ("secp384r1", 48), ("secp521r1", 66)] {
+    let default_derives = unsafe { OpenSSL_version_num() } >= 0x3020_0000;
+    for (curve, len, known) in [
+        (
+            "prime256v1",
+            32,
+            Some((
+                "4270e54ffd08d79d5928020af4686d8f6b7d35dbe470265f1f5aa22816ce860e",
+                "4995788ef4b9d6132b249ce59a77281493eb39af373d236a1fe415cb0c2d7beb",
+            )),
+        ),
+        ("secp384r1", 48, None),
+        (
+            "secp521r1",
+            66,
+            Some((
+                "5040af7a10269b11f78bb884812ad20041866db8bbd749a6a69e3f33e54da7164598f005bce09a9fe190e29c2f42df9e9e3aad040fccc625ddbd7aa99063fc594f40",
+                "000ae237a3250c6365acb81ceb2c1d517404bc68e9d6ecbf0bc42cd2d02a18a2944e13d9b11830d632ce4a0348dcbcb479450d6e29c39f5784fb07df25e6573eb280",
+            )),
+        ),
+    ] {
         let derive = |propq: &CStr, ikm: &mut [u8]| unsafe {
             let pctx = non_null(EVP_PKEY_CTX_new_from_name(
                 ctx.0,
@@ -766,14 +786,30 @@ fn dhkem_ikm_derives_the_default_providers_key() {
             ERR_clear_error();
             ok.then(|| Key(key))
         };
+        // `bn` drops leading zeros.
+        let trimmed = |bytes: Vec<u8>| {
+            bytes
+                .into_iter()
+                .skip_while(|&b| b == 0)
+                .collect::<Vec<_>>()
+        };
+        if let Some((ikm, private)) = known {
+            let key = derive(c"", &mut unhex(&ikm.into())).unwrap();
+            assert_eq!(key.provider(), "rind");
+            assert_eq!(key.bn(c"priv"), trimmed(unhex(&private.into())), "{curve}");
+        }
         let mut ikm: Vec<u8> = (0..len as u8).collect();
         let rind = derive(c"", &mut ikm).unwrap();
-        let default = derive(DEFAULT, &mut ikm).unwrap();
         assert_eq!(rind.provider(), "rind");
-        assert_eq!(rind.bn(c"priv"), default.bn(c"priv"), "{curve}");
         let mut short = vec![7u8; len - 1];
         assert!(derive(c"", &mut short).is_none(), "{curve}");
-        assert!(derive(DEFAULT, &mut short).is_none(), "{curve}");
+        let random = [derive(c"", &mut []).unwrap(), derive(c"", &mut []).unwrap()];
+        assert_ne!(random[0].bn(c"priv"), random[1].bn(c"priv"), "{curve}");
+        if default_derives {
+            let default = derive(DEFAULT, &mut ikm).unwrap();
+            assert_eq!(rind.bn(c"priv"), default.bn(c"priv"), "{curve}");
+            assert!(derive(DEFAULT, &mut short).is_none(), "{curve}");
+        }
     }
 }
 
@@ -830,6 +866,37 @@ fn public_keys_move_either_way() {
             .verify(&compressed, md, message, &signature, DEFAULT.as_ptr())
             .unwrap();
         assert!(ok && verifier == "default", "{curve}");
+
+        // rind writes a key it holds in the format it is set to, as the
+        // default provider does.
+        let pub_param = |key: &Key| {
+            let mut point = vec![0u8; 133];
+            let mut len = 0;
+            check(unsafe {
+                EVP_PKEY_get_octet_string_param(
+                    key.0,
+                    c"pub".as_ptr(),
+                    point.as_mut_ptr(),
+                    point.len(),
+                    &mut len,
+                )
+            });
+            point.truncate(len);
+            point
+        };
+        let uncompressed = ctx
+            .import(curve, Some(&pub_param(&compressed)), None)
+            .unwrap();
+        assert_eq!(uncompressed.provider(), "rind");
+        assert_eq!(pub_param(&uncompressed)[0], 4, "{curve}");
+        check(unsafe {
+            EVP_PKEY_set_utf8_string_param(
+                uncompressed.0,
+                c"point-format".as_ptr(),
+                c"compressed".as_ptr(),
+            )
+        });
+        assert_eq!(pub_param(&uncompressed), pub_param(&compressed), "{curve}");
     }
 }
 

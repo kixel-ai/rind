@@ -429,17 +429,47 @@ pub(crate) struct KeyData {
     pub(crate) provider: Arc<Provider>,
     curve: Option<Curve>,
     held: Held,
+    /// Whether the key's public point is written compressed, as its
+    /// `point-format` asks; it changes only the encoding.
+    compressed: bool,
 }
 
 impl KeyData {
-    fn boxed(provider: Arc<Provider>, curve: Option<Curve>, held: Held) -> *mut c_void {
+    fn boxed(
+        provider: Arc<Provider>,
+        curve: Option<Curve>,
+        held: Held,
+        compressed: bool,
+    ) -> *mut c_void {
         Box::into_raw(Box::new(Self {
             tag: TAG,
             provider,
             curve,
             held,
+            compressed,
         }))
         .cast()
+    }
+
+    /// The `point-format` the key is written in.
+    fn point_format(&self) -> &'static CStr {
+        match self.compressed {
+            true => c"compressed",
+            false => c"uncompressed",
+        }
+    }
+
+    /// `point`, an uncompressed point, as the key writes it: SEC 1's
+    /// compressed form is the x coordinate behind the parity of y.
+    fn encode(&self, point: &[u8]) -> Vec<u8> {
+        match (self.compressed, point.split_first()) {
+            (true, Some((_, xy))) => {
+                let (x, y) = xy.split_at(xy.len() / 2);
+                let parity = y.last().map_or(0, |last| last & 1);
+                [&[0x02 | parity][..], x].concat()
+            }
+            _ => point.to_vec(),
+        }
     }
 
     /// The key a query reads, which finds none in a refused key.
@@ -498,6 +528,8 @@ struct Gen {
     /// RFC 9180's `DeriveKeyPair` input, as `OSSL_HPKE_keygen` gives it,
     /// which wipes itself.
     ikm: Option<Zeroizing<Vec<u8>>>,
+    /// Whether the key is to write its point compressed.
+    compressed: bool,
 }
 
 pub(crate) static KEYMGMT: [Dispatch; 22] = {
@@ -551,7 +583,7 @@ pub(crate) static KEYMGMT: [Dispatch; 22] = {
 unsafe extern "C" fn new(provctx: *mut c_void) -> *mut c_void {
     // SAFETY: OpenSSL passes the provider's context.
     let provider = unsafe { Provider::from_context(provctx) };
-    KeyData::boxed(provider, None, Held::Empty)
+    KeyData::boxed(provider, None, Held::Empty, false)
 }
 
 unsafe extern "C" fn free(keydata: *mut c_void) {
@@ -684,11 +716,8 @@ unsafe extern "C" fn types(selection: c_int) -> *const Param {
 /// does not back.
 const EXPLICIT: [&CStr; 6] = [c"p", c"a", c"b", c"order", c"generator", c"field-type"];
 
-/// Checks the encodings a key arrives with: named curves, and uncompressed
-/// points, the format rind writes. A key `imported` from another provider
-/// may prefer compressed points too, since that provider keeps the key and
-/// its preference; rind's copy only runs operations.
-fn check_encodings(params: Params<'_>, imported: bool) -> Result<(), Refusal> {
+/// Checks the encoding a key arrives with: a named curve.
+fn check_encodings(params: Params<'_>) -> Result<(), Refusal> {
     if let Some(name) = EXPLICIT.iter().find(|name| params.find(name).is_some()) {
         return Err(Refusal::Unsupported(format!(
             "rind backs only named curves, not explicit domain parameters ({name:?} is given)"
@@ -701,15 +730,21 @@ fn check_encodings(params: Params<'_>, imported: bool) -> Result<(), Refusal> {
             "rind backs only named curves, not explicit domain parameters".into(),
         ));
     }
-    if let Some(format) = params.find(c"point-format")
-        && format.utf8() != Some(b"uncompressed")
-        && !(imported && format.utf8() == Some(b"compressed"))
-    {
-        return Err(Refusal::Unsupported(
-            "rind backs only uncompressed points as a key's format".into(),
-        ));
-    }
     Ok(())
+}
+
+/// The `point-format` `params` ask for, if any: `true` for compressed.
+fn point_format(params: Params<'_>) -> Result<Option<bool>, Refusal> {
+    let Some(format) = params.find(c"point-format") else {
+        return Ok(None);
+    };
+    match format.utf8() {
+        Some(b"uncompressed") => Ok(Some(false)),
+        Some(b"compressed") => Ok(Some(true)),
+        _ => Err(Refusal::Unsupported(
+            "rind writes uncompressed and compressed points, not hybrid ones".into(),
+        )),
+    }
 }
 
 /// The curve `params` name, if any: `Ok(None)` if none, and a refusal if it
@@ -744,10 +779,16 @@ unsafe extern "C" fn import(keydata: *mut c_void, selection: c_int, params: *con
     // A key rind cannot back imports, so that its every use fails with
     // rind's error: OpenSSL moves a key here from another provider before
     // each use, and runs the use on that provider when the move fails.
-    let result = match load(data.curve, selection, params) {
-        Ok((curve, held)) => {
+    let loaded = point_format(params)
+        .map_err(Loading::Refused)
+        .and_then(|format| Ok((load(data.curve, selection, params)?, format)));
+    let result = match loaded {
+        Ok(((curve, held), format)) => {
             data.curve = curve;
             data.held = held;
+            if let Some(compressed) = format {
+                data.compressed = compressed;
+            }
             Ok(())
         }
         Err(Loading::Refused(refusal)) => {
@@ -794,7 +835,7 @@ fn load(
     selection: c_int,
     params: Params<'_>,
 ) -> Result<(Option<Curve>, Held), Loading> {
-    check_encodings(params, true)?;
+    check_encodings(params)?;
     let curve = group(params)?.or(current);
     if selection & SELECT_KEYPAIR == 0 {
         return Ok((curve, Held::Empty));
@@ -890,6 +931,11 @@ unsafe extern "C" fn export(
     let Some(curve) = data.curve else {
         return 0;
     };
+    // A private key moves only with its public key, as OpenSSL's default
+    // provider exports one.
+    if selection & SELECT_PRIVATE_KEY != 0 && selection & SELECT_PUBLIC_KEY == 0 {
+        return 0;
+    }
     let key = data.key();
     if selection & SELECT_KEYPAIR != 0 && key.is_none() {
         return 0;
@@ -904,17 +950,18 @@ unsafe extern "C" fn export(
     let mut params = vec![
         text(c"group", curve.name()),
         text(c"encoding", c"named_curve"),
-        text(c"point-format", c"uncompressed"),
+        text(c"point-format", data.point_format()),
     ];
-    if let Some(key) = key
-        && selection & SELECT_PUBLIC_KEY != 0
-    {
+    let public = key
+        .filter(|_| selection & SELECT_PUBLIC_KEY != 0)
+        .map(|key| data.encode(key.point()));
+    if let Some(public) = &public {
         params.push(Param {
             key: c"pub".as_ptr(),
             data_type: OCTET_STRING,
             // The callback only reads it.
-            data: key.point().as_ptr().cast_mut().cast(),
-            data_size: key.point().len(),
+            data: public.as_ptr().cast_mut().cast(),
+            data_size: public.len(),
             return_size: UNMODIFIED,
         });
     }
@@ -997,7 +1044,7 @@ unsafe extern "C" fn get_params(keydata: *mut c_void, params: *mut Param) -> c_i
             (c"default-digest", curve.own_hash().name()),
             (c"group", curve.name()),
             (c"encoding", c"named_curve"),
-            (c"point-format", c"uncompressed"),
+            (c"point-format", data.point_format()),
         ];
         for (name, value) in texts {
             if let Some(param) = params.find(name)
@@ -1010,9 +1057,10 @@ unsafe extern "C" fn get_params(keydata: *mut c_void, params: *mut Param) -> c_i
     let Some(key) = data.key() else {
         return 1;
     };
+    let public = data.encode(key.point());
     for name in [c"pub", c"encoded-pub-key"] {
         if let Some(param) = params.find(name)
-            && !param.set_octets(key.point())
+            && !param.set_octets(&public)
         {
             return 0;
         }
@@ -1052,7 +1100,8 @@ unsafe extern "C" fn set_params(keydata: *mut c_void, params: *const Param) -> c
         return 0;
     };
     let result = (|| {
-        check_encodings(params, false).map_err(|refusal| refusal.failure())?;
+        check_encodings(params).map_err(|refusal| refusal.failure())?;
+        let format = point_format(params).map_err(|refusal| refusal.failure())?;
         // The cofactor of every curve here is 1, so the flag changes nothing.
         if let Some(param) = params.find(c"use-cofactor-flag")
             && param.int().is_none()
@@ -1082,6 +1131,9 @@ unsafe extern "C" fn set_params(keydata: *mut c_void, params: *const Param) -> c
                 material: Material::Public(public),
             }));
         }
+        if let Some(compressed) = format {
+            data.compressed = compressed;
+        }
         Ok(())
     })();
     data.provider.status(result)
@@ -1099,6 +1151,7 @@ unsafe extern "C" fn gen_init(
         selection,
         curve: None,
         ikm: None,
+        compressed: false,
     }));
     // SAFETY: `generation` is the context just made, and OpenSSL passes an
     // array.
@@ -1135,9 +1188,13 @@ unsafe extern "C" fn gen_set_params(genctx: *mut c_void, params: *const Param) -
         return 0;
     };
     let result = (|| {
-        check_encodings(params, false).map_err(|refusal| refusal.failure())?;
+        check_encodings(params).map_err(|refusal| refusal.failure())?;
+        let format = point_format(params).map_err(|refusal| refusal.failure())?;
         if let Some(curve) = group(params).map_err(|refusal| refusal.failure())? {
             generation.curve = Some(curve);
+        }
+        if let Some(compressed) = format {
+            generation.compressed = compressed;
         }
         if params
             .find(c"properties")
@@ -1150,13 +1207,16 @@ unsafe extern "C" fn gen_set_params(genctx: *mut c_void, params: *const Param) -
         {
             return Err(Failure::invalid("ecdh-cofactor-mode is -1, 0, or 1"));
         }
-        if let Some(ikm) = params.find(c"dhkem-ikm")
-            && !(ikm.data.is_null() || ikm.data_size == 0)
-        {
-            let ikm = ikm
-                .octets()
-                .ok_or_else(|| Failure::invalid("dhkem-ikm must be an octet string"))?;
-            generation.ikm = Some(Zeroizing::new(ikm.to_vec()));
+        // An empty one clears an earlier one, so the key is random, as
+        // OpenSSL's default provider takes it.
+        if let Some(ikm) = params.find(c"dhkem-ikm") {
+            let ikm = match ikm.data.is_null() || ikm.data_size == 0 {
+                true if ikm.data_type == OCTET_STRING => &[][..],
+                _ => ikm
+                    .octets()
+                    .ok_or_else(|| Failure::invalid("dhkem-ikm must be an octet string"))?,
+            };
+            generation.ikm = (!ikm.is_empty()).then(|| Zeroizing::new(ikm.to_vec()));
         }
         Ok(())
     })();
@@ -1197,7 +1257,7 @@ unsafe extern "C" fn generate(
     // Asked for no key, as for parameters alone, it gives a key with a curve
     // and nothing more.
     if generation.selection & SELECT_KEYPAIR == 0 {
-        return KeyData::boxed(provider, Some(curve), Held::Empty);
+        return KeyData::boxed(provider, Some(curve), Held::Empty, generation.compressed);
     }
     let private = match &generation.ikm {
         Some(ikm) => Private::derive(curve, ikm),
@@ -1209,7 +1269,12 @@ unsafe extern "C" fn generate(
                 curve,
                 material: Material::Private(private),
             };
-            KeyData::boxed(provider, Some(curve), Held::Key(Arc::new(key)))
+            KeyData::boxed(
+                provider,
+                Some(curve),
+                Held::Key(Arc::new(key)),
+                generation.compressed,
+            )
         }
         Err(failure) => {
             provider.status(Err(failure));
@@ -1257,7 +1322,7 @@ unsafe extern "C" fn dup(keydata: *const c_void, selection: c_int) -> *mut c_voi
         }),
         Held::Refused(_) | Held::Empty => Held::Empty,
     };
-    KeyData::boxed(data.provider.clone(), curve, held)
+    KeyData::boxed(data.provider.clone(), curve, held, data.compressed)
 }
 
 /// A key object holding a fresh key on `curve`, for other modules' tests.
@@ -1267,7 +1332,12 @@ pub(crate) fn test_key(curve: Curve) -> *mut c_void {
         curve,
         material: Material::Private(Private::generate(curve).unwrap()),
     };
-    KeyData::boxed(Provider::for_tests(), Some(curve), Held::Key(Arc::new(key)))
+    KeyData::boxed(
+        Provider::for_tests(),
+        Some(curve),
+        Held::Key(Arc::new(key)),
+        false,
+    )
 }
 
 /// Frees a key object [`test_key`] made.
@@ -1296,7 +1366,7 @@ mod tests {
     /// populated key object, so this goes through `import` directly.
     #[test]
     fn a_refused_curve_clears_the_one_a_key_held() {
-        let data = KeyData::boxed(Provider::for_tests(), None, Held::Empty);
+        let data = KeyData::boxed(Provider::for_tests(), None, Held::Empty, false);
         let import_group = |name: &CStr| {
             let mut bytes = name.to_bytes_with_nul().to_vec();
             let params = [

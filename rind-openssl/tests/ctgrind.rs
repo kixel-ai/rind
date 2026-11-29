@@ -588,6 +588,35 @@ fn nist_curves() {
                 assert_rind(EVP_PKEY_get0_provider(peer));
                 (key, peer)
             };
+            // RFC 9180's DeriveKeyPair, from secret input keying material.
+            if pad == 0 {
+                let mut ikm = vec![0x5au8; len];
+                secret(&ikm[..]);
+                unsafe {
+                    let params = [
+                        OSSL_PARAM_construct_utf8_string(
+                            c"group".as_ptr(),
+                            name.as_mut_ptr().cast(),
+                            0,
+                        ),
+                        OSSL_PARAM_construct_octet_string(
+                            c"dhkem-ikm".as_ptr(),
+                            ikm.as_mut_ptr().cast(),
+                            ikm.len(),
+                        ),
+                        OSSL_PARAM_construct_end(),
+                    ];
+                    let gen_ctx = EVP_PKEY_CTX_new_from_name(ctx, c"EC".as_ptr(), null());
+                    assert_eq!(EVP_PKEY_keygen_init(gen_ctx), 1);
+                    assert_eq!(EVP_PKEY_CTX_set_params(gen_ctx, params.as_ptr()), 1);
+                    let mut derived = null_mut();
+                    assert_eq!(EVP_PKEY_generate(gen_ctx, &mut derived), 1);
+                    EVP_PKEY_CTX_free(gen_ctx);
+                    assert_rind(EVP_PKEY_get0_provider(derived));
+                    export(derived);
+                    EVP_PKEY_free(derived);
+                }
+            }
             let message = b"rind as an OpenSSL provider";
             unsafe {
                 let md_ctx = EVP_MD_CTX_new();
