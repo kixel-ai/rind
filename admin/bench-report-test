@@ -599,6 +599,46 @@ class Reserve(unittest.TestCase):
             br.reserved_cpus([0, 1], self.smt(1))
 
 
+class Demote(unittest.TestCase):
+    """to_background() over ps snapshots: {pid: (ppid, priority, start)}."""
+
+    BG, NORMAL = br.BACKGROUND_PRI, 31
+
+    def judge(self, procs, keep=(), seen=None, moved=None):
+        seen = set() if seen is None else seen
+        moved = {} if moved is None else moved
+        return sorted(br.to_background(procs, set(keep), seen, moved)), seen, moved
+
+    def test_moves_others_and_spares_the_kept_tree(self):
+        procs = {10: (1, self.NORMAL, "a"), 11: (10, self.NORMAL, "a"), 20: (1, self.NORMAL, "a")}
+        keep = br.process_tree(procs, 10)
+        self.assertEqual(keep, {10, 11})
+        move, _, moved = self.judge(procs, keep)
+        self.assertEqual((move, moved), ([20], {20: "a"}))
+
+    def test_leaves_what_was_already_background(self):
+        move, seen, moved = self.judge({20: (1, self.BG, "a")})
+        self.assertEqual((move, moved), ([], {}))
+        # Still left alone on the next pass.
+        self.assertEqual(self.judge({20: (1, self.BG, "a")}, seen=seen, moved=moved)[0], [])
+
+    def test_counts_a_child_that_inherited_the_band_as_moved(self):
+        _, seen, moved = self.judge({20: (1, self.NORMAL, "a")})
+        procs = {20: (1, self.BG, "a"), 21: (20, self.BG, "b"), 22: (21, self.BG, "c")}
+        move, _, moved = self.judge(procs, seen=seen, moved=moved)
+        self.assertEqual((move, moved), ([], {20: "a", 21: "b", 22: "c"}))
+
+    def test_moves_back_a_process_that_left_the_band(self):
+        _, seen, moved = self.judge({20: (1, self.NORMAL, "a")})
+        self.assertEqual(self.judge({20: (1, self.NORMAL, "a")}, seen=seen, moved=moved)[0], [20])
+
+    def test_judges_a_reused_pid_afresh(self):
+        _, seen, moved = self.judge({20: (1, self.NORMAL, "a")})
+        # Pid 20 ended, and a background process took it.
+        move, _, moved = self.judge({20: (1, self.BG, "b")}, seen=seen, moved=moved)
+        self.assertEqual((move, moved), ([], {}))
+
+
 class Comparison(unittest.TestCase):
     def cells(self, hosts):
         table = br.comparison_table(hosts, VERIFIED)
