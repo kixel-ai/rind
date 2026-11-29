@@ -17,13 +17,13 @@ Measured in #178 on a Core Ultra 9 275HX (Arrow Lake: AVX-IFMA, no AVX-512), one
 | X25519 | P-core, round 2 (8 rounds, 1 clean) | 20.39 | 18.68 | 0.916 | 22.38 |
 | Ed25519 verify | P-core, round 2 | 17.65 | 15.48 | 0.877 | 25.17 |
 
-Over all 8 P-core rounds, unfiltered, B over A has a median of 0.93 (0.81 to 1.01) for X25519 and 0.89 (0.72 to 0.98) for Ed25519 verify. Against aws-lc-rs, X25519 goes from 0.96 to 0.70 on the E-core and Ed25519 verification from 0.71 to 0.65. Zen 5 was not measured, since no host was at hand.
+Over all 8 P-core rounds, unfiltered, B over A has a median of 0.93 (0.81 to 1.01) for X25519 and 0.89 (0.72 to 0.98) for Ed25519 verify. Against aws-lc-rs, X25519 goes from 0.96 to 0.70 on the E-core and Ed25519 verification from 0.71 to 0.65. Zen 5 never takes this tier: it also has AVX-512 IFMA, which dispatch picks first.
 
 Decided 2026-11-29 (maintainer, /quest-run): the unproven re-encoded tier: ✅ A, take the VEX re-encoding where it is measurably faster, and plan a follow-up quest to verify it, as AGENTS.md's rule allows useful rewritten assembly to land unproven only with a planned proof (rejected: B wait for VG's VEX variants, C X25519 only). The follow-up is [the proof quest](/quest/m4/verified/avx-ifma-curve25519.md), added in this PR.
 
-What makes the tier unproven: the converted routines are not VG's proven bytes. `admin/avx-ifma/convert.py` re-encodes 335 instructions of the ladder and 517 of the verification equation from EVEX to VEX, renames the ladder's three ymm16 to ymm18 accumulators onto registers dead across their range, and spills one around the range where none is (28 spills into a 96-byte frame the ladder allocates; #178 also zeroes that frame before each of its 11 `ret`s, which the port drops, since AGENTS.md wipes no stack temporary the rewrite itself adds and the wipe exception covers only a wipe proven upstream code builds in). Nothing proves the output equal to the input. AGENTS.md's rule is to run the fastest source and plan its proof; this is that case, with one more wrinkle: the verified ✓ for `x25519-ecdh` is lost on the hosts that take the tier (5 host columns of BENCHMARKS.md), until VG ships VEX variants, which would replace the converter and carry a proof.
+What makes the tier unproven: the converted routines are not VG's proven bytes. `admin/avx-ifma/convert.py` re-encodes 335 instructions of the ladder and 517 of the verification equation from EVEX to VEX, renames the ladder's three ymm16 to ymm18 accumulators onto registers dead across their range, and spills one around the range where none is (28 spills into a 96-byte frame the ladder allocates; #178 also zeroes that frame before each of its 11 `ret`s, which the port drops, since AGENTS.md wipes no stack temporary the rewrite itself adds and the wipe exception covers only a wipe proven upstream code builds in). Nothing proves the output equal to the input. AGENTS.md's rule is to run the fastest source and plan its proof; this is that case, with one more wrinkle: the verified ✓ for `x25519-ecdh` and `ed25519-verify` is lost on the hosts that take the tier until [its proof quest](/quest/m4/verified/avx-ifma-curve25519.md) lands. Of the benchmark hosts that is only `desktop`, whose column BENCHMARKS.md then shows without those two ✓; #178 counted 5 columns only because the saved CPUID records lack the bit, which the change below fixes.
 
-Decision rule, measured on an idle AVX-IFMA host (a P-core pinned, then an E-core), `main` against #178 merged with `main`, interleaved, 5 rounds with the aws-lc-rs control within 1.02, and on Zen 5 as well if a host with AVX-IFMA turns up:
+Decision rule, measured on `desktop` with no other work running (a P-core pinned, then an E-core), `main` against #178 merged with `main`, interleaved, 5 rounds with the aws-lc-rs control within 1.02. `desktop`'s Core Ultra 7 270K Plus has AVX-IFMA: CPUID leaf 7, subleaf 1 returned EAX `0x44c009d7` on 2026-11-29, bit 23 set, although Linux 7.0's `/proc/cpuinfo` prints no `avx_ifma` flag, so read the bit, not the flag, and confirm the B variant takes the tier before timing it:
 
 - Take X25519 if it is at least 5% faster than at `main` and Wycheproof, the differential tests, and `admin/ct-sde` pass on the tier. #178's P-core median is 7%, its E-core 27%.
 - If X25519 falls under 5%, this quest and [its proof quest](/quest/m4/verified/avx-ifma-curve25519.md) close, whatever Ed25519 measures.
@@ -41,14 +41,13 @@ If taken, #178's changes land as it carries them:
 
 The proof is not this quest's: [its own quest](/quest/m4/verified/avx-ifma-curve25519.md) proves the converter's output equal to VG's Lean-modelled bytes, or, if VG ships VEX variants first, which supersede `admin/avx-ifma`, composes their theorems through the wrapper and dispatch, as that quest says.
 
-Not covered by #178: Zen 5, Windows runs (CI only), the aarch64 stub build, `admin/regenerate` in CI, BINSEC, and a P-core re-run on an idle host.
+Not covered by #178: Windows runs (CI only), the aarch64 stub build, `admin/regenerate` in CI, BINSEC, and a P-core re-run on an idle host.
 
 How this relates to [avoid-zmm](/quest/m2/speed/avoid-zmm.md): avoid-zmm decides whether Intel cores that downclock for 512-bit vectors (Skylake-SP through Tiger Lake) run 256-bit kernels instead of 512-bit ones. This quest adds a tier for cores that have no AVX-512 at all, and runs ymm registers only, so avoid-zmm's rule never applies to it. The two share no code. If avoid-zmm's measurement ever finds ymm-width IFMA routines also slow such a core, that finding covers this tier too. The speed epic's list of work left out raises an RSA tier on AVX-IFMA; this is X25519 and Ed25519 only, and the same evidence caution applies: that quest was left out for lack of an A/B, and this one has one.
 
-## Waiting
+## Hosts
 
-- steelhead99x: the idle-host measurement the rule needs, since #178's own runs were on a busy shared machine (1 clean round of 8 on the P-core). Options: (A) 5 clean interleaved rounds on an idle AVX-IFMA host, P-core and E-core, with tables posted in the quest's PR; (B) give the maintainer SSH access to an AVX-IFMA host (Arrow Lake or Alder Lake); (C) take the indicative numbers. Recommendation: A, because the Ed25519 figure is the one near the bar and C risks landing a tier for under 5%. Check: the PR body holds the 5 clean rounds.
-- steelhead99x: a run on any second AVX-IFMA core, such as Zen 5 or Lunar Lake, if they hold one; #178 measured Arrow Lake only. Recommendation: skip it unless such a host turns up.
+- linux - `desktop`, the AVX-IFMA host the decision rule measures on, runs Ubuntu
 
 ## Related
 
