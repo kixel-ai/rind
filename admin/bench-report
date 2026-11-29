@@ -54,6 +54,7 @@ written to DIR are measurements, not history: rerun `collect` to refresh them.
 """
 
 import argparse
+import collections
 import ctypes
 import datetime
 import errno
@@ -754,22 +755,27 @@ def background_others(cmd, env):
     return code, json.loads(summary)["moved"]
 
 
+# A process as ps lists it; `start` tells a reused pid apart.
+Proc = collections.namedtuple("Proc", "ppid pgid pri start")
+
+
 def user_processes():
-    """This user's processes, by effective user ID, as {pid: (ppid, priority,
-    start)}, where `start` tells a reused pid apart."""
-    out = output(["ps", "-u", str(os.geteuid()), "-o", "pid=,ppid=,pri=,lstart="], env=dict(os.environ, LC_ALL="C"))
+    """This user's processes, by effective user ID, as {pid: Proc}."""
+    out = output(
+        ["ps", "-u", str(os.geteuid()), "-o", "pid=,ppid=,pgid=,pri=,lstart="], env=dict(os.environ, LC_ALL="C")
+    )
     procs = {}
     for line in out.splitlines():
-        pid, ppid, pri, start = line.split(None, 3)
-        procs[int(pid)] = (int(ppid), int(pri), start.strip())
+        pid, ppid, pgid, pri, start = line.split(None, 4)
+        procs[int(pid)] = Proc(int(ppid), int(pgid), int(pri), start.strip())
     return procs
 
 
 def process_tree(procs, root):
     """`root` and its descendants among `procs`."""
     children = {}
-    for pid, (ppid, _, _) in procs.items():
-        children.setdefault(ppid, []).append(pid)
+    for pid, proc in procs.items():
+        children.setdefault(proc.ppid, []).append(pid)
     tree, stack = set(), [root]
     while stack:
         pid = stack.pop()
@@ -779,48 +785,69 @@ def process_tree(procs, root):
     return tree
 
 
-def to_background(procs, keep, seen, moved, first=False):
-    """The pids among `procs` to move into the background band: each new one
-    outside `keep` that is not there yet, and each that `moved` holds and that
-    left it. `seen` holds the (pid, start) of every process judged, and
-    `moved` maps each pid this run moved, or that inherited the band from one
-    it moved, to its start; both are updated, and the caller drops from
-    `moved` each move that fails. A process already in the band on the
-    `first` pass is left there; one that appears in the band later is left
-    there only if its parent is this user's and was never moved, since a
-    parent that has ended or handed it to launchd may have been."""
-    move = []
-    # Moves made this pass have not happened yet, so no child inherited them,
-    # but a child of a process that inherited the band inherited it too.
-    from_moved = dict(moved)
+class Demotion:
+    """What the demote helper has done: `moved` maps each pid it moved, or
+    that inherited the band from one it moved, to its start; `seen` holds the
+    (pid, start) of every process judged; `groups` the process group of each
+    process moved."""
 
-    def judge(pid):
-        ppid, pri, start = procs[pid]
-        if (pid, start) in seen:
-            return
-        seen.add((pid, start))
-        if ppid in procs and ppid not in keep:
-            judge(ppid)
-        if pri != BACKGROUND_PRI:
-            move.append(pid)
-            moved[pid] = start
-        elif not first and (ppid not in procs or from_moved.get(ppid) == procs[ppid][2]):
-            moved[pid] = from_moved[pid] = start
+    def __init__(self):
+        self.moved, self.seen, self.groups = {}, set(), set()
 
-    for pid, (_, pri, start) in procs.items():
-        if pid in keep:
-            continue
-        if moved.get(pid) == start:
-            if pri != BACKGROUND_PRI:
+    def to_background(self, procs, keep, first=False):
+        """The pids among `procs` to move into the background band: each new
+        one outside `keep` that is not there yet, and each moved one that left
+        it; the caller passes each move that fails to forget(). A process
+        found already in the band is left there, unless it appeared after the
+        `first` pass and inherited the band: its parent was moved, or its
+        parent has ended and it stayed in a moved process's group, as an
+        orphan does, where a job launchd starts leads a group of its own."""
+        move = []
+        # Moves made this pass have not happened yet, so no child inherited
+        # them, but a child of a process that inherited the band did.
+        from_moved = dict(self.moved)
+
+        def inherited(pid, proc):
+            if first:
+                return False
+            if proc.ppid in procs:
+                return from_moved.get(proc.ppid) == procs[proc.ppid].start
+            return proc.pgid != pid and proc.pgid in self.groups
+
+        def judge(pid):
+            proc = procs[pid]
+            if (pid, proc.start) in self.seen:
+                return
+            self.seen.add((pid, proc.start))
+            if proc.ppid in procs and proc.ppid not in keep:
+                judge(proc.ppid)
+            if proc.pri != BACKGROUND_PRI:
                 move.append(pid)
-        else:
-            judge(pid)
-    # Forget processes that have ended, so a reused pid is judged afresh.
-    for pid, start in list(moved.items()):
-        if procs.get(pid, (0, 0, None))[2] != start:
-            del moved[pid]
-    seen.intersection_update((pid, start) for pid, (_, _, start) in procs.items())
-    return move
+            elif inherited(pid, proc):
+                from_moved[pid] = proc.start
+            else:
+                return
+            self.moved[pid] = proc.start
+            self.groups.add(proc.pgid)
+
+        for pid, proc in procs.items():
+            if pid in keep:
+                continue
+            if self.moved.get(pid) == proc.start:
+                if proc.pri != BACKGROUND_PRI:
+                    move.append(pid)
+            else:
+                judge(pid)
+        # Forget processes that have ended, so a reused pid is judged afresh.
+        for pid, start in list(self.moved.items()):
+            if pid not in procs or procs[pid].start != start:
+                del self.moved[pid]
+        self.seen.intersection_update((pid, proc.start) for pid, proc in procs.items())
+        return move
+
+    def forget(self, pid):
+        """Drops `pid`, whose move failed, from what this moved."""
+        self.moved.pop(pid, None)
 
 
 def set_background(pid, on):
@@ -846,15 +873,15 @@ def demote(args):
     moves those it moved back and prints how many it moved. It prints `ready`
     once the first pass is done."""
     keep_root = os.getppid()
-    seen, moved, count = set(), {}, set()
+    demotion, count = Demotion(), set()
 
     def step(first=False):
         procs = user_processes()
-        for pid in to_background(procs, process_tree(procs, keep_root), seen, moved, first):
+        for pid in demotion.to_background(procs, process_tree(procs, keep_root), first):
             if set_background(pid, True):
-                count.add((pid, moved[pid]))
+                count.add((pid, demotion.moved[pid]))
             else:
-                moved.pop(pid, None)
+                demotion.forget(pid)
 
     def stop(signum, frame):
         sys.exit(128 + signum)
@@ -870,9 +897,9 @@ def demote(args):
         # A last look records any child that inherited the band since, and
         # every process moved goes back, even if one cannot.
         procs = user_processes()
-        to_background(procs, process_tree(procs, keep_root), seen, moved)
+        demotion.to_background(procs, process_tree(procs, keep_root))
         failed = False
-        for pid in moved:
+        for pid in demotion.moved:
             try:
                 set_background(pid, False)
             except SystemExit as e:

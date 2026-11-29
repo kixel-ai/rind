@@ -600,55 +600,66 @@ class Reserve(unittest.TestCase):
 
 
 class Demote(unittest.TestCase):
-    """to_background() over ps snapshots: {pid: (ppid, priority, start)}."""
+    """Demotion.to_background() over ps snapshots."""
 
     BG, NORMAL = br.BACKGROUND_PRI, 31
 
-    def judge(self, procs, keep=(), seen=None, moved=None, first=False):
-        seen = set() if seen is None else seen
-        moved = {} if moved is None else moved
-        return sorted(br.to_background(procs, set(keep), seen, moved, first)), seen, moved
+    @staticmethod
+    def proc(ppid, pri, start, pgid=None):
+        return br.Proc(ppid, pgid if pgid is not None else ppid, pri, start)
+
+    def judge(self, demotion, procs, keep=(), first=False):
+        return sorted(demotion.to_background(procs, set(keep), first))
 
     def test_moves_others_and_spares_the_kept_tree(self):
-        procs = {10: (1, self.NORMAL, "a"), 11: (10, self.NORMAL, "a"), 20: (1, self.NORMAL, "a")}
+        procs = {10: self.proc(1, self.NORMAL, "a"), 11: self.proc(10, self.NORMAL, "a"), 20: self.proc(1, self.NORMAL, "a")}
         keep = br.process_tree(procs, 10)
         self.assertEqual(keep, {10, 11})
-        move, _, moved = self.judge(procs, keep)
-        self.assertEqual((move, moved), ([20], {20: "a"}))
+        d = br.Demotion()
+        self.assertEqual((self.judge(d, procs, keep, first=True), d.moved), ([20], {20: "a"}))
 
     def test_leaves_what_was_already_background(self):
-        move, seen, moved = self.judge({20: (1, self.BG, "a")}, first=True)
-        self.assertEqual((move, moved), ([], {}))
+        d = br.Demotion()
+        self.assertEqual((self.judge(d, {20: self.proc(1, self.BG, "a", 20)}, first=True), d.moved), ([], {}))
         # Still left alone on the next pass.
-        self.assertEqual(self.judge({20: (1, self.BG, "a")}, seen=seen, moved=moved)[0], [])
+        self.assertEqual(self.judge(d, {20: self.proc(1, self.BG, "a", 20)}), [])
 
     def test_counts_a_child_that_inherited_the_band_as_moved(self):
-        _, seen, moved = self.judge({20: (1, self.NORMAL, "a")})
-        procs = {22: (21, self.BG, "c"), 21: (20, self.BG, "b"), 20: (1, self.BG, "a")}
-        move, _, moved = self.judge(procs, seen=seen, moved=moved)
-        self.assertEqual((move, moved), ([], {20: "a", 21: "b", 22: "c"}))
+        d = br.Demotion()
+        self.judge(d, {20: self.proc(1, self.NORMAL, "a", 20)}, first=True)
+        procs = {22: self.proc(21, self.BG, "c"), 21: self.proc(20, self.BG, "b"), 20: self.proc(1, self.BG, "a", 20)}
+        self.assertEqual((self.judge(d, procs), d.moved), ([], {20: "a", 21: "b", 22: "c"}))
 
-    def test_counts_an_orphan_that_appears_in_the_band_as_moved(self):
-        # Its parent may have been moved and ended before a pass saw it.
-        _, seen, moved = self.judge({20: (1, self.NORMAL, "a")}, first=True)
-        move, _, moved = self.judge({20: (1, self.BG, "a"), 30: (1, self.BG, "b")}, seen=seen, moved=moved)
-        self.assertEqual((move, moved), ([], {20: "a", 30: "b"}))
+    def test_counts_an_orphan_in_a_moved_group_as_moved(self):
+        # 21 forked 22 and ended before a pass saw it, so launchd adopted 22.
+        d = br.Demotion()
+        self.judge(d, {20: self.proc(1, self.NORMAL, "a", 20), 21: self.proc(20, self.NORMAL, "b", 20)}, first=True)
+        procs = {20: self.proc(1, self.BG, "a", 20), 22: self.proc(1, self.BG, "c", 20)}
+        self.assertEqual((self.judge(d, procs), d.moved), ([], {20: "a", 22: "c"}))
+
+    def test_leaves_a_job_launchd_starts_in_the_band(self):
+        d = br.Demotion()
+        self.judge(d, {20: self.proc(1, self.NORMAL, "a", 20)}, first=True)
+        procs = {20: self.proc(1, self.BG, "a", 20), 30: self.proc(1, self.BG, "b", 30)}
+        self.assertEqual((self.judge(d, procs), d.moved), ([], {20: "a"}))
 
     def test_a_child_of_a_process_moved_this_pass_inherited_nothing(self):
-        _, seen, moved = self.judge({10: (1, self.BG, "a")}, first=True)
-        procs = {10: (1, self.BG, "a"), 20: (1, self.NORMAL, "b"), 21: (20, self.BG, "c")}
-        move, _, moved = self.judge(procs, seen=seen, moved=moved)
-        self.assertEqual((move, moved), ([20], {20: "b"}))
+        d = br.Demotion()
+        self.judge(d, {10: self.proc(1, self.BG, "a", 10)}, first=True)
+        procs = {10: self.proc(1, self.BG, "a", 10), 20: self.proc(1, self.NORMAL, "b", 20), 21: self.proc(20, self.BG, "c")}
+        self.assertEqual((self.judge(d, procs), d.moved), ([20], {20: "b"}))
 
     def test_moves_back_a_process_that_left_the_band(self):
-        _, seen, moved = self.judge({20: (1, self.NORMAL, "a")})
-        self.assertEqual(self.judge({20: (1, self.NORMAL, "a")}, seen=seen, moved=moved)[0], [20])
+        d = br.Demotion()
+        self.judge(d, {20: self.proc(1, self.NORMAL, "a", 20)}, first=True)
+        self.assertEqual(self.judge(d, {20: self.proc(1, self.NORMAL, "a", 20)}), [20])
 
     def test_judges_a_reused_pid_afresh(self):
-        _, seen, moved = self.judge({10: (1, self.BG, "x"), 20: (1, self.NORMAL, "a")}, first=True)
+        d = br.Demotion()
+        self.judge(d, {10: self.proc(1, self.BG, "x", 10), 20: self.proc(1, self.NORMAL, "a", 20)}, first=True)
         # Pid 20 ended, and a background child of a process never moved took it.
-        move, _, moved = self.judge({10: (1, self.BG, "x"), 20: (10, self.BG, "b")}, seen=seen, moved=moved)
-        self.assertEqual((move, moved), ([], {}))
+        procs = {10: self.proc(1, self.BG, "x", 10), 20: self.proc(10, self.BG, "b", 10)}
+        self.assertEqual((self.judge(d, procs), d.moved), ([], {}))
 
 
 class Comparison(unittest.TestCase):
