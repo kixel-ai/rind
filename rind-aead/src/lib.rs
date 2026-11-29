@@ -7,6 +7,13 @@
 //! cannot back.
 #![no_std]
 
+/// `len` rounded up to rind's key's alignment, so that the key's bytes, zero
+/// padded to it and placed after rind's key, leave the wrapper no padding byte
+/// that neither field's wipe covers.
+const fn padded(len: usize) -> usize {
+    len.next_multiple_of(align_of::<::rind::aead::Key>())
+}
+
 // One wrapper over rind's `aead::Key`, which holds the expanded key and wipes
 // it on drop. rind's key is not `Clone`, as upstream's types are, so the
 // wrapper also keeps the key's bytes for a clone to expand again; `Zeroizing`
@@ -14,25 +21,30 @@
 macro_rules! aead {
     ($($(#[$meta:meta])* $name:ident, $algorithm:ident, $key:ident, $len:literal;)*) => {$(
         $(#[$meta])*
+        #[repr(C)]
         pub struct $name {
             key: ::rind::aead::Key,
-            bytes: ::zeroize::Zeroizing<[u8; $len]>,
+            bytes: ::zeroize::Zeroizing<[u8; $crate::padded($len)]>,
         }
 
+        // The two fields' wipes cover the whole wrapper: it has no padding.
+        const _: () = assert!(
+            size_of::<$name>() == size_of::<::rind::aead::Key>() + $crate::padded($len)
+        );
+
         impl $name {
-            fn expand(bytes: &[u8; $len]) -> Self {
+            fn expand(bytes: &[u8]) -> Self {
                 let key = ::rind::aead::Key::new(&::rind::aead::$algorithm, bytes)
                     .expect("the key type has the algorithm's key length");
-                Self {
-                    key,
-                    bytes: ::zeroize::Zeroizing::new(*bytes),
-                }
+                let mut copy = ::zeroize::Zeroizing::new([0; $crate::padded($len)]);
+                copy[..$len].copy_from_slice(bytes);
+                Self { key, bytes: copy }
             }
         }
 
         impl Clone for $name {
             fn clone(&self) -> Self {
-                Self::expand(&self.bytes)
+                Self::expand(&self.bytes[..$len])
             }
         }
 
@@ -48,7 +60,7 @@ macro_rules! aead {
 
         impl ::aead::KeyInit for $name {
             fn new(key: &::aead::Key<Self>) -> Self {
-                Self::expand(&(*key).into())
+                Self::expand(key)
             }
         }
 
