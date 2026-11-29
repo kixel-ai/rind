@@ -26,7 +26,7 @@ The RPATH is not the only path in a benchmark binary. `rind-bench/benches/rustls
 
 Verify the change both ways:
 
-- No benchmark executable that `cargo bench -p rind-bench --no-run` builds in the bench shell contains the checkout path: `grep -c` over each one finds none, and `readelf -d` shows no RUNPATH entry outside `/nix/store`.
+- No benchmark executable that `swole sim` builds in the bench shell contains the checkout path (a plain `cargo bench --no-run` skips swole's path remapping, so its DWARF still names the checkout): `grep -c` over each one finds none, and `readelf -d` shows no RUNPATH entry outside `/nix/store`.
 - Build and count the same benchmark, such as `nix develop .#bench --command swole sim -- -p rind-bench --bench sha2`, from two checkouts at paths of different lengths. Record in the PR that the counts and labels match exactly.
 
-Count `rustls` the same way. If they still differ, find what else embeds the path before landing.
+Count `rustls` the same way, without the rows the weekly bench leaves uncounted (`UNCOUNTED` in `.github/workflows/bench.yml`): its threaded rows count what the scheduler decides, so they differ between any two runs. If they still differ, find what else embeds the path before landing.
