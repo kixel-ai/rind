@@ -134,3 +134,15 @@ set! {
     ml_dsa_65: MlDsa65;
     ml_dsa_87: MlDsa87;
 }
+
+/// A clone is the same key: the same seed, and the original's verifying key
+/// accepts what it signs.
+#[test]
+fn a_clone_is_the_same_key() {
+    let seed = ml_dsa::Seed::try_from([0x5a; 32].as_slice()).unwrap();
+    let ours = Ours::<MlDsa65>::from_seed(&seed);
+    let clone = ours.clone();
+    assert_eq!(clone.to_seed(), ours.to_seed());
+    let signature: Signature<MlDsa65> = clone.sign(b"clone");
+    ours.verifying_key().verify(b"clone", &signature).unwrap();
+}

@@ -159,3 +159,22 @@ fn a_generic_function_runs_on_rind() {
         generic_keypair(&theirs).to_bytes()
     );
 }
+
+/// A clone is the same key, equal to the original and signing identically,
+/// and equal verifying keys hash alike, as dalek's do.
+#[test]
+fn a_clone_is_the_same_key() {
+    use rind_signature::ed25519::SigningKey;
+    use std::hash::BuildHasher;
+    let ours = SigningKey::from_bytes(&[0x3c; 32]);
+    let clone = ours.clone();
+    assert!(clone == ours);
+    assert_eq!(clone.to_bytes(), ours.to_bytes());
+    assert_eq!(clone.sign(b"clone"), ours.sign(b"clone"));
+    assert!(SigningKey::from_bytes(&[0x3d; 32]) != ours);
+    let hasher = std::hash::RandomState::new();
+    assert_eq!(
+        hasher.hash_one(clone.verifying_key()),
+        hasher.hash_one(ours.verifying_key())
+    );
+}

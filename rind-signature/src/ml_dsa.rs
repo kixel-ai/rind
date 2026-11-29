@@ -139,6 +139,17 @@ impl<P: Params> SigningKey<P> {
     }
 }
 
+// rind's key pair is not `Clone`, so a clone is the key remade from its seed,
+// which wipes itself on drop.
+impl<P: Params> Clone for SigningKey<P> {
+    fn clone(&self) -> Self {
+        let seed = self.pair.to_seed().expect("made from a seed");
+        let pair = rind::ml_dsa::KeyPair::<P::Rind>::from_seed(seed.as_ref())
+            .expect("a key's own seed makes it again");
+        Self { pair }
+    }
+}
+
 impl<P: Params> KeySizeUser for SigningKey<P> {
     type KeySize = U32;
 }

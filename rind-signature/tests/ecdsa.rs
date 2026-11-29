@@ -293,3 +293,18 @@ macro_rules! curve_tests {
 curve_tests!(p256, p256, p256, NistP256, 32);
 curve_tests!(p384, p384, p384, NistP384, 48);
 curve_tests!(p521, p521, p521, NistP521, 66);
+
+/// A clone is the same key: equal to the original, with the same scalar and
+/// public key, and a different scalar is not equal.
+#[test]
+fn a_clone_is_the_same_key() {
+    use rind_signature::p256::ecdsa::SigningKey;
+    let ours = SigningKey::from_slice(&[0x17; 32]).unwrap();
+    let clone = ours.clone();
+    assert!(clone == ours);
+    assert_eq!(clone.to_bytes(), ours.to_bytes());
+    assert_eq!(clone.verifying_key(), ours.verifying_key());
+    let signature: rind_signature::p256::ecdsa::Signature = clone.sign(b"clone");
+    ours.verifying_key().verify(b"clone", &signature).unwrap();
+    assert!(SigningKey::from_slice(&[0x18; 32]).unwrap() != ours);
+}

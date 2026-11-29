@@ -242,3 +242,41 @@ fn a_key_without_precomputed_values_is_refused() {
     assert!(pkcs1v15::SigningKey::<Hash>::try_new(key.clone()).is_ok());
     assert!(pss::SigningKey::<Hash>::try_new(key).is_ok());
 }
+
+/// A 2047-bit key, which rind's key pair would load but whose verifying key
+/// rind refuses, is refused as a signing key too, in both schemes and both
+/// constructors.
+#[test]
+fn a_signing_key_under_2048_bits_is_refused() {
+    use rind_signature::rsa::{pkcs1v15, pss};
+    type Hash = rind_digest::sha2::Sha256;
+    let key = rsa::PrivateKey::from_pkcs8_der(include_bytes!("data/rsa2047.pkcs8.der")).unwrap();
+    assert!(pkcs1v15::SigningKey::<Hash>::try_new(key.clone()).is_err());
+    assert!(pkcs1v15::SigningKey::<Hash>::try_from(key.clone()).is_err());
+    assert!(pss::SigningKey::<Hash>::try_new(key.clone()).is_err());
+    assert!(pss::SigningKey::<Hash>::try_from(key).is_err());
+}
+
+// Generic over `Keypair`, as code written for `rsa`'s signing keys may be.
+fn generic_keypair<K: signature::Keypair>(key: &K) -> K::VerifyingKey {
+    key.verifying_key()
+}
+
+/// `TryFrom`, `Keypair`, and `Clone` give the same key as `try_new`: a clone
+/// signs what the original's verifying key accepts, in both schemes.
+#[test]
+fn conversions_and_clones_are_the_same_key() {
+    use rind_signature::rsa::{pkcs1v15, pss};
+    type Hash = rind_digest::sha2::Sha256;
+    let ours: pkcs1v15::SigningKey<Hash> = private_key().try_into().unwrap();
+    let clone = ours.clone();
+    let signature = clone.try_sign(b"clone").unwrap();
+    generic_keypair(&ours).verify(b"clone", &signature).unwrap();
+    assert_eq!(
+        signature.to_bytes(),
+        ours.try_sign(b"clone").unwrap().to_bytes()
+    );
+    let ours: pss::SigningKey<Hash> = private_key().try_into().unwrap();
+    let signature = ours.clone().try_sign(b"clone").unwrap();
+    generic_keypair(&ours).verify(b"clone", &signature).unwrap();
+}

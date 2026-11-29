@@ -90,6 +90,12 @@ impl PartialEq for VerifyingKey {
 
 impl Eq for VerifyingKey {}
 
+impl core::hash::Hash for VerifyingKey {
+    fn hash<H: core::hash::Hasher>(&self, state: &mut H) {
+        self.as_bytes().hash(state);
+    }
+}
+
 impl fmt::Debug for VerifyingKey {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "VerifyingKey({:02x?})", self.as_bytes())
@@ -163,6 +169,16 @@ impl SigningKey {
 
     fn verifying(&self) -> &VerifyingKey {
         VerifyingKey::from_rind(self.pair.public_key())
+    }
+}
+
+// rind's key pair is not `Clone`, so a clone is the key remade from its seed,
+// which wipes itself on drop.
+impl Clone for SigningKey {
+    fn clone(&self) -> Self {
+        let pair = rind::ed25519::KeyPair::from_seed(self.pair.to_seed().as_ref())
+            .expect("a key's own seed makes it again");
+        Self { pair }
     }
 }
 

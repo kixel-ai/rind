@@ -13,11 +13,20 @@
 // encoding is boxed, as RustCrypto's are.
 extern crate alloc;
 
+#[cfg(any(feature = "p256", feature = "p384", feature = "p521"))]
 mod ecdsa;
+#[cfg(feature = "ed25519")]
 pub mod ed25519;
+#[cfg(feature = "ml-dsa")]
 pub mod ml_dsa;
 // RSA names its hashes with rind-digest's `sha2` types, as `rsa` does with
 // `sha2`'s.
+#[cfg(feature = "rsa")]
 pub mod rsa;
 
-pub use ecdsa::{p256, p384, p521};
+#[cfg(feature = "p256")]
+pub use ecdsa::p256;
+#[cfg(feature = "p384")]
+pub use ecdsa::p384;
+#[cfg(feature = "p521")]
+pub use ecdsa::p521;

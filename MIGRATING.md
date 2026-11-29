@@ -541,7 +541,7 @@ for the same key and message and verifies under both; PKCS#1 v1.5 and Ed25519
 are byte for byte the same. rind refuses a small-order Ed25519 key and an RSA
 modulus under 2048 bits or over 8192 bits, which RustCrypto accepts, so RSA's
 `VerifyingKey` and `SigningKey` are built with `try_new` and `TryFrom`, and a
-refused AEAD open leaves a cleared buffer.
+refused AEAD open clears the ciphertext it was given.
 
 ## Crates with their own crypto backend
 

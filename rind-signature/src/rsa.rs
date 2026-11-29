@@ -11,7 +11,7 @@ use core::marker::PhantomData;
 
 use ::rsa::pkcs1::EncodeRsaPublicKey;
 use ::rsa::traits::{PrivateKeyParts, PublicKeyParts};
-use ::signature::{Error, MultipartSigner, MultipartVerifier, Signer, Verifier};
+use ::signature::{Error, Keypair, MultipartSigner, MultipartVerifier, Signer, Verifier};
 use rind_digest::sha2::{Sha256, Sha384, Sha512};
 use zeroize::Zeroizing;
 
@@ -88,7 +88,12 @@ fn public_key_der(key: &::rsa::PublicKey) -> Result<rind::rsa::PublicKey, Error>
 ///
 /// A key whose precomputed values were cleared with
 /// `rsa::PrivateKey::clear_precomputed` is refused: call `precompute` first.
+/// So is a modulus under 2048 bits, which rind's key pair would load but the
+/// verifying key it hands out would refuse.
 fn key_pair(key: &::rsa::PrivateKey) -> Result<rind::rsa::KeyPair, Error> {
+    if key.n().bit_width_vartime() < 2048 {
+        return Err(Error::new());
+    }
     let [p, q] = key.primes() else {
         return Err(Error::new());
     };
@@ -97,19 +102,25 @@ fn key_pair(key: &::rsa::PrivateKey) -> Result<rind::rsa::KeyPair, Error> {
     };
     let qi = Zeroizing::new(qinv.retrieve());
     let secret = |x: &::rsa::BoxedUint| Zeroizing::new(x.to_be_bytes());
-    let components = rind::rsa::KeyPairComponents {
-        public_key: rind::rsa::PublicKeyComponents {
-            // Public, so trimmed of leading zeros, as rind requires, in
-            // variable time.
-            n: Zeroizing::new(key.n_bytes()),
-            e: Zeroizing::new(key.e_bytes()),
-        },
-        d: secret(key.d()),
-        p: secret(p),
-        q: secret(q),
-        dp: secret(dp),
-        dq: secret(dq),
-        qi: secret(&qi),
+    // Public, so trimmed of leading zeros, as rind requires, in variable
+    // time, and left unwiped.
+    let (n, e) = (key.n_bytes(), key.e_bytes());
+    let (d, p, q, dp, dq, qi) = (
+        secret(key.d()),
+        secret(p),
+        secret(q),
+        secret(dp),
+        secret(dq),
+        secret(&qi),
+    );
+    let components = rind::rsa::KeyPairComponents::<&[u8]> {
+        public_key: rind::rsa::PublicKeyComponents { n: &n, e: &e },
+        d: &d,
+        p: &p,
+        q: &q,
+        dp: &dp,
+        dq: &dq,
+        qi: &qi,
     };
     rind::rsa::KeyPair::from_components(&components).map_err(|_| Error::new())
 }
@@ -198,6 +209,35 @@ pub mod pkcs1v15 {
         pub fn verifying_key(&self) -> VerifyingKey<D> {
             VerifyingKey {
                 key: self.pair.public_key().clone(),
+                hash: PhantomData,
+            }
+        }
+    }
+
+    impl<D: Hash> TryFrom<::rsa::PrivateKey> for SigningKey<D> {
+        type Error = Error;
+
+        fn try_from(key: ::rsa::PrivateKey) -> Result<Self, Error> {
+            Self::try_new(key)
+        }
+    }
+
+    impl<D: Hash> Keypair for SigningKey<D> {
+        type VerifyingKey = VerifyingKey<D>;
+
+        fn verifying_key(&self) -> VerifyingKey<D> {
+            SigningKey::verifying_key(self)
+        }
+    }
+
+    // rind's key pair is not `Clone`, so a clone is the key reloaded from its
+    // PKCS#8 encoding, which wipes itself on drop.
+    impl<D: Hash> Clone for SigningKey<D> {
+        fn clone(&self) -> Self {
+            let pair = rind::rsa::KeyPair::from_pkcs8(self.pair.to_pkcs8().as_ref())
+                .expect("rind reloads the PKCS#8 it encodes");
+            Self {
+                pair,
                 hash: PhantomData,
             }
         }
@@ -324,6 +364,35 @@ pub mod pss {
             VerifyingKey {
                 key: self.pair.public_key().clone(),
                 any_salt: false,
+                hash: PhantomData,
+            }
+        }
+    }
+
+    impl<D: Hash> TryFrom<::rsa::PrivateKey> for SigningKey<D> {
+        type Error = Error;
+
+        fn try_from(key: ::rsa::PrivateKey) -> Result<Self, Error> {
+            Self::try_new(key)
+        }
+    }
+
+    impl<D: Hash> Keypair for SigningKey<D> {
+        type VerifyingKey = VerifyingKey<D>;
+
+        fn verifying_key(&self) -> VerifyingKey<D> {
+            SigningKey::verifying_key(self)
+        }
+    }
+
+    // rind's key pair is not `Clone`, so a clone is the key reloaded from its
+    // PKCS#8 encoding, which wipes itself on drop.
+    impl<D: Hash> Clone for SigningKey<D> {
+        fn clone(&self) -> Self {
+            let pair = rind::rsa::KeyPair::from_pkcs8(self.pair.to_pkcs8().as_ref())
+                .expect("rind reloads the PKCS#8 it encodes");
+            Self {
+                pair,
                 hash: PhantomData,
             }
         }

@@ -171,6 +171,28 @@ macro_rules! curve {
                     }
                 }
 
+                // rind's key pair is not `Clone`, so a clone is the key remade
+                // from its scalar, which wipes itself on drop.
+                impl Clone for SigningKey {
+                    fn clone(&self) -> Self {
+                        Self::from_slice(self.pair.to_scalar().as_ref())
+                            .expect("a key's own scalar makes it again")
+                    }
+                }
+
+                // Compares the scalars in constant time, as `ecdsa`'s does.
+                impl PartialEq for SigningKey {
+                    fn eq(&self, other: &Self) -> bool {
+                        ::rind::constant_time::verify(
+                            self.pair.to_scalar().as_ref(),
+                            other.pair.to_scalar().as_ref(),
+                        )
+                        .is_ok()
+                    }
+                }
+
+                impl Eq for SigningKey {}
+
                 impl TryFrom<&[u8]> for SigningKey {
                     type Error = Error;
 
@@ -227,6 +249,7 @@ macro_rules! curve {
     };
 }
 
+#[cfg(feature = "p256")]
 curve!(
     p256,
     ::p256::NistP256,
@@ -235,6 +258,7 @@ curve!(
     P256_SHA256_FIXED,
     ECDH_P256
 );
+#[cfg(feature = "p384")]
 curve!(
     p384,
     ::p384::NistP384,
@@ -243,6 +267,7 @@ curve!(
     P384_SHA384_FIXED,
     ECDH_P384
 );
+#[cfg(feature = "p521")]
 curve!(
     p521,
     ::p521::NistP521,
