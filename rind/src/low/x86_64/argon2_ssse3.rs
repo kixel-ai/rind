@@ -19,6 +19,11 @@ use crate::low::generic::argon2::{Argon2Block, Argon2Out};
 /// # Safety
 /// The CPU must have SSSE3.
 #[target_feature(enable = "ssse3")]
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "i < 8 and i < 64 index the 64 vectors of state and r, and 8 * i + 7 and 56 + i are below 64"
+)]
 pub(crate) unsafe fn compress(x: &Argon2Block, y: &Argon2Block, out: Argon2Out<'_>) {
     // SAFETY: `i` is below 64, so the 16 bytes read lie in the block, whose
     // 64-byte alignment aligns them.
@@ -177,6 +182,10 @@ fn ssse3_undiagonalize(
 
 /// One `BLAKE2_ROUND` on the vectors at `(A0, A1, B0, B1, C0, C1, D0, D1)`.
 #[target_feature(enable = "ssse3")]
+#[expect(
+    clippy::indexing_slicing,
+    reason = "compress passes indices below 64 = state.len()"
+)]
 fn ssse3_round(state: &mut [__m128i; 64], at: [usize; 8]) {
     let [a0i, a1i, b0i, b1i, c0i, c1i, d0i, d1i] = at;
     let (mut a0, mut a1, mut b0, mut b1, mut c0, mut c1, mut d0, mut d1) = (

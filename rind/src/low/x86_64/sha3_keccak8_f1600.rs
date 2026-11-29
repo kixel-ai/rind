@@ -123,13 +123,20 @@ pub(crate) fn sha3_keccak8x_shake256<const P: usize>(
 /// the inputs, so only the digests are transposed.
 #[cfg(feature = "slh-dsa")]
 #[target_feature(enable = "avx512f")]
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "the eight inputs' parts agree in length and total under the rate's 17 words, so w + k < 17 < 25, and j < 8"
+)]
 fn shake256<const P: usize>(inputs: &[[&[u8]; P]; 8], rc: &[u64; 24], out: &mut [[u8; 32]; 8]) {
     // No closures here: they would not inline into this function's target
     // features.
     let mut v = [_mm512_setzero_si512(); 25];
     let mut w = 0;
-    // `p` picks the same part of each of the eight inputs.
-    #[allow(clippy::needless_range_loop)]
+    #[allow(
+        clippy::needless_range_loop,
+        reason = "`p` picks the same part of each of the eight inputs"
+    )]
     for p in 0..P {
         let n = inputs[0][p].len() / 8;
         let l = [

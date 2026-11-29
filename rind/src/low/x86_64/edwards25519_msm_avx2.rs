@@ -96,6 +96,12 @@ fn msm(base: &[u64; 4], scalars: &[[u64; 4]; 2], points: &[[[u64; 4]; 4]; 2]) ->
 /// radix-16 digits (each in `-8..=8`, least significant first) and the
 /// point's reduced extended coordinates `(X, Y, Z, T)`, as reduced extended
 /// coordinates.
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    clippy::unwrap_used,
+    reason = "i < 4, so point[4 * i..4 * i + 4] is four of its sixteen words"
+)]
 pub(crate) fn edwards25519_mul(
     res: &mut [u64; 16],
     digits: &[i8; 64],
@@ -114,6 +120,11 @@ pub(crate) fn edwards25519_mul(
 /// `[scalar]P`: the table of `P ..= 8P`, then for each digit from the top,
 /// sixteen times the sum so far plus the digit's entry.
 #[target_feature(enable = "avx,avx2")]
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "i is in 1..8, the table length, so i / 2 and i - 1 are earlier entries"
+)]
 fn mul(digits: &[i8; 64], point: &[[u64; 4]; 4]) -> [[u64; 4]; 4] {
     // The operands are secret: `vpmuludq` runs under Intel's MXCSR
     // mitigation, as in `msm`.
@@ -143,6 +154,10 @@ fn mul(digits: &[i8; 64], point: &[[u64; 4]; 4]) -> [[u64; 4]; 4] {
 /// `[digit]P` as a [`Cached`] point, from `table`'s `P ..= 8P`, for
 /// `-8 <= digit <= 8`, in constant time.
 #[target_feature(enable = "avx,avx2")]
+#[expect(
+    clippy::arithmetic_side_effects,
+    reason = "i < 8, so i + 1 fits in i32"
+)]
 fn select(table: &[Cached; 8], digit: i8) -> Cached {
     // 0 or -1, by an arithmetic shift, so no branch reads the digit.
     let sign = (digit >> 7) as i32;
