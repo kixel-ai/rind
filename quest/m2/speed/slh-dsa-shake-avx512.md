@@ -13,5 +13,5 @@ SLH-DSA SHAKE parameter sets run eight lanes at a time on x86_64 CPUs with AVX-5
 
 ## Related
 
-- [SLH-DSA SHAKE on x86_64 uses XKCP's four-way AVX2 Keccak-f](/quest/m4/pq/slh-dsa-shake-x86.md) - covers the 4-way AVX2 tier where AVX-512 is absent or downclocked
+- [SLH-DSA SHAKE on x86_64 uses XKCP's four-way AVX2 Keccak-f](/quest/m4/pq/slh-dsa-shake-x86.md) - covers the 4-way AVX2 tier where AVX-512 is absent
 - [SLH-DSA (FIPS 205) is proven](/quest/m4/verified/slh-dsa.md) - proves `mid/slhdsa.rs` end to end in Lean
