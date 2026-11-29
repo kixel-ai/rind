@@ -149,10 +149,19 @@ pub mod agreement {
     };
 }
 
-/// Key encapsulation: ML-KEM-512, ML-KEM-768, and ML-KEM-1024.
+/// Key encapsulation: ML-KEM-512, ML-KEM-768, ML-KEM-1024, and X-Wing.
 ///
-/// Each type names its parameter set, so a ciphertext of one set fails to
-/// compile against a key of another.
+/// Each type names its algorithm, so a ciphertext of one fails to compile
+/// against a key of another. [`XWing`](kem::XWing) is the hybrid of X25519
+/// and ML-KEM-768 that draft-connolly-cfrg-xwing-kem specifies (HPKE's
+/// MLKEM768-X25519, KEM 0x647A), and its keys work as ML-KEM's do, but for
+/// FIPS 203's expanded decapsulation key, which only ML-KEM has: its private
+/// key is its 32-byte seed alone.
+///
+/// X-Wing takes the draft's text on an all-zero X25519 secret, from an
+/// encapsulation key or a ciphertext whose X25519 half has a small order:
+/// the combiner hashes it as any other, and decapsulation cannot fail. The
+/// CFRG has not settled whether implementations should refuse it instead.
 ///
 /// ```
 /// # fn main() -> Result<(), rind::Error> {
@@ -187,8 +196,8 @@ pub mod agreement {
 /// ```
 pub mod kem {
     pub use crate::high::kem::{
-        Algorithm, Ciphertext, DecapsulationKey, DecapsulationKeyBytes, EncapsulationKey, MlKem512,
-        MlKem768, MlKem1024, Seed, SharedSecret,
+        Algorithm, Ciphertext, DecapsulationKey, DecapsulationKeyBytes, EncapsulationKey, MlKem,
+        MlKem512, MlKem768, MlKem1024, Seed, SharedSecret, XWing,
     };
 }
 

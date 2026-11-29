@@ -375,17 +375,29 @@ fn mlkem() {
             .unwrap()
             .decapsulate(&ciphertext);
         check_zeroed_on_drop(Box::pin(decapsulated));
-        check_zeroed_on_drop(Box::pin(key.to_seed().unwrap()));
-        let bytes = key.to_bytes();
+        let seed = key.to_seed().unwrap();
         check_zeroed_on_drop(Box::pin(
-            DecapsulationKey::<A>::new(bytes.as_ref()).unwrap(),
+            DecapsulationKey::<A>::from_seed(seed.as_ref()).unwrap(),
         ));
-        check_zeroed_on_drop(Box::pin(bytes));
+        check_zeroed_on_drop(Box::pin(seed));
         check_zeroed_on_drop(Box::pin(key));
     }
     check::<MlKem512>();
     check::<MlKem768>();
     check::<MlKem1024>();
+    check::<XWing>();
+
+    // FIPS 203's expanded form, which only ML-KEM has.
+    macro_rules! expanded {
+        ($($set:ty),*) => {$(
+            let bytes = DecapsulationKey::<$set>::generate().unwrap().to_bytes();
+            check_zeroed_on_drop(Box::pin(
+                DecapsulationKey::<$set>::new(bytes.as_ref()).unwrap(),
+            ));
+            check_zeroed_on_drop(Box::pin(bytes));
+        )*};
+    }
+    expanded!(MlKem512, MlKem768, MlKem1024);
 }
 
 #[test]

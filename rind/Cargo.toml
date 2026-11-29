@@ -124,6 +124,12 @@ libcrux-ed25519 = "0.0.11"
 libcrux-p256 = { version = "0.0.10", features = ["expose-hacl"] }
 # HPKE, which aws-lc-rs does not expose either; `hazmat` reads its private keys.
 hpke-rs = { version = "0.8", default-features = false, features = ["hazmat", "rustcrypto", "std"] }
+# X-Wing, which aws-lc-rs lacks: libcrux's, whose crate follows draft 06, and
+# RustCrypto's. Neither draws the randomness a test fixes, so the tests call
+# their deterministic forms; `x-wing`'s is a public function that its
+# `hazmat` feature only documents.
+libcrux-kem = { version = "0.0.10", default-features = false }
+x-wing = { version = "0.1.1", default-features = false }
 # SPAKE2+ differential tests. aws-lc-rs has no SPAKE2+.
 pakery-crypto = { version = "0.6.2", default-features = false, features = ["std", "p256"] }
 pakery-spake2plus = { version = "0.6.2", default-features = false, features = ["std", "test-utils"] }

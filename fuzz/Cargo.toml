@@ -94,6 +94,8 @@ pakery-spake2plus = { version = "0.6.2", default-features = false, features = ["
 frost-ed25519 = { version = "3", default-features = false }
 frost-ristretto255 = { version = "3", default-features = false }
 frost-p256 = { version = "3", default-features = false }
+# X-Wing, which aws-lc-rs lacks.
+x-wing = { version = "0.1.1", default-features = false }
 
 [dependencies.rind]
 path = "../rind"
@@ -220,6 +222,13 @@ bench = false
 [[bin]]
 name = "kem"
 path = "fuzzer/kem.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "xwing"
+path = "fuzzer/xwing.rs"
 test = false
 doc = false
 bench = false
