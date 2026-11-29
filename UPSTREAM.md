@@ -53,12 +53,13 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 - **Reported:** no; verified-garbage requires Rust 1.95, so this is rind's MSRV, not its bug.
 - **Goes when:** rind's MSRV reaches Rust 1.95.
 
-### No AddressSanitizer for 32-bit ARM Linux
+### No AddressSanitizer runtime for 32-bit ARM Linux
 
-- **Breaks:** rustc has no AddressSanitizer for `armv7-unknown-linux-gnueabihf`.
-- **Workaround:** `fuzz.yml`'s armv7 replay row runs with `sanitizer: none`.
+- **Breaks:** rustc accepts `-Zsanitizer=address` for `armv7-unknown-linux-gnueabihf` since [rust-lang/rust#155571](https://github.com/rust-lang/rust/pull/155571), but no `rust-std` for the target ships the ASan runtime, since bootstrap's `supported_sanitizers` lists none for it, so the link fails on the missing `librustc-nightly_rt.asan.a`.
+- **Reproduce:** `tar tJf rust-std-nightly-armv7-unknown-linux-gnueabihf.tar.xz | grep _rt.asan` finds nothing; the aarch64 tarball lists `librustc-nightly_rt.asan.a`.
+- **Workaround:** `fuzz.yml`'s armv7 build row passes `sanitizer: none`.
 - **Reported:** no.
-- **Goes when:** rustc supports `-Zsanitizer=address` there.
+- **Goes when:** the target's `rust-std` ships `librustc-nightly_rt.asan.a`.
 
 ### Cargo runs $CARGO_HOME/bin's subcommands before PATH's
 
@@ -314,13 +315,13 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 - **Reported:** [curve25519-dalek#601](https://github.com/dalek-cryptography/curve25519-dalek/issues/601).
 - **Goes when:** curve25519-dalek falls back to its serial backend where the target lacks SSE.
 
-### blind-rsa-signatures 0.18 does not build on rsa 0.10.0
+### blind-rsa-signatures pads past the modulus
 
-- **Breaks:** blind-rsa-signatures 0.18.0, the latest release, accepts `rsa` `^0.10.0-rc.18` but implements the release candidates' `PrivateKeyParts`, so it fails to compile against 0.10.0, the first release patched for RUSTSEC-2023-0071. A workspace holds one `rsa` 0.10, so rind-bench's 0.10.0 breaks rind's tests, which check blind RSA against it.
-- **Reproduce:** `cargo check -p rind --tests` with rind's dev-dependency on it taken from crates.io.
-- **Workaround:** rind forks it in `thirdparty/blind-rsa-signatures`, ported to `rsa` 0.10.0, each change listed in [its `RIND.md`](/thirdparty/blind-rsa-signatures/RIND.md), and rind, rind-bench, and fuzz take it by path. A `[patch.crates-io]` would break pyrind's sdist: maturin keeps the patch but packs only the path dependencies the build reaches.
+- **Breaks:** blind-rsa-signatures 0.19.0, the latest release, serializes through `to_bytes_be_padded`, which returns a `BoxedUint`'s whole limbs when they are longer than the length it asks for. For a modulus whose size is not a multiple of 64 bits, such as 2056 bits, a blinded message comes out 264 bytes for a 257-byte modulus, and its own `blind_sign` refuses it with `UnsupportedParameters`; RFC 9474 and rind refuse such values too. The `blind_rsa` fuzz target checks rind against it with a 2056-bit key.
+- **Reproduce:** `SecretKey::<Sha384, PSS, Randomized>::from_der` on `rind/src/high/rsa/rsa2056.pkcs8.der`, then `blind` and `blind_sign`, with 0.19.0 from crates.io.
+- **Workaround:** rind forks it in `thirdparty/blind-rsa-signatures`, each change listed in [its `RIND.md`](/thirdparty/blind-rsa-signatures/RIND.md), and rind, rind-bench, and fuzz take it by path. A `[patch.crates-io]` would break pyrind's sdist: maturin keeps the patch but packs only the path dependencies the build reaches.
 - **Reported:** no; offering it needs the maintainer's approval, which [upstream-reports](/quest/m2/upstream-reports.md) asks for.
-- **Goes when:** a blind-rsa-signatures release builds on `rsa` 0.10.0.
+- **Goes when:** a blind-rsa-signatures release pads to the modulus length.
 
 ### nixpkgs' Lean cannot read Mathlib's cache
 

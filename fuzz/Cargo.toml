@@ -73,7 +73,7 @@ p521 = { version = "0.14", default-features = false, features = ["ecdh", "ecdsa"
 # and the portable backend where every crate covering a curve runs rind's.
 num-bigint = "0.5"
 hpke-rs = { version = "0.8", default-features = false, features = ["hazmat", "rustcrypto", "std"] }
-# rind's fork: UPSTREAM.md's "blind-rsa-signatures 0.18 does not build on rsa 0.10.0".
+# rind's fork: UPSTREAM.md's "blind-rsa-signatures pads past the modulus".
 blind-rsa-signatures = { path = "../thirdparty/blind-rsa-signatures", default-features = false }
 akd_core = { version = "0.13", default-features = false, features = ["vrf"] }
 vrf-rfc9381 = { version = "0.0.7", default-features = false, features = ["p256"] }
