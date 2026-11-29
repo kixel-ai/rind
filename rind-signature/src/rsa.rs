@@ -25,30 +25,34 @@ pub trait Hash: sealed::Sealed {
     #[doc(hidden)]
     fn sign() -> &'static rind::rsa::SigningAlgorithm;
     #[doc(hidden)]
-    fn sign_pss() -> &'static rind::rsa::SigningAlgorithm;
+    fn sign_pss(salt: rind::rsa::PssSaltLength) -> rind::rsa::SigningAlgorithm;
     #[doc(hidden)]
     fn verify() -> &'static rind::rsa::VerificationAlgorithm;
     #[doc(hidden)]
-    fn pss() -> &'static rind::rsa::VerificationAlgorithm;
+    fn pss(salt: rind::rsa::PssSaltLength) -> rind::rsa::VerificationAlgorithm;
     #[doc(hidden)]
     fn pss_any_salt() -> &'static rind::rsa::VerificationAlgorithm;
+    /// The hash's length, PSS's default salt length.
+    #[doc(hidden)]
+    const LEN: u16;
 }
 
 macro_rules! hash {
-    ($($hash:ident: $pkcs1:ident, $pss:ident, $any:ident;)*) => {$(
+    ($($hash:ident: $pkcs1:ident, $pss:ident, $any:ident, $len:literal;)*) => {$(
         impl sealed::Sealed for $hash {}
         impl Hash for $hash {
+            const LEN: u16 = $len;
             fn sign() -> &'static rind::rsa::SigningAlgorithm {
                 &rind::rsa::sign::$pkcs1
             }
-            fn sign_pss() -> &'static rind::rsa::SigningAlgorithm {
-                &rind::rsa::sign::$pss
+            fn sign_pss(salt: rind::rsa::PssSaltLength) -> rind::rsa::SigningAlgorithm {
+                rind::rsa::SigningAlgorithm::$pss(salt)
             }
             fn verify() -> &'static rind::rsa::VerificationAlgorithm {
                 &rind::rsa::verify::$pkcs1
             }
-            fn pss() -> &'static rind::rsa::VerificationAlgorithm {
-                &rind::rsa::verify::$pss
+            fn pss(salt: rind::rsa::PssSaltLength) -> rind::rsa::VerificationAlgorithm {
+                rind::rsa::VerificationAlgorithm::$pss(salt)
             }
             fn pss_any_salt() -> &'static rind::rsa::VerificationAlgorithm {
                 &rind::rsa::verify::$any
@@ -58,9 +62,9 @@ macro_rules! hash {
 }
 
 hash! {
-    Sha256: PKCS1_SHA256, PSS_SHA256, PSS_SHA256_ANY_SALT;
-    Sha384: PKCS1_SHA384, PSS_SHA384, PSS_SHA384_ANY_SALT;
-    Sha512: PKCS1_SHA512, PSS_SHA512, PSS_SHA512_ANY_SALT;
+    Sha256: PKCS1_SHA256, pss_sha256, PSS_SHA256_ANY_SALT, 32;
+    Sha384: PKCS1_SHA384, pss_sha384, PSS_SHA384_ANY_SALT, 48;
+    Sha512: PKCS1_SHA512, pss_sha512, PSS_SHA512_ANY_SALT, 64;
 }
 
 /// The key as rind holds it, parsed from its PKCS#1 `RSAPublicKey` DER. rind
@@ -262,16 +266,24 @@ pub mod pkcs1v15 {
     }
 }
 
-/// RSASSA-PSS with a salt as long as the hash, as `rsa::pss`.
+/// RSASSA-PSS, with a salt as long as the hash unless a key names another
+/// length, as `rsa::pss`.
 pub mod pss {
     pub use ::rsa::pss::Signature;
 
     use super::*;
 
+    /// A salt length as rind takes it, refused past `u16::MAX` bytes, which
+    /// no modulus rind takes has room for.
+    fn salt(len: usize) -> Result<u16, Error> {
+        u16::try_from(len).map_err(|_| Error::new())
+    }
+
     /// A public key that verifies PSS signatures over `D`.
     pub struct VerifyingKey<D: Hash> {
         key: rind::rsa::PublicKey,
-        any_salt: bool,
+        // `None` takes a salt of any length.
+        salt: Option<u16>,
         hash: PhantomData<D>,
     }
 
@@ -279,7 +291,7 @@ pub mod pss {
         fn clone(&self) -> Self {
             Self {
                 key: self.key.clone(),
-                any_salt: self.any_salt,
+                salt: self.salt,
                 hash: PhantomData,
             }
         }
@@ -291,7 +303,21 @@ pub mod pss {
         pub fn try_new(key: ::rsa::PublicKey) -> Result<Self, Error> {
             Ok(Self {
                 key: public_key_der(&key)?,
-                any_salt: false,
+                salt: Some(D::LEN),
+                hash: PhantomData,
+            })
+        }
+
+        /// A verifying key whose signatures carry a salt of `salt_len` bytes,
+        /// refused if rind does not take `key`. A modulus too short for the
+        /// salt refuses every signature.
+        pub fn try_new_with_salt_len(
+            key: ::rsa::PublicKey,
+            salt_len: usize,
+        ) -> Result<Self, Error> {
+            Ok(Self {
+                key: public_key_der(&key)?,
+                salt: Some(salt(salt_len)?),
                 hash: PhantomData,
             })
         }
@@ -301,9 +327,14 @@ pub mod pss {
         pub fn try_new_with_auto_salt_len(key: ::rsa::PublicKey) -> Result<Self, Error> {
             Ok(Self {
                 key: public_key_der(&key)?,
-                any_salt: true,
+                salt: None,
                 hash: PhantomData,
             })
+        }
+
+        /// The salt length signatures must carry, `None` for any.
+        pub fn salt_len(&self) -> Option<usize> {
+            self.salt.map(usize::from)
         }
     }
 
@@ -324,14 +355,16 @@ pub mod pss {
     impl<D: Hash> Verifier<Signature> for VerifyingKey<D> {
         fn verify(&self, msg: &[u8], signature: &Signature) -> Result<(), Error> {
             use ::rsa::signature::SignatureEncoding;
-            let algorithm = if self.any_salt {
-                D::pss_any_salt()
-            } else {
-                D::pss()
-            };
-            self.key
-                .verify(algorithm, msg, &signature.to_bytes())
-                .map_err(|_| Error::new())
+            let signature = signature.to_bytes();
+            match self.salt {
+                Some(len) => self.key.verify(
+                    &D::pss(rind::rsa::PssSaltLength::Custom(len)),
+                    msg,
+                    &signature,
+                ),
+                None => self.key.verify(D::pss_any_salt(), msg, &signature),
+            }
+            .map_err(|_| Error::new())
         }
     }
 
@@ -342,28 +375,46 @@ pub mod pss {
     }
 
     /// A private key that signs PSS over `D`: rind's key pair, shared with the
-    /// key's clones and wiped when the last of them drops, and nothing else,
-    /// as the PKCS#1 v1.5 key is.
-    #[repr(transparent)]
+    /// key's clones and wiped when the last of them drops, and the salt
+    /// length, as the PKCS#1 v1.5 key is but for the salt.
     pub struct SigningKey<D: Hash> {
         pair: Arc<rind::rsa::KeyPair>,
+        salt: u16,
         hash: PhantomData<D>,
     }
 
     impl<D: Hash> SigningKey<D> {
-        /// A signing key for `key`, refused as [`super::pkcs1v15::SigningKey::try_new`] does.
+        /// A signing key for `key` with a salt as long as the hash, refused as
+        /// [`super::pkcs1v15::SigningKey::try_new`] does.
         pub fn try_new(key: ::rsa::PrivateKey) -> Result<Self, Error> {
+            Self::try_new_with_salt_len(key, D::LEN.into())
+        }
+
+        /// A signing key for `key` with a salt of `salt_len` bytes, refused as
+        /// [`Self::try_new`] is. A modulus too short for the salt fails every
+        /// signature.
+        pub fn try_new_with_salt_len(
+            key: ::rsa::PrivateKey,
+            salt_len: usize,
+        ) -> Result<Self, Error> {
+            let salt = salt(salt_len)?;
             Ok(Self {
                 pair: Arc::new(key_pair(&key)?),
+                salt,
                 hash: PhantomData,
             })
         }
 
-        /// The public key.
+        /// The salt length the key signs with.
+        pub fn salt_len(&self) -> usize {
+            self.salt.into()
+        }
+
+        /// The public key, verifying the salt length this key signs with.
         pub fn verifying_key(&self) -> VerifyingKey<D> {
             VerifyingKey {
                 key: self.pair.public_key().clone(),
-                any_salt: false,
+                salt: Some(self.salt),
                 hash: PhantomData,
             }
         }
@@ -391,6 +442,7 @@ pub mod pss {
         fn clone(&self) -> Self {
             Self {
                 pair: Arc::clone(&self.pair),
+                salt: self.salt,
                 hash: PhantomData,
             }
         }
@@ -406,7 +458,10 @@ pub mod pss {
         fn try_sign(&self, msg: &[u8]) -> Result<Signature, Error> {
             let signature = self
                 .pair
-                .sign(D::sign_pss(), msg)
+                .sign(
+                    &D::sign_pss(rind::rsa::PssSaltLength::Custom(self.salt)),
+                    msg,
+                )
                 .map_err(|_| Error::new())?;
             Signature::try_from(signature.as_ref())
         }

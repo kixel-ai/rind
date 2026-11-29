@@ -140,6 +140,54 @@ pss_tests! {
     pss_sha512: Sha512, sha2::Sha512;
 }
 
+/// A salt of another length than the hash's, such as RFC 9474's zero-byte
+/// one: each side verifies the other's under a key naming that length, a key
+/// naming another refuses it, and the auto-length key takes it.
+#[test]
+fn pss_explicit_salt_lengths() {
+    use rind_signature::rsa::pss as rind;
+    type Ours = rind_digest::sha2::Sha384;
+    type Theirs = sha2::Sha384;
+    let key = private_key();
+    let public = rsa::PublicKey::from(&key);
+    let msg = b"explicit salt";
+    for salt_len in [0usize, 20, 100] {
+        let signer =
+            rind::SigningKey::<Ours>::try_new_with_salt_len(key.clone(), salt_len).unwrap();
+        assert_eq!(signer.salt_len(), salt_len);
+        let verifier = signer.verifying_key();
+        assert_eq!(verifier.salt_len(), Some(salt_len));
+        let ours_sig = signer.try_sign(msg).unwrap();
+        verifier.verify(msg, &ours_sig).unwrap();
+        rsa::pss::VerifyingKey::<Theirs>::new_with_salt_len(public.clone(), salt_len)
+            .verify(msg, &ours_sig)
+            .unwrap();
+        let theirs_sig = rsa::pss::SigningKey::<Theirs>::new_with_salt_len(key.clone(), salt_len)
+            .try_sign(msg)
+            .unwrap();
+        rind::VerifyingKey::<Ours>::try_new_with_salt_len(public.clone(), salt_len)
+            .unwrap()
+            .verify(msg, &theirs_sig)
+            .unwrap();
+        rind::VerifyingKey::<Ours>::try_new_with_auto_salt_len(public.clone())
+            .unwrap()
+            .verify(msg, &theirs_sig)
+            .unwrap();
+        // The hash's length, 48, is none of these, so the default key refuses.
+        let default = rind::VerifyingKey::<Ours>::try_new(public.clone()).unwrap();
+        assert_eq!(default.salt_len(), Some(48));
+        assert!(default.verify(msg, &ours_sig).is_err(), "{salt_len}");
+        assert!(default.verify(msg, &theirs_sig).is_err(), "{salt_len}");
+    }
+    // Longer than a 2048-bit modulus has room for (256 - 48 - 2 bytes): the
+    // key is made, as `rsa`'s is, and refuses to sign.
+    let long = rind::SigningKey::<Ours>::try_new_with_salt_len(key.clone(), 207).unwrap();
+    assert!(long.try_sign(msg).is_err());
+    assert!(
+        rind::SigningKey::<Ours>::try_new_with_salt_len(key, usize::from(u16::MAX) + 1).is_err()
+    );
+}
+
 // One generic function per trait, instantiated with rind's type.
 fn generic_sign_verify<
     S: Signer<rsa::pkcs1v15::Signature>,

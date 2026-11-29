@@ -24,9 +24,11 @@ const LENGTHS: &[usize] = &[
     0, 1, 2, 15, 16, 17, 31, 32, 33, 63, 64, 65, 127, 128, 129, 255, 256, 257, 1000, 4096, 10_007,
 ];
 
+/// `Ours` also meets the bound hpke puts on an AEAD (`Clone + Send + Sync`), as
+/// upstream's types do, and seals through a clone.
 fn compare<Ours, Theirs>(seed: u64)
 where
-    Ours: Aead + KeyInit,
+    Ours: Aead + KeyInit + Clone + Send + Sync,
     Theirs: Aead + KeyInit,
 {
     let mut rng = Xorshift(seed);
@@ -37,7 +39,7 @@ where
             let nonce = rng.bytes(12);
             let aad = rng.bytes(aad_len);
             let plaintext = rng.bytes(plain_len);
-            let ours = Ours::new_from_slice(&key).unwrap();
+            let ours = Ours::new_from_slice(&key).unwrap().clone();
             let theirs = Theirs::new_from_slice(&key).unwrap();
             let (our_nonce, their_nonce) = (
                 Array::try_from(nonce.as_slice()).unwrap(),

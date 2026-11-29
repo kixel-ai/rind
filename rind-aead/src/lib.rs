@@ -8,13 +8,32 @@
 #![no_std]
 
 // One wrapper over rind's `aead::Key`, which holds the expanded key and wipes
-// it on drop. The wrapper copies no key bytes: `KeyInit::new` hands the slice
-// it is given straight to rind.
+// it on drop. rind's key is not `Clone`, as upstream's types are, so the
+// wrapper also keeps the key's bytes for a clone to expand again; `Zeroizing`
+// wipes them on drop.
 macro_rules! aead {
-    ($($(#[$meta:meta])* $name:ident, $algorithm:ident, $key:ident;)*) => {$(
+    ($($(#[$meta:meta])* $name:ident, $algorithm:ident, $key:ident, $len:literal;)*) => {$(
         $(#[$meta])*
         pub struct $name {
             key: ::rind::aead::Key,
+            bytes: ::zeroize::Zeroizing<[u8; $len]>,
+        }
+
+        impl $name {
+            fn expand(bytes: &[u8; $len]) -> Self {
+                let key = ::rind::aead::Key::new(&::rind::aead::$algorithm, bytes)
+                    .expect("the key type has the algorithm's key length");
+                Self {
+                    key,
+                    bytes: ::zeroize::Zeroizing::new(*bytes),
+                }
+            }
+        }
+
+        impl Clone for $name {
+            fn clone(&self) -> Self {
+                Self::expand(&self.bytes)
+            }
         }
 
         impl ::core::fmt::Debug for $name {
@@ -29,9 +48,7 @@ macro_rules! aead {
 
         impl ::aead::KeyInit for $name {
             fn new(key: &::aead::Key<Self>) -> Self {
-                let key = ::rind::aead::Key::new(&::rind::aead::$algorithm, key.as_slice())
-                    .expect("the key type has the algorithm's key length");
-                Self { key }
+                Self::expand(&(*key).into())
             }
         }
 
@@ -94,9 +111,9 @@ pub mod aes_gcm {
 
     aead! {
         /// AES-128-GCM.
-        Aes128Gcm, AES_128_GCM, U16;
+        Aes128Gcm, AES_128_GCM, U16, 16;
         /// AES-256-GCM.
-        Aes256Gcm, AES_256_GCM, U32;
+        Aes256Gcm, AES_256_GCM, U32, 32;
     }
 }
 
@@ -117,6 +134,6 @@ pub mod chacha20poly1305 {
 
     aead! {
         /// ChaCha20-Poly1305 with a 12-byte nonce.
-        ChaCha20Poly1305, CHACHA20_POLY1305, U32;
+        ChaCha20Poly1305, CHACHA20_POLY1305, U32, 32;
     }
 }

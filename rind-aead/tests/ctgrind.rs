@@ -3,8 +3,8 @@
 //!
 //! Secret inputs are marked undefined, so memcheck flags any branch or memory
 //! index that depends on them. Outputs that are public by design are marked
-//! defined before the test checks them. The wrappers copy no key: each passes
-//! the bytes it is given to rind, which marks and wipes what it keeps.
+//! defined before the test checks them. Each wrapper passes the bytes it is given
+//! to rind, and keeps a copy that a clone expands again.
 
 use crabgrind::memcheck::{self, MemState};
 use crabgrind::valgrind::{self, RunningMode};
@@ -32,10 +32,10 @@ fn aead_keys() {
         aes_gcm::{Aes128Gcm, Aes256Gcm},
         chacha20poly1305::ChaCha20Poly1305,
     };
-    fn seal_open<A: Aead + KeyInit>(key_len: usize) {
+    fn seal_open<A: Aead + KeyInit + Clone>(key_len: usize) {
         let key = vec![0x42u8; key_len];
         secret(&key[..]);
-        let aead = A::new_from_slice(&key).unwrap();
+        let aead = A::new_from_slice(&key).unwrap().clone();
         let nonce = Array::try_from([7u8; 12].as_slice()).unwrap();
         let sealed = aead.encrypt(&nonce, b"public message".as_slice()).unwrap();
         // The ciphertext and tag are public by design.

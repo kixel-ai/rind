@@ -61,9 +61,10 @@ fn rsa() {
         size_of::<pkcs1v15::SigningKey<Hash>>(),
         size_of::<Arc<rind::rsa::KeyPair>>()
     );
+    // PSS's key also holds its salt length, which is public.
     assert_eq!(
         size_of::<pss::SigningKey<Hash>>(),
-        size_of::<Arc<rind::rsa::KeyPair>>()
+        size_of::<(Arc<rind::rsa::KeyPair>, u16)>()
     );
 }
 

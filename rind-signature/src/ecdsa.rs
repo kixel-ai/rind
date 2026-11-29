@@ -140,19 +140,28 @@ macro_rules! curve {
                         Self::from_slice(bytes.as_slice())
                     }
 
-                    /// As [`Self::from_bytes`], for a slice that must be exactly the
-                    /// scalar's length.
+                    /// As [`Self::from_bytes`], for a slice of the scalar's length, or
+                    /// a shorter one of at least 24 bytes, left-padded with zeros, as
+                    /// `elliptic_curve::SecretKey::from_slice` takes.
                     pub fn from_slice(bytes: &[u8]) -> Result<Self, Error> {
+                        // The length is public, so padding on it leaks nothing. The
+                        // padded copy is a stack temporary, which rind does not wipe.
+                        let mut padded = <$field>::default();
+                        let len = padded.len();
+                        if !(24..=len).contains(&bytes.len()) {
+                            return Err(Error::new());
+                        }
+                        padded[len - bytes.len()..].copy_from_slice(bytes);
                         // rind derives the public point from the scalar through its
                         // key agreement key, which wipes itself on drop.
                         let private = ::rind::agreement::PrivateKey::from_scalar(
                             &::rind::agreement::$ecdh,
-                            bytes,
+                            &padded,
                         )
                         .map_err(|_| Error::new())?;
                         let pair = ::rind::ecdsa::KeyPair::from_scalar_and_public_key(
                             &::rind::ecdsa::sign::$sign,
-                            bytes,
+                            &padded,
                             private.public_key().as_ref(),
                         )
                         .map_err(|_| Error::new())?;

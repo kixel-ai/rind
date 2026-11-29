@@ -188,6 +188,24 @@ macro_rules! curve_tests {
                         "{len}"
                     );
                 }
+                // Both left-pad a shorter scalar from 24 bytes, and refuse 23.
+                assert!(rind::SigningKey::from_slice(&[1u8; 23]).is_err());
+                assert!(rc::SigningKey::from_slice(&[1u8; 23]).is_err());
+                for len in [24, SCALAR_LEN - 1] {
+                    let short = vec![0x5au8; len];
+                    let ours = rind::SigningKey::from_slice(&short).unwrap();
+                    let theirs = rc::SigningKey::from_slice(&short).unwrap();
+                    assert_eq!(
+                        ours.to_bytes().as_slice(),
+                        theirs.to_bytes().as_slice(),
+                        "{len}"
+                    );
+                    assert_eq!(
+                        ours.verifying_key().to_sec1_bytes().as_ref(),
+                        theirs.verifying_key().to_sec1_point(false).as_bytes(),
+                        "{len}"
+                    );
+                }
             }
 
             #[test]
