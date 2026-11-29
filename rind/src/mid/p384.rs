@@ -98,7 +98,13 @@ impl VerifyingKey {
                 return self.vg_ecdsa_verify(vg, r, s, e);
             }
         }
+        self.rind_ecdsa_verify(r, s, e)
+    }
 
+    /// [`Self::raw_ecdsa_verify`] by rind's twin multiplication over the
+    /// multiples this key keeps. Its own function, so each target's
+    /// translation calls it, and one proof covers both.
+    fn rind_ecdsa_verify(&self, r: &Scalar, s: &Scalar, e: &Scalar) -> Result<(), Error> {
         // 4. Compute: u1 = e s^-1 mod n and u2 = r s^−1 mod n
         let s_inv = s.inv().as_mont();
         let u1 = s_inv.mont_mul(&e.as_mont()).demont();
@@ -197,11 +203,8 @@ impl PrivateKey {
     fn vg_public_key(&self, vg: low::p384_vg::MulBase) -> [u8; PublicKey::BYTES] {
         // It fails only for a scalar outside [1, n), which `Scalar`'s
         // checked decoding refuses.
-        let encoded = match vg
-            .public_key(&self.scalar.as_bytes())
-            .map(low::ct::into_public)
-        {
-            Some(encoded) => encoded,
+        let encoded = match vg.public_key(&self.scalar.as_bytes()) {
+            Some(encoded) => low::ct::into_public(encoded),
             None => panic!("internal fault"),
         };
         // Checked on the curve, as `public_point` checks rind's.
@@ -848,19 +851,23 @@ impl JacobianMontPoint {
 
     /// `self + p`, for any points, including at infinity, equal, or opposite.
     ///
-    /// `p384_montjmixadd` is proven only for unequal points, so points with
-    /// the same x never reach it.
+    /// `p384_montjmixadd` is proven to add unequal points, and to leave z
+    /// zero when the points are equal or opposite, so it adds first, and
+    /// only a zero z, a sum at infinity or of equal points, needs the check
+    /// that tells the two apart.
     fn public_add_affine(&self, p: &AffineMontPoint) -> Self {
         if self.public_is_infinity() {
             return Self::from_affine(p);
         }
 
-        // `p` scaled to this point's z.
-        let z2 = self.z().mont_sqr();
-        if !p.x().mont_mul(&z2).public_eq(&self.x()) {
-            return self.add_affine(p);
+        let sum = self.add_affine(p);
+        if !sum.public_is_infinity() {
+            return sum;
         }
-        match p.y().mont_mul(&z2.mont_mul(&self.z())).public_eq(&self.y()) {
+        // The points have the same x, so they are equal if their y's are,
+        // with `p`'s scaled to this point's z.
+        let z3 = self.z().mont_sqr().mont_mul(&self.z());
+        match p.y().mont_mul(&z3).public_eq(&self.y()) {
             true => self.double(),
             false => Self::infinity(),
         }
@@ -1257,10 +1264,10 @@ impl Scalar {
     }
 
     /// The width-`W` non-adjacent form of this scalar, by
-    /// [`util::public_naf`].
+    /// [`low::public_naf`].
     fn public_naf<const W: u32>(&self) -> [i8; 385] {
         let mut digits = [0; 385];
-        util::public_naf::<W>(&self.0, &mut digits);
+        low::public_naf::<W>(&self.0, &mut digits);
         digits
     }
 }
@@ -1613,6 +1620,46 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// The sum of equal or opposite points, which `public_add_affine` finds
+    /// by the zero z the mixed addition leaves, with a z other than one.
+    #[test]
+    fn public_add_affine_edges() {
+        let g = JacobianMontPoint::from_affine(&CURVE_GENERATOR);
+        let g2 = g.double();
+        let negate = |p: &JacobianMontPoint| {
+            let mut r = *p;
+            r.xyz[JacobianMontPoint::Y].copy_from_slice(&p.y().negate_mod_p().0);
+            r
+        };
+        // 2G again, as 4G - 2G, with another z.
+        let g2_again = g2.double().add(&negate(&g2));
+        assert_ne!(g2_again.z().0, g2.z().0);
+        let infinity = JacobianMontPoint::infinity();
+        let mut neg_g = CURVE_GENERATOR;
+        neg_g.negate_y();
+
+        assert_eq!(
+            g.public_add_affine(&CURVE_GENERATOR).as_affine().xy,
+            g2.as_affine().xy
+        );
+        assert_eq!(
+            g2_again.public_add_affine(&g2.as_affine()).as_affine().xy,
+            g2.double().as_affine().xy
+        );
+        assert!(
+            negate(&g2_again)
+                .public_add_affine(&g2.as_affine())
+                .public_is_infinity()
+        );
+        assert!(g.public_add_affine(&neg_g).public_is_infinity());
+        assert_eq!(infinity.public_add_affine(&CURVE_GENERATOR).xyz, g.xyz);
+        // Unequal points, one with a z other than one.
+        assert_eq!(
+            g2_again.public_add_affine(&CURVE_GENERATOR).as_affine().xy,
+            g2.add(&g).as_affine().xy
+        );
     }
 
     #[test]
