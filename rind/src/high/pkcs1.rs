@@ -374,8 +374,10 @@ pub(crate) fn decode_oaep<'a, H: Hash>(
     let mut one_index = 0usize;
     for (i, byte) in ps_one_m.iter().enumerate() {
         let is_one = ct_is_zero(*byte ^ 0x01);
-        let found = ct::opaque(looking & is_one);
-        one_index ^= (one_index ^ i) & usize::from(found & 1).wrapping_neg();
+        // The mask itself is hidden: LLVM turns a mask it can trace back to
+        // a bit into a branch on 32-bit PowerPC.
+        let found = ct::opaque(usize::from(looking & is_one & 1).wrapping_neg());
+        one_index ^= (one_index ^ i) & found;
         bad |= looking & !is_one & !ct_is_zero(*byte);
         looking &= !is_one;
     }
@@ -394,12 +396,12 @@ pub(crate) fn decode_oaep<'a, H: Hash>(
 
 /// All ones if `b` is zero, else zero, without a branch.
 fn ct_is_zero(b: u8) -> u8 {
-    (u32::from(ct::opaque(b)).wrapping_sub(1) >> 8) as u8
+    ct::opaque((u32::from(ct::opaque(b)).wrapping_sub(1) >> 8) as u8)
 }
 
 /// All ones if `b` is 1, else zero, without a branch.
 fn ct_mask(b: u64) -> u8 {
-    ct::opaque(b).wrapping_neg() as u8
+    ct::opaque(b.wrapping_neg() as u8)
 }
 
 /// How many zero octets `bytes` starts with.
