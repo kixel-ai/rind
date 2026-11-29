@@ -124,7 +124,7 @@ narrow_args!(u64);
 pub(crate) trait Ret {
     /// Calls the routine through `call` with `words`, its arguments, and
     /// returns what it returned.
-    fn returned(words: Words, call: impl FnOnce(&Words) -> Word) -> Self;
+    fn returned(words: Words, call: impl FnOnce(&Words) -> arch::Returned) -> Self;
 }
 
 /// A return value the routine leaves in the return register.
@@ -134,8 +134,17 @@ trait InRegister {
 }
 
 impl<T: InRegister> Ret for T {
-    fn returned(words: Words, call: impl FnOnce(&Words) -> Word) -> Self {
-        T::from_word(call(&words))
+    fn returned(words: Words, call: impl FnOnce(&Words) -> arch::Returned) -> Self {
+        T::from_word(arch::return_register(call(&words)))
+    }
+}
+
+/// Two words, which the System V ABI returns in `rax` and `rdx`: only for
+/// `extern "sysv64"` routines, since Win64 returns them in `xmm0`.
+#[cfg(target_arch = "x86_64")]
+impl Ret for u128 {
+    fn returned(words: Words, call: impl FnOnce(&Words) -> Self) -> Self {
+        call(&words)
     }
 }
 
@@ -143,7 +152,7 @@ impl<T: InRegister> Ret for T {
 /// passed before the arguments.
 #[cfg(target_arch = "x86_64")]
 impl Ret for [u8; 32] {
-    fn returned(words: Words, call: impl FnOnce(&Words) -> Word) -> Self {
+    fn returned(words: Words, call: impl FnOnce(&Words) -> arch::Returned) -> Self {
         let mut out = [0; 32];
         let mut all = Words {
             words: [0; MAX_WORDS],
@@ -344,11 +353,13 @@ static STATE: Shared = Shared(UnsafeCell::new(State::CANARIES));
 
 /// Holds the lock every checked call runs under, so a test can fork with no
 /// other thread inside one: the child would inherit the lock held forever.
+/// Only `fips_rng`'s test forks, which builds with every algorithm.
+#[cfg(all(feature = "ml-dsa", feature = "slh-dsa"))]
 pub(crate) fn hold() -> std::sync::MutexGuard<'static, ()> {
     LOCK.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn run(conv: Convention, f: Word, words: &Words, name: &str) -> Word {
+fn run(conv: Convention, f: Word, words: &Words, name: &str) -> arch::Returned {
     let (ret, after) = {
         let _held = LOCK.lock().unwrap_or_else(PoisonError::into_inner);
         // SAFETY: `_held` gives this thread sole use of `STATE`, which the
@@ -361,7 +372,7 @@ fn run(conv: Convention, f: Word, words: &Words, name: &str) -> Word {
         }
     };
 
-    let mut broken = State::canaries().changed(&after, conv);
+    let mut broken = State::canaries().changed(&after, conv, name);
     if after.sp_after != after.sp_before {
         broken.push(format!(
             "the stack pointer: {:#x} before, {:#x} after",
@@ -478,7 +489,7 @@ mod arch {
             s
         };
 
-        pub(super) fn changed(&self, after: &Self, conv: Convention) -> Vec<String> {
+        pub(super) fn changed(&self, after: &Self, conv: Convention, _: &str) -> Vec<String> {
             let mut broken = Vec::new();
             match conv {
                 Convention::SysV => compare(&mut broken, &GPR[..6], &self.gpr, &after.gpr),
@@ -497,9 +508,18 @@ mod arch {
         }
     }
 
+    /// What a routine leaves in `rax` and, above it, `rdx`, which the
+    /// trampolines leave as it did.
+    pub(super) type Returned = u128;
+
+    /// `rax`, the register a routine returns a word in.
+    pub(super) fn return_register(r: Returned) -> Word {
+        r as Word
+    }
+
     /// The trampolines' own convention is the same on every OS, unlike
     /// `extern "C"`, which on Windows also preserves what they canary.
-    pub(super) type Trampoline = unsafe extern "sysv64" fn(Word, *const Word, Word) -> Word;
+    pub(super) type Trampoline = unsafe extern "sysv64" fn(Word, *const Word, Word) -> Returned;
 
     pub(super) fn trampoline(conv: Convention) -> Trampoline {
         match conv {
@@ -515,7 +535,7 @@ mod arch {
     // flags, and return what the routine did.
 
     #[unsafe(naked)]
-    unsafe extern "sysv64" fn sysv(f: Word, args: *const Word, len: Word) -> Word {
+    unsafe extern "sysv64" fn sysv(f: Word, args: *const Word, len: Word) -> Returned {
         core::arch::naked_asm!(
             "push rbp",
             "push rbx",
@@ -584,7 +604,7 @@ mod arch {
     }
 
     #[unsafe(naked)]
-    unsafe extern "sysv64" fn win64(f: Word, args: *const Word, len: Word) -> Word {
+    unsafe extern "sysv64" fn win64(f: Word, args: *const Word, len: Word) -> Returned {
         core::arch::naked_asm!(
             "push rbp",
             "push rbx",
@@ -731,10 +751,10 @@ mod arch {
             s
         };
 
-        pub(super) fn changed(&self, after: &Self, _: Convention) -> Vec<String> {
+        pub(super) fn changed(&self, after: &Self, _: Convention, name: &str) -> Vec<String> {
             let mut broken = Vec::new();
             compare(&mut broken, &X, &self.x, &after.x);
-            if X18_CANARY {
+            if X18_CANARY && !COMPILED.contains(&name) {
                 compare(&mut broken, &["x18"], &[self.x18], &[after.x18]);
             }
             compare(&mut broken, &D, &self.d, &after.d);
@@ -745,6 +765,19 @@ mod arch {
     /// Only Linux lets the trampoline write x18; elsewhere it holds the
     /// thread's TEB, the shadow call stack, or what the kernel puts there.
     const X18_CANARY: bool = cfg!(target_os = "linux");
+
+    /// The harness's own tests' plain Rust functions, whose compiled code
+    /// Linux lets use x18, as rustc's does under AddressSanitizer. The x18
+    /// rule is for rind's assembly, which no compiler checks.
+    const COMPILED: &[&str] = &["c_words", "rust_words"];
+
+    /// What a routine leaves in `x0`.
+    pub(super) type Returned = Word;
+
+    /// `x0`, the register a routine returns a word in.
+    pub(super) fn return_register(r: Returned) -> Word {
+        r
+    }
 
     pub(super) type Trampoline = unsafe extern "C" fn(Word, *const Word, Word) -> Word;
 
@@ -929,6 +962,8 @@ mod tests {
         ("x86_64/aes_gcm_avx.rs", "gcm128_decrypt_opt", DISPATCHED),
         ("x86_64/aes_gcm_avx.rs", "gcm256_encrypt_opt", DISPATCHED),
         ("x86_64/aes_gcm_avx.rs", "gcm256_decrypt_opt", DISPATCHED),
+        ("x86_64/rsa_ifma.rs", "crt_vg", DISPATCHED),
+        ("x86_64/rsa_ifma.rs", "crt_vg512", DISPATCHED),
         (
             "x86_64/rsaz_avx512.rs",
             "rsaz_amm52x20_x2_ifma256",
@@ -978,6 +1013,11 @@ mod tests {
             "arm/ct_qemu.rs",
             "traced",
             "test-only hints, which touch no register",
+        ),
+        (
+            "arm/keccak1600_armv4.rs",
+            "keccak_f1600_neon_regs",
+            "an entry on registers that only `keccak_f1600_neon`, whose harness call covers it, reaches",
         ),
     ];
 
@@ -1044,9 +1084,16 @@ mod tests {
             }
         }
 
+        // A `global_asm!`'s `sym` operand names the routine it defines, not
+        // an internal entry.
+        let blocks: Vec<&str> = text
+            .match_indices("asm!(")
+            .filter(|&(at, _)| !text[..at].ends_with("global_"))
+            .map(|(at, _)| parenthesized(&text[at + 4..]))
+            .collect();
         names.retain(|name| {
             !name.is_empty()
-                && !text.contains(&format!("sym {name}"))
+                && !blocks.iter().any(|b| b.contains(&format!("sym {name}")))
                 && !text.contains(&format!("{name} = {name}"))
         });
         names.sort();

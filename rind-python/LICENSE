@@ -49,7 +49,9 @@ s2n-bignum <https://github.com/awslabs/s2n-bignum>
 
   What: the files under rind/src/low/x86_64 and rind/src/low/aarch64
   that begin "generated source. do not edit.", which admin/parse-asm
-  transliterates from s2n-bignum's assembly.
+  transliterates from s2n-bignum's assembly, and proofs/Rind/S2nGcm.lean
+  and proofs/Rind/S2nGcmAe.lean, Lean transliterations of its AES-GCM and
+  AES key-schedule specs in HOL Light.
   Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
   License: Apache-2.0 OR ISC OR MIT-0, except for:
 
@@ -174,11 +176,15 @@ aws-lc <https://github.com/aws/aws-lc>, from OpenSSL and BoringSSL
     Copyright (c) 2014, Google Inc.
     License: ISC.
 
-  - For x86_64 and aarch64, the chacha20_poly1305_open and _seal
-    routines, the poly_hash_ad_internal helper, and the tables of
-    chacha20_poly1305_x86_64 and chacha20_poly1305_armv8
-    (ChaCha20-Poly1305), which aws-lc takes from BoringSSL. Both are
-    pregenerated from Perl scripts written by Vlad Krasnov.
+  - For x86_64, the chacha20_poly1305_open and _seal routines, the
+    poly_hash_ad_internal helper, the tables of chacha20_poly1305_x86_64,
+    and chacha20poly1305/, rind's structured copy of the AVX2 half of its
+    _seal routine with poly_hash_ad_internal inlined, and for aarch64 the
+    table of chacha20_poly1305_armv8 and chacha20poly1305/, rind's
+    structured copy of its chacha20_poly1305_open and _seal routines with
+    poly_hash_ad_internal inlined (ChaCha20-Poly1305), which aws-lc takes
+    from BoringSSL. Both are pregenerated from Perl scripts written by
+    Vlad Krasnov.
     Copyright (c) 2015, CloudFlare Ltd.
     Copyright (c) 2020, CloudFlare Ltd.
     License: ISC.
@@ -205,7 +211,10 @@ mlkem-native <https://github.com/pq-code-package/mlkem-native>
   rind/src/low/x86_64/aws_lc/mlkem_*, which admin/import-aws-lc takes from
   mlkem-native's x86_64 AVX2 assembly as aws-lc vendors it at that commit,
   with the tables of its compress_consts.c in
-  rind/src/low/x86_64/mlkem_compress.rs.
+  rind/src/low/x86_64/mlkem_compress.rs; and
+  rind/src/low/aarch64/mlkem_native, which admin/import-mlkem-native takes
+  from mlkem-native's aarch64 compression assembly and its table at commit
+  58721ebde4b682bb3384ef7d11333e4f0ddb0164.
   Copyright (c) The mlkem-native project authors
   License: Apache-2.0 OR ISC OR MIT.
 
@@ -268,7 +277,9 @@ pyca/verified-garbage <https://github.com/pyca/verified-garbage>
   verification on x86_64 with BMI2 and ADX, ECDH and verification
   also with AVX-512 IFMA, and on aarch64; P-384's d·G on x86_64 and
   aarch64, and its ECDSA verification on x86_64 with BMI2 and ADX and
-  on aarch64; and the Keccak, hash, arithmetic, field, scalar, and
+  on aarch64; AES-GCM's seal and open on x86_64 with AVX-512, VAES,
+  and VPCLMULQDQ, over the key context its preparation routine makes;
+  and the Keccak, hash, arithmetic, field, scalar, AES, GHASH, and
   point routines and tables they call.
   Copyright (c) Individual contributors.
   License: Apache-2.0 OR BSD-3-Clause, which the files keep.
@@ -276,7 +287,10 @@ pyca/verified-garbage <https://github.com/pyca/verified-garbage>
   What: the Lean ISA models, the ML-KEM, SHA-3, SHA-512, X25519, Poly1305, and
   ChaCha20-Poly1305 specs, and the RSA, ChaCha20, Ed25519, P-256, P-384, and
   PBKDF2 specs and contracts rind's proofs import or restate, with the MD5, SHA-1,
-  SHA-2, and HMAC specs PBKDF2's import,
+  SHA-2, and HMAC specs PBKDF2's import, and, for rind's leakage axioms, the
+  ML-KEM and ChaCha20-Poly1305 contracts and the implementation code (Impl/)
+  of the aarch64 SVE2 ChaCha20-Poly1305 and x86_64 ML-KEM-768 routines, with
+  the Impl/ and proof framework (Proof/Framework/) modules it imports,
   under proofs/verified-garbage/VerifiedGarbage, which admin/import-vg-models
   copies byte for byte from verified-garbage
   at the same commit, so they carry no SPDX comment; this entry names
@@ -284,6 +298,17 @@ pyca/verified-garbage <https://github.com/pyca/verified-garbage>
   Copyright (c) Individual contributors.
   License: Apache-2.0 OR BSD-3-Clause, taken under Apache-2.0.
   verified-garbage has no NOTICE file.
+
+libsecp256k1 <https://github.com/bitcoin-core/secp256k1>
+
+  What: rind/src/low/generic/safegcd.rs, a Rust port of its
+  constant-time safegcd inversion, secp256k1_modinv32 and
+  secp256k1_modinv64 (src/modinv32_impl.h and src/modinv64_impl.h),
+  generalised to any length, for inversion and coprimality on armv7 and
+  the portable backend.
+  Copyright (c) 2020 Peter Dettman
+  Copyright (c) 2013 Pieter Wuille
+  License: MIT. libsecp256k1 has no NOTICE file.
 
 SPHINCS+ <https://github.com/sphincs/sphincsplus>
 
@@ -538,6 +563,8 @@ Copyright (c) 2022 Arm Limited
 Copyright (c) 2022 Hanno Becker
 Copyright (c) 2022 Matthias Kannwischer
 Copyright (c) 2023 Amin Abdulrahman, Matthias Kannwischer
+Copyright (c) 2020 Peter Dettman
+Copyright (c) 2013 Pieter Wuille
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
