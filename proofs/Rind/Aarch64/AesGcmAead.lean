@@ -158,7 +158,6 @@ theorem aes_gcm_encrypt_spec (he : ∃ e, low.entry.Entry.new_secret = ok e) (al
   simp only [hrf, ite_false, core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
   have haad : aad.length < 2 ^ 61 := by omega
   have hin : inout.length ≤ 2 ^ 36 - 32 := by omega
-  step*
   apply WP.spec_bind (tagged_seal_spec hk alg kw hhk t ht hsha nonce
     aad inout (by omega))
   rintro ⟨tg, out⟩ ⟨hl, h⟩
