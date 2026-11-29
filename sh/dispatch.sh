@@ -504,9 +504,13 @@ step() {
             # A unit test admin/test-scope.toml names may have been renamed by
             # an edit that selects no `scope` module. Listed with the package
             # and target arguments of the run that tests rind, so the two
-            # share a build.
+            # share a build, and one Cargo run builds rind's library tests
+            # beside its integration tests rather than before them. A scoped
+            # run's arguments end with its `-E` filter, which the listing
+            # leaves out so it sees every unit test.
             if [[ -n "$filter" ]]; then
-                run python3 admin/test-scope units -p rind --lib
+                mapfile -t scoped <<<"$filter"
+                run python3 admin/test-scope units -p rind "${scoped[@]:0:${#scoped[@]}-2}"
             elif [[ -n "$rind" || ${#packages[@]} -eq 0 || " ${packages[*]} " == *" --workspace "* ]]; then
                 run python3 admin/test-scope units "${packages[@]}" --tests "${timings[@]}"
             fi
@@ -515,7 +519,6 @@ step() {
             if [[ -n "$filter" ]]; then
                 # The other crates in a run of their own, so the filter never
                 # drops their tests.
-                mapfile -t scoped <<<"$filter"
                 run cargo nextest run -p rind "${scoped[@]}" --locked --no-tests=warn --cargo-profile test-fast
                 if ((${#rest[@]} > 0)); then
                     run cargo nextest run "${rest[@]}" --tests --locked --no-tests=warn --cargo-profile test-fast
