@@ -654,7 +654,7 @@ step() {
             # One check per declared version. cargo keys its outputs by rustc
             # version, so these share target/ with the check above without
             # rebuilding each other's.
-            mapfile -t versions < <(awk '$2 != "-" { print $2 }' <<<"$own" | sort -u)
+            mapfile -t versions < <(awk 'NF == 2 && $2 != "-" { print $2 }' <<<"$own" | sort -u)
             for version in "${versions[@]}"; do
                 mapfile -t args < <(awk -v version="$version" '$2 == version { print "-p"; print $1 }' <<<"$own")
                 run nix develop ".#msrv-${version//./_}" --command cargo check "${args[@]}" --locked
