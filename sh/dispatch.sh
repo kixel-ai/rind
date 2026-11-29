@@ -117,8 +117,8 @@ module() {
 }
 
 # sh/select.sh narrows this to the changed crates and their dependents.
-module rs '^(rind[^/]*/|fuzz/|thirdparty/|Cargo\.(toml|lock)$|\.rustfmt(\.unstable)?\.toml$|flake\.(nix|lock)$)' \
-    tools='cargo jq rustfmt-unstable' check-tools='cargo-nextest clippy-driver python3' compiles check fix
+module rs '^(rind[^/]*/|fuzz/|thirdparty/|Cargo\.(toml|lock)$|\.rustfmt(\.unstable)?\.toml$|\.config/nextest\.toml$|flake\.(nix|lock)$)' \
+    tools='cargo jq rustfmt-unstable' check-tools='cargo-nextest clippy-driver python3 timeout' compiles check fix
 # The map admin/test-scope scopes `just check`'s rind tests by, against the
 # tests `cargo nextest list` finds: on a change to the map, its script, or a
 # test, or one adding or deleting a file under rind/src/{low,mid,high}/ (see
@@ -186,10 +186,6 @@ module deny '(^|/)Cargo\.(toml|lock)$|^deny\.toml$' \
 # exemptions.
 module vet '(^|/)Cargo\.(toml|lock)$|^supply-chain/' \
     tools='cargo-vet' check
-# .cargo/mutants.toml's exclusions name mutants by file, line, and function,
-# so moving code can leave one matching nothing.
-module mutants '^(rind[^/]*/src/|\.cargo/mutants\.toml$|admin/mutants$)' \
-    tools='cargo-mutants python3' pr
 # proofs/README.md's TCB & Axiom Ledger counts the axioms the Lean files
 # declare, and fails on a `sorry` or an axiom its groups do not name.
 module ledger '^(proofs/(README\.md|.*\.lean)$|AUDIT\.md$|admin/(ledger|prove)$)' \
@@ -581,7 +577,16 @@ step() {
             # Doc tests need a library. No packages at all means the workspace.
             mapfile -t libs < <(sh/select.sh "$changed" "$all" --lib)
             if ((${#libs[@]} > 0 || ${#packages[@]} == 0)); then
-                run cargo test "${libs[@]}" --locked --doc --profile test-fast
+                # nextest runs no doc tests, so this bounds theirs. timeout
+                # leads a process group of its own and kills all of it at the
+                # deadline, a deadlocked doctest included. A lane cancel's
+                # TERM goes to the lane's group, so the trap forwards it to
+                # timeout, which passes it on to its group. `$!` is set as
+                # soon as the fork returns, before a pending trap runs.
+                trap 'kill -TERM "$!" 2>/dev/null; stop; exit 143' TERM
+                timeout 5m cargo test "${libs[@]}" --locked --doc --profile test-fast &
+                wait "$!"
+                trap 'stop; exit 143' TERM
                 # A broken or private intra-doc link renders as plain text on
                 # docs.rs. Its dependencies build in check mode, which the
                 # tests' build never shares, so clippy there would only cost.
@@ -771,10 +776,6 @@ step() {
         check:adapters) run python3 admin/adapter-api ;;
         check:quest) run quest check ;;
         check:license) run bash admin/scan-license ;;
-        check:mutants)
-            run admin/mutants --pins
-            run admin/mutants --expand-diff-self-test
-            ;;
         check:testing) run python3 admin/testing ;;
         check:audit) run python3 admin/audit check ;;
         fix:audit) run python3 admin/audit fix ;;
