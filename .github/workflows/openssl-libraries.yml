@@ -86,6 +86,17 @@ jobs:
           TARGET: ${{ matrix.target }}
         run: sh/openssl-library.sh "$RUNNER_TEMP/libraries" "$TARGET"
 
+      # A release's libraries must be reproducible: built again from a clean
+      # target directory at the same paths, which the Apple library's install
+      # name records, each matches bit for bit.
+      - name: Rebuild and compare
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          rm -rf target
+          sh/openssl-library.sh "$RUNNER_TEMP/rebuilt" "$TARGET"
+          diff -r "$RUNNER_TEMP/libraries" "$RUNNER_TEMP/rebuilt"
+
       # The library as shipped, through the README's configuration.
       - name: Test the library
         env:
