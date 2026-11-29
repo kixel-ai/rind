@@ -164,8 +164,9 @@ fn a_generic_function_runs_on_rind() {
 /// and equal verifying keys hash alike, as dalek's do.
 #[test]
 fn a_clone_is_the_same_key() {
-    use rind_signature::ed25519::SigningKey;
     use std::hash::BuildHasher;
+
+    use rind_signature::ed25519::SigningKey;
     let ours = SigningKey::from_bytes(&[0x3c; 32]);
     let clone = ours.clone();
     assert!(clone == ours);
