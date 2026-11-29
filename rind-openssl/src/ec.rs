@@ -528,8 +528,6 @@ struct Gen {
     /// RFC 9180's `DeriveKeyPair` input, as `OSSL_HPKE_keygen` gives it,
     /// which wipes itself.
     ikm: Option<Zeroizing<Vec<u8>>>,
-    /// Whether the key is to write its point compressed.
-    compressed: bool,
 }
 
 pub(crate) static KEYMGMT: [Dispatch; 22] = {
@@ -724,7 +722,9 @@ fn check_encodings(params: Params<'_>) -> Result<(), Refusal> {
         )));
     }
     if let Some(encoding) = params.find(c"encoding")
-        && encoding.utf8() != Some(b"named_curve")
+        && !encoding
+            .utf8()
+            .is_some_and(|name| name.eq_ignore_ascii_case(b"named_curve"))
     {
         return Err(Refusal::Unsupported(
             "rind backs only named curves, not explicit domain parameters".into(),
@@ -738,7 +738,8 @@ fn point_format(params: Params<'_>) -> Result<Option<bool>, Refusal> {
     let Some(format) = params.find(c"point-format") else {
         return Ok(None);
     };
-    match format.utf8() {
+    // OpenSSL matches the names without regard to case.
+    match format.utf8().map(<[u8]>::to_ascii_lowercase).as_deref() {
         Some(b"uncompressed") => Ok(Some(false)),
         Some(b"compressed") => Ok(Some(true)),
         _ => Err(Refusal::Unsupported(
@@ -1057,10 +1058,12 @@ unsafe extern "C" fn get_params(keydata: *mut c_void, params: *mut Param) -> c_i
     let Some(key) = data.key() else {
         return 1;
     };
+    // TLS and HPKE read `encoded-pub-key`, which OpenSSL's default provider
+    // writes uncompressed whatever the key's `point-format`.
     let public = data.encode(key.point());
-    for name in [c"pub", c"encoded-pub-key"] {
+    for (name, point) in [(c"pub", &public[..]), (c"encoded-pub-key", key.point())] {
         if let Some(param) = params.find(name)
-            && !param.set_octets(&public)
+            && !param.set_octets(point)
         {
             return 0;
         }
@@ -1151,7 +1154,6 @@ unsafe extern "C" fn gen_init(
         selection,
         curve: None,
         ikm: None,
-        compressed: false,
     }));
     // SAFETY: `generation` is the context just made, and OpenSSL passes an
     // array.
@@ -1189,12 +1191,12 @@ unsafe extern "C" fn gen_set_params(genctx: *mut c_void, params: *const Param) -
     };
     let result = (|| {
         check_encodings(params).map_err(|refusal| refusal.failure())?;
-        let format = point_format(params).map_err(|refusal| refusal.failure())?;
+        // A `point-format` here sets only the domain parameters' form in
+        // OpenSSL's default provider, whose generated keys write their points
+        // uncompressed, as rind's do.
+        point_format(params).map_err(|refusal| refusal.failure())?;
         if let Some(curve) = group(params).map_err(|refusal| refusal.failure())? {
             generation.curve = Some(curve);
-        }
-        if let Some(compressed) = format {
-            generation.compressed = compressed;
         }
         if params
             .find(c"properties")
@@ -1207,16 +1209,13 @@ unsafe extern "C" fn gen_set_params(genctx: *mut c_void, params: *const Param) -
         {
             return Err(Failure::invalid("ecdh-cofactor-mode is -1, 0, or 1"));
         }
-        // An empty one clears an earlier one, so the key is random, as
-        // OpenSSL's default provider takes it.
+        // An empty one fails, as OpenSSL's default provider fails it.
         if let Some(ikm) = params.find(c"dhkem-ikm") {
-            let ikm = match ikm.data.is_null() || ikm.data_size == 0 {
-                true if ikm.data_type == OCTET_STRING => &[][..],
-                _ => ikm
-                    .octets()
-                    .ok_or_else(|| Failure::invalid("dhkem-ikm must be an octet string"))?,
-            };
-            generation.ikm = (!ikm.is_empty()).then(|| Zeroizing::new(ikm.to_vec()));
+            let ikm = ikm
+                .octets()
+                .filter(|ikm| !ikm.is_empty())
+                .ok_or_else(|| Failure::invalid("dhkem-ikm must be a non-empty octet string"))?;
+            generation.ikm = Some(Zeroizing::new(ikm.to_vec()));
         }
         Ok(())
     })();
@@ -1257,7 +1256,7 @@ unsafe extern "C" fn generate(
     // Asked for no key, as for parameters alone, it gives a key with a curve
     // and nothing more.
     if generation.selection & SELECT_KEYPAIR == 0 {
-        return KeyData::boxed(provider, Some(curve), Held::Empty, generation.compressed);
+        return KeyData::boxed(provider, Some(curve), Held::Empty, false);
     }
     let private = match &generation.ikm {
         Some(ikm) => Private::derive(curve, ikm),
@@ -1269,12 +1268,7 @@ unsafe extern "C" fn generate(
                 curve,
                 material: Material::Private(private),
             };
-            KeyData::boxed(
-                provider,
-                Some(curve),
-                Held::Key(Arc::new(key)),
-                generation.compressed,
-            )
+            KeyData::boxed(provider, Some(curve), Held::Key(Arc::new(key)), false)
         }
         Err(failure) => {
             provider.status(Err(failure));

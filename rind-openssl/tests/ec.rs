@@ -60,6 +60,7 @@ unsafe extern "C" {
         name: *const c_char,
         bn: *mut *mut BIGNUM,
     ) -> c_int;
+    fn EVP_PKEY_get1_encoded_public_key(pkey: *mut EVP_PKEY, public: *mut *mut u8) -> usize;
     fn ERR_error_string_n(error: std::ffi::c_ulong, buf: *mut c_char, len: usize);
     fn X509_new_ex(libctx: *mut OSSL_LIB_CTX, propq: *const c_char) -> *mut X509;
     fn SSL_CTX_new_ex(
@@ -289,6 +290,53 @@ struct Key(*mut EVP_PKEY);
 impl Key {
     fn provider(&self) -> String {
         name(unsafe { EVP_PKEY_get0_provider(self.0) })
+    }
+
+    /// A parameter that is an octet string.
+    fn octets(&self, param: &CStr) -> Vec<u8> {
+        let mut out = vec![0u8; 133];
+        let mut len = 0;
+        check(unsafe {
+            EVP_PKEY_get_octet_string_param(
+                self.0,
+                param.as_ptr(),
+                out.as_mut_ptr(),
+                out.len(),
+                &mut len,
+            )
+        });
+        out.truncate(len);
+        out
+    }
+
+    /// A parameter that is a UTF-8 string.
+    fn utf8(&self, param: &CStr) -> String {
+        let mut out = [0u8; 64];
+        check(unsafe {
+            EVP_PKEY_get_utf8_string_param(
+                self.0,
+                param.as_ptr(),
+                out.as_mut_ptr().cast(),
+                out.len(),
+                null_mut(),
+            )
+        });
+        CStr::from_bytes_until_nul(&out)
+            .unwrap()
+            .to_string_lossy()
+            .into_owned()
+    }
+
+    /// The encoded public key TLS and HPKE send.
+    fn encoded_public(&self) -> Vec<u8> {
+        unsafe {
+            let mut encoded = null_mut();
+            let len = EVP_PKEY_get1_encoded_public_key(self.0, &mut encoded);
+            assert_ne!(len, 0, "{}", errors());
+            let out = std::slice::from_raw_parts(encoded, len).to_vec();
+            OPENSSL_free(encoded.cast());
+            out
+        }
     }
 
     /// A parameter that is a bignum, big-endian.
@@ -738,7 +786,7 @@ fn wycheproof_through_the_provider() {
 /// `OSSL_HPKE_keygen`'s RFC 9180 `DeriveKeyPair` from `dhkem-ikm` gives
 /// RFC 9180's keys (appendix A.3 and A.6), and from OpenSSL 3.2, whose
 /// default provider takes `dhkem-ikm`, the key it derives; input shorter
-/// than a scalar is refused, and an empty one makes a random key, as there.
+/// than a scalar, or empty, is refused, as there.
 #[test]
 fn dhkem_ikm_derives_rfc_9180s_keys() {
     let ctx = Context::new();
@@ -803,12 +851,12 @@ fn dhkem_ikm_derives_rfc_9180s_keys() {
         assert_eq!(rind.provider(), "rind");
         let mut short = vec![7u8; len - 1];
         assert!(derive(c"", &mut short).is_none(), "{curve}");
-        let random = [derive(c"", &mut []).unwrap(), derive(c"", &mut []).unwrap()];
-        assert_ne!(random[0].bn(c"priv"), random[1].bn(c"priv"), "{curve}");
+        assert!(derive(c"", &mut []).is_none(), "{curve}");
         if default_derives {
             let default = derive(DEFAULT, &mut ikm).unwrap();
             assert_eq!(rind.bn(c"priv"), default.bn(c"priv"), "{curve}");
             assert!(derive(DEFAULT, &mut short).is_none(), "{curve}");
+            assert!(derive(DEFAULT, &mut []).is_none(), "{curve}");
         }
     }
 }
@@ -830,22 +878,7 @@ fn public_keys_move_either_way() {
         }
         .as_ptr();
         let (signature, _) = ctx.sign(&key, md, message, null()).unwrap();
-        let point = {
-            let mut point = vec![0u8; 133];
-            let mut len = 0;
-            check(unsafe {
-                EVP_PKEY_get_octet_string_param(
-                    key.0,
-                    c"pub".as_ptr(),
-                    point.as_mut_ptr(),
-                    point.len(),
-                    &mut len,
-                )
-            });
-            point.truncate(len);
-            point
-        };
-        let public = ctx.import(curve, Some(&point), None).unwrap();
+        let public = ctx.import(curve, Some(&key.octets(c"pub")), None).unwrap();
         assert_eq!(public.provider(), "rind");
         let (ok, verifier) = ctx
             .verify(&public, md, message, &signature, DEFAULT.as_ptr())
@@ -869,26 +902,11 @@ fn public_keys_move_either_way() {
 
         // rind writes a key it holds in the format it is set to, as the
         // default provider does.
-        let pub_param = |key: &Key| {
-            let mut point = vec![0u8; 133];
-            let mut len = 0;
-            check(unsafe {
-                EVP_PKEY_get_octet_string_param(
-                    key.0,
-                    c"pub".as_ptr(),
-                    point.as_mut_ptr(),
-                    point.len(),
-                    &mut len,
-                )
-            });
-            point.truncate(len);
-            point
-        };
         let uncompressed = ctx
-            .import(curve, Some(&pub_param(&compressed)), None)
+            .import(curve, Some(&compressed.octets(c"pub")), None)
             .unwrap();
         assert_eq!(uncompressed.provider(), "rind");
-        assert_eq!(pub_param(&uncompressed)[0], 4, "{curve}");
+        assert_eq!(uncompressed.octets(c"pub")[0], 4, "{curve}");
         check(unsafe {
             EVP_PKEY_set_utf8_string_param(
                 uncompressed.0,
@@ -896,7 +914,74 @@ fn public_keys_move_either_way() {
                 c"compressed".as_ptr(),
             )
         });
-        assert_eq!(pub_param(&uncompressed), pub_param(&compressed), "{curve}");
+        assert_eq!(
+            uncompressed.octets(c"pub"),
+            compressed.octets(c"pub"),
+            "{curve}"
+        );
+    }
+}
+
+/// As in the default provider: a key's `point-format`, whatever its case,
+/// sets how `pub` is written, `encoded-pub-key` is always uncompressed, and
+/// a generated key writes uncompressed points whatever its generation or its
+/// template asks.
+#[test]
+fn point_formats_follow_the_default_provider() {
+    let ctx = Context::new();
+    for curve in CURVES {
+        for (propq, provider) in [(c"", "rind"), (DEFAULT, "default")] {
+            let generate = |template: Option<&Key>| unsafe {
+                let pctx = non_null(match template {
+                    Some(template) => EVP_PKEY_CTX_new_from_pkey(ctx.0, template.0, propq.as_ptr()),
+                    None => EVP_PKEY_CTX_new_from_name(ctx.0, c"EC".as_ptr(), propq.as_ptr()),
+                });
+                check(EVP_PKEY_keygen_init(pctx));
+                let mut group = CString::new(curve).unwrap().into_bytes_with_nul();
+                let mut format = *b"COMPRESSED\0";
+                let mut params = vec![OSSL_PARAM_construct_utf8_string(
+                    c"point-format".as_ptr(),
+                    format.as_mut_ptr().cast(),
+                    0,
+                )];
+                if template.is_none() {
+                    params.push(OSSL_PARAM_construct_utf8_string(
+                        c"group".as_ptr(),
+                        group.as_mut_ptr().cast(),
+                        0,
+                    ));
+                }
+                params.push(OSSL_PARAM_construct_end());
+                check(EVP_PKEY_CTX_set_params(pctx, params.as_ptr()));
+                let mut key = null_mut();
+                check(EVP_PKEY_generate(pctx, &mut key));
+                EVP_PKEY_CTX_free(pctx);
+                Key(key)
+            };
+            let key = generate(None);
+            assert_eq!(key.provider(), provider);
+            let uncompressed = key.octets(c"pub");
+            assert_eq!(uncompressed[0], 4, "{curve} {provider}");
+            assert_eq!(key.utf8(c"point-format"), "uncompressed");
+
+            check(unsafe {
+                EVP_PKEY_set_utf8_string_param(
+                    key.0,
+                    c"point-format".as_ptr(),
+                    c"Compressed".as_ptr(),
+                )
+            });
+            assert_eq!(key.utf8(c"point-format"), "compressed");
+            let compressed = key.octets(c"pub");
+            assert!(matches!(compressed[0], 2 | 3), "{curve} {provider}");
+            assert_eq!(compressed[1..], uncompressed[1..compressed.len()]);
+            assert_eq!(key.encoded_public(), uncompressed, "{curve} {provider}");
+
+            let child = generate(Some(&key));
+            assert_eq!(child.provider(), provider);
+            assert_eq!(child.octets(c"pub")[0], 4, "{curve} {provider}");
+            assert_eq!(child.utf8(c"point-format"), "uncompressed");
+        }
     }
 }
 
