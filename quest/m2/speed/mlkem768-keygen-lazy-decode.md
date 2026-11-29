@@ -2,7 +2,7 @@
 
 ## Goal
 
-`mlkem768-keygen` closes its 1.20-1.35x gap against `pyca/verified-garbage` on x86_64 without AVX-512 (`nixos`, `desktop`, `ovh-iad`, `ovh-sea`) and Apple M4 (`kixtop`) recorded in `benchmarks/gaps.toml`, without regressing `mlkem768-decaps` or `mlkem768-combined` (TLS 1.3 `X25519MLKEM768` handshakes).
+`mlkem768-keygen` closes its 1.20-1.35x gap against `pyca/verified-garbage` on x86_64 without AVX-512 (`nixos`, `desktop`, `ovh-iad`, `ovh-sea`) and Apple silicon (`kixtop`'s M4, `mini`'s M5 Pro) recorded in `benchmarks/gaps.toml`, without regressing `mlkem768-decaps` or `mlkem768-combined` (TLS 1.3 `X25519MLKEM768` handshakes).
 
 ## Plan
 
