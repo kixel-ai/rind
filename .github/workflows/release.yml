@@ -227,7 +227,8 @@ jobs:
           persist-credentials: false
           path: source
 
-      # The wheels come from pyrind's tag, which can predate this run's commit.
+      # The wheels come from pyrind's tag, which can predate this run's commit,
+      # so the provenance names the tag after the run's own ref.
       - name: Describe the build
         env:
           COMMIT: ${{ needs.release.outputs.pyrind-commit }}

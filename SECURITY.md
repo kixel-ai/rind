@@ -70,8 +70,9 @@ points scanners here.
   (SLSA build provenance signed through Sigstore), the `.crate` files it
   published to crates.io, pyrind's and pyrind-cryptography's files on PyPI,
   and rind-dart's prebuilt libraries on its GitHub release, each naming the
-  commit it was built from as the provenance's first resolved dependency,
-  which can be older than the commit that started the run. Check a file with
+  commit it was built from among the provenance's resolved dependencies;
+  where that is older than the commit that started the run, it follows the
+  run's. Check a file with
   `gh attestation verify <file> --repo kixel-ai/rind`; cargo keeps each
   crate it downloaded under `~/.cargo/registry/cache/`.
 - **Reproducible builds.** Each build of rind-dart's prebuilt libraries and

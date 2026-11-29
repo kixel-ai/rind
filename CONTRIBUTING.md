@@ -140,6 +140,7 @@ Release-plz regenerates the notes from commit titles on every run, so a correcti
 Delete an entry once its release ships.
 It creates a GitHub Release for each tag it pushes, with its changelog entry as the body, and only rind's marked latest.
 If creating one fails, the release job stops there and alerts, leaving later crates and pyrind's PyPI upload undone. Rerun the failed `Release` run, which finishes them but skips the tag already pushed, then create that tag's Release by hand with `gh release create <tag> --verify-tag --latest=false --title <tag> --notes-file <its CHANGELOG.md entry>`, passing `--latest` for rind's.
+A rerun uses the workflow as of the release's commit, so when `release.yml` or a script it runs caused the failure, land the fix instead: its push to `main` starts a new `Release` run, which uploads whatever pyrind and pyrind-cryptography release PyPI lacks (`sh/pypi-unpublished.sh`), as does `gh workflow run release.yml --ref main`, but publishes no crate, which only a release PR's commit does.
 
 A release PR merges only after `just release-check` passes at its head, so nothing publishes that the full suite has not passed.
 It dispatches every scheduled workflow but `bench`, `dart-libraries`, and `Scorecard` on the PR's branch, so each runs its whole scheduled matrix on the head, and waits for them all, which takes as long as the slowest. Mutation testing covers every change since the previous release.
