@@ -753,12 +753,10 @@ release BAIF pins, the flake's `aeneas-dalek`, BAIF's translation patches,
 Charon options, and four configurations, and the features rind's manifest
 asks of dalek, which must be the ones BAIF builds with. `admin/dalek-closure`
 then fails unless every definition the restated functions reach in the
-configuration armv7 builds, 32-bit with precomputed tables, has BAIF's text.
-The one exception is `vartime_double_base`'s loop body: the fork binds each
-NAF digit to a local that release 5.0.0 doesn't have, so Aeneas names the
-body's locals apart, and `admin/dalek-closure`'s `REVIEWED` pins that pair of
-texts, read and found to differ only in those names, by their SHA-256. A
-change to either fails the check until someone reads it again. A patch that does not apply to the release is reported and skipped, so a
+configuration armv7 builds, 32-bit with precomputed tables, has BAIF's text,
+or a pair of texts `admin/dalek-closure`'s `REVIEWED` pins by their SHA-256
+once someone has read them and found them to be one function. A patch
+that does not apply to the release is reported and skipped, so a
 definition it would have changed fails that comparison if the roots reach it.
 One patch writes the code of the ladder's `mul_bits_be` and `bits_le` into
 their caller, so the comparison reads BAIF's copy: `admin/prove`'s
