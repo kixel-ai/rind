@@ -124,7 +124,7 @@ The pins, as `admin/audit` renders them from the files that hold them, so
 | CCTV | `b88c4b206254` | `admin/sync-vectors` | test vectors |
 | RFC 9180 | `b1f7cb0cdeab` | `admin/sync-vectors` | HPKE test vectors |
 | RFC 9380 | `664b13592116` | `admin/sync-vectors` | hash-to-curve test vectors |
-| blind-rsa-signatures | `45d0abfa829c` | `admin/sync-vectors` | RFC 9474 test vectors |
+| blind-rsa-signatures | `910a4d905ba2` | `admin/sync-vectors` | RFC 9474 test vectors |
 | RFC 9497 | `5d7d94c8dc75` | `admin/sync-vectors` | OPRF test vectors |
 | RFC 9591 | `127452b93acb` | `admin/sync-vectors` | FROST test vectors |
 | RFC 9807 | `78597fc81b79` | `admin/sync-vectors` | OPAQUE test vectors |

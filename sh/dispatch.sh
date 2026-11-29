@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Run `just check`, `just fix`, or `just ci` over one resolved branch diff.
 # check, the local loop before a push, runs only the Rust tests and the
-# repository lints that take a second. ci over a diff runs the PR check's
-# gate: check's modules, adding the Rust targets' other builds and docs, and
-# the modules marked `pr` below. CHECK_QUEUE=1 leaves the `pr` ones out, for
-# the merge queue. `ci --all`, check.yml's nightly run, runs every module over
-# the whole tree.
+# repository lints that take a second. ci over a diff, the run before opening
+# or updating a PR, runs check's modules, adding the Rust targets' other builds
+# and docs, and the modules marked `pr` below. CHECK_QUEUE=1 leaves the `pr`
+# ones out, for the merge queue. `ci --all`, check.yml's nightly run, runs
+# every module over the whole tree.
 # check and ci run CHECK_JOBS lanes of modules at once (default 3); 1 runs
 # them in order and streams their output. CHECK_MODULES limits the selection to
 # the modules it names, or skips those named with a leading `-`; ci's may name
@@ -80,12 +80,12 @@ fi
 #                      and lanes run concurrently. Cargo's build directory
 #                      lock already serializes builds sharing a target.
 #   check              `just check` runs it too, as do the merge queue and
-#                      the PR check.
-#   pr                 The PR check runs it too, but not the merge queue,
-#                      where it would cost every group minutes to catch only
-#                      a break two PRs make together, which check.yml's
-#                      nightly run catches. A module marked neither `check`
-#                      nor `pr` runs only there.
+#                      `just ci` over a diff.
+#   pr                 `just ci` over a diff runs it too, but not the merge
+#                      queue, where it would cost every group minutes to
+#                      catch only a break two PRs make together, which
+#                      check.yml's nightly run catches. A module marked
+#                      neither `check` nor `pr` runs only there.
 #   fix                `just fix` runs it too.
 declare -A scope=() tools=() check_tools=() compiles=() lane=()
 cis=()
@@ -233,7 +233,7 @@ while IFS= read -r input; do
     }
     site_inputs+="|${input//./\\.}\$"
 done <site/inputs.txt
-module site "^(site/|sh/site\.sh$|flake\.(nix|lock)$|\.github/(workflows/pr-check\.yml$|actions/(just|nix)/)$site_inputs)" \
+module site "^(site/|sh/site\.sh$|flake\.(nix|lock)$|\.github/actions/(just|nix)/$site_inputs)" \
     tools='nix' pr
 # Quest documents form one graph, so any change validates the whole tree, as
 # does a bump of the flake-pinned validator.
@@ -306,7 +306,7 @@ for word in ${CHECK_MODULES:-}; do
 done
 
 # ci over a diff runs the gate's modules alone, unless CHECK_MODULES names
-# others: check's and, but for the merge queue, the PR check's. A diff to the
+# others: check's and, but for the merge queue, the `pr` ones. A diff to the
 # orchestration that reads as every path keeps to them too; `--all` does not.
 declare -A gate=()
 if [[ "$action" == ci && "$base" != --all ]] && ((${#only[@]} == 0)); then
@@ -461,7 +461,8 @@ step() {
             # The local loop leaves out rind's dependents on a change to its
             # private low-level code (sh/select.sh), and runs only rind's
             # tests for the primitive families the diff touches
-            # (admin/test-scope); ci runs every test.
+            # (admin/test-scope), leaving out the dependents then too; ci
+            # runs every test.
             local select=() rind='' rest=() scoped=() filter='' i
             [[ "$action" == ci ]] || select=(--no-dependents-on-low)
             mapfile -t packages < <(sh/select.sh "$changed" "$all" "${select[@]}")
@@ -475,6 +476,16 @@ step() {
             done
             if [[ "$action" == check && -n "$rind" ]]; then
                 filter=$(python3 admin/test-scope args "$changed" "$merge_base") || return 1
+            fi
+            # A change the map scopes alters no public signature, so rind's
+            # dependents still compile against it, and rind's own tests, its
+            # differential ones among them, cover what it does: only the
+            # crates the diff changes outside rind, and their dependents, run.
+            # Not for a change to a file other than Rust source, such as a
+            # key under rind/src/high/ the fuzz targets include.
+            if [[ -n "$filter" ]] && ! grep '^rind/' "$changed" | grep -v '\.rs$' >/dev/null; then
+                grep -v '^rind/' "$changed" >"$logs/rs.outside" || true
+                mapfile -t rest < <(sh/select.sh "$logs/rs.outside")
             fi
             # Every member, without `--all`, which would also format the path
             # dependencies outside the workspace: thirdparty/'s vendored
@@ -500,9 +511,13 @@ step() {
             # A unit test admin/test-scope.toml names may have been renamed by
             # an edit that selects no `scope` module. Listed with the package
             # and target arguments of the run that tests rind, so the two
-            # share a build.
+            # share a build, and one Cargo run builds rind's library tests
+            # beside its integration tests rather than before them. A scoped
+            # run's arguments end with its `-E` filter, which the listing
+            # leaves out so it sees every unit test.
             if [[ -n "$filter" ]]; then
-                run python3 admin/test-scope units -p rind --lib
+                mapfile -t scoped <<<"$filter"
+                run python3 admin/test-scope units -p rind "${scoped[@]:0:${#scoped[@]}-2}"
             elif [[ -n "$rind" || ${#packages[@]} -eq 0 || " ${packages[*]} " == *" --workspace "* ]]; then
                 run python3 admin/test-scope units "${packages[@]}" --tests "${timings[@]}"
             fi
@@ -511,7 +526,6 @@ step() {
             if [[ -n "$filter" ]]; then
                 # The other crates in a run of their own, so the filter never
                 # drops their tests.
-                mapfile -t scoped <<<"$filter"
                 run cargo nextest run -p rind "${scoped[@]}" --locked --no-tests=warn --cargo-profile test-fast
                 if ((${#rest[@]} > 0)); then
                     run cargo nextest run "${rest[@]}" --tests --locked --no-tests=warn --cargo-profile test-fast
@@ -611,6 +625,20 @@ step() {
             ;;
         check:msrv)
             backends=$(reach msrv)
+            # An adapter whose upstream needs a newer Rust declares that
+            # rust-version instead, which its users need anyway, so it is
+            # checked on its own version, in the flake's msrv-<version>
+            # shell, on every run. An unpublished crate with a rust-version
+            # of its own is left out, since no user builds it on that version;
+            # a published one with none promises no Rust version, an error.
+            local own args=() versions=() i name version
+            # Plain assignments, so a failing cargo or jq stops the module.
+            own=$(cargo metadata --format-version 1 --no-deps --locked)
+            own=$(jq -r '(.packages[] | select(.name == "rind") | .rust_version) as $v
+                | .packages[] | select(.rust_version != $v)
+                | if .publish == [] then "\(.name) -"
+                  elif .rust_version == null then error("\(.name) is published but declares no rust-version")
+                  else "\(.name) \(.rust_version)" end' <<<"$own" | LC_ALL=C sort)
             # The host's own check runs only when the change reaches the
             # host's backend: one under another backend's low/ directory
             # compiles nothing here.
@@ -619,29 +647,32 @@ step() {
                 # A change that selects no crate, such as the flake's, can
                 # still change the toolchain.
                 ((${#packages[@]} > 0)) || packages=(--workspace)
-                # An adapter whose upstream needs a newer Rust declares that
-                # rust-version instead, which its users need anyway, so it is
-                # left out.
-                local newer args=() i name
-                mapfile -t newer < <(cargo metadata --format-version 1 --no-deps --locked |
-                    jq -r '(.packages[] | select(.name == "rind") | .rust_version) as $v | .packages[] | select(.rust_version != $v) | .name')
                 for ((i = 0; i < ${#packages[@]}; i++)); do
                     if [[ "${packages[i]}" == -p ]]; then
                         i=$((i + 1))
-                        if ! printf '%s\n' "${newer[@]}" | grep -qxF "${packages[i]}"; then
+                        # Each crate with its own version is checked below.
+                        if ! awk -v name="${packages[i]}" '$1 == name { found = 1 } END { exit !found }' <<<"$own"; then
                             args+=(-p "${packages[i]}")
                         fi
                     elif [[ "${packages[i]}" == --workspace ]]; then
                         args+=(--workspace)
-                        for name in "${newer[@]}"; do
-                            args+=(--exclude "$name")
-                        done
+                        while read -r name version; do
+                            [[ -z "$name" ]] || args+=(--exclude "$name")
+                        done <<<"$own"
                     fi
                 done
                 if ((${#args[@]} > 0)); then
                     run nix develop .#msrv --command cargo check "${args[@]}" --locked
                 fi
             fi
+            # One check per declared version. cargo keys its outputs by rustc
+            # version, so these share target/ with the check above without
+            # rebuilding each other's.
+            mapfile -t versions < <(awk 'NF == 2 && $2 != "-" { print $2 }' <<<"$own" | sort -u)
+            for version in "${versions[@]}"; do
+                mapfile -t args < <(awk -v version="$version" '$2 == version { print "-p"; print $1 }' <<<"$own")
+                run nix develop ".#msrv-${version//./_}" --command cargo check "${args[@]}" --locked
+            done
             # rind and rind-rustls on each other backend this change reaches.
             # i686 has only the portable one.
             for target in aarch64:aarch64-unknown-linux-gnu arm:armv7-unknown-linux-gnueabihf portable:i686-unknown-linux-gnu; do
