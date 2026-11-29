@@ -256,7 +256,7 @@ macro_rules! fill {
         #[expect(
             clippy::arithmetic_side_effects,
             clippy::indexing_slicing,
-            reason = "col, row < 8, j < 2, and k < 16, so every lane index is below 64 and every word index below 128"
+            reason = "the vector loops take even col, row <= 6, j < 2, and k < 8, so every lane index is at most 8 * 7 + 7 = 63; the scalar rider runs only for col, row < 4, with k < 16, so every word index is at most 16 * 7 + 15 = 127"
         )]
         pub(super) unsafe fn compress(
             prev: &Argon2Block,

@@ -6,6 +6,15 @@
 //! that calls rind; nothing here is a primitive. The README lists what rind
 //! cannot back.
 #![no_std]
+// Library code never panics by accident: what can fail returns an error, and
+// what cannot states why it holds. Tests may panic (clippy.toml).
+#![warn(
+    clippy::allow_attributes_without_reason,
+    clippy::indexing_slicing,
+    clippy::panic,
+    clippy::unwrap_used
+)]
+#![cfg_attr(not(test), warn(clippy::arithmetic_side_effects))]
 
 /// `len` rounded up to rind's key's alignment, so that the key's bytes, zero
 /// padded to it and placed after rind's key, leave the wrapper no padding byte
@@ -36,6 +45,10 @@ macro_rules! aead {
         );
 
         impl $name {
+            #[expect(
+                clippy::indexing_slicing,
+                reason = "padded! rounds $len up, so the copy holds at least $len bytes"
+            )]
             fn expand(bytes: &[u8]) -> Self {
                 let key = ::rind::aead::Key::new(&::rind::aead::$algorithm, bytes)
                     .expect("the key type has the algorithm's key length");
@@ -46,6 +59,10 @@ macro_rules! aead {
         }
 
         impl Clone for $name {
+            #[expect(
+                clippy::indexing_slicing,
+                reason = "padded! rounds $len up, so the copy holds at least $len bytes"
+            )]
             fn clone(&self) -> Self {
                 Self::expand(&self.bytes[..$len])
             }
