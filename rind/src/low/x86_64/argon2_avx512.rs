@@ -6,75 +6,52 @@
 //! Argon2's compression function on AVX-512F.
 //!
 //! A port of the reference implementation's `fill_block` (`opt.c` and
-//! `blamka-round-opt.h`), the same permutation `perf/argon2-sha3-umlal`'s
-//! parent `d6114f56` runs. The quest's plan names libsodium's
-//! `argon2-fill-block-avx512f.c` as the layout to measure against the AVX2
-//! port; this is the reference's layout, kept so that measurement has a
-//! kernel that already matches the portable permutation.
-//!
-//! Built for the tests, and for a release that passes `--cfg rind_argon2_avx512`.
-//! Dispatch does not select it until that build, and only on a CPU with
-//! AVX-512F. Keep it where it wins on Zen 4 or 5 and on Sapphire Rapids.
-//! `admin/ctgrind` cannot decode AVX-512, so `ct_sde_argon2_avx512` is the
-//! constant-time check, under `admin/ct-sde`.
+//! `blamka-round-opt.h`), whose layout libsodium's
+//! `argon2-fill-block-avx512f.c` shares. It runs adds, 32-by-32-bit
+//! multiplies, xors, and fixed permutes, none of which take time that depends
+//! on their values. Valgrind decodes no AVX-512, so `ct_sde_argon2_avx512`
+//! is the constant-time check, under `admin/ct-sde`.
 
 use core::arch::x86_64::*;
 
-use crate::low::generic::argon2::Argon2Block;
+use crate::low::generic::argon2::{Argon2Block, Argon2Out};
 
+/// Writes G(`x`, `y`) to `out`.
+///
 /// # Safety
-/// The CPU must have AVX-512F. Each block is 1024 bytes.
+/// The CPU must have AVX-512F.
 #[target_feature(enable = "avx512f")]
-pub(crate) unsafe fn compress(x: &Argon2Block, y: &Argon2Block, out: &mut Argon2Block, xor: bool) {
-    // SAFETY: the caller proved AVX-512F, and these are the same blocks.
-    unsafe { compress_avx512(out, x, y, xor) }
-}
+pub(crate) unsafe fn compress(x: &Argon2Block, y: &Argon2Block, out: Argon2Out<'_>) {
+    // SAFETY: `i` is below 16, so the 64 bytes read lie in the block, whose
+    // 64-byte alignment aligns them.
+    let load = |block: *const Argon2Block, i: usize| unsafe {
+        _mm512_load_si512(block.cast::<__m512i>().add(i))
+    };
+    let (out, xor) = match out {
+        Argon2Out::Set(out) => (out.as_mut_ptr(), false),
+        Argon2Out::Xor(out) => (core::ptr::from_mut(out), true),
+    };
 
-#[target_feature(enable = "avx512f")]
-unsafe fn compress_avx512(
-    next: &mut Argon2Block,
-    prev: &Argon2Block,
-    reference: &Argon2Block,
-    with_xor: bool,
-) {
-    // SAFETY: `prev` is 1024 bytes, as `load` requires.
-    let mut state = unsafe { load(prev) };
-    let mut xy = [_mm512_setzero_si512(); 16];
-    // SAFETY: each block is 1024 aligned bytes, sixteen 64-byte lanes.
-    unsafe {
-        for i in 0..16 {
-            let r = _mm512_loadu_si512(reference.0.as_ptr().add(i * 8).cast());
-            state[i] = _mm512_xor_si512(state[i], r);
-            xy[i] = if with_xor {
-                let n = _mm512_loadu_si512(next.0.as_ptr().add(i * 8).cast());
-                _mm512_xor_si512(state[i], n)
-            } else {
-                state[i]
-            };
-        }
-        for i in 0..2 {
-            round1(&mut state, i);
-        }
-        for i in 0..2 {
-            round2(&mut state, i);
-        }
-        for i in 0..16 {
-            state[i] = _mm512_xor_si512(state[i], xy[i]);
-            _mm512_storeu_si512(next.0.as_mut_ptr().add(i * 8).cast(), state[i]);
-        }
-    }
-}
+    let mut state: [__m512i; 16] =
+        core::array::from_fn(|i| _mm512_xor_si512(load(x, i), load(y, i)));
+    // Only an `Xor` block is read, and it holds a whole initialized block.
+    let r: [__m512i; 16] = core::array::from_fn(|i| match xor {
+        true => _mm512_xor_si512(state[i], load(out, i)),
+        false => state[i],
+    });
 
-#[target_feature(enable = "avx512f")]
-unsafe fn load(block: &Argon2Block) -> [__m512i; 16] {
-    let mut state = [_mm512_setzero_si512(); 16];
-    // SAFETY: `block` is 1024 bytes.
-    unsafe {
-        for (i, lane) in state.iter_mut().enumerate() {
-            *lane = _mm512_loadu_si512(block.0.as_ptr().add(i * 8).cast());
-        }
+    for i in 0..2 {
+        round1(&mut state, i);
     }
-    state
+    for i in 0..2 {
+        round2(&mut state, i);
+    }
+
+    for i in 0..16 {
+        let word = _mm512_xor_si512(state[i], r[i]);
+        // SAFETY: as `load`, writing.
+        unsafe { _mm512_store_si512(out.cast::<__m512i>().add(i), word) };
+    }
 }
 
 // `_MM_SHUFFLE` as the C headers spell it.
@@ -320,17 +297,14 @@ mod tests {
 
     #[test]
     fn matches_portable() {
-        if HaveAvx512ForArgon2::check().is_none() {
-            return;
-        }
-        assert_matches_portable(|x, y, out, xor| {
-            // SAFETY: AVX-512F checked above, and the blocks are 1024 bytes.
-            unsafe { compress(x, y, out, xor) }
-        });
+        let Some(_) = HaveAvx512ForArgon2::check() else { return };
+        // SAFETY: AVX-512F checked above.
+        assert_matches_portable(|x, y, out| unsafe { compress(x, y, out) });
     }
 
     // Valgrind decodes no AVX-512, so `admin/ct-sde` traces the permutation
-    // here. The loads and stores cover the whole block, whichever words it holds.
+    // here. The loads and stores cover the whole block, whichever words it
+    // holds.
     #[test]
     #[ignore = "admin/ct-sde runs it under Intel SDE"]
     fn ct_sde_argon2_avx512() {
@@ -340,17 +314,15 @@ mod tests {
         let seed = ct_sde::seed();
         let mut x = Argon2Block::ZERO;
         let mut y = Argon2Block::ZERO;
-        let mut old = Argon2Block::ZERO;
+        let mut out = Argon2Block::ZERO;
         for i in 0..128 {
             x.0[i] = (i as u64).wrapping_mul(seed);
             y.0[i] = (i as u64).wrapping_mul(seed ^ 0x1234_5678_9ABC_DEF0) ^ 0x00FF;
-            old.0[i] = 0xFFFF_0000_FFFF_0000 ^ seed.wrapping_add(i as u64);
+            out.0[i] = 0xFFFF_0000_FFFF_0000 ^ seed.wrapping_add(i as u64);
         }
         let word = ct_sde::traced(|| {
-            let mut out = old;
-            // SAFETY: the assertion is proof of AVX-512F, and the blocks are
-            // 1024 bytes.
-            unsafe { compress(&x, &y, &mut out, true) };
+            // SAFETY: the assertion is proof of AVX-512F.
+            unsafe { compress(&x, &y, Argon2Out::Xor(&mut out)) };
             out.0[0]
         });
         core::hint::black_box(word);

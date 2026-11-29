@@ -3,9 +3,11 @@
 // CC0-1.0.
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
-//! Argon2's compression function on AVX2.
+//! Argon2's compression function on x86_64: AVX-512F where the CPU has it
+//! (`argon2_avx512`), then AVX2, here, then SSSE3 (`argon2_ssse3`), then the
+//! portable G.
 //!
-//! A port of the Argon2 reference implementation's `blamka-round-opt.h`,
+//! The AVX2 fill is a port of the Argon2 reference implementation's `blamka-round-opt.h`,
 //! whose layout holds a block's 128 words in 32 vectors
 //! of four: one row's step of P is one call on four vectors, and so is two
 //! columns', after their words are moved into place. It runs adds,
@@ -14,54 +16,68 @@
 
 use core::arch::x86_64::*;
 
-use super::super::generic::argon2::{Argon2Block, argon2_compress as portable};
-use super::cpu::HaveAvx2;
-#[cfg(rind_argon2_avx512)]
-use super::cpu::HaveAvx512ForArgon2;
-use super::cpu::HaveSsse3;
+use super::super::generic::argon2::{Argon2Block, Argon2Out, argon2_compress as portable};
+use super::cpu::{HaveAvx2, HaveAvx512ForArgon2, HaveSsse3};
 
-/// Argon2's compression function, as `low::generic::argon2` defines it.
-///
-/// AVX2 where the CPU has it, then SSSE3, and the portable permutation
-/// otherwise. The AVX-512F fill is built for the tests and selected only with
-/// `--cfg rind_argon2_avx512`.
-pub(crate) fn argon2_compress(x: &Argon2Block, y: &Argon2Block, out: &mut Argon2Block, xor: bool) {
-    // Off until it wins on Zen 4 or 5 and on Sapphire Rapids.
-    #[cfg(rind_argon2_avx512)]
-    if HaveAvx512ForArgon2::check().is_some() {
-        // SAFETY: the token proves AVX-512F, and the blocks are 1024 bytes.
-        return unsafe { super::argon2_avx512::compress(x, y, out, xor) };
+/// Argon2's compression function, as `low::generic::argon2` defines it, on
+/// the fastest code this CPU runs.
+#[derive(Clone, Copy)]
+pub(crate) enum Argon2Kernel {
+    Avx512(HaveAvx512ForArgon2),
+    Avx2(HaveAvx2),
+    Ssse3(HaveSsse3),
+    Portable,
+}
+
+impl Argon2Kernel {
+    /// The fastest G this CPU runs, picked once so no block checks again.
+    pub(crate) fn new() -> Self {
+        if let Some(token) = HaveAvx512ForArgon2::check() {
+            Self::Avx512(token)
+        } else if let Some(token) = HaveAvx2::check() {
+            Self::Avx2(token)
+        } else if let Some(token) = HaveSsse3::check() {
+            Self::Ssse3(token)
+        } else {
+            Self::Portable
+        }
     }
-    if HaveAvx2::check().is_some() {
-        // SAFETY: the token proves AVX2, and the blocks are 1024 bytes.
-        return unsafe { compress_avx2(x, y, out, xor) };
+
+    /// Writes G(`x`, `y`) to `out`.
+    #[inline(always)]
+    pub(in crate::low) fn compress(self, x: &Argon2Block, y: &Argon2Block, out: Argon2Out<'_>) {
+        match self {
+            // SAFETY: the token proves AVX-512F
+            Self::Avx512(_) => unsafe { super::argon2_avx512::compress(x, y, out) },
+            // SAFETY: the token proves AVX2
+            Self::Avx2(_) => unsafe { compress_avx2(x, y, out) },
+            // SAFETY: the token proves SSSE3
+            Self::Ssse3(_) => unsafe { super::argon2_ssse3::compress(x, y, out) },
+            Self::Portable => portable(x, y, out),
+        }
     }
-    // 1.12x and 1.13x the portable permutation on a Xeon 6975P-C and 1.2x on a
-    // Core Ultra 9 275HX, each with AVX2 denied.
-    if HaveSsse3::check().is_some() {
-        // SAFETY: the token proves SSSE3, and the blocks are 1024 bytes.
-        return unsafe { super::argon2_ssse3::compress(x, y, out, xor) };
-    }
-    portable(x, y, out, xor)
 }
 
 #[target_feature(enable = "avx2")]
-fn compress_avx2(x: &Argon2Block, y: &Argon2Block, out: &mut Argon2Block, xor: bool) {
-    let load = |block: &Argon2Block, i: usize| {
-        // SAFETY: `i` is below 32, so the 32 bytes read lie in the block,
-        // whose 64-byte alignment aligns them.
-        unsafe { _mm256_load_si256(block.0.as_ptr().cast::<__m256i>().add(i)) }
+fn compress_avx2(x: &Argon2Block, y: &Argon2Block, out: Argon2Out<'_>) {
+    // SAFETY: `i` is below 32, so the 32 bytes read lie in the block, whose
+    // 64-byte alignment aligns them.
+    let load = |block: *const Argon2Block, i: usize| unsafe {
+        _mm256_load_si256(block.cast::<__m256i>().add(i))
+    };
+    let (out, xor) = match out {
+        Argon2Out::Set(out) => (out.as_mut_ptr(), false),
+        Argon2Out::Xor(out) => (core::ptr::from_mut(out), true),
     };
 
-    let mut state = [_mm256_setzero_si256(); 32];
-    let mut r = [_mm256_setzero_si256(); 32];
-    for i in 0..32 {
-        state[i] = _mm256_xor_si256(load(x, i), load(y, i));
-        r[i] = match xor {
-            true => _mm256_xor_si256(state[i], load(out, i)),
-            false => state[i],
-        };
-    }
+    // Built without zeroing first: every vector is written before it is read.
+    let mut state: [__m256i; 32] =
+        core::array::from_fn(|i| _mm256_xor_si256(load(x, i), load(y, i)));
+    // Only an `Xor` block is read, and it holds a whole initialized block.
+    let r: [__m256i; 32] = core::array::from_fn(|i| match xor {
+        true => _mm256_xor_si256(state[i], load(out, i)),
+        false => state[i],
+    });
 
     for i in 0..4 {
         let [a0, b0, c0, d0, a1, b1, c1, d1] = rows(&mut state, 8 * i);
@@ -75,7 +91,7 @@ fn compress_avx2(x: &Argon2Block, y: &Argon2Block, out: &mut Argon2Block, xor: b
     for i in 0..32 {
         let word = _mm256_xor_si256(state[i], r[i]);
         // SAFETY: as `load`, writing.
-        unsafe { _mm256_store_si256(out.0.as_mut_ptr().cast::<__m256i>().add(i), word) };
+        unsafe { _mm256_store_si256(out.cast::<__m256i>().add(i), word) };
     }
 }
 
@@ -187,35 +203,12 @@ fn fbla(x: __m256i, y: __m256i) -> __m256i {
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
+    use crate::low::generic::argon2::assert_matches_portable;
 
     #[test]
     fn matches_portable() {
         let Some(_) = HaveAvx2::check() else { return };
-        let mut seed = 1u64;
-        let mut block = || {
-            let mut b = Argon2Block::ZERO;
-            for w in &mut b.0 {
-                seed = seed
-                    .wrapping_mul(6364136223846793005)
-                    .wrapping_add(1442695040888963407);
-                *w = seed;
-            }
-            b
-        };
-        for xor in [false, true] {
-            let (x, y, old) = (block(), block(), block());
-            let (mut ours, mut theirs) = (old.clone(), old);
-            // SAFETY: AVX2 checked above
-            unsafe { compress_avx2(&x, &y, &mut ours, xor) };
-            portable(&x, &y, &mut theirs, xor);
-            assert_eq!(ours.0, theirs.0);
-        }
-    }
-
-    /// The fill dispatch selects, whichever the build and CPU choose, matches
-    /// the portable permutation.
-    #[test]
-    fn configured_dispatch_matches_portable() {
-        crate::low::generic::argon2::assert_matches_portable(argon2_compress);
+        // SAFETY: AVX2 checked above.
+        assert_matches_portable(|x, y, out| unsafe { compress_avx2(x, y, out) });
     }
 }

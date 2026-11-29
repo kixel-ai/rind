@@ -6,96 +6,59 @@
 //! Argon2's compression function on SSSE3.
 //!
 //! A port of the reference implementation's 128-bit `BLAKE2_ROUND`
-//! (`blamka-round-opt.h`), the same permutation `d6114f56` runs on x86_64
-//! without AVX2. Dispatch selects it when the CPU has SSSE3 and lacks the
-//! AVX2 set: it beat the portable permutation by 1.12x to 1.2x on the CPUs
-//! tried, with AVX2 denied (see quest/m4/protocols/argon2-simd.md).
+//! (`blamka-round-opt.h`), for CPUs with SSSE3 and without AVX2. It runs
+//! adds, 32-by-32-bit multiplies, xors, and fixed shuffles, none of which
+//! take time that depends on their values.
 
 use core::arch::x86_64::*;
 
-use crate::low::generic::argon2::Argon2Block;
+use crate::low::generic::argon2::{Argon2Block, Argon2Out};
 
+/// Writes G(`x`, `y`) to `out`.
+///
 /// # Safety
-/// The CPU must have SSSE3. Each block is 1024 bytes.
+/// The CPU must have SSSE3.
 #[target_feature(enable = "ssse3")]
-pub(crate) unsafe fn compress(x: &Argon2Block, y: &Argon2Block, out: &mut Argon2Block, xor: bool) {
-    // SAFETY: the caller proved SSSE3, and these are the same blocks.
-    unsafe { compress_ssse3(out, x, y, xor) }
+pub(crate) unsafe fn compress(x: &Argon2Block, y: &Argon2Block, out: Argon2Out<'_>) {
+    // SAFETY: `i` is below 64, so the 16 bytes read lie in the block, whose
+    // 64-byte alignment aligns them.
+    let load = |block: *const Argon2Block, i: usize| unsafe {
+        _mm_load_si128(block.cast::<__m128i>().add(i))
+    };
+    let (out, xor) = match out {
+        Argon2Out::Set(out) => (out.as_mut_ptr(), false),
+        Argon2Out::Xor(out) => (core::ptr::from_mut(out), true),
+    };
+
+    let mut state: [__m128i; 64] =
+        core::array::from_fn(|i| _mm_xor_si128(load(x, i), load(y, i)));
+    // Only an `Xor` block is read, and it holds a whole initialized block.
+    let r: [__m128i; 64] = core::array::from_fn(|i| match xor {
+        true => _mm_xor_si128(state[i], load(out, i)),
+        false => state[i],
+    });
+
+    for i in 0..8 {
+        let b = 8 * i;
+        ssse3_round(&mut state, [b, b + 1, b + 2, b + 3, b + 4, b + 5, b + 6, b + 7]);
+    }
+    for i in 0..8 {
+        ssse3_round(
+            &mut state,
+            [i, 8 + i, 16 + i, 24 + i, 32 + i, 40 + i, 48 + i, 56 + i],
+        );
+    }
+
+    for i in 0..64 {
+        let word = _mm_xor_si128(state[i], r[i]);
+        // SAFETY: as `load`, writing.
+        unsafe { _mm_store_si128(out.cast::<__m128i>().add(i), word) };
+    }
 }
 
 // `_MM_SHUFFLE` as the C headers spell it.
 const fn shuffle(z: i32, y: i32, x: i32, w: i32) -> i32 {
     (z << 6) | (y << 4) | (x << 2) | w
-}
-
-#[target_feature(enable = "ssse3")]
-unsafe fn compress_ssse3(
-    next: &mut Argon2Block,
-    prev: &Argon2Block,
-    reference: &Argon2Block,
-    with_xor: bool,
-) {
-    // SAFETY: `prev` is 1024 bytes, as `load128` requires.
-    let mut state = unsafe { load128(prev) };
-    let mut xy = [core::mem::MaybeUninit::<__m128i>::uninit(); 64];
-    // SAFETY: each block is 1024 bytes, sixty-four 16-byte lanes. Every `xy`
-    // lane is written before it is read.
-    unsafe {
-        for i in 0..64 {
-            let r = _mm_loadu_si128(reference.0.as_ptr().add(i * 2).cast());
-            state[i] = _mm_xor_si128(state[i], r);
-            xy[i].write(if with_xor {
-                let n = _mm_loadu_si128(next.0.as_ptr().add(i * 2).cast());
-                _mm_xor_si128(state[i], n)
-            } else {
-                state[i]
-            });
-        }
-        let xy = core::mem::transmute::<[core::mem::MaybeUninit<__m128i>; 64], [__m128i; 64]>(xy);
-        for i in 0..8 {
-            ssse3_round(
-                &mut state,
-                8 * i,
-                8 * i + 1,
-                8 * i + 2,
-                8 * i + 3,
-                8 * i + 4,
-                8 * i + 5,
-                8 * i + 6,
-                8 * i + 7,
-            );
-        }
-        for i in 0..8 {
-            ssse3_round(
-                &mut state,
-                i,
-                8 + i,
-                16 + i,
-                24 + i,
-                32 + i,
-                40 + i,
-                48 + i,
-                56 + i,
-            );
-        }
-        for i in 0..64 {
-            state[i] = _mm_xor_si128(state[i], xy[i]);
-            _mm_storeu_si128(next.0.as_mut_ptr().add(i * 2).cast(), state[i]);
-        }
-    }
-}
-
-#[target_feature(enable = "ssse3")]
-unsafe fn load128(block: &Argon2Block) -> [__m128i; 64] {
-    let mut state = [core::mem::MaybeUninit::<__m128i>::uninit(); 64];
-    // SAFETY: `block` is 1024 bytes, and every lane is written before the
-    // array is read as initialized.
-    unsafe {
-        for (i, lane) in state.iter_mut().enumerate() {
-            lane.write(_mm_loadu_si128(block.0.as_ptr().add(i * 2).cast()));
-        }
-        core::mem::transmute(state)
-    }
 }
 
 #[target_feature(enable = "ssse3")]
@@ -210,19 +173,10 @@ fn ssse3_undiagonalize(
     *d1 = t0;
 }
 
-/// One `BLAKE2_ROUND`. Arguments are `(A0, A1, B0, B1, C0, C1, D0, D1)`.
+/// One `BLAKE2_ROUND` on the vectors at `(A0, A1, B0, B1, C0, C1, D0, D1)`.
 #[target_feature(enable = "ssse3")]
-fn ssse3_round(
-    state: &mut [__m128i; 64],
-    a0i: usize,
-    a1i: usize,
-    b0i: usize,
-    b1i: usize,
-    c0i: usize,
-    c1i: usize,
-    d0i: usize,
-    d1i: usize,
-) {
+fn ssse3_round(state: &mut [__m128i; 64], at: [usize; 8]) {
+    let [a0i, a1i, b0i, b1i, c0i, c1i, d0i, d1i] = at;
     let (mut a0, mut a1, mut b0, mut b1, mut c0, mut c1, mut d0, mut d1) = (
         state[a0i], state[a1i], state[b0i], state[b1i], state[c0i], state[c1i], state[d0i],
         state[d1i],
@@ -260,12 +214,8 @@ mod tests {
 
     #[test]
     fn matches_portable() {
-        if HaveSsse3::check().is_none() {
-            return;
-        }
-        assert_matches_portable(|x, y, out, xor| {
-            // SAFETY: SSSE3 checked above, and the blocks are 1024 bytes.
-            unsafe { compress(x, y, out, xor) }
-        });
+        let Some(_) = HaveSsse3::check() else { return };
+        // SAFETY: SSSE3 checked above.
+        assert_matches_portable(|x, y, out| unsafe { compress(x, y, out) });
     }
 }

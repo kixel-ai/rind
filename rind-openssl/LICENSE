@@ -35,13 +35,20 @@ Argon2's reference implementation <https://github.com/P-H-C/phc-winner-argon2>
 
   What: rind/src/low/x86_64/argon2.rs, argon2_avx512.rs, and
   argon2_ssse3.rs, Rust ports of its AVX2, AVX-512F, and SSSE3 BlaMka
-  rounds in blamka-round-opt.h, and rind/src/low/aarch64/argon2_neon.rs,
-  a Rust port of the NEON layout libsodium gives those SSSE3 rounds in
-  blamka-round-neon.h.
+  rounds, blamka-round-opt.h.
   Copyright 2015 Daniel Dinu, Dmitry Khovratovich, Jean-Philippe
   Aumasson, and Samuel Neves
   License: CC0-1.0 OR Apache-2.0, taken under CC0-1.0, so the port
   carries rind's own license.
+
+libsodium <https://github.com/jedisct1/libsodium>
+
+  What: rind/src/low/aarch64/argon2.rs, a Rust port of its NEON Argon2
+  fill, blamka-round-neon.h and argon2-fill-block-neon.c, which port the
+  reference implementation's SSSE3 rounds.
+  Copyright (c) 2013-2026 Frank Denis
+  License: ISC; argon2-fill-block-neon.c is CC0-1.0, as the reference's
+  code is. libsodium has no NOTICE file.
 
 s2n-bignum <https://github.com/awslabs/s2n-bignum>
 
@@ -111,8 +118,9 @@ aws-lc <https://github.com/aws/aws-lc>, from OpenSSL and BoringSSL
   rind/src/low/generic/ghash_nohw.rs:
 
   - For 32-bit ARM, aesv8-armx.s (AES), ghashv8-armx.s (GHASH),
-    sha1-armv4-large.s (SHA1), sha256-armv4.s (SHA256), sha512-armv4.s
-    (SHA512), and chacha-armv4.s (ChaCha20); for aarch64 and x86_64, the
+    vpaes-armv7.s and bsaes-armv7.s (AES on NEON), ghash-armv4.s
+    (GHASH on NEON), sha1-armv4-large.s (SHA1), sha256-armv4.s
+    (SHA256), sha512-armv4.s (SHA512), and chacha-armv4.s (ChaCha20); for aarch64 and x86_64, the
     sha512_block_data_order_* routines and the K512 tables of
     sha512-armv8 and sha512-x86_64 (SHA512); for x86_64, the
     sha256_block_data_order_avx, _ssse3, and _nohw routines and the K256
@@ -194,7 +202,10 @@ mlkem-native <https://github.com/pq-code-package/mlkem-native>
   rind/src/low/x86_64/aws_lc/mlkem_*, which admin/import-aws-lc takes from
   mlkem-native's x86_64 AVX2 assembly as aws-lc vendors it at that commit,
   with the tables of its compress_consts.c in
-  rind/src/low/x86_64/mlkem_compress.rs.
+  rind/src/low/x86_64/mlkem_compress.rs; and
+  rind/src/low/aarch64/mlkem_native, which admin/import-mlkem-native takes
+  from mlkem-native's aarch64 compression assembly and its table at commit
+  58721ebde4b682bb3384ef7d11333e4f0ddb0164.
   Copyright (c) The mlkem-native project authors
   License: Apache-2.0 OR ISC OR MIT.
 
@@ -218,7 +229,7 @@ OpenSSL <https://github.com/openssl/openssl>
   What: the files under rind/src/low/{x86_64,arm}/openssl, which
   admin/import-openssl takes from OpenSSL at commit
   2f4e3a5fec05394068cfa7379890ab552483a8a6: for x86_64, SHA-256 and
-  SHA-512 on AVX2 and SHA-512 on the SHA512 instructions, generated from
+  SHA-512 on AVX2, generated from
   crypto/sha/asm/sha512-x86_64.pl, written by Andy Polyakov;
   for 32-bit ARM, Keccak-f[1600] in integer code and on NEON, generated from
   crypto/sha/asm/keccak1600-armv4.pl, written by Andy Polyakov.
@@ -235,47 +246,6 @@ curve25519-dalek <https://github.com/dalek-cryptography/curve25519-dalek>
   Copyright (c) 2016-2021 isis agora lovecruft. All rights reserved.
   Copyright (c) 2016-2021 Henry de Valence. All rights reserved.
   License: BSD-3-Clause.
-
-pyca/verified-garbage <https://github.com/pyca/verified-garbage>
-
-  What: the files under rind/src/low/*/vg, which admin/import-vg
-  takes from the Rust that verified-garbage generates from its Lean
-  sources, at commit 0aa40d6c21fd02943fe5b38a5b69b6213d07764d:
-  ChaCha20-Poly1305 on aarch64 with SVE2, and the ChaCha20 and
-  Poly1305 routines it calls; ChaCha20 on x86_64 with AVX2 and with
-  AVX-512 VL; X25519 and Ed25519 on x86_64 with AVX-512 IFMA, and the
-  SHA-512 and field and point routines they call; RSA's public
-  operation and CRT on x86_64 with AVX-512 IFMA, and the Montgomery
-  product they call; ML-KEM-768's encapsulation key check and
-  encapsulation on x86_64 and on aarch64 with the SHA-3 instructions,
-  and its key generation and decapsulation on x86_64 with AVX-512;
-  PBKDF2 on aarch64 over HMAC-SHA1 and HMAC-SHA256 with the crypto
-  extension and over HMAC-SHA384 and HMAC-SHA512 with the SHA-512
-  instructions; P-256's public key derivation, ECDH, and ECDSA
-  verification on x86_64 with BMI2 and ADX, ECDH and verification
-  also with AVX-512 IFMA, and on aarch64; and the Keccak, hash,
-  arithmetic, and point routines and tables they call.
-  Copyright (c) Individual contributors.
-  License: Apache-2.0 OR BSD-3-Clause, which the files keep.
-
-  What: the Lean ISA models, the ML-KEM and SHA-3 specs, and the RSA and
-  ChaCha20 specs and contracts rind's proofs import or restate, under
-  proofs/verified-garbage/VerifiedGarbage, which admin/import-vg-models
-  copies byte for byte from verified-garbage
-  at the same commit, so they carry no SPDX comment; this entry names
-  their license.
-  Copyright (c) Individual contributors.
-  License: Apache-2.0 OR BSD-3-Clause, taken under Apache-2.0.
-  verified-garbage has no NOTICE file.
-
-SPHINCS+ <https://github.com/sphincs/sphincsplus>
-
-  What: rind/src/mid/slhdsa.rs, a port of the SPHINCS+ team's FIPS 205
-  code on its bas/fips205 branch (sign.c, fors.c, wots.c, merkle.c, and
-  its AVX2 builds' treehashx4 and treehashx8), and
-  rind/src/low/x86_64/sha256x8.rs, a port of its sha2-avx2 sha256avx.c.
-  License: public domain, or at your option CC0-1.0, 0BSD, or MIT-0. The
-  ports are under rind's own license.
 
 --
 
