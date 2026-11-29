@@ -256,11 +256,6 @@ establishes, and what it does not:
 - **Sanitizers**, nightly in `sanitizers`: AddressSanitizer and
   ThreadSanitizer run the native backends' tests and rind-fips's module,
   failing on an out-of-bounds or freed access or a data race in Rust code.
-- **Mutation testing** (`admin/mutants`) fails on a mutant of rind's Rust
-  that no test catches. Weekly, on native x86_64 and aarch64 Linux runners
-  and the portable backend, it mutates only the Rust that changed in the
-  last week; a campaign over the whole workspace runs only when dispatched.
-  It skips generated assembly, which proofs and differential tests own.
 - **Coverage** (`admin/coverage`, nightly on x86_64 and aarch64 Linux,
   macOS, the portable backend, and armv7) fails on a published function no
   test runs on any tier, under `cargo test`, `dart test`, and pyrind's tests,

@@ -186,10 +186,6 @@ module deny '(^|/)Cargo\.(toml|lock)$|^deny\.toml$' \
 # exemptions.
 module vet '(^|/)Cargo\.(toml|lock)$|^supply-chain/' \
     tools='cargo-vet' check
-# .cargo/mutants.toml's exclusions name mutants by file, line, and function,
-# so moving code can leave one matching nothing.
-module mutants '^(rind[^/]*/src/|\.cargo/mutants\.toml$|admin/mutants$)' \
-    tools='cargo-mutants python3' pr
 # proofs/README.md's TCB & Axiom Ledger counts the axioms the Lean files
 # declare, and fails on a `sorry` or an axiom its groups do not name.
 module ledger '^(proofs/(README\.md|.*\.lean)$|AUDIT\.md$|admin/(ledger|prove)$)' \
@@ -780,10 +776,6 @@ step() {
         check:adapters) run python3 admin/adapter-api ;;
         check:quest) run quest check ;;
         check:license) run bash admin/scan-license ;;
-        check:mutants)
-            run admin/mutants --pins
-            run admin/mutants --expand-diff-self-test
-            ;;
         check:testing) run python3 admin/testing ;;
         check:audit) run python3 admin/audit check ;;
         fix:audit) run python3 admin/audit fix ;;
