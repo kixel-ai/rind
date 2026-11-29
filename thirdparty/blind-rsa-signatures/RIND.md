@@ -4,8 +4,8 @@ This directory is rind's fork of
 [blind-rsa-signatures](https://github.com/jedisct1/rust-blind-rsa-signatures),
 the RFC 9474 implementation `rind/tests/crosschecks_rsa.rs` and the
 `blind_rsa` fuzz target check rind's blind RSA against. rind, rind-bench, and
-fuzz take it by path in place of crates.io's 0.19.0, which finalizes to
-over-long values for a modulus whose size is not a multiple of 64 bits.
+fuzz take it by path in place of crates.io's 0.19.0, which blinds, signs, and
+finalizes to over-long values for a modulus whose size is not a multiple of 64 bits.
 
 Base: `910a4d905ba27267e7b6be96022fac830ea532a2`
 

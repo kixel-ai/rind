@@ -19,6 +19,14 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 - **Offered:** no. #415, #420, and #450 are upstream's own open pull requests; rind's own changes need the maintainer's approval to post ([kixel-ai/rind#448](https://github.com/kixel-ai/rind/pull/448)), which [upstream-reports](/quest/m2/upstream-reports.md) asks for.
 - **Goes when:** s2n-bignum merges each change and the fork's base moves past it.
 
+### blind-rsa-signatures
+
+- **Breaks:** blind-rsa-signatures 0.19.0, the latest release, serializes through `to_bytes_be_padded`, which returns a `BoxedUint`'s whole limbs when they are longer than the length it asks for. For a modulus whose size is not a multiple of 64 bits, such as 2056 bits, a blinded message comes out 264 bytes for a 257-byte modulus, and its own `blind_sign` refuses it with `UnsupportedParameters`; RFC 9474 and rind refuse such values too. The `blind_rsa` fuzz target checks rind against it with a 2056-bit key. Reproduce with `SecretKey::<Sha384, PSS, Randomized>::from_der` on `rind/src/high/rsa/rsa2056.pkcs8.der`, then `blind` and `blind_sign`.
+- **Fork:** `thirdparty/blind-rsa-signatures`, upstream's whole tree at the base its `RIND.md` names, which rind, rind-bench, and fuzz take by path. A `[patch.crates-io]` would break pyrind's sdist: maturin keeps the patch but packs only the path dependencies the build reaches.
+- **Changes:** listed in [its `RIND.md`](/thirdparty/blind-rsa-signatures/RIND.md).
+- **Offered:** no; offering it needs the maintainer's approval, which [upstream-reports](/quest/m2/upstream-reports.md) asks for.
+- **Goes when:** a blind-rsa-signatures release pads to the modulus length.
+
 ## Compilers and linkers
 
 ### rust-lld cannot link ELFv1
@@ -314,14 +322,6 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 - **Workaround:** `sh/dispatch.sh`'s `no_std` builds pass `--cfg curve25519_dalek_backend="serial"` for `x86_64-unknown-none`, and [PLATFORMS.md](PLATFORMS.md) tells callers to do the same.
 - **Reported:** [curve25519-dalek#601](https://github.com/dalek-cryptography/curve25519-dalek/issues/601).
 - **Goes when:** curve25519-dalek falls back to its serial backend where the target lacks SSE.
-
-### blind-rsa-signatures pads past the modulus
-
-- **Breaks:** blind-rsa-signatures 0.19.0, the latest release, serializes through `to_bytes_be_padded`, which returns a `BoxedUint`'s whole limbs when they are longer than the length it asks for. For a modulus whose size is not a multiple of 64 bits, such as 2056 bits, a blinded message comes out 264 bytes for a 257-byte modulus, and its own `blind_sign` refuses it with `UnsupportedParameters`; RFC 9474 and rind refuse such values too. The `blind_rsa` fuzz target checks rind against it with a 2056-bit key.
-- **Reproduce:** `SecretKey::<Sha384, PSS, Randomized>::from_der` on `rind/src/high/rsa/rsa2056.pkcs8.der`, then `blind` and `blind_sign`, with 0.19.0 from crates.io.
-- **Workaround:** rind forks it in `thirdparty/blind-rsa-signatures`, each change listed in [its `RIND.md`](/thirdparty/blind-rsa-signatures/RIND.md), and rind, rind-bench, and fuzz take it by path. A `[patch.crates-io]` would break pyrind's sdist: maturin keeps the patch but packs only the path dependencies the build reaches.
-- **Reported:** no; offering it needs the maintainer's approval, which [upstream-reports](/quest/m2/upstream-reports.md) asks for.
-- **Goes when:** a blind-rsa-signatures release pads to the modulus length.
 
 ### nixpkgs' Lean cannot read Mathlib's cache
 
