@@ -7,48 +7,14 @@
 //! cannot back.
 #![no_std]
 
-/// `len` rounded up to rind's key's alignment, so that the key's bytes, zero
-/// padded to it and placed after rind's key, leave the wrapper no padding byte
-/// that neither field's wipe covers. A macro, not a `const fn`, since it is
-/// only ever evaluated at compile time, where coverage cannot count a run.
-macro_rules! padded {
-    ($len:literal) => {
-        usize::next_multiple_of($len, align_of::<::rind::aead::Key>())
-    };
-}
-
-// One wrapper over rind's `aead::Key`, which holds the expanded key and wipes
-// it on drop. rind's key is not `Clone`, as upstream's types are, so the
-// wrapper also keeps the key's bytes for a clone to expand again; `Zeroizing`
-// wipes them on drop.
+// One wrapper over rind's `aead::Key`, which holds the expanded key, wipes it
+// on drop, and clones it as upstream's types clone.
 macro_rules! aead {
-    ($($(#[$meta:meta])* $name:ident, $algorithm:ident, $key:ident, $len:literal;)*) => {$(
+    ($($(#[$meta:meta])* $name:ident, $algorithm:ident, $key:ident;)*) => {$(
         $(#[$meta])*
-        #[repr(C)]
+        #[derive(Clone)]
         pub struct $name {
             key: ::rind::aead::Key,
-            bytes: ::zeroize::Zeroizing<[u8; padded!($len)]>,
-        }
-
-        // The two fields' wipes cover the whole wrapper: it has no padding.
-        const _: () = assert!(
-            size_of::<$name>() == size_of::<::rind::aead::Key>() + padded!($len)
-        );
-
-        impl $name {
-            fn expand(bytes: &[u8]) -> Self {
-                let key = ::rind::aead::Key::new(&::rind::aead::$algorithm, bytes)
-                    .expect("the key type has the algorithm's key length");
-                let mut copy = ::zeroize::Zeroizing::new([0; padded!($len)]);
-                copy[..$len].copy_from_slice(bytes);
-                Self { key, bytes: copy }
-            }
-        }
-
-        impl Clone for $name {
-            fn clone(&self) -> Self {
-                Self::expand(&self.bytes[..$len])
-            }
         }
 
         impl ::core::fmt::Debug for $name {
@@ -63,7 +29,9 @@ macro_rules! aead {
 
         impl ::aead::KeyInit for $name {
             fn new(key: &::aead::Key<Self>) -> Self {
-                Self::expand(key)
+                let key = ::rind::aead::Key::new(&::rind::aead::$algorithm, key)
+                    .expect("the key type has the algorithm's key length");
+                Self { key }
             }
         }
 
@@ -126,9 +94,9 @@ pub mod aes_gcm {
 
     aead! {
         /// AES-128-GCM.
-        Aes128Gcm, AES_128_GCM, U16, 16;
+        Aes128Gcm, AES_128_GCM, U16;
         /// AES-256-GCM.
-        Aes256Gcm, AES_256_GCM, U32, 32;
+        Aes256Gcm, AES_256_GCM, U32;
     }
 }
 
@@ -149,6 +117,6 @@ pub mod chacha20poly1305 {
 
     aead! {
         /// ChaCha20-Poly1305 with a 12-byte nonce.
-        ChaCha20Poly1305, CHACHA20_POLY1305, U32, 32;
+        ChaCha20Poly1305, CHACHA20_POLY1305, U32;
     }
 }

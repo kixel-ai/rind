@@ -56,6 +56,7 @@ macro_rules! reduce {
     }};
 }
 
+#[derive(Clone)]
 pub(crate) enum GhashTable {
     Clmul(ClmulTable),
     /// VAES without AVX-512: Vale's AES-GCM or the PCLMULQDQ path for short
@@ -122,6 +123,7 @@ impl low::generic::zeroise::Zeroable for GhashTable {}
 
 /// Powers of a GHASH key for PCLMULQDQ, which only a `HaveAesHardware` token
 /// builds.
+#[derive(Clone)]
 pub(crate) struct ClmulTable {
     /// H, H^2, H^3, H^4, ... H^8
     powers: [__m128i; 8],
@@ -239,6 +241,7 @@ impl ClmulTable {
     }
 }
 
+#[derive(Clone)]
 pub(crate) struct GhashTableAvx512 {
     /// For inputs too short to fill the 512-bit vectors.
     pub(crate) clmul: ClmulTable,

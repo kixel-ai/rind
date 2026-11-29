@@ -15,6 +15,7 @@ use crate::low;
 /// An expanded AES-128, AES-192, or AES-256 encryption key, in vpaes's own format:
 /// aws-lc's `AES_KEY`.
 #[repr(C, align(16))]
+#[derive(Clone)]
 pub(crate) struct VpaesKey {
     rd_key: [u32; 60],
     rounds: u32,

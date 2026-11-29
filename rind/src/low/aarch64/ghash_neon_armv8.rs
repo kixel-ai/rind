@@ -15,6 +15,7 @@ use crate::low;
 /// A GHASH key, twisted as the routines read it: the first entry of aws-lc's
 /// `u128 Htable[16]`, the only one they use.
 #[repr(C, align(16))]
+#[derive(Clone)]
 pub(crate) struct NeonTable([u64; 2]);
 
 impl NeonTable {

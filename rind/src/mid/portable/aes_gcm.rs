@@ -7,6 +7,7 @@ use crate::low::{self, Entry, NohwTable, PortableAesKey, ct_equal};
 use crate::low::{AesHwKey, GhashTable, HaveCryptoExt, HaveNeon, NeonKey, NeonTable};
 
 /// An AES-GCM key.
+#[derive(Clone)]
 pub(crate) enum AesGcm {
     Portable(Portable),
     /// armv7's NEON's, which the key picks when the CPU has it but not the
@@ -192,6 +193,7 @@ impl AesGcm {
 
 /// aws-lc's bitsliced AES and integer GHASH, for CPUs without the crypto
 /// extension. Both wipe themselves on drop.
+#[derive(Clone)]
 pub(crate) struct Portable {
     key: PortableAesKey,
     table: NohwTable,
@@ -213,6 +215,7 @@ const CHUNK: usize = 3 * 1024;
 /// aws-lc's AES and GHASH assembly for the crypto extension or NEON,
 /// composed as aws-lc's `CRYPTO_gcm128_encrypt_ctr32` does on 32-bit ARM.
 #[cfg(rind_backend = "arm")]
+#[derive(Clone)]
 pub(crate) struct Arm<K, T> {
     key: K,
     table: T,

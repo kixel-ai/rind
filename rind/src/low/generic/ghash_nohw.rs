@@ -22,6 +22,7 @@ use crate::low;
 
 /// A GHASH key as POLYVAL multiplies by it: aws-lc's `u128 Htable[16]`'s
 /// first entry, the only one it uses, holding H times x.
+#[derive(Clone)]
 pub(crate) struct NohwTable {
     hi: u64,
     lo: u64,

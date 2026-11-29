@@ -32,6 +32,7 @@ core::arch::global_asm!(
 
 /// Powers of a GHASH key: aws-lc's `u128 Htable[16]`.
 #[repr(C, align(16))]
+#[derive(Clone)]
 pub(crate) struct GhashTable([[u64; 2]; 16]);
 
 impl GhashTable {

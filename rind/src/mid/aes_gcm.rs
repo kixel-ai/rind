@@ -10,6 +10,7 @@ use crate::low::{self, AesKey, Entry, aes_gcm, ct_equal};
 ///
 /// Making one of these is relatively expensive due to key
 /// expansion and precomputation.
+#[derive(Clone)]
 pub(crate) struct AesGcm {
     key: AesKey,
     gh: GhashTable,

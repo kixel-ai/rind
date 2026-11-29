@@ -127,6 +127,10 @@ pub static CHACHA20_POLY1305: Algorithm = Algorithm {
 /// key loses confidentiality and lets anyone forge messages. Derive nonces
 /// from protocol state that never repeats, such as a record sequence number,
 /// or use [`RandomizedNonceKey`].
+///
+/// A clone copies the expanded key, without expanding it again, and wipes its
+/// copy on its own drop.
+#[derive(Clone)]
 pub struct Key(Inner);
 
 impl Key {
@@ -223,6 +227,7 @@ impl Key {
 // ChaCha20-Poly1305 keys; the 32-bit arm table is small, so the lint is allowed
 // rather than expected.
 #[allow(clippy::large_enum_variant)]
+#[derive(Clone)]
 #[repr(u8)]
 enum Inner {
     AesGcm(Sealer<AesGcm>),
@@ -231,6 +236,7 @@ enum Inner {
 
 /// An expanded key with its cipher's code, which it reaches only through
 /// `ops`: matching on [`Inner`] then names no cipher's code.
+#[derive(Clone)]
 struct Sealer<C: Cipher> {
     key: ManuallyDrop<C>,
     ops: ZeroableRef<Ops<C>>,
@@ -248,7 +254,10 @@ struct Ops<C> {
 }
 
 /// A cipher's key, as an [`Inner`] variant holds it.
-trait Cipher: Sized + 'static {
+///
+/// A clone copies the expanded key, and makes its own copy of anything the
+/// key keeps on the heap, which [`Self::release`] wipes and frees.
+trait Cipher: Clone + 'static {
     /// Expands `key`, which the caller has checked is the algorithm's length.
     fn new(key: &[u8]) -> Self;
 

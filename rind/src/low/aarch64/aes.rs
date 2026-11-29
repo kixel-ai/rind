@@ -16,6 +16,7 @@ use crate::low;
 
 // Keep all-zero valid when drop wipes the whole enum.
 #[repr(u8)]
+#[derive(Clone)]
 pub(crate) enum AesKey {
     /// The AES instructions', which the key picks when the CPU has the crypto
     /// extension.
@@ -68,6 +69,7 @@ impl AesKey {
 }
 
 /// A key for the AES instructions.
+#[derive(Clone)]
 pub(crate) enum HwKey {
     Aes128(AesKey128),
     Aes192(AesKey192),
@@ -145,6 +147,7 @@ pub(crate) enum HwDecKey {
 
 /// An AES-128 key for the AES instructions, which only a `HaveCryptoExt`
 /// token builds.
+#[derive(Clone)]
 pub(crate) struct AesKey128 {
     round_keys: [uint8x16_t; 10 + 1],
 }
@@ -175,6 +178,7 @@ impl AesKey128 {
 
 /// An AES-192 key for the AES instructions, which only a `HaveCryptoExt`
 /// token builds.
+#[derive(Clone)]
 pub(crate) struct AesKey192 {
     round_keys: [uint8x16_t; 12 + 1],
 }
@@ -204,6 +208,7 @@ impl AesKey192 {
 
 /// An AES-256 key for the AES instructions, which only a `HaveCryptoExt`
 /// token builds.
+#[derive(Clone)]
 pub(crate) struct AesKey256 {
     round_keys: [uint8x16_t; 14 + 1],
 }

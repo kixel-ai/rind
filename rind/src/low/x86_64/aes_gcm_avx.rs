@@ -33,6 +33,7 @@ use super::cpu::HaveAvxMovbeForAesGcm;
 use super::ghash::{self, ClmulTable};
 
 /// The routines with the GHASH key powers they read.
+#[derive(Clone)]
 pub(crate) struct AvxKernel {
     hkeys: [__m128i; 8],
     token: HaveAvxMovbeForAesGcm,

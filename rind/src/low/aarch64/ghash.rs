@@ -13,6 +13,7 @@ use super::cpu::{HaveCryptoExt, HaveSha3};
 use super::ghash_neon_armv8::NeonTable;
 use crate::low;
 
+#[derive(Clone)]
 pub(crate) enum GhashTable {
     Pmull(PmullTable),
     /// NEON's, which the table picks when the CPU lacks the crypto extension.
@@ -29,6 +30,7 @@ impl GhashTable {
 }
 
 /// Powers of a GHASH key for PMULL, which only a `HaveCryptoExt` token builds.
+#[derive(Clone)]
 pub(crate) struct PmullTable {
     /// H to H^8 in the layout `gcm_init_v8` writes, which s2n-bignum's
     /// AES-GCM kernels read and `mul!` multiplies by: H, m(H, H^2), H^2,

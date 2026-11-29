@@ -91,6 +91,7 @@ core::arch::global_asm!(
 
 /// An expanded key in one of the routines' formats: aws-lc's `AES_KEY`.
 #[repr(C, align(16))]
+#[derive(Clone)]
 struct Schedule {
     rd_key: [u32; 60],
     rounds: u32,
@@ -106,6 +107,7 @@ impl Schedule {
 /// An AES-128, AES-192, or AES-256 encryption key for NEON, which only a
 /// `HaveNeon` token builds.
 #[repr(C)]
+#[derive(Clone)]
 pub(crate) struct NeonKey {
     vpaes: Schedule,
     bsaes: Schedule,
