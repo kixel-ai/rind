@@ -244,8 +244,8 @@
             installPhase = "install -D ct-qemu-plugin.so $out/lib/ct-qemu-plugin.so";
           };
 
-          # OpenSSL's `evp_test` and its X25519, Ed25519, ML-KEM, and ML-DSA
-          # data, from the source of the OpenSSL the dev shell has.
+          # OpenSSL's `evp_test` and its X25519, Ed25519, ML-KEM, ML-DSA, ECDSA,
+          # and ECDH data, from the source of the OpenSSL the dev shell has.
           # `sh/openssl.sh` runs them with rind-openssl loaded and preferred.
           # A static build, so the test runs the library it was built with,
           # and the default provider inside it.
@@ -261,7 +261,7 @@
             '';
             installPhase = ''
               install -D test/evp_test $out/bin/evp_test
-              install -D -t $out/share/evp_test test/recipes/30-test_evp_data/evppkey_{ecx,ecx_sigalg,ecx_kem,mismatch_ecx}.txt
+              install -D -t $out/share/evp_test test/recipes/30-test_evp_data/evppkey_{ecx,ecx_sigalg,ecx_kem,mismatch_ecx,ecc,ecdh,ecdsa,ecdsa_sigalg,mismatch}.txt
               install -D -t $out/share/evp_test test/recipes/30-test_evp_data/evppkey_ml_{kem,dsa}_*.txt
             '';
           };
@@ -535,7 +535,8 @@
           # `admin/prove hol-light` and `admin/prove bytes` run in it: HOL
           # Light, the OCaml it compiles the proofs with, as s2n-bignum's
           # `tools/build-proof.sh` does, the Rust whose build emits the object
-          # code they are of, with llvm-objdump to read it, the Python that
+          # code they are of, for Apple's targets too, which `admin/apple-bytes`
+          # compares with Linux's, with llvm-objdump to read it, the Python that
           # compares that code with the code upstream's proofs check, the
           # cross tools that assemble Vale's and aws-lc's, and flock, which
           # keeps runs in one worktree from rewriting each other's files. On
@@ -550,6 +551,8 @@
                   "x86_64-unknown-linux-gnu"
                   "aarch64-unknown-linux-gnu"
                   "armv7-unknown-linux-gnueabihf"
+                  "x86_64-apple-darwin"
+                  "aarch64-apple-darwin"
                 ];
               })
               hol-light-pkg
@@ -597,6 +600,39 @@
           sde-certs = ''
             export SSL_CERT_FILE=${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt
           '';
+
+          # `msrv-<version>`, with `.` as `_`, for each rust-version a workspace
+          # member declares itself rather than inheriting rind's, such as
+          # rind-openmls's 1.91: `just ci`'s msrv module checks a published
+          # one there. Read from the manifests, so a new adapter with its own
+          # rust-version needs no edit here. Nix evaluates a shell only when
+          # it is entered, so an unpublished member's version costs nothing.
+          msrv-shells =
+            let
+              workspace = builtins.fromTOML (builtins.readFile ./Cargo.toml);
+              declared = map (
+                member:
+                (builtins.fromTOML (builtins.readFile (./. + "/${member}/Cargo.toml"))).package.rust-version or null
+              ) workspace.workspace.members;
+              versions = pkgs.lib.unique (
+                builtins.filter (
+                  version: builtins.isString version && version != workspace.workspace.package.rust-version
+                ) declared
+              );
+            in
+            builtins.listToAttrs (
+              map (version: {
+                name = "msrv-${builtins.replaceStrings [ "." ] [ "_" ] version}";
+                value = mkDevShell {
+                  packages = [
+                    (pkgs.rust-bin.fromRustupToolchain {
+                      channel = version;
+                      profile = "minimal";
+                    })
+                  ];
+                };
+              }) versions
+            );
         in
         {
           devShells = {
@@ -818,7 +854,7 @@
 
             # `admin/prove` and the prove workflow run in it. Lake fetches the
             # Lean toolchain that `proofs/lean-toolchain` names, whose bundled
-            # `leantar` reads Mathlib's cache, which nixpkgs' Lean cannot.
+            # `leantar` reads Mathlib's cache, which nixpkgs' Lean could not.
             # See UPSTREAM.md, "nixpkgs' Lean cannot read Mathlib's cache".
             # On macOS it translates and builds the Lean proofs but runs no
             # HOL Light, `vg`, or cosimulation; `admin/prove` provides GNU
@@ -1160,7 +1196,8 @@
                 fi
               '';
             };
-          };
+          }
+          // msrv-shells;
 
           # The swole the bench shell counts with, which times anywhere: the
           # weekly bench's native rows and `admin/bench-report` build it.

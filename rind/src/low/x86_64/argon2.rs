@@ -3,9 +3,11 @@
 // CC0-1.0.
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
-//! Argon2's compression function on AVX2.
+//! Argon2's compression function on x86_64: AVX-512F where the CPU has it
+//! (`argon2_avx512`), then AVX2, here, then SSSE3 (`argon2_ssse3`), then the
+//! portable G.
 //!
-//! A port of the Argon2 reference implementation's `blamka-round-opt.h`,
+//! The AVX2 fill is a port of the Argon2 reference implementation's `blamka-round-opt.h`,
 //! whose layout holds a block's 128 words in 32 vectors
 //! of four: one row's step of P is one call on four vectors, and so is two
 //! columns', after their words are moved into place. It runs adds,
@@ -15,22 +17,34 @@
 use core::arch::x86_64::*;
 
 use super::super::generic::argon2::{Argon2Block, Argon2Out, argon2_compress as portable};
-use super::cpu::HaveAvx2;
+use super::cpu::{HaveAvx2, HaveAvx512ForArgon2, HaveSsse3};
 
 /// Argon2's compression function, as `low::generic::argon2` defines it, on
 /// the fastest code this CPU runs.
 #[derive(Clone, Copy)]
 pub(crate) enum Argon2Kernel {
+    Avx512(HaveAvx512ForArgon2),
     Avx2(HaveAvx2),
+    Ssse3(HaveSsse3),
     Portable,
 }
 
 impl Argon2Kernel {
     /// The fastest G this CPU runs, picked once so no block checks again.
+    ///
+    /// AVX-512F measured 1.56x and 1.14x AVX2 on a Ryzen 9 9950X (Zen 5) at
+    /// 16 MiB and 64 MiB, and 1.29x and 1.22x on a Xeon 6975P-C (Granite
+    /// Rapids). SSSE3 measured 1.12x to 1.22x the portable G with AVX2
+    /// denied.
     pub(crate) fn new() -> Self {
-        match HaveAvx2::check() {
-            Some(token) => Self::Avx2(token),
-            None => Self::Portable,
+        if let Some(token) = HaveAvx512ForArgon2::check() {
+            Self::Avx512(token)
+        } else if let Some(token) = HaveAvx2::check() {
+            Self::Avx2(token)
+        } else if let Some(token) = HaveSsse3::check() {
+            Self::Ssse3(token)
+        } else {
+            Self::Portable
         }
     }
 
@@ -38,8 +52,12 @@ impl Argon2Kernel {
     #[inline(always)]
     pub(in crate::low) fn compress(self, x: &Argon2Block, y: &Argon2Block, out: Argon2Out<'_>) {
         match self {
+            // SAFETY: the token proves AVX-512F
+            Self::Avx512(_) => unsafe { super::argon2_avx512::compress(x, y, out) },
             // SAFETY: the token proves AVX2
             Self::Avx2(_) => unsafe { compress_avx2(x, y, out) },
+            // SAFETY: the token proves SSSE3
+            Self::Ssse3(_) => unsafe { super::argon2_ssse3::compress(x, y, out) },
             Self::Portable => portable(x, y, out),
         }
     }
@@ -189,37 +207,13 @@ fn fbla(x: __m256i, y: __m256i) -> __m256i {
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
-    use core::mem::MaybeUninit;
-
     use super::*;
+    use crate::low::generic::argon2::assert_matches_portable;
 
     #[test]
     fn matches_portable() {
         let Some(_) = HaveAvx2::check() else { return };
-        let mut seed = 1u64;
-        let mut block = || {
-            let mut b = Argon2Block::ZERO;
-            for w in &mut b.0 {
-                seed = seed
-                    .wrapping_mul(6364136223846793005)
-                    .wrapping_add(1442695040888963407);
-                *w = seed;
-            }
-            b
-        };
-        let (x, y, old) = (block(), block(), block());
-        let (mut ours, mut theirs) = (old.clone(), old);
-        // SAFETY: AVX2 checked above
-        unsafe { compress_avx2(&x, &y, Argon2Out::Xor(&mut ours)) };
-        portable(&x, &y, Argon2Out::Xor(&mut theirs));
-        assert_eq!(ours.0, theirs.0);
-
-        let (mut ours, mut theirs) = (MaybeUninit::uninit(), MaybeUninit::uninit());
-        // SAFETY: AVX2 checked above
-        unsafe { compress_avx2(&x, &y, Argon2Out::Set(&mut ours)) };
-        portable(&x, &y, Argon2Out::Set(&mut theirs));
-        // SAFETY: each `Set` wrote its whole block.
-        let (ours, theirs) = unsafe { (ours.assume_init(), theirs.assume_init()) };
-        assert_eq!(ours.0, theirs.0);
+        // SAFETY: AVX2 checked above.
+        assert_matches_portable(|x, y, out| unsafe { compress_avx2(x, y, out) });
     }
 }
