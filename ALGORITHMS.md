@@ -718,7 +718,7 @@ is rind's, a fixed window of four bits over s2n-bignum's point routines, or on
 x86_64 CPUs with AVX2 but without ADX, and on Zen 3 (AMD's family 19h without
 AVX-512), over curve25519-dalek's AVX2 formulas. Against s2n-bignum's, in the
 OPRF's blind, evaluation, and finalize, those took 6 to 22 percent less time
-with ADX denied on Zen 3, Zen 5, and Arrow Lake cores, and 6 to 11 percent less
+with ADX denied on Zen 3, Zen 5, and Arrow Lake cores, and 6 to 12 percent less
 on Zen 3 with ADX, but 5 to 9 percent more with ADX on Zen 5 and Arrow Lake,
 which so keep s2n-bignum's. Nothing in it is proven.
 
