@@ -247,6 +247,16 @@ class Symbols(unittest.TestCase):
 
 
 class Extraction(unittest.TestCase):
+    def test_a_defined_routine_it_cannot_read_stops_the_check(self):
+        saved = ab.extract
+        ab.extract = lambda *a: None
+        try:
+            with self.assertRaises(SystemExit):
+                ab.compare("x86_64", "block", "rind::low::f", {"rind::low::f": [("a.o", "f")]}, {"rind::low::f": [("b.o", "f")]})
+            self.assertEqual(ab.compare("x86_64", "block", "rind::low::f", {}, {})[0], "absent")
+        finally:
+            ab.extract = saved
+
     def test_a_symbol_defined_twice_in_a_build_refuses(self):
         with self.assertRaises(SystemExit):
             ab.extract("x86_64", "x86_64-unknown-linux-gnu", "naked", "rind::low::f", {"rind::low::f": [("a.o", "f"), ("b.o", "f")]})

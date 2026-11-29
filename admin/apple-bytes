@@ -548,12 +548,16 @@ def compare(arch, kind, path, linux_idx, apple_idx):
             return "differs", f"only in the {'Linux' if here[0] else 'Apple'} build"
         lin, app = static_bytes(LINUX[arch], path), static_bytes(APPLE[arch], path)
         return ("same", f"{len(lin)} B") if same_statics({path: lin}, {path: app}) else ("differs", "its bytes differ")
+    here = [path in linux_idx, path in apple_idx]
+    if not any(here):
+        return "absent", "in neither build"
+    if not all(here):
+        return "differs", f"only in the {'Linux' if here[0] else 'Apple'} build"
     lin = extract(arch, LINUX[arch], kind, path, linux_idx)
     app = extract(arch, APPLE[arch], kind, path, apple_idx)
-    if not lin and not app:
-        return "absent", "in neither build"
     if not lin or not app:
-        return "differs", f"only in the {'Linux' if lin else 'Apple'} build"
+        # A defined routine this cannot read is not one it may call absent.
+        sys.exit(f"admin/apple-bytes: the {'Linux' if not lin else 'Apple'} build defines {path}, but its instructions could not be read")
     if not same_statics(lin["statics"], app["statics"]):
         return "differs", "a static it reaches holds other bytes: " + ", ".join(n for n in lin["statics"] if lin["statics"][n] != app["statics"].get(n, b"")[:len(lin["statics"][n])])
     if lin["data"] != app["data"] or lin["relocs"] != app["relocs"]:
