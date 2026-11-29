@@ -1,11 +1,11 @@
 use blind_rsa_signatures::{
-    Deterministic, HashAlgorithm, MessagePrepare, PSS, PSSZero, Randomized, SaltMode, SecretKey,
-    Sha384,
+    Deterministic, HashAlgorithm, MessagePrepare, PSSZero, Randomized, SaltMode, SecretKey, Sha384,
+    PSS,
 };
 use core::convert::TryFrom;
 use ct_codecs::Decoder as _;
 use rsa::BoxedUint;
-use serde::{Deserialize, Deserializer, de::Error};
+use serde::{de::Error, Deserialize, Deserializer};
 use std::fs::File;
 
 #[derive(Deserialize)]
@@ -118,10 +118,9 @@ fn run_test<H: HashAlgorithm, S: SaltMode, M: MessagePrepare>(vector: &Vector) {
     assert_eq!(signature.0, vector.sig);
 
     // RSA signature can be verified with the public key.
-    assert!(
-        pk.verify(&signature, result.msg_randomizer, &vector.msg)
-            .is_ok()
-    );
+    assert!(pk
+        .verify(&signature, result.msg_randomizer, &vector.msg)
+        .is_ok());
 }
 
 #[test]

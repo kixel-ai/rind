@@ -1323,7 +1323,8 @@ TIERS = [
 ]
 
 # The libraries the weekly bench times rind against. It times RustCrypto only
-# for Argon2id, SLH-DSA, and the protocols, which neither of the others offers.
+# for Argon2id, SLH-DSA, the protocols, and X-Wing, which neither of the
+# others offers.
 BASELINES = ["aws-lc-rs", "ring", "rustcrypto"]
 
 # Libraries the weekly bench also times, which the tier heatmap ranks rind

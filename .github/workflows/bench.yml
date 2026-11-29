@@ -416,10 +416,11 @@ jobs:
           fi
           filter="(^|/)($libs)(/|\$)"
           # RustCrypto, where aws-lc-rs and ring offer nothing to time rind
-          # against: Argon2id, SLH-DSA, and the protocols. These are the
-          # operations of the bench targets in RUSTCRYPTO_ONLY: change both.
+          # against: Argon2id, SLH-DSA, the protocols, and X-Wing. All but
+          # X-Wing, whose bench target also times rind, are the operations of
+          # the bench targets in RUSTCRYPTO_ONLY: change both.
           if [ "${{ matrix.portable }}" != true ]; then
-            filter+='|^(argon2id|slhdsa|blind-rsa\d+|v?oprf|vrf|spake2plus)-[^/]+/rustcrypto$'
+            filter+='|^(argon2id|slhdsa|blind-rsa\d+|v?oprf|vrf|spake2plus|xwing)-[^/]+/rustcrypto$'
           fi
           read -ra args <<<"${{ steps.select.outputs.args }}"
           cargo=("${config[@]}" "${args[@]}" --target ${{ matrix.target }})

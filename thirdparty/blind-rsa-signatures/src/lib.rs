@@ -43,10 +43,10 @@ use std::mem;
 use crypto_bigint::{BoxedUint, Gcd};
 use derive_more::{AsRef, Debug, Deref, From, Into};
 
-use digest::{DynDigest, OutputSizeUser, typenum::Unsigned};
+use digest::{typenum::Unsigned, DynDigest, OutputSizeUser};
 use hmac_sha256::Hash as Sha256Hash;
-use hmac_sha512::Hash as Sha512Hash;
 use hmac_sha512::sha384::Hash as Sha384Hash;
+use hmac_sha512::Hash as Sha512Hash;
 use rsa::hazmat::rsa_decrypt_and_check;
 use rsa::pkcs1::{DecodeRsaPrivateKey as _, DecodeRsaPublicKey as _};
 use rsa::pkcs8::{
@@ -83,11 +83,7 @@ fn to_bytes_be_padded(n: &BoxedUint, len: usize) -> Vec<u8> {
     // is not a multiple of the limb, such as 2056 bits: the excess is
     // leading zeros, as every value here is below the modulus.
     let (excess, bytes) = bytes.split_at(bytes.len().saturating_sub(len));
-    assert!(
-        excess.iter().all(|&b| b == 0),
-        "the value does not fit in {} bytes",
-        len
-    );
+    assert!(excess.iter().all(|&b| b == 0), "the value does not fit in {} bytes", len);
     let mut result = vec![0u8; len];
     result[len - bytes.len()..].copy_from_slice(bytes);
     result
@@ -259,7 +255,11 @@ pub trait SaltMode: Clone + Default + private::Sealed {
 
     /// Get salt length for a given hash algorithm
     fn salt_len<H: HashAlgorithm>() -> usize {
-        if Self::USE_SALT { H::SALT_LEN } else { 0 }
+        if Self::USE_SALT {
+            H::SALT_LEN
+        } else {
+            0
+        }
     }
 }
 
@@ -575,7 +575,11 @@ pub struct BlindRsa<H: HashAlgorithm, S: SaltMode, M: MessagePrepare> {
 impl<H: HashAlgorithm, S: SaltMode, M: MessagePrepare> BlindRsa<H, S, M> {
     /// Get the salt length for this configuration
     pub const fn salt_len() -> usize {
-        if S::USE_SALT { H::SALT_LEN } else { 0 }
+        if S::USE_SALT {
+            H::SALT_LEN
+        } else {
+            0
+        }
     }
 
     /// Check if this configuration uses randomized message preparation
@@ -634,7 +638,11 @@ impl<H: HashAlgorithm, S: SaltMode, M: MessagePrepare> PublicKey<H, S, M> {
     }
 
     fn salt_len() -> usize {
-        if S::USE_SALT { H::SALT_LEN } else { 0 }
+        if S::USE_SALT {
+            H::SALT_LEN
+        } else {
+            0
+        }
     }
 
     pub fn to_der(&self) -> Result<Vec<u8>, Error> {
