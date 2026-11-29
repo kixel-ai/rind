@@ -1,9 +1,9 @@
 //! Ed25519 as `signature`'s `Signer` and `Verifier`, with `ed25519_dalek`'s
 //! `SigningKey` and `VerifyingKey` names and the `ed25519` crate's `Signature`.
 //!
-//! rind refuses what `ed25519_dalek`'s lenient `verify` lets through: a
-//! small-order public key and a non-canonical signature, as its `verify_strict`
-//! does. Unlike `verify_strict`, it accepts a small-order `R`.
+//! rind refuses a small-order public key, which `ed25519_dalek`'s `verify`
+//! accepts and its `verify_strict` refuses, and accepts a small-order `R`, as
+//! `verify` does and `verify_strict` does not.
 
 use core::fmt;
 
