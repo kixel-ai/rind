@@ -247,8 +247,8 @@ pub(crate) fn bytes_with<'py>(
 }
 
 /// A key's public key as a Python object, made on the first `get` and the
-/// same object every call after, so a key loaded only to sign or decrypt
-/// never copies its public key.
+/// same object every call after, so a key that only signs, decrypts,
+/// agrees, or decapsulates never copies its public key.
 pub(crate) struct PublicKeyCell<T>(PyOnceLock<Py<T>>);
 
 impl<T: pyo3::PyClass> PublicKeyCell<T> {
