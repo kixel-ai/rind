@@ -1,8 +1,8 @@
-# [L] X25519 and Ed25519 verification run on AVX-IFMA without AVX-512, if the unproven tier is accepted
+# [L] X25519 and Ed25519 verification run on AVX-IFMA without AVX-512
 
 ## Goal
 
-On x86_64 CPUs that have IFMA only as AVX-IFMA (VEX encoding, ymm registers, no AVX-512, such as Arrow Lake), X25519 and Ed25519 verification run pyca/verified-garbage's IFMA routines re-encoded for VEX, instead of s2n-bignum's mulx ones, if the maintainer accepts that the re-encoded bytes are not VG's proven ones and the check in the Plan shows the win on an idle host. Every other CPU keeps the routine it runs now. If the maintainer refuses the unproven tier, or Ed25519 verification measures under 5% faster, this quest's PR records the measurement and deletes the quest, or keeps only X25519.
+On x86_64 CPUs that have IFMA only as AVX-IFMA (VEX encoding, ymm registers, no AVX-512, such as Arrow Lake), X25519 and Ed25519 verification run pyca/verified-garbage's IFMA routines re-encoded for VEX instead of s2n-bignum's mulx ones, where the check in the Plan shows the win on an idle host. The re-encoded bytes are not VG's proven ones, so the tier lands unproven with [its proof planned](/quest/m4/verified/avx-ifma-curve25519.md). Every other CPU keeps the routine it runs now. If Ed25519 verification measures under 5% faster, this quest keeps only X25519; if both do, its PR records the measurement and deletes the quest.
 
 ## Plan
 
@@ -19,13 +19,15 @@ Measured in #178 on a Core Ultra 9 275HX (Arrow Lake: AVX-IFMA, no AVX-512), one
 
 Over all 8 P-core rounds, unfiltered, B over A has a median of 0.93 (0.81 to 1.01) for X25519 and 0.89 (0.72 to 0.98) for Ed25519 verify. Against aws-lc-rs, X25519 goes from 0.96 to 0.70 on the E-core and Ed25519 verification from 0.71 to 0.65. Zen 5 was not measured, since no host was at hand.
 
-What makes this quest a decision and not only a measurement: the converted routines are not VG's proven bytes. `admin/avx-ifma/convert.py` re-encodes 335 instructions of the ladder and 517 of the verification equation from EVEX to VEX, renames the ladder's three ymm16 to ymm18 accumulators onto registers dead across their range, and spills one around the range where none is (28 spills into a 96-byte frame the ladder allocates, zeroed before each of its 11 `ret`s). Nothing proves the output equal to the input. AGENTS.md's rule is to run the fastest source and plan its proof; this is that case, with one more wrinkle: the verified ✓ for `x25519-ecdh` is lost on the hosts that take the tier (5 host columns of BENCHMARKS.md), until VG ships VEX variants, which would replace the converter and carry a proof.
+Decided 2026-11-29 (maintainer, /quest-run): the unproven re-encoded tier: ✅ A, take the VEX re-encoding where it is measurably faster, and plan a follow-up quest to verify it, as AGENTS.md's rule allows useful rewritten assembly to land unproven only with a planned proof (rejected: B wait for VG's VEX variants, C X25519 only). The follow-up is [the proof quest](/quest/m4/verified/avx-ifma-curve25519.md), added in this PR.
+
+What makes the tier unproven: the converted routines are not VG's proven bytes. `admin/avx-ifma/convert.py` re-encodes 335 instructions of the ladder and 517 of the verification equation from EVEX to VEX, renames the ladder's three ymm16 to ymm18 accumulators onto registers dead across their range, and spills one around the range where none is (28 spills into a 96-byte frame the ladder allocates, zeroed before each of its 11 `ret`s). Nothing proves the output equal to the input. AGENTS.md's rule is to run the fastest source and plan its proof; this is that case, with one more wrinkle: the verified ✓ for `x25519-ecdh` is lost on the hosts that take the tier (5 host columns of BENCHMARKS.md), until VG ships VEX variants, which would replace the converter and carry a proof.
 
 Decision rule, measured on an idle AVX-IFMA host (a P-core pinned, then an E-core), `main` against #178 merged with `main`, interleaved, 5 rounds with the aws-lc-rs control within 1.02, and on Zen 5 as well if a host with AVX-IFMA turns up:
 
 - Take X25519 if it is at least 5% faster than at `main` and Wycheproof, the differential tests, and `admin/ct-sde` pass on the tier. #178's P-core median is 7%, its E-core 27%.
 - Take Ed25519 verification only if it is also at least 5% faster. Below that, dispatch X25519 only, and drop the verification routines and their converter output.
-- Refuse it, delete this quest, and record the numbers in ALGORITHMS.md if the maintainer will not accept an unproven tier, or if both fall under 5%: the weight of a generator, 12,000 lines of generated assembly, and a lost ✓ is not worth less than that. The alternative is to wait for VG's own VEX variants, which would land proven. Recommendation below.
+- Refuse it, delete this quest and [its proof quest](/quest/m4/verified/avx-ifma-curve25519.md), and record the numbers in ALGORITHMS.md if both fall under 5%: the weight of a generator, 12,000 lines of generated assembly, and a lost ✓ is not worth less than that.
 
 If taken, #178's changes land as it carries them:
 
@@ -36,7 +38,7 @@ If taken, #178's changes land as it carries them:
 - The unproven tier shows in `benchmarks/verified.toml` (`x25519-ecdh` reads `!avx512ifma, !avxifma`) and ALGORITHMS.md marks it with ⚡, not ✓.
 - Differential: 100,000 X25519 and 10,000 Ed25519 verifications against aws-lc-rs, 0 mismatches and the same result digest with the tier and with it denied; 200 tier tests pass both ways. A second run on 1,000,000 X25519 and 100,000 Ed25519 gave the same.
 
-The proof, if the tier is taken, is not this quest's: it waits for VG's VEX variants (which supersede `admin/avx-ifma`), or becomes its own quest to prove the converter's output equal to VG's Lean-modelled bytes.
+The proof is not this quest's: [its own quest](/quest/m4/verified/avx-ifma-curve25519.md) proves the converter's output equal to VG's Lean-modelled bytes, or is deleted if VG ships VEX variants first, which supersede `admin/avx-ifma`.
 
 Not covered by #178: Zen 5, Windows runs (CI only), the aarch64 stub build, `admin/regenerate` in CI, BINSEC, and a P-core re-run on an idle host.
 
@@ -44,7 +46,6 @@ How this relates to [avoid-zmm](/quest/m2/speed/avoid-zmm.md): avoid-zmm decides
 
 ## Waiting
 
-- Maintainer: whether rind accepts an unproven tier for X25519 and Ed25519 verification. Options: (A) accept it as `⚡` until VG ships VEX variants, on the rule above; (B) wait for VG's VEX variants and take them proven, dropping the converter, and delete this quest then; (C) accept it for X25519 only, since Ed25519's win is the smaller and the less certain. Recommendation: A, because AGENTS.md says to run the fastest source and plan its proof, and #178's differential, ct-sde, and tier tests are the evidence a reviewer can check; B is the safe default if the ✓ on 5 host columns matters more than a 7 to 27% gain.
 - steelhead99x: the idle-host measurement the rule needs, since #178's own runs were on a busy shared machine (1 clean round of 8 on the P-core). Options: (A) 5 clean interleaved rounds on an idle AVX-IFMA host, P-core and E-core, with tables posted in the quest's PR; (B) give the maintainer SSH access to an AVX-IFMA host (Arrow Lake or Alder Lake); (C) take the indicative numbers. Recommendation: A, because the Ed25519 figure is the one near the bar and C risks landing a tier for under 5%. Check: the PR body holds the 5 clean rounds.
 - steelhead99x: a run on any second AVX-IFMA core, such as Zen 5 or Lunar Lake, if they hold one; #178 measured Arrow Lake only. Recommendation: skip it unless such a host turns up.
 
