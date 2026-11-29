@@ -69,8 +69,13 @@ done
 # key takes the configuration's preference for rind: writing it out hands it
 # to the default provider, whose import from OpenSSL 3.5 checks it with an
 # encapsulation that draws on the default provider's random generator, which
-# a mandatory query would bar.
+# a mandatory query would bar. So that the default provider cannot stand in
+# for both sides, rind must offer ML-KEM-768's key management and KEM.
 if [[ -n "$pq" ]]; then
+    for list in -key-managers -kem-algorithms; do
+        rind list "$list" | grep -qE 'ML-KEM-768.* @ rind$' ||
+            { echo "error: rind offers no ML-KEM-768 in openssl list $list" >&2; exit 1; }
+    done
     for maker in rind default; do
         for checker in rind default; do
             "$maker" genpkey -algorithm ML-KEM-768 -out "$work/kem.pem"
