@@ -22,7 +22,7 @@ Why #884 and #851 may not cover it: #884's hybrid takes four states at once, and
 
 Decided 2026-11-29 (maintainer, /quest-run): the threshold and scope after the check: ✅ A, a 5% bar on the A72 only (rejected: B a 10% bar, C widening to unmeasured cores after measuring each).
 
-Decision rule, measured on a Cortex-A72 at `main` and at #223's head merged with `main`, interleaved, one pinned core, a same-run aws-lc-rs baseline, `bench` run for `sha3` and `mlkem` only (`gh workflow run bench --ref <branch> -f benches='sha3 mlkem'` where a runner exists, else by hand on the Pi 4):
+Decision rule, measured on a Cortex-A72 at `main` and at `main` plus only #223's Keccak change (not its ML-KEM SHAKE batching or its SHA-3 harness, which would otherwise be credited to `_alt2`), ported onto the exact `main` commit used for the control, both variants through the same harness, interleaved, one pinned core, a same-run aws-lc-rs baseline, `bench` run for `sha3` and `mlkem` only (`gh workflow run bench --ref <branch> -f benches='sha3 mlkem'` where a runner exists, else by hand on the Pi 4):
 
 - Take it if, on the A72, SHA3-256 of 16 KB at `main` is at least 5% slower than with `_alt2`, and no ML-KEM-768 operation or SHA3-256 of 32 B gets slower. #223's numbers are 32%, 30%, and 10 to 14%.
 - Refuse it, delete this quest, and record the numbers in ALGORITHMS.md's Keccak-f list if `main` is within 5% of `_alt2` on SHA3-256 of 16 KB: the weight of a MIDR-keyed dispatch, a second Lean branch, and an axiom is not worth less than that.
@@ -31,14 +31,14 @@ Decision rule, measured on a Cortex-A72 at `main` and at #223's head merged with
 If taken, #223's changes land as it carries them:
 
 - `admin/parse-asm` imports `sha3_keccak_f1600_alt2` into `rind/src/low/aarch64/`. It is scalar base Armv8, compiled for the A72, and already vendored. s2n-bignum proves it correct (`SHA3_KECCAK_F1600_ALT2_SUBROUTINE_CORRECT`) and constant time (`SHA3_KECCAK_F1600_ALT2_SUBROUTINE_SAFE`), and `admin/prove bytes` checks rind's build against the proof. No unverified assembly is added. aws-lc's `keccak1600-armv8` is 2% faster on the A72 but unverified, so it is not taken.
-- `cpu::keccak_alt2` picks it only when `MIDR_EL1` names Cortex-A72, cached, with `RIND_CPU_DISABLE_keccak_alt2` and `RIND_CPU_FORCE_keccak_alt2` as for the other overrides and `RIND_TEST_MIDR=a72` as a fixture. `sha3_keccak_f1600_mux` dispatches to it and `sha3_keccak_nof4_f1600` runs one to three states through that dispatch; four states keep #884's hybrid.
+- `cpu::keccak_alt2` picks it only when `MIDR_EL1` names Cortex-A72 on a host known homogeneous (a mixed A72 and A53 host such as an RK3399 keeps the existing routine, since a process can migrate off the core it was identified on), cached, with `RIND_CPU_DISABLE_keccak_alt2` and `RIND_CPU_FORCE_keccak_alt2` as for the other overrides and `RIND_TEST_MIDR=a72` as a fixture. `sha3_keccak_f1600_mux` dispatches to it and `sha3_keccak_nof4_f1600` runs one to three states through that dispatch; four states keep #884's hybrid.
 - Lean, so the ✓ keeps covering every core: an opaque `keccak_alt2` in `proofs/Rind/Aarch64/FunsExternal.lean`, its contract as an axiom in `proofs/Rind/Aarch64/Axioms.lean` and `S2nBignum.lean` restating s2n-bignum's `_alt2` theorem the way the existing Keccak axioms do, and a branch in `KeccakDispatch.lean`. `admin/prove lean` must pass and the axiom list must grow by that one contract only.
 - `admin/ctgrind` forces `_alt2` in its narrow pass and each pass asserts which kernel ran (`detects_the_expected_cpu`). ct-qemu and BINSEC do not force it; ctgrind covers it because valgrind runs it natively on an A72.
 - ALGORITHMS.md's Keccak-f list, PLATFORMS.md, and BENCHMARKS.md say the A72 runs it, with the table above.
 
 ## Waiting
 
-- steelhead99x: the A72 check, on the Raspberry Pi 4 they hold, since an agent has no A72 host. Options: (A) run the decision rule's interleaved `main` against #223-merged-with-`main` comparison and post both tables in the quest's PR; (B) lend the maintainer SSH access to the Pi 4 for the run; (C) skip the check and take #223's numbers as they stand. Recommendation: A, because #223's base is not `main` and the rule needs the `main` column; C risks landing a dispatch that #884 and #851 already made redundant. Check: the PR body holds the two tables.
+- steelhead99x: the A72 check, on the Raspberry Pi 4 they hold, since an agent has no A72 host. Options: (A) run the decision rule's interleaved `main` against #223-merged-with-`main` comparison and post both tables in the quest's PR; (B) lend the maintainer SSH access to the Pi 4 for the run. Recommendation: A, because #223's base is not `main` and the rule needs the `main` column; without it the quest could land a dispatch that #884 and #851 already made redundant. Check: the PR body holds the two tables.
 
 ## Related
 
