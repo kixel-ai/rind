@@ -372,6 +372,7 @@ counts out, since nearly every change to `low` moves them:
 | `rind/src/fips_rng.rs` | the FIPS build's DRBG handle and its test's `fork` | `SAFETY:` comments |
 | `rind/src/test.rs` | a test helper | `SAFETY:` comments |
 | `rind-aws-lc-rs/src` | `Send` and `Sync` for the KEM keys, bounded as aws-lc-rs bounds them | `SAFETY:` comments, and a compile-time check that what the keys hold is `Send` and `Sync` |
+| `rind-signature/src` | a cast that lends rind's public key, inside its key pair, as the `repr(transparent)` wrapper `VerifyingKey`, so `KeypairRef`'s `AsRef` borrows the copy the pair wipes on drop | `SAFETY:` comments, and `rind-signature/tests/zeroing.rs` |
 | `rind-dart` | the C ABI Dart's FFI calls | `SAFETY:` comments, `dart test`, and ctgrind over its exports |
 | `rind-python` | Python's buffer protocol | `SAFETY:` comments |
 | `rind-openssl` | the C ABI OpenSSL's core calls, and the `OSSL_PARAM` arrays it passes | `SAFETY:` comments, `fuzz::openssl`, and OpenSSL's own tests with it loaded |

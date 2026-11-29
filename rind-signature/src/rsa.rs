@@ -177,7 +177,7 @@ pub mod pkcs1v15 {
     /// A private key that signs PKCS#1 v1.5 over `D`: rind's key pair, which
     /// wipes its whole value, public key included, on drop. The wrapper is
     /// only that pair: it holds no other copy of the key, and `rsa`'s key is
-    /// read into rind as wiped buffers, as [`key_pair`] describes.
+    /// read into rind as wiped buffers.
     #[repr(transparent)]
     pub struct SigningKey<D: Hash> {
         pair: rind::rsa::KeyPair,
