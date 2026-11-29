@@ -12,7 +12,10 @@
 macro_rules! aead {
     ($($(#[$meta:meta])* $name:ident, $algorithm:ident, $key:ident;)*) => {$(
         $(#[$meta])*
+        // `repr(C)` does nothing for one field, but cargo-semver-checks reads
+        // its removal as a break.
         #[derive(Clone)]
+        #[repr(C)]
         pub struct $name {
             key: ::rind::aead::Key,
         }

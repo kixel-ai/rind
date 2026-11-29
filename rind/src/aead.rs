@@ -602,9 +602,12 @@ mod tests {
                 .unwrap();
             assert_eq!([&separate[..], tag.as_ref()].concat(), sealed);
 
+            // A clone opens what the key sealed.
             let mut opened = sealed.clone();
             assert_eq!(
-                key.open_in_place(nonce(), b"aad", &mut opened).unwrap(),
+                key.clone()
+                    .open_in_place(nonce(), b"aad", &mut opened)
+                    .unwrap(),
                 b"hello"
             );
             assert_eq!(
