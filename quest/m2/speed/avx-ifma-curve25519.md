@@ -43,7 +43,7 @@ The proof is not this quest's: [its own quest](/quest/m4/verified/avx-ifma-curve
 
 Not covered by #178: Windows runs (CI only), the aarch64 stub build, `admin/regenerate` in CI, BINSEC, and a P-core re-run on an idle host.
 
-How this relates to [avoid-zmm](/quest/m2/speed/avoid-zmm.md): avoid-zmm decides whether Intel cores that downclock for 512-bit vectors (Skylake-SP through Tiger Lake) run 256-bit kernels instead of 512-bit ones. This quest adds a tier for cores that have no AVX-512 at all, and runs ymm registers only, so avoid-zmm's rule never applies to it. The two share no code. If avoid-zmm's measurement ever finds ymm-width IFMA routines also slow such a core, that finding covers this tier too. The speed epic's list of work left out raises an RSA tier on AVX-IFMA; this is X25519 and Ed25519 only, and the same evidence caution applies: that quest was left out for lack of an A/B, and this one has one.
+Intel's cores that downclock for 512-bit vectors (Skylake-SP through Tiger Lake) are a 512-bit concern [PLATFORMS.md](/PLATFORMS.md) records: this quest adds a tier for cores that have no AVX-512 at all, and runs ymm registers only, so it never meets that. The speed epic's list of work left out raises an RSA tier on AVX-IFMA; this is X25519 and Ed25519 only, and the same evidence caution applies: that quest was left out for lack of an A/B, and this one has one.
 
 ## Hosts
 
@@ -51,5 +51,4 @@ How this relates to [avoid-zmm](/quest/m2/speed/avoid-zmm.md): avoid-zmm decides
 
 ## Related
 
-- [Intel cores that downclock for 512-bit vectors run the 256-bit kernels](/quest/m2/speed/avoid-zmm.md) - the other side of the same instruction-set split
 - [x86_64's dual RSAZ IFMA exponentiation is proven](/quest/m4/verified/rsa-x86-ifma.md) - the other proof work on IFMA kernels
