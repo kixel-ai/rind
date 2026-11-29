@@ -379,7 +379,8 @@ impl HaveAvx2 {
     /// As [`check`](Self::check), but only where curve25519-dalek's AVX2
     /// formulas multiply an edwards25519 point in constant time faster than
     /// s2n-bignum's routines: without ADX, and on AMD's family 19h without
-    /// AVX-512, which is Zen 3. With ADX they measured slower on Zen 5 and
+    /// AVX-512, which is Zen 3, or a Zen 4 whose hypervisor hides AVX-512,
+    /// which nobody has measured. With ADX they measured slower on Zen 5 and
     /// Arrow Lake.
     pub(crate) fn check_edwards25519_mul() -> Option<Self> {
         let fastest = !has(BMI2 | ADX) || (has(FAMILY_19H) && !has(AVX512F));

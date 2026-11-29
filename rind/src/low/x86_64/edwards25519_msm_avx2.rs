@@ -1951,7 +1951,11 @@ mod tests {
         let token = HaveAvx2::check().expect("AVX2");
         let point = base_mul(&rng.words(253));
         let digits: [i8; 64] = core::array::from_fn(|_| (rng.next() % 17) as i8 - 8);
-        let mut res = [0; 16];
-        super::super::ct_sde::traced(|| edwards25519_mul(&mut res, &digits, &point, token));
+        // Returned, so `traced`'s `black_box` keeps the multiplication.
+        super::super::ct_sde::traced(|| {
+            let mut res = [0; 16];
+            edwards25519_mul(&mut res, &digits, &point, token);
+            res
+        });
     }
 }

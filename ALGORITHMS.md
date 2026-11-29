@@ -65,7 +65,7 @@ ChaCha20-Poly1305 on the no AVX2 column's aws-lc ⚡ (see
 | OPAQUE, over the rows it builds on | rind |  |  |  |  |
 | X25519 | verified-garbage ✓ |  |  |  |  |
 | Ed25519 | verified-garbage ✓ |  |  |  |  |
-| ristretto255 | s2n-bignum ✓ + rind |  |  |  |  |
+| ristretto255 | s2n-bignum ✓ + rind, or on Zen 3 curve25519-dalek ⚡ + rind |  |  |  |  |
 | P-256 ECDH, ECDSA | verified-garbage ✓ + s2n-bignum ✓ + aws-lc + Graviola ⚡ | s2n-bignum ✓ + aws-lc + Graviola ⚡ |  |  |  |
 | P-384 ECDH, ECDSA | s2n-bignum ✓ + rind ⚡ + Graviola ⚡ + verified-garbage ✓ |  |  |  |  |
 | P-521 ECDH, ECDSA | s2n-bignum ✓ + rind ⚡ |  |  |  |  |
