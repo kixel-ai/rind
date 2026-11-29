@@ -1,4 +1,4 @@
-# [S] `desktop`'s rows show its E-cores beside its P-cores
+# [S] Benchmark rows on desktop show its E-cores beside its P-cores
 
 ## Goal
 
