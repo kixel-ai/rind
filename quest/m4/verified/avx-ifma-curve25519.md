@@ -2,7 +2,7 @@
 
 ## Goal
 
-On x86_64 CPUs that have IFMA only as AVX-IFMA (Arrow Lake and its kin), where X25519 and Ed25519 verification run pyca/verified-garbage's IFMA routines re-encoded for VEX by `admin/avx-ifma/convert.py`, those two operations earn the `benchmarks/verified.toml` ✓ again, so `desktop`'s BENCHMARKS.md column gets back the `x25519-ecdh` and `ed25519-verify` ✓ it loses when the tier lands.
+On x86_64 CPUs that have IFMA only as AVX-IFMA (Arrow Lake and its kin), where X25519 and Ed25519 verification run pyca/verified-garbage's IFMA routines re-encoded for VEX by `admin/avx-ifma/convert.py`, those operations earn the `benchmarks/verified.toml` ✓ again, so `desktop`'s BENCHMARKS.md column gets back the `x25519-ecdh` ✓ it loses when the tier lands, and the `ed25519-verify` ✓ if verification took the tier too. If the tier dispatches X25519 only, this quest proves X25519 only, and the verification routines' proof goes with them.
 
 ## Plan
 
