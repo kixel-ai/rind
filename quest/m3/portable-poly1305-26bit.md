@@ -27,12 +27,12 @@ Decided 2026-11-29 (maintainer, /quest-run): rind runs Poly1305 that carries no 
 
 Nothing proves #191's arithmetic yet. AGENTS.md says to take a verified source (HACL*) only where it measures as fast at every size, and to run the fastest otherwise and plan its proof; HACL* is slower at every size measured here, so this is that case. The argument now is the bounds in `poly1305_32.rs` (limb sums under 2^27 + 2^6, product sums under 2^58, carries under 2^32), RFC 8439 and aws-lc's vectors, every carry out of the final reduction, and agreement with HACL* and the 64-bit implementation over random keys, lengths, and splits.
 
-[kixel-ai/rind#794](https://github.com/kixel-ai/rind/pull/794) is an open draft that drops libcrux from the `rind` crate and adds a five-limb 26-bit Poly1305 (`generic::poly1305_32`) for 32-bit portable and armv7 without NEON: it describes the same radix, and I have not diffed the two. Decided 2026-11-29 (maintainer, /quest-run): this lands first and #794 rebases onto it: ✅ B (rejected: A land #794 first and narrow this quest, C fold this into #794). The same pattern is [the portable SHA-2 quest](/quest/m2/speed/portable-sha2.md), which names #794 too.
+Decided 2026-11-29 (maintainer, /quest-run): this lands before [kixel-ai/rind#794](https://github.com/kixel-ai/rind/pull/794), a draft that dropped libcrux from the `rind` crate and carried a five-limb 26-bit Poly1305 of the same radix: ✅ B (rejected: A land #794 first and narrow this quest, C fold this into #794). The maintainer then closed #794 the same day: rind keeps libcrux on the portable and armv7 paths, and this quest's Poly1305 replaces HACL*'s only where it measures faster, so nothing rebases onto it.
 
 Contributor's decision rule, kept as proposed, measured on a 32-bit board for each target class the code claims, at `main` and at #191 merged with `main`, interleaved, 5 rounds with the clock counted, ChaCha20-Poly1305 at 32 B, 1200 B, and 16 KB:
 
 - Take it for a target class if ChaCha20-Poly1305 seal is at least 5% faster than HACL* at every one of those sizes, the known-answer checks pass, and `admin/ct-vartime` passes its rows for that class. #191's ESP32-S3 ratios are 0.54 to 0.73.
-- Do not claim a class nobody timed. #191 measured the ESP32-S3 and the nRF52840 only; Cortex-M0, M3, ARMv4T, ARMv5TE, and RV32I rest on codegen and the `ct-vartime` scans, not on a board, so take their `rind_mul16` paths only when a board is timed, unless the maintainer accepts them for constant time alone (see Waiting).
+- Do not claim a class nobody timed. #191 measured the ESP32-S3 and the nRF52840 only; Cortex-M0, M3, ARMv4T, ARMv5TE, and RV32I rest on codegen and the `ct-vartime` scans, not on a board, so take their `rind_mul16` paths only when a board is timed (decided 2026-11-29 by the maintainer's agent while the maintainer was away, rejected: accept them for constant time alone, which would leave HACL*'s speed on them unmeasured, against AGENTS.md's rule to measure speed claims).
 - Keep HACL*'s for a class that falls under 5%.
 
 If taken, #191's changes land as it carries them, except that the new Poly1305 is selected per target class: the code is ported whole, but each class keeps HACL*'s until it passes its own gate above, so a class nobody timed, such as ARMv5TE or i686, does not switch because the ESP32-S3 did.
@@ -44,16 +44,12 @@ If taken, #191's changes land as it carries them, except that the new Poly1305 i
 - Gates at #191's head `f0dd735a`: `CI_STRICT=1 quest gate sh/dispatch.sh ci` every module passed, `cross` (728 s) and `vartime` (221 s) included; 7 tests in `poly1305_32` and 12 on the portable backend passed; fmt, clippy on the host and `--cfg rind_portable`, `admin/mutants --pins`, `admin/scan-license`, and `quest check` pass.
 - Proof, for the ✓ that the portable ChaCha20-Poly1305 loses: a Lean proof of `poly1305_32` against RFC 8439, by Aeneas as [the portable ChaCha20-Poly1305 proof quest](/quest/m5/verified/chacha20-poly1305-portable.md) plans for the other scalar Poly1305, with HACL* the differential reference, and the badge waits on the whole seal and open paths being proven end to end, as that quest requires. That quest now plans this one's proof beside Graviola's 64-bit one.
 
-Not run for #191: the esp toolchain `xtensa-esp32s3-espidf` check at the final head, and any board run after the restack. `libcrux-sha2`'s `expose-hacl` feature still builds `libcrux-hacl-rs` on portable targets, so the libcrux dependency does not leave until #794 or a follow-up gates it.
+Not run for #191: the esp toolchain `xtensa-esp32s3-espidf` check at the final head, and any board run after the restack. `libcrux-poly1305` and `libcrux-hacl-rs` stay dependencies: HACL*'s Poly1305 keeps running on 64-bit portable targets, armv7 without NEON, and each class that has not passed its gate.
 
 ## Waiting
 
-- Maintainer: whether a target class nobody has timed on a board may take the `rind_mul16` paths, which then rest on codegen and the `ct-vartime` scans alone.
-  - Only once a board times it (Recommended) - AGENTS.md says to measure speed claims
-  - Accept them for constant time alone - HACL*'s speed on them stays unmeasured
 - steelhead99x: rerun the ESP32-S3 and nRF52840 rows on the head that lands, since the table above is of the pre-restack tree, and publish the harness and raw logs (the earlier numbers are in [steelhead99x/rind-results](https://github.com/steelhead99x/rind-results) under `results/esp32s3/diag/poly1305-32`). Options: (A) rerun both boards, interleaved with 5 rounds, and post the tables in the quest's PR; (B) give the maintainer SSH access to the boards; (C) take the earlier numbers. Recommendation: A, since the rule needs numbers at the head that lands. Check: the PR body holds the tables.
 
 ## Related
 
-- [The portable backend's SHA-256 and SHA-512 run the fastest permissive source](/quest/m2/speed/portable-sha2.md) - the same cores, and #794 touches both
 - [ChaCha20-Poly1305 is proven on x86_64 without SSE4.1](/quest/m5/verified/chacha20-poly1305-portable.md) - the proof of the other scalar Poly1305, which this one's proof joins
