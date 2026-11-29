@@ -130,6 +130,12 @@ macro_rules! pss_tests {
                     assert!(ours.verify(&msg, &bad).is_err(), "byte {at}");
                 }
             }
+            // A salt longer than the 2048-bit modulus has room for (its 256
+            // bytes, less the hash and two): the key is made, as `rsa`'s is,
+            // and refuses to sign.
+            let hash_len = <$theirs as sha2::Digest>::output_size();
+            let long = rind::SigningKey::<rind_digest::sha2::$ours>::try_new_with_salt_len(key, 256 - hash_len - 1).unwrap();
+            assert!(long.try_sign(b"long salt").is_err());
         }
     )*};
 }
@@ -179,13 +185,9 @@ fn pss_explicit_salt_lengths() {
         assert!(default.verify(msg, &ours_sig).is_err(), "{salt_len}");
         assert!(default.verify(msg, &theirs_sig).is_err(), "{salt_len}");
     }
-    // Longer than a 2048-bit modulus has room for (256 - 48 - 2 bytes): the
-    // key is made, as `rsa`'s is, and refuses to sign.
-    let long = rind::SigningKey::<Ours>::try_new_with_salt_len(key.clone(), 207).unwrap();
-    assert!(long.try_sign(msg).is_err());
-    assert!(
-        rind::SigningKey::<Ours>::try_new_with_salt_len(key, usize::from(u16::MAX) + 1).is_err()
-    );
+    let too_long = usize::from(u16::MAX) + 1;
+    assert!(rind::VerifyingKey::<Ours>::try_new_with_salt_len(public, too_long).is_err());
+    assert!(rind::SigningKey::<Ours>::try_new_with_salt_len(key, too_long).is_err());
 }
 
 // One generic function per trait, instantiated with rind's type.
@@ -242,6 +244,10 @@ fn a_public_key_rind_refuses_is_an_error() {
         );
         assert!(
             pss::VerifyingKey::<Hash>::try_new_with_auto_salt_len(key.clone()).is_err(),
+            "{bits}"
+        );
+        assert!(
+            pss::VerifyingKey::<Hash>::try_new_with_salt_len(key.clone(), 0).is_err(),
             "{bits}"
         );
         assert!(pss::VerifyingKey::<Hash>::try_from(key).is_err(), "{bits}");
