@@ -35,5 +35,6 @@ dimpl = { version = "0.9", default-features = false, features = ["aws-lc-rs", "_
 # RustCrypto's ECDH, the differential reference that shares no code with rind.
 p256 = { version = "0.14", default-features = false, features = ["alloc", "ecdh", "pkcs8"] }
 p384 = { version = "0.14", default-features = false, features = ["alloc", "ecdh", "pkcs8"] }
+serde_json = "1"
 pem = { version = "4", default-features = false, features = ["std"] }
 rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }

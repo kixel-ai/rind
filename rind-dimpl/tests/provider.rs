@@ -668,3 +668,233 @@ fn ecdsa_key_encodings_load_as_aws_lc() {
         }
     }
 }
+
+/// Every public key in Wycheproof's ECDH and X25519 suites, raw or in a
+/// `SubjectPublicKeyInfo`, gets the same verdict from rind-dimpl as from
+/// dimpl's aws-lc-rs provider. Each side agrees with a fresh key of its own,
+/// so only whether it takes the key compares.
+#[test]
+fn wycheproof_public_keys_match_aws_lc() {
+    let aws = aws_lc_rs::default_provider();
+    let rind = rind();
+    let dir = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../thirdparty/vectors/wycheproof/testvectors_v1/"
+    );
+    for (file, group) in [
+        ("ecdh_secp256r1_test.json", NamedGroup::Secp256r1),
+        ("ecdh_secp384r1_test.json", NamedGroup::Secp384r1),
+        ("ecdh_secp256r1_ecpoint_test.json", NamedGroup::Secp256r1),
+        ("ecdh_secp384r1_ecpoint_test.json", NamedGroup::Secp384r1),
+        ("x25519_test.json", NamedGroup::X25519),
+        ("x25519_asn_test.json", NamedGroup::X25519),
+    ] {
+        let json = std::fs::read_to_string(format!("{dir}{file}")).unwrap();
+        let json: serde_json::Value = serde_json::from_str(&json).unwrap();
+        for test in json["testGroups"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|group| group["tests"].as_array().unwrap())
+        {
+            let public = test["public"].as_str().unwrap();
+            let public: Vec<u8> = (0..public.len())
+                .step_by(2)
+                .map(|i| u8::from_str_radix(&public[i..i + 2], 16).unwrap())
+                .collect();
+            assert_eq!(
+                accepts(&rind, group, &public),
+                accepts(&aws, group, &public),
+                "{file} tcId {}",
+                test["tcId"]
+            );
+        }
+    }
+}
+
+/// A DER element: `tag`, then `body`'s length and `body`.
+fn tlv(tag: u8, body: &[u8]) -> Vec<u8> {
+    let len = match body.len() {
+        len @ 0..=0x7f => vec![len as u8],
+        len @ 0x80..=0xff => vec![0x81, len as u8],
+        len => [&[0x82][..], &u16::try_from(len).unwrap().to_be_bytes()].concat(),
+    };
+    [&[tag][..], &len, body].concat()
+}
+
+fn unhex(hex: &str) -> Vec<u8> {
+    (0..hex.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
+        .collect()
+}
+
+/// A `SpecifiedECDomain` (RFC 3279 section 2.3.5), field by field.
+#[derive(Clone)]
+struct Explicit {
+    version: Vec<u8>,
+    field_type: Vec<u8>,
+    prime: Vec<u8>,
+    a: Vec<u8>,
+    b: Vec<u8>,
+    seed: Option<Vec<u8>>,
+    base: Vec<u8>,
+    order: Vec<u8>,
+    cofactor: Option<Vec<u8>>,
+    after: Vec<u8>,
+}
+
+impl Explicit {
+    /// A curve's SEC 2 parameters, in hex, as OpenSSL writes them.
+    fn new([p, a, b, gx, gy, n]: [&str; 6]) -> Self {
+        Self {
+            version: vec![1],
+            field_type: unhex("2a8648ce3d0101"),
+            prime: [vec![0], unhex(p)].concat(),
+            a: unhex(a),
+            b: unhex(b),
+            seed: None,
+            base: [vec![4], unhex(gx), unhex(gy)].concat(),
+            order: [vec![0], unhex(n)].concat(),
+            cofactor: None,
+            after: vec![],
+        }
+    }
+
+    /// A `SubjectPublicKeyInfo` for `point` with these parameters.
+    fn spki(&self, point: &[u8]) -> Vec<u8> {
+        let mut curve = [tlv(0x04, &self.a), tlv(0x04, &self.b)].concat();
+        curve.extend(self.seed.iter().flat_map(|seed| tlv(0x03, seed)));
+        let mut domain = [
+            tlv(0x02, &self.version),
+            tlv(
+                0x30,
+                &[tlv(0x06, &self.field_type), tlv(0x02, &self.prime)].concat(),
+            ),
+            tlv(0x30, &curve),
+            tlv(0x04, &self.base),
+            tlv(0x02, &self.order),
+        ]
+        .concat();
+        domain.extend(
+            self.cofactor
+                .iter()
+                .flat_map(|cofactor| tlv(0x02, cofactor)),
+        );
+        domain.extend_from_slice(&self.after);
+        let algorithm = [tlv(0x06, &unhex("2a8648ce3d0201")), tlv(0x30, &domain)].concat();
+        let key = tlv(0x03, &[&[0][..], point].concat());
+        tlv(0x30, &[tlv(0x30, &algorithm), key].concat())
+    }
+}
+
+/// A NIST share in a `SubjectPublicKeyInfo` whose curve is written out as
+/// domain parameters, which aws-lc takes when they are exactly the named
+/// curve's: rind-dimpl agrees on aws-lc-rs's secret with it, and gives each
+/// variant around it the verdict dimpl's aws-lc-rs provider gives.
+#[test]
+fn explicit_parameters_match_aws_lc() {
+    use ::aws_lc_rs::agreement::{self, PrivateKey, UnparsedPublicKey};
+
+    let p256 = Explicit::new([
+        "ffffffff00000001000000000000000000000000ffffffffffffffffffffffff",
+        "ffffffff00000001000000000000000000000000fffffffffffffffffffffffc",
+        "5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27d2604b",
+        "6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296",
+        "4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5",
+        "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551",
+    ]);
+    let p384 = Explicit::new([
+        "fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffeffffffff0000000000000000ffffffff",
+        "fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffeffffffff0000000000000000fffffffc",
+        "b3312fa7e23ee7e4988e056be3f82d19181d9c6efe8141120314088f5013875ac656398d8a2ed19d2a85c8edd3ec2aef",
+        "aa87ca22be8b05378eb1c71ef320ad746e1d3b628ba79b9859f741e082542a385502f25dbf55296c3a545e3872760ab7",
+        "3617de4a96262c6f5d9e98bf9292dc29f8f41dbd289a147ce9da3113b5f0b8c00a60b1ce1d7e819d7a431d7c90ea0e5f",
+        "ffffffffffffffffffffffffffffffffffffffffffffffffc7634d81f4372ddf581a0db248b0a77aecec196accc52973",
+    ]);
+    let aws = aws_lc_rs::default_provider();
+    let rind = rind();
+    let curves = [
+        (NamedGroup::Secp256r1, &agreement::ECDH_P256, &p256, &p384),
+        (NamedGroup::Secp384r1, &agreement::ECDH_P384, &p384, &p256),
+    ];
+    for (group, algorithm, ours, other) in curves {
+        let private = PrivateKey::generate(algorithm).unwrap();
+        let point = private.compute_public_key().unwrap().as_ref().to_vec();
+
+        let spki = ours.spki(&point);
+        let (public, secret) = agree(group, &spki).expect("rind-dimpl takes the share");
+        let theirs = agreement::agree(
+            &private,
+            UnparsedPublicKey::new(algorithm, &public),
+            (),
+            |secret| Ok(secret.to_vec()),
+        );
+        assert_eq!(Ok(secret), theirs, "{group:?}");
+
+        let edit = |change: &dyn Fn(&mut Explicit)| {
+            let mut explicit = ours.clone();
+            change(&mut explicit);
+            explicit
+        };
+        let field = (point.len() - 1) / 2;
+        let variants = [
+            (ours.clone(), true),
+            (edit(&|e| e.seed = Some(vec![0, 0xc4, 0x9d])), true),
+            (edit(&|e| e.cofactor = Some(vec![1])), true),
+            (edit(&|e| e.a.insert(0, 0)), true),
+            (edit(&|e| e.b = [&[0, 0][..], &e.b].concat()), true),
+            (
+                edit(&|e| {
+                    let (x, y) = e.base[1..].split_at(field);
+                    e.base = [&[4, 0][..], x, &[0], y].concat();
+                }),
+                true,
+            ),
+            (edit(&|e| e.base.insert(1, 0)), false),
+            (
+                edit(&|e| e.base[0] = 2 | (point[point.len() - 1] & 1)),
+                false,
+            ),
+            (edit(&|e| e.base.truncate(field + 1)), false),
+            (edit(&|e| e.cofactor = Some(vec![2])), false),
+            (edit(&|e| e.cofactor = Some(vec![0, 1])), false),
+            (edit(&|e| e.seed = Some(vec![])), true),
+            (edit(&|e| e.after = tlv(0x05, &[])), false),
+            (edit(&|e| e.version = vec![2]), false),
+            (edit(&|e| e.version = vec![0, 1]), false),
+            (edit(&|e| e.field_type = unhex("2a8648ce3d0102")), false),
+            (
+                edit(&|e| {
+                    e.prime.remove(0);
+                }),
+                false,
+            ),
+            (edit(&|e| e.prime.insert(0, 0)), false),
+            (
+                edit(&|e| {
+                    e.order.remove(0);
+                }),
+                false,
+            ),
+            (edit(&|e| e.order.insert(0, 0)), false),
+            (edit(&|e| *e.b.last_mut().unwrap() ^= 1), false),
+            (edit(&|e| *e.base.last_mut().unwrap() ^= 1), false),
+            (edit(&|e| e.a = vec![]), false),
+            ((*other).clone(), false),
+        ];
+        for (explicit, accepted) in variants {
+            let spki = explicit.spki(&point);
+            assert_eq!(
+                accepts(&aws, group, &spki),
+                accepted,
+                "{group:?} {spki:02x?}"
+            );
+            assert_eq!(
+                accepts(&rind, group, &spki),
+                accepted,
+                "{group:?} {spki:02x?}"
+            );
+        }
+    }
+}

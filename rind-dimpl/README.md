@@ -35,7 +35,6 @@ It negotiates DTLS 1.2 ECDHE-ECDSA and DTLS 1.3 with AES-128-GCM, AES-256-GCM, a
 ## Behaves differently
 
 - On a CPU where rind runs AES without CPU instructions, it puts ChaCha20-Poly1305 first, for speed.
-- A peer's key share wrapped in a `SubjectPublicKeyInfo` must name its curve; dimpl's aws-lc-rs provider also takes one whose curve is given by explicit parameters matching a curve aws-lc knows.
 - A PEM key whose preamble starts with `0` is refused: that byte is the tag every DER key starts with, and a DER key's later bytes are secret, so rind never searches them for PEM.
 
 ## WebAssembly

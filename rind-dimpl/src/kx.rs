@@ -4,14 +4,14 @@ use dimpl::crypto::{ActiveKeyExchange, Buf, NamedGroup, SupportedKxGroup};
 use dimpl::{CryptoError, CryptoOperation};
 use rind::agreement::{self, PrivateKey, PublicKey};
 
+use crate::spki::{self, Spki};
+
 #[derive(Debug)]
 struct Group {
     name: NamedGroup,
     algorithm: &'static agreement::Algorithm,
-    /// The DER `AlgorithmIdentifier` a share wrapped in a
-    /// `SubjectPublicKeyInfo` must name: X25519, or `id-ecPublicKey` with the
-    /// curve's name.
-    spki_algorithm: &'static [u8],
+    /// How a share wrapped in a `SubjectPublicKeyInfo` names the group.
+    spki: Spki,
 }
 
 /// Key exchange groups, in order of preference.
@@ -19,23 +19,17 @@ pub(crate) static ALL: &[&dyn SupportedKxGroup] = &[
     &Group {
         name: NamedGroup::X25519,
         algorithm: &agreement::X25519,
-        spki_algorithm: &[0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x6e],
+        spki: Spki::X25519,
     },
     &Group {
         name: NamedGroup::Secp256r1,
         algorithm: &agreement::ECDH_P256,
-        spki_algorithm: &[
-            0x30, 0x13, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01, 0x06, 0x08, 0x2a,
-            0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07,
-        ],
+        spki: Spki::Curve(&spki::P256),
     },
     &Group {
         name: NamedGroup::Secp384r1,
         algorithm: &agreement::ECDH_P384,
-        spki_algorithm: &[
-            0x30, 0x10, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01, 0x06, 0x05, 0x2b,
-            0x81, 0x04, 0x00, 0x22,
-        ],
+        spki: Spki::Curve(&spki::P384),
     },
 ];
 
@@ -53,7 +47,7 @@ impl SupportedKxGroup for Group {
             group: self.name,
             key,
             pub_key,
-            spki_algorithm: self.spki_algorithm,
+            spki: self.spki,
         }))
     }
 }
@@ -62,7 +56,7 @@ struct Exchange {
     group: NamedGroup,
     key: PrivateKey,
     pub_key: Buf,
-    spki_algorithm: &'static [u8],
+    spki: Spki,
 }
 
 impl fmt::Debug for Exchange {
@@ -80,9 +74,8 @@ impl Exchange {
     /// `share` as [`PrivateKey::agree`] takes it, read as dimpl's aws-lc-rs
     /// provider reads it.
     ///
-    /// A `SubjectPublicKeyInfo` naming the group gives its key, with any bytes
-    /// after it ignored; X25519 reads the share raw unless that key is 32
-    /// bytes. A NIST point may then be compressed, or hybrid (prefix `0x06`
+    /// A `SubjectPublicKeyInfo` naming the group gives its key; X25519 reads
+    /// the share raw unless that key is 32 bytes. A NIST point may then be compressed, or hybrid (prefix `0x06`
     /// or `0x07`) if the prefix's low bit is `y`'s, and is rewritten
     /// uncompressed.
     fn peer<'a>(
@@ -91,7 +84,7 @@ impl Exchange {
         point: &'a mut [u8; MAX_POINT],
     ) -> Result<&'a [u8], rind::Error> {
         let nist = self.group != NamedGroup::X25519;
-        let key = match spki_key(self.spki_algorithm, share) {
+        let key = match self.spki.key(share) {
             Some(key) if nist || key.len() == 32 => key,
             _ => share,
         };
@@ -118,22 +111,6 @@ impl Exchange {
             _ => Ok(key),
         }
     }
-}
-
-/// The key in `share`'s DER `SubjectPublicKeyInfo` if it names `algorithm`,
-/// ignoring any bytes after it, as aws-lc's `EVP_parse_public_key` does.
-///
-/// Every length is read as one byte: DER writes a length under 128 that way,
-/// and a valid key of these groups needs none longer.
-fn spki_key<'a>(algorithm: &[u8], share: &'a [u8]) -> Option<&'a [u8]> {
-    let [0x30, len, rest @ ..] = share else {
-        return None;
-    };
-    let [0x03, bits, 0x00, key @ ..] = rest.get(..usize::from(*len))?.strip_prefix(algorithm)?
-    else {
-        return None;
-    };
-    (usize::from(*bits) == key.len() + 1).then_some(key)
 }
 
 impl ActiveKeyExchange for Exchange {
