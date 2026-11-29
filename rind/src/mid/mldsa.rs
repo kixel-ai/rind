@@ -812,10 +812,10 @@ fn sign_internal<P: Params>(
         low::mldsa_ntt(&mut c.0);
 
         // z = y + c * s1, checked first, as FIPS 204 and mldsa-native order
-        // it: once z is accepted, w0 - c * s2 = A * z - c * t is a function of
-        // public data, so the later checks may reveal their results, but no
-        // proof covers revealing them for an attempt whose z is rejected
-        // (Kiltz, Lyubashevsky, and Schaffner 2017, Lemma 4.3).
+        // it: the zero-knowledge argument (Kiltz, Lyubashevsky, and Schaffner
+        // 2017, Lemma 4.3) lets the later checks reveal their results once z
+        // is accepted, but no proof covers revealing them for an attempt
+        // whose z is rejected.
         let z_packed = &mut signature.as_mut()[P::CTILDE_LEN..P::CTILDE_LEN + l * P::Z_PACKED];
         for (i, (s1, y)) in s1.iter().zip(y.iter()).enumerate() {
             let packed = &mut z_packed[i * P::Z_PACKED..(i + 1) * P::Z_PACKED];
