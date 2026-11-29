@@ -2,7 +2,7 @@
 
 ## Goal
 
-RSA-2048 and RSA-4096 PKCS#1 v1.5 and PSS verification and signing (plus OAEP) earn `benchmarks/verified.toml`'s strict `✓` on aarch64 Linux (and macOS once `/quest/m4/verified/apple-bytes.md` checks Apple's object bytes).
+RSA-2048 and RSA-4096 PKCS#1 v1.5 and PSS verification and signing (plus OAEP) earn `benchmarks/verified.toml`'s strict `✓` on aarch64 Linux, and on macOS where `admin/apple-bytes` passes for the routines the rows name (on 2026-11-29 it found aarch64's `bn_mul_mont` matching only in its layout, as its inner 32-byte alignment pads by where Mach-O puts its entry, so such a row takes `os = "linux"`).
 
 ## Plan
 
@@ -18,5 +18,4 @@ RSA-2048 and RSA-4096 PKCS#1 v1.5 and PSS verification and signing (plus OAEP) e
 
 ## Related
 
-- [macOS builds earn the ✓ where their object bytes are checked](/quest/m4/verified/apple-bytes.md) - extends aarch64 RSA `✓` from Linux to Apple Silicon macOS
 - [Constant-time RSA private-key loading and one-shot IFMA verify glue](/quest/m2/speed/rsa-key-load-and-verify-glue.md) - optimizes the RSA key-load code proven by `RsaPrivKey.lean`

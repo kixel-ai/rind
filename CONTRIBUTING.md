@@ -38,7 +38,9 @@ crates and their dependents in one pass with clippy as the compiler wrapper,
 runs them, and runs the repository lints that take a second.
 A change to rind's private code under `rind/src/low/` skips its dependents, and
 one to `rind/src/{low,mid,high}/` runs only rind's tests for the primitive
-families it touches, by the map in `admin/test-scope.toml`; a test added to
+families it touches, by the map in `admin/test-scope.toml`, and skips the
+dependents too unless it changes a public signature or a file other than Rust
+source; a test added to
 `rind/tests/`, or a primitive's new file, needs its entry there, which `just
 check` checks. `just ci` runs the pre-PR gate over the same diff, adding
 the Rust targets' other builds and the docs, the site, the semver marks, and
@@ -141,6 +143,7 @@ Release-plz regenerates the notes from commit titles on every run, so a correcti
 Delete an entry once its release ships.
 It creates a GitHub Release for each tag it pushes, with its changelog entry as the body, and only rind's marked latest.
 If creating one fails, the release job stops there and alerts, leaving later crates and pyrind's PyPI upload undone. Rerun the failed `Release` run, which finishes them but skips the tag already pushed, then create that tag's Release by hand with `gh release create <tag> --verify-tag --latest=false --title <tag> --notes-file <its CHANGELOG.md entry>`, passing `--latest` for rind's.
+A `rind-openssl-v*` tag without its Release fails only the run's `Find an unattached rind-openssl release` job; once the Release exists, rerun that run's failed jobs, which attach its prebuilt libraries (`sh/openssl-unreleased.sh`).
 A rerun uses the workflow and scripts as of the release's commit, so when one of them caused the failure, land the fix, then run `gh workflow run release.yml --ref main -f before=<the release commit's parent>`. That run uploads whatever pyrind and pyrind-cryptography release PyPI lacks (`sh/pypi-unpublished.sh`), and publishes and attests any crate the release left undone. A push to `main` touching `release.yml` starts a run too, but one covering only its own commits, so it attests no crate the release published.
 
 A release PR merges only after `just release-check` passes at its head, so nothing publishes that the full suite has not passed.
@@ -153,6 +156,7 @@ Before a release PR's commit publishes, `release.yml`'s Proofs job waits for a `
 
 Each published `rind-<consumer>` adapter's version begins with the breaking part of the upstream version it adapts (major.minor below 1.0, major from 1.0 on), so rind-rustls 0.23.x adapts rustls 0.23; the rest of the version is the adapter's own.
 `sh/adapter-versions.sh`, in `just ci`, fails when the two drift.
+rind-openssl, unpublished, declares OpenSSL 3 as its upstream, so the same check keeps its major at 3, the provider ABI its libraries load into: when a release PR proposes 4.0.0, set its next 3.x version by hand on `main`, which release-plz then releases as is.
 An adapter's API is its upstream's, so it changes only with upstream's; the PR that moves an adapter to upstream's next breaking release sets the adapter's version to match.
 release-plz cannot cap a bump: a breaking change it finds in an adapter, by cargo-semver-checks or a `!` commit, makes its release PR propose the next breaking version, which that check then fails.
 A change that restores upstream's API fixes a bug: set its patch version by hand, and the maintainer yanks the divergent releases if needed. Hold or revert any other breaking change.

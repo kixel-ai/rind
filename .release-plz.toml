@@ -20,6 +20,13 @@ git_release_latest = true
 name = "rind-python"
 git_only = true
 
+# rind-openssl, whose libraries .github/workflows/release.yml attaches to the
+# release this creates. It never goes to crates.io, so its versions come from
+# tags.
+[[package]]
+name = "rind-openssl"
+git_only = true
+
 # rind-digest, rind-aead, and rind-signature, new crates: a trusted-publishing
 # release cannot create a crate, so the maintainer publishes each one's first
 # version by hand, and its entry comes out then.
