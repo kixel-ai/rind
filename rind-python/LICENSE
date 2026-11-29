@@ -261,9 +261,11 @@ curve25519-dalek <https://github.com/dalek-cryptography/curve25519-dalek>
   What: rind/src/low/x86_64/edwards25519_msm_avx2.rs, a port of
   curve25519-dalek 5.0.0's AVX2 backend (its field arithmetic, point
   formulas, and table of the base point's odd multiples), for Ed25519
-  verification on x86_64 CPUs with AVX2 but without ADX. Builds for
-  armv7 and the portable backend also link curve25519-dalek 5.1 itself,
-  whose license adds the Beneficial AI Foundation's line below.
+  verification on x86_64 CPUs with AVX2 but without ADX, and its
+  constant-time variable-base multiplication for ristretto255 and
+  edwards25519 there and on Zen 3. Builds for armv7 and the portable
+  backend also link curve25519-dalek 5.1 itself, whose license adds the
+  Beneficial AI Foundation's line below.
   Copyright (c) 2016-2021 isis agora lovecruft. All rights reserved.
   Copyright (c) 2016-2021 Henry de Valence. All rights reserved.
   Copyright (c) 2025-2026 The Beneficial AI Foundation. All rights reserved.
@@ -344,6 +346,16 @@ SPHINCS+ <https://github.com/sphincs/sphincsplus>
   rind/src/low/x86_64/sha256x8.rs, a port of its sha2-avx2 sha256avx.c.
   License: public domain, or at your option CC0-1.0, 0BSD, or MIT-0. The
   ports are under rind's own license.
+
+XKCP <https://github.com/XKCP/XKCP>
+
+  What: rind/src/low/x86_64/sha3_keccak4x_avx2.rs, a port of the Keccak
+  team's four-way Keccak-f[1600] for AVX2,
+  KeccakP1600times4_PermuteAll_24rounds in KeccakP-1600-times4-SIMD256.c, to
+  Rust intrinsics, again with AVX-512 VL rotations.
+  Copyright (c) The Keccak team (Guido Bertoni, Joan Daemen, Michael
+  Peeters, Gilles Van Assche, and Ronny Van Keer).
+  License: CC0-1.0. The port is under rind's own license.
 
 --
 

@@ -264,7 +264,8 @@ Intel guarantees the timing of the instructions it lists as data-independent
   vector integer multiplies, such as `vpmuludq` and `vpmullw`, may take a cycle
   longer for some values ([Intel MCDT]), and SGX enclaves are no exception.
   rind loads `0x1FBF` around its x86_64 ML-KEM, ML-DSA, RSA exponentiation
-  with AVX2 or AVX-512, and Ed25519 verification with AVX2 but without ADX,
+  with AVX2 or AVX-512, Ed25519 verification with AVX2 but without ADX, and
+  edwards25519's constant-time multiplication with AVX2 but without ADX,
   and around every call on 32-bit `x86`, whose compiled arithmetic may use
   them anywhere, then
   restores the caller's MXCSR. On the x86_64 backend, `admin/ct-vartime`
