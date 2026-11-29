@@ -431,7 +431,7 @@ fn aes128_expand(key: &[u8; 16], out: &mut [__m128i; 11]) {
     clippy::arithmetic_side_effects,
     clippy::indexing_slicing,
     clippy::unwrap_used,
-    reason = "i < 7 = RCON.len() - 3, so 2 * i + 3 < 15 = rk.len(), and key's halves are 16 bytes"
+    reason = "i < 7 <= RCON.len(), so 2 * i + 2 <= 14, and 2 * i + 3 is written only for i <= 5, so at most 13, both below 15 = rk.len(); key's halves are 16 bytes"
 )]
 #[target_feature(enable = "aes,ssse3")]
 fn aes256_expand(key: &[u8; 32], out: &mut [__m128i; 15]) {
@@ -464,7 +464,7 @@ fn aes256_expand(key: &[u8; 32], out: &mut [__m128i; 15]) {
     clippy::arithmetic_side_effects,
     clippy::indexing_slicing,
     clippy::unwrap_used,
-    reason = "1 <= step <= 8, so step - 1 < RCON.len() and 3 * step / 2 + 1 < 13 = out.len(); key splits into 16 and 8 bytes"
+    reason = "1 <= step <= 8, so step - 1 < RCON.len(); an odd step writes 3 * (step - 1) / 2 + 1 and + 2, at most 11, and an even one 3 * step / 2, at most 12, below 13 = out.len(); key splits into 16 and 8 bytes"
 )]
 #[target_feature(enable = "aes,ssse3")]
 fn aes192_expand(key: &[u8; 24]) -> [__m128i; 13] {
