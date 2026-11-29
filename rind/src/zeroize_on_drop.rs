@@ -75,6 +75,7 @@ wipes!(
     crate::vrf::Seed,
 );
 
+impl ZeroizeOnDrop for crate::kem::Message {}
 impl ZeroizeOnDrop for crate::kem::Seed {}
 impl<A: crate::kem::Algorithm> ZeroizeOnDrop for crate::kem::DecapsulationKey<A> {}
 impl<A: crate::kem::Algorithm> ZeroizeOnDrop for crate::kem::DecapsulationKeyBytes<A> {}
