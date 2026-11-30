@@ -5,13 +5,12 @@
 //! ChaCha20. Where the CPU has SVE2, pyca/verified-garbage's SVE2 routine
 //! from 128 bytes; otherwise its NEON routine from three blocks to four and
 //! from 448 bytes, both imported by `admin/import-vg`. Elsewhere, rind's
-//! NEON code, four blocks at a time, then HACL*'s rounds in general-purpose
-//! registers, `low::generic::chacha20::cipher`, one block at a time, which
-//! took 0.97 to 1.01 of the time of cifra's one-block code they replaced
-//! from 16 to 447 bytes on an Apple M5 Pro. VG's NEON routine takes what
-//! follows its wide loops one block at a time, XORing byte by byte, which
-//! lost to rind's code by up to 1.14x on Neoverse N2 between 257 and 447
-//! bytes, and both routines set up a 768-byte streaming state, which lost by
+//! NEON code, four blocks at a time, then cifra's one block at a time in
+//! general-purpose registers, which HACL*'s rounds lost to by 7% at 32 bytes
+//! on Neoverse N2. VG's NEON routine takes
+//! what follows its wide loops one block at a time, XORing byte by byte,
+//! which lost to rind's code by up to 1.14x on Neoverse N2 between 257 and
+//! 447 bytes, and both routines set up a 768-byte streaming state, which lost by
 //! up to 1.31x below 128 bytes.
 //!
 //! verified-garbage proves its routines correct and constant time in Lean,
@@ -35,7 +34,6 @@ use super::cpu::HaveSve2;
 use super::vg::vg_chacha20_apply_neon::vg_chacha20_apply_neon;
 use super::vg::vg_chacha20_apply_sve2::vg_chacha20_apply_sve2;
 use super::vg::vg_chacha20_init::vg_chacha20_init;
-use crate::low::generic::chacha20 as generic;
 
 pub(crate) struct ChaCha20 {
     /// As little-endian words, which on aarch64 are also the bytes VG reads.
@@ -98,13 +96,13 @@ const VG_SVE2_MIN_LEN: usize = 128;
 /// blocks to four, past which its one-block tail loses.
 const VG_NEON_MIN_LEN: usize = 448;
 
-/// rind's NEON code: four blocks at a time, then HACL*'s rounds one block
-/// at a time.
+/// rind's NEON code: four blocks at a time, then cifra's one block at a time
+/// in general-purpose registers.
 #[expect(
     clippy::unwrap_used,
     clippy::indexing_slicing,
     clippy::arithmetic_side_effects,
-    reason = "key is 8 words, so key[..4] and key[4..] are 4 each; the loop runs while 256 <= buffer.len() - done, so done + 256 <= buffer.len()"
+    reason = "key is 8 words, so key[..4] and key[4..] are 4 each; the first loop runs while 256 <= buffer.len() - done, so done + 256 <= buffer.len(); the second while done < buffer.len(), and n <= min(64, buffer.len() - done), so done + n <= buffer.len() and i < n = block.len() = stream.len()"
 )]
 fn cipher_neon(key: &[u32; 8], counter_nonce: &[u32; 4], buffer: &mut [u8]) {
     let (key0, key1) = (key[..4].try_into().unwrap(), key[4..].try_into().unwrap());
@@ -123,7 +121,22 @@ fn cipher_neon(key: &[u32; 8], counter_nonce: &[u32; 4], buffer: &mut [u8]) {
         counter_nonce[0] = counter_nonce[0].wrapping_add(4);
         done += 256;
     }
-    generic::cipher(key, &counter_nonce, &mut buffer[done..]);
+    while done < buffer.len() {
+        let mut stream = [0u8; 64];
+        core(key0, key1, &counter_nonce, &mut stream);
+        let n = if buffer.len() - done < 64 {
+            buffer.len() - done
+        } else {
+            64
+        };
+        let block = &mut buffer[done..done + n];
+        let stream = &stream[..n];
+        for i in 0..stream.len() {
+            block[i] ^= stream[i];
+        }
+        counter_nonce[0] = counter_nonce[0].wrapping_add(1);
+        done += n;
+    }
 }
 
 /// verified-garbage's streaming state, which only its routines read or
@@ -230,6 +243,76 @@ macro_rules! rotate_left {
     ($reg:expr, $rot:literal) => {
         vorrq_u32(vshlq_n_u32($reg, $rot), vshrq_n_u32($reg, 32 - $rot))
     };
+}
+
+// Process one ChaCha20 block and store the result in `out`.
+fn core(key0: &[u32; 4], key1: &[u32; 4], nonce: &[u32; 4], out: &mut [u8; 64]) {
+    let [mut z0, mut z1, mut z2, mut z3] = SIGMA;
+    let &[mut z4, mut z5, mut z6, mut z7] = key0;
+    let &[mut z8, mut z9, mut za, mut zb] = key1;
+    let &[mut zc, mut zd, mut ze, mut zf] = nonce;
+
+    let (x0, x1, x2, x3, x4, x5, x6, x7, x8, x9, xa, xb, xc, xd, xe, xf) = (
+        z0, z1, z2, z3, z4, z5, z6, z7, z8, z9, za, zb, zc, zd, ze, zf,
+    );
+
+    macro_rules! quarter {
+        ($a:ident, $b:ident, $c:ident, $d:ident) => {
+            $a = $a.wrapping_add($b);
+            $d = ($d ^ $a).rotate_left(16);
+            $c = $c.wrapping_add($d);
+            $b = ($b ^ $c).rotate_left(12);
+            $a = $a.wrapping_add($b);
+            $d = ($d ^ $a).rotate_left(8);
+            $c = $c.wrapping_add($d);
+            $b = ($b ^ $c).rotate_left(7);
+        };
+    }
+
+    for _ in 0..10usize {
+        quarter!(z0, z4, z8, zc);
+        quarter!(z1, z5, z9, zd);
+        quarter!(z2, z6, za, ze);
+        quarter!(z3, z7, zb, zf);
+        quarter!(z0, z5, za, zf);
+        quarter!(z1, z6, zb, zc);
+        quarter!(z2, z7, z8, zd);
+        quarter!(z3, z4, z9, ze);
+    }
+
+    let x0 = x0.wrapping_add(z0);
+    let x1 = x1.wrapping_add(z1);
+    let x2 = x2.wrapping_add(z2);
+    let x3 = x3.wrapping_add(z3);
+    let x4 = x4.wrapping_add(z4);
+    let x5 = x5.wrapping_add(z5);
+    let x6 = x6.wrapping_add(z6);
+    let x7 = x7.wrapping_add(z7);
+    let x8 = x8.wrapping_add(z8);
+    let x9 = x9.wrapping_add(z9);
+    let xa = xa.wrapping_add(za);
+    let xb = xb.wrapping_add(zb);
+    let xc = xc.wrapping_add(zc);
+    let xd = xd.wrapping_add(zd);
+    let xe = xe.wrapping_add(ze);
+    let xf = xf.wrapping_add(zf);
+
+    out[0..4].copy_from_slice(&x0.to_le_bytes());
+    out[4..8].copy_from_slice(&x1.to_le_bytes());
+    out[8..12].copy_from_slice(&x2.to_le_bytes());
+    out[12..16].copy_from_slice(&x3.to_le_bytes());
+    out[16..20].copy_from_slice(&x4.to_le_bytes());
+    out[20..24].copy_from_slice(&x5.to_le_bytes());
+    out[24..28].copy_from_slice(&x6.to_le_bytes());
+    out[28..32].copy_from_slice(&x7.to_le_bytes());
+    out[32..36].copy_from_slice(&x8.to_le_bytes());
+    out[36..40].copy_from_slice(&x9.to_le_bytes());
+    out[40..44].copy_from_slice(&xa.to_le_bytes());
+    out[44..48].copy_from_slice(&xb.to_le_bytes());
+    out[48..52].copy_from_slice(&xc.to_le_bytes());
+    out[52..56].copy_from_slice(&xd.to_le_bytes());
+    out[56..60].copy_from_slice(&xe.to_le_bytes());
+    out[60..64].copy_from_slice(&xf.to_le_bytes());
 }
 
 // Process four ChaCha20 blocks in an interleaved manner and exclusive-or
@@ -441,9 +524,8 @@ mod tests {
     use super::*;
     use crate::low::{ct, hchacha20};
 
-    /// RustCrypto's ChaCha20 from `nonce`'s block counter. It shares no code
-    /// with `cipher`, whose NEON path runs `generic::chacha20::cipher` for
-    /// its tail.
+    /// RustCrypto's ChaCha20 from `nonce`'s block counter, which shares no
+    /// code with `cipher`.
     fn reference(key: &[u8; 32], nonce: &[u8; 16], buffer: &mut [u8]) {
         let (counter, nonce) = nonce.split_at(4);
         let mut c = chacha20::ChaCha20::new_from_slices(key, nonce).unwrap();

@@ -6,9 +6,8 @@
 // ChaCha20's rounds, from HACL*'s verified `Hacl_Chacha20` as
 // libcrux-chacha20poly1305 0.0.10 ships it (`src/hacl/chacha20.rs`), for
 // HChaCha20 and QUIC header protection on every backend, for the portable
-// backend's ChaCha20, for x86_64's: one block, up to 128 bytes without
-// AVX2, and every length without SSSE3, and for aarch64's after its NEON
-// four-block loop. They run in general-purpose registers, as aws-lc's integer routines
+// backend's ChaCha20, and for x86_64's: one block, up to 128 bytes without
+// AVX2, and every length without SSSE3. They run in general-purpose registers, as aws-lc's integer routines
 // do: a single block packed into vector registers is one serial chain, which
 // Zen 5's two-cycle vector latency makes twice as slow.
 //
@@ -222,15 +221,9 @@ fn keystream(input: &[u32; 16]) -> [u8; 64] {
 
 /// XORs the ChaCha20 keystream for `key` and `counter_nonce`, the block
 /// counter then the 96-bit nonce, into `buffer`, one block at a time.
-/// aarch64 runs it after its NEON code's four-block loop, and its tests
-/// check its routines against it.
 //
 // Indexes, as `state` does, so `proofs/` can prove it.
-#[cfg(any(
-    rind_backend = "x86_64",
-    rind_backend = "portable",
-    rind_backend = "aarch64"
-))]
+#[cfg(any(rind_backend = "x86_64", rind_backend = "portable"))]
 #[expect(
     clippy::arithmetic_side_effects,
     clippy::indexing_slicing,
