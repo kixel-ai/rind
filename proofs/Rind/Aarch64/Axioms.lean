@@ -68,7 +68,10 @@ one, `KernelBuffersLow` in the hand model. AES-192 past the short path, proven
 only on cores without SHA3, runs pyca/verified-garbage's routines, whose
 three axioms in `Rind.Aarch64.VgAesGcm` the `seal` and `open` proofs, and the
 AEAD API above them, rest on; `composed`, the AES-CTR and GHASH it replaced
-there, rests on no axiom.
+there, rests on no axiom. Those three axioms state VG's contracts in `Rind.Vale`'s
+`gcmEncrypt` and `gcmDecrypt`, so they trust, beyond VG's proofs, that VG's AES-GCM
+spec is the same NIST function, and that `LazyVgKey::get` builds the key context
+VG's `KeyRepr` and `Powers8Repr` describe: no Lean theorem here proves either.
 ML-KEM's decompression, message coding, CBD sampling, and 12-bit unpacking
 rest on no axiom; its noise sampling, `sample_poly_cbd`, rests on SHAKE256's.
 ChaCha20-Poly1305's one pass on pyca/verified-garbage's SVE2 and NEON
