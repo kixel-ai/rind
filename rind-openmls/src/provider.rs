@@ -259,6 +259,9 @@ impl OpenMlsCrypto for RustCrypto {
     ) -> Result<Vec<u8>, CryptoError> {
         let (kem, suite) = hpke_suite(&config)?;
         let suite = suite.ok_or(CryptoError::UnsupportedAeadAlgorithm)?;
+        if hybrid_enc(&config, input.kem_output.as_slice()) {
+            return Err(CryptoError::HpkeDecryptionError);
+        }
         let open = || {
             let sk_r = hpke::PrivateKey::from_scalar(kem, sk_r)?;
             let mut recipient =
@@ -305,6 +308,9 @@ impl OpenMlsCrypto for RustCrypto {
         exporter_length: usize,
     ) -> Result<ExporterSecret, CryptoError> {
         let (kem, suite) = hpke_suite(&config)?;
+        if hybrid_enc(&config, enc) {
+            return Err(CryptoError::ReceiverSetupError);
+        }
         let sk_r = hpke::PrivateKey::from_scalar(kem, sk_r)
             .map_err(|_| CryptoError::ReceiverSetupError)?;
         let mut secret = exporter_buffer(&config, exporter_length)?;
@@ -475,6 +481,13 @@ fn hpke_kdf(kdf: HpkeKdfType) -> &'static hpke::Kdf {
 
 /// Returns `config`'s KEM, and its suite unless its AEAD is export-only.
 /// P-521, like openmls_rust_crypto, is unsupported.
+/// Whether `enc` is an X9.62 hybrid point (`0x06`/`0x07`) on a NIST KEM.
+/// rind's HPKE takes one as aws-lc-rs does, but RustCrypto, which
+/// openmls_rust_crypto uses, refuses it; X25519's `enc` has no tag byte.
+fn hybrid_enc(config: &HpkeConfig, enc: &[u8]) -> bool {
+    config.0 != HpkeKemType::DhKem25519 && matches!(enc.first(), Some(0x06 | 0x07))
+}
+
 fn hpke_suite(
     config: &HpkeConfig,
 ) -> Result<(&'static hpke::Kem, Option<hpke::Suite>), CryptoError> {

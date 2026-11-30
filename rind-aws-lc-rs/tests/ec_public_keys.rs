@@ -35,7 +35,7 @@ struct Curve {
 }
 
 /// `id-ecDH`, 1.3.132.1.12, in hex.
-const ID_ECDH: &str = "2b81040c";
+const ID_ECDH: &str = "2b8104010c";
 /// `id-ecPublicKey`, 1.2.840.10045.2.1, in hex.
 const ID_EC_PUBLIC_KEY: &str = "2a8648ce3d0201";
 
