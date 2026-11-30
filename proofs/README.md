@@ -1072,7 +1072,7 @@ the other armv7 tiers, whose `AesGcm::new` and `Parts` remain to prove, since
 both armv7 benchmark rows have NEON and an armv7 entry in
 `benchmarks/verified.toml` names no CPU features:
 [armv7's NEON AES and GHASH](/quest/m5/verified-armv7/neon-aes.md) and
-[armv7's assembly](/quest/m5/verified-armv7/assembly.md).
+[armv7's crypto-extension AES and GHASH](/quest/m5/verified-armv7/aes-crypto-extension.md).
 
 Theorems that run an entry guard assume `Runs`: rind's CPU-feature checks
 pass, which no input affects. `Rind/<Arch>/P256Table.lean` proves that each
@@ -1489,9 +1489,9 @@ hashes through `Rind/X86_64/Sha512Context.lean`'s proof of SHA-512's
 context, which `admin/prove` writes for armv7 over armv7's `RunsSha512`:
 that rind's entry checks pass and the CPU has NEON, so SHA-512 runs aws-lc's
 NEON routine, which `armv7/sha512_armv4.ml` proves and
-`Rind/Armv7/Sha512Entry.lean` restates. The integer routine, which a CPU
-without NEON runs, has no proof yet:
-[armv7's assembly](/quest/m5/verified-armv7/assembly.md) proves it. The
+`Rind/Armv7/Sha512Entry.lean` restates. The integer routine's round bodies
+and feed-forward are proven. [The scalar SHA-512 quest](/quest/m5/verified-armv7/sha512-scalar.md)
+owns the loop and subroutine composition. The
 theorems that run code assume `Runs` and `RunsSha512`, so they hold on CPUs
 with NEON, and armv7's Ed25519 earns no ✓ until the integer routine is
 proven too, since no armv7 row names a CPU feature. `Point::from_bytes`
