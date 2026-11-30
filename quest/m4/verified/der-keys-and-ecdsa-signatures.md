@@ -8,6 +8,8 @@ Rind's PKCS#8, SEC 1, PKCS#1, and SPKI key-loading paths (`high/pkcs8.rs`, `high
 
 Decided 2026-11-28 (maintainer, `/quest-plan`): ✅ add a quest to prove DER signature and PKCS#8/SEC1/SPKI key-loading paths in Lean (rejected: keeping ASN.1/DER container parsing outside Lean proofs and relying only on fuzzing and Wycheproof).
 
+Decided 2026-11-29 (maintainer, `/quest-run`): ✅ split, landing the DER signature slice on its own (rejected: holding it until the key loaders are proven too).
+
 DER ECDSA signatures landed first, in [kixel-ai/rind#1245](https://github.com/kixel-ai/rind/pull/1245): `admin/prove`'s `extract_der` translates `high::ecdsa::der_to_fixed` and the `high::asn1` parser it calls once, into `proofs/Rind/Der/`, which each target's `TypesExternal.lean` imports and `FunsExternal.lean` links, and `proofs/Rind/Der/EcdsaSig.lean` holds its reference DER reader (`readLen`, `readTlv`, `minimalInt`), spec encoder (`derLen`, `derTlv`, `derUInt`), and their round-trip lemmas. The ✓ rule there counts decoding a DER signature, but not key containers yet.
 
 - Extend that translation, or add one beside it, with the key decoders' start-froms, keeping the ASN.1 encoder opaque unless a theorem needs it.
