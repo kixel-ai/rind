@@ -1423,12 +1423,10 @@ quest's.
 
 Ed25519 on x86_64 and aarch64, from the signature API's `ed25519::KeyPair`
 and `ed25519::PublicKey` to s2n-bignum's routines and the SHA-512 proof above, in
-`Rind/X86_64/Ed25519.lean`, which `admin/prove` also writes for aarch64, and
-on x86_64 for verification in `Rind/X86_64/Ed25519Verify.lean`, which checks
-a multiple of RFC 8032's equation with half-size scalars. aarch64 runs the
-same check, over the point routines' `_alt` twins, which [no theorem covers
-yet](/quest/m4/verified/ed25519-half-scalar-aarch64.md), so it lacks the two
-that verify. On x86_64 these assume `NoCurveIfma`, that the CPU lacks AVX-512
+`Rind/X86_64/Ed25519.lean`, and for verification in
+`Rind/X86_64/Ed25519Verify.lean`, which checks a multiple of RFC 8032's
+equation with half-size scalars, both of which `admin/prove` also writes for
+aarch64. On x86_64 these assume `NoCurveIfma`, that the CPU lacks AVX-512
 IFMA:
 
 - `ed25519_generate`: the key pair's seed is the 32 drawn bytes, and a failed
@@ -1456,14 +1454,17 @@ The spec, in `Rind/Ed25519.lean`, is RFC 8032 over HOL Light's
 addition and multiples of the twisted Edwards group in `Rind/Edwards.lean`,
 with no axiom. Each theorem
 assumes `Runs` and `RunsSha512`, and each with a message bounds it at
-2^64 - 64 bytes. The two that verify also assume `MsmS2n`, that the CPU runs
-the multi-scalar multiplication over s2n-bignum's point routines (it has BMI2
-and ADX, or lacks AVX2) rather than the AVX2 port, which
-`quest/m4/verified/ed25519-avx2-verify.md` plans to prove. `Rind/X86_64/Ed25519Msm.lean`
+2^64 - 64 bytes. On x86_64 the two that verify also assume `MsmS2n`, that the
+CPU runs the multi-scalar multiplication over s2n-bignum's point routines (it
+has BMI2 and ADX, or lacks AVX2) rather than the AVX2 port, which
+`quest/m4/verified/ed25519-avx2-verify.md` plans to prove; aarch64 runs it
+over them on every CPU, so its copy drops the hypothesis. `Rind/X86_64/Ed25519Msm.lean`
 proves that multiplication, `low::generic::edwards25519_msm`, computes
 `[b]B + [s0]P0 + [s1]P1` over the contracts of s2n-bignum's
-`edwards25519_epadd`, `edwards25519_epdouble`, and `edwards25519_pdouble` and
-their `_alt` twins, axioms in `Rind/X86_64/S2nBignum.lean`, with its static
+`edwards25519_epadd`, `edwards25519_epdouble`, and `edwards25519_pdouble`,
+axioms in each target's `S2nBignum.lean`: on x86_64 for them and their `_alt`
+twins, and on aarch64 for the `_alt` twins it runs under the plain names, as
+for `bignum_mul_p25519`, which turns a key into extended coordinates. Its static
 tables of `B`'s and `[2^128]B`'s odd multiples checked in the kernel and its
 recoding's sum from `Rind/X86_64/Naf.lean`. `Rind/Ed25519Group.lean` proves
 the group's orders: every point times 8L, and the base point times L, is the
