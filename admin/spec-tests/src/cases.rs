@@ -15,7 +15,8 @@ pub type Section = (&'static str, &'static str, fn(&mut Run));
 /// The sections, each run on its own thread, the slowest of each group first.
 /// The unsampled run's slowest sections are split, so that none takes more
 /// than about 15 minutes and a runner's four cores stay busy: ML-KEM into
-/// parts of each file's cases, SHA-2 by hash, and PBKDF2 by hash.
+/// parts of each file's cases, ML-DSA the same way, SHA-2 by hash, and
+/// PBKDF2 by hash.
 pub const SECTIONS: &[Section] = &[
     ("mlkem1024.0", "mlkem.a", |run| {
         mlkem::<rind::kem::MlKem1024>(run, "1024", 0, 8)
@@ -58,6 +59,33 @@ pub const SECTIONS: &[Section] = &[
     }),
     ("mlkem512.1", "mlkem.c", |run| {
         mlkem::<rind::kem::MlKem512>(run, "512", 1, 2)
+    }),
+    ("mldsa87.0", "mldsa.a", |run| {
+        mldsa::<rind::ml_dsa::MlDsa87>(run, "87", 0, 4)
+    }),
+    ("mldsa87.1", "mldsa.a", |run| {
+        mldsa::<rind::ml_dsa::MlDsa87>(run, "87", 1, 4)
+    }),
+    ("mldsa87.2", "mldsa.a", |run| {
+        mldsa::<rind::ml_dsa::MlDsa87>(run, "87", 2, 4)
+    }),
+    ("mldsa87.3", "mldsa.a", |run| {
+        mldsa::<rind::ml_dsa::MlDsa87>(run, "87", 3, 4)
+    }),
+    ("mldsa65.0", "mldsa.b", |run| {
+        mldsa::<rind::ml_dsa::MlDsa65>(run, "65", 0, 3)
+    }),
+    ("mldsa65.1", "mldsa.b", |run| {
+        mldsa::<rind::ml_dsa::MlDsa65>(run, "65", 1, 3)
+    }),
+    ("mldsa65.2", "mldsa.b", |run| {
+        mldsa::<rind::ml_dsa::MlDsa65>(run, "65", 2, 3)
+    }),
+    ("mldsa44.0", "mldsa.b", |run| {
+        mldsa::<rind::ml_dsa::MlDsa44>(run, "44", 0, 2)
+    }),
+    ("mldsa44.1", "mldsa.b", |run| {
+        mldsa::<rind::ml_dsa::MlDsa44>(run, "44", 1, 2)
     }),
     ("sha2-sha384", "digests", |run| sha2(run, "sha384")),
     ("sha2-sha512", "digests", |run| sha2(run, "sha512")),
@@ -2203,4 +2231,239 @@ fn mlkem_random<A: rind::kem::Algorithm>(run: &mut Run, set: &str) {
         &["mlkem-decaps", set, dk, &hex(&bad)],
         &hex(&want),
     );
+}
+
+// ## ML-DSA
+
+/// The most cases an ML-DSA vector file runs without `full`: VG's FIPS 204
+/// spec signs and verifies in a fraction of a second, but its sponge
+/// permutes in Lean.
+const MLDSA_SAMPLE: usize = 40;
+
+/// The groups and tests of one of ACVP's ML-DSA files for parameter set
+/// `set`, sampled.
+fn mldsa_acvp(run: &mut Run, kind: &str, set: &str) -> Vec<(Value, Value)> {
+    let rel = format!("../acvp/ML-DSA-{kind}-FIPS204.json");
+    run.source(&format!("acvp/ML-DSA-{kind}-FIPS204"));
+    let path = run.path(&rel);
+    let text = std::fs::read_to_string(&path)
+        .unwrap_or_else(|e| panic!("spec-tests: {}: {e}", path.display()));
+    let json: Value = serde_json::from_str(&text).unwrap();
+    let mut out = Vec::new();
+    for group in json["testGroups"].as_array().unwrap() {
+        if js(group, "parameterSet") != format!("ML-DSA-{set}") {
+            continue;
+        }
+        let mut g = group.clone();
+        g.as_object_mut().unwrap().remove("tests");
+        for test in group["tests"].as_array().unwrap() {
+            out.push((g.clone(), test.clone()));
+        }
+    }
+    run.sample_n(out, MLDSA_SAMPLE)
+}
+
+/// The words naming the message an ACVP test signs or verifies, as the
+/// server reads them after the key and signature: its `mu`, its message
+/// under the internal interface, or its message and context under the
+/// external one.
+fn mldsa_acvp_message(g: &Value, t: &Value) -> Vec<String> {
+    if g["externalMu"].as_bool() == Some(true) {
+        return vec!["mu".into(), jh(t, "mu")];
+    }
+    match js(g, "signatureInterface") {
+        "internal" => vec!["internal".into(), jh(t, "message")],
+        "external" => vec!["external".into(), jh(t, "context"), jh(t, "message")],
+        other => panic!("spec-tests: no ML-DSA interface {other}"),
+    }
+}
+
+/// The words naming the message a Wycheproof test signs: its `mu` alone
+/// (flag `Internal`), or its message and context.
+fn mldsa_wycheproof_message(t: &Value) -> Vec<String> {
+    let flags = t["flags"].as_array().unwrap();
+    if flags.iter().any(|f| f == "Internal") {
+        return vec!["mu".into(), jh(t, "mu")];
+    }
+    let ctx = t.get("ctx").map_or("-".into(), |_| jh(t, "ctx"));
+    vec!["external".into(), ctx, jh(t, "msg")]
+}
+
+/// The lengths of a parameter set's public key, private key, and signature.
+fn mldsa_lens(set: &str) -> (usize, usize, usize) {
+    match set {
+        "44" => (1312, 2560, 2420),
+        "65" => (1952, 4032, 3309),
+        _ => (2592, 4896, 4627),
+    }
+}
+
+/// ML-DSA, one parameter set, on VG's FIPS 204 spec: key generation,
+/// signing, and verification on ACVP's vectors and Wycheproof's, then key
+/// generation from random seeds against rind's, and verification of rind's
+/// signatures of random messages and contexts, as signed and with a bit
+/// flipped, against rind's verification, on the `part` of `parts` of the
+/// cases. rind's signatures are hedged, from randomness no seed reproduces,
+/// so the spec verifies them rather than signing again, and signs only
+/// vectors. The sampled run spends a quarter of the random budget, as
+/// ML-KEM's does.
+fn mldsa<P: rind::ml_dsa::ParameterSet>(run: &mut Run, set: &str, part: usize, parts: usize) {
+    let (pk_len, sk_len, sig_len) = mldsa_lens(set);
+    for (_, t) in part_of(mldsa_acvp(run, "keyGen", set), part, parts) {
+        run.check(
+            Vector,
+            &format!("acvp keyGen #{}", t["tcId"]),
+            &["mldsa-keygen", set, &jh(&t, "seed")],
+            &format!("{} {}", jh(&t, "pk"), jh(&t, "sk")),
+        );
+    }
+    for (g, t) in part_of(mldsa_acvp(run, "sigGen", set), part, parts) {
+        let rnd = match g["deterministic"].as_bool() {
+            Some(true) => hex(&[0; 32]),
+            _ => jh(&t, "rnd"),
+        };
+        let sk = jh(&t, "sk");
+        let mut words = w(&[&"mldsa-sign".into(), &set.into(), &sk, &rnd]);
+        words.extend(mldsa_acvp_message(&g, &t));
+        run.check(
+            Vector,
+            &format!("acvp sigGen #{}", t["tcId"]),
+            &r(&words),
+            &jh(&t, "signature"),
+        );
+    }
+    for (g, t) in part_of(mldsa_acvp(run, "sigVer", set), part, parts) {
+        let (pk, sig) = (jh(&t, "pk"), jh(&t, "signature"));
+        // The spec takes keys and signatures only of the set's lengths.
+        if pk.len() != 2 * pk_len || sig.len() != 2 * sig_len {
+            continue;
+        }
+        let mut words = w(&[&"mldsa-verify".into(), &set.into(), &pk, &sig]);
+        words.extend(mldsa_acvp_message(&g, &t));
+        let want = if t["testPassed"].as_bool().unwrap() {
+            "1"
+        } else {
+            "0"
+        };
+        run.check(
+            Vector,
+            &format!("acvp sigVer #{}", t["tcId"]),
+            &r(&words),
+            want,
+        );
+    }
+
+    // Wycheproof's signing files: a seed's key generation, then each test's
+    // deterministic signature, or hedged with its `rnd`.
+    for seeded in [true, false] {
+        let file = match seeded {
+            true => format!("mldsa_{set}_sign_seed_test"),
+            false => format!("mldsa_{set}_sign_noseed_test"),
+        };
+        let cases = wycheproof(run, &file);
+        for (g, t) in part_of(run.sample_n(cases, MLDSA_SAMPLE), part, parts) {
+            let flags = t["flags"].as_array().unwrap();
+            // FIPS 204 signs with any private key of the set's length: the
+            // ranges of `s1` and `s2`, which rind checks as it loads a key,
+            // are outside it.
+            if flags.iter().any(|f| f == "InvalidPrivateKey") {
+                continue;
+            }
+            let label = label(&file, &t);
+            // Key generation takes only a 32-byte seed.
+            if seeded && jh(&g, "privateSeed").len() != 64 {
+                continue;
+            }
+            let sk = if seeded {
+                let got = run.ask(Vector, &["mldsa-keygen", set, &jh(&g, "privateSeed")]);
+                let (pk, sk) = got.split_once(' ').unwrap_or((&got, ""));
+                if pk != jh(&g, "publicKey") {
+                    run.fail(format!(
+                        "{label}: mldsa-keygen\n  spec: {pk}\n  want: {}",
+                        jh(&g, "publicKey")
+                    ));
+                }
+                sk.to_owned()
+            } else {
+                jh(&g, "privateKey")
+            };
+            if sk.len() != 2 * sk_len {
+                continue;
+            }
+            let rnd = t.get("rnd").map_or(hex(&[0; 32]), |_| jh(&t, "rnd"));
+            let mut words = w(&[&"mldsa-sign".into(), &set.into(), &sk, &rnd]);
+            words.extend(mldsa_wycheproof_message(&t));
+            // An invalid test here has a context too long to sign with.
+            let want = if valid(&t) {
+                jh(&t, "sig")
+            } else {
+                "none".into()
+            };
+            run.check(Vector, &label, &r(&words), &want);
+        }
+    }
+    let file = format!("mldsa_{set}_verify_test");
+    let cases = wycheproof(run, &file);
+    for (g, t) in part_of(run.sample_n(cases, MLDSA_SAMPLE), part, parts) {
+        let (pk, sig) = (jh(&g, "publicKey"), jh(&t, "sig"));
+        if pk.len() != 2 * pk_len || sig.len() != 2 * sig_len {
+            continue;
+        }
+        let ctx = t.get("ctx").map_or("-".into(), |_| jh(&t, "ctx"));
+        let words = [
+            "mldsa-verify",
+            set,
+            &pk,
+            &sig,
+            "external",
+            &ctx,
+            &jh(&t, "msg"),
+        ];
+        verdict(run, &label(&file, &t), &words, js(&t, "result"), &[]);
+    }
+
+    let random = if run.full {
+        run.random
+    } else {
+        run.random.div_ceil(4)
+    };
+    for _ in 0..random.div_ceil(parts) {
+        let seed = run.rng.bytes(32);
+        let key = rind::ml_dsa::KeyPair::<P>::from_seed(&seed).unwrap();
+        let pk = hex(key.public_key().as_ref());
+        let got = run.ask(Rind, &["mldsa-keygen", set, &hex(&seed)]);
+        let spec_pk = got.split_once(' ').map_or(got.as_str(), |(pk, _)| pk);
+        if spec_pk != pk {
+            run.fail(format!(
+                "random: mldsa-keygen {set} {}\n  spec: {spec_pk}\n  rind: {pk}",
+                hex(&seed)
+            ));
+        }
+        let ctx = run.rng.message(256);
+        let msg = run.rng.message(1000);
+        let sig = key.sign(&ctx, &msg).unwrap();
+        let mut bad = sig.as_ref().to_vec();
+        let at = run.rng.below(bad.len());
+        bad[at] ^= 1 << run.rng.below(8);
+        for s in [sig.as_ref(), &bad] {
+            let want = match key.public_key().verify(&ctx, &msg, s) {
+                Ok(()) => "1",
+                Err(_) => "0",
+            };
+            run.check(
+                Rind,
+                "random",
+                &[
+                    "mldsa-verify",
+                    set,
+                    &pk,
+                    &hex(s),
+                    "external",
+                    &hex(&ctx),
+                    &hex(&msg),
+                ],
+                want,
+            );
+        }
+    }
 }

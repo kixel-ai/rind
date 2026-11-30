@@ -362,16 +362,19 @@ jobs:
   # the 17 to 27-minute build plus the group's sections over four cores, 10 to
   # 22 minutes on the runners measured, and each group checks its family's
   # specs. ML-KEM's sections filled one runner's four cores for 28 minutes, so
-  # three groups share them. The slowest row took 50 minutes of the 90, which
-  # the runners' speed, up to 1.6 times as much between runs, makes room for.
-  # The driver prints each section's time.
+  # three groups share them. ML-DSA's took 3,500 s of an M5 Pro core's time,
+  # its ML-DSA-87 sections up to 560 s each, so two groups share them: four
+  # ML-DSA-87 sections, and ML-DSA-65's three and ML-DSA-44's two. The slowest
+  # row took 50 minutes of the 90, which the runners' speed, up to 1.6 times
+  # as much between runs, makes room for. The driver prints each section's
+  # time.
   spec-tests:
     needs: select
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'spec-tests')) && github.event_name != 'push' }}
     strategy:
       fail-fast: false
       matrix:
-        group: [mlkem.a, mlkem.b, mlkem.c, digests, rest]
+        group: [mlkem.a, mlkem.b, mlkem.c, mldsa.a, mldsa.b, digests, rest]
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:

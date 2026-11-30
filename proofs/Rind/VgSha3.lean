@@ -96,9 +96,9 @@ theorem iota_ofLanes (f : Lanes) (ir : Nat) (h : ir < 24) :
   simp only [VG.Spec.Sha3.iota, RC_eq ir h, Vector.getElem_set]
   by_cases h0 : i = 0
   · subst h0; simp [ofLanes, ιL]
-  · rw [if_neg (Ne.symm h0)]
+  · rw [ite_eq_right (Ne.symm h0)]
     simp only [ofLanes, ιL, Vector.getElem_ofFn]
-    rw [if_neg]
+    rw [ite_eq_right]
     intro ⟨hx, hy⟩
     simp only [Fin.ext_iff, Fin.val_zero] at hx hy
     omega
@@ -214,14 +214,14 @@ theorem setWidth_fromLEBytes (l : List Byte) (x : BitVec 64) (h : l = x.toLEByte
   rw [BitVec.fromLEBytes_toLEBytes (by decide : 64 % 8 = 0)]
   apply BitVec.eq_of_getElem_eq
   intro j hj
-  simp [hj]
+  simp
 
 theorem stateLanes_stateBytes (L : List (BitVec 64)) (h : L.length = 25) :
     rind.spec.stateLanes (rind.spec.stateBytes L) = L := by
   apply List.ext_getElem (by simp [rind.spec.stateLanes, h])
   intro i h1 h2
   simp only [rind.spec.stateLanes, List.length_map, List.length_range] at h1
-  simp only [rind.spec.stateLanes, List.getElem_map, List.getElem_range]
+  simp only [rind.spec.stateLanes, List.getElem_map]
   have hb : ((rind.spec.stateBytes L).drop (8 * i)).take 8 = L[i].toLEBytes := by
     have hlen : (rind.spec.stateBytes L).length = 200 := by
       rw [rind.spec.stateBytes, length_flatMap8 _ _ (by simp [BitVec.toLEBytes_length]), h]
@@ -260,7 +260,7 @@ theorem extractLsb'_laneOfBytes (b : Nat → Byte) (k : Nat) (hk : k < 8) :
   · simp only [BitVec.getLsbD_append]
     split_ifs <;> first | omega | (congr 1; omega)
 
-theorem xorBytes_toBytes (A : VG.Spec.Sha3.State) (bs : List Byte) (h : bs.length ≤ 200) :
+theorem xorBytes_toBytes (A : VG.Spec.Sha3.State) (bs : List Byte) :
     VG.Spec.Sha3.toBytes (VG.Spec.Sha3.xorBytes A bs) = rind.spec.xorAt (VG.Spec.Sha3.toBytes A) 0 bs := by
   apply List.ext_getElem (by rw [length_toBytes, rind.spec.length_xorAt, length_toBytes])
   intro m h1 h2
@@ -286,7 +286,7 @@ theorem toBytes_zero : VG.Spec.Sha3.toBytes VG.Spec.Sha3.zero = List.replicate 2
   intro j hj
   simp
 
-theorem absorb_toBytes (rate : Nat) (hr : 0 < rate) (hr' : rate ≤ 200) (P : List Byte) :
+theorem absorb_toBytes (rate : Nat) (hr : 0 < rate) (P : List Byte) :
     VG.Spec.Sha3.toBytes (VG.Spec.Sha3.absorb rate P) =
       rind.spec.absorb rate (List.replicate 200 0) P := by
   rw [VG.Spec.Sha3.absorb, rind.spec.absorb, rind.spec.blocks_eq_map _ hr, List.foldl_map,
@@ -294,7 +294,7 @@ theorem absorb_toBytes (rate : Nat) (hr : 0 < rate) (hr' : rate ≤ 200) (P : Li
   refine (rind.spec.foldl_hom _ _ _ VG.Spec.Sha3.toBytes (fun _ => True) ?_ _ trivial).2
   intro S i _ _
   refine ⟨trivial, ?_⟩
-  rw [← keccakF_toBytes, xorBytes_toBytes _ _ (by simp [VG.Spec.Sha3.block]; omega),
+  rw [← keccakF_toBytes, xorBytes_toBytes,
     VG.Spec.Sha3.block, Nat.mul_comm]
 
 /-! ## Padding and squeezing -/
@@ -305,7 +305,7 @@ theorem xorAt_last (L : List Byte) (x y : Byte) :
   intro i h1 h2
   simp only [rind.spec.xorAt, List.getElem_mapIdx, List.length_cons, List.length_nil]
   by_cases hi : i < L.length
-  · rw [if_neg (by omega), List.getElem_append_left hi, List.getElem_append_left hi]
+  · rw [ite_eq_right (by omega), List.getElem_append_left hi, List.getElem_append_left hi]
   · have : i = L.length := by simp at h1; omega
     subst this
     simp
@@ -374,7 +374,7 @@ theorem squeeze_eq (rate : Nat) (hr : 0 < rate) (hr' : rate ≤ 200) (S : VG.Spe
 
 theorem sponge_eq (rate : Nat) (hr : 0 < rate) (hr' : rate ≤ 200) (d : Byte) (M : List Byte) (n : Nat) :
     VG.Spec.Sha3.sponge rate d M n = rind.spec.sponge rate d M n := by
-  rw [VG.Spec.Sha3.sponge, rind.spec.sponge, squeeze_eq _ hr hr', absorb_toBytes _ hr hr', pad_eq _ hr]
+  rw [VG.Spec.Sha3.sponge, rind.spec.sponge, squeeze_eq _ hr hr', absorb_toBytes _ hr, pad_eq _ hr]
 
 /-- VG's SHAKE128 is rind's. -/
 theorem shake128_eq_vg (M : List Byte) (n : Nat) : VG.Spec.Sha3.shake128 M n = rind.spec.shake128 M n :=
