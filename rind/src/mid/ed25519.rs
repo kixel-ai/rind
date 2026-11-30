@@ -2,7 +2,6 @@
 
 use crate::error::{Error, KeyFormatError};
 use crate::low;
-#[cfg(rind_backend = "x86_64")]
 use crate::mid::half_size;
 use crate::mid::sha2::Sha512Context;
 use crate::mid::util;
@@ -195,6 +194,10 @@ impl VerifyingKey {
     }
 
     /// [`Self::verify`] on rind's own arithmetic, for the key's `point`.
+    #[expect(
+        clippy::unwrap_used,
+        reason = "sig is 64 bytes, so its split at 32 gives two 32-byte halves"
+    )]
     fn verify_rind(&self, point: &EdwardsPoint, sig: &[u8; 64], msg: &[u8]) -> bool {
         // Step: rfc8032 5.1.7.1 (A' := A is an invariant for `self`)
         let (r_sig, s) = sig.split_at(32);
@@ -216,19 +219,7 @@ impl VerifyingKey {
         };
 
         // Step: rfc8032 5.1.7.3
-        #[cfg(rind_backend = "x86_64")]
-        {
-            commits(point, r_sig.try_into().unwrap(), &k, &s)
-        }
-
-        // aarch64 keeps s2n-bignum's proven full-size multiplication until
-        // the half-size one measures faster there.
-        // Compute `R := [S]B - [k]A`.
-        #[cfg(rind_backend = "aarch64")]
-        {
-            let r = EdwardsPoint::scalarmuldouble(&k, &point.negate(), &s).compress();
-            r_sig == r.0
-        }
+        commits(point, r_sig.try_into().unwrap(), &k, &s)
     }
 
     pub(crate) fn as_bytes(&self) -> [u8; 32] {
@@ -243,7 +234,6 @@ impl VerifyingKey {
 /// Whether `r` encodes `[s]B - [k]A` for the key `point`, checked as
 /// `[v s]B - [v]R - [u]A = O` for the half-size `u ≡ v k (mod 8L)` of
 /// `half_size`, which accepts the same.
-#[cfg(rind_backend = "x86_64")]
 fn commits(point: &EdwardsPoint, r: &[u8; 32], k: &Scalar, s: &Scalar) -> bool {
     // Only a canonical encoding can equal `[s]B - [k]A`'s, so one that
     // does not decode commits to nothing.
@@ -311,16 +301,11 @@ impl EdwardsPoint {
         0x0000000000000000,
     ]);
 
-    /// Compute `A := [scalar]Point + [bscalar]B`.
-    #[cfg(rind_backend = "aarch64")]
-    fn scalarmuldouble(scalar: &Scalar, point: &Self, bscalar: &Scalar) -> Self {
-        let mut out = Self([0u64; 8]);
-        low::edwards25519_scalarmuldouble(&mut out.0, &scalar.0, &point.0, &bscalar.0);
-        out
-    }
-
     /// `(x, y, 1, x y)`, the point in extended coordinates.
-    #[cfg(rind_backend = "x86_64")]
+    #[expect(
+        clippy::unwrap_used,
+        reason = "the 8-limb point splits into two 4-limb halves"
+    )]
     fn extended(&self) -> [u64; 16] {
         let mut t = [0u64; 4];
         low::bignum_mul_p25519(
@@ -338,6 +323,10 @@ impl EdwardsPoint {
     /// Compute `B := -A` for this curve point.
     ///
     /// In our affine representation, this is simply (x, y) := (-x, y).
+    #[expect(
+        clippy::unwrap_used,
+        reason = "the first 4 of the 8 limbs convert to [u64; 4]"
+    )]
     fn negate(&self) -> Self {
         let x = self.0[..4].try_into().unwrap();
         let mut x_neg = [0u64; 4];
@@ -397,6 +386,7 @@ struct UnreducedScalar([u64; 4]);
 impl UnreducedScalar {
     /// The secret scalar of a seed's SHA-512 digest: its first 32 bytes,
     /// clamped (RFC 8032 section 5.1.5, steps 2 and 3).
+    #[expect(clippy::unwrap_used, reason = "bytes 0..32 of 64 convert to [u8; 32]")]
     fn from_expanded(expanded: &[u8; 64]) -> Self {
         Self::clamp_from_le_bytes(expanded[0..32].try_into().unwrap())
     }
