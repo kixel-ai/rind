@@ -156,6 +156,13 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/X25519.lea
 
 [[verified]]
 library = "rind"
+operations = ["x25519-ecdh"]
+arch = "armv7"
+proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, which assumes each key's dispatch table holds its own curve's functions, the only table rind builds, of its agreement API's X25519 down to curve25519-dalek's serial 32-bit backend, which rind runs for the public key and, on CPUs without NEON, the shared secret, and BoringSSL's NEON ladder, which it runs for the shared secret on CPUs with NEON, composed with Beneficial AI Foundation's Lean proofs of dalek's mul_base_clamped and mul_clamped, of the crates.io release rind builds, and rind's HOL Light proof of x25519_NEON, of the object code rind's build emits, against HOL Light's RFC 7748 spec rather than BAIF's"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/Curve25519.lean"
+
+[[verified]]
+library = "rind"
 operations = ["sha512/*"]
 arch = "x86_64"
 cpu = ["intel", "avx", "ssse3", "!avx2"]
