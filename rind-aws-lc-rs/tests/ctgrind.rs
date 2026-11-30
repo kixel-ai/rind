@@ -94,6 +94,8 @@ fn hkdf() {
 }
 
 /// A decapsulation key loaded from secret bytes, and saved again.
+// With `fips` the module saves and loads no decapsulation key.
+#[cfg(not(feature = "fips"))]
 #[test]
 fn kem_key_bytes() {
     let key = kem::DecapsulationKey::generate(&kem::ML_KEM_768).unwrap();

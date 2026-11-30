@@ -280,6 +280,33 @@ mod with_the_feature {
         }
     }
 
+    /// The module generates its ML-KEM decapsulation keys and holds them: it
+    /// neither saves nor loads one, so those two refuse, while the
+    /// encapsulation key, which holds no secret, saves and loads.
+    #[test]
+    fn mlkem_decapsulation_keys_neither_leave_nor_enter_the_module() {
+        use ours::kem::{
+            DecapsulationKey, EncapsulationKey, ML_KEM_512, ML_KEM_768, ML_KEM_1024,
+        };
+
+        for (algorithm, size) in [(&ML_KEM_512, 1632), (&ML_KEM_768, 2400), (&ML_KEM_1024, 3168)] {
+            let key = DecapsulationKey::generate(algorithm).unwrap();
+            assert!(key.key_bytes().is_err());
+            // The right length is refused too, as is a wrong one, with the
+            // reason aws-lc-rs gives.
+            let right = vec![1; size];
+            assert!(DecapsulationKey::new(algorithm, &right).is_err());
+            assert!(DecapsulationKey::new(algorithm, &right[1..]).is_err());
+
+            let public = key.encapsulation_key().unwrap();
+            let bytes = public.key_bytes().unwrap();
+            let loaded = EncapsulationKey::new(algorithm, bytes.as_ref()).unwrap();
+            let (ciphertext, secret) = loaded.encapsulate().unwrap();
+            let opened = key.decapsulate(ciphertext).unwrap();
+            assert_eq!(opened.as_ref(), secret.as_ref());
+        }
+    }
+
     #[test]
     fn a_sealed_record_opens_through_the_modules_opening_key() {
         let iv = [0x5a; 12];

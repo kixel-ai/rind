@@ -158,9 +158,9 @@ impl TlsRecordSealingKey {
 impl fmt::Debug for TlsRecordSealingKey {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("TlsRecordSealingKey")
-            .field("algorithm", &self.algorithm)
+            .field("key", &AsUnbound(self.algorithm))
             .field("protocol", &TlsProtocolId::TLS13)
-            .finish_non_exhaustive()
+            .finish()
     }
 }
 
@@ -241,9 +241,21 @@ impl TlsRecordOpeningKey {
 impl fmt::Debug for TlsRecordOpeningKey {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("TlsRecordOpeningKey")
-            .field("algorithm", &self.algorithm)
+            .field("key", &AsUnbound(self.algorithm))
             .field("protocol", &self.protocol)
-            .finish_non_exhaustive()
+            .finish()
+    }
+}
+
+/// Shows a TLS key as aws-lc-rs's `Debug` does, naming the key it holds
+/// `UnboundKey`; no key bytes.
+struct AsUnbound(&'static Algorithm);
+
+impl fmt::Debug for AsUnbound {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("UnboundKey")
+            .field("algorithm", self.0)
+            .finish()
     }
 }
 
