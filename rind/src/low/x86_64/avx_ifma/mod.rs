@@ -10,11 +10,14 @@
 //! which VEX cannot name, it renames each live range onto a ymm register dead
 //! throughout it, or spills one around it to a 96-byte stack frame the ladder
 //! allocates at its entry (not the red zone, which Windows lacks) and frees
-//! before it returns, without wiping it, as with any stack temporary. No other instruction, branch, or memory
-//! access changes, so the routines compute what VG's do. `admin/ct-sde`
-//! checks the ladder's trace under an Arrow Lake model, as `admin/ctgrind`
-//! cannot decode AVX-IFMA, and `rind/tests` check them against s2n-bignum,
-//! aws-lc-rs, and Wycheproof. VG's Lean proofs do not cover them; `quest` plans their proof.
+//! before it returns, without wiping it, as with any stack temporary. No
+//! other instruction, branch, or memory access changes, but for the exchange
+//! routine's closing wipe of ymm16 to ymm31, which becomes one `vzeroall`.
+//! Nothing proves the output computes what VG's does. `admin/ct-sde` checks the ladder's trace under an
+//! Arrow Lake model, as `admin/ctgrind` never takes the tier (valgrind hides
+//! ADX), and the tests check them against s2n-bignum, rind's own Ed25519,
+//! aws-lc-rs, and Wycheproof. VG's Lean proofs do not cover them, which
+//! `quest/m4/verified/avx-ifma-curve25519.md` plans.
 
 pub(crate) mod vg_ed25519_verify_avx2_ifma;
 pub(crate) mod vg_ed25519_verify_equation_ifma;
