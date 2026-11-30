@@ -2373,7 +2373,7 @@ beyond Lean's own.
   are that group's addition and multiples, that `L` is prime, by a Pratt
   certificate, the group's orders, and `half_size_iff`, the half-size check's
   argument;
-  `Rind/X86_64/HalfSize.lean`: `mid::half_size::split`.
+  `Rind/X86_64/HalfSize.lean`, on both targets: `mid::half_size::split`.
 - `Rind/X86_64/Naf.lean`, on both targets: that `low::generic::naf::public_naf`
   writes a scalar's width-5, width-6, or width-8 non-adjacent form, for any
   number of words, which P-256's and P-384's ECDSA verification and Ed25519's

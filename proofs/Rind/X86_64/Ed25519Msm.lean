@@ -8,9 +8,7 @@ open rind.x86_64.Naf (nafVal nafDigit nafVal_drop naf_spec nafVal_append)
 
 `msm_point_spec` proves that `low::generic::edwards25519_msm` writes
 `[base]B + [s₀]P₀ + [s₁]P₁` in projective coordinates, over s2n-bignum's
-point routines. `admin/prove` writes the aarch64 proof from this file by
-renaming the target, the point routines included, and dropping the dispatch
-below, since aarch64 runs this loop on every CPU.
+point routines.
 
 The multiplication is Straus's method over `low::generic::naf::public_naf`'s
 non-adjacent forms, which `Rind.X86_64.Naf` proves: width-8 forms of `base`'s
@@ -897,7 +895,11 @@ theorem msm_point_spec (h : Runs) (res : Std.Array U64 12#usize) (base : Std.Arr
   exact hg
 
 -- BEGIN mux
-/-! ## x86_64's dispatch -/
+/-! ## x86_64's dispatch
+
+`admin/prove` writes the aarch64 proof from this file by renaming the target,
+the point routines included, and dropping this section, since aarch64 runs
+the loop on every CPU. -/
 
 /-- Ed25519 verification's multi-scalar multiplication runs rind's Straus loop
 over s2n-bignum's point routines: the CPU has BMI2 and ADX, or lacks AVX2.

@@ -14,9 +14,6 @@ x86_64 checks Ed25519 signatures with half-size scalars: `commits` checks that
 what `ed25519Verifies` does: RFC 8032's cofactorless equation, with the
 challenge reduced mod L. `Rind.X86_64.Ed25519Msm` proves the multi-scalar
 multiplication `commits` runs, over s2n-bignum's point routines.
-`admin/prove` writes the aarch64 proof from this file by renaming the target
-and dropping the dispatch's hypothesis, `MsmS2n`, since aarch64 runs that
-multiplication on every CPU.
 -/
 
 namespace rind.x86_64
@@ -25,7 +22,9 @@ namespace rind.x86_64
 /-! On x86_64 the multiplication is `low::x86_64::adx_mux::edwards25519_msm`,
 which runs it over s2n-bignum's point routines where the CPU has BMI2 and ADX
 or lacks AVX2, `MsmS2n`. The rest run its AVX2 port, which
-`quest/m4/verified/ed25519-avx2-verify.md` proves. -/
+`quest/m4/verified/ed25519-avx2-verify.md` proves. `admin/prove` writes the
+aarch64 proof from this file by renaming the target and dropping `MsmS2n`,
+since aarch64 runs the multiplication on every CPU. -/
 -- END mux
 
 theorem int_prime_p : Prime (p25519 : Int) := Nat.prime_iff_prime_int.mp p25519_prime
