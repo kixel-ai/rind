@@ -195,6 +195,14 @@ what a 32-bit width changes: the `low` and `mid` tests and the encodings
 `high` parses. The rest of `high` composes those, which the 64-bit runs
 check whole, and would add hours.
 
+A test whose oracle or checks would take nearly all its Miri time, such as
+safegcd's against num-bigint's inverses, runs natively first: `sh/miri.sh`
+lists it as replayed, and it records each case it drew with the checked
+answer. Under Miri it replays those cases, the same ones in number and kind
+it would draw, against rind's answers alone (`rind/src/test/replay.rs`).
+Their values are target independent, so the host records them for every
+target; safegcd's tests record only 64-bit limbs, so i686 draws its own.
+
 ## Sanitizers
 
 The nightly `sanitizers` workflow runs the native backends' tests under
