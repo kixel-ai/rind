@@ -7,6 +7,7 @@ import Rind.AesKw
 import Rind.SpecTest.Rsa
 import Rind.SpecTest.Gcm
 import Rind.SpecTest.Ed25519
+import Rind.SlhDsa
 
 /-!
 # The spec server
@@ -140,6 +141,12 @@ def paramOf : String → Except String ParameterSet
   | "768" => pure .ML_KEM_768
   | "1024" => pure .ML_KEM_1024
   | s => throw s!"no ML-KEM-{s}"
+
+/-- An SLH-DSA parameter set by its FIPS 205 name. -/
+def slhOf (set : String) : Except String slhdsa.Params :=
+  match slhdsa.ofName set with
+  | some p => pure p
+  | none => throw s!"no SLH-DSA set {set}"
 
 def vec (n : Nat) (b : List Byte) : Except String (Spec.𝔹 n) :=
   if h : b.length = n then pure ⟨b.toArray, by simpa using h⟩
@@ -347,6 +354,25 @@ def answer (args : List String) : Except String String := do
     match Spec.MLKEM.Decaps p dk (← vec _ (← unhex c)) with
     | some K => return hex K.toList
     | none => return "badkey"
+  | ["slhdsa-keygen", set, skSeed, skPrf, pkSeed] =>
+    let p ← slhOf set
+    let (sk, pk) := slhdsa.keygenInternal p (← unhex skSeed) (← unhex skPrf) (← unhex pkSeed)
+    return s!"{hex sk} {hex pk}"
+  -- The internal interface signs `m` as it is, and takes no context, `-`.
+  | ["slhdsa-sign", set, "internal", sk, m, "-", addrnd] =>
+    let p ← slhOf set
+    return hex (slhdsa.signInternal p (← unhex m) (← unhex sk) (← unhex addrnd))
+  | ["slhdsa-sign", set, "external", sk, m, ctx, addrnd] =>
+    let p ← slhOf set
+    match slhdsa.sign p (← unhex m) (← unhex ctx) (← unhex sk) (← unhex addrnd) with
+    | some sig => return hex sig
+    | none => return "none"
+  | ["slhdsa-verify", set, "internal", pk, m, "-", sig] =>
+    let p ← slhOf set
+    return bool (slhdsa.verifyInternal p (← unhex m) (← unhex sig) (← unhex pk))
+  | ["slhdsa-verify", set, "external", pk, m, ctx, sig] =>
+    let p ← slhOf set
+    return bool (slhdsa.verify p (← unhex m) (← unhex sig) (← unhex ctx) (← unhex pk))
   | _ => throw s!"no request {args}"
 
 end rind.spec.server

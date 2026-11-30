@@ -371,7 +371,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [mlkem.a, mlkem.b, mlkem.c, digests, rest]
+        group: [mlkem.a, mlkem.b, mlkem.c, slhdsa, digests, rest]
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:

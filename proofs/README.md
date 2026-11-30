@@ -2338,6 +2338,10 @@ beyond Lean's own.
   on each target, and `Rind/Portable/Keccak.lean`: the portable backend's
   Keccak-f; `Rind/X86_64/Sha3.lean`: the SHA-3 and
   SHAKE proofs, which `admin/prove` writes for aarch64 and the portable backend.
+- `Rind/SlhDsa.lean`: FIPS 205's SLH-DSA, transliterated over the SHA-2,
+  SHAKE256, HMAC, and MGF1 specs above, which `admin/spec-tests` runs on
+  ACVP's vectors and against rind and no proof uses yet:
+  [the SLH-DSA quest](/quest/m4/verified/slh-dsa.md) proves rind's against it.
 - `Rind/SymCrypt/{NatBit,Round,Xof,MlKem,MlKemPolynomials,MlKemNtt}.lean`:
   SymCrypt's Lean FIPS 203 spec and its NTT lemmas, vendored;
   `Rind/MlKem.lean`: FIPS 203's NTT and inverse NTT in closed form;
@@ -2532,7 +2536,8 @@ Beyond Lean's kernel:
 transliterate. `admin/prove spec-tests` builds the specs into an executable,
 `Rind/SpecTest/Server.lean`'s `spec-server`, and the driver runs each on its
 algorithm's published vectors in `thirdparty/vectors/` (CAVP's, Wycheproof's,
-CCTV's, aws-lc's, and the RFCs' own) and on random inputs from a fixed seed
+CCTV's, aws-lc's, and the RFCs' own), and SLH-DSA's ACVP vectors in
+`thirdparty/acvp/`, and on random inputs from a fixed seed
 compared with rind's output, and fails on any disagreement. The seed
 reproduces every random input but those rind draws itself, having no seeded
 API for them (RSA and ML-KEM keys, ML-KEM encapsulations, ECDSA nonces,
@@ -2548,7 +2553,9 @@ test from the run's own seed, each of the driver's groups of sections on a
 runner of its own (`SPEC_TESTS_GROUP`). Most filters keep a spec to the domain its
 theorems pass it; one is a runtime limit, PBKDF2's vectors past 100,000
 iterations (RFC 6070's 2^24), which would take hours. A case may send more than one request, ML-KEM's sampled run spends a
-quarter of the budget, and the specs `NO_RANDOM` in
+quarter of the budget, SLH-DSA's specs, which hash about 2,000 times a
+second, run a handful of each set's ACVP vectors, and a few random cases
+whatever the budget, as `slhdsa` in `cases.rs` lists, and the specs `NO_RANDOM` in
 `admin/spec-tests/src/main.rs` lists run on no random inputs; the driver's
 table prints what each ran.
 
