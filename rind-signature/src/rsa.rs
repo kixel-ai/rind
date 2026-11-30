@@ -8,12 +8,12 @@
 //! accepts.
 
 use alloc::sync::Arc;
+use alloc::vec::Vec;
 use core::marker::PhantomData;
 
 use ::rsa::pkcs1::EncodeRsaPublicKey;
 use ::rsa::traits::{PrivateKeyParts, PublicKeyParts};
 use ::signature::{Error, Keypair, Signer, Verifier};
-use alloc::vec::Vec;
 use rind_digest::sha2::{Sha256, Sha384, Sha512};
 use zeroize::{Zeroize, Zeroizing};
 

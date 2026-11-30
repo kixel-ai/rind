@@ -13,13 +13,13 @@ readme = "README.md"
 # `aes-gcm`'s and `chacha20poly1305`'s feature names for what `aead` gives:
 # `alloc` the allocating `Aead`, `getrandom` and `rand_core` key and nonce
 # generation, `std` its `std::error::Error`, `stream` the STREAM constructions,
-# and `arrayvec` and `heapless` their buffers.
+# and `arrayvec` its buffer. `heapless` is left out: aead 0.5's pulls in
+# atomic-polyfill, which is unmaintained (RUSTSEC-2023-0089).
 [features]
 default = ["alloc", "getrandom"]
 alloc = ["aead/alloc"]
 arrayvec = ["aead/arrayvec"]
 getrandom = ["aead/getrandom"]
-heapless = ["aead/heapless"]
 rand_core = ["aead/rand_core"]
 std = ["aead/std", "alloc"]
 stream = ["aead/stream"]
