@@ -1,5 +1,6 @@
 import Rind.X86_64.ChaCha20Avx2
 import Rind.X86_64.ChaCha20Generic
+import Rind.X86_64.LinuxBuild
 open Aeneas Aeneas.Std Result rind.spec
 
 /-!
@@ -53,12 +54,6 @@ VG's routines keeps its proof on any OS.
 namespace rind.x86_64
 
 open low.x86_64.chacha20 (VgState)
-
-/-- rind's build assembled `ChaCha20_ctr32_ssse3_4x.linux.s`, the object its HOL
-Light proof covers, not Apple's copy. `admin/prove` checks the object of the
-`x86_64-unknown-linux-gnu` target only, so a musl build is outside it too.
-Nothing states it: a caller on another target must not claim it. -/
-opaque LinuxBuild : Prop
 
 /-! ## The dispatch, `ChaCha20::cipher` -/
 

@@ -196,8 +196,8 @@ pub mod agreement {
 /// ```
 pub mod kem {
     pub use crate::high::kem::{
-        Algorithm, Ciphertext, DecapsulationKey, DecapsulationKeyBytes, EncapsulationKey, MlKem,
-        MlKem512, MlKem768, MlKem1024, Seed, SharedSecret, XWing,
+        Algorithm, Ciphertext, DecapsulationKey, DecapsulationKeyBytes, EncapsulationKey, Message,
+        MlKem, MlKem512, MlKem768, MlKem1024, Seed, SharedSecret, XWing,
     };
 }
 

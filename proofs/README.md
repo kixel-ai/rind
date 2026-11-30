@@ -73,8 +73,7 @@ Every Lean file that declares an `axiom`, by the source it restates; no file hol
 | Beneficial AI Foundation's Lean theorems of curve25519-dalek, in its X25519 and Edwards specs that `admin/import-dalek` vendors | `Armv7/Dalek` | published proofs; `admin/prove dalek` checks that every definition the restated functions reach in armv7's configuration is the text BAIF's proofs are about, but for one pinned pair that differs only in local names |
 | Vale's procedures for HACL\*'s AES-GCM | `X86_64/ValeAesGcm` | published proofs; `admin/prove bytes` checks the object code |
 | aws-lc-verification's NSym proof of SHA-384/512 (aarch64) and rind's HOL Light proof of the AVX2 routine (x86_64) | `Aarch64/AwsLc`, `X86_64/AwsLc` | a published proof and rind's own; `admin/prove bytes` and `admin/prove hol-light` check the object code |
-| rind's own HOL Light proofs of its assembly, and rind's Lean proofs of the SHA-256 crypto-extension routine (aarch64) and `bn_mul4x_mont`, `bn_mulx4x_mont`, and `bn_sqrx8x_mont` (x86_64) | `Aarch64/Sha256Hw`, `Armv7/GhashNeon`, `Armv7/Sha256Entry`, `Armv7/Sha512Entry`, `X86_64/ChaCha20Cipher`, `X86_64/CtEqual`, `X86_64/RsaMont`, `X86_64/Sha256Shaext`, `X86_64/ShaBlocks` | rind's proofs, in `proofs/hol-light/`, `Rind/Aarch64/Sha256HwAsm.lean`, `Rind/X86_64/Mul4xProof.lean`, `Rind/X86_64/Mulx4xProof.lean`, and `Rind/X86_64/Sqrx8xInternal.lean`, checked against the bytes rind's build emits |
-| HOL Light theorems of AES-CTR and AES-CBC that no proof states yet | `X86_64/AesModesLow` | **assumed, not proven**: [the AES modes quest](/quest/m4/verified/aes-modes.md) owns them |
+| rind's own HOL Light proofs of its assembly, and rind's Lean proofs of the SHA-256 crypto-extension routine (aarch64) and `bn_mul4x_mont`, `bn_mulx4x_mont`, and `bn_sqrx8x_mont` (x86_64) | `Aarch64/Sha256Hw`, `Armv7/GhashNeon`, `Armv7/Sha256Entry`, `Armv7/Sha512Entry`, `X86_64/AesModesLow`, `X86_64/ChaCha20Cipher`, `X86_64/CtEqual`, `X86_64/RsaMont`, `X86_64/Sha256Shaext`, `X86_64/ShaBlocks` | rind's proofs, in `proofs/hol-light/`, `Rind/Aarch64/Sha256HwAsm.lean`, `Rind/X86_64/Mul4xProof.lean`, `Rind/X86_64/Mulx4xProof.lean`, and `Rind/X86_64/Sqrx8xInternal.lean`, checked against the bytes rind's build emits |
 
 Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 
@@ -150,6 +149,21 @@ those inputs, in any worktree, restores in under a second.
   Apple's `aws_lc/ChaCha20_ctr32_ssse3_4x.apple.s` lacks the entry's
   `.align 32`, so its branches can land at other offsets, and its two tables
   are separate statics, not one section, so no proof covers it.
+- `x86_64/aes_hw_ctr32_encrypt_blocks.ml` and `x86_64/aes_hw_cbc_encrypt.ml`:
+  `AES_HW_CTR32_ENCRYPT_BLOCKS_SUBROUTINE_CORRECT`,
+  `AES_HW_CBC_ENCRYPT_ENCRYPT_SUBROUTINE_CORRECT`, and
+  `AES_HW_CBC_ENCRYPT_DECRYPT_SUBROUTINE_CORRECT`, rind's proofs that the
+  naked functions `low::x86_64::aes_ctr::aes_hw_ctr32_encrypt_blocks` and
+  `low::x86_64::aes_cbc::aes_hw_cbc_encrypt`, aws-lc's AES-NI routines,
+  called in place as `hw_ctr32`, `hw_encrypt`, and `hw_decrypt` call them,
+  leave each block of the buffer its CTR32 or CBC result in
+  `x86_64/aes_hw_spec.ml`, under an `AES_KEY` of 9, 11, or 13 rounds, on the
+  same model; `x86_64/aes_hw_lib.ml` holds what the two proofs share. CTR's
+  stack frame lies in the 160 bytes below the stack pointer and CBC's in the
+  48. They are of the `x86_64-unknown-linux-gnu` build's objects: both align
+  inside beyond the 4 bytes Apple's layout promises a naked function's entry,
+  so `admin/apple-bytes` cannot show that Apple's build holds the same bytes,
+  and `Rind/X86_64/AesModesLow.lean` restates them under `LinuxBuild`.
 - `aarch64/bn_mul_mont.ml`: `BN_MUL_MONT_SUBROUTINE_CORRECT`, rind's
   proof that the naked function `low::aarch64::mont::bn_mul_mont`, aws-lc's
   Montgomery multiplication, writes the Montgomery product
@@ -897,7 +911,29 @@ with the generator multiplication's Jacobian result, without encoding it:
   that point: 64 bytes, r and s in [1, n), and the x-coordinate of
   e/s·G + r/s·Q, a finite point, equal to r mod n;
 - `p256_ecdsa_key_pair_verify`: a key pair's public key verifies the same
-  way, with its point the scalar times G.
+  way, with its point the scalar times G;
+- `p256_ecdsa_public_key_new_asn1`: a public key for `P256_SHA256_ASN1` is
+  refused the same way, and otherwise its `verify` accepts exactly DER's
+  `Ecdsa-Sig-Value` of an r and s ECDSA verifies with that point, each
+  INTEGER in its fewest bytes (`derSig`).
+
+DER signatures' decoding, `high::ecdsa::der_to_fixed` and the `high::asn1`
+parser below it, is the same Rust on every target, generic over no curve, so
+`admin/prove` translates it once, into `Rind/Der/{Types,Funs}.lean`, which
+each target's `TypesExternal.lean` imports and `FunsExternal.lean` links as
+its own `der_to_fixed`. `Rind/Der/EcdsaSig.lean` proves `der_to_fixed_correct`:
+with `fixed` two halves of L ≤ 16000 bytes, it accepts exactly `derSig r s`
+for r and s below 256^L, a SEQUENCE of two INTEGERs, each length definite and
+in its fewest bytes, each INTEGER nonnegative and in its fewest bytes, with
+nothing after, and writes r and s big-endian into the halves; any other input
+it refuses. A total-correctness statement, it also shows the decoding never
+panics; the translation has no loop or recursion, so its work is a fixed
+number of slice operations, none longer than the input. `der_verifies_iff` turns that into the verdict
+above for any check, such as ECDSA's, that holds only of r and s that fit L
+bytes. The ASN.1 encoder, which signing's `fixed_to_asn1` runs, and its
+`Debug` impls are opaque in that translation, and `Rind/Der/FunsExternal.lean`
+takes `low::ct::into_public` at `bool`, the identity, since Aeneas writes the
+`==` passed to it as a `Prop`.
 
 `ecdsaP256Sign` and `ecdsaP256Verifies` in `Rind/Spec.lean` are FIPS 186-5's,
 over `p256Pow` and `p256Add`. `Rind/P256Multiples.lean` proves, from
@@ -960,7 +996,8 @@ points, 96-byte signatures, and the message's SHA-384 (`sha384E`), through
 the SHA-384 proof below, so signing and verification take its `RunsSha512`:
 `p384_ecdsa_generate`, `p384_ecdsa_from_scalar_and_public_key`,
 `p384_ecdsa_sign`, `p384_ecdsa_key_pair_public_key`,
-`p384_ecdsa_public_key_new`, and `p384_ecdsa_key_pair_verify`.
+`p384_ecdsa_public_key_new`, `p384_ecdsa_key_pair_verify`, and
+`p384_ecdsa_public_key_new_asn1`.
 `ecdsaP384Sign` and `ecdsaP384Verifies` in `Rind/Nist.lean` are
 `Rind/Spec.lean`'s FIPS 186-5 ECDSA at P-384's p, n, and G. Verification's
 twin multiplication reads a 385-digit width-5 NAF of e/s, whose multiples of G
@@ -1223,7 +1260,7 @@ models it the same way, for `Rind/<Arch>/Dispatch.lean` to call. The signature A
 pointers, and P-256's and P-384's ECDSA key generation draws through a `dyn
 RandomSource`; `Rind/X86_64/EcdsaDispatch.lean`, which `admin/prove` also
 writes for aarch64, models them for P-256 with SHA-256 and P-384 with
-SHA-384, each with fixed-length signatures, over `Rind/X86_64/SignatureBuffer.lean`'s model of
+SHA-384, each with fixed-length signatures, and verification with DER ones, over `Rind/X86_64/SignatureBuffer.lean`'s model of
 `Buffer::write`, whose closure returns a borrow of its argument.
 
 SHA-384, SHA-512, and SHA-512/256, from the digest API to aws-lc's block
@@ -1478,8 +1515,9 @@ addition and multiples of the twisted Edwards group in `Rind/Edwards.lean`,
 with no axiom. Each theorem
 assumes `Runs` and `RunsSha512`, and each with a message bounds it at
 2^64 - 64 bytes. On x86_64 the two that verify also assume `MsmS2n`, that the
-CPU runs the multi-scalar multiplication over s2n-bignum's point routines (it
-has BMI2 and ADX, or lacks AVX2) rather than the AVX2 port, which
+CPU runs the multi-scalar multiplication over s2n-bignum's point routines
+(`HaveAvx2::check_edwards25519` finds none: it lacks AVX2, or has ADX and is
+not Zen 3) rather than the AVX2 port, which
 `quest/m4/verified/ed25519-avx2-verify.md` plans to prove; aarch64 runs it
 over them on every CPU, so its copy drops the hypothesis. `Rind/X86_64/Ed25519Msm.lean`
 proves that multiplication, `low::generic::edwards25519_msm`, computes
@@ -1612,12 +1650,12 @@ rind's NEON CTR by 8 and CBC on the AES instructions, in
 
 On x86_64, `Rind/X86_64/AesModesApi.lean` proves the same over
 `Rind/X86_64/AesModesLow.lean`, whose axioms `hw_ctr32_spec`,
-`hw_cbc_encrypt_spec`, and `hw_cbc_decrypt_spec` restate HOL Light theorems
-of aws-lc's `aes_hw_ctr32_encrypt_blocks` and `aes_hw_cbc_encrypt` that are
-pending: `hol-light/x86_64/aes_hw_cbc_encrypt.ml` proves CBC encryption and
-decryption, and CTR has no proof yet. Until both are, those theorems are not in
-`Rind/X86_64/Axioms.lean` and earn no ✓, which [the AES modes
-quest](/quest/m4/verified/aes-modes.md) owns.
+`hw_cbc_encrypt_spec`, and `hw_cbc_decrypt_spec` restate rind's HOL Light
+theorems of aws-lc's `aes_hw_ctr32_encrypt_blocks` and `aes_hw_cbc_encrypt`,
+in `hol-light/x86_64/aes_hw_ctr32_encrypt_blocks.ml` and
+`hol-light/x86_64/aes_hw_cbc_encrypt.ml`. Those are of the Linux build's
+objects, so the theorems that run a mode take `AesModesBuild`, which is
+`LinuxBuild` on x86_64 and `True` on aarch64.
 
 AES key wrap on both targets, from `key_wrap::AesKek` to the block cipher and
 its inverse, in `Rind/<Arch>/AesKw.lean`, against `Rind/AesKw.lean`'s SP 800-38F
@@ -2230,6 +2268,8 @@ beyond Lean's own.
 - `Rind/<Arch>/{Types,Funs}External.lean` and `Rind/Core.lean`: what the
   translation leaves opaque, and models of the few standard-library items
   Aeneas's library lacks.
+- `Rind/Der/`: the translation of DER signatures' decoding, which every
+  target's links, what it leaves opaque, and `EcdsaSig.lean`, its proof.
 - `Rind/<Arch>/S2nBignum.lean`, `Rind/<Arch>/AwsLc.lean`, and
   `Rind/X86_64/ValeAesGcm.lean`: s2n-bignum's, aws-lc-verification's, and
   Vale's theorems, restated as axioms about the routines' Rust wrappers.
