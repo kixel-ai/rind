@@ -6,7 +6,7 @@ Assume a secret leaks and hostile input breaks it until the diff shows otherwise
 
 - **Constant time**: trace each secret through the change; a new secret not covered by `low::ct::secret_slice` or `admin/ctgrind` is a finding.
 - **Panics**: any panic reachable from caller input is a finding unless the types rule it out.
-- **Coverage**: missing differential tests, or Wycheproof tests where vectors exist, (oracles in `TESTING.md`) make a primitive or encoding incomplete. Verify edges (zero, modulus, empty and maximal lengths, malformed encodings).
+- **Coverage**: missing Wycheproof tests (where vectors exist) or differential tests (oracles in `TESTING.md`) make a primitive or encoding incomplete. Verify edges (zero, modulus, empty and maximal lengths, malformed encodings).
 - **Wiping**: a missing wipe, or a wipe of anything the rules leave unwiped, is a finding.
 
 # Dependabot
