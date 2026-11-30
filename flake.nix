@@ -2,7 +2,9 @@
   description = "rind - pure-Rust cryptography for MoQ";
 
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
+    # quest's nixpkgs, so every repository's dev shell gets the same C compiler and mbx
+    # shares build scripts, proc-macros, and the crates built on them across repositories.
+    nixpkgs.follows = "quest/nixpkgs";
     flake-utils.url = "github:numtide/flake-utils";
     rust-overlay = {
       url = "github:oxalica/rust-overlay";
@@ -12,13 +14,15 @@
     # .claude/skills call. Bump the rev to upgrade them.
     quest = {
       url = "github:kixel-ai/quest";
-      inputs.nixpkgs.follows = "nixpkgs";
       inputs.flake-utils.follows = "flake-utils";
     };
-    # swole, which counts the weekly bench's instructions under the Valgrind
-    # its own nixpkgs pins. Bumping the rev can move every count, and a new
-    # Valgrind starts new series: keep its nixpkgs, not ours.
-    swole.url = "github:kixel-ai/swole/159bf5fe993f34c56dc6dc27612947f2becdf654";
+    # swole, which runs rind-bench's benchmarks: it counts the weekly bench's
+    # instructions under the Valgrind its own nixpkgs pins, and times the
+    # native rows and the benchmark report's hosts. Bumping the rev can move
+    # every count, and a new Valgrind starts new series: keep its nixpkgs, not
+    # ours. rind-bench/Cargo.toml pins its `swole` harness: move both together,
+    # and check admin/bench-report's SWOLE_BENCH_FLAGS still match its bench.rs.
+    swole.url = "github:kixel-ai/swole/b031d30e870b4925e5dd44deece539e0ebad8f75";
   };
 
   outputs =
@@ -126,6 +130,7 @@
               })
               armv7-cc
               pkgs.qemu-user
+              pkgs.cargo-nextest
             ]
             # sh/armv7.sh asks setarch whether the host runs AArch32 code.
             ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [ pkgs.util-linux ];
@@ -169,6 +174,7 @@
                   targets = [ target ];
                 })
                 cc
+                pkgs.cargo-nextest
               ]
               ++ pkgs.lib.optional (!native) pkgs.qemu-user;
 
@@ -238,8 +244,8 @@
             installPhase = "install -D ct-qemu-plugin.so $out/lib/ct-qemu-plugin.so";
           };
 
-          # OpenSSL's `evp_test` and its X25519, Ed25519, ML-KEM, and ML-DSA
-          # data, from the source of the OpenSSL the dev shell has.
+          # OpenSSL's `evp_test` and its X25519, Ed25519, ML-KEM, ML-DSA, ECDSA,
+          # and ECDH data, from the source of the OpenSSL the dev shell has.
           # `sh/openssl.sh` runs them with rind-openssl loaded and preferred.
           # A static build, so the test runs the library it was built with,
           # and the default provider inside it.
@@ -255,7 +261,7 @@
             '';
             installPhase = ''
               install -D test/evp_test $out/bin/evp_test
-              install -D -t $out/share/evp_test test/recipes/30-test_evp_data/evppkey_{ecx,ecx_sigalg,ecx_kem,mismatch_ecx}.txt
+              install -D -t $out/share/evp_test test/recipes/30-test_evp_data/evppkey_{ecx,ecx_sigalg,ecx_kem,mismatch_ecx,ecc,ecdh,ecdsa,ecdsa_sigalg,mismatch}.txt
               install -D -t $out/share/evp_test test/recipes/30-test_evp_data/evppkey_ml_{kem,dsa}_*.txt
             '';
           };
@@ -529,7 +535,8 @@
           # `admin/prove hol-light` and `admin/prove bytes` run in it: HOL
           # Light, the OCaml it compiles the proofs with, as s2n-bignum's
           # `tools/build-proof.sh` does, the Rust whose build emits the object
-          # code they are of, with llvm-objdump to read it, the Python that
+          # code they are of, for Apple's targets too, which `admin/apple-bytes`
+          # compares with Linux's, with llvm-objdump to read it, the Python that
           # compares that code with the code upstream's proofs check, the
           # cross tools that assemble Vale's and aws-lc's, and flock, which
           # keeps runs in one worktree from rewriting each other's files. On
@@ -544,6 +551,8 @@
                   "x86_64-unknown-linux-gnu"
                   "aarch64-unknown-linux-gnu"
                   "armv7-unknown-linux-gnueabihf"
+                  "x86_64-apple-darwin"
+                  "aarch64-apple-darwin"
                 ];
               })
               hol-light-pkg
@@ -591,6 +600,39 @@
           sde-certs = ''
             export SSL_CERT_FILE=${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt
           '';
+
+          # `msrv-<version>`, with `.` as `_`, for each rust-version a workspace
+          # member declares itself rather than inheriting rind's, such as
+          # rind-openmls's 1.91: `just ci`'s msrv module checks a published
+          # one there. Read from the manifests, so a new adapter with its own
+          # rust-version needs no edit here. Nix evaluates a shell only when
+          # it is entered, so an unpublished member's version costs nothing.
+          msrv-shells =
+            let
+              workspace = builtins.fromTOML (builtins.readFile ./Cargo.toml);
+              declared = map (
+                member:
+                (builtins.fromTOML (builtins.readFile (./. + "/${member}/Cargo.toml"))).package.rust-version or null
+              ) workspace.workspace.members;
+              versions = pkgs.lib.unique (
+                builtins.filter (
+                  version: builtins.isString version && version != workspace.workspace.package.rust-version
+                ) declared
+              );
+            in
+            builtins.listToAttrs (
+              map (version: {
+                name = "msrv-${builtins.replaceStrings [ "." ] [ "_" ] version}";
+                value = mkDevShell {
+                  packages = [
+                    (pkgs.rust-bin.fromRustupToolchain {
+                      channel = version;
+                      profile = "minimal";
+                    })
+                  ];
+                };
+              }) versions
+            );
         in
         {
           devShells = {
@@ -618,8 +660,6 @@
                   cargo-vet
                   # `just powerset` and the quality lints workflow.
                   cargo-hack
-                  # admin/mutants and the mutants workflow.
-                  cargo-mutants
                   cargo-nextest
                   cargo-semver-checks
                   # Linters used by `just check` and `just fix`, which skip a
@@ -814,7 +854,7 @@
 
             # `admin/prove` and the prove workflow run in it. Lake fetches the
             # Lean toolchain that `proofs/lean-toolchain` names, whose bundled
-            # `leantar` reads Mathlib's cache, which nixpkgs' Lean cannot.
+            # `leantar` reads Mathlib's cache, which nixpkgs' Lean could not.
             # See UPSTREAM.md, "nixpkgs' Lean cannot read Mathlib's cache".
             # On macOS it translates and builds the Lean proofs but runs no
             # HOL Light, `vg`, or cosimulation; `admin/prove` provides GNU
@@ -918,6 +958,7 @@
               packages = [
                 rust-stable.minimal
                 acvptool
+                pkgs.cargo-nextest
                 # The aws-lc-rs dev-dependency builds C.
                 pkgs.cmake
               ];
@@ -945,6 +986,7 @@
                   pkgs.wasmtime
                   pkgs."wasm-bindgen-cli_${builtins.replaceStrings [ "." ] [ "_" ] wasm-bindgen.version}"
                   pkgs.nodejs
+                  pkgs.cargo-nextest
                 ];
               };
 
@@ -1109,6 +1151,7 @@
                 sde
                 # x86-cpu.yml answers ACVP's sets on Diamond Rapids with it.
                 acvptool
+                cargo-nextest
                 # `admin/ct-sde` runs SDE without ASLR by its `setarch`.
                 util-linux
               ];
@@ -1116,8 +1159,8 @@
               shellHook = sde-certs;
             };
 
-            # The bench workflow's instruction counts, `swole run` and
-            # `swole compare <base>`, which build rind-bench with its C
+            # The bench workflow's instruction counts, `swole sim` and
+            # `swole sim <base>`, which build rind-bench with its C
             # baselines. swole counts on x86_64 Linux only.
             bench = mkDevShell {
               packages = [
@@ -1125,6 +1168,8 @@
                 swole.packages.${system}.default
                 # sh/bench-select.sh lists the bench targets with it.
                 pkgs.jq
+                # `admin/bench-report names` lists the benchmarks to count.
+                pkgs.python3
                 pkgs.cmake
                 pkgs.pkg-config
                 pkgs.openssl
@@ -1133,6 +1178,15 @@
               # rind takes its ADX routines anyway, as under `admin/ctgrind`.
               # See UPSTREAM.md, "Valgrind hides ADX from `cpuid`".
               env.VALGRIND_BUG_494162 = "1";
+              # swole's preload fixes the randomness reaching glibc, but
+              # aws-lc seeds its DRBG from CPU jitter, timed on the host's
+              # clock, and mixes in RDRAND, which Valgrind runs on the host.
+              # Building it without jitter and masking RDRAND (CPUID.1:ECX
+              # bit 30) leaves it only the preloaded getrandom, so its rows,
+              # and every row whose inputs it makes, such as ML-DSA's
+              # rejection loop, repeat exactly.
+              env.AWS_LC_SYS_NO_JITTER_ENTROPY = "1";
+              env.OPENSSL_ia32cap = "~0x4000000000000000";
               # swole lists the benchmarks natively, where that forced
               # ADX would fault on a CPU without it, such as Haswell.
               shellHook = ''
@@ -1142,7 +1196,12 @@
                 fi
               '';
             };
-          };
+          }
+          // msrv-shells;
+
+          # The swole the bench shell counts with, which times anywhere: the
+          # weekly bench's native rows and `admin/bench-report` build it.
+          packages.swole = swole.packages.${system}.default;
 
           formatter = pkgs.nixfmt-tree;
         }

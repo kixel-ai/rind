@@ -232,8 +232,9 @@ fn ct_binsec_pbkdf2() {
 }
 
 // Not on aarch64, where BINSEC cannot finish it in a nightly's time. Its
-// portable kernels pass here on the portable backend, and ctgrind's arm64
-// rows run `high::argon2::secret_password`.
+// NEON fill is checked instead by ctgrind's arm64 rows, which run
+// `high::argon2::secret_password`, and by `ct_qemu_argon2`, which also
+// covers the SHA3 fill.
 #[cfg(not(rind_backend = "aarch64"))]
 #[test]
 #[ignore = "admin/ct-binsec runs it under BINSEC"]
@@ -487,7 +488,7 @@ fn ct_binsec_mldsa() {
 
     fn sign<P: ParameterSet>() {
         let key = KeyPair::<P>::from_seed(&secret::<32>(1)).unwrap();
-        black_box(key.sign(&[2; 40]).is_ok());
+        black_box(key.sign(&[], &[2; 40]).is_ok());
     }
 
     checked(|| {

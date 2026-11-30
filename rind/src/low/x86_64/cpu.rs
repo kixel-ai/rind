@@ -179,7 +179,35 @@ impl HaveAvx512ForAesGcm {
             false => None,
         }
     }
+
+    /// pyca/verified-garbage's AVX-512 AES-GCM, where it is faster for long
+    /// messages: on AMD's family 1Ah (Zen 5), and nowhere else measured.
+    pub(crate) fn vg(self) -> Option<HaveAvx512ForVgAesGcm> {
+        has(FAMILY_1AH).then(|| self.vg_anywhere())
+    }
+
+    /// pyca/verified-garbage's AVX-512 AES-GCM, which runs on every CPU this
+    /// token is for, whether or not it is faster there.
+    pub(crate) fn vg_anywhere(self) -> HaveAvx512ForVgAesGcm {
+        const {
+            assert!(
+                (AES_GCM_BASE | AVX512F | AVX512BW | AVX512VL | VPCLMULQDQ | VAES) & VG_AES_GCM
+                    == VG_AES_GCM
+            )
+        };
+        HaveAvx512ForVgAesGcm(())
+    }
 }
+
+/// Proof that the CPU has what pyca/verified-garbage's AVX-512 AES-GCM runs:
+/// SSSE3, PCLMULQDQ, AVX, AVX2, AVX-512 F and BW, VAES, VPCLMULQDQ, and
+/// AES-NI, its `_FEATURES` for seal and open, of which its key preparation
+/// needs a subset.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct HaveAvx512ForVgAesGcm(());
+
+const VG_AES_GCM: u32 =
+    SSSE3 | PCLMULQDQ | AVX | AVX2 | AVX512F | AVX512BW | VAES | VPCLMULQDQ | AES;
 
 /// Token type reflecting the check for CPU features needed for VAES-AES-GCM
 /// on 256-bit vectors.
@@ -238,8 +266,34 @@ pub(crate) struct HaveAvx512ForVgMlKem(());
 
 impl HaveAvx512ForVgMlKem {
     pub(crate) fn check() -> Option<Self> {
+        #[cfg(test)]
+        if FORCE_AVX512_FOR_VG_MLKEM.get() {
+            return Some(Self(()));
+        }
         has(AVX | AVX2 | AVX512F | AVX512BW | AVX512VL).then_some(Self(()))
     }
+}
+
+#[cfg(test)]
+std::thread_local! {
+    /// Whether [`HaveAvx512ForVgMlKem::check`] passes on this thread whatever
+    /// the CPU has: for `admin/ct-binsec`, which stubs VG's AVX-512 routines
+    /// by their contracts, natively too, so that BINSEC checks the Rust
+    /// around them on a CPU without AVX-512 and with AVX-512 denied. Set
+    /// only by [`force_avx512_for_vg_mlkem`].
+    static FORCE_AVX512_FOR_VG_MLKEM: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+}
+
+/// Makes [`HaveAvx512ForVgMlKem::check`] pass on this thread from now on,
+/// in a test `admin/ct-binsec` runs: it sets `RIND_CT_BINSEC` and stubs VG's
+/// AVX-512 routines, so none runs on a CPU without AVX-512 F, BW, and VL.
+#[cfg(test)]
+pub(crate) fn force_avx512_for_vg_mlkem() {
+    assert!(
+        std::env::var_os("RIND_CT_BINSEC").is_some(),
+        "only admin/ct-binsec, which stubs VG's AVX-512 routines, may force them"
+    );
+    FORCE_AVX512_FOR_VG_MLKEM.set(true);
 }
 
 /// Proof that the CPU has what RSA with AVX-512 IFMA runs: AVX-512 F, VL,
@@ -307,6 +361,18 @@ impl HaveSha256 {
     }
 }
 
+/// Proof that the CPU has AVX-512F, all Argon2's AVX-512 fill uses, and what
+/// `HaveAvx2` proves, which every such CPU has, so that denying AVX2 or SSSE3
+/// denies it too, as it does rind's other AVX-512 paths.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct HaveAvx512ForArgon2(());
+
+impl HaveAvx512ForArgon2 {
+    pub(crate) fn check() -> Option<Self> {
+        has(AVX2_KERNELS | AVX512F).then_some(Self(()))
+    }
+}
+
 /// Proof that the CPU has AVX2, and the BMI1, BMI2, POPCNT, and SSSE3 that
 /// rind's AVX2 kernels also use: ChaCha20, SHA-1, SHA-2, ML-KEM, the 4-way
 /// Keccak-f, and the constant-time table selects.
@@ -320,6 +386,17 @@ pub(crate) struct HaveAvx2(());
 impl HaveAvx2 {
     pub(crate) fn check() -> Option<Self> {
         has(AVX2_KERNELS).then_some(Self(()))
+    }
+
+    /// As [`check`](Self::check), but only where curve25519-dalek's AVX2
+    /// formulas multiply an edwards25519 point in constant time faster than
+    /// s2n-bignum's routines: without ADX, and on AMD's family 19h without
+    /// AVX-512, which is Zen 3, or a Zen 4 whose hypervisor hides AVX-512,
+    /// which nobody has measured. With ADX they measured slower on Zen 5 and
+    /// Arrow Lake.
+    pub(crate) fn check_edwards25519_mul() -> Option<Self> {
+        let fastest = !has(BMI2 | ADX) || (has(FAMILY_19H) && !has(AVX512F));
+        fastest.then(Self::check).flatten()
     }
 }
 
@@ -507,6 +584,8 @@ const AVX512FP16: u32 = 1 << 22;
 const INTEL: u32 = 1 << 30;
 /// AMD's family 19h (Zen 3 and 4), by CPUID leaf 1's family and vendor.
 const FAMILY_19H: u32 = 1 << 21;
+/// AMD's family 1Ah (Zen 5), likewise.
+const FAMILY_1AH: u32 = 1 << 23;
 /// What rind's AVX2 kernels use, for [`HaveAvx2`].
 const AVX2_KERNELS: u32 = AVX | AVX2 | BMI1 | BMI2 | POPCNT | SSSE3;
 /// What the AES-GCM kernels for wider vectors build on: the AVX2 ISA, AES-NI
@@ -603,10 +682,14 @@ fn detect() -> u32 {
         0
     };
     let found = decode(registers()) | ENABLED | valgrind;
-    let vendor = [(INTEL, "intel"), (FAMILY_19H, "family19h")]
-        .into_iter()
-        .filter(|&(bit, name)| found & bit != 0 && !super::super::cpu_denied(name))
-        .fold(0, |features, (bit, _)| features | bit);
+    let vendor = [
+        (INTEL, "intel"),
+        (FAMILY_19H, "family19h"),
+        (FAMILY_1AH, "family1ah"),
+    ]
+    .into_iter()
+    .filter(|&(bit, name)| found & bit != 0 && !super::super::cpu_denied(name))
+    .fold(0, |features, (bit, _)| features | bit);
     NAMED
         .iter()
         .filter(|&&(bit, name)| found & bit != 0 && !super::super::cpu_denied(name))
@@ -632,7 +715,10 @@ struct Registers {
 }
 
 /// Reads the registers `decode` reads.
-#[allow(unused_unsafe)]
+#[allow(
+    unused_unsafe,
+    reason = "`__cpuid` is safe from Rust 1.94 but `unsafe` on the 1.90 MSRV"
+)]
 fn registers() -> Registers {
     let mut found = Registers::default();
     // An SGX enclave cannot trust `cpuid`, so `std` reports nothing there.
@@ -681,6 +767,10 @@ fn decode(r: Registers) -> u32 {
     };
     set(r.intel, INTEL);
     // The family is leaf 1's EAX bits 11:8, plus bits 27:20 where those are 0xf.
+    #[expect(
+        clippy::arithmetic_side_effects,
+        reason = "a 4-bit and an 8-bit field sum below 2^9"
+    )]
     let family = (r.eax1 >> 8 & 0xf)
         + if r.eax1 >> 8 & 0xf == 0xf {
             r.eax1 >> 20 & 0xff
@@ -688,6 +778,7 @@ fn decode(r: Registers) -> u32 {
             0
         };
     set(r.amd && family == 0x19, FAMILY_19H);
+    set(r.amd && family == 0x1a, FAMILY_1AH);
     set(bit(r.ecx1, 1), PCLMULQDQ);
     set(bit(r.ecx1, 9), SSSE3);
     set(bit(r.ecx1, 19), SSE41);
@@ -739,8 +830,10 @@ fn decode(r: Registers) -> u32 {
 #[target_feature(enable = "sse")]
 #[inline]
 pub(crate) fn prefetch<T>(table: &[T], stride: usize) {
-    // `_mm_prefetch` is safe on newer Rust but `unsafe` on the 1.90 MSRV.
-    #[allow(unused_unsafe)]
+    #[allow(
+        unused_unsafe,
+        reason = "`_mm_prefetch` is safe on newer Rust but `unsafe` on the 1.90 MSRV"
+    )]
     // SAFETY: a prefetch never faults and is not architecturally visible.
     unsafe {
         _mm_prefetch(table.as_ptr().cast(), _MM_HINT_T0);
@@ -808,7 +901,7 @@ mod tests {
     #[test]
     fn detects_what_std_does() {
         assert_eq!(
-            (decode(registers()) | ENABLED) & !(INTEL | FAMILY_19H),
+            (decode(registers()) | ENABLED) & !(INTEL | FAMILY_19H | FAMILY_1AH),
             std_detected()
         );
     }
@@ -926,10 +1019,11 @@ mod tests {
     }
 
     /// AMD's family 19h is leaf 1's family 0xf plus extended family 0xa, as on
-    /// Zen 4's models 0x11 and 0x61, and Zen 3's 0x21; no other vendor's, and
-    /// no other family, such as Zen 5's 0x1a or Zen 2's 0x17.
+    /// Zen 4's models 0x11 and 0x61, and Zen 3's 0x21, and family 1Ah plus
+    /// 0xb, as on Zen 5; no other vendor's, and no other family, such as Zen
+    /// 2's 0x17.
     #[test]
-    fn decodes_amd_family_19h() {
+    fn decodes_amd_families() {
         let zen4 = Registers {
             amd: true,
             eax1: 0x00a1_0f11,
@@ -952,13 +1046,23 @@ mod tests {
             }),
             INTEL
         );
-        for eax1 in [
-            0x00b4_0f41,
-            0x0086_0f01,
-            0x0000_0f11,
-            0x0000_1911,
-            0x0010_0f11,
-        ] {
+        // Zen 5's model 0x44 is family 1Ah.
+        assert_eq!(
+            decode(Registers {
+                eax1: 0x00b4_0f41,
+                ..zen4
+            }),
+            FAMILY_1AH
+        );
+        assert_eq!(
+            decode(Registers {
+                amd: false,
+                eax1: 0x00b4_0f41,
+                ..zen4
+            }),
+            0
+        );
+        for eax1 in [0x0086_0f01, 0x0000_0f11, 0x0000_1911, 0x0010_0f11] {
             assert_eq!(decode(Registers { eax1, ..zen4 }), 0, "{eax1:#x}");
         }
     }
@@ -1130,6 +1234,10 @@ mod tests {
                 HaveAesHardware::check().is_some(),
                 available!("aes", "pclmulqdq", "ssse3", "sse4.1"),
             ),
+            (
+                HaveAvx512ForArgon2::check().is_some(),
+                available!("avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3", "avx512f"),
+            ),
             (HaveAvx::check().is_some(), available!("avx", "ssse3")),
             (HaveSsse3::check().is_some(), available!("ssse3")),
             (HaveSse41::check().is_some(), available!("ssse3", "sse4.1")),
@@ -1152,8 +1260,11 @@ mod tests {
             assert_eq!(check, expected, "check {i}");
         }
 
+        #[allow(
+            unused_unsafe,
+            reason = "`__cpuid` is safe from Rust 1.94 but `unsafe` on the 1.90 MSRV"
+        )]
         // SAFETY: every x86_64 CPU has `cpuid`.
-        #[allow(unused_unsafe)]
         let id = unsafe { __cpuid(0) };
         let vendor = [id.ebx, id.edx, id.ecx].map(u32::to_le_bytes);
         assert_eq!(

@@ -73,20 +73,6 @@ axiom edwards25519_scalarmulbase_spec (res : Std.Array U64 8#usize)
     low.aarch64.edwards25519_scalarmulbase.edwards25519_scalarmulbase res scalar ⦃ r =>
       pairNat r.val = edModEncodePair (edPow edB (wordsNat scalar.val)) ⦄
 
-/-- `EDWARDS25519_SCALARMULDOUBLE_ALT_SUBROUTINE_CORRECT`, whose `tables`
-preconditions hold because rind links s2n-bignum's constant table, which the
-routine addresses PC-relative,
-https://github.com/awslabs/s2n-bignum/blob/3f01260ff1bd2577abf0117ce45aa008bc243a80/arm/proofs/edwards25519_scalarmuldouble_alt.ml#L8432 -/
-@[step]
-axiom edwards25519_scalarmuldouble_spec (res : Std.Array U64 8#usize)
-    (scalar : Std.Array U64 4#usize) (point : Std.Array U64 8#usize)
-    (bscalar : Std.Array U64 4#usize) :
-    low.aarch64.edwards25519_scalarmuldouble.edwards25519_scalarmuldouble res scalar point
-      bscalar ⦃ r =>
-      ∀ P, edOnCurve P → edModDecodePair (pairNat point.val) = P →
-        pairNat r.val =
-          edModEncodePair (edMul (edPow P (wordsNat scalar.val)) (edPow edB (wordsNat bscalar.val))) ⦄
-
 /-- `BIGNUM_MADD_N25519_ALT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/3f01260ff1bd2577abf0117ce45aa008bc243a80/arm/proofs/bignum_madd_n25519_alt.ml#L829 -/
 @[step]
@@ -447,18 +433,8 @@ here covers), on its whole blocks in place, `in_p = out_p`, with `len_bits` the 
 bytes little endian, `loadBytes`, as the vectors of round keys and table
 entries hold them. The `_alt` kernels, which the cores with SHA3 run, also
 require `val in_p + 16 * gcm_wb_blocks len_bits < 2 EXP 63`, which their
-restatements take as `KernelBuffersLow`. -/
-
-/-- That the address of the blocks rind hands s2n-bignum's `_alt` AES-GCM
-kernels, plus their length in bytes, is below 2^63, as their theorems require.
-The model has no addresses, so this names the condition for every `_alt` call
-a proof using it covers, not for one buffer: evidence about one allocation
-does not establish it for another, and `stitched`'s caller does not check it.
-Untagged user-space addresses on aarch64 Linux and macOS meet it; a pointer
-whose top byte sets bit 63, as the top-byte heap tags of Android's Bionic
-(`0xB4`) do, breaks it, whereas an MTE tag, in bits 59 to 56, does not by
-itself. -/
-opaque KernelBuffersLow : Prop
+restatements take as `KernelBuffersLow blocks`, the compare `stitched` makes
+before it runs one. -/
 
 open rind.s2n rind.simd in
 /-- What s2n-bignum's AES-GCM kernels require of their buffers: the tag
@@ -516,7 +492,7 @@ axiom aes128_gcm_enc_alt_spec (blocks : Slice (Std.Array U8 16#usize)) (tag ivec
     (keys : Std.Array core.core_arch.arm_shared.neon.uint8x16_t 11#usize)
     (htable : Std.Array core.core_arch.arm_shared.neon.uint64x2_t 12#usize) (tag0 : BitVec 128) (nonce : BitVec 96)
     (c : Nat) (rk : List (BitVec 128)) (inblock : Nat → BitVec 128) (hn : blocks.length < 2 ^ 57)
-    (haddr : KernelBuffersLow)
+    (haddr : low.aarch64.aes_gcm.KernelBuffersLow blocks)
     (hin : GcmKernelIn blocks tag ivec keys.val tag0 nonce c rk inblock)
     (hh : htable.val = htable8 (ghashTwist (aes128Cipher 0#128 rk))) :
     low.aarch64.aes128_gcm_enc_alt.aes128_gcm_enc_alt blocks tag ivec keys htable ⦃ r =>
@@ -530,7 +506,7 @@ axiom aes128_gcm_dec_alt_spec (blocks : Slice (Std.Array U8 16#usize)) (tag ivec
     (keys : Std.Array core.core_arch.arm_shared.neon.uint8x16_t 11#usize)
     (htable : Std.Array core.core_arch.arm_shared.neon.uint64x2_t 12#usize) (tag0 : BitVec 128) (nonce : BitVec 96)
     (c : Nat) (rk : List (BitVec 128)) (inblock : Nat → BitVec 128) (hn : blocks.length < 2 ^ 57)
-    (haddr : KernelBuffersLow)
+    (haddr : low.aarch64.aes_gcm.KernelBuffersLow blocks)
     (hin : GcmKernelIn blocks tag ivec keys.val tag0 nonce c rk inblock)
     (hh : htable.val = htable8 (ghashTwist (aes128Cipher 0#128 rk))) :
     low.aarch64.aes128_gcm_dec_alt.aes128_gcm_dec_alt blocks tag ivec keys htable ⦃ r =>
@@ -568,7 +544,7 @@ axiom aes256_gcm_enc_alt_spec (blocks : Slice (Std.Array U8 16#usize)) (tag ivec
     (keys : Std.Array core.core_arch.arm_shared.neon.uint8x16_t 15#usize)
     (htable : Std.Array core.core_arch.arm_shared.neon.uint64x2_t 12#usize) (tag0 : BitVec 128) (nonce : BitVec 96)
     (c : Nat) (rk : List (BitVec 128)) (inblock : Nat → BitVec 128) (hn : blocks.length < 2 ^ 57)
-    (haddr : KernelBuffersLow)
+    (haddr : low.aarch64.aes_gcm.KernelBuffersLow blocks)
     (hin : GcmKernelIn blocks tag ivec keys.val tag0 nonce c rk inblock)
     (hh : htable.val = htable8 (ghashTwist (aes256Cipher 0#128 rk))) :
     low.aarch64.aes256_gcm_enc_alt.aes256_gcm_enc_alt blocks tag ivec keys htable ⦃ r =>
@@ -582,7 +558,7 @@ axiom aes256_gcm_dec_alt_spec (blocks : Slice (Std.Array U8 16#usize)) (tag ivec
     (keys : Std.Array core.core_arch.arm_shared.neon.uint8x16_t 15#usize)
     (htable : Std.Array core.core_arch.arm_shared.neon.uint64x2_t 12#usize) (tag0 : BitVec 128) (nonce : BitVec 96)
     (c : Nat) (rk : List (BitVec 128)) (inblock : Nat → BitVec 128) (hn : blocks.length < 2 ^ 57)
-    (haddr : KernelBuffersLow)
+    (haddr : low.aarch64.aes_gcm.KernelBuffersLow blocks)
     (hin : GcmKernelIn blocks tag ivec keys.val tag0 nonce c rk inblock)
     (hh : htable.val = htable8 (ghashTwist (aes256Cipher 0#128 rk))) :
     low.aarch64.aes256_gcm_dec_alt.aes256_gcm_dec_alt blocks tag ivec keys htable ⦃ r =>
@@ -592,10 +568,6 @@ axiom aes256_gcm_dec_alt_spec (blocks : Slice (Std.Array U8 16#usize)) (tag ivec
 reads an input. -/
 def Runs : Prop :=
   (∃ e, low.entry.Entry.new_secret = ok e) ∧ (∃ e, low.entry.Entry.new_public = ok e)
-
-/-- Ed25519 verification's double scalar multiplication runs s2n-bignum's
-routine, as it does on every aarch64 CPU. -/
-def RunsDouble : Prop := True
 
 /-- The check for x86_64's AVX-512 IFMA X25519 and Ed25519 returned `o`, as
 on x86_64; every aarch64 CPU runs s2n-bignum's routines whatever it returns. -/

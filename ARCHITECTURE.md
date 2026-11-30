@@ -51,7 +51,7 @@ The modules:
   load from a scalar, PKCS#8, or SEC1, and export as a scalar or PKCS#8, and
   peer keys parsed from a point, compressed or not, or a
   `SubjectPublicKeyInfo`.
-- `kem`: ML-KEM-512, ML-KEM-768, and ML-KEM-1024.
+- `kem`: ML-KEM-512, ML-KEM-768, ML-KEM-1024, and X-Wing.
 - `hpke`: RFC 9180's base mode and secret export, over DHKEM with X25519,
   P-256, P-384, and P-521, HKDF, and the AEADs: a recipient's keys, and
   sender, recipient, and export-only contexts.
@@ -76,8 +76,8 @@ The modules:
   scalar.
 - `ed25519`: Ed25519 key pairs, from a seed or PKCS#8, and public keys,
   which refuse a point of small order.
-- `ml_dsa`: ML-DSA-44, ML-DSA-65, and ML-DSA-87 (pure, with the empty
-  context), whose parameter set is a type, so a key of one set fails to
+- `ml_dsa`: ML-DSA-44, ML-DSA-65, and ML-DSA-87 (pure, under a
+  context string), whose parameter set is a type, so a key of one set fails to
   compile where another's is expected and a signature is a fixed-size
   array.
 - `slh_dsa`: SLH-DSA's twelve parameter sets (FIPS 205, pure, with the empty

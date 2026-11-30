@@ -63,7 +63,7 @@ import re
 import subprocess
 import sys
 
-REV = "5ed12cce0fd4453f2f63300d44325ed14f845d6f"
+REV = "d313cb9ce0014174205d54dce2fbd70b694afb8f"
 
 ROOT = os.path.join(os.path.dirname(__file__), "..", "rind", "src", "low")
 
@@ -411,7 +411,10 @@ IMPORTS_64 = [
         "perlasm": "crypto/fipsmodule/bn/asm/x86_64-mont5.pl",
         "copyright": "Copyright 2011-2016 The OpenSSL Project Authors. All Rights Reserved.",
         "tables": ["inc"],
-        "routines": ["bn_sqr8x_internal", "bn_sqrx8x_internal", "bn_powerx5"],
+        "routines": ["bn_sqr8x_internal", "bn_powerx5"],
+        # rind's structured copy, which `proofs/Rind/X86_64/Sqrx8xInternal.lean`
+        # proves, in `rind/src/low/x86_64/sqrx8x_internal.s`.
+        "owned": ["bn_sqrx8x_internal"],
         "inner": [
             "__bn_sqr8x_internal",
             "__bn_sqr8x_reduction",
@@ -545,7 +548,9 @@ IMPORTS_64 = [
     # ChaCha20-Poly1305 in one pass, with SSE4.1 or AVX2. The routine picks
     # its AVX2 half from aws-lc's `OPENSSL_ia32cap_P`, which rind does not
     # have, so rind's copy reads the same bits from the data block rind
-    # passes it instead, as rind picks each path once per process.
+    # passes it instead, as rind picks each path once per process. rind seals
+    # with AVX2 through its structured copy, which
+    # `admin/chacha20poly1305-x86/generate` writes from the seal's text here.
     {
         "arch": "x86_64",
         "source": "chacha20_poly1305_x86_64.S",
@@ -685,7 +690,9 @@ IMPORTS_64 = [
             + [f"eor v{i}.16b, v{i}.16b, v{i}.16b // vpxor %xmm{i}, %xmm{i}, %xmm{i}" for i in range(8)],
         },
     },
-    # ChaCha20-Poly1305 in one pass, with NEON.
+    # The constants of ChaCha20-Poly1305 in one pass, with NEON. The routines
+    # are rind's structured copy, `low/aarch64/chacha20poly1305/`, which
+    # rind's Lean model lays out, so they are no longer imported.
     {
         "arch": "aarch64",
         "source": "chacha20_poly1305_armv8.S",
@@ -695,8 +702,7 @@ IMPORTS_64 = [
         "notice": ["Copyright (c) 2020, CloudFlare Ltd.", "SPDX-License-Identifier: ISC"],
         "tables": ["chacha20_consts"],
         "packed": ["chacha20_consts"],
-        "routines": ["chacha20_poly1305_seal", "chacha20_poly1305_open"],
-        "helpers": ["poly_hash_ad_internal"],
+        "routines": [],
     },
 ]
 

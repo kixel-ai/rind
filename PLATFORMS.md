@@ -65,7 +65,13 @@ qemu. iOS devices' code is only built.
   the public operation of 2048-, 3072-, and 4096-bit moduli with
   e = 65537 run [verified-garbage]'s routines, and RSA-3072 signing too with `avx512fp16`, as on Intel's
   since Sapphire Rapids, and aws-lc's dual AVX-512 RSAZ without it, as
-  for the 3969- to 4032-bit keys VG's CRT does not take.
+  for the 3969- to 4032-bit keys VG's CRT does not take. On AMD's Zen 5,
+  AES-GCM seals and opens of 6 KB or more run [verified-garbage]'s AVX-512
+  assembly, which is slower on Intel's cores and for shorter messages.
+  Intel's cores from Skylake-SP to Tiger Lake lower their clock while
+  512-bit registers are in use. rind still runs a 512-bit kernel there
+  wherever the core has the features it needs, without having measured
+  whether that slows other work sharing the core.
 - 32-bit `arm` from ARMv7 on (tested on `armv7-unknown-linux-gnueabihf` and
   `armv7-linux-androideabi`) runs portable Rust instead, mostly from
   [libcrux] (see [ALGORITHMS.md](ALGORITHMS.md)), and needs no CPU features. RSA's
@@ -258,7 +264,8 @@ Intel guarantees the timing of the instructions it lists as data-independent
   vector integer multiplies, such as `vpmuludq` and `vpmullw`, may take a cycle
   longer for some values ([Intel MCDT]), and SGX enclaves are no exception.
   rind loads `0x1FBF` around its x86_64 ML-KEM, ML-DSA, RSA exponentiation
-  with AVX2 or AVX-512, and Ed25519 verification with AVX2 but without ADX,
+  with AVX2 or AVX-512, Ed25519 verification with AVX2 but without ADX, and
+  edwards25519's constant-time multiplication with AVX2 but without ADX,
   and around every call on 32-bit `x86`, whose compiled arithmetic may use
   them anywhere, then
   restores the caller's MXCSR. On the x86_64 backend, `admin/ct-vartime`
