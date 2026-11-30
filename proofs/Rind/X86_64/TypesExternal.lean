@@ -54,10 +54,6 @@ opaque low.x86_64.cpu.HaveSse41 : Type
 runs here. -/
 opaque low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305 : Type
 
-/-- `poly1305_sse2`'s precomputed powers of the clamped `r`. The lanes that
-read it are opaque, and no theorem states them. -/
-opaque low.x86_64.poly1305_sse2.Powers : Type
-
 /-- The tokens proving pyca/verified-garbage's ML-KEM-768 encapsulation, and
 its key generation and decapsulation, run here. -/
 opaque low.x86_64.mlkem768_vg.Encaps : Type

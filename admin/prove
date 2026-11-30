@@ -1739,8 +1739,7 @@ only_quoted rind/src/aead.rs "$out/AeadDispatch.rs" '= Algorithm \{'
 # XChaCha20-Poly1305 from their keys down to the call of aws-lc's one-pass
 # routine, which is opaque, and, where the CPU lacks SSE4.1, down through the
 # separate ChaCha20 and Poly1305 passes. Graviola's scalar Poly1305 and that
-# glue are translated; `poly1305_sse2`'s lanes stay opaque. HChaCha20 runs
-# over HACL*'s rounds.
+# glue are translated. HChaCha20 runs over HACL*'s rounds.
 #
 # Aeneas cannot translate function pointers, through which `PrivateKey`
 # reaches each curve's `Agree` impl, `HeaderProtectionKey` each cipher's
@@ -2230,7 +2229,6 @@ extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" \
     --include crate::low::x86_64::chacha20poly1305::open \
     --include crate::low::generic::chacha20poly1305 \
     --include crate::low::generic::poly1305 \
-    --opaque crate::low::x86_64::poly1305_sse2 \
     --start-from crate::mid::chacha20::ChaCha20::apply_keystream \
     --include crate::low::x86_64::chacha20 \
     --opaque crate::low::x86_64::chacha20::VgState \
