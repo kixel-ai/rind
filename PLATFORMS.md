@@ -21,7 +21,7 @@ qemu. iOS devices' code is only built.
   ChaCha20-Poly1305 runs [verified-garbage]'s SVE2 assembly; otherwise it
   runs verified-garbage's NEON assembly or aws-lc's, whichever is faster at
   the message's length (see [ALGORITHMS.md](ALGORITHMS.md)). With the crypto
-  extension but without `sha3`, as on Neoverse N1 and Cortex-A76 to A78 cores,
+  extension but without `sha3`, as on the Raspberry Pi 5,
   AES-192-GCM seals and opens of more than a few hundred bytes run
   verified-garbage's assembly. Where the CPU has DIT, as Armv8.4 cores and
   Apple's do, secret-dependent code runs with data-independent timing, set
