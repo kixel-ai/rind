@@ -41,6 +41,12 @@ pub(crate) fn mlkem_sample_poly_ntt_8x(
     }
 }
 
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    clippy::unwrap_used,
+    reason = "i < 5, so each 8-byte input word fits its 40-byte row; each output holds N coefficients"
+)]
 #[target_feature(enable = "avx512f,avx512bw,avx512vbmi,avx512vbmi2,popcnt")]
 fn sample_poly_ntt_8x_avx512(
     inputs: &[[u8; 40]; 8],
@@ -96,6 +102,10 @@ fn word(input: &[u8; 40], lane: usize) -> i64 {
 ///
 /// `states[lane]` holds `lane` for all eight states, so the result collects the
 /// `index`th 64-bit word of each lane.
+#[expect(
+    clippy::indexing_slicing,
+    reason = "lane < 25 = states.len(), and callers pass index < 8 = words.len()"
+)]
 #[target_feature(enable = "avx512f")]
 fn extract_state(states: &[__m512i; 25], index: usize) -> [u64; 25] {
     let mut r = [0u64; 25];
@@ -109,6 +119,11 @@ fn extract_state(states: &[__m512i; 25], index: usize) -> [u64; 25] {
 ///
 /// `used` counts the coefficients each polynomial in `output` has, and is
 /// updated with those this writes.
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "the public squeeze dimensions bound each index and offset, and used is at most N"
+)]
 #[target_feature(enable = "avx512f,avx512bw,avx512vbmi,avx512vbmi2,popcnt")]
 fn squeeze_rate_and_reject(
     state: &[__m512i; 25],

@@ -27,9 +27,11 @@ enum Width {
 /// Powers of a GHASH key: BoringSSL's `u128 Htable[16]`, as its kernel lays
 /// them out.
 #[repr(C, align(64))]
+#[derive(Clone)]
 struct Htable([[u64; 2]; 16]);
 
 /// A BoringSSL AES-GCM kernel, with the GHASH key it was made for.
+#[derive(Clone)]
 pub(crate) struct VaesKernel {
     htable: Htable,
     width: Width,
@@ -68,14 +70,13 @@ impl VaesKernel {
     /// 256-bit kernel, after which its table holds their Karatsuba terms,
     /// and H^16 for the 512-bit one.
     pub(crate) fn powers(&self) -> &[__m128i] {
-        let n = match self.width {
-            Width::Avx2(_) => 8,
-            Width::Avx512(_) => 16,
-        };
         // SAFETY: an `Htable` is 16 blocks of 16 bytes, aligned for
         // `__m128i`, and every bit pattern is a valid `__m128i`.
         let blocks: &[__m128i; 16] = unsafe { &*(&raw const self.htable).cast() };
-        &blocks[..n]
+        match self.width {
+            Width::Avx2(_) => &blocks[..8],
+            Width::Avx512(_) => blocks,
+        }
     }
 
     /// Encrypts (if `ENC`) or decrypts `inout` in place, from the counter
