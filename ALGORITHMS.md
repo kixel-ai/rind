@@ -822,9 +822,13 @@ have some different options depending on CPU features:
 - We have a `SampleNTT()` which does 8-wide Keccak-f permutation followed by
   rejection sampling using AVX-512 (F, BW, VL, VBMI, VBMI2) on x86-64, for
   ML-KEM-1024. ML-KEM-512's four polynomials never fill a batch of eight.
-  ML-KEM-768's nine could, but rind skips it for ML-KEM-768, including when
-  it falls back from verified-garbage's routines, and samples eight four at
-  a time and the ninth alone. This is Graviola's, and not verified.
+  For ML-KEM-768, generic matrix sampling takes eight polynomials four at
+  a time and the ninth alone. This eight-wide sampler is Graviola's and
+  lacks a proof.
+- ML-KEM-768 key generation with AVX2 and without AVX-512 VL samples three
+  matrix polynomials per row. The fourth lane produces two noise samples
+  while sampling the first row and absorbs five blocks of `H(ek)` while
+  sampling the next two rows. The remaining hash blocks finish in keygen.
 - Its 8-wide Keccak-f also runs on its own for two to eight states on x86-64
   with AVX-512 F and VL: ML-DSA's matrix, secret, and mask expansion, eight
   polynomials at a time, ML-KEM-512's and ML-KEM-1024's noise sampling

@@ -1234,10 +1234,13 @@ digest API reaches each hash through function pointers too, which
 models the `Algorithm` statics that hold them, and `Digest`, whose
 `&'static Algorithm` Aeneas cannot end a borrow of `Digest` across.
 
-SHA3-256, SHA3-384, and SHA3-512, and the SHAKE calls ML-KEM and ML-DSA make, on x86_64,
-aarch64, and the portable backend, from rind's Rust sponge to s2n-bignum's
-Keccak-f routines, or on the portable backend to its own Keccak-f, in
-`Rind/X86_64/Sha3.lean`, which `admin/prove` also writes for the other two:
+SHA3-256, SHA3-384, and SHA3-512, and the generic SHAKE sponges ML-KEM and
+ML-DSA use, from rind's Rust sponge to s2n-bignum's Keccak-f routines, or on
+the portable backend to its own Keccak-f, in `Rind/X86_64/Sha3.lean`, which
+`admin/prove` also writes for aarch64 and the portable backend. The existing
+four-way Keccak proof applies to the permutation used by AVX2 ML-KEM-768
+keygen. Proving how that keygen schedules sponge inputs remains part of the
+[ML-KEM construction quest](/quest/m4/verified/mlkem-construction.md).
 
 - `sha3_family_digest`: `digest`'s bytes are the hash of the message;
 - `sha3_family_context`: a `Context` given the message in any chunks, then
