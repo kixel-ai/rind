@@ -217,8 +217,12 @@ async function picks(base: string) {
 		if (!(error instanceof Stall)) {
 			try {
 				await tab.cdp("Emulation.setScriptExecutionDisabled", { value: false });
-			} catch {
-				// Keep the error from the check if cleanup also fails.
+			} catch (restoreError) {
+				// A restore stall also makes the tab unusable. Report both
+				// errors so the page loop stops and identifies the failed check.
+				if (restoreError instanceof Stall) {
+					throw new Stall(`${restoreError.message}; restoring scripts after: ${String(error)}`, { cause: restoreError });
+				}
 			}
 		}
 		throw error;
