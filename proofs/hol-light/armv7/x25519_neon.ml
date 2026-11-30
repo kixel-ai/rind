@@ -3568,6 +3568,12 @@ let X25519_CONG_TRANS_L = prove
  (`!x y z n:int. (x == y) (mod n) ==> (y == z) (mod n) ==> (x == z) (mod n)`,
   MESON_TAC[INT_CONG_TRANS]);;
 
+let x25519_is_cong c = can (term_match [] `(x:int == y) (mod n)`) c;;
+
+(* The fact `(t == e) (mod n)` among the terms asl, for e other than t. *)
+let x25519_cong_of asl t =
+  find (fun c -> x25519_is_cong c && lhand(rator c) = t && not(rand(rator c) = t)) asl;;
+
 (* Follows a congruence `(t == e) (mod n)` from t through the facts the
    blocks left, each `(t' == e') (mod n)` for a field element t', down the
    structure e shares with them. *)
@@ -3578,10 +3584,8 @@ let rec X25519_CHAIN_TAC g =
          MATCH_MP_TAC INT_CONG_MUL THEN CONJ_TAC THEN X25519_CHAIN_TAC;
          MATCH_MP_TAC INT_CONG_POW THEN X25519_CHAIN_TAC;
          (fun (asl,w as g) ->
-            let l = lhand(rator w) in
-            let th = snd(find (fun (_,th) ->
-              let c = concl th in
-              can (term_match [] `(x:int == y) (mod n)`) c && lhand(rator c) = l) asl) in
+            let c = x25519_cong_of (map (concl o snd) asl) (lhand(rator w)) in
+            let th = snd(find (fun (_,th) -> concl th = c) asl) in
             (MATCH_MP_TAC(MATCH_MP X25519_CONG_TRANS_L th) THEN X25519_CHAIN_TAC) g)] g;;
 
 (* A goal `(t == r) (mod n)` from an assumption `(e == r) (mod n)`, with t
@@ -3852,3 +3856,220 @@ let X25519_NEON_SQUARINGS =
       X25519_NAME_SLOTS_TAC 0 [320] THEN RULE_ASSUM_TAC(REWRITE_RULE[SUB_0]) THEN
       AARCH32_STEPS_TAC X25519_NEON_EXEC [1] THEN
       ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[]]);;
+
+(* The copies: playground1 + 144 to + 288 before a round's squarings, + 144
+   to + 336 before the first round, + 144 to the slot r4 points to after a
+   round's multiplication, and + 288 back to + 144 in round 1. *)
+let X25519_NEON_189C = x25519_neon_block 0x189c 0x18bc
+  [176,"a",x25519_rout] [320,x25519_fe "a",x25519_rout] x25519_consts ["R6";"R7"] [];;
+
+let X25519_NEON_17F0 = x25519_neon_block 0x17f0 0x1810
+  [176,"a",x25519_rout] [368,x25519_fe "a",x25519_rout] x25519_consts ["R1";"R2"] [];;
+let x25519_postcopy off =
+  prove(x25519_block_goal_ext ("",[],[Printf.sprintf "read R4 s = word_add stackpointer (word %d)" off])
+          0x1eb4 0x1ed4 [176,"a",x25519_rout] [off,x25519_fe "a",x25519_rout]
+          x25519_consts ["R2";"R4"] [],
+        X25519_BLOCK_TAC ((0x1ed4 - 0x1eb4) / 4));;
+let X25519_NEON_1EB4_80 = x25519_postcopy 80;;
+let X25519_NEON_1EB4_368 = x25519_postcopy 368;;
+let X25519_NEON_1EDC = x25519_neon_block 0x1edc 0x1efc
+  [320,"a",x25519_rout] [176,x25519_fe "a",x25519_rout] x25519_consts ["R2";"R4"] [];;
+
+(* A slot's address is not 0, as the stack does not wrap. *)
+let X25519_SLOT_NONZERO = prove
+ (`!stackpointer:int32 k. aarch32_nowrap stackpointer 736 /\ 0 < k /\ k < 736
+                          ==> ~(val(word_add stackpointer (word k)) = 0)`,
+  REWRITE_TAC[aarch32_nowrap; VAL_WORD_ADD; VAL_WORD; DIMINDEX_32] THEN
+  REPEAT STRIP_TAC THEN
+  SUBGOAL_THEN `k MOD 2 EXP 32 = k /\ (val(stackpointer:int32) + k) MOD 2 EXP 32 = val stackpointer + k`
+    (fun th -> RULE_ASSUM_TAC(REWRITE_RULE[th])) THENL
+   [CONJ_TAC THEN MATCH_MP_TAC MOD_LT THEN ASM_ARITH_TAC; ASM_ARITH_TAC]);;
+let x25519_slot_nonzero off =
+  MP_TAC(SPECL [`stackpointer:int32`; mk_small_numeral off] X25519_SLOT_NONZERO) THEN
+  ANTS_TAC THENL [ASM_REWRITE_TAC[] THEN ARITH_TAC; DISCH_TAC];;
+
+(* The rounds: squarings j, the slot multiplied by, the slot +144 is copied
+   to after the multiplication (0 for none), and whether +288 is copied back
+   to +144 (round 1). *)
+let x25519_rounds =
+  [| 2,176,0,false; 1,368,80,true; 1,80,0,false; 5,176,368,false;
+     10,176,0,false; 20,176,0,false; 10,368,368,false; 50,176,0,false;
+     100,176,0,false; 50,368,0,false; 5,80,0,false; 0,128,0,false |];;
+
+(* The exponents of z at +144 and +336 at the start of each round, and at
+   the end. *)
+let x25519_e144 =
+  [| "1"; "5"; "10"; "31"; "2 EXP 10 - 1"; "2 EXP 20 - 1"; "2 EXP 40 - 1";
+     "2 EXP 50 - 1"; "2 EXP 100 - 1"; "2 EXP 200 - 1"; "2 EXP 250 - 1";
+     "p_25519 - 2" |];;
+let x25519_e336 =
+  [| "1"; "1"; "1"; "1"; "2 EXP 10 - 1"; "2 EXP 10 - 1"; "2 EXP 10 - 1";
+     "2 EXP 50 - 1"; "2 EXP 50 - 1"; "2 EXP 50 - 1"; "2 EXP 50 - 1";
+     "2 EXP 50 - 1" |];;
+
+let x25519_inv_val i off =
+  match off with
+    176 -> if i = 12 then "x * z pow (p_25519 - 2)" else "z pow (" ^ x25519_e144.(i) ^ ")"
+  | 368 -> "z pow (" ^ x25519_e336.(min i 11) ^ ")"
+  | 80 -> "z pow 11"
+  | 128 -> "x"
+  | _ -> failwith "x25519_inv_val";;
+
+let x25519_inv_slots i = [176; 368; 128] @ (if i >= 2 then [80] else []);;
+
+(* The state at the round loop's head for round i, or after the last. *)
+let x25519_inv_state i s =
+  let w off = Printf.sprintf "read (memory :> bytes64 (word_add stackpointer (word %d))) %s" off s in
+  String.concat " /\\\n " ([
+   "read SP " ^ s ^ " = stackpointer";
+   "read R3 " ^ s ^ " = word_add stackpointer (word 32)"] @
+   (if i < 12 then ["read R1 " ^ s ^ " = word " ^ string_of_int i] else []) @
+   List.concat (map (fun off ->
+     ["x25519_neon_bounded (&33554432) (&16777472) " ^ x25519_slot_words off s;
+      "(x25519_neon_fe " ^ x25519_slot_words off s ^ " == " ^ x25519_inv_val i off ^ ") (mod &p_25519)"])
+     (x25519_inv_slots i)) @
+   map (fun (off,v) -> w off ^ " = word " ^ v) x25519_consts);;
+
+let x25519_inv_frame =
+  "MAYCHANGE [PC; R1; R2; R4; R5; R6; R7; R8] ,, MAYCHANGE [NF; ZF; CF; VF] ,,
+   MAYCHANGE [Q0; Q1; Q2; Q3; Q4; Q5; Q6; Q7; Q8; Q9; Q10; Q11; Q12; Q13; Q14; Q15] ,,
+   MAYCHANGE [memory :> bytes(word_add stackpointer (word 80),40);
+              memory :> bytes(word_add stackpointer (word 176),40);
+              memory :> bytes(word_add stackpointer (word 320),88);
+              memory :> bytes(word_add stackpointer (word 416),40)] ,,
+   MAYCHANGE [events]";;
+
+let x25519_round_goal i =
+  parse_term ("!pc stackpointer x z. " ^ x25519_hyps ^ "
+    ==> ensures aarch32
+         (\\s. aligned_bytes_loaded s (word pc) x25519_neon_mc /\\
+              read PC s = word(pc + 0x1814) /\\
+              " ^ x25519_inv_state i "s" ^ ")
+         (\\s. read PC s = word(pc + " ^ (if i < 11 then "0x1814" else "0x1f08") ^ ") /\\
+              " ^ x25519_inv_state (i + 1) "s" ^ ")
+         (" ^ x25519_inv_frame ^ ")");;
+
+(* The expression in z and x that a field element's congruences lead to,
+   from the facts the steps left. *)
+let rec x25519_expand asl t =
+  try x25519_expand asl (rand(rator(x25519_cong_of asl t)))
+  with Failure _ ->
+    match t with
+      Comb(Comb(op,a),b) when mem op [`(+):int->int->int`; `(-):int->int->int`; `(*):int->int->int`] ->
+        mk_comb(mk_comb(op,x25519_expand asl a),x25519_expand asl b)
+    | Comb(Comb(op,a),n) when op = `(pow):int->num->int` ->
+        mk_comb(mk_comb(op,x25519_expand asl a),n)
+    | _ -> t;;
+
+let X25519_EXPAND_TAC =
+  W(fun (asl,w) ->
+    let e = x25519_expand (map (concl o snd) asl) (lhand(rator w)) in
+    MATCH_MP_TAC INT_CONG_TRANS THEN EXISTS_TAC e THEN CONJ_TAC THENL
+     [X25519_CHAIN_TAC;
+      MATCH_MP_TAC(INTEGER_RULE `x:int = y ==> (x == y) (mod n)`) THEN
+      REWRITE_TAC[INT_POW_POW; GSYM INT_POW_ADD] THEN
+      TRY(AP_TERM_TAC THEN REWRITE_TAC[p_25519] THEN CONV_TAC NUM_REDUCE_CONV)]);;
+
+(* A round: the select chain with r1 a numeral, the copy to + 288, the
+   squarings, the multiplication, and the copies after it, each a block's
+   theorem; then the exponents. *)
+let X25519_ROUND_TAC i =
+  let j,src,post,final = x25519_rounds.(i) in
+  let k = ref 0 in
+  (* Each piece reads and advances the state counter k when it runs, so
+     that state names follow the order the pieces run in. *)
+  let steps n g = let a = !k + 1 in k := !k + n; AARCH32_STEPS_TAC X25519_NEON_EXEC (a--(!k)) g in
+  let blk th evs ins outs g = incr k; X25519_BLOCK_STEP_TAC th evs (ins ()) (!k) outs g in
+  (* The states that last named +288's words, and +144's after the
+     multiplication. *)
+  let sq = ref 0 and mulst = ref 0 in
+  let squarings g =
+    let t = x25519_fe_of (!sq) 320 in
+    incr k;
+    (ASSUME_TAC(ISPECL [t; `&p_25519:int`] INT_CONG_REFL) THEN
+     SUBGOAL_THEN (parse_term (Printf.sprintf "0 < %d /\\ %d < 2 EXP 31" j j)) STRIP_ASSUME_TAC THENL
+      [ARITH_TAC; ALL_TAC] THEN
+     MP_TAC(SPECL [`pc:num`; `stackpointer:int32`; t; mk_small_numeral j] X25519_NEON_SQUARINGS) THEN
+     ASM_REWRITE_TAC[] THEN
+     AARCH32_BIGSTEP_TAC X25519_NEON_EXEC ("s" ^ string_of_int (!k)) THEN
+     X25519_NAME_SLOTS_TAC (!k) [320]) g in
+  let mark r g = r := !k; ALL_TAC g in
+  let mul = match src with 176 -> X25519_NEON_1BBC_176 | 368 -> X25519_NEON_1BBC_368
+                         | 80 -> X25519_NEON_1BBC_80 | _ -> X25519_NEON_1BBC_128 in
+  REWRITE_TAC[fst X25519_NEON_EXEC] THEN REPEAT STRIP_TAC THEN ENSURES_INIT_TAC "s0" THEN
+  X25519_NAME_SLOTS_TAC 0 (x25519_inv_slots i) THEN
+  (if post = 0 then ALL_TAC else x25519_slot_nonzero post) THEN
+  steps 34 THEN
+  blk X25519_NEON_189C [] (fun () -> [x25519_names 0 176]) [320] THEN mark sq THEN
+  steps 2 THEN
+  (if j > 0 then squarings THEN mark sq else ALL_TAC) THEN
+  blk mul [] (fun () -> [x25519_names 0 src; x25519_names (!sq) 320]) [176] THEN mark mulst THEN
+  steps 2 THEN
+  (if post = 0 then ALL_TAC else
+   blk (if post = 80 then X25519_NEON_1EB4_80 else X25519_NEON_1EB4_368) []
+       (fun () -> [x25519_names (!mulst) 176]) [post]) THEN
+  steps 2 THEN
+  (if final then blk X25519_NEON_1EDC [] (fun () -> [x25519_names (!sq) 320]) [176] else ALL_TAC) THEN
+  steps 3 THEN
+  ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN
+  REPEAT CONJ_TAC THEN X25519_EXPAND_TAC;;
+
+let x25519_round i = prove(x25519_round_goal i, X25519_ROUND_TAC i);;
+
+let X25519_NEON_ROUND_0 = x25519_round 0;;
+let X25519_NEON_ROUND_1 = x25519_round 1;;
+let X25519_NEON_ROUND_2 = x25519_round 2;;
+let X25519_NEON_ROUND_3 = x25519_round 3;;
+let X25519_NEON_ROUND_4 = x25519_round 4;;
+let X25519_NEON_ROUND_5 = x25519_round 5;;
+let X25519_NEON_ROUND_6 = x25519_round 6;;
+let X25519_NEON_ROUND_7 = x25519_round 7;;
+let X25519_NEON_ROUND_8 = x25519_round 8;;
+let X25519_NEON_ROUND_9 = x25519_round 9;;
+let X25519_NEON_ROUND_10 = x25519_round 10;;
+let X25519_NEON_ROUND_11 = x25519_round 11;;
+
+let x25519_rounds_th =
+  [| X25519_NEON_ROUND_0; X25519_NEON_ROUND_1; X25519_NEON_ROUND_2; X25519_NEON_ROUND_3;
+     X25519_NEON_ROUND_4; X25519_NEON_ROUND_5; X25519_NEON_ROUND_6; X25519_NEON_ROUND_7;
+     X25519_NEON_ROUND_8; X25519_NEON_ROUND_9; X25519_NEON_ROUND_10; X25519_NEON_ROUND_11 |];;
+
+let x25519_inv_pre s =
+  let w off = Printf.sprintf "read (memory :> bytes64 (word_add stackpointer (word %d))) %s" off s in
+  String.concat " /\\\n " ([
+   "read SP " ^ s ^ " = stackpointer";
+   "read R3 " ^ s ^ " = word_add stackpointer (word 32)";
+   "x25519_neon_bounded (&33554432) (&16777472) " ^ x25519_slot_words 176 s;
+   "(x25519_neon_fe " ^ x25519_slot_words 176 s ^ " == z) (mod &p_25519)";
+   "x25519_neon_bounded (&33554432) (&16777472) " ^ x25519_slot_words 128 s;
+   "(x25519_neon_fe " ^ x25519_slot_words 128 s ^ " == x) (mod &p_25519)"] @
+   map (fun (off,v) -> w off ^ " = word " ^ v) x25519_consts);;
+
+(* x2 / z2 into playground1 + 144: z2 copied to + 336, then the twelve
+   rounds. *)
+let X25519_NEON_INVERSION = prove
+ (parse_term ("!pc stackpointer x z. " ^ x25519_hyps ^ "
+    ==> ensures aarch32
+         (\\s. aligned_bytes_loaded s (word pc) x25519_neon_mc /\\
+              read PC s = word(pc + 0x17f0) /\\
+              " ^ x25519_inv_pre "s" ^ ")
+         (\\s. read PC s = word(pc + 0x1f08) /\\
+              x25519_neon_bounded (&33554432) (&16777472) " ^ x25519_slot_words 176 "s" ^ " /\\
+              (x25519_neon_fe " ^ x25519_slot_words 176 "s" ^ " == x * z pow (p_25519 - 2))
+              (mod &p_25519))
+         (" ^ x25519_inv_frame ^ ")"),
+  REWRITE_TAC[fst X25519_NEON_EXEC] THEN REPEAT STRIP_TAC THEN ENSURES_INIT_TAC "s0" THEN
+  X25519_NAME_SLOTS_TAC 0 [176; 128] THEN
+  X25519_BLOCK_STEP_TAC X25519_NEON_17F0 [] [x25519_names 0 176] 1 [368] THEN
+  AARCH32_STEPS_TAC X25519_NEON_EXEC [2] THEN
+  SUBGOAL_THEN (vsubst [x25519_fe_of 1 368,`a:int`] `((a:int) == (z:int) pow 1) (mod &p_25519)`)
+    ASSUME_TAC THENL [REWRITE_TAC[INT_POW_1] THEN X25519_CHAIN_TAC; ALL_TAC] THEN
+  SUBGOAL_THEN (vsubst [x25519_fe_of 0 176,`a:int`] `((a:int) == (z:int) pow 1) (mod &p_25519)`)
+    ASSUME_TAC THENL [ASM_REWRITE_TAC[INT_POW_1]; ALL_TAC] THEN
+  MAP_EVERY (fun i ->
+    MP_TAC(SPECL [`pc:num`; `stackpointer:int32`; `x:int`; `z:int`] x25519_rounds_th.(i)) THEN
+    ASM_REWRITE_TAC[] THEN
+    AARCH32_BIGSTEP_TAC X25519_NEON_EXEC ("s" ^ string_of_int (i + 3)) THEN
+    X25519_NAME_SLOTS_TAC (i + 3) (x25519_inv_slots (i + 1)))
+   (0--11) THEN
+  ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[]);;
