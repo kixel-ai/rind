@@ -3739,3 +3739,116 @@ let X25519_NEON_LADDER = prove
     ENSURES_INIT_TAC "s0" THEN RULE_ASSUM_TAC(REWRITE_RULE[LT_REFL]) THEN
     AARCH32_STEPS_TAC X25519_NEON_EXEC [1] THEN
     ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[]]);;
+
+(* ------------------------------------------------------------------------- *)
+(* The inversion.                                                            *)
+(* ------------------------------------------------------------------------- *)
+
+(* The inversion's multiplication: playground1 + 288 times the slot r2
+   points to, into playground1 + 144, with playground2 as scratch; one
+   theorem for each slot a round multiplies by. *)
+let x25519_inv_mul off =
+  prove(x25519_block_goal_ext ("",[],[Printf.sprintf "read R2 s = word_add stackpointer (word %d)" off])
+          0x1bbc 0x1eac [off,"a",x25519_rin; 320,"b",x25519_rin]
+          [176,x25519_fe "a" ^ " * " ^ x25519_fe "b",x25519_rout]
+          x25519_consts ["R2";"R5";"R6"] [416,40],
+        X25519_BLOCK_TAC ((0x1eac - 0x1bbc) / 4));;
+
+let X25519_NEON_1BBC_176 = x25519_inv_mul 176;;
+let X25519_NEON_1BBC_368 = x25519_inv_mul 368;;
+let X25519_NEON_1BBC_80 = x25519_inv_mul 80;;
+let X25519_NEON_1BBC_128 = x25519_inv_mul 128;;
+
+let X25519_POW_SQUARE = prove
+ (`!x y t:int n. (x == y pow 2) (mod &p_25519) /\ (y == t pow (2 EXP n)) (mod &p_25519)
+                 ==> (x == t pow (2 EXP (n + 1))) (mod &p_25519)`,
+  REPEAT STRIP_TAC THEN MATCH_MP_TAC INT_CONG_TRANS THEN EXISTS_TAC `(y:int) pow 2` THEN
+  ASM_REWRITE_TAC[EXP_ADD; EXP_1; GSYM INT_POW_POW] THEN
+  MATCH_MP_TAC INT_CONG_POW THEN ASM_REWRITE_TAC[]);;
+
+(* The squaring loop's state for i squarings still to go, of j: playground1
+   + 288 holds t^(2^(j - i)). *)
+let x25519_sq_inv i s =
+  let w off = Printf.sprintf "read (memory :> bytes64 (word_add stackpointer (word %d))) %s" off s in
+  String.concat " /\\\n " ([
+   "read SP " ^ s ^ " = stackpointer";
+   "read R3 " ^ s ^ " = word_add stackpointer (word 32)";
+   "read R5 " ^ s ^ " = word (" ^ i ^ ")";
+   "x25519_neon_bounded (&33554432) (&16777472) " ^ x25519_slot_words 320 s;
+   "(x25519_neon_fe " ^ x25519_slot_words 320 s ^ " == t pow (2 EXP (j - (" ^ i ^ ")))) (mod &p_25519)"] @
+   map (fun (off,v) -> w off ^ " = word " ^ v) x25519_consts);;
+
+let x25519_sq_frame =
+  "MAYCHANGE [PC; R5; R6; R7; R8] ,, MAYCHANGE [NF; ZF; CF; VF] ,,
+   MAYCHANGE [Q0; Q1; Q2; Q3; Q4; Q5; Q6; Q7; Q8; Q9; Q10; Q11; Q12; Q13; Q14; Q15] ,,
+   MAYCHANGE [memory :> bytes(word_add stackpointer (word 320),40);
+              memory :> bytes(word_add stackpointer (word 416),40)] ,,
+   MAYCHANGE [events]";;
+
+(* One squaring, and the decrement that decides the loop's `bhi`. *)
+let X25519_NEON_SQUARING = prove
+ (parse_term ("!pc stackpointer t j i. " ^ x25519_hyps ^ " /\\ i < j /\\ j < 2 EXP 31
+    ==> ensures aarch32
+         (\\s. aligned_bytes_loaded s (word pc) x25519_neon_mc /\\
+              read PC s = word(pc + 0x18c4) /\\
+              " ^ x25519_sq_inv "i + 1" "s" ^ ")
+         (\\s. aligned_bytes_loaded s (word pc) x25519_neon_mc /\\
+              read PC s = word(pc + 0x1bb8) /\\
+              " ^ x25519_sq_inv "i" "s" ^ " /\\ (read CF s /\\ ~read ZF s <=> 0 < i))
+         (" ^ x25519_sq_frame ^ ")"),
+  REWRITE_TAC[fst X25519_NEON_EXEC] THEN REPEAT STRIP_TAC THEN
+  ENSURES_INIT_TAC "s0" THEN X25519_NAME_SLOTS_TAC 0 [320] THEN
+  X25519_BLOCK_STEP_TAC X25519_NEON_18C4 [] [x25519_names 0 320] 1 [320] THEN
+  AARCH32_STEPS_TAC X25519_NEON_EXEC [2] THEN
+  ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[X25519_WORD_SUC_SUB] THEN
+  CONJ_TAC THENL
+   [SUBGOAL_THEN `j - i = (j - (i + 1)) + 1` SUBST1_TAC THENL
+     [ASM_ARITH_TAC; ALL_TAC] THEN
+    MATCH_MP_TAC X25519_POW_SQUARE THEN
+    EXISTS_TAC (x25519_fe_of 0 320) THEN ASM_REWRITE_TAC[];
+    REWRITE_TAC[VAL_WORD; DIMINDEX_32] THEN
+    SUBGOAL_THEN `i + 1 < 2 EXP 32 /\ i < 2 EXP 32` STRIP_ASSUME_TAC THENL
+     [ASM_ARITH_TAC; ALL_TAC] THEN
+    ASM_SIMP_TAC[MOD_LT; GSYM INT_OF_NUM_ADD; INT_ARITH `(x + &1) - &1 = x:int`] THEN
+    ARITH_TAC]);;
+
+(* The squaring loop: j squarings of playground1 + 288, for j > 0. *)
+let X25519_NEON_SQUARINGS =
+  let pre s =
+    let w off = Printf.sprintf "read (memory :> bytes64 (word_add stackpointer (word %d))) %s" off s in
+    String.concat " /\\\n " ([
+     "read SP " ^ s ^ " = stackpointer";
+     "read R3 " ^ s ^ " = word_add stackpointer (word 32)";
+     "read R5 " ^ s ^ " = word j";
+     "x25519_neon_bounded (&33554432) (&16777472) " ^ x25519_slot_words 320 s;
+     "(x25519_neon_fe " ^ x25519_slot_words 320 s ^ " == t) (mod &p_25519)"] @
+     map (fun (off,v) -> w off ^ " = word " ^ v) x25519_consts)
+  and post s =
+    "x25519_neon_bounded (&33554432) (&16777472) " ^ x25519_slot_words 320 s ^ " /\\\n " ^
+    "(x25519_neon_fe " ^ x25519_slot_words 320 s ^ " == t pow (2 EXP j)) (mod &p_25519)" in
+  prove
+   (parse_term ("!pc stackpointer t j. " ^ x25519_hyps ^ " /\\ 0 < j /\\ j < 2 EXP 31
+      ==> ensures aarch32
+           (\\s. aligned_bytes_loaded s (word pc) x25519_neon_mc /\\
+                read PC s = word(pc + 0x18c4) /\\
+                " ^ pre "s" ^ ")
+           (\\s. read PC s = word(pc + 0x1bbc) /\\ " ^ post "s" ^ ")
+           (" ^ x25519_sq_frame ^ ")"),
+    REPEAT STRIP_TAC THEN
+    ENSURES_WHILE_PDOWN_TAC `j:num` `pc + 0x18c4` `pc + 0x1bb8`
+     (parse_term ("\\i s. (" ^ x25519_sq_inv "i" "s" ^ ") /\\
+                          (read CF s /\\ ~read ZF s <=> 0 < i)")) THEN
+    REPEAT CONJ_TAC THENL
+     [ASM_ARITH_TAC;
+      ENSURES_INIT_TAC "s0" THEN ENSURES_FINAL_STATE_TAC THEN
+      ASM_REWRITE_TAC[SUB_REFL; EXP; INT_POW_1];
+      REPEAT STRIP_TAC THEN REWRITE_TAC[GSYM CONJ_ASSOC] THEN
+      MATCH_MP_TAC X25519_NEON_SQUARING THEN ASM_REWRITE_TAC[];
+      REPEAT STRIP_TAC THEN ENSURES_INIT_TAC "s0" THEN
+      RULE_ASSUM_TAC(REWRITE_RULE[ASSUME `0 < i`]) THEN
+      AARCH32_STEPS_TAC X25519_NEON_EXEC [1] THEN
+      ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[];
+      ENSURES_INIT_TAC "s0" THEN RULE_ASSUM_TAC(REWRITE_RULE[LT_REFL]) THEN
+      X25519_NAME_SLOTS_TAC 0 [320] THEN RULE_ASSUM_TAC(REWRITE_RULE[SUB_0]) THEN
+      AARCH32_STEPS_TAC X25519_NEON_EXEC [1] THEN
+      ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[]]);;
