@@ -888,8 +888,9 @@ mod tests {
     }
 
     // The AVX-512 key setup, by-16 loop, BoringSSL kernel, and VG's AES-GCM
-    // with its key preparation, both ways, with a secret key, nonce, AAD, and
-    // message, for `admin/ct-sde`. Each message takes its path's 16-block
+    // with its key preparation, both ways, then through a clone of the key
+    // and its prepared context, with a secret key, nonce, AAD, and message,
+    // for `admin/ct-sde`. Each message takes its path's 16-block
     // loop and a masked tail of 12 blocks and 8 bytes, and the AAD the 512-bit
     // GHASH and then a partial block.
     #[test]
@@ -925,6 +926,9 @@ mod tests {
         ] {
             traced_seal_open(&mut rng, &key, &table, len + 200);
         }
+        // A clone seals and opens with its copy of VG's context.
+        let (key, table) = ct_sde::traced(|| (key.clone(), table.clone()));
+        traced_seal_open(&mut rng, &key, &table, VG_FROM + 200);
     }
 
     // The VAES-AVX2 key setup and BoringSSL's 256-bit kernel, both ways, for

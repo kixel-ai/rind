@@ -573,14 +573,17 @@ fn aead() {
 
     for algorithm in [&AES_128_GCM, &AES_192_GCM, &AES_256_GCM, &CHACHA20_POLY1305] {
         let key = Key::new(algorithm, &[0xffu8; 32][..algorithm.key_len()]).unwrap();
+        check_zeroed_on_drop(Box::pin(key.clone()));
         check_zeroed_on_drop(Box::pin(key));
         // A long message makes the state some CPUs keep for long messages,
-        // such as Zen 5's verified-garbage key context.
+        // such as Zen 5's verified-garbage key context, which a clone copies
+        // into a block of its own.
         check_heap_wiped(|| {
             let key = Key::new(algorithm, &[0xffu8; 32][..algorithm.key_len()]).unwrap();
             let nonce = Nonce::assume_unique_for_key([0; 12]);
             key.seal_in_place_separate_tag(nonce, b"", &mut [0u8; 16384])
                 .unwrap();
+            check_zeroed_on_drop(Box::pin(key.clone()));
             check_zeroed_on_drop(Box::pin(key));
         });
     }

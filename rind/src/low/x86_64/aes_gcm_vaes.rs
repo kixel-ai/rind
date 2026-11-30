@@ -27,9 +27,11 @@ enum Width {
 /// Powers of a GHASH key: BoringSSL's `u128 Htable[16]`, as its kernel lays
 /// them out.
 #[repr(C, align(64))]
+#[derive(Clone)]
 struct Htable([[u64; 2]; 16]);
 
 /// A BoringSSL AES-GCM kernel, with the GHASH key it was made for.
+#[derive(Clone)]
 pub(crate) struct VaesKernel {
     htable: Htable,
     width: Width,
