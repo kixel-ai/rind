@@ -4,6 +4,7 @@ public import Rind.Aarch64.Types
 public import Rind.Aarch64.Neon
 public import Rind.Aarch64.PointSelectModel
 public import Rind.Aarch64.AesGcmModel
+public import Rind.Aarch64.ChaCha20NeonModel
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
@@ -583,9 +584,8 @@ opaque low.aarch64.chacha20poly1305.open_aws_lc
   : Std.Array Std.U8 32#usize → Std.Array Std.U8 12#usize → Slice Std.U8 → Slice Std.U8 →
     Result ((Std.Array Std.U8 16#usize) × (Slice Std.U8))
 
-/-! `cipher::ChaCha20`'s routines: pyca/verified-garbage's, behind one
-wrapper each, whose contracts `Rind.Aarch64.VgChaCha20` restates, and rind's
-NEON code, whose contract it takes as the hypothesis `Neon`. -/
+/-! `cipher::ChaCha20`'s pyca/verified-garbage routines, behind one wrapper
+each, whose contracts `Rind.Aarch64.VgChaCha20` restates. -/
 
 opaque low.aarch64.chacha20.VgState.uninit : Result low.aarch64.chacha20.VgState
 
@@ -600,9 +600,6 @@ opaque low.aarch64.chacha20.VgState.apply_neon
 opaque low.aarch64.chacha20.VgState.apply_sve2
   : low.aarch64.chacha20.VgState → low.aarch64.cpu.HaveSve2 → Slice Std.U8 →
     Result (Std.U32 × low.aarch64.chacha20.VgState × (Slice Std.U8))
-
-opaque low.aarch64.chacha20.cipher_neon
-  : Std.Array Std.U32 8#usize → Std.Array Std.U32 4#usize → Slice Std.U8 → Result (Slice Std.U8)
 
 /-! MD5, which no proof covers. -/
 
@@ -675,6 +672,21 @@ opaque low.aarch64.cpu.ct_compare_16
   : Array Std.U8 16#usize → Array Std.U8 16#usize → Result Std.Usize
 
 opaque low.aarch64.cpu.ct_compare_bytes : Slice Std.U8 → Slice Std.U8 → Result Std.U8
+
+/-! The derived `Clone` of types whose fields the translation leaves opaque,
+and of a CPU-feature token: each returns its value. -/
+
+def low.aarch64.ghash_neon_armv8.NeonTable.Insts.CoreCloneClone.clone
+    (x : low.aarch64.ghash_neon_armv8.NeonTable) : Result low.aarch64.ghash_neon_armv8.NeonTable :=
+  ok x
+
+def low.aarch64.vpaes_armv8.VpaesKey.Insts.CoreCloneClone.clone
+    (x : low.aarch64.vpaes_armv8.VpaesKey) : Result low.aarch64.vpaes_armv8.VpaesKey :=
+  ok x
+
+def low.aarch64.cpu.HaveSha3.Insts.CoreCloneClone.clone (x : low.aarch64.cpu.HaveSha3) :
+    Result low.aarch64.cpu.HaveSha3 :=
+  ok x
 
 /-! aws-lc's NEON GHASH table. -/
 

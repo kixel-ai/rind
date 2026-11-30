@@ -224,11 +224,7 @@ fn keystream(input: &[u32; 16]) -> [u8; 64] {
 /// aarch64 tests check its routines against it.
 //
 // Indexes, as `state` does, so `proofs/` can prove it.
-#[cfg(any(
-    rind_backend = "x86_64",
-    rind_backend = "portable",
-    all(test, rind_backend = "aarch64")
-))]
+#[cfg(any(rind_backend = "x86_64", rind_backend = "portable", rind_backend = "aarch64"))]
 #[expect(
     clippy::arithmetic_side_effects,
     clippy::indexing_slicing,

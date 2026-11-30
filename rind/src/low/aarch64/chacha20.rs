@@ -29,6 +29,7 @@ use core::arch::aarch64::{
 use core::mem::{self, MaybeUninit};
 
 use super::cpu::HaveSve2;
+use crate::low::generic::chacha20 as generic;
 use super::vg::vg_chacha20_apply_neon::vg_chacha20_apply_neon;
 use super::vg::vg_chacha20_apply_sve2::vg_chacha20_apply_sve2;
 use super::vg::vg_chacha20_init::vg_chacha20_init;
@@ -94,29 +95,32 @@ const VG_SVE2_MIN_LEN: usize = 128;
 /// blocks to four, past which its one-block tail loses.
 const VG_NEON_MIN_LEN: usize = 448;
 
-/// rind's NEON code: four blocks at a time, then one at a time in
-/// general-purpose registers.
+/// rind's NEON code: four blocks at a time, then HACL*'s rounds one block
+/// at a time.
 #[expect(
     clippy::unwrap_used,
-    reason = "key is 8 words, so key[..4] and key[4..] are 4 each"
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    reason = "key is 8 words, so key[..4] and key[4..] are 4 each; the loop runs while 256 <= buffer.len() - done, so done + 256 <= buffer.len()"
 )]
-fn cipher_neon(key: &[u32; 8], nonce: &[u32; 4], buffer: &mut [u8]) {
+fn cipher_neon(key: &[u32; 8], counter_nonce: &[u32; 4], buffer: &mut [u8]) {
     let (key0, key1) = (key[..4].try_into().unwrap(), key[4..].try_into().unwrap());
-    let mut nonce = *nonce;
-    let (by4, remainder) = buffer.as_chunks_mut::<256>();
-    for block_x4 in by4 {
+    let mut counter_nonce = *counter_nonce;
+    let mut done = 0;
+    while buffer.len() - done >= 256 {
         // SAFETY: this crate depends on the `neon` cpu feature.
-        unsafe { core_x4(key0, key1, &nonce, block_x4) };
-        nonce[0] = nonce[0].wrapping_add(4);
+        unsafe {
+            core_x4(
+                key0,
+                key1,
+                &counter_nonce,
+                (&mut buffer[done..done + 256]).try_into().unwrap(),
+            )
+        };
+        counter_nonce[0] = counter_nonce[0].wrapping_add(4);
+        done += 256;
     }
-    for block in remainder.chunks_mut(64) {
-        let mut stream = [0u8; 64];
-        core(key0, key1, &nonce, &mut stream);
-        for (out, key) in block.iter_mut().zip(stream.iter()) {
-            *out ^= *key;
-        }
-        nonce[0] = nonce[0].wrapping_add(1);
-    }
+    generic::cipher(key, &counter_nonce, &mut buffer[done..]);
 }
 
 /// verified-garbage's streaming state, which only its routines read or
@@ -203,94 +207,26 @@ fn cipher_vg(sve2: Option<HaveSve2>, key: &[u32; 8], nonce: &[u32; 4], buffer: &
     assert_eq!(ok, 1, "ChaCha20 block counter would overflow");
 }
 
+/// `TBL`'s indices that rotate each 32-bit lane left by 8 bits.
+const ROTATE_LEFT_8: uint8x16_t =
+    // SAFETY: the memory layout of [u8; 16] is compatible with uint8x16_t.
+    unsafe {
+        mem::transmute::<[u8; 16], uint8x16_t>([
+            3, 0, 1, 2, 7, 4, 5, 6, 11, 8, 9, 10, 15, 12, 13, 14,
+        ])
+    };
+
 // Rotate each element of a uint32x4_t left by a specified number of bits.
 macro_rules! rotate_left {
-    ($reg:expr, 8) => {{
-        const LEFT_SHIFT_8: uint8x16_t =
-            // SAFETY: the memory layout of [u8; 16] is compatible with uint8x16_t.
-            unsafe {
-                mem::transmute::<[u8; 16], uint8x16_t>([
-                    3, 0, 1, 2, 7, 4, 5, 6, 11, 8, 9, 10, 15, 12, 13, 14,
-                ])
-            };
-        vreinterpretq_u32_u8(vqtbl1q_u8(vreinterpretq_u8_u32($reg), LEFT_SHIFT_8))
-    }};
+    ($reg:expr, 8) => {
+        vreinterpretq_u32_u8(vqtbl1q_u8(vreinterpretq_u8_u32($reg), ROTATE_LEFT_8))
+    };
     ($reg:expr, 16) => {
         vreinterpretq_u32_u16(vrev32q_u16(vreinterpretq_u16_u32($reg)))
     };
     ($reg:expr, $rot:literal) => {
         vorrq_u32(vshlq_n_u32($reg, $rot), vshrq_n_u32($reg, 32 - $rot))
     };
-}
-
-// Process one ChaCha20 block and store the result in `out`.
-fn core(key0: &[u32; 4], key1: &[u32; 4], nonce: &[u32; 4], out: &mut [u8; 64]) {
-    let [mut z0, mut z1, mut z2, mut z3] = SIGMA;
-    let &[mut z4, mut z5, mut z6, mut z7] = key0;
-    let &[mut z8, mut z9, mut za, mut zb] = key1;
-    let &[mut zc, mut zd, mut ze, mut zf] = nonce;
-
-    let (x0, x1, x2, x3, x4, x5, x6, x7, x8, x9, xa, xb, xc, xd, xe, xf) = (
-        z0, z1, z2, z3, z4, z5, z6, z7, z8, z9, za, zb, zc, zd, ze, zf,
-    );
-
-    macro_rules! quarter {
-        ($a:ident, $b:ident, $c:ident, $d:ident) => {
-            $a = $a.wrapping_add($b);
-            $d = ($d ^ $a).rotate_left(16);
-            $c = $c.wrapping_add($d);
-            $b = ($b ^ $c).rotate_left(12);
-            $a = $a.wrapping_add($b);
-            $d = ($d ^ $a).rotate_left(8);
-            $c = $c.wrapping_add($d);
-            $b = ($b ^ $c).rotate_left(7);
-        };
-    }
-
-    for _ in 0..10 {
-        quarter!(z0, z4, z8, zc);
-        quarter!(z1, z5, z9, zd);
-        quarter!(z2, z6, za, ze);
-        quarter!(z3, z7, zb, zf);
-        quarter!(z0, z5, za, zf);
-        quarter!(z1, z6, zb, zc);
-        quarter!(z2, z7, z8, zd);
-        quarter!(z3, z4, z9, ze);
-    }
-
-    let x0 = x0.wrapping_add(z0);
-    let x1 = x1.wrapping_add(z1);
-    let x2 = x2.wrapping_add(z2);
-    let x3 = x3.wrapping_add(z3);
-    let x4 = x4.wrapping_add(z4);
-    let x5 = x5.wrapping_add(z5);
-    let x6 = x6.wrapping_add(z6);
-    let x7 = x7.wrapping_add(z7);
-    let x8 = x8.wrapping_add(z8);
-    let x9 = x9.wrapping_add(z9);
-    let xa = xa.wrapping_add(za);
-    let xb = xb.wrapping_add(zb);
-    let xc = xc.wrapping_add(zc);
-    let xd = xd.wrapping_add(zd);
-    let xe = xe.wrapping_add(ze);
-    let xf = xf.wrapping_add(zf);
-
-    out[0..4].copy_from_slice(&x0.to_le_bytes());
-    out[4..8].copy_from_slice(&x1.to_le_bytes());
-    out[8..12].copy_from_slice(&x2.to_le_bytes());
-    out[12..16].copy_from_slice(&x3.to_le_bytes());
-    out[16..20].copy_from_slice(&x4.to_le_bytes());
-    out[20..24].copy_from_slice(&x5.to_le_bytes());
-    out[24..28].copy_from_slice(&x6.to_le_bytes());
-    out[28..32].copy_from_slice(&x7.to_le_bytes());
-    out[32..36].copy_from_slice(&x8.to_le_bytes());
-    out[36..40].copy_from_slice(&x9.to_le_bytes());
-    out[40..44].copy_from_slice(&xa.to_le_bytes());
-    out[44..48].copy_from_slice(&xb.to_le_bytes());
-    out[48..52].copy_from_slice(&xc.to_le_bytes());
-    out[52..56].copy_from_slice(&xd.to_le_bytes());
-    out[56..60].copy_from_slice(&xe.to_le_bytes());
-    out[60..64].copy_from_slice(&xf.to_le_bytes());
 }
 
 // Process four ChaCha20 blocks in an interleaved manner and exclusive-or

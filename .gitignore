@@ -23,6 +23,7 @@ proofs/Rind/Aarch64/DigestDispatch.lean
 proofs/Rind/Aarch64/Sha512Context.lean
 proofs/Rind/Aarch64/Sha512.lean
 proofs/Rind/Aarch64/ChaCha20.lean
+proofs/Rind/Aarch64/ChaCha20Generic.lean
 proofs/Rind/Aarch64/Blockwise.lean
 proofs/Rind/Aarch64/Sha.lean
 proofs/Rind/Aarch64/Hmac.lean
