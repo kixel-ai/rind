@@ -755,10 +755,10 @@ cosim() {
     echo 'loadt "x86/proofs/rind_cosim.ml";;' >"$dir/cosim.ml"
     hol_light_inline "$dir" aarch32
     hol_light_inline "$dir" cosim
-    # What this CPU checks is part of the result: whether the SHA extensions'
-    # instructions run, and whether s2n-bignum's executor compares the whole
+    # What this run checks is part of the result: whether the SHA extensions'
+    # instructions run, whether s2n-bignum's executor compares the whole
     # ZMM and opmask registers, as it does with AVX-512F and AVX-512BW, or
-    # the YMM ones.
+    # the YMM ones, and which features the caller demands of the executor.
     if grep -qw sha_ni /proc/cpuinfo; then
         sha=1
     fi
@@ -769,7 +769,7 @@ cosim() {
         zmm=1
         expect=${expect:+$expect,}avx512f,avx512bw
     fi
-    echo "sha=$sha zmm=$zmm" >"$dir/cpu"
+    echo "sha=$sha zmm=$zmm expect=${COSIM_EXPECT_FEATURES:-}" >"$dir/cpu"
     result_key cosim "$dir/aarch32-inlined.ml" "$dir/cosim-inlined.ml" "$dir/generated" "$dir/cpu"
     [[ -z $key_only ]] || return 0
     if [[ $(uname -m) != x86_64 ]] || ! grep -qw avx2 /proc/cpuinfo; then
