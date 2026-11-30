@@ -133,7 +133,7 @@ export const libraries = report.libraries.filter((l) =>
 );
 
 // A CPU a visitor picks: every host at once, one host, or one weekly tier.
-export type Cpu = { id: string; label: string; detail: string } & (
+export type Cpu = { id: string; label: string; detail: string; aliases?: string[] } & (
 	| { kind: "all" }
 	| { kind: "host"; host: Host }
 	| { kind: "tier"; tier: Tier }
@@ -160,7 +160,10 @@ export const cpus: Cpu[] = [
 	all,
 	...report.hosts.map((host): Cpu => ({ id: host.name, label: host.name, detail: cpuName(host.cpu), kind: "host", host })),
 	...tiers.columns.map((tier): Cpu => ({
-		id: `ci-${slug(tier.name)}`,
+		// Keyed by the tier, not its label, which names the AES-GCM tier the
+		// runner drew; the aliases are the label-keyed ids links may still hold.
+		id: `ci-${slug(tier.tier)}`,
+		aliases: tier.tier === "x86_64" ? ["ci-x86-64-avx-512", "ci-x86-64-vaes-avx2"] : [],
 		label: tier.name,
 		detail: cpuName(tier.cpu),
 		kind: "tier",
