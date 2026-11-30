@@ -615,6 +615,7 @@ UNCHECKED = {
     ("x86_64", "gcm128_encrypt_opt"): "AES-GCM with AVX and MOVBE, whose row says os = \"linux\"",
     ("x86_64", "gcm256_decrypt_opt"): "AES-GCM with AVX and MOVBE, whose row says os = \"linux\"",
     ("x86_64", "gcm256_encrypt_opt"): "AES-GCM with AVX and MOVBE, whose row says os = \"linux\"",
+    ("x86_64", "open_avx2"): "aws-lc's ChaCha20-Poly1305, which runs without AVX-512 IFMA or on Zen 4 below 512 bytes, where no row covers it",
     ("x86_64", "seal_avx2"): "aws-lc's ChaCha20-Poly1305, which runs without AVX-512 IFMA or on Zen 4 below 800 bytes, where no row covers it",
     ("x86_64", "sha256_block_data_order_avx2"): "SHA-256 with AVX2, whose rows say os = \"linux\"",
     ("x86_64", "sha512_block_data_order_avx"): "SHA-512 with AVX, whose rows say os = \"linux\"",

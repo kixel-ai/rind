@@ -189,7 +189,8 @@ establishes, and what it does not:
   exponentiation, aws-lc-rs compares that routine with itself, so it checks
   rind's glue around it, and the oracle checks the routine. On aarch64 rind
   runs its own structured copy of aws-lc's ChaCha20-Poly1305, and on x86_64
-  with AVX2 its copy of aws-lc's seal, which aws-lc-rs's originals check. wasm runs none, since aws-lc does not build
+  with AVX2 its copies of aws-lc's seal and open, which aws-lc-rs's originals
+  check. wasm runs none, since aws-lc does not build
   for it.
 - **Fuzz targets**, weekly for twenty minutes each against aws-lc-rs,
   replayed on every tier and against the portable backend. The ECVRF, OPRF,

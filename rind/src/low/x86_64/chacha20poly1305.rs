@@ -431,11 +431,11 @@ mod tests {
     // The CPU's fastest path hides the others from every other test, so each
     // path the CPU runs is checked against separate passes directly, under a
     // key `admin/ctgrind` keeps secret: every message length through the
-    // AVX2 half's first 512-byte loop and each of its four tails after it
-    // (lengths 961 to 1472), AAD lengths around aws-lc's 13-byte TLS case
-    // and its 16-byte blocks, and longer messages through VG's wider loops,
-    // and opening under a tag one bit off, which VG's routine answers by
-    // zeroing the message. Valgrind hides AVX-512, so ctgrind checks only the
+    // AVX2 halves' first 512-byte loops and each of their four tails after
+    // them (lengths 961 to 1472 sealing, 577 to 1087 opening), AAD lengths
+    // around aws-lc's 13-byte TLS case and its 16-byte blocks, and longer
+    // messages through VG's wider loops, and opening under a tag one bit off,
+    // which VG's routine answers by zeroing the message. Valgrind hides AVX-512, so ctgrind checks only the
     // AVX2 and SSE4.1 routines, and `ct_sde_chacha20poly1305` VG's.
     #[test]
     fn paths_match() {

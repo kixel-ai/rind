@@ -733,14 +733,15 @@ comparison checks.
   rind's x86_64 model. It tracks CF apart from ZF, SF, and OF, since `dec`
   and `inc` keep CF, and the stack pointer as a register.
 
-- `Rind/X86_64/ChaCha20Poly1305Asm.lean`: `seal_avx2_constant_time`, that
-  rind's copy of aws-lc's AVX2 ChaCha20-Poly1305 seal,
-  `RindIsa/X86_64/ChaCha20Poly1305.lean`'s `sealAvx2`, takes the same
-  branches and addresses for any two states that agree on the arguments
-  `rdi`, `rsi`, `rdx`, `rcx`, `r8`, and `r9`, the stack pointer, and the
-  constants' address, whatever the key, nonce, message, and AAD: `check`
-  accepts the program, which the kernel computes. That it computes RFC
-  8439's seal, part of `OnePass`, is not yet proven.
+- `Rind/X86_64/ChaCha20Poly1305Asm.lean`: `seal_avx2_constant_time` and
+  `open_avx2_constant_time`, that rind's copies of aws-lc's AVX2
+  ChaCha20-Poly1305 seal and open, `RindIsa/X86_64/ChaCha20Poly1305.lean`'s
+  `sealAvx2` and `openAvx2`, take the same branches and addresses for any
+  two states that agree on the arguments `rdi`, `rsi`, `rdx`, `rcx`, `r8`,
+  and `r9`, the stack pointer, and the constants' address, whatever the key,
+  nonce, message, and AAD: `check` accepts each program, which the kernel
+  computes. That they compute RFC 8439's seal and open, part of `OnePass`,
+  is not yet proven.
 
 ## curve25519-dalek's proofs
 
@@ -1870,9 +1871,9 @@ them at every length, assuming `RunsSeal` or `RunsOpen` of that length: rind's
 CPU-feature checks find what VG's IFMA routines need there, which Zen 4's
 `check_seal` and `check_open` deny to a seal of fewer than 800 bytes and an
 open of fewer than 512, or find SSE4.1 but not that and
-`OnePass` holds, that aws-lc's one-pass routines, and rind's structured copy
-of its AVX2 seal, compute RFC 8439's AEAD, which no proof covers yet;
-`Rind/X86_64/ChaCha20Poly1305Asm.lean` proves the copy constant-time, and
+`OnePass` holds, that aws-lc's one-pass routines, and rind's structured copies
+of their AVX2 halves, compute RFC 8439's AEAD, which no proof covers yet;
+`Rind/X86_64/ChaCha20Poly1305Asm.lean` proves the copies constant-time, and
 [the ChaCha20-Poly1305 quest](/quest/m4/verified/chacha20-poly1305-x86/aead.md)
 owns the rest, on rind's x86_64 model against `Rind/Spec.lean`. On CPUs with IFMA, but for Zen 4 at the
 short lengths above, they rest instead on
