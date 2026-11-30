@@ -9,9 +9,47 @@
 (* The A32 routine `x25519_NEON` in rind's low::arm::curve25519, BoringSSL's
    import of SUPERCOP's `neon2` Montgomery ladder, which armv7 runs for
    X25519's shared secret where the CPU has NEON. Its theorems hold for a
-   caller in A32 or T32, so they cover every armv7 target. *)
+   caller in A32 or T32, so they cover every armv7 target.
+
+   The proof goes block by block. Within a block, X25519_XSTEPS_TAC steps
+   the model and names each 64-bit lane of the Q registers, so the terms
+   stay small; X25519_LIFT_TAC then follows the names from the slots the
+   block writes back to its inputs, giving each lane's signed value as an
+   integer expression with numeral bounds that rule out overflow, and
+   checks that the slots' values are congruent mod p_25519 to the result,
+   the carries left as atoms. Between blocks, a slot is five 64-bit words,
+   ten signed 32-bit limbs at radix 2^25.5 (x25519_neon_fe), each within a
+   bound (x25519_neon_bounded): a multiplication takes limbs within
+   2^26 + 2^22 (even) and 2^25 + 2^22 (odd) and leaves them within 2^25 and
+   2^24 + 2^8, so the sum or difference of two results is a valid input.
+
+   The routine, by PC, with slots at playground1 = sp + 32 (r3):
+     0x0000-0x0034  frame: vpush q4-q7, sp aligned down to 32, r4-r11 saved
+     0x0034-0x00cc  constants at sp + 512..575, 121666 at +0, scalar
+                    clamped into sp + 704
+     0x00cc-0x02ac  the point unpacked into +48 (x1)
+     0x02ac-0x0320  x2 = 1 at +96, z2 = 0 at +144, x3 = x1 at +192,
+                    z3 = 1 at +240
+     0x0320-0x17f0  the ladder, bit 254 down to 0:
+       0x0320-0x0458  conditional swap, then x2 +- z2, x3 +- z3
+       0x0458-0x070c  two squarings: +96, +144 to +288, +336
+       0x070c-0x0b7c  two multiplications: +240 * +96 to +144,
+                      +192 * +144 to +96
+       0x0b7c-0x0c10  +288 - +336 to +240; +144 +- +96 to +144, +192
+       0x0c10-0x1084  two multiplications: +0 * +240 to +288,
+                      +288 * +336 to +96
+       0x1084-0x1334  two squarings: +144, +192 in place
+       0x1334-0x1370  +336 + +288 to +288
+       0x1370-0x17e0  two multiplications: +48 * +144 to +240,
+                      +240 * +288 to +144
+     0x17f0-0x1f08  x2 / z2 into +144, by an addition chain of 12 rounds,
+                    each a squaring loop (its body at 0x18c4-0x1bb4,
+                    X25519_NEON_18C4) and a multiplication
+     0x1f08-0x2094  +144 frozen and packed into the output, and the frame
+                    restored *)
 
 needs "aarch32/proofs/base.ml";;
+needs "EC/curve25519.ml";;
 
 (* admin/prove writes the routine's bytes, as rind's release build for
    armv7-unknown-linux-gnueabihf emits them, to armv7/x25519_neon.bin, and
@@ -2107,3 +2145,685 @@ let x25519_neon_mc = define_assert_word_list "x25519_neon_mc"
 ];;
 
 let X25519_NEON_EXEC = AARCH32_MK_EXEC_RULE x25519_neon_mc;;
+
+(* ------------------------------------------------------------------------- *)
+(* Stepping with each Q register a join of named lanes.                      *)
+(* ------------------------------------------------------------------------- *)
+
+let X25519_SPLIT128 = prove
+ (`!x:int128. x = word_join (word_subword x (64,64):int64) (word_subword x (0,64):int64)`,
+  CONV_TAC WORD_BLAST);;
+
+let X25519_SPLIT64 = prove
+ (`!x:int64. x = word_join (word_subword x (32,32):int32) (word_subword x (0,32):int32)`,
+  CONV_TAC WORD_BLAST);;
+
+let X25519_STRUCT_RULES = prove
+ (`(!x:int64. word_reversefields 32 x =
+              word_join (word_subword x (0,32):int32) (word_subword x (32,32):int32)) /\
+   (!x:int64. word_join (word_subword x (32,32):int32) (word_subword x (0,32):int32) = x) /\
+   (!x:int128. word_join (word_subword x (64,64):int64) (word_subword x (0,64):int64) = x) /\
+   (!x:int64. word_shl x 0 = x) /\ (!x:int32. word_shl x 0 = x) /\
+   (!x:int64. word_add (word 0) x = x) /\ (!x:int64. word_add x (word 0) = x) /\
+   (!x:int32. word_add (word 0) x = x) /\ (!x:int32. word_add x (word 0) = x) /\
+   (!x:int64. word_and x (word 0) = word 0) /\ (!x:int64. word_and (word 0) x = word 0) /\
+   (!x:int32. word_and x (word 0) = word 0) /\ (!x:int32. word_and (word 0) x = word 0) /\
+   (!x:int64. word_and x (word 18446744073709551615) = x) /\
+   (!x:int32. word_and x (word 4294967295) = x)`,
+  REPEAT CONJ_TAC THEN CONV_TAC WORD_BLAST);;
+
+let X25519_SUBWORD_BITWISE = CONJ WORD_SUBWORD_AND (CONJ WORD_SUBWORD_OR WORD_SUBWORD_XOR);;
+
+let X25519_XNORM_CONV =
+  TOP_DEPTH_CONV
+   (WORD_SIMPLE_SUBWORD_CONV ORELSEC WORD_RED_CONV ORELSEC
+    GEN_REWRITE_CONV I (CONJUNCTS X25519_STRUCT_RULES @ CONJUNCTS X25519_SUBWORD_BITWISE));;
+
+let x25519_arith_ops =
+  ["word_add"; "word_sub"; "word_mul"; "word_shl"; "word_ishr"; "word_ushr";
+   "word_and"; "word_or"; "word_xor"; "word_not"; "word_neg"; "word_sx"; "word_zx"];;
+
+let x25519_is_arith tm =
+  try mem (fst(dest_const(fst(strip_comb tm)))) x25519_arith_ops
+  with Failure _ -> false;;
+
+let x25519_is_join tm =
+  match tm with Comb(Comb(Const("word_join",_),_),_) -> true | _ -> false;;
+
+let x25519_is_lane_atom tm =
+  is_var tm || is_const tm ||
+  (match tm with
+     Comb(Const("word",_),n) -> is_numeral n
+   | Comb(Comb(Const("word_subword",_),v),_) -> is_var v
+   | _ -> false);;
+
+(* Rewrites a 128-bit value into a join of 64-bit lanes, each an atom, an
+   arithmetic operation, or a join of 32-bit pieces. *)
+let rec X25519_LANE_CONV ty tm =
+  if x25519_is_lane_atom tm || (x25519_is_arith tm && ty <> `:int128`) then REFL tm
+  else if x25519_is_join tm then BINOP_CONV (fun t -> X25519_LANE_CONV (type_of t) t) tm
+  else if ty = `:int128` then
+    (REWR_CONV X25519_SPLIT128 THENC BINOP_CONV X25519_XNORM_CONV THENC
+     BINOP_CONV (fun t -> X25519_LANE_CONV (type_of t) t)) tm
+  else if ty = `:int64` then
+    (REWR_CONV X25519_SPLIT64 THENC BINOP_CONV X25519_XNORM_CONV THENC
+     BINOP_CONV (fun t -> if x25519_is_lane_atom t || x25519_is_arith t then REFL t
+                          else failwith ("X25519_LANE_CONV: "^string_of_term t))) tm
+  else failwith ("X25519_LANE_CONV: "^string_of_term tm);;
+
+let rec x25519_lanes_to_abbrev tm acc =
+  if x25519_is_join tm then x25519_lanes_to_abbrev (lhand tm) (x25519_lanes_to_abbrev (rand tm) acc)
+  else if x25519_is_arith tm && not (mem tm acc) then tm::acc else acc;;
+
+let x25519_isq_th th =
+  try (match lhand(concl th) with
+         Comb(Comb(Const("read",_),Const(n,_)),_) ->
+           String.length n >= 2 && String.sub n 0 1 = "Q"
+       | _ -> false)
+  with Failure _ -> false;;
+
+let x25519_x_counter = ref 0;;
+
+let X25519_XABBREV_TAC : tactic =
+  fun (asl,w as gl) ->
+    let qths = filter (fun (_,th) -> x25519_isq_th th) asl in
+    let tms = itlist (fun (_,th) acc -> x25519_lanes_to_abbrev (rand(concl th)) acc) qths [] in
+    let mk tm =
+      incr x25519_x_counter;
+      ABBREV_TAC (mk_eq(mk_var("x"^string_of_int !x25519_x_counter,type_of tm),tm)) in
+    MAP_EVERY mk (rev tms) gl;;
+
+let X25519_XNORM_TAC =
+  RULE_ASSUM_TAC(fun th -> if x25519_isq_th th then
+     CONV_RULE(RAND_CONV(X25519_XNORM_CONV THENC X25519_LANE_CONV `:int128`)) th else th) THEN
+  X25519_XABBREV_TAC;;
+
+let X25519_XSTEPS_TAC execth ns =
+  MAP_EVERY (fun n -> AARCH32_STEPS_TAC execth [n] THEN X25519_XNORM_TAC) ns;;
+
+(* ------------------------------------------------------------------------- *)
+(* Signed lane arithmetic without overflow.                                  *)
+(* ------------------------------------------------------------------------- *)
+
+let X25519_IVAL_FROM_CONG = prove
+ (`!(x:N word) y.
+     --(&2 pow (dimindex(:N) - 1)) <= y /\ y < &2 pow (dimindex(:N) - 1) /\
+     (ival x == y) (mod (&2 pow dimindex(:N)))
+     ==> ival x = y`,
+  REPEAT STRIP_TAC THEN MATCH_MP_TAC INT_CONG_IMP_EQ THEN
+  EXISTS_TAC `(&2:int) pow dimindex(:N)` THEN ASM_REWRITE_TAC[] THEN
+  MP_TAC(ISPEC `x:N word` IVAL_BOUND) THEN
+  SUBGOAL_THEN `(&2:int) pow dimindex(:N) = &2 * &2 pow (dimindex(:N) - 1)` SUBST1_TAC THENL
+   [REWRITE_TAC[GSYM(CONJUNCT2 INT_POW)] THEN AP_TERM_TAC THEN
+    MP_TAC(ISPEC `(:N)` DIMINDEX_GE_1) THEN ARITH_TAC;
+    ASM_INT_ARITH_TAC]);;
+
+let x25519_dim_conv = DEPTH_CONV DIMINDEX_CONV THENC NUM_REDUCE_CONV;;
+
+let X25519_IVAL_ADD_64 = prove
+ (`!(a:int64) b la ha lb hb.
+     la <= ival a /\ ival a <= ha /\ lb <= ival b /\ ival b <= hb /\
+     --(&2 pow 63) <= la + lb /\ ha + hb < &2 pow 63
+     ==> ival(word_add a b) = ival a + ival b /\
+         la + lb <= ival(word_add a b) /\ ival(word_add a b) <= ha + hb`,
+  REPEAT GEN_TAC THEN STRIP_TAC THEN
+  SUBGOAL_THEN `ival(word_add a b:int64) = ival a + ival b` (fun th -> REWRITE_TAC[th] THEN ASM_INT_ARITH_TAC) THEN
+  MATCH_MP_TAC X25519_IVAL_FROM_CONG THEN REWRITE_TAC[ICONG_WORD_ADD] THEN
+  CONV_TAC x25519_dim_conv THEN ASM_INT_ARITH_TAC);;
+
+let X25519_IVAL_SUB_64 = prove
+ (`!(a:int64) b la ha lb hb.
+     la <= ival a /\ ival a <= ha /\ lb <= ival b /\ ival b <= hb /\
+     --(&2 pow 63) <= la - hb /\ ha - lb < &2 pow 63
+     ==> ival(word_sub a b) = ival a - ival b /\
+         la - hb <= ival(word_sub a b) /\ ival(word_sub a b) <= ha - lb`,
+  REPEAT GEN_TAC THEN STRIP_TAC THEN
+  SUBGOAL_THEN `ival(word_sub a b:int64) = ival a - ival b` (fun th -> REWRITE_TAC[th] THEN ASM_INT_ARITH_TAC) THEN
+  MATCH_MP_TAC X25519_IVAL_FROM_CONG THEN REWRITE_TAC[ICONG_WORD_SUB] THEN
+  CONV_TAC x25519_dim_conv THEN ASM_INT_ARITH_TAC);;
+
+let X25519_IVAL_ADD_32 = prove
+ (`!(a:int32) b la ha lb hb.
+     la <= ival a /\ ival a <= ha /\ lb <= ival b /\ ival b <= hb /\
+     --(&2 pow 31) <= la + lb /\ ha + hb < &2 pow 31
+     ==> ival(word_add a b) = ival a + ival b /\
+         la + lb <= ival(word_add a b) /\ ival(word_add a b) <= ha + hb`,
+  REPEAT GEN_TAC THEN STRIP_TAC THEN
+  SUBGOAL_THEN `ival(word_add a b:int32) = ival a + ival b` (fun th -> REWRITE_TAC[th] THEN ASM_INT_ARITH_TAC) THEN
+  MATCH_MP_TAC X25519_IVAL_FROM_CONG THEN REWRITE_TAC[ICONG_WORD_ADD] THEN
+  CONV_TAC x25519_dim_conv THEN ASM_INT_ARITH_TAC);;
+
+let X25519_IVAL_SUB_32 = prove
+ (`!(a:int32) b la ha lb hb.
+     la <= ival a /\ ival a <= ha /\ lb <= ival b /\ ival b <= hb /\
+     --(&2 pow 31) <= la - hb /\ ha - lb < &2 pow 31
+     ==> ival(word_sub a b) = ival a - ival b /\
+         la - hb <= ival(word_sub a b) /\ ival(word_sub a b) <= ha - lb`,
+  REPEAT GEN_TAC THEN STRIP_TAC THEN
+  SUBGOAL_THEN `ival(word_sub a b:int32) = ival a - ival b` (fun th -> REWRITE_TAC[th] THEN ASM_INT_ARITH_TAC) THEN
+  MATCH_MP_TAC X25519_IVAL_FROM_CONG THEN REWRITE_TAC[ICONG_WORD_SUB] THEN
+  CONV_TAC x25519_dim_conv THEN ASM_INT_ARITH_TAC);;
+
+let X25519_INT_MUL_MCCORMICK = prove
+ (`!x y la ha lb hb:int.
+     la <= x /\ x <= ha /\ lb <= y /\ y <= hb
+     ==> la * y + lb * x - la * lb <= x * y /\ ha * y + hb * x - ha * hb <= x * y /\
+         x * y <= hb * x + la * y - la * hb /\ x * y <= ha * y + lb * x - ha * lb`,
+  REPEAT GEN_TAC THEN STRIP_TAC THEN
+  MP_TAC(SPECL [`x - la:int`; `y - lb:int`] INT_LE_MUL) THEN
+  MP_TAC(SPECL [`ha - x:int`; `hb - y:int`] INT_LE_MUL) THEN
+  MP_TAC(SPECL [`x - la:int`; `hb - y:int`] INT_LE_MUL) THEN
+  MP_TAC(SPECL [`ha - x:int`; `y - lb:int`] INT_LE_MUL) THEN
+  ASM_REWRITE_TAC[INT_SUB_LE] THEN INT_ARITH_TAC);;
+
+(* The interval of a product, for numeral bounds lo and hi that the four
+   corner products respect. *)
+let X25519_INT_MUL_INTERVAL_RULE (bx:thm) (by:thm) (lo:term) (hi:term) =
+  let th = MATCH_MP X25519_INT_MUL_MCCORMICK (end_itlist CONJ (CONJUNCTS bx @ CONJUNCTS by)) in
+  let x = rand(lhand(concl bx)) and y = rand(lhand(concl by)) in
+  let p = mk_binop `( * ):int->int->int` x y in
+  let goal = mk_conj(mk_binop `(<=):int->int->bool` lo p, mk_binop `(<=):int->int->bool` p hi) in
+  let imp = prove(itlist (curry mk_imp) [concl th; concl bx; concl by] goal, INT_ARITH_TAC) in
+  MP (MP (MP imp th) bx) by;;
+
+let X25519_IVAL_MUL_SX = prove
+ (`!(a:int32) (b:int32).
+     ival(word_mul (word_sx a:int64) (word_sx b)) = ival a * ival b`,
+  let bound_tac =
+    MP_TAC(CONV_RULE x25519_dim_conv (ISPEC `a:int32` IVAL_BOUND)) THEN
+    MP_TAC(CONV_RULE x25519_dim_conv (ISPEC `b:int32` IVAL_BOUND)) THEN
+    REPEAT STRIP_TAC THEN
+    MP_TAC(SPECL [`ival(a:int32)`; `ival(b:int32)`; `--((&2:int) pow 31)`; `(&2:int) pow 31`;
+                  `--((&2:int) pow 31)`; `(&2:int) pow 31`] X25519_INT_MUL_MCCORMICK) THEN
+    ANTS_TAC THENL [ASM_INT_ARITH_TAC; ALL_TAC] THEN ASM_INT_ARITH_TAC in
+  REPEAT GEN_TAC THEN MATCH_MP_TAC X25519_IVAL_FROM_CONG THEN
+  CONV_TAC x25519_dim_conv THEN REPEAT CONJ_TAC THENL
+   [bound_tac; bound_tac;
+    MP_TAC(ISPECL [`word_sx (a:int32):int64`; `word_sx (b:int32):int64`] ICONG_WORD_MUL) THEN
+    SIMP_TAC[IVAL_WORD_SX; DIMINDEX_32; DIMINDEX_64; ARITH]]);;
+
+let X25519_IVAL_SHL_64 = prove
+ (`!(a:int64) k la ha.
+     la <= ival a /\ ival a <= ha /\
+     --(&2 pow 63) <= &2 pow k * la /\ &2 pow k * ha < &2 pow 63
+     ==> ival(word_shl a k) = &2 pow k * ival a /\
+         &2 pow k * la <= ival(word_shl a k) /\ ival(word_shl a k) <= &2 pow k * ha`,
+  REPEAT GEN_TAC THEN STRIP_TAC THEN
+  SUBGOAL_THEN `&2 pow k * la <= &2 pow k * ival(a:int64) /\ &2 pow k * ival a <= &2 pow k * ha`
+  STRIP_ASSUME_TAC THENL
+   [CONJ_TAC THEN MATCH_MP_TAC INT_LE_LMUL THEN
+    ASM_SIMP_TAC[INT_POW_LE; INT_POS];
+    ALL_TAC] THEN
+  SUBGOAL_THEN `ival(word_shl a k:int64) = &2 pow k * ival a`
+   (fun th -> REWRITE_TAC[th] THEN ASM_INT_ARITH_TAC) THEN
+  MATCH_MP_TAC X25519_IVAL_FROM_CONG THEN REWRITE_TAC[ICONG_WORD_SHL] THEN
+  CONV_TAC x25519_dim_conv THEN ASM_INT_ARITH_TAC);;
+
+let X25519_IVAL_SHL_32 = prove
+ (`!(a:int32) k la ha.
+     la <= ival a /\ ival a <= ha /\
+     --(&2 pow 31) <= &2 pow k * la /\ &2 pow k * ha < &2 pow 31
+     ==> ival(word_shl a k) = &2 pow k * ival a /\
+         &2 pow k * la <= ival(word_shl a k) /\ ival(word_shl a k) <= &2 pow k * ha`,
+  REPEAT GEN_TAC THEN STRIP_TAC THEN
+  SUBGOAL_THEN `&2 pow k * la <= &2 pow k * ival(a:int32) /\ &2 pow k * ival a <= &2 pow k * ha`
+  STRIP_ASSUME_TAC THENL
+   [CONJ_TAC THEN MATCH_MP_TAC INT_LE_LMUL THEN
+    ASM_SIMP_TAC[INT_POW_LE; INT_POS];
+    ALL_TAC] THEN
+  SUBGOAL_THEN `ival(word_shl a k:int32) = &2 pow k * ival a`
+   (fun th -> REWRITE_TAC[th] THEN ASM_INT_ARITH_TAC) THEN
+  MATCH_MP_TAC X25519_IVAL_FROM_CONG THEN REWRITE_TAC[ICONG_WORD_SHL] THEN
+  CONV_TAC x25519_dim_conv THEN ASM_INT_ARITH_TAC);;
+
+(* A 32-bit lane times a small positive constant. *)
+let X25519_IVAL_WORD_SMALL_32 = prove
+ (`!n. n < 2 EXP 31 ==> ival(word n:int32) = &n`,
+  REPEAT STRIP_TAC THEN MATCH_MP_TAC X25519_IVAL_FROM_CONG THEN
+  REWRITE_TAC[IVAL_WORD_CONG] THEN CONV_TAC x25519_dim_conv THEN
+  REWRITE_TAC[INT_OF_NUM_POW; INT_OF_NUM_LT; INT_ARITH `--(&a:int) <= &b`] THEN
+  ASM_REWRITE_TAC[]);;
+
+let X25519_IVAL_MULC_32 = prove
+ (`!(a:int32) n la ha.
+     n < 2 EXP 31 /\ la <= ival a /\ ival a <= ha /\
+     --(&2 pow 31) <= &n * la /\ &n * ha < &2 pow 31
+     ==> ival(word_mul a (word n)) = &n * ival a /\
+         &n * la <= ival(word_mul a (word n)) /\ ival(word_mul a (word n)) <= &n * ha`,
+  REPEAT GEN_TAC THEN STRIP_TAC THEN
+  SUBGOAL_THEN `&n * la <= &n * ival(a:int32) /\ &n * ival a <= &n * ha`
+  STRIP_ASSUME_TAC THENL
+   [CONJ_TAC THEN MATCH_MP_TAC INT_LE_LMUL THEN ASM_REWRITE_TAC[INT_POS];
+    ALL_TAC] THEN
+  SUBGOAL_THEN `ival(word_mul a (word n):int32) = &n * ival a`
+   (fun th -> REWRITE_TAC[th] THEN ASM_INT_ARITH_TAC) THEN
+  MATCH_MP_TAC X25519_IVAL_FROM_CONG THEN CONV_TAC x25519_dim_conv THEN
+  CONJ_TAC THENL [ASM_INT_ARITH_TAC; ALL_TAC] THEN
+  CONJ_TAC THENL [ASM_INT_ARITH_TAC; ALL_TAC] THEN
+  MP_TAC(CONV_RULE x25519_dim_conv (ISPECL [`a:int32`; `word n:int32`] ICONG_WORD_MUL)) THEN
+  ASM_SIMP_TAC[X25519_IVAL_WORD_SMALL_32; INT_MUL_SYM]);;
+
+let X25519_IVAL_LOW32 = prove
+ (`!(v:int64). --(&2 pow 31) <= ival v /\ ival v < &2 pow 31
+               ==> ival(word_subword v (0,32):int32) = ival v`,
+  REPEAT STRIP_TAC THEN MATCH_MP_TAC X25519_IVAL_FROM_CONG THEN
+  CONV_TAC x25519_dim_conv THEN ASM_REWRITE_TAC[] THEN
+  MP_TAC(CONV_RULE x25519_dim_conv (ISPEC `word_subword (v:int64) (0,32):int32` IVAL_VAL_CONG)) THEN
+  MP_TAC(CONV_RULE x25519_dim_conv (ISPEC `v:int64` IVAL_VAL_CONG)) THEN
+  REWRITE_TAC[VAL_WORD_SUBWORD] THEN CONV_TAC x25519_dim_conv THEN
+  REWRITE_TAC[EXP; DIV_1; GSYM INT_OF_NUM_REM; GSYM INT_OF_NUM_CLAUSES] THEN
+  SUBGOAL_THEN `(&2:int) pow 64 = &4294967296 * &4294967296 /\ (&2:int) pow 32 = &4294967296`
+   (CONJUNCTS_THEN SUBST1_TAC) THENL [INT_ARITH_TAC; ALL_TAC] THEN
+  REWRITE_TAC[INT_CONG_RREM] THEN
+  SPEC_TAC(`&(val(v:int64)):int`,`y:int`) THEN SPEC_TAC(`ival(v:int64)`,`a:int`) THEN
+  SPEC_TAC(`ival(word_subword (v:int64) (0,32):int32)`,`b:int`) THEN
+  SPEC_TAC(`&4294967296:int`,`m:int`) THEN CONV_TAC INTEGER_RULE);;
+
+(* The high-bit masks the carries take: t AND NOT(2^k - 1) is 2^k * floor(t / 2^k). *)
+let X25519_IVAL_AND_MASK_RULE k =
+  let kt = mk_small_numeral k in
+  let pk = Num.power_num (Num.num_of_int 2) (Num.num_of_int k) in
+  let qlo = Num.minus_num (Num.power_num (Num.num_of_int 2) (Num.num_of_int (63 - k))) in
+  let mask = Num.sub_num (Num.power_num (Num.num_of_int 2) (Num.num_of_int 64)) pk in
+  let shl_th = prove
+   (vsubst [kt,`k:num`]
+     `!t:int64. ival(word_shl (word_ishr t k) k) = &2 pow k * ival(word_ishr t k)`,
+    GEN_TAC THEN MATCH_MP_TAC X25519_IVAL_FROM_CONG THEN REWRITE_TAC[ICONG_WORD_SHL] THEN
+    CONV_TAC x25519_dim_conv THEN REWRITE_TAC[IVAL_WORD_ISHR] THEN
+    MP_TAC(CONV_RULE x25519_dim_conv (ISPEC `t:int64` IVAL_BOUND)) THEN
+    MP_TAC(SPECL [`ival(t:int64)`; vsubst [kt,`k:num`] `(&2:int) pow k`] INT_DIVISION) THEN
+    REWRITE_TAC[INT_ABS_POW; INT_ABS_NUM] THEN CONV_TAC INT_REDUCE_CONV THEN
+    SPEC_TAC(mk_comb(mk_comb(`(div):int->int->int`,`ival(t:int64)`),mk_intconst pk),`q:int`) THEN
+    SPEC_TAC(`ival(t:int64)`,`x:int`) THEN
+    REPEAT GEN_TAC THEN STRIP_TAC THEN STRIP_TAC THEN
+    SUBGOAL_THEN (mk_binop `(<=):int->int->bool` (mk_intconst qlo) `q:int`) MP_TAC THENL
+     [ASM_CASES_TAC (mk_binop `(<=):int->int->bool` (mk_intconst qlo) `q:int`) THEN
+      ASM_REWRITE_TAC[] THEN
+      SUBGOAL_THEN (mk_binop `(<=):int->int->bool` `q:int`
+                     (mk_intconst (Num.sub_num qlo (Num.num_of_int 1)))) MP_TAC THENL
+       [ASM_INT_ARITH_TAC; ALL_TAC] THEN
+      ASM_INT_ARITH_TAC;
+      ASM_INT_ARITH_TAC]) in
+  let eq = prove
+   (vsubst [kt,`k:num`; mk_numeral mask,`m:num`]
+     `!t:int64. word_and t (word m) = word_shl (word_ishr t k) k`,
+    CONV_TAC WORD_BLAST) in
+  GEN_ALL(REWRITE_RULE[GSYM eq] (SPEC_ALL shl_th));;
+
+let X25519_IVAL_AND_MASK_26 = X25519_IVAL_AND_MASK_RULE 26;;
+let X25519_IVAL_AND_MASK_25 = X25519_IVAL_AND_MASK_RULE 25;;
+
+(* ------------------------------------------------------------------------- *)
+(* Lifting the named lanes to integers, with interval bounds.                *)
+(* ------------------------------------------------------------------------- *)
+
+let x25519_int_le_tm = `(<=):int->int->bool`;;
+let x25519_int_tm n = mk_intconst n;;
+let x25519_num2 = Num.num_of_int 2;;
+let x25519_pow2 k = Num.power_num x25519_num2 (Num.num_of_int k);;
+
+(* prove for goals whose proofs use theorems that carry the goal's assumptions. *)
+let x25519_prove_h (ths:thm list) goal tac =
+  let hs = itlist (fun th acc -> union (hyp th) acc) ths [] in
+  TAC_PROOF((map (fun h -> ("",ASSUME h)) hs, goal), tac);;
+
+let x25519_mk_ival t = mk_icomb(`ival:N word->int`, t);;
+
+(* |- lo <= x /\ x <= hi for numerals lo, hi: the interval and the theorem. *)
+type x25519_bound = { blo : Num.num; bhi : Num.num; bth : thm };;
+
+let x25519_dest_bound th =
+  let l,r = dest_conj(concl th) in
+  dest_intconst(lhand l), dest_intconst(rand r);;
+
+let x25519_mk_bound th = let lo,hi = x25519_dest_bound th in {blo=lo; bhi=hi; bth=th};;
+
+let x25519_floor_div a b = (* b > 0 *)
+  let q = Num.quo_num a b in q;;  (* Num.quo_num is floor division for b > 0 *)
+
+(* The interval of x div 2^k. *)
+let X25519_DIV_BOUND_RULE (b:x25519_bound) k =
+  let x = rand(lhand(concl b.bth)) in
+  let pk = x25519_pow2 k in
+  let qlo = x25519_floor_div b.blo pk and qhi = x25519_floor_div b.bhi pk in
+  let q = mk_comb(mk_comb(`(div):int->int->int`,x),mk_comb(mk_comb(`(pow):int->num->int`,`&2:int`),mk_small_numeral k)) in
+  let goal = mk_conj(mk_binop x25519_int_le_tm (x25519_int_tm qlo) q, mk_binop x25519_int_le_tm q (x25519_int_tm qhi)) in
+  let dth = SPECL [x; mk_comb(mk_comb(`(pow):int->num->int`,`&2:int`),mk_small_numeral k)] INT_DIVISION in
+  let th = prove(mk_imp(concl b.bth, goal),
+    MP_TAC dth THEN REWRITE_TAC[INT_ABS_POW; INT_ABS_NUM] THEN CONV_TAC INT_REDUCE_CONV THEN
+    SPEC_TAC(mk_comb(mk_comb(`(div):int->int->int`,x),x25519_int_tm pk),`q:int`) THEN
+    SPEC_TAC(x,`x:int`) THEN REPEAT GEN_TAC THEN STRIP_TAC THEN STRIP_TAC THEN
+    CONJ_TAC THENL
+     [ASM_CASES_TAC (mk_binop x25519_int_le_tm (x25519_int_tm qlo) `q:int`) THEN ASM_REWRITE_TAC[] THEN
+      SUBGOAL_THEN (mk_binop x25519_int_le_tm `q:int` (x25519_int_tm (Num.sub_num qlo (Num.num_of_int 1)))) MP_TAC THENL
+       [ASM_INT_ARITH_TAC; ASM_INT_ARITH_TAC];
+      ASM_CASES_TAC (mk_binop x25519_int_le_tm `q:int` (x25519_int_tm qhi)) THEN ASM_REWRITE_TAC[] THEN
+      SUBGOAL_THEN (mk_binop x25519_int_le_tm (x25519_int_tm (Num.add_num qhi (Num.num_of_int 1))) `q:int`) MP_TAC THENL
+       [ASM_INT_ARITH_TAC; ASM_INT_ARITH_TAC]]) in
+  x25519_mk_bound(MP th b.bth);;
+
+(* Instantiates a lemma `!a b la ha lb hb. P ==> Q` with the operands' bounds
+   and proves its numeral side conditions. *)
+let X25519_BOUNDED_RULE lemma (args:term list) (bounds:thm list) =
+  let th = SPECL args lemma in
+  let ants = lhand(concl th) in
+  let bconj = map concl (itlist (fun b acc -> CONJUNCTS b @ acc) bounds []) in
+  let prove_conj t =
+    if mem t bconj then
+      find (fun th -> concl th = t) (itlist (fun b acc -> CONJUNCTS b @ acc) bounds [])
+    else EQT_ELIM((REWRITE_CONV[] THENC INT_REDUCE_CONV THENC NUM_REDUCE_CONV) t) in
+  MP th (end_itlist CONJ (map prove_conj (conjuncts ants)));;
+
+(* State of a lifting run. *)
+let x25519_lift_defs : (term, thm) Hashtbl.t = Hashtbl.create 1000;;   (* x |- e = x *)
+let x25519_lift_base : (term, x25519_bound) Hashtbl.t = Hashtbl.create 100;;  (* atom bounds *)
+let x25519_lift_bound : (term, x25519_bound) Hashtbl.t = Hashtbl.create 1000;;
+let x25519_lift_eq : (term, thm) Hashtbl.t = Hashtbl.create 1000;;     (* |- ival t = E *)
+let x25519_lift_atoms : (term, unit) Hashtbl.t = Hashtbl.create 100;;  (* terms kept opaque *)
+let x25519_lift_names : (term, term) Hashtbl.t = Hashtbl.create 1000;;  (* e |-> x for e = x *)
+
+let x25519_lift_reset asl =
+  Hashtbl.reset x25519_lift_defs; Hashtbl.reset x25519_lift_base; Hashtbl.reset x25519_lift_bound;
+  Hashtbl.reset x25519_lift_eq; Hashtbl.reset x25519_lift_atoms; Hashtbl.reset x25519_lift_names;
+  let lows = Hashtbl.create 50 and highs = Hashtbl.create 50 in
+  let is_ival x = is_comb x && is_const(rator x) && fst(dest_const(rator x)) = "ival" in
+  List.iter (fun (_,th) ->
+    let c = concl th in
+    if is_eq c && is_var(rand c) && not(is_var(lhand c)) then
+      (Hashtbl.replace x25519_lift_defs (rand c) th; Hashtbl.replace x25519_lift_names (lhand c) (rand c))
+    else if is_binop x25519_int_le_tm c then
+      (let l,r = dest_binop x25519_int_le_tm c in
+       if is_intconst l && is_ival r then Hashtbl.replace lows (rand r) th
+       else if is_intconst r && is_ival l then Hashtbl.replace highs (rand l) th)) asl;
+  Hashtbl.iter (fun t lth ->
+    try let hth = Hashtbl.find highs t in
+        Hashtbl.replace x25519_lift_base t (x25519_mk_bound(CONJ lth hth))
+    with Not_found -> ()) lows;;
+
+let x25519_ival_word_conv t = (WORD_RED_CONV THENC INT_REDUCE_CONV) (x25519_mk_ival t);;
+
+let x25519_mask_lemma m =
+  if m = Num.num_of_string "18446744073642442752" then Some (X25519_IVAL_AND_MASK_26, 26)
+  else if m = Num.num_of_string "18446744073675997184" then Some (X25519_IVAL_AND_MASK_25, 25)
+  else None;;
+
+let rec x25519_lift (t:term) : x25519_bound =
+  try Hashtbl.find x25519_lift_bound t with Not_found ->
+  let b = x25519_lift_raw t in Hashtbl.replace x25519_lift_bound t b; b
+
+and x25519_lift_raw t =
+  if Hashtbl.mem x25519_lift_base t then Hashtbl.find x25519_lift_base t else
+  match t with
+    Comb(Const("word",_),n) when is_numeral n ->
+      let th = x25519_ival_word_conv t in
+      let v = dest_intconst(rand(concl th)) in
+      Hashtbl.replace x25519_lift_atoms t ();
+      Hashtbl.replace x25519_lift_eq t th;
+      x25519_mk_bound(prove(mk_conj(mk_binop x25519_int_le_tm (x25519_int_tm v) (x25519_mk_ival t), mk_binop x25519_int_le_tm (x25519_mk_ival t) (x25519_int_tm v)),
+                     REWRITE_TAC[th] THEN INT_ARITH_TAC))
+  | Var(_,_) when Hashtbl.mem x25519_lift_defs t ->
+      let dth = Hashtbl.find x25519_lift_defs t in   (* e = t *)
+      let e = lhand(concl dth) in
+      let b = x25519_lift e in
+      let rw = GEN_REWRITE_RULE (ONCE_DEPTH_CONV) [dth] in
+      (try Hashtbl.replace x25519_lift_eq t (rw (Hashtbl.find x25519_lift_eq e)) with Not_found -> ());
+      if Hashtbl.mem x25519_lift_atoms e then Hashtbl.replace x25519_lift_atoms t ();
+      x25519_mk_bound(rw b.bth)
+  | _ -> x25519_lift_op t
+
+and x25519_lift_op t =
+  let f,args = strip_comb t in
+  let fn = try fst(dest_const f) with Failure _ -> failwith ("x25519_lift: "^string_of_term t) in
+  let w64 = type_of t = `:int64` in
+  match fn,args with
+    "word_add",[a;b] ->
+      let ba = x25519_lift a and bb = x25519_lift b in
+      let th = X25519_BOUNDED_RULE (if w64 then X25519_IVAL_ADD_64 else X25519_IVAL_ADD_32)
+                 [a; b; x25519_int_tm ba.blo; x25519_int_tm ba.bhi; x25519_int_tm bb.blo; x25519_int_tm bb.bhi] [ba.bth; bb.bth] in
+      Hashtbl.replace x25519_lift_eq t (CONJUNCT1 th);
+      x25519_mk_bound(CONV_RULE INT_REDUCE_CONV (CONJUNCT2 th))
+  | "word_sub",[a;b] ->
+      let ba = x25519_lift a and bb = x25519_lift b in
+      let th = X25519_BOUNDED_RULE (if w64 then X25519_IVAL_SUB_64 else X25519_IVAL_SUB_32)
+                 [a; b; x25519_int_tm ba.blo; x25519_int_tm ba.bhi; x25519_int_tm bb.blo; x25519_int_tm bb.bhi] [ba.bth; bb.bth] in
+      Hashtbl.replace x25519_lift_eq t (CONJUNCT1 th);
+      let naive = x25519_mk_bound(CONV_RULE INT_REDUCE_CONV (CONJUNCT2 th)) in
+      (try x25519_remainder_bound t a b (CONJUNCT1 th) with Failure _ -> naive)
+  | "word_mul",[Comb(Const("word_sx",_),a); Comb(Const("word_sx",_),b)] when w64 ->
+      let ba = x25519_lift a and bb = x25519_lift b in
+      let eq = SPECL [a;b] X25519_IVAL_MUL_SX in
+      Hashtbl.replace x25519_lift_eq t eq;
+      let cs = [Num.mult_num ba.blo bb.blo; Num.mult_num ba.blo bb.bhi; Num.mult_num ba.bhi bb.blo; Num.mult_num ba.bhi bb.bhi] in
+      let lo = end_itlist Num.min_num cs and hi = end_itlist Num.max_num cs in
+      let pth = X25519_INT_MUL_INTERVAL_RULE ba.bth bb.bth (x25519_int_tm lo) (x25519_int_tm hi) in
+      x25519_mk_bound(GEN_REWRITE_RULE (ONCE_DEPTH_CONV) [SYM eq] pth)
+  | "word_mul",[a; Comb(Const("word",_),n)] when not w64 ->
+      let ba = x25519_lift a in
+      let th = X25519_BOUNDED_RULE X25519_IVAL_MULC_32 [a; n; x25519_int_tm ba.blo; x25519_int_tm ba.bhi] [ba.bth] in
+      Hashtbl.replace x25519_lift_eq t (CONJUNCT1 th);
+      x25519_mk_bound(CONV_RULE INT_REDUCE_CONV (CONJUNCT2 th))
+  | "word_shl",[a;k] ->
+      let ba = x25519_lift a in
+      let th = X25519_BOUNDED_RULE (if w64 then X25519_IVAL_SHL_64 else X25519_IVAL_SHL_32) [a; k; x25519_int_tm ba.blo; x25519_int_tm ba.bhi] [ba.bth] in
+      Hashtbl.replace x25519_lift_eq t (CONV_RULE (RAND_CONV INT_REDUCE_CONV) (CONJUNCT1 th));
+      x25519_mk_bound(CONV_RULE INT_REDUCE_CONV (CONJUNCT2 th))
+  | "word_ishr",[a;k] ->
+      let ba = x25519_lift a in
+      let eq = ISPECL [a;k] IVAL_WORD_ISHR in
+      Hashtbl.replace x25519_lift_atoms t ();
+      let db = X25519_DIV_BOUND_RULE ba (dest_small_numeral k) in
+      x25519_mk_bound(GEN_REWRITE_RULE (ONCE_DEPTH_CONV) [SYM eq] db.bth)
+  | "word_and",[a; Comb(Const("word",_),m)] when w64 ->
+      (match x25519_mask_lemma (dest_numeral m) with
+         Some (lem,k) ->
+           let c = mk_comb(mk_comb(`word_ishr:int64->num->int64`,a),mk_small_numeral k) in
+           (* The carry, by the name the code gave it if it computed it. *)
+           let eq0 = SPEC a lem in
+           let eq,ct =
+             try let x = Hashtbl.find x25519_lift_names c in
+                 GEN_REWRITE_RULE ONCE_DEPTH_CONV [Hashtbl.find x25519_lift_defs x] eq0, x
+             with Not_found -> eq0, c in
+           let bc = x25519_lift ct in
+           Hashtbl.replace x25519_lift_eq t eq;
+           let th = X25519_BOUNDED_RULE X25519_IVAL_SHL_64
+                      [ct; mk_small_numeral k; x25519_int_tm bc.blo; x25519_int_tm bc.bhi] [bc.bth] in
+           let bth = CONV_RULE INT_REDUCE_CONV (CONJUNCT2 th) in
+           let lo,hi = x25519_dest_bound bth in
+           let goal = mk_conj(mk_binop x25519_int_le_tm (x25519_int_tm lo) (x25519_mk_ival t),
+                              mk_binop x25519_int_le_tm (x25519_mk_ival t) (x25519_int_tm hi)) in
+           x25519_mk_bound(x25519_prove_h [eq; bth; th] goal
+             (REWRITE_TAC[eq] THEN MP_TAC bth THEN REWRITE_TAC[CONJUNCT1 th] THEN
+              CONV_TAC INT_REDUCE_CONV THEN INT_ARITH_TAC))
+       | None -> failwith ("x25519_lift: mask "^string_of_term t))
+  | "word_subword",[v; p] when not w64 && type_of v = `:int64` && p = `0,32` ->
+      let bv = x25519_lift v in
+      let lem = SPEC v X25519_IVAL_LOW32 in
+      let side = x25519_prove_h [bv.bth] (lhand(concl lem)) (MP_TAC bv.bth THEN INT_ARITH_TAC) in
+      let th = MP lem side in
+      Hashtbl.replace x25519_lift_eq t th;
+      x25519_mk_bound(GEN_REWRITE_RULE (ONCE_DEPTH_CONV) [SYM th] bv.bth)
+  | "word_sx",[a] ->
+      let ba = x25519_lift a in
+      let th = SIMP_RULE[DIMINDEX_32; DIMINDEX_64; ARITH] (ISPEC a IVAL_WORD_SX) in
+      Hashtbl.replace x25519_lift_eq t th;
+      x25519_mk_bound(GEN_REWRITE_RULE (ONCE_DEPTH_CONV) [SYM th] ba.bth)
+  | _ -> failwith ("x25519_lift: unhandled "^string_of_term t)
+
+(* x = a - (t AND mask_k) where t = a + K: x is t mod 2^k less K. *)
+and x25519_remainder_bound x a b eqx =
+  let bdef = Hashtbl.find x25519_lift_defs b in
+  let tt,m = dest_comb(lhand(concl bdef)) |> fun (l,m) -> rand l, m in
+  (match x25519_mask_lemma (dest_numeral(rand m)) with Some _ -> () | None -> failwith "not mask");
+  let k = match x25519_mask_lemma (dest_numeral(rand m)) with Some(_,k) -> k | None -> 0 in
+  let tdef = Hashtbl.find x25519_lift_defs tt in
+  let a',kt = dest_binop `word_add:int64->int64->int64` (lhand(concl tdef)) in
+  if a' <> a then failwith "not remainder" else
+  let kb = x25519_lift kt in
+  if kb.blo <> kb.bhi then failwith "not constant" else
+  let kv = kb.blo in
+  let eqb = Hashtbl.find x25519_lift_eq b and eqt = Hashtbl.find x25519_lift_eq tt in
+  let c = rand(rand(rand(concl eqb))) in
+  let eqc = (try Hashtbl.find x25519_lift_eq c with Not_found ->
+             let cdef = Hashtbl.find x25519_lift_defs c in
+             GEN_REWRITE_RULE (ONCE_DEPTH_CONV) [cdef] (ISPECL [tt; mk_small_numeral k] IVAL_WORD_ISHR)) in
+  let pk = mk_comb(mk_comb(`(pow):int->num->int`,`&2:int`),mk_small_numeral k) in
+  let dth = CONV_RULE (REWRITE_CONV[INT_ABS_POW; INT_ABS_NUM] THENC INT_REDUCE_CONV) (SPECL [x25519_mk_ival tt; pk] INT_DIVISION) in
+  let lo = Num.minus_num kv and hi = Num.sub_num (Num.sub_num (x25519_pow2 k) (Num.num_of_int 1)) kv in
+  let goal = mk_conj(mk_binop x25519_int_le_tm (x25519_int_tm lo) (x25519_mk_ival x), mk_binop x25519_int_le_tm (x25519_mk_ival x) (x25519_int_tm hi)) in
+  let kth = kb.bth in
+  let th = x25519_prove_h [eqx; eqb; eqt; eqc; dth; kth] goal (
+    MP_TAC eqx THEN MP_TAC eqb THEN MP_TAC eqt THEN MP_TAC eqc THEN MP_TAC dth THEN MP_TAC kth THEN
+    CONV_TAC INT_REDUCE_CONV THEN
+    SPEC_TAC(mk_comb(mk_comb(`(div):int->int->int`,x25519_mk_ival tt),x25519_int_tm (x25519_pow2 k)),`q:int`) THEN
+    REPEAT STRIP_TAC THEN ASM_INT_ARITH_TAC) in
+  x25519_mk_bound th;;
+
+(* ------------------------------------------------------------------------- *)
+(* The congruence: expand each output to a polynomial in the atoms, divide   *)
+(* the difference by p coefficientwise, and check the identity by INT_RING.  *)
+(* ------------------------------------------------------------------------- *)
+
+let X25519_CONG_INTRO = prove
+ (`!x y n:int. (?q. x = y + n * q) ==> (x == y) (mod n)`,
+  REPEAT STRIP_TAC THEN ASM_REWRITE_TAC[] THEN CONV_TAC INTEGER_RULE);;
+
+let rec x25519_find_ivals tm acc =
+  match tm with
+    Comb(Const("ival",_),t) -> if mem t acc then acc else t::acc
+  | Comb(f,x) -> x25519_find_ivals f (x25519_find_ivals x acc)
+  | Abs(_,b) -> x25519_find_ivals b acc
+  | _ -> acc;;
+
+let x25519_expand_ivals tm =
+  let ts = x25519_find_ivals tm [] in
+  List.iter (fun t -> if not (Hashtbl.mem x25519_lift_base t) then ignore(x25519_lift t)) ts;
+  let eqs = Hashtbl.fold (fun _ th acc -> th::acc) x25519_lift_eq [] in
+  REWRITE_CONV eqs tm;;
+
+let x25519_p25519_num = Num.sub_num (x25519_pow2 255) (Num.num_of_int 19);;
+
+let x25519_split_monomial m =
+  if is_intconst m then dest_intconst m, `&1:int`
+  else if is_binop `( * ):int->int->int` m && is_intconst(lhand m) then dest_intconst(lhand m), rand m
+  else Num.num_of_int 1, m;;
+
+let x25519_quotient_by_p d =
+  let ms = striplist (dest_binop `(+):int->int->int`) d in
+  let qs = map (fun m ->
+    let c,mon = x25519_split_monomial m in
+    let q = Num.quo_num c x25519_p25519_num in
+    if not (Num.eq_num (Num.mult_num q x25519_p25519_num) c) then
+      failwith ("x25519_quotient_by_p: "^string_of_term m) else
+    if Num.eq_num q (Num.num_of_int 0) then None
+    else Some (if mon = `&1:int` then x25519_int_tm q else mk_binop `( * ):int->int->int` (x25519_int_tm q) mon)) ms in
+  match List.filter_map (fun x -> x) qs with
+    [] -> `&0:int`
+  | l -> end_itlist (mk_binop `(+):int->int->int`) l;;
+
+let X25519_CONG_TAC : tactic =
+  fun (asl,w as gl) ->
+    let eth = x25519_expand_ivals w in
+    let w' = rand(concl eth) in
+    let x = lhand(rator w') and y = rand(rator w') in
+    let d = rand(concl(INT_POLY_CONV (mk_binop `(-):int->int->int` x y))) in
+    let q = x25519_quotient_by_p d in
+    (GEN_REWRITE_TAC I [eth] THEN MATCH_MP_TAC X25519_CONG_INTRO THEN
+     EXISTS_TAC q THEN REWRITE_TAC[p_25519] THEN CONV_TAC INT_RING) gl;;
+
+let X25519_BOUND_TAC : tactic =
+  fun (asl,w as gl) ->
+    let l,r = dest_binop x25519_int_le_tm w in
+    let b = x25519_lift (rand(if is_intconst l then r else l)) in
+    (MP_TAC b.bth THEN INT_ARITH_TAC) gl;;
+
+(* Proves a conjunction of limb bounds and congruences of the lanes the
+   assumptions name. *)
+let X25519_LIFT_TAC : tactic =
+  fun (asl,w as gl) ->
+    x25519_lift_reset asl;
+    (REPEAT CONJ_TAC THEN FIRST [X25519_BOUND_TAC; X25519_CONG_TAC]) gl;;
+
+(* ------------------------------------------------------------------------- *)
+(* Field elements in memory.                                                 *)
+(* ------------------------------------------------------------------------- *)
+
+(* A field element as neon2 keeps it: ten signed 32-bit limbs, two to each
+   64-bit word, at radix 2^25.5's exponents. *)
+let x25519_neon_fe = new_definition
+ `x25519_neon_fe (d0:int64) (d1:int64) (d2:int64) (d3:int64) (d4:int64) =
+    ival(word_subword d0 (0,32):int32) + &2 pow 26 * ival(word_subword d0 (32,32):int32) +
+    &2 pow 51 * ival(word_subword d1 (0,32):int32) + &2 pow 77 * ival(word_subword d1 (32,32):int32) +
+    &2 pow 102 * ival(word_subword d2 (0,32):int32) + &2 pow 128 * ival(word_subword d2 (32,32):int32) +
+    &2 pow 153 * ival(word_subword d3 (0,32):int32) + &2 pow 179 * ival(word_subword d3 (32,32):int32) +
+    &2 pow 204 * ival(word_subword d4 (0,32):int32) + &2 pow 230 * ival(word_subword d4 (32,32):int32)`;;
+
+(* Each limb within its bound: b0 for the even limbs, of 26 bits, and b1 for
+   the odd, of 25. *)
+let x25519_neon_bounded = new_definition
+ `x25519_neon_bounded (b0:int) (b1:int) (d0:int64) (d1:int64) (d2:int64) (d3:int64) (d4:int64) <=>
+    abs(ival(word_subword d0 (0,32):int32)) <= b0 /\ abs(ival(word_subword d0 (32,32):int32)) <= b1 /\
+    abs(ival(word_subword d1 (0,32):int32)) <= b0 /\ abs(ival(word_subword d1 (32,32):int32)) <= b1 /\
+    abs(ival(word_subword d2 (0,32):int32)) <= b0 /\ abs(ival(word_subword d2 (32,32):int32)) <= b1 /\
+    abs(ival(word_subword d3 (0,32):int32)) <= b0 /\ abs(ival(word_subword d3 (32,32):int32)) <= b1 /\
+    abs(ival(word_subword d4 (0,32):int32)) <= b0 /\ abs(ival(word_subword d4 (32,32):int32)) <= b1`;;
+
+(* The steps from the PC after a block's first instruction through its last,
+   and the lifting of the slots it writes. *)
+let X25519_BLOCK_TAC n =
+  REWRITE_TAC[fst X25519_NEON_EXEC; x25519_neon_bounded; INT_ABS_BOUNDS] THEN
+  REPEAT STRIP_TAC THEN ENSURES_INIT_TAC "s0" THEN
+  X25519_XSTEPS_TAC X25519_NEON_EXEC (1--n) THEN
+  ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN
+  CONV_TAC X25519_XNORM_CONV THEN REWRITE_TAC[x25519_neon_fe] THEN
+  CONV_TAC X25519_XNORM_CONV THEN X25519_LIFT_TAC;;
+
+(* ------------------------------------------------------------------------- *)
+(* The blocks.                                                               *)
+(* ------------------------------------------------------------------------- *)
+
+(* 0x18c4-0x1bb4, the squaring loop's body in the inversion: squares the
+   field element at playground1 + 288 in place, with playground2, at
+   sp + 416, as scratch. *)
+let X25519_NEON_18C4 = prove
+ (`!pc stackpointer d0 d1 d2 d3 d4 v0 v1 v2 v3 v4 v5 v6 v7 v8 v9 v10 v11 v12 v13 v14 v15.
+    aligned 32 stackpointer /\
+    nonoverlapping (word pc,0x2094) (stackpointer,736) /\
+    aarch32_nowrap (word pc) 0x2094 /\ aarch32_nowrap stackpointer 736 /\
+    x25519_neon_bounded (&71303168) (&37748736) d0 d1 d2 d3 d4
+    ==> ensures aarch32
+     (\s. aligned_bytes_loaded s (word pc) x25519_neon_mc /\
+          read PC s = word(pc + 0x18c4) /\
+          read R3 s = word_add stackpointer (word 32) /\ read SP s = stackpointer /\
+          read (memory :> bytes64 (word_add stackpointer (word 320))) s = d0 /\
+          read (memory :> bytes64 (word_add stackpointer (word 328))) s = d1 /\
+          read (memory :> bytes64 (word_add stackpointer (word 336))) s = d2 /\
+          read (memory :> bytes64 (word_add stackpointer (word 344))) s = d3 /\
+          read (memory :> bytes64 (word_add stackpointer (word 352))) s = d4 /\
+          read (memory :> bytes64 (word_add stackpointer (word 512))) s = word 33554432 /\
+          read (memory :> bytes64 (word_add stackpointer (word 520))) s = word 33554432 /\
+          read (memory :> bytes64 (word_add stackpointer (word 528))) s = word 16777216 /\
+          read (memory :> bytes64 (word_add stackpointer (word 536))) s = word 16777216 /\
+          read Q0 s = v0 /\ read Q1 s = v1 /\ read Q2 s = v2 /\ read Q3 s = v3 /\
+          read Q4 s = v4 /\ read Q5 s = v5 /\ read Q6 s = v6 /\ read Q7 s = v7 /\
+          read Q8 s = v8 /\ read Q9 s = v9 /\ read Q10 s = v10 /\ read Q11 s = v11 /\
+          read Q12 s = v12 /\ read Q13 s = v13 /\ read Q14 s = v14 /\ read Q15 s = v15)
+     (\s. read PC s = word(pc + 0x1bb4) /\
+          x25519_neon_bounded (&33554432) (&16777472)
+            (read (memory :> bytes64 (word_add stackpointer (word 320))) s)
+            (read (memory :> bytes64 (word_add stackpointer (word 328))) s)
+            (read (memory :> bytes64 (word_add stackpointer (word 336))) s)
+            (read (memory :> bytes64 (word_add stackpointer (word 344))) s)
+            (read (memory :> bytes64 (word_add stackpointer (word 352))) s) /\
+          (x25519_neon_fe
+            (read (memory :> bytes64 (word_add stackpointer (word 320))) s)
+            (read (memory :> bytes64 (word_add stackpointer (word 328))) s)
+            (read (memory :> bytes64 (word_add stackpointer (word 336))) s)
+            (read (memory :> bytes64 (word_add stackpointer (word 344))) s)
+            (read (memory :> bytes64 (word_add stackpointer (word 352))) s) ==
+           x25519_neon_fe d0 d1 d2 d3 d4 pow 2) (mod &p_25519))
+     (MAYCHANGE [PC; R5; R6; R7; R8] ,,
+      MAYCHANGE [Q0; Q1; Q2; Q3; Q4; Q5; Q6; Q7; Q8; Q9; Q10; Q11; Q12; Q13; Q14; Q15] ,,
+      MAYCHANGE [memory :> bytes(word_add stackpointer (word 320),40);
+                 memory :> bytes(word_add stackpointer (word 416),40)] ,,
+      MAYCHANGE [events])`,
+  X25519_BLOCK_TAC 188);;
