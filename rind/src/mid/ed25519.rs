@@ -146,8 +146,10 @@ pub(crate) struct VerifyingKey {
 
 /// What a key verifies and signs on, picked once from the CPU: on x86_64
 /// with AVX-512 IFMA, pyca/verified-garbage's whole operations, which take
-/// the encoded key; otherwise rind's own arithmetic, on the decoded point.
-/// aarch64 has the variant too, which it never builds, so the two targets'
+/// the encoded key; with AVX-IFMA alone, its verification re-encoded for
+/// that, for a key loaded from its bytes, since a signing key holds `Rind`
+/// there; otherwise rind's own arithmetic, on the decoded point.
+/// aarch64 has the variants too, which it never builds, so the two targets'
 /// code, and the proofs `admin/prove` writes from one for the other, match.
 ///
 /// `repr(u8)` puts `Rind` at tag zero, so all-bits-zero is a valid value,

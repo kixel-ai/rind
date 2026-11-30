@@ -1344,6 +1344,14 @@ mod tests {
         if let Some(expected) = std::env::var_os("RIND_TEST_X86_AVX512_RSA") {
             assert_eq!(HaveAvx512ForRsa::check().is_some(), expected == "1");
         }
+        // The AVX-IFMA tier runs only where the AVX-512 IFMA one does not.
+        if let Some(expected) = std::env::var_os("RIND_TEST_X86_AVX_IFMA_CURVE25519") {
+            assert_eq!(
+                HaveAvxIfmaForCurve25519::check().is_some()
+                    && HaveIfmaForCurve25519::check().is_none(),
+                expected == "1"
+            );
+        }
         // Every CPU and SDE model with AVX-512 IFMA has the rest of what
         // each needs, so RSA's tiers name X25519's and Ed25519's, and
         // ChaCha20-Poly1305's, too.

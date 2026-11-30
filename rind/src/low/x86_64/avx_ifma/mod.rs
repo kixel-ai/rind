@@ -15,7 +15,7 @@
 //! routine's closing wipe of ymm16 to ymm31, which becomes one `vzeroall`.
 //! Nothing proves the output computes what VG's does. `admin/ct-sde` checks the ladder's trace under an
 //! Arrow Lake model, as `admin/ctgrind` never takes the tier (valgrind hides
-//! ADX), and the tests check them against s2n-bignum, rind's own Ed25519,
+//! AVX-IFMA from `cpuid`), and the tests check them against s2n-bignum, rind's own Ed25519,
 //! aws-lc-rs, and Wycheproof. VG's Lean proofs do not cover them, which
 //! `quest/m4/verified/avx-ifma-curve25519.md` plans.
 
