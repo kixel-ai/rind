@@ -1986,10 +1986,9 @@ to_lean() {
 # but not the bodies of three getters, which `FunsExternal` models and quotes.
 # SHA-256's dispatch reaches the wrappers around aws-lc's SHA-256 routines,
 # whose crypto-extension contract `Rind/Armv7/Sha256Entry.lean` states.
-# The rest of armv7's operations, the NIST curves' among
-# them, run assembly, which no instruction model covers yet, or Rust its own
-# proof quests translate. `Rind/Armv7/{Types,Funs}External.lean` define what
-# it leaves opaque.
+# Operations such as the NIST curves use assembly or Rust that this
+# translation leaves opaque. `Rind/Armv7/{Types,Funs}External.lean` define
+# those boundaries.
 extract_armv7() {
     (cd rind && charon cargo --preset=aeneas \
         --start-from '{impl crate::aead::quic::Mask for crate::mid::chacha20::ChaCha20}' \
@@ -2051,6 +2050,7 @@ extract_armv7() {
         --include crate::low::generic::chacha20 \
         --include crate::low::generic::ct_equal \
         --include crate::low::generic::blockwise \
+        --include crate::low::arm::sha_armv4::sha256_compress_blocks \
         --include crate::low::arm::sha_armv4::sha512_compress_blocks \
         --include curve25519_dalek::scalar::Scalar \
         --include curve25519_dalek::scalar::clamp_integer \
