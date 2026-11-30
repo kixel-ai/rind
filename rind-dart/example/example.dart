@@ -3,6 +3,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:rind/ecdsa.dart' as ecdsa;
 import 'package:rind/rind.dart';
 
 void main() {
@@ -15,10 +16,10 @@ void main() {
   final sealed = aead.seal(nonce, utf8.encode('hello'));
   print(utf8.decode(aead.open(nonce, sealed)));
 
-  final pair = EcdsaKeyPair.generate(EcdsaSigningAlgorithm.p256Sha256Asn1);
+  final pair = ecdsa.KeyPair.generate(ecdsa.SigningAlgorithm.p256Sha256Asn1);
   final signature = pair.sign(utf8.encode('hello'));
-  final verifier = PublicKey(
-    VerificationAlgorithm.ecdsaP256Sha256Asn1,
+  final verifier = ecdsa.PublicKey(
+    ecdsa.VerificationAlgorithm.p256Sha256Asn1,
     pair.publicKey.bytes,
   );
   verifier.verify(utf8.encode('hello'), signature);
