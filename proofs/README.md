@@ -73,8 +73,7 @@ Every Lean file that declares an `axiom`, by the source it restates; no file hol
 | Beneficial AI Foundation's Lean theorems of curve25519-dalek, in its X25519 and Edwards specs that `admin/import-dalek` vendors | `Armv7/Dalek` | published proofs; `admin/prove dalek` checks that every definition the restated functions reach in armv7's configuration is the text BAIF's proofs are about, but for one pinned pair that differs only in local names |
 | Vale's procedures for HACL\*'s AES-GCM | `X86_64/ValeAesGcm` | published proofs; `admin/prove bytes` checks the object code |
 | aws-lc-verification's NSym proof of SHA-384/512 (aarch64) and rind's HOL Light proof of the AVX2 routine (x86_64) | `Aarch64/AwsLc`, `X86_64/AwsLc` | a published proof and rind's own; `admin/prove bytes` and `admin/prove hol-light` check the object code |
-| rind's own HOL Light proofs of its assembly, and rind's Lean proofs of the SHA-256 crypto-extension routine (aarch64) and `bn_mul4x_mont`, `bn_mulx4x_mont`, and `bn_sqrx8x_mont` (x86_64) | `Aarch64/Sha256Hw`, `Armv7/GhashNeon`, `Armv7/Sha256Entry`, `Armv7/Sha512Entry`, `X86_64/ChaCha20Cipher`, `X86_64/CtEqual`, `X86_64/RsaMont`, `X86_64/Sha256Shaext`, `X86_64/ShaBlocks` | rind's proofs, in `proofs/hol-light/`, `Rind/Aarch64/Sha256HwAsm.lean`, `Rind/X86_64/Mul4xProof.lean`, `Rind/X86_64/Mulx4xProof.lean`, and `Rind/X86_64/Sqrx8xInternal.lean`, checked against the bytes rind's build emits |
-| HOL Light theorems of AES-CTR and AES-CBC that no proof states yet | `X86_64/AesModesLow` | **assumed, not proven**: [the AES modes quest](/quest/m4/verified/aes-modes.md) owns them |
+| rind's own HOL Light proofs of its assembly, and rind's Lean proofs of the SHA-256 crypto-extension routine (aarch64) and `bn_mul4x_mont`, `bn_mulx4x_mont`, and `bn_sqrx8x_mont` (x86_64) | `Aarch64/Sha256Hw`, `Armv7/GhashNeon`, `Armv7/Sha256Entry`, `Armv7/Sha512Entry`, `X86_64/AesModesLow`, `X86_64/ChaCha20Cipher`, `X86_64/CtEqual`, `X86_64/RsaMont`, `X86_64/Sha256Shaext`, `X86_64/ShaBlocks` | rind's proofs, in `proofs/hol-light/`, `Rind/Aarch64/Sha256HwAsm.lean`, `Rind/X86_64/Mul4xProof.lean`, `Rind/X86_64/Mulx4xProof.lean`, and `Rind/X86_64/Sqrx8xInternal.lean`, checked against the bytes rind's build emits |
 
 Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 
@@ -150,6 +149,21 @@ those inputs, in any worktree, restores in under a second.
   Apple's `aws_lc/ChaCha20_ctr32_ssse3_4x.apple.s` lacks the entry's
   `.align 32`, so its branches can land at other offsets, and its two tables
   are separate statics, not one section, so no proof covers it.
+- `x86_64/aes_hw_ctr32_encrypt_blocks.ml` and `x86_64/aes_hw_cbc_encrypt.ml`:
+  `AES_HW_CTR32_ENCRYPT_BLOCKS_SUBROUTINE_CORRECT`,
+  `AES_HW_CBC_ENCRYPT_ENCRYPT_SUBROUTINE_CORRECT`, and
+  `AES_HW_CBC_ENCRYPT_DECRYPT_SUBROUTINE_CORRECT`, rind's proofs that the
+  naked functions `low::x86_64::aes_ctr::aes_hw_ctr32_encrypt_blocks` and
+  `low::x86_64::aes_cbc::aes_hw_cbc_encrypt`, aws-lc's AES-NI routines,
+  called in place as `hw_ctr32`, `hw_encrypt`, and `hw_decrypt` call them,
+  leave each block of the buffer its CTR32 or CBC result in
+  `x86_64/aes_hw_spec.ml`, under an `AES_KEY` of 9, 11, or 13 rounds, on the
+  same model; `x86_64/aes_hw_lib.ml` holds what the two proofs share. CTR's
+  stack frame lies in the 160 bytes below the stack pointer and CBC's in the
+  48. They are of the `x86_64-unknown-linux-gnu` build's objects: both align
+  inside beyond the 4 bytes Apple's layout promises a naked function's entry,
+  so `admin/apple-bytes` cannot show that Apple's build holds the same bytes,
+  and `Rind/X86_64/AesModesLow.lean` restates them under `LinuxBuild`.
 - `aarch64/bn_mul_mont.ml`: `BN_MUL_MONT_SUBROUTINE_CORRECT`, rind's
   proof that the naked function `low::aarch64::mont::bn_mul_mont`, aws-lc's
   Montgomery multiplication, writes the Montgomery product
@@ -1500,8 +1514,9 @@ addition and multiples of the twisted Edwards group in `Rind/Edwards.lean`,
 with no axiom. Each theorem
 assumes `Runs` and `RunsSha512`, and each with a message bounds it at
 2^64 - 64 bytes. On x86_64 the two that verify also assume `MsmS2n`, that the
-CPU runs the multi-scalar multiplication over s2n-bignum's point routines (it
-has BMI2 and ADX, or lacks AVX2) rather than the AVX2 port, which
+CPU runs the multi-scalar multiplication over s2n-bignum's point routines
+(`HaveAvx2::check_edwards25519` finds none: it lacks AVX2, or has ADX and is
+not Zen 3) rather than the AVX2 port, which
 `quest/m4/verified/ed25519-avx2-verify.md` plans to prove; aarch64 runs it
 over them on every CPU, so its copy drops the hypothesis. `Rind/X86_64/Ed25519Msm.lean`
 proves that multiplication, `low::generic::edwards25519_msm`, computes
@@ -1634,12 +1649,12 @@ rind's NEON CTR by 8 and CBC on the AES instructions, in
 
 On x86_64, `Rind/X86_64/AesModesApi.lean` proves the same over
 `Rind/X86_64/AesModesLow.lean`, whose axioms `hw_ctr32_spec`,
-`hw_cbc_encrypt_spec`, and `hw_cbc_decrypt_spec` restate HOL Light theorems
-of aws-lc's `aes_hw_ctr32_encrypt_blocks` and `aes_hw_cbc_encrypt` that are
-pending: `hol-light/x86_64/aes_hw_cbc_encrypt.ml` proves CBC encryption and
-decryption, and CTR has no proof yet. Until both are, those theorems are not in
-`Rind/X86_64/Axioms.lean` and earn no ✓, which [the AES modes
-quest](/quest/m4/verified/aes-modes.md) owns.
+`hw_cbc_encrypt_spec`, and `hw_cbc_decrypt_spec` restate rind's HOL Light
+theorems of aws-lc's `aes_hw_ctr32_encrypt_blocks` and `aes_hw_cbc_encrypt`,
+in `hol-light/x86_64/aes_hw_ctr32_encrypt_blocks.ml` and
+`hol-light/x86_64/aes_hw_cbc_encrypt.ml`. Those are of the Linux build's
+objects, so the theorems that run a mode take `AesModesBuild`, which is
+`LinuxBuild` on x86_64 and `True` on aarch64.
 
 AES key wrap on both targets, from `key_wrap::AesKek` to the block cipher and
 its inverse, in `Rind/<Arch>/AesKw.lean`, against `Rind/AesKw.lean`'s SP 800-38F

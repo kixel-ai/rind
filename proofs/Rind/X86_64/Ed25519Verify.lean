@@ -20,8 +20,9 @@ namespace rind.x86_64
 
 -- BEGIN mux
 /-! On x86_64 the multiplication is `low::x86_64::adx_mux::edwards25519_msm`,
-which runs it over s2n-bignum's point routines where the CPU has BMI2 and ADX
-or lacks AVX2, `MsmS2n`. The rest run its AVX2 port, which
+which runs it over s2n-bignum's point routines where
+`HaveAvx2::check_edwards25519` finds none, `MsmS2n`: the CPU lacks AVX2, or
+has ADX and is not Zen 3. The rest run its AVX2 port, which
 `quest/m4/verified/ed25519-avx2-verify.md` proves. `admin/prove` writes the
 aarch64 proof from this file by renaming the target and dropping `MsmS2n`,
 since aarch64 runs the multiplication on every CPU. -/

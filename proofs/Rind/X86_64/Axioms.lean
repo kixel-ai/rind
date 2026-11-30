@@ -20,6 +20,7 @@ import Rind.X86_64.RsaPrivate
 import Rind.X86_64.RsaPrivKey
 import Rind.X86_64.Sha3
 import Rind.X86_64.AesKw
+import Rind.X86_64.AesModesApi
 import Rind.X86_64.P256Signature
 import Rind.X86_64.P384Signature
 import Rind.X86_64.PointSelect
@@ -48,7 +49,9 @@ of `bn_mul4x_mont` and `bn_mulx4x_mont` for the 4x products and of its
 of its constant-time compares in `Rind.X86_64.CtEqual` for HMAC's and PBKDF2's
 `verify`, AES-GCM's tag check, ChaCha20-Poly1305's one-pass tag check,
 RSASSA-PSS's hash compare, and key wrap's `unwrap` and
-`unwrap_padded` checks; for RSA's public operation on AVX-512 IFMA, which
+`unwrap_padded` checks, and its HOL Light proofs of aws-lc's AES-NI routines
+in `Rind.X86_64.AesModesLow` for AES-CTR and AES-CBC; for RSA's public
+operation on AVX-512 IFMA, which
 verification and the private operation's fault check run,
 pyca/verified-garbage's Lean proof of its routine, which
 `Rind.X86_64.VgRsa` restates; pyca/verified-garbage's for ChaCha20's
@@ -74,7 +77,8 @@ which no axiom states either. ChaCha20's
 `apply_keystream` takes the hypothesis `LinuxBuild`, which no axiom states
 either, where `new` picks no VG routine and finds SSSE3, since rind's HOL Light
 proof of the SSSE3 routine covers the `x86_64-unknown-linux-gnu` build's object,
-not Apple's; `Rind.X86_64.ChaCha20Avx2` proves rind's two-block kernel
+not Apple's, and so, as `AesModesBuild`, do AES-CTR's and AES-CBC's
+theorems that run a mode; `Rind.X86_64.ChaCha20Avx2` proves rind's two-block kernel
 over `Rind.X86_64.Simd`'s models of the AVX2 intrinsics, and
 `Rind.X86_64.Keccak8Avx512` rind's eight-way Keccak-f, which SHA-3's and
 SHAKE's theorems take on AVX-512, over its models of the AVX-512 ones and
@@ -1301,6 +1305,67 @@ change to the trust base.
  ct_compare_bytes_spec] -/
 #guard_msgs in
 #print axioms kek_unwrap_key_spec
+
+/-- info: 'rind.x86_64.expand_key_mode_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms expand_key_mode_spec
+
+/-- info: 'rind.x86_64.dec_key_new_mode_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms dec_key_new_mode_spec
+
+/-- info: 'rind.x86_64.aes_ctr_apply_spec' depends on axioms: [propext, Classical.choice, Quot.sound, hw_ctr32_spec] -/
+#guard_msgs in
+#print axioms aes_ctr_apply_spec
+
+/-- info: 'rind.x86_64.aes_cbc_encrypt_spec' depends on axioms: [propext, Classical.choice, Quot.sound, hw_cbc_encrypt_spec] -/
+#guard_msgs in
+#print axioms aes_cbc_encrypt_spec
+
+/-- info: 'rind.x86_64.aes_cbc_decrypt_spec' depends on axioms: [propext, Classical.choice, Quot.sound, hw_cbc_decrypt_spec] -/
+#guard_msgs in
+#print axioms aes_cbc_decrypt_spec
+
+/-- info: 'rind.x86_64.aes_ctr_new_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms aes_ctr_new_spec
+
+/-- info: 'rind.x86_64.aes_ctr_apply_keystream_spec' depends on axioms: [propext, Classical.choice, Quot.sound, hw_ctr32_spec] -/
+#guard_msgs in
+#print axioms aes_ctr_apply_keystream_spec
+
+/-- info: 'rind.x86_64.aes_cbc_encrypting_key_new_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms aes_cbc_encrypting_key_new_spec
+
+/-- info: 'rind.x86_64.aes_cbc_decrypting_key_new_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms aes_cbc_decrypting_key_new_spec
+
+/-- info: 'rind.x86_64.aes_cbc_encrypt_blocks_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ hw_cbc_encrypt_spec] -/
+#guard_msgs in
+#print axioms aes_cbc_encrypt_blocks_spec
+
+/-- info: 'rind.x86_64.aes_cbc_decrypt_blocks_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ hw_cbc_decrypt_spec] -/
+#guard_msgs in
+#print axioms aes_cbc_decrypt_blocks_spec
+
+/-- info: 'rind.x86_64.aes_cbc_encrypt_vec_spec' depends on axioms: [propext, Classical.choice, Quot.sound, hw_cbc_encrypt_spec] -/
+#guard_msgs in
+#print axioms aes_cbc_encrypt_vec_spec
+
+/-- info: 'rind.x86_64.aes_cbc_decrypting_key_decrypt_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ hw_cbc_decrypt_spec] -/
+#guard_msgs in
+#print axioms aes_cbc_decrypting_key_decrypt_spec
 
 /-- info: 'rind.x86_64.bignum_aff_point_select_p256_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

@@ -902,12 +902,12 @@ the point routines included, and dropping this section, since aarch64 runs
 the loop on every CPU. -/
 
 /-- Ed25519 verification's multi-scalar multiplication runs rind's Straus loop
-over s2n-bignum's point routines: the CPU has BMI2 and ADX, or lacks AVX2.
-The rest run its AVX2 port, which `quest/m4/verified/ed25519-avx2-verify.md`
-proves. Neither check reads an input. -/
+over s2n-bignum's point routines: `HaveAvx2::check_edwards25519` finds none,
+as on CPUs without AVX2 and on those with ADX that are not Zen 3. The rest run its
+AVX2 port, which `quest/m4/verified/ed25519-avx2-verify.md` proves. The check
+reads no input. -/
 def MsmS2n : Prop :=
-  ∃ o o1, low.x86_64.cpu.HaveBmi2Adx.check = ok o ∧ low.x86_64.cpu.HaveAvx2.check = ok o1 ∧
-    (o.isSome ∨ o1 = none)
+  low.x86_64.cpu.HaveAvx2.check_edwards25519 = ok none
 
 /-- `low::x86_64::adx_mux::edwards25519_msm` writes what `msm_point_spec`
 says, where the CPU runs the Straus loop. -/
@@ -919,15 +919,10 @@ theorem msm_spec (h : Runs) (hm : MsmS2n) (res : Std.Array U64 12#usize) (base :
       Projective (edMul (edMul (edPow edB (wordsNat base.val)) (edPow P₀ (wordsNat (scalars.val[0]!).val)))
         (edPow P₁ (wordsNat (scalars.val[1]!).val))) r.val ⦄ := by
   have hg := msm_point_spec h res base scalars points P₀ P₁ hP₀ hP₁ h₀ h₁
-  obtain ⟨o, o1, ho, ho1, hc⟩ := hm
   unfold low.x86_64.adx_mux.edwards25519_msm
-  rw [ho, ho1]
+  rw [hm]
   simp only [bind_ok]
-  rcases o with _ | t
-  · simp only [Option.isSome_none, Bool.false_eq_true, false_or] at hc
-    subst hc
-    exact hg
-  · exact hg
+  exact hg
 -- END mux
 
 end Msm
