@@ -106,7 +106,7 @@ Measured 2026-11-27 at [`c23c1a7e`](https://github.com/kixel-ai/rind/commit/c23c
 
 Timed on CPUs 14,15,30,31, two whole cores reserved for the run.
 
-Not timed on `nixos`: full handshake, X25519, every logical CPU, resumed handshake, X25519, every logical CPU, P-256 ECDSA verify, DER signature, X-Wing key generation, X-Wing encapsulate, X-Wing decapsulate, P-384 ECDSA verify, DER signature, P-521 ECDSA verify, DER signature.
+Not timed on `nixos`: full handshake, X25519, every logical CPU, resumed handshake, X25519, every logical CPU, X-Wing key generation, X-Wing encapsulate, X-Wing decapsulate.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="benchmarks/nixos-dark.svg">
@@ -161,8 +161,8 @@ Not timed on `nixos`: full handshake, X25519, every logical CPU, resumed handsha
 | Ed25519 sign | 6.08 µs ✓ | 6.49 µs | 18.25 µs | 14.12 µs | 6.24 µs | 43.94 µs ✓ | 24.90 µs | 6.23 µs |
 | Ed25519 verify | 22.67 µs ✓ | 28.84 µs | 41.08 µs | 32.05 µs | 26.50 µs | 56.61 µs ✓ | 83.09 µs | 23.70 µs |
 | P-256 ECDSA sign | 9.65 µs ✓ | 13.02 µs | 14.33 µs | 73.06 µs | 11.33 µs | 96.02 µs ✓ | 18.82 µs | 9.45 µs |
-| P-256 ECDSA verify | 33.42 µs ✓ | 41.85 µs | 42.29 µs | 233.78 µs | 43.42 µs | 224.95 µs ✓ | 61.63 µs | 33.17 µs |
-| P-256 ECDSA verify, DER signature | - | - | - | - | - | - | - | - |
+| P-256 ECDSA verify | 33.42 µs ✓ | 41.85 µs | 42.29 µs | 233.78 µs | 43.42 µs | 224.95 µs ✓ | - | 33.17 µs |
+| P-256 ECDSA verify, DER signature | - | - | - | - | - | - | 61.63 µs | - |
 | SHA-256, 64 B | 64 ns ✓ | 102 ns | 90 ns | 76 ns | 67 ns | 378 ns ✓ | 258 ns | 84 ns |
 | SHA-256, 1350 B | 621 ns ✓ | 716 ns | 657 ns | 649 ns | 637 ns | 3.84 µs ✓ | 823 ns | 658 ns |
 | SHA-256, 16 KB | 7.29 µs ✓ | 7.39 µs | 7.42 µs | 7.26 µs | 7.30 µs | 44.82 µs ✓ | 7.49 µs | 7.25 µs |
@@ -201,12 +201,12 @@ Not timed on `nixos`: full handshake, X25519, every logical CPU, resumed handsha
 | ML-DSA-65 load and verify | 27.44 µs | 32.73 µs | - | 198.77 µs | - | 51.95 µs | 149.16 µs | - |
 | P-384 ECDH | 132.63 µs ✓ | 156.87 µs | 665.26 µs | 807.98 µs | 222.47 µs | - | 492.20 µs | 140.20 µs |
 | P-384 ECDSA sign | 29.66 µs ✓ | 73.47 µs | 359.38 µs | 203.04 µs | 126.18 µs | - | 186.65 µs | 27.35 µs |
-| P-384 ECDSA verify | 127.13 µs ✓ | 173.57 µs | 630.88 µs | 759.91 µs | 236.23 µs | - | 426.71 µs | 126.64 µs |
-| P-384 ECDSA verify, DER signature | - | - | - | - | - | - | - | - |
+| P-384 ECDSA verify | 127.13 µs ✓ | 173.57 µs | 630.88 µs | 759.91 µs | 236.23 µs | - | - | 126.64 µs |
+| P-384 ECDSA verify, DER signature | - | - | - | - | - | - | 426.71 µs | - |
 | P-521 ECDH | 247.43 µs | 270.47 µs | - | 617.70 µs | - | - | 452.24 µs | 255.76 µs |
 | P-521 ECDSA sign | 63.85 µs | 141.19 µs | - | 152.07 µs | - | - | 214.15 µs | 68.09 µs |
-| P-521 ECDSA verify | 216.25 µs | 299.86 µs | - | 502.62 µs | - | - | 432.81 µs | 237.50 µs |
-| P-521 ECDSA verify, DER signature | - | - | - | - | - | - | - | - |
+| P-521 ECDSA verify | 216.25 µs | 299.86 µs | - | 502.62 µs | - | - | - | 237.50 µs |
+| P-521 ECDSA verify, DER signature | - | - | - | - | - | - | 432.81 µs | - |
 | HPKE X25519 sender setup | 28.02 µs | 29.26 µs | - | 71.37 µs | - | 83.28 µs | - | - |
 | HPKE X25519 recipient setup | 20.96 µs | 28.65 µs | - | 56.70 µs | - | 73.21 µs | - | - |
 | HPKE AES-128-GCM seal, 1350 B | 197 ns | 485 ns | - | 504 ns | - | 4.57 µs | - | - |
@@ -249,7 +249,7 @@ Measured 2026-11-27 at [`a91db19e`](https://github.com/kixel-ai/rind/commit/a91d
 
 Timed on CPUs 6,7, two whole cores reserved for the run.
 
-Not timed on `desktop`: full handshake, X25519, every logical CPU, resumed handshake, X25519, every logical CPU, P-256 ECDSA verify, DER signature, X-Wing key generation, X-Wing encapsulate, X-Wing decapsulate, P-384 ECDSA verify, DER signature, P-521 ECDSA verify, DER signature.
+Not timed on `desktop`: full handshake, X25519, every logical CPU, resumed handshake, X25519, every logical CPU, X-Wing key generation, X-Wing encapsulate, X-Wing decapsulate.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="benchmarks/desktop-dark.svg">
@@ -304,8 +304,8 @@ Not timed on `desktop`: full handshake, X25519, every logical CPU, resumed hands
 | Ed25519 sign | 4.34 µs ✓ | 4.61 µs | 13.40 µs | 9.51 µs | 4.40 µs | 29.05 µs ✓ | 13.81 µs | 4.31 µs |
 | Ed25519 verify | 15.60 µs ✓ | 21.81 µs | 26.50 µs | 22.19 µs | 19.71 µs | 43.54 µs ✓ | 45.69 µs | 17.93 µs |
 | P-256 ECDSA sign | 6.63 µs ✓ | 12.56 µs | 12.33 µs | 31.43 µs | 9.13 µs | 61.87 µs ✓ | 14.39 µs | 6.22 µs |
-| P-256 ECDSA verify | 24.29 µs ✓ | 30.28 µs | 33.64 µs | 104.60 µs | 32.71 µs | 148.08 µs ✓ | 46.31 µs | 24.14 µs |
-| P-256 ECDSA verify, DER signature | - | - | - | - | - | - | - | - |
+| P-256 ECDSA verify | 24.29 µs ✓ | 30.28 µs | 33.64 µs | 104.60 µs | 32.71 µs | 148.08 µs ✓ | - | 24.14 µs |
+| P-256 ECDSA verify, DER signature | - | - | - | - | - | - | 46.31 µs | - |
 | SHA-256, 64 B | 26 ns ✓ | 59 ns | 60 ns | 40 ns | 40 ns | 211 ns ✓ | 161 ns | 43 ns |
 | SHA-256, 1350 B | 275 ns ✓ | 313 ns | 306 ns | 298 ns | 297 ns | 2.29 µs ✓ | 416 ns | 299 ns |
 | SHA-256, 16 KB | 3.25 µs ✓ | 3.29 µs | 3.28 µs | 3.27 µs | 3.27 µs | 26.56 µs ✓ | 3.41 µs | 3.27 µs |
@@ -344,12 +344,12 @@ Not timed on `desktop`: full handshake, X25519, every logical CPU, resumed hands
 | ML-DSA-65 load and verify | 19.98 µs | 25.05 µs | - | 103.26 µs | - | 41.67 µs | 95.78 µs | - |
 | P-384 ECDH | 94.31 µs ✓ | 111.61 µs | 370.40 µs | 410.22 µs | 170.80 µs | - | 265.38 µs | 98.66 µs |
 | P-384 ECDSA sign | 19.66 µs ✓ | 46.71 µs | 200.83 µs | 88.20 µs | 90.88 µs | - | 90.40 µs | 16.86 µs |
-| P-384 ECDSA verify | 89.20 µs ✓ | 116.47 µs | 359.94 µs | 367.01 µs | 168.65 µs | - | 219.24 µs | 89.15 µs |
-| P-384 ECDSA verify, DER signature | - | - | - | - | - | - | - | - |
+| P-384 ECDSA verify | 89.20 µs ✓ | 116.47 µs | 359.94 µs | 367.01 µs | 168.65 µs | - | - | 89.15 µs |
+| P-384 ECDSA verify, DER signature | - | - | - | - | - | - | 219.24 µs | - |
 | P-521 ECDH | 160.91 µs | 171.03 µs | - | 400.50 µs | - | - | 277.10 µs | 159.31 µs |
 | P-521 ECDSA sign | 42.54 µs | 90.42 µs | - | 88.48 µs | - | - | 130.87 µs | 42.17 µs |
-| P-521 ECDSA verify | 146.41 µs | 186.95 µs | - | 327.96 µs | - | - | 267.99 µs | 165.14 µs |
-| P-521 ECDSA verify, DER signature | - | - | - | - | - | - | - | - |
+| P-521 ECDSA verify | 146.41 µs | 186.95 µs | - | 327.96 µs | - | - | - | 165.14 µs |
+| P-521 ECDSA verify, DER signature | - | - | - | - | - | - | 267.99 µs | - |
 | HPKE X25519 sender setup | 19.16 µs | 21.61 µs | - | 47.43 µs | - | 50.35 µs | - | - |
 | HPKE X25519 recipient setup | 15.09 µs | 20.16 µs | - | 37.45 µs | - | 47.73 µs | - | - |
 | HPKE AES-128-GCM seal, 1350 B | 102 ns | 252 ns | - | 299 ns | - | 2.04 µs | - | - |
@@ -394,7 +394,7 @@ The maintainer's Fedora workstation and the report's only AVX-512 host, so the o
 
 Timed on CPUs 14,15,30,31, two whole cores reserved for the run.
 
-Not timed on `fedora`: full handshake, X25519, every logical CPU, resumed handshake, X25519, every logical CPU, P-256 ECDSA verify, DER signature, X-Wing key generation, X-Wing encapsulate, X-Wing decapsulate, P-384 ECDSA verify, DER signature, P-521 ECDSA verify, DER signature.
+Not timed on `fedora`: full handshake, X25519, every logical CPU, resumed handshake, X25519, every logical CPU, X-Wing key generation, X-Wing encapsulate, X-Wing decapsulate.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="benchmarks/fedora-dark.svg">
@@ -449,8 +449,8 @@ Not timed on `fedora`: full handshake, X25519, every logical CPU, resumed handsh
 | Ed25519 sign | 2.70 µs ✓ | 4.52 µs | 13.66 µs | 10.54 µs | 4.33 µs | 33.98 µs ✓ | 15.78 µs | 2.74 µs |
 | Ed25519 verify | 12.67 µs ✓ | 19.89 µs | 26.14 µs | 22.82 µs | 18.07 µs | 42.08 µs ✓ | 49.87 µs | 12.53 µs |
 | P-256 ECDSA sign | 6.69 µs ✓ | 9.54 µs | 9.90 µs | 39.99 µs | 8.59 µs | 67.45 µs ✓ | 12.47 µs | 6.17 µs |
-| P-256 ECDSA verify | 20.62 µs ✓ | 29.09 µs | 30.28 µs | 119.19 µs | 33.95 µs | 160.99 µs ✓ | 42.91 µs | 20.51 µs |
-| P-256 ECDSA verify, DER signature | - | - | - | - | - | - | - | - |
+| P-256 ECDSA verify | 20.62 µs ✓ | 29.09 µs | 30.28 µs | 119.19 µs | 33.95 µs | 160.99 µs ✓ | - | 20.51 µs |
+| P-256 ECDSA verify, DER signature | - | - | - | - | - | - | 42.91 µs | - |
 | SHA-256, 64 B | 44 ns ✓ | 89 ns | 71 ns | 60 ns | 64 ns | 229 ns ✓ | 205 ns | 64 ns |
 | SHA-256, 1350 B | 572 ns ✓ | 602 ns | 591 ns | 576 ns | 582 ns | 2.44 µs ✓ | 724 ns | 593 ns |
 | SHA-256, 16 KB | 6.61 µs ✓ | 6.64 µs | 6.62 µs | 6.64 µs | 6.64 µs | 28.30 µs ✓ | 6.78 µs | 6.65 µs |
@@ -489,12 +489,12 @@ Not timed on `fedora`: full handshake, X25519, every logical CPU, resumed handsh
 | ML-DSA-65 load and verify | 14.59 µs | 28.30 µs | - | 126.63 µs | - | 40.25 µs | 116.91 µs | - |
 | P-384 ECDH | 94.29 µs ✓ | 111.54 µs | 414.60 µs | 469.78 µs | 170.77 µs | - | 354.89 µs | 100.64 µs |
 | P-384 ECDSA sign | 19.06 µs ✓ | 49.23 µs | 222.89 µs | 103.29 µs | 90.19 µs | - | 117.21 µs | 17.43 µs |
-| P-384 ECDSA verify | 90.34 µs ✓ | 116.09 µs | 402.29 µs | 414.48 µs | 168.34 µs | - | 288.63 µs | 89.52 µs |
-| P-384 ECDSA verify, DER signature | - | - | - | - | - | - | - | - |
+| P-384 ECDSA verify | 90.34 µs ✓ | 116.09 µs | 402.29 µs | 414.48 µs | 168.34 µs | - | - | 89.52 µs |
+| P-384 ECDSA verify, DER signature | - | - | - | - | - | - | 288.63 µs | - |
 | P-521 ECDH | 173.03 µs | 180.62 µs | - | 435.98 µs | - | - | 271.95 µs | 171.31 µs |
 | P-521 ECDSA sign | 46.67 µs | 96.13 µs | - | 98.96 µs | - | - | 134.14 µs | 42.82 µs |
-| P-521 ECDSA verify | 160.33 µs | 196.94 µs | - | 340.51 µs | - | - | 267.31 µs | 164.20 µs |
-| P-521 ECDSA verify, DER signature | - | - | - | - | - | - | - | - |
+| P-521 ECDSA verify | 160.33 µs | 196.94 µs | - | 340.51 µs | - | - | - | 164.20 µs |
+| P-521 ECDSA verify, DER signature | - | - | - | - | - | - | 267.31 µs | - |
 | HPKE X25519 sender setup | 13.79 µs | 20.29 µs | - | 50.98 µs | - | 55.38 µs | - | - |
 | HPKE X25519 recipient setup | 11.28 µs | 19.99 µs | - | 40.50 µs | - | 52.43 µs | - | - |
 | HPKE AES-128-GCM seal, 1350 B | 120 ns | 266 ns | - | 466 ns | - | 2.75 µs | - | - |
@@ -537,7 +537,7 @@ Measured 2026-11-26 at [`8656d89b`](https://github.com/kixel-ai/rind/commit/8656
 
 The maintainer's MacBook Air, in daily use. Its cores have DIT, and every rind row holds `rind::cpu::Dit::hold()` across calls, as MoQ does, so the rustls rows run rustls' own code with DIT on too. On every logical CPU, rind-rustls's handshakes gain less than aws-lc-rs's from the 6 efficiency cores: more of their time is multiplication-heavy assembly, which those cores run at 34-45% of a performance core's speed. The Air has no fan, so its performance cores slow within a minute there, giving those cores a larger share.
 
-Not timed on `kixtop`: P-256 ECDSA verify, DER signature, X-Wing key generation, X-Wing encapsulate, X-Wing decapsulate, P-384 ECDSA verify, DER signature, P-521 ECDSA verify, DER signature.
+Not timed on `kixtop`: X-Wing key generation, X-Wing encapsulate, X-Wing decapsulate.
 
 rind-rustls on all 10 logical CPUs runs full handshakes at 5.1 times and resumed handshakes at 4.8 times its one-thread rate.
 
@@ -596,8 +596,8 @@ Setting DIT around each call, as rind does for a caller holding no `rind::cpu::D
 | Ed25519 sign | 3.87 µs ✓ | 4.14 µs | 7.09 µs | 8.61 µs | 4.18 µs | 22.32 µs ✓ | 16.49 µs | 4.11 µs |
 | Ed25519 verify | 16.48 µs ✓ | 18.61 µs | 20.13 µs | 18.61 µs | 16.79 µs | 29.47 µs ✓ | 40.40 µs | 20.98 µs |
 | P-256 ECDSA sign | 6.87 µs ✓ | 11.32 µs | 11.01 µs | 36.93 µs | 8.80 µs | 67.38 µs ✓ | 12.45 µs | 6.65 µs |
-| P-256 ECDSA verify | 21.20 µs ✓ | 27.10 µs | 29.24 µs | 153.94 µs | 28.47 µs | 155.94 µs ✓ | 41.81 µs | 21.15 µs |
-| P-256 ECDSA verify, DER signature | - | - | - | - | - | - | - | - |
+| P-256 ECDSA verify | 21.20 µs ✓ | 27.10 µs | 29.24 µs | 153.94 µs | 28.47 µs | 155.94 µs ✓ | - | 21.15 µs |
+| P-256 ECDSA verify, DER signature | - | - | - | - | - | - | 41.81 µs | - |
 | SHA-256, 64 B | 37 ns ✓ | 71 ns | 45 ns | 38 ns | 36 ns | 228 ns ✓ | 163 ns | 40 ns |
 | SHA-256, 1350 B | 411 ns ✓ | 437 ns | 411 ns | 471 ns | 478 ns | 2.50 µs ✓ | 534 ns | 411 ns |
 | SHA-256, 16 KB | 4.88 µs ✓ | 4.89 µs | 4.86 µs | 5.66 µs | 5.77 µs | 29.17 µs ✓ | 5.00 µs | 4.87 µs |
@@ -636,12 +636,12 @@ Setting DIT around each call, as rind does for a caller holding no `rind::cpu::D
 | ML-DSA-65 load and verify | 19.05 µs | 20.47 µs | - | 92.91 µs | - | 36.00 µs | 77.40 µs | - |
 | P-384 ECDH | 88.36 µs ✓ | 104.93 µs | 413.80 µs | 494.74 µs | 153.40 µs | - | 282.46 µs | 96.73 µs |
 | P-384 ECDSA sign | 18.75 µs ✓ | 49.46 µs | 223.29 µs | 113.10 µs | 81.25 µs | - | 104.04 µs | 17.87 µs |
-| P-384 ECDSA verify | 82.49 µs ✓ | 112.87 µs | 397.33 µs | 430.60 µs | 153.23 µs | - | 237.52 µs | 82.39 µs |
-| P-384 ECDSA verify, DER signature | - | - | - | - | - | - | - | - |
+| P-384 ECDSA verify | 82.49 µs ✓ | 112.87 µs | 397.33 µs | 430.60 µs | 153.23 µs | - | - | 82.39 µs |
+| P-384 ECDSA verify, DER signature | - | - | - | - | - | - | 237.52 µs | - |
 | P-521 ECDH | 134.52 µs | 143.25 µs | - | 397.39 µs | - | - | 248.34 µs | 148.94 µs |
 | P-521 ECDSA sign | 35.99 µs | 84.27 µs | - | 81.39 µs | - | - | 132.52 µs | 49.07 µs |
-| P-521 ECDSA verify | 119.15 µs | 166.38 µs | - | 252.41 µs | - | - | 254.86 µs | 168.13 µs |
-| P-521 ECDSA verify, DER signature | - | - | - | - | - | - | - | - |
+| P-521 ECDSA verify | 119.15 µs | 166.38 µs | - | 252.41 µs | - | - | - | 168.13 µs |
+| P-521 ECDSA verify, DER signature | - | - | - | - | - | - | 254.86 µs | - |
 | HPKE X25519 sender setup | 17.82 µs | 20.87 µs | - | 39.46 µs | - | 44.15 µs | - | - |
 | HPKE X25519 recipient setup | 13.46 µs | 19.02 µs | - | 30.07 µs | - | 41.45 µs | - | - |
 | HPKE AES-128-GCM seal, 1350 B | 182 ns | 331 ns | - | 239 ns | - | 698 ns | - | - |
@@ -696,7 +696,7 @@ The maintainer's Mac mini, the report's desktop Apple-silicon host beside `kixto
 
 Timed on CPUs 10,11,12,13,14, the fastest cores, while every other process of its user ran in macOS's background band, which keeps them off those cores: 1384 processes over the run.
 
-Not timed on `mini`: full handshake, X25519, every logical CPU, resumed handshake, X25519, every logical CPU, P-256 ECDSA verify, DER signature, X-Wing key generation, X-Wing encapsulate, X-Wing decapsulate, P-384 ECDSA verify, DER signature, P-521 ECDSA verify, DER signature.
+Not timed on `mini`: full handshake, X25519, every logical CPU, resumed handshake, X25519, every logical CPU, X-Wing key generation, X-Wing encapsulate, X-Wing decapsulate.
 
 Setting DIT around each call, as rind does for a caller holding no `rind::cpu::Dit::hold()` guard, takes rind 42 ns to 63 ns more a call than holding it, in the 3 rows timed both ways short enough to show it: 32 B AEAD calls and a 64 B rustls record.
 
@@ -753,8 +753,8 @@ Setting DIT around each call, as rind does for a caller holding no `rind::cpu::D
 | Ed25519 sign | 3.61 µs ✓ | 3.83 µs | 6.51 µs | 8.31 µs | 3.87 µs | 20.02 µs ✓ | 13.31 µs | 3.83 µs |
 | Ed25519 verify | 14.90 µs ✓ | 16.68 µs | 18.67 µs | 16.99 µs | 14.93 µs | 27.23 µs ✓ | 33.90 µs | 18.49 µs |
 | P-256 ECDSA sign | 6.32 µs ✓ | 10.70 µs | 10.30 µs | 33.23 µs | 8.00 µs | 64.09 µs ✓ | 11.29 µs | 5.88 µs |
-| P-256 ECDSA verify | 19.86 µs ✓ | 24.97 µs | 26.88 µs | 97.65 µs | 24.81 µs | 143.25 µs ✓ | 39.64 µs | 19.74 µs |
-| P-256 ECDSA verify, DER signature | - | - | - | - | - | - | - | - |
+| P-256 ECDSA verify | 19.86 µs ✓ | 24.97 µs | 26.88 µs | 97.65 µs | 24.81 µs | 143.25 µs ✓ | - | 19.74 µs |
+| P-256 ECDSA verify, DER signature | - | - | - | - | - | - | 39.64 µs | - |
 | SHA-256, 64 B | 35 ns ✓ | 71 ns | 44 ns | 36 ns | 33 ns | 217 ns ✓ | 141 ns | 38 ns |
 | SHA-256, 1350 B | 416 ns ✓ | 442 ns | 435 ns | 413 ns | 418 ns | 2.42 µs ✓ | 522 ns | 415 ns |
 | SHA-256, 16 KB | 4.93 µs ✓ | 4.95 µs | 4.93 µs | 4.92 µs | 4.92 µs | 28.28 µs ✓ | 5.04 µs | 4.92 µs |
@@ -793,12 +793,12 @@ Setting DIT around each call, as rind does for a caller holding no `rind::cpu::D
 | ML-DSA-65 load and verify | 17.95 µs | 19.05 µs | - | 80.62 µs | - | 32.66 µs | 72.77 µs | - |
 | P-384 ECDH | 81.63 µs ✓ | 97.10 µs | 351.04 µs | 399.85 µs | 139.27 µs | - | 677.49 µs | 88.24 µs |
 | P-384 ECDSA sign | 17.38 µs ✓ | 43.20 µs | 192.98 µs | 89.28 µs | 74.90 µs | - | 350.49 µs | 16.81 µs |
-| P-384 ECDSA verify | 80.30 µs ✓ | 104.61 µs | 356.11 µs | 368.55 µs | 143.66 µs | - | 319.84 µs | 77.56 µs |
-| P-384 ECDSA verify, DER signature | - | - | - | - | - | - | - | - |
+| P-384 ECDSA verify | 80.30 µs ✓ | 104.61 µs | 356.11 µs | 368.55 µs | 143.66 µs | - | - | 77.56 µs |
+| P-384 ECDSA verify, DER signature | - | - | - | - | - | - | 319.84 µs | - |
 | P-521 ECDH | 126.88 µs | 135.23 µs | - | 369.89 µs | - | - | 1.70 ms | 137.84 µs |
 | P-521 ECDSA sign | 33.51 µs | 78.23 µs | - | 68.11 µs | - | - | 867.04 µs | 42.98 µs |
-| P-521 ECDSA verify | 111.78 µs | 155.51 µs | - | 214.15 µs | - | - | 678.60 µs | 149.93 µs |
-| P-521 ECDSA verify, DER signature | - | - | - | - | - | - | - | - |
+| P-521 ECDSA verify | 111.78 µs | 155.51 µs | - | 214.15 µs | - | - | - | 149.93 µs |
+| P-521 ECDSA verify, DER signature | - | - | - | - | - | - | 678.60 µs | - |
 | HPKE X25519 sender setup | 16.60 µs | 19.46 µs | - | 36.03 µs | - | 39.64 µs | - | - |
 | HPKE X25519 recipient setup | 12.48 µs | 17.47 µs | - | 27.55 µs | - | 37.28 µs | - | - |
 | HPKE AES-128-GCM seal, 1350 B | 172 ns | 303 ns | - | 231 ns | - | 666 ns | - | - |
@@ -851,7 +851,7 @@ Measured 2026-11-27 at [`8656d89b`](https://github.com/kixel-ai/rind/commit/8656
 
 OVH VPS in Virginia, 4 shared vCPUs: other tenants add noise that a dedicated host's times lack.
 
-Not timed on `ovh-iad`: P-256 ECDSA verify, DER signature, X-Wing key generation, X-Wing encapsulate, X-Wing decapsulate, P-384 ECDSA verify, DER signature, P-521 ECDSA verify, DER signature.
+Not timed on `ovh-iad`: X-Wing key generation, X-Wing encapsulate, X-Wing decapsulate.
 
 rind-rustls on all 4 logical CPUs runs full handshakes at 3.5 times and resumed handshakes at 3.4 times its one-thread rate.
 
@@ -910,8 +910,8 @@ graviola isn't timed on `ovh-iad`: it requires ADX, which this CPU lacks.
 | Ed25519 sign | 13.02 µs ✓ | 16.00 µs | 31.30 µs | 26.48 µs | 79.58 µs ✓ | 43.39 µs | 15.25 µs |
 | Ed25519 verify | 36.42 µs | 63.19 µs | 62.61 µs | 47.99 µs | 102.41 µs ✓ | 135.82 µs | 52.17 µs |
 | P-256 ECDSA sign | 22.46 µs ✓ | 25.23 µs | 26.90 µs | 96.67 µs | 163.89 µs ✓ | 32.35 µs | 27.23 µs |
-| P-256 ECDSA verify | 74.34 µs ✓ | 78.74 µs | 83.19 µs | 319.28 µs | 381.91 µs ✓ | 119.64 µs | 84.49 µs |
-| P-256 ECDSA verify, DER signature | - | - | - | - | - | - | - |
+| P-256 ECDSA verify | 74.34 µs ✓ | 78.74 µs | 83.19 µs | 319.28 µs | 381.91 µs ✓ | - | 84.49 µs |
+| P-256 ECDSA verify, DER signature | - | - | - | - | - | 119.64 µs | - |
 | SHA-256, 64 B | 382 ns ✓ | 495 ns | 441 ns | 758 ns | 773 ns ✓ | 809 ns | 464 ns |
 | SHA-256, 1350 B | 3.94 µs ✓ | 4.41 µs | 4.43 µs | 7.87 µs | 8.48 µs ✓ | 4.30 µs | 4.22 µs |
 | SHA-256, 16 KB | 49.54 µs ✓ | 60.04 µs | 57.90 µs | 107.06 µs | 102.98 µs ✓ | 46.69 µs | 49.78 µs |
@@ -950,12 +950,12 @@ graviola isn't timed on `ovh-iad`: it requires ADX, which this CPU lacks.
 | ML-DSA-65 load and verify | 58.55 µs | 71.99 µs | - | 323.07 µs | 101.88 µs | 290.78 µs | - |
 | P-384 ECDH | 272.04 µs ✓ | 302.11 µs | 1.03 ms | 1.26 ms | - | 796.42 µs | 290.73 µs |
 | P-384 ECDSA sign | 63.23 µs ✓ | 137.96 µs | 562.63 µs | 328.37 µs | - | 280.75 µs | 59.49 µs |
-| P-384 ECDSA verify | 254.62 µs ✓ | 318.51 µs | 990.32 µs | 1.13 ms | - | 704.45 µs | 255.10 µs |
-| P-384 ECDSA verify, DER signature | - | - | - | - | - | - | - |
+| P-384 ECDSA verify | 254.62 µs ✓ | 318.51 µs | 990.32 µs | 1.13 ms | - | - | 255.10 µs |
+| P-384 ECDSA verify, DER signature | - | - | - | - | - | 704.45 µs | - |
 | P-521 ECDH | 468.55 µs | 502.33 µs | - | 1.28 ms | - | 779.19 µs | 588.60 µs |
 | P-521 ECDSA sign | 119.15 µs | 265.65 µs | - | 305.46 µs | - | 371.76 µs | 134.90 µs |
-| P-521 ECDSA verify | 418.49 µs | 560.72 µs | - | 1.02 ms | - | 768.00 µs | 542.03 µs |
-| P-521 ECDSA verify, DER signature | - | - | - | - | - | - | - |
+| P-521 ECDSA verify | 418.49 µs | 560.72 µs | - | 1.02 ms | - | - | 542.03 µs |
+| P-521 ECDSA verify, DER signature | - | - | - | - | - | 768.00 µs | - |
 | HPKE X25519 sender setup | 59.53 µs | 66.17 µs | - | 134.93 µs | 137.67 µs | - | - |
 | HPKE X25519 recipient setup | 47.54 µs | 66.29 µs | - | 108.75 µs | 136.31 µs | - | - |
 | HPKE AES-128-GCM seal, 1350 B | 441 ns | 840 ns | - | 921 ns | 5.48 µs | - | - |
@@ -998,7 +998,7 @@ Measured 2026-11-27 at [`8656d89b`](https://github.com/kixel-ai/rind/commit/8656
 
 OVH VPS in Oregon, 4 shared vCPUs: other tenants add noise that a dedicated host's times lack.
 
-Not timed on `ovh-sea`: P-256 ECDSA verify, DER signature, X-Wing key generation, X-Wing encapsulate, X-Wing decapsulate, P-384 ECDSA verify, DER signature, P-521 ECDSA verify, DER signature.
+Not timed on `ovh-sea`: X-Wing key generation, X-Wing encapsulate, X-Wing decapsulate.
 
 rind-rustls on all 4 logical CPUs runs full handshakes at 3.8 times and resumed handshakes at 3.7 times its one-thread rate.
 
@@ -1057,8 +1057,8 @@ graviola isn't timed on `ovh-sea`: it requires ADX, which this CPU lacks.
 | Ed25519 sign | 11.53 µs ✓ | 12.44 µs | 28.49 µs | 22.94 µs | 71.96 µs ✓ | 40.95 µs | 13.09 µs |
 | Ed25519 verify | 35.88 µs | 57.51 µs | 59.08 µs | 46.42 µs | 92.15 µs ✓ | 132.65 µs | 48.42 µs |
 | P-256 ECDSA sign | 21.09 µs ✓ | 23.60 µs | 25.23 µs | 93.53 µs | 151.52 µs ✓ | 30.94 µs | 25.29 µs |
-| P-256 ECDSA verify | 72.20 µs ✓ | 74.86 µs | 78.04 µs | 310.98 µs | 369.08 µs ✓ | 113.21 µs | 83.65 µs |
-| P-256 ECDSA verify, DER signature | - | - | - | - | - | - | - |
+| P-256 ECDSA verify | 72.20 µs ✓ | 74.86 µs | 78.04 µs | 310.98 µs | 369.08 µs ✓ | - | 83.65 µs |
+| P-256 ECDSA verify, DER signature | - | - | - | - | - | 113.21 µs | - |
 | SHA-256, 64 B | 361 ns ✓ | 468 ns | 429 ns | 735 ns | 735 ns ✓ | 776 ns | 432 ns |
 | SHA-256, 1350 B | 3.66 µs ✓ | 4.19 µs | 4.12 µs | 7.58 µs | 7.87 µs ✓ | 4.07 µs | 3.85 µs |
 | SHA-256, 16 KB | 41.94 µs ✓ | 47.12 µs | 47.39 µs | 89.98 µs | 92.23 µs ✓ | 42.43 µs | 43.70 µs |
@@ -1097,12 +1097,12 @@ graviola isn't timed on `ovh-sea`: it requires ADX, which this CPU lacks.
 | ML-DSA-65 load and verify | 54.49 µs | 69.67 µs | - | 312.16 µs | 98.44 µs | 281.58 µs | - |
 | P-384 ECDH | 256.16 µs ✓ | 293.27 µs | 970.76 µs | 1.22 ms | - | 746.29 µs | 274.81 µs |
 | P-384 ECDSA sign | 59.93 µs ✓ | 131.14 µs | 527.35 µs | 292.51 µs | - | 249.38 µs | 55.31 µs |
-| P-384 ECDSA verify | 251.94 µs ✓ | 298.49 µs | 947.00 µs | 1.06 ms | - | 621.31 µs | 239.85 µs |
-| P-384 ECDSA verify, DER signature | - | - | - | - | - | - | - |
+| P-384 ECDSA verify | 251.94 µs ✓ | 298.49 µs | 947.00 µs | 1.06 ms | - | - | 239.85 µs |
+| P-384 ECDSA verify, DER signature | - | - | - | - | - | 621.31 µs | - |
 | P-521 ECDH | 467.15 µs | 520.31 µs | - | 1.21 ms | - | 727.31 µs | 558.93 µs |
 | P-521 ECDSA sign | 113.27 µs | 249.26 µs | - | 279.18 µs | - | 337.05 µs | 131.77 µs |
-| P-521 ECDSA verify | 394.16 µs | 519.72 µs | - | 951.77 µs | - | 688.67 µs | 488.56 µs |
-| P-521 ECDSA verify, DER signature | - | - | - | - | - | - | - |
+| P-521 ECDSA verify | 394.16 µs | 519.72 µs | - | 951.77 µs | - | - | 488.56 µs |
+| P-521 ECDSA verify, DER signature | - | - | - | - | - | 688.67 µs | - |
 | HPKE X25519 sender setup | 58.58 µs | 62.59 µs | - | 126.31 µs | 133.83 µs | - | - |
 | HPKE X25519 recipient setup | 45.88 µs | 61.64 µs | - | 103.43 µs | 127.17 µs | - | - |
 | HPKE AES-128-GCM seal, 1350 B | 406 ns | 787 ns | - | 873 ns | 5.29 µs | - | - |
@@ -1606,7 +1606,7 @@ The CPU tiers rank every weekly benchmark but these, so none of them is a gap, w
 | ChaCha20-Poly1305 seal, 16 KB | `desktop` | 1.13× (verified-garbage) | Decided in [kixel-ai/rind#1166](https://github.com/kixel-ai/rind/pull/1166): `desktop`'s Arrow Lake has AVX2 and AVX-IFMA but no AVX-512, so rind runs aws-lc's AVX2 one pass and pyca/verified-garbage its AVX2 seal and open, which have no AVX-IFMA variant. Under rind's glue, VG's took 0.91 of aws-lc's time to seal 16 KB and 0.86 to open it on the P-cores, but 1.07 and 1.09 on the E-cores, which outnumber them 16 to 8, and 1.04 to 1.08 there at 1200 and 1350 B; at 512 B and below it lost on the P-cores, by up to 1.12, where it won on the E-cores. No length wins on both, and a thread runs on either, so aws-lc's stays. |
 | `sha512/*` | `desktop` | 1.52× to 4.13× (verified-garbage) | Deliberate: pyca/verified-garbage runs the SHA512 instructions on `desktop`'s Arrow Lake, taking 0.24 to 0.66 of rind's time, and rind does not, since Intel's data-independent-timing list omits `VSHA512RNDS2`, `VSHA512MSG1`, and `VSHA512MSG2` (PLATFORMS.md). rind's AVX2 routine still beats every other library there, at 0.87 to 0.99 of the next fastest's time. |
 | `dit-per-call/*` | `kixtop`, `mini` | 1.12× to 2.52× (RustCrypto + dalek, aws-lc-rs, ring) | Deliberate: these rows time rind without a `rind::cpu::Dit::hold()` guard, so it sets DIT around each call, which took 33 to 43 ns a call on `kixtop`'s Apple M4 (52.3 against 9.33 ns to seal 32 B with AES-128-GCM while holding it, 187 against 154 with ChaCha20-Poly1305) and 42 to 44 ns on `mini`'s M5 Pro (54.2 against 9.84 ns, 193 against 151). The other libraries leave DIT off, so their times buy no data-independent timing. A caller making many short calls holds the guard, as MoQ does, and rind's own rows show that cost gone. |
-| `p256-ecdsa-verify/*` | no ADX tier | 1.15× (aws-lc-rs) | Not yet re-measured: the weekly data predates verification adding first and checking for equal points only at a zero z ([kixel-ai/rind#1074](https://github.com/kixel-ai/rind/pull/1074)), after which this row took 1.075× aws-lc-rs's time on the tier's Xeon 6975P-C, against 1.15× before; a Core Ultra 7 270K with ADX denied measured 1.12× before and after. What remains is setup for a key used once, the inversion and batch conversion that make P to 15P affine, which aws-lc-rs skips. Keeping them Jacobian, or building only P to 7P, measured no faster on x86_64, so the setup stays. |
+| `p256-ecdsa-verify/*`, `p256-ecdsa-verify-der/*` | no ADX tier | 1.15× (aws-lc-rs) | Not yet re-measured: the weekly data predates verification adding first and checking for equal points only at a zero z ([kixel-ai/rind#1074](https://github.com/kixel-ai/rind/pull/1074)), after which this row took 1.075× aws-lc-rs's time on the tier's Xeon 6975P-C, against 1.15× before; a Core Ultra 7 270K with ADX denied measured 1.12× before and after. What remains is setup for a key used once, the inversion and batch conversion that make P to 15P affine, which aws-lc-rs skips. Keeping them Jacobian, or building only P to 7P, measured no faster on x86_64, so the setup stays. The DER row adds the same signature decoding to every library, so it shares the decision. |
 | `aes192-gcm/*/key` | x86_64 tier | 1.15× (aws-lc-rs) | [kixel-ai/rind#1035](https://github.com/kixel-ai/rind/pull/1035) copies the key in constant-size moves, which removed a store-forwarding stall that AES-192 alone paid, 10 ns of its 112; the next refresh rechecks it. |
 
 ## Verified code

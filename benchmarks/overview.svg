@@ -2077,13 +2077,6 @@
 <g transform="translate(1092.1 1096.5) scale(0.917)" pointer-events="none"><path d="M6 0.6 L10.8 2.4 V5.8 C10.8 8.7 8.8 10.8 6 11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="#0b0b0b"/><path d="M3.7 6.1 L5.4 7.8 L8.4 4.5" fill="none" stroke="#e4572e" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g>
 <rect x="1106.6" y="1095.0" width="14.0" height="14.0" rx="2" fill="#e4572e"><title>P-256 ECDSA verify, libcrux on ovh-sea: 369.08 µs, 5.11× the fastest; verified: HACL*'s F* proof of Hacl.P256's dh_initiator, dh_responder, ecdsa_sign_p256_sha2, and ecdsa_verif_p256_sha2, compiled to Rust by an unverified step</title></rect>
 <g transform="translate(1108.1 1096.5) scale(0.917)" pointer-events="none"><path d="M6 0.6 L10.8 2.4 V5.8 C10.8 8.7 8.8 10.8 6 11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="#0b0b0b"/><path d="M3.7 6.1 L5.4 7.8 L8.4 4.5" fill="none" stroke="#e4572e" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g>
-<rect x="1138.6" y="1095.0" width="14.0" height="14.0" rx="2" fill="#f9d64a"><title>P-256 ECDSA verify, OpenSSL on nixos: 61.63 µs, 1.86× the fastest</title></rect>
-<rect x="1154.6" y="1095.0" width="14.0" height="14.0" rx="2" fill="#f9d64a"><title>P-256 ECDSA verify, OpenSSL on desktop: 46.31 µs, 1.92× the fastest</title></rect>
-<rect x="1170.6" y="1095.0" width="14.0" height="14.0" rx="2" fill="#f6a03c"><title>P-256 ECDSA verify, OpenSSL on fedora: 42.91 µs, 2.09× the fastest</title></rect>
-<rect x="1186.6" y="1095.0" width="14.0" height="14.0" rx="2" fill="#f9d64a"><title>P-256 ECDSA verify, OpenSSL on kixtop: 41.81 µs, 1.98× the fastest</title></rect>
-<rect x="1202.6" y="1095.0" width="14.0" height="14.0" rx="2" fill="#f6a03c"><title>P-256 ECDSA verify, OpenSSL on mini: 39.64 µs, 2.01× the fastest</title></rect>
-<rect x="1218.6" y="1095.0" width="14.0" height="14.0" rx="2" fill="#f9d64a"><title>P-256 ECDSA verify, OpenSSL on ovh-iad: 119.64 µs, 1.61× the fastest</title></rect>
-<rect x="1234.6" y="1095.0" width="14.0" height="14.0" rx="2" fill="#f9d64a"><title>P-256 ECDSA verify, OpenSSL on ovh-sea: 113.21 µs, 1.57× the fastest</title></rect>
 <rect x="1266.6" y="1095.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>P-256 ECDSA verify, verified-garbage on nixos: 33.17 µs, 1.00× the fastest</title></rect>
 <rect x="1282.6" y="1095.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>P-256 ECDSA verify, verified-garbage on desktop: 24.14 µs, 1.00× the fastest</title></rect>
 <rect x="1298.6" y="1095.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>P-256 ECDSA verify, verified-garbage on fedora: 20.51 µs, 1.00× the fastest</title></rect>
@@ -2092,6 +2085,13 @@
 <rect x="1346.6" y="1095.0" width="14.0" height="14.0" rx="2" fill="#74c476"><title>P-256 ECDSA verify, verified-garbage on ovh-iad: 84.49 µs, 1.14× the fastest</title></rect>
 <rect x="1362.6" y="1095.0" width="14.0" height="14.0" rx="2" fill="#74c476"><title>P-256 ECDSA verify, verified-garbage on ovh-sea: 83.65 µs, 1.16× the fastest</title></rect>
 <text x="12.0" y="1126.0" font-size="12" text-anchor="start" font-weight="normal" fill="#0b0b0b">P-256 ECDSA verify, DER signature</text>
+<rect x="1138.6" y="1115.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>P-256 ECDSA verify, DER signature, OpenSSL on nixos: 61.63 µs, 1.00× the fastest</title></rect>
+<rect x="1154.6" y="1115.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>P-256 ECDSA verify, DER signature, OpenSSL on desktop: 46.31 µs, 1.00× the fastest</title></rect>
+<rect x="1170.6" y="1115.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>P-256 ECDSA verify, DER signature, OpenSSL on fedora: 42.91 µs, 1.00× the fastest</title></rect>
+<rect x="1186.6" y="1115.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>P-256 ECDSA verify, DER signature, OpenSSL on kixtop: 41.81 µs, 1.00× the fastest</title></rect>
+<rect x="1202.6" y="1115.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>P-256 ECDSA verify, DER signature, OpenSSL on mini: 39.64 µs, 1.00× the fastest</title></rect>
+<rect x="1218.6" y="1115.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>P-256 ECDSA verify, DER signature, OpenSSL on ovh-iad: 119.64 µs, 1.00× the fastest</title></rect>
+<rect x="1234.6" y="1115.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>P-256 ECDSA verify, DER signature, OpenSSL on ovh-sea: 113.21 µs, 1.00× the fastest</title></rect>
 <text x="12.0" y="1150.0" font-size="12" text-anchor="start" font-weight="bold" fill="#0b0b0b">Hashes and KDFs</text>
 <line x1="12.0" y1="1154.0" x2="1385.6" y2="1154.0" stroke="#c3c2b7"/>
 <text x="12.0" y="1172.0" font-size="12" text-anchor="start" font-weight="normal" fill="#0b0b0b">SHA-256, 64 B</text>
@@ -3896,13 +3896,6 @@
 <rect x="914.6" y="2051.0" width="14.0" height="14.0" rx="2" fill="#f9d64a"><title>P-384 ECDSA verify, graviola on fedora: 168.34 µs, 1.88× the fastest</title></rect>
 <rect x="930.6" y="2051.0" width="14.0" height="14.0" rx="2" fill="#f9d64a"><title>P-384 ECDSA verify, graviola on kixtop: 153.23 µs, 1.86× the fastest</title></rect>
 <rect x="946.6" y="2051.0" width="14.0" height="14.0" rx="2" fill="#f9d64a"><title>P-384 ECDSA verify, graviola on mini: 143.66 µs, 1.85× the fastest</title></rect>
-<rect x="1138.6" y="2051.0" width="14.0" height="14.0" rx="2" fill="#f6a03c"><title>P-384 ECDSA verify, OpenSSL on nixos: 426.71 µs, 3.37× the fastest</title></rect>
-<rect x="1154.6" y="2051.0" width="14.0" height="14.0" rx="2" fill="#f6a03c"><title>P-384 ECDSA verify, OpenSSL on desktop: 219.24 µs, 2.46× the fastest</title></rect>
-<rect x="1170.6" y="2051.0" width="14.0" height="14.0" rx="2" fill="#f6a03c"><title>P-384 ECDSA verify, OpenSSL on fedora: 288.63 µs, 3.22× the fastest</title></rect>
-<rect x="1186.6" y="2051.0" width="14.0" height="14.0" rx="2" fill="#f6a03c"><title>P-384 ECDSA verify, OpenSSL on kixtop: 237.52 µs, 2.88× the fastest</title></rect>
-<rect x="1202.6" y="2051.0" width="14.0" height="14.0" rx="2" fill="#e4572e"><title>P-384 ECDSA verify, OpenSSL on mini: 319.84 µs, 4.12× the fastest</title></rect>
-<rect x="1218.6" y="2051.0" width="14.0" height="14.0" rx="2" fill="#f6a03c"><title>P-384 ECDSA verify, OpenSSL on ovh-iad: 704.45 µs, 2.77× the fastest</title></rect>
-<rect x="1234.6" y="2051.0" width="14.0" height="14.0" rx="2" fill="#f6a03c"><title>P-384 ECDSA verify, OpenSSL on ovh-sea: 621.31 µs, 2.59× the fastest</title></rect>
 <rect x="1266.6" y="2051.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>P-384 ECDSA verify, verified-garbage on nixos: 126.64 µs, 1.00× the fastest</title></rect>
 <rect x="1282.6" y="2051.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>P-384 ECDSA verify, verified-garbage on desktop: 89.15 µs, 1.00× the fastest</title></rect>
 <rect x="1298.6" y="2051.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>P-384 ECDSA verify, verified-garbage on fedora: 89.52 µs, 1.00× the fastest</title></rect>
@@ -3911,6 +3904,13 @@
 <rect x="1346.6" y="2051.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>P-384 ECDSA verify, verified-garbage on ovh-iad: 255.10 µs, 1.00× the fastest</title></rect>
 <rect x="1362.6" y="2051.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>P-384 ECDSA verify, verified-garbage on ovh-sea: 239.85 µs, 1.00× the fastest</title></rect>
 <text x="12.0" y="2082.0" font-size="12" text-anchor="start" font-weight="normal" fill="#0b0b0b">P-384 ECDSA verify, DER signature</text>
+<rect x="1138.6" y="2071.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>P-384 ECDSA verify, DER signature, OpenSSL on nixos: 426.71 µs, 1.00× the fastest</title></rect>
+<rect x="1154.6" y="2071.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>P-384 ECDSA verify, DER signature, OpenSSL on desktop: 219.24 µs, 1.00× the fastest</title></rect>
+<rect x="1170.6" y="2071.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>P-384 ECDSA verify, DER signature, OpenSSL on fedora: 288.63 µs, 1.00× the fastest</title></rect>
+<rect x="1186.6" y="2071.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>P-384 ECDSA verify, DER signature, OpenSSL on kixtop: 237.52 µs, 1.00× the fastest</title></rect>
+<rect x="1202.6" y="2071.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>P-384 ECDSA verify, DER signature, OpenSSL on mini: 319.84 µs, 1.00× the fastest</title></rect>
+<rect x="1218.6" y="2071.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>P-384 ECDSA verify, DER signature, OpenSSL on ovh-iad: 704.45 µs, 1.00× the fastest</title></rect>
+<rect x="1234.6" y="2071.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>P-384 ECDSA verify, DER signature, OpenSSL on ovh-sea: 621.31 µs, 1.00× the fastest</title></rect>
 <text x="12.0" y="2102.0" font-size="12" text-anchor="start" font-weight="normal" fill="#0b0b0b">P-521 ECDH</text>
 <rect x="370.6" y="2091.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>P-521 ECDH, rind on nixos: 247.43 µs, 1.00× the fastest</title></rect>
 <rect x="386.6" y="2091.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>P-521 ECDH, rind on desktop: 160.91 µs, 1.01× the fastest</title></rect>
@@ -4005,13 +4005,6 @@
 <rect x="818.6" y="2131.0" width="14.0" height="14.0" rx="2" fill="#f9d64a"><title>P-521 ECDSA verify, RustCrypto + dalek on mini: 214.15 µs, 1.92× the fastest</title></rect>
 <rect x="834.6" y="2131.0" width="14.0" height="14.0" rx="2" fill="#f6a03c"><title>P-521 ECDSA verify, RustCrypto + dalek on ovh-iad: 1.02 ms, 2.44× the fastest</title></rect>
 <rect x="850.6" y="2131.0" width="14.0" height="14.0" rx="2" fill="#f6a03c"><title>P-521 ECDSA verify, RustCrypto + dalek on ovh-sea: 951.77 µs, 2.41× the fastest</title></rect>
-<rect x="1138.6" y="2131.0" width="14.0" height="14.0" rx="2" fill="#f6a03c"><title>P-521 ECDSA verify, OpenSSL on nixos: 432.81 µs, 2.00× the fastest</title></rect>
-<rect x="1154.6" y="2131.0" width="14.0" height="14.0" rx="2" fill="#f9d64a"><title>P-521 ECDSA verify, OpenSSL on desktop: 267.99 µs, 1.83× the fastest</title></rect>
-<rect x="1170.6" y="2131.0" width="14.0" height="14.0" rx="2" fill="#f9d64a"><title>P-521 ECDSA verify, OpenSSL on fedora: 267.31 µs, 1.67× the fastest</title></rect>
-<rect x="1186.6" y="2131.0" width="14.0" height="14.0" rx="2" fill="#f6a03c"><title>P-521 ECDSA verify, OpenSSL on kixtop: 254.86 µs, 2.14× the fastest</title></rect>
-<rect x="1202.6" y="2131.0" width="14.0" height="14.0" rx="2" fill="#e4572e"><title>P-521 ECDSA verify, OpenSSL on mini: 678.60 µs, 6.07× the fastest</title></rect>
-<rect x="1218.6" y="2131.0" width="14.0" height="14.0" rx="2" fill="#f9d64a"><title>P-521 ECDSA verify, OpenSSL on ovh-iad: 768.00 µs, 1.84× the fastest</title></rect>
-<rect x="1234.6" y="2131.0" width="14.0" height="14.0" rx="2" fill="#f9d64a"><title>P-521 ECDSA verify, OpenSSL on ovh-sea: 688.67 µs, 1.75× the fastest</title></rect>
 <rect x="1266.6" y="2131.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>P-521 ECDSA verify, verified-garbage on nixos: 237.50 µs, 1.10× the fastest</title></rect>
 <rect x="1282.6" y="2131.0" width="14.0" height="14.0" rx="2" fill="#74c476"><title>P-521 ECDSA verify, verified-garbage on desktop: 165.14 µs, 1.13× the fastest</title></rect>
 <rect x="1298.6" y="2131.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>P-521 ECDSA verify, verified-garbage on fedora: 164.20 µs, 1.02× the fastest</title></rect>
@@ -4020,6 +4013,13 @@
 <rect x="1346.6" y="2131.0" width="14.0" height="14.0" rx="2" fill="#c2e07c"><title>P-521 ECDSA verify, verified-garbage on ovh-iad: 542.03 µs, 1.30× the fastest</title></rect>
 <rect x="1362.6" y="2131.0" width="14.0" height="14.0" rx="2" fill="#74c476"><title>P-521 ECDSA verify, verified-garbage on ovh-sea: 488.56 µs, 1.24× the fastest</title></rect>
 <text x="12.0" y="2162.0" font-size="12" text-anchor="start" font-weight="normal" fill="#0b0b0b">P-521 ECDSA verify, DER signature</text>
+<rect x="1138.6" y="2151.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>P-521 ECDSA verify, DER signature, OpenSSL on nixos: 432.81 µs, 1.00× the fastest</title></rect>
+<rect x="1154.6" y="2151.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>P-521 ECDSA verify, DER signature, OpenSSL on desktop: 267.99 µs, 1.00× the fastest</title></rect>
+<rect x="1170.6" y="2151.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>P-521 ECDSA verify, DER signature, OpenSSL on fedora: 267.31 µs, 1.00× the fastest</title></rect>
+<rect x="1186.6" y="2151.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>P-521 ECDSA verify, DER signature, OpenSSL on kixtop: 254.86 µs, 1.00× the fastest</title></rect>
+<rect x="1202.6" y="2151.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>P-521 ECDSA verify, DER signature, OpenSSL on mini: 678.60 µs, 1.00× the fastest</title></rect>
+<rect x="1218.6" y="2151.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>P-521 ECDSA verify, DER signature, OpenSSL on ovh-iad: 768.00 µs, 1.00× the fastest</title></rect>
+<rect x="1234.6" y="2151.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>P-521 ECDSA verify, DER signature, OpenSSL on ovh-sea: 688.67 µs, 1.00× the fastest</title></rect>
 <text x="12.0" y="2186.0" font-size="12" text-anchor="start" font-weight="bold" fill="#0b0b0b">HPKE</text>
 <line x1="12.0" y1="2190.0" x2="1385.6" y2="2190.0" stroke="#c3c2b7"/>
 <text x="12.0" y="2208.0" font-size="12" text-anchor="start" font-weight="normal" fill="#0b0b0b">HPKE X25519 sender setup</text>

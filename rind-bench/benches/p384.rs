@@ -252,6 +252,7 @@ fn rind_verify() {
         .unwrap();
 }
 
+// OpenSSL takes only DER signatures, so its verify is timed in the DER rows alone.
 mod p384_ecdsa_verify {
     use swole::bench;
 
@@ -317,17 +318,6 @@ mod p384_ecdsa_verify {
             .unwrap()
             .verify::<Sha384>(&[MESSAGE], SIGNATURE)
             .unwrap();
-    }
-
-    #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-    fn openssl_input() -> (ossl_ec::Curve, Vec<u8>) {
-        (openssl_curve(), ossl_ec::Curve::der(SIGNATURE))
-    }
-
-    #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-    #[bench(setup = openssl_input)]
-    fn openssl((curve, signature): &mut (ossl_ec::Curve, Vec<u8>)) {
-        curve.verify(VERIFY_KEY, MESSAGE, signature)
     }
 }
 

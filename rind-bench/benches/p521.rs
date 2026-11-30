@@ -230,6 +230,7 @@ mod p521_keygen {
     }
 }
 
+// OpenSSL takes only DER signatures, so its verify is timed in the DER rows alone.
 mod p521_ecdsa_verify {
     use swole::bench;
 
@@ -282,21 +283,6 @@ mod p521_ecdsa_verify {
             .unwrap()
             .verify(MESSAGE, &Signature::from_slice(signature).unwrap())
             .unwrap();
-    }
-
-    #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-    fn openssl_input() -> (ossl_ec::Curve, Vec<u8>, Vec<u8>) {
-        (
-            openssl_curve(),
-            public_key(),
-            ossl_ec::Curve::der(&signature()),
-        )
-    }
-
-    #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-    #[bench(setup = openssl_input)]
-    fn openssl((curve, public_key, signature): &mut (ossl_ec::Curve, Vec<u8>, Vec<u8>)) {
-        curve.verify(public_key, MESSAGE, signature)
     }
 }
 

@@ -633,11 +633,11 @@
 <rect x="823.6" y="1065.0" width="88.0" height="18.0" rx="2" fill="#e4572e"><title>P-256 ECDSA verify, libcrux: 224.95 µs, 6.78× the fastest; verified: HACL*'s F* proof of Hacl.P256's dh_initiator, dh_responder, ecdsa_sign_p256_sha2, and ecdsa_verif_p256_sha2, compiled to Rust by an unverified step</title></rect>
 <text x="860.6" y="1078.0" font-size="11" text-anchor="middle" font-weight="normal" fill="#0b0b0b">224.95 µs</text>
 <g transform="translate(893.3 1068.0) scale(0.917)" pointer-events="none"><path d="M6 0.6 L10.8 2.4 V5.8 C10.8 8.7 8.8 10.8 6 11.6 C3.2 10.8 1.2 8.7 1.2 5.8 V2.4 Z" fill="#0b0b0b"/><path d="M3.7 6.1 L5.4 7.8 L8.4 4.5" fill="none" stroke="#e4572e" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g>
-<rect x="915.6" y="1065.0" width="88.0" height="18.0" rx="2" fill="#f9d64a"><title>P-256 ECDSA verify, OpenSSL: 61.63 µs, 1.86× the fastest</title></rect>
-<text x="959.6" y="1078.0" font-size="11" text-anchor="middle" font-weight="normal" fill="#0b0b0b">61.63 µs</text>
 <rect x="1007.6" y="1065.0" width="88.0" height="18.0" rx="2" fill="#1a9641"><title>P-256 ECDSA verify, verified-garbage: 33.17 µs, 1.00× the fastest</title></rect>
 <text x="1051.6" y="1078.0" font-size="11" text-anchor="middle" font-weight="normal" fill="#0b0b0b">33.17 µs</text>
 <text x="12.0" y="1098.0" font-size="12" text-anchor="start" font-weight="normal" fill="#0b0b0b">P-256 ECDSA verify, DER signature</text>
+<rect x="915.6" y="1085.0" width="88.0" height="18.0" rx="2" fill="#1a9641"><title>P-256 ECDSA verify, DER signature, OpenSSL: 61.63 µs, 1.00× the fastest</title></rect>
+<text x="959.6" y="1098.0" font-size="11" text-anchor="middle" font-weight="normal" fill="#0b0b0b">61.63 µs</text>
 <text x="12.0" y="1122.0" font-size="12" text-anchor="start" font-weight="bold" fill="#0b0b0b">Hashes and KDFs</text>
 <line x1="12.0" y1="1126.0" x2="1097.6" y2="1126.0" stroke="#c3c2b7"/>
 <text x="12.0" y="1144.0" font-size="12" text-anchor="start" font-weight="normal" fill="#0b0b0b">SHA-256, 64 B</text>
@@ -1172,11 +1172,11 @@
 <text x="683.6" y="2034.0" font-size="11" text-anchor="middle" font-weight="normal" fill="#0b0b0b">759.91 µs</text>
 <rect x="731.6" y="2021.0" width="88.0" height="18.0" rx="2" fill="#f9d64a"><title>P-384 ECDSA verify, graviola: 236.23 µs, 1.87× the fastest</title></rect>
 <text x="775.6" y="2034.0" font-size="11" text-anchor="middle" font-weight="normal" fill="#0b0b0b">236.23 µs</text>
-<rect x="915.6" y="2021.0" width="88.0" height="18.0" rx="2" fill="#f6a03c"><title>P-384 ECDSA verify, OpenSSL: 426.71 µs, 3.37× the fastest</title></rect>
-<text x="959.6" y="2034.0" font-size="11" text-anchor="middle" font-weight="normal" fill="#0b0b0b">426.71 µs</text>
 <rect x="1007.6" y="2021.0" width="88.0" height="18.0" rx="2" fill="#1a9641"><title>P-384 ECDSA verify, verified-garbage: 126.64 µs, 1.00× the fastest</title></rect>
 <text x="1051.6" y="2034.0" font-size="11" text-anchor="middle" font-weight="normal" fill="#0b0b0b">126.64 µs</text>
 <text x="12.0" y="2054.0" font-size="12" text-anchor="start" font-weight="normal" fill="#0b0b0b">P-384 ECDSA verify, DER signature</text>
+<rect x="915.6" y="2041.0" width="88.0" height="18.0" rx="2" fill="#1a9641"><title>P-384 ECDSA verify, DER signature, OpenSSL: 426.71 µs, 1.00× the fastest</title></rect>
+<text x="959.6" y="2054.0" font-size="11" text-anchor="middle" font-weight="normal" fill="#0b0b0b">426.71 µs</text>
 <text x="12.0" y="2074.0" font-size="12" text-anchor="start" font-weight="normal" fill="#0b0b0b">P-521 ECDH</text>
 <rect x="363.6" y="2061.0" width="88.0" height="18.0" rx="2" fill="#1a9641"><title>P-521 ECDH, rind: 247.43 µs, 1.00× the fastest</title></rect>
 <text x="407.6" y="2074.0" font-size="11" text-anchor="middle" font-weight="normal" fill="#0b0b0b">247.43 µs</text>
@@ -1206,11 +1206,11 @@
 <text x="499.6" y="2114.0" font-size="11" text-anchor="middle" font-weight="normal" fill="#0b0b0b">299.86 µs</text>
 <rect x="639.6" y="2101.0" width="88.0" height="18.0" rx="2" fill="#f6a03c"><title>P-521 ECDSA verify, RustCrypto + dalek: 502.62 µs, 2.32× the fastest</title></rect>
 <text x="683.6" y="2114.0" font-size="11" text-anchor="middle" font-weight="normal" fill="#0b0b0b">502.62 µs</text>
-<rect x="915.6" y="2101.0" width="88.0" height="18.0" rx="2" fill="#f6a03c"><title>P-521 ECDSA verify, OpenSSL: 432.81 µs, 2.00× the fastest</title></rect>
-<text x="959.6" y="2114.0" font-size="11" text-anchor="middle" font-weight="normal" fill="#0b0b0b">432.81 µs</text>
 <rect x="1007.6" y="2101.0" width="88.0" height="18.0" rx="2" fill="#1a9641"><title>P-521 ECDSA verify, verified-garbage: 237.50 µs, 1.10× the fastest</title></rect>
 <text x="1051.6" y="2114.0" font-size="11" text-anchor="middle" font-weight="normal" fill="#0b0b0b">237.50 µs</text>
 <text x="12.0" y="2134.0" font-size="12" text-anchor="start" font-weight="normal" fill="#0b0b0b">P-521 ECDSA verify, DER signature</text>
+<rect x="915.6" y="2121.0" width="88.0" height="18.0" rx="2" fill="#1a9641"><title>P-521 ECDSA verify, DER signature, OpenSSL: 432.81 µs, 1.00× the fastest</title></rect>
+<text x="959.6" y="2134.0" font-size="11" text-anchor="middle" font-weight="normal" fill="#0b0b0b">432.81 µs</text>
 <text x="12.0" y="2158.0" font-size="12" text-anchor="start" font-weight="bold" fill="#0b0b0b">HPKE</text>
 <line x1="12.0" y1="2162.0" x2="1097.6" y2="2162.0" stroke="#c3c2b7"/>
 <text x="12.0" y="2180.0" font-size="12" text-anchor="start" font-weight="normal" fill="#0b0b0b">HPKE X25519 sender setup</text>
