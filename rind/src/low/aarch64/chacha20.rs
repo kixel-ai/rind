@@ -328,7 +328,7 @@ fn core_x4(key0: &[u32; 4], key1: &[u32; 4], nonce: &[u32; 4], out: &mut [u8; 25
     }
 
     // Compute 20 rounds of ChaCha20.
-    for _ in 0..10 {
+    for _ in 0..10usize {
         quarter_column!(col_a_0, col_b_0, col_c_0, col_d_0);
         quarter_column!(col_a_1, col_b_1, col_c_1, col_d_1);
         quarter_column!(col_a_2, col_b_2, col_c_2, col_d_2);
