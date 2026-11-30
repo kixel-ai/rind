@@ -20,7 +20,8 @@
 
    SHA512_SCALAR_MESSAGE_ROUND_CORRECT and SHA512_SCALAR_SCHEDULE_ROUND_CORRECT
    prove the scalar loop bodies through the stack pointer update, before
-   their loop branches. *)
+   their loop branches. SHA512_SCALAR_FEED_FORWARD_CORRECT proves the
+   eight state additions after the last round. *)
 
 needs "aarch32/proofs/base.ml";;
 needs "x86/proofs/utils/sha512_spec.ml";;
@@ -1895,7 +1896,7 @@ let sha512_scalar_regs regs state s =
     "read R%d %s = %s" r s
     (sha512_scalar_half pos (sha512_scalar_el i state))) regs);;
 
-let sha512_scalar_stack sp slots s =
+let sha512_scalar_memory sp slots s =
   String.concat " /\\ " (map (fun (off,w) -> Printf.sprintf
     "read (memory :> bytes32 (word_add (%s) (word %d))) %s = %s /\\
      read (memory :> bytes32 (word_add (%s) (word %d))) %s = %s"
@@ -1953,10 +1954,10 @@ let sha512_scalar_stage_goal scheduled =
    dataarg n input_region n n entry
    (sha512_scalar_half 0 "k") (sha512_scalar_half 32 "k") load
    (sha512_scalar_regs sha512_scalar_state_regs "H" "s")
-   (sha512_scalar_stack "sp" (sha512_scalar_state_slots "H" @ pre) "s")
+   (sha512_scalar_memory "sp" (sha512_scalar_state_slots "H" @ pre) "s")
    after (if scheduled then "data" else "word_add data (word 8)") flags
    (sha512_scalar_regs sha512_scalar_state_regs state "s")
-   (sha512_scalar_stack "sp" [0,"EL 0 H";32,"EL 4 H";64,post] "s"));;
+   (sha512_scalar_memory "sp" [0,"EL 0 H";32,"EL 4 H";64,post] "s"));;
 
 let SHA512_SCALAR_STAGE_TAC flag_step last kstop =
   REWRITE_TAC[SOME_FLAGS; fst SHA512_ARMV4_EXEC; WORD_ADD_0] THEN
@@ -1981,6 +1982,41 @@ let SHA512_SCALAR_MESSAGE_ROUND_CORRECT =
 
 let SHA512_SCALAR_SCHEDULE_ROUND_CORRECT =
   prove (sha512_scalar_stage_goal true, SHA512_SCALAR_STAGE_TAC 81 110 0x17);;
+
+(* The final round's eight words add to the input chaining state. *)
+let sha512_scalar_feed_forward_goal =
+  let slots h = map (fun i -> 8 * i, sha512_scalar_el i h) (0--7) in
+  let sums = map (fun i -> 8 * i,
+    "word_add (" ^ sha512_scalar_el i "H" ^ ") (" ^
+    sha512_scalar_el i "initial" ^ ")") (0--7) in
+  parse_term(Printf.sprintf
+   "!pc sp state kptr H initial.
+      aarch32_nowrap (word pc:int32) 0x186c /\\
+      aarch32_nowrap sp 64 /\\ aarch32_nowrap state 64 /\\
+      nonoverlapping (word pc,0x186c) (state,64) /\\
+      nonoverlapping (sp,64) (state,64)
+      ==> ensures aarch32
+       (\\s. aligned_bytes_loaded s (word pc) sha512_armv4_mc /\\
+            read PC s = word (pc + 0x628) /\\
+            read SP s = sp /\\ read R0 s = state /\\ read LR s = kptr /\\
+            %s /\\ %s /\\ %s)
+       (\\s. read PC s = word (pc + 0x71c) /\\
+            read LR s = word_and kptr (word_not (word 1)) /\\ %s)
+       (MAYCHANGE [PC; R3; R4; R5; R6; R7; R8; R9; R10; R11; R12; LR] ,,
+        MAYCHANGE SOME_FLAGS ,, MAYCHANGE [memory :> bytes(state,64)] ,,
+        MAYCHANGE [events])"
+    (sha512_scalar_regs sha512_scalar_state_regs "H" "s")
+    (sha512_scalar_memory "sp" (sha512_scalar_state_slots "H") "s")
+    (sha512_scalar_memory "state" (slots "initial") "s")
+    (sha512_scalar_memory "state" sums "s"));;
+
+let SHA512_SCALAR_FEED_FORWARD_CORRECT = prove
+ (sha512_scalar_feed_forward_goal,
+  REWRITE_TAC[SOME_FLAGS; fst SHA512_ARMV4_EXEC; WORD_ADD_0] THEN
+  REPEAT GEN_TAC THEN STRIP_TAC THEN ENSURES_INIT_TAC "s0" THEN
+  SHA512_SCALAR_STEP_TAC 1 61 THEN
+  ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN
+  CONV_TAC WORD_REDUCE_CONV);;
 
 (* The feed-forward of one word. *)
 let SHA512_BLOCK_EL = prove
