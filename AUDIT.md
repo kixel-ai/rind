@@ -324,10 +324,20 @@ Hand-written arithmetic no proof covers, by where it came from:
   routines' helpers at other offsets.
 
 Primitives whose reference is weak: ECVRF, OPRF, VOPRF, blind RSA, SPAKE2+,
-FROST, and HPKE have no aws-lc-rs counterpart, so their differential tests
-compare with other Rust crates, and their fuzz targets with rind itself,
-except HPKE's, against rustls's aws-lc-rs provider. SPAKE2+ and FROST have no
-fuzz target.
+FROST, OPAQUE, and HPKE have no aws-lc-rs counterpart, so their differential
+tests and fuzz targets compare with other Rust crates, HPKE's with rustls's
+aws-lc-rs provider: `akd_core` and `vrf-rfc9381` for ECVRF, `voprf`,
+`blind-rsa-signatures`, `pakery-spake2plus` for RFC 9383's SPAKE2+ (Matter's
+suite differs only in its key schedule, which its vectors check), the Zcash
+Foundation's `frost-*`, and `opaque-ke`. Those crates run rind's own group
+arithmetic where `voprf` does on armv7 and the portable backend, so there the
+textbook reference in `rind/src/test/reference.rs` checks it. Their
+fuzz targets check rind's side of each handshake, and OPAQUE's both, though
+rind's client runs the identity function in place of Argon2id there, since
+the shipped suites' 2 GiB makes a call take seconds (see
+`rind::opaque::fuzzing_suite`, built only under `cfg(fuzzing)`), so the client's Argon2id is checked only by
+`high::opaque::tests::matches_opaque_ke`'s small one and by the Argon2id row's
+own fuzz target.
 
 Constant time is checked by no tool on:
 
