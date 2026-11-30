@@ -36,9 +36,9 @@
        0x070c-0x0b7c  two multiplications: +240 * +96 to +144,
                       +192 * +144 to +96
        0x0b7c-0x0c10  +288 - +336 to +240; +144 +- +96 to +144, +192
-       0x0c10-0x1084  two multiplications: +0 * +240 to +288,
+       0x0c10-0x1080  two multiplications: +0 * +240 to +288,
                       +288 * +336 to +96
-       0x1084-0x1334  two squarings: +144, +192 in place
+       0x1080-0x1334  two squarings: +144, +192 in place
        0x1334-0x1370  +336 + +288 to +288
        0x1370-0x17e0  two multiplications: +48 * +144 to +240,
                       +240 * +288 to +144
@@ -2588,7 +2588,7 @@ and x25519_lift_op t =
                  [a; b; x25519_int_tm ba.blo; x25519_int_tm ba.bhi; x25519_int_tm bb.blo; x25519_int_tm bb.bhi] [ba.bth; bb.bth] in
       Hashtbl.replace x25519_lift_eq t (CONJUNCT1 th);
       let naive = x25519_mk_bound(CONV_RULE INT_REDUCE_CONV (CONJUNCT2 th)) in
-      (try x25519_remainder_bound t a b (CONJUNCT1 th) with Failure _ -> naive)
+      (try x25519_remainder_bound t a b (CONJUNCT1 th) with Failure _ | Not_found -> naive)
   | "word_mul",[Comb(Const("word_sx",_),a); Comb(Const("word_sx",_),b)] when w64 ->
       let ba = x25519_lift a and bb = x25519_lift b in
       let eq = SPECL [a;b] X25519_IVAL_MUL_SX in
@@ -2649,34 +2649,39 @@ and x25519_lift_op t =
       x25519_mk_bound(GEN_REWRITE_RULE (ONCE_DEPTH_CONV) [SYM th] ba.bth)
   | _ -> failwith ("x25519_lift: unhandled "^string_of_term t)
 
-(* x = a - (t AND mask_k) where t = a + K: x is t mod 2^k less K. *)
+(* x = a - 2^k * c, where c = (a + K) >> k, the carry, and the code forms
+   2^k * c as (a + K) AND mask or as c << k: x is (a + K) mod 2^k less K. *)
 and x25519_remainder_bound x a b eqx =
-  let bdef = Hashtbl.find x25519_lift_defs b in
-  let tt,m = dest_comb(lhand(concl bdef)) |> fun (l,m) -> rand l, m in
-  (match x25519_mask_lemma (dest_numeral(rand m)) with Some _ -> () | None -> failwith "not mask");
-  let k = match x25519_mask_lemma (dest_numeral(rand m)) with Some(_,k) -> k | None -> 0 in
-  let tdef = Hashtbl.find x25519_lift_defs tt in
-  let a',kt = dest_binop `word_add:int64->int64->int64` (lhand(concl tdef)) in
-  if a' <> a then failwith "not remainder" else
-  let kb = x25519_lift kt in
-  if kb.blo <> kb.bhi then failwith "not constant" else
-  let kv = kb.blo in
-  let eqb = Hashtbl.find x25519_lift_eq b and eqt = Hashtbl.find x25519_lift_eq tt in
+  let eqb = Hashtbl.find x25519_lift_eq b in
   let c = rand(rand(rand(concl eqb))) in
-  let eqc = (try Hashtbl.find x25519_lift_eq c with Not_found ->
-             let cdef = Hashtbl.find x25519_lift_defs c in
-             GEN_REWRITE_RULE (ONCE_DEPTH_CONV) [cdef] (ISPECL [tt; mk_small_numeral k] IVAL_WORD_ISHR)) in
-  let pk = mk_comb(mk_comb(`(pow):int->num->int`,`&2:int`),mk_small_numeral k) in
-  let dth = CONV_RULE (REWRITE_CONV[INT_ABS_POW; INT_ABS_NUM] THENC INT_REDUCE_CONV) (SPECL [x25519_mk_ival tt; pk] INT_DIVISION) in
-  let lo = Num.minus_num kv and hi = Num.sub_num (Num.sub_num (x25519_pow2 k) (Num.num_of_int 1)) kv in
-  let goal = mk_conj(mk_binop x25519_int_le_tm (x25519_int_tm lo) (x25519_mk_ival x), mk_binop x25519_int_le_tm (x25519_mk_ival x) (x25519_int_tm hi)) in
-  let kth = kb.bth in
-  let th = x25519_prove_h [eqx; eqb; eqt; eqc; dth; kth] goal (
-    MP_TAC eqx THEN MP_TAC eqb THEN MP_TAC eqt THEN MP_TAC eqc THEN MP_TAC dth THEN MP_TAC kth THEN
-    CONV_TAC INT_REDUCE_CONV THEN
-    SPEC_TAC(mk_comb(mk_comb(`(div):int->int->int`,x25519_mk_ival tt),x25519_int_tm (x25519_pow2 k)),`q:int`) THEN
-    REPEAT STRIP_TAC THEN ASM_INT_ARITH_TAC) in
-  x25519_mk_bound th;;
+  let cdef = try Some(Hashtbl.find x25519_lift_defs c) with Not_found -> None in
+  let ce = match cdef with Some th -> lhand(concl th) | None -> c in
+  let tt,kk = match ce with
+      Comb(Comb(Const("word_ishr",_),tt),kk) -> tt,kk
+    | _ -> failwith "not a carry" in
+  let k = dest_small_numeral kk in
+  let a',kt = dest_binop `word_add:int64->int64->int64`
+                (lhand(concl(Hashtbl.find x25519_lift_defs tt))) in
+  if a' <> a then failwith "not a remainder" else
+  let kb = x25519_lift kt in
+  if kb.blo <> kb.bhi then failwith "not a constant" else
+  let kv = kb.blo in
+  let eqt = Hashtbl.find x25519_lift_eq tt in
+  let eqc0 = ISPECL [tt; kk] IVAL_WORD_ISHR in
+  let eqc = match cdef with Some th -> GEN_REWRITE_RULE ONCE_DEPTH_CONV [th] eqc0 | None -> eqc0 in
+  let pk = mk_comb(mk_comb(`(pow):int->num->int`,`&2:int`),kk) in
+  let dth = CONV_RULE (REWRITE_CONV[INT_ABS_POW; INT_ABS_NUM] THENC INT_REDUCE_CONV)
+              (SPECL [x25519_mk_ival tt; pk] INT_DIVISION) in
+  let lo = Num.minus_num kv
+  and hi = Num.sub_num (Num.sub_num (x25519_pow2 k) (Num.num_of_int 1)) kv in
+  let goal = mk_conj(mk_binop x25519_int_le_tm (x25519_int_tm lo) (x25519_mk_ival x),
+                     mk_binop x25519_int_le_tm (x25519_mk_ival x) (x25519_int_tm hi)) in
+  x25519_mk_bound(x25519_prove_h [eqx; eqb; eqt; eqc; dth; kb.bth] goal
+   (MP_TAC eqx THEN MP_TAC eqb THEN MP_TAC eqt THEN MP_TAC eqc THEN MP_TAC dth THEN
+    MP_TAC kb.bth THEN CONV_TAC INT_REDUCE_CONV THEN
+    SPEC_TAC(mk_comb(mk_comb(`(div):int->int->int`,x25519_mk_ival tt),
+                     x25519_int_tm (x25519_pow2 k)),`q:int`) THEN
+    REPEAT STRIP_TAC THEN ASM_INT_ARITH_TAC));;
 
 (* ------------------------------------------------------------------------- *)
 (* The congruence: expand each output to a polynomial in the atoms, divide   *)
@@ -2777,53 +2782,126 @@ let X25519_BLOCK_TAC n =
   CONV_TAC X25519_XNORM_CONV THEN REWRITE_TAC[x25519_neon_fe] THEN
   CONV_TAC X25519_XNORM_CONV THEN X25519_LIFT_TAC;;
 
+(* The statement of a block from PC pc0 to pc1, all of whose slots are at
+   numeral offsets from sp: each input slot (offset, name, bounds) holds the
+   words name0..name4 with limbs within bounds; each output slot (offset,
+   value, bounds) ends with limbs within bounds, congruent to value; consts
+   are (offset, numeral) words it reads; regs are the scalar registers it
+   writes, and scratch the further bytes. *)
+let x25519_block_goal pc0 pc1 inputs outputs consts regs scratch =
+  let word off = Printf.sprintf "read (memory :> bytes64 (word_add stackpointer (word %d))) s" off in
+  let slot off = String.concat " " (map (fun i -> "(" ^ word (off + 8 * i) ^ ")") (0--4)) in
+  let names n = String.concat " " (map (fun i -> n ^ string_of_int i) (0--4)) in
+  let bounded (b0,b1) = "x25519_neon_bounded (&" ^ b0 ^ ") (&" ^ b1 ^ ") " in
+  let vars = String.concat " " (map (fun (_,n,_) -> names n) inputs) in
+  let pre_bounds = String.concat "" (map (fun (_,n,b) ->
+    bounded b ^ names n ^ " /\\ ") inputs) in
+  let pre_slots = String.concat "" (map (fun (off,n,_) ->
+    String.concat "" (map (fun i -> word (off + 8 * i) ^ " = " ^ n ^ string_of_int i ^ " /\\ ") (0--4))) inputs) in
+  let pre_consts = String.concat "" (map (fun (off,v) -> word off ^ " = word " ^ v ^ " /\\ ") consts) in
+  let post = String.concat " /\\ " (map (fun (off,v,b) ->
+    bounded b ^ slot off ^ " /\\ " ^
+    "(x25519_neon_fe " ^ slot off ^ " == " ^ v ^ ") (mod &p_25519)") outputs) in
+  let qs = String.concat " /\\ " (map (fun i -> Printf.sprintf "read Q%d s = v%d" i i) (0--15)) in
+  let mem = String.concat "; " (map (fun (off,len) ->
+    Printf.sprintf "memory :> bytes(word_add stackpointer (word %d),%d)" off len)
+    (map (fun (off,_,_) -> (off,40)) outputs @ scratch)) in
+  let tm = Printf.sprintf
+   "!pc stackpointer %s v0 v1 v2 v3 v4 v5 v6 v7 v8 v9 v10 v11 v12 v13 v14 v15.
+      aligned 32 stackpointer /\\
+      nonoverlapping (word pc,0x2094) (stackpointer,736) /\\
+      aarch32_nowrap (word pc) 0x2094 /\\ aarch32_nowrap stackpointer 736 /\\
+      %sT
+      ==> ensures aarch32
+           (\\s. aligned_bytes_loaded s (word pc) x25519_neon_mc /\\
+                read PC s = word(pc + %d) /\\
+                read R3 s = word_add stackpointer (word 32) /\\ read SP s = stackpointer /\\
+                %s%s%s)
+           (\\s. read PC s = word(pc + %d) /\\ %s)
+           (MAYCHANGE [PC; %s] ,,
+            MAYCHANGE [Q0; Q1; Q2; Q3; Q4; Q5; Q6; Q7; Q8; Q9; Q10; Q11; Q12; Q13; Q14; Q15] ,,
+            MAYCHANGE [%s] ,, MAYCHANGE [events])"
+    vars pre_bounds pc0 pre_slots pre_consts qs pc1 post (String.concat "; " regs) mem in
+  parse_term tm;;
+
+let x25519_neon_block pc0 pc1 inputs outputs consts regs scratch =
+  prove(x25519_block_goal pc0 pc1 inputs outputs consts regs scratch,
+        X25519_BLOCK_TAC ((pc1 - pc0) / 4));;
+
+(* The bounds a multiplication takes (x25519_rin) and leaves (x25519_rout).
+   A sum or difference of two of the latter is within the former. *)
+let x25519_rin = ("71303168","37748736");;
+let x25519_rout = ("33554432","16777472");;
+
+(* The constants the prologue stores: 2^25 and 2^24 in each 64-bit lane, and
+   19, 19, 38, 38 in the 32-bit lanes. *)
+let x25519_c25 = [512,"33554432"; 520,"33554432"];;
+let x25519_c24 = [528,"16777216"; 536,"16777216"];;
+let x25519_c19 = [544,"81604378643"; 552,"163208757286"];;
+
 (* ------------------------------------------------------------------------- *)
 (* The blocks.                                                               *)
 (* ------------------------------------------------------------------------- *)
 
-(* 0x18c4-0x1bb4, the squaring loop's body in the inversion: squares the
-   field element at playground1 + 288 in place, with playground2, at
-   sp + 416, as scratch. *)
-let X25519_NEON_18C4 = prove
- (`!pc stackpointer d0 d1 d2 d3 d4 v0 v1 v2 v3 v4 v5 v6 v7 v8 v9 v10 v11 v12 v13 v14 v15.
-    aligned 32 stackpointer /\
-    nonoverlapping (word pc,0x2094) (stackpointer,736) /\
-    aarch32_nowrap (word pc) 0x2094 /\ aarch32_nowrap stackpointer 736 /\
-    x25519_neon_bounded (&71303168) (&37748736) d0 d1 d2 d3 d4
-    ==> ensures aarch32
-     (\s. aligned_bytes_loaded s (word pc) x25519_neon_mc /\
-          read PC s = word(pc + 0x18c4) /\
-          read R3 s = word_add stackpointer (word 32) /\ read SP s = stackpointer /\
-          read (memory :> bytes64 (word_add stackpointer (word 320))) s = d0 /\
-          read (memory :> bytes64 (word_add stackpointer (word 328))) s = d1 /\
-          read (memory :> bytes64 (word_add stackpointer (word 336))) s = d2 /\
-          read (memory :> bytes64 (word_add stackpointer (word 344))) s = d3 /\
-          read (memory :> bytes64 (word_add stackpointer (word 352))) s = d4 /\
-          read (memory :> bytes64 (word_add stackpointer (word 512))) s = word 33554432 /\
-          read (memory :> bytes64 (word_add stackpointer (word 520))) s = word 33554432 /\
-          read (memory :> bytes64 (word_add stackpointer (word 528))) s = word 16777216 /\
-          read (memory :> bytes64 (word_add stackpointer (word 536))) s = word 16777216 /\
-          read Q0 s = v0 /\ read Q1 s = v1 /\ read Q2 s = v2 /\ read Q3 s = v3 /\
-          read Q4 s = v4 /\ read Q5 s = v5 /\ read Q6 s = v6 /\ read Q7 s = v7 /\
-          read Q8 s = v8 /\ read Q9 s = v9 /\ read Q10 s = v10 /\ read Q11 s = v11 /\
-          read Q12 s = v12 /\ read Q13 s = v13 /\ read Q14 s = v14 /\ read Q15 s = v15)
-     (\s. read PC s = word(pc + 0x1bb4) /\
-          x25519_neon_bounded (&33554432) (&16777472)
-            (read (memory :> bytes64 (word_add stackpointer (word 320))) s)
-            (read (memory :> bytes64 (word_add stackpointer (word 328))) s)
-            (read (memory :> bytes64 (word_add stackpointer (word 336))) s)
-            (read (memory :> bytes64 (word_add stackpointer (word 344))) s)
-            (read (memory :> bytes64 (word_add stackpointer (word 352))) s) /\
-          (x25519_neon_fe
-            (read (memory :> bytes64 (word_add stackpointer (word 320))) s)
-            (read (memory :> bytes64 (word_add stackpointer (word 328))) s)
-            (read (memory :> bytes64 (word_add stackpointer (word 336))) s)
-            (read (memory :> bytes64 (word_add stackpointer (word 344))) s)
-            (read (memory :> bytes64 (word_add stackpointer (word 352))) s) ==
-           x25519_neon_fe d0 d1 d2 d3 d4 pow 2) (mod &p_25519))
-     (MAYCHANGE [PC; R5; R6; R7; R8] ,,
-      MAYCHANGE [Q0; Q1; Q2; Q3; Q4; Q5; Q6; Q7; Q8; Q9; Q10; Q11; Q12; Q13; Q14; Q15] ,,
-      MAYCHANGE [memory :> bytes(word_add stackpointer (word 320),40);
-                 memory :> bytes(word_add stackpointer (word 416),40)] ,,
-      MAYCHANGE [events])`,
-  X25519_BLOCK_TAC 188);;
+let x25519_consts = x25519_c25 @ x25519_c24 @ x25519_c19;;
+
+let x25519_fe n = "x25519_neon_fe " ^ String.concat " " (map (fun i -> n ^ string_of_int i) (0--4));;
+
+(* The ladder's step, with x2, z2, x3, z3 at playground1 + 96, 144, 192, 240,
+   x1 at + 48, and 121666 at + 0. *)
+
+(* x2 + z2 and x2 - z2 squared. *)
+let X25519_NEON_0458 = x25519_neon_block 0x458 0x70c
+  [128,"a",x25519_rin; 176,"b",x25519_rin]
+  [320,x25519_fe "a" ^ " pow 2",x25519_rout; 368,x25519_fe "b" ^ " pow 2",x25519_rout]
+  x25519_consts ["R2";"R4";"R5"] [];;
+
+(* (x3 - z3)(x2 + z2) and (x3 + z3)(x2 - z2). *)
+let X25519_NEON_070C = x25519_neon_block 0x70c 0xb7c
+  [272,"a",x25519_rin; 128,"b",x25519_rin; 224,"c",x25519_rin; 176,"d",x25519_rin]
+  [176,x25519_fe "a" ^ " * " ^ x25519_fe "b",x25519_rout;
+   128,x25519_fe "c" ^ " * " ^ x25519_fe "d",x25519_rout]
+  x25519_consts ["R2";"R4"] [560,128];;
+
+(* The squares' difference, and the products' difference and sum. *)
+let X25519_NEON_0B7C = x25519_neon_block 0xb7c 0xc10
+  [320,"a",x25519_rout; 368,"b",x25519_rout; 176,"c",x25519_rout; 128,"d",x25519_rout]
+  [272,x25519_fe "a" ^ " - " ^ x25519_fe "b",x25519_rin;
+   176,x25519_fe "c" ^ " - " ^ x25519_fe "d",x25519_rin;
+   224,x25519_fe "c" ^ " + " ^ x25519_fe "d",x25519_rin]
+  x25519_consts ["R2";"R4";"R5";"R6"] [];;
+
+(* 121666 times the squares' difference, and the squares' product. *)
+let X25519_NEON_0C10 = x25519_neon_block 0xc10 0x1080
+  [32,"a",x25519_rin; 272,"b",x25519_rin; 320,"c",x25519_rin; 368,"d",x25519_rin]
+  [320,x25519_fe "a" ^ " * " ^ x25519_fe "b",x25519_rout;
+   128,x25519_fe "c" ^ " * " ^ x25519_fe "d",x25519_rout]
+  x25519_consts ["R2";"R4"] [560,128];;
+
+(* The products' difference and sum squared. *)
+let X25519_NEON_1080 = x25519_neon_block 0x1080 0x1334
+  [176,"a",x25519_rin; 224,"b",x25519_rin]
+  [176,x25519_fe "a" ^ " pow 2",x25519_rout; 224,x25519_fe "b" ^ " pow 2",x25519_rout]
+  x25519_consts ["R2";"R4";"R5"] [];;
+
+(* (x2 - z2)^2 + 121666 times the squares' difference. *)
+let X25519_NEON_1334 = x25519_neon_block 0x1334 0x1370
+  [368,"a",x25519_rout; 320,"b",x25519_rout]
+  [320,x25519_fe "a" ^ " + " ^ x25519_fe "b",x25519_rin]
+  x25519_consts ["R2";"R4";"R5"] [];;
+
+(* x1 times the difference squared, and the squares' difference times the
+   sum. *)
+let X25519_NEON_1370 = x25519_neon_block 0x1370 0x17e0
+  [80,"a",x25519_rin; 176,"b",x25519_rin; 272,"c",x25519_rin; 320,"d",x25519_rin]
+  [272,x25519_fe "a" ^ " * " ^ x25519_fe "b",x25519_rout;
+   176,x25519_fe "c" ^ " * " ^ x25519_fe "d",x25519_rout]
+  x25519_consts ["R2";"R4"] [560,128];;
+
+(* The inversion. *)
+
+(* The squaring loop's body: playground1 + 288 squared in place, with
+   playground2, at sp + 416, as scratch. *)
+let X25519_NEON_18C4 = x25519_neon_block 0x18c4 0x1bb4
+  [320,"a",x25519_rin] [320,x25519_fe "a" ^ " pow 2",x25519_rout]
+  x25519_consts ["R5";"R6";"R7";"R8"] [416,40];;
