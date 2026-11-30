@@ -110,8 +110,12 @@ impl VaesKernel {
         let (bulk, partial) = inout.split_at_mut(bulk);
 
         if !bulk.is_empty() {
-            let (inout, len, aes_key, htable) =
-                (bulk.as_mut_ptr(), bulk.len(), key.as_aes_key(), &self.htable);
+            let (inout, len, aes_key, htable) = (
+                bulk.as_mut_ptr(),
+                bulk.len(),
+                key.as_aes_key(),
+                &self.htable,
+            );
             let mut state = State([counter, ghash.xi()]);
             let [ivec, xi] = &mut state.0;
             // SAFETY: `inout` is `len` readable and writable bytes, which the
