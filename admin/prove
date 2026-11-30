@@ -2050,6 +2050,19 @@ EOF
 # once. Charon's builds that share a target directory still take turns, on
 # Cargo's lock. `translated` waits for them all and fails if any did.
 translations_running=()
+cancel_translations() {
+    local pid
+    for pid in $(jobs -pr); do
+        kill -TERM -- "-$pid" 2>/dev/null || true
+    done
+    until wait; do :; done
+}
+# Give each translation a process group, including its Cargo, Charon and
+# Aeneas children, so cancellation reaches the entire translation.
+trap 'cancel_translations' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+set -m
 translating() {
     local arg name=
     for arg; do
@@ -2065,6 +2078,8 @@ translated() {
         wait "${job%% *}" || failed+=("${job#* }")
     done
     translations_running=()
+    trap - EXIT INT TERM
+    set +m
     if [[ ${#failed[@]} -gt 0 ]]; then
         printf 'admin/prove: translating %s failed\n' "${failed[@]}" >&2
         return 1
