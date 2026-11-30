@@ -624,7 +624,7 @@ returns without wiping it. They are not VG's proven bytes, so they carry no
 key generation and signing, and X25519's public key, use 512-bit registers,
 so those stay on s2n-bignum. Ed25519 verification uses VG's variant for CPUs
 without the SHA-512 instructions, so no `vsha512` instruction runs. On a Core
-Ultra 7 270K Plus, against s2n-bignum's mulx routines in five interleaved
+Ultra 7 270K Plus, against s2n-bignum's mulx routines in five paired
 rounds on each core type, X25519's agreement took 0.90 of their time on a
 P-core and 0.66 on an E-core (with key generation, 0.92 and 0.73), and
 Ed25519 verification 0.89 and 0.94. Zen 5 has AVX-512 IFMA, and no AVX-IFMA,
