@@ -1,36 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
-//! AES-GCM on VAES and VPCLMULQDQ with pyca/verified-garbage's
-//! `vg_aes_gcm_{seal,open}_prepared_vaes_vpclmul_avx512`, and without
-//! AVX-512 its `vg_aes_gcm_{seal,open}_prepared_vaes_vpclmul`, imported by
+//! AES-GCM on AVX-512, VAES, and VPCLMULQDQ with pyca/verified-garbage's
+//! `vg_aes_gcm_{seal,open}_prepared_vaes_vpclmul_avx512`, imported by
 //! `admin/import-vg`, for the CPUs and lengths where they are faster than
-//! BoringSSL's kernels.
+//! BoringSSL's 512-bit kernel.
 
 use alloc::boxed::Box;
 use core::ptr;
 use core::sync::atomic::{AtomicPtr, Ordering};
 
 use super::aes::HwKey;
-use super::cpu::{
-    HaveAvx512ForAesGcm, HaveAvx512ForVgAesGcm, HaveVaesAvx2ForAesGcm, HaveVaesAvx2ForVgAesGcm,
-};
-use super::vg::vg_aes_gcm_open_prepared_vaes_vpclmul::vg_aes_gcm_open_prepared_vaes_vpclmul;
+use super::cpu::{HaveAvx512ForAesGcm, HaveAvx512ForVgAesGcm};
 use super::vg::vg_aes_gcm_open_prepared_vaes_vpclmul_avx512::vg_aes_gcm_open_prepared_vaes_vpclmul_avx512;
-use super::vg::vg_aes_gcm_prepare_vpclmul::vg_aes_gcm_prepare_vpclmul;
 use super::vg::vg_aes_gcm_prepare_vpclmul_avx512::vg_aes_gcm_prepare_vpclmul_avx512;
-use super::vg::vg_aes_gcm_seal_prepared_vaes_vpclmul::vg_aes_gcm_seal_prepared_vaes_vpclmul;
 use super::vg::vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512::vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512;
 use crate::low;
-
-/// Which of VG's routines run: its 512-bit ones or its 256-bit ones, each
-/// with the proof that the CPU runs them. The 512-bit width is all-zero
-/// bytes, as [`VgKey`]'s `Zeroable` needs.
-#[derive(Clone, Copy)]
-#[repr(u8)]
-pub(crate) enum Width {
-    Avx512(HaveAvx512ForVgAesGcm),
-    Avx2(HaveVaesAvx2ForVgAesGcm),
-}
 
 /// VG's key context for one AES key, made on the first message long enough
 /// to run VG's code: preparing it costs more than the rest of the key's
@@ -45,27 +29,21 @@ pub(crate) enum Width {
 /// and drop from about 80 ns to 105 ns on Zen 5.
 pub(crate) struct LazyVgKey {
     ctx: AtomicPtr<VgKey>,
-    width: Width,
+    token: HaveAvx512ForVgAesGcm,
 }
 
 impl LazyVgKey {
-    /// An empty cell for VG's 512-bit AES-GCM, on the CPUs where it is
-    /// faster: see [`HaveAvx512ForAesGcm::vg`].
-    pub(crate) fn avx512(token: HaveAvx512ForAesGcm) -> Option<Self> {
-        token.vg().map(|t| Self::with(Width::Avx512(t)))
+    /// An empty cell, on the CPUs where VG's AES-GCM is faster: see
+    /// [`HaveAvx512ForAesGcm::vg`].
+    pub(crate) fn new(token: HaveAvx512ForAesGcm) -> Option<Self> {
+        token.vg().map(Self::with)
     }
 
-    /// An empty cell for VG's 256-bit AES-GCM, on the CPUs where it is
-    /// faster: see [`HaveVaesAvx2ForAesGcm::vg`].
-    pub(crate) fn avx2(token: HaveVaesAvx2ForAesGcm) -> Option<Self> {
-        token.vg().map(|t| Self::with(Width::Avx2(t)))
-    }
-
-    /// An empty cell, on any CPU `width`'s routines run on.
-    pub(crate) fn with(width: Width) -> Self {
+    /// An empty cell, on any CPU VG's AES-GCM runs on.
+    pub(crate) fn with(token: HaveAvx512ForVgAesGcm) -> Self {
         Self {
             ctx: AtomicPtr::new(ptr::null_mut()),
-            width,
+            token,
         }
     }
 
@@ -84,7 +62,7 @@ impl LazyVgKey {
     #[cold]
     #[inline(never)]
     fn init(&self, key: &HwKey) -> &VgKey {
-        let new = Box::into_raw(Box::new(VgKey::new(key, self.width)));
+        let new = Box::into_raw(Box::new(VgKey::new(key, self.token)));
         // Two threads may race to make it: the first one stored wins, and
         // the other wipes and frees its own.
         match self
@@ -115,6 +93,25 @@ impl LazyVgKey {
     }
 }
 
+/// A copy of the context, if one was made, in a block of the clone's own:
+/// a bitwise copy would share the block, which each cell's drop frees.
+impl Clone for LazyVgKey {
+    fn clone(&self) -> Self {
+        let ctx = self.ctx.load(Ordering::Acquire);
+        let ctx = if ctx.is_null() {
+            ptr::null_mut()
+        } else {
+            // SAFETY: a non-null pointer is a leaked `Box` this cell owns,
+            // freed only by `wipe`, which takes `&mut self`.
+            Box::into_raw(Box::new(unsafe { &*ctx }.clone()))
+        };
+        Self {
+            ctx: AtomicPtr::new(ctx),
+            token: self.token,
+        }
+    }
+}
+
 impl Drop for LazyVgKey {
     fn drop(&mut self) {
         self.wipe();
@@ -133,55 +130,55 @@ unsafe fn free(ctx: *mut VgKey) {
 }
 
 /// VG's prepared key context for one AES key: its key schedule, H, and 48
-/// powers of H for the 512-bit routines or 16 for the 256-bit ones
-/// (`VG.Spec.Gcm.PreparedRepr`). Aligned to a cache line, as VG's own key
-/// is, so no read of the powers splits one.
+/// powers of H (`VG.Spec.Gcm.PreparedRepr`). Aligned to a cache line, as
+/// VG's own key is, so no read of the powers splits one.
+#[derive(Clone)]
 #[repr(C, align(64))]
 pub(crate) struct VgKey {
     ctx: [u64; 129],
     rounds: usize,
-    width: Width,
+    _token: HaveAvx512ForVgAesGcm,
 }
 
-// All-zero is the context of no key, which nothing reads, with the 512-bit
-// width, whose token is zero-sized: no zeroed key is ever used.
+// All-zero is the context of no key, which nothing reads, and the token is
+// zero-sized.
 impl low::Zeroable for VgKey {}
 
 impl VgKey {
     /// The context for `key`.
-    fn new(key: &HwKey, width: Width) -> Self {
+    fn new(key: &HwKey, token: HaveAvx512ForVgAesGcm) -> Self {
         // VG's key context of `vg_aes_gcm_init` (`VG.Spec.Gcm.KeyRepr`): the
         // FIPS 197 key schedule, which rind's AES-NI round keys are, from
         // byte 0, and the hash subkey H, the zero block's encryption, at
         // bytes 240 to 255.
         let mut ctx = [0u64; 129];
         let (first, middle, last) = key.round_keys();
+        #[expect(
+            clippy::arithmetic_side_effects,
+            reason = "an AES key has at most 13 middle round keys"
+        )]
         let rounds = middle.len() + 1;
-        for (i, rk) in [first].iter().chain(middle).chain([&last]).enumerate() {
+        // At most 15 round keys, in the first 30 of the context's words.
+        let round_keys = core::iter::once(&first).chain(middle).chain([&last]);
+        for (words, rk) in ctx.as_chunks_mut::<2>().0.iter_mut().zip(round_keys) {
             // SAFETY: every bit pattern of an `__m128i` is two valid words,
             // in the order x86_64 stores them.
             let rk: [u64; 2] = unsafe { core::mem::transmute(*rk) };
-            ctx[2 * i..2 * i + 2].copy_from_slice(&rk);
+            *words = rk;
         }
-        let h = key.encrypt_block(&[0; 16]);
-        let (h_lo, h_hi) = h.split_at(8);
-        ctx[30] = u64::from_le_bytes(h_lo.try_into().unwrap());
-        ctx[31] = u64::from_le_bytes(h_hi.try_into().unwrap());
+        let h = u128::from_le_bytes(key.encrypt_block(&[0; 16]));
+        ctx[30] = h as u64;
+        ctx[31] = (h >> 64) as u64;
         // SAFETY: `ctx` is 1032 readable and writable bytes, a key context
         // of `vg_aes_gcm_init` in its first 256, and overlaps nothing on the
         // stack; the token proves the CPU has SSSE3, PCLMULQDQ, AVX, AVX2,
-        // VPCLMULQDQ, and, for the 512-bit routine, AVX-512 F.
-        unsafe {
-            match width {
-                Width::Avx512(_) => {
-                    asm_call!(unsafe extern "sysv64" vg_aes_gcm_prepare_vpclmul_avx512(&mut ctx))
-                }
-                Width::Avx2(_) => {
-                    asm_call!(unsafe extern "sysv64" vg_aes_gcm_prepare_vpclmul(&mut ctx))
-                }
-            }
-        };
-        Self { ctx, rounds, width }
+        // VPCLMULQDQ, and AVX-512 F.
+        unsafe { asm_call!(unsafe extern "sysv64" vg_aes_gcm_prepare_vpclmul_avx512(&mut ctx)) };
+        Self {
+            ctx,
+            rounds,
+            _token: token,
+        }
     }
 
     /// Encrypts `inout` in place under `nonce`, and returns its tag over
@@ -194,37 +191,20 @@ impl VgKey {
         // object of the length the routine reads or writes, none of which
         // overlaps the stack below the return address or wraps the address
         // space, as no object does. The token proves the CPU has SSSE3,
-        // PCLMULQDQ, AVX, AVX2, VAES, VPCLMULQDQ, AES-NI, and, for the
-        // 512-bit routine, AVX-512 F and BW.
+        // PCLMULQDQ, AVX, AVX2, AVX-512 F and BW, VAES, VPCLMULQDQ, and
+        // AES-NI.
         unsafe {
-            match self.width {
-                Width::Avx512(_) => {
-                    asm_call!(unsafe extern "sysv64" vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512(
-                        &self.ctx,
-                        self.rounds,
-                        nonce.as_ptr(),
-                        nonce.len(),
-                        aad.as_ptr(),
-                        aad.len(),
-                        data,
-                        len,
-                        &mut tag,
-                    ))
-                }
-                Width::Avx2(_) => {
-                    asm_call!(unsafe extern "sysv64" vg_aes_gcm_seal_prepared_vaes_vpclmul(
-                        &self.ctx,
-                        self.rounds,
-                        nonce.as_ptr(),
-                        nonce.len(),
-                        aad.as_ptr(),
-                        aad.len(),
-                        data,
-                        len,
-                        &mut tag,
-                    ))
-                }
-            }
+            asm_call!(unsafe extern "sysv64" vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512(
+                &self.ctx,
+                self.rounds,
+                nonce.as_ptr(),
+                nonce.len(),
+                aad.as_ptr(),
+                aad.len(),
+                data,
+                len,
+                &mut tag,
+            ))
         };
         tag
     }
@@ -247,36 +227,18 @@ impl VgKey {
         let (data, len) = (inout.as_mut_ptr(), inout.len());
         // SAFETY: as in `seal`, with `tag` 16 readable bytes.
         let valid = unsafe {
-            match self.width {
-                Width::Avx512(_) => {
-                    asm_call!(unsafe extern "sysv64" vg_aes_gcm_open_prepared_vaes_vpclmul_avx512(
-                        &self.ctx,
-                        self.rounds,
-                        nonce.as_ptr(),
-                        nonce.len(),
-                        aad.as_ptr(),
-                        aad.len(),
-                        data,
-                        len,
-                        tag.as_ptr(),
-                        tag.len(),
-                    ))
-                }
-                Width::Avx2(_) => {
-                    asm_call!(unsafe extern "sysv64" vg_aes_gcm_open_prepared_vaes_vpclmul(
-                        &self.ctx,
-                        self.rounds,
-                        nonce.as_ptr(),
-                        nonce.len(),
-                        aad.as_ptr(),
-                        aad.len(),
-                        data,
-                        len,
-                        tag.as_ptr(),
-                        tag.len(),
-                    ))
-                }
-            }
+            asm_call!(unsafe extern "sysv64" vg_aes_gcm_open_prepared_vaes_vpclmul_avx512(
+                &self.ctx,
+                self.rounds,
+                nonce.as_ptr(),
+                nonce.len(),
+                aad.as_ptr(),
+                aad.len(),
+                data,
+                len,
+                tag.as_ptr(),
+                tag.len(),
+            ))
         };
         valid == 1
     }
@@ -298,10 +260,32 @@ mod tests {
         let AesKey::Hw(key) = &key else {
             unreachable!("AVX-512 CPUs have AES-NI");
         };
-        let cell = LazyVgKey::with(Width::Avx512(token.vg_anywhere()));
+        let cell = LazyVgKey::with(token.vg_anywhere());
         let won: *const VgKey = cell.get(key);
         assert_eq!(cell.init(key) as *const VgKey, won);
         assert_eq!(cell.get(key) as *const VgKey, won);
+    }
+
+    // A clone of an empty cell is empty, and of a made one holds a copy of
+    // the context in a block of its own, which each cell frees.
+    #[test]
+    fn clone_copies_the_context() {
+        let Some(token) = HaveAvx512ForAesGcm::check() else {
+            return;
+        };
+        let key = AesKey::new(&[7; 16]);
+        let AesKey::Hw(key) = &key else {
+            unreachable!("AVX-512 CPUs have AES-NI");
+        };
+        let cell = LazyVgKey::with(token.vg_anywhere());
+        assert!(cell.clone().ctx.load(Ordering::Acquire).is_null());
+        let made = cell.get(key);
+        let clone = cell.clone();
+        let copy = clone.ctx.load(Ordering::Acquire);
+        assert_ne!(copy.cast_const(), made as *const VgKey);
+        // SAFETY: a non-null pointer is a leaked `Box` the clone owns.
+        assert_eq!(unsafe { &*copy }.ctx, made.ctx);
+        assert_eq!(clone.get(key).rounds, made.rounds);
     }
 
     // Wiping frees the context and leaves the cell empty, as a whole-value
@@ -315,7 +299,7 @@ mod tests {
         let AesKey::Hw(key) = &key else {
             unreachable!("AVX-512 CPUs have AES-NI");
         };
-        let mut cell = LazyVgKey::with(Width::Avx512(token.vg_anywhere()));
+        let mut cell = LazyVgKey::with(token.vg_anywhere());
         let _ = cell.get(key);
         cell.wipe();
         assert!(cell.ctx.get_mut().is_null());
