@@ -78,14 +78,20 @@ compile_error!(
 /// `RandomizedNonceKey` and the TLS record keys are the approved path.
 #[cfg(feature = "fips")]
 pub fn try_fips_mode() -> Result<(), &'static str> {
+    // Calls into the module, so a startup check loads it, and a linker that
+    // drops unreferenced shared libraries keeps it.
+    let _ = rind_fips::version();
     Ok(())
 }
 
 /// Returns, as aws-lc-rs's does where its FIPS build runs: it panics only
 /// where the implementation is not FIPS, and `fips` is the feature that makes
-/// it one.
+/// it one. Like [`try_fips_mode`], it loads the module.
 #[cfg(feature = "fips")]
-pub fn fips_mode() {}
+pub fn fips_mode() {
+    // `try_fips_mode` is always `Ok` here.
+    let _ = try_fips_mode();
+}
 
 /// Fails without the `fips` feature, since rind is then not FIPS validated.
 #[cfg(not(feature = "fips"))]
