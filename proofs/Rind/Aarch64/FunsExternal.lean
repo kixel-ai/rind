@@ -261,6 +261,9 @@ opaque low.aarch64.cpu.HaveSha3.check : Result (Option low.aarch64.cpu.HaveSha3)
 
 opaque low.aarch64.cpu.HaveSha3.check_fast : Result (Option low.aarch64.cpu.HaveSha3)
 
+opaque low.aarch64.cpu.HaveSha3.Insts.CoreCloneClone.clone
+  : low.aarch64.cpu.HaveSha3 → Result low.aarch64.cpu.HaveSha3
+
 opaque low.aarch64.cpu.HaveCryptoExt.check : Result (Option low.aarch64.cpu.HaveCryptoExt)
 
 /-! SHA-1's block function, whose contract `Rind.Aarch64.ShaBlocks` states as a
@@ -420,6 +423,9 @@ opaque mid.p521.PublicKey.from_x962_uncompressed
 
 opaque low.aarch64.vpaes_armv8.VpaesKey.new
   : Slice Std.U8 → Result low.aarch64.vpaes_armv8.VpaesKey
+
+opaque low.aarch64.vpaes_armv8.VpaesKey.Insts.CoreCloneClone.clone
+  : low.aarch64.vpaes_armv8.VpaesKey → Result low.aarch64.vpaes_armv8.VpaesKey
 
 opaque low.aarch64.vpaes_armv8.VpaesKey.encrypt_block
   : low.aarch64.vpaes_armv8.VpaesKey → Array Std.U8 16#usize → Result (Array Std.U8 16#usize)
@@ -680,6 +686,9 @@ opaque low.aarch64.cpu.ct_compare_bytes : Slice Std.U8 → Slice Std.U8 → Resu
 
 opaque low.aarch64.ghash_neon_armv8.NeonTable.new
   : Array Std.U8 16#usize → Result low.aarch64.ghash_neon_armv8.NeonTable
+
+opaque low.aarch64.ghash_neon_armv8.NeonTable.Insts.CoreCloneClone.clone
+  : low.aarch64.ghash_neon_armv8.NeonTable → Result low.aarch64.ghash_neon_armv8.NeonTable
 
 /-- x86_64's AVX-512 IFMA X25519 and Ed25519, which no aarch64 CPU runs, and
 which the proofs here take as not running. -/
