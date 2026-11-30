@@ -456,8 +456,9 @@ items it leaves out and the inputs it refuses where ring takes them.
 rind-aws-lc-rs offers aws-lc-rs 1.x's API name for name for every item rind
 backs, so a crate on aws-lc-rs swaps it in with `aws-lc-rs = { package =
 "rind-aws-lc-rs", version = "1" }` and no code changes. The rename reaches
-only that crate. It accepts every aws-lc-rs feature but `fips`, and wipes keys
-as aws-lc-rs does. Its [README](rind-aws-lc-rs/README.md) lists
+only that crate. It accepts every aws-lc-rs feature, `fips` included on glibc
+Linux x86_64 and aarch64, where it runs what rind-fips approves in its module,
+and wipes keys as aws-lc-rs does. Its [README](rind-aws-lc-rs/README.md) lists
 the items it leaves out, such as SHA-224 and the PKCS#1 v1.5 encryption keys,
 and where it behaves differently.
 

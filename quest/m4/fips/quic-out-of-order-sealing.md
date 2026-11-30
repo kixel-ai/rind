@@ -6,7 +6,7 @@ A FIPS build of rind-rustls seals QUIC packets in whatever order concurrent `&se
 
 ## Plan
 
-[FIPS builds of rind-rustls and rind-aws-lc-rs](/quest/m4/fips/adapters.md) maps a QUIC packet number `n` to the TLS record sequence `2^63 | n`, so it can use `TlsRecordSealingKey`, which seals a record only if its sequence number is above the last one's (`rind-fips/README.md`, "AES-GCM IVs"). Sealing packet `n + 1` before `n`, which concurrent `&self` sealing does, then fails in a FIPS build where the aws-lc-rs provider seals.
+The FIPS build of rind-rustls ([kixel-ai/rind#873](https://github.com/kixel-ai/rind/pull/873)) maps a QUIC packet number `n` to the TLS record sequence `2^63 | n`, so it can use `TlsRecordSealingKey`, which seals a record only if its sequence number is above the last one's (`rind-fips/README.md`, "AES-GCM IVs"). Sealing packet `n + 1` before `n`, which concurrent `&self` sealing does, then fails in a FIPS build where the aws-lc-rs provider seals.
 
 [steelhead99x/rind#216](https://github.com/steelhead99x/rind/pull/216) (`claude/fips-quic-out-of-order`, a fork PR stacked on [steelhead99x/rind#157](https://github.com/steelhead99x/rind/pull/157)) carries the work, whose contributor proposes a module service, not accept-and-document.
 
@@ -24,7 +24,7 @@ What is not settled is FIPS honesty. IG C.H's scenario 5 names TLS 1.3's monoton
 
 Once the lab answers:
 
-- Take it if the lab accepts the bounded replay window as a reading of IG C.H for QUIC, and the quest [FIPS builds of rind-rustls and rind-aws-lc-rs](/quest/m4/fips/adapters.md) has landed: out-of-order sealing is what rustls's aws-lc-rs FIPS provider does, so a provider that refuses it is not a swap.
+- Take it if the lab accepts the bounded replay window as a reading of IG C.H for QUIC, and the FIPS build of rind-rustls ([kixel-ai/rind#873](https://github.com/kixel-ai/rind/pull/873)) has landed: out-of-order sealing is what rustls's aws-lc-rs FIPS provider does, so a provider that refuses it is not a swap.
 - Refuse it, and have rind-rustls's FIPS provider document that QUIC packets must be sealed in increasing order, if the lab holds that only a counter satisfies scenario 5: the window's extra state is then a compliance risk that outweighs the ordering failure.
 - Either way, `TlsRecordSealingKey` and the TLS path stay as they are.
 
@@ -33,10 +33,6 @@ Once the lab answers:
 - Maintainer: what to do with the quest once a CMVP lab, engaged when a consumer funds one, has said whether a bounded replay window counts as module-managed uniqueness enforcement for QUIC under IG C.H. Options below follow the lab's answer; the quest waits until it is recorded.
   - Take it as written (Recommended) - the lab accepts the window: the nonce is unique by construction and the module builds it, so the work lands as the Plan describes
   - Refuse it and document increasing order - the lab wants a counter: keep QUIC sealing in increasing order, documented in rind-rustls's README
-
-## Required
-
-- [FIPS builds of rind-rustls and rind-aws-lc-rs](/quest/m4/fips/adapters.md) - the FIPS provider and the `2^63 | n` mapping this replaces
 
 ## Related
 
