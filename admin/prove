@@ -2052,10 +2052,16 @@ EOF
 translations_running=()
 cancel_translations() {
     local pid
-    for pid in $(jobs -pr); do
+    local -a pids
+    mapfile -t pids < <(jobs -p)
+    for pid in "${pids[@]}"; do
         kill -TERM -- "-$pid" 2>/dev/null || true
+        # A stopped translation must resume to receive its pending TERM.
+        kill -CONT -- "-$pid" 2>/dev/null || true
     done
-    until wait; do :; done
+    for pid in "${pids[@]}"; do
+        wait -f "$pid" || true
+    done
 }
 # Give each translation a process group, including its Cargo, Charon and
 # Aeneas children, so cancellation reaches the entire translation.
@@ -2075,7 +2081,7 @@ translating() {
 translated() {
     local job failed=()
     for job in "${translations_running[@]}"; do
-        wait "${job%% *}" || failed+=("${job#* }")
+        wait -f "${job%% *}" || failed+=("${job#* }")
     done
     translations_running=()
     trap - EXIT INT TERM
