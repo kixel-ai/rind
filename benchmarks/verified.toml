@@ -50,7 +50,8 @@
 # and SHA3-512, whose Rust sponge `proofs/` proves against SymCrypt's Lean
 # FIPS 202 spec and s2n-bignum's Keccak-f theorems, SHA-512 and Ed25519 on
 # aarch64, and SHA-512 and Ed25519 where x86_64's SHA-512 block routine has
-# a proof, Ed25519's verification there only with ADX or without AVX2, whose
+# a proof, Ed25519's verification there only without AVX2, or with ADX off
+# Zen 3, whose
 # Rust `proofs/` proves against s2n-bignum's and
 # aws-lc-verification's theorems, ChaCha20 header protection, whose Rust
 # `proofs/` proves against RFC 8439, HACL*'s rounds included, AES header
@@ -70,8 +71,8 @@
 # ✓ there, nor does Ed25519 unless the CPU has AVX-512 IFMA. CPUs with the
 # SHA512 instructions run the proven AVX2 routine when they have its whole
 # feature set, below. Ed25519's verification on x86_64 CPUs with AVX2 but
-# neither ADX nor AVX-512 IFMA multiplies by a port of curve25519-dalek's AVX2
-# backend, which nothing proves yet. With AVX-512 IFMA, X25519 and Ed25519 run
+# neither ADX nor AVX-512 IFMA, and on Zen 3, multiplies by a port of
+# curve25519-dalek's AVX2 backend, which nothing proves yet. With AVX-512 IFMA, X25519 and Ed25519 run
 # pyca/verified-garbage's whole operations, SHA-512 included, whose Lean
 # proofs `proofs/` imports, under glue it proves. On x86_64 with AVX-512
 # IFMA, but on Zen 4 only from 800 bytes sealing and 512 opening, and on
