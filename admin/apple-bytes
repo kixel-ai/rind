@@ -350,20 +350,17 @@ def effective(arch, apple, kind, addend, field, to_end):
     """The offset into its target a relocation reaches. An aarch64 record
     states it. An x86-64 ELF record states it less the bytes from the field
     to the instruction's end, which the CPU adds; a Mach-O one keeps it in
-    the field, less the n immediate bytes after the field for
-    `X86_64_RELOC_SIGNED_<n>`, which the linker adds back (as ld64 and lld
-    do). A type this does not read stops the check."""
+    the field, less the bytes from the field's end to the instruction's.
+    `X86_64_RELOC_SIGNED_<n>` names n of those bytes, but ld64 and lld add n
+    to both the field and the address they subtract, so the reading is the
+    same as `X86_64_RELOC_SIGNED`'s. A type this does not read stops the
+    check."""
     known = {"x86_64": ("X86_64_RELOC_SIGNED", "X86_64_RELOC_SIGNED_1", "X86_64_RELOC_SIGNED_2", "X86_64_RELOC_SIGNED_4", "X86_64_RELOC_BRANCH") if apple else ("R_X86_64_PC32", "R_X86_64_PLT32")}
     if arch not in known:
         return addend or 0
     if kind not in known[arch]:
         sys.exit(f"admin/apple-bytes: no reading of an x86_64 {kind} relocation")
-    if not apple:
-        return (addend or 0) + to_end
-    n = signed_n(kind)
-    if to_end != 4 + n:
-        sys.exit(f"admin/apple-bytes: an x86_64 {kind} relocation's field ends {to_end - 4} bytes before its instruction does, not {n}")
-    return field + n
+    return field + to_end - 4 if apple else (addend or 0) + to_end
 
 
 def resolve(obj, target, offset):

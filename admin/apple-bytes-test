@@ -151,8 +151,7 @@ class Masking(unittest.TestCase):
         app = ternlog("x86_64-apple-darwin", "X86_64_RELOC_SIGNED_1", "_tab", None, -1)
         self.assertEqual(lin[1], [(6, "tab", 0)])
         self.assertEqual(lin[:2], app[:2])
-        with self.assertRaises(SystemExit):
-            ternlog("x86_64-apple-darwin", "X86_64_RELOC_SIGNED", "_tab", None, -1)
+        self.assertEqual(ternlog("x86_64-apple-darwin", "X86_64_RELOC_SIGNED", "_tab", None, -1)[1], [(6, "tab", 0)])
 
     def test_an_x86_64_relocation_type_it_cannot_read_stops_the_check(self):
         with self.assertRaises(SystemExit):
