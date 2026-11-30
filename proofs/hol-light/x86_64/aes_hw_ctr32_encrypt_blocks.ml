@@ -1102,3 +1102,103 @@ let PRE = time prove(PRE_GOAL,
   (fun g -> X86_XSTEPS_UNTIL_TAC AES_HW_CTR32_ENCRYPT_BLOCKS_EXEC 0x144 (next_index g) g) THEN
   MAP_EVERY SLOT_MERGE_TAC [96;112] THEN CTR_NORM_TAC THEN
   XMMS_OF_YMMS_TAC THEN ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[CTR_SLOT_0]);;
+
+(* ------------------------------------------------------------------------- *)
+(* The eight-block loop.                                                     *)
+(* ------------------------------------------------------------------------- *)
+
+let LOOP_HYPS = `r IN {9,11,13} /\ LENGTH (ks:int128 list) = r + 2 /\ 16 * n < 2 EXP 64 /\
+  aligned 16 (fp:int64) /\
+  nonoverlapping (buf:int64,16 * n) (key:int64,16 * (r + 2)) /\
+  nonoverlapping (buf,16 * n) (word pc,0x8b9) /\
+  nonoverlapping (fp,128) (buf,16 * n) /\
+  nonoverlapping (fp,128) (key,16 * (r + 2)) /\
+  nonoverlapping (fp,128) (word pc,0x8b9)`;;
+
+(* The loop's state at its head, 0x160, with j blocks done and m to go. *)
+let loop_state rip rdx j =
+  mk_conj(parse_term(Printf.sprintf
+   "bytes_loaded s (word pc) aes_hw_ctr32_encrypt_blocks_mc /\\
+    read RIP s = word(pc + %d) /\\
+    read RSP s = fp /\\ read RCX s = word_add key (word 128) /\\
+    read RAX s = word r /\\
+    read RBP s = word_zx(word_subword (EL 0 ks) (96,32):int32) /\\
+    read R8 s = word_zx(ctr_count iv (%s)) /\\
+    read RDI s = word_add buf (word(16 * (%s))) /\\
+    read RSI s = word_add buf (word(16 * (%s))) /\\
+    %s /\\
+    read (memory :> bytes(key,16 * (r + 2))) s = aes_key_num ks /\\
+    read XMM1 s = EL 1 ks /\\
+    read XMM2 s = ctr_slot ks iv (%s) /\\ read XMM3 s = ctr_slot ks iv (%s + 1) /\\
+    read XMM4 s = ctr_slot ks iv (%s + 2) /\\ read XMM5 s = ctr_slot ks iv (%s + 3) /\\
+    read XMM6 s = ctr_slot ks iv (%s + 4) /\\ read XMM7 s = ctr_slot ks iv (%s + 5) /\\
+    read (memory :> bytes(buf,16 * (%s))) s = blocks_num (ctr_out ks iv inp) 0 (%s)"
+   rip j j j rdx j j j j j j j j),
+   slots_tm j);;
+
+let LOOP_FRAME = `MAYCHANGE [RIP; RDX; RSI; RDI; R8; R9] ,,
+    MAYCHANGE [ZMM0; ZMM1; ZMM2; ZMM3; ZMM4; ZMM5; ZMM6; ZMM7;
+               ZMM8; ZMM9; ZMM10; ZMM11; ZMM12; ZMM13; ZMM14; ZMM15] ,,
+    MAYCHANGE SOME_FLAGS ,,
+    MAYCHANGE [memory :> bytes(buf,16 * n); memory :> bytes(fp,128)] ,,
+    MAYCHANGE [events]`;;
+
+let ITER_GOAL = list_mk_forall
+ ([`key:int64`; `ks:int128 list`; `r:num`; `buf:int64`; `n:num`; `j:num`; `m:num`;
+   `iv:int128`; `inp:num->int128`; `fp:int64`; `pc:num`],
+  mk_imp(mk_conj(LOOP_HYPS, `j + m = n /\ 8 <= m`),
+   list_mk_icomb "ensures" [`x86`;
+    mk_abs(`s:x86state`, mk_conj(loop_state 0x160 "read RDX s = word(m - 8)" "j",
+      `read (memory :> bytes(word_add buf (word(16 * j)),16 * m)) s = blocks_num inp j m`));
+    mk_abs(`s:x86state`, mk_conj(loop_state 0x574
+      "read RDX s = word_sub (word(m - 8)) (word 8) /\\ (read CF s <=> m - 8 < 8)" "j + 8",
+      `read (memory :> bytes(word_add buf (word(16 * (j + 8))),16 * (m - 8))) s =
+       blocks_num inp (j + 8) (m - 8)`));
+    LOOP_FRAME]));;
+
+(* The m blocks from j: the first eight as single blocks, and the rest. *)
+let ITER_MEM_TAC =
+  FIRST_X_ASSUM(MP_TAC o check (fun th -> can (term_match []
+    `read (memory :> bytes(word_add buf (word(16 * j)),16 * m)) s =
+     blocks_num inp j m`) (concl th))) THEN
+  SUBGOAL_THEN `m = 8 + (m - 8)` (fun th -> GEN_REWRITE_TAC (LAND_CONV o ONCE_DEPTH_CONV) [th]) THENL
+   [UNDISCH_TAC `8 <= m` THEN ARITH_TAC; ALL_TAC] THEN
+  REWRITE_TAC[READ_BLOCKS_SPLIT_GEN] THEN
+  CONV_TAC(LAND_CONV(LAND_CONV BLOCKS_EXPAND_CONV)) THEN
+  CONV_TAC(LAND_CONV NUM_REDUCE_CONV) THEN
+  REWRITE_TAC[GSYM WORD_ADD_ASSOC; GSYM WORD_ADD] THEN
+  STRIP_TAC;;
+
+(* The last block's input, at the address the code forms for it after it has
+   moved rdi past the eight. *)
+let INPUT7_TAC =
+  FIRST_ASSUM(fun th ->
+    if can (term_match [] `read (memory :> bytes128 (word_add buf (word (16 * j + 112)))) s = x`)
+           (concl th)
+    then ASSUME_TAC(REWRITE_RULE[GSYM(WORD_RULE
+      `word_add (word_add (buf:int64) (word (16 * j))) (word 112) =
+       word_add buf (word (16 * j + 112))`)] th)
+    else failwith "INPUT7_TAC");;
+
+let BLOCKS8_CONV t =
+  if can (term_match [] `read (memory :> bytes(word_add buf (word(16 * j)),16 * 8)) s =
+                         blocks_num f i 8`) t
+  then BLOCKS_EXPAND_CONV t else failwith "BLOCKS8_CONV";;
+
+let ITER = time prove(ITER_GOAL,
+  REWRITE_TAC[SOME_FLAGS] THEN REPEAT GEN_TAC THEN STRIP_TAC THEN
+  SUBGOAL_THEN `val(word(m - 8):int64) = m - 8` ASSUME_TAC THENL
+   [REWRITE_TAC[VAL_WORD; DIMINDEX_64] THEN MATCH_MP_TAC MOD_LT THEN NUM_ASM_ARITH_TAC;
+    ALL_TAC] THEN
+  KEY_CASES_TAC THEN
+  ENSURES_INIT_TAC "s0" THEN ITER_MEM_TAC THEN INPUT7_TAC THEN
+  MAP_EVERY SLOT_SPLIT_TAC [0;16;32;48;64;80;96;112] THEN GHOST_YMMS_TAC THEN
+  X86_XSTEPS_UNTIL_TAC AES_HW_CTR32_ENCRYPT_BLOCKS_EXEC 0x354 1 THEN
+  MAP_EVERY SLOT_MERGE_TAC [0;16;32;48;64;80;96;112] THEN CTR_NORM_TAC THEN
+  (fun g -> X86_XSTEPS_UNTIL_TAC AES_HW_CTR32_ENCRYPT_BLOCKS_EXEC 0x574 (next_index g) g) THEN
+  XMMS_OF_YMMS_TAC THEN ENSURES_FINAL_STATE_TAC THEN
+  RULE_ASSUM_TAC(REWRITE_RULE[GSYM WORD_ADD_ASSOC; GSYM WORD_ADD; AESENCLAST_XOR]) THEN
+  CONV_TAC(ONCE_DEPTH_CONV BLOCKS8_CONV) THEN
+  REWRITE_TAC[LEFT_ADD_DISTRIB; ADD_CLAUSES] THEN CONV_TAC(DEPTH_CONV NUM_MULT_CONV) THEN
+  REWRITE_TAC[ctr_out] THEN AES_EXPAND_TAC THEN REWRITE_TAC[GSYM ctr_slot] THEN
+  ASM_REWRITE_TAC[]);;
