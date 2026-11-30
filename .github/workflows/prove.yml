@@ -339,7 +339,9 @@ jobs:
       - name: Key
         id: key
         if: github.event_name == 'push'
-        run: echo "key=$(nix develop .#prove --command admin/prove key lean)" >>"$GITHUB_OUTPUT"
+        run: |
+          key=$(nix develop .#prove --command admin/prove key lean)
+          echo "key=$key" >>"$GITHUB_OUTPUT"
 
       - uses: ./.github/actions/prove
         with:

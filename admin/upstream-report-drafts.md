@@ -254,7 +254,7 @@ aws-lc reads `OPENSSL_armcap` to deny CPU features on aarch64 (`cpu_aarch64_*.c`
 
 #### awslabs/s2n-bignum
 
-s2n-bignum's CONTRIBUTING asks for an issue before significant work, so this is an offer, not a pull request. It was checked against `main` at `083c8625` (2026-11-29). Its open pull requests #415, #420 and #450 are upstream's own and stay out of the offer. Draft #515 models several of the legacy SSE instructions below, so those rows go if it lands first. The maintainer has already filed awslabs/s2n-bignum#486 from rind's work, so this is not the first contact.
+s2n-bignum's CONTRIBUTING asks for an issue before significant work, so this is an offer, not a pull request. It was checked against `main` at `67f472f3` (2026-11-30). Its open pull requests #415, #420 and #450 are upstream's own and stay out of the offer. Draft #515 models several of the legacy SSE instructions below, so those rows go if it lands first. The maintainer has already filed awslabs/s2n-bignum#486 from rind's work, so this is not the first contact.
 
 Title: Offer: x86_64 instruction models for what aws-lc and OpenSSL's crypto routines run, a ChaCha20-Poly1305 spec, and an AArch32 model
 

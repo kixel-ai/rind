@@ -745,7 +745,7 @@ hol_light_compile() {
 # campaign that loading it runs is one of those it adds by hand. The SHA
 # extensions' instructions run only where the CPU has them.
 cosim() {
-    local dir=$out/cosim root=$PWD sha=0 zmm=0 cases=1500
+    local dir=$out/cosim root=$PWD sha=0 zmm=0 expect= cases=1500
     local aarch32=thirdparty/s2n-bignum/aarch32/proofs
     hold cosim
     rm -rf "$dir"
@@ -762,8 +762,11 @@ cosim() {
     if grep -qw sha_ni /proc/cpuinfo; then
         sha=1
     fi
+    # The executor picks its layout from its own probe, so a run keyed zmm=1
+    # demands the features that make it compare the whole ZMM state.
     if grep -qw avx512f /proc/cpuinfo && grep -qw avx512bw /proc/cpuinfo; then
         zmm=1
+        expect=avx512f,avx512bw
     fi
     echo "sha=$sha zmm=$zmm" >"$dir/cpu"
     result_key cosim "$dir/aarch32-inlined.ml" "$dir/cosim-inlined.ml" "$dir/generated" "$dir/cpu"
@@ -781,6 +784,7 @@ cosim() {
         ./aarch32.native) | grep -v -e '^OK: ' -e '^Stepping to state' -e '^CPU time'
     hol_light_compile "$dir" cosim
     (cd "$dir" && TMPDIR="$root/$dir/tmp" S2N_BIGNUM_SEMATEST_CASES=1 RIND_COSIM_SHA=$sha \
+        COSIM_EXPECT_FEATURES=$expect \
         S2N_BIGNUM_X86_64_EXECUTOR="$root/thirdparty/s2n-bignum/tools/simulate-persistent x86" \
         ./cosim.native)
 }
