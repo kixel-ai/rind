@@ -22,6 +22,10 @@ on:
   # file and runs without approval. A head no run reached, such as one pushed
   # with a `GITHUB_TOKEN`, which starts none, gets the contexts from any edit
   # to its PR's title or body.
+  # Throwaway: pull_request_target always takes main's copy, so test this one
+  # through pull_request.
+  pull_request:
+    branches: [quest-run/drop-queue-guard-livebase]
   pull_request_target:
     branches: [main, quest-run/drop-queue-guard-livebase]
     # `edited` covers a PR retargeted to main, which needs the contexts too,
