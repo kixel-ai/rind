@@ -12,4 +12,4 @@ The integer SHA-512 block routine and its Rust dispatch are proven against FIPS 
 
 ## Related
 
-- [armv7's Curve25519](/quest/m5/verified-armv7/curve25519.md) uses this proof for Ed25519 without NEON and owns its benchmark verification entries.
+- [armv7's Ed25519](/quest/m5/verified-armv7/curve25519.md) uses this proof for Ed25519 without NEON and owns its benchmark verification entries.
