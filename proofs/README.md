@@ -1771,7 +1771,7 @@ functions, with a 96-bit IV and a 128-bit tag, as `gcmEncrypt` and
 `gcmDecrypt` are, and that `LazyVgKey::get` builds VG's key context, from the
 FIPS 197 round keys `HwKeyIs` holds and the hash subkey, for the key it is
 asked about: no Lean theorem proves either, and VG's constant-time theorem
-of these routines is not restated (a follow-up quest does). `composed`, rind's AES-CTR and
+of these routines is not restated (a follow-up quest does), so until then their timing is checked only by `admin/ctgrind`, whose suppression for VG's open hides every secret-dependent branch report inside it. `RunsAesGcm` also holds that making the empty key cell succeeds, a fact about an opaque function no axiom pin shows. `composed`, rind's AES-CTR and
 then GHASH over each 128-byte chunk, which AES-192 ran there before and runs
 no more past the short path, stays proven:
 `Rind/Aarch64/AesGcmComposed.lean` proves it GCTR and GHASH

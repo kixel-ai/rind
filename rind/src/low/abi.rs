@@ -770,7 +770,7 @@ mod arch {
     /// The harness's own tests' plain Rust functions, whose compiled code
     /// Linux lets use x18, as rustc's does under AddressSanitizer. The x18
     /// rule is for rind's assembly, which no compiler checks.
-    const COMPILED: &[&str] = &["c_words", "rust_words"];
+    const COMPILED: &[&str] = &["c_words", "rust_words", "c_stack_words"];
 
     /// What a routine leaves in `x0`.
     pub(super) type Returned = Word;
@@ -840,8 +840,10 @@ mod arch {
             "mov x10, x0",
             "mov x11, x1",
             // The words past the eighth go on the stack, in the 8-byte slots
-            // that both the AAPCS64 and Apple's layout give a pointer or an
-            // integer, `sp` kept 16-byte aligned.
+            // that both the AAPCS64 and Apple's layout give a pointer or a
+            // 64-bit integer, `sp` kept 16-byte aligned. Apple packs a
+            // narrower argument at its own size, so no routine here may take
+            // one past the eighth word.
             "subs x12, x2, #8",
             "b.ls 7f",
             "add x13, x12, #1",
@@ -934,7 +936,7 @@ mod tests {
 
     #[allow(
         clippy::too_many_arguments,
-        reason = "eight words, the most an aarch64 routine takes, to check every argument arrives"
+        reason = "eight words, the most an aarch64 routine takes in registers, to check every argument arrives"
     )]
     extern "C" fn c_words(
         a: usize,
@@ -952,7 +954,7 @@ mod tests {
             .fold(0, |acc, (i, w)| acc ^ w.rotate_left(i as u32 * 7))
     }
 
-    // Eight words, the most an aarch64 routine takes, with the last slice
+    // Eight words, the most an aarch64 routine takes in registers, with the last slice
     // straddling x86_64's argument registers and the stack.
     #[inline(never)]
     fn rust_words(z: &mut [usize; 2], p: usize, x: &[u32], y: &[u32], m: &[u32]) -> bool {
