@@ -36,6 +36,7 @@ core::arch::global_asm!(
 /// `u128 Htable[16]`, the only one they use, which only a `HaveNeon` token
 /// builds.
 #[repr(C, align(16))]
+#[derive(Clone)]
 pub(crate) struct NeonTable([u64; 2]);
 
 impl NeonTable {
