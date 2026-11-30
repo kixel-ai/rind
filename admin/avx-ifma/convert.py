@@ -2,11 +2,15 @@
 
 usage: convert.py REPO NAME CONVERTED_SIBLINGS(comma separated)
 
-Writes rind/src/low/x86_64/avx_ifma/NAME.rs. Needs binutils (as, objdump, nm).
-Every EVEX `vpmadd52luq`, `vpmadd52huq`, and `vpxorq` on ymm0 to ymm15 becomes its
-`{vex}` form; a register above ymm15 is renamed onto a ymm register dead across its
-whole live range, or else spilled around that range to a stack frame the routine allocates (no red zone, so Windows is safe) and frees before
-`ret`, unwiped like any stack temporary; 512-bit zeroing becomes `vzeroall`. Anything else EVEX fails the run.
+Writes rind/src/low/x86_64/avx_ifma/NAME.rs. Needs x86_64 binutils, as the regenerate
+dev shell's x86_64-linux-gnu-{as,objdump,nm}, so the output is the same on any host.
+Every EVEX instruction becomes its `{vex}` form once its registers are ymm0 to ymm15,
+which the assembler refuses for one with no VEX form, as `vpmadd52luq` and
+`vpmadd52huq` have only with AVX-IFMA: a register above ymm15 is renamed onto a ymm
+register free across its whole live range, or else spilled around that range to a
+stack frame the routine allocates (no red zone, so Windows is safe) and frees before
+`ret`, unwiped like any stack temporary. A zmm self-XOR, VG's closing register wipe,
+becomes one `vzeroall`. Any other zmm or mask register fails the run.
 """
 import glob
 import os
@@ -32,6 +36,7 @@ sig = (
     .strip()
 )
 docs = [l for l in src.splitlines() if l.startswith("///")]
+FEATURES = "`avx`, `avx2`, `bmi1`, `bmi2`, `adx`, and `avxifma`"
 # A function that spills allocates its frame with `lea` below the stack pointer, on
 # top of whatever its callees use, so each contract's figure is VG's plus the sum of
 # the frames the converted functions allocate. admin/avx-ifma/generate runs the
@@ -48,7 +53,7 @@ docs = [
 docs = [
     re.sub(
         r"The CPU must support the .*",
-        "The CPU must support the `avx`, `avx2`, `bmi1`, `bmi2`, `adx`, and `avxifma` target features.",
+        f"The CPU must support the {FEATURES} target features.",
         l,
     )
     if "CPU must support" in l
@@ -62,8 +67,8 @@ stubs = "".join(f"stub_{k}: ret\n" for k in syms)
 pathlib.Path(f"w_{name}.s").write_text(
     ".text\n.intel_syntax noprefix\n" + b2 + "\n" + stubs
 )
-subprocess.check_call(["as", f"w_{name}.s", "-o", f"w_{name}.o"])
-dis = subprocess.check_output(["objdump", "-d", "-M", "att", f"w_{name}.o"]).decode()
+subprocess.check_call(["x86_64-linux-gnu-as", f"w_{name}.s", "-o", f"w_{name}.o"])
+dis = subprocess.check_output(["x86_64-linux-gnu-objdump", "-d", "-M", "att", f"w_{name}.o"]).decode()
 ins = []
 for l in dis.splitlines():
     mm = re.match(r"\s*([0-9a-f]+):\t([0-9a-f ]+?)\s*\t(.*)$", l)
@@ -76,7 +81,7 @@ for l in dis.splitlines():
 # cut the stubs
 nm = {
     l.split()[2]: int(l.split()[0], 16)
-    for l in subprocess.check_output(["nm", f"w_{name}.o"]).decode().splitlines()
+    for l in subprocess.check_output(["x86_64-linux-gnu-nm", f"w_{name}.o"]).decode().splitlines()
     if l.split()[2].startswith("stub_")
 }
 lim = min(nm.values()) if nm else 1 << 60
@@ -158,6 +163,10 @@ spills = {}
 spills_after = {}
 slot = {}
 jt = {addr2i[int(t.split()[1], 16)] for a, b, t in ins if t.split()[0].startswith("j")}
+# Each renamed or spilled web's register and range: the original program's liveness
+# does not see what a renaming put there, so a later web must not take a register an
+# earlier one holds anywhere in its range.
+taken = []
 for hi in HIGH:
     idx = [i for i in range(N) if hi in RW[i][0] | RW[i][1]]
     webs = []
@@ -178,10 +187,9 @@ for hi in HIGH:
             assert not op.startswith("j") and op != "call", (name, ins[i])
             if i > s:
                 assert i not in jt, (name, "jump target inside web")
-        used = set()
+        used = {p for p, ts, te in taken if ts <= e and s <= te}
         for i in range(s, e + 1):
             used |= RW[i][0] | RW[i][1]
-            used |= set(mapping[i].values())
         cand = None
         for p in range(16):
             if p in used:
@@ -199,6 +207,7 @@ for hi in HIGH:
                 spills_after.setdefault(e, []).append((p, hi))
                 break
         assert cand is not None, (name, hi, s, e)
+        taken.append((cand, s, e))
         for i in w:
             mapping[i][hi] = cand
 nslots = len(slot)
@@ -264,6 +273,7 @@ for i, (a, b, t) in enumerate(ins):
     elif b[0] == "62":
         tt = t.split("#")[0].strip()
         if op == "vpxorq" and "zmm" in tt:
+            assert re.fullmatch(r"vpxorq %zmm(\d+),%zmm\1,%zmm\1", tt), (name, tt)
             if not z:
                 out.append("vzeroall")
                 z = True
@@ -280,6 +290,11 @@ for i, (a, b, t) in enumerate(ins):
         out.append(".byte " + ",".join("0x" + x for x in b))
     for p, hi in spills_after.get(i, []):
         out.append(f"vmovdqu {(slot[hi] - 1) * 32}(%rsp), %ymm{p}")
+FRAME_NOTE = (
+    f", and its ymm16 to ymm31 accumulators renamed onto free ymm0 to\n// ymm15 or spilled to a {FRAME}-byte frame"
+    if FRAME
+    else ""
+)
 symlines = ""
 for k, v in syms.items():
     path = f"super::{k}::{k}" if k in CONV else f"super::super::vg::{v}::{k}"
@@ -287,13 +302,12 @@ for k, v in syms.items():
 rs = f'''// SPDX-License-Identifier: Apache-2.0 OR BSD-3-Clause
 // @generated by admin/avx-ifma/convert.py from rind/src/low/x86_64/vg/{name}.rs.
 //
-// pyca/verified-garbage's `{name}` with its AVX-512VL/IFMA instructions
-// re-encoded as VEX AVX-IFMA, one for one, and its ymm16 to ymm31
-// accumulators renamed onto free ymm0 to ymm15 or spilled to a 96-byte frame.
+// pyca/verified-garbage's `{name}` with its EVEX instructions re-encoded as
+// VEX, one for one{FRAME_NOTE}.
 // Not VG's proven bytes: see the module docs.
 //
-// Its `# Safety` contract is `vg::{name}`'s, with `avx`, `avx2`, `bmi2`, `adx`,
-// and `avx_ifma` as the CPU features in place of AVX-512's.
+// Its `# Safety` contract is `vg::{name}`'s, with {FEATURES} as the CPU
+// features in place of AVX-512's.
 
 {chr(10).join(docs)}
 #[unsafe(naked)]

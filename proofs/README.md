@@ -807,7 +807,10 @@ also writes for aarch64:
 code the CPU runs is proven against: HOL Light's `rfcx25519` where the IFMA
 check returns no token (`o = none`, and every aarch64 CPU), and VG's
 `VerifiedGarbage.Spec.X25519.x25519` of the 32 little-endian bytes, as
-`Rind/VgCurve25519.lean`'s `vgX25519` reads it, where it returns one. The two
+`Rind/VgCurve25519.lean`'s `vgX25519` reads it, where it returns one. On
+x86_64, `o = none` also requires `NoAvxIfma`, that the AVX-IFMA check returns
+none, since a CPU with AVX-IFMA but not AVX-512 IFMA runs VG's ladder
+re-encoded by `admin/avx-ifma`, which no proof covers yet. The two
 specs both transliterate RFC 7748, but HOL Light's stays opaque, so no proof
 equates them. On IFMA CPUs the theorems rest on the axioms
 `vg_x25519_base_spec` and `vg_x25519_exchange_spec`.
@@ -1449,7 +1452,9 @@ and `ed25519::PublicKey` to s2n-bignum's routines and the SHA-512 proof above, i
 `Rind/X86_64/Ed25519Verify.lean`, which checks a multiple of RFC 8032's
 equation with half-size scalars, both of which `admin/prove` also writes for
 aarch64. On x86_64 these assume `NoCurveIfma`, that the CPU lacks AVX-512
-IFMA:
+IFMA, and `ed25519_public_key_new` also assumes `NoAvxIfma`, since a loaded
+public key verifies on the re-encoded AVX-IFMA routines where the CPU has
+them, which no proof covers yet:
 
 - `ed25519_generate`: the key pair's seed is the 32 drawn bytes, and a failed
   draw is refused;

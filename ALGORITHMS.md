@@ -613,8 +613,8 @@ Lake, whose SHA-512 instructions VG also runs, though under load.
 CPUs with AVX-IFMA, the VEX encoding of IFMA, and AVX2, BMI1, BMI2, and ADX
 but no AVX-512 IFMA, such as Arrow Lake, run X25519 and Ed25519 verification
 on the same routines re-encoded by `admin/avx-ifma` ⚡. The transform maps each
-EVEX `vpmadd52luq`, `vpmadd52huq`, and `vpxorq` on a ymm register to its VEX
-form and nothing else, except that VG's X25519 ladder holds three
+EVEX instruction on a ymm register to its VEX form and changes nothing else,
+except that VG's X25519 ladder holds three
 accumulators in ymm16 to ymm18, which VEX cannot name, so each live range of
 one moves onto a ymm register dead throughout it, or else around a spill of
 one to a 96-byte stack frame the ladder allocates, which it frees before it

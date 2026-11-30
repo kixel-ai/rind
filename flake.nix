@@ -337,14 +337,15 @@
             };
 
           # `admin/parse-asm` calls cpp, as, and objdump by their Debian names,
-          # as s2n-bignum's Makefiles do. Each maps to the target's tools,
+          # as s2n-bignum's Makefiles do, and `admin/avx-ifma` calls as,
+          # objdump, and nm by them. Each maps to the target's tools,
           # native where the host matches, so the disassembly it reads can't
           # change unless nixpkgs does.
           debian-cross-tools =
             let
               link = arch: cross: ''
                 ln -s ${cross.stdenv.cc.cc}/bin/${cross.stdenv.cc.targetPrefix}cpp $out/bin/${arch}-linux-gnu-cpp
-                for tool in as objdump; do
+                for tool in as objdump nm; do
                   ln -s ${cross.stdenv.cc.bintools.bintools}/bin/${cross.stdenv.cc.targetPrefix}$tool $out/bin/${arch}-linux-gnu-$tool
                 done
               '';

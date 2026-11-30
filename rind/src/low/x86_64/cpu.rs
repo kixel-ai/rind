@@ -722,7 +722,7 @@ struct Registers {
     /// Leaf 1's ECX, or zero where the CPU has no leaf 1.
     ecx1: u32,
     /// Leaf 7's EBX, ECX, and EDX, and subleaf 1's EAX, or zero where the
-    /// CPU has no leaf 7.
+    /// CPU has no leaf 7, or for subleaf 1, no subleaf 1.
     ebx7: u32,
     ecx7: u32,
     edx7: u32,
@@ -757,9 +757,13 @@ fn registers() -> Registers {
     }
     if leaf0.eax >= 7 {
         // SAFETY: as above.
-        let (leaf7, leaf7_1) = unsafe { (__cpuid_count(7, 0), __cpuid_count(7, 1)) };
-        (found.ebx7, found.ecx7, found.edx7, found.eax7_1) =
-            (leaf7.ebx, leaf7.ecx, leaf7.edx, leaf7_1.eax);
+        let leaf7 = unsafe { __cpuid_count(7, 0) };
+        (found.ebx7, found.ecx7, found.edx7) = (leaf7.ebx, leaf7.ecx, leaf7.edx);
+        // Subleaf 0's EAX is the last subleaf the CPU defines.
+        if leaf7.eax >= 1 {
+            // SAFETY: as above.
+            found.eax7_1 = unsafe { __cpuid_count(7, 1) }.eax;
+        }
     }
     // XSAVE, and OSXSAVE: the OS has enabled `xgetbv`.
     if found.ecx1 & (1 << 26 | 1 << 27) == 1 << 26 | 1 << 27 {
