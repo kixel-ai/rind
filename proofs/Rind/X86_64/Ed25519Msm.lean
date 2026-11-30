@@ -8,8 +8,9 @@ open rind.x86_64.Naf (nafVal nafDigit nafVal_drop naf_spec nafVal_append)
 
 `msm_spec` proves that `low::x86_64::adx_mux::edwards25519_msm` writes
 `[base]B + [s₀]P₀ + [s₁]P₁` in projective coordinates, wherever it runs
-`low::generic::edwards25519_msm` over s2n-bignum's point routines: on CPUs
-with BMI2 and ADX, and on those without AVX2. The rest run its AVX2 port,
+`low::generic::edwards25519_msm` over s2n-bignum's point routines: wherever
+`HaveAvx2::check_edwards25519` finds none, on CPUs without AVX2 and on those
+with ADX but Zen 3. The rest run its AVX2 port,
 which `quest/m4/verified/ed25519-avx2-verify.md` proves.
 
 The multiplication is Straus's method over `low::generic::naf::public_naf`'s
@@ -884,12 +885,12 @@ theorem msm_generic_spec (h : Runs) (res : Std.Array U64 12#usize) (base : Std.A
   exact hr
 
 /-- Ed25519 verification's multi-scalar multiplication runs rind's Straus loop
-over s2n-bignum's point routines: the CPU has BMI2 and ADX, or lacks AVX2.
-The rest run its AVX2 port, which `quest/m4/verified/ed25519-avx2-verify.md`
-proves. Neither check reads an input. -/
+over s2n-bignum's point routines: `HaveAvx2::check_edwards25519` finds none,
+as on CPUs without AVX2 and on those with ADX but Zen 3. The rest run its
+AVX2 port, which `quest/m4/verified/ed25519-avx2-verify.md` proves. The check
+reads no input. -/
 def MsmS2n : Prop :=
-  ∃ o o1, low.x86_64.cpu.HaveBmi2Adx.check = ok o ∧ low.x86_64.cpu.HaveAvx2.check = ok o1 ∧
-    (o.isSome ∨ o1 = none)
+  low.x86_64.cpu.HaveAvx2.check_edwards25519 = ok none
 
 /-- `low::x86_64::adx_mux::edwards25519_msm` writes `[base]B + [s₀]P₀ + [s₁]P₁`
 in projective coordinates, for two points of the group in extended ones. -/
@@ -902,15 +903,10 @@ theorem msm_spec (h : Runs) (hm : MsmS2n) (res : Std.Array U64 12#usize) (base :
         (edPow P₁ (wordsNat (scalars.val[1]!).val))) r.val ⦄ := by
   have hg := msm_generic_spec h res base scalars points ⟨P₀, hP₀⟩ ⟨P₁, hP₁⟩ h₀ h₁
   simp only [PRep, EdG.mul_val, pow_val'] at hg
-  obtain ⟨o, o1, ho, ho1, hc⟩ := hm
   unfold low.x86_64.adx_mux.edwards25519_msm
-  rw [ho, ho1]
+  rw [hm]
   simp only [bind_ok]
-  rcases o with _ | t
-  · simp only [Option.isSome_none, Bool.false_eq_true, false_or] at hc
-    subst hc
-    exact hg
-  · exact hg
+  exact hg
 
 end Msm
 

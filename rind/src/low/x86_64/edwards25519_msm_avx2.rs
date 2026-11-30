@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 //! Ed25519 verification's `[b]B + [s0]P0 + [s1]P1` on CPUs with AVX2 but
-//! without ADX, ported from curve25519-dalek 5.0.0's AVX2 backend: its field
+//! without ADX, and on Zen 3 (`HaveAvx2::check_edwards25519`), ported from curve25519-dalek 5.0.0's AVX2 backend: its field
 //! arithmetic (`backend/vector/avx2/field.rs`), its parallel point formulas
 //! (`backend/vector/avx2/edwards.rs`), and its table of the base point's odd
 //! multiples, with a second for `[2^128]B`. The loop is

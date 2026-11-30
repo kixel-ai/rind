@@ -1457,8 +1457,9 @@ addition and multiples of the twisted Edwards group in `Rind/Edwards.lean`,
 with no axiom. Each theorem
 assumes `Runs` and `RunsSha512`, and each with a message bounds it at
 2^64 - 64 bytes. The two that verify also assume `MsmS2n`, that the CPU runs
-the multi-scalar multiplication over s2n-bignum's point routines (it has BMI2
-and ADX, or lacks AVX2) rather than the AVX2 port, which
+the multi-scalar multiplication over s2n-bignum's point routines
+(`HaveAvx2::check_edwards25519` finds none: it lacks AVX2, or has ADX and is
+not Zen 3) rather than the AVX2 port, which
 `quest/m4/verified/ed25519-avx2-verify.md` plans to prove. `Rind/X86_64/Ed25519Msm.lean`
 proves that multiplication, `low::generic::edwards25519_msm`, computes
 `[b]B + [s0]P0 + [s1]P1` over the contracts of s2n-bignum's

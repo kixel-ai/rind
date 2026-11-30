@@ -34,8 +34,8 @@ CPUs without it run aws-lc's scalar SHA-384 and SHA-512. CPUs with AVX2 but with
 and decapsulation as ML-KEM-512's, on s2n-bignum ✓ + mlkem-native ✓, and only
 its encapsulation on [verified-garbage] (see [ML-KEM](#ml-kem)). CPUs
 without AVX-512 IFMA run X25519 and Ed25519 on s2n-bignum ✓ and rind's
-glue, not verified-garbage (see [ECC](#ecc)), except that without ADX
-Ed25519 verification's multiplication runs curve25519-dalek ⚡, as above, and
+glue, not verified-garbage (see [ECC](#ecc)), except that without ADX,
+and on Zen 3, Ed25519 verification's multiplication runs curve25519-dalek ⚡, as above, and
 ChaCha20-Poly1305 on the no AVX2 column's aws-lc ⚡ (see
 [Symmetric cryptography](#symmetric-cryptography)).
 
