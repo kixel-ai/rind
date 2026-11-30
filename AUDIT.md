@@ -304,8 +304,9 @@ Hand-written arithmetic no proof covers, by where it came from:
   portable arithmetic on edge-case limbs, as
   [TESTING.md](TESTING.md#vector-suites) describes.
 - **Ports to Rust**: mlkem-native's and mldsa-native's C, outside their CBMC
-  proofs; curve25519-dalek's AVX2 backend, for Ed25519 verification on
-  x86_64 without ADX; and aws-lc's constant-time SSE2 AES and integer GHASH.
+  proofs; curve25519-dalek's AVX2 backend, for Ed25519 verification and
+  edwards25519's constant-time multiplication on x86_64 without ADX and on
+  Zen 3; and aws-lc's constant-time SSE2 AES and integer GHASH.
   `low::generic::mldsa_poly::backend_matches_port` checks the ML-DSA port
   against the AVX2 and Neon routines.
 - **curve25519-dalek's serial backend**, X25519, Ed25519, and ristretto255
@@ -344,10 +345,8 @@ Functions no test runs: the nightly `coverage` workflow fails on a
 published function that no tier runs, unless `admin/coverage.allow` gives
 a reason. It allows the unpublished rind-fips and rind-openssl and rind's
 FIPS code, which only rind-fips runs; the decryption keys' wipes that drop
-glue never reaches; error arms for failures no test can cause; and pyrind's
-and rind-dart's functions their 0.4 reshapes rewrite, which
-[Every published function runs under a test](/quest/m2/confidence/uncovered-functions.md)
-then tests.
+glue never reaches; error arms for failures no test can cause; and
+rind-rustls's error builder for a rustls without `std`, which no test builds.
 
 ## `unsafe`
 

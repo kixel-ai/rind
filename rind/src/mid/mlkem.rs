@@ -590,6 +590,11 @@ impl<P: Params> DecapKey<P> {
         let rho: [u8; 32] = low::ct::into_public(rho.try_into().unwrap());
         let sigma = KpkeRandomness(sigma.try_into().unwrap());
 
+        #[cfg(rind_backend = "x86_64")]
+        if P::K == 3 && low::mlkem_keygen_interleaves() {
+            return Self::kpke_keygen_interleaved(&rho, &sigma.0);
+        }
+
         // 3. - 7.
         let a_hat = Coeffs::<P::Matrix, Ntt>::sample(&rho, false);
 
@@ -625,6 +630,124 @@ impl<P: Params> DecapKey<P> {
         let decap = s_hat.to_bytes();
 
         (encap, decap)
+    }
+
+    /// ML-KEM-768 with matrix sampling and public-key hashing in the same
+    /// batch of Keccak permutations, using the rows the previous batches
+    /// have already encoded.
+    #[cfg(rind_backend = "x86_64")]
+    #[expect(
+        clippy::indexing_slicing,
+        clippy::unwrap_used,
+        reason = "K = 3 gives three rows and 1152 bytes of encoded polynomials, three chunks of 384 bytes"
+    )]
+    fn kpke_keygen_interleaved(rho: &[u8; 32], sigma: &[u8; 32]) -> (EncapKey<P>, Encoded<P>) {
+        let mut a_hat = Coeffs::<P::Matrix, Ntt>::zero();
+        let rows = a_hat.0.as_mut().as_chunks_mut::<3>().0;
+        let mut noise = [[0; 128]; 2];
+        sample_ntt::keygen_row(
+            rho,
+            0,
+            sha3::KeygenLane::Noise {
+                seed: sigma,
+                samples: &mut noise,
+            },
+            &mut rows[0],
+        );
+
+        let [s2, e0, e1, e2] = sample_poly_cbd_4x(2, sigma, 2, 4);
+        let mut s = Coeffs::<P::Vector, Normal>::zero();
+        let mut e = Coeffs::<P::Vector, Normal>::zero();
+        let [s0, s1, s_last]: &mut [Poly; 3] = s.0.as_mut().try_into().unwrap();
+        sample_cbd2(&noise[0], s0);
+        sample_cbd2(&noise[1], s1);
+        *s_last = s2;
+        e.0.as_mut().copy_from_slice(&[e0, e1, e2]);
+        let mut s_hat = s.ntt();
+        let mut t_hat = e.ntt();
+        let s_cache = s_hat.mul_cache();
+
+        let mut bytes = P::EncapKeyBytes::filled(0);
+        let (encoded, rho_bytes) = bytes.as_mut().split_at_mut(1152);
+        let t = t_hat.0.as_mut();
+        Self::kpke_keygen_row(
+            &rows[0],
+            &s_hat,
+            &s_cache,
+            &mut t[0],
+            (&mut encoded[..384]).try_into().unwrap(),
+        );
+
+        // Each encoded polynomial is 384 bytes and SHA3-256 absorbs blocks
+        // of 136 bytes. One completed row supplies two blocks, two rows
+        // supply five, and the third row leaves four permutations to do.
+        let mut hash = sha3::Sha3_256Context::new();
+        sample_ntt::keygen_row(
+            rho,
+            1,
+            sha3::KeygenLane::Hash {
+                hash: &mut hash,
+                blocks: encoded[..272].as_chunks().0,
+            },
+            &mut rows[1],
+        );
+        Self::kpke_keygen_row(
+            &rows[1],
+            &s_hat,
+            &s_cache,
+            &mut t[1],
+            (&mut encoded[384..768]).try_into().unwrap(),
+        );
+
+        sample_ntt::keygen_row(
+            rho,
+            2,
+            sha3::KeygenLane::Hash {
+                hash: &mut hash,
+                blocks: encoded[272..680].as_chunks().0,
+            },
+            &mut rows[2],
+        );
+        Self::kpke_keygen_row(
+            &rows[2],
+            &s_hat,
+            &s_cache,
+            &mut t[2],
+            (&mut encoded[768..]).try_into().unwrap(),
+        );
+        rho_bytes.copy_from_slice(rho);
+        hash.update(&bytes.as_ref()[680..]);
+
+        let encap = EncapKey {
+            h_ek: hash.finish(),
+            hashed: true,
+            bytes,
+            decoded: Some(Box::new(Decoded {
+                t_hat_coeffs: t_hat,
+                transpose_a_hat: a_hat.transpose(),
+            })),
+        };
+        s_hat.reduce_in_place();
+        (encap, s_hat.to_bytes())
+    }
+
+    #[cfg(rind_backend = "x86_64")]
+    fn kpke_keygen_row(
+        row: &[Poly; 3],
+        s: &Coeffs<P::Vector, Ntt>,
+        cache: &Coeffs<<P::Vector as Vector>::MulCache, MulCache>,
+        result: &mut Poly,
+        encoded: &mut [u8; 384],
+    ) {
+        let mut term = Coeffs::<Poly, Ntt>::zero();
+        basemul(&mut term.0, row, s.0.as_ref(), cache.0.as_ref());
+        low::mlkem_tomont(&mut term.0);
+        for (result, term) in result.iter_mut().zip(term.0) {
+            *result = result.wrapping_add(term);
+        }
+        low::mlkem_reduce(result);
+        *result = low::ct::into_public(*result);
+        low::mlkem_tobytes(encoded, result);
     }
 
     /// This is Algorithm 15: K-PKE.Decrypt(dk_PKE, c)
