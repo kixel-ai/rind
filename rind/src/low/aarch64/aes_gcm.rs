@@ -26,7 +26,7 @@ pub(crate) fn seal(
     aad: &[u8],
     cipher_inout: &mut [u8],
 ) -> [u8; 16] {
-    if is_aes192(key) {
+    if long_aes192(key, aad.len(), cipher_inout.len()) {
         return seal_aes192(key, table, nonce, aad, cipher_inout);
     }
     tagged::<true>(key, table, nonce, aad, cipher_inout)
@@ -42,21 +42,26 @@ pub(crate) fn open(
     cipher_inout: &mut [u8],
     tag: &[u8; 16],
 ) -> bool {
-    if is_aes192(key) {
+    if long_aes192(key, aad.len(), cipher_inout.len()) {
         return open_aes192(key, table, nonce, aad, cipher_inout, tag);
     }
     ct_equal(&tagged::<false>(key, table, nonce, aad, cipher_inout), tag)
 }
 
 /// Whether `key` is an AES-192 one on the AES instructions, the only kind
-/// [`vg`] may take. Everything else follows `seal` and `open`'s one branch to
-/// [`tagged`] as it did before there was one: the short messages of AES-128
-/// and AES-256 keys, which QUIC seals most, measured 2 to 3 ns slower once
-/// `seal` and `open` held VG's call themselves, and a tail call into these
-/// two leaves their code as it was.
+/// [`vg`] may take, and the message may be past a short path's blocks. The
+/// length goes first: it is the one compare a short message of any key takes,
+/// so it keeps `seal` and `open` as they were before this branch, to a tail
+/// call into [`tagged`]; the short messages of AES-128 and AES-256 keys, which
+/// QUIC seals most, measured 2 to 3 ns slower once `seal` and `open` held
+/// VG's call themselves. `vg` makes the exact test.
 #[inline(always)]
-fn is_aes192(key: &AesKey) -> bool {
-    matches!(key, AesKey::Hw(HwKey::Aes192(_)))
+fn long_aes192(key: &AesKey, aad_len: usize, len: usize) -> bool {
+    // Each of `aad` and the message rounds up to a block, so more than
+    // `SHORT_SEAL_BLOCKS` blocks together is more than two blocks fewer in
+    // bytes, and `SHORT_SEAL_BLOCKS` is the smaller of the two thresholds.
+    aad_len.saturating_add(len) > 16 * (SHORT_SEAL_BLOCKS - 2)
+        && matches!(key, AesKey::Hw(HwKey::Aes192(_)))
 }
 
 /// `seal` for an AES-192 key.
@@ -203,6 +208,7 @@ pub(crate) fn tagged_from<const ENC: bool>(
 /// only once its AES is done.
 const SHORT_SEAL_BLOCKS: usize = 15;
 const SHORT_OPEN_BLOCKS: usize = 31;
+const _: () = assert!(2 <= SHORT_SEAL_BLOCKS && SHORT_SEAL_BLOCKS <= SHORT_OPEN_BLOCKS);
 
 /// Encrypts (if `ENC`) or decrypts a short message in one pass, and returns
 /// its tag: its counter blocks and `y0` encrypt together, and one GHASH
