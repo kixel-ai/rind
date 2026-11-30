@@ -19,7 +19,7 @@ pub(crate) type Decompress = for<'a> fn(&[u8], &'a mut [u8]) -> Result<&'a [u8],
 
 /// `encoded`, an X9.62 point, as its uncompressed encoding: itself, for the
 /// curve's parser to check, or the compressed point `decompress` checks and
-/// decompresses into `output`. A hybrid point is refused, as BoringSSL does.
+/// decompresses into `output`, or the hybrid point [`hybrid`] rewrites there.
 pub(crate) fn uncompressed<'a>(
     encoded: &'a [u8],
     decompress: Decompress,
@@ -28,9 +28,30 @@ pub(crate) fn uncompressed<'a>(
     match encoded.first() {
         Some(0x04) => Ok(encoded),
         Some(0x02 | 0x03) => decompress(encoded, output),
+        Some(0x06 | 0x07) => hybrid(encoded, output),
         Some(_) => Err(KeyFormatError::PointEncoding.into()),
         None => Err(KeyFormatError::WrongLength.into()),
     }
+}
+
+/// `encoded`, an X9.62 hybrid point, as the uncompressed one with its
+/// coordinates, written to the start of `output`, as aws-lc reads it.
+///
+/// A hybrid point's prefix, `0x06` or `0x07`, repeats the parity of `y` that
+/// its last byte already gives, so one that disagrees is refused. The curve's
+/// parser then checks the length and that the point is on the curve.
+pub(crate) fn hybrid<'a>(encoded: &[u8], output: &'a mut [u8]) -> Result<&'a [u8], Error> {
+    let (&prefix, coordinates) = encoded.split_first().ok_or(KeyFormatError::WrongLength)?;
+    if !matches!(prefix, 0x06 | 0x07) || coordinates.last().is_none_or(|y| y & 1 != prefix & 1) {
+        return Err(KeyFormatError::PointEncoding.into());
+    }
+    let point = output
+        .get_mut(..encoded.len())
+        .ok_or(KeyFormatError::WrongLength)?;
+    let (tag, rest) = point.split_first_mut().ok_or(KeyFormatError::WrongLength)?;
+    *tag = 0x04;
+    rest.copy_from_slice(coordinates);
+    Ok(point)
 }
 
 /// A decoded `ECPrivateKey`: its scalar's bytes, and the public key it
@@ -123,21 +144,26 @@ pub(crate) fn encode_pkcs8<'a>(
     .encode(output)
 }
 
-/// Whether `encoded`, an X9.62 uncompressed or compressed point, is
+/// Whether `encoded`, an X9.62 uncompressed, compressed, or hybrid point, is
 /// `uncompressed`.
 ///
 /// A compressed point is `x` and the parity of `y`, which name at most
 /// one point, so comparing them with `uncompressed`'s matches exactly the
-/// encodings that decompress to it, with no square root. A hybrid point
-/// is refused.
+/// encodings that decompress to it, with no square root. A hybrid point is
+/// both coordinates, so it matches when they do and its prefix gives `y`'s
+/// parity.
 pub(crate) fn is_public_key(uncompressed: &[u8], encoded: &[u8]) -> bool {
     let Some((_, xy)) = uncompressed.split_first() else {
         return false;
     };
     let (x, y) = xy.split_at(xy.len() / 2);
+    let parity = y.last().map(|y| y & 1);
     match encoded.split_first() {
         Some((&tag @ (0x02 | 0x03), compressed)) => {
-            compressed == x && y.last().is_some_and(|y| tag == 0x02 | (y & 1))
+            compressed == x && parity.is_some_and(|parity| tag == 0x02 | parity)
+        }
+        Some((&tag @ (0x06 | 0x07), hybrid)) => {
+            hybrid == xy && parity.is_some_and(|parity| tag == 0x06 | parity)
         }
         _ => encoded == uncompressed,
     }

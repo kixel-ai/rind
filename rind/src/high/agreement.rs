@@ -435,8 +435,8 @@ fn x25519_to_pkcs8<'a>(key: &x25519::PrivateKey, output: &'a mut [u8]) -> Result
 }
 
 /// Implements [`Agree`] for a NIST curve, and defines
-/// `$public_key`, which parses a peer's X9.62 point, uncompressed or
-/// compressed, as its uncompressed encoding.
+/// `$public_key`, which parses a peer's X9.62 point, uncompressed,
+/// compressed, or hybrid, as its uncompressed encoding.
 macro_rules! nist_curve {
     ($curve:ident, $variant:ident, $curve_type:ty, $public_key:ident) => {
         fn $public_key(algorithm: &'static Algorithm, bytes: &[u8]) -> Result<PublicKey, Error> {
@@ -529,8 +529,9 @@ impl PublicKey {
     const MAX_LEN: usize = p521::PublicKey::BYTES;
 
     /// Parses a peer's public key for `algorithm`: X25519's 32 bytes, any
-    /// value, or a NIST curve's X9.62 point, uncompressed or compressed,
-    /// refused off the curve.
+    /// value, or a NIST curve's X9.62 point, uncompressed, compressed, or
+    /// hybrid (prefix `0x06` or `0x07`, then both coordinates, as aws-lc-rs
+    /// takes it), refused off the curve.
     ///
     /// Its bytes are then what [`PrivateKey::agree`] takes, a NIST curve's
     /// point uncompressed.
@@ -1239,17 +1240,31 @@ mod tests {
                 }
             }
 
-            // A hybrid point, an unknown tag, an empty key, the wrong
-            // length, and `x` at or above p are refused.
             let ours = PrivateKey::generate(algorithm)
                 .unwrap()
                 .public_key()
                 .clone();
+
+            // A hybrid point is taken, uncompressed once parsed, when its
+            // prefix gives `y`'s parity and refused when it gives the other.
             let mut hybrid = ours.as_ref().to_vec();
             hybrid[0] = 6 | (hybrid[hybrid.len() - 1] & 1);
+            assert_eq!(
+                PublicKey::new(algorithm, &hybrid).unwrap().as_ref(),
+                ours.as_ref()
+            );
+            let mut other_y = hybrid.clone();
+            other_y[0] ^= 1;
+
+            // An unknown tag, an empty key, the wrong length, and `x` at or
+            // above p are refused too.
             let compressed = compress(ours.as_ref());
-            let refusals: [(&[u8], KeyFormatError); 5] = [
-                (&hybrid, KeyFormatError::PointEncoding),
+            let mut short = hybrid.clone();
+            short.pop();
+            short[0] = 6 | (short[short.len() - 1] & 1);
+            let refusals: [(&[u8], KeyFormatError); 7] = [
+                (&other_y, KeyFormatError::PointEncoding),
+                (&short, KeyFormatError::WrongLength),
                 (
                     &[&[5][..], &compressed[1..]].concat(),
                     KeyFormatError::PointEncoding,
@@ -1263,6 +1278,7 @@ mod tests {
                     &[&[2][..], &vec![0xff; compressed.len() - 1]].concat(),
                     KeyFormatError::NotOnCurve,
                 ),
+                (&[0x06], KeyFormatError::PointEncoding),
             ];
             for (bytes, error) in refusals {
                 assert_eq!(PublicKey::new(algorithm, bytes).err(), Some(error.into()));

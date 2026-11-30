@@ -104,6 +104,10 @@ aws-lc-rs = { version = "1.19", default-features = false, features = ["alloc", "
 # features, as `admin/ctgrind` does; otherwise they build as no-ops.
 crabgrind = { version = "0.4", default-features = false }
 hex = { version = "0.4", features = ["serde"] }
+# RustCrypto's ECDH, the differential reference that shares no code with rind.
+p256 = { version = "0.14", default-features = false, features = ["alloc", "ecdh", "pkcs8"] }
+p384 = { version = "0.14", default-features = false, features = ["alloc", "ecdh", "pkcs8"] }
+p521 = { version = "0.14", default-features = false, features = ["alloc", "ecdh", "pkcs8"] }
 proptest = "1.5.0"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

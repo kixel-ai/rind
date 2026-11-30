@@ -10,6 +10,7 @@ use crate::encoding::{
 };
 use crate::error::{KeyRejected, Unspecified, unspecified};
 use crate::rand::SecureRandom;
+use crate::spki::{self, Spki};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum AlgorithmId {
@@ -32,6 +33,16 @@ impl Algorithm {
             AlgorithmId::EcdhP384 => &rind::agreement::ECDH_P384,
             AlgorithmId::EcdhP521 => &rind::agreement::ECDH_P521,
             AlgorithmId::X25519 => &rind::agreement::X25519,
+        }
+    }
+
+    /// How a `SubjectPublicKeyInfo` names this algorithm's keys.
+    fn spki(&self) -> Spki {
+        match self.id {
+            AlgorithmId::EcdhP256 => Spki::Curve(&spki::P256),
+            AlgorithmId::EcdhP384 => Spki::Curve(&spki::P384),
+            AlgorithmId::EcdhP521 => Spki::Curve(&spki::P521),
+            AlgorithmId::X25519 => Spki::X25519,
         }
     }
 
@@ -324,7 +335,7 @@ pub enum ParsedPublicKeyFormat {
     Uncompressed,
     /// A compressed X9.62 point.
     Compressed,
-    /// A hybrid X9.62 point, which rind refuses.
+    /// A hybrid X9.62 point.
     Hybrid,
     /// X25519's raw 32 bytes.
     Raw,
@@ -333,19 +344,28 @@ pub enum ParsedPublicKeyFormat {
 }
 
 impl ParsedPublicKey {
+    /// Parses `bytes` as aws-lc-rs does: a `SubjectPublicKeyInfo` that names
+    /// the algorithm, which [`Spki`] reads as aws-lc does, or else the raw
+    /// key. X25519 takes the raw key unless the structure's is 32 bytes.
     fn new(bytes: &[u8], algorithm: &'static Algorithm) -> Result<Self, KeyRejected> {
         let Some(&first) = bytes.first() else {
             return Err(KeyRejected::unspecified());
         };
-        let (format, key) = match rind::agreement::PublicKey::from_spki(algorithm.rind(), bytes) {
-            Ok(key) => (ParsedPublicKeyFormat::X509, key),
-            Err(_) => {
+        let nist = algorithm.id != AlgorithmId::X25519;
+        let (format, key) = match algorithm.spki().key(bytes) {
+            Some(key) if nist || key.len() == 32 => (
+                ParsedPublicKeyFormat::X509,
+                rind::agreement::PublicKey::new(algorithm.rind(), key)
+                    .map_err(|_| KeyRejected::invalid_encoding())?,
+            ),
+            _ => {
                 let key = rind::agreement::PublicKey::new(algorithm.rind(), bytes)
                     .map_err(|_| KeyRejected::invalid_encoding())?;
                 let format = match (algorithm.id, first) {
                     (AlgorithmId::X25519, _) => ParsedPublicKeyFormat::Raw,
                     (_, 0x02 | 0x03) => ParsedPublicKeyFormat::Compressed,
                     (_, 0x04) => ParsedPublicKeyFormat::Uncompressed,
+                    (_, 0x06 | 0x07) => ParsedPublicKeyFormat::Hybrid,
                     _ => ParsedPublicKeyFormat::Unknown,
                 };
                 (format, key)

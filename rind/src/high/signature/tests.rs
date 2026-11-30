@@ -1014,15 +1014,29 @@ fn ecdsa_spki_decompresses() {
         let signature = pair.sign(b"message").unwrap();
         parsed.verify(b"message", signature.as_ref()).unwrap();
 
-        // `new` takes it uncompressed only, and a hybrid point is refused
-        // either way.
+        // `new` takes it uncompressed or hybrid, not compressed, and keeps
+        // the point uncompressed. A hybrid point whose prefix gives the
+        // other `y` is refused either way.
         assert_eq!(
             rejected(PublicKey::new(verification, &compressed)),
             KeyFormatError::Compressed.into()
         );
         let hybrid = [&[6 | (y[y.len() - 1] & 1)][..], &point[1..]].concat();
+        let other_y = [&[7 ^ (y[y.len() - 1] & 1)][..], &point[1..]].concat();
+        for parsed in [
+            PublicKey::new(verification, &hybrid).unwrap(),
+            PublicKey::from_spki(verification, &spki(&hybrid)).unwrap(),
+        ] {
+            assert_eq!(parsed.as_ref(), point);
+            assert_eq!(parsed.to_spki().as_ref(), spki(point));
+            parsed.verify(b"message", signature.as_ref()).unwrap();
+        }
         assert_eq!(
-            rejected(PublicKey::from_spki(verification, &spki(&hybrid))),
+            rejected(PublicKey::new(verification, &other_y)),
+            KeyFormatError::PointEncoding.into()
+        );
+        assert_eq!(
+            rejected(PublicKey::from_spki(verification, &spki(&other_y))),
             KeyFormatError::PointEncoding.into()
         );
 

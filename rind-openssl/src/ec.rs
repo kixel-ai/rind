@@ -317,8 +317,8 @@ impl Public {
     /// P-521's uncompressed point.
     const MAX_LEN: usize = 133;
 
-    /// Parses a peer's point, uncompressed or compressed, refusing one off
-    /// the curve.
+    /// Parses a peer's point, uncompressed, compressed, or hybrid as OpenSSL
+    /// reads it, refusing one off the curve.
     fn new(curve: Curve, encoded: &[u8]) -> Result<Self, rind::Error> {
         let parsed = agreement::PublicKey::new(curve.agreement(), encoded)?;
         let mut public = Self {

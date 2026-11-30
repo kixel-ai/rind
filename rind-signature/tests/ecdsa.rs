@@ -220,9 +220,14 @@ macro_rules! curve_tests {
                 *off_curve.last_mut().unwrap() ^= 1;
                 let mut bad_tag = point.clone();
                 bad_tag[0] = 0x05;
+                // RustCrypto has no hybrid form, which rind's key agreement
+                // public key takes.
+                let mut hybrid = point.clone();
+                hybrid[0] = 0x06 | (point[point.len() - 1] & 1);
                 for (what, bad) in [
                     ("off the curve", off_curve),
                     ("bad tag", bad_tag),
+                    ("hybrid", hybrid),
                     ("infinity", vec![0u8]),
                     ("empty", vec![]),
                     ("truncated", point[..point.len() - 1].to_vec()),

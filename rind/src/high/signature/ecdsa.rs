@@ -369,11 +369,18 @@ impl PublicKey {
     /// Parses an X9.62 uncompressed point for `algorithm`, refusing a
     /// malformed key before any signature arrives.
     ///
-    /// A compressed point is refused, which
+    /// A hybrid point (prefix `0x06` or `0x07`, then both coordinates, as
+    /// aws-lc-rs takes it) is taken and kept uncompressed. A compressed point
+    /// is refused, which
     /// [`agreement::PublicKey::new`](crate::agreement::PublicKey::new)
     /// decompresses, and [`Self::from_spki`] takes inside a
     /// `SubjectPublicKeyInfo`.
     pub fn new(algorithm: &VerificationAlgorithm, point: &[u8]) -> Result<Self, Error> {
+        let mut rewritten = [0; MAX_UNCOMPRESSED_PUBLIC_KEY_LEN];
+        let point = match point.first() {
+            Some(0x06 | 0x07) => sec1::hybrid(point, &mut rewritten)?,
+            _ => point,
+        };
         Ok(Self {
             key: (algorithm.parse)(point)?,
             algorithm: algorithm.ecdsa,
@@ -385,7 +392,9 @@ impl PublicKey {
     /// DER, refusing one that names another algorithm or curve.
     ///
     /// It names `id-ecPublicKey` and the algorithm's curve, and its point
-    /// may be compressed (RFC 5480), which this decompresses.
+    /// may be compressed (RFC 5480), which this decompresses, or hybrid, as
+    /// [`Self::new`] takes it. Bytes after the structure are refused, and so
+    /// are explicit curve parameters.
     pub fn from_spki(algorithm: &VerificationAlgorithm, der: &[u8]) -> Result<Self, Error> {
         let curve = Some(asn1::Any::ObjectId(curve_oid(algorithm.ecdsa.curve)));
         let point = spki::decode(der, &[&asn1::oid::id_ecPublicKey], curve)?;

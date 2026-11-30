@@ -221,7 +221,13 @@ impl VerificationAlgorithm for EcdsaVerificationAlgorithm {
         msg: untrusted::Input<'_>,
         signature: untrusted::Input<'_>,
     ) -> Result<(), error::Unspecified> {
-        let key = rind::ecdsa::PublicKey::new(self.rind, public_key.as_slice_less_safe());
+        // ring takes only an uncompressed point, where rind also takes a
+        // hybrid one.
+        let public_key = public_key.as_slice_less_safe();
+        if public_key.first() != Some(&0x04) {
+            return Err(error::Unspecified);
+        }
+        let key = rind::ecdsa::PublicKey::new(self.rind, public_key);
         verified(
             key.and_then(|key| {
                 key.verify(msg.as_slice_less_safe(), signature.as_slice_less_safe())

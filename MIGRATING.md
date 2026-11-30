@@ -156,9 +156,11 @@ protocols with their own integrity protection need. ring has none.
 | `AsDer<EcPrivateKeyRfc5915Der>::as_der()`, `PublicKey::as_be_bytes()` | none; an ECDSA key pair's `to_sec1()` |
 | `algorithm()` on each type | none |
 
-`agree` refuses a compressed or DER-encoded peer key, which aws-lc-rs takes;
-`PublicKey::new` and `from_spki` parse them first. Each refuses a hybrid
-point, which aws-lc-rs takes and BoringSSL refuses.
+`agree` refuses a compressed, hybrid, or DER-encoded peer key, which
+aws-lc-rs takes; `PublicKey::new` and `from_spki` parse them first.
+`from_spki` is stricter than aws-lc-rs's `SubjectPublicKeyInfo`: it refuses
+bytes after it and curve parameters written out, and takes WebCrypto's
+`id-ecDH`, which aws-lc-rs refuses.
 X25519 keys load from and encode to PKCS#8 (RFC 8410), which aws-lc-rs's
 agreement keys refuse.
 
@@ -229,14 +231,15 @@ for ECDSA and RSA, and version 2 only with its public key for Ed25519.
 | `EcdsaKeyPair::private_key().as_be_bytes()` (not in ring) | `to_scalar()`, an `ecdsa::Scalar` wiped on drop |
 | `EcdsaKeyPair::sign(rng, m)` | `sign(m)`, which takes no random source and returns an `ecdsa::Signature` |
 
-`ecdsa::PublicKey::new` refuses a compressed point and a
-`SubjectPublicKeyInfo`, which aws-lc-rs takes. `from_spki` takes the latter,
-with its point compressed or not, and `agreement::PublicKey::new`
-decompresses a bare point.
+`ecdsa::PublicKey::new` takes a hybrid point as aws-lc-rs does, but refuses a
+compressed point and a `SubjectPublicKeyInfo`, which aws-lc-rs takes.
+`from_spki` takes the latter, with its point compressed, hybrid, or neither,
+though not bytes after it or curve parameters written out, and
+`agreement::PublicKey::new` decompresses a bare point.
 
-A key pair's loaders take its public key uncompressed or compressed, as
-aws-lc-rs does, but refuse a hybrid point, which aws-lc-rs takes; ring, and
-so rind-ring, takes only the uncompressed one. `from_scalar_and_public_key`
+A key pair's loaders take its public key uncompressed, compressed, or
+hybrid, as aws-lc-rs does; ring, and so rind-ring, takes only the
+uncompressed one. `from_scalar_and_public_key`
 refuses a scalar that is not exactly the curve's length, as ring does, where
 aws-lc-rs takes leading zeros added or stripped.
 
