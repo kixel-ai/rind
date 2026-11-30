@@ -1289,8 +1289,8 @@ time, as on aarch64, and assumes `RunsSha3`, the entry guard alone.
 
 ML-KEM's polynomial arithmetic, against FIPS 203 as SymCrypt's Lean spec
 (`Rind/SymCrypt/MlKem.lean`, MIT) states it, and of rind's Rust the coding
-below it and, on aarch64, the matrix sampling and ML-KEM-768's K-PKE and its
-key encapsulation; x86_64's construction has
+below it and, on aarch64, the matrix sampling and ML-KEM-768's K-PKE, its
+key encapsulation, and its decapsulation key parsing; x86_64's construction has
 [its quest](/quest/m4/verified/mlkem-construction.md):
 
 - `NTT_get`, `NTTInv_get` (`Rind/MlKem.lean`): Algorithms 9 and 10 compute
@@ -1412,6 +1412,19 @@ pyca/verified-garbage's encapsulation does not run (`NoVgEncaps`),
 `encaps_mitigated_fips` and `parse_mitigated_fips`, which accepts a key
 exactly when FIPS 203's encapsulation key check (`Encaps.KeyCheck`, section
 7.2) does. Each that samples a matrix assumes `Halts` for its inputs.
+
+`Rind/Aarch64/MlKemDecapKey.lean` covers a decapsulation key from outside
+rind, FIPS 203's encoding `dk`: `parse_mitigated_fips` states that
+`DecapKey::parse_mitigated`, which `Params::parse_decap_key` runs, accepts it
+exactly when it passes the decapsulation input check (`Decaps.KeyCheck`,
+section 7.3), the encapsulation key check on the `ek` it holds, and the same
+modulus check on `dkPKE`, which FIPS 203 does not ask for but Wycheproof
+holds such a key to (`Accepted`); `from_bytes_mitigated_fips`, that
+`DecapKey::from_bytes_mitigated`, the input check alone that the FIPS
+module's ACVP build tests, accepts it exactly when `Decaps.KeyCheck` does;
+and `decaps_parsed_fips`, that `decaps_mitigated` of the key either returns
+is FIPS 203's `ML-KEM.Decaps` (Algorithm 21) on `dk`. Both parse functions
+sample the matrix before they check the hash, so they assume `Halts` too.
 
 `Rind/MlKemCoding.lean` states what they need of the spec, with no Rust:
 `ByteEncode_bit`, `ByteDecode_get`, and `SamplePolyCBD_get` give each bit or
@@ -2335,7 +2348,8 @@ beyond Lean's own.
   `Rind/Aarch64/MlKemSample.lean`: rind's matrix sampling and ML-KEM-768's
   `Decoded::new`; `Rind/Aarch64/MlKemKeygen.lean`: its K-PKE key generation;
   `Rind/Aarch64/MlKemKem.lean`: its key encapsulation, as FIPS 203's internal
-  functions.
+  functions; `Rind/Aarch64/MlKemDecapKey.lean`: its decapsulation key
+  parsing, as FIPS 203's input checks, and decapsulation of a parsed key.
 - `Rind/<Arch>/ShaBlocks.lean`: SHA-1 and SHA-256's block functions on each
   target, SHA-1's padded last blocks, and SHA-256's padded last blocks and
   finish; `Rind/Aarch64/Sha256Hw.lean`, the axiom for aarch64's routine with
