@@ -142,7 +142,7 @@ with portable Rust in place of the assembly armv7 runs regardless.
 | AES-GCM | s2n-bignum + Graviola + rind | aws-lc + rind |  | aws-lc + rind |
 | AES block, AES-CTR | Graviola + rind | aws-lc |  | aws-lc |
 | AES-KW, AES-KWP, AES-CBC | Graviola + rind | aws-lc + rind |  | aws-lc + rind |
-| ChaCha20 | verified-garbage ✓ + Graviola |  | aws-lc + HACL* ✓ | HACL* ✓ |
+| ChaCha20 | verified-garbage ✓ + Graviola ✓ + HACL* ✓ |  | aws-lc + HACL* ✓ | HACL* ✓ |
 | ChaCha20 (header protection) | HACL* ✓ + rind |  |  |  |
 | ChaCha20-Poly1305, XChaCha20-Poly1305 | verified-garbage ✓ + HACL* ✓ | verified-garbage ✓ + aws-lc ⚡ + HACL* ✓ |  | HACL* ✓ + Graviola |
 | MD5 | rind |  |  |  |
@@ -1203,11 +1203,15 @@ aws-lc-rs's time on an EPYC 9V74 and 0.96 on a Xeon Platinum 8573C in
 
 aarch64 CPUs with SVE2 run ChaCha20 from 128 bytes on [verified-garbage]'s
 SVE2 routine, and CPUs without it on VG's NEON routine from 192 to 256 bytes
-and from 448; everything else runs Graviola's NEON code, four blocks at a
-time and then one at a time in general-purpose registers.
+and from 448; everything else runs Graviola's NEON code four blocks at a
+time and HACL*'s rounds in general-purpose registers for the rest, one block
+at a time, which took 0.97-1.01 of the time of the cifra code they replaced
+from 16 to 447 bytes on an Apple M5 Pro.
 [`proofs/`](proofs/README.md) restates VG's theorems for these routines as
-axioms and proves rind's Rust around them, so VG's code earns the ✓;
-Graviola's NEON code has no proof. In an interleaved sweep of every length from 1 byte to 2112, and
+axioms and proves rind's Rust around them, and proves Graviola's NEON code
+through Aeneas, over models of the NEON intrinsics it calls that
+`admin/neon-vectors.rs` tests against the CPU, so ChaCha20 earns the ✓ at
+every length. In an interleaved sweep of every length from 1 byte to 2112, and
 4 and 16 KiB, against the code it replaced, the switch took 0.52-0.94 of its
 time from 128 bytes on a Neoverse N2 with SVE2; with NEON, 0.72-0.99 from 192
 to 256 bytes and 0.75-0.95 from 448 there, and 0.70-0.97 and 0.55-0.90 on an

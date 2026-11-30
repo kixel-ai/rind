@@ -25,7 +25,7 @@ import Rind.Aarch64.AesGcmLong
 import Rind.Aarch64.GcmKey
 import Rind.Aarch64.ChaCha20Poly1305
 import Rind.Aarch64.VgChaCha20Poly1305
-import Rind.Aarch64.VgChaCha20
+import Rind.Aarch64.ChaCha20Neon
 import Rind.Aarch64.VgChaCha20Poly1305Ct
 open rind.aarch64
 
@@ -1394,15 +1394,6 @@ A change here is a change to the trust base.
 /-- info: 'rind.aarch64.randomized_nonce_key_open' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms randomized_nonce_key_open
-
-/-- info: 'rind.aarch64.chacha20_apply_keystream_vg' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- vg_chacha20_apply_neon_spec,
- vg_chacha20_apply_sve2_spec,
- vg_chacha20_init_spec] -/
-#guard_msgs in
-#print axioms chacha20_apply_keystream_vg
 
 /-- info: 'rind.aarch64.chacha20_apply_keystream' depends on axioms: [propext,
  Classical.choice,

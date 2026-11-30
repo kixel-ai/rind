@@ -5,20 +5,23 @@
 //! ChaCha20. Where the CPU has SVE2, pyca/verified-garbage's SVE2 routine
 //! from 128 bytes; otherwise its NEON routine from three blocks to four and
 //! from 448 bytes, both imported by `admin/import-vg`. Elsewhere, rind's
-//! NEON code, four blocks at a time, then one at a time in general-purpose
-//! registers. VG's NEON routine takes what follows its wide loops one block
-//! at a time, XORing byte by byte, which lost to rind's code by up to 1.14x
-//! on Neoverse N2 between 257 and 447 bytes, and both routines set up a
-//! 768-byte streaming state, which lost by up to 1.31x below 128 bytes.
+//! NEON code, four blocks at a time, then HACL*'s rounds in general-purpose
+//! registers, `low::generic::chacha20::cipher`, one block at a time, which
+//! took 0.97 to 1.01 of the time of cifra's one-block code they replaced
+//! from 16 to 447 bytes on an Apple M5 Pro. VG's NEON routine takes what
+//! follows its wide loops one block at a time, XORing byte by byte, which
+//! lost to rind's code by up to 1.14x on Neoverse N2 between 257 and 447
+//! bytes, and both routines set up a 768-byte streaming state, which lost by
+//! up to 1.31x below 128 bytes.
 //!
 //! verified-garbage proves its routines correct and constant time in Lean,
 //! over its own models of the instructions, which `admin/prove vg`
 //! cosimulates. `proofs/Rind/Aarch64/VgChaCha20.lean` restates VG's theorems
 //! as axioms and proves the bytes `cipher` writes from them where it runs
-//! VG's routines, and at every other length from the NEON code's contract,
-//! taken as a hypothesis. rind's NEON code is not formally verified: its correctness
-//! rests on rind's tests of it against RFC 8439, Wycheproof, aws-lc-rs, and
-//! HACL*'s rounds.
+//! VG's routines, and `proofs/Rind/Aarch64/ChaCha20Neon.lean` proves rind's
+//! NEON code against RFC 8439 through Aeneas, over models of the intrinsics
+//! it calls that `admin/neon-vectors.rs` tests against the CPU, so `cipher`
+//! is proven at every length.
 
 use core::arch::aarch64::{
     uint8x16_t, uint32x4_t, vaddq_u32, vdupq_n_u32, veorq_u32, vorrq_u32, vqtbl1q_u8,

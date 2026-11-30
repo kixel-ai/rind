@@ -16,7 +16,7 @@ over what is left, which `Rind.Aarch64.ChaCha20Generic` proves. `neon`
 proves `Rind.Aarch64.VgChaCha20`'s `Neon`, the NEON code's contract, over
 `Rind.Aarch64.Neon`'s models of the intrinsics, which `admin/neon-vectors.rs`
 tests on an aarch64 CPU, and `Rind.Aarch64.ChaCha20NeonModel`'s of the
-transmutes, so `chacha20_apply_keystream_all` proves `cipher::ChaCha20` at
+transmutes, so `chacha20_apply_keystream` proves `cipher::ChaCha20` at
 every length on every aarch64 CPU.
 -/
 
@@ -420,4 +420,155 @@ theorem core_x4_spec (key0 key1 nonce : Std.Array U32 4#usize) (out : Std.Array 
   all_goals simp only [List.zipWith_cons_cons, List.zipWith_nil_left, List.drop_zero, List.drop_succ_cons,
     List.take_succ_cons, List.take_zero]
 
+/-! ## `cipher_neon` -/
+
+/-- `try_from` of a mutable slice as long as the array, as
+`Rind.Aarch64.MlKemCbd` proves it. -/
+theorem try_from_mut_spec {T : Type} (N : Usize) (s : Slice T) (h : s.length = N.val) :
+    core.array.TryFromMutArraySlice.try_from N s ⦃
+      (r : core.result.Result (Std.Array T N) core.array.TryFromSliceError)
+      (back : core.result.Result (Std.Array T N) core.array.TryFromSliceError → Slice T) =>
+      r = .Ok (Std.Array.from s.val h) ∧ ∀ a : Std.Array T N, (back (.Ok a)).val = a.val ⦄ := by
+  have hc : s.len = N := by scalar_tac
+  unfold core.array.TryFromMutArraySlice.try_from
+  rw [dite_eq_left hc]
+  simp only [WP.spec_ok, WP.uncurry'_pair]
+  refine ⟨trivial, fun a => ?_⟩
+  rw [ite_eq_left (by have := a.property; simp only [Std.Array.length, Slice.length] at *; omega)]
+  exact Slice.from_val _ _
+
+theorem unwrap_mut_spec {T E : Type} (d : core.fmt.Debug E) (x : T) :
+    core.result.Result.unwrap.mut d (.Ok x : core.result.Result T E) ⦃ (y : T)
+      (back : T → core.result.Result T E) => y = x ∧ ∀ z, back z = .Ok z ⦄ := by
+  simp [core.result.Result.unwrap.mut, WP.spec_ok]
+
+/-- RFC 8439's encryption of four blocks: the message XOR their keystream. -/
+theorem encrypt_four (key nonce msg : List (BitVec 8)) (c : BitVec 32) (hk : key.length = 32)
+    (hn : nonce.length = 12) (hm : msg.length = 256) :
+    chacha20.encrypt key c nonce msg = List.zipWith (· ^^^ ·) msg
+      ((List.range 4).flatMap fun j => chacha20.block key (c + BitVec.ofNat 32 j) nonce) := by
+  rw [s2n.zipWith_flatMap _ _ (fun j => s2n.length_block _ _ _ hk hn), chacha20.encrypt, hm]
+
+/-- `cipher_neon`'s loop: if the bytes before `done` are encrypted and the
+rest are the message's, it stops with fewer than 256 bytes left, the bytes
+before where it stops encrypted and the rest the message's. -/
+theorem cipher_neon_loop_spec (key0 key1 cn0 : Std.Array U32 4#usize) (msg : List (BitVec 8))
+    (buffer : Slice U8) (cn : Std.Array U32 4#usize) (done : Usize)
+    (hm : msg.length = buffer.length) (hd : done.val ≤ buffer.length) (h64 : done.val % 64 = 0)
+    (hc0 : cn.val[0]!.bv = cn0.val[0]!.bv + BitVec.ofNat 32 (done.val / 64)) (hc1 : cn.val.drop 1 = cn0.val.drop 1)
+    (hpre : (bvs buffer.val).take done.val = chacha20.encrypt (wordBytes (key0.val ++ key1.val))
+      cn0.val[0]!.bv (wordBytes (cn0.val.drop 1)) (msg.take done.val))
+    (hpost : (bvs buffer.val).drop done.val = msg.drop done.val) :
+    low.aarch64.chacha20.cipher_neon_loop buffer key0 key1 cn done ⦃ r =>
+      r.1.length = buffer.length ∧ r.2.2.val ≤ buffer.length ∧ buffer.length < r.2.2.val + 256 ∧
+      r.2.2.val % 64 = 0 ∧ r.2.1.val[0]!.bv = cn0.val[0]!.bv + BitVec.ofNat 32 (r.2.2.val / 64) ∧
+      r.2.1.val.drop 1 = cn0.val.drop 1 ∧
+      (bvs r.1.val).take r.2.2.val = chacha20.encrypt (wordBytes (key0.val ++ key1.val))
+        cn0.val[0]!.bv (wordBytes (cn0.val.drop 1)) (msg.take r.2.2.val) ∧
+      (bvs r.1.val).drop r.2.2.val = msg.drop r.2.2.val ⦄ := by
+  unfold low.aarch64.chacha20.cipher_neon_loop
+  apply loop.spec_decr_nat (fun x => buffer.length - x.2.2.val)
+    (fun x => x.1.length = buffer.length ∧ x.2.2.val ≤ buffer.length ∧ x.2.2.val % 64 = 0 ∧
+      x.2.1.val[0]!.bv = cn0.val[0]!.bv + BitVec.ofNat 32 (x.2.2.val / 64) ∧
+      x.2.1.val.drop 1 = cn0.val.drop 1 ∧
+      (bvs x.1.val).take x.2.2.val = chacha20.encrypt (wordBytes (key0.val ++ key1.val))
+        cn0.val[0]!.bv (wordBytes (cn0.val.drop 1)) (msg.take x.2.2.val) ∧
+      (bvs x.1.val).drop x.2.2.val = msg.drop x.2.2.val)
+  · rintro ⟨buf, c, dn⟩ ⟨h0, h1, h2, h3, h4, h5, h6⟩
+    simp only at h0 h1 h2 h3 h4 h5 h6 ⊢
+    unfold low.aarch64.chacha20.cipher_neon_loop.body
+    step*
+    step with try_from_mut_spec 256#usize s (by scalar_tac) as ⟨r, tback, hr, htback⟩
+    subst hr
+    step with unwrap_mut_spec core.fmt.DebugTryFromSliceError _ as ⟨a, uback, ha, huback⟩
+    subst ha
+    step with core_x4_spec as ⟨a1, ha1⟩
+    step*
+    have hge : dn.val + 256 ≤ buf.length := by scalar_tac
+    have hbl : buf.val.length = buf.length := rfl
+    have hsl : bvs s.val = (msg.drop dn.val).take 256 := by
+      rw [s_post, i2_post]
+      simpa only [bvs, List.slice, Nat.add_sub_cancel_left, List.map_take, List.map_drop] using
+        congrArg (List.take 256) h6
+    have hS1 : bvs a1.val = chacha20.encrypt (wordBytes (key0.val ++ key1.val))
+        (cn0.val[0]!.bv + BitVec.ofNat 32 (dn.val / 64)) (wordBytes (cn0.val.drop 1))
+        ((msg.drop dn.val).take (i2.val - dn.val)) := by
+      rw [ha1, Std.Array.from_val, hsl, h3, h4, i2_post, Nat.add_sub_cancel_left,
+        encrypt_four _ _ _ _ (by simp [length_wordBytes]) (by simp [length_wordBytes]) (by simp; omega)]
+    have hb := generic.chunk_step (wordBytes (key0.val ++ key1.val)) (wordBytes (cn0.val.drop 1)) (bvs buf.val)
+      msg (bvs a1.val) cn0.val[0]!.bv dn.val i2.val (by simp [bvs]; omega) (by omega) (by simp [bvs]; omega)
+      (by simp [bvs]; omega) h2 h5 h6 hS1
+    obtain ⟨c0, c1, c2, c3, hc⟩ := generic.list4 c.val (by simp)
+    rw [huback, s_post2, htback]
+    simp only [Slice.setSlice!_val, bvs, List.map_setSlice!] at hb ⊢
+    refine ⟨by simp [h0], by omega, by omega, ?_, ?_, hb.1, hb.2, by omega⟩
+    · have ha2 : a2.val[0]! = core.num.U32.wrapping_add c0 4#u32 := by
+        rw [a2_post, i4_post, i3_post]; simp [hc]
+      simp only [hc, List.getElem!_cons_zero] at h3
+      rw [ha2, core.num.U32.wrapping_add_bv_eq, h3, i2_post,
+        show (dn.val + 256) / 64 = dn.val / 64 + 4 by omega, BitVec.ofNat_add, BitVec.add_assoc]
+      rfl
+    · rw [a2_post, ← h4]
+      simp [Std.Array.set_val_eq, hc]
+  · exact ⟨rfl, hd, h64, hc0, hc1, hpre, hpost⟩
+
+theorem try_from_eq {T : Type} (N : Usize) (s : Slice T) (h : s.length = N.val) :
+    core.array.TryFromSharedArraySlice.try_from N s = ok (.Ok (Std.Array.from s.val h)) := by
+  unfold core.array.TryFromSharedArraySlice.try_from
+  rw [dite_eq_left (by scalar_tac)]
+
+/-- rind's NEON code meets its contract, which `Rind.Aarch64.VgChaCha20` takes
+as the hypothesis `Neon`. -/
+theorem contract : Neon := by
+  intro key cn buffer _
+  unfold low.aarch64.chacha20.cipher_neon
+  step*
+  rw [try_from_eq 4#usize s s_post1]
+  simp only [core.result.Result.unwrap, bind_ok]
+  step as ⟨s1, hs1v, hs1l'⟩
+  have hs1l : s1.length = (4#usize).val := by simp [hs1l']
+  rw [try_from_eq 4#usize s1 hs1l]
+  simp only [bind_ok]
+  have hk : s.val ++ s1.val = key.val := by
+    simp only [s_post, hs1v, Std.Array.val_to_slice, List.slice]
+    simp
+  refine WP.spec_bind (cipher_neon_loop_spec _ _ cn (bvs buffer.val) buffer cn 0#usize (by simp [bvs]) (by simp)
+    (by simp) (by simp) rfl (by simp [generic.encrypt_nil]) (by simp)) ?_
+  rintro ⟨buffer1, cn1, done1⟩ ⟨hlen, hle, hlt, h64, hc0, hc1, htake, hdrop⟩
+  simp only [Std.Array.from_val, hk] at htake hdrop hc0 hc1 hle hlt h64 hlen ⊢
+  step*
+  step with generic.cipher_spec as ⟨s3, hs3⟩
+  have hbl : buffer1.val.length = buffer1.length := rfl
+  have hbl' : buffer.val.length = buffer.length := rfl
+  have hS1 : bvs s3.val = chacha20.encrypt (wordBytes key.val) (cn.val[0]!.bv + BitVec.ofNat 32 (done1.val / 64))
+      (wordBytes (cn.val.drop 1)) (((bvs buffer.val).drop done1.val).take (buffer.length - done1.val)) := by
+    rw [hs3, hc0, hc1, ← hdrop, List.take_of_length_le (by simp [bvs]; omega), s2_post]
+    simp [bvs, List.map_drop]
+  have hb := generic.chunk_step (wordBytes key.val) (wordBytes (cn.val.drop 1)) (bvs buffer1.val) (bvs buffer.val)
+    (bvs s3.val) cn.val[0]!.bv done1.val buffer.length (by simp [bvs]; omega) hle (by simp [bvs]; omega)
+    (by rw [hS1, vg.length_encrypt _ _ _ _ (by simp [length_wordBytes]) (by simp [length_wordBytes])]
+        simp [bvs]) h64 htake hdrop hS1
+  have hr : bvs (index_mut_back s3).val = (bvs buffer1.val).setSlice! done1.val (bvs s3.val) := by
+    rw [s2_post2]; simp only [bvs, List.map_setSlice!]
+  rw [hr, ← List.take_of_length_le (l := (bvs buffer1.val).setSlice! _ _) (i := buffer.length) (by simp [bvs]; omega),
+    hb.1, List.take_of_length_le (by simp [bvs])]
+
 end rind.aarch64.neon
+
+namespace rind.aarch64
+
+/-- ChaCha20 on any aarch64 CPU, at every length: RFC 8439's encryption of
+the buffer under the key, the block counter, and the nonce, if the counter
+covers it before it wraps; otherwise `WrongLength`, with the buffer
+unchanged. -/
+theorem chacha20_apply_keystream (h : RunsCipher) (k : mid.chacha20.ChaCha20)
+    (nonce : Std.Array U8 12#usize) (counter : U32) (inout : Slice U8) :
+    k.apply_keystream nonce counter inout ⦃ r inout' =>
+      if counter.val + (inout.length + 63) / 64 ≤ 2 ^ 32 then
+        r = .Ok () ∧
+          bvs inout'.val = chacha20.encrypt (bvs k.key.val) counter.bv (bvs nonce.val) (bvs inout.val)
+      else r = .Err .WrongLength ∧ inout' = inout ⦄ :=
+  let ⟨he, hu, s, hs⟩ := h
+  apply_keystream_spec he hu s hs k neon.contract nonce counter inout
+
+end rind.aarch64

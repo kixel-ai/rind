@@ -406,7 +406,8 @@ own proofs of the two-block kernel and HACL*'s loop, as "What is proven"
 lists.
 `Rind/Aarch64/VgChaCha20.lean` does the same for aarch64's,
 `Stream.initCleared_verified` and `Stream.apply_verified` at its NEON and
-SVE2 variants, about the wrappers in `low::aarch64::chacha20`. Both take what
+SVE2 variants, about the wrappers in `low::aarch64::chacha20`, with rind's
+own proof of its NEON code, `Rind/Aarch64/ChaCha20Neon.lean`. Both take what
 they share about the key's and counter and nonce's words from
 `Rind/VgChaCha20Glue.lean`.
 
@@ -1941,26 +1942,32 @@ rind's build assembled the `x86_64-unknown-linux-gnu` object the HOL Light proof
 (`LinuxBuild`, which no axiom states). A CPU where either VG feature check returns a token needs no such
 premise.
 
-ChaCha20 on aarch64, from `cipher::ChaCha20` down to pyca/verified-garbage's
-NEON and SVE2 routines, in `Rind/Aarch64/VgChaCha20.lean`:
+ChaCha20 on aarch64, at every length, from `cipher::ChaCha20` down to
+pyca/verified-garbage's NEON and SVE2 routines, rind's four-block NEON code,
+and HACL*'s rounds, in `Rind/Aarch64/ChaCha20Neon.lean`:
 
-- `chacha20_apply_keystream_vg`, on the requests VG's routines run, from 128
-  bytes where the SVE2 check finds SVE2, and otherwise from 192 to 256 bytes
-  and from 448 (`RunsVgAt`), and `chacha20_apply_keystream`, at every
-  length: a buffer that needs more blocks than remain before the 32-bit block
-  counter wraps is refused with `WrongLength` and left as it is, and
-  otherwise it becomes RFC 8439's encryption of it under the key, the block
-  counter, and the nonce.
+- `chacha20_apply_keystream`, on any CPU: a buffer that needs more blocks
+  than remain before the 32-bit block counter wraps is refused with
+  `WrongLength` and left as it is, and otherwise it becomes RFC 8439's
+  encryption of it under the key, the block counter, and the nonce.
 
-They rest on the axioms `vg_chacha20_init_spec`,
-`vg_chacha20_apply_neon_spec`, and `vg_chacha20_apply_sve2_spec`, which
-restate VG's theorems, and compose them as `cipher` does: VG runs the whole
-request, so no tail resumes on rind's code. Both assume the entry guard
-admits the call, constructing the VG state succeeds, and the SVE2 check
-returns. rind's NEON code runs every other request, which no proof covers
-yet, so `chacha20_apply_keystream` also assumes its contract, `Neon`;
-[the aarch64 NEON ChaCha20 quest](/quest/m4/verified/chacha20-poly1305-aarch64/cipher.md)
-owns that proof.
+It rests on the axioms `vg_chacha20_init_spec`,
+`vg_chacha20_apply_neon_spec`, and `vg_chacha20_apply_sve2_spec` in
+`Rind/Aarch64/VgChaCha20.lean`, which restate VG's theorems, and composes
+them as `cipher` does: VG runs the whole request from 128 bytes where the
+SVE2 check finds SVE2, and otherwise from 192 to 256 bytes and from 448, so
+no tail resumes on rind's code. Every other request runs rind's NEON code,
+whose contract `VgChaCha20.lean` states as `Neon` and `ChaCha20Neon.lean`
+proves, `contract`, over `Rind/Aarch64/Neon.lean`'s models of the intrinsics
+it calls, which `admin/neon-vectors.rs` tests against the CPU: its
+four-block kernel, `core_x4`, holds four blocks' states in sixteen vectors,
+one word each, block `i`'s in lane `i`, so each double round is RFC 8439's
+inner block on all four at once, and its transpose and stores XOR each
+block's keystream into its 64 bytes; `cipher_neon` runs it over each
+256-byte group and HACL*'s rounds, which `Rind/X86_64/ChaCha20Generic.lean`
+proves and `admin/prove` copies to aarch64, over the tail.
+`chacha20_apply_keystream` assumes `RunsCipher`: the entry guard admits the
+call, constructing the VG state succeeds, and the SVE2 check returns.
 
 RSASSA-PKCS1-v1_5 and RSASSA-PSS verification with SHA-256 on x86_64, from
 the signature API's `rsa::PublicKey` to the Montgomery products, in
@@ -2216,8 +2223,10 @@ beyond Lean's own.
   `Rind/X86_64/PointSelect.lean`, their proofs; `Rind/X86_64/GatherModel.lean`,
   of RSA's AVX2 table gather, whose raw-pointer loads, `chunks_mut`, and
   const generic picked by each block's length Aeneas cannot translate;
-  `Rind/Aarch64/Neon.lean`, of the aarch64 intrinsics rind's AES and point
-  select call, `Rind/Aarch64/NeonVectors.lean`, the vectors
+  `Rind/Aarch64/Neon.lean`, of the aarch64 intrinsics rind's AES, point
+  select, and ChaCha20 call, `Rind/Aarch64/ChaCha20NeonModel.lean`, of the
+  transmutes its NEON ChaCha20 builds and stores vectors with, which Aeneas
+  cannot translate, `Rind/Aarch64/NeonVectors.lean`, the vectors
   `admin/neon-vectors.rs` tests them with, `Rind/Aarch64/PointSelectModel.lean`,
   a hand model of its NEON point select, and `Rind/Aarch64/PointSelect.lean`,
   its proof; `Rind/Lanes.lean`, both targets' vector lanes and bytes, and

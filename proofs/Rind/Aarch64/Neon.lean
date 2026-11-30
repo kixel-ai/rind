@@ -8,7 +8,7 @@ set_option linter.style.nameCheck false
 open Aeneas Aeneas.Std Result
 
 /-!
-# aarch64's 128-bit vectors and the NEON intrinsics rind's AES and point select call
+# aarch64's 128-bit vectors and the NEON intrinsics rind's AES, point select, and ChaCha20 call
 
 `core::arch` implements each intrinsic with an LLVM builtin, which Aeneas
 cannot translate, so these model them by hand, each as the Arm Architecture
