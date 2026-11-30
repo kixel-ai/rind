@@ -112,12 +112,11 @@ ChaCha20-Poly1305 on the no AVX2 column's aws-lc ⚡ (see
   curve25519-dalek's AVX2 backend. On an Arrow Lake core under load, it
   verified in 0.72 to 0.73× aws-lc-rs's time against 0.89 to 0.92×, 0.77 to
   0.83× against 0.86 to 0.88× with ADX denied, and 0.93× against 1.10× with
-  AVX2 denied as well. aarch64 runs it over the `_alt` point routines, giving
-  up s2n-bignum's proven `edwards25519_scalarmuldouble_alt` until [its
-  proof](quest/m4/verified/ed25519-half-scalar-aarch64.md) lands: it
-  verified in 0.48× aws-lc-rs's time against 0.66× on GitHub's Neoverse N2
-  runner, 0.75× against 0.91× on an Apple M4, and 0.71× against 0.88× on an
-  Apple M5 Pro.
+  AVX2 denied as well. aarch64 runs it over the `_alt` point routines, which
+  `proofs/` composes as on x86_64, in place of s2n-bignum's proven
+  `edwards25519_scalarmuldouble_alt`: it verified in 0.48× aws-lc-rs's time
+  against 0.66× on GitHub's Neoverse N2 runner, 0.75× against 0.91× on an
+  Apple M4, and 0.71× against 0.88× on an Apple M5 Pro.
 - ChaCha20-Poly1305 without AES-NI and on SSE2, which lack SSE4.1: rind runs
   Graviola's scalar Poly1305 there, and aws-lc BoringSSL's SSE2
   `poly1305_vec.c`, which rind doesn't port for CPUs older than Westmere.
@@ -822,9 +821,13 @@ have some different options depending on CPU features:
 - We have a `SampleNTT()` which does 8-wide Keccak-f permutation followed by
   rejection sampling using AVX-512 (F, BW, VL, VBMI, VBMI2) on x86-64, for
   ML-KEM-1024. ML-KEM-512's four polynomials never fill a batch of eight.
-  ML-KEM-768's nine could, but rind skips it for ML-KEM-768, including when
-  it falls back from verified-garbage's routines, and samples eight four at
-  a time and the ninth alone. This is Graviola's, and not verified.
+  For ML-KEM-768, generic matrix sampling takes eight polynomials four at
+  a time and the ninth alone. This eight-wide sampler is Graviola's and
+  lacks a proof.
+- ML-KEM-768 key generation with AVX2 and without AVX-512 VL samples three
+  matrix polynomials per row. The fourth lane produces two noise samples
+  while sampling the first row and absorbs five blocks of `H(ek)` while
+  sampling the next two rows. The remaining hash blocks finish in keygen.
 - Its 8-wide Keccak-f also runs on its own for two to eight states on x86-64
   with AVX-512 F and VL: ML-DSA's matrix, secret, and mask expansion, eight
   polynomials at a time, ML-KEM-512's and ML-KEM-1024's noise sampling
