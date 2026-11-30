@@ -306,8 +306,8 @@ rs = f'''// SPDX-License-Identifier: Apache-2.0 OR BSD-3-Clause
 // VEX, one for one{FRAME_NOTE}.
 // Not VG's proven bytes: see the module docs.
 //
-// Its `# Safety` contract is `vg::{name}`'s, with {FEATURES} as the CPU
-// features in place of AVX-512's.
+// Its `# Safety` contract is `vg::{name}`'s, with
+// {FEATURES} as the CPU features in place of AVX-512's.
 
 {chr(10).join(docs)}
 #[unsafe(naked)]
