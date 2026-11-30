@@ -231,15 +231,15 @@ for ECDSA and RSA, and version 2 only with its public key for Ed25519.
 | `EcdsaKeyPair::private_key().as_be_bytes()` (not in ring) | `to_scalar()`, an `ecdsa::Scalar` wiped on drop |
 | `EcdsaKeyPair::sign(rng, m)` | `sign(m)`, which takes no random source and returns an `ecdsa::Signature` |
 
-`ecdsa::PublicKey::new` takes a hybrid point as aws-lc-rs does, but refuses a
-compressed point and a `SubjectPublicKeyInfo`, which aws-lc-rs takes.
-`from_spki` takes the latter, with its point compressed, hybrid, or neither,
-though not bytes after it or curve parameters written out, and
-`agreement::PublicKey::new` decompresses a bare point.
+`ecdsa::PublicKey::new` refuses a compressed or hybrid point and a
+`SubjectPublicKeyInfo`, which aws-lc-rs takes. `from_spki` takes the latter,
+with its point compressed, hybrid, or neither, though not bytes after it or
+curve parameters written out, and `agreement::PublicKey::new` decompresses a
+bare compressed point and rewrites a hybrid one.
 
-A key pair's loaders take its public key uncompressed, compressed, or
-hybrid, as aws-lc-rs does; ring, and so rind-ring, takes only the
-uncompressed one. `from_scalar_and_public_key`
+A key pair's loaders take its public key uncompressed or compressed, as
+aws-lc-rs does, but refuse a hybrid point, which aws-lc-rs takes; ring, and
+so rind-ring, takes only the uncompressed one. `from_scalar_and_public_key`
 refuses a scalar that is not exactly the curve's length, as ring does, where
 aws-lc-rs takes leading zeros added or stripped.
 

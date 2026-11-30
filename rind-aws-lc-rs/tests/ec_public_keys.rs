@@ -379,7 +379,8 @@ fn ecdh_forms_match_aws_lc_and_rustcrypto() {
 }
 
 /// Each form of a public key verifies a signature alike with both crates, and
-/// a key pair loads from its scalar and either form alike.
+/// a key pair loads from its scalar and each form of its public key alike but
+/// the hybrid one, which rind-aws-lc-rs refuses.
 #[test]
 fn ecdsa_forms_match_aws_lc() {
     let message = b"message";
@@ -418,7 +419,13 @@ fn ecdsa_forms_match_aws_lc() {
                 scalar.as_ref(),
                 &form,
             );
-            assert_eq!(ours_pair.is_ok(), theirs_pair.is_ok(), "{label}");
+            // rind's key pair loaders refuse a hybrid public key, which
+            // aws-lc-rs takes, as the README says.
+            if what == "hybrid" {
+                assert!(theirs_pair.is_ok() && ours_pair.is_err(), "{label}");
+            } else {
+                assert_eq!(ours_pair.is_ok(), theirs_pair.is_ok(), "{label}");
+            }
         }
     }
 }

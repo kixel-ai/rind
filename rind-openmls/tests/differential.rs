@@ -215,6 +215,19 @@ fn signatures() {
             reference()
                 .verify_signature(scheme, b"data", &compressed, &signature)
                 .unwrap();
+
+            // Neither takes a hybrid point, which aws-lc-rs and rind's own
+            // ECDSA keys do.
+            let hybrid = [&[6 | (y[y.len() - 1] & 1)][..], &rind_public[1..]].concat();
+            assert_eq!(
+                rind().verify_signature(scheme, b"data", &hybrid, &signature),
+                reference().verify_signature(scheme, b"data", &hybrid, &signature),
+            );
+            assert!(
+                rind()
+                    .verify_signature(scheme, b"data", &hybrid, &signature)
+                    .is_err()
+            );
         }
     }
     for scheme in [

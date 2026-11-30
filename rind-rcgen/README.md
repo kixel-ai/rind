@@ -44,7 +44,9 @@ PKCS#1 serializes to DER as given, not as PKCS#8, and `serialize_pem` labels
 it `PRIVATE KEY` all the same, as rcgen's does. Where it differs:
 
 - An ECDSA key whose curve is given by explicit parameters rather than its
-  name fails to load, where AWS-LC loads it: rind reads only named curves.
+  name, or whose public point is in X9.62's hybrid form, fails to load,
+  where AWS-LC loads it: rind reads only named curves and compressed or
+  uncompressed points.
 - No P-521 or ML-DSA keys: rcgen names their algorithms only with its
   `aws_lc_rs` feature, which builds AWS-LC, so a P-521 key fails to load
   with `CouldNotParseKeyPair`.

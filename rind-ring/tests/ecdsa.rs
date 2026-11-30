@@ -69,7 +69,6 @@ fn key_pair_public_key_forms() {
         for (version, public_key, ok) in [
             (0, Some(point), true),
             (0, Some(&compressed), false),
-            (0, Some(&hybrid), false),
             (0, None, false),
             (1, Some(point), false),
         ] {

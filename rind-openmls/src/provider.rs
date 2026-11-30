@@ -158,6 +158,11 @@ impl OpenMlsCrypto for RustCrypto {
                 if pk.len() > MAX_POINT_LEN {
                     return Err(CryptoError::CryptoLibraryError);
                 }
+                // RustCrypto takes no hybrid point (`0x06`/`0x07`), which
+                // rind reads inside a `SubjectPublicKeyInfo`.
+                if matches!(pk.first(), Some(0x06 | 0x07)) {
+                    return Err(CryptoError::CryptoLibraryError);
+                }
                 #[expect(
                     clippy::arithmetic_side_effects,
                     reason = "the OID and curve are a few constant bytes"

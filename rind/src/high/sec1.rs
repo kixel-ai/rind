@@ -144,26 +144,21 @@ pub(crate) fn encode_pkcs8<'a>(
     .encode(output)
 }
 
-/// Whether `encoded`, an X9.62 uncompressed, compressed, or hybrid point, is
+/// Whether `encoded`, an X9.62 uncompressed or compressed point, is
 /// `uncompressed`.
 ///
 /// A compressed point is `x` and the parity of `y`, which name at most
 /// one point, so comparing them with `uncompressed`'s matches exactly the
-/// encodings that decompress to it, with no square root. A hybrid point is
-/// both coordinates, so it matches when they do and its prefix gives `y`'s
-/// parity.
+/// encodings that decompress to it, with no square root. A hybrid point
+/// is refused.
 pub(crate) fn is_public_key(uncompressed: &[u8], encoded: &[u8]) -> bool {
     let Some((_, xy)) = uncompressed.split_first() else {
         return false;
     };
     let (x, y) = xy.split_at(xy.len() / 2);
-    let parity = y.last().map(|y| y & 1);
     match encoded.split_first() {
         Some((&tag @ (0x02 | 0x03), compressed)) => {
-            compressed == x && parity.is_some_and(|parity| tag == 0x02 | parity)
-        }
-        Some((&tag @ (0x06 | 0x07), hybrid)) => {
-            hybrid == xy && parity.is_some_and(|parity| tag == 0x06 | parity)
+            compressed == x && y.last().is_some_and(|y| tag == 0x02 | (y & 1))
         }
         _ => encoded == uncompressed,
     }

@@ -353,10 +353,20 @@ macro_rules! ec_crosschecks {
 
                     // A hybrid point, which aws-lc-rs takes for ECDH and
                     // ECDSA alike, and refuses with the other `y` parity.
+                    // rind takes it for ECDH, and for ECDSA inside a
+                    // `SubjectPublicKeyInfo`, but not as a bare ECDSA key.
                     let parity = point[point.len() - 1] & 1;
                     let hybrid = [&[0x06 | parity][..], &point[1..]].concat();
                     let other_y = [&[0x07 ^ parity][..], &point[1..]].concat();
                     let signature = theirs.sign(&SystemRandom::new(), b"message").unwrap();
+                    let curve = crate::der(0x06, &hex::decode($oid).unwrap());
+                    let spki = |key: &[u8]| crate::der(0x30, &[
+                        &crate::der(0x30, &[
+                            &crate::der(0x06, &hex::decode("2a8648ce3d0201").unwrap())[..],
+                            &curve,
+                        ].concat())[..],
+                        &crate::der(0x03, &[&[0][..], key].concat()),
+                    ].concat());
                     for (encoded, takes) in [(&hybrid, true), (&other_y, false)] {
                         let parsed = rind::agreement::PublicKey::new(ecdh, encoded);
                         prop_assert_eq!(parsed.is_ok(), takes);
@@ -372,7 +382,9 @@ macro_rules! ec_crosschecks {
                             let ours_secret = ours_agreeing.agree(parsed.as_ref()).unwrap();
                             prop_assert_eq!(ours_secret.as_ref(), &theirs_secret[..]);
                         }
-                        let ours_key = ecdsa::PublicKey::new(&verify::$ours_asn1, encoded);
+                        prop_assert!(ecdsa::PublicKey::new(&verify::$ours_asn1, encoded).is_err());
+                        let ours_key =
+                            ecdsa::PublicKey::from_spki(&verify::$ours_asn1, &spki(encoded));
                         prop_assert_eq!(ours_key.is_ok(), takes);
                         if let Ok(key) = ours_key {
                             prop_assert_eq!(key.as_ref(), point);
@@ -387,8 +399,9 @@ macro_rules! ec_crosschecks {
                     }
                 }
 
-                /// A key pair's public key loads compressed or hybrid, as
-                /// aws-lc-rs takes it, but only with its own `y` parity.
+                /// A key pair's public key loads compressed, as aws-lc-rs
+                /// takes it, but only with its own `y` parity. A hybrid point
+                /// is refused, though aws-lc-rs takes it.
                 #[test]
                 fn public_key_forms(_case in any::<u8>()) {
                     let key = EcdsaKeyPair::generate(&$asn1_signing).unwrap();
@@ -402,8 +415,7 @@ macro_rules! ec_crosschecks {
                     for (encoded, ours_takes, theirs_takes) in [
                         ([&[0x02 | parity][..], x].concat(), true, true),
                         ([&[0x03 ^ parity][..], x].concat(), false, false),
-                        ([&[0x06 | parity][..], x, y].concat(), true, true),
-                        ([&[0x07 ^ parity][..], x, y].concat(), false, false),
+                        ([&[0x06 | parity][..], x, y].concat(), false, true),
                     ] {
                         let sec1 = crate::der(0x30, &[
                             &[0x02, 0x01, 0x01][..],
