@@ -76,7 +76,14 @@ HOL_OWN = "HOL Light: rind-authored models and specs in its s2n-bignum fork"
 GEN = re.compile(r"generated source|[Gg]enerated by `?admin/")
 # rind's structured copy of aws-lc's AArch64 ChaCha20-Poly1305, which no
 # importer writes: `admin/prove lean` holds it to the Lean programs instead.
-HAND_ASM = ("rind/src/low/aarch64/chacha20poly1305/",)
+HAND_ASM = (
+    "rind/src/low/aarch64/chacha20poly1305/",
+    "rind/src/low/x86_64/poly_hash_ad.s",
+    "rind/src/low/x86_64/sqr8x_internal.s",
+    "rind/src/low/x86_64/sqr8x_mont.s",
+    "rind/src/low/x86_64/sqrx8x_internal.s",
+    "rind/src/low/x86_64/sqrx8x_mont.s",
+)
 
 
 def tracked():

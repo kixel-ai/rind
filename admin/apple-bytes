@@ -605,6 +605,8 @@ UNCHECKED = {
     ("x86_64", "bn_mul4x_mont"): "RSA's Montgomery products outside the Karatsuba ones the RSA rows name",
     ("x86_64", "bn_mul_mont_nohw"): "RSA's Montgomery products outside the Karatsuba ones the RSA rows name",
     ("x86_64", "bn_mulx4x_mont"): "RSA's Montgomery products outside the Karatsuba ones the RSA rows name",
+    ("x86_64", "bn_sqr8x_internal"): "RSA's Montgomery products outside the Karatsuba ones the RSA rows name",
+    ("x86_64", "bn_sqr8x_mont"): "RSA's Montgomery products outside the Karatsuba ones the RSA rows name",
     ("x86_64", "bn_sqrx8x_internal"): "RSA's Montgomery products outside the Karatsuba ones the RSA rows name",
     ("x86_64", "bn_sqrx8x_mont"): "RSA's Montgomery products outside the Karatsuba ones the RSA rows name",
     ("x86_64", "chacha20_ctr32_ssse3_4x"): "ChaCha20 without AVX2, which no row covers",

@@ -412,8 +412,6 @@ IMPORTS_64 = [
         # and `sqrx8x_internal.s`.
         "owned": ["bn_sqr8x_internal", "bn_sqrx8x_internal"],
         "inner": [
-            "__bn_sqr8x_internal",
-            "__bn_sqr8x_reduction",
             "__bn_sqrx8x_internal",
             "__bn_sqrx8x_reduction",
         ],

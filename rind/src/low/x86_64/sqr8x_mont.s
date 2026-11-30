@@ -3,7 +3,7 @@
 #
 # rind's structured copy of aws-lc's `bn_sqr8x_mont`, from
 # crypto/fipsmodule/bn/asm/x86_64-mont.pl at aws-lc
-# 5ed12cce0fd4453f2f63300d44325ed14f845d6f, for CPUs without BMI2 and ADX:
+# d313cb9ce0014174205d54dce2fbd70b694afb8f, for CPUs without BMI2 and ADX:
 # aws-lc's instructions, in the structure of the program
 # `proofs/verified-garbage/RindIsa/X86_64/Sqr8xMont.lean` proves, whose bytes
 # `admin/prove lean` checks this assembles to. It always squares by

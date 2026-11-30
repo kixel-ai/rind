@@ -284,8 +284,8 @@ still reaches each.
 Hand-written arithmetic no proof covers, by where it came from:
 
 - **aws-lc's, BoringSSL's, and OpenSSL's assembly** that rind runs without a
-  ✓, such as ChaCha20-Poly1305 on x86_64, RSAZ, Montgomery multiplication
-  off ADX, the AVX2 and SHA512-instruction SHA-2, VAES AES-GCM, and all of
+  ✓, such as ChaCha20-Poly1305 on x86_64, RSAZ, the exponentiation's
+  `bn_power5` and `bn_powerx5`, the AVX2 and SHA512-instruction SHA-2, VAES AES-GCM, and all of
   armv7's but its NEON GHASH, its SHA-256 with the crypto extension, and its
   NEON SHA-384/512. Vectors and fuzzing reach each on its tier; aws-lc-rs, which runs
   that code too, checks only the glue, and the independent oracle checks the
