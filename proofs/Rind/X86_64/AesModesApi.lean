@@ -209,7 +209,7 @@ theorem as_chunks16 (N : Usize) (hN : N.val = 16) (s : Slice U8) :
 
 /-- CBC encryption of whole blocks: refused unless the buffer is whole
 blocks, and otherwise SP 800-38A's CBC encryption of it. -/
-theorem {name} (h : RunsAesHw) (hbuild : AesModesBuild) (alg : Algorithm) (key : List (BitVec 8))
+theorem aes_cbc_encrypt_blocks_spec (h : RunsAesHw) (hbuild : AesModesBuild) (alg : Algorithm) (key : List (BitVec 8))
     (k : mid.aes_cbc.AesCbcEncryptingKey) (hk : ModeKeyIs alg key k.key) (iv : mid.aes_cbc.CbcIv)
     (in_out : Slice U8) :
     k.encrypt_blocks iv in_out ⦃ r =>
@@ -245,7 +245,7 @@ theorem {name} (h : RunsAesHw) (hbuild : AesModesBuild) (alg : Algorithm) (key :
 
 /-- CBC decryption of whole blocks: refused unless the buffer is whole
 blocks, and otherwise SP 800-38A's CBC decryption of it. -/
-theorem {name} (h : RunsAesHw) (hbuild : AesModesBuild) (alg : Algorithm) (key : List (BitVec 8))
+theorem aes_cbc_decrypt_blocks_spec (h : RunsAesHw) (hbuild : AesModesBuild) (alg : Algorithm) (key : List (BitVec 8))
     (k : mid.aes_cbc.AesCbcDecryptingKey) (hk : ModeDecKeyIs alg key k.key) (iv : Std.Array U8 16#usize)
     (in_out : Slice U8) :
     k.decrypt_blocks iv in_out ⦃ r =>
@@ -280,11 +280,6 @@ theorem {name} (h : RunsAesHw) (hbuild : AesModesBuild) (alg : Algorithm) (key :
     simp only [hd, h16, Bool.false_eq_true, ↓reduceIte, WP.spec_ok, hid']
 
 /-! ## The PKCS#7 check -/
-
-theorem setSlice!_zero {α : Type _} (s s' : List α) (h : s'.length ≤ s.length) :
-    s.setSlice! 0 s' = s' ++ s.drop s'.length := by
-  simp only [List.setSlice!, List.take_zero, List.nil_append, Nat.sub_zero, Nat.min_eq_left h,
-    List.take_length, Nat.zero_add]
 
 /-- PKCS#7 unpadding of bytes ending in a 16-byte block reads only that block. -/
 theorem pkcs7Unpad_last (pre l : List (BitVec 8)) (h16 : l.length = 16) :
@@ -437,7 +432,7 @@ theorem decrypt_loop_spec (last : Std.Array U8 16#usize) (pad bad : U8) :
 one, decrypts; if its padding is good, the result is the message, and the
 buffer holds the decryption with the message part written back; if not,
 decryption fails and the buffer is zeroed. Any other buffer fails unchanged. -/
-theorem {name} (h : RunsAesHw) (hbuild : AesModesBuild) (alg : Algorithm) (key : List (BitVec 8))
+theorem aes_cbc_decrypting_key_decrypt_spec (h : RunsAesHw) (hbuild : AesModesBuild) (alg : Algorithm) (key : List (BitVec 8))
     (k : mid.aes_cbc.AesCbcDecryptingKey) (hk : ModeDecKeyIs alg key k.key) (iv : Std.Array U8 16#usize)
     (in_out : Slice U8) :
     k.decrypt iv in_out ⦃ r back =>
@@ -553,7 +548,7 @@ theorem {name} (h : RunsAesHw) (hbuild : AesModesBuild) (alg : Algorithm) (key :
         length_flatMap16]
     · simp only [Slice.length] at hs'
       show bvs (imb s').val = _
-      rw [himb, setSlice!_zero _ _ (by rw [hol, hs', hsl]; show len.val ≤ _; omega), ← hbo]
+      rw [himb, spec.setSlice!_zero _ _ (by rw [hol, hs', hsl]; show len.val ≤ _; omega), ← hbo]
       simp only [bvs, List.map_append, List.map_drop, List.length_take, List.length_map,
         length_flatMap16]
       congr 2
@@ -684,7 +679,7 @@ theorem cbc_vec_extend_spec (v : alloc.vec.Vec U8) (s : Slice U8) (h : v.val.len
 /-- CBC encryption of a `Vec<u8>`: it always succeeds, since padding grows a
 vector to whole blocks, and the vector becomes SP 800-38A's CBC encryption
 of its PKCS#7 padding. -/
-theorem {name} (h : RunsAesHw) (hbuild : AesModesBuild) (alg : Algorithm) (key : List (BitVec 8))
+theorem aes_cbc_encrypt_vec_spec (h : RunsAesHw) (hbuild : AesModesBuild) (alg : Algorithm) (key : List (BitVec 8))
     (k : mid.aes_cbc.AesCbcEncryptingKey) (hk : ModeKeyIs alg key k.key) (iv : mid.aes_cbc.CbcIv)
     (in_out : alloc.vec.Vec U8) (hroom : in_out.val.length + 16 ≤ Usize.max) :
     k.encrypt (alloc.vec.Vec.Insts.CoreConvertAsMutSlice U8 alloc.alloc.Global)
@@ -1150,7 +1145,7 @@ theorem apply_keystream_loop_spec (alg : Algorithm) (key : List (BitVec 8)) (m :
 unchanged, when the buffer has more blocks than the counter's `m` bits can
 count; otherwise the buffer becomes SP 800-38A's CTR mode of it, from the
 counter block, counting over its low `m` bits. -/
-theorem {name} (h : RunsAesHw) (hbuild : AesModesBuild) (alg : Algorithm) (key : List (BitVec 8)) (m : Nat)
+theorem aes_ctr_apply_keystream_spec (h : RunsAesHw) (hbuild : AesModesBuild) (alg : Algorithm) (key : List (BitVec 8)) (m : Nat)
     (c : mid.aes.AesCtr) (hc : AesCtrIs alg key m c) (counter_block : Std.Array U8 16#usize)
     (inout : Slice U8) :
     c.apply_keystream counter_block inout ⦃ r =>
