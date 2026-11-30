@@ -436,9 +436,10 @@ const SIGMA: [u32; 4] = [0x61707865, 0x3320646e, 0x79622d32, 0x6b206574];
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
+    use chacha20::cipher::{KeyIvInit, StreamCipher, StreamCipherSeek};
+
     use super::*;
     use crate::low::{ct, hchacha20};
-    use chacha20::cipher::{KeyIvInit, StreamCipher, StreamCipherSeek};
 
     /// RustCrypto's ChaCha20 from `nonce`'s block counter. It shares no code
     /// with `cipher`, whose NEON path runs `generic::chacha20::cipher` for
