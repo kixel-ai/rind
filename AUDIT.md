@@ -108,34 +108,36 @@ The pins, as `admin/audit` renders them from the files that hold them, so
 <!-- admin/audit pins: begin -->
 | Upstream | Pin | Pinned in | What rind takes at it |
 |---|---|---|---|
-| aws-lc | `5ed12cce0fd4` | `admin/import-aws-lc` | copied and ported code |
-| BoringSSL | `8f2554dc344d` | `admin/import-boringssl` | copied code |
+| aws-lc | `d313cb9ce001` | `admin/import-aws-lc` | copied and ported code |
+| BoringSSL | `a003590712db` | `admin/import-boringssl` | copied code |
 | OpenSSL | `2f4e3a5fec05` | `admin/import-openssl` | copied code |
 | HACL\* | `f557259007db` | `admin/import-hacl` | Vale's x86_64 AES-GCM |
 | pyca/verified-garbage | `0aa40d6c21fd` | `admin/import-vg` | copied code and the Lean ISA models its proofs rest on |
-| mlkem-native | `58721ebde4b6` | `admin/import-mlkem-native` | aarch64 ML-KEM ciphertext compression, and the HOL Light proofs of it and of x86_64's |
+| mlkem-native | `4d69d6b0358e` | `admin/import-mlkem-native` | aarch64 ML-KEM ciphertext compression, and the HOL Light proofs of it and of x86_64's |
 | s2n-bignum | `3f01260ff1bd` | `thirdparty/s2n-bignum/RIND.md` | assembly and the HOL Light proofs of it |
 | aws-lc | `c21d40da4bbe` | `admin/prove-bytes` | the routines aws-lc-verification's SHA-384/512 proofs are about |
 | ACVP-Server | `975de31eb83d` | `admin/sync-acvp` | test vectors |
-| aws-lc | `5ed12cce0fd4` | `admin/sync-vectors` | test vectors |
-| BoringSSL | `8f2554dc344d` | `admin/sync-vectors` | test vectors |
+| aws-lc | `d313cb9ce001` | `admin/sync-vectors` | test vectors |
+| BoringSSL | `a003590712db` | `admin/sync-vectors` | test vectors |
 | Wycheproof | `65ca494727a5` | `admin/sync-vectors` | test vectors |
 | CAVP | `0220357e399b` | `admin/sync-vectors` | test vectors |
 | CCTV | `b88c4b206254` | `admin/sync-vectors` | test vectors |
 | RFC 9180 | `b1f7cb0cdeab` | `admin/sync-vectors` | HPKE test vectors |
 | RFC 9380 | `664b13592116` | `admin/sync-vectors` | hash-to-curve test vectors |
-| blind-rsa-signatures | `45d0abfa829c` | `admin/sync-vectors` | RFC 9474 test vectors |
+| blind-rsa-signatures | `910a4d905ba2` | `admin/sync-vectors` | RFC 9474 test vectors |
 | RFC 9497 | `5d7d94c8dc75` | `admin/sync-vectors` | OPRF test vectors |
 | RFC 9591 | `127452b93acb` | `admin/sync-vectors` | FROST test vectors |
 | RFC 9807 | `78597fc81b79` | `admin/sync-vectors` | OPAQUE test vectors |
+| draft-connolly-cfrg-xwing-kem | `984c2f7a93b8` | `admin/sync-vectors` | X-Wing test vectors |
+| draft-ietf-hpke-pq | `6433c8fce0b8` | `admin/sync-vectors` | MLKEM768-X25519 test vectors |
 | cfg-if | 1.0.5 | `Cargo.lock` | a macro for `cfg` blocks |
-| curve25519-dalek | 5.0.0 | `Cargo.lock` | X25519, Ed25519, and ristretto255 on armv7 and the portable backend |
+| curve25519-dalek | 5.1.0 | `Cargo.lock` | X25519, Ed25519, and ristretto255 on armv7 and the portable backend |
 | fiat-crypto | 0.3.0 | `Cargo.lock` | the NIST curves' field arithmetic on armv7 and the portable backend |
 | getrandom | 0.4.3 | `Cargo.lock` | the operating system's random source |
 | libc | 0.2.191 | `Cargo.lock` | `getauxval`, for armv7's crypto extension bits |
-| libcrux-hacl-rs | 0.0.6 | `Cargo.lock` | the runtime of the HACL\* ChaCha20 rounds rind copied |
+| libcrux-hacl-rs | 0.0.7 | `Cargo.lock` | the runtime of the HACL\* ChaCha20 rounds rind copied |
 | libcrux-macros | 0.0.4 | `Cargo.lock` | the same |
-| libcrux-poly1305 | 0.0.7 | `Cargo.lock` | HACL\*'s Poly1305, on 32-bit portable targets |
+| libcrux-poly1305 | 0.0.8 | `Cargo.lock` | HACL\*'s Poly1305, on 32-bit portable targets |
 <!-- admin/audit pins: end -->
 
 Code taken once, with no importer to rerun, carries no machine-readable pin:
@@ -256,11 +258,6 @@ establishes, and what it does not:
 - **Sanitizers**, nightly in `sanitizers`: AddressSanitizer and
   ThreadSanitizer run the native backends' tests and rind-fips's module,
   failing on an out-of-bounds or freed access or a data race in Rust code.
-- **Mutation testing** (`admin/mutants`) fails on a mutant of rind's Rust
-  that no test catches. Weekly, on native x86_64 and aarch64 Linux runners
-  and the portable backend, it mutates only the Rust that changed in the
-  last week; a campaign over the whole workspace runs only when dispatched.
-  It skips generated assembly, which proofs and differential tests own.
 - **Coverage** (`admin/coverage`, nightly on x86_64 and aarch64 Linux,
   macOS, the portable backend, and armv7) fails on a published function no
   test runs on any tier, under `cargo test`, `dart test`, and pyrind's tests,
@@ -307,8 +304,9 @@ Hand-written arithmetic no proof covers, by where it came from:
   portable arithmetic on edge-case limbs, as
   [TESTING.md](TESTING.md#vector-suites) describes.
 - **Ports to Rust**: mlkem-native's and mldsa-native's C, outside their CBMC
-  proofs; curve25519-dalek's AVX2 backend, for Ed25519 verification on
-  x86_64 without ADX; and aws-lc's constant-time SSE2 AES and integer GHASH.
+  proofs; curve25519-dalek's AVX2 backend, for Ed25519 verification and
+  edwards25519's constant-time multiplication on x86_64 without ADX and on
+  Zen 3; and aws-lc's constant-time SSE2 AES and integer GHASH.
   `low::generic::mldsa_poly::backend_matches_port` checks the ML-DSA port
   against the AVX2 and Neon routines.
 - **curve25519-dalek's serial backend**, X25519, Ed25519, and ristretto255
@@ -347,10 +345,8 @@ Functions no test runs: the nightly `coverage` workflow fails on a
 published function that no tier runs, unless `admin/coverage.allow` gives
 a reason. It allows the unpublished rind-fips and rind-openssl and rind's
 FIPS code, which only rind-fips runs; the decryption keys' wipes that drop
-glue never reaches; error arms for failures no test can cause; and pyrind's
-and rind-dart's functions their 0.4 reshapes rewrite, which
-[Every published function runs under a test](/quest/m2/confidence/uncovered-functions.md)
-then tests.
+glue never reaches; error arms for failures no test can cause; and
+rind-rustls's error builder for a rustls without `std`, which no test builds.
 
 ## `unsafe`
 
@@ -377,6 +373,7 @@ counts out, since nearly every change to `low` moves them:
 | `rind/src/fips_rng.rs` | the FIPS build's DRBG handle and its test's `fork` | `SAFETY:` comments |
 | `rind/src/test.rs` | a test helper | `SAFETY:` comments |
 | `rind-aws-lc-rs/src` | `Send` and `Sync` for the KEM keys, bounded as aws-lc-rs bounds them | `SAFETY:` comments, and a compile-time check that what the keys hold is `Send` and `Sync` |
+| `rind-signature/src` | a cast that lends rind's public key, inside its key pair, as the `repr(transparent)` wrapper `VerifyingKey`, so `KeypairRef`'s `AsRef` borrows the copy the pair wipes on drop | `SAFETY:` comments, and `rind-signature/tests/zeroing.rs` |
 | `rind-dart` | the C ABI Dart's FFI calls | `SAFETY:` comments, `dart test`, and ctgrind over its exports |
 | `rind-python` | Python's buffer protocol | `SAFETY:` comments |
 | `rind-openssl` | the C ABI OpenSSL's core calls, and the `OSSL_PARAM` arrays it passes | `SAFETY:` comments, `fuzz::openssl`, and OpenSSL's own tests with it loaded |
