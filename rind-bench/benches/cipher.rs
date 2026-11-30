@@ -376,7 +376,17 @@ mod chacha20 {
         })
     }
 
-    #[bench(args = SIZES, setup = rind_chacha)]
+    const TAIL: [Size; 7] = [
+        Size::new(16, "16B"),
+        Size::new(32, "32B"),
+        Size::new(64, "64B"),
+        Size::new(100, "100B"),
+        Size::new(191, "191B"),
+        Size::new(300, "300B"),
+        Size::new(447, "447B"),
+    ];
+
+    #[bench(args = TAIL, setup = rind_chacha)]
     fn rind(c: &mut Dit<Cipher<rind::cipher::ChaCha20>>) {
         let c = &mut **c;
         c.key.apply_keystream(&NONCE, 0, &mut c.buf).unwrap();
