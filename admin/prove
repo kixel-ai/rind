@@ -1568,6 +1568,7 @@ items() {
     done
 }
 check_quote() {
+    [[ ${#modules[@]} -eq 0 ]] || return 0
     local path=$1 model=${1#*/}
     shift
     sed -n '/^```rust$/,/^```$/{//!p}' "proofs/Rind/$path.lean" >"$out/$model.rs"
@@ -1739,6 +1740,7 @@ check_quote X86_64/RsaDispatch rsa_items
 # every `Ops`, of `C`'s own functions, while the quote has each mention of
 # `Ops` in `aead.rs` and each `Algorithm` it builds.
 only_quoted() {
+    [[ ${#modules[@]} -eq 0 ]] || return 0
     local file=$1 quote=$2 pattern=$3
     if [ "$(grep -oE "$pattern" "$file" | wc -l)" != "$(grep -oE "$pattern" "$quote" | wc -l)" ]; then
         echo "$file matches $pattern outside $quote" >&2
@@ -2191,7 +2193,7 @@ export CARGO_TARGET_DIR=$prove_target
 translated=(X86_64 Aarch64 Armv7 Portable Mcu)
 if [[ ${#modules[@]} -gt 0 ]]; then
     found=$(python3 - "${translated[*]}" "${modules[@]}" <<'PY'
-import os, re, sys
+import os, re, subprocess, sys
 targets = sys.argv[1].split()
 dirs = {"Rind": "proofs", "ForHumans": "proofs/curve25519-dalek", "Proofs": "proofs/curve25519-dalek"}
 imports = re.compile(r"^\s*(?:public\s+)?(?:meta\s+)?import\s+(?:all\s+)?(\S+)", re.M)
@@ -2211,11 +2213,11 @@ while todo:
         with open(path) as f:
             todo += imports.findall(f.read())
     elif module in asked and parts[0] in dirs:
-        # Let Lake check package namespaces. In checkout namespaces, only
-        # the files this script generates may be absent.
-        generated = target and parts[-1] in ("Types", "Funs") and (
-            len(parts) == 3 or (parts[1] in ("X86_64", "Aarch64", "Portable") and parts[2:-1] == ["Kdf"])
-        )
+        # The generated Rind modules are ignored in the checkout. Let Lake
+        # check external package namespaces and resolve generated modules.
+        generated = target and subprocess.run(
+            ["git", "check-ignore", "--quiet", "--", path], check=False
+        ).returncode == 0
         if not generated:
             sys.exit(f"admin/prove: no Lean module {module} in proofs/")
 print(" ".join(t for t in targets if t in reached))
@@ -2590,10 +2592,12 @@ sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g
     s/^theorem gcm_key_new (h : RunsAesGcm) (algorithm : cipher.Algorithm) (alg : Algorithm)$/theorem gcm_key_new (algorithm : cipher.Algorithm) (alg : Algorithm) (h : RunsAesGcm alg)/
     s/(aes_gcm_new h alg A hAlg key)/(aes_gcm_new alg h A hAlg key)/' \
     proofs/Rind/X86_64/GcmKey.lean >proofs/Rind/Aarch64/GcmKey.lean
-if ! grep -qF '(h : RunsAesGcm alg)' proofs/Rind/Aarch64/GcmKey.lean ||
-    ! grep -qF '(aes_gcm_new alg h A hAlg key)' proofs/Rind/Aarch64/GcmKey.lean; then
-    echo "admin/prove: proofs/Rind/X86_64/GcmKey.lean no longer has the lines aarch64's copy rewrites" >&2
-    exit 1
+if [[ ${#modules[@]} -eq 0 ]]; then
+    if ! grep -qF '(h : RunsAesGcm alg)' proofs/Rind/Aarch64/GcmKey.lean ||
+        ! grep -qF '(aes_gcm_new alg h A hAlg key)' proofs/Rind/Aarch64/GcmKey.lean; then
+        echo "admin/prove: proofs/Rind/X86_64/GcmKey.lean no longer has the lines aarch64's copy rewrites" >&2
+        exit 1
+    fi
 fi
 # The portable backend's hash, HMAC, KDF, and header-protection proofs are the
 # x86_64 ones with the target renamed, over its own block functions' contracts
@@ -2643,11 +2647,13 @@ done
 sed -i '/-- BEGIN xchacha/,/-- END xchacha/d' proofs/Rind/Armv7/AeadDispatch.lean
 sed -i 's/^import Rind\.Armv7\.AesGcmAead$/import Rind.Armv7.AesGcm/' proofs/Rind/Armv7/AesGcmApi.lean
 sed -i 's/^import Rind\.Armv7\.AesGcmAny$/import Rind.Armv7.AesGcmApi/' proofs/Rind/Armv7/GcmKey.lean
-if grep -q 'xchacha' proofs/Rind/Armv7/AeadDispatch.lean ||
-    ! grep -qx 'import Rind.Armv7.AesGcm' proofs/Rind/Armv7/AesGcmApi.lean ||
-    ! grep -qx 'import Rind.Armv7.AesGcmApi' proofs/Rind/Armv7/GcmKey.lean; then
-    echo "admin/prove: proofs/Rind/X86_64/{AeadDispatch,AesGcmApi,GcmKey}.lean no longer have the lines armv7's copies rewrite" >&2
-    exit 1
+if [[ ${#modules[@]} -eq 0 ]]; then
+    if grep -q 'xchacha' proofs/Rind/Armv7/AeadDispatch.lean ||
+        ! grep -qx 'import Rind.Armv7.AesGcm' proofs/Rind/Armv7/AesGcmApi.lean ||
+        ! grep -qx 'import Rind.Armv7.AesGcmApi' proofs/Rind/Armv7/GcmKey.lean; then
+        echo "admin/prove: proofs/Rind/X86_64/{AeadDispatch,AesGcmApi,GcmKey}.lean no longer have the lines armv7's copies rewrite" >&2
+        exit 1
+    fi
 fi
 
 # The elements of the HOL Light list `$2` that `$1` defines, as Lean writes
@@ -2691,15 +2697,17 @@ rej_table() {
         on { sub(/\/\/.*/, ""); printf "%s", $0 }' "$1" |
         tr -d ' ' | tr ',' '\n' | sed '/^$/d; s/^-1$/255/'
 }
-rind_rej=$(rej_table rind/src/low/aarch64/mlkem.rs)
-s2n_rej=$(hol_list thirdparty/s2n-bignum/arm/proofs/mlkem_rej_uniform_VARIABLE_TIME.ml mlkem_rej_uniform_table) || exit 1
-if [[ $(wc -l <<<"$rind_rej") -ne 4096 ]]; then
-    echo "admin/prove: no 4096-entry rejection table in rind/src/low/aarch64/mlkem.rs" >&2
-    exit 1
-fi
-if ! diff <(echo "$rind_rej") <(tr -d ' ' <<<"$s2n_rej" | tr ',' '\n') >/dev/null; then
-    echo "admin/prove: rind's aarch64 rejection table is not s2n-bignum's" >&2
-    exit 1
+if [[ ${#modules[@]} -eq 0 ]]; then
+    rind_rej=$(rej_table rind/src/low/aarch64/mlkem.rs)
+    s2n_rej=$(hol_list thirdparty/s2n-bignum/arm/proofs/mlkem_rej_uniform_VARIABLE_TIME.ml mlkem_rej_uniform_table) || exit 1
+    if [[ $(wc -l <<<"$rind_rej") -ne 4096 ]]; then
+        echo "admin/prove: no 4096-entry rejection table in rind/src/low/aarch64/mlkem.rs" >&2
+        exit 1
+    fi
+    if ! diff <(echo "$rind_rej") <(tr -d ' ' <<<"$s2n_rej" | tr ',' '\n') >/dev/null; then
+        echo "admin/prove: rind's aarch64 rejection table is not s2n-bignum's" >&2
+        exit 1
+    fi
 fi
 
 [ "${PROVE_TRANSLATE_ONLY:-}" ] && exit 0

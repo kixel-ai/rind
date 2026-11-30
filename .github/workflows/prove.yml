@@ -374,6 +374,7 @@ jobs:
           name: spec-server
           path: proofs/.lake/build/bin/spec-server
           if-no-files-found: error
+          overwrite: true
 
   # The spec tests, on every vector the driver's filters admit and on random
   # inputs from the run's own seed, against `spec-server-build`'s binary.
