@@ -6,6 +6,11 @@
 
 ## Plan
 
+- Finding (profiled before any edit): the three trims below cannot be what closes the gap. On the weekly bench's `x86_64 AVX-512` runner, `hmac-sha384/*/32B` is 695.8 ns for rind against 592.9 for pyca/verified-garbage, but `reused-key/32B` is 357.9 against 373.1, so rind's signing is already ahead and the whole gap is key setup: 338 ns for rind (about two compressions) against 220 for VG (under two). On `fedora`'s Zen 5 the same rows show rind ahead on both (397.5 vs 443.6 ns; 206.3 vs 237.5 reused), so `fedora` cannot show the gap.
+  - Likely cause, unmeasured on such a CPU: VG's `vg_hmac_sha512_init` dispatches to `vg_hmac_sha512_init_avx512` (and `hmac_sha384`'s) on CPUs with AVX-512 and `avx512fp16` (Sapphire Rapids and later), a dedicated routine for both the `ipad` and `opad` states (its body not read), where rind's `HmacKey::new` runs two separate one-block compressions of OpenSSL's AVX2 SHA-512. Zen 5 lacks `avx512fp16`, so VG runs its other init there.
+  - rind vendors none of VG's HMAC init routines (`admin/import-vg` imports only the PBKDF2 ones), and no host here has `avx512fp16`, so only a dispatched `bench` run on a drawn runner measures it.
+  - Closing it means importing `vg_hmac_sha{384,512}_init_avx512`, with VG's Lean proofs as upstream axioms and rind's glue proof, and a dispatch on `avx512fp16`: a larger quest than this [S].
+
 - Profile the hot path on `x86_64 AVX-512` (`rind-bench --bench hmac --bench hkdf`) to separate key-setup, zeroing, and hash-finish overhead:
   - `high::hkdf::Prk::expand_into` (`rind/src/high/hkdf.rs`) currently calls `self.0.start()` on every iteration, cloning `HmacKey<H>` and initializing a 128-byte `Blockwise` buffer even for one-block standalone HKDF derivations (16 to 48 bytes). A single-block stack path feeding `info` directly into `inner.finish_with` avoids constructing `Hmac<H>` and cloning `outer`.
   - `mid::sha2::Sha512State::finish_with` (`rind/src/mid/sha2.rs`) allocates and zeroes a 256-byte `[[0u8; 128]; 2]` padding buffer on every call, whereas `Sha256State::finish_with` delegates to a fused `low::sha256_finish`.
