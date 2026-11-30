@@ -437,6 +437,19 @@ let READ_BLOCKS_SPLIT_GEN = prove
     FIRST_X_ASSUM(MP_TAC o SPEC `i - k:num`) THEN
     ANTS_TAC THENL [ASM_ARITH_TAC; ASM_SIMP_TAC[ARITH_RULE `~(i < k) ==> k + i - k = i`]]]);;
 
+(* One block in memory as a 128-bit read. *)
+let READ_ONE = prove
+ (`!(f:num->int128) j (a:int64) s.
+     read (memory :> bytes(a,16 * 1)) s = blocks_num f j 1 <=>
+     read (memory :> bytes128 a) s = f j`,
+  REWRITE_TAC[READ_BLOCKS; ARITH_RULE `i < 1 <=> i = 0`] THEN
+  REPEAT GEN_TAC THEN EQ_TAC THENL
+   [DISCH_THEN(MP_TAC o SPEC `0`) THEN REWRITE_TAC[MULT_CLAUSES; ADD_CLAUSES; WORD_ADD_0];
+    DISCH_TAC THEN GEN_TAC THEN DISCH_THEN SUBST1_TAC THEN
+    ASM_REWRITE_TAC[MULT_CLAUSES; ADD_CLAUSES; WORD_ADD_0]]);;
+
+let READ_ONE16 = REWRITE_RULE[MULT_CLAUSES] READ_ONE;;
+
 let BLOCK_AT = prove
  (`!(a:int64) (f:num->int128) j m s q k.
      read (memory :> bytes(word_add a (word(16 * j)),16 * m)) s = blocks_num f j m /\
@@ -492,3 +505,25 @@ let MOD8_NEXT = prove
   REPEAT STRIP_TAC THEN
   SUBGOAL_THEN `m = (m - 8) + 1 * 8` (fun th -> GEN_REWRITE_TAC (RAND_CONV o LAND_CONV) [th]) THENL
    [ASM_ARITH_TAC; REWRITE_TAC[MOD_MULT_ADD]]);;
+
+(* Drops rbp from a frame whose code saves it and restores it, given
+   rbp0, its value on entry, in the precondition. *)
+let PRESERVE_RBP_TAC =
+  MATCH_MP_TAC(ISPECL [`RBP`; `rbp0:int64`] ENSURES_MAYCHANGE_EXISTING_PRESERVED) THEN
+  CONJ_TAC THENL [CONV_TAC EXTENSIONALLY_VALID_COMPONENT_CONV; ALL_TAC] THEN
+  REWRITE_TAC[] THEN CONJ_TAC THENL
+   [REWRITE_TAC[MAYCHANGE; SEQ_ID] THEN
+    REWRITE_TAC[GSYM SEQ_ASSOC] THEN
+    PURE_REWRITE_TAC[ASSIGNS_SEQ] THEN
+    CONV_TAC (TOP_DEPTH_CONV BETA_CONV) THEN
+    REWRITE_TAC[ASSIGNS_THM] THEN
+    REWRITE_TAC[LEFT_IMP_EXISTS_THM] THEN REPEAT GEN_TAC THEN
+    DISCH_THEN(SUBST1_TAC o SYM) THEN
+    CONV_TAC(LAND_CONV(DEPTH_CONV
+     COMPONENT_READ_OVER_WRITE_ORTHOGONAL_CONV)) THEN
+    REFL_TAC;
+    ALL_TAC] THEN
+  CONJ_TAC THENL
+   [REPEAT STRIP_TAC THEN ASM_REWRITE_TAC[] THEN NO_TAC;
+    REWRITE_TAC[GSYM CONJ_ASSOC; GSYM SEQ_ASSOC]];;
+
