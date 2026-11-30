@@ -142,8 +142,7 @@ impl RustlsHkdf for Hkdf {
 /// A pseudorandom key held in the module.
 ///
 /// rustls's aws-lc-rs provider derives an empty `info` too (its
-/// `expand_slice(&[], ..)` succeeds; AWS-LC's FIPS build leaves the service
-/// indicator unset for it), and this follows it. The module refuses an empty
+/// `expand_slice(&[], ..)` succeeds), and this follows it. The module refuses an empty
 /// `info`, so the key keeps a second copy in rind, wiped on drop, and derives
 /// an empty `info` there. That copy means the key is not held only inside the
 /// module, and an empty-`info` derivation is not a module service. TLS 1.3's

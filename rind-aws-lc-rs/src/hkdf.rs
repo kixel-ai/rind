@@ -19,15 +19,18 @@ impl Algorithm {
         self.0
     }
 
-    /// The module's algorithm, or `None` for SHA-1, which it does not approve.
+    /// The module's algorithm, which offers SHA-1 as a legacy one.
     #[cfg(feature = "fips")]
-    fn module(&self) -> Option<&'static rind_fips::hkdf::Algorithm> {
+    fn module(&self) -> &'static rind_fips::hkdf::Algorithm {
         use digest::AlgorithmId::*;
         match self.0.digest_algorithm().id {
-            SHA256 => Some(&rind_fips::hkdf::HKDF_SHA256),
-            SHA384 => Some(&rind_fips::hkdf::HKDF_SHA384),
-            SHA512 => Some(&rind_fips::hkdf::HKDF_SHA512),
-            _ => None,
+            SHA1 => &rind_fips::hkdf::legacy::HKDF_SHA1,
+            SHA256 => &rind_fips::hkdf::HKDF_SHA256,
+            SHA384 => &rind_fips::hkdf::HKDF_SHA384,
+            SHA512 => &rind_fips::hkdf::HKDF_SHA512,
+            SHA512_256 | SHA3_256 | SHA3_384 | SHA3_512 => {
+                unreachable!("only this module's constants make an Algorithm")
+            }
         }
     }
 
@@ -67,10 +70,9 @@ impl KeyType for Algorithm {
 /// A salt, keyed once and reused for every secret it extracts from.
 pub struct Salt {
     key: hmac::Key,
-    /// With `fips`, the module's salt, where the module approves extracting
-    /// with it: a non-empty salt of an algorithm it offers.
+    /// With `fips`, the module's salt.
     #[cfg(feature = "fips")]
-    module: Option<rind_fips::hkdf::Salt>,
+    module: rind_fips::hkdf::Salt,
 }
 
 impl Salt {
@@ -79,12 +81,7 @@ impl Salt {
         Self {
             key: hmac::Key::new(algorithm.0, value),
             #[cfg(feature = "fips")]
-            module: match algorithm.module() {
-                Some(module) if !value.is_empty() => {
-                    Some(rind_fips::hkdf::Salt::new(module, value))
-                }
-                _ => None,
-            },
+            module: module_salt(algorithm, value),
         }
     }
 
@@ -95,12 +92,9 @@ impl Salt {
 
     /// Extracts a pseudorandom key from `secret` (HKDF-Extract).
     pub fn extract(&self, secret: &[u8]) -> Prk {
-        // With `fips` and a salt the module approves, the pseudorandom key is
-        // made, and stays, in the module.
+        // With `fips`, the pseudorandom key is made, and stays, in the module.
         #[cfg(feature = "fips")]
-        if let Some(salt) = &self.module
-            && let Ok(prk) = salt.extract(secret)
-        {
+        if let Ok(prk) = self.module.extract(secret) {
             // The empty-`info` copy is the same extraction in rind.
             let copy = hmac::sign(&self.key, secret);
             return Prk {
@@ -133,7 +127,7 @@ impl fmt::Debug for Salt {
 impl From<Okm<'_, Algorithm>> for Salt {
     fn from(okm: Okm<'_, Algorithm>) -> Self {
         let algorithm = *okm.len();
-        let mut buffer = Wiped::new([0u8; digest::MAX_OUTPUT_LEN]);
+        let mut buffer = [0u8; digest::MAX_OUTPUT_LEN];
         let value = buffer
             .get_mut(..algorithm.len())
             .expect("every output_len is at most MAX_OUTPUT_LEN");
@@ -159,11 +153,24 @@ pub struct Prk {
     extracted: Wiped<bool>,
 }
 
+/// The module's salt for `value`. RFC 5869's absent salt, an empty `value`,
+/// is a hash output of zeros, which HMAC pads a key to anyway and the module,
+/// which refuses an empty key, takes.
+#[cfg(feature = "fips")]
+fn module_salt(algorithm: Algorithm, value: &[u8]) -> rind_fips::hkdf::Salt {
+    const ZEROS: [u8; 64] = [0; 64];
+    let absent = ZEROS
+        .get(..algorithm.0.tag_len())
+        .expect("a hash output is at most 64 bytes");
+    let value = if value.is_empty() { absent } else { value };
+    rind_fips::hkdf::Salt::new(algorithm.module(), value)
+}
+
 /// What derives from a [`Prk`]: rind, or with `fips` the module, which holds
 /// the key and derives every `info` FIPS 140-3 approves.
 ///
 /// aws-lc's FIPS build derives an empty `info` too, outside its approved
-/// services (the service indicator stays unset), and this follows it. The
+/// services, and this follows it. The
 /// module refuses an empty `info`, so a module key keeps a second copy in
 /// rind, wiped on drop, for that case alone: the empty `info` is derived in
 /// rind, and a key the module holds is no longer the only copy of it.
@@ -175,14 +182,13 @@ enum Engine {
 }
 
 impl Engine {
-    /// A key in the module where `in_module` and the module offers
-    /// `algorithm`; a key from an extraction the module did not approve stays
-    /// in rind, whose key a caller can expand with any `info`.
+    /// A key in the module where `in_module`; otherwise it stays in rind,
+    /// whose key a caller can expand with any `info`.
     fn new(algorithm: Algorithm, value: &[u8], in_module: bool) -> Self {
         #[cfg(feature = "fips")]
-        if let Some(module) = algorithm.module().filter(|_| in_module) {
+        if in_module {
             return Self::Module(
-                rind_fips::hkdf::Prk::new(module, value),
+                rind_fips::hkdf::Prk::new(algorithm.module(), value),
                 rind::hkdf::Prk::new(algorithm.rind(), value),
             );
         }
@@ -195,8 +201,8 @@ impl Engine {
             Self::Rind(prk) => prk.fill(info, out).map_err(|_| error::Unspecified),
             #[cfg(feature = "fips")]
             Self::Module(prk, rind) => {
-                // Not approved, so not the module's: aws-lc derives it, with
-                // its indicator unset, and this follows it in rind.
+                // Not approved, so not the module's: aws-lc derives it anyway,
+                // and this follows it in rind.
                 if info.iter().all(|part| part.is_empty()) {
                     rind.fill(info, out).map_err(|_| error::Unspecified)
                 } else {
@@ -268,7 +274,7 @@ impl fmt::Debug for Prk {
 impl From<Okm<'_, Algorithm>> for Prk {
     fn from(okm: Okm<'_, Algorithm>) -> Self {
         let algorithm = *okm.len();
-        let mut buffer = Wiped::new([0u8; digest::MAX_OUTPUT_LEN]);
+        let mut buffer = [0u8; digest::MAX_OUTPUT_LEN];
         let key = buffer
             .get_mut(..algorithm.len())
             .expect("every output_len is at most MAX_OUTPUT_LEN");

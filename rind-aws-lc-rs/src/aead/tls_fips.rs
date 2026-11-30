@@ -9,7 +9,6 @@ use core::fmt;
 use core::ops::RangeFrom;
 
 use rind_fips::aead as module;
-use zeroize::Zeroize;
 
 use super::{
     Aad, Algorithm, AlgorithmId, NONCE_LEN, Nonce, TAG_LEN, Tag, TlsProtocolId, append_tag_room,
@@ -139,7 +138,6 @@ impl TlsRecordSealingKey {
             out_ciphertext.fill(0);
             extra_out_and_tag.fill(0);
         }
-        message.zeroize();
         result
     }
 

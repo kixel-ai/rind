@@ -9,15 +9,18 @@ use crate::{digest, error, hmac};
 pub struct Algorithm(hmac::Algorithm);
 
 impl Algorithm {
-    /// The module's algorithm, or `None` for SHA-1, which it does not approve.
+    /// The module's algorithm, which offers SHA-1 as a legacy one.
     #[cfg(feature = "fips")]
-    fn module(&self) -> Option<&'static rind_fips::pbkdf2::Algorithm> {
+    fn module(&self) -> &'static rind_fips::pbkdf2::Algorithm {
         use digest::AlgorithmId::*;
         match self.0.digest_algorithm().id {
-            SHA256 => Some(&rind_fips::pbkdf2::PBKDF2_HMAC_SHA256),
-            SHA384 => Some(&rind_fips::pbkdf2::PBKDF2_HMAC_SHA384),
-            SHA512 => Some(&rind_fips::pbkdf2::PBKDF2_HMAC_SHA512),
-            _ => None,
+            SHA1 => &rind_fips::pbkdf2::legacy::PBKDF2_HMAC_SHA1,
+            SHA256 => &rind_fips::pbkdf2::PBKDF2_HMAC_SHA256,
+            SHA384 => &rind_fips::pbkdf2::PBKDF2_HMAC_SHA384,
+            SHA512 => &rind_fips::pbkdf2::PBKDF2_HMAC_SHA512,
+            SHA512_256 | SHA3_256 | SHA3_384 | SHA3_512 => {
+                unreachable!("only this module's constants make an Algorithm")
+            }
         }
     }
 
@@ -60,7 +63,7 @@ fn approved(
     out_len: usize,
 ) -> Option<&'static rind_fips::pbkdf2::Algorithm> {
     if secret.len() >= 14 && salt.len() >= 16 && iterations.get() >= 1000 && out_len >= 14 {
-        algorithm.module()
+        Some(algorithm.module())
     } else {
         None
     }

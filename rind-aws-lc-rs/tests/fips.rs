@@ -49,6 +49,7 @@ mod with_the_feature {
         // Every approved service runs in the module; the AES-GCM keys that
         // seal under a caller's nonce stay in rind and stay callable.
         assert_eq!(ours::try_fips_mode(), Ok(()));
+        ours::fips_mode();
         let key = LessSafeKey::new(UnboundKey::new(&AES_128_GCM, &[7; 16]).unwrap());
         let mut data = b"hello".to_vec();
         key.seal_in_place_append_tag(
@@ -202,6 +203,40 @@ mod with_the_feature {
             .verify(b"message", &signature)
             .unwrap();
         assert!(key.sign(&MAX, &rng, b"message", &mut signature).is_err());
+
+        // The hash's length named as a custom salt is the default, which
+        // signs; any other length is refused.
+        const SAME: ours::signature::RsaSignatureEncoding =
+            RSA_PSS_SHA256.with_pss_salt_length(RsaPssSaltLength::Custom(32));
+        const OTHER: ours::signature::RsaSignatureEncoding =
+            RSA_PSS_SHA256.with_pss_salt_length(RsaPssSaltLength::Custom(31));
+        key.sign(&SAME, &rng, b"message", &mut signature).unwrap();
+        UnparsedPublicKey::new(&RSA_PSS_2048_8192_SHA256, key.public_key().as_ref())
+            .verify(b"message", &signature)
+            .unwrap();
+        assert!(key.sign(&OTHER, &rng, b"message", &mut signature).is_err());
+    }
+
+    /// The module takes a key only as an encoding, which it parses in constant
+    /// time, so a key from its components, which rind would check in variable
+    /// time, is refused.
+    #[test]
+    fn rsa_components_never_load_into_the_module() {
+        use ours::rsa::{KeyPair, KeyPairComponents, PublicKeyComponents};
+
+        let components = KeyPairComponents {
+            public_key: PublicKeyComponents {
+                n: vec![1; 256],
+                e: vec![1, 0, 1],
+            },
+            d: vec![1; 256],
+            p: vec![1; 128],
+            q: vec![1; 128],
+            dP: vec![1; 128],
+            dQ: vec![1; 128],
+            qInv: vec![1; 128],
+        };
+        assert!(KeyPair::from_components(&components).is_err());
     }
 
     /// X25519 stays in rind, and ECDH in the module; both agree.

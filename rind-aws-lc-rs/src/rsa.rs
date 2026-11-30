@@ -129,6 +129,10 @@ impl KeyPair {
 
     /// Loads a private key from its big-endian integers, refusing one whose
     /// integers disagree.
+    ///
+    /// With `fips`, always refused: the module takes a key only as an
+    /// encoding it parses in constant time, and rind's checks of these
+    /// integers are not, so a key from components never reaches the module.
     pub fn from_components<Public, Private>(
         components: &KeyPairComponents<Public, Private>,
     ) -> Result<Self, KeyRejected>
@@ -136,26 +140,30 @@ impl KeyPair {
         Public: AsRef<[u8]>,
         Private: AsRef<[u8]>,
     {
-        let public_key = &components.public_key;
-        let components = ::rind::rsa::KeyPairComponents {
-            public_key: ::rind::rsa::PublicKeyComponents {
-                n: public_key.n.as_ref(),
-                e: public_key.e.as_ref(),
-            },
-            d: components.d.as_ref(),
-            p: components.p.as_ref(),
-            q: components.q.as_ref(),
-            dp: components.dP.as_ref(),
-            dq: components.dQ.as_ref(),
-            qi: components.qInv.as_ref(),
-        };
-        let key = ::rind::rsa::KeyPair::from_components(&components).map_err(KeyRejected::rind)?;
-        // The module takes no components, so rind checks them and the module
-        // then holds the key it encodes; rind's copy is wiped on drop.
         #[cfg(feature = "fips")]
-        let key =
-            rind::rsa::KeyPair::from_pkcs8(key.to_pkcs8().as_ref()).map_err(KeyRejected::rind)?;
-        Self::new(key)
+        {
+            let _ = components;
+            Err(KeyRejected::unspecified())
+        }
+        #[cfg(not(feature = "fips"))]
+        {
+            let public_key = &components.public_key;
+            let components = ::rind::rsa::KeyPairComponents {
+                public_key: ::rind::rsa::PublicKeyComponents {
+                    n: public_key.n.as_ref(),
+                    e: public_key.e.as_ref(),
+                },
+                d: components.d.as_ref(),
+                p: components.p.as_ref(),
+                q: components.q.as_ref(),
+                dp: components.dP.as_ref(),
+                dq: components.dQ.as_ref(),
+                qi: components.qInv.as_ref(),
+            };
+            let key =
+                ::rind::rsa::KeyPair::from_components(&components).map_err(KeyRejected::rind)?;
+            Self::new(key)
+        }
     }
 
     /// Signs `msg` with `padding_alg` into `signature`, which must be
@@ -460,6 +468,18 @@ enum PssHash {
     Sha512,
 }
 
+impl PssHash {
+    /// The hash's output length, the default salt.
+    #[cfg(feature = "fips")]
+    const fn digest_len(self) -> usize {
+        match self {
+            Self::Sha256 => 32,
+            Self::Sha384 => 48,
+            Self::Sha512 => 64,
+        }
+    }
+}
+
 /// What an [`RsaParameters`] verifies.
 #[derive(Clone, Copy)]
 enum Verification {
@@ -691,6 +711,17 @@ pub(crate) mod signing {
                 (Scheme::Pss(PssHash::Sha256), None) => Ok(f(&sign::PSS_SHA256)),
                 (Scheme::Pss(PssHash::Sha384), None) => Ok(f(&sign::PSS_SHA384)),
                 (Scheme::Pss(PssHash::Sha512), None) => Ok(f(&sign::PSS_SHA512)),
+                // The digest-length salt the module signs, however it is named.
+                #[cfg(feature = "fips")]
+                (Scheme::Pss(hash), Some(::rind::rsa::PssSaltLength::Custom(len)))
+                    if usize::from(len) == hash.digest_len() =>
+                {
+                    Ok(f(match hash {
+                        PssHash::Sha256 => &sign::PSS_SHA256,
+                        PssHash::Sha384 => &sign::PSS_SHA384,
+                        PssHash::Sha512 => &sign::PSS_SHA512,
+                    }))
+                }
                 #[cfg(feature = "fips")]
                 (Scheme::Pss(_), Some(_)) => Err(Unspecified),
                 #[cfg(not(feature = "fips"))]

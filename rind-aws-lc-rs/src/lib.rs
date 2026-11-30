@@ -53,10 +53,8 @@ mod wipe;
 /// Does nothing: rind needs no initialization. aws-lc-rs initializes AWS-LC here.
 pub fn init() {}
 
-// rind-fips builds its module only for glibc Linux on x86_64 and aarch64, as
-// aws-lc-rs's FIPS build fails off its own supported platforms. A build that
-// succeeded here would answer `try_fips_mode()` with a failure the caller
-// asked not to get.
+// rind-fips builds its module only for glibc Linux on x86_64 and aarch64. A
+// build that succeeded elsewhere would run nothing in a module.
 #[cfg(all(
     feature = "fips",
     not(all(
@@ -82,6 +80,12 @@ compile_error!(
 pub fn try_fips_mode() -> Result<(), &'static str> {
     Ok(())
 }
+
+/// Returns, as aws-lc-rs's does where its FIPS build runs: it panics only
+/// where the implementation is not FIPS, and `fips` is the feature that makes
+/// it one.
+#[cfg(feature = "fips")]
+pub fn fips_mode() {}
 
 /// Fails without the `fips` feature, since rind is then not FIPS validated.
 #[cfg(not(feature = "fips"))]

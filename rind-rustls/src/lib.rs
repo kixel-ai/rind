@@ -37,10 +37,9 @@ use rustls::crypto::{CryptoProvider, KeyProvider, SupportedKxGroup, WebPkiSuppor
 use rustls::pki_types::PrivateKeyDer;
 use rustls::sign::SigningKey;
 
-// rind-fips builds its module only for glibc Linux on x86_64 and aarch64, as
-// rustls's FIPS build fails off aws-lc-rs's own supported platforms. A build
-// that succeeded elsewhere would offer a `fips` provider that runs nothing in
-// a module.
+// rind-fips builds its module only for glibc Linux on x86_64 and aarch64. A
+// build that succeeded elsewhere would offer a `fips` provider that runs
+// nothing in a module.
 #[cfg(all(
     feature = "fips",
     not(all(
@@ -93,23 +92,18 @@ pub use ticketer::Ticketer;
 /// schemes.
 /// It prefers ChaCha20-Poly1305 where rind runs AES without CPU instructions.
 pub fn default_provider() -> CryptoProvider {
+    // The module's AES-GCM is the same speed either way, so `fips` keeps one order.
+    #[cfg(not(feature = "fips"))]
     let cipher_suites = if rind::cpu::has_aes_hardware() {
         DEFAULT_CIPHER_SUITES
     } else {
         CHACHA20_FIRST
     };
-    let (cipher_suites, kx_groups) = (cipher_suites.to_vec(), DEFAULT_KX_GROUPS.to_vec());
-    // Under `fips`, offer only what runs in the module, as rustls's aws-lc-rs
-    // provider does under its own `fips`: no ChaCha20-Poly1305, and no bare
-    // X25519.
     #[cfg(feature = "fips")]
-    let (cipher_suites, kx_groups) = (
-        cipher_suites.into_iter().filter(|cs| cs.fips()).collect(),
-        kx_groups.into_iter().filter(|kx| kx.fips()).collect(),
-    );
+    let cipher_suites = DEFAULT_CIPHER_SUITES;
     CryptoProvider {
-        cipher_suites,
-        kx_groups,
+        cipher_suites: cipher_suites.to_vec(),
+        kx_groups: DEFAULT_KX_GROUPS.to_vec(),
         signature_verification_algorithms: SUPPORTED_SIG_ALGS,
         secure_random: &Rind,
         key_provider: &Rind,
@@ -118,7 +112,18 @@ pub fn default_provider() -> CryptoProvider {
 
 /// The cipher suites [`default_provider`] offers, in its order where rind runs
 /// AES on CPU instructions; elsewhere it puts ChaCha20-Poly1305 first.
+#[cfg(not(feature = "fips"))]
 pub static DEFAULT_CIPHER_SUITES: &[SupportedCipherSuite] = ALL_CIPHER_SUITES;
+
+/// The cipher suites [`default_provider`] offers: only those that run in the
+/// module, so TLS 1.3 AES-GCM alone, with no ChaCha20-Poly1305, as rustls's
+/// aws-lc-rs provider does under its own `fips`, and no TLS 1.2 suite, which
+/// the module cannot seal.
+#[cfg(feature = "fips")]
+pub static DEFAULT_CIPHER_SUITES: &[SupportedCipherSuite] = &[
+    cipher_suite::TLS13_AES_128_GCM_SHA256,
+    cipher_suite::TLS13_AES_256_GCM_SHA384,
+];
 
 /// Every cipher suite this crate supports, in preference order.
 pub static ALL_CIPHER_SUITES: &[SupportedCipherSuite] = &[
@@ -141,6 +146,7 @@ pub static ALL_CIPHER_SUITES: &[SupportedCipherSuite] = &[
 
 /// [`DEFAULT_CIPHER_SUITES`] with ChaCha20-Poly1305 first, which outruns AES
 /// without AES instructions.
+#[cfg(not(feature = "fips"))]
 static CHACHA20_FIRST: &[SupportedCipherSuite] = &[
     cipher_suite::TLS13_CHACHA20_POLY1305_SHA256,
     cipher_suite::TLS13_AES_128_GCM_SHA256,
@@ -160,9 +166,19 @@ static CHACHA20_FIRST: &[SupportedCipherSuite] = &[
 ];
 
 /// The key exchange groups [`default_provider`] offers, in its order.
+#[cfg(not(feature = "fips"))]
 pub static DEFAULT_KX_GROUPS: &[&dyn SupportedKxGroup] = &[
     kx_group::X25519MLKEM768,
     kx_group::X25519,
+    kx_group::SECP256R1,
+    kx_group::SECP384R1,
+];
+
+/// The key exchange groups [`default_provider`] offers, in its order: none
+/// that is bare X25519, which no module approves.
+#[cfg(feature = "fips")]
+pub static DEFAULT_KX_GROUPS: &[&dyn SupportedKxGroup] = &[
+    kx_group::X25519MLKEM768,
     kx_group::SECP256R1,
     kx_group::SECP384R1,
 ];
@@ -344,19 +360,22 @@ mod tests {
             }))
         };
 
-        assert_eq!(
-            suites(DEFAULT_CIPHER_SUITES),
-            suites(aws_lc_rs::DEFAULT_CIPHER_SUITES)
-        );
+        // `fips` drops what the module lacks from the defaults.
+        if !cfg!(feature = "fips") {
+            assert_eq!(
+                suites(DEFAULT_CIPHER_SUITES),
+                suites(aws_lc_rs::DEFAULT_CIPHER_SUITES)
+            );
+            assert_eq!(
+                groups(DEFAULT_KX_GROUPS),
+                groups(aws_lc_rs::DEFAULT_KX_GROUPS)
+            );
+        }
         assert_eq!(
             suites(ALL_CIPHER_SUITES),
             suites(aws_lc_rs::ALL_CIPHER_SUITES)
         );
 
-        assert_eq!(
-            groups(DEFAULT_KX_GROUPS),
-            groups(aws_lc_rs::DEFAULT_KX_GROUPS)
-        );
         assert_eq!(groups(ALL_KX_GROUPS), groups(aws_lc_rs::ALL_KX_GROUPS));
         // Pure ML-KEM stays last, and out of the defaults, on both providers.
         // The sorted compare above would still pass if one of them moved.
@@ -498,6 +517,7 @@ mod tests {
         rsa_signing_key(theirs::sign::RsaSigningKey::new);
     }
 
+    #[cfg(not(feature = "fips"))]
     #[test]
     fn chacha20_first_reorders_every_suite() {
         let mut all = DEFAULT_CIPHER_SUITES.to_vec();

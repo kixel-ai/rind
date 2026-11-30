@@ -1340,6 +1340,9 @@ fn rsa_test_key_pair_components() -> RsaKeyPairComponents<Vec<u8>> {
     }
 }
 
+// rind-aws-lc-rs: with `fips`, `RsaKeyPair::from_components` refuses every key
+// (tests/fips.rs).
+#[cfg(not(feature = "fips"))]
 #[test]
 fn rsa_keypair_from_components() {
     const MESSAGE: &[u8] = b"hello, world";
@@ -1390,6 +1393,9 @@ fn rsa_keypair_components_traits() {
 
 // Like ring, the component types are not required to implement `Debug`;
 // `AsRef<[u8]>` alone must suffice for `from_components`.
+// rind-aws-lc-rs: with `fips`, `RsaKeyPair::from_components` refuses every key
+// (tests/fips.rs).
+#[cfg(not(feature = "fips"))]
 #[test]
 fn rsa_keypair_from_components_non_debug_bytes() {
     struct NonDebugBytes(Vec<u8>);
@@ -1499,6 +1505,9 @@ fn rsa_keypair_from_components_rejects_leading_zero_public_components() {
 
 // Leading zeros on the *private* components are accepted: the type makes no
 // claim about their encoding, and the integers they decode to are unchanged.
+// rind-aws-lc-rs: with `fips`, `RsaKeyPair::from_components` refuses every key
+// (tests/fips.rs).
+#[cfg(not(feature = "fips"))]
 #[test]
 fn rsa_keypair_from_components_allows_leading_zero_private_components() {
     let mut components = rsa_test_key_pair_components();
@@ -1525,6 +1534,9 @@ fn rsa_keypair_from_components_allows_leading_zero_private_components() {
 // Exercises the accepted key-size window (2048 to 8192 bits) and the component
 // encoding rules against real keys. Kept in a test-vector file because the
 // components of the larger keys are bulky.
+// rind-aws-lc-rs: with `fips`, `RsaKeyPair::from_components` refuses every key
+// (tests/fips.rs).
+#[cfg(not(feature = "fips"))]
 #[test]
 fn rsa_from_components_test() {
     test::run(
