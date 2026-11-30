@@ -339,18 +339,32 @@ theorem of_multiple {b : Bool} {k : Usize} {d : Nat} {m : Slice U64} (hk : k.val
     (h1 : (b = true) = (k.val % d = 0)) (h2 : b = true) : m.length % d = 0 := by
   rw [← hk, ← h1]; exact h2
 
-/-- Splits `mont_mul`'s or `mont_sqr`'s dispatch, and closes each branch by
-the routine it runs, or refutes it. -/
+/-- Splits `mont_mul`'s dispatch, and closes each branch by the routine it
+runs, or refutes it. -/
 local syntax "mont_awslc" : tactic
+
+/-- `mont_awslc` for `mont_sqr`'s dispatch, which also squares by the 8x
+routine. A separate tactic, since trying `sqr8x_result` on `mont_mul`'s branches
+unfolds both sides past the heartbeat limit before it fails. -/
+local syntax "mont_awslc_sqr" : tactic
 
 set_option hygiene false in
 macro_rules
   | `(tactic| mont_awslc) => `(tactic| first
-    | exact sqr8x_result _ _ _ _ _ hz (by scalar_tac) (of_multiple hlen ‹_› ‹_›) hargs
     | exact mul4x_result _ _ _ _ _ _ hz (by scalar_tac) (of_multiple hlen ‹_› ‹_›) hargs
     | exact nohw_result _ _ _ _ _ hz hargs
     | (split <;> mont_awslc)
     | (step with core.num.Usize.is_multiple_of.spec; mont_awslc)
+    | (exfalso; scalar_tac))
+
+set_option hygiene false in
+macro_rules
+  | `(tactic| mont_awslc_sqr) => `(tactic| first
+    | exact sqr8x_result _ _ _ _ _ hz (by scalar_tac) (of_multiple hlen ‹_› ‹_›) hargs
+    | exact mul4x_result _ _ _ _ _ _ hz (by scalar_tac) (of_multiple hlen ‹_› ‹_›) hargs
+    | exact nohw_result _ _ _ _ _ hz hargs
+    | (split <;> mont_awslc_sqr)
+    | (step with core.num.Usize.is_multiple_of.spec; mont_awslc_sqr)
     | (exfalso; scalar_tac))
 
 set_option maxHeartbeats 1000000 in
@@ -383,11 +397,11 @@ theorem mont_sqr_spec (z x m : Slice U64) (n0 : U64) (o : Option low.x86_64.cpu.
   simp only [bind_ok]
   have hlen : m.len.val = m.length := by simp
   cases o <;> dsimp only
-  · mont_awslc
+  · mont_awslc_sqr
   · split
     · exact karatsuba_sqr_spec z x m n0 (by omega) hz hargs
     · exact karatsuba_sqr_spec z x m n0 (by omega) hz hargs
-    · mont_awslc
+    · mont_awslc_sqr
 
 /-- With BMI2 and ADX, rind's Montgomery products at 16 and 32 words run
 s2n-bignum's routines, whose theorems prove them. -/
