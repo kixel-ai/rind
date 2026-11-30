@@ -163,19 +163,28 @@ opaque low.aarch64.bignum_neg_p25519.bignum_neg_p25519
 opaque low.aarch64.bignum_cmp_lt.bignum_cmp_lt
   : Slice Std.U64 → Slice Std.U64 → Result Std.U64
 
-/-! Ed25519 verification's half-size check, which no theorem covers yet:
-the multi-scalar multiplication and the field product it needs. -/
-
-opaque low.generic.edwards25519_msm.edwards25519_msm
-  :
-  Array Std.U64 12#usize → Array Std.U64 4#usize → Array (Array Std.U64
-    4#usize) 2#usize → Array (Array Std.U64 16#usize) 2#usize → Result
-    (Array Std.U64 12#usize)
+/-! The point routines and field product Ed25519 verification's half-size
+check runs. -/
 
 opaque low.aarch64.bignum_mul_p25519.bignum_mul_p25519
   :
   Array Std.U64 4#usize → Array Std.U64 4#usize → Array Std.U64 4#usize →
     Result (Array Std.U64 4#usize)
+
+opaque low.aarch64.edwards25519_epadd.edwards25519_epadd
+  :
+  Array Std.U64 16#usize → Array Std.U64 16#usize → Array Std.U64 16#usize
+    → Result (Array Std.U64 16#usize)
+
+opaque low.aarch64.edwards25519_epdouble.edwards25519_epdouble
+  :
+  Array Std.U64 16#usize → Array Std.U64 12#usize → Result (Array Std.U64
+    16#usize)
+
+opaque low.aarch64.edwards25519_pdouble.edwards25519_pdouble
+  :
+  Array Std.U64 12#usize → Array Std.U64 12#usize → Result (Array Std.U64
+    12#usize)
 
 /-! P-256's ECDSA key generation, which the signing theorems model, and its
 PKCS#8 OID, which none states. -/
@@ -705,5 +714,11 @@ opaque low.aarch64.curve25519_ifma.Curve25519Ifma.ed25519_verify
   : low.aarch64.curve25519_ifma.Curve25519Ifma → Array Std.U8 32#usize → Slice Std.U8 → Array Std.U8 64#usize → Result Bool
 
 opaque low.aarch64.curve25519_ifma.Curve25519Ifma.Insts.CoreCloneClone.clone : low.aarch64.curve25519_ifma.Curve25519Ifma → Result low.aarch64.curve25519_ifma.Curve25519Ifma
+
+/-- `high::ecdsa::der_to_fixed`, DER ECDSA signatures' decoding, which every
+target runs as the same Rust and so translates once, in `Rind.Der`, where
+`Rind.Der.EcdsaSig` proves it. -/
+def high.ecdsa.der_to_fixed : Slice Std.U8 → Slice Std.U8 → Result (Bool × Slice Std.U8) :=
+  rind.der.high.ecdsa.der_to_fixed
 
 end rind.aarch64
