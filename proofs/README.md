@@ -314,6 +314,24 @@ those inputs, in any worktree, restores in under a second.
   theorem covers the routine from entry to return for a caller in A32 or
   T32, so every armv7 target. vpaes's key setup, the one that writes this
   schedule, remains to prove, and no Lean theorem restates it yet.
+- `armv7/x25519_neon.ml`: `X25519_NEON_SUBROUTINE_CORRECT`, rind's proof
+  that BoringSSL's `x25519_NEON` in `low::arm::curve25519`, SUPERCOP's
+  `neon2` Montgomery ladder, which armv7 runs for X25519's shared secret
+  where the CPU has NEON, writes HOL Light's `rfcx25519` of the scalar and
+  the point. It goes block by block: stepping names each 64-bit lane of the
+  Q registers, and a lift follows the names back to the block's inputs,
+  giving each lane's signed value as an integer expression with numeral
+  bounds that rule out overflow, and checks the block's outputs congruent
+  mod 2^255 - 19 to its result. Between blocks a field element is ten
+  signed 32-bit limbs at radix 2^25.5, each within a bound every
+  multiplication's input meets and its output keeps. The ladder's 255 bits
+  are one theorem over the ladder's invariant, the inversion's addition
+  chain its 12 rounds, and the routine's theorem composes them, the
+  scalar's clamping, the point's unpacking, and the final freeze as big
+  steps. The routine aligns its frame down to 32, so the theorem takes the
+  832 bytes below sp, of which it uses at most 828. It covers the routine
+  from entry to return for a caller in A32 or T32, so every armv7 target.
+  No Lean theorem restates it yet, and its constant time is not proven.
 - `x86_64/ecp_nistz256_point_add_affine.ml` and
   `x86_64/ecp_nistz256_point_add_affinex.ml`:
   `ECP_NISTZ256_POINT_ADD_AFFINE_SUBROUTINE_CORRECT` and

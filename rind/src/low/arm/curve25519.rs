@@ -7,9 +7,10 @@
 //! RFC7748 requires.
 //!
 //! The assembly is BoringSSL's, imported by `admin/import-boringssl`, which
-//! took it from SUPERCOP's `neon2`. It is not formally verified: its
-//! correctness rests on its use and testing in BoringSSL and ring, and on
-//! rind's tests of it against dalek, Wycheproof, and aws-lc-rs.
+//! took it from SUPERCOP's `neon2`. `proofs/hol-light/armv7/x25519_neon.ml`
+//! proves that the bytes rind's build emits compute RFC 7748's X25519 on
+//! s2n-bignum's AArch32 model, for a caller that leaves the routine 832 bytes
+//! below sp; its constant time is not proven.
 
 use super::cpu::HaveNeon;
 use crate::low::portable::curve25519::{self as portable, from_bytes, to_bytes};
