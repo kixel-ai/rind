@@ -3559,3 +3559,32 @@ let X25519_NEON_ITERATION =
     ANTS_TAC THENL [ASM_REWRITE_TAC[X25519_SWAP_FLAG]; ALL_TAC] THEN
     ASSUME_TAC X25519_121666_FE THEN STRIP_TAC THEN
     REPEAT CONJ_TAC THEN X25519_VIA_TAC);;
+
+(* The ladder, bits 254 down to 0: from flipladder's start, x2 = 1, z2 = 0,
+   x3 = x1, z3 = 1, with no swap pending, to its end. *)
+let X25519_NEON_LADDER = prove
+ (parse_term ("!pc stackpointer nn x. " ^ x25519_hyps ^ "
+    ==> ensures aarch32
+         (\\s. aligned_bytes_loaded s (word pc) x25519_neon_mc /\\
+              read PC s = word(pc + 0x320) /\\
+              " ^ x25519_ladder_inv "255" "s" ^ ")
+         (\\s. aligned_bytes_loaded s (word pc) x25519_neon_mc /\\
+              read PC s = word(pc + 0x17f0) /\\
+              " ^ x25519_ladder_inv "0" "s" ^ ")
+         (" ^ x25519_ladder_frame ^ ")"),
+  REPEAT STRIP_TAC THEN
+  ENSURES_WHILE_PDOWN_TAC `255` `pc + 0x320` `pc + 0x17ec`
+   (parse_term ("\\i s. (" ^ x25519_ladder_inv "i" "s" ^ ") /\\
+                        ((read NF s <=> read VF s) <=> 0 < i)")) THEN
+  REPEAT CONJ_TAC THENL
+   [CONV_TAC NUM_REDUCE_CONV;
+    ENSURES_INIT_TAC "s0" THEN ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[];
+    REPEAT STRIP_TAC THEN REWRITE_TAC[GSYM CONJ_ASSOC] THEN
+    MATCH_MP_TAC X25519_NEON_ITERATION THEN ASM_REWRITE_TAC[];
+    REPEAT STRIP_TAC THEN ENSURES_INIT_TAC "s0" THEN
+    RULE_ASSUM_TAC(REWRITE_RULE[ASSUME `0 < i`]) THEN
+    AARCH32_STEPS_TAC X25519_NEON_EXEC [1] THEN
+    ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[];
+    ENSURES_INIT_TAC "s0" THEN RULE_ASSUM_TAC(REWRITE_RULE[LT_REFL]) THEN
+    AARCH32_STEPS_TAC X25519_NEON_EXEC [1] THEN
+    ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[]]);;
