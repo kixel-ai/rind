@@ -99,9 +99,7 @@ macro_rules! rows {
             }
 
             #[bench(args = HASH_SIZES, setup = keyed)]
-            fn reused_key(
-                (key, input): &(::aws_lc_rs::hmac::Key, Buf),
-            ) -> ::aws_lc_rs::hmac::Tag {
+            fn reused_key((key, input): &(::aws_lc_rs::hmac::Key, Buf)) -> ::aws_lc_rs::hmac::Tag {
                 ::aws_lc_rs::hmac::sign(key, input)
             }
         }
