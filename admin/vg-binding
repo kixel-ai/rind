@@ -21,7 +21,9 @@ This checks the chain from rind's side, on the files at rind's pin of VG:
 - Where an axiom names several variants of one contract, each variant's tag
   (`adx`, `ifma`) is where one of its links lands, in a file holding that
   contract, so each has a proof of its own, unless the axiom is in `GENERIC`.
-- No file of VG's `lean/` holds a `sorry` or an `axiom`.
+- No file of VG's `lean/VerifiedGarbage/` holds a `sorry` or an `axiom`:
+  its test library, which nothing there may import, declares one on purpose
+  to test VG's audits.
 - Each routine rind vendors under `rind/src/low/<arch>/vg/` is reached by a
   routine an axiom covers, through the calls in VG's text, or by an
   `UNCOVERED` routine below, which no theorem of rind's covers. A routine an
@@ -228,7 +230,7 @@ def main():
 
     sorry = [
         str(p.relative_to(vg))
-        for p in sorted((vg / "lean").rglob("*.lean"))
+        for p in sorted((vg / "lean" / "VerifiedGarbage").rglob("*.lean"))
         if re.search(r"\b(sorry|admit)\b|" + AXIOM.pattern, code_only(p.read_text()))
     ]
     if sorry:
