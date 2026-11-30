@@ -896,7 +896,29 @@ with the generator multiplication's Jacobian result, without encoding it:
   that point: 64 bytes, r and s in [1, n), and the x-coordinate of
   e/s·G + r/s·Q, a finite point, equal to r mod n;
 - `p256_ecdsa_key_pair_verify`: a key pair's public key verifies the same
-  way, with its point the scalar times G.
+  way, with its point the scalar times G;
+- `p256_ecdsa_public_key_new_asn1`: a public key for `P256_SHA256_ASN1` is
+  refused the same way, and otherwise its `verify` accepts exactly DER's
+  `Ecdsa-Sig-Value` of an r and s ECDSA verifies with that point, each
+  INTEGER in its fewest bytes (`derSig`).
+
+DER signatures' decoding, `high::ecdsa::der_to_fixed` and the `high::asn1`
+parser below it, is the same Rust on every target, generic over no curve, so
+`admin/prove` translates it once, into `Rind/Der/{Types,Funs}.lean`, which
+each target's `TypesExternal.lean` imports and `FunsExternal.lean` links as
+its own `der_to_fixed`. `Rind/Der/EcdsaSig.lean` proves `der_to_fixed_correct`:
+with `fixed` two halves of L ≤ 16000 bytes, it accepts exactly `derSig r s`
+for r and s below 256^L, a SEQUENCE of two INTEGERs, each length definite and
+in its fewest bytes, each INTEGER nonnegative and in its fewest bytes, with
+nothing after, and writes r and s big-endian into the halves; any other input
+it refuses. A total-correctness statement, it also shows the decoding never
+panics; the translation has no loop or recursion, so its work is a fixed
+number of slice operations, none longer than the input. `der_verifies_iff` turns that into the verdict
+above for any check, such as ECDSA's, that holds only of r and s that fit L
+bytes. The ASN.1 encoder, which signing's `fixed_to_asn1` runs, and its
+`Debug` impls are opaque in that translation, and `Rind/Der/FunsExternal.lean`
+takes `low::ct::into_public` at `bool`, the identity, since Aeneas writes the
+`==` passed to it as a `Prop`.
 
 `ecdsaP256Sign` and `ecdsaP256Verifies` in `Rind/Spec.lean` are FIPS 186-5's,
 over `p256Pow` and `p256Add`. `Rind/P256Multiples.lean` proves, from
@@ -959,7 +981,8 @@ points, 96-byte signatures, and the message's SHA-384 (`sha384E`), through
 the SHA-384 proof below, so signing and verification take its `RunsSha512`:
 `p384_ecdsa_generate`, `p384_ecdsa_from_scalar_and_public_key`,
 `p384_ecdsa_sign`, `p384_ecdsa_key_pair_public_key`,
-`p384_ecdsa_public_key_new`, and `p384_ecdsa_key_pair_verify`.
+`p384_ecdsa_public_key_new`, `p384_ecdsa_key_pair_verify`, and
+`p384_ecdsa_public_key_new_asn1`.
 `ecdsaP384Sign` and `ecdsaP384Verifies` in `Rind/Nist.lean` are
 `Rind/Spec.lean`'s FIPS 186-5 ECDSA at P-384's p, n, and G. Verification's
 twin multiplication reads a 385-digit width-5 NAF of e/s, whose multiples of G
@@ -1222,7 +1245,7 @@ models it the same way, for `Rind/<Arch>/Dispatch.lean` to call. The signature A
 pointers, and P-256's and P-384's ECDSA key generation draws through a `dyn
 RandomSource`; `Rind/X86_64/EcdsaDispatch.lean`, which `admin/prove` also
 writes for aarch64, models them for P-256 with SHA-256 and P-384 with
-SHA-384, each with fixed-length signatures, over `Rind/X86_64/SignatureBuffer.lean`'s model of
+SHA-384, each with fixed-length signatures, and verification with DER ones, over `Rind/X86_64/SignatureBuffer.lean`'s model of
 `Buffer::write`, whose closure returns a borrow of its argument.
 
 SHA-384, SHA-512, and SHA-512/256, from the digest API to aws-lc's block
@@ -2222,6 +2245,8 @@ beyond Lean's own.
 - `Rind/<Arch>/{Types,Funs}External.lean` and `Rind/Core.lean`: what the
   translation leaves opaque, and models of the few standard-library items
   Aeneas's library lacks.
+- `Rind/Der/`: the translation of DER signatures' decoding, which every
+  target's links, what it leaves opaque, and `EcdsaSig.lean`, its proof.
 - `Rind/<Arch>/S2nBignum.lean`, `Rind/<Arch>/AwsLc.lean`, and
   `Rind/X86_64/ValeAesGcm.lean`: s2n-bignum's, aws-lc-verification's, and
   Vale's theorems, restated as axioms about the routines' Rust wrappers.
