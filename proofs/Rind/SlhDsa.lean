@@ -18,9 +18,9 @@ field below the tree address, and the callers set the layer and tree address
 themselves before each call, so no caller reads a field a callee changed.
 
 The hashes are FIPS 202's SHAKE256 (`Rind.Sha3`), and FIPS 180-4's SHA-256
-(`Rind.HashSpec`) and SHA-512 (`Rind.Sha2`), with RFC 2104's HMAC
-(`Rind.HashSpec`) and RFC 8017's MGF1 (`Rind.Rsa`) over them: the definitions
-rind's other proofs are stated in. Randomness is an argument: signing takes
+(`Rind.HashSpec`) and SHA-512 (`Rind.Sha2`), with FIPS 198-1's HMAC, which
+`Rind.HashSpec` transliterates from RFC 2104, and RFC 8017's MGF1
+(`Rind.Rsa`) over them: the definitions rind's other proofs are stated in. Randomness is an argument: signing takes
 its `addrnd`, the hedged variant's, or `PK.seed` for the deterministic one.
 -/
 
@@ -107,9 +107,10 @@ def all : List Params :=
   [sha2_128s, sha2_128f, sha2_192s, sha2_192f, sha2_256s, sha2_256f,
     shake_128s, shake_128f, shake_192s, shake_192f, shake_256s, shake_256f]
 
-/-- Table 2's signature lengths, and its `m`, which section 9.2 derives as
-`ceil(k a / 8) + ceil((h - h / d) / 8) + ceil(h / (8 d))`, and `len = 2n + 3`
-for `lg_w = 4`. -/
+/-- Table 2's signature lengths; its `m`, the bytes algorithm 19's lines 6
+to 8 take from the digest, `ceil(k a / 8) + ceil((h - h / d) / 8) +
+ceil(h / (8 d))`; its `h'`, with `h = d h'`; and `len = 2n + 3` for
+`lg_w = 4`. -/
 theorem table2 :
     all.map Params.sigLen = [7856, 17088, 16224, 35664, 29792, 49856,
       7856, 17088, 16224, 35664, 29792, 49856] ∧
@@ -171,8 +172,8 @@ def getTreeIndex (ADRS : List Byte) : Nat := toInt ((ADRS.drop 28).take 4)
 /-- The all-zero address, `toByte(0, 32)`. -/
 def adrs0 : List Byte := toByte 0 32
 
-/-- Section 11.2's compressed address `ADRS^c`, 22 bytes: `ADRS[3] ||
-ADRS[8 : 16] || ADRS[19] || ADRS[20 : 32]`. -/
+/-- Section 11.2's compressed address `ADRS^c` (figure 18), 22 bytes:
+`ADRS[3] || ADRS[8 : 16] || ADRS[19] || ADRS[20 : 32]`. -/
 def compress (ADRS : List Byte) : List Byte :=
   [ADRS[3]!] ++ (ADRS.drop 8).take 8 ++ [ADRS[19]!] ++ ADRS.drop 20
 
@@ -219,7 +220,8 @@ def T (pkSeed ADRS M : List Byte) : List Byte :=
   | .sha2, true => (sha256.hash (pkSeed ++ toByte 0 (64 - P.n) ++ compress ADRS ++ M)).take P.n
   | .sha2, false => (sha512 (pkSeed ++ toByte 0 (128 - P.n) ++ compress ADRS ++ M)).take P.n
 
-/-- `H(PK.seed, ADRS, M_2)`, which each section defines as `T_2`'s. -/
+/-- `H(PK.seed, ADRS, M_2)`, section 4.1's special case of `T_l` with
+`l = 2`, which each of section 11's instantiations defines as `T_l`'s. -/
 def H (pkSeed ADRS M2 : List Byte) : List Byte := T P pkSeed ADRS M2
 
 /-! ## Section 5: WOTS+ -/
@@ -237,7 +239,7 @@ def wotsPkGen (skSeed pkSeed ADRS : List Byte) : List Byte :=
   let wotspkADRS := setKeyPairAddress (setTypeAndClear ADRS WOTS_PK) (getKeyPairAddress ADRS)
   T P pkSeed wotspkADRS tmp
 
-/-- Algorithm 7's lines 1 to 9, which algorithm 8 repeats: the message `M`
+/-- Algorithm 7's lines 1 to 7, which algorithm 8 repeats: the message `M`
 and its checksum in base `w`, the `len` chain lengths. -/
 def wotsMsg (M : List Byte) : List Nat :=
   let msg := base2b M Params.lgw P.len1
@@ -279,10 +281,10 @@ def xmssSign (M skSeed : List Byte) (idx : Nat) (pkSeed ADRS : List Byte) : List
   let ADRS := setKeyPairAddress (setTypeAndClear ADRS WOTS_HASH) idx
   wotsSign P M skSeed pkSeed ADRS ++ AUTH
 
-/-- Lines 6 to 15 of algorithm 11 and 7 to 18 of algorithm 17: the root of a
-tree of height `height` from the leaf `node` at index `idx` and its
+/-- Lines 7 to 18 of algorithm 11 and 8 to 18 of algorithm 17: the root of
+a tree of height `height` from the leaf `node` at index `idx` and its
 authentication path `AUTH`, under `ADRS`, which sets each node's height and
-index. -/
+index, starting from `idx`, the index algorithm 17's line 5 sets. -/
 def climb (node : List Byte) (idx height : Nat) (AUTH pkSeed ADRS : List Byte) : List Byte :=
   ((List.range height).foldl (fun (node, ADRS) k =>
     let ADRS := setTreeHeight ADRS (k + 1)
@@ -383,7 +385,7 @@ def keygenInternal (skSeed skPrf pkSeed : List Byte) : List Byte × List Byte :=
   let pkRoot := xmssNode P skSeed 0 P.hp pkSeed (setLayerAddress adrs0 (P.d - 1))
   (skSeed ++ skPrf ++ pkSeed ++ pkRoot, pkSeed ++ pkRoot)
 
-/-- Algorithm 19's lines 7 to 12 and algorithm 20's 8 to 13: the FORS message
+/-- Algorithm 19's lines 6 to 10 and algorithm 20's 9 to 13: the FORS message
 `md` and the indices of the tree and leaf that sign its key, from the digest. -/
 def digestIndices (digest : List Byte) : List Byte × Nat × Nat :=
   let mdLen := (P.k * P.a + 7) / 8

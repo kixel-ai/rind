@@ -2288,13 +2288,13 @@ fn slhdsa_context(interface: &str, t: &Value) -> String {
 /// each of key generation and signing, but for the 256-bit sets, which sign
 /// none, and an `s` set none, and every set two of verification under each
 /// interface, one passing and one failing; with it, an `f` set runs every key
-/// generation vector and one signature under each interface, and an `s` set one
-/// key generation vector, and every set every verification vector. Each set
-/// signs at random only where it signed a vector, and makes a key at random
-/// only where it ran a key generation vector: one of each, whatever the random
-/// count, since one costs as much as a vector. The `s` sets' signing runs the
-/// algorithms the `f` sets' runs, with their parameters, which their key
-/// generation and verification vectors check.
+/// generation vector and one signature, the 128-bit sets one under each
+/// interface, and an `s` set one key generation vector, and every set every
+/// verification vector. Each set signs at random only where it signed a vector,
+/// and makes a key at random only where it ran a key generation vector: one of
+/// each, whatever the random count, since one costs as much as a vector. The
+/// `s` sets' signing runs the algorithms the `f` sets' runs, with their
+/// parameters, which their key generation and verification vectors check.
 fn slhdsa<P: rind::slh_dsa::ParameterSet>(run: &mut Run, set: &str) {
     use rind::slh_dsa::{KeyPair, PublicKey};
     let fast = set.ends_with('f');
@@ -2335,7 +2335,9 @@ fn slhdsa<P: rind::slh_dsa::ParameterSet>(run: &mut Run, set: &str) {
     let sign = fast && (run.full || !set.contains("256"));
     if sign {
         for interface in ["external", "internal"] {
-            if !run.full && interface == "internal" {
+            // The external interface signs through the internal one, which
+            // the 128-bit sets alone also sign under with `full`.
+            if interface == "internal" && !(run.full && set.contains("128")) {
                 continue;
             }
             let cases = slhdsa_acvp(run, "sigGen", set, Some(interface));
