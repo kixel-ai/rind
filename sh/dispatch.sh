@@ -800,7 +800,7 @@ step() {
             RUSTFLAGS="$nostd --deny warnings" run cargo build --lib --locked --target x86_64-unknown-none \
                 -p rind-digest -p rind-aead --all-features
             RUSTFLAGS="$nostd --deny warnings" run cargo build --lib --locked --target x86_64-unknown-none \
-                -p rind-signature --no-default-features --features=ed25519,p256,p384,p521,ml-dsa
+                -p rind-signature --no-default-features --features=ed25519,p256,p384,p521
             ;;
         check:vartime)
             # Each backend's targets, as admin/ct-vartime names them; no

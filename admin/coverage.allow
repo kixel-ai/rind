@@ -37,7 +37,6 @@ rind-str0m/src/srtp.rs Cm::apply Gcm::seal
 # point, scalar, or signature its own checks just passed, signing failing with
 # a key that loaded, and `rsa` failing to DER-encode a key it holds.
 rind-signature/src/ecdsa.rs from_sec1_bytes from_slice try_sign
-rind-signature/src/ml_dsa.rs try_sign
 rind-signature/src/rsa.rs public_key_der key_pair try_sign
 
 # rind-rustls's `OtherError` builder for a rustls without `std`, which no test

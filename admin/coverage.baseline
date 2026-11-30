@@ -73,7 +73,6 @@
 5 0 0 rind-rustls/src/ticketer.rs
 7 0 0 rind-signature/src/ecdsa.rs
 1 0 0 rind-signature/src/ed25519.rs
-5 0 0 rind-signature/src/ml_dsa.rs
 8 1 0 rind-signature/src/rsa.rs
 5 0 0 rind-str0m/src/dtls.rs
 3 0 0 rind-str0m/src/srtp.rs
