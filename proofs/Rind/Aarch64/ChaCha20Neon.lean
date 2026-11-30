@@ -222,15 +222,202 @@ theorem leQuad32ToBytes_V (g : Nat → BitVec 32) :
     interval_cases k <;> simp
 
 /-- `xor`'s bytes: the 16 bytes XORed with the vector's. -/
-theorem xor_V (g : Nat → BitVec 32) (c : Std.Array U8 16#usize) :
-    low.aarch64.chacha20.core_x4.xor (V g) c ⦃ r =>
+theorem xor_V (g : Nat → BitVec 32) (c : Slice U8) (hc : c.length = 16) :
+    low.aarch64.chacha20.core_x4.xor (V g) c ⦃ r => r.length = 16 ∧
       bvs r.val = List.zipWith (· ^^^ ·) (bvs c.val) ([g 0, g 1, g 2, g 3].flatMap BitVec.toLEBytes) ⦄ := by
-  simp only [low.aarch64.chacha20.core_x4.xor, WP.spec_ok, loadBytes]
-  have hc : (c.val.map (·.bv)).length = 16 := by simp
+  simp only [low.aarch64.chacha20.core_x4.xor, hc, ite_true, WP.spec_ok, loadBytes]
+  have hc' : (c.val.map (·.bv)).length = 16 := by simpa using hc
   have hs : ∀ v : BitVec 128, bvs (storeBytes v).val = leQuad32ToBytes v := fun v => by
     simp only [bvs, storeBytes, Std.Array.from_val, List.map_map]; exact List.map_id _
-  rw [hs, rind.modes.leQuad32ToBytes_xor, leQuad32ToBytes_V, rind.modes.leQuad32ToBytes_leBytesToQuad32 _ hc,
+  refine ⟨by simp, ?_⟩
+  rw [Slice.from_val, hs, rind.modes.leQuad32ToBytes_xor, leQuad32ToBytes_V, rind.modes.leQuad32ToBytes_leBytesToQuad32 _ hc',
     List.zipWith_comm]
   simp [bvs, BitVec.xor_comm]
+
+/-! ## The buffer as sixteen 16-byte chunks -/
+
+/-- Bytes `16 j` to `16 j + 16`: the `j`th of a 256-byte buffer's sixteen
+chunks, each one row of one block's state. -/
+def chunk {α : Type} (l : List α) (j : Nat) : List α := (l.drop (16 * j)).take 16
+
+theorem eq_of_chunk {α : Type} (l1 l2 : List α) (h1 : l1.length = 256) (h2 : l2.length = 256)
+    (h : ∀ j < 16, chunk l1 j = chunk l2 j) : l1 = l2 := by
+  apply List.ext_getElem?
+  intro i
+  by_cases hi : i < 256
+  · have hc := congrArg (·[i % 16]?) (h (i / 16) (by omega))
+    have hm : i % 16 < 16 := Nat.mod_lt _ (by decide)
+    simp only [chunk, List.getElem?_take, List.getElem?_drop, hm, ite_true, Nat.div_add_mod] at hc
+    exact hc
+  · rw [List.getElem?_eq_none (by omega), List.getElem?_eq_none (by omega)]
+
+theorem chunk_setSlice {α : Type} (l s : List α) (m j : Nat) (hl : l.length = 256) (hm : m < 16) (hj : j < 16)
+    (hs : s.length = 16) : chunk (l.setSlice! (16 * m) s) j = if j = m then s else chunk l j := by
+  rw [generic.setSlice!_split _ _ _ (by omega), hs]
+  have hA : (l.take (16 * m)).length = 16 * m := by simp; omega
+  split
+  · subst_vars
+    rw [chunk, List.append_assoc, List.drop_left' hA, List.take_left' hs]
+  · by_cases hlt : j < m
+    · rw [chunk, chunk, List.append_assoc, List.drop_append_of_le_length (by omega),
+        List.take_append_of_le_length (by simp; omega), List.drop_take, List.take_take]
+      congr 1; omega
+    · rw [chunk, chunk, show 16 * j = (l.take (16 * m) ++ s).length + (16 * j - 16 * m - 16) by
+          simp [hs]; omega, List.drop_append, List.drop_drop]
+      congr 2; simp [hs]; omega
+
+theorem chunk_zipWith {α β γ : Type} (f : α → β → γ) (a : List α) (b : List β) (j : Nat) :
+    chunk (List.zipWith f a b) j = List.zipWith f (chunk a j) (chunk b j) := by
+  simp only [chunk, List.drop_zipWith, List.take_zipWith]
+
+theorem chunk_flatMap (ws : List (BitVec 32)) (j : Nat) (h : 4 * j + 4 ≤ ws.length) :
+    chunk (ws.flatMap BitVec.toLEBytes) j = ((ws.drop (4 * j)).take 4).flatMap BitVec.toLEBytes := by
+  conv_lhs => rw [← List.take_append_drop (4 * j) ws, ← List.take_append_drop 4 (ws.drop (4 * j))]
+  rw [List.flatMap_append, List.flatMap_append, chunk,
+    List.drop_left' (by rw [vg.length_flatMap_toLEBytes]; simp; omega),
+    List.take_left' (by rw [vg.length_flatMap_toLEBytes]; simp; omega)]
+
+/-- Chunk `j` of four blocks' bytes: row `j % 4` of block `j / 4`. -/
+theorem chunk_blocks (f : Nat → List (BitVec 32)) (hf : ∀ k, (f k).length = 16) (j : Nat) (hj : j < 16) :
+    chunk ((List.range 4).flatMap fun k => (f k).flatMap BitVec.toLEBytes) j =
+      (((f (j / 4)).drop (4 * (j % 4))).take 4).flatMap BitVec.toLEBytes := by
+  have hr : List.range 4 = [0, 1, 2, 3] := rfl
+  rw [← List.flatMap_assoc, chunk_flatMap _ _ (by simp [hr, hf]; omega)]
+  congr 1
+  simp only [hr, List.flatMap_cons, List.flatMap_nil, List.append_nil]
+  have h0 := hf 0; have h1 := hf 1; have h2 := hf 2; have h3 := hf 3
+  interval_cases j <;> simp [List.drop_append, List.take_append, h0, h1, h2, h3, List.take_of_length_le]
+
+/-- A store: `index_mut` borrows bytes `off` to `off + 16`, which `xor`
+replaces, so chunk `off / 16` takes the XOR and the rest stay. -/
+theorem chunk_store (a : Std.Array U8 256#usize) (back : Slice U8 → Std.Array U8 256#usize) (s s1 : Slice U8)
+    (off e m : Nat) (hm : m < 16) (hoff : off = 16 * m) (he : e = off + 16)
+    (hs : s.val = List.slice off e a.val) (hback : ∀ s' : Slice U8, (back s').val = a.val.setSlice! off s'.val)
+    (bytes : List (BitVec 8)) (hlen : s1.length = 16)
+    (hx : bvs s1.val = List.zipWith (· ^^^ ·) (bvs s.val) bytes) (j : Nat) (hj : j < 16) :
+    chunk (bvs (back s1).val) j =
+      if j = m then List.zipWith (· ^^^ ·) (chunk (bvs a.val) j) bytes else chunk (bvs a.val) j := by
+  subst hoff he
+  rw [hback, bvs, List.map_setSlice!, ← bvs, ← bvs, chunk_setSlice _ _ m j (by simp [bvs]) hm hj (by simp [bvs, hlen])]
+  split
+  · subst_vars
+    rw [hx, hs]
+    simp [bvs, chunk, List.slice, List.map_take, List.map_drop]
+  · rfl
+
+/-! ## `core_x4` -/
+
+@[local step]
+theorem add_spec (x y : BitVec 128) : vaddq_u32 x y ⦃ r => r = V fun i => lane32 x i + lane32 y i ⦄ := by
+  simp [vaddq_u32]
+
+@[local step]
+theorem cols_to_rows_spec (c0 c1 c2 c3 : BitVec 128) :
+    low.aarch64.chacha20.core_x4.cols_to_rows c0 c1 c2 c3 ⦃ r =>
+      r = (V (row (lane32 c0) (lane32 c1) (lane32 c2) (lane32 c3) 0),
+        V (row (lane32 c0) (lane32 c1) (lane32 c2) (lane32 c3) 1),
+        V (row (lane32 c0) (lane32 c1) (lane32 c2) (lane32 c3) 2),
+        V (row (lane32 c0) (lane32 c1) (lane32 c2) (lane32 c3) 3)) ⦄ := by
+  have := cols_to_rows_V (lane32 c0) (lane32 c1) (lane32 c2) (lane32 c3)
+  simp only [V_lane] at this
+  rw [this]; simp
+
+@[local step]
+theorem xor_spec (x : BitVec 128) (c : Slice U8) (hc : c.length = 16) :
+    low.aarch64.chacha20.core_x4.xor x c ⦃ r => r.length = 16 ∧
+      bvs r.val = List.zipWith (· ^^^ ·) (bvs c.val)
+        ([lane32 x 0, lane32 x 1, lane32 x 2, lane32 x 3].flatMap BitVec.toLEBytes) ⦄ := by
+  have := xor_V (lane32 x) c hc
+  simp only [V_lane] at this
+  exact this
+
+attribute [local step] loop_spec
+
+theorem sigma0 : U32.bv 1634760805#u32 = (0x61707865 : BitVec 32) := rfl
+theorem sigma1 : U32.bv 857760878#u32 = (0x3320646e : BitVec 32) := rfl
+theorem sigma2 : U32.bv 2036477234#u32 = (0x79622d32 : BitVec 32) := rfl
+theorem sigma3 : U32.bv 1797285236#u32 = (0x6b206574 : BitVec 32) := rfl
+theorem one_bv : U32.bv 1#u32 = (1 : BitVec 32) := rfl
+theorem two_bv : U32.bv 2#u32 = (2 : BitVec 32) := rfl
+theorem three_bv : U32.bv 3#u32 = (3 : BitVec 32) := rfl
+
+theorem ofNat0 : BitVec.ofNat 32 0 = 0 := rfl
+theorem ofNat1 : BitVec.ofNat 32 1 = 1 := rfl
+theorem ofNat2 : BitVec.ofNat 32 2 = 2 := rfl
+theorem ofNat3 : BitVec.ofNat 32 3 = 3 := rfl
+theorem add0 (x : BitVec 32) : x + 0 = x := by simp
+
+theorem length_iterate_innerBlock (n : Nat) (st : List (BitVec 32)) :
+    (chacha20.innerBlock^[n] st).length = st.length := by
+  induction n generalizing st with
+  | zero => rfl
+  | succ n ih => rw [Function.iterate_succ_apply', s2n.length_innerBlock, ih]
+
+set_option maxHeartbeats 2000000 in
+theorem core_x4_spec (key0 key1 nonce : Std.Array U32 4#usize) (out : Std.Array U8 256#usize) :
+    low.aarch64.chacha20.core_x4 key0 key1 nonce out ⦃ r =>
+      bvs r.val = List.zipWith (· ^^^ ·) (bvs out.val)
+        ((List.range 4).flatMap fun j => chacha20.block (wordBytes (key0.val ++ key1.val))
+          (nonce.val[0]!.bv + BitVec.ofNat 32 j) (wordBytes (nonce.val.drop 1))) ⦄ := by
+  unfold low.aarch64.chacha20.core_x4
+  simp only [vdupq_n_u32, low.aarch64.chacha20.u32_slice_to_uint32x4_t]
+  step*
+  subst_vars
+  obtain ⟨k0, k1, k2, k3, hk0⟩ := generic.list4 key0.val (by simp)
+  obtain ⟨k4, k5, k6, k7, hk1⟩ := generic.list4 key1.val (by simp)
+  obtain ⟨n0, n1, n2, n3, hn⟩ := generic.list4 nonce.val (by simp)
+  have hσ : low.aarch64.chacha20.SIGMA.val = [1634760805#u32, 857760878#u32, 2036477234#u32, 1797285236#u32] := by
+    simp [low.aarch64.chacha20.SIGMA]
+  have c0 := chunk_store _ _ _ _ 0 16 0 (by decide) rfl rfl s_post s_post2 _ s1_post s1_post1
+  have c1 := chunk_store _ _ _ _ 64 80 4 (by decide) rfl rfl s2_post s2_post2 _ s3_post s3_post1
+  have c2 := chunk_store _ _ _ _ 128 144 8 (by decide) rfl rfl s4_post s4_post2 _ s5_post s5_post1
+  have c3 := chunk_store _ _ _ _ 192 208 12 (by decide) rfl rfl s6_post s6_post2 _ s7_post s7_post1
+  have c4 := chunk_store _ _ _ _ 16 32 1 (by decide) rfl rfl s8_post s8_post2 _ s9_post s9_post1
+  have c5 := chunk_store _ _ _ _ 80 96 5 (by decide) rfl rfl s10_post s10_post2 _ s11_post s11_post1
+  have c6 := chunk_store _ _ _ _ 144 160 9 (by decide) rfl rfl s12_post s12_post2 _ s13_post s13_post1
+  have c7 := chunk_store _ _ _ _ 208 224 13 (by decide) rfl rfl s14_post s14_post2 _ s15_post s15_post1
+  have c8 := chunk_store _ _ _ _ 32 48 2 (by decide) rfl rfl s16_post s16_post2 _ s17_post s17_post1
+  have c9 := chunk_store _ _ _ _ 96 112 6 (by decide) rfl rfl s18_post s18_post2 _ s19_post s19_post1
+  have c10 := chunk_store _ _ _ _ 160 176 10 (by decide) rfl rfl s20_post s20_post2 _ s21_post s21_post1
+  have c11 := chunk_store _ _ _ _ 224 240 14 (by decide) rfl rfl s22_post s22_post2 _ s23_post s23_post1
+  have c12 := chunk_store _ _ _ _ 48 64 3 (by decide) rfl rfl s24_post s24_post2 _ s25_post s25_post1
+  have c13 := chunk_store _ _ _ _ 112 128 7 (by decide) rfl rfl s26_post s26_post2 _ s27_post s27_post1
+  have c14 := chunk_store _ _ _ _ 176 192 11 (by decide) rfl rfl s28_post s28_post2 _ s29_post s29_post1
+  have c15 := chunk_store _ _ _ _ 240 256 15 (by decide) rfl rfl s30_post s30_post2 _ s31_post s31_post1
+  have h0 := col_a_01_post 0 (by decide)
+  have h1 := col_a_01_post 1 (by decide)
+  have h2 := col_a_01_post 2 (by decide)
+  have h3 := col_a_01_post 3 (by decide)
+  simp (disch := omega) only [blk, Cols.list, List.map_cons, List.map_nil, lane_V, Nat.sub_zero, hσ, hk0,
+    hk1, hn, List.getElem_cons_zero, List.getElem_cons_succ, List.getElem!_cons_zero,
+    List.getElem!_cons_succ, Std.Array.make, Std.Array.from_val, core.num.U32.wrapping_add_bv_eq,
+    sigma0, sigma1, sigma2, sigma3, one_bv, two_bv, three_bv] at h0 h1 h2 h3
+  have hkw : chacha20.words (wordBytes (key0.val ++ key1.val)) = [k0.bv, k1.bv, k2.bv, k3.bv, k4.bv, k5.bv, k6.bv, k7.bv] := by
+    rw [wordBytes, vg.words_flatMap, hk0, hk1]; rfl
+  have hnw : chacha20.words (wordBytes (nonce.val.drop 1)) = [n1.bv, n2.bv, n3.bv] := by
+    rw [wordBytes, vg.words_flatMap, hn]; rfl
+  have hn0 : nonce.val[0]! = n0 := by simp [hn]
+  have hb : ∀ c, (chacha20.block (wordBytes (key0.val ++ key1.val)) c (wordBytes (nonce.val.drop 1))).length = 64 :=
+    fun c => s2n.length_block _ _ _ (by simp [length_wordBytes]) (by simp [length_wordBytes])
+  have hl : ((List.range 4).flatMap fun j => chacha20.block (wordBytes (key0.val ++ key1.val))
+      (nonce.val[0]!.bv + BitVec.ofNat 32 j) (wordBytes (nonce.val.drop 1))).length = 256 := by
+    simp only [List.length_flatMap, hb]; rfl
+  apply eq_of_chunk _ _ (by simp [bvs]) (by rw [List.length_zipWith, hl]; simp [bvs])
+  simp (disch := omega) only [lane_V, row, hσ, hk0, hk1, hn, List.getElem_cons_zero, List.getElem_cons_succ,
+    List.getElem!_cons_zero, List.getElem!_cons_succ, Std.Array.make, Std.Array.from_val,
+    core.num.U32.wrapping_add_bv_eq, sigma0, sigma1, sigma2, sigma3, one_bv, two_bv, three_bv]
+    at c0 c1 c2 c3 c4 c5 c6 c7 c8 c9 c10 c11 c12 c13 c14 c15
+  intro j hj
+  rw [chunk_zipWith, hn0]
+  simp only [chacha20.block, hkw, hnw]
+  rw [chunk_blocks _ (fun k => by
+    simp only [List.length_zipWith, length_iterate_innerBlock, min_self]; simp) j hj]
+  interval_cases j
+  all_goals
+    simp (disch := decide) only [c0, c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13, c14, c15,
+      ↓reduceIte, Nat.reduceEqDiff, Nat.reduceDiv, Nat.reduceMod, Nat.reduceMul, List.cons_append,
+      List.nil_append, ofNat0, ofNat1, ofNat2, ofNat3, add0, ← h0, ← h1, ← h2, ← h3]
+  all_goals simp only [List.zipWith_cons_cons, List.zipWith_nil_left, List.drop_zero, List.drop_succ_cons,
+    List.take_succ_cons, List.take_zero]
 
 end rind.aarch64.neon

@@ -27,10 +27,10 @@ const ROTATE_LEFT_8: uint8x16_t =
         ])
     };
 
-    fn xor(value: uint32x4_t, dst: &mut [u8; 16]) {
+    fn xor(value: uint32x4_t, dst: &mut [u8]) {
         // SAFETY: the memory layout of `uint32x4_t` is compatible with `u128`.
         let value128: u128 = unsafe { mem::transmute(value) };
-        let current = u128::from_le_bytes(*dst);
+        let current = u128::from_le_bytes(dst.try_into().unwrap());
         let result = value128 ^ current;
         dst.copy_from_slice(&result.to_le_bytes());
     }
@@ -57,9 +57,12 @@ def low.aarch64.chacha20.u32_slice_to_uint32x4_t (value : Std.Array Std.U32 4#us
     Result core.core_arch.arm_shared.neon.uint32x4_t :=
   ok (ofLanes32 fun i => value.val[i]!.bv)
 
-/-- `xor`: the 16 bytes XORed with the vector's, byte lane 0 first. -/
+/-- `xor`: 16 bytes XORed with the vector's, byte lane 0 first; it panics
+on any other length, as `try_into().unwrap()` does. -/
 def low.aarch64.chacha20.core_x4.xor (value : core.core_arch.arm_shared.neon.uint32x4_t)
-    (dst : Std.Array Std.U8 16#usize) : Result (Std.Array Std.U8 16#usize) :=
-  ok (storeBytes (value ^^^ loadBytes dst.val))
+    (dst : Slice Std.U8) : Result (Slice Std.U8) :=
+  if dst.length = 16 then
+    ok (Slice.from (storeBytes (value ^^^ loadBytes dst.val)).val (by simp; scalar_tac))
+  else fail .panic
 
 end rind.aarch64

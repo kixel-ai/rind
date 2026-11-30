@@ -231,10 +231,6 @@ macro_rules! rotate_left {
 
 // Process four ChaCha20 blocks in an interleaved manner and exclusive-or
 // the result onto the contents of `out`.
-#[expect(
-    clippy::unwrap_used,
-    reason = "each range of the 256-byte out is 16 bytes long"
-)]
 #[target_feature(enable = "neon")]
 fn core_x4(key0: &[u32; 4], key1: &[u32; 4], nonce: &[u32; 4], out: &mut [u8; 256]) {
     // Each block is computed from four inputs, all of which are [u32; 4]
@@ -357,10 +353,11 @@ fn core_x4(key0: &[u32; 4], key1: &[u32; 4], nonce: &[u32; 4], out: &mut [u8; 25
     col_d_2 = vaddq_u32(col_d_2, col_d_2_initial);
     col_d_3 = vaddq_u32(col_d_3, col_d_3_initial);
 
-    fn xor(value: uint32x4_t, dst: &mut [u8; 16]) {
+    #[expect(clippy::unwrap_used, reason = "every caller passes 16 bytes")]
+    fn xor(value: uint32x4_t, dst: &mut [u8]) {
         // SAFETY: the memory layout of `uint32x4_t` is compatible with `u128`.
         let value128: u128 = unsafe { mem::transmute(value) };
-        let current = u128::from_le_bytes(*dst);
+        let current = u128::from_le_bytes(dst.try_into().unwrap());
         let result = value128 ^ current;
         dst.copy_from_slice(&result.to_le_bytes());
     }
@@ -401,28 +398,28 @@ fn core_x4(key0: &[u32; 4], key1: &[u32; 4], nonce: &[u32; 4], out: &mut [u8; 25
     // four successive blocks. We transpose them into rows to XOR the result onto
     // the output buffer.
     let (row0, row1, row2, row3) = cols_to_rows(col_a_0, col_a_1, col_a_2, col_a_3);
-    xor(row0, (&mut out[0..16]).try_into().unwrap());
-    xor(row1, (&mut out[64..80]).try_into().unwrap());
-    xor(row2, (&mut out[128..144]).try_into().unwrap());
-    xor(row3, (&mut out[192..208]).try_into().unwrap());
+    xor(row0, &mut out[0..16]);
+    xor(row1, &mut out[64..80]);
+    xor(row2, &mut out[128..144]);
+    xor(row3, &mut out[192..208]);
 
     let (row0, row1, row2, row3) = cols_to_rows(col_b_0, col_b_1, col_b_2, col_b_3);
-    xor(row0, (&mut out[16..32]).try_into().unwrap());
-    xor(row1, (&mut out[80..96]).try_into().unwrap());
-    xor(row2, (&mut out[144..160]).try_into().unwrap());
-    xor(row3, (&mut out[208..224]).try_into().unwrap());
+    xor(row0, &mut out[16..32]);
+    xor(row1, &mut out[80..96]);
+    xor(row2, &mut out[144..160]);
+    xor(row3, &mut out[208..224]);
 
     let (row0, row1, row2, row3) = cols_to_rows(col_c_0, col_c_1, col_c_2, col_c_3);
-    xor(row0, (&mut out[32..48]).try_into().unwrap());
-    xor(row1, (&mut out[96..112]).try_into().unwrap());
-    xor(row2, (&mut out[160..176]).try_into().unwrap());
-    xor(row3, (&mut out[224..240]).try_into().unwrap());
+    xor(row0, &mut out[32..48]);
+    xor(row1, &mut out[96..112]);
+    xor(row2, &mut out[160..176]);
+    xor(row3, &mut out[224..240]);
 
     let (row0, row1, row2, row3) = cols_to_rows(col_d_0, col_d_1, col_d_2, col_d_3);
-    xor(row0, (&mut out[48..64]).try_into().unwrap());
-    xor(row1, (&mut out[112..128]).try_into().unwrap());
-    xor(row2, (&mut out[176..192]).try_into().unwrap());
-    xor(row3, (&mut out[240..256]).try_into().unwrap());
+    xor(row0, &mut out[48..64]);
+    xor(row1, &mut out[112..128]);
+    xor(row2, &mut out[176..192]);
+    xor(row3, &mut out[240..256]);
 }
 
 const fn u32_slice_to_uint32x4_t(value: &[u32; 4]) -> uint32x4_t {
