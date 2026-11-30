@@ -10,7 +10,7 @@ A decapsulation key from outside rind arrives as FIPS 203's encoding
 decapsulation input check (`Decaps.KeyCheck`, section 7.3), the modulus check
 on its encapsulation key (`Encaps.KeyCheck`, section 7.2), and the same check
 on its secret vector `dkPKE` (`Reduced`), which FIPS 203 does not ask for but
-Wycheproof holds such a key to (`parse_decap_key_fips`).
+Wycheproof holds such a key to (`parse_mitigated_fips`).
 `DecapKey::from_bytes_mitigated`, the decapsulation input check alone, which
 the FIPS module's ACVP build tests, accepts exactly when `Decaps.KeyCheck`
 does (`from_bytes_mitigated_fips`). The key either returns holds `dk`'s fields

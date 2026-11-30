@@ -1409,22 +1409,22 @@ entry points each `Params` method calls reach them: `keygen_mitigated_fips`
 `decaps_mitigated_fips`, for a key that holds its decoded form, as every key
 rind makes on aarch64 does, and, on CPUs without the SHA-3 instructions, where
 pyca/verified-garbage's encapsulation does not run (`NoVgEncaps`),
-`encaps_mitigated_fips` and `parse_mitigated_fips`, which accepts a key
-exactly when FIPS 203's encapsulation key check (`Encaps.KeyCheck`, section
-7.2) does. Each that samples a matrix assumes `Halts` for its inputs.
+`encaps_mitigated_fips` and `MlKemKem.parse_mitigated_fips`, which accepts a
+key exactly when FIPS 203's encapsulation key check (`Encaps.KeyCheck`,
+section 7.2) does. Each that samples a matrix assumes `Halts` for its inputs.
 
 `Rind/Aarch64/MlKemDecapKey.lean` covers a decapsulation key from outside
-rind, FIPS 203's encoding `dk`: `parse_mitigated_fips` states that
-`DecapKey::parse_mitigated`, which `Params::parse_decap_key` runs, accepts it
-exactly when it passes the decapsulation input check (`Decaps.KeyCheck`,
-section 7.3), the encapsulation key check on the `ek` it holds, and the same
-modulus check on `dkPKE`, which FIPS 203 does not ask for but Wycheproof
-holds such a key to (`Accepted`); `from_bytes_mitigated_fips`, that
-`DecapKey::from_bytes_mitigated`, the input check alone that the FIPS
-module's ACVP build tests, accepts it exactly when `Decaps.KeyCheck` does;
-and `decaps_parsed_fips`, that `decaps_mitigated` of the key either returns
-is FIPS 203's `ML-KEM.Decaps` (Algorithm 21) on `dk`. Both parse functions
-sample the matrix before they check the hash, so they assume `Halts` too.
+rind, FIPS 203's encoding `dk`: `MlKemDecapKey.parse_mitigated_fips` states
+that `DecapKey::parse_mitigated`, which `Params::parse_decap_key` runs,
+accepts it exactly when it passes the decapsulation input check
+(`Decaps.KeyCheck`, section 7.3), the encapsulation key check on the `ek` it
+holds, and the same modulus check on `dkPKE`, which FIPS 203 does not ask for
+but Wycheproof holds such a key to (`Accepted`); `from_bytes_mitigated_fips`,
+that `DecapKey::from_bytes_mitigated`, the input check alone that the FIPS
+module's ACVP build tests, accepts it exactly when `Decaps.KeyCheck` does; and
+`decaps_parsed_fips`, that `decaps_mitigated` of the key either returns is
+FIPS 203's `ML-KEM.Decaps` (Algorithm 21) on `dk`. Both parse functions sample
+the matrix before they check the hash, so they assume `Halts` too.
 
 `Rind/MlKemCoding.lean` states what they need of the spec, with no Rust:
 `ByteEncode_bit`, `ByteDecode_get`, and `SamplePolyCBD_get` give each bit or
