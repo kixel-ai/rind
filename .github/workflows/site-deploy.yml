@@ -54,8 +54,9 @@ jobs:
         with:
           bun-version-file: site/package.json
 
-      # Site's pull request job (site.yml) and the merge queue already ran the
-      # tests and browser check; the build still checks every page and link.
+      # A merge that can change the site already ran sh/site.sh's tests and
+      # browser check in `just ci`; the build still checks every page
+      # and link, which a release can change by publishing an adapter's README.
       - name: Build
         timeout-minutes: 3
         working-directory: site
@@ -63,8 +64,8 @@ jobs:
           bun install --frozen-lockfile
           bun run build
 
-      # Wrangler has a lockfile of its own, so pull requests' site builds skip
-      # its runtime.
+      # Wrangler has a lockfile of its own, so `just ci`'s site builds skip its
+      # runtime.
       - name: Install Wrangler
         timeout-minutes: 1
         working-directory: site/deploy

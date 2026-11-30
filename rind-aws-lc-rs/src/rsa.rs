@@ -1,22 +1,19 @@
 //! RSA signatures and RSA-OAEP encryption.
 //!
-//! `KeyPair::from_components` and `KeyPairComponents` are not offered:
-//! building a key from big-endian private components means encoding them as
-//! DER here, which branches on their secret leading bytes. Load the key as
-//! PKCS#1 or PKCS#8 instead. Nor is PKCS#1 v1.5 encryption
-//! (`Pkcs1PublicEncryptingKey`, `Pkcs1PrivateDecryptingKey`), which invites
-//! padding-oracle attacks and rind refuses, or `KeyPair::sign_digest`, since
-//! rind signs only digests it computed.
+//! PKCS#1 v1.5 encryption (`Pkcs1PublicEncryptingKey`,
+//! `Pkcs1PrivateDecryptingKey`) is not offered, since it invites
+//! padding-oracle attacks and rind refuses it, nor is `KeyPair::sign_digest`,
+//! since rind signs only digests it computed.
 
 use alloc::boxed::Box;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::fmt;
 use core::ops::RangeInclusive;
-use std::sync::OnceLock;
 
 use engine::Pkcs1;
 pub(crate) use engine::PublicEngine;
+use once_cell::race::OnceBox;
 // With `fips`, the approved services run in rind-fips's module, whose API is
 // rind's less what FIPS 140-3 does not approve.
 #[cfg(feature = "fips")]
@@ -100,8 +97,9 @@ impl sealed::Sealed for KeyPair {}
 
 impl KeyPair {
     fn new(key: rind::rsa::KeyPair) -> Result<Self, KeyRejected> {
+        // rind's encoding of a key it loaded always parses.
         let public = PublicKey::from_pkcs1(key.public_key().as_ref())
-            .map_err(|_| KeyRejected::unexpected_error())?;
+            .or(Err(KeyRejected::unexpected_error()))?;
         check_bits(der::bits(&public.n))?;
         Ok(Self {
             key: Arc::new(key),
@@ -127,6 +125,37 @@ impl KeyPair {
         rind::rsa::KeyPair::from_pkcs1(input)
             .map_err(KeyRejected::rind)
             .and_then(Self::new)
+    }
+
+    /// Loads a private key from its big-endian integers, refusing one whose
+    /// integers disagree.
+    pub fn from_components<Public, Private>(
+        components: &KeyPairComponents<Public, Private>,
+    ) -> Result<Self, KeyRejected>
+    where
+        Public: AsRef<[u8]>,
+        Private: AsRef<[u8]>,
+    {
+        let public_key = &components.public_key;
+        let components = ::rind::rsa::KeyPairComponents {
+            public_key: ::rind::rsa::PublicKeyComponents {
+                n: public_key.n.as_ref(),
+                e: public_key.e.as_ref(),
+            },
+            d: components.d.as_ref(),
+            p: components.p.as_ref(),
+            q: components.q.as_ref(),
+            dp: components.dP.as_ref(),
+            dq: components.dQ.as_ref(),
+            qi: components.qInv.as_ref(),
+        };
+        let key = ::rind::rsa::KeyPair::from_components(&components).map_err(KeyRejected::rind)?;
+        // The module takes no components, so rind checks them and the module
+        // then holds the key it encodes; rind's copy is wiped on drop.
+        #[cfg(feature = "fips")]
+        let key = rind::rsa::KeyPair::from_pkcs8(key.to_pkcs8().as_ref())
+            .map_err(KeyRejected::rind)?;
+        Self::new(key)
     }
 
     /// Signs `msg` with `padding_alg` into `signature`, which must be
@@ -183,6 +212,38 @@ impl AsDer<Pkcs8V1Der<'static>> for KeyPair {
     }
 }
 
+/// An RSA private key as its big-endian integers.
+#[allow(non_snake_case, reason = "named as aws-lc-rs names the CRT components")]
+#[derive(Clone, Copy)]
+pub struct KeyPairComponents<Public, Private = Public> {
+    /// The modulus and public exponent.
+    pub public_key: PublicKeyComponents<Public>,
+    /// The private exponent.
+    pub d: Private,
+    /// The first prime factor of the modulus.
+    pub p: Private,
+    /// The second prime factor of the modulus.
+    pub q: Private,
+    /// `d` mod `p - 1`.
+    pub dP: Private,
+    /// `d` mod `q - 1`.
+    pub dQ: Private,
+    /// The inverse of `q` mod `p`.
+    pub qInv: Private,
+}
+
+impl<Public, Private> fmt::Debug for KeyPairComponents<Public, Private>
+where
+    PublicKeyComponents<Public>: fmt::Debug,
+{
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // As aws-lc-rs, leaving out the private integers.
+        f.debug_struct("KeyPairComponents")
+            .field("public_key", &self.public_key)
+            .finish()
+    }
+}
+
 /// The `rsaEncryption` `SubjectPublicKeyInfo` holding a PKCS#1 `RSAPublicKey`.
 fn spki(pkcs1: &[u8]) -> Result<PublicKeyX509Der<'static>, Unspecified> {
     let key = PublicEngine::from_der(pkcs1).map_err(unspecified)?;
@@ -194,7 +255,10 @@ fn spki(pkcs1: &[u8]) -> Result<PublicKeyX509Der<'static>, Unspecified> {
 pub struct PublicKey {
     der: Box<[u8]>,
     n: Box<[u8]>,
-    #[cfg_attr(not(feature = "ring-io"), allow(dead_code))]
+    #[cfg_attr(
+        not(feature = "ring-io"),
+        allow(dead_code, reason = "only `ring-io`'s `exponent` reads it")
+    )]
     e: Box<[u8]>,
 }
 
@@ -338,7 +402,10 @@ impl From<&PublicKey> for PublicKeyComponents<Vec<u8>> {
 
 // aws-lc-rs implements `TryInto` rather than `TryFrom`, so
 // `PublicEncryptingKey::try_from(components)` does not build there either.
-#[allow(clippy::from_over_into)]
+#[allow(
+    clippy::from_over_into,
+    reason = "aws-lc-rs implements `TryInto`, as the comment above says"
+)]
 impl<B: AsRef<[u8]>> TryInto<PublicEncryptingKey> for PublicKeyComponents<B> {
     type Error = Unspecified;
 
@@ -741,13 +808,14 @@ impl OaepAlgorithm {
         }
     }
 
-    /// The algorithm's slot in a key's per-algorithm cache.
-    fn index(&self) -> usize {
+    /// This algorithm's slot in `keys`, which holds one per algorithm.
+    fn slot<'a, T>(&self, keys: &'a [T; 4]) -> &'a T {
+        let [sha1, sha256, sha384, sha512] = keys;
         match self.id {
-            EncryptionAlgorithmId::OaepSha1Mgf1sha1 => 0,
-            EncryptionAlgorithmId::OaepSha256Mgf1sha256 => 1,
-            EncryptionAlgorithmId::OaepSha384Mgf1sha384 => 2,
-            EncryptionAlgorithmId::OaepSha512Mgf1sha512 => 3,
+            EncryptionAlgorithmId::OaepSha1Mgf1sha1 => sha1,
+            EncryptionAlgorithmId::OaepSha256Mgf1sha256 => sha256,
+            EncryptionAlgorithmId::OaepSha384Mgf1sha384 => sha384,
+            EncryptionAlgorithmId::OaepSha512Mgf1sha512 => sha512,
         }
     }
 }
@@ -782,23 +850,11 @@ pub const OAEP_SHA512_MGF1SHA512: OaepAlgorithm = OaepAlgorithm {
     hash: &digest::SHA512,
 };
 
-/// Fills `cell` with `load`'s key once, returning it.
-fn cached<K>(
-    cell: &OnceLock<K>,
-    load: impl FnOnce() -> Result<K, ::rind::Error>,
-) -> Result<&K, Unspecified> {
-    if let Some(key) = cell.get() {
-        return Ok(key);
-    }
-    let _ = cell.set(load().map_err(unspecified)?);
-    cell.get().ok_or(Unspecified)
-}
-
 struct DecryptingInner {
     /// The key as PKCS#8, from which each algorithm's key is loaded.
     pkcs8: Wiped<Vec<u8>>,
     /// The key loaded for each algorithm, by [`OaepAlgorithm::index`].
-    keys: [OnceLock<::rind::rsa::DecryptingKey>; 4],
+    keys: [OnceBox<::rind::rsa::DecryptingKey>; 4],
     public: PublicEncryptingKey,
 }
 
@@ -812,9 +868,9 @@ pub struct PrivateDecryptingKey(Arc<DecryptingInner>);
 impl PrivateDecryptingKey {
     fn new(key: ::rind::rsa::DecryptingKey) -> Result<Self, KeyRejected> {
         let public = PublicEncryptingKey::new(key.public_key().as_ref())?;
-        let keys = [const { OnceLock::new() }; 4];
+        let keys = [const { OnceBox::new() }; 4];
         let pkcs8 = Wiped::new(key.to_pkcs8().as_ref().to_vec());
-        let _ = keys[OAEP_SHA256_MGF1SHA256.index()].set(key);
+        let _ = OAEP_SHA256_MGF1SHA256.slot(&keys).set(Box::new(key));
         Ok(Self(Arc::new(DecryptingInner {
             pkcs8,
             keys,
@@ -855,8 +911,10 @@ impl PrivateDecryptingKey {
     }
 
     fn key(&self, algorithm: &OaepAlgorithm) -> Result<&::rind::rsa::DecryptingKey, Unspecified> {
-        cached(&self.0.keys[algorithm.index()], || {
+        algorithm.slot(&self.0.keys).get_or_try_init(|| {
             ::rind::rsa::DecryptingKey::from_pkcs8(algorithm.rind(), &self.0.pkcs8)
+                .map(Box::new)
+                .map_err(unspecified)
         })
     }
 }
@@ -878,7 +936,7 @@ struct EncryptingInner {
     der: Box<[u8]>,
     bits: usize,
     /// The key parsed for each algorithm, by [`OaepAlgorithm::index`].
-    keys: [OnceLock<::rind::rsa::EncryptingKey>; 4],
+    keys: [OnceBox<::rind::rsa::EncryptingKey>; 4],
 }
 
 /// An RSA public key for encryption, with a modulus of 2048 to 8192 bits.
@@ -888,13 +946,13 @@ pub struct PublicEncryptingKey(Arc<EncryptingInner>);
 impl PublicEncryptingKey {
     /// Wraps a PKCS#1 `RSAPublicKey` that rind has already parsed.
     fn new(pkcs1: &[u8]) -> Result<Self, KeyRejected> {
-        let (n, _) = der::rsa_public_key(pkcs1).map_err(|_| KeyRejected::invalid_encoding())?;
+        let (n, _) = der::rsa_public_key(pkcs1).or(Err(KeyRejected::invalid_encoding()))?;
         let bits = der::bits(n);
         check_bits(bits)?;
         Ok(Self(Arc::new(EncryptingInner {
             der: pkcs1.into(),
             bits,
-            keys: [const { OnceLock::new() }; 4],
+            keys: [const { OnceBox::new() }; 4],
         })))
     }
 
@@ -921,8 +979,10 @@ impl PublicEncryptingKey {
     }
 
     fn key(&self, algorithm: &OaepAlgorithm) -> Result<&::rind::rsa::EncryptingKey, Unspecified> {
-        cached(&self.0.keys[algorithm.index()], || {
+        algorithm.slot(&self.0.keys).get_or_try_init(|| {
             ::rind::rsa::EncryptingKey::new(algorithm.rind(), &self.0.der)
+                .map(Box::new)
+                .map_err(unspecified)
         })
     }
 }
@@ -988,7 +1048,7 @@ impl OaepPublicEncryptingKey {
     #[must_use]
     pub fn max_plaintext_size(&self, algorithm: &'static OaepAlgorithm) -> usize {
         self.key_size_bytes()
-            .saturating_sub(2 * algorithm.hash.output_len())
+            .saturating_sub(algorithm.hash.output_len().saturating_mul(2))
             .saturating_sub(2)
     }
 
@@ -1038,7 +1098,9 @@ impl OaepPrivateDecryptingKey {
             .key(algorithm)?
             .decrypt(ciphertext, label.unwrap_or_default())
             .map_err(unspecified)?;
-        let output = &mut plaintext[..decrypted.as_ref().len()];
+        let output = plaintext
+            .get_mut(..decrypted.as_ref().len())
+            .ok_or(Unspecified)?;
         output.copy_from_slice(decrypted.as_ref());
         Ok(output)
     }

@@ -1,6 +1,6 @@
 //! Author-blinded RSASSA-PSS RSAE signatures.
 //!
-//! This is an implementation of the [RSA Blind Signatures](https://www.rfc-editor.org/rfc/rfc9474.html) (RFC 9474), based on [the Zig implementation](https://github.com/jedisct1/zig-rsa-blind-signatures).
+//! This is an implementation of the [RSA Blind Signatures](https://www.rfc-editor.org/rfc/rfc9474.html) (RFC 9474), based on [the Zig implementation](https://github.com/jedisct1/zig-blind-rsa-signatures).
 //!
 //! ```rust
 //! use blind_rsa_signatures::{KeyPair, Sha384, PSS, Randomized, DefaultRng};
@@ -79,13 +79,14 @@ pub mod reexports {
 /// left-padding the number with zeroes to the specified length.
 fn to_bytes_be_padded(n: &BoxedUint, len: usize) -> Vec<u8> {
     let bytes = n.to_be_bytes();
-    if len > bytes.len() {
-        let mut result = vec![0u8; len];
-        result[len - bytes.len()..].copy_from_slice(&bytes);
-        result
-    } else {
-        bytes.to_vec()
-    }
+    // The bytes span whole limbs, more than `len` for a modulus whose size
+    // is not a multiple of the limb, such as 2056 bits: the excess is
+    // leading zeros, as every value here is below the modulus.
+    let (excess, bytes) = bytes.split_at(bytes.len().saturating_sub(len));
+    assert!(excess.iter().all(|&b| b == 0), "the value does not fit in {} bytes", len);
+    let mut result = vec![0u8; len];
+    result[len - bytes.len()..].copy_from_slice(bytes);
+    result
 }
 
 #[derive(Debug, Copy, Clone, Eq, PartialEq)]

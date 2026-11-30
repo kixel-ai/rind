@@ -20,7 +20,10 @@ use crate::wipe::Wiped;
 use crate::{Hex, pkcs8};
 
 /// An ML-DSA parameter set.
-#[allow(non_camel_case_types)]
+#[allow(
+    non_camel_case_types,
+    reason = "named as aws-lc-rs names its algorithms"
+)]
 #[derive(Debug, Eq, PartialEq)]
 pub(crate) enum AlgorithmID {
     ML_DSA_44,
@@ -109,9 +112,9 @@ impl private::Verify for PqdsaVerificationAlgorithm {
         // A key of another parameter set, or another algorithm, verifies
         // nothing here.
         match (self.id, key) {
-            (AlgorithmID::ML_DSA_44, ParsedKey::MlDsa44(key)) => key.verify(msg, signature),
-            (AlgorithmID::ML_DSA_65, ParsedKey::MlDsa65(key)) => key.verify(msg, signature),
-            (AlgorithmID::ML_DSA_87, ParsedKey::MlDsa87(key)) => key.verify(msg, signature),
+            (AlgorithmID::ML_DSA_44, ParsedKey::MlDsa44(key)) => key.verify(&[], msg, signature),
+            (AlgorithmID::ML_DSA_65, ParsedKey::MlDsa65(key)) => key.verify(&[], msg, signature),
+            (AlgorithmID::ML_DSA_87, ParsedKey::MlDsa87(key)) => key.verify(&[], msg, signature),
             _ => return Err(Unspecified),
         }
         .map_err(unspecified)
@@ -273,7 +276,7 @@ impl PqdsaKeyPair {
         let len = self.algorithm.signature_len();
         let out = signature.get_mut(..len).ok_or(Unspecified)?;
         with_key!(&self.key, k => {
-            out.copy_from_slice(k.sign(msg).map_err(unspecified)?.as_ref());
+            out.copy_from_slice(k.sign(&[], msg).map_err(unspecified)?.as_ref());
         });
         Ok(len)
     }
@@ -308,6 +311,10 @@ impl fmt::Debug for PqdsaKeyPair {
 }
 
 /// Wraps an expanded private key in PKCS#8 v1, as RFC 9881's `expandedKey`.
+#[expect(
+    clippy::arithmetic_side_effects,
+    reason = "ML-DSA's expanded keys are under 5 KiB, so the DER lengths stay far below usize::MAX"
+)]
 fn expanded_pkcs8(id: &AlgorithmID, key: &[u8]) -> Vec<u8> {
     /// A DER header with a two-byte length, which every ML-DSA key needs.
     fn header(out: &mut Vec<u8>, tag: u8, len: usize) {

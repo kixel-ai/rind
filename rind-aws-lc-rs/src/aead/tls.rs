@@ -41,11 +41,13 @@ impl TlsRecordSealingKey {
             TlsProtocolId::TLS12 => given,
             TlsProtocolId::TLS13 => given ^ *self.mask.get_or_insert(given),
         };
-        if given == u64::MAX || given < self.min_next {
-            return Err(Unspecified);
+        match given.checked_add(1) {
+            Some(next) if given >= self.min_next => {
+                self.min_next = next;
+                Ok(())
+            }
+            _ => Err(Unspecified),
         }
-        self.min_next = given + 1;
-        Ok(())
     }
 
     /// Seals `in_out` in place and appends the tag to it.
@@ -131,7 +133,7 @@ impl TlsRecordSealingKey {
 impl fmt::Debug for TlsRecordSealingKey {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("TlsRecordSealingKey")
-            .field("key", &self.key)
+            .field("key", &AsUnbound(&self.key))
             .field("protocol", &self.protocol)
             .finish()
     }
@@ -197,9 +199,19 @@ impl TlsRecordOpeningKey {
 impl fmt::Debug for TlsRecordOpeningKey {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("TlsRecordOpeningKey")
-            .field("key", &self.key)
+            .field("key", &AsUnbound(&self.key))
             .field("protocol", &self.protocol)
             .finish()
+    }
+}
+
+/// Shows a TLS key as aws-lc-rs's `Debug` does, which names the key it
+/// holds `UnboundKey`.
+struct AsUnbound<'a>(&'a LessSafeKey);
+
+impl fmt::Debug for AsUnbound<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt_debug("UnboundKey", f)
     }
 }
 

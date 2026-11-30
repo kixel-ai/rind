@@ -17,6 +17,8 @@
 //! destructor wipes the rest with [`zeroise_all`], as aws-lc's
 //! `rand_thread_state_clear_all` does.
 
+use alloc::boxed::Box;
+use alloc::vec::Vec;
 use core::cell::RefCell;
 use core::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{PoisonError, RwLock, RwLockWriteGuard};
@@ -214,7 +216,8 @@ pub(crate) fn cast() -> bool {
     const ADDITIONAL_RESEED: [u8; 32] = *b"\xb9\xed\x8e\x35\xad\x01\x8a\x37\x5b\x61\x18\x9c\x8d\x36\x5b\x00\x50\x7c\xb1\xb4\x51\x0d\x21\xca\xc2\x12\x35\x6b\x5b\xba\xa8\xb2";
     const ADDITIONAL_1: [u8; 32] = *b"\xb7\x99\x89\x98\xea\xf9\xe5\xd3\x4e\x64\xff\x7f\x03\xde\x76\x5b\x31\xf4\x07\x89\x9d\x20\x53\x55\x73\xe6\x70\xc1\xb4\x02\xc2\x6a";
     const ADDITIONAL_2: [u8; 32] = *b"\x20\x89\xd4\x9d\x63\xe0\xc4\xdf\x58\x87\x9d\x0c\xb1\xba\x99\x8e\x5b\x3d\x1a\x77\x86\xb7\x85\xe7\xcf\x13\xca\x5e\xa5\xe3\x3c\xfd";
-    #[cfg(all(test, unix, not(miri)))]
+    #[cfg(test)]
+    #[cfg(all(unix, not(miri)))]
     tests::stall();
 
     const EXPECTED: [u8; 64] = *b"\x5b\x70\xf3\xe4\xda\x95\x26\x42\x33\xef\xba\xb1\x55\xb8\x28\xd4\xe2\x31\xb6\x7c\xc9\x27\x57\xfe\xca\x40\x7c\xc9\x61\x5a\x66\x08\x71\xcb\x07\xad\x1a\x2e\x9a\x99\x41\x2f\xed\xa8\xee\x34\xdc\x9c\x57\xfa\x08\xd3\xf8\x22\x5b\x30\xd2\x98\x87\xd2\x09\x07\xd1\x23";
@@ -251,19 +254,31 @@ mod tests {
         assert!(out[out.len() - 64..].iter().any(|&b| b != 0));
     }
 
+    /// Threads draw independently, and threads that instantiate, draw, and
+    /// exit while others draw contend for the registry: Miri and
+    /// ThreadSanitizer fail an access to an instance that races its
+    /// registration, a draw, or its thread's exit.
     #[cfg(not(target_family = "wasm"))]
     #[test]
-    fn threads_draw_independently() {
-        let mut ours = [0u8; 32];
-        fill(&mut ours).unwrap();
-        let theirs = std::thread::spawn(|| {
-            let mut out = [0u8; 32];
-            fill(&mut out).unwrap();
-            out
-        })
-        .join()
-        .unwrap();
-        assert_ne!(ours, theirs);
+    fn threads_come_and_go() {
+        std::thread::scope(|s| {
+            for _ in 0..4 {
+                s.spawn(|| {
+                    for _ in 0..2 {
+                        let mut ours = [0u8; 32];
+                        fill(&mut ours).unwrap();
+                        let theirs = std::thread::spawn(|| {
+                            let mut out = [0u8; 32];
+                            fill(&mut out).unwrap();
+                            out
+                        })
+                        .join()
+                        .unwrap();
+                        assert_ne!(ours, theirs);
+                    }
+                });
+            }
+        });
     }
 
     /// Set by the fork test, so a thread inside the self-test waits there
@@ -343,18 +358,12 @@ mod tests {
 
         RELEASE.store(true, Ordering::Release);
         drawer.join().unwrap();
+        // A child hung instantiating is ended by the test runner's hang
+        // bound, which knows how slow this run may be.
         let mut status = 0;
-        for _ in 0..1000 {
-            // SAFETY: `pid` is our child and `status` a valid out pointer.
-            let done = unsafe { libc::waitpid(pid, &mut status, libc::WNOHANG) };
-            if done == pid {
-                assert!(libc::WIFEXITED(status) && libc::WEXITSTATUS(status) == 0);
-                return;
-            }
-            std::thread::sleep(core::time::Duration::from_millis(10));
-        }
-        // SAFETY: `pid` is our child, still running.
-        unsafe { libc::kill(pid, libc::SIGKILL) };
-        panic!("the forked child hung instantiating");
+        // SAFETY: `pid` is our child and `status` a valid out pointer.
+        let reaped = unsafe { libc::waitpid(pid, &mut status, 0) };
+        assert_eq!(reaped, pid, "waitpid failed");
+        assert!(libc::WIFEXITED(status) && libc::WEXITSTATUS(status) == 0);
     }
 }

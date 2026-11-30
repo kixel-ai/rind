@@ -17,22 +17,6 @@ namespace rind.x86_64
 
 /-! ## Vale's words and blocks -/
 
-theorem word_bytes (w : BitVec 32) :
-    (BitVec.fromLEBytes ((List.range 4).map fun i => w.extractLsb' (8 * i) 8)).setWidth 32 = w := by
-  apply eq_of_wbyte_eq; intro i hi
-  rw [wbyte, byte_word _ hi, getElem!_range_map _ hi, wbyte]
-
-/-- Vale's key bytes read back to the key's words. -/
-theorem seqNat8ToSeqNat32LE_seqNat32ToSeqNat8LE :
-    ∀ (w : List (BitVec 32)), seqNat8ToSeqNat32LE (seqNat32ToSeqNat8LE w) = w
-  | [] => rfl
-  | w :: ws => by
-    have e : (List.range 4).map (fun i => w.extractLsb' (8 * i) 8) =
-        [w.extractLsb' 0 8, w.extractLsb' 8 8, w.extractLsb' 16 8, w.extractLsb' 24 8] := rfl
-    rw [seqNat32ToSeqNat8LE, List.flatMap_cons, ← seqNat32ToSeqNat8LE, e, List.cons_append, List.cons_append,
-      List.cons_append, List.cons_append, List.nil_append, seqNat8ToSeqNat32LE_cons4, ← e, word_bytes,
-      seqNat8ToSeqNat32LE_seqNat32ToSeqNat8LE ws]
-
 /-! ## The length block -/
 
 @[step]
@@ -40,17 +24,6 @@ theorem mul_h_spec (H : P) (hH : Small H) (t : low.x86_64.ghash.ClmulTable) (ht 
     low.x86_64.ghash.ClmulTable.mul_h t x ⦃ y => toPoly y = gf128MulRev (toPoly x) H ⦄ := by
   obtain ⟨y, hy, hp⟩ := mul_h_eq H hH t ht x
   rw [hy, WP.spec_ok]; exact hp
-
-theorem lengths_eq (A M : Nat) (hM : M < 2 ^ 64) :
-    (BitVec.ofNat 128 A <<< 64) ||| BitVec.ofNat 128 M =
-      insertNat64 (insertNat64 (mkfour 0 0 0 0) A 1) M 0 := by
-  apply BitVec.eq_of_getLsbD_eq; intro k hk
-  simp only [insertNat64, Nat.one_ne_zero, ite_false, ite_true, BitVec.getLsbD_or, BitVec.getLsbD_shiftLeft,
-    BitVec.getLsbD_ofNat, BitVec.getLsbD_append, BitVec.getLsbD_extractLsb', hk, decide_true, Bool.true_and]
-  by_cases h : k < 64
-  · simp [h]
-  · have : M.testBit k = false := Nat.testBit_lt_two_pow (lt_of_lt_of_le hM (Nat.pow_le_pow_right (by omega) (by omega)))
-    simp [h, this, show k - 64 < 64 by omega, show k - 64 < 128 by omega, show 64 + (k - 64) = k by omega]
 
 theorem add_lengths_spec (g : low.x86_64.ghash.Ghash) (t : low.x86_64.ghash.ClmulTable) (H : P) (hH : Small H)
     (ht : TableFor H t) (hg : ClmulOf g.table t ∨ ∃ a, g.table = .Avx512 a ∧ a.clmul = t) (a m : Usize)
@@ -97,27 +70,6 @@ theorem add_lengths_spec (g : low.x86_64.ghash.Ghash) (t : low.x86_64.ghash.Clmu
     rw [hy, toPoly_xor, hb]
 
 /-! ## The counter block and the tag -/
-
-theorem leBytesToQuad32_leQuad32ToBytes (q : Quad32) : leBytesToQuad32 (leQuad32ToBytes q) = q := by
-  apply BitVec.eq_of_getLsbD_eq; intro k hk
-  rw [getLsbD_leBytesToQuad32 _ hk, leQuad32ToBytes_getElem! _ (by omega), getLsbD_byte _ _ (by omega)]
-  congr 1; omega
-
-/-- GCTR on one whole block XORs in the keystream of the counter block itself. -/
-theorem gctr_block (icb q : Quad32) (alg : Algorithm) (kw : List (BitVec 32)) :
-    gctrEncrypt icb (leQuad32ToBytes q) alg kw =
-      leQuad32ToBytes (q ^^^ aesEncrypt alg kw (reverseBytesQuad32 icb)) := by
-  have hl : (leQuad32ToBytes q).length = 16 := by simp [leQuad32ToBytes]
-  have hs : leBytesToSeqQuad32 (leQuad32ToBytes q) = [q] := by
-    rw [leBytesToSeqQuad32_eq, chunksOf_self _ (by omega) hl, List.map_singleton,
-      leBytesToQuad32_leQuad32ToBytes]
-  simp only [gctrEncrypt, hl, Nat.mod_self, ite_true, hs, gctrEncryptRecursive, gctrEncryptBlock, inc32_zero,
-    leSeqQuad32ToBytes, List.flatMap_cons, List.flatMap_nil, List.append_nil]
-
-theorem computeIvBE_96 (hLE : Quad32) (iv : List (BitVec 8)) (h : iv.length = 12) :
-    computeIvBE hLE iv =
-      (reverseBytesQuad32 (leBytesToQuad32 (iv ++ List.replicate 4 0))).extractLsb' 32 96 ++ (1 : BitVec 32) := by
-  rw [computeIvBE, ite_eq_left (by omega), padTo128Bits, ite_eq_right (by omega), h]
 
 theorem counter_bits (hLE : Quad32) (l : List (BitVec 8)) (hl : l.length = 12) :
     (BitVec.setWidth 64 (BitVec.setWidth 32 (BitVec.fromLEBytes (l.drop 8))) ||| 1#64 <<< 56) ++
@@ -183,40 +135,6 @@ theorem cipher_by8 (ENC : Bool) (hk : low.x86_64.aes.HwKey) (g : low.x86_64.ghas
   obtain ⟨tb, cur⟩ := g
   simp only at hg
   rcases hg with rfl | ⟨a, rfl⟩ <;> rfl
-
-/-- GHASH from zero over the padded AAD and ciphertext, then the length
-block, is `gcm_hash`'s, its bytes reversed. -/
-theorem gcmHash_eq (hLE : Quad32) (a c : List U8) (x : BitVec 128)
-    (hx : toPoly x = gf128MulRev (ghashPoly (polyLE hLE) 0 ((padBlocks a ++ padBlocks c).map toPoly) +
-      toPoly (insertNat64 (insertNat64 (mkfour 0 0 0 0) (8 * a.length) 1) (8 * c.length) 0)) (polyLE hLE)) :
-    reverseBytesQuad32 x = gcmHash hLE (bvs a) (bvs c) := by
-  have hrev : ∀ q, polyLE (reverseBytesQuad32 q) = toPoly q := fun q => by
-    rw [polyLE, reverseBytesQuad32_involutive]
-  have h : polyLE (gcmHash hLE (bvs a) (bvs c)) = toPoly x := by
-    rw [hx, gcmHash]
-    rw [polyLE_ghashLE, List.map_append, List.map_append, padBlocks_vale, padBlocks_vale, List.map_singleton,
-      hrev, List.length_map, List.length_map, ← List.append_assoc, ghashPoly_append, ← List.map_append,
-      ghashPoly_cons, ghashPoly_nil]
-  rw [polyLE] at h
-  rw [← toPoly_inj h, reverseBytesQuad32_involutive]
-
-theorem length_leSeqQuad32ToBytes : ∀ (qs : List Quad32), (leSeqQuad32ToBytes qs).length = 16 * qs.length
-  | [] => rfl
-  | q :: qs => by
-    rw [leSeqQuad32ToBytes, List.flatMap_cons, List.length_append, ← leSeqQuad32ToBytes,
-      length_leSeqQuad32ToBytes qs]
-    simp [leQuad32ToBytes]; ring
-
-theorem length_gctrEncrypt (icb : Quad32) (p : List (BitVec 8)) (alg : Algorithm) (kw : List (BitVec 32)) :
-    (gctrEncrypt icb p alg kw).length = p.length := by
-  unfold gctrEncrypt
-  dsimp only
-  split
-  · rw [length_leSeqQuad32ToBytes, length_gctr, leBytesToSeqQuad32_eq, List.length_map, chunksOf_length]; omega
-  · rw [List.length_append, length_leSeqQuad32ToBytes, length_gctr, leBytesToSeqQuad32_eq, List.length_map,
-      chunksOf_length, List.length_take, List.length_take]
-    simp only [leQuad32ToBytes, List.length_map, List.length_range]
-    omega
 
 /-- `tagged_from` with the counter block `j0`, on a table `by8` takes: GCTR
 from the block after `j0`, and the tag GCTR from `j0` on `gcm_hash` of the AAD
@@ -300,6 +218,14 @@ theorem vale_clmul (enc : Bool) (hk : low.x86_64.aes.HwKey) (t : low.x86_64.ghas
   unfold low.x86_64.aes_gcm.vale
   cases hk <;> cases enc <;> step*
 
+/-- `seal` and `open` run pyca/verified-garbage's AES-GCM only on the AVX-512
+tier, so never on a by8 table. -/
+theorem vg_by8 (key : low.x86_64.aes.AesKey) (g : low.x86_64.ghash.GhashTable)
+    (t : low.x86_64.ghash.ClmulTable) (hg : By8Of g t) (len : Usize) :
+    low.x86_64.aes_gcm.vg key g len ⦃ o => o = none ⦄ := by
+  unfold low.x86_64.aes_gcm.vg
+  rcases hg with rfl | ⟨a, rfl⟩ <;> cases key <;> step*
+
 theorem bvs_beq (a b : List U8) : (bvs a == bvs b) = decide (a = b) := by
   have hinj : Function.Injective (fun x : U8 => x.bv) := by
     intro x y h; cases x; cases y; simp_all
@@ -356,56 +282,87 @@ theorem aes_gcm_new_clmul_spec (h : RunsClmulAesGcm) (alg : Algorithm) (key : Sl
   rw [from_be_bytes_store] at htf
   exact htf
 
-/-- `AesGcm::encrypt` on a by8 table where `seal` declines Vale's routine,
-for AAD under 2^61 bytes and messages rind takes: the ciphertext in place and
-the tag are AES-GCM's. -/
+/-- `AesGcm::encrypt` on a by8 table where `seal` declines Vale's routine:
+AAD of 2^61 bytes or more, or a message past 2^36 - 32 bytes, is refused, the
+buffer and tag left as they were; otherwise the ciphertext in place and the
+tag are AES-GCM's. -/
 theorem aes_gcm_encrypt_by8 (he : ∃ e, low.entry.Entry.new_secret = ok e) (alg : Algorithm)
     (kw : List (BitVec 32)) (g : mid.aes_gcm.AesGcm) (hk : low.x86_64.aes.HwKey) (t : low.x86_64.ghash.ClmulTable)
     (hkey : g.key = .Hw hk) (hhk : HwKeyIs alg kw hk) (hgt : By8Of g.gh t)
     (ht : TableFor (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t)
     (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) (tag : Std.Array U8 16#usize)
-    (hv : low.x86_64.aes_gcm.vale true g.key g.gh aad inout ⦃ o => o = none ⦄)
-    (haad : aad.length < 2 ^ 61) (hin : inout.length ≤ 2 ^ 36 - 32) :
+    (hv : low.x86_64.aes_gcm.vale true g.key g.gh aad inout ⦃ o => o = none ⦄) :
     mid.aes_gcm.AesGcm.encrypt g nonce aad inout tag ⦃ r =>
-      r.1 = .Ok () ∧ r.2.1.length = inout.length ∧ (bvs r.2.1.val, bvs r.2.2.val) =
-        gcmEncrypt alg (seqNat32ToSeqNat8LE kw) (bvs nonce.val) (bvs inout.val) (bvs aad.val) ⦄ := by
+      if 2 ^ 61 ≤ aad.length ∨ 2 ^ 36 - 32 < inout.length then
+        r.1 = .Err .WrongLength ∧ r.2.1 = inout ∧ r.2.2 = tag
+      else
+        r.1 = .Ok () ∧ r.2.1.length = inout.length ∧ (bvs r.2.1.val, bvs r.2.2.val) =
+          gcmEncrypt alg (seqNat32ToSeqNat8LE kw) (bvs nonce.val) (bvs inout.val) (bvs aad.val) ⦄ := by
   obtain ⟨e, he⟩ := he
   obtain ⟨key, gh⟩ := g
   simp only at hkey hgt hv
   subst hkey
+  have hvg := vg_by8 (.Hw hk) gh t hgt inout.len
   unfold mid.aes_gcm.AesGcm.encrypt low.x86_64.aes_gcm.seal
   rw [he, bind_ok]
-  step*
-  subst x_post
-  apply WP.spec_bind (tagged_seal_spec hk alg kw hhk t ht gh hgt nonce aad inout (by omega))
-  rintro ⟨tg, out⟩ ⟨hl, h⟩
-  step*
+  apply WP.spec_bind (check_gcm_lengths_eq _ _)
+  rintro r rfl
+  rw [Slice.len_val, Slice.len_val]
+  by_cases hl : 2 ^ 61 ≤ aad.length ∨ 2 ^ 36 - 32 < inout.length
+  · simp only [hl, ite_true, core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+      core.result.Result.Insts.CoreOpsTry.branch, core.convert.FromSame.from, bind_ok, bind_tc_ok]
+    exact (WP.spec_ok _).2 (by simp_all)
+  · simp only [hl, ite_false, core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+    have haad : aad.length < 2 ^ 61 := by omega
+    have hin : inout.length ≤ 2 ^ 36 - 32 := by omega
+    step*
+    subst x_post
+    step with hvg
+    subst_vars
+    apply WP.spec_bind (tagged_seal_spec hk alg kw hhk t ht gh hgt nonce aad inout (by omega))
+    rintro ⟨tg, out⟩ ⟨hl', h⟩
+    step*
 
-/-- `AesGcm::decrypt` on a by8 table where `open` declines Vale's routine,
-for AAD under 2^61 bytes and messages rind takes: it succeeds exactly when the
-tag is AES-GCM's, leaving the plaintext in place, and otherwise fails,
-leaving zeros. -/
+/-- `AesGcm::decrypt` on a by8 table where `open` declines Vale's routine:
+refused as `encrypt` is, the buffer left as it was; otherwise it succeeds
+exactly when the tag is AES-GCM's, leaving the plaintext in place, and
+otherwise fails, leaving zeros. -/
 theorem aes_gcm_decrypt_by8 (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (hheld : low.entry.Entry.assert_held = ok ()) (alg : Algorithm)
     (kw : List (BitVec 32)) (g : mid.aes_gcm.AesGcm) (hk : low.x86_64.aes.HwKey) (t : low.x86_64.ghash.ClmulTable)
     (hkey : g.key = .Hw hk) (hhk : HwKeyIs alg kw hk) (hgt : By8Of g.gh t)
     (ht : TableFor (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t)
     (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) (tag : Std.Array U8 16#usize)
-    (hv : low.x86_64.aes_gcm.vale false g.key g.gh aad inout ⦃ o => o = none ⦄)
-    (haad : aad.length < 2 ^ 61) (hin : inout.length ≤ 2 ^ 36 - 32) :
+    (hv : low.x86_64.aes_gcm.vale false g.key g.gh aad inout ⦃ o => o = none ⦄) :
     mid.aes_gcm.AesGcm.decrypt g nonce aad inout tag ⦃ r =>
-      let out := gcmDecrypt alg (seqNat32ToSeqNat8LE kw) (bvs nonce.val) (bvs inout.val) (bvs aad.val)
-        (bvs tag.val)
-      if out.2 then r.1 = .Ok () ∧ bvs r.2.val = out.1
-      else r.1 = .Err .DecryptFailed ∧ r.2.val = List.replicate inout.length 0#u8 ⦄ := by
+      if 2 ^ 61 ≤ aad.length ∨ 2 ^ 36 - 32 < inout.length then
+        r.1 = .Err .WrongLength ∧ r.2 = inout
+      else
+        let out := gcmDecrypt alg (seqNat32ToSeqNat8LE kw) (bvs nonce.val) (bvs inout.val) (bvs aad.val)
+          (bvs tag.val)
+        if out.2 then r.1 = .Ok () ∧ bvs r.2.val = out.1
+        else r.1 = .Err .DecryptFailed ∧ r.2.val = List.replicate inout.length 0#u8 ⦄ := by
   obtain ⟨e, he⟩ := he
   obtain ⟨key, gh⟩ := g
   simp only at hkey hgt hv
   subst hkey
+  have hvg := vg_by8 (.Hw hk) gh t hgt inout.len
   unfold mid.aes_gcm.AesGcm.decrypt low.x86_64.aes_gcm.open
   rw [he, bind_ok]
+  apply WP.spec_bind (check_gcm_lengths_eq _ _)
+  rintro r rfl
+  rw [Slice.len_val, Slice.len_val]
+  by_cases hl : 2 ^ 61 ≤ aad.length ∨ 2 ^ 36 - 32 < inout.length
+  · simp only [hl, ite_true, core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+      core.result.Result.Insts.CoreOpsTry.branch, core.convert.FromSame.from, bind_ok, bind_tc_ok]
+    exact (WP.spec_ok _).2 (by simp_all)
+  simp only [hl, ite_false, core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+  have haad : aad.length < 2 ^ 61 := by omega
+  have hin : inout.length ≤ 2 ^ 36 - 32 := by omega
   step*
   subst x_post
+  step with hvg
+  subst_vars
   step with tagged_open_spec hk alg kw hhk t ht gh hgt nonce aad inout (by omega) as ⟨res, hl, h⟩
   obtain ⟨tg, out⟩ := res
   simp only at hl h

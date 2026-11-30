@@ -47,7 +47,7 @@ fn hash_len(algorithm: &'static pbkdf2::Algorithm) -> usize {
 impl Secret {
     /// Keys `algorithm` with `secret`, a password of any length.
     #[new]
-    fn new(algorithm: &Bound<'_, Algorithm>, secret: Bytes<'_>) -> Self {
+    fn new(algorithm: &Bound<'_, Algorithm>, secret: crate::Secret<'_>) -> Self {
         let algorithm = algorithm.get().inner;
         Self {
             secret: Box::new(pbkdf2::Secret::new(algorithm, &secret)),
@@ -66,7 +66,10 @@ impl Secret {
         let iterations = iterations_of(iterations)?;
         // PBKDF2 derives at most 2**32 - 1 hash outputs, refused here
         // before allocating them.
-        if length as u64 > u64::from(u32::MAX) * self.hash_len as u64 {
+        if u64::from(u32::MAX)
+            .checked_mul(self.hash_len as u64)
+            .is_none_or(|max| length as u64 > max)
+        {
             return Err(error(rind::Error::WrongLength));
         }
         PyBytes::new_with(py, length, |out| {
@@ -82,7 +85,7 @@ impl Secret {
         py: Python<'_>,
         iterations: u32,
         salt: Bytes<'_>,
-        previously_derived: Bytes<'_>,
+        previously_derived: crate::Secret<'_>,
     ) -> PyResult<()> {
         let iterations = iterations_of(iterations)?;
         py.detach(|| self.secret.verify(iterations, &salt, &previously_derived))

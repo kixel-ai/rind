@@ -24,9 +24,6 @@ opaque mid.md5.Md5State : Type
 /-- An MD5 context, which no proof covers. -/
 opaque mid.md5.Md5Context : Type
 
-/-- A SHA-3 context, whose sponge no proof covers. -/
-opaque mid.sha3.Sha3Context (R : Std.Usize) (OUT : Std.Usize) : Type
-
 /-- A header-protection key with its cipher's mask, as
 `Rind.Portable.QuicDispatch` models it: the key, since `Masker::new` builds
 every one with `C`'s own `mask`, which the model calls directly. -/
@@ -36,5 +33,9 @@ every one with `C`'s own `mask`, which the model calls directly. -/
 nothing, since `Hashing::start` builds the only one, of `C`'s own
 `HashContext` functions, which the model calls directly. -/
 @[reducible] def high.digest.Ops (_C : Type) : Type := Unit
+
+/-- A `&'static T` that a wiped value may hold: the `T`, since only the drop
+that wipes it leaves it `None`. -/
+@[reducible] def low.generic.zeroise.ZeroableRef (T : Type) : Type := T
 
 end rind.portable

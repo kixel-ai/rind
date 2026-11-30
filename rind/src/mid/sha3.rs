@@ -5,11 +5,13 @@
 //!
 //! See <https://nvlpubs.nist.gov/nistpubs/fips/nist.fips.202.pdf>
 
-use crate::low::{Entry, sha3_keccak_f1600, sha3_keccak_nof4_f1600, sha3_keccak4_f1600};
+use crate::low::{Entry, sha3_keccak_f1600, sha3_keccak_nof8_f1600};
+#[cfg(feature = "slh-dsa")]
+use crate::low::{sha3_keccak_nof4_f1600, sha3_keccak4_f1600};
 
 /// A context for incremental computation of a SHA3 hash with an `R`-byte
 /// rate and an `OUT`-byte digest.
-#[derive(Clone)]
+#[derive(Clone, Copy)]
 pub(crate) struct Sha3Context<const R: usize, const OUT: usize> {
     sponge: Sponge<R, SHA_PAD_BYTE>,
 }
@@ -57,6 +59,7 @@ pub(crate) type Shake256Sponge = Sponge<SHAKE_256_R_BYTES, SHAKE_PAD_BYTE>;
 /// its input.
 ///
 /// ML-KEM squeezes the sponges directly; ML-DSA reads through this.
+#[cfg(any(feature = "ml-dsa", test))]
 pub(crate) struct Shake<const R: usize> {
     sponge: SqueezingSponge<R>,
     buffer: [u8; R],
@@ -70,8 +73,10 @@ pub(crate) struct Shake<const R: usize> {
 pub(crate) type Shake128 = Shake<SHAKE_128_R_BYTES>;
 
 /// SHAKE256's reader.
+#[cfg(feature = "ml-dsa")]
 pub(crate) type Shake256 = Shake<SHAKE_256_R_BYTES>;
 
+#[cfg(any(feature = "ml-dsa", test))]
 impl<const R: usize> Shake<R> {
     /// Pads what `sponge` has absorbed, to read its output.
     pub(crate) fn new(sponge: &Sponge<R, SHAKE_PAD_BYTE>) -> Self {
@@ -83,6 +88,11 @@ impl<const R: usize> Shake<R> {
     }
 
     /// Fills `output` with the next bytes of output.
+    #[expect(
+        clippy::arithmetic_side_effects,
+        clippy::indexing_slicing,
+        reason = "buffer_offset <= R, held <= min(R - buffer_offset, len) and held <= whole <= len, so every difference and range is in bounds"
+    )]
     pub(crate) fn read(&mut self, output: &mut [u8]) {
         let len = output.len();
         let held = Ord::min(R - self.buffer_offset, len);
@@ -104,16 +114,21 @@ impl<const R: usize> Shake<R> {
     }
 }
 
-/// Computes `P` 128-byte SHAKE256 outputs in one go, four at a time.
+/// Computes `P` 128-byte SHAKE256 outputs in one go, eight at a time.
 ///
 /// Each item of `inputs` shall be 40 bytes in length, which accommodates ML-KEM's `SamplePolyCBD`
 /// requirements of 33 bytes.  The 34th byte shall be `SHAKE_PAD_BYTE` and the remainder shall be
 /// zeroes.
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "j < n = min(P - done, 8) and done advances by n up to P, so done + j < P and j < 8"
+)]
 pub(crate) fn shake256_batch<const P: usize>(inputs: &[[u8; 40]; P], outputs: &mut [[u8; 128]; P]) {
-    let mut states = [[0; 25]; 4];
+    let mut states = [[0; 25]; 8];
     let mut done = 0;
     while done < P {
-        let n = Ord::min(P - done, 4);
+        let n = Ord::min(P - done, 8);
         for j in 0..n {
             debug_assert!(inputs[done + j][33] == SHAKE_PAD_BYTE);
             states[j] = padded_block::<SHAKE_256_R_BYTES>(&inputs[done + j]);
@@ -121,12 +136,7 @@ pub(crate) fn shake256_batch<const P: usize>(inputs: &[[u8; 40]; P], outputs: &m
 
         // A short batch leaves stale states in the unused lanes, whose
         // outputs are never read.
-        match n {
-            4 => sha3_keccak4_f1600(&mut states, &RC),
-            3 => sha3_keccak_nof4_f1600::<3>(&mut states, &RC),
-            2 => sha3_keccak_nof4_f1600::<2>(&mut states, &RC),
-            _ => sha3_keccak_nof4_f1600::<1>(&mut states, &RC),
-        }
+        sha3_keccak_nof8_f1600(&mut states, n, &RC);
 
         for j in 0..n {
             store_bytes(&states[j], &mut outputs[done + j]);
@@ -148,6 +158,11 @@ impl<const R: usize> SqueezingSponge<R> {
     }
 
     /// Squeeze into `output`.
+    #[expect(
+        clippy::arithmetic_side_effects,
+        clippy::indexing_slicing,
+        reason = "done < output.len() and n <= output.len() - done, so done + n <= output.len()"
+    )]
     pub(crate) fn squeeze(&mut self, output: &mut [u8]) {
         Entry::assert_held();
         let mut done = 0;
@@ -160,8 +175,12 @@ impl<const R: usize> SqueezingSponge<R> {
     }
 }
 
+/// Four SHAKE128 sponges squeezed in step.
 pub(crate) struct SqueezingSponge4xShake128 {
-    states: [[u64; 25]; 4],
+    /// The four sponges' states, then four unused ones: the eight-way
+    /// Keccak-f, which on AVX-512 costs less than the four-way one, permutes
+    /// them in place.
+    states: [[u64; 25]; 8],
 }
 
 impl SqueezingSponge4xShake128 {
@@ -169,21 +188,32 @@ impl SqueezingSponge4xShake128 {
     ///
     /// Each item of `input` shall be 40 bytes in length, which matches ML-KEM's requirements
     /// of 34 bytes.  The 35th byte shall be `SHAKE_PAD_BYTE` and the remainder shall be zeroes.
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "j < 4, inside both arrays, and byte 34 is inside each 40-byte input"
+    )]
     pub(crate) fn new(inputs: &[[u8; 40]; 4]) -> Self {
-        let mut states = [[0; 25]; 4];
+        let mut states = [[0; 25]; 8];
         for j in 0..4 {
             debug_assert!(inputs[j][34] == SHAKE_PAD_BYTE);
             states[j] = padded_block::<SHAKE_128_R_BYTES>(&inputs[j]);
         }
-        sha3_keccak4_f1600(&mut states, &RC);
+        sha3_keccak_nof8_f1600(&mut states, 4, &RC);
 
         Self { states }
     }
 
     /// Squeezes three blocks of each sponge into `output`, returning the
     /// sponges, which then owe a Keccak-f as a `SqueezingSponge` expects.
-    // Indexed rather than zipped, which Aeneas cannot translate.
-    #[allow(clippy::needless_range_loop)]
+    #[allow(
+        clippy::needless_range_loop,
+        reason = "indexed rather than zipped, which Aeneas cannot translate"
+    )]
+    #[expect(
+        clippy::arithmetic_side_effects,
+        clippy::indexing_slicing,
+        reason = "block < 3 and j < 4, so start + SHAKE_128_R_BYTES <= 3 * SHAKE_128_R_BYTES, the row length"
+    )]
     pub(crate) fn squeeze(
         mut self,
         output: &mut [[u8; SHAKE_128_R_BYTES * 3]; 4],
@@ -192,7 +222,7 @@ impl SqueezingSponge4xShake128 {
         // Keccak-f, squeeze.
         for block in 0..3 {
             if block > 0 {
-                sha3_keccak4_f1600(&mut self.states, &RC);
+                sha3_keccak_nof8_f1600(&mut self.states, 4, &RC);
             }
             for j in 0..4 {
                 let start = block * SHAKE_128_R_BYTES;
@@ -203,33 +233,41 @@ impl SqueezingSponge4xShake128 {
             }
         }
 
-        self.states.map(SqueezingSponge::new)
+        let s = self.states;
+        [s[0], s[1], s[2], s[3]].map(SqueezingSponge::new)
     }
 }
 
-/// Up to four SHAKE instances with rate `R`, each over an input shorter than
-/// one block, squeezed in step so their permutations run together.
-pub(crate) struct Shake4x<const R: usize> {
-    states: [[u64; 25]; 4],
-    /// How many of `states` are in use, from one to four.
+/// Up to eight SHAKE instances with rate `R`, each over an input shorter
+/// than one block, squeezed in step so their permutations run together.
+pub(crate) struct Shake8x<const R: usize> {
+    states: [[u64; 25]; 8],
+    /// How many of `states` are in use, from one to eight.
     lanes: usize,
 }
 
-/// Four SHAKE128 instances in step.
-pub(crate) type Shake128x4 = Shake4x<SHAKE_128_R_BYTES>;
+/// Eight SHAKE128 instances in step, as ML-DSA expands its matrix.
+#[cfg(any(feature = "ml-dsa", test))]
+pub(crate) type Shake128x8 = Shake8x<SHAKE_128_R_BYTES>;
 
-/// Four SHAKE256 instances in step.
-pub(crate) type Shake256x4 = Shake4x<SHAKE_256_R_BYTES>;
+/// Eight SHAKE256 instances in step.
+pub(crate) type Shake256x8 = Shake8x<SHAKE_256_R_BYTES>;
 
-impl<const R: usize> Shake4x<R> {
-    /// Absorbs each of `inputs`, one to four of them, into its own instance.
-    // Indexed rather than zipped, which Aeneas cannot translate.
-    #[allow(clippy::needless_range_loop)]
+impl<const R: usize> Shake8x<R> {
+    /// Absorbs each of `inputs`, one to eight of them, into its own instance.
+    #[allow(
+        clippy::needless_range_loop,
+        reason = "indexed rather than zipped, which Aeneas cannot translate"
+    )]
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "j < lanes, which the assert bounds by 8, the length of states, and lanes = inputs.len()"
+    )]
     pub(crate) fn new<const LEN: usize>(inputs: &[[u8; LEN]]) -> Self {
         const { assert!(LEN < R) };
         let lanes = inputs.len();
-        assert!(lanes != 0 && lanes <= 4);
-        let mut states = [[0; 25]; 4];
+        assert!(lanes != 0 && lanes <= 8);
+        let mut states = [[0; 25]; 8];
         for j in 0..lanes {
             add_bytes(&mut states[j], 0, &inputs[j]);
             pad::<R, SHAKE_PAD_BYTE>(&mut states[j], LEN);
@@ -240,20 +278,22 @@ impl<const R: usize> Shake4x<R> {
     /// Squeezes the next `N` bytes of each instance into its item of
     /// `outputs`, a whole number of blocks. The items for lanes not in use
     /// are left unchanged.
-    // Indexed rather than zipped, which Aeneas cannot translate.
-    #[allow(clippy::needless_range_loop)]
-    pub(crate) fn squeeze<const N: usize>(&mut self, outputs: &mut [[u8; N]; 4]) {
+    #[allow(
+        clippy::needless_range_loop,
+        reason = "indexed rather than zipped, which Aeneas cannot translate"
+    )]
+    #[expect(
+        clippy::arithmetic_side_effects,
+        clippy::indexing_slicing,
+        reason = "R is a nonzero rate, block < N / R so (block + 1) * R <= N, and j < lanes <= 8"
+    )]
+    pub(crate) fn squeeze<const N: usize>(&mut self, outputs: &mut [[u8; N]; 8]) {
         const { assert!(N.is_multiple_of(R)) };
         Entry::assert_held();
         for block in 0..N / R {
-            // A short batch leaves stale states in the unused lanes, whose
-            // outputs are never written.
-            match self.lanes {
-                4 => sha3_keccak4_f1600(&mut self.states, &RC),
-                3 => sha3_keccak_nof4_f1600::<3>(&mut self.states, &RC),
-                2 => sha3_keccak_nof4_f1600::<2>(&mut self.states, &RC),
-                _ => sha3_keccak_nof4_f1600::<1>(&mut self.states, &RC),
-            }
+            // The lanes not in use hold stale states, whose outputs are
+            // never written.
+            sha3_keccak_nof8_f1600(&mut self.states, self.lanes, &RC);
             for j in 0..self.lanes {
                 store_bytes(&self.states[j], &mut outputs[j][block * R..(block + 1) * R]);
             }
@@ -261,22 +301,107 @@ impl<const R: usize> Shake4x<R> {
     }
 }
 
-/// SHAKE256 of each of `inputs`, one to four, four at once, writing the
-/// first `OUT` bytes of each, at most a block, to its item of `outputs`.
+/// SHAKE256 of each of `inputs`, one to eight, writing the first `OUT` bytes
+/// of each, at most a block, to its item of `outputs`.
+/// Items of `outputs` past the inputs stay as they were.
 /// Each input is its `P` parts in turn, and the inputs' parts agree in
 /// length, so they absorb in place, without being copied together.
 ///
-/// SLH-DSA hashes this way; unlike `Shake4x`, an input may span blocks.
-pub(crate) fn shake256_x4<const OUT: usize, const P: usize>(
+/// SLH-DSA hashes this way; unlike `Shake8x`, an input may span blocks.
+#[cfg(feature = "slh-dsa")]
+#[expect(
+    clippy::indexing_slicing,
+    reason = "lanes is 1 to 8 and at most outputs.len() (asserted), so inputs[0], inputs[..4], and outputs[4..lanes] are in range"
+)]
+pub(crate) fn shake256_xn<const OUT: usize, const P: usize>(
     inputs: &[[&[u8]; P]],
     outputs: &mut [[u8; OUT]],
 ) {
-    const R: usize = SHAKE_256_R_BYTES;
-    const { assert!(OUT <= R) };
+    const { assert!(OUT <= SHAKE_256_R_BYTES) };
     let lanes = inputs.len();
-    assert!((1..=4).contains(&lanes) && outputs.len() >= lanes);
+    assert!((1..=8).contains(&lanes) && outputs.len() >= lanes);
     Entry::assert_held();
 
+    // Inputs under a block, of whole words, which every F, H, and PRF of
+    // SLH-DSA is, three or more at once: each lane's words go into the
+    // vectors and its digest out of them in registers, eight at once where
+    // the CPU permutes eight. A short batch repeats its last lane. Lengths
+    // are public.
+    let total: usize = inputs[0].iter().map(|part| part.len()).sum();
+    let words = inputs[0].iter().all(|part| part.len() % 8 == 0);
+    if total < SHAKE_256_R_BYTES && words && OUT <= 32 && lanes >= 3 {
+        let done = match lanes {
+            5.. => batch(inputs, outputs, crate::low::sha3_keccak8x_shake256::<P>),
+            _ => batch(inputs, outputs, crate::low::sha3_keccak4x_shake256::<P>),
+        };
+        if done {
+            return;
+        }
+    }
+    if lanes > 4 {
+        shake256_x4(&inputs[..4], &mut outputs[..4]);
+        shake256_x4(&inputs[4..], &mut outputs[4..lanes]);
+    } else {
+        shake256_x4(inputs, outputs);
+    }
+}
+
+/// A SHAKE256 kernel of `L` lanes of `P` parts, as
+/// `low::sha3_keccak4x_shake256`, which returns whether the CPU has it.
+#[cfg(feature = "slh-dsa")]
+type Kernel<const L: usize, const P: usize> =
+    fn(&[[&[u8]; P]; L], &[u64; 24], &mut [[u8; 32]; L]) -> bool;
+
+/// Runs `hash`, a kernel of `L` lanes, on `inputs`, writing the first `OUT`
+/// bytes of each digest to `outputs`, and whether the CPU has the kernel. A
+/// full batch of 32-byte outputs, which signing nearly always makes, is
+/// hashed in place; anything else through copies, a short batch repeating
+/// its last input. Reading digests a kernel just stored as vectors back in
+/// smaller pieces waits on those stores.
+#[cfg(feature = "slh-dsa")]
+#[inline(always)]
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "shake256_xn passes 1 to L lanes, so lanes - 1 and digests[..lanes] are in range, and OUT <= 32"
+)]
+fn batch<const L: usize, const OUT: usize, const P: usize>(
+    inputs: &[[&[u8]; P]],
+    outputs: &mut [[u8; OUT]],
+    hash: Kernel<L, P>,
+) -> bool {
+    let lanes = inputs.len();
+    if OUT == 32
+        && let Ok(full) = inputs.try_into()
+        && let Some(out) = outputs
+            .as_flattened_mut()
+            .as_chunks_mut::<32>()
+            .0
+            .first_chunk_mut::<L>()
+    {
+        return hash(full, &RC, out);
+    }
+    let full = core::array::from_fn(|j| inputs[Ord::min(j, lanes - 1)]);
+    let mut digests = [[0u8; 32]; L];
+    let done = hash(&full, &RC, &mut digests);
+    if done {
+        for (output, digest) in outputs.iter_mut().zip(&digests[..lanes]) {
+            output.copy_from_slice(&digest[..OUT]);
+        }
+    }
+    done
+}
+
+/// `shake256_xn` of one to four inputs, a state each.
+#[cfg(feature = "slh-dsa")]
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "shake256_xn passes 1 to 4 lanes and at least as many outputs, every input has P parts, used < R, and done + take <= len for each part"
+)]
+fn shake256_x4<const OUT: usize, const P: usize>(inputs: &[[&[u8]; P]], outputs: &mut [[u8; OUT]]) {
+    const R: usize = SHAKE_256_R_BYTES;
+    let lanes = inputs.len();
     // A short batch leaves stale states in the unused lanes, whose outputs
     // are never read.
     let permute = |states: &mut [[u64; 25]; 4]| match lanes {
@@ -310,14 +435,14 @@ pub(crate) fn shake256_x4<const OUT: usize, const P: usize>(
     }
     permute(&mut states);
 
-    for (s, output) in states.iter().zip(outputs.iter_mut()) {
+    for (s, output) in states.iter().zip(&mut outputs[..lanes]) {
         store_bytes(s, output);
     }
 }
 
 /// A sponge absorbing input, XORed into the state as it arrives, so it needs
 /// no buffer.
-#[derive(Clone)]
+#[derive(Clone, Copy)]
 pub(crate) struct Sponge<const R: usize, const PAD: u8> {
     s: [u64; 25],
     /// The bytes of the current block absorbed so far, under `R`.
@@ -329,6 +454,10 @@ impl<const R: usize, const PAD: u8> Sponge<R, PAD> {
         Self { s: [0; _], used: 0 }
     }
 
+    #[expect(
+        clippy::arithmetic_side_effects,
+        reason = "used < R, and the first branch only adds a length under R - used"
+    )]
     pub(crate) fn absorb(&mut self, bytes: &[u8]) {
         let room = R - self.used;
         if bytes.len() < room {
@@ -368,12 +497,22 @@ impl<const R: usize, const PAD: u8> Sponge<R, PAD> {
 
 /// Pads input absorbed `used` bytes into the state's block, under the rate
 /// `R`: the domain byte `PAD`, then the rate's last bit.
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "R is a rate from 8 to 200 bytes, so R / 8 - 1 is a lane of the 25"
+)]
 fn pad<const R: usize, const PAD: u8>(s: &mut [u64; 25], used: usize) {
     add_bytes(s, used, &[PAD]);
     s[R / 8 - 1] ^= 0x80 << 56;
 }
 
 /// XORs `bytes` into the state's little-endian lanes from byte `offset`.
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "offset + bytes.len() is within the 200-byte state, so every lane index is under 25"
+)]
 fn add_bytes(s: &mut [u64; 25], offset: usize, bytes: &[u8]) {
     // Up to the next lane boundary, then whole lanes, then the rest.
     let (lane, shift) = (offset / 8, offset % 8);
@@ -396,6 +535,11 @@ fn add_bytes(s: &mut [u64; 25], offset: usize, bytes: &[u8]) {
 
 /// The state absorbing the one block `input`: a message, its first padding
 /// byte, then zeroes, under the rate `R`, whose last bit then ends the padding.
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "R is a rate from 8 to 200 bytes, so R / 8 - 1 is a lane of the 25"
+)]
 fn padded_block<const R: usize>(input: &[u8; 40]) -> [u64; 25] {
     let mut s = [0; 25];
     add_bytes(&mut s, 0, input);
@@ -407,11 +551,17 @@ fn padded_block<const R: usize>(input: &[u8; 40]) -> [u64; 25] {
 /// `output`: its lanes little-endian.
 // Inlined so that a squeeze of whole blocks stores them as vectors.
 #[inline(always)]
+#[expect(
+    clippy::indexing_slicing,
+    reason = "output.len() is at most the rate, under 200 bytes, so lanes.len() < 25 and i < lanes.len()"
+)]
 fn store_bytes(s: &[u64; 25], output: &mut [u8]) {
     let (lanes, tail) = output.as_chunks_mut::<8>();
     let whole = &s[..lanes.len()];
-    // Indexed, since Aeneas cannot translate `iter_mut`.
-    #[allow(clippy::needless_range_loop)]
+    #[allow(
+        clippy::needless_range_loop,
+        reason = "indexed, since Aeneas cannot translate `iter_mut`"
+    )]
     for i in 0..lanes.len() {
         lanes[i] = whole[i].to_le_bytes();
     }
@@ -422,6 +572,7 @@ fn store_bytes(s: &[u64; 25], output: &mut [u8]) {
 }
 
 /// `bytes`, under eight, as the low bytes of a little-endian lane.
+#[expect(clippy::indexing_slicing, reason = "callers pass under 8 bytes")]
 fn partial_lane(bytes: &[u8]) -> u64 {
     let mut lane = [0u8; 8];
     lane[..bytes.len()].copy_from_slice(bytes);
@@ -604,17 +755,17 @@ mod tests {
     }
 
     #[test]
-    fn shake4x_matches_single() {
+    fn shake8x_matches_single() {
         let _entry = Entry::new_secret();
-        for lanes in 1..=4 {
+        for lanes in 1..=8 {
             let inputs: Vec<[u8; 66]> = (0..lanes)
                 .map(|n| core::array::from_fn(|i| (i * 7 + n * 31) as u8))
                 .collect();
-            let mut x4 = Shake256x4::new(&inputs);
-            let mut first = [[0u8; SHAKE_256_R_BYTES * 2]; 4];
-            x4.squeeze(&mut first);
-            let mut second = [[0u8; SHAKE_256_R_BYTES]; 4];
-            x4.squeeze(&mut second);
+            let mut x8 = Shake256x8::new(&inputs);
+            let mut first = [[0u8; SHAKE_256_R_BYTES * 2]; 8];
+            x8.squeeze(&mut first);
+            let mut second = [[0u8; SHAKE_256_R_BYTES]; 8];
+            x8.squeeze(&mut second);
             for (n, input) in inputs.iter().enumerate() {
                 let mut single = [0u8; SHAKE_256_R_BYTES * 3];
                 shake::<SHAKE_256_R_BYTES>(input).read(&mut single);
@@ -633,8 +784,8 @@ mod tests {
             let inputs: Vec<[u8; 34]> = (0..lanes)
                 .map(|n| core::array::from_fn(|i| (i * 3 + n * 17) as u8))
                 .collect();
-            let mut out = [[0u8; SHAKE_128_R_BYTES * 5]; 4];
-            Shake128x4::new(&inputs).squeeze(&mut out);
+            let mut out = [[0u8; SHAKE_128_R_BYTES * 5]; 8];
+            Shake128x8::new(&inputs).squeeze(&mut out);
             for (n, input) in inputs.iter().enumerate() {
                 let mut single = [0u8; SHAKE_128_R_BYTES * 5];
                 shake::<SHAKE_128_R_BYTES>(input).read(&mut single);
@@ -643,20 +794,22 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "slh-dsa")]
     #[test]
-    fn shake256_x4_matches_single() {
+    fn shake256_xn_matches_single() {
         let _entry = Entry::new_secret();
-        let inputs: [[u8; 300]; 4] =
+        let inputs: [[u8; 300]; 8] =
             core::array::from_fn(|n| core::array::from_fn(|i| (i * 7 + n * 31) as u8));
         for len in [0, 1, 135, 136, 137, 271, 272, 300] {
-            for lanes in 1..=4 {
+            for lanes in 1..=8 {
                 // Split unevenly, so parts straddle lanes and blocks.
                 let inputs: Vec<[&[u8]; 3]> = inputs[..lanes]
                     .iter()
                     .map(|i| [&i[..len / 3], &i[len / 3..len / 2], &i[len / 2..len]])
                     .collect();
-                let mut outputs = [[0u8; 40]; 4];
-                shake256_x4(&inputs, &mut outputs);
+                let mut outputs = [[0xA5u8; 40]; 8];
+                shake256_xn(&inputs, &mut outputs);
+                assert!(outputs[lanes..].iter().all(|o| *o == [0xA5; 40]));
                 for (input, output) in inputs.iter().zip(&outputs) {
                     let mut sponge = Shake256Sponge::new();
                     for part in input {
@@ -668,6 +821,59 @@ mod tests {
                 }
             }
         }
+    }
+
+    // The one-block path for lanes of at most 32 output bytes, against the
+    // one-state sponge, at the part sizes SLH-DSA hashes and at the edges of
+    // one block. Three or four lanes go through the registers on a CPU with
+    // AVX2; five to eight do only with AVX-512 VL, eight at once, and
+    // otherwise take two four-way sponges.
+    #[cfg(feature = "slh-dsa")]
+    #[test]
+    fn shake256_xn_one_block_matches_single() {
+        fn check<const OUT: usize>(inputs: &[[u8; 400]; 8]) {
+            let _entry = Entry::new_secret();
+            for parts in [
+                [16, 32, 16],
+                [16, 32, 32],
+                [24, 32, 48],
+                [32, 32, 64],
+                [0, 0, 0],
+                [1, 1, 1],
+                [40, 40, 54],
+                [45, 45, 45],
+            ] {
+                for lanes in 1..=8 {
+                    let inputs: Vec<[&[u8]; 3]> = inputs[..lanes]
+                        .iter()
+                        .map(|i| {
+                            let (a, b) = (parts[0], parts[0] + parts[1]);
+                            [&i[..a], &i[a..b], &i[b..b + parts[2]]]
+                        })
+                        .collect();
+                    let mut outputs = [[0xa5u8; OUT]; 8];
+                    shake256_xn(&inputs, &mut outputs);
+                    assert!(
+                        outputs[lanes..].iter().all(|o| *o == [0xa5; OUT]),
+                        "{parts:?}, {lanes} lanes"
+                    );
+                    for (input, output) in inputs.iter().zip(&outputs) {
+                        let mut sponge = Shake256Sponge::new();
+                        for part in input {
+                            sponge.absorb(part);
+                        }
+                        let mut single = [0u8; OUT];
+                        Shake::new(&sponge).read(&mut single);
+                        assert_eq!(*output, single, "{parts:?}, {lanes} lanes, {OUT} bytes");
+                    }
+                }
+            }
+        }
+        let inputs: [[u8; 400]; 8] =
+            core::array::from_fn(|n| core::array::from_fn(|i| (i * 11 + n * 37 + 5) as u8));
+        check::<16>(&inputs);
+        check::<24>(&inputs);
+        check::<32>(&inputs);
     }
 
     const SEED: &[u8; 32] = b"Damn right its better than yours";

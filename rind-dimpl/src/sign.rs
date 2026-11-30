@@ -42,30 +42,32 @@ pub(crate) static KEYS: Keys = Keys;
 
 impl KeyProvider for Keys {
     fn load_private_key(&self, der: &[u8]) -> Result<Box<dyn SigningKey>, CryptoError> {
-        type Load = fn(&'static EcdsaSigningAlgorithm, &[u8]) -> Result<EcdsaKeyPair, rind::Error>;
-        let load = |load: Load, der: &[u8]| {
-            CURVES.into_iter().find_map(|(group, hash, algorithm)| {
-                let key = load(algorithm, der).ok()?;
-                Some(Box::new(Key { key, group, hash }) as Box<dyn SigningKey>)
-            })
-        };
-        let der_key = |der: &[u8]| {
-            load(EcdsaKeyPair::from_pkcs8, der).or_else(|| load(EcdsaKeyPair::from_sec1, der))
+        let boxed =
+            |key, (group, hash, _)| Box::new(Key { key, group, hash }) as Box<dyn SigningKey>;
+        let der_key = |der: &[u8]| match rind::KeyPair::from_pkcs8(der) {
+            Ok(rind::KeyPair::EcdsaP256(key)) => Some(boxed(key, CURVES[0])),
+            Ok(rind::KeyPair::EcdsaP384(key)) => Some(boxed(key, CURVES[1])),
+            // SEC1 has no rind call that reads its curve, so this tries each.
+            _ => CURVES
+                .into_iter()
+                .find_map(|curve| Some(boxed(EcdsaKeyPair::from_sec1(curve.2, der).ok()?, curve))),
         };
         // dimpl's own providers also take a PEM-wrapped key, under any label.
         der_key(der)
-            .or_else(|| {
-                let relabeled = relabel(der)?;
-                let mut rest = relabeled.as_slice();
-                let (_, key) = pem::from_buf(&mut rest).ok()??;
-                // A second footer would otherwise outlive the section.
-                if !rest.is_empty() {
-                    return None;
-                }
-                der_key(&key)
-            })
+            .or_else(|| der_key(&parse_pem(&relabel(der)?)?))
             .ok_or(CryptoError::InvalidPrivateKey)
     }
+}
+
+/// Reads the one PEM section in `bytes`. Its own frame, never inlined, so that
+/// `admin/ctgrind.supp` can name where rustls-pki-types' public delimiter
+/// tests run, whichever of its frames a build inlines.
+#[inline(never)]
+fn parse_pem(bytes: &[u8]) -> Option<Vec<u8>> {
+    let mut rest = bytes;
+    let (_, key) = pem::from_buf(&mut rest).ok()??;
+    // A second footer would otherwise outlive the section.
+    rest.is_empty().then_some(key)
 }
 
 struct Key {
@@ -94,7 +96,7 @@ impl SigningKey for Key {
         let signature = self
             .key
             .sign(data)
-            .map_err(|_| CryptoError::OperationFailed(CryptoOperation::Sign))?;
+            .or(Err(CryptoError::OperationFailed(CryptoOperation::Sign)))?;
         out.clear();
         out.extend_from_slice(signature.as_ref());
         Ok(())
@@ -191,23 +193,25 @@ impl SignatureVerifier for Verifier {
 /// none reads key bytes.
 fn relabel(pem: &[u8]) -> Option<Vec<u8>> {
     const BEGIN: &[u8] = b"-----BEGIN ";
+    const LINE_BEGIN: &[u8] = b"\n-----BEGIN ";
     const DASHES: &[u8] = b"-----";
     if pem.first() == Some(&0x30) {
         return None;
     }
-    let start = match pem.starts_with(BEGIN) {
-        true => 0,
-        false => {
-            pem.windows(BEGIN.len() + 1)
-                .position(|w| w == b"\n-----BEGIN ")?
-                + 1
+    // The preamble without its final line feed, which changes neither check.
+    let (preamble, rest) = match pem.strip_prefix(BEGIN) {
+        Some(rest) => (&[] as &[u8], rest),
+        None => {
+            let at = pem
+                .windows(LINE_BEGIN.len())
+                .position(|w| w == LINE_BEGIN)?;
+            let (preamble, line) = pem.split_at_checked(at)?;
+            (preamble, line.strip_prefix(LINE_BEGIN)?)
         }
     };
-    let preamble = &pem[..start];
     if preamble.contains(&0) || str::from_utf8(preamble).is_err() {
         return None;
     }
-    let rest = &pem[start + BEGIN.len()..];
     let label_len = rest.windows(DASHES.len()).position(|w| w == DASHES)?;
     let (label, rest) = rest.split_at(label_len);
     // pem-rfc7468's label grammar: printable characters other than hyphens,
@@ -220,7 +224,7 @@ fn relabel(pem: &[u8]) -> Option<Vec<u8>> {
         }
         separated = separator;
     }
-    let rest = &rest[DASHES.len()..];
+    let rest = rest.strip_prefix(DASHES)?;
     let rest = [&b"\r\n"[..], b"\n", b"\r"]
         .into_iter()
         .find_map(|eol| rest.strip_suffix(eol))

@@ -13,7 +13,7 @@ use crate::low::{Blockwise, Entry, UpdateBlocks, pad, split_tail};
 /// Finishing needs no buffer, so a one-shot hash, or HMAC from its keyed
 /// states, works on this alone.
 // `h` first: see `Sha256Context`.
-#[derive(Clone)]
+#[derive(Clone, Copy)]
 #[repr(C)]
 pub(crate) struct Sha256State {
     h: [u32; 8],
@@ -47,7 +47,13 @@ impl Sha256State {
 
     /// The hashes of the input so far followed by each of `messages`, one to
     /// eight of equal length, as [`Self::finish_with`] gives them; those past
-    /// `messages` are unspecified. AVX2 runs eight at once.
+    /// `messages` are unspecified. AVX2 runs eight at once, and aarch64's
+    /// SHA-256 instructions four.
+    #[cfg(feature = "slh-dsa")]
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "callers pass one to eight messages"
+    )]
     pub(crate) fn finish_x8(&self, messages: &[&[u8]]) -> [[u8; Sha256Context::OUTPUT_SZ]; 8] {
         let length = self.length(messages[0].len());
         Entry::assert_held();
@@ -88,7 +94,7 @@ impl UpdateBlocks for Sha256State {
 // holds `h` and the buffer on 16-byte boundaries too, so no 16-byte load or
 // store of them crosses a cache line, which on Zen 5 stops later loads
 // taking their bytes from the stores still in flight.
-#[derive(Clone)]
+#[derive(Clone, Copy)]
 #[repr(C)]
 pub(crate) struct Sha256Context {
     state: Sha256State,
@@ -110,6 +116,7 @@ impl Sha256Context {
     }
 
     /// Add `bytes` to the ongoing hash computation.
+    #[inline(always)]
     pub(crate) fn update(&mut self, bytes: &[u8]) {
         self.blockwise.update(bytes, &mut self.state);
     }
@@ -127,7 +134,7 @@ impl Sha256Context {
 }
 
 /// A context for incremental computation of SHA384.
-#[derive(Clone)]
+#[derive(Clone, Copy)]
 pub(crate) struct Sha384Context {
     inner: Sha512Context,
 }
@@ -158,6 +165,7 @@ impl Sha384Context {
     }
 
     /// Add `bytes` to the ongoing hash computation.
+    #[inline(always)]
     pub(crate) fn update(&mut self, bytes: &[u8]) {
         self.inner.update(bytes)
     }
@@ -168,6 +176,10 @@ impl Sha384Context {
     }
 
     /// The SHA384 output within a SHA512 one.
+    #[expect(
+        clippy::unwrap_used,
+        reason = "48 bytes is a prefix of the 64-byte output"
+    )]
     pub(crate) fn truncate(output: &[u8; Sha512Context::OUTPUT_SZ]) -> [u8; Self::OUTPUT_SZ] {
         *output.first_chunk().unwrap()
     }
@@ -177,7 +189,7 @@ impl Sha384Context {
 }
 
 /// A context for incremental computation of SHA512/256.
-#[derive(Clone)]
+#[derive(Clone, Copy)]
 pub(crate) struct Sha512_256Context {
     inner: Sha512Context,
 }
@@ -196,6 +208,7 @@ impl Sha512_256Context {
     ]);
 
     /// Start a new SHA512/256 hash computation.
+    #[cfg_attr(coverage_nightly, coverage(off))] // const-evaluated only
     pub(crate) const fn new() -> Self {
         Self {
             inner: Sha512Context::resume(Self::INITIAL),
@@ -203,6 +216,7 @@ impl Sha512_256Context {
     }
 
     /// Add `bytes` to the ongoing hash computation.
+    #[inline(always)]
     pub(crate) fn update(&mut self, bytes: &[u8]) {
         self.inner.update(bytes)
     }
@@ -213,6 +227,10 @@ impl Sha512_256Context {
     }
 
     /// The SHA512/256 output within a SHA512 one.
+    #[expect(
+        clippy::unwrap_used,
+        reason = "32 bytes is a prefix of the 64-byte output"
+    )]
     pub(crate) fn truncate(output: &[u8; Sha512Context::OUTPUT_SZ]) -> [u8; Self::OUTPUT_SZ] {
         *output.first_chunk().unwrap()
     }
@@ -225,7 +243,7 @@ impl Sha512_256Context {
 ///
 /// SHA384 and SHA512/256 share it, from their own initial values.
 // `h` first: see `Sha512Context`.
-#[derive(Clone)]
+#[derive(Clone, Copy)]
 #[repr(C)]
 pub(crate) struct Sha512State {
     h: [u64; 8],
@@ -259,6 +277,11 @@ impl Sha512State {
     }
 
     /// The hash of the input so far followed by `message`, leaving this state as it was.
+    #[expect(
+        clippy::arithmetic_side_effects,
+        clippy::indexing_slicing,
+        reason = "a u64 block count times 128 plus a length, times 8, is under 2^76, and i < 8 words gives (i + 1) * 8 <= 64, the output length"
+    )]
     pub(crate) fn finish_with(&self, message: &[u8]) -> [u8; Sha512Context::OUTPUT_SZ] {
         const BLOCK_SZ: usize = Sha512Context::BLOCK_SZ;
         let bits = (u128::from(self.nblocks) * BLOCK_SZ as u128 + message.len() as u128) * 8;
@@ -301,7 +324,7 @@ impl UpdateBlocks for Sha512State {
 
 /// A context for incremental computation of SHA512.
 // In this order for the reason `Sha256Context` is.
-#[derive(Clone)]
+#[derive(Clone, Copy)]
 #[repr(C)]
 pub(crate) struct Sha512Context {
     state: Sha512State,
@@ -323,6 +346,7 @@ impl Sha512Context {
     }
 
     /// Add `bytes` to the ongoing hash computation.
+    #[inline(always)]
     pub(crate) fn update(&mut self, bytes: &[u8]) {
         self.blockwise.update(bytes, &mut self.state);
     }

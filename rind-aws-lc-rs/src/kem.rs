@@ -49,7 +49,6 @@ where
     Id: AlgorithmIdentifier,
 {
     id: Id,
-    #[allow(dead_code)]
     decapsulate_key_size: usize,
     encapsulate_key_size: usize,
 }
@@ -159,7 +158,10 @@ macro_rules! for_set {
     };
 }
 
-generated_encodings!((EncapsulationKeyBytes, EncapsulationKeyBytesType, false));
+generated_encodings!(
+    (EncapsulationKeyBytes, EncapsulationKeyBytesType, false),
+    (DecapsulationKeyBytes, DecapsulationKeyBytesType, true),
+);
 
 /// A decapsulation key, which decapsulates any number of ciphertexts, wiped on drop.
 pub struct DecapsulationKey<Id = AlgorithmId>
@@ -182,6 +184,33 @@ impl<Id: AlgorithmIdentifier> DecapsulationKey<Id> {
         })
     }
 
+    /// Loads a decapsulation key for `alg` from the bytes [`Self::key_bytes`]
+    /// writes, FIPS 203's expanded form.
+    ///
+    /// Unlike aws-lc-rs, which checks only the length, this refuses bytes
+    /// that are not a well-formed key.
+    pub fn new(alg: &'static Algorithm<Id>, bytes: &[u8]) -> Result<Self, KeyRejected> {
+        match bytes.len().cmp(&alg.decapsulate_key_size) {
+            core::cmp::Ordering::Less => return Err(KeyRejected::too_small()),
+            core::cmp::Ordering::Greater => return Err(KeyRejected::too_large()),
+            core::cmp::Ordering::Equal => {}
+        }
+        let key = for_set!(alg, Set => {
+            rind::kem::DecapsulationKey::<Set>::new(bytes).map_err(KeyRejected::rind)?
+        });
+        Ok(Self {
+            algorithm: alg,
+            key,
+        })
+    }
+
+    /// The key's bytes, FIPS 203's expanded form, which [`Self::new`] loads.
+    pub fn key_bytes(&self) -> Result<DecapsulationKeyBytes<'static>, Unspecified> {
+        Ok(DecapsulationKeyBytes::new(
+            each!(&self.key, key => key.to_bytes().as_ref().to_vec()),
+        ))
+    }
+
     /// The key's encapsulation key.
     pub fn encapsulation_key(&self) -> Result<EncapsulationKey<Id>, Unspecified> {
         let key = match &self.key {
@@ -198,7 +227,10 @@ impl<Id: AlgorithmIdentifier> DecapsulationKey<Id> {
     /// Decapsulates `ciphertext`, which fails only if it is the wrong
     /// length: a ciphertext altered or made for another key yields an
     /// unrelated secret (FIPS 203's implicit rejection).
-    #[allow(clippy::needless_pass_by_value)]
+    #[allow(
+        clippy::needless_pass_by_value,
+        reason = "aws-lc-rs takes the ciphertext by value, so a drop-in does too"
+    )]
     pub fn decapsulate(&self, ciphertext: Ciphertext<'_>) -> Result<SharedSecret, Unspecified> {
         let secret: Box<[u8]> = each!(&self.key, key => {
             let ciphertext = rind::kem::Ciphertext::new(ciphertext.as_ref()).map_err(unspecified)?;
@@ -228,6 +260,7 @@ unsafe impl<Id: AlgorithmIdentifier> Send for EncapsulationKey<Id> {}
 unsafe impl<Id: AlgorithmIdentifier> Sync for EncapsulationKey<Id> {}
 
 const _: () = {
+    #[cfg_attr(coverage_nightly, coverage(off))] // const-evaluated only
     const fn send_sync<T: Send + Sync>() {}
     send_sync::<Algorithm<AlgorithmId>>();
     send_sync::<rind::kem::DecapsulationKey<MlKem512>>();
