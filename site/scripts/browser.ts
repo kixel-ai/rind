@@ -211,9 +211,19 @@ async function picks(base: string) {
 		await press("#lib-ring");
 		const libs = (target.kind === "host" ? target.host : target.tier).libraries.filter((l) => l !== "ring");
 		await expect({ views: [`view-${target.id}`], libs, search: "" });
-	} finally {
-		await tab.cdp("Emulation.setScriptExecutionDisabled", { value: false });
+	} catch (error) {
+		// A stalled tab cannot acknowledge a restore. Keep the original
+		// failing step instead of spending its deadline on cleanup.
+		if (!(error instanceof Stall)) {
+			try {
+				await tab.cdp("Emulation.setScriptExecutionDisabled", { value: false });
+			} catch {
+				// Keep the error from the check if cleanup also fails.
+			}
+		}
+		throw error;
 	}
+	await tab.cdp("Emulation.setScriptExecutionDisabled", { value: false });
 
 	// A list naming no library the page has, such as a renamed one, shows them all.
 	await tab.navigate(`${base}?cpu=${first}&libs=renamed`);
