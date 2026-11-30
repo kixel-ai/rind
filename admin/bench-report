@@ -1858,19 +1858,27 @@ def places_in_order(places):
     return sorted(places, key=lambda p: (p.endswith(f" {E_CORES}"), p))
 
 
+def shown_places(entry, covered):
+    """The places of a gaps.toml entry that measure a gap, in the entry's
+    order, a host named alone giving each of its core types that does: an
+    entry may also name a tier whose run came in under 10%, or a core type
+    with no gap."""
+    seen = places_in_order({place for _, place in covered})
+    return list(dict.fromkeys(s for p in entry["on"] for s in seen if s == p or place_host(s) == p))
+
+
 def site_places(entry, covered):
-    """A gaps.toml entry's places for the site: each as `{name, host, view}`,
-    where `view` is the name of the site's table that shows it, none for a
-    core type the site has no table for. A host named alone, whose data has
-    core types, becomes each of its core types that measures a gap."""
-    seen = {place for _, place in covered}
-    out = []
-    for p in entry["on"]:
-        for place in [s for s in places_in_order(seen) if place_host(s) == p and s != p] or [p]:
-            host = place_host(place) in HOSTS
-            view = None if place.endswith(f" {E_CORES}") else place_host(place)
-            out.append({"name": place, "host": host, "view": view})
-    return out
+    """`shown_places` for the site, each as `{name, host, view}`, where `view`
+    is the name of the site's table that shows it, none for a core type the
+    site has no table for."""
+    return [
+        {
+            "name": place,
+            "host": place_host(place) in HOSTS,
+            "view": None if place.endswith(f" {E_CORES}") else place_host(place),
+        }
+        for place in shown_places(entry, covered)
+    ]
 
 
 def times(host):
@@ -2086,10 +2094,7 @@ def gap_table(gaps):
     lines = ["| Operation | On | rind's time over the fastest | Decision |", "|---|---|---|---|"]
     for e, covered in gaps:
         ops = ", ".join(label(op) if op in rows else f"`{op}`" for op in e["operations"])
-        # Only the places that measure a gap: an entry may also cover a tier whose run came in under 10%.
-        # A host named alone shows each of its core types that measures one.
-        seen = {place for _, place in covered}
-        shown = dict.fromkeys(s for p in e["on"] for s in places_in_order(seen) if s == p or place_host(s) == p)
+        shown = shown_places(e, covered)
         on = ", ".join(map(place_label, shown))
         ratios = [ratio for ratio, _ in covered.values()]
         spread = f"{min(ratios):.2f}×" + (f" to {max(ratios):.2f}×" if max(ratios) - min(ratios) >= 0.005 else "")

@@ -483,6 +483,9 @@ class Gaps(unittest.TestCase):
         self.assertEqual(data["gaps"][2]["on"], [{"name": "desktop E-cores", "host": True, "view": None}])
         self.assertEqual(data["gaps"][0]["on"], [{"name": "nixos", "host": True, "view": "nixos"}])
         self.assertEqual(data["gaps"][1]["on"], [{"name": "x86_64", "host": False, "view": "x86_64"}])
+        # Naming both core types still places a gap only where it was measured.
+        named = br.site_data(self.hosts, None, VERIFIED, self.load(self.X25519, self.SHA256, {**self.GCM, "on": '["desktop P-cores", "desktop E-cores"]'}))
+        self.assertEqual(named["gaps"][2]["on"], [{"name": "desktop E-cores", "host": True, "view": None}])
         # A P-core gap links to the host's table, which shows those cores.
         self.hosts["desktop"]["results"][0]["ns"] = 2600.0
         both = br.site_data(self.hosts, None, VERIFIED, self.load(self.X25519, self.SHA256, {**self.GCM, "on": '["desktop"]'}))
