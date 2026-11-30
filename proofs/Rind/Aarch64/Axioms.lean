@@ -28,6 +28,7 @@ import Rind.Aarch64.ChaCha20Poly1305
 import Rind.Aarch64.VgChaCha20Poly1305
 import Rind.Aarch64.VgChaCha20
 import Rind.Aarch64.VgChaCha20Poly1305Ct
+import Rind.Aarch64.VgAesGcm
 open rind.aarch64
 
 /-!
@@ -64,7 +65,10 @@ and the AEAD API and `gcm::Key` above them, rest also on s2n-bignum's
 stitched kernels' contracts for AES-128 and AES-256 keys, the `_alt` ones'
 taking their address bound from the compare `stitched` makes before running
 one, `KernelBuffersLow` in the hand model. AES-192 past the short path, proven
-only on cores without SHA3, runs `composed`, which rests on no axiom.
+only on cores without SHA3, runs pyca/verified-garbage's routines, whose
+three axioms in `Rind.Aarch64.VgAesGcm` the `seal` and `open` proofs, and the
+AEAD API above them, rest on; `composed`, the AES-CTR and GHASH it replaced
+there, rests on no axiom.
 ML-KEM's decompression, message coding, CBD sampling, and 12-bit unpacking
 rest on no axiom; its noise sampling, `sample_poly_cbd`, rests on SHAKE256's.
 ChaCha20-Poly1305's one pass on pyca/verified-garbage's SVE2 and NEON
@@ -1185,7 +1189,9 @@ A change here is a change to the trust base.
  aes256_gcm_dec_alt_spec,
  aes256_gcm_dec_spec,
  aes256_gcm_enc_alt_spec,
- aes256_gcm_enc_spec] -/
+ aes256_gcm_enc_spec,
+ vg_aes_gcm_seal_with_powers_aes_spec,
+ vg_aes_gcm_store_powers_aes_spec] -/
 #guard_msgs in
 #print axioms aes_gcm_seal
 
@@ -1199,7 +1205,9 @@ A change here is a change to the trust base.
  aes256_gcm_dec_alt_spec,
  aes256_gcm_dec_spec,
  aes256_gcm_enc_alt_spec,
- aes256_gcm_enc_spec] -/
+ aes256_gcm_enc_spec,
+ vg_aes_gcm_seal_with_powers_aes_spec,
+ vg_aes_gcm_store_powers_aes_spec] -/
 #guard_msgs in
 #print axioms aes_gcm_seal_append_tag
 
@@ -1213,7 +1221,9 @@ A change here is a change to the trust base.
  aes256_gcm_dec_alt_spec,
  aes256_gcm_dec_spec,
  aes256_gcm_enc_alt_spec,
- aes256_gcm_enc_spec] -/
+ aes256_gcm_enc_spec,
+ vg_aes_gcm_seal_with_powers_aes_spec,
+ vg_aes_gcm_store_powers_aes_spec] -/
 #guard_msgs in
 #print axioms aes_gcm_seal_append_tag_vec
 
@@ -1229,7 +1239,9 @@ A change here is a change to the trust base.
  aes256_gcm_enc_alt_spec,
  aes256_gcm_enc_spec,
  ct_compare_16_spec,
- ct_compare_bytes_spec] -/
+ ct_compare_bytes_spec,
+ vg_aes_gcm_open_with_powers_aes_spec,
+ vg_aes_gcm_store_powers_aes_spec] -/
 #guard_msgs in
 #print axioms aes_gcm_open_separate_tag
 
@@ -1245,7 +1257,9 @@ A change here is a change to the trust base.
  aes256_gcm_enc_alt_spec,
  aes256_gcm_enc_spec,
  ct_compare_16_spec,
- ct_compare_bytes_spec] -/
+ ct_compare_bytes_spec,
+ vg_aes_gcm_open_with_powers_aes_spec,
+ vg_aes_gcm_store_powers_aes_spec] -/
 #guard_msgs in
 #print axioms aes_gcm_open
 
@@ -1263,7 +1277,9 @@ A change here is a change to the trust base.
  aes256_gcm_dec_alt_spec,
  aes256_gcm_dec_spec,
  aes256_gcm_enc_alt_spec,
- aes256_gcm_enc_spec] -/
+ aes256_gcm_enc_spec,
+ vg_aes_gcm_seal_with_powers_aes_spec,
+ vg_aes_gcm_store_powers_aes_spec] -/
 #guard_msgs in
 #print axioms gcm_key_seal
 
@@ -1277,7 +1293,9 @@ A change here is a change to the trust base.
  aes256_gcm_dec_alt_spec,
  aes256_gcm_dec_spec,
  aes256_gcm_enc_alt_spec,
- aes256_gcm_enc_spec] -/
+ aes256_gcm_enc_spec,
+ vg_aes_gcm_seal_with_powers_aes_spec,
+ vg_aes_gcm_store_powers_aes_spec] -/
 #guard_msgs in
 #print axioms gcm_key_seal_append_tag
 
@@ -1293,7 +1311,9 @@ A change here is a change to the trust base.
  aes256_gcm_enc_alt_spec,
  aes256_gcm_enc_spec,
  ct_compare_16_spec,
- ct_compare_bytes_spec] -/
+ ct_compare_bytes_spec,
+ vg_aes_gcm_open_with_powers_aes_spec,
+ vg_aes_gcm_store_powers_aes_spec] -/
 #guard_msgs in
 #print axioms gcm_key_open_separate_tag
 
@@ -1309,7 +1329,9 @@ A change here is a change to the trust base.
  aes256_gcm_enc_alt_spec,
  aes256_gcm_enc_spec,
  ct_compare_16_spec,
- ct_compare_bytes_spec] -/
+ ct_compare_bytes_spec,
+ vg_aes_gcm_open_with_powers_aes_spec,
+ vg_aes_gcm_store_powers_aes_spec] -/
 #guard_msgs in
 #print axioms gcm_key_open
 

@@ -699,6 +699,33 @@ opaque low.aarch64.ghash_neon_armv8.NeonTable.new
 opaque low.aarch64.ghash_neon_armv8.NeonTable.Insts.CoreCloneClone.clone
   : low.aarch64.ghash_neon_armv8.NeonTable → Result low.aarch64.ghash_neon_armv8.NeonTable
 
+/-! pyca/verified-garbage's AES-192-GCM on cores without SHA-3, whose cell
+`Rind.Aarch64.VgAesGcm`'s axioms give their results. -/
+
+/-- The empty cell for VG's key context. -/
+opaque low.aarch64.aes_gcm_vg.LazyVgKey.new
+  : low.aarch64.cpu.HaveCryptoExt → Result low.aarch64.aes_gcm_vg.LazyVgKey
+
+/-- A copy of the cell, holding its own copy of VG's context if one was made. -/
+opaque low.aarch64.aes_gcm_vg.LazyVgKey.Insts.CoreCloneClone.clone
+  : low.aarch64.aes_gcm_vg.LazyVgKey → Result low.aarch64.aes_gcm_vg.LazyVgKey
+
+/-- Wiping and freeing VG's context, which no proof observes. -/
+opaque low.aarch64.aes_gcm_vg.LazyVgKey.wipe
+  : low.aarch64.aes_gcm_vg.LazyVgKey → Result low.aarch64.aes_gcm_vg.LazyVgKey
+
+opaque low.aarch64.aes_gcm_vg.LazyVgKey.get
+  : low.aarch64.aes_gcm_vg.LazyVgKey → low.aarch64.aes.AesKey192 →
+    Result low.aarch64.aes_gcm_vg.VgKey
+
+opaque low.aarch64.aes_gcm_vg.VgKey.seal
+  : low.aarch64.aes_gcm_vg.VgKey → Std.Array Std.U8 12#usize → Slice Std.U8 → Slice Std.U8 →
+    Result ((Std.Array Std.U8 16#usize) × (Slice Std.U8))
+
+opaque low.aarch64.aes_gcm_vg.VgKey.open
+  : low.aarch64.aes_gcm_vg.VgKey → Std.Array Std.U8 12#usize → Slice Std.U8 → Slice Std.U8 →
+    Std.Array Std.U8 16#usize → Result (Bool × (Slice Std.U8))
+
 /-- x86_64's AVX-512 IFMA X25519 and Ed25519, which no aarch64 CPU runs, and
 which the proofs here take as not running. -/
 opaque low.aarch64.curve25519_ifma.Curve25519Ifma.check : Result (Option low.aarch64.curve25519_ifma.Curve25519Ifma)
