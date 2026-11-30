@@ -16,6 +16,7 @@ kernel's contract, over `Rind.X86_64.Simd`'s models of the AVX2 intrinsics.
 namespace rind.x86_64.avx2
 
 open rind.x86_64.generic
+open vg (list4 list8 setSlice!_split length_setSlice! encrypt_two encrypt_nil chunk_step)
 
 /-! ## Vectors as eight 32-bit lanes -/
 

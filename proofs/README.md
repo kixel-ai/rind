@@ -1966,8 +1966,8 @@ rind's build assembled the `x86_64-unknown-linux-gnu` object the HOL Light proof
 premise.
 
 ChaCha20 on aarch64, at every length, from `cipher::ChaCha20` down to
-pyca/verified-garbage's NEON and SVE2 routines, rind's four-block NEON code,
-and HACL*'s rounds, in `Rind/Aarch64/ChaCha20Neon.lean`:
+pyca/verified-garbage's NEON and SVE2 routines and rind's NEON code, in
+`Rind/Aarch64/ChaCha20Neon.lean`:
 
 - `chacha20_apply_keystream`, on any CPU: a buffer that needs more blocks
   than remain before the 32-bit block counter wraps is refused with
@@ -1987,8 +1987,9 @@ four-block kernel, `core_x4`, holds four blocks' states in sixteen vectors,
 one word each, block `i`'s in lane `i`, so each double round is RFC 8439's
 inner block on all four at once, and its transpose and stores XOR each
 block's keystream into its 64 bytes; `cipher_neon` runs it over each
-256-byte group and HACL*'s rounds, which `Rind/X86_64/ChaCha20Generic.lean`
-proves and `admin/prove` copies to aarch64, over the tail.
+256-byte group, then cifra's one-block `core`, whose loop on sixteen words in
+general-purpose registers is the double round and whose stores write the
+block's keystream, over the tail.
 `chacha20_apply_keystream` assumes `RunsCipher`: the entry guard admits the
 call, constructing the VG state succeeds, and the SVE2 check returns.
 

@@ -6,21 +6,21 @@
 //! from 128 bytes; otherwise its NEON routine from three blocks to four and
 //! from 448 bytes, both imported by `admin/import-vg`. Elsewhere, rind's
 //! NEON code, four blocks at a time, then cifra's one block at a time in
-//! general-purpose registers, which HACL*'s rounds lost to by 7% at 32 bytes
-//! on Neoverse N2. VG's NEON routine takes
-//! what follows its wide loops one block at a time, XORing byte by byte,
-//! which lost to rind's code by up to 1.14x on Neoverse N2 between 257 and
-//! 447 bytes, and both routines set up a 768-byte streaming state, which lost by
-//! up to 1.31x below 128 bytes.
+//! general-purpose registers; HACL*'s rounds in its place took 1.07x its time
+//! at 32 bytes on Neoverse N2. VG's NEON routine takes what follows its wide
+//! loops one block at a time, XORing byte by byte, which lost to rind's code
+//! by up to 1.14x on Neoverse N2 between 257 and 447 bytes, and both routines
+//! set up a 768-byte streaming state, which lost by up to 1.31x below 128
+//! bytes.
 //!
 //! verified-garbage proves its routines correct and constant time in Lean,
 //! over its own models of the instructions, which `admin/prove vg`
 //! cosimulates. `proofs/Rind/Aarch64/VgChaCha20.lean` restates VG's theorems
 //! as axioms and proves the bytes `cipher` writes from them where it runs
 //! VG's routines, and `proofs/Rind/Aarch64/ChaCha20Neon.lean` proves rind's
-//! NEON code against RFC 8439 through Aeneas, over models of the intrinsics
-//! it calls that `admin/neon-vectors.rs` tests against the CPU, so `cipher`
-//! is proven at every length.
+//! code against RFC 8439 through Aeneas, the NEON code over models of the
+//! intrinsics it calls that `admin/neon-vectors.rs` tests against the CPU, so
+//! `cipher` is proven at every length.
 
 use core::arch::aarch64::{
     uint8x16_t, uint32x4_t, vaddq_u32, vdupq_n_u32, veorq_u32, vorrq_u32, vqtbl1q_u8,
