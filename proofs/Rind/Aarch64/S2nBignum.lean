@@ -582,6 +582,11 @@ def NoCurveIfma : Prop := CurveIfma none
 which on aarch64 is s2n-bignum's, HOL Light's `rfcx25519`, for any `o`. -/
 def cpuX25519 (_ : Option low.aarch64.curve25519_ifma.Curve25519Ifma) : Nat → Nat → Nat := rfcx25519
 
+/-- X25519 of a scalar and the base point, 9, as x86_64's dispatch computes it
+where `CurveIfma o`: `cpuX25519 o`'s. -/
+def cpuX25519Base (o : Option low.aarch64.curve25519_ifma.Curve25519Ifma) (k : Nat) : Nat :=
+  cpuX25519 o k 9
+
 /-- `curve25519_x25519_spec`, as the shared X25519 proof states it. -/
 @[step]
 theorem curve25519_x25519_cpu_spec {o : Option low.aarch64.curve25519_ifma.Curve25519Ifma}
@@ -595,7 +600,7 @@ theorem curve25519_x25519_cpu_spec {o : Option low.aarch64.curve25519_ifma.Curve
 theorem curve25519_x25519base_cpu_spec {o : Option low.aarch64.curve25519_ifma.Curve25519Ifma}
     (_hi : CurveIfma o) (res scalar : Std.Array U64 4#usize) :
     low.aarch64.curve25519_x25519base.curve25519_x25519base res scalar ⦃ r =>
-      wordsNat r.val = cpuX25519 o (wordsNat scalar.val) 9 ⦄ :=
+      wordsNat r.val = cpuX25519Base o (wordsNat scalar.val) ⦄ :=
   curve25519_x25519base_spec res scalar
 
 @[step]

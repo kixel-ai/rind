@@ -58,9 +58,8 @@ opaque mid.aes.Aes.header_protection_mask
   : mid.aes.Aes → Array Std.U8 16#usize → Result (Array Std.U8 5#usize)
 
 /-! curve25519-dalek's X25519, whose Beneficial AI Foundation theorems
-`Rind.Armv7.Dalek` restates, and BoringSSL's NEON ladder, which no proof
-covers: `Rind.Armv7.X25519`'s shared-secret theorems are about a CPU without
-NEON. -/
+`Rind.Armv7.Dalek` restates, and BoringSSL's NEON ladder, `ladder_neon` below,
+whose HOL Light theorem `Rind.Armv7.Curve25519` restates. -/
 
 opaque curve25519_dalek.montgomery.MontgomeryPoint.mul_clamped
   : curve25519_dalek.montgomery.MontgomeryPoint → Array Std.U8 32#usize →

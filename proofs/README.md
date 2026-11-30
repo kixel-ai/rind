@@ -330,8 +330,9 @@ those inputs, in any worktree, restores in under a second.
   scalar's clamping, the point's unpacking, and the final freeze as big
   steps. The routine aligns its frame down to 32, so the theorem takes the
   832 bytes below sp, of which it uses at most 828. It covers the routine
-  from entry to return for a caller in A32 or T32, so every armv7 target.
-  No Lean theorem restates it yet, and its constant time is not proven.
+  from entry to return for a caller in A32 or T32, so every armv7 target,
+  and `Rind/Armv7/Curve25519.lean` restates it about `ladder_neon`. Its
+  constant time is not proven.
 - `x86_64/ecp_nistz256_point_add_affine.ml` and
   `x86_64/ecp_nistz256_point_add_affinex.ml`:
   `ECP_NISTZ256_POINT_ADD_AFFINE_SUBROUTINE_CORRECT` and
@@ -796,7 +797,7 @@ also writes for aarch64:
 - `x25519_from_scalar`: a loaded key's scalar is the 32 given bytes, read
   little-endian, it holds its public key, and any other length is refused;
 - `x25519_public_key`: the public key a key holds is the 32 little-endian
-  bytes of `cpuX25519 o (scalar, 9)`;
+  bytes of `cpuX25519Base o scalar`;
 - `x25519_agree`: a peer key that is not 32 bytes is refused, so is an
   all-zero result, and otherwise the secret is the 32 little-endian bytes of
   `cpuX25519 o (scalar, u)`, for the peer's bytes `u` read little-endian;
@@ -806,22 +807,27 @@ also writes for aarch64:
 code the CPU runs is proven against: HOL Light's `rfcx25519` where the IFMA
 check returns no token (`o = none`, and every aarch64 CPU), and VG's
 `VerifiedGarbage.Spec.X25519.x25519` of the 32 little-endian bytes, as
-`Rind/VgCurve25519.lean`'s `vgX25519` reads it, where it returns one. The two
+`Rind/VgCurve25519.lean`'s `vgX25519` reads it, where it returns one.
+`cpuX25519Base o` is the same routines' X25519 of the scalar and 9. The two
 specs both transliterate RFC 7748, but HOL Light's stays opaque, so no proof
 equates them. On IFMA CPUs the theorems rest on the axioms
 `vg_x25519_base_spec` and `vg_x25519_exchange_spec`.
 
-X25519 on armv7 CPUs without NEON, from the same `PrivateKey` to
-curve25519-dalek's serial 32-bit backend, in the same five theorems, which
-`admin/prove` writes for armv7 from `Rind/X86_64/X25519.lean` over
-`Rind/Armv7/Curve25519.lean`'s dispatch. There `cpuX25519 o` is
-`dalekX25519`: Beneficial AI Foundation's (BAIF's) `curve25519.X25519` of
-the 32 little-endian bytes, as `Rind/Dalek.lean` reads it. The theorems take
-a CPU without NEON, `DalekCpu o`, since with NEON the shared secret runs
-BoringSSL's NEON ladder, which no proof covers yet; the public key runs dalek
-on every CPU, but its theorems share that hypothesis with the rest. They rest
-on the axioms `dalek_mul_base_clamped_spec` and `dalek_mul_clamped_spec`,
-which [curve25519-dalek's proofs](#curve25519-daleks-proofs) describes.
+X25519 on armv7, from the same `PrivateKey` to curve25519-dalek's serial
+32-bit backend and, for the shared secret where the CPU has NEON, to
+BoringSSL's NEON ladder, in the same five theorems, which `admin/prove`
+writes for armv7 from `Rind/X86_64/X25519.lean` over
+`Rind/Armv7/Curve25519.lean`'s dispatch, for the NEON check's result `o`,
+`NeonCheck o`. There the public key's `cpuX25519Base o`, and the shared
+secret's `cpuX25519 o` on a CPU without NEON, are `dalekX25519`: Beneficial
+AI Foundation's (BAIF's) `curve25519.X25519` of the 32 little-endian bytes,
+as `Rind/Dalek.lean` reads it. On a CPU with NEON `cpuX25519 o` is
+`rfcx25519`, which `X25519_NEON_SUBROUTINE_CORRECT` states of the ladder.
+The public key runs dalek on every CPU, so its theorems state dalek's spec
+whatever the check returns. They rest on the axioms
+`dalek_mul_base_clamped_spec` and `dalek_mul_clamped_spec`, which
+[curve25519-dalek's proofs](#curve25519-daleks-proofs) describes, and the
+shared secret's on `ladder_neon_spec`, the ladder theorem's restatement.
 
 P-256 ECDH on x86_64 and aarch64, from the same `PrivateKey` to s2n-bignum's
 routines, in `Rind/X86_64/P256Agree.lean` and `Rind/X86_64/P256.lean`, which

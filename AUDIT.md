@@ -286,8 +286,8 @@ Hand-written arithmetic no proof covers, by where it came from:
 - **aws-lc's, BoringSSL's, and OpenSSL's assembly** that rind runs without a
   ✓, such as ChaCha20-Poly1305 on x86_64, RSAZ, Montgomery multiplication
   off ADX, the AVX2 and SHA512-instruction SHA-2, VAES AES-GCM, and all of
-  armv7's but its NEON GHASH, its SHA-256 with the crypto extension, and its
-  NEON SHA-384/512. Vectors and fuzzing reach each on its tier; aws-lc-rs, which runs
+  armv7's but its NEON GHASH, its SHA-256 with the crypto extension, its
+  NEON SHA-384/512, and BoringSSL's NEON X25519. Vectors and fuzzing reach each on its tier; aws-lc-rs, which runs
   that code too, checks only the glue, and the independent oracle checks the
   routine. rind's structured copies of aws-lc's aarch64 ChaCha20-Poly1305
   and its x86_64 AVX2 seal are proven constant-time but not correct, and
@@ -311,10 +311,10 @@ Hand-written arithmetic no proof covers, by where it came from:
 - **curve25519-dalek's serial backend**, X25519, Ed25519, and ristretto255
   on armv7 and the portable backend. Beneficial AI Foundation's Lean proofs,
   which `proofs/` restates as axioms, cover the functions armv7's X25519
-  and Ed25519 call, but neither earns a ✓ yet: X25519's shared secret runs
-  BoringSSL's unproven NEON ladder on every armv7 CPU the benchmarks run,
-  and Ed25519's proof covers only CPUs with NEON, since a CPU without it
-  hashes with aws-lc's unproven integer 32-bit ARM SHA-512. Nothing
+  and Ed25519 call. X25519 earns its ✓ with BoringSSL's NEON ladder, which
+  rind's HOL Light proof covers, but Ed25519 does not yet: its proof covers
+  only CPUs with NEON, since a CPU without it hashes with aws-lc's unproven
+  integer 32-bit ARM SHA-512. Nothing
   checks that the portable backend's 64-bit build is the code those proofs
   are about. On both, ristretto255's differential test compares dalek with
   itself, so beside RFC 9496's and RFC 9497's vectors only the textbook

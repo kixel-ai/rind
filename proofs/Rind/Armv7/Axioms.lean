@@ -9,10 +9,11 @@ open rind.armv7
 /-!
 The axioms each theorem rests on, beyond Lean's own. X25519's and
 Ed25519's rest on `Rind.Armv7.Dalek`'s restatements of Beneficial AI
-Foundation's theorems about the curve25519-dalek functions they call, and
-Ed25519's on `Rind.Armv7.Sha512Entry`'s restatement of the HOL Light proof of
-aws-lc's NEON SHA-512 routine too; the AES and GHASH theorems' are below. A
-change here is a change to the trust base.
+Foundation's theorems about the curve25519-dalek functions they call,
+X25519's agreement on `Rind.Armv7.Curve25519`'s restatement of the HOL Light
+proof of BoringSSL's NEON ladder too, and Ed25519's on
+`Rind.Armv7.Sha512Entry`'s of aws-lc's NEON SHA-512 routine; the AES and
+GHASH theorems' are below. A change here is a change to the trust base.
 -/
 
 /-- info: 'rind.armv7.chacha20_new' depends on axioms: [propext, Classical.choice, Quot.sound] -/
@@ -35,7 +36,11 @@ change here is a change to the trust base.
 #guard_msgs in
 #print axioms x25519_public_key
 
-/-- info: 'rind.armv7.x25519_agree' depends on axioms: [propext, Classical.choice, Quot.sound, dalek_mul_clamped_spec] -/
+/-- info: 'rind.armv7.x25519_agree' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ dalek_mul_clamped_spec,
+ ladder_neon_spec] -/
 #guard_msgs in
 #print axioms x25519_agree
 

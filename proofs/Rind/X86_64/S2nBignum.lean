@@ -841,6 +841,13 @@ def cpuX25519 : Option low.x86_64.curve25519_ifma.Curve25519Ifma → Nat → Nat
   | none => rfcx25519
   | some _ => vgX25519
 
+/-- X25519 of a scalar and the base point, 9, as the dispatch computes it
+where `CurveIfma o`: the same routines' `cpuX25519 o`. armv7, whose proofs
+are this target's renamed, runs its public key on other code than its shared
+secret, so the shared proofs name this apart. -/
+def cpuX25519Base (o : Option low.x86_64.curve25519_ifma.Curve25519Ifma) (k : Nat) : Nat :=
+  cpuX25519 o k 9
+
 /-- The 32 bytes of four words' number, read back, are the number. -/
 theorem decodeLE_encodeLE_words (w : Std.Array U64 4#usize) :
     VG.Spec.Ed25519.decodeLE (VG.Spec.Ed25519.encodeLE 32 (wordsNat w.val)) = wordsNat w.val := by
@@ -879,12 +886,12 @@ theorem curve25519_x25519_mux_spec {o : Option low.x86_64.curve25519_ifma.Curve2
 @[step]
 theorem curve25519_x25519base_mux_spec {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma} (h : Runs) (hi : CurveIfma o) (res scalar : Std.Array U64 4#usize) :
     low.x86_64.adx_mux.curve25519_x25519base res scalar ⦃ r =>
-      wordsNat r.val = cpuX25519 o (wordsNat scalar.val) 9 ⦄ := by
+      wordsNat r.val = cpuX25519Base o (wordsNat scalar.val) ⦄ := by
   obtain ⟨-, -, ⟨t, ht⟩, -⟩ := h
   unfold low.x86_64.adx_mux.curve25519_x25519base
   rw [hi, ht]
   rcases o with _ | ifma
-  · simp only [cpuX25519]
+  · simp only [cpuX25519Base, cpuX25519]
     cases t <;> step*
   · step as ⟨r, hr⟩
     rw [← decodeLE_encodeLE_words r, hr, ← encodeLE_nine]
