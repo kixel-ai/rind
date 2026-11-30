@@ -71,7 +71,8 @@ yq -o=json . "$1" | jq -r --arg entries "$2" '
     def fail($msg): "sh/select-jobs.sh: \($msg)\n" | halt_error(1);
     (.jobs | keys_unsorted - ["select"]) as $ids
     | .jobs as $jobs
-    | (.concurrency.group // "" | tostring | contains("inputs.jobs")) as $ordered
+    | ((if (.concurrency | type) == "object" then .concurrency.group else .concurrency end)
+        // "" | tostring | contains("inputs.jobs")) as $ordered
     | ($entries | [splits("\\s+") | select(. != "")]) as $split
     | if $split == [] then fail("names no job")
       elif $split | join(" ") != $entries then fail("separate entries with single spaces, as the concurrency group reads them")
