@@ -1,5 +1,6 @@
 import RindIsa.AArch64.ChaCha20Poly1305
 import RindIsa.AArch64.Sha256Hw
+import RindIsa.X86_64.AesGcmAvx2
 import RindIsa.X86_64.ChaCha20Poly1305
 import RindIsa.X86_64.Mul4x
 import RindIsa.X86_64.GcmInitAvx2
@@ -62,6 +63,10 @@ def proven : List Proven :=
      statics := [(GcmInitAvx512.carryName, "rind::low::x86_64::aes_gcm_vaes::AVX512_GFPOLY_AND_INTERNAL_CARRYBIT",
          GcmInitAvx512.carry),
        (GcmInitAvx512.gfpolyName, "rind::low::x86_64::aes_gcm_vaes::AVX512_GFPOLY", GcmInitAvx512.gfpoly)] },
+   { path := "rind::low::x86_64::aes_gcm_vaes::aes_gcm_enc_update_vaes_avx2", prog := AesGcmAvx2.encUpdate,
+     ret := plainRet, statics := AesGcmAvx2.statics },
+   { path := "rind::low::x86_64::aes_gcm_vaes::aes_gcm_dec_update_vaes_avx2", prog := AesGcmAvx2.decUpdate,
+     ret := plainRet, statics := AesGcmAvx2.statics },
    { path := "rind::low::x86_64::chacha20poly1305::seal_avx2", prog := ChaCha20Poly1305.sealAvx2,
      ret := repRet,
      statics := [(ChaCha20Poly1305.constsName, "rind::low::x86_64::chacha20poly1305::CONSTS",
