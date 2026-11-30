@@ -28,7 +28,7 @@
    the states carry those halves as ghost values. Each piece is a symbolic
    simulation; their blocks of memory are numbers, ctr_num, so that the
    loop's invariant and the pieces' frames say which blocks are written. *)
-needs "x86_64/aes_hw_spec.ml";;
+needs "x86_64/aes_hw_lib.ml";;
 
 (* admin/prove writes the function's object, as rind's release build emits
    it, to x86_64/aes_hw_ctr32_encrypt_blocks.o: its whole section as .text,
@@ -823,3 +823,282 @@ let aes_hw_ctr32_encrypt_blocks_mc = define_assert_from_elf
 
 let AES_HW_CTR32_ENCRYPT_BLOCKS_EXEC =
   X86_MK_EXEC_RULE aes_hw_ctr32_encrypt_blocks_mc;;
+
+(* ------------------------------------------------------------------------- *)
+(* Counter blocks and the output.                                            *)
+(* ------------------------------------------------------------------------- *)
+
+let CODE_LEN = 0x8b9;;
+
+(* The 32-bit counter of the counter block i after iv, before its bytes are
+   reversed into the block. *)
+let ctr_count = new_definition
+ `ctr_count (iv:int128) (i:num) : int32 =
+    word_add (word_bytereverse (word_subword iv (96,32):int32)) (word i)`;;
+
+(* The counter block i xored with the first round key, as the code keeps the
+   counter blocks, in its frame and in the registers. *)
+let ctr_slot = new_definition
+ `ctr_slot (ks:int128 list) (iv:int128) (i:num) =
+    word_xor (aes_ctr32_block iv i) (EL 0 ks)`;;
+
+(* The output block i: the cipher of counter block i xored with input block i. *)
+let ctr_out = new_definition
+ `ctr_out ks iv (inp:num->int128) i =
+    word_xor (aes_hw_encrypt ks (aes_ctr32_block iv i)) (inp i)`;;
+
+let AES_CTR32_BLOCK_0 = prove
+ (`!iv. aes_ctr32_block iv 0 = iv`,
+  REWRITE_TAC[aes_ctr32_block; WORD_ADD_0] THEN CONV_TAC WORD_BLAST);;
+
+(* The loop's last round xors the input block into AESENCLAST's round key. *)
+let AESENCLAST_XOR = prove
+ (`!s k x:int128. aesenclast s (word_xor x k) = word_xor (aesenclast s k) x`,
+  REWRITE_TAC[aesenclast] THEN CONV_TAC(TOP_DEPTH_CONV let_CONV) THEN
+  REPEAT GEN_TAC THEN CONV_TAC WORD_BITWISE_RULE);;
+
+(* The one-block path, from the entry to the return at 0x7ad. *)
+let ONE_GOAL = `!key ks r buf iv x ivec pc.
+  r IN {9,11,13} /\ LENGTH (ks:int128 list) = r + 2 /\
+  nonoverlapping (buf:int64,16) (key:int64,16 * (r + 2)) /\
+  nonoverlapping (buf,16) (word pc,0x8b9)
+  ==> ensures x86
+   (\s. bytes_loaded s (word pc) aes_hw_ctr32_encrypt_blocks_mc /\
+        read RIP s = word pc /\
+        read RDI s = buf /\ read RSI s = buf /\ read RDX s = word 1 /\
+        read RCX s = key /\ read R8 s = ivec /\
+        read (memory :> bytes32(word_add key (word 240))) s = word r /\
+        read (memory :> bytes(key,16 * (r + 2))) s = aes_key_num ks /\
+        read (memory :> bytes128 ivec) s = iv /\
+        read (memory :> bytes128 buf) s = x)
+   (\s. read RIP s = word(pc + 0x7ad) /\
+        read (memory :> bytes128 buf) s = word_xor (aes_hw_encrypt ks iv) x)
+   (MAYCHANGE [RIP; RCX; RDX] ,,
+    MAYCHANGE [ZMM0; ZMM1; ZMM2; ZMM3] ,,
+    MAYCHANGE SOME_FLAGS ,,
+    MAYCHANGE [memory :> bytes(buf,16)] ,,
+    MAYCHANGE [events])`;;
+
+let ONE = time prove(ONE_GOAL,
+  REWRITE_TAC[SOME_FLAGS] THEN REPEAT GEN_TAC THEN STRIP_TAC THEN
+  KEY_CASES_TAC THEN ENSURES_INIT_TAC "s0" THEN GHOST_YMMS_TAC THEN
+  X86_XSTEPS_UNTIL_TAC AES_HW_CTR32_ENCRYPT_BLOCKS_EXEC 0x7ad 1 THEN
+  XMMS_OF_YMMS_TAC THEN ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[]);;
+
+(* ------------------------------------------------------------------------- *)
+(* The frame's counter slots, which the code rewrites a 32-bit word at a time. *)
+(* ------------------------------------------------------------------------- *)
+
+let SUBWORDS_JOIN3 = prove
+ (`!(x:int64) (y:int32) (z:int32).
+     word_subword (word_join (word_join z y:int64) x:int128) (0,64):int64 = x /\
+     word_subword (word_join (word_join z y:int64) x:int128) (64,32):int32 = y /\
+     word_subword (word_join (word_join z y:int64) x:int128) (96,32):int32 = z`,
+  CONV_TAC WORD_BLAST);;
+
+let READ_SLOT_MERGE = prove
+ (`!(a:int64) (s:x86state) x y z.
+     read (memory :> bytes64 a) s = x /\
+     read (memory :> bytes32 (word_add a (word 8))) s = y /\
+     read (memory :> bytes32 (word_add a (word 12))) s = z
+     ==> read (memory :> bytes128 a) s = word_join (word_join z y:int64) x`,
+  REPEAT GEN_TAC THEN STRIP_TAC THEN
+  REWRITE_TAC[el 1 (CONJUNCTS READ_MEMORY_BYTESIZED_SPLIT)] THEN
+  GEN_REWRITE_TAC (LAND_CONV o LAND_CONV) [el 2 (CONJUNCTS READ_MEMORY_BYTESIZED_SPLIT)] THEN
+  REWRITE_TAC[GSYM WORD_ADD_ASSOC; GSYM WORD_ADD] THEN CONV_TAC NUM_REDUCE_CONV THEN
+  ASM_REWRITE_TAC[]);;
+
+let READ_SLOT_SPLIT = prove
+ (`!(a:int64) (s:x86state) (v:int128).
+     read (memory :> bytes128 a) s = v
+     ==> read (memory :> bytes64 a) s = word_subword v (0,64) /\
+         read (memory :> bytes32 (word_add a (word 8))) s = word_subword v (64,32) /\
+         read (memory :> bytes32 (word_add a (word 12))) s = word_subword v (96,32)`,
+  REPEAT GEN_TAC THEN DISCH_THEN(SUBST1_TAC o SYM) THEN
+  MP_TAC(SPECL [`a:int64`; `s:x86state`;
+                `read (memory :> bytes64 a) s`;
+                `read (memory :> bytes32 (word_add a (word 8))) s`;
+                `read (memory :> bytes32 (word_add a (word 12))) s`] READ_SLOT_MERGE) THEN
+  REWRITE_TAC[] THEN DISCH_THEN SUBST1_TAC THEN REWRITE_TAC[SUBWORDS_JOIN3]);;
+
+(* The frame's eight counter slots, holding ctr_slot of j to j + 7. *)
+let slots_tm j =
+  list_mk_conj(map (fun k ->
+    let a = if k = 0 then "fp" else Printf.sprintf "word_add fp (word %d)" (16 * k)
+    and i = if k = 0 then j else Printf.sprintf "%s + %d" j k in
+    parse_term(Printf.sprintf
+      "read (memory :> bytes128 (%s)) (s:x86state) = ctr_slot ks iv (%s)" a i))
+   (0--7));;
+
+let PRE_GOAL = list_mk_forall
+ ([`key:int64`; `ks:int128 list`; `r:num`; `n:num`; `iv:int128`; `ivec:int64`;
+   `pc:num`; `stackpointer:int64`; `rbp0:int64`; `fp:int64`],
+  mk_imp
+  (`r IN {9,11,13} /\ LENGTH (ks:int128 list) = r + 2 /\
+    word_and (word_sub (word_sub stackpointer (word 8)) (word 128))
+             (word 18446744073709551600) = fp /\
+    ALL (nonoverlapping (fp:int64,128))
+        [(key:int64,256); (ivec:int64,16); (word pc,0x8b9);
+         (word_sub stackpointer (word 8),8)] /\
+    ALL (nonoverlapping (word_sub stackpointer (word 8),8))
+        [(key,256); (ivec,16); (word pc,0x8b9)]`,
+   list_mk_icomb "ensures"
+   [`x86`;
+    `\s. bytes_loaded s (word pc) aes_hw_ctr32_encrypt_blocks_mc /\
+         read RIP s = word(pc + 0x60) /\ read RSP s = stackpointer /\
+         read RBP s = rbp0 /\ read RDX s = word n /\
+         read RCX s = key /\ read R8 s = ivec /\
+         read (memory :> bytes32(word_add key (word 240))) s = word r /\
+         read (memory :> bytes(key,16 * (r + 2))) s = aes_key_num ks /\
+         read (memory :> bytes128 ivec) s = iv`;
+    mk_abs(`s:x86state`, mk_conj(
+    `read RIP s = word(pc + 0x144) /\
+         read RSP s = fp /\ read R11 s = stackpointer /\
+         read (memory :> bytes64(word_sub stackpointer (word 8))) s = rbp0 /\
+         read RDX s = word n /\ read RCX s = key /\ read RAX s = word r /\
+         read RBP s = word_zx(word_subword (EL 0 ks) (96,32):int32) /\
+         read R8 s = word_zx(ctr_count iv 0) /\
+         read XMM1 s = EL 1 ks /\
+         read XMM2 s = ctr_slot ks iv 0 /\ read XMM3 s = ctr_slot ks iv 1 /\
+         read XMM4 s = ctr_slot ks iv 2 /\ read XMM5 s = ctr_slot ks iv 3 /\
+         read XMM6 s = ctr_slot ks iv 4 /\ read XMM7 s = ctr_slot ks iv 5`,
+    slots_tm "0"));
+    `MAYCHANGE [RIP; RSP; RAX; RDX; R8; R9; R10; R11; RBP] ,,
+     MAYCHANGE [ZMM0; ZMM1; ZMM2; ZMM3; ZMM4; ZMM5; ZMM6; ZMM7] ,,
+     MAYCHANGE SOME_FLAGS ,,
+     MAYCHANGE [memory :> bytes(fp,128);
+                memory :> bytes(word_sub stackpointer (word 8),8)] ,,
+     MAYCHANGE [events]`]));;
+
+let slot_addr off =
+  if off = 0 then `fp:int64`
+  else mk_comb(mk_comb(`word_add:int64->int64->int64`, `fp:int64`),
+               mk_comb(`word:num->int64`, mk_small_numeral off));;
+
+let ADDR_NORM_CONV t =
+  if can (term_match [] `word_add (word_add (a:int64) (word m)) (word n)`) t
+  then (REWRITE_CONV[GSYM WORD_ADD_ASSOC; GSYM WORD_ADD] THENC NUM_REDUCE_CONV) t
+  else failwith "ADDR_NORM_CONV";;
+
+let ADDR_NORM_RULE = CONV_RULE(ONCE_DEPTH_CONV ADDR_NORM_CONV);;
+
+(* The assumption about the current state that reads c at the address a. *)
+let find_read pat a (asl,w) =
+  let s = rand w in
+  snd(find (fun (_,th) ->
+    try let i = term_match [] pat (concl th) in
+        instantiate i `a:int64` = a && instantiate i `s:x86state` = s
+    with Failure _ -> false) asl);;
+
+(* Splits the slot at fp + off in the current state into its low 64 bits and
+   its two high 32-bit words, keeping it whole too. *)
+let SLOT_SPLIT_TAC off (asl,w as g) =
+  let th = find_read `read (memory :> bytes128 a) s = v` (slot_addr off) g in
+  STRIP_ASSUME_TAC(ADDR_NORM_RULE(MATCH_MP READ_SLOT_SPLIT th)) g;;
+
+(* The slot at fp + off whole again, from its three parts. *)
+let SLOT_MERGE_TAC off (asl,w as g) =
+  let a = slot_addr off in
+  let t0 = find_read `read (memory :> bytes64 a) s = v` a g
+  and t8 = find_read `read (memory :> bytes32 a) s = v` (slot_addr (off + 8)) g
+  and t12 = find_read `read (memory :> bytes32 a) s = v` (slot_addr (off + 12)) g in
+  let unnorm k = SYM(ADDR_NORM_CONV(mk_comb(mk_comb(`word_add:int64->int64->int64`, a),
+                                            mk_comb(`word:num->int64`, mk_small_numeral k)))) in
+  let fix k th = if off = 0 then th else CONV_RULE(LAND_CONV(ONCE_DEPTH_CONV(fun t ->
+                   if t = lhs(concl(unnorm k)) then unnorm k else failwith ""))) th in
+  ASSUME_TAC(MATCH_MP READ_SLOT_MERGE (CONJ t0 (CONJ (fix 8 t8) (fix 12 t12)))) g;;
+
+let ALIGNED_AND_16 = prove
+ (`!x:int64. aligned 16 (word_and x (word 18446744073709551600))`,
+  GEN_TAC THEN REWRITE_TAC[aligned; VAL_ALIGN_16; DIMINDEX_64] THEN
+  CONV_TAC NUM_REDUCE_CONV THEN REWRITE_TAC[DIVIDES_MOD] THEN
+  CONV_TAC NUM_REDUCE_CONV THEN
+  SUBGOAL_THEN `val(x:int64) - val x MOD 16 = 16 * val x DIV 16` SUBST1_TAC THENL
+   [MP_TAC(SPECL [`val(x:int64)`; `16`] DIVISION) THEN ARITH_TAC;
+    REWRITE_TAC[MOD_MULT]]);;
+
+(* aligned 16 fp, from the frame's definition among the assumptions. *)
+let FP_ALIGNED_TAC =
+  FIRST_ASSUM(fun th ->
+    if can (term_match [] `word_and (x:int64) (word 18446744073709551600) = fp`) (concl th)
+    then ASSUME_TAC(REWRITE_RULE[th] (SPEC (lhand(lhand(concl th))) ALIGNED_AND_16))
+    else failwith "FP_ALIGNED_TAC");;
+
+let WORD_ZX_ZX_32 = prove
+ (`!x:int32. word_zx (word_zx x:int64):int32 = x`,
+  CONV_TAC WORD_BLAST);;
+
+let WORD_ZX_ADD_32 = prove
+ (`!(x:int32) k. word_zx (word_add (word_zx x:int64) (word k)):int32 = word_add x (word k)`,
+  SIMP_TAC[WORD_ZX_ADD; WORD_ZX_WORD_SIMPLE; WORD_ZX_ZX; DIMINDEX_32; DIMINDEX_64; ARITH]);;
+
+let CTR_COUNT_0 = prove
+ (`!iv. word_bytereverse (word_subword iv (96,32):int32) = ctr_count iv 0`,
+  REWRITE_TAC[ctr_count; WORD_ADD_0]);;
+
+let CTR_COUNT_ADD = prove
+ (`!iv i k. word_add (ctr_count iv i) (word k) = ctr_count iv (i + k)`,
+  REWRITE_TAC[ctr_count; WORD_ADD; WORD_ADD_ASSOC]);;
+
+let AES_CTR32_BLOCK_COUNT = prove
+ (`!iv i. aes_ctr32_block iv i =
+          word_join (word_bytereverse (ctr_count iv i)) (word_subword iv (0,96):96 word)`,
+  REWRITE_TAC[aes_ctr32_block; ctr_count]);;
+
+(* The counter block i xored with k0, as the code forms it from the first
+   counter block's: the top word replaced, by PINSRD or a 32-bit store. *)
+let SLOT_INSERT = prove
+ (`!ks iv i. word_insert (word_xor iv (EL 0 ks)) (96,32)
+               (word_xor (word_bytereverse (ctr_count iv i))
+                         (word_subword (EL 0 ks) (96,32)):int32) =
+             ctr_slot ks iv i`,
+  REWRITE_TAC[ctr_slot; AES_CTR32_BLOCK_COUNT] THEN REPEAT GEN_TAC THEN
+  SPEC_TAC(`word_bytereverse (ctr_count iv i):int32`, `c:int32`) THEN
+  CONV_TAC WORD_BLAST);;
+
+let SLOT_JOIN = prove
+ (`!ks iv i m.
+     word_join (word_join (word_xor (word_bytereverse (ctr_count iv i))
+                                    (word_subword (EL 0 ks) (96,32)):int32)
+                          (word_subword (word_xor iv (EL 0 ks)) (64,32):int32):int64)
+               (word_subword (word_xor iv (EL 0 ks)) (0,64):int64) =
+     ctr_slot ks iv i /\
+     word_join (word_join (word_xor (word_bytereverse (ctr_count iv i))
+                                    (word_subword (EL 0 ks) (96,32)):int32)
+                          (word_subword (ctr_slot ks iv m) (64,32):int32):int64)
+               (word_subword (ctr_slot ks iv m) (0,64):int64) =
+     ctr_slot ks iv i`,
+  REWRITE_TAC[ctr_slot; AES_CTR32_BLOCK_COUNT] THEN REPEAT GEN_TAC THEN
+  SPEC_TAC(`word_bytereverse (ctr_count iv i):int32`, `c:int32`) THEN
+  SPEC_TAC(`word_bytereverse (ctr_count iv m):int32`, `d:int32`) THEN
+  CONV_TAC WORD_BLAST);;
+
+let CTR_SLOT_0 = prove
+ (`!ks iv. word_xor iv (EL 0 ks) = ctr_slot ks iv 0`,
+  REWRITE_TAC[ctr_slot; AES_CTR32_BLOCK_0]);;
+
+let CTR_NORM_RULE =
+  CONV_RULE(REWRITE_CONV[WORD_ZX_ZX_32; WORD_ZX_ADD_32; CTR_COUNT_0] THENC
+            REWRITE_CONV[CTR_COUNT_ADD; GSYM ADD_ASSOC] THENC
+            ONCE_DEPTH_CONV NUM_ADD_CONV THENC
+            REWRITE_CONV[SLOT_INSERT; SLOT_JOIN; ADD_CLAUSES]);;
+
+let CTR_NORM_TAC = RULE_ASSUM_TAC CTR_NORM_RULE;;
+
+let SPLIT_READ_TAC pat =
+  FIRST_ASSUM(STRIP_ASSUME_TAC o MATCH_MP READ_SLOT_SPLIT o
+              check (fun th -> can (term_match [] pat) (concl th)));;
+
+let PRE = time prove(PRE_GOAL,
+  REWRITE_TAC[ALL; SOME_FLAGS; IMP_CONJ] THEN REPEAT GEN_TAC THEN REPEAT DISCH_TAC THEN
+  FP_ALIGNED_TAC THEN KEY_CASES_TAC THEN ENSURES_INIT_TAC "s0" THEN
+  SPLIT_READ_TAC `read (memory :> bytes128 ivec) s0 = iv` THEN
+  SPLIT_READ_TAC `read (memory :> bytes128 key) s0 = EL 0 ks` THEN
+  GHOST_YMMS_TAC THEN
+  X86_XSTEPS_UNTIL_TAC AES_HW_CTR32_ENCRYPT_BLOCKS_EXEC 0x100 1 THEN
+  MAP_EVERY SLOT_SPLIT_TAC [64;80;96;112] THEN
+  (fun g -> X86_XSTEPS_UNTIL_TAC AES_HW_CTR32_ENCRYPT_BLOCKS_EXEC 0x138 (next_index g) g) THEN
+  MAP_EVERY SLOT_MERGE_TAC [64;80] THEN CTR_NORM_TAC THEN
+  (fun g -> X86_XSTEPS_UNTIL_TAC AES_HW_CTR32_ENCRYPT_BLOCKS_EXEC 0x144 (next_index g) g) THEN
+  MAP_EVERY SLOT_MERGE_TAC [96;112] THEN CTR_NORM_TAC THEN
+  XMMS_OF_YMMS_TAC THEN ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[CTR_SLOT_0]);;
