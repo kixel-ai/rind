@@ -104,10 +104,76 @@ fn ct_binsec_aes_gcm_256_open() {
     aes_gcm_open::<GCM_MESSAGE>(&crate::aead::AES_256_GCM);
 }
 
+// PROBE: where aarch64's GHASH without PMULL, aws-lc's NEON routines, outgrows
+// BINSEC's time.
+#[cfg(rind_backend = "aarch64")]
+fn neon_ghash<const BLOCKS: usize>(secret_init: bool) {
+    use crate::low::ghash_neon_armv8::NeonTable;
+
+    checked(|| {
+        let table = match secret_init {
+            true => NeonTable::new(&secret::<16>(1)),
+            false => ct::into_secret(NeonTable::new(&[1; 16])),
+        };
+        let mut xi = secret::<16>(2);
+        let blocks = [[3u8; 16]; BLOCKS];
+        ct::secret_slice(&blocks);
+        table.ghash(&mut xi, &blocks);
+        black_box(xi);
+    });
+}
+
+#[cfg(rind_backend = "aarch64")]
 #[test]
 #[ignore = "admin/ct-binsec runs it under BINSEC"]
-fn ct_binsec_aes_gcm_128_seal_75() {
-    aes_gcm_seal::<MESSAGE>(&crate::aead::AES_128_GCM);
+fn ct_binsec_ghash_init() {
+    use crate::low::ghash_neon_armv8::NeonTable;
+
+    checked(|| black_box(NeonTable::new(&secret::<16>(1))));
+}
+
+#[cfg(rind_backend = "aarch64")]
+#[test]
+#[ignore = "admin/ct-binsec runs it under BINSEC"]
+fn ct_binsec_ghash_1() {
+    neon_ghash::<1>(false);
+}
+
+#[cfg(rind_backend = "aarch64")]
+#[test]
+#[ignore = "admin/ct-binsec runs it under BINSEC"]
+fn ct_binsec_ghash_2() {
+    neon_ghash::<2>(false);
+}
+
+#[cfg(rind_backend = "aarch64")]
+#[test]
+#[ignore = "admin/ct-binsec runs it under BINSEC"]
+fn ct_binsec_ghash_5() {
+    neon_ghash::<5>(false);
+}
+
+#[cfg(rind_backend = "aarch64")]
+#[test]
+#[ignore = "admin/ct-binsec runs it under BINSEC"]
+fn ct_binsec_ghash_init_1() {
+    neon_ghash::<1>(true);
+}
+
+/// A block sealed with no AAD: the least GCM there is.
+#[test]
+#[ignore = "admin/ct-binsec runs it under BINSEC"]
+fn ct_binsec_gcm_small() {
+    use crate::aead::*;
+
+    checked(|| {
+        let key = Key::new(&AES_128_GCM, &secret::<32>(1)[..16]).unwrap();
+        let mut msg = secret::<16>(3);
+        black_box(
+            key.seal_in_place_separate_tag(Nonce::assume_unique_for_key([2; 12]), &[], &mut msg)
+                .unwrap(),
+        );
+    });
 }
 
 #[test]
