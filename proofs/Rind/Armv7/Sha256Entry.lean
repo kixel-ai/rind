@@ -15,6 +15,8 @@ count in the theorem's registers. The mutable state and message slice
 borrow live Rust objects, which do not wrap or overlap the code. A slice
 spans at most `isize::MAX` bytes on armv7, so its block count times 64
 fits in 32 bits. The call sets LR to an A32 or Thumb return address.
+The theorem proves functional correctness. Its constant-time proof is
+tracked in the remaining SHA-256 quest.
 -/
 
 namespace rind.armv7
@@ -24,7 +26,7 @@ message words big-endian and state words little-endian. -/
 @[step]
 axiom sha256_block_data_order_hw_spec (token : low.arm.cpu.HaveCryptoExt)
     (state : Std.Array U32 8#usize) (blocks : Slice U8)
-    (hm : blocks.length % 64 = 0) (hn : blocks.length ≠ 0) :
+    (hm : blocks.length % 64 = 0) (hn : blocks.length ≠ 0) (hlen : blocks.length < 2 ^ 32) :
     low.arm.sha_armv4.sha256_compress_hw token state blocks ⦃ r =>
       words r.val = s2n.hashBlocks
         (fun i => rind.spec.words (((bv blocks.val).drop (64 * i)).take 64))
@@ -32,10 +34,12 @@ axiom sha256_block_data_order_hw_spec (token : low.arm.cpu.HaveCryptoExt)
 
 /-- The SHA-256 dispatch compresses the blocks when the CPU has the crypto extension. -/
 theorem sha256_compress_blocks_spec
-    (hw : ∃ token, low.arm.cpu.HaveCryptoExt.check = ok (some token)) :
-    Compresses sha256.compress low.arm.sha_armv4.sha256_compress_blocks := by
+    (hw : ∃ token, low.arm.cpu.HaveCryptoExt.check = ok (some token))
+    (state : Std.Array U32 8#usize) (blocks : Slice U8)
+    (hm : blocks.length % 64 = 0) (hlen : blocks.length < 2 ^ 32) :
+    low.arm.sha_armv4.sha256_compress_blocks state blocks ⦃ r =>
+      words r.val = (rind.spec.blocks 64 (bv blocks.val)).foldl sha256.compress (words state.val) ⦄ := by
   obtain ⟨token, ht⟩ := hw
-  intro state blocks hm
   unfold low.arm.sha_armv4.sha256_compress_blocks
   step*
   · have he : blocks.val = [] := by

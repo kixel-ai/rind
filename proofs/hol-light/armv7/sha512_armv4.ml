@@ -1983,12 +1983,17 @@ let SHA512_SCALAR_MESSAGE_ROUND_CORRECT =
 let SHA512_SCALAR_SCHEDULE_ROUND_CORRECT =
   prove (sha512_scalar_stage_goal true, SHA512_SCALAR_STAGE_TAC 81 110 0x17);;
 
-(* The final round's eight words add to the input chaining state. *)
+(* The final round's eight words add to the input chaining state. The next
+   block's back edge keeps words 4, 6 and 7 in registers. *)
 let sha512_scalar_feed_forward_goal =
   let slots h = map (fun i -> 8 * i, sha512_scalar_el i h) (0--7) in
-  let sums = map (fun i -> 8 * i,
+  let sum i =
     "word_add (" ^ sha512_scalar_el i "H" ^ ") (" ^
-    sha512_scalar_el i "initial" ^ ")") (0--7) in
+    sha512_scalar_el i "initial" ^ ")" in
+  let sums = map (fun i -> 8 * i, sum i) (0--7) in
+  let live = [7,4,0; 8,4,32; 9,6,0; 10,6,32; 11,7,0; 12,7,32] in
+  let live_sums = String.concat " /\\ " (map (fun (r,i,pos) ->
+    Printf.sprintf "read R%d s = %s" r (sha512_scalar_half pos (sum i))) live) in
   parse_term(Printf.sprintf
    "!pc sp state kptr H initial.
       aarch32_nowrap (word pc:int32) 0x186c /\\
@@ -2001,14 +2006,14 @@ let sha512_scalar_feed_forward_goal =
             read SP s = sp /\\ read R0 s = state /\\ read LR s = kptr /\\
             %s /\\ %s /\\ %s)
        (\\s. read PC s = word (pc + 0x71c) /\\
-            read LR s = word_and kptr (word_not (word 1)) /\\ %s)
+            read LR s = word_and kptr (word_not (word 1)) /\\ %s /\\ %s)
        (MAYCHANGE [PC; R3; R4; R5; R6; R7; R8; R9; R10; R11; R12; LR] ,,
         MAYCHANGE SOME_FLAGS ,, MAYCHANGE [memory :> bytes(state,64)] ,,
         MAYCHANGE [events])"
     (sha512_scalar_regs sha512_scalar_state_regs "H" "s")
     (sha512_scalar_memory "sp" (sha512_scalar_state_slots "H") "s")
     (sha512_scalar_memory "state" (slots "initial") "s")
-    (sha512_scalar_memory "state" sums "s"));;
+    (sha512_scalar_memory "state" sums "s") live_sums);;
 
 let SHA512_SCALAR_FEED_FORWARD_CORRECT = prove
  (sha512_scalar_feed_forward_goal,
