@@ -3235,6 +3235,157 @@ let X25519_LADDER_STEP = prove
   RULE_ASSUM_TAC(REWRITE_RULE[]) THEN ASM_REWRITE_TAC[] THEN
   REPEAT DISCH_TAC THEN X25519_STEP_FINISH_TAC);;
 
+(* deproject's value, with the inverse by Fermat as z^(p - 2). *)
+let X25519_DEPROJECT_FERMAT = prove
+ (`!x2 z2 r. r < p_25519 /\ (r == x2 * z2 EXP (p_25519 - 2)) (mod p_25519)
+             ==> r = deproject(x2,z2)`,
+  REPEAT STRIP_TAC THEN REWRITE_TAC[deproject] THEN
+  MP_TAC PRIME_P25519 THEN DISCH_TAC THEN
+  SUBGOAL_THEN `2 <= p_25519` ASSUME_TAC THENL
+   [REWRITE_TAC[p_25519] THEN ARITH_TAC; ALL_TAC] THEN
+  MATCH_MP_TAC EQ_TRANS THEN EXISTS_TAC `r MOD p_25519` THEN
+  CONJ_TAC THENL [ASM_SIMP_TAC[MOD_LT]; ALL_TAC] THEN
+  REWRITE_TAC[GSYM CONG] THEN
+  MATCH_MP_TAC CONG_TRANS THEN EXISTS_TAC `x2 * z2 EXP (p_25519 - 2)` THEN
+  ASM_REWRITE_TAC[] THEN MATCH_MP_TAC CONG_LMUL THEN
+  COND_CASES_TAC THENL
+   [MATCH_MP_TAC(NUMBER_RULE `p divides x ==> (x == 0) (mod p)`) THEN
+    MATCH_MP_TAC DIVIDES_REXP THEN ASM_REWRITE_TAC[] THEN
+    REWRITE_TAC[p_25519] THEN ARITH_TAC;
+    ALL_TAC] THEN
+  SUBGOAL_THEN `coprime(z2,p_25519)` ASSUME_TAC THENL
+   [ONCE_REWRITE_TAC[COPRIME_SYM] THEN ASM_SIMP_TAC[PRIME_COPRIME_EQ]; ALL_TAC] THEN
+  MP_TAC(SPECL [`z2:num`; `p_25519`] FERMAT_LITTLE) THEN ASM_SIMP_TAC[PHI_PRIME] THEN
+  MP_TAC(SPECL [`p_25519`; `z2:num`] INVERSE_MOD_RMUL) THEN
+  ONCE_REWRITE_TAC[COPRIME_SYM] THEN ASM_REWRITE_TAC[] THEN
+  SUBGOAL_THEN `p_25519 - 1 = SUC(p_25519 - 2)` SUBST1_TAC THENL
+   [REWRITE_TAC[p_25519] THEN ARITH_TAC; REWRITE_TAC[EXP]] THEN
+  UNDISCH_TAC `coprime(z2,p_25519)` THEN CONV_TAC NUMBER_RULE);;
+
+(* The routine's result from the ladder's x2 and z2 at its end: their
+   quotient, by z2^(p - 2), is RFC 7748's X25519 of the scalar n and the
+   point q. *)
+let X25519_NEON_RESULT = prove
+ (`!n q X2 Z2 r.
+     r < p_25519 /\ (&r == X2 * Z2 pow (p_25519 - 2)) (mod &p_25519) /\
+     (X2 == ladder_x2 (q MOD 2 EXP 255)
+              (2 EXP 254 + n MOD 2 EXP 254 - n MOD 8) 0) (mod &p_25519) /\
+     (Z2 == ladder_z2 (q MOD 2 EXP 255)
+              (2 EXP 254 + n MOD 2 EXP 254 - n MOD 8) 0) (mod &p_25519)
+     ==> r = rfcx25519(n,q)`,
+  REPEAT STRIP_TAC THEN REWRITE_TAC[rfcx25519] THEN
+  MP_TAC(SPECL [`q MOD 2 EXP 255`; `2 EXP 254 + n MOD 2 EXP 254 - n MOD 8`;
+                `num_of_int(X2 rem &p_25519)`; `num_of_int(Z2 rem &p_25519)`]
+    DEPROJECT_LADDER_EVEN) THEN
+  SUBGOAL_THEN `!x. &(num_of_int(x rem &p_25519)) = x rem &p_25519`
+    (fun th -> REWRITE_TAC[th]) THENL
+   [GEN_TAC THEN MATCH_MP_TAC INT_OF_NUM_OF_INT THEN
+    REWRITE_TAC[INT_REM_POS_EQ; INT_OF_NUM_EQ; p_25519] THEN ARITH_TAC;
+    ALL_TAC] THEN
+  ASM_REWRITE_TAC[INT_CONG_LREM] THEN ANTS_TAC THENL
+   [CONJ_TAC THENL [ARITH_TAC; ALL_TAC] THEN
+    SIMP_TAC[EVEN_ADD; EVEN_SUB; EVEN_EXP; ARITH; EVEN_MOD_EVEN];
+    DISCH_THEN SUBST1_TAC] THEN
+  MATCH_MP_TAC X25519_DEPROJECT_FERMAT THEN ASM_REWRITE_TAC[] THEN
+  REWRITE_TAC[num_congruent; GSYM INT_OF_NUM_CLAUSES] THEN
+  SUBGOAL_THEN `!x. &(num_of_int(x rem &p_25519)) = x rem &p_25519`
+    (fun th -> REWRITE_TAC[th]) THENL
+   [GEN_TAC THEN MATCH_MP_TAC INT_OF_NUM_OF_INT THEN
+    REWRITE_TAC[INT_REM_POS_EQ; INT_OF_NUM_EQ; p_25519] THEN ARITH_TAC;
+    ALL_TAC] THEN
+  REWRITE_TAC[GSYM INT_REM_EQ] THEN CONV_TAC INT_REM_DOWN_CONV THEN
+  ASM_REWRITE_TAC[INT_REM_EQ]);;
+
+(* ------------------------------------------------------------------------- *)
+(* The freeze's arithmetic.                                                  *)
+(* ------------------------------------------------------------------------- *)
+
+(* The freeze at 0x1f08 is ref10's fe_tobytes: q, carried up the limbs from
+   19 h9 + 2^24, is floor(h / p) for limbs within the bounds a
+   multiplication leaves, so h - p q is h reduced. *)
+let x25519_freeze_q =
+  `((h9:int) + (h8 + (h7 + (h6 + (h5 + (h4 + (h3 + (h2 + (h1 + (h0 +
+     (&19 * h9 + &2 pow 24) div &2 pow 25) div &2 pow 26) div &2 pow 25)
+     div &2 pow 26) div &2 pow 25) div &2 pow 26) div &2 pow 25)
+     div &2 pow 26) div &2 pow 25) div &2 pow 26) div &2 pow 25`;;
+
+let x25519_freeze_h =
+  `(h0:int) + &2 pow 26 * h1 + &2 pow 51 * h2 + &2 pow 77 * h3 + &2 pow 102 * h4 +
+   &2 pow 128 * h5 + &2 pow 153 * h6 + &2 pow 179 * h7 + &2 pow 204 * h8 +
+   &2 pow 230 * h9`;;
+
+let x25519_freeze_bounds =
+  `abs(h0:int) <= &33554432 /\ abs(h1:int) <= &16777472 /\
+   abs(h2:int) <= &33554432 /\ abs(h3:int) <= &16777472 /\
+   abs(h4:int) <= &33554432 /\ abs(h5:int) <= &16777472 /\
+   abs(h6:int) <= &33554432 /\ abs(h7:int) <= &16777472 /\
+   abs(h8:int) <= &33554432 /\ abs(h9:int) <= &16777472`;;
+
+let X25519_DIV_NEST = prove
+ (`!a b m n:int. &0 < m ==> (a + b div m) div n = (m * a + b) div (m * n)`,
+  REPEAT STRIP_TAC THEN ASM_SIMP_TAC[GSYM INT_DIV_DIV; INT_LT_IMP_LE] THEN
+  AP_THM_TAC THEN AP_TERM_TAC THEN CONV_TAC SYM_CONV THEN
+  MATCH_MP_TAC(CONJUNCT1(CONJUNCT2 INT_DIV_MUL_ADD)) THEN ASM_INT_ARITH_TAC);;
+
+let X25519_FREEZE_NEST = prove
+ (mk_eq(x25519_freeze_q,
+   mk_comb(mk_comb(`(div):int->int->int`,
+     mk_binop `(+):int->int->int`
+      (mk_binop `(*):int->int->int` `(&2 pow 25):int` x25519_freeze_h)
+      `(&19 * h9 + &2 pow 24):int`), `(&2 pow 280):int`)),
+  SIMP_TAC[X25519_DIV_NEST; INT_LT_POW2; GSYM INT_POW_ADD; INT_ADD_ASSOC] THEN
+  MATCH_MP_TAC(MESON[] `a:int = b /\ c:int = d ==> a div c = b div d`) THEN
+  CONJ_TAC THEN CONV_TAC NUM_REDUCE_CONV THEN INT_ARITH_TAC);;
+
+let X25519_FREEZE_QUOTIENT =
+  let has v t = mem v (frees t) in
+  let using p tac = REPEAT(FIRST_X_ASSUM(MP_TAC o check (p o concl))) THEN tac in
+  let hmax = `&28948464883813549656496512130935609137409082286586117750199235463359380848640:int` in
+  let r = mk_binop `(-):int->int->int` x25519_freeze_h
+            (mk_binop `(*):int->int->int` `&p_25519:int` x25519_freeze_q) in
+  prove
+   (list_mk_forall(map (fun i -> mk_var("h" ^ string_of_int i,`:int`)) (0--9),
+     mk_imp(x25519_freeze_bounds,
+       mk_conj(mk_binop `(<=):int->int->bool` `&0:int` r,
+               mk_binop `(<):int->int->bool` r `&p_25519:int`))),
+    REPEAT GEN_TAC THEN REWRITE_TAC[INT_ABS_BOUNDS] THEN STRIP_TAC THEN
+    REWRITE_TAC[X25519_FREEZE_NEST] THEN
+    ABBREV_TAC (mk_eq(`H:int`, x25519_freeze_h)) THEN
+    MP_TAC(SPECL [`H:int`; `&p_25519:int`] INT_DIVISION) THEN
+    REWRITE_TAC[INT_OF_NUM_EQ; INT_ABS_NUM] THEN
+    ANTS_TAC THENL [REWRITE_TAC[p_25519] THEN ARITH_TAC; ALL_TAC] THEN
+    ABBREV_TAC `Q = H div &p_25519` THEN ABBREV_TAC `R = H rem &p_25519` THEN
+    STRIP_TAC THEN
+    REPEAT(FIRST_X_ASSUM(K ALL_TAC o check (can (find_term (fun t ->
+      t = `(div):int->int->int` || t = `(rem):int->int->int`)) o concl))) THEN
+    REWRITE_TAC[p_25519; GSYM INT_OF_NUM_CLAUSES] THEN
+    RULE_ASSUM_TAC(REWRITE_RULE[p_25519; GSYM INT_OF_NUM_CLAUSES]) THEN
+    CONV_TAC(DEPTH_CONV NUM_RED_CONV) THEN
+    RULE_ASSUM_TAC(CONV_RULE(DEPTH_CONV NUM_RED_CONV)) THEN
+    RULE_ASSUM_TAC(CONV_RULE(DEPTH_CONV INT_POW_CONV)) THEN
+    CONV_TAC(DEPTH_CONV INT_POW_CONV) THEN
+    (* |h| < p, so q is -1 or 0. *)
+    SUBGOAL_THEN (mk_conj(mk_binop `(<=):int->int->bool` (mk_comb(`(--):int->int`,hmax)) `H:int`,
+                          mk_binop `(<=):int->int->bool` `H:int` hmax)) STRIP_ASSUME_TAC THENL
+     [using (fun t -> not(has `Q:int` t) && not(has `R:int` t)) INT_ARITH_TAC; ALL_TAC] THEN
+    SUBGOAL_THEN `--(&2) < Q:int /\ Q < &1` MP_TAC THENL
+     [using (fun t -> has `H:int` t && not(has `h0:int` t) || has `R:int` t) INT_ARITH_TAC;
+      ALL_TAC] THEN
+    DISCH_THEN(STRIP_ASSUME_TAC o MATCH_MP (prove
+     (`--(&2) < Q:int /\ Q < &1 ==> --(&1) <= Q /\ Q <= &0`,
+      REWRITE_TAC[INT_LT_DISCRETE] THEN INT_ARITH_TAC))) THEN
+    (* The carried quotient is floor(h / p): the remainder it leaves is
+       within the divisor. *)
+    W(fun (asl,w) ->
+      let dv = find_term (fun t -> try fst(strip_comb t) = `(div):int->int->int`
+                                   with Failure _ -> false) w in
+      let a = rand(rator dv) and d = rand dv in
+      SUBGOAL_THEN (mk_eq(dv,`Q:int`)) SUBST1_TAC THENL
+       [MATCH_MP_TAC INT_DIV_UNIQ THEN
+        EXISTS_TAC (mk_binop `(-):int->int->int` a (mk_binop `(*):int->int->int` `Q:int` d)) THEN
+        REWRITE_TAC[INT_ABS_NUM] THEN ASM_INT_ARITH_TAC;
+        using (has `R:int`) INT_ARITH_TAC]));;
+
 (* ------------------------------------------------------------------------- *)
 (* The blocks.                                                               *)
 (* ------------------------------------------------------------------------- *)
@@ -3356,7 +3507,7 @@ let X25519_NEON_1370 = x25519_neon_block 0x1370 0x17e0
    playground2, at sp + 416, as scratch. *)
 let X25519_NEON_18C4 = x25519_neon_block 0x18c4 0x1bb4
   [320,"a",x25519_rin] [320,x25519_fe "a" ^ " pow 2",x25519_rout]
-  x25519_consts ["R5";"R6";"R7";"R8"] [416,40];;
+  x25519_consts ["R6";"R7";"R8"] [416,40];;
 
 (* ------------------------------------------------------------------------- *)
 (* The ladder's iteration, from the blocks.                                  *)
