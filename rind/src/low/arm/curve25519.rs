@@ -30,10 +30,12 @@ unsafe extern "C" {
 
 // ARM mode, so Thumb callers reach it through interworking; the file sets
 // `.fpu neon` itself, and restoring `.fpu` afterwards keeps the object's
-// build attributes at the target's VFPv3, as in `aesv8_armx`.
+// build attributes at the target's VFPv3, as in `aesv8_armx`. The file gives
+// the routine no size, which `admin/prove` reads its bytes by.
 core::arch::global_asm!(
     ".code 32",
     include_str!("boringssl/x25519-asm-arm.s"),
+    ".size {x25519_NEON}, .-{x25519_NEON}",
     ".fpu vfpv3",
     x25519_NEON = sym x25519_neon,
 );
