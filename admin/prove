@@ -20,9 +20,12 @@
 # Usage: admin/prove [bytes | hol-light [<arch>] | cosim | vg | dalek | lean [<module>...] | spec-tests | spec-server | session <arch> [<file>] | key <check>]
 #
 # An argument checks only those proofs, `bytes` only that the assembly rind
-# imports is the object code its upstream's proofs checked, and declares
-# each register they let it change. `hol-light <arch>` checks only that
-# target's HOL Light proofs, so CI runs each target in its own job.
+# imports is the object code its upstream's proofs checked, declares
+# each register they let it change, and that rind's Apple build holds the same
+# bytes as its Linux build for each proven routine, whatever its layout, or its
+# row says `os = "linux"`, which `admin/apple-bytes` describes. `hol-light <arch>`
+# checks only that target's HOL Light proofs, so CI runs each target in its
+# own job.
 # `cosim`, which no other run includes
 # since it needs an x86_64 CPU with AVX2, checks the AArch32 model against
 # qemu-arm and the instructions rind adds to s2n-bignum's x86 model against
@@ -1516,6 +1519,7 @@ bytes() {
         relocation_data "${found%% *}" "$dir/$arch/$name.bin.relocs" "$dir/$arch/$name.bin.data" "$arch"
     done <"$dir/routines"
     admin/prove-bytes check "$dir"
+    admin/apple-bytes check
     release scratch
 }
 if [[ -z $only || $only == bytes ]]; then
@@ -1838,9 +1842,23 @@ only_quoted rind/src/aead.rs "$out/AeadDispatch.rs" '= Algorithm \{'
 # built-in impl". x86_64's eight-way matrix sampler, which only ML-KEM-1024
 # runs and which passes function pointers, is opaque.
 # See UPSTREAM.md, "Aeneas cannot translate several kinds of Rust".
+# The SHA-3 sponge, which x86_64, aarch64, and the portable backend translate;
+# the MCU pass leaves it opaque.
+sha3=(
+    --start-from crate::mid::sha3::shake256_batch
+    --start-from 'crate::mid::sha3::SqueezingSponge4xShake128::_'
+    --start-from crate::mid::sha3::SqueezingSponge::new
+    --start-from crate::mid::sha3::SqueezingSponge::squeeze
+    --start-from crate::mid::sha3::Sponge::new
+    --start-from crate::mid::sha3::Sponge::absorb
+    --start-from crate::mid::sha3::Sponge::finish
+    --start-from 'crate::mid::sha3::Sha3Context::_'
+    --start-from 'crate::mid::sha3::Shake::_'
+    --start-from 'crate::mid::sha3::Shake8x::_'
+)
 # The hash, HMAC, and header-protection paths, which every target translates,
-# and the curves', signatures', SHA-3 sponge's, and AES modes', which only the
-# assembly targets do.
+# and the curves', signatures', and AES modes', which only the assembly targets
+# do.
 hashes=(
     --start-from '{impl crate::high::digest::Variant for _}'
     --start-from '{impl crate::high::hash::Hash for _}'
@@ -1919,16 +1937,7 @@ assembly=(
     --start-from crate::high::signature::Buffer::new
     --start-from crate::high::ecdsa::EncodedPoint::copy_from
     --start-from '{impl core::convert::AsRef for crate::high::signature::ecdsa::Signature}'
-    --start-from crate::mid::sha3::shake256_batch
-    --start-from 'crate::mid::sha3::SqueezingSponge4xShake128::_'
-    --start-from crate::mid::sha3::SqueezingSponge::new
-    --start-from crate::mid::sha3::SqueezingSponge::squeeze
-    --start-from crate::mid::sha3::Sponge::new
-    --start-from crate::mid::sha3::Sponge::absorb
-    --start-from crate::mid::sha3::Sponge::finish
-    --start-from 'crate::mid::sha3::Sha3Context::_'
-    --start-from 'crate::mid::sha3::Shake::_'
-    --start-from 'crate::mid::sha3::Shake8x::_'
+    "${sha3[@]}"
     --start-from crate::mid::aes::AesCtr::new
     --start-from crate::mid::aes::AesCtr::apply_keystream
     --start-from crate::mid::aes_cbc::AesCbcEncryptingKey::new
@@ -2178,7 +2187,7 @@ export CARGO_TARGET_DIR=$prove_target
 # The targets this run translates: every one, or for a scoped run those its
 # modules reach through their imports. No module imports two targets, so a
 # scoped run leaves the others' translations as they are, unread. A module
-# under a target that has no file yet is one this script writes.
+# under a target may be absent if this script generates it.
 translated=(X86_64 Aarch64 Armv7 Portable Mcu)
 if [[ ${#modules[@]} -gt 0 ]]; then
     found=$(python3 - "${translated[*]}" "${modules[@]}" <<'PY'
@@ -2201,8 +2210,14 @@ while todo:
     if parts[0] in dirs and os.path.isfile(path):
         with open(path) as f:
             todo += imports.findall(f.read())
-    elif module in asked and not target:
-        sys.exit(f"admin/prove: no Lean module {module} in proofs/")
+    elif module in asked and parts[0] in dirs:
+        # Let Lake check package namespaces. In checkout namespaces, only
+        # the files this script generates may be absent.
+        generated = target and parts[-1] in ("Types", "Funs") and (
+            len(parts) == 3 or (parts[1] in ("X86_64", "Aarch64", "Portable") and parts[2:-1] == ["Kdf"])
+        )
+        if not generated:
+            sys.exit(f"admin/prove: no Lean module {module} in proofs/")
 print(" ".join(t for t in targets if t in reached))
 PY
     )
@@ -2512,7 +2527,7 @@ CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg extract x86_64 Portabl
     --start-from crate::low::portable::keccak::sha3_keccak4_f1600 \
     --start-from crate::low::portable::keccak::sha3_keccak_nof4_f1600 \
     --include crate::low::portable::keccak \
-    --opaque crate::mid::sha3 \
+    "${sha3[@]}" --include crate::low::generic::keccak8 \
     "${rsa[@]}" \
     --start-from crate::high::signature::Buffer::new \
     --start-from '{impl core::convert::AsRef for crate::high::signature::Buffer<_>}' \
@@ -2586,7 +2601,7 @@ fi
 # `CtEqual.lean`.
 mkdir -p proofs/Rind/Portable/Kdf
 for file in QuicDispatch DigestAlgorithm DigestDispatch Sha512Context Sha512 ChaCha20 Blockwise Sha Hmac HmacDispatch \
-    HkdfExpand Kdf/TypesExternal Kdf/FunsExternal HmacApi DigestApi Hkdf Pbkdf2; do
+    HkdfExpand Kdf/TypesExternal Kdf/FunsExternal HmacApi DigestApi Hkdf Pbkdf2 Sha3; do
     sed 's/X86_64/Portable/g; s/x86_64/portable/g; s/Rind\.Portable\.AwsLc/Rind.Portable.Sha512Entry/' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Portable/$file.lean"
 done
