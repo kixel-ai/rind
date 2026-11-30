@@ -16,8 +16,8 @@ This one Rust workspace holds the `rind` library, its `rind-<consumer>` adapter 
 - When in doubt about behavior (what to accept, refuse, or wipe), follow aws-lc-rs.
 - A key type wipes its whole value on drop, public parts included (FIPS 140-3 zeroises public parameters too; `rind/tests/zeroing.rs` checks every byte). An enum of only such key types, such as `rind::KeyPair`, has no `Drop` of its own, so callers can move keys out.
   Wipe keyed state and private-key-derived heap scratch before freeing, through `low::zeroise` or `low::zeroise_value`. Wipe nothing else (digest contexts, plaintexts, stack temporaries, other scratch, copies inside a call): safe Rust cannot read them, so it costs speed for nothing. Keep a wipe an imported proven routine builds in, since editing it would void the proof.
-- Only `rind-fips` wipes the SSPs that live inside a call, by zeroing each service's stack and every heap block it frees.
-- Benchmark performance-sensitive changes against aws-lc-rs. Dispatched `bench`, `ctgrind`, and `prove` runs cover everything unless their `benches` or `jobs` input names only what the change reaches (see `sh/select-jobs.sh`).
+- `rind-fips` also wipes the SSPs that live only inside a call, by zeroing each service's stack and every heap block it frees.
+- Benchmark performance-sensitive changes against aws-lc-rs. A dispatched `bench`, `ctgrind`, or `prove` run names only the targets, jobs, and matrix rows the change reaches in its `benches` or `jobs` input (see `sh/select-jobs.sh`); without one it runs everything.
 - An adapter for a third-party crate lives in its own `rind-<consumer>` crate, so its major bumps never force one in `rind`. It offers exactly the API of the provider its upstream ships, adding nothing; its README lists what rind cannot back. A divergence is a bug, fixed in a patch release.
 
 # Development
