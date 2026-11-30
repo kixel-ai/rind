@@ -514,4 +514,3 @@ theorem opens_separate (len : Nat) (h : RunsSeparateOpen len) : Opens len := by
     (hlen.symm ▸ hl)
 
 end rind.x86_64
-
