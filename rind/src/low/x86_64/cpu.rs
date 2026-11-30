@@ -594,7 +594,7 @@ const AVX512DQ: u32 = 1 << 18;
 const AVX512IFMA: u32 = 1 << 19;
 const BMI1: u32 = 1 << 20;
 const AVX512FP16: u32 = 1 << 22;
-const AVX_IFMA: u32 = 1 << 23;
+const AVX_IFMA: u32 = 1 << 24;
 const INTEL: u32 = 1 << 30;
 /// AMD's family 19h (Zen 3 and 4), by CPUID leaf 1's family and vendor.
 const FAMILY_19H: u32 = 1 << 21;
@@ -1149,6 +1149,8 @@ mod tests {
             AVX512FP16,
             AVX_IFMA,
             INTEL,
+            FAMILY_19H,
+            FAMILY_1AH,
             DETECTED,
         ];
         let all = bits.iter().fold(0, |all, bit| {
