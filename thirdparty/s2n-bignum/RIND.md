@@ -50,8 +50,13 @@ Each bullet names one file.
   `proofs/Rind/Spec.lean`'s.
 - `x86/proofs/rind_cosim.ml`: rind's. It cosimulates both sets of
   instructions below against the CPU, as s2n-bignum checks its own, the SHA
-  extensions only where the CPU has them: `nix develop .#hol-light --command
-  admin/prove cosim`, which the `prove` workflow runs. For those it evaluates
+  extensions only where the CPU has them, and upstream's `VPSHUFD`, `PSLLDQ`,
+  and `PSRLDQ` from
+  [awslabs/s2n-bignum#439](https://github.com/awslabs/s2n-bignum/pull/439),
+  which rind's proofs run and which `admin/prove cosim` would otherwise reach
+  only if s2n-bignum's own campaign, limited to one case, drew them: `nix
+  develop .#hol-light --command admin/prove cosim`, which the `prove`
+  workflow runs. For those it evaluates
   #450's SHA-256 operations on constants, which the simulator's
   simplification leaves folded. Offered upstream, its encodings would join
   `x86/proofs/simulator.ml`'s, as s2n-bignum's own additions do.

@@ -4,14 +4,18 @@
 
 (* ========================================================================= *)
 (* Random-instruction cosimulation of the instructions rind's fork adds to   *)
-(* s2n-bignum's x86 model, against this CPU.                                 *)
+(* s2n-bignum's x86 model, and of upstream's that rind's proofs run, against *)
+(* this CPU.                                                                 *)
 (* ========================================================================= *)
 
 (* s2n-bignum's simulator checks each case: it runs the instruction on a
    random state on the CPU and proves, in the model, that the model reaches
-   the state the CPU did, all of every YMM register included. Loading it runs
-   s2n-bignum's own campaign, which admin/prove limits to one case. The cases
-   here are 20 rounds of a random encoding of each form of each added
+   the state the CPU did, all of every YMM register included, or of every
+   ZMM and opmask register where the CPU has AVX-512F and AVX-512BW. Loading
+   it runs s2n-bignum's own campaign, which admin/prove limits to one case,
+   so the cases here also cover VPSHUFD, PSLLDQ, and PSRLDQ, which
+   upstream's #439 models and rind's proofs run. The cases are 20 rounds of
+   a random encoding of each form of each such
    instruction: random registers, extended ones included, immediates, VEX
    widths and ignored W bits, and the memory forms on [rsp + disp8], 16-byte
    aligned for the legacy SSE forms that require it, the SHA extensions'
@@ -74,8 +78,12 @@ let register_forms = [
   (fun () -> sse [0x0f; 0x3a; 0x0f] 3 (rnd 16) (rnd 16) [imm ()]); (* PALIGNR *)
   (fun () -> vex 3 (rnd 2) (rnd 16) (rnd 2) 0x0f 3 (rnd 16) (rnd 16)
                [imm ()]);                                      (* VPALIGNR *)
+  (fun () -> vex 1 (rnd 2) 0 (rnd 2) 0x70 3 (rnd 16) (rnd 16)
+               [rnd 256]);                                     (* VPSHUFD *)
   (fun () -> sse [0x0f; 0x72] 3 6 (rnd 16) [imm ()]);          (* PSLLD *)
   (fun () -> sse [0x0f; 0x72] 3 2 (rnd 16) [imm ()]);          (* PSRLD *)
+  (fun () -> sse [0x0f; 0x73] 3 7 (rnd 16) [imm ()]);          (* PSLLDQ *)
+  (fun () -> sse [0x0f; 0x73] 3 3 (rnd 16) [imm ()]);          (* PSRLDQ *)
   (fun () -> sse [0x0f; 0x3a; 0x20] 3 (rnd 16) (gpr ()) [imm ()]); (* PINSRB *)
   (fun () -> sse [0x0f; 0x3a; 0x14] 3 (rnd 16) (gpr ()) [imm ()]); (* PEXTRB *)
   (fun () -> sse ~w:1 [0x0f; 0x3a; 0x16] 3 (rnd 16) (gpr ())
@@ -116,6 +124,8 @@ let memory_forms = [
                (mem (rnd 128)));                         (* VBROADCASTI128 m128 *)
   (fun () -> vex 3 (rnd 2) (rnd 16) (rnd 2) 0x0f 1 (rnd 16) 4
                (mem (rnd 128) @ [imm ()]));                    (* VPALIGNR m *)
+  (fun () -> vex 1 (rnd 2) 0 (rnd 2) 0x70 1 (rnd 16) 4
+               (mem (rnd 128) @ [rnd 256]));                   (* VPSHUFD m *)
   (fun () -> sse [0x0f; 0x3a; 0x0f] 1 (rnd 16) 4
                (mem (aligned ()) @ [imm ()]));                 (* PALIGNR m128 *)
   (fun () -> sse [0x0f; 0xeb] 1 (rnd 16) 4 (mem (aligned ())));   (* POR *)

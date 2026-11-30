@@ -742,7 +742,7 @@ hol_light_compile() {
 # campaign that loading it runs is one of those it adds by hand. The SHA
 # extensions' instructions run only where the CPU has them.
 cosim() {
-    local dir=$out/cosim root=$PWD sha=0 cases=1500
+    local dir=$out/cosim root=$PWD sha=0 zmm=0 cases=1500
     local aarch32=thirdparty/s2n-bignum/aarch32/proofs
     hold cosim
     rm -rf "$dir"
@@ -752,12 +752,18 @@ cosim() {
     echo 'loadt "x86/proofs/rind_cosim.ml";;' >"$dir/cosim.ml"
     hol_light_inline "$dir" aarch32
     hol_light_inline "$dir" cosim
-    # Whether the SHA extensions' instructions run is part of the result.
+    # What this CPU checks is part of the result: whether the SHA extensions'
+    # instructions run, and whether s2n-bignum's executor compares the whole
+    # ZMM and opmask registers, as it does with AVX-512F and AVX-512BW, or
+    # the YMM ones.
     if grep -qw sha_ni /proc/cpuinfo; then
         sha=1
     fi
-    echo "$sha" >"$dir/sha"
-    result_key cosim "$dir/aarch32-inlined.ml" "$dir/cosim-inlined.ml" "$dir/generated" "$dir/sha"
+    if grep -qw avx512f /proc/cpuinfo && grep -qw avx512bw /proc/cpuinfo; then
+        zmm=1
+    fi
+    echo "sha=$sha zmm=$zmm" >"$dir/cpu"
+    result_key cosim "$dir/aarch32-inlined.ml" "$dir/cosim-inlined.ml" "$dir/generated" "$dir/cpu"
     [[ -z $key_only ]] || return 0
     if [[ $(uname -m) != x86_64 ]] || ! grep -qw avx2 /proc/cpuinfo; then
         echo "admin/prove: cosim needs an x86_64 CPU with AVX2" >&2
