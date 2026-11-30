@@ -216,7 +216,9 @@ BoringSSL <https://boringssl.googlesource.com/boringssl>
   a003590712db258f80de823b660ee788589c98cf: for x86_64, AES-GCM on VAES
   from its pregenerated gen/bcm/aes-gcm-avx2-x86_64 and
   aes-gcm-avx512-x86_64, the AVX-512 one based on aes-gcm-avx10-x86_64.S
-  from Linux; for 32-bit ARM, X25519 on NEON from
+  from Linux, and rind/src/low/x86_64/aes_gcm_vaes/, rind's structured
+  copies of the former's aes_gcm_enc_update_vaes_avx2 and
+  aes_gcm_dec_update_vaes_avx2; for 32-bit ARM, X25519 on NEON from
   crypto/curve25519/asm/x25519-asm-arm.S, which BoringSSL took from
   crypto_scalarmult/curve25519/neon2/scalarmult.s in SUPERCOP 20141124
   <https://bench.cr.yp.to/supercop.html>, which is public domain.

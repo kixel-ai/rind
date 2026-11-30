@@ -563,7 +563,7 @@ const AVX512_KERNEL_MINIMUM_CIPHER_LEN: usize = 2048;
 /// other CPU.
 const VG_FROM: usize = 6144;
 
-/// How many message bytes BoringSSL's 256-bit kernel needs to beat the AVX
+/// How many message bytes rind's copies of BoringSSL's 256-bit kernels need to beat the AVX
 /// path, whose single blocks are quicker for short messages.
 const VAES_AVX2_MINIMUM_CIPHER_LEN: usize = 16 * 16;
 
@@ -933,7 +933,7 @@ mod tests {
         traced_seal_open(&mut rng, &key, &table, VG_FROM + 200);
     }
 
-    // The VAES-AVX2 key setup and BoringSSL's 256-bit kernel, both ways, for
+    // The VAES-AVX2 key setup and rind's copies of BoringSSL's 256-bit kernels, both ways, for
     // each key size, as `trace_avx512`. The message takes the kernel's 8-block
     // loop and a tail of 7 blocks, then a partial block of 8 bytes.
     #[test]

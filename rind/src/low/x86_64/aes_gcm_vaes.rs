@@ -117,20 +117,21 @@ impl VaesKernel {
             );
             let [ivec, xi] = &mut state.0;
             // SAFETY: `inout` is `len` readable and writable bytes, which the
-            // kernels support in place, `aes_key` is an `AES_KEY` of
-            // `key_len(key)` bytes' key, and the token proves the CPU has the
+            // kernels support in place, `aes_key` is an `AES_KEY` of a
+            // `key.key_len()`-byte key, whose last round key the AVX2 kernels
+            // find from that length, and the token proves the CPU has the
             // kernel's features. `len` is a multiple of 16 for the AVX2
             // kernels.
             unsafe {
                 match (self.width, ENC) {
                     (Width::Avx2(_), true) => {
                         asm_call!(unsafe extern "sysv64" aes_gcm_enc_update_vaes_avx2(
-                            inout, key_len(key), len, aes_key, &mut state, htable,
+                            inout, key.key_len(), len, aes_key, &mut state, htable,
                         ))
                     }
                     (Width::Avx2(_), false) => {
                         asm_call!(unsafe extern "sysv64" aes_gcm_dec_update_vaes_avx2(
-                            inout, key_len(key), len, aes_key, &mut state, htable,
+                            inout, key.key_len(), len, aes_key, &mut state, htable,
                         ))
                     }
                     (Width::Avx512(_), true) => {
@@ -173,16 +174,6 @@ impl VaesKernel {
 /// through a pointer of its own.
 #[repr(C)]
 struct State([[u8; 16]; 2]);
-
-/// The length of `key`'s AES key in bytes, which the AVX2 update kernels take
-/// to find its last round key.
-fn key_len(key: &HwKey) -> usize {
-    match key {
-        HwKey::Aes128(_) => 16,
-        HwKey::Aes192(_) => 24,
-        HwKey::Aes256(_) => 32,
-    }
-}
 
 /// `block` with `n` added to the big-endian 32-bit counter in its last four
 /// bytes.
@@ -227,13 +218,17 @@ static AVX512_CTR_PATTERN: Table<8> =
 static AVX512_INC_4BLOCKS: Table<2> =
     Table(include!("boringssl/aes-gcm-avx512-x86_64.inc_4blocks.rs"));
 
-/// Declares a kernel as a naked function over its text in `$dir`, BoringSSL's
-/// or rind's copy of it, binding each table it loads.
+/// Declares a kernel as a naked function over its text in `boringssl/`, or in
+/// `$dir` for rind's copies, binding each table it loads.
 ///
 /// They take the System V ABI on every OS, since their text is BoringSSL's ELF
-/// and Mach-O flavors, which read their arguments from its registers.
+/// and Mach-O flavors, or rind's copies written from the ELF one, which read
+/// their arguments from its registers.
 macro_rules! kernel {
-    ($dir:literal fn $name:ident($($arg:ident: $ty:ty),* $(,)?); $($op:ident = $table:ident),* $(,)?) => {
+    (fn $name:ident($($arg:ident: $ty:ty),* $(,)?); $($op:ident = $table:ident),* $(,)?) => {
+        kernel! { fn $name($($arg: $ty),*) in "boringssl"; $($op = $table),* }
+    };
+    (fn $name:ident($($arg:ident: $ty:ty),* $(,)?) in $dir:literal; $($op:ident = $table:ident),* $(,)?) => {
         #[unsafe(naked)]
         unsafe extern "sysv64" fn $name($($arg: $ty),*) {
             #[cfg(not(target_vendor = "apple"))]
@@ -253,33 +248,33 @@ macro_rules! kernel {
 }
 
 kernel! {
-    "boringssl" fn gcm_init_vpclmulqdq_avx2(htable: *mut Htable, h: *const [u64; 2]);
+    fn gcm_init_vpclmulqdq_avx2(htable: *mut Htable, h: *const [u64; 2]);
     gfpoly = AVX2_GFPOLY,
     gfpoly_and_internal_carrybit = AVX2_GFPOLY_AND_INTERNAL_CARRYBIT,
 }
 kernel! {
-    "aes_gcm_vaes" fn aes_gcm_enc_update_vaes_avx2(
+    fn aes_gcm_enc_update_vaes_avx2(
         inout: *mut u8,
         key_len: usize,
         len: usize,
         key: *const u8,
         state: *mut State,
         htable: *const Htable,
-    );
+    ) in "aes_gcm_vaes";
     bswap_mask = AVX2_BSWAP_MASK,
     ctr_pattern = AVX2_CTR_PATTERN,
     gfpoly = AVX2_GFPOLY,
     inc_2blocks = AVX2_INC_2BLOCKS,
 }
 kernel! {
-    "aes_gcm_vaes" fn aes_gcm_dec_update_vaes_avx2(
+    fn aes_gcm_dec_update_vaes_avx2(
         inout: *mut u8,
         key_len: usize,
         len: usize,
         key: *const u8,
         state: *mut State,
         htable: *const Htable,
-    );
+    ) in "aes_gcm_vaes";
     bswap_mask = AVX2_BSWAP_MASK,
     ctr_pattern = AVX2_CTR_PATTERN,
     gfpoly = AVX2_GFPOLY,
@@ -287,12 +282,12 @@ kernel! {
 }
 
 kernel! {
-    "boringssl" fn gcm_init_vpclmulqdq_avx512(htable: *mut Htable, h: *const [u64; 2]);
+    fn gcm_init_vpclmulqdq_avx512(htable: *mut Htable, h: *const [u64; 2]);
     gfpoly = AVX512_GFPOLY,
     gfpoly_and_internal_carrybit = AVX512_GFPOLY_AND_INTERNAL_CARRYBIT,
 }
 kernel! {
-    "boringssl" fn aes_gcm_enc_update_vaes_avx512(
+    fn aes_gcm_enc_update_vaes_avx512(
         input: *const u8,
         output: *mut u8,
         len: usize,
@@ -307,7 +302,7 @@ kernel! {
     inc_4blocks = AVX512_INC_4BLOCKS,
 }
 kernel! {
-    "boringssl" fn aes_gcm_dec_update_vaes_avx512(
+    fn aes_gcm_dec_update_vaes_avx512(
         input: *const u8,
         output: *mut u8,
         len: usize,

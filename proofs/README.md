@@ -580,7 +580,9 @@ padding (`.align` and the `jmp` over it), which runs as no instructions. It
 lays out `ite` and `loop` as the AArch64 model does. For BoringSSL's AVX2
 AES-GCM code it adds `vpshufd` from memory and RIP-relative operands
 (`rip`) that read the start of a static, as the words the program names,
-leaking offset 0 as VG's table instructions do, and for its AVX-512 key
+leaking offset 0 as VG's table instructions do, among them a `vmovdqu` of
+one, and `prefetcht0`, which changes no state and leaks its address; and
+for its AVX-512 key
 setup `vpternlogd` and `vbroadcasti32x4` of a static, the EVEX forms
 `vpxord` of `ymm` registers, `vshufi64x2`, and `vmovdqu8` to memory, and a
 32-bit `dec`. `admin/prove lean` compares
