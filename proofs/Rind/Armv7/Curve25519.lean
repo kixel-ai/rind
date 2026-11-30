@@ -129,6 +129,7 @@ little-endian bytes of the words, and dalek on one without. -/
 theorem curve25519_x25519_spec (hi : NeonCheck o) (res scalar point : Std.Array U64 4#usize) :
     low.arm.curve25519.curve25519_x25519 res scalar point ⦃ r =>
       wordsNat r.val = cpuX25519 o (wordsNat scalar.val) (wordsNat point.val) ⦄ := by
+  unfold NeonCheck at hi
   unfold low.arm.curve25519.curve25519_x25519
   rcases o with _ | neon <;> simp only [hi, bind_ok]
   · exact portable_x25519_spec res scalar point
