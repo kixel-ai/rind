@@ -99,7 +99,7 @@ macro_rules! curve {
                         unsafe { &*(key as *const ::rind::ecdsa::PublicKey).cast::<Self>() }
                     }
 
-                    /// A public key from a SEC1 [`EncodedPoint`], as
+                    /// A public key from a SEC1 encoded point, as
                     /// [`Self::from_sec1_bytes`] takes one.
                     pub fn from_encoded_point(point: &$point) -> Result<Self, Error> {
                         Self::from_sec1_bytes(point.as_bytes())
