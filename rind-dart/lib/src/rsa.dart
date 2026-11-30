@@ -79,25 +79,29 @@ final class SigningAlgorithm {
 
 /// An algorithm a [PublicKey] verifies with: a padding, a hash, and the
 /// smallest modulus it accepts, 2048 bits for each here and others in
-/// `package:rind/rsa_legacy.dart`.
+/// `package:rind/rsa_legacy.dart`. A PSS salt too long for a modulus raises
+/// that floor.
 final class VerificationAlgorithm {
   const VerificationAlgorithm._(this._id, this._name);
 
   /// RSASSA-PSS with SHA-256 and a salt of exactly [saltLength] bytes, as
   /// [SigningAlgorithm.pssSha256Salt] signs, throwing [RangeError] unless it
-  /// is 0 to 65535.
+  /// is 0 to 65535. A modulus too short for the salt refuses to verify with
+  /// it.
   VerificationAlgorithm.pssSha256Salt(int saltLength)
     : this._(_pss(3, saltLength), 'RSA_PSS_SHA256_SALT_$saltLength');
 
   /// RSASSA-PSS with SHA-384 and a salt of exactly [saltLength] bytes, as
   /// [SigningAlgorithm.pssSha384Salt] signs, throwing [RangeError] unless it
-  /// is 0 to 65535.
+  /// is 0 to 65535. A modulus too short for the salt refuses to verify with
+  /// it.
   VerificationAlgorithm.pssSha384Salt(int saltLength)
     : this._(_pss(4, saltLength), 'RSA_PSS_SHA384_SALT_$saltLength');
 
   /// RSASSA-PSS with SHA-512 and a salt of exactly [saltLength] bytes, as
   /// [SigningAlgorithm.pssSha512Salt] signs, throwing [RangeError] unless it
-  /// is 0 to 65535.
+  /// is 0 to 65535. A modulus too short for the salt refuses to verify with
+  /// it.
   VerificationAlgorithm.pssSha512Salt(int saltLength)
     : this._(_pss(5, saltLength), 'RSA_PSS_SHA512_SALT_$saltLength');
 
@@ -213,7 +217,8 @@ final class PublicKey extends _Handle {
 
   /// Checks that [signature] is the key's signature of [message] under
   /// [algorithm], throwing [RindError.badSignature] if not, or
-  /// [RindError.keyRejected] if the modulus is below [algorithm]'s floor.
+  /// [RindError.keyRejected] if the modulus is below [algorithm]'s floor or
+  /// too short for its PSS salt.
   void verify(
     VerificationAlgorithm algorithm,
     Uint8List message,

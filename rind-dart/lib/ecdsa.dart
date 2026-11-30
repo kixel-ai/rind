@@ -5,3 +5,4 @@
 library;
 
 export 'src/ecdsa.dart';
+export 'src/error.dart';

@@ -158,7 +158,8 @@ fn twin<T>(result: Result<T, Error>) -> Result<T, isize> {
     result.map_err(code)
 }
 
-// The binding's algorithm ids, as `rind-dart/lib/src/ffi.dart` numbers them.
+// The binding's algorithm ids, as each Dart class's private `_id` in
+// `rind-dart/lib/src/` numbers them.
 
 fn aead_algorithm(id: u8) -> Option<&'static aead::Algorithm> {
     Some(match id {

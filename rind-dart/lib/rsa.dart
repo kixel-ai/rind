@@ -15,3 +15,4 @@ export 'src/rsa.dart'
         pkcs1Min1024Sha512,
         pkcs1Min3072Sha384,
         pkcs1Sha1;
+export 'src/error.dart';

@@ -708,6 +708,14 @@ void main() {
         () => pair.sign(rsa.SigningAlgorithm.pssSha256Salt(223), message),
         throwsRind(RindError.keyRejected),
       );
+      expect(
+        () => publicKey.verify(
+          rsa.VerificationAlgorithm.pssSha256Salt(223),
+          message,
+          pair.sign(rsa.SigningAlgorithm.pssSha256Salt(222), message),
+        ),
+        throwsRind(RindError.keyRejected),
+      );
 
       final reloaded = rsa.KeyPair.fromPkcs8(pair.toPkcs8());
       expect(reloaded.publicKey.toSpki(), spki);

@@ -5,3 +5,4 @@
 library;
 
 export 'src/ed25519.dart';
+export 'src/error.dart';

@@ -7,7 +7,8 @@
   do, in place of one `PublicKey` for every algorithm. A public key's
   constructor takes the algorithm's own encoding and `fromSpki` a
   `SubjectPublicKeyInfo`, and `toSpki` lives only on the public key. A key
-  pair's `publicKey` is the same object each time.
+  pair's `publicKey` is the same object each time. Each library also
+  exports `RindException` and `RindError`, which its calls throw.
 - Breaking: an RSA public key is bound to no algorithm: `verify` takes one,
   refusing a modulus below its floor, and `modulusLength` gives the
   modulus's length. RSA's signing algorithms are one class,

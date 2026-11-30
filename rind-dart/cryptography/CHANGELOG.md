@@ -1,4 +1,4 @@
-## Unreleased
+## 0.1.1
 
 - Requires rind 0.2.0, whose signature and RSA libraries it calls; its own
   API is unchanged.

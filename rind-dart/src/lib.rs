@@ -5,7 +5,8 @@
 //! negative `Status` code. Keys and streaming states are boxed handles that
 //! the Dart side frees, through a `NativeFinalizer`, with the matching
 //! `*_free` function; freeing a key wipes it, as rind wipes its keys.
-//! Algorithms are small integer ids, matched by `lib/src/ffi.dart`.
+//! Algorithms are small integer ids, matched by each Dart class's private
+//! `_id` in `lib/src/`.
 //!
 //! A pointer and length pair may be dangling or null when the length is
 //! zero. The Dart side owns every other invariant: pointers are valid for
