@@ -1115,26 +1115,25 @@ let LOOP_HYPS = `r IN {9,11,13} /\ LENGTH (ks:int128 list) = r + 2 /\ 16 * n < 2
   nonoverlapping (fp,128) (key,16 * (r + 2)) /\
   nonoverlapping (fp,128) (word pc,0x8b9)`;;
 
-(* The loop's state at its head, 0x160, with j blocks done and m to go. *)
+(* The loop's state at rip with j blocks done, the term j substituted into
+   its form for the variable j, so that every instance has one form. *)
 let loop_state rip rdx j =
-  mk_conj(parse_term(Printf.sprintf
-   "bytes_loaded s (word pc) aes_hw_ctr32_encrypt_blocks_mc /\\
-    read RIP s = word(pc + %d) /\\
+  subst [j,`j:num`] (mk_conj(parse_term(Printf.sprintf
+   "read RIP s = word(pc + %d) /\\
     read RSP s = fp /\\ read RCX s = word_add key (word 128) /\\
     read RAX s = word r /\\
     read RBP s = word_zx(word_subword (EL 0 ks) (96,32):int32) /\\
-    read R8 s = word_zx(ctr_count iv (%s)) /\\
-    read RDI s = word_add buf (word(16 * (%s))) /\\
-    read RSI s = word_add buf (word(16 * (%s))) /\\
+    read R8 s = word_zx(ctr_count iv j) /\\
+    read RDI s = word_add buf (word(16 * j)) /\\
+    read RSI s = word_add buf (word(16 * j)) /\\
     %s /\\
     read (memory :> bytes(key,16 * (r + 2))) s = aes_key_num ks /\\
     read XMM1 s = EL 1 ks /\\
-    read XMM2 s = ctr_slot ks iv (%s) /\\ read XMM3 s = ctr_slot ks iv (%s + 1) /\\
-    read XMM4 s = ctr_slot ks iv (%s + 2) /\\ read XMM5 s = ctr_slot ks iv (%s + 3) /\\
-    read XMM6 s = ctr_slot ks iv (%s + 4) /\\ read XMM7 s = ctr_slot ks iv (%s + 5) /\\
-    read (memory :> bytes(buf,16 * (%s))) s = blocks_num (ctr_out ks iv inp) 0 (%s)"
-   rip j j j rdx j j j j j j j j),
-   slots_tm j);;
+    read XMM2 s = ctr_slot ks iv j /\\ read XMM3 s = ctr_slot ks iv (j + 1) /\\
+    read XMM4 s = ctr_slot ks iv (j + 2) /\\ read XMM5 s = ctr_slot ks iv (j + 3) /\\
+    read XMM6 s = ctr_slot ks iv (j + 4) /\\ read XMM7 s = ctr_slot ks iv (j + 5) /\\
+    read (memory :> bytes(buf,16 * j)) s = blocks_num (ctr_out ks iv inp) 0 j"
+   rip rdx), slots_tm "j"));;
 
 let LOOP_FRAME = `MAYCHANGE [RIP; RDX; RSI; RDI; R8; R9] ,,
     MAYCHANGE [ZMM0; ZMM1; ZMM2; ZMM3; ZMM4; ZMM5; ZMM6; ZMM7;
@@ -1148,10 +1147,12 @@ let ITER_GOAL = list_mk_forall
    `iv:int128`; `inp:num->int128`; `fp:int64`; `pc:num`],
   mk_imp(mk_conj(LOOP_HYPS, `j + m = n /\ 8 <= m`),
    list_mk_icomb "ensures" [`x86`;
-    mk_abs(`s:x86state`, mk_conj(loop_state 0x160 "read RDX s = word(m - 8)" "j",
-      `read (memory :> bytes(word_add buf (word(16 * j)),16 * m)) s = blocks_num inp j m`));
+    mk_abs(`s:x86state`, list_mk_conj
+     [`bytes_loaded s (word pc) aes_hw_ctr32_encrypt_blocks_mc`;
+      loop_state 0x160 "read RDX s = word(m - 8)" `j:num`;
+      `read (memory :> bytes(word_add buf (word(16 * j)),16 * m)) s = blocks_num inp j m`]);
     mk_abs(`s:x86state`, mk_conj(loop_state 0x574
-      "read RDX s = word_sub (word(m - 8)) (word 8) /\\ (read CF s <=> m - 8 < 8)" "j + 8",
+      "read RDX s = word_sub (word(m - 8)) (word 8) /\\ (read CF s <=> m - 8 < 8)" `j + 8`,
       `read (memory :> bytes(word_add buf (word(16 * (j + 8))),16 * (m - 8))) s =
        blocks_num inp (j + 8) (m - 8)`));
     LOOP_FRAME]));;
@@ -1201,4 +1202,63 @@ let ITER = time prove(ITER_GOAL,
   CONV_TAC(ONCE_DEPTH_CONV BLOCKS8_CONV) THEN
   REWRITE_TAC[LEFT_ADD_DISTRIB; ADD_CLAUSES] THEN CONV_TAC(DEPTH_CONV NUM_MULT_CONV) THEN
   REWRITE_TAC[ctr_out] THEN AES_EXPAND_TAC THEN REWRITE_TAC[GSYM ctr_slot] THEN
+  REWRITE_TAC[GSYM ADD_ASSOC] THEN CONV_TAC NUM_REDUCE_CONV THEN
   ASM_REWRITE_TAC[]);;
+
+(* The loop from its head at 0x160 to its exit at 0x57a, having left e < 8
+   blocks after block p. *)
+let LOOP_POST = mk_abs(`s:x86state`,
+  mk_conj(loop_state 0x57a "read RDX s = word_sub (word e) (word 8)" `p:num`,
+   `read (memory :> bytes(word_add buf (word(16 * p)),16 * e)) s = blocks_num inp p e`));;
+
+let LOOP_GOAL = list_mk_forall
+ ([`key:int64`; `ks:int128 list`; `r:num`; `buf:int64`; `n:num`;
+   `iv:int128`; `inp:num->int128`; `fp:int64`; `pc:num`; `p:num`; `e:num`],
+  mk_imp(mk_conj(LOOP_HYPS, `p + e = n /\ e < 8`),
+   list_mk_forall([`m:num`; `j:num`],
+    mk_imp(`j + m = n /\ 8 <= m /\ m MOD 8 = e`,
+     list_mk_icomb "ensures" [`x86`;
+      mk_abs(`s:x86state`, list_mk_conj
+       [`bytes_loaded s (word pc) aes_hw_ctr32_encrypt_blocks_mc`;
+        loop_state 0x160 "read RDX s = word(m - 8)" `j:num`;
+        `read (memory :> bytes(word_add buf (word(16 * j)),16 * m)) s = blocks_num inp j m`]);
+      LOOP_POST; LOOP_FRAME]))));;
+
+let RDX_NEXT8 = prove
+ (`!m. 16 <= m ==> word_sub (word(m - 8)) (word 8):int64 = word((m - 8) - 8)`,
+  SIMP_TAC[WORD_SUB; ARITH_RULE `16 <= m ==> 8 <= m - 8`]);;
+
+let ITER_STEP_TAC =
+  MP_TAC(SPECL [`key:int64`; `ks:int128 list`; `r:num`; `buf:int64`; `n:num`; `j:num`;
+                `m:num`; `iv:int128`; `inp:num->int128`; `fp:int64`; `pc:num`] ITER) THEN
+  ASM_REWRITE_TAC[SOME_FLAGS] THEN
+  X86_BIGSTEP_TAC AES_HW_CTR32_ENCRYPT_BLOCKS_EXEC "s1";;
+
+let LOOP = time prove
+ (LOOP_GOAL,
+  REWRITE_TAC[SOME_FLAGS] THEN REPEAT GEN_TAC THEN STRIP_TAC THEN
+  MATCH_MP_TAC num_WF THEN X_GEN_TAC `m:num` THEN DISCH_TAC THEN
+  X_GEN_TAC `j:num` THEN STRIP_TAC THEN ASM_CASES_TAC `m < 16` THENL
+  [SUBGOAL_THEN `e = m - 8 /\ p = j + 8` (CONJUNCTS_THEN SUBST_ALL_TAC) THENL
+    [FIRST_X_ASSUM(SUBST_ALL_TAC o SYM o check (fun th -> concl th = `m MOD 8 = e`)) THEN
+     ASM_SIMP_TAC[MOD8_LAST] THEN UNDISCH_TAC `p + m MOD 8 = n` THEN
+     ASM_SIMP_TAC[MOD8_LAST] THEN NUM_ASM_ARITH_TAC;
+     ALL_TAC] THEN
+   ENSURES_INIT_TAC "s0" THEN ITER_STEP_TAC THEN
+   SUBGOAL_THEN `m - 8 < 8` ASSUME_TAC THENL [NUM_ASM_ARITH_TAC; ALL_TAC] THEN
+   X86_STEPS_TAC AES_HW_CTR32_ENCRYPT_BLOCKS_EXEC [2] THEN
+   ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[];
+   SUBGOAL_THEN `16 <= m /\ ~(m - 8 < 8)` STRIP_ASSUME_TAC THENL
+    [NUM_ASM_ARITH_TAC; ALL_TAC] THEN
+   FIRST_X_ASSUM(MP_TAC o SPEC `m - 8`) THEN
+   ANTS_TAC THENL [NUM_ASM_ARITH_TAC; ALL_TAC] THEN
+   DISCH_THEN(MP_TAC o SPEC `j + 8`) THEN
+   ASM_SIMP_TAC[MOD8_NEXT; ARITH_RULE `16 <= m ==> 8 <= m - 8`] THEN
+   ANTS_TAC THENL [NUM_ASM_ARITH_TAC; DISCH_TAC] THEN
+   ENSURES_INIT_TAC "s0" THEN ITER_STEP_TAC THEN
+   X86_STEPS_TAC AES_HW_CTR32_ENCRYPT_BLOCKS_EXEC [2] THEN
+   RULE_ASSUM_TAC(REWRITE_RULE[MATCH_MP RDX_NEXT8 (ASSUME `16 <= m`)]) THEN
+   FIRST_X_ASSUM(MP_TAC o check (fun th -> can (find_term (fun t -> is_const t && fst(dest_const t) = "ensures")) (concl th))) THEN
+   ASM_REWRITE_TAC[] THEN
+   X86_BIGSTEP_TAC AES_HW_CTR32_ENCRYPT_BLOCKS_EXEC "s3" THEN
+   ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[]]);;

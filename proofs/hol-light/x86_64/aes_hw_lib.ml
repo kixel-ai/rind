@@ -482,3 +482,13 @@ let ENSURES_WEAKEN = prove
      (!s. Q s ==> Q' s) /\ C subsumed C' /\ ensures x86 P Q C
      ==> ensures x86 P Q' C'`,
   MESON_TAC[ENSURES_POSTCONDITION_THM; ENSURES_FRAME_SUBSUMED]);;
+
+let MOD8_LAST = prove
+ (`!m. 8 <= m /\ m < 16 ==> m MOD 8 = m - 8`,
+  REPEAT STRIP_TAC THEN MATCH_MP_TAC MOD_UNIQ THEN EXISTS_TAC `1` THEN ASM_ARITH_TAC);;
+
+let MOD8_NEXT = prove
+ (`!m. 16 <= m ==> (m - 8) MOD 8 = m MOD 8`,
+  REPEAT STRIP_TAC THEN
+  SUBGOAL_THEN `m = (m - 8) + 1 * 8` (fun th -> GEN_REWRITE_TAC (RAND_CONV o LAND_CONV) [th]) THENL
+   [ASM_ARITH_TAC; REWRITE_TAC[MOD_MULT_ADD]]);;
