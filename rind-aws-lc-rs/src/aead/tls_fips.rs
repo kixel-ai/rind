@@ -118,26 +118,28 @@ impl TlsRecordSealingKey {
         check_scatter(in_plaintext, out_ciphertext, extra_in, extra_out_and_tag)?;
         // The module seals one buffer: the plaintext, then the extra bytes.
         let split = in_plaintext.len();
-        let mut message = alloc::vec::Vec::with_capacity(split + extra_in.len());
+        let mut message =
+            alloc::vec::Vec::with_capacity(split.saturating_add(extra_in.len()));
         message.extend_from_slice(in_plaintext);
         message.extend_from_slice(extra_in);
         let sealed =
             self.key
                 .seal_in_place_separate_tag(module_nonce(nonce), aad.as_ref(), &mut message);
-        let result = match sealed {
-            Ok(tag) => {
-                out_ciphertext.copy_from_slice(&message[..split]);
-                let (extra_out, tag_out) = extra_out_and_tag.split_at_mut(extra_in.len());
-                extra_out.copy_from_slice(&message[split..]);
-                tag_out.copy_from_slice(tag.as_ref());
-                Ok(())
-            }
-            Err(_) => {
-                out_ciphertext.fill(0);
-                extra_out_and_tag.fill(0);
-                Err(Unspecified)
-            }
-        };
+        // `check_scatter` made the buffers the lengths `split_at` takes.
+        let result = sealed.map_err(|_| Unspecified).and_then(|tag| {
+            let (ciphertext, extra) = message.split_at_checked(split).ok_or(Unspecified)?;
+            let (extra_out, tag_out) = extra_out_and_tag
+                .split_at_mut_checked(extra_in.len())
+                .ok_or(Unspecified)?;
+            out_ciphertext.copy_from_slice(ciphertext);
+            extra_out.copy_from_slice(extra);
+            tag_out.copy_from_slice(tag.as_ref());
+            Ok(())
+        });
+        if result.is_err() {
+            out_ciphertext.fill(0);
+            extra_out_and_tag.fill(0);
+        }
         message.zeroize();
         result
     }
@@ -213,16 +215,16 @@ impl TlsRecordOpeningKey {
         A: AsRef<[u8]>,
     {
         let start = ciphertext_and_tag.start;
-        if start > in_out.len() {
-            return Err(Unspecified);
-        }
+        let ciphertext = in_out.get_mut(start..).ok_or(Unspecified)?;
         let plaintext_len = self
             .key
-            .open_in_place(module_nonce(nonce), aad.as_ref(), &mut in_out[start..])
+            .open_in_place(module_nonce(nonce), aad.as_ref(), ciphertext)
             .map_err(|_| Unspecified)?
             .len();
-        in_out.copy_within(start..start + plaintext_len, 0);
-        Ok(&mut in_out[..plaintext_len])
+        let end = start.checked_add(plaintext_len).ok_or(Unspecified)?;
+        // The module opened `in_out[start..]`, whose plaintext is `start..end`.
+        in_out.copy_within(start..end, 0);
+        in_out.get_mut(..plaintext_len).ok_or(Unspecified)
     }
 
     /// The algorithm this key was made for.

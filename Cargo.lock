@@ -4921,6 +4921,7 @@ dependencies = [
  "hyper-rustls",
  "hyper-util",
  "rind",
+ "rind-fips",
  "rustls",
  "rustls-pki-types",
  "tokio",

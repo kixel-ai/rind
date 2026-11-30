@@ -76,16 +76,24 @@ impl RustlsHkdf for Hkdf {
     }
 }
 
+/// `len` zero bytes, RFC 5869's absent salt and TLS 1.3's zero IKM.
+#[cfg(feature = "fips")]
+fn zeroes(len: usize) -> &'static [u8] {
+    static ZEROES: [u8; OkmBlock::MAX_LEN] = [0; OkmBlock::MAX_LEN];
+    ZEROES
+        .get(..len)
+        .expect("a hash output is at most OkmBlock::MAX_LEN")
+}
+
 #[cfg(feature = "fips")]
 impl Hkdf {
     /// HKDF-Extract in the module. An absent or empty salt is `HashLen` zero
     /// bytes (RFC 5869 section 2.2), as the trait asks and as aws-lc-rs does;
     /// the module refuses an empty one.
     fn extract(&self, salt: Option<&[u8]>, secret: &[u8]) -> Box<dyn HkdfExpander> {
-        let zeroes = [0u8; OkmBlock::MAX_LEN];
         let salt = match salt {
             Some(salt) if !salt.is_empty() => salt,
-            _ => &zeroes[..self.hmac.tag_len()],
+            _ => zeroes(self.hmac.tag_len()),
         };
         let prk = hkdf::Salt::new(self.algorithm, salt)
             .extract(secret)
@@ -105,8 +113,7 @@ impl Hkdf {
 #[cfg(feature = "fips")]
 impl RustlsHkdf for Hkdf {
     fn extract_from_zero_ikm(&self, salt: Option<&[u8]>) -> Box<dyn HkdfExpander> {
-        let zeroes = [0u8; OkmBlock::MAX_LEN];
-        self.extract(salt, &zeroes[..self.hmac.tag_len()])
+        self.extract(salt, zeroes(self.hmac.tag_len()))
     }
 
     fn extract_from_secret(&self, salt: Option<&[u8]>, secret: &[u8]) -> Box<dyn HkdfExpander> {
@@ -167,9 +174,11 @@ impl HkdfExpander for Expander {
 
     fn expand_block(&self, info: &[&[u8]]) -> OkmBlock {
         let mut buf = [0u8; OkmBlock::MAX_LEN];
-        let output = &mut buf[..self.len];
-        // One block is far under the 255-block limit.
-        self.fill(info, output).unwrap();
+        let output = buf
+            .get_mut(..self.len)
+            .expect("a hash output is at most OkmBlock::MAX_LEN");
+        self.fill(info, output)
+            .expect("one block is far under the 255-block limit");
         OkmBlock::new(output)
     }
 

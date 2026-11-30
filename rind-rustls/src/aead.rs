@@ -178,6 +178,10 @@ impl MessageEncrypter for ModuleSealer {
         ))
     }
 
+    #[expect(
+        clippy::arithmetic_side_effects,
+        reason = "rustls passes a record's payload length, at most 2^14 bytes, so the overhead fits"
+    )]
     fn encrypted_payload_len(&self, payload_len: usize) -> usize {
         payload_len + 1 + TAG_LEN
     }
@@ -315,13 +319,14 @@ impl Tls13AeadAlgorithm for TlsAesGcm {
             module::TlsProtocolId::TLS13,
             key.as_ref(),
         )
-        .unwrap();
+        .expect("rustls derives the key at the algorithm's key length");
         Box::new(ModuleSealer(key, iv))
     }
 
     #[cfg(feature = "fips")]
     fn decrypter(&self, key: AeadKey, iv: Iv) -> Box<dyn MessageDecrypter> {
-        let key = module::Key::new(self.module, key.as_ref()).unwrap();
+        let key = module::Key::new(self.module, key.as_ref())
+            .expect("rustls derives the key at the algorithm's key length");
         Box::new(ModuleOpener(key, iv))
     }
 

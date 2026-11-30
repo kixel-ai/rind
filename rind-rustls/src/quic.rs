@@ -136,17 +136,19 @@ impl ModulePacketKey {
         integrity_limit: u64,
     ) -> Self {
         let mut sealer =
-            module::TlsRecordSealingKey::new(algorithm, module::TlsProtocolId::TLS13, key).unwrap();
+            module::TlsRecordSealingKey::new(algorithm, module::TlsProtocolId::TLS13, key)
+                .expect("rustls derives the key at the algorithm's key length");
         let nonce =
             module::Nonce::assume_unique_for_key(Nonce::new(&iv, Self::UNUSED_PACKET_NUMBER).0);
         // The ciphertext of nothing, which is discarded: only its tag is
         // computed, and the nonce is never used for a packet.
         sealer
             .seal_in_place_separate_tag(nonce, &[], &mut [])
-            .unwrap();
+            .expect("the first nonce under a fresh key seals");
         Self {
             sealer: Mutex::new(sealer),
-            opener: module::Key::new(algorithm, key).unwrap(),
+            opener: module::Key::new(algorithm, key)
+                .expect("rustls derives the key at the algorithm's key length"),
             iv,
             confidentiality_limit,
             integrity_limit,
@@ -253,7 +255,13 @@ struct HeaderProtectionKey(Mask);
 /// A header-protection key held by rind, or in the module under `fips`.
 // rind's expanded AES key is the large variant, and one lives per QUIC key
 // phase, so boxing it would cost an allocation for a few hundred bytes.
-#[cfg_attr(feature = "fips", allow(clippy::large_enum_variant))]
+#[cfg_attr(
+    feature = "fips",
+    allow(
+        clippy::large_enum_variant,
+        reason = "one key lives per QUIC key phase, so boxing it costs an allocation each"
+    )
+)]
 enum Mask {
     Rind(aead::quic::HeaderProtectionKey),
     #[cfg(feature = "fips")]

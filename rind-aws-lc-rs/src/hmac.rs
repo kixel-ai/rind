@@ -155,6 +155,10 @@ impl Context {
     }
 
     /// Returns the tag of the message.
+    #[cfg_attr(
+        feature = "fips",
+        allow(unused_mut, reason = "rind's `sign` takes `&mut self`, the module's `self`")
+    )]
     pub fn sign(mut self) -> Tag {
         Tag::new(self.inner.sign().as_ref())
     }
