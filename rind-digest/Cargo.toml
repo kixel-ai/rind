@@ -19,7 +19,7 @@ oid = ["digest/oid"]
 
 [dependencies]
 rind = { version = "0.4.0", path = "../rind", default-features = false }
-digest = { version = "0.10.7", default-features = false, features = ["mac"] }
+digest = { version = "0.10.7", default-features = false, features = ["core-api", "mac"] }
 
 [dev-dependencies]
 sha2 = { version = "0.10", features = ["oid"] }
