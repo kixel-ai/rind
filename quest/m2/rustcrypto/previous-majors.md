@@ -10,15 +10,18 @@ Planned with the maintainer on 2026-11-21 (`/quest-plan`): ✅ publish from a ma
 
 Done: the `rustcrypto-prev` branch exists, cut from `main` at 4c2308310; [kixel-ai/rind#1240](https://github.com/kixel-ai/rind/pull/1240) ports the three adapters onto it, with tests against the old upstream crates and READMEs that map versions to branches and list what rind cannot back. `main`'s READMEs and `MIGRATING.md` link the branch.
 
-What remains is releasing from it. `release.yml` runs only on `main`, the `publish` environment deploys only from `main`, and crates.io trusts only that workflow, so publishing from the branch needs one of the two designs under Waiting. Whichever is chosen, `rustcrypto-prev` gets its own `.release-plz.toml` that releases only these three crates (every other package `release = false`), a ruleset in dotfiles' `bin/repo-settings` (it has none, so the branch has no merge queue or gate yet), and a `just release-check` on its first release PR.
+What remains is releasing from it. Decided 2026-11-29 (maintainer, `/quest-run`): ✅ extend `release.yml`, the `publish` environment, and crates.io's trusted publishers to `rustcrypto-prev` (rejected: hand publishing). `release.yml` runs only on `main` today, the `publish` environment deploys only from `main`, and crates.io trusts only that workflow, so all three change:
+
+- `release.yml` runs on pushes to `rustcrypto-prev` too, with its `main`-only conditions (`github.ref == 'refs/heads/main'`) and the Proofs job's wait for a `prove` run on `main` widened to the branch; the Proofs job must still gate the release on the proofs of the code it publishes, which on this branch is rind 0.4.0's, already released from `main`.
+- `rustcrypto-prev` gets its own `.release-plz.toml` that releases only these three crates (every other package `release = false`), so a release PR there never touches rind or the other adapters.
+- The branch needs a ruleset in dotfiles' `bin/repo-settings` first, since a push there can then publish: its own cross-repo quest, listed in the PR's follow-ups and planned in that repository.
+- Run `just release-check` on the branch's first release PR.
 
 Each crate's first version is published by hand by [publish](/quest/m2/rustcrypto/publish.md), which creates the crate names; 0.10.0, 0.5.0, and 2.0.0 are then new versions of existing crates, which trusted publishing can create.
 
 ## Waiting
 
-- Maintainer: how `rustcrypto-prev` publishes. `release.yml`, the `publish` environment, and the crates.io trusted publishers name `main` today.
-  - Extend them to `rustcrypto-prev` (Recommended) - releases stay automated and attested like `main`'s; the branch's ruleset must then protect it as `main` is, since a push there can publish
-  - Publish by hand from the branch - nothing about who can publish widens; every release of the three crates stays a manual step the maintainer takes
+- Maintainer (action): once `publish` has created the three crates, add `rustcrypto-prev` to each crate's trusted publisher on crates.io (workflow `release.yml`, environment `publish`) and to the `publish` environment's deployment branches, since only the maintainer's account can; done when `release.yml`'s run on the branch publishes without a token.
 
 ## Required
 
