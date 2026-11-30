@@ -3357,3 +3357,205 @@ let X25519_NEON_1370 = x25519_neon_block 0x1370 0x17e0
 let X25519_NEON_18C4 = x25519_neon_block 0x18c4 0x1bb4
   [320,"a",x25519_rin] [320,x25519_fe "a" ^ " pow 2",x25519_rout]
   x25519_consts ["R5";"R6";"R7";"R8"] [416,40];;
+
+(* ------------------------------------------------------------------------- *)
+(* The ladder's iteration, from the blocks.                                  *)
+(* ------------------------------------------------------------------------- *)
+
+let X25519_SWAP_FLAG = prove
+ (`!nn i. ((nn DIV 2 EXP (i + 1)) MOD 2 + nn DIV 2 EXP i) MOD 2 = 1 <=>
+          ~(ODD(nn DIV 2 EXP (i + 1)) <=> ODD(nn DIV 2 EXP i))`,
+  REPEAT GEN_TAC THEN ONCE_REWRITE_TAC[GSYM MOD_ADD_MOD] THEN
+  REWRITE_TAC[MOD_MOD_REFL] THEN REWRITE_TAC[MOD_ADD_MOD] THEN
+  REWRITE_TAC[GSYM ODD_MOD; ODD_ADD] THEN CONV_TAC TAUT);;
+
+let X25519_MOD2_LE = prove
+ (`!x. x MOD 2 <= 1`,
+  REWRITE_TAC[ARITH_RULE `n <= 1 <=> n < 2`; MOD_LT_EQ] THEN ARITH_TAC);;
+
+let X25519_WORD_SUC_SUB = prove
+ (`!i. word_sub (word (i + 1)) (word 1):int32 = word i`,
+  REWRITE_TAC[WORD_ADD] THEN CONV_TAC WORD_RULE);;
+
+(* The flags `subs r5, r2, #1` leaves for the loop's `bge`, taken unless the
+   iteration was bit 0's. *)
+let X25519_LOOP_FLAGS = prove
+ (`!i. i < 255
+       ==> ((ival (word_sub (word i) (word 1):int32) < &0 <=>
+             ~(ival (word i:int32) - &1 = ival (word_sub (word i) (word 1):int32))) <=>
+            0 < i)`,
+  REPEAT STRIP_TAC THEN ASM_CASES_TAC `i = 0` THEN ASM_REWRITE_TAC[LT_REFL] THENL
+   [CONV_TAC(DEPTH_CONV WORD_RED_CONV) THEN CONV_TAC INT_REDUCE_CONV; ALL_TAC] THEN
+  SUBGOAL_THEN `word_sub (word i) (word 1):int32 = word(i - 1)` SUBST1_TAC THENL
+   [MP_TAC(SPEC `i - 1` X25519_WORD_SUC_SUB) THEN
+    ASM_SIMP_TAC[SUB_ADD; ARITH_RULE `~(i = 0) ==> 1 <= i`]; ALL_TAC] THEN
+  ASM_SIMP_TAC[X25519_IVAL_WORD_SMALL_32; ARITH_RULE `i < 255 ==> i < 2 EXP 31`;
+               ARITH_RULE `i < 255 ==> i - 1 < 2 EXP 31`] THEN
+  ASM_SIMP_TAC[GSYM INT_OF_NUM_SUB; ARITH_RULE `~(i = 0) ==> 1 <= i`] THEN
+  REWRITE_TAC[INT_POS; INT_NOT_LT] THEN ASM_ARITH_TAC);;
+
+let X25519_BOUNDED_WEAKEN = prove
+ (`!d0 d1 d2 d3 d4.
+     x25519_neon_bounded (&33554432) (&16777472) d0 d1 d2 d3 d4
+     ==> x25519_neon_bounded (&71303168) (&37748736) d0 d1 d2 d3 d4`,
+  REWRITE_TAC[x25519_neon_bounded] THEN INT_ARITH_TAC);;
+
+(* The slot at playground1 + 0, which holds 121666. *)
+let X25519_121666_BOUNDED = prove
+ (`x25519_neon_bounded (&71303168) (&37748736)
+     (word 121666) (word 0) (word 0) (word 0) (word 0)`,
+  REWRITE_TAC[x25519_neon_bounded] THEN CONV_TAC(DEPTH_CONV WORD_RED_CONV) THEN
+  CONV_TAC INT_REDUCE_CONV);;
+
+let X25519_121666_FE = prove
+ (`(x25519_neon_fe (word 121666) (word 0) (word 0) (word 0) (word 0) == &121666)
+   (mod &p_25519)`,
+  REWRITE_TAC[x25519_neon_fe] THEN CONV_TAC(DEPTH_CONV WORD_RED_CONV) THEN
+  CONV_TAC INT_REDUCE_CONV THEN REWRITE_TAC[INT_CONG_REFL]);;
+
+let X25519_CONG_TRANS_L = prove
+ (`!x y z n:int. (x == y) (mod n) ==> (y == z) (mod n) ==> (x == z) (mod n)`,
+  MESON_TAC[INT_CONG_TRANS]);;
+
+(* Follows a congruence `(t == e) (mod n)` from t through the facts the
+   blocks left, each `(t' == e') (mod n)` for a field element t', down the
+   structure e shares with them. *)
+let rec X25519_CHAIN_TAC g =
+  FIRST [MATCH_ACCEPT_TAC INT_CONG_REFL;
+         MATCH_MP_TAC INT_CONG_ADD THEN CONJ_TAC THEN X25519_CHAIN_TAC;
+         MATCH_MP_TAC INT_CONG_SUB THEN CONJ_TAC THEN X25519_CHAIN_TAC;
+         MATCH_MP_TAC INT_CONG_MUL THEN CONJ_TAC THEN X25519_CHAIN_TAC;
+         MATCH_MP_TAC INT_CONG_POW THEN X25519_CHAIN_TAC;
+         (fun (asl,w as g) ->
+            let l = lhand(rator w) in
+            let th = snd(find (fun (_,th) ->
+              let c = concl th in
+              can (term_match [] `(x:int == y) (mod n)`) c && lhand(rator c) = l) asl) in
+            (MATCH_MP_TAC(MATCH_MP X25519_CONG_TRANS_L th) THEN X25519_CHAIN_TAC) g)] g;;
+
+(* A goal `(t == r) (mod n)` from an assumption `(e == r) (mod n)`, with t
+   followed to e by X25519_CHAIN_TAC. *)
+let X25519_VIA_TAC =
+  W(fun (asl,w) ->
+    let r = rand(rator w) in
+    let th = snd(find (fun (_,th) ->
+      let c = concl th in
+      can (term_match [] `(x:int == y) (mod n)`) c && rand(rator c) = r) asl) in
+    MATCH_MP_TAC INT_CONG_TRANS THEN EXISTS_TAC (lhand(rator(concl th))) THEN
+    CONJ_TAC THENL [X25519_CHAIN_TAC; ACCEPT_TAC th]);;
+
+(* The words of the slot at sp + off in state s, as a string. *)
+let x25519_slot_words off s =
+  String.concat " " (map (fun i -> Printf.sprintf
+    "(read (memory :> bytes64 (word_add stackpointer (word %d))) %s)" (off + 8 * i) s) (0--4));;
+
+(* What holds at the loop's head for bit j: x2, z2, x3, z3 congruent to
+   flipladder's after the bits above j, the swap flag r4 bit j, and r5 the
+   next bit's index; x1 congruent to x; and the scalar, 121666, and the
+   constants in place. *)
+let x25519_ladder_inv j s =
+  let fe off = "x25519_neon_fe " ^ x25519_slot_words off s in
+  let bd (b0,b1) off = "x25519_neon_bounded (&" ^ b0 ^ ") (&" ^ b1 ^ ") " ^ x25519_slot_words off s in
+  String.concat " /\\\n " ([
+   "read SP " ^ s ^ " = stackpointer";
+   "read R1 " ^ s ^ " = word_add stackpointer (word 704)";
+   "read R3 " ^ s ^ " = word_add stackpointer (word 32)";
+   "read R4 " ^ s ^ " = word((nn DIV 2 EXP (" ^ j ^ ")) MOD 2)";
+   "read R5 " ^ s ^ " = word_sub (word (" ^ j ^ ")) (word 1)";
+   "read (memory :> bytes(word_add stackpointer (word 704),32)) " ^ s ^ " = nn";
+   bd x25519_rin 80; "(" ^ fe 80 ^ " == &x) (mod &p_25519)"] @
+   map (fun (off,f) -> bd x25519_rout off ^ " /\\\n (" ^ fe off ^ " == " ^ f ^ " x nn (" ^ j ^ ")) (mod &p_25519)")
+     [128,"ladder_x2"; 176,"ladder_z2"; 224,"ladder_x3"; 272,"ladder_z3"] @
+   map (fun (off,v) -> Printf.sprintf
+     "read (memory :> bytes64 (word_add stackpointer (word %d))) %s = word %s" off s v)
+     ([32,"121666"; 40,"0"; 48,"0"; 56,"0"; 64,"0"] @ x25519_consts));;
+
+let x25519_hyps =
+  "aligned 32 stackpointer /\\
+   nonoverlapping (word pc,0x2094) (stackpointer,736) /\\
+   aarch32_nowrap (word pc) 0x2094 /\\ aarch32_nowrap stackpointer 736";;
+
+let x25519_ladder_frame =
+  "MAYCHANGE [PC; R2; R4; R5; R6; R7] ,, MAYCHANGE [NF; ZF; CF; VF] ,,
+   MAYCHANGE [Q0; Q1; Q2; Q3; Q4; Q5; Q6; Q7; Q8; Q9; Q10; Q11; Q12; Q13; Q14; Q15] ,,
+   MAYCHANGE [memory :> bytes(word_add stackpointer (word 128),280);
+              memory :> bytes(word_add stackpointer (word 488),8);
+              memory :> bytes(word_add stackpointer (word 560),128)] ,,
+   MAYCHANGE [events]";;
+
+(* Names the words of the slots at offs in state k as mk_off_i, so that
+   facts about them outlive the state. *)
+let X25519_NAME_SLOTS_TAC k offs (asl,w) =
+  let s = mk_var("s" ^ string_of_int k,`:aarch32state`) in
+  let tms = List.concat (map (fun off -> map (fun i ->
+      vsubst [s,`s:aarch32state`] (parse_term (Printf.sprintf
+        "read (memory :> bytes64 (word_add stackpointer (word %d))) s" (off + 8 * i))),
+      Printf.sprintf "m%d_%d_%d" k off i) (0--4)) offs) in
+  MAP_EVERY (fun (t,n) ->
+    ABBREV_TAC (mk_eq(mk_var(n,`:int64`),t)) THEN
+    FIRST_X_ASSUM(fun eq -> RULE_ASSUM_TAC(REWRITE_RULE[eq]) THEN ASSUME_TAC eq)) tms (asl,w);;
+
+let x25519_names k off = map (fun i -> mk_var(Printf.sprintf "m%d_%d_%d" k off i,`:int64`)) (0--4);;
+let x25519_fe_of k off = list_mk_comb(`x25519_neon_fe`, x25519_names k off);;
+let x25519_qs = map (fun i -> parse_term (Printf.sprintf "read Q%d s" i)) (0--15);;
+
+(* Takes state k - 1 to state k through a block's theorem th, instantiated
+   by pc, stackpointer, evs, the words of the slots ins, and the Q registers
+   (as many as it takes), with s the state k - 1; discharges the bounds its
+   inputs need from those the state's facts give, then names the slots outs
+   it writes. *)
+let X25519_BLOCK_STEP_TAC th evs ins k outs =
+  let s = mk_var("s" ^ string_of_int (k - 1),`:aarch32state`) in
+  let ilist = map (vsubst [s,`s:aarch32state`])
+    ([`pc:num`; `stackpointer:int32`] @ evs @ List.concat ins @ x25519_qs) in
+  let ilist = fst(chop_list (length(fst(strip_forall(concl th)))) ilist) in
+  MP_TAC(SPECL ilist th) THEN ASM_REWRITE_TAC[X25519_121666_BOUNDED] THEN
+  TRY(ANTS_TAC THENL
+   [REPEAT CONJ_TAC THEN TRY(FIRST_ASSUM ACCEPT_TAC) THEN
+    FIRST_ASSUM(ACCEPT_TAC o MATCH_MP X25519_BOUNDED_WEAKEN);
+    ALL_TAC]) THEN
+  AARCH32_BIGSTEP_TAC X25519_NEON_EXEC ("s" ^ string_of_int k) THEN
+  X25519_NAME_SLOTS_TAC k outs;;
+
+(* One iteration, for bit i: from the invariant for bit i + 1 at the loop's
+   head to that for bit i at its `bge`, with the flags deciding it. *)
+let X25519_NEON_ITERATION =
+  let bw = `((nn DIV 2 EXP (i + 1)) MOD 2 + nn DIV 2 EXP i) MOD 2`
+  and w121666 = [`word 121666:int64`; `word 0:int64`; `word 0:int64`; `word 0:int64`; `word 0:int64`]
+  and nm = x25519_names and fe = x25519_fe_of in
+  let sel x y = mk_cond(mk_eq(bw,`1`), y, x) in
+  prove
+   (parse_term ("!pc stackpointer nn x i. " ^ x25519_hyps ^ " /\\ i < 255
+      ==> ensures aarch32
+           (\\s. aligned_bytes_loaded s (word pc) x25519_neon_mc /\\
+                read PC s = word(pc + 0x320) /\\
+                " ^ x25519_ladder_inv "i + 1" "s" ^ ")
+           (\\s. aligned_bytes_loaded s (word pc) x25519_neon_mc /\\
+                read PC s = word(pc + 0x17ec) /\\
+                " ^ x25519_ladder_inv "i" "s" ^ " /\\
+                ((read NF s <=> read VF s) <=> 0 < i))
+           (" ^ x25519_ladder_frame ^ ")"),
+    REWRITE_TAC[fst X25519_NEON_EXEC] THEN REPEAT STRIP_TAC THEN
+    ENSURES_INIT_TAC "s0" THEN X25519_NAME_SLOTS_TAC 0 [80;128;176;224;272] THEN
+    RULE_ASSUM_TAC(REWRITE_RULE[X25519_WORD_SUC_SUB]) THEN
+    MP_TAC(SPEC `nn DIV 2 EXP (i + 1)` X25519_MOD2_LE) THEN DISCH_TAC THEN
+    MP_TAC(SPEC (lhand bw) X25519_MOD2_LE) THEN DISCH_TAC THEN
+    X25519_BLOCK_STEP_TAC X25519_NEON_0320 [`i:num`; `(nn DIV 2 EXP (i + 1)) MOD 2`; `nn:num`] [] 1 [] THEN
+    X25519_BLOCK_STEP_TAC X25519_NEON_0344 [bw] [nm 0 128; nm 0 176; nm 0 224; nm 0 272] 2 [128;176;224;272] THEN
+    X25519_BLOCK_STEP_TAC X25519_NEON_0458 [] [nm 2 128; nm 2 176] 3 [320;368] THEN
+    X25519_BLOCK_STEP_TAC X25519_NEON_070C [] [nm 2 272; nm 2 128; nm 2 224; nm 2 176] 4 [176;128] THEN
+    X25519_BLOCK_STEP_TAC X25519_NEON_0B7C [] [nm 3 320; nm 3 368; nm 4 176; nm 4 128] 5 [272;176;224] THEN
+    X25519_BLOCK_STEP_TAC X25519_NEON_0C10 [] [w121666; nm 5 272; nm 3 320; nm 3 368] 6 [320;128] THEN
+    X25519_BLOCK_STEP_TAC X25519_NEON_1080 [] [nm 5 176; nm 5 224] 7 [176;224] THEN
+    X25519_BLOCK_STEP_TAC X25519_NEON_1334 [] [nm 3 368; nm 6 320] 8 [320] THEN
+    X25519_BLOCK_STEP_TAC X25519_NEON_1370 [] [nm 0 80; nm 7 176; nm 5 272; nm 8 320] 9 [272;176] THEN
+    AARCH32_STEPS_TAC X25519_NEON_EXEC (10--12) THEN
+    ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN
+    ASM_SIMP_TAC[X25519_LOOP_FLAGS] THEN
+    MP_TAC(SPECL [`x:num`; `nn:num`; `i:num`; bw;
+      fe 0 128; fe 0 176; fe 0 224; fe 0 272; fe 0 80;
+      sel (fe 0 128) (fe 0 224); sel (fe 0 176) (fe 0 272);
+      sel (fe 0 224) (fe 0 128); sel (fe 0 272) (fe 0 176)] X25519_LADDER_STEP) THEN
+    ANTS_TAC THENL [ASM_REWRITE_TAC[X25519_SWAP_FLAG]; ALL_TAC] THEN
+    ASSUME_TAC X25519_121666_FE THEN STRIP_TAC THEN
+    REPEAT CONJ_TAC THEN X25519_VIA_TAC);;
