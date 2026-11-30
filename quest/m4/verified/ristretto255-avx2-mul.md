@@ -12,4 +12,4 @@
 
 ## Required
 
-- [Ed25519 verification on AVX2 without ADX is proven](/quest/m4/verified/ed25519-avx2-verify.md) - the field and point lemmas and intrinsic models this reuses
+- [Ed25519 verification on AVX2 without ADX and on Zen 3 is proven](/quest/m4/verified/ed25519-avx2-verify.md) - the field and point lemmas and intrinsic models this reuses

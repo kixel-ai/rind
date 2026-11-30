@@ -15,4 +15,4 @@ aarch64's `ed25519-verify` earns the ✓ again: rind's Lean proof covers the hal
 
 ## Related
 
-- [Ed25519 verification on AVX2 without ADX is proven](/quest/m4/verified/ed25519-avx2-verify.md) - the other unproven verification path, x86_64's AVX2 port of the same loop
+- [Ed25519 verification on AVX2 without ADX and on Zen 3 is proven](/quest/m4/verified/ed25519-avx2-verify.md) - the other unproven verification path, x86_64's AVX2 port of the same loop
