@@ -1203,6 +1203,11 @@ HMAC model opaque below it; `Rind/X86_64/HkdfExpand.lean` models
 The theorems over an HMAC algorithm assume `RunsHmac`: `Sha1Blocks` for SHA-1,
 `Sha256Blocks` for SHA-256, and `RunsSha512` for SHA-384 and SHA-512, so `Rind/<Arch>/Axioms.lean`
 checks their axioms.
+`benchmarks/verified.toml` gives HMAC-SHA384, HMAC-SHA512, HKDF-SHA384, and
+HKDF-SHA512 the ✓ on exactly the CPUs and operating systems where it gives
+SHA-512 its own, which are where `RunsSha512` holds, as defined with SHA-512's
+theorems below. Their theorems rest on the axioms of SHA-512's routines alone,
+as `Rind/<Arch>/Axioms.lean`'s `#print axioms` shows.
 `hmac::verify` and `Secret::verify` compare through `low::generic::ct_equal`,
 which `Rind/X86_64/CtEqual.lean` proves returns whether its inputs are equal,
 from axioms restating the HOL Light proofs of the `asm!` compares below it.
