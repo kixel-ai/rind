@@ -41,8 +41,8 @@ find rind/src/low/*/aws_lc rind/src/low/*/boringssl rind/src/low/*/openssl rind/
 grep -rlxZ '// generated source. do not edit.' rind/src | xargs -0 rm --
 
 admin/import-aws-lc "$upstream/aws-lc"
-# rind's structured copy of aws-lc's x86_64 AVX2 ChaCha20-Poly1305 seal and its
-# Lean program, from the text the importer just wrote.
+# rind's structured copies of aws-lc's x86_64 AVX2 ChaCha20-Poly1305 seal and
+# open and their Lean programs, from the text the importer just wrote.
 admin/chacha20poly1305-x86/generate
 admin/import-boringssl "$upstream/boringssl"
 admin/import-openssl "$upstream/openssl"

@@ -27,7 +27,9 @@
 //! compute RFC 8439's seal and open. No proof covers aws-lc's SSE4.1 seal
 //! and open yet. The correctness of all four rests on aws-lc's use and
 //! testing in BoringSSL and aws-lc, and the copies' on keeping aws-lc's
-//! instructions. The AAD hash
+//! instructions but for the deliberate changes ALGORITHMS.md lists, which
+//! `paths_match` checks against separate ChaCha20 and Poly1305 passes at
+//! every length to 1472 bytes. The AAD hash
 //! aws-lc's routines call is rind's restructured copy of aws-lc's, which
 //! `proofs/Rind/X86_64/PolyHashAdProof.lean` proves on that model hashes the
 //! AAD as RFC 8439 does, in constant time. rind tests every path against

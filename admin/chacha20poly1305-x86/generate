@@ -62,11 +62,13 @@ class Routine:
         """aws-lc's routine in `path`: the blocks from `first` to `last` and
         the `shared` ones it jumps to. The tree restates their jumps and
         compares, so generation fails unless their text, labels and jumps
-        included, and their alignment, still hashes to the `digest` the tree was written for."""
+        included, and their alignment, still hashes to the `digest` the tree
+        was written for. The text includes aws-lc's `entry`, which
+        `PROLOGUE` restates."""
         blocks = parse(path)
         s.blocks = {b.name: b for b in blocks}
         names = [b.name for b in blocks]
-        s.text = names[names.index(first):names.index(last) + 1] + list(shared)
+        s.text = ['entry'] + names[names.index(first):names.index(last) + 1] + list(shared)
         text = ''.join(f'{n} {s.blocks[n].term}\n' + ''.join(a + '\n' for a in s.blocks[n].aligns)
                        + ''.join(t + '\n' for _, t in s.blocks[n].lines) for n in s.text)
         got = hashlib.sha256(text.encode()).hexdigest()
@@ -77,7 +79,7 @@ class Routine:
         """Fails unless the tree took every block of the routine that holds
         an instruction but those it `restates`."""
         left = {n for n in s.text if s.blocks[n].lines} - s.used
-        assert left == set(restates), sorted(left ^ set(restates))
+        assert left == {'entry', *restates}, sorted(left ^ {'entry', *restates})
 
     def blk(s, name, drop=(), sub=None, tail=()):
         """The instructions of aws-lc's block `name`, but its `rep ret`, those
@@ -234,6 +236,9 @@ def lean_name(note):
     label, _, k = note.partition('+')
     label = re.sub(r'^chacha20_poly1305_(seal|open)_(avx2|sse)$', 'begin', label)
     label = re.sub(r'^(seal|open)_(avx2|sse)_', '', label)
+    # aws-lc's `open_avx2_384_tail_hash` is the 384-byte tail's hash loop,
+    # as `open_avx2_tail_256_hash` is the 256-byte tail's.
+    label = re.sub(r'^(\d+)_tail_', r'tail_\1_', label)
     if label[0].isdigit():
         label = 'up_to_' + label
     return ident(label) + ('AfterAd' if after else '') + (f'_{k}' if k else '')
@@ -344,7 +349,7 @@ def seal_avx2():
                 ['seal_sse_tail_16', 'seal_sse_tail_16+1', 'seal_sse_tail_16_compose',
                  'seal_sse_tail_16_compose+1', 'seal_sse_tail_16_extract', 'process_partial_block',
                  'do_length_block'],
-                '37fddb6b3008caa3cd0c0c3ebf856c5833c598dad55b9d35eeb4d300d5f51b2a')
+                '21ca04bd99172f239da5e99ace087676750f7b11add63afd9bd3bf0517543768')
     t = lambda n: f'seal_avx2_tail_{n}'
     rnd = lambda n, k: f'seal_avx2_tail_{n}_rounds_and_{k}xhash'
     tails = {n: Seq(x3x2(r, t(n), rnd(n, 3), rnd(n, 2), t(n)), r.blk(rnd(n, 2) + '+2'))
@@ -447,7 +452,7 @@ def open_avx2():
                 ['open_sse_tail_16', 'open_sse_tail_16+1', 'open_sse_tail_16_compose',
                  'open_sse_tail_16_compose+1', 'open_sse_tail_16_extract', 'open_sse_tail_16_extract+1',
                  'open_sse_finalize'],
-                '56e0c95b6b280810be65c656b1e9f28224a6cf54eab9f2b028897b0782d2304f')
+                '848eb8ebb7bb2e40fb7fb85a318608cb1267f7e33ae908a04f17c07ff55f61e8')
     t = lambda n: f'open_avx2_{n}'
     below = ('cmpq\t%rcx,%r8', 'ae')
     tail128 = Seq(

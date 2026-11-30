@@ -4810,12 +4810,12 @@ def tail384RoundsAndX1hash_2 : List Instr :=
    .vg (.alu .sub .rsi (.reg .rcx))]
 
 /-- aws-lc's `open_avx2_384_tail_hash`. -/
-def upTo384TailHash : List Instr :=
+def tail384Hash : List Instr :=
   [.vg (.alu .add .rcx (.imm 16)),
    .vg (.alu .cmp .rcx (.reg .rbx))]
 
 /-- aws-lc's `open_avx2_384_tail_hash+1`. -/
-def upTo384TailHash_1 : List Instr :=
+def tail384Hash_1 : List Instr :=
   [.vg (.alu .add .r10 (.mem (m .r8 0))),
    .vg (.alu .adc .r11 (.mem (m .r8 8))),
    .vg (.alu .adc .r12 (.imm 1)),
@@ -4852,7 +4852,7 @@ def upTo384TailHash_1 : List Instr :=
    .lea .r8 (m .r8 16)]
 
 /-- aws-lc's `open_avx2_384_tail_done`. -/
-def upTo384TailDone : List Instr :=
+def tail384Done : List Instr :=
   [.vbinSym .vpaddd .l256 .xmm2 .xmm2 (k 0),
    .vg (.vbinLoad .vpaddd .l256 .xmm6 .xmm6 (m .rbp 64)),
    .vg (.vbinLoad .vpaddd .l256 .xmm10 .xmm10 (m .rbp 96)),
@@ -5550,15 +5550,15 @@ def openAvx2 : Prog isa :=
                           (.vg .ne),
                         .block tail384RoundsAndX1hash_2,
                         seqs
-                          [.block upTo384TailHash,
+                          [.block tail384Hash,
                           .ite (.g)
                             (.block [])
                             (.loop
                                (seqs
-                                  [.block upTo384TailHash_1,
-                                  .block upTo384TailHash])
+                                  [.block tail384Hash_1,
+                                  .block tail384Hash])
                                (.le))],
-                        .block upTo384TailDone])
+                        .block tail384Done])
                      (seqs
                         [.block mainLoopDone_3,
                         .ite (.a)
