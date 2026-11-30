@@ -49,8 +49,9 @@ of `bn_mul4x_mont` and `bn_mulx4x_mont` for the 4x products and of its
 of its constant-time compares in `Rind.X86_64.CtEqual` for HMAC's and PBKDF2's
 `verify`, AES-GCM's tag check, ChaCha20-Poly1305's one-pass tag check,
 RSASSA-PSS's hash compare, and key wrap's `unwrap` and
-`unwrap_padded` checks; rind's HOL Light proofs of aws-lc's AES-NI AES-CTR
-and AES-CBC routines in `Rind.X86_64.AesModesLow`; for RSA's public operation on AVX-512 IFMA, which
+`unwrap_padded` checks, and its HOL Light proofs of aws-lc's AES-NI routines
+in `Rind.X86_64.AesModesLow` for AES-CTR and AES-CBC; for RSA's public
+operation on AVX-512 IFMA, which
 verification and the private operation's fault check run,
 pyca/verified-garbage's Lean proof of its routine, which
 `Rind.X86_64.VgRsa` restates; pyca/verified-garbage's for ChaCha20's
