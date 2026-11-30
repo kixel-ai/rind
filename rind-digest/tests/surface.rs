@@ -3,7 +3,7 @@
 //! from a block-sized key.
 
 use digest::{Key, KeyInit, Mac};
-use rind_digest::hmac::{Hmac, HmacReset};
+use rind_digest::hmac::Hmac;
 use rind_digest::sha2::{Sha256, Sha384, Sha512, Sha512_256};
 use rind_digest::sha3::{Sha3_256, Sha3_384, Sha3_512};
 
@@ -17,10 +17,8 @@ fn debug_prints_no_state() {
     assert_eq!(format!("{:?}", Sha3_384::default()), "Sha3_384 { .. }");
     assert_eq!(format!("{:?}", Sha3_512::default()), "Sha3_512 { .. }");
     let key = [7u8; 20];
-    let hmac = Hmac::<Sha256>::new_from_slice(&key).unwrap();
+    let hmac = <Hmac<Sha256> as KeyInit>::new_from_slice(&key).unwrap();
     assert_eq!(format!("{hmac:?}"), "Hmac { ... }");
-    let hmac = HmacReset::<Sha384>::new_from_slice(&key).unwrap();
-    assert_eq!(format!("{hmac:?}"), "HmacReset { ... }");
 }
 
 #[test]
@@ -37,7 +35,4 @@ fn a_block_sized_key_is_the_same_key_as_its_slice() {
     check::<Hmac<Sha256>>();
     check::<Hmac<Sha384>>();
     check::<Hmac<Sha512>>();
-    check::<HmacReset<Sha256>>();
-    check::<HmacReset<Sha384>>();
-    check::<HmacReset<Sha512>>();
 }

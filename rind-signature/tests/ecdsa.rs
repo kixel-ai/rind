@@ -3,7 +3,7 @@
 //! same key from a compressed point, and the malformed scalars, points, and
 //! signatures both refuse.
 
-use signature::{MultipartSigner, MultipartVerifier, Signer, Verifier};
+use signature::{Signer, Verifier};
 
 struct Xorshift(u64);
 
@@ -66,30 +66,28 @@ macro_rules! curve_tests {
                     let theirs = rc::SigningKey::from_slice(&secret).unwrap();
                     assert_eq!(
                         ours.verifying_key().to_sec1_bytes().as_ref(),
-                        theirs.verifying_key().to_sec1_point(false).as_bytes()
+                        rc::VerifyingKey::from(&theirs)
+                            .to_encoded_point(false)
+                            .as_bytes()
                     );
                     for &len in LENGTHS {
                         let msg = rng.vec(len);
                         // rind's signature, in both encodings, verifies under RustCrypto's key.
                         let fixed: rind::Signature = ours.try_sign(&msg).unwrap();
                         let der: rind::DerSignature = ours.try_sign(&msg).unwrap();
-                        theirs.verifying_key().verify(&msg, &fixed).unwrap();
-                        theirs.verifying_key().verify(&msg, &der).unwrap();
+                        rc::VerifyingKey::from(&theirs)
+                            .verify(&msg, &fixed)
+                            .unwrap();
+                        rc::VerifyingKey::from(&theirs)
+                            .verify(&msg, &rc::Signature::from_der(der.as_bytes()).unwrap())
+                            .unwrap();
                         ours.verifying_key().verify(&msg, &fixed).unwrap();
                         ours.verifying_key().verify(&msg, &der).unwrap();
                         // RustCrypto's, under rind's.
                         let theirs_fixed: rc::Signature = theirs.sign(&msg);
-                        let theirs_der: rc::DerSignature = theirs.sign(&msg);
+                        let theirs_der: rc::DerSignature = theirs_fixed.to_der();
                         ours.verifying_key().verify(&msg, &theirs_fixed).unwrap();
                         ours.verifying_key().verify(&msg, &theirs_der).unwrap();
-                        // A multipart message is the whole message.
-                        let cut = len / 3;
-                        let parts: [&[u8]; 3] = [&msg[..cut], &[], &msg[cut..]];
-                        let multi: rind::Signature = ours.try_multipart_sign(&parts).unwrap();
-                        ours.verifying_key()
-                            .multipart_verify(&parts, &multi)
-                            .unwrap();
-                        theirs.verifying_key().verify(&msg, &multi).unwrap();
                     }
                 }
             }
@@ -116,7 +114,7 @@ macro_rules! curve_tests {
                                 "byte {byte} bit {bit}"
                             );
                             assert!(
-                                theirs.verifying_key().verify(&msg, &bad).is_err(),
+                                rc::VerifyingKey::from(&theirs).verify(&msg, &bad).is_err(),
                                 "byte {byte} bit {bit}"
                             );
                         }
@@ -126,10 +124,9 @@ macro_rules! curve_tests {
                 let mut other = msg.clone();
                 other[0] ^= 1;
                 assert!(ours.verifying_key().verify(&other, &sig).is_err());
-                assert!(theirs.verifying_key().verify(&other, &sig).is_err());
                 assert!(
-                    ours.verifying_key()
-                        .multipart_verify(&[&other], &sig)
+                    rc::VerifyingKey::from(&theirs)
+                        .verify(&other, &sig)
                         .is_err()
                 );
                 let stranger = rind::SigningKey::from_slice(&scalar(&mut rng)).unwrap();
@@ -146,7 +143,9 @@ macro_rules! curve_tests {
                             "der byte {at}"
                         );
                         assert!(
-                            theirs.verifying_key().verify(&msg, &bad).is_err(),
+                            rc::Signature::from_der(bad.as_bytes()).is_ok_and(|bad| {
+                                rc::VerifyingKey::from(&theirs).verify(&msg, &bad).is_ok()
+                            }) == false,
                             "der byte {at}"
                         );
                     }
@@ -160,7 +159,10 @@ macro_rules! curve_tests {
             fn malformed_scalars_are_refused_by_both() {
                 use ::$theirs::elliptic_curve::Curve;
                 // The order's `Uint` is padded to whole limbs (72 bytes for P-521).
-                let wide = <::$theirs::$curve as Curve>::ORDER.to_be_bytes();
+                let wide = {
+                    use ::$theirs::elliptic_curve::bigint::ArrayEncoding;
+                    <::$theirs::$curve as Curve>::ORDER.to_be_byte_array()
+                };
                 let (pad, order) = wide.as_slice().split_at(wide.len() - SCALAR_LEN);
                 assert!(pad.iter().all(|b| *b == 0));
                 let order = order.to_vec();
@@ -179,7 +181,9 @@ macro_rules! curve_tests {
                 let theirs = rc::SigningKey::from_slice(&largest).unwrap();
                 assert_eq!(
                     ours.verifying_key().to_sec1_bytes().as_ref(),
-                    theirs.verifying_key().to_sec1_point(false).as_bytes()
+                    rc::VerifyingKey::from(&theirs)
+                        .to_encoded_point(false)
+                        .as_bytes()
                 );
                 // A scalar longer than the field, or empty.
                 for len in [0usize, SCALAR_LEN + 1, 2 * SCALAR_LEN] {
@@ -202,7 +206,9 @@ macro_rules! curve_tests {
                     );
                     assert_eq!(
                         ours.verifying_key().to_sec1_bytes().as_ref(),
-                        theirs.verifying_key().to_sec1_point(false).as_bytes(),
+                        rc::VerifyingKey::from(&theirs)
+                            .to_encoded_point(false)
+                            .as_bytes(),
                         "{len}"
                     );
                 }
@@ -249,9 +255,9 @@ macro_rules! curve_tests {
                 for _ in 0..8 {
                     let secret = scalar(&mut rng);
                     let theirs = rc::SigningKey::from_slice(&secret).unwrap();
-                    let compressed = theirs.verifying_key().to_sec1_point(true);
+                    let compressed = rc::VerifyingKey::from(&theirs).to_encoded_point(true);
                     let compressed = compressed.as_bytes();
-                    let uncompressed = theirs.verifying_key().to_sec1_point(false);
+                    let uncompressed = rc::VerifyingKey::from(&theirs).to_encoded_point(false);
                     assert_eq!(compressed.len(), 1 + SCALAR_LEN);
                     let ours = rind::VerifyingKey::from_sec1_bytes(compressed).unwrap();
                     assert_eq!(ours.to_sec1_bytes().as_ref(), uncompressed.as_bytes());
@@ -261,7 +267,7 @@ macro_rules! curve_tests {
                     );
                     let msg = rng.vec(100);
                     let fixed: rc::Signature = theirs.sign(&msg);
-                    let der: rc::DerSignature = theirs.sign(&msg);
+                    let der: rc::DerSignature = fixed.to_der();
                     ours.verify(&msg, &fixed).unwrap();
                     ours.verify(&msg, &der).unwrap();
 

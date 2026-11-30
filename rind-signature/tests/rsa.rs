@@ -4,7 +4,7 @@
 //! refused by both.
 
 use rsa::pkcs8::DecodePrivateKey;
-use signature::{MultipartSigner, MultipartVerifier, SignatureEncoding, Signer, Verifier};
+use signature::{SignatureEncoding, Signer, Verifier};
 
 const KEY: &[u8] = include_bytes!("data/rsa2048.pkcs8.der");
 
@@ -23,8 +23,8 @@ impl Xorshift {
     }
 }
 
-fn private_key() -> rsa::PrivateKey {
-    rsa::PrivateKey::from_pkcs8_der(KEY).expect("the test key parses")
+fn private_key() -> rsa::RsaPrivateKey {
+    rsa::RsaPrivateKey::from_pkcs8_der(KEY).expect("the test key parses")
 }
 
 const LENGTHS: &[usize] = &[0, 1, 31, 32, 33, 64, 100, 1000, 10_007];
@@ -39,7 +39,7 @@ macro_rules! pkcs1v15_tests {
             let ours = rind::SigningKey::<rind_digest::sha2::$ours>::try_new(key.clone()).unwrap();
             let theirs = rsa::pkcs1v15::SigningKey::<$theirs>::new(key.clone());
             let our_verifier = ours.verifying_key();
-            let their_verifier = rsa::pkcs1v15::VerifyingKey::<$theirs>::new(rsa::PublicKey::from(&key));
+            let their_verifier = rsa::pkcs1v15::VerifyingKey::<$theirs>::new(rsa::RsaPublicKey::from(&key));
             for &len in LENGTHS {
                 let msg = rng.vec(len);
                 let ours_sig = ours.try_sign(&msg).unwrap();
@@ -48,12 +48,6 @@ macro_rules! pkcs1v15_tests {
                 assert_eq!(ours_sig.to_bytes(), theirs_sig.to_bytes(), "{len} bytes");
                 our_verifier.verify(&msg, &theirs_sig).unwrap();
                 their_verifier.verify(&msg, &ours_sig).unwrap();
-                // A multipart message is the whole message.
-                let cut = len / 2;
-                let parts: [&[u8]; 3] = [&msg[..cut], &[], &msg[cut..]];
-                let multi = ours.try_multipart_sign(&parts).unwrap();
-                assert_eq!(multi.to_bytes(), ours_sig.to_bytes());
-                our_verifier.multipart_verify(&parts, &multi).unwrap();
             }
             // Altered signatures and messages, refused by both.
             let msg = rng.vec(100);
@@ -70,16 +64,18 @@ macro_rules! pkcs1v15_tests {
             other[0] ^= 1;
             assert!(our_verifier.verify(&other, &sig).is_err());
             assert!(their_verifier.verify(&other, &sig).is_err());
-            assert!(our_verifier.multipart_verify(&[&other], &sig).is_err());
             // A signature of the wrong length.
             for len in [0usize, 1, 255, 257, 512] {
                 if let Ok(short) = rsa::pkcs1v15::Signature::try_from(vec![1u8; len].as_slice()) {
                     assert!(our_verifier.verify(&msg, &short).is_err(), "{len}");
-                    assert!(their_verifier.verify(&msg, &short).is_err(), "{len}");
+                    // `rsa` 0.9 panics on the empty signature; rind refuses it.
+                    if len > 0 {
+                        assert!(their_verifier.verify(&msg, &short).is_err(), "{len}");
+                    }
                 }
             }
             // Another hash is another signature.
-            let wrong_hash = rind::VerifyingKey::<rind_digest::sha2::Sha512>::try_new(rsa::PublicKey::from(&key)).unwrap();
+            let wrong_hash = rind::VerifyingKey::<rind_digest::sha2::Sha512>::try_new(rsa::RsaPublicKey::from(&key)).unwrap();
             if stringify!($ours) != "Sha512" {
                 assert!(wrong_hash.verify(&msg, &sig).is_err());
             }
@@ -101,7 +97,7 @@ macro_rules! pss_tests {
             let mut rng = Xorshift(0xd1b5_4a32_d192_ed03);
             let key = private_key();
             let theirs = rsa::pss::SigningKey::<$theirs>::new(key.clone());
-            let public = rsa::PublicKey::from(&key);
+            let public = rsa::RsaPublicKey::from(&key);
             let ours = rind::VerifyingKey::<rind_digest::sha2::$ours>::try_new(public.clone()).unwrap();
             let any_salt = rind::VerifyingKey::<rind_digest::sha2::$ours>::try_new_with_auto_salt_len(public).unwrap();
             let signer = rind::SigningKey::<rind_digest::sha2::$ours>::try_new(key.clone()).unwrap();
@@ -112,12 +108,8 @@ macro_rules! pss_tests {
                 any_salt.verify(&msg, &sig).unwrap();
                 // rind's PSS signature verifies under `rsa`'s key, which it did not make.
                 let ours_sig = signer.try_sign(&msg).unwrap();
-                rsa::pss::VerifyingKey::<$theirs>::new(rsa::PublicKey::from(&key)).verify(&msg, &ours_sig).unwrap();
+                rsa::pss::VerifyingKey::<$theirs>::new(rsa::RsaPublicKey::from(&key)).verify(&msg, &ours_sig).unwrap();
                 signer.verifying_key().verify(&msg, &ours_sig).unwrap();
-                let parts_sig = signer.try_multipart_sign(&[&msg[..len / 2], &msg[len / 2..]]).unwrap();
-                signer.verifying_key().verify(&msg, &parts_sig).unwrap();
-                let parts: [&[u8]; 2] = [&msg[..len / 2], &msg[len / 2..]];
-                ours.multipart_verify(&parts, &sig).unwrap();
                 // Altered, refused.
                 let mut other = msg.clone();
                 other.push(0);
@@ -155,7 +147,7 @@ fn pss_explicit_salt_lengths() {
     type Ours = rind_digest::sha2::Sha384;
     type Theirs = sha2::Sha384;
     let key = private_key();
-    let public = rsa::PublicKey::from(&key);
+    let public = rsa::RsaPublicKey::from(&key);
     let msg = b"explicit salt";
     for salt_len in [0usize, 20, 100] {
         let signer =
@@ -217,17 +209,15 @@ fn a_generic_function_runs_on_rind() {
 #[test]
 fn a_public_key_rind_refuses_is_an_error() {
     use rind_signature::rsa::{pkcs1v15, pss};
-    use rsa::BoxedUint;
+    use rsa::BigUint;
 
     // 2^(bits - 1) + 1 is odd and `bits` long; rsa takes it once its size
     // limit is raised. rind's parser takes 1024 and 2047 bits, for legacy
     // algorithms, but verifies nothing under them.
     for bits in [1024u32, 2047, 9000] {
-        let precision = bits.next_multiple_of(64);
-        let modulus = (BoxedUint::one_with_precision(precision) << (bits - 1))
-            | BoxedUint::one_with_precision(precision);
-        let exponent = BoxedUint::from(65537u64);
-        let key = rsa::PublicKey::new_with_size_limits(modulus, exponent, 1024..=16384).unwrap();
+        let modulus = (BigUint::from(1u8) << (bits as usize - 1)) | BigUint::from(1u8);
+        let exponent = BigUint::from(65537u32);
+        let key = rsa::RsaPublicKey::new_with_max_size(modulus, exponent, 16384).unwrap();
 
         type Hash = rind_digest::sha2::Sha256;
         assert!(
@@ -304,7 +294,7 @@ fn a_key_without_precomputed_values_is_refused() {
 fn a_signing_key_under_2048_bits_is_refused() {
     use rind_signature::rsa::{pkcs1v15, pss};
     type Hash = rind_digest::sha2::Sha256;
-    let key = rsa::PrivateKey::from_pkcs8_der(include_bytes!("data/rsa2047.pkcs8.der")).unwrap();
+    let key = rsa::RsaPrivateKey::from_pkcs8_der(include_bytes!("data/rsa2047.pkcs8.der")).unwrap();
     assert!(pkcs1v15::SigningKey::<Hash>::try_new(key.clone()).is_err());
     assert!(pkcs1v15::SigningKey::<Hash>::try_from(key.clone()).is_err());
     assert!(pss::SigningKey::<Hash>::try_new(key.clone()).is_err());

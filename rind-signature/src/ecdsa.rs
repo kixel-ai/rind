@@ -1,4 +1,4 @@
-//! ECDSA on P-256, P-384, and P-521 as `signature`'s `Signer` and `Verifier`,
+//! ECDSA on P-256, P-384, and P-521 as `signature` 2's `Signer` and `Verifier`,
 //! under the module paths RustCrypto's curve crates use (`p256::ecdsa` and so
 //! on) and with their `Signature` and `DerSignature` types.
 //!
@@ -17,9 +17,7 @@ macro_rules! curve {
                 use core::fmt;
 
                 pub use ::signature::{self, Error};
-                use ::signature::{
-                    KeypairRef, MultipartSigner, MultipartVerifier, Signer, Verifier,
-                };
+                use ::signature::{KeypairRef, Signer, Verifier};
 
                 /// A fixed-size signature, `r || s`.
                 pub type Signature = ::ecdsa::Signature<$curve>;
@@ -98,30 +96,10 @@ macro_rules! curve {
                     }
                 }
 
-                impl MultipartVerifier<Signature> for VerifyingKey {
-                    fn multipart_verify(
-                        &self,
-                        msg: &[&[u8]],
-                        signature: &Signature,
-                    ) -> Result<(), Error> {
-                        self.verify(&msg.concat(), signature)
-                    }
-                }
-
                 impl Verifier<DerSignature> for VerifyingKey {
                     fn verify(&self, msg: &[u8], signature: &DerSignature) -> Result<(), Error> {
                         let fixed = Signature::from_der(signature.as_bytes())?;
                         self.verify(msg, &fixed)
-                    }
-                }
-
-                impl MultipartVerifier<DerSignature> for VerifyingKey {
-                    fn multipart_verify(
-                        &self,
-                        msg: &[&[u8]],
-                        signature: &DerSignature,
-                    ) -> Result<(), Error> {
-                        self.verify(&msg.concat(), signature)
                     }
                 }
 
@@ -176,7 +154,7 @@ macro_rules! curve {
 
                     /// The big-endian scalar, the bytes [`Self::from_bytes`] takes.
                     pub fn to_bytes(&self) -> $field {
-                        <$field>::try_from(self.pair.to_scalar().as_ref())
+                        <$field>::from_exact_iter(self.pair.to_scalar().as_ref().iter().copied())
                             .expect("rind's scalar is the field's length")
                     }
 
@@ -241,22 +219,10 @@ macro_rules! curve {
                     }
                 }
 
-                impl MultipartSigner<Signature> for SigningKey {
-                    fn try_multipart_sign(&self, msg: &[&[u8]]) -> Result<Signature, Error> {
-                        self.try_sign(&msg.concat())
-                    }
-                }
-
                 impl Signer<DerSignature> for SigningKey {
                     fn try_sign(&self, msg: &[u8]) -> Result<DerSignature, Error> {
                         let fixed: Signature = self.try_sign(msg)?;
                         Ok(fixed.to_der())
-                    }
-                }
-
-                impl MultipartSigner<DerSignature> for SigningKey {
-                    fn try_multipart_sign(&self, msg: &[&[u8]]) -> Result<DerSignature, Error> {
-                        Signer::<DerSignature>::try_sign(self, &msg.concat())
                     }
                 }
             }

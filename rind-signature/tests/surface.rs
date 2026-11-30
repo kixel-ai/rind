@@ -1,8 +1,8 @@
 //! The impls upstream offers that the differential tests do not reach: the
 //! key conversions, comparisons, and `Debug`, which prints no private key,
-//! and multipart DER signatures.
+//! and DER signatures.
 
-use signature::{MultipartSigner, MultipartVerifier, Signer, Verifier};
+use signature::{Signer, Verifier};
 
 macro_rules! ecdsa {
     ($test:ident, $module:ident, $len:expr) => {
@@ -24,15 +24,9 @@ macro_rules! ecdsa {
             assert!(debug.starts_with("SigningKey { verifying_key: VerifyingKey("));
             assert!(debug.ends_with(".. }"));
 
-            let parts: [&[u8]; 2] = [b"multi", b"part"];
-            let der: DerSignature = key.try_multipart_sign(&parts).unwrap();
-            public.multipart_verify(&parts, &der).unwrap();
-            public.verify(b"multipart", &der).unwrap();
-            assert!(
-                public
-                    .multipart_verify(&[b"multi", b"parts"], &der)
-                    .is_err()
-            );
+            let der: DerSignature = key.try_sign(b"message").unwrap();
+            public.verify(b"message", &der).unwrap();
+            assert!(public.verify(b"messages", &der).is_err());
         }
     };
 }
@@ -43,15 +37,13 @@ ecdsa!(ecdsa_p521, p521, 66);
 
 #[test]
 fn ed25519() {
-    use crypto_common::getrandom::SysRng;
-    use crypto_common::{Generate, TryKeyInit};
+    use rand_core::OsRng;
     use rind_signature::ed25519::{SigningKey, VerifyingKey};
 
     let seed = [0x44u8; 32];
     let key = SigningKey::from(seed);
     assert!(SigningKey::from(&seed) == key);
-    assert!(<SigningKey as TryKeyInit>::new(&seed.into()).unwrap() == key);
-    let generated = SigningKey::try_generate_from_rng(&mut SysRng).unwrap();
+    let generated = SigningKey::generate(&mut OsRng);
     assert!(generated != key);
 
     let public = key.verifying_key();
@@ -66,32 +58,6 @@ fn ed25519() {
     let debug = format!("{key:?}");
     assert!(debug.starts_with("SigningKey { verifying_key: VerifyingKey("));
     assert!(debug.ends_with(".. }"));
-
-    let parts: [&[u8]; 2] = [b"multi", b"part"];
-    let signature = key.try_multipart_sign(&parts).unwrap();
-    key.multipart_verify(&parts, &signature).unwrap();
-    assert!(
-        key.multipart_verify(&[b"multi", b"parts"], &signature)
-            .is_err()
-    );
-}
-
-#[test]
-fn ml_dsa() {
-    use rind_signature::ml_dsa::{MlDsa44, Seed, Signature, SigningKey, VerifyingKey};
-
-    let key = SigningKey::<MlDsa44>::from_seed(&Seed::from([0x66; 32]));
-    let public = key.verifying_key();
-    let decoded = VerifyingKey::<MlDsa44>::decode(&public.encode());
-    assert!(decoded == public);
-    let other = SigningKey::<MlDsa44>::from_seed(&Seed::from([0x67; 32]));
-    assert!(other.verifying_key() != public);
-    assert_eq!(format!("{public:?}"), "VerifyingKey { .. }");
-    assert_eq!(format!("{key:?}"), "SigningKey { .. }");
-
-    let signature: Signature<MlDsa44> = key.sign(b"self");
-    key.verify(b"self", &signature).unwrap();
-    assert!(key.verify(b"selves", &signature).is_err());
 }
 
 #[test]
@@ -100,7 +66,7 @@ fn rsa() {
     use rsa::pkcs8::DecodePrivateKey;
     type Hash = rind_digest::sha2::Sha256;
 
-    let key = rsa::PrivateKey::from_pkcs8_der(include_bytes!("data/rsa2048.pkcs8.der")).unwrap();
+    let key = rsa::RsaPrivateKey::from_pkcs8_der(include_bytes!("data/rsa2048.pkcs8.der")).unwrap();
     let signer = pkcs1v15::SigningKey::<Hash>::try_new(key.clone()).unwrap();
     let verifier = signer.verifying_key().clone();
     verifier.verify(b"clone", &signer.sign(b"clone")).unwrap();

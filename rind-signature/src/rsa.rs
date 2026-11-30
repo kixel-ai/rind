@@ -1,10 +1,10 @@
-//! RSA as `signature`'s `Signer` and `Verifier`, under `rsa`'s module paths
+//! RSA as `signature` 2's `Signer` and `Verifier`, under `rsa`'s module paths
 //! (`rsa::pkcs1v15`, `rsa::pss`) with its key and signature types.
 //!
 //! Both schemes sign and verify through `Signer` and `Verifier`. PSS signing is
-//! `Signer` and `MultipartSigner`, which draw on the system's random number
-//! generator in `rsa` as in rind, and not `RandomizedSigner`, whose caller-chosen
-//! generator rind cannot use. rind refuses a modulus under 2048 bits, which `rsa`
+//! `Signer`, which draws on the system's random number generator in `rsa` as in
+//! rind, and not `RandomizedSigner`, whose caller-chosen generator rind cannot
+//! use. rind refuses a modulus under 2048 bits, which `rsa`
 //! accepts.
 
 use alloc::sync::Arc;
@@ -12,9 +12,10 @@ use core::marker::PhantomData;
 
 use ::rsa::pkcs1::EncodeRsaPublicKey;
 use ::rsa::traits::{PrivateKeyParts, PublicKeyParts};
-use ::signature::{Error, Keypair, MultipartSigner, MultipartVerifier, Signer, Verifier};
+use ::signature::{Error, Keypair, Signer, Verifier};
+use alloc::vec::Vec;
 use rind_digest::sha2::{Sha256, Sha384, Sha512};
-use zeroize::Zeroizing;
+use zeroize::{Zeroize, Zeroizing};
 
 mod sealed {
     pub trait Sealed {}
@@ -67,36 +68,64 @@ hash! {
     Sha512: PKCS1_SHA512, pss_sha512, PSS_SHA512_ANY_SALT, 64;
 }
 
+/// `signature`'s bytes, refused if it is the one `rsa` 0.9 cannot encode: the
+/// signature made of an empty slice, whose `to_bytes` panics, as do its
+/// own verifiers on it, where a malformed signature here is an error.
+fn signature_bytes<S>(signature: &S) -> Result<S::Repr, Error>
+where
+    S: ::signature::SignatureEncoding + PartialEq + for<'a> TryFrom<&'a [u8]>,
+{
+    let none: &[u8] = &[];
+    let empty = S::try_from(none).map_err(|_| Error::new())?;
+    if *signature == empty {
+        return Err(Error::new());
+    }
+    Ok(signature.to_bytes())
+}
+
 /// The key as rind holds it, parsed from its PKCS#1 `RSAPublicKey` DER. rind
 /// verifies only under a modulus of 2048 to 8192 bits, which `rsa` does not
 /// require, so this can fail where `rsa`'s own `VerifyingKey::new` cannot.
 /// rind's parser takes a modulus from 1017 bits for legacy algorithms, so the
 /// 2048-bit floor is checked here, rather than on every verification.
-fn public_key_der(key: &::rsa::PublicKey) -> Result<rind::rsa::PublicKey, Error> {
-    if key.n().bit_width_vartime() < 2048 {
+fn public_key_der(key: &::rsa::RsaPublicKey) -> Result<rind::rsa::PublicKey, Error> {
+    if key.n().bits() < 2048 {
         return Err(Error::new());
     }
     let der = key.to_pkcs1_der().map_err(|_| Error::new())?;
     rind::rsa::PublicKey::new(der.as_bytes()).map_err(|_| Error::new())
 }
 
+/// `x` big-endian in a wiped buffer of `width` bytes, left-padded with zeros,
+/// refused if it does not fit.
+fn fixed(x: &::rsa::BigUint, width: usize) -> Result<Zeroizing<Vec<u8>>, Error> {
+    let bytes = Zeroizing::new(x.to_bytes_be());
+    let start = width.checked_sub(bytes.len()).ok_or_else(Error::new)?;
+    let mut out = Zeroizing::new(alloc::vec![0u8; width]);
+    out.get_mut(start..)
+        .ok_or_else(Error::new)?
+        .copy_from_slice(&bytes);
+    Ok(out)
+}
+
 /// rind's key pair for `key`, loaded from its integers rather than DER.
 ///
-/// `rsa`'s PKCS#1 encoder trims each integer's leading zeros and recomputes
-/// the CRT exponents by division, both in time that depends on the secret
-/// integers, and frees that division's scratch unwiped. Instead, each private
-/// integer is written big-endian at its full limb width, which reveals only
-/// the key's size, and rind reads it at that width. The CRT values are the
-/// ones `rsa` precomputed when it built the key; only `q⁻¹ mod p` leaves
-/// Montgomery form, by a constant-time reduction. Every buffer holding a
-/// private integer is wiped on drop.
+/// `rsa` 0.9 holds each private integer as a `num-bigint-dig` `BigUint`, whose
+/// arithmetic is variable time and whose digits carry no more than the
+/// integer's own length, so the key is no better protected here than it is
+/// inside `rsa`; the import adds no leak of its own beyond that. Each integer
+/// is written big-endian into a buffer of the width its role fixes by the
+/// public modulus, a half for the primes and CRT values, so that rind reads
+/// them at one width, and every buffer and copy holding a private integer is
+/// wiped on drop. The CRT values are the ones `rsa` precomputed when it built
+/// the key.
 ///
 /// A key whose precomputed values were cleared with
-/// `rsa::PrivateKey::clear_precomputed` is refused: call `precompute` first.
+/// `rsa::RsaPrivateKey::clear_precomputed` is refused: call `precompute` first.
 /// So is a modulus under 2048 bits, which rind's key pair would load but the
 /// verifying key it hands out would refuse.
-fn key_pair(key: &::rsa::PrivateKey) -> Result<rind::rsa::KeyPair, Error> {
-    if key.n().bit_width_vartime() < 2048 {
+fn key_pair(key: &::rsa::RsaPrivateKey) -> Result<rind::rsa::KeyPair, Error> {
+    if key.n().bits() < 2048 {
         return Err(Error::new());
     }
     let [p, q] = key.primes() else {
@@ -105,18 +134,19 @@ fn key_pair(key: &::rsa::PrivateKey) -> Result<rind::rsa::KeyPair, Error> {
     let (Some(dp), Some(dq), Some(qinv)) = (key.dp(), key.dq(), key.qinv()) else {
         return Err(Error::new());
     };
-    let qi = Zeroizing::new(qinv.retrieve());
-    let secret = |x: &::rsa::BoxedUint| Zeroizing::new(x.to_be_bytes());
-    // Public, so trimmed of leading zeros, as rind requires, in variable
-    // time, and left unwiped.
-    let (n, e) = (key.n_bytes(), key.e_bytes());
+    // Public, so trimmed of leading zeros, as rind requires, and left unwiped.
+    let (n, e) = (key.n().to_bytes_be(), key.e().to_bytes_be());
+    let (full, half) = (n.len(), n.len().div_ceil(2));
+    let mut qi = qinv.to_biguint().ok_or_else(Error::new)?;
+    let qi_bytes = fixed(&qi, half);
+    qi.zeroize();
     let (d, p, q, dp, dq, qi) = (
-        secret(key.d()),
-        secret(p),
-        secret(q),
-        secret(dp),
-        secret(dq),
-        secret(&qi),
+        fixed(key.d(), full)?,
+        fixed(p, half)?,
+        fixed(q, half)?,
+        fixed(dp, half)?,
+        fixed(dq, half)?,
+        qi_bytes?,
     );
     let components = rind::rsa::KeyPairComponents::<&[u8]> {
         public_key: rind::rsa::PublicKeyComponents { n: &n, e: &e },
@@ -153,7 +183,7 @@ pub mod pkcs1v15 {
 
     impl<D: Hash> VerifyingKey<D> {
         /// A verifying key for `key`, refused if rind does not take it.
-        pub fn try_new(key: ::rsa::PublicKey) -> Result<Self, Error> {
+        pub fn try_new(key: ::rsa::RsaPublicKey) -> Result<Self, Error> {
             Ok(Self {
                 key: public_key_der(&key)?,
                 hash: PhantomData,
@@ -161,10 +191,10 @@ pub mod pkcs1v15 {
         }
     }
 
-    impl<D: Hash> TryFrom<::rsa::PublicKey> for VerifyingKey<D> {
+    impl<D: Hash> TryFrom<::rsa::RsaPublicKey> for VerifyingKey<D> {
         type Error = Error;
 
-        fn try_from(key: ::rsa::PublicKey) -> Result<Self, Error> {
+        fn try_from(key: ::rsa::RsaPublicKey) -> Result<Self, Error> {
             Self::try_new(key)
         }
     }
@@ -177,16 +207,9 @@ pub mod pkcs1v15 {
 
     impl<D: Hash> Verifier<Signature> for VerifyingKey<D> {
         fn verify(&self, msg: &[u8], signature: &Signature) -> Result<(), Error> {
-            use ::rsa::signature::SignatureEncoding;
             self.key
-                .verify(D::verify(), msg, &signature.to_bytes())
+                .verify(D::verify(), msg, &signature_bytes(signature)?)
                 .map_err(|_| Error::new())
-        }
-    }
-
-    impl<D: Hash> MultipartVerifier<Signature> for VerifyingKey<D> {
-        fn multipart_verify(&self, msg: &[&[u8]], signature: &Signature) -> Result<(), Error> {
-            self.verify(&msg.concat(), signature)
         }
     }
 
@@ -203,7 +226,7 @@ pub mod pkcs1v15 {
     impl<D: Hash> SigningKey<D> {
         /// A signing key for `key`, which rind refuses if its modulus is under
         /// 2048 bits or it is otherwise not one it signs with.
-        pub fn try_new(key: ::rsa::PrivateKey) -> Result<Self, Error> {
+        pub fn try_new(key: ::rsa::RsaPrivateKey) -> Result<Self, Error> {
             Ok(Self {
                 pair: Arc::new(key_pair(&key)?),
                 hash: PhantomData,
@@ -219,10 +242,10 @@ pub mod pkcs1v15 {
         }
     }
 
-    impl<D: Hash> TryFrom<::rsa::PrivateKey> for SigningKey<D> {
+    impl<D: Hash> TryFrom<::rsa::RsaPrivateKey> for SigningKey<D> {
         type Error = Error;
 
-        fn try_from(key: ::rsa::PrivateKey) -> Result<Self, Error> {
+        fn try_from(key: ::rsa::RsaPrivateKey) -> Result<Self, Error> {
             Self::try_new(key)
         }
     }
@@ -256,12 +279,6 @@ pub mod pkcs1v15 {
         fn try_sign(&self, msg: &[u8]) -> Result<Signature, Error> {
             let signature = self.pair.sign(D::sign(), msg).map_err(|_| Error::new())?;
             Signature::try_from(signature.as_ref())
-        }
-    }
-
-    impl<D: Hash> MultipartSigner<Signature> for SigningKey<D> {
-        fn try_multipart_sign(&self, msg: &[&[u8]]) -> Result<Signature, Error> {
-            self.try_sign(&msg.concat())
         }
     }
 }
@@ -300,7 +317,7 @@ pub mod pss {
     impl<D: Hash> VerifyingKey<D> {
         /// A verifying key whose signatures carry a salt as long as the hash,
         /// refused if rind does not take `key`.
-        pub fn try_new(key: ::rsa::PublicKey) -> Result<Self, Error> {
+        pub fn try_new(key: ::rsa::RsaPublicKey) -> Result<Self, Error> {
             Ok(Self {
                 key: public_key_der(&key)?,
                 salt: Some(D::LEN),
@@ -312,7 +329,7 @@ pub mod pss {
         /// refused if rind does not take `key`. A modulus too short for the
         /// salt refuses every signature.
         pub fn try_new_with_salt_len(
-            key: ::rsa::PublicKey,
+            key: ::rsa::RsaPublicKey,
             salt_len: usize,
         ) -> Result<Self, Error> {
             Ok(Self {
@@ -324,7 +341,7 @@ pub mod pss {
 
         /// A verifying key that takes a signature's salt of any length,
         /// refused if rind does not take `key`.
-        pub fn try_new_with_auto_salt_len(key: ::rsa::PublicKey) -> Result<Self, Error> {
+        pub fn try_new_with_auto_salt_len(key: ::rsa::RsaPublicKey) -> Result<Self, Error> {
             Ok(Self {
                 key: public_key_der(&key)?,
                 salt: None,
@@ -338,10 +355,10 @@ pub mod pss {
         }
     }
 
-    impl<D: Hash> TryFrom<::rsa::PublicKey> for VerifyingKey<D> {
+    impl<D: Hash> TryFrom<::rsa::RsaPublicKey> for VerifyingKey<D> {
         type Error = Error;
 
-        fn try_from(key: ::rsa::PublicKey) -> Result<Self, Error> {
+        fn try_from(key: ::rsa::RsaPublicKey) -> Result<Self, Error> {
             Self::try_new(key)
         }
     }
@@ -354,8 +371,7 @@ pub mod pss {
 
     impl<D: Hash> Verifier<Signature> for VerifyingKey<D> {
         fn verify(&self, msg: &[u8], signature: &Signature) -> Result<(), Error> {
-            use ::rsa::signature::SignatureEncoding;
-            let signature = signature.to_bytes();
+            let signature = signature_bytes(signature)?;
             match self.salt {
                 Some(len) => self.key.verify(
                     &D::pss(rind::rsa::PssSaltLength::Custom(len)),
@@ -365,12 +381,6 @@ pub mod pss {
                 None => self.key.verify(D::pss_any_salt(), msg, &signature),
             }
             .map_err(|_| Error::new())
-        }
-    }
-
-    impl<D: Hash> MultipartVerifier<Signature> for VerifyingKey<D> {
-        fn multipart_verify(&self, msg: &[&[u8]], signature: &Signature) -> Result<(), Error> {
-            self.verify(&msg.concat(), signature)
         }
     }
 
@@ -386,7 +396,7 @@ pub mod pss {
     impl<D: Hash> SigningKey<D> {
         /// A signing key for `key` with a salt as long as the hash, refused as
         /// [`super::pkcs1v15::SigningKey::try_new`] does.
-        pub fn try_new(key: ::rsa::PrivateKey) -> Result<Self, Error> {
+        pub fn try_new(key: ::rsa::RsaPrivateKey) -> Result<Self, Error> {
             Self::try_new_with_salt_len(key, D::LEN.into())
         }
 
@@ -394,7 +404,7 @@ pub mod pss {
         /// [`Self::try_new`] is. A modulus too short for the salt fails every
         /// signature.
         pub fn try_new_with_salt_len(
-            key: ::rsa::PrivateKey,
+            key: ::rsa::RsaPrivateKey,
             salt_len: usize,
         ) -> Result<Self, Error> {
             let salt = salt(salt_len)?;
@@ -420,10 +430,10 @@ pub mod pss {
         }
     }
 
-    impl<D: Hash> TryFrom<::rsa::PrivateKey> for SigningKey<D> {
+    impl<D: Hash> TryFrom<::rsa::RsaPrivateKey> for SigningKey<D> {
         type Error = Error;
 
-        fn try_from(key: ::rsa::PrivateKey) -> Result<Self, Error> {
+        fn try_from(key: ::rsa::RsaPrivateKey) -> Result<Self, Error> {
             Self::try_new(key)
         }
     }
@@ -464,12 +474,6 @@ pub mod pss {
                 )
                 .map_err(|_| Error::new())?;
             Signature::try_from(signature.as_ref())
-        }
-    }
-
-    impl<D: Hash> MultipartSigner<Signature> for SigningKey<D> {
-        fn try_multipart_sign(&self, msg: &[&[u8]]) -> Result<Signature, Error> {
-            self.try_sign(&msg.concat())
         }
     }
 }

@@ -1,5 +1,5 @@
-//! `aead` 0.6's traits on rind: AES-GCM and ChaCha20-Poly1305 as `Aead` and
-//! `AeadInOut`, with the 12-byte nonce and 16-byte tag RustCrypto's aliases fix.
+//! `aead` 0.5's traits on rind: AES-GCM and ChaCha20-Poly1305 as `Aead` and
+//! `AeadInPlace`, with the 12-byte nonce and 16-byte tag RustCrypto's aliases fix.
 //!
 //! Each module keeps the path, names, and re-exports of the RustCrypto crate it
 //! stands in for (`aes_gcm`, `chacha20poly1305`). Every type is a thin wrapper
@@ -74,7 +74,7 @@ macro_rules! aead {
             }
         }
 
-        impl ::aead::common::KeySizeUser for $name {
+        impl ::aead::KeySizeUser for $name {
             type KeySize = ::aead::consts::$key;
         }
 
@@ -87,39 +87,36 @@ macro_rules! aead {
         impl ::aead::AeadCore for $name {
             type NonceSize = ::aead::consts::U12;
             type TagSize = ::aead::consts::U16;
-            const TAG_POSITION: ::aead::TagPosition = ::aead::TagPosition::Postfix;
+            type CiphertextOverhead = ::aead::consts::U0;
         }
 
-        impl ::aead::AeadInOut for $name {
-            fn encrypt_inout_detached(
+        impl ::aead::AeadInPlace for $name {
+            fn encrypt_in_place_detached(
                 &self,
                 nonce: &::aead::Nonce<Self>,
                 associated_data: &[u8],
-                buffer: ::aead::inout::InOutBuf<'_, '_, u8>,
+                buffer: &mut [u8],
             ) -> ::aead::Result<::aead::Tag<Self>> {
-                // rind seals in place, so the plaintext moves to the output
-                // first when the two buffers differ.
-                let in_out = buffer.into_out_with_copied_in();
                 let nonce = ::rind::aead::Nonce::assume_unique_for_key((*nonce).into());
                 let tag = self
                     .key
-                    .seal_in_place_separate_tag(nonce, associated_data, in_out)
+                    .seal_in_place_separate_tag(nonce, associated_data, buffer)
                     .map_err(|_| ::aead::Error)?;
-                ::aead::Tag::<Self>::try_from(tag.as_ref()).map_err(|_| ::aead::Error)
+                ::aead::Tag::<Self>::from_exact_iter(tag.as_ref().iter().copied())
+                    .ok_or(::aead::Error)
             }
 
-            fn decrypt_inout_detached(
+            fn decrypt_in_place_detached(
                 &self,
                 nonce: &::aead::Nonce<Self>,
                 associated_data: &[u8],
-                buffer: ::aead::inout::InOutBuf<'_, '_, u8>,
+                buffer: &mut [u8],
                 tag: &::aead::Tag<Self>,
             ) -> ::aead::Result<()> {
-                let in_out = buffer.into_out_with_copied_in();
                 let nonce = ::rind::aead::Nonce::assume_unique_for_key((*nonce).into());
                 let tag = ::rind::aead::Tag::try_from(tag.as_slice()).map_err(|_| ::aead::Error)?;
                 self.key
-                    .open_in_place_separate_tag(nonce, associated_data, tag, in_out)
+                    .open_in_place_separate_tag(nonce, associated_data, tag, buffer)
                     .map(|_| ())
                     .map_err(|_| ::aead::Error)
             }
@@ -131,15 +128,15 @@ macro_rules! aead {
 /// aliases. Other nonce and tag lengths, and AES-192 (which `aes_gcm` offers
 /// only as `AesGcm<Aes192, U12>`), are not offered.
 pub mod aes_gcm {
-    use aead::array::Array;
     use aead::consts::U16;
-    pub use aead::{self, AeadCore, AeadInOut, Error, Key, KeyInit, KeySizeUser};
+    use aead::generic_array::GenericArray;
+    pub use aead::{self, AeadCore, AeadInPlace, Error, Key, KeyInit, KeySizeUser};
 
     /// A nonce of `NonceSize` bytes; rind's types take 12.
-    pub type Nonce<NonceSize> = Array<u8, NonceSize>;
+    pub type Nonce<NonceSize> = GenericArray<u8, NonceSize>;
 
     /// A tag of `TagSize` bytes; rind's types make 16.
-    pub type Tag<TagSize = U16> = Array<u8, TagSize>;
+    pub type Tag<TagSize = U16> = GenericArray<u8, TagSize>;
 
     aead! {
         /// AES-128-GCM.
@@ -151,18 +148,18 @@ pub mod aes_gcm {
 
 /// ChaCha20-Poly1305 (RFC 8439), as `chacha20poly1305` names it.
 pub mod chacha20poly1305 {
-    use aead::array::Array;
     use aead::consts::{U12, U16, U32};
-    pub use aead::{self, AeadCore, AeadInOut, Error, KeyInit, KeySizeUser, consts};
+    use aead::generic_array::GenericArray;
+    pub use aead::{self, AeadCore, AeadInPlace, Error, KeyInit, KeySizeUser, consts};
 
     /// A ChaCha20-Poly1305 key.
-    pub type Key = Array<u8, U32>;
+    pub type Key = GenericArray<u8, U32>;
 
     /// A ChaCha20-Poly1305 nonce.
-    pub type Nonce = Array<u8, U12>;
+    pub type Nonce = GenericArray<u8, U12>;
 
     /// A Poly1305 tag.
-    pub type Tag = Array<u8, U16>;
+    pub type Tag = GenericArray<u8, U16>;
 
     aead! {
         /// ChaCha20-Poly1305 with a 12-byte nonce.

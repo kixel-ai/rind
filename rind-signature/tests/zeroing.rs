@@ -31,23 +31,6 @@ ecdsa!(ecdsa_p256, p256, 32);
 ecdsa!(ecdsa_p384, p384, 48);
 ecdsa!(ecdsa_p521, p521, 66);
 
-#[test]
-fn ml_dsa() {
-    use ml_dsa::{MlDsa44, MlDsa65, MlDsa87, Seed};
-    use rind_signature::ml_dsa::{Params, SigningKey};
-    fn check<P: Params>() {
-        assert_eq!(
-            size_of::<SigningKey<P>>(),
-            size_of::<rind::ml_dsa::KeyPair<P::Rind>>()
-        );
-        let seed = Seed::try_from([0x5au8; 32].as_slice()).unwrap();
-        check_zeroed_on_drop(Box::new(SigningKey::<P>::from_seed(&seed)));
-    }
-    check::<MlDsa44>();
-    check::<MlDsa65>();
-    check::<MlDsa87>();
-}
-
 /// An RSA signing key is only the `Arc` its clones share, holding rind's key
 /// pair, whose own drop wipes its whole value when the last clone drops, as
 /// `rind/tests/zeroing.rs` checks; the wrapper keeps no other copy.

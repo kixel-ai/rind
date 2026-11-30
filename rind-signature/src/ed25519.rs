@@ -1,4 +1,4 @@
-//! Ed25519 as `signature`'s `Signer` and `Verifier`, with `ed25519_dalek`'s
+//! Ed25519 as `signature` 2's `Signer` and `Verifier`, with `ed25519_dalek`'s
 //! `SigningKey` and `VerifyingKey` names and the `ed25519` crate's `Signature`.
 //!
 //! rind refuses a small-order public key, which `ed25519_dalek`'s `verify`
@@ -8,9 +8,8 @@
 use core::fmt;
 
 pub use ::ed25519::{self, Signature};
-use crypto_common::rand_core::{CryptoRng, TryCryptoRng};
-use crypto_common::{Generate, InvalidKey, Key, KeySizeUser, TryKeyInit, typenum::U32};
-use signature::{Error, KeypairRef, MultipartSigner, MultipartVerifier};
+use signature::rand_core::CryptoRngCore;
+use signature::{Error, KeypairRef};
 pub use signature::{Signer, Verifier};
 
 /// The error signing, verifying, and loading keys returns.
@@ -110,12 +109,6 @@ impl Verifier<Signature> for VerifyingKey {
     }
 }
 
-impl MultipartVerifier<Signature> for VerifyingKey {
-    fn multipart_verify(&self, msg: &[&[u8]], signature: &Signature) -> Result<(), Error> {
-        self.verify(&msg.concat(), signature)
-    }
-}
-
 /// A signing key, with `ed25519_dalek::SigningKey`'s name: rind's key pair,
 /// which wipes its whole value, public key included, on drop. The wrapper is
 /// only that pair: it holds no other copy of the seed or the public key.
@@ -156,7 +149,7 @@ impl SigningKey {
     }
 
     /// A key from a seed of 32 bytes of `csprng`.
-    pub fn generate<R: CryptoRng + ?Sized>(csprng: &mut R) -> SigningKey {
+    pub fn generate<R: CryptoRngCore + ?Sized>(csprng: &mut R) -> SigningKey {
         let mut secret = SecretKey::default();
         csprng.fill_bytes(&mut secret);
         Self::from_bytes(&secret)
@@ -204,26 +197,6 @@ impl From<&SecretKey> for SigningKey {
     }
 }
 
-impl KeySizeUser for SigningKey {
-    type KeySize = U32;
-}
-
-impl TryKeyInit for SigningKey {
-    fn new(key: &Key<Self>) -> Result<Self, InvalidKey> {
-        Ok(Self::from_bytes(&(*key).into()))
-    }
-}
-
-impl Generate for SigningKey {
-    /// A key from a seed of 32 bytes of `rng`, a stack temporary left
-    /// unwiped, as rind leaves its own; rind's key pair wipes its copy.
-    fn try_generate_from_rng<R: TryCryptoRng + ?Sized>(rng: &mut R) -> Result<Self, R::Error> {
-        let mut secret = SecretKey::default();
-        rng.try_fill_bytes(&mut secret)?;
-        Ok(Self::from_bytes(&secret))
-    }
-}
-
 // Compares the seeds in constant time, as `ed25519_dalek` does.
 impl PartialEq for SigningKey {
     fn eq(&self, other: &Self) -> bool {
@@ -259,20 +232,8 @@ impl Signer<Signature> for SigningKey {
     }
 }
 
-impl MultipartSigner<Signature> for SigningKey {
-    fn try_multipart_sign(&self, msg: &[&[u8]]) -> Result<Signature, Error> {
-        self.try_sign(&msg.concat())
-    }
-}
-
 impl Verifier<Signature> for SigningKey {
     fn verify(&self, msg: &[u8], signature: &Signature) -> Result<(), Error> {
         self.verifying().verify(msg, signature)
-    }
-}
-
-impl MultipartVerifier<Signature> for SigningKey {
-    fn multipart_verify(&self, msg: &[&[u8]], signature: &Signature) -> Result<(), Error> {
-        self.verifying().multipart_verify(msg, signature)
     }
 }

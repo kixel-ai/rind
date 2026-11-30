@@ -6,13 +6,13 @@
 #[test]
 fn aes_gcm_example() -> Result<(), Box<dyn core::error::Error>> {
     use rind_aead::aes_gcm::{
-        Aes256Gcm, Nonce,
-        aead::{Aead, Generate, Key, KeyInit},
+        Aes256Gcm,
+        aead::{Aead, AeadCore, KeyInit, OsRng},
     };
 
-    let key = Key::<Aes256Gcm>::generate();
+    let key = Aes256Gcm::generate_key(OsRng);
     let cipher = Aes256Gcm::new(&key);
-    let nonce = Nonce::generate(); // MUST be unique per message
+    let nonce = Aes256Gcm::generate_nonce(&mut OsRng); // MUST be unique per message
     let ciphertext = cipher.encrypt(&nonce, b"plaintext message".as_ref())?;
     let plaintext = cipher.decrypt(&nonce, ciphertext.as_ref())?;
     assert_eq!(&plaintext, b"plaintext message");
@@ -29,13 +29,13 @@ fn aes_gcm_example() -> Result<(), Box<dyn core::error::Error>> {
 #[test]
 fn aes_gcm_in_place_example() -> Result<(), Box<dyn core::error::Error>> {
     use rind_aead::aes_gcm::{
-        Aes128Gcm, Nonce,
-        aead::{AeadInOut, Generate, Key, KeyInit},
+        Aes128Gcm,
+        aead::{AeadCore, AeadInPlace, KeyInit, OsRng},
     };
 
-    let key = Key::<Aes128Gcm>::generate();
+    let key = Aes128Gcm::generate_key(OsRng);
     let cipher = Aes128Gcm::new(&key);
-    let nonce = Nonce::generate(); // MUST be unique per message
+    let nonce = Aes128Gcm::generate_nonce(&mut OsRng); // MUST be unique per message
     let mut buffer = b"plaintext message".to_vec();
     cipher.encrypt_in_place(&nonce, b"", &mut buffer)?;
     assert_ne!(buffer, b"plaintext message");
@@ -47,13 +47,13 @@ fn aes_gcm_in_place_example() -> Result<(), Box<dyn core::error::Error>> {
 #[test]
 fn chacha20poly1305_example() -> Result<(), Box<dyn core::error::Error>> {
     use rind_aead::chacha20poly1305::{
-        ChaCha20Poly1305, Nonce,
-        aead::{Aead, Generate, Key, KeyInit},
+        ChaCha20Poly1305,
+        aead::{Aead, AeadCore, KeyInit, OsRng},
     };
 
-    let key = Key::<ChaCha20Poly1305>::generate();
+    let key = ChaCha20Poly1305::generate_key(OsRng);
     let cipher = ChaCha20Poly1305::new(&key);
-    let nonce = Nonce::generate(); // MUST be unique per message
+    let nonce = ChaCha20Poly1305::generate_nonce(&mut OsRng); // MUST be unique per message
     let ciphertext = cipher.encrypt(&nonce, b"plaintext message".as_ref())?;
     let plaintext = cipher.decrypt(&nonce, ciphertext.as_ref())?;
     assert_eq!(&plaintext, b"plaintext message");
