@@ -261,9 +261,9 @@ curve25519-dalek <https://github.com/dalek-cryptography/curve25519-dalek>
   What: rind/src/low/x86_64/edwards25519_msm_avx2.rs, a port of
   curve25519-dalek 5.0.0's AVX2 backend (its field arithmetic, point
   formulas, and table of the base point's odd multiples), for Ed25519
-  verification on x86_64 CPUs with AVX2 but without ADX, and its
-  constant-time variable-base multiplication for ristretto255 and
-  edwards25519 there and on Zen 3. Builds for armv7 and the portable
+  verification and constant-time variable-base multiplication for
+  ristretto255 and edwards25519 on x86_64 CPUs with AVX2 but without ADX,
+  and on Zen 3. Builds for armv7 and the portable
   backend also link curve25519-dalek 5.1 itself, whose license adds the
   Beneficial AI Foundation's line below.
   Copyright (c) 2016-2021 isis agora lovecruft. All rights reserved.

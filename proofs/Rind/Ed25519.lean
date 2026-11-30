@@ -150,4 +150,23 @@ def ed25519Verifies (A : EdPoint) (key msg sig : List U8) : Prop :=
       edEncode (edMul (edPow (edNeg A) (leNat (sha512 (sig.take 32 ++ key ++ msg)) % n25519))
         (edPow edB (leNat (sig.drop 32))))
 
+/-- HOL Light's `edwards25519_projective P (X,Y,Z)` of the twelve words `q`:
+the coordinates are reduced, `Z` is not zero, and `x = X/Z` and `y = Y/Z` mod
+`p`. HOL Light also requires `P`'s own coordinates to be reduced, which this
+leaves to the caller (`edOnCurve P` says it): `P = (p, 1)` passes here as
+`(0, 1)`. -/
+def Projective (P : EdPoint) (q : List U64) : Prop :=
+  wordsNat (q.take 4) < p25519 ∧ wordsNat ((q.drop 4).take 4) < p25519 ∧
+    wordsNat ((q.drop 8).take 4) < p25519 ∧ wordsNat ((q.drop 8).take 4) ≠ 0 ∧
+    (wordsNat (q.take 4) : Int) ≡ P.1 * wordsNat ((q.drop 8).take 4) [ZMOD p25519] ∧
+    (wordsNat ((q.drop 4).take 4) : Int) ≡ P.2 * wordsNat ((q.drop 8).take 4) [ZMOD p25519]
+
+/-- HOL Light's `edwards25519_exprojective P (X,Y,Z,W)` of the sixteen words
+`q`: `Projective`, with `W = XY/Z` reduced; the same caller condition on `P`
+applies. -/
+def ExProjective (P : EdPoint) (q : List U64) : Prop :=
+  Projective P q ∧ wordsNat ((q.drop 12).take 4) < p25519 ∧
+    (wordsNat ((q.drop 12).take 4) * wordsNat ((q.drop 8).take 4) : Int) ≡
+      wordsNat (q.take 4) * wordsNat ((q.drop 4).take 4) [ZMOD p25519]
+
 end rind.spec

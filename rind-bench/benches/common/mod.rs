@@ -149,3 +149,37 @@ impl<T> DerefMut for Dit<T> {
         &mut self.input
     }
 }
+
+/// `fixed`, an ECDSA signature's big-endian r and s, each half of it, as the
+/// DER `Ecdsa-Sig-Value` the `ASN1` algorithms take, as X.509 and TLS carry it.
+pub fn der_signature(fixed: &[u8]) -> Vec<u8> {
+    let (r, s) = fixed.split_at(fixed.len() / 2);
+    let mut body = Vec::new();
+    for half in [r, s] {
+        let digits = match half.iter().position(|&b| b != 0) {
+            Some(i) => &half[i..],
+            None => &[0][..],
+        };
+        let pad = digits[0] & 0x80 != 0;
+        body.push(0x02);
+        der_len(&mut body, digits.len() + usize::from(pad));
+        if pad {
+            body.push(0);
+        }
+        body.extend_from_slice(digits);
+    }
+    let mut der = vec![0x30];
+    der_len(&mut der, body.len());
+    der.extend(body);
+    der
+}
+
+/// Appends DER's encoding of `len`, which is under 256 for any curve's
+/// signature.
+fn der_len(out: &mut Vec<u8>, len: usize) {
+    let len = u8::try_from(len).unwrap();
+    if len >= 0x80 {
+        out.push(0x81);
+    }
+    out.push(len);
+}
