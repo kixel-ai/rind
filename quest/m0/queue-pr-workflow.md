@@ -6,7 +6,9 @@
 
 ## Plan
 
-[kixel-ai/rind#1239](https://github.com/kixel-ai/rind/pull/1239) moved the pull request side into `queue-pr.yml`. [kixel-ai/dotfiles#441](https://github.com/kixel-ai/dotfiles/pull/441) lists it in `PULL_REQUEST_WORKFLOWS`, rewrites the `EVENT_POLICY` comment that cited rind's `merge_group`, and lets its `Queue guard` stay on GitHub's runners (`HOSTED_GATES`).
+[kixel-ai/rind#1239](https://github.com/kixel-ai/rind/pull/1239) moved the pull request side into `queue-pr.yml`. [kixel-ai/dotfiles#441](https://github.com/kixel-ai/dotfiles/pull/441) lists it in `PULL_REQUEST_WORKFLOWS`, rewrites the `EVENT_POLICY` comment that cited rind's `merge_group`,.
+
+Maintainer decision (2026-11-29): ✅ delete rind's `Queue guard` job instead of excepting it from the rule that keeps merge gates off GitHub's runners (rejected: a `HOSTED_GATES` exception, keeping the drift line, a new self-hosted runner group). A group only ever holds picked PRs, so the window it closed is griefing, not injection. [kixel-ai/rind#PR](PRURL) deletes it, so `queue-pr.yml` runs no job, and dotfiles#441 drops `HOSTED_GATES`.
 
 Agent: m0, because Dec 2's cutover blocks queue admission unless the policy names `queue-pr.yml`.
 
@@ -16,6 +18,7 @@ Agent: m0, because Dec 2's cutover blocks queue admission unless the policy name
 
 ## Waiting
 
+- kixel-ai/rind: [#PR](PRURL) lands first; check with `gh pr view PR -R kixel-ai/rind --json state`.
 - kixel-ai/dotfiles: [#441](https://github.com/kixel-ai/dotfiles/pull/441) lands; check with `gh pr view 441 -R kixel-ai/dotfiles --json state`.
 
 ## Related
