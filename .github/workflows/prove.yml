@@ -260,7 +260,9 @@ jobs:
       - name: Key
         id: key
         if: github.event_name == 'push'
-        run: echo "key=$(nix develop .#hol-light --command admin/prove key cosim)" >>"$GITHUB_OUTPUT"
+        run: |
+          key=$(nix develop .#hol-light --command admin/prove key cosim)
+          echo "key=$key" >>"$GITHUB_OUTPUT"
 
       - uses: ./.github/actions/prove
         with:
