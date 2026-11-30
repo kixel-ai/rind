@@ -31,6 +31,37 @@ The prototype kept the four SHAKE128 states packed across three blocks and batch
 
 The Arrow Lake X25519MLKEM768 handshake moved from 157.8 to 155.9 µs. Zen 3 handshake timings varied with concurrent load, including the aws-lc-rs control. The M5 Pro trial waited on host admission and the M4 host was unreachable.
 
+### Keygen phase comparison
+
+Zen 3 Callgrind counts below are thousands of guest instructions per key for the pinned baseline and verified-garbage at `0aa40d6c`. Arrow Lake `perf` sampled cycles on logical CPU 0. Verified-garbage's fused phases share a permutation, so the profile counts that work once.
+
+| Phase | Rind on Zen 3 | Verified-garbage on Zen 3 |
+| --- | ---: | ---: |
+| Matrix sampling, noise sampling and `H(ek)` | 132.5 | 92.6 |
+| Matrix sampling | 70.9 | 21.2 for row 0 with two noise PRFs and 43.0 for rows 1–2 with five hash blocks |
+| Noise sampling and CBD | 17.8 | 7.8 outside the matrix work |
+| `H(ek)` | 43.8 | 20.5 for the last four permutations |
+| NTT | 4.2 | 5.7 |
+| Row multiply | 4.0 | 4.9 |
+| Encoding | 2.2 | 1.5 |
+
+On Arrow Lake, scalar and four-way Keccak took 61% of rind's sampled cycles, with rejection sampling and CBD taking another 9%. Rind spent 2.7% in the NTT kernel, 1.7% in row multiplication and Montgomery conversion, and 0.6% in packing. The reduction kernel used by the product and private-key encoding accounted for 9.3%. Verified-garbage spent 57% in matrix sampling fused with noise or hash blocks, 7% in standalone noise work, 16% in scalar seed hashing and the final hash tail, 6.8% in NTT, 5.8% in row multiplication and 0.9% in encoding.
+
+Verified-garbage fills the fourth lane of row 0 with two SHAKE256 noise inputs. It encodes each public-key row as soon as it has multiplied it, which supplies two SHA3-256 blocks for row 1 and three for row 2. The remaining four SHA3-256 permutations finish eagerly. See [the pinned verified-garbage schedule](https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Impl/MlKem/X86_64/KeyGenH16.lean).
+
+Rind's x86 checkpoint uses the same schedule with its existing four-way permutation, rejection sampler and arithmetic. It keeps the decoded transposed matrix for decapsulation. A packed-intrinsics prototype with the same schedule took 6.09 µs on Arrow Lake and 7.75 µs on Zen 3. Using rind's existing four-way permutation in that prototype took 6.01 µs and 6.93 µs, respectively.
+
+### AVX2 checkpoint
+
+These are median CPU times in µs with the Swole processes pinned to logical CPU 0 and interleaved with the baseline within each benchmark row. The verified-garbage and aws-lc-rs controls came from the checkpoint's benchmark binary.
+
+| Host | Rind keygen | Verified-garbage keygen | aws-lc-rs keygen | Rind decaps | Rind combined |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Arrow Lake | 6.67 → 5.88 | 4.91 | 8.23 | 4.70 → 4.55 | 16.40 → 15.68 |
+| Zen 3 | 8.61 → 7.68 | 6.78 | 9.55 | 6.09 → 6.08 | 20.39 → 19.20 |
+
+Arrow Lake's rustls X25519MLKEM768 full handshake went from 153.93 to 153.25 µs. Zen 3's TLS timings varied with host load. The checkpoint still takes 20% longer than verified-garbage on Arrow Lake and 13% longer on Zen 3. On Arrow Lake, the checkpoint spends 44% of sampled cycles in the four-way permutation, 13% in the scalar permutation, 10% in polynomial reduction and 8% in memory copies. The remaining cost spans the sampling and arithmetic kernels and the work to retain rind's decoded key. The Apple silicon gap remains open.
+
 ## Related
 
 - [ML-KEM-768's construction is proven](/quest/m4/verified/mlkem-construction.md) - proves `kpke_keygen` and `decaps_rind` in Lean
