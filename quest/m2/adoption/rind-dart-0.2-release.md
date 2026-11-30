@@ -16,9 +16,4 @@ requires it. Until then an app can't depend on both packages: rind_cryptography
   `rind-cryptography-v0.1.1` at the same commit, since that run tests
   rind_cryptography against rind from pub.dev.
 - Done when both versions are on pub.dev and both runs passed.
-
-## Waiting
-
-- Maintainer: may an agent push the two release tags, which publish to pub.dev and can't be unpublished?
-  - Agent tags both (Recommended) - in order, checking pub.dev between them; as it did for rind-dart-v0.1.1.
-  - Maintainer tags both - the agent only checks pub.dev afterwards.
+- Decided 2026-11-29 (maintainer, /quest-run): an agent may push the release tags, rind-dart-v0.2.0 after #1214 lands, then rind-cryptography-v0.1.1 once pub.dev lists rind 0.2.0.
