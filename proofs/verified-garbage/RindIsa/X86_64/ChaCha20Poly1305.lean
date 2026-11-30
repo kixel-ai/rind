@@ -4576,7 +4576,6 @@ def tail384 : List Instr :=
    .vmovdqaStore .l256 (m .rbp 160) .xmm12,
    .vmovdqaStore .l256 (m .rbp 192) .xmm13,
    .vmovdqaStore .l256 (m .rbp 224) .xmm14,
-   .vg (.store (m .rbp 128) .rbx),
    .vg (.mov .rcx (.reg .rbx)),
    .vg (.alu .sub .rcx (.imm 256)),
    .vg (.shift .shr .rcx 4),
@@ -4584,7 +4583,9 @@ def tail384 : List Instr :=
    .vg (.mov .r8 (.imm 10)),
    .vg (.alu .cmp .rcx (.imm 10)),
    .cmov .g .rcx .r8,
-   .vg (.mov .rbx (.reg .rsi)),
+   .vg (.mov .r8 (.reg .rsi)),
+   .vg (.mov .rsi (.reg .rbx)),
+   .vg (.mov .rbx (.reg .r8)),
    .vg (.alu .xor .r8 (.reg .r8))]
 
 
@@ -4794,9 +4795,11 @@ def tail384RoundsAndX1hash_1 : List Instr :=
 /-- aws-lc's `open_avx2_tail_384_rounds_and_x1hash+2`. -/
 def tail384RoundsAndX1hash_2 : List Instr :=
   [.vg (.mov .r8 (.reg .rbx)),
-   .vg (.alu .sub .rbx (.reg .rsi)),
-   .vg (.mov .rcx (.reg .rbx)),
-   .vg (.mov .rbx (.mem (m .rbp 128)))]
+   .vg (.alu .add .rcx (.imm 10)),
+   .vg (.shift .shl .rcx 4),
+   .vg (.mov .rbx (.reg .rsi)),
+   .vg (.mov .rsi (.reg .r8)),
+   .vg (.alu .sub .rsi (.reg .rcx))]
 
 /-- aws-lc's `open_avx2_384_tail_hash`. -/
 def upTo384TailHash : List Instr :=
@@ -4904,14 +4907,15 @@ def tail256 : List Instr :=
    v (.vbin .vpaddd .l256 .xmm12 .xmm12 .xmm13),
    .vmovdqaStore .l256 (m .rbp 160) .xmm12,
    .vmovdqaStore .l256 (m .rbp 192) .xmm13,
-   .vg (.store (m .rbp 128) .rbx),
    .vg (.mov .rcx (.reg .rbx)),
    .vg (.alu .sub .rcx (.imm 128)),
    .vg (.shift .shr .rcx 4),
    .vg (.mov .r8 (.imm 10)),
    .vg (.alu .cmp .rcx (.imm 10)),
    .cmov .g .rcx .r8,
-   .vg (.mov .rbx (.reg .rsi)),
+   .vg (.mov .r8 (.reg .rsi)),
+   .vg (.mov .rsi (.reg .rbx)),
+   .vg (.mov .rbx (.reg .r8)),
    .vg (.alu .xor .r8 (.reg .r8))]
 
 
@@ -5062,9 +5066,10 @@ def tail256Rounds_1 : List Instr :=
 /-- aws-lc's `open_avx2_tail_256_rounds+2`. -/
 def tail256Rounds_2 : List Instr :=
   [.vg (.mov .r8 (.reg .rbx)),
-   .vg (.alu .sub .rbx (.reg .rsi)),
-   .vg (.mov .rcx (.reg .rbx)),
-   .vg (.mov .rbx (.mem (m .rbp 128)))]
+   .vg (.shift .shl .rcx 4),
+   .vg (.mov .rbx (.reg .rsi)),
+   .vg (.mov .rsi (.reg .r8)),
+   .vg (.alu .sub .rsi (.reg .rcx))]
 
 /-- aws-lc's `open_avx2_tail_256_hash`. -/
 def tail256Hash : List Instr :=

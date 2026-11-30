@@ -892,14 +892,15 @@
 	vpaddd	%ymm13,%ymm12,%ymm12
 	vmovdqa	%ymm12,0+160(%rbp)
 	vmovdqa	%ymm13,0+192(%rbp)
-	movq	%rbx,0+128(%rbp)
 	movq	%rbx,%rcx
 	subq	$128,%rcx
 	shrq	$4,%rcx
 	movq	$10,%r8
 	cmpq	$10,%rcx
 	cmovgq	%r8,%rcx
-	movq	%rsi,%rbx
+	movq	%rsi,%r8
+	movq	%rbx,%rsi
+	movq	%r8,%rbx
 	xorq	%r8,%r8
 	cmpq	$1,%rcx
 	adcq	$0,%rcx
@@ -1044,9 +1045,10 @@
 	jne	.Lopen_avx2_30
 # open_avx2_tail_256_rounds+2
 	movq	%rbx,%r8
-	subq	%rsi,%rbx
-	movq	%rbx,%rcx
-	movq	0+128(%rbp),%rbx
+	shlq	$4,%rcx
+	movq	%rsi,%rbx
+	movq	%r8,%rsi
+	subq	%rcx,%rsi
 # open_avx2_tail_256_hash
 	addq	$16,%rcx
 	cmpq	%rbx,%rcx
@@ -1141,7 +1143,6 @@
 	vmovdqa	%ymm12,0+160(%rbp)
 	vmovdqa	%ymm13,0+192(%rbp)
 	vmovdqa	%ymm14,0+224(%rbp)
-	movq	%rbx,0+128(%rbp)
 	movq	%rbx,%rcx
 	subq	$256,%rcx
 	shrq	$4,%rcx
@@ -1149,7 +1150,9 @@
 	movq	$10,%r8
 	cmpq	$10,%rcx
 	cmovgq	%r8,%rcx
-	movq	%rsi,%rbx
+	movq	%rsi,%r8
+	movq	%rbx,%rsi
+	movq	%r8,%rbx
 	xorq	%r8,%r8
 .Lopen_avx2_24:
 	cmpq	%rcx,%r8
@@ -1352,9 +1355,11 @@
 	jne	.Lopen_avx2_24
 # open_avx2_tail_384_rounds_and_x1hash+2
 	movq	%rbx,%r8
-	subq	%rsi,%rbx
-	movq	%rbx,%rcx
-	movq	0+128(%rbp),%rbx
+	addq	$10,%rcx
+	shlq	$4,%rcx
+	movq	%rsi,%rbx
+	movq	%r8,%rsi
+	subq	%rcx,%rsi
 # open_avx2_384_tail_hash
 	addq	$16,%rcx
 	cmpq	%rbx,%rcx

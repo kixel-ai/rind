@@ -81,7 +81,8 @@ class Routine:
 
     def blk(s, name, drop=(), sub=None, tail=()):
         """The instructions of aws-lc's block `name`, but its `rep ret`, those
-        `drop` names, and the `tail` it ends with, the `call` inlined."""
+        `drop` names, and the `tail` it ends with, each `sub` key replaced by
+        its value, an instruction or a list of them, the `call` inlined."""
         b = s.blocks[name]
         s.used.add(name)
         lines = [normalize(t) for _, t in b.lines if t != '.byte\t0xf3,0xc3']
@@ -94,7 +95,8 @@ class Routine:
         if sub:
             for a, c in sub.items():
                 assert a in lines, (name, a)
-                lines[lines.index(a)] = c
+                i = lines.index(a)
+                lines[i:i + 1] = c if isinstance(c, list) else [c]
         out = []
         cur = []
         for t in lines:
@@ -453,22 +455,38 @@ def open_avx2():
         rounds_hash(r, below, t('tail_128_rounds_and_x1hash'), t('tail_128_rounds'), 'cmpq\t%rcx,%r8',
                     t('tail_128_rounds')),
         r.blk(t('tail_128_rounds+2')))
+    # The 256- and 384-byte tails hash from `rbx` during their rounds, and
+    # aws-lc keeps the length left, `rbx` before them, on the frame at
+    # `0+128(%rbp)` meanwhile. The copy keeps it in `rsi`, which their
+    # rounds leave alone, so the length stays in a register a constant-time
+    # check can follow: `carry` swaps the two as the hash pointer starts at
+    # `rsi`, and `restore` takes the length back and puts `rsi` back at the
+    # input, the hash pointer less the bytes the loop hashed. The 256-byte
+    # tail's loop hashes 16 bytes in each of its first `rcx` rounds, the
+    # 384-byte tail's 16 bytes in each of its ten and 16 more in each of its
+    # first `rcx`.
+    carry = {'movq\t%rsi,%rbx': ['movq\t%rsi,%r8', 'movq\t%rbx,%rsi', 'movq\t%r8,%rbx']}
+    spill = ['movq\t%rbx,0+128(%rbp)']
+    restore = lambda *count: dict(
+        drop=['movq\t%rbx,%rcx', 'movq\t0+128(%rbp),%rbx'],
+        sub={'subq\t%rsi,%rbx': [*count, 'shlq\t$4,%rcx', 'movq\t%rsi,%rbx', 'movq\t%r8,%rsi',
+                                  'subq\t%rcx,%rsi']})
     # aws-lc hashes a block in the first round even where 129 to 143 bytes
     # are left and its count of blocks to hash is 0, so the count is raised
-    # to 1 there: `rcx` is free again after the loop.
+    # to 1 there, which `restore` counts on.
     tail256 = Seq(
-        r.blk(t('tail_256')),
+        r.blk(t('tail_256'), drop=spill, sub=carry),
         X('cmpq\t$1,%rcx', 'adcq\t$0,%rcx'),
         rounds_hash(r, below, t('tail_256_rounds_and_x1hash'), t('tail_256_rounds'), 'cmpq\t%rcx,%r8',
                     t('tail_256_rounds')),
-        r.blk(t('tail_256_rounds+2')),
+        r.blk(t('tail_256_rounds+2'), **restore()),
         hash_while(r, t('tail_256_hash'), 'g'),
         r.blk(t('tail_256_done')))
     tail384 = Seq(
-        r.blk(t('tail_384')),
+        r.blk(t('tail_384'), drop=spill, sub=carry),
         rounds_hash(r, below, t('tail_384_rounds_and_x2hash'), t('tail_384_rounds_and_x1hash'),
                     'cmpq\t%rcx,%r8', t('tail_384_rounds_and_x1hash')),
-        r.blk(t('tail_384_rounds_and_x1hash+2')),
+        r.blk(t('tail_384_rounds_and_x1hash+2'), **restore('addq\t$10,%rcx')),
         hash_while(r, t('384_tail_hash'), 'g'),
         r.blk(t('384_tail_done')))
     tail512 = Seq(
