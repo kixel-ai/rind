@@ -19,7 +19,7 @@ on:
   # file and runs without approval. A head no run reached, such as one pushed
   # with a `GITHUB_TOKEN`, which starts none, gets the contexts from any edit
   # to its PR's title or body.
-  pull_request_target:
+  pull_request:
     branches: [main]
     # `edited` covers a PR retargeted to main, which needs the contexts too,
     # and a title or body edit, whose run would otherwise hide them.
