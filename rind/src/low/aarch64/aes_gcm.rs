@@ -26,7 +26,9 @@ pub(crate) fn seal(
     aad: &[u8],
     cipher_inout: &mut [u8],
 ) -> [u8; 16] {
-    if let Some(vg) = vg(key, table, aad.len(), cipher_inout.len(), SHORT_SEAL_BLOCKS) {
+    if is_aes192(key)
+        && let Some(vg) = vg(key, table, aad.len(), cipher_inout.len(), SHORT_SEAL_BLOCKS)
+    {
         return vg.seal(nonce, aad, cipher_inout);
     }
     tagged::<true>(key, table, nonce, aad, cipher_inout)
@@ -42,16 +44,27 @@ pub(crate) fn open(
     cipher_inout: &mut [u8],
     tag: &[u8; 16],
 ) -> bool {
-    if let Some(vg) = vg(key, table, aad.len(), cipher_inout.len(), SHORT_OPEN_BLOCKS) {
+    if is_aes192(key)
+        && let Some(vg) = vg(key, table, aad.len(), cipher_inout.len(), SHORT_OPEN_BLOCKS)
+    {
         return vg.open(nonce, aad, cipher_inout, tag);
     }
     ct_equal(&tagged::<false>(key, table, nonce, aad, cipher_inout), tag)
+}
+
+/// Whether `key` is an AES-192 one on the AES instructions, the only one
+/// [`vg`] may take, a check cheap enough to leave the short messages of every
+/// other key's path as it was.
+#[inline(always)]
+fn is_aes192(key: &AesKey) -> bool {
+    matches!(key, AesKey::Hw(HwKey::Aes192(_)))
 }
 
 /// pyca/verified-garbage's AES-GCM, for an AES-192 key on a core without the
 /// eight-way kernels' `EOR3`, where the message is past the one-pass short
 /// path's `short_blocks`, with its key context, made on the first such
 /// message.
+#[inline(never)]
 fn vg<'a>(
     key: &'a AesKey,
     table: &'a GhashTable,

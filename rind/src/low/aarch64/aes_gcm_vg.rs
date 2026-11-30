@@ -170,6 +170,7 @@ impl VgKey {
 
     /// Encrypts `inout` in place under `nonce`, and returns its tag over
     /// `aad` and the ciphertext.
+    #[inline(never)]
     pub(crate) fn seal(&self, nonce: &[u8; 12], aad: &[u8], inout: &mut [u8]) -> [u8; 16] {
         let mut tag = [0u8; 16];
         let (data, len) = (inout.as_mut_ptr(), inout.len());
@@ -204,6 +205,7 @@ impl VgKey {
     /// result: its contract (`VG.Spec.Gcm`'s `openLeak`) lets it reveal
     /// whether the open authenticated, as its ChaCha20-Poly1305's does, and
     /// `mid::aes_gcm` declassifies and branches on that result anyway.
+    #[inline(never)]
     pub(crate) fn open(
         &self,
         nonce: &[u8; 12],
