@@ -799,4 +799,35 @@ theorem der_to_fixed_correct (sig fixed : Slice U8) (L : Nat) (hL : fixed.length
       have h2 : beNat (f.drop L) < 256 ^ L := by have := beNat_lt (f.drop L); rwa [hd'] at this
       exact absurd ⟨_, _, h1, h2, hsf⟩ h
 
+/-- Verifying a DER signature as the fixed-length one `der_to_fixed` writes:
+for a check `V` that holds only of an r and s that each fit `L` bytes, such
+as ECDSA's, which holds only below the group's order, `V` of the halves
+`der_to_fixed` wrote holds exactly when `sig` is the DER encoding of some r
+and s that `V` holds of. -/
+theorem der_verifies_iff {L : Nat} (V : Nat → Nat → Prop) (hV : ∀ r s, V r s → r < 256 ^ L ∧ s < 256 ^ L)
+    {sig f : List U8}
+    (hall : ∀ r s, r < 256 ^ L → s < 256 ^ L → sig = derSig r s →
+      beNat (f.take L) = r ∧ beNat (f.drop L) = s)
+    (hex : ∃ r s, r < 256 ^ L ∧ s < 256 ^ L ∧ sig = derSig r s) :
+    (∃ r s, sig = derSig r s ∧ V r s) ↔ V (beNat (f.take L)) (beNat (f.drop L)) := by
+  constructor
+  · rintro ⟨r, s, hsig, hv⟩
+    obtain ⟨hr, hs⟩ := hV r s hv
+    obtain ⟨h1, h2⟩ := hall r s hr hs hsig
+    rwa [h1, h2]
+  · intro hv
+    obtain ⟨r, s, hr, hs, hsig⟩ := hex
+    obtain ⟨h1, h2⟩ := hall r s hr hs hsig
+    rw [h1, h2] at hv
+    exact ⟨r, s, hsig, hv⟩
+
+/-- And `sig` is no DER encoding that `V` holds of if it encodes no r and s
+that each fit `L` bytes. -/
+theorem der_verifies_none {L : Nat} (V : Nat → Nat → Prop) (hV : ∀ r s, V r s → r < 256 ^ L ∧ s < 256 ^ L)
+    {sig : List U8} (hno : ¬∃ r s, r < 256 ^ L ∧ s < 256 ^ L ∧ sig = derSig r s) :
+    ¬∃ r s, sig = derSig r s ∧ V r s := by
+  rintro ⟨r, s, hsig, hv⟩
+  obtain ⟨hr, hs⟩ := hV r s hv
+  exact hno ⟨r, s, hr, hs, hsig⟩
+
 end rind.der
