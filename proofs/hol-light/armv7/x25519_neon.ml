@@ -50,6 +50,8 @@
 
 needs "aarch32/proofs/base.ml";;
 needs "EC/curve25519.ml";;
+needs "EC/x25519.ml";;
+needs "EC/formulary_xzprojective.ml";;
 
 (* admin/prove writes the routine's bytes, as rind's release build for
    armv7-unknown-linux-gnueabihf emits them, to armv7/x25519_neon.bin, and
@@ -2924,6 +2926,316 @@ let X25519_XOR_BIT = prove
   CONV_TAC NUM_REDUCE_CONV THEN CONV_TAC WORD_REDUCE_CONV);;
 
 (* ------------------------------------------------------------------------- *)
+(* The ladder, abstractly.                                                    *)
+(* ------------------------------------------------------------------------- *)
+
+(* flipladder through DEPROJECT_LADDER_EVEN are s2n-bignum's, from
+   arm/proofs/curve25519_x25519.ml, unchanged: the swapping Montgomery
+   ladder over curve25519's xz-projective formulas, and its value at the end
+   as the x coordinate of the scalar multiple. *)
+
+
+let flipladder = define
+ `flipladder x n 0 = ((&1,&0),(&x rem &p_25519,&1)) /\
+  flipladder x n (i + 1) =
+        let (x2,z2),(x3,z3) = flipladder x n i in
+        montgomery_xzdouble curve25519
+          (if ODD(n DIV 2 EXP (255 - (i + 1))) <=> ODD(n DIV 2 EXP (255 - i))
+           then (x2,z2) else (x3,z3)),
+        montgomery_xzdiffadd curve25519 (&x,&1) (x2,z2) (x3,z3)`;;
+
+let ladder_x2 = define
+  `ladder_x2 x n i = FST(FST(flipladder x n (255 - i)))`;;
+
+let ladder_z2 = define
+  `ladder_z2 x n i = SND(FST(flipladder x n (255 - i)))`;;
+
+let ladder_x3 = define
+  `ladder_x3 x n i = FST(SND(flipladder x n (255 - i)))`;;
+
+let ladder_z3 = define
+  `ladder_z3 x n i = SND(SND(flipladder x n (255 - i)))`;;
+
+let deproject = define
+ `deproject (x,z) =
+   (x * (if p_25519 divides z then 0 else inverse_mod p_25519 z))
+   MOD p_25519`;;
+
+let curve25519x_represents = define
+ `curve25519x_represents (f:A ring) P n (X,Z) <=>
+        P IN group_carrier(montgomery_group (curve25519x f)) /\
+        montgomery_xz f (group_pow (montgomery_group (curve25519x f)) P n)
+                        (ring_of_int f X,ring_of_int f Z)`;;
+
+let CURVE25519X_REPRESENTS_DOUBLE = prove
+ (`!(f:A ring) P n Q.
+        field f /\ ring_char f = p_25519 /\
+        curve25519x_represents f P n Q
+        ==> curve25519x_represents f P (2 * n)
+                (montgomery_xzdouble curve25519 Q)`,
+  REWRITE_TAC[FORALL_PAIR_THM; curve25519x_represents] THEN
+  MAP_EVERY X_GEN_TAC
+   [`f:A ring`; `P:(A#A)option`; `n:num`; `X:int`; `Z:int`] THEN
+  STRIP_TAC THEN GEN_REWRITE_TAC RAND_CONV [GSYM PAIR] THEN
+  PURE_REWRITE_TAC[curve25519x_represents] THEN ASM_REWRITE_TAC[] THEN
+  MP_TAC(ISPECL
+   [`f:A ring`; `ring_of_num (f:A ring) A_25519`; `ring_of_num (f:A ring) 1`;
+    `P:(A#A)option`; `n:num`; `ring_of_int f X:A,ring_of_int f Z`]
+   MONTGOMERY_XZDOUBLE_GROUP) THEN
+  ASM_SIMP_TAC[GSYM curve25519x; MONTGOMERY_NONSINGULAR_CURVE25519X] THEN
+  REWRITE_TAC[RING_OF_NUM; p_25519; ARITH_EQ] THEN
+  MATCH_MP_TAC EQ_IMP THEN AP_TERM_TAC THEN
+  REWRITE_TAC[montgomery_xzdouble; curve25519x; curve25519] THEN
+  REWRITE_TAC[INTEGER_MOD_RING_CLAUSES; PAIR_EQ] THEN
+  CONV_TAC INT_REM_DOWN_CONV THEN
+  FIRST_X_ASSUM(SUBST1_TAC o SYM) THEN
+  REWRITE_TAC[RING_OF_INT_REM] THEN
+  REWRITE_TAC[GSYM RING_OF_INT_CLAUSES] THEN
+  REWRITE_TAC[RING_OF_INT_OF_NUM]);;
+
+let CURVE25519X_REPRESENTS_DIFFADD_LEFT = prove
+ (`!(f:A ring) P n X Qm Qn.
+        field f /\ ring_char f = p_25519 /\ ~(&p_25519 divides X) /\
+        curve25519x_represents f P 1 (X,&1) /\
+        curve25519x_represents f P (n + 1) Qm /\
+        curve25519x_represents f P n Qn
+        ==> curve25519x_represents f P (2 * n + 1)
+                (montgomery_xzdiffadd curve25519 (X,&1) Qm Qn)`,
+  REWRITE_TAC[FORALL_PAIR_THM; curve25519x_represents] THEN
+  MAP_EVERY X_GEN_TAC
+   [`f:A ring`; `P:(A#A)option`; `n:num`; `X:int`;
+    `Xm:int`; `Zm:int`; `Xn:int`; `Zn:int`] THEN
+  STRIP_TAC THEN GEN_REWRITE_TAC RAND_CONV [GSYM PAIR] THEN
+  PURE_REWRITE_TAC[curve25519x_represents] THEN ASM_REWRITE_TAC[] THEN
+  MP_TAC(ISPECL
+   [`f:A ring`; `ring_of_num (f:A ring) A_25519`; `ring_of_num (f:A ring) 1`;
+    `P:(A#A)option`; `n:num`;
+    `ring_of_int f X:A,ring_of_int f (&1)`;
+    `ring_of_int f Xm:A,ring_of_int f Zm`;
+    `ring_of_int f Xn:A,ring_of_int f Zn`]
+   MONTGOMERY_XZDIFFADD_GROUP) THEN
+  ASM_SIMP_TAC[GSYM curve25519x; MONTGOMERY_NONSINGULAR_CURVE25519X] THEN
+  ASM_REWRITE_TAC[RING_OF_NUM; p_25519; ARITH_EQ] THEN ANTS_TAC THENL
+   [ASM_REWRITE_TAC[RING_OF_INT_EQ_0] THEN
+    REWRITE_TAC[GSYM num_divides; DIVIDES_MOD; p_25519] THEN
+    CONV_TAC NUM_REDUCE_CONV THEN ASM_MESON_TAC[GROUP_POW_1];
+    MATCH_MP_TAC EQ_IMP THEN AP_TERM_TAC] THEN
+  REWRITE_TAC[montgomery_xzdiffadd; curve25519x; curve25519] THEN
+  REWRITE_TAC[INTEGER_MOD_RING_CLAUSES; PAIR_EQ] THEN
+  CONV_TAC INT_REM_DOWN_CONV THEN
+  FIRST_X_ASSUM(SUBST1_TAC o SYM) THEN
+  REWRITE_TAC[RING_OF_INT_REM] THEN
+  REWRITE_TAC[GSYM RING_OF_INT_CLAUSES] THEN
+  REWRITE_TAC[RING_OF_INT_OF_NUM]);;
+
+let CURVE25519X_REPRESENTS_DIFFADD_RIGHT = prove
+ (`!(f:A ring) P n X Qm Qn.
+        field f /\ ring_char f = p_25519 /\ ~(&p_25519 divides X) /\
+        curve25519x_represents f P 1 (X,&1) /\
+        curve25519x_represents f P n Qm /\
+        curve25519x_represents f P (n + 1) Qn
+        ==> curve25519x_represents f P (2 * n + 1)
+                (montgomery_xzdiffadd curve25519 (X,&1) Qm Qn)`,
+  REWRITE_TAC[FORALL_PAIR_THM] THEN REPEAT GEN_TAC THEN
+  ONCE_REWRITE_TAC[TAUT
+   `p /\ q /\ r /\ s /\ t /\ u <=> p /\ q /\ r /\ s /\ u /\ t`] THEN
+  DISCH_TAC THEN
+  FIRST_ASSUM(MP_TAC o MATCH_MP CURVE25519X_REPRESENTS_DIFFADD_LEFT) THEN
+  MATCH_MP_TAC EQ_IMP THEN AP_TERM_TAC THEN
+  REWRITE_TAC[montgomery_xzdiffadd; curve25519] THEN
+  REWRITE_TAC[PAIR_EQ; INTEGER_MOD_RING_CLAUSES] THEN CONJ_TAC THEN
+  CONV_TAC INT_REM_DOWN_CONV THEN AP_THM_TAC THEN AP_TERM_TAC THEN
+  INT_ARITH_TAC);;
+
+let FLIPLADDER_MAIN = prove
+ (`!(f:A ring) P x n i.
+        field f /\ ring_char f = p_25519 /\ ~(p_25519 divides x) /\
+        curve25519x_represents f P 1 (&x,&1) /\ n < 2 EXP 255 /\ i <= 255
+        ==> curve25519x_represents f P (n DIV 2 EXP (255 - i))
+                ((if ODD(n DIV 2 EXP (255 - i)) then SND else FST)
+                 (flipladder x n i)) /\
+            curve25519x_represents f P (n DIV 2 EXP (255 - i) + 1)
+                ((if ODD(n DIV 2 EXP (255 - i)) then FST else SND)
+                 (flipladder x n i))`,
+  REWRITE_TAC[num_divides] THEN REPLICATE_TAC 4 GEN_TAC THEN
+  REWRITE_TAC[IMP_CONJ; RIGHT_FORALL_IMP_THM] THEN REPEAT DISCH_TAC THEN
+  INDUCT_TAC THENL
+   [DISCH_THEN(K ALL_TAC) THEN REWRITE_TAC[flipladder] THEN
+    ASM_SIMP_TAC[SUB_0; DIV_LT; ARITH_ODD; ADD_CLAUSES] THEN
+    FIRST_X_ASSUM(MP_TAC o GEN_REWRITE_RULE I [curve25519x_represents]) THEN
+    SIMP_TAC[curve25519x_represents; group_pow] THEN DISCH_TAC THEN
+    FIRST_ASSUM(SUBST1_TAC o SYM) THEN REWRITE_TAC[RING_OF_INT_REM] THEN
+    STRIP_TAC THEN ASM_SIMP_TAC[CURVE25519X_GROUP; GSYM curve25519x_group] THEN
+    REWRITE_TAC[montgomery_xz; RING_OF_INT_1; RING_OF_INT_0] THEN
+    REWRITE_TAC[RING_0; RING_1] THEN ASM_MESON_TAC[field];
+    DISCH_TAC THEN FIRST_X_ASSUM(MP_TAC o check (is_imp o concl)) THEN
+    ANTS_TAC THENL [ASM_ARITH_TAC; ALL_TAC]] THEN
+  REWRITE_TAC[flipladder; ADD1] THEN
+  ASM_SIMP_TAC[ARITH_RULE
+     `SUC i <= 255 ==> 255 - i = SUC(255 - (i + 1))`] THEN
+  REWRITE_TAC[ONCE_REWRITE_RULE[MULT_SYM] (CONJUNCT2 EXP)] THEN
+  REWRITE_TAC[GSYM DIV_DIV] THEN
+  ABBREV_TAC `m = n DIV 2 EXP (255 - (i + 1)) DIV 2` THEN
+  MP_TAC(SPECL [`n DIV 2 EXP (255 - (i + 1))`; `2`]
+   (CONJUNCT1 DIVISION_SIMP)) THEN
+  ASM_REWRITE_TAC[MOD_2_CASES; GSYM NOT_ODD; COND_SWAP] THEN
+  MAP_EVERY ABBREV_TAC
+   [`b <=> ODD m`; `c <=> ODD(n DIV 2 EXP (255 - (i + 1)))`] THEN
+  DISCH_THEN(SUBST1_TAC o SYM) THEN
+  MAP_EVERY ASM_CASES_TAC [`b:bool`; `c:bool`] THEN
+  ASM_REWRITE_TAC[] THEN LET_TAC THEN ASM_REWRITE_TAC[] THEN
+  CONV_TAC(ONCE_DEPTH_CONV let_CONV) THEN ASM_REWRITE_TAC[] THEN
+  REWRITE_TAC[ADD_CLAUSES; ARITH_RULE `m * 2 = 2 * m`;
+              ARITH_RULE `(2 * m + 1) + 1 = 2 * (m + 1)`] THEN
+  ASM_MESON_TAC[CURVE25519X_REPRESENTS_DOUBLE;
+        CURVE25519X_REPRESENTS_DIFFADD_LEFT;
+        CURVE25519X_REPRESENTS_DIFFADD_RIGHT]);;
+
+let FLIPLADDER_DEGENERATE = prove
+ (`!x n i xm zm xn zn.
+        p_25519 divides x /\ flipladder x n i = (xm,zm),(xn,zn)
+        ==> zm = &0 /\ xn = &0`,
+  GEN_TAC THEN GEN_TAC THEN REWRITE_TAC[IMP_CONJ; RIGHT_FORALL_IMP_THM] THEN
+  REWRITE_TAC[num_divides; GSYM INT_REM_EQ_0] THEN DISCH_TAC THEN
+  INDUCT_TAC THEN ASM_SIMP_TAC[flipladder; PAIR_EQ] THENL
+   [MESON_TAC[]; REWRITE_TAC[flipladder; ADD1]] THEN
+  REPEAT GEN_TAC THEN LET_TAC THEN
+  SUBGOAL_THEN `z2:int = &0 /\ x3:int = &0` MP_TAC THENL
+   [ASM_MESON_TAC[]; REPLICATE_TAC 2 (POP_ASSUM(K ALL_TAC))] THEN
+  STRIP_TAC THEN COND_CASES_TAC THEN
+  ASM_REWRITE_TAC[montgomery_xzdouble; curve25519; montgomery_xzdouble;
+                  PAIR_EQ; montgomery_xzdiffadd; INTEGER_MOD_RING_CLAUSES] THEN
+  CONV_TAC INT_REM_DOWN_CONV THEN
+  DISCH_THEN(fun th -> REWRITE_TAC[GSYM th]) THEN
+  REWRITE_TAC[INT_MUL_LZERO; INT_MUL_RZERO; INT_SUB_REFL; INT_POW_ZERO;
+              ARITH_EQ; INT_REM_ZERO]);;
+
+let DEPROJECT_LADDER_EVEN = prove
+ (`!x n x2 z2.
+        n < 2 EXP 255 /\ EVEN n /\
+        (&x2 == ladder_x2 x n 0) (mod &p_25519) /\
+        (&z2 == ladder_z2 x n 0) (mod &p_25519)
+        ==> purex25519(n,x) = deproject(x2,z2)`,
+  REWRITE_TAC[ladder_x2; ladder_z2; SUB_0] THEN REPEAT STRIP_TAC THEN
+  MATCH_MP_TAC PUREX25519_UNIQUE_IMP THEN CONJ_TAC THENL
+   [REWRITE_TAC[deproject; p_25519] THEN ARITH_TAC; ALL_TAC] THEN
+  MAP_EVERY X_GEN_TAC [`f:(int#int)ring`; `Q:((int#int)#(int#int))option`] THEN
+  STRIP_TAC THEN ASM_CASES_TAC `p_25519 divides x` THENL
+   [MP_TAC(ISPECL [`x:num`; `n:num`; `255`] FLIPLADDER_DEGENERATE) THEN
+    DISCH_THEN(MP_TAC o SPECL
+     [`ladder_x2 x n 0`; `ladder_z2 x n 0`;
+      `ladder_x3 x n 0`; `ladder_z3 x n 0`]) THEN
+    ASM_REWRITE_TAC[ladder_x2; ladder_z2; ladder_x3; ladder_z3] THEN
+    ASM_REWRITE_TAC[SUB_0] THEN DISCH_THEN(CONJUNCTS_THEN SUBST_ALL_TAC) THEN
+    ASM_REWRITE_TAC[deproject; num_divides; GSYM INT_CONG_0_DIVIDES] THEN
+    REWRITE_TAC[MULT_CLAUSES; MOD_0; RING_OF_NUM_0] THEN
+    REWRITE_TAC[curve25519x_group; curve25519x] THEN
+    MATCH_MP_TAC MONTGOMERY_XMAP_EQ_0_POW THEN
+    ASM_REWRITE_TAC[GSYM curve25519x_group; GSYM curve25519x; RING_OF_NUM] THEN
+    ASM_SIMP_TAC[MONTGOMERY_NONSINGULAR_CURVE25519X; RING_OF_NUM_EQ_0] THEN
+    REWRITE_TAC[p_25519; ARITH_EQ];
+    ALL_TAC] THEN
+  MP_TAC(ISPECL [`f:(int#int)ring`; `Q:((int#int)#(int#int))option`;
+                 `x:num`; `n:num`; `255`]
+         FLIPLADDER_MAIN) THEN
+  ASM_REWRITE_TAC[SUB_REFL; EXP; DIV_1; LE_REFL] THEN ANTS_TAC THENL
+   [ASM_SIMP_TAC[curve25519x_represents; GROUP_POW_1;
+      GSYM curve25519x_group; RING_OF_INT_OF_NUM; RING_OF_NUM_1] THEN
+    ASM_SIMP_TAC[MONTGOMERY_XZ_XMAP; RING_OF_NUM_EQ_0; RING_OF_NUM];
+    DISCH_THEN(MP_TAC o CONJUNCT1) THEN ASM_REWRITE_TAC[GSYM NOT_EVEN]] THEN
+  GEN_REWRITE_TAC (LAND_CONV o RAND_CONV) [GSYM PAIR] THEN
+  REWRITE_TAC[curve25519x_represents] THEN
+  ONCE_REWRITE_TAC[GSYM RING_OF_INT_REM] THEN
+  ASM_REWRITE_TAC[GSYM curve25519x_group] THEN
+  REPEAT(FIRST_X_ASSUM(SUBST1_TAC o SYM o
+        GEN_REWRITE_RULE I [GSYM INT_REM_EQ])) THEN
+  SUBST1_TAC(SYM(ASSUME `ring_char(f:(int#int)ring) = p_25519`)) THEN
+  REWRITE_TAC[RING_OF_INT_REM; RING_OF_INT_OF_NUM] THEN
+  SPEC_TAC(`group_pow (curve25519x_group(f:(int#int)ring)) Q n`,
+           `P:((int#int)#(int#int))option`) THEN
+  MATCH_MP_TAC option_INDUCT THEN
+  GEN_REWRITE_TAC RAND_CONV [FORALL_PAIR_THM] THEN
+  ASM_SIMP_TAC[montgomery_xmap; montgomery_xz; deproject;
+               RING_OF_NUM_EQ_0; MULT_CLAUSES; MOD_0; RING_OF_NUM_0] THEN
+  X_GEN_TAC `y:int#int` THEN STRIP_TAC THEN
+  FIRST_X_ASSUM(SUBST1_TAC o SYM) THEN
+  SUBST1_TAC(SYM(ASSUME `ring_char(f:(int#int)ring) = p_25519`)) THEN
+  REWRITE_TAC[RING_OF_NUM_MOD; RING_OF_NUM_MUL; ring_div] THEN
+  AP_TERM_TAC THEN MATCH_MP_TAC RING_LINV_UNIQUE THEN
+  REWRITE_TAC[RING_OF_NUM; GSYM RING_OF_NUM_1] THEN
+  ASM_REWRITE_TAC[GSYM RING_OF_NUM_MUL; RING_OF_NUM_EQ] THEN
+  REWRITE_TAC[INVERSE_MOD_LMUL_EQ] THEN
+  ASM_SIMP_TAC[PRIME_COPRIME_EQ; PRIME_P25519]);;
+
+(* The tactics that finish X25519_LADDER_STEP's four cases: unfold the curve
+   operations, then pass each congruence through the shared polynomial
+   structure from neon2's operands to flipladder's, where the two
+   expressions agree as integer polynomials. *)
+let X25519_CONGSUB_TAC =
+  REPEAT(FIRST [FIRST_ASSUM MATCH_ACCEPT_TAC; MATCH_ACCEPT_TAC INT_CONG_REFL;
+    MATCH_MP_TAC INT_CONG_ADD THEN CONJ_TAC;
+    MATCH_MP_TAC INT_CONG_SUB THEN CONJ_TAC;
+    MATCH_MP_TAC INT_CONG_MUL THEN CONJ_TAC; MATCH_MP_TAC INT_CONG_POW]);;
+
+let X25519_STEP_FINISH_TAC =
+  REWRITE_TAC[curve25519; montgomery_xzdouble; montgomery_xzdiffadd] THEN
+  REWRITE_TAC[INTEGER_MOD_RING_CLAUSES; A_25519] THEN
+  CONV_TAC INT_REM_DOWN_CONV THEN REWRITE_TAC[INT_CONG_RREM] THEN
+  REPEAT CONJ_TAC THEN
+  W(fun (asl,w) ->
+    let l = lhand(rator w) in
+    let s = mapfilter (fun (_,th) ->
+      let c = concl th in
+      if can (term_match [] `(x:int == y) (mod &p_25519)`) c
+      then (rand(rator c), lhand(rator c)) else fail()) asl in
+    MATCH_MP_TAC INT_CONG_TRANS THEN EXISTS_TAC (subst s l) THEN
+    CONJ_TAC THENL
+     [X25519_CONGSUB_TAC;
+      MATCH_MP_TAC(INTEGER_RULE `x:int = y ==> (x == y) (mod n)`) THEN
+      INT_ARITH_TAC]);;
+
+(* One iteration of neon2's ladder, as integers: from x2, z2, x3, z3
+   congruent to flipladder's at bit i + 1 and b the swap flag, the four
+   expressions the iteration computes from the swapped values F, FF, G, GG
+   are congruent to flipladder's at bit i. *)
+let X25519_LADDER_STEP = prove
+ (`!x nn i b X2 Z2 X3 Z3 X1 F FF G GG.
+     i < 255 /\
+     (b = 1 <=> ~(ODD(nn DIV 2 EXP (i + 1)) <=> ODD(nn DIV 2 EXP i))) /\
+     (X2 == ladder_x2 x nn (i + 1)) (mod &p_25519) /\
+     (Z2 == ladder_z2 x nn (i + 1)) (mod &p_25519) /\
+     (X3 == ladder_x3 x nn (i + 1)) (mod &p_25519) /\
+     (Z3 == ladder_z3 x nn (i + 1)) (mod &p_25519) /\
+     (X1 == &x) (mod &p_25519) /\
+     F = (if b = 1 then X3 else X2) /\ FF = (if b = 1 then Z3 else Z2) /\
+     G = (if b = 1 then X2 else X3) /\ GG = (if b = 1 then Z2 else Z3)
+     ==> ((F + FF) pow 2 * (F - FF) pow 2 == ladder_x2 x nn i)
+         (mod &p_25519) /\
+         (((F + FF) pow 2 - (F - FF) pow 2) *
+          ((F - FF) pow 2 + &121666 * ((F + FF) pow 2 - (F - FF) pow 2)) ==
+          ladder_z2 x nn i) (mod &p_25519) /\
+         (((G - GG) * (F + FF) + (G + GG) * (F - FF)) pow 2 ==
+          ladder_x3 x nn i) (mod &p_25519) /\
+         (X1 * ((G - GG) * (F + FF) - (G + GG) * (F - FF)) pow 2 ==
+          ladder_z3 x nn i) (mod &p_25519)`,
+  REPEAT GEN_TAC THEN STRIP_TAC THEN
+  REPEAT(FIRST_X_ASSUM(SUBST1_TAC o check (is_var o lhs o concl))) THEN
+  REWRITE_TAC[ladder_x2; ladder_x3; ladder_z2; ladder_z3] THEN
+  SUBGOAL_THEN `255 - i = ((255 - (i + 1)) + 1)` SUBST1_TAC THENL
+   [UNDISCH_TAC `i < 255` THEN ARITH_TAC; ALL_TAC] THEN
+  REWRITE_TAC[flipladder] THEN
+  LET_TAC THEN CONV_TAC(TOP_DEPTH_CONV let_CONV) THEN
+  ASM_SIMP_TAC[ARITH_RULE `i < 255 ==> 255 - (255 - (i + 1) + 1) = i`;
+               ARITH_RULE `i < 255 ==> 255 - (255 - (i + 1)) = i + 1`] THEN
+  REPEAT(FIRST_X_ASSUM(MP_TAC o check
+    (can (term_match [] `(x:int == y) (mod &p)`) o concl))) THEN
+  ASM_REWRITE_TAC[ladder_x2; ladder_z2; ladder_x3; ladder_z3] THEN
+  ASM_CASES_TAC `ODD (nn DIV 2 EXP i)` THEN
+  ASM_CASES_TAC `ODD (nn DIV 2 EXP (i + 1))` THEN
+  RULE_ASSUM_TAC(REWRITE_RULE[]) THEN ASM_REWRITE_TAC[] THEN
+  REPEAT DISCH_TAC THEN X25519_STEP_FINISH_TAC);;
+
+(* ------------------------------------------------------------------------- *)
 (* The blocks.                                                               *)
 (* ------------------------------------------------------------------------- *)
 
@@ -2933,6 +3245,62 @@ let x25519_fe n = "x25519_neon_fe " ^ String.concat " " (map (fun i -> n ^ strin
 
 (* The ladder's step, with x2, z2, x3, z3 at playground1 + 96, 144, 192, 240,
    x1 at + 48, and 121666 at + 0. *)
+
+(* Bit i of the clamped scalar at sp + 704 and the swap flag sw, the bit
+   before it: r4 becomes their sum mod 2, the flag to swap by, and r2 its
+   negation, the mask; i and the bit go to sp + 488 and sp + 492. *)
+let X25519_NEON_0320 = prove
+ (`!pc stackpointer i sw nn.
+    aligned 32 stackpointer /\
+    nonoverlapping (word pc,0x2094) (stackpointer,736) /\
+    aarch32_nowrap (word pc) 0x2094 /\ aarch32_nowrap stackpointer 736 /\
+    i < 255 /\ sw <= 1
+    ==> ensures aarch32
+     (\s. aligned_bytes_loaded s (word pc) x25519_neon_mc /\
+          read PC s = word(pc + 0x320) /\ read SP s = stackpointer /\
+          read R1 s = word_add stackpointer (word 704) /\
+          read R4 s = word sw /\ read R5 s = word i /\
+          read (memory :> bytes(word_add stackpointer (word 704),32)) s = nn)
+     (\s. read PC s = word(pc + 0x344) /\
+          read R2 s = word_neg(word((sw + nn DIV 2 EXP i) MOD 2)) /\
+          read R4 s = word((sw + nn DIV 2 EXP i) MOD 2) /\
+          read (memory :> bytes32 (word_add stackpointer (word 488))) s = word i /\
+          read (memory :> bytes32 (word_add stackpointer (word 492))) s =
+            word((nn DIV 2 EXP i) MOD 2))
+     (MAYCHANGE [PC; R2; R4; R6] ,,
+      MAYCHANGE [memory :> bytes(word_add stackpointer (word 488),8)] ,, MAYCHANGE [events])`,
+  REWRITE_TAC[fst X25519_NEON_EXEC] THEN REPEAT STRIP_TAC THEN ENSURES_INIT_TAC "s0" THEN
+  MP_TAC(SPECL [`word_add stackpointer (word 704):int32`; `i DIV 8`; `nn:num`; `s0:aarch32state`]
+    X25519_BYTE_OF) THEN
+  ASM_REWRITE_TAC[] THEN ANTS_TAC THENL
+   [ASM_ARITH_TAC; DISCH_THEN(ASSUME_TAC o CONV_RULE(ONCE_DEPTH_CONV NORMALIZE_RELATIVE_ADDRESS_CONV))] THEN
+  AARCH32_STEPS_TAC X25519_NEON_EXEC (1--2) THEN
+  RULE_ASSUM_TAC(REWRITE_RULE[MATCH_MP X25519_SCALAR_INDEX (ASSUME `i < 255`)]) THEN
+  AARCH32_STEPS_TAC X25519_NEON_EXEC (3--9) THEN
+  ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN
+  REWRITE_TAC[X25519_BIT_WORD] THEN ASM_SIMP_TAC[X25519_XOR_BIT; WORD_SUB_LZERO]);;
+
+(* The conditional swap by the mask -b in r2, of x2 with x3 and z2 with z3,
+   then the sums and differences of the pairs. *)
+let X25519_NEON_0344 =
+  let sel b x y = "(if " ^ b ^ " = 1 then " ^ x25519_fe y ^ " else " ^ x25519_fe x ^ ")" in
+  prove
+   (x25519_block_goal_ext ("b",["b <= 1"],["read R2 s = word_neg(word b)"]) 0x344 0x458
+     [128,"a",x25519_rout; 176,"c",x25519_rout; 224,"d",x25519_rout; 272,"e",x25519_rout]
+     [128,sel "b" "a" "d" ^ " + " ^ sel "b" "c" "e",x25519_rin;
+      176,sel "b" "a" "d" ^ " - " ^ sel "b" "c" "e",x25519_rin;
+      224,sel "b" "d" "a" ^ " + " ^ sel "b" "e" "c",x25519_rin;
+      272,sel "b" "d" "a" ^ " - " ^ sel "b" "e" "c",x25519_rin]
+     x25519_consts ["R2";"R4";"R5";"R6";"R7"] [],
+    REWRITE_TAC[fst X25519_NEON_EXEC; x25519_neon_bounded; INT_ABS_BOUNDS] THEN
+    REPEAT STRIP_TAC THEN
+    FIRST_X_ASSUM(DISJ_CASES_THEN SUBST_ALL_TAC o
+      MATCH_MP (ARITH_RULE `b <= 1 ==> b = 0 \/ b = 1`)) THEN
+    CONV_TAC(ONCE_DEPTH_CONV WORD_RED_CONV) THEN REWRITE_TAC[ARITH_EQ] THEN
+    ENSURES_INIT_TAC "s0" THEN X25519_XSTEPS_PLAIN_TAC X25519_NEON_EXEC (1--69) THEN
+    ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN
+    CONV_TAC X25519_XNORM_CONV THEN REWRITE_TAC[x25519_neon_fe] THEN
+    CONV_TAC X25519_XNORM_CONV THEN X25519_LIFT_TAC);;
 
 (* x2 + z2 and x2 - z2 squared. *)
 let X25519_NEON_0458 = x25519_neon_block 0x458 0x70c
