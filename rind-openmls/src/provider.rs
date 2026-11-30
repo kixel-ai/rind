@@ -479,8 +479,6 @@ fn hpke_kdf(kdf: HpkeKdfType) -> &'static hpke::Kdf {
     }
 }
 
-/// Returns `config`'s KEM, and its suite unless its AEAD is export-only.
-/// P-521, like openmls_rust_crypto, is unsupported.
 /// Whether `enc` is an X9.62 hybrid point (`0x06`/`0x07`) on a NIST KEM.
 /// rind's HPKE takes one as aws-lc-rs does, but RustCrypto, which
 /// openmls_rust_crypto uses, refuses it; X25519's `enc` has no tag byte.
@@ -488,6 +486,8 @@ fn hybrid_enc(config: &HpkeConfig, enc: &[u8]) -> bool {
     config.0 != HpkeKemType::DhKem25519 && matches!(enc.first(), Some(0x06 | 0x07))
 }
 
+/// Returns `config`'s KEM, and its suite unless its AEAD is export-only.
+/// P-521, like openmls_rust_crypto, is unsupported.
 fn hpke_suite(
     config: &HpkeConfig,
 ) -> Result<(&'static hpke::Kem, Option<hpke::Suite>), CryptoError> {
