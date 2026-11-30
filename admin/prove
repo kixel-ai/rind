@@ -1795,7 +1795,10 @@ only_quoted rind/src/aead.rs "$out/AeadDispatch.rs" '= Algorithm \{'
 # impls are not translated, so the translation takes a set's impl as a
 # parameter: see UPSTREAM.md, "Aeneas cannot translate an auto trait's
 # built-in impl". x86_64's eight-way matrix sampler, which only ML-KEM-1024
-# runs and which passes function pointers, is opaque.
+# runs and which passes function pointers, is opaque. Rind's construction
+# proof starts at key generation on aarch64. The x86_64 keygen proof
+# starts at the VG wrapper. The AVX2 keygen schedule nests borrows that
+# Aeneas cannot translate.
 # See UPSTREAM.md, "Aeneas cannot translate several kinds of Rust".
 # The SHA-3 sponge, which x86_64, aarch64, and the portable backend translate;
 # the MCU pass leaves it opaque.
@@ -1923,7 +1926,6 @@ assembly=(
     --start-from crate::mid::mlkem::decompress
     --start-from 'crate::mid::mlkem::_::from_message_bits'
     --start-from 'crate::mid::mlkem::_::to_message_bits'
-    --start-from crate::mid::mlkem::DecapKey::keygen_mitigated
     --start-from crate::mid::mlkem::DecapKey::decaps_mitigated
     --start-from crate::mid::mlkem::DecapKey::encapsulation_key
     --start-from crate::mid::mlkem::EncapKey::parse_mitigated
@@ -2303,6 +2305,7 @@ extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" \
     --start-from crate::low::x86_64::mlkem768_vg::KeyPair::decaps \
     --opaque crate::mid::mlkem::sample_ntt::sample_ntt_8x
 extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" \
+    --start-from crate::mid::mlkem::DecapKey::keygen_mitigated \
     --include crate::low::aarch64::sha512::sha512_compress_blocks \
     --include crate::low::generic::edwards25519_msm \
     --start-from crate::mid::p256::PrivateKey::from_bytes \
