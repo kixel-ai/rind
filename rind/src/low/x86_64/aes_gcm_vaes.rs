@@ -6,8 +6,10 @@
 //! BoringSSL's, written by `admin/aes-gcm-x86/generate`: BoringSSL's
 //! instructions, laid out as the structured programs of
 //! `proofs/verified-garbage/RindIsa/X86_64/AesGcmAvx2.lean`, whose bytes
-//! `admin/prove lean` checks, and taking their last argument, the key's length,
-//! and the output in registers.
+//! `admin/prove lean` checks. They find in registers what BoringSSL's read
+//! from memory, so no branch depends on memory: the GHASH accumulator 16 bytes
+//! past the counter block (`State`), and the key's length as an argument, in
+//! place of the output's pointer, which is the input's.
 //!
 //! Only the key setups, `gcm_init_vpclmulqdq_avx2` and `_avx512`, are formally
 //! verified (`proofs/Rind/X86_64/GcmInitAvx2.lean`, `GcmInitAvx512.lean`).
@@ -99,8 +101,8 @@ impl VaesKernel {
     ) {
         let counter = add_to_counter(y0, 1);
 
-        // The AVX2 kernel takes only whole blocks, so a partial last one is
-        // done here; the AVX-512 kernel masks it.
+        // The AVX2 kernels take only whole blocks, so a partial last one is
+        // done here; the AVX-512 kernels mask it.
         let bulk = match self.width {
             Width::Avx2(_) => inout.len() & !15,
             Width::Avx512(_) => inout.len(),
@@ -110,42 +112,38 @@ impl VaesKernel {
         if !bulk.is_empty() {
             let (inout, len, aes_key, htable) =
                 (bulk.as_mut_ptr(), bulk.len(), key.as_aes_key(), &self.htable);
+            let mut state = State([counter, ghash.xi()]);
+            let [ivec, xi] = &mut state.0;
             // SAFETY: `inout` is `len` readable and writable bytes, which the
             // kernels support in place, `aes_key` is an `AES_KEY` of
             // `key_len(key)` bytes' key, and the token proves the CPU has the
             // kernel's features. `len` is a multiple of 16 for the AVX2
             // kernels.
             unsafe {
-                match self.width {
-                    Width::Avx2(_) => {
-                        let mut state = State([counter, ghash.xi()]);
-                        let key_len = key_len(key);
-                        if ENC {
-                            asm_call!(unsafe extern "sysv64" aes_gcm_enc_update_vaes_avx2(
-                                inout, key_len, len, aes_key, &mut state, htable,
-                            ))
-                        } else {
-                            asm_call!(unsafe extern "sysv64" aes_gcm_dec_update_vaes_avx2(
-                                inout, key_len, len, aes_key, &mut state, htable,
-                            ))
-                        }
-                        ghash.set_xi(&state.0[1]);
+                match (self.width, ENC) {
+                    (Width::Avx2(_), true) => {
+                        asm_call!(unsafe extern "sysv64" aes_gcm_enc_update_vaes_avx2(
+                            inout, key_len(key), len, aes_key, &mut state, htable,
+                        ))
                     }
-                    Width::Avx512(_) => {
-                        let mut xi = ghash.xi();
-                        if ENC {
-                            asm_call!(unsafe extern "sysv64" aes_gcm_enc_update_vaes_avx512(
-                                inout, inout, len, aes_key, &counter, htable, &mut xi,
-                            ))
-                        } else {
-                            asm_call!(unsafe extern "sysv64" aes_gcm_dec_update_vaes_avx512(
-                                inout, inout, len, aes_key, &counter, htable, &mut xi,
-                            ))
-                        }
-                        ghash.set_xi(&xi);
+                    (Width::Avx2(_), false) => {
+                        asm_call!(unsafe extern "sysv64" aes_gcm_dec_update_vaes_avx2(
+                            inout, key_len(key), len, aes_key, &mut state, htable,
+                        ))
+                    }
+                    (Width::Avx512(_), true) => {
+                        asm_call!(unsafe extern "sysv64" aes_gcm_enc_update_vaes_avx512(
+                            inout, inout, len, aes_key, ivec, htable, xi,
+                        ))
+                    }
+                    (Width::Avx512(_), false) => {
+                        asm_call!(unsafe extern "sysv64" aes_gcm_dec_update_vaes_avx512(
+                            inout, inout, len, aes_key, ivec, htable, xi,
+                        ))
                     }
                 }
             }
+            ghash.set_xi(&state.0[1]);
         }
 
         if !partial.is_empty() {
@@ -165,8 +163,9 @@ impl VaesKernel {
     }
 }
 
-/// The AVX2 update kernels' counter block, then their GHASH accumulator,
-/// which they read 16 bytes past the counter block.
+/// The update kernels' counter block, then their GHASH accumulator, which
+/// the AVX2 kernels read 16 bytes past the counter block and the AVX-512 ones
+/// through a pointer of its own.
 #[repr(C)]
 struct State([[u8; 16]; 2]);
 
