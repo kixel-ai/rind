@@ -1090,6 +1090,10 @@ impl SigningKey {
         if signature.len() < k {
             return Err(Error::WrongLength);
         }
+        #[expect(
+            clippy::indexing_slicing,
+            reason = "the preceding length check guarantees that the buffer has at least k bytes"
+        )]
         let signature = &mut signature[..k];
         i2osp(c, signature)?;
         Ok(signature)
