@@ -32,10 +32,10 @@ use core::arch::aarch64::{
 use core::mem::{self, MaybeUninit};
 
 use super::cpu::HaveSve2;
-use crate::low::generic::chacha20 as generic;
 use super::vg::vg_chacha20_apply_neon::vg_chacha20_apply_neon;
 use super::vg::vg_chacha20_apply_sve2::vg_chacha20_apply_sve2;
 use super::vg::vg_chacha20_init::vg_chacha20_init;
+use crate::low::generic::chacha20 as generic;
 
 pub(crate) struct ChaCha20 {
     /// As little-endian words, which on aarch64 are also the bytes VG reads.
