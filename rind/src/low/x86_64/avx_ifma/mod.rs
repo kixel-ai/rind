@@ -40,10 +40,12 @@ mod tests {
         include_str!("vg_x25519_ifma.rs"),
     ];
 
-    // The routines must not use the red zone, which Windows x86_64 lacks:
-    // no memory operand is below the stack pointer, and a routine that
-    // spills allocates its slots with `lea` on entry and frees them before
-    // each of its returns, so the stack pointer is the caller's again there.
+    // The converter's own instructions must not use the red zone, which
+    // Windows x86_64 lacks: none of its text lines has a memory operand
+    // below the stack pointer, and a routine that spills allocates its slots
+    // with `lea` on entry and frees them before each of its returns, so the
+    // stack pointer is the caller's again there. The `.byte` lines are VG's
+    // instructions, unchanged, which this test cannot read.
     #[test]
     fn spills_stay_above_the_stack_pointer() {
         for source in SOURCES {
