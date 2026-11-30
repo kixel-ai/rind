@@ -602,6 +602,7 @@ UNCHECKED = {
     ("aarch64", "chacha20_poly1305_seal"): "aws-lc's ChaCha20-Poly1305, which runs without SVE2, where no row covers it",
     ("aarch64", "vg_sha256_compress_sha2"): "PBKDF2-HMAC-SHA256's block function, which no row covers",
     ("x86_64", "aes_hw_cbc_encrypt"): "AES-CBC, which no row covers",
+    ("x86_64", "aes_hw_ctr32_encrypt_blocks"): "AES-CTR, which no row covers",
     ("x86_64", "bn_mul4x_mont"): "RSA's Montgomery products outside the Karatsuba ones the RSA rows name",
     ("x86_64", "bn_mul_mont_nohw"): "RSA's Montgomery products outside the Karatsuba ones the RSA rows name",
     ("x86_64", "bn_mulx4x_mont"): "RSA's Montgomery products outside the Karatsuba ones the RSA rows name",
