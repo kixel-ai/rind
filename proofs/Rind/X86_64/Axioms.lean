@@ -872,6 +872,42 @@ change to the trust base.
 #guard_msgs in
 #print axioms p256_ecdsa_public_key_new
 
+/-- info: 'rind.der.der_to_fixed_correct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.der.der_to_fixed_correct
+
+/-- info: 'rind.x86_64.p256_ecdsa_public_key_new_asn1' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec,
+ bignum_demont_p256_alt_spec,
+ bignum_demont_p256_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p256_spec,
+ bignum_mod_n256_spec,
+ bignum_modinv_spec,
+ bignum_montmul_p256_alt_spec,
+ bignum_montmul_p256_spec,
+ bignum_montmul_spec,
+ bignum_montsqr_p256_alt_spec,
+ bignum_montsqr_p256_spec,
+ bignum_neg_p256_spec,
+ bignum_tomont_p256_alt_spec,
+ bignum_tomont_p256_spec,
+ finish_padded_spec,
+ p256_montjadd_alt_spec,
+ p256_montjadd_spec,
+ p256_montjdouble_alt_spec,
+ p256_montjdouble_spec,
+ p256_montjmixadd_alt_spec,
+ p256_montjmixadd_spec,
+ sha256_compress_blocks_avx2_spec,
+ sha256_compress_blocks_shaext_spec,
+ vg_p256_verify_spec] -/
+#guard_msgs in
+#print axioms p256_ecdsa_public_key_new_asn1
+
 /-- info: 'rind.x86_64.p384_ecdsa_generate' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -1017,6 +1053,37 @@ change to the trust base.
  vg_p384_verify_spec] -/
 #guard_msgs in
 #print axioms p384_ecdsa_public_key_new
+
+/-- info: 'rind.x86_64.p384_ecdsa_public_key_new_asn1' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p384_spec,
+ bignum_demont_p384_alt_spec,
+ bignum_demont_p384_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p384_spec,
+ bignum_mod_n384_spec,
+ bignum_modinv_spec,
+ bignum_montmul_p384_alt_spec,
+ bignum_montmul_p384_spec,
+ bignum_montmul_spec,
+ bignum_montsqr_p384_alt_spec,
+ bignum_montsqr_p384_spec,
+ bignum_neg_p384_spec,
+ bignum_tomont_p384_alt_spec,
+ bignum_tomont_p384_spec,
+ compress_avx_spec,
+ p384_montjadd_alt_spec,
+ p384_montjadd_spec,
+ p384_montjdouble_alt_spec,
+ p384_montjdouble_spec,
+ p384_montjmixadd_alt_spec,
+ p384_montjmixadd_spec,
+ sha512_block_data_order_avx2_spec,
+ vg_p384_verify_spec] -/
+#guard_msgs in
+#print axioms p384_ecdsa_public_key_new_asn1
 
 /-- info: 'rind.x86_64.rsa_signature_new_spec' depends on axioms: [propext,
  Classical.choice,
