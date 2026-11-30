@@ -1430,8 +1430,9 @@ fn slh_dsa_pkcs8<P: our_slh_dsa::ParameterSet, R: slh_dsa::ParameterSet>(input: 
 
     // Each verifies what the other signs. A signature costs seconds natively
     // and most of a minute under SDE, and the corpus keeps dozens of keys of
-    // one set, so each tier of fuzz.yml's SDE replay spent its hour signing. sh/fuzz-replay.sh asks that replay to
-    // sign only the first key of each set; the other runs sign every key.
+    // one set, so each tier of fuzz.yml's SDE replay spent its hour signing.
+    // sh/fuzz-replay.sh asks every replay to sign only the first key of each
+    // set; the fuzzing runs sign every key.
     if sign::<P>() {
         let message = b"rind";
         let signature = ours.sign(message).unwrap();
