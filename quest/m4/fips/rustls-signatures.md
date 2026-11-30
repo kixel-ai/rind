@@ -31,6 +31,7 @@ are what remains.
   so register ACVP's TLS-v1.3 KDF in `rind-acvp` and answer it, which
   `acvptool` drives through `HKDF/<hash>/extract` and
   `HKDFExpandLabel/<hash>`, as [the scope](/quest/m4/fips/README.md) asked.
+- Publish `rind-fips`, then delete the `release = false` entries for `rind-aws-lc-rs` and `rind-rustls` from `.release-plz.toml`: crates.io refuses a package whose optional dependency is unpublished, so both adapters stay unreleased until then (decided 2026-11-29).
 - Deno's FIPS build ([denoland/deno#36906](https://github.com/denoland/deno/pull/36906))
   swaps aws-lc-rs for its FIPS module through these same features, so it is
   the first test of the swap.
@@ -40,10 +41,6 @@ are what remains.
 - Maintainer: whether the TLS 1.2 AES-GCM suites report `fips()`, as rustls's aws-lc-rs provider counts them. They run outside the module today, since it seals only TLS 1.3 records, and the `fips` default provider leaves them out.
   - Add a module service that seals TLS 1.2 records, so the suites report `fips()` (Recommended) - a swap then offers the suites aws-lc-rs's FIPS provider does
   - Keep them non-FIPS and out of the default list - no module change, but a consumer that needs TLS 1.2 finds the provider offers fewer suites than aws-lc-rs's
-- Maintainer: publishing `rind-fips` (held 2026-11-19). crates.io refuses a package whose optional dependency is unpublished (checked with `cargo package`), so `.release-plz.toml` carries `release = false` for `rind-aws-lc-rs` and `rind-rustls` until it is, which holds back their non-FIPS releases too.
-  - Keep both adapters unreleased until `rind-fips` is published (Recommended) - honors the hold, and nothing yet consumes the `fips` features from crates.io
-  - Publish `rind-fips` - the `release = false` entries come out and the features work from crates.io
-  - Move each `fips` feature to a crate of its own (`rind-aws-lc-rs-fips`, `rind-rustls-fips`) - the adapters release as before, at the cost of two more crates and an API that is no longer exactly the provider's
 
 ## Related
 
