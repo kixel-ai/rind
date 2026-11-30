@@ -285,11 +285,13 @@ mod with_the_feature {
     /// encapsulation key, which holds no secret, saves and loads.
     #[test]
     fn mlkem_decapsulation_keys_neither_leave_nor_enter_the_module() {
-        use ours::kem::{
-            DecapsulationKey, EncapsulationKey, ML_KEM_512, ML_KEM_768, ML_KEM_1024,
-        };
+        use ours::kem::{DecapsulationKey, EncapsulationKey, ML_KEM_512, ML_KEM_768, ML_KEM_1024};
 
-        for (algorithm, size) in [(&ML_KEM_512, 1632), (&ML_KEM_768, 2400), (&ML_KEM_1024, 3168)] {
+        for (algorithm, size) in [
+            (&ML_KEM_512, 1632),
+            (&ML_KEM_768, 2400),
+            (&ML_KEM_1024, 3168),
+        ] {
             let key = DecapsulationKey::generate(algorithm).unwrap();
             assert!(key.key_bytes().is_err());
             // The right length is refused too, as is a wrong one, with the

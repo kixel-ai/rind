@@ -153,8 +153,8 @@ impl KeyPair {
         // The module takes no components, so rind checks them and the module
         // then holds the key it encodes; rind's copy is wiped on drop.
         #[cfg(feature = "fips")]
-        let key = rind::rsa::KeyPair::from_pkcs8(key.to_pkcs8().as_ref())
-            .map_err(KeyRejected::rind)?;
+        let key =
+            rind::rsa::KeyPair::from_pkcs8(key.to_pkcs8().as_ref()).map_err(KeyRejected::rind)?;
         Self::new(key)
     }
 

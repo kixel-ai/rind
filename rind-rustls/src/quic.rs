@@ -1,7 +1,6 @@
+use alloc::boxed::Box;
 #[cfg(feature = "fips")]
 use std::sync::Mutex;
-
-use alloc::boxed::Box;
 
 use rind::aead::{self, quic::SAMPLE_LEN};
 #[cfg(feature = "fips")]
