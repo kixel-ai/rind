@@ -295,7 +295,10 @@ those inputs, in any worktree, restores in under a second.
   with `sha512_block_data_order_nohw` between. The theorem covers the
   routine from entry to return for a caller in A32 or T32, so every armv7
   target, and `Rind/Armv7/Sha512Entry.lean` restates it about
-  `compress_neon`. The integer routine has no proof yet.
+  `compress_neon`. `SHA512_SCALAR_MESSAGE_ROUND_CORRECT` and
+  `SHA512_SCALAR_SCHEDULE_ROUND_CORRECT` prove the two integer round bodies
+  through the state and schedule writes and the stack pointer update. The
+  round loop, feed-forward, and subroutine proof remain open.
 - `armv7/vpaes_encrypt.ml`: `VPAES_ENCRYPT_FIPS197_SUBROUTINE_CORRECT`,
   rind's proof that aws-lc's `vpaes_encrypt` in `low::arm::vpaes_armv7`,
   which armv7 runs for an AES block without the crypto extension, stores
