@@ -102,13 +102,37 @@ pub(crate) fn sha256_compress_blocks(state: &mut [u32; 8], blocks: &[u8]) {
     if blocks.is_empty() {
         return;
     }
+    if let Some(token) = HaveCryptoExt::check() {
+        // SAFETY: `blocks` is a whole number of blocks, at least one.
+        unsafe { sha256_compress_hw(token, state, blocks) }
+    } else {
+        // SAFETY: As above.
+        unsafe { sha256_compress_without_crypto(state, blocks) }
+    }
+}
+
+/// Compresses whole SHA-256 blocks with the crypto extension.
+///
+/// # Safety
+/// `blocks` must be a whole number of blocks, at least one.
+#[inline]
+unsafe fn sha256_compress_hw(_: HaveCryptoExt, state: &mut [u32; 8], blocks: &[u8]) {
+    // SAFETY: `blocks` is `len / 64` readable blocks, at least one, and the
+    // token proves the CPU has the SHA-256 instructions.
+    unsafe {
+        asm_call!(unsafe extern "C" sha256_block_data_order_hw(state, blocks.as_ptr(), blocks.len() / 64))
+    }
+}
+
+/// Compresses whole SHA-256 blocks on a CPU without the crypto extension.
+///
+/// # Safety
+/// `blocks` must be a whole number of blocks, at least one.
+#[inline]
+unsafe fn sha256_compress_without_crypto(state: &mut [u32; 8], blocks: &[u8]) {
     let (data, num) = (blocks.as_ptr(), blocks.len() / 64);
-    if HaveCryptoExt::check().is_some() {
-        // SAFETY: `blocks` is `num` readable blocks, and the token proves the
-        // CPU has the SHA-256 instructions.
-        unsafe { asm_call!(unsafe extern "C" sha256_block_data_order_hw(state, data, num)) }
-    } else if HaveNeon::check().is_some() {
-        // SAFETY: `blocks` is `num` readable blocks, and the token proves the
+    if HaveNeon::check().is_some() {
+        // SAFETY: `blocks` is `num` readable blocks, and the check proves the
         // CPU has NEON.
         unsafe { asm_call!(unsafe extern "C" sha256_block_data_order_neon(state, data, num)) }
     } else {

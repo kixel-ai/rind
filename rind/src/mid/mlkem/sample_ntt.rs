@@ -142,6 +142,31 @@ fn sample_poly_ntt_4x(inputs: &[[u8; 40]; 4], outputs: &mut [Poly; 4]) {
     }
 }
 
+/// Sample and unpack one ML-KEM-768 keygen row with a shared Keccak lane.
+#[cfg(rind_backend = "x86_64")]
+#[expect(
+    clippy::indexing_slicing,
+    reason = "col is below the length of each three-element array"
+)]
+pub(super) fn keygen_row(
+    rho: &[u8; 32],
+    row: u8,
+    lane: sha3::KeygenLane<'_>,
+    output: &mut [Poly; 3],
+) {
+    let inputs = [
+        shake_input(rho, false, row, 0),
+        shake_input(rho, false, row, 1),
+        shake_input(rho, false, row, 2),
+    ];
+    let mut samples = [[0; sha3::SHAKE_128_R_BYTES * 3]; 3];
+    let mut tails = sha3::shake128_keygen_row(&inputs, lane, &mut samples);
+    for col in 0..3 {
+        sample_from(&samples[col], &mut tails[col], &mut output[col]);
+        low::mlkem_unpack(&mut output[col]);
+    }
+}
+
 /// Extract 256 coefficients that are < Q from `sponge` by rejection
 /// sampling: FIPS-203's `SampleNTT()` loop.
 fn sample_into(mut sponge: sha3::Shake128SqueezingSponge, output: &mut Poly) {

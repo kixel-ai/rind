@@ -11,7 +11,9 @@
 #               `*` also matches the library's own `*`
 #   on          hosts, or CPU tiers as the report's tier columns name them;
 #               the entry must cover some gap where the report's data
-#               measures any of them
+#               measures any of them. A host timed on both core types of its
+#               hybrid CPU, `desktop`, is covered whole by its name, or one
+#               core type by `desktop P-cores` or `desktop E-cores`
 #
 # The weekly bench's `gate` job fails on a gap over 10% that two scheduled
 # runs in a row show without an entry here.
