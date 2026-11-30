@@ -1926,6 +1926,7 @@ assembly=(
     --start-from crate::mid::mlkem::DecapKey::keygen_mitigated
     --start-from crate::mid::mlkem::DecapKey::decaps_mitigated
     --start-from crate::mid::mlkem::DecapKey::encapsulation_key
+    --start-from crate::mid::mlkem::DecapKey::parse_mitigated
     --start-from crate::mid::mlkem::EncapKey::parse_mitigated
     --start-from crate::mid::mlkem::EncapKey::encaps_mitigated
     --include crate::low::generic::ct_copy::ct_select_i16
