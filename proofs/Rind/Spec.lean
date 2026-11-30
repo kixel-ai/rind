@@ -42,7 +42,9 @@ https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f
 and proven there to be the u-coordinate of the scalar multiple on Curve25519.
 
 It is opaque here: nothing is assumed of it beyond the routine contracts in
-`Rind.<Arch>.S2nBignum`, which restate s2n-bignum's theorems about it. -/
+`Rind.<Arch>.S2nBignum`, which restate s2n-bignum's theorems about it, and
+`Rind.Armv7.Curve25519`'s `ladder_neon_spec`, which restates rind's HOL Light
+theorem about BoringSSL's NEON ladder. -/
 opaque rfcx25519 : Nat → Nat → Nat
 
 /-! ## The NIST curves' group law

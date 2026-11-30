@@ -612,8 +612,8 @@ def NoCurveIfma : Prop := CurveIfma none
 which on aarch64 is s2n-bignum's, HOL Light's `rfcx25519`, for any `o`. -/
 def cpuX25519 (_ : Option low.aarch64.curve25519_ifma.Curve25519Ifma) : Nat → Nat → Nat := rfcx25519
 
-/-- X25519 of a scalar and the base point, 9, as x86_64's dispatch computes it
-where `CurveIfma o`: `cpuX25519 o`'s. -/
+/-- X25519 of a scalar and the base point, 9, which aarch64's public key
+computes on the same routine as its shared secret: `cpuX25519 o`'s. -/
 def cpuX25519Base (o : Option low.aarch64.curve25519_ifma.Curve25519Ifma) (k : Nat) : Nat :=
   cpuX25519 o k 9
 

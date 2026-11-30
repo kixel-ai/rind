@@ -2317,8 +2317,9 @@ beyond Lean's own.
   `Rind/X86_64/Kdf/{TypesExternal,FunsExternal}.lean`, of what the HKDF and
   PBKDF2 pass leaves opaque, and `Rind/Aarch64/Kdf/VgExternal.lean`, of what
   aarch64's alone does.
-- `Rind/Armv7/Curve25519.lean`: armv7's X25519 dispatch, over
-  `Rind/Armv7/Dalek.lean`, the axioms restating BAIF's theorems, and
+- `Rind/Armv7/Curve25519.lean`: armv7's X25519 dispatch, with
+  `ladder_neon_spec`, the axiom restating `armv7/x25519_neon.ml`'s theorem,
+  over `Rind/Armv7/Dalek.lean`, the axioms restating BAIF's theorems, and
   `Rind/Dalek.lean`, BAIF's X25519 and byte encodings as those proofs read
   them; `Rind/Armv7/Ed25519.lean`, armv7's Ed25519, over the same axioms and
   `Rind/DalekEdwards.lean`, BAIF's Edwards points and encodings in
