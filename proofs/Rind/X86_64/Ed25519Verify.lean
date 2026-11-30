@@ -338,7 +338,7 @@ bytes, refused if its y-coordinate is one of libsodium's small-order list,
 refused unless it encodes a point of the group, and otherwise its
 verification is `ed25519Verifies`, rind's cofactorless check with the
 challenge reduced mod L, with that point, for messages under 2⁶⁴ - 64 bytes. -/
-theorem ed25519_public_key_new (h : Runs) (hmsm : Msm.MsmS2n) (hs : RunsSha512) (hi : NoCurveIfma) (key : Slice U8) :
+theorem ed25519_public_key_new (h : Runs) (hmsm : Msm.MsmS2n) (hs : RunsSha512) (hi : NoCurveIfma) (ha : NoAvxIfma) (key : Slice U8) :
     high.signature.ed25519.PublicKey.new key ⦃ r =>
       if key.length ≠ 32 then r = .Err (.KeyRejected .WrongLength)
       else if leNat key.val % 2 ^ 255 ∈ edSmallOrderY then r = .Err (.KeyRejected .SmallOrder)
@@ -349,7 +349,7 @@ theorem ed25519_public_key_new (h : Runs) (hmsm : Msm.MsmS2n) (hs : RunsSha512) 
               (.Ok () : core.result.Result Unit error.Error) else .Err .BadSignature ⦄
       else r = .Err (.KeyRejected .NotOnCurve) ⦄ := by
   unfold high.signature.ed25519.PublicKey.new
-  step with high_from_bytes_spec h hs hi key as ⟨r, hr⟩
+  step with high_from_bytes_spec h hs hi ha key as ⟨r, hr⟩
   split_ifs at hr ⊢ with hl hso hv
   · subst hr; simp [core.result.Result.map]
   · subst hr; simp [core.result.Result.map]

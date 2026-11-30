@@ -578,6 +578,11 @@ def CurveIfma (o : Option low.aarch64.curve25519_ifma.Curve25519Ifma) : Prop :=
 on every aarch64 CPU, which lacks the x86_64 AVX-512 IFMA routines. -/
 def NoCurveIfma : Prop := CurveIfma none
 
+/-- The check for x86_64's AVX-IFMA X25519 and Ed25519 verification returned
+`none`, as it does on every aarch64 CPU, so Ed25519 verification runs
+s2n-bignum's routines and rind's glue, as on x86_64 where `NoAvxIfma` holds. -/
+def NoAvxIfma : Prop := low.aarch64.curve25519_avx_ifma.Curve25519AvxIfma.check = ok none
+
 /-- RFC 7748's X25519 as x86_64's dispatch computes it where `CurveIfma o`,
 which on aarch64 is s2n-bignum's, HOL Light's `rfcx25519`, for any `o`. -/
 def cpuX25519 (_ : Option low.aarch64.curve25519_ifma.Curve25519Ifma) : Nat → Nat → Nat := rfcx25519

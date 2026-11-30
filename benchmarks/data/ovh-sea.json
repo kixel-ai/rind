@@ -100,6 +100,7 @@
    "avx512f": 0,
    "avx512dq": 0,
    "avx512ifma": 0,
+   "avxifma": 0,
    "avx512bw": 0,
    "avx512vl": 0,
    "avx512vbmi": 0,

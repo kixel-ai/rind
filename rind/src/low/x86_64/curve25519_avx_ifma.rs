@@ -2,30 +2,14 @@
 
 //! X25519 and Ed25519 verification on CPUs with AVX-IFMA and no AVX-512,
 //! through [`super::avx_ifma`]'s re-encoding of pyca/verified-garbage's
-//! AVX-512 IFMA routines. On Arrow Lake they take 0.66 of the mulx routines'
-//! time for X25519 (see `BENCHMARKS.md`).
-
-use core::mem::MaybeUninit;
+//! AVX-512 IFMA routines. On a Core Ultra 7 270K Plus (Arrow Lake) X25519
+//! took 0.90 of s2n-bignum's mulx routine's time on a P-core and 0.66 on an
+//! E-core, and Ed25519 verification 0.89 and 0.94.
 
 use super::avx_ifma;
 use super::cpu::HaveAvxIfmaForCurve25519;
+use super::curve25519_ifma::{Scratch, as_bytes, as_bytes_mut};
 use crate::low;
-
-/// The working space the routines take, aligned to a cache line as VG's own
-/// API aligns it. They accept any initial contents and may leave secrets in
-/// it, which rind leaves on the stack, as AGENTS.md's wipe rule says.
-#[repr(C, align(64))]
-struct Scratch<const N: usize>(MaybeUninit<[u64; N]>);
-
-impl<const N: usize> Scratch<N> {
-    fn new() -> Self {
-        Self(MaybeUninit::uninit())
-    }
-
-    fn as_mut_ptr(&mut self) -> *mut [u64; N] {
-        self.0.as_mut_ptr()
-    }
-}
 
 /// Proof that the CPU runs the AVX-IFMA X25519 and Ed25519 verification.
 #[derive(Clone, Copy, Debug)]
@@ -43,24 +27,21 @@ impl Curve25519AvxIfma {
     #[inline(never)]
     pub(crate) fn x25519(self, res: &mut [u64; 4], scalar: &[u64; 4], point: &[u64; 4]) {
         let _mcdt = low::Mcdt::enter();
-        let (scalar, point) = (bytes(scalar), bytes(point));
-        let mut out = [0u8; 32];
         let mut scratch = Scratch::<512>::new();
-        // SAFETY: `out`, `scalar`, and `point` are 32 bytes and `scratch`
+        // SAFETY: `res`, `scalar`, and `point` are 32 bytes and `scratch`
         // 4096, distinct objects, so none overlaps another, the return
         // address, or the stack below it, or wraps the address space. The
         // token proves the CPU features.
         unsafe {
             asm_call!(unsafe extern "sysv64" (avx_ifma::vg_x25519_exchange_ifma::vg_x25519_exchange_ifma)(
-                &mut out,
-                &scalar,
-                &point,
+                as_bytes_mut(res),
+                as_bytes(scalar),
+                as_bytes(point),
                 scratch.as_mut_ptr()
             ))
         };
-        // Its return value says whether `out` is zero, which the caller
+        // Its return value says whether `res` is zero, which the caller
         // checks itself, as on every other CPU.
-        *res = words(&out);
     }
 
     /// Whether `sig` is an Ed25519 signature of `msg` by `public` (RFC 8032
@@ -86,24 +67,6 @@ impl Curve25519AvxIfma {
         };
         ok == 1
     }
-}
-
-/// Little-endian words as bytes.
-fn bytes(words: &[u64; 4]) -> [u8; 32] {
-    let mut out = [0u8; 32];
-    for (b, w) in out.as_chunks_mut::<8>().0.iter_mut().zip(words) {
-        *b = w.to_le_bytes();
-    }
-    out
-}
-
-/// Bytes as little-endian words.
-fn words(bytes: &[u8; 32]) -> [u64; 4] {
-    let mut out = [0u64; 4];
-    for (w, b) in out.iter_mut().zip(bytes.as_chunks::<8>().0) {
-        *w = u64::from_le_bytes(*b);
-    }
-    out
 }
 
 #[cfg(test)]

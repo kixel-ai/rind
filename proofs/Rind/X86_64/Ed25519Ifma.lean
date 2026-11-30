@@ -46,7 +46,7 @@ theorem from_seed_ifma_spec {t : Curve25519Ifma} (hi : CurveIfma (some t)) : Fro
   intro seed
   unfold mid.ed25519.SigningKey.from_seed low.ct.into_public low.ct.into_secret
   simp only [bind_ok]
-  rw [hi]
+  rw [hi.1]
   simp only [bind_ok]
   step as ⟨e, b, he, hb⟩
   exact ⟨rfl, he, hb, t, rfl⟩
@@ -86,7 +86,7 @@ theorem mid_from_bytes_ifma_spec (h : Runs) (hheld : low.entry.Entry.assert_held
     rw [ha] at hr1
     split_ifs at hr1 ⊢ with hv
     · obtain ⟨pt, rfl, hpt⟩ := hr1
-      rw [hi]
+      rw [hi.1]
       simp [core.result.Result.Insts.CoreOpsTry.branch, ha]
     · subst hr1
       simp [core.result.Result.Insts.CoreOpsTry.branch,

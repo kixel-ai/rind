@@ -543,8 +543,8 @@ impl HaveAdxForVg {
 }
 
 /// Proof that the CPU has what X25519 and Ed25519 verification run for AVX-IFMA,
-/// the VEX encoding of IFMA that Alder Lake's successors and Zen 5 have
-/// without AVX-512: AVX-IFMA, AVX, AVX2, BMI1, BMI2, and ADX. A CPU with
+/// the VEX encoding of IFMA, which Arrow Lake, Lunar Lake, and Sierra Forest
+/// have without AVX-512: AVX-IFMA, AVX, AVX2, BMI1, BMI2, and ADX. A CPU with
 /// AVX-512 IFMA runs [`HaveIfmaForCurve25519`]'s routines instead.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct HaveAvxIfmaForCurve25519(());
