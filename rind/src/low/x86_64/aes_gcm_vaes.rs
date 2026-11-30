@@ -99,8 +99,6 @@ impl VaesKernel {
         ghash: &mut Ghash<'_>,
         inout: &mut [u8],
     ) {
-        let counter = add_to_counter(y0, 1);
-
         // The AVX2 kernels take only whole blocks, so a partial last one is
         // done here; the AVX-512 kernels mask it.
         let bulk = match self.width {
@@ -108,6 +106,7 @@ impl VaesKernel {
             Width::Avx512(_) => inout.len(),
         };
         let (bulk, partial) = inout.split_at_mut(bulk);
+        let mut state = State([add_to_counter(y0, 1), ghash.xi()]);
 
         if !bulk.is_empty() {
             let (inout, len, aes_key, htable) = (
@@ -116,7 +115,6 @@ impl VaesKernel {
                 key.as_aes_key(),
                 &self.htable,
             );
-            let mut state = State([counter, ghash.xi()]);
             let [ivec, xi] = &mut state.0;
             // SAFETY: `inout` is `len` readable and writable bytes, which the
             // kernels support in place, `aes_key` is an `AES_KEY` of
@@ -152,8 +150,11 @@ impl VaesKernel {
 
         if !partial.is_empty() {
             // The kernel took `bulk.len() / 16` counter blocks, modulo 2^32
-            // as GCM increments them.
-            let keystream = key.encrypt_block(&add_to_counter(&counter, (bulk.len() / 16) as u32));
+            // as GCM increments them. The first is read back from `state`:
+            // carried across the call in a register instead, it cost a
+            // 1350-byte seal 1.5% on Arrow Lake.
+            let ivec = &state.0[0];
+            let keystream = key.encrypt_block(&add_to_counter(ivec, (bulk.len() / 16) as u32));
             if !ENC {
                 ghash.add(partial);
             }
