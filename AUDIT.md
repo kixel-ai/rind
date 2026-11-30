@@ -291,7 +291,7 @@ Hand-written arithmetic no proof covers, by where it came from:
   NEON SHA-384/512. Vectors and fuzzing reach each on its tier; aws-lc-rs, which runs
   that code too, checks only the glue, and the independent oracle checks the
   routine. rind's structured copies of aws-lc's aarch64 ChaCha20-Poly1305
-  and its x86_64 AVX2 seal are proven constant-time but not correct, and
+  and its x86_64 AVX2 seal and open are proven constant-time but not correct, and
   aws-lc-rs's originals check them.
 - **Graviola's** code under AES, GHASH, SHA-256, HMAC, P-256, P-384,
   ML-KEM, and RSA, wherever ALGORITHMS.md names it. Vectors, differential
