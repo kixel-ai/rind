@@ -67,15 +67,10 @@ fn rsa() {
     type Hash = rind_digest::sha2::Sha256;
 
     let key = rsa::RsaPrivateKey::from_pkcs8_der(include_bytes!("data/rsa2048.pkcs8.der")).unwrap();
-    let signer = pkcs1v15::SigningKey::<Hash>::try_new(key.clone()).unwrap();
-    let verifier = signer.verifying_key().clone();
-    verifier.verify(b"clone", &signer.sign(b"clone")).unwrap();
+    let public = rsa::RsaPublicKey::from(&key);
+    let verifier = pkcs1v15::VerifyingKey::<Hash>::try_new(public.clone()).unwrap();
     assert_eq!(format!("{verifier:?}"), "VerifyingKey { .. }");
-    assert_eq!(format!("{signer:?}"), "SigningKey { .. }");
-
-    let signer = pss::SigningKey::<Hash>::try_new(key).unwrap();
-    let verifier = signer.verifying_key().clone();
-    verifier.verify(b"clone", &signer.sign(b"clone")).unwrap();
+    assert_eq!(format!("{:?}", verifier.clone()), "VerifyingKey { .. }");
+    let verifier = pss::VerifyingKey::<Hash>::try_new(public).unwrap();
     assert_eq!(format!("{verifier:?}"), "VerifyingKey { .. }");
-    assert_eq!(format!("{signer:?}"), "SigningKey { .. }");
 }

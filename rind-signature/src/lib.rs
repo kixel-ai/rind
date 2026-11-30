@@ -1,5 +1,5 @@
-//! `signature` 2's traits on rind: `Signer` and `Verifier` for Ed25519, ECDSA,
-//! and RSA.
+//! `signature` 2's traits on rind: `Signer` and `Verifier` for Ed25519 and ECDSA,
+//! and `Verifier` for RSA.
 //!
 //! Each module keeps the names, paths, and re-exports of the RustCrypto crate
 //! it stands in for (`ed25519_dalek`'s in [`ed25519`], `p256::ecdsa` and its

@@ -5,10 +5,7 @@
 //! index that depends on them. Outputs that are public by design are marked
 //! defined before the test checks them. The wrappers copy no key: each passes
 //! the bytes it is given to rind, which marks and wipes what it keeps.
-//! RSA's import has no test here: `rsa` 0.9 keeps its private integers in
-//! `num-bigint-dig`, whose storage is private and whose arithmetic is variable
-//! time, so there is nothing of the key to mark secret in place; rind's own
-//! ctgrind tests cover its RSA signing.
+//! RSA has no test here: this line only verifies, with public keys.
 
 use crabgrind::memcheck::{self, MemState};
 use crabgrind::valgrind::{self, RunningMode};

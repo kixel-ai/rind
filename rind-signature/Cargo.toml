@@ -19,7 +19,7 @@ ed25519 = ["dep:ed25519"]
 p256 = ["dep:p256", "dep:ecdsa"]
 p384 = ["dep:p384", "dep:ecdsa"]
 p521 = ["dep:p521", "dep:ecdsa"]
-rsa = ["dep:rsa", "dep:rind-digest", "dep:zeroize"]
+rsa = ["dep:rsa", "dep:rind-digest"]
 
 [dependencies]
 rind = { version = "0.4.0", path = "../rind", default-features = false }
@@ -33,8 +33,6 @@ p521 = { version = "0.13", default-features = false, features = ["ecdsa-core"], 
 rsa = { version = "0.9.10", default-features = false, optional = true }
 # RSA's key types are generic over a hash, which this crate names with rind-digest's.
 rind-digest = { version = "0.10.0", path = "../rind-digest", default-features = false, optional = true }
-# Wipes the private integers an `rsa` key is read into rind through.
-zeroize = { version = "1", default-features = false, features = ["alloc"], optional = true }
 
 [dev-dependencies]
 sha2 = "0.10"
