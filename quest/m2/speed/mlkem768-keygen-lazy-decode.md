@@ -2,7 +2,7 @@
 
 ## Goal
 
-`mlkem768-keygen` closes its 1.20-1.35x gap against `pyca/verified-garbage` on x86_64 without AVX-512 (`nixos`, `desktop`, `ovh-iad`, `ovh-sea`) and Apple silicon (`kixtop`'s M4, `mini`'s M5 Pro) recorded in `benchmarks/gaps.toml`, without regressing `mlkem768-decaps` or `mlkem768-combined` (TLS 1.3 `X25519MLKEM768` handshakes).
+`mlkem768-keygen` closes the remaining gap against `pyca/verified-garbage` on x86_64 without AVX-512 (`nixos`, `desktop`, `ovh-iad`, `ovh-sea`) and Apple silicon (`kixtop`'s M4, `mini`'s M5 Pro) recorded in `benchmarks/gaps.toml`. Preserve `mlkem768-decaps`, `mlkem768-combined`, and TLS 1.3 `X25519MLKEM768` handshake performance.
 
 ## Plan
 
@@ -10,11 +10,11 @@ Decided 2026-11-28 (maintainer, `/quest-plan`): ✅ optimize rind's `kpke_keygen
 
 Decided 2026-11-29 (maintainer, `/quest-run`): ✅ keep `H(ek)` eager and optimize Keccak in keygen sampling. Reuse packed SHAKE128 states across the first three blocks and batch matrix and noise permutations where supported. Rejected deferring `H(ek)` into decapsulation. [Decision](https://github.com/kixel-ai/rind/pull/1236#issuecomment-7265149647)
 
-- `DecapKey::kpke_keygen` in `rind/src/mid/mlkem.rs` samples `A` and the noise polynomials, transposes `A` into a 5.4 KiB `Box<Decoded>`, and computes `H(ek)` before returning the key.
-- Profile `kpke_keygen` and `decaps_rind` on Arrow Lake (`desktop`), Zen 3 (`nixos`), and Apple M4 (`kixtop`) to evaluate:
-  - avoiding the eager heap allocation and/or matrix transpose during `kpke_keygen` (e.g., keeping `a_hat` untransposed or building `Decoded` lazily on first decaps, and checking whether sampling `A` directly in transposed order or multiplying by `A` without a separate transpose pass wins on both `keygen` and `combined`);
-  - verifying `mlkem768-keygen`, `mlkem768-decaps`, `mlkem768-combined`, and `rustls-full-handshake-group/x25519mlkem768` all hold or improve.
-- Keep `kpke_keygen`, `decaps_rind`, and `encaps_rind` names and Aeneas-translatable structure intact, replace the `self.ek_pke.decoded.is_some()` dispatch in `decaps_mitigated` (`rind/src/mid/mlkem.rs:477-479`) with an explicit flag so a lazily decoded rind key never falls back to repeated `Self::decode(&dk, true)` (`SampleNTT`) on every decaps, and update any affected `Decoded` / `DecodedHolds` proofs in `proofs/Rind/Aarch64/MlKemEncrypt.lean` and `MlKemSample.lean` so `admin/prove` stays green in the same PR.
+Decided 2026-11-29 (maintainer, `/quest-run`): ✅ land the AVX2 speedup on its own and keep this quest for the remaining gap. The AVX2 path samples the matrix row by row and keeps `H(ek)` eager and the decoded transposed matrix available for decapsulation. Keygen still takes 20% longer than verified-garbage on Arrow Lake and 13% longer on Zen 3. The Apple silicon gap remains open. [Decision](https://github.com/kixel-ai/rind/pull/1236#issuecomment-7267717305)
+
+- Start on x86 with the two legacy `movd` instructions in s2n-bignum's `mlkem_reduce`. A scratch build with VEX `vmovd` removed roughly 12 AVX/SSE transition assists per Arrow Lake keygen and saved 9.0% of core cycles. It left a 13% gap in the same run. Update the instruction encodings and proof upstream, then refresh rind's byte and proof bindings with the import.
+- Profile the residual on Arrow Lake (`desktop`) and Zen 3 (`nixos`). Measure packed rejection sampling and row encoding if they still account for enough of the gap. Profile `kpke_keygen` and `decaps_rind` separately on Apple M4 (`kixtop`) and M5 Pro (`mini`), where the x86 reduction change does not apply. Recheck `mlkem768-keygen`, `mlkem768-decaps`, `mlkem768-combined`, and `rustls-full-handshake-group/x25519mlkem768` against the same controls.
+- Keep `kpke_keygen`, `decaps_rind`, and `encaps_rind` names and Aeneas-translatable structure intact. If profiling supports deferring matrix allocation or transposition, give `decaps_mitigated` an explicit dispatch flag so a lazily decoded rind key never falls back to repeated `Self::decode(&dk, true)` (`SampleNTT`). Update any affected `Decoded` and `DecodedHolds` proofs in the same PR.
 - Re-check `ctgrind`, `ct-binsec`, and `rind/tests/zeroing.rs` (whole-value wipe of `DecapKey` and any cached decoded state), and remove the `mlkem768-keygen` entry from `benchmarks/gaps.toml` once closed.
 
 ### Measurements on 2026-11-29
