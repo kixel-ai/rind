@@ -16,12 +16,12 @@
    the cipher of the ith counter block after the one at ivec.
 
    The proof follows the code's shape:
-   - ONE runs the path of a single block, from the entry to the return;
-   - PRE, 0x60 to 0x144, sets up a 16-aligned frame at fp, 136 to 151 bytes
+   - CTR_ONE runs the path of a single block, from the entry to the return;
+   - CTR_PRE, 0x60 to 0x144, sets up a 16-aligned frame at fp, 136 to 151 bytes
      below the entry rsp, writes the counter blocks 0 to 7 xor k0 to it, and
      keeps the first six in xmm2 to xmm7;
-   - ITER, 0x160 to 0x574, is one iteration of the eight-block loop, and LOOP
-     all n div 8 of them, to 0x57a;
+   - CTR_ITER, 0x160 to 0x574, is one iteration of the eight-block loop, and
+     LOOP all n div 8 of them, to 0x57a;
    - TAIL, 0x588 to 0x736, encrypts the last one to seven blocks, through a
      call to _aesni_encrypt8 for five or more;
    - EPI, 0x736 to the return, zeroes the vector registers and the frame and
@@ -33,7 +33,9 @@
    the states carry those halves as ghost values. Each piece is a symbolic
    simulation, case by case on the key size; their blocks of memory are
    numbers, blocks_num, so that the loop's invariant and the pieces' frames
-   say which blocks are written. *)
+   say which blocks are written. admin/prove loads every proof into one
+   session, so the pieces whose plain names HOL Light already binds (ONE,
+   PRE, ITER) carry a CTR_ prefix, lest the later proofs rewrite with them. *)
 needs "x86_64/aes_hw_lib.ml";;
 
 (* admin/prove writes the function's object, as rind's release build emits
@@ -885,7 +887,7 @@ let ONE_GOAL = `!key ks r buf iv x ivec pc.
     MAYCHANGE [memory :> bytes(buf,16)] ,,
     MAYCHANGE [events])`;;
 
-let ONE = time prove(ONE_GOAL,
+let CTR_ONE = time prove(ONE_GOAL,
   REWRITE_TAC[SOME_FLAGS] THEN REPEAT GEN_TAC THEN STRIP_TAC THEN
   KEY_CASES_TAC THEN ENSURES_INIT_TAC "s0" THEN GHOST_YMMS_TAC THEN
   X86_XSTEPS_UNTIL_TAC AES_HW_CTR32_ENCRYPT_BLOCKS_EXEC 0x7ad 1 THEN
@@ -1095,7 +1097,7 @@ let SPLIT_READ_TAC pat =
   FIRST_ASSUM(STRIP_ASSUME_TAC o MATCH_MP READ_SLOT_SPLIT o
               check (fun th -> can (term_match [] pat) (concl th)));;
 
-let PRE = time prove(PRE_GOAL,
+let CTR_PRE = time prove(PRE_GOAL,
   REWRITE_TAC[ALL; SOME_FLAGS; IMP_CONJ] THEN REPEAT GEN_TAC THEN REPEAT DISCH_TAC THEN
   FP_ALIGNED_TAC THEN KEY_CASES_TAC THEN ENSURES_INIT_TAC "s0" THEN
   SPLIT_READ_TAC `read (memory :> bytes128 ivec) s0 = iv` THEN
@@ -1194,7 +1196,7 @@ let BLOCKS8_CONV t =
                          blocks_num f i 8`) t
   then BLOCKS_EXPAND_CONV t else failwith "BLOCKS8_CONV";;
 
-let ITER = time prove(ITER_GOAL,
+let CTR_ITER = time prove(ITER_GOAL,
   REWRITE_TAC[SOME_FLAGS] THEN REPEAT GEN_TAC THEN STRIP_TAC THEN
   SUBGOAL_THEN `val(word(m - 8):int64) = m - 8` ASSUME_TAC THENL
    [REWRITE_TAC[VAL_WORD; DIMINDEX_64] THEN MATCH_MP_TAC MOD_LT THEN NUM_ASM_ARITH_TAC;
@@ -1238,7 +1240,7 @@ let RDX_NEXT8 = prove
 
 let ITER_STEP_TAC =
   MP_TAC(SPECL [`key:int64`; `ks:int128 list`; `r:num`; `buf:int64`; `n:num`; `j:num`;
-                `m:num`; `iv:int128`; `inp:num->int128`; `fp:int64`; `pc:num`] ITER) THEN
+                `m:num`; `iv:int128`; `inp:num->int128`; `fp:int64`; `pc:num`] CTR_ITER) THEN
   ASM_REWRITE_TAC[SOME_FLAGS] THEN
   X86_BIGSTEP_TAC AES_HW_CTR32_ENCRYPT_BLOCKS_EXEC "s1";;
 
@@ -1512,7 +1514,7 @@ let MAIN_SMALL_TAC =
     ENSURES_INIT_TAC "s0" THEN
     RULE_ASSUM_TAC(REWRITE_RULE[READ_ONE; READ_ONE16; MULT_CLAUSES]) THEN
     MP_TAC(SPECL [`key:int64`; `ks:int128 list`; `r:num`; `buf:int64`; `iv:int128`;
-                  `(inp:num->int128) 0`; `ivec:int64`; `pc:num`] ONE) THEN
+                  `(inp:num->int128) 0`; `ivec:int64`; `pc:num`] CTR_ONE) THEN
     ASM_REWRITE_TAC[SOME_FLAGS] THEN
     X86_BIGSTEP_TAC AES_HW_CTR32_ENCRYPT_BLOCKS_EXEC "s1" THEN
     ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[ctr_out; AES_CTR32_BLOCK_0];
@@ -1528,7 +1530,7 @@ let MAIN_SMALL_TAC =
 let MAIN_PRE_TAC =
   ENSURES_INIT_TAC "s0" THEN X86_STEPS_TAC AES_HW_CTR32_ENCRYPT_BLOCKS_EXEC (1--3) THEN
   MP_TAC(SPECL [`key:int64`; `ks:int128 list`; `r:num`; `n:num`; `iv:int128`; `ivec:int64`;
-                `pc:num`; `stackpointer:int64`; `rbp0:int64`; `fp:int64`] PRE) THEN
+                `pc:num`; `stackpointer:int64`; `rbp0:int64`; `fp:int64`] CTR_PRE) THEN
   ASM_REWRITE_TAC[ALL; SOME_FLAGS] THEN
   X86_BIGSTEP_TAC AES_HW_CTR32_ENCRYPT_BLOCKS_EXEC "s4" THEN
   RULE_ASSUM_TAC(REWRITE_RULE[ADD_CLAUSES]);;
