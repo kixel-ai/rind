@@ -23,6 +23,14 @@
    2^26 + 2^22 (even) and 2^25 + 2^22 (odd) and leaves them within 2^25 and
    2^24 + 2^8, so the sum or difference of two results is a valid input.
 
+   X25519_NEON_SUBROUTINE_CORRECT is the routine's theorem: it writes
+   rfcx25519 of the scalar and the point, RFC 7748's X25519, for a caller
+   that leaves it 832 bytes below sp. It composes the blocks' theorems as
+   big steps: X25519_NEON_CORE runs from the aligned frame to the epilogue
+   through the prologue, the unpack, the ladder's 255 bits, the inversion,
+   and the freeze, and the subroutine theorem adds the frame's setup and
+   teardown around it.
+
    The routine, by PC, with slots at playground1 = sp + 32 (r3):
      0x0000-0x0034  frame: vpush q4-q7, sp aligned down to 32, r4-r11 saved
      0x0034-0x00cc  constants at sp + 512..575, 121666 at +0, scalar
@@ -45,8 +53,8 @@
      0x17f0-0x1f08  x2 / z2 into +144, by an addition chain of 12 rounds,
                     each a squaring loop (its body at 0x18c4-0x1bb4,
                     X25519_NEON_18C4) and a multiplication
-     0x1f08-0x2094  +144 frozen and packed into the output, and the frame
-                    restored *)
+     0x1f08-0x206c  +144 frozen and packed into the output
+     0x206c-0x2094  r4-r11 and sp restored, d8-d15 popped, and the return *)
 
 needs "aarch32/proofs/base.ml";;
 needs "EC/curve25519.ml";;
@@ -4438,7 +4446,9 @@ let x25519_qvs ks = String.concat " /\\ " (map (fun i -> Printf.sprintf "read Q%
 let x25519_saved = [0,"c4";4,"c5";8,"c6";12,"c7";16,"c8";20,"c9";24,"c10";28,"c11";480,"c12";484,"lr"];;
 
 let x25519_saved_facts s = String.concat " /\\ " (map (fun (off,v) -> Printf.sprintf
-  "read (memory :> bytes32 (word_add stackpointer (word %d))) %s = %s" off s v) x25519_saved);;
+  "read (memory :> bytes32 %s) %s = %s"
+  (if off = 0 then "stackpointer" else Printf.sprintf "(word_add stackpointer (word %d))" off) s v)
+  x25519_saved);;
 
 let x25519_scalar_n = "val(e0:int64) + 2 EXP 64 * val(e1:int64) + 2 EXP 128 * val(e2:int64) + 2 EXP 192 * val(e3:int64)";;
 
@@ -4702,10 +4712,13 @@ let X25519_NN_TOP = prove
 
 let x25519_qs_at k = map (fun i -> parse_term(Printf.sprintf "read Q%d s%d" i k));;
 
-let x25519_core_frame =
+(* The core's frame, with its stack region. *)
+let x25519_core_frame_at region =
   "MAYCHANGE [PC; R0; R1; R2; R3; R4; R5; R6; R7; R8; R9; R10; R11] ,, MAYCHANGE [NF; ZF; CF; VF] ,,
    MAYCHANGE [Q0; Q1; Q2; Q3; Q4; Q5; Q6; Q7; Q8; Q9; Q10; Q11; Q12; Q13; Q14; Q15] ,,
-   MAYCHANGE [memory :> bytes(res,32); memory :> bytes(stackpointer,736)] ,, MAYCHANGE [events]";;
+   MAYCHANGE [memory :> bytes(res:int32,32); memory :> bytes(" ^ region ^ ")] ,, MAYCHANGE [events]";;
+
+let x25519_core_frame = x25519_core_frame_at "stackpointer:int32,736";;
 
 (* The routine from its aligned frame to its epilogue, in blocks: the
    prologue, the unpack, the ladder's initial state and its 255 bits, the
@@ -4788,3 +4801,150 @@ let X25519_NEON_CORE =
     MATCH_MP_TAC X25519_NEON_RESULT THEN EXISTS_TAC x2 THEN EXISTS_TAC z2 THEN
     ASM_REWRITE_TAC[INT_CONG_REFL] THEN
     MATCH_MP_TAC INT_CONG_TRANS THEN EXISTS_TAC (x25519_fe_of 5 176) THEN ASM_REWRITE_TAC[]);;
+
+(* The aligned frame within the 832 bytes below the caller's sp: the vpush
+   takes the top 64, and sp less 800 rounded down to 32 starts at most 32
+   bytes above sp - 832, so its 736 bytes end at or below the vpush's. The
+   step's address conversions match a region by its base's numeral offset,
+   which X25519_SUB832 gives the frame's. *)
+let X25519_SUB832 = WORD_BLAST
+  `word_sub (x:int32) (word 832) = word_add x (word 4294966464)`;;
+
+let X25519_FP_VAL = prove
+ (`!sp:int32. aarch32_nowrap (word_sub sp (word 832)) 832
+   ==> val(word_and (word_add sp (word 4294966496)) (word 4294967264)) =
+       (val(word_sub sp (word 832)) + 32) -
+       (val(word_sub sp (word 832)) + 32) MOD 32`,
+  GEN_TAC THEN REWRITE_TAC[aarch32_nowrap] THEN
+  ABBREV_TAC `b = word_sub (sp:int32) (word 832)` THEN DISCH_TAC THEN
+  SUBGOAL_THEN `word_add (sp:int32) (word 4294966496) = word_add b (word 32)`
+  SUBST1_TAC THENL
+   [EXPAND_TAC "b" THEN CONV_TAC WORD_BLAST; ALL_TAC] THEN
+  SUBGOAL_THEN `val(word_add (b:int32) (word 32)) = val b + 32` ASSUME_TAC THENL
+   [REWRITE_TAC[VAL_WORD_ADD_CASES; DIMINDEX_32; VAL_WORD] THEN
+    CONV_TAC NUM_REDUCE_CONV THEN COND_CASES_TAC THEN ASM_ARITH_TAC;
+    ALL_TAC] THEN
+  ABBREV_TAC `x = word_add (b:int32) (word 32)` THEN
+  SUBGOAL_THEN `word_and (x:int32) (word 4294967264) =
+                word_sub x (word_and x (word(2 EXP 5 - 1)))` SUBST1_TAC THENL
+   [CONV_TAC NUM_REDUCE_CONV THEN CONV_TAC WORD_BLAST; ALL_TAC] THEN
+  REWRITE_TAC[VAL_WORD_SUB_CASES; VAL_WORD_AND_MASK_WORD] THEN
+  ASM_REWRITE_TAC[MOD_LE] THEN CONV_TAC NUM_REDUCE_CONV THEN REWRITE_TAC[]);;
+
+let X25519_FRAME_FACTS = prove
+ (`!(sp:int32) a l.
+     aarch32_nowrap (word_sub sp (word 832)) 832
+     ==> aligned 32 (word_and (word_add sp (word 4294966496)) (word 4294967264)) /\
+         aarch32_nowrap (word_and (word_add sp (word 4294966496)) (word 4294967264)) 736 /\
+         contained (word_and (word_add sp (word 4294966496)) (word 4294967264),736)
+                   (word_add sp (word 4294966464),768) /\
+         nonoverlapping (word_add sp (word 4294967232),64)
+                        (word_and (word_add sp (word 4294966496)) (word 4294967264),736) /\
+         (nonoverlapping (a,l) (word_sub sp (word 832),832)
+          ==> nonoverlapping (a,l)
+                (word_and (word_add sp (word 4294966496)) (word 4294967264),736) /\
+              nonoverlapping (a,l) (word_add sp (word 4294967232),64))`,
+  REPEAT GEN_TAC THEN DISCH_TAC THEN
+  FIRST_ASSUM(ASSUME_TAC o MATCH_MP X25519_FP_VAL) THEN
+  POP_ASSUM MP_TAC THEN POP_ASSUM MP_TAC THEN
+  SUBGOAL_THEN `word_add (sp:int32) (word 4294967232) =
+                word_add (word_sub sp (word 832)) (word 768)` SUBST1_TAC THENL
+   [CONV_TAC WORD_BLAST; ALL_TAC] THEN
+  ABBREV_TAC `fp = word_and (word_add (sp:int32) (word 4294966496)) (word 4294967264)` THEN
+  ABBREV_TAC `b = word_sub (sp:int32) (word 832)` THEN
+  REWRITE_TAC[aarch32_nowrap] THEN REPEAT DISCH_TAC THEN
+  SUBGOAL_THEN `val(word_add (b:int32) (word 768)) = val b + 768` ASSUME_TAC THENL
+   [REWRITE_TAC[VAL_WORD_ADD_CASES; DIMINDEX_32; VAL_WORD] THEN
+    CONV_TAC NUM_REDUCE_CONV THEN COND_CASES_TAC THEN ASM_ARITH_TAC;
+    ALL_TAC] THEN
+  MP_TAC(SPEC `val(b:int32) + 32` (MATCH_MP DIVISION (ARITH_RULE `~(32 = 0)`))) THEN
+  ABBREV_TAC `r = (val(b:int32) + 32) MOD 32` THEN
+  ABBREV_TAC `q = (val(b:int32) + 32) DIV 32` THEN STRIP_TAC THEN
+  SUBGOAL_THEN `word_add (sp:int32) (word 4294966464) = b` SUBST1_TAC THENL
+   [EXPAND_TAC "b" THEN CONV_TAC WORD_BLAST; ALL_TAC] THEN
+  REWRITE_TAC[nonoverlapping; contained; aligned; DIMINDEX_32] THEN
+  REPEAT CONJ_TAC THENL
+   [CONV_TAC(NUM_REDUCE_CONV THENC DIVIDES_CONV);
+    REWRITE_TAC[divides] THEN EXISTS_TAC `q:num` THEN ASM_ARITH_TAC;
+    ASM_ARITH_TAC;
+    MATCH_MP_TAC CONTAINED_MODULO_SIMPLE THEN ASM_ARITH_TAC;
+    MATCH_MP_TAC NONOVERLAPPING_MODULO_SIMPLE THEN DISJ2_TAC THEN ASM_ARITH_TAC;
+    DISCH_TAC THEN CONJ_TAC THEN
+    MATCH_MP_TAC NONOVERLAPPING_MODULO_SUBREGIONS THEN
+    MAP_EVERY EXISTS_TAC [`val(a:int32)`; `l:num`; `val(b:int32)`; `832`] THEN
+    ASM_REWRITE_TAC[CONTAINED_MODULO_REFL; LE_REFL] THEN
+    MATCH_MP_TAC CONTAINED_MODULO_SIMPLE THEN ASM_ARITH_TAC]);;
+
+(* The core's frame, at the aligned frame fp, widened to the 768 bytes below
+   the vpush's, so a big step over it keeps the saved d8-d15. *)
+let x25519_core_frame_wide = parse_term
+ ("(" ^ x25519_core_frame_at "fp:int32,736" ^ ") subsumed (" ^
+  x25519_core_frame_at "word_add (stackpointer:int32) (word 4294966464),768" ^ ")");;
+
+(* The routine as rind calls it: X25519_NEON_CORE between the frame's setup
+   and its teardown, which restores what the AAPCS keeps, sp, r4-r11 from
+   the frame and d8-d15 from the vpush. The frame is the 832 bytes below sp,
+   of which the routine uses at most 828. *)
+let X25519_NEON_SUBROUTINE_CORRECT = prove
+ (`!res scalar n point X pc stackpointer returnaddress.
+    aarch32_bx_target returnaddress /\ aligned 4 stackpointer /\
+    aarch32_nowrap (word pc) 0x2094 /\ aarch32_nowrap res 32 /\
+    aarch32_nowrap scalar 32 /\ aarch32_nowrap point 32 /\
+    aarch32_nowrap (word_sub stackpointer (word 832)) 832 /\
+    nonoverlapping (word pc,0x2094) (word_sub stackpointer (word 832),832) /\
+    nonoverlapping (res,32) (word_sub stackpointer (word 832),832) /\
+    nonoverlapping (scalar,32) (word_sub stackpointer (word 832),832) /\
+    nonoverlapping (point,32) (word_sub stackpointer (word 832),832) /\
+    nonoverlapping (res,32) (word pc,0x2094)
+    ==> ensures aarch32
+         (\s. aligned_bytes_loaded s (word pc) x25519_neon_mc /\
+              read PC s = word pc /\ read SP s = stackpointer /\
+              read LR s = returnaddress /\
+              C_ARGUMENTS [res; scalar; point] s /\
+              read (memory :> bytes(scalar,32)) s = n /\
+              read (memory :> bytes(point,32)) s = X)
+         (\s. read PC s = returnaddress /\
+              read (memory :> bytes(res,32)) s = rfcx25519(n,X))
+         (MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI ,,
+          MAYCHANGE [memory :> bytes(res,32);
+                     memory :> bytes(word_sub stackpointer (word 832),832)])`,
+  REWRITE_TAC[MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI; C_ARGUMENTS;
+              fst X25519_NEON_EXEC] THEN
+  REPEAT GEN_TAC THEN
+  DISCH_THEN(fun th -> STRIP_ASSUME_TAC th THEN
+                       STRIP_ASSUME_TAC(REWRITE_RULE[X25519_SUB832] th)) THEN
+  ENSURES_EXISTING_PRESERVED_TAC `SP` THEN
+  MAP_EVERY (fun c -> ENSURES_PRESERVED_TAC ("init_" ^ fst(dest_const c)) c)
+    [`R4`; `R5`; `R6`; `R7`; `R8`; `R9`; `R10`; `R11`; `Q4`; `Q5`; `Q6`; `Q7`] THEN
+  ENSURES_INIT_TAC "s0" THEN
+  (* vpush, the caller's sp into r12, and sp aligned down. *)
+  AARCH32_STEPS_TAC X25519_NEON_EXEC (1--4) THEN
+  MAP_EVERY (fun (a,l) ->
+      MP_TAC(SPECL [`stackpointer:int32`; a; l] X25519_FRAME_FACTS) THEN
+      ASM_REWRITE_TAC[] THEN STRIP_TAC)
+   [`word pc:int32`,`8340`; `res:int32`,`32`; `scalar:int32`,`32`;
+    `point:int32`,`32`] THEN
+  ABBREV_TAC `fp = word_and (word_add stackpointer (word 4294966496))
+                            (word 4294967264):int32` THEN
+  SUBGOAL_THEN x25519_core_frame_wide ASSUME_TAC THENL
+   [REPEAT(MATCH_MP_TAC SUBSUMED_SEQ THEN CONJ_TAC) THEN
+    REWRITE_TAC[SUBSUMED_REFL; MAYCHANGE; SEQ_ID] THEN
+    MATCH_MP_TAC SUBSUMED_SEQ THEN REWRITE_TAC[SUBSUMED_REFL] THEN
+    MATCH_MP_TAC SUBSUMED_ASSIGNS_SUBCOMPONENTS THEN
+    MATCH_MP_TAC SUBSUMED_ASSIGNS_BYTES THEN ASM_REWRITE_TAC[GSYM contained];
+    ALL_TAC] THEN
+  MP_TAC(SPECL ([`pc:num`; `fp:int32`; `res:int32`; `scalar:int32`; `point:int32`;
+                 `n:num`; `X:num`] @
+                map (fun i -> mk_var("init_R" ^ string_of_int i,`:int32`)) (4--11) @
+                [`word_add stackpointer (word 4294967232):int32`;
+                 `returnaddress:int32`]) X25519_NEON_CORE) THEN
+  ASM_REWRITE_TAC[] THEN
+  FIRST_X_ASSUM(fun th ->
+    if concl th = x25519_core_frame_wide
+    then DISCH_THEN(MP_TAC o MATCH_MP ENSURES_FRAME_SUBSUMED o CONJ th)
+    else failwith "") THEN
+  AARCH32_BIGSTEP_TAC X25519_NEON_EXEC "s5" THEN
+  (* The caller's registers reloaded, sp restored, vpop, and bx lr. *)
+  AARCH32_STEPS_TAC X25519_NEON_EXEC (6--15) THEN
+  ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[AARCH32_JOIN_HALVES] THEN
+  REWRITE_TAC[X25519_SUB832] THEN MONOTONE_MAYCHANGE_TAC);;
