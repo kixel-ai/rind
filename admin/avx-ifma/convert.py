@@ -1,10 +1,3 @@
-import glob
-import os
-import pathlib
-import re
-import subprocess
-import sys
-
 """Re-encodes pyca/verified-garbage's AVX-512VL/IFMA x86_64 routines as VEX AVX-IFMA.
 
 usage: convert.py REPO NAME CONVERTED_SIBLINGS(comma separated)
@@ -15,6 +8,14 @@ Every EVEX `vpmadd52luq`, `vpmadd52huq`, and `vpxorq` on ymm0 to ymm15 becomes i
 whole live range, or else spilled around that range to a stack frame the routine allocates (no red zone, so Windows is safe) and frees before
 `ret`, unwiped like any stack temporary; 512-bit zeroing becomes `vzeroall`. Anything else EVEX fails the run.
 """
+import glob
+import os
+import pathlib
+import re
+import subprocess
+import sys
+
+
 REPO = sys.argv[1]
 V = REPO + "/rind/src/low/x86_64/vg/"
 name = sys.argv[2]
@@ -73,18 +74,6 @@ for l in dis.splitlines():
         if mm and ins:
             ins[-1][1].extend(mm.group(2).split())
 # cut the stubs
-first_stub = (
-    min(
-        int(l.split()[0].rstrip(":"), 16)
-        for l in subprocess.check_output(["nm", "-n", f"w_{name}.o"])
-        .decode()
-        .splitlines()
-        for _ in [0]
-        if False
-    )
-    if False
-    else None
-)
 nm = {
     l.split()[2]: int(l.split()[0], 16)
     for l in subprocess.check_output(["nm", f"w_{name}.o"]).decode().splitlines()
