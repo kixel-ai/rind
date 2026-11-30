@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 
-# Usage: admin/ct-binsec [--target TARGET] [--timeout SECONDS] [--exact] [filter...]
+# Usage: admin/ct-binsec [--target TARGET] [--timeout SECONDS] [--exact]
+#                        [--require-native-features] [filter...]
 #
 # The symbolic constant-time check (see `rind/src/low/ct_binsec.rs`). For
 # each rind test named `ct_binsec...` whose name contains a `filter`, or with
@@ -21,7 +22,7 @@
 # through `--cfg rind_cpu_disable`, as `admin/ctgrind`'s jobs deny theirs.
 # `RIND_CPU_DISABLE_*` in the environment denies more. A test may force the
 # CPU check of a routine in `CONTRACTS`, which this stubs, to check the Rust
-# around it on any CPU.
+# around it. Tests that also call native code need its CPU features.
 #
 # Run it in `nix develop .#binsec`.
 
@@ -127,6 +128,11 @@ UNDECODED = {
     "x86_64": ["aes", "vaes", "avx512f", "avx512dq", "avx512ifma", "avx512bw"]
     + ["avx512vl", "avx512vbmi", "avx512vbmi2"],
     "aarch64": ["aes", "pmull", "sha2", "sha3", "sve2", "dit"],
+}
+
+# P-256 derives the public key in native code before calling the IFMA stub.
+NATIVE_FEATURES = {
+    "ct_binsec_p256_ifma_ecdh": {"bmi2", "adx", "avx", "avx2"},
 }
 
 # pyca/verified-garbage's routines whose leakage rind imports as VG's proven
@@ -563,6 +569,29 @@ def is_planted(name):
     return name.split("::")[-1].startswith("ct_binsec_planted")
 
 
+def supported_tests(names, required):
+    if not any(n.rsplit("::", 1)[-1] in NATIVE_FEATURES for n in names):
+        return names
+    with open("/proc/cpuinfo", encoding="utf-8") as cpuinfo:
+        flags = [set(line.split(":", 1)[1].split()) for line in cpuinfo if line.startswith("flags")]
+    host_flags = set.intersection(*flags) if flags else set()
+    selected = []
+    for name in names:
+        features = NATIVE_FEATURES.get(name.rsplit("::", 1)[-1], ())
+        missing = sorted(
+            feature for feature in features
+            if feature not in host_flags or "RIND_CPU_DISABLE_" + feature in os.environ
+        )
+        if missing:
+            reason = "{} requires {}".format(name, ", ".join(missing))
+            if required:
+                sys.exit("ct-binsec: " + reason)
+            print("skip " + reason)
+        else:
+            selected.append(name)
+    return selected
+
+
 def dump(exe, name, target, tmp):
     """Runs `name` under gdb, dumping it at its region into `tmp`, and
     returns the core's path, the addresses of the markers and of the
@@ -762,6 +791,8 @@ def main():
     # A search cut short at this many seconds is incomplete, so it fails.
     parser.add_argument("--timeout", type=int, default=None)
     parser.add_argument("--exact", action="store_true")
+    parser.add_argument("--require-native-features", action="store_true",
+                        help="fail if a selected test lacks a required CPU feature")
     parser.add_argument("filter", nargs="*", default=[""])
     args = parser.parse_args()
     target = args.target or host()
@@ -772,6 +803,7 @@ def main():
     names = tests(exe, args.filter, args.exact)
     if all(is_planted(n) for n in names):
         sys.exit("ct-binsec: no ct_binsec test matches {}".format(" ".join(args.filter)))
+    names = supported_tests(names, args.require_native_features)
 
     failed = False
     for name in names:

@@ -239,10 +239,14 @@ mod tests {
     fn ct_binsec_p256_ifma_ecdh() {
         use crate::agreement::{ECDH_P256, PrivateKey};
 
+        // The region derives a public key with native ADX code. Only its
+        // IFMA agreement call is stubbed.
+        if HaveAdxForVg::check().is_none() {
+            return;
+        }
         crate::low::force_vg_contracts();
-        let vg = P256::check().expect("BMI2, ADX, AVX, and AVX2");
         assert!(
-            matches!(vg.width(), Width::Ifma(_)),
+            HaveIfmaForVgP256::check().is_some(),
             "the IFMA check is forced"
         );
         crate::low::ct_binsec::checked(|| {
