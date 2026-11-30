@@ -189,8 +189,8 @@ fn transfer(from: &mut Connection, to: &mut Connection, buf: &mut Vec<u8>) {
 
 /// Whether a handshake between the configs gets as far as the server's first
 /// flight, as one fails when the client offers no signature scheme the server's
-/// key signs with: rustls's aws-lc-rs provider has no ML-DSA, though it builds a
-/// server config around an ML-DSA key.
+/// key signs with: rustls-openssl loads an ML-DSA key through OpenSSL, and so
+/// builds a server config around it, but selects no ML-DSA signature scheme.
 fn can_handshake(client: &Arc<ClientConfig>, server: &Arc<ServerConfig>) -> bool {
     let mut client = Connection::Client(
         ClientConnection::new(client.clone(), "localhost".try_into().unwrap()).unwrap(),

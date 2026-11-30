@@ -1853,6 +1853,26 @@ def place_label(place):
     return f"`{name}`" + place.removeprefix(name) if name in HOSTS else f"{place} tier"
 
 
+def places_in_order(places):
+    """Places by name, a host's performance cores before its efficiency cores."""
+    return sorted(places, key=lambda p: (p.endswith(f" {E_CORES}"), p))
+
+
+def site_places(entry, covered):
+    """A gaps.toml entry's places for the site: each as `{name, host, view}`,
+    where `view` is the name of the site's table that shows it, none for a
+    core type the site has no table for. A host named alone, whose data has
+    core types, becomes each of its core types that measures a gap."""
+    seen = {place for _, place in covered}
+    out = []
+    for p in entry["on"]:
+        for place in [s for s in places_in_order(seen) if place_host(s) == p and s != p] or [p]:
+            host = place_host(place) in HOSTS
+            view = None if place.endswith(f" {E_CORES}") else place_host(place)
+            out.append({"name": place, "host": host, "view": view})
+    return out
+
+
 def times(host):
     """Each operation's time by library on a host, by row name."""
     out = {}
@@ -2069,7 +2089,7 @@ def gap_table(gaps):
         # Only the places that measure a gap: an entry may also cover a tier whose run came in under 10%.
         # A host named alone shows each of its core types that measures one.
         seen = {place for _, place in covered}
-        shown = dict.fromkeys(s for p in e["on"] for s in sorted(seen) if s == p or place_host(s) == p)
+        shown = dict.fromkeys(s for p in e["on"] for s in places_in_order(seen) if s == p or place_host(s) == p)
         on = ", ".join(map(place_label, shown))
         ratios = [ratio for ratio, _ in covered.values()]
         spread = f"{min(ratios):.2f}×" + (f" to {max(ratios):.2f}×" if max(ratios) - min(ratios) >= 0.005 else "")
@@ -2802,7 +2822,7 @@ def site_data(hosts, tiers, verified, gaps):
         data["gaps"].append(
             {
                 "operations": [{"id": op, "label": label(op) if op in rows else None} for op in e["operations"]],
-                "on": [{"name": p, "host": place_host(p) in HOSTS} for p in e["on"]],
+                "on": site_places(e, covered),
                 "low": round(min(ratios), 2),
                 "high": round(max(ratios), 2),
                 "fastest": sorted({COLUMNS[lib] for _, lib in covered.values()}),

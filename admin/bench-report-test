@@ -479,7 +479,20 @@ class Gaps(unittest.TestCase):
         self.assertIn("| AES-256-GCM seal, 16 KB | 2.40 µs ✓ | 2.00 µs |", md)
         self.assertIn(", noisy |", md)
         data = br.site_data(self.hosts, None, VERIFIED, gaps)
-        self.assertEqual(data["gaps"][2]["on"], [{"name": "desktop", "host": True}])
+        # The site has no table for the E-cores, so the place links to none.
+        self.assertEqual(data["gaps"][2]["on"], [{"name": "desktop E-cores", "host": True, "view": None}])
+        self.assertEqual(data["gaps"][0]["on"], [{"name": "nixos", "host": True, "view": "nixos"}])
+        self.assertEqual(data["gaps"][1]["on"], [{"name": "x86_64", "host": False, "view": "x86_64"}])
+        # A P-core gap links to the host's table, which shows those cores.
+        self.hosts["desktop"]["results"][0]["ns"] = 2600.0
+        both = br.site_data(self.hosts, None, VERIFIED, self.load(self.X25519, self.SHA256, {**self.GCM, "on": '["desktop"]'}))
+        self.assertEqual(
+            both["gaps"][2]["on"],
+            [
+                {"name": "desktop P-cores", "host": True, "view": "desktop"},
+                {"name": "desktop E-cores", "host": True, "view": None},
+            ],
+        )
         self.assertEqual(next(h for h in data["hosts"] if h["name"] == "desktop")["gaps"], {})
 
     def test_every_gap_needs_a_decision(self):
