@@ -107,7 +107,9 @@ const SPECS: &[&str] = &[
 /// `group` axis of `prove.yml`'s `spec-tests` job to these. A group name's
 /// part before a `.` is its family: the specs of a family are checked in each
 /// of its groups, which split a family's sections to run them in parallel.
-pub const GROUPS: &[&str] = &["mlkem.a", "mlkem.b", "mlkem.c", "slhdsa", "digests", "rest"];
+pub const GROUPS: &[&str] = &[
+    "mlkem.a", "mlkem.b", "mlkem.c", "slhdsa.a", "slhdsa.b", "digests", "rest",
+];
 
 fn family(group: &str) -> &str {
     group.split_once('.').map_or(group, |(family, _)| family)

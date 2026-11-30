@@ -59,41 +59,41 @@ pub const SECTIONS: &[Section] = &[
     ("mlkem512.1", "mlkem.c", |run| {
         mlkem::<rind::kem::MlKem512>(run, "512", 1, 2)
     }),
-    ("slhdsa-shake-256f", "slhdsa", |run| {
+    ("slhdsa-shake-256f", "slhdsa.a", |run| {
         slhdsa::<rind::slh_dsa::SlhDsaShake256f>(run, "SLH-DSA-SHAKE-256f")
     }),
-    ("slhdsa-sha2-256f", "slhdsa", |run| {
-        slhdsa::<rind::slh_dsa::SlhDsaSha2_256f>(run, "SLH-DSA-SHA2-256f")
-    }),
-    ("slhdsa-shake-192f", "slhdsa", |run| {
-        slhdsa::<rind::slh_dsa::SlhDsaShake192f>(run, "SLH-DSA-SHAKE-192f")
-    }),
-    ("slhdsa-sha2-192f", "slhdsa", |run| {
+    ("slhdsa-sha2-192f", "slhdsa.a", |run| {
         slhdsa::<rind::slh_dsa::SlhDsaSha2_192f>(run, "SLH-DSA-SHA2-192f")
     }),
-    ("slhdsa-shake-128f", "slhdsa", |run| {
+    ("slhdsa-shake-128f", "slhdsa.a", |run| {
         slhdsa::<rind::slh_dsa::SlhDsaShake128f>(run, "SLH-DSA-SHAKE-128f")
     }),
-    ("slhdsa-sha2-128f", "slhdsa", |run| {
-        slhdsa::<rind::slh_dsa::SlhDsaSha2_128f>(run, "SLH-DSA-SHA2-128f")
-    }),
-    ("slhdsa-shake-256s", "slhdsa", |run| {
-        slhdsa::<rind::slh_dsa::SlhDsaShake256s>(run, "SLH-DSA-SHAKE-256s")
-    }),
-    ("slhdsa-sha2-256s", "slhdsa", |run| {
+    ("slhdsa-sha2-256s", "slhdsa.a", |run| {
         slhdsa::<rind::slh_dsa::SlhDsaSha2_256s>(run, "SLH-DSA-SHA2-256s")
     }),
-    ("slhdsa-shake-192s", "slhdsa", |run| {
+    ("slhdsa-shake-192s", "slhdsa.a", |run| {
         slhdsa::<rind::slh_dsa::SlhDsaShake192s>(run, "SLH-DSA-SHAKE-192s")
     }),
-    ("slhdsa-sha2-192s", "slhdsa", |run| {
+    ("slhdsa-sha2-128s", "slhdsa.a", |run| {
+        slhdsa::<rind::slh_dsa::SlhDsaSha2_128s>(run, "SLH-DSA-SHA2-128s")
+    }),
+    ("slhdsa-sha2-256f", "slhdsa.b", |run| {
+        slhdsa::<rind::slh_dsa::SlhDsaSha2_256f>(run, "SLH-DSA-SHA2-256f")
+    }),
+    ("slhdsa-shake-192f", "slhdsa.b", |run| {
+        slhdsa::<rind::slh_dsa::SlhDsaShake192f>(run, "SLH-DSA-SHAKE-192f")
+    }),
+    ("slhdsa-sha2-128f", "slhdsa.b", |run| {
+        slhdsa::<rind::slh_dsa::SlhDsaSha2_128f>(run, "SLH-DSA-SHA2-128f")
+    }),
+    ("slhdsa-shake-256s", "slhdsa.b", |run| {
+        slhdsa::<rind::slh_dsa::SlhDsaShake256s>(run, "SLH-DSA-SHAKE-256s")
+    }),
+    ("slhdsa-sha2-192s", "slhdsa.b", |run| {
         slhdsa::<rind::slh_dsa::SlhDsaSha2_192s>(run, "SLH-DSA-SHA2-192s")
     }),
-    ("slhdsa-shake-128s", "slhdsa", |run| {
+    ("slhdsa-shake-128s", "slhdsa.b", |run| {
         slhdsa::<rind::slh_dsa::SlhDsaShake128s>(run, "SLH-DSA-SHAKE-128s")
-    }),
-    ("slhdsa-sha2-128s", "slhdsa", |run| {
-        slhdsa::<rind::slh_dsa::SlhDsaSha2_128s>(run, "SLH-DSA-SHA2-128s")
     }),
     ("sha2-sha384", "digests", |run| sha2(run, "sha384")),
     ("sha2-sha512", "digests", |run| sha2(run, "sha512")),
@@ -2279,19 +2279,22 @@ fn slhdsa_context(interface: &str, t: &Value) -> String {
 
 /// SLH-DSA's parameter set `set`, FIPS 205's name for `P`: key generation,
 /// signing, and verification on ACVP's vectors, and against rind on random
-/// inputs. The spec hashes about 2,000 times a second, so an `f` set's
-/// signature, of 100,000 to 300,000 hashes, takes one to three minutes, and
-/// an `s` set's key, about 300,000, three to five minutes, and its signature,
-/// over 2,000,000, more than a run can spend. Without `full`, an `f` set
-/// runs one vector of each of key generation and signing and an `s` set none,
-/// and every set four of verification; with it, an `f` set runs every key
-/// generation vector and one signature under each interface, and an `s` set
-/// one key generation vector, and every set every verification vector. Each
-/// set signs nothing at random but under the `f` sets, and makes a key at
-/// random only where it ran a key generation vector: one of each, whatever
-/// the random count, since one costs as much as a vector. The `s` sets'
-/// signing runs the algorithms the `f` sets' runs, with their parameters,
-/// which their key generation and verification vectors check.
+/// inputs. The spec hashes 1,000 to 2,000 times a second, so an `f` set's
+/// signature, of 100,000 to 330,000 hashes, takes one to six minutes, an `s`
+/// set's key, about 300,000, three to six minutes, and its signature, over
+/// 2,000,000, more than a run can spend. The sets are two groups, each a
+/// runner's work in the nightly run, of three `f` sets and three `s` sets, so
+/// that each runs every spec. Without `full`, an `f` set runs one vector of
+/// each of key generation and signing, but for the 256-bit sets, which sign
+/// none, and an `s` set none, and every set two of verification under each
+/// interface, one passing and one failing; with it, an `f` set runs every key
+/// generation vector and one signature under each interface, and an `s` set one
+/// key generation vector, and every set every verification vector. Each set
+/// signs at random only where it signed a vector, and makes a key at random
+/// only where it ran a key generation vector: one of each, whatever the random
+/// count, since one costs as much as a vector. The `s` sets' signing runs the
+/// algorithms the `f` sets' runs, with their parameters, which their key
+/// generation and verification vectors check.
 fn slhdsa<P: rind::slh_dsa::ParameterSet>(run: &mut Run, set: &str) {
     use rind::slh_dsa::{KeyPair, PublicKey};
     let fast = set.ends_with('f');
@@ -2327,7 +2330,10 @@ fn slhdsa<P: rind::slh_dsa::ParameterSet>(run: &mut Run, set: &str) {
         );
     }
 
-    if fast {
+    // Without `full`, the 256-bit sets, whose signatures take the longest,
+    // sign nothing: the 192-bit sets run the same SHA-512 hashes.
+    let sign = fast && (run.full || !set.contains("256"));
+    if sign {
         for interface in ["external", "internal"] {
             if !run.full && interface == "internal" {
                 continue;
@@ -2360,7 +2366,10 @@ fn slhdsa<P: rind::slh_dsa::ParameterSet>(run: &mut Run, set: &str) {
             cases
         } else {
             let pass = cases.iter().find(|(_, t)| t["testPassed"] == true).cloned();
-            let fail = cases.iter().find(|(_, t)| t["testPassed"] == false).cloned();
+            let fail = cases
+                .iter()
+                .find(|(_, t)| t["testPassed"] == false)
+                .cloned();
             pass.into_iter().chain(fail).collect()
         };
         for (_, t) in cases {
@@ -2368,7 +2377,11 @@ fn slhdsa<P: rind::slh_dsa::ParameterSet>(run: &mut Run, set: &str) {
             let want = if t["testPassed"] == true { "1" } else { "0" };
             run.check(
                 Vector,
-                &format!("{} ({})", label(&format!("SLH-DSA-sigVer {set} {interface}"), &t), js(&t, "reason")),
+                &format!(
+                    "{} ({})",
+                    label(&format!("SLH-DSA-sigVer {set} {interface}"), &t),
+                    js(&t, "reason")
+                ),
                 &[
                     "slhdsa-verify",
                     set,
@@ -2432,7 +2445,7 @@ fn slhdsa<P: rind::slh_dsa::ParameterSet>(run: &mut Run, set: &str) {
         ];
         run.check(Rind, "random (changed signature)", &words, "0");
 
-        if fast {
+        if sign {
             let addrnd = run.rng.bytes(n);
             let words = [
                 "slhdsa-sign",

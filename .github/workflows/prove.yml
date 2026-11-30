@@ -362,7 +362,9 @@ jobs:
   # the 17 to 27-minute build plus the group's sections over four cores, 10 to
   # 22 minutes on the runners measured, and each group checks its family's
   # specs. ML-KEM's sections filled one runner's four cores for 28 minutes, so
-  # three groups share them. The slowest row took 50 minutes of the 90, which
+  # three groups share them. SLH-DSA's sets are two groups of three `f` and three
+  # `s` sets, each about an hour of one core's time on an Apple M-series core,
+  # its slowest section about 20 minutes. The slowest row took 50 minutes of the 90, which
   # the runners' speed, up to 1.6 times as much between runs, makes room for.
   # The driver prints each section's time.
   spec-tests:
@@ -371,7 +373,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [mlkem.a, mlkem.b, mlkem.c, slhdsa, digests, rest]
+        group: [mlkem.a, mlkem.b, mlkem.c, slhdsa.a, slhdsa.b, digests, rest]
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
