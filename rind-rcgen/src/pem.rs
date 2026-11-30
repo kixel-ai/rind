@@ -48,11 +48,12 @@ pub(crate) fn decode(pem: &str) -> Result<Vec<u8>, Error> {
     }
 
     // `data` lies between ASCII delimiters, so it is a slice of `pem` at
-    // character boundaries; taking it as one checks only its first byte.
+    // character boundaries. One `get` over its whole range keeps release
+    // builds branch-free on its first, secret, byte; a `get(at..)` branches.
     let at = data.as_ptr().addr().checked_sub(pem.as_ptr().addr());
-    let data = at
-        .and_then(|at| pem.get(at..))
-        .and_then(|rest| rest.get(..data.len()))
+    let range = at.and_then(|at| Some(at..at.checked_add(data.len())?));
+    let data = range
+        .and_then(|range| pem.get(range))
         .ok_or_else(malformed)?;
     let der = Base64::decode_vec(&strip_whitespace(data))
         .map_err(|e| Error::PemError(format!("invalid data: {e}")))?;

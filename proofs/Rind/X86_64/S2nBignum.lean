@@ -145,30 +145,6 @@ axiom bignum_mul_p25519_alt_spec (z x y : Std.Array U64 4#usize) :
     low.x86_64.bignum_mul_p25519_alt.bignum_mul_p25519_alt z x y ⦃ r =>
       wordsNat r.val = wordsNat x.val * wordsNat y.val % p25519 ⦄
 
-/-! ### Edwards points
-
-The points s2n-bignum's routines read and write, which Ed25519 verification's
-multi-scalar multiplication runs. -/
-
-/-- HOL Light's `edwards25519_projective P (X,Y,Z)` of the twelve words `q`:
-the coordinates are reduced, `Z` is not zero, and `x = X/Z` and `y = Y/Z` mod
-`p`. HOL Light also requires `P`'s own coordinates to be reduced, which this
-leaves to the caller (`edOnCurve P` says it): `P = (p, 1)` passes here as
-`(0, 1)`. -/
-def Projective (P : EdPoint) (q : List U64) : Prop :=
-  wordsNat (q.take 4) < p25519 ∧ wordsNat ((q.drop 4).take 4) < p25519 ∧
-    wordsNat ((q.drop 8).take 4) < p25519 ∧ wordsNat ((q.drop 8).take 4) ≠ 0 ∧
-    (wordsNat (q.take 4) : Int) ≡ P.1 * wordsNat ((q.drop 8).take 4) [ZMOD p25519] ∧
-    (wordsNat ((q.drop 4).take 4) : Int) ≡ P.2 * wordsNat ((q.drop 8).take 4) [ZMOD p25519]
-
-/-- HOL Light's `edwards25519_exprojective P (X,Y,Z,W)` of the sixteen words
-`q`: `Projective`, with `W = XY/Z` reduced; the same caller condition on `P`
-applies. -/
-def ExProjective (P : EdPoint) (q : List U64) : Prop :=
-  Projective P q ∧ wordsNat ((q.drop 12).take 4) < p25519 ∧
-    (wordsNat ((q.drop 12).take 4) * wordsNat ((q.drop 8).take 4) : Int) ≡
-      wordsNat (q.take 4) * wordsNat ((q.drop 4).take 4) [ZMOD p25519]
-
 /-- `EDWARDS25519_EPADD_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/3f01260ff1bd2577abf0117ce45aa008bc243a80/x86/proofs/edwards25519_epadd.ml#L2525 -/
 @[step]
