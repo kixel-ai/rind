@@ -124,13 +124,16 @@ abbrev allRegs : List Reg :=
 
 /-- The routine's entry: its caller's `call` leaves the stack pointer at `fp`, `ap` in `rsi`, `8k` in `r9`, and
 `-8k` in `r10`, with `Sqrx8xSpec`'s `Ctx`: `k` a multiple of eight from eight, below `2^29`; the arrays and the
-frame apart; `a`'s and `n`'s words; `n0 = -n⁻¹ mod 2^64` at slot 5; `n`'s and `-8k`'s in `xmm2` and `xmm3`. -/
+frame apart; `a`'s and `n`'s words; `n0 = -n⁻¹ mod 2^64` at slot 5; `n`'s and `-8k`'s in `xmm2` and `xmm3`; and `n`
+ending below the top of the address space, as no Rust slice's end is null, since the reduction compares a pointer
+into `n` with its end. -/
 structure InPre (s : S) (k : Nat) (ap np fp : Addr) (a n : Nat → BitVec 64) (n0 : BitVec 64) : Prop where
   ctx : Ctx s k ap np fp a n n0
   rsp : s.vg.gpr .rsp = fp
   rsi : s.vg.gpr .rsi = ap
   r9 : s.vg.gpr .r9 = BitVec.ofNat 64 (8 * k)
   r10 : s.vg.gpr .r10 = BitVec.ofNat 64 (2 ^ 64 - 8 * k)
+  nEnd : np.toNat + 8 * k < 2 ^ 64
 
 /-- The routine's result: `t`'s upper `k` words and `rax`, a bit, times `2^(64k)` are `a² + Q·n` for some
 `Q < 2^(64k)`; `rdi` is the end of `t`'s `2k` words, `r9` `-8k`, and `rbp` `np`, which its callers read; memory is

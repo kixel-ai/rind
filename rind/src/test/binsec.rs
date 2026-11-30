@@ -389,8 +389,8 @@ fn ct_binsec_ecdsa_p521() {
 }
 
 // The Montgomery products RSA-4096's private operation runs at its CRT
-// width, 32 words: s2n-bignum's Karatsuba routines and aws-lc's
-// `bn_mul4x_mont` and `bn_sqr8x_mont` on x86_64. BINSEC cannot finish the
+// width, 32 words: s2n-bignum's Karatsuba routines and `bn_mul4x_mont` and
+// `bn_sqr8x_mont` on x86_64. BINSEC cannot finish the
 // exponentiation that runs thousands of them, whose other code
 // `ct_binsec_rsa2048_sign` checks at 16 words.
 #[test]

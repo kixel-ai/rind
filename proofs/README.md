@@ -73,7 +73,7 @@ Every Lean file that declares an `axiom`, by the source it restates; no file hol
 | Beneficial AI Foundation's Lean theorems of curve25519-dalek, in its X25519 and Edwards specs that `admin/import-dalek` vendors | `Armv7/Dalek` | published proofs; `admin/prove dalek` checks that every definition the restated functions reach in armv7's configuration is the text BAIF's proofs are about, but for one pinned pair that differs only in local names |
 | Vale's procedures for HACL\*'s AES-GCM | `X86_64/ValeAesGcm` | published proofs; `admin/prove bytes` checks the object code |
 | aws-lc-verification's NSym proof of SHA-384/512 (aarch64) and rind's HOL Light proof of the AVX2 routine (x86_64) | `Aarch64/AwsLc`, `X86_64/AwsLc` | a published proof and rind's own; `admin/prove bytes` and `admin/prove hol-light` check the object code |
-| rind's own HOL Light proofs of its assembly, and rind's Lean proofs of the SHA-256 crypto-extension routine (aarch64) and `bn_mul4x_mont`, `bn_mulx4x_mont`, and `bn_sqrx8x_mont` (x86_64) | `Aarch64/Sha256Hw`, `Armv7/GhashNeon`, `Armv7/Sha512Entry`, `X86_64/ChaCha20Cipher`, `X86_64/CtEqual`, `X86_64/RsaMont`, `X86_64/Sha256Shaext`, `X86_64/ShaBlocks` | rind's proofs, in `proofs/hol-light/`, `Rind/Aarch64/Sha256HwAsm.lean`, `Rind/X86_64/Mul4xProof.lean`, `Rind/X86_64/Mulx4xProof.lean`, and `Rind/X86_64/Sqrx8xInternal.lean`, checked against the bytes rind's build emits |
+| rind's own HOL Light proofs of its assembly, and rind's Lean proofs of the SHA-256 crypto-extension routine (aarch64) and `bn_mul4x_mont`, `bn_mulx4x_mont`, `bn_sqrx8x_mont`, and `bn_sqr8x_mont` (x86_64) | `Aarch64/Sha256Hw`, `Armv7/GhashNeon`, `Armv7/Sha512Entry`, `X86_64/ChaCha20Cipher`, `X86_64/CtEqual`, `X86_64/RsaMont`, `X86_64/Sha256Shaext`, `X86_64/ShaBlocks` | rind's proofs, in `proofs/hol-light/`, `Rind/Aarch64/Sha256HwAsm.lean`, `Rind/X86_64/Mul4xProof.lean`, `Rind/X86_64/Mulx4xProof.lean`, `Rind/X86_64/Sqrx8xInternal.lean`, and `Rind/X86_64/Sqr8xInternal.lean`, checked against the bytes rind's build emits |
 | HOL Light theorems of AES-CTR and AES-CBC that no proof states yet | `X86_64/AesModesLow` | **assumed, not proven**: [the AES modes quest](/quest/m4/verified/aes-modes.md) owns them |
 
 Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
@@ -626,6 +626,26 @@ comparison checks.
   `Sqrx8xMontProof` the routine around the call, its subtraction, and its
   constant-time copy.
   `Rind/X86_64/RsaMont.lean` restates it as `sqrx8x_spec`.
+
+- `Rind/X86_64/Sqr8xInternal.lean`: `bn_sqr8x_mont_correct`, the same of
+  `low::x86_64::mont::bn_sqr8x_mont`, rind's copy of aws-lc's `bn_sqr8x_mont`
+  that squares by `bn_sqr8x_internal` (`RindIsa/X86_64/Sqr8xMont.lean`),
+  which `sqr8x` runs without BMI2 and ADX, with the same width, frame, and
+  stack pointer bounds, and `n` ending below the top of the address space,
+  as no Rust slice's end is null, since the reduction compares a pointer into
+  `n` with its end. It runs `bn_sqrx8x_mont`'s blocks but its setup and
+  post, and calls `bn_sqr8x_internal` (`RindIsa/X86_64/Sqr8x.lean`), rind's
+  structured copy of aws-lc's, which `rind-asm` and `admin/prove` check is
+  the function the call's relocation names. `bn_sqr8x_internal_correct`
+  proves its contract, `Sqr8xSpec`'s `InPre` and `InPost`: as
+  `bn_sqrx8x_internal` does, it leaves `(a² + Q·m)/2^(64k)` for some `Q`
+  below `2^(64k)` in the frame's upper `k` words and a carry bit in `rax`,
+  with a trace of its width, pointers, and frame alone. The other `Sqr8x*` files build it: `Sqr8xAsm` the
+  run tactic, `Sqr8xSpec` the phases' contracts, `Sqr8xTri*` the triangle of
+  cross products, `Sqr8xShift*` their doubling and the squares' sum,
+  `Sqr8xRed*` the reduction, and `Sqr8xMontTail` and `Sqr8xMontProof` the
+  routine around the call.
+  `Rind/X86_64/RsaMont.lean` restates it as `sqr8x_spec`.
 
 - `Rind/X86_64/PolyHashAdProof.lean`: `poly_hash_ad_internal_correct`, that
   `low::x86_64::chacha20poly1305::poly_hash_ad_internal`, rind's copy of
@@ -2029,10 +2049,10 @@ macOS one, whose bytes `admin/apple-bytes` finds differ, and from eight
 words at a multiple of four from `mul4x_spec` and `mulx4x_spec`, which restate
 `Mul4xProof.lean`'s and `Mulx4xProof.lean`'s theorems above, and squaring at
 a multiple of eight with BMI2 and ADX from `sqrx8x_spec`, which restates
-`Sqrx8xInternal.lean`'s; and without them from `AwsLcMont`, that aws-lc's
-unproven `bn_sqr8x_mont` returns its squares, at the other multiples of
-eight, all below `2^29` words, the most `bn_mulx4x_mont` and
-`bn_sqrx8x_mont` take, which `MontArgs` bounds.
+`Sqrx8xInternal.lean`'s, and without them from `sqr8x_spec`, which restates
+`Sqr8xInternal.lean`'s, at the other multiples of eight, all below `2^29`
+words, the most `bn_mulx4x_mont` and `bn_sqrx8x_mont` take, which
+`MontArgs` bounds.
 `PublicKey::verify` reaches each algorithm's verification through a function
 pointer, and every loader encodes the key through `Buffer::write`, which
 `Rind/X86_64/RsaDispatch.lean` models for these two algorithms. On aarch64 the products are aws-lc's, so these proofs are not
