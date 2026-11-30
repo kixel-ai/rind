@@ -5,6 +5,7 @@ use core::arch::aarch64::*;
 use core::mem;
 
 use super::aes::HwKey;
+use super::aes_gcm_vg::VgKey;
 use super::aes128_gcm_dec::aes128_gcm_dec;
 use super::aes128_gcm_dec_alt::aes128_gcm_dec_alt;
 use super::aes128_gcm_enc::aes128_gcm_enc;
@@ -25,6 +26,9 @@ pub(crate) fn seal(
     aad: &[u8],
     cipher_inout: &mut [u8],
 ) -> [u8; 16] {
+    if let Some(vg) = vg(key, table, aad.len(), cipher_inout.len(), SHORT_SEAL_BLOCKS) {
+        return vg.seal(nonce, aad, cipher_inout);
+    }
     tagged::<true>(key, table, nonce, aad, cipher_inout)
 }
 
@@ -38,7 +42,36 @@ pub(crate) fn open(
     cipher_inout: &mut [u8],
     tag: &[u8; 16],
 ) -> bool {
+    if let Some(vg) = vg(key, table, aad.len(), cipher_inout.len(), SHORT_OPEN_BLOCKS) {
+        return vg.open(nonce, aad, cipher_inout, tag);
+    }
     ct_equal(&tagged::<false>(key, table, nonce, aad, cipher_inout), tag)
+}
+
+/// pyca/verified-garbage's AES-GCM, for an AES-192 key on a core without the
+/// eight-way kernels' `EOR3`, where the message is past the one-pass short
+/// path's `short_blocks`, with its key context, made on the first such
+/// message.
+fn vg<'a>(
+    key: &'a AesKey,
+    table: &'a GhashTable,
+    aad_len: usize,
+    len: usize,
+    short_blocks: usize,
+) -> Option<&'a VgKey> {
+    match (key, table) {
+        (
+            AesKey::Hw(HwKey::Aes192(hw_key)),
+            GhashTable::Pmull(PmullTable {
+                eight_way: None,
+                vg,
+                ..
+            }),
+        ) if aad_len.div_ceil(16).saturating_add(len.div_ceil(16)) > short_blocks => {
+            Some(vg.get(hw_key))
+        }
+        _ => None,
+    }
 }
 
 fn tagged<const ENC: bool>(

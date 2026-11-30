@@ -58,6 +58,13 @@ UNCOVERED = {
         ]
     },
     "aarch64": {
+        name: "rind's AES-192-GCM without SHA-3 does not state VG's theorems yet; [its quest](/quest/m2/speed/aarch64-aes192-gcm-no-sha3.md) restates them"
+        for name in [
+            "vg_aes_gcm_store_powers_aes",
+            "vg_aes_gcm_seal_with_powers_aes",
+            "vg_aes_gcm_open_with_powers_aes",
+        ]
+    } | {
         "vg_rsa_public_precompute": "rind's aarch64 RSA is not proven yet; [its quest](/quest/m4/verified/rsa-aarch64-mont-import.md) restates VG's",
     },
 }
