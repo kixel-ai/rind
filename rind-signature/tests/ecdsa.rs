@@ -5,6 +5,15 @@
 
 use signature::{Signer, Verifier};
 
+/// Runs `body` on the curves whose `ecdsa` module offers DER signatures through
+/// `Signer` and `Verifier`, which P-521's does not.
+macro_rules! der {
+    (full, $body:block) => {
+        $body
+    };
+    (bare, $body:block) => {};
+}
+
 struct Xorshift(u64);
 
 impl Xorshift {
@@ -38,7 +47,7 @@ fn add_small(n: &[u8], delta: i8) -> Vec<u8> {
 const LENGTHS: &[usize] = &[0, 1, 31, 32, 33, 63, 64, 65, 127, 128, 129, 1000, 10_007];
 
 macro_rules! curve_tests {
-    ($mod:ident, $ours:ident, $theirs:ident, $curve:ident, $len:expr) => {
+    ($mod:ident, $ours:ident, $theirs:ident, $curve:ident, $len:expr, $der:ident) => {
         mod $mod {
             use ::$theirs::ecdsa as rc;
             use rind_signature::$ours::ecdsa as rind;
@@ -65,7 +74,9 @@ macro_rules! curve_tests {
                     let ours = rind::SigningKey::from_slice(&secret).unwrap();
                     let theirs = rc::SigningKey::from_slice(&secret).unwrap();
                     assert_eq!(
-                        ours.verifying_key().to_sec1_bytes().as_ref(),
+                        rind::VerifyingKey::from(&ours)
+                            .to_encoded_point(false)
+                            .as_bytes(),
                         rc::VerifyingKey::from(&theirs)
                             .to_encoded_point(false)
                             .as_bytes()
@@ -74,20 +85,30 @@ macro_rules! curve_tests {
                         let msg = rng.vec(len);
                         // rind's signature, in both encodings, verifies under RustCrypto's key.
                         let fixed: rind::Signature = ours.try_sign(&msg).unwrap();
-                        let der: rind::DerSignature = ours.try_sign(&msg).unwrap();
                         rc::VerifyingKey::from(&theirs)
                             .verify(&msg, &fixed)
                             .unwrap();
-                        rc::VerifyingKey::from(&theirs)
-                            .verify(&msg, &rc::Signature::from_der(der.as_bytes()).unwrap())
+                        rind::VerifyingKey::from(&ours)
+                            .verify(&msg, &fixed)
                             .unwrap();
-                        ours.verifying_key().verify(&msg, &fixed).unwrap();
-                        ours.verifying_key().verify(&msg, &der).unwrap();
+                        der!($der, {
+                            let der: rind::DerSignature = ours.try_sign(&msg).unwrap();
+                            rc::VerifyingKey::from(&theirs)
+                                .verify(&msg, &rc::Signature::from_der(der.as_bytes()).unwrap())
+                                .unwrap();
+                            rind::VerifyingKey::from(&ours).verify(&msg, &der).unwrap();
+                        });
                         // RustCrypto's, under rind's.
                         let theirs_fixed: rc::Signature = theirs.sign(&msg);
-                        let theirs_der: rc::DerSignature = theirs_fixed.to_der();
-                        ours.verifying_key().verify(&msg, &theirs_fixed).unwrap();
-                        ours.verifying_key().verify(&msg, &theirs_der).unwrap();
+                        rind::VerifyingKey::from(&ours)
+                            .verify(&msg, &theirs_fixed)
+                            .unwrap();
+                        der!($der, {
+                            let theirs_der: rc::DerSignature = theirs_fixed.to_der();
+                            rind::VerifyingKey::from(&ours)
+                                .verify(&msg, &theirs_der)
+                                .unwrap();
+                        });
                     }
                 }
             }
@@ -110,7 +131,7 @@ macro_rules! curve_tests {
                         // signature does not even parse, which is a refusal too.
                         if let Ok(bad) = rind::Signature::from_slice(&bad) {
                             assert!(
-                                ours.verifying_key().verify(&msg, &bad).is_err(),
+                                rind::VerifyingKey::from(&ours).verify(&msg, &bad).is_err(),
                                 "byte {byte} bit {bit}"
                             );
                             assert!(
@@ -123,36 +144,46 @@ macro_rules! curve_tests {
                 // Another message, and another key.
                 let mut other = msg.clone();
                 other[0] ^= 1;
-                assert!(ours.verifying_key().verify(&other, &sig).is_err());
+                assert!(
+                    rind::VerifyingKey::from(&ours)
+                        .verify(&other, &sig)
+                        .is_err()
+                );
                 assert!(
                     rc::VerifyingKey::from(&theirs)
                         .verify(&other, &sig)
                         .is_err()
                 );
                 let stranger = rind::SigningKey::from_slice(&scalar(&mut rng)).unwrap();
-                assert!(stranger.verifying_key().verify(&msg, &sig).is_err());
-                // A DER signature with its bytes altered or cut.
-                let der: rind::DerSignature = ours.try_sign(&msg).unwrap();
-                let der_bytes = der.as_bytes().to_vec();
-                for at in 0..der_bytes.len() {
-                    let mut bad = der_bytes.clone();
-                    bad[at] ^= 0x01;
-                    if let Ok(bad) = rind::DerSignature::from_bytes(&bad) {
-                        assert!(
-                            ours.verifying_key().verify(&msg, &bad).is_err(),
-                            "der byte {at}"
-                        );
-                        assert!(
-                            rc::Signature::from_der(bad.as_bytes()).is_ok_and(|bad| {
-                                rc::VerifyingKey::from(&theirs).verify(&msg, &bad).is_ok()
-                            }) == false,
-                            "der byte {at}"
-                        );
+                assert!(
+                    rind::VerifyingKey::from(&stranger)
+                        .verify(&msg, &sig)
+                        .is_err()
+                );
+                der!($der, {
+                    // A DER signature with its bytes altered or cut.
+                    let der: rind::DerSignature = ours.try_sign(&msg).unwrap();
+                    let der_bytes = der.as_bytes().to_vec();
+                    for at in 0..der_bytes.len() {
+                        let mut bad = der_bytes.clone();
+                        bad[at] ^= 0x01;
+                        if let Ok(bad) = rind::DerSignature::from_bytes(&bad) {
+                            assert!(
+                                rind::VerifyingKey::from(&ours).verify(&msg, &bad).is_err(),
+                                "der byte {at}"
+                            );
+                            assert!(
+                                rc::Signature::from_der(bad.as_bytes()).is_ok_and(|bad| {
+                                    rc::VerifyingKey::from(&theirs).verify(&msg, &bad).is_ok()
+                                }) == false,
+                                "der byte {at}"
+                            );
+                        }
                     }
-                }
-                for cut in [0, 1, 2, der_bytes.len() - 1] {
-                    assert!(rind::DerSignature::from_bytes(&der_bytes[..cut]).is_err());
-                }
+                    for cut in [0, 1, 2, der_bytes.len() - 1] {
+                        assert!(rind::DerSignature::from_bytes(&der_bytes[..cut]).is_err());
+                    }
+                });
             }
 
             #[test]
@@ -180,7 +211,9 @@ macro_rules! curve_tests {
                 let ours = rind::SigningKey::from_slice(&largest).unwrap();
                 let theirs = rc::SigningKey::from_slice(&largest).unwrap();
                 assert_eq!(
-                    ours.verifying_key().to_sec1_bytes().as_ref(),
+                    rind::VerifyingKey::from(&ours)
+                        .to_encoded_point(false)
+                        .as_bytes(),
                     rc::VerifyingKey::from(&theirs)
                         .to_encoded_point(false)
                         .as_bytes()
@@ -205,7 +238,9 @@ macro_rules! curve_tests {
                         "{len}"
                     );
                     assert_eq!(
-                        ours.verifying_key().to_sec1_bytes().as_ref(),
+                        rind::VerifyingKey::from(&ours)
+                            .to_encoded_point(false)
+                            .as_bytes(),
                         rc::VerifyingKey::from(&theirs)
                             .to_encoded_point(false)
                             .as_bytes(),
@@ -218,7 +253,10 @@ macro_rules! curve_tests {
             fn malformed_points_are_refused_by_both() {
                 let mut rng = Xorshift(0x1234_5678);
                 let key = rind::SigningKey::from_slice(&scalar(&mut rng)).unwrap();
-                let point = key.verifying_key().to_sec1_bytes().to_vec();
+                let point = rind::VerifyingKey::from(&key)
+                    .to_encoded_point(false)
+                    .as_bytes()
+                    .to_vec();
                 assert!(rind::VerifyingKey::from_sec1_bytes(&point).is_ok());
                 assert!(rc::VerifyingKey::from_sec1_bytes(&point).is_ok());
                 // Off the curve (y changed), a bad tag, the point at infinity, truncated.
@@ -260,16 +298,21 @@ macro_rules! curve_tests {
                     let uncompressed = rc::VerifyingKey::from(&theirs).to_encoded_point(false);
                     assert_eq!(compressed.len(), 1 + SCALAR_LEN);
                     let ours = rind::VerifyingKey::from_sec1_bytes(compressed).unwrap();
-                    assert_eq!(ours.to_sec1_bytes().as_ref(), uncompressed.as_bytes());
+                    assert_eq!(
+                        ours.to_encoded_point(false).as_bytes(),
+                        uncompressed.as_bytes()
+                    );
                     assert_eq!(
                         ours,
                         rind::VerifyingKey::from_sec1_bytes(uncompressed.as_bytes()).unwrap()
                     );
                     let msg = rng.vec(100);
                     let fixed: rc::Signature = theirs.sign(&msg);
-                    let der: rc::DerSignature = fixed.to_der();
                     ours.verify(&msg, &fixed).unwrap();
-                    ours.verify(&msg, &der).unwrap();
+                    der!($der, {
+                        let der: rc::DerSignature = fixed.to_der();
+                        ours.verify(&msg, &der).unwrap();
+                    });
 
                     // The other parity is the negated point: a valid key for
                     // both, which the signature does not verify under.
@@ -299,36 +342,87 @@ macro_rules! curve_tests {
                 let mut secret = vec![0x11; SCALAR_LEN];
                 secret[0] = 0;
                 let key = rind::SigningKey::from_slice(&secret).unwrap();
-                sign_verify::<_, rind::Signature>(
-                    &key,
-                    key.verifying_key(),
-                    b"generic over Signer",
-                );
-                sign_verify::<_, rind::DerSignature>(
-                    &key,
-                    key.verifying_key(),
-                    b"generic over Signer",
-                );
+                let public = rind::VerifyingKey::from(&key);
+                sign_verify::<_, rind::Signature>(&key, &public, b"generic over Signer");
+                der!($der, {
+                    sign_verify::<_, rind::DerSignature>(&key, &public, b"generic over Signer");
+                });
             }
         }
     };
 }
 
-curve_tests!(p256, p256, p256, NistP256, 32);
-curve_tests!(p384, p384, p384, NistP384, 48);
-curve_tests!(p521, p521, p521, NistP521, 66);
+curve_tests!(p256, p256, p256, NistP256, 32, full);
+curve_tests!(p384, p384, p384, NistP384, 48, full);
+curve_tests!(p521, p521, p521, NistP521, 66, bare);
 
 /// A clone is the same key: equal to the original, with the same scalar and
 /// public key, and a different scalar is not equal.
 #[test]
 fn a_clone_is_the_same_key() {
-    use rind_signature::p256::ecdsa::SigningKey;
+    use rind_signature::p256::ecdsa::{SigningKey, VerifyingKey};
     let ours = SigningKey::from_slice(&[0x17; 32]).unwrap();
     let clone = ours.clone();
     assert!(clone == ours);
     assert_eq!(clone.to_bytes(), ours.to_bytes());
-    assert_eq!(clone.verifying_key(), ours.verifying_key());
+    assert_eq!(clone.verifying_key(), &VerifyingKey::from(&ours));
     let signature: rind_signature::p256::ecdsa::Signature = clone.sign(b"clone");
-    ours.verifying_key().verify(b"clone", &signature).unwrap();
+    VerifyingKey::from(&ours)
+        .verify(b"clone", &signature)
+        .unwrap();
     assert!(SigningKey::from_slice(&[0x18; 32]).unwrap() != ours);
+}
+
+/// `SigningKey::random`, as `p256` 0.13's example draws its key: a key RustCrypto
+/// takes the same scalar of, from a generator whose first draws are refused.
+macro_rules! random_tests {
+    ($($test:ident: $module:ident, $theirs:ident, $len:expr;)*) => {$(
+        #[test]
+        fn $test() {
+            use rand_core::{CryptoRng, OsRng, RngCore};
+            use rind_signature::$module::ecdsa::SigningKey;
+
+            // All-ones is above every curve's order, and all-zeros is zero: both
+            // are drawn again.
+            struct Refusing(u8);
+            impl RngCore for Refusing {
+                fn next_u32(&mut self) -> u32 {
+                    unreachable!()
+                }
+                fn next_u64(&mut self) -> u64 {
+                    unreachable!()
+                }
+                fn fill_bytes(&mut self, dest: &mut [u8]) {
+                    self.0 += 1;
+                    dest.fill(match self.0 {
+                        1 => 0xff,
+                        2 => 0x00,
+                        _ => 0x11,
+                    });
+                }
+                fn try_fill_bytes(&mut self, dest: &mut [u8]) -> Result<(), rand_core::Error> {
+                    self.fill_bytes(dest);
+                    Ok(())
+                }
+            }
+            impl CryptoRng for Refusing {}
+
+            let key = SigningKey::random(&mut Refusing(0));
+            let mut expected = vec![0x11u8; $len];
+            // P-521's scalar has 9 bits in its first two bytes.
+            if $len == 66 {
+                expected[0] = 0x01;
+            }
+            assert_eq!(key.to_bytes().as_slice(), expected.as_slice());
+            let theirs = ::$theirs::ecdsa::SigningKey::from_slice(&key.to_bytes()).unwrap();
+            assert_eq!(theirs.to_bytes().as_slice(), key.to_bytes().as_slice());
+            assert!(SigningKey::random(&mut OsRng) != SigningKey::random(&mut OsRng));
+        }
+    )*};
+}
+
+random_tests! {
+    random_p256: p256, p256, 32;
+    random_p384: p384, p384, 48;
+    random_p521: p521, p521, 66;
 }

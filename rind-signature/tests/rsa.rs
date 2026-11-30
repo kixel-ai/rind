@@ -193,7 +193,7 @@ fn a_generic_function_runs_on_rind() {
     let key = private_key();
     let public = rsa::RsaPublicKey::from(&key);
     let sig = rsa::pkcs1v15::SigningKey::<sha2::Sha256>::new(key).sign(b"generic over Verifier");
-    let ours: rind::VerifyingKey<rind_digest::sha2::Sha256> = public.try_into().unwrap();
+    let ours = rind::VerifyingKey::<rind_digest::sha2::Sha256>::try_new(public).unwrap();
     generic_verify(&ours, b"generic over Verifier", &sig);
     generic_verify(&ours.clone(), b"generic over Verifier", &sig);
 }
@@ -216,10 +216,6 @@ fn a_public_key_rind_refuses_is_an_error() {
         type Hash = rind_digest::sha2::Sha256;
         assert!(
             pkcs1v15::VerifyingKey::<Hash>::try_new(key.clone()).is_err(),
-            "{bits}"
-        );
-        assert!(
-            pkcs1v15::VerifyingKey::<Hash>::try_from(key.clone()).is_err(),
             "{bits}"
         );
         assert!(

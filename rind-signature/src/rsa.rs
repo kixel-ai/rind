@@ -112,14 +112,6 @@ pub mod pkcs1v15 {
         }
     }
 
-    impl<D: Hash> TryFrom<::rsa::RsaPublicKey> for VerifyingKey<D> {
-        type Error = Error;
-
-        fn try_from(key: ::rsa::RsaPublicKey) -> Result<Self, Error> {
-            Self::try_new(key)
-        }
-    }
-
     impl<D: Hash> core::fmt::Debug for VerifyingKey<D> {
         fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
             f.write_str("VerifyingKey { .. }")

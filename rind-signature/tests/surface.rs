@@ -4,11 +4,21 @@
 
 use signature::{Signer, Verifier};
 
+/// Runs `body` on the curves whose `ecdsa` module offers DER signatures through
+/// `Signer` and `Verifier`, `to_sec1_bytes`, and `SigningKey::verifying_key`,
+/// which P-521's does not.
+macro_rules! full_only {
+    (full, $body:block) => {
+        $body
+    };
+    (bare, $body:block) => {};
+}
+
 macro_rules! ecdsa {
-    ($test:ident, $module:ident, $len:expr) => {
+    ($test:ident, $module:ident, $len:expr, $der:ident) => {
         #[test]
         fn $test() {
-            use rind_signature::$module::ecdsa::{DerSignature, SigningKey, VerifyingKey};
+            use rind_signature::$module::ecdsa::{SigningKey, VerifyingKey};
             let mut scalar = [0x21u8; $len];
             scalar[0] = 0;
             let key = SigningKey::try_from(scalar.as_slice()).unwrap();
@@ -16,24 +26,39 @@ macro_rules! ecdsa {
             assert!(again == key);
             assert!(key.clone() == key);
             let public: &VerifyingKey = key.as_ref();
-            assert_eq!(public, key.verifying_key());
-            let encoded = public.to_sec1_bytes();
-            assert_eq!(&VerifyingKey::try_from(&encoded[..]).unwrap(), public);
+            assert_eq!(public, &VerifyingKey::from(&key));
+            let encoded = public.to_encoded_point(false);
+            assert_eq!(&VerifyingKey::try_from(encoded.as_bytes()).unwrap(), public);
+            assert_eq!(&VerifyingKey::from_encoded_point(&encoded).unwrap(), public);
+            // Compressed, the point loads as the same key.
+            let compressed = public.to_encoded_point(true);
+            assert_eq!(compressed.len(), 1 + $len);
+            assert_eq!(
+                &VerifyingKey::from_encoded_point(&compressed).unwrap(),
+                public
+            );
+            full_only!($der, {
+                assert_eq!(public, key.verifying_key());
+                assert_eq!(public.to_sec1_bytes().as_ref(), encoded.as_bytes());
+            });
             assert!(format!("{public:?}").starts_with("VerifyingKey("));
             let debug = format!("{key:?}");
             assert!(debug.starts_with("SigningKey { verifying_key: VerifyingKey("));
             assert!(debug.ends_with(".. }"));
 
-            let der: DerSignature = key.try_sign(b"message").unwrap();
-            public.verify(b"message", &der).unwrap();
-            assert!(public.verify(b"messages", &der).is_err());
+            full_only!($der, {
+                use rind_signature::$module::ecdsa::DerSignature;
+                let der: DerSignature = key.try_sign(b"message").unwrap();
+                public.verify(b"message", &der).unwrap();
+                assert!(public.verify(b"messages", &der).is_err());
+            });
         }
     };
 }
 
-ecdsa!(ecdsa_p256, p256, 32);
-ecdsa!(ecdsa_p384, p384, 48);
-ecdsa!(ecdsa_p521, p521, 66);
+ecdsa!(ecdsa_p256, p256, 32, full);
+ecdsa!(ecdsa_p384, p384, 48, full);
+ecdsa!(ecdsa_p521, p521, 66, bare);
 
 #[test]
 fn ed25519() {

@@ -778,22 +778,18 @@ step() {
             # rind-ring with and without `alloc`, which gates RSA, and
             # rind-rustls without `std`, which gates what it gates in rustls,
             # with and without `tls12`; rind-aws-lc-rs has no `std` to turn
-            # off, nor have the RustCrypto trait adapters, whose features
-            # only turn on their trait crates' (rind-aead's `alloc` the
-            # allocating `Aead`). x86_64-unknown-none builds rind's portable
-            # backend, as check:cross explains, and is built as well as
-            # linted for the same reason. rind-signature builds without its
-            # `rsa` feature: rsa's sha2 dependency fails LLVM codegen for its
-            # x86 backend on a target without SSE unless built with
-            # `--cfg sha2_backend="soft"`, as its README says.
-            # rind-aead 0.5's `getrandom` and `std` need getrandom 0.2, which
-            # has no backend on this target, so its rows leave them out.
+            # off. rind-digest and rind-aead build without their `std`, and
+            # rind-aead without its `getrandom` too, which needs getrandom
+            # 0.2, which has no backend on this target. x86_64-unknown-none
+            # builds rind's portable backend, as check:cross explains, and is
+            # built as well as linted for the same reason.
             local nostd='--cfg getrandom_backend="custom" --cfg curve25519_dalek_backend="serial"' args
-            local aead_nostd=alloc,rand_core,arrayvec,stream
+            local digest_nostd=oid,reset aead_nostd=alloc,rand_core,arrayvec,stream
             for args in 'rind-ring --no-default-features' 'rind-ring --features=alloc' \
                 'rind-rustls --no-default-features' 'rind-rustls --no-default-features --features=tls12' \
                 rind-aws-lc-rs 'rind-aead --no-default-features' \
-                'rind-digest -p rind-signature --all-features' \
+                'rind-signature --all-features' \
+                "rind-digest --no-default-features --features=$digest_nostd" \
                 "rind-aead --no-default-features --features=$aead_nostd"; do
                 # shellcheck disable=SC2086 # each row is a package and its flags
                 RUSTFLAGS="$nostd" run cargo clippy --lib --locked --target x86_64-unknown-none -p $args -- --deny warnings
@@ -802,11 +798,11 @@ step() {
                 -p rind-ring -p rind-rustls -p rind-aws-lc-rs --no-default-features \
                 --features=rind-ring/alloc,rind-rustls/tls12,rind-aws-lc-rs/ring-io,rind-aws-lc-rs/ring-sig-verify
             RUSTFLAGS="$nostd --deny warnings" run cargo build --lib --locked --target x86_64-unknown-none \
-                -p rind-digest --all-features
+                -p rind-digest --no-default-features --features=$digest_nostd
             RUSTFLAGS="$nostd --deny warnings" run cargo build --lib --locked --target x86_64-unknown-none \
                 -p rind-aead --no-default-features --features=$aead_nostd
             RUSTFLAGS="$nostd --deny warnings" run cargo build --lib --locked --target x86_64-unknown-none \
-                -p rind-signature --no-default-features --features=ed25519,p256,p384,p521
+                -p rind-signature --all-features
             ;;
         check:vartime)
             # Each backend's targets, as admin/ct-vartime names them; no

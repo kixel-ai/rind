@@ -49,17 +49,15 @@ macro_rules! ecdsa {
     ($test:ident, $module:ident, $len:expr) => {
         #[test]
         fn $test() {
-            use rind_signature::$module::ecdsa::{DerSignature, Signature, SigningKey};
+            use rind_signature::$module::ecdsa::{Signature, SigningKey, VerifyingKey};
             use signature::{Signer, Verifier};
             let mut scalar = [0x11u8; $len];
             scalar[0] = 0;
             secret(&scalar);
             let key = SigningKey::from_slice(&scalar).unwrap();
             let fixed: Signature = key.try_sign(b"public message").unwrap();
-            let der: DerSignature = key.try_sign(b"public message").unwrap();
             public(&fixed.to_bytes()[..]);
-            public(der.as_bytes());
-            key.verifying_key()
+            VerifyingKey::from(&key)
                 .verify(b"public message", &fixed)
                 .unwrap();
             // Comparing and cloning keys reads both scalars.
@@ -69,6 +67,49 @@ macro_rules! ecdsa {
         }
     };
 }
+
+/// `SigningKey::random` draws a scalar's bytes from a caller's generator, which
+/// is secret, and refuses the ones rind would.
+macro_rules! random {
+    ($test:ident, $module:ident) => {
+        #[test]
+        fn $test() {
+            use rand_core::{CryptoRng, RngCore};
+            use rind_signature::$module::ecdsa::{Signature, SigningKey, VerifyingKey};
+            use signature::{Signer, Verifier};
+
+            struct Secret;
+            impl RngCore for Secret {
+                fn next_u32(&mut self) -> u32 {
+                    unreachable!()
+                }
+                fn next_u64(&mut self) -> u64 {
+                    unreachable!()
+                }
+                fn fill_bytes(&mut self, dest: &mut [u8]) {
+                    dest.fill(0x11);
+                    secret(&*dest);
+                }
+                fn try_fill_bytes(&mut self, dest: &mut [u8]) -> Result<(), rand_core::Error> {
+                    self.fill_bytes(dest);
+                    Ok(())
+                }
+            }
+            impl CryptoRng for Secret {}
+
+            let key = SigningKey::random(&mut Secret);
+            let fixed: Signature = key.try_sign(b"public message").unwrap();
+            public(&fixed.to_bytes()[..]);
+            VerifyingKey::from(&key)
+                .verify(b"public message", &fixed)
+                .unwrap();
+        }
+    };
+}
+
+random!(random_p256, p256);
+random!(random_p384, p384);
+random!(random_p521, p521);
 
 ecdsa!(ecdsa_p256_scalar, p256, 32);
 ecdsa!(ecdsa_p384_scalar, p384, 48);

@@ -7,21 +7,27 @@ use rand_core::OsRng;
 
 #[test]
 fn p256_example() -> Result<(), Box<dyn core::error::Error>> {
-    use rind_signature::p256::ecdsa::{Signature, SigningKey, signature::Signer};
+    use rind_signature::p256::ecdsa::{
+        Signature, SigningKey, VerifyingKey,
+        signature::{Signer, Verifier},
+    };
 
-    // rind's key from RustCrypto's: `to_bytes` carries the key over.
-    let theirs = p256::ecdsa::SigningKey::from_slice(&[0x17; 32])?;
-    let signing_key = SigningKey::from_bytes(&theirs.to_bytes())?;
-    assert_eq!(signing_key.to_bytes(), theirs.to_bytes());
-    let verifying_key_bytes = signing_key.verifying_key().to_sec1_bytes();
-
+    // `p256` 0.13's own example, with only the crate in each path swapped.
+    let signing_key = SigningKey::random(&mut OsRng);
     let message = b"ECDSA proves knowledge of a secret number in the context of a single message";
     let signature: Signature = signing_key.sign(message);
-
-    use rind_signature::p256::ecdsa::{VerifyingKey, signature::Verifier};
-    let verifying_key = VerifyingKey::from_sec1_bytes(verifying_key_bytes.as_ref())?;
+    let verifying_key = VerifyingKey::from(&signing_key);
     verifying_key.verify(message, &signature)?;
-    theirs.verifying_key().verify(message, &signature)?;
+
+    // RustCrypto's key from the same scalar verifies it too.
+    let theirs = p256::ecdsa::SigningKey::from_slice(&signing_key.to_bytes())?;
+    assert_eq!(
+        verifying_key.to_encoded_point(false).as_bytes(),
+        p256::ecdsa::VerifyingKey::from(&theirs)
+            .to_encoded_point(false)
+            .as_bytes()
+    );
+    p256::ecdsa::VerifyingKey::from(&theirs).verify(message, &signature)?;
 
     // The crate's own error, re-exported as `p256::ecdsa::Error`.
     let _: rind_signature::p256::ecdsa::Error = signature::Error::new();

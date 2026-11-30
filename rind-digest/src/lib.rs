@@ -16,6 +16,9 @@
 )]
 #![cfg_attr(not(test), warn(clippy::arithmetic_side_effects))]
 
+#[cfg(feature = "std")]
+extern crate std;
+
 // One wrapper type over rind's `digest::Context` for each hash. rind's context
 // is `Clone`, so a clone forks the running hash as `Clone` promises, and it
 // restarts itself after `finish`, which is what `FixedOutputReset` needs.
@@ -58,6 +61,19 @@ macro_rules! hash {
         impl ::digest::Update for $name {
             fn update(&mut self, data: &[u8]) {
                 self.context.update(data);
+            }
+        }
+
+        // As `sha2` 0.10's types stream from a reader with `io::copy`.
+        #[cfg(feature = "std")]
+        impl ::std::io::Write for $name {
+            fn write(&mut self, buf: &[u8]) -> ::std::io::Result<usize> {
+                self.context.update(buf);
+                Ok(buf.len())
+            }
+
+            fn flush(&mut self) -> ::std::io::Result<()> {
+                Ok(())
             }
         }
 

@@ -108,6 +108,18 @@ impl<D: HmacHash> Update for Hmac<D> {
     }
 }
 
+#[cfg(feature = "std")]
+impl<D: HmacHash> std::io::Write for Hmac<D> {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.context.update(buf);
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
 impl<D: HmacHash> FixedOutput for Hmac<D> {
     fn finalize_into(mut self, out: &mut Output<Self>) {
         out.copy_from_slice(self.context.sign().as_ref());

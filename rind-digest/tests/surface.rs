@@ -36,3 +36,30 @@ fn a_block_sized_key_is_the_same_key_as_its_slice() {
     check::<Hmac<Sha384>>();
     check::<Hmac<Sha512>>();
 }
+
+/// `io::copy` streams a reader into each hasher and into HMAC, as it does into
+/// `sha2` 0.10's types.
+#[cfg(feature = "std")]
+#[test]
+fn hashers_are_writers() {
+    use std::io::Write;
+
+    let mut ours = Sha256::default();
+    let mut theirs = <sha2::Sha256 as digest::Digest>::new();
+    let data = [0x5au8; 10_000];
+    std::io::copy(&mut &data[..], &mut ours).unwrap();
+    std::io::copy(&mut &data[..], &mut theirs).unwrap();
+    assert_eq!(
+        digest::Digest::finalize(ours)[..],
+        digest::Digest::finalize(theirs)[..]
+    );
+
+    let mut ours = <Hmac<Sha256> as KeyInit>::new_from_slice(b"key").unwrap();
+    let mut theirs = <hmac::Hmac<sha2::Sha256> as KeyInit>::new_from_slice(b"key").unwrap();
+    ours.write_all(&data).unwrap();
+    theirs.write_all(&data).unwrap();
+    assert_eq!(
+        ours.finalize().into_bytes()[..],
+        theirs.finalize().into_bytes()[..]
+    );
+}

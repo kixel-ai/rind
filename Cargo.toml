@@ -67,9 +67,9 @@ debug = true
 # bits as an iterator of `bool`, testing each secret bit against `None`'s
 # niche, which a bit never equals, until optimization folds the test away:
 # `opt-level = 1` does not, so dalek takes release's level. crypto-bigint's
-# word arithmetic, which rind-signature's RSA import runs to take `q⁻¹ mod p`
-# out of Montgomery form, checks double-word sums its comments prove cannot
-# overflow.
+# word arithmetic checks double-word sums its comments prove cannot overflow;
+# this branch no longer runs it on a secret (its RSA import is gone), and the
+# override stays only until a ctgrind run shows it unneeded.
 [profile.dev.package.fiat-crypto]
 overflow-checks = false
 

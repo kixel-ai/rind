@@ -37,7 +37,7 @@ rind-digest = { version = "0.10.0", path = "../rind-digest", default-features = 
 [dev-dependencies]
 sha2 = "0.10"
 # With its `oid` feature, which `rsa`'s own keys need of a hash.
-rind-digest = { path = "../rind-digest" }
+rind-digest = { path = "../rind-digest", features = ["oid"] }
 ed25519-dalek = { version = "2.2", features = ["rand_core"] }
 # `OsRng`, the system generator the examples draw keys from.
 rand_core = { version = "0.6", features = ["getrandom"] }

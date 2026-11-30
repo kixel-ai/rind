@@ -27,9 +27,11 @@ ignore = [
     "RUSTSEC-2026-0620",
 
     # rsa 0.9's Marvin timing side channel. rind-signature 2.x names rsa 0.9's
-    # key types so that code written against them runs on rind; the signing
-    # that leaks in rsa 0.9 runs in rind instead, and rsa 0.9 only holds the
-    # key. Needed on this maintenance branch only: main is on rsa 0.10.
+    # public key and signature types so that code written against them runs on
+    # rind, and never holds an rsa 0.9 private key: only its tests sign with
+    # one, and RSA signing is not offered. A private-key use added later must
+    # remove this waiver. Needed on this maintenance branch only: main is on
+    # rsa 0.10.
     "RUSTSEC-2023-0071",
 
     # chrono and humantime are unmaintained, with no safe upgrade. They ship in
