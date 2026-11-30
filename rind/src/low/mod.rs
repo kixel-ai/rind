@@ -400,6 +400,14 @@ mod arm;
 #[cfg(rind_backend = "x86_64")]
 mod x86_64;
 
+/// The four-way AVX2 sampler can share a lane with keygen's noise or public-key hash.
+#[cfg(rind_backend = "x86_64")]
+pub(crate) fn mlkem_keygen_interleaves() -> bool {
+    use x86_64::cpu::{HaveAvx2, HaveAvx512Vl};
+
+    HaveAvx2::check().is_some() && HaveAvx512Vl::check().is_none()
+}
+
 cfg_if::cfg_if! {
     if #[cfg(rind_backend = "x86_64")] {
         pub(in crate::low) use x86_64::cpu::{enter_cpu_state, zero_bytes, ct_compare_bytes, ct_compare_16, leave_cpu_state};
