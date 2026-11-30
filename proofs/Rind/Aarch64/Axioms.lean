@@ -434,10 +434,15 @@ A change here is a change to the trust base.
  Classical.choice,
  Quot.sound,
  bignum_cmp_lt_spec,
+ bignum_madd_n25519_spec,
  bignum_mod_n25519_spec,
+ bignum_mul_p25519_spec,
  bignum_neg_p25519_spec,
  compress_nohw_spec,
- edwards25519_scalarmuldouble_spec,
+ edwards25519_decode_spec,
+ edwards25519_epadd_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms ed25519_key_pair_verify
@@ -447,11 +452,15 @@ A change here is a change to the trust base.
  Quot.sound,
  bignum_cmp_lt_spec,
  bignum_eq_spec,
+ bignum_madd_n25519_spec,
  bignum_mod_n25519_spec,
+ bignum_mul_p25519_spec,
  bignum_neg_p25519_spec,
  compress_nohw_spec,
  edwards25519_decode_spec,
- edwards25519_scalarmuldouble_spec,
+ edwards25519_epadd_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms ed25519_public_key_new

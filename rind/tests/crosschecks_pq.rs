@@ -33,7 +33,7 @@ mod mlkem {
     // the same message gives the same ciphertext. aws-lc-rs has no
     // deterministic encapsulation, so its secret is the only reference here;
     // the vectors that fix the ciphertext are FIPS 203's, in rind's own tests.
-    fn encapsulated_from_a_message<A: kem::Algorithm>(
+    fn encapsulated_from_a_message<A: kem::MlKem>(
         algorithm: &'static Algorithm<AlgorithmId>,
         message: [u8; 32],
     ) -> Result<(), TestCaseError> {
