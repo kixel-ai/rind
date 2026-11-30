@@ -6,8 +6,9 @@
 // ChaCha20's rounds, from HACL*'s verified `Hacl_Chacha20` as
 // libcrux-chacha20poly1305 0.0.10 ships it (`src/hacl/chacha20.rs`), for
 // HChaCha20 and QUIC header protection on every backend, for the portable
-// backend's ChaCha20, and for x86_64's: one block, up to 128 bytes without
-// AVX2, and every length without SSSE3. They run in general-purpose registers, as aws-lc's integer routines
+// backend's ChaCha20, for x86_64's: one block, up to 128 bytes without
+// AVX2, and every length without SSSE3, and for aarch64's after its NEON
+// four-block loop. They run in general-purpose registers, as aws-lc's integer routines
 // do: a single block packed into vector registers is one serial chain, which
 // Zen 5's two-cycle vector latency makes twice as slow.
 //

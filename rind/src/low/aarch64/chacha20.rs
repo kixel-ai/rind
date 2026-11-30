@@ -437,8 +437,18 @@ const SIGMA: [u32; 4] = [0x61707865, 0x3320646e, 0x79622d32, 0x6b206574];
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
-    use crate::low::generic::chacha20::cipher as reference;
     use crate::low::{ct, hchacha20};
+    use chacha20::cipher::{KeyIvInit, StreamCipher, StreamCipherSeek};
+
+    /// RustCrypto's ChaCha20 from `nonce`'s block counter. It shares no code
+    /// with `cipher`, whose NEON path runs `generic::chacha20::cipher` for
+    /// its tail.
+    fn reference(key: &[u8; 32], nonce: &[u8; 16], buffer: &mut [u8]) {
+        let (counter, nonce) = nonce.split_at(4);
+        let mut c = chacha20::ChaCha20::new_from_slices(key, nonce).unwrap();
+        c.seek(u64::from(u32::from_le_bytes(counter.try_into().unwrap())) * 64);
+        c.apply_keystream(buffer);
+    }
 
     type Path = fn(&ChaCha20, &mut [u8]);
 
@@ -460,23 +470,25 @@ mod tests {
 
     // Every length through each routine's wide loops, narrower blocks, and
     // partial block, on `cipher`, then 200 bytes more from the next block,
-    // and on each path alone, against the one-block reference, under a key
-    // `admin/ctgrind` keeps secret. Valgrind hides SVE2, so ctgrind checks
-    // only the NEON paths, and `ct_qemu_chacha20` VG's SVE2 routine.
+    // and on each path alone, against RustCrypto's, under a key
+    // `admin/ctgrind` keeps secret from rind. Valgrind hides SVE2, so ctgrind
+    // checks only the NEON paths, and `ct_qemu_chacha20` VG's SVE2 routine.
     #[test]
     fn paths_match() {
-        let key = core::array::from_fn(|i| i as u8);
+        // The reference's own copy, which ctgrind does not mark.
+        let public_key = core::array::from_fn(|i| i as u8);
+        let key = public_key;
         ct::secret_slice(&key);
-        let nonce = core::array::from_fn(|i| (i * 7) as u8);
+        let nonce: [u8; 16] = core::array::from_fn(|i| (i * 7) as u8);
         let base = ChaCha20::new(&key, &nonce);
         for len in 0..=1700 {
             let mut want = vec![0x5a; len + 200];
             let (first, second) = want.split_at_mut(len);
-            let mut counter_nonce = base.counter_nonce;
-            reference(&base.key, &counter_nonce, first);
-            counter_nonce[0] += len.div_ceil(64) as u32;
-            reference(&base.key, &counter_nonce, second);
-            ct::public_slice(&want);
+            reference(&public_key, &nonce, first);
+            let mut next = nonce;
+            let counter = u32::from_le_bytes(nonce[..4].try_into().unwrap());
+            next[..4].copy_from_slice(&(counter + len.div_ceil(64) as u32).to_le_bytes());
+            reference(&public_key, &next, second);
 
             let mut c = ChaCha20::new(&key, &nonce);
             let mut got = vec![0x5a; len + 200];

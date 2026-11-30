@@ -364,7 +364,7 @@ fn main() {
         shl_u32::<30>, shl_u32::<31>,
     ];
     for (i, f) in shls.iter().enumerate() {
-        for a in [inputs[1], rng.u128()] {
+        for a in [inputs[0], inputs[1], rng.u128()] {
             let r = unsafe { f(v(a)) };
             guard(format!("{ARM}.vshlq_n_u32 ⟨{i}#32⟩ {}", q(v(a))), q(r));
         }
@@ -378,7 +378,7 @@ fn main() {
         shr_u32::<31>, shr_u32::<32>,
     ];
     for (i, f) in shrs_u.iter().enumerate() {
-        for a in [inputs[1], rng.u128()] {
+        for a in [inputs[0], inputs[1], rng.u128()] {
             let r = unsafe { f(v(a)) };
             guard(format!("{ARM}.vshrq_n_u32 ⟨{}#32⟩ {}", i + 1, q(v(a))), q(r));
         }
