@@ -411,7 +411,11 @@ fn random_digests(run: &mut Run, algs: &[(&str, &'static rind::digest::Algorithm
             run.check(Rind, "random", &[op, &hex(&m)], &want);
             if SHA2.iter().any(|(_, o, _)| *o == op) {
                 // A message s2n-bignum's form runs on, as `s2n_runs` bounds.
-                let m = if op == "sha256" { &m[..m.len().min(119)] } else { &m[..] };
+                let m = if op == "sha256" {
+                    &m[..m.len().min(119)]
+                } else {
+                    &m[..]
+                };
                 let want = hex(rind::digest::digest(alg, m).as_ref());
                 run.check(Rind, "random", &[&format!("{op}-s2n"), &hex(m)], &want);
             }
