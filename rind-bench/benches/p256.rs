@@ -449,7 +449,7 @@ mod p256_ecdsa_verify_der {
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
     fn openssl_input() -> (ossl_ec::Curve, Vec<u8>) {
-        (openssl_curve(), common::der_signature(SIGNATURE))
+        (openssl_curve(), ossl_ec::Curve::der(SIGNATURE))
     }
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]

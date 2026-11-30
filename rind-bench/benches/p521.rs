@@ -338,8 +338,11 @@ mod p521_ecdsa_verify_der {
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
     fn openssl_input() -> (ossl_ec::Curve, Vec<u8>, Vec<u8>) {
-        let (public_key, signature) = der_signed();
-        (openssl_curve(), public_key, signature)
+        (
+            openssl_curve(),
+            public_key(),
+            ossl_ec::Curve::der(&signature()),
+        )
     }
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
