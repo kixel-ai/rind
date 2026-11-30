@@ -2169,7 +2169,10 @@ let X25519_STRUCT_RULES = prove
    (!x:int64. word_and x (word 0) = word 0) /\ (!x:int64. word_and (word 0) x = word 0) /\
    (!x:int32. word_and x (word 0) = word 0) /\ (!x:int32. word_and (word 0) x = word 0) /\
    (!x:int64. word_and x (word 18446744073709551615) = x) /\
-   (!x:int32. word_and x (word 4294967295) = x)`,
+   (!x:int32. word_and x (word 4294967295) = x) /\
+   (!x:int64. word_xor x (word 0) = x) /\ (!x:int64. word_xor (word 0) x = x) /\
+   (!x y:int64. word_xor x (word_xor x y) = y) /\
+   (!x y:int64. word_xor y (word_xor x y) = x)`,
   REPEAT CONJ_TAC THEN CONV_TAC WORD_BLAST);;
 
 let X25519_SUBWORD_BITWISE = CONJ WORD_SUBWORD_AND (CONJ WORD_SUBWORD_OR WORD_SUBWORD_XOR);;
@@ -2240,6 +2243,13 @@ let X25519_XNORM_TAC =
 
 let X25519_XSTEPS_TAC execth ns =
   MAP_EVERY (fun n -> AARCH32_STEPS_TAC execth [n] THEN X25519_XNORM_TAC) ns;;
+
+(* Stepping without naming lanes, for code whose lanes cancel, such as a
+   conditional swap's. *)
+let X25519_XSTEPS_PLAIN_TAC execth ns =
+  MAP_EVERY (fun n -> AARCH32_STEPS_TAC execth [n] THEN
+    RULE_ASSUM_TAC(fun th -> if x25519_isq_th th then
+      CONV_RULE(RAND_CONV(X25519_XNORM_CONV THENC X25519_LANE_CONV `:int128`)) th else th)) ns;;
 
 (* ------------------------------------------------------------------------- *)
 (* Signed lane arithmetic without overflow.                                  *)
@@ -2788,17 +2798,18 @@ let X25519_BLOCK_TAC n =
    value, bounds) ends with limbs within bounds, congruent to value; consts
    are (offset, numeral) words it reads; regs are the scalar registers it
    writes, and scratch the further bytes. *)
-let x25519_block_goal pc0 pc1 inputs outputs consts regs scratch =
+let x25519_block_goal_ext (evars,ehyps,epre) pc0 pc1 inputs outputs consts regs scratch =
   let word off = Printf.sprintf "read (memory :> bytes64 (word_add stackpointer (word %d))) s" off in
   let slot off = String.concat " " (map (fun i -> "(" ^ word (off + 8 * i) ^ ")") (0--4)) in
   let names n = String.concat " " (map (fun i -> n ^ string_of_int i) (0--4)) in
   let bounded (b0,b1) = "x25519_neon_bounded (&" ^ b0 ^ ") (&" ^ b1 ^ ") " in
-  let vars = String.concat " " (map (fun (_,n,_) -> names n) inputs) in
+  let vars = String.concat " " (evars :: map (fun (_,n,_) -> names n) inputs) in
   let pre_bounds = String.concat "" (map (fun (_,n,b) ->
     bounded b ^ names n ^ " /\\ ") inputs) in
   let pre_slots = String.concat "" (map (fun (off,n,_) ->
     String.concat "" (map (fun i -> word (off + 8 * i) ^ " = " ^ n ^ string_of_int i ^ " /\\ ") (0--4))) inputs) in
-  let pre_consts = String.concat "" (map (fun (off,v) -> word off ^ " = word " ^ v ^ " /\\ ") consts) in
+  let pre_consts = String.concat "" (map (fun (off,v) -> word off ^ " = word " ^ v ^ " /\\ ") consts) ^
+                   String.concat "" (map (fun t -> t ^ " /\\ ") epre) in
   let post = String.concat " /\\ " (map (fun (off,v,b) ->
     bounded b ^ slot off ^ " /\\ " ^
     "(x25519_neon_fe " ^ slot off ^ " == " ^ v ^ ") (mod &p_25519)") outputs) in
@@ -2811,7 +2822,7 @@ let x25519_block_goal pc0 pc1 inputs outputs consts regs scratch =
       aligned 32 stackpointer /\\
       nonoverlapping (word pc,0x2094) (stackpointer,736) /\\
       aarch32_nowrap (word pc) 0x2094 /\\ aarch32_nowrap stackpointer 736 /\\
-      %sT
+      %s%sT
       ==> ensures aarch32
            (\\s. aligned_bytes_loaded s (word pc) x25519_neon_mc /\\
                 read PC s = word(pc + %d) /\\
@@ -2821,8 +2832,11 @@ let x25519_block_goal pc0 pc1 inputs outputs consts regs scratch =
            (MAYCHANGE [PC; %s] ,,
             MAYCHANGE [Q0; Q1; Q2; Q3; Q4; Q5; Q6; Q7; Q8; Q9; Q10; Q11; Q12; Q13; Q14; Q15] ,,
             MAYCHANGE [%s] ,, MAYCHANGE [events])"
-    vars pre_bounds pc0 pre_slots pre_consts qs pc1 post (String.concat "; " regs) mem in
+    vars (String.concat "" (map (fun t -> t ^ " /\\ ") ehyps)) pre_bounds pc0 pre_slots pre_consts qs pc1 post
+    (String.concat "; " regs) mem in
   parse_term tm;;
+
+let x25519_block_goal = x25519_block_goal_ext ("",[],[]);;
 
 let x25519_neon_block pc0 pc1 inputs outputs consts regs scratch =
   prove(x25519_block_goal pc0 pc1 inputs outputs consts regs scratch,
@@ -2838,6 +2852,76 @@ let x25519_rout = ("33554432","16777472");;
 let x25519_c25 = [512,"33554432"; 520,"33554432"];;
 let x25519_c24 = [528,"16777216"; 536,"16777216"];;
 let x25519_c19 = [544,"81604378643"; 552,"163208757286"];;
+
+(* ------------------------------------------------------------------------- *)
+(* The scalar's bits.                                                        *)
+(* ------------------------------------------------------------------------- *)
+
+let X25519_BYTE_OF = prove
+ (`!a k n s.
+     k < 32 /\ read (memory :> bytes(a:int32,32)) s = n
+     ==> read (memory :> bytes8 (word_add a (word k))) s = word((n DIV 2 EXP (8 * k)) MOD 256)`,
+  REPEAT STRIP_TAC THEN
+  SUBGOAL_THEN `val(read (memory :> bytes8 (word_add a (word k):int32)) s) = (n DIV 2 EXP (8 * k)) MOD 256`
+   (fun th -> REWRITE_TAC[GSYM th; WORD_VAL]) THEN
+  REWRITE_TAC[GSYM READ_MEMORY_BYTES_BYTES8] THEN
+  FIRST_X_ASSUM(SUBST1_TAC o SYM) THEN
+  REWRITE_TAC[READ_COMPONENT_COMPOSE; READ_BYTES_DIV] THEN
+  REWRITE_TAC[ARITH_RULE `256 = 2 EXP (8 * 1)`; READ_BYTES_MOD] THEN
+  ASM_SIMP_TAC[ARITH_RULE `k < 32 ==> MIN (32 - k) 1 = 1`]);;
+
+let X25519_SCALAR_INDEX = prove
+ (`!i. i < 255
+       ==> word_ushr (word i:int32) 3 = word(i DIV 8) /\
+           word_and (word i:int32) (word 7) = word(i MOD 8)`,
+  REPEAT STRIP_TAC THENL
+   [REWRITE_TAC[word_ushr; VAL_WORD; DIMINDEX_32] THEN AP_TERM_TAC THEN
+    ASM_SIMP_TAC[MOD_LT; ARITH_RULE `i < 255 ==> i < 2 EXP 32`] THEN CONV_TAC NUM_REDUCE_CONV;
+    MP_TAC(ISPECL [`word i:int32`; `3`] (CONJUNCT1 WORD_AND_MASK_WORD)) THEN
+    CONV_TAC NUM_REDUCE_CONV THEN DISCH_THEN SUBST1_TAC THEN
+    REWRITE_TAC[VAL_WORD; DIMINDEX_32] THEN AP_TERM_TAC THEN
+    ASM_SIMP_TAC[MOD_LT; ARITH_RULE `i < 255 ==> i < 2 EXP 32`] THEN CONV_TAC NUM_REDUCE_CONV]);;
+
+let X25519_BIT_OF = prove
+ (`!nn i. ((nn DIV 2 EXP (8 * i DIV 8)) MOD 256 DIV 2 EXP (i MOD 8)) MOD 2 =
+          (nn DIV 2 EXP i) MOD 2`,
+  REPEAT GEN_TAC THEN
+  SUBGOAL_THEN `i MOD 8 < 8` ASSUME_TAC THENL [ARITH_TAC; ALL_TAC] THEN
+  SUBGOAL_THEN `256 = 2 EXP (i MOD 8) * 2 * 2 EXP (7 - i MOD 8)` SUBST1_TAC THENL
+   [REWRITE_TAC[GSYM(CONJUNCT2 EXP); GSYM EXP_ADD] THEN
+    SUBGOAL_THEN `i MOD 8 + SUC (7 - i MOD 8) = 8` SUBST1_TAC THENL
+     [ASM_ARITH_TAC; CONV_TAC NUM_REDUCE_CONV];
+    ALL_TAC] THEN
+  REWRITE_TAC[GSYM DIV_MOD] THEN
+  SIMP_TAC[MOD_MOD; MULT_EQ_0; EXP_EQ_0; ARITH_EQ] THEN
+  REWRITE_TAC[DIV_DIV; GSYM EXP_ADD] THEN
+  SUBGOAL_THEN `8 * i DIV 8 + i MOD 8 = i` SUBST1_TAC THENL [ARITH_TAC; REFL_TAC]);;
+
+let X25519_BIT_WORD = prove
+ (`!nn i. word_and (word_ushr (word_zx (word ((nn DIV 2 EXP (8 * i DIV 8)) MOD 256):byte):int32)
+                             (val (word (i MOD 8):int32) MOD 256)) (word 1) =
+          word((nn DIV 2 EXP i) MOD 2)`,
+  REPEAT GEN_TAC THEN
+  MP_TAC(ISPECL [`word_ushr (word_zx (word ((nn DIV 2 EXP (8 * i DIV 8)) MOD 256):byte):int32)
+                             (val (word (i MOD 8):int32) MOD 256)`; `1`] (CONJUNCT1 WORD_AND_MASK_WORD)) THEN
+  CONV_TAC(ONCE_DEPTH_CONV NUM_REDUCE_CONV) THEN DISCH_THEN SUBST1_TAC THEN
+  AP_TERM_TAC THEN
+  REWRITE_TAC[VAL_WORD_USHR; VAL_WORD_ZX_GEN; VAL_WORD; DIMINDEX_8; DIMINDEX_32] THEN
+  REWRITE_TAC[ARITH_RULE `2 EXP 8 = 256`; ARITH_RULE `2 EXP 32 = 4294967296`; MOD_MOD_REFL] THEN
+  SIMP_TAC[MOD_LT; ARITH_RULE `x MOD 256 < 4294967296`;
+           ARITH_RULE `i MOD 8 < 4294967296`; ARITH_RULE `i MOD 8 < 256`] THEN
+  REWRITE_TAC[X25519_BIT_OF]);;
+
+let X25519_XOR_BIT = prove
+ (`!sw x. sw <= 1 ==> word_xor (word sw:int32) (word(x MOD 2)) = word((sw + x) MOD 2)`,
+  REPEAT STRIP_TAC THEN
+  SUBGOAL_THEN `(sw + x) MOD 2 = (sw + x MOD 2) MOD 2` SUBST1_TAC THENL
+   [CONV_TAC(BINOP_CONV(ONCE_REWRITE_CONV[GSYM MOD_ADD_MOD])) THEN REWRITE_TAC[MOD_MOD_REFL];
+    ALL_TAC] THEN
+  MP_TAC(ARITH_RULE `x MOD 2 = 0 \/ x MOD 2 = 1`) THEN
+  DISCH_THEN(DISJ_CASES_THEN SUBST1_TAC) THEN
+  FIRST_X_ASSUM(DISJ_CASES_THEN SUBST1_TAC o MATCH_MP (ARITH_RULE `sw <= 1 ==> sw = 0 \/ sw = 1`)) THEN
+  CONV_TAC NUM_REDUCE_CONV THEN CONV_TAC WORD_REDUCE_CONV);;
 
 (* ------------------------------------------------------------------------- *)
 (* The blocks.                                                               *)
