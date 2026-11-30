@@ -5,7 +5,9 @@
 # with Charon and Aeneas, into `proofs/Rind/<Arch>/{Types,Funs}.lean`.
 #
 # Each target's translation is its own namespace, but they share global names,
-# so no Lean module imports both. The aarch64 hand models and its X25519,
+# so no Lean module imports both. DER signatures' decoding, the same Rust on
+# every target, is translated once, into `proofs/Rind/Der/`, which each
+# target's links. The aarch64 hand models and its X25519,
 # SHA-512, ChaCha20, Ed25519, SHA-1, SHA-256, HMAC, digest, HKDF, PBKDF2, and AEAD API proofs are the
 # x86_64 ones with the target renamed, which this writes too, all but each
 # target's own `ShaBlocks.lean` and `HashAxioms.lean`; aarch64 alone also
@@ -636,6 +638,7 @@ hol_light_proofs=(
     "x86_64 sha256_block_data_order_avx2.o rind::low::x86_64::sha256::sha256_block_data_order_avx2"
     "x86_64 bn_mul_mont_nohw.o rind::low::x86_64::mont::bn_mul_mont_nohw"
     "x86_64 aes_hw_cbc_encrypt.o rind::low::x86_64::aes_cbc::aes_hw_cbc_encrypt"
+    "x86_64 aes_hw_ctr32_encrypt_blocks.o rind::low::x86_64::aes_ctr::aes_hw_ctr32_encrypt_blocks"
     "x86_64 sha256_compress_blocks_shaext.bin rind::low::x86_64::sha256::sha256_compress_blocks_shaext"
     "x86_64 sha256_finish_shaext.bin rind::low::x86_64::sha256::sha256_finish_shaext"
     "x86_64 ecp_nistz256_point_add_affine.o rind::low::x86_64::ecp_nistz256::ecp_nistz256_point_add_affine"
@@ -1558,7 +1561,7 @@ ecdsa_items() {
     items rind/src/high/signature.rs 'macro_rules! with_hash {' 'type Verify<K> =' 'type Sign<K> =' \
         'type Write<K> ='
     items rind/src/high/signature/ecdsa.rs 'struct Ecdsa {' 'macro_rules! with_ecdsa {' \
-        'macro_rules! with_curve {' 'trait Encoding {' 'impl Encoding for Fixed {' 'trait EcdsaCurve:' \
+        'macro_rules! with_curve {' 'trait Encoding {' 'impl Encoding for Asn1 {' 'impl Encoding for Fixed {' 'trait EcdsaCurve:' \
         'macro_rules! ecdsa_curve {' 'ecdsa_curve!(P256);' 'ecdsa_curve!(P384);' 'enum Key {' 'impl Clone for Key {' \
         'struct EcdsaVerifier<' 'impl<C: EcdsaCurve> Clone for EcdsaVerifier<C> {' 'struct VerifyOps<' \
         'impl<C: EcdsaCurve> EcdsaVerifier<C> {' 'macro_rules! on_key {' 'fn parse_ecdsa<' \
@@ -1567,7 +1570,8 @@ ecdsa_items() {
         'const SIGNATURE_MAX_LEN:' 'const fn ecdsa_signing(' 'pub struct SigningAlgorithm {' \
         'enum EcdsaSource<' 'pub struct KeyPair {' 'enum EcdsaKey {' 'struct EcdsaPair<' 'struct EcdsaOps<' \
         'macro_rules! on_ecdsa {' 'impl KeyPair {' '    pub static P256_SHA256_FIXED: SigningAlgorithm' \
-        '    pub static P384_SHA384_FIXED: SigningAlgorithm' '    pub static P256_SHA256_FIXED: VerificationAlgorithm' \
+        '    pub static P384_SHA384_FIXED: SigningAlgorithm' '    pub static P256_SHA256_ASN1: VerificationAlgorithm' \
+        '    pub static P384_SHA384_ASN1: VerificationAlgorithm' '    pub static P256_SHA256_FIXED: VerificationAlgorithm' \
         '    pub static P384_SHA384_FIXED: VerificationAlgorithm'
 }
 check_quote X86_64/EcdsaDispatch ecdsa_items
@@ -1593,6 +1597,8 @@ check_quote X86_64/AesGcmModel aes_gcm_items
 check_quote X86_64/TypesExternal items rind/src/low/x86_64/chacha20.rs 'struct VgState('
 check_quote Aarch64/TypesExternal items rind/src/low/aarch64/chacha20.rs 'struct VgState('
 check_quote Aarch64/FunsExternal items rind/src/low/aarch64/mlkem.rs 'pub(crate) fn mlkem_rej_uniform_vartime('
+check_quote Aarch64/ChaCha20NeonModel items rind/src/low/aarch64/chacha20.rs 'const ROTATE_LEFT_8:' '    fn xor(' \
+    'const fn u32_slice_to_uint32x4_t('
 aarch64_aes_gcm_items() {
     items rind/src/low/aarch64/ghash.rs 'macro_rules! mul {' 'macro_rules! reduce {' \
         '    pub(crate) fn add(&mut self, bytes: &[u8]) {' '    fn one_block(' '    fn eight_blocks(' \
@@ -1928,6 +1934,7 @@ assembly=(
     --start-from 'crate::mid::mlkem::_::to_message_bits'
     --start-from crate::mid::mlkem::DecapKey::decaps_mitigated
     --start-from crate::mid::mlkem::DecapKey::encapsulation_key
+    --start-from crate::mid::mlkem::DecapKey::parse_mitigated
     --start-from crate::mid::mlkem::EncapKey::parse_mitigated
     --start-from crate::mid::mlkem::EncapKey::encaps_mitigated
     --include crate::low::generic::ct_copy::ct_select_i16
@@ -2118,6 +2125,34 @@ extract_kdf() {
         "$out/lean/Rind/$dir/Kdf/Funs.lean" >"proofs/Rind/$dir/Kdf/Funs.lean"
 }
 
+# DER ECDSA signatures' decoding, `high::ecdsa::der_to_fixed` and the ASN.1
+# parsing it calls, in a translation of its own that every target's links:
+# it is the same Rust on every target, generic over no curve, and returns
+# only a `bool` and the bytes it wrote, which mean the same in every
+# namespace, so one proof, `proofs/Rind/Der/EcdsaSig.lean`, covers them all.
+# Aeneas's usize is of either width. The encoder, whose methods hold nested
+# mutable borrows, and the `Debug` impls are opaque; no decoding calls them,
+# and `proofs/Rind/Der/{Types,Funs}External.lean` declare them. `low::ct` is
+# opaque too, since Aeneas writes the `==` passed to `into_public` as a
+# `Prop`, and `FunsExternal.lean` takes it at `bool`.
+extract_der() {
+    (cd rind && charon cargo --preset=aeneas \
+        --start-from crate::high::ecdsa::der_to_fixed \
+        --opaque crate::low \
+        --opaque crate::high::asn1::Encoder \
+        --opaque 'crate::high::asn1::Encoder::_' \
+        --opaque 'crate::high::asn1::_::encode' \
+        --opaque 'crate::high::asn1::_::encode_with_tag' \
+        --opaque 'crate::high::asn1::pkix::_::encode_with_tag' \
+        --opaque 'crate::high::asn1::_::fmt' \
+        --opaque 'crate::high::asn1::pkix::_::fmt' \
+        --dest-file "$PWD/../$out/der.llbc" \
+        -- -p rind --lib --target x86_64-unknown-linux-gnu)
+    aeneas_cached aeneas "$out/der.llbc" "$out/lean" -backend lean -split-files -abort-on-error \
+        -no-progress-bar -subdir Rind/Der -namespace rind.der
+    cp "$out/lean/Rind/Der/Types.lean" "$out/lean/Rind/Der/Funs.lean" proofs/Rind/Der/
+}
+
 # Charon's builds take target directories of their own, the portable
 # translation's apart from x86_64's: Cargo can reuse a build script's output
 # across builds whose cfgs differ, such as `just ci`'s portable cross builds,
@@ -2149,6 +2184,8 @@ extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" \
     --start-from crate::mid::p256::PrivateKey::from_bytes \
     --start-from crate::high::ecdsa::VerifyingKey::from_x962_uncompressed \
     --start-from crate::high::ecdsa::VerifyingKey::verify \
+    --start-from crate::high::ecdsa::VerifyingKey::verify_asn1 \
+    --opaque crate::high::ecdsa::der_to_fixed \
     --start-from crate::high::ecdsa::SigningKey::new \
     --start-from crate::high::ecdsa::SigningKey::generate \
     --start-from '{impl core::clone::Clone for crate::high::ecdsa::VerifyingKey<_>}' \
@@ -2313,6 +2350,8 @@ extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" \
     --start-from crate::mid::p256::PrivateKey::from_bytes \
     --start-from crate::high::ecdsa::VerifyingKey::from_x962_uncompressed \
     --start-from crate::high::ecdsa::VerifyingKey::verify \
+    --start-from crate::high::ecdsa::VerifyingKey::verify_asn1 \
+    --opaque crate::high::ecdsa::der_to_fixed \
     --start-from crate::high::ecdsa::SigningKey::new \
     --start-from crate::high::ecdsa::SigningKey::generate \
     --start-from '{impl core::clone::Clone for crate::high::ecdsa::VerifyingKey<_>}' \
@@ -2397,7 +2436,9 @@ extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" \
     --opaque 'crate::low::aarch64::chacha20::_::init' \
     --opaque 'crate::low::aarch64::chacha20::_::apply_neon' \
     --opaque 'crate::low::aarch64::chacha20::_::apply_sve2' \
-    --opaque crate::low::aarch64::chacha20::cipher_neon \
+    --opaque crate::low::aarch64::chacha20::ROTATE_LEFT_8 \
+    --opaque crate::low::aarch64::chacha20::u32_slice_to_uint32x4_t \
+    --opaque crate::low::aarch64::chacha20::core_x4::xor \
     --start-from crate::mid::aes_gcm::AesGcm::new \
     --start-from crate::mid::aes_gcm::AesGcm::encrypt \
     --start-from crate::mid::aes_gcm::AesGcm::decrypt \
@@ -2416,6 +2457,7 @@ extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" \
     --opaque crate::low::aarch64::aes_gcm::short \
     --opaque crate::low::aarch64::aes_gcm::stitched
 
+extract_der
 # The AEAD key's conversion from HKDF's output is proven on x86_64 alone.
 extract_kdf x86_64 X86_64 --start-from '{impl core::convert::From for crate::aead::Key}'
 extract_kdf aarch64 Aarch64 --include crate::mid::pbkdf2_vg \
