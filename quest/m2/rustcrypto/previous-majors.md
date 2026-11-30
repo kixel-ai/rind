@@ -8,14 +8,16 @@
 
 Planned with the maintainer on 2026-11-21 (`/quest-plan`): ✅ publish from a maintenance branch (rejected: workspace-excluded directories on `main`; waiting on `patch-shims`), the branching pattern settled in [rind-rustls-0.24](/quest/m2/adoption/rind-rustls-0.24.md).
 
-Done: the `rustcrypto-prev` branch exists, cut from `main` at 4c2308310; [kixel-ai/rind#1240](https://github.com/kixel-ai/rind/pull/1240) ports the three adapters onto it, with tests against the old upstream crates and READMEs that map versions to branches and list what rind cannot back. `main`'s READMEs and `MIGRATING.md` link the branch.
+Done: the `rustcrypto-prev` branch exists, cut from `main` at 4c2308310, and `main`'s READMEs and `MIGRATING.md` link it. Proposed, not landed: [kixel-ai/rind#1240](https://github.com/kixel-ai/rind/pull/1240) ports the three adapters onto the branch, with tests against the old upstream crates and READMEs that map versions to branches and list what rind cannot back, plus a backport of [kixel-ai/rind#1237](https://github.com/kixel-ai/rind/pull/1237)'s PEM fix for ctgrind. Until it merges, the branch holds none of the adapters those links promise, so it merges first, and release wiring below waits for it.
 
 What remains is releasing from it. Decided 2026-11-29 (maintainer, `/quest-run`): ✅ extend `release.yml`, the `publish` environment, and crates.io's trusted publishers to `rustcrypto-prev` (rejected: hand publishing). `release.yml` runs only on `main` today, the `publish` environment deploys only from `main`, and crates.io trusts only that workflow, so all three change:
 
 - `release.yml` runs on pushes to `rustcrypto-prev` too, with its `main`-only conditions (`github.ref == 'refs/heads/main'`) and the Proofs job's wait for a `prove` run on `main` widened to the branch; the Proofs job must still gate the release on the proofs of the code it publishes, which on this branch is rind 0.4.0's, already released from `main`.
-- `rustcrypto-prev` gets its own `.release-plz.toml` that releases only these three crates (every other package `release = false`), so a release PR there never touches rind or the other adapters.
+- `prove.yml` runs on pushes to `rustcrypto-prev` and its full-run guard accepts the branch, so a merge there gets a complete proof run for the Proofs job to find rather than a targeted dispatch.
+- The provenance step names `github.ref`, not `refs/heads/main`.
+- `rustcrypto-prev` gets its own `.release-plz.toml` that releases only these three crates (every other package `release = false`), so a release PR there never touches rind or the other adapters, and each crate's baseline is the latest release on its own maintenance line (not `main`'s 3.0.0, which would flag 2.0.0's missing RSA signing as a breaking removal).
 - The branch needs a ruleset in dotfiles' `bin/repo-settings` first, since a push there can then publish: its own cross-repo quest, listed in the PR's follow-ups and planned in that repository.
-- Run `just release-check` on the branch's first release PR.
+- Run `just release-check` on the branch's first release PR; its `ctgrind` dispatch passes once [kixel-ai/rind#1240](https://github.com/kixel-ai/rind/pull/1240)'s PEM backport is on the branch.
 
 Each crate's first version is published by hand by [publish](/quest/m2/rustcrypto/publish.md), which creates the crate names; 0.10.0, 0.5.0, and 2.0.0 are then new versions of existing crates, which trusted publishing can create.
 

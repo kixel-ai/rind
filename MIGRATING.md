@@ -518,7 +518,10 @@ caller's ML-KEM message. A project on the previous trait majors (`digest` 0.10,
 `aead` 0.5, `signature` 2) takes `rind-digest` 0.10, `rind-aead` 0.5, and
 `rind-signature` 2, ports of these on the
 [`rustcrypto-prev`](https://github.com/kixel-ai/rind/tree/rustcrypto-prev)
-branch with the same module paths; their READMEs list what differs.
+branch with the module paths its older upstream crates have; the tables and
+examples below describe the current majors (`hmac::HmacReset`, `ml_dsa`, and
+RSA signing keys exist only there, and `rind-signature` 2's RSA only
+verifies), and each older crate's README lists what differs.
 
 | RustCrypto | rind adapter | rind's own |
 |---|---|---|

@@ -9,7 +9,7 @@ This crate adapts one upstream, `aead`, and its version begins with that crate's
 | 0.6.x | 0.6 | `aes-gcm` 0.11, `chacha20poly1305` 0.11 | `main` |
 | 0.5.x | 0.5 | `aes-gcm` 0.10, `chacha20poly1305` 0.10 | [`rustcrypto-prev`](https://github.com/kixel-ai/rind/tree/rustcrypto-prev) |
 
-The older line is a port of this one on the `rustcrypto-prev` branch, which never merges back into `main`: it is released from there, and a fix that applies to both lands on both.
+The older line is a port of this one on the `rustcrypto-prev` branch, which never merges back into `main`: it is released from there, and a fix that applies to both is ported to it by hand.
 
 ```toml
 [dependencies]

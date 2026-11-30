@@ -9,7 +9,7 @@ This crate adapts one upstream, `digest`, and its version begins with that crate
 | 0.11.x | 0.11 | `sha2` 0.11, `sha3` 0.12, `hmac` 0.13 | `main` |
 | 0.10.x | 0.10 | `sha2` 0.10, `sha3` 0.10, `hmac` 0.12 | [`rustcrypto-prev`](https://github.com/kixel-ai/rind/tree/rustcrypto-prev) |
 
-The older line is a port of this one on the `rustcrypto-prev` branch, which never merges back into `main`: it is released from there, and a fix that applies to both lands on both.
+The older line is a port of this one on the `rustcrypto-prev` branch, which never merges back into `main`: it is released from there, and a fix that applies to both is ported to it by hand.
 
 ```toml
 [dependencies]
