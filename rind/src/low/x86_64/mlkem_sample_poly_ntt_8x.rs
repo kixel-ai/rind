@@ -42,10 +42,8 @@ pub(crate) fn mlkem_sample_poly_ntt_8x(
 }
 
 #[expect(
-    clippy::arithmetic_side_effects,
     clippy::indexing_slicing,
-    clippy::unwrap_used,
-    reason = "i < 5, so each 8-byte input word fits its 40-byte row; each output holds N coefficients"
+    reason = "lane < 5 fits the 25 lanes and i < 8 fits the tails"
 )]
 #[target_feature(enable = "avx512f,avx512bw,avx512vbmi,avx512vbmi2,popcnt")]
 fn sample_poly_ntt_8x_avx512(
@@ -94,6 +92,12 @@ fn sample_poly_ntt_8x_avx512(
 }
 
 /// Word `lane` of `input`, little-endian.
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    clippy::unwrap_used,
+    reason = "lane < 5, so the requested eight bytes fit the 40-byte input"
+)]
 fn word(input: &[u8; 40], lane: usize) -> i64 {
     u64::from_le_bytes(input[lane * 8..lane * 8 + 8].try_into().unwrap()) as i64
 }
@@ -122,7 +126,8 @@ fn extract_state(states: &[__m512i; 25], index: usize) -> [u64; 25] {
 #[expect(
     clippy::arithmetic_side_effects,
     clippy::indexing_slicing,
-    reason = "the public squeeze dimensions bound each index and offset, and used is at most N"
+    clippy::unwrap_used,
+    reason = "each group starts within the rate padded by 64 bytes, and take is bounded by 256 - used"
 )]
 #[target_feature(enable = "avx512f,avx512bw,avx512vbmi,avx512vbmi2,popcnt")]
 fn squeeze_rate_and_reject(
@@ -210,6 +215,10 @@ fn store(v: __m512i) -> [u64; 8] {
 /// Sets `out` to `v`'s first 16-bit elements, as many as `out` holds, up to 32.
 #[inline]
 #[target_feature(enable = "avx512f,avx512bw")]
+#[expect(
+    clippy::arithmetic_side_effects,
+    reason = "the shift is less than 32 and its result is at least one"
+)]
 fn store_low(out: &mut [i16], v: __m512i) {
     let mask = if out.len() < 32 {
         (1u32 << out.len()) - 1

@@ -96,6 +96,12 @@ fn next_index(k: usize, i: u8, j: u8) -> (u8, u8) {
 /// [`sample_ntt`] of ML-KEM-1024's matrix, eight polynomials at a time on
 /// x86_64's eight-way sampler where the CPU has it.
 #[cfg(rind_backend = "x86_64")]
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    clippy::unwrap_used,
+    reason = "the caller passes 16 polynomials, each iteration consumes exactly eight, and input is indexed from 0 to 7"
+)]
 fn sample_ntt_8x(rho: &[u8; 32], transposed: bool, out: &mut [Poly]) {
     let (mut i, mut j) = (0, 0);
     let mut done = 0;
@@ -114,6 +120,11 @@ fn sample_ntt_8x(rho: &[u8; 32], transposed: bool, out: &mut [Poly]) {
 /// [`sample_poly_ntt_4x`] of eight polynomials, on the eight-way sampler where the
 /// CPU has it, which hands back the tails, and otherwise four at a time.
 #[cfg(rind_backend = "x86_64")]
+#[expect(
+    clippy::indexing_slicing,
+    clippy::unwrap_used,
+    reason = "poly < 8, used < N, and splitting the eight-element arrays at 4 yields four each"
+)]
 fn sample_poly_ntt_8x(inputs: &[[u8; 40]; 8], outputs: &mut [Poly; 8]) {
     match low::mlkem_sample_poly_ntt_8x(inputs, outputs) {
         Some(tails) => {
