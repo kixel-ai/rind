@@ -2,7 +2,7 @@
 
 ## Goal
 
-`proofs/lean-toolchain` names Lean 4.36.0, `proofs/lakefile.toml`'s Aeneas and `flake.nix`'s `aeneas-release` (with `rust-charon` and both tarball hashes) move together to an Aeneas nightly built on it, which brings Mathlib v4.36, and `admin/prove lean` on aarch64 macOS and `admin/prove` on x86_64 Linux pass on it, at `admin/import-vg`'s current pin.
+`proofs/lean-toolchain` names Lean 4.36.0, `proofs/lakefile.toml`'s Aeneas and `flake.nix`'s `aeneas-release` (with `rust-charon` and all three tarball hashes) move together to an Aeneas nightly built on it, which brings Mathlib v4.36, and `admin/prove` on x86_64 Linux with AVX2 passes on it, as does `admin/prove lean` on aarch64 macOS up to its documented exit 1 for the x86_64-only intrinsic vectors, at `admin/import-vg`'s current pin.
 
 ## Plan
 
