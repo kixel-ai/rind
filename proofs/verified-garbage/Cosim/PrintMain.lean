@@ -21,8 +21,9 @@ that text.
 open VG
 
 /-- The assembly file's lines of a function's printed lines
-(`Rust.assembly`): a comment line, the text of an instruction the printer
-emits as its machine code, stands for its directive after it. -/
+(`Rust.assembly`): an instruction the printer emits as its machine code is
+its text, either a `Line.code` or a comment line standing for the directive
+after it. -/
 def asmLines (call : String) : List Line → Bool → List String
   | [], _ => []
   | l :: ls, after =>
@@ -35,12 +36,13 @@ def asmLines (call : String) : List Line → Bool → List String
         else s :: asmLines call ls false
       | .call n => (call ++ " {" ++ n ++ "}") :: asmLines call ls false
       | .sym s _ n => (s ++ "{" ++ n ++ "}") :: asmLines call ls false
+      | .code asm _ => asm :: asmLines call ls false
 
 /-- Prints each routine of `routines` and each function it calls, as the
 module doc describes: `false` if two calls name one function with different
 text. -/
-def printRoutines {M : ISA} [Emitter M] (routines : List (String × Prog M)) : IO Bool := do
-  let P := (inferInstance : Emitter M).printer
+def printRoutines {M : ISA} (E : Emitter M) (routines : List (String × Prog M)) : IO Bool := do
+  let P := E.printer
   let mut seen : List (String × List String) := []
   let mut ok := true
   for (name, code) in routines ++ routines.flatMap fun (_, c) => c.calls do
@@ -74,8 +76,8 @@ def x86_64Routines : List (String × Prog X86_64.isa) :=
    ("vg_mlkem768_encaps_h", Cosim.ProgsX86_64.encapsHBase)]
 
 def main (args : List String) : IO UInt32 := do
-  let ok ← if args == ["aarch64"] then printRoutines aarch64Routines
-    else if args == ["x86_64"] then printRoutines x86_64Routines
+  let ok ← if args == ["aarch64"] then printRoutines AArch64.emitter aarch64Routines
+    else if args == ["x86_64"] then printRoutines X86_64.emitter x86_64Routines
     else do
       IO.eprintln "usage: vg-print aarch64 | x86_64"
       return 2
