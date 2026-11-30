@@ -1751,6 +1751,9 @@ def proof_for(verified, library, row, host, any_os=False):
     """The entry that verifies a library's code for an operation on a host,
     or with `any_os`, on the same CPU under any OS."""
     cpuid = host.get("rind_cpu", {}).get("cpuid", {})
+    # Reports from before rind-cpuid read `zen3` lack it; an Intel CPU is none.
+    if cpuid.get("intel") == 1:
+        cpuid = {"zen3": 0} | cpuid
     for e in verified:
         if e["library"] != library or e.get("arch", host_arch(host)) != host_arch(host):
             continue

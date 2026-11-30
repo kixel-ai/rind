@@ -10,7 +10,7 @@ open rind.x86_64.Naf (nafVal nafDigit nafVal_drop naf_spec nafVal_append)
 `[base]B + [s₀]P₀ + [s₁]P₁` in projective coordinates, wherever it runs
 `low::generic::edwards25519_msm` over s2n-bignum's point routines: wherever
 `HaveAvx2::check_edwards25519` finds none, on CPUs without AVX2 and on those
-with ADX but Zen 3. The rest run its AVX2 port,
+with ADX that are not Zen 3. The rest run its AVX2 port,
 which `quest/m4/verified/ed25519-avx2-verify.md` proves.
 
 The multiplication is Straus's method over `low::generic::naf::public_naf`'s
@@ -886,7 +886,7 @@ theorem msm_generic_spec (h : Runs) (res : Std.Array U64 12#usize) (base : Std.A
 
 /-- Ed25519 verification's multi-scalar multiplication runs rind's Straus loop
 over s2n-bignum's point routines: `HaveAvx2::check_edwards25519` finds none,
-as on CPUs without AVX2 and on those with ADX but Zen 3. The rest run its
+as on CPUs without AVX2 and on those with ADX that are not Zen 3. The rest run its
 AVX2 port, which `quest/m4/verified/ed25519-avx2-verify.md` proves. The check
 reads no input. -/
 def MsmS2n : Prop :=
