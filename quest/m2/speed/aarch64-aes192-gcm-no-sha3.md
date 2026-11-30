@@ -6,7 +6,7 @@
 
 ## Plan
 
-- On aarch64 cores without `FEAT_SHA3`, `rind/src/low/aarch64/aes_gcm.rs` runs unstitched AES-CTR + PMULL GHASH for AES-192-GCM (`Rind/Aarch64/AesGcmComposed.lean` proves it), matching `aws-lc-rs` within 5% while trailing `pyca/verified-garbage`'s already-proven AArch64 AES-192-GCM by up to 1.23x at 16 KB (`benchmarks/data/tiers.json:8846-8850`).
+- On aarch64 cores without `FEAT_SHA3`, `rind/src/low/aarch64/aes_gcm.rs` runs unstitched AES-CTR + PMULL GHASH for AES-192-GCM (`Rind/Aarch64/AesGcmComposed.lean` proves it), matching `aws-lc-rs` within 5% while trailing `pyca/verified-garbage`'s already-proven AArch64 AES-192-GCM by up to 1.23x at 16 KB ([run 44941104585](https://github.com/kixel-ai/rind/actions/runs/44941104585)'s [`benchmarks/data/tiers.json`](https://github.com/kixel-ai/rind/blob/2cd5bd02346d2e005760a3a023efd654715ebb4b/benchmarks/data/tiers.json#L8846-L8850)).
 - Measure VG's prepared AArch64 AES-192-GCM seal and open under rind's glue across 32 B to 16 KB on aarch64 with `sha3` denied (preparing VG's key context lazily on a key's first long message if key setup is slower, as `kixel-ai/rind#1139` did on Zen 5).
 - If VG wins from a length threshold without regressing short messages or key setup:
   - vendor the routines via `admin/import-vg`, cosimulate any new instructions via `admin/prove vg`, and restate VG's functional and `ConstantTime` theorems as axioms in `proofs/Rind/Aarch64/` composing into `AesGcmAead.lean` (pinning in `Axioms.lean`);

@@ -28,6 +28,9 @@ proofs/Rind/Aarch64/Sha.lean
 proofs/Rind/Aarch64/Hmac.lean
 proofs/Rind/Aarch64/SignatureBuffer.lean
 proofs/Rind/Aarch64/Ed25519.lean
+proofs/Rind/Aarch64/HalfSize.lean
+proofs/Rind/Aarch64/Ed25519Msm.lean
+proofs/Rind/Aarch64/Ed25519Verify.lean
 proofs/Rind/Aarch64/HmacDispatch.lean
 proofs/Rind/Aarch64/HkdfExpand.lean
 proofs/Rind/Aarch64/Kdf/TypesExternal.lean
