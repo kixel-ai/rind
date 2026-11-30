@@ -4600,6 +4600,7 @@ dependencies = [
  "once_cell",
  "proptest",
  "rind",
+ "rind-fips",
  "serde",
  "serde_json",
  "untrusted 0.7.1",
@@ -4678,7 +4679,7 @@ version = "0.1.0"
 
 [[package]]
 name = "rind-dart"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "crabgrind 0.4.0",
  "rind",
@@ -4919,6 +4920,7 @@ dependencies = [
  "hyper-rustls",
  "hyper-util",
  "rind",
+ "rind-fips",
  "rustls",
  "rustls-pki-types",
  "tokio",

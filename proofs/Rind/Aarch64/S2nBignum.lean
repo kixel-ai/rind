@@ -15,9 +15,10 @@ rind transliterates (3f01260f), about the opaque Rust wrapper
 the `_byte_alt` sources under the plain names, whose 32 little-endian bytes
 are the `[u64; 4]`'s memory, as the theorems' `bytes` and the word routines'
 `bignum_from_memory` read the same number. Its Ed25519 runs the `_alt`
-sources under the plain names for the scalar multiplications, decoding, and
-`bignum_madd_n25519`, and so does its P-384 for field multiplication and
-squaring and the point routines. The theorem's
+sources under the plain names for the base-point multiplication, the point
+routines, decoding, `bignum_madd_n25519`, and `bignum_mul_p25519`, and so
+does its P-384 for field multiplication and squaring and the point routines.
+The theorem's
 preconditions hold for every call from safe Rust: the `&mut` result cannot overlap an input or
 the routine's code or table, the routine's stack lies below the caller's
 frame, and the ABI keeps the stack pointer 16-byte aligned. Its total correctness
@@ -100,6 +101,35 @@ https://github.com/awslabs/s2n-bignum/blob/3f01260ff1bd2577abf0117ce45aa008bc243
 axiom bignum_cmp_lt_spec (x y : Slice U64) :
     low.aarch64.bignum_cmp_lt.bignum_cmp_lt x y ⦃ r =>
       r.val = if wordsNat x.val < wordsNat y.val then 1 else 0 ⦄
+
+/-- `BIGNUM_MUL_P25519_ALT_SUBROUTINE_CORRECT`,
+https://github.com/awslabs/s2n-bignum/blob/3f01260ff1bd2577abf0117ce45aa008bc243a80/arm/proofs/bignum_mul_p25519_alt.ml#L281 -/
+@[step]
+axiom bignum_mul_p25519_spec (z x y : Std.Array U64 4#usize) :
+    low.aarch64.bignum_mul_p25519.bignum_mul_p25519 z x y ⦃ r =>
+      wordsNat r.val = wordsNat x.val * wordsNat y.val % p25519 ⦄
+
+/-- `EDWARDS25519_EPADD_ALT_SUBROUTINE_CORRECT`,
+https://github.com/awslabs/s2n-bignum/blob/3f01260ff1bd2577abf0117ce45aa008bc243a80/arm/proofs/edwards25519_epadd_alt.ml#L1865 -/
+@[step]
+axiom edwards25519_epadd_spec (p3 p1 p2 : Std.Array U64 16#usize) :
+    low.aarch64.edwards25519_epadd.edwards25519_epadd p3 p1 p2 ⦃ r =>
+      ∀ P1 P2, edOnCurve P1 → edOnCurve P2 → ExProjective P1 p1.val → ExProjective P2 p2.val →
+        ExProjective (edMul P1 P2) r.val ⦄
+
+/-- `EDWARDS25519_EPDOUBLE_ALT_SUBROUTINE_CORRECT`,
+https://github.com/awslabs/s2n-bignum/blob/3f01260ff1bd2577abf0117ce45aa008bc243a80/arm/proofs/edwards25519_epdouble_alt.ml#L1555 -/
+@[step]
+axiom edwards25519_epdouble_spec (p3 : Std.Array U64 16#usize) (p1 : Std.Array U64 12#usize) :
+    low.aarch64.edwards25519_epdouble.edwards25519_epdouble p3 p1 ⦃ r =>
+      ∀ P1, edOnCurve P1 → Projective P1 p1.val → ExProjective (edMul P1 P1) r.val ⦄
+
+/-- `EDWARDS25519_PDOUBLE_ALT_SUBROUTINE_CORRECT`,
+https://github.com/awslabs/s2n-bignum/blob/3f01260ff1bd2577abf0117ce45aa008bc243a80/arm/proofs/edwards25519_pdouble_alt.ml#L1452 -/
+@[step]
+axiom edwards25519_pdouble_spec (p3 p1 : Std.Array U64 12#usize) :
+    low.aarch64.edwards25519_pdouble.edwards25519_pdouble p3 p1 ⦃ r =>
+      ∀ P1, edOnCurve P1 → Projective P1 p1.val → Projective (edMul P1 P1) r.val ⦄
 
 /-! ### P-256
 
