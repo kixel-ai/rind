@@ -62,10 +62,10 @@ importer writes at its pin, so a reviewer reads the importer and its pin
 ([AUDIT.md's Provenance](AUDIT.md#provenance)), not the output. rind's
 structured copy of aws-lc's aarch64 ChaCha20-Poly1305
 (`rind/src/low/aarch64/chacha20poly1305/`) is hand-written: no importer
-writes it. rind's structured copy of aws-lc's x86_64 AVX2 seal
-(`rind/src/low/x86_64/chacha20poly1305/`) is generated, by
+writes it. rind's structured copies of aws-lc's x86_64 AVX2 seal and open
+(`rind/src/low/x86_64/chacha20poly1305/`) are generated, by
 `admin/chacha20poly1305-x86/generate`, which a reviewer reads with the Lean
-program it also writes, and which fails if the aws-lc text it copies
+programs it also writes, and which fails if the aws-lc text it copies
 changes. So are rind's structured copies of BoringSSL's AVX2 AES-GCM update
 kernels (`rind/src/low/x86_64/aes_gcm_vaes/`), by
 `admin/aes-gcm-x86/generate`. Hand-written lines include each file's inline unit tests. Tests under `rind/tests` and
@@ -238,8 +238,8 @@ restated as a work list:
    AES-GCM, and all of armv7's but its NEON GHASH, its SHA-256 with the
    crypto extension, and its NEON SHA-384/512; rind's structured copy of
    aws-lc's aarch64 ChaCha20-Poly1305, read in its four `.s` files rather
-   than through the importer; its copy of aws-lc's x86_64 AVX2 seal, read
-   through `admin/chacha20poly1305-x86/generate`; and its copies of
+   than through the importer; its copies of aws-lc's x86_64 AVX2 seal and
+   open, read through `admin/chacha20poly1305-x86/generate`; and its copies of
    BoringSSL's AVX2 AES-GCM update kernels, read through
    `admin/aes-gcm-x86/generate`. Lean proves the copies constant-time but not
    that they compute the AEAD or GCM.

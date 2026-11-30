@@ -1597,6 +1597,8 @@ check_quote X86_64/AesGcmModel aes_gcm_items
 check_quote X86_64/TypesExternal items rind/src/low/x86_64/chacha20.rs 'struct VgState('
 check_quote Aarch64/TypesExternal items rind/src/low/aarch64/chacha20.rs 'struct VgState('
 check_quote Aarch64/FunsExternal items rind/src/low/aarch64/mlkem.rs 'pub(crate) fn mlkem_rej_uniform_vartime('
+check_quote Aarch64/ChaCha20NeonModel items rind/src/low/aarch64/chacha20.rs 'const ROTATE_LEFT_8:' '    fn xor(' \
+    'const fn u32_slice_to_uint32x4_t('
 aarch64_aes_gcm_items() {
     items rind/src/low/aarch64/ghash.rs 'macro_rules! mul {' 'macro_rules! reduce {' \
         '    pub(crate) fn add(&mut self, bytes: &[u8]) {' '    fn one_block(' '    fn eight_blocks(' \
@@ -1932,6 +1934,7 @@ assembly=(
     --start-from 'crate::mid::mlkem::_::to_message_bits'
     --start-from crate::mid::mlkem::DecapKey::decaps_mitigated
     --start-from crate::mid::mlkem::DecapKey::encapsulation_key
+    --start-from crate::mid::mlkem::DecapKey::parse_mitigated
     --start-from crate::mid::mlkem::EncapKey::parse_mitigated
     --start-from crate::mid::mlkem::EncapKey::encaps_mitigated
     --include crate::low::generic::ct_copy::ct_select_i16
@@ -2433,7 +2436,9 @@ extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" \
     --opaque 'crate::low::aarch64::chacha20::_::init' \
     --opaque 'crate::low::aarch64::chacha20::_::apply_neon' \
     --opaque 'crate::low::aarch64::chacha20::_::apply_sve2' \
-    --opaque crate::low::aarch64::chacha20::cipher_neon \
+    --opaque crate::low::aarch64::chacha20::ROTATE_LEFT_8 \
+    --opaque crate::low::aarch64::chacha20::u32_slice_to_uint32x4_t \
+    --opaque crate::low::aarch64::chacha20::core_x4::xor \
     --start-from crate::mid::aes_gcm::AesGcm::new \
     --start-from crate::mid::aes_gcm::AesGcm::encrypt \
     --start-from crate::mid::aes_gcm::AesGcm::decrypt \
