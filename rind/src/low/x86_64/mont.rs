@@ -8,7 +8,9 @@
 //! - Otherwise, from eight words, aws-lc's `bn_mul4x_mont` for a multiple of
 //!   four, and rind's structured copies of its `bn_sqr8x_mont` for squaring a
 //!   multiple of eight; each runs its `mulx`, `adcx`, and `adox` variant with
-//!   BMI2 and ADX. `proofs/Rind/X86_64/RsaMont.lean` proves every one.
+//!   BMI2 and ADX. rind's Lean proofs cover each, of the Linux build's
+//!   objects, and `proofs/Rind/X86_64/RsaMont.lean` composes them, with the
+//!   other routines' proofs, into the dispatch's.
 //! - Otherwise, aws-lc's `bn_mul_mont_nohw`.
 //!
 //! These are what aws-lc's `bn_mul_mont` picks, but for the Karatsuba
