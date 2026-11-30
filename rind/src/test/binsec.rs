@@ -25,18 +25,42 @@ fn secret<const N: usize>(fill: u8) -> [u8; N] {
 // software AES, `malloc`, or a hash's buffering.
 const MESSAGE: usize = 75;
 
-// One region per key size, so that aarch64's NEON GHASH, which runs without
-// PMULL, and its vpaes each explore in a scheduled run's time.
-fn aes_gcm(algorithm: &'static crate::aead::Algorithm) {
+// AES-GCM's: a whole block, then a partial one.
+const GCM_MESSAGE: usize = 21;
+
+// One region per key size and direction, so that aarch64's NEON GHASH, which
+// runs without PMULL, and its vpaes each explore in a scheduled run's time.
+fn aes_gcm_seal<const N: usize>(algorithm: &'static crate::aead::Algorithm) {
     use crate::aead::*;
 
     checked(|| {
         let key = Key::new(algorithm, &secret::<32>(1)[..algorithm.key_len()]).unwrap();
-        let nonce = || Nonce::assume_unique_for_key([2; 12]);
-        let mut msg = secret::<MESSAGE>(3);
-        let tag = key
-            .seal_in_place_separate_tag(nonce(), &[4; 21], &mut msg)
-            .unwrap();
+        let mut msg = secret::<N>(3);
+        black_box(
+            key.seal_in_place_separate_tag(
+                Nonce::assume_unique_for_key([2; 12]),
+                &[4; 21],
+                &mut msg,
+            )
+            .unwrap(),
+        );
+    });
+}
+
+/// Opens a ciphertext and tag made outside the region, as an attacker sends
+/// them, under the secret key.
+fn aes_gcm_open<const N: usize>(algorithm: &'static crate::aead::Algorithm) {
+    use crate::aead::*;
+
+    let nonce = || Nonce::assume_unique_for_key([2; 12]);
+    let key = Key::new(algorithm, &[1; 32][..algorithm.key_len()]).unwrap();
+    let mut ciphertext = [3; N];
+    let tag = key
+        .seal_in_place_separate_tag(nonce(), &[4; 21], &mut ciphertext)
+        .unwrap();
+    checked(|| {
+        let key = Key::new(algorithm, &secret::<32>(1)[..algorithm.key_len()]).unwrap();
+        let mut msg = ciphertext;
         black_box(
             key.open_in_place_separate_tag(nonce(), &[4; 21], tag, &mut msg)
                 .is_ok(),
@@ -46,20 +70,44 @@ fn aes_gcm(algorithm: &'static crate::aead::Algorithm) {
 
 #[test]
 #[ignore = "admin/ct-binsec runs it under BINSEC"]
-fn ct_binsec_aes_gcm_128() {
-    aes_gcm(&crate::aead::AES_128_GCM);
+fn ct_binsec_aes_gcm_128_seal() {
+    aes_gcm_seal::<GCM_MESSAGE>(&crate::aead::AES_128_GCM);
 }
 
 #[test]
 #[ignore = "admin/ct-binsec runs it under BINSEC"]
-fn ct_binsec_aes_gcm_192() {
-    aes_gcm(&crate::aead::AES_192_GCM);
+fn ct_binsec_aes_gcm_128_open() {
+    aes_gcm_open::<GCM_MESSAGE>(&crate::aead::AES_128_GCM);
 }
 
 #[test]
 #[ignore = "admin/ct-binsec runs it under BINSEC"]
-fn ct_binsec_aes_gcm_256() {
-    aes_gcm(&crate::aead::AES_256_GCM);
+fn ct_binsec_aes_gcm_192_seal() {
+    aes_gcm_seal::<GCM_MESSAGE>(&crate::aead::AES_192_GCM);
+}
+
+#[test]
+#[ignore = "admin/ct-binsec runs it under BINSEC"]
+fn ct_binsec_aes_gcm_192_open() {
+    aes_gcm_open::<GCM_MESSAGE>(&crate::aead::AES_192_GCM);
+}
+
+#[test]
+#[ignore = "admin/ct-binsec runs it under BINSEC"]
+fn ct_binsec_aes_gcm_256_seal() {
+    aes_gcm_seal::<GCM_MESSAGE>(&crate::aead::AES_256_GCM);
+}
+
+#[test]
+#[ignore = "admin/ct-binsec runs it under BINSEC"]
+fn ct_binsec_aes_gcm_256_open() {
+    aes_gcm_open::<GCM_MESSAGE>(&crate::aead::AES_256_GCM);
+}
+
+#[test]
+#[ignore = "admin/ct-binsec runs it under BINSEC"]
+fn ct_binsec_aes_gcm_128_seal_75() {
+    aes_gcm_seal::<MESSAGE>(&crate::aead::AES_128_GCM);
 }
 
 #[test]
