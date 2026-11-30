@@ -132,7 +132,7 @@ impl PublicEngine {
                 (Verification::Pkcs1(algorithm), _) => {
                     module.verify(algorithm.module(), message, signature)
                 }
-                (Verification::Pss(hash), RsaPssSaltLength::Digest) => {
+                (Verification::Pss(hash), salt) if salt.is_digest_of(hash) => {
                     use rind_fips::rsa::verify;
                     let algorithm = match hash {
                         PssHash::Sha256 => &verify::PSS_SHA256,

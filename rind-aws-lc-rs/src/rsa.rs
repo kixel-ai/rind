@@ -449,6 +449,17 @@ pub enum RsaPssSaltLength {
 }
 
 impl RsaPssSaltLength {
+    /// Whether this names `hash`'s output length, the one salt the module
+    /// signs and verifies with, whether as `Digest` or as a `Custom` of it.
+    #[cfg(feature = "fips")]
+    fn is_digest_of(self, hash: PssHash) -> bool {
+        match self {
+            Self::Digest => true,
+            Self::Max => false,
+            Self::Custom(len) => usize::from(len) == hash.digest_len(),
+        }
+    }
+
     /// rind's salt length, or `None` for the hash's length, which rind's
     /// `RSA_PSS_*` algorithms use.
     const fn rind(self) -> Option<::rind::rsa::PssSaltLength> {
@@ -706,22 +717,19 @@ pub(crate) mod signing {
             #[cfg(not(feature = "fips"))]
             use rind::rsa::SigningAlgorithm as Alg;
             use rind::rsa::sign;
-            match (self.scheme, self.pss_salt_length.rind()) {
+            // The salt the module signs, however it is named.
+            #[cfg(feature = "fips")]
+            let salt = match self.scheme {
+                Scheme::Pss(hash) if self.pss_salt_length.is_digest_of(hash) => None,
+                _ => self.pss_salt_length.rind(),
+            };
+            #[cfg(not(feature = "fips"))]
+            let salt = self.pss_salt_length.rind();
+            match (self.scheme, salt) {
                 (Scheme::Pkcs1(algorithm), _) => Ok(f(algorithm)),
                 (Scheme::Pss(PssHash::Sha256), None) => Ok(f(&sign::PSS_SHA256)),
                 (Scheme::Pss(PssHash::Sha384), None) => Ok(f(&sign::PSS_SHA384)),
                 (Scheme::Pss(PssHash::Sha512), None) => Ok(f(&sign::PSS_SHA512)),
-                // The digest-length salt the module signs, however it is named.
-                #[cfg(feature = "fips")]
-                (Scheme::Pss(hash), Some(::rind::rsa::PssSaltLength::Custom(len)))
-                    if usize::from(len) == hash.digest_len() =>
-                {
-                    Ok(f(match hash {
-                        PssHash::Sha256 => &sign::PSS_SHA256,
-                        PssHash::Sha384 => &sign::PSS_SHA384,
-                        PssHash::Sha512 => &sign::PSS_SHA512,
-                    }))
-                }
                 #[cfg(feature = "fips")]
                 (Scheme::Pss(_), Some(_)) => Err(Unspecified),
                 #[cfg(not(feature = "fips"))]

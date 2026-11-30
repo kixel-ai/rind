@@ -211,9 +211,13 @@ mod with_the_feature {
         const OTHER: ours::signature::RsaSignatureEncoding =
             RSA_PSS_SHA256.with_pss_salt_length(RsaPssSaltLength::Custom(31));
         key.sign(&SAME, &rng, b"message", &mut signature).unwrap();
-        UnparsedPublicKey::new(&RSA_PSS_2048_8192_SHA256, key.public_key().as_ref())
-            .verify(b"message", &signature)
-            .unwrap();
+        static CUSTOM: ours::signature::RsaParameters =
+            RSA_PSS_2048_8192_SHA256.with_pss_salt_length(RsaPssSaltLength::Custom(32));
+        for parameters in [&RSA_PSS_2048_8192_SHA256, &CUSTOM] {
+            UnparsedPublicKey::new(parameters, key.public_key().as_ref())
+                .verify(b"message", &signature)
+                .unwrap();
+        }
         assert!(key.sign(&OTHER, &rng, b"message", &mut signature).is_err());
     }
 
