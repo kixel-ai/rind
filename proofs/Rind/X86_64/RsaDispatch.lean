@@ -839,15 +839,16 @@ theorem rsa_key_pair_from_components_spec (h : Runs) (hheld : low.entry.Entry.as
 from some components. -/
 theorem signing_from_pkcs1_ok {der : Slice U8} {key : high.rsa.SigningKey}
     (hk : high.rsa.SigningKey.from_pkcs1_der der = ok (.Ok key)) :
-    ∃ c, high.rsa.SigningKey.from_unsigned c = ok (.Ok key) := by
+    ∃ c, high.rsa.pkcs1_private_components der = ok (.Ok c) ∧
+      high.rsa.SigningKey.from_unsigned c = ok (.Ok key) := by
   unfold high.rsa.SigningKey.from_pkcs1_der at hk
   obtain ⟨_, -, hk⟩ := bind_eq_ok hk
-  obtain ⟨r, -, hk⟩ := bind_eq_ok hk
+  obtain ⟨r, hparse, hk⟩ := bind_eq_ok hk
   obtain ⟨cf, hcf, hk⟩ := bind_eq_ok hk
   rcases r with c | err
   · simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf
     subst hcf
-    exact ⟨c, hk⟩
+    exact ⟨c, hparse, hk⟩
   · simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf
     subst hcf
     simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
@@ -874,14 +875,15 @@ theorem rsa_key_pair_from_pkcs1_spec (h : Runs) (hheld : low.entry.Entry.assert_
     (hifma : IfmaCheckReturns) (hfp16 : ∀ t, ∃ b, low.x86_64.cpu.HaveAvx512ForRsa.fp16 t = ok b)
     (der : Slice U8) (kp : high.signature.rsa.KeyPair)
     (hkp : high.signature.rsa.KeyPair.from_pkcs1 der = ok (.Ok kp)) :
-    ∃ c : high.rsa.Components, MontProducts (keyWords (beNat c.p.val) (beNat c.q.val)) →
+    ∃ c : high.rsa.Components, high.rsa.pkcs1_private_components der = ok (.Ok c) ∧
+      (MontProducts (keyWords (beNat c.p.val) (beNat c.q.val)) →
       RsaKeyPairOf kp (beNat c.n.val) (beNat c.e.val) (beNat c.d.val) (beNat c.p.val) (beNat c.q.val)
-        (beNat c.dp.val) (beNat c.dq.val) (beNat c.qi.val) := by
+        (beNat c.dp.val) (beNat c.dq.val) (beNat c.qi.val)) := by
   unfold high.signature.rsa.KeyPair.from_pkcs1 at hkp
   obtain ⟨r, hr, hkp⟩ := bind_eq_ok hkp
   rcases r with key | err
-  · obtain ⟨c, hc⟩ := signing_from_pkcs1_ok hr
-    exact ⟨c, fun hP => key_pair_of_unsigned h hheld hifma hfp16 hc hP hkp⟩
+  · obtain ⟨c, hcomponents, hc⟩ := signing_from_pkcs1_ok hr
+    exact ⟨c, hcomponents, fun hP => key_pair_of_unsigned h hheld hifma hfp16 hc hP hkp⟩
   · simp at hkp
 
 /-- `KeyPair::from_pkcs8`: a key pair it returns holds the two-prime RSA
@@ -892,21 +894,24 @@ theorem rsa_key_pair_from_pkcs8_spec (h : Runs) (hheld : low.entry.Entry.assert_
     (hifma : IfmaCheckReturns) (hfp16 : ∀ t, ∃ b, low.x86_64.cpu.HaveAvx512ForRsa.fp16 t = ok b)
     (der : Slice U8) (kp : high.signature.rsa.KeyPair)
     (hkp : high.signature.rsa.KeyPair.from_pkcs8 der = ok (.Ok kp)) :
-    ∃ c : high.rsa.Components, MontProducts (keyWords (beNat c.p.val) (beNat c.q.val)) →
+    ∃ (inner : Slice U8) (c : high.rsa.Components),
+      high.rsa.pkcs8_private_key der = ok (.Ok inner) ∧
+      high.rsa.pkcs1_private_components inner = ok (.Ok c) ∧
+      (MontProducts (keyWords (beNat c.p.val) (beNat c.q.val)) →
       RsaKeyPairOf kp (beNat c.n.val) (beNat c.e.val) (beNat c.d.val) (beNat c.p.val) (beNat c.q.val)
-        (beNat c.dp.val) (beNat c.dq.val) (beNat c.qi.val) := by
+        (beNat c.dp.val) (beNat c.dq.val) (beNat c.qi.val)) := by
   unfold high.signature.rsa.KeyPair.from_pkcs8 at hkp
   obtain ⟨r, hr, hkp⟩ := bind_eq_ok hkp
   rcases r with key | err
   · unfold high.rsa.SigningKey.from_pkcs8_der at hr
     obtain ⟨_, -, hr⟩ := bind_eq_ok hr
-    obtain ⟨r2, -, hr⟩ := bind_eq_ok hr
+    obtain ⟨r2, hinner, hr⟩ := bind_eq_ok hr
     obtain ⟨cf, hcf, hr⟩ := bind_eq_ok hr
     rcases r2 with inner | err
     · simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf
       subst hcf
-      obtain ⟨c, hc⟩ := signing_from_pkcs1_ok hr
-      exact ⟨c, fun hP => key_pair_of_unsigned h hheld hifma hfp16 hc hP hkp⟩
+      obtain ⟨c, hcomponents, hc⟩ := signing_from_pkcs1_ok hr
+      exact ⟨inner, c, hinner, hcomponents, fun hP => key_pair_of_unsigned h hheld hifma hfp16 hc hP hkp⟩
     · simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf
       subst hcf
       simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
@@ -1083,11 +1088,12 @@ theorem rsa2048_key_pair_from_pkcs1_spec (h : Runs) (hheld : low.entry.Entry.ass
     (hifma : IfmaCheckReturns) (hfp16 : ∀ t, ∃ b, low.x86_64.cpu.HaveAvx512ForRsa.fp16 t = ok b)
     (der : Slice U8) (kp : high.signature.rsa.KeyPair)
     (hkp : high.signature.rsa.KeyPair.from_pkcs1 der = ok (.Ok kp)) :
-    ∃ c : high.rsa.Components, (beNat c.p.val).size = 1024 → (beNat c.q.val).size = 1024 →
+    ∃ c : high.rsa.Components, high.rsa.pkcs1_private_components der = ok (.Ok c) ∧
+      ((beNat c.p.val).size = 1024 → (beNat c.q.val).size = 1024 →
       RsaKeyPairOf kp (beNat c.n.val) (beNat c.e.val) (beNat c.d.val) (beNat c.p.val) (beNat c.q.val)
-        (beNat c.dp.val) (beNat c.dq.val) (beNat c.qi.val) := by
-  obtain ⟨c, hc⟩ := rsa_key_pair_from_pkcs1_spec h hheld hifma hfp16 der kp hkp
-  refine ⟨c, fun hp hq => hc ?_⟩
+        (beNat c.dp.val) (beNat c.dq.val) (beNat c.qi.val)) := by
+  obtain ⟨c, hcomponents, hc⟩ := rsa_key_pair_from_pkcs1_spec h hheld hifma hfp16 der kp hkp
+  refine ⟨c, hcomponents, fun hp hq => hc ?_⟩
   have : keyWords (beNat c.p.val) (beNat c.q.val) = 16 := by unfold keyWords; omega
   rw [this]
   exact karatsuba_products (some t) hadx rfl (Or.inl rfl)
