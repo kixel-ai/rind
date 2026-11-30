@@ -25,104 +25,36 @@ fn secret<const N: usize>(fill: u8) -> [u8; N] {
 // software AES, `malloc`, or a hash's buffering.
 const MESSAGE: usize = 75;
 
-// AES-GCM's: a whole block, then a partial one.
-const GCM_MESSAGE: usize = 21;
-
-// One region per key size and direction, so that aarch64's NEON GHASH, which
-// runs without PMULL, and its vpaes each explore in a scheduled run's time.
-fn aes_gcm_seal<const N: usize>(algorithm: &'static crate::aead::Algorithm) {
+// Not on aarch64, where BINSEC cannot finish one block of the NEON GHASH that
+// runs without PMULL, aws-lc's `gcm_ghash_neon`, in a scheduled run's time:
+// splitting the region by key size or direction or shortening the message
+// changes nothing. `ct_binsec_ghash_init` checks its key setup instead, and
+// `ct_binsec_aes` the AES and CTR it surrounds. See UPSTREAM.md, "BINSEC stalls
+// on aws-lc's NEON GHASH".
+#[cfg(not(rind_backend = "aarch64"))]
+#[test]
+#[ignore = "admin/ct-binsec runs it under BINSEC"]
+fn ct_binsec_aes_gcm() {
     use crate::aead::*;
 
     checked(|| {
-        let key = Key::new(algorithm, &secret::<32>(1)[..algorithm.key_len()]).unwrap();
-        let mut msg = secret::<N>(3);
-        black_box(
-            key.seal_in_place_separate_tag(
-                Nonce::assume_unique_for_key([2; 12]),
-                &[4; 21],
-                &mut msg,
-            )
-            .unwrap(),
-        );
+        for algorithm in [&AES_128_GCM, &AES_192_GCM, &AES_256_GCM] {
+            let key = Key::new(algorithm, &secret::<32>(1)[..algorithm.key_len()]).unwrap();
+            let nonce = || Nonce::assume_unique_for_key([2; 12]);
+            let mut msg = secret::<MESSAGE>(3);
+            let tag = key
+                .seal_in_place_separate_tag(nonce(), &[4; 21], &mut msg)
+                .unwrap();
+            black_box(
+                key.open_in_place_separate_tag(nonce(), &[4; 21], tag, &mut msg)
+                    .is_ok(),
+            );
+        }
     });
 }
 
-/// Opens a ciphertext and tag made outside the region, as an attacker sends
-/// them, under the secret key.
-fn aes_gcm_open<const N: usize>(algorithm: &'static crate::aead::Algorithm) {
-    use crate::aead::*;
-
-    let nonce = || Nonce::assume_unique_for_key([2; 12]);
-    let key = Key::new(algorithm, &[1; 32][..algorithm.key_len()]).unwrap();
-    let mut ciphertext = [3; N];
-    let tag = key
-        .seal_in_place_separate_tag(nonce(), &[4; 21], &mut ciphertext)
-        .unwrap();
-    checked(|| {
-        let key = Key::new(algorithm, &secret::<32>(1)[..algorithm.key_len()]).unwrap();
-        let mut msg = ciphertext;
-        black_box(
-            key.open_in_place_separate_tag(nonce(), &[4; 21], tag, &mut msg)
-                .is_ok(),
-        );
-    });
-}
-
-#[test]
-#[ignore = "admin/ct-binsec runs it under BINSEC"]
-fn ct_binsec_aes_gcm_128_seal() {
-    aes_gcm_seal::<GCM_MESSAGE>(&crate::aead::AES_128_GCM);
-}
-
-#[test]
-#[ignore = "admin/ct-binsec runs it under BINSEC"]
-fn ct_binsec_aes_gcm_128_open() {
-    aes_gcm_open::<GCM_MESSAGE>(&crate::aead::AES_128_GCM);
-}
-
-#[test]
-#[ignore = "admin/ct-binsec runs it under BINSEC"]
-fn ct_binsec_aes_gcm_192_seal() {
-    aes_gcm_seal::<GCM_MESSAGE>(&crate::aead::AES_192_GCM);
-}
-
-#[test]
-#[ignore = "admin/ct-binsec runs it under BINSEC"]
-fn ct_binsec_aes_gcm_192_open() {
-    aes_gcm_open::<GCM_MESSAGE>(&crate::aead::AES_192_GCM);
-}
-
-#[test]
-#[ignore = "admin/ct-binsec runs it under BINSEC"]
-fn ct_binsec_aes_gcm_256_seal() {
-    aes_gcm_seal::<GCM_MESSAGE>(&crate::aead::AES_256_GCM);
-}
-
-#[test]
-#[ignore = "admin/ct-binsec runs it under BINSEC"]
-fn ct_binsec_aes_gcm_256_open() {
-    aes_gcm_open::<GCM_MESSAGE>(&crate::aead::AES_256_GCM);
-}
-
-// PROBE: where aarch64's GHASH without PMULL, aws-lc's NEON routines, outgrows
-// BINSEC's time.
-#[cfg(rind_backend = "aarch64")]
-fn neon_ghash<const BLOCKS: usize>(secret_init: bool) {
-    use crate::low::ghash_neon_armv8::NeonTable;
-
-    checked(|| {
-        let table = match secret_init {
-            true => NeonTable::new(&secret::<16>(1)),
-            false => ct::into_secret(NeonTable::new(&[1; 16])),
-        };
-        let mut xi = secret::<16>(2);
-        let blocks = [[3u8; 16]; BLOCKS];
-        ct::secret_slice(&blocks);
-        table.ghash(&mut xi, &blocks);
-        black_box(xi);
-    });
-}
-
+// GHASH's key setup alone: `gcm_init_neon` on a secret key. It finishes in
+// seconds, where one block of `gcm_ghash_neon` does not.
 #[cfg(rind_backend = "aarch64")]
 #[test]
 #[ignore = "admin/ct-binsec runs it under BINSEC"]
@@ -130,50 +62,6 @@ fn ct_binsec_ghash_init() {
     use crate::low::ghash_neon_armv8::NeonTable;
 
     checked(|| black_box(NeonTable::new(&secret::<16>(1))));
-}
-
-#[cfg(rind_backend = "aarch64")]
-#[test]
-#[ignore = "admin/ct-binsec runs it under BINSEC"]
-fn ct_binsec_ghash_1() {
-    neon_ghash::<1>(false);
-}
-
-#[cfg(rind_backend = "aarch64")]
-#[test]
-#[ignore = "admin/ct-binsec runs it under BINSEC"]
-fn ct_binsec_ghash_2() {
-    neon_ghash::<2>(false);
-}
-
-#[cfg(rind_backend = "aarch64")]
-#[test]
-#[ignore = "admin/ct-binsec runs it under BINSEC"]
-fn ct_binsec_ghash_5() {
-    neon_ghash::<5>(false);
-}
-
-#[cfg(rind_backend = "aarch64")]
-#[test]
-#[ignore = "admin/ct-binsec runs it under BINSEC"]
-fn ct_binsec_ghash_init_1() {
-    neon_ghash::<1>(true);
-}
-
-/// A block sealed with no AAD: the least GCM there is.
-#[test]
-#[ignore = "admin/ct-binsec runs it under BINSEC"]
-fn ct_binsec_gcm_small() {
-    use crate::aead::*;
-
-    checked(|| {
-        let key = Key::new(&AES_128_GCM, &secret::<32>(1)[..16]).unwrap();
-        let mut msg = secret::<16>(3);
-        black_box(
-            key.seal_in_place_separate_tag(Nonce::assume_unique_for_key([2; 12]), &[], &mut msg)
-                .unwrap(),
-        );
-    });
 }
 
 #[test]
@@ -642,7 +530,7 @@ fn ct_binsec_mldsa_87() {
 // Both ends of HPKE's base mode on X25519 and P-256: encapsulation,
 // decapsulation, the key schedule, a message each way, and an export. It
 // seals with ChaCha20-Poly1305, since BINSEC cannot finish aarch64's AES-GCM
-// (see `aes_gcm`), and HPKE runs the same code around either AEAD.
+// (see `ct_binsec_aes_gcm`), and HPKE runs the same code around either AEAD.
 #[test]
 #[ignore = "admin/ct-binsec runs it under BINSEC"]
 fn ct_binsec_hpke() {
