@@ -31,16 +31,11 @@ are what remains.
   so register ACVP's TLS-v1.3 KDF in `rind-acvp` and answer it, which
   `acvptool` drives through `HKDF/<hash>/extract` and
   `HKDFExpandLabel/<hash>`, as [the scope](/quest/m4/fips/README.md) asked.
+- Decided 2026-11-29 (maintainer, /quest-run): once the module seals the TLS 1.2 AES-GCM suites, `CryptoProvider::fips()` counts them, matching aws-lc-rs, so add a module service that seals TLS 1.2 records and make those suites report `fips()`. Until then they run outside the module and the `fips` default provider leaves them out.
 - Publish `rind-fips`, then delete the `release = false` entries for `rind-aws-lc-rs` and `rind-rustls` from `.release-plz.toml`: crates.io refuses a package whose optional dependency is unpublished, so both adapters stay unreleased until then (decided 2026-11-29).
 - Deno's FIPS build ([denoland/deno#36906](https://github.com/denoland/deno/pull/36906))
   swaps aws-lc-rs for its FIPS module through these same features, so it is
   the first test of the swap.
-
-## Waiting
-
-- Maintainer: whether the TLS 1.2 AES-GCM suites report `fips()`, as rustls's aws-lc-rs provider counts them. They run outside the module today, since it seals only TLS 1.3 records, and the `fips` default provider leaves them out.
-  - Add a module service that seals TLS 1.2 records, so the suites report `fips()` (Recommended) - a swap then offers the suites aws-lc-rs's FIPS provider does
-  - Keep them non-FIPS and out of the default list - no module change, but a consumer that needs TLS 1.2 finds the provider offers fewer suites than aws-lc-rs's
 
 ## Related
 
