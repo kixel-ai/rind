@@ -5,7 +5,9 @@
 # with Charon and Aeneas, into `proofs/Rind/<Arch>/{Types,Funs}.lean`.
 #
 # Each target's translation is its own namespace, but they share global names,
-# so no Lean module imports both. The aarch64 hand models and its X25519,
+# so no Lean module imports both. DER signatures' decoding, the same Rust on
+# every target, is translated once, into `proofs/Rind/Der/`, which each
+# target's links. The aarch64 hand models and its X25519,
 # SHA-512, ChaCha20, Ed25519, SHA-1, SHA-256, HMAC, digest, HKDF, PBKDF2, and AEAD API proofs are the
 # x86_64 ones with the target renamed, which this writes too, all but each
 # target's own `ShaBlocks.lean` and `HashAxioms.lean`; aarch64 alone also

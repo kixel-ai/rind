@@ -300,6 +300,69 @@ mod p521_ecdsa_verify {
     }
 }
 
+// The same signature as DER, as X.509 and TLS carry it.
+mod p521_ecdsa_verify_der {
+    use swole::bench;
+
+    use super::*;
+
+    type AwsKey = aws_lc_rs::signature::UnparsedPublicKey<Vec<u8>>;
+
+    fn aws_input() -> (AwsKey, Vec<u8>) {
+        let public_key = aws_lc_rs::signature::UnparsedPublicKey::new(
+            &aws_lc_rs::signature::ECDSA_P521_SHA512_ASN1,
+            public_key(),
+        );
+        (public_key, common::der_signature(&signature()))
+    }
+
+    #[bench(setup = aws_input)]
+    fn aws_lc_rs((public_key, signature): &(AwsKey, Vec<u8>)) {
+        public_key.verify(MESSAGE, signature).unwrap();
+    }
+
+    fn der_signed() -> (Vec<u8>, Vec<u8>) {
+        (public_key(), common::der_signature(&signature()))
+    }
+
+    fn rind_input() -> Dit<(Vec<u8>, Vec<u8>)> {
+        Dit::hold(der_signed())
+    }
+
+    #[bench(setup = rind_input)]
+    fn rind(input: &Dit<(Vec<u8>, Vec<u8>)>) {
+        use rind::ecdsa::{PublicKey, verify};
+        let (public_key, signature) = &**input;
+
+        PublicKey::new(&verify::P521_SHA512_ASN1, public_key)
+            .unwrap()
+            .verify(MESSAGE, signature)
+            .unwrap();
+    }
+
+    #[bench(setup = der_signed)]
+    fn rustcrypto((public_key, signature): &(Vec<u8>, Vec<u8>)) {
+        use p521::ecdsa::{Signature, VerifyingKey, signature::Verifier};
+
+        VerifyingKey::from_sec1_bytes(public_key)
+            .unwrap()
+            .verify(MESSAGE, &Signature::from_der(signature).unwrap())
+            .unwrap();
+    }
+
+    #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
+    fn openssl_input() -> (ossl_ec::Curve, Vec<u8>, Vec<u8>) {
+        let (public_key, signature) = der_signed();
+        (openssl_curve(), public_key, signature)
+    }
+
+    #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
+    #[bench(setup = openssl_input)]
+    fn openssl((curve, public_key, signature): &mut (ossl_ec::Curve, Vec<u8>, Vec<u8>)) {
+        curve.verify(public_key, MESSAGE, signature)
+    }
+}
+
 // A key parsed once, as a JWT verifier holds it, keeps its multiplication table.
 mod p521_ecdsa_verify_parsed {
     use swole::bench;

@@ -221,7 +221,13 @@ SECTIONS = [
     ("Key agreement", ["x25519-ecdh/{lib}", "p256-ecdh/{lib}"]),
     (
         "Signatures",
-        ["ed25519-sign/{lib}", "ed25519-verify/{lib}", "p256-ecdsa-sign/{lib}", "p256-ecdsa-verify/{lib}"],
+        [
+            "ed25519-sign/{lib}",
+            "ed25519-verify/{lib}",
+            "p256-ecdsa-sign/{lib}",
+            "p256-ecdsa-verify/{lib}",
+            "p256-ecdsa-verify-der/{lib}",
+        ],
     ),
     (
         "Hashes and KDFs",
@@ -283,9 +289,11 @@ SECTIONS = [
             "p384-ecdh/{lib}",
             "p384-ecdsa-sign/{lib}",
             "p384-ecdsa-verify/{lib}",
+            "p384-ecdsa-verify-der/{lib}",
             "p521-ecdh/{lib}",
             "p521-ecdsa-sign/{lib}",
             "p521-ecdsa-verify/{lib}",
+            "p521-ecdsa-verify-der/{lib}",
         ],
     ),
     (
@@ -1447,6 +1455,7 @@ NAMES = {
     "ed25519-verify": "Ed25519 verify",
     "p256-ecdsa-sign": "P-256 ECDSA sign",
     "p256-ecdsa-verify": "P-256 ECDSA verify",
+    "p256-ecdsa-verify-der": "P-256 ECDSA verify, DER signature",
     "sha256": "SHA-256",
     "sha512": "SHA-512",
     "sha3-256": "SHA3-256",
@@ -1477,9 +1486,11 @@ NAMES = {
     "p384-ecdh": "P-384 ECDH",
     "p384-ecdsa-sign": "P-384 ECDSA sign",
     "p384-ecdsa-verify": "P-384 ECDSA verify",
+    "p384-ecdsa-verify-der": "P-384 ECDSA verify, DER signature",
     "p521-ecdh": "P-521 ECDH",
     "p521-ecdsa-sign": "P-521 ECDSA sign",
     "p521-ecdsa-verify": "P-521 ECDSA verify",
+    "p521-ecdsa-verify-der": "P-521 ECDSA verify, DER signature",
     "hpke-x25519-setup-sender": "HPKE X25519 sender setup",
     "hpke-x25519-setup-recipient": "HPKE X25519 recipient setup",
     "hpke-x25519-aes128-gcm-seal": "HPKE AES-128-GCM seal",
@@ -2428,8 +2439,9 @@ VERIFIED_RULE = (
     "A ✓ means a published, machine-checked proof shows that all the code computing the operation, as "
     "that library runs it on that host, gives the specified result for every input: the cipher and its "
     "mode, the hash over every block with its padding, the whole scalar multiplication or exponentiation, "
-    "and the glue around them, such as clamping, byte conversion, and point encoding. Parsing DER key and "
-    "signature containers, randomness, and the message hash a signature takes are left out. Proofs of "
+    "and the glue around them, such as clamping, byte conversion, and point encoding. Parsing DER key "
+    "containers, randomness, and the message hash a signature takes are left out, but not decoding a DER "
+    "signature. Proofs of "
     "memory safety alone, or of only some of the code, earn no ✓."
 )
 
