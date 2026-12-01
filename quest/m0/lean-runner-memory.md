@@ -16,3 +16,4 @@
 
 - [prove-artifact-cache](/quest/m0/prove-artifact-cache.md) - shares Aeneas's translations through fedora's cache, which hosted runners cannot reach, so it does not shrink this job
 - [lean-4-36](/quest/m2/lean-4-36.md) - the toolchain bump re-checks every proof, the heaviest run this job will see
+- [one-nightly](/quest/m0/nightly-green/one-nightly.md) - drops `prove`'s push trigger, so the `Key` step then runs only in `release.yml`'s own call of `prove`; verify it there or with a dispatch that reproduces it
