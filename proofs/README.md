@@ -2541,7 +2541,8 @@ CCTV's, aws-lc's, and the RFCs' own), and SLH-DSA's ACVP vectors in
 compared with rind's output, and fails on any disagreement. The seed
 reproduces every random input but those rind draws itself, having no seeded
 API for them (RSA and ML-KEM keys, ML-KEM encapsulations, ECDSA nonces,
-RSA-PSS salts, and XChaCha20-Poly1305 nonces), which the module
+RSA-PSS salts, XChaCha20-Poly1305 nonces, and SLH-DSA keys and
+signatures), which the module
 documentation of `admin/spec-tests/src/main.rs` lists. By default
 `admin/prove spec-tests` runs a sample: a vector file
 of more than 400 cases runs every k-th, the specs too slow for that fewer (PBKDF2's 4096-iteration vectors, SymCrypt's

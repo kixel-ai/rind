@@ -75,7 +75,7 @@ permissions:
 
 jobs:
   # Checks a dispatch's `jobs` and hands each job its part, which its `if:`
-  # reads; every other job needs it, so a run without `jobs` skips it and
+  # and its matrix's `exclude` read; every other job needs it, so a run without `jobs` skips it and
   # runs them all. A release takes any passing run on main
   # (sh/release-proved.sh), so `jobs` there fails the run.
   select:
@@ -83,6 +83,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       jobs: ${{ steps.select.outputs.jobs }}
+      exclude: ${{ steps.select.outputs.exclude }}
     steps:
       - if: github.ref == 'refs/heads/main'
         run: |
@@ -375,6 +376,7 @@ jobs:
       fail-fast: false
       matrix:
         group: [mlkem.a, mlkem.b, mlkem.c, slhdsa.a, slhdsa.b, digests, rest]
+        exclude: ${{ fromJSON(needs.select.outputs.exclude || '{}')['spec-tests'] || fromJSON('[]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:

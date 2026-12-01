@@ -2253,6 +2253,21 @@ fn slhdsa_acvp(run: &mut Run, op: &str, set: &str, interface: Option<&str>) -> V
     let json: Value = serde_json::from_str(&text).unwrap();
     let mut out = Vec::new();
     for group in json["testGroups"].as_array().unwrap() {
+        // `admin/sync-acvp`'s filters are the only place a group is skipped:
+        // a HashSLH-DSA, deterministic, or unknown interface group fails here.
+        if op != "keyGen" {
+            match (js(group, "signatureInterface"), js(group, "preHash")) {
+                ("internal", "none") | ("external", "pure") => {}
+                other => panic!("spec-tests: {name}: unexpected group {other:?}"),
+            }
+        }
+        if op == "sigGen" {
+            assert_eq!(
+                group["deterministic"].as_bool(),
+                Some(false),
+                "spec-tests: {name}: unexpected deterministic group"
+            );
+        }
         if js(group, "parameterSet") != set
             || interface.is_some_and(|i| js(group, "signatureInterface") != i)
         {
