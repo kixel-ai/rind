@@ -62,7 +62,10 @@ importer writes at its pin, so a reviewer reads the importer and its pin
 ([AUDIT.md's Provenance](AUDIT.md#provenance)), not the output. rind's
 structured copy of aws-lc's aarch64 ChaCha20-Poly1305
 (`rind/src/low/aarch64/chacha20poly1305/`) is hand-written: no importer
-writes it. rind's structured copies of aws-lc's x86_64 AVX2 seal and open
+writes it. So are its x86_64 structured copies of aws-lc's
+`poly_hash_ad_internal` (`poly_hash_ad.s`) and 8x square
+(`sqr8x_mont.s`, `sqr8x_internal.s`, `sqrx8x_mont.s`, and
+`sqrx8x_internal.s`, in `rind/src/low/x86_64/`). rind's structured copies of aws-lc's x86_64 AVX2 seal and open
 (`rind/src/low/x86_64/chacha20poly1305/`) are generated, by
 `admin/chacha20poly1305-x86/generate`, which a reviewer reads with the Lean
 programs it also writes, and which fails if the aws-lc text it copies
@@ -234,7 +237,7 @@ restated as a work list:
    constant-time SSE2 AES and integer GHASH, and curve25519-dalek's AVX2
    backend, ported to intrinsics.
 3. Imported assembly that runs without a proof: aws-lc's ChaCha20-Poly1305 on
-   x86_64, RSAZ, Montgomery multiplication without ADX, the AVX2 SHA-2, VAES
+   x86_64, RSAZ, the exponentiation's `bn_power5` and `bn_powerx5`, the AVX2 SHA-2, VAES
    AES-GCM, and all of armv7's but its NEON GHASH, its SHA-256 with the
    crypto extension, and its NEON SHA-384/512; rind's structured copy of
    aws-lc's aarch64 ChaCha20-Poly1305, read in its four `.s` files rather

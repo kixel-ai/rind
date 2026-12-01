@@ -31,7 +31,8 @@
 //!   17 and 20 words, and its `bn_mul_mont_gather5` jumps into its routine
 //!   for a multiple of eight, so it can't be carried alone.
 //!
-//! aws-lc's routines are not formally verified: their correctness rests on
+//! `bn_power5`'s and `bn_powerx5`'s own multiplications, reductions, and
+//! gathers are not formally verified: their correctness rests on
 //! their use in OpenSSL and aws-lc, and on rind's tests of them against
 //! s2n-bignum's `bignum_montmul`, Wycheproof, and aws-lc-rs. rind's AVX2
 //! gather returns the row it picks by `gather_avx2_spec` in
