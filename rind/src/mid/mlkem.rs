@@ -1853,12 +1853,6 @@ mod tests {
                 };
                 let ciphertext = || Ciphertext::<P>::from_slice(&test.hex("c")).unwrap();
                 match (group.str("function"), group.str("keyFormat")) {
-                    ("encapsulation", "none") => {
-                        let m = Message(test.hex("m").try_into().unwrap());
-                        let (k, c) = ek().unwrap().encaps_internal(m);
-                        assert_eq!(low::ct::into_public(*k.as_ref()), &test.hex("k")[..]);
-                        assert_eq!(c.as_ref(), &test.hex("c")[..]);
-                    }
                     ("decapsulation", "seed") => {
                         let dk = DecapKey::<P>::keygen_internal(&acvp_seed(test));
                         assert_eq!(
@@ -1897,6 +1891,11 @@ mod tests {
 
         let mut sets = Vec::new();
         for group in acvp("ML-KEM-encapDecap-FIPS203-tr1") {
+            // `high::kem::acvp_encapsulation_through_the_public_message`
+            // replays the encapsulation groups through `kem::Message`.
+            if group.str("function") == "encapsulation" {
+                continue;
+            }
             let set = group.str("parameterSet");
             match set {
                 "ML-KEM-512" => check::<MlKem512>(&group),
