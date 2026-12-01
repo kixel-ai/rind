@@ -12,6 +12,7 @@ Measured in [the twins' PR](https://github.com/kixel-ai/rind/pull/1235), on a lo
 - Part of the cost is likely `ι.RC`, which re-runs `rc`'s LFSR (up to 254 steps) seven times per round. A table of the 24 round constants, proven equal to `ι.RC` by kernel `decide`, may be a cheap first step. Measure it before writing the lane-level twin.
 - Also measure `Incremental.sponge.squeeze1`, which copies the whole squeezed buffer on each 3-byte squeeze.
 - The proof needs `stringToState`/`stateToString` over lanes and each step mapping (θ, ρ, π, χ, ι) restated on `BitVec 64`, then the theorem bound to the functions `Rind.SpecTest.MlKem`'s twins call (`G`, `H`, `J`, `PRF`, and the XOF), without `native_decide`.
+- The maintainer kept this follow-up on [the twins' PR](https://github.com/kixel-ai/rind/pull/1235#issuecomment-7328075695) (2026-12-01).
 
 ## Related
 

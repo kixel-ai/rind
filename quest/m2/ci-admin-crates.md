@@ -10,3 +10,4 @@ A branch that changes `admin/spec-tests` or `admin/wasm-fixture`, both members o
 
 - Add `admin/[^/]+/(src/|Cargo\.toml$)` to the pattern. Confirm that `sh/select.sh` narrows to the changed admin crate and doesn't build the whole workspace.
 - Confirm the queue's `CHECK_QUEUE` subset covers it.
+- The maintainer kept this follow-up on [the twins' PR](https://github.com/kixel-ai/rind/pull/1235#issuecomment-7328075695) (2026-12-01).

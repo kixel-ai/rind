@@ -10,6 +10,7 @@
 
 - Merging rows saves runner jobs, but each row's cost depends on whether it still links `spec-server` itself. Wait for the single build.
 - Update the job's comment, whose 11,600 s and 3,570 s figures that PR made stale.
+- The maintainer kept this follow-up on [the twins' PR](https://github.com/kixel-ai/rind/pull/1235#issuecomment-7328075695) (2026-12-01).
 
 ## Required
 

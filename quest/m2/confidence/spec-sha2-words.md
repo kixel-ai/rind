@@ -11,6 +11,7 @@ Measured in [the twins' PR](https://github.com/kixel-ai/rind/pull/1235):
 - PBKDF2 was 2,539 of the 2026-11-28 nightly's ~13,400 core-seconds. Wycheproof's SHA-512 file alone iterates HMAC about 237,000 times, and the driver already skips RFC 6070's 2^24-iteration vector.
 - Unlike the ML-KEM matrix and the s2n schedule that PR fixed, this cost is intrinsic to the spec's representation, not a compiler or recursion accident.
 - A twin on `UInt64`/`UInt32` and `Array` mirrors the spec's rounds. `UInt64.toBitVec` lemmas carry each operation across, and the theorem must hold for every message length. Bind the server's `hashOf` to it.
+- The maintainer kept this follow-up on [the twins' PR](https://github.com/kixel-ai/rind/pull/1235#issuecomment-7328075695) (2026-12-01).
 
 ## Related
 
