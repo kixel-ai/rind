@@ -64,19 +64,19 @@ Measured job times: median and maximum minutes over successful scheduled runs on
 Today the release checks' critical path is `i686-windows` at about two hours. After the moves above, the long poles are the Windows and native Linux builds' tier loops, which sharding by tier (`sh/cpu-tiers.sh`'s tiers) and by profile splits across slots, and any `prove` check whose inputs a release candidate changed. A release-plz candidate changes only versions and changelogs, so its `prove` keys match a batch's.
 
 - Every leg in the release checks takes a runner-class input (`runs-on`), so the same reusable suite runs on our classes from `release-checks.yml` and on GitHub-hosted runners from the scheduled batches, which public async work stays on (kixel-ai/dotfiles' runner-class epic).
-- Caching: build through `mbx` everywhere, as [queue-warm-target](/quest/m0/queue-warm-target.md) plans for the queue, with the remote cache the self-hosted classes share. Record each suite's task-cache key inputs in `quest.toml` so a candidate skips a leg whose inputs a batch already passed. Pull Nix closures from the binary cache instead of building dev shells per job.
+- Caching: build through `mbx` everywhere, as [queue-warm-target](/quest/m0/queue-warm-target.md) plans for the queue, with the remote cache the self-hosted classes share. Record each suite's task-cache key inputs in `quest.toml` so a candidate skips a leg whose inputs a batch already passed. A key covers more than files: the target, the test configuration (profile, features, `RIND_CPU_DISABLE_*` tier), and the runner capabilities the leg exercises, such as native versus emulated execution and the CPU features `admin/prove`'s `cosim` key already records (SHA extensions, AVX-512). So a hosted qemu pass never stands in for a native Pi leg, and an AVX-512 runner's pass never stands in for one without it. Pull Nix closures from the binary cache instead of building dev shells per job.
 - Android's x86_64 and i686 test binaries run under `cross`'s images today. Run them natively on the x86_64 `public` class against the NDK's loader, as [aarch32-pi](/quest/m0/release-checks/aarch32-pi.md) plans for the arm ones, or move them to signal if that doesn't work.
 - `qemu (i686)` runs natively on the x86_64 runner, as `build.yml`'s comment says. It stays, renamed out of the `qemu` matrix if the emulated legs leave it.
 - `cosim` runs s2n-bignum's x86 simulator to check rind's additions against the real CPU. That is the check itself, not emulating a missing CPU, so it stays a keyed `prove` check behind the task cache.
 - Measure the release checks on a dispatch after each move and record the table's after column in the PR.
 
-## Required
-
-- [release-gate](/quest/m0/release-checks/release-gate.md) - creates `release-checks.yml`, whose legs this places and caches
-
 ## Waiting
 
 - kixel-ai/dotfiles: the self-hosted Windows class takes rind's release-candidate legs ([quest/m0/runner-classes/windows.md](https://github.com/kixel-ai/dotfiles/blob/main/quest/m0/runner-classes/windows.md)), and its group admits `release-checks.yml` on rind's release-candidate ref; check that `windows.md` is deleted from dotfiles' `main` and that a dispatched `runs-on: [self-hosted, public-windows]` job on that ref starts.
+
+## Required
+
+- [release-gate](/quest/m0/release-checks/release-gate.md) - creates `release-checks.yml`, whose legs this places and caches
 
 ## Related
 

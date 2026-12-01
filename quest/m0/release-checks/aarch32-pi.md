@@ -16,15 +16,11 @@ Legs, with medians over 2026-11-24 to 2026-12-01 on GitHub's runners ([speed](/q
 - `build.yml`'s `android (arm-linux-androideabi)` (45 to 57), `android (armv7-linux-androideabi)` (37 to 41) and `android (aarch64-linux-android)` (20 to 24), which run `cross test` with qemu-user's binfmt handlers. On the Pi, build them for the target and run the test binaries against the NDK's loader directly.
 - `python.yml`'s armv7 wheel test, run under qemu-user today.
 
-Each leg takes its runner from an input, so `release-checks.yml` passes `[self-hosted, public-aarch32]` and the batches pass the hosted runner they use today. Keep the armv6 legs' CPU model in mind: qemu runs them on an ARM1176, and the Pi's core runs armv6 code natively but has NEON and more, so check that the armv6 shells' tests still deny what an ARM1176 lacks (`RIND_CPU_DISABLE_*`, as `sh/armv7.sh`'s tiers do) and say so in the PR.
+The `public-aarch32` group admits workflows at `refs/heads/main`, while a release pick runs on a `quest-queue/main/` ref, so these legs live in suites `release-checks.yml` calls at `@main` ([release-gate](/quest/m0/release-checks/release-gate.md)), and the group must admit those suites' workflow paths; give dotfiles the list. Each leg takes its runner from an input, so `release-checks.yml` passes `[self-hosted, public-aarch32]` and the batches pass the hosted runner they use today. Keep the armv6 legs' CPU model in mind: qemu runs them on an ARM1176, and the Pi's core runs armv6 code natively but has NEON and more, so check that the armv6 shells' tests still deny what an ARM1176 lacks (`RIND_CPU_DISABLE_*`, as `sh/armv7.sh`'s tiers do) and say so in the PR.
 
 Outside this quest's scope, noted so nothing waits on it by mistake: kixel-ai/dotfiles' `pi.md` also lists `bench`'s `native (armv7-unknown-linux-gnueabihf)` rows and `coverage`'s armv7 `measure` row, which are signal, while its runner group admits only release-check workflows at `refs/heads/main`. They stay on hosted runners unless dotfiles widens the group.
 
-Verify: a dispatched `release-checks.yml` run on `main` runs each leg on the Pi with no `qemu-arm` process (check with `ps` in the job, or by unregistering binfmt in the container), and the PR records each leg's Pi time beside its qemu median.
-
-## Required
-
-- [release-gate](/quest/m0/release-checks/release-gate.md) - creates `release-checks.yml`
+Verify: a real release candidate in the queue (or, before one comes, a dispatched `release-checks.yml` run on `main`, followed by the first real candidate) runs each leg on the Pi with no `qemu-arm` process (check with `ps` in the job, or by unregistering binfmt in the container), and the PR records each leg's Pi time beside its qemu median.
 
 ## Waiting
 
@@ -32,3 +28,7 @@ Verify: a dispatched `release-checks.yml` run on `main` runs each leg on the Pi 
 - Maintainer: ctgrind's `armv7-qemu` row is on your 2026-12-01 list of legs moving to the Pi, but it runs qemu as its measuring instrument, not to emulate a missing CPU. `admin/ct-qemu` traces armv7's crypto-extension code under qemu-arm's `max` CPU through a TCG plugin, because Valgrind hides that extension; the armhf Valgrind rows already run natively on arm64 runners. On the Pi it would still run under qemu, on slower cores. It is also weekly signal, and dotfiles' `public-aarch32` group admits only release-check workflows. Where should it run?
   - Keep it on GitHub's hosted runner (Recommended) - same check, same instrument, free hosted minutes, no runner-group exception
   - Move it to the Pi anyway - dotfiles' group must also admit `ctgrind.yml`, and the run is slower than on hosted x86_64
+
+## Required
+
+- [release-gate](/quest/m0/release-checks/release-gate.md) - creates `release-checks.yml`

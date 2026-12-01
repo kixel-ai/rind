@@ -15,10 +15,10 @@ Decided 2026-12-01 by the maintainer (rind's release checks): ✅ s390x moves to
 - The runner is outside our fleet, and an outside party runs it. Before the leg uses it, check IBM's terms for which events and refs it accepts (a release candidate's push to the queue's candidate ref, and dispatches), that it runs no pull request's code, and that the job needs no secret. Record what you find in the PR.
 - Record the leg's native time in [speed](/quest/m0/release-checks/speed.md)'s table.
 
-## Required
-
-- [release-gate](/quest/m0/release-checks/release-gate.md) - creates `release-checks.yml`
-
 ## Waiting
 
 - Maintainer (action): apply for IBM's free s390x runners at https://github.com/IBM/actionspz/issues, and once approved, install the `power-z-gha-runner` GitHub App on kixel-ai/rind only (not the whole organization). Applying and installing an App need the maintainer's GitHub account. Check: a dispatched job on the runner's label prints `s390x` for `uname -m`.
+
+## Required
+
+- [release-gate](/quest/m0/release-checks/release-gate.md) - creates `release-checks.yml`
