@@ -136,6 +136,10 @@ mod generic {
     pub(crate) mod p384_vg;
     #[cfg(not(any(rind_backend = "x86_64", rind_backend = "aarch64")))]
     pub(crate) mod rsa_vg;
+    // pyca/verified-garbage's HMAC key setup where it does not run: every
+    // backend but x86_64.
+    #[cfg(not(rind_backend = "x86_64"))]
+    pub(crate) mod hmac_vg;
     // pyca/verified-garbage's PBKDF2 where it does not run: every backend
     // but aarch64's.
     #[cfg(not(rind_backend = "aarch64"))]
@@ -505,6 +509,7 @@ cfg_if::cfg_if! {
         pub(crate) use x86_64::mlkem768_vg;
         pub(crate) use x86_64::p256_vg;
         pub(crate) use generic::pbkdf2_vg;
+        pub(crate) use x86_64::hmac_vg;
         pub(crate) use x86_64::p384_vg;
         pub(crate) use x86_64::rsa_vg;
         pub(crate) use x86_64::mlkem::{
@@ -638,6 +643,7 @@ cfg_if::cfg_if! {
         pub(crate) use aarch64::mlkem768_vg;
         pub(crate) use aarch64::p256_vg;
         pub(crate) use aarch64::pbkdf2_vg;
+        pub(crate) use generic::hmac_vg;
         pub(crate) use aarch64::p384_vg;
         pub(crate) use aarch64::rsa_vg;
         pub(crate) use aarch64::mlkem::{
@@ -711,6 +717,7 @@ cfg_if::cfg_if! {
         pub(crate) use generic::p256_vg;
         pub(crate) use generic::p384_vg;
         pub(crate) use generic::pbkdf2_vg;
+        pub(crate) use generic::hmac_vg;
         pub(crate) use generic::rsa_vg;
         #[cfg(feature = "slh-dsa")]
         pub(crate) use generic::sha256x8::sha256_finish_x8;
@@ -734,6 +741,7 @@ cfg_if::cfg_if! {
         pub(crate) use generic::p256_vg;
         pub(crate) use generic::p384_vg;
         pub(crate) use generic::pbkdf2_vg;
+        pub(crate) use generic::hmac_vg;
         pub(crate) use generic::rsa_vg;
         #[cfg(feature = "slh-dsa")]
         pub(crate) use generic::sha256x8::sha256_finish_x8;

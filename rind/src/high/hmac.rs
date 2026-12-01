@@ -429,15 +429,22 @@ impl Zeroable for Streaming {}
 trait HmacHash: Hash + Sized + 'static {
     const HMAC: &'static Algorithm;
 
+    /// Keys HMAC with `key`, which may be any length.
+    fn key(key: &[u8]) -> HmacKey<Self>;
+
     fn keyed(key: Keying<Self>) -> Keyed;
 
     fn tagged(hmac: Tagging<Self>) -> Tagged;
 }
 
 macro_rules! hmac_hash {
-    ($hash:ident, $variant:ident, $algorithm:ident) => {
+    ($hash:ident, $variant:ident, $algorithm:ident, $key:path) => {
         impl HmacHash for $hash {
             const HMAC: &'static Algorithm = &$algorithm;
+
+            fn key(key: &[u8]) -> HmacKey<Self> {
+                $key(key)
+            }
 
             fn keyed(key: Keying<Self>) -> Keyed {
                 Keyed::$variant(key)
@@ -450,10 +457,26 @@ macro_rules! hmac_hash {
     };
 }
 
-hmac_hash!(LegacySha1, Sha1, HMAC_SHA1);
-hmac_hash!(Sha256, Sha256, HMAC_SHA256);
-hmac_hash!(Sha384, Sha384, HMAC_SHA384);
-hmac_hash!(Sha512, Sha512, HMAC_SHA512);
+hmac_hash!(LegacySha1, Sha1, HMAC_SHA1, HmacKey::new);
+hmac_hash!(Sha256, Sha256, HMAC_SHA256, HmacKey::new);
+hmac_hash!(Sha384, Sha384, HMAC_SHA384, key_sha384);
+hmac_hash!(Sha512, Sha512, HMAC_SHA512, key_sha512);
+
+// SHA-384's and SHA-512's keyed states from a routine that hashes both pads
+// together where this CPU runs one: its result is `HmacKey::new`'s.
+fn key_sha384(key: &[u8]) -> HmacKey<Sha384> {
+    match Sha384::hmac_states(key) {
+        Some((inner, outer)) => HmacKey { inner, outer },
+        None => HmacKey::new(key),
+    }
+}
+
+fn key_sha512(key: &[u8]) -> HmacKey<Sha512> {
+    match Sha512::hmac_states(key) {
+        Some((inner, outer)) => HmacKey { inner, outer },
+        None => HmacKey::new(key),
+    }
+}
 
 /// A key with its hash's code, which it reaches only through `ops`:
 /// matching on [`Keyed`] then names no hash's code.
@@ -481,7 +504,7 @@ impl<H: HmacHash> Clone for Keying<H> {
 impl<H: HmacHash> Keying<H> {
     fn with_key(key: &[u8]) -> Keyed {
         H::keyed(Self {
-            key: HmacKey::new(key),
+            key: H::key(key),
             ops: ZeroableRef::new(
                 const {
                     &KeyOps {
@@ -702,6 +725,55 @@ mod tests {
                         ctx.sign()
                     });
                 }
+            }
+        }
+    }
+
+    // HMAC-SHA384's and HMAC-SHA512's key setup on VG's AVX-512 routine, which
+    // valgrind cannot run, with a secret key of each length class: one block
+    // or less, and a longer one that is hashed first. The name avoids
+    // `hmac`, which `admin/ct-sde` runs on Arrow Lake.
+    #[cfg(rind_backend = "x86_64")]
+    #[test]
+    #[ignore = "admin/ct-sde runs it under Intel SDE"]
+    fn ct_sde_key_fp16() {
+        use crate::low::ct_sde;
+
+        assert!(
+            crate::low::hmac_vg::sha512(b"key").is_some(),
+            "AVX-512 FP16"
+        );
+        let seed = ct_sde::seed().to_le_bytes();
+        let bytes = |n| seed.iter().cycle().take(n).copied().collect::<Vec<u8>>();
+        for algorithm in [&HMAC_SHA384, &HMAC_SHA512] {
+            for key_len in [0, 16, 128, 129, 200] {
+                let key = bytes(key_len);
+                ct_sde::traced(|| Key::new(algorithm, &key));
+            }
+        }
+    }
+
+    // VG's key setup, where this CPU runs it, keys HMAC as compressing the
+    // pads does, for every kind of key: empty, shorter than a block, exactly
+    // one, and longer, which is hashed first.
+    #[test]
+    fn key_setup_routine_matches_compression() {
+        let _entry = Entry::new_secret();
+        let key: Vec<u8> = (0..=u8::MAX).cycle().take(600).collect();
+        let message: Vec<u8> = (0..=u8::MAX).rev().cycle().take(300).collect();
+        for len in (0..=260).chain([300, 511, 512, 600]) {
+            let key = &key[..len];
+            for message in [&message[..0], &message[..1], &message[..128], &message[..]] {
+                assert_eq!(
+                    key_sha384(key).sign(message).as_ref(),
+                    HmacKey::<Sha384>::new(key).sign(message).as_ref(),
+                    "SHA-384, key of {len} bytes"
+                );
+                assert_eq!(
+                    key_sha512(key).sign(message).as_ref(),
+                    HmacKey::<Sha512>::new(key).sign(message).as_ref(),
+                    "SHA-512, key of {len} bytes"
+                );
             }
         }
     }
