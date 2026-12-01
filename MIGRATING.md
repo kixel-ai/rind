@@ -515,8 +515,8 @@ own adapter. Each module keeps the path, names, and re-exports of the RustCrypto
 crate it stands in for, so a `use sha2::{Digest, Sha256}` becomes `use
 rind_digest::sha2::{Digest, Sha256}` and the rest of the code is unchanged;
 each crate's `tests/upstream.rs` builds its upstreams' examples that way. Each
-README lists what rind cannot back. `kem`'s traits wait on rind taking a
-caller's ML-KEM message.
+README lists what rind cannot back. `kem`'s traits wait on `rind-kem`, which
+encapsulates through `kem::Message`.
 
 | RustCrypto | rind adapter | rind's own |
 |---|---|---|

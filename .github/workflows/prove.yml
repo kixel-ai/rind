@@ -106,9 +106,11 @@ jobs:
 
   # Checks the bytes, which nothing caches, on every run: a release relies on
   # them as on the proofs (sh/release-proved.sh). On a push to main it also
-  # computes the key of each cached HOL Light check and the cosimulation,
-  # looking each up without downloading anything. The jobs below skip a check
-  # whose key main saved. The Lean proofs compute their own key in their job.
+  # computes the key of each cached HOL Light check, looking each up without
+  # downloading anything. The jobs below skip a check whose key main saved.
+  # The Lean proofs and the cosimulation compute their own key in their job:
+  # the cosimulation's depends on the runner's CPU, which checks the SHA
+  # extensions and, with AVX-512, the whole ZMM and opmask registers.
   keys:
     needs: select
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'keys')) }}
@@ -118,11 +120,9 @@ jobs:
       hol-light-aarch64: ${{ steps.keys.outputs.hol-light-aarch64 }}
       hol-light-x86_64: ${{ steps.keys.outputs.hol-light-x86_64 }}
       hol-light-armv7: ${{ steps.keys.outputs.hol-light-armv7 }}
-      cosim: ${{ steps.keys.outputs.cosim }}
       hit-hol-light-aarch64: ${{ steps.hol-light-aarch64.outputs.cache-hit }}
       hit-hol-light-x86_64: ${{ steps.hol-light-x86_64.outputs.cache-hit }}
       hit-hol-light-armv7: ${{ steps.hol-light-armv7.outputs.cache-hit }}
-      hit-cosim: ${{ steps.cosim.outputs.cache-hit }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -140,9 +140,8 @@ jobs:
           nix develop .#hol-light --command bash -euo pipefail -c '
             admin/prove key hol-light aarch64
             admin/prove key hol-light x86_64
-            admin/prove key hol-light armv7
-            admin/prove key cosim'
-          for check in hol-light-aarch64 hol-light-x86_64 hol-light-armv7 cosim; do
+            admin/prove key hol-light armv7'
+          for check in hol-light-aarch64 hol-light-x86_64 hol-light-armv7; do
             key=$(<".tmp/prove/keys/$check")
             echo "$check=$key" >>"$GITHUB_OUTPUT"
           done
@@ -172,15 +171,6 @@ jobs:
         with:
           path: .tmp/prove/keys
           key: ${{ steps.keys.outputs.hol-light-armv7 }}
-          lookup-only: true
-
-      - name: Look up cosim
-        id: cosim
-        if: ${{ !cancelled() && steps.keys.outcome == 'success' }}
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .tmp/prove/keys
-          key: ${{ steps.keys.outputs.cosim }}
           lookup-only: true
 
   # Each target's HOL Light proofs run in their own job, so the wall time is
@@ -256,8 +246,8 @@ jobs:
           key: ${{ needs.keys.outputs.hol-light-armv7 }}
 
   cosim:
-    needs: [select, keys]
-    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'cosim')) && needs.keys.outputs.hit-cosim != 'true' }}
+    needs: select
+    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'cosim')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -267,10 +257,17 @@ jobs:
 
       - uses: ./.github/actions/nix
 
+      - name: Key
+        id: key
+        if: github.event_name == 'push'
+        run: |
+          key=$(nix develop .#hol-light --command admin/prove key cosim)
+          echo "key=$key" >>"$GITHUB_OUTPUT"
+
       - uses: ./.github/actions/prove
         with:
           check: cosim
-          key: ${{ needs.keys.outputs.cosim }}
+          key: ${{ steps.key.outputs.key }}
 
   # pyca/verified-garbage's code for each target against VG's Lean models,
   # on the runner's CPU and, for what it lacks, Intel SDE or qemu-aarch64.
@@ -342,7 +339,9 @@ jobs:
       - name: Key
         id: key
         if: github.event_name == 'push'
-        run: echo "key=$(nix develop .#prove --command admin/prove key lean)" >>"$GITHUB_OUTPUT"
+        run: |
+          key=$(nix develop .#prove --command admin/prove key lean)
+          echo "key=$key" >>"$GITHUB_OUTPUT"
 
       - uses: ./.github/actions/prove
         with:
