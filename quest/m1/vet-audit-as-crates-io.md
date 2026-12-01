@@ -16,11 +16,11 @@ Checked on main at `7404e3a9` with `nix develop --command cargo vet` (exit 255):
 
 `false` is right for all twelve: none is the crates.io release vet matched it to. The adapters are the workspace code itself. The git packages are 0.0.0 builds of other commits, used only by rind-bench, whose policy sets `criteria = []`, so `true` would demand audits of 0.0.0 versions that describe no published code, for a crate that ships nowhere. The other git dependencies have no crates.io namesake, so vet doesn't ask about them.
 
-Add a new `[policy.<name>]` table with only `audit-as-crates-io = false` for each git package, by bare name: a trial on `7404e3a9` with these twelve entries passed (`Vetting Succeeded (601 fully audited, 6 partially audited, 33 exempted)`) and left `imports.lock` unchanged, so version- or revision-qualified keys aren't needed and the entries survive [vg-repin](/quest/m2/vg-repin.md)'s re-pin and any swole bump. Run `cargo vet fmt` so the tables stay sorted, then confirm `cargo vet` and `cargo vet --locked` both pass.
+Add a new `[policy.<name>]` table with only `audit-as-crates-io = false` for each git package, by bare name: a trial on `7404e3a9` with these twelve entries passed (`Vetting Succeeded (601 fully audited, 6 partially audited, 33 exempted)`) and left `imports.lock` unchanged, so version- or revision-qualified keys aren't needed and the entries survive [vg-repin](/quest/m2/vg-repin.md)'s re-pin and any swole bump. Run `cargo vet fmt` so the tables stay sorted, then confirm `cargo vet` and `cargo vet --locked` both pass. vet rewrites `config.toml` without its comments, so no comment there can explain these tables. In the same change, fix `rind-bench/Cargo.toml`'s verified-garbage comment, which says it "is not on crates.io": it is pinned by commit because it must match `admin/import-vg`'s `REV`. That comment and swole's are what explain the entries.
 
 No guard against recurrence: the next newly published adapter or newly published git dependency name trips plain `cargo vet` with an error that names each package, and the fix is one line; a `just ci` check would cost more than it saves.
 
-Moving swole (whose rind-bench comment says it stays on git "until its first release") or verified-garbage to crates.io removes their entries, but each pin moves with other pins (the runner flake.lock, `admin/import-vg`'s `REV`), so that work belongs to those pins' owners, not here.
+Moving swole (whose rind-bench comment says it stays on git "until its first release") or verified-garbage to crates.io means deleting their entries in the same change, but each pin moves with other pins (the runner flake.lock, `admin/import-vg`'s `REV`), so that work belongs to those pins' owners, not here.
 
 ## Related
 
