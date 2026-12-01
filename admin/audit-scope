@@ -55,7 +55,9 @@ OUT = (
 # by name, from proofs/README.md's Layout; the ledger there is authoritative.
 LEAN_MODEL = re.compile(
     # Hand models and instruction models, in any directory.
-    r"(Model|External|Dispatch|Compare|DigestAlgorithm|Simd|Neon|NeonVectors|Avx512Vectors|Lanes512)\.lean$"
+    r"(Model|External|Dispatch|Compare|DigestAlgorithm|Simd|Avx512Vectors|Lanes512)\.lean$"
+    # The NEON models by exact name, so a proof such as `ChaCha20Neon.lean` stays out.
+    r"|/(Neon|NeonVectors)\.lean$"
     r"|^proofs/Rind/(SymCrypt/|Portable/Keccak\.lean)"
     # The specs `proofs/Rind` states its theorems against, at its top level.
     r"|^proofs/Rind/(Core|Spec|Bytes|HashSpec|GhashSpec|Gf128|Vale|ValeBytes|Lanes|Keccak|Sha2|AesInverse|Aes|AesModes"

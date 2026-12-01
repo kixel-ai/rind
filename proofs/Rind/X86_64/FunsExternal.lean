@@ -143,7 +143,7 @@ opaque low.x86_64.vpaes_x86_64.VpaesDecKey.cbc_decrypt
     Result (Slice (Std.Array Std.U8 16#usize))
 
 /-- aws-lc's AES-NI CTR32 routine on whole blocks; `Rind.X86_64.AesModesLow`
-assumes its pending HOL Light theorem. -/
+restates its HOL Light theorem. -/
 opaque low.x86_64.aes_ctr.hw_ctr32
   : low.x86_64.aes.HwKey → Std.Array Std.U8 16#usize → Slice (Std.Array Std.U8 16#usize) →
     Result (Slice (Std.Array Std.U8 16#usize))
@@ -154,8 +154,8 @@ opaque low.x86_64.aes_cbc.hw_encrypt
   : low.x86_64.aes.HwKey → Std.Array Std.U8 16#usize → Slice (Std.Array Std.U8 16#usize) →
     Result (Slice (Std.Array Std.U8 16#usize))
 
-/-- aws-lc's AES-NI CBC routine, decrypting; `Rind.X86_64.AesModesLow` assumes
-its pending HOL Light theorem. -/
+/-- aws-lc's AES-NI CBC routine, decrypting; `Rind.X86_64.AesModesLow` restates
+its HOL Light theorem. -/
 opaque low.x86_64.aes_cbc.hw_decrypt
   : low.x86_64.aes.HwDecKey → Std.Array Std.U8 16#usize → Slice (Std.Array Std.U8 16#usize) →
     Result (Slice (Std.Array Std.U8 16#usize))
@@ -460,6 +460,8 @@ opaque low.x86_64.rsa_ifma.IfmaCrt.crt
     Slice Std.U8 → Result (Bool × Slice Std.U8)
 
 opaque low.x86_64.cpu.HaveAvx2.check : Result (Option low.x86_64.cpu.HaveAvx2)
+
+opaque low.x86_64.cpu.HaveAvx2.check_edwards25519 : Result (Option low.x86_64.cpu.HaveAvx2)
 
 /-! The table selects, over `Rind.X86_64.PointSelectModel`'s model of
 `select_avx2` and `select_sse2`, which quotes them. -/

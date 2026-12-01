@@ -26,8 +26,55 @@ impl Size {
     }
 
     /// A zeroed buffer of this length.
-    pub fn zeros(self) -> Vec<u8> {
-        vec![0; self.len]
+    pub fn zeros(self) -> Buf {
+        Buf::zeros(self.len)
+    }
+}
+
+/// A zeroed buffer starting on a 64-byte boundary, so a row's time doesn't
+/// depend on where the allocator put it. Past 16 bytes, `vec!`'s alignment
+/// follows the process's earlier allocations, which can differ between
+/// `swole bench <base>`'s two sides, and the VAES AES-GCM kernels take 2 to 4%
+/// longer at 16 KB on Arrow Lake over a buffer 16 bytes past a 32-byte
+/// boundary.
+pub struct Buf {
+    bytes: Vec<u8>,
+    start: usize,
+    len: usize,
+}
+
+impl Buf {
+    /// `len` zeros.
+    pub fn zeros(len: usize) -> Self {
+        let bytes = vec![0; len + 63];
+        let start = bytes.as_ptr().addr().wrapping_neg() % 64;
+        Self { bytes, start, len }
+    }
+}
+
+impl PartialEq for Buf {
+    fn eq(&self, other: &Self) -> bool {
+        **self == **other
+    }
+}
+
+impl fmt::Debug for Buf {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        (**self).fmt(f)
+    }
+}
+
+impl Deref for Buf {
+    type Target = [u8];
+
+    fn deref(&self) -> &[u8] {
+        &self.bytes[self.start..][..self.len]
+    }
+}
+
+impl DerefMut for Buf {
+    fn deref_mut(&mut self) -> &mut [u8] {
+        &mut self.bytes[self.start..][..self.len]
     }
 }
 
