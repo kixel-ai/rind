@@ -8,7 +8,7 @@ recursion, with no word kept, so each word costs exponentially many calls
 in `t`: an s2n SHA-512 vector took 7 s where `Rind.Sha2`'s took 20 ms.
 `compressRoundsC` reads `Rind.Sha2`'s schedule list instead, which
 `schedule_getElem` proves holds `msgSchedule`'s words, and keeps s2n's
-`round`, `constants`, and `block` unchanged. `hashBlocksC_eq` proves the twin
+`round`, `constants`, and `block` unchanged. `hashBlocksC_eq` proves the twin is
 s2n's `hashBlocks` on the blocks the spec tests (`Rind.SpecTest.Server`) pass.
 -/
 

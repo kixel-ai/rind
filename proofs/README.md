@@ -2547,7 +2547,7 @@ it:
   `Rind/Gf128.lean`'s bitwise multiplication, and GHASH and AES-GCM over it
   (`Gcm.lean`);
 - Vale's and FIPS 197's S-boxes, opaque to proofs, which run as tables that
-  `sboxFast_eq` and `invSboxFast_eq` prove are the bodies they evaluate.
+  `sboxFast_eq` and `invSboxFast_eq` prove are the bodies they evaluate;
 - SymCrypt's `K_PKE.KeyGen` and `K_PKE.Encrypt`, whose loops update `Â`, a
   function, which Lean's compiler eta-expands so that each read of an entry
   samples the matrix again, through twins that sample it once into a table,

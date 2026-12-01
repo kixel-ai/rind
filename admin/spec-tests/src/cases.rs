@@ -408,16 +408,15 @@ fn random_digests(run: &mut Run, algs: &[(&str, &'static rind::digest::Algorithm
         for _ in 0..run.random {
             let m = run.rng.message(1000);
             let want = hex(rind::digest::digest(alg, &m).as_ref());
-            run.check(Rind, "random", &[op, &hex(&m)], &want);
-            if SHA2.iter().any(|(_, o, _)| *o == op) {
+            let msg = hex(&m);
+            run.check(Rind, "random", &[op, &msg], &want);
+            if op == "sha256" {
                 // A message s2n-bignum's form runs on, as `s2n_runs` bounds.
-                let m = if op == "sha256" {
-                    &m[..m.len().min(119)]
-                } else {
-                    &m[..]
-                };
+                let m = &m[..m.len().min(119)];
                 let want = hex(rind::digest::digest(alg, m).as_ref());
-                run.check(Rind, "random", &[&format!("{op}-s2n"), &hex(m)], &want);
+                run.check(Rind, "random", &["sha256-s2n", &hex(m)], &want);
+            } else if SHA2.iter().any(|(_, o, _)| *o == op) {
+                run.check(Rind, "random", &[&format!("{op}-s2n"), &msg], &want);
             }
         }
     }
@@ -2017,9 +2016,8 @@ fn rsa(run: &mut Run) {
 /// `Rind/SpecTest/MlKem.lean`'s twins, takes some tenths of a second over a
 /// key generation or decapsulation, so without `full` each vector file runs a
 /// sample of `MLKEM_SAMPLE`, and the random tests a quarter of the others'
-/// cases. With `full` it is the slowest of the suite, so each of `parts`
-/// sections runs the cases of each file, and the random tests, whose index is
-/// its `part` modulo `parts`.
+/// cases. With `full`, each of `parts` sections runs the cases of each
+/// file, and the random tests, whose index is its `part` modulo `parts`.
 fn mlkem<A: rind::kem::Algorithm>(run: &mut Run, set: &str, part: usize, parts: usize) {
     let k = set.parse::<usize>().unwrap() / 256;
     let file = format!("mlkem_{set}_keygen_seed_test");
