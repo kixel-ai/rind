@@ -25,6 +25,7 @@
   quickest) or with `just armv7`, then wipe the whole value as AGENTS.md
   requires, not just the reported byte.
 - Planned 2026-11-30 (`/quest-plan`, unattended) into the
-  [nightly-green](/quest/m0/nightly-green/README.md) epic, since a red
-  scheduled run on `main` blocks releases; it was first planned in m2 for
-  armv7 alone.
+  [nightly-green](/quest/m0/nightly-green/README.md) epic, since it fails
+  `build`'s `i686-windows` and `coverage`'s armv7 legs, and the i686 and armv7
+  legs gate every release through `release-checks.yml`; it was first planned
+  in m2 for armv7 alone.
