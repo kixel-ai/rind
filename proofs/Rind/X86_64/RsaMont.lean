@@ -215,9 +215,9 @@ Linux release build emits them, run in rind's extension of
 pyca/verified-garbage's x86_64 model, write to `z` the Montgomery square of
 `k`-word `x` modulo `m`, below `m`, under `sqrx8x_spec`'s hypotheses.
 `sqr8x` runs it without BMI2 and ADX. Its hypotheses hold for every such call
-`sqr8x` makes, as `sqrx8x_spec`'s do, with the same frame and stack bound,
-and that `m` ends below the top of the address space, as no Rust slice's end
-is null.
+`sqr8x` makes, as `sqrx8x_spec`'s do, but for the same trusted frame and stack
+bounds, and that `m` ends below the top of the address space, as no Rust
+slice's end is null.
 `admin/prove lean` checks that the theorems' programs are the Linux build's
 objects; Apple's build assembles the same source, which no check compares.
 The restatement, and that the wrapper passes the pointers and width the
@@ -427,8 +427,9 @@ theorem karatsuba_products {k : Nat} (o : Option low.x86_64.cpu.HaveBmi2Adx)
     rcases hk with hk | hk <;> simp only [hlen, hm, hk] <;>
       exact karatsuba_sqr_spec z x m n0 (by omega) (by omega) hargs
 
-/-- rind's Montgomery products at width `k` return their results, at every
-width on every CPU. -/
+/-- rind's Montgomery products at width `k` return their results for every
+call whose arguments meet `MontArgs`, at every width, whichever `o` the CPU
+check returns. -/
 theorem mont_products {k : Nat} (o : Option low.x86_64.cpu.HaveBmi2Adx)
     (hcheck : low.x86_64.cpu.HaveBmi2Adx.check = ok o) : MontProducts k :=
   ⟨fun z x y m n0 hm hz hargs => mont_mul_spec z x y m n0 o hcheck (by rw [hm, hz]) hargs,

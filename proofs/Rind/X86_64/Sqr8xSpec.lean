@@ -74,7 +74,8 @@ def triEndA : List Rind.X86_64.Instr :=
    .vg (.store (m .rdi 16) .rdx),
    .vg (.store (m .rdi 24) .r15)]
 
-/-- The rest of `triEnd`: the first eight words of `t` doubled plus the squares of `a`'s first four words. -/
+/-- The rest of `triEnd`: `t`'s first four words doubled plus the squares of `a`'s first two words, loading `a`'s
+third for the shift loop. -/
 def triEndB : List Rind.X86_64.Instr :=
   [.vg (.mov .rax (.mem (mx .rsi .rbp 1 (-16)))),
    .lea .rdi (m .rsp 56),

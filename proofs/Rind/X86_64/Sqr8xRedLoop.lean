@@ -14,8 +14,8 @@ namespace rind.x86_64.sqr8xred
 
 /-! ## Sums -/
 
-/-- The low word a Montgomery step drops: `n0·m + w0`, for `m = w0·n0' mod 2^64` and `n0' = -n0⁻¹ mod 2^64`, is
-`2^64` if `w0` is not zero and zero if it is, the carry `neg` takes of `w0`. -/
+/-- The low word a Montgomery step drops: the low word of `n0·m` plus `w0`, for `m = w0·n0' mod 2^64` and
+`n0' = -n0⁻¹ mod 2^64`, is `2^64` if `w0` is not zero and zero if it is, the carry `neg` takes of `w0`. -/
 theorem lo_w0 (n0 m w0 n0' : BitVec 64) (hn : (n0.toNat * n0'.toNat + 1) % 2 ^ 64 = 0)
     (hm : m.toNat = w0.toNat * n0'.toNat % 2 ^ 64) :
     (mulLo n0 m).toNat + w0.toNat = 2 ^ 64 * (decide (w0 ≠ 0)).toNat := by

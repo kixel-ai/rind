@@ -120,8 +120,9 @@ theorem rstep_nat (n m w c : BitVec 64) :
 
 /-! ## The multipliers -/
 
-/-- A run of `red`: the window `w` plus `m` times `n`'s first eight words, its low word, zero, dropped; the
-carry out of that word is whether `w0` is not zero. -/
+/-- A run of `red`: the window `w` plus `m` times `n`'s first eight words, its low word dropped, taking the carry
+out of that word as whether `w0` is not zero. That is the sum's when `m` makes the low word zero, which `redA_val`
+assumes. -/
 def redA (m n0 n1 n2 n3 n4 n5 n6 n7 w0 w1 w2 w3 w4 w5 w6 w7 : BitVec 64) : Acc :=
   let c0 := mulHi n0 m + (BitVec.ofBool (decide (w0 ≠ 0))).setWidth 64
   let s1 := rstep n1 m w1 c0

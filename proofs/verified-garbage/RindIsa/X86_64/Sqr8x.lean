@@ -8,9 +8,11 @@ and Montgomery reduction aws-lc's `bn_sqr8x_mont` and `bn_power5` call
 without BMI2 and ADX (`crypto/fipsmodule/bn/asm/x86_64-mont5.pl`), in rind's
 model of x86_64. It takes its arguments in registers and in its caller's
 frame: `rsi` is `ap`, `num` words; `r9` is `8 num` and `r10` `-8 num`;
-`xmm2` holds `np` and `xmm3` `-8 num`; the caller's frame, from 8 bytes
-above the stack pointer (the return address below it), holds `n0` at 40
-and `t`, the `2 num` words from 56. It squares `a` into `t`: the products
+`xmm2` holds `np` and `xmm3` `-8 num`; the caller's frame, above the
+return address at the stack pointer `rsp`, holds `n0` at `rsp + 40` and
+`t`, the `2 num` words from `rsp + 56`. It may change the words at `rsp + 8`
+to `rsp + 32`, `t`, and the two words after `t`, as `Sqrx8xSpec`'s `Keeps`
+allows. It squares `a` into `t`: the products
 of distinct words, two rows at a time, then doubled, plus the squares; then
 reduces `t` modulo `np` eight words at a time, each round's eight
 multipliers kept in `t`'s first eight words, which it no longer needs

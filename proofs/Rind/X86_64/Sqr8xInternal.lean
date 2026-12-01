@@ -21,7 +21,7 @@ open VG VG.X86_64 rind.x86_64.asm rind.x86_64.mul4x rind.x86_64.sqrx8x
 
 namespace rind.x86_64.sqr8x
 
-/-- Runs `d` after `a`, `b`, and `c`, re-nesting their sequence. -/
+/-- Runs `e` after the sequence `a`, `b`, `c`, `d`, nesting it innermost, after `d`. -/
 theorem exec_seq4 {a b c d e : Prog I} {s s₁ s₂ : S} {t t' : List Leak}
     (h : Exec I (.seq a (.seq b (.seq c d))) s t s₁) (h' : Exec I e s₁ t' s₂) :
     Exec I (.seq a (.seq b (.seq c (.seq d e)))) s (t ++ t') s₂ := by
