@@ -2341,7 +2341,7 @@ beyond Lean's own.
 - `Rind/SlhDsa.lean`: FIPS 205's SLH-DSA, transliterated over the SHA-2,
   SHAKE256, HMAC, and MGF1 specs above, which `admin/spec-tests` runs on
   ACVP's vectors and against rind and no proof uses yet:
-  [the SLH-DSA quest](/quest/m4/verified/slh-dsa.md) proves rind's against it.
+  [the SLH-DSA epic](/quest/m4/verified/slh-dsa/README.md) proves rind's against it.
 - `Rind/SymCrypt/{NatBit,Round,Xof,MlKem,MlKemPolynomials,MlKemNtt}.lean`:
   SymCrypt's Lean FIPS 203 spec and its NTT lemmas, vendored;
   `Rind/MlKem.lean`: FIPS 203's NTT and inverse NTT in closed form;
