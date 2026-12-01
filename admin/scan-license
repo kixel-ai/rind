@@ -1,4 +1,6 @@
 #!/usr/bin/bash
+# Every Rust file under rind/src names its license, and every LICENSE a package
+# ships equals the root's. `scan-license fix` rewrites the copies.
 
 set -e
 
@@ -8,10 +10,17 @@ for f in $(find rind/src/ -name *.rs -exec grep -L "SPDX-License-Identifier:" {}
   bad=1
 done
 
-# pyrind's wheels ship rind's code, so they carry rind's whole license.
-if ! cmp -s rind/LICENSE rind-python/LICENSE; then
-  echo "rind-python/LICENSE must be a copy of rind/LICENSE"
-  bad=1
-fi
+# A crate's LICENSE is a symlink to the root's. pyrind and the Dart packages
+# keep copies, which must list every source the root lists: they ship rind's
+# code, so a copy that lags ships it without the notices.
+for f in rind*/LICENSE rind-dart/cryptography/LICENSE; do
+  cmp -s LICENSE "$f" && continue
+  if [[ ${1-} == fix && ! -L $f ]]; then
+    cp LICENSE "$f"
+  else
+    echo "$f must equal LICENSE (bash admin/scan-license fix copies it)"
+    bad=1
+  fi
+done
 
 exit $bad
