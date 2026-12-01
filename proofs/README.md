@@ -836,9 +836,11 @@ code the CPU runs is proven against: HOL Light's `rfcx25519` where the IFMA
 check returns no token (`o = none`, and every aarch64 CPU), and VG's
 `VerifiedGarbage.Spec.X25519.x25519` of the 32 little-endian bytes, as
 `Rind/VgCurve25519.lean`'s `vgX25519` reads it, where it returns one. On
-x86_64, `o = none` also requires `NoAvxIfma`, that the AVX-IFMA check returns
-none, since a CPU with AVX-IFMA but not AVX-512 IFMA runs VG's ladder
-re-encoded by `admin/avx-ifma`, which no proof covers yet. The two
+x86_64, agreement's theorems take `CurveIfmaLadder o`, which for `o = none`
+also requires `NoAvxIfma`, that the AVX-IFMA check returns none, since a CPU
+with AVX-IFMA but not AVX-512 IFMA runs VG's ladder re-encoded by
+`admin/avx-ifma`, which no proof covers yet; key generation and loading,
+whose base-point routine is s2n-bignum's there too, take only `CurveIfma o`. The two
 specs both transliterate RFC 7748, but HOL Light's stays opaque, so no proof
 equates them. On IFMA CPUs the theorems rest on the axioms
 `vg_x25519_base_spec` and `vg_x25519_exchange_spec`.
