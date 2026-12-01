@@ -9,10 +9,11 @@
 #
 # Usage: sh/fuzz-replay.sh ARCH TARGET CORPUS [ARGS...]
 #
-# Every replay has `keys` sign once per SLH-DSA set and kind of input, since a
-# signature costs seconds natively and most of a minute under SDE or qemu,
-# while the corpus holds hundreds of keys and messages that sign; a tier's
-# code runs with the first, and the fuzzing runs sign every one.
+# Every replay has `keys` sign once per SLH-DSA set and kind of input (ML-DSA's
+# cheap arms sign every input), since an SLH-DSA signature costs seconds
+# natively and most of a minute under SDE or qemu, while the corpus holds
+# hundreds of keys and messages that sign; a tier's code runs with the first,
+# and the fuzzing runs sign every one.
 #
 # ARCH is the target's: x86_64, aarch64, or armv7, which an aarch64 host whose
 # CPU has AArch32 runs natively and any other host under qemu-arm; or

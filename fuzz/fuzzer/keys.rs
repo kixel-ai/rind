@@ -1282,7 +1282,10 @@ fn ml_dsa_sign<P: ParameterSet>(set: &MlDsa, input: &[u8]) {
     if context.len() > 255 {
         assert_eq!(signature.err(), Some(rind::Error::WrongLength));
         assert!(theirs.is_none());
-        assert!(public.verify(context, message, &[0; 64]).is_err());
+        // A valid signature under a short context is still refused under the
+        // over-long one.
+        let short = ours.sign(&context[..255], message).unwrap();
+        assert!(public.verify(context, message, short.as_ref()).is_err());
         return;
     }
     let signature = signature.unwrap();
@@ -1329,12 +1332,14 @@ fn slh_dsa_sign<P: our_slh_dsa::ParameterSet, R: slh_dsa::ParameterSet, const N:
 ) {
     use pkcs8::EncodePrivateKey;
     use slh_dsa::signature::Verifier;
-    if !sign_once::<P>("message") {
-        return;
-    }
     let Some((seeds, message)) = input.split_at_checked(3 * N) else {
         return;
     };
+    // After the length check, so a short input does not spend the set's one
+    // signature in a replay.
+    if !sign_once::<P>("message") {
+        return;
+    }
     let (sk_seed, rest) = seeds.split_at(N);
     let (sk_prf, pk_seed) = rest.split_at(N);
     let theirs = slh_dsa::SigningKey::<R>::slh_keygen_internal(sk_seed, sk_prf, pk_seed);

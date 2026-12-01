@@ -83,11 +83,12 @@ struct Input {
 }
 
 fuzz_target!(|input: Input| {
+    // A closure, so the client's early returns do not skip the server half.
     #[cfg(fuzzing)]
-    match input.p256 {
+    (|| match input.p256 {
         false => client!(Ristretto255Sha512, &input),
         true => client!(P256Sha256, &input),
-    }
+    })();
     match input.p256 {
         false => run!(Ristretto255Sha512, &RISTRETTO255_SHA512_ARGON2ID, input),
         true => run!(P256Sha256, &P256_SHA256_ARGON2ID, input),
@@ -276,8 +277,8 @@ macro_rules! client {
         let context = (!input.context.is_empty()).then_some(&input.context[..]);
         let password = &input.password[..];
         let identifier = &input.credential_identifier[..];
-        // rind and opaque-ke both refuse a password of a `u16`'s length or
-        // more, with RFC 9807's `blind` limit, but opaque-ke takes 65535.
+        // rind refuses a password of 2^16-1 bytes or more, RFC 9807's `blind`
+        // limit; opaque-ke takes 65535, so only rind's refusal is checked.
         if password.len() >= usize::from(u16::MAX) {
             assert_eq!(
                 ClientRegistration::start(suite, password).err(),
