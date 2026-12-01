@@ -410,6 +410,15 @@ class Verified(unittest.TestCase):
         h = {"cpu": {"arch": "x86_64"}, "os": "Linux", "rind_cpu": {"cpuid": ifma | {"zen4": 1}}}
         self.assertIsNone(br.proof_for(table, "rind", "chacha20poly1305/32B", h))
 
+    def test_zen3_verifies_ed25519_without_the_tick(self):
+        adx = dict.fromkeys(["avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3", "adx"], 1) | {"avx512ifma": 0}
+        table = br.load_verified()
+        for zen3, earns in [(0, True), (1, False)]:
+            h = {"cpu": {"arch": "x86_64"}, "os": "Linux", "rind_cpu": {"cpuid": adx | {"zen3": zen3}}}
+            self.assertEqual(br.proof_for(table, "rind", "ed25519-verify", h) is not None, earns, zen3)
+        h = {"cpu": {"arch": "x86_64"}, "os": "Linux", "rind_cpu": {"cpuid": adx | {"intel": 1}}}
+        self.assertIsNotNone(br.proof_for(table, "rind", "ed25519-verify", h))
+
 
 class Gaps(unittest.TestCase):
     def setUp(self):
