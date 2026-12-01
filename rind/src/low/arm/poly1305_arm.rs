@@ -46,11 +46,14 @@ unsafe extern "C" {
 }
 
 // As in `aesv8_armx`: ARM mode with NEON, then the target's `.fpu` again.
+// The source gives its routines no `.size`; the last one's lets
+// `admin/prove` extract the code its proofs are about.
 core::arch::global_asm!(
     ".text",
     ".fpu neon",
     ".code 32",
     include_str!("aws_lc/poly1305_arm_asm.s"),
+    ".size {openssl_poly1305_neon2_addmulmod}, .-{openssl_poly1305_neon2_addmulmod}",
     ".fpu vfpv3",
     openssl_poly1305_neon2_blocks = sym openssl_poly1305_neon2_blocks,
     openssl_poly1305_neon2_addmulmod = sym openssl_poly1305_neon2_addmulmod,
