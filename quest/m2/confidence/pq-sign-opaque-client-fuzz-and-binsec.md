@@ -13,6 +13,8 @@
 
 Then restore `ct_binsec_aes_gcm` on aarch64 (its `#[cfg(not(rind_backend = "aarch64"))]`), update the BINSEC cells in `TESTING.md`, `AUDIT.md`, and `AUDIT-SCOPE.md`, and drop the UPSTREAM.md entry if the stall is gone.
 
+The maintainer settled the scoping on 2026-12-01 ([PR comment](https://github.com/kixel-ai/rind/pull/1232#issuecomment-7328050676)): this quest stays as the home for aarch64 BINSEC of AES-GCM's GHASH; trying the `pmull` stub inside that PR and dropping aarch64 AES-GCM from BINSEC were both rejected.
+
 ## Waiting
 
 - Maintainer: how should `admin/ct-binsec` get past aws-lc's `gcm_ghash_neon` on aarch64?
