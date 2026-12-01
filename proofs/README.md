@@ -839,7 +839,8 @@ check returns no token (`o = none`, and every aarch64 CPU), and VG's
 x86_64, agreement's theorems take `CurveIfmaLadder o`, which for `o = none`
 also requires `NoAvxIfma`, that the AVX-IFMA check returns none, since a CPU
 with AVX-IFMA but not AVX-512 IFMA runs VG's ladder re-encoded by
-`admin/avx-ifma`, which no proof covers yet; key generation and loading,
+`admin/avx-ifma`, which no proof covers yet (aarch64's `CurveIfmaLadder o`
+is `CurveIfma o` alone, since no aarch64 CPU runs that ladder); key generation and loading,
 whose base-point routine is s2n-bignum's there too, take only `CurveIfma o`. The two
 specs both transliterate RFC 7748, but HOL Light's stays opaque, so no proof
 equates them. On IFMA CPUs the theorems rest on the axioms
