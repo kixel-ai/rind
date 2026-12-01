@@ -2888,12 +2888,13 @@ dependencies = [
 
 [[package]]
 name = "libcrux-ecdsa"
-version = "0.0.9"
+version = "0.0.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "71554ed1831885ed1c972993cd022ef17dcb5eeb0560610326a6a268c0ed02b9"
+checksum = "3af5b5f805000fda917050e58b09822db569b778c95fd7eb22cb28bd5b8f2e25"
 dependencies = [
- "libcrux-p256 0.0.9",
- "libcrux-sha2 0.0.9",
+ "libcrux-p256 0.0.10",
+ "libcrux-secrets 0.0.8",
+ "libcrux-sha2 0.0.10",
  "rand 0.10.4",
 ]
 
