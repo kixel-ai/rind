@@ -10,6 +10,8 @@ Non-goals: the Pi itself, which kixel-ai/dotfiles provisions; big-endian targets
 
 Decided 2026-12-01 by the maintainer (rind's release checks): ✅ armv6/armv7 legs and Android arm/armv7/aarch64 test binaries move to a Raspberry Pi 5 `public-aarch32` runner class (rejected, in kixel-ai/dotfiles' plan: renting an Ampere Altra VM outside the tailnet fleet; keeping qemu and making armv7 signal only). The Pi's Cortex-A76 executes AArch32 at EL0, which GitHub's arm64 runners' Neoverse cores and Apple silicon don't.
 
+Decided 2026-12-01 (maintainer, /quest-run): ✅ ctgrind's `armv7-qemu` row stays on GitHub's hosted runner and is not one of the legs that move (rejected: moving it to the Pi). qemu is its measuring instrument, not an emulator for a missing CPU: `admin/ct-qemu` traces armv7's crypto-extension code through a TCG plugin because Valgrind hides that extension, so on the Pi it would still run under qemu, only slower.
+
 Legs, with medians over 2026-11-24 to 2026-12-01 on GitHub's runners ([speed](/quest/m0/release-checks/speed.md) has the full table):
 
 - `build.yml`'s `armv7` (27 min on `ubuntu-24.04-arm`, its CPU-tier runs partly under qemu), `qemu (armv6)` (31) and `qemu (armv6-softfloat)` (26).
@@ -25,9 +27,6 @@ Verify: a real release candidate in the queue (or, before one comes, a dispatche
 ## Waiting
 
 - kixel-ai/dotfiles: [#511](https://github.com/kixel-ai/dotfiles/pull/511) lands and `quest/m0/runner-classes/pi.md` is done, so a `public-aarch32` runner is registered in kixel-ai; check that `pi.md` is deleted from dotfiles' `main` and that `gh api orgs/kixel-ai/actions/runners --jq '.runners[] | select(.labels[].name == "public-aarch32") | .status'` prints `online`.
-- Maintainer: ctgrind's `armv7-qemu` row is on your 2026-12-01 list of legs moving to the Pi, but it runs qemu as its measuring instrument, not to emulate a missing CPU. `admin/ct-qemu` traces armv7's crypto-extension code under qemu-arm's `max` CPU through a TCG plugin, because Valgrind hides that extension; the armhf Valgrind rows already run natively on arm64 runners. On the Pi it would still run under qemu, on slower cores. It is also weekly signal, and dotfiles' `public-aarch32` group admits only release-check workflows. Where should it run?
-  - Keep it on GitHub's hosted runner (Recommended) - same check, same instrument, free hosted minutes, no runner-group exception
-  - Move it to the Pi anyway - dotfiles' group must also admit `ctgrind.yml`, and the run is slower than on hosted x86_64
 
 ## Required
 
