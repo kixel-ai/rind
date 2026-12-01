@@ -626,8 +626,10 @@ one to a 96-byte stack frame the ladder allocates, which it frees before it
 returns without wiping it. They are not VG's proven bytes, so they carry no
 ✓ until [their proof](quest/m4/verified/avx-ifma-curve25519.md) lands. VG's
 key generation and signing, and X25519's public key, use 512-bit registers,
-so those stay on s2n-bignum. Ed25519 verification uses VG's variant for CPUs
-without the SHA-512 instructions, so no `vsha512` instruction runs. On a Core
+so those stay on s2n-bignum, as does verification through a key pair's own
+public key, which shares the key pair's arithmetic; a public key loaded from
+its bytes takes the re-encoded routine. Ed25519 verification uses VG's variant
+for CPUs without the SHA-512 instructions, so no `vsha512` instruction runs. On a Core
 Ultra 7 270K Plus, against s2n-bignum's mulx routines in five paired
 rounds on each core type, X25519's agreement took 0.90 of their time on a
 P-core and 0.66 on an E-core (with key generation, 0.92 and 0.73), and
