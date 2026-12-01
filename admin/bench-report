@@ -237,10 +237,16 @@ SECTIONS = [
                 for hash in ["sha256", "sha512", "sha3-256", "sha3-512"]
                 for size in ["64B", "1350B", "16KB"]
             ),
-            "hmac-sha256/{lib}/64B",
-            "hmac-sha256/{lib}/1350B",
-            "hkdf-sha256/extract-expand/{lib}",
-            "hkdf-sha256/expand/{lib}",
+            *(
+                f"hmac-sha{bits}/{{lib}}/{size}"
+                for bits in ["256", "384", "512"]
+                for size in ["64B", "1350B"]
+            ),
+            *(
+                f"hkdf-sha{bits}/{step}/{{lib}}"
+                for bits in ["256", "384", "512"]
+                for step in ["extract-expand", "expand"]
+            ),
         ],
     ),
     (
@@ -1463,6 +1469,12 @@ NAMES = {
     "hmac-sha256": "HMAC-SHA256",
     "hkdf-sha256/extract-expand": "HKDF-SHA256 extract and expand",
     "hkdf-sha256/expand": "HKDF-SHA256 expand",
+    "hmac-sha384": "HMAC-SHA384",
+    "hkdf-sha384/extract-expand": "HKDF-SHA384 extract and expand",
+    "hkdf-sha384/expand": "HKDF-SHA384 expand",
+    "hmac-sha512": "HMAC-SHA512",
+    "hkdf-sha512/extract-expand": "HKDF-SHA512 extract and expand",
+    "hkdf-sha512/expand": "HKDF-SHA512 expand",
     "rsa2048-pkcs1-sha256-sign": "RSA-2048 PKCS#1 sign",
     "rsa2048-pkcs1-sha256-verify": "RSA-2048 PKCS#1 verify",
     "rsa2048-pss-sha256-sign": "RSA-2048 PSS sign",

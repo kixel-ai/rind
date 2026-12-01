@@ -239,6 +239,25 @@ mod hmac_sha384 {
     openssl!(sha384);
 }
 
+mod hmac_sha512 {
+    use swole::bench;
+
+    use super::*;
+
+    rows!(
+        HMAC_SHA512,
+        ::rind::hmac::HMAC_SHA512,
+        ::hmac::Hmac<::sha2::Sha512>,
+        ::verified_garbage::hashes::sha512::Sha512,
+        64
+    );
+    libcrux!(hmac_sha2_512, 64);
+    #[cfg(graviola)]
+    graviola!(Sha512);
+    #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
+    openssl!(sha512);
+}
+
 fn main() {
     swole::main();
 }
