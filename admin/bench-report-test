@@ -411,7 +411,7 @@ class Verified(unittest.TestCase):
         self.assertIsNone(br.proof_for(table, "rind", "chacha20poly1305/32B", h))
 
     def test_zen3_verifies_ed25519_without_the_tick(self):
-        adx = dict.fromkeys(["avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3", "adx"], 1) | {"avx512ifma": 0}
+        adx = dict.fromkeys(["avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3", "adx"], 1) | {"avx512ifma": 0, "avxifma": 0}
         table = br.load_verified()
         for zen3, earns in [(0, True), (1, False)]:
             h = {"cpu": {"arch": "x86_64"}, "os": "Linux", "rind_cpu": {"cpuid": adx | {"zen3": zen3}}}
