@@ -1187,7 +1187,7 @@ it [verified-garbage]'s `vg_aes_gcm_{seal,open}_with_powers_aes` past
 `short`'s lengths, with the key context and powers it reads made on a key's
 first such message. They measured 0.82-0.86x of the AES-CTR and then GHASH
 rind ran there before at 16 KB, 0.86-0.89x at 1200 bytes, and 0.89-0.92x
-at 512 bytes, and 0.96x sealing and 1.04x opening at 256, on a Neoverse N2 with
+at 512 bytes, and 0.96x sealing at 256, on a Neoverse N2 with
 SHA3 denied, and 0.85-0.95x aws-lc-rs's AES-192-GCM from 1200 bytes. The check
 for them costs every key size 1 to 4 ns on messages up to 128 bytes,
 measuring 1.01-1.10x of before there; AES-128 and AES-256 keys never run

@@ -33,7 +33,8 @@ pub(crate) fn seal(
 }
 
 /// Decrypts `cipher_inout` in place under `nonce`, and returns whether `tag`
-/// is its tag, a secret.
+/// is its tag, a secret. When it is not, `cipher_inout` holds either the
+/// ciphertext or the plaintext.
 pub(crate) fn open(
     key: &AesKey,
     table: &GhashTable,
