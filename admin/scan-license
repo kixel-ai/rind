@@ -18,7 +18,7 @@ done
 copies=(rind-python/LICENSE rind-dart/LICENSE rind-dart/cryptography/LICENSE)
 files=("${copies[@]}" rind*/LICENSE)
 for manifest in rind*/Cargo.toml; do
-  grep -q '^publish = false' "$manifest" || files+=("${manifest%Cargo.toml}LICENSE")
+  grep -Eq '^publish *= *(false|\[\])' "$manifest" || files+=("${manifest%Cargo.toml}LICENSE")
 done
 for f in $(printf '%s\n' "${files[@]}" | sort -u); do
   cmp -s LICENSE "$f" && continue
