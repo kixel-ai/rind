@@ -12,8 +12,10 @@ done
 
 # A crate's LICENSE is a symlink to the root's. pyrind and the Dart packages
 # keep copies, which must list every source the root lists: they ship rind's
-# code, so a copy that lags ships it without the notices.
-for f in rind*/LICENSE rind-dart/cryptography/LICENSE; do
+# code, so a copy that lags ships it without the notices. The copies are named
+# so a deleted one fails the check and `fix` recreates it, not only the globbed
+# ones that exist.
+for f in $(printf '%s\n' rind-python/LICENSE rind-dart/LICENSE rind-dart/cryptography/LICENSE rind*/LICENSE | sort -u); do
   cmp -s LICENSE "$f" && continue
   if [[ ${1-} == fix && ! -L $f ]]; then
     cp LICENSE "$f"
