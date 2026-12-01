@@ -2,13 +2,13 @@
 
 ## Goal
 
-Every scheduled workflow and job on `main` passes on every run, so a red run means a new break, not a known one. A red scheduled task blocks releases until it is fixed, and there is no quarantine list, so each failure below is fixed or its job deliberately removed. Once every child and requirement lands, this epic's own PR shows seven consecutive days in which every scheduled run on `main` passed, listing each workflow's runs and conclusions, and files a quest for any new red run instead of closing over it.
+Every suite that rind's scheduled batches run on `main` passes, so a red suite means a new break, not a known one. Batches are signal, and each red suite alerts on its own; releases gate on their own candidates' release checks ([release-checks](/quest/m0/release-checks/README.md)), not on batches. There is no quarantine list, so each failure below is fixed or its job deliberately removed. Once every child and requirement lands, this epic's own PR shows seven consecutive days in which every suite run that completed on `main` passed, listing each workflow's (or, once [one-nightly](/quest/m0/nightly-green/one-nightly.md) lands, each suite's) runs and conclusions. It counts only runs that tested something: the batch step's self-cancelled skips and pending runs a newer tick replaced are listed apart and are neither passes nor failures, while a job cancelled by its time limit counts as a failure. It files a quest for any new red run instead of closing over it.
 
 Non-goals: making the suites faster beyond what fitting their time limits needs, and changing what any suite checks.
 
 ## Plan
 
-Planned 2026-11-30 (`/quest-plan`, unattended), from the maintainer's cross-repo CI planning session in kixel-ai/dotfiles the same day: heavy suites run on `main` every 6 hours whenever `main` changed, in coalesced batches, and a red nightly task blocks releases until it is fixed.
+Planned 2026-11-30 (`/quest-plan`, unattended), from the maintainer's cross-repo CI planning session in kixel-ai/dotfiles the same day, and reworked 2026-12-01 to the maintainer's release model ([kixel-ai/quest#1154](https://github.com/kixel-ai/quest/pull/1154)): ✅ suites run on `main` in 6-hour batches scoped to what changed, as signal and per-suite alerts; ✅ each release candidate runs its own release checks, which is how a red suite now blocks a release.
 
 Scheduled runs on `main`, 2026-11-23 to 2026-11-30, and what each failure was (failing jobs from `gh api .../actions/runs/<id>/jobs`, errors from `gh run view --job <id> --log-failed`):
 
@@ -33,5 +33,6 @@ Still red, on causes this epic's quests and requirements own:
 
 ## Related
 
+- [release-checks](/quest/m0/release-checks/README.md) - what gates releases now
 - [merge-gate-batching](/quest/m0/ci-speed/merge-gate-batching.md) - moves checks off the merge queue into the batched runs this epic keeps green
 - [retire-alert-workflow](/quest/m3/retire-alert-workflow.md) - the alerting that reports a red scheduled run
