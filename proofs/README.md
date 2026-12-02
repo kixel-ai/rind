@@ -80,6 +80,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 
 - `Aarch64`: `AesGcmModel`, `ChaCha20NeonModel`, `FunsExternal`, `PointSelectModel`, `TypesExternal`
 - `Armv7`: `FunsExternal`
+- `Der`: `FunsExternal`
 - `Mcu`: `Sha256IramModel`
 - `Portable`: `Compare`
 - `X86_64`: `AeadDispatch`, `AesGcmModel`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `P256Dispatch`, `P384Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `SignatureBuffer`, `TypesExternal`
@@ -1082,12 +1083,14 @@ diverges, and its work is a fixed number of steps over the input, the only
 loops `ObjectId::is_one_of`'s over the algorithms its caller names and
 `Integer::into_usize`'s over at most a usize's bytes. It then states DER of
 each container as an encoder and proves that whatever the readers accept is
-that encoding of what they return (`decodeSec1_der`, `decodeSec1Pkcs8_der`,
-`pkcs1Components_der`, `readSpki_der`): minimal lengths and INTEGERs, no
-trailing octets at any level, a BIT STRING with no unused bits, an empty
-NULL, and the algorithm, its parameters, and the curve compared whole. A
-PKCS#8 document's `attributes`, which rind skips as aws-lc does, are opaque
-octets under their checked tag and length.
+that encoding of the container they parse, whose fields hold what they return
+(`decodeSec1_der`, `decodeSec1Pkcs8_der`, `pkcs1Components_der`,
+`readSpki_der`): minimal lengths and INTEGERs, no trailing octets at any
+level, a BIT STRING with no unused bits, an empty NULL, and the algorithm,
+its parameters, and the curve compared whole. A PKCS#8 document's
+`attributes`, which rind skips as aws-lc does, are opaque octets under their
+checked tag and length. One EC key still has several such containers, since
+SEC 1's curve and public key are optional and PKCS#8 adds `attributes`.
 
 `ecdsaP256Sign` and `ecdsaP256Verifies` in `Rind/Spec.lean` are FIPS 186-5's,
 over `p256Pow` and `p256Add`. `Rind/P256Multiples.lean` proves, from

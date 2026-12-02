@@ -843,8 +843,6 @@ mod dit_per_call {
     }
 }
 
-// Checks verified-garbage's public key and exchange against rind's, from a
-// fixed scalar, before any of its rows times them.
 // The key-loading rows' key, rind's test key, as PKCS#8 v1 and as SEC 1's
 // `ECPrivateKey` naming its curve, each holding its public key.
 const PKCS8: &[u8] = include_bytes!("../../rind/src/high/ecdsa/secp256r1.pkcs8.der");
@@ -888,9 +886,9 @@ mod p256_ecdsa_load_pkcs8 {
     }
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-    #[bench]
-    fn openssl() {
-        black_box(openssl::pkey::PKey::private_key_from_pkcs8(black_box(PKCS8)).unwrap());
+    #[bench(setup = openssl_curve)]
+    fn openssl(curve: &mut ossl_ec::Curve) {
+        black_box(curve.load_pkcs8(black_box(PKCS8)));
     }
 }
 
@@ -922,12 +920,14 @@ mod p256_ecdsa_load_sec1 {
     }
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-    #[bench]
-    fn openssl() {
-        black_box(openssl::ec::EcKey::private_key_from_der(black_box(SEC1)).unwrap());
+    #[bench(setup = openssl_curve)]
+    fn openssl(curve: &mut ossl_ec::Curve) {
+        black_box(curve.load_sec1(black_box(SEC1)));
     }
 }
 
+// Checks verified-garbage's public key and exchange against rind's, from a
+// fixed scalar, before any of its rows times them.
 fn vg_agrees_with_rind() {
     use rind::agreement::{self, ECDH_P256};
     use verified_garbage::ec::{PrivateKey, PublicKey};

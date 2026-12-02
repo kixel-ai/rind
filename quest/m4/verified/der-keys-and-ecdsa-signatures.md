@@ -6,7 +6,9 @@ Rind's RSA key loading earns the `✓` on its `rsa2048-load-spki` and `rsa2048-l
 
 ## Plan
 
-Decided 2026-11-28 (maintainer, `/quest-plan`): ✅ prove DER signature and PKCS#8/SEC 1/SPKI key-loading paths in Lean (rejected: keeping ASN.1/DER container parsing outside Lean proofs and relying only on fuzzing and Wycheproof).
+Decided 2026-11-28 (maintainer, `/quest-plan`): ✅ add a quest to prove DER signature and PKCS#8/SEC1/SPKI key-loading paths in Lean (rejected: keeping ASN.1/DER container parsing outside Lean proofs and relying only on fuzzing and Wycheproof).
+
+Decided 2026-11-29 (maintainer, `/quest-run`): ✅ split, landing the DER signature slice on its own (rejected: holding it until the key loaders are proven too).
 
 Landed so far:
 

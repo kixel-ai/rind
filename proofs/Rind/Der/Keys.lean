@@ -19,12 +19,14 @@ number of steps over the input, with no loop but `ObjectId::is_one_of`'s over
 the algorithms its caller names and `Integer::into_usize`'s over at most a
 usize's bytes. The second states DER, X.690's distinguished encoding, of each
 container as an encoder, and proves that what each reader accepts is exactly
-that encoding of what it returns, so no two encodings of a key are accepted:
-the minimal lengths and integers `EcdsaSig.lean` proves, no trailing octets
-at any level, a BIT STRING with no unused bits, an empty NULL, and the
-algorithm, its parameters, and the curve compared whole. A PKCS#8 document's
-`attributes`, which rind skips as aws-lc does, are opaque octets under their
-tag and length.
+that encoding of the container it parses, whose fields hold what it returns,
+so no container is accepted in an encoding other than DER's: the minimal
+lengths and integers `EcdsaSig.lean` proves, no trailing octets at any level,
+a BIT STRING with no unused bits, an empty NULL, and the algorithm, its
+parameters, and the curve compared whole. A PKCS#8 document's `attributes`,
+which rind skips as aws-lc does, are opaque octets under their tag and
+length. One EC key still has several such containers, since SEC 1's curve
+and public key are optional and PKCS#8 adds `attributes`.
 -/
 
 namespace rind.der

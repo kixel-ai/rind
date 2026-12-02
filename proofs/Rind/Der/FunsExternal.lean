@@ -315,6 +315,47 @@ opaque high.asn1.pkix.SubjectPublicKeyInfo.Insts.CoreFmtDebug.fmt
 opaque high.asn1.pkix.EcdsaSigValue.Insts.RindHighAsn1Type.encoded_len
   : high.asn1.pkix.EcdsaSigValue → Result Std.Usize
 
+/-! `asn1::Any` and the types it holds, whose derived `PartialEq`s the model
+below follows, field by field. `admin/prove` checks this quote against
+`rind/src/high/asn1.rs`, so a new variant or field fails the proofs' check.
+
+```rust
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) enum Any<'a> {
+    Null(Null),
+    Integer(Integer<'a>),
+    OctetString(OctetString<'a>),
+    BitString(BitString<'a>),
+    ObjectId(ObjectId),
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct Null;
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct ObjectId {
+    buf: [u8; Self::MAX_LEN],
+    used: usize,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct Integer<'a> {
+    twos_complement: &'a [u8],
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct OctetString<'a> {
+    octets: &'a [u8],
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct BitString<'a> {
+    octets: &'a [u8],
+}
+
+```
+-/
+
 /-- `Any`'s derived `PartialEq`, which Aeneas cannot translate: equal
 variants holding equal values, `Integer`s, `OctetString`s, and `BitString`s
 comparing the bytes they borrow, as their derived `PartialEq`s do, and

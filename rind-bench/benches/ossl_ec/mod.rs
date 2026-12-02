@@ -83,3 +83,31 @@ impl Curve {
         signer.sign_oneshot_to_vec(message).unwrap()
     }
 }
+
+// P-521 has no key-load rows.
+#[allow(dead_code)]
+impl Curve {
+    /// Loads a signing key from PKCS#8, checking its public key as
+    /// `check_public_key` does.
+    pub fn load_pkcs8(&mut self, der: &[u8]) -> PKey<Private> {
+        let key = PKey::private_key_from_pkcs8(der).unwrap();
+        self.check_public_key(&key.ec_key().unwrap());
+        key
+    }
+
+    /// Loads SEC 1's `ECPrivateKey`, checking its public key as
+    /// `check_public_key` does.
+    pub fn load_sec1(&mut self, der: &[u8]) -> EcKey<Private> {
+        let key = EcKey::private_key_from_der(der).unwrap();
+        self.check_public_key(&key);
+        key
+    }
+
+    /// Checks that `key`'s public key is its scalar times the generator, as
+    /// the other libraries' loads do and OpenSSL's parsing does not.
+    fn check_public_key(&mut self, key: &EcKey<Private>) {
+        let mut derived = EcPoint::new(&self.group).unwrap();
+        derived.mul_generator2(&self.group, key.private_key(), &mut self.ctx).unwrap();
+        assert!(derived.eq(&self.group, key.public_key(), &mut self.ctx).unwrap());
+    }
+}

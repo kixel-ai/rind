@@ -1722,6 +1722,16 @@ funs_external_items() {
     items <(sed -n '/^impl Curve for P384 {/,/^}/p' rind/src/high/curve.rs) '    fn oid() -> asn1::ObjectId {'
 }
 check_quote X86_64/FunsExternal funs_external_items
+# `asn1::Any` and the types it holds, whose derived `PartialEq`s
+# `Der/FunsExternal.lean` models, each with the derive above it.
+der_any_items() {
+    local start
+    for start in "pub(crate) enum Any<'a> {" 'pub(crate) struct Null;' 'pub(crate) struct ObjectId {' \
+        "pub(crate) struct Integer<'a> {" "pub(crate) struct OctetString<'a> {" "pub(crate) struct BitString<'a> {"; do
+        awk -v s="$start" 'index($0, s) == 1 { print prev; p = 1 } p { print } p && (/^}/ || /;$/) { print ""; exit } { prev = $0 }' rind/src/high/asn1.rs
+    done
+}
+check_quote Der/FunsExternal der_any_items
 # The source of the curve25519-dalek rind depends on for armv7, and of the
 # subtle that dalek depends on, whose getters armv7's translation reaches.
 # Followed along the dependency edges, since the workspace also resolves an
@@ -2275,10 +2285,10 @@ extract_der() {
     # `T` of any universe, which their `from_bytes`, a trait default whose
     # body binds a `Parser`, cannot take; every type here is in `Type`. See
     # UPSTREAM.md, "Aeneas declares a generic impl's parameter at any
-    # universe".
+    # universe". Only binders, `{T : Type _}` and `(T : Type _)`, change.
     local file
     for file in Types Funs; do
-        sed 's/Type _/Type/g' "$out/lean/Rind/Der/$file.lean" >"proofs/Rind/Der/$file.lean"
+        sed 's/\([({][A-Za-z_]* : Type\) _\([)}]\)/\1\2/g' "$out/lean/Rind/Der/$file.lean" >"proofs/Rind/Der/$file.lean"
     done
 }
 
