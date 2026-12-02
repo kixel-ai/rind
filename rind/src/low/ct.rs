@@ -120,6 +120,8 @@ pub(crate) fn opaque<T: Opaque>(x: T) -> T {
 /// [`is_zero`]: PowerPC keeps a bool in a condition register bit, and
 /// without `isel` turns one into a value with a branch wherever it is
 /// returned, stored, widened, or met from two paths.
+// Only the code the portable backend and armv7 share reveals a verdict so.
+#[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
 #[inline(always)]
 pub(crate) fn flag(bit: u64) -> bool {
     opaque(bit) & 1 == 1
