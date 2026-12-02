@@ -37,6 +37,18 @@ are what remains.
   swaps aws-lc-rs for its FIPS module through these same features, so it is
   the first test of the swap.
 
+## Waiting
+
+- Maintainer: Which explicit TLS 1.2 nonce should the module support? rustls's aws-lc-rs provider seals TLS 1.2 using its TLS 1.3 service, XORing the record number with the key-block mask. Rind's service contract currently permits TLS 1.3 records only.
+  - Support rustls's XOR construction for TLS 1.2 (Recommended) - preserve record bytes and traffic-secret extraction, after verifying the applicable IG C.H requirements.
+  - Use an explicit counter - enforce monotonic explicit nonces in the module and update the provider and traffic-secret extraction together.
+- Maintainer: The TLS 1.2 suites check the PRF as well as the AEAD. Their existing `PrfUsingHmac` computes P_hash outside the module and reports `fips() == false`. Should this quest add a module PRF service?
+  - Add the service here (Recommended) - verify extended master secret derivation and interoperability before offering the four AES-GCM suites by default.
+  - Land the PRF separately - keep TLS 1.2 outside the FIPS defaults until both services are available.
+- Maintainer: The first rind-fips publication must come from main. Its crate archive currently omits the nested module sources and the rind build dependency lacks a registry version. Which PR should prepare and verify that standalone archive?
+  - Package and publish first (Recommended) - land the packaging separately, publish from main, then remove the adapter holds in this PR.
+  - Package with the provider - publish after this PR lands, then remove the holds in a follow-up.
+
 ## Related
 
 - [rind builds a FIPS 140-3 module ready for validation](/quest/m4/fips/README.md) - the module's scope
