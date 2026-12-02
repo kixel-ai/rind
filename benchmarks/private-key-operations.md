@@ -10,7 +10,7 @@ The comparison covers the three sizes in `rsa_gen`. Each measurement includes on
 |---:|---:|---:|
 | 2048 | 29 / 47 / 76 | 61 / 84 / 108 |
 | 3072 | 133 / 242 / 368 | 194 / 270 / 390 |
-| 4096 | 390 / 606 / 854 | 435 / 712 / 940 |
+| 4096 | 390 / 606 / 854 | 434 / 712 / 939 |
 
 On the Linux runners, each cell below contains the median wall time in milliseconds for rind / aws-lc-rs. The [CPU-tier legend](../BENCHMARKS.md#cpu-tiers) describes the features the workflow denies on its portable rows. The native runners drew a Xeon 6975P-C and a Neoverse-N2. [Scoped run, December 2](https://github.com/kixel-ai/rind/actions/runs/46854340641).
 
