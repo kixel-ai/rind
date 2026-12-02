@@ -12,10 +12,15 @@ library the decoding does call. -/
 
 namespace rind.der
 
-/-- `low::ct::into_public`, the identity, at `bool`, the one type this
-translation takes it at: Aeneas writes its argument, a `==`, as a `Prop`,
-which this signature reads as a `Bool` through `decide`. -/
-def low.ct.into_public (v : Bool) : Result Bool := ok v
+/-- `low::ct::into_public`, the identity, at `u64`, the one type this
+translation takes it at: `Integer::minimum_magnitude_check` reveals a word,
+which `low::ct::is_zero` computes. -/
+def low.ct.into_public (v : Std.U64) : Result Std.U64 := ok v
+
+/-- `low::ct::is_zero`: 1 if `x` is zero, else 0, its value barriers being the
+identity, as `is_zero_spec` proves of each target's translation of it. -/
+def low.ct.is_zero (x : Std.U64) : Result Std.U64 :=
+  ok (if x.val = 0 then 1#u64 else 0#u64)
 
 /-- `Type::encode`'s default, `self.encode_with_tag(encoder, Self::TAG)`,
 whose body `impl_def` unfolds to build each impl. -/

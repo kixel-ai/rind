@@ -506,10 +506,10 @@ impl<'a> Integer<'a> {
     }
 
     pub(crate) fn is_negative(&self) -> bool {
-        // The top bit of the first byte, if any. The two cases meet on the
-        // byte, not the bool, as `ct::flag` explains.
-        let first = self.twos_complement.first().copied().unwrap_or(0);
-        ct::flag(u64::from(first >> 7))
+        // Not through an `Option<bool>`, whose `None` a debug build tests
+        // with a compare on the secret bit: here the `Option` holds the byte
+        // and only the public length decides it.
+        self.twos_complement.first().copied().unwrap_or(0) & 0x80 == 0x80
     }
 
     /// The two's complement bytes, borrowed for as long as what was parsed,
