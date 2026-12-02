@@ -394,14 +394,34 @@ const BYTESWAP_EPI64: __m128i =
     unsafe { mem::transmute(0x08090a0b_0c0d0e0f_00010203_04050607u128) };
 
 impl GhashTableAvx512 {
-    pub(crate) fn new(h: u128, hw: HaveAesHardware, token: HaveAvx512ForAesGcm) -> Self {
+    pub(super) const KERNEL_MIN_LEN: usize = 2048;
+
+    /// AES-256 wins at 256 bytes. AES-128 and AES-192 seals can lose through 511 bytes.
+    pub(super) fn zen5_kernel_min_len(key_len: usize) -> usize {
+        if key_len == 32 { 256 } else { 512 }
+    }
+
+    pub(crate) fn new(
+        h: u128,
+        key_len: usize,
+        hw: HaveAesHardware,
+        token: HaveAvx512ForAesGcm,
+    ) -> Self {
         let vaes = VaesKernel::avx512(h, token);
         let clmul = ClmulTable::from_powers(vaes.powers(), hw);
-        let vg = LazyVgKey::new(token);
+        let (kernel_min_len, vg) = if token.is_zen5() {
+            (
+                Self::zen5_kernel_min_len(key_len),
+                Some(LazyVgKey::with(token.vg_anywhere())),
+            )
+        } else {
+            (Self::KERNEL_MIN_LEN, None)
+        };
         Self {
             clmul,
             vaes,
             vg,
+            kernel_min_len,
             token,
         }
     }

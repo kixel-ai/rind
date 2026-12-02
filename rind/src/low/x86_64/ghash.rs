@@ -74,7 +74,7 @@ pub(crate) enum GhashTable {
 }
 
 impl GhashTable {
-    pub(crate) fn new(h: u128) -> Self {
+    pub(crate) fn new(h: u128, key_len: usize) -> Self {
         let Some(hw) = HaveAesHardware::check() else {
             return match HaveSsse3::check() {
                 Some(token) => Self::Ssse3(Ssse3Table::new(&h.to_be_bytes(), token)),
@@ -82,7 +82,7 @@ impl GhashTable {
             };
         };
         if let Some(token) = HaveAvx512ForAesGcm::check() {
-            return Self::Avx512(GhashTableAvx512::new(h, hw, token));
+            return Self::Avx512(GhashTableAvx512::new(h, key_len, hw, token));
         }
         if let Some(token) = HaveVaesAvx2ForAesGcm::check() {
             let vaes = VaesKernel::avx2(h, token);
@@ -255,18 +255,40 @@ pub(crate) struct GhashTableAvx512 {
     /// pyca/verified-garbage's key context, made on first use, for the
     /// messages its AES-GCM is faster at, on the CPUs where it is.
     pub(crate) vg: Option<LazyVgKey>,
+    /// First message length that uses BoringSSL's kernel on this CPU with this key size.
+    pub(crate) kernel_min_len: usize,
     pub(crate) token: HaveAvx512ForAesGcm,
 }
 
 impl GhashTableAvx512 {
-    pub(crate) fn new(h: u128, hw: HaveAesHardware, token: HaveAvx512ForAesGcm) -> Self {
+    pub(super) const KERNEL_MIN_LEN: usize = 2048;
+
+    /// AES-256 wins at 256 bytes. AES-128 and AES-192 seals can lose through 511 bytes.
+    pub(super) fn zen5_kernel_min_len(key_len: usize) -> usize {
+        if key_len == 32 { 256 } else { 512 }
+    }
+
+    pub(crate) fn new(
+        h: u128,
+        key_len: usize,
+        hw: HaveAesHardware,
+        token: HaveAvx512ForAesGcm,
+    ) -> Self {
         let vaes = VaesKernel::avx512(h, token);
         let clmul = ClmulTable::from_powers(vaes.powers(), hw);
-        let vg = LazyVgKey::new(token);
+        let (kernel_min_len, vg) = if token.is_zen5() {
+            (
+                Self::zen5_kernel_min_len(key_len),
+                Some(LazyVgKey::with(token.vg_anywhere())),
+            )
+        } else {
+            (Self::KERNEL_MIN_LEN, None)
+        };
         Self {
             clmul,
             vaes,
             vg,
+            kernel_min_len,
             token,
         }
     }
@@ -787,7 +809,7 @@ mod tests {
         let fb = b.into_bytes();
 
         let mut tables = vec![
-            GhashTable::new(key),
+            GhashTable::new(key, 16),
             GhashTable::Nohw(NohwTable::new(&key.to_be_bytes())),
         ];
         if let Some(token) = HaveSsse3::check() {

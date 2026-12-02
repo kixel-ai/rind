@@ -33,8 +33,14 @@ impl AesGcm {
     /// into an AES-128-GCM, AES-192-GCM, or AES-256-GCM key.
     pub(crate) fn new(key: &[u8]) -> Self {
         let _entry = Entry::new_secret();
+        #[cfg(rind_backend = "x86_64")]
+        let key_len = key.len();
         let key = expand_key(key);
-        let gh = GhashTable::new(u128::from_be_bytes(key.encrypt_block(&[0; 16])));
+        let gh = GhashTable::new(
+            u128::from_be_bytes(key.encrypt_block(&[0; 16])),
+            #[cfg(rind_backend = "x86_64")]
+            key_len,
+        );
 
         Self { key, gh }
     }
