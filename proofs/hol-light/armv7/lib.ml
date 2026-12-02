@@ -4,8 +4,8 @@
 
 (* ========================================================================= *)
 (* What rind's proofs of AArch32 NEON routines share: 128-bit values and     *)
-(* blocks in memory, keeping the terms stepping leaves small, and constants  *)
-(* the code holds.                                                           *)
+(* blocks in memory, keeping the terms stepping leaves small, flags, and     *)
+(* constants the code holds.                                                 *)
 (* ========================================================================= *)
 
 needs "aarch32/proofs/base.ml";;
@@ -28,6 +28,14 @@ let READ_BYTES128_HALVES = prove
 let WORD_ADD_ADD_WORD = prove
  (`!k a b. word_add (word_add k (word a)) (word b):int32 = word_add k (word (a + b))`,
   REWRITE_TAC[GSYM WORD_ADD_ASSOC; WORD_ADD]);;
+
+let WORD_SUB_SUB_WORD = prove
+ (`!(k:int32) a b. word_sub (word_sub k (word a)) (word b) = word_sub k (word (a + b))`,
+  REWRITE_TAC[WORD_ADD] THEN CONV_TAC WORD_RULE);;
+
+let WORD_SUB_WORD_LE = prove
+ (`!a b. b <= a ==> word_sub (word a) (word b):int32 = word (a - b)`,
+  SIMP_TAC[WORD_SUB]);;
 
 (* VREV64.8 of a block and a swap of its halves reverse its bytes. *)
 let REV64_BYTEREVERSE = prove
@@ -118,6 +126,46 @@ let READ_BLOCKS = prove
   REWRITE_TAC[MULT_CLAUSES; ADD_CLAUSES; WORD_ADD_0] THEN
   REWRITE_TAC[GSYM WORD_ADD_ASSOC; GSYM WORD_ADD;
               ARITH_RULE `(j + 1) + i = SUC(j + i)`]);;
+
+(* The same from block 0, as a theorem states a buffer's blocks. *)
+let READ_BLOCKS_0 = prove
+ (`!m (f:num->int128) (a:int32) s.
+        (!i. i < m ==> read (memory :> bytes128(word_add a (word(16 * i)))) s =
+                       f i) <=>
+        read (memory :> bytes(a,16 * m)) s = blocks_num f 0 m`,
+  REWRITE_TAC[READ_BLOCKS; ADD_CLAUSES]);;
+
+(* A run of m + k blocks is a run of m and the run of k after it. *)
+let BLOCKS_APPEND = prove
+ (`!(a:int32) m k (f:num->int128) j s.
+     read (memory :> bytes(a,16 * (m + k))) s = blocks_num f j (m + k) <=>
+     read (memory :> bytes(a,16 * m)) s = blocks_num f j m /\
+     read (memory :> bytes(word_add a (word(16 * m)),16 * k)) s =
+     blocks_num f (j + m) k`,
+  REWRITE_TAC[READ_BLOCKS] THEN REPEAT GEN_TAC THEN
+  REWRITE_TAC[GSYM WORD_ADD_ASSOC; GSYM WORD_ADD; GSYM ADD_ASSOC;
+              GSYM LEFT_ADD_DISTRIB] THEN
+  EQ_TAC THENL
+   [REPEAT STRIP_TAC THEN FIRST_X_ASSUM MATCH_MP_TAC THEN ASM_ARITH_TAC;
+    REPEAT STRIP_TAC THEN ASM_CASES_TAC `i < m:num` THEN ASM_SIMP_TAC[] THEN
+    FIRST_X_ASSUM(MP_TAC o SPEC `i - m:num`) THEN
+    ANTS_TAC THENL [ASM_ARITH_TAC; ALL_TAC] THEN
+    SUBGOAL_THEN `m + i - m = i:num` SUBST1_TAC THENL
+     [ASM_ARITH_TAC; REWRITE_TAC[]]]);;
+
+let BLOCKS_JOIN = prove
+ (`!(a:int32) m k n (f:num->int128) s.
+     read (memory :> bytes(a,16 * m)) s = blocks_num f 0 m /\
+     read (memory :> bytes(word_add a (word(16 * m)),16 * k)) s =
+     blocks_num f m k /\
+     n = m + k
+     ==> read (memory :> bytes(a,16 * n)) s = blocks_num f 0 n`,
+  REPEAT STRIP_TAC THEN ASM_REWRITE_TAC[BLOCKS_APPEND; ADD_CLAUSES]);;
+
+(* A run of a numeral count of blocks, block by block. *)
+let BLOCKS_EXPAND_CONV =
+  GEN_REWRITE_CONV I [READ_BLOCKS] THENC EXPAND_CASES_CONV THENC
+  NUM_REDUCE_CONV THENC REWRITE_CONV[WORD_ADD_0; ADD_CLAUSES];;
 
 (* A list mapped is the sequence of its elements mapped. *)
 let MAP_LIST_OF_SEQ_EL = prove
@@ -231,6 +279,50 @@ let AARCH32_NOWRAP_CMP_TAC : tactic = fun (asl,w as gl) ->
       | _ -> failwith "") asl) in
   RULE_ASSUM_TAC(fun th ->
     if is_iff(concl th) then SIMP_RULE(rules @ [ARITH]) th else th) gl;;
+
+(* ------------------------------------------------------------------------- *)
+(* Flags of a compare with an immediate.                                     *)
+(* ------------------------------------------------------------------------- *)
+
+(* The carry and zero flags a CMP or SUBS of x and the immediate k leaves:
+   whether x is at least k, and whether it is k. *)
+let AARCH32_CMP_IMM_CF = prove
+ (`!(x:int32) k. k < 2 EXP 32
+     ==> ((&(val x) - &k:int = &(val(word_sub x (word k)))) <=> k <= val x)`,
+  REPEAT STRIP_TAC THEN REWRITE_TAC[INT_VAL_WORD_SUB_CASES; DIMINDEX_32] THEN
+  SUBGOAL_THEN `val(word k:int32) = k` SUBST1_TAC THENL
+   [ASM_REWRITE_TAC[VAL_WORD_EQ_EQ; DIMINDEX_32]; ALL_TAC] THEN
+  REWRITE_TAC[INT_OF_NUM_LE] THEN COND_CASES_TAC THEN ASM_REWRITE_TAC[] THEN
+  MP_TAC(ISPEC `x:int32` VAL_BOUND) THEN REWRITE_TAC[DIMINDEX_32] THEN
+  CONV_TAC(DEPTH_CONV(NUM_RED_CONV ORELSEC INT_RED_CONV)) THEN
+  REWRITE_TAC[GSYM INT_OF_NUM_LT] THEN INT_ARITH_TAC);;
+
+let AARCH32_CMP_IMM_ZF = prove
+ (`!(x:int32) k. k < 2 EXP 32
+     ==> (val(word_sub x (word k)) = 0 <=> val x = k)`,
+  REPEAT STRIP_TAC THEN REWRITE_TAC[VAL_EQ_0; WORD_SUB_EQ_0] THEN
+  SUBGOAL_THEN `val(word k:int32) = k` (SUBST1_TAC o SYM) THENL
+   [ASM_REWRITE_TAC[VAL_WORD_EQ_EQ; DIMINDEX_32]; ALL_TAC] THEN
+  REWRITE_TAC[VAL_EQ; WORD_VAL]);;
+
+let AARCH32_CMP_IMM_CONV tm =
+  let rule lem =
+    let th = PART_MATCH (lhand o rand) lem tm in
+    MP th (EQT_ELIM(NUM_REDUCE_CONV(lhand(concl th)))) in
+  try rule AARCH32_CMP_IMM_CF with Failure _ -> rule AARCH32_CMP_IMM_ZF;;
+
+(* Restates the carry and zero flags of a compare with an immediate as
+   comparisons of numbers, then rewrites them with ths, such as an
+   operand's value and what the assumptions decide, so a conditional
+   instruction on them steps. *)
+let AARCH32_CMP_FLAGS_TAC ths =
+  RULE_ASSUM_TAC(fun th ->
+    match concl th with
+      Comb(Comb(Const("=",_),Comb(Comb(Const("read",_),f),_)),_)
+        when f = `CF` || f = `ZF` ->
+          (try REWRITE_RULE ths (CONV_RULE (RAND_CONV AARCH32_CMP_IMM_CONV) th)
+           with Failure _ -> th)
+    | _ -> th);;
 
 (* ------------------------------------------------------------------------- *)
 (* Constants the code holds.                                                 *)
