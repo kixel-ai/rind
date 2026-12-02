@@ -12,7 +12,7 @@
 - The prologue saves d8–d15 with `vstmdb sp!`, and `.Lchacha_break_neon` restores them before the handoff. Count them in the frame and name Q4–Q7 among the saved registers, as [the epic's README](/quest/m5/verified-armv7/README.md) says.
 - Add any NEON instruction the model lacks with cosimulation cases, per [the AArch32 model notes](/thirdparty/s2n-bignum/RIND.md#rinds-aarch32-model).
 - Update `low::arm::chacha_armv4`'s doc and `proofs/README.md` to say both routines are proven.
-- If [the Lean composition](/quest/m5/verified-armv7/chacha20-poly1305/aead.md) has landed with the NEON routine's contract as a hypothesis, discharge it by restating this theorem as a Lean axiom, recorded in `Rind/Armv7/Axioms.lean`. Once the NEON Poly1305 contract is discharged too, add the NEON tier's `benchmarks/verified.toml` entries.
+- If [the Lean composition](/quest/m5/verified-armv7/chacha20-poly1305/aead.md) has landed with the NEON routine's contract as a hypothesis, discharge it by restating this theorem as a Lean axiom, recorded in `Rind/Armv7/Axioms.lean`. Once the NEON Poly1305 contract is discharged too, add armv7's `benchmarks/verified.toml` entries, as the composition's plan says.
 
 ## Related
 
