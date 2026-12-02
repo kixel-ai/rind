@@ -5,6 +5,13 @@ import VerifiedGarbage.Proof.Framework.X86_64.ScrubChecks
 import VerifiedGarbage.Spec.MlKem.Contract
 import VerifiedGarbage.Spec.MlKem.EncapsH
 import VerifiedGarbage.TCB.X86_64.Target
+import VerifiedGarbage.Impl.Xdh.X86_64
+import VerifiedGarbage.Impl.X25519.X86_64.Ifma
+import VerifiedGarbage.Impl.Ed25519.X86_64.VerifyMessage
+import VerifiedGarbage.Impl.Ed25519.X86_64.VerifyIfma
+import VerifiedGarbage.Impl.Ed25519.X86_64.BaseOdd
+import VerifiedGarbage.Spec.X25519.Contract
+import VerifiedGarbage.Spec.Ed25519.Contract
 
 /-!
 # The code of VG's x86_64 routines that rind states leakage axioms about
@@ -88,5 +95,28 @@ def encapsAvx := encapsWith Callee4.scalar "" "vg_zeroize_avx_core" Impl.Zeroize
 def encapsHAvx := encapsHWith Callee4.scalar "" "vg_zeroize_avx_core" Impl.Zeroize.X86_64.zeroizeAvx .avx
 def encapsBase := encapsWith Callee4.scalar "" "vg_zeroize_core" Impl.Zeroize.X86_64.zeroize .sse
 def encapsHBase := encapsHWith Callee4.scalar "" "vg_zeroize_core" Impl.Zeroize.X86_64.zeroize .sse
+
+/-! ## X25519 and Ed25519 verification with AVX512_IFMA
+
+The code `admin/avx-ifma/convert.py` re-encodes for AVX-IFMA, which
+`RindIsa/X86_64/AvxIfma.lean` re-encodes alike. Each is the registration's
+`RScrub.withScrubAllM` of VG's code: `Artifacts/X25519/X86_64.lean`'s
+exchange with 24 bytes of stack, at the level `evex`, as the code writes
+`ymm16` to `ymm18`, and `Artifacts/Ed25519/X86_64.lean`'s `verifyWith` of the AVX2
+SHA-512 (`Callee.avx2`, `_avx2`), the ADX field multiplications, and
+`Ifma.windows`, with 184, at the level `avx`, the one `admin/vg-bytes
+--progs` finds VG's text at. -/
+
+/-- `vg_x25519_exchange_ifma`, whose contract is `Spec.X25519.exchangeContract X86_64.abi 24`. -/
+def exchangeIfma : Prog VG.X86_64.isa :=
+  scrubbed (Spec.X25519.exchangeSig.retBits VG.X86_64.abi.ptrBits) 24
+    (Impl.Xdh.X86_64.exchange "vg_x25519_ifma" Impl.X25519.X86_64.x25519Ifma 32)
+
+/-- `vg_ed25519_verify_avx2_ifma`, whose contract is `Spec.Ed25519.verifyContract
+(X86_64.abi.withConsts Impl.Ed25519.X86_64.baseOddConsts) 184`. -/
+def verifyAvx2Ifma : Prog VG.X86_64.isa :=
+  scrubbed (Spec.Ed25519.verifySig.retBits VG.X86_64.abi.ptrBits) 184
+    (Impl.Ed25519.X86_64.VerifyMessage.code Impl.X25519.X86_64.adx Impl.Ed25519.X86_64.Ifma.windows
+      "_ifma" Impl.Sha512.X86_64.Stream.Callee.avx2 "_avx2") .avx
 
 end Cosim.ProgsX86_64

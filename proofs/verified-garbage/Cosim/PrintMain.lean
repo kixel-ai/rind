@@ -71,7 +71,9 @@ def x86_64Routines : List (String × Prog X86_64.isa) :=
    ("vg_mlkem768_encaps_avx", Cosim.ProgsX86_64.encapsAvx),
    ("vg_mlkem768_encaps_h_avx", Cosim.ProgsX86_64.encapsHAvx),
    ("vg_mlkem768_encaps", Cosim.ProgsX86_64.encapsBase),
-   ("vg_mlkem768_encaps_h", Cosim.ProgsX86_64.encapsHBase)]
+   ("vg_mlkem768_encaps_h", Cosim.ProgsX86_64.encapsHBase),
+   ("vg_x25519_exchange_ifma", Cosim.ProgsX86_64.exchangeIfma),
+   ("vg_ed25519_verify_avx2_ifma", Cosim.ProgsX86_64.verifyAvx2Ifma)]
 
 def main (args : List String) : IO UInt32 := do
   let ok ← if args == ["aarch64"] then printRoutines aarch64Routines

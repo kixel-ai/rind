@@ -87,6 +87,17 @@ ROOTS = [
     "VerifiedGarbage.Spec.MlKem.Contract",
     "VerifiedGarbage.Spec.MlKem.EncapsH",
     "VerifiedGarbage.Proof.Framework.X86_64.ScrubChecks",
+    # x86_64 X25519 and Ed25519 verification with AVX512_IFMA: the code
+    # (`Prog`) of `vg_x25519_exchange_ifma` and `vg_ed25519_verify_avx2_ifma`
+    # as VG registers them, from VG's `Impl/`, which `admin/avx-ifma/convert.py`
+    # re-encodes for AVX-IFMA and proofs/Rind/X86_64/AvxIfma*.lean prove
+    # that re-encoding computes as VG's does.
+    "VerifiedGarbage.Impl.Xdh.X86_64",
+    "VerifiedGarbage.Impl.X25519.X86_64.Ifma",
+    "VerifiedGarbage.Impl.Ed25519.X86_64.VerifyMessage",
+    "VerifiedGarbage.Impl.Ed25519.X86_64.VerifyIfma",
+    "VerifiedGarbage.Impl.Ed25519.X86_64.BaseOdd",
+    "VerifiedGarbage.Spec.Ed25519.Contract",
 ]
 
 IMPORT = re.compile(r"^(?:public )?(?:meta )?import (VerifiedGarbage\.[A-Za-z0-9_.]+)\b", re.M)
