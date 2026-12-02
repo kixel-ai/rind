@@ -73,7 +73,7 @@ Every Lean file that declares an `axiom`, by the source it restates; no file hol
 | Beneficial AI Foundation's Lean theorems of curve25519-dalek, in its X25519 and Edwards specs that `admin/import-dalek` vendors | `Armv7/Dalek` | published proofs; `admin/prove dalek` checks that every definition the restated functions reach in armv7's configuration is the text BAIF's proofs are about, but for one pinned pair that differs only in local names |
 | Vale's procedures for HACL\*'s AES-GCM | `X86_64/ValeAesGcm` | published proofs; `admin/prove bytes` checks the object code |
 | aws-lc-verification's NSym proof of SHA-384/512 (aarch64) and rind's HOL Light proof of the AVX2 routine (x86_64) | `Aarch64/AwsLc`, `X86_64/AwsLc` | a published proof and rind's own; `admin/prove bytes` and `admin/prove hol-light` check the object code |
-| rind's own HOL Light proofs of its assembly, and rind's Lean proofs of the SHA-256 crypto-extension routine (aarch64) and `bn_mul4x_mont`, `bn_mulx4x_mont`, `bn_sqrx8x_mont`, and `bn_sqr8x_mont` (x86_64) | `Aarch64/Sha256Hw`, `Armv7/GhashNeon`, `Armv7/Sha256Entry`, `Armv7/Sha512Entry`, `X86_64/AesModesLow`, `X86_64/ChaCha20Cipher`, `X86_64/CtEqual`, `X86_64/RsaMont`, `X86_64/Sha256Shaext`, `X86_64/ShaBlocks` | rind's proofs, in `proofs/hol-light/`, `Rind/Aarch64/Sha256HwAsm.lean`, `Rind/X86_64/Mul4xProof.lean`, `Rind/X86_64/Mulx4xProof.lean`, `Rind/X86_64/Sqrx8xInternal.lean`, and `Rind/X86_64/Sqr8xInternal.lean`, checked against the bytes rind's build emits |
+| rind's own HOL Light proofs of its assembly, and rind's Lean proofs of the SHA-256 crypto-extension routine (aarch64) and `bn_mul4x_mont`, `bn_mulx4x_mont`, `bn_sqrx8x_mont`, and `bn_sqr8x_mont` (x86_64) | `Aarch64/Sha256Hw`, `Armv7/AesHw`, `Armv7/GhashNeon`, `Armv7/GhashV8`, `Armv7/Sha256Entry`, `Armv7/Sha512Entry`, `X86_64/AesModesLow`, `X86_64/ChaCha20Cipher`, `X86_64/CtEqual`, `X86_64/RsaMont`, `X86_64/Sha256Shaext`, `X86_64/ShaBlocks` | rind's proofs, in `proofs/hol-light/`, `Rind/Aarch64/Sha256HwAsm.lean`, `Rind/X86_64/Mul4xProof.lean`, `Rind/X86_64/Mulx4xProof.lean`, `Rind/X86_64/Sqrx8xInternal.lean`, and `Rind/X86_64/Sqr8xInternal.lean`, checked against the bytes rind's build emits |
 
 Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 
@@ -335,6 +335,24 @@ those inputs, in any worktree, restores in under a second.
   theorem covers the routine from entry to return for a caller in A32 or
   T32, so every armv7 target. vpaes's key setup, the one that writes this
   schedule, remains to prove, and no Lean theorem restates it yet.
+- `armv7/aes_hw_set_key.ml`, `armv7/aes_hw_encrypt.ml`,
+  `armv7/aes_hw_ctr32_encrypt_blocks.ml`, `armv7/gcm_init_v8.ml`, and
+  `armv7/gcm_ghash_v8.ml`: rind's proofs that aws-lc's `aesv8-armx` and
+  `ghashv8-armx` routines in `low::arm::aesv8_armx` and
+  `low::arm::ghashv8_armx`, which armv7 runs where the CPU has the crypto
+  extension, write FIPS 197's round keys
+  (`AES_HW_SET_ENCRYPT_KEY_SUBROUTINE_CORRECT`), encrypt a block under them
+  (`AES_HW_ENCRYPT_SUBROUTINE_CORRECT`), XOR CTR's keystream into blocks in
+  place (`AES_HW_CTR32_ENCRYPT_BLOCKS_SUBROUTINE_CORRECT`), store the first
+  two powers of the twisted GHASH key (`GCM_INIT_V8_SUBROUTINE_CORRECT`),
+  and fold blocks into GHASH's state as `nist_ghash` does
+  (`GCM_GHASH_V8_SUBROUTINE_CORRECT`), over `armv7/aesv8_spec.ml` and
+  `armv7/aes_ctr32_spec.ml`. `Rind/Armv7/AesHw.lean` and
+  `Rind/Armv7/GhashV8.lean` restate them about the Rust wrappers, and
+  `AesHw.lean` proves the cipher and key schedule they state Vale's.
+  `armv7/aes_hw_decrypt.ml` and `armv7/aes_hw_cbc_encrypt.ml` prove the
+  decryption key, block decryption, and CBC, which no Lean theorem restates
+  yet.
 - `x86_64/ecp_nistz256_point_add_affine.ml` and
   `x86_64/ecp_nistz256_point_add_affinex.ml`:
   `ECP_NISTZ256_POINT_ADD_AFFINE_SUBROUTINE_CORRECT` and
@@ -1137,13 +1155,18 @@ GCTR's keystream from the counter block it is handed (`ctr32_spec`,
 `aes_key_ctr32_spec`), and `Rind/Armv7/GhashNohw.lean` that `ghash_nohw.rs`'s
 32-bit Karatsuba multiply and reduction fold blocks into GHASH, against
 `Rind/Gf128.lean`, and `Rind/Armv7/GhashNeon.lean` that NEON's `NeonTable`
-does, over the HOL Light proofs of its routines. `Rind/Armv7/AesGcm.lean` proves `Parts::tagged`, which
+does, over the HOL Light proofs of its routines, as `Rind/Armv7/AesHw.lean`
+and `Rind/Armv7/GhashV8.lean` restate those of the crypto extension's AES and
+GHASH. `Rind/Armv7/AesGcm.lean` proves `Parts::tagged`, which
 encrypt and decrypt share, for any `Parts` whose table hashes, whose
 `encrypt_block` is AES, and whose `ctr` is GCTR (`PartsFor`, `tagged_spec`),
-so the NEON and crypto-extension compositions need only those three, and
-`portable_partsFor` that `Portable` is one. Under `RunsAesGcm`, that the
-entry guard passes and the CPU checks find neither the crypto extension nor
-NEON, `aes_gcm_new_spec` keys `Portable` with the key's words. On any
+`portable_partsFor` that `Portable` is one, and `arm_partsFor` that any
+`Arm` is whose block key encrypts and counts as AES and whose table hashes,
+so the NEON composition needs only those, and `hw_partsFor` that the crypto
+extension's is. Under `RunsAesGcm`, that the entry guard passes and the CPU
+checks find the crypto extension, or neither it nor NEON,
+`aes_gcm_new_spec` keys the crypto extension's `Arm` or `Portable` with the
+key's words. On any
 `GcmReady` key, one whose tier's `Parts` are `PartsFor`,
 `aes_gcm_encrypt_spec`, `aes_gcm_decrypt_spec`, `aes_gcm_encrypt_any_spec`,
 and `aes_gcm_decrypt_any_spec` state `AesGcm`'s API against Vale's
@@ -1156,12 +1179,11 @@ model without `RandomizedNonceKey`, whose XChaCha20-Poly1305 armv7's
 translation leaves out. The tag check rests on
 `Rind/Armv7/CtEqual.lean`, which `admin/prove` writes from x86_64's, and its
 restatement of the HOL Light proofs of armv7's compares; `#bv_axioms` in
-`Rind/Armv7/Axioms.lean` admits only those and `bv_decide`'s. The ✓ waits for
-the other armv7 tiers, whose `AesGcm::new` and `Parts` remain to prove, since
-both armv7 benchmark rows have NEON and an armv7 entry in
-`benchmarks/verified.toml` names no CPU features:
-[armv7's NEON AES and GHASH](/quest/m5/verified-armv7/neon-aes.md) and
-[armv7's crypto-extension AES and GHASH](/quest/m5/verified-armv7/aes-crypto-extension.md).
+`Rind/Armv7/Axioms.lean` admits only those, the crypto extension's, and
+`bv_decide`'s. The ✓ waits for the NEON tier, whose `AesGcm::new` and `Parts`
+remain to prove, since both armv7 benchmark rows have NEON and an armv7 entry
+in `benchmarks/verified.toml` names no CPU features:
+[armv7's NEON AES and GHASH](/quest/m5/verified-armv7/neon-aes.md).
 
 Theorems that run an entry guard assume `Runs`: rind's CPU-feature checks
 pass, which no input affects. `Rind/<Arch>/P256Table.lean` proves that each
