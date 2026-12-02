@@ -337,7 +337,7 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 - **Reproduce:** In the `prove` shell of a checkout with `proofs/lean-toolchain` at 4.35.0, put nixpkgs `9996594bd38077de6a018ec17453ba3d99182787`'s `lean4` ahead of `elan` on `PATH` and run `lake exe cache get` from `proofs/` without a local Mathlib build. On x86_64 Linux and aarch64 macOS, 0.1.19 rejects Mathlib v4.35.0's `70ad837910f65418.ltar` (`Mathlib.Algebra.Polynomial.Monomial`) and 0.1.20 unpacks it.
 - **Workaround:** `flake.nix`'s `prove` and `vg` shells take `elan`, which fetches the toolchain `proofs/lean-toolchain` names.
 - **Reported:** no.
-- **Goes when:** nixpkgs' Lean matches `proofs/lean-toolchain` and Lake reuses the unpacked Mathlib cache.
+- **Goes when:** on Linux and macOS, with nixpkgs' Lean matching `proofs/lean-toolchain`, `lake exe cache get` downloads and unpacks Mathlib's cache in a fresh checkout with an empty `MATHLIB_CACHE_DIR`. Then `lake build Mathlib` reuses those outputs.
 
 ## CI tools
 
