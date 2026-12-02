@@ -348,6 +348,77 @@ theorem decaps_parsed_fips (h : RunsSha3) {X : Type}
   simp only [↓reduceIte]
   rw [hk', hb]
 
+/-! ## The accessors -/
+
+/-- `DecapKey::encode`, which `as_bytes` runs, is FIPS 203's encoding of the
+key's fields, `dkPKE ‖ ek ‖ H(ek) ‖ z`. -/
+theorem encode_spec {X : Type} (P : mid.mlkem.Params X Vec Mat EkBytes CtBytes DkBytes Cache Enc)
+    (hP : Is768 P) (key : mid.mlkem.DecapKey X Vec Mat EkBytes CtBytes DkBytes Cache Enc) :
+    mid.mlkem.DecapKey.encode P key ⦃ dk =>
+      toVec 2400 dk.val dk.property = dkBytes key.dk_pke key.ek_pke.bytes key.ek_pke.h_ek key.z ⦄ := by
+  unfold mid.mlkem.DecapKey.encode
+  simp only [hP.dk.filled, hP.dk.as_mut, hP.K, hP.enc.as_ref, hP.ek.as_ref, bind_ok]
+  step as ⟨s, back, hsv, hsl, hback⟩
+  step as ⟨i1, hi1⟩
+  step as ⟨dkp, rest, sb, h1, h2, h3, h4, h5⟩
+  step as ⟨i2, hi2⟩
+  step as ⟨i3, hi3⟩
+  step as ⟨ek, rest1, sb1, h6, h7, h8, h9, h10⟩
+  have hrl : rest1.length = 64 := by rw [h7, h2, hsl, hi3, hi2, hi1]
+  step as ⟨hh, z, sb2, h11, h12, h13, h14, h15⟩
+  simp only [lift, bind_ok]
+  step as ⟨s1, hs1⟩
+  have hs1l : s1.length = 3 := array_length s1 key.dk_pke hs1
+  step with as_flattened_spec s1 (by rw [hs1l]; scalar_tac) as ⟨s2, hs2⟩
+  have hs2l : s2.length = 1152 := by
+    show s2.val.length = _
+    rw [hs2, hs1, flat_length, key.dk_pke.property]; rfl
+  step as ⟨dkp1, hdkp1⟩
+  have hi1v : i1.val = 1152 := by rw [hi1]
+  have hi3v : i3.val = 1184 := by rw [hi3, hi2]
+  have hzl : z.length = 32 := by rw [h12, hrl]
+  have hekl : ek.length = 1184 := by rw [h6, hi3v]
+  step as ⟨s3, hs3⟩
+  have hs3l : s3.length = 1184 := by
+    show s3.val.length = _; rw [hs3]; exact key.ek_pke.bytes.property
+  step as ⟨ek1, hek1⟩
+  have hhl : key.ek_pke.h_ek.to_slice.length = 32 := by simp [Slice.length, key.ek_pke.h_ek.property]
+  step as ⟨hh1, hhh1⟩
+  have hzl' : key.z.to_slice.length = 32 := by simp [Slice.length, key.z.property]
+  step as ⟨z1, hz1⟩
+  have hek1v : ek1.val = key.ek_pke.bytes.val := by rw [hek1, hs3]
+  have hhh1v : hh1.val = key.ek_pke.h_ek.val := by rw [hhh1, Std.Array.val_to_slice]
+  have hz1v : z1.val = key.z.val := by rw [hz1, Std.Array.val_to_slice]
+  obtain ⟨hv2, hl2⟩ := h15 hh1 z1 (by rw [hhh1, hhl]) (by rw [hz1, hzl', hrl])
+  obtain ⟨hv1, hl1⟩ := h10 ek1 (sb2 (hh1, z1)) (by rw [hek1, hs3l, hi3v]) (by rw [hl2, ← h7])
+  obtain ⟨hv0, hl0⟩ := h5 dkp1 (sb1 (ek1, sb2 (hh1, z1))) (by rw [hdkp1, hs2l, hi1v])
+    (by rw [hl1, ← h2])
+  unfold dkBytes
+  refine toVec_congr _ _ _ _ _ ?_
+  rw [hback _ (by rw [hl0, hsl]), hv0, hv1, hv2, hdkp1, hs2, hs1, hek1v, hhh1v, hz1v]
+  simp only [List.append_assoc]
+
+/-- `DecapKey::encapsulation_key`, where pyca/verified-garbage's encapsulation
+does not run, returns the key's encapsulation key, so it keeps what that key
+holds, such as `EkHolds`. -/
+theorem encapsulation_key_spec (h : Runs) (hvg : NoVgEncaps) {X : Type}
+    (P : mid.mlkem.Params X Vec Mat EkBytes CtBytes DkBytes Cache Enc) (hP : Is768 P)
+    (key : mid.mlkem.DecapKey X Vec Mat EkBytes CtBytes DkBytes Cache Enc) :
+    mid.mlkem.DecapKey.encapsulation_key P key ⦃ ek => ek = key.ek_pke ⦄ := by
+  unfold mid.mlkem.DecapKey.encapsulation_key
+  step with new_public_spec h
+  simp only [vg_encaps_none hvg P hP, mid.mlkem.EncapKey.Insts.CoreCloneClone.clone, hP.ek.clone, bind_ok]
+  cases hd : key.ek_pke.decoded with
+  | none =>
+    simp only [core.option.Option.Insts.CoreCloneClone.clone, bind_ok]
+    apply (WP.spec_ok _).2
+    rw [← hd]
+  | some D =>
+    simp only [core.option.Option.Insts.CoreCloneClone.clone, alloc.boxed.CloneBox.clone, decoded_clone P hP,
+      bind_ok]
+    apply (WP.spec_ok _).2
+    rw [← hd]
+
 end MlKemDecapKey
 
 end rind.aarch64
