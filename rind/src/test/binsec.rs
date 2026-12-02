@@ -232,8 +232,9 @@ fn ct_binsec_pbkdf2() {
 }
 
 // Not on aarch64, where BINSEC cannot finish it in a nightly's time. Its
-// portable kernels pass here on the portable backend, and ctgrind's arm64
-// rows run `high::argon2::secret_password`.
+// NEON fill is checked instead by ctgrind's arm64 rows, which run
+// `high::argon2::secret_password`, and by `ct_qemu_argon2`, which also
+// covers the SHA3 fill.
 #[cfg(not(rind_backend = "aarch64"))]
 #[test]
 #[ignore = "admin/ct-binsec runs it under BINSEC"]
@@ -411,8 +412,8 @@ fn ct_binsec_mont16() {
 }
 
 // The Montgomery products RSA-4096's private operation runs at its CRT
-// width, 32 words: s2n-bignum's Karatsuba routines and aws-lc's
-// `bn_mul4x_mont` and `bn_sqr8x_mont` on x86_64. BINSEC cannot finish the
+// width, 32 words: s2n-bignum's Karatsuba routines and `bn_mul4x_mont` and
+// `bn_sqr8x_mont` on x86_64. BINSEC cannot finish the
 // exponentiation that runs thousands of them, whose other code
 // `ct_binsec_rsa2048_sign` checks at 16 words. On a wide aarch64 host that
 // sign takes `bn_mul_mont`, so the 16-word Karatsuba path is
