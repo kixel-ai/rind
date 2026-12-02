@@ -6,9 +6,18 @@
 
 ## Plan
 
-[kixel-ai/rind#1234](https://github.com/kixel-ai/rind/pull/1234) made `collect` time `desktop`'s last two P-cores and last two E-cores, a pass each. Its collection of commit `30e717951` (2026-11-29, both passes quiet, 605 rows each) is not imported, since `render` refuses a gap without a decision.
+The draft imports the 2026-12-02 collection at `af913bd03`, with 676 rows each on CPUs 6–7 and 22–23. The ten E-core gaps from the first collection all recur. P-521 DER verification also takes 1.22× OpenSSL's time. CPUs 20–23 share L2, so the run's 0.03 other busy CPUs on the reserved E-cores measures only occupancy on CPUs 22–23. [First collection](https://github.com/kixel-ai/rind/pull/1234)
 
-- Run `admin/bench-report collect --host desktop`, then `admin/bench-report render --from DIR`, which names each gap without a decision. That collection's E-core gaps with none were: AES-256-GCM seal and open at 1350 B (1.13 and 1.14× aws-lc-rs), ChaCha20-Poly1305 at 32 B (1.22× verified-garbage), P-521 ECDH, ECDSA sign, and verify (1.28 to 1.32×, OpenSSL and verified-garbage), RSA-2048 PKCS#1 and PSS signing (1.40 and 1.44× OpenSSL), and the rustls bulk AES-128-GCM and AES-256-GCM rows (1.22 and 1.23× aws-lc-rs). Triage each into a speed quest or a recorded reason, as [kixel-ai/rind#1217](https://github.com/kixel-ai/rind/pull/1217) did for the weekly run's gaps.
-- An entry that names `desktop` now covers both core types, so each existing `desktop` entry also covers the E-core gaps it never examined: the AES-GCM 16 KB entry covers 1.22 to 1.36× on the E-cores, where rind and ring trail aws-lc-rs, the P-384 signing entry 1.16×, and the SHA-512 entry 1.93 to 1.98× at 1350 B and 16 KB. Check that each reason still holds there, or narrow it to `desktop P-cores`.
-- The same collection reproduced [kixel-ai/rind#1166](https://github.com/kixel-ai/rind/pull/1166)'s hand-pinned measurement: verified-garbage's ChaCha20-Poly1305 at 16 KB took 0.89 of aws-lc-rs's time on the P-cores and 1.07 on the E-cores.
-- The two reserved E-cores, 22 and 23, share an L2 cache with CPUs 20 and 21, which other work may keep busy. The collection's reserved E-cores read 0.02 other busy CPUs, but whether the neighbours' L2 traffic moves a time is unmeasured: compare a second collection's E-core rows with the first's before trusting a gap near 1.10×.
+The report applies the earlier ChaCha20-Poly1305 decision to the 32 B E-core gap and keeps the P-384 signing and SHA-512 reasons on both core types. SHA-384/512 HMAC and HKDF extend the same instruction-timing decision. The existing verified-garbage AES-GCM comparison applies to the P-cores. The E-cores' fastest AES-GCM baseline is aws-lc-rs. [ChaCha20-Poly1305 comparison](https://github.com/kixel-ai/rind/pull/1166)
+
+## Waiting
+
+- Maintainer: Should the repeated E-core AES-GCM lead for aws-lc-rs get a speed follow-up? AES-256-GCM takes 1.14–1.15× at 1350 B, AES-128/256 takes 1.23–1.36× at 16 KB, and the rustls bulk rows take 1.22–1.25×.
+  - Compare the kernels on both core types (Recommended) - time aws-lc-rs's path under rind's glue at both sizes and use the rustls bulk rows to check end-to-end impact.
+  - Keep the recorded reason - retain the BoringSSL kernel with the measured gaps documented.
+- Maintainer: Should the repeated P-521 gaps on the E-cores get a speed follow-up? ECDH, signing, and both verify formats take 1.22–1.35× the fastest rival there, with ratios of 0.77–1.01× on the P-cores.
+  - Profile P-521 on both core types (Recommended) - separate fixed-base multiplication, variable-base multiplication, and API costs before proposing a replacement.
+  - Keep the recorded reason - retain the s2n-bignum point arithmetic and check the next refresh.
+- Maintainer: Should the repeated RSA-2048 signing gaps reopen the AVX-IFMA investigation? Both padding modes take 1.41–1.42× OpenSSL on the E-cores and 0.86–0.89× on the P-cores.
+  - Run the OpenSSL capability A/B (Recommended) - check whether AVX-IFMA explains the lead before porting code.
+  - Keep the recorded reason - revisit only when a later refresh or caller profile adds evidence.
