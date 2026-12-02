@@ -16,7 +16,7 @@ Why it came up (measured on 2026-11-19, on a 24-core laptop that also ran the ag
 - `quest gate` waits for the load average to fall before a heavy command, so the machine's idle time is spent waiting. A strict gate took 17 to 28 minutes of wall time, most of it waiting, and dozens of gates and Lean builds queued behind each other at a load of 40 to 55.
 - Controls on a loaded host are not noise of one kind. Candidates are a busy SMT sibling, shared L3 and memory bandwidth, a lower or uneven clock, and thermal throttling. Each affects rind and its competitors differently, so the ratio can move even when the control looks flat.
 
-The [Zen 4 pilot](/benchmarks/load/README.md) supplies five-round summaries for four operations on one host class. It found a 5.3% shift in the median AES-GCM ratio with the SMT sibling busy. The 75% level, a real shared workload, and independent quiet reruns remain open.
+The [Zen 4 pilot and shared NixOS run](/benchmarks/load/README.md) cover two x86 desktops. The pilot found a 5.3% shift in the median AES-GCM ratio with the SMT sibling busy. Under normal background work on the NixOS host, 10 of 20 control spreads exceeded 1.02. Its quiet rerun stopped at the idle check. The full synthetic matrix, a second host class, matched quiet reruns, the energy measurements and the workload replay remain open.
 
 What to work out, in order:
 

@@ -23,8 +23,8 @@ def interval(ratios):
     # Resample whole round ratios, retaining the pairing of all three timings.
     rng = random.Random(0)
     boot = [median(rng.choices(ratios, k=len(ratios))) for _ in range(2000)]
-    pct = quantiles(boot, n=1000, method="inclusive")
-    return pct[24], pct[974]
+    bins = quantiles(boot, n=40, method="inclusive")
+    return bins[0], bins[-1]
 
 
 def main():
@@ -72,13 +72,13 @@ def main():
             "median_ratio": midpoint, "quiet_ratio": quiet, "absolute_shift": abs(midpoint - quiet),
             "ci95_lo": low, "ci95_hi": high, "ci95_width": high - low, "quiet_rerun_ratio": reference,
             "median_control_spread": median(spreads), "rounds_control_over_1.02": sum(s > 1.02 for s in spreads),
-            "first_2pct_round": None, "control_over_1.02_at_look": None, "quiet_rerun_outside_at_look": None,
+            "first_2pct_round": None, "rounds_control_over_1.02_at_look": None, "quiet_rerun_outside_at_look": None,
         }
         for count in range(args.first_look, len(cell) + 1):
             lo, hi = interval(ratios[:count])
             if (hi - lo) / median(ratios[:count]) < 0.02:
                 row["first_2pct_round"] = count
-                row["control_over_1.02_at_look"] = spreads[count - 1] > 1.02
+                row["rounds_control_over_1.02_at_look"] = sum(s > 1.02 for s in spreads[:count])
                 if mode != "quiet":
                     row["quiet_rerun_outside_at_look"] = not lo <= reference <= hi
                 break

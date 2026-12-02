@@ -136,6 +136,13 @@ def conditions(mode, percent, sibling_busy, siblings):
     return [(percent, sibling_busy)]
 
 
+def require_idle(report, when):
+    try:
+        report["check_idle"](when)
+    except report["Busy"] as err:
+        sys.exit(f"load experiment: {err}")
+
+
 def measure(report, swole, env, pin, named, target, bench_id, work):
     listing, metrics = work / "name", work / "metrics.json"
     listing.write_text(named[bench_id] + "\n")
@@ -170,6 +177,8 @@ def collect():
     report = runpy.run_path(str(ROOT / "admin/bench-report"))
     available, siblings = placement(args, report, parser)
     levels = conditions(args.mode, args.percent, args.sibling_busy, siblings)
+    if args.mode != "shared":
+        require_idle(report, "before building")
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
     subprocess.run(["git", "diff", "--quiet", "HEAD"], check=True)
     env = dict(os.environ)
@@ -205,7 +214,7 @@ def collect():
                 count = (len(available) * percent + 50) // 100
                 cpus = available[:count] + (siblings if busy else [])
                 if args.mode != "shared":
-                    report["check_idle"]("before starting workers")
+                    require_idle(report, "before starting workers")
                 with workers(cpus):
                     for op, (target, other) in ROWS.items():
                         row = {
@@ -226,7 +235,7 @@ def collect():
                         )
                         result["rounds"].append(row)
                 if args.mode != "shared":
-                    report["check_idle"]("after stopping workers")
+                    require_idle(report, "after stopping workers")
         # Publish only the complete run and never replace an existing sample.
         staged = Path(work) / "complete.json"
         staged.write_text(json.dumps(result, indent=2, allow_nan=False) + "\n")
