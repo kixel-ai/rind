@@ -954,3 +954,69 @@ let KECCAK_INT_LITERAL = prove
   REPEAT STRIP_TAC THEN
   ASM_SIMP_TAC(map (fun i -> KECCAK_READ_LITERAL_RULE keccak_f1600_int_mc 32 (4 * i))
     (0--47)));;
+
+(* The first round writes the second stack buffer, the second round writes
+   back to the first. Both keep the last three lanes in registers to seed
+   the next round's column parities. *)
+let keccak_int_state = define
+ `keccak_int_state (p:int32) (A:int64 list) s <=>
+    !j. j < 25 ==>
+    read (memory :> bytes32 (word_add p (word(8 * j)))) s = keccak_even (EL j A) /\
+    read (memory :> bytes32 (word_add p (word(8 * j + 4)))) s = keccak_odd (EL j A)`;;
+
+let keccak_int_tail = define
+ `keccak_int_tail (A:int64 list) s <=>
+    read R4 s = keccak_even (EL 22 A) /\
+    read R5 s = keccak_odd (EL 22 A) /\
+    read R6 s = keccak_even (EL 23 A) /\
+    read R7 s = keccak_odd (EL 23 A) /\
+    read R8 s = keccak_even (EL 24 A) /\
+    read R9 s = keccak_odd (EL 24 A)`;;
+
+let KECCAK_INT_STATE_EXPAND =
+  let t = SPEC_ALL keccak_int_state in
+  CONV_RULE (RAND_CONV EXPAND_CASES_CONV THENC
+             RAND_CONV NUM_REDUCE_CONV THENC REWRITE_CONV[WORD_ADD_0]) t;;
+
+let KECCAK_INT_ROUND_RESULT_TAC =
+  REWRITE_TAC[KECCAK_INT_STATE_EXPAND; keccak_int_tail; keccak_round] THEN
+  CONV_TAC(ONCE_DEPTH_CONV NORMALIZE_RELATIVE_ADDRESS_CONV) THEN
+  CONV_TAC(TOP_DEPTH_CONV let_CONV) THEN
+  CONV_TAC(DEPTH_CONV EL_CONV) THEN
+  REWRITE_TAC(KECCAK_SPLIT_LOGIC :: KECCAK_SPLIT_ROTATE) THEN
+  ASM_REWRITE_TAC[] THEN
+  REPEAT CONJ_TAC THEN KECCAK_BITBLAST_TAC;;
+
+let KECCAK_INT_FIRST_ROUND_CORRECT = prove
+ (`!sp A pc i rc returnaddress.
+        i < 12 /\ aligned 4 sp /\ aarch32_nowrap sp 456 /\
+        aarch32_nowrap (word_add (word pc) (word(16 * i))) 16 /\
+        aligned 4 (word_add (word pc) (word(16 * i)):int32) /\
+        nonoverlapping (word pc,0xdd8) (sp,456)
+        ==> ensures aarch32
+          (\s. aligned_bytes_loaded s (word pc) keccak_f1600_int_mc /\
+               read PC s = word(pc + 0xe0) /\ read SP s = sp /\
+               read R12 s = sp /\ read R10 s = word_add sp (word 40) /\
+               read (memory :> bytes32 (word_add sp (word 440))) s = returnaddress /\
+               read (memory :> bytes32 (word_add sp (word 444))) s = word(16 * i) /\
+               read (memory :> bytes32 (word_add (word pc) (word(16 * i)))) s = keccak_even rc /\
+               read (memory :> bytes32 (word_add (word pc) (word(16 * i + 4)))) s = keccak_odd rc /\
+               keccak_int_state sp A s /\ keccak_int_tail A s)
+          (\s. read PC s = word(pc + 0x70c) /\
+               read R12 s = word_add sp (word 240) /\
+               read R10 s = word_add sp (word 280) /\
+               read (memory :> bytes32 (word_add sp (word 440))) s = returnaddress /\
+               read (memory :> bytes32 (word_add sp (word 444))) s = word(16 * i) /\
+               keccak_int_state (word_add sp (word 240)) (keccak_round rc A) s /\
+               keccak_int_tail (keccak_round rc A) s)
+          (MAYCHANGE [PC; LR; R0; R1; R2; R3; R4; R5; R6; R7; R8; R9; R10; R11; R12] ,,
+           MAYCHANGE [memory :> bytes(sp,456)] ,, MAYCHANGE [events])`,
+  REWRITE_TAC[fst KECCAK_F1600_INT_EXEC; NONOVERLAPPING_CLAUSES] THEN
+  REPEAT STRIP_TAC THEN
+  GEN_REWRITE_TAC (RATOR_CONV o LAND_CONV o TOP_DEPTH_CONV)
+    [KECCAK_INT_STATE_EXPAND; keccak_int_tail] THEN
+  CONV_TAC(ONCE_DEPTH_CONV NORMALIZE_RELATIVE_ADDRESS_CONV) THEN
+  ENSURES_INIT_TAC "s0" THEN
+  AARCH32_STEPS_TAC KECCAK_F1600_INT_EXEC (1--395) THEN
+  ENSURES_FINAL_STATE_TAC THEN
+  KECCAK_INT_ROUND_RESULT_TAC);;
