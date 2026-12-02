@@ -38,7 +38,10 @@
 # flake's `vg` dev shell: `nix develop .#vg --command admin/prove vg`.
 # `dalek`, which `lean` and a run of everything include, checks that the
 # curve25519-dalek rind builds is the code Beneficial AI Foundation's proofs,
-# which armv7's restate, are about, as `dalek` below describes. A run
+# which armv7's restate, are about, as `dalek` below describes. After the
+# build, `lean` and a run of everything replay every declaration of rind's
+# own Lean modules through a fresh kernel, as `kernel_replay` below
+# describes. A run
 # of everything ends by testing the Lean specs the proofs trust on a fixed
 # sample, as `spec_tests` below describes, and `lean` alone does not;
 # `spec-tests` runs those tests alone, which the nightly does unsampled, as
@@ -1130,6 +1133,62 @@ lake_put() {
     }
     rm -rf "$stage"
     echo "$rev" >.lake/rind-fetched
+}
+
+# Replays every declaration of the modules the proofs build from this
+# repository through a fresh copy of Lean's kernel, as
+# `admin/kernel-replay.lean` describes, so the axioms `#print axioms` pins in
+# each `Rind/<Arch>/Axioms.lean` rest on what the kernel accepted, not on the
+# environment elaboration built. Those modules are the default targets'
+# (`Rind`'s), and those of `proofs/`'s other libraries and of the packages it
+# requires by path (verified-garbage's) that they import; upstream's are left
+# to upstream's CI. First it checks the replay rejects
+# `proofs/KernelReplayFixture.lean`'s theorem that no kernel checked, so a
+# replay that checks nothing fails too. From `proofs/`, after the build.
+kernel_replay() {
+    local dir=$PWD/../$out/kernel-replay roots libs modules
+    rm -rf "$dir"
+    mkdir -p "$dir"
+    lake env lean -o "$dir/KernelReplayFixture.olean" KernelReplayFixture.lean
+    if LEAN_PATH=$dir lake env lean --run ../admin/kernel-replay.lean KernelReplayFixture 2>"$dir/fixture.log"; then
+        echo "admin/prove: the kernel replay accepted proofs/KernelReplayFixture.lean's unchecked theorem" >&2
+        return 1
+    elif ! grep -q "while replaying declaration 'unchecked'" "$dir/fixture.log"; then
+        cat "$dir/fixture.log" >&2
+        echo "admin/prove: the kernel replay failed on proofs/KernelReplayFixture.lean without rejecting its theorem" >&2
+        return 1
+    fi
+    python3 - >"$dir/targets" <<'PY'
+import tomllib
+root = tomllib.load(open("lakefile.toml", "rb"))
+libs = [lib["name"] for lib in root.get("lean_lib", [])]
+for req in root.get("require", []):
+    if "path" in req:
+        dep = tomllib.load(open(f"{req['path']}/lakefile.toml", "rb"))
+        libs += [f"@{dep['name']}/{lib['name']}" for lib in dep.get("lean_lib", [])]
+if not set(root["defaultTargets"]) <= set(libs):
+    raise SystemExit("admin/prove: a default target of proofs/lakefile.toml is not a lean_lib")
+print(*root["defaultTargets"])
+print(*libs)
+PY
+    { read -r -a roots && read -r -a libs; } <"$dir/targets"
+    lake query --text "${roots[@]/%/:modules}" >"$dir/roots"
+    lake query --text "${libs[@]/%/:modules}" >"$dir/repo"
+    mapfile -t modules <"$dir/roots"
+    modules=("${modules[@]/#/+}")
+    lake query --json "${modules[@]/%/:transImports}" >"$dir/imports"
+    python3 - "$dir" >"$dir/modules" <<'PY'
+import json, sys
+d = sys.argv[1]
+roots = set(open(f"{d}/roots").read().split())
+repo = set(open(f"{d}/repo").read().split())
+imported = {m for line in open(f"{d}/imports") for m in json.loads(line)}
+print(*sorted(roots | (imported & repo)), sep="\n")
+PY
+    mapfile -t modules <"$dir/modules"
+    # Each of the replay's parallel chunks holds its own kernel caches: four
+    # peaked at 8.7 GB, and more would not fit beside other work on a host.
+    LEAN_NUM_THREADS=${LEAN_NUM_THREADS:-4} lake env lean --run ../admin/kernel-replay.lean "${modules[@]}"
 }
 
 # Tests the Lean specs the proofs trust, as `admin/spec-tests` describes:
@@ -2729,7 +2788,7 @@ rind_isa
 # release and checksum Cargo.lock pins, with the features rind's manifest
 # asks of it, and `dalek` checks below. So `lean`'s key hashes those, that pin
 # and those features, `dalek`'s scripts, this whole script, whose top-level
-# code runs the check, and its vector programs, with the `prove` dev shell,
+# code runs the check, its vector programs, and the kernel replay, with the `prove` dev shell,
 # which holds the Lean toolchain's installer and Aeneas; `proofs/` pins the
 # toolchain and Mathlib.
 {
@@ -2738,7 +2797,7 @@ rind_isa
 } >"$out/dalek.lock"
 # A host that skipped the vectors has no key to save.
 if [[ ${#skipped[@]} -eq 0 ]]; then
-    result_shell=prove result_key lean admin/prove admin/simd-vectors.rs admin/avx512-vectors.rs \
+    result_shell=prove result_key lean admin/prove admin/kernel-replay.lean admin/simd-vectors.rs admin/avx512-vectors.rs \
         admin/import-dalek admin/dalek-closure proofs "$out/SimdVectors.lean" "$out/rind-isa/got" "$out/dalek.lock"
 fi
 [[ -z $key_only ]] || exit 0
@@ -2752,6 +2811,7 @@ lake_get
 lake build ${RIND_PROVE_CACHE_HOST:+-o "../$out/lake-outputs.jsonl"}
 lake_put "../$out/lake-outputs.jsonl"
 [[ ${#skipped[@]} -gt 0 ]] || lake env lean "../$out/SimdVectors.lean"
+kernel_replay
 cd ..
 release lake
 # The spec tests compile Mathlib to C to link `spec-server`, so CI runs them
