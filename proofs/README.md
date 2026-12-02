@@ -1664,10 +1664,9 @@ with no axiom. Each theorem
 assumes `Runs` and `RunsSha512`, and each with a message bounds it at
 2^64 - 64 bytes. On x86_64 the two that verify also assume `MsmS2n`, that the
 CPU runs the multi-scalar multiplication over s2n-bignum's point routines
-(`HaveAvx2::check_edwards25519` finds none: it lacks AVX2, or has ADX and is
-not Zen 3) rather than the AVX2 port, which
-`quest/m4/verified/ed25519-avx2-verify.md` plans to prove; aarch64 runs it
-over them on every CPU, so its copy drops the hypothesis. `Rind/X86_64/Ed25519Msm.lean`
+(`HaveAvx2::check_ed25519_verify` finds none). The AVX2 port is the one
+`quest/m4/verified/ed25519-avx2-verify.md` plans to prove. aarch64 runs the
+multiplication over s2n-bignum's routines on every CPU, so its copy drops the hypothesis. `Rind/X86_64/Ed25519Msm.lean`
 proves that multiplication, `low::generic::edwards25519_msm`, computes
 `[b]B + [s0]P0 + [s1]P1` over the contracts of s2n-bignum's
 `edwards25519_epadd`, `edwards25519_epdouble`, and `edwards25519_pdouble`,
