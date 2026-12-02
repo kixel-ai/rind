@@ -860,7 +860,6 @@ step() {
         check:bench)
             run python3 admin/bench-report-test
             run python3 admin/apple-bytes-test
-            run python3 benchmarks/load/test
             run python3 admin/bench-report render --check
             ;;
         # Each fixture is its own workspace and resolves its own lockfile.

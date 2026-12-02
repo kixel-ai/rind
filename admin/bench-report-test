@@ -4,20 +4,25 @@
 Usage: admin/bench-report-test
 """
 
+import argparse
 import contextlib
 import copy
+import csv
 import fcntl
 import importlib.machinery
 import importlib.util
 import io
 import json
 import os
+from pathlib import Path
 import re
+import runpy
 import subprocess
 import sys
 import tarfile
 import tempfile
 import unittest
+from unittest.mock import patch
 
 # The script has no .py name to cache bytecode under.
 sys.dont_write_bytecode = True
@@ -830,6 +835,71 @@ class Comparison(unittest.TestCase):
 
     def test_checked_in_readme_has_the_markers(self):
         br.readme_with_comparison([])
+
+
+LOAD = Path(br.ROOT) / "benchmarks" / "load"
+
+
+class LoadPlacement(unittest.TestCase):
+    def test_sparse_linux_affinity_keeps_the_entire_benchmark_core_out_of_the_load_pool(self):
+        study = runpy.run_path(str(LOAD / "collect"))
+        args = argparse.Namespace(cpu=3, sibling_busy=True)
+        with patch.object(sys, "platform", "linux"), patch("os.sched_getaffinity", return_value={1, 3, 5, 7}, create=True):
+            available, siblings = study["placement"](args, {"core_siblings": lambda cpu: [3, 7]}, argparse.ArgumentParser())
+        self.assertEqual((available, siblings), ([1, 5], [7]))
+        self.assertEqual(len(study["conditions"]("sweep", 0, False, siblings)), 10)
+
+    def test_mac_workers_are_unpinned_and_have_no_sibling_pass(self):
+        study = runpy.run_path(str(LOAD / "collect"))
+        with patch.object(sys, "platform", "darwin"):
+            cpus, siblings = study["placement"](argparse.Namespace(cpu=None, sibling_busy=False),
+                                                {"cpu_count": lambda: 8}, argparse.ArgumentParser())
+        self.assertEqual((cpus, siblings), ([None] * 8, []))
+        self.assertEqual(study["conditions"]("sweep", 0, False, siblings), [(p, False) for p in (0, 25, 50, 75, 100)])
+
+
+class LoadComparison(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.directory = Path(temp.name)
+
+    def fixture(self, mode, host="example"):
+        data = dict(commit="abc", toolchain={}, host=host, model="example", os="Linux", cpu=0,
+                    eligible_worker_cpus=[1], smt_siblings=[], build_flags={}, mode=mode, rounds=[])
+        for i in range(1, 6):
+            for percent in ([0, 100] if mode == "sweep" else [0]):
+                # Bracketing times differ by 21%. Their geometric mean is 110.
+                data["rounds"].append(dict(operation="AES", round=i, percent=percent, sibling_busy=False,
+                                           comparator_before_ns=100, comparator_after_ns=121,
+                                           rind_ns=88 if percent else 110))
+        path = self.directory / mode
+        path.write_text(json.dumps(data))
+        return path
+
+    def summarize(self, quiet_host="example"):
+        return subprocess.run(
+            [sys.executable, LOAD / "summarize", self.fixture("sweep"),
+             self.fixture("quiet", quiet_host), "--first-look", "3"],
+            capture_output=True, text=True,
+        )
+
+    def test_narrow_shifted_ratio_fails_the_control_and_disagrees_with_quiet(self):
+        run = self.summarize()
+        run.check_returncode()
+        row, = [r for r in csv.DictReader(run.stdout.splitlines()) if r["percent"] == "100"]
+        self.assertAlmostEqual(float(row["absolute_shift"]), 0.2)
+        self.assertEqual(float(row["ci95_width"]), 0)
+        self.assertEqual(row["first_2pct_round"], "3")
+        self.assertEqual(row["rounds_control_over_1.02"], "5")
+        self.assertEqual(row["rounds_control_over_1.02_at_look"], "3")
+        self.assertEqual(row["quiet_rerun_outside_at_look"], "True")
+
+    def test_refuses_a_quiet_rerun_from_another_host(self):
+        run = self.summarize("other host")
+        self.assertNotEqual(run.returncode, 0)
+        self.assertEqual(run.stdout, "")
+        self.assertIn("same host", run.stderr)
 
 
 if __name__ == "__main__":
