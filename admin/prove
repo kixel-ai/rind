@@ -1674,7 +1674,7 @@ check_quote X86_64/HmacDispatch items rind/src/high/hmac.rs 'pub struct Algorith
     'pub struct Tag(' 'impl AsRef<[u8]> for Tag {' 'enum Keyed {' 'impl Keyed {' \
     'pub(super) struct Streaming(' 'enum Tagged {' 'impl Streaming {' 'trait HmacHash:' \
     'macro_rules! hmac_hash {' 'hmac_hash!(LegacySha1' 'hmac_hash!(Sha256' 'hmac_hash!(Sha384' \
-    'hmac_hash!(Sha512' 'struct Keying<' 'struct KeyOps<' \
+    'hmac_hash!(Sha512' 'fn key_sha384(' 'fn key_sha512(' 'struct Keying<' 'struct KeyOps<' \
     'impl<H: HmacHash> Clone for Keying<H> {' 'impl<H: HmacHash> Keying<H> {' 'struct Tagging<' \
     'struct TagOps<' 'impl<H: HmacHash> Clone for Tagging<H> {' 'impl<H: HmacHash> Tagging<H> {'
 check_quote X86_64/HkdfExpand items rind/src/high/hkdf.rs '    fn expand_into('
@@ -2540,6 +2540,45 @@ mkdir -p proofs/Rind/Aarch64/Kdf
 # target has its own `P256Base` stating it, and `P256KeyCheck` for the key
 # check x86_64 shortcuts; key generation and ECDSA above them are shared.
 # Each target's `P384KeyCheck` reads its own translation of the key check.
+# HMAC-SHA-384's and HMAC-SHA-512's key setup runs pyca/verified-garbage's
+# routines only on x86_64 (`Rind/X86_64/VgHmac.lean`), so every other target
+# models `hmac_states` as none, which `low::generic::hmac_vg` returns, and
+# proves `key_sha{384,512}_spec` from `HmacKey::new`'s.
+vg_hmac_none() {
+    local dir=$1
+    sed -e '/-- BEGIN x86_64/,/-- END x86_64/d' -e 's/^-- other: //' \
+        -e "s/X86_64/$dir/g; s/x86_64/${dir,,}/g" \
+        proofs/Rind/X86_64/HmacDispatch.lean >"proofs/Rind/$dir/HmacDispatch.lean"
+    cat >"proofs/Rind/$dir/VgHmac.lean" <<LEAN
+import Rind.$dir.Hmac
+import Rind.$dir.Sha512
+open Aeneas Aeneas.Std Result rind.spec
+
+/-!
+# HMAC-SHA-384's and HMAC-SHA-512's key setup on ${dir,,}
+
+No routine of pyca/verified-garbage's runs here: \`Sha{384,512}::hmac_states\`
+is none, as \`low::generic::hmac_vg\` returns, so \`key_sha{384,512}\` is
+\`HmacKey::new\`. \`admin/prove\` writes this file.
+-/
+
+namespace rind.${dir,,}
+
+theorem key_sha384_spec (hc : RunsSha512) (key : Slice U8) (hk : key.length ≤ maxInput) :
+    high.hmac.key_sha384 key ⦃ k =>
+      HmacKeyed (Sha512Absorbed sha384Iv) sha384Bytes 128 (bv key.val) k ⦄ := by
+  simp only [high.hmac.key_sha384, high.hash.Sha384.hmac_states, bind_ok]
+  exact hmac_key_new_spec (sha384_hashSpec hc) key hk
+
+theorem key_sha512_spec (hc : RunsSha512) (key : Slice U8) (hk : key.length ≤ maxInput) :
+    high.hmac.key_sha512 key ⦃ k =>
+      HmacKeyed (Sha512Absorbed sha512Iv) sha512Bytes 128 (bv key.val) k ⦄ := by
+  simp only [high.hmac.key_sha512, high.hash.Sha512.hmac_states, bind_ok]
+  exact hmac_key_new_spec (sha512_hashSpec hc) key hk
+
+end rind.${dir,,}
+LEAN
+}
 for file in Dispatch QuicDispatch P256Dispatch P256Agree P384Dispatch X25519Bytes X25519 P384 P384Table P384Keygen DigestAlgorithm \
     DigestDispatch Sha512Context Sha512 ChaCha20 SignatureBuffer Ed25519 HalfSize \
     Blockwise Sha Hmac HmacDispatch HkdfExpand Kdf/TypesExternal Kdf/FunsExternal \
@@ -2547,6 +2586,7 @@ for file in Dispatch QuicDispatch P256Dispatch P256Agree P384Dispatch X25519Byte
     P384Ecdsa P384Signature MlKemCoding MlKemCbd AeadDispatch AeadVec ChaCha20Poly1305Api; do
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
+vg_hmac_none Aarch64
 # Ed25519 verification: aarch64 calls its point routines directly and runs
 # the generic multi-scalar multiplication on every CPU, so its copy names the
 # routines in place of x86_64's BMI2/ADX dispatch and drops the dispatch's
@@ -2586,12 +2626,13 @@ for file in QuicDispatch DigestAlgorithm DigestDispatch Sha512Context Sha512 Cha
     sed 's/X86_64/Portable/g; s/x86_64/portable/g; s/Rind\.Portable\.AwsLc/Rind.Portable.Sha512Entry/' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Portable/$file.lean"
 done
+vg_hmac_none Portable
 sed -i '/Rind.Portable.AeadDispatch/d' proofs/Rind/Portable/Kdf/TypesExternal.lean
 sed -i '/-- BEGIN aead/,/-- END aead/d' proofs/Rind/Portable/Kdf/FunsExternal.lean
 # 32-bit microcontrollers' hash, HMAC, and header-protection proofs and
 # compares' models are the portable backend's with the namespace renamed, over
 # `Rind/Mcu/`'s own block functions' proofs: the Rust paths are the same.
-for file in QuicDispatch DigestAlgorithm DigestDispatch Sha512Context Sha512 ChaCha20 Blockwise Sha Hmac HmacDispatch \
+for file in QuicDispatch DigestAlgorithm DigestDispatch Sha512Context Sha512 ChaCha20 Blockwise Sha Hmac HmacDispatch VgHmac \
     HmacApi DigestApi Compare CtEqual; do
     sed 's/Rind\.Portable/Rind.Mcu/g; s/rind\.portable/rind.mcu/g' "proofs/Rind/Portable/$file.lean" >"proofs/Rind/Mcu/$file.lean"
 done
