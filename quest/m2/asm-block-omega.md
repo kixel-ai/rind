@@ -16,7 +16,9 @@ Tried on `Mul4xAsm.lean` alone, run beside an unchanged copy under the same load
 - Clearing the four separation disjunctions before the region alternatives: no change (130 s against 127 s wall).
 - `simp only [bitvec_to_nat]` on the goal alone instead of `bv_omega`'s `at *`: 111 s against 115 s wall, within noise.
 
-Next: find which calls are slow with `set_option trace.profiler true` and `trace.omega` on one block lemma, such as `first_ok`, and whether they are failed alternatives, the `Apart` goals, or the block tactic's final `omega`. Then pick the region from the address's base syntactically, or state the facts a goal needs as `have`s so `omega` sees fewer atoms.
+With Lean 4.35.0 on `desktop`, `set_option trace.profiler true in` on `rind.x86_64.mul4x.first_ok` (through the end of that theorem) attributes 48.03 s to 24 `readW_writeW_sep` discharges inside the 54.11 s block simplification. That rule requires `Apart`. The reported `load64_of` and `store64_of` discharges total 3.39 s. Start with separation of word addresses. Compare a lemma that lifts disjoint array ranges to `Apart` for indexed words with giving the existing bitvector arithmetic tactic only the hypotheses for those two addresses.
+
+A separate baseline of the full `Portable/Mont.lean` module with `-Dprofiler=true -Dprofiler.threshold=500` used 110.31 user and 63.80 system seconds. Two individual `omega` calls near the end of the profiler output took 16.4 s and 11.6 s. Use per-declaration traces to locate these before changing the loop proofs.
 
 ## Related
 
