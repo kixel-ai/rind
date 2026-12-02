@@ -714,6 +714,9 @@ def reservation(cpus):
     try:
         # A timer an earlier run left would end this reservation early.
         sudo("systemctl", "stop", "--quiet", f"{RESERVE_RELEASE_UNIT}.timer", check=False, stderr=subprocess.DEVNULL)
+        # A benchmark an earlier run's killed collector left runs in this
+        # slice, on these cores; the lock means no live run's does.
+        sudo("systemctl", "stop", "--quiet", RESERVE_SLICE, check=False, stderr=subprocess.DEVNULL)
         timer = ["systemd-run", "--quiet", "--collect", f"--unit={RESERVE_RELEASE_UNIT}"]
         sudo(*timer, f"--on-active={RESERVE_RELEASE_AFTER}", "sh", "-c", release)
         for s in slices:

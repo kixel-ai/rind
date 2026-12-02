@@ -17,7 +17,7 @@
 # running a family's primitive inside another's protocol, as HPKE's do to its
 # KEMs', KDFs', and AEADs' families. A hash a scheme fixes internally, such as
 # Ed25519's SHA-512, does not make its tests the hash's, unless only such
-# schemes reach its code, as only ML-KEM and ML-DSA run SHAKE four lanes at a
+# schemes reach its code, as only ML-KEM, ML-DSA, and SLH-DSA run SHAKE four lanes at a
 # time. A `[units]` name, module path and all, is checked against rind's unit
 # tests on every run of them, since renaming a unit test or its module changes
 # no file this map's self-test watches.
@@ -38,9 +38,9 @@ rsa = [
     'rsa[\w-]*', 'vg_rsa\w*', 'blind_rsa', 'oaep', 'pkcs1', 'posint', 'mont', 'mont_exp', 'x86_64-mont5', 'armv4-mont',
     'bn_\w+', 'sqrx?8x_\w+', 'bignum_(kmul|ksqr|emontredc)\w*', 'extract_multiplier\w*',
 ]
-mlkem = ['mlkem[\w-]*', 'vg_mlkem\w*', 'kem']
+mlkem = ['mlkem[\w-]*', 'vg_mlkem\w*', 'vg_keccak\w*', 'kem']
 mldsa = ['mldsa[\w-]*', 'ml_dsa']
-slhdsa = ['slhdsa', 'slh_dsa', 'sha256x8', 'sha3', 'keccak4x', 'sha3_keccak4x_avx2', 'sha3_keccak8_f1600']
+slhdsa = ['slhdsa', 'slh_dsa', 'sha256x8', 'sha3', 'keccak4x', 'sha3_keccak4x_avx2', 'sha3_keccak8_f1600', 'sha3_keccak4_f1600\w*', 'sha3_keccak_nof4_f1600']
 argon2 = ['argon2\w*', 'blake2b']
 hpke = ['hpke']
 oprf = ['oprf', 'voprf']
@@ -53,6 +53,9 @@ vrf = ['vrf']
 "high::hpke::tests::every_suite_round_trips" = ["aes", "chacha", "hash", "curve25519", "p256", "p384", "p521"]
 "high::hpke::tests::rfc9180" = ["aes", "chacha", "hash", "curve25519", "p256", "p384", "p521"]
 "high::hpke::tests::rfc9180_edge_cases" = ["aes", "hash", "curve25519", "p256"]
+"high::hpke::tests::wycheproof_encap" = ["aes", "hash", "curve25519"]
+"high::hpke::tests::wycheproof_decrypt" = ["aes", "chacha", "hash", "curve25519"]
+"high::hpke::tests::wycheproof_sequence" = ["aes", "chacha", "hash", "curve25519"]
 "high::kem::tests::cctv_unlucky_sample" = ["sha3"]
 "high::kem::tests::xwing_draft_vectors" = ["curve25519", "sha3"]
 "high::kem::tests::xwing_hpke_pq_vectors" = ["curve25519", "sha3"]
