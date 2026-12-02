@@ -570,14 +570,13 @@ computes `Rind/Sha2.lean`'s `compress`.
 
 `Rind/X86_64/VgHmac.lean` restates VG's contract for HMAC-SHA-384's and
 HMAC-SHA-512's key setup with AVX-512 FP16, `initAnyKeyContract` of `sha384I`
-and `sha512I`, as one axiom per hash about `Sha384::hmac_states` and
-`Sha512::hmac_states`: the two states it returns hold the hash values of `K₀ ⊕
-ipad` and `K₀ ⊕ opad`, one block in. From them it proves `key_sha384` and
-`key_sha512` key HMAC as `HmacKey::new` does, so `Rind/X86_64/HmacApi.lean`'s
-theorems keep their statements; they now also rest on the two axioms, as
-`Rind/X86_64/Axioms.lean` pins. Every other target models both functions as
-none, and `admin/prove` writes its `VgHmac.lean` and `HmacDispatch.lean`
-from x86_64's.
+and `sha512I`, as one axiom about each hash's `Hash::hmac_states`. The
+two states it returns hold the hash values of `K₀ ⊕ ipad` and `K₀ ⊕ opad`
+after one block. From them it proves that `HmacKey::with_key` keys HMAC as
+`HmacKey::new` does. `Rind/X86_64/Axioms.lean` pins the dependencies of the
+HMAC API theorems. Other targets get no joint pad states from
+`low::generic::hmac_vg`. `admin/prove` writes their `VgHmac.lean` and
+`HmacDispatch.lean`.
 
 `Rind/VgOutcome.lean` and `Rind/<Arch>/VgMlKem.lean` restate VG's contracts
 for the ML-KEM-768 routines rind runs as one axiom per wrapper in

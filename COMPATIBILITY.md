@@ -7,8 +7,8 @@ There are also a selection AMD CPUs that are characterised manually.
 
 | Name | AVX512-AES-GCM? | Details |
 | --- | --- | --- |
-| AMD Zen 3 | :white_circle: | adx, aes, avx, avx2, ~~avx512bw~~, ~~avx512f~~, ~~avx512vbmi~~, ~~avx512vbmi2~~, ~~avx512vl~~, bmi2, ~~intel~~, movbe, pclmulqdq, popcnt, sha, sse4.1, ssse3, vaes, vpclmulqdq |
-| AMD Zen 4 | :large_blue_circle: | adx, aes, avx, avx2, avx512bw, avx512f, avx512vl, bmi1, bmi2, pclmulqdq, sha, ssse3, vaes, vpclmulqdq |
+| AMD Zen 3 | :white_circle: | adx, aes, avx, avx2, ~~avx512bw~~, ~~avx512f~~, ~~avx512fp16~~, ~~avx512vbmi~~, ~~avx512vbmi2~~, ~~avx512vl~~, bmi2, ~~intel~~, movbe, pclmulqdq, popcnt, sha, sse4.1, ssse3, vaes, vpclmulqdq |
+| AMD Zen 4 | :large_blue_circle: | adx, aes, avx, avx2, avx512bw, avx512f, ~~avx512fp16~~, avx512vl, bmi1, bmi2, pclmulqdq, sha, ssse3, vaes, vpclmulqdq |
 | Intel Pentium4 Prescott | :white_circle: | ~~adx~~, ~~aes~~, ~~avx~~, ~~avx2~~, ~~avx512bw~~, ~~avx512dq~~, ~~avx512f~~, ~~avx512ifma~~, ~~avx512vbmi~~, ~~avx512vbmi2~~, ~~avx512vl~~, ~~avxifma~~, ~~bmi1~~, ~~bmi2~~, intel, ~~movbe~~, ~~pclmulqdq~~, ~~popcnt~~, ~~sha~~, ~~sha512~~, ~~sse4.1~~, ~~ssse3~~, ~~vaes~~, ~~vpclmulqdq~~, ~~zen4~~, ~~zen5~~ |
 | Intel Merom | :white_circle: | ~~adx~~, ~~aes~~, ~~avx~~, ~~avx2~~, ~~avx512bw~~, ~~avx512dq~~, ~~avx512f~~, ~~avx512ifma~~, ~~avx512vbmi~~, ~~avx512vbmi2~~, ~~avx512vl~~, ~~avxifma~~, ~~bmi1~~, ~~bmi2~~, intel, ~~movbe~~, ~~pclmulqdq~~, ~~popcnt~~, ~~sha~~, ~~sha512~~, ~~sse4.1~~, ssse3, ~~vaes~~, ~~vpclmulqdq~~, ~~zen4~~, ~~zen5~~ |
 | Intel Penryn | :white_circle: | ~~adx~~, ~~aes~~, ~~avx~~, ~~avx2~~, ~~avx512bw~~, ~~avx512dq~~, ~~avx512f~~, ~~avx512ifma~~, ~~avx512vbmi~~, ~~avx512vbmi2~~, ~~avx512vl~~, ~~avxifma~~, ~~bmi1~~, ~~bmi2~~, intel, ~~movbe~~, ~~pclmulqdq~~, ~~popcnt~~, ~~sha~~, ~~sha512~~, sse4.1, ssse3, ~~vaes~~, ~~vpclmulqdq~~, ~~zen4~~, ~~zen5~~ |
