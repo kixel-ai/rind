@@ -911,6 +911,13 @@ which rind proves in HOL Light:
 - `p256_from_scalar`: a loaded key's scalar is the 32 given bytes, read
   big-endian, refused unless they are 32 bytes and in [1, n), and it holds
   its public key;
+- `p256_from_pkcs8`, `p256_from_sec1`: a key loaded from PKCS#8 or SEC 1 is
+  refused unless `Rind/Der/Keys.lean`'s `decodeSec1Pkcs8` or `decodeSec1`
+  decodes it, below, and then unless the private key it holds, read
+  big-endian at any length, is in [1, n) and the public key it may hold is
+  the scalar's, X9.62 uncompressed or compressed (`ecLoadDer`, in
+  `Rind/X86_64/KeyLoad.lean`); otherwise the key's scalar is that private
+  key, and it holds its public key;
 - `p256_public_key`: the public key a key holds is the X9.62 uncompressed
   encoding of the scalar times G;
 - `p256_agree`: a peer key is refused unless it is a 65-byte uncompressed
@@ -926,8 +933,8 @@ read no input, and proves both what rind's own code and what VG's routine
 computes, the latter from `Rind/<Arch>/VgP256.lean`'s axioms, which restate
 VG's theorems, and `Rind/VgP256.lean`, which proves VG's spec of P-256 is
 the one stated here. `p256_agree` takes a scalar below n, as every key
-`p256_generate` and `p256_from_scalar` make has, since VG's ECDH refuses any
-other.
+`p256_generate`, `p256_from_scalar`, `p256_from_pkcs8`, and `p256_from_sec1`
+make has, since VG's ECDH refuses any other.
 
 `p256Pow` is HOL Light's `group_pow p256_group`, defined as HOL Light does
 once for the NIST curves in `Rind/Spec.lean`, and `Rind/NistGroup.lean`
@@ -955,6 +962,10 @@ with the generator multiplication's Jacobian result, without encoding it:
   is refused, so is one outside [1, n), and so is a public key that is neither
   X9.62 encoding, uncompressed or compressed, of the scalar times G, and
   otherwise the key pair's scalar is the scalar, and it holds the public key
+  below;
+- `p256_ecdsa_from_pkcs8`, `p256_ecdsa_from_sec1`: a key pair loaded from
+  PKCS#8 or SEC 1 is refused as `p256_from_pkcs8`'s key is, and otherwise
+  its scalar is the private key the DER holds, and it holds the public key
   below;
 - `p256_ecdsa_sign`: a signature signing returns is 64 bytes, the big-endian
   r and s of the ECDSA signature of the message's SHA-256 under the scalar,
@@ -991,6 +1002,26 @@ bytes. The ASN.1 encoder, which signing's `fixed_to_asn1` runs, and its
 `Debug` impls are opaque in that translation, and `Rind/Der/FunsExternal.lean`
 takes `low::ct::into_public` at `bool`, the identity, since Aeneas writes the
 `==` passed to it as a `Prop`.
+
+DER key containers' decoding is translated there too: `sec1::decode` and
+`decode_pkcs8`, which load EC keys from SEC 1 and PKCS#8, and
+`rsa::pkcs1_components` and `spki_components`, which read an RSA public key
+from PKCS#1 and `SubjectPublicKeyInfo`, each target's `FunsExternal.lean`
+linking them, with the curve OIDs `Rind/Der/Oid.lean` evaluates.
+`Rind/Der/Keys.lean` states each as a pure reader over the input
+(`decodeSec1`, `decodeSec1Pkcs8`, `pkcs1Components`, `spkiComponents`) with
+a total-correctness spec (`sec1_decode_spec`, `sec1_decode_pkcs8_spec`,
+`pkcs1_components_spec`, `spki_components_spec`), so no input panics or
+diverges, and its work is a fixed number of steps over the input, the only
+loops `ObjectId::is_one_of`'s over the algorithms its caller names and
+`Integer::into_usize`'s over at most a usize's bytes. It then states DER of
+each container as an encoder and proves that whatever the readers accept is
+that encoding of what they return (`decodeSec1_der`, `decodeSec1Pkcs8_der`,
+`pkcs1Components_der`, `readSpki_der`): minimal lengths and INTEGERs, no
+trailing octets at any level, a BIT STRING with no unused bits, an empty
+NULL, and the algorithm, its parameters, and the curve compared whole. A
+PKCS#8 document's `attributes`, which rind skips as aws-lc does, are opaque
+octets under their checked tag and length.
 
 `ecdsaP256Sign` and `ecdsaP256Verifies` in `Rind/Spec.lean` are FIPS 186-5's,
 over `p256Pow` and `p256Add`. `Rind/P256Multiples.lean` proves, from
@@ -1038,6 +1069,7 @@ which `admin/prove` also writes for aarch64, as P-256's is on aarch64:
   refused if a draw fails first or none is;
 - `p384_from_scalar`: a scalar that is not 48 bytes is refused, so is one
   outside [1, n), and otherwise the key's scalar is the scalar;
+- `p384_from_pkcs8`, `p384_from_sec1`: P-256's, at P-384;
 - `p384_public_key`: a key's public key is the X9.62 uncompressed encoding of
   its scalar times G.
 
@@ -1052,7 +1084,7 @@ key's own encoding. The theorems are P-256's, with 48-byte scalars, 97-byte
 points, 96-byte signatures, and the message's SHA-384 (`sha384E`), through
 the SHA-384 proof below, so signing and verification take its `RunsSha512`:
 `p384_ecdsa_generate`, `p384_ecdsa_from_scalar_and_public_key`,
-`p384_ecdsa_sign`, `p384_ecdsa_key_pair_public_key`,
+`p384_ecdsa_from_pkcs8`, `p384_ecdsa_from_sec1`, `p384_ecdsa_sign`, `p384_ecdsa_key_pair_public_key`,
 `p384_ecdsa_public_key_new`, `p384_ecdsa_key_pair_verify`, and
 `p384_ecdsa_public_key_new_asn1`.
 `ecdsaP384Sign` and `ecdsaP384Verifies` in `Rind/Nist.lean` are
@@ -2129,8 +2161,9 @@ the signature API's `rsa::PublicKey` to the Montgomery products, in
 transliterates it:
 
 - `rsa_signature_new_spec`, `rsa_signature_from_spki_spec`: a key
-  `PublicKey::new` or `PublicKey::from_spki` returns has a modulus N of 1017
-  to 8192 bits and an exponent E;
+  `PublicKey::new` or `PublicKey::from_spki` returns has the modulus N, of
+  1017 to 8192 bits, and the exponent E that `pkcs1Components` or
+  `spkiComponents` decodes from its DER, as for EC keys above;
 - `rsa_signature_from_components_spec`: the same for a key
   `PublicKey::from_components` returns, with N and E its components read
   big-endian;
@@ -2159,9 +2192,9 @@ runs pyca/verified-garbage's AVX-512 IFMA routine for the exponent 65537 and
 `Rind/X86_64/VgRsa.lean` restates from that project's Lean proof,
 `Rind/X86_64/RsaBytes.lean` the conversions between
 bytes and words, and `Rind/X86_64/{RsaVerify,RsaPss}.lean`
-EMSA-PKCS1-v1_5's encoding check and EMSA-PSS-VERIFY. DER is opaque, as the ✓
-leaves it out, so the `new` and `from_spki` theorems hold for every key
-those return without saying which encodings they accept. The loaders assume
+EMSA-PKCS1-v1_5's encoding check and EMSA-PSS-VERIFY. The PKCS#1 encoding a
+key keeps is opaque, as no theorem reads it, so the `new` and `from_spki`
+theorems state the key those return but not that they return one. The loaders assume
 that the entry guard holds and `Runs`, and each `verify`
 theorem `Runs`, `Sha256Blocks`, messages of at most `maxInput` bytes, and
 `MontProducts k`, that `low::x86_64::mont`'s products
@@ -2360,8 +2393,9 @@ beyond Lean's own.
 - `Rind/<Arch>/{Types,Funs}External.lean` and `Rind/Core.lean`: what the
   translation leaves opaque, and models of the few standard-library items
   Aeneas's library lacks.
-- `Rind/Der/`: the translation of DER signatures' decoding, which every
-  target's links, what it leaves opaque, and `EcdsaSig.lean`, its proof.
+- `Rind/Der/`: the translation of DER signatures' and key containers'
+  decoding, which every target's links, what it leaves opaque, and its
+  proofs, `EcdsaSig.lean`, `Oid.lean`, and `Keys.lean`.
 - `Rind/<Arch>/S2nBignum.lean`, `Rind/<Arch>/AwsLc.lean`, and
   `Rind/X86_64/ValeAesGcm.lean`: s2n-bignum's, aws-lc-verification's, and
   Vale's theorems, restated as axioms about the routines' Rust wrappers.

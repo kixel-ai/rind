@@ -2466,8 +2466,8 @@ VERIFIED_RULE = (
     "A ✓ means a published, machine-checked proof shows that all the code computing the operation, as "
     "that library runs it on that host, gives the specified result for every input: the cipher and its "
     "mode, the hash over every block with its padding, the whole scalar multiplication or exponentiation, "
-    "and the glue around them, such as clamping, byte conversion, and point encoding. Parsing DER key "
-    "containers, randomness, and the message hash a signature takes are left out, but not decoding a DER "
+    "and the glue around them, such as clamping, byte conversion, and point encoding. Randomness and the "
+    "message hash a signature takes are left out, but not parsing a DER key container or decoding a DER "
     "signature. Proofs of "
     "memory safety alone, or of only some of the code, earn no ✓."
 )
