@@ -26,7 +26,7 @@ shape the second.
   proves).
 - **Phase 2** is the rest of what rind publishes: ML-DSA, SLH-DSA,
   Argon2id, ristretto255, hash-to-curve, the protocols (OPRF, FROST,
-  SPAKE2+, ECVRF, blind RSA), the other adapters, and the
+  SPAKE2+, OPAQUE, ECVRF, blind RSA), the other adapters, and the
   bindings (`rind-python`, `rind-dart`, `rind-openssl`), which add `unsafe`
   and a C ABI. `rind-fips` is in it only once it is published.
 

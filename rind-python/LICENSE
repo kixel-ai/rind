@@ -273,6 +273,15 @@ curve25519-dalek <https://github.com/dalek-cryptography/curve25519-dalek>
   Copyright (c) 2025-2026 The Beneficial AI Foundation. All rights reserved.
   License: BSD-3-Clause.
 
+ref-impl-simulation <https://github.com/Beneficial-AI-Foundation/ref-impl-simulation>
+
+  What: proofs/Rind/Edwards.lean, the twisted Edwards group law from its
+  shared/dalek/lean/DalekSim/Edwards.lean at commit
+  b02b07f8e613b129a9da18962d6a9c57252a1f09, without its edwards25519
+  section, for the Ed25519 proofs.
+  Copyright (c) 2026 The Beneficial AI Foundation
+  License: MIT.
+
 pyca/verified-garbage <https://github.com/pyca/verified-garbage>
 
   What: the files under rind/src/low/*/vg and rind/src/low/x86_64/avx_ifma,

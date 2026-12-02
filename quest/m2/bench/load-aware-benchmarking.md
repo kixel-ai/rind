@@ -39,7 +39,7 @@ What done looks like:
 
 Things to keep in mind:
 
-- Pin to one core and keep a separate target directory per variant, as every other benchmark here does, where the platform can hard-pin and keep the load generators off that core (Linux). macOS offers no supported way to pin a user thread, so Apple-silicon rows are labelled host-wide load, not pinned. Load tests change the load, not the method.
+- Pin to one of the cores `collect` reserves on shared hosts (the bench epic's Shared hosts decision) and keep a separate target directory per variant, where the platform can hard-pin and keep the load generators off the reserved cores (Linux). macOS offers no supported way to pin a user thread, so Apple-silicon rows are labelled host-wide load, not pinned. Load tests change the load, not the method.
 - Do not average away a disagreement. If loaded and quiet runs of the same pair give different winners, that result is the finding.
 - A synthetic load is not the real mix. Include at least one run with the real mix (the hosts' actual CI runners and agents) so the table can say how far the synthetic levels stand in for it.
 - Energy numbers need the sensor named, its resolution, and whether it covers the package or the whole device.

@@ -2,7 +2,7 @@
 
 ## Goal
 
-ChaCha20-Poly1305 and XChaCha20-Poly1305 earn the ✓ on x86_64 CPUs without SSE4.1 (Core 2, Nehalem, and SSE2-only virtual CPUs), where rind runs ChaCha20 and Poly1305 in separate passes, in rind's `x86_64-unknown-linux-gnu` build: the SSSE3 ChaCha20 an x86_64 Mac assembles is Apple's copy, which the proof does not cover and this quest leaves out.
+ChaCha20-Poly1305 and XChaCha20-Poly1305 earn the ✓ on x86_64 CPUs without SSE4.1 (Core 2, Nehalem, and SSE2-only virtual CPUs), where rind runs ChaCha20 and Poly1305 in separate passes, in rind's `x86_64-unknown-linux-gnu` build: the SSSE3 ChaCha20 an x86_64 Mac assembles is Apple's copy, which the proof does not cover and this quest leaves out. Once [the 26-bit-limb Poly1305](/quest/m3/portable-poly1305-26bit.md) lands, it also covers 32-bit portable targets' `poly1305_32`, as the Plan says.
 
 ## Plan
 
