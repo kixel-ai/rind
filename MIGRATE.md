@@ -138,14 +138,17 @@ For each way the survey found:
   Run `cargo update -p ring` or `cargo update -p aws-lc-rs` for each patch.
   This moves compatible requirements throughout the tree, including the
   project's own calls, which then need no rename. Exact or bounded version
-  requirements can leave the original crate in the graph: check step 3.
-  The aws-lc-rs patch has no `fips` feature, so a tree that enables
-  aws-lc-rs's `fips` fails to resolve with it: stop, and report it.
+  requirements can leave the original crate in the graph: check Verify's
+  step 1. The aws-lc-rs patch has no `fips` feature, so in a tree that
+  enables aws-lc-rs's `fips` Cargo keeps crates.io's aws-lc-rs and warns
+  that the patch was not used: on that warning, stop and report it.
   Move rustls and the crates an adapter serves as above all the same, since
   their rind routes skip the compatibility API. Their `aws_lc_rs` features
   build on the patch too, except rustls's with its default `tls12` feature,
-  which needs aws-lc-rs's TLS 1.2 PRF: turn off `tls12`, or move rustls to
-  its `ring` feature with the ring patch. A dependency that still fails to build calls an
+  which needs aws-lc-rs's TLS 1.2 PRF. Cargo never turns off a feature a
+  dependency enables, so this works only where nothing in the tree enables
+  both rustls's `aws_lc_rs` and `tls12`; otherwise stop, and report the gap
+  ([the TLS 1.2 PRF quest]). A dependency that still fails to build calls an
   item [rind-ring's README] or [rind-aws-lc-rs's README] leaves out: stop, and
   report it as a rind gap.
 
@@ -165,7 +168,7 @@ Commit as you go, with messages in the project's style.
    dev-dependencies. With the ring patch, `-i ring` instead prints
    `ring v0.17.999` from rind-patch and no other ring. With the aws-lc-rs
    patch, `-i aws-lc-rs` prints only `aws-lc-rs v1.999.0` from rind-patch,
-   and `-i aws-lc-sys` still finds no package.
+   and `-i aws-lc-sys` and `-i aws-lc-fips-sys` still find no package.
 2. Build each release target, adding its standard library with
    `rustup target add` where it is missing. Where the host has the target's
    linker, run the release build with `--target`. Otherwise run
@@ -251,3 +254,4 @@ Ask the user, and do each only if they agree:
 [MIGRATING.md]: https://raw.githubusercontent.com/kixel-ai/rind/main/MIGRATING.md
 [rind-ring's README]: https://raw.githubusercontent.com/kixel-ai/rind/main/rind-ring/README.md
 [rind-aws-lc-rs's README]: https://raw.githubusercontent.com/kixel-ai/rind/main/rind-aws-lc-rs/README.md
+[the TLS 1.2 PRF quest]: https://raw.githubusercontent.com/kixel-ai/rind/main/quest/m3/parity/aws-lc-tls-prf.md
