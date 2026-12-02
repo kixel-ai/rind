@@ -403,12 +403,15 @@ those inputs, in any worktree, restores in under a second.
   groups. A remainder of 1–128 bytes after a full group returns to the
   integer loop on a different stack frame. `CHACHA_NEON_HANDOFF` proves
   that the routine restores D8–D15 before reusing their save area.
-  Both theorems read the constants from the extracted bytes
-  `ChaCha20_ctr32_nohw-32..ChaCha20_ctr32_neon`. They assume 4-byte alignment
+  Both routines use ADR to reach assembler-local constants.
+  `ChaCha20_ctr32_nohw-32..ChaCha20_ctr32_neon` therefore extracts the 32
+  bytes before the integer entry through the end of the NEON routine,
+  including the integer loop used by the handoff. The theorems assume 4-byte alignment
   of SP, the key pointer and the counter-and-nonce pointer. The code, buffer,
   key, counter and nonce, and stack frame must each fit below 2^32. The
   frame (176 bytes for integer, 256 for NEON) must be separate from the
   other inputs and the code, and the buffer must be separate from the code.
+  Lean composition of both routine contracts through the Rust wrapper is pending.
 
 The fork adds what these proofs need to s2n-bignum: specs from s2n-bignum
 pull requests not yet merged, rind's own RFC 8439 spec of ChaCha20,
