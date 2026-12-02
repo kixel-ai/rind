@@ -2155,3 +2155,145 @@ let CHACHA_NEON_HANDOFF = prove
   CHACHA_NEON_STORED_WORDS_TAC THEN ENSURES_FINAL_STATE_TAC THEN
   REWRITE_TAC[GSYM WORD_ADD_ASSOC; GSYM WORD_ADD] THEN CONV_TAC NUM_REDUCE_CONV THEN
   ASM_REWRITE_TAC[]);;
+
+(* Keystream feed-forward and in-place output, over words at fixed offsets.
+   Each transfer is relative to a or stk. The outer loop instantiates a
+   only after these instruction-level theorems have been proved. *)
+let chacha_neon_at base off =
+  if off = 0 then base else Printf.sprintf "(word_add %s (word %d))" base off;;
+
+let chacha_neon_mem width base off =
+  Printf.sprintf "read (memory :> bytes%d %s) s" width (chacha_neon_at base off);;
+
+let chacha_neon_words base count f =
+  map (fun k -> chacha_neon_mem 32 base (4*k) ^ " = " ^ f k) (0--(count-1));;
+
+let chacha_neon_t k = Printf.sprintf "(t %d:int32)" k;;
+let chacha_neon_y j k = Printf.sprintf "(y %d %d:int32)" j k;;
+let chacha_neon_m k = Printf.sprintf "(m %d:int32)" k;;
+
+let chacha_neon_counter j k =
+  if k <> 12 || j = 0 then chacha_neon_t k
+  else Printf.sprintf "(word_add (t 12:int32) (word %d))" j;;
+
+let chacha_neon_sum j k = Printf.sprintf "(word_add %s %s)"
+  (chacha_neon_y j k) (chacha_neon_counter j k);;
+
+let chacha_neon_output k = Printf.sprintf "word_xor %s %s"
+  (chacha_neon_sum (k/16) (k mod 16)) (chacha_neon_m k);;
+
+(* A complete group either returns or sets up the next four counters. A
+   shorter group has 129..255 bytes: the wrapper enters at 192 or more,
+   and the back edge sends lengths up to 128 to the integer loop. *)
+type chacha_neon_output_case = More_groups | Last_group | Three_blocks
+                            | Partial_fourth | Partial_third;;
+
+let chacha_neon_full_blocks = function
+  | More_groups | Last_group -> 4 | Three_blocks | Partial_fourth -> 3 | Partial_third -> 2;;
+
+let chacha_neon_small_counters = map (fun (off,n) ->
+  Printf.sprintf "%s = word %d" (chacha_neon_mem 64 "stk" off) n) [64,1;72,2;80,4];;
+
+let chacha_neon_out_goal case =
+  let blocks = chacha_neon_full_blocks case in
+  let bounds = match case with
+    | More_groups -> "256 < d" | Last_group -> "d = 256" | Three_blocks -> "d = 192"
+    | Partial_fourth -> "192 < d /\\ d < 256" | Partial_third -> "128 < d /\\ d < 192" in
+  let ptr = chacha_neon_at "a" (64*blocks) in
+  let stop,extra = match case with
+    | More_groups -> "0x470", [
+        "read R11 s = word(d - 256)"; "read R12 s = " ^ ptr; "read LR s = " ^ ptr;
+        "read Q12 s = word 1"; chacha_neon_mem 32 "stk" 104 ^ " = t 10";
+        chacha_neon_mem 32 "stk" 108 ^ " = t 11"] @
+        map (fun q -> Printf.sprintf "read Q%d s = %s" q
+          (chacha_neon_quad_row (chacha_neon_counter 4) q)) (0--3) @
+        chacha_neon_words "stk" 16 (chacha_neon_counter 4) @ chacha_neon_small_counters
+    | Last_group | Three_blocks -> "0xc8c", []
+    | Partial_fourth | Partial_third -> "0xc74", [
+        Printf.sprintf "read R11 s = word(d - %d)" (64*blocks);
+        "read R12 s = " ^ ptr; "read LR s = " ^ ptr; "read R10 s = stk"] @
+        chacha_neon_words "stk" 16 (chacha_neon_sum blocks) in
+  let before = [chacha_neon_rows chacha_neon_y;
+                chacha_neon_mem 32 "stk" 128 ^ " = a"; chacha_neon_mem 32 "stk" 132 ^ " = a";
+                chacha_neon_mem 32 "stk" 136 ^ " = word d"] @ chacha_neon_small_counters @
+               chacha_neon_words "stk" 16 chacha_neon_t @
+               chacha_neon_words "a" (16*blocks) chacha_neon_m in
+  let goal = parse_term (Printf.sprintf
+   "aligned 4 (stk:int32) /\\ aarch32_nowrap stk 144 /\\ d < 2 EXP 32 /\\ %s /\\
+    aarch32_nowrap (a:int32) d /\\ nonoverlapping (stk,144) (word pc:int32,0xc9c) /\\
+    nonoverlapping (a,d) (stk,144) /\\ nonoverlapping (a,d) (word pc:int32,0xc9c)
+    ==> ensures aarch32
+     (\\s. aligned_bytes_loaded s (word pc) chacha_armv4_mc /\\
+          read PC s = word(pc + 0x838) /\\ read SP s = stk /\\ %s)
+     (\\s. read PC s = word(pc + %s) /\\ read SP s = stk /\\ %s)
+     (MAYCHANGE [PC; R0; R1; R2; R3; R4; R5; R6; R7; R8; R9; R10; R11; R12; LR] ,,
+      MAYCHANGE [Q0; Q1; Q2; Q3; Q4; Q5; Q6; Q7; Q8; Q9; Q10; Q11; Q12; Q13; Q14; Q15] ,,
+      MAYCHANGE SOME_FLAGS ,, MAYCHANGE [memory :> bytes(stk,144); memory :> bytes(a,%d)] ,,
+      MAYCHANGE [events])" bounds (String.concat " /\\ " before) stop
+      (String.concat " /\\ " (extra @ chacha_neon_words "a" (16*blocks) chacha_neon_output))
+      (64*blocks)) in
+  list_mk_forall(frees goal,goal);;
+
+(* VLD1 consumes adjacent words as doublewords. *)
+let CHACHA_NEON_LOAD_PAIRS_TAC base pairs =
+  MAP_EVERY (fun j ->
+    let addr = parse_term(chacha_neon_at base (8*j) ^ ":int32") in
+    let tm = vsubst [addr,`a:int32`] `read (memory :> bytes64 a) (s0:aarch32state)` in
+    W(fun (asl,_) ->
+      let th = (REWRITE_CONV[CONJUNCT1(CONJUNCT2(CONJUNCT2 READ_MEMORY_BYTESIZED_SPLIT));
+                             GSYM WORD_ADD_ASSOC; GSYM WORD_ADD] THENC
+                NUM_REDUCE_CONV THENC REWRITE_CONV(map snd asl)) tm in
+      ASSUME_TAC th)) (0--(pairs-1));;
+
+let chacha_neon_out_proof case =
+  let blocks = chacha_neon_full_blocks case in
+  let steps first last = MAP_EVERY CHACHA_NEON_STEP_TAC (first--last) in
+  let flags n cf zf =
+    let fact b t = if b then t else mk_neg t in
+    CHACHA_FLAGS_TAC `d:num` (mk_small_numeral n)
+      [fact cf (mk_binop `(<=):num->num->bool` (mk_small_numeral n) `d:num`);
+       fact zf (mk_eq(`d:num`,mk_small_numeral n))] in
+  REWRITE_TAC[SOME_FLAGS] THEN REPEAT GEN_TAC THEN STRIP_TAC THEN ENSURES_INIT_TAC "s0" THEN
+  CHACHA_NEON_LOAD_PAIRS_TAC "stk" 8 THEN CHACHA_NEON_LOAD_PAIRS_TAC "a" (8*blocks) THEN
+  steps 1 28 THEN flags 256 (blocks=4) (case=Last_group) THEN steps 29 29 THEN
+  (match case with
+   | More_groups -> steps 30 141
+   | Last_group -> steps 30 142
+   | Three_blocks | Partial_fourth | Partial_third ->
+       steps 30 30 THEN flags 192 (blocks=3) (case=Three_blocks) THEN steps 31 31 THEN
+       (if case=Partial_third then steps 32 32 THEN flags 128 true false THEN steps 33 33 THEN
+                                   steps 34 56
+        else if case=Three_blocks then steps 32 56 else steps 32 88)) THEN
+  CHACHA_NEON_STORED_WORDS_TAC THEN ENSURES_FINAL_STATE_TAC THEN
+  ASM_REWRITE_TAC[WORD_ADD_0; WORD_XOR_SYM; WORD_ADD_ASSOC] THEN
+  ASM_SIMP_TAC[WORD_SUB; LT_IMP_LE] THEN REWRITE_TAC[WORD_ADD_AC];;
+
+let CHACHA_NEON_OUT = map (fun c -> c,prove(chacha_neon_out_goal c,chacha_neon_out_proof c))
+  [More_groups; Last_group; Three_blocks; Partial_fourth; Partial_third];;
+
+(* At the common entry the first state is in Q0-Q3. The first two rows
+   have already been copied to the other vector states. Only the low lane
+   of Q12 is one, so the additions advance the counter without carrying
+   into the nonce. *)
+let CHACHA_NEON_ENTER_GOAL =
+  let regs = map (fun q -> Printf.sprintf "read Q%d s = %s" q
+    (chacha_neon_quad_row chacha_neon_t (q mod 4))) [0;1;2;3;4;5;8;9] in
+  let integer = map (fun k -> chacha_loc k ^ " = " ^ chacha_neon_t k) (0--11) in
+  let last = map (fun k -> chacha_copy k ^ " = " ^ chacha_neon_t k) (12--15) in
+  let goal = parse_term (Printf.sprintf
+   "aligned 4 (stk:int32) /\\ nonoverlapping (stk,128) (word pc:int32,0xc9c)
+    ==> ensures aarch32
+     (\\s. aligned_bytes_loaded s (word pc) chacha_armv4_mc /\\
+          read PC s = word(pc + 0x498) /\\ read SP s = stk /\\ read Q12 s = word 1 /\\ %s)
+     (\\s. read PC s = word(pc + 0x4d0) /\\ read SP s = stk /\\ read R11 s = word 10 /\\ %s)
+     (MAYCHANGE [PC; R10; R11; R12; LR] ,, MAYCHANGE [Q6; Q7; Q10; Q11] ,,
+      MAYCHANGE [memory :> bytes32 (word_add stk (word 124))] ,, MAYCHANGE [events])"
+    (String.concat " /\\ " (regs @ integer @ last)) (chacha_neon_rows chacha_neon_counter)) in
+  list_mk_forall(frees goal,goal);;
+
+let CHACHA_NEON_ENTER = prove
+ (CHACHA_NEON_ENTER_GOAL,
+  REPEAT GEN_TAC THEN STRIP_TAC THEN ENSURES_INIT_TAC "s0" THEN
+  MAP_EVERY CHACHA_NEON_STEP_TAC (1--12) THEN ENSURES_FINAL_STATE_TAC THEN
+  ASM_REWRITE_TAC[WORD_ADD_0; WORD_OR_REFL; GSYM WORD_ADD_ASSOC; GSYM WORD_ADD] THEN
+  CONV_TAC NUM_REDUCE_CONV THEN CONV_TAC WORD_REDUCE_CONV);;
