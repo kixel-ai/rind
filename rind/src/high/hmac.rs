@@ -265,7 +265,6 @@ impl Context {
     /// Starts a tag computation under `key`.
     pub fn with_key(key: &Key) -> Self {
         let _entry = Entry::new_secret();
-        Entry::assert_secret_held();
         Self(key.start())
     }
 
@@ -569,6 +568,7 @@ impl<H: HmacHash> Clone for Tagging<H> {
 
 impl<H: HmacHash> Tagging<H> {
     fn start(key: &HmacKey<H>) -> Tagged {
+        Entry::assert_secret_held();
         H::tagged(Self {
             hmac: key.start(),
             ops: ZeroableRef::new(

@@ -272,11 +272,12 @@ impl<A: Algorithm> DecapsulationKey<A> {
     /// from ML-KEM's expanded form, which has none. An X-Wing key always has
     /// one.
     pub fn to_seed(&self) -> Option<Seed<A>> {
-        (self.seed.held != 0).then(|| {
-            let _entry = low::Entry::new_secret();
-            low::Entry::assert_secret_held();
-            Seed(self.seed.bytes.clone())
-        })
+        if self.seed.held == 0 {
+            return None;
+        }
+        let _entry = low::Entry::new_secret();
+        low::Entry::assert_secret_held();
+        Some(Seed(self.seed.bytes.clone()))
     }
 
     /// Returns the encapsulation key to send to the peer.
