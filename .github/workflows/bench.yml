@@ -424,13 +424,8 @@ jobs:
           fi
           read -ra args <<<"${{ steps.select.outputs.args }}"
           cargo=("${config[@]}" "${args[@]}" --target ${{ matrix.target }})
-          filter="^rustls-(full-handshake-(group|threads)|resumed-handshake(-threads)?)/x25519/($libs)$"
           admin/bench-report names --timed --match "$filter" "${cargo[@]}" >"$RUNNER_TEMP/benchmarks"
-          RIND_BENCH_TRACE="$RUNNER_TEMP/handshake-trace" swole bench --benchmarks "$RUNNER_TEMP/benchmarks" --out "$RUNNER_TEMP/before.json" -- -p rind-bench "${cargo[@]}"
-          admin/bench-report results "$RUNNER_TEMP/before.json" | jq -c '.[]'
-          export RIND_BENCH_TRACE="$RUNNER_TEMP/handshake-trace" RIND_BENCH_BATCH=1
           swole bench --benchmarks "$RUNNER_TEMP/benchmarks" --out "$RUNNER_TEMP/times.json" -- -p rind-bench "${cargo[@]}"
-          cat "$RIND_BENCH_TRACE"
         env:
           CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_LINKER: arm-linux-gnueabihf-gcc
           CC_armv7_unknown_linux_gnueabihf: arm-linux-gnueabihf-gcc

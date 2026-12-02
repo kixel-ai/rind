@@ -387,34 +387,12 @@ impl Threaded {
 /// provider sets up on first use, such as aws-lc's, is not timed.
 struct Pool {
     /// Each thread's queue of handshake counts to run.
-    work: Vec<mpsc::Sender<(u64, bool)>>,
+    work: Vec<mpsc::Sender<u64>>,
     /// Whether each request ran, every handshake of the pool's kind.
-    done: mpsc::Receiver<(bool, Option<(usize, i32, i32)>)>,
+    done: mpsc::Receiver<bool>,
     threads: Vec<thread::JoinHandle<()>>,
     /// What a failure names.
     what: String,
-    trace: Option<std::cell::RefCell<Trace>>,
-    batch: bool,
-}
-
-struct Trace {
-    file: std::fs::File,
-    iterations: u64,
-    repeats: usize,
-}
-
-#[cfg(target_os = "linux")]
-fn current_cpu() -> i32 {
-    unsafe extern "C" {
-        fn sched_getcpu() -> std::ffi::c_int;
-    }
-    // SAFETY: sched_getcpu takes no arguments.
-    unsafe { sched_getcpu() }
-}
-
-#[cfg(not(target_os = "linux"))]
-fn current_cpu() -> i32 {
-    -1
 }
 
 impl Pool {
@@ -432,22 +410,10 @@ impl Pool {
             );
         }
         let resumption = kind == HandshakeKind::Resumed;
-        let trace = std::env::var_os("RIND_BENCH_TRACE").map(|path| {
-            std::cell::RefCell::new(Trace {
-                file: std::fs::OpenOptions::new()
-                    .create(true)
-                    .append(true)
-                    .open(path)
-                    .unwrap(),
-                iterations: 0,
-                repeats: 0,
-            })
-        });
-        let batch = std::env::var_os("RIND_BENCH_BATCH").is_some();
         let (done_tx, done) = mpsc::channel();
         let (work, threads) = (0..count)
-            .map(|worker| {
-                let (work, jobs) = mpsc::channel::<(u64, bool)>();
+            .map(|_| {
+                let (work, jobs) = mpsc::channel::<u64>();
                 let done_tx = done_tx.clone();
                 let thread = thread::spawn(move || {
                     // Held for the thread's life, so the timed handshakes run under it.
@@ -455,14 +421,12 @@ impl Pool {
                     // Each step reports whether it ran and every handshake was
                     // of `kind`, rather than panic and leave the main thread
                     // waiting on this one.
-                    let report = |trace: bool, f: &mut dyn FnMut() -> bool| {
-                        let start = trace.then(current_cpu);
+                    let report = |f: &mut dyn FnMut() -> bool| {
                         let ok = panic::catch_unwind(AssertUnwindSafe(f));
-                        let cpus = start.map(|cpu| (worker, cpu, current_cpu()));
-                        done_tx.send((matches!(ok, Ok(true)), cpus)).unwrap();
+                        done_tx.send(matches!(ok, Ok(true))).unwrap();
                     };
                     let mut pair = None;
-                    report(false, &mut || {
+                    report(&mut || {
                         let with = provider.with_group(NamedGroup::X25519).unwrap();
                         let (client, server) = configs(with, "ecdsa-p256", resumption).unwrap();
                         handshake(&client, &server);
@@ -473,8 +437,8 @@ impl Pool {
                     let Some((client, server)) = pair else {
                         return;
                     };
-                    for (n, trace) in jobs {
-                        report(trace && n > 0, &mut || {
+                    for n in jobs {
+                        report(&mut || {
                             (0..n).all(|_| handshake_kind(&handshake(&client, &server).1) == kind)
                         });
                     }
@@ -487,66 +451,29 @@ impl Pool {
             done,
             threads,
             what: format!("a {kind:?} handshake over {provider}"),
-            trace,
-            batch,
         };
-        pool.wait(None);
+        pool.wait();
         pool
     }
 
     /// Waits for every thread's last request.
-    fn wait(&self, mut cpus: Option<&mut Vec<(usize, i32, i32)>>) {
-        let ok = (0..self.work.len()).all(|_| {
-            let (ok, worker) = self.done.recv().unwrap();
-            if let Some(worker) = worker {
-                cpus.as_mut().unwrap().push(worker);
-            }
-            ok
-        });
+    fn wait(&self) {
+        let ok = (0..self.work.len()).all(|_| self.done.recv().unwrap());
         assert!(ok, "{} failed or was not of its kind", self.what);
     }
 
-    /// Runs `iterations` handshakes, spread over the threads, returning the
-    /// wall time they took.
+    /// Runs the same number of handshakes on every worker. Calibration starts
+    /// at one iteration and can stop there for a slow handshake, so even one
+    /// iteration has to exercise the whole pool.
     fn run(&self, iterations: Iterations) -> Duration {
-        let (total, threads) = (iterations.get(), self.work.len() as u64);
-        let total = if self.batch { total * threads } else { total };
-        let trace = self.trace.as_ref().filter(|trace| {
-            let mut trace = trace.borrow_mut();
-            if trace.iterations != total {
-                trace.iterations = total;
-                trace.repeats = 0;
-            }
-            trace.repeats += 1;
-            trace.repeats <= 4
-        });
-        let mut cpus = trace.map(|_| Vec::with_capacity(self.work.len()));
         let start = Instant::now();
-        for (work, i) in self.work.iter().zip(0..) {
-            work.send((
-                total / threads + u64::from(i < total % threads),
-                trace.is_some(),
-            ))
-            .unwrap();
+        for work in &self.work {
+            work.send(iterations.get()).unwrap();
         }
-        self.wait(cpus.as_mut());
-        let elapsed = start.elapsed();
-        if let (Some(trace), Some(mut cpus)) = (trace, cpus) {
-            cpus.sort_unstable();
-            writeln!(
-                trace.borrow_mut().file,
-                "{} batch={} iterations={} total={total} cpus={cpus:?} elapsed={elapsed:?}",
-                self.what,
-                self.batch,
-                iterations.get(),
-            )
-            .unwrap();
-        }
-        if self.batch {
-            elapsed / threads as u32
-        } else {
-            elapsed
-        }
+        self.wait();
+        // Swole divides this by the iteration count. Normalize by the worker
+        // count here so the result is wall time per completed handshake.
+        start.elapsed() / u32::try_from(self.work.len()).unwrap()
     }
 }
 
