@@ -60,9 +60,14 @@ the old backend's feature in otherwise the same command.
 
    ```sh
    cargo tree --target all -i aws-lc-rs -f '{p} {f}' --depth 0
+   cargo tree --target all -i rustls -f '{p} {f}' --depth 0
    ```
 
-   The patch cannot serve aws-lc-rs's `fips` feature.
+   The patch cannot serve aws-lc-rs's `fips` feature. When the tree enables
+   rustls's `aws_lc_rs` and `tls12` features together, including through its
+   defaults, the shim needs a released rind-aws-lc-rs that exports `tls_prf`.
+   Version 1.0.3 does not export it. Cargo unifies features enabled anywhere
+   in the tree, including `tls12` from rind-rustls's defaults.
 
 2. Find the release targets: the targets the project's CI, whatever runs it,
    builds for release, including Docker images' platforms, and any
@@ -86,11 +91,11 @@ the old backend's feature in otherwise the same command.
    only that feature needs rind's: say so in its docs.
 
 Stop before changing anything if a dependency in what ships hard-wires
-ring older than 0.17. A library cannot patch for its users, so stop if any
-dependency hard-wires ring or aws-lc-rs. Also stop if MIGRATING.md lists a
-crate in the tree as Unsupported, if the tree needs the aws-lc-rs patch with
-`fips` enabled, or if the project calls an item [rind-ring's README] or
-[rind-aws-lc-rs's README] leaves out.
+ring older than 0.17. For a library, also stop if a dependency in what ships
+hard-wires ring or aws-lc-rs, since a library cannot patch for its users.
+Also stop if MIGRATING.md lists a crate in the tree as Unsupported, if the
+aws-lc-rs patch cannot serve the tree's features, or if the project calls
+an item [rind-ring's README] or [rind-aws-lc-rs's README] leaves out.
 MIGRATING.md on `main` may name items not yet released, which count as
 missing. Check every condition, then report each that holds in the format of
 step 5, without the table, naming the target, dependency path, or item, and
@@ -158,7 +163,7 @@ For each way the survey found:
   it, from `cargo tree -i <crate> -f '{p} {f}'`, and stop.
   Move rustls and the crates an adapter serves as above all the same, since
   their rind routes skip the compatibility API. Their `aws_lc_rs` features
-  build on the patch too. A dependency
+  build on the patch within the feature limits from the survey. A dependency
   that still fails to build calls an item [rind-ring's README] or
   [rind-aws-lc-rs's README] leaves out: stop, and report it as a rind gap.
 

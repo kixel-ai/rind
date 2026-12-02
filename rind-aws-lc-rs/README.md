@@ -31,8 +31,10 @@ crates.io has the name, so that crate is never published. Its version,
 such as for an exact requirement, a tree that enables `fips`, or before the
 lockfile is updated, Cargo builds crates.io's aws-lc-rs and only warns that
 the patch was not used, so check that `cargo tree -i aws-lc-rs` prints
-`aws-lc-rs v1.999.0` from rind-patch alone. The patch supports rustls's
-default `aws_lc_rs` provider for TLS 1.2 and TLS 1.3.
+`aws-lc-rs v1.999.0` from rind-patch alone. Rustls's default `tls12` feature
+requires `tls_prf`, which the published rind-aws-lc-rs 1.0.3 lacks. The
+patch fixture tests TLS 1.2 and TLS 1.3 with the adapter from this checkout
+([`sh/patch.sh`](../sh/patch.sh)).
 A library cannot patch for the binaries that use it, since Cargo applies a
 patch only in the workspace that declares it.
 
@@ -47,7 +49,7 @@ Without it, `try_fips_mode()` fails with "FIPS mode not enabled!" and every key 
 
 - The feature builds only for glibc Linux on little-endian x86_64 and aarch64, the only targets where rind-fips builds its module, and is a compile error elsewhere rather than run nothing in a module. The module also refuses to load on a CPU without the instructions [PLATFORMS.md](../PLATFORMS.md) lists.
 - The module seals only TLS 1.3 records, so `TlsRecordSealingKey::new` with `TlsProtocolId::TLS12` fails. Opening takes either version.
-- `tls_prf` runs in rind. The module has no approved TLS 1.2 key derivation service.
+- `tls_prf` and its internal HMAC calls run in rind. The module has no approved TLS 1.2 key derivation service.
 - The AES-GCM `UnboundKey`, `LessSafeKey`, `SealingKey`, and `OpeningKey` stay in rind and stay callable, opens included, with no approval claimed: the module seals only under IVs it generates, and aws-lc-rs lets these keys seal under a caller's nonce (unapproved there too). `RandomizedNonceKey` and the TLS record keys are the approved path.
 - RSA: a private key lives in the module only if its modulus is an even number of bits from 2048 to 8192, so a key of another size (an odd number of bits) is refused. PSS signs in the module only with a salt the hash's length, which `RsaPssSaltLength::Digest` and a `Custom` of that length both name: any other `RsaPssSaltLength` fails to sign, since the key cannot leave the module. A public key holds no secret, so rind validates every one, and the module verifies with those of 1024 bits (legacy algorithms) or an even 2048 to 8192; other moduli, and a PSS salt of another length, verify in rind. RSA-OAEP, which the module lacks, runs in rind.
 - ML-KEM decapsulation keys live in the module, which generates them and does not export or import one: `kem::DecapsulationKey::key_bytes` fails and `kem::DecapsulationKey::new` refuses every key, with the length errors aws-lc-rs gives. Encapsulation keys hold no secret, so they save and load as usual.
