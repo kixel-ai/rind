@@ -152,7 +152,11 @@ impl<P: ParameterSet> KeyPair<P> {
     /// loads, unless the key was loaded from its expanded form, which has
     /// none.
     pub fn to_seed(&self) -> Option<Seed> {
-        self.pair.seed().map(|seed| Seed(*seed))
+        self.pair.seed().map(|seed| {
+            let _entry = low::Entry::new_secret();
+            low::Entry::assert_secret_held();
+            Seed(*seed)
+        })
     }
 
     /// Whether the key pair has its seed, which it lacks when loaded from its

@@ -191,8 +191,15 @@ pub static HMAC_SHA512: Algorithm = Algorithm {
 };
 
 /// An HMAC key, keyed once and reused for every message; wiped on drop.
-#[derive(Clone)]
 pub struct Key(Keyed);
+
+impl Clone for Key {
+    fn clone(&self) -> Self {
+        // Copy the keyed hash states with the CPU's secret-data protections on.
+        let _entry = Entry::new_secret();
+        Self(self.0.clone())
+    }
+}
 
 impl Key {
     /// Keys `algorithm` with `key_value`, which may be any length.
@@ -244,13 +251,22 @@ impl fmt::Debug for Key {
 /// An in-progress tag computation, for a message given in pieces; wiped on drop.
 ///
 /// A clone forks the computation, so messages sharing a prefix process it once.
-#[derive(Clone)]
 pub struct Context(Streaming);
+
+impl Clone for Context {
+    fn clone(&self) -> Self {
+        // Copy the keyed hash states with the CPU's secret-data protections on.
+        let _entry = Entry::new_secret();
+        Self(self.0.clone())
+    }
+}
 
 impl Context {
     /// Starts a tag computation under `key`.
     pub fn with_key(key: &Key) -> Self {
-        Self(key.0.start())
+        let _entry = Entry::new_secret();
+        Entry::assert_secret_held();
+        Self(key.start())
     }
 
     /// Adds `data` to the message.
@@ -494,6 +510,7 @@ struct KeyOps<H: HmacHash> {
 // Not derived, as for `HmacKey`.
 impl<H: HmacHash> Clone for Keying<H> {
     fn clone(&self) -> Self {
+        Entry::assert_secret_held();
         Self {
             key: self.key.clone(),
             ops: self.ops,
@@ -542,6 +559,7 @@ struct TagOps<H: HmacHash> {
 // Not derived, as for `HmacKey`.
 impl<H: HmacHash> Clone for Tagging<H> {
     fn clone(&self) -> Self {
+        Entry::assert_secret_held();
         Self {
             hmac: self.hmac.clone(),
             ops: self.ops,
@@ -682,17 +700,24 @@ mod tests {
             for key_len in [16, 200] {
                 let key = vec![0x5a; key_len];
                 let message = [0xa5; 300];
-                let wanted = sign(&Key::new(algorithm, &key), &message);
+                let reference_key = Key::new(algorithm, &key);
+                let wanted = sign(&reference_key, &message);
+                let wanted_prefix = sign(&reference_key, &message[..100]);
 
                 crate::low::ct::secret_slice(&key);
                 crate::low::ct::secret_slice(&message);
                 let key = Key::new(algorithm, &key);
-                let mut ctx = Context::with_key(&key);
+                let mut ctx = Context::with_key(&key.clone());
                 ctx.update(&message[..100]);
-                ctx.update(&message[100..]);
+                let mut fork = ctx.clone();
+                fork.update(&message[100..]);
+                assert_eq!(
+                    crate::low::ct::into_public(fork.sign()).as_ref(),
+                    wanted.as_ref()
+                );
                 assert_eq!(
                     crate::low::ct::into_public(ctx.sign()).as_ref(),
-                    wanted.as_ref()
+                    wanted_prefix.as_ref()
                 );
                 assert_eq!(verify(&key, &message, wanted.as_ref()), Ok(()));
             }
