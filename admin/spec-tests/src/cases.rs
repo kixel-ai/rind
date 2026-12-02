@@ -2741,6 +2741,19 @@ fn slhdsa<P: rind::slh_dsa::ParameterSet>(run: &mut Run, set: &str) {
             &hex(&bad),
         ];
         run.check(Rind, "random (changed signature)", &words, "0");
+        // A public key with a byte past `PK.seed || PK.root`, which rind refuses.
+        let extended = [pk, &[0]].concat();
+        assert!(PublicKey::<P>::new(&extended).is_err());
+        let words = [
+            "slhdsa-verify",
+            set,
+            "external",
+            &hex(&extended),
+            &hex(&message),
+            "-",
+            &hex(signature.as_ref()),
+        ];
+        run.check(Rind, "random (extended key)", &words, "0");
 
         if sign {
             let addrnd = run.rng.bytes(n);

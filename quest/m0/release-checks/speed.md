@@ -53,7 +53,8 @@ Measured job times: median and maximum minutes over successful scheduled runs on
 | `wasm` (build) | ubuntu-latest | 13 / 19 | wasmtime and Node, not CPU emulation | `public` |
 | `portable` (build) | ubuntu-latest | 12 / 18 | no | `public` |
 | `android (x86_64-linux-android)` (build) | ubuntu-latest | 10 to 11 / 11 | `cross` image | native on `public` x86_64 |
-| `dart-android`, `dart` rows (build) | various | 1 to 8 | no | `public` or hosted per OS; `dart (macos-15-intel)` dropped |
+| `dart-android` (build) | ubuntu-latest | 1 to 8 | Android emulator, its armv7 APK under ARM translation | signal until a native replacement exists |
+| `dart` rows (build) | various | 1 to 8 | no | `public` or hosted per OS; `dart (macos-15-intel)` dropped |
 | `tsan` (sanitizers) | ubuntu-latest | 6 / 7 | no | `public` |
 | `openmls` (build) | ubuntu-latest | 6 / 7 | no | interop, signal |
 | `python` wheels and sdist | various | 2 to 6 / 10 | armv7 wheel's tests under qemu-user | `public`; the armv7 wheel's test on `public-aarch32`; `x86_64-apple-darwin` dropped |
