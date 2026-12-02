@@ -2494,7 +2494,9 @@ fn mldsa<P: rind::ml_dsa::ParameterSet>(run: &mut Run, set: &str, part: usize, p
         // The spec must accept rind's signature, and match rind's verdict on
         // the copy with a bit flipped.
         if key.public_key().verify(&ctx, &msg, sig.as_ref()).is_err() {
-            run.fail(format!("random: rind refused its own ML-DSA-{set} signature"));
+            run.fail(format!(
+                "random: rind refused its own ML-DSA-{set} signature"
+            ));
         }
         let bad_want = match key.public_key().verify(&ctx, &msg, &bad) {
             Ok(()) => "1",
