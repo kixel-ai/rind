@@ -253,7 +253,7 @@ some operands, so it is not constant-time on them:
 
 On 32-bit `powerpc`, rind's Curve25519 also branches on secrets whatever the
 core, in compiled code that is not rind's: LLVM compiles curve25519-dalek
-5.0.0's table lookup (`LookupTable::select`, `window.rs`), through subtle
+5.1.0's table lookup (`LookupTable::select`, `window.rs`), through subtle
 2.6.1's `u16::ct_eq`, to a compare and branch on the secret window, since the
 target has no conditional move (UPSTREAM.md, "subtle's comparisons branch
 on 32-bit PowerPC"). That lookup runs in every Edwards and
