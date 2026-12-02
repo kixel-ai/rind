@@ -29,6 +29,9 @@ On x86_64 Linux with ADX (Broadwell or later), count a change's instructions aga
 nix develop .#bench --command swole sim main -- -p rind-bench --bench sha2
 ```
 
+The base must use a swole harness that marks the measured call. For an older
+base, run `swole sim` without a base from each checkout's own bench shell.
+
 [BENCHMARKS.md](BENCHMARKS.md#updating-this-report) says how to refresh the benchmark report.
 
 With [Nix](https://nixos.org), `nix develop` (or direnv) provides CI's
