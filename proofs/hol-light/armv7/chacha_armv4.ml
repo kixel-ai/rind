@@ -856,7 +856,7 @@ let () =
               string_of_int offset ^ ", not 0x400");;
 
 (* ------------------------------------------------------------------------- *)
-(* One double round, the integer loop's body, 0x90 to 0x244.                 *)
+(* The double-round and byte-loop traces of both routines.                   *)
 (* ------------------------------------------------------------------------- *)
 
 (* Both round bodies spill the same integer registers into the same stack
@@ -1044,6 +1044,10 @@ let chacha_tail_safe entry scratch count =
 
 let CHACHA_NOHW_TAIL_SAFE = chacha_tail_safe 0x3d0 `R9` `R8`;;
 let CHACHA_NEON_TAIL_SAFE = chacha_tail_safe 0xc74 `R10` `R11`;;
+
+(* ------------------------------------------------------------------------- *)
+(* One double round, the integer loop's body, 0x90 to 0x244.                 *)
+(* ------------------------------------------------------------------------- *)
 
 (* Where the integer loop keeps word k of the state: words 0 to 9 in R0 to
    R9, 12, 13, and 14 in R12, R10, and LR, and 10, 11, and 15 in the stack's
@@ -1526,9 +1530,8 @@ let CHACHA_FLAGS_TAC m c facts =
       RULE_ASSUM_TAC(fun a -> if is_flag a then REWRITE_RULE[th'] a else a))
     THENL [ASM_ARITH_TAC; ALL_TAC]) facts;;
 
-(* A full block either returns to the round loop with updated pointers or
-   finishes. A short block materializes the keystream on the stack and
-   feeds the two public pointers to the byte loop. *)
+(* A skipped load still contributes an event at its effective address. Its
+   zero-length range is contained even when the address is below the frame. *)
 let CHACHA_INBOUNDS_TAC =
   REWRITE_TAC[MEMACCESS_INBOUNDS_APPEND] THEN REPEAT CONJ_TAC THEN
   (DISCHARGE_MEMACCESS_INBOUNDS_USING_ASM_TAC ORELSE
@@ -1536,6 +1539,9 @@ let CHACHA_INBOUNDS_TAC =
     REPEAT CONJ_TAC THEN
     REPEAT ((DISJ1_TAC THEN CONTAINED_TAC) ORELSE DISJ2_TAC ORELSE CONTAINED_TAC)));;
 
+(* A full block either returns to the round loop with updated pointers or
+   finishes. A short block materializes the keystream on the stack and
+   feeds the two public pointers to the byte loop. *)
 let CHACHA_NOHW_OUTPUT_SAFE = prove
  (`!pc stk a d.
     aligned 4 stk /\ aarch32_nowrap stk 140 /\ 0 < d /\ d < 2 EXP 32 /\
@@ -1646,6 +1652,189 @@ let CHACHA_NOHW_LOOP_SAFE = prove
   ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[GSYM APPEND_ASSOC; MEMACCESS_INBOUNDS_APPEND] THEN
   MP_TAC(SPECL [`10`; `word(pc+0x90):int32`; `word(pc+0x244):int32`;
                 `word(pc+0x248):int32`; `stk:int32`] CHACHA_ROUNDS_INBOUNDS) THEN
+  DISCH_TAC THEN REPEAT CONJ_TAC THEN DISCHARGE_MEMACCESS_INBOUNDS_TAC);;
+
+(* At the NEON output, the public length chooses zero to four complete
+   blocks, followed, for a partial block, by the byte loop. *)
+let CHACHA_NEON_OUTPUT_SAFE = prove
+ (`!pc stk a d.
+    aligned 4 stk /\ aarch32_nowrap stk 140 /\ 0 < d /\ d < 2 EXP 32 /\
+    aarch32_nowrap a d /\ nonoverlapping (stk,140) (word pc:int32,0xc9c) /\
+    nonoverlapping (a,d) (stk,140) /\ nonoverlapping (a,d) (word pc,0xc9c)
+    ==> ?delta. !e. ensures aarch32
+     (\s. aligned_bytes_loaded s (word pc) chacha_armv4_mc /\ read PC s = word(pc+0x838) /\
+          read SP s = stk /\
+          read (memory :> bytes32 (word_add stk (word 128))) s = a /\
+          read (memory :> bytes32 (word_add stk (word 132))) s = a /\
+          read (memory :> bytes32 (word_add stk (word 136))) s = word d /\ read events s = e)
+     (\s. read PC s = word(pc + (if 256 < d then 0x470 else 0xc8c)) /\ read SP s = stk /\
+          (256 < d ==> read R11 s = word(d-256) /\ read R12 s = word_add a (word 256) /\
+                       read LR s = word_add a (word 256)) /\
+          read events s = APPEND delta e /\
+          memaccess_inbounds delta [(a,d); (stk,140)] [(a,d); (stk,140)])
+     (MAYCHANGE [PC; R0; R1; R2; R3; R4; R5; R6; R7; R8; R9; R10; R11; R12; LR] ,,
+      MAYCHANGE [Q0; Q1; Q2; Q3; Q4; Q5; Q6; Q7; Q8; Q9; Q10; Q11; Q12; Q13; Q14; Q15] ,,
+      MAYCHANGE SOME_FLAGS ,, MAYCHANGE [memory :> bytes(a,d); memory :> bytes(stk,140)] ,,
+      MAYCHANGE [events])`,
+  let at = mk_small_numeral in
+  let steps p q = AARCH32_STEPS_TAC CHACHA_EXEC ((p / 4)--(q / 4)) in
+  let bounds k partial =
+    if partial then
+      if k = 256 then `256 < d`
+      else vsubst [at k,`lo:num`; at(k+64),`hi:num`] `lo < d /\ d < hi`
+    else mk_eq(`d:num`,at k) in
+  let sizes = [0,true; 64,false; 64,true; 128,false; 128,true;
+               192,false; 192,true; 256,false; 256,true] in
+  let path (k,partial) =
+    let cmp c =
+      let ge = vsubst [at c,`c:num`] `c <= d` and eq = mk_eq(`d:num`,at c) in
+      CHACHA_FLAGS_TAC `d:num` (at c)
+        [(if k >= c then ge else mk_neg ge); (if k = c && not partial then eq else mk_neg eq)] in
+    let byte_tail last =
+      let len = if k = 0 then `d:num` else vsubst [at k,`k:num`] `d-k:num` in
+      let buf = if k = 0 then `a:int32` else vsubst [at k,`k:num`] `word_add a (word k):int32` in
+      let pos = parse_term(Printf.sprintf "read events s%d" (last/4)) in
+      MP_TAC(SPECL [pos; `pc:num`; `stk:int32`; buf; len] CHACHA_NEON_TAIL_SAFE) THEN
+      ANTS_TAC THENL
+       [ASM_REWRITE_TAC[] THEN REPEAT CONJ_TAC THEN TRY ASM_ARITH_TAC THEN NONOVERLAPPING_TAC;
+        ALL_TAC] THEN
+      ASM_SIMP_TAC[SOME_FLAGS; WORD_SUB] THEN AARCH32_BIGSTEP_TAC CHACHA_EXEC "s1000" THEN
+      MP_TAC(SPECL [len;len; `word(pc+0xc74):int32`; `word(pc+0xc88):int32`;
+                    `word(pc+0xc8c):int32`; buf; `stk:int32`] CHACHA_TAIL_INBOUNDS) THEN
+      REWRITE_TAC[LE_REFL] THEN DISCH_TAC in
+    let tail_path =
+      if k = 256 then steps 0x8ac 0xa68 THEN (if partial then ALL_TAC else steps 0xa6c 0xa6c)
+      else
+        let rec select = function
+          | [] -> steps 0xad8 0xae8 THEN byte_tail 0xae8
+          | (c,test,first,beq,last)::cs ->
+              steps test test THEN cmp c THEN steps (test+4) (test+4) THEN
+              (if c > k then select cs
+               else steps first beq THEN
+                    (if partial then steps (beq+4) last THEN byte_tail last else ALL_TAC)) in
+        select [192,0xac0,0xb90,0xbf0,0xc70; 128,0xac8,0xb30,0xb70,0xb88;
+                64,0xad0,0xaf0,0xb10,0xb28] in
+    X_META_EXISTS_TAC (genvar `:aarch32_uarch_event list`) THEN GEN_TAC THEN
+    ENSURES_INIT_TAC "s0" THEN steps 0x838 0x8a4 THEN cmp 256 THEN steps 0x8a8 0x8a8 THEN
+    (if 0 < k then SUBGOAL_THEN (vsubst [at k,`k:num`] `k <= d`) ASSUME_TAC THENL
+      [ASM_ARITH_TAC; ALL_TAC] else ALL_TAC) THEN
+    tail_path THEN ENSURES_FINAL_STATE_TAC THEN
+    SUBGOAL_THEN (if k = 256 && partial then `256 < d` else `~(256 < d)`) ASSUME_TAC THENL
+     [ASM_ARITH_TAC; ALL_TAC] THEN
+    ASM_SIMP_TAC[WORD_SUB; LT_IMP_LE] THEN CONV_TAC NUM_REDUCE_CONV THEN
+    REWRITE_TAC[] THEN CONJ_TAC THENL
+     [EXISTS_E2_TAC(ref [`pc:num`; `stk:int32`; `a:int32`; `d:num`]);
+      CHACHA_INBOUNDS_TAC] in
+  REWRITE_TAC[SOME_FLAGS] THEN REPEAT GEN_TAC THEN STRIP_TAC THEN
+  SUBGOAL_THEN (list_mk_disj (map (fun (k,p) -> bounds k p) sizes))
+    (REPEAT_TCL DISJ_CASES_THEN (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC)) THENL
+   (ASM_ARITH_TAC :: map path sizes));;
+
+(* The back edge reloads the integer state and either prepares the next
+   four-block batch or takes the handoff with its three public registers
+   still holding the new length and pointers. *)
+let CHACHA_NEON_OUTER_SAFE = prove
+ (`!pc stk a d. aligned 4 stk /\ aarch32_nowrap stk 140 /\ d < 2 EXP 32 /\
+    nonoverlapping (stk,140) (word pc:int32,0xc9c) ==>
+    ?delta. !e. ensures aarch32
+     (\s. aligned_bytes_loaded s (word pc) chacha_armv4_mc /\ read PC s = word(pc+0x470) /\
+          read SP s = stk /\ read R11 s = word d /\ read R12 s = a /\ read LR s = a /\
+          read events s = e)
+     (\s. read PC s = word(pc + (if d <= 128 then 0xa70 else 0x4d0)) /\ read SP s = stk /\
+          (if d <= 128 then read R11 s = word d /\ read R12 s = a /\ read LR s = a
+           else read R11 s = word 10 /\
+                read (memory :> bytes32 (word_add stk (word 128))) s = a /\
+                read (memory :> bytes32 (word_add stk (word 132))) s = a /\
+                read (memory :> bytes32 (word_add stk (word 136))) s = word d) /\
+          read events s = APPEND delta e /\ memaccess_inbounds delta [(stk,140)] [(stk,140)])
+     (MAYCHANGE [PC; R0; R1; R2; R3; R4; R5; R6; R7; R8; R9; R10; R11; R12; LR] ,,
+      MAYCHANGE [Q0; Q1; Q2; Q3; Q4; Q5; Q6; Q7; Q8; Q9; Q10; Q11; Q12; Q13; Q14; Q15] ,,
+      MAYCHANGE SOME_FLAGS ,, MAYCHANGE [memory :> bytes(stk,140)] ,, MAYCHANGE [events])`,
+  REWRITE_TAC[SOME_FLAGS] THEN REPEAT GEN_TAC THEN STRIP_TAC THEN
+  ASM_CASES_TAC `128 < d` THENL [ALL_TAC; ASM_CASES_TAC `d = 128`] THENL
+   [X_META_EXISTS_TAC `next:aarch32_uarch_event list`;
+    X_META_EXISTS_TAC `equal:aarch32_uarch_event list`;
+    X_META_EXISTS_TAC `handoff:aarch32_uarch_event list`] THEN
+  X_GEN_TAC `e:aarch32_uarch_event list` THEN ENSURES_INIT_TAC "s0" THEN
+  AARCH32_STEPS_TAC CHACHA_EXEC [1;2] THENL
+   [CHACHA_FLAGS_TAC `d:num` `128` [`128 <= d`; `~(d = 128)`] THEN
+    AARCH32_STEPS_TAC CHACHA_EXEC (3--22);
+    CHACHA_FLAGS_TAC `d:num` `128` [`128 <= d`; `d = 128`] THEN AARCH32_STEPS_TAC CHACHA_EXEC [3];
+    CHACHA_FLAGS_TAC `d:num` `128` [`~(128 <= d)`; `~(d = 128)`] THEN AARCH32_STEPS_TAC CHACHA_EXEC [3]] THEN
+  ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[GSYM NOT_LT] THEN
+  (CONJ_TAC THENL
+    [EXISTS_E2_TAC(ref [`pc:num`; `stk:int32`; `a:int32`; `d:num`]);
+     DISCHARGE_MEMACCESS_INBOUNDS_TAC]));;
+
+(* A nonzero remainder here means the back edge chose the integer loop.
+   Quantifying it before the machine state makes the choice public too. *)
+let CHACHA_NEON_LOOP_SAFE = prove
+ (`!d pc stk a.
+    aligned 4 stk /\ aarch32_nowrap stk 140 /\ 0 < d /\ d < 2 EXP 32 /\
+    aarch32_nowrap a d /\ nonoverlapping (stk,140) (word pc:int32,0xc9c) /\
+    nonoverlapping (a,d) (stk,140) /\ nonoverlapping (a,d) (word pc,0xc9c)
+    ==> ?rest delta. rest <= d /\ rest <= 128 /\ !e. ensures aarch32
+     (\s. aligned_bytes_loaded s (word pc) chacha_armv4_mc /\ read PC s = word(pc+0x4d0) /\
+          read SP s = stk /\ read R11 s = word 10 /\
+          read (memory :> bytes32 (word_add stk (word 128))) s = a /\
+          read (memory :> bytes32 (word_add stk (word 132))) s = a /\
+          read (memory :> bytes32 (word_add stk (word 136))) s = word d /\ read events s = e)
+     (\s. read PC s = word(pc + (if rest = 0 then 0xc8c else 0xa70)) /\ read SP s = stk /\
+          (~(rest = 0) ==> read R11 s = word rest /\ read R12 s = word_add a (word(d-rest)) /\
+                           read LR s = word_add a (word(d-rest))) /\
+          read events s = APPEND delta e /\
+          memaccess_inbounds delta [(a,d); (stk,140)] [(a,d); (stk,140)])
+     (MAYCHANGE [PC; R0; R1; R2; R3; R4; R5; R6; R7; R8; R9; R10; R11; R12; LR] ,,
+      MAYCHANGE [Q0; Q1; Q2; Q3; Q4; Q5; Q6; Q7; Q8; Q9; Q10; Q11; Q12; Q13; Q14; Q15] ,,
+      MAYCHANGE SOME_FLAGS ,, MAYCHANGE [memory :> bytes(a,d); memory :> bytes(stk,140)] ,,
+      MAYCHANGE [events])`,
+  let rounds = `chacha_rounds_events 10 (word(pc+0x4d0)) (word(pc+0x834)) (word(pc+0x838)) stk` in
+  let output = `output:aarch32_uarch_event list` and outer = `outer:aarch32_uarch_event list` in
+  let suffix = `suffix:aarch32_uarch_event list` in
+  let append x y = list_mk_icomb "APPEND" [x;y] in
+  let start = append output rounds in
+  let enter = append outer start in
+  let use label src dst =
+    REMOVE_THEN label (MP_TAC o SPEC (parse_term("read events " ^ src))) THEN
+    ASM_REWRITE_TAC[SOME_FLAGS] THEN AARCH32_BIGSTEP_TAC CHACHA_EXEC dst in
+  MATCH_MP_TAC num_WF THEN X_GEN_TAC `d:num` THEN DISCH_THEN(LABEL_TAC "ih") THEN
+  REPEAT GEN_TAC THEN STRIP_TAC THEN
+  MP_TAC(SPECL [`pc:num`; `stk:int32`; `a:int32`; `d:num`] CHACHA_NEON_OUTPUT_SAFE) THEN
+  ASM_REWRITE_TAC[] THEN DISCH_THEN(X_CHOOSE_THEN output (LABEL_TAC "output")) THEN
+  ASM_CASES_TAC `256 < d` THENL
+   [MP_TAC(SPECL [`pc:num`; `stk:int32`; `word_add a (word 256):int32`; `d-256`] CHACHA_NEON_OUTER_SAFE) THEN
+    ANTS_TAC THENL [ASM_REWRITE_TAC[] THEN ASM_ARITH_TAC; ALL_TAC] THEN
+    DISCH_THEN(X_CHOOSE_THEN outer (LABEL_TAC "outer")) THEN
+    ASM_CASES_TAC `d-256 <= 128` THENL
+     [EXISTS_TAC `d-256` THEN EXISTS_TAC enter THEN
+      SUBGOAL_THEN `~(d-256=0) /\ d-(d-256)=256` STRIP_ASSUME_TAC THENL [ASM_ARITH_TAC; ALL_TAC];
+      USE_THEN "ih" (MP_TAC o SPEC `d-256`) THEN
+      ANTS_TAC THENL [ASM_ARITH_TAC; DISCH_THEN(MP_TAC o SPECL
+       [`pc:num`; `stk:int32`; `word_add a (word 256):int32`])] THEN
+      ANTS_TAC THENL
+       [ASM_REWRITE_TAC[] THEN REPEAT CONJ_TAC THEN TRY ASM_ARITH_TAC THEN
+        TRY NONOVERLAPPING_TAC THEN MATCH_MP_TAC CHACHA_SUFFIX_NOWRAP THEN ASM_REWRITE_TAC[];
+        DISCH_THEN(X_CHOOSE_THEN `rest:num` (X_CHOOSE_THEN suffix
+          (CONJUNCTS_THEN2 ASSUME_TAC (CONJUNCTS_THEN2 ASSUME_TAC (LABEL_TAC "suffix")))))] THEN
+      EXISTS_TAC `rest:num` THEN EXISTS_TAC(append suffix enter) THEN
+      SUBGOAL_THEN `rest <= d /\ 256 + ((d-256)-rest) = d-rest` STRIP_ASSUME_TAC THENL
+       [ASM_ARITH_TAC; ALL_TAC]];
+    EXISTS_TAC `0` THEN EXISTS_TAC start] THEN
+  ASM_REWRITE_TAC[LE_0; ARITH_RULE `d-256 <= d`] THEN
+  X_GEN_TAC `e:aarch32_uarch_event list` THEN REWRITE_TAC[SOME_FLAGS; fst CHACHA_EXEC] THEN
+  ENSURES_INIT_TAC "s0" THEN
+  MP_TAC(SPECL [`e:aarch32_uarch_event list`; `pc:num`; `stk:int32`] CHACHA_NEON_ROUNDS_SAFE) THEN
+  (ANTS_TAC THENL [ASM_REWRITE_TAC[] THEN NONOVERLAPPING_TAC; ALL_TAC]) THEN
+  ASM_REWRITE_TAC[SOME_FLAGS] THEN AARCH32_BIGSTEP_TAC CHACHA_EXEC "s1" THEN
+  use "output" "s1" "s2" THENL
+   [use "outer" "s2" "s3";
+    use "outer" "s2" "s3" THEN use "suffix" "s3" "s4" THEN
+    ASM_CASES_TAC `rest=0` THEN RULE_ASSUM_TAC(REWRITE_RULE[GSYM WORD_ADD_ASSOC; GSYM WORD_ADD]) THEN
+    FIRST_ASSUM(fun th -> RULE_ASSUM_TAC(fun a -> if a = th then a else REWRITE_RULE[th] a));
+    ALL_TAC] THEN
+  ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[GSYM APPEND_ASSOC; MEMACCESS_INBOUNDS_APPEND] THEN
+  MP_TAC(SPECL [`10`; `word(pc+0x4d0):int32`; `word(pc+0x834):int32`;
+                `word(pc+0x838):int32`; `stk:int32`] CHACHA_ROUNDS_INBOUNDS) THEN
   DISCH_TAC THEN REPEAT CONJ_TAC THEN DISCHARGE_MEMACCESS_INBOUNDS_TAC);;
 
 (* The input state's copy in the stack's first 16 words. *)
@@ -2285,3 +2474,45 @@ let CHACHA20_CTR32_NOHW_SUBROUTINE_SAFE = REWRITE_RULE[RIGHT_IMP_EXISTS_THM; SKO
   AARCH32_STEPS_TAC CHACHA_EXEC (22--23) THEN ENSURES_FINAL_STATE_TAC THEN
   ASM_REWRITE_TAC[] THEN CONJ_TAC THENL
    [EXISTS_E2_TAC allowed_vars_e; DISCHARGE_MEMACCESS_INBOUNDS_TAC]));;
+
+let CHACHA20_CTR32_NEON_SUBROUTINE_SAFE = REWRITE_RULE[RIGHT_IMP_EXISTS_THM; SKOLEM_THM] (prove
+ (chacha_subroutine_safe_goal 0x400 256 32,
+  REWRITE_TAC[ALL; C_ARGUMENTS; MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI; SOME_FLAGS] THEN
+  MAP_EVERY X_GEN_TAC [`buf:int32`; `n:num`; `keyp:int32`; `cnp:int32`; `pc:num`; `returnaddress:int32`] THEN
+  WORD_FORALL_OFFSET_TAC 256 THEN X_GEN_TAC `stk:int32` THEN STRIP_TAC THEN
+  RULE_ASSUM_TAC(CONV_RULE(ONCE_DEPTH_CONV NORMALIZE_ALIGNED_WORD_CONV)) THEN
+  MP_TAC(SPECL [`n:num`; `pc:num`; `stk:int32`; `buf:int32`] CHACHA_NEON_LOOP_SAFE) THEN
+  ANTS_TAC THENL
+   [ASM_REWRITE_TAC[] THEN REPEAT CONJ_TAC THEN TRY NONOVERLAPPING_TAC THEN
+    UNDISCH_TAC `aarch32_nowrap (stk:int32) 256` THEN REWRITE_TAC[aarch32_nowrap] THEN ARITH_TAC;
+    DISCH_THEN(X_CHOOSE_THEN `rest:num` (X_CHOOSE_THEN `looptrace:aarch32_uarch_event list`
+      (CONJUNCTS_THEN2 ASSUME_TAC (CONJUNCTS_THEN2 ASSUME_TAC (LABEL_TAC "loop")))))] THEN
+  ASM_CASES_TAC `rest = 0` THENL
+   [X_META_EXISTS_TAC `direct:aarch32_uarch_event list`;
+    MP_TAC(SPECL [`rest:num`; `pc:num`; `word_add stk (word 80):int32`;
+                  `word_add buf (word(n-rest)):int32`] CHACHA_NOHW_LOOP_SAFE) THEN
+    ANTS_TAC THENL
+     [REPEAT CONJ_TAC THEN TRY (ALIGNED_WORD_TAC THEN NO_TAC) THEN TRY ASM_ARITH_TAC THEN
+      TRY (MATCH_MP_TAC AARCH32_NOWRAP_OFFSET THEN
+           FIRST_ASSUM(fun th -> EXISTS_TAC(rand(concl th)) THEN ASM_REWRITE_TAC[] THEN ASM_ARITH_TAC)) THEN
+      NONOVERLAPPING_TAC;
+      DISCH_THEN(X_CHOOSE_THEN `scalartrace:aarch32_uarch_event list` (LABEL_TAC "scalar"))] THEN
+    X_META_EXISTS_TAC `handoff:aarch32_uarch_event list`] THEN
+  GEN_TAC THEN ENSURES_EXISTING_PRESERVED_TAC `SP` THEN
+  MAP_EVERY (fun c -> ENSURES_PRESERVED_TAC ("init_" ^ fst(dest_const c)) c)
+    [`R4`; `R5`; `R6`; `R7`; `R8`; `R9`; `R10`; `R11`; `Q4`; `Q5`; `Q6`; `Q7`] THEN
+  REWRITE_TAC(!simulation_precanon_thms) THEN ENSURES_INIT_TAC "s0" THEN
+  AARCH32_STEPS_TAC CHACHA_EXEC (1--39) THEN
+  REMOVE_THEN "loop" (MP_TAC o SPEC `read events s39`) THEN
+  ASM_REWRITE_TAC[SOME_FLAGS] THEN AARCH32_BIGSTEP_TAC CHACHA_EXEC "s40" THENL
+   [AARCH32_STEPS_TAC CHACHA_EXEC (41--44);
+    AARCH32_STEPS_TAC CHACHA_EXEC (41--60) THEN
+    REMOVE_THEN "scalar" (MP_TAC o SPEC `read events s60`) THEN
+    ASM_REWRITE_TAC[SOME_FLAGS] THEN AARCH32_BIGSTEP_TAC CHACHA_EXEC "s61" THEN
+    AARCH32_STEPS_TAC CHACHA_EXEC (62--63)] THEN
+  ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[AARCH32_JOIN_HALVES] THEN
+  (CONJ_TAC THENL
+    [EXISTS_E2_TAC(ref [`buf:int32`; `n:num`; `keyp:int32`; `cnp:int32`; `pc:num`; `stk:int32`;
+                        `returnaddress:int32`; `rest:num`; `looptrace:aarch32_uarch_event list`;
+                        `scalartrace:aarch32_uarch_event list`]);
+     CHACHA_INBOUNDS_TAC])));;
