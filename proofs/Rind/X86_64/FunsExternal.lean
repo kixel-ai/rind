@@ -664,12 +664,6 @@ opaque low.x86_64.p384_montjscalarmul_alt.p384_montjscalarmul_alt
   Array Std.U64 18#usize → Array Std.U64 6#usize → Array Std.U64 18#usize
     → Result (Array Std.U64 18#usize)
 
-opaque high.sec1.decode
-  : Slice Std.U8 → high.asn1.ObjectId → Result (core.result.Result high.sec1.Decoded error.Error)
-
-opaque high.sec1.decode_pkcs8
-  : Slice Std.U8 → high.asn1.ObjectId → Result (core.result.Result high.sec1.Decoded error.Error)
-
 opaque low.x86_64.bignum_mod_n384.bignum_mod_n384
   :
   Array Std.U64 6#usize → Array Std.U64 6#usize → Result (Array Std.U64
@@ -685,16 +679,10 @@ opaque low.x86_64.p384_montjadd_alt.p384_montjadd_alt
   Array Std.U64 18#usize → Array Std.U64 18#usize → Array Std.U64 18#usize
     → Result (Array Std.U64 18#usize)
 
-opaque high.curve.P256.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.oid
-  : Result high.asn1.ObjectId
-
 /-- P-256's ECDSA key generation, which the signing theorems model. -/
 opaque high.curve.P256.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.generate_random_key
   {T0 : Type _} (midrngRandomSourceInst : mid.rng.RandomSource T0) :
   T0 → Result ((core.result.Result mid.p256.StaticPrivateKey error.Error) × T0)
-
-opaque high.curve.P384.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.oid
-  : Result high.asn1.ObjectId
 
 /-- P-384's ECDSA key generation, which the signing theorems model. -/
 opaque high.curve.P384.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.generate_random_key
@@ -1145,17 +1133,7 @@ opaque low.x86_64.mlkem768_vg.KeyPair.decaps
   low.x86_64.mlkem768_vg.KeyPair → Array Std.U8 2400#usize → Array Std.U8
     1088#usize → Result (Option (Array Std.U8 32#usize))
 
-/-! RSA's DER parsing and encoding, which the ✓ leaves out. -/
-
-opaque high.rsa.pkcs1_components
-  :
-  Slice Std.U8 → Result (core.result.Result ((Slice Std.U8) × (Slice
-    Std.U8)) error.Error)
-
-opaque high.rsa.spki_components
-  :
-  Slice Std.U8 → Result (core.result.Result ((Slice Std.U8) × (Slice
-    Std.U8)) error.Error)
+/-! RSA's PKCS#1 encoding, which a key keeps and no theorem reads. -/
 
 opaque high.rsa.VerifyingKey.to_pkcs1_der
   :
@@ -1201,5 +1179,140 @@ target runs as the same Rust and so translates once, in `Rind.Der`, where
 `Rind.Der.EcdsaSig` proves it. -/
 def high.ecdsa.der_to_fixed : Slice Std.U8 → Slice Std.U8 → Result (Bool × Slice Std.U8) :=
   rind.der.high.ecdsa.der_to_fixed
+
+/-! DER key containers' decoding, which every target runs as the same Rust
+and so translates once, in `Rind.Der`, where `Rind.Der.Keys` proves it, as
+`der_to_fixed` is. Its types are that translation's of the same Rust:
+an `ObjectId` and a `Decoded` hold the same fields, and its errors are the
+same enums, mapped variant to variant. `C::oid()` clones the curve's OID,
+which `Rind.Der.Oid` evaluates:
+
+```rust
+    fn oid() -> asn1::ObjectId {
+        asn1::oid::id_prime256v1.clone()
+    }
+
+    fn oid() -> asn1::ObjectId {
+        asn1::oid::secp384r1.clone()
+    }
+
+```
+-/
+
+/-- A `high::asn1::Error` of `Rind.Der`'s, as this translation's. -/
+def asn1ErrOfDer : rind.der.high.asn1.Error → high.asn1.Error
+  | .UnexpectedTag => .UnexpectedTag
+  | .UnexpectedEof => .UnexpectedEof
+  | .UnexpectedTrailingData => .UnexpectedTrailingData
+  | .NonCanonicalEncoding => .NonCanonicalEncoding
+  | .UnhandledEnumValue => .UnhandledEnumValue
+  | .IntegerOutOfRange => .IntegerOutOfRange
+  | .IllegalNull => .IllegalNull
+  | .UnsupportedLargeObjectId => .UnsupportedLargeObjectId
+  | .UnsupportedLargeObjectLength => .UnsupportedLargeObjectLength
+  | .UnhandledBitString => .UnhandledBitString
+
+/-- A `KeyFormatError` of `Rind.Der`'s, as this translation's. -/
+def keyErrOfDer : rind.der.error.KeyFormatError → error.KeyFormatError
+  | .Asn1 e => .Asn1 (asn1ErrOfDer e)
+  | .WrongLength => .WrongLength
+  | .LeadingZero => .LeadingZero
+  | .Compressed => .Compressed
+  | .PointEncoding => .PointEncoding
+  | .NotOnCurve => .NotOnCurve
+  | .SmallOrder => .SmallOrder
+  | .ScalarOutOfRange => .ScalarOutOfRange
+  | .RsaModulus => .RsaModulus
+  | .RsaExponent => .RsaExponent
+  | .RsaPrimes => .RsaPrimes
+  | .MultiPrimeRsa => .MultiPrimeRsa
+  | .MlKemModulus => .MlKemModulus
+  | .MlDsaSecretKey => .MlDsaSecretKey
+  | .MismatchedMlDsaSeed => .MismatchedMlDsaSeed
+  | .UnsupportedPkcs8Version => .UnsupportedPkcs8Version
+  | .MismatchedPkcs8Algorithm => .MismatchedPkcs8Algorithm
+  | .MismatchedPkcs8Parameters => .MismatchedPkcs8Parameters
+  | .MismatchedPkcs8PublicKey => .MismatchedPkcs8PublicKey
+  | .MismatchedPublicKey => .MismatchedPublicKey
+  | .MismatchedRsaComponents => .MismatchedRsaComponents
+  | .MismatchedSec1Curve => .MismatchedSec1Curve
+  | .MismatchedSec1PublicKey => .MismatchedSec1PublicKey
+  | .MismatchedSpkiAlgorithm => .MismatchedSpkiAlgorithm
+  | .DuplicateIdentifier => .DuplicateIdentifier
+  | .UnknownIdentifier => .UnknownIdentifier
+  | .MismatchedCommitments => .MismatchedCommitments
+  | .UnknownPkcs8Algorithm => .UnknownPkcs8Algorithm
+  | .UnsupportedCurve => .UnsupportedCurve
+  | .X25519CannotSign => .X25519CannotSign
+
+/-- An `Error` of `Rind.Der`'s, as this translation's. -/
+def errOfDer : rind.der.error.Error → error.Error
+  | .WrongLength => .WrongLength
+  | .KeyRejected e => .KeyRejected (keyErrOfDer e)
+  | .BadSignature => .BadSignature
+  | .DecryptFailed => .DecryptFailed
+  | .RngFailed => .RngFailed
+  | .NotEqual => .NotEqual
+  | .Fault => .Fault
+  | .MessageLimitReached => .MessageLimitReached
+  | .Unsupported => .Unsupported
+  | .OutOfMemory => .OutOfMemory
+
+/-- An `ObjectId` of `Rind.Der`'s, as this translation's. -/
+def oidOfDer (o : rind.der.high.asn1.ObjectId) : high.asn1.ObjectId := ⟨o.buf, o.used⟩
+
+/-- An `ObjectId`, as `Rind.Der`'s. -/
+def oidToDer (o : high.asn1.ObjectId) : rind.der.high.asn1.ObjectId := ⟨o.buf, o.used⟩
+
+/-- A `sec1::decode` or `decode_pkcs8` result of `Rind.Der`'s, as this
+translation's. -/
+def decodedOfDer : core.result.Result rind.der.high.sec1.Decoded rind.der.error.Error →
+    core.result.Result high.sec1.Decoded error.Error
+  | .Ok d => .Ok ⟨d.private_key, d.public_key⟩
+  | .Err e => .Err (errOfDer e)
+
+/-- `sec1::decode`, `Rind.Der`'s. -/
+def high.sec1.decode (der : Slice Std.U8) (curve : high.asn1.ObjectId) :
+    Result (core.result.Result high.sec1.Decoded error.Error) := do
+  let r ← rind.der.high.sec1.decode der (oidToDer curve)
+  ok (decodedOfDer r)
+
+/-- `sec1::decode_pkcs8`, `Rind.Der`'s. -/
+def high.sec1.decode_pkcs8 (der : Slice Std.U8) (curve : high.asn1.ObjectId) :
+    Result (core.result.Result high.sec1.Decoded error.Error) := do
+  let r ← rind.der.high.sec1.decode_pkcs8 der (oidToDer curve)
+  ok (decodedOfDer r)
+
+/-- An RSA modulus and exponent `Rind.Der` decoded, as this translation's
+result: the same slices. -/
+def componentsOfDer :
+    core.result.Result (Slice Std.U8 × Slice Std.U8) rind.der.error.Error →
+    core.result.Result (Slice Std.U8 × Slice Std.U8) error.Error
+  | .Ok p => .Ok p
+  | .Err e => .Err (errOfDer e)
+
+/-- `rsa::pkcs1_components`, `Rind.Der`'s. -/
+def high.rsa.pkcs1_components (der : Slice Std.U8) :
+    Result (core.result.Result (Slice Std.U8 × Slice Std.U8) error.Error) := do
+  let r ← rind.der.high.rsa.pkcs1_components der
+  ok (componentsOfDer r)
+
+/-- `rsa::spki_components`, `Rind.Der`'s. -/
+def high.rsa.spki_components (der : Slice Std.U8) :
+    Result (core.result.Result (Slice Std.U8 × Slice Std.U8) error.Error) := do
+  let r ← rind.der.high.rsa.spki_components der
+  ok (componentsOfDer r)
+
+/-- `P256::oid`, `Rind.Der`'s `id_prime256v1`; its clone is the identity. -/
+def high.curve.P256.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.oid :
+    Result high.asn1.ObjectId := do
+  let o ← rind.der.high.asn1.oid.id_prime256v1
+  ok (oidOfDer o)
+
+/-- `P384::oid`, `Rind.Der`'s `secp384r1`; its clone is the identity. -/
+def high.curve.P384.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.oid :
+    Result high.asn1.ObjectId := do
+  let o ← rind.der.high.asn1.oid.secp384r1
+  ok (oidOfDer o)
 
 end rind.x86_64

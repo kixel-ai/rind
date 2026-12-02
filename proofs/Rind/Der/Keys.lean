@@ -1360,4 +1360,39 @@ theorem pkcs1Components_der {l n e : List U8} (h : pkcs1Components l = some (n, 
     ← derUInt_of_minimal hm2 he]
   simp
 
+/-- What `sec1::decode` accepts is DER: an `ECPrivateKey` on `curve`, or
+naming none, holding the private key `sk` and public key `pk` it returns. -/
+theorem decodeSec1_der {curve : high.asn1.ObjectId} {l sk : List U8} {pk : Option (List U8)}
+    (h : decodeSec1 curve l = some (sk, pk)) :
+    ∃ e, l = encEcPk e ∧ (e.curve = none ∨ e.curve = some curve) ∧ e.key = sk ∧ e.pub = pk := by
+  unfold decodeSec1 at h
+  rcases he : readEcPk l with _ | e <;> rw [he] at h <;> simp only at h
+  · simp at h
+  split_ifs at h with hcurve
+  simp only [Option.some.injEq, Prod.mk.injEq] at h
+  obtain ⟨rfl, rfl⟩ := h
+  exact ⟨e, readEcPk_der he, hcurve, rfl, rfl⟩
+
+/-- What `sec1::decode_pkcs8` accepts is DER: a `OneAsymmetricKey` of
+`id-ecPublicKey` with parameters `curve` and no public key, whose private key
+is an `ECPrivateKey` on `curve`, or naming none, holding the private key `sk`
+and public key `pk` it returns. -/
+theorem decodeSec1Pkcs8_der {curve : high.asn1.ObjectId} {l sk : List U8} {pk : Option (List U8)}
+    (h : decodeSec1Pkcs8 curve l = some (sk, pk)) :
+    ∃ k e, l = encOak k ∧ k.alg = ecPublicKeyOid ∧ k.params = some (.oid curve) ∧ k.pub = none ∧
+      k.key = encEcPk e ∧ (e.curve = none ∨ e.curve = some curve) ∧ e.key = sk ∧ e.pub = pk := by
+  unfold decodeSec1Pkcs8 at h
+  rcases hp : decodePkcs8 [ecPublicKeyOid] (some (.oid curve)) l with _ | k <;> rw [hp] at h <;>
+    simp only at h
+  · simp at h
+  split_ifs at h with hpub
+  unfold decodePkcs8 at hp
+  rcases ho : readOak l with _ | k' <;> rw [ho] at hp <;> simp only at hp
+  · simp at hp
+  split_ifs at hp with hc
+  simp only [Option.some.injEq] at hp
+  subst hp
+  obtain ⟨e, he, hcurve, rfl, rfl⟩ := decodeSec1_der h
+  exact ⟨k', e, (readOak_der ho).1, by simpa using hc.2.1, hc.2.2, hpub, he, hcurve, rfl, rfl⟩
+
 end rind.der

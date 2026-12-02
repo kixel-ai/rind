@@ -44,7 +44,7 @@ def oidBytes (o : high.asn1.ObjectId) : List U8 := o.buf.val.take o.used.val
 
 theorem oidBytes_mkOid {c : List U8} (hc : c.length ≤ 16) : oidBytes (mkOid c) = c := by
   simp only [oidBytes, mkOid, Array.from_val, UScalar.ofNat, UScalar.ofNatCore_val_eq]
-  simp [List.take_take, Nat.min_eq_left hc, List.take_append_of_le_length]
+  simp [List.take_take, Nat.min_eq_left hc]
 
 theorem mkOid_inj {c d : List U8} (hc : c.length ≤ 16) (hd : d.length ≤ 16) :
     mkOid c = mkOid d ↔ c = d := by
@@ -250,8 +250,7 @@ theorem from_path_spec (path : Slice Usize)
       UScalar.eq_of_val_eq (by rw [i2_post, UScalar.cast_val_eq, hi1]; simp)
     refine (mkOid_eq (by simp) a1 i3 ?_ (by simp [i3_post])).symm
     rw [a1_post, Std.Array.set_val_eq, Array.repeat_val, hb]
-    have := pad_set (W := []) (b := byte a.val) (by simp)
-    simpa [pad] using this
+    simp [pad]
   · rename_i h0' h1'
     obtain ⟨a, b, rest, hp⟩ : ∃ a b rest, path.val = a :: b :: rest := by
       rcases hp : path.val with _ | ⟨a, _ | ⟨b, rest⟩⟩

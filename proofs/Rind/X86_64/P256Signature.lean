@@ -273,7 +273,7 @@ theorem from_scalar_spec (h : Runs) (hvg : RunsP256) (hc : Cached) (sk pk : Slic
     simp only [mid.p256.StaticPrivateKey.Insts.RindHighCurvePrivateKeyScalar.from_bytes,
       mid.p256.StaticPrivateKey.from_bytes]
     step with new_secret_spec h
-    step with from_bytes_spec sk hl as ⟨r, hr⟩
+    step with from_bytes_spec sk as ⟨r, hr⟩
     split_ifs at hr ⊢ with hin
     · obtain ⟨k, rfl, hk⟩ := hr
       simp only [core.result.Result.map, P.Insts.CoreOpsFunctionFnOnceTuplePrivateKeyStaticPrivateKey.call_once,

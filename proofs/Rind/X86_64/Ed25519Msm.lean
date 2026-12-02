@@ -94,24 +94,6 @@ theorem index_mut_to_spec {T : Type} {N : Usize} (a : Std.Array T N) (n : Usize)
   simp only [Array.val_to_slice, Slice.from_val, List.setSlice!]
   simp [ht', hl, Nat.min_eq_left (show n.val ≤ N.val by omega)]
 
-/-- `&mut a[n..]`: the words from `n` on, which write back over `a`'s. -/
-theorem index_mut_from_spec {N : Usize} (a : Std.Array U64 N) (n : Usize) (hn : n.val ≤ N.val) :
-    core.array.Array.index_mut (core.ops.index.IndexMutSlice (core.slice.index.SliceIndexRangeFromUsizeSlice U64)) a
-      { start := n } ⦃ s back =>
-      s.length = N.val - n.val ∧
-        ∀ t : Slice U64, t.length = N.val - n.val → (back t).val = a.val.take n.val ++ t.val ⦄ := by
-  have hl : a.val.length = N.val := a.property
-  unfold core.array.Array.index_mut
-  simp only [core.ops.index.IndexMutSlice, core.slice.index.Slice.index_mut,
-    core.slice.index.SliceIndexRangeFromUsizeSlice, core.slice.index.SliceIndexRangeFromUsizeSlice.index_mut]
-  rw [ite_eq_left (by simp [Slice.length]; omega)]
-  simp only [Std.bind_tc_ok, WP.spec_ok]
-  refine ⟨by simp [Slice.length, Slice.drop], fun t ht => ?_⟩
-  have ht' : t.val.length = N.val - n.val := ht
-  rw [Array.from_slice_val _ _ (by simp [List.length_setSlice!])]
-  simp only [Array.val_to_slice, Slice.from_val, List.setSlice!]
-  simp [ht', hl, show n.val + (N.val - n.val) = N.val by omega]
-
 /-! ## Negation -/
 
 /-- The four 4-word coordinates of 16 words. -/
