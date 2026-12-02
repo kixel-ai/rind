@@ -148,14 +148,13 @@ impl<H: Hash> RandomSource for HmacDrbg<H> {
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
-    use crate::high::hash::{Sha256, Sha512};
+    use crate::high::hash::{Sha256, Sha384, Sha512};
 
     /// CAVP's HMAC_DRBG vectors for the hashes ECDSA's nonces and the FIPS
     /// module use: each instantiates, reseeds, and generates twice, checking
     /// the second output.
     #[test]
     fn cavp() {
-        use crate::high::hash::Sha384;
         use crate::test::{CavpSink, Value, process_cavp};
 
         #[derive(Default)]
@@ -217,8 +216,8 @@ mod tests {
         assert_eq!(state.tests, 3 * 16 * 15);
     }
 
-    fn draw(entropy: &[u8], reseed: &[u8]) -> [u8; 100] {
-        let mut drbg = HmacDrbg::<Sha512>::new(entropy, &[0xa5; 16], b"");
+    fn draw<H: Hash>(entropy: &[u8], reseed: &[u8]) -> [u8; 100] {
+        let mut drbg = HmacDrbg::<H>::new(entropy, &[0xa5; 16], b"");
         drbg.reseed(reseed, b"");
         let mut out = [0u8; 100];
         drbg.generate(&mut out, b"additional");
@@ -230,10 +229,13 @@ mod tests {
         // Check instantiate, reseed, and generate of a partial last block.
         let entropy = [0x5a; 32];
         let reseed = [0x3c; 32];
-        let wanted = draw(&entropy, &reseed);
+        let wanted = draw::<Sha512>(&entropy, &reseed);
         crate::low::ct::secret_slice(&entropy);
         crate::low::ct::secret_slice(&reseed);
-        assert_eq!(crate::low::ct::into_public(draw(&entropy, &reseed)), wanted);
+        assert_eq!(
+            crate::low::ct::into_public(draw::<Sha512>(&entropy, &reseed)),
+            wanted
+        );
     }
 
     #[cfg(rind_backend = "x86_64")]
@@ -242,11 +244,18 @@ mod tests {
     fn ct_sde_hmac_drbg_key_fp16() {
         use crate::low::ct_sde;
 
+        assert!(Sha384::hmac_states(b"key").is_some(), "AVX-512 FP16");
         assert!(Sha512::hmac_states(b"key").is_some(), "AVX-512 FP16");
         let seed = ct_sde::seed().to_le_bytes();
         let entropy = [seed; 4];
         let reseed = [seed.map(|byte| !byte); 4];
-        ct_sde::traced(|| draw(entropy.as_flattened(), reseed.as_flattened()));
+        let (entropy, reseed) = (entropy.as_flattened(), reseed.as_flattened());
+        ct_sde::traced(|| {
+            (
+                draw::<Sha384>(entropy, reseed),
+                draw::<Sha512>(entropy, reseed),
+            )
+        });
     }
 
     #[test]
