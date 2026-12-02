@@ -2,10 +2,15 @@
 
 //! AES with the AArch32 crypto extension, using aws-lc's `aesv8-armx` routines.
 //!
-//! The assembly is aws-lc's, imported by `admin/import-aws-lc`. It is not
-//! formally verified: its correctness rests on its use and testing in OpenSSL,
-//! BoringSSL, and aws-lc, and on rind's tests of it against the portable code,
-//! Wycheproof, and aws-lc-rs.
+//! The assembly is aws-lc's, imported by `admin/import-aws-lc`.
+//! `proofs/hol-light/armv7/aes_hw_set_key.ml`, `aes_hw_encrypt.ml`, and
+//! `aes_hw_decrypt.ml` prove, on s2n-bignum's AArch32 model, that the key
+//! schedules write FIPS 197's round keys, the decryption one in the order and
+//! form of its equivalent inverse cipher, and that the block routines run the
+//! cipher and inverse cipher on them. CTR and CBC are not yet formally
+//! verified: their correctness rests on their use and testing in OpenSSL,
+//! BoringSSL, and aws-lc, and on rind's tests of them against the portable
+//! code, Wycheproof, and aws-lc-rs.
 
 use super::cpu::HaveCryptoExt;
 use crate::low;
@@ -48,11 +53,15 @@ unsafe extern "C" {
 // aws-lc assembles these in ARM mode with NEON, encoding the ARMv8
 // instructions as bytes. Restoring `.fpu` afterwards keeps the object's build
 // attributes at the target's ARMv7 VFPv3, rather than marking it as needing
-// NEON.
+// NEON. The file opens with `.align 5` and the key schedules' round
+// constants, which `aes_hw_rcon` names at the same address so `admin/prove`
+// can find the bytes those routines read.
 core::arch::global_asm!(
     ".text",
     ".fpu neon",
     ".code 32",
+    ".align 5",
+    "aes_hw_rcon:",
     include_str!("aws_lc/aesv8-armx.s"),
     ".fpu vfpv3",
     aes_hw_set_encrypt_key = sym aes_hw_set_encrypt_key,

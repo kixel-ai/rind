@@ -635,6 +635,7 @@ hol_light_proofs=(
     "armv7 gcm_ghash_v8.bin gcm_ghash_v8"
     "armv7 aes_hw_encrypt.bin aes_hw_encrypt"
     "armv7 aes_hw_decrypt.bin aes_hw_decrypt"
+    "armv7 aes_hw_set_key.bin aes_hw_rcon..aes_hw_set_decrypt_key"
     "armv7 aes_hw_ctr32_encrypt_blocks.bin aes_hw_ctr32_encrypt_blocks"
     "armv7 aes_hw_cbc_encrypt.bin aes_hw_cbc_encrypt"
     "armv7 sha256_armv4.bin K256..sha256_block_data_order_hw"
