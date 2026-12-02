@@ -12,18 +12,6 @@ and this file models the Rust above them. `admin/prove` fails unless these
 quotes are still that Rust, so a change to it is a change to this model:
 
 ```rust
-pub(crate) struct ZeroableRef<T: 'static>(Option<&'static T>);
-
-impl<T> ZeroableRef<T> {
-    pub(crate) const fn new(value: &'static T) -> Self {
-        Self(Some(value))
-    }
-
-    pub(crate) fn get(&self) -> &'static T {
-        self.0.expect("wiped only on drop")
-    }
-}
-
 pub struct Algorithm {
     id: AlgorithmId,
     // The only path to the cipher's code, so a binary links only the ciphers
@@ -68,7 +56,7 @@ impl HeaderProtectionKey {
 
 struct Masker<C: Mask> {
     key: C,
-    mask: ZeroableRef<MaskFn<C>>,
+    mask: Option<MaskFn<C>>,
 }
 
 type MaskFn<C> = fn(&C, &[u8; SAMPLE_LEN]) -> [u8; 5];
@@ -77,12 +65,20 @@ impl<C: Mask> Masker<C> {
     fn new(key: C) -> Self {
         Self {
             key,
-            mask: ZeroableRef::new(const { &(C::mask as MaskFn<C>) }),
+            mask: Some(C::mask),
         }
     }
 
     fn mask(&self, sample: &[u8; SAMPLE_LEN]) -> [u8; 5] {
-        (self.mask.get())(&self.key, sample)
+        // Both targets can be tail-called, so the hot dispatch needs no frame.
+        (self.mask.unwrap_or(Self::wiped))(&self.key, sample)
+    }
+
+    #[cold]
+    #[inline(never)]
+    #[expect(clippy::panic, reason = "new sets the mask and only drop clears it")]
+    fn wiped(_: &C, _: &[u8; SAMPLE_LEN]) -> [u8; 5] {
+        panic!("wiped only on drop")
     }
 }
 
@@ -94,7 +90,8 @@ The model departs from the Rust in three ways, and adds no axiom:
   `Masker`'s fields are private to `aead::quic`, where only `Masker::new`
   builds one, with `C::mask`. `admin/prove` checks that the quote holds every
   `Masker` literal and `impl` there, and every write to a `mask` field.
-- `ZeroableRef<T>` is its `T`: only the drop that wipes it leaves it `None`.
+- The mask is `Some(C::mask)` until drop wipes it, so the model needs no
+  `None` case.
 - `?` is a `match`, since each error it passes on is already an `Error`, and
   `map_err(|_| Error::WrongLength)?` a `match` returning that error.
 
