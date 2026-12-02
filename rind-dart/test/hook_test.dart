@@ -20,8 +20,8 @@ final fromSource = PackageUserDefines(
 // stage it, pins prebuilt libraries.
 final released = File('hook/prebuilt.json').existsSync();
 
-/// Every target rind supports, as `os-arch[-iossdk]`.
-const supported = [
+/// Targets with prebuilt libraries, as `os-arch[-iossdk]`.
+const prebuiltTargets = [
   'android-arm64',
   'android-arm',
   'android-x64',
@@ -29,7 +29,6 @@ const supported = [
   'ios-arm64-iphonesimulator',
   'ios-x64-iphonesimulator',
   'macos-arm64',
-  'macos-x64',
   'linux-arm64',
   'linux-arm',
   'linux-x64',
@@ -37,8 +36,7 @@ const supported = [
   'windows-x64',
 ];
 
-// A cold build on a slow runner, such as macos-15-intel, or a cross build,
-// outlasts the default 30 seconds.
+// A cold build or a cross build can outlast the default 30 seconds.
 const _coldBuild = Timeout(Duration(minutes: 5));
 
 void main() {
@@ -70,8 +68,21 @@ void main() {
     );
   }, skip: released ? 'this copy is released' : false);
 
+  test('points Intel Macs to the source build', () async {
+    await expectLater(
+      _testTarget('macos-x64'),
+      throwsA(
+        isA<UnsupportedError>().having(
+          (error) => error.message,
+          'message',
+          allOf(contains('x86_64 macOS'), contains('build_from_source')),
+        ),
+      ),
+    );
+  });
+
   // testCodeBuildHook checks each library is for its target's architecture.
-  for (final target in supported) {
+  for (final target in prebuiltTargets) {
     test(
       'downloads the library for $target',
       () => _testTarget(target),

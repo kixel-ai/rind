@@ -1,3 +1,8 @@
+## Unreleased
+
+- Intel Mac builds are no longer tested and the x86_64 macOS prebuilt
+  library no longer ships. Set `build_from_source: true` on Intel Macs.
+
 ## 0.2.0
 
 - Breaking: ECDSA, Ed25519, and RSA each have a library,
