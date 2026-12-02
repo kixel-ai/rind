@@ -294,38 +294,44 @@ theorem oid_const_spec (n : Usize) (l : List Usize) (h : l.length = n.val) (c : 
   rwa [hv, hc] at this
 
 /-- `1.2.840.10045.2.1`, RFC 5480's elliptic curve public key. -/
-theorem id_ecPublicKey_spec :
-    high.asn1.oid.id_ecPublicKey ⦃ o => o = mkOid [0x2a#u8, 0x86#u8, 0x48#u8, 0xce#u8, 0x3d#u8, 0x02#u8, 0x01#u8] ⦄ := by
+def ecPublicKeyOid : high.asn1.ObjectId := mkOid [0x2a#u8, 0x86#u8, 0x48#u8, 0xce#u8, 0x3d#u8, 0x02#u8, 0x01#u8]
+
+theorem id_ecPublicKey_spec : high.asn1.oid.id_ecPublicKey ⦃ o => o = ecPublicKeyOid ⦄ := by
   unfold high.asn1.oid.id_ecPublicKey
   exact oid_const_spec _ _ _ _ (by decide) (by decide) (by simp)
 
 /-- `1.2.840.10045.3.1.7`, RFC 5480's P-256. -/
-theorem id_prime256v1_spec :
-    high.asn1.oid.id_prime256v1 ⦃ o => o = mkOid [0x2a#u8, 0x86#u8, 0x48#u8, 0xce#u8, 0x3d#u8, 0x03#u8, 0x01#u8, 0x07#u8] ⦄ := by
+def prime256v1Oid : high.asn1.ObjectId := mkOid [0x2a#u8, 0x86#u8, 0x48#u8, 0xce#u8, 0x3d#u8, 0x03#u8, 0x01#u8, 0x07#u8]
+
+theorem id_prime256v1_spec : high.asn1.oid.id_prime256v1 ⦃ o => o = prime256v1Oid ⦄ := by
   unfold high.asn1.oid.id_prime256v1
   exact oid_const_spec _ _ _ _ (by decide) (by decide) (by simp)
 
 /-- `1.3.132.0.34`, RFC 5480's P-384. -/
-theorem secp384r1_spec :
-    high.asn1.oid.secp384r1 ⦃ o => o = mkOid [0x2b#u8, 0x81#u8, 0x04#u8, 0x00#u8, 0x22#u8] ⦄ := by
+def secp384r1Oid : high.asn1.ObjectId := mkOid [0x2b#u8, 0x81#u8, 0x04#u8, 0x00#u8, 0x22#u8]
+
+theorem secp384r1_spec : high.asn1.oid.secp384r1 ⦃ o => o = secp384r1Oid ⦄ := by
   unfold high.asn1.oid.secp384r1
   exact oid_const_spec _ _ _ _ (by decide) (by decide) (by simp)
 
 /-- `1.2.840.113549.1.1.1`, RFC 8017's RSA key. -/
-theorem rsaEncryption_spec :
-    high.asn1.oid.rsaEncryption ⦃ o => o = mkOid [0x2a#u8, 0x86#u8, 0x48#u8, 0x86#u8, 0xf7#u8, 0x0d#u8, 0x01#u8, 0x01#u8, 0x01#u8] ⦄ := by
+def rsaEncryptionOid : high.asn1.ObjectId := mkOid [0x2a#u8, 0x86#u8, 0x48#u8, 0x86#u8, 0xf7#u8, 0x0d#u8, 0x01#u8, 0x01#u8, 0x01#u8]
+
+theorem rsaEncryption_spec : high.asn1.oid.rsaEncryption ⦃ o => o = rsaEncryptionOid ⦄ := by
   unfold high.asn1.oid.rsaEncryption
   exact oid_const_spec _ _ _ _ (by decide) (by decide) (by simp)
 
 /-- `1.2.840.113549.1.1.7`, RFC 8017's RSAES-OAEP key. -/
-theorem id_RSAES_OAEP_spec :
-    high.asn1.oid.id_RSAES_OAEP ⦃ o => o = mkOid [0x2a#u8, 0x86#u8, 0x48#u8, 0x86#u8, 0xf7#u8, 0x0d#u8, 0x01#u8, 0x01#u8, 0x07#u8] ⦄ := by
+def rsaesOaepOid : high.asn1.ObjectId := mkOid [0x2a#u8, 0x86#u8, 0x48#u8, 0x86#u8, 0xf7#u8, 0x0d#u8, 0x01#u8, 0x01#u8, 0x07#u8]
+
+theorem id_RSAES_OAEP_spec : high.asn1.oid.id_RSAES_OAEP ⦃ o => o = rsaesOaepOid ⦄ := by
   unfold high.asn1.oid.id_RSAES_OAEP
   exact oid_const_spec _ _ _ _ (by decide) (by decide) (by simp)
 
 /-- `2.5.8.1.1`, X.509's RSA key. -/
-theorem id_ea_rsa_spec :
-    high.asn1.oid.id_ea_rsa ⦃ o => o = mkOid [0x55#u8, 0x08#u8, 0x01#u8, 0x01#u8] ⦄ := by
+def eaRsaOid : high.asn1.ObjectId := mkOid [0x55#u8, 0x08#u8, 0x01#u8, 0x01#u8]
+
+theorem id_ea_rsa_spec : high.asn1.oid.id_ea_rsa ⦃ o => o = eaRsaOid ⦄ := by
   unfold high.asn1.oid.id_ea_rsa
   exact oid_const_spec _ _ _ _ (by decide) (by decide) (by simp)
 

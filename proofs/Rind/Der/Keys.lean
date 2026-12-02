@@ -296,11 +296,11 @@ theorem oid_spec (p : high.asn1.Parser) :
     · have hl' : (Slice.len body).val ≤ s.length := by simp [Slice.length, hsl, hl]
       simp only [hl', ↓reduceIte, bind_ok, core.slice.Slice.copy_from_slice]
       have hslen : s.val.length = 16 := by simp [hsl]
-      simp [hback, Array.from_slice, Reads, readOid, h1, hl, -List.replicate_succ]
+      simp [hback, Array.from_slice, Reads, readOid, h1, hl]
       have hc : ∀ h, (Slice.from (List.take body.val.length s.val) h).len = body.len := by
         intro h; apply UScalar.eq_of_val_eq; simp [hslen, hl]
       simp only [hc, ↓reduceIte, bind_ok]
-      simp [hslen, -List.replicate_succ]
+      simp [hslen]
       exact mkOid_eq hl _ _ (by rw [Array.from_val, hsl, setSlice_zeros hl]) (by simp)
     · have hl' : ¬ body.val.length ≤ s.val.length := by simp [hsl, hl]
       simp [hl', Reads, readOid, h1, hl]
@@ -342,7 +342,7 @@ theorem any_spec (p : high.asn1.Parser) (t : U8) :
   unfold high.asn1.Any.Insts.RindHighAsn1Type.parse_with_tag
   simp only [high.asn1.Parser.peek_tag, core.slice.Slice.first, bind_ok]
   rcases hp : p.input.val with _ | ⟨b, l⟩
-  · simp [Reads, readAny, hp]
+  · simp [Reads, readAny]
   · simp [List.head?]
     split
     · step with null_spec p as ⟨r, p2, h2⟩
@@ -431,7 +431,7 @@ theorem ctx_explicit_spec {T α : Type} (ID : U8) (inst : high.asn1.Type T)
       obtain ⟨r, p1⟩ := x1
       rcases r with ⟨tg, body⟩ | e
       · simp only at h1
-        simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, high.asn1.Parser.new]
+        simp only [bind_ok, high.asn1.Parser.new]
         step with hi { input := body } as ⟨r2, p2, h2⟩
         rcases r2 with v | e
         · rcases hp2 : p2.input.val with _ | ⟨y, ys⟩ <;>
@@ -806,5 +806,274 @@ theorem rsa_public_key_spec (b : Slice U8) :
       rcases hp1 : p1.input.val with _ | ⟨y, ys⟩ <;> simp [readSig, h1, h2, hp1]
   · simp only at h1
     simp [readSig, h1]
+
+/-! ## Key decoders -/
+
+theorem into_key_err (e : error.KeyFormatError) :
+    core.convert.IntoFrom.into error.Error.Insts.CoreConvertFromKeyFormatError e =
+      ok (.KeyRejected e) := rfl
+
+/-- `decode_key` maps `from_bytes`'s error into `KeyRejected`, changing nothing
+else. -/
+theorem decode_key_of {T α : Type} (inst : high.asn1.Type T) (der : Slice U8) (A : Option α)
+    (f : T → α) (hfb : inst.from_bytes = high.asn1.Type.from_bytes.default inst)
+    (h : high.asn1.Type.from_bytes.default inst der ⦃ r => match r with
+      | .Ok v => A = some (f v)
+      | .Err _ => A = none ⦄) :
+    high.asn1.decode_key inst der ⦃ r => match r with
+      | .Ok v => A = some (f v)
+      | .Err _ => A = none ⦄ := by
+  unfold high.asn1.decode_key
+  rw [hfb]
+  step with h as ⟨r, hr⟩
+  rcases r with v | e <;> simp_all [error.Error.Insts.CoreConvertFromKeyFormatError.from]
+
+theorem decode_key_reads {T α : Type} (inst : high.asn1.Type T)
+    (R : List U8 → Option (α × List U8)) (f : T → α) (der : Slice U8)
+    (hfb : inst.from_bytes = high.asn1.Type.from_bytes.default inst)
+    (h : inst.parse { input := der } ⦃ x => Reads R f der.val x ⦄) :
+    high.asn1.decode_key inst der ⦃ r => match r with
+      | .Ok v => whole R der.val = some (f v)
+      | .Err _ => whole R der.val = none ⦄ :=
+  decode_key_of inst der (whole R der.val) f hfb (from_bytes_reads inst R f der h)
+
+theorem decode_rsa_public_key_spec (der : Slice U8) :
+    high.asn1.decode_key high.asn1.pkix.RSAPublicKey.Insts.RindHighAsn1Type der ⦃ r =>
+      match r with
+      | .Ok v => readSig der.val = some (v.modulus.twos_complement.val,
+          v.publicExponent.twos_complement.val)
+      | .Err _ => readSig der.val = none ⦄ := by
+  rw [high.asn1.decode_key, show high.asn1.pkix.RSAPublicKey.Insts.RindHighAsn1Type.from_bytes =
+    high.asn1.Type.from_bytes.default high.asn1.pkix.RSAPublicKey.Insts.RindHighAsn1Type from rfl]
+  step with rsa_public_key_spec der as ⟨r, hr⟩
+  rcases r with v | e <;> simp_all [error.Error.Insts.CoreConvertFromKeyFormatError.from]
+
+theorem any_eq_spec (a b : high.asn1.Any) :
+    high.asn1.Any.Insts.CoreCmpPartialEqAny.eq a b = ok (decide (anyV a = anyV b)) := by
+  cases a <;> cases b <;> simp [high.asn1.Any.Insts.CoreCmpPartialEqAny.eq, anyV]
+  rename_i x y
+  rcases x with ⟨xb, xu⟩
+  rcases y with ⟨yb, yu⟩
+  simp [Std.Array.eq_iff]
+
+theorem opt_any_ne_spec (a b : Option high.asn1.Any) :
+    core.cmp.PartialEq.ne.trait_default
+      (core.option.Option.Insts.CoreCmpPartialEqOption high.asn1.Any.Insts.CoreCmpPartialEqAny) a b
+      = ok (decide (a.map anyV ≠ b.map anyV)) := by
+  simp only [core.cmp.PartialEq.ne.trait_default, core.cmp.PartialEq.ne.default]
+  cases a <;> cases b <;> simp [core.option.Option.Insts.CoreCmpPartialEqOption.eq, any_eq_spec]
+
+theorem pkcs8_version_eq (a : high.asn1.pkix.Pkcs8Version) :
+    high.asn1.pkix.Pkcs8Version.Insts.CoreCmpPartialEqPkcs8Version.eq a .Pkcs8v1 =
+      ok (match a with | .Pkcs8v1 => true | .Pkcs8v2 => false) := by
+  cases a <;> simp [high.asn1.pkix.Pkcs8Version.Insts.CoreCmpPartialEqPkcs8Version.eq,
+    high.asn1.pkix.Pkcs8Version.read_discriminant]
+
+theorem oid_clone_spec (o : high.asn1.ObjectId) :
+    high.asn1.ObjectId.Insts.CoreCloneClone.clone o ⦃ o' => o' = o ⦄ := by
+  unfold high.asn1.ObjectId.Insts.CoreCloneClone.clone
+  step*
+  simp only [lift, core.clone.impls.CloneUsize.clone, bind_ok, WP.spec_ok]
+  rw [← a_post]
+
+/-- `pkcs8::Key::decode`: a PKCS#8 document of one of `algs` with parameters
+`params`, with no public key if it is of version 1 (RFC 5208's). -/
+def decodePkcs8 (algs : List high.asn1.ObjectId) (params : Option AnyV) (l : List U8) :
+    Option OakV :=
+  match readOak l with
+  | some k =>
+    if (k.version = 0 → k.pub = none) ∧ k.alg ∈ algs ∧ k.params = params then some k else none
+  | none => none
+
+theorem pkcs8_decode_spec (slice : Slice U8) (algorithms : Slice high.asn1.ObjectId)
+    (parameters : Option high.asn1.Any) :
+    high.pkcs8.Key.decode slice algorithms parameters ⦃ r => match r with
+      | .Ok k => decodePkcs8 algorithms.val (parameters.map anyV) slice.val = some (oakV k)
+      | .Err _ => decodePkcs8 algorithms.val (parameters.map anyV) slice.val = none ⦄ := by
+  unfold high.pkcs8.Key.decode
+  step with decode_key_reads high.asn1.pkix.OneAsymmetricKey.Insts.RindHighAsn1Type readOakT oakV
+    slice rfl (oak_parse_spec _) as ⟨r, hr⟩
+  rcases r with k | e
+  · have hd : readOak slice.val = some (oakV k) := hr
+    obtain ⟨kv, ⟨ka, kp⟩, kk, ⟨o, u⟩, ⟨o1, u1⟩⟩ := k
+    cases u
+    cases u1
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, pkcs8_version_eq]
+    cases kv <;> cases o1 <;>
+      simp [error.Error.Insts.CoreConvertFromKeyFormatError.from]
+    any_goals (simp [decodePkcs8, hd, oakV]; done)
+    all_goals
+      step with is_one_of_spec ka algorithms.val algorithms rfl as ⟨b, hb⟩
+      subst hb
+      by_cases hm : ka ∈ algorithms.val
+      · simp only [hm, decide_true, ite_true, opt_any_ne_spec, bind_ok]
+        by_cases hp : kp.map anyV = parameters.map anyV
+        · simp [hp, decodePkcs8, hd, oakV, hm]
+        · simp [hp, decodePkcs8, hd, oakV, hm]
+      · simp [hm, decodePkcs8, hd, oakV]
+  · have hd : readOak slice.val = none := hr
+    simp [decodePkcs8, hd]
+
+/-- `sec1::decode`: an `ECPrivateKey` naming `curve` or no curve, as its
+private key's octets and its public key's, if it has one. -/
+def decodeSec1 (curve : high.asn1.ObjectId) (l : List U8) :
+    Option (List U8 × Option (List U8)) :=
+  match readEcPk l with
+  | some k => if k.curve = none ∨ k.curve = some curve then some (k.key, k.pub) else none
+  | none => none
+
+theorem sec1_decode_spec (der : Slice U8) (curve : high.asn1.ObjectId) :
+    high.sec1.decode der curve ⦃ r => match r with
+      | .Ok d => decodeSec1 curve der.val = some (d.private_key.val, d.public_key.map (·.val))
+      | .Err _ => decodeSec1 curve der.val = none ⦄ := by
+  unfold high.sec1.decode
+  step with decode_key_reads high.asn1.pkix.EcPrivateKey.Insts.RindHighAsn1Type readEcPkT ecpkV
+    der rfl (ecpk_parse_spec _) as ⟨r, hr⟩
+  rcases r with k | e
+  · have hd : readEcPk der.val = some (ecpkV k) := hr
+    obtain ⟨kv, kk, ⟨c, u⟩, ⟨pb, u1⟩⟩ := k
+    cases u
+    cases u1
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+    rcases c with _ | x <;> rcases pb with _ | y <;>
+      simp [high.asn1.OctetString.as_octets, high.asn1.BitString.as_octets, decodeSec1, hd, ecpkV]
+    all_goals
+      step with oid_eq_spec x curve as ⟨b, hb⟩
+      subst hb
+      by_cases hc : x = curve <;>
+        simp [hc, error.Error.Insts.CoreConvertFromKeyFormatError.from]
+  · have hd : readEcPk der.val = none := hr
+    simp [decodeSec1, hd]
+
+/-- `sec1::decode_pkcs8`: a PKCS#8 `id-ecPublicKey` key on `curve` whose
+private key is an `ECPrivateKey` (`decodeSec1`), with no public key outside it. -/
+def decodeSec1Pkcs8 (curve : high.asn1.ObjectId) (l : List U8) :
+    Option (List U8 × Option (List U8)) :=
+  match decodePkcs8 [ecPublicKeyOid] (some (.oid curve)) l with
+  | some k => if k.pub = none then decodeSec1 curve k.key else none
+  | none => none
+
+theorem sec1_decode_pkcs8_spec (der : Slice U8) (curve : high.asn1.ObjectId) :
+    high.sec1.decode_pkcs8 der curve ⦃ r => match r with
+      | .Ok d => decodeSec1Pkcs8 curve der.val = some (d.private_key.val, d.public_key.map (·.val))
+      | .Err _ => decodeSec1Pkcs8 curve der.val = none ⦄ := by
+  unfold high.sec1.decode_pkcs8
+  step with id_ecPublicKey_spec as ⟨oi, hoi⟩
+  step*
+  step with oid_clone_spec curve as ⟨oi1, hoi1⟩
+  step with pkcs8_decode_spec der s (some (high.asn1.Any.ObjectId oi1)) as ⟨r, hr⟩
+  have hs : s.val = [ecPublicKeyOid] := by rw [s_post, hoi]; rfl
+  rw [hs, hoi1] at hr
+  rcases r with k | e
+  · obtain ⟨kv, ka, kk, ⟨o, u⟩, ⟨o1, u1⟩⟩ := k
+    cases u
+    cases u1
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+    rcases o1 with _ | pb
+    · simp [high.pkcs8.Key.v1_private_key, high.pkcs8.Key.private_key,
+        high.asn1.OctetString.as_octets]
+      step with sec1_decode_spec kk.octets curve as ⟨r2, hr2⟩
+      rcases r2 with d | e2 <;> simp_all [decodeSec1Pkcs8, oakV, anyV]
+    · simp_all [high.pkcs8.Key.v1_private_key, decodeSec1Pkcs8, oakV, anyV,
+        error.Error.Insts.CoreConvertFromKeyFormatError.from]
+  · simp_all [decodeSec1Pkcs8, anyV]
+
+/-- `spki::decode`: a `SubjectPublicKeyInfo` of one of `algs` with parameters
+`params`, as its key's octets. -/
+def decodeSpki (algs : List high.asn1.ObjectId) (params : Option AnyV) (l : List U8) :
+    Option (List U8) :=
+  match readSpki l with
+  | some ((a, p), k) => if a ∈ algs ∧ p = params then some k else none
+  | none => none
+
+theorem spki_decode_spec (der : Slice U8) (algorithms : Slice high.asn1.ObjectId)
+    (parameters : Option high.asn1.Any) :
+    high.spki.decode der algorithms parameters ⦃ r => match r with
+      | .Ok s => decodeSpki algorithms.val (parameters.map anyV) der.val = some s.val
+      | .Err _ => decodeSpki algorithms.val (parameters.map anyV) der.val = none ⦄ := by
+  unfold high.spki.decode
+  step with decode_key_reads high.asn1.pkix.SubjectPublicKeyInfo.Insts.RindHighAsn1Type readSpkiT
+    spkiV der rfl (spki_parse_spec _) as ⟨r, hr⟩
+  rcases r with k | e
+  · have hd : readSpki der.val = some (spkiV k) := hr
+    obtain ⟨⟨ka, kp⟩, kb⟩ := k
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+    step with is_one_of_spec ka algorithms.val algorithms rfl as ⟨b, hb⟩
+    subst hb
+    by_cases hm : ka ∈ algorithms.val
+    · simp only [hm, decide_true, ite_true, opt_any_ne_spec, bind_ok]
+      by_cases hp : kp.map anyV = parameters.map anyV
+      · simp [hp, decodeSpki, hd, spkiV, hm, high.asn1.BitString.as_octets]
+      · simp [hp, decodeSpki, hd, spkiV, hm, error.Error.Insts.CoreConvertFromKeyFormatError.from]
+    · simp [hm, decodeSpki, hd, spkiV, error.Error.Insts.CoreConvertFromKeyFormatError.from]
+  · have hd : readSpki der.val = none := hr
+    simp [decodeSpki, hd]
+
+/-- `rsa::pkcs1_components`: an `RSAPublicKey`'s modulus and public exponent,
+neither negative. -/
+def pkcs1Components (l : List U8) : Option (List U8 × List U8) :=
+  match readSig l with
+  | some (n, e) => if isNeg n = false ∧ isNeg e = false then some (n, e) else none
+  | none => none
+
+theorem pkcs1_components_spec (bytes : Slice U8) :
+    high.rsa.pkcs1_components bytes ⦃ r => match r with
+      | .Ok p => pkcs1Components bytes.val = some (p.1.val, p.2.val)
+      | .Err _ => pkcs1Components bytes.val = none ⦄ := by
+  unfold high.rsa.pkcs1_components
+  step with decode_rsa_public_key_spec bytes as ⟨r, hr⟩
+  rcases r with k | e
+  · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, is_negative_eq]
+    by_cases hn : isNeg k.modulus.twos_complement.val <;>
+      by_cases he : isNeg k.publicExponent.twos_complement.val <;>
+      simp [hn, he, pkcs1Components, hr, high.asn1.Integer.as_bytes,
+        error.Error.Insts.CoreConvertFromKeyFormatError.from]
+  · simp_all [pkcs1Components]
+
+/-- `rsa::spki_components`: an RSA `SubjectPublicKeyInfo` (`rsaEncryption`,
+`id-RSAES-OAEP`, or `id-ea-rsa`, with NULL or absent parameters) whose key is
+an `RSAPublicKey` (`pkcs1Components`). -/
+def spkiComponents (l : List U8) : Option (List U8 × List U8) :=
+  match readSpki l with
+  | some ((a, p), k) =>
+    if a ∈ [rsaEncryptionOid, rsaesOaepOid, eaRsaOid] ∧ (p = none ∨ p = some .null) then
+      pkcs1Components k
+    else none
+  | none => none
+
+theorem spki_components_spec (bytes : Slice U8) :
+    high.rsa.spki_components bytes ⦃ r => match r with
+      | .Ok p => spkiComponents bytes.val = some (p.1.val, p.2.val)
+      | .Err _ => spkiComponents bytes.val = none ⦄ := by
+  unfold high.rsa.spki_components
+  step with decode_key_reads high.asn1.pkix.SubjectPublicKeyInfo.Insts.RindHighAsn1Type readSpkiT
+    spkiV bytes rfl (spki_parse_spec _) as ⟨r, hr⟩
+  rcases r with k | e
+  · have hd : readSpki bytes.val = some (spkiV k) := hr
+    obtain ⟨⟨ka, kp⟩, kb⟩ := k
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+    step with rsaEncryption_spec as ⟨o1, h1⟩
+    step with id_RSAES_OAEP_spec as ⟨o2, h2⟩
+    step with id_ea_rsa_spec as ⟨o3, h3⟩
+    subst h1 h2 h3
+    step*
+    step with is_one_of_spec ka [rsaEncryptionOid, rsaesOaepOid, eaRsaOid] s
+      (by rw [s_post]; rfl) as ⟨b, hb⟩
+    subst hb
+    by_cases hm : ka ∈ [rsaEncryptionOid, rsaesOaepOid, eaRsaOid]
+    · simp only [hm, decide_true, ite_true]
+      rcases kp with _ | ⟨n⟩ | ⟨i⟩ | ⟨o⟩ | ⟨bs⟩ | ⟨oi⟩
+      · simp only [high.asn1.BitString.as_octets, bind_ok]
+        step with pkcs1_components_spec kb.octets as ⟨r2, hr2⟩
+        rcases r2 with p | e2 <;> simp_all [spkiComponents, spkiV]
+      · simp only [high.asn1.BitString.as_octets, bind_ok]
+        step with pkcs1_components_spec kb.octets as ⟨r2, hr2⟩
+        rcases r2 with p | e2 <;> simp_all [spkiComponents, spkiV, anyV]
+      all_goals simp_all [spkiComponents, spkiV, anyV,
+        error.Error.Insts.CoreConvertFromKeyFormatError.from]
+    · simp only [hm, decide_false, Bool.false_eq_true, ite_false]
+      simp_all [spkiComponents, spkiV, error.Error.Insts.CoreConvertFromKeyFormatError.from]
+  · have hd : readSpki bytes.val = none := hr
+    simp [spkiComponents, hd]
 
 end rind.der
