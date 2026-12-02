@@ -410,8 +410,13 @@ those inputs, in any worktree, restores in under a second.
   and the key and counter-and-nonce pointers 4-byte aligned; the code, the
   buffer, the key, the counter and nonce, and the 176-byte frame below SP
   each below 2^32; the frame apart from the other four; and the buffer
-  apart from the code. The NEON routine remains to prove, and no Lean
-  theorem restates this one yet.
+  apart from the code. For both routines, the `_ROUNDS_SAFE` theorems give
+  the trace of the ten double rounds, including their loop branches. Each
+  double round makes six word loads and six word stores within the 32-byte
+  spill area. The `_TAIL_SAFE` theorems give the trace
+  of the byte loops: each iteration reads a stack byte and a buffer byte,
+  writes the buffer byte, and branches on the number of bytes left.
+  The entry-to-return trace proofs and the NEON functional proof remain open.
 
 The fork adds what these proofs need to s2n-bignum: specs from s2n-bignum
 pull requests not yet merged, rind's own RFC 8439 spec of ChaCha20,

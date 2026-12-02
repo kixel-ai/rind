@@ -7,8 +7,10 @@
 //! The assembly is aws-lc's, imported by `admin/import-aws-lc`.
 //! `proofs/hol-light/armv7/chacha_armv4.ml` proves, on s2n-bignum's AArch32
 //! model, that the integer routine, called in place on a nonempty buffer as
-//! `chacha20_ctr32` calls it, computes RFC 8439's encryption. The NEON
-//! routine is not yet formally verified: its correctness rests on its use and
+//! `chacha20_ctr32` calls it, computes RFC 8439's encryption. For both
+//! routines it proves the ten double rounds and the final byte loop have
+//! secret-independent branches and memory accesses. The NEON routine's
+//! functional correctness rests on its use and
 //! testing in OpenSSL, BoringSSL, and aws-lc, and on rind's tests of it
 //! against RFC 8439, Wycheproof, aws-lc-rs, and the integer routine.
 
@@ -54,8 +56,8 @@ const NEON_MIN_LEN: usize = 192;
 /// `state` is the ChaCha20 input block: the constants, key, block counter,
 /// and nonce. The integer routine's proof shows each block's counter is the
 /// initial counter plus the block's index, modulo 2^32, as the proof's spec
-/// computes it; RFC 8439 defines no wrap, and no proof covers the NEON
-/// routine. Callers rule wrapping out with `mid::chacha20::check_counter`.
+/// computes it. RFC 8439 defines no wrap. Callers rule wrapping out with
+/// `mid::chacha20::check_counter`.
 pub(super) fn chacha20_ctr32(state: &[u32; 16], buffer: &mut [u8], neon: Option<HaveNeon>) {
     let len = buffer.len();
     // Both routines require at least one byte.

@@ -905,6 +905,146 @@ let chacha_round_safe entry branch simd =
 let CHACHA_NOHW_ROUND_SAFE = chacha_round_safe 0x90 0x244 false;;
 let CHACHA_NEON_ROUND_SAFE = chacha_round_safe 0x4d0 0x834 true;;
 
+let CHACHA_LOOP_DECREMENT = prove
+ (`!r i. i < r ==> word_sub (word(r-i)) (word 1):int32 = word(r-(i+1))`,
+  REPEAT STRIP_TAC THEN REWRITE_TAC[WORD_RULE
+    `word_sub (word x) (word 1):int32 = word y <=> word x:int32 = word(y+1)`] THEN
+  AP_TERM_TAC THEN ASM_ARITH_TAC);;
+
+let CHACHA_REWRITE_ZF_TAC ths =
+  RULE_ASSUM_TAC(fun th ->
+    if can (term_match [] `read ZF s <=> b`) (concl th)
+    then REWRITE_RULE ths th else th);;
+
+(* Nine taken back edges, then the fall-through on the tenth double round. *)
+let chacha_rounds_events = new_definition
+ `chacha_rounds_events count (head:int32) branch exit stk =
+    ENUMERATEL count (\i. CONS (EventJump (branch,if i + 1 < 10 then head else exit))
+                                (chacha_round_events stk))`;;
+
+let CHACHA_ROUNDS_INBOUNDS = prove
+ (`!count head branch exit stk.
+    memaccess_inbounds (chacha_rounds_events count head branch exit stk)
+                       [word_add stk (word 96),32] [word_add stk (word 96),32]`,
+  REWRITE_TAC[chacha_rounds_events] THEN INDUCT_TAC THEN REPEAT GEN_TAC THEN
+  ASM_REWRITE_TAC[ENUMERATEL; MEMACCESS_INBOUNDS_APPEND] THENL
+   [DISCHARGE_MEMACCESS_INBOUNDS_TAC;
+    ONCE_REWRITE_TAC[MEMACCESS_INBOUNDS_CONS] THEN
+    REWRITE_TAC[CHACHA_ROUND_INBOUNDS] THEN DISCHARGE_MEMACCESS_INBOUNDS_TAC]);;
+
+let chacha_rounds_safe entry branch round =
+  let pc_at off = parse_term (Printf.sprintf "pc + %d" off) in
+  let head,edge,exit = pc_at entry,pc_at branch,pc_at (branch+4) in
+  let trace = list_mk_comb (`chacha_rounds_events`,
+    [`i:num`; mk_icomb(`word:num->int32`,head); mk_icomb(`word:num->int32`,edge);
+     mk_icomb(`word:num->int32`,exit); `stk:int32`]) in
+  let invariant = mk_abs(`i:num`,vsubst [trace,`tr:aarch32_uarch_event list`]
+   `\s. read SP s = stk /\ read R11 s = word(10 - i) /\
+        read events s = APPEND tr e`) in
+  let _,body = strip_forall(concl round) in
+  let hyps,ens = dest_imp body in
+  let op,args = strip_comb ens in
+  let pre = vsubst [`word 10:int32`,`k:int32`] (el 1 args) in
+  let post = vsubst [exit,`dest:num`; vsubst [`10`,`i:num`] trace,`tr:aarch32_uarch_event list`]
+    `\s. read PC s = word dest /\ read SP s = stk /\ read events s = APPEND tr e` in
+  let goal = mk_imp(hyps,list_mk_comb(op,[hd args; pre; post; last args])) in
+  prove(list_mk_forall([`e:aarch32_uarch_event list`; `pc:num`; `stk:int32`],goal),
+    REWRITE_TAC[SOME_FLAGS] THEN REPEAT STRIP_TAC THEN
+    ENSURES_WHILE_UP2_TAC `10` head exit invariant THEN
+    REWRITE_TAC[ARITH; chacha_rounds_events; CONJUNCT1 ENUMERATEL; APPEND] THEN
+    REPEAT CONJ_TAC THENL
+     [ENSURES_INIT_TAC "s0" THEN ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[];
+      X_GEN_TAC `i:num` THEN STRIP_TAC THEN
+      REWRITE_TAC[fst CHACHA_EXEC] THEN ENSURES_INIT_TAC "s0" THEN
+      MP_TAC(SPECL [`read events s0`; `pc:num`; `stk:int32`; `word(10-i):int32`] round) THEN
+      ASM_REWRITE_TAC[SOME_FLAGS] THEN AARCH32_BIGSTEP_TAC CHACHA_EXEC "s1" THEN
+      SUBGOAL_THEN `word_sub (word(10-i)) (word 1):int32 = word(10-(i+1))`
+       (fun th -> RULE_ASSUM_TAC(REWRITE_RULE[th])) THENL
+       [ASM_SIMP_TAC[CHACHA_LOOP_DECREMENT]; ALL_TAC] THEN
+      SUBGOAL_THEN `word(10-(i+1)):int32 = word 0 <=> ~(i+1 < 10)`
+       (fun th -> RULE_ASSUM_TAC(REWRITE_RULE[th])) THENL
+       [REWRITE_TAC[GSYM VAL_EQ; VAL_WORD_0; VAL_WORD; DIMINDEX_32] THEN
+        SIMP_TAC[MOD_LT; ARITH_RULE `10-(i+1) < 2 EXP 32`] THEN ARITH_TAC; ALL_TAC] THEN
+      ASM_CASES_TAC `i + 1 < 10` THEN
+      FIRST_ASSUM(fun th -> CHACHA_REWRITE_ZF_TAC [th]) THEN
+      AARCH32_STEPS_TAC CHACHA_EXEC [2] THEN ENSURES_FINAL_STATE_TAC THEN
+      ASM_REWRITE_TAC[ENUMERATEL_ADD1; APPEND; GSYM APPEND_ASSOC];
+      ENSURES_INIT_TAC "s0" THEN ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[]]);;
+
+let CHACHA_NOHW_ROUNDS_SAFE = chacha_rounds_safe 0x90 0x244 CHACHA_NOHW_ROUND_SAFE;;
+let CHACHA_NEON_ROUNDS_SAFE = chacha_rounds_safe 0x4d0 0x834 CHACHA_NEON_ROUND_SAFE;;
+
+(* The two byte tails differ only in their registers and code addresses.
+   Both read one byte each from the stack and the in-place buffer, write
+   the latter, and take the back edge exactly while bytes remain. *)
+let chacha_tail_events = new_definition
+ `chacha_tail_events count r (head:int32) branch exit a stk =
+    ENUMERATEL count
+     (\i. [EventJump (branch,if i + 1 < r then head else exit);
+           EventStore (word_add a (word i),1);
+           EventLoad (word_add a (word i),1);
+           EventLoad (word_add stk (word i),1)])`;;
+
+let CHACHA_TAIL_INBOUNDS = prove
+ (`!i r head branch exit a stk. i <= r ==>
+     memaccess_inbounds (chacha_tail_events i r head branch exit a stk)
+                        [(a,r); (stk,r)] [(a,r)]`,
+  INDUCT_TAC THEN REPEAT GEN_TAC THEN DISCH_TAC THEN
+  ASM_SIMP_TAC[chacha_tail_events; ENUMERATEL; MEMACCESS_INBOUNDS_APPEND] THENL
+   [DISCHARGE_MEMACCESS_INBOUNDS_TAC;
+    FIRST_X_ASSUM(MP_TAC o SPECL [`r:num`; `head:int32`; `branch:int32`;
+                                   `exit:int32`; `a:int32`; `stk:int32`]) THEN
+    ASM_SIMP_TAC[chacha_tail_events; ARITH_RULE `SUC i <= r ==> i <= r`] THEN
+    DISCH_TAC THEN ASM_REWRITE_TAC[] THEN DISCHARGE_MEMACCESS_INBOUNDS_TAC]);;
+
+let chacha_tail_safe entry scratch count =
+  let pc_at off = parse_term (Printf.sprintf "pc + %d" off) in
+  let head,edge,exit = pc_at entry,pc_at (entry+20),pc_at (entry+24) in
+  let trace = list_mk_comb (`chacha_tail_events`,
+    [`i:num`; `r:num`; mk_icomb(`word:num->int32`,head); mk_icomb(`word:num->int32`,edge);
+     mk_icomb(`word:num->int32`,exit); `a:int32`; `stk:int32`]) in
+  let inv = vsubst [trace,`tr:aarch32_uarch_event list`; scratch,`p:(aarch32state,int32)component`;
+                    count,`c:(aarch32state,int32)component`]
+    `\s. read p s = word_add (stk:int32) (word i) /\ read R12 s = word_add a (word i) /\
+         read LR s = word_add a (word i) /\ read c s = (word(r-i):int32) /\
+         read events s = APPEND tr e` in
+  let goal = vsubst [head,`head:num`; exit,`exit:num`; vsubst [`r:num`,`i:num`] trace,`tr:aarch32_uarch_event list`;
+                     scratch,`p:(aarch32state,int32)component`; count,`c:(aarch32state,int32)component`]
+   `0 < r /\ r < 64 /\ nonoverlapping (a,r) (word pc:int32,0xc9c)
+    ==> ensures aarch32
+         (\s. aligned_bytes_loaded s (word pc) chacha_armv4_mc /\ read PC s = word head /\
+              read p s = (stk:int32) /\ read R12 s = a /\ read LR s = a /\
+              read c s = (word r:int32) /\ read events s = e)
+         (\s. read PC s = word exit /\ read events s = APPEND tr e)
+         (MAYCHANGE [PC; R8; R9; R10; R11; R12; LR] ,, MAYCHANGE SOME_FLAGS ,,
+          MAYCHANGE [memory :> bytes(a,r)] ,, MAYCHANGE [events])` in
+  prove(list_mk_forall([`e:aarch32_uarch_event list`; `pc:num`; `stk:int32`; `a:int32`; `r:num`],goal),
+    REWRITE_TAC[SOME_FLAGS] THEN REPEAT STRIP_TAC THEN
+    ENSURES_WHILE_UP2_TAC `r:num` head exit (mk_abs(`i:num`,inv)) THEN
+    ASM_SIMP_TAC[ARITH_RULE `0 < r ==> ~(r = 0)`; SUB_0; WORD_ADD_0;
+                 chacha_tail_events; CONJUNCT1 ENUMERATEL; APPEND] THEN
+    REPEAT CONJ_TAC THENL
+     [ENSURES_INIT_TAC "s0" THEN ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[];
+      X_GEN_TAC `i:num` THEN STRIP_TAC THEN ENSURES_INIT_TAC "s0" THEN
+      SUBGOAL_THEN `nonoverlapping (word_add a (word i):int32,1) (word pc,0xc9c)`
+        ASSUME_TAC THENL [NONOVERLAPPING_TAC; ALL_TAC] THEN
+      AARCH32_STEPS_TAC CHACHA_EXEC (1--5) THEN
+      SUBGOAL_THEN `word_sub (word(r-i)) (word 1):int32 = word(r-(i+1))`
+       (fun th -> RULE_ASSUM_TAC(REWRITE_RULE[th])) THENL
+       [ASM_SIMP_TAC[CHACHA_LOOP_DECREMENT]; ALL_TAC] THEN
+      VAL_INT32_TAC `r-(i+1)` THEN
+      ASM_CASES_TAC `i+1 < r` THENL
+       [SUBGOAL_THEN `~(r-(i+1) = 0)` ASSUME_TAC THENL [ASM_ARITH_TAC; ALL_TAC];
+        SUBGOAL_THEN `r-(i+1) = 0` ASSUME_TAC THENL [ASM_ARITH_TAC; ALL_TAC]] THEN
+      FIRST_ASSUM(fun th -> CHACHA_REWRITE_ZF_TAC
+        [ASSUME `val(word(r-(i+1)):int32) = r-(i+1)`; th]) THEN
+      AARCH32_STEPS_TAC CHACHA_EXEC [6] THEN ENSURES_FINAL_STATE_TAC THEN
+      ASM_REWRITE_TAC[ENUMERATEL_ADD1; APPEND; GSYM WORD_ADD_ASSOC; GSYM WORD_ADD];
+      ENSURES_INIT_TAC "s0" THEN ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[]]);;
+
+let CHACHA_NOHW_TAIL_SAFE = chacha_tail_safe 0x3d0 `R9` `R8`;;
+let CHACHA_NEON_TAIL_SAFE = chacha_tail_safe 0xc74 `R10` `R11`;;
+
 (* Where the integer loop keeps word k of the state: words 0 to 9 in R0 to
    R9, 12, 13, and 14 in R12, R10, and LR, and 10, 11, and 15 in the stack's
    words 26, 27, and 31. *)
