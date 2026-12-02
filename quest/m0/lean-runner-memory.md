@@ -11,6 +11,15 @@
 - Measure first: log the job's memory and `df` over the run (for example a background `/proc/meminfo` and `df` sampler, or `systemd-run --scope` accounting), added only for `check: lean` or as a step in the `lean` job, since the `./.github/actions/prove` action also runs the HOL Light, cosim, and spec jobs, on a dispatched run (`gh workflow run prove --ref <branch> -f jobs='lean'`), starting the sampler before the push-only `Key` step, which runs `admin/prove key lean` (including the translation) before any cache lookup, and find which build step peaks: Mathlib's cache, Aeneas' translations, or rind's own modules.
 - Then bound it at the cause: cap Lean's parallelism (`LEAN_NUM_THREADS`, or the concurrency control the pinned Lake accepts, per `lake build --help`) or `lean`'s per-process memory (`--memory`) for this job, free disk if disk is the cause, or split the heaviest modules, whichever the measurement points to, keeping the job inside its 90-minute timeout. The measurement must show the chosen control lowers the peak (fewer concurrent workers, or less disk). If no bound fits, put the choice under `## Waiting` for the maintainer: the runner policy keeps nightly and dispatched work on hosted runners, so a self-hosted runner needs a new decision.
 - Verify with three dispatched `lean` runs that finish, at least one on a run that exercises the `Key` step (a dispatch that reproduces `Key`'s `admin/prove key lean`, or a push to main touching `prove.yml`'s paths while that trigger lasts), each logging its peak, and record the peak and the bound's headroom in the PR.
+- The [four-worker baseline](https://github.com/kixel-ai/rind/actions/runs/46829618576) passed in 65m 15s. Peak sampled RAM was 13,398 MiB during the rind module build, versus 3,351 MiB in `Key`, 5,226 MiB preparing the Lean dependencies, and 10,406 MiB after the module build. The [three-worker run with `Key`](https://github.com/kixel-ai/rind/actions/runs/46831764906) peaked at 11,667 MiB with 4,034 MiB available and passed in 65m 51s.
+- One [ordinary three-worker dispatch](https://github.com/kixel-ai/rind/actions/runs/46831957825) passed in 63m 27s with 2,183 MiB of RAM headroom. The [slower runner](https://github.com/kixel-ai/rind/actions/runs/46831957285) spent 52m 37s building rind's modules and hit the 90-minute limit during kernel replay. It had 2,192 MiB available at peak RAM use, 59,084 MiB free at peak disk use, and zero sampled OOM kills. The worker cap alone leaves a wall-time blocker.
+
+## Waiting
+
+- Maintainer: How should the hosted Lean job handle the slow runner that exceeded 90 minutes with three Lake workers?
+  - Keep the current runner and 90-minute budget (Recommended) - profile the slow build, reduce proof work without dropping checks, and rerun all three dispatches.
+  - Extend the hosted timeout - keep the worker cap and measure the new time budget.
+  - Change the runner policy - provision a faster runner for Lean and verify the build on it.
 
 ## Related
 
