@@ -110,11 +110,6 @@ Timed on CPUs 14,15,30,31, two whole cores reserved for the run.
 
 Not timed on `nixos`: full handshake, X25519, every logical CPU, resumed handshake, X25519, every logical CPU, HMAC-SHA384, 64 B, HMAC-SHA384, 1350 B, HMAC-SHA512, 64 B, HMAC-SHA512, 1350 B, HKDF-SHA384 extract and expand, HKDF-SHA384 expand, HKDF-SHA512 extract and expand, HKDF-SHA512 expand, X-Wing key generation, X-Wing encapsulate, X-Wing decapsulate.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="benchmarks/nixos-dark.svg">
-  <img alt="Times on nixos" src="benchmarks/nixos.svg">
-</picture>
-
 <details>
 <summary>Times on nixos</summary>
 
@@ -257,14 +252,9 @@ Not timed on `nixos`: full handshake, X25519, every logical CPU, resumed handsha
 
 Measured 2026-12-02 at [`af913bd0`](https://github.com/kixel-ai/rind/commit/af913bd0369982e4395376e0d0cd5f793ccc680c), on Ubuntu 26.04.1 LTS (Linux 7.0.0-44-generic) with rustc 1.98.1 (48a229cea 2026-09-01).
 
-Timed twice, each pass on two whole cores reserved for it: CPUs 6,7, performance cores (P-cores), for the table and picture below, and CPUs 22,23, efficiency cores (E-cores), for the second table. A thread runs on either type, and a gap can reverse between them, so Known gaps names the core type of each.
+Timed twice, each pass on two whole cores reserved for it: CPUs 6,7, performance cores (P-cores), for the first table below, and CPUs 22,23, efficiency cores (E-cores), for the second table. A thread runs on either type, and a gap can reverse between them, so Known gaps names the core type of each.
 
 Not timed on `desktop`: full handshake, X25519, every logical CPU, resumed handshake, X25519, every logical CPU.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="benchmarks/desktop-dark.svg">
-  <img alt="Times on desktop" src="benchmarks/desktop.svg">
-</picture>
 
 <details>
 <summary>Times on desktop</summary>
@@ -552,11 +542,6 @@ Timed on CPUs 14,15,30,31, two whole cores reserved for the run.
 
 Not timed on `fedora`: full handshake, X25519, every logical CPU, resumed handshake, X25519, every logical CPU, HMAC-SHA384, 64 B, HMAC-SHA384, 1350 B, HMAC-SHA512, 64 B, HMAC-SHA512, 1350 B, HKDF-SHA384 extract and expand, HKDF-SHA384 expand, HKDF-SHA512 extract and expand, HKDF-SHA512 expand, X-Wing key generation, X-Wing encapsulate, X-Wing decapsulate.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="benchmarks/fedora-dark.svg">
-  <img alt="Times on fedora" src="benchmarks/fedora.svg">
-</picture>
-
 <details>
 <summary>Times on fedora</summary>
 
@@ -706,11 +691,6 @@ Not timed on `kixtop`: HMAC-SHA384, 64 B, HMAC-SHA384, 1350 B, HMAC-SHA512, 64 B
 rind-rustls on all 10 logical CPUs runs full handshakes at 5.1 times and resumed handshakes at 4.8 times its one-thread rate.
 
 Setting DIT around each call, as rind does for a caller holding no `rind::cpu::Dit::hold()` guard, takes rind 33 ns to 81 ns more a call than holding it, in the 3 rows timed both ways short enough to show it: 32 B AEAD calls and a 64 B rustls record.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="benchmarks/kixtop-dark.svg">
-  <img alt="Times on kixtop" src="benchmarks/kixtop.svg">
-</picture>
 
 <details>
 <summary>Times on kixtop</summary>
@@ -872,11 +852,6 @@ Not timed on `mini`: full handshake, X25519, every logical CPU, resumed handshak
 
 Setting DIT around each call, as rind does for a caller holding no `rind::cpu::Dit::hold()` guard, takes rind 42 ns to 63 ns more a call than holding it, in the 3 rows timed both ways short enough to show it: 32 B AEAD calls and a 64 B rustls record.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="benchmarks/mini-dark.svg">
-  <img alt="Times on mini" src="benchmarks/mini.svg">
-</picture>
-
 <details>
 <summary>Times on mini</summary>
 
@@ -1037,11 +1012,6 @@ rind-rustls on all 4 logical CPUs runs full handshakes at 3.5 times and resumed 
 
 graviola isn't timed on `ovh-iad`: it requires ADX, which this CPU lacks.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="benchmarks/ovh-iad-dark.svg">
-  <img alt="Times on ovh-iad" src="benchmarks/ovh-iad.svg">
-</picture>
-
 <details>
 <summary>Times on ovh-iad</summary>
 
@@ -1191,11 +1161,6 @@ Not timed on `ovh-sea`: HMAC-SHA384, 64 B, HMAC-SHA384, 1350 B, HMAC-SHA512, 64 
 rind-rustls on all 4 logical CPUs runs full handshakes at 3.8 times and resumed handshakes at 3.7 times its one-thread rate.
 
 graviola isn't timed on `ovh-sea`: it requires ADX, which this CPU lacks.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="benchmarks/ovh-sea-dark.svg">
-  <img alt="Times on ovh-sea" src="benchmarks/ovh-sea.svg">
-</picture>
 
 <details>
 <summary>Times on ovh-sea</summary>
@@ -1405,14 +1370,11 @@ Measured 2026-11-27 at [`8656d89b`](https://github.com/kixel-ai/rind/commit/8656
 
 ## CPU tiers
 
-GitHub's runners, timed by the weekly `bench` workflow with CPU features denied as `bench.yml` describes: x86_64 runs every feature, its name suffixed with the AES-GCM tier the runner drew (AVX-512 or VAES AVX2); no IFMA denies AVX-512 IFMA, and no AVX-512 all of AVX-512 but VAES and VPCLMULQDQ; from no ADX, each column denies more (no ADX: ADX and AVX-512 IFMA; no AVX2: also AVX2, BMI2, SHA-NI, AVX-512, VAES, and VPCLMULQDQ; no AVX: also AVX; no AES-NI: also AES-NI, PCLMULQDQ, and SSE4.1; SSE2: also SSSE3). aarch64 runs with the crypto extension, no SHA-3 without the SHA-512 and SHA-3 instructions, no crypto without any of them, armv7 in 32-bit mode on the same core, and armv7 NEON there without the crypto extension. portable times rind's portable backend, forced with `--cfg rind_portable`, against aws-lc's C built without assembly; ring has no such build, and verified-garbage runs its assembly there, so both sit that column out. Each cell is rind's time over the fastest of aws-lc-rs, ring, and verified-garbage (without ring where a feature is denied, since ring can't be denied one), in the row's benchmark where rind trails most. Argon2id, SLH-DSA, and the protocols, which neither aws-lc-rs nor ring offers, are timed against RustCrypto instead, on the x86_64, aarch64, and armv7 columns alone, since RustCrypto's CPU detection can't be denied a feature. Known gaps compares a tier against aws-lc-rs, ring, and RustCrypto only, so a cell that only verified-garbage beats gets a quest that switches rind to its proven code, not an entry there. An empty cell isn't timed: it runs the same code as the cell to its left, or, in a row built on other primitives such as `rustls-bulk/*` or HPKE, its tier times only those primitives, whose own rows show the difference.
+GitHub's runners, timed by the weekly `bench` workflow with CPU features denied as `bench.yml` describes: x86_64 runs every feature, its name suffixed with the AES-GCM tier the runner drew (AVX-512 or VAES AVX2); no IFMA denies AVX-512 IFMA, and no AVX-512 all of AVX-512 but VAES and VPCLMULQDQ; from no ADX, each column denies more (no ADX: ADX and AVX-512 IFMA; no AVX2: also AVX2, BMI2, SHA-NI, AVX-512, VAES, and VPCLMULQDQ; no AVX: also AVX; no AES-NI: also AES-NI, PCLMULQDQ, and SSE4.1; SSE2: also SSSE3). aarch64 runs with the crypto extension, no SHA-3 without the SHA-512 and SHA-3 instructions, no crypto without any of them, armv7 in 32-bit mode on the same core, and armv7 NEON there without the crypto extension. portable times rind's portable backend, forced with `--cfg rind_portable`, against aws-lc's C built without assembly; ring has no such build, and verified-garbage runs its assembly there, so both sit that tier out.
+
+The table gives rind's time over the fastest of aws-lc-rs, ring, and verified-garbage for each benchmark. Ring sits out tiers that deny a feature, since it can't be denied one. Argon2id, SLH-DSA, and the protocols, which neither aws-lc-rs nor ring offers, are timed against RustCrypto instead, on the x86_64, aarch64, and armv7 columns alone, since RustCrypto's CPU detection can't be denied a feature. Known gaps compares a tier against aws-lc-rs, ring, and RustCrypto. A benchmark where only verified-garbage beats rind gets a quest to switch to the proven code. A blank means the tier has no comparable result for that benchmark.
 
 From [run 46185734689](https://github.com/kixel-ai/rind/actions/runs/46185734689), 2026-11-28 at [`e2049e9d`](https://github.com/kixel-ai/rind/commit/e2049e9de229f3d696e6ae2f8a4d2a6bb7c3ef6b), on AMD EPYC 7763 64-Core Processor, AMD EPYC 9V45 96-Core Processor, AMD EPYC 9V74 80-Core Processor, INTEL(R) XEON(R) PLATINUM 8573C, Intel(R) Xeon(R) 6975P-C, Neoverse-N2.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="benchmarks/tiers-dark.svg">
-  <img alt="rind's time over the fastest of aws-lc-rs, ring, RustCrypto, and verified-garbage, by CPU tier" src="benchmarks/tiers.svg">
-</picture>
 
 <details>
 <summary>Every benchmark</summary>
@@ -1939,7 +1901,5 @@ It skips any other host that is still busy, and writes their results and the hos
 `.tmp/bench-report/`. `admin/bench-report weekly` saves the latest weekly
 `bench` run's results and binary sizes, and `admin/bench-report render --from DIR` copies a
 collection's measured hosts into `benchmarks/data/` and writes
-`BENCHMARKS.md`, its SVGs, which the README shows too, the README's comparison table, and
-`benchmarks/verified.toml`, and
-`benchmarks/gaps.toml`, which must hold a quest or a reason for every gap
-over 10%.
+`BENCHMARKS.md`, the overview SVGs, the README's comparison table, and the site's data (`benchmarks/report.json`).
+It reads `benchmarks/verified.toml` and `benchmarks/gaps.toml`, which must hold a quest or a reason for every gap over 10%.

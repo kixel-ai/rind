@@ -89,23 +89,18 @@ jobs:
       - name: Build (release)
         run: cargo build -p rind --release
       - name: Run tests (release)
-        run: env SLOW_TESTS=1 cargo nextest run --release
+        run: env SLOW_TESTS=1 cargo nextest run --release -E 'not test(=high::kem::tests::cctv_accumulated)'
       # Each self-test's failure, and on every call, that each service's
       # stack stays within what it zeroes.
       - name: Run FIPS break tests
         if: runner.os == 'Linux'
         run: cargo nextest run -p rind-fips --features __break_tests
 
-      # Each tier runs the tests, then CCTV's million ML-KEM vectors in a
-      # release build, which honours the tier's denials only with
-      # `--cfg rind_cpu_disable`, alongside the check that they took effect.
-      # rind-fips is left out: its module refuses a CPU masked below its
-      # baseline.
+      # Every tier checks the CPU dispatch and the short ML-KEM vector.
+      # Each distinct ML-KEM-768 implementation runs the million cases once.
       - name: Artificial CPU feature tests
         shell: bash
-        run: |
-          sh/cpu-tiers.sh cargo nextest run --workspace --exclude rind-fips
-          SLOW_TESTS=1 RUSTFLAGS='--cfg rind_cpu_disable' sh/cpu-tiers.sh cargo nextest run --release -p rind --lib cctv_accumulated detects_the_expected_cpu
+        run: sh/cpu-tiers.sh --build-tests
 
   # musl runs the glibc build's code, so these test the packages consumers
   # link, without the CPU feature passes. The bench and fuzz crates need C++
@@ -195,9 +190,6 @@ jobs:
 
       - uses: ./.github/actions/just
       - uses: ./.github/actions/nix
-      - uses: ./.github/actions/rust-cache
-        with:
-          shell: .#armv7
 
       - name: Build, lint, and test
         run: just armv7
@@ -388,7 +380,6 @@ jobs:
 
       - uses: ./.github/actions/just
       - uses: ./.github/actions/nix
-      - uses: ./.github/actions/rust-cache
 
       - name: Build, lint, and test
         run: just portable
@@ -404,7 +395,6 @@ jobs:
 
       - uses: ./.github/actions/just
       - uses: ./.github/actions/nix
-      - uses: ./.github/actions/rust-cache
 
       - name: Test
         run: just openmls --release
@@ -424,10 +414,6 @@ jobs:
           toolchain: stable
           targets: aarch64-apple-ios,aarch64-apple-ios-sim
 
-      - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
-        with:
-          tool: cargo-nextest@0.9.149
-
       # aws-lc-rs's C, which the tests link, targets the SDK's own iOS
       # version unless told otherwise, and then needs symbols rustc's
       # default iOS version lacks; this gives both rustc's default.
@@ -445,12 +431,14 @@ jobs:
 
       - name: Run tests (simulator)
         env:
-          CARGO_TARGET_AARCH64_APPLE_IOS_SIM_RUNNER: ${{ github.workspace }}/sh/ios-simulator.sh
+          CARGO_TARGET_AARCH64_APPLE_IOS_SIM_RUNNER: ${{ github.workspace }}/sh/ios-simulator.py
           RIND_TEST_ARM_CRYPTO_EXT: 1
         run: |
           export "$(rustc --print deployment-target --target aarch64-apple-ios-sim)"
-          cargo nextest run -p rind -p rind-rustls -p rind-jsonwebtoken -p rind-object-store -p rind-rcgen -p rind-rand-core -p rind-ring -p rind-digest -p rind-aead -p rind-signature -p rind-aws-lc-rs -p rind-dimpl -p rind-openmls -p rind-str0m --target aarch64-apple-ios-sim
-          env SLOW_TESTS=1 cargo nextest run -p rind -p rind-rustls -p rind-jsonwebtoken -p rind-object-store -p rind-rcgen -p rind-rand-core -p rind-ring -p rind-digest -p rind-aead -p rind-signature -p rind-aws-lc-rs -p rind-dimpl -p rind-openmls -p rind-str0m --target aarch64-apple-ios-sim --release
+          # One simctl launch per libtest binary, with a timeout in the runner.
+          packages=(-p rind -p rind-rustls -p rind-jsonwebtoken -p rind-object-store -p rind-rcgen -p rind-rand-core -p rind-ring -p rind-digest -p rind-aead -p rind-signature -p rind-aws-lc-rs -p rind-dimpl -p rind-openmls -p rind-str0m)
+          cargo test --tests "${packages[@]}" --target aarch64-apple-ios-sim
+          SLOW_TESTS=1 cargo test --tests "${packages[@]}" --target aarch64-apple-ios-sim --release
 
   # cross's images (see Cross.toml) hold an Android system for the tests, and
   # run aarch64, armv7, and i686 under qemu-user. The aarch64 and armv7 CPUs

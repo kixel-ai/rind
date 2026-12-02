@@ -885,11 +885,27 @@ mod tests {
     fn cctv_accumulated() {
         use crate::mid::sha3::{Shake128, Shake128Sponge};
 
-        let tests = if std::env::var_os("SLOW_TESTS").is_some() {
-            1_000_000
-        } else {
-            10_000
-        };
+        let tier = std::env::var_os("RIND_TEST_MLKEM_CCTV_DIR").map(|dir| {
+            #[cfg(rind_backend = "x86_64")]
+            let tier = low::mlkem768_vg::cctv_tier();
+            #[cfg(rind_backend = "aarch64")]
+            let tier = if low::mlkem768_vg::Encaps::check().is_some() {
+                "sha3"
+            } else {
+                "neon"
+            };
+            #[cfg(not(any(rind_backend = "x86_64", rind_backend = "aarch64")))]
+            let tier = "portable";
+            (tier, std::path::PathBuf::from(dir).join(tier))
+        });
+        let slow = std::env::var_os("SLOW_TESTS").is_some()
+            && !tier
+                .as_ref()
+                .is_some_and(|(_, passed)| passed.try_exists().unwrap());
+        let tests = if slow { 1_000_000 } else { 10_000 };
+        if let Some((tier, _)) = &tier {
+            println!("ML-KEM-768 {tier} runs {tests} cases");
+        }
 
         let mut rng = Shake128::new(&Shake128Sponge::new());
         let mut acc = Shake128Sponge::new();
@@ -927,6 +943,9 @@ mod tests {
                 ),
                 _ => {}
             }
+        }
+        if slow && let Some((_, passed)) = tier {
+            std::fs::write(passed, []).unwrap();
         }
     }
 
