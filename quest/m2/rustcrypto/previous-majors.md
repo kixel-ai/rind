@@ -35,8 +35,13 @@ On rind 0.5.0: `main`'s crates cannot publish until rind 0.5.0 is on crates.io, 
 ## Waiting
 
 - Maintainer (action): once `publish` has created the three crates and the branch's ruleset and release gate are live, add `rustcrypto-prev` to the `publish` environment's deployment branches, since only the maintainer's account can; done when `release.yml`'s run on the branch publishes without a token. The crates' trusted publishers ([publish](/quest/m2/rustcrypto/publish.md) adds them for `release.yml` and the `publish` environment) match the repository, workflow, and environment, with no branch field, so they already cover the branch.
+- kixel-ai/dotfiles: `bin/repo-settings` covers `rustcrypto-prev` with the same ruleset and merge queue as `main` ([kixel-ai/dotfiles#553](https://github.com/kixel-ai/dotfiles/issues/553)); check with `repo-settings check` against `kixel-ai/rind`.
 
 ## Required
 
 - [publish](/quest/m2/rustcrypto/publish.md) - the crates must exist on crates.io before a trusted-publishing release can add versions to them
 - [release-gate](/quest/m0/release-checks/release-gate.md) - the release-pick queue and `release-checks.yml` the first release PR goes through, and the gates it replaces
+
+## Closes
+
+- [#1369](https://github.com/kixel-ai/rind/issues/1369)

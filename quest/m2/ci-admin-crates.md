@@ -9,5 +9,6 @@ A branch that changes `admin/spec-tests` or `admin/wasm-fixture`, both members o
 `sh/dispatch.sh`'s `rs` module matches `^(rind[^/]*/|fuzz/|thirdparty/|...)`, so `just ci-select` answers `rust=false` for a branch that edits only `admin/spec-tests/src/`. [The spec-twins PR](https://github.com/kixel-ai/rind/pull/1235) found this when `cargo fmt --check` failed on a line `just ci` had passed. Only the nightly `just gate` (`ci --all`) checks these crates today.
 
 - Add `admin/[^/]+/(src/|Cargo\.toml$)` to the pattern. Confirm that `sh/select.sh` narrows to the changed admin crate and doesn't build the whole workspace.
+- Because `admin/wasm-fixture/Cargo.toml` declares its dependencies under `[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]`, a native `rs` check alone does not validate them: make a `admin/wasm-fixture/` change also check the affected adapter configuration for `wasm32-unknown-unknown` (reusing existing `wasm` selection logic), and add selector regression checks for both `admin/spec-tests` and `admin/wasm-fixture` (while confirming unrelated docs edits still skip them).
 - Confirm the queue's `CHECK_QUEUE` subset covers it.
 - The maintainer kept this follow-up on [the twins' PR](https://github.com/kixel-ai/rind/pull/1235#issuecomment-7328075695) (2026-12-01).
