@@ -8,10 +8,11 @@
 //! and message, and verifies under it.
 
 // What P-256 and P-384 offer and P-521's own `ecdsa` module, a newtype pair,
-// does not: DER signatures through `Signer` and `Verifier`, `to_sec1_bytes`,
-// and an inherent `SigningKey::verifying_key`. Code written for `p521` 0.13
-// infers `key.sign(msg)`'s signature as the fixed one, which a second
-// implementation would make ambiguous, so P-521 has none of them.
+// does not: DER signatures through `Signer` and `Verifier` and `to_sec1_bytes`.
+// Code written for `p521` 0.13 infers `key.sign(msg)`'s signature as the fixed
+// one, which a second implementation would make ambiguous, so P-521 has none of
+// them. Its `SigningKey::verifying_key` returns the key by value, where the
+// generic one returns a reference.
 macro_rules! der_impls {
     (full) => {
         impl Verifier<DerSignature> for VerifyingKey {
@@ -42,7 +43,14 @@ macro_rules! der_impls {
             }
         }
     };
-    (bare) => {};
+    (bare) => {
+        impl SigningKey {
+            /// The public key.
+            pub fn verifying_key(&self) -> VerifyingKey {
+                self.public().clone()
+            }
+        }
+    };
 }
 
 macro_rules! curve {

@@ -5,13 +5,21 @@
 use signature::{Signer, Verifier};
 
 /// Runs `body` on the curves whose `ecdsa` module offers DER signatures through
-/// `Signer` and `Verifier`, `to_sec1_bytes`, and `SigningKey::verifying_key`,
-/// which P-521's does not.
+/// `Signer` and `Verifier` and `to_sec1_bytes`, which P-521's does not.
 macro_rules! full_only {
     (full, $body:block) => {
         $body
     };
     (bare, $body:block) => {};
+}
+
+/// Runs `body` on P-521 only, whose `SigningKey::verifying_key` returns the key
+/// by value where the other curves' returns a reference.
+macro_rules! bare_only {
+    (full, $body:block) => {};
+    (bare, $body:block) => {
+        $body
+    };
 }
 
 macro_rules! ecdsa {
@@ -40,6 +48,9 @@ macro_rules! ecdsa {
             full_only!($der, {
                 assert_eq!(public, key.verifying_key());
                 assert_eq!(public.to_sec1_bytes().as_ref(), encoded.as_bytes());
+            });
+            bare_only!($der, {
+                assert_eq!(*public, key.verifying_key());
             });
             assert!(format!("{public:?}").starts_with("VerifyingKey("));
             let debug = format!("{key:?}");

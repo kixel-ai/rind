@@ -1,14 +1,17 @@
 //! HMAC as `digest`'s `Mac`, over the hashes rind keys it with, as `hmac` 0.12
-//! names its type: [`Hmac`], which can also be reset.
+//! names its type: [`Hmac`], which resets under the `reset` feature.
 
 use core::fmt;
 use core::marker::PhantomData;
 
 pub use digest::{self, Mac};
 use digest::{
-    FixedOutput, FixedOutputReset, InvalidLength, KeyInit, MacMarker, Output, OutputSizeUser,
-    Reset, Update, core_api::BlockSizeUser, crypto_common::KeySizeUser,
+    FixedOutput, InvalidLength, KeyInit, MacMarker, Output, OutputSizeUser, Update,
+    core_api::BlockSizeUser, crypto_common::KeySizeUser,
 };
+
+#[cfg(feature = "reset")]
+use digest::{FixedOutputReset, Reset};
 
 use crate::sha2::{Sha256, Sha384, Sha512};
 
@@ -39,11 +42,13 @@ hmac_hash! {
     Sha512 => HMAC_SHA512;
 }
 
-/// HMAC over `D`, as `hmac::Hmac<D>`, which can also be reset.
+/// HMAC over `D`, as `hmac::Hmac<D>`, which resets under the `reset` feature.
 ///
-/// It keeps rind's [`rind::hmac::Key`] to restart from, and the running state;
-/// both wipe themselves on drop, and no other copy of the key is made.
+/// It keeps the running state, and with `reset` rind's [`rind::hmac::Key`] to
+/// restart from; both wipe themselves on drop, and no other copy of the key is
+/// made.
 pub struct Hmac<D: HmacHash> {
+    #[cfg(feature = "reset")]
     key: rind::hmac::Key,
     context: rind::hmac::Context,
     hash: PhantomData<D>,
@@ -52,6 +57,7 @@ pub struct Hmac<D: HmacHash> {
 impl<D: HmacHash> Clone for Hmac<D> {
     fn clone(&self) -> Self {
         Self {
+            #[cfg(feature = "reset")]
             key: self.key.clone(),
             context: self.context.clone(),
             hash: PhantomData,
@@ -64,6 +70,7 @@ impl<D: HmacHash> Hmac<D> {
         let key = rind::hmac::Key::new(D::algorithm(), key);
         let context = rind::hmac::Context::with_key(&key);
         Self {
+            #[cfg(feature = "reset")]
             key,
             context,
             hash: PhantomData,
@@ -126,12 +133,14 @@ impl<D: HmacHash> FixedOutput for Hmac<D> {
     }
 }
 
+#[cfg(feature = "reset")]
 impl<D: HmacHash> Reset for Hmac<D> {
     fn reset(&mut self) {
         self.context = rind::hmac::Context::with_key(&self.key);
     }
 }
 
+#[cfg(feature = "reset")]
 impl<D: HmacHash> FixedOutputReset for Hmac<D> {
     fn finalize_into_reset(&mut self, out: &mut Output<Self>) {
         // Signing starts a new message under the same key, which is the reset.
