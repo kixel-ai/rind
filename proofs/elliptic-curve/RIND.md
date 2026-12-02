@@ -11,7 +11,8 @@ Base: `4015c7cfab714640e77500bdbde6e64face3fbaa`
 
 Every file here is upstream's at that commit, the revision BAIF's fork pins at
 `admin/import-dalek`'s REV, unchanged, except this one and those listed under
-"Changed files", so each change can be offered upstream.
+"Changed files", so each change can be offered upstream. `admin/prove dalek`
+checks both: that the tree is that, and that BAIF's fork pins this base.
 
 ## Moving the base
 

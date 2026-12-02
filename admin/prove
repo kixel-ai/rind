@@ -944,6 +944,27 @@ dalek_translate() {
             -dest "$dir/lean" -subdir Curve25519Dalek "$dir/curve25519_dalek.llbc"
 }
 
+# Checks that rind's fork of elliptic-curve, which BAIF's specs state X25519
+# over and `proofs/lakefile.toml` takes by path, is upstream's tree at the base
+# its RIND.md names but for the files RIND.md lists as changed, so BAIF's
+# theorems are about its definitions; sets `ec_base` to that base.
+elliptic_curve_fork() {
+    local fork=proofs/elliptic-curve upstream=.tmp/upstream/elliptic-curve changed listed
+    ec_base=$(sed -n 's/^Base: `\([0-9a-f]\{40\}\)`$/\1/p' "$fork/RIND.md")
+    admin/upstream elliptic-curve
+    changed=$({
+        find "$fork" -path "$fork/.lake" -prune -o -type f ! -path "$fork/RIND.md" -printf '%P\n'
+        git -C "$upstream" ls-files
+    } | LC_ALL=C sort -u | while read -r file; do
+        cmp -s "$fork/$file" "$upstream/$file" 2>/dev/null || echo "$file"
+    done)
+    listed=$(sed -n '/^## Changed files$/,/^## /s/^- `\([^`]*\)`.*/\1/p' "$fork/RIND.md" | LC_ALL=C sort)
+    if ! diff -u --label "$fork/RIND.md" --label "changed from upstream" <(echo "$listed") <(echo "$changed") >&2; then
+        echo "admin/prove: $fork/RIND.md lists other files than those that differ from elliptic-curve at $ec_base" >&2
+        return 1
+    fi
+}
+
 # Checks that the curve25519-dalek rind builds on armv7 is the code BAIF's
 # proofs at `admin/import-dalek`'s REV are about, in every definition
 # `dalek_roots` reach: that it is the crates.io release Cargo.lock pins with
@@ -965,6 +986,11 @@ dalek() {
     admin/upstream curve25519-dalek
     admin/import-dalek --check "$fork"
     lean=$fork/curve25519-dalek/lean
+    elliptic_curve_fork
+    if ! grep -q "@ \"$ec_base\"" "$lean/lakefile.lean"; then
+        echo "admin/prove: BAIF's lakefile.lean pins another elliptic-curve than proofs/elliptic-curve/RIND.md's base, $ec_base" >&2
+        return 1
+    fi
     if [[ "$("$DALEK_AENEAS/aeneas" -version)" != "aeneas $(<"$lean/AENEAS_VERSION.txt")" ]]; then
         echo "admin/prove: BAIF's proofs pin Aeneas $(<"$lean/AENEAS_VERSION.txt"); bump flake.nix's aeneas-dalek-release" >&2
         return 1

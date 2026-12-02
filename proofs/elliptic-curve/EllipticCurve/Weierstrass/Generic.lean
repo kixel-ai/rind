@@ -2,12 +2,12 @@
 Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: BAIF
-Modified by rind: reads polynomial coefficients as `p.coeff n` for Mathlib v4.36;
-see proofs/elliptic-curve/RIND.md.
 -/
 module
 public import EllipticCurve.Weierstrass.TranslationPlaces
 import EllipticCurve.Weierstrass.Normal
+-- Modified by rind: reads polynomial coefficients as `p.coeff n` for Mathlib v4.36;
+-- see proofs/elliptic-curve/RIND.md.
 
 /-! # The generic point
 
@@ -29,7 +29,8 @@ variable {L : Type u} [Field L] {W : WeierstrassCurve.Affine L}
 
 /-- A linear polynomial `a X + b` vanishes only when `a = b = 0`. -/
 theorem eq_zero_of_C_mul_X_add_C {a b : L} (h : C a * X + C b = 0) : a = 0 ∧ b = 0 :=
-  ⟨by simpa using congrArg (fun p : L[X] => p.coeff 1) h, by simpa using congrArg (fun p : L[X] => p.coeff 0) h⟩
+  ⟨by simpa using congrArg (fun p : L[X] => p.coeff 1) h,
+    by simpa using congrArg (fun p : L[X] => p.coeff 0) h⟩
 
 /-- **A change of variables over `L` fixing the generic point is the identity.** -/
 theorem eq_one_of_fix_generic {u r s t : L}
