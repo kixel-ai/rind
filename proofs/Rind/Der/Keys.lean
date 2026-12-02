@@ -173,12 +173,19 @@ structure EcPkV where
   curve : Option high.asn1.ObjectId
   pub : Option (List U8)
 
-/-- `EcPrivateKey::from_bytes`: a SEQUENCE, with nothing after it, of
-version 1, the private key's OCTET STRING, an `[0] EXPLICIT` curve, and an
-`[1] EXPLICIT` public key's BIT STRING, the last two optional. -/
-def readEcPk (l : List U8) : Option EcPkV :=
+/-- What `from_bytes` reads with `R`, a value's parser: one value, with
+nothing after it. -/
+def whole {α : Type} (R : List U8 → Option (α × List U8)) (l : List U8) : Option α :=
+  match R l with
+  | some (v, []) => some v
+  | _ => none
+
+/-- `EcPrivateKey::parse`: a SEQUENCE of version 1, the private key's OCTET
+STRING, an `[0] EXPLICIT` curve, and an `[1] EXPLICIT` public key's BIT
+STRING, the last two optional. -/
+def readEcPkT (l : List U8) : Option (EcPkV × List U8) :=
   match readTlv 48#u8 l with
-  | some (body, []) =>
+  | some (body, t) =>
     match readEnum [1] body with
     | some (_, r1) =>
       match readTlv 4#u8 r1 with
@@ -186,12 +193,15 @@ def readEcPk (l : List U8) : Option EcPkV :=
         match readCtx 0xa0#u8 (readExplicit 0xa0#u8 readOid) r2 with
         | some (c, r3) =>
           match readCtx 0xa1#u8 (readExplicit 0xa1#u8 (readBits 3#u8)) r3 with
-          | some (pb, []) => some ⟨k, c, pb⟩
+          | some (pb, []) => some (⟨k, c, pb⟩, t)
           | _ => none
         | none => none
       | none => none
     | none => none
-  | _ => none
+  | none => none
+
+/-- `EcPrivateKey::from_bytes`. -/
+def readEcPk : List U8 → Option EcPkV := whole readEcPkT
 
 /-- The fields of RFC 5958's `OneAsymmetricKey`. -/
 structure OakV where
@@ -202,13 +212,13 @@ structure OakV where
   attrs : Option (List U8)
   pub : Option (List U8)
 
-/-- `OneAsymmetricKey::from_bytes`: a SEQUENCE, with nothing after it, of
-version 0 or 1, the `AlgorithmIdentifier`, the private key's OCTET STRING,
-`[0] IMPLICIT` attributes, opaque octets, and an `[1] IMPLICIT` public key's
-BIT STRING, the last two optional. -/
-def readOak (l : List U8) : Option OakV :=
+/-- `OneAsymmetricKey::parse`: a SEQUENCE of version 0 or 1, the
+`AlgorithmIdentifier`, the private key's OCTET STRING, `[0] IMPLICIT`
+attributes, opaque octets, and an `[1] IMPLICIT` public key's BIT STRING,
+the last two optional. -/
+def readOakT (l : List U8) : Option (OakV × List U8) :=
   match readTlv 48#u8 l with
-  | some (body, []) =>
+  | some (body, t) =>
     match readEnum [0, 1] body with
     | some (v, r1) =>
       match readAlgId r1 with
@@ -218,26 +228,33 @@ def readOak (l : List U8) : Option OakV :=
           match readCtx 0xa0#u8 (readTlv 0xa0#u8) r3 with
           | some (ats, r4) =>
             match readCtx 0x81#u8 (readBits 0x81#u8) r4 with
-            | some (pb, []) => some ⟨v, a, p, k, ats, pb⟩
+            | some (pb, []) => some (⟨v, a, p, k, ats, pb⟩, t)
             | _ => none
           | none => none
         | none => none
       | none => none
     | none => none
-  | _ => none
+  | none => none
 
-/-- `SubjectPublicKeyInfo::from_bytes`: a SEQUENCE, with nothing after it,
-of the `AlgorithmIdentifier` and the key's BIT STRING. -/
-def readSpki (l : List U8) : Option ((high.asn1.ObjectId × Option AnyV) × List U8) :=
+/-- `OneAsymmetricKey::from_bytes`. -/
+def readOak : List U8 → Option OakV := whole readOakT
+
+/-- `SubjectPublicKeyInfo::parse`: a SEQUENCE of the `AlgorithmIdentifier`
+and the key's BIT STRING. -/
+def readSpkiT (l : List U8) :
+    Option (((high.asn1.ObjectId × Option AnyV) × List U8) × List U8) :=
   match readTlv 48#u8 l with
-  | some (body, []) =>
+  | some (body, t) =>
     match readAlgId body with
     | some (a, r) =>
       match readBits 3#u8 r with
-      | some (k, []) => some (a, k)
+      | some (k, []) => some ((a, k), t)
       | _ => none
     | none => none
-  | _ => none
+  | none => none
+
+/-- `SubjectPublicKeyInfo::from_bytes`. -/
+def readSpki : List U8 → Option ((high.asn1.ObjectId × Option AnyV) × List U8) := whole readSpkiT
 
 /-! ## The translation -/
 
@@ -497,5 +514,336 @@ theorem ctx_tag_oak_pub :
   split
   · simp_all +decide
   · simp +decide
+
+theorem into_usize_loop_spec (c : Slice U8) (it : core.ops.range.Range Usize) (v : Usize)
+    (hs : it.start.val ≤ c.val.length) (he : it.end.val = c.val.length)
+    (hw : 8 * c.val.length ≤ Usize.numBits) (hv : v.val = beNat (c.val.take it.start.val)) :
+    high.asn1.Integer.into_usize_loop it c v ⦃ r => r.val = beNat c.val ⦄ := by
+  unfold high.asn1.Integer.into_usize_loop
+  apply loop.spec_decr_nat (fun x => c.val.length - x.1.start.val)
+    (fun x => x.1.start.val ≤ c.val.length ∧ x.1.end.val = c.val.length ∧
+      x.2.val = beNat (c.val.take x.1.start.val))
+  · rintro ⟨it, v⟩ ⟨hs, he, hv⟩
+    simp only at hs he hv ⊢
+    unfold high.asn1.Integer.into_usize_loop.body
+    by_cases hlt : it.start.val < it.end.val
+    · step with core.iter.range.IteratorRange.next_Usize_some_spec as ⟨o, it', ho', hst, hen⟩
+      subst ho'
+      step*
+      case hy => cases System.Platform.numBits_eq <;> simp [*]
+      have hk : it.start.val < c.val.length := by omega
+      have hvb : v.val < 256 ^ it.start.val := by
+        rw [hv]; simpa [Nat.min_eq_left hs] using beNat_lt (c.val.take it.start.val)
+      have hsize : Usize.size = 2 ^ Usize.numBits := by simp [Usize.size, Usize.numBits]
+      have hsz : 256 ^ (it.start.val + 1) ≤ Usize.size := by
+        have h1 : 256 ^ (it.start.val + 1) ≤ 256 ^ c.val.length := Nat.pow_le_pow_right (by norm_num) hk
+        have h2 : (256:ℕ) ^ c.val.length = 2 ^ (8 * c.val.length) := by rw [pow_mul]; norm_num
+        have h3 : 2 ^ (8 * c.val.length) ≤ 2 ^ Usize.numBits := Nat.pow_le_pow_right (by norm_num) hw
+        omega
+      have hi1v : i1.val = v.val * 256 := by
+        rw [i1_post, Nat.shiftLeft_eq, Nat.mod_eq_of_lt]
+        rw [pow_succ] at hsz
+        norm_num
+        nlinarith
+      subst i2_post
+      have hb : (c.val[it.start.val]).val < 256 := (c.val[it.start.val]).hBounds
+      have hor : i1.val ||| (c.val[it.start.val]).val = v.val * 256 + (c.val[it.start.val]).val := by
+        rw [hi1v, show v.val * 256 = v.val <<< 8 by rw [Nat.shiftLeft_eq]]
+        exact (Nat.shiftLeft_add_eq_or_of_lt (by simpa using hb) _).symm
+      have htake : c.val.take (it.start.val + 1) = c.val.take it.start.val ++ [c.val[it.start.val]] :=
+        List.take_succ_eq_append_getElem hk
+      simp only [lift, bind_ok, WP.spec_ok]
+      refine ⟨by omega, by rw [hen]; exact he, ?_, by omega⟩
+      rw [UScalar.val_or, core.convert.num.FromUsizeU8.from_val_eq, hor, hst, htake, beNat_append, ← hv]
+      simp [beNat, leNat]
+    · step with core.iter.range.IteratorRange.next_Usize_none_spec as ⟨o, it', ho', hit⟩
+      subst ho'
+      have : it.start.val = c.val.length := by omega
+      simp [WP.spec_ok, hv, this]
+  · exact ⟨hs, he, hv⟩
+
+theorem into_usize_spec (n : high.asn1.Integer) :
+    high.asn1.Integer.into_usize n ⦃ r => match r with
+      | .Ok v => isNeg n.twos_complement.val = false ∧ v.val = beNat n.twos_complement.val
+      | .Err _ => isNeg n.twos_complement.val = true ∨ 4 < n.twos_complement.val.length ⦄ := by
+  unfold high.asn1.Integer.into_usize
+  simp only [is_negative_eq, bind_ok]
+  by_cases hn : isNeg n.twos_complement.val = true
+  · simp [hn]
+  · simp only [hn, Bool.false_eq_true, ↓reduceIte]
+    step*
+    · rename_i hgt
+      have hi1 : i1.val = UScalarTy.Usize.numBits / 8 := by rw [i1_post, U32.cast_Usize_val_eq, i_post]
+      have : i1.val ≥ 4 := by
+        rw [hi1]; cases System.Platform.numBits_eq <;> simp [UScalarTy.numBits, *]
+      right
+      have : i1.val < n.twos_complement.len.val := hgt
+      simp at this
+      omega
+    · rename_i hle
+      have hi1 : i1.val = UScalarTy.Usize.numBits / 8 := by rw [i1_post, U32.cast_Usize_val_eq, i_post]
+      have hle' : ¬ i1.val < n.twos_complement.len.val := hle
+      simp only [Slice.len_val] at hle'
+      have hw : 8 * n.twos_complement.val.length ≤ Usize.numBits := by
+        rw [hi1] at hle'
+        have : n.twos_complement.length = n.twos_complement.val.length := rfl
+        simp only [Usize.numBits]
+        omega
+      step with into_usize_loop_spec n.twos_complement { start := 0#usize, «end» := n.twos_complement.len }
+        0#usize (by simp) (by simp) hw (by simp [beNat, leNat]) as ⟨v, hv⟩
+      simp [hv]
+
+theorem readInt_minimal {l c t : List U8} (h : readInt l = some (c, t)) : minimalInt c = true := by
+  unfold readInt at h
+  split at h
+  · split_ifs at h with hm
+    · simp only [Option.some.injEq, Prod.mk.injEq] at h
+      rw [← h.1]; exact hm
+  · simp at h
+
+theorem derUInt_lt_two {x : Nat} (hx : x < 2) : derUInt x = [byte x] := by
+  interval_cases x
+  · simp [derUInt, beMin]
+  · norm_num [derUInt, beMin, Nat.digits_of_lt]
+
+/-- A minimal, nonnegative INTEGER's contents of value 0 or 1 are the one
+octet of that value. -/
+theorem small_int {c : List U8} (hm : minimalInt c = true) (hn : isNeg c = false) (hs : beNat c < 2) :
+    c = [byte (beNat c)] := by
+  have h := derUInt_of_minimal hm hn
+  rw [derUInt_lt_two hs] at h
+  exact h
+
+theorem readEnum_eq {vals : List Nat} (hv : ∀ n ∈ vals, n < 2) {l c t : List U8}
+    (h : readInt l = some (c, t)) :
+    readEnum vals l = if isNeg c = false ∧ beNat c ∈ vals then some (beNat c, t) else none := by
+  have hm := readInt_minimal h
+  unfold readEnum
+  rw [h]
+  split
+  · rename_i b t' heq
+    simp only [Option.some.injEq, Prod.mk.injEq] at heq
+    obtain ⟨rfl, rfl⟩ := heq
+    have hbn : beNat [b] = b.val := by simp [beNat, leNat]
+    by_cases hb : b.val ∈ vals
+    · have := hv _ hb
+      simp [hb, hbn, isNeg]
+      omega
+    · simp [hb, hbn]
+  · rename_i hne
+    split_ifs with hc
+    · exfalso
+      obtain ⟨hn, hc⟩ := hc
+      have := small_int hm hn (hv _ hc)
+      exact hne _ _ (by rw [this])
+    · rfl
+
+theorem pkcs8ver_spec (p : high.asn1.Parser) :
+    high.asn1.Type.parse.default high.asn1.pkix.Pkcs8Version.Insts.RindHighAsn1Type p
+      ⦃ x => Reads (readEnum [0, 1])
+        (fun v => match v with | .Pkcs8v1 => 0 | .Pkcs8v2 => 1) p.input.val x ⦄ := by
+  simp only [high.asn1.Type.parse.default, high.asn1.pkix.Pkcs8Version.Insts.RindHighAsn1Type.TAG,
+    bind_ok, high.asn1.pkix.Pkcs8Version.Insts.RindHighAsn1Type.parse_with_tag]
+  have hi := integer_parse_spec p
+  simp only [high.asn1.Integer.Insts.RindHighAsn1Type.TAG] at hi
+  step with hi as ⟨r, p1, h1⟩
+  rcases r with i | e
+  · simp only at h1
+    have he := readEnum_eq (vals := [0, 1]) (by simp) h1
+    have hm := readInt_minimal h1
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+    step with into_usize_spec i as ⟨r2, h2⟩
+    rcases r2 with v | e
+    · obtain ⟨hn, hv⟩ := h2
+      simp only [bind_ok]
+      split <;> rename_i hval <;> simp_all [Reads]
+    · have : ¬ (isNeg i.twos_complement.val = false ∧ beNat i.twos_complement.val ∈ [0, 1]) := by
+        rintro ⟨hn, hc⟩
+        have hs := small_int hm hn (by simp at hc; omega)
+        rcases h2 with h2 | h2
+        · rw [hn] at h2; exact Bool.false_ne_true h2
+        · rw [hs] at h2; simp at h2
+      simp_all [Reads]
+  · simp_all [Reads, readEnum]
+
+theorem ecver_spec (p : high.asn1.Parser) :
+    high.asn1.Type.parse.default high.asn1.pkix.EcPrivateKeyVer.Insts.RindHighAsn1Type p
+      ⦃ x => Reads (readEnum [1]) (fun _ => 1) p.input.val x ⦄ := by
+  simp only [high.asn1.Type.parse.default, high.asn1.pkix.EcPrivateKeyVer.Insts.RindHighAsn1Type.TAG,
+    bind_ok, high.asn1.pkix.EcPrivateKeyVer.Insts.RindHighAsn1Type.parse_with_tag]
+  have hi := integer_parse_spec p
+  simp only [high.asn1.Integer.Insts.RindHighAsn1Type.TAG] at hi
+  step with hi as ⟨r, p1, h1⟩
+  rcases r with i | e
+  · simp only at h1
+    have he := readEnum_eq (vals := [1]) (by simp) h1
+    have hm := readInt_minimal h1
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+    step with into_usize_spec i as ⟨r2, h2⟩
+    rcases r2 with v | e
+    · obtain ⟨hn, hv⟩ := h2
+      simp only [bind_ok]
+      split <;> rename_i hval <;> simp_all [Reads]
+    · have : ¬ (isNeg i.twos_complement.val = false ∧ beNat i.twos_complement.val ∈ [1]) := by
+        rintro ⟨hn, hc⟩
+        have hs := small_int hm hn (by simp at hc; omega)
+        rcases h2 with h2 | h2
+        · rw [hn] at h2; exact Bool.false_ne_true h2
+        · rw [hs] at h2; simp at h2
+      simp_all [Reads]
+  · simp_all [Reads, readEnum]
+
+theorem from_bytes_reads {T α : Type} (inst : high.asn1.Type T) (R : List U8 → Option (α × List U8))
+    (f : T → α) (b : Slice U8) (h : inst.parse { input := b } ⦃ x => Reads R f b.val x ⦄) :
+    high.asn1.Type.from_bytes.default inst b ⦃ r => match r with
+      | .Ok v => whole R b.val = some (f v)
+      | .Err _ => whole R b.val = none ⦄ := by
+  simp only [high.asn1.Type.from_bytes.default, high.asn1.Parser.new, bind_ok]
+  step with h as ⟨r, p1, h1⟩
+  rcases r with v | e
+  · rcases hp1 : p1.input.val with _ | ⟨y, ys⟩ <;>
+      simp_all [high.asn1.Parser.check_end, high.asn1.Parser.left, Reads, whole]
+  · simp_all [Reads, whole]
+
+/-- What rind keeps of an `ECPrivateKey`. -/
+def ecpkV (k : high.asn1.pkix.EcPrivateKey) : EcPkV :=
+  ⟨k.privateKey.octets.val, k.parameters.1, k.publicKey.1.map (·.octets.val)⟩
+
+theorem ecpk_parse_spec (p : high.asn1.Parser) :
+    high.asn1.Type.parse.default high.asn1.pkix.EcPrivateKey.Insts.RindHighAsn1Type p
+      ⦃ x => Reads readEcPkT ecpkV p.input.val x ⦄ := by
+  simp only [high.asn1.Type.parse.default, high.asn1.pkix.EcPrivateKey.Insts.RindHighAsn1Type.TAG,
+    high.asn1.Tag.SEQUENCE, bind_ok]
+  simp only [high.asn1.pkix.EcPrivateKey.Insts.RindHighAsn1Type.parse_with_tag,
+    high.asn1.Parser.descend]
+  step with take_spec p 48#u8 as ⟨x1, h1⟩
+  obtain ⟨r, p1⟩ := x1
+  rcases r with ⟨tg, body⟩ | e
+  · simp only at h1
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, high.asn1.Parser.new]
+    step with ecver_spec { input := body } as ⟨r2, p2, h2⟩
+    rcases r2 with v | e
+    · step with octets_default_spec p2 as ⟨r3, p3, h3⟩
+      rcases r3 with o | e
+      · simp only [high.asn1.Type.parse.default, ctx_tag_ecpk_curve, bind_ok]
+        step with ctx_explicit_spec 0#u8 high.asn1.ObjectId.Insts.RindHighAsn1Type readOid id 0xa0#u8 p3
+          oid_spec as ⟨r4, p4, h4⟩
+        rcases r4 with c | e
+        · obtain ⟨co, u⟩ := c
+          simp only [ctx_tag_ecpk_pub, bind_ok]
+          step with ctx_explicit_spec 1#u8 high.asn1.BitString.Insts.RindHighAsn1Type (readBits 3#u8)
+            (·.octets.val) 0xa1#u8 p4 bits_default_spec as ⟨r5, p5, h5⟩
+          rcases r5 with pb | e
+          · obtain ⟨po, u'⟩ := pb
+            rcases hp5 : p5.input.val with _ | ⟨y, ys⟩ <;>
+              simp_all [high.asn1.Parser.check_end, high.asn1.Parser.left, Reads, readEcPkT, ecpkV]
+          · simp_all [Reads, readEcPkT]
+        · simp_all [Reads, readEcPkT]
+      · simp_all [Reads, readEcPkT]
+    · simp_all [Reads, readEcPkT]
+  · simp_all [Reads, readEcPkT]
+
+/-- What rind keeps of a `OneAsymmetricKey`. -/
+def oakV (k : high.asn1.pkix.OneAsymmetricKey) : OakV :=
+  ⟨match k.version with | .Pkcs8v1 => 0 | .Pkcs8v2 => 1, k.privateKeyAlgorithm.algorithm,
+    k.privateKeyAlgorithm.parameters.map anyV, k.privateKey.octets.val,
+    k.attributes.1.map (·.elements.val), k.publicKey.1.map (·.octets.val)⟩
+
+theorem oak_parse_spec (p : high.asn1.Parser) :
+    high.asn1.Type.parse.default high.asn1.pkix.OneAsymmetricKey.Insts.RindHighAsn1Type p
+      ⦃ x => Reads readOakT oakV p.input.val x ⦄ := by
+  simp only [high.asn1.Type.parse.default,
+    high.asn1.pkix.OneAsymmetricKey.Insts.RindHighAsn1Type.TAG, high.asn1.Tag.SEQUENCE, bind_ok]
+  simp only [high.asn1.pkix.OneAsymmetricKey.Insts.RindHighAsn1Type.parse_with_tag,
+    high.asn1.Parser.descend]
+  step with take_spec p 48#u8 as ⟨x1, h1⟩
+  obtain ⟨r, p1⟩ := x1
+  rcases r with ⟨tg, body⟩ | e
+  · simp only at h1
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, high.asn1.Parser.new]
+    step with pkcs8ver_spec { input := body } as ⟨r2, p2, h2⟩
+    rcases r2 with v | e
+    · step with algid_spec p2 as ⟨r3, p3, h3⟩
+      rcases r3 with ai | e
+      · step with octets_default_spec p3 as ⟨r4, p4, h4⟩
+        rcases r4 with o | e
+        · simp only [high.asn1.Type.parse.default, ctx_tag_oak_attrs, bind_ok]
+          step with ctx_implicit_spec 0#u8 high.asn1.SetOf.Insts.RindHighAsn1Type (readTlv 0xa0#u8)
+            (·.elements.val) 0xa0#u8 p4 (setof_spec p4 0xa0#u8) as ⟨r5, p5, h5⟩
+          rcases r5 with c | e
+          · obtain ⟨co, u⟩ := c
+            simp only [ctx_tag_oak_pub, bind_ok]
+            step with ctx_implicit_spec 1#u8 high.asn1.BitString.Insts.RindHighAsn1Type
+              (readBits 0x81#u8) (·.octets.val) 0x81#u8 p5 (bits_spec p5 0x81#u8) as ⟨r6, p6, h6⟩
+            rcases r6 with pb | e
+            · obtain ⟨po, u'⟩ := pb
+              rcases hp6 : p6.input.val with _ | ⟨y, ys⟩ <;>
+                simp_all [high.asn1.Parser.check_end, high.asn1.Parser.left, Reads, readOakT, oakV]
+            · simp_all [Reads, readOakT]
+          · simp_all [Reads, readOakT]
+        · simp_all [Reads, readOakT]
+      · simp_all [Reads, readOakT]
+    · simp_all [Reads, readOakT]
+  · simp_all [Reads, readOakT]
+
+/-- What rind keeps of a `SubjectPublicKeyInfo`. -/
+def spkiV (k : high.asn1.pkix.SubjectPublicKeyInfo) :
+    (high.asn1.ObjectId × Option AnyV) × List U8 :=
+  ((k.algorithm.algorithm, k.algorithm.parameters.map anyV), k.subjectPublicKey.octets.val)
+
+theorem spki_parse_spec (p : high.asn1.Parser) :
+    high.asn1.Type.parse.default high.asn1.pkix.SubjectPublicKeyInfo.Insts.RindHighAsn1Type p
+      ⦃ x => Reads readSpkiT spkiV p.input.val x ⦄ := by
+  simp only [high.asn1.Type.parse.default,
+    high.asn1.pkix.SubjectPublicKeyInfo.Insts.RindHighAsn1Type.TAG, high.asn1.Tag.SEQUENCE, bind_ok]
+  simp only [high.asn1.pkix.SubjectPublicKeyInfo.Insts.RindHighAsn1Type.parse_with_tag,
+    high.asn1.Parser.descend]
+  step with take_spec p 48#u8 as ⟨x1, h1⟩
+  obtain ⟨r, p1⟩ := x1
+  rcases r with ⟨tg, body⟩ | e
+  · simp only at h1
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, high.asn1.Parser.new]
+    step with algid_spec { input := body } as ⟨r2, p2, h2⟩
+    rcases r2 with ai | e
+    · step with bits_default_spec p2 as ⟨r3, p3, h3⟩
+      rcases r3 with bs | e
+      · rcases hp3 : p3.input.val with _ | ⟨y, ys⟩ <;>
+          simp_all [high.asn1.Parser.check_end, high.asn1.Parser.left, Reads, readSpkiT, spkiV]
+      · simp_all [Reads, readSpkiT]
+    · simp_all [Reads, readSpkiT]
+  · simp_all [Reads, readSpkiT]
+
+/-- `RSAPublicKey::from_bytes`, PKCS#1's public key: `EcdsaSigValue`'s
+shape, a SEQUENCE of two INTEGERs with nothing after either. -/
+theorem rsa_public_key_spec (b : Slice U8) :
+    high.asn1.Type.from_bytes.default high.asn1.pkix.RSAPublicKey.Insts.RindHighAsn1Type b ⦃ r =>
+      match r with
+      | .Ok v => readSig b.val = some (v.modulus.twos_complement.val, v.publicExponent.twos_complement.val)
+      | .Err _ => readSig b.val = none ⦄ := by
+  simp only [high.asn1.Type.from_bytes.default, high.asn1.Parser.new, bind_ok,
+    high.asn1.Type.parse.default, high.asn1.pkix.RSAPublicKey.Insts.RindHighAsn1Type.TAG,
+    high.asn1.Tag.SEQUENCE, high.asn1.pkix.RSAPublicKey.Insts.RindHighAsn1Type.parse_with_tag,
+    high.asn1.Parser.descend]
+  step with take_spec { input := b } 48#u8 as ⟨x1, h1⟩
+  obtain ⟨r, p1⟩ := x1
+  rcases r with ⟨tg, body⟩ | e
+  · simp only at h1
+    simp only [core.result.Result.Insts.CoreOpsTry.branch]
+    step with integer_parse_spec { input := body } as ⟨x2, h2⟩
+    obtain ⟨r2, p2⟩ := x2
+    rcases r2 with ri | e
+    · simp only at h2
+      step with integer_parse_spec p2 as ⟨x3, h3⟩
+      obtain ⟨r3, p3⟩ := x3
+      rcases r3 with si | e
+      · simp only at h3
+        rcases hp3 : p3.input.val with _ | ⟨x, xs⟩ <;> rcases hp1 : p1.input.val with _ | ⟨y, ys⟩ <;>
+          simp [high.asn1.Parser.check_end, high.asn1.Parser.left, Slice.len, hp3, hp1, readSig, h1, h2, h3]
+      · simp only at h3
+        rcases hp1 : p1.input.val with _ | ⟨y, ys⟩ <;> simp [readSig, h1, h2, h3, hp1]
+    · simp only at h2
+      rcases hp1 : p1.input.val with _ | ⟨y, ys⟩ <;> simp [readSig, h1, h2, hp1]
+  · simp only at h1
+    simp [readSig, h1]
 
 end rind.der
