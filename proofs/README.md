@@ -318,11 +318,13 @@ those inputs, in any worktree, restores in under a second.
   with `sha512_block_data_order_nohw` between. The theorem covers the
   routine from entry to return for a caller in A32 or T32, so every armv7
   target, and `Rind/Armv7/Sha512Entry.lean` restates it about
-  `compress_neon`. `SHA512_SCALAR_MESSAGE_ROUND_CORRECT` and
-  `SHA512_SCALAR_SCHEDULE_ROUND_CORRECT` prove the two integer round bodies
-  through the state and schedule writes and the stack pointer update.
-  `SHA512_SCALAR_FEED_FORWARD_CORRECT` proves the eight additions to the
-  chaining state. The round loops and subroutine composition remain open.
+  `compress_neon`. For the integer routine,
+  `SHA512_BLOCK_DATA_ORDER_NOHW_SUBROUTINE_CORRECT` proves the same result
+  for `compress_nohw`. A round invariant tracks the eight working words and
+  the last sixteen schedule words as SP moves down eight bytes per round.
+  The block proof composes all 80 rounds with feed-forward. The outer loop
+  advances by 128 bytes per block and restores the caller's registers from
+  the 752-byte frame. The scalar public-trace proof remains open.
 - `armv7/vpaes_encrypt.ml`: `VPAES_ENCRYPT_FIPS197_SUBROUTINE_CORRECT`,
   rind's proof that aws-lc's `vpaes_encrypt` in `low::arm::vpaes_armv7`,
   which armv7 runs for an AES block without the crypto extension, stores
@@ -1686,22 +1688,17 @@ Ed25519 on armv7, from the same API to curve25519-dalek's serial 32-bit
 backend, in the same six theorems, in `Rind/Armv7/Ed25519.lean`, which
 follows x86_64's above `mid::ed25519`, whose portable code calls dalek. It
 hashes through `Rind/X86_64/Sha512Context.lean`'s proof of SHA-512's
-context, which `admin/prove` writes for armv7 over armv7's `RunsSha512`:
-that rind's entry checks pass and the CPU has NEON, so SHA-512 runs aws-lc's
-NEON routine, which `armv7/sha512_armv4.ml` proves and
-`Rind/Armv7/Sha512Entry.lean` restates. The integer routine's round bodies
-and feed-forward are proven. [The scalar SHA-512 quest](/quest/m5/verified-armv7/sha512-scalar.md)
-owns the loop and subroutine composition. The
-theorems that run code assume `Runs` and `RunsSha512`, so they hold on CPUs
-with NEON, and armv7's Ed25519 earns no ✓ until the integer routine is
-proven too, since no armv7 row names a CPU feature. `Point::from_bytes`
+context, which `admin/prove` writes for armv7. `RunsSha512` assumes the
+entry checks pass and CPU feature detection returns. Either result of
+the NEON check selects a routine whose FIPS 180-4 contract
+`Rind/Armv7/Sha512Entry.lean` restates from `armv7/sha512_armv4.ml`.
+`Point::from_bytes`
 decodes with dalek's lenient `decompress` after refusing a y at or above p
 and an x of zero with the sign bit set, and the theorems prove those checks
 make it `edDecode`. They rest on the axioms `Rind/Armv7/Dalek.lean` restates
 for the dalek functions each calls, which
 [curve25519-dalek's proofs](#curve25519-daleks-proofs) describes, and those
-that hash on `Rind/Armv7/Sha512Entry.lean`'s restatement of
-`armv7/sha512_armv4.ml`'s theorem.
+that hash on `Rind/Armv7/Sha512Entry.lean`'s restatements of the two SHA-512 theorems.
 
 Ed25519 on x86_64 CPUs with AVX-512 IFMA, from the same API to
 pyca/verified-garbage's key-pair derivation, signing, and verification, in
@@ -2483,7 +2480,7 @@ beyond Lean's own.
   them; `Rind/Armv7/Ed25519.lean`, armv7's Ed25519, over the same axioms and
   `Rind/DalekEdwards.lean`, BAIF's Edwards points and encodings in
   `Rind/Ed25519.lean`'s terms, with `Rind/Armv7/Sha512Entry.lean`, armv7's
-  `RunsSha512` and the axiom restating `armv7/sha512_armv4.ml`'s theorem, and `Rind/Armv7/Sha512Context.lean`, which `admin/prove`
+  `RunsSha512` and the axioms restating `armv7/sha512_armv4.ml`'s subroutine theorems, and `Rind/Armv7/Sha512Context.lean`, which `admin/prove`
   writes from x86_64's `Rind/X86_64/Sha512Context.lean`.
 - `Rind/X86_64/{X25519,Sha512,ChaCha20,Ed25519}.lean`: the X25519, SHA-512,
   ChaCha20, and Ed25519 proofs, with `Rind/X86_64/Sha512Context.lean`,

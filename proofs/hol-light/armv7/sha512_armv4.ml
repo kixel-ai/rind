@@ -22,7 +22,9 @@
    prove the scalar loop bodies through the stack pointer update, before
    their loop branches. SHA512_SCALAR_ROUNDS composes both loops through
    the branch to feed-forward. SHA512_SCALAR_FEED_FORWARD_CORRECT proves
-   the eight state additions after the last round. *)
+   the eight state additions after the last round.
+   SHA512_BLOCK_DATA_ORDER_NOHW_SUBROUTINE_CORRECT composes these from
+   entry to return over any positive number of blocks fitting the slice. *)
 
 needs "aarch32/proofs/base.ml";;
 needs "x86/proofs/utils/sha512_spec.ml";;
@@ -2469,7 +2471,7 @@ let SHA512_NEON_CORE = prove
  (SHA512_NEON_CORE_GOAL, SHA512_NEON_CORE_TAC SHA512_NEON_BLOCK);;
 
 (* The prologue's end of the message, data + (n << 7). *)
-let SHA512_NEON_SHL7 = prove
+let SHA512_ARMV4_SHL7 = prove
  (`!n. word_shl (word n:int32) 7 = word (128 * n)`,
   GEN_TAC THEN REWRITE_TAC[word_shl; VAL_WORD; DIMINDEX_32; WORD_EQ; CONG] THEN
   CONV_TAC NUM_REDUCE_CONV THEN CONV_TAC MOD_DOWN_CONV THEN REWRITE_TAC[MULT_SYM]);;
@@ -2509,7 +2511,7 @@ let SHA512_NEON_SUBROUTINE_D = prove
   REWRITE_TAC[fst SHA512_ARMV4_EXEC] THEN
   AARCH32_ADD_RETURN_STACK_TAC ~pre_post_nsteps:(4,2)
     ~qreglist:`[Q4; Q5; Q6; Q7]`
-    ~core_precondition_tac:(REWRITE_TAC[SHA512_NEON_SHL7])
+    ~core_precondition_tac:(REWRITE_TAC[SHA512_ARMV4_SHL7])
     SHA512_ARMV4_EXEC
     (REWRITE_RULE[fst SHA512_ARMV4_EXEC] SHA512_NEON_CORE)
     `[]:((aarch32state,int32)component)list` 64);;
@@ -2546,7 +2548,7 @@ let SHA512_BLOCK_DATA_ORDER_NEON_GOAL =
   sha512_plain_state_facts hn (sha512_state_facts_s "state" "h'"));;
 
 (* The region's words are the blocks' byte-swapped message words. *)
-let SHA512_NEON_INPUT = prove
+let SHA512_ARMV4_INPUT = prove
  (`!(s:aarch32state) data n m.
      (!i j. i < n /\ j < 16
             ==> read (memory :> bytes64 (word_add data (word (128 * i + 8 * j)))) s =
@@ -2563,7 +2565,7 @@ let SHA512_NEON_INPUT = prove
   REWRITE_TAC[ARITH_RULE `8 * (128 * i + 8 * j) = 64 * (16 * i + j)`]);;
 
 (* The routine's theorem from the region's, with the region's value at entry. *)
-let SHA512_NEON_FROM_REGION_TAC dth =
+let SHA512_ARMV4_FROM_REGION_TAC dth =
   REPEAT GEN_TAC THEN STRIP_TAC THEN
   REWRITE_TAC[ensures] THEN X_GEN_TAC `s:aarch32state` THEN STRIP_TAC THEN
   MP_TAC(SPEC `read (memory :> bytes(data,128 * n)) (s:aarch32state)`
@@ -2571,13 +2573,13 @@ let SHA512_NEON_FROM_REGION_TAC dth =
   DISCH_THEN(MP_TAC o SPECL [`m:num->int64 list`; `h0:int64`; `h1:int64`; `h2:int64`;
                              `h3:int64`; `h4:int64`; `h5:int64`; `h6:int64`; `h7:int64`;
                              `pc:num`; `stackpointer:int32`; `returnaddress:int32`]) THEN
-  ASM_SIMP_TAC[SHA512_NEON_INPUT] THEN
+  ASM_SIMP_TAC[SHA512_ARMV4_INPUT] THEN
   REWRITE_TAC[ensures] THEN DISCH_THEN(MP_TAC o SPEC `s:aarch32state`) THEN
   ASM_REWRITE_TAC[] THEN CONV_TAC(TOP_DEPTH_CONV let_CONV) THEN REWRITE_TAC[];;
 
 let SHA512_BLOCK_DATA_ORDER_NEON_SUBROUTINE_CORRECT = prove
  (SHA512_BLOCK_DATA_ORDER_NEON_GOAL,
-  SHA512_NEON_FROM_REGION_TAC SHA512_NEON_SUBROUTINE_D);;
+  SHA512_ARMV4_FROM_REGION_TAC SHA512_NEON_SUBROUTINE_D);;
 
 (* The 80 integer rounds move SP from sp + 640 down to sp. The first
    schedule store at sp + 704 ends at the top of the 712-byte work area. *)
@@ -2681,3 +2683,205 @@ let SHA512_SCALAR_ROUNDS = prove
       (parse_term("\\s. " ^ sha512_scalar_loop_state (t+1))) THEN
     CONJ_TAC THENL [body; rounds (t+1)] in
   rounds 0);;
+
+(* The first six loads read the e, g and h carried across a block boundary;
+   the block loop starts at the four stores that spill g and h. *)
+let sha512_scalar_live = [7,4,0; 8,4,32; 9,6,0; 10,6,32; 11,7,0; 12,7,32];;
+
+let sha512_scalar_block_head i h =
+  Printf.sprintf
+   "read SP s = word_add sp (word 640) /\\ read R0 s = state /\\
+    read R1 s = word_add data (word (128 * (%s))) /\\
+    read R2 s = word_add data (word (128 * n)) /\\ read LR s = word pc /\\
+    read (memory :> bytes(data,128 * n)) s = D /\\ %s /\\ %s"
+    i (sha512_state_facts_s "state" h) (sha512_scalar_regs sha512_scalar_live h "s");;
+
+let sha512_scalar_regions =
+  "128 * n < 2 EXP 32 /\\ word_and (word pc:int32) (word 1) = word 0 /\\
+   aarch32_nowrap (word pc:int32) 0x186c /\\ aarch32_nowrap data (128 * n) /\\
+   aarch32_nowrap state 64 /\\ aarch32_nowrap sp 712 /\\
+   nonoverlapping (word pc,0x186c) (state,64) /\\
+   nonoverlapping (data,128 * n) (state,64) /\\
+   nonoverlapping (word pc,0x186c) (sp,712) /\\
+   nonoverlapping (data,128 * n) (sp,712) /\\
+   nonoverlapping (state,64) (sp,712) /\\ sha512_armv4_input D n m";;
+
+let sha512_scalar_block_frame =
+  "MAYCHANGE [PC; SP; R1; R3; R4; R5; R6; R7; R8; R9; R10; R11; R12; LR] ,,
+   MAYCHANGE SOME_FLAGS ,,
+   MAYCHANGE [memory :> bytes(sp,712); memory :> bytes(state,64)] ,, MAYCHANGE [events]";;
+
+let SHA512_SCALAR_BLOCK_GOAL = parse_term(Printf.sprintf
+  "!pc sp state data n D m hh i. i < n /\\ %s
+   ==> ensures aarch32
+    (\\s. aligned_bytes_loaded s (word pc) sha512_armv4_mc /\\
+         read PC s = word (pc + 0x2a8) /\\ %s)
+    (\\s. aligned_bytes_loaded s (word pc) sha512_armv4_mc /\\
+         read PC s = word (pc + 0x728) /\\ (%s) /\\ (read ZF s <=> i + 1 = n))
+    (%s)"
+   sha512_scalar_regions (sha512_scalar_block_head "i" "sha512_hash_blocks m hh i")
+   (sha512_scalar_block_head "i+1" "sha512_hash_blocks m hh (i+1)") sha512_scalar_block_frame);;
+
+let SHA512_SCALAR_BLOCK = prove
+ (SHA512_SCALAR_BLOCK_GOAL,
+  REWRITE_TAC[SOME_FLAGS; fst SHA512_ARMV4_EXEC; CONJUNCT2 sha512_hash_blocks;
+              el 2 (CONJUNCTS READ_MEMORY_BYTESIZED_UNSPLIT)] THEN
+  CONV_TAC SHA512_SCALAR_ADDR_CONV THEN
+  REPEAT GEN_TAC THEN STRIP_TAC THEN
+  SUBGOAL_THEN `aarch32_nowrap (word_add data (word (128*i)):int32) 128` ASSUME_TAC THENL
+   [MATCH_MP_TAC AARCH32_NOWRAP_OFFSET THEN EXISTS_TAC `128*n` THEN
+    ASM_REWRITE_TAC[] THEN ASM_ARITH_TAC; ALL_TAC] THEN
+  SUBGOAL_THEN `nonoverlapping (word_add data (word (128*i)):int32,128) (sp,712)`
+    ASSUME_TAC THENL [NONOVERLAPPING_TAC; ALL_TAC] THEN
+  SUBGOAL_THEN `word_add data (word (128 * (i + 1))):int32 =
+                word_add (word_add data (word (128 * i))) (word 128)`
+    SUBST1_TAC THENL [REWRITE_TAC[LEFT_ADD_DISTRIB; WORD_ADD; GSYM WORD_ADD_ASSOC] THEN
+                      CONV_TAC WORD_RULE; ALL_TAC] THEN
+  ENSURES_INIT_TAC "s0" THEN
+  MP_TAC(INST [`s0:aarch32state`,`s:aarch32state`] SHA512_ARMV4_BLOCK_DATA) THEN
+  ASM_REWRITE_TAC[] THEN
+  ABBREV_TAC `blk = word_add data (word (128 * i)):int32` THEN
+  ABBREV_TAC `h = sha512_hash_blocks m hh i` THEN
+  ABBREV_TAC `w = (m:num->int64 list) i` THEN
+  DISCH_THEN(STRIP_ASSUME_TAC o CONV_RULE SHA512_SCALAR_ADDR_CONV o
+    REWRITE_RULE[el 2 (CONJUNCTS READ_MEMORY_BYTESIZED_UNSPLIT)] o
+    REWRITE_RULE(map GSYM sha512_schedule_first)) THEN
+  AARCH32_STEPS_TAC SHA512_ARMV4_EXEC (1--22) THEN
+  SHA512_SCALAR_APPLY_TAC
+    (SPECL [`pc:num`; `sp:int32`; `blk:int32`; `w:int64 list`; `h:int64 list`]
+      SHA512_SCALAR_ROUNDS) "s23" THEN
+  let kptr = `word_add (word_or (word_add (word pc) (word 632)) (word 1)) (word 8):int32` in
+  let untag = last(CONJUNCTS(MATCH_MP SHA512_SCALAR_TAG (el 79 sha512_scalar_even_constants))) in
+  SHA512_SCALAR_APPLY_TAC
+    (REWRITE_RULE[untag] (SPECL [`pc:num`; `sp:int32`; `state:int32`; kptr; `sha512_compress_rounds w h 80`;
+            `h:int64 list`] SHA512_SCALAR_FEED_FORWARD_CORRECT)) "s24" THEN
+  AARCH32_STEPS_TAC SHA512_ARMV4_EXEC (25--27) THEN
+  ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN
+  EXPAND_TAC "blk" THEN ASM_SIMP_TAC[SHA512_NEON_ZF] THEN
+  REWRITE_TAC (sha512_shift_rules @ (map GSYM sha512_feed_forward)) THEN ASM_REWRITE_TAC[]);;
+
+let SHA512_SCALAR_EVEN = prove
+ (`!p:int32. aligned 8 p ==> word_and p (word 1) = word 0`,
+  GEN_TAC THEN REWRITE_TAC[aligned] THEN DISCH_TAC THEN
+  REWRITE_TAC[GSYM VAL_EQ; VAL_WORD_0; CONV_RULE NUM_REDUCE_CONV
+                (ISPECL [`p:int32`; `1`] VAL_WORD_AND_MASK_WORD)] THEN REWRITE_TAC[GSYM DIVIDES_MOD] THEN
+  ASM_MESON_TAC[DIVIDES_TRANS; DIVIDES_CONV `2 divides 8`]);;
+
+(* From the saved-register frame to the end of the last block. *)
+let SHA512_SCALAR_CORE_GOAL =
+  let hn = "sha512_hash_blocks m " ^ sha512_init_list ^ " n" in
+  parse_term(Printf.sprintf
+  "!state data n D m h0 h1 h2 h3 h4 h5 h6 h7 pc sp.
+   0 < n /\\ %s
+   ==> ensures aarch32
+    (\\s. aligned_bytes_loaded s (word pc) sha512_armv4_mc /\\
+         read PC s = word (pc + 0x290) /\\ read SP s = word_add sp (word 640) /\\
+         read R0 s = state /\\ read R1 s = data /\\
+         read R2 s = word_add data (word (128 * n)) /\\ read LR s = word pc /\\
+         read (memory :> bytes(data,128*n)) s = D /\\ %s)
+    (\\s. read PC s = word (pc + 0x72c) /\\ read SP s = word_add sp (word 640) /\\ %s)
+    (%s)"
+    (String.concat " /\\ " [
+       "128 * n < 2 EXP 32"; "aligned 8 (word pc:int32)";
+       "aarch32_nowrap (word pc:int32) 0x186c"; "aarch32_nowrap data (128*n)";
+       "aarch32_nowrap state 64"; "aarch32_nowrap sp 752";
+       "nonoverlapping (word pc,0x186c) (state,64)";
+       "nonoverlapping (data,128*n) (state,64)";
+       "nonoverlapping (word pc,0x186c) (sp,752)";
+       "nonoverlapping (data,128*n) (sp,752)";
+       "nonoverlapping (state,64) (sp,752)"; "sha512_armv4_input D n m"])
+    sha512_plain_state_facts (sha512_state_facts_s "state" hn)
+    sha512_scalar_block_frame);;
+
+let SHA512_SCALAR_CORE = prove
+ (SHA512_SCALAR_CORE_GOAL,
+  REWRITE_TAC[SOME_FLAGS; fst SHA512_ARMV4_EXEC] THEN
+  REPEAT GEN_TAC THEN STRIP_TAC THEN
+  let h = "sha512_hash_blocks m " ^ sha512_init_list ^ " i" in
+  let inv = parse_term("\\i s. (" ^ sha512_scalar_block_head "i" h ^ ") /\\ (read ZF s <=> i = n)") in
+  ENSURES_WHILE_PUP_TAC `n:num` `pc + 0x2a8` `pc + 0x728` inv THEN
+  ASM_REWRITE_TAC[] THEN REPEAT CONJ_TAC THENL
+   [ASM_ARITH_TAC;
+    REWRITE_TAC[el 2 (CONJUNCTS READ_MEMORY_BYTESIZED_UNSPLIT)] THEN
+    CONV_TAC SHA512_SCALAR_ADDR_CONV THEN ENSURES_INIT_TAC "s0" THEN AARCH32_STEPS_TAC SHA512_ARMV4_EXEC (1--6) THEN
+    ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN
+    REWRITE_TAC[MULT_CLAUSES; WORD_ADD_0; CONJUNCT1 sha512_hash_blocks] THEN
+    CONV_TAC(DEPTH_CONV EL_CONV) THEN CONV_TAC SHA512_SCALAR_ADDR_CONV THEN ASM_REWRITE_TAC[];
+    X_GEN_TAC `i:num` THEN STRIP_TAC THEN
+    MATCH_MP_TAC(REWRITE_RULE[SOME_FLAGS] SHA512_SCALAR_BLOCK) THEN
+    ASM_SIMP_TAC[SHA512_SCALAR_EVEN] THEN REPEAT CONJ_TAC THEN
+    FIRST [W(fun (asl,_) -> CONV_TAC(AARCH32_NOWRAP_CONV [] (map snd asl) ALL_CONV));
+           NONOVERLAPPING_TAC] THEN NO_TAC;
+    X_GEN_TAC `i:num` THEN STRIP_TAC THEN ENSURES_INIT_TAC "s0" THEN
+    UNDISCH_TAC `read ZF (s0:aarch32state) <=> (i:num) = n` THEN ASM_REWRITE_TAC[] THEN DISCH_TAC THEN
+    AARCH32_STEPS_TAC SHA512_ARMV4_EXEC [1] THEN ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[];
+    ENSURES_INIT_TAC "s0" THEN AARCH32_STEPS_TAC SHA512_ARMV4_EXEC [1] THEN
+    ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[]]);;
+let SHA512_SCALAR_SUBROUTINE_D_GOAL =
+  let hn = "sha512_hash_blocks m " ^ sha512_init_list ^ " n" in
+  parse_term (Printf.sprintf
+ "!state data n D m h0 h1 h2 h3 h4 h5 h6 h7 pc stackpointer returnaddress.
+   0 < n /\\ 128 * n < 2 EXP 32 /\\ aligned 8 (word pc:int32) /\\
+   aarch32_nowrap (word pc:int32) 0x186c /\\ aarch32_nowrap data (128 * n) /\\
+   aarch32_nowrap state 64 /\\ aligned 4 state /\\
+   nonoverlapping (word pc,0x186c) (state,64) /\\
+   nonoverlapping (data,128 * n) (state,64) /\\
+   sha512_armv4_input D n m /\\
+   aarch32_bx_target returnaddress /\\ aligned 4 stackpointer /\\
+   aarch32_nowrap (word_sub stackpointer (word 752)) 752 /\\
+   nonoverlapping (word_sub stackpointer (word 752),752) (word pc,0x186c) /\\
+   nonoverlapping (word_sub stackpointer (word 752),752) (state,64) /\\
+   nonoverlapping (word_sub stackpointer (word 752),752) (data,128 * n)
+   ==> ensures aarch32
+    (\\s. aligned_bytes_loaded s (word pc) sha512_armv4_mc /\\
+         read PC s = word (pc + 0x280) /\\
+         read SP s = stackpointer /\\ read LR s = returnaddress /\\
+         C_ARGUMENTS [state; data; word n] s /\\
+         read (memory :> bytes(data,128 * n)) s = D /\\ %s)
+    (\\s. read PC s = returnaddress /\\ %s)
+    (MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI ,,
+     MAYCHANGE [memory :> bytes(state,64);
+                memory :> bytes(word_sub stackpointer (word 752),752)])"
+  sha512_plain_state_facts (sha512_state_facts_s "state" hn));;
+
+let SHA512_BLOCK_DATA_ORDER_NOHW_GOAL =
+  let hn = "sha512_hash_blocks m " ^ sha512_init_list ^ " n" in
+  parse_term (Printf.sprintf
+ "!state data n h0 h1 h2 h3 h4 h5 h6 h7 m pc stackpointer returnaddress.
+   0 < n /\\ 128 * n < 2 EXP 32 /\\ aligned 8 (word pc:int32) /\\
+   aarch32_nowrap (word pc:int32) 0x186c /\\ aarch32_nowrap data (128 * n) /\\
+   aarch32_nowrap state 64 /\\ aligned 4 state /\\
+   nonoverlapping (word pc,0x186c) (state,64) /\\
+   nonoverlapping (data,128 * n) (state,64) /\\
+   aarch32_bx_target returnaddress /\\ aligned 4 stackpointer /\\
+   aarch32_nowrap (word_sub stackpointer (word 752)) 752 /\\
+   nonoverlapping (word_sub stackpointer (word 752),752) (word pc,0x186c) /\\
+   nonoverlapping (word_sub stackpointer (word 752),752) (state,64) /\\
+   nonoverlapping (word_sub stackpointer (word 752),752) (data,128 * n)
+   ==> ensures aarch32
+    (\\s. aligned_bytes_loaded s (word pc) sha512_armv4_mc /\\
+         read PC s = word (pc + 0x280) /\\
+         read SP s = stackpointer /\\ read LR s = returnaddress /\\
+         C_ARGUMENTS [state; data; word n] s /\\ %s /\\
+         (!i j. i < n /\\ j < 16
+                ==> read (memory :> bytes64
+                           (word_add data (word (128 * i + 8 * j)))) s =
+                    word_bytereverse (EL j (m i))))
+    (\\s. read PC s = returnaddress /\\
+         let h' = %s in %s)
+    (MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI ,,
+     MAYCHANGE [memory :> bytes(state,64);
+                memory :> bytes(word_sub stackpointer (word 752),752)])"
+  sha512_plain_state_facts hn (sha512_state_facts_s "state" "h'"));;
+
+let SHA512_SCALAR_SUBROUTINE_D = prove
+ (SHA512_SCALAR_SUBROUTINE_D_GOAL,
+  REWRITE_TAC[fst SHA512_ARMV4_EXEC] THEN
+  AARCH32_ADD_RETURN_STACK_TAC ~pre_post_nsteps:(4,2)
+    ~core_precondition_tac:(REWRITE_TAC[SHA512_ARMV4_SHL7] THEN CONV_TAC SHA512_SCALAR_ADDR_CONV)
+    SHA512_ARMV4_EXEC (REWRITE_RULE[fst SHA512_ARMV4_EXEC] SHA512_SCALAR_CORE)
+    `[R4;R5;R6;R7;R8;R9;R10;R11]` 752);;
+
+let SHA512_BLOCK_DATA_ORDER_NOHW_SUBROUTINE_CORRECT = prove
+ (SHA512_BLOCK_DATA_ORDER_NOHW_GOAL,
+  SHA512_ARMV4_FROM_REGION_TAC SHA512_SCALAR_SUBROUTINE_D);;
