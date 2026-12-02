@@ -1171,7 +1171,7 @@ restatement of the HOL Light proofs of armv7's compares; `#bv_axioms` in
 the other armv7 tiers, whose `AesGcm::new` and `Parts` remain to prove, since
 both armv7 benchmark rows have NEON and an armv7 entry in
 `benchmarks/verified.toml` names no CPU features:
-[armv7's NEON AES and GHASH](/quest/m5/verified-armv7/neon-aes/README.md) and
+[armv7's NEON AES and GHASH](/quest/m5/verified-armv7/neon-aes.md) and
 [armv7's crypto-extension AES and GHASH](/quest/m5/verified-armv7/aes-crypto-extension.md).
 
 Theorems that run an entry guard assume `Runs`: rind's CPU-feature checks
