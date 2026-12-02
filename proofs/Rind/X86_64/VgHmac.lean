@@ -45,7 +45,7 @@ contract is `VG.Spec.Hmac.Instance.initAnyKeyContract` of `sha384I`, which
 https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Hmac/AnyKey.lean#L26 (`initPostOut_local`) states it:
 https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Variants/MdHash/X86_64/Sha512Avx512.lean#L33, registered at
 https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Variants/MdHash/X86_64.lean#L118. -/
-axiom vg_hmac_sha384_init_avx512_spec (key : Slice U8) :
+axiom vg_hmac_sha384_init_avx512_spec (hheld : low.entry.Entry.assert_held = ok ()) (key : Slice U8) :
     Sha384Hash.hmac_states key ⦃ r => ∀ inner outer, r = some (inner, outer) →
       inner.h.val.map (·.bv) = (VG.Spec.Sha512.compressList VG.Spec.Sha512.H0_384
         (vgPad VG.Spec.Sha512.sha384 (key.val.map (·.bv)) VG.Spec.Hmac.ipad)
@@ -61,7 +61,7 @@ is `VG.Spec.Hmac.Instance.initAnyKeyContract`, stated of a key of any length as
 https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Hmac/AnyKey.lean#L26 (`initPostOut_local`), and proven of the machine code at
 https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Variants/MdHash/X86_64/Sha512Avx512.lean#L35, registered at
 https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Variants/MdHash/X86_64.lean#L121. -/
-axiom vg_hmac_sha512_init_avx512_spec (key : Slice U8) :
+axiom vg_hmac_sha512_init_avx512_spec (hheld : low.entry.Entry.assert_held = ok ()) (key : Slice U8) :
     Sha512Hash.hmac_states key ⦃ r => ∀ inner outer, r = some (inner, outer) →
       inner.h.val.map (·.bv) = (VG.Spec.Sha512.compressList VG.Spec.Sha512.H0_512
         (vgPad VG.Spec.Sha512.sha512 (key.val.map (·.bv)) VG.Spec.Hmac.ipad)
@@ -149,7 +149,7 @@ theorem key_sha384_spec (hc : RunsSha512) (key : Slice U8) (hk : key.length ≤ 
     high.hmac.HmacKey.with_key Sha384Hash key ⦃ k =>
       HmacKeyed (Sha512Absorbed sha384Iv) sha384Bytes 128 (bv key.val) k ⦄ := by
   unfold high.hmac.HmacKey.with_key
-  apply WP.spec_bind (vg_hmac_sha384_init_avx512_spec key)
+  apply WP.spec_bind (vg_hmac_sha384_init_avx512_spec hc.held key)
   rintro (_ | ⟨inner, outer⟩) hr
   · exact hmac_key_new_spec (sha384_hashSpec hc) key hk
   · obtain ⟨hi, hin, ho, hon⟩ := hr inner outer rfl
@@ -163,7 +163,7 @@ theorem key_sha512_spec (hc : RunsSha512) (key : Slice U8) (hk : key.length ≤ 
     high.hmac.HmacKey.with_key Sha512Hash key ⦃ k =>
       HmacKeyed (Sha512Absorbed sha512Iv) sha512Bytes 128 (bv key.val) k ⦄ := by
   unfold high.hmac.HmacKey.with_key
-  apply WP.spec_bind (vg_hmac_sha512_init_avx512_spec key)
+  apply WP.spec_bind (vg_hmac_sha512_init_avx512_spec hc.held key)
   rintro (_ | ⟨inner, outer⟩) hr
   · exact hmac_key_new_spec (sha512_hashSpec hc) key hk
   · obtain ⟨hi, hin, ho, hon⟩ := hr inner outer rfl
