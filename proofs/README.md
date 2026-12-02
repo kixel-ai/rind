@@ -335,6 +335,16 @@ those inputs, in any worktree, restores in under a second.
   theorem covers the routine from entry to return for a caller in A32 or
   T32, so every armv7 target. vpaes's key setup, the one that writes this
   schedule, remains to prove, and no Lean theorem restates it yet.
+- `armv7/vpaes_ctr32.ml`: `VPAES_CTR32_FIPS197_SUBROUTINE_CORRECT`, rind's
+  proof that aws-lc's `vpaes_ctr32_encrypt_blocks` in
+  `low::arm::vpaes_armv7`, which armv7 runs for the CTR32 blocks bsaes
+  leaves, called in place as rind calls it, xors each block with FIPS 197's
+  cipher of its counter block, `aes_ctr32_block` of `armv7/aes_ctr32_spec.ml`,
+  under round keys in `vpaes_schedule` form. Each block goes through
+  `_vpaes_encrypt_core`, whose own theorem, `VPAES_ENCRYPT_CORE_CORRECT` in
+  `armv7/vpaes_encrypt.ml`, the loop applies whole; `vpaes_encrypt` applies
+  it too. `admin/prove` extracts the code from `_vpaes_consts` through the
+  routine's end, whose first 0x320 bytes are `vpaes_encrypt.ml`'s.
 - `x86_64/ecp_nistz256_point_add_affine.ml` and
   `x86_64/ecp_nistz256_point_add_affinex.ml`:
   `ECP_NISTZ256_POINT_ADD_AFFINE_SUBROUTINE_CORRECT` and
