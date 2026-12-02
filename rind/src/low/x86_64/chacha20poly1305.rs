@@ -194,143 +194,72 @@ static CONSTS: Consts = Consts {
 // aws-lc's, in ELF and Mach-O flavors, which read their arguments from its
 // registers.
 
-/// Encrypts `len` bytes from `input` to `out` under `data`'s key, counter,
-/// and nonce, the counter 0, and returns the tag over the AAD and the
-/// ciphertext, its first eight bytes in the low half: rind's structured copy
-/// of the AVX2 half of aws-lc's `chacha20_poly1305_seal`, which
+/// Defines a naked function running rind's structured copy of a half of
+/// aws-lc's `chacha20_poly1305_seal` or `_open`,
+/// `chacha20poly1305/<file>.<os>.s`, which
 /// `proofs/verified-garbage/RindIsa/X86_64/ChaCha20Poly1305.lean` lays out
-/// as `sealAvx2`, and which `proofs/Rind/X86_64/ChaCha20Poly1305Asm.lean`
-/// proves constant-time. It returns the tag in `rax` and `rdx` where aws-lc
-/// writes it to `data`, which spares it reloading `data`'s address from its
-/// frame.
-#[unsafe(naked)]
-unsafe extern "sysv64" fn seal_avx2(
-    out: *mut u8,
-    input: *const u8,
-    len: usize,
-    aad: *const u8,
-    aad_len: usize,
-    data: *const Data,
-) -> u128 {
-    // aws-lc's alignment, which raises the section's on ELF but would pad
-    // after the label on Mach-O, whose functions share one, as
-    // `admin/import-aws-lc` says; and its CFI, which Apple's flavor lacks.
-    #[cfg(not(target_vendor = "apple"))]
-    core::arch::naked_asm!(
-        ".align 64",
-        ".cfi_startproc",
-        ".cfi_def_cfa rsp, 8",
-        include_str!("chacha20poly1305/seal_avx2.linux.s"),
-        ".cfi_endproc",
-        chacha20_consts = sym CONSTS,
-        options(att_syntax),
-    );
-    #[cfg(target_vendor = "apple")]
-    core::arch::naked_asm!(
-        include_str!("chacha20poly1305/seal_avx2.apple.s"),
-        chacha20_consts = sym CONSTS,
-        options(att_syntax),
-    );
+/// and `proofs/Rind/X86_64/ChaCha20Poly1305Asm.lean` proves constant-time.
+/// It encrypts or decrypts `len` bytes from `input` to `out` under `data`'s
+/// key, counter, and nonce, the counter 0, and returns the tag over the AAD
+/// and the ciphertext, its first eight bytes in the low half. It returns the
+/// tag in `rax` and `rdx` where aws-lc writes it to `data`, which spares it
+/// reloading `data`'s address from its frame.
+macro_rules! routine {
+    ($(#[$doc:meta])* $name:ident, $file:literal) => {
+        $(#[$doc])*
+        #[unsafe(naked)]
+        unsafe extern "sysv64" fn $name(
+            out: *mut u8,
+            input: *const u8,
+            len: usize,
+            aad: *const u8,
+            aad_len: usize,
+            data: *const Data,
+        ) -> u128 {
+            // aws-lc's alignment, which raises the section's on ELF but
+            // would pad after the label on Mach-O, whose functions share
+            // one, as `admin/import-aws-lc` says; and its CFI, which Apple's
+            // flavor lacks.
+            #[cfg(not(target_vendor = "apple"))]
+            core::arch::naked_asm!(
+                ".align 64",
+                ".cfi_startproc",
+                ".cfi_def_cfa rsp, 8",
+                include_str!(concat!("chacha20poly1305/", $file, ".linux.s")),
+                ".cfi_endproc",
+                chacha20_consts = sym CONSTS,
+                options(att_syntax),
+            );
+            #[cfg(target_vendor = "apple")]
+            core::arch::naked_asm!(
+                include_str!(concat!("chacha20poly1305/", $file, ".apple.s")),
+                chacha20_consts = sym CONSTS,
+                options(att_syntax),
+            );
+        }
+    };
 }
 
-/// Decrypts `len` bytes from `input` to `out` under `data`'s key, counter,
-/// and nonce, the counter 0, and returns the tag over the AAD and the
-/// ciphertext, its first eight bytes in the low half: rind's structured copy
-/// of the AVX2 half of aws-lc's `chacha20_poly1305_open`, which
-/// `proofs/verified-garbage/RindIsa/X86_64/ChaCha20Poly1305.lean` lays out
-/// as `openAvx2`, and which `proofs/Rind/X86_64/ChaCha20Poly1305Asm.lean`
-/// proves constant-time. It returns the tag as `seal_avx2` does.
-#[unsafe(naked)]
-unsafe extern "sysv64" fn open_avx2(
-    out: *mut u8,
-    input: *const u8,
-    len: usize,
-    aad: *const u8,
-    aad_len: usize,
-    data: *const Data,
-) -> u128 {
-    // As for `seal_avx2`.
-    #[cfg(not(target_vendor = "apple"))]
-    core::arch::naked_asm!(
-        ".align 64",
-        ".cfi_startproc",
-        ".cfi_def_cfa rsp, 8",
-        include_str!("chacha20poly1305/open_avx2.linux.s"),
-        ".cfi_endproc",
-        chacha20_consts = sym CONSTS,
-        options(att_syntax),
-    );
-    #[cfg(target_vendor = "apple")]
-    core::arch::naked_asm!(
-        include_str!("chacha20poly1305/open_avx2.apple.s"),
-        chacha20_consts = sym CONSTS,
-        options(att_syntax),
-    );
-}
-
-/// As `seal_avx2`, with SSE4.1: rind's structured copy of the SSE4.1 half
-/// of aws-lc's `chacha20_poly1305_seal`, which
-/// `proofs/verified-garbage/RindIsa/X86_64/ChaCha20Poly1305.lean` lays out
-/// as `sealSse`.
-#[unsafe(naked)]
-unsafe extern "sysv64" fn seal_sse(
-    out: *mut u8,
-    input: *const u8,
-    len: usize,
-    aad: *const u8,
-    aad_len: usize,
-    data: *const Data,
-) -> u128 {
-    // As for `seal_avx2`.
-    #[cfg(not(target_vendor = "apple"))]
-    core::arch::naked_asm!(
-        ".align 64",
-        ".cfi_startproc",
-        ".cfi_def_cfa rsp, 8",
-        include_str!("chacha20poly1305/seal_sse.linux.s"),
-        ".cfi_endproc",
-        chacha20_consts = sym CONSTS,
-        options(att_syntax),
-    );
-    #[cfg(target_vendor = "apple")]
-    core::arch::naked_asm!(
-        include_str!("chacha20poly1305/seal_sse.apple.s"),
-        chacha20_consts = sym CONSTS,
-        options(att_syntax),
-    );
-}
-
-/// As `open_avx2`, with SSE4.1: rind's structured copy of the SSE4.1 half
-/// of aws-lc's `chacha20_poly1305_open`, which
-/// `proofs/verified-garbage/RindIsa/X86_64/ChaCha20Poly1305.lean` lays out
-/// as `openSse`.
-#[unsafe(naked)]
-unsafe extern "sysv64" fn open_sse(
-    out: *mut u8,
-    input: *const u8,
-    len: usize,
-    aad: *const u8,
-    aad_len: usize,
-    data: *const Data,
-) -> u128 {
-    // As for `seal_avx2`.
-    #[cfg(not(target_vendor = "apple"))]
-    core::arch::naked_asm!(
-        ".align 64",
-        ".cfi_startproc",
-        ".cfi_def_cfa rsp, 8",
-        include_str!("chacha20poly1305/open_sse.linux.s"),
-        ".cfi_endproc",
-        chacha20_consts = sym CONSTS,
-        options(att_syntax),
-    );
-    #[cfg(target_vendor = "apple")]
-    core::arch::naked_asm!(
-        include_str!("chacha20poly1305/open_sse.apple.s"),
-        chacha20_consts = sym CONSTS,
-        options(att_syntax),
-    );
-}
+routine!(
+    /// Seals with the AVX2 half, `sealAvx2` in Lean.
+    seal_avx2,
+    "seal_avx2"
+);
+routine!(
+    /// Opens with the AVX2 half, `openAvx2` in Lean.
+    open_avx2,
+    "open_avx2"
+);
+routine!(
+    /// Seals with the SSE4.1 half, `sealSse` in Lean.
+    seal_sse,
+    "seal_sse"
+);
+routine!(
+    /// Opens with the SSE4.1 half, `openSse` in Lean.
+    open_sse,
+    "open_sse"
+);
 
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
@@ -400,11 +329,14 @@ mod tests {
     // key `admin/ctgrind` keeps secret: every message length through the
     // AVX2 halves' first 512-byte loops and each of their four tails after
     // them (lengths 961 to 1472 sealing, 577 to 1087 opening), which takes
-    // the SSE4.1 halves' 256-byte loops through each of their tails, AAD lengths
-    // around aws-lc's 13-byte TLS case and its 16-byte blocks, and longer
+    // the SSE4.1 halves' 256-byte loops through each of their tails, AAD
+    // lengths around aws-lc's 13-byte TLS case and its 16-byte blocks, on the
+    // short paths (100 bytes) and the long ones (300 bytes for SSE4.1, 400
+    // for AVX2), each inlining its own copy of the AAD hash, and longer
     // messages through VG's wider loops, and opening under a tag one bit off,
-    // which VG's routine answers by zeroing the message. Valgrind hides AVX-512, so ctgrind checks only the
-    // AVX2 and SSE4.1 routines, and `ct_sde_chacha20poly1305` VG's.
+    // which VG's routine answers by zeroing the message. Valgrind hides
+    // AVX-512, so ctgrind checks only the AVX2 and SSE4.1 routines, and
+    // `ct_sde_chacha20poly1305` VG's.
     #[test]
     fn paths_match() {
         let key = core::array::from_fn(|i| i as u8);
@@ -413,7 +345,7 @@ mod tests {
         let input: Vec<u8> = (0..16384 + 15).map(|i| (i * 13 + 5) as u8).collect();
         let lens = (0..=1472)
             .map(|len| (len, 13))
-            .chain((0..=48).map(|aad| (300, aad)))
+            .chain((0..=48).flat_map(|aad| [(100, aad), (300, aad), (400, aad)]))
             .chain([2047, 4097, 8191, 16384 + 15].map(|len| (len, 13)));
         let before = crate::low::mcdt::mxcsr();
         for (len, aad_len) in lens {
