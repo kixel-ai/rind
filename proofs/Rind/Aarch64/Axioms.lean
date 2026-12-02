@@ -1,4 +1,7 @@
 import Rind.Aarch64.X25519
+import Rind.Aarch64.HashToCurve
+import Rind.Aarch64.Ristretto255
+import Rind.Ristretto255
 import Rind.Aarch64.P384
 import Rind.Aarch64.P384Keygen
 import Rind.Aarch64.Sha512
@@ -1579,3 +1582,15 @@ A change here is a change to the trust base.
  vg_chacha20_poly1305_open_sve2_ct] -/
 #guard_msgs in
 #print axioms vg_chacha20_poly1305_open_sve2_ct
+
+/-- info: 'rind.spec.ristretto255.equal_iff' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.spec.ristretto255.equal_iff
+
+/-- info: 'rind.aarch64.ristretto255_constants' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ristretto255_constants
+
+/-- info: 'rind.aarch64.sqrt_ratio_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms sqrt_ratio_spec

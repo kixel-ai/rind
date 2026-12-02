@@ -14,6 +14,18 @@ Decided 2026-11-28 (maintainer, `/quest-plan`): ✅ split protocol and group pro
   - RFC 9380 `hash-to-curve`: `expand_message_xmd` (over proven SHA-256/SHA-384/SHA-512), `hash_to_field`, simplified SWU (`map_to_curve_simple_swu`), Elligator2, cofactor clearing, and `hash_to_curve` / `encode_to_curve` for every supported suite.
 - Pin the exported group and hash-to-curve theorems in `proofs/Rind/{X86_64,Aarch64}/Axioms.lean`.
 
+The projective equality criterion and the RFC 9496 field constants are checked.
+The translated generic `sqrt_ratio` satisfies RFC 9380 Appendix F.2.1.2 for
+every prime congruent to 3 modulo 4, given the contracts of its field operations.
+Instantiating those contracts for each NIST curve and composing the remaining
+Rust operations are still open.
+
+## Waiting
+
+- Maintainer: The goal names RFC 9380 Edwards25519 and nonuniform `encode_to_curve`. Rind ships the three NIST random-oracle suites and ristretto255 derivation. Its Edwards25519 and P-256 ECVRF encoders are RFC 9381 try-and-increment. Which Rust paths should this verification quest cover?
+  - Prove the RFC 9380 paths rind ships (Recommended) - keep ECVRF's encoders with the protocol proof and verify each new RFC 9380 suite when it gains a caller.
+  - Implement and prove the missing RFC 9380 paths here - extend the quest from verification to new curve functionality.
+
 ## Related
 
 - [The AVX2 multiplication proof](/quest/m4/verified/ristretto255-avx2-mul.md) - proves ristretto255's scalar multiplication where x86_64 runs it on AVX2

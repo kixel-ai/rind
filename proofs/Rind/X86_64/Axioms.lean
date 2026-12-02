@@ -1,4 +1,7 @@
 import Rind.X86_64.X25519
+import Rind.X86_64.HashToCurve
+import Rind.X86_64.Ristretto255
+import Rind.Ristretto255
 import Rind.X86_64.P256Agree
 import Rind.X86_64.P256
 import Rind.X86_64.P256Base
@@ -1518,3 +1521,15 @@ change to the trust base.
  sha3_keccak_f1600_spec] -/
 #guard_msgs in
 #print axioms MlKemCbd.sample_poly_cbd_spec
+
+/-- info: 'rind.spec.ristretto255.equal_iff' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.spec.ristretto255.equal_iff
+
+/-- info: 'rind.x86_64.ristretto255_constants' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ristretto255_constants
+
+/-- info: 'rind.x86_64.sqrt_ratio_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms sqrt_ratio_spec

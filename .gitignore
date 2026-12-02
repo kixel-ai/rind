@@ -28,6 +28,8 @@ proofs/Rind/Aarch64/Sha.lean
 proofs/Rind/Aarch64/Hmac.lean
 proofs/Rind/Aarch64/SignatureBuffer.lean
 proofs/Rind/Aarch64/Ed25519.lean
+proofs/Rind/Aarch64/Ristretto255.lean
+proofs/Rind/Aarch64/HashToCurve.lean
 proofs/Rind/Aarch64/HalfSize.lean
 proofs/Rind/Aarch64/Ed25519Msm.lean
 proofs/Rind/Aarch64/Ed25519Verify.lean
