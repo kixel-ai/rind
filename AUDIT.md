@@ -26,7 +26,9 @@ what counts as a vulnerability. The code under review:
 - The language bindings: `rind-dart`, a C ABI for Dart's FFI, and
   `rind-python` (pyrind), on PyO3.
 - `rind-openssl`, an OpenSSL 3 provider: a C ABI that OpenSSL loads, backing
-  X25519 and Ed25519.
+  X25519, Ed25519, ML-KEM, and ML-DSA, plus ECDSA and ECDH on P-256, P-384,
+  and P-521 when `ec = 1` is set. See the
+  [provider's algorithm list](rind-openssl/README.md#algorithms).
 
 [ALGORITHMS.md](ALGORITHMS.md) says whose code runs each algorithm on each
 CPU tier, and [PLATFORMS.md](PLATFORMS.md) which CPU features each tier
