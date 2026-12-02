@@ -1,3 +1,7 @@
+import Rind.Portable.ChaChaWitnesses
+import Rind.Portable.HashWitnesses
+import Rind.Portable.KdfWitnesses
+import Rind.Portable.Sha3Witnesses
 import Rind.Portable.Sha512
 import Rind.Portable.Pbkdf2
 import Rind.Portable.ChaCha20
@@ -17,65 +21,158 @@ SHA-3 sponge down to its Keccak-f. A change here is a change to the trust
 base.
 -/
 
+/-- info: rind.portable.witness.digest witnesses rind.portable.sha512_family_digest; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness sha512_family_digest using witness.digest
+
 /-- info: 'rind.portable.sha512_family_digest' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms sha512_family_digest
+
+/-- info: rind.portable.witness.digestContext witnesses rind.portable.sha512_family_context; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness sha512_family_context using witness.digestContext
 
 /-- info: 'rind.portable.sha512_family_context' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms sha512_family_context
 
+/-- info: rind.portable.witness.newKey witnesses rind.portable.key_new_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness key_new_spec using witness.newKey
+
 /-- info: 'rind.portable.key_new_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms key_new_spec
+
+/-- info: rind.portable.witness.sign witnesses rind.portable.sign_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness sign_spec using witness.sign
 
 /-- info: 'rind.portable.sign_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms sign_spec
 
+/-- info: rind.portable.witness.verify witnesses rind.portable.verify_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness verify_spec using witness.verify
+
 /-- info: 'rind.portable.verify_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms verify_spec
+
+/-- info: rind.portable.witness.withKey witnesses rind.portable.context_with_key_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness context_with_key_spec using witness.withKey
 
 /-- info: 'rind.portable.context_with_key_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms context_with_key_spec
 
+/-- info: rind.portable.witness.update witnesses rind.portable.context_update_spec'; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness context_update_spec' using witness.update
+
 /-- info: 'rind.portable.context_update_spec'' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms context_update_spec'
+
+/-- info: rind.portable.witness.finish witnesses rind.portable.context_sign_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness context_sign_spec using witness.finish
 
 /-- info: 'rind.portable.context_sign_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms context_sign_spec
 
+/-- info: rind.portable.witness.sign witnesses rind.portable.kdf.salt_extract_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness kdf.salt_extract_spec using witness.sign
+
 /-- info: 'rind.portable.kdf.salt_extract_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms kdf.salt_extract_spec
+
+/-- info: rind.portable.witness.prk witnesses rind.portable.kdf.prk_fill_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness kdf.prk_fill_spec using witness.prk
 
 /-- info: 'rind.portable.kdf.prk_fill_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms kdf.prk_fill_spec
 
+/-- info: rind.portable.witness.expand witnesses rind.portable.kdf.hkdf_fill; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness kdf.hkdf_fill using witness.expand
+
 /-- info: 'rind.portable.kdf.hkdf_fill' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms kdf.hkdf_fill
+
+/-- info: rind.portable.witness.newPrk witnesses rind.portable.kdf.prk_new_fill; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness kdf.prk_new_fill using witness.newPrk
 
 /-- info: 'rind.portable.kdf.prk_new_fill' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms kdf.prk_new_fill
 
+/-- info: rind.portable.witness.derive witnesses rind.portable.kdf.derive_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness kdf.derive_spec using witness.derive
+
 /-- info: 'rind.portable.kdf.derive_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms kdf.derive_spec
+
+/-- info: rind.portable.witness.derive witnesses rind.portable.kdf.verify_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness kdf.verify_spec using witness.derive
 
 /-- info: 'rind.portable.kdf.verify_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms kdf.verify_spec
 
+/-- info: rind.portable.witness.chachaKey witnesses rind.portable.chacha20_new; outside facts: [] -/
+#guard_msgs in
+#check_witness chacha20_new using witness.chachaKey
+
 /-- info: 'rind.portable.chacha20_new' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms chacha20_new
+
+/-- info: rind.portable.witness.mask witnesses rind.portable.chacha20_mask; outside facts: [∃ e,
+   low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness chacha20_mask using witness.mask
 
 /-- info: 'rind.portable.chacha20_mask' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -105,41 +202,95 @@ base.
 #guard_msgs in
 #print axioms rsa2048_mont_products
 
+/-- info: rind.portable.witness.sha3Digest witnesses rind.portable.sha3_family_digest; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness sha3_family_digest using witness.sha3Digest
+
 /-- info: 'rind.portable.sha3_family_digest' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms sha3_family_digest
+
+/-- info: rind.portable.witness.sha3Context witnesses rind.portable.sha3_family_context; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness sha3_family_context using witness.sha3Context
 
 /-- info: 'rind.portable.sha3_family_context' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms sha3_family_context
 
+/-- info: rind.witness.noArguments witnesses rind.portable.sha3Family_fips202; outside facts: [] -/
+#guard_msgs in
+#check_witness sha3Family_fips202 using rind.witness.noArguments
+
 /-- info: 'rind.portable.sha3Family_fips202' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms sha3Family_fips202
+
+/-- info: rind.portable.witness.spongeNew witnesses rind.portable.sponge_new_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness sponge_new_spec using witness.spongeNew
 
 /-- info: 'rind.portable.sponge_new_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms sponge_new_spec
 
+/-- info: rind.portable.witness.absorb witnesses rind.portable.sponge_absorb_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness sponge_absorb_spec using witness.absorb
+
 /-- info: 'rind.portable.sponge_absorb_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms sponge_absorb_spec
+
+/-- info: rind.portable.witness.spongeFinish witnesses rind.portable.sponge_finish_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness sponge_finish_spec using witness.spongeFinish
 
 /-- info: 'rind.portable.sponge_finish_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms sponge_finish_spec
 
+/-- info: rind.portable.witness.squeeze witnesses rind.portable.squeezing_squeeze_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness squeezing_squeeze_spec using witness.squeeze
+
 /-- info: 'rind.portable.squeezing_squeeze_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms squeezing_squeeze_spec
+
+/-- info: rind.portable.witness.shake128New witnesses rind.portable.shake128x4_new_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness shake128x4_new_spec using witness.shake128New
 
 /-- info: 'rind.portable.shake128x4_new_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms shake128x4_new_spec
 
+/-- info: rind.portable.witness.shake128Squeeze witnesses rind.portable.shake128x4_squeeze_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness shake128x4_squeeze_spec using witness.shake128Squeeze
+
 /-- info: 'rind.portable.shake128x4_squeeze_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms shake128x4_squeeze_spec
+
+/-- info: rind.portable.witness.shake256Batch witnesses rind.portable.shake256_batch_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness shake256_batch_spec using witness.shake256Batch
 
 /-- info: 'rind.portable.shake256_batch_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

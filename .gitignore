@@ -23,6 +23,10 @@ proofs/Rind/Aarch64/DigestDispatch.lean
 proofs/Rind/Aarch64/Sha512Context.lean
 proofs/Rind/Aarch64/Sha512.lean
 proofs/Rind/Aarch64/ChaCha20.lean
+proofs/Rind/Aarch64/ChaChaWitnesses.lean
+proofs/Rind/Aarch64/HashWitnesses.lean
+proofs/Rind/Aarch64/KdfWitnesses.lean
+proofs/Rind/Aarch64/Sha3Witnesses.lean
 proofs/Rind/Aarch64/Blockwise.lean
 proofs/Rind/Aarch64/Sha.lean
 proofs/Rind/Aarch64/Hmac.lean
@@ -52,6 +56,10 @@ proofs/Rind/Portable/DigestDispatch.lean
 proofs/Rind/Portable/Sha512Context.lean
 proofs/Rind/Portable/Sha512.lean
 proofs/Rind/Portable/ChaCha20.lean
+proofs/Rind/Portable/ChaChaWitnesses.lean
+proofs/Rind/Portable/HashWitnesses.lean
+proofs/Rind/Portable/KdfWitnesses.lean
+proofs/Rind/Portable/Sha3Witnesses.lean
 proofs/Rind/Portable/Blockwise.lean
 proofs/Rind/Portable/Sha.lean
 proofs/Rind/Portable/Sha3.lean
@@ -79,6 +87,8 @@ proofs/Rind/Mcu/DigestDispatch.lean
 proofs/Rind/Mcu/Sha512Context.lean
 proofs/Rind/Mcu/Sha512.lean
 proofs/Rind/Mcu/ChaCha20.lean
+proofs/Rind/Mcu/ChaChaWitnesses.lean
+proofs/Rind/Mcu/HashWitnesses.lean
 proofs/Rind/Mcu/Blockwise.lean
 proofs/Rind/Mcu/Sha.lean
 proofs/Rind/Mcu/Hmac.lean
@@ -109,6 +119,7 @@ proofs/Rind/Armv7/P384Dispatch.lean
 proofs/Rind/Armv7/X25519Bytes.lean
 proofs/Rind/Armv7/X25519.lean
 proofs/Rind/Armv7/ChaCha20.lean
+proofs/Rind/Armv7/ChaChaWitnesses.lean
 proofs/Rind/Armv7/CtEqual.lean
 proofs/Rind/Armv7/Blockwise.lean
 proofs/Rind/Armv7/Sha512Context.lean

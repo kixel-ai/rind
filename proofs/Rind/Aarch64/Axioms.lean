@@ -1,3 +1,7 @@
+import Rind.Aarch64.ChaChaWitnesses
+import Rind.Aarch64.HashWitnesses
+import Rind.Aarch64.KdfWitnesses
+import Rind.Aarch64.Sha3Witnesses
 import Rind.Aarch64.X25519
 import Rind.Aarch64.P384
 import Rind.Aarch64.P384Keygen
@@ -114,6 +118,10 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms x25519_agree
 
+/-- info: rind.aarch64.witness.bytes32 witnesses rind.aarch64.x25519_shared_secret; outside facts: [] -/
+#guard_msgs in
+#check_witness x25519_shared_secret using witness.bytes32
+
 /-- info: 'rind.aarch64.x25519_shared_secret' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms x25519_shared_secret
@@ -165,6 +173,10 @@ A change here is a change to the trust base.
  vg_p256_ecdh_spec] -/
 #guard_msgs in
 #print axioms p256_agree
+
+/-- info: rind.aarch64.witness.bytes32 witnesses rind.aarch64.p256_shared_secret; outside facts: [] -/
+#guard_msgs in
+#check_witness p256_shared_secret using witness.bytes32
 
 /-- info: 'rind.aarch64.p256_shared_secret' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -226,6 +238,10 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms p384_agree
 
+/-- info: rind.aarch64.witness.bytes48 witnesses rind.aarch64.p384_shared_secret; outside facts: [] -/
+#guard_msgs in
+#check_witness p384_shared_secret using witness.bytes48
+
 /-- info: 'rind.aarch64.p384_shared_secret' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms p384_shared_secret
@@ -233,6 +249,12 @@ A change here is a change to the trust base.
 /-- info: 'rind.aarch64.bignum_aff_point_select_p384_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms bignum_aff_point_select_p384_spec
+
+/-- info: rind.aarch64.witness.digest witnesses rind.aarch64.sha512_family_digest; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c] -/
+#guard_msgs in
+#check_witness sha512_family_digest using witness.digest
 
 /-- info: 'rind.aarch64.sha512_family_digest' depends on axioms: [propext,
  Classical.choice,
@@ -242,6 +264,12 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms sha512_family_digest
 
+/-- info: rind.aarch64.witness.digestContext witnesses rind.aarch64.sha512_family_context; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c] -/
+#guard_msgs in
+#check_witness sha512_family_context using witness.digestContext
+
 /-- info: 'rind.aarch64.sha512_family_context' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -249,6 +277,12 @@ A change here is a change to the trust base.
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms sha512_family_context
+
+/-- info: rind.aarch64.witness.newKey witnesses rind.aarch64.key_new_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c] -/
+#guard_msgs in
+#check_witness key_new_spec using witness.newKey
 
 /-- info: 'rind.aarch64.key_new_spec' depends on axioms: [propext,
  Classical.choice,
@@ -259,6 +293,12 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms key_new_spec
 
+/-- info: rind.aarch64.witness.sign witnesses rind.aarch64.sign_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c] -/
+#guard_msgs in
+#check_witness sign_spec using witness.sign
+
 /-- info: 'rind.aarch64.sign_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -267,6 +307,12 @@ A change here is a change to the trust base.
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms sign_spec
+
+/-- info: rind.aarch64.witness.verify witnesses rind.aarch64.verify_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c] -/
+#guard_msgs in
+#check_witness verify_spec using witness.verify
 
 /-- info: 'rind.aarch64.verify_spec' depends on axioms: [propext,
  Classical.choice,
@@ -279,6 +325,12 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms verify_spec
 
+/-- info: rind.aarch64.witness.withKey witnesses rind.aarch64.context_with_key_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c] -/
+#guard_msgs in
+#check_witness context_with_key_spec using witness.withKey
+
 /-- info: 'rind.aarch64.context_with_key_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -287,6 +339,12 @@ A change here is a change to the trust base.
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms context_with_key_spec
+
+/-- info: rind.aarch64.witness.update witnesses rind.aarch64.context_update_spec'; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c] -/
+#guard_msgs in
+#check_witness context_update_spec' using witness.update
 
 /-- info: 'rind.aarch64.context_update_spec'' depends on axioms: [propext,
  Classical.choice,
@@ -297,6 +355,12 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms context_update_spec'
 
+/-- info: rind.aarch64.witness.finish witnesses rind.aarch64.context_sign_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c] -/
+#guard_msgs in
+#check_witness context_sign_spec using witness.finish
+
 /-- info: 'rind.aarch64.context_sign_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -305,6 +369,12 @@ A change here is a change to the trust base.
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms context_sign_spec
+
+/-- info: rind.aarch64.witness.sign witnesses rind.aarch64.kdf.salt_extract_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c] -/
+#guard_msgs in
+#check_witness kdf.salt_extract_spec using witness.sign
 
 /-- info: 'rind.aarch64.kdf.salt_extract_spec' depends on axioms: [propext,
  Classical.choice,
@@ -315,6 +385,12 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms kdf.salt_extract_spec
 
+/-- info: rind.aarch64.witness.prk witnesses rind.aarch64.kdf.prk_fill_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c] -/
+#guard_msgs in
+#check_witness kdf.prk_fill_spec using witness.prk
+
 /-- info: 'rind.aarch64.kdf.prk_fill_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -323,6 +399,12 @@ A change here is a change to the trust base.
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms kdf.prk_fill_spec
+
+/-- info: rind.aarch64.witness.expand witnesses rind.aarch64.kdf.hkdf_fill; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c] -/
+#guard_msgs in
+#check_witness kdf.hkdf_fill using witness.expand
 
 /-- info: 'rind.aarch64.kdf.hkdf_fill' depends on axioms: [propext,
  Classical.choice,
@@ -333,6 +415,12 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms kdf.hkdf_fill
 
+/-- info: rind.aarch64.witness.newPrk witnesses rind.aarch64.kdf.prk_new_fill; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c] -/
+#guard_msgs in
+#check_witness kdf.prk_new_fill using witness.newPrk
+
 /-- info: 'rind.aarch64.kdf.prk_new_fill' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -342,6 +430,12 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms kdf.prk_new_fill
 
+/-- info: rind.aarch64.witness.derive witnesses rind.aarch64.kdf.derive_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c] -/
+#guard_msgs in
+#check_witness kdf.derive_spec using witness.derive
+
 /-- info: 'rind.aarch64.kdf.derive_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -350,6 +444,12 @@ A change here is a change to the trust base.
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms kdf.derive_spec
+
+/-- info: rind.aarch64.witness.derive witnesses rind.aarch64.kdf.verify_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c] -/
+#guard_msgs in
+#check_witness kdf.verify_spec using witness.derive
 
 /-- info: 'rind.aarch64.kdf.verify_spec' depends on axioms: [propext,
  Classical.choice,
@@ -399,9 +499,18 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms kdf.secret_verify_spec
 
+/-- info: rind.aarch64.witness.chachaKey witnesses rind.aarch64.chacha20_new; outside facts: [] -/
+#guard_msgs in
+#check_witness chacha20_new using witness.chachaKey
+
 /-- info: 'rind.aarch64.chacha20_new' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms chacha20_new
+
+/-- info: rind.aarch64.witness.mask witnesses rind.aarch64.chacha20_mask; outside facts: [∃ e,
+   low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness chacha20_mask using witness.mask
 
 /-- info: 'rind.aarch64.chacha20_mask' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -739,6 +848,14 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms p384_ecdsa_public_key_new_asn1
 
+/-- info: rind.aarch64.witness.sha3Digest witnesses rind.aarch64.sha3_family_digest; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     (∃ t, low.aarch64.cpu.HaveSha3.check_fast = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs in
+#check_witness sha3_family_digest using witness.sha3Digest
+
 /-- info: 'rind.aarch64.sha3_family_digest' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -746,6 +863,14 @@ A change here is a change to the trust base.
  sha3_keccak_f1600_spec] -/
 #guard_msgs in
 #print axioms sha3_family_digest
+
+/-- info: rind.aarch64.witness.sha3Context witnesses rind.aarch64.sha3_family_context; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     (∃ t, low.aarch64.cpu.HaveSha3.check_fast = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs in
+#check_witness sha3_family_context using witness.sha3Context
 
 /-- info: 'rind.aarch64.sha3_family_context' depends on axioms: [propext,
  Classical.choice,
@@ -755,13 +880,29 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms sha3_family_context
 
+/-- info: rind.witness.noArguments witnesses rind.aarch64.sha3Family_fips202; outside facts: [] -/
+#guard_msgs in
+#check_witness sha3Family_fips202 using rind.witness.noArguments
+
 /-- info: 'rind.aarch64.sha3Family_fips202' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms sha3Family_fips202
 
+/-- info: rind.aarch64.witness.spongeNew witnesses rind.aarch64.sponge_new_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness sponge_new_spec using witness.spongeNew
+
 /-- info: 'rind.aarch64.sponge_new_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms sponge_new_spec
+
+/-- info: rind.aarch64.witness.absorb witnesses rind.aarch64.sponge_absorb_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     (∃ t, low.aarch64.cpu.HaveSha3.check_fast = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs in
+#check_witness sponge_absorb_spec using witness.absorb
 
 /-- info: 'rind.aarch64.sponge_absorb_spec' depends on axioms: [propext,
  Classical.choice,
@@ -771,9 +912,21 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms sponge_absorb_spec
 
+/-- info: rind.aarch64.witness.spongeFinish witnesses rind.aarch64.sponge_finish_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness sponge_finish_spec using witness.spongeFinish
+
 /-- info: 'rind.aarch64.sponge_finish_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms sponge_finish_spec
+
+/-- info: rind.aarch64.witness.squeeze witnesses rind.aarch64.squeezing_squeeze_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     (∃ t, low.aarch64.cpu.HaveSha3.check_fast = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs in
+#check_witness squeezing_squeeze_spec using witness.squeeze
 
 /-- info: 'rind.aarch64.squeezing_squeeze_spec' depends on axioms: [propext,
  Classical.choice,
@@ -782,6 +935,14 @@ A change here is a change to the trust base.
  sha3_keccak_f1600_spec] -/
 #guard_msgs in
 #print axioms squeezing_squeeze_spec
+
+/-- info: rind.aarch64.witness.shake128New witnesses rind.aarch64.shake128x4_new_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     (∃ t, low.aarch64.cpu.HaveSha3.check_fast = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs in
+#check_witness shake128x4_new_spec using witness.shake128New
 
 /-- info: 'rind.aarch64.shake128x4_new_spec' depends on axioms: [propext,
  Classical.choice,
@@ -794,6 +955,14 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms shake128x4_new_spec
 
+/-- info: rind.aarch64.witness.shake128Squeeze witnesses rind.aarch64.shake128x4_squeeze_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     (∃ t, low.aarch64.cpu.HaveSha3.check_fast = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs in
+#check_witness shake128x4_squeeze_spec using witness.shake128Squeeze
+
 /-- info: 'rind.aarch64.shake128x4_squeeze_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -804,6 +973,14 @@ A change here is a change to the trust base.
  sha3_keccak_f1600_spec] -/
 #guard_msgs in
 #print axioms shake128x4_squeeze_spec
+
+/-- info: rind.aarch64.witness.shake256Batch witnesses rind.aarch64.shake256_batch_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     (∃ t, low.aarch64.cpu.HaveSha3.check_fast = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs in
+#check_witness shake256_batch_spec using witness.shake256Batch
 
 /-- info: 'rind.aarch64.shake256_batch_spec' depends on axioms: [propext,
  Classical.choice,
@@ -911,6 +1088,10 @@ A change here is a change to the trust base.
 /-- info: 'rind.aarch64.MlKemCoding.decompress_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MlKemCoding.decompress_spec
+
+/-- info: rind.aarch64.witness.bytes32 witnesses rind.aarch64.MlKemCoding.from_message_bits_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness MlKemCoding.from_message_bits_spec using witness.bytes32
 
 /-- info: 'rind.aarch64.MlKemCoding.from_message_bits_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -1523,6 +1704,10 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms opens_neon
 
+/-- info: rind.aarch64.witness.chachaKey witnesses rind.aarch64.chacha20_poly1305_new; outside facts: [] -/
+#guard_msgs in
+#check_witness chacha20_poly1305_new using witness.chachaKey
+
 /-- info: 'rind.aarch64.chacha20_poly1305_new' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms chacha20_poly1305_new
@@ -1546,6 +1731,10 @@ A change here is a change to the trust base.
 /-- info: 'rind.aarch64.chacha20_poly1305_open' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms chacha20_poly1305_open
+
+/-- info: rind.aarch64.witness.bytes32 witnesses rind.aarch64.randomized_nonce_key_new; outside facts: [] -/
+#guard_msgs in
+#check_witness randomized_nonce_key_new using witness.bytes32
 
 /-- info: 'rind.aarch64.randomized_nonce_key_new' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

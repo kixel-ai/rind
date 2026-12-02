@@ -1,3 +1,4 @@
+import Rind.Armv7.ChaChaWitnesses
 import Rind.Armv7.ChaCha20
 import Rind.Armv7.X25519
 import Rind.Armv7.Ed25519
@@ -19,9 +20,18 @@ dispatch rests on `Rind.Armv7.Sha256Entry`'s restatements of
 are below. A change here is a change to the trust base.
 -/
 
+/-- info: rind.armv7.witness.chachaKey witnesses rind.armv7.chacha20_new; outside facts: [] -/
+#guard_msgs in
+#check_witness chacha20_new using witness.chachaKey
+
 /-- info: 'rind.armv7.chacha20_new' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms chacha20_new
+
+/-- info: rind.armv7.witness.mask witnesses rind.armv7.chacha20_mask; outside facts: [∃ e,
+   low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness chacha20_mask using witness.mask
 
 /-- info: 'rind.armv7.chacha20_mask' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -55,6 +65,10 @@ are below. A change here is a change to the trust base.
  ladder_neon_spec] -/
 #guard_msgs in
 #print axioms x25519_agree
+
+/-- info: rind.armv7.witness.bytes32 witnesses rind.armv7.x25519_shared_secret; outside facts: [] -/
+#guard_msgs in
+#check_witness x25519_shared_secret using witness.bytes32
 
 /-- info: 'rind.armv7.x25519_shared_secret' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
