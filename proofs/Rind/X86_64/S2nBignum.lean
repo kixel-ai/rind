@@ -1029,7 +1029,7 @@ theorem p256_montjmixadd_mux_spec (h : Runs) (p3 p1 : Std.Array U64 12#usize) (p
   obtain ⟨-, -, ⟨t, ht⟩, -⟩ := h
   unfold low.x86_64.adx_mux.p256_montjmixadd
   rw [ht]
-  cases t <;> step*
+  cases t <;> step* <;> apply r_post <;> assumption
 
 set_option exponentiation.threshold 384 in
 @[step]
@@ -1111,6 +1111,6 @@ theorem p384_montjmixadd_mux_spec (h : Runs) (p3 p1 : Std.Array U64 18#usize) (p
   obtain ⟨-, -, ⟨t, ht⟩, -⟩ := h
   unfold low.x86_64.adx_mux.p384_montjmixadd
   rw [ht]
-  cases t <;> step*
+  cases t <;> step* <;> apply r_post <;> assumption
 
 end rind.x86_64
