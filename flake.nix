@@ -595,6 +595,8 @@
             pkgs.mkShell (
               args
               // {
+                # `nix develop` sets $out inside the checkout, where these shells install nothing.
+                NIX_NO_SELF_RPATH = "1";
                 shellHook = dev-cargo-path + (args.shellHook or "");
               }
             );
