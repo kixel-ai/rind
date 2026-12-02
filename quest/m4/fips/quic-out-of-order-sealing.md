@@ -31,7 +31,8 @@ Once the lab answers:
 ## Waiting
 
 - Maintainer: what to do with the quest once a CMVP lab, engaged when a consumer funds one, has said whether a bounded replay window counts as module-managed uniqueness enforcement for QUIC under IG C.H. Options below follow the lab's answer; the quest waits until it is recorded.
-  - Take it as written (Recommended) - the lab accepts the window: the nonce is unique by construction and the module builds it, so the work lands as the Plan describes
+  - Take it as written (Recommended) - the lab accepts the window and the Initial keys' path: the nonce is unique by construction and the module builds it, so the work lands as the Plan describes
+  - Take it for every key but Initial's - the lab accepts the window but counts a reinstalled Initial key's repeated nonce: Initial packets seal outside the approved service, which rind-rustls's README states
   - Refuse it and document increasing order - the lab wants a counter: keep QUIC sealing in increasing order, documented in rind-rustls's README
 
 ## Related

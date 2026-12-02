@@ -15,8 +15,9 @@
 # hundreds of keys and messages that sign; a tier's code runs with the first,
 # and the fuzzing runs sign every one.
 #
-# ARCH is the target's: x86_64, aarch64, or armv7, which an aarch64 host whose
-# CPU has AArch32 runs natively and any other host under qemu-arm; or
+# ARCH is the target's: x86_64, aarch64, or armv7, which a 32-bit ARM host or
+# an aarch64 host whose CPU has AArch32 with the crypto extension runs
+# natively and any other host under qemu-arm; or
 # x86_64-sde and x86_64-sde-vaes, which run it under Intel SDE, each its own
 # tier so that fuzz.yml gives each its own job.
 set -euo pipefail
@@ -66,20 +67,31 @@ case "$arch" in
             "aes pmull sha2"
         )
         ;;
-    # The crypto extension, NEON alone, and neither. A 32-bit ARM host runs it
-    # natively. arm64 Linux refuses the 32-bit personality on a CPU without
-    # AArch32, as sh/armv7-tiers.sh explains; there qemu's `max` CPU, which
-    # has the extension, runs it. See UPSTREAM.md, "Some GitHub arm64 runners
-    # lack AArch32".
+    # The crypto extension, NEON alone, and neither. A 32-bit ARM host, or an
+    # aarch64 host whose CPU has AArch32, runs them natively when its CPU has
+    # the extension, which a Raspberry Pi 4's lacks. arm64 Linux refuses the
+    # 32-bit personality on a CPU without AArch32, as sh/armv7-tiers.sh
+    # explains. Elsewhere qemu's `max` CPU, which has the extension, runs
+    # them. See UPSTREAM.md, "Some GitHub arm64 runners lack AArch32".
     armv7)
-        host=$(uname -m)
-        if [[ $host != armv7l && $host != armv8l ]] &&
-            { [[ $host != aarch64 ]] || ! setarch linux32 true 2>/dev/null; }; then
+        features=
+        case $(uname -m) in
+            armv7l | armv8l) features=$(grep -m1 '^Features' /proc/cpuinfo || true) ;;
+            aarch64) features=$(setarch linux32 grep -m1 '^Features' /proc/cpuinfo 2>/dev/null || true) ;;
+        esac
+        native=false
+        if [[ -n $features ]]; then
+            native=true
+            for feature in aes pmull sha1 sha2; do
+                [[ " ${features#*:} " == *" $feature "* ]] || native=false
+            done
+        fi
+        if [[ $native == false ]]; then
             if ! command -v qemu-arm >/dev/null; then
-                echo "error: this host cannot run armv7 natively and has no qemu-arm" >&2
+                echo "error: this host cannot run armv7's crypto extension natively and has no qemu-arm" >&2
                 exit 1
             fi
-            echo "==> $(uname -m) host without AArch32 ($(lscpu | sed -n 's/^Model name: *//p' | head -n1)): replaying under qemu-arm" >&2
+            echo "==> $(uname -m) host without AArch32's crypto extension ($(lscpu | sed -n 's/^Model name: *//p' | head -n1)): replaying under qemu-arm" >&2
             runner=(qemu-arm -cpu max)
         fi
         tiers=(

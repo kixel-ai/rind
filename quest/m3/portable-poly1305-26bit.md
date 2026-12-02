@@ -48,7 +48,7 @@ Not run for #191: the esp toolchain `xtensa-esp32s3-espidf` check at the final h
 
 ## Waiting
 
-- steelhead99x: rerun the ESP32-S3 and nRF52840 rows on the head that lands, since the table above is of the pre-restack tree, and publish the harness and raw logs (the earlier numbers are in [steelhead99x/rind-results](https://github.com/steelhead99x/rind-results) under `results/esp32s3/diag/poly1305-32`). Options: (A) rerun both boards, interleaved with 5 rounds, and post the tables in the quest's PR; (B) give the maintainer SSH access to the boards; (C) take the earlier numbers. Recommendation: A, since the rule needs numbers at the head that lands. Check: the PR body holds the tables.
+- steelhead99x: rerun the ESP32-S3 rows on the head that lands, since the table above is of the pre-restack tree, and publish the harness and raw logs (the earlier numbers are in [steelhead99x/rind-results](https://github.com/steelhead99x/rind-results) under `results/esp32s3/diag/poly1305-32`). The nRF52840 waits until its `thumbv7em` target reaches the portable backend, since without #181 it runs the `arm` backend, which this change does not touch. Options: (A) rerun the ESP32-S3, interleaved with 5 rounds, and post the tables in the quest's PR; (B) give the maintainer SSH access to the board; (C) take the earlier numbers. Recommendation: A, since the rule needs numbers at the head that lands. Check: the PR body holds the tables.
 
 ## Related
 

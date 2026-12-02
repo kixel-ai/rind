@@ -111,7 +111,7 @@ Lean `axiom` declarations: 173 in 25 files. `sorry`: 0.
 
 | Area | Files | Hand-written lines | Generated lines |
 |---|---:|---:|---:|
-| `high`: protocols (OPRF, FROST, SPAKE2+, VRF, blind RSA, KDFs) | 12 | 9,667 | 0 |
+| `high`: protocols (OPRF, FROST, SPAKE2+, OPAQUE, VRF, blind RSA, KDFs) | 12 | 9,667 | 0 |
 | `low/aarch64`: ML-DSA signing and verifying, and Argon2, kernels | 7 | 0 | 1,041 |
 | `low/generic`: ML-DSA signing and verifying, and Argon2, kernels | 1 | 255 | 0 |
 | `low/x86_64`: ML-DSA signing and verifying, and Argon2, kernels | 8 | 225 | 2,272 |
