@@ -206,7 +206,7 @@ jobs:
             personality: linux64
             portable: true
             cpu: no-avx
-            benches: --bench aes_gcm --bench cipher --bench sha1 --bench sha2
+            benches: --bench aes_gcm --bench cipher --bench chacha20poly1305 --bench xchacha20poly1305 --bench sha1 --bench sha2
           - target: x86_64-unknown-linux-gnu
             runner: ubuntu-24.04
             personality: linux64
