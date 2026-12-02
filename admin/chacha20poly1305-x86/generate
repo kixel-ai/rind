@@ -133,7 +133,7 @@ def hashad_lines():
     out = []
     for raw in open(HASHAD_S):
         t = raw.rstrip('\n')
-        if not t.strip() or t.lstrip().startswith('#') or t == '\t.byte\t0xf3,0xc3':
+        if not t.strip() or t.lstrip().startswith('#'):
             continue
         out.append(t)
     return out
@@ -234,11 +234,14 @@ def lean_name(note):
     after = note.endswith(', after the call')
     note = note.removesuffix(', after the call')
     label, _, k = note.partition('+')
+    avx2 = re.match(r'^(seal|open)_avx2_', label)
     label = re.sub(r'^chacha20_poly1305_(seal|open)_(avx2|sse)$', 'begin', label)
     label = re.sub(r'^(seal|open)_(avx2|sse)_', '', label)
     # aws-lc's `open_avx2_384_tail_hash` is the 384-byte tail's hash loop,
-    # as `open_avx2_tail_256_hash` is the 256-byte tail's.
-    label = re.sub(r'^(\d+)_tail_', r'tail_\1_', label)
+    # as `open_avx2_tail_256_hash` is the 256-byte tail's; but
+    # `seal_sse_128_tail_hash` is the short path's, which every path ends in.
+    if avx2:
+        label = re.sub(r'^(\d+)_tail_', r'tail_\1_', label)
     if label[0].isdigit():
         label = 'up_to_' + label
     return ident(label) + ('AfterAd' if after else '') + (f'_{k}' if k else '')
@@ -427,10 +430,11 @@ def open_tail(r):
         Ins(EPILOGUE, 'epilogue'))
 
 
-def hash_while(r, name, c):
-    """aws-lc's hash loop that tests at its top, `name: T; j<c> done; H;
-    jmp name`, as a test and a do-while loop."""
-    return Seq(r.blk(name), Ite(c, X(), Loop(Seq(r.blk(name + '+1'), r.blk(name)), NOT[c])))
+def hash_while(r, name, c, body=None):
+    """aws-lc's loop that tests at its top, `name: T; j<c> done; H; jmp
+    name`, as a test and a do-while loop; `H` is the block after the test
+    unless `body` gives it."""
+    return Seq(r.blk(name), Ite(c, X(), Loop(Seq(body or r.blk(name + '+1'), r.blk(name)), NOT[c])))
 
 
 NOT = {'g': 'le', 'e': 'ne', 'b': 'ae'}
@@ -554,10 +558,151 @@ def open_avx2():
     return body
 
 
+# The SSE4.1 short paths load the ChaCha20 constant with `movdqu`, which the
+# model gives no RIP-relative form; the copies load it with `movdqa`, the
+# same move from the same aligned address.
+CONST_LOAD = {'movdqu\t{chacha20_consts}(%rip),%xmm0': 'movdqa\t{chacha20_consts}(%rip),%xmm0'}
+
+
+def seal_sse():
+    r = Routine(os.path.join(AWS, 'chacha20_poly1305_seal.linux.s'),
+                'entry+1', 'seal_sse_tail_16_extract',
+                ['process_partial_block', 'do_length_block', 'seal_sse_128', 'seal_sse_128_rounds',
+                 'seal_sse_128_rounds+1'],
+                '12a44177e4522cfa571a840c0b98d6784981541fbea47d20f6967a591e7ace83')
+    t = lambda n: f'seal_sse_{n}'
+    tail = lambda n, end: Seq(
+        x3x2(r, t(f'tail_{n}'), t(f'tail_{n}_rounds_and_x2hash'), t(f'tail_{n}_rounds_and_x1hash'),
+             t(f'tail_{n}')),
+        r.blk(t(f'tail_{n}_rounds_and_x1hash+2')), end)
+    # The tails left after the first 192 bytes or the main loop: each hashes
+    # the bytes the main loop or the first 192 left unhashed, `rcx` blocks
+    # twice and `r8` once a round, encrypts what it can, and sets `rcx` to the
+    # bytes it leaves `seal_sse_128_tail_hash` to hash, which the 64-byte
+    # tail, jumping past that loop in aws-lc's text, clears.
+    dispatch = Seq(
+        X('cmpq\t$64,%rbx'),
+        Ite('be', tail(64, X('xorl\t%ecx,%ecx')), Seq(
+            r.blk(t('main_init+1')),
+            Ite('be', tail(128, None), tail(192, None)))))
+    # aws-lc's loop leaves from its middle where at most 256 bytes are left,
+    # past the 64 it encrypts last, to hash the 192 before them in
+    # `seal_sse_128_tail_hash`: here the loop ends on the compare that says
+    # so, and that path, which leaves more than 192 bytes, is told from the
+    # rest by `cmpq` after it. Each round is aws-lc's: `rounds: A; jge
+    # rounds; B; jg rounds`, as two loops on one label.
+    main_loop = Loop(Seq(
+        r.blk(t('main_loop')),
+        Loop(Seq(r.blk(t('main_loop+1')), Loop(r.blk(t('main_rounds')), 'ge'), r.blk(t('main_rounds+1'))),
+             'g', t('main_rounds')),
+        r.blk(t('main_rounds+2')),
+        Ite('be', X(), r.blk(t('main_loop_xor')))), 'g', t('main_loop'))
+    long = Seq(
+        r.blk('entry+2'),
+        Loop(r.blk(t('init_rounds')), 'ne'),
+        r.blk(t('init_rounds+1')),
+        Ite('a', Seq(
+            r.blk(t('main_init'), tail=['cmpq\t$64,%rbx']),
+            r.blk(t('main_init+2')),
+            Ite('be', X(), Seq(main_loop, X('cmpq\t$192,%rbx'))),
+            Ite('a', r.blk(t('main_rounds+3')), dispatch)),
+            r.blk(t('init_rounds+2')), t('main_init')),
+        hash_while(r, t('128_tail_hash'), 'b'))
+    short = Seq(
+        r.blk(t('128'), sub=CONST_LOAD),
+        Loop(r.blk(t('128_rounds')), 'ne'),
+        r.blk(t('128_rounds+1')))
+    body = Seq(
+        PROLOGUE,
+        r.blk('entry+1'),
+        Ite('be', short, long, t('128')),
+        hash_while(r, t('128_tail_xor'), 'b'),
+        seal_tail(r))
+    # The dispatch after the main loop, which the one after the first 192
+    # bytes replaces: aws-lc's tests for nothing left, which cannot happen
+    # there, since the loop subtracts 256 only from more, reloading `rcx`
+    # around it, then tests the lengths in the other order.
+    r.done([t('main_loop_xor+1'), t('main_loop_xor+2'), t('main_loop_xor+3')])
+    return body
+
+
+def open_sse():
+    r = Routine(os.path.join(AWS, 'chacha20_poly1305_open.linux.s'),
+                'entry+1', 'open_sse_128_xor_hash+1', [],
+                '64b02916c3c7af5fb722a7a1d27a321f6739521e60179346c5f9c583cb5293e7')
+    t = lambda n: f'open_sse_{n}'
+    below = ('cmpq\t%rcx,%r8', 'ae')
+    tail64 = Seq(
+        r.blk(t('tail+4'), tail=['cmpq\t$16,%rcx']),
+        rounds_hash(r, ('cmpq\t$16,%rcx', 'b'), t('tail_64_rounds_and_x1hash'), t('tail_64_rounds'),
+                    'cmpq\t$16,%rcx', t('tail_64_rounds')),
+        r.blk(t('tail_64_rounds+2')))
+    tail128 = Seq(
+        r.blk(t('tail_128')),
+        rounds_hash(r, below, t('tail_128_rounds_and_x1hash'), t('tail_128_rounds'), 'cmpq\t%rcx,%r8',
+                    t('tail_128_rounds')),
+        r.blk(t('tail_128_rounds+2')))
+    tail192 = Seq(
+        r.blk(t('tail_192')),
+        rounds_hash(r, below, t('tail_192_rounds_and_x1hash'), t('tail_192_rounds'), 'cmpq\t%rcx,%r8',
+                    t('tail_192_rounds')),
+        r.blk(t('tail_192_rounds+2')),
+        Ite('b', X(), Seq(r.blk(t('tail_192_rounds+3')), Ite('b', X(), r.blk(t('tail_192_rounds+4'))))),
+        r.blk(t('tail_192_finish')))
+    tail256 = Seq(
+        r.blk(t('tail_256')),
+        Loop(r.blk(t('tail_256_rounds_and_x1hash')), 'b', t('tail_256_rounds_and_x1hash')),
+        r.blk(t('tail_256_rounds_and_x1hash+1')),
+        Loop(r.blk(t('tail_256_hash')), 'b'),
+        r.blk(t('tail_256_hash+1')))
+    tails = Seq(
+        r.blk(t('tail+1')),
+        Ite('a', tail256, Seq(
+            r.blk(t('tail+2')),
+            Ite('a', tail192, Seq(
+                r.blk(t('tail+3')),
+                Ite('a', tail128, tail64))))),
+        hash_while(r, t('tail_64_dec_loop'), 'b'),
+        r.blk(t('tail_16_init')))
+    # Each round is aws-lc's: `rounds: A; jge rounds; B; jg rounds`, as two
+    # loops on one label.
+    main_loop = hash_while(r, t('main_loop'), 'b', Seq(
+        r.blk(t('main_loop+1')),
+        Loop(Seq(Loop(r.blk(t('main_loop_rounds')), 'ge'), r.blk(t('main_loop_rounds+1'))), 'g',
+             t('main_loop_rounds')),
+        r.blk(t('main_loop_rounds+2'))))
+    long = Seq(
+        r.blk('entry+2'),
+        Loop(r.blk(t('init_rounds')), 'ne'),
+        r.blk(t('init_rounds+1')),
+        main_loop,
+        r.blk(t('tail')),
+        # aws-lc jumps from here to `open_sse_finalize` where nothing is
+        # left, past `open_sse_tail_16`, whose own test of `rbx` this path
+        # runs instead.
+        Ite('e', X(), tails))
+    short = Seq(
+        r.blk(t('128'), sub=CONST_LOAD),
+        Loop(r.blk(t('128_rounds')), 'ne'),
+        r.blk(t('128_rounds+1')),
+        hash_while(r, t('128_xor_hash'), 'b'))
+    body = Seq(
+        PROLOGUE,
+        r.blk('entry+1'),
+        Ite('be', short, long, t('128')),
+        open_tail(r))
+    r.done([])
+    return body
+
+
 ROUTINES = [('sealAvx2', 'seal_avx2', seal_avx2, SEAL_FRAME,
              "the AVX2 half of aws-lc's `chacha20_poly1305_seal`"),
             ('openAvx2', 'open_avx2', open_avx2, OPEN_FRAME,
-             "the AVX2 half of aws-lc's `chacha20_poly1305_open`")]
+             "the AVX2 half of aws-lc's `chacha20_poly1305_open`"),
+            ('sealSse', 'seal_sse', seal_sse, SEAL_FRAME,
+             "the SSE4.1 half of aws-lc's `chacha20_poly1305_seal`"),
+            ('openSse', 'open_sse', open_sse, OPEN_FRAME,
+             "the SSE4.1 half of aws-lc's `chacha20_poly1305_open`")]
 
 S_HEADER = """# Copyright (c) 2015, CloudFlare Ltd.
 # SPDX-License-Identifier: ISC

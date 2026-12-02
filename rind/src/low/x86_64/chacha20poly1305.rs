@@ -5,13 +5,13 @@
 //! at every length, since they matched or beat aws-lc's at every size
 //! measured on Zen 5 and Granite Rapids; on Zen 4, only from 800 bytes
 //! sealing and 512 opening, below which aws-lc's were faster (see
-//! `HaveIfmaForVgChaCha20Poly1305::check_seal`). Otherwise aws-lc's
-//! `chacha20_poly1305_x86_64`, which interleaves ChaCha20 with Poly1305,
-//! imported by `admin/import-aws-lc`, with AVX2 where the CPU has it and
-//! SSE4.1 otherwise, but for the AVX2 seal and open, which are rind's
-//! structured copies of aws-lc's, `seal_avx2` and `open_avx2`; CPUs with
-//! AVX-512 but no IFMA, which no measurement covered, keep them too. Without SSE4.1, ChaCha20 and Poly1305
-//! run in separate passes.
+//! `HaveIfmaForVgChaCha20Poly1305::check_seal`). Otherwise rind's structured
+//! copies of aws-lc's `chacha20_poly1305_x86_64`, which interleaves ChaCha20
+//! with Poly1305, written by `admin/chacha20poly1305-x86/generate`: its AVX2
+//! halves, `seal_avx2` and `open_avx2`, where the CPU has AVX2, and its
+//! SSE4.1 halves, `seal_sse` and `open_sse`, otherwise; CPUs with AVX-512 but
+//! no IFMA, which no measurement covered, keep the AVX2 ones too. Without
+//! SSE4.1, ChaCha20 and Poly1305 run in separate passes.
 //!
 //! VG proves in Lean that its routines meet RFC 8439 and take the same
 //! branches and memory addresses whatever the key, nonce, and data, but for
@@ -22,19 +22,17 @@
 //! `proofs/Rind/X86_64/ChaCha20Poly1305.lean` proves `seal` and `open`, and
 //! the AEAD API above them, from them where VG's routines run.
 //! `proofs/Rind/X86_64/ChaCha20Poly1305Asm.lean` proves on rind's extension
-//! of VG's model that `seal_avx2` and `open_avx2` take the same branches and
-//! addresses whatever the key, nonce, and data, but not yet that they
-//! compute RFC 8439's seal and open. No proof covers aws-lc's SSE4.1 seal
-//! and open yet. The correctness of all four rests on aws-lc's use and
-//! testing in BoringSSL and aws-lc, and the copies' on keeping aws-lc's
-//! instructions but for the deliberate changes ALGORITHMS.md lists, which
-//! `paths_match` checks against separate ChaCha20 and Poly1305 passes at
-//! every length to 1472 bytes. The AAD hash
-//! aws-lc's routines call is rind's restructured copy of aws-lc's, which
-//! `proofs/Rind/X86_64/PolyHashAdProof.lean` proves on that model hashes the
-//! AAD as RFC 8439 does, in constant time. rind tests every path against
-//! RFC 8439, Wycheproof, aws-lc-rs, and separate ChaCha20 and Poly1305
-//! passes.
+//! of VG's model that the four copies take the same branches and addresses
+//! whatever the key, nonce, and data, but not yet that they compute RFC
+//! 8439's seal and open. Their correctness rests on aws-lc's use and testing
+//! in BoringSSL and aws-lc, and on keeping aws-lc's instructions but for the
+//! deliberate changes ALGORITHMS.md lists, which `paths_match` checks
+//! against separate ChaCha20 and Poly1305 passes at every length to 1472
+//! bytes. The AAD hash each inlines is rind's restructured copy of aws-lc's
+//! `poly_hash_ad_internal`, which `proofs/Rind/X86_64/PolyHashAdProof.lean`
+//! proves on that model hashes the AAD as RFC 8439 does, in constant time.
+//! rind tests every path against RFC 8439, Wycheproof, aws-lc-rs, and
+//! separate ChaCha20 and Poly1305 passes.
 //!
 //! VG's routines zero their stack scratch before returning, which AGENTS.md
 //! allows an imported proven routine: VG defines each routine with that
@@ -126,20 +124,14 @@ fn open_ifma(
     valid == 1
 }
 
-/// The routines' argument block: aws-lc's `chacha20_poly1305_seal_data`,
-/// whose first 48 bytes are its `chacha20_poly1305_open_data`, then the
-/// word aws-lc's routines read in place of `OPENSSL_ia32cap_P[2]`, which
-/// rind leaves 0 to pick their SSE4.1 half, since CPUs with AVX2 run rind's
-/// copies. aws-lc's routines overwrite the start of the key with the tag;
-/// rind's copies only read the block and return the tag.
+/// The copies' argument block, which they only read: aws-lc's
+/// `chacha20_poly1305_open_data`, the first 48 bytes of its seal's, whose
+/// `extra_in` the copies drop.
 #[repr(C, align(16))]
 struct Data {
     key: [u8; 32],
     counter: u32,
     nonce: [u8; 12],
-    extra_ciphertext: *const u8,
-    extra_ciphertext_len: usize,
-    ia32cap: u32,
 }
 
 fn one_pass(
@@ -151,126 +143,56 @@ fn one_pass(
     inout: &mut [u8],
     seal: bool,
 ) -> [u8; 16] {
-    let mut data = Data {
+    let data = Data {
         key: *key,
         // Block 0 keys Poly1305.
         counter: 0,
         nonce: *nonce,
-        extra_ciphertext: core::ptr::null(),
-        extra_ciphertext_len: 0,
-        ia32cap: 0,
     };
     let ptr = inout.as_mut_ptr();
     // SAFETY: `inout` is `inout.len()` readable and writable bytes, which the
     // routines allow to alias exactly, `aad` is `aad.len()` readable bytes,
-    // and `data` is the block they read, and aws-lc's write. The tokens prove
-    // SSE4.1, and AVX2 and BMI2 for rind's copies.
-    unsafe {
+    // and `data` is the block they read. The tokens prove SSSE3 and SSE4.1,
+    // and AVX2 and BMI2 for the AVX2 halves.
+    let tag: u128 = unsafe {
         match (seal, avx2) {
             (true, Some(_)) => {
-                let tag: u128 = asm_call!(unsafe extern "sysv64" seal_avx2(ptr, ptr, inout.len(), aad.as_ptr(), aad.len(), &data));
-                tag.to_le_bytes()
+                asm_call!(unsafe extern "sysv64" seal_avx2(ptr, ptr, inout.len(), aad.as_ptr(), aad.len(), &data))
             }
             (false, Some(_)) => {
-                let tag: u128 = asm_call!(unsafe extern "sysv64" open_avx2(ptr, ptr, inout.len(), aad.as_ptr(), aad.len(), &data));
-                tag.to_le_bytes()
+                asm_call!(unsafe extern "sysv64" open_avx2(ptr, ptr, inout.len(), aad.as_ptr(), aad.len(), &data))
             }
             (true, None) => {
-                asm_call!(unsafe extern "sysv64" chacha20_poly1305_seal(ptr, ptr, inout.len(), aad.as_ptr(), aad.len(), &mut data));
-                tag_of(&data)
+                asm_call!(unsafe extern "sysv64" seal_sse(ptr, ptr, inout.len(), aad.as_ptr(), aad.len(), &data))
             }
             (false, None) => {
-                asm_call!(unsafe extern "sysv64" chacha20_poly1305_open(ptr, ptr, inout.len(), aad.as_ptr(), aad.len(), &mut data));
-                tag_of(&data)
+                asm_call!(unsafe extern "sysv64" open_sse(ptr, ptr, inout.len(), aad.as_ptr(), aad.len(), &data))
             }
         }
-    }
-}
-
-/// The tag aws-lc's routines leave at the start of `data`.
-fn tag_of(data: &Data) -> [u8; 16] {
-    let mut tag = [0u8; 16];
-    tag.copy_from_slice(&data.key[..16]);
-    tag
+    };
+    tag.to_le_bytes()
 }
 
 /// The ChaCha20 constant, rotation masks, counter increments, and Poly1305
 /// clamp, which the routines load across, then the masks keeping the first
-/// 1 to 16 bytes of a block, which the seal routines load. rind's copies
-/// read both from this one static, `{chacha20_consts}+192` for the masks,
-/// as `proofs/verified-garbage/RindIsa/X86_64/ChaCha20Poly1305.lean` lays
-/// them out.
+/// 1 to 16 bytes of a block, which the seal routines load, at
+/// `{chacha20_consts}+192`, as
+/// `proofs/verified-garbage/RindIsa/X86_64/ChaCha20Poly1305.lean` lays them
+/// out.
 #[repr(C, align(64))]
 struct Consts {
     chacha20: [u8; 192],
     and_masks: [u8; 256],
 }
 
-/// The masks again, for aws-lc's seal routine, which names them apart.
-#[repr(C, align(64))]
-struct AndMasks([u8; 256]);
-
 static CONSTS: Consts = Consts {
     chacha20: include!("aws_lc/chacha20_poly1305_x86_64.chacha20_consts.rs"),
     and_masks: include!("aws_lc/chacha20_poly1305_x86_64.and_masks.rs"),
 };
-static AND_MASKS: AndMasks = AndMasks(include!("aws_lc/chacha20_poly1305_x86_64.and_masks.rs"));
 
 // The routines take the System V ABI on every OS, since their text is
-// aws-lc's ELF and Mach-O flavors, which read their arguments from its
+// aws-lc's, in ELF and Mach-O flavors, which read their arguments from its
 // registers.
-
-#[unsafe(naked)]
-unsafe extern "sysv64" fn chacha20_poly1305_open(
-    out: *mut u8,
-    input: *const u8,
-    len: usize,
-    aad: *const u8,
-    aad_len: usize,
-    data: *mut Data,
-) {
-    #[cfg(not(target_vendor = "apple"))]
-    core::arch::naked_asm!(
-        include_str!("aws_lc/chacha20_poly1305_open.linux.s"),
-        chacha20_consts = sym CONSTS,
-        poly_hash_ad_internal = sym poly_hash_ad_internal,
-        options(att_syntax),
-    );
-    #[cfg(target_vendor = "apple")]
-    core::arch::naked_asm!(
-        include_str!("aws_lc/chacha20_poly1305_open.apple.s"),
-        chacha20_consts = sym CONSTS,
-        poly_hash_ad_internal = sym poly_hash_ad_internal,
-        options(att_syntax),
-    );
-}
-
-#[unsafe(naked)]
-unsafe extern "sysv64" fn chacha20_poly1305_seal(
-    out: *mut u8,
-    input: *const u8,
-    len: usize,
-    aad: *const u8,
-    aad_len: usize,
-    data: *mut Data,
-) {
-    #[cfg(not(target_vendor = "apple"))]
-    core::arch::naked_asm!(
-        include_str!("aws_lc/chacha20_poly1305_seal.linux.s"),
-        chacha20_consts = sym CONSTS,
-        and_masks = sym AND_MASKS,
-        poly_hash_ad_internal = sym poly_hash_ad_internal,
-        options(att_syntax),
-    );
-    #[cfg(target_vendor = "apple")]
-    core::arch::naked_asm!(
-        include_str!("aws_lc/chacha20_poly1305_seal.apple.s"),
-        chacha20_consts = sym CONSTS,
-        and_masks = sym AND_MASKS,
-        poly_hash_ad_internal = sym poly_hash_ad_internal,
-        options(att_syntax),
-    );
-}
 
 /// Encrypts `len` bytes from `input` to `out` under `data`'s key, counter,
 /// and nonce, the counter 0, and returns the tag over the AAD and the
@@ -290,7 +212,9 @@ unsafe extern "sysv64" fn seal_avx2(
     aad_len: usize,
     data: *const Data,
 ) -> u128 {
-    // aws-lc's alignment and CFI, as for `poly_hash_ad_internal` below.
+    // aws-lc's alignment, which raises the section's on ELF but would pad
+    // after the label on Mach-O, whose functions share one, as
+    // `admin/import-aws-lc` says; and its CFI, which Apple's flavor lacks.
     #[cfg(not(target_vendor = "apple"))]
     core::arch::naked_asm!(
         ".align 64",
@@ -344,27 +268,68 @@ unsafe extern "sysv64" fn open_avx2(
     );
 }
 
-/// Hashes the AAD into the Poly1305 state the two routines keep in
-/// registers and on their stack frame; only they call it. rind's own copy
-/// of aws-lc's, in the structure
-/// `proofs/verified-garbage/RindIsa/X86_64/PolyHashAd.lean` lays out, which
-/// `proofs/Rind/X86_64/PolyHashAdProof.lean` proves.
+/// As `seal_avx2`, with SSE4.1: rind's structured copy of the SSE4.1 half
+/// of aws-lc's `chacha20_poly1305_seal`, which
+/// `proofs/verified-garbage/RindIsa/X86_64/ChaCha20Poly1305.lean` lays out
+/// as `sealSse`.
 #[unsafe(naked)]
-unsafe extern "sysv64" fn poly_hash_ad_internal() {
-    // aws-lc's alignment, which raises the section's on ELF but would pad
-    // after the label on Mach-O, whose functions share one, as
-    // `admin/import-aws-lc` says; and its CFI, which Apple's flavor lacks.
+unsafe extern "sysv64" fn seal_sse(
+    out: *mut u8,
+    input: *const u8,
+    len: usize,
+    aad: *const u8,
+    aad_len: usize,
+    data: *const Data,
+) -> u128 {
+    // As for `seal_avx2`.
     #[cfg(not(target_vendor = "apple"))]
     core::arch::naked_asm!(
         ".align 64",
         ".cfi_startproc",
         ".cfi_def_cfa rsp, 8",
-        include_str!("poly_hash_ad.s"),
+        include_str!("chacha20poly1305/seal_sse.linux.s"),
         ".cfi_endproc",
+        chacha20_consts = sym CONSTS,
         options(att_syntax),
     );
     #[cfg(target_vendor = "apple")]
-    core::arch::naked_asm!(include_str!("poly_hash_ad.s"), options(att_syntax));
+    core::arch::naked_asm!(
+        include_str!("chacha20poly1305/seal_sse.apple.s"),
+        chacha20_consts = sym CONSTS,
+        options(att_syntax),
+    );
+}
+
+/// As `open_avx2`, with SSE4.1: rind's structured copy of the SSE4.1 half
+/// of aws-lc's `chacha20_poly1305_open`, which
+/// `proofs/verified-garbage/RindIsa/X86_64/ChaCha20Poly1305.lean` lays out
+/// as `openSse`.
+#[unsafe(naked)]
+unsafe extern "sysv64" fn open_sse(
+    out: *mut u8,
+    input: *const u8,
+    len: usize,
+    aad: *const u8,
+    aad_len: usize,
+    data: *const Data,
+) -> u128 {
+    // As for `seal_avx2`.
+    #[cfg(not(target_vendor = "apple"))]
+    core::arch::naked_asm!(
+        ".align 64",
+        ".cfi_startproc",
+        ".cfi_def_cfa rsp, 8",
+        include_str!("chacha20poly1305/open_sse.linux.s"),
+        ".cfi_endproc",
+        chacha20_consts = sym CONSTS,
+        options(att_syntax),
+    );
+    #[cfg(target_vendor = "apple")]
+    core::arch::naked_asm!(
+        include_str!("chacha20poly1305/open_sse.apple.s"),
+        chacha20_consts = sym CONSTS,
+        options(att_syntax),
+    );
 }
 
 #[cfg(test)]
@@ -409,7 +374,7 @@ mod tests {
         }
         if HaveSse41::check().is_some() {
             paths.push((
-                "aws-lc sse4.1",
+                "sse4.1",
                 |key, nonce, aad, inout| {
                     one_pass(
                         HaveSse41::check().unwrap(),
@@ -434,7 +399,8 @@ mod tests {
     // path the CPU runs is checked against separate passes directly, under a
     // key `admin/ctgrind` keeps secret: every message length through the
     // AVX2 halves' first 512-byte loops and each of their four tails after
-    // them (lengths 961 to 1472 sealing, 577 to 1087 opening), AAD lengths
+    // them (lengths 961 to 1472 sealing, 577 to 1087 opening), which takes
+    // the SSE4.1 halves' 256-byte loops through each of their tails, AAD lengths
     // around aws-lc's 13-byte TLS case and its 16-byte blocks, and longer
     // messages through VG's wider loops, and opening under a tag one bit off,
     // which VG's routine answers by zeroing the message. Valgrind hides AVX-512, so ctgrind checks only the
