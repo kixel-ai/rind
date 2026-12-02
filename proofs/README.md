@@ -1394,12 +1394,12 @@ does, over `mid::sha3::RC`, with `generic::keccak8`'s eight states four at a
 time, as on aarch64, and assumes `RunsSha3`, the entry guard alone.
 
 On armv7, `hol-light/armv7/keccak_f1600_neon.ml` proves that OpenSSL's NEON
-register permutation implements all 24 rounds and checks its public trace
-and memory bounds. `hol-light/armv7/keccak_f1600_int.ml` proves the first
-round of the integer path's two-round loop on interleaved lanes. Both proofs
-read the iota constants from their anchored release bytes. The
-[armv7 Keccak quest](/quest/m5/verified-armv7/keccak.md) tracks the full
-calls and their Lean composition.
+register permutation implements all 24 rounds and checks the full call's
+public trace and memory bounds. `hol-light/armv7/keccak_f1600_int.ml` proves
+both bodies of the integer path's two-round loop on interleaved lanes. Both
+proofs read the iota constants from their anchored release bytes. The
+[armv7 Keccak quest](/quest/m5/verified-armv7/keccak.md) tracks the remaining
+machine contracts and their Lean composition.
 
 ML-KEM's polynomial arithmetic, against FIPS 203 as SymCrypt's Lean spec
 (`Rind/SymCrypt/MlKem.lean`, MIT) states it, and of rind's Rust the coding

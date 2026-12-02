@@ -553,3 +553,87 @@ let KECCAK_NEON_REGS_SAFE = prove
   TRY (CONJ_TAC THENL [COND_CASES_TAC THEN ASM_REWRITE_TAC[]; ALL_TAC]) THEN
   REWRITE_TAC[keccak_neon_round_events; APPEND; GSYM APPEND_ASSOC] THEN
   DISCHARGE_SAFETY_PROPERTY_TAC);;
+
+(* Include the lane transfers and the AAPCS save and restore in the trace. *)
+let KECCAK_NEON_WRAPPER_SAFE = prove
+ (`exists f_events.
+       forall e a pc.
+           aligned 8 a /\ aarch32_nowrap a 200 /\
+           32 divides pc /\ aarch32_nowrap (word pc) 0x3f0 /\
+           nonoverlapping (word pc,0x3f0) (a,200)
+           ==> ensures aarch32
+             (\s. aligned_bytes_loaded s (word pc) keccak_f1600_neon_mc /\
+                  read PC s = word(pc + 0x328) /\
+                  read R0 s = a /\ read events s = e)
+             (\s. read PC s = word(pc + 0x3e8) /\
+                  exists e2. read events s = APPEND e2 e /\
+                    e2 = f_events a pc /\
+                    memaccess_inbounds e2 [a,200; word pc,0x3f0] [a,200])
+             (MAYCHANGE [PC; LR; R0; R1; R2; R3; R4] ,, MAYCHANGE SOME_FLAGS ,,
+              MAYCHANGE [Q0; Q1; Q2; Q3; Q4; Q5; Q6; Q7;
+                         Q8; Q9; Q10; Q11; Q12; Q13; Q14; Q15] ,,
+              MAYCHANGE [memory :> bytes(a,200)] ,, MAYCHANGE [events])`,
+  ASSUME_CALLEE_SAFETY_TAC KECCAK_NEON_REGS_SAFE "regs" THEN
+  META_EXISTS_TAC THEN REPEAT STRIP_TAC THEN
+  RULE_ASSUM_TAC(REWRITE_RULE[NONOVERLAPPING_CLAUSES]) THEN
+  REWRITE_TAC[fst KECCAK_F1600_NEON_EXEC; SOME_FLAGS] THEN
+  SUBGOAL_THEN `aarch32_nowrap (a:int32) 24` ASSUME_TAC THENL
+   [UNDISCH_TAC `aarch32_nowrap (a:int32) 200` THEN
+    REWRITE_TAC[aarch32_nowrap] THEN ARITH_TAC;
+    ALL_TAC] THEN
+  SUBGOAL_THEN `nonoverlapping (word pc:int32,0x3f0) (a,24)` ASSUME_TAC THENL
+   [NONOVERLAPPING_TAC; ALL_TAC] THEN
+  SUBGOAL_THEN `aarch32_bx_target (word(pc + 0x38c):int32)` ASSUME_TAC THENL
+   [REWRITE_TAC[aarch32_bx_target] THEN
+    DISJ1_TAC THEN REWRITE_TAC[ALIGNED_WORD; DIMINDEX_32] THEN
+    CONV_TAC(NUM_REDUCE_CONV THENC DEPTH_CONV DIVIDES_CONV) THEN
+    REWRITE_TAC[] THEN
+    MATCH_MP_TAC DIVIDES_ADD THEN CONJ_TAC THENL
+     [MATCH_MP_TAC DIVIDES_TRANS THEN EXISTS_TAC `32` THEN
+      ASM_REWRITE_TAC[] THEN CONV_TAC DIVIDES_CONV;
+      CONV_TAC DIVIDES_CONV];
+    ALL_TAC] THEN
+  ENSURES_INIT_TAC "s0" THEN
+  AARCH32_STEPS_TAC KECCAK_F1600_NEON_EXEC (1--25) THEN
+  FIRST_ASSUM(fun th ->
+    if not(can (term_match [] `read events s25 = e'`) (concl th)) then
+      failwith "Keccak wrapper event input"
+    else USE_THEN "regs" (fun regs ->
+      MP_TAC(SPECL [rhs(concl th); `a:int32`; `pc:num`; `word(pc + 0x38c):int32`]
+        (REWRITE_RULE[fst KECCAK_F1600_NEON_EXEC; SOME_FLAGS;
+                      NONOVERLAPPING_CLAUSES] regs)))) THEN
+  ASM_REWRITE_TAC[] THEN AARCH32_BIGSTEP_TAC KECCAK_F1600_NEON_EXEC "s26" THEN
+  TRY STRIP_EXISTS_ASSUM_TAC THEN
+  AARCH32_STEPS_TAC KECCAK_F1600_NEON_EXEC (27--49) THEN
+  ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN
+  DISCHARGE_SAFETY_PROPERTY_TAC);;
+
+let KECCAK_F1600_NEON_SUBROUTINE_SAFE = prove
+ (`exists f_events.
+       forall e a pc stackpointer returnaddress.
+           aligned 8 a /\ aarch32_nowrap a 200 /\
+           32 divides pc /\ aarch32_nowrap (word pc) 0x3f0 /\
+           nonoverlapping (word pc,0x3f0) (a,200) /\
+           aarch32_bx_target returnaddress /\ aligned 4 stackpointer /\
+           aarch32_nowrap (word_sub stackpointer (word 72)) 72 /\
+           ALL (nonoverlapping (word_sub stackpointer (word 72),72))
+               [word pc,0x3f0; a,200]
+           ==> ensures aarch32
+             (\s. aligned_bytes_loaded s (word pc) keccak_f1600_neon_mc /\
+                  read PC s = word(pc + 0x320) /\
+                  read SP s = stackpointer /\ read LR s = returnaddress /\
+                  C_ARGUMENTS [a] s /\ read events s = e)
+             (\s. read PC s = returnaddress /\
+                  exists e2. read events s = APPEND e2 e /\
+                    e2 = f_events a pc (word_sub stackpointer (word 72)) returnaddress /\
+                    memaccess_inbounds e2
+                      [a,200; word pc,0x3f0; word_sub stackpointer (word 72),72]
+                      [a,200; word_sub stackpointer (word 72),72])
+             (MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI ,,
+              MAYCHANGE [memory :> bytes(a,200);
+                         memory :> bytes(word_sub stackpointer (word 72),72)])`,
+  REWRITE_TAC[fst KECCAK_F1600_NEON_EXEC] THEN
+  AARCH32_ADD_RETURN_STACK_TAC ~pre_post_nsteps:(2,2)
+    ~qreglist:`[Q4; Q5; Q6; Q7]` KECCAK_F1600_NEON_EXEC
+    KECCAK_NEON_WRAPPER_SAFE `[R4]` 72 THEN
+  DISCHARGE_SAFETY_PROPERTY_TAC);;
