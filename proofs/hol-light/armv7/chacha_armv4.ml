@@ -2039,19 +2039,12 @@ let CHACHA_NEON_DR_GOAL = chacha_neon_rounds_goal "0x4d0" "k" "0x834"
   chacha_neon_word
   (fun j -> chacha_els ("chacha20_double_round " ^ chacha_neon_list j));;
 
-let CHACHA_NEON_DR_SPEC j =
-  let spec = if j = 3 then CHACHA_DR_SPEC else
-    (REWRITE_CONV[chacha20_double_round; chacha20_quarter_round] THENC
-     TOP_DEPTH_CONV let_CONV THENC DEPTH_CONV EL_CONV)
-    (parse_term ("chacha20_double_round " ^ chacha_xlist)) in
-  INST (map (fun k -> parse_term(chacha_neon_word j k),parse_term(chacha_xs k)) (0--15)) spec;;
-
 let CHACHA_NEON_DR = prove
  (CHACHA_NEON_DR_GOAL,
   REWRITE_TAC[SOME_FLAGS] THEN REPEAT GEN_TAC THEN STRIP_TAC THEN ENSURES_INIT_TAC "s0" THEN
   MAP_EVERY CHACHA_NEON_STEP_TAC (1--217) THEN ENSURES_FINAL_STATE_TAC THEN
-  REWRITE_TAC(map CHACHA_NEON_DR_SPEC (0--3)) THEN CONV_TAC(DEPTH_CONV EL_CONV) THEN
-  ASM_REWRITE_TAC[VAL_EQ_0]);;
+  REWRITE_TAC[CHACHA_DR_SPEC] THEN CONV_TAC(DEPTH_CONV EL_CONV) THEN
+  ASM_REWRITE_TAC[VAL_EQ_0] THEN REWRITE_TAC[CHACHA_ROT_XOR]);;
 
 let chacha_neon_state j = "t" ^ string_of_int j;;
 let chacha_neon_rounds i j = "chacha20_rounds " ^ i ^ " " ^ chacha_neon_state j;;
@@ -2089,3 +2082,76 @@ let CHACHA_NEON_ROUNDS = prove
     AARCH32_STEPS_TAC CHACHA_EXEC [1] THEN ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[];
     ENSURES_INIT_TAC "s0" THEN AARCH32_STEPS_TAC CHACHA_EXEC [1] THEN
     ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[]]);;
+
+(* VST1 writes doublewords in the NEON frame. LDR and LDM in the scalar
+   loop subsequently see their low and high words at consecutive addresses. *)
+let CHACHA_NEON_STORED_PAIR = prove
+ (`!(s:aarch32state) (a:int32) (lo:int32) (hi:int32).
+     read (memory :> bytes64 a) s = word_join hi lo
+     ==> read (memory :> bytes32 a) s = lo /\
+         read (memory :> bytes32 (word_add a (word 4))) s = hi`,
+  REPEAT GEN_TAC THEN
+  REWRITE_TAC[CONJUNCT1(CONJUNCT2(CONJUNCT2 READ_MEMORY_BYTESIZED_SPLIT))] THEN
+  DISCH_THEN(fun th -> MP_TAC(AP_TERM `\x:int64. word_subword x (0,32):int32` th) THEN
+                       MP_TAC(AP_TERM `\x:int64. word_subword x (32,32):int32` th)) THEN
+  CONV_TAC(DEPTH_CONV BETA_CONV) THEN CONV_TAC(ONCE_DEPTH_CONV WORD_SIMPLE_SUBWORD_CONV) THEN
+  REWRITE_TAC[WORD_BLAST `!x:int32. word_subword x (0,32):int32 = x`] THEN SIMP_TAC[]);;
+
+let CHACHA_NEON_STORED_WORDS_TAC (asl,w as g) =
+  let split th =
+    if not (can (term_match [] `read (memory :> bytes64 a) (s:aarch32state) = x`) (concl th))
+    then failwith "split" else
+    let th = CONV_RULE(RAND_CONV(REWRITE_CONV[chacha_quad] THENC
+                                 TOP_DEPTH_CONV WORD_SIMPLE_SUBWORD_CONV)) th in
+    CONJUNCTS(MATCH_MP CHACHA_NEON_STORED_PAIR th) in
+  MAP_EVERY (ASSUME_TAC o CONV_RULE
+    (LAND_CONV(RATOR_CONV(RAND_CONV(RAND_CONV(RAND_CONV
+      (REWRITE_CONV[GSYM WORD_ADD_ASSOC; GSYM WORD_ADD; WORD_ADD_0] THENC NUM_REDUCE_CONV)))))))
+    (List.concat(mapfilter (split o snd) asl)) g;;
+
+let chacha_neon_quad_row words row =
+  "chacha_quad " ^ String.concat " " (map (fun j -> "(" ^ words (4*row+j) ^ ")") (0--3));;
+
+let chacha_neon_saved_d d = Printf.sprintf
+  "read (memory :> bytes64 (word_add stk (word %d))) s = d%d" (144 + 8*(d-8)) d;;
+
+let chacha_neon_restored_q q = Printf.sprintf
+  "read Q%d s = (word_join (d%d:int64) (d%d:int64):int128)" q (2*q+1) (2*q);;
+
+(* After a four-block group, 1..128 remaining bytes go to the integer loop.
+   The first ten words are live in R0-R9. The two VST1s move the next
+   block's complete input state onto the new frame, 80 bytes above stk.
+   VLDM restores D8-D15 before those stores overwrite their save area. *)
+let CHACHA_NEON_HANDOFF_GOAL =
+  let word = chacha_vs "t" in
+  let input = map (fun k -> chacha_loc k ^ " = " ^ word k) (0--11) @
+    map (fun k -> chacha_copy k ^ " = " ^ word k) (12--15) @
+    map (fun q -> Printf.sprintf "read Q%d s = %s" q (chacha_neon_quad_row word q)) (0--3) @
+    map chacha_neon_saved_d (8--15) in
+  let goal = parse_term (Printf.sprintf
+   "aligned 4 (stk:int32) /\\ aarch32_nowrap stk 220 /\\
+    nonoverlapping (stk,220) (word pc:int32,0xc9c)
+    ==> ensures aarch32
+     (\\s. aligned_bytes_loaded s (word pc) chacha_armv4_mc /\\
+          read PC s = word(pc + 0xa70) /\\ read SP s = stk /\\ read R12 s = a /\\
+          read LR s = a /\\ read R11 s = len /\\ %s)
+     (\\s. read PC s = word(pc + 0x90) /\\
+          read SP s = word_add stk (word 80) /\\ read R11 s = word 10 /\\
+          read (memory :> bytes32 (word_add stk (word 208))) s = a /\\
+          read (memory :> bytes32 (word_add stk (word 212))) s = a /\\
+          read (memory :> bytes32 (word_add stk (word 216))) s = len /\\
+          %s /\\ (\\stk:int32. %s) (word_add stk (word 80)))
+     (MAYCHANGE [PC; SP; R10; R11; R12; LR] ,, MAYCHANGE [Q4; Q5; Q6; Q7] ,,
+      MAYCHANGE [memory :> bytes(word_add stk (word 80),140)] ,, MAYCHANGE [events])"
+    (String.concat " /\\ " input)
+    (String.concat " /\\ " (map chacha_neon_restored_q (4--7)))
+    (String.concat " /\\ " [chacha_rows word; chacha_copies word])) in
+  list_mk_forall(frees goal,goal);;
+
+let CHACHA_NEON_HANDOFF = prove
+ (CHACHA_NEON_HANDOFF_GOAL,
+  REPEAT GEN_TAC THEN STRIP_TAC THEN ENSURES_INIT_TAC "s0" THEN
+  AARCH32_STEPS_TAC CHACHA_EXEC (1--20) THEN
+  CHACHA_NEON_STORED_WORDS_TAC THEN ENSURES_FINAL_STATE_TAC THEN
+  REWRITE_TAC[GSYM WORD_ADD_ASSOC; GSYM WORD_ADD] THEN CONV_TAC NUM_REDUCE_CONV THEN
+  ASM_REWRITE_TAC[]);;
