@@ -586,7 +586,8 @@ On x86_64 and aarch64, all ECC field and scalar arithmetic are provided by
 s2n-bignum, except P256's on x86_64 where aws-lc's is named below, and
 Ed25519 verification's and ristretto255's and edwards25519's constant-time
 multiplication's on x86_64 CPUs with AVX2 but without ADX, and on Zen 3,
-which run curve25519-dalek's AVX2 backend. Ed25519 verification splits `k`
+which run curve25519-dalek's AVX2 backend. Coffee Lake U0 also runs that
+backend for Ed25519 verification. Ed25519 verification splits `k`
 by the extended Euclidean algorithm on `8L` and `k`, stopped halfway, then
 sums four multiples by Straus's method: width-5 non-adjacent forms of the
 two half-size scalars over tables of `-R`'s and `±A`'s odd multiples, and
