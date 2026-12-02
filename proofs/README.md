@@ -306,6 +306,10 @@ those inputs, in any worktree, restores in under a second.
   `sha256_compress_hw`, `sha256_compress_neon`, and `sha256_compress_nohw`,
   and proves that the Rust block dispatch computes the FIPS 180-4 block
   function on every armv7 CPU, including its empty-input return.
+  `Rind/Armv7/ShaBlocks.lean` composes the dispatch with the padded tail.
+  The generated `Rind/Armv7/Sha.lean` then proves the SHA-256 `Hash` impl,
+  including streaming updates and finalization. Each call's slice fits the
+  32-bit address space, while the accumulated byte count can exceed it.
 - `armv7/sha512_armv4.ml`: `SHA512_BLOCK_DATA_ORDER_NEON_SUBROUTINE_CORRECT`,
   rind's proof that aws-lc's `sha512_block_data_order_neon` in
   `low::arm::sha_armv4`, which armv7 runs where the CPU has NEON, stores to
