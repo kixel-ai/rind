@@ -190,9 +190,6 @@ jobs:
 
       - uses: ./.github/actions/just
       - uses: ./.github/actions/nix
-      - uses: ./.github/actions/rust-cache
-        with:
-          shell: .#armv7
 
       - name: Build, lint, and test
         run: just armv7
@@ -383,7 +380,6 @@ jobs:
 
       - uses: ./.github/actions/just
       - uses: ./.github/actions/nix
-      - uses: ./.github/actions/rust-cache
 
       - name: Build, lint, and test
         run: just portable
@@ -399,7 +395,6 @@ jobs:
 
       - uses: ./.github/actions/just
       - uses: ./.github/actions/nix
-      - uses: ./.github/actions/rust-cache
 
       - name: Test
         run: just openmls --release
