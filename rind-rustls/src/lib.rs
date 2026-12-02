@@ -285,6 +285,10 @@ impl rustls::crypto::SecureRandom for Rind {
 }
 
 impl KeyProvider for Rind {
+    fn fips(&self) -> bool {
+        cfg!(feature = "fips")
+    }
+
     fn load_private_key(
         &self,
         key_der: PrivateKeyDer<'static>,

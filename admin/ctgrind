@@ -122,6 +122,10 @@ fi
 # which only that build exports. A filter naming only `acvp` selects nothing
 # in the first build, which nextest otherwise fails on.
 if [ "$suite" = fips ]; then
-    cargo nextest run -p rind-fips --test ctgrind --features __ctgrind,rind/__ctgrind --no-tests=warn "$@"
+    # Exercise the rustls PKCS#8 dispatch and the signing key it hands back
+    # through every TLS signature scheme in the same module build.
+    cargo nextest run -p rind-fips -p rind-rustls --test ctgrind \
+        --features rind-fips/__ctgrind,rind/__ctgrind,rind-rustls/fips \
+        -E 'package(rind-fips) | (package(rind-rustls) & test(=signing))' --no-tests=warn "$@"
     cargo nextest run -p rind-fips --test ctgrind --features __ctgrind,__acvp,rind/__ctgrind "$@" -- --exact acvp
 fi

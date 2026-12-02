@@ -77,10 +77,9 @@ HKDF-Expand with an empty `info` follows rustls's aws-lc-rs provider, whose `exp
 
 With `fips`, `default_provider()` offers only the suites and groups that report `fips()`: the TLS 1.3 AES-GCM suites, and `X25519MLKEM768`, `secp256r1`, and `secp384r1`. It drops ChaCha20-Poly1305 and bare X25519, as rustls's aws-lc-rs provider does under its `fips`. `DEFAULT_CIPHER_SUITES` and `DEFAULT_KX_GROUPS` are those lists. `SECP256R1MLKEM768`, `MLKEM768`, and `MLKEM1024` run in the module too, and report `fips() == true`, but are not in the default list.
 
-What does not yet run in the module, so `CryptoProvider::fips()` is `false`:
+With `fips`, the default provider reports `CryptoProvider::fips() == true`. Its signing keys and signature verifiers use the module for ECDSA, RSA, Ed25519, and ML-DSA. The RSA signing key must have an even modulus length of at least 2048 bits. TLS verification still accepts odd-width RSA public keys meeting the scheme's size requirements, using rind outside the module for those keys. TLS fixes each PSS salt length to the hash length.
 
-- Signature verification, and the signing keys `KeyProvider` loads.
-- The TLS 1.2 suites, which report `fips() == false` and are not offered by default: the module seals only TLS 1.3 records. They stay available when named, running outside the module, as the ChaCha20-Poly1305 suites do. rustls's aws-lc-rs provider counts its TLS 1.2 AES-GCM suites as FIPS.
+TLS 1.2 suites remain available when named. They report `fips() == false` and are excluded from the FIPS defaults. Their record protection runs outside the module.
 
 ## WebAssembly
 

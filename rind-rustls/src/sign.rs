@@ -5,19 +5,23 @@ use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::fmt;
 
-use rind::ecdsa::{KeyPair as EcdsaKeyPair, SigningAlgorithm as EcdsaSigningAlgorithm};
-use rind::ed25519::KeyPair as Ed25519KeyPair;
-use rind::ml_dsa::{KeyPair as MlDsaKeyPair, ParameterSet};
-use rind::rsa::{KeyPair as RsaKeyPair, SigningAlgorithm as RsaSigningAlgorithm};
-use rind::{ecdsa, rsa};
 use rustls::SignatureScheme;
 use rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer, SubjectPublicKeyInfoDer};
 use rustls::sign::{self, SigningKey};
+
+use crate::backend::ecdsa::{KeyPair as EcdsaKeyPair, SigningAlgorithm as EcdsaSigningAlgorithm};
+use crate::backend::ed25519::KeyPair as Ed25519KeyPair;
+use crate::backend::ml_dsa::{KeyPair as MlDsaKeyPair, ParameterSet};
+use crate::backend::rsa::{KeyPair as RsaKeyPair, SigningAlgorithm as RsaSigningAlgorithm};
+use crate::backend::{ecdsa, rsa};
 
 /// Parses `der` as any supported key encoding and type, returning the first
 /// that works.
 pub fn any_supported_type(der: &PrivateKeyDer<'_>) -> Result<Arc<dyn SigningKey>, rustls::Error> {
     match der {
+        #[cfg(feature = "fips")]
+        PrivateKeyDer::Pkcs8(pkcs8) => module_pkcs8(der, pkcs8, false),
+        #[cfg(not(feature = "fips"))]
         PrivateKeyDer::Pkcs8(pkcs8) => match load_pkcs8(der, pkcs8)? {
             rind::KeyPair::Ed25519(key) => Ok(Arc::new(Ed25519(Arc::new(key)))),
             rind::KeyPair::Rsa(key) => Ok(Arc::new(RsaSigningKey::checked(der, key)?)),
@@ -41,6 +45,9 @@ pub fn any_supported_type(der: &PrivateKeyDer<'_>) -> Result<Arc<dyn SigningKey>
 /// (PEM section starting with 'BEGIN PRIVATE KEY') encodings are supported.
 pub fn any_ecdsa_type(der: &PrivateKeyDer<'_>) -> Result<Arc<dyn SigningKey>, rustls::Error> {
     match der {
+        #[cfg(feature = "fips")]
+        PrivateKeyDer::Pkcs8(pkcs8) => module_pkcs8(der, pkcs8, true),
+        #[cfg(not(feature = "fips"))]
         PrivateKeyDer::Pkcs8(pkcs8) => ecdsa_key(der, load_pkcs8(der, pkcs8)?, "not an ECDSA key"),
         PrivateKeyDer::Sec1(sec1) => {
             // SEC1 has no rind call that reads its curve, so this tries each.
@@ -68,6 +75,7 @@ pub fn any_eddsa_type(der: &PrivatePkcs8KeyDer<'_>) -> Result<Arc<dyn SigningKey
 }
 
 /// Loads a PKCS#8 key of whichever type its algorithm identifier names.
+#[cfg(not(feature = "fips"))]
 fn load_pkcs8(
     der: &PrivateKeyDer<'_>,
     pkcs8: &PrivatePkcs8KeyDer<'_>,
@@ -78,6 +86,7 @@ fn load_pkcs8(
 
 /// Wraps an ECDSA key with its curve's one scheme, refusing any other key
 /// with `refusal`.
+#[cfg(not(feature = "fips"))]
 fn ecdsa_key(
     der: &PrivateKeyDer<'_>,
     key: rind::KeyPair,
@@ -90,6 +99,79 @@ fn ecdsa_key(
         key => return Err(unsupported(der, &format!("{key:?}, {refusal}"))),
     };
     Ok(Arc::new(Ecdsa::new(key, keys.scheme)))
+}
+
+/// Reads only the public algorithm identifier. The selected module loader checks
+/// the complete document and constructs the private key inside the module.
+#[cfg(feature = "fips")]
+fn module_pkcs8(
+    der: &PrivateKeyDer<'_>,
+    pkcs8: &PrivatePkcs8KeyDer<'_>,
+    ecdsa_only: bool,
+) -> Result<Arc<dyn SigningKey>, rustls::Error> {
+    use ::der::{
+        Decode, SliceReader,
+        asn1::{ObjectIdentifier, SequenceRef},
+    };
+    use rustls::pki_types::alg_id;
+
+    use crate::backend::ml_dsa::{MlDsa44, MlDsa65, MlDsa87};
+
+    fn algorithm(bytes: &[u8]) -> ::der::Result<(&[u8], ObjectIdentifier)> {
+        let sequence = <&SequenceRef>::from_der(bytes)?;
+        let mut fields = SliceReader::new(sequence.as_bytes())?;
+        let _version = u8::decode(&mut fields)?;
+        let id = <&SequenceRef>::decode(&mut fields)?.as_bytes();
+        Ok((id, ObjectIdentifier::decode(&mut SliceReader::new(id)?)?))
+    }
+
+    let bytes = pkcs8.secret_pkcs8_der();
+    let (id, oid) = algorithm(bytes).map_err(|err| unsupported(der, &err.to_string()))?;
+    let load_error = |err: rind_fips::Error| unsupported(der, &err.to_string());
+    for (curve, keys) in [
+        (alg_id::ECDSA_P256, &ECDSA_P256_KEYS),
+        (alg_id::ECDSA_P384, &ECDSA_P384_KEYS),
+        (alg_id::ECDSA_P521, &ECDSA_P521_KEYS),
+    ] {
+        if id == curve.as_ref() {
+            let key = EcdsaKeyPair::from_pkcs8(keys.algorithm, bytes).map_err(load_error)?;
+            return Ok(Arc::new(Ecdsa::new(key, keys.scheme)));
+        }
+    }
+    if ecdsa_only {
+        return Err(unsupported(der, "not a supported ECDSA curve"));
+    }
+    // The typed loaders validate parameters, including the three RSA OIDs
+    // accepted by rind and AWS-LC.
+    const RSA: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.113549.1.1.1");
+    const RSA_OAEP: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.113549.1.1.7");
+    const EA_RSA: ObjectIdentifier = ObjectIdentifier::new_unwrap("2.5.8.1.1");
+    const ED25519: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.3.101.112");
+    const ML_DSA_44: ObjectIdentifier = ObjectIdentifier::new_unwrap("2.16.840.1.101.3.4.3.17");
+    const ML_DSA_65: ObjectIdentifier = ObjectIdentifier::new_unwrap("2.16.840.1.101.3.4.3.18");
+    const ML_DSA_87: ObjectIdentifier = ObjectIdentifier::new_unwrap("2.16.840.1.101.3.4.3.19");
+    const X25519: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.3.101.110");
+    match oid {
+        RSA | RSA_OAEP | EA_RSA => Ok(Arc::new(RsaSigningKey::new(der)?)),
+        ED25519 => any_eddsa_type(pkcs8),
+        ML_DSA_44 => Ok(ml_dsa(
+            MlDsaKeyPair::<MlDsa44>::from_pkcs8(bytes).map_err(load_error)?,
+            SignatureScheme::ML_DSA_44,
+        )),
+        ML_DSA_65 => Ok(ml_dsa(
+            MlDsaKeyPair::<MlDsa65>::from_pkcs8(bytes).map_err(load_error)?,
+            SignatureScheme::ML_DSA_65,
+        )),
+        ML_DSA_87 => Ok(ml_dsa(
+            MlDsaKeyPair::<MlDsa87>::from_pkcs8(bytes).map_err(load_error)?,
+            SignatureScheme::ML_DSA_87,
+        )),
+        X25519 => Err(unsupported(
+            der,
+            "a key was rejected: an X25519 key, which cannot sign",
+        )),
+        _ => Err(unsupported(der, "unknown PKCS#8 algorithm")),
+    }
 }
 
 fn unsupported(der: &PrivateKeyDer<'_>, reason: &str) -> rustls::Error {
@@ -162,13 +244,17 @@ impl RsaSigningKey {
             _ => return Err(unsupported(der, "not an RSA key encoding")),
         };
         match key {
+            #[cfg(not(feature = "fips"))]
             Ok(key) => Self::checked(der, key),
+            #[cfg(feature = "fips")]
+            Ok(key) => Ok(Self(Arc::new(key))),
             Err(err) => Err(unsupported(der, &format!("as RSA: {err}"))),
         }
     }
 
     // rind loads a 2047-bit modulus, which aws-lc, whose provider this
     // mirrors, refuses.
+    #[cfg(not(feature = "fips"))]
     fn checked(der: &PrivateKeyDer<'_>, key: RsaKeyPair) -> Result<Self, rustls::Error> {
         if key.public_key().modulus_bits() < 2048 {
             return Err(unsupported(der, "as RSA: TooSmall"));
@@ -399,13 +485,13 @@ impl<P: ParameterSet> fmt::Debug for MlDsa<P> {
 mod tests {
     use std::{format, println, vec};
 
-    use rind::ml_dsa::{MlDsa44, MlDsa65, MlDsa87};
     use rustls::pki_types;
     use rustls::pki_types::pem::PemObject;
     #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
     use super::*;
+    use crate::backend::ml_dsa::{MlDsa44, MlDsa65, MlDsa87};
 
     #[test]
     fn test_load_signing_key() {
