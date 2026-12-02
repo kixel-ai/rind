@@ -102,7 +102,8 @@ hol-light` checks them alone, in nixpkgs' HOL Light.
 To develop one, `nix develop .#hol-light --command admin/prove session
 <arch> [<file>]` starts a HOL Light session, on Linux, in which a proof
 loads as `admin/prove hol-light` compiles it: s2n-bignum's `base.ml` for
-`x86_64` or `aarch64` loaded, on the same load path, in the directory
+`x86_64`, `aarch64`, or `armv7` (`aarch32/proofs/base.ml`) loaded, on the
+same load path, in the directory
 holding the object code the proofs read. Given a file, such as
 `proofs/hol-light/x86_64/ct_compare_16.ml`, it loads it and exits, failing if
 any of it fails; otherwise it reads OCaml from stdin. Loading `base.ml`
@@ -351,8 +352,13 @@ those inputs, in any worktree, restores in under a second.
   `Rind/Armv7/GhashV8.lean` restate them about the Rust wrappers, and
   `AesHw.lean` proves the cipher and key schedule they state Vale's.
   `armv7/aes_hw_decrypt.ml` and `armv7/aes_hw_cbc_encrypt.ml` prove the
-  decryption key, block decryption, and CBC, which no Lean theorem restates
-  yet.
+  decryption key schedule, block decryption, and CBC against
+  `armv7/aesv8_spec.ml`'s AESD and AESIMC rounds, in the form of FIPS 197's
+  equivalent inverse cipher; no proof yet shows that inverts the cipher, and
+  no Lean theorem restates them
+  (https://github.com/kixel-ai/rind/issues/1465). No proof covers these
+  routines' constant time yet
+  ([its quest](/quest/m5/verified-armv7/aes-crypto-extension.md)).
 - `x86_64/ecp_nistz256_point_add_affine.ml` and
   `x86_64/ecp_nistz256_point_add_affinex.ml`:
   `ECP_NISTZ256_POINT_ADD_AFFINE_SUBROUTINE_CORRECT` and

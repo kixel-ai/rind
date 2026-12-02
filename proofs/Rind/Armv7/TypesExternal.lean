@@ -17,8 +17,10 @@ opaque low.entry.Entry : Type
 opaque mid.aes.Aes : Type
 
 /-! The CPU feature tokens, and the keys and GHASH tables of the assembly they
-gate: `Rind.Armv7.AesGcm`'s theorems are about a CPU with neither feature,
-and only NEON's GHASH table is proven, in `Rind.Armv7.GhashNeon`. -/
+gate: `Rind.Armv7.AesGcm`'s theorems are about a CPU with the crypto
+extension or with neither feature. `Rind.Armv7.AesHw` and `Rind.Armv7.GhashV8`
+restate the proofs of the crypto extension's key and table, and
+`Rind.Armv7.GhashNeon` those of NEON's GHASH table. -/
 
 /-- The token that the CPU has the crypto extension. -/
 opaque low.arm.cpu.HaveCryptoExt : Type
