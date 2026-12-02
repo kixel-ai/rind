@@ -266,13 +266,13 @@ let VPAES_LOADED_BYTES64 = prove
   MESON_TAC[NUM_OF_BYTELIST_OF_NUM_EQ; BYTELIST_OF_NUM_OF_BYTELIST;
             READ_BYTES_BOUND_ALT; LENGTH_BYTELIST_OF_NUM; LENGTH_CONV `LENGTH [b0;b1;b2;b3;b4;b5;b6;b7:byte]`]);;
 
-(* VPAES_READ_RULE off: the doubleword the code holds at pc + off. *)
-let VPAES_READ_RULE off =
-  let th = SPECL [`s:aarch32state`; `word pc:int32`; `vpaes_encrypt_mc`;
+(* The doubleword the given extraction holds at pc + off. *)
+let VPAES_READ_RULE code off =
+  let th = SPECL [`s:aarch32state`; `word pc:int32`; lhs (concl code);
                   mk_small_numeral off; `8`]
              aligned_bytes_loaded_sub_list in
   let th = CONV_RULE (LAND_CONV (RAND_CONV DIVIDES_CONV) THENC
-             RAND_CONV (RAND_CONV (REWRITE_CONV[vpaes_encrypt_mc] THENC SUB_LIST_CONV) THENC
+             RAND_CONV (RAND_CONV (REWRITE_CONV[code] THENC SUB_LIST_CONV) THENC
                         REWR_CONV aligned_bytes_loaded)) th in
   let th = MATCH_MP VPAES_LOADED_BYTES64 (CONJUNCT2 (UNDISCH (REWRITE_RULE[] th))) in
   let th = CONV_RULE (RAND_CONV (RAND_CONV (REWRITE_CONV[num_of_bytelist] THENC
@@ -285,7 +285,7 @@ let VPAES_READ_RULE off =
    computes, pc + n or, for a load's second doubleword, its base plus 8. *)
 let VPAES_CONSTS =
   let offs = map (fun k -> 8 * k) (0--52) in
-  let ths = map (fun off -> SPEC_ALL (VPAES_READ_RULE off)) offs in
+  let ths = map (fun off -> SPEC_ALL (VPAES_READ_RULE vpaes_encrypt_mc off)) offs in
   let concls = map (fun th -> rand(concl th)) ths in
   let alt = mapfilter (fun t ->
       let a = rand(rand(lhand(lhand t))) in

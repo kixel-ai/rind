@@ -13,6 +13,9 @@ let vpaes_transform = new_definition
  `vpaes_transform lo hi x =
     word_xor (vpaes_tbl hi (vpaes_hi x)) (vpaes_tbl lo (vpaes_lo x))`;;
 
+let VPAES_TABLE_ZX = prove
+ (`!h:int128. word_join (word 0:int128) h :256 word = word_zx h`, CONV_TAC WORD_BLAST);;
+
 (* The input tables take a key into the cipher's basis. The output tables
    invert that change, byte by byte, before the last round key is stored. *)
 let VPAES_TRANSFORM_IPT = prove
@@ -33,6 +36,35 @@ let VPAES_TRANSFORM_OPT = prove
                       (word 0xe10d5db1b05c0ce001edbd5150bcec00) (vpaes_tmap x) = x`,
   GEN_TAC THEN VPAES_SPLIT_LANES_TAC [vpaes_transform] THEN
   REWRITE_TAC[VPAES_OPT_BYTE]);;
+
+(* _vpaes_key_preheat reads Rcon past the encrypt prefix, at 0x600, and
+   the inverse tables from that prefix at 0xc0. *)
+let VPAES_RCON_LOAD = CONJ
+  (UNDISCH (SPEC_ALL (VPAES_READ_RULE vpaes_ctr32_mc 0x600)))
+  (REWRITE_RULE[WORD_RULE
+    `word (pc + 0x608):int32 = word_add (word (pc + 0x600)) (word 8)`]
+    (UNDISCH (SPEC_ALL (VPAES_READ_RULE vpaes_ctr32_mc 0x608))))
+  |> DISCH_ALL;;
+
+let VPAES_KEY_PREHEAT_CORRECT = prove
+ (`!pc ret e.
+     aarch32_nowrap (word pc) 0xbe4 /\ aarch32_bx_target ret
+     ==> ensures aarch32
+       (\s. aligned_bytes_loaded s (word pc) vpaes_ctr32_mc /\
+            read PC s = word (pc + 0x650) /\ read LR s = ret /\ read events s = e)
+       (\s. read PC s = ret /\ read R10 s = word (pc + 0xc0) /\ read R11 s = word (pc + 0x600) /\
+            read Q8 s = word 0x702a98084d7c7d811f8391b9af9deeb6 /\
+            read Q9 s = word 0x0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f /\
+            read Q10 s = word 0x040703090a0b0c020e05060f0d080180 /\
+            read Q11 s = word 0x030d0e0c0205080901040a060f0b0780 /\
+            read Q12 s = word 0x5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b /\
+            read events s = APPEND [EventJump (word (pc + 0x668),ret);
+              EventLoad (word (pc + 0x600),16); EventLoad (word (pc + 0xc0),32)] e)
+       (MAYCHANGE [PC; R10; R11] ,, MAYCHANGE [Q8; Q9; Q10; Q11; Q12] ,, MAYCHANGE [events])`,
+  REWRITE_TAC[fst VPAES_CTR32_EXEC; APPEND] THEN REPEAT STRIP_TAC THEN
+  ENSURES_INIT_TAC "s0" THEN CTR_STEPS_TAC (1--4) THEN CTR_CSTEPS_TAC [5] THEN
+  FIRST_ASSUM(STRIP_ASSUME_TAC o MATCH_MP VPAES_RCON_LOAD) THEN CTR_STEPS_TAC (6--7) THEN
+  ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[]);;
 
 let VPAES_SCHEDULE_TRANSFORM_CORRECT = prove
  (`!pc table lo hi x ret e.
@@ -60,8 +92,7 @@ let VPAES_SCHEDULE_TRANSFORM_CORRECT = prove
      `read (memory :> bytes128 (word_add table (word 16))) s0 = hi`] THEN
   CTR_STEPS_TAC (1--9) THEN ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN
   VPAES_LANES_TAC [vpaes_transform] THEN
-  REWRITE_TAC[prove(`!h:int128. word_join (word 0:int128) h :256 word = word_zx h`,
-                    CONV_TAC WORD_BLAST)]);;
+  REWRITE_TAC[VPAES_TABLE_ZX]);;
 
 (* _vpaes_schedule_192_smear finishes a six-word expansion. Q7's last
    two words are already expanded. XOR its last word into both remaining
@@ -137,3 +168,95 @@ let VPAES_SCHEDULE_LOW_ROUND_CORRECT = prove
   REWRITE_TAC[vpaes_a; vpaes_prefix_xor] THEN CONV_TAC(TOP_DEPTH_CONV let_CONV) THEN
   REPEAT CONJ_TAC THEN VPAES_LANES_TAC [] THEN
   REPEAT CONJ_TAC THEN VPAES_GEN_ATOMS_TAC ["aarch32_tbl"] THEN BITBLAST_TAC);;
+
+(* The broadcast and VEXT #1 select bytes 13,14,15,12 of Q0 four times:
+   FIPS 197's RotWord on the last little-endian word. *)
+let vpaes_rotword = new_definition
+ `vpaes_rotword x =
+    vpaes_tbl x (word 0x0c0f0e0d0c0f0e0d0c0f0e0d0c0f0e0d)`;;
+
+let VPAES_ROTWORD_TMAP = prove
+ (`!x. vpaes_rotword (vpaes_tmap x) = vpaes_tmap (vpaes_rotword x)`,
+  GEN_TAC THEN VPAES_SPLIT_LANES_TAC [vpaes_rotword] THEN REWRITE_TAC[]);;
+
+let VPAES_SCHEDULE_ROUND_CORRECT = prove
+ (`!pc k x rc ret e.
+     aarch32_nowrap (word pc) 0xbe4 /\ aarch32_bx_target ret
+     ==> ensures aarch32
+       (\s. aligned_bytes_loaded s (word pc) vpaes_ctr32_mc /\
+            read PC s = word (pc + 0x7e0) /\ read LR s = ret /\
+            read Q0 s = vpaes_tmap x /\ read Q7 s = k /\ read Q8 s = rc /\
+            read Q9 s = word 0x0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f /\
+            read Q10 s = word 0x040703090a0b0c020e05060f0d080180 /\
+            read Q11 s = word 0x030d0e0c0205080901040a060f0b0780 /\
+            read Q12 s = word 0x5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b /\ read events s = e)
+       (\s. let y = word_xor (vpaes_prefix_xor (word_xor k (word_ushr rc 120)))
+                     (vpaes_tmap (usimd16 (aes_sub_byte joined_GF2) (vpaes_rotword x))) in
+            read PC s = ret /\ read Q0 s = y /\ read Q7 s = y /\ read Q8 s = word_rol rc 8 /\
+            read events s = CONS (EventJump (word (pc + 0x874),ret))
+                                 (CONS (EventLoad (word (pc + 0x120),32)) e))
+       (MAYCHANGE [PC; R11] ,, MAYCHANGE [Q0; Q1; Q2; Q3; Q4; Q7; Q8; Q14; Q15] ,,
+        MAYCHANGE [events])`,
+  REWRITE_TAC[fst VPAES_CTR32_EXEC] THEN REPEAT STRIP_TAC THEN
+  ABBREV_TAC `z = vpaes_tmap x` THEN ENSURES_INIT_TAC "s0" THEN CTR_STEPS_TAC (1--6) THEN
+  SUBGOAL_THEN `read Q0 s6 = vpaes_tmap (vpaes_rotword x)` ASSUME_TAC THENL
+   [ASM_REWRITE_TAC[GSYM VPAES_ROTWORD_TMAP] THEN
+    VPAES_SPLIT_LANES_TAC [vpaes_rotword] THEN REPEAT CONJ_TAC THEN BITBLAST_TAC; ALL_TAC] THEN
+  SUBGOAL_THEN `read Q7 s6 = word_xor k (word_ushr rc 120) /\ read Q8 s6 = word_rol rc 8`
+    STRIP_ASSUME_TAC THENL [ASM_REWRITE_TAC[] THEN CONJ_TAC THEN BITBLAST_TAC; ALL_TAC] THEN
+  MP_TAC(SPECL [`pc:num`; `word_xor k (word_ushr rc 120):int128`; `vpaes_rotword x`;
+                `ret:int32`; `e:(aarch32_uarch_event)list`] VPAES_SCHEDULE_LOW_ROUND_CORRECT) THEN
+  ASM_REWRITE_TAC[fst VPAES_CTR32_EXEC] THEN CONV_TAC(TOP_DEPTH_CONV let_CONV) THEN
+  AARCH32_BIGSTEP_TAC VPAES_CTR32_EXEC "s7" THENL
+   [ASM_MESON_TAC[]; ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[]]);;
+
+(* The circulant in _vpaes_schedule_mangle commutes with the linear input
+   transform. Each output byte combines three copies of its affine offset. *)
+let VPAES_MANGLE_MIX = prove
+ (`!x. vpaes_mix3 (word_xor (vpaes_tmap x) (word 0x5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b)) =
+       word_xor (vpaes_tmap (vpaes_mix3 x)) (word 0x5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b)`,
+  GEN_TAC THEN VPAES_SPLIT_LANES_TAC [] THEN REWRITE_TAC[VPAES_TB_XOR] THEN
+  REPEAT CONJ_TAC THEN CONV_TAC WORD_RULE);;
+
+let VPAES_SCHEDULE_MANGLE_ENCRYPT_CORRECT = prove
+ (`!pc dst shift j x ret e.
+     aarch32_nowrap (word pc) 0xbe4 /\ aarch32_nowrap shift 16 /\
+     aarch32_nowrap (word_add dst (word 16)) 16 /\ aarch32_bx_target ret /\
+     nonoverlapping (word pc,0xbe4) (word_add dst (word 16),16)
+     ==> ensures aarch32
+       (\s. aligned_bytes_loaded s (word pc) vpaes_ctr32_mc /\
+            read PC s = word (pc + 0x8b0) /\ read LR s = ret /\
+            read R2 s = dst /\ read R3 s = word 0 /\ read R8 s = shift /\
+            read Q0 s = vpaes_tmap x /\ read Q12 s = word 0x5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b /\
+            read (memory :> bytes128 shift) s = vpaes_sr (4 - j MOD 4) /\ read events s = e)
+       (\s. read PC s = ret /\ read R2 s = word_add dst (word 16) /\
+            read R8 s = word_and (word_add shift (word 48)) (word 0xffffffbf) /\
+            read (memory :> bytes128 (word_add dst (word 16))) s = vpaes_key j x /\
+            read events s = APPEND
+              [EventJump (word (pc + 0x9ac),ret); EventStore (word_add dst (word 16),16);
+               EventJump (word (pc + 0x8f0),word (pc + 0x998)); EventLoad (shift,16);
+               EventJump (word (pc + 0x8c0),word (pc + 0x8c4)); EventLoad (word pc,16)] e)
+       (MAYCHANGE [PC; R2; R8; R11] ,, MAYCHANGE [Q1; Q2; Q3; Q4; Q5] ,,
+        MAYCHANGE SOME_FLAGS ,, MAYCHANGE [memory :> bytes128 (word_add dst (word 16))] ,,
+        MAYCHANGE [events])`,
+  REWRITE_TAC[fst VPAES_CTR32_EXEC; SOME_FLAGS; APPEND] THEN REPEAT STRIP_TAC THEN
+  ABBREV_TAC `k = vpaes_tmap x` THEN ABBREV_TAC `sr = vpaes_sr (4 - j MOD 4)` THEN
+  MAP_EVERY (fun (v,c) -> GHOST_INTRO_TAC v c)
+    [`q1:int128`,`read Q1`; `q2:int128`,`read Q2`; `q3:int128`,`read Q3`;
+     `q5:int128`,`read Q5`] THEN
+  ENSURES_INIT_TAC "s0" THEN
+  FIRST_ASSUM(STRIP_ASSUME_TAC o MATCH_MP VPAES_BYTES128_HALVES) THEN
+  CTR_CSTEPS_TAC (1--4) THEN CTR_STEPS_TAC (5--16) THEN
+  SUBGOAL_THEN `read Q3 s16 =
+    vpaes_mix3 (word_xor k (word 0x5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b))`
+    (fun th -> FIRST_X_ASSUM (K ALL_TAC o check (fun a -> is_eq (concl a) &&
+      lhs (concl a) = lhs (concl th))) THEN ASSUME_TAC th) THENL
+   [ASM_REWRITE_TAC[] THEN VPAES_LANES_TAC [vpaes_mix3] THEN
+    REPEAT CONJ_TAC THEN CONV_TAC WORD_RULE; ALL_TAC] THEN
+  CTR_STEPS_TAC (17--23) THEN ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN
+  MATCH_MP_TAC VPAES_BYTES128_JOIN THEN REWRITE_TAC[VP_ADD_ADD] THEN
+  CONV_TAC NUM_REDUCE_CONV THEN ASM_REWRITE_TAC[] THEN
+  REWRITE_TAC[vpaes_key; GSYM VPAES_MANGLE_MIX] THEN ASM_REWRITE_TAC[] THEN
+  CONV_TAC(TOP_DEPTH_CONV WORD_SIMPLE_SUBWORD_CONV) THEN
+  REWRITE_TAC[vpaes_tbl] THEN CONV_TAC AARCH32_SIMD_EXPAND_CONV THEN
+  REWRITE_TAC[VPAES_TABLE_ZX]);;
