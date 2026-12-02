@@ -21,6 +21,7 @@
    the 32-bit block counter, which wraps, and the nonce. *)
 
 needs "aarch32/proofs/base.ml";;
+needs "aarch32/proofs/consttime.ml";;
 needs "common/chacha20poly1305.ml";;
 
 (* admin/prove writes the code's bytes, from the 32 bytes of constants
@@ -857,6 +858,52 @@ let () =
 (* ------------------------------------------------------------------------- *)
 (* One double round, the integer loop's body, 0x90 to 0x244.                 *)
 (* ------------------------------------------------------------------------- *)
+
+(* Both round bodies spill the same integer registers into the same stack
+   slots. The interleaved NEON operations introduce no additional events.
+   The model prepends events, so the last load is first in this list. *)
+let chacha_round_events = new_definition
+ `chacha_round_events (stk:int32) =
+   [EventLoad (word_add stk (word 100),4); EventStore (word_add stk (word 108),4);
+    EventLoad (word_add stk (word 96),4);  EventStore (word_add stk (word 104),4);
+    EventLoad (word_add stk (word 116),4); EventStore (word_add stk (word 124),4);
+    EventLoad (word_add stk (word 108),4); EventStore (word_add stk (word 100),4);
+    EventLoad (word_add stk (word 104),4); EventStore (word_add stk (word 96),4);
+    EventLoad (word_add stk (word 124),4); EventStore (word_add stk (word 116),4)]`;;
+
+let CHACHA_ROUND_INBOUNDS = prove
+ (`!stk. memaccess_inbounds (chacha_round_events stk)
+            [word_add stk (word 96),32] [word_add stk (word 96),32]`,
+  GEN_TAC THEN REWRITE_TAC[chacha_round_events] THEN
+  DISCHARGE_MEMACCESS_INBOUNDS_TAC);;
+
+(* Stop before BNE so each iteration can select its public successor. Only
+   the loop counter, its zero flag, and SP need values at this cut point. *)
+let chacha_round_safe entry branch simd =
+  let frame = if simd then
+    "MAYCHANGE [Q0; Q1; Q2; Q3; Q4; Q5; Q6; Q7;
+                Q8; Q9; Q10; Q11; Q12; Q13; Q14; Q15] ,," else "" in
+  prove(parse_term (Printf.sprintf
+   "!e pc stk k.
+    aligned 4 (stk:int32) /\\
+    nonoverlapping (word_add stk (word 96),32) (word pc:int32,0xc9c)
+    ==> ensures aarch32
+     (\\s. aligned_bytes_loaded s (word pc) chacha_armv4_mc /\\
+          read PC s = word(pc + %d) /\\ read SP s = stk /\\
+          read R11 s = k /\\ read events s = e)
+     (\\s. read PC s = word(pc + %d) /\\ read SP s = stk /\\
+          read R11 s = word_sub k (word 1) /\\
+          (read ZF s <=> word_sub k (word 1) = word 0) /\\
+          read events s = APPEND (chacha_round_events stk) e)
+     (MAYCHANGE [PC; R0; R1; R2; R3; R4; R5; R6; R7; R8; R9; R10; R11; R12; LR] ,,
+      %s MAYCHANGE SOME_FLAGS ,, MAYCHANGE [memory :> bytes(word_add stk (word 96),32)] ,,
+      MAYCHANGE [events])" entry branch frame),
+    REWRITE_TAC[SOME_FLAGS] THEN REPEAT STRIP_TAC THEN ENSURES_INIT_TAC "s0" THEN
+    AARCH32_STEPS_TAC CHACHA_EXEC (1--((branch - entry) / 4)) THEN
+    ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[VAL_EQ_0; chacha_round_events; APPEND]);;
+
+let CHACHA_NOHW_ROUND_SAFE = chacha_round_safe 0x90 0x244 false;;
+let CHACHA_NEON_ROUND_SAFE = chacha_round_safe 0x4d0 0x834 true;;
 
 (* Where the integer loop keeps word k of the state: words 0 to 9 in R0 to
    R9, 12, 13, and 14 in R12, R10, and LR, and 10, 11, and 15 in the stack's
