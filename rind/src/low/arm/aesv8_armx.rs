@@ -7,10 +7,11 @@
 //! `aes_hw_decrypt.ml` prove, on s2n-bignum's AArch32 model, that the key
 //! schedules write FIPS 197's round keys, the decryption one in the order and
 //! form of its equivalent inverse cipher, and that the block routines run the
-//! cipher and inverse cipher on them. CTR and CBC are not yet formally
-//! verified: their correctness rests on their use and testing in OpenSSL,
-//! BoringSSL, and aws-lc, and on rind's tests of them against the portable
-//! code, Wycheproof, and aws-lc-rs.
+//! cipher and inverse cipher on them. `aes_hw_ctr32_encrypt_blocks.ml` and
+//! `aes_hw_cbc_encrypt.ml` prove CTR and CBC on the same model, in place as
+//! rind calls them: CTR XORs each block with the cipher of its counter block,
+//! and CBC encrypts or decrypts the blocks as SP 800-38A chains them, leaving
+//! the last ciphertext block as the next IV.
 
 use super::cpu::HaveCryptoExt;
 use crate::low;
