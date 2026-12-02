@@ -272,7 +272,12 @@ impl<A: Algorithm> DecapsulationKey<A> {
     /// from ML-KEM's expanded form, which has none. An X-Wing key always has
     /// one.
     pub fn to_seed(&self) -> Option<Seed<A>> {
-        (self.seed.held != 0).then(|| Seed(self.seed.bytes.clone()))
+        if self.seed.held == 0 {
+            return None;
+        }
+        let _entry = low::Entry::new_secret();
+        low::Entry::assert_secret_held();
+        Some(Seed(self.seed.bytes.clone()))
     }
 
     /// Returns the encapsulation key to send to the peer.
@@ -625,15 +630,18 @@ mod tests {
         each_set!(check);
     }
 
-    /// Under `admin/ctgrind`, memcheck fails this if loading a key from its
-    /// seed or its expanded form, both marked secret whole, branches on
-    /// their secret parts.
+    /// Under `admin/ctgrind`, memcheck checks loading a key from its seed or
+    /// its expanded form, and copying its retained seed back out.
     #[test]
     fn keys_load_in_constant_time() {
         fn check<A: Params>() {
             let seed = [0x5a; 64];
             low::ct::secret_slice(&seed);
             let key = DecapsulationKey::<A>::from_seed(&seed).unwrap();
+            assert_eq!(
+                low::ct::into_public(key.to_seed().unwrap()).as_ref(),
+                &[0x5a; 64]
+            );
             let expanded = key.to_bytes().as_ref().to_vec();
             low::ct::secret_slice(&expanded);
             let loaded = DecapsulationKey::<A>::new(&expanded).unwrap();
