@@ -1629,7 +1629,7 @@ CPU_FEATURES = {
     "x86_64": {
         "intel", "zen3", "zen4", "adx", "aes", "vaes", "pclmulqdq", "vpclmulqdq", "bmi1", "bmi2", "movbe", "popcnt", "ssse3", "sse4.1",
         "avx", "avx2", "avx512f", "avx512dq", "avx512ifma", "avxifma", "avx512bw", "avx512vl", "avx512vbmi", "avx512vbmi2",
-        "sha", "sha512",
+        "avx512fp16", "sha", "sha512",
     },
     "aarch64": {"aes", "dit", "neon", "pmull", "sha2", "sha3", "sve2"},
     # rind-cpuid reads no armv7 features, so an armv7 entry names none.
