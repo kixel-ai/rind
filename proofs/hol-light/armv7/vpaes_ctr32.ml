@@ -817,6 +817,7 @@ let VPAES_CTR32_LOADS_ENCRYPT = prove
 (* Memory.                                                                   *)
 (* ------------------------------------------------------------------------- *)
 
+(* The counter word LDR reads from the IV block's last four bytes. *)
 let VPAES_BYTES128_TOP32 = prove
  (`!(a:int32) s x. read (memory :> bytes128 a) s = x
      ==> read (memory :> bytes32 (word_add a (word 12))) s = word_subword x (96,32)`,
@@ -826,6 +827,7 @@ let VPAES_BYTES128_TOP32 = prove
   REWRITE_TAC[GSYM WORD_ADD_ASSOC] THEN CONV_TAC(ONCE_DEPTH_CONV WORD_RED_CONV) THEN
   CONV_TAC(TOP_DEPTH_CONV WORD_SIMPLE_SUBWORD_CONV) THEN REWRITE_TAC[]);;
 
+(* A buffer's blocks, as one read of its bytes, which steps keep. *)
 let VPAES_BUF_BLOCKS = prove
  (`!(a:int32) m (f:num->int128) s.
      (!i. i < m ==> read (memory :> bytes128 (word_add a (word(16 * i)))) s = f i) <=>
@@ -833,6 +835,7 @@ let VPAES_BUF_BLOCKS = prove
   REWRITE_TAC[VPAES_READ_BLOCKS; ADD_CLAUSES]);;
 
 
+(* The first block of a run of m + 1, and the rest. *)
 let VPAES_BLOCKS_SPLIT1 = prove
  (`!(a:int32) m (f:num->int128) j s.
      read (memory :> bytes(a,16 * (m + 1))) s = vpaes_blocks_num f j (m + 1) <=>
@@ -842,6 +845,7 @@ let VPAES_BLOCKS_SPLIT1 = prove
   REWRITE_TAC[MULT_CLAUSES; ADD_CLAUSES; WORD_ADD_0] THEN
   REWRITE_TAC[GSYM WORD_ADD_ASSOC; GSYM WORD_ADD; ADD_SYM]);;
 
+(* A run of i blocks and the block after it. *)
 let VPAES_BLOCKS_SNOC = prove
  (`!(a:int32) i (f:num->int128) s.
      read (memory :> bytes(a,16 * i)) s = vpaes_blocks_num f 0 i /\
@@ -855,6 +859,7 @@ let VPAES_NOWRAP_MONO = prove
  (`!(a:int32) m n. aarch32_nowrap a m /\ n <= m ==> aarch32_nowrap a n`,
   REWRITE_TAC[aarch32_nowrap] THEN ARITH_TAC);;
 
+(* VMOV's write of a counter to lane 1 of D15, the top word of Q7. *)
 let VPAES_INSERT_TOP32 = prove
  (`!(a:int32) (b:int32) (r:96 word).
      word_join (word_insert (word_subword (word_join a r:int128) (64,64):int64) (32,32) b:int64)
@@ -862,6 +867,7 @@ let VPAES_INSERT_TOP32 = prove
      word_join b r`,
   CONV_TAC WORD_BLAST);;
 
+(* So the loop's counter update steps aes_ctr32_block by one. *)
 let VPAES_CTR32_NEXT = prove
  (`!iv i. word_join
             (word_insert (word_subword (aes_ctr32_block iv i) (64,64):int64) (32,32)
@@ -874,6 +880,17 @@ let VPAES_CTR32_NEXT = prove
   REWRITE_TAC[GSYM WORD_ADD_ASSOC; GSYM WORD_ADD]);;
 
 
+(* A block from the two doublewords VST1 stores. *)
+let VPAES_BYTES128_JOIN = prove
+ (`!(a:int32) s x.
+     read (memory :> bytes64 a) s = word_subword x (0,64) /\
+     read (memory :> bytes64 (word_add a (word 8))) s = word_subword x (64,64)
+     ==> read (memory :> bytes128 a) s = x`,
+  REPEAT STRIP_TAC THEN
+  REWRITE_TAC[el 1 (CONJUNCTS READ_MEMORY_BYTESIZED_SPLIT)] THEN
+  ASM_REWRITE_TAC[] THEN REWRITE_TAC[AARCH32_JOIN_HALVES]);;
+
+(* SUBS's zero flag on the blocks left. *)
 let VPAES_CTR_ZF = prove
  (`!nb i. i < nb /\ 16 * nb < 2 EXP 32
           ==> (val (word_sub (word (nb - (i + 1) + 1)) (word 1):int32) = 0 <=> i + 1 = nb)`,
@@ -885,12 +902,14 @@ let VPAES_CTR_ZF = prove
 (* Steps.                                                                    *)
 (* ------------------------------------------------------------------------- *)
 
+(* The code's doublewords _vpaes_preheat loads, from the prefix. *)
 let CTR_CONSTS_TAC =
   FIRST_ASSUM(fun th ->
     let th' = MATCH_MP VPAES_CTR32_LOADS_ENCRYPT th in
     STRIP_ASSUME_TAC(MATCH_MP VPAES_CONSTS th') THEN
     STRIP_ASSUME_TAC(MATCH_MP VPAES_CONSTS_X th'));;
 
+(* Steps the instructions l, and with the code's doublewords at hand. *)
 let CTR_STEPS_TAC l = MAP_EVERY (fun n -> AARCH32_STEPS_TAC VPAES_CTR32_EXEC [n] THEN VP_NORM_TAC) l;;
 let CTR_CSTEPS_TAC l = MAP_EVERY (fun n -> CTR_CONSTS_TAC THEN AARCH32_STEPS_TAC VPAES_CTR32_EXEC [n] THEN VP_NORM_TAC) l;;
 
@@ -899,6 +918,9 @@ let CTR_CSTEPS_TAC l = MAP_EVERY (fun n -> CTR_CONSTS_TAC THEN AARCH32_STEPS_TAC
 (* The loop.                                                                 *)
 (* ------------------------------------------------------------------------- *)
 
+(* From after the prologue to the epilogue, in place, with the IV pointer at
+   R12, the caller's stack pointer: block i of the nb at buf becomes itself
+   xored with vpaes's cipher of counter block i. *)
 let CTR_CORE_GOAL = `!buf nb key n kv inp ivec iv pc stackpointer.
      0 < n /\ n <= 13 /\ 16 * nb < 2 EXP 32 /\ 128 divides pc /\ aligned 4 stackpointer /\
      aarch32_nowrap (word pc) 0xbe4 /\ aarch32_nowrap key 244 /\
@@ -927,6 +949,8 @@ let CTR_CORE_GOAL = `!buf nb key n kv inp ivec iv pc stackpointer.
        MAYCHANGE SOME_FLAGS ,, MAYCHANGE [memory :> bytes(buf,16 * nb)] ,,
        MAYCHANGE [events])`;;
 
+(* At the loop's head, after i blocks: those xored, the rest as they were,
+   the counter word and block at i, and the preheated tables. *)
 let CTR_INV = `\i s.
   (read R0 s = word_add buf (word (16 * i)) /\
    read R1 s = word_add buf (word (16 * i)) /\
@@ -948,6 +972,7 @@ let CTR_INV = `\i s.
    read (memory :> bytes(word_add buf (word (16 * i)),16 * (nb - i))) s =
      vpaes_blocks_num inp i (nb - i)) /\
   (read ZF s <=> i = nb)`;;
+(* The block count's test, the IV's loads, and the preheat. *)
 let CTR_IN_TAC =
   MAP_EVERY (fun (v,c) -> GHOST_INTRO_TAC v c)
    [`q7:int128`,`read Q7`; `q9:int128`,`read Q9`; `q10:int128`,`read Q10`; `q11:int128`,`read Q11`;
