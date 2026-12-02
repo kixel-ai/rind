@@ -159,9 +159,11 @@ For each way the survey found:
   Run `cargo update -p ring` or `cargo update -p aws-lc-rs` for each patch.
   This moves compatible requirements throughout the tree, including the
   project's own calls, which then need no rename. Exact or bounded version
-  requirements can leave the original crate in the graph: check Verify's
-  step 1. Where Cargo warns that the aws-lc-rs patch was not used, a feature
-  set enables aws-lc-rs's `fips`, which the patch lacks: stop and report it.
+  requirements can leave the original crate in the graph, and Cargo then
+  only warns that the patch was not used, as it does for a tree enabling
+  aws-lc-rs's `fips`, which the patch lacks. Check Verify's step 1, and
+  where the original remains, report the requirement or feature that keeps
+  it, from `cargo tree -i <crate> -f '{p} {f}'`, and stop.
   Move rustls and the crates an adapter serves as above all the same, since
   their rind routes skip the compatibility API. Their `aws_lc_rs` features
   build on the patch too, within the survey's `tls12` limit. A dependency
