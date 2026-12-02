@@ -24,6 +24,8 @@ import sys
 
 IDENT = r"(?:[A-Za-z_][\w']*|«[^»]*»)"
 NAME = re.compile(rf"{IDENT}(?:\.{IDENT})*")
+ITEM = r"/-- (?:Trait (?:declaration|implementation): )?\["
+DALEK_ITEM = re.compile(ITEM + r"curve25519_dalek::")
 DECL = re.compile(
     r"^(?:@\[[^\]]*\]\s*)*(?:noncomputable\s+|private\s+|protected\s+|partial\s+)*"
     r"(def|impl_def|abbrev|structure|inductive|instance|opaque|axiom|theorem|class)\s+(\S+)",
@@ -31,21 +33,20 @@ DECL = re.compile(
 )
 MEMBER = re.compile(rf"^(?:\| |  )({IDENT})\s*:", re.M)
 CONFIGS = ["64bit-tables", "64bit-notables", "32bit-tables", "32bit-notables"]
-EXTERNAL_NAMESPACES = {"alloc", "core", "subtle", "zeroize"}
 
 
 def definitions(directory):
-    """Each defined name's texts, from the doc comment Aeneas puts before each item.
+    """Definitions, their generated members, and dalek-owned namespaces.
 
     A trait declaration's or implementation's doc comment names its kind before
     the Rust path. Each is an item of its own, so a call through an
     implementation reaches its methods.
     """
-    out, members = {}, set()
+    out, members, namespaces = {}, set(), set()
     for module in ["Types", "Funs"]:
         with open(f"{directory}/{module}.lean", encoding="utf-8") as f:
             text = f.read()
-        preamble, *items = re.split(r"(?m)^(?=/-- (?:Trait (?:declaration|implementation): )?\[)", text)
+        preamble, *items = re.split(rf"(?m)^(?={ITEM})", text)
         # A doc comment of a form the split misses would hide the names of the
         # items it joins.
         if DECL.search(preamble):
@@ -57,13 +58,19 @@ def definitions(directory):
                 sys.exit(f"admin/dalek-closure: {directory}/{module}.lean: not one definition in: {body[:200]}")
             kind, name = decls[0]
             out.setdefault(name, []).append(body)
+            if DALEK_ITEM.match(item):
+                # Trait implementations can live under an Aeneas type
+                # alias (Shared0Scalar.Insts) or a local name (P.Insts).
+                # The Rust path distinguishes them from imported methods.
+                owner, insts, _ = name.partition(".Insts.")
+                namespaces.add(f"{owner}.Insts" if insts else name.split(".", 1)[0])
             # Aeneas writes constructors and field projections inside the
             # type's declaration. Following the type checks those members.
             if kind in {"structure", "inductive", "class"}:
                 members.update(f"{name}.{member}" for member in MEMBER.findall(body))
             if kind in {"structure", "class"}:
                 members.add(f"{name}.mk")
-    return out, members
+    return out, members, namespaces
 
 
 # Definitions whose two texts were read and found to be one function, each
@@ -84,13 +91,9 @@ def main():
     roots = sys.argv[4:]
     if config not in CONFIGS:
         sys.exit(f"admin/dalek-closure: no configuration {config}")
-    want, members = definitions(want_dir)
-    got, _ = definitions(got_dir)
-    # Aeneas keeps dalek's Rust module names at the head of relative paths.
-    # Its translations also define instances for imported Rust namespaces.
-    modules = {name.split(".", 1)[0] for name in want.keys() | got.keys() if "." in name}
-    modules = {name for name in modules if name.isidentifier() and name[0].islower()}
-    modules -= EXTERNAL_NAMESPACES
+    want, members, want_namespaces = definitions(want_dir)
+    got, _, got_namespaces = definitions(got_dir)
+    namespaces = want_namespaces | got_namespaces
     others = [c for c in CONFIGS if c != config]
     backend = ".u32." if config.startswith("64") else ".u64."
 
@@ -116,11 +119,11 @@ def main():
                     token = tail
                 elif reference != token:
                     continue
-                module, dot, _ = token.partition(".")
-                if (qualified or (dot and module in modules)) and token not in want and token not in members:
+                prefixes = [token[:match.end()] for match in re.finditer(IDENT, token)]
+                local = qualified or any(prefix in namespaces for prefix in prefixes[:-1])
+                if local and token not in want and token not in members:
                     sys.exit(f"admin/dalek-closure: {want_dir}: {name} references unresolved {reference}")
-                for match in re.finditer(IDENT, token):
-                    prefix = token[:match.end()]
+                for prefix in prefixes:
                     if prefix not in reached and follow(prefix):
                         todo.append(prefix)
 

@@ -23,7 +23,7 @@ class DalekProof(unittest.TestCase):
             directory = self.work / name
             directory.mkdir()
             (directory / "Types.lean").write_text("", encoding="utf-8")
-            root = f"/-- [scalar::root] -/\ndef scalar.root := {ref}\n"
+            root = f"/-- [curve25519_dalek::scalar::root] -/\ndef scalar.root := {ref}\n"
             (directory / "Funs.lean").write_text(root + defs, encoding="utf-8")
         return subprocess.run(
             [sys.executable, "-X", "utf8", ROOT / "admin/dalek-closure", "want", "got",
@@ -33,13 +33,13 @@ class DalekProof(unittest.TestCase):
 
     def test_definition_shared_with_the_selected_config_is_compared(self):
         ref = "scalar.shared.«64bit-tables+32bit-tables»"
-        result = self.closure(ref, f"/-- [scalar::shared] -/\ndef {ref} := 0\n")
+        result = self.closure(ref, f"/-- [curve25519_dalek::scalar::shared] -/\ndef {ref} := 0\n")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn(f"{ref} is not the definition", result.stderr)
 
     def test_selected_config_and_type_member_resolve(self):
-        types = "/-- [scalar::Mode] -/\ninductive scalar.Mode where\n| Serial : scalar.Mode\n"
-        other = "/-- [scalar::other] -/\ndef scalar.other.«64bit-tables» := 0\n"
+        types = "/-- [curve25519_dalek::scalar::Mode] -/\ninductive scalar.Mode where\n| Serial : scalar.Mode\n"
+        other = "/-- [curve25519_dalek::scalar::other] -/\ndef scalar.other.«64bit-tables» := 0\n"
         result = self.closure(
             "(_root_.Curve25519Dalek.scalar.Mode.Serial, core.marker.Copy, scalar.other.«64bit-tables»)",
             types + other, types,
@@ -55,6 +55,13 @@ class DalekProof(unittest.TestCase):
         result = self.closure("scalar.missing")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("references unresolved scalar.missing", result.stderr)
+
+    def test_unresolved_method_of_dalek_trait_implementation_fails(self):
+        instance = "Shared0Scalar.Insts.CoreOpsArithAddSharedAScalarScalar"
+        body = f"/-- Trait implementation: [curve25519_dalek::scalar::{{impl Add}}] -/\ndef {instance} := 0\n"
+        result = self.closure(f"{instance}.add", body, body)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(f"references unresolved {instance}.add", result.stderr)
 
     def test_unreviewed_patch_set_stops_prove_before_translation(self):
         admin = self.work / "admin"
