@@ -19,19 +19,18 @@ use core::fmt;
 use core::marker::PhantomData;
 use core::ptr;
 
+use hybrid_array::Array;
+use hybrid_array::sizes::{U32, U64};
 pub use hybrid_array::{self as array, ArraySize};
+use kem::common::rand_core::{CryptoRng, TryCryptoRng};
 pub use kem::{
     self, Ciphertext, Decapsulate, Encapsulate, FromSeed, Generate, InvalidKey, Kem, Key,
     KeyExport, KeyInit, KeySizeUser, TryKeyInit,
 };
+use kem::{Decapsulator, SharedKey as KemSharedKey};
 pub use ml_kem_512::MlKem512;
 pub use ml_kem_768::MlKem768;
 pub use ml_kem_1024::MlKem1024;
-
-use hybrid_array::Array;
-use hybrid_array::sizes::{U32, U64};
-use kem::common::rand_core::{CryptoRng, TryCryptoRng};
-use kem::{Decapsulator, SharedKey as KemSharedKey};
 
 /// A 32-byte array, such as an encapsulation's random message.
 pub type B32 = Array<u8, U32>;
