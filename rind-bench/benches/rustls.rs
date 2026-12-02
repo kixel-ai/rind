@@ -15,6 +15,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use common::Size;
+#[cfg(target_os = "linux")]
+use rustix::thread::{CpuSet, sched_getaffinity, sched_setaffinity};
 use rustls::client::Resumption;
 use rustls::crypto::CryptoProvider;
 use rustls::pki_types::pem::PemObject;
@@ -409,10 +411,19 @@ impl Pool {
                 "this process may use {count} of the host's {cpus} logical CPUs"
             );
         }
+        // On Linux a sample can end before the scheduler separates workers
+        // sharing a CPU. Give each its own CPU from the runner's affinity mask.
+        #[cfg(target_os = "linux")]
+        let mut cpus = {
+            let allowed = sched_getaffinity(None).expect("read the benchmark's CPU affinity");
+            (0..CpuSet::MAX_CPU).filter(move |&cpu| allowed.is_set(cpu))
+        };
         let resumption = kind == HandshakeKind::Resumed;
         let (done_tx, done) = mpsc::channel();
         let (work, threads) = (0..count)
             .map(|_| {
+                #[cfg(target_os = "linux")]
+                let cpu = cpus.next().expect("one allowed CPU per worker");
                 let (work, jobs) = mpsc::channel::<u64>();
                 let done_tx = done_tx.clone();
                 let thread = thread::spawn(move || {
@@ -427,6 +438,13 @@ impl Pool {
                     };
                     let mut pair = None;
                     report(&mut || {
+                        #[cfg(target_os = "linux")]
+                        {
+                            let mut affinity = CpuSet::new();
+                            affinity.set(cpu);
+                            sched_setaffinity(None, &affinity)
+                                .expect("pin handshake worker to its CPU");
+                        }
                         let with = provider.with_group(NamedGroup::X25519).unwrap();
                         let (client, server) = configs(with, "ecdsa-p256", resumption).unwrap();
                         handshake(&client, &server);
