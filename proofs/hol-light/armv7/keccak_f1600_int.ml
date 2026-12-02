@@ -1,6 +1,8 @@
 (* SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0 *)
 
 needs "aarch32/proofs/base.ml";;
+needs "arm/proofs/utils/keccak_spec.ml";;
+needs "armv7/keccak_literals.ml";;
 
 (* The span starts at the round constants and ends at the wrapper's
    return. Check the wrapper's symbol as well as the bytes. *)
@@ -883,3 +885,72 @@ let () =
     failwith "keccak_f1600_int: unexpected wrapper entry offset";;
 
 let KECCAK_F1600_INT_EXEC = AARCH32_MK_EXEC_RULE keccak_f1600_int_mc;;
+
+let keccak_even = define
+ `keccak_even (x:int64) : int32 = word_subdeinterleave 2 1 x 0`;;
+
+let keccak_odd = define
+ `keccak_odd (x:int64) : int32 = word_subdeinterleave 2 1 x 1`;;
+
+let KECCAK_BIT_EVEN_ODD = prove
+ (`(!i x. bit i (keccak_even x) <=> i < 32 /\ bit (2 * i) x) /\
+   (!i x. bit i (keccak_odd x) <=> i < 32 /\ bit (2 * i + 1) x)`,
+  REWRITE_TAC[keccak_even; keccak_odd; word_subdeinterleave;
+              BIT_WORD_OF_BITS; IN_ELIM_THM; DIMINDEX_32; DIV_1; MOD_1;
+              MULT_CLAUSES; ADD_CLAUSES] THEN
+  CONV_TAC(TOP_DEPTH_CONV let_CONV) THEN
+  REWRITE_TAC[DIV_1; MOD_1; MULT_CLAUSES; ADD_CLAUSES] THEN
+  ASM_ARITH_TAC);;
+
+let KECCAK_SPLIT_LOGIC = prove
+ (`(!a b. keccak_even (a ^^ b) = keccak_even a ^^ keccak_even b) /\
+   (!a b. keccak_odd (a ^^ b) = keccak_odd a ^^ keccak_odd b) /\
+   (!a b. keccak_even (a && b) = keccak_even a && keccak_even b) /\
+   (!a b. keccak_odd (a && b) = keccak_odd a && keccak_odd b) /\
+   (!x. keccak_even (~~x) = ~~(keccak_even x)) /\
+   (!x. keccak_odd (~~x) = ~~(keccak_odd x))`,
+  REWRITE_TAC[WORD_EQ_BITS_ALT; DIMINDEX_32; DIMINDEX_64; KECCAK_BIT_EVEN_ODD;
+              BIT_WORD_XOR; BIT_WORD_AND; BIT_WORD_NOT] THEN
+  REPEAT STRIP_TAC THEN ASM_REWRITE_TAC[] THEN
+  TRY (SUBGOAL_THEN `2 * i + 1 < 64` ASSUME_TAC THENL [ASM_ARITH_TAC; ASM_REWRITE_TAC[]]) THEN
+  TRY (SUBGOAL_THEN `2 * i < 64` ASSUME_TAC THENL [ASM_ARITH_TAC; ASM_REWRITE_TAC[]]));;
+
+(* Only the rotation distances that occur in FIPS 202's round are needed.
+   For an odd rotation, the destination even word gets the odd word and
+   needs one extra bit of rotation. *)
+let KECCAK_SPLIT_ROTATE =
+  let prove_at k odd =
+    let x = `x:int64`
+    and m = mk_small_numeral k
+    and r = mk_small_numeral ((k + (if odd then 0 else 1)) / 2) in
+    let select is_odd = if is_odd then `keccak_odd` else `keccak_even` in
+    let rol64 = `word_rol:int64->num->int64`
+    and rol32 = `word_rol:int32->num->int32` in
+    let lhs = mk_comb(select odd,list_mk_comb(rol64,[x;m]))
+    and rhs = list_mk_comb(rol32,[mk_comb(select (odd <> (k mod 2 = 1)),x);r]) in
+    prove(mk_forall(x,mk_eq(lhs,rhs)),
+      GEN_TAC THEN GEN_REWRITE_TAC I [WORD_EQ_BITS_ALT] THEN
+      REWRITE_TAC[DIMINDEX_32] THEN CONV_TAC EXPAND_CASES_CONV THEN
+      REWRITE_TAC[KECCAK_BIT_EVEN_ODD; BIT_WORD_ROL; DIMINDEX_32; DIMINDEX_64] THEN
+      CONV_TAC NUM_REDUCE_CONV THEN
+      REWRITE_TAC[KECCAK_BIT_EVEN_ODD] THEN CONV_TAC NUM_REDUCE_CONV) in
+  let distances = [0;1;2;3;6;8;10;14;15;18;20;21;25;27;28;36;39;41;43;44;45;55;56;61;62] in
+  map (fun k -> CONJ (prove_at k false) (prove_at k true)) distances;;
+
+(* The iota words are in the same layout as the interleaved state. *)
+let KECCAK_INT_LITERAL = prove
+ (`!i. i < 24 ==> !pc s.
+        aligned_bytes_loaded s (word pc) keccak_f1600_int_mc
+        ==> read (memory :> bytes32 (word(pc + 8 * i))) s =
+              keccak_even (EL i round_constants) /\
+            read (memory :> bytes32 (word(pc + 8 * i + 4))) s =
+              keccak_odd (EL i round_constants)`,
+  CONV_TAC EXPAND_CASES_CONV THEN
+  CONV_TAC NUM_REDUCE_CONV THEN
+  REWRITE_TAC[ADD_CLAUSES; round_constants; keccak_even; keccak_odd; GSYM ADD_ASSOC] THEN
+  CONV_TAC(DEPTH_CONV EL_CONV) THEN
+  CONV_TAC(DEPTH_CONV WORD_SUBDEINTERLEAVE_CONV) THEN
+  CONV_TAC WORD_REDUCE_CONV THEN
+  REPEAT STRIP_TAC THEN
+  ASM_SIMP_TAC(map (fun i -> KECCAK_READ_LITERAL_RULE keccak_f1600_int_mc 32 (4 * i))
+    (0--47)));;

@@ -1,6 +1,8 @@
 (* SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0 *)
 
 needs "aarch32/proofs/base.ml";;
+needs "arm/proofs/utils/keccak_spec.ml";;
+needs "armv7/keccak_literals.ml";;
 
 (* The span starts at the round constants and ends at the wrapper's
    return. Check the wrapper's symbol as well as the bytes. *)
@@ -249,3 +251,115 @@ let () =
     failwith "keccak_f1600_neon: unexpected wrapper entry offset";;
 
 let KECCAK_F1600_NEON_EXEC = AARCH32_MK_EXEC_RULE keccak_f1600_neon_mc;;
+
+(* D registers pack two adjacent rows within a column. The wrapper's
+   permutation of the register numbers recovers the usual row-major order. *)
+let keccak_neon_lanes = define
+ `keccak_neon_lanes s =
+    [read D0 s; read D2 s; read D4 s; read D6 s; read D8 s;
+     read D1 s; read D3 s; read D5 s; read D7 s; read D9 s;
+     read D10 s; read D12 s; read D14 s; read D16 s; read D18 s;
+     read D11 s; read D13 s; read D15 s; read D17 s; read D19 s;
+     read D20 s; read D21 s; read D22 s; read D23 s; read D24 s]`;;
+
+let KECCAK_NEON_DREGS = REWRITE_RULE(AARCH32_DREGS @
+                         [AARCH32_HALF_READS]) keccak_neon_lanes;;
+
+let KECCAK_NEON_GHOST_TAC =
+  MAP_EVERY (fun n ->
+    GHOST_INTRO_TAC (mk_var("q" ^ string_of_int n,`:int128`))
+      (mk_comb(`read:(aarch32state,int128)component->aarch32state->int128`,
+               parse_term ("Q" ^ string_of_int n)))) (0--12);;
+
+let KECCAK_NEON_JOIN_BITWISE = prove
+ (`(!(a:int64) (b:int64) (c:int64) (d:int64).
+      word_xor (word_join a b:int128) (word_join c d) =
+      word_join (word_xor a c) (word_xor b d)) /\
+   (!(a:int64) (b:int64) (c:int64) (d:int64).
+      word_and (word_join a b:int128) (word_join c d) =
+      word_join (word_and a c) (word_and b d)) /\
+   (!(a:int64) (b:int64) (c:int64) (d:int64).
+      word_or (word_join a b:int128) (word_join c d) =
+      word_join (word_or a c) (word_or b d)) /\
+   (!(a:int64) (b:int64). word_not (word_join a b:int128) = word_join (word_not a) (word_not b))`,
+  REPEAT CONJ_TAC THEN CONV_TAC WORD_BLAST);;
+
+(* Normalize across Q-register operations before a later D-register
+   instruction projects a lane. This keeps the joins from nesting. *)
+let KECCAK_NEON_VALUE_CONV =
+  TOP_DEPTH_CONV (WORD_SIMPLE_SUBWORD_CONV ORELSEC
+    GEN_REWRITE_CONV I (CONJUNCTS KECCAK_NEON_JOIN_BITWISE @ [WORD_OR_REFL]));;
+
+let keccak_neon_is_q_fact th =
+  try
+    match lhs(concl th) with
+    | Comb(Comb(Const("read",_),Const(name,_)),_) ->
+        String.length name >= 2 && name.[0] = 'Q'
+    | _ -> false
+  with Failure _ -> false;;
+
+let KECCAK_NEON_NORM_TAC =
+  RULE_ASSUM_TAC (fun th ->
+    if keccak_neon_is_q_fact th
+    then CONV_RULE(RAND_CONV KECCAK_NEON_VALUE_CONV) th
+    else th);;
+
+let KECCAK_NEON_STEPS_TAC execth steps =
+  MAP_EVERY (fun n ->
+    AARCH32_STEPS_TAC execth [n] THEN KECCAK_NEON_NORM_TAC) steps;;
+
+let KECCAK_NEON_SPLIT_TAC =
+  RULE_ASSUM_TAC (fun th ->
+    if keccak_neon_is_q_fact th
+    then TRANS th (SYM (INST [rhs(concl th),`x:int128`] AARCH32_JOIN_HALVES))
+    else th);;
+
+let KECCAK_NEON_ROUND_CORRECT = prove
+ (`!a c rc A pc.
+        aligned 8 a /\ aarch32_nowrap a 24 /\
+        aligned 8 c /\ aarch32_nowrap c 8 /\
+        nonoverlapping (a,24) (c,8) /\
+        nonoverlapping (word pc,0x3f0) (a,24)
+        ==> ensures aarch32
+             (\s. aligned_bytes_loaded s (word pc) keccak_f1600_neon_mc /\
+                  read PC s = word (pc + 0xd0) /\
+                  read R0 s = a /\ read R1 s = word_add a (word 16) /\
+                  read R2 s = c /\ read (memory :> bytes64 c) s = rc /\
+                  keccak_neon_lanes s = A)
+             (\s. read PC s = word (pc + 0x2f8) /\
+                  read R2 s = word_add c (word 8) /\
+                  keccak_neon_lanes s = keccak_round rc A)
+             (MAYCHANGE [PC; R2] ,,
+              MAYCHANGE [Q0; Q1; Q2; Q3; Q4; Q5; Q6; Q7;
+                         Q8; Q9; Q10; Q11; Q12; Q13; Q14; Q15] ,,
+              MAYCHANGE [memory :> bytes(a,24)] ,, MAYCHANGE [events])`,
+  REWRITE_TAC[fst KECCAK_F1600_NEON_EXEC; NONOVERLAPPING_CLAUSES;
+              KECCAK_NEON_DREGS] THEN
+  REPEAT STRIP_TAC THEN KECCAK_NEON_GHOST_TAC THEN
+  ENSURES_INIT_TAC "s0" THEN
+  W(fun (asl,_) ->
+    let ths = map snd asl in
+    let lanes = find (fun th -> is_eq(concl th) && rhs(concl th) = `A:int64 list`) ths in
+    SUBST_ALL_TAC (SYM (REWRITE_RULE (filter keccak_neon_is_q_fact ths) lanes))) THEN
+  KECCAK_NEON_SPLIT_TAC THEN
+  KECCAK_NEON_STEPS_TAC KECCAK_F1600_NEON_EXEC (1--138) THEN
+  ENSURES_FINAL_STATE_TAC THEN
+  REWRITE_TAC[keccak_round] THEN
+  CONV_TAC(ONCE_DEPTH_CONV EL_CONV) THEN
+  CONV_TAC(TOP_DEPTH_CONV let_CONV) THEN
+  ASM_REWRITE_TAC[] THEN
+  CONV_TAC KECCAK_NEON_VALUE_CONV THEN REWRITE_TAC[CONS_11] THEN
+  REPEAT CONJ_TAC THEN KECCAK_BITBLAST_TAC);;
+
+(* Read each table from the anchored code before using it in a round. *)
+let KECCAK_NEON_LITERAL = prove
+ (`!i. i < 24 ==> !pc s.
+        aligned_bytes_loaded s (word pc) keccak_f1600_neon_mc
+        ==> read (memory :> bytes64 (word(pc + 8 * i))) s = EL i round_constants`,
+  CONV_TAC EXPAND_CASES_CONV THEN
+  CONV_TAC NUM_REDUCE_CONV THEN
+  REWRITE_TAC[ADD_CLAUSES; round_constants] THEN
+  CONV_TAC(DEPTH_CONV EL_CONV) THEN
+  REPEAT STRIP_TAC THEN
+  ASM_SIMP_TAC(map (fun i -> KECCAK_READ_LITERAL_RULE keccak_f1600_neon_mc 64 (8 * i))
+    (0--23)));;
