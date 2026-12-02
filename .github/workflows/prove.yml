@@ -342,9 +342,9 @@ jobs:
 
       - name: Key
         id: key
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' || inputs.jobs == 'lean'
         run: |
-          key=$(nix develop .#prove --command admin/prove key lean)
+          key=$(python3 .github/actions/prove/measure-lean.py nix develop .#prove --command admin/prove key lean)
           echo "key=$key" >>"$GITHUB_OUTPUT"
 
       - uses: ./.github/actions/prove
