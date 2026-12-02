@@ -271,6 +271,15 @@ impl<P: ParameterSet> From<Seed> for DecapsulationKey<P> {
     }
 }
 
+impl<P: ParameterSet> Clone for DecapsulationKey<P> {
+    fn clone(&self) -> Self {
+        Self::from_seed(self.to_bytes())
+    }
+}
+
+#[cfg(feature = "zeroize")]
+impl<P: ParameterSet> zeroize::ZeroizeOnDrop for DecapsulationKey<P> {}
+
 impl<P: ParameterSet> fmt::Debug for DecapsulationKey<P> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         fmt::Debug::fmt(&self.key, f)
@@ -301,15 +310,15 @@ impl<P: ParameterSet> KeyExport for DecapsulationKey<P> {
 }
 
 impl<P: ParameterSet> Generate for DecapsulationKey<P> {
-    /// A key from a seed of 64 bytes of `rng`. The seed is a stack temporary
-    /// inside this call, which rind's policy leaves unwiped; the key rind
-    /// makes from it holds its own copy and wipes that on drop.
+    /// A key from two 32-byte draws from `rng`, as `ml-kem` draws `d` and `z`.
     fn try_generate_from_rng<R>(rng: &mut R) -> Result<Self, R::Error>
     where
         R: TryCryptoRng + ?Sized,
     {
         let mut seed = Seed::default();
-        rng.try_fill_bytes(seed.as_mut_slice())?;
+        let (d, z) = seed.as_mut_slice().split_at_mut(32);
+        rng.try_fill_bytes(d)?;
+        rng.try_fill_bytes(z)?;
         Ok(Self::expand_seed(&seed))
     }
 }

@@ -13,7 +13,7 @@ use kem::{
     SharedKey, TryKeyInit,
 };
 
-/// A deterministic random source, so both crates draw the same bytes.
+/// A deterministic random source whose output depends on each request size.
 #[derive(Clone)]
 struct Xorshift(u64);
 
@@ -32,6 +32,7 @@ impl TryRng for Xorshift {
     }
 
     fn try_fill_bytes(&mut self, dst: &mut [u8]) -> Result<(), Infallible> {
+        self.0 ^= dst.len() as u64;
         for byte in dst {
             *byte = (self.try_next_u64()? >> 24) as u8;
         }
@@ -145,24 +146,24 @@ where
     assert!(Theirs::EncapsulationKey::new_from_slice(short).is_err());
 }
 
-/// Generating takes the 64-byte seed from the random source, as `ml-kem`'s
-/// does, and gives the key that seed makes.
-fn generate_draws_the_seed<Ours: Kem>()
+/// Match `ml-kem` even when the RNG's output depends on how it is called.
+fn generate_draws_the_seed<Ours: Kem, Theirs: Kem>()
 where
     Ours::DecapsulationKey: KeyInit + KeyExport,
+    Theirs::DecapsulationKey: KeyExport,
 {
     assert!(matches!(
         Ours::DecapsulationKey::try_generate_from_rng(&mut FailingRng),
         Err(err) if err.kind() == ErrorKind::Other
     ));
     let rng = Xorshift(99);
-    let mut seed = [0u8; 64];
-    rng.clone().try_fill_bytes(&mut seed).unwrap();
     let generated = Ours::DecapsulationKey::generate_from_rng(&mut rng.clone());
-    assert_eq!(generated.to_bytes().as_slice(), seed);
+    let upstream = Theirs::DecapsulationKey::generate_from_rng(&mut rng.clone());
+    let seed = upstream.to_bytes();
+    assert_eq!(generated.to_bytes().as_slice(), seed.as_slice());
     assert_eq!(
         generated.encapsulation_key().to_bytes().as_slice(),
-        Ours::DecapsulationKey::new_from_slice(&seed)
+        Ours::DecapsulationKey::new_from_slice(seed.as_slice())
             .unwrap()
             .encapsulation_key()
             .to_bytes()
@@ -217,7 +218,7 @@ fn ml_kem_512() {
     compare::<rind_kem::MlKem512, ml_kem::MlKem512>(1);
     compare_system_random::<rind_kem::MlKem512, ml_kem::MlKem512>();
     refuse_malformed_key::<rind_kem::MlKem512, ml_kem::MlKem512>();
-    generate_draws_the_seed::<rind_kem::MlKem512>();
+    generate_draws_the_seed::<rind_kem::MlKem512, ml_kem::MlKem512>();
     generic_roundtrip::<rind_kem::MlKem512>();
 }
 
@@ -226,7 +227,7 @@ fn ml_kem_768() {
     compare::<rind_kem::MlKem768, ml_kem::MlKem768>(2);
     compare_system_random::<rind_kem::MlKem768, ml_kem::MlKem768>();
     refuse_malformed_key::<rind_kem::MlKem768, ml_kem::MlKem768>();
-    generate_draws_the_seed::<rind_kem::MlKem768>();
+    generate_draws_the_seed::<rind_kem::MlKem768, ml_kem::MlKem768>();
     generic_roundtrip::<rind_kem::MlKem768>();
 }
 
@@ -235,7 +236,7 @@ fn ml_kem_1024() {
     compare::<rind_kem::MlKem1024, ml_kem::MlKem1024>(3);
     compare_system_random::<rind_kem::MlKem1024, ml_kem::MlKem1024>();
     refuse_malformed_key::<rind_kem::MlKem1024, ml_kem::MlKem1024>();
-    generate_draws_the_seed::<rind_kem::MlKem1024>();
+    generate_draws_the_seed::<rind_kem::MlKem1024, ml_kem::MlKem1024>();
     generic_roundtrip::<rind_kem::MlKem1024>();
 }
 

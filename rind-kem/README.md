@@ -4,6 +4,8 @@
 
 The adapter's version follows the breaking part of `kem`'s version. A breaking release of `kem` bumps the corresponding version of `rind-kem` alone.
 
+The first crates.io release requires rind 0.5.
+
 ```toml
 [dependencies]
 rind-kem = { version = "0.3", features = ["getrandom"] }
@@ -18,10 +20,10 @@ let (ciphertext, secret) = dk.encapsulation_key().encapsulate();
 assert_eq!(dk.decapsulate(&ciphertext), secret);
 ```
 
-Keys wipe themselves on drop, as rind's do: a decapsulation key is only rind's, whose wipe covers its encapsulation key too. `Generate` draws the 64-byte seed into a stack buffer it leaves unwiped, as rind leaves its stack temporaries, since the key rind makes holds and wipes its own copy, and `Encapsulate` hands its 32 random bytes to rind's `kem::Message`, which zeroes them.
+Keys wipe themselves on drop, as rind's do. The `zeroize` feature adds `ZeroizeOnDrop` to decapsulation keys. `Generate` draws the seed in two 32-byte requests, matching `ml-kem`. Cloning a decapsulation key rebuilds it from its seed.
 
 ## What rind cannot back
 
 - `ParameterSet`'s `K`, `Eta1`, `Eta2`, `Du` and `Dv`: a set here names rind's algorithm and its encodings' sizes instead, so the `Kem` sizes are plain `typenum` sizes, not `ml-kem`'s arithmetic over those.
-- The adapter uses seed-based decapsulation keys. It omits the deprecated expanded-key API and `Clone` and `PartialEq` on decapsulation keys.
-- The `alloc`, `pkcs8`, `pem`, and `zeroize` features are unavailable. Both key types wipe their contents on drop.
+- The adapter uses seed-based decapsulation keys. It omits the deprecated expanded-key API and `PartialEq` on decapsulation keys.
+- The `alloc`, `pkcs8`, and `pem` features are unavailable.

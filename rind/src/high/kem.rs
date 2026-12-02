@@ -372,7 +372,7 @@ impl<A: Algorithm> fmt::Debug for DecapsulationKey<A> {
     }
 }
 
-/// An encapsulation key, which anyone may encapsulate a secret to.
+/// A public encapsulation key, wiped on drop.
 pub struct EncapsulationKey<A: Algorithm> {
     key: A::EncapKey,
 }

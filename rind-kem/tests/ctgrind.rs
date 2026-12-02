@@ -63,9 +63,13 @@ impl TryCryptoRng for SecretRng {}
 
 fn generate_and_encapsulate<K: Kem>()
 where
-    K::DecapsulationKey: KeyExport + Decapsulate,
+    K::DecapsulationKey: Clone + KeyExport + Decapsulate,
 {
     let dk = K::DecapsulationKey::generate_from_rng(&mut SecretRng(3));
+    let cloned = dk.clone();
+    let seed = cloned.to_bytes();
+    public(seed.as_slice());
+    assert_eq!(seed.as_slice().first(), Some(&98));
     // The encapsulation key is public by design.
     let ek = dk.encapsulation_key().to_bytes();
     public(ek.as_slice());
@@ -75,7 +79,7 @@ where
     // The ciphertext is public by design; the secret is declassified only to
     // compare it.
     public(c.as_slice());
-    let decapsulated = dk.decapsulate(&c);
+    let decapsulated = cloned.decapsulate(&c);
     public(decapsulated.as_slice());
     public(k.as_slice());
     assert_eq!(decapsulated.as_slice(), k.as_slice());

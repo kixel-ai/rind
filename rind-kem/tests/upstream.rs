@@ -24,6 +24,7 @@ fn inherent_api() {
     let ours = DecapsulationKey768::from_seed(seed);
     let theirs = ml_kem::DecapsulationKey768::from_seed(seed);
     assert_eq!(ours.to_seed(), theirs.to_seed());
+    assert_eq!(ours.clone().to_seed(), Some(seed));
     assert_eq!(
         ours.encapsulation_key().to_bytes(),
         theirs.encapsulation_key().to_bytes()
@@ -40,4 +41,18 @@ fn inherent_api() {
     );
     let _: rind_kem::ml_kem_512::MlKem512 = rind_kem::MlKem512;
     let _: rind_kem::ml_kem_1024::MlKem1024 = rind_kem::MlKem1024;
+}
+
+#[cfg(feature = "zeroize")]
+#[test]
+fn decapsulation_keys_implement_zeroize_on_drop() {
+    fn check<P: rind_kem::ParameterSet>()
+    where
+        rind_kem::DecapsulationKey<P>: zeroize::ZeroizeOnDrop,
+    {
+    }
+
+    check::<rind_kem::MlKem512>();
+    check::<rind_kem::MlKem768>();
+    check::<rind_kem::MlKem1024>();
 }
