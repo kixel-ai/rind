@@ -107,3 +107,44 @@ let AESV8_KEY_HALVES_TAC n =
                               (REWRITE_RULE[AESV8_ADD_ADD] halves)))
          (0--(n-1))
     else NO_TAC);;
+
+(* ------------------------------------------------------------------------- *)
+(* Simplifying a register's value as the proof steps on.                      *)
+(* ------------------------------------------------------------------------- *)
+
+(* Replaces the assumption `read c s = t` with `read c s = target`, proving
+   t = target with tac, so later steps carry target's smaller term. *)
+let AESV8_REPLACE_TAC c target (tac:tactic) =
+  FIRST_X_ASSUM(fun th ->
+    match concl th with
+      Comb(Comb(Const("=",_),Comb(Comb(Const("read",_),c'),_)),t) when c' = c ->
+        SUBGOAL_THEN (mk_eq(t,target)) (fun eq -> ASSUME_TAC(TRANS th eq))
+        THENL [tac; ALL_TAC]
+    | _ -> failwith "AESV8_REPLACE_TAC");;
+
+(* Renames the values of the components cs to fresh variables, so stepping
+   on doesn't drag along the terms a computation left in scratch registers. *)
+let AESV8_FORGET_TAC cs =
+  MAP_EVERY (fun c ->
+    FIRST_X_ASSUM(fun th ->
+      match concl th with
+        Comb(Comb(Const("=",_),Comb(Comb(Const("read",_),c'),_)),t)
+          when c' = c && not(is_var t) ->
+            MP_TAC th THEN SPEC_TAC(t,genvar(type_of t)) THEN
+            GEN_TAC THEN DISCH_TAC
+      | _ -> failwith "AESV8_FORGET_TAC")) cs;;
+
+(* Proves a linear identity among 64-bit carry-less products, as GHASH's
+   Karatsuba steps and reductions leave them: each product of two 64-bit
+   words is generalized to a variable, outermost first, and the rest is
+   bit-blasted. *)
+let AESV8_PMUL_BITBLAST_TAC : tactic = fun (asl,w as gl) ->
+  let is_atom t =
+    match t with
+      Comb(Comb(Const("word_pmul",ty),_),_) ->
+        ty = `:int64->int64->int128`
+    | _ -> false in
+  let size t = length(find_terms (fun _ -> true) t) in
+  let atoms = sort (fun a b -> size a > size b) (setify (find_terms is_atom w)) in
+  (MAP_EVERY (fun a -> SPEC_TAC(a, genvar(type_of a))) atoms THEN
+   REPEAT GEN_TAC THEN BITBLAST_TAC) gl;;
