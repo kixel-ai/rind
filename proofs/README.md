@@ -276,6 +276,14 @@ those inputs, in any worktree, restores in under a second.
   them about `NeonTable::new` and `NeonTable::ghash`, and
   `neon_new_ghashFor` proves the table `new` builds hashes as `GhashFor`
   asks, which `Parts::tagged`'s proof takes.
+- `armv7/sha1_armv4.ml` proves that `sha1_block_data_order_hw` stores the
+  FIPS 180-4 compression of one or more blocks from an arbitrary chaining
+  state. `SHA1_BLOCK_DATA_ORDER_HW_SUBROUTINE_CORRECT` covers the crypto
+  extension's routine from entry through return to an A32 or T32 caller,
+  including its 64-byte stack frame. The shared specification,
+  `sha1_spec.ml`, checks the padded `abc` block against its known digest.
+  The proof reads the four round constants from the same release object as
+  the instruction bytes.
 - `armv7/sha256_armv4.ml`: `SHA256_BLOCK_DATA_ORDER_HW_SUBROUTINE_CORRECT`,
   rind's proof that aws-lc's `sha256_block_data_order_hw` in
   `low::arm::sha_armv4`, which armv7 runs where the CPU has the crypto

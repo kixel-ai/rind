@@ -1602,3 +1602,106 @@ let SHA1_HW_LOOP = prove
     AARCH32_STEPS_TAC SHA1_ARMV4_EXEC [1] THEN ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[];
     ENSURES_INIT_TAC "s0" THEN AARCH32_STEPS_TAC SHA1_ARMV4_EXEC [1] THEN
     ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[]]);;
+
+let SHA1_READ_BYTELIST_EQ_BYTES = prove
+ (`!(x:int32) l k (s:aarch32state).
+        read (memory :> bytelist(x,k)) s = l <=>
+        LENGTH l = k /\
+        read (memory :> bytes(x,k)) s = num_of_bytelist l`,
+  REWRITE_TAC[READ_COMPONENT_COMPOSE; bytelist; through; read] THEN
+  MESON_TAC[NUM_OF_BYTELIST_OF_NUM_EQ; BYTELIST_OF_NUM_OF_BYTELIST;
+            READ_BYTES_BOUND_ALT; LENGTH_BYTELIST_OF_NUM]);;
+
+let SHA1_LOADED_BYTES32 = prove
+ (`!(s:aarch32state) (a:int32) b0 b1 b2 b3.
+     bytes_loaded s a [b0;b1;b2;b3]
+     ==> read (memory :> bytes32 a) s = word(num_of_bytelist [b0;b1;b2;b3])`,
+  REWRITE_TAC[bytes_loaded; SHA1_READ_BYTELIST_EQ_BYTES] THEN
+  REWRITE_TAC[bytes32; asword; READ_COMPONENT_COMPOSE; through; read] THEN
+  CONV_TAC(ONCE_DEPTH_CONV LENGTH_CONV) THEN SIMP_TAC[]);;
+
+(* `aligned_bytes_loaded s (word pc) sha1_armv4_mc ==>
+    read (memory :> bytes32 (word_add (word pc) (word off))) s = word v`,
+   the address of a shared round constant. *)
+let SHA1_READ_RULE off =
+  let th = SPECL [`s:aarch32state`; `word pc:int32`; `sha1_armv4_mc`;
+                  mk_small_numeral off; `4`] aligned_bytes_loaded_sub_list in
+  let th = CONV_RULE (LAND_CONV (RAND_CONV DIVIDES_CONV) THENC
+             RAND_CONV (RAND_CONV (REWRITE_CONV[sha1_armv4_mc] THENC SUB_LIST_CONV) THENC
+                        REWR_CONV aligned_bytes_loaded)) th in
+  let th = MATCH_MP SHA1_LOADED_BYTES32 (CONJUNCT2 (UNDISCH (REWRITE_RULE[] th))) in
+  let th = CONV_RULE (RAND_CONV (RAND_CONV (REWRITE_CONV[num_of_bytelist] THENC
+                                            DEPTH_CONV WORD_NUM_RED_CONV THENC
+                                            NUM_REDUCE_CONV))) th in
+  GEN_ALL (DISCH_ALL th);;
+
+let SHA1_HW_CONSTANTS = map (fun k ->
+  let th = SHA1_READ_RULE (1280+k) in
+  if k = 0 then REWRITE_RULE[GSYM WORD_ADD] th else
+  let shift = prove(parse_term(Printf.sprintf
+    "!pc. word_add (word pc) (word %d):int32 = word_add (word(pc+1280)) (word %d)"
+    (1280+k) k), REWRITE_TAC[GSYM WORD_ADD; GSYM ADD_ASSOC] THEN CONV_TAC NUM_REDUCE_CONV) in
+  REWRITE_RULE[shift] th) [0;4;8;12];;
+
+let SHA1_HW_LOAD_E = prove
+ (`!e:int32. word_join (word 0:int64) (word_insert (word 0:int64) (0,32) e:int64):int128 =
+               word_zx e`, CONV_TAC WORD_BLAST);;
+
+let sha1_hw_state = new_definition
+ `sha1_hw_state state (h:int32 list) (s:aarch32state) <=>
+    read (memory :> bytes64 state) s = word_join (EL 1 h) (EL 0 h) /\
+    read (memory :> bytes64 (word_add state (word 8))) s = word_join (EL 3 h) (EL 2 h) /\
+    read (memory :> bytes32 (word_add state (word 16))) s = EL 4 h`;;
+
+let SHA1_HW_CORE = prove
+ (`!state data n D m h pc.
+     0 < n /\ 64*n < 2 EXP 32 /\ aligned 4 (word pc:int32) /\
+     aarch32_nowrap (word pc) 0x13f4 /\ aarch32_nowrap state 20 /\
+     aarch32_nowrap data (64*n) /\ nonoverlapping (word pc,0x13f4) (state,20) /\
+     sha1_armv4_input D n m
+     ==> ensures aarch32
+     (\s. aligned_bytes_loaded s (word pc) sha1_armv4_mc /\
+          read PC s = word (pc+0x1224) /\ C_ARGUMENTS [state;data;word n] s /\
+          read (memory :> bytes(data,64*n)) s = D /\ sha1_hw_state state h s)
+     (\s. read PC s = word(pc+0x13ec) /\ sha1_hw_state state (sha1_hash_blocks m h n) s)
+     (MAYCHANGE [PC;R0;R1;R2;R3] ,,
+      MAYCHANGE [Q0;Q1;Q2;Q3;Q4;Q5;Q6;Q7;Q8;Q9;Q10;Q11;Q12;Q13;Q14] ,,
+      MAYCHANGE SOME_FLAGS ,, MAYCHANGE [events] ,, MAYCHANGE [memory :> bytes(state,20)])`,
+  REWRITE_TAC[C_ARGUMENTS; sha1_hw_state; SOME_FLAGS; fst SHA1_ARMV4_EXEC;
+              NONOVERLAPPING_CLAUSES] THEN REPEAT GEN_TAC THEN STRIP_TAC THEN
+  ENSURES_INIT_TAC "s0" THEN
+  MAP_EVERY (fun th -> MP_TAC(SPECL [`pc:num`;`s0:aarch32state`] th)) SHA1_HW_CONSTANTS THEN
+  ASM_REWRITE_TAC[] THEN REPEAT STRIP_TAC THEN
+  AARCH32_STEPS_TAC SHA1_ARMV4_EXEC (1--9) THEN
+  MP_TAC(SPECL [`pc:num`;`data:int32`;`n:num`;`D:num`;`m:num->int32 list`;`h:int32 list`]
+               SHA1_HW_LOOP) THEN
+  ASM_REWRITE_TAC[sha1_hw_kregs; SOME_FLAGS; sha1_abcd; sha1_e; sha1_quad] THEN
+  AARCH32_BIGSTEP_TAC SHA1_ARMV4_EXEC "s10" THEN
+  TRY(REWRITE_TAC[SHA1_HW_LOAD_E] THEN CONV_TAC WORD_REDUCE_CONV THEN NO_TAC) THEN
+  AARCH32_STEPS_TAC SHA1_ARMV4_EXEC [11;12] THEN ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN
+  CONV_TAC(TOP_DEPTH_CONV WORD_SIMPLE_SUBWORD_CONV) THEN REWRITE_TAC[]);;
+
+
+(* Saving D8-D15 uses the 64 bytes below SP. The two epilogue instructions
+   restore the four callee-saved Q registers and interwork with the caller. *)
+let SHA1_BLOCK_DATA_ORDER_HW_SUBROUTINE_CORRECT = prove
+ (`!state data n D m h pc stackpointer returnaddress.
+     0 < n /\ 64*n < 2 EXP 32 /\ aligned 4 (word pc:int32) /\
+     aarch32_nowrap (word pc) 0x13f4 /\ aarch32_nowrap state 20 /\
+     aarch32_nowrap data (64*n) /\ nonoverlapping (word pc,0x13f4) (state,20) /\
+     sha1_armv4_input D n m /\ aarch32_bx_target returnaddress /\
+     aligned 4 stackpointer /\ aarch32_nowrap (word_sub stackpointer (word 64)) 64 /\
+     ALL (nonoverlapping (word_sub stackpointer (word 64),64))
+         [word pc,0x13f4; state,20; data,64*n]
+     ==> ensures aarch32
+     (\s. aligned_bytes_loaded s (word pc) sha1_armv4_mc /\
+          read PC s = word(pc+0x1220) /\ read SP s = stackpointer /\
+          read LR s = returnaddress /\ C_ARGUMENTS [state;data;word n] s /\
+          read (memory :> bytes(data,64*n)) s = D /\ sha1_hw_state state h s)
+     (\s. read PC s = returnaddress /\ sha1_hw_state state (sha1_hash_blocks m h n) s)
+     (MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI ,,
+      MAYCHANGE [memory :> bytes(state,20); memory :> bytes(word_sub stackpointer (word 64),64)])`,
+  REWRITE_TAC[fst SHA1_ARMV4_EXEC; sha1_hw_state] THEN
+  AARCH32_ADD_RETURN_STACK_TAC ~pre_post_nsteps:(1,2) ~qreglist:`[Q4;Q5;Q6;Q7]`
+    SHA1_ARMV4_EXEC (REWRITE_RULE[fst SHA1_ARMV4_EXEC; sha1_hw_state] SHA1_HW_CORE)
+    `[]:((aarch32state,int32)component)list` 64);;
