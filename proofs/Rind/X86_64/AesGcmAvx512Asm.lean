@@ -13,15 +13,17 @@ bodies of rind's naked functions
 `aes_gcm_dec_update_vaes_avx512` before their `ret` (`admin/prove lean` checks
 that body then `ret` is the machine code rind's Linux release build emits,
 but the trace here ends before the return's stack read and jump), take the
-same branches and access the same addresses in any two runs that both
+same branches, access the same addresses, and mask their last partial
+vector's load and store by the same opmask in any two runs that both
 finish without a fault in rind's extension of VG's x86_64 model that agree
 on the arguments `rdi`, `rsi`, `rdx`, `rcx`, `r8`, and `r9` (the data, the
 key's length, the data's length, and the addresses of the key, the counter
 block and GHASH accumulator, and the key powers) and the stack pointer
 (`Pub`): whatever the key, counter block, accumulator, key powers, and data.
 Their statics are read by RIP-relative addressing, whose leak is the same in
-every run. `check` (`Rind/X86_64/Taint.lean`) shows it in a computation the
-kernel checks.
+every run, and the mask is the data's length's low bits (`bzhi`), which
+`check` (`Rind/X86_64/Taint.lean`) follows into `k1` and `k2` through `kmovq`; it
+shows all of it in a computation the kernel checks.
 
 That the kernels compute GCM's update is not yet proven: the quest
 `quest/m4/verified/aes-gcm-x86-vaes.md` owns that.

@@ -15,7 +15,8 @@
 //! Only the key setups, `gcm_init_vpclmulqdq_avx2` and `_avx512`, are formally
 //! verified (`proofs/Rind/X86_64/GcmInitAvx2.lean`, `GcmInitAvx512.lean`).
 //! `proofs/Rind/X86_64/AesGcmAvx2Asm.lean` and `AesGcmAvx512Asm.lean` prove
-//! that the update copies take the same branches and addresses, in fault-free
+//! that the update copies take the same branches and addresses, and the
+//! AVX-512 ones the same masks, in fault-free
 //! runs given the same key length, data length, and pointers, whatever the
 //! key's bytes, counter, accumulator, and data, but not yet that they compute
 //! GCM. The kernels' correctness rests on their use and testing in BoringSSL
