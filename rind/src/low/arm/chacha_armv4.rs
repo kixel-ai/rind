@@ -4,10 +4,13 @@
 //! 192 bytes where the CPU has it, as aws-lc chooses, and the integer
 //! routine otherwise.
 //!
-//! The assembly is aws-lc's, imported by `admin/import-aws-lc`. It is not
-//! formally verified: its correctness rests on its use and testing in OpenSSL,
-//! BoringSSL, and aws-lc, and on rind's tests of it against RFC 8439,
-//! Wycheproof, and aws-lc-rs.
+//! The assembly is aws-lc's, imported by `admin/import-aws-lc`.
+//! `proofs/hol-light/armv7/chacha_armv4.ml` proves, on s2n-bignum's AArch32
+//! model, that the integer routine, called in place on a nonempty buffer as
+//! `chacha20_ctr32` calls it, computes RFC 8439's encryption. The NEON
+//! routine is not yet formally verified: its correctness rests on its use and
+//! testing in OpenSSL, BoringSSL, and aws-lc, and on rind's tests of it
+//! against RFC 8439, Wycheproof, aws-lc-rs, and the integer routine.
 
 use super::cpu::HaveNeon;
 

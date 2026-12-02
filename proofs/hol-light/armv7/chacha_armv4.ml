@@ -1293,3 +1293,639 @@ let CHACHA20_KWORD = prove
       MATCH_MP_TAC DIV_UNIQ THEN EXISTS_TAC `j:num` THEN ASM_ARITH_TAC;
       MATCH_MP_TAC MOD_UNIQ THEN EXISTS_TAC `16 * i + k` THEN ASM_ARITH_TAC];
     ASM_REWRITE_TAC[]]);;
+
+(* ------------------------------------------------------------------------- *)
+(* A block's output, from the rounds' exit at 0x248: the keystream words,    *)
+(* the rounds' words y plus the input's t, XORed into the buffer's words m   *)
+(* at a, or onto the stack for a last partial block.                         *)
+(* ------------------------------------------------------------------------- *)
+
+(* The carry and zero flags of `cmp r, #c` on r = word m, as m compares with c. *)
+let CHACHA_CMP = prove
+ (`!m c. m < 2 EXP 32 /\ c < 2 EXP 32
+         ==> ((&(val(word m:int32)) - &c:int = &(val(word_sub (word m) (word c):int32))) <=>
+              c <= m) /\
+             (val(word_sub (word m) (word c):int32) = 0 <=> m = c)`,
+  REPEAT GEN_TAC THEN STRIP_TAC THEN ASM_SIMP_TAC[VAL_WORD; DIMINDEX_32; MOD_LT] THEN
+  REWRITE_TAC[VAL_WORD_SUB; VAL_WORD; DIMINDEX_32] THEN ASM_SIMP_TAC[MOD_LT] THEN
+  CONJ_TAC THENL
+   [ASM_CASES_TAC `c <= m` THEN ASM_REWRITE_TAC[] THENL
+     [SUBGOAL_THEN `(m + 2 EXP 32 - c) MOD 2 EXP 32 = m - c` SUBST1_TAC THENL
+       [MATCH_MP_TAC MOD_UNIQ THEN EXISTS_TAC `1` THEN ASM_ARITH_TAC;
+        ASM_SIMP_TAC[INT_OF_NUM_SUB] THEN INT_ARITH_TAC];
+      SUBGOAL_THEN `(m + 2 EXP 32 - c) MOD 2 EXP 32 = m + 2 EXP 32 - c` SUBST1_TAC THENL
+       [MATCH_MP_TAC MOD_LT THEN ASM_ARITH_TAC;
+        REWRITE_TAC[GSYM INT_OF_NUM_SUB; INT_OF_NUM_EQ] THEN
+        ASM_SIMP_TAC[GSYM INT_OF_NUM_SUB; ARITH_RULE `~(c <= m) /\ c < 2 EXP 32 ==> c <= m + 2 EXP 32`] THEN
+        REWRITE_TAC[GSYM INT_OF_NUM_ADD; INT_OF_NUM_POW] THEN
+        UNDISCH_TAC `~(c <= m)` THEN REWRITE_TAC[NOT_LE; GSYM INT_OF_NUM_LT] THEN INT_ARITH_TAC]];
+    ASM_CASES_TAC `c <= m` THENL
+     [SUBGOAL_THEN `(m + 2 EXP 32 - c) MOD 2 EXP 32 = m - c` SUBST1_TAC THENL
+       [MATCH_MP_TAC MOD_UNIQ THEN EXISTS_TAC `1` THEN ASM_ARITH_TAC; ASM_ARITH_TAC];
+      SUBGOAL_THEN `(m + 2 EXP 32 - c) MOD 2 EXP 32 = m + 2 EXP 32 - c` SUBST1_TAC THENL
+       [MATCH_MP_TAC MOD_LT THEN ASM_ARITH_TAC; ASM_ARITH_TAC]]]);;
+
+(* Decides the flags `cmp r, #c` left in the assumptions, for r = word m:
+   CHACHA_CMP, then each of `facts`, by arithmetic, so the conditional
+   instructions after it step. *)
+let CHACHA_FLAGS_TAC m c facts =
+  let is_flag a = can (term_match [] `read CF s <=> x`) (concl a) ||
+                  can (term_match [] `read ZF s <=> x`) (concl a) in
+  MP_TAC(SPECL [m; c] CHACHA_CMP) THEN
+  ANTS_TAC THENL [CONV_TAC NUM_REDUCE_CONV THEN ASM_ARITH_TAC; ALL_TAC] THEN
+  DISCH_THEN(fun th -> RULE_ASSUM_TAC(fun a -> if is_flag a then REWRITE_RULE[th] a else a)) THEN
+  MAP_EVERY (fun t -> SUBGOAL_THEN t (fun th ->
+      let th' = if is_neg t then EQF_INTRO th else EQT_INTRO th in
+      RULE_ASSUM_TAC(fun a -> if is_flag a then REWRITE_RULE[th'] a else a))
+    THENL [ASM_ARITH_TAC; ALL_TAC]) facts;;
+
+(* The input state's copy in the stack's first 16 words. *)
+let chacha_copy k = if k = 0 then "read (memory :> bytes32 stk) s"
+  else Printf.sprintf "read (memory :> bytes32 (word_add stk (word %d))) s" (4 * k);;
+let chacha_copies f = String.concat " /\\ " (map (fun k -> chacha_copy k ^ " = " ^ f k) (0--15));;
+
+let chacha_vs v k = Printf.sprintf "(%s%d:int32)" v k;;
+let chacha_mem_a k = if k = 0 then "read (memory :> bytes32 a) s"
+  else Printf.sprintf "read (memory :> bytes32 (word_add a (word %d))) s" (4 * k);;
+let chacha_mems f = String.concat " /\\ " (map (fun k -> chacha_mem_a k ^ " = " ^ f k) (0--15));;
+let chacha_next k = if k = 12 then "word_add (t12:int32) (word 1)" else chacha_vs "t" k;;
+let chacha_out k = Printf.sprintf "word_xor (word_add (y%d:int32) (t%d:int32)) (m%d:int32)" k k k;;
+let chacha_ks k = Printf.sprintf "word_add (y%d:int32) (t%d:int32)" k k;;
+let chacha_vars vs = String.concat " " (List.concat (map (fun v -> map (fun k -> v ^ string_of_int k) (0--15)) vs));;
+
+(* The stack's words 32, 33, and 34 hold the output and input pointers,
+   which rind passes equal, and the bytes left, d. *)
+let CHACHA_OUT_HYPS =
+  "aligned 4 (stk:int32) /\\ aarch32_nowrap stk 140 /\\ d < 2 EXP 32 /\\ aarch32_nowrap (a:int32) 64 /\\
+   nonoverlapping (stk,140) (word pc:int32,0xc9c) /\\
+   nonoverlapping (a,64) (stk,140) /\\ nonoverlapping (a,64) (word pc:int32,0xc9c)";;
+let CHACHA_OUT_PRE = Printf.sprintf
+  "aligned_bytes_loaded s (word pc) chacha_armv4_mc /\\ read PC s = word(pc + 0x248) /\\
+   read SP s = stk /\\ %s /\\ %s /\\
+   read (memory :> bytes32 (word_add stk (word 128))) s = a /\\
+   read (memory :> bytes32 (word_add stk (word 132))) s = a /\\
+   read (memory :> bytes32 (word_add stk (word 136))) s = word d"
+  (chacha_rows (chacha_vs "y")) (chacha_copies (chacha_vs "t"));;
+let CHACHA_OUT_FRAME =
+  "MAYCHANGE [PC; R0; R1; R2; R3; R4; R5; R6; R7; R8; R9; R10; R11; R12; LR] ,,
+   MAYCHANGE SOME_FLAGS ,, MAYCHANGE [memory :> bytes(a,64); memory :> bytes(stk,140)] ,,
+   MAYCHANGE [events]";;
+
+(* More than 64 bytes left: the block's 64, then back to the loop's head
+   with the next block's state, the counter one more. *)
+let CHACHA_OUT_HI = prove
+ (parse_term (Printf.sprintf
+  "!pc stk a d %s.
+     %s /\\ 64 < d
+     ==> ensures aarch32
+      (\\s. %s /\\ %s)
+      (\\s. read PC s = word(pc + 0x90) /\\ read SP s = stk /\\ read R11 s = word 10 /\\
+           %s /\\ %s /\\
+           read (memory :> bytes32 (word_add stk (word 128))) s = word_add a (word 64) /\\
+           read (memory :> bytes32 (word_add stk (word 132))) s = word_add a (word 64) /\\
+           read (memory :> bytes32 (word_add stk (word 136))) s = word (d - 64) /\\ %s)
+      (%s)"
+  (chacha_vars ["y"; "t"; "m"]) CHACHA_OUT_HYPS CHACHA_OUT_PRE (chacha_mems (chacha_vs "m"))
+  (chacha_rows chacha_next) (chacha_copies chacha_next) (chacha_mems chacha_out) CHACHA_OUT_FRAME),
+  REWRITE_TAC[SOME_FLAGS] THEN REPEAT GEN_TAC THEN STRIP_TAC THEN ENSURES_INIT_TAC "s0" THEN
+  AARCH32_STEPS_TAC CHACHA_EXEC (1--7) THEN
+  CHACHA_FLAGS_TAC `d:num` `64` [`64 <= d`; `~(d = 64)`] THEN
+  AARCH32_STEPS_TAC CHACHA_EXEC (8--105) THEN
+  ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN
+  ASM_SIMP_TAC[WORD_SUB; LT_IMP_LE]);;
+
+(* Exactly 64 bytes left: the block's 64, then out of the loop. *)
+let CHACHA_OUT_EQ = prove
+ (parse_term (Printf.sprintf
+  "!pc stk a d %s.
+     %s /\\ d = 64
+     ==> ensures aarch32
+      (\\s. %s /\\ %s)
+      (\\s. read PC s = word(pc + 0x3e8) /\\ read SP s = stk /\\ %s)
+      (%s)"
+  (chacha_vars ["y"; "t"; "m"]) CHACHA_OUT_HYPS CHACHA_OUT_PRE (chacha_mems (chacha_vs "m"))
+  (chacha_mems chacha_out) CHACHA_OUT_FRAME),
+  REWRITE_TAC[SOME_FLAGS] THEN REPEAT GEN_TAC THEN STRIP_TAC THEN ENSURES_INIT_TAC "s0" THEN
+  AARCH32_STEPS_TAC CHACHA_EXEC (1--7) THEN
+  CHACHA_FLAGS_TAC `d:num` `64` [`64 <= d`; `d = 64`] THEN
+  AARCH32_STEPS_TAC CHACHA_EXEC (8--95) THEN
+  ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[]);;
+
+(* Fewer than 64 bytes left: the keystream block over the input's copy on
+   the stack, the buffer untouched, to the byte loop at 0x3c4. *)
+let CHACHA_OUT_LO = prove
+ (parse_term (Printf.sprintf
+  "!pc stk a d %s.
+     aligned 4 (stk:int32) /\\ aarch32_nowrap stk 140 /\\ d < 2 EXP 32 /\\
+     nonoverlapping (stk,140) (word pc:int32,0xc9c) /\\ 0 < d /\\ d < 64
+     ==> ensures aarch32
+      (\\s. %s)
+      (\\s. read PC s = word(pc + 0x3c4) /\\ read SP s = stk /\\ read R8 s = word d /\\ %s /\\
+           read (memory :> bytes32 (word_add stk (word 128))) s = a /\\
+           read (memory :> bytes32 (word_add stk (word 132))) s = a)
+      (MAYCHANGE [PC; R0; R1; R2; R3; R4; R5; R6; R7; R8; R9; R10; R11; R12; LR] ,,
+       MAYCHANGE SOME_FLAGS ,, MAYCHANGE [memory :> bytes(stk,140)] ,, MAYCHANGE [events])"
+  (chacha_vars ["y"; "t"]) CHACHA_OUT_PRE (chacha_copies chacha_ks)),
+  REWRITE_TAC[SOME_FLAGS] THEN REPEAT GEN_TAC THEN STRIP_TAC THEN ENSURES_INIT_TAC "s0" THEN
+  AARCH32_STEPS_TAC CHACHA_EXEC (1--7) THEN
+  CHACHA_FLAGS_TAC `d:num` `64` [`~(64 <= d)`; `~(d = 64)`] THEN
+  AARCH32_STEPS_TAC CHACHA_EXEC (8--95) THEN
+  ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[]);;
+
+(* ------------------------------------------------------------------------- *)
+(* The last r bytes, 0 < r < 64, one at a time against the stack's block,     *)
+(* 0x3c4 to 0x3e8.                                                           *)
+(* ------------------------------------------------------------------------- *)
+
+let CHACHA_BYTES_GOAL = `!pc stk a r mf kf p.
+  0 < r /\ r < 64 /\ aligned 4 (stk:int32) /\ aarch32_nowrap stk 140 /\ aarch32_nowrap (a:int32) r /\
+  nonoverlapping (stk,140) (word pc:int32,0xc9c) /\
+  nonoverlapping (a,r) (stk,140) /\ nonoverlapping (a,r) (word pc:int32,0xc9c)
+  ==> ensures aarch32
+   (\s. aligned_bytes_loaded s (word pc) chacha_armv4_mc /\
+        read PC s = word(pc + 0x3c4) /\ read SP s = stk /\ read R8 s = word r /\
+        read (memory :> bytes32 (word_add stk (word 128))) s = a /\
+        read (memory :> bytes32 (word_add stk (word 132))) s = a /\
+        read (memory :> bytes(stk,64)) s = chacha_bnum kf p 64 /\
+        read (memory :> bytes(a,r)) s = chacha_bnum mf p r)
+   (\s. read PC s = word(pc + 0x3e8) /\ read SP s = stk /\
+        read (memory :> bytes(a,r)) s = chacha_bnum (\j. word_xor (mf j) (kf j)) p r)
+   (MAYCHANGE [PC; R8; R9; R10; R11; R12; LR] ,, MAYCHANGE SOME_FLAGS ,,
+    MAYCHANGE [memory :> bytes(a,r)] ,, MAYCHANGE [events])`;;
+
+let CHACHA_BYTES_INV = `\i s.
+  (read SP s = stk /\ read R12 s = word_add a (word i) /\ read LR s = word_add a (word i) /\
+   read R9 s = word_add stk (word i) /\ read R8 s = word(r - i) /\
+   read (memory :> bytes(stk,64)) s = chacha_bnum kf p 64 /\
+   read (memory :> bytes(a,i)) s = chacha_bnum (\j. word_xor (mf j) (kf j)) p i /\
+   read (memory :> bytes(word_add a (word i),r - i)) s = chacha_bnum mf (p + i) (r - i)) /\
+  (read ZF s <=> i = r)`;;
+let CHACHA_BYTES = prove
+ (CHACHA_BYTES_GOAL,
+  REWRITE_TAC[SOME_FLAGS] THEN REPEAT GEN_TAC THEN STRIP_TAC THEN
+  ENSURES_WHILE_PUP_TAC `r:num` `pc + 0x3d0` `pc + 0x3e4` CHACHA_BYTES_INV THEN
+  ASM_REWRITE_TAC[] THEN REPEAT CONJ_TAC THENL
+   [ASM_ARITH_TAC;
+    (* Into the loop. *)
+    REWRITE_TAC[SUB_0; ADD_CLAUSES; WORD_ADD_0; chacha_bnum; READ_COMPONENT_COMPOSE;
+                READ_BYTES_TRIVIAL] THEN
+    REWRITE_TAC[GSYM READ_COMPONENT_COMPOSE] THEN
+    ENSURES_INIT_TAC "s0" THEN AARCH32_STEPS_TAC CHACHA_EXEC (1--3) THEN
+    ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[];
+    (* Byte i. *)
+    X_GEN_TAC `i:num` THEN STRIP_TAC THEN
+    ASM_SIMP_TAC[ARITH_RULE `i < r ==> r - i = 1 + (r - (i + 1))`] THEN
+    REWRITE_TAC[READ_CHACHA_BNUM_SPLIT] THEN
+    ENSURES_INIT_TAC "s0" THEN
+    SUBGOAL_THEN `read (memory :> bytes8(word_add a (word i))) s0 = mf(p + i) /\
+                  read (memory :> bytes8(word_add stk (word i))) s0 = kf(p + i)`
+     STRIP_ASSUME_TAC THENL
+     [CONJ_TAC THENL
+       [FIRST_X_ASSUM(MP_TAC o check (can (term_match [] `read (memory :> bytes(x,1)) s = y`) o concl)) THEN
+        REWRITE_TAC[READ_MEMORY_BYTES_BYTES8; CHACHA_BNUM_1; VAL_EQ];
+        FIRST_ASSUM(MP_TAC o check (can (term_match [] `read (memory :> bytes(stk,64)) s = y`) o concl)) THEN
+        REWRITE_TAC[READ_CHACHA_BNUM] THEN DISCH_THEN(MP_TAC o SPEC `i:num`) THEN
+        ANTS_TAC THENL [ASM_ARITH_TAC; SIMP_TAC[]]];
+      ALL_TAC] THEN
+    MP_TAC(ASSUME `aarch32_nowrap (a:int32) r`) THEN REWRITE_TAC[aarch32_nowrap] THEN DISCH_TAC THEN
+    SUBGOAL_THEN
+     `nonoverlapping (word_add a (word i):int32,1) (word pc,0xc9c) /\
+      nonoverlapping (word_add a (word i):int32,1) (a,i) /\
+      nonoverlapping (word_add a (word i):int32,1) (stk,140) /\
+      nonoverlapping (word_add a (word i):int32,1)
+                     (word_add (word_add a (word i)) (word 1),r - (i + 1))`
+     STRIP_ASSUME_TAC THENL [REPEAT CONJ_TAC THEN NONOVERLAPPING_TAC; ALL_TAC] THEN
+    AARCH32_STEPS_TAC CHACHA_EXEC (1--5) THEN ENSURES_FINAL_STATE_TAC THEN
+    SUBGOAL_THEN `word_sub (word (1 + r - (i + 1))) (word 1):int32 = word (r - (i + 1))`
+     (fun th -> RULE_ASSUM_TAC(REWRITE_RULE[th])) THENL
+     [REWRITE_TAC[WORD_ADD] THEN CONV_TAC WORD_RULE; ALL_TAC] THEN
+    RULE_ASSUM_TAC(REWRITE_RULE[GSYM WORD_ADD_ASSOC; GSYM WORD_ADD; GSYM ADD_ASSOC]) THEN
+    REWRITE_TAC[CHACHA_BNUM_1; READ_MEMORY_BYTES_BYTES8; VAL_EQ; GSYM ADD_ASSOC] THEN
+    ASM_REWRITE_TAC[] THEN CONJ_TAC THENL
+     [CONV_TAC WORD_BLAST;
+      REWRITE_TAC[VAL_WORD; DIMINDEX_32] THEN
+      SUBGOAL_THEN `r - (i + 1) < 2 EXP 32` (fun th -> SIMP_TAC[th; MOD_LT]) THEN
+      ASM_ARITH_TAC];
+    (* Back to the top. *)
+    X_GEN_TAC `i:num` THEN STRIP_TAC THEN ENSURES_INIT_TAC "s0" THEN
+    RULE_ASSUM_TAC(REWRITE_RULE[ASSUME `~(i = r)`]) THEN
+    AARCH32_STEPS_TAC CHACHA_EXEC [1] THEN ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[];
+    (* Out of the loop. *)
+    ENSURES_INIT_TAC "s0" THEN RULE_ASSUM_TAC(REWRITE_RULE[]) THEN
+    AARCH32_STEPS_TAC CHACHA_EXEC [1] THEN
+    ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN
+    REWRITE_TAC[SUB_REFL; READ_COMPONENT_COMPOSE; READ_BYTES_TRIVIAL]]);;
+
+(* ------------------------------------------------------------------------- *)
+(* The loop over blocks, from block i's head at 0x90.                        *)
+(* ------------------------------------------------------------------------- *)
+
+let CHACHA20_STATE_EXPLICIT =
+  let th = (REWRITE_CONV[chacha20_state; chacha20_words] THENC
+            ONCE_DEPTH_CONV LIST_OF_SEQ_CONV THENC NUM_REDUCE_CONV THENC
+            REWRITE_CONV[APPEND])
+           `chacha20_state key counter nonce` in
+  GEN_ALL th;;
+
+let EL_CHACHA20_BLOCK_WORDS = prove
+ (`!key counter nonce k.
+     k < 16
+     ==> EL k (chacha20_block_words key counter nonce) =
+         word_add (EL k (chacha20_rounds 10 (chacha20_state key counter nonce)))
+                  (EL k (chacha20_state key counter nonce))`,
+  REPEAT STRIP_TAC THEN REWRITE_TAC[chacha20_block_words] THEN
+  CONV_TAC(TOP_DEPTH_CONV let_CONV) THEN MATCH_MP_TAC EL_MAP2_LE THEN
+  REWRITE_TAC[ARITH_RULE `10 = SUC 9`; chacha20_rounds; LENGTH_CHACHA20_DOUBLE_ROUND;
+              LENGTH_CHACHA20_STATE] THEN
+  ASM_ARITH_TAC);;
+
+(* Keystream word k of block i as the rounds' word plus the state's. *)
+let CHACHA20_KWORD_SUM = prove
+ (`!key counter nonce i k.
+     k < 16
+     ==> word(chacha_bnum (chacha20_kbyte key counter nonce) (64 * i + 4 * k) 4) =
+         word_add (EL k (chacha20_rounds 10 (chacha20_state key (word_add counter (word i)) nonce)))
+                  (EL k (chacha20_state key (word_add counter (word i)) nonce))`,
+  SIMP_TAC[GSYM CHACHA20_KWORD; EL_CHACHA20_BLOCK_WORDS]);;
+
+let chacha_kword_sum k =
+  let th = SPECL [`key:byte list`; `counter:int32`; `nonce:byte list`; `i:num`; mk_small_numeral k]
+                 CHACHA20_KWORD_SUM in
+  REWRITE_RULE[ADD_CLAUSES]
+    (CONV_RULE NUM_REDUCE_CONV (MP th (EQT_ELIM(NUM_REDUCE_CONV(lhand(concl th))))));;
+
+let CHACHA_KWORD_SUMS = map chacha_kword_sum (0--15);;
+
+(* The next block's state: the counter one more, the rest the same. *)
+let CHACHA20_STATE_NEXT =
+  let st c k = Printf.sprintf "EL %d (chacha20_state key %s nonce)" k c in
+  let tm = parse_term (String.concat " /\\ " (map (fun k ->
+    st "(word_add c (word 1))" k ^ " = " ^
+    (if k = 12 then "word_add (" ^ st "c" k ^ ") (word 1)" else st "c" k)) (0--15))) in
+  prove(tm, REWRITE_TAC[CHACHA20_STATE_EXPLICIT] THEN CONV_TAC(DEPTH_CONV EL_CONV) THEN
+            REWRITE_TAC[]);;
+
+(* Block i's state: its words in the integer loop's places and the stack's
+   copy, the pointers and length past the blocks before it, which are
+   encrypted, and the message after them. *)
+let chacha_sel i k = Printf.sprintf "EL %d (chacha20_state key (word_add counter (word %s)) nonce)" k i;;
+let CHACHA_BLOCK_HYPS =
+  "aligned 4 (stk:int32) /\\ aarch32_nowrap stk 140 /\\ n < 2 EXP 32 /\\ aarch32_nowrap (buf:int32) n /\\
+   nonoverlapping (stk,140) (word pc:int32,0xc9c) /\\
+   nonoverlapping (buf,n) (stk,140) /\\ nonoverlapping (buf,n) (word pc:int32,0xc9c)";;
+let chacha_block i = Printf.sprintf
+  "\\s. aligned_bytes_loaded s (word pc) chacha_armv4_mc /\\ read PC s = word(pc + 0x90) /\\
+       read SP s = stk /\\ read R11 s = word 10 /\\ %s /\\ %s /\\
+       read (memory :> bytes32 (word_add stk (word 128))) s = word_add buf (word(64 * %s)) /\\
+       read (memory :> bytes32 (word_add stk (word 132))) s = word_add buf (word(64 * %s)) /\\
+       read (memory :> bytes32 (word_add stk (word 136))) s = word(n - 64 * %s) /\\
+       read (memory :> bytes(buf,64 * %s)) s =
+         chacha_bnum (\\j. word_xor ((mf:num->byte) j) (chacha20_kbyte key counter nonce j)) 0 (64 * %s) /\\
+       read (memory :> bytes(word_add buf (word(64 * %s)),n - 64 * %s)) s =
+         chacha_bnum mf (64 * %s) (n - 64 * %s)"
+  (chacha_rows (chacha_sel i)) (chacha_copies (chacha_sel i)) i i i i i i i i i;;
+let CHACHA_BLOCK_FRAME =
+  "MAYCHANGE [PC; R0; R1; R2; R3; R4; R5; R6; R7; R8; R9; R10; R11; R12; LR] ,,
+   MAYCHANGE SOME_FLAGS ,, MAYCHANGE [memory :> bytes(buf,n); memory :> bytes(stk,140)] ,,
+   MAYCHANGE [events]";;
+let CHACHA_STEP_GOAL = parse_term (Printf.sprintf
+  "!pc stk buf n key counter nonce mf i.
+     %s /\\ 64 * i + 64 < n
+     ==> ensures aarch32 (%s) (%s) (%s)"
+  CHACHA_BLOCK_HYPS (chacha_block "i") (chacha_block "(i + 1)") CHACHA_BLOCK_FRAME);;
+
+(* Block i's state, its rounds, and its message words, as the output
+   lemmas' t, y, and m. *)
+let chacha_st = `chacha20_state key (word_add counter (word i)) nonce`;;
+let chacha_out_inst =
+  let el k t = mk_comb(mk_comb(`EL:num->int32 list->int32`, mk_small_numeral k), t) in
+  let mo k = if k = 0 then `64 * i` else mk_binop `(+):num->num->num` `64 * i` (mk_small_numeral(4*k)) in
+  [`word_add buf (word(64 * i)):int32`,`a:int32`; `n - 64 * i`,`d:num`] @
+  map (fun k -> el k (mk_comb(`chacha20_rounds 10`, chacha_st)), mk_var("y"^string_of_int k, `:int32`)) (0--15) @
+  map (fun k -> el k chacha_st, mk_var("t"^string_of_int k, `:int32`)) (0--15) @
+  map (fun k -> mk_comb(`word:num->int32`, list_mk_comb(`chacha_bnum`, [`mf:num->byte`; mo k; `4`])),
+                mk_var("m"^string_of_int k, `:int32`)) (0--15);;
+
+(* Block i's 64 bytes of message, n - 64 i > 64 or = 64, as 16 words. *)
+let CHACHA_MSG_WORDS_TAC =
+  FIRST_X_ASSUM(MP_TAC o check (can (term_match []
+    `read (memory :> bytes(word_add buf (word(64 * i)),n - 64 * i)) s = x`) o concl)) THEN
+  SUBGOAL_THEN `n - 64 * i = 4 * 16 + (n - 64 * i - 64)`
+   (fun th -> GEN_REWRITE_TAC (LAND_CONV o ONCE_DEPTH_CONV) [th]) THENL
+   [ASM_ARITH_TAC; ALL_TAC] THEN
+  REWRITE_TAC[READ_CHACHA_BNUM_SPLIT; READ_CHACHA_BNUM_WORDS] THEN
+  CONV_TAC(LAND_CONV(LAND_CONV(EXPAND_CASES_CONV THENC NUM_REDUCE_CONV))) THEN
+  REWRITE_TAC[WORD_ADD_0; ADD_CLAUSES] THEN CONV_TAC NUM_REDUCE_CONV THEN STRIP_TAC;;
+
+let CHACHA_ROUNDS_AT =
+  REWRITE_RULE[SOME_FLAGS] (SPECL [`pc:num`; `stk:int32`; chacha_st] CHACHA_ROUNDS);;
+
+let READ_CHACHA_BNUM_64 = CONV_RULE NUM_REDUCE_CONV (SPEC `16` READ_CHACHA_BNUM_WORDS);;
+
+(* The output lemmas' hypotheses for block i's 64 bytes. *)
+let CHACHA_OUT_ANTS_TAC =
+  ASM_REWRITE_TAC[] THEN REPEAT CONJ_TAC THEN TRY ASM_ARITH_TAC THENL
+   [MATCH_MP_TAC AARCH32_NOWRAP_OFFSET THEN EXISTS_TAC `n:num` THEN ASM_REWRITE_TAC[] THEN
+    ASM_ARITH_TAC;
+    NONOVERLAPPING_TAC; NONOVERLAPPING_TAC];;
+
+(* The goal's bytes(buf,64 i + 64) from those before block i and block i's
+   words, each the message word XOR the keystream word. *)
+let CHACHA_BLOCK_BYTES_TAC =
+  REWRITE_TAC[READ_CHACHA_BNUM_SPLIT; ADD_CLAUSES] THEN ASM_REWRITE_TAC[READ_CHACHA_BNUM_64] THEN
+  CONV_TAC(ONCE_DEPTH_CONV EXPAND_CASES_CONV THENC NUM_REDUCE_CONV) THEN
+  REWRITE_TAC[WORD_ADD_0; ADD_CLAUSES; GSYM CHACHA_BNUM_XOR; ETA_AX] THEN
+  REWRITE_TAC CHACHA_KWORD_SUMS THEN ASM_REWRITE_TAC[WORD_XOR_SYM];;
+
+(* The next block's pointer and counter as the output lemma leaves them. *)
+let CHACHA_NEXT_ADDRS = prove
+ (`word_add (buf:int32) (word (64 * i + 64)) = word_add (word_add buf (word (64 * i))) (word 64) /\
+   word_add (counter:int32) (word (i + 1)) = word_add (word_add counter (word i)) (word 1)`,
+  REWRITE_TAC[WORD_ADD; WORD_ADD_ASSOC]);;
+
+let CHACHA_STEP = prove
+ (CHACHA_STEP_GOAL,
+  REWRITE_TAC[SOME_FLAGS] THEN REPEAT GEN_TAC THEN STRIP_TAC THEN
+  MP_TAC(ASSUME `aarch32_nowrap (buf:int32) n`) THEN REWRITE_TAC[aarch32_nowrap] THEN DISCH_TAC THEN
+  ENSURES_INIT_TAC "s0" THEN CHACHA_MSG_WORDS_TAC THEN
+  MP_TAC CHACHA_ROUNDS_AT THEN ANTS_TAC THENL [ASM_REWRITE_TAC[] THEN NONOVERLAPPING_TAC; ALL_TAC] THEN
+  ASM_REWRITE_TAC[] THEN AARCH32_BIGSTEP_TAC CHACHA_EXEC "s1" THEN
+  MP_TAC(REWRITE_RULE[SOME_FLAGS] (INST chacha_out_inst (SPEC_ALL CHACHA_OUT_HI))) THEN
+  ANTS_TAC THENL [CHACHA_OUT_ANTS_TAC; ALL_TAC] THEN
+  ASM_REWRITE_TAC[] THEN AARCH32_BIGSTEP_TAC CHACHA_EXEC "s2" THEN
+  ENSURES_FINAL_STATE_TAC THEN
+  REWRITE_TAC[ARITH_RULE `64 * (i + 1) = 64 * i + 64`;
+              ARITH_RULE `n - (64 * i + 64) = n - 64 * i - 64`; CHACHA_NEXT_ADDRS] THEN
+  REWRITE_TAC[CHACHA20_STATE_NEXT] THEN ASM_REWRITE_TAC[] THEN CHACHA_BLOCK_BYTES_TAC);;
+
+(* Out of the loop at 0x3e8, the whole buffer encrypted. *)
+let CHACHA_DONE = "\\s. read PC s = word(pc + 0x3e8) /\\ read SP s = stk /\\
+       read (memory :> bytes(buf,n)) s =
+       chacha_bnum (\\j. word_xor ((mf:num->byte) j) (chacha20_kbyte key counter nonce j)) 0 n";;
+
+let CHACHA_LAST_GOAL = parse_term (Printf.sprintf
+  "!pc stk buf n key counter nonce mf i.
+     %s /\\ 64 * i < n /\\ n <= 64 * i + 64
+     ==> ensures aarch32 (%s) (%s) (%s)"
+  CHACHA_BLOCK_HYPS (chacha_block "i") CHACHA_DONE CHACHA_BLOCK_FRAME);;
+
+(* The last block: fewer than 64 bytes, or 64. *)
+let CHACHA_BYTES_AT =
+  INST [`word_add buf (word(64 * i)):int32`,`a:int32`; `n - 64 * i`,`r:num`; `64 * i`,`p:num`;
+        `chacha20_kbyte key counter nonce`,`kf:num->byte`] (SPEC_ALL CHACHA_BYTES);;
+
+let CHACHA_LAST = prove
+ (CHACHA_LAST_GOAL,
+  REWRITE_TAC[SOME_FLAGS] THEN REPEAT GEN_TAC THEN STRIP_TAC THEN
+  MP_TAC(ASSUME `aarch32_nowrap (buf:int32) n`) THEN REWRITE_TAC[aarch32_nowrap] THEN DISCH_TAC THEN
+  ASM_CASES_TAC `n < 64 * i + 64` THENL
+   [(* Fewer than 64 bytes: the block to the stack, then the bytes. *)
+    ENSURES_INIT_TAC "s0" THEN
+    MP_TAC CHACHA_ROUNDS_AT THEN ANTS_TAC THENL [ASM_REWRITE_TAC[] THEN NONOVERLAPPING_TAC; ALL_TAC] THEN
+    ASM_REWRITE_TAC[] THEN AARCH32_BIGSTEP_TAC CHACHA_EXEC "s1" THEN
+    MP_TAC(REWRITE_RULE[SOME_FLAGS] (INST chacha_out_inst (SPEC_ALL CHACHA_OUT_LO))) THEN
+    ANTS_TAC THENL [ASM_REWRITE_TAC[] THEN REPEAT CONJ_TAC THEN ASM_ARITH_TAC; ALL_TAC] THEN
+    ASM_REWRITE_TAC[] THEN AARCH32_BIGSTEP_TAC CHACHA_EXEC "s2" THEN
+    SUBGOAL_THEN `read (memory :> bytes(stk,64)) s2 =
+                  chacha_bnum (chacha20_kbyte key counter nonce) (64 * i) 64` ASSUME_TAC THENL
+     [REWRITE_TAC[READ_CHACHA_BNUM_64] THEN
+      CONV_TAC(EXPAND_CASES_CONV THENC NUM_REDUCE_CONV) THEN
+      REWRITE_TAC[WORD_ADD_0; ADD_CLAUSES] THEN REWRITE_TAC CHACHA_KWORD_SUMS THEN
+      ASM_REWRITE_TAC[];
+      ALL_TAC] THEN
+    MP_TAC CHACHA_BYTES_AT THEN ANTS_TAC THENL
+     [ASM_REWRITE_TAC[] THEN REPEAT CONJ_TAC THEN TRY ASM_ARITH_TAC THENL
+       [MATCH_MP_TAC AARCH32_NOWRAP_OFFSET THEN EXISTS_TAC `n:num` THEN ASM_REWRITE_TAC[] THEN
+        ASM_ARITH_TAC;
+        NONOVERLAPPING_TAC; NONOVERLAPPING_TAC];
+      ALL_TAC] THEN
+    ASM_REWRITE_TAC[SOME_FLAGS] THEN AARCH32_BIGSTEP_TAC CHACHA_EXEC "s3" THEN
+    ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN
+    SUBGOAL_THEN `n = 64 * i + (n - 64 * i)`
+     (fun th -> GEN_REWRITE_TAC (BINOP_CONV o ONCE_DEPTH_CONV) [th]) THENL
+     [ASM_ARITH_TAC; ALL_TAC] THEN
+    REWRITE_TAC[READ_CHACHA_BNUM_SPLIT; ADD_CLAUSES] THEN ASM_REWRITE_TAC[];
+    (* A whole block. *)
+    ENSURES_INIT_TAC "s0" THEN CHACHA_MSG_WORDS_TAC THEN
+    MP_TAC CHACHA_ROUNDS_AT THEN ANTS_TAC THENL [ASM_REWRITE_TAC[] THEN NONOVERLAPPING_TAC; ALL_TAC] THEN
+    ASM_REWRITE_TAC[] THEN AARCH32_BIGSTEP_TAC CHACHA_EXEC "s1" THEN
+    MP_TAC(REWRITE_RULE[SOME_FLAGS] (INST chacha_out_inst (SPEC_ALL CHACHA_OUT_EQ))) THEN
+    ANTS_TAC THENL [CHACHA_OUT_ANTS_TAC; ALL_TAC] THEN
+    ASM_REWRITE_TAC[] THEN AARCH32_BIGSTEP_TAC CHACHA_EXEC "s2" THEN
+    ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN
+    SUBGOAL_THEN `n = 64 * i + 64`
+     (fun th -> GEN_REWRITE_TAC (BINOP_CONV o ONCE_DEPTH_CONV) [th]) THENL
+     [ASM_ARITH_TAC; ALL_TAC] THEN
+    CHACHA_BLOCK_BYTES_TAC]);;
+
+(* The loop, from block i to the end, by induction on the blocks after i. *)
+let CHACHA_LOOP_GOAL = parse_term (Printf.sprintf
+  "!k pc stk buf n key counter nonce mf i.
+     %s /\\ 64 * i < n /\\ n <= 64 * (i + k + 1)
+     ==> ensures aarch32 (%s) (%s) (%s)"
+  CHACHA_BLOCK_HYPS (chacha_block "i") CHACHA_DONE CHACHA_BLOCK_FRAME);;
+
+let CHACHA_LOOP = prove
+ (CHACHA_LOOP_GOAL,
+  INDUCT_TAC THEN REPEAT GEN_TAC THEN STRIP_TAC THEN
+  ASM_CASES_TAC `n <= 64 * i + 64` THEN
+  TRY(MATCH_MP_TAC CHACHA_LAST THEN ASM_REWRITE_TAC[] THEN NO_TAC) THENL
+   [ASM_ARITH_TAC; ALL_TAC] THEN
+  MATCH_MP_TAC ENSURES_TRANS_SIMPLE THEN EXISTS_TAC (parse_term (chacha_block "(i + 1)")) THEN
+  REPEAT CONJ_TAC THENL
+   [REWRITE_TAC[SOME_FLAGS] THEN MAYCHANGE_IDEMPOT_TAC;
+    MATCH_MP_TAC CHACHA_STEP THEN ASM_REWRITE_TAC[] THEN ASM_ARITH_TAC;
+    FIRST_X_ASSUM MATCH_MP_TAC THEN ASM_REWRITE_TAC[] THEN ASM_ARITH_TAC]);;
+(* ------------------------------------------------------------------------- *)
+(* The inputs: byte lists in memory as chacha_bnum, and the constants.       *)
+(* ------------------------------------------------------------------------- *)
+
+let CHACHA_BNUM_LIST = prove
+ (`!l f p. (!i. i < LENGTH l ==> f(p + i) = EL i l)
+           ==> chacha_bnum f p (LENGTH l) = num_of_bytelist l`,
+  LIST_INDUCT_TAC THEN REWRITE_TAC[LENGTH; chacha_bnum; num_of_bytelist] THEN
+  REPEAT STRIP_TAC THEN
+  FIRST_ASSUM(MP_TAC o SPEC `0`) THEN REWRITE_TAC[LT_0; ADD_CLAUSES; EL; HD] THEN
+  DISCH_THEN SUBST1_TAC THEN AP_TERM_TAC THEN AP_TERM_TAC THEN
+  FIRST_X_ASSUM MATCH_MP_TAC THEN X_GEN_TAC `i:num` THEN DISCH_TAC THEN
+  FIRST_X_ASSUM(MP_TAC o SPEC `SUC i`) THEN
+  ASM_REWRITE_TAC[LT_SUC; EL; TL; ARITH_RULE `(p + 1) + i = p + SUC i`]);;
+
+let EL_SUB_LIST_CHACHA = prove
+ (`!(l:A list) p k i. i < k /\ p + k <= LENGTH l ==> EL i (SUB_LIST(p,k) l) = EL (p + i) l`,
+  LIST_INDUCT_TAC THEN REWRITE_TAC[LENGTH] THENL [ARITH_TAC; ALL_TAC] THEN
+  INDUCT_TAC THENL
+   [INDUCT_TAC THEN REWRITE_TAC[LT] THEN INDUCT_TAC THEN
+    REWRITE_TAC[SUB_LIST_CLAUSES; ADD_CLAUSES; EL; HD; TL] THEN STRIP_TAC THEN
+    FIRST_X_ASSUM(MP_TAC o SPECL [`0`; `k:num`; `i:num`]) THEN
+    REWRITE_TAC[ADD_CLAUSES] THEN DISCH_THEN MATCH_MP_TAC THEN ASM_ARITH_TAC;
+    REPEAT GEN_TAC THEN STRIP_TAC THEN
+    REWRITE_TAC[SUB_LIST_CLAUSES; ADD_CLAUSES; EL; TL] THEN
+    FIRST_X_ASSUM MATCH_MP_TAC THEN ASM_ARITH_TAC]);;
+
+let CHACHA_BNUM_SUB_LIST = prove
+ (`!l p k. p + k <= LENGTH l
+           ==> num_of_bytelist(SUB_LIST(p,k) l) = chacha_bnum (\i. EL i l) p k`,
+  REPEAT STRIP_TAC THEN
+  MP_TAC(ISPECL [`SUB_LIST(p,k) (l:byte list)`; `\i. EL i (l:byte list)`; `p:num`]
+         CHACHA_BNUM_LIST) THEN
+  REWRITE_TAC[LENGTH_SUB_LIST] THEN
+  SUBGOAL_THEN `MIN k (LENGTH(l:byte list) - p) = k` SUBST1_TAC THENL [ASM_ARITH_TAC; ALL_TAC] THEN
+  BETA_TAC THEN ANTS_TAC THENL
+   [REPEAT STRIP_TAC THEN CONV_TAC SYM_CONV THEN MATCH_MP_TAC EL_SUB_LIST_CHACHA THEN
+    ASM_REWRITE_TAC[];
+    DISCH_THEN(ACCEPT_TAC o SYM)]);;
+
+let CHACHA_BNUM_BYTELIST = prove
+ (`!l. num_of_bytelist l = chacha_bnum (\i. EL i l) 0 (LENGTH l)`,
+  GEN_TAC THEN CONV_TAC SYM_CONV THEN MATCH_MP_TAC CHACHA_BNUM_LIST THEN
+  REWRITE_TAC[ADD_CLAUSES]);;
+
+(* RFC 8439's initial state with the key and nonce words as chacha_bnum. *)
+let CHACHA20_STATE_BNUM =
+  let th = SPEC_ALL CHACHA20_STATE_EXPLICIT in
+  let pat = `num_of_bytelist(SUB_LIST(p,4) (l:byte list))` in
+  let subs = map (fun t -> let i = term_match [] pat t in
+                    instantiate i `chacha_bnum (\i. EL i (l:byte list)) p 4`, t)
+                 (find_terms (can (term_match [] pat)) (rand(concl th))) in
+  let tm = mk_imp(`LENGTH(key:byte list) = 32 /\ LENGTH(nonce:byte list) = 12`,
+                  mk_eq(lhs(concl th), subst subs (rand(concl th)))) in
+  prove(list_mk_forall(frees tm, tm),
+    REPEAT STRIP_TAC THEN REWRITE_TAC[CHACHA20_STATE_EXPLICIT] THEN
+    ASM_SIMP_TAC[CHACHA_BNUM_SUB_LIST; ARITH]);;
+
+(* The 4 m bytes at an address in the assumptions as m words. *)
+let CHACHA_WORDS_TAC t m =
+  FIRST_X_ASSUM(MP_TAC o check (can (term_match [] t) o concl)) THEN
+  GEN_REWRITE_TAC (LAND_CONV o ONCE_DEPTH_CONV)
+   [ARITH_RULE (mk_eq(mk_small_numeral(4*m), mk_binop `( * ):num->num->num` `4` (mk_small_numeral m)))] THEN
+  REWRITE_TAC[READ_CHACHA_BNUM_WORDS] THEN
+  CONV_TAC(LAND_CONV(EXPAND_CASES_CONV THENC NUM_REDUCE_CONV)) THEN
+  REWRITE_TAC[WORD_ADD_0; GSYM WORD_ADD_ASSOC; GSYM WORD_ADD] THEN
+  CONV_TAC(LAND_CONV NUM_REDUCE_CONV) THEN STRIP_TAC;;
+
+(* The inputs' lengths into their reads, keeping the lengths themselves. *)
+let CHACHA_LEN_TAC =
+  RULE_ASSUM_TAC(fun th ->
+    if is_eq(concl th) && can (term_match [] `LENGTH(l:A list)`) (lhs(concl th)) then th
+    else REWRITE_RULE[ASSUME `LENGTH(key:byte list) = 32`; ASSUME `LENGTH(nonce:byte list) = 12`;
+                      ASSUME `LENGTH(msg:byte list) = n`] th);;
+
+(* A conversion on an ensures theorem's precondition. *)
+let CHACHA_PRE_CONV conv = RAND_CONV(RATOR_CONV(RATOR_CONV(RAND_CONV conv)));;
+
+(* The constants' words, .Lchacha_sigma, which the code reads at pc. *)
+let CHACHA_READ_BYTELIST_EQ_BYTES = prove
+ (`!(x:int32) l k (s:aarch32state).
+        read (memory :> bytelist(x,k)) s = l <=>
+        LENGTH l = k /\
+        read (memory :> bytes(x,k)) s = num_of_bytelist l`,
+  REWRITE_TAC[READ_COMPONENT_COMPOSE; bytelist; through; read] THEN
+  MESON_TAC[NUM_OF_BYTELIST_OF_NUM_EQ; BYTELIST_OF_NUM_OF_BYTELIST;
+            READ_BYTES_BOUND_ALT; LENGTH_BYTELIST_OF_NUM]);;
+
+let CHACHA_LOADED_BYTES32 = prove
+ (`!(s:aarch32state) (a:int32) b0 b1 b2 b3.
+     bytes_loaded s a [b0;b1;b2;b3]
+     ==> read (memory :> bytes32 a) s = word(num_of_bytelist [b0;b1;b2;b3])`,
+  REWRITE_TAC[bytes_loaded; CHACHA_READ_BYTELIST_EQ_BYTES] THEN
+  REWRITE_TAC[bytes32; asword; READ_COMPONENT_COMPOSE; through; read] THEN
+  CONV_TAC(ONCE_DEPTH_CONV LENGTH_CONV) THEN SIMP_TAC[]);;
+
+(* `aligned_bytes_loaded s (word pc) chacha_armv4_mc ==>
+    read (memory :> bytes32 (word_add (word pc) (word off))) s = word v`,
+   the address as LDM forms it. *)
+let CHACHA_READ_RULE off =
+  let th = SPECL [`s:aarch32state`; `word pc:int32`; `chacha_armv4_mc`;
+                  mk_small_numeral off; `4`] aligned_bytes_loaded_sub_list in
+  let th = CONV_RULE (LAND_CONV (RAND_CONV DIVIDES_CONV) THENC
+             RAND_CONV (RAND_CONV (REWRITE_CONV[chacha_armv4_mc] THENC SUB_LIST_CONV) THENC
+                        REWR_CONV aligned_bytes_loaded)) th in
+  let th = MATCH_MP CHACHA_LOADED_BYTES32 (CONJUNCT2 (UNDISCH (REWRITE_RULE[] th))) in
+  let th = CONV_RULE (RAND_CONV (RAND_CONV (REWRITE_CONV[num_of_bytelist] THENC
+                                            DEPTH_CONV WORD_NUM_RED_CONV THENC
+                                            NUM_REDUCE_CONV))) th in
+  GEN_ALL (DISCH_ALL th);;
+
+let CHACHA_SIGMA = map (REWRITE_RULE[WORD_ADD_0] o CHACHA_READ_RULE) [0; 4; 8; 12];;
+
+(* ------------------------------------------------------------------------- *)
+(* The whole integer routine, as rind calls it: in place, on a nonempty      *)
+(* buffer.                                                                   *)
+(* ------------------------------------------------------------------------- *)
+
+let CHACHA20_CTR32_NOHW_SUBROUTINE_GOAL =
+ `!buf n keyp cnp key counter nonce msg pc stackpointer returnaddress.
+   0 < n /\ n < 2 EXP 32 /\ aarch32_nowrap buf n /\ aarch32_nowrap (word pc:int32) 0xc9c /\
+   aligned 4 keyp /\ aarch32_nowrap keyp 32 /\ aligned 4 cnp /\ aarch32_nowrap cnp 16 /\
+   aarch32_bx_target returnaddress /\ aligned 4 stackpointer /\
+   aarch32_nowrap (word_sub stackpointer (word 176)) 176 /\
+   ALL (nonoverlapping (word_sub stackpointer (word 176),176))
+       [(word pc,0xc9c); (buf,n); (keyp,32); (cnp,16)] /\
+   nonoverlapping (buf,n) (word pc,0xc9c)
+   ==> ensures aarch32
+        (\s. aligned_bytes_loaded s (word pc) chacha_armv4_mc /\
+             read PC s = word(pc + 0x20) /\ read SP s = stackpointer /\
+             read LR s = returnaddress /\
+             C_ARGUMENTS [buf; buf; word n; keyp] s /\
+             read (memory :> bytes32 stackpointer) s = cnp /\
+             read (memory :> bytelist(keyp,32)) s = key /\
+             read (memory :> bytes32 cnp) s = counter /\
+             read (memory :> bytelist(word_add cnp (word 4),12)) s = nonce /\
+             read (memory :> bytelist(buf,n)) s = msg)
+        (\s. read PC s = returnaddress /\
+             read (memory :> bytelist(buf,n)) s = chacha20_encrypt key counter nonce msg)
+        (MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI ,,
+         MAYCHANGE [memory :> bytes(buf,n);
+                    memory :> bytes(word_sub stackpointer (word 176),176)])`;;
+
+(* The loop from block 0, with the key and nonce as their words. *)
+let READ_MEMORY_BYTES_0 = prove
+ (`!(a:int32) s. read (memory :> bytes(a,0)) s = 0`,
+  REWRITE_TAC[READ_COMPONENT_COMPOSE; READ_BYTES_TRIVIAL]);;
+
+let CHACHA_LOOP_0 =
+  REWRITE_RULE[SUB_0; WORD_ADD_0; ADD_CLAUSES; MULT_CLAUSES; READ_MEMORY_BYTES_0;
+               CONJUNCT1 chacha_bnum]
+   (BETA_RULE(INST [`n:num`,`k:num`; `\i. EL i (msg:byte list)`,`mf:num->byte`; `0`,`i:num`]
+                   (SPEC_ALL CHACHA_LOOP)));;
+
+(* The prologue saves R0-R2 and R4-R11 and LR below the caller's stack
+   pointer, then builds the input state's copy and the loop's places below
+   them; the epilogue pops R4-R11 and returns through the saved LR. The
+   constants are read after the stores, whose nonoverlapping with them the
+   step cannot show for their pc-relative addresses. *)
+let CHACHA20_CTR32_NOHW_SUBROUTINE_CORRECT = prove
+ (CHACHA20_CTR32_NOHW_SUBROUTINE_GOAL,
+  REWRITE_TAC[ALL; C_ARGUMENTS; MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI; SOME_FLAGS] THEN
+  REPEAT GEN_TAC THEN SPEC_TAC(`stackpointer:int32`,`stackpointer:int32`) THEN
+  WORD_FORALL_OFFSET_TAC 176 THEN X_GEN_TAC `stk:int32` THEN STRIP_TAC THEN
+  RULE_ASSUM_TAC(CONV_RULE(ONCE_DEPTH_CONV NORMALIZE_ALIGNED_WORD_CONV)) THEN
+  ENSURES_EXISTING_PRESERVED_TAC `SP` THEN
+  MAP_EVERY (fun c -> ENSURES_PRESERVED_TAC ("init_" ^ fst(dest_const c)) c)
+    [`R4`; `R5`; `R6`; `R7`; `R8`; `R9`; `R10`; `R11`] THEN
+  REWRITE_TAC[CHACHA_READ_BYTELIST_EQ_BYTES; CHACHA_BNUM_BYTELIST] THEN
+  REWRITE_TAC(!simulation_precanon_thms) THEN
+  ENSURES_INIT_TAC "s0" THEN CHACHA_LEN_TAC THEN
+  CHACHA_WORDS_TAC `read (memory :> bytes (keyp,32)) s0 = x` 8 THEN
+  CHACHA_WORDS_TAC `read (memory :> bytes (word_add cnp (word 4),12)) s0 = x` 3 THEN
+  (* The prologue, to block 0's head. *)
+  AARCH32_STEPS_TAC CHACHA_EXEC (1--7) THEN
+  MAP_EVERY (fun th -> FIRST_ASSUM(ASSUME_TAC o MATCH_MP th)) CHACHA_SIGMA THEN
+  AARCH32_STEPS_TAC CHACHA_EXEC (8--20) THEN
+  (* The loop. *)
+  MP_TAC(CONV_RULE(CHACHA_PRE_CONV(
+    REWRITE_CONV[MP (SPEC_ALL CHACHA20_STATE_BNUM)
+                    (CONJ (ASSUME `LENGTH(key:byte list) = 32`) (ASSUME `LENGTH(nonce:byte list) = 12`))] THENC
+    DEPTH_CONV EL_CONV)) CHACHA_LOOP_0) THEN
+  ANTS_TAC THENL
+   [ASM_REWRITE_TAC[] THEN REPEAT CONJ_TAC THEN TRY ASM_ARITH_TAC THEN TRY NONOVERLAPPING_TAC THEN
+    UNDISCH_TAC `aarch32_nowrap (stk:int32) 176` THEN REWRITE_TAC[aarch32_nowrap] THEN ARITH_TAC;
+    ALL_TAC] THEN
+  ASM_REWRITE_TAC[SOME_FLAGS] THEN AARCH32_BIGSTEP_TAC CHACHA_EXEC "s21" THEN
+  (* The epilogue, and RFC 8439's encryption byte by byte. *)
+  AARCH32_STEPS_TAC CHACHA_EXEC (22--23) THEN ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN
+  SUBGOAL_THEN `LENGTH (chacha20_encrypt key counter nonce msg) = n` ASSUME_TAC THENL
+   [ASM_REWRITE_TAC[chacha20_encrypt; LENGTH_MAP2_LE]; ASM_REWRITE_TAC[]] THEN
+  MATCH_MP_TAC CHACHA_BNUM_EQ THEN REWRITE_TAC[ADD_CLAUSES] THEN REPEAT STRIP_TAC THEN
+  ASM_SIMP_TAC[CHACHA20_ENCRYPT_BYTE]);;
