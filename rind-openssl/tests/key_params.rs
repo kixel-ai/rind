@@ -195,6 +195,13 @@ fn imports_octet_pointers() {
                 return_size: group.return_size,
             });
         }
+        let mut absent_seed = null_mut();
+        if algorithm == c"ML-KEM-768" && field == c"priv" {
+            // OpenSSL treats a zero-length referenced field as omitted.
+            params.push(unsafe {
+                OSSL_PARAM_construct_octet_ptr(c"seed".as_ptr(), &mut absent_seed, 0)
+            });
+        }
         params.push(unsafe { OSSL_PARAM_construct_end() });
         let selection = if ec {
             EVP_PKEY_PUBLIC_KEY

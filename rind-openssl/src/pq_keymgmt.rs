@@ -450,9 +450,7 @@ pub(crate) unsafe extern "C" fn export<S: Scheme>(
     }
     params.push(Param::END);
     // SAFETY: the callback is OpenSSL's, and takes the terminated array.
-    let result = unsafe { callback(params.as_ptr(), arg) };
-    drop(private);
-    result
+    unsafe { callback(params.as_ptr(), arg) }
 }
 
 pub(crate) unsafe extern "C" fn get_params<S: Scheme>(

@@ -985,7 +985,7 @@ unsafe extern "C" fn export(
         ));
     }
     // A public key moves without the private half it lacks.
-    let private = if selection & SELECT_PRIVATE_KEY != 0
+    let _private = if selection & SELECT_PRIVATE_KEY != 0
         && let Some(key) = key.and_then(Key::private)
     {
         let scalar = key.scalar();
@@ -1002,9 +1002,7 @@ unsafe extern "C" fn export(
     };
     params.push(Param::END);
     // SAFETY: the callback is OpenSSL's, and takes the terminated array.
-    let result = unsafe { callback(params.as_ptr(), arg) };
-    drop(private);
-    result
+    unsafe { callback(params.as_ptr(), arg) }
 }
 
 static GETTABLE: [Param; 14] = [

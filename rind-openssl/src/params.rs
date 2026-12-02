@@ -116,7 +116,7 @@ impl Param {
         // the referenced bytes, which remain valid while the parameter lives.
         let bytes = unsafe { self.data.cast::<*const u8>().read_unaligned() };
         if bytes.is_null() {
-            return None;
+            return (self.data_size == 0).then_some(&[]);
         }
         // SAFETY: the non-null pointer is valid for data_size bytes, as above.
         Some(unsafe { slice::from_raw_parts(bytes, self.data_size) })
