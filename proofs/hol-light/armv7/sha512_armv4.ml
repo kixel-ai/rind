@@ -1603,17 +1603,14 @@ let sha512_armv4_mc = define_assert_word_list "sha512_armv4_mc"
 
 let SHA512_ARMV4_EXEC = AARCH32_MK_EXEC_RULE sha512_armv4_mc;;
 
-(* admin/prove writes sha512_block_data_order_neon's offset from K512 in
-   rind's build to armv7/sha512_armv4.offset, and this fails unless it is
-   0x740, the entry the theorems take, so the symbol rind calls is the code
-   they are about. *)
+(* Both entry points are relative to K512 in the extracted object. *)
 let () =
-  let offset =
-    int_of_string (String.trim (Bytes.to_string
-                                 (load_file "armv7/sha512_armv4.offset"))) in
-  if offset <> 0x740 then
-    failwith ("sha512_armv4: sha512_block_data_order_neon is at " ^
-              string_of_int offset ^ ", not 0x740");;
+  let symbols =
+    String.trim (Bytes.to_string (load_file "armv7/sha512_armv4.symbols")) in
+  let expected = "sha512_block_data_order_neon 1856\n\
+                  sha512_block_data_order_nohw 640" in
+  if symbols <> expected then
+    failwith ("sha512_armv4: unexpected entry points\n" ^ symbols);;
 
 (* ------------------------------------------------------------------------- *)
 (* Reading K512 from the code.                                               *)
@@ -1982,6 +1979,75 @@ let SHA512_SCALAR_MESSAGE_ROUND_CORRECT =
 
 let SHA512_SCALAR_SCHEDULE_ROUND_CORRECT =
   prove (sha512_scalar_stage_goal true, SHA512_SCALAR_STAGE_TAC 81 110 0x17);;
+
+(* Bit zero of the constant pointer carries the end marker across the
+   increment. The message loop clears it on entry to the schedule loop;
+   the schedule loop leaves it for the first feed-forward instruction. *)
+let SHA512_SCALAR_TAG =
+  let low = prove
+   (`!p:int32. word_and (word_add p (word 8)) (word 1) = word_and p (word 1)`,
+    CONV_TAC WORD_BLAST) in
+  let clear = prove
+   (`!q:int32. word_and q (word 1) = word 0
+        ==> word_and (word_or q (word 1)) (word_not (word 1)) = q`,
+    CONV_TAC WORD_BLAST) in
+  let setbit = prove
+   (`!p:int32. ~(word_and (word_or p (word 1)) (word 1) = word 0)`,
+    CONV_TAC WORD_BLAST) in
+  prove
+ (`!p:int32. word_and p (word 1) = word 0
+     ==> word_and (word_add p (word 8)) (word 1) = word 0 /\
+         ~(word_and (word_or p (word 1)) (word 1) = word 0) /\
+         ~(word_and (word_add (word_or p (word 1)) (word 8)) (word 1) = word 0) /\
+         word_and (word_add (word_or p (word 1)) (word 8)) (word_not (word 1)) =
+           word_add p (word 8)`,
+  GEN_TAC THEN DISCH_TAC THEN ASM_REWRITE_TAC[low; setbit] THEN
+  SUBGOAL_THEN
+   `word_add (word_or p (word 1)) (word 8):int32 = word_or (word_add p (word 8)) (word 1)`
+   SUBST1_TAC THENL
+   [ASM_SIMP_TAC[GSYM WORD_ADD_OR; low; WORD_ADD_AC];
+    MATCH_MP_TAC clear THEN ASM_REWRITE_TAC[low]]);;
+
+let sha512_scalar_branch scheduled last =
+  let loads = scheduled <> last in
+  (* A predicated LDR in the AArch32 model records its address even when
+     the predicate is false. Its nowrap premise also applies on that path. *)
+  let addresses_stack = scheduled || last in
+  let target = if scheduled && last then 0x628 else if loads then 0x45c else 0x300 in
+  let pointer = if last then "word_or kptr (word 1)" else "kptr" in
+  let input = if loads then " /\\ " ^ sha512_scalar_memory "sp" [184,"w"] "s" else "" in
+  let output = if loads then
+    " /\\ read R9 s = " ^ sha512_scalar_half 0 "w" ^
+    " /\\ read R10 s = " ^ sha512_scalar_half 32 "w" else "" in
+  let goal = parse_term(Printf.sprintf
+   "!pc kptr%s. word_and (kptr:int32) (word 1) = word 0%s
+    ==> ensures aarch32
+     (\\s. aligned_bytes_loaded s (word pc) sha512_armv4_mc /\\
+          read PC s = word (pc + %d) /\\ read LR s = %s%s%s)
+     (\\s. read PC s = word (pc + %d) /\\ read LR s = word_add (%s) (word 8)%s)
+     (MAYCHANGE [PC; LR%s] ,, MAYCHANGE SOME_FLAGS ,, MAYCHANGE [events])"
+    (if loads then " sp w" else if addresses_stack then " sp" else "")
+    (if addresses_stack then " /\\ aarch32_nowrap sp 192" else "")
+    (if scheduled then 0x614 else 0x440) pointer
+    (if addresses_stack then " /\\ read SP s = sp" else "") input target
+    (if scheduled && last then pointer else "kptr") output
+    (if loads then "; R9; R10" else "")) in
+  let steps = if scheduled then 5 else if last then 7 else 4 in
+  prove(goal,
+    REWRITE_TAC[SOME_FLAGS; fst SHA512_ARMV4_EXEC] THEN
+    REPEAT GEN_TAC THEN STRIP_TAC THEN
+    ENSURES_INIT_TAC "s0" THEN
+    let clear = ASSUME `word_and (kptr:int32) (word 1) = word 0` in
+    let tag = CONV_RULE WORD_REDUCE_CONV (MATCH_MP SHA512_SCALAR_TAG clear) in
+    let rules = VAL_EQ_0 :: clear :: CONJUNCTS tag in
+    MAP_EVERY (fun i -> AARCH32_STEPS_TAC SHA512_ARMV4_EXEC [i] THEN
+                        RULE_ASSUM_TAC (REWRITE_RULE rules)) (1--steps) THEN
+    ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[]);;
+
+let SHA512_SCALAR_MESSAGE_BACK = sha512_scalar_branch false false;;
+let SHA512_SCALAR_MESSAGE_TO_SCHEDULE = sha512_scalar_branch false true;;
+let SHA512_SCALAR_SCHEDULE_BACK = sha512_scalar_branch true false;;
+let SHA512_SCALAR_SCHEDULE_TO_FEED_FORWARD = sha512_scalar_branch true true;;
 
 (* The final round's eight words add to the input chaining state. The next
    block's back edge keeps words 4, 6 and 7 in registers. *)
