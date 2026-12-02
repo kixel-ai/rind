@@ -58,7 +58,8 @@ structure InPre (s : S) (k : Nat) (ap np fp : Addr) (a n : Nat → BitVec 64) (n
 
 /-- The routine's result: `t`'s upper `k` words and `rax`, a bit, times `2^(64k)` are `a² + Q·n` for some
 `Q < 2^(64k)`; `rcx` is `-8k`, `r8` the end of `t`, `rdi` the start of its upper half for `bn_powerx5`, and `rbp` `np`.
-Memory is as it was but in slots 1 to 4 and `t`; the stack pointer, the XMM registers, and the regions are as they were. -/
+The last two scratch words are zero for the next square. Memory is as it was but in slots 1 to 4 and `t`;
+the stack pointer, the XMM registers, and the regions are as they were. -/
 structure InPost (s s' : S) (k : Nat) (np fp : Addr) (a n : Nat → BitVec 64) : Prop where
   mont : ∃ Q, Q < 2 ^ (64 * k) ∧
     (val (fun i => tw s'.vg.mem fp (k + i)) k + (s'.vg.gpr .rax).toNat * 2 ^ (64 * k)) * 2 ^ (64 * k) =
@@ -68,6 +69,8 @@ structure InPost (s s' : S) (k : Nat) (np fp : Addr) (a n : Nat → BitVec 64) :
   r8 : s'.vg.gpr .r8 = wa fp (2 * k + 7)
   rdi : s'.vg.gpr .rdi = wa fp (k + 7)
   rbp : s'.vg.gpr .rbp = np
+  t2k : tw s'.vg.mem fp (2 * k) = 0
+  t2k1 : tw s'.vg.mem fp (2 * k + 1) = 0
   keeps : Keeps s.vg.mem s'.vg.mem fp k
   frame : Frame s s' [.rax, .rbx, .rcx, .rdx, .rsi, .rdi, .rbp, .r8, .r9, .r10, .r11, .r12, .r13, .r14, .r15]
 
@@ -103,6 +106,8 @@ structure RedPost (s s' : S) (k : Nat) (np fp : Addr) (n : Nat → BitVec 64) (A
   r8 : s'.vg.gpr .r8 = wa fp (2 * k + 7)
   rdi : s'.vg.gpr .rdi = wa fp (k + 7)
   rbp : s'.vg.gpr .rbp = np
+  t2k : tw s'.vg.mem fp (2 * k) = 0
+  t2k1 : tw s'.vg.mem fp (2 * k + 1) = 0
   keeps : Keeps s.vg.mem s'.vg.mem fp k
   frame : Frame s s' [.rax, .rbx, .rcx, .rdx, .rsi, .rdi, .rbp, .r8, .r9, .r10, .r11, .r12, .r13, .r14, .r15]
 
