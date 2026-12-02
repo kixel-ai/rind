@@ -29,7 +29,9 @@ are below. A change here is a change to the trust base.
 /-- info: 'rind.armv7.sha256_compress_blocks_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- sha256_block_data_order_hw_spec] -/
+ sha256_block_data_order_hw_spec,
+ sha256_block_data_order_neon_spec,
+ sha256_block_data_order_nohw_spec] -/
 #guard_msgs in
 #print axioms sha256_compress_blocks_spec
 

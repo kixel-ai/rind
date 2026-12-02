@@ -288,10 +288,17 @@ those inputs, in any worktree, restores in under a second.
   `sha256_block_data_order_nohw` and `_neon` between, and the proof reads
   K256's words and the literal from that code. The theorem covers the
   routine from entry to return for a caller in A32 or T32, so every armv7
-  target. `Rind/Armv7/Sha256Entry.lean` restates it about
-  `sha256_compress_hw` and proves that the Rust block dispatch computes the
-  FIPS 180-4 block function on a CPU with the crypto extension, including
-  its empty-input return.
+  target. `SHA256_BLOCK_DATA_ORDER_NEON_SUBROUTINE_CORRECT` and
+  `SHA256_BLOCK_DATA_ORDER_NOHW_SUBROUTINE_CORRECT` prove the same of the
+  NEON and integer routines, which armv7 runs without the crypto extension,
+  over the message as one region of memory. Stepping names each state word
+  by the spec's round that computes it, `SHA256_NOHW_ROUNDS` and
+  `SHA256_NEON_ROUNDS`, and the NEON routine's Q registers as quads of
+  schedule words; each loop runs its 48 scheduling rounds unrolled.
+  `Rind/Armv7/Sha256Entry.lean` restates the three about
+  `sha256_compress_hw`, `sha256_compress_neon`, and `sha256_compress_nohw`,
+  and proves that the Rust block dispatch computes the FIPS 180-4 block
+  function on every armv7 CPU, including its empty-input return.
 - `armv7/sha512_armv4.ml`: `SHA512_BLOCK_DATA_ORDER_NEON_SUBROUTINE_CORRECT`,
   rind's proof that aws-lc's `sha512_block_data_order_neon` in
   `low::arm::sha_armv4`, which armv7 runs where the CPU has NEON, stores to
