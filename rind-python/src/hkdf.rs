@@ -17,7 +17,7 @@ struct Salt(Box<hkdf::Salt>);
 #[pymethods]
 impl Salt {
     fn __reduce__(&self) -> PyResult<()> {
-        Err(crate::pickle_key_error())
+        Err(crate::pickle_error())
     }
 
     /// Makes a salt for `algorithm` from `value`, of any length.
@@ -48,7 +48,7 @@ struct Prk(Box<hkdf::Prk>);
 #[pymethods]
 impl Prk {
     fn __reduce__(&self) -> PyResult<()> {
-        Err(crate::pickle_key_error())
+        Err(crate::pickle_error())
     }
 
     /// Expands the key with `info` into `key_type`: that many bytes for an

@@ -46,7 +46,7 @@ fn hash_len(algorithm: &'static pbkdf2::Algorithm) -> usize {
 #[pymethods]
 impl Secret {
     fn __reduce__(&self) -> PyResult<()> {
-        Err(crate::pickle_key_error())
+        Err(crate::pickle_error())
     }
 
     /// Keys `algorithm` with `secret`, a password of any length.

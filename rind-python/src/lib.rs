@@ -259,10 +259,10 @@ pub(crate) fn bytes_with<'py>(
     }
 }
 
-/// Refuses the default pickle reducer, which can omit a key's native state.
+/// Refuses the default pickle reducer, which can omit native state.
 /// Both CPython and PyPy delegate `__reduce_ex__` to an overriding `__reduce__`.
-fn pickle_key_error() -> PyErr {
-    PyTypeError::new_err("pyrind keys cannot be pickled")
+fn pickle_error() -> PyErr {
+    PyTypeError::new_err("pyrind keys and HMAC contexts cannot be pickled")
 }
 
 /// A key's public key as a Python object, made on the first `get` and the

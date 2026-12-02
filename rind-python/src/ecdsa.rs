@@ -25,7 +25,7 @@ pub(crate) struct PublicKey(Box<ecdsa::PublicKey>);
 #[pymethods]
 impl PublicKey {
     fn __reduce__(&self) -> PyResult<()> {
-        Err(crate::pickle_key_error())
+        Err(crate::pickle_error())
     }
 
     /// Parses an uncompressed SEC1 point for `algorithm`.
@@ -83,7 +83,7 @@ impl KeyPair {
 #[pymethods]
 impl KeyPair {
     fn __reduce__(&self) -> PyResult<()> {
-        Err(crate::pickle_key_error())
+        Err(crate::pickle_error())
     }
 
     /// Generates a key pair for `algorithm`.

@@ -55,7 +55,7 @@ pub(crate) struct PublicKey(Box<rsa::PublicKey>);
 #[pymethods]
 impl PublicKey {
     fn __reduce__(&self) -> PyResult<()> {
-        Err(crate::pickle_key_error())
+        Err(crate::pickle_error())
     }
 
     /// Parses a PKCS#1 `RSAPublicKey`.
@@ -136,7 +136,7 @@ impl KeyPair {
 #[pymethods]
 impl KeyPair {
     fn __reduce__(&self) -> PyResult<()> {
-        Err(crate::pickle_key_error())
+        Err(crate::pickle_error())
     }
 
     /// Generates a key pair of `size`, releasing the GIL: about 30
@@ -211,7 +211,7 @@ impl DecryptingKey {
 #[pymethods]
 impl DecryptingKey {
     fn __reduce__(&self) -> PyResult<()> {
-        Err(crate::pickle_key_error())
+        Err(crate::pickle_error())
     }
 
     /// Generates a key of `size` for `algorithm`, releasing the GIL: about
@@ -278,7 +278,7 @@ struct EncryptingKey(Box<rsa::EncryptingKey>);
 #[pymethods]
 impl EncryptingKey {
     fn __reduce__(&self) -> PyResult<()> {
-        Err(crate::pickle_key_error())
+        Err(crate::pickle_error())
     }
 
     /// Parses a PKCS#1 `RSAPublicKey` for `algorithm`.

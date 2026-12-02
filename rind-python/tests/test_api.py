@@ -94,7 +94,7 @@ class Package(unittest.TestCase):
             with self.assertRaises(TypeError):
                 call()
 
-    def test_keys_do_not_pickle(self):
+    def test_keys_and_keyed_state_do_not_pickle(self):
         import pickle
 
         x25519_key = agreement.PrivateKey.from_scalar(agreement.X25519, bytes(32))
@@ -104,7 +104,10 @@ class Package(unittest.TestCase):
         oaep_key = rsa.DecryptingKey.from_pkcs8(rsa.OAEP_SHA256, rsa_key.to_pkcs8())
         kem_key = kem.DecapsulationKey.generate(kem.ML_KEM_768)
         salt = hkdf.Salt(hkdf.HKDF_SHA256, b"salt")
-        for key in (
+        hmac_key = hmac.Key(hmac.HMAC_SHA256, b"key")
+        hmac_context = hmac.Context(hmac_key)
+        hmac_context.update(b"message")
+        for value in (
             aead.Key(aead.AES_128_GCM, bytes(16)),
             aead.RandomizedNonceKey(bytes(32)),
             cipher.AesCbcEncryptingKey(cipher.AES_128, bytes(16)),
@@ -122,15 +125,16 @@ class Package(unittest.TestCase):
             oaep_key.public_key(),
             kem_key,
             kem_key.public_key(),
-            hmac.Key(hmac.HMAC_SHA256, b"key"),
+            hmac_key,
+            hmac_context,
             salt,
             salt.extract(b"input key material"),
             pbkdf2.Secret(pbkdf2.PBKDF2_HMAC_SHA256, b"password"),
         ):
             for protocol in range(pickle.HIGHEST_PROTOCOL + 1):
-                with self.subTest(key=type(key), protocol=protocol):
-                    with self.assertRaisesRegex(TypeError, "pyrind keys cannot be pickled"):
-                        pickle.dumps(key, protocol=protocol)
+                with self.subTest(cls=type(value), protocol=protocol):
+                    with self.assertRaisesRegex(TypeError, r"pyrind .* cannot be pickled"):
+                        pickle.dumps(value, protocol=protocol)
 
     def test_cpu(self):
         self.assertIsInstance(cpu.has_aes_hardware(), bool)

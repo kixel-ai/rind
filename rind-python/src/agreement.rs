@@ -30,7 +30,7 @@ impl PrivateKey {
 #[pymethods]
 impl PrivateKey {
     fn __reduce__(&self) -> PyResult<()> {
-        Err(crate::pickle_key_error())
+        Err(crate::pickle_error())
     }
 
     /// Generates a key for `algorithm`.
@@ -100,7 +100,7 @@ struct PublicKey(Box<agreement::PublicKey>);
 #[pymethods]
 impl PublicKey {
     fn __reduce__(&self) -> PyResult<()> {
-        Err(crate::pickle_key_error())
+        Err(crate::pickle_error())
     }
 
     /// Parses a public key for `algorithm` from its `bytes` encoding.

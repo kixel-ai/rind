@@ -74,7 +74,7 @@ pub(crate) struct Key(pub(crate) Box<aead::Key>);
 #[pymethods]
 impl Key {
     fn __reduce__(&self) -> PyResult<()> {
-        Err(crate::pickle_key_error())
+        Err(crate::pickle_error())
     }
 
     /// Expands `key` for `algorithm`; raises `WrongLength` unless it is
@@ -138,7 +138,7 @@ struct RandomizedNonceKey(Box<aead::RandomizedNonceKey>);
 #[pymethods]
 impl RandomizedNonceKey {
     fn __reduce__(&self) -> PyResult<()> {
-        Err(crate::pickle_key_error())
+        Err(crate::pickle_error())
     }
 
     /// Makes a key from 32 bytes of key material; raises `WrongLength`

@@ -26,7 +26,7 @@ struct DecapsulationKey {
 #[pymethods]
 impl DecapsulationKey {
     fn __reduce__(&self) -> PyResult<()> {
-        Err(crate::pickle_key_error())
+        Err(crate::pickle_error())
     }
 
     /// Generates a key for `algorithm`.
@@ -65,7 +65,7 @@ struct EncapsulationKey(Box<kem::EncapsulationKey<MlKem768>>);
 #[pymethods]
 impl EncapsulationKey {
     fn __reduce__(&self) -> PyResult<()> {
-        Err(crate::pickle_key_error())
+        Err(crate::pickle_error())
     }
 
     /// Parses a public key for `algorithm`.

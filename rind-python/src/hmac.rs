@@ -24,7 +24,7 @@ pub(crate) struct Key(pub(crate) Box<hmac::Key>);
 #[pymethods]
 impl Key {
     fn __reduce__(&self) -> PyResult<()> {
-        Err(crate::pickle_key_error())
+        Err(crate::pickle_error())
     }
 
     /// Makes a key for `algorithm` from `key`, of any length.
@@ -57,6 +57,10 @@ fn signed() -> PyErr {
 
 #[pymethods]
 impl Context {
+    fn __reduce__(&self) -> PyResult<()> {
+        Err(crate::pickle_error())
+    }
+
     /// Starts a tag under `key`.
     #[new]
     fn new(key: &Bound<'_, Key>) -> Self {
