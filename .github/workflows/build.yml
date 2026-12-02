@@ -145,7 +145,10 @@ jobs:
           tool: cargo-nextest@0.9.149
 
       - name: Run tests (debug)
-        run: cargo nextest run -p rind -p rind-rustls -p rind-jsonwebtoken -p rind-object-store -p rind-rcgen -p rind-rand-core -p rind-ring -p rind-digest -p rind-aead -p rind-kem -p rind-signature -p rind-aws-lc-rs -p rind-dimpl -p rind-openmls -p rind-str0m --features rind-kem/zeroize
+        run: cargo nextest run -p rind -p rind-rustls -p rind-jsonwebtoken -p rind-object-store -p rind-rcgen -p rind-rand-core -p rind-ring -p rind-digest -p rind-aead -p rind-signature -p rind-aws-lc-rs -p rind-dimpl -p rind-openmls -p rind-str0m
+      # Keep rind's dev-dependencies from enabling the array trait for rind-kem.
+      - name: Run rind-kem tests with zeroize (debug)
+        run: cargo nextest run -p rind-kem --features zeroize --locked
       - name: Run doc tests (debug)
         timeout-minutes: 5
         run: cargo test --doc -p rind -p rind-rustls -p rind-jsonwebtoken -p rind-object-store -p rind-rcgen -p rind-rand-core -p rind-ring -p rind-digest -p rind-aead -p rind-kem -p rind-signature -p rind-aws-lc-rs -p rind-dimpl -p rind-openmls -p rind-str0m
