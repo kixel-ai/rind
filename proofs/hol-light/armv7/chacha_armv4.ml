@@ -15,10 +15,11 @@
    constants at pc. Each theorem holds for a caller in A32 or T32, so it
    covers every armv7 target.
 
-   CHACHA20_CTR32_NOHW_SUBROUTINE_CORRECT: the integer routine, called in
-   place on a nonempty buffer, as rind's chacha20_ctr32 calls it, leaves
-   the buffer s2n-bignum's RFC 8439 spec, chacha20_encrypt, under the key,
-   the 32-bit block counter, which wraps, and the nonce. *)
+   CHACHA20_CTR32_NOHW_SUBROUTINE_CORRECT covers nonempty buffers and
+   CHACHA20_CTR32_NEON_SUBROUTINE_CORRECT covers buffers of at least 192
+   bytes, as rind's chacha20_ctr32 calls them. Each routine encrypts in
+   place according to s2n-bignum's RFC 8439 spec, chacha20_encrypt, under
+   the key, wrapping 32-bit block counter and nonce. *)
 
 needs "aarch32/proofs/base.ml";;
 needs "common/chacha20poly1305.ml";;
@@ -845,7 +846,7 @@ let CHACHA_EXEC = AARCH32_MK_EXEC_RULE chacha_armv4_mc;;
 
 (* admin/prove writes ChaCha20_ctr32_neon's offset from the constants in
    rind's build to armv7/chacha_armv4.offset, and this fails unless it is
-   0x400, the entry the NEON routine's theorems will take. *)
+   0x400, the entry in CHACHA20_CTR32_NEON_SUBROUTINE_CORRECT. *)
 let () =
   let offset =
     int_of_string (String.trim (Bytes.to_string
@@ -2091,16 +2092,13 @@ let CHACHA_NEON_ROUNDS = prove
 (* VST1 writes doublewords in the NEON frame. LDR and LDM in the scalar
    loop subsequently see their low and high words at consecutive addresses. *)
 let CHACHA_NEON_STORED_PAIR = prove
- (`!(s:aarch32state) (a:int32) (lo:int32) (hi:int32).
-     read (memory :> bytes64 a) s = word_join hi lo
-     ==> read (memory :> bytes32 a) s = lo /\
-         read (memory :> bytes32 (word_add a (word 4))) s = hi`,
+ (`!(s:aarch32state) (a:int32) (v:int64).
+     read (memory :> bytes64 a) s = v
+     ==> read (memory :> bytes32 a) s = word_subword v (0,32) /\
+         read (memory :> bytes32 (word_add a (word 4))) s = word_subword v (32,32)`,
   REPEAT GEN_TAC THEN
   REWRITE_TAC[CONJUNCT1(CONJUNCT2(CONJUNCT2 READ_MEMORY_BYTESIZED_SPLIT))] THEN
-  DISCH_THEN(fun th -> MP_TAC(AP_TERM `\x:int64. word_subword x (0,32):int32` th) THEN
-                       MP_TAC(AP_TERM `\x:int64. word_subword x (32,32):int32` th)) THEN
-  CONV_TAC(DEPTH_CONV BETA_CONV) THEN CONV_TAC(ONCE_DEPTH_CONV WORD_SIMPLE_SUBWORD_CONV) THEN
-  REWRITE_TAC[WORD_BLAST `!x:int32. word_subword x (0,32):int32 = x`] THEN SIMP_TAC[]);;
+  DISCH_THEN(SUBST1_TAC o SYM) THEN CONV_TAC WORD_BLAST);;
 
 let CHACHA_NEON_STORED_WORDS_TAC (asl,w as g) =
   let split th =
@@ -2108,7 +2106,9 @@ let CHACHA_NEON_STORED_WORDS_TAC (asl,w as g) =
     then failwith "split" else
     let th = CONV_RULE(RAND_CONV(REWRITE_CONV[chacha_quad] THENC
                                  TOP_DEPTH_CONV WORD_SIMPLE_SUBWORD_CONV)) th in
-    CONJUNCTS(MATCH_MP CHACHA_NEON_STORED_PAIR th) in
+    map (CONV_RULE(RAND_CONV(TOP_DEPTH_CONV WORD_SIMPLE_SUBWORD_CONV THENC
+                             DEPTH_CONV WORD_NUM_RED_CONV)))
+        (CONJUNCTS(MATCH_MP CHACHA_NEON_STORED_PAIR th)) in
   MAP_EVERY (ASSUME_TAC o CONV_RULE
     (LAND_CONV(RATOR_CONV(RAND_CONV(RAND_CONV(RAND_CONV
       (REWRITE_CONV[GSYM WORD_ADD_ASSOC; GSYM WORD_ADD; WORD_ADD_0] THENC NUM_REDUCE_CONV)))))))
@@ -2142,9 +2142,9 @@ let CHACHA_NEON_HANDOFF_GOAL =
           read LR s = a /\\ read R11 s = len /\\ %s)
      (\\s. read PC s = word(pc + 0x90) /\\
           read SP s = word_add stk (word 80) /\\ read R11 s = word 10 /\\
-          read (memory :> bytes32 (word_add stk (word 208))) s = a /\\
-          read (memory :> bytes32 (word_add stk (word 212))) s = a /\\
-          read (memory :> bytes32 (word_add stk (word 216))) s = len /\\
+          read (memory :> bytes32 (word_add (word_add stk (word 80)) (word 128))) s = a /\\
+          read (memory :> bytes32 (word_add (word_add stk (word 80)) (word 132))) s = a /\\
+          read (memory :> bytes32 (word_add (word_add stk (word 80)) (word 136))) s = len /\\
           %s /\\ (\\stk:int32. %s) (word_add stk (word 80)))
      (MAYCHANGE [PC; SP; R10; R11; R12; LR] ,, MAYCHANGE [Q4; Q5; Q6; Q7] ,,
       MAYCHANGE [memory :> bytes(word_add stk (word 80),140)] ,, MAYCHANGE [events])"
@@ -2491,7 +2491,8 @@ let CHACHA_NEON_SHORT_TAC blocks =
    [SUBGOAL_THEN (mk_eq(`n:num`,mk_binop `(+):num->num->num` pos len))
        (fun th -> GEN_REWRITE_TAC (BINOP_CONV o ONCE_DEPTH_CONV) [th]) THENL
      [ASM_ARITH_TAC; ALL_TAC] THEN
-    REWRITE_TAC[READ_CHACHA_BNUM_SPLIT; ADD_CLAUSES; WORD_ADD; WORD_ADD_ASSOC] THEN
+    GEN_REWRITE_TAC I [READ_CHACHA_BNUM_SPLIT] THEN
+    REWRITE_TAC[ADD_CLAUSES; WORD_ADD; WORD_ADD_ASSOC] THEN
     ASM_REWRITE_TAC[];
     ALL_TAC];;
 
@@ -2612,13 +2613,24 @@ let CHACHA_NEON_INIT =
   map (fun d ->
     let q = mk_var("init_Q" ^ string_of_int(d/2),`:int128`) in
     vsubst [q,`q:int128`; mk_small_numeral(64*(d mod 2)),`k:num`]
-           `word_subword q (k,64):int64`, mk_var("d" ^ string_of_int d,`:int64`)) (8--15);;
+           `word_subword (q:int128) (k,64):int64`, mk_var("d" ^ string_of_int d,`:int64`)) (8--15);;
 
 let CHACHA_NEON_LOOP_0 = REWRITE_RULE[SUB_0; WORD_ADD_0; ADD_CLAUSES; MULT_CLAUSES;
     READ_MEMORY_BYTES_0; CONJUNCT1 chacha_bnum; CHACHA_NEON_SAVED_Q]
   (BETA_RULE(INST CHACHA_NEON_INIT (SPEC_ALL CHACHA_NEON_LOOP)));;
 
-let CHACHA_NEON_CONST_WORDS = CHACHA_SIGMA @ map CHACHA_READ_RULE [16;20;24;28];;
+(* VLD1 reads the constants in pairs of words. The step conversion may
+   combine a fixed offset and word pc into a single word. *)
+let CHACHA_NEON_CONST_PAIRS =
+  let loaded = ASSUME `aligned_bytes_loaded s (word pc) chacha_armv4_mc` in
+  let words = map (fun th -> REWRITE_RULE[GSYM WORD_ADD] (MATCH_MP th loaded))
+                  (CHACHA_SIGMA @ map CHACHA_READ_RULE [16;20;24;28]) in
+  List.concat(map (fun off ->
+    let tm = parse_term(chacha_neon_mem 64 "(word pc)" off) in
+    let th = (REWRITE_CONV[CONJUNCT1(CONJUNCT2(CONJUNCT2 READ_MEMORY_BYTESIZED_SPLIT));
+                           GSYM WORD_ADD_ASSOC; GSYM WORD_ADD] THENC
+              NUM_REDUCE_CONV THENC REWRITE_CONV words THENC DEPTH_CONV WORD_NUM_RED_CONV) tm in
+    let th = GEN_ALL(DISCH_ALL th) in [th; REWRITE_RULE[GSYM WORD_ADD] th]) [0;8;16;24]);;
 
 let CHACHA_NEON_PROLOGUE_TAC =
   REWRITE_TAC[ALL; C_ARGUMENTS; MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI; SOME_FLAGS] THEN
@@ -2628,16 +2640,16 @@ let CHACHA_NEON_PROLOGUE_TAC =
   ENSURES_EXISTING_PRESERVED_TAC `SP` THEN
   MAP_EVERY (fun c -> ENSURES_PRESERVED_TAC ("init_" ^ fst(dest_const c)) c)
     [`R4`; `R5`; `R6`; `R7`; `R8`; `R9`; `R10`; `R11`; `Q4`; `Q5`; `Q6`; `Q7`] THEN
+  GHOST_INTRO_TAC `q13:int128` `read Q13` THEN GHOST_INTRO_TAC `q14:int128` `read Q14` THEN
   REWRITE_TAC[CHACHA_READ_BYTELIST_EQ_BYTES; CHACHA_BNUM_BYTELIST] THEN
   REWRITE_TAC(!simulation_precanon_thms) THEN
   ENSURES_INIT_TAC "s0" THEN CHACHA_LEN_TAC THEN
   CHACHA_WORDS_TAC `read (memory :> bytes (keyp,32)) s0 = x` 8 THEN
   CHACHA_WORDS_TAC `read (memory :> bytes (word_add cnp (word 4),12)) s0 = x` 3 THEN
   AARCH32_STEPS_TAC CHACHA_EXEC (1--5) THEN
-  MAP_EVERY (fun th -> FIRST_ASSUM(ASSUME_TAC o MATCH_MP th)) CHACHA_NEON_CONST_WORDS THEN
+  MAP_EVERY (fun th -> FIRST_ASSUM(ASSUME_TAC o MATCH_MP th)) (CHACHA_SIGMA @ CHACHA_NEON_CONST_PAIRS) THEN
   CHACHA_NEON_LOAD_PAIRS_TAC `s5:aarch32state` "keyp" 4 THEN
   CHACHA_NEON_LOAD_PAIRS_TAC `s5:aarch32state` "cnp" 2 THEN
-  CHACHA_NEON_LOAD_PAIRS_TAC `s5:aarch32state` "(word pc)" 4 THEN
   MAP_EVERY CHACHA_NEON_STEP_TAC (6--27) THEN CHACHA_NEON_STORED_WORDS_TAC;;
 
 let CHACHA20_CTR32_NEON_SUBROUTINE_CORRECT = prove
@@ -2649,8 +2661,9 @@ let CHACHA20_CTR32_NEON_SUBROUTINE_CORRECT = prove
     DEPTH_CONV EL_CONV)) CHACHA_NEON_LOOP_0) THEN
   ANTS_TAC THENL
    [ASM_REWRITE_TAC[] THEN REPEAT CONJ_TAC THEN TRY ASM_ARITH_TAC THEN NONOVERLAPPING_TAC; ALL_TAC] THEN
-  ASM_REWRITE_TAC[SOME_FLAGS] THEN AARCH32_BIGSTEP_TAC CHACHA_EXEC "s28" THEN
-  FIRST_X_ASSUM DISJ_CASES_TAC THEN AARCH32_STEPS_TAC CHACHA_EXEC [29] THEN
+  ASM_REWRITE_TAC[SOME_FLAGS] THEN AARCH32_BIGSTEP_TAC CHACHA_EXEC "s28" THENL
+   [REWRITE_TAC[chacha_quad] THEN CONV_TAC WORD_BLAST; ALL_TAC; ALL_TAC] THEN
+  AARCH32_STEPS_TAC CHACHA_EXEC [29] THEN
   ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN
   SUBGOAL_THEN `LENGTH (chacha20_encrypt key counter nonce msg) = n` ASSUME_TAC THENL
    [ASM_REWRITE_TAC[chacha20_encrypt; LENGTH_MAP2_LE]; ASM_REWRITE_TAC[]] THEN
