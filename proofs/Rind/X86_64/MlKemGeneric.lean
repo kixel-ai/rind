@@ -361,7 +361,5 @@ theorem mlkem_compress_d11_spec (r : Array U8 352#usize) (a : Array I16 256#usiz
       toVec (32 * 11) r'.val r'.property = ByteEncode 11 (Polynomial.Compress 11 f) ⦄ :=
   compress_spec 11#usize (by decide) (by decide) r a f ha
 
-/-- An `i16` whose bits, as a number, are below `2^15` holds that number. -/
-
 end MlKemGeneric
 end rind.x86_64
