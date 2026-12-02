@@ -6,8 +6,7 @@ The integer and NEON permutations used by SHA-3 and ML-KEM on ARMv7 are proven a
 
 ## Plan
 
-- Build on the byte anchors, iota table lemmas, and round theorems in `proofs/hol-light/armv7/keccak_f1600_int.ml`. Compose both round bodies across the 24-round loop and prove the interleaved byte-array entry and return. Check the full call's public trace and memory bounds.
-- Build on the 24-round NEON register theorem and the full-call trace theorem in `proofs/hol-light/armv7/keccak_f1600_neon.ml`. Prove that the wrapper's lane loads and stores realize the permutation in memory.
+- Check the full integer call's public trace and memory bounds in `proofs/hol-light/armv7/keccak_f1600_int.ml`, including all 12 round pairs and the 496-byte frame.
 - Restate the contracts in Lean and connect the ARMv7 dispatch to the shared permutation interfaces in `Rind/Keccak.lean` and `Rind/Portable/KeccakDispatch.lean`. Prove that the four-state and first-N wrappers apply the permutation to exactly the requested states. Compose with SHA-3 and SHAKE and record coverage once their contracts are checked.
 
 ## Related

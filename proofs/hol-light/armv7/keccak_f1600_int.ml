@@ -1077,3 +1077,191 @@ let KECCAK_INT_SECOND_ROUND_CORRECT = prove
   DISCH_THEN(fun th -> RULE_ASSUM_TAC(REWRITE_RULE[th])) THEN
   ENSURES_FINAL_STATE_TAC THEN
   KECCAK_INT_ROUND_RESULT_TAC);;
+
+(* A round pair starts and ends in the first stack buffer. *)
+let KECCAK_INT_PAIR_CONSTANTS = prove
+ (`!pc i.
+        i < 12 /\ 32 divides pc /\ aarch32_nowrap (word pc) 0xdd8
+        ==> aligned 4 (word(pc + 16 * i):int32) /\
+            aarch32_nowrap (word(pc + 16 * i)) 16`,
+  REPEAT STRIP_TAC THENL
+   [REWRITE_TAC[ALIGNED_WORD; DIMINDEX_32] THEN
+    CONV_TAC(NUM_REDUCE_CONV THENC DEPTH_CONV DIVIDES_CONV) THEN
+    REWRITE_TAC[] THEN MATCH_MP_TAC DIVIDES_ADD THEN CONJ_TAC THENL
+     [MATCH_MP_TAC DIVIDES_TRANS THEN EXISTS_TAC `32` THEN
+      ASM_REWRITE_TAC[] THEN CONV_TAC DIVIDES_CONV;
+      MATCH_MP_TAC DIVIDES_RMUL THEN CONV_TAC DIVIDES_CONV];
+    REWRITE_TAC[WORD_ADD] THEN
+    MATCH_MP_TAC AARCH32_NOWRAP_OFFSET THEN
+    EXISTS_TAC `0xdd8` THEN ASM_REWRITE_TAC[] THEN ASM_ARITH_TAC]);;
+
+let KECCAK_INT_PAIR_CORRECT = prove
+ (`!sp pc A i returnaddress.
+        i < 12 /\ aligned 4 sp /\ aarch32_nowrap sp 456 /\
+        32 divides pc /\ aarch32_nowrap (word pc) 0xdd8 /\
+        nonoverlapping (word pc,0xdd8) (sp,456)
+        ==> ensures aarch32
+          (\s. aligned_bytes_loaded s (word pc) keccak_f1600_int_mc /\
+               read PC s = word(pc + 0xe0) /\ read SP s = sp /\
+               read R12 s = sp /\ read R10 s = word_add sp (word 40) /\
+               read (memory :> bytes32 (word_add sp (word 440))) s = returnaddress /\
+               read (memory :> bytes32 (word_add sp (word 444))) s = word(16 * i) /\
+               keccak_int_state sp (keccak (2 * i) A) s /\
+               keccak_int_tail (keccak (2 * i) A) s)
+          (\s. aligned_bytes_loaded s (word pc) keccak_f1600_int_mc /\
+               read PC s = word(pc + 0xd48) /\ read SP s = sp /\
+               read R12 s = sp /\ read R10 s = word_add sp (word 40) /\
+               read (memory :> bytes32 (word_add sp (word 440))) s = returnaddress /\
+               read (memory :> bytes32 (word_add sp (word 444))) s = word(16 * (i + 1)) /\
+               keccak_int_state sp (keccak (2 * (i + 1)) A) s /\
+               keccak_int_tail (keccak (2 * (i + 1)) A) s /\
+               (read CF s <=> i + 1 = 12))
+          (MAYCHANGE [PC; LR; R0; R1; R2; R3; R4; R5; R6; R7; R8; R9; R10; R11; R12] ,,
+           MAYCHANGE [memory :> bytes(sp,456)] ,, MAYCHANGE [events] ,, MAYCHANGE SOME_FLAGS)`,
+  REWRITE_TAC[fst KECCAK_F1600_INT_EXEC; NONOVERLAPPING_CLAUSES; SOME_FLAGS] THEN
+  REPEAT STRIP_TAC THEN
+  MP_TAC(SPECL [`pc:num`; `i:num`] KECCAK_INT_PAIR_CONSTANTS) THEN
+  ASM_REWRITE_TAC[] THEN STRIP_TAC THEN
+  SUBGOAL_THEN `2 * i < 24 /\ 2 * i + 1 < 24` STRIP_ASSUME_TAC THENL
+   [ASM_ARITH_TAC; ALL_TAC] THEN
+  REWRITE_TAC[KECCAK_INT_STATE_EXPAND; keccak_int_tail] THEN
+  ENSURES_INIT_TAC "s0" THEN
+  MP_TAC(SPEC `2 * i` KECCAK_INT_LITERAL) THEN ASM_REWRITE_TAC[] THEN
+  DISCH_THEN(MP_TAC o SPECL [`pc:num`; `s0:aarch32state`]) THEN
+  ASM_REWRITE_TAC[ARITH_RULE `8 * (2 * i) = 16 * i`; GSYM ADD_ASSOC] THEN
+  STRIP_TAC THEN
+  MP_TAC(SPECL [`sp:int32`; `keccak (2 * i) A`; `pc:num`; `i:num`;
+                `EL (2 * i) round_constants`; `returnaddress:int32`]
+               KECCAK_INT_FIRST_ROUND_CORRECT) THEN
+  REWRITE_TAC[NONOVERLAPPING_CLAUSES; KECCAK_INT_STATE_EXPAND; keccak_int_tail] THEN
+  REWRITE_TAC[GSYM WORD_ADD; GSYM ADD_ASSOC] THEN
+  ASM_REWRITE_TAC[GSYM(CONJUNCT2 keccak)] THEN
+  AARCH32_BIGSTEP_TAC KECCAK_F1600_INT_EXEC "s1" THEN
+  MP_TAC(SPEC `2 * i + 1` KECCAK_INT_LITERAL) THEN ASM_REWRITE_TAC[] THEN
+  DISCH_THEN(MP_TAC o SPECL [`pc:num`; `s1:aarch32state`]) THEN
+  ASM_REWRITE_TAC[ARITH_RULE `8 * (2 * i + 1) = 16 * i + 8`; GSYM ADD_ASSOC] THEN
+  CONV_TAC NUM_REDUCE_CONV THEN STRIP_TAC THEN
+  MP_TAC(SPECL [`sp:int32`; `keccak (2 * i + 1) A`; `pc:num`; `i:num`;
+                `EL (2 * i + 1) round_constants`; `returnaddress:int32`]
+               KECCAK_INT_SECOND_ROUND_CORRECT) THEN
+  REWRITE_TAC[NONOVERLAPPING_CLAUSES; SOME_FLAGS; KECCAK_INT_STATE_EXPAND; keccak_int_tail] THEN
+  REWRITE_TAC[GSYM WORD_ADD; GSYM ADD_ASSOC] THEN
+  ASM_REWRITE_TAC[GSYM(CONJUNCT2 keccak);
+    ARITH_RULE `(2 * i + 1) + 1 = 2 * (i + 1)`] THEN
+  AARCH32_BIGSTEP_TAC KECCAK_F1600_INT_EXEC "s2" THEN
+  ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[]);;
+
+(* Run the 12 pairs using the public iota offset and carry flag. *)
+let KECCAK_INT_REGS_CORRECT = prove
+ (`!sp pc A returnaddress.
+        aligned 4 sp /\ aarch32_nowrap sp 456 /\
+        32 divides pc /\ aarch32_nowrap (word pc) 0xdd8 /\
+        nonoverlapping (word pc,0xdd8) (sp,456) /\
+        aarch32_bx_target returnaddress
+        ==> ensures aarch32
+          (\s. aligned_bytes_loaded s (word pc) keccak_f1600_int_mc /\
+               read PC s = word(pc + 0xd0) /\
+               read SP s = sp /\ read LR s = returnaddress /\
+               read R12 s = sp /\ read R10 s = word_add sp (word 40) /\
+               keccak_int_state sp A s /\ keccak_int_tail A s)
+          (\s. read PC s = returnaddress /\ read R10 s = word_add sp (word 40) /\
+               keccak_int_state sp (keccak 24 A) s)
+          (MAYCHANGE [PC; LR; R0; R1; R2; R3; R4; R5; R6; R7; R8; R9; R10; R11; R12] ,,
+           MAYCHANGE [memory :> bytes(sp,456)] ,, MAYCHANGE [events] ,, MAYCHANGE SOME_FLAGS)`,
+  REWRITE_TAC[fst KECCAK_F1600_INT_EXEC; NONOVERLAPPING_CLAUSES;
+              SOME_FLAGS] THEN
+  REPEAT STRIP_TAC THEN
+  ENSURES_WHILE_PUP_TAC `12` `pc + 0xe0` `pc + 0xd48`
+   `\i s. (read SP s = sp /\ read R12 s = sp /\
+           read R10 s = word_add sp (word 40) /\
+           read (memory :> bytes32 (word_add sp (word 440))) s = returnaddress /\
+           read (memory :> bytes32 (word_add sp (word 444))) s = word(16 * i) /\
+           keccak_int_state sp (keccak (2 * i) A) s /\
+           keccak_int_tail (keccak (2 * i) A) s) /\
+          (read CF s <=> i = 12)` THEN
+  CONV_TAC NUM_REDUCE_CONV THEN REPEAT CONJ_TAC THENL
+   [REWRITE_TAC[KECCAK_INT_STATE_EXPAND; keccak_int_tail; keccak] THEN
+    AARCH32_SIM_TAC KECCAK_F1600_INT_EXEC (1--4);
+    X_GEN_TAC `i:num` THEN STRIP_TAC THEN
+    MP_TAC(SPECL [`sp:int32`; `pc:num`; `A:int64 list`; `i:num`;
+                  `returnaddress:int32`] KECCAK_INT_PAIR_CORRECT) THEN
+    ASM_REWRITE_TAC[fst KECCAK_F1600_INT_EXEC; SOME_FLAGS;
+                    NONOVERLAPPING_CLAUSES; CONJ_ASSOC];
+    X_GEN_TAC `i:num` THEN STRIP_TAC THEN
+    REWRITE_TAC[KECCAK_INT_STATE_EXPAND; keccak_int_tail] THEN
+    ENSURES_INIT_TAC "s0" THEN
+    UNDISCH_TAC `read CF (s0:aarch32state) <=> i = 12` THEN
+    ASM_SIMP_TAC[LT_IMP_NE] THEN DISCH_TAC THEN
+    AARCH32_STEPS_TAC KECCAK_F1600_INT_EXEC [1] THEN
+    ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[];
+    REWRITE_TAC[KECCAK_INT_STATE_EXPAND; keccak_int_tail] THEN
+    AARCH32_SIM_TAC KECCAK_F1600_INT_EXEC [1;2]]);;
+
+let KECCAK_INT_WRAPPER_CORRECT = prove
+ (`!a A pc sp.
+        aligned 4 a /\ aarch32_nowrap a 200 /\
+        aligned 4 sp /\ aarch32_nowrap sp 496 /\
+        32 divides pc /\ aarch32_nowrap (word pc) 0xdd8 /\
+        nonoverlapping (word pc,0xdd8) (a,200) /\
+        nonoverlapping (word pc,0xdd8) (sp,496) /\
+        nonoverlapping (a,200) (sp,496)
+        ==> ensures aarch32
+          (\s. aligned_bytes_loaded s (word pc) keccak_f1600_int_mc /\
+               read PC s = word(pc + 0xd68) /\ read SP s = sp /\ read R0 s = a /\
+               read (memory :> bytes32 (word_add sp (word 456))) s = a /\
+               keccak_int_state a A s)
+          (\s. read PC s = word(pc + 0xdd0) /\ keccak_int_state a (keccak 24 A) s)
+          (MAYCHANGE [PC; LR; R0; R1; R2; R3; R4; R5; R6; R7; R8; R9; R10; R11; R12] ,,
+           MAYCHANGE SOME_FLAGS ,,
+           MAYCHANGE [memory :> bytes(sp,456); memory :> bytes(a,200)] ,,
+           MAYCHANGE [events])`,
+  REWRITE_TAC[fst KECCAK_F1600_INT_EXEC; NONOVERLAPPING_CLAUSES; SOME_FLAGS;
+              KECCAK_INT_STATE_EXPAND] THEN
+  REPEAT STRIP_TAC THEN
+  SUBGOAL_THEN `aarch32_nowrap (sp:int32) 456` ASSUME_TAC THENL
+   [UNDISCH_TAC `aarch32_nowrap (sp:int32) 496` THEN
+    REWRITE_TAC[aarch32_nowrap] THEN ARITH_TAC; ALL_TAC] THEN
+  SUBGOAL_THEN `nonoverlapping (word pc:int32,0xdd8) (sp,456)` ASSUME_TAC THENL
+   [NONOVERLAPPING_TAC; ALL_TAC] THEN
+  SUBGOAL_THEN `aarch32_bx_target (word(pc + 0xda4):int32)` ASSUME_TAC THENL
+   [REWRITE_TAC[aarch32_bx_target] THEN DISJ1_TAC THEN
+    REWRITE_TAC[ALIGNED_WORD; DIMINDEX_32] THEN
+    CONV_TAC(NUM_REDUCE_CONV THENC DEPTH_CONV DIVIDES_CONV) THEN
+    REWRITE_TAC[] THEN MATCH_MP_TAC DIVIDES_ADD THEN CONJ_TAC THENL
+     [MATCH_MP_TAC DIVIDES_TRANS THEN EXISTS_TAC `32` THEN
+      ASM_REWRITE_TAC[] THEN CONV_TAC DIVIDES_CONV;
+      CONV_TAC DIVIDES_CONV];
+    ALL_TAC] THEN
+  ENSURES_INIT_TAC "s0" THEN
+  AARCH32_STEPS_TAC KECCAK_F1600_INT_EXEC (1--15) THEN
+  MP_TAC(SPECL [`sp:int32`; `pc:num`; `A:int64 list`; `word(pc + 0xda4):int32`]
+    (REWRITE_RULE[fst KECCAK_F1600_INT_EXEC; NONOVERLAPPING_CLAUSES; SOME_FLAGS;
+                  KECCAK_INT_STATE_EXPAND; keccak_int_tail] KECCAK_INT_REGS_CORRECT)) THEN
+  ASM_REWRITE_TAC[] THEN
+  AARCH32_BIGSTEP_TAC KECCAK_F1600_INT_EXEC "s16" THEN
+  AARCH32_STEPS_TAC KECCAK_F1600_INT_EXEC (17--27) THEN
+  ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[]);;
+
+let KECCAK_F1600_INT_SUBROUTINE_CORRECT = prove
+ (`!a A pc stackpointer returnaddress.
+        aligned 4 a /\ aarch32_nowrap a 200 /\
+        32 divides pc /\ aarch32_nowrap (word pc) 0xdd8 /\
+        nonoverlapping (word pc,0xdd8) (a,200) /\
+        aarch32_bx_target returnaddress /\ aligned 4 stackpointer /\
+        aarch32_nowrap (word_sub stackpointer (word 496)) 496 /\
+        ALL (nonoverlapping (word_sub stackpointer (word 496),496))
+            [word pc,0xdd8; a,200]
+        ==> ensures aarch32
+           (\s. aligned_bytes_loaded s (word pc) keccak_f1600_int_mc /\
+                read PC s = word(pc + 0xd60) /\
+                read SP s = stackpointer /\ read LR s = returnaddress /\
+                C_ARGUMENTS [a] s /\ keccak_int_state a A s)
+           (\s. read PC s = returnaddress /\
+                keccak_int_state a (keccak 24 A) s)
+           (MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI ,,
+            MAYCHANGE [memory :> bytes(a,200);
+                       memory :> bytes(word_sub stackpointer (word 496),496)])`,
+  REWRITE_TAC[KECCAK_INT_STATE_EXPAND] THEN
+  AARCH32_ADD_RETURN_STACK_TAC ~pre_post_nsteps:(2,2)
+    KECCAK_F1600_INT_EXEC (REWRITE_RULE[KECCAK_INT_STATE_EXPAND] KECCAK_INT_WRAPPER_CORRECT)
+    `[R4; R5; R6; R7; R8; R9; R10; R11]` 496);;

@@ -637,3 +637,102 @@ let KECCAK_F1600_NEON_SUBROUTINE_SAFE = prove
     ~qreglist:`[Q4; Q5; Q6; Q7]` KECCAK_F1600_NEON_EXEC
     KECCAK_NEON_WRAPPER_SAFE `[R4]` 72 THEN
   DISCHARGE_SAFETY_PROPERTY_TAC);;
+
+(* Carry lane equalities across individual loads and stores. *)
+let KECCAK_NEON_PROJECT_LANES_TAC lanes =
+  W (fun (asl,_) ->
+    let th = find (fun th -> is_eq(concl th) && rhs(concl th) = lanes)
+      (map snd asl) in
+    MAP_EVERY (fun i ->
+      let project = mk_comb(`EL:num->int64 list->int64`,mk_small_numeral i) in
+      ASSUME_TAC(CONV_RULE(LAND_CONV EL_CONV) (AP_TERM project th))) (0--24));;
+
+let KECCAK_NEON_WRAPPER_CORRECT = prove
+ (`!a A pc.
+        aligned 8 a /\ aarch32_nowrap a 200 /\
+        32 divides pc /\ aarch32_nowrap (word pc) 0x3f0 /\
+        nonoverlapping (word pc,0x3f0) (a,200)
+        ==> ensures aarch32
+           (\s. aligned_bytes_loaded s (word pc) keccak_f1600_neon_mc /\
+                read PC s = word(pc + 0x328) /\
+                read R0 s = a /\ wordlist_from_memory (a,25) s = A)
+           (\s. read PC s = word(pc + 0x3e8) /\
+                wordlist_from_memory (a,25) s = keccak 24 A)
+           (MAYCHANGE [PC; LR; R0; R1; R2; R3; R4] ,,
+            MAYCHANGE SOME_FLAGS ,,
+            MAYCHANGE [Q0; Q1; Q2; Q3; Q4; Q5; Q6; Q7;
+                       Q8; Q9; Q10; Q11; Q12; Q13; Q14; Q15] ,,
+            MAYCHANGE [memory :> bytes(a,200)] ,, MAYCHANGE [events])`,
+  REWRITE_TAC[fst KECCAK_F1600_NEON_EXEC; SOME_FLAGS; NONOVERLAPPING_CLAUSES] THEN
+  CONV_TAC(ONCE_DEPTH_CONV WORDLIST_FROM_MEMORY_CONV) THEN
+  REPEAT STRIP_TAC THEN
+  SUBGOAL_THEN `aarch32_nowrap (a:int32) 24` ASSUME_TAC THENL
+   [UNDISCH_TAC `aarch32_nowrap (a:int32) 200` THEN
+    REWRITE_TAC[aarch32_nowrap] THEN ARITH_TAC;
+    ALL_TAC] THEN
+  SUBGOAL_THEN `nonoverlapping (word pc:int32,0x3f0) (a,24)` ASSUME_TAC THENL
+   [NONOVERLAPPING_TAC; ALL_TAC] THEN
+  SUBGOAL_THEN `aarch32_bx_target (word(pc + 0x38c):int32)` ASSUME_TAC THENL
+   [REWRITE_TAC[aarch32_bx_target] THEN
+    DISJ1_TAC THEN REWRITE_TAC[ALIGNED_WORD; DIMINDEX_32] THEN
+    CONV_TAC(NUM_REDUCE_CONV THENC DEPTH_CONV DIVIDES_CONV) THEN
+    REWRITE_TAC[] THEN
+    MATCH_MP_TAC DIVIDES_ADD THEN CONJ_TAC THENL
+     [MATCH_MP_TAC DIVIDES_TRANS THEN EXISTS_TAC `32` THEN
+      ASM_REWRITE_TAC[] THEN CONV_TAC DIVIDES_CONV;
+      CONV_TAC DIVIDES_CONV];
+    ALL_TAC] THEN
+  KECCAK_NEON_GHOST_TAC THEN ENSURES_INIT_TAC "s0" THEN
+  W (fun (asl,_) ->
+    let input = try
+      find (fun th -> is_eq(concl th) && rhs(concl th) = `A:int64 list`)
+        (map snd asl)
+      with Failure _ -> failwith "Keccak wrapper input list" in
+    ASSUME_TAC(CONV_RULE(LAND_CONV LENGTH_CONV)
+      (AP_TERM `LENGTH:int64 list->num` input))) THEN
+  KECCAK_NEON_PROJECT_LANES_TAC `A:int64 list` THEN
+  KECCAK_NEON_SPLIT_TAC THEN
+  KECCAK_NEON_STEPS_TAC KECCAK_F1600_NEON_EXEC (1--25) THEN
+  MP_TAC(SPECL [`a:int32`; `A:int64 list`; `pc:num`; `word(pc+0x38c):int32`]
+    (REWRITE_RULE[NONOVERLAPPING_CLAUSES; SOME_FLAGS;
+                  KECCAK_NEON_DREGS] KECCAK_NEON_REGS_CORRECT)) THEN
+  ASM_REWRITE_TAC[] THEN
+  AARCH32_BIGSTEP_TAC KECCAK_F1600_NEON_EXEC "s26" THEN
+  TRY (ASM_REWRITE_TAC[] THEN CONV_TAC KECCAK_NEON_VALUE_CONV THEN
+       ASM_REWRITE_TAC[] THEN
+       TRY (CONV_TAC SYM_CONV THEN
+            MATCH_MP_TAC (fst(EQ_IMP_RULE(ISPEC `A:int64 list` LENGTH_EQ_25))) THEN
+            ASM_REWRITE_TAC[]) THEN NO_TAC) THEN
+  KECCAK_NEON_PROJECT_LANES_TAC `keccak 24 A` THEN
+  AARCH32_STEPS_TAC KECCAK_F1600_NEON_EXEC (27--49) THEN
+  ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN
+  CONV_TAC KECCAK_NEON_VALUE_CONV THEN
+  ASM_REWRITE_TAC[] THEN
+  CONV_TAC SYM_CONV THEN
+  MATCH_MP_TAC (fst(EQ_IMP_RULE(ISPEC `keccak 24 A` LENGTH_EQ_25))) THEN
+  MATCH_MP_TAC LENGTH_KECCAK THEN ASM_MESON_TAC[]);;
+
+let KECCAK_F1600_NEON_SUBROUTINE_CORRECT = prove
+ (`!a A pc stackpointer returnaddress.
+        aligned 8 a /\ aarch32_nowrap a 200 /\
+        32 divides pc /\ aarch32_nowrap (word pc) 0x3f0 /\
+        nonoverlapping (word pc,0x3f0) (a,200) /\
+        aarch32_bx_target returnaddress /\ aligned 4 stackpointer /\
+        aarch32_nowrap (word_sub stackpointer (word 72)) 72 /\
+        ALL (nonoverlapping (word_sub stackpointer (word 72),72))
+            [word pc,0x3f0; a,200]
+        ==> ensures aarch32
+           (\s. aligned_bytes_loaded s (word pc) keccak_f1600_neon_mc /\
+                read PC s = word(pc + 0x320) /\
+                read SP s = stackpointer /\ read LR s = returnaddress /\
+                C_ARGUMENTS [a] s /\ wordlist_from_memory (a,25) s = A)
+           (\s. read PC s = returnaddress /\
+                wordlist_from_memory (a,25) s = keccak 24 A)
+           (MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI ,,
+            MAYCHANGE [memory :> bytes(a,200);
+                       memory :> bytes(word_sub stackpointer (word 72),72)])`,
+  let expand = ONCE_DEPTH_CONV WORDLIST_FROM_MEMORY_CONV in
+  CONV_TAC expand THEN
+  AARCH32_ADD_RETURN_STACK_TAC ~pre_post_nsteps:(2,2)
+    ~qreglist:`[Q4; Q5; Q6; Q7]` KECCAK_F1600_NEON_EXEC
+    (CONV_RULE expand KECCAK_NEON_WRAPPER_CORRECT) `[R4]` 72);;
