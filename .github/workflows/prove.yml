@@ -364,10 +364,10 @@ jobs:
   # 22 minutes on the runners measured, and each group checks its family's
   # specs. ML-KEM's sections filled one runner's four cores for 28 minutes, so
   # three groups share them. SLH-DSA's sets are two groups of three `f` and
-  # three `s` sets, an estimated 80 minutes of one core's time each on an Apple
-  # M5 Pro shared with other jobs, whose slowest section, SHAKE-256f's, took 22
-  # minutes. The slowest row took 50 minutes of the 90, which the runners'
-  # speed, up to 1.6 times as much between runs, makes room for.
+  # three `s` sets, whose rows took 35 and 40 minutes on the runners
+  # (2026-12-01): the build, then 16 to 17 minutes of sections, the slowest
+  # SHAKE-256f's at 15. The slowest row took 50 minutes of the 90, which the
+  # runners' speed, up to 1.6 times as much between runs, makes room for.
   # The driver prints each section's time.
   spec-tests:
     needs: select
