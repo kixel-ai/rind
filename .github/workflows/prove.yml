@@ -45,6 +45,7 @@ on:
       - .cargo/config.toml
       - proofs/**
       - admin/prove
+      - admin/kernel-replay.lean
       - admin/prove-bytes
       - admin/apple-bytes
       - benchmarks/verified.toml

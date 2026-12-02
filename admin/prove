@@ -39,7 +39,7 @@
 # `dalek`, which `lean` and a run of everything include, checks that the
 # curve25519-dalek rind builds is the code Beneficial AI Foundation's proofs,
 # which armv7's restate, are about, as `dalek` below describes. After the
-# build, `lean` and a run of everything replay every declaration of rind's
+# build, `lean` and a run of everything replay the declarations of rind's
 # own Lean modules through a fresh kernel, as `kernel_replay` below
 # describes. A run
 # of everything ends by testing the Lean specs the proofs trust on a fixed
@@ -1135,7 +1135,7 @@ lake_put() {
     echo "$rev" >.lake/rind-fetched
 }
 
-# Replays every declaration of the modules the proofs build from this
+# Replays the declarations of the modules the proofs build from this
 # repository through a fresh copy of Lean's kernel, as
 # `admin/kernel-replay.lean` describes, so the axioms `#print axioms` pins in
 # each `Rind/<Arch>/Axioms.lean` rest on what the kernel accepted, not on the

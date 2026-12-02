@@ -45,6 +45,10 @@ unsafe def readModule (module : Name) : IO Replayed := do
   -- The regions stay mapped until exit, since the declarations live in them.
   let parts ← readModuleDataParts fnames
   let some (first, _) := parts[0]? | throw <| IO.userError s!"kernel-replay: cannot read {module}"
+  -- A module-system file's exported part leaves out its private declarations
+  -- and unexposed bodies, which only its private part holds.
+  if first.isModule && parts.size != 3 then
+    throw <| IO.userError s!"kernel-replay: {module} has no .olean.private beside {mFile}"
   let some (last, _) := parts.back? | unreachable!
   return { imports := first.imports, constants := last.constNames.zip last.constants }
 
@@ -124,6 +128,8 @@ unsafe def replayChunk (mods : Std.HashMap Name Replayed) (base : Kernel.Environ
 
 unsafe def main (args : List String) : IO UInt32 := do
   initSearchPath (← findSysroot)
+  -- The Lake workspace, `proofs/`, whose own builds are this repository's.
+  let root := (← IO.FS.realPath (← IO.currentDir)).toString
   let names := args.toArray.map String.toName
   if names.isEmpty || names.any (·.isAnonymous) then
     throw <| IO.userError "usage: kernel-replay <module>..."
@@ -163,6 +169,12 @@ unsafe def main (args : List String) : IO UInt32 := do
         unless mods.contains i.module || seen.contains i.module do
           seen := seen.insert i.module
           imports := imports.push { module := i.module, importAll := true }
+    -- A module of this repository's own build that is not an argument would
+    -- load unchecked here, so the caller's list of modules missed it.
+    for i in imports do
+      let path ← IO.FS.realPath (← findOLean i.module)
+      if path.toString.startsWith root && !path.toString.startsWith (root ++ "/.lake/packages/") then
+        throw <| IO.userError s!"kernel-replay: {i.module}, from this build at {path}, is imported but not an argument"
     let env ← importModules imports {} (loadExts := false)
     let mut tasks := #[]
     for i in [0:order.size:chunkSize] do
