@@ -484,14 +484,19 @@ impl Pool {
     /// at one iteration and can stop there for a slow handshake, so even one
     /// iteration has to exercise the whole pool.
     fn run(&self, iterations: Iterations) -> Duration {
+        let requested = iterations.get();
+        let workers = self.work.len() as u64;
+        let per_worker = requested.div_ceil(workers);
         let start = Instant::now();
         for work in &self.work {
-            work.send(iterations.get()).unwrap();
+            work.send(per_worker).unwrap();
         }
         self.wait();
-        // Swole divides this by the iteration count. Normalize by the worker
-        // count here so the result is wall time per completed handshake.
-        start.elapsed() / u32::try_from(self.work.len()).unwrap()
+        // Swole divides this by the requested count. Adjust for the round-up
+        // so the result is wall time per completed handshake.
+        start
+            .elapsed()
+            .mul_f64(requested as f64 / (per_worker as f64 * workers as f64))
     }
 }
 
