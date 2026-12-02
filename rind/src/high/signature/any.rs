@@ -10,7 +10,7 @@ use super::ml_dsa;
 use super::slh_dsa;
 use super::{ecdsa, ed25519, rsa};
 use crate::error::{Error, KeyFormatError};
-use crate::high::asn1::{self, Type, oid, pkix};
+use crate::high::asn1::{self, oid, pkix};
 use crate::low;
 #[cfg(feature = "ml-dsa")]
 use crate::mid::mldsa::{MlDsa44, MlDsa65, MlDsa87};
@@ -138,7 +138,7 @@ impl KeyPair {
     /// `ml-dsa` and `slh-dsa` features.
     pub fn from_pkcs8(der: &[u8]) -> Result<Self, Error> {
         let _entry = low::Entry::new_secret();
-        let key = pkix::OneAsymmetricKey::from_bytes(der).map_err(KeyFormatError::Asn1)?;
+        let key: pkix::OneAsymmetricKey<'_> = asn1::decode_key(der)?;
         let algorithm = &key.privateKeyAlgorithm;
         let id = &algorithm.algorithm;
 
@@ -160,7 +160,7 @@ impl KeyPair {
         if *id == oid::id_ed25519 {
             return ed25519::KeyPair::from_pkcs8(der).map(Self::Ed25519);
         }
-        if crate::high::rsa::KEY_ALGORITHMS.contains(&id) {
+        if id.is_one_of(&crate::high::rsa::key_algorithms!()) {
             return rsa::KeyPair::from_pkcs8(der).map(Self::Rsa);
         }
         if let Some((_, load)) = POST_QUANTUM.iter().find(|(oid, _)| *oid == id) {

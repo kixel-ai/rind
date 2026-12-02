@@ -170,8 +170,7 @@ impl<P: ParameterSet> KeyPair<P> {
     pub fn from_pkcs8(der: &[u8]) -> Result<Self, Error> {
         let _entry = low::Entry::new_secret();
         let p8 = pkcs8::Key::decode(der, &[P::ALGORITHM.oid], None)?;
-        let private_key =
-            pkix::MlDsaPrivateKey::from_bytes(p8.private_key()).map_err(KeyFormatError::Asn1)?;
+        let private_key: pkix::MlDsaPrivateKey<'_> = asn1::decode_key(p8.private_key())?;
         let key = match private_key {
             pkix::MlDsaPrivateKey::Seed(seed) => Self::from_seed(seed.as_octets())?,
             pkix::MlDsaPrivateKey::ExpandedKey(key) => {

@@ -207,8 +207,7 @@ impl PublicKey {
     /// RFC 9474 forbids `rsaEncryption` for these keys, so it is refused.
     pub fn from_spki(algorithm: &'static Algorithm, spki: &[u8]) -> Result<Self, Error> {
         let _entry = low::Entry::new_public();
-        let spki =
-            pkix::FixedAlgorithmPublicKeyInfo::from_bytes(spki).map_err(KeyFormatError::Asn1)?;
+        let spki: pkix::FixedAlgorithmPublicKeyInfo<'_> = asn1::decode_key(spki)?;
         if spki.algorithm.body() != algorithm.algorithm_id {
             return Err(KeyFormatError::MismatchedSpkiAlgorithm.into());
         }

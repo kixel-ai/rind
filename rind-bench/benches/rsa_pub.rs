@@ -404,6 +404,51 @@ mod rsa2048_pss_sha256_verify {
     }
 }
 
+/// The RSA-2048 key's `SubjectPublicKeyInfo`, `rsaEncryption` with `NULL`
+/// parameters.
+fn spki_2048() -> Vec<u8> {
+    rind::rsa::PublicKey::new(PUBLIC_KEY_2048)
+        .unwrap()
+        .to_spki()
+        .as_ref()
+        .to_vec()
+}
+
+// Loading a public key from its `SubjectPublicKeyInfo`, as X.509 carries it.
+// ring parses a key only as it verifies, and verified-garbage takes no DER,
+// so neither has a row.
+mod rsa2048_load_spki {
+    use swole::bench;
+
+    use super::*;
+
+    #[bench(setup = spki_2048)]
+    fn aws_lc_rs(spki: &[u8]) {
+        black_box(aws_lc_rs::rsa::PublicKey::from_der(black_box(spki)).unwrap());
+    }
+
+    #[bench(setup = spki_2048)]
+    fn rustcrypto(spki: &[u8]) {
+        use rsa::pkcs8::DecodePublicKey;
+        black_box(rsa::PublicKey::from_public_key_der(black_box(spki)).unwrap());
+    }
+
+    fn rind_input() -> Dit<Vec<u8>> {
+        Dit::hold(spki_2048())
+    }
+
+    #[bench(setup = rind_input)]
+    fn rind(spki: &Dit<Vec<u8>>) {
+        black_box(rind::rsa::PublicKey::from_spki(black_box(spki)).unwrap());
+    }
+
+    #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
+    #[bench(setup = spki_2048)]
+    fn openssl(spki: &[u8]) {
+        black_box(openssl::pkey::PKey::public_key_from_der(black_box(spki)).unwrap());
+    }
+}
+
 mod rsa2048_oaep_sha256_encrypt {
     use rind::rsa::{DecryptingKey, EncryptingKey, OAEP_SHA256};
     use swole::bench;

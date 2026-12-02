@@ -573,6 +573,43 @@ macro_rules! load {
 }
 
 load!(rsa2048_load, "../../rind/src/high/rsa/rsa2048.der");
+
+// Loading a PKCS#8 private key, as each library takes it from storage:
+// verified-garbage takes no DER, only parsed components, so it has no row.
+mod rsa2048_load_pkcs8 {
+    use swole::bench;
+
+    use super::*;
+
+    const PKCS8: &[u8] = include_bytes!("../../rind/src/high/rsa/rsa2048.pkcs8.der");
+
+    #[bench]
+    fn ring() {
+        black_box(ring::rsa::KeyPair::from_pkcs8(black_box(PKCS8)).unwrap());
+    }
+
+    #[bench]
+    fn aws_lc_rs() {
+        black_box(aws_lc_rs::rsa::KeyPair::from_pkcs8(black_box(PKCS8)).unwrap());
+    }
+
+    #[bench]
+    fn rustcrypto() {
+        use rsa::pkcs8::DecodePrivateKey;
+        black_box(rsa::PrivateKey::from_pkcs8_der(black_box(PKCS8)).unwrap());
+    }
+
+    #[bench(setup = dit)]
+    fn rind(_: &Dit<()>) {
+        black_box(rind::rsa::KeyPair::from_pkcs8(black_box(PKCS8)).unwrap());
+    }
+
+    #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
+    #[bench]
+    fn openssl() {
+        black_box(openssl::pkey::PKey::private_key_from_pkcs8(black_box(PKCS8)).unwrap());
+    }
+}
 load!(rsa8192_load, "../../rind/src/high/rsa/rsa8192.der");
 
 fn main() {

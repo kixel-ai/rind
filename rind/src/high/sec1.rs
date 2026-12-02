@@ -42,20 +42,26 @@ pub(crate) struct Decoded<'a> {
 
 /// Decodes an `ECPrivateKey`, refused if it names a curve other than `curve`.
 pub(crate) fn decode<'a>(der: &'a [u8], curve: &asn1::ObjectId) -> Result<Decoded<'a>, Error> {
-    let ecpk = asn1::pkix::EcPrivateKey::from_bytes(der).map_err(KeyFormatError::Asn1)?;
+    let ecpk: asn1::pkix::EcPrivateKey<'_> = asn1::decode_key(der)?;
 
     // nb. ecpk.version has one variant, so if it decoded property it is guaranteed
     // to be EcPrivateKeyVer::ecPrivkeyVer1
 
-    match ecpk.parameters.inner() {
-        Some(x) if x == curve => {}
+    match &ecpk.parameters.0 {
+        // Compared by value, as Aeneas cannot translate comparing references.
+        Some(x) if *x == *curve => {}
         None => {}
         _ => return Err(KeyFormatError::MismatchedSec1Curve.into()),
     }
 
+    // A `match` rather than `map` through a closure, which Aeneas cannot
+    // translate, so `proofs/` can prove key loading.
     Ok(Decoded {
         private_key: ecpk.privateKey.as_octets(),
-        public_key: ecpk.publicKey.inner().as_ref().map(|x| x.as_octets()),
+        public_key: match &ecpk.publicKey.0 {
+            Some(x) => Some(x.as_octets()),
+            None => None,
+        },
     })
 }
 

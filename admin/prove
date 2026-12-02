@@ -2137,32 +2137,59 @@ extract_kdf() {
         "$out/lean/Rind/$dir/Kdf/Funs.lean" >"proofs/Rind/$dir/Kdf/Funs.lean"
 }
 
-# DER ECDSA signatures' decoding, `high::ecdsa::der_to_fixed` and the ASN.1
-# parsing it calls, in a translation of its own that every target's links:
-# it is the same Rust on every target, generic over no curve, and returns
-# only a `bool` and the bytes it wrote, which mean the same in every
-# namespace, so one proof, `proofs/Rind/Der/EcdsaSig.lean`, covers them all.
-# Aeneas's usize is of either width. The encoder, whose methods hold nested
-# mutable borrows, and the `Debug` impls are opaque; no decoding calls them,
-# and `proofs/Rind/Der/{Types,Funs}External.lean` declare them. `low::ct` is
-# opaque too, since Aeneas writes the `==` passed to `into_public` as a
-# `Prop`, and `FunsExternal.lean` takes it at `bool`.
+# DER decoding, in a translation of its own that every target's links: DER
+# ECDSA signatures' `high::ecdsa::der_to_fixed`; the key containers' decoders,
+# SEC 1's (`sec1::decode`, `decode_pkcs8`), SPKI's (`spki::decode`), and RSA's
+# public key's (`rsa::spki_components`, `pkcs1_components`), with the
+# `pkcs8::Key::decode` they call; the ASN.1 parsing all of them call; and the
+# OIDs of the curves rind's targets prove, which `C::oid()` returns. Each is
+# the same Rust on every target, generic over no curve, and returns only
+# slices of its input, a `bool`, and errors, which mean the same in every
+# namespace, so one proof under `proofs/Rind/Der/` covers them all. Aeneas's
+# usize is of either width. The encoder, whose methods hold nested mutable
+# borrows, the encoded lengths, `Integer::new`, which only encoding calls, and
+# the `Debug` impls are opaque; no decoding calls them, and
+# `proofs/Rind/Der/{Types,Funs}External.lean` declare them. `low::ct` is opaque
+# too, since Aeneas writes the `==` passed to `into_public` as a `Prop`, and
+# `FunsExternal.lean` takes it at `bool`. So is `Any`'s derived `PartialEq`,
+# whose comparison of what both sides borrow Aeneas cannot translate, and
+# which `FunsExternal.lean` models.
 extract_der() {
     (cd rind && charon cargo --preset=aeneas \
         --start-from crate::high::ecdsa::der_to_fixed \
+        --start-from crate::high::sec1::decode \
+        --start-from crate::high::sec1::decode_pkcs8 \
+        --start-from crate::high::spki::decode \
+        --start-from crate::high::rsa::spki_components \
+        --start-from crate::high::rsa::pkcs1_components \
+        --start-from crate::high::asn1::oid::id_prime256v1 \
+        --start-from crate::high::asn1::oid::secp384r1 \
         --opaque crate::low \
+        --opaque crate::high::asn1::Integer::new \
+        --opaque '{impl core::cmp::PartialEq<_> for crate::high::asn1::Any}::eq' \
         --opaque crate::high::asn1::Encoder \
         --opaque 'crate::high::asn1::Encoder::_' \
         --opaque 'crate::high::asn1::_::encode' \
         --opaque 'crate::high::asn1::_::encode_with_tag' \
         --opaque 'crate::high::asn1::pkix::_::encode_with_tag' \
+        --opaque 'crate::high::asn1::_::encoded_len' \
+        --opaque 'crate::high::asn1::pkix::_::encoded_len' \
+        --opaque 'crate::high::asn1::pkix::_::body_len' \
         --opaque 'crate::high::asn1::_::fmt' \
         --opaque 'crate::high::asn1::pkix::_::fmt' \
         --dest-file "$PWD/../$out/der.llbc" \
         -- -p rind --lib --target x86_64-unknown-linux-gnu)
     aeneas_cached aeneas "$out/der.llbc" "$out/lean" -backend lean -split-files -abort-on-error \
         -no-progress-bar -subdir Rind/Der -namespace rind.der
-    cp "$out/lean/Rind/Der/Types.lean" "$out/lean/Rind/Der/Funs.lean" proofs/Rind/Der/
+    # Aeneas declares `Option<T>`'s and `Context<T>`'s `Type` impls over a
+    # `T` of any universe, which their `from_bytes`, a trait default whose
+    # body binds a `Parser`, cannot take; every type here is in `Type`. See
+    # UPSTREAM.md, "Aeneas declares a generic impl's parameter at any
+    # universe".
+    local file
+    for file in Types Funs; do
+        sed 's/Type _/Type/g' "$out/lean/Rind/Der/$file.lean" >"proofs/Rind/Der/$file.lean"
+    done
 }
 
 # Charon's builds take target directories of their own, the portable
