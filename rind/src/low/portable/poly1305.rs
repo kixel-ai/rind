@@ -16,7 +16,17 @@ use mac_poly1305::state_t;
 
 #[cfg(any(target_pointer_width = "32", test))]
 #[path = "hacl_poly1305.rs"]
-#[allow(dead_code, unreachable_pub, unused_parens)]
+#[allow(
+    dead_code,
+    unreachable_pub,
+    unused_parens,
+    clippy::allow_attributes_without_reason,
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "HACL*'s extracted code, kept as libcrux ships it, lint attributes included: HACL*'s F* proof bounds \
+              every index and slice for the state, key, and message `Hacl` passes, and its only flagged arithmetic \
+              is `wrapping_rem` by 16 of a public length"
+)]
 mod mac_poly1305;
 
 #[cfg(all(rind_backend = "portable", target_pointer_width = "64"))]
@@ -55,7 +65,8 @@ impl Hacl {
     }
 }
 
-#[cfg(all(test, target_pointer_width = "64"))]
+#[cfg(test)]
+#[cfg(target_pointer_width = "64")]
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;

@@ -6,38 +6,20 @@ name: Queue
 # the land fixer and re-enqueues it at the back of the queue.
 #
 # `main`'s ruleset requires the build's context, `Queue build / Build`, and
-# its aarch64 job's, `Queue build / Build aarch64 Linux`.
-# GitHub admits a PR to the queue only once its required checks pass on the PR
-# itself, so the report job posts both, as skipped, on every main pull
-# request's head; a skipped check satisfies the requirement.
-# Only the merge group build runs code, and only a maintainer's pick enters
-# the queue.
+# its aarch64 job's, `Queue build / Build aarch64 Linux`. queue-pr.yml reports
+# both as skipped on each pull request, which admits it to the queue; this
+# workflow runs only for a merge group, so its suite on a group's commit is
+# the one the group is judged by, unless a fork PR pushed at that commit
+# reports the skipped ones too, a risk queue-pr.yml accepts.
 on:
-  # Not `pull_request`: GitHub holds a fork's `pull_request` runs for approval
-  # on every push and starts none on a PR with a merge conflict, so the head
-  # lacked the contexts. A `pull_request_target` run takes main's copy of this
-  # file and runs without approval.
-  pull_request_target:
-    branches: [main]
-    # `edited` covers a PR retargeted to main, which needs the contexts too.
-    types: [opened, synchronize, reopened, edited]
   merge_group:
     types: [checks_requested]
-  # The manual fallback: `gh workflow run queue.yml -f sha=<head>` on main
-  # reports the contexts on a head no pull_request_target run reached, such as
-  # one pushed with a `GITHUB_TOKEN`, which starts no run.
-  workflow_dispatch:
-    inputs:
-      sha:
-        description: The PR head commit to report the skipped required contexts on.
-        required: true
 
 permissions:
   contents: read
 
-# No concurrency group: each merge group has its own ref, so its run never had
-# another to replace, and a repeated report only posts the same skipped
-# contexts again.
+# No concurrency group: each merge group has its own ref, so its run never has
+# another to replace.
 
 jobs:
   # The build runs in queue-build.yml so its runner group can admit that
@@ -50,45 +32,4 @@ jobs:
   # hosted runner.
   build:
     name: Queue build
-    if: github.event_name == 'merge_group'
     uses: kixel-ai/rind/.github/workflows/queue-build.yml@main
-
-  # The merge queue still builds every group with the job above; this only
-  # satisfies the PR-side requirement. It holds write access to checks even on
-  # a fork's PR, so it takes nothing from the PR but its head SHA, through the
-  # environment: no checkout, no action, no PR text in the script.
-  report:
-    name: Report Queue
-    # Skips a title or body edit, whose head already carries the contexts.
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'pull_request_target' &&
-      (github.event.action != 'edited' || github.event.changes.base))
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      checks: write
-      # Reads which branches the SHA heads.
-      contents: read
-    steps:
-      - name: Report the skipped required contexts
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          SHA: ${{ inputs.sha || github.event.pull_request.head.sha }}
-        run: |
-          set -euo pipefail
-          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::sha must be a full commit SHA" >&2; exit 1; }
-          # A merge group's commit is public on its gh-readonly-queue/ branch
-          # while the group builds, so anyone can push it as a fork PR's head;
-          # skipped contexts posted on it would pass the group unbuilt. The
-          # queue reads a group's checks only while that branch exists.
-          heads=$(gh api "repos/$REPO/commits/$SHA/branches-where-head" --jq '.[].name')
-          if grep -q '^gh-readonly-queue/' <<<"$heads"; then
-            echo "::error::$SHA heads a merge queue branch; refusing to report its required contexts" >&2
-            exit 1
-          fi
-          for name in 'Queue build / Build' 'Queue build / Build aarch64 Linux'; do
-            gh api "repos/$REPO/check-runs" -f "name=$name" -f head_sha="$SHA" -f status=completed -f conclusion=skipped \
-              -f "output[title]=$name" -f 'output[summary]=Skipped on the pull request; the merge queue builds the group.' --silent
-          done

@@ -14,7 +14,7 @@ cfg_if::cfg_if! {
                     size_of_val(v),
                     memcheck::MemState::Undefined,
                 )
-                .unwrap();
+                .expect("it fails only outside valgrind, which the mode check rules out");
             }
         }
 
@@ -26,7 +26,7 @@ cfg_if::cfg_if! {
                     size_of_val(v),
                     memcheck::MemState::Defined,
                 )
-                .unwrap();
+                .expect("it fails only outside valgrind, which the mode check rules out");
             }
         }
 
@@ -39,7 +39,7 @@ cfg_if::cfg_if! {
                     size_of_val(&v),
                     memcheck::MemState::Undefined,
                 )
-                .unwrap();
+                .expect("it fails only outside valgrind, which the mode check rules out");
             }
             v
         }
@@ -53,7 +53,7 @@ cfg_if::cfg_if! {
                     size_of_val(&v),
                     memcheck::MemState::Defined,
                 )
-                .unwrap();
+                .expect("it fails only outside valgrind, which the mode check rules out");
             }
             v
         }
@@ -159,8 +159,10 @@ cfg_if::cfg_if! {
         )
     ))] {
         #[inline(always)]
-        // The operand appears only in a comment, so no register width is printed.
-        #[allow(asm_sub_register)]
+        #[allow(
+            asm_sub_register,
+            reason = "the operand appears only in a comment, so no register width is printed"
+        )]
         fn opaque_u32(mut v: u32) -> u32 {
             // SAFETY: the assembly is empty, so it reads, writes, and
             // clobbers nothing but returns `v` in the register it took it in.
@@ -205,7 +207,13 @@ macro_rules! opaque_via {
     ($via:ident: $($t:ty),*) => {$(
         impl Opaque for $t {
             #[inline(always)]
-            #[allow(trivial_numeric_casts, clippy::cast_possible_truncation, clippy::cast_sign_loss, clippy::cast_lossless)]
+            #[allow(
+                trivial_numeric_casts,
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                clippy::cast_lossless,
+                reason = "the value widens to the barrier's word and back, so it returns unchanged"
+            )]
             fn opaque(self) -> Self {
                 $via(self as _) as $t
             }

@@ -38,13 +38,14 @@ crates and their dependents in one pass with clippy as the compiler wrapper,
 runs them, and runs the repository lints that take a second.
 A change to rind's private code under `rind/src/low/` skips its dependents, and
 one to `rind/src/{low,mid,high}/` runs only rind's tests for the primitive
-families it touches, by the map in `admin/test-scope.toml`; a test added to
+families it touches, by the map in `admin/test-scope.toml`, and skips the
+dependents too unless it changes a public signature or a file other than Rust
+source; a test added to
 `rind/tests/`, or a primitive's new file, needs its entry there, which `just
-check` checks. `just ci` runs the PR check's gate over the same diff, adding
+check` checks. `just ci` runs the pre-PR gate over the same diff, adding
 the Rust targets' other builds and the docs, the site, the semver marks, and
-`admin/binary-size`, which reports in the job summary what
-the diff does to rind's bytes in two small programs, passing whatever the
-change. `just ci --all` (`just gate`) runs
+`admin/binary-size`, which reports what the diff does to rind's bytes in two
+small programs, passing whatever the change. `just ci --all` (`just gate`) runs
 every module over the whole tree, the cross, MSRV, wasm, no-std, adapter-API,
 constant-time, structure, Python, Dart, OpenSSL, and patch modules among
 them, which gate no merge and run nightly; `CHECK_MODULES=cross just ci` runs
@@ -92,18 +93,14 @@ Have at least these sections:
 - **Alternatives**: any alternative approaches considered.
 - **Follow-ups**: any issues encountered or quests created.
 
-Run `just check` before every push; `pr-check.yml` runs `just ci` on the PR.
+Run `just check` before every push, and `just ci` on each head that goes to review or into the merge queue: before opening a PR, marking it ready, or pushing to a ready one. CI runs no checks on pull requests, so these local runs are the only checks a PR gets before the merge queue. Dependabot's PRs, which no agent wrote, get their `just ci` from whoever reviews them, before the pick; release-plz's release PR needs none, since the queue and `just release-check` cover it. Never run an outside contributor's PR (its author lacks write access) on your own host: its `justfile`, build scripts, and tests run with your credentials. Its first run is the merge queue's, after the maintainer has read it and picked it. To test on another platform, such as macOS, run the checks on a host that has it over SSH.
 
-The scheduled workflows run as [TESTING.md](TESTING.md#scheduled-workflows) lists, or on demand with `gh workflow run <name> --ref <branch>`, a `bench` or `ctgrind` dispatch naming only what the change reaches. None of them runs on a pull request, where only the PR check's gate runs: dispatch the ones your change reaches on your branch before review. `prove` also runs on each push to main that reaches it, checking the bytes, and the HOL Light and Lean proofs and the cosimulation for inputs main has not passed. Its proofs gate no merge: a failure on main alerts, and a release waits for them (see [Releases](#releases)).
+The scheduled workflows run as [TESTING.md](TESTING.md#scheduled-workflows) lists, or on demand with `gh workflow run <name> --ref <branch>`, a `bench` or `ctgrind` dispatch naming only what the change reaches. None of them runs on a pull request: dispatch the ones your change reaches on your branch before review. `prove` also runs on each push to main that reaches it, checking the bytes, and the HOL Light and Lean proofs and the cosimulation for inputs main has not passed. Its proofs gate no merge: a failure on main alerts, and a release waits for them (see [Releases](#releases)).
 PRs land on `main` through GitHub's merge queue, one PR at a time, as squash commits.
 Queue the reviewed head with `quest merge <pr> --land <sha>` (`/quest-merge` does this).
-`pr-check.yml` runs `just ci` over the PR's diff on a GitHub-hosted runner, so a check that the PR's own changes fail shows red here first; it does not rerun when main moves, so the queue can still fail a group it passed. It is advisory, since main's ruleset requires only the queue's builds.
-On release-plz's release PR it runs only the site's check, over the whole site, since the queue's `just ci` and `just release-check` still run on it.
-`pr-macos.yml` runs rind's debug tests on a GitHub-hosted Apple-silicon runner when a PR changes `rind/`, the root `Cargo.toml`, or `Cargo.lock`, so a macOS-only break shows on its PR rather than first in the nightly `build`; it is advisory too.
-release-plz's release PR skips it, since the queue's `just ci` and `just release-check` still run on it.
-`queue.yml`'s `pull_request_target` job posts the required `Queue build / Build` check as skipped on each push to a pull request, a fork's included, running `main`'s copy without checking out the PR and refusing a merge group's commit; a head pushed with a `GITHUB_TOKEN` starts no run, so `gh workflow run queue.yml --ref main -f sha=<head>` reports it. The merge group runs `just ci` against the merge group's base on the self-hosted runner, and that job's own result decides the group.
-It runs only the host's Rust checks and the quick repository lints (`CHECK_QUEUE` in `sh/dispatch.sh`), leaving the PR check's slower modules to the PR, and every other check, the Intel SDE models, `regenerate`, and `prove` among them, to its schedule: a break two PRs make only together shows there, on `main`, and is fixed there. It uploads Cargo's build timings as the `cargo-timings` artifact.
-Beside it, `Queue build / Build aarch64 Linux` runs the group's `rs` module, its tests, natively on aarch64, in a VM on the maintainer's Mac mini (`admin/mac-mini-runners`), and is posted as skipped on pull requests the same way; main's ruleset requires its context too, so it fails the group as `Build` does.
+`queue-pr.yml`'s `pull_request_target` run reports the required `Queue build / Build` check as a skipped job on each push to or edit of a pull request, a fork's included, running `main`'s copy with read access only, without checking out the PR or starting a runner; a head pushed with a `GITHUB_TOKEN` starts no run, so edit its PR's title or body to report it, and GitHub starts no `pull_request_target` run for a fork branch named like a SHA, so open that PR again from another branch. `queue.yml` runs only for the merge group, so no pull request's run can hide the group's checks. The merge group runs `just ci` against the merge group's base on the self-hosted runner, and that job's own result decides the group, unless a fork PR pushed at the group's public commit reports its skipped contexts there: accepted, since a group holds only picked PRs (see `queue-pr.yml`).
+It runs only the host's Rust checks and the quick repository lints (`CHECK_QUEUE` in `sh/dispatch.sh`), leaving `just ci`'s slower `pr` modules to the local run before the PR, and every other check, the Intel SDE models, `regenerate`, and `prove` among them, to its schedule: a break two PRs make only together shows there, on `main`, and is fixed there. It uploads Cargo's build timings as the `cargo-timings` artifact.
+Beside it, `Queue build / Build aarch64 Linux` runs the group's `rs` module, its tests, natively on aarch64, in a VM on the maintainer's Mac mini (`admin/mac-mini-runners`), and is reported as skipped on pull requests the same way; main's ruleset requires its context too, so it fails the group as `Build` does.
 These builds live in `.github/workflows/queue-build.yml`, which the merge group calls from `main`, so a PR's edit to it runs only after the PR lands.
 A PR the queue drops for a failed build or a conflict gets a Codex fixer, which requeues it or hands it back with a diagnosis.
 The admin bypass of `main`'s ruleset is for emergencies.
@@ -146,6 +143,7 @@ Release-plz regenerates the notes from commit titles on every run, so a correcti
 Delete an entry once its release ships.
 It creates a GitHub Release for each tag it pushes, with its changelog entry as the body, and only rind's marked latest.
 If creating one fails, the release job stops there and alerts, leaving later crates and pyrind's PyPI upload undone. Rerun the failed `Release` run, which finishes them but skips the tag already pushed, then create that tag's Release by hand with `gh release create <tag> --verify-tag --latest=false --title <tag> --notes-file <its CHANGELOG.md entry>`, passing `--latest` for rind's.
+A `rind-openssl-v*` tag without its Release fails only the run's `Find an unattached rind-openssl release` job; once the Release exists, rerun that run's failed jobs, which attach its prebuilt libraries (`sh/openssl-unreleased.sh`).
 A rerun uses the workflow and scripts as of the release's commit, so when one of them caused the failure, land the fix, then run `gh workflow run release.yml --ref main -f before=<the release commit's parent>`. That run uploads whatever pyrind and pyrind-cryptography release PyPI lacks (`sh/pypi-unpublished.sh`), and publishes and attests any crate the release left undone. A push to `main` touching `release.yml` starts a run too, but one covering only its own commits, so it attests no crate the release published.
 
 A release PR merges only after `just release-check` passes at its head, so nothing publishes that the full suite has not passed.
@@ -158,6 +156,7 @@ Before a release PR's commit publishes, `release.yml`'s Proofs job waits for a `
 
 Each published `rind-<consumer>` adapter's version begins with the breaking part of the upstream version it adapts (major.minor below 1.0, major from 1.0 on), so rind-rustls 0.23.x adapts rustls 0.23; the rest of the version is the adapter's own.
 `sh/adapter-versions.sh`, in `just ci`, fails when the two drift.
+rind-openssl, unpublished, declares OpenSSL 3 as its upstream, so the same check keeps its major at 3, the provider ABI its libraries load into: when a release PR proposes 4.0.0, set its next 3.x version by hand on `main`, which release-plz then releases as is.
 An adapter's API is its upstream's, so it changes only with upstream's; the PR that moves an adapter to upstream's next breaking release sets the adapter's version to match.
 release-plz cannot cap a bump: a breaking change it finds in an adapter, by cargo-semver-checks or a `!` commit, makes its release PR propose the next breaking version, which that check then fails.
 A change that restores upstream's API fixes a bug: set its patch version by hand, and the maintainer yanks the divergent releases if needed. Hold or revert any other breaking change.

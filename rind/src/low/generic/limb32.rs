@@ -13,23 +13,68 @@
 // behind a value barrier: see admin/import-fiat.
 #[path = "fiat/p256_32.rs"]
 #[rustfmt::skip]
-#[allow(clippy::all, dead_code, trivial_numeric_casts, unreachable_pub, unused_mut)]
+#[allow(
+    clippy::all,
+    clippy::allow_attributes_without_reason,
+    clippy::indexing_slicing,
+    dead_code,
+    trivial_numeric_casts,
+    unreachable_pub,
+    unused_mut,
+    reason = "fiat-crypto's generated code, as admin/import-fiat prints it: it indexes fixed-size arrays at constant offsets below their lengths"
+)]
 mod fiat_p256;
 #[path = "fiat/p256_scalar_32.rs"]
 #[rustfmt::skip]
-#[allow(clippy::all, dead_code, trivial_numeric_casts, unreachable_pub, unused_mut)]
+#[allow(
+    clippy::all,
+    clippy::allow_attributes_without_reason,
+    clippy::indexing_slicing,
+    dead_code,
+    trivial_numeric_casts,
+    unreachable_pub,
+    unused_mut,
+    reason = "fiat-crypto's generated code, as admin/import-fiat prints it: it indexes fixed-size arrays at constant offsets below their lengths"
+)]
 mod fiat_p256_scalar;
 #[path = "fiat/p384_32.rs"]
 #[rustfmt::skip]
-#[allow(clippy::all, dead_code, trivial_numeric_casts, unreachable_pub, unused_mut)]
+#[allow(
+    clippy::all,
+    clippy::allow_attributes_without_reason,
+    clippy::indexing_slicing,
+    dead_code,
+    trivial_numeric_casts,
+    unreachable_pub,
+    unused_mut,
+    reason = "fiat-crypto's generated code, as admin/import-fiat prints it: it indexes fixed-size arrays at constant offsets below their lengths"
+)]
 mod fiat_p384;
 #[path = "fiat/p384_scalar_32.rs"]
 #[rustfmt::skip]
-#[allow(clippy::all, dead_code, trivial_numeric_casts, unreachable_pub, unused_mut)]
+#[allow(
+    clippy::all,
+    clippy::allow_attributes_without_reason,
+    clippy::indexing_slicing,
+    dead_code,
+    trivial_numeric_casts,
+    unreachable_pub,
+    unused_mut,
+    reason = "fiat-crypto's generated code, as admin/import-fiat prints it: it indexes fixed-size arrays at constant offsets below their lengths"
+)]
 mod fiat_p384_scalar;
 #[path = "fiat/p521_32.rs"]
 #[rustfmt::skip]
-#[allow(clippy::all, dead_code, trivial_numeric_casts, unreachable_pub, unused_mut)]
+#[allow(
+    clippy::all,
+    clippy::allow_attributes_without_reason,
+    clippy::indexing_slicing,
+    dead_code,
+    trivial_numeric_casts,
+    unreachable_pub,
+    unused_mut,
+    reason = "fiat-crypto's generated code, as admin/import-fiat prints it: it indexes fixed-size arrays at constant offsets below their lengths"
+)]
 mod fiat_p521;
 
 /// One limb.
@@ -43,6 +88,10 @@ type SignedWide = i64;
 
 /// `x`'s limbs, low first, which `buf` holds.
 fn limbs<'a, const N: usize>(x: &[u64], buf: &'a mut [Limb; N]) -> &'a [Limb] {
+    #[expect(
+        clippy::arithmetic_side_effects,
+        reason = "x is a slice of 8-byte words, so 2 * x.len() fits in usize"
+    )]
     let buf = &mut buf[..2 * x.len()];
     for (pair, word) in buf.as_chunks_mut::<2>().0.iter_mut().zip(x) {
         *pair = [*word as u32, (*word >> 32) as u32];

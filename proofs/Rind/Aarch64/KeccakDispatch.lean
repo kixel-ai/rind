@@ -20,7 +20,7 @@ that one is held, its check of whether Keccak-f runs on the SHA3 instructions
 alone, and its check of whether the CPU has them pass. None reads an input. -/
 def RunsSha3 : Prop :=
   (∃ e, low.entry.Entry.new_secret = ok e) ∧ low.entry.Entry.assert_held = ok () ∧
-    (∃ t, low.aarch64.cpu.HaveSha3.check_keccak = ok t) ∧
+    (∃ t, low.aarch64.cpu.HaveSha3.check_fast = ok t) ∧
     ∃ t, low.aarch64.cpu.HaveSha3.check = ok t
 
 theorem sha3_new_secret_spec (h : RunsSha3) : low.entry.Entry.new_secret ⦃ _ => True ⦄ := by
