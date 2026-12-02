@@ -833,20 +833,22 @@ proofs on VG's routines are in `Rind.X86_64.Ed25519Ifma`, and on rind's
 AVX-IFMA re-encoding of its verification in `Rind.X86_64.Ed25519AvxIfma`. -/
 def NoCurveIfma : Prop := low.x86_64.curve25519_ifma.Curve25519Ifma.check = ok none
 
-/-- RFC 7748's X25519, as the dispatch computes it where `CurveIfma o`:
-VG's spec, `vgX25519`, on the CPUs that run VG's routines, and HOL Light's
-`rfcx25519` on the rest. -/
-def cpuX25519 : Option low.x86_64.curve25519_ifma.Curve25519Ifma → Nat → Nat → Nat
-  | none => rfcx25519
-  | some _ => vgX25519
-
 open Classical in
 /-- RFC 7748's X25519, as the variable-point ladder's dispatch computes it
 where `CurveIfmaLadder o`: VG's spec, `vgX25519`, on the CPUs that run VG's
 routine or rind's AVX-IFMA re-encoding of it, and HOL Light's `rfcx25519` on
 the rest. -/
-noncomputable def ladderX25519 (o : Option low.x86_64.curve25519_ifma.Curve25519Ifma) : Nat → Nat → Nat :=
+noncomputable def cpuX25519 (o : Option low.x86_64.curve25519_ifma.Curve25519Ifma) : Nat → Nat → Nat :=
   if o.isSome ∨ ∃ a, AvxIfma (some a) then vgX25519 else rfcx25519
+
+/-- X25519 of a scalar and the base point, 9, as the dispatch computes it
+where `CurveIfma o`: VG's spec on the CPUs that run VG's routines, and HOL
+Light's on the rest, those with AVX-IFMA alone included, whose base-point
+routine is s2n-bignum's. armv7, whose proofs are this target's renamed, also
+runs its public key on other code than its shared secret. -/
+def cpuX25519Base : Option low.x86_64.curve25519_ifma.Curve25519Ifma → Nat → Nat
+  | none, k => rfcx25519 k 9
+  | some _, k => vgX25519 k 9
 
 /-- The 32 bytes of four words' number, read back, are the number. -/
 theorem decodeLE_encodeLE_words (w : Std.Array U64 4#usize) :
@@ -872,7 +874,7 @@ of s2n-bignum's twins, whose contracts agree. -/
 @[step]
 theorem curve25519_x25519_mux_spec {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma} (h : Runs) (hi : CurveIfmaLadder o) (res scalar point : Std.Array U64 4#usize) :
     low.x86_64.adx_mux.curve25519_x25519 res scalar point ⦃ r =>
-      wordsNat r.val = ladderX25519 o (wordsNat scalar.val) (wordsNat point.val) ⦄ := by
+      wordsNat r.val = cpuX25519 o (wordsNat scalar.val) (wordsNat point.val) ⦄ := by
   obtain ⟨-, -, ⟨t, ht⟩, -⟩ := h
   obtain ⟨hi, ha⟩ := hi
   unfold low.x86_64.adx_mux.curve25519_x25519
@@ -881,22 +883,22 @@ theorem curve25519_x25519_mux_spec {o : Option low.x86_64.curve25519_ifma.Curve2
   · obtain ⟨a, ha⟩ := ha rfl
     rw [ha, ht]
     rcases a with _ | avx
-    · have hl : ladderX25519 none = rfcx25519 := by
-        unfold ladderX25519
+    · have hl : cpuX25519 none = rfcx25519 := by
+        unfold cpuX25519
         rw [if_neg]
         rintro (h | ⟨a, h⟩)
         · cases h
         · cases Result.ok_injective (h.symm.trans ha)
       rw [hl]
       cases t <;> step*
-    · have hl : ladderX25519 none = vgX25519 := by
-        unfold ladderX25519
+    · have hl : cpuX25519 none = vgX25519 := by
+        unfold cpuX25519
         exact if_pos (Or.inr ⟨avx, ha⟩)
       step as ⟨r, hr⟩
       rw [hl, ← decodeLE_encodeLE_words r, hr]
       rfl
-  · have hl : ladderX25519 (some ifma) = vgX25519 := by
-      unfold ladderX25519
+  · have hl : cpuX25519 (some ifma) = vgX25519 := by
+      unfold cpuX25519
       exact if_pos (Or.inl rfl)
     step as ⟨r, hr⟩
     rw [hl, ← decodeLE_encodeLE_words r, hr]
@@ -905,12 +907,12 @@ theorem curve25519_x25519_mux_spec {o : Option low.x86_64.curve25519_ifma.Curve2
 @[step]
 theorem curve25519_x25519base_mux_spec {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma} (h : Runs) (hi : CurveIfma o) (res scalar : Std.Array U64 4#usize) :
     low.x86_64.adx_mux.curve25519_x25519base res scalar ⦃ r =>
-      wordsNat r.val = cpuX25519 o (wordsNat scalar.val) 9 ⦄ := by
+      wordsNat r.val = cpuX25519Base o (wordsNat scalar.val) ⦄ := by
   obtain ⟨-, -, ⟨t, ht⟩, -⟩ := h
   unfold low.x86_64.adx_mux.curve25519_x25519base
   rw [hi, ht]
   rcases o with _ | ifma
-  · simp only [cpuX25519]
+  · simp only [cpuX25519Base]
     cases t <;> step*
   · step as ⟨r, hr⟩
     rw [← decodeLE_encodeLE_words r, hr, ← encodeLE_nine]

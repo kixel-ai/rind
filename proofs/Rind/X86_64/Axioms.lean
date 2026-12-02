@@ -301,7 +301,9 @@ change to the trust base.
  finish_padded_spec,
  sha256_compress_blocks_avx2_spec,
  sha256_compress_blocks_shaext_spec,
- sha512_block_data_order_avx2_spec] -/
+ sha512_block_data_order_avx2_spec,
+ vg_hmac_sha384_init_avx512_spec,
+ vg_hmac_sha512_init_avx512_spec] -/
 #guard_msgs in
 #print axioms key_new_spec
 
@@ -369,7 +371,9 @@ change to the trust base.
  finish_padded_spec,
  sha256_compress_blocks_avx2_spec,
  sha256_compress_blocks_shaext_spec,
- sha512_block_data_order_avx2_spec] -/
+ sha512_block_data_order_avx2_spec,
+ vg_hmac_sha384_init_avx512_spec,
+ vg_hmac_sha512_init_avx512_spec] -/
 #guard_msgs in
 #print axioms kdf.salt_extract_spec
 
@@ -391,7 +395,9 @@ change to the trust base.
  finish_padded_spec,
  sha256_compress_blocks_avx2_spec,
  sha256_compress_blocks_shaext_spec,
- sha512_block_data_order_avx2_spec] -/
+ sha512_block_data_order_avx2_spec,
+ vg_hmac_sha384_init_avx512_spec,
+ vg_hmac_sha512_init_avx512_spec] -/
 #guard_msgs in
 #print axioms kdf.hkdf_fill
 
@@ -402,7 +408,9 @@ change to the trust base.
  finish_padded_spec,
  sha256_compress_blocks_avx2_spec,
  sha256_compress_blocks_shaext_spec,
- sha512_block_data_order_avx2_spec] -/
+ sha512_block_data_order_avx2_spec,
+ vg_hmac_sha384_init_avx512_spec,
+ vg_hmac_sha512_init_avx512_spec] -/
 #guard_msgs in
 #print axioms kdf.prk_new_fill
 
