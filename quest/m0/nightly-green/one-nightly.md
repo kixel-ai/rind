@@ -65,4 +65,3 @@ Validation: once `nightly.yml` lands, its second scheduled run with `main` uncha
 
 - [release-gate](/quest/m0/release-checks/release-gate.md) - `release-checks.yml`, which calls the suites this makes reusable and gates releases instead of the batches
 - [retire-alert-workflow](/quest/m3/retire-alert-workflow.md) - replaces `alert.yml`, whose list this quest edits
-- [lean-runner-memory](/quest/m0/lean-runner-memory.md) - fixes the `lean` job each batch runs
