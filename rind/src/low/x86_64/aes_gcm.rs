@@ -718,7 +718,9 @@ mod tests {
     // between Vale and by-8, both ways, with a tag wrong in either half, and
     // one long enough to carry out of the counter's low byte. From 256 bytes,
     // each count of the 1 to 7 blocks the VAES-AVX2 kernels' tail takes after
-    // their 128-byte loop, or none.
+    // their 128-byte loop, or none, and from 2 KB, each count of the 0 to 3
+    // whole vectors the AVX-512 kernels' tail takes after their 256-byte
+    // loop, with a partial vector and without.
     #[test]
     fn paths_match() {
         let bytes = |n: usize, seed: u32| -> Vec<u8> {
@@ -775,7 +777,7 @@ mod tests {
             .flat_map(|n| [n.saturating_sub(1), n, n + 1]);
             let mut msg_lens = vec![
                 0, 1, 15, 16, 17, 95, 96, 97, 112, 127, 128, 129, 255, 256, 257, 287, 288, 289,
-                304, 320, 336, 368, 1000, 5000,
+                304, 320, 336, 368, 1000, 2112, 2120, 2176, 2240, 5000,
             ];
             // A TLS record's 16 KB, and a partial block, on VG's side.
             msg_lens.push(16384 + 17);
