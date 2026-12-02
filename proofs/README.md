@@ -570,9 +570,10 @@ computes `Rind/Sha2.lean`'s `compress`.
 
 `Rind/X86_64/VgHmac.lean` restates VG's contract for HMAC-SHA-384's and
 HMAC-SHA-512's key setup with AVX-512 FP16, `initAnyKeyContract` of `sha384I`
-and `sha512I`, as one axiom about each hash's `Hash::hmac_states`. The
-two states it returns hold the hash values of `K₀ ⊕ ipad` and `K₀ ⊕ opad`
-after one block. From them it proves that `HmacKey::with_key` keys HMAC as
+and `sha512I`, as one axiom per wrapper in `low::x86_64::hmac_vg`. The
+two arrays it returns hold the hash values of `K₀ ⊕ ipad` and `K₀ ⊕ opad`
+after one block. From these arrays and the translated Rust that builds the
+states, it proves that `HmacKey::with_key` keys HMAC as
 `HmacKey::new` does. `Rind/X86_64/Axioms.lean` pins the dependencies of the
 HMAC API theorems. Other targets get no joint pad states from
 `low::generic::hmac_vg`. `admin/prove` writes their `VgHmac.lean` and
