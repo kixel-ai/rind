@@ -12,9 +12,12 @@ readme = "README.md"
 
 # One feature per RustCrypto crate this stands in for, each named after it and
 # all on by default, so a build that wants only some, such as a no_std one
-# without RSA, leaves the rest's dependencies out.
+# without RSA, leaves the rest's dependencies out. `std`, on by default as in
+# those crates, gives `signature::Error` its `std::error::Error`, so `?` takes
+# it into a boxed error.
 [features]
-default = ["ed25519", "p256", "p384", "p521", "rsa"]
+default = ["std", "ed25519", "p256", "p384", "p521", "rsa"]
+std = ["signature/std"]
 ed25519 = ["dep:ed25519"]
 p256 = ["dep:p256", "dep:ecdsa"]
 p384 = ["dep:p384", "dep:ecdsa"]

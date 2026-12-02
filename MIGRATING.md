@@ -433,7 +433,10 @@ Each builds for `wasm32-wasip2` and `wasm32-unknown-unknown`, the browser,
 where aws-lc-rs does not build and ring needs a C compiler targeting wasm.
 In the browser, rind needs its JavaScript random source,
 `getrandom = { version = "0.4", features = ["wasm_js"] }`, or rind-ring's
-`wasm32_unknown_unknown_js`, as ring does; [PLATFORMS.md](PLATFORMS.md)
+`wasm32_unknown_unknown_js`, as ring does. rind-signature 2's default `std`
+and rind-aead 0.5 also reach getrandom 0.2, which needs
+`getrandom-02 = { package = "getrandom", version = "0.2", features = ["js"] }`
+there too; [PLATFORMS.md](PLATFORMS.md)
 lists what each adapter's upstream needs there with any backend.
 
 ### rind-ring
