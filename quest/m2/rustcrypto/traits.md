@@ -6,7 +6,7 @@
 
 ## Plan
 
-The adapter uses `kem::Message::from_random_bytes`, which first ships in rind 0.5. Once that release updates the adapter's rind dependency, run `cargo publish --dry-run -p rind-kem` before creating the crate. After the first publish, tag that commit `rind-kem-v0.3.0`, configure trusted publishing for `release.yml` and the `publish` environment, and require it on crates.io. Remove the adapter's `release = false` entry from `.release-plz.toml` and its unpublished note from the README.
+The adapter uses `kem::Message::from_random_bytes`, which first ships in rind 0.5. Once rind 0.5 ships, make sure the adapter's rind dependency selects that release and run `cargo publish --dry-run -p rind-kem`. After the first publish, tag that commit `rind-kem-v0.3.0`, configure trusted publishing for `release.yml` and the `publish` environment, and require it on crates.io. Remove the adapter's `release = false` entry from `.release-plz.toml` and its unpublished note from the README.
 
 ## Waiting
 

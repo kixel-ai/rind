@@ -5,6 +5,7 @@
 //! length and an encapsulation key that fails FIPS 203's modulus check.
 
 use core::convert::Infallible;
+use std::io::{Error, ErrorKind};
 
 use kem::common::rand_core::{CryptoRng, TryCryptoRng, TryRng};
 use kem::{
@@ -39,6 +40,27 @@ impl TryRng for Xorshift {
 }
 
 impl TryCryptoRng for Xorshift {}
+
+struct FailingRng;
+
+impl TryRng for FailingRng {
+    type Error = Error;
+
+    fn try_next_u32(&mut self) -> Result<u32, Error> {
+        Err(ErrorKind::Other.into())
+    }
+
+    fn try_next_u64(&mut self) -> Result<u64, Error> {
+        Err(ErrorKind::Other.into())
+    }
+
+    fn try_fill_bytes(&mut self, dst: &mut [u8]) -> Result<(), Error> {
+        dst.fill(7);
+        Err(ErrorKind::Other.into())
+    }
+}
+
+impl TryCryptoRng for FailingRng {}
 
 fn compare<Ours, Theirs>(seed: u64)
 where
@@ -129,6 +151,10 @@ fn generate_draws_the_seed<Ours: Kem>()
 where
     Ours::DecapsulationKey: KeyInit + KeyExport,
 {
+    assert!(matches!(
+        Ours::DecapsulationKey::try_generate_from_rng(&mut FailingRng),
+        Err(err) if err.kind() == ErrorKind::Other
+    ));
     let rng = Xorshift(99);
     let mut seed = [0u8; 64];
     rng.clone().try_fill_bytes(&mut seed).unwrap();
