@@ -589,6 +589,94 @@ def finish : List Ins :=
    .ldpD .v14 .v15 48,
    .ldpDPost .v8 .v9 64]
 
+/-- Seal's 64 bytes: four 16-byte blocks loaded from `x1`, each XORed with its row of the key stream in `v0`, `v5`, `v10`, and `v15`, hashed, and stored at `x0`, then the next blocks' key streams moved down. -/
+def sealTail64 : List Ins :=
+  [.ld1 4 .b16 .v20 .x1 true,
+   vop (.logic .eor .v20 .v20 .v0),
+   vop (.logic .eor .v21 .v21 .v5),
+   vop (.logic .eor .v22 .v22 .v10),
+   vop (.logic .eor .v23 .v23 .v15),
+   .vg (.umov .x .x11 .v20 0),
+   .vg (.umov .x .x12 .v20 1)] ++
+  polyAdd ++ polyMul ++
+  [.vg (.umov .x .x11 .v21 0),
+   .vg (.umov .x .x12 .v21 1)] ++
+  polyAdd ++ polyMul ++
+  [.vg (.umov .x .x11 .v22 0),
+   .vg (.umov .x .x12 .v22 1)] ++
+  polyAdd ++ polyMul ++
+  [.vg (.umov .x .x11 .v23 0),
+   .vg (.umov .x .x12 .v23 1)] ++
+  polyAdd ++ polyMul ++
+  [.st1 4 .b16 .v20 .x0 true,
+   .vg (.subImm .x .x2 .x2 64),
+   vop (.mov .v0 .v1),
+   vop (.mov .v5 .v6),
+   vop (.mov .v10 .v11),
+   vop (.mov .v15 .v16),
+   vop (.mov .v1 .v2),
+   vop (.mov .v6 .v7),
+   vop (.mov .v11 .v12),
+   vop (.mov .v16 .v17),
+   vop (.mov .v2 .v3),
+   vop (.mov .v7 .v8),
+   vop (.mov .v12 .v13),
+   vop (.mov .v17 .v18),
+   vop (.mov .v3 .v4),
+   vop (.mov .v8 .v9),
+   vop (.mov .v13 .v14),
+   vop (.mov .v18 .v19),
+   .cmpImm .x2 64]
+
+/-- Seal's 16 bytes: a block loaded from `x1`, XORed with the key stream in `v0`, hashed, and stored at `x0`, then the next rows moved down. -/
+def sealTail16 : List Ins :=
+  [.ld1 1 .b16 .v20 .x1 true,
+   vop (.logic .eor .v20 .v20 .v0),
+   .vg (.umov .x .x11 .v20 0),
+   .vg (.umov .x .x12 .v20 1)] ++
+  polyAdd ++ polyMul ++
+  [.st1 1 .b16 .v20 .x0 true,
+   .vg (.subImm .x .x2 .x2 16),
+   vop (.mov .v0 .v5),
+   vop (.mov .v5 .v10),
+   vop (.mov .v10 .v15),
+   .cmpImm .x2 16]
+
+/-- Seal's partial block: clear `v20` and `v21`, set `v22`, count the bytes in `x6`, and point `x1` past them. -/
+def sealPartialInit : List Ins :=
+  [vop (.logic .eor .v20 .v20 .v20),
+   vop (.logic .eor .v21 .v21 .v21),
+   vop (.not .v22 .v20),
+   .movReg .x6 .x2,
+   .vg (.add .x .x1 .x1 .x2)]
+
+/-- The byte before `x1` shifted in below `v20`, and a byte of ones below `v21`. -/
+def sealCompose : List Ins :=
+  [vop (.ext .v20 .v20 .v20 15),
+   .ldrbPreDec .x11 .x1,
+   vop (.ins .b16 .v20 0 .x11),
+   vop (.ext .v21 .v22 .v21 15),
+   .subsImm .x2 .x2 1]
+
+/-- The partial block XORed with the key stream masked to its length, kept in `v21` to hash. -/
+def sealMix : List Ins :=
+  [vop (.logic .and .v0 .v0 .v21),
+   vop (.logic .eor .v20 .v20 .v0),
+   vop (.mov .v21 .v20)]
+
+/-- `v20`'s low byte stored at `x0`, and `v20` shifted a byte down. -/
+def tailStore : List Ins :=
+  [.umovB .x11 .v20 0,
+   .strbPostInc .x11 .x0,
+   vop (.ext .v20 .v20 .v20 1),
+   .subsImm .x6 .x6 1]
+
+/-- The partial block of ciphertext in `v21` hashed. -/
+def sealPartialHash : List Ins :=
+  [.vg (.umov .x .x11 .v21 0),
+   .vg (.umov .x .x12 .v21 1)] ++
+  polyAdd ++ polyMul
+
 /-- Seal's tail: the 64- and 16-byte blocks left, the partial block, and `finish`. -/
 def sealTail : Prog I :=
   (seqs
@@ -597,95 +685,63 @@ def sealTail : Prog I :=
      (.ite (.flags .lt) -- seal_tail_64
        (.block [])
        (.loop -- seal_tail_64_loop
-         (.block
-           ([.ld1 4 .b16 .v20 .x1 true,
-             vop (.logic .eor .v20 .v20 .v0),
-             vop (.logic .eor .v21 .v21 .v5),
-             vop (.logic .eor .v22 .v22 .v10),
-             vop (.logic .eor .v23 .v23 .v15),
-             .vg (.umov .x .x11 .v20 0),
-             .vg (.umov .x .x12 .v20 1)] ++
-            polyAdd ++ polyMul ++
-            [.vg (.umov .x .x11 .v21 0),
-             .vg (.umov .x .x12 .v21 1)] ++
-            polyAdd ++ polyMul ++
-            [.vg (.umov .x .x11 .v22 0),
-             .vg (.umov .x .x12 .v22 1)] ++
-            polyAdd ++ polyMul ++
-            [.vg (.umov .x .x11 .v23 0),
-             .vg (.umov .x .x12 .v23 1)] ++
-            polyAdd ++ polyMul ++
-            [.st1 4 .b16 .v20 .x0 true,
-             .vg (.subImm .x .x2 .x2 64),
-             vop (.mov .v0 .v1),
-             vop (.mov .v5 .v6),
-             vop (.mov .v10 .v11),
-             vop (.mov .v15 .v16),
-             vop (.mov .v1 .v2),
-             vop (.mov .v6 .v7),
-             vop (.mov .v11 .v12),
-             vop (.mov .v16 .v17),
-             vop (.mov .v2 .v3),
-             vop (.mov .v7 .v8),
-             vop (.mov .v12 .v13),
-             vop (.mov .v17 .v18),
-             vop (.mov .v3 .v4),
-             vop (.mov .v8 .v9),
-             vop (.mov .v13 .v14),
-             vop (.mov .v18 .v19),
-             .cmpImm .x2 64]))
+         (.block sealTail64)
          (.flags .ge))),
      (.block
        [.cmpImm .x2 16]),
      (.ite (.flags .lt) -- seal_tail_16
        (.block [])
        (.loop -- seal_tail_16_loop
-         (.block
-           ([.ld1 1 .b16 .v20 .x1 true,
-             vop (.logic .eor .v20 .v20 .v0),
-             .vg (.umov .x .x11 .v20 0),
-             .vg (.umov .x .x12 .v20 1)] ++
-            polyAdd ++ polyMul ++
-            [.st1 1 .b16 .v20 .x0 true,
-             .vg (.subImm .x .x2 .x2 16),
-             vop (.mov .v0 .v5),
-             vop (.mov .v5 .v10),
-             vop (.mov .v10 .v15),
-             .cmpImm .x2 16]))
+         (.block sealTail16)
          (.flags .ge))),
      (.ite (.vg (.zero .x .x2)) -- seal_tail_partial
        (.block [])
        (seqs
-         [(.block
-            [vop (.logic .eor .v20 .v20 .v20),
-             vop (.logic .eor .v21 .v21 .v21),
-             vop (.not .v22 .v20),
-             .movReg .x6 .x2,
-             .vg (.add .x .x1 .x1 .x2)]),
+         [(.block sealPartialInit),
           (.loop -- seal_tail_compose
-            (.block
-              [vop (.ext .v20 .v20 .v20 15),
-               .ldrbPreDec .x11 .x1,
-               vop (.ins .b16 .v20 0 .x11),
-               vop (.ext .v21 .v22 .v21 15),
-               .subsImm .x2 .x2 1])
+            (.block sealCompose)
             (.flags .gt)),
-          (.block
-            [vop (.logic .and .v0 .v0 .v21),
-             vop (.logic .eor .v20 .v20 .v0),
-             vop (.mov .v21 .v20)]),
+          (.block sealMix),
           (.loop -- seal_tail_store
-            (.block
-              [.umovB .x11 .v20 0,
-               .strbPostInc .x11 .x0,
-               vop (.ext .v20 .v20 .v20 1),
-               .subsImm .x6 .x6 1])
+            (.block tailStore)
             (.flags .gt)),
-          (.block
-            ([.vg (.umov .x .x11 .v21 0),
-              .vg (.umov .x .x12 .v21 1)] ++
-             polyAdd ++ polyMul))])),
+          (.block sealPartialHash)])),
      (.block finish)])
+
+/-- Open's 16 bytes: a block loaded from `x1`, XORed with the key stream in `v0`, and stored at `x0`, then the next rows moved down. -/
+def openTail16 : List Ins :=
+  [.ld1 1 .b16 .v20 .x1 true,
+   vop (.logic .eor .v20 .v20 .v0),
+   .st1 1 .b16 .v20 .x0 true,
+   vop (.mov .v0 .v5),
+   vop (.mov .v5 .v10),
+   vop (.mov .v10 .v15),
+   .vg (.subImm .x .x2 .x2 16),
+   .cmpImm .x2 16]
+
+/-- Open's partial block: clear `v20` and `v21`, set `v22`, point `x7` past the bytes, and count them in `x6`. -/
+def openPartialInit : List Ins :=
+  [vop (.logic .eor .v20 .v20 .v20),
+   vop (.logic .eor .v21 .v21 .v21),
+   vop (.not .v22 .v20),
+   .vg (.add .x .x7 .x1 .x2),
+   .movReg .x6 .x2]
+
+/-- The byte before `x7` shifted in below `v20`, and a byte of ones below `v21`. -/
+def openCompose : List Ins :=
+  [vop (.ext .v20 .v20 .v20 15),
+   .ldrbPreDec .x11 .x7,
+   vop (.ins .b16 .v20 0 .x11),
+   vop (.ext .v21 .v22 .v21 15),
+   .subsImm .x2 .x2 1]
+
+/-- The partial block of ciphertext, masked to its length, hashed, then XORed with the key stream. -/
+def openMix : List Ins :=
+  [vop (.logic .and .v20 .v20 .v21),
+   .vg (.umov .x .x11 .v20 0),
+   .vg (.umov .x .x12 .v20 1)] ++
+  polyAdd ++ polyMul ++
+  [vop (.logic .eor .v20 .v20 .v0)]
 
 /-- Open's tail: the 16-byte blocks left, the partial block, and `finish`. -/
 def openTail : Prog I :=
@@ -695,45 +751,18 @@ def openTail : Prog I :=
      (.ite (.flags .lt) -- open_tail_16
        (.block [])
        (.loop -- open_tail_16_loop
-         (.block
-           [.ld1 1 .b16 .v20 .x1 true,
-            vop (.logic .eor .v20 .v20 .v0),
-            .st1 1 .b16 .v20 .x0 true,
-            vop (.mov .v0 .v5),
-            vop (.mov .v5 .v10),
-            vop (.mov .v10 .v15),
-            .vg (.subImm .x .x2 .x2 16),
-            .cmpImm .x2 16])
+         (.block openTail16)
          (.flags .ge))),
      (.ite (.vg (.zero .x .x2)) -- open_tail_partial
        (.block [])
        (seqs
-         [(.block
-            [vop (.logic .eor .v20 .v20 .v20),
-             vop (.logic .eor .v21 .v21 .v21),
-             vop (.not .v22 .v20),
-             .vg (.add .x .x7 .x1 .x2),
-             .movReg .x6 .x2]),
+         [(.block openPartialInit),
           (.loop -- open_tail_compose
-            (.block
-              [vop (.ext .v20 .v20 .v20 15),
-               .ldrbPreDec .x11 .x7,
-               vop (.ins .b16 .v20 0 .x11),
-               vop (.ext .v21 .v22 .v21 15),
-               .subsImm .x2 .x2 1])
+            (.block openCompose)
             (.flags .gt)),
-          (.block
-            ([vop (.logic .and .v20 .v20 .v21),
-              .vg (.umov .x .x11 .v20 0),
-              .vg (.umov .x .x12 .v20 1)] ++
-             polyAdd ++ polyMul ++
-             [vop (.logic .eor .v20 .v20 .v0)])),
+          (.block openMix),
           (.loop -- open_tail_store
-            (.block
-              [.umovB .x11 .v20 0,
-               .strbPostInc .x11 .x0,
-               vop (.ext .v20 .v20 .v20 1),
-               .subsImm .x6 .x6 1])
+            (.block tailStore)
             (.flags .gt))])),
      (.block finish)])
 
