@@ -2,7 +2,7 @@
 
 ## Goal
 
-`vpaes_encrypt_key_to_bsaes` is proven on the AArch32 model to turn a schedule in `vpaes_schedule n ks` form into the schedule `bsaes_ctr32_encrypt_blocks` reads, stated so [the bitsliced CTR proof](/quest/m5/verified-armv7/neon-aes/bsaes-ctr32.md) can assume it.
+`vpaes_encrypt_key_to_bsaes` is proven on the AArch32 model to turn a schedule in `vpaes_schedule n ks` form into the schedule `bsaes_ctr32_encrypt_blocks` reads, stated so [the bitsliced CTR proof](/quest/m5/verified-armv7/neon-aes/bsaes-ctr32.md) can assume it. The same theorem states that its control flow and memory accesses depend on no secret (the schedule).
 
 ## Plan
 

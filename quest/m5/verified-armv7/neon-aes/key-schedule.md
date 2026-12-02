@@ -2,7 +2,7 @@
 
 ## Goal
 
-`vpaes_set_encrypt_key` is proven on the AArch32 model to write `vpaes_schedule n (FIPS 197 key expansion of key)` for 128-, 192-, and 256-bit keys, the round-key form `vpaes_encrypt.ml`'s and `vpaes_ctr32.ml`'s theorems assume.
+`vpaes_set_encrypt_key` is proven on the AArch32 model to write `vpaes_schedule n (FIPS 197 key expansion of key)` for 128-, 192-, and 256-bit keys, the round-key form `vpaes_encrypt.ml`'s and `vpaes_ctr32.ml`'s theorems assume. `vpaes_set_encrypt_key`, `vpaes_encrypt`, and `vpaes_ctr32_encrypt_blocks` each have a theorem that their control flow and memory accesses depend on no secret (the key, its schedule, or the data).
 
 ## Plan
 
