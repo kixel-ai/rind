@@ -14,3 +14,4 @@ ML-KEM-768 key generation and decapsulation earn the ✓ on x86_64 CPUs without 
 ## Required
 
 - [ML-KEM-768's construction is proven](/quest/m4/verified/mlkem-construction.md) - the spec and contracts this meets
+- [The portable ML-KEM compression keeps its Lean proof](/quest/m4/verified/mlkem-generic-compress.md) - proves the generic `d4`/`d10` compression in `low/generic/mlkem.rs` that x86_64 without AVX2 runs during decapsulation re-encryption
