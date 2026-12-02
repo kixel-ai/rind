@@ -5,19 +5,6 @@ use serde_json::Value;
 use super::*;
 use crate::mid::rng::SliceRandomSource;
 
-/// RFC 9807's test vectors' configurations, which stretch with the identity.
-static RISTRETTO255_IDENTITY: Suite = Suite {
-    group: GroupId::Ristretto255,
-    stretch: Stretch::Identity,
-    name: "OPAQUE-3DH(ristretto255-SHA512, Identity)",
-};
-
-static P256_IDENTITY: Suite = Suite {
-    group: GroupId::P256,
-    stretch: Stretch::Identity,
-    name: "OPAQUE-3DH(P256-SHA256, Identity)",
-};
-
 /// RFC 9807's Argon2id shape, one pass over four lanes, in 256 KiB rather
 /// than 2 GiB, so the tests reach the stretch the shipped suites run.
 const SMALL_ARGON2ID: Cost = Cost {

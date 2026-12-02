@@ -69,7 +69,7 @@ Every Lean file that declares an `axiom`, by the source it restates; no file hol
 |---|---|---|
 | s2n-bignum's HOL Light theorems of its assembly, and rind's own of code it runs | `Aarch64/S2nBignum`, `X86_64/S2nBignum` | published proofs, and rind's in `proofs/hol-light/`, which `admin/prove hol-light` checks; `admin/prove bytes` checks rind's build emits the code they are about |
 | s2n-bignum's HOL Light theorems of its ML-KEM routines, and mlkem-native's of its compression routines | `Aarch64/MlKemRoutines` | published proofs; `admin/prove bytes` checks rind's build emits the code they are about, and `admin/prove` that the tables rind passes are s2n-bignum's |
-| pyca/verified-garbage's Lean theorems of its assembly | `Aarch64/VgChaCha20`, `Aarch64/VgChaCha20Poly1305`, `Aarch64/VgChaCha20Poly1305Ct`, `Aarch64/VgMlKem`, `Aarch64/VgP256`, `Aarch64/VgP384`, `Aarch64/VgPbkdf2`, `Aarch64/VgSha512`, `X86_64/VgChaCha20`, `X86_64/VgChaCha20Poly1305`, `X86_64/VgCurve25519`, `X86_64/VgHmac`, `X86_64/VgMlKem`, `X86_64/VgMlKem768Ct`, `X86_64/VgP256`, `X86_64/VgP384`, `X86_64/VgRsa` | published proofs; `admin/vg-binding` checks each axiom cites the theorem of its routine, and `admin/vg-bytes` that rind runs that routine's bytes |
+| pyca/verified-garbage's Lean theorems of its assembly | `Aarch64/VgAesGcm`, `Aarch64/VgChaCha20`, `Aarch64/VgChaCha20Poly1305`, `Aarch64/VgChaCha20Poly1305Ct`, `Aarch64/VgMlKem`, `Aarch64/VgP256`, `Aarch64/VgP384`, `Aarch64/VgPbkdf2`, `Aarch64/VgSha512`, `X86_64/VgChaCha20`, `X86_64/VgChaCha20Poly1305`, `X86_64/VgCurve25519`, `X86_64/VgHmac`, `X86_64/VgMlKem`, `X86_64/VgMlKem768Ct`, `X86_64/VgP256`, `X86_64/VgP384`, `X86_64/VgRsa` | published proofs; `admin/vg-binding` checks each axiom cites the theorem of its routine, and `admin/vg-bytes` that rind runs that routine's bytes |
 | Beneficial AI Foundation's Lean theorems of curve25519-dalek, in its X25519 and Edwards specs that `admin/import-dalek` vendors | `Armv7/Dalek` | published proofs; `admin/prove dalek` checks that every definition the restated functions reach in armv7's configuration is the text BAIF's proofs are about, but for one pinned pair that differs only in local names |
 | Vale's procedures for HACL\*'s AES-GCM | `X86_64/ValeAesGcm` | published proofs; `admin/prove bytes` checks the object code |
 | aws-lc-verification's NSym proof of SHA-384/512 (aarch64) and rind's HOL Light proof of the AVX2 routine (x86_64) | `Aarch64/AwsLc`, `X86_64/AwsLc` | a published proof and rind's own; `admin/prove bytes` and `admin/prove hol-light` check the object code |
@@ -1871,8 +1871,21 @@ the hand model leaves opaque as `KernelBuffersLow`; a pointer tag that sets
 bit 63, as Android's heap tags do, runs the four-way kernels, so the proofs
 cover either branch. AES-192 past the
 short path runs aws-lc's eight-way kernels on cores with SHA3, which nothing
-proves, and otherwise `composed`, rind's AES-CTR and then GHASH over each
-128-byte chunk: `Rind/Aarch64/AesGcmComposed.lean` proves it GCTR and GHASH
+proves, and otherwise pyca/verified-garbage's (VG's)
+`vg_aes_gcm_{seal,open}_with_powers_aes` behind `seal` and `open`, whose
+contracts `Rind/Aarch64/VgAesGcm.lean` restates as three axioms in Vale's
+`gcm_encrypt_LE` and `gcm_decrypt_LE` (`seal_spec`, `open_spec` in
+`Rind/Aarch64/AesGcmAead.lean` compose them with `tagged`'s short path for
+the messages `vg` leaves to it). The restatement trusts that VG's
+`Spec.Gcm.aesGcmEncrypt` and `decryptWith` are the same NIST SP 800-38D
+functions, with a 96-bit IV and a 128-bit tag, as `gcmEncrypt` and
+`gcmDecrypt` are, and that `LazyVgKey::get` builds VG's key context, from the
+FIPS 197 round keys `HwKeyIs` holds and the hash subkey, for the key it is
+asked about: no Lean theorem proves either, and VG's constant-time theorem
+of these routines is not restated (a follow-up quest does), so until then their timing is checked only by `admin/ctgrind`, whose suppression for VG's open hides every secret-dependent branch report inside it. `RunsAesGcm` also holds that making the empty key cell succeeds, a fact about an opaque function no axiom pin shows. `composed`, rind's AES-CTR and
+then GHASH over each 128-byte chunk, which AES-192 ran there before and runs
+no more past the short path, stays proven:
+`Rind/Aarch64/AesGcmComposed.lean` proves it GCTR and GHASH
 (`composed_spec`) from `Rind/Aarch64/AesModesLow.lean`'s CTR proof and
 `ghash_add_spec`, so `cipher_spec` and the theorems above it take AES-192 on a
 table without `eight_way`. `Rind/Aarch64/AesGcmAead.lean` and
@@ -2460,6 +2473,10 @@ beyond Lean's own.
   on each target, and `Rind/Portable/Keccak.lean`: the portable backend's
   Keccak-f; `Rind/X86_64/Sha3.lean`: the SHA-3 and
   SHAKE proofs, which `admin/prove` writes for aarch64 and the portable backend.
+- `Rind/SlhDsa.lean`: FIPS 205's SLH-DSA, transliterated over the SHA-2,
+  SHAKE256, HMAC, and MGF1 specs above, which `admin/spec-tests` runs on
+  ACVP's vectors and against rind and no proof uses yet:
+  [the SLH-DSA epic](/quest/m4/verified/slh-dsa/README.md) proves rind's against it.
 - `Rind/SymCrypt/{NatBit,Round,Xof,MlKem,MlKemPolynomials,MlKemNtt}.lean`:
   SymCrypt's Lean FIPS 203 spec and its NTT lemmas, vendored;
   `Rind/MlKem.lean`: FIPS 203's NTT and inverse NTT in closed form;
@@ -2655,23 +2672,26 @@ Beyond Lean's kernel:
 transliterate. `admin/prove spec-tests` builds the specs into an executable,
 `Rind/SpecTest/Server.lean`'s `spec-server`, and the driver runs each on its
 algorithm's published vectors in `thirdparty/vectors/` (CAVP's, Wycheproof's,
-CCTV's, aws-lc's, and the RFCs' own) and on random inputs from a fixed seed
+CCTV's, aws-lc's, and the RFCs' own), and SLH-DSA's ACVP vectors in
+`thirdparty/acvp/`, and on random inputs from a fixed seed
 compared with rind's output, and fails on any disagreement. The seed
 reproduces every random input but those rind draws itself, having no seeded
 API for them (RSA and ML-KEM keys, ML-KEM encapsulations, ECDSA nonces,
-RSA-PSS salts, and XChaCha20-Poly1305 nonces), which the module
+RSA-PSS salts, XChaCha20-Poly1305 nonces, and SLH-DSA keys and
+signatures), which the module
 documentation of `admin/spec-tests/src/main.rs` lists. By default
 `admin/prove spec-tests` runs a sample: a vector file
-of more than 400 cases runs every k-th, the specs too slow for that fewer (PBKDF2's 4096-iteration vectors, SymCrypt's
-ML-KEM, and s2n-bignum's SHA-512 forms, as `admin/spec-tests/src/cases.rs`
-says of each), and a budget of 8 random cases a test from seed 1. The
+of more than 400 cases runs every k-th, the specs too slow for that fewer (PBKDF2's 4096-iteration vectors and SymCrypt's
+ML-KEM, as `admin/spec-tests/src/cases.rs` says of each), and a budget of 8 random cases a test from seed 1. The
 `prove` workflow's nightly `spec-tests` job samples nothing: it runs every
 vector the filters in `cases.rs` admit, and a budget of 64 random cases a
 test from the run's own seed, each of the driver's groups of sections on a
 runner of its own (`SPEC_TESTS_GROUP`). Most filters keep a spec to the domain its
 theorems pass it; one is a runtime limit, PBKDF2's vectors past 100,000
 iterations (RFC 6070's 2^24), which would take hours. A case may send more than one request, ML-KEM's sampled run spends a
-quarter of the budget, and the specs `NO_RANDOM` in
+quarter of the budget, SLH-DSA's specs, which hash 1,000 to 2,000 times a
+second, run a handful of each set's ACVP vectors, and a few random cases
+whatever the budget, as `slhdsa` in `cases.rs` lists, and the specs `NO_RANDOM` in
 `admin/spec-tests/src/main.rs` lists run on no random inputs; the driver's
 table prints what each ran.
 
@@ -2694,7 +2714,16 @@ it:
   `Rind/Gf128.lean`'s bitwise multiplication, and GHASH and AES-GCM over it
   (`Gcm.lean`);
 - Vale's and FIPS 197's S-boxes, opaque to proofs, which run as tables that
-  `sboxFast_eq` and `invSboxFast_eq` prove are the bodies they evaluate.
+  `sboxFast_eq` and `invSboxFast_eq` prove are the bodies they evaluate;
+- SymCrypt's `K_PKE.KeyGen` and `K_PKE.Encrypt`, whose loops update `Â`, a
+  function, which Lean's compiler eta-expands so that each read of an entry
+  samples the matrix again, through twins that sample it once into a table,
+  which `sampleMatrix_eq` proves is the loop's, and ML-KEM's key generation,
+  encapsulation, and decapsulation over them (`MlKem.lean`);
+- s2n-bignum's SHA-512 `hashBlocks`, whose transliterated message schedule
+  recurses without sharing, through `hashBlocksC`, which reads FIPS 180-4's
+  schedule list, which `schedule_getElem` proves holds the same words, and
+  keeps s2n-bignum's rounds (`S2nSha512.lean`).
 
 `rfcx25519` is opaque: under the composition rule it stands for HOL Light's
 definition, and nothing is assumed of it, so no twin can be proven equal to
@@ -2707,10 +2736,9 @@ upstream definitions in their place, which checks those specs, not the
 constants.
 
 Run through a spec proven equal to them rather than themselves:
-`Rind/S2nSha256.lean`'s and `Rind/S2nSha512.lean`'s SHA-2 run on short
-messages only, as HOL Light's message schedules, transliterated, recurse
-without sharing, while FIPS 180-4's, which they are proven equal to, run on
-every vector; `Rind/S2nMlKem.lean`'s specs, which its bridges prove are FIPS
+`Rind/S2nSha256.lean`'s SHA-256 runs on short messages only, as HOL Light's
+message schedule, transliterated, recurses without sharing, while FIPS
+180-4's, which it is proven equal to, runs on every vector; `Rind/S2nMlKem.lean`'s specs, which its bridges prove are FIPS
 203's NTT, NTT⁻¹, and products, with no executable whole; `Rind/S2nGcm.lean`'s
 AES and GHASH and `Rind/S2nGcmAe.lean`'s GCM and key schedules, which their
 bridges prove are Vale's; and VG's specs,

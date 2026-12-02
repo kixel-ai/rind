@@ -58,6 +58,11 @@ opaque high.hmac_drbg.HmacDrbg (H : Type _) (Clause0_Context : Type _) (Clause0_
 /-- The NEON AES keys aarch64 CPUs without the crypto extension run. -/
 opaque low.aarch64.vpaes_armv8.VpaesKey : Type
 
+/-- pyca/verified-garbage's AES-192-GCM key context, which a key makes on its
+first long message on a core without SHA-3, and the cell that holds it. -/
+opaque low.aarch64.aes_gcm_vg.LazyVgKey : Type
+opaque low.aarch64.aes_gcm_vg.VgKey : Type
+
 /-- aws-lc's NEON GHASH table, which aarch64 CPUs without the crypto extension run. -/
 opaque low.aarch64.ghash_neon_armv8.NeonTable : Type
 opaque low.aarch64.vpaes_armv8.VpaesDecKey : Type

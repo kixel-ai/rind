@@ -572,6 +572,8 @@ cfg_if::cfg_if! {
         #[cfg(test)]
         pub(crate) use aarch64::ct_qemu;
         pub(crate) use aarch64::aes_gcm;
+        #[cfg(test)]
+        pub(crate) use aarch64::ghash_neon_armv8;
         pub(crate) use aarch64::bignum_add::bignum_add;
         pub(crate) use aarch64::bignum_add_p25519::bignum_add_p25519;
         pub(crate) use aarch64::bignum_add_p256::bignum_add_p256;
