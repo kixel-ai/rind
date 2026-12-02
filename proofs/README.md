@@ -515,7 +515,13 @@ axioms state. It also holds VG's FIPS 204 spec, `VerifiedGarbage.Spec.MlDsa`,
 which rind's ML-DSA theorems are to state, though rind runs none of VG's
 ML-DSA code: [the spec tests](#the-spec-tests) run it as they run
 rind's own transliterations, and `Rind/VgSha3.lean` proves the SHAKE128 and
-SHAKE256 it imports are `Rind/Sha3.lean`'s sponge. A pin that changes the
+SHAKE256 it imports are `Rind/Sha3.lean`'s sponge.
+For ML-DSA-44, ML-DSA-65, and ML-DSA-87, `Rind/MlDsaRounding.lean` proves
+that the coefficient functions in s2n-bignum's AVX2 and NEON postconditions
+for decomposition and hint use agree with VG's Algorithms 36 and 40. It
+also proves the integer rounding formula used in key generation gives
+Algorithm 35's two outputs. The construction proofs remain open.
+A pin that changes the
 ChaCha20 or PBKDF2 specs, or VG's SHAKE128 or SHAKE256, needs no review
 of them: what rests on ChaCha20's is stated over `Rind/Spec.lean`, and
 `Rind/VgPbkdf2.lean` and `Rind/VgSha3.lean` prove PBKDF2's, its hashes', and
