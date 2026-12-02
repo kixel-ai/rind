@@ -410,9 +410,11 @@ def signInternal (M SK addrnd : List Byte) : List Byte :=
   let pkFors := forsPkFromSig P sigFors md pkSeed ADRS
   R ++ sigFors ++ htSign P pkFors skSeed pkSeed idxTree idxLeaf
 
-/-- Algorithm 20, `slh_verify_internal(M, SIG, PK)`. -/
+/-- Algorithm 20, `slh_verify_internal(M, SIG, PK)`, which also refuses a
+`PK` other than the `2n` bytes `PK.seed || PK.root` take, as rind's parser
+does, rather than reading a prefix of it. -/
 def verifyInternal (M SIG PK : List Byte) : Bool :=
-  if SIG.length ≠ P.sigLen then false
+  if SIG.length ≠ P.sigLen ∨ PK.length ≠ 2 * P.n then false
   else
     let pkSeed := PK.take P.n
     let pkRoot := (PK.drop P.n).take P.n

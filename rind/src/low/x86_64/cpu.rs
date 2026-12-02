@@ -568,6 +568,20 @@ impl HaveIfmaForVgP256 {
     }
 }
 
+/// Proof that the CPU has what pyca/verified-garbage's HMAC-SHA-384 and
+/// HMAC-SHA-512 key setup with AVX-512 runs: AVX, AVX2, BMI1, BMI2, AVX-512 F
+/// and VL, its `_FEATURES`, and AVX-512 FP16, which VG's dispatcher asks for
+/// too, so that Intel's cores from Sapphire Rapids on run it and AMD's Zen 4
+/// and 5, which lack FP16, keep rind's one-block calls.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct HaveFp16ForVgHmac(());
+
+impl HaveFp16ForVgHmac {
+    pub(crate) fn check() -> Option<Self> {
+        has(AVX | AVX2 | BMI1 | BMI2 | AVX512F | AVX512VL | AVX512FP16).then_some(Self(()))
+    }
+}
+
 /// Whether the CPU is Intel's, for code that is fastest on one vendor's cores.
 pub(crate) fn is_intel() -> bool {
     has(INTEL)
@@ -1290,6 +1304,11 @@ mod tests {
                 HaveIfmaForVgChaCha20Poly1305::check().is_some(),
                 available!("avx", "avx2") && available!("avx512f", "avx512vl", "avx512ifma"),
             ),
+            (
+                HaveFp16ForVgHmac::check().is_some(),
+                available!("avx", "avx2", "bmi1", "bmi2")
+                    && available!("avx512f", "avx512vl", "avx512fp16"),
+            ),
         ];
         for (i, (check, expected)) in checks.into_iter().enumerate() {
             assert_eq!(check, expected, "check {i}");
@@ -1348,6 +1367,9 @@ mod tests {
         }
         if let Some(expected) = std::env::var_os("RIND_TEST_X86_AVX512_RSA") {
             assert_eq!(HaveAvx512ForRsa::check().is_some(), expected == "1");
+        }
+        if let Some(expected) = std::env::var_os("RIND_TEST_X86_FP16_VG_HMAC") {
+            assert_eq!(HaveFp16ForVgHmac::check().is_some(), expected == "1");
         }
         // The AVX-IFMA tier runs only where the AVX-512 IFMA one does not.
         if let Some(expected) = std::env::var_os("RIND_TEST_X86_AVX_IFMA_CURVE25519") {
