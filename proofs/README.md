@@ -416,7 +416,11 @@ those inputs, in any worktree, restores in under a second.
   spill area. The `_TAIL_SAFE` theorems give the trace
   of the byte loops: each iteration reads a stack byte and a buffer byte,
   writes the buffer byte, and branches on the number of bytes left.
-  The entry-to-return trace proofs and the NEON functional proof remain open.
+  `CHACHA20_CTR32_NOHW_SUBROUTINE_SAFE` proves the scalar trace from entry
+  to return depends only on the buffer address and length, the two input
+  pointers, SP, and the code and return addresses. Its bounds include the
+  four-byte slot at the caller's SP containing the counter-and-nonce pointer.
+  The NEON entry-to-return trace and functional proof remain open.
 
 The fork adds what these proofs need to s2n-bignum: specs from s2n-bignum
 pull requests not yet merged, rind's own RFC 8439 spec of ChaCha20,
