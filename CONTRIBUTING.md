@@ -48,8 +48,8 @@ the Rust targets' other builds and the docs, the site, the semver marks, and
 small programs, passing whatever the change. `just ci --all` (`just gate`) runs
 every module over the whole tree, the cross, MSRV, wasm, no-std, adapter-API,
 constant-time, structure, Python, Dart, OpenSSL, and patch modules among
-them, which gate no merge and run nightly; `CHECK_MODULES=cross just ci` runs
-one over the diff. Each runs three modules at a time (`sh/dispatch.sh` lists
+them. The full matrix runs nightly. `CHECK_MODULES=cross just ci` runs one
+module over the diff. Each runs three modules at a time (`sh/dispatch.sh` lists
 the `CHECK_*` variables that change that); the
 scheduled workflows' tools are in [TESTING.md](TESTING.md#running-the-tools).
 
