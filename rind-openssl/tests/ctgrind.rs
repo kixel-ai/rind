@@ -10,7 +10,7 @@
 #![cfg(unix)]
 #![allow(clippy::undocumented_unsafe_blocks)]
 
-use std::ffi::{CStr, CString, c_char, c_int};
+use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::ptr::{null, null_mut};
 use std::sync::OnceLock;
 
@@ -21,6 +21,12 @@ use openssl_sys::*;
 mod common;
 
 unsafe extern "C" {
+    fn CRYPTO_secure_malloc_init(size: usize, min_size: usize) -> c_int;
+    fn OSSL_PARAM_construct_octet_ptr(
+        key: *const c_char,
+        value: *mut *mut c_void,
+        len: usize,
+    ) -> OSSL_PARAM;
     fn OSSL_LIB_CTX_load_config(ctx: *mut OSSL_LIB_CTX, file: *const c_char) -> c_int;
     fn OSSL_PROVIDER_get0_name(provider: *const OSSL_PROVIDER) -> *const c_char;
     fn EVP_PKEY_get0_provider(pkey: *const EVP_PKEY) -> *const OSSL_PROVIDER;
@@ -145,6 +151,10 @@ fn raw_private(key: *mut EVP_PKEY) -> [u8; 32] {
 /// Exports the key pair, as encoders and other providers take it.
 fn export(key: *mut EVP_PKEY) {
     const KEYPAIR: c_int = 0x03;
+    static SECURE_HEAP: OnceLock<()> = OnceLock::new();
+    SECURE_HEAP.get_or_init(|| {
+        assert_ne!(unsafe { CRYPTO_secure_malloc_init(1 << 20, 32) }, 0);
+    });
     let mut params = null_mut();
     unsafe {
         assert_eq!(EVP_PKEY_todata(key, KEYPAIR, &mut params), 1);
@@ -270,17 +280,22 @@ fn from_seed(ctx: *mut OSSL_LIB_CTX, algorithm: &CStr, seed: &mut [u8]) -> *mut 
     }
 }
 
-/// A key of `algorithm` from its octet string parameters, which the caller
+/// A key of `algorithm` from its octet pointer parameters, which the caller
 /// marks.
 fn from_data(
     ctx: *mut OSSL_LIB_CTX,
     algorithm: &CStr,
     params: &mut [(&CStr, &mut [u8])],
 ) -> *mut EVP_PKEY {
-    let mut list: Vec<OSSL_PARAM> = params
+    let mut pointers: Vec<*mut c_void> = params
         .iter_mut()
-        .map(|(name, value)| unsafe {
-            OSSL_PARAM_construct_octet_string(name.as_ptr(), value.as_mut_ptr().cast(), value.len())
+        .map(|(_, value)| value.as_mut_ptr().cast())
+        .collect();
+    let mut list: Vec<OSSL_PARAM> = params
+        .iter()
+        .zip(&mut pointers)
+        .map(|((name, value), pointer)| unsafe {
+            OSSL_PARAM_construct_octet_ptr(name.as_ptr(), pointer, value.len())
         })
         .collect();
     list.push(unsafe { OSSL_PARAM_construct_end() });
@@ -471,7 +486,7 @@ fn ml_dsa() {
 #[test]
 fn ed25519() {
     let ctx = context();
-    let seed = [0x9du8; 32];
+    let mut seed = [0x9du8; 32];
     secret(&seed);
     let key = private_key(ctx, c"ED25519", &seed);
     let message = b"rind as an OpenSSL provider";
@@ -512,7 +527,7 @@ fn ed25519() {
         EVP_MD_CTX_free(md);
     }
     // Two keys from the same secret seed match.
-    let again = private_key(ctx, c"ED25519", &seed);
+    let again = from_data(ctx, c"ED25519", &mut [(c"priv", &mut seed)]);
     assert_eq!(unsafe { EVP_PKEY_eq(key, again) }, 1);
     export(key);
     let back = raw_private(key);
