@@ -1544,12 +1544,14 @@ A change here is a change to the trust base.
 #print axioms chacha20_apply_keystream
 
 /-- info: 'rind.aarch64.vg_chacha20_poly1305_seal_sve2_ct' depends on axioms: [propext,
+ Classical.choice,
  Quot.sound,
  vg_chacha20_poly1305_seal_sve2_ct] -/
 #guard_msgs in
 #print axioms vg_chacha20_poly1305_seal_sve2_ct
 
 /-- info: 'rind.aarch64.vg_chacha20_poly1305_open_sve2_ct' depends on axioms: [propext,
+ Classical.choice,
  Quot.sound,
  vg_chacha20_poly1305_open_sve2_ct] -/
 #guard_msgs in
