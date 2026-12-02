@@ -5,7 +5,7 @@ import os
 import subprocess
 import sys
 
-# The slowest measured binary took 127 seconds. Keep the native nextest
+# The slowest measured binary took 144 seconds. Keep the native nextest
 # default of 15 minutes as the hang bound, applied to the whole binary.
 BINARY_TIMEOUT = 15 * 60
 
