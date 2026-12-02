@@ -12,7 +12,7 @@
    is how Vale's AES spec lays out a state (its quad32), so Lean restates
    these definitions over Vale's own (Rind/Armv7/AesHw.lean). *)
 
-needs "aarch32/proofs/base.ml";;
+needs "armv7/lib.ml";;
 
 (* ------------------------------------------------------------------------- *)
 (* The ciphers, as the instructions run them.                                *)
@@ -45,23 +45,8 @@ let aesv8_decrypt = new_definition
              (LAST ks)`;;
 
 (* ------------------------------------------------------------------------- *)
-(* Round keys and blocks in memory.                                          *)
+(* Round keys in memory.                                                     *)
 (* ------------------------------------------------------------------------- *)
-
-(* A 128-bit load or store is of two 64-bit halves. *)
-let AESV8_BYTES128_HALVES = prove
- (`!(a:int32) s x.
-     read (memory :> bytes128 a) s = x
-     ==> read (memory :> bytes64 a) s = word_subword x (0,64) /\
-         read (memory :> bytes64 (word_add a (word 8))) s =
-         word_subword x (64,64)`,
-  REPEAT GEN_TAC THEN DISCH_THEN(SUBST1_TAC o SYM) THEN
-  REWRITE_TAC[el 1 (CONJUNCTS READ_MEMORY_BYTESIZED_SPLIT)] THEN
-  CONV_TAC(TOP_DEPTH_CONV WORD_SIMPLE_SUBWORD_CONV) THEN REWRITE_TAC[]);;
-
-let AESV8_ADD_ADD = prove
- (`!k a b. word_add (word_add k (word a)) (word b):int32 = word_add k (word (a + b))`,
-  REWRITE_TAC[GSYM WORD_ADD_ASSOC; WORD_ADD]);;
 
 let rec AESV8_SUCS_CONV tm = TRY_CONV (num_CONV THENC RAND_CONV AESV8_SUCS_CONV) tm;;
 
@@ -102,49 +87,8 @@ let AESV8_KEY_HALVES_TAC n =
                               (mk_binop `(<):num->num->bool` (mk_small_numeral j)
                                  (mk_small_numeral n))))) in
            let th'' = REWRITE_RULE[WORD_ADD_0] th' in
-           let halves = MATCH_MP AESV8_BYTES128_HALVES th'' in
+           let halves = MATCH_MP READ_BYTES128_HALVES th'' in
            STRIP_ASSUME_TAC(CONV_RULE(ONCE_DEPTH_CONV NUM_REDUCE_CONV)
-                              (REWRITE_RULE[AESV8_ADD_ADD] halves)))
+                              (REWRITE_RULE[WORD_ADD_ADD_WORD] halves)))
          (0--(n-1))
     else NO_TAC);;
-
-(* ------------------------------------------------------------------------- *)
-(* Simplifying a register's value as the proof steps on.                      *)
-(* ------------------------------------------------------------------------- *)
-
-(* Replaces the assumption `read c s = t` with `read c s = target`, proving
-   t = target with tac, so later steps carry target's smaller term. *)
-let AESV8_REPLACE_TAC c target (tac:tactic) =
-  FIRST_X_ASSUM(fun th ->
-    match concl th with
-      Comb(Comb(Const("=",_),Comb(Comb(Const("read",_),c'),_)),t) when c' = c ->
-        SUBGOAL_THEN (mk_eq(t,target)) (fun eq -> ASSUME_TAC(TRANS th eq))
-        THENL [tac; ALL_TAC]
-    | _ -> failwith "AESV8_REPLACE_TAC");;
-
-(* Renames the values of the components cs to fresh variables, so stepping
-   on doesn't drag along the terms a computation left in scratch registers. *)
-let AESV8_FORGET_TAC cs =
-  MAP_EVERY (fun c ->
-    FIRST_X_ASSUM(fun th ->
-      match concl th with
-        Comb(Comb(Const("=",_),Comb(Comb(Const("read",_),c'),_)),t)
-          when c' = c && not(is_var t) ->
-            MP_TAC th THEN SPEC_TAC(t,genvar(type_of t)) THEN
-            GEN_TAC THEN DISCH_TAC
-      | _ -> failwith "AESV8_FORGET_TAC")) cs;;
-
-(* Proves a linear identity among 64-bit carry-less products, as GHASH's
-   Karatsuba steps and reductions leave them: each product of two 64-bit
-   words is generalized to a variable, outermost first, and the rest is
-   bit-blasted. *)
-let AESV8_PMUL_BITBLAST_TAC : tactic = fun (asl,w as gl) ->
-  let is_atom t =
-    match t with
-      Comb(Comb(Const("word_pmul",ty),_),_) ->
-        ty = `:int64->int64->int128`
-    | _ -> false in
-  let size t = length(find_terms (fun _ -> true) t) in
-  let atoms = sort (fun a b -> size a > size b) (setify (find_terms is_atom w)) in
-  (MAP_EVERY (fun a -> SPEC_TAC(a, genvar(type_of a))) atoms THEN
-   REPEAT GEN_TAC THEN BITBLAST_TAC) gl;;

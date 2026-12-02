@@ -10,7 +10,7 @@
    armv7 runs for GHASH on the crypto extension. Its theorems hold for a
    caller in A32 or T32, so they cover every armv7 target. *)
 
-needs "armv7/aesv8_spec.ml";;
+needs "armv7/lib.ml";;
 needs "common/polyval_ghash.ml";;
 needs "common/karatsuba_pmul.ml";;
 
@@ -104,12 +104,12 @@ let GCM_INIT_V8_CORRECT = prove
   ENSURES_INIT_TAC "s0" THEN
   (* H twisted, its halves swapped, in Q12. *)
   AARCH32_STEPS_TAC GCM_INIT_V8_EXEC (1--16) THEN
-  AESV8_REPLACE_TAC `Q12` `byteswap128 ht`
+  REPLACE_READ_TAC `Q12` `byteswap128 ht`
    (EXPAND_TAC "ht" THEN
     REWRITE_TAC[byteswap128; ghash_twist; POLYVAL_TWIST_CONST] THEN
     CONV_TAC(TOP_DEPTH_CONV WORD_SIMPLE_SUBWORD_CONV) THEN
     COND_CASES_TAC THEN POP_ASSUM MP_TAC THEN BITBLAST_TAC) THEN
-  AESV8_FORGET_TAC [`Q3`; `Q8`; `Q9`; `Q10`] THEN
+  FORGET_READS_TAC [`Q3`; `Q8`; `Q9`; `Q10`] THEN
   (* The three Karatsuba products of ht by itself. *)
   AARCH32_STEPS_TAC GCM_INIT_V8_EXEC (17--22) THEN
   ABBREV_TAC `p_lo = word_pmul (word_subword (ht:int128) (0,64):int64)
@@ -119,30 +119,30 @@ let GCM_INIT_V8_CORRECT = prove
   ABBREV_TAC `p_mid = word_pmul
                 (word_xor (word_subword (ht:int128) (0,64)) (word_subword ht (64,64)):int64)
                 (word_xor (word_subword ht (0,64)) (word_subword ht (64,64)):int64):int128` THEN
-  AESV8_REPLACE_TAC `Q0` `p_lo:int128`
+  REPLACE_READ_TAC `Q0` `p_lo:int128`
    (EXPAND_TAC "p_lo" THEN BINOP_TAC THEN REWRITE_TAC[byteswap128] THEN
     BITBLAST_TAC) THEN
-  AESV8_REPLACE_TAC `Q2` `p_hi:int128`
+  REPLACE_READ_TAC `Q2` `p_hi:int128`
    (EXPAND_TAC "p_hi" THEN BINOP_TAC THEN REWRITE_TAC[byteswap128] THEN
     BITBLAST_TAC) THEN
-  AESV8_REPLACE_TAC `Q1` `p_mid:int128`
+  REPLACE_READ_TAC `Q1` `p_mid:int128`
    (EXPAND_TAC "p_mid" THEN BINOP_TAC THEN REWRITE_TAC[byteswap128] THEN
     BITBLAST_TAC) THEN
-  AESV8_REPLACE_TAC `Q8` `word_join (karatsuba_mid ht) (karatsuba_mid ht):int128`
+  REPLACE_READ_TAC `Q8` `word_join (karatsuba_mid ht) (karatsuba_mid ht):int128`
    (REWRITE_TAC[byteswap128; karatsuba_mid] THEN BITBLAST_TAC) THEN
   (* The Karatsuba tidy-up and the reduction, Gueron's Proposition 3. *)
   AARCH32_STEPS_TAC GCM_INIT_V8_EXEC (23--34) THEN
-  AESV8_REPLACE_TAC `Q9` `polyval_dot ht ht`
+  REPLACE_READ_TAC `Q9` `polyval_dot ht ht`
    (REWRITE_TAC[polyval_dot; CONV_RULE(TOP_DEPTH_CONV let_CONV)
                                (SPEC_ALL PMUL_KARATSUBA)] THEN
     ASM_REWRITE_TAC[] THEN
     REWRITE_TAC[polyval_reduce_prop3] THEN CONV_TAC(TOP_DEPTH_CONV let_CONV) THEN
     CONV_TAC(DEPTH_CONV WORD_RED_CONV) THEN REWRITE_TAC[PMUL_W_64_128] THEN
     BITBLAST_TAC) THEN
-  AESV8_FORGET_TAC [`Q0`; `Q1`; `Q2`; `Q10`] THEN
+  FORGET_READS_TAC [`Q0`; `Q1`; `Q2`; `Q10`] THEN
   AARCH32_STEPS_TAC GCM_INIT_V8_EXEC (35--39) THEN
   ENSURES_FINAL_STATE_TAC THEN
-  REWRITE_TAC[el 1 (CONJUNCTS READ_MEMORY_BYTESIZED_SPLIT); AESV8_ADD_ADD] THEN
+  REWRITE_TAC[el 1 (CONJUNCTS READ_MEMORY_BYTESIZED_SPLIT); WORD_ADD_ADD_WORD] THEN
   CONV_TAC(ONCE_DEPTH_CONV NUM_REDUCE_CONV) THEN
   ASM_REWRITE_TAC[] THEN
   REWRITE_TAC[num_CONV `1`; h_power; byteswap128; karatsuba_mid] THEN
