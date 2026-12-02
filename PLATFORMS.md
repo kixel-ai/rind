@@ -20,7 +20,10 @@ qemu. iOS devices' code is only built.
   SVE2, as Armv9 cores from Neoverse N2 and Cortex-A710 on do,
   ChaCha20-Poly1305 runs [verified-garbage]'s SVE2 assembly; otherwise it
   runs verified-garbage's NEON assembly or aws-lc's, whichever is faster at
-  the message's length (see [ALGORITHMS.md](ALGORITHMS.md)). Where the CPU has DIT, as Armv8.4 cores and
+  the message's length (see [ALGORITHMS.md](ALGORITHMS.md)). With the crypto
+  extension but without `sha3`, as on the Raspberry Pi 5,
+  AES-192-GCM seals and opens of more than a few hundred bytes run
+  verified-garbage's assembly. Where the CPU has DIT, as Armv8.4 cores and
   Apple's do, secret-dependent code runs with data-independent timing, set
   and cleared in each call unless `rind::cpu::Dit::hold()` holds it across a
   batch of calls, as Arm
@@ -69,7 +72,9 @@ qemu. iOS devices' code is only built.
   since Sapphire Rapids, and aws-lc's dual AVX-512 RSAZ without it, as
   for the 3969- to 4032-bit keys VG's CRT does not take. On AMD's Zen 5,
   AES-GCM seals and opens of 6 KB or more run [verified-garbage]'s AVX-512
-  assembly, which is slower on Intel's cores and for shorter messages.
+  assembly, which is slower on Intel's cores and for shorter messages. With
+  `avx512fp16` and `avx512vl`, HMAC-SHA384 and HMAC-SHA512 key setup runs
+  [verified-garbage]'s routine, as on Intel's cores since Sapphire Rapids.
   Intel's cores from Skylake-SP to Tiger Lake lower their clock while
   512-bit registers are in use. rind still runs a 512-bit kernel there
   wherever the core has the features it needs, without having measured

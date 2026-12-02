@@ -67,6 +67,7 @@ fn main() {
         ("avx512vl", is_x86_feature_detected!("avx512vl")),
         ("avx512vbmi", is_x86_feature_detected!("avx512vbmi")),
         ("avx512vbmi2", is_x86_feature_detected!("avx512vbmi2")),
+        ("avx512fp16", is_x86_feature_detected!("avx512fp16")),
         ("sha", is_x86_feature_detected!("sha")),
         ("sha512", is_x86_feature_detected!("sha512")),
     ];

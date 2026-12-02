@@ -7,6 +7,8 @@ import Rind.AesKw
 import Rind.SpecTest.Rsa
 import Rind.SpecTest.Gcm
 import Rind.SpecTest.Ed25519
+import VerifiedGarbage.Spec.MlDsa
+import Rind.SlhDsa
 
 /-!
 # The spec server
@@ -141,9 +143,39 @@ def paramOf : String → Except String ParameterSet
   | "1024" => pure .ML_KEM_1024
   | s => throw s!"no ML-KEM-{s}"
 
+/-- An SLH-DSA parameter set by its FIPS 205 name. -/
+def slhOf (set : String) : Except String slhdsa.Params :=
+  match slhdsa.ofName set with
+  | some p => pure p
+  | none => throw s!"no SLH-DSA set {set}"
+
 def vec (n : Nat) (b : List Byte) : Except String (Spec.𝔹 n) :=
   if h : b.length = n then pure ⟨b.toArray, by simpa using h⟩
   else throw s!"{b.length} bytes, not {n}"
+
+/-! ## ML-DSA
+
+VG's FIPS 204 spec bounds each rejection loop by Appendix C's minimums,
+`minBounds`, and returns `none` past one, which FIPS 204 lets an
+implementation refuse; no published vector or random key reaches one. -/
+
+/-- The parameter set a request names: `44`, `65`, or `87`. -/
+def mldsaOf : String → Except String VG.Spec.MlDsa.Params
+  | "44" => pure VG.Spec.MlDsa.mlDsa44
+  | "65" => pure VG.Spec.MlDsa.mlDsa65
+  | "87" => pure VG.Spec.MlDsa.mlDsa87
+  | s => throw s!"no ML-DSA-{s}"
+
+/-- The message representative `μ` the words after a key name, under the key
+hash `tr`: `mu μ`, given; `internal M′`, of `ML-DSA.Sign_internal`'s message;
+or `external ctx M`, of `ML-DSA.Sign`'s message and context, `none` for a
+context longer than 255 bytes. -/
+def mldsaMu (tr : List Byte) : List String → Except String (Option (List Byte))
+  | ["mu", mu] => return some (← unhexN 64 mu)
+  | ["internal", m] => return some (VG.Spec.MlDsa.messageRep tr (← unhex m))
+  | ["external", ctx, m] =>
+    return (VG.Spec.MlDsa.formatMessage (← unhex ctx) (← unhex m)).map (VG.Spec.MlDsa.messageRep tr)
+  | w => throw s!"no ML-DSA message {w}"
 
 /-! ## Requests -/
 
@@ -347,6 +379,46 @@ def answer (args : List String) : Except String String := do
     match Spec.MLKEM.DecapsC p dk (← vec _ (← unhex c)) with
     | some K => return hex K.toList
     | none => return "badkey"
+  | ["mldsa-keygen", set, xi] =>
+    let p ← mldsaOf set
+    match VG.Spec.MlDsa.keyGenInternal p VG.Spec.MlDsa.minBounds (← unhexN 32 xi) with
+    | some (pk, sk) => return s!"{hex pk} {hex sk}"
+    | none => return "none"
+  | "mldsa-sign" :: set :: sk :: rnd :: msg =>
+    let p ← mldsaOf set
+    let sk ← unhexN p.skLen sk
+    match ← mldsaMu (VG.Spec.MlDsa.skTr sk) msg with
+    | some mu => return opt (VG.Spec.MlDsa.signMu p VG.Spec.MlDsa.minBounds sk mu (← unhexN 32 rnd))
+    | none => return "none"
+  | "mldsa-verify" :: set :: pk :: sig :: msg =>
+    let p ← mldsaOf set
+    let pk ← unhexN p.pkLen pk
+    let sig ← unhexN p.sigLen sig
+    -- Algorithm 3 returns false for a context longer than 255 bytes.
+    match ← mldsaMu (VG.Spec.MlDsa.pkTr pk) msg with
+    | some mu => match VG.Spec.MlDsa.verifyMu p VG.Spec.MlDsa.minBounds pk mu sig with
+      | some b => return bool b
+      | none => return "none"
+    | none => return "0"
+  | ["slhdsa-keygen", set, skSeed, skPrf, pkSeed] =>
+    let p ← slhOf set
+    let (sk, pk) := slhdsa.keygenInternal p (← unhex skSeed) (← unhex skPrf) (← unhex pkSeed)
+    return s!"{hex sk} {hex pk}"
+  -- The internal interface signs `m` as it is, and takes no context, `-`.
+  | ["slhdsa-sign", set, "internal", sk, m, "-", addrnd] =>
+    let p ← slhOf set
+    return hex (slhdsa.signInternal p (← unhex m) (← unhex sk) (← unhex addrnd))
+  | ["slhdsa-sign", set, "external", sk, m, ctx, addrnd] =>
+    let p ← slhOf set
+    match slhdsa.sign p (← unhex m) (← unhex ctx) (← unhex sk) (← unhex addrnd) with
+    | some sig => return hex sig
+    | none => return "none"
+  | ["slhdsa-verify", set, "internal", pk, m, "-", sig] =>
+    let p ← slhOf set
+    return bool (slhdsa.verifyInternal p (← unhex m) (← unhex sig) (← unhex pk))
+  | ["slhdsa-verify", set, "external", pk, m, ctx, sig] =>
+    let p ← slhOf set
+    return bool (slhdsa.verify p (← unhex m) (← unhex sig) (← unhex ctx) (← unhex pk))
   | _ => throw s!"no request {args}"
 
 end rind.spec.server

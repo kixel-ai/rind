@@ -329,10 +329,20 @@ Hand-written arithmetic no proof covers, by where it came from:
   routines' helpers at other offsets.
 
 Primitives whose reference is weak: ECVRF, OPRF, VOPRF, blind RSA, SPAKE2+,
-FROST, and HPKE have no aws-lc-rs counterpart, so their differential tests
-compare with other Rust crates, and their fuzz targets with rind itself,
-except HPKE's, against rustls's aws-lc-rs provider. SPAKE2+ and FROST have no
-fuzz target.
+FROST, OPAQUE, and HPKE have no aws-lc-rs counterpart, so their differential
+tests and fuzz targets compare with other Rust crates, HPKE's fuzz target with
+rustls's aws-lc-rs provider: `akd_core` and `vrf-rfc9381` for ECVRF, `voprf`,
+`blind-rsa-signatures`, `pakery-spake2plus` for RFC 9383's SPAKE2+ suite only
+(Matter's differs in its key schedule, which its vectors check), the Zcash
+Foundation's `frost-*`, which share no code with rind on x86_64 and aarch64,
+and `opaque-ke`. Where such a crate runs rind's own arithmetic, as `voprf`'s
+group operations do on armv7 and the portable backend, only the textbook
+reference in `rind/src/test/reference.rs` checks it. The OPAQUE fuzz target
+runs rind's client with the identity function in place of Argon2id, as the
+shipped suites' 2 GiB makes a call take seconds (`rind::opaque::fuzzing_suite`,
+built only under `cfg(fuzzing)`), so its Argon2id is checked by
+`high::opaque::tests::matches_opaque_ke`'s small one and the Argon2id row's
+own fuzz target.
 
 Constant time is checked by no tool on:
 
@@ -340,8 +350,9 @@ Constant time is checked by no tool on:
 - builds for macOS, iOS, Windows, and Android, and any toolchain but CI's:
   every constant-time check runs on CI's Linux builds, so what carries over
   is the assembly those builds share and the proofs about its instructions;
-- AES-GCM and ML-DSA on aarch64 under BINSEC, which cannot finish them in a
-  scheduled run's time, and the paths whose instructions BINSEC cannot decode,
+- AES-GCM's GHASH on aarch64 under BINSEC, which cannot finish one block of
+  aws-lc's NEON routine, so only the key setup, AES, and CTR are checked there,
+  and the paths whose instructions BINSEC cannot decode,
   which ctgrind, `admin/ct-sde`, and `admin/ct-qemu` cover for one or two
   secrets.
 
