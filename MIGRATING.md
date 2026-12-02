@@ -514,27 +514,30 @@ crate it stands in for, so a `use sha2::{Digest, Sha256}` becomes `use
 rind_digest::sha2::{Digest, Sha256}` and the rest of the code is unchanged;
 each crate's `tests/upstream.rs` builds its upstreams' examples that way. Each
 README lists what rind cannot back. `kem`'s traits wait on rind taking a
-caller's ML-KEM message.
+caller's ML-KEM message. This branch, `rustcrypto-prev`, holds the previous
+trait majors, `rind-digest` 0.10, `rind-aead` 0.5, and `rind-signature` 2, for
+`digest` 0.10, `aead` 0.5, and `signature` 2; `main` holds the newest.
 
 | RustCrypto | rind adapter | rind's own |
 |---|---|---|
 | `sha2::{Sha256, Sha384, Sha512, Sha512_256}` | `rind_digest::sha2` | `digest::{SHA256, SHA384, SHA512, SHA512_256}` |
 | `sha3::{Sha3_256, Sha3_384, Sha3_512}` | `rind_digest::sha3` | `digest::{SHA3_256, SHA3_384, SHA3_512}` |
-| `hmac::{Hmac, HmacReset}<Sha256 \| Sha384 \| Sha512>` | `rind_digest::hmac` | `hmac::{Key, Context}` |
+| `hmac::Hmac<Sha256 \| Sha384 \| Sha512>` | `rind_digest::hmac` | `hmac::{Key, Context}` |
 | `aes_gcm::{Aes128Gcm, Aes256Gcm}` | `rind_aead::aes_gcm` | `aead::{AES_128_GCM, AES_256_GCM}` |
 | `chacha20poly1305::ChaCha20Poly1305` | `rind_aead::chacha20poly1305` | `aead::CHACHA20_POLY1305` |
 | `ed25519_dalek::{SigningKey, VerifyingKey}` | `rind_signature::ed25519` | `ed25519::{KeyPair, PublicKey}` |
 | `p256::ecdsa`, `p384::ecdsa`, `p521::ecdsa` | `rind_signature::{p256, p384, p521}::ecdsa` | `ecdsa::{KeyPair, PublicKey}` |
-| `ml_dsa::{SigningKey, VerifyingKey}` | `rind_signature::ml_dsa` | `ml_dsa::{KeyPair, PublicKey}` |
-| `rsa::pkcs1v15`, `rsa::pss` | `rind_signature::rsa`, over `rind_digest::sha2` hashes | `rsa::{KeyPair, PublicKey}` |
+| `rsa::pkcs1v15::VerifyingKey`, `rsa::pss::VerifyingKey` | `rind_signature::rsa`, over `rind_digest::sha2` hashes; no signing keys | `rsa::{KeyPair, PublicKey}` |
 
-The differences: rind signs ECDSA, ML-DSA, and PSS with fresh randomness where
-RustCrypto's `Signer` is deterministic (ECDSA, ML-DSA), so a signature differs
-for the same key and message and verifies under both; PKCS#1 v1.5 and Ed25519
-are byte for byte the same. rind refuses a small-order Ed25519 key and an RSA
+The differences: rind signs ECDSA with fresh randomness where RustCrypto's
+`Signer` is deterministic, so a signature differs for the same key and message
+and verifies under both; Ed25519 is byte for byte the same. This line has no
+ML-DSA, since no stable `ml-dsa` takes `signature` 2, and no RSA signing key,
+since reading a private key out of `rsa` 0.9 cannot be constant time: sign with
+rind's own `rsa::KeyPair`. rind refuses a small-order Ed25519 key and an RSA
 modulus under 2048 bits or over 8192 bits, which RustCrypto accepts, so RSA's
-`VerifyingKey` and `SigningKey` are built with `try_new` and `TryFrom`, and a
-refused AEAD open clears the ciphertext it was given.
+`VerifyingKey` is built with `try_new`, and a refused AEAD open clears the
+ciphertext it was given.
 
 ## Crates with their own crypto backend
 

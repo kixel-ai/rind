@@ -15,8 +15,10 @@ ignore = [
     "RUSTSEC-2026-0173",
 
     # crypto-bigint 0.5 timing: openmls_rust_crypto, which rind-openmls's
-    # tests compare against, reaches it through p256 and p384 0.13. No
-    # published crate depends on it.
+    # tests compare against, reaches it through p256 and p384 0.13. The
+    # published rind-signature 2.x names p256, p384, and p521 0.13 for their
+    # curve, point, and signature types, and runs no crypto-bigint arithmetic
+    # on a secret.
     "RUSTSEC-2026-0387",
 
     # curve25519-dalek's AVX-512 backend miscomputes some scalar
@@ -25,6 +27,14 @@ ignore = [
     # against it and for rind-fuzz, which nothing publishes; 4.x picks its
     # AVX-512 backend only on nightly, and nothing fixes 4.x.
     "RUSTSEC-2026-0620",
+
+    # rsa 0.9's Marvin timing side channel. rind-signature 2.x names rsa 0.9's
+    # public key and signature types so that code written against them runs on
+    # rind, and never holds an rsa 0.9 private key: only its tests sign with
+    # one, and RSA signing is not offered. A private-key use added later must
+    # remove this waiver. Needed on this maintenance branch only: main is on
+    # rsa 0.10.
+    "RUSTSEC-2023-0071",
 
     # chrono and humantime are unmaintained, with no safe upgrade. They ship in
     # rind-object-store through object_store's gcp-base backend; an unmaintained

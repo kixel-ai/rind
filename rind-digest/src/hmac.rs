@@ -1,19 +1,22 @@
-//! HMAC as `digest`'s `Mac`, over the hashes rind keys it with, as `hmac`
-//! names its types: [`Hmac`], and [`HmacReset`], which can also be reset.
+//! HMAC as `digest`'s `Mac`, over the hashes rind keys it with, as `hmac` 0.12
+//! names its type: [`Hmac`], which resets under the `reset` feature.
 
 use core::fmt;
 use core::marker::PhantomData;
 
-pub use digest::{self, KeyInit, Mac};
+pub use digest::{self, Mac};
 use digest::{
-    FixedOutput, FixedOutputReset, InvalidLength, MacMarker, Output, OutputSizeUser, Reset, Update,
-    common::{AlgorithmName, BlockSizeUser, KeySizeUser},
+    FixedOutput, InvalidLength, KeyInit, MacMarker, Output, OutputSizeUser, Update,
+    core_api::BlockSizeUser, crypto_common::KeySizeUser,
 };
+
+#[cfg(feature = "reset")]
+use digest::{FixedOutputReset, Reset};
 
 use crate::sha2::{Sha256, Sha384, Sha512};
 
 /// A hash rind can key HMAC with: [`Sha256`], [`Sha384`], and [`Sha512`].
-pub trait HmacHash: sealed::Sealed + OutputSizeUser + BlockSizeUser + AlgorithmName {
+pub trait HmacHash: sealed::Sealed + OutputSizeUser + BlockSizeUser {
     #[doc(hidden)]
     fn algorithm() -> &'static rind::hmac::Algorithm;
 }
@@ -39,67 +42,14 @@ hmac_hash! {
     Sha512 => HMAC_SHA512;
 }
 
-// What `Hmac` and `HmacReset` share: any key length, `Clone`, and `Mac`.
-macro_rules! mac {
-    ($name:ident) => {
-        impl<D: HmacHash> fmt::Debug for $name<D> {
-            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-                f.write_str(concat!(stringify!($name), " { ... }"))
-            }
-        }
-
-        impl<D: HmacHash> AlgorithmName for $name<D> {
-            fn write_alg_name(f: &mut fmt::Formatter<'_>) -> fmt::Result {
-                f.write_str("Hmac<")?;
-                D::write_alg_name(f)?;
-                f.write_str(">")
-            }
-        }
-
-        impl<D: HmacHash> KeySizeUser for $name<D> {
-            type KeySize = <D as BlockSizeUser>::BlockSize;
-        }
-
-        impl<D: HmacHash> BlockSizeUser for $name<D> {
-            type BlockSize = <D as BlockSizeUser>::BlockSize;
-        }
-
-        impl<D: HmacHash> KeyInit for $name<D> {
-            fn new(key: &digest::Key<Self>) -> Self {
-                Self::from_key(key.as_slice())
-            }
-
-            // HMAC takes a key of any length, as RustCrypto's does.
-            fn new_from_slice(key: &[u8]) -> Result<Self, InvalidLength> {
-                Ok(Self::from_key(key))
-            }
-        }
-
-        impl<D: HmacHash> MacMarker for $name<D> {}
-
-        impl<D: HmacHash> OutputSizeUser for $name<D> {
-            type OutputSize = <D as OutputSizeUser>::OutputSize;
-        }
-
-        impl<D: HmacHash> Update for $name<D> {
-            fn update(&mut self, data: &[u8]) {
-                self.context.update(data);
-            }
-        }
-
-        impl<D: HmacHash> FixedOutput for $name<D> {
-            fn finalize_into(mut self, out: &mut Output<Self>) {
-                out.copy_from_slice(self.context.sign().as_ref());
-            }
-        }
-    };
-}
-
-/// HMAC over `D`, as `hmac::Hmac<D>`.
+/// HMAC over `D`, as `hmac::Hmac<D>`, which resets under the `reset` feature.
 ///
-/// It holds only rind's running [`rind::hmac::Context`], which wipes itself on
-/// drop; the key it starts from is wiped as it drops once the context is made.
+/// It keeps the running state, and with `reset` rind's [`rind::hmac::Key`] to
+/// restart from; both wipe themselves on drop, and no other copy of the key is
+/// made.
 pub struct Hmac<D: HmacHash> {
+    #[cfg(feature = "reset")]
+    key: rind::hmac::Key,
     context: rind::hmac::Context,
     hash: PhantomData<D>,
 }
@@ -107,6 +57,8 @@ pub struct Hmac<D: HmacHash> {
 impl<D: HmacHash> Clone for Hmac<D> {
     fn clone(&self) -> Self {
         Self {
+            #[cfg(feature = "reset")]
+            key: self.key.clone(),
             context: self.context.clone(),
             hash: PhantomData,
         }
@@ -116,40 +68,9 @@ impl<D: HmacHash> Clone for Hmac<D> {
 impl<D: HmacHash> Hmac<D> {
     fn from_key(key: &[u8]) -> Self {
         let key = rind::hmac::Key::new(D::algorithm(), key);
-        Self {
-            context: rind::hmac::Context::with_key(&key),
-            hash: PhantomData,
-        }
-    }
-}
-
-mac!(Hmac);
-
-/// HMAC over `D` that can also be reset, as `hmac::HmacReset<D>`.
-///
-/// It keeps rind's [`rind::hmac::Key`] to restart from, and the running state;
-/// both wipe themselves on drop, and no other copy of the key is made.
-pub struct HmacReset<D: HmacHash> {
-    key: rind::hmac::Key,
-    context: rind::hmac::Context,
-    hash: PhantomData<D>,
-}
-
-impl<D: HmacHash> Clone for HmacReset<D> {
-    fn clone(&self) -> Self {
-        Self {
-            key: self.key.clone(),
-            context: self.context.clone(),
-            hash: PhantomData,
-        }
-    }
-}
-
-impl<D: HmacHash> HmacReset<D> {
-    fn from_key(key: &[u8]) -> Self {
-        let key = rind::hmac::Key::new(D::algorithm(), key);
         let context = rind::hmac::Context::with_key(&key);
         Self {
+            #[cfg(feature = "reset")]
             key,
             context,
             hash: PhantomData,
@@ -157,15 +78,70 @@ impl<D: HmacHash> HmacReset<D> {
     }
 }
 
-mac!(HmacReset);
+impl<D: HmacHash> fmt::Debug for Hmac<D> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Hmac { ... }")
+    }
+}
 
-impl<D: HmacHash> Reset for HmacReset<D> {
+impl<D: HmacHash> KeySizeUser for Hmac<D> {
+    type KeySize = <D as BlockSizeUser>::BlockSize;
+}
+
+impl<D: HmacHash> BlockSizeUser for Hmac<D> {
+    type BlockSize = <D as BlockSizeUser>::BlockSize;
+}
+
+impl<D: HmacHash> KeyInit for Hmac<D> {
+    fn new(key: &digest::Key<Self>) -> Self {
+        Self::from_key(key.as_slice())
+    }
+
+    // HMAC takes a key of any length, as RustCrypto's does.
+    fn new_from_slice(key: &[u8]) -> Result<Self, InvalidLength> {
+        Ok(Self::from_key(key))
+    }
+}
+
+impl<D: HmacHash> MacMarker for Hmac<D> {}
+
+impl<D: HmacHash> OutputSizeUser for Hmac<D> {
+    type OutputSize = <D as OutputSizeUser>::OutputSize;
+}
+
+impl<D: HmacHash> Update for Hmac<D> {
+    fn update(&mut self, data: &[u8]) {
+        self.context.update(data);
+    }
+}
+
+#[cfg(feature = "std")]
+impl<D: HmacHash> std::io::Write for Hmac<D> {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.context.update(buf);
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl<D: HmacHash> FixedOutput for Hmac<D> {
+    fn finalize_into(mut self, out: &mut Output<Self>) {
+        out.copy_from_slice(self.context.sign().as_ref());
+    }
+}
+
+#[cfg(feature = "reset")]
+impl<D: HmacHash> Reset for Hmac<D> {
     fn reset(&mut self) {
         self.context = rind::hmac::Context::with_key(&self.key);
     }
 }
 
-impl<D: HmacHash> FixedOutputReset for HmacReset<D> {
+#[cfg(feature = "reset")]
+impl<D: HmacHash> FixedOutputReset for Hmac<D> {
     fn finalize_into_reset(&mut self, out: &mut Output<Self>) {
         // Signing starts a new message under the same key, which is the reset.
         out.copy_from_slice(self.context.sign().as_ref());

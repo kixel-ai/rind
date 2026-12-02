@@ -27,7 +27,7 @@ fn mark<T: ?Sized>(value: &T, state: MemState) {
 
 #[test]
 fn aead_keys() {
-    use aead::{Aead, KeyInit, array::Array};
+    use aead::{Aead, KeyInit, generic_array::GenericArray};
     use rind_aead::{
         aes_gcm::{Aes128Gcm, Aes256Gcm},
         chacha20poly1305::ChaCha20Poly1305,
@@ -36,7 +36,7 @@ fn aead_keys() {
         let key = vec![0x42u8; key_len];
         secret(&key[..]);
         let aead = A::new_from_slice(&key).unwrap().clone();
-        let nonce = Array::try_from([7u8; 12].as_slice()).unwrap();
+        let nonce = GenericArray::clone_from_slice(&[7u8; 12]);
         let sealed = aead.encrypt(&nonce, b"public message".as_slice()).unwrap();
         // The ciphertext and tag are public by design.
         public(&sealed[..]);

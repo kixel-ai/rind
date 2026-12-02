@@ -1,34 +1,39 @@
 [package]
 name = "rind-aead"
-version = "0.6.0"
+version = "0.5.0"
 edition = "2024"
 repository = "https://github.com/kixel-ai/rind"
 homepage = "https://rind.kixel.ai"
 license = "Apache-2.0 OR ISC OR MIT-0"
-description = "RustCrypto's aead 0.6 traits on rind"
+description = "RustCrypto's aead 0.5 traits on rind"
 categories = ["cryptography"]
 rust-version.workspace = true
 readme = "README.md"
 
 # `aes-gcm`'s and `chacha20poly1305`'s feature names for what `aead` gives:
 # `alloc` the allocating `Aead`, `getrandom` and `rand_core` key and nonce
-# generation, and `arrayvec` and `bytes` their buffers.
+# generation, `std` its `std::error::Error`, `stream` the STREAM constructions,
+# and `arrayvec` its buffer. `heapless` is left out: aead 0.5's pulls in
+# atomic-polyfill, which is unmaintained (RUSTSEC-2023-0089).
 [features]
 default = ["alloc", "getrandom"]
 alloc = ["aead/alloc"]
 arrayvec = ["aead/arrayvec"]
-bytes = ["aead/bytes"]
 getrandom = ["aead/getrandom"]
 rand_core = ["aead/rand_core"]
+std = ["aead/std", "alloc"]
+stream = ["aead/stream"]
 
 [dependencies]
 rind = { version = "0.4.0", path = "../rind", default-features = false }
-aead = { version = "0.6.1", default-features = false }
+aead = { version = "0.5.2", default-features = false }
 zeroize = { version = "1", default-features = false }
 
 [dev-dependencies]
-aes-gcm = "0.11"
-chacha20poly1305 = "0.11"
+# `std`, for `aead::Error: std::error::Error`, which the examples box.
+aead = { version = "0.5.2", features = ["std"] }
+aes-gcm = "0.10"
+chacha20poly1305 = "0.10"
 # Requests reach valgrind only once `rind/__ctgrind` turns on crabgrind's default
 # features, as `admin/ctgrind` does; otherwise they build as no-ops.
 crabgrind = { version = "0.4", default-features = false }

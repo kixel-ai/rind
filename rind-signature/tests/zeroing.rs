@@ -1,7 +1,6 @@
 //! Every signing key here wipes its whole value on drop, public key included,
 //! as AGENTS.md requires of a key type: each is only rind's key pair, which
-//! wipes itself, with no other copy of the key beside it (RSA's behind the
-//! `Arc` its clones share).
+//! wipes itself, with no other copy of the key beside it.
 
 use core::mem::size_of;
 use core::ptr;
@@ -30,43 +29,6 @@ macro_rules! ecdsa {
 ecdsa!(ecdsa_p256, p256, 32);
 ecdsa!(ecdsa_p384, p384, 48);
 ecdsa!(ecdsa_p521, p521, 66);
-
-#[test]
-fn ml_dsa() {
-    use ml_dsa::{MlDsa44, MlDsa65, MlDsa87, Seed};
-    use rind_signature::ml_dsa::{Params, SigningKey};
-    fn check<P: Params>() {
-        assert_eq!(
-            size_of::<SigningKey<P>>(),
-            size_of::<rind::ml_dsa::KeyPair<P::Rind>>()
-        );
-        let seed = Seed::try_from([0x5au8; 32].as_slice()).unwrap();
-        check_zeroed_on_drop(Box::new(SigningKey::<P>::from_seed(&seed)));
-    }
-    check::<MlDsa44>();
-    check::<MlDsa65>();
-    check::<MlDsa87>();
-}
-
-/// An RSA signing key is only the `Arc` its clones share, holding rind's key
-/// pair, whose own drop wipes its whole value when the last clone drops, as
-/// `rind/tests/zeroing.rs` checks; the wrapper keeps no other copy.
-#[test]
-fn rsa() {
-    use std::sync::Arc;
-
-    use rind_signature::rsa::{pkcs1v15, pss};
-    type Hash = rind_digest::sha2::Sha256;
-    assert_eq!(
-        size_of::<pkcs1v15::SigningKey<Hash>>(),
-        size_of::<Arc<rind::rsa::KeyPair>>()
-    );
-    // PSS's key also holds its salt length, which is public.
-    assert_eq!(
-        size_of::<pss::SigningKey<Hash>>(),
-        size_of::<(Arc<rind::rsa::KeyPair>, u16)>()
-    );
-}
 
 /// Checks that dropping `value` zeroes every byte of it, public key included,
 /// by dropping it in place and reading its memory before freeing it.

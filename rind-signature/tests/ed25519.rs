@@ -3,7 +3,7 @@
 //! malformed keys and signatures both refuse.
 
 use ed25519::Signature;
-use signature::{Keypair, MultipartSigner, MultipartVerifier, Signer, Verifier};
+use signature::{Keypair, Signer, Verifier};
 
 struct Xorshift(u64);
 
@@ -50,14 +50,6 @@ fn the_same_keys_and_signatures_as_dalek() {
             ours.verifying_key().verify(&msg, &their_sig).unwrap();
             theirs.verifying_key().verify(&msg, &our_sig).unwrap();
             ours.verify(&msg, &our_sig).unwrap();
-            // A multipart message signs and verifies as the whole.
-            let cut = len / 2;
-            let parts: [&[u8]; 3] = [&msg[..cut], &[], &msg[cut..]];
-            let multi = ours.try_multipart_sign(&parts).unwrap();
-            assert_eq!(multi, our_sig);
-            ours.verifying_key()
-                .multipart_verify(&parts, &multi)
-                .unwrap();
         }
     }
 }
@@ -93,11 +85,6 @@ fn what_is_altered_is_refused_by_both() {
     assert!(theirs.verifying_key().verify(&other, &sig).is_err());
     let stranger = SigningKey::from_bytes(&rng.bytes());
     assert!(stranger.verifying_key().verify(&msg, &sig).is_err());
-    assert!(
-        ours.verifying_key()
-            .multipart_verify(&[&other], &sig)
-            .is_err()
-    );
 }
 
 #[test]

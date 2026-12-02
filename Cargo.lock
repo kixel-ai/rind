@@ -23,6 +23,7 @@ version = "0.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d122413f284cf2d62fb1b7db97e02edb8cda96d769b16e443a4f6195e35662b0"
 dependencies = [
+ "arrayvec",
  "crypto-common 0.1.7",
  "generic-array",
 ]
@@ -33,8 +34,6 @@ version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1973cfbc1a2daf9cf550e74e1f088c28e7f7d8c1e1418fb6c9dc5184b7e84c99"
 dependencies = [
- "arrayvec",
- "bytes",
  "crypto-common 0.2.2",
  "inout 0.2.6",
 ]
@@ -457,7 +456,7 @@ dependencies = [
  "hmac-sha512",
  "rand 0.10.4",
  "rand_core 0.10.1",
- "rsa",
+ "rsa 0.10.0",
  "serde",
 ]
 
@@ -858,7 +857,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e75b2483e97a5a7da73ac68a05b629f9c53cff58d8ed1c77866079e18b00dba5"
 dependencies = [
  "digest 0.10.7",
- "spin",
+ "spin 0.10.1",
 ]
 
 [[package]]
@@ -1662,8 +1661,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ff2abc00be7fca6ebc474524697ae276ad847ad0a6b3faa4bcb027e9a4614ad0"
 dependencies = [
  "cfg-if",
+ "js-sys",
  "libc",
  "wasi",
+ "wasm-bindgen",
 ]
 
 [[package]]
@@ -2571,6 +2572,9 @@ name = "lazy_static"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb"
+dependencies = [
+ "spin 0.9.9",
+]
 
 [[package]]
 name = "libc"
@@ -3423,6 +3427,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "num-bigint-dig"
+version = "0.8.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e661dda6640fad38e827a6d4a310ff4763082116fe217f279885c97f511bb0b7"
+dependencies = [
+ "lazy_static",
+ "libm",
+ "num-integer",
+ "num-iter",
+ "num-traits",
+ "rand 0.8.8",
+ "smallvec",
+ "zeroize",
+]
+
+[[package]]
 name = "num-conv"
 version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3434,6 +3454,16 @@ version = "0.1.47"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7ce2d95d4b3734dc35aa2f45e1aa22cd416814592a4f9d9205e11affd5b8e10b"
 dependencies = [
+ "num-traits",
+]
+
+[[package]]
+name = "num-iter"
+version = "0.1.46"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c92800bd69a1eac91786bcfe9da64a897eb72911b8dc3095decbd07429e8048b"
+dependencies = [
+ "num-integer",
  "num-traits",
 ]
 
@@ -3769,8 +3799,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0fc9e2161f1f215afdfce23677034ae137bbd45016a880c2eb3ba8eb95f085b2"
 dependencies = [
  "base16ct 0.2.0",
+ "ecdsa 0.16.9",
  "elliptic-curve 0.13.8",
  "primeorder 0.13.6",
+ "rand_core 0.6.4",
  "sha2 0.10.9",
 ]
 
@@ -3940,6 +3972,17 @@ name = "pin-project-lite"
 version = "0.2.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
+
+[[package]]
+name = "pkcs1"
+version = "0.7.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c8ffb9f10fa047879315e6625af03c164b16962a5368d724ed16323b68ace47f"
+dependencies = [
+ "der 0.7.10",
+ "pkcs8 0.10.2",
+ "spki 0.7.3",
+]
 
 [[package]]
 name = "pkcs1"
@@ -4317,6 +4360,7 @@ version = "0.8.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e058c7de0b26af77780c769414d6257830bb240f3c38477dbc2c16e5f54d6d4c"
 dependencies = [
+ "rand_chacha 0.3.1",
  "rand_core 0.6.4",
 ]
 
@@ -4554,7 +4598,7 @@ dependencies = [
  "pkcs8 0.11.0",
  "proptest",
  "rand_core 0.6.4",
- "rsa",
+ "rsa 0.10.0",
  "serde",
  "serde_json",
  "sha1",
@@ -4581,11 +4625,11 @@ dependencies = [
 
 [[package]]
 name = "rind-aead"
-version = "0.6.0"
+version = "0.5.0"
 dependencies = [
- "aead 0.6.1",
- "aes-gcm 0.11.1",
- "chacha20poly1305 0.11.0",
+ "aead 0.5.2",
+ "aes-gcm 0.10.3",
+ "chacha20poly1305 0.10.1",
  "crabgrind 0.4.0",
  "rind",
  "zeroize",
@@ -4654,7 +4698,7 @@ dependencies = [
  "rind-jsonwebtoken",
  "rind-rustls",
  "ring",
- "rsa",
+ "rsa 0.10.0",
  "rustls",
  "rustls-graviola",
  "rustls-openssl",
@@ -4687,14 +4731,15 @@ dependencies = [
 
 [[package]]
 name = "rind-digest"
-version = "0.11.0"
+version = "0.10.0"
 dependencies = [
  "crabgrind 0.4.0",
- "digest 0.11.3",
- "hmac 0.13.0",
+ "digest 0.10.7",
+ "hmac 0.12.1",
  "rind",
- "sha2 0.11.1",
- "sha3 0.12.0",
+ "rind-digest",
+ "sha2 0.10.9",
+ "sha3 0.10.9",
 ]
 
 [[package]]
@@ -4790,7 +4835,7 @@ dependencies = [
  "rind-rcgen",
  "rind-rustls",
  "rind-str0m",
- "rsa",
+ "rsa 0.10.0",
  "rustls",
  "sha1",
  "sha2 0.10.9",
@@ -4811,7 +4856,7 @@ dependencies = [
  "aws-lc-rs",
  "crabgrind 0.4.0",
  "jsonwebtoken",
- "pkcs1",
+ "pkcs1 0.8.0",
  "rind",
  "serde_json",
 ]
@@ -4929,23 +4974,21 @@ dependencies = [
 
 [[package]]
 name = "rind-signature"
-version = "3.0.0"
+version = "2.0.0"
 dependencies = [
  "crabgrind 0.4.0",
- "crypto-common 0.2.2",
- "ecdsa 0.17.0",
- "ed25519 3.0.0",
- "ed25519-dalek 3.0.0",
- "ml-dsa",
- "p256 0.14.0",
- "p384 0.14.0",
- "p521 0.14.0",
+ "ecdsa 0.16.9",
+ "ed25519 2.2.3",
+ "ed25519-dalek 2.2.0",
+ "p256 0.13.2",
+ "p384 0.13.1",
+ "p521 0.13.3",
+ "rand_core 0.6.4",
  "rind",
  "rind-digest",
- "rsa",
- "sha2 0.11.1",
- "signature 3.0.0",
- "zeroize",
+ "rsa 0.9.10",
+ "sha2 0.10.9",
+ "signature 2.2.0",
 ]
 
 [[package]]
@@ -4987,6 +5030,27 @@ dependencies = [
 
 [[package]]
 name = "rsa"
+version = "0.9.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b8573f03f5883dcaebdfcf4725caa1ecb9c15b2ef50c43a07b816e06799bb12d"
+dependencies = [
+ "const-oid 0.9.6",
+ "digest 0.10.7",
+ "num-bigint-dig",
+ "num-integer",
+ "num-traits",
+ "pkcs1 0.7.5",
+ "pkcs8 0.10.2",
+ "rand_core 0.6.4",
+ "sha2 0.10.9",
+ "signature 2.2.0",
+ "spki 0.7.3",
+ "subtle",
+ "zeroize",
+]
+
+[[package]]
+name = "rsa"
 version = "0.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "23e77fd77e0dea28b3011fd62d15445b7de7959333b0276d930e03be0f755699"
@@ -4997,7 +5061,7 @@ dependencies = [
  "crypto-primes",
  "digest 0.11.3",
  "hmac 0.13.0",
- "pkcs1",
+ "pkcs1 0.8.0",
  "pkcs8 0.11.0",
  "rand_core 0.10.1",
  "serde",
@@ -5513,6 +5577,12 @@ dependencies = [
 
 [[package]]
 name = "spin"
+version = "0.9.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3763264f6b73151db08c50ff20d7d8a0b8796e021cdea7ceedad07b80155fa0e"
+
+[[package]]
+name = "spin"
 version = "0.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "023a211cb3138dbc438680b32560ad89f699977624c9f8dbb95a47d5b4c07dd3"
@@ -5680,7 +5750,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.3.4",
+ "getrandom 0.4.3",
  "once_cell",
  "rustix 1.1.6",
  "windows-sys 0.61.2",
@@ -6316,6 +6386,7 @@ checksum = "9ab365ce29ba0232367502b2894556ae77a9c214d33dbf453fdba7f586905918"
 name = "wasm-fixture"
 version = "0.0.0"
 dependencies = [
+ "getrandom 0.2.17",
  "getrandom 0.3.4",
  "getrandom 0.4.3",
  "rustls-pki-types",

@@ -2,7 +2,7 @@
 //! for the same key, nonce, and data; each opens the other's; and both refuse
 //! what is altered.
 
-use aead::{Aead, AeadInOut, KeyInit, Payload, array::Array};
+use aead::{Aead, AeadInPlace, KeyInit, Payload, generic_array::GenericArray};
 
 struct Xorshift(u64);
 
@@ -32,7 +32,7 @@ where
     Theirs: Aead + KeyInit,
 {
     let mut rng = Xorshift(seed);
-    let key_len = <Ours as aead::common::KeySizeUser>::key_size();
+    let key_len = <Ours as aead::KeySizeUser>::key_size();
     for &plain_len in LENGTHS {
         for aad_len in [0usize, 1, 16, 33, 300] {
             let key = rng.bytes(key_len);
@@ -42,8 +42,8 @@ where
             let ours = Ours::new_from_slice(&key).unwrap().clone();
             let theirs = Theirs::new_from_slice(&key).unwrap();
             let (our_nonce, their_nonce) = (
-                Array::try_from(nonce.as_slice()).unwrap(),
-                Array::try_from(nonce.as_slice()).unwrap(),
+                GenericArray::clone_from_slice(nonce.as_slice()),
+                GenericArray::clone_from_slice(nonce.as_slice()),
             );
             let payload = Payload {
                 msg: &plaintext,
@@ -137,12 +137,12 @@ fn chacha20_poly1305() {
     );
 }
 
-/// The in-place and detached forms, with separate input and output buffers too.
-fn inout_forms<A: AeadInOut + KeyInit>() {
+/// The in-place and detached forms.
+fn in_place_forms<A: AeadInPlace + KeyInit>() {
     let mut rng = Xorshift(0xabcd);
-    let key = rng.bytes(<A as aead::common::KeySizeUser>::key_size());
+    let key = rng.bytes(<A as aead::KeySizeUser>::key_size());
     let aead = A::new_from_slice(&key).unwrap();
-    let nonce = Array::try_from(rng.bytes(12).as_slice()).unwrap();
+    let nonce = GenericArray::clone_from_slice(rng.bytes(12).as_slice());
     for &len in LENGTHS {
         let plaintext = rng.bytes(len);
         let aad = rng.bytes(7);
@@ -153,23 +153,16 @@ fn inout_forms<A: AeadInOut + KeyInit>() {
         // Detached, in place: the same ciphertext and tag.
         let mut detached = plaintext.clone();
         let tag = aead
-            .encrypt_inout_detached(&nonce, &aad, detached.as_mut_slice().into())
+            .encrypt_in_place_detached(&nonce, &aad, detached.as_mut_slice())
             .unwrap();
         assert_eq!(&buffer[..len], detached.as_slice());
         assert_eq!(&buffer[len..], tag.as_slice());
-        // Detached into a separate output buffer, leaving the input untouched.
-        let mut out = vec![0u8; len];
-        let in_buf = aead::inout::InOutBuf::new(&plaintext, &mut out).unwrap();
-        let tag2 = aead.encrypt_inout_detached(&nonce, &aad, in_buf).unwrap();
-        assert_eq!(out, detached);
-        assert_eq!(tag2, tag);
         // Open in place, then detached into a separate buffer.
         let mut opened = buffer.clone();
         aead.decrypt_in_place(&nonce, &aad, &mut opened).unwrap();
         assert_eq!(opened, plaintext);
-        let mut clear = vec![0u8; len];
-        let in_buf = aead::inout::InOutBuf::new(&detached, &mut clear).unwrap();
-        aead.decrypt_inout_detached(&nonce, &aad, in_buf, &tag)
+        let mut clear = detached.clone();
+        aead.decrypt_in_place_detached(&nonce, &aad, &mut clear, &tag)
             .unwrap();
         assert_eq!(clear, plaintext);
         // A wrong tag is refused, and the buffer is cleared, as the README says.
@@ -178,7 +171,7 @@ fn inout_forms<A: AeadInOut + KeyInit>() {
             bad[0] ^= 1;
             let mut data = detached.clone();
             assert!(
-                aead.decrypt_inout_detached(&nonce, &aad, data.as_mut_slice().into(), &bad)
+                aead.decrypt_in_place_detached(&nonce, &aad, data.as_mut_slice(), &bad)
                     .is_err()
             );
             assert!(
@@ -190,10 +183,10 @@ fn inout_forms<A: AeadInOut + KeyInit>() {
 }
 
 #[test]
-fn the_inout_forms() {
-    inout_forms::<rind_aead::aes_gcm::Aes128Gcm>();
-    inout_forms::<rind_aead::aes_gcm::Aes256Gcm>();
-    inout_forms::<rind_aead::chacha20poly1305::ChaCha20Poly1305>();
+fn the_in_place_forms() {
+    in_place_forms::<rind_aead::aes_gcm::Aes128Gcm>();
+    in_place_forms::<rind_aead::aes_gcm::Aes256Gcm>();
+    in_place_forms::<rind_aead::chacha20poly1305::ChaCha20Poly1305>();
 }
 
 #[test]
@@ -207,8 +200,8 @@ fn a_key_of_the_wrong_length_is_refused() {
 
 // One generic function per trait, instantiated with rind's types.
 fn generic_round_trip<A: Aead + KeyInit>(plaintext: &[u8]) -> Vec<u8> {
-    let aead = A::new_from_slice(&vec![7u8; <A as aead::common::KeySizeUser>::key_size()]).unwrap();
-    let nonce = Array::try_from([9u8; 12].as_slice()).unwrap();
+    let aead = A::new_from_slice(&vec![7u8; <A as aead::KeySizeUser>::key_size()]).unwrap();
+    let nonce = GenericArray::clone_from_slice(&[9u8; 12]);
     let sealed = aead.encrypt(&nonce, plaintext).unwrap();
     assert_eq!(aead.decrypt(&nonce, sealed.as_slice()).unwrap(), plaintext);
     sealed

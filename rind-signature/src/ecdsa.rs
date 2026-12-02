@@ -1,4 +1,4 @@
-//! ECDSA on P-256, P-384, and P-521 as `signature`'s `Signer` and `Verifier`,
+//! ECDSA on P-256, P-384, and P-521 as `signature` 2's `Signer` and `Verifier`,
 //! under the module paths RustCrypto's curve crates use (`p256::ecdsa` and so
 //! on) and with their `Signature` and `DerSignature` types.
 //!
@@ -7,8 +7,54 @@
 //! uses RFC 6979's, so a signature differs from RustCrypto's for the same key
 //! and message, and verifies under it.
 
+// What P-256 and P-384 offer and P-521's own `ecdsa` module, a newtype pair,
+// does not: DER signatures through `Signer` and `Verifier` and `to_sec1_bytes`.
+// Code written for `p521` 0.13 infers `key.sign(msg)`'s signature as the fixed
+// one, which a second implementation would make ambiguous, so P-521 has none of
+// them. Its `SigningKey::verifying_key` returns the key by value, where the
+// generic one returns a reference.
+macro_rules! der_impls {
+    (full) => {
+        impl Verifier<DerSignature> for VerifyingKey {
+            fn verify(&self, msg: &[u8], signature: &DerSignature) -> Result<(), Error> {
+                let fixed = Signature::from_der(signature.as_bytes())?;
+                self.verify(msg, &fixed)
+            }
+        }
+
+        impl Signer<DerSignature> for SigningKey {
+            fn try_sign(&self, msg: &[u8]) -> Result<DerSignature, Error> {
+                let fixed: Signature = self.try_sign(msg)?;
+                Ok(fixed.to_der())
+            }
+        }
+
+        impl VerifyingKey {
+            /// The uncompressed SEC1 encoding.
+            pub fn to_sec1_bytes(&self) -> Box<[u8]> {
+                self.key.as_ref().into()
+            }
+        }
+
+        impl SigningKey {
+            /// The public key.
+            pub fn verifying_key(&self) -> &VerifyingKey {
+                self.public()
+            }
+        }
+    };
+    (bare) => {
+        impl SigningKey {
+            /// The public key.
+            pub fn verifying_key(&self) -> VerifyingKey {
+                self.public().clone()
+            }
+        }
+    };
+}
+
 macro_rules! curve {
-    ($module:ident, $curve:ty, $field:ty, $sign:ident, $verify:ident, $ecdh:ident) => {
+    ($module:ident, $curve:ty, $field:ty, $point:ty, $mask:literal, $flavor:ident, $sign:ident, $verify:ident, $ecdh:ident) => {
         /// ECDSA on this curve.
         pub mod $module {
             /// The module path RustCrypto's curve crate puts its ECDSA types in.
@@ -16,10 +62,9 @@ macro_rules! curve {
                 use alloc::boxed::Box;
                 use core::fmt;
 
+                use ::signature::rand_core::CryptoRngCore;
                 pub use ::signature::{self, Error};
-                use ::signature::{
-                    KeypairRef, MultipartSigner, MultipartVerifier, Signer, Verifier,
-                };
+                use ::signature::{KeypairRef, Signer, Verifier};
 
                 /// A fixed-size signature, `r || s`.
                 pub type Signature = ::ecdsa::Signature<$curve>;
@@ -62,9 +107,25 @@ macro_rules! curve {
                         unsafe { &*(key as *const ::rind::ecdsa::PublicKey).cast::<Self>() }
                     }
 
-                    /// The uncompressed SEC1 encoding.
-                    pub fn to_sec1_bytes(&self) -> Box<[u8]> {
-                        self.key.as_ref().into()
+                    /// A public key from a SEC1 encoded point, as
+                    /// [`Self::from_sec1_bytes`] takes one.
+                    pub fn from_encoded_point(point: &$point) -> Result<Self, Error> {
+                        Self::from_sec1_bytes(point.as_bytes())
+                    }
+
+                    /// The SEC1 encoding, compressed or not.
+                    pub fn to_encoded_point(&self, compress: bool) -> $point {
+                        // The key holds the uncompressed point, `0x04 || x || y`,
+                        // which a compressed one is the tag and x of.
+                        let bytes: Box<[u8]> = match (compress, self.key.as_ref()) {
+                            (true, [_, rest @ ..]) => {
+                                let (x, y) = rest.split_at(rest.len() / 2);
+                                let tag = 0x02 | (y.last().copied().unwrap_or(0) & 1);
+                                core::iter::once(tag).chain(x.iter().copied()).collect()
+                            }
+                            (_, point) => point.into(),
+                        };
+                        <$point>::from_bytes(&bytes).unwrap_or_default()
                     }
                 }
 
@@ -98,32 +159,7 @@ macro_rules! curve {
                     }
                 }
 
-                impl MultipartVerifier<Signature> for VerifyingKey {
-                    fn multipart_verify(
-                        &self,
-                        msg: &[&[u8]],
-                        signature: &Signature,
-                    ) -> Result<(), Error> {
-                        self.verify(&msg.concat(), signature)
-                    }
-                }
-
-                impl Verifier<DerSignature> for VerifyingKey {
-                    fn verify(&self, msg: &[u8], signature: &DerSignature) -> Result<(), Error> {
-                        let fixed = Signature::from_der(signature.as_bytes())?;
-                        self.verify(msg, &fixed)
-                    }
-                }
-
-                impl MultipartVerifier<DerSignature> for VerifyingKey {
-                    fn multipart_verify(
-                        &self,
-                        msg: &[&[u8]],
-                        signature: &DerSignature,
-                    ) -> Result<(), Error> {
-                        self.verify(&msg.concat(), signature)
-                    }
-                }
+                der_impls!($flavor);
 
                 /// A signing key: rind's key pair, which wipes its whole value,
                 /// public key included, on drop. The wrapper is only that pair: it
@@ -176,12 +212,28 @@ macro_rules! curve {
 
                     /// The big-endian scalar, the bytes [`Self::from_bytes`] takes.
                     pub fn to_bytes(&self) -> $field {
-                        <$field>::try_from(self.pair.to_scalar().as_ref())
+                        <$field>::from_exact_iter(self.pair.to_scalar().as_ref().iter().copied())
                             .expect("rind's scalar is the field's length")
                     }
 
-                    /// The public key.
-                    pub fn verifying_key(&self) -> &VerifyingKey {
+                    /// A key from a scalar of `rng`'s bytes, drawn again until it
+                    /// is below the curve's order and not zero; the bytes are a
+                    /// stack temporary left unwiped, as rind leaves its own.
+                    pub fn random<R: CryptoRngCore + ?Sized>(rng: &mut R) -> Self {
+                        loop {
+                            let mut bytes = <$field>::default();
+                            rng.fill_bytes(&mut bytes);
+                            // P-521's order has 521 bits: fewer than a byte of the 66.
+                            if let Some(first) = bytes.first_mut() {
+                                *first &= $mask;
+                            }
+                            if let Ok(key) = Self::from_slice(&bytes) {
+                                return key;
+                            }
+                        }
+                    }
+
+                    fn public(&self) -> &VerifyingKey {
                         VerifyingKey::from_rind(self.pair.public_key())
                     }
                 }
@@ -219,14 +271,20 @@ macro_rules! curve {
                 impl fmt::Debug for SigningKey {
                     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
                         f.debug_struct("SigningKey")
-                            .field("verifying_key", self.verifying_key())
+                            .field("verifying_key", self.public())
                             .finish_non_exhaustive()
+                    }
+                }
+
+                impl From<&SigningKey> for VerifyingKey {
+                    fn from(key: &SigningKey) -> Self {
+                        key.public().clone()
                     }
                 }
 
                 impl AsRef<VerifyingKey> for SigningKey {
                     fn as_ref(&self) -> &VerifyingKey {
-                        self.verifying_key()
+                        self.public()
                     }
                 }
 
@@ -240,25 +298,6 @@ macro_rules! curve {
                         Signature::from_slice(signature.as_ref())
                     }
                 }
-
-                impl MultipartSigner<Signature> for SigningKey {
-                    fn try_multipart_sign(&self, msg: &[&[u8]]) -> Result<Signature, Error> {
-                        self.try_sign(&msg.concat())
-                    }
-                }
-
-                impl Signer<DerSignature> for SigningKey {
-                    fn try_sign(&self, msg: &[u8]) -> Result<DerSignature, Error> {
-                        let fixed: Signature = self.try_sign(msg)?;
-                        Ok(fixed.to_der())
-                    }
-                }
-
-                impl MultipartSigner<DerSignature> for SigningKey {
-                    fn try_multipart_sign(&self, msg: &[&[u8]]) -> Result<DerSignature, Error> {
-                        Signer::<DerSignature>::try_sign(self, &msg.concat())
-                    }
-                }
             }
         }
     };
@@ -269,6 +308,9 @@ curve!(
     p256,
     ::p256::NistP256,
     ::p256::FieldBytes,
+    ::p256::EncodedPoint,
+    0xff,
+    full,
     P256_SHA256_FIXED,
     P256_SHA256_FIXED,
     ECDH_P256
@@ -278,6 +320,9 @@ curve!(
     p384,
     ::p384::NistP384,
     ::p384::FieldBytes,
+    ::p384::EncodedPoint,
+    0xff,
+    full,
     P384_SHA384_FIXED,
     P384_SHA384_FIXED,
     ECDH_P384
@@ -287,6 +332,9 @@ curve!(
     p521,
     ::p521::NistP521,
     ::p521::FieldBytes,
+    ::p521::EncodedPoint,
+    0x01,
+    bare,
     P521_SHA512_FIXED,
     P521_SHA512_FIXED,
     ECDH_P521

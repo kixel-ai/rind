@@ -37,16 +37,15 @@ fn sha3_readme() {
 
 #[test]
 fn hmac_readme() {
-    use rind_digest::hmac::{Hmac, KeyInit, Mac};
+    use rind_digest::hmac::{Hmac, Mac};
     use rind_digest::sha2::Sha256;
 
     type HmacSha256 = Hmac<Sha256>;
 
     let theirs = {
-        let mut mac = <hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(
-            b"my secret and secure key",
-        )
-        .unwrap();
+        let mut mac =
+            <hmac::Hmac<sha2::Sha256> as hmac::Mac>::new_from_slice(b"my secret and secure key")
+                .unwrap();
         hmac::Mac::update(&mut mac, b"input message");
         hmac::Mac::finalize(mac).into_bytes()
     };
@@ -61,11 +60,11 @@ fn hmac_readme() {
 /// The re-exports the crates make, which callers reach through them.
 #[test]
 fn reexports() {
-    use rind_digest::hmac::{HmacReset, digest};
+    use rind_digest::hmac::{Hmac, digest};
     use rind_digest::sha2::Sha384;
     use rind_digest::sha3::Digest as _;
 
-    let mut mac = <HmacReset<Sha384> as rind_digest::hmac::KeyInit>::new_from_slice(b"k").unwrap();
+    let mut mac = <Hmac<Sha384> as digest::Mac>::new_from_slice(b"k").unwrap();
     digest::Mac::update(&mut mac, b"m");
     let first = digest::Mac::finalize_reset(&mut mac).into_bytes();
     digest::Mac::update(&mut mac, b"m");

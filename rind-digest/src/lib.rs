@@ -1,4 +1,4 @@
-//! `digest` 0.11's traits on rind: SHA-2 and SHA-3 as `Digest`, HMAC as `Mac`.
+//! `digest` 0.10's traits on rind: SHA-2 and SHA-3 as `Digest`, HMAC as `Mac`.
 //!
 //! Each module keeps the path, names, and re-exports of the RustCrypto crate it
 //! stands in for (`sha2`, `sha3`, `hmac`), so code written against those runs
@@ -16,11 +16,14 @@
 )]
 #![cfg_attr(not(test), warn(clippy::arithmetic_side_effects))]
 
+#[cfg(feature = "std")]
+extern crate std;
+
 // One wrapper type over rind's `digest::Context` for each hash. rind's context
 // is `Clone`, so a clone forks the running hash as `Clone` promises, and it
 // restarts itself after `finish`, which is what `FixedOutputReset` needs.
 macro_rules! hash {
-    ($($(#[$meta:meta])* $name:ident, $algorithm:ident, $output:ident, $block:ident, $alg_name:literal, $oid:literal;)*) => {$(
+    ($($(#[$meta:meta])* $name:ident, $algorithm:ident, $output:ident, $block:ident, $oid:literal;)*) => {$(
         $(#[$meta])*
         #[derive(Clone)]
         pub struct $name {
@@ -41,13 +44,6 @@ macro_rules! hash {
 
         impl ::digest::HashMarker for $name {}
 
-        // Named as RustCrypto's type names itself.
-        impl ::digest::common::AlgorithmName for $name {
-            fn write_alg_name(f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-                f.write_str($alg_name)
-            }
-        }
-
         #[cfg(feature = "oid")]
         impl ::digest::const_oid::AssociatedOid for $name {
             const OID: ::digest::const_oid::ObjectIdentifier =
@@ -58,13 +54,26 @@ macro_rules! hash {
             type OutputSize = ::digest::consts::$output;
         }
 
-        impl ::digest::common::BlockSizeUser for $name {
+        impl ::digest::core_api::BlockSizeUser for $name {
             type BlockSize = ::digest::consts::$block;
         }
 
         impl ::digest::Update for $name {
             fn update(&mut self, data: &[u8]) {
                 self.context.update(data);
+            }
+        }
+
+        // As `sha2` 0.10's types stream from a reader with `io::copy`.
+        #[cfg(feature = "std")]
+        impl ::std::io::Write for $name {
+            fn write(&mut self, buf: &[u8]) -> ::std::io::Result<usize> {
+                self.context.update(buf);
+                Ok(buf.len())
+            }
+
+            fn flush(&mut self) -> ::std::io::Result<()> {
+                Ok(())
             }
         }
 
@@ -96,13 +105,13 @@ pub mod sha2 {
 
     hash! {
         /// SHA-256.
-        Sha256, SHA256, U32, U64, "Sha256_32", "2.16.840.1.101.3.4.2.1";
+        Sha256, SHA256, U32, U64, "2.16.840.1.101.3.4.2.1";
         /// SHA-384.
-        Sha384, SHA384, U48, U128, "Sha512_48", "2.16.840.1.101.3.4.2.2";
+        Sha384, SHA384, U48, U128, "2.16.840.1.101.3.4.2.2";
         /// SHA-512.
-        Sha512, SHA512, U64, U128, "Sha512_64", "2.16.840.1.101.3.4.2.3";
+        Sha512, SHA512, U64, U128, "2.16.840.1.101.3.4.2.3";
         /// SHA-512/256.
-        Sha512_256, SHA512_256, U32, U128, "Sha512_32", "2.16.840.1.101.3.4.2.6";
+        Sha512_256, SHA512_256, U32, U128, "2.16.840.1.101.3.4.2.6";
     }
 }
 
@@ -112,10 +121,10 @@ pub mod sha3 {
 
     hash! {
         /// SHA3-256.
-        Sha3_256, SHA3_256, U32, U136, "Sha3_256", "2.16.840.1.101.3.4.2.8";
+        Sha3_256, SHA3_256, U32, U136, "2.16.840.1.101.3.4.2.8";
         /// SHA3-384.
-        Sha3_384, SHA3_384, U48, U104, "Sha3_384", "2.16.840.1.101.3.4.2.9";
+        Sha3_384, SHA3_384, U48, U104, "2.16.840.1.101.3.4.2.9";
         /// SHA3-512.
-        Sha3_512, SHA3_512, U64, U72, "Sha3_512", "2.16.840.1.101.3.4.2.10";
+        Sha3_512, SHA3_512, U64, U72, "2.16.840.1.101.3.4.2.10";
     }
 }
