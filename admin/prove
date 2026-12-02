@@ -305,31 +305,37 @@ symbol_bounds() {
 }
 
 # Writes to `dest` the bytes of the static at `path`, as rind's release build
-# for `arch` Linux emits them, or, given `last`, from `path` through the end of
-# the symbol `last` after it in the same section, failing if a relocation
-# falls in them, which would leave bytes for the linker to fill, unless it is
-# an A32 `bl` to a label in them, which it resolves as the linker would.
-# Given `last`, it writes `last`'s offset in them, in decimal, to `dest` with
-# `.offset` for its extension, which the proof checks is the entry its
-# theorems take, since moving the symbol within unchanged bytes would leave
-# them about other code.
+# for `arch` Linux emits them, or, given further symbols, each after the one
+# before it in the same section, from `path` through the end of the last,
+# failing if a relocation falls in them, which would leave bytes for the
+# linker to fill, unless it is an A32 `bl` to a label in them, which it
+# resolves as the linker would. Given further symbols, it writes each one's
+# offset in them, in decimal, one per line, to `dest` with `.offset` for its
+# extension, which the proof checks are the entries its theorems take, since
+# moving a symbol within unchanged bytes would leave them about other code.
 rind_static() {
-    local arch=$1 path=$2 dest=$3 last=${4:-} found obj sym section value size end off
+    local arch=$1 path=$2 dest=$3 last='' found obj sym section value size end off
+    shift 3
     found=$(rind_symbol "$arch" "$path")
     read -r obj sym <<<"$found"
     read -r section value size < <(symbol_bounds "$obj" "$sym")
     end=$((16#$value + 16#$size))
-    if [[ -n $last ]]; then
-        local lobj lsym lsection lvalue lsize
-        found=$(rind_symbol "$arch" "$last")
-        read -r lobj lsym <<<"$found"
-        read -r lsection lvalue lsize < <(symbol_bounds "$lobj" "$lsym")
-        if [[ $lobj != "$obj" || $lsection != "$section" ]] || ((16#$lvalue < 16#$value)); then
-            echo "admin/prove: $last does not follow $path in its section" >&2
-            return 1
-        fi
-        end=$((16#$lvalue + 16#$lsize))
-        echo $((16#$lvalue - 16#$value)) >"${dest%.*}.offset"
+    if (($# > 0)); then
+        local name lobj lsym lsection lvalue lsize prev=$value
+        last=${*: -1}
+        : >"${dest%.*}.offset"
+        for name; do
+            found=$(rind_symbol "$arch" "$name")
+            read -r lobj lsym <<<"$found"
+            read -r lsection lvalue lsize < <(symbol_bounds "$lobj" "$lsym")
+            if [[ $lobj != "$obj" || $lsection != "$section" ]] || ((16#$lvalue < 16#$prev)); then
+                echo "admin/prove: $name does not follow $path in its section" >&2
+                return 1
+            fi
+            prev=$lvalue
+            end=$((16#$lvalue + 16#$lsize))
+            echo $((16#$lvalue - 16#$value)) >>"${dest%.*}.offset"
+        done
     fi
     local calls=() type target tsection tvalue
     while read -r off type target; do
@@ -396,14 +402,17 @@ routine_symbol() {
 # bytes from the label or routine `first` through the end of the routine
 # `last`, for routines that read a table or literal outside their own `.size`,
 # as `sha256-armv4`'s read K256 from before the first of them, with `last`'s
-# offset in them beside them, which `rind_static` writes.
+# offset in them beside them, which `rind_static` writes. A routine named
+# between them, as in `first..mid..last`, has its offset written too, before
+# `last`'s, for a proof whose theorems enter there as well.
 asm_routine() {
-    local arch=$1 name=$2 dest=$3 first last=
-    first=$(routine_symbol "$arch" "${name%%..*}")
-    if [[ $name == *..* ]]; then
-        last=$(routine_symbol "$arch" "${name##*..}")
-    fi
-    rind_static "$arch" "$first" "$dest" "$last"
+    local arch=$1 name=$2 dest=$3 part sym names syms=()
+    IFS=' ' read -r -a names <<<"${name//../ }"
+    for part in "${names[@]}"; do
+        sym=$(routine_symbol "$arch" "$part") || return 1
+        syms+=("$sym")
+    done
+    rind_static "$arch" "${syms[0]}" "$dest" "${syms[@]:1}"
 }
 
 # Writes to `dest` an object holding the naked Rust function at `path`, as
@@ -635,7 +644,7 @@ hol_light_proofs=(
     "armv7 gcm_ghash_v8.bin gcm_ghash_v8"
     "armv7 aes_hw_encrypt.bin aes_hw_encrypt"
     "armv7 aes_hw_decrypt.bin aes_hw_decrypt"
-    "armv7 aes_hw_set_key.bin aes_hw_rcon..aes_hw_set_decrypt_key"
+    "armv7 aes_hw_set_key.bin aes_hw_rcon..aes_hw_set_encrypt_key..aes_hw_set_decrypt_key"
     "armv7 aes_hw_ctr32_encrypt_blocks.bin aes_hw_ctr32_encrypt_blocks"
     "armv7 aes_hw_cbc_encrypt.bin aes_hw_cbc_encrypt"
     "armv7 sha256_armv4.bin K256..sha256_block_data_order_hw"
