@@ -646,7 +646,7 @@ mod tests {
                 let n_want = sample_port(&mut want.0, 0, &buf[..len]);
                 let n_got = sample(&mut got.0, 0, &buf[..len]);
                 // The eta samplers return secret coefficients.
-                low::ct::public_slice(&got.0);
+                low::ct::public_slice(&mut got.0);
                 assert_eq!(
                     (n_got, &got.0[..n_got]),
                     (n_want, &want.0[..n_want]),
@@ -657,7 +657,7 @@ mod tests {
                 // short.
                 let n_want = sample_port(&mut want.0, n_want, &buf[..len]);
                 let n_got = sample(&mut got.0, n_got, &buf[..len]);
-                low::ct::public_slice(&got.0);
+                low::ct::public_slice(&mut got.0);
                 assert_eq!(
                     (n_got, got.0),
                     (n_want, want.0),

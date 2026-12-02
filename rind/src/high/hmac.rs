@@ -680,12 +680,12 @@ mod tests {
         // message. Keys longer than a block are hashed first.
         for algorithm in ALGORITHMS {
             for key_len in [16, 200] {
-                let key = vec![0x5a; key_len];
-                let message = [0xa5; 300];
+                let mut key = vec![0x5a; key_len];
+                let mut message = [0xa5; 300];
                 let wanted = sign(&Key::new(algorithm, &key), &message);
 
-                crate::low::ct::secret_slice(&key);
-                crate::low::ct::secret_slice(&message);
+                crate::low::ct::secret_slice(&mut key);
+                crate::low::ct::secret_slice(&mut message);
                 let key = Key::new(algorithm, &key);
                 let mut ctx = Context::with_key(&key);
                 ctx.update(&message[..100]);

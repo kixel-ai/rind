@@ -214,11 +214,12 @@ impl<P: ParameterSet> KeyPair<P> {
             reason = "encode returns the bytes it wrote into private_key_buf"
         )]
         let private_key = &private_key_buf[..len];
-        let pkcs8 = Pkcs8(Buffer::encode(|output| {
-            pkcs8::Key::construct(private_key, None, P::ALGORITHM.oid.clone(), None).encode(output)
-        }));
-        low::ct::public_slice(pkcs8.as_ref());
-        pkcs8
+        Pkcs8(Buffer::encode(|output| {
+            let bytes = pkcs8::Key::construct(private_key, None, P::ALGORITHM.oid.clone(), None)
+                .encode(output)?;
+            low::ct::public_slice(bytes);
+            Ok(bytes)
+        }))
     }
 
     /// Returns the public key, which verifies what this key pair signs.
