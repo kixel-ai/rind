@@ -2445,6 +2445,11 @@ extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" \
     --start-from crate::low::x86_64::mlkem768_vg::KeyPair::decaps \
     --opaque crate::mid::mlkem::sample_ntt::sample_ntt_8x
 extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" \
+    --include crate::low::aarch64::mldsa \
+    --start-from crate::low::aarch64::mldsa::mldsa_decompose_32 \
+    --start-from crate::low::aarch64::mldsa::mldsa_decompose_88 \
+    --start-from crate::low::aarch64::mldsa::mldsa_poly_use_hint_32 \
+    --start-from crate::low::aarch64::mldsa::mldsa_poly_use_hint_88 \
     --start-from crate::mid::mlkem::DecapKey::keygen_mitigated \
     --include crate::low::aarch64::sha512::sha512_compress_blocks \
     --include crate::low::generic::edwards25519_msm \

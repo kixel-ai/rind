@@ -12,13 +12,25 @@ set_option linter.dupNamespace false
 /-!
 The rind functions the aarch64 translation leaves opaque, beside those
 `Rind.Aarch64.PointSelectModel` and `Rind.Aarch64.AesGcmModel` model. No proof assumes anything about them
-beyond what `Rind.Aarch64.S2nBignum` and `Rind.Aarch64.AwsLc` state for
-s2n-bignum's and aws-lc's routines and what each theorem takes as a hypothesis.
+beyond their imported contracts, including `Rind.Aarch64.MlDsaRoutines` for
+ML-DSA rounding, and what each theorem takes as a hypothesis.
 -/
 
 namespace rind.aarch64
 
 /-! s2n-bignum's routines, transliterated to inline assembly. -/
+
+opaque low.aarch64.mldsa_decompose_32.mldsa_decompose_32 :
+  Array I32 256#usize → Array I32 256#usize → Result (Array I32 256#usize × Array I32 256#usize)
+
+opaque low.aarch64.mldsa_decompose_88.mldsa_decompose_88 :
+  Array I32 256#usize → Array I32 256#usize → Result (Array I32 256#usize × Array I32 256#usize)
+
+opaque low.aarch64.mldsa_poly_use_hint_32.mldsa_poly_use_hint_32 :
+  Array I32 256#usize → Array I32 256#usize → Array I32 256#usize → Result (Array I32 256#usize)
+
+opaque low.aarch64.mldsa_poly_use_hint_88.mldsa_poly_use_hint_88 :
+  Array I32 256#usize → Array I32 256#usize → Array I32 256#usize → Result (Array I32 256#usize)
 
 opaque low.aarch64.curve25519_x25519base.curve25519_x25519base
   :

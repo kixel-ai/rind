@@ -23,3 +23,10 @@ ML-DSA-44, ML-DSA-65, and ML-DSA-87 key generation, signing, and verification ea
   Measure each reshape against aws-lc-rs (`gh workflow run bench -f benches='mldsa'`) and keep its ctgrind rows passing.
 - Prove packing and unpacking (`pk`, `sk`, `sig`, `t1`, `t0`, `s1`, `s2`, `z`, `w1`, hints), `Power2Round`, `Decompose`, `UseHint`, `MakeHint`, `ExpandA`, `ExpandS`, `ExpandMask`, and `SampleInBall` against VG's, then key generation, verification, and signing (every returned signature valid against FIPS 204's rejection-sampling loop, without proving termination, as the settled rule for ECDSA signing says).
 - Pin all top-level theorems in `proofs/Rind/{X86_64,Aarch64}/Axioms.lean`, document ML-DSA-44, ML-DSA-65, and ML-DSA-87 in `proofs/README.md`, and add `benchmarks/verified.toml` entries for the existing `mldsa65` rows in `admin/bench-report`'s `OPERATIONS` (registering `mldsa44`/`mldsa87` rows first if badging them).
+- Reuse `Rind/MlDsaRounding.lean` for Algorithms 35, 36, 39, and 40. `Rind/Aarch64/MlDsaRoutines.lean` covers both NEON decomposition and hint-use wrappers. The Rust key-generation and signing loops still need to establish the scalar lemmas' hypotheses at their call sites.
+
+## Waiting
+
+- Maintainer: How should the proof represent the borrowed rows of aligned polynomials passed to AVX2 and NEON multiply-accumulate? Aeneas cannot translate the pointer cast in `mldsa_poly::rows`.
+  - Pass `&[MldsaPoly; L]` to the private assembly wrappers (Recommended) - safe Rust can check the row count and preserve the alignment without copying coefficients.
+  - Keep the current wrapper arguments and model the cast in Lean - retains the existing code and adds a source-quoted layout assumption.

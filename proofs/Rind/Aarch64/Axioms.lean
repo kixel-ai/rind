@@ -15,6 +15,7 @@ import Rind.Aarch64.AesModesLow
 import Rind.Aarch64.AesKw
 import Rind.Aarch64.AesModesApi
 import Rind.Aarch64.MlKemCoding
+import Rind.Aarch64.MlDsaRoutines
 import Rind.Aarch64.MlKemGeneric
 import Rind.Aarch64.MlKemPke
 import Rind.Aarch64.MlKemEncrypt
@@ -36,7 +37,8 @@ open rind.aarch64
 The axioms each theorem rests on, beyond Lean's own: s2n-bignum's contracts
 in `Rind.Aarch64.S2nBignum` for X25519, P-256, P-384, Ed25519, the
 Keccak-f of SHA-3 and ML-KEM's SHAKE, and AES-GCM with AES-128 and AES-256
-keys past the short path; for the SHA-512 family, for HMAC,
+keys past the short path; in `Rind.Aarch64.MlDsaRoutines` for ML-DSA's
+decomposition and hint use; for the SHA-512 family, for HMAC,
 HKDF, and PBKDF2, which cover SHA-384 and SHA-512, and for Ed25519's hashes,
 aws-lc's scalar routine's in `Rind.Aarch64.AwsLc` and, on the SHA-512
 instructions, pyca/verified-garbage's Lean proof of its block function,
@@ -1579,3 +1581,31 @@ A change here is a change to the trust base.
  vg_chacha20_poly1305_open_sve2_ct] -/
 #guard_msgs in
 #print axioms vg_chacha20_poly1305_open_sve2_ct
+
+/-- info: 'rind.aarch64.MlDsaRoutines.decompose32_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ MlDsaRoutines.decompose32_axiom] -/
+#guard_msgs in
+#print axioms MlDsaRoutines.decompose32_spec
+
+/-- info: 'rind.aarch64.MlDsaRoutines.decompose88_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ MlDsaRoutines.decompose88_axiom] -/
+#guard_msgs in
+#print axioms MlDsaRoutines.decompose88_spec
+
+/-- info: 'rind.aarch64.MlDsaRoutines.useHint32_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ MlDsaRoutines.useHint32_axiom] -/
+#guard_msgs in
+#print axioms MlDsaRoutines.useHint32_spec
+
+/-- info: 'rind.aarch64.MlDsaRoutines.useHint88_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ MlDsaRoutines.useHint88_axiom] -/
+#guard_msgs in
+#print axioms MlDsaRoutines.useHint88_spec

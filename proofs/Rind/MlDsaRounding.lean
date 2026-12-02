@@ -102,4 +102,25 @@ theorem power2Round_eq (r : Zq) :
   rw [show (2 ^ d : Nat) = 8192 from rfl, show (2 ^ d : Int) = 8192 from rfl]
   split <;> apply Prod.ext <;> dsimp <;> omega
 
+/-- After rejecting an excessive low part or correction, `pack_hints` tests
+the corrected low part against the two endpoints. The lower endpoint belongs
+to high part zero only, since `q ≡ 1 (mod 2γ₂)`. -/
+theorem makeHint_eq (g : Nat) (hg : g = 261888 ∨ g = 95232)
+    (hi lo : Int) (hb : 0 ≤ hi ∧ hi < ((q - 1) / (2 * g) : Nat))
+    (hl : -(2 * (g : Int)) < lo ∧ lo < 2 * (g : Int))
+    (z r : Zq) (hr : (r.val : Int) = (hi * (2 * g) + lo) % q)
+    (hz : highBits g (r + z) = hi) :
+    makeHint g z r = decide (lo > (g : Int) ∨ lo < -(g : Int) ∨
+      (lo = -(g : Int) ∧ hi ≠ 0)) := by
+  unfold makeHint
+  rw [hz]
+  apply decide_eq_decide.mpr
+  unfold highBits decompose modPm
+  clear hz
+  have hwrap : (r.val : Int) = hi * (2 * g) + lo ∨ (r.val : Int) = hi * (2 * g) + lo + q := by
+    rcases hg with rfl | rfl <;> simp [q] at hb hl hr ⊢ <;> omega
+  clear hr
+  rcases hg with rfl | rfl <;> simp [q] at hb hl hwrap ⊢ <;>
+    rcases hwrap with he | he <;> (repeat' split) <;> omega
+
 end rind.spec.mldsa
