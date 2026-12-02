@@ -1,7 +1,7 @@
 import Rind.S2nSha256
-import Rind.S2nSha512
+import Rind.SpecTest.S2nSha512
 import Rind.Sha3
-import Rind.SymCrypt.MlKem
+import Rind.SpecTest.MlKem
 import Rind.S2nChaCha20Poly1305
 import Rind.AesKw
 import Rind.SpecTest.Rsa
@@ -15,8 +15,8 @@ import VerifiedGarbage.Spec.MlDsa
 The executable `admin/spec-tests` drives: it reads one request a line on
 stdin, a spec's name and its inputs, and answers each with the spec's output
 on one line. Byte strings are lowercase hex, `-` for none, and numbers
-decimal. A spec that does not run is run through the twin `Rind.SpecTest`
-proves equal to it, and an opaque constant through the stand-in
+decimal. A spec that does not run, or runs too slowly to test on every
+vector, is run through the twin `Rind.SpecTest` proves equal to it, and an opaque constant through the stand-in
 `Rind.SpecTest.Upstream` gives it. An answer the spec does not define, such
 as a point off the curve, is a word saying why; a request this cannot parse
 answers `error`, which fails the driver.
@@ -84,7 +84,7 @@ def sha256S2n (m : List Byte) : List Byte :=
 def sha512S2n (iv : List U64) (len : Nat) (m : List Byte) : List Byte :=
   let p := sha512Pad (toU8 m)
   let n := p.length / 128
-  let h := s2n.sha512.hashBlocks (fun i => (blockWords ((p.drop (128 * i)).take 128)).map (·.bv))
+  let h := s2n.sha512.hashBlocksC (fun i => (blockWords ((p.drop (128 * i)).take 128)).map (·.bv))
     (iv.map (·.bv)) n
   (h.flatMap BitVec.toBEBytes).take len
 
@@ -356,20 +356,20 @@ def answer (args : List String) : Except String String := do
       (← nat sLen))
   | ["mlkem-keygen", set, d, z] =>
     let p ← paramOf set
-    let (ek, dk) := Spec.MLKEM.KeyGen_internal p (← vec 32 (← unhex d)) (← vec 32 (← unhex z))
+    let (ek, dk) := Spec.MLKEM.KeyGen_internalC p (← vec 32 (← unhex d)) (← vec 32 (← unhex z))
     return s!"{hex ek.toList} {hex dk.toList}"
   | ["mlkem-encaps", set, ek, m] =>
     let p ← paramOf set
     let ek ← vec _ (← unhex ek)
     let m ← vec 32 (← unhex m)
     if Spec.MLKEM.Encaps.KeyCheck p ek then
-      let (K, c) := Spec.MLKEM.Encaps_internal p ek m
+      let (K, c) := Spec.MLKEM.Encaps_internalC p ek m
       return s!"{hex K.toList} {hex c.toList}"
     else return "badkey"
   | ["mlkem-decaps", set, dk, c] =>
     let p ← paramOf set
     let dk ← vec _ (← unhex dk)
-    match Spec.MLKEM.Decaps p dk (← vec _ (← unhex c)) with
+    match Spec.MLKEM.DecapsC p dk (← vec _ (← unhex c)) with
     | some K => return hex K.toList
     | none => return "badkey"
   | ["mldsa-keygen", set, xi] =>

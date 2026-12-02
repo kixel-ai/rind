@@ -330,28 +330,22 @@ const SHA3: &[(&str, &str, &rind::digest::Algorithm)] = &[
     ("SHA3_512", "sha3_512", &rind::digest::SHA3_512),
 ];
 
-/// Whether s2n-bignum's SHA-2 runs on a vector of `len` bytes. Its
-/// schedule, `sha256_msg_schedule` and `sha512_msg_schedule` as HOL Light
-/// defines them, recurses without sharing, so a block costs SHA-256 some 25
-/// ms and SHA-512 most of a second. `S2nSha256` and `S2nSha512` prove each
-/// equal to FIPS 180-4's spec, which runs on every message: this runs the
-/// s2n form on two blocks of SHA-256, and on one of SHA-512, every such
-/// vector with `full` and otherwise the first, which `ran` counts, beside the
-/// random messages of that length it always runs on.
-fn s2n_runs(run: &Run, op: &str, len: usize, ran: usize) -> bool {
-    if op == "sha256" {
-        len < 120
-    } else {
-        len < 112 && (run.full || ran == 0)
-    }
+/// Whether s2n-bignum's SHA-2 runs on a vector of `len` bytes. SHA-256's
+/// schedule, `sha256_msg_schedule` as HOL Light defines it, recurses without
+/// sharing, so a block costs some 25 ms, and `S2nSha256` proves it equal to
+/// FIPS 180-4's spec, which runs on every message: this runs it on two
+/// blocks, beside the random messages of that length it always runs on.
+/// SHA-512's runs through `Rind/SpecTest/S2nSha512.lean`'s twin, which
+/// shares its schedule, on every message.
+fn s2n_runs(op: &str, len: usize) -> bool {
+    op != "sha256" || len < 120
 }
 
-/// One SHA-2 hash on its vectors and random inputs, the s2n-bignum form's
-/// being slow enough to need a section each. SHA-256's also runs SHA-1.
+/// One SHA-2 hash on its vectors and random inputs, through the spec and its
+/// s2n-bignum form, a section each. SHA-256's also runs SHA-1.
 fn sha2(run: &mut Run, only: &str) {
     // CAVP's byte-aligned messages, through the spec and its s2n-bignum form.
     for (file, op, _) in SHA2.iter().filter(|(_, op, _)| *op == only) {
-        let mut ran = 0;
         for kind in ["ShortMsg", "LongMsg"] {
             let rel = format!("cavp/sha2/{file}{kind}.rsp");
             for rec in records(run, &rel) {
@@ -362,9 +356,8 @@ fn sha2(run: &mut Run, only: &str) {
                 let m = &rec.bytes("Msg")[..len / 8];
                 let md = rec.h("MD");
                 run.check(Vector, &rel, &[op, &hex(m)], &md);
-                if s2n_runs(run, op, m.len(), ran) {
+                if s2n_runs(op, m.len()) {
                     run.check(Vector, &rel, &[&format!("{op}-s2n"), &hex(m)], &md);
-                    ran += 1;
                 }
             }
         }
@@ -443,12 +436,15 @@ fn random_digests(run: &mut Run, algs: &[(&str, &'static rind::digest::Algorithm
         for _ in 0..run.random {
             let m = run.rng.message(1000);
             let want = hex(rind::digest::digest(alg, &m).as_ref());
-            run.check(Rind, "random", &[op, &hex(&m)], &want);
-            if SHA2.iter().any(|(_, o, _)| *o == op) {
+            let msg = hex(&m);
+            run.check(Rind, "random", &[op, &msg], &want);
+            if op == "sha256" {
                 // A message s2n-bignum's form runs on, as `s2n_runs` bounds.
-                let m = &m[..m.len().min(if op == "sha256" { 119 } else { 111 })];
+                let m = &m[..m.len().min(119)];
                 let want = hex(rind::digest::digest(alg, m).as_ref());
-                run.check(Rind, "random", &[&format!("{op}-s2n"), &hex(m)], &want);
+                run.check(Rind, "random", &["sha256-s2n", &hex(m)], &want);
+            } else if SHA2.iter().any(|(_, o, _)| *o == op) {
+                run.check(Rind, "random", &[&format!("{op}-s2n"), &msg], &want);
             }
         }
     }
@@ -2044,12 +2040,12 @@ fn rsa(run: &mut Run) {
 
 // ## ML-KEM
 
-/// ML-KEM, one parameter set. SymCrypt's spec takes a few seconds over a key
-/// generation or decapsulation, so without `full` each vector file runs a
+/// ML-KEM, one parameter set. SymCrypt's spec, even through
+/// `Rind/SpecTest/MlKem.lean`'s twins, takes some tenths of a second over a
+/// key generation or decapsulation, so without `full` each vector file runs a
 /// sample of `MLKEM_SAMPLE`, and the random tests a quarter of the others'
-/// cases. With `full` it is the slowest of the suite, so each of `parts`
-/// sections runs the cases of each file, and the random tests, whose index is
-/// its `part` modulo `parts`.
+/// cases. With `full`, each of `parts` sections runs the cases of each
+/// file, and the random tests, whose index is its `part` modulo `parts`.
 fn mlkem<A: rind::kem::Algorithm>(run: &mut Run, set: &str, part: usize, parts: usize) {
     let k = set.parse::<usize>().unwrap() / 256;
     let file = format!("mlkem_{set}_keygen_seed_test");

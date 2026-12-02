@@ -11,7 +11,9 @@ through the dispatch `Rind.X86_64.Dispatch` models, in terms of `cpuX25519 o`,
 RFC 7748's X25519 as the routines the CPU runs state it, for the result `o`
 of the IFMA check, `CurveIfma o`: HOL Light's `rfcx25519` for s2n-bignum's,
 and on x86_64 CPUs with AVX-512 IFMA, VG's spec, `vgX25519`, for
-pyca/verified-garbage's. `admin/prove` writes the aarch64 proof from this
+pyca/verified-garbage's. Agreement, whose ladder x86_64 CPUs with AVX-IFMA
+alone run unproven, assumes `CurveIfmaLadder o`, which rules them out; key
+generation and loading, whose base-point routines they run proven, do not. `admin/prove` writes the aarch64 proof from this
 file by renaming the target, and the armv7 one, whose hypothesis on the CPU
 is `Rind.Armv7.Curve25519`'s: that `o` is the NEON check's result, and that
 the CPU lacks NEON, so `cpuX25519 o` is curve25519-dalek's X25519 as
@@ -76,7 +78,7 @@ theorem wordsNat_ZERO : wordsNat mid.x25519.ZERO.val = 0 := by
   simp [wordsNat, Array.repeat, Nat.ofDigits]
 
 @[step]
-theorem diffie_hellman_spec (h : Runs) (hi : CurveIfma o) (k : mid.x25519.PrivateKey) (peer : mid.x25519.PublicKey) :
+theorem diffie_hellman_spec (h : Runs) (hi : CurveIfmaLadder o) (k : mid.x25519.PrivateKey) (peer : mid.x25519.PublicKey) :
     mid.x25519.PrivateKey.diffie_hellman k peer ⦃ r =>
       if cpuX25519 o (wordsNat k.val) (wordsNat peer.val) = 0 then r = .Err (.KeyRejected .SmallOrder)
       else ∃ s, r = .Ok s ∧ leNat s.val = cpuX25519 o (wordsNat k.val) (wordsNat peer.val) ⦄ := by
@@ -114,7 +116,7 @@ theorem encode_public_spec (h : Runs) (hi : CurveIfma o) (k : mid.x25519.Private
   simp only [ha32, Nat.zero_add, List.take_zero, List.nil_append] at this
   simp only [List.drop_zero, Nat.sub_zero, this, ha, hpk]
 
-theorem agree_spec (h : Runs) (hi : CurveIfma o) (k : mid.x25519.PrivateKey) (peer : Slice U8) :
+theorem agree_spec (h : Runs) (hi : CurveIfmaLadder o) (k : mid.x25519.PrivateKey) (peer : Slice U8) :
     high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey.agree k peer ⦃ r =>
       if peer.length = 32 then
         if cpuX25519 o (wordsNat k.val) (leNat peer.val) = 0 then
@@ -252,7 +254,7 @@ theorem x25519_public_key (key : high.agreement.PrivateKey) (d : Nat) (hkey : x2
 /-- An X25519 agreement with the peer's encoded public key: refused unless it
 is 32 bytes, refused for the all-zero output of a small-order point, and
 otherwise RFC 7748's X25519 of this key's scalar and the peer's u-coordinate. -/
-theorem x25519_agree (h : Runs) (hi : CurveIfma o) (key : high.agreement.PrivateKey)
+theorem x25519_agree (h : Runs) (hi : CurveIfmaLadder o) (key : high.agreement.PrivateKey)
     (k : high.agreement.Keyed high.agreement.X25519Curve mid.x25519.PrivateKey) (hk : key.«private» = .X25519 k)
     (peer : Slice U8) :
     high.agreement.PrivateKey.agree key peer ⦃ r =>
