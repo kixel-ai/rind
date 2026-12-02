@@ -51,6 +51,9 @@ macro_rules! curve {
                         };
                         let point = match bytes {
                             [0x05, x @ ..] => {
+                                if x.len() != core::mem::size_of::<$field>() {
+                                    return Err(Error::new());
+                                }
                                 let root = |tag: u8| {
                                     let bytes: Box<[u8]> =
                                         core::iter::once(tag).chain(x.iter().copied()).collect();
