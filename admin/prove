@@ -310,9 +310,10 @@ symbol_bounds() {
 # falls in them, which would leave bytes for the linker to fill, unless it is
 # an A32 `bl` to a label in them, which it resolves as the linker would.
 # Given `last`, it writes `last`'s offset in them, in decimal, to `dest` with
-# `.offset` for its extension, which the proof checks is the entry its
-# theorems take, since moving the symbol within unchanged bytes would leave
-# them about other code.
+# `.offset` for its extension, and each routine `aws_lc_symbol!` names in them
+# and its offset, a line each, with `.symbols`, which the proof checks are the
+# entries its theorems take, since moving a symbol within unchanged bytes
+# would leave them about other code.
 rind_static() {
     local arch=$1 path=$2 dest=$3 last=${4:-} found obj sym section value size end off
     found=$(rind_symbol "$arch" "$path")
@@ -330,6 +331,15 @@ rind_static() {
         fi
         end=$((16#$lvalue + 16#$lsize))
         echo $((16#$lvalue - 16#$value)) >"${dest%.*}.offset"
+        local svalue sname
+        while read -r svalue sname; do
+            if ((16#$svalue >= 16#$value && 16#$svalue < end)); then
+                echo "${sname#rind_*_*_*_} $((16#$svalue - 16#$value))"
+            fi
+        done < <("$tools/llvm-objdump" -t "$obj" | awk -F '\t' -v s="$section" '
+            { n = split($1, a, " "); m = split($2, b, " ") }
+            a[n] == s && b[m] ~ /^rind_[0-9]+_[0-9]+_[0-9]+_/ { print a[1], b[m] }') |
+            LC_ALL=C sort >"${dest%.*}.symbols"
     fi
     local calls=() type target tsection tvalue
     while read -r off type target; do
@@ -2005,7 +2015,7 @@ to_lean() {
 # `CtOption`, and the trivial functions Ed25519 calls, which need no theorem,
 # but not the bodies of three getters, which `FunsExternal` models and quotes.
 # SHA-256's dispatch reaches the wrappers around aws-lc's SHA-256 routines,
-# whose crypto-extension contract `Rind/Armv7/Sha256Entry.lean` states.
+# whose contracts `Rind/Armv7/Sha256Entry.lean` states.
 # Operations such as the NIST curves use assembly or Rust that this
 # translation leaves opaque. `Rind/Armv7/{Types,Funs}External.lean` define
 # those boundaries.
