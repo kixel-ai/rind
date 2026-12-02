@@ -342,10 +342,9 @@ swap rfc9807
 # X-Wing's three vectors, as the draft's repository holds them.
 fetch dconnolly/draft-connolly-cfrg-xwing-kem "$XWING" xwing spec/test-vectors.json
 
-# draft-ietf-hpke-pq's vectors for MLKEM768-X25519 (KEM 0x647A, X-Wing) in the
-# base mode, one per line: the only KEM of that draft that `rind::kem` offers.
+# Base-mode draft vectors for the three ML-KEM parameter sets and X-Wing, one per line.
 stage hpke-pq
 curl --fail --silent --show-error --location \
     "https://raw.githubusercontent.com/hpkewg/hpke-pq/$HPKE_PQ/test-vectors.json" |
-    jq -c '.[] | select(.mode == 0 and .kem_id == 25722)' >hpke-pq.new/test-vectors.json
+    jq -c '.[] | select(.mode == 0 and (.kem_id == 64 or .kem_id == 65 or .kem_id == 66 or .kem_id == 25722))' >hpke-pq.new/test-vectors.json
 swap hpke-pq
