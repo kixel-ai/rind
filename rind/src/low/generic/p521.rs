@@ -26,7 +26,7 @@
 
 use super::fiat_p521::fiat_p521_loose_field_element as Loose;
 use super::fiat_p521::fiat_p521_tight_field_element as Fe;
-use super::{Limb, Wide, fiat_p521 as fp};
+use super::{Limb, Wide, fiat_p521 as fp, mont::sub_borrow};
 use crate::low::ct::opaque;
 
 /// fiat-crypto's limbs in a field element, which are not all full.
@@ -568,14 +568,13 @@ fn add(x: &[Limb; LIMBS], y: &[Limb; LIMBS]) -> ([Limb; LIMBS], Limb) {
 fn sub(x: &[Limb; LIMBS], y: &[Limb; LIMBS]) -> ([Limb; LIMBS], Limb) {
     let mut borrow: Limb = 0;
     let r = core::array::from_fn(|i| {
-        let d = x[i].wrapping_sub(y[i]).wrapping_sub(borrow);
-        // The borrow out, from the top bits of the operands and the difference:
-        // LLVM lowers a double-width subtraction's borrow with a branch on some
-        // targets with no conditional move, such as s390x before z196.
-        borrow = opaque(((!x[i] & y[i]) | (!(x[i] ^ y[i]) & d)) >> (Limb::BITS - 1));
+        // Not a double-width subtraction's top bit, which LLVM lowers with a
+        // branch on s390x before z196 and on PowerPC without `isel`.
+        let d;
+        (d, borrow) = sub_borrow(x[i], y[i], borrow);
         d
     });
-    (r, borrow)
+    (r, opaque(borrow))
 }
 
 /// `if_nonzero` if `flag` is 1, else `if_zero`.
@@ -672,10 +671,8 @@ fn words(x: &Fe) -> [u64; 9] {
     let mask = |i: usize| -> Limb { (1 << (offset(i + 1) - offset(i))) - 1 };
     let mut borrow: Limb = 0;
     let mut r: [Limb; FE_LIMBS] = core::array::from_fn(|i| {
-        let (x, y) = (x.0[i], mask(i));
-        let d = x.wrapping_sub(y).wrapping_sub(borrow);
-        // The borrow out, as in `sub`.
-        borrow = opaque(((!x & y) | (!(x ^ y) & d)) >> (Limb::BITS - 1));
+        let d;
+        (d, borrow) = sub_borrow(x.0[i], mask(i), borrow);
         d & mask(i)
     });
     let add_back = Limb::from(opaque(borrow as u8)).wrapping_neg();

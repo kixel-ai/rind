@@ -24,7 +24,7 @@
 pub(super) use super::fiat_p256::fiat_p256_montgomery_domain_field_element as Fe;
 pub(super) use super::fiat_p256_scalar::fiat_p256_scalar_montgomery_domain_field_element as Fs;
 use super::p256_mul::{fe_mul, fe_sqr, fs_mul, fs_sqr};
-use super::{Limb, fiat_p256 as fp, fiat_p256_scalar as fs};
+use super::{Limb, fiat_p256 as fp, fiat_p256_scalar as fs, mont::sub_borrow};
 use crate::low::ct::opaque;
 
 /// Limbs in a field element.
@@ -476,13 +476,11 @@ pub(super) fn sub(x: &[Limb; LIMBS], y: &[Limb; LIMBS]) -> ([Limb; LIMBS], u8) {
     let mut diff = [0; LIMBS];
     let mut borrow: Limb = 0;
     for ((d, &x), &y) in diff.iter_mut().zip(x).zip(y) {
-        *d = x.wrapping_sub(y).wrapping_sub(borrow);
-        // The borrow out, from the top bits of the operands and the difference:
-        // LLVM lowers a double-width subtraction's borrow with a branch on some
-        // targets with no conditional move, such as s390x before z196.
-        borrow = opaque(((!x & y) | (!(x ^ y) & *d)) >> (Limb::BITS - 1));
+        // Not a double-width subtraction's top bit, which LLVM lowers with a
+        // branch on s390x before z196 and on PowerPC without `isel`.
+        (*d, borrow) = sub_borrow(x, y, borrow);
     }
-    (diff, borrow as u8)
+    (diff, opaque(borrow) as u8)
 }
 
 /// `if_nonzero` if `flag` is 1, else `if_zero`.

@@ -430,6 +430,7 @@ fn abs_diff(z: &mut [Limb], x: &[Limb], y: &[Limb]) -> Limb {
         let y = y.get(i).copied().unwrap_or(0);
         (z[i], borrow) = sub_borrow(x, y, borrow);
     }
+    let borrow = ct::opaque(borrow);
     // x - y wrapped to 2^bk + x - y where x < y; its complement plus one
     // is y - x.
     let flip = Limb::wrapping_sub(0, borrow);
@@ -647,7 +648,7 @@ fn cmp_lt_limbs(x: &[Limb], y: &[Limb]) -> Limb {
     for i in 0..x.len() {
         (_, borrow) = sub_borrow(x[i], y[i], borrow);
     }
-    borrow
+    ct::opaque(borrow)
 }
 
 /// `x := x - y` where `keep` is all ones.
@@ -663,11 +664,29 @@ fn sub_limbs_masked(x: &mut [Limb], y: &[Limb], keep: Limb) {
     }
 }
 
-/// `x - y - borrow`, where `borrow` is 0 or 1, and its borrow out, taken from
-/// the top bits (Hacker's Delight 2-13) and hidden: an `overflowing_sub` flag
-/// is a branch where the target has no conditional move.
+/// `x - y - borrow`, where `borrow` is 0 or 1, and its borrow out, 0 or 1,
+/// which the caller hides once the chain ends, before it selects with it.
+///
+/// On a 64-bit target the borrow comes from `overflowing_sub`'s flags, which
+/// LLVM keeps branch-free inside the chain (ctgrind checks riscv64, s390x,
+/// and powerpc64). It turns a flag it sees reach a select into a branch
+/// where the CPU has no conditional move, as on powerpc64, hence the
+/// caller's barrier.
+#[cfg(target_pointer_width = "64")]
 #[inline(always)]
-fn sub_borrow(x: Limb, y: Limb, borrow: Limb) -> (Limb, Limb) {
+pub(super) fn sub_borrow(x: Limb, y: Limb, borrow: Limb) -> (Limb, Limb) {
+    let (diff, b1) = x.overflowing_sub(y);
+    let (diff, b2) = diff.overflowing_sub(borrow);
+    (diff, Limb::from(b1 | b2))
+}
+
+/// `x - y - borrow`, where `borrow` is 0 or 1, and its borrow out, from the
+/// top bits of the operands and the difference (Hacker's Delight 2-13),
+/// hidden. On a 32-bit target, 32-bit PowerPC computes a chain of flags in
+/// condition register bits and branches to turn the last into a value.
+#[cfg(not(target_pointer_width = "64"))]
+#[inline(always)]
+pub(super) fn sub_borrow(x: Limb, y: Limb, borrow: Limb) -> (Limb, Limb) {
     let diff = x.wrapping_sub(y).wrapping_sub(borrow);
     (
         diff,

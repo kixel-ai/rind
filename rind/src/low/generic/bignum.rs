@@ -25,7 +25,7 @@ pub(crate) fn bignum_add(z: &mut [u64], x: &[u64], y: &[u64]) -> u64 {
     for (i, z) in z.iter_mut().enumerate() {
         (*z, carry) = add_carry(word(x, i), word(y, i), carry);
     }
-    carry
+    opaque(carry)
 }
 
 /// Return size of bignum in bits
@@ -60,7 +60,7 @@ pub(crate) fn bignum_cmp_lt(x: &[u64], y: &[u64]) -> u64 {
     for i in 0..x.len().max(y.len()) {
         (_, borrow) = sub_borrow(word(x, i), word(y, i), borrow);
     }
-    borrow
+    opaque(borrow)
 }
 
 /// Given table: uint64_t[height*width], copy table[idx*width...(idx+1)*width-1]
@@ -184,7 +184,7 @@ fn add_masked(x: &mut [u64], y: &[u64], keep: u64) -> u64 {
     for (x, y) in x.iter_mut().zip(y) {
         (*x, carry) = add_carry(*x, y & keep, carry);
     }
-    carry
+    opaque(carry)
 }
 
 /// `x := x - y` where `keep` is all ones, returning the borrow.
@@ -193,7 +193,7 @@ fn sub_masked(x: &mut [u64], y: &[u64], keep: u64) -> u64 {
     for (x, y) in x.iter_mut().zip(y) {
         (*x, borrow) = sub_borrow(*x, y & keep, borrow);
     }
-    borrow
+    opaque(borrow)
 }
 
 /// The bits `w` takes, 64 less its leading zeros: one more than the highest
@@ -228,10 +228,38 @@ pub(super) fn nonzero(x: u64) -> u64 {
     opaque((x | opaque(x.wrapping_neg())) >> 63)
 }
 
+/// `x + y + carry`, where `carry` is 0 or 1, and its carry out, 0 or 1.
+///
+/// On a 64-bit target a word is one register, and the carry comes from
+/// `overflowing_add`'s flags, which LLVM keeps branch-free inside the chain
+/// (ctgrind checks riscv64, s390x, and powerpc64); each chain hides the carry
+/// it returns, since LLVM can turn a flag it sees reach a select into a
+/// branch where the CPU has no conditional move, as on powerpc64. Taking it
+/// from top bits there too would cost a word five more instructions.
+#[cfg(target_pointer_width = "64")]
+#[inline(always)]
+fn add_carry(x: u64, y: u64, carry: u64) -> (u64, u64) {
+    let (sum, c1) = x.overflowing_add(y);
+    let (sum, c2) = sum.overflowing_add(carry);
+    (sum, u64::from(c1 | c2))
+}
+
+/// `x - y - borrow`, where `borrow` is 0 or 1, and its borrow out, 0 or 1, as
+/// `add_carry` computes its carry.
+#[cfg(target_pointer_width = "64")]
+#[inline(always)]
+fn sub_borrow(x: u64, y: u64, borrow: u64) -> (u64, u64) {
+    let (diff, b1) = x.overflowing_sub(y);
+    let (diff, b2) = diff.overflowing_sub(borrow);
+    (diff, u64::from(b1 | b2))
+}
+
 /// `x + y + carry`, where `carry` is 0 or 1, and its carry out, from the top
-/// bits of the operands and the sum. An `overflowing_add`'s flag is a
-/// comparison, which LLVM lowers with a branch where a word takes two
-/// registers and the CPU has no conditional move, as on 32-bit PowerPC.
+/// bits of the operands and the sum (Hacker's Delight 2-13), hidden. Where a
+/// word takes two registers, a flag is a two-register comparison, which LLVM
+/// lowers with a branch where the CPU has no conditional move, as on 32-bit
+/// PowerPC.
+#[cfg(not(target_pointer_width = "64"))]
 #[inline(always)]
 fn add_carry(x: u64, y: u64, carry: u64) -> (u64, u64) {
     let sum = x.wrapping_add(y).wrapping_add(carry);
@@ -240,6 +268,7 @@ fn add_carry(x: u64, y: u64, carry: u64) -> (u64, u64) {
 
 /// `x - y - borrow`, where `borrow` is 0 or 1, and its borrow out, as
 /// `add_carry` computes its carry.
+#[cfg(not(target_pointer_width = "64"))]
 #[inline(always)]
 fn sub_borrow(x: u64, y: u64, borrow: u64) -> (u64, u64) {
     let diff = x.wrapping_sub(y).wrapping_sub(borrow);
