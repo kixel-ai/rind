@@ -94,6 +94,7 @@ impl Width {
 
 /// Identifies the ML-KEM-768 arithmetic and Keccak paths exercised by CCTV.
 #[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
 pub(crate) fn cctv_tier() -> &'static str {
     use super::cpu::HaveAvx512Vl;
 
