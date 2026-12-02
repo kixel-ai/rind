@@ -55,6 +55,14 @@ opaque low.arm.sha_armv4.compress_neon
 opaque low.arm.sha_armv4.compress_nohw
   : Array Std.U64 8#usize → Slice Std.U8 → Result (Array Std.U64 8#usize)
 
+/-! The in-place integer and NEON assembly calls in `chacha-armv4`. -/
+
+opaque low.arm.chacha_armv4.cipher_nohw
+  : Array U32 16#usize → Slice U8 → Result (Slice U8)
+
+opaque low.arm.chacha_armv4.cipher_neon
+  : low.arm.cpu.HaveNeon → Array U32 16#usize → Slice U8 → Result (Slice U8)
+
 /-- `ZeroableRef::new`, as `Rind.Armv7.Dispatch` models a `ZeroableRef`: its
 value. -/
 def low.generic.zeroise.ZeroableRef.new {T : Type} (value : T) :

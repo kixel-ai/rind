@@ -212,6 +212,12 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 - **Reported:** per limitation, in that quest.
 - **Goes when:** each limitation lifts, model by model.
 
+### Aeneas cannot translate an array tail bound by a pattern
+
+- **Breaks:** Translating `[c0, c1, c2, c3, tail @ ..]` on armv7's borrowed 16-byte counter and nonce fails with `Invalid input for unop: concretize<&'_ [u8; 12usize]> on &'_ [u8]`.
+- **Workaround:** `low/arm/chacha20.rs` passes the slice `&nonce[4..]` to the state initializer.
+- **Goes when:** Aeneas translates the tail binding.
+
 ### Aeneas cannot translate an auto trait's built-in impl
 
 - **Breaks:** a trait with an auto trait (`Send`, `Sync`, `Unpin`, `UnwindSafe`, `RefUnwindSafe`) among its supertraits needs that auto trait's built-in impl wherever the translation instantiates it at a concrete type, and Aeneas stops there with ``Unhandled `BuiltinOrAuto` for trait``. ML-KEM's `Params`, `FixedArray`, and `Vector` require all five, so the translation cannot reach `MlKem768`'s `Params` impl or `[Poly; 3]`'s `Vector` impl.

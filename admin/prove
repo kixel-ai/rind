@@ -2078,8 +2078,8 @@ to_lean() {
     cp "$out/lean/Rind/$dir/Types.lean" "$out/lean/Rind/$dir/Funs.lean" "proofs/Rind/$dir/"
 }
 
-# armv7's translation reaches the header-protection API, ChaCha20's the one
-# armv7 path that is Rust down to code a proof covers; the AES-GCM API, from
+# armv7's translation reaches the header-protection API, the ChaCha20 stream
+# cipher down to its integer and NEON assembly wrappers, and the AES-GCM API, from
 # its `aead::Key` cipher impl down to the bitsliced AES and integer GHASH a
 # CPU with neither NEON nor the crypto extension runs, with ChaCha20-Poly1305
 # below its cipher impl opaque, since `aead::Key` holds it; the agreement API,
@@ -2100,6 +2100,12 @@ to_lean() {
 # those boundaries.
 extract_armv7() {
     (cd rind && charon cargo --preset=aeneas \
+        --start-from crate::mid::chacha20::ChaCha20::apply_keystream \
+        --include crate::low::arm::chacha20 \
+        --include libcrux_hacl_rs::lowstar::endianness::load32_le \
+        --include crate::low::arm::chacha_armv4 \
+        --opaque crate::low::arm::chacha_armv4::cipher_nohw \
+        --opaque crate::low::arm::chacha_armv4::cipher_neon \
         --start-from '{impl crate::aead::quic::Mask for crate::mid::chacha20::ChaCha20}' \
         --start-from '{impl crate::aead::quic::Mask for crate::mid::aes::Aes}' \
         --start-from crate::aead::quic::HeaderProtectionKey \

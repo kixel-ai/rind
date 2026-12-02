@@ -1,4 +1,5 @@
 import Rind.Armv7.ChaCha20
+import Rind.Armv7.ChaCha20Cipher
 import Rind.Armv7.X25519
 import Rind.Armv7.Ed25519
 import Rind.Armv7.AesNohwKey
@@ -26,6 +27,10 @@ are below. A change here is a change to the trust base.
 /-- info: 'rind.armv7.chacha20_mask' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms chacha20_mask
+
+/-- info: 'rind.armv7.chacha.ctr32_spec' depends on axioms: [propext, Classical.choice, Quot.sound, chacha.nohw_spec] -/
+#guard_msgs in
+#print axioms chacha.ctr32_spec
 
 /-- info: 'rind.armv7.sha256_compress_blocks_spec' depends on axioms: [propext,
  Classical.choice,
