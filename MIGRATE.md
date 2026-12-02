@@ -69,6 +69,11 @@ the old backend's feature in otherwise the same command.
    Version 1.0.3 does not export it. Cargo unifies features enabled anywhere
    in the tree, including `tls12` from rind-rustls's defaults.
 
+   Apply this check to the planned dependency tree too, including the
+   defaults of crates the migration adds. To keep a TLS 1.3-only build,
+   add rind-rustls with `default-features = false` and enable `std` if the
+   build uses it.
+
 2. Find the release targets: the targets the project's CI, whatever runs it,
    builds for release, including Docker images' platforms, and any
    `dist-workspace.toml`, `[workspace.metadata.dist]`, or `Cross.toml`. A
