@@ -1,84 +1,166 @@
-# [XS] Bun.WebView's calls that never settle are reported upstream, if still a bug
+# [S] Report Bun.WebView stalls upstream if approved
 
 ## Goal
 
-Someone checks whether Bun.WebView's chrome backend still leaves `evaluate`, `click`, and `cdp` pending forever on the newest Bun, after Chrome's renderer crashes or while the page's main thread is busy. They also search oven-sh/bun's issues and Bun.WebView's docs for a duplicate report or documented behavior. The maintainer then decides whether to file the issue drafted below on oven-sh/bun. Either way, the decision and its reason end up in this quest's history.
+The maintainer decides whether to report Bun.WebView's Chrome renderer crash and click timeout behavior upstream. Record the choices and reasons in this quest's history.
 
 ## Plan
 
-Found on [kixel-ai/rind#1171](https://github.com/kixel-ai/rind/pull/1171), which bounds every Bun.WebView call in `site/scripts/browser.ts` with a 45 s deadline and Chrome's `Inspector.targetCrashed` event after the site check hung for 44 minutes in CI. Until it lands, those calls still wait unbounded. That bound stays whatever Bun does, so this quest changes no rind code.
+The site check hung for 44 minutes before cancellation. [rind's proposed workaround](https://github.com/kixel-ai/rind/pull/1171) bounds its calls with an outer deadline and handles `Inspector.targetCrashed`. The maintainer asked to verify the bug on the latest stable Bun before sending anything upstream. [Maintainer decision](https://github.com/kixel-ai/rind/pull/1171#issuecomment-7251931701)
 
-Decided 2026-11-29 (maintainer, [on kixel-ai/rind#1171](https://github.com/kixel-ai/rind/pull/1171#issuecomment-7251931701)): ✅ verify on the newest Bun before filing (rejected: file as drafted now).
+The original run used Bun 1.4.4+38afee6c8 and Chromium 157.0.8103.78 on Linux x64. On 2026-12-02, the rerun used Bun 1.4.5+a7733435c and Chrome for Testing 158.0.8127.91 on Windows x64. [Bun release](https://github.com/oven-sh/bun/releases/tag/bun-v1.4.5) · [Chrome for Testing versions](https://googlechromelabs.github.io/chrome-for-testing/)
 
-- oven-sh/bun is outside [the orgs AGENTS.md lists](/AGENTS.md#development): an agent posts there only text the maintainer approved, with no standing approval.
-- Rerun the repro below on the newest stable Bun and Chromium, outside `nix develop .#site` if nixpkgs lags. If it no longer reproduces, say which Bun version fixed it, and the quest finishes without filing.
-- Search oven-sh/bun's issues for `WebView` with `crash`, `pending`, `hang`, and `timeout`, and read Bun.WebView's docs for how `timeout` and renderer crashes are meant to behave. A duplicate gets a link and, with approval, a comment adding this repro instead of a new issue.
-- Update the draft's versions and output to what the rerun saw, and show the maintainer the final text before posting.
+- After `Inspector.targetCrashed`, the in-flight `evaluate()`, `cdp("Page.crash")`, and a subsequent `click("#b", { timeout: 1000 })` were still pending at 10 seconds.
+- While a synchronous local request blocked the page's main thread for 13 seconds, a click with a 1-second timeout and an evaluation were still pending at 10 seconds. The evaluation resolved when the page resumed, and the click rejected roughly a second later. The healthy-page click rejected after about 1 second.
+- Searched oven-sh/bun issues for `WebView` with `crash`, `pending`, `hang`, and `timeout`. The exact renderer-crash behavior is described in a fix PR closed as stale without merging. The open click issue covers absent animation frames, and its proposed fix uses a page-side timer, which also has to wait for a blocked main thread. [Renderer crash PR](https://github.com/oven-sh/bun/pull/42159) · [Click timeout issue](https://github.com/oven-sh/bun/issues/46146) · [Click timeout PR](https://github.com/oven-sh/bun/pull/46368)
+- Bun's docs describe selector actionability as page-side polling via `requestAnimationFrame` and say `click()` rejects within the supplied timeout. They specify rejection when the browser subprocess dies. A tab's renderer can crash while that subprocess remains alive, and the docs give no settlement rule for that event. Bun 1.4.5's Chrome backend rejects the view's pending work on `Target.detachedFromTarget` and forwards `Inspector.targetCrashed` as an event. [WebView docs](https://bun.com/docs/runtime/webview) · [Bun 1.4.5 Chrome backend](https://github.com/oven-sh/bun/blob/bun-v1.4.5/src/runtime/webview/ChromeBackend.cpp)
 
-Seen on Bun 1.4.4+38afee6c8 (Linux x64), Chromium 157.0.8103.78 (nixpkgs, via `BUN_CHROME_PATH`), kernel 7.2.
+### Reproduction
 
-Repro, run as `bun repro.ts`:
+Point `BUN_CHROME_PATH` at the Chrome for Testing executable, save this as `repro.ts`, and run `bun repro.ts`. The script serves a page on loopback and uses a disposable Chrome instance.
 
 ```ts
-const pending = (p: Promise<unknown>) =>
-	Promise.race([p.then((v) => `resolved ${v}`, (e) => `rejected: ${e}`), Bun.sleep(10_000).then(() => "STILL PENDING after 10 s")]);
-const open = async () => {
-	const view = new Bun.WebView({ backend: { type: "chrome", url: false, argv: ["--no-sandbox"] } });
-	await view.navigate("data:text/html,<button id=b>b</button>");
-	return view;
-};
+import { platform, arch } from "node:os";
 
-// 1. The page's main thread is busy.
-let view = await open();
-await view.evaluate("void setTimeout(() => { for (;;); }, 0)");
-await Bun.sleep(200);
-console.log("busy: click with timeout 1000:", await pending(view.click("#b", { timeout: 1000 })));
-console.log("busy: evaluate:", await pending(view.evaluate("1 + 1")));
-view.close();
+function observe<T>(operation: Promise<T>, timeout = 10_000): Promise<string> {
+  return new Promise((resolve) => {
+    const started = performance.now();
+    const finish = (outcome: string) => {
+      clearTimeout(timer);
+      resolve(`${outcome} after ${Math.round(performance.now() - started)} ms`);
+    };
+    const timer = setTimeout(() => finish("still pending"), timeout);
+    operation.then(
+      (value) => finish(`resolved: ${JSON.stringify(value)}`),
+      (error) => finish(`rejected: ${error}`),
+    );
+  });
+}
 
-// 2. The renderer crashes while an evaluate is pending.
-view = await open();
-view.addEventListener("Inspector.targetCrashed", () => console.log("crash: Inspector.targetCrashed received"));
-const waiting = view.evaluate("new Promise(() => {})");
-const crash = view.cdp("Page.crash");
-console.log("crash: the pending evaluate:", await pending(waiting));
-console.log("crash: Page.crash itself:", await pending(crash));
-console.log("crash: a later click with timeout 1000:", await pending(view.click("#b", { timeout: 1000 })));
-view.close();
-process.exit(0);
+function deadline<T>(operation: Promise<T>, name: string): Promise<T> {
+  let timer!: ReturnType<typeof setTimeout>;
+  const limit = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${name} exceeded 10 s`)), 10_000);
+  });
+  return Promise.race([operation, limit]).finally(() => clearTimeout(timer));
+}
+
+const blocked = Promise.withResolvers<void>();
+const evaluating = Promise.withResolvers<void>();
+const server = Bun.serve({
+  hostname: "127.0.0.1",
+  port: 0,
+  idleTimeout: 20,
+  async fetch(request) {
+    switch (new URL(request.url).pathname) {
+      case "/block":
+        blocked.resolve();
+        await Bun.sleep(13_000);
+        return new Response("unblocked");
+      case "/evaluating":
+        evaluating.resolve();
+        return new Response("started");
+      default:
+        return new Response("<button id=b>button</button>", {
+          headers: { "content-type": "text/html" },
+        });
+    }
+  },
+});
+const page = server.url.href;
+
+function open() {
+  return new Bun.WebView({ backend: { type: "chrome", url: false, argv: ["--no-sandbox"] } });
+}
+
+try {
+  console.log(`Bun ${Bun.revision} ${platform()} ${arch()}`);
+  {
+    using view = open();
+    await deadline(view.navigate(page), "busy navigation");
+    console.log("Chrome:", await deadline(view.cdp("Browser.getVersion"), "Browser.getVersion"));
+    console.log("healthy: click with timeout 1000:", await observe(view.click("#missing", { timeout: 1000 })));
+
+    await deadline(view.evaluate(`void setTimeout(() => {
+      const request = new XMLHttpRequest();
+      request.open("GET", "/block", false);
+      request.send();
+    }, 0)`), "schedule block");
+    await deadline(blocked.promise, "renderer entered synchronous request");
+    const click = view.click("#missing", { timeout: 1000 });
+    const evaluate = view.evaluate("1 + 1");
+    const [clickOutcome, evalOutcome] = await Promise.all([observe(click), observe(evaluate)]);
+    console.log("busy: click with timeout 1000:", clickOutcome);
+    console.log("busy: evaluate:", evalOutcome);
+    const [clickAfter, evaluateAfter] = await Promise.all([observe(click, 6_000), observe(evaluate, 6_000)]);
+    console.log("busy: click once renderer resumes:", clickAfter);
+    console.log("busy: evaluate once renderer resumes:", evaluateAfter);
+  }
+
+  {
+    using view = open();
+    await deadline(view.navigate(page), "crash navigation");
+    const crashed = Promise.withResolvers<void>();
+    view.addEventListener("Inspector.targetCrashed", () => {
+      console.log("crash: Inspector.targetCrashed received");
+      crashed.resolve();
+    });
+    await deadline(view.cdp("Inspector.enable"), "Inspector.enable");
+    const evaluate = view.evaluate(`new Promise(() => { void fetch("/evaluating"); })`);
+    const evaluateOutcome = observe(evaluate);
+    await deadline(evaluating.promise, "renderer entered pending evaluate");
+    const crashOutcome = observe(view.cdp("Page.crash"));
+    await deadline(crashed.promise, "Inspector.targetCrashed");
+    const clickOutcome = observe(view.click("#b", { timeout: 1000 }));
+    console.log("crash: pending evaluate:", await evaluateOutcome);
+    console.log("crash: Page.crash:", await crashOutcome);
+    console.log("crash: later click with timeout 1000:", await clickOutcome);
+  }
+} finally {
+  server.stop(true);
+}
 ```
 
-Its output on 1.4.4:
+Example output on Windows x64, with version output omitted.
 
-```
-busy: click with timeout 1000: STILL PENDING after 10 s
-busy: evaluate: STILL PENDING after 10 s
-crash: the pending evaluate: STILL PENDING after 10 s
+```text
+healthy: click with timeout 1000: rejected: Error: timeout waiting for '#missing' to be actionable after 1002 ms
+busy: click with timeout 1000: still pending after 10001 ms
+busy: evaluate: still pending after 10001 ms
+busy: click once renderer resumes: rejected: Error: timeout waiting for '#missing' to be actionable after 4014 ms
+busy: evaluate once renderer resumes: resolved: 2 after 3001 ms
 crash: Inspector.targetCrashed received
-crash: Page.crash itself: STILL PENDING after 10 s
-crash: a later click with timeout 1000: STILL PENDING after 10 s
+crash: pending evaluate: still pending after 10000 ms
+crash: Page.crash: still pending after 10001 ms
+crash: later click with timeout 1000: still pending after 10001 ms
 ```
 
-Draft issue for oven-sh/bun:
+### Draft issue for oven-sh/bun
 
-> **Title:** Bun.WebView (chrome backend): evaluate/click/cdp never settle when the renderer crashes or the page's main thread is busy, ignoring `click`'s `timeout`
+> **Bun.WebView Chrome renderer crash leaves evaluate, cdp and click pending**
 >
-> **Bun version:** 1.4.4+38afee6c8 (Linux x64), Chromium 157.0.8103.78 via `BUN_CHROME_PATH`.
+> On Bun 1.4.5+a7733435c with Chrome for Testing 158.0.8127.91 (Windows x64), pending work on a WebView stays pending after that view receives `Inspector.targetCrashed`. The browser subprocess remains alive.
 >
-> **Repro:** the script above.
+> In the crash section of the attached `repro.ts`, start an evaluation that waits on a promise, call `view.cdp("Page.crash")`, and wait for `Inspector.targetCrashed` before calling `view.click("#b", { timeout: 1000 })`. All three calls are still pending at 10 seconds.
 >
-> **Expected:** `click` rejects once its `timeout` passes. After `Inspector.targetCrashed`, every pending and later `evaluate`, `click`, and `cdp` rejects, such as with "target crashed". On a busy page a call either waits until a caller-given timeout rejects it, or the docs say it waits forever.
+> Expected behavior is for Bun to reject in-flight renderer work when it receives the crash event and for a subsequent click on that renderer to fail promptly.
 >
-> **Actual:** the output above. Only one call of each kind may be pending, so every later call of that kind throws `ERR_INVALID_STATE` ("an evaluate() is already pending") and the view is unusable. Killing the renderer with SIGKILL, as the kernel's OOM killer would, behaves like `Page.crash`. `navigate` after a crash does resolve.
->
-> **Impact:** a CI page check built on Bun.WebView hung for 44 minutes until the job was cancelled. It now races every call against its own deadline and `Inspector.targetCrashed`.
+> [The closed renderer-crash PR](https://github.com/oven-sh/bun/pull/42159) describes the same failure and proposes settling the pending work on the crash event. A site check using WebView stayed hung for 44 minutes before the CI job was cancelled.
+
+### Draft comment on the existing click issue
+
+> I observed a related case on Bun 1.4.5+a7733435c, Chrome for Testing 158.0.8127.91, Windows x64. With the renderer's main thread blocked in a synchronous request to a loopback server for 13 seconds, `click("#missing", { timeout: 1000 })` was still pending after 10 seconds. The same call on a healthy page rejected after about 1 second. The evaluation resolved when the page resumed, and the click rejected roughly a second later. A page-side timer would also wait for the main thread to resume in this case. The attached `repro.ts` uses a bounded request delay.
 
 ## Waiting
 
-- Maintainer: approve posting the drafted Bun.WebView issue (calls never settling after a renderer crash or on a busy page) to oven-sh/bun, once it has been rerun on the newest Bun and oven-sh/bun has been searched for duplicates. An agent may not post outside the maintainer's orgs without this approval.
-  - File as drafted (Recommended) - if it still reproduces on the newest Bun: the root fix belongs in Bun, and the repro is minimal and self-contained
-  - Don't file - rind's site check is bounded once kixel-ai/rind#1171 lands, and nothing else in rind uses Bun.WebView
+- Maintainer: how should the latest renderer-crash reproduction be shared with oven-sh/bun?
+  - File the drafted issue (Recommended) - the matching fix PR was closed without merging, and a new issue gives upstream an open place to track the current failure
+  - Comment on the closed fix PR - the previous investigation and fix stay together
+  - Keep the findings in rind - the site check has a proposed local workaround
+- Maintainer: should we add the busy-renderer reproduction to the existing oven-sh/bun click timeout issue?
+  - Post the drafted comment (Recommended) - it gives upstream a case where a page-side timer also waits
+  - Leave the existing issue as is - the current report focuses on a renderer that can run timers but produces no frames
 
 ## Related
 
-- [Upstream reports](/quest/m2/upstream-reports.md) - reports rind's `UPSTREAM.md` workarounds in a batch, once the maintainer says rind is mature enough; this report is separate, at the maintainer's call (2026-11-29)
+- [Upstream reports](/quest/m2/upstream-reports.md) - tracks the separate batch of reports from `UPSTREAM.md`
