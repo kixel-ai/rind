@@ -23,6 +23,10 @@ pub(crate) struct Key(pub(crate) Box<hmac::Key>);
 
 #[pymethods]
 impl Key {
+    fn __reduce__(&self) -> PyResult<()> {
+        Err(crate::pickle_key_error())
+    }
+
     /// Makes a key for `algorithm` from `key`, of any length.
     #[new]
     fn new(algorithm: &Bound<'_, Algorithm>, key: Secret<'_>) -> Self {

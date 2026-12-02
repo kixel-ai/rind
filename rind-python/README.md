@@ -109,7 +109,8 @@ names to both, and [CHANGELOG.md](https://github.com/kixel-ai/rind/blob/main/rin
 0.2's. Algorithms only legacy protocols
 should use, such as SHA-1 and MD5, live in each module's `legacy` submodule.
 Keys load from and encode to PKCS#8, SEC1, PKCS#1, and
-`SubjectPublicKeyInfo` DER. The package ships type stubs, and
+`SubjectPublicKeyInfo` DER. Pickling a key raises `TypeError`.
+The package ships type stubs, and
 [rind's documentation](https://docs.rs/rind/) describes each operation in
 depth.
 
