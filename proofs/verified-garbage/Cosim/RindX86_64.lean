@@ -126,7 +126,10 @@ def blocks (n : Nat) : Gen (Except String (List (Block × List String))) := do
       match i with
       | .vg j =>
         let some (_, img, o, mask) ← insnCase j | return .error s!"{text}: the model faults in every state tried"
-        cases := cases.push (caseBytes img o false mask)
+        -- rind's model has no instruction of VG's write an opmask register,
+        -- so the CPU's must keep the start image's: one that writes `k1`, as
+        -- VG's masked moves do, fails here rather than passing unchecked.
+        cases := cases.push (caseBytes img { o with k := img.k } false (mask ||| 16))
       | _ =>
         let some (img, o, mask) ← extCase i | return .error s!"{text}: the model faults in every state tried"
         cases := cases.push (caseBytes img o false mask)
