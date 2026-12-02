@@ -86,10 +86,9 @@
 # rind operation runs unverified code, such as SHA-256's block function on
 # x86_64 without the SHA extensions or AVX2 or on aarch64 without the crypto
 # extension, under padding and HMAC glue that
-# `proofs/` proves, or ChaCha20-Poly1305's aws-lc one-pass routines on x86_64
-# and on aarch64 at the lengths no VG routine runs, and ChaCha20-Poly1305's
-# aws-lc one-pass routines on x86_64 CPUs without AVX-512 IFMA, or on Zen 4
-# below those lengths, under glue
+# `proofs/` proves, or ChaCha20-Poly1305's one-pass routines, rind's copies
+# of aws-lc's, on aarch64 at the lengths no VG routine runs and on x86_64
+# CPUs without AVX-512 IFMA or on Zen 4 below those lengths, under glue
 # `proofs/` proves.
 #
 # rind's RSA-2048 PKCS#1 v1.5 verification earns the ✓ on x86_64 with BMI2
