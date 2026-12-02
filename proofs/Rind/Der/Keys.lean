@@ -1076,4 +1076,288 @@ theorem spki_components_spec (bytes : Slice U8) :
   · have hd : readSpki bytes.val = none := hr
     simp [spkiComponents, hd]
 
+/-! ## DER
+
+Each reader accepts only X.690's DER encoding of what it returns: an input it
+accepts is the encoder's output for that value, followed by the rest it
+returns. Each encoder writes minimal lengths (`derTlv`), so with the minimal
+INTEGERs the readers check, no two inputs read as the same value. -/
+
+/-- A BIT STRING with no unused bits, of octets `c`. -/
+def encBits (tag : U8) (c : List U8) : List U8 := derTlv tag (0#u8 :: c)
+
+/-- An OBJECT IDENTIFIER. -/
+def encOid (o : high.asn1.ObjectId) : List U8 := derTlv 6#u8 (oidBytes o)
+
+/-- An `Any`. -/
+def encAny : AnyV → List U8
+  | .null => derTlv 5#u8 []
+  | .int c => derTlv 2#u8 c
+  | .octets c => derTlv 4#u8 c
+  | .bits c => encBits 3#u8 c
+  | .oid o => encOid o
+
+/-- An `Any`'s DER constraint beyond its encoding: an INTEGER's contents are
+minimal. -/
+def AnyV.Der : AnyV → Prop
+  | .int c => minimalInt c = true
+  | _ => True
+
+/-- An optional field, written only when present. -/
+def encOpt {α : Type} (e : α → List U8) : Option α → List U8
+  | some v => e v
+  | none => []
+
+/-- An `AlgorithmIdentifier`. -/
+def encAlgId (o : high.asn1.ObjectId) (p : Option AnyV) : List U8 :=
+  derTlv 48#u8 (encOid o ++ encOpt encAny p)
+
+/-- An `asn1_enum!` value below 128. -/
+def encEnum (n : Nat) : List U8 := derTlv 2#u8 [byte n]
+
+/-- An `ECPrivateKey`. -/
+def encEcPk (k : EcPkV) : List U8 :=
+  derTlv 48#u8 (encEnum 1 ++ derTlv 4#u8 k.key ++
+    encOpt (fun o => derTlv 0xa0#u8 (encOid o)) k.curve ++
+    encOpt (fun c => derTlv 0xa1#u8 (encBits 3#u8 c)) k.pub)
+
+/-- A `OneAsymmetricKey`, its attributes' contents as given. -/
+def encOak (k : OakV) : List U8 :=
+  derTlv 48#u8 (encEnum k.version ++ encAlgId k.alg k.params ++ derTlv 4#u8 k.key ++
+    encOpt (derTlv 0xa0#u8) k.attrs ++ encOpt (encBits 0x81#u8) k.pub)
+
+/-- A `SubjectPublicKeyInfo`. -/
+def encSpki (v : (high.asn1.ObjectId × Option AnyV) × List U8) : List U8 :=
+  derTlv 48#u8 (encAlgId v.1.1 v.1.2 ++ encBits 3#u8 v.2)
+
+/-- An `RSAPublicKey` of modulus `n` and public exponent `e`. -/
+def encRsaPub (n e : Nat) : List U8 := derTlv 48#u8 (derTlv 2#u8 (derUInt n) ++ derTlv 2#u8 (derUInt e))
+
+theorem readBits_sound {tag : U8} {l c t : List U8} (h : readBits tag l = some (c, t)) :
+    l = encBits tag c ++ t := by
+  unfold readBits at h
+  rcases hr : readTlv tag l with _ | ⟨_ | ⟨b, c'⟩, t'⟩ <;> rw [hr] at h <;> simp at h
+  obtain ⟨hb, rfl, rfl⟩ := h
+  have hb0 : b = 0#u8 := UScalar.eq_of_val_eq (by simpa using hb)
+  rw [(readTlv_sound hr).1, hb0]; rfl
+
+theorem readOid_sound {l t : List U8} {o : high.asn1.ObjectId} (h : readOid l = some (o, t)) :
+    l = encOid o ++ t := by
+  unfold readOid at h
+  rcases hr : readTlv 6#u8 l with _ | ⟨c, t'⟩ <;> rw [hr] at h <;> simp at h
+  obtain ⟨hc, rfl, rfl⟩ := h
+  rw [(readTlv_sound hr).1, encOid, oidBytes_mkOid hc]
+
+theorem readInt_sound {l c t : List U8} (h : readInt l = some (c, t)) :
+    l = derTlv 2#u8 c ++ t ∧ minimalInt c = true := by
+  unfold readInt at h
+  rcases hr : readTlv 2#u8 l with _ | ⟨c', t'⟩ <;> rw [hr] at h <;> simp at h
+  obtain ⟨hm, rfl, rfl⟩ := h
+  exact ⟨(readTlv_sound hr).1, hm⟩
+
+theorem readAny_sound {l t : List U8} {v : AnyV} (h : readAny l = some (v, t)) :
+    l = encAny v ++ t ∧ v.Der := by
+  unfold readAny at h
+  rcases l with _ | ⟨b, l'⟩
+  · simp at h
+  simp only at h
+  split_ifs at h
+  · rcases hr : readNull (b :: l') with _ | ⟨u, t'⟩ <;> rw [hr] at h <;> simp at h
+    obtain ⟨rfl, rfl⟩ := h
+    unfold readNull at hr
+    rcases hn : readTlv 5#u8 (b :: l') with _ | ⟨_ | ⟨x, c⟩, t''⟩ <;> rw [hn] at hr <;> simp at hr
+    subst hr
+    exact ⟨(readTlv_sound hn).1, trivial⟩
+  · rcases hr : readInt (b :: l') with _ | ⟨c, t'⟩ <;> rw [hr] at h <;> simp at h
+    obtain ⟨rfl, rfl⟩ := h
+    exact readInt_sound hr
+  · rcases hr : readTlv 4#u8 (b :: l') with _ | ⟨c, t'⟩ <;> rw [hr] at h <;> simp at h
+    obtain ⟨rfl, rfl⟩ := h
+    exact ⟨(readTlv_sound hr).1, trivial⟩
+  · rcases hr : readBits 3#u8 (b :: l') with _ | ⟨c, t'⟩ <;> rw [hr] at h <;> simp at h
+    obtain ⟨rfl, rfl⟩ := h
+    exact ⟨readBits_sound hr, trivial⟩
+  · rcases hr : readOid (b :: l') with _ | ⟨c, t'⟩ <;> rw [hr] at h <;> simp at h
+    obtain ⟨rfl, rfl⟩ := h
+    exact ⟨readOid_sound hr, trivial⟩
+
+theorem readOptAny_sound {l t : List U8} {p : Option AnyV} (h : readOptAny l = some (p, t)) :
+    l = encOpt encAny p ++ t ∧ ∀ v, p = some v → v.Der := by
+  unfold readOptAny at h
+  rcases l with _ | ⟨b, l'⟩
+  · simp at h
+    obtain ⟨rfl, rfl⟩ := h
+    simp [encOpt]
+  · rcases hr : readAny (b :: l') with _ | ⟨v, t'⟩ <;> simp only [hr] at h <;> simp at h
+    obtain ⟨rfl, rfl⟩ := h
+    obtain ⟨he, hd⟩ := readAny_sound hr
+    exact ⟨he, by simpa using hd⟩
+
+theorem readAlgId_sound {l t : List U8} {o : high.asn1.ObjectId} {p : Option AnyV}
+    (h : readAlgId l = some ((o, p), t)) :
+    l = encAlgId o p ++ t ∧ ∀ v, p = some v → v.Der := by
+  unfold readAlgId at h
+  rcases hr : readTlv 48#u8 l with _ | ⟨body, t'⟩ <;> rw [hr] at h <;> simp only at h
+  · simp at h
+  rcases ho : readOid body with _ | ⟨o', r⟩ <;> rw [ho] at h <;> simp only at h
+  · simp at h
+  rcases hp : readOptAny r with _ | ⟨p', _ | ⟨x, xs⟩⟩ <;> rw [hp] at h <;> simp at h
+  obtain ⟨rfl, rfl, rfl⟩ := h
+  obtain ⟨hpe, hpd⟩ := readOptAny_sound hp
+  refine ⟨?_, hpd⟩
+  rw [(readTlv_sound hr).1, readOid_sound ho, hpe, encAlgId]
+  simp
+
+theorem readCtx_sound {α : Type} {tag : U8} {inner : List U8 → Option (α × List U8)}
+    {e : α → List U8} (hi : ∀ l v t, inner l = some (v, t) → l = e v ++ t)
+    {l t : List U8} {v : Option α} (h : readCtx tag inner l = some (v, t)) :
+    l = encOpt e v ++ t := by
+  unfold readCtx at h
+  rcases l with _ | ⟨b, l'⟩
+  · simp at h
+    obtain ⟨rfl, rfl⟩ := h
+    rfl
+  · simp only at h
+    split_ifs at h
+    · rcases hr : inner (b :: l') with _ | ⟨x, t'⟩ <;> rw [hr] at h <;> simp at h
+      obtain ⟨rfl, rfl⟩ := h
+      exact hi _ _ _ hr
+    · simp at h
+      obtain ⟨rfl, rfl⟩ := h
+      rfl
+
+theorem readExplicit_sound {α : Type} {tag : U8} {inner : List U8 → Option (α × List U8)}
+    {e : α → List U8} (hi : ∀ l v t, inner l = some (v, t) → l = e v ++ t)
+    {l t : List U8} {v : α} (h : readExplicit tag inner l = some (v, t)) :
+    l = derTlv tag (e v) ++ t := by
+  unfold readExplicit at h
+  rcases hr : readTlv tag l with _ | ⟨body, t'⟩ <;> rw [hr] at h <;> simp only at h
+  · simp at h
+  rcases hb : inner body with _ | ⟨x, _ | ⟨y, ys⟩⟩ <;> rw [hb] at h <;> simp at h
+  obtain ⟨rfl, rfl⟩ := h
+  rw [(readTlv_sound hr).1, hi _ _ _ hb, List.append_nil]
+
+theorem readEnum_sound {vals : List Nat} {l t : List U8} {n : Nat}
+    (h : readEnum vals l = some (n, t)) : l = encEnum n ++ t ∧ n ∈ vals := by
+  unfold readEnum at h
+  rcases hr : readInt l with _ | ⟨_ | ⟨b, _ | ⟨b', bs⟩⟩, t'⟩ <;> rw [hr] at h <;> simp at h
+  obtain ⟨hm, rfl, rfl⟩ := h
+  exact ⟨by rw [(readInt_sound hr).1, encEnum, byte_of_val], hm⟩
+
+theorem whole_sound {α : Type} {R : List U8 → Option (α × List U8)} {e : α → List U8}
+    (hR : ∀ l v t, R l = some (v, t) → l = e v ++ t) {l : List U8} {v : α}
+    (h : whole R l = some v) : l = e v := by
+  unfold whole at h
+  rcases hr : R l with _ | ⟨x, _ | ⟨y, ys⟩⟩ <;> rw [hr] at h <;> simp at h
+  subst h
+  simpa using hR _ _ _ hr
+
+theorem readEcPkT_sound {l t : List U8} {k : EcPkV} (h : readEcPkT l = some (k, t)) :
+    l = encEcPk k ++ t := by
+  unfold readEcPkT at h
+  rcases hr : readTlv 48#u8 l with _ | ⟨body, t'⟩ <;> rw [hr] at h <;> simp only at h
+  · simp at h
+  rcases hv : readEnum [1] body with _ | ⟨n, r1⟩ <;> rw [hv] at h <;> simp only at h
+  · simp at h
+  rcases hk : readTlv 4#u8 r1 with _ | ⟨key, r2⟩ <;> rw [hk] at h <;> simp only at h
+  · simp at h
+  rcases hc : readCtx 0xa0#u8 (readExplicit 0xa0#u8 readOid) r2 with _ | ⟨c, r3⟩ <;>
+    rw [hc] at h <;> simp only at h
+  · simp at h
+  rcases hp : readCtx 0xa1#u8 (readExplicit 0xa1#u8 (readBits 3#u8)) r3 with
+    _ | ⟨pb, _ | ⟨y, ys⟩⟩ <;> rw [hp] at h <;> simp at h
+  obtain ⟨rfl, rfl⟩ := h
+  obtain ⟨hve, hvn⟩ := readEnum_sound hv
+  simp only [List.mem_singleton] at hvn
+  subst hvn
+  have hce := readCtx_sound (e := fun o => derTlv 0xa0#u8 (encOid o))
+    (fun l v t h => readExplicit_sound (fun l v t h => readOid_sound h) h) hc
+  have hpe := readCtx_sound (e := fun c => derTlv 0xa1#u8 (encBits 3#u8 c))
+    (fun l v t h => readExplicit_sound (fun l v t h => readBits_sound h) h) hp
+  rw [(readTlv_sound hr).1, hve, (readTlv_sound hk).1, hce, hpe, encEcPk]
+  simp
+
+theorem readOakT_sound {l t : List U8} {k : OakV} (h : readOakT l = some (k, t)) :
+    l = encOak k ++ t ∧ ∀ v, k.params = some v → v.Der := by
+  unfold readOakT at h
+  rcases hr : readTlv 48#u8 l with _ | ⟨body, t'⟩ <;> rw [hr] at h <;> simp only at h
+  · simp at h
+  rcases hv : readEnum [0, 1] body with _ | ⟨n, r1⟩ <;> rw [hv] at h <;> simp only at h
+  · simp at h
+  rcases ha : readAlgId r1 with _ | ⟨⟨a, p⟩, r2⟩ <;> rw [ha] at h <;> simp only at h
+  · simp at h
+  rcases hk : readTlv 4#u8 r2 with _ | ⟨key, r3⟩ <;> rw [hk] at h <;> simp only at h
+  · simp at h
+  rcases hat : readCtx 0xa0#u8 (readTlv 0xa0#u8) r3 with _ | ⟨ats, r4⟩ <;>
+    rw [hat] at h <;> simp only at h
+  · simp at h
+  rcases hp : readCtx 0x81#u8 (readBits 0x81#u8) r4 with _ | ⟨pb, _ | ⟨y, ys⟩⟩ <;>
+    rw [hp] at h <;> simp at h
+  obtain ⟨rfl, rfl⟩ := h
+  obtain ⟨hae, had⟩ := readAlgId_sound ha
+  have hate := readCtx_sound (e := derTlv 0xa0#u8) (fun l v t h => (readTlv_sound h).1) hat
+  have hpe := readCtx_sound (e := encBits 0x81#u8) (fun l v t h => readBits_sound h) hp
+  refine ⟨?_, had⟩
+  rw [(readTlv_sound hr).1, (readEnum_sound hv).1, hae, (readTlv_sound hk).1, hate, hpe, encOak]
+  simp
+
+theorem readSpkiT_sound {l t : List U8} {v : (high.asn1.ObjectId × Option AnyV) × List U8}
+    (h : readSpkiT l = some (v, t)) :
+    l = encSpki v ++ t ∧ ∀ a, v.1.2 = some a → a.Der := by
+  unfold readSpkiT at h
+  rcases hr : readTlv 48#u8 l with _ | ⟨body, t'⟩ <;> rw [hr] at h <;> simp only at h
+  · simp at h
+  rcases ha : readAlgId body with _ | ⟨⟨a, p⟩, r⟩ <;> rw [ha] at h <;> simp only at h
+  · simp at h
+  rcases hk : readBits 3#u8 r with _ | ⟨k, _ | ⟨y, ys⟩⟩ <;> rw [hk] at h <;> simp at h
+  obtain ⟨rfl, rfl⟩ := h
+  obtain ⟨hae, had⟩ := readAlgId_sound ha
+  refine ⟨?_, had⟩
+  rw [(readTlv_sound hr).1, hae, readBits_sound hk, encSpki]
+  simp
+
+/-- An `ECPrivateKey` rind reads is the DER encoding of what it read. -/
+theorem readEcPk_der {l : List U8} {k : EcPkV} (h : readEcPk l = some k) : l = encEcPk k :=
+  whole_sound (fun _ _ _ h => readEcPkT_sound h) h
+
+/-- A PKCS#8 document rind reads is the DER encoding of what it read. -/
+theorem readOak_der {l : List U8} {k : OakV} (h : readOak l = some k) :
+    l = encOak k ∧ ∀ v, k.params = some v → v.Der := by
+  unfold readOak whole at h
+  rcases hr : readOakT l with _ | ⟨x, _ | ⟨y, ys⟩⟩ <;> rw [hr] at h <;> simp at h
+  subst h
+  simpa using readOakT_sound hr
+
+/-- A `SubjectPublicKeyInfo` rind reads is the DER encoding of what it read. -/
+theorem readSpki_der {l : List U8} {v : (high.asn1.ObjectId × Option AnyV) × List U8}
+    (h : readSpki l = some v) : l = encSpki v ∧ ∀ a, v.1.2 = some a → a.Der := by
+  unfold readSpki whole at h
+  rcases hr : readSpkiT l with _ | ⟨x, _ | ⟨y, ys⟩⟩ <;> rw [hr] at h <;> simp at h
+  subst h
+  simpa using readSpkiT_sound hr
+
+/-- An RSA public key `pkcs1_components` reads is the DER encoding of its
+modulus and exponent, as nonnegative INTEGERs. -/
+theorem pkcs1Components_der {l n e : List U8} (h : pkcs1Components l = some (n, e)) :
+    l = encRsaPub (beNat n) (beNat e) := by
+  unfold pkcs1Components at h
+  rcases hr : readSig l with _ | ⟨n', e'⟩ <;> rw [hr] at h <;> simp only at h
+  · simp at h
+  split_ifs at h with hc
+  obtain ⟨hn, he⟩ := hc
+  simp only [Option.some.injEq, Prod.mk.injEq] at h
+  obtain ⟨rfl, rfl⟩ := h
+  unfold readSig at hr
+  rcases ht : readTlv 48#u8 l with _ | ⟨body, _ | ⟨y, ys⟩⟩ <;> rw [ht] at hr <;> simp only at hr
+  all_goals try simp at hr
+  rcases h1 : readInt body with _ | ⟨r, t1⟩ <;> rw [h1] at hr <;> simp only at hr
+  · simp at hr
+  rcases h2 : readInt t1 with _ | ⟨s, _ | ⟨z, zs⟩⟩ <;> rw [h2] at hr <;> simp at hr
+  obtain ⟨rfl, rfl⟩ := hr
+  obtain ⟨hb1, hm1⟩ := readInt_sound h1
+  obtain ⟨hb2, hm2⟩ := readInt_sound h2
+  rw [(readTlv_sound ht).1, hb1, hb2, encRsaPub, ← derUInt_of_minimal hm1 hn,
+    ← derUInt_of_minimal hm2 he]
+  simp
+
 end rind.der

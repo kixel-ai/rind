@@ -39,13 +39,18 @@ theorem setSlice_zeros {c : List U8} (hc : c.length ≤ 16) :
   simp only [List.setSlice!, List.take_zero, List.nil_append, List.length_replicate, Nat.sub_zero,
     Nat.min_eq_left hc, List.take_of_length_le (le_refl _), Nat.zero_add, List.drop_replicate, pad]
 
+/-- An `ObjectId`'s content octets. -/
+def oidBytes (o : high.asn1.ObjectId) : List U8 := o.buf.val.take o.used.val
+
+theorem oidBytes_mkOid {c : List U8} (hc : c.length ≤ 16) : oidBytes (mkOid c) = c := by
+  simp only [oidBytes, mkOid, Array.from_val, UScalar.ofNat, UScalar.ofNatCore_val_eq]
+  simp [List.take_take, Nat.min_eq_left hc, List.take_append_of_le_length]
+
 theorem mkOid_inj {c d : List U8} (hc : c.length ≤ 16) (hd : d.length ≤ 16) :
     mkOid c = mkOid d ↔ c = d := by
   constructor
   · intro h
-    have hb := congrArg (fun o => o.buf.val.take o.used.val) h
-    simp only [mkOid, Array.from_val, UScalar.ofNat, UScalar.ofNatCore_val_eq] at hb
-    simpa [List.take_take, Nat.min_eq_left hc, Nat.min_eq_left hd, List.take_append_of_le_length] using hb
+    rw [← oidBytes_mkOid hc, ← oidBytes_mkOid hd, h]
   · rintro rfl; rfl
 
 theorem pad_set {W : List U8} {b : U8} (h : W.length < 16) :
