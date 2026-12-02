@@ -27,9 +27,7 @@ The same unit built incrementally by plain Cargo, outside mbx, rebuilds in 3 s i
 
 Add `lto = "off"` to `[profile.test-fast]` and measure the whole loop on both hosts, once mbx covers the unit on macOS or as soon as the Linux gain alone is worth landing.
 
-## Waiting
-
-- jdx/mr-boxington: a reply to, or a release implementing, [discussion #1039](https://github.com/jdx/mr-boxington/discussions/1039), which asks mbx to give rind's lib-test unit learned incremental on macOS in a Nix dev shell, where the nixpkgs Apple SDK makes mbx bypass its link as `unportable-native-link`. Check the discussion and mbx's release notes; then rerun `mbx explain test --profile test-fast -p rind --lib --no-run` after an edit, with `lto = "off"` in `[profile.test-fast]`, inside the dev shell on macOS.
+Settled 2026-12-02 (/quest-run): mbx answered [discussion #1039](https://github.com/jdx/mr-boxington/discussions/1039) with [jdx/mr-boxington#1041](https://github.com/jdx/mr-boxington/pull/1041), released in mbx v1.32.0 (2026-12-01). A workspace unit that bypasses the cache only because of its link, `unportable-native-link` included, now keeps its own incremental state. The link stays uncached. Start by checking that the dev shell's mbx is at least v1.32.0, then rerun `mbx explain test --profile test-fast -p rind --lib --no-run` after an edit, with `lto = "off"` in `[profile.test-fast]`, inside the dev shell on macOS.
 
 ## Related
 
