@@ -778,17 +778,18 @@ step() {
             # rind-ring with and without `alloc`, which gates RSA, and
             # rind-rustls without `std`, which gates what it gates in rustls,
             # with and without `tls12`; rind-aws-lc-rs has no `std` to turn
-            # off. rind-digest and rind-aead build without their `std`, and
+            # off. rind-digest, rind-aead, and rind-signature build without their `std`, and
             # rind-aead without its `getrandom` too, which needs getrandom
             # 0.2, which has no backend on this target. x86_64-unknown-none
             # builds rind's portable backend, as check:cross explains, and is
             # built as well as linted for the same reason.
             local nostd='--cfg getrandom_backend="custom" --cfg curve25519_dalek_backend="serial"' args
             local digest_nostd=oid,reset aead_nostd=alloc,rand_core,arrayvec,stream
+            local signature_nostd=ed25519,p256,p384,p521,rsa
             for args in 'rind-ring --no-default-features' 'rind-ring --features=alloc' \
                 'rind-rustls --no-default-features' 'rind-rustls --no-default-features --features=tls12' \
                 rind-aws-lc-rs 'rind-aead --no-default-features' \
-                'rind-signature --all-features' \
+                "rind-signature --no-default-features --features=$signature_nostd" \
                 "rind-digest --no-default-features --features=$digest_nostd" \
                 "rind-aead --no-default-features --features=$aead_nostd"; do
                 # shellcheck disable=SC2086 # each row is a package and its flags
@@ -802,7 +803,7 @@ step() {
             RUSTFLAGS="$nostd --deny warnings" run cargo build --lib --locked --target x86_64-unknown-none \
                 -p rind-aead --no-default-features --features=$aead_nostd
             RUSTFLAGS="$nostd --deny warnings" run cargo build --lib --locked --target x86_64-unknown-none \
-                -p rind-signature --all-features
+                -p rind-signature --no-default-features --features=$signature_nostd
             ;;
         check:vartime)
             # Each backend's targets, as admin/ct-vartime names them; no
