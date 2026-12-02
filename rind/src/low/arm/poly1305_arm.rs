@@ -7,9 +7,10 @@
 // domain neon2 version in SUPERCOP by D. J. Bernstein and Peter Schwabe,
 // which computes two interleaved Poly1305 lanes in 26-bit limbs.
 //
-// Neither is formally verified: their correctness rests on their use and
-// testing in BoringSSL and aws-lc, and on rind's tests of them against
-// HACL*'s verified Poly1305, Wycheproof, and aws-lc-rs.
+// proofs/hol-light/armv7/poly1305_arm.ml proves that addmulmod's branch
+// and memory access trace is independent of the field elements. Functional
+// correctness is checked against HACL*'s verified Poly1305, Wycheproof,
+// and aws-lc-rs.
 
 use super::cpu::HaveNeon;
 
@@ -25,7 +26,7 @@ struct Fe1305x2 {
 static ZERO: Fe1305x2 = Fe1305x2 { v: [0; 12] };
 
 unsafe extern "C" {
-    /// `r = x * y + c`, per lane, modulo 2^130 - 5.
+    /// `r = (x + c) * y`, per lane, modulo 2^130 - 5.
     #[link_name = aws_lc_symbol!("openssl_poly1305_neon2_addmulmod")]
     fn openssl_poly1305_neon2_addmulmod(
         r: *mut Fe1305x2,
@@ -51,6 +52,7 @@ core::arch::global_asm!(
     ".fpu neon",
     ".code 32",
     include_str!("aws_lc/poly1305_arm_asm.s"),
+    ".size {openssl_poly1305_neon2_addmulmod}, .-{openssl_poly1305_neon2_addmulmod}",
     ".fpu vfpv3",
     openssl_poly1305_neon2_blocks = sym openssl_poly1305_neon2_blocks,
     openssl_poly1305_neon2_addmulmod = sym openssl_poly1305_neon2_addmulmod,

@@ -14,6 +14,12 @@ Split from `quest/m5/verified-armv7/chacha20-poly1305.md` after [kixel-ai/rind#1
 - If [the Lean composition](/quest/m5/verified-armv7/chacha20-poly1305-lean.md) has landed with this contract as a hypothesis, discharge it. Once all NEON and CT hypotheses are discharged, add armv7's `benchmarks/verified.toml` entries.
 - Update `low/arm/poly1305_arm.rs`'s doc header and `proofs/README.md`.
 
+## Waiting
+
+- Maintainer: The planned helper contract is `x * y + c`. The imported routine adds each limb of `c` to `x` before multiplication, and `finish` relies on that order for the RFC 8439 block update. For a one-byte zero message with multiplier 2, the last call uses `x = 0, y = 2, c = 256` in lane 0 and returns 512. Which contract should the proof target?
+  - Prove `(x + c) * y` (Recommended) - matches the current routine and the caller over the Poly1305 field.
+  - Keep `x * y + c` - change the routine and adapt its callers to preserve RFC 8439 tags, then remeasure the backend.
+
 ## Related
 
 - [armv7's ChaCha20-Poly1305 seal and open are proven](/quest/m5/verified-armv7/chacha20-poly1305-lean.md) - discharges this routine's hypothesis for the armv7 ✓
