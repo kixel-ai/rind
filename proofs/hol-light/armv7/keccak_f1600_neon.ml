@@ -485,3 +485,71 @@ let KECCAK_NEON_REGS_CORRECT = prove
 
     AARCH32_SIM_TAC KECCAK_F1600_NEON_EXEC [1;2] THEN
     ASM_REWRITE_TAC[]]);;
+
+(* The complete register permutation reads only the iota table and the
+   first three lanes, which it also uses as scratch. *)
+let KECCAK_NEON_REGS_SAFE = prove
+ (`exists f_events.
+       forall e a pc returnaddress.
+           aligned 8 a /\ aarch32_nowrap a 24 /\
+           32 divides pc /\ aarch32_nowrap (word pc) 0x3f0 /\
+           nonoverlapping (word pc,0x3f0) (a,24) /\
+           aarch32_bx_target returnaddress
+           ==> ensures aarch32
+             (\s. aligned_bytes_loaded s (word pc) keccak_f1600_neon_mc /\
+                  read PC s = word(pc + 0xc0) /\
+                  read LR s = returnaddress /\ read R0 s = a /\
+                  read events s = e)
+             (\s. read PC s = returnaddress /\
+                  exists e2. read events s = APPEND e2 e /\
+                    e2 = f_events a pc returnaddress /\
+                    memaccess_inbounds e2 [a,24; word pc,0x3f0] [a,24])
+             (MAYCHANGE [PC; R1; R2; R3] ,, MAYCHANGE SOME_FLAGS ,,
+              MAYCHANGE [Q0; Q1; Q2; Q3; Q4; Q5; Q6; Q7;
+                         Q8; Q9; Q10; Q11; Q12; Q13; Q14; Q15] ,,
+              MAYCHANGE [memory :> bytes(a,24)] ,, MAYCHANGE [events])`,
+  CONCRETIZE_F_EVENTS_TAC
+   `\(a:int32) (pc:num) (returnaddress:int32).
+        APPEND (f_ev_post a pc returnaddress)
+          (APPEND (ENUMERATEL 24 (f_ev_loop a pc returnaddress))
+                  (f_ev_entry a pc returnaddress)) : aarch32_uarch_event list` THEN
+  REPEAT META_EXISTS_TAC THEN REPEAT STRIP_TAC THEN
+  RULE_ASSUM_TAC(REWRITE_RULE[NONOVERLAPPING_CLAUSES]) THEN
+  REWRITE_TAC[NONOVERLAPPING_CLAUSES; SOME_FLAGS; fst KECCAK_F1600_NEON_EXEC] THEN
+  ENSURES_EVENTS_WHILE_UP2_TAC `24` `pc + 0xd0` `pc + 0x300`
+   `\i s. read R0 s = a /\ read R1 s = word_add a (word 16) /\
+          read R2 s = word(pc + 8 * i) /\ read R3 s = word(24 - i) /\
+          read LR s = returnaddress` THEN
+  CONV_TAC NUM_REDUCE_CONV THEN ASM_REWRITE_TAC[] THEN REPEAT CONJ_TAC THENL
+   [ENSURES_INIT_TAC "s0" THEN TRY STRIP_EXISTS_ASSUM_TAC THEN
+    AARCH32_STEPS_TAC KECCAK_F1600_NEON_EXEC (1--4) THEN
+    ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[ADD_CLAUSES] THEN
+    DISCHARGE_SAFETY_PROPERTY_TAC;
+    ALL_TAC;
+    ENSURES_INIT_TAC "s0" THEN TRY STRIP_EXISTS_ASSUM_TAC THEN
+    AARCH32_STEPS_TAC KECCAK_F1600_NEON_EXEC [1] THEN
+    ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN
+    DISCHARGE_SAFETY_PROPERTY_TAC] THEN
+  X_GEN_TAC `i:num` THEN STRIP_TAC THEN
+  MP_TAC(SPECL [`i:num`; `pc:num`] KECCAK_NEON_CONSTANT_ADDRESS) THEN
+  ASM_REWRITE_TAC[] THEN STRIP_TAC THEN
+  ENSURES_INIT_TAC "s0" THEN TRY STRIP_EXISTS_ASSUM_TAC THEN
+  FIRST_ASSUM(fun th ->
+    if not(can (term_match [] `read events s0 = e'`) (concl th)) then
+      failwith "Keccak event input"
+    else MP_TAC(SPECL [`a:int32`; `word(pc + 8 * i):int32`; `pc:num`; rhs(concl th)]
+      (REWRITE_RULE[fst KECCAK_F1600_NEON_EXEC; NONOVERLAPPING_CLAUSES]
+        KECCAK_NEON_ROUND_SAFE))) THEN
+  ASM_REWRITE_TAC[] THEN AARCH32_BIGSTEP_TAC KECCAK_F1600_NEON_EXEC "s1" THEN
+  AARCH32_STEPS_TAC KECCAK_F1600_NEON_EXEC [2] THEN
+  MP_TAC(SPEC `i:num` KECCAK_NEON_COUNT) THEN ASM_REWRITE_TAC[] THEN
+  DISCH_THEN(fun th -> RULE_ASSUM_TAC(REWRITE_RULE[th])) THEN
+  AARCH32_STEPS_TAC KECCAK_F1600_NEON_EXEC [3] THEN
+  ENSURES_FINAL_STATE_TAC THEN
+  ASM_REWRITE_TAC[LEFT_ADD_DISTRIB; GSYM WORD_ADD; GSYM ADD_ASSOC] THEN
+  CONV_TAC NUM_REDUCE_CONV THEN
+  REWRITE_TAC[GSYM WORD_ADD; ADD_ASSOC] THEN
+  ASM_SIMP_TAC[ARITH_RULE `i < 24 ==> (i + 1 < 24 <=> ~(i + 1 = 24))`] THEN
+  TRY (CONJ_TAC THENL [COND_CASES_TAC THEN ASM_REWRITE_TAC[]; ALL_TAC]) THEN
+  REWRITE_TAC[keccak_neon_round_events; APPEND; GSYM APPEND_ASSOC] THEN
+  DISCHARGE_SAFETY_PROPERTY_TAC);;

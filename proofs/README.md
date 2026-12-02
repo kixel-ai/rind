@@ -1394,8 +1394,8 @@ does, over `mid::sha3::RC`, with `generic::keccak8`'s eight states four at a
 time, as on aarch64, and assumes `RunsSha3`, the entry guard alone.
 
 On armv7, `hol-light/armv7/keccak_f1600_neon.ml` proves that OpenSSL's NEON
-register permutation implements all 24 rounds and checks one round's public
-memory trace and bounds. `hol-light/armv7/keccak_f1600_int.ml` proves the first
+register permutation implements all 24 rounds and checks its public trace
+and memory bounds. `hol-light/armv7/keccak_f1600_int.ml` proves the first
 round of the integer path's two-round loop on interleaved lanes. Both proofs
 read the iota constants from their anchored release bytes. The
 [armv7 Keccak quest](/quest/m5/verified-armv7/keccak.md) tracks the full
