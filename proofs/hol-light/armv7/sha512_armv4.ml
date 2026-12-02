@@ -20,8 +20,9 @@
 
    SHA512_SCALAR_MESSAGE_ROUND_CORRECT and SHA512_SCALAR_SCHEDULE_ROUND_CORRECT
    prove the scalar loop bodies through the stack pointer update, before
-   their loop branches. SHA512_SCALAR_FEED_FORWARD_CORRECT proves the
-   eight state additions after the last round. *)
+   their loop branches. SHA512_SCALAR_ROUNDS composes both loops through
+   the branch to feed-forward. SHA512_SCALAR_FEED_FORWARD_CORRECT proves
+   the eight state additions after the last round. *)
 
 needs "aarch32/proofs/base.ml";;
 needs "x86/proofs/utils/sha512_spec.ml";;
@@ -2125,6 +2126,39 @@ let sha512_schedule_first =
         (mk_comb(`sha512_msg_schedule w`, mk_small_numeral t))))
   (0--15);;
 
+(* Put each integer round body in FIPS order. Its first load or its four
+   stack operands supply W[t], and the low byte of K[t] tags LR exactly at
+   the last message round and the last schedule round. *)
+let SHA512_SCALAR_SCHEDULE_FORM = prove
+ (`!w t. word_add
+           (word_add (word_add (sha512_msg_sigma_0 (sha512_msg_schedule w (t + 1)))
+                               (sha512_msg_sigma_1 (sha512_msg_schedule w (t + 14))))
+                     (sha512_msg_schedule w (t + 9))) (sha512_msg_schedule w t) =
+         sha512_msg_schedule w (t + 16)`,
+  REPEAT GEN_TAC THEN GEN_REWRITE_TAC RAND_CONV [GSYM SHA512_NEON_SCHEDULE] THEN
+  CONV_TAC WORD_RULE);;
+
+let sha512_scalar_fips_round t =
+  let numeral = mk_small_numeral in
+  let schedule t = mk_comb(`sha512_msg_schedule w`, numeral t)
+  and rounds t = mk_comb(`sha512_compress_rounds w hh`, numeral t) in
+  let k = mk_comb(mk_comb(`EL:num->int64 list->int64`, numeral t), `sha512_constants`) in
+  let body, args, folds =
+    if t < 16 then SHA512_SCALAR_MESSAGE_ROUND_CORRECT, [schedule t], []
+    else SHA512_SCALAR_SCHEDULE_ROUND_CORRECT,
+         map (fun lag -> schedule (t - lag)) [15;2;7;16],
+         [CONV_RULE(DEPTH_CONV NUM_ADD_CONV)
+            (SPECL [`w:int64 list`; numeral (t-16)] SHA512_SCALAR_SCHEDULE_FORM)] in
+  let marker = vsubst [k,`k:int64`; numeral (if t < 16 then 0x94 else 0x17),`b:num`]
+    `word_and (word_subword (k:int64) (0,32):int32) (word 255) = word b` in
+  let test = (REWRITE_CONV[sha512_constants] THENC DEPTH_CONV EL_CONV THENC
+              WORD_REDUCE_CONV) marker in
+  let next = GSYM(CONV_RULE (LAND_CONV(RAND_CONV NUM_ADD_CONV))
+                   (INST [`w:int64 list`,`m:int64 list`; `hh:int64 list`,`hsh:int64 list`;
+                          numeral t,`n:num`] (CONJUNCT2 sha512_compress_rounds))) in
+  REWRITE_RULE (test :: next :: folds)
+    (SPECL ([`pc:num`; `sp:int32`; `data:int32`; `kptr:int32`; rounds t; k] @ args) body);;
+
 let sha512_feed_forward =
   map (fun j -> GSYM(REWRITE_RULE sha512_shift_rules
                   (CONV_RULE(LAND_CONV NUM_LT_CONV THENC REWRITE_CONV[])
@@ -2180,14 +2214,14 @@ let SHA512_NEON_STEPS_TAC execth ns =
 (* ------------------------------------------------------------------------- *)
 
 (* The message as one region of memory, which stepping keeps. *)
-let sha512_neon_input = new_definition
- `sha512_neon_input (D:num) (n:num) (m:num->int64 list) <=>
+let sha512_armv4_input = new_definition
+ `sha512_armv4_input (D:num) (n:num) (m:num->int64 list) <=>
     !i j. i < n /\ j < 16
           ==> word(D DIV 2 EXP (64 * (16 * i + j))):int64 =
               word_bytereverse (EL j (m i))`;;
 
 (* A doubleword inside the region is its digits from there on. *)
-let SHA512_NEON_DATA_WORD = prove
+let SHA512_ARMV4_DATA_WORD = prove
  (`!(s:aarch32state) (data:int32) K D k.
      read (memory :> bytes(data,K)) s = D /\ k + 8 <= K
      ==> read (memory :> bytes64 (word_add data (word k))) s =
@@ -2207,8 +2241,8 @@ let sha512_at base k =
   mk_comb(mk_comb(`word_add:int32->int32->int32`, base),
           mk_comb(`word:num->int32`, mk_small_numeral k));;
 
-(* Block i's sixteen doublewords, as VLD1.64 reads them. *)
-let SHA512_NEON_BLOCK_DATA =
+(* Block i's sixteen message words in memory order. *)
+let SHA512_ARMV4_BLOCK_DATA =
   let base = `word_add data (word (128 * i)):int32` in
   let fact j =
     mk_eq(vsubst [sha512_at base (8 * j),`a:int32`]
@@ -2217,9 +2251,9 @@ let SHA512_NEON_BLOCK_DATA =
                  `word_bytereverse (EL j ((m:num->int64 list) i))`) in
   prove
    (mk_imp(`read (memory :> bytes(data,128 * n)) (s:aarch32state) = D /\
-            sha512_neon_input D n m /\ i < n`,
+            sha512_armv4_input D n m /\ i < n`,
            list_mk_conj(map fact (0--15))),
-    REWRITE_TAC[sha512_neon_input] THEN STRIP_TAC THEN
+    REWRITE_TAC[sha512_armv4_input] THEN STRIP_TAC THEN
     SUBGOAL_THEN
      `!j. j < 16 ==> read (memory :> bytes64 (word_add data (word (128 * i + 8 * j)))) s =
                      word_bytereverse (EL j ((m:num->int64 list) i))`
@@ -2230,7 +2264,7 @@ let SHA512_NEON_BLOCK_DATA =
       FIRST_X_ASSUM(MP_TAC o SPECL [`i:num`; `j:num`]) THEN ASM_REWRITE_TAC[] THEN
       DISCH_THEN(SUBST1_TAC o SYM) THEN
       MP_TAC(SPECL [`s:aarch32state`; `data:int32`; `128 * n`; `D:num`;
-                    `128 * i + 8 * j`] SHA512_NEON_DATA_WORD) THEN
+                    `128 * i + 8 * j`] SHA512_ARMV4_DATA_WORD) THEN
       ANTS_TAC THENL [ASM_REWRITE_TAC[] THEN ASM_ARITH_TAC; ALL_TAC] THEN
       DISCH_THEN SUBST1_TAC THEN
       REWRITE_TAC[ARITH_RULE `8 * (128 * i + 8 * j) = 64 * (16 * i + j)`];
@@ -2288,7 +2322,7 @@ let SHA512_NEON_BLOCK_GOAL =
    aarch32_nowrap state 64 /\\ aligned 4 state /\\
    nonoverlapping (word pc,0x186c) (state,64) /\\
    nonoverlapping (data,128 * n) (state,64) /\\
-   sha512_neon_input D n m
+   sha512_armv4_input D n m
    ==> ensures aarch32
     (\\s. aligned_bytes_loaded s (word pc) sha512_armv4_mc /\\
          read PC s = word (pc + 0x754) /\\
@@ -2331,7 +2365,7 @@ let SHA512_NEON_BLOCK_SETUP_TAC =
     `q6:int128`,`read Q6`; `q7:int128`,`read Q7`; `q12:int128`,`read Q12`;
     `q13:int128`,`read Q13`; `q14:int128`,`read Q14`; `q15:int128`,`read Q15`] THEN
   ENSURES_INIT_TAC "s0" THEN
-  MP_TAC(INST [`s0:aarch32state`,`s:aarch32state`] SHA512_NEON_BLOCK_DATA) THEN
+  MP_TAC(INST [`s0:aarch32state`,`s:aarch32state`] SHA512_ARMV4_BLOCK_DATA) THEN
   ASM_REWRITE_TAC[] THEN
   ABBREV_TAC `blk = word_add data (word (128 * i)):int32` THEN
   ABBREV_TAC `h = sha512_hash_blocks m hh i` THEN
@@ -2375,7 +2409,7 @@ let SHA512_NEON_CORE_GOAL =
    aarch32_nowrap state 64 /\\ aligned 4 state /\\
    nonoverlapping (word pc,0x186c) (state,64) /\\
    nonoverlapping (data,128 * n) (state,64) /\\
-   sha512_neon_input D n m
+   sha512_armv4_input D n m
    ==> ensures aarch32
     (\\s. aligned_bytes_loaded s (word pc) sha512_armv4_mc /\\
          read PC s = word (pc + 0x750) /\\
@@ -2452,7 +2486,7 @@ let SHA512_NEON_SUBROUTINE_D_GOAL =
    aarch32_nowrap state 64 /\\ aligned 4 state /\\
    nonoverlapping (word pc,0x186c) (state,64) /\\
    nonoverlapping (data,128 * n) (state,64) /\\
-   sha512_neon_input D n m /\\
+   sha512_armv4_input D n m /\\
    aarch32_bx_target returnaddress /\\ aligned 4 stackpointer /\\
    aarch32_nowrap (word_sub stackpointer (word 64)) 64 /\\
    nonoverlapping (word_sub stackpointer (word 64),64) (word pc,0x186c) /\\
@@ -2517,13 +2551,13 @@ let SHA512_NEON_INPUT = prove
      (!i j. i < n /\ j < 16
             ==> read (memory :> bytes64 (word_add data (word (128 * i + 8 * j)))) s =
                 word_bytereverse (EL j (m i)))
-     ==> sha512_neon_input (read (memory :> bytes(data,128 * n)) s) n m`,
-  REPEAT STRIP_TAC THEN REWRITE_TAC[sha512_neon_input] THEN
+     ==> sha512_armv4_input (read (memory :> bytes(data,128 * n)) s) n m`,
+  REPEAT STRIP_TAC THEN REWRITE_TAC[sha512_armv4_input] THEN
   REPEAT STRIP_TAC THEN FIRST_X_ASSUM(MP_TAC o SPECL [`i:num`; `j:num`]) THEN
   ASM_REWRITE_TAC[] THEN DISCH_THEN(SUBST1_TAC o SYM) THEN
   MP_TAC(SPECL [`s:aarch32state`; `data:int32`; `128 * n`;
                 `read (memory :> bytes(data,128 * n)) s`; `128 * i + 8 * j`]
-               SHA512_NEON_DATA_WORD) THEN
+               SHA512_ARMV4_DATA_WORD) THEN
   ANTS_TAC THENL [REWRITE_TAC[] THEN ASM_ARITH_TAC; ALL_TAC] THEN
   DISCH_THEN SUBST1_TAC THEN
   REWRITE_TAC[ARITH_RULE `8 * (128 * i + 8 * j) = 64 * (16 * i + j)`]);;
@@ -2544,3 +2578,106 @@ let SHA512_NEON_FROM_REGION_TAC dth =
 let SHA512_BLOCK_DATA_ORDER_NEON_SUBROUTINE_CORRECT = prove
  (SHA512_BLOCK_DATA_ORDER_NEON_GOAL,
   SHA512_NEON_FROM_REGION_TAC SHA512_NEON_SUBROUTINE_D);;
+
+(* The 80 integer rounds move SP from sp + 640 down to sp. The first
+   schedule store at sp + 704 ends at the top of the 712-byte work area. *)
+let SHA512_SCALAR_ADDR_CONV =
+  DEPTH_CONV (CHANGED_CONV NORMALIZE_RELATIVE_ADDRESS_CONV) THENC
+  REWRITE_CONV[WORD_ADD_0];;
+
+let sha512_scalar_normalize th =
+  CONV_RULE SHA512_SCALAR_ADDR_CONV
+    (REWRITE_RULE (sha512_shift_rules @ [CONJUNCT1 sha512_compress_rounds; SOME_FLAGS]) th);;
+
+let sha512_scalar_constants =
+  let split = el 2 (CONJUNCTS READ_MEMORY_BYTESIZED_UNSPLIT) in
+  map (DISCH_ALL o sha512_scalar_normalize o REWRITE_RULE[split]) (CONJUNCTS(UNDISCH SHA512_K_LOADS));;
+
+let SHA512_SCALAR_APPLY_TAC th name =
+  let th = sha512_scalar_normalize th in
+  MP_TAC th THEN (if is_imp(concl th) then ANTS_TAC THENL
+   [ASM_REWRITE_TAC[] THEN REPEAT CONJ_TAC THEN
+    FIRST [W(fun (asl,_) -> CONV_TAC (AARCH32_NOWRAP_CONV [] (map snd asl) ALL_CONV));
+           NONOVERLAPPING_TAC] THEN NO_TAC;
+    ALL_TAC] else ALL_TAC) THEN
+  ASM_REWRITE_TAC[] THEN AARCH32_BIGSTEP_TAC SHA512_ARMV4_EXEC name;;
+
+let sha512_scalar_even_constants =
+  let first = ASSUME `word_and (word pc:int32) (word 1) = word 0` in
+  let rec advance n th = if n = 80 then [] else
+    th :: advance (n+1) (CONV_RULE SHA512_SCALAR_ADDR_CONV (CONJUNCT1(MATCH_MP SHA512_SCALAR_TAG th))) in
+  advance 0 first;;
+
+let SHA512_SCALAR_ROUND_TAC t =
+  let state n = "s" ^ string_of_int n in
+  let cursor t = sha512_at `sp:int32` (8 * (80 - t)) in
+  let kptr = sha512_at `word pc:int32` (8 * t) in
+  let data = sha512_at `data:int32` (8 * min t 16) in
+  let schedule t = mk_comb(`sha512_msg_schedule w`,mk_small_numeral t) in
+  let marker = el t sha512_scalar_even_constants in
+  let branch, args = match t with
+    | 15 -> SHA512_SCALAR_MESSAGE_TO_SCHEDULE, [cursor (t+1); schedule (t-14)]
+    | 79 -> SHA512_SCALAR_SCHEDULE_TO_FEED_FORWARD, [cursor 80]
+    | t when t < 15 -> SHA512_SCALAR_MESSAGE_BACK, []
+    | _ -> SHA512_SCALAR_SCHEDULE_BACK, [cursor (t+1); schedule (t-14)] in
+  let round = INST [cursor t,`sp:int32`; data,`data:int32`; kptr,`kptr:int32`]
+                   (sha512_scalar_fips_round t) in
+  let si = mk_var(state(2*t),`:aarch32state`) in
+  MP_TAC(INST [si,`s:aarch32state`] (el t sha512_scalar_constants)) THEN
+  ASM_REWRITE_TAC[] THEN STRIP_TAC THEN
+  SHA512_SCALAR_APPLY_TAC round (state(2*t+1)) THEN
+  SHA512_SCALAR_APPLY_TAC (REWRITE_RULE[marker] (SPECL ([`pc:num`;kptr] @ args) branch))
+    (state(2*t+2));;
+
+
+(* At a cut between rounds only the last sixteen schedule words remain live.
+   W[t-j] is j cursor movements above the slot where the next round stores
+   W[t]. The branch into a schedule round also loads W[t-15] into R9:R10. *)
+let sha512_scalar_loop_state t =
+  let schedule j = Printf.sprintf "sha512_msg_schedule w %d" j in
+  let state = Printf.sprintf "sha512_compress_rounds w hh %d" t in
+  let cursor = Printf.sprintf "word_add sp (word %d)" (8*(80-t)) in
+  let saved = if t = 80 then [] else map (fun j -> 64 + 8*j, schedule (t-j)) (1--(min t 16)) in
+  let input = map (fun j -> 8*j, "word_bytereverse (" ^ schedule j ^ ")") (t--15) in
+  let facts =
+    [(if t = 80 then
+        "read LR s = word_add (word_or (word_add (word pc) (word 632)) (word 1)) (word 8)"
+      else Printf.sprintf "read LR s = word_add (word pc) (word %d)" (8*t));
+     "read SP s = " ^ cursor;
+     Printf.sprintf "read R1 s = word_add data (word %d)" (8*(min t 16));
+     sha512_scalar_regs sha512_scalar_state_regs state "s";
+     sha512_scalar_memory cursor (sha512_scalar_state_slots state @ saved) "s"] @
+    (if input = [] then [] else [sha512_scalar_memory "data" input "s"]) @
+    (if t < 16 || t = 80 then [] else ["read R9 s = " ^ sha512_scalar_half 0 (schedule (t-15));
+                             "read R10 s = " ^ sha512_scalar_half 32 (schedule (t-15))]) in
+  String.concat " /\\ " facts;;
+
+
+let SHA512_SCALAR_ROUNDS_GOAL = parse_term(Printf.sprintf
+  "!pc sp data w hh. aarch32_nowrap (word pc:int32) 0x186c /\\
+   word_and (word pc:int32) (word 1) = word 0 /\\
+   aarch32_nowrap sp 712 /\\ aarch32_nowrap data 128 /\\
+   nonoverlapping (word pc,0x186c) (sp,712) /\\ nonoverlapping (data,128) (sp,712)
+   ==> ensures aarch32
+    (\\s. aligned_bytes_loaded s (word pc) sha512_armv4_mc /\\ read PC s = word (pc + 0x300) /\\ %s)
+    (\\s. read PC s = word (pc + 0x628) /\\ %s)
+    (MAYCHANGE [PC; SP; R1; R3; R4; R5; R6; R7; R8; R9; R10; R11; R12; LR] ,,
+     MAYCHANGE SOME_FLAGS ,, MAYCHANGE [memory :> bytes(sp,712)] ,, MAYCHANGE [events])"
+  (sha512_scalar_loop_state 0) (sha512_scalar_loop_state 80));;
+
+(* Prove the invariant anew at every branch so that the symbolic state
+   retains only the live schedule window and a single block frame. *)
+let SHA512_SCALAR_ROUNDS = prove
+ (SHA512_SCALAR_ROUNDS_GOAL,
+  REWRITE_TAC[SOME_FLAGS; fst SHA512_ARMV4_EXEC] THEN REPEAT GEN_TAC THEN STRIP_TAC THEN
+  let rec rounds t =
+    let body =
+      CONV_TAC SHA512_SCALAR_ADDR_CONV THEN
+      REWRITE_TAC (sha512_shift_rules @ [CONJUNCT1 sha512_compress_rounds]) THEN
+      ENSURES_INIT_TAC ("s" ^ string_of_int (2*t)) THEN SHA512_SCALAR_ROUND_TAC t THEN
+      ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] in
+    if t = 79 then body else
+    ENSURES_SEQUENCE_TAC (if t+1 < 16 then `pc + 0x300` else `pc + 0x45c`)
+      (parse_term("\\s. " ^ sha512_scalar_loop_state (t+1))) THEN
+    CONJ_TAC THENL [body; rounds (t+1)] in
+  rounds 0);;
