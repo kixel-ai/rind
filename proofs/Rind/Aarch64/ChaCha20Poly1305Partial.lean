@@ -279,6 +279,13 @@ theorem store_loop (c : Tc) (s0 sb : S) (ok : c.Ok s0) (hwr : sb.vg.wr = s0.vg.w
     (by simp only [decide_eq_false_iff_not]; omega)
   exact ⟨t, s', x, by rwa [show 0 + 1 * (c.len - j0 - 1 + 1) = c.len - j0 by omega] at inv'⟩
 
+/-- The partial block composed in `v20`, as bytes: the input's last bytes, then zeros. -/
+theorem compose_bytes (Mb : Mem) (a : Addr) (n : Nat) (hn : n ≤ 16) (v : BitVec 128)
+    (h : v.toNat = leNum (bytesAt Mb a n)) : v.toLEBytes = bytesAt Mb a n ++ List.replicate (16 - n) 0 := by
+  have l : v.toLEBytes.length = 16 := by simp
+  exact bytes_ext (by rw [l, List.length_append, bytesAt_length, List.length_replicate]; omega)
+    (by rw [leNum_toLEBytes, leNum_zeros, h])
+
 /-- The partial block, XOR the key stream masked to its length, as bytes:
 the output's last bytes, then zeros. -/
 theorem mix_bytes (c : Tc) (hks : c.len ≤ c.ks.length) (j0 : Nat) (hj : j0 < c.len) (hr : c.len < j0 + 16)
@@ -290,10 +297,7 @@ theorem mix_bytes (c : Tc) (hks : c.len ≤ c.ks.length) (j0 : Nat) (hj : j0 < c
   have hmp := bytesAt_length c.Mb (c.buf + BitVec.ofNat 64 j0) (c.len - j0)
   have hkl : ((c.ks.drop j0).take (c.len - j0)).length = c.len - j0 := by
     simp only [List.length_take, List.length_drop]; omega
-  have e20 : v20.toLEBytes =
-      bytesAt c.Mb (c.buf + BitVec.ofNat 64 j0) (c.len - j0) ++ List.replicate (16 - (c.len - j0)) 0 :=
-    bytes_ext (by simp only [l16, List.length_append, hmp, List.length_replicate]; omega)
-      (by rw [leNum_toLEBytes, leNum_zeros, h20])
+  have e20 := compose_bytes c.Mb _ _ (by omega) v20 h20
   have e0 : (v0 &&& v21).toLEBytes =
       (c.ks.drop j0).take (c.len - j0) ++ List.replicate (16 - (c.len - j0)) 0 := by
     apply bytes_ext (by simp only [l16, List.length_append, hkl, List.length_replicate]; omega)
@@ -485,3 +489,7 @@ theorem sealTail_ok (c : Tc) (s0 s : S) (ok : c.Ok s0) (fin : FinOk s0) (j : Nat
     (Exec.seq x₅ x₆)))), done⟩
 
 end rind.aarch64.chacha20poly1305asm
+
+/-- info: 'rind.aarch64.chacha20poly1305asm.sealTail_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.aarch64.chacha20poly1305asm.sealTail_ok
