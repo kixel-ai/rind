@@ -1,6 +1,7 @@
 (* SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0 *)
 
 needs "aarch32/proofs/base.ml";;
+needs "aarch32/proofs/consttime.ml";;
 needs "arm/proofs/utils/keccak_spec.ml";;
 needs "armv7/keccak_literals.ml";;
 
@@ -363,3 +364,35 @@ let KECCAK_NEON_LITERAL = prove
   REPEAT STRIP_TAC THEN
   ASM_SIMP_TAC(map (fun i -> KECCAK_READ_LITERAL_RULE keccak_f1600_neon_mc 64 (8 * i))
     (0--23)));;
+
+(* The trace is recorded most recent event first. The first 24 bytes of
+   the state hold three saved lanes during theta and two during chi. *)
+let keccak_neon_round_events = define
+ `keccak_neon_round_events (a:int32) (c:int32) =
+    [EventLoad (a,16); EventLoad (c,8); EventStore (a,16);
+     EventLoad (word_add a (word 16),8); EventLoad (a,16);
+     EventStore (word_add a (word 16),8); EventStore (a,16)]`;;
+
+let KECCAK_NEON_ROUND_SAFE = prove
+ (`!a c pc e.
+        aligned 8 a /\ aarch32_nowrap a 24 /\
+        aligned 8 c /\ aarch32_nowrap c 8 /\
+        nonoverlapping (word pc,0x3f0) (a,24)
+        ==> ensures aarch32
+             (\s. aligned_bytes_loaded s (word pc) keccak_f1600_neon_mc /\
+                  read PC s = word (pc + 0xd0) /\
+                  read R0 s = a /\ read R1 s = word_add a (word 16) /\
+                  read R2 s = c /\ read events s = e)
+             (\s. read PC s = word (pc + 0x2f8) /\
+                  read R2 s = word_add c (word 8) /\
+                  read events s = APPEND (keccak_neon_round_events a c) e /\
+                  memaccess_inbounds (keccak_neon_round_events a c)
+                    [a,24; c,8] [a,24])
+             (MAYCHANGE [PC; R2] ,,
+              MAYCHANGE [Q0; Q1; Q2; Q3; Q4; Q5; Q6; Q7;
+                         Q8; Q9; Q10; Q11; Q12; Q13; Q14; Q15] ,,
+              MAYCHANGE [memory :> bytes(a,24)] ,, MAYCHANGE [events])`,
+  REWRITE_TAC[fst KECCAK_F1600_NEON_EXEC; NONOVERLAPPING_CLAUSES] THEN
+  REPEAT STRIP_TAC THEN REWRITE_TAC[keccak_neon_round_events; APPEND] THEN
+  AARCH32_SIM_TAC KECCAK_F1600_NEON_EXEC (1--138) THEN
+  DISCHARGE_MEMACCESS_INBOUNDS_TAC);;
