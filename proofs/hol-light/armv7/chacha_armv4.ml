@@ -2477,6 +2477,12 @@ let CHACHA20_CTR32_NOHW_SUBROUTINE_SAFE = REWRITE_RULE[RIGHT_IMP_EXISTS_THM; SKO
 
 let CHACHA20_CTR32_NEON_SUBROUTINE_SAFE = REWRITE_RULE[RIGHT_IMP_EXISTS_THM; SKOLEM_THM] (prove
  (chacha_subroutine_safe_goal 0x400 256 32,
+  (* Concrete instruction events alternate with the NEON and scalar loop
+     traces. Expose each concrete prefix as an append before factoring out e. *)
+  let rec prefixes tm =
+    if is_comb tm then
+      (TRY_CONV CONS_TO_APPEND_CONV THENC RAND_CONV prefixes) tm
+    else REFL tm in
   REWRITE_TAC[ALL; C_ARGUMENTS; MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI; SOME_FLAGS] THEN
   MAP_EVERY X_GEN_TAC [`buf:int32`; `n:num`; `keyp:int32`; `cnp:int32`; `pc:num`; `returnaddress:int32`] THEN
   WORD_FORALL_OFFSET_TAC 256 THEN X_GEN_TAC `stk:int32` THEN STRIP_TAC THEN
@@ -2508,11 +2514,14 @@ let CHACHA20_CTR32_NEON_SUBROUTINE_SAFE = REWRITE_RULE[RIGHT_IMP_EXISTS_THM; SKO
    [AARCH32_STEPS_TAC CHACHA_EXEC (41--44);
     AARCH32_STEPS_TAC CHACHA_EXEC (41--60) THEN
     REMOVE_THEN "scalar" (MP_TAC o SPEC `read events s60`) THEN
-    ASM_REWRITE_TAC[SOME_FLAGS] THEN AARCH32_BIGSTEP_TAC CHACHA_EXEC "s61" THEN
-    AARCH32_STEPS_TAC CHACHA_EXEC (62--63)] THEN
+    ASM_REWRITE_TAC[SOME_FLAGS] THEN AARCH32_BIGSTEP_TAC CHACHA_EXEC "s61" THENL
+     [REWRITE_TAC[GSYM WORD_ADD_ASSOC; GSYM WORD_ADD] THEN
+      CONV_TAC NUM_REDUCE_CONV THEN ASM_REWRITE_TAC[];
+      AARCH32_STEPS_TAC CHACHA_EXEC (62--63)]] THEN
   ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[AARCH32_JOIN_HALVES] THEN
   (CONJ_TAC THENL
-    [EXISTS_E2_TAC(ref [`buf:int32`; `n:num`; `keyp:int32`; `cnp:int32`; `pc:num`; `stk:int32`;
+    [CONV_TAC (LAND_CONV prefixes) THEN REWRITE_TAC[APPEND_ASSOC] THEN
+     EXISTS_E2_TAC(ref [`buf:int32`; `n:num`; `keyp:int32`; `cnp:int32`; `pc:num`; `stk:int32`;
                         `returnaddress:int32`; `rest:num`; `looptrace:aarch32_uarch_event list`;
                         `scalartrace:aarch32_uarch_event list`]);
      CHACHA_INBOUNDS_TAC])));;

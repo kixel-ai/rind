@@ -7,10 +7,10 @@
 //! The assembly is aws-lc's, imported by `admin/import-aws-lc`.
 //! `proofs/hol-light/armv7/chacha_armv4.ml` proves, on s2n-bignum's AArch32
 //! model, that the integer routine, called in place on a nonempty buffer as
-//! `chacha20_ctr32` calls it, computes RFC 8439's encryption. Its branches
-//! and memory accesses from entry to return are independent of the key,
-//! counter, nonce, and buffer contents. The NEON proof covers the traces
-//! of the ten double rounds and the final byte loop. Its functional
+//! `chacha20_ctr32` calls it, computes RFC 8439's encryption. For both
+//! routines, branches and memory accesses from entry to return depend only
+//! on the public addresses and length, including when the NEON routine
+//! hands the remaining bytes to the integer loop. The NEON routine's functional
 //! correctness rests on testing in OpenSSL, BoringSSL, and aws-lc, and
 //! on rind's tests against RFC 8439, Wycheproof, aws-lc-rs, and the
 //! integer routine.

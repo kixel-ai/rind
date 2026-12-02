@@ -17,7 +17,6 @@ Split from `quest/m5/verified-armv7/chacha20-poly1305.md` after [kixel-ai/rind#1
 
 ## Related
 
-- [armv7's ChaCha20 routines are constant-time](/quest/m5/verified-armv7/chacha20-ct.md) - edits `chacha_armv4.ml` in parallel
 - [armv7's ChaCha20-Poly1305 seal and open are proven](/quest/m5/verified-armv7/chacha20-poly1305-lean.md) - discharges this routine's hypothesis for the armv7 ✓
 
 ## Closes
