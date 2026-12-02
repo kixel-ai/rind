@@ -2,7 +2,8 @@ name = "verified-garbage"
 defaultTargets = ["vg-cosim"]
 
 # pyca/verified-garbage's ISA models, which `admin/import-vg-models` vendors
-# byte for byte. They import only Lean core.
+# byte for byte, but for the edits its `PATCHES` lists. They import only Lean
+# core.
 [[lean_lib]]
 name = "VerifiedGarbage"
 globs = ["VerifiedGarbage.+"]

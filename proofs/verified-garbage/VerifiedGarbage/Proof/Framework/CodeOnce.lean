@@ -48,44 +48,44 @@ variable {I C : Type} [DecidableEq I] [DecidableEq C]
 functions' codes are compared only where they were built. -/
 def Code.dec : (a b : Code I C) → Decidable (a = b)
   | .block is, .block js =>
-    @decidable_of_decidable_of_eq _ _ (withPtrEqDecEq is js fun _ => inferInstance) (Code.block.injEq ..).symm
+    @decidable_of_decidable_of_eq _ _ (withPtrEqDecEq (fun _ _ k _ => k ()) (fun _ _ _ _ => rfl) is js fun _ => inferInstance) (Code.block.injEq ..).symm
   | .seq a₁ a₂, .seq b₁ b₂ =>
     @decidable_of_decidable_of_eq _ _
-      (Once.andDec (withPtrEqDecEq a₁ b₁ fun _ => Code.dec a₁ b₁) fun _ => withPtrEqDecEq a₂ b₂ fun _ => Code.dec a₂ b₂)
+      (Once.andDec (withPtrEqDecEq (fun _ _ k _ => k ()) (fun _ _ _ _ => rfl) a₁ b₁ fun _ => Code.dec a₁ b₁) fun _ => withPtrEqDecEq (fun _ _ k _ => k ()) (fun _ _ _ _ => rfl) a₂ b₂ fun _ => Code.dec a₂ b₂)
       (Code.seq.injEq ..).symm
   | .ite c t e, .ite c' t' e' =>
     @decidable_of_decidable_of_eq _ _
       (Once.andDec (inferInstance : Decidable (c = c')) fun _ =>
-        Once.andDec (withPtrEqDecEq t t' fun _ => Code.dec t t') fun _ => withPtrEqDecEq e e' fun _ => Code.dec e e')
+        Once.andDec (withPtrEqDecEq (fun _ _ k _ => k ()) (fun _ _ _ _ => rfl) t t' fun _ => Code.dec t t') fun _ => withPtrEqDecEq (fun _ _ k _ => k ()) (fun _ _ _ _ => rfl) e e' fun _ => Code.dec e e')
       (Code.ite.injEq ..).symm
   | .loop b c, .loop b' c' =>
     @decidable_of_decidable_of_eq _ _
-      (Once.andDec (withPtrEqDecEq b b' fun _ => Code.dec b b') fun _ => (inferInstance : Decidable (c = c')))
+      (Once.andDec (withPtrEqDecEq (fun _ _ k _ => k ()) (fun _ _ _ _ => rfl) b b' fun _ => Code.dec b b') fun _ => (inferInstance : Decidable (c = c')))
       (Code.loop.injEq ..).symm
   | .call n b, .call n' b' =>
     @decidable_of_decidable_of_eq _ _
-      (Once.andDec (inferInstance : Decidable (n = n')) fun _ => withPtrEqDecEq b b' fun _ => Code.dec b b')
+      (Once.andDec (inferInstance : Decidable (n = n')) fun _ => withPtrEqDecEq (fun _ _ k _ => k ()) (fun _ _ _ _ => rfl) b b' fun _ => Code.dec b b')
       (Code.call.injEq ..).symm
   | .frame i b j, .frame i' b' j' =>
     @decidable_of_decidable_of_eq _ _
       (Once.andDec (inferInstance : Decidable (i = i')) fun _ =>
-        Once.andDec (withPtrEqDecEq b b' fun _ => Code.dec b b') fun _ => (inferInstance : Decidable (j = j')))
+        Once.andDec (withPtrEqDecEq (fun _ _ k _ => k ()) (fun _ _ _ _ => rfl) b b' fun _ => Code.dec b b') fun _ => (inferInstance : Decidable (j = j')))
       (Code.frame.injEq ..).symm
   | .icall i n b nx, .icall i' n' b' nx' =>
     @decidable_of_decidable_of_eq _ _
       (Once.andDec (inferInstance : Decidable (i = i')) fun _ =>
         Once.andDec (inferInstance : Decidable (n = n')) fun _ =>
-          Once.andDec (withPtrEqDecEq b b' fun _ => Code.dec b b') fun _ =>
-            withPtrEqDecEq nx nx' fun _ => Code.dec nx nx')
+          Once.andDec (withPtrEqDecEq (fun _ _ k _ => k ()) (fun _ _ _ _ => rfl) b b' fun _ => Code.dec b b') fun _ =>
+            withPtrEqDecEq (fun _ _ k _ => k ()) (fun _ _ _ _ => rfl) nx nx' fun _ => Code.dec nx nx')
       (Code.icall.injEq ..).symm
   -- Different constructors.
   | a, b => (inferInstance : DecidableEq (Code I C)) a b
 
 /-- Whether two codes are equal (`Code.dec`). -/
-def Code.same (a b : Code I C) : Bool := (withPtrEqDecEq a b fun _ => Code.dec a b).decide
+def Code.same (a b : Code I C) : Bool := (withPtrEqDecEq (fun _ _ k _ => k ()) (fun _ _ _ _ => rfl) a b fun _ => Code.dec a b).decide
 
 theorem Code.eq_of_same {a b : Code I C} (h : Code.same a b = true) : a = b :=
-  @of_decide_eq_true _ (withPtrEqDecEq a b fun _ => Code.dec a b) h
+  @of_decide_eq_true _ (withPtrEqDecEq (fun _ _ k _ => k ()) (fun _ _ _ _ => rfl) a b fun _ => Code.dec a b) h
 
 section Memo
 

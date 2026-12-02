@@ -374,7 +374,7 @@ are VG's trusted base, and VG's CI checks its encoder only against golden
 tests, so before a routine rind takes from VG counts as proven, rind checks
 both against hardware. `verified-garbage/` holds the models, which
 `admin/import-vg-models` copies byte for byte from VG at the commit
-`admin/import-vg` pins for VG's code,
+`admin/import-vg` pins for VG's code, but for the edits its `PATCHES` lists,
 and the cosimulation over them, a Lake package of its own, since the models
 import only Lean core. `nix develop .#vg --command admin/prove vg` checks,
 for this CPU's target:
@@ -811,7 +811,8 @@ functions. `curve25519-dalek/` holds the spec modules those statements name,
 `ForHumans/Specs/X25519.lean`, `ForHumans/Specs/Edwards.lean`, and the
 modules of BAIF's they import, which `admin/import-dalek` copies byte for
 byte at the commit it pins, with the fork's license; `lakefile.toml`
-requires BAIF's elliptic-curve library at the revision that commit pins.
+requires BAIF's elliptic-curve library at the revision that commit pins, from
+rind's fork in `elliptic-curve/`, which builds it on Aeneas's Mathlib.
 `Rind/DalekEdwards.lean` proves, with no axiom, that BAIF's group of Edwards
 points is `Rind/Ed25519Group.lean`'s, and that its encoding and lenient
 decoding are `Rind/Ed25519.lean`'s on the encodings rind passes it.

@@ -15,16 +15,16 @@ name = "verified-garbage"
 path = "verified-garbage"
 
 # Beneficial AI Foundation's elliptic curves, which its curve25519-dalek
-# specs in `curve25519-dalek/` state X25519 over: the revision that fork's
-# `lakefile.lean` pins at `admin/import-dalek`'s REV.
+# specs in `curve25519-dalek/` state X25519 over: rind's fork, at the revision
+# that fork's `lakefile.lean` pins at `admin/import-dalek`'s REV, with the
+# changes its `RIND.md` lists.
 [[require]]
 name = "EllipticCurve"
-git = "https://github.com/Beneficial-AI-Foundation/elliptic-curve.git"
-rev = "4015c7cfab714640e77500bdbde6e64face3fbaa"
+path = "elliptic-curve"
 
 # Last, since Lake takes a shared dependency from the last root requirement
 # that names it: Mathlib comes from Aeneas, whose prebuilt archive needs its
-# own, not from EllipticCurve, which may pin an older one.
+# own, not from EllipticCurve, which pins an older one.
 [[require]]
 name = "aeneas"
 git = "https://github.com/AeneasVerif/aeneas"

@@ -10,7 +10,7 @@ that rind can run against the CPU through those models, so a proof of VG's
 about a routine rind vendors rests on a model this has checked. This copies
 the modules the cosimulation and those theorems need, `ROOTS` and every
 module they import, byte for byte as REV holds them, whatever the clone's
-working tree holds, and deletes any other file under
+working tree holds, but for `PATCHES`, and deletes any other file under
 `proofs/verified-garbage/VerifiedGarbage`, so the copy is VG's at REV; the
 cosimulation beside it, `Cosim/`, is rind's own and left alone.
 `--check` changes nothing and fails unless the copy is already that.
@@ -89,6 +89,19 @@ ROOTS = [
     "VerifiedGarbage.Proof.Framework.X86_64.ScrubChecks",
 ]
 
+# rind's edits to VG's modules at REV, each a module, a pattern in VG's text,
+# and its replacement, which must match at least once. Lean 4.36's
+# `withPtrEqDecEq` takes the pointer test as an argument, which VG's
+# `CodeOnce` at REV, written for 4.35, does not pass; this passes the test
+# that never short-circuits, which the kernel reduces as 4.35's did and which
+# costs `vg-print` nothing measurable. VG's own port (`7f919263`, its first
+# commit on 4.36) is past REV, so the re-pin onto it deletes this.
+PATCHES = {
+    "VerifiedGarbage.Proof.Framework.CodeOnce": [
+        (r"withPtrEqDecEq (?=[a-z])", "withPtrEqDecEq (fun _ _ k _ => k ()) (fun _ _ _ _ => rfl) "),
+    ],
+}
+
 IMPORT = re.compile(r"^(?:public )?(?:meta )?import (VerifiedGarbage\.[A-Za-z0-9_.]+)\b", re.M)
 
 
@@ -116,6 +129,13 @@ def main():
             check=True, stdout=subprocess.PIPE,
         ).stdout
         todo += IMPORT.findall(want[module].decode())
+    for module, edits in PATCHES.items():
+        text = want[module].decode()
+        for pattern, replacement in edits:
+            text, n = re.subn(pattern, replacement, text)
+            if n == 0:
+                sys.exit(f"admin/import-vg-models: {module} at {REV} has no {pattern!r} to patch")
+        want[module] = text.encode()
 
     have = set()
     for d, _, files in os.walk(os.path.join(DEST, "VerifiedGarbage")):
@@ -143,7 +163,7 @@ def main():
 
     if check and stale:
         for rel in stale:
-            print(f"admin/import-vg-models: proofs/verified-garbage/{rel} is not VG's at {REV}", file=sys.stderr)
+            print(f"admin/import-vg-models: proofs/verified-garbage/{rel} is not VG's at {REV}, as patched", file=sys.stderr)
         sys.exit(1)
     print(f"admin/import-vg-models: {len(want)} modules of VG at {REV}" + ("" if check else f", {len(stale)} changed"))
 
