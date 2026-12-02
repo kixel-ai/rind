@@ -11,6 +11,12 @@
 - The cell: `LazyVgKey::get`'s context (rind's round keys, which `HwKeyIs` proves are FIPS 197's, the hash subkey from `encrypt_block`, then `vg_aes_gcm_store_powers_aes`) is an axiom today, as `VgKey::new` is inline assembly and a transmute Aeneas cannot translate: model it by hand, quoting the Rust, so `vgKeyRepr` is proven from the round keys rather than assumed.
 - Decided 2026-12-01 (maintainer, [on the PR that added the axioms](https://github.com/kixel-ai/rind/pull/1262#issuecomment-7329023548)): the three axioms land as a trusted restatement, like the s2n-bignum axioms, with this quest owning the bridge and the constant-time theorems; they are not proven in that PR and the routines are not marked `UNCOVERED`.
 
+## Waiting
+
+- Maintainer: A filled `LazyVgKey::get` returns the cached context without reading its key argument. The current `vg_spec` promises the argument's key for *every* PMULL table. Which invariant should the proof expose?
+  - Carry an empty-or-same-key invariant from table construction through cloning and the AEAD proofs (Recommended) - covers both the cold and warm Rust paths.
+  - Model the cell as memoization for a fixed owner key - keeps atomic state abstract and requires a trusted correspondence between that model and the Rust cell.
+
 ## Related
 
 - [aarch64's AES-192-GCM kernels are proven](/quest/m4/verified/aes-gcm-aarch64-192.md) - shares the AES-192-GCM proof files it extends

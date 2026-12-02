@@ -41,6 +41,9 @@ ROOTS = [
 ] + [
     # The specs whose functions rind's axioms about VG's routines state.
     "VerifiedGarbage.Spec.ChaCha20Poly1305",
+    "VerifiedGarbage.Spec.Gcm.Powers8",
+    "VerifiedGarbage.Impl.AesGcm.AArch64.Fast",
+    "VerifiedGarbage.Impl.Aes.AArch64.Aese",
     "VerifiedGarbage.Spec.MlKem",
     "VerifiedGarbage.Spec.Rsa.PrivatePrecompute",
     # FIPS 204, which admin/spec-tests runs and rind's ML-DSA theorems are
@@ -115,7 +118,7 @@ def main():
         if module in want:
             continue
         want[module] = subprocess.run(
-            ["git", "--no-replace-objects", "-C", clone, "show", f"{REV}:lean/{path_of(module)}"],
+            ["git", "--no-replace-objects", "-C", clone, "show", f"{REV}:lean/{module.replace('.', '/')}.lean"],
             check=True, stdout=subprocess.PIPE,
         ).stdout
         todo += IMPORT.findall(want[module].decode())
