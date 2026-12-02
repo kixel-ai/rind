@@ -19,7 +19,7 @@ holds the bytes of rind's state, lane by lane, least significant byte first
 (`toBytes_eq`), and absorbs, pads, and squeezes as rind's does.
 -/
 
-namespace rind.spec.vg
+namespace rind.spec.vgSha3
 
 open rind.spec (Lanes θL ρL πL χL ιL keccakRound keccakRoundConstants)
 
@@ -384,4 +384,4 @@ theorem shake128_eq_vg (M : List Byte) (n : Nat) : VG.Spec.Sha3.shake128 M n = r
 theorem shake256_eq_vg (M : List Byte) (n : Nat) : VG.Spec.Sha3.shake256 M n = rind.spec.shake256 M n :=
   sponge_eq 136 (by decide) (by decide) _ M n
 
-end rind.spec.vg
+end rind.spec.vgSha3

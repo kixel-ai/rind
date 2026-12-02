@@ -1,8 +1,9 @@
 //! Tests the Lean specs `proofs/README.md`'s trust base trusts as
 //! transliterations of their standards: runs each, as the compiled
 //! `spec-server` answers, on its algorithm's published vectors from
-//! `thirdparty/vectors/`, and on random inputs from a fixed seed compared with
-//! rind's output, and fails on any disagreement. `admin/prove spec-tests` runs it.
+//! `thirdparty/vectors/` and, for ML-DSA and SLH-DSA, `thirdparty/acvp/`, and
+//! on random inputs from a fixed seed compared with rind's output, and fails
+//! on any disagreement. `admin/prove spec-tests` runs it.
 //!
 //! Usage: `spec-tests <spec-server> <vectors dir> <seed> <random cases per test> [full]`
 //!
@@ -18,8 +19,9 @@
 //! runs only those). The exceptions, which no seed reproduces, are what rind
 //! offers no seeded API for and draws from its own generator: RSA and ML-KEM
 //! keys, rind's ML-KEM encapsulations, rind's ML-DSA signatures, ECDSA
-//! nonces, RSA-PSS salts, and XChaCha20-Poly1305 nonces. A failure prints its request, cut short past
-//! 400 characters. Without `full`, a vector
+//! nonces, RSA-PSS salts, XChaCha20-Poly1305 nonces, and SLH-DSA keys and
+//! signatures. A failure prints its request, cut short past 400 characters.
+//! Without `full`, a vector
 //! file of more than `SAMPLE` cases runs every k-th, and the slowest specs
 //! run a sample of their own, as `cases` says of each; with it, every vector
 //! the filters in `cases` admit runs.
@@ -100,6 +102,9 @@ const SPECS: &[&str] = &[
     "mldsa-keygen",
     "mldsa-sign",
     "mldsa-verify",
+    "slhdsa-keygen",
+    "slhdsa-sign",
+    "slhdsa-verify",
 ];
 
 /// The groups the sections run in, which `prove.yml` runs apart. Keep the
@@ -107,20 +112,23 @@ const SPECS: &[&str] = &[
 /// part before a `.` is its family: the specs of a family are checked in each
 /// of its groups, which split a family's sections to run them in parallel.
 pub const GROUPS: &[&str] = &[
-    "mlkem.a", "mlkem.b", "mlkem.c", "mldsa.a", "mldsa.b", "digests", "rest",
+    "mlkem.a", "mlkem.b", "mlkem.c", "mldsa.a", "mldsa.b", "slhdsa.a", "slhdsa.b", "digests",
+    "rest",
 ];
 
 fn family(group: &str) -> &str {
     group.split_once('.').map_or(group, |(family, _)| family)
 }
 
-/// The family whose sections run `spec`: ML-KEM's, ML-DSA's, the digests', or
-/// the rest's.
+/// The family whose sections run `spec`: ML-KEM's, ML-DSA's, SLH-DSA's, the
+/// digests', or the rest's.
 fn family_of(spec: &str) -> &'static str {
     if spec.starts_with("mlkem") {
         "mlkem"
     } else if spec.starts_with("mldsa") {
         "mldsa"
+    } else if spec.starts_with("slhdsa") {
+        "slhdsa"
     } else if spec.starts_with("sha") || spec.starts_with("shake") {
         "digests"
     } else {

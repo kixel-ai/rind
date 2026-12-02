@@ -1134,9 +1134,10 @@ lake_put() {
 
 # Tests the Lean specs the proofs trust, as `admin/spec-tests` describes:
 # builds them as `proofs/`'s `spec-server`, and runs each on its published
-# vectors in `thirdparty/vectors/` and on `SPEC_TESTS_RANDOM` random inputs
-# from the seed `SPEC_TESTS_SEED`, compared with rind's output, failing on any
-# disagreement. A run samples the larger vector files and the slowest specs'
+# vectors in `thirdparty/vectors/` (and ML-DSA's and SLH-DSA's in
+# `thirdparty/acvp/`, which the driver finds beside it) and on
+# `SPEC_TESTS_RANDOM` random inputs from the seed `SPEC_TESTS_SEED`, compared
+# with rind's output, failing on any disagreement. A run samples the larger vector files and the slowest specs'
 # vectors; `SPEC_TESTS_FULL` set samples nothing, as the nightly does, and
 # runs every vector the driver's filters admit.
 spec_tests() {
