@@ -66,12 +66,15 @@ case "$arch" in
             "aes pmull sha2"
         )
         ;;
-    # The crypto extension, NEON alone, and neither. arm64 Linux refuses the
-    # 32-bit personality on a CPU without AArch32, as sh/armv7-tiers.sh
-    # explains; there qemu's `max` CPU, which has the extension, runs it. See
-    # UPSTREAM.md, "Some GitHub arm64 runners lack AArch32".
+    # The crypto extension, NEON alone, and neither. A 32-bit ARM host runs it
+    # natively. arm64 Linux refuses the 32-bit personality on a CPU without
+    # AArch32, as sh/armv7-tiers.sh explains; there qemu's `max` CPU, which
+    # has the extension, runs it. See UPSTREAM.md, "Some GitHub arm64 runners
+    # lack AArch32".
     armv7)
-        if [[ $(uname -m) != aarch64 ]] || ! setarch linux32 true 2>/dev/null; then
+        host=$(uname -m)
+        if [[ $host != armv7l && $host != armv8l ]] &&
+            { [[ $host != aarch64 ]] || ! setarch linux32 true 2>/dev/null; }; then
             if ! command -v qemu-arm >/dev/null; then
                 echo "error: this host cannot run armv7 natively and has no qemu-arm" >&2
                 exit 1

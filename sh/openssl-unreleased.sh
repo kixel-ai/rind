@@ -23,6 +23,7 @@ case "$tagged" in
     *) exit "$tagged" ;;
 esac
 
-# A tag without a release is an error: release-plz creates both.
-assets=$(gh release view "$tag" --json assets --jq '.assets[].name')
+# A tag without a release is an error: release-plz creates both. An upload
+# that failed partway leaves the asset in another state, or empty.
+assets=$(gh release view "$tag" --json assets --jq '.assets[] | select(.state == "uploaded" and .size > 0) | .name')
 grep -qxF SHA256SUMS <<<"$assets" || echo "$tag"

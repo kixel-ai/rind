@@ -178,7 +178,7 @@ says how to run them. The ones an auditor will want:
 | Constant time, symbolically | `nix develop .#binsec --command admin/ct-binsec` | Checks each `ct_binsec_...` region for every secret. |
 | Constant time under SDE and qemu | `nix develop .#sde --command admin/ct-sde`; `nix develop .#ct-qemu --command admin/ct-qemu` | The AVX-512, VAES, SHA extension, and armv7 crypto paths valgrind cannot run. |
 | Variable-time instructions | `nix develop .#ct-vartime --command admin/ct-vartime` | Scans release builds for divisions and floating point. |
-| HOL Light and Lean proofs | `nix develop .#prove --command admin/prove`, on x86_64 Linux with AVX2 (aarch64 macOS runs only `admin/prove lean`, per [TESTING.md](TESTING.md)) | Also `admin/prove bytes`, which checks the release build holds the bytes each proof is about. |
+| HOL Light and Lean proofs | `nix develop .#prove --command admin/prove`, on x86_64 Linux with AVX2 (aarch64 macOS runs only `admin/prove lean`, per [TESTING.md](TESTING.md)) | Also `admin/prove bytes`, which checks the release build holds the bytes each proof is about. A full run leaves out two checks that need their own: `admin/prove cosim` (the AArch32 model against qemu-arm and rind's x86 model instructions against the CPU, on x86_64 with AVX2) and `nix develop .#vg --command admin/prove vg` (pyca/verified-garbage's code against its Lean models, for the host's target). |
 | Imported code matches its pin | `nix develop .#regenerate --command admin/regenerate` | Reruns every importer; fails on a difference. |
 | Zeroing and heap scratch | `nix develop --command cargo nextest run -p rind --test zeroing --test heap_scratch` | |
 
@@ -195,6 +195,9 @@ from the same host. rind's promises are the four in
 error, never a panic or an unbounded cost; secret-dependent code is constant
 time; results are correct; and keys, keyed state, and heap scratch derived
 from a private key are wiped. A finding against any of the four is a finding.
+The constant-time rule has one exception: Argon2id's data-dependent addressing
+after the first half of its first pass, which RFC 9106 and RFC 9807 accept.
+rind declassifies each such index, so ctgrind checks the rest of Argon2id.
 
 Outside it, as AUDIT.md lists: fault injection, power and electromagnetic
 analysis, speculative execution beyond the constant-time rule, a compromised

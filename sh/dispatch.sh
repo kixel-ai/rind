@@ -840,8 +840,10 @@ step() {
         check:vet) run cargo vet --locked ;;
         check:versions) run sh/adapter-versions.sh ;;
         check:semver)
-            # An unscoped run compares with the default base, not `--all`.
-            if [[ -n "$all" ]]; then run sh/semver.sh; else run sh/semver.sh "$base"; fi
+            # `--all` compares with the default base. A diff that selects every
+            # module, as one to the orchestration does, keeps its own base, so
+            # a parent's `!` cannot waive a child's break.
+            if [[ "$base" == --all ]]; then run sh/semver.sh; else run sh/semver.sh "$base"; fi
             ;;
         check:adapters) run python3 admin/adapter-api ;;
         check:quest) run quest check ;;
