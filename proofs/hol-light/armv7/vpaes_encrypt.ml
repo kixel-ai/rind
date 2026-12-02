@@ -22,7 +22,7 @@
    round's intermediate values, and shows it computes those rounds. *)
 
 needs "aarch32/proofs/base.ml";;
-needs "common/fips197.ml";;
+needs "common/fips197_192.ml";;
 
 (* admin/prove writes the code's bytes, from _vpaes_consts through the end
    of vpaes_encrypt, as rind's release build for armv7-unknown-linux-gnueabihf
@@ -994,6 +994,20 @@ let AES_FIPS_CIPHER_256 = prove
   REWRITE_TAC[aes_fips_cipher; aes256_cipher] THEN CONV_TAC NUM_REDUCE_CONV THEN
   CONV_TAC(ONCE_DEPTH_CONV AES_FIPS_ROUNDS_CONV) THEN
   CONV_TAC(TOP_DEPTH_CONV let_CONV) THEN REWRITE_TAC[]);;
+
+(* SP 800-38A F.1.3, block 1. The raw key expands to thirteen round keys;
+   vpaes consumes the transformed schedule and little-endian input block. *)
+let VPAES_AES192_ECB_KAT = prove
+ (`vpaes_cipher 11 (vpaes_schedule 11 (aes192_key_expansion
+     (word 0x8e73b0f7da0e6452c810f32b809079e562f8ead2522c6b7b)))
+     (word_bytereverse (word 0x6bc1bee22e409f96e93d7e117393172a)) =
+   word_bytereverse (word 0xbd334f1d6e45f25ff712a214571fa5cc)`,
+  SIMP_TAC[VPAES_CIPHER; ARITH; WORD_BYTEREVERSE_BYTEREVERSE] THEN
+  AP_TERM_TAC THEN REWRITE_TAC[aes_fips_cipher; AES192_APPENDIX_A2] THEN
+  CONV_TAC(ONCE_DEPTH_CONV AES_FIPS_ROUNDS_CONV) THEN
+  CONV_TAC(DEPTH_CONV (NUM_RED_CONV ORELSEC EL_CONV ORELSEC WORD_RED_CONV)) THEN
+  CONV_TAC(DEPTH_CONV FIPS197_ROUND_REDUCE_FAST_CONV) THEN
+  CONV_TAC(LAND_CONV FIPS197_FINAL_ROUND_REDUCE_FAST_CONV) THEN REFL_TAC);;
 
 (* ------------------------------------------------------------------------- *)
 (* The schedule in memory.                                                   *)
