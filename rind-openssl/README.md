@@ -55,7 +55,7 @@ OpenSSL's `evp_test` passes on its X25519, Ed25519, ML-KEM, and ML-DSA data with
 
 ## The NIST curves
 
-They are off unless the provider's section of the configuration says `ec = 1`, because they change what already works: see the differences below.
+They are off by default. Enable them in the provider's configuration section after checking the differences below.
 
 ```ini
 [rind_sect]
@@ -64,7 +64,7 @@ activate = 1
 ec = 1
 ```
 
-Anything but `1`, `0`, or no `ec` line fails the provider's start with an error naming the value.
+Like OpenSSL's `activate`, `ec` accepts `1`, `yes`, `true`, and `on` to enable the curves, and `0`, `no`, `false`, and `off` to disable them. The words can be all lowercase or all uppercase. An unrecognized value fails provider startup with an error naming the value.
 
 ## What rind cannot back
 
@@ -86,6 +86,7 @@ Anything but `1`, `0`, or no `ec` line fails the provider's start with an error 
 - So does an ML-KEM or ML-DSA private key that fails FIPS 203's or FIPS 204's checks, or whose seed and expanded form disagree, with a `key rejected` error, for the same reason. The default provider refuses such a key when it is loaded or decoded instead.
 - An Ed25519 public key of small order verifies no signature, as rind refuses such keys.
 - With `ec = 1`, ECDSA signs with the curve's own digest, SHA-256, SHA-384, and SHA-512 for P-256, P-384, and P-521, and takes no other: a signature with a different digest fails rather than changes what it signs. Verifying takes SHA-256, SHA-384, and SHA-512 on each curve.
+- For P-384 and P-521, rind reports `SHA2-384` and `SHA2-512` as `default-digest`, respectively. OpenSSL's default provider reports SHA-256 for both curves. Signers that let the provider choose the digest, such as Node.js `crypto.sign(null, ...)` or `openssl pkeyutl -rawin` without `-digest`, therefore use the curve's digest under rind.
 - With `ec = 1`, the provider hashes the message as OpenSSL gives it, so a message of any length costs a constant amount of memory, and the digest cannot change once the message has begun.
 - With `ec = 1`, importing a private key costs a public-key computation, as rind checks the two halves agree.
 - It wipes every key it holds, and the key bytes it gives OpenSSL to move a key between providers, once it is done with them, as OpenSSL's own providers do.
