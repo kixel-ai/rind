@@ -40,8 +40,8 @@ are what remains.
 ## Waiting
 
 - Maintainer: Which explicit TLS 1.2 nonce should the module support? rustls's aws-lc-rs provider seals TLS 1.2 using its TLS 1.3 service, XORing the record number with the key-block mask. Rind's service contract currently permits TLS 1.3 records only.
-  - Support rustls's XOR construction for TLS 1.2 (Recommended) - preserve record bytes and traffic-secret extraction, after verifying the applicable IG C.H requirements.
-  - Use an explicit counter - enforce monotonic explicit nonces in the module and update the provider and traffic-secret extraction together.
+  - Use a module-managed explicit counter (Recommended) - IG C.H identifies nonce_explicit as the TLS 1.2 counter. Keep traffic-secret extraction consistent and verify interoperability.
+  - Pursue approval for rustls's masked sequence construction - preserve the existing nonce bytes, but demonstrate the TLS 1.2 construction independently. The TLS 1.3 service's validation does not establish this. [CMVP IG C.H, p. 151](https://csrc.nist.gov/CSRC/media/Projects/cryptographic-module-validation-program/documents/fips%20140-3/FIPS%20140-3%20IG.pdf)
 - Maintainer: The TLS 1.2 suites check the PRF as well as the AEAD. Their existing `PrfUsingHmac` computes P_hash outside the module and reports `fips() == false`. Should this quest add a module PRF service?
   - Add the service here (Recommended) - verify extended master secret derivation and interoperability before offering the four AES-GCM suites by default.
   - Land the PRF separately - keep TLS 1.2 outside the FIPS defaults until both services are available.
