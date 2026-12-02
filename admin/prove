@@ -1153,7 +1153,7 @@ kernel_replay() {
     if LEAN_PATH=$dir lake env lean --run ../admin/kernel-replay.lean KernelReplayFixture 2>"$dir/fixture.log"; then
         echo "admin/prove: the kernel replay accepted proofs/KernelReplayFixture.lean's unchecked theorem" >&2
         return 1
-    elif ! grep -q "while replaying declaration 'unchecked'" "$dir/fixture.log"; then
+    elif ! grep -qF "kernel-replay: the kernel rejects a declaration of one of #[KernelReplayFixture]" "$dir/fixture.log"; then
         cat "$dir/fixture.log" >&2
         echo "admin/prove: the kernel replay failed on proofs/KernelReplayFixture.lean without rejecting its theorem" >&2
         return 1

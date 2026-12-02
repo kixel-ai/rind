@@ -49,7 +49,8 @@ unsafe def readModule (module : Name) : IO Replayed := do
   -- and unexposed bodies, which only its private part holds.
   if first.isModule && parts.size != 3 then
     throw <| IO.userError s!"kernel-replay: {module} has no .olean.private beside {mFile}"
-  let some (last, _) := parts.back? | unreachable!
+  -- A file that left the module system can keep stale parts beside its `.olean`.
+  let some (last, _) := (if first.isModule then parts.back? else parts[0]?) | unreachable!
   return { imports := first.imports, constants := last.constNames.zip last.constants }
 
 /-- The modules of `mods` that `roots` reach through imports, roots included,
@@ -173,7 +174,7 @@ unsafe def main (args : List String) : IO UInt32 := do
     -- load unchecked here, so the caller's list of modules missed it.
     for i in imports do
       let path ← IO.FS.realPath (← findOLean i.module)
-      if path.toString.startsWith root && !path.toString.startsWith (root ++ "/.lake/packages/") then
+      if path.toString.startsWith (root ++ "/") && !path.toString.startsWith (root ++ "/.lake/packages/") then
         throw <| IO.userError s!"kernel-replay: {i.module}, from this build at {path}, is imported but not an argument"
     let env ← importModules imports {} (loadExts := false)
     let mut tasks := #[]
