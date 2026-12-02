@@ -903,7 +903,10 @@ that does not apply to the release is reported and skipped, so a
 definition it would have changed fails that comparison if the roots reach it.
 One patch writes the code of the ladder's `mul_bits_be` and `bits_le` into
 their caller, so the comparison reads BAIF's copy: `admin/prove`'s
-`dalek_copied` names them, and their source must be the fork's.
+`dalek_copied` names them, and their source must be the fork's. The
+filename and SHA-256 of every translation patch are pinned alongside
+`dalek_copied`. A patch change requires reviewing what the roots reach
+before updating those pins.
 
 ## What is proven
 
