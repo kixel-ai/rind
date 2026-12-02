@@ -11,3 +11,10 @@ Found on 2026-11-28 by ctgrind's `profile (opt-z)` row in the rind 0.4.0 release
 - `secret_slice` is the dangerous direction: code that reads a copy made before the mark runs on a public value under both harnesses, and a leak there passes silently. `public_slice` fails loudly.
 - Recommended: `secret_slice` and `public_slice` take `&mut [T]`, so the compiler must reread the bytes after the mark; a call that holds only a shared reference marks at the owner, or by value with `into_secret` or `into_public`. Rejected: BINSEC declassifying by an `assume` on the value instead of a write, which covers no valgrind run and adds a constraint per declassified byte to every solver query; auditing each new region's disassembly, which no check enforces.
 - No call should change what non-test builds run: the marks compile to nothing there.
+
+## Waiting
+
+- Maintainer: should the ordinary build enforce the same mutable-slice marker signature as the constant-time harnesses? Aeneas translates a mutable borrow as returning the updated slice. The candidate therefore changes the Lean terms even though the ordinary marker does nothing.
+  - Keep one mutable signature and update the affected proofs (Recommended) - every configuration checks ownership at the call site.
+  - Keep the ordinary no-op signature shared and require mutable slices under `test` or `__ctgrind` - this preserves the ordinary marker's translated type, but a regular build alone can accept a shared-only call.
+- kixel-ai/rind: [Windows unit-test linkage](https://github.com/kixel-ai/rind/issues/1425) blocks the implementation push from Windows. Rerun `just check` when the host test runtime links.
