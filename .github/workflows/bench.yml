@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 2
+          fetch-depth: 3
           persist-credentials: false
 
       - name: Identify Intel core and features
@@ -26,8 +26,9 @@ jobs:
           model=$(sysctl -n machdep.cpu.model)
           features=$(sysctl -n machdep.cpu.leaf7_features)
           [[ $vendor == GenuineIntel && $family == 6 ]] || exit 0
-          case "$model" in
-            78|85|94|142|158|165|166) ;;
+          brand=$(sysctl -n machdep.cpu.brand_string)
+          case "$model:$brand" in
+            58:*i7-8700B*|78:*|85:*|94:*|142:*|158:*|165:*|166:*) ;;
             *) exit 0 ;;
           esac
           for feature in AVX2 BMI1 BMI2 ADX; do
@@ -57,7 +58,7 @@ jobs:
           printf '%s\n' \
             rind-bench/benches/ed25519.rs::ed25519_verify::rind \
             rind-bench/benches/ed25519.rs::ed25519_verify::aws_lc_rs > "$RUNNER_TEMP/benchmarks"
-          swole bench HEAD^ --benchmarks "$RUNNER_TEMP/benchmarks" \
+          swole bench 058f9362b15b4c94c8751dfe5112c58673f95e71 --benchmarks "$RUNNER_TEMP/benchmarks" \
             --report "$RUNNER_TEMP/ed25519-intel.json" -- -p rind-bench --bench ed25519
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
