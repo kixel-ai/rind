@@ -16,7 +16,7 @@ readme = "README.md"
 [features]
 getrandom = ["kem/getrandom"]
 hazmat = []
-zeroize = ["dep:zeroize"]
+zeroize = ["dep:zeroize", "hybrid-array/zeroize"]
 
 [dependencies]
 rind = { version = "0.4.0", path = "../rind", default-features = false }

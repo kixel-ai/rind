@@ -20,7 +20,7 @@ let (ciphertext, secret) = dk.encapsulation_key().encapsulate();
 assert_eq!(dk.decapsulate(&ciphertext), secret);
 ```
 
-Keys wipe themselves on drop, as rind's do. The `zeroize` feature adds `ZeroizeOnDrop` to decapsulation keys. `Generate` draws the seed in two 32-byte requests, matching `ml-kem`. Cloning a decapsulation key rebuilds it from its seed.
+Keys wipe themselves on drop, as rind's do. With the `zeroize` feature, decapsulation keys implement `ZeroizeOnDrop` and exported seed and shared-key arrays implement `Zeroize`. `Generate` draws the seed in two 32-byte requests, matching `ml-kem`. Cloning a decapsulation key rebuilds it from its seed.
 
 ## What rind cannot back
 

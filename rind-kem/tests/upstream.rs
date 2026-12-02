@@ -45,7 +45,7 @@ fn inherent_api() {
 
 #[cfg(feature = "zeroize")]
 #[test]
-fn decapsulation_keys_implement_zeroize_on_drop() {
+fn zeroize_feature_matches_upstream() {
     fn check<P: rind_kem::ParameterSet>()
     where
         rind_kem::DecapsulationKey<P>: zeroize::ZeroizeOnDrop,
@@ -55,4 +55,9 @@ fn decapsulation_keys_implement_zeroize_on_drop() {
     check::<rind_kem::MlKem512>();
     check::<rind_kem::MlKem768>();
     check::<rind_kem::MlKem1024>();
+
+    let seed = rind_kem::Seed::from([0x42; 64]);
+    let key = rind_kem::DecapsulationKey768::from_seed(seed);
+    let exported = zeroize::Zeroizing::new(key.to_seed().unwrap());
+    assert_eq!(*exported, seed);
 }
