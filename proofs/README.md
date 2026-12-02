@@ -102,7 +102,8 @@ hol-light` checks them alone, in nixpkgs' HOL Light.
 To develop one, `nix develop .#hol-light --command admin/prove session
 <arch> [<file>]` starts a HOL Light session, on Linux, in which a proof
 loads as `admin/prove hol-light` compiles it: s2n-bignum's `base.ml` for
-`x86_64` or `aarch64` loaded, on the same load path, in the directory
+`x86_64`, `aarch64`, or `armv7` (the AArch32 model's) loaded, on the same
+load path, in the directory
 holding the object code the proofs read. Given a file, such as
 `proofs/hol-light/x86_64/ct_compare_16.ml`, it loads it and exits, failing if
 any of it fails; otherwise it reads OCaml from stdin. Loading `base.ml`
@@ -368,10 +369,12 @@ those inputs, in any worktree, restores in under a second.
   through `ChaCha20_ctr32_neon`'s end,
   `ChaCha20_ctr32_nohw-32..ChaCha20_ctr32_neon`, and the proof reads the
   constants from that code. The theorem covers the routine from entry to
-  return for a caller in A32 or T32, so every armv7 target, and assumes
-  its 176-byte frame below SP aligned, below 2^32, and apart from the
-  code, the buffer, the key, and the counter and nonce. The NEON routine
-  remains to prove, and no Lean theorem restates this one yet.
+  return for a caller in A32 or T32, so every armv7 target. It assumes SP
+  and the key and counter-and-nonce pointers 4-byte aligned; the code, the
+  buffer, the key, the counter and nonce, and the 176-byte frame below SP
+  each below 2^32; the frame apart from the other four; and the buffer
+  apart from the code. The NEON routine remains to prove, and no Lean
+  theorem restates this one yet.
 
 The fork adds what these proofs need to s2n-bignum: specs from s2n-bignum
 pull requests not yet merged, rind's own RFC 8439 spec of ChaCha20,

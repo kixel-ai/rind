@@ -52,8 +52,9 @@ const NEON_MIN_LEN: usize = 192;
 /// XORs the keystream for `state` into `buffer`.
 ///
 /// `state` is the ChaCha20 input block: the constants, key, block counter,
-/// and nonce. The routines' 32-bit counter wraps unspecified past 2^32
-/// blocks, which callers rule out with `mid::chacha20::check_counter`.
+/// and nonce. Past 2^32 blocks, the integer routine's 32-bit counter wraps
+/// as RFC 8439's does, as its proof shows, and no proof covers the NEON
+/// routine's. Callers rule wrapping out with `mid::chacha20::check_counter`.
 pub(super) fn chacha20_ctr32(state: &[u32; 16], buffer: &mut [u8], neon: Option<HaveNeon>) {
     let len = buffer.len();
     // Both routines require at least one byte.

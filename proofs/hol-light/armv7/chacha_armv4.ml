@@ -845,7 +845,7 @@ let CHACHA_EXEC = AARCH32_MK_EXEC_RULE chacha_armv4_mc;;
 
 (* admin/prove writes ChaCha20_ctr32_neon's offset from the constants in
    rind's build to armv7/chacha_armv4.offset, and this fails unless it is
-   0x400, the entry the NEON theorems take. *)
+   0x400, the entry the NEON routine's theorems will take. *)
 let () =
   let offset =
     int_of_string (String.trim (Bytes.to_string

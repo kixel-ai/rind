@@ -313,7 +313,8 @@ symbol_bounds() {
 # `.offset` for its extension, which the proof checks is the entry its
 # theorems take, since moving the symbol within unchanged bytes would leave
 # them about other code. Given `before`, the bytes start that many before
-# `path`, in the same section.
+# `path`, in the same section, so `path` sits at offset `before` by
+# construction, and `.offset` pins only `last`.
 rind_static() {
     local arch=$1 path=$2 dest=$3 last=${4:-} before=${5:-0} found obj sym section value size end off
     found=$(rind_symbol "$arch" "$path")
@@ -624,7 +625,8 @@ result_key() {
 # `RIND.md` there describes. Each `<arch>/<file>.ml` reads its object code
 # from `<arch>/<file>.bin`, the block's bytes, which `asm_block` writes, or
 # the routine's, which `asm_routine` writes for a path that is the routine's
-# symbol without rind's version, or a `first..last` range of them, or from
+# symbol without rind's version, or a `first..last` range of them, whose
+# `first` may be `label-n`, `n` bytes before `label`, or from
 # `<arch>/<file>.o`, the naked function's object, which `asm_function` writes,
 # and asserts it is what it lists. A target's proofs compile into one program, as s2n-bignum's
 # `tools/build-proof.sh` compiles each of its own, which fails on an error or
