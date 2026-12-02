@@ -1980,9 +1980,7 @@ def tier_column(tier):
 
 
 def tier_columns(tiers):
-    """The report's tier columns, in bench.yml's order. A tier added since the
-    saved run has no column yet, rather than an empty one, which the report
-    reads as code shared with the column to its left."""
+    """The tier columns in bench.yml's order, limited to the saved run."""
     order = {name: i for i, (_, name) in enumerate(TIERS)}
     base = {tier_column(t): dict(TIERS)[(t["target"], t["portable"], t["tier"])] for t in tiers["tiers"]}
     return sorted(base, key=lambda c: order[base[c]])
@@ -2331,7 +2329,7 @@ def kept_core_types(host):
     performance, efficiency = host["load"], host["e_cores"]["load"]
     return [
         f"Timed twice, each pass on two whole cores reserved for it: CPUs {performance['reserved_cpus']}, "
-        f"performance cores (P-cores), for the table and picture below, and CPUs {efficiency['reserved_cpus']}, "
+        f"performance cores (P-cores), for the first table below, and CPUs {efficiency['reserved_cpus']}, "
         "efficiency cores (E-cores), for the second table. A thread runs on either type, and a gap can reverse "
         "between them, so Known gaps names the core type of each.",
         "",
@@ -3003,9 +3001,8 @@ def report(hosts, tiers, verified, gaps, sizes=None):
             "instead, on the x86_64, aarch64, and armv7 columns alone, since RustCrypto's CPU detection can't be "
             "denied a feature. Known gaps "
             "compares a tier against aws-lc-rs, ring, and RustCrypto. A benchmark where only verified-garbage beats "
-            "rind gets a quest to switch to the proven code. An empty cell means the benchmark runs the same code "
-            "as in the previous tier, or that the tier times only the underlying primitives, as for "
-            "`rustls-bulk/*` or HPKE.",
+            "rind gets a quest to switch to the proven code. A blank means the tier has no comparable result "
+            "for that benchmark.",
             "",
             f"From [run {tiers['run']}]({tiers['url']}), {tiers['date'][:10]} at {commit_link(tiers['commit'])}, "
             f"on {', '.join(cpus)}.",
@@ -3215,9 +3212,7 @@ def run_sizes(run, scratch):
 
 
 def weekly(args):
-    """Saves the latest weekly bench's results on main as the CPU tiers,
-    from a run that timed every tier, since the report reads an empty cell as
-    code that tier shares with the one to its left."""
+    """Save the results of the latest weekly bench on main that timed every tier."""
     runs = json.loads(
         output(
             ["gh", "run", "list", "--repo", REPO, "--workflow", "bench.yml", "--branch", "main", "--event"]

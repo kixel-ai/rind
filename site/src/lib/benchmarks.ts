@@ -204,7 +204,7 @@ const tierNames = `${tierLibraries.slice(0, -1).join(", ")}, and ${tierLibraries
 const benchmarksMd = lex(read("BENCHMARKS.md"));
 const tierIntro = section(benchmarksMd, "CPU tiers").find((t) => t.type === "paragraph");
 if (!tierIntro) throw new Error("BENCHMARKS.md's CPU tiers section has no paragraph");
-export const tierMarkdown = `${tierIntro.raw.trim()} Each tier's table gives every benchmark it runs, each time with its time over the fastest of ${tierNames}; ring sits out a tier that denies a feature, since it can't be denied one; a benchmark a tier lacks runs the same code as the tier before it, so it isn't timed.`;
+export const tierMarkdown = `${tierIntro.raw.trim()} Each tier's table gives every benchmark it runs, each time with its time over the fastest of ${tierNames}. Ring sits out a tier that denies a feature, since it can't be denied one.`;
 
 export const reportUrl = `${repoUrl}/blob/main/BENCHMARKS.md`;
 
