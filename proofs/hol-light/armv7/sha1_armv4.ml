@@ -1418,3 +1418,187 @@ let SHA1_HW_GROUPS =
       CONV_TAC(DEPTH_CONV NUM_RED_CONV) THEN REWRITE_TAC[] THEN
       MATCH_ACCEPT_TAC four) in
   map (fun i -> groups (4*i)) (0--19);;
+
+(* Big-endian message words as VLD1.8 reads each eight-byte pair. *)
+let sha1_hw_message = new_definition
+ `sha1_hw_message (blk:int32) (m:int32 list) (s:aarch32state) <=>
+    !j. j < 8 ==> read (memory :> bytes64 (word_add blk (word (8*j)))) s =
+      word_join (word_bytereverse (EL (2*j+1) m)) (word_bytereverse (EL (2*j) m))`;;
+
+let SHA1_HW_INPUT_WORDS =
+  map (fun j ->
+    let t = mk_small_numeral j in
+    let th = SPEC t (REWRITE_RULE[sha1_hw_message]
+                      (ASSUME `sha1_hw_message blk m s0`)) in
+    REWRITE_RULE[WORD_ADD_0] (CONV_RULE(DEPTH_CONV NUM_RED_CONV) th)) (0--7);;
+
+let SHA1_HW_REVERSE = prove
+ (`!x:int32. word_reversefields 8 (word_bytereverse x) = x`,
+  GEN_TAC THEN REWRITE_TAC[WORD_BYTEREVERSE_REVERSEFIELDS] THEN
+  REWRITE_TAC[WORD_EQ_BITS_ALT; BIT_WORD_REVERSEFIELDS; DIMINDEX_32] THEN
+  CONV_TAC EXPAND_CASES_CONV THEN CONV_TAC NUM_REDUCE_CONV);;
+
+let SHA1_HW_FOLD =
+  let nums = DEPTH_CONV NUM_RED_CONV in
+  let sched i =
+    CONV_RULE(DEPTH_CONV NUM_ADD_CONV)
+      (REWRITE_RULE[sha1_schedule_quad] (SPECL [`m:int32 list`;mk_small_numeral (4*i)]
+                                           SHA1_SCHEDULE_SU)) in
+  let first t = GSYM(CONV_RULE(RAND_CONV(nums THENC REWRITE_CONV[]))
+      (REWR_CONV sha1_msg_schedule (mk_comb(`sha1_msg_schedule m`,mk_small_numeral t)))) in
+  map first (0--15) @ map sched (0--15) @
+  flat(map (fun th -> CONJUNCTS (REWRITE_RULE[CONJUNCT1 sha1_compress_rounds]
+         (SPECL [`m:int32 list`;`h:int32 list`] th))) SHA1_HW_GROUPS);;
+
+let SHA1_HW_LANES =
+  let sub i = prove
+    (parse_term(Printf.sprintf
+      "!a b c d. word_subword (sha1_quad a b c d) (%d,32):int32 = %s"
+      (32*i) (List.nth ["a";"b";"c";"d"] i)),
+     REWRITE_TAC[sha1_quad] THEN CONV_TAC WORD_BLAST) in
+  map sub (0--3);;
+
+let SHA1_HW_NORM_TAC =
+  let qreg th = match lhs(concl th) with
+    | Comb(Comb(Const("read",_),Const(n,_)),_) -> String.starts_with ~prefix:"Q" n
+    | _ -> false in
+  let norm = TOP_DEPTH_CONV WORD_SIMPLE_SUBWORD_CONV THENC
+    REWRITE_CONV(SHA1_HW_LANES @ [WORD_OR_REFL; SHA1_HW_REVERSE; GSYM sha1_quad]) THENC
+    DEPTH_CONV WORD_RED_CONV THENC REWRITE_CONV SHA1_HW_FOLD in
+  RULE_ASSUM_TAC(fun th -> if can (check qreg) th then
+    CONV_RULE(RAND_CONV norm) th else th);;
+
+
+let SHA1_HW_COUNTER = prove
+ (`!n. 0 < n /\ n < 2 EXP 32
+       ==> word_sub (word n) (word 1):int32 = word(n-1) /\
+           (val(word_sub (word n) (word 1):int32) = 0 <=> n = 1)`,
+  GEN_TAC THEN STRIP_TAC THEN CONJ_TAC THENL
+   [ASM_SIMP_TAC[WORD_SUB; ARITH_RULE `0 < n ==> 1 <= n`];
+    REWRITE_TAC[VAL_EQ_0; WORD_SUB_EQ_0; WORD_EQ; DIMINDEX_32; CONG] THEN
+    ASM_SIMP_TAC[MOD_LT; ARITH_RULE `1 < 2 EXP 32`]]);;
+
+let SHA1_HW_E_QUAD = prove
+ (`!h. sha1_e h = sha1_quad (EL 4 h) (word 0) (word 0) (word 0)`,
+  REWRITE_TAC[sha1_e; sha1_quad] THEN CONV_TAC WORD_BLAST);;
+(* The full straight-line body, including both 32-byte loads, the block
+   counter decrement, all 80 rounds and addition of the incoming state. *)
+let SHA1_HW_BLOCK = prove
+ (`!pc blk n m h.
+     0 < n /\ n < 2 EXP 32 /\ aarch32_nowrap blk 64
+     ==> ensures aarch32
+       (\s. aligned_bytes_loaded s (word pc) sha1_armv4_mc /\
+            read PC s = word (pc + 0x1248) /\
+            read R1 s = blk /\ read R2 s = word n /\
+            read Q0 s = sha1_abcd h /\ read Q1 s = sha1_e h /\
+            read Q8 s = word 0x5a8279995a8279995a8279995a827999 /\
+            read Q9 s = word 0x6ed9eba16ed9eba16ed9eba16ed9eba1 /\
+            read Q10 s = word 0x8f1bbcdc8f1bbcdc8f1bbcdc8f1bbcdc /\
+            read Q11 s = word 0xca62c1d6ca62c1d6ca62c1d6ca62c1d6 /\
+            sha1_hw_message blk m s)
+       (\s. read PC s = word (pc + 0x13e0) /\
+            read R1 s = word_add blk (word 64) /\ read R2 s = word (n - 1) /\
+            (read ZF s <=> n = 1) /\
+            read Q0 s = sha1_abcd (sha1_block m h) /\
+            read Q1 s = sha1_e (sha1_block m h))
+       (MAYCHANGE [PC;R1;R2] ,, MAYCHANGE [Q0;Q1;Q2;Q3;Q4;Q5;Q6;Q7;Q12;Q13;Q14] ,,
+        MAYCHANGE SOME_FLAGS ,, MAYCHANGE [events])`,
+  REWRITE_TAC[SOME_FLAGS; fst SHA1_ARMV4_EXEC] THEN REPEAT STRIP_TAC THEN
+  VAL_INT32_TAC `n:num` THEN ENSURES_INIT_TAC "s0" THEN
+  MAP_EVERY ASSUME_TAC SHA1_HW_INPUT_WORDS THEN
+  MAP_EVERY (fun i -> AARCH32_STEPS_TAC SHA1_ARMV4_EXEC [i] THEN SHA1_HW_NORM_TAC)
+            (1--102) THEN
+  ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN
+  MP_TAC(SPEC `n:num` SHA1_HW_COUNTER) THEN ASM_REWRITE_TAC[] THEN STRIP_TAC THEN
+  ASM_REWRITE_TAC[sha1_abcd; SHA1_HW_E_QUAD; sha1_block] THEN
+  CONV_TAC(TOP_DEPTH_CONV let_CONV) THEN CONV_TAC(DEPTH_CONV EL_CONV) THEN
+  REWRITE_TAC(SHA1_HW_LANES @ [WORD_ADD_0; WORD_ADD_SYM]));;
+
+(* A single message region survives the routine's stores to the state and
+   its stack frame. Each 32-bit digit is a big-endian message word. *)
+let sha1_armv4_input = new_definition
+ `sha1_armv4_input (D:num) n (m:num->int32 list) <=>
+    !i j. i < n /\ j < 16 ==>
+       word(D DIV 2 EXP (32*(16*i+j))):int32 = word_bytereverse (EL j (m i))`;;
+
+let SHA1_DATA_WORD = prove
+ (`!(s:aarch32state) (data:int32) K D k.
+     read (memory :> bytes(data,K)) s = D /\ k + 4 <= K
+     ==> read (memory :> bytes32 (word_add data (word k))) s =
+         word(D DIV 2 EXP (8 * k))`,
+  REPEAT GEN_TAC THEN DISCH_THEN(CONJUNCTS_THEN2 (SUBST1_TAC o SYM) ASSUME_TAC) THEN
+  REWRITE_TAC[READ_COMPONENT_COMPOSE; bytes32; asword; through; read] THEN
+  REWRITE_TAC[GSYM READ_COMPONENT_COMPOSE] THEN
+  ONCE_REWRITE_TAC[GSYM WORD_MOD_SIZE] THEN
+  REWRITE_TAC[DIMINDEX_32; ARITH_RULE `32 = 8 * 4`] THEN
+  REWRITE_TAC[READ_COMPONENT_COMPOSE; READ_BYTES_DIV; READ_BYTES_MOD] THEN
+  AP_TERM_TAC THEN AP_THM_TAC THEN AP_TERM_TAC THEN AP_TERM_TAC THEN
+  REWRITE_TAC[PAIR_EQ] THEN ASM_ARITH_TAC);;
+
+let SHA1_BLOCK_FROM_INPUT = prove
+ (`!s data n D m i. sha1_armv4_input D n m /\ i < n /\
+     read (memory :> bytes(data,64*n)) s = D ==>
+     sha1_hw_message (word_add data (word (64*i))) (m i) s`,
+  REPEAT GEN_TAC THEN REWRITE_TAC[sha1_armv4_input; sha1_hw_message] THEN
+  STRIP_TAC THEN X_GEN_TAC `j:num` THEN DISCH_TAC THEN
+  REWRITE_TAC[CONJUNCT1(CONJUNCT2(CONJUNCT2 READ_MEMORY_BYTESIZED_SPLIT))] THEN
+  REWRITE_TAC[GSYM WORD_ADD_ASSOC; GSYM WORD_ADD; GSYM ADD_ASSOC] THEN
+  BINOP_TAC THENL
+   [MP_TAC(SPECL [`s:aarch32state`;`data:int32`;`64*n`;`D:num`;`64*i+(8*j+4)`] SHA1_DATA_WORD) THEN
+    ANTS_TAC THENL [ASM_REWRITE_TAC[] THEN ASM_ARITH_TAC; ALL_TAC] THEN
+    DISCH_THEN SUBST1_TAC THEN REWRITE_TAC[ARITH_RULE `8*(64*i+(8*j+4)) = 32*(16*i+(2*j+1))`];
+    MP_TAC(SPECL [`s:aarch32state`;`data:int32`;`64*n`;`D:num`;`64*i+8*j`] SHA1_DATA_WORD) THEN
+    ANTS_TAC THENL [ASM_REWRITE_TAC[] THEN ASM_ARITH_TAC; ALL_TAC] THEN
+    DISCH_THEN SUBST1_TAC THEN REWRITE_TAC[ARITH_RULE `8*(64*i+8*j) = 32*(16*i+2*j)`]] THEN
+  FIRST_X_ASSUM MATCH_MP_TAC THEN ASM_ARITH_TAC);;
+
+let sha1_hw_kregs = new_definition
+ `sha1_hw_kregs s <=>
+      read Q8 s = word 0x5a8279995a8279995a8279995a827999 /\
+      read Q9 s = word 0x6ed9eba16ed9eba16ed9eba16ed9eba1 /\
+      read Q10 s = word 0x8f1bbcdc8f1bbcdc8f1bbcdc8f1bbcdc /\
+      read Q11 s = word 0xca62c1d6ca62c1d6ca62c1d6ca62c1d6`;;
+
+(* Memory is read-only over this loop. The counter and input pointer
+   advance once per block; the four broadcast constants survive. *)
+let SHA1_HW_LOOP = prove
+ (`!pc data n D m h. 0 < n /\ 64*n < 2 EXP 32 /\ aarch32_nowrap data (64*n) /\
+     sha1_armv4_input D n m ==>
+     ensures aarch32
+       (\s. aligned_bytes_loaded s (word pc) sha1_armv4_mc /\
+            read PC s = word (pc+0x1248) /\
+            read R1 s = data /\ read R2 s = word n /\
+            read (memory :> bytes(data,64*n)) s = D /\ sha1_hw_kregs s /\
+            read Q0 s = sha1_abcd h /\ read Q1 s = sha1_e h)
+       (\s. read PC s = word (pc+0x13e4) /\
+            read Q0 s = sha1_abcd (sha1_hash_blocks m h n) /\
+            read Q1 s = sha1_e (sha1_hash_blocks m h n))
+       (MAYCHANGE [PC;R1;R2] ,, MAYCHANGE [Q0;Q1;Q2;Q3;Q4;Q5;Q6;Q7;Q12;Q13;Q14] ,,
+        MAYCHANGE SOME_FLAGS ,, MAYCHANGE [events])`,
+  REWRITE_TAC[SOME_FLAGS; fst SHA1_ARMV4_EXEC] THEN REPEAT GEN_TAC THEN STRIP_TAC THEN
+  ENSURES_WHILE_PUP_TAC `n:num` `pc+0x1248` `pc+0x13e0`
+   `\i s. (read R1 s = word_add data (word (64*i)) /\ read R2 s = word(n-i) /\
+           read (memory :> bytes(data,64*n)) s = D /\ sha1_hw_kregs s /\
+           read Q0 s = sha1_abcd (sha1_hash_blocks m h i) /\
+           read Q1 s = sha1_e (sha1_hash_blocks m h i)) /\ (read ZF s <=> i = n)` THEN
+  ASM_REWRITE_TAC[] THEN REPEAT CONJ_TAC THENL
+   [ASM_ARITH_TAC;
+    ENSURES_INIT_TAC "s0" THEN ENSURES_FINAL_STATE_TAC THEN
+    ASM_REWRITE_TAC[MULT_CLAUSES; WORD_ADD_0; SUB_0; CONJUNCT1 sha1_hash_blocks];
+    X_GEN_TAC `i:num` THEN STRIP_TAC THEN REWRITE_TAC[sha1_hw_kregs] THEN
+    ENSURES_INIT_TAC "s0" THEN
+    MP_TAC(SPECL [`s0:aarch32state`; `data:int32`; `n:num`; `D:num`; `m:num->int32 list`; `i:num`]
+                 SHA1_BLOCK_FROM_INPUT) THEN ASM_REWRITE_TAC[] THEN DISCH_TAC THEN
+    MP_TAC(SPECL [`pc:num`;`word_add data (word (64*i)):int32`;`n-i:num`;
+                  `(m:num->int32 list) i`;`sha1_hash_blocks m h i`] SHA1_HW_BLOCK) THEN
+    ANTS_TAC THENL [REPEAT CONJ_TAC THEN TRY ASM_ARITH_TAC THEN
+      MATCH_MP_TAC AARCH32_NOWRAP_OFFSET THEN EXISTS_TAC `64*n` THEN ASM_REWRITE_TAC[] THEN ASM_ARITH_TAC;
+      ALL_TAC] THEN DISCH_THEN(MP_TAC o REWRITE_RULE[SOME_FLAGS]) THEN
+    AARCH32_BIGSTEP_TAC SHA1_ARMV4_EXEC "s1" THEN ENSURES_FINAL_STATE_TAC THEN
+    ASM_REWRITE_TAC[CONJUNCT2 sha1_hash_blocks; GSYM WORD_ADD_ASSOC; GSYM WORD_ADD;
+      ARITH_RULE `64*(i+1)=64*i+64`; ARITH_RULE `n-(i+1)=(n-i)-1`] THEN ASM_ARITH_TAC;
+    X_GEN_TAC `i:num` THEN STRIP_TAC THEN REWRITE_TAC[sha1_hw_kregs] THEN ENSURES_INIT_TAC "s0" THEN
+    UNDISCH_TAC `read ZF (s0:aarch32state) <=> (i:num) = n` THEN ASM_REWRITE_TAC[] THEN DISCH_TAC THEN
+    AARCH32_STEPS_TAC SHA1_ARMV4_EXEC [1] THEN ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[];
+    ENSURES_INIT_TAC "s0" THEN AARCH32_STEPS_TAC SHA1_ARMV4_EXEC [1] THEN
+    ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[]]);;
