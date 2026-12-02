@@ -6,7 +6,7 @@
 
 ## Plan
 
-[The twins' PR](https://github.com/kixel-ai/rind/pull/1235) cut the ML-KEM sections by 3 to 8.6 times and `sha2-sha384`/`sha2-sha512`/`sha2-sha512_256` from 640 to 800 s each to about 25 s. That leaves `mlkem.a`/`mlkem.b`/`mlkem.c` and `digests` mostly idle, and `rest`'s PBKDF2 sections the slowest. [The SLH-DSA spec PR](https://github.com/kixel-ai/rind/pull/1263) added `slhdsa.a` and `slhdsa.b`, rows of 35 and 40 minutes on the runners, and [the ML-DSA spec tests' PR](https://github.com/kixel-ai/rind/pull/1266) `mldsa.a` and `mldsa.b`, 1,080 and 1,290 s of core time on an M5 Pro; regroup them too. Take each section's time from the first nightly after these PRs, which the driver prints, and regroup.
+[The twins' PR](https://github.com/kixel-ai/rind/pull/1235) cut the ML-KEM sections by 3 to 8.6 times and `sha2-sha384`/`sha2-sha512`/`sha2-sha512_256` from 640 to 800 s each to about 25 s. That leaves `mlkem.a`/`mlkem.b`/`mlkem.c` and `digests` mostly idle, and `rest`'s PBKDF2 sections the slowest. [The SLH-DSA spec PR](https://github.com/kixel-ai/rind/pull/1263) added `slhdsa.a` and `slhdsa.b`, rows of 35 and 40 minutes on the runners, and [the ML-DSA spec tests' PR](https://github.com/kixel-ai/rind/pull/1266) `mldsa.a` and `mldsa.b`, rows of 37 and 32 minutes; regroup them too. Take each section's time from the first nightly after these PRs, which the driver prints, and regroup.
 
 - Merging rows saves runner jobs, but each row's cost depends on whether it still links `spec-server` itself. Wait for the single build.
 - Update the job's comment, whose 11,600 s and 3,570 s figures the twins' PR made stale.
