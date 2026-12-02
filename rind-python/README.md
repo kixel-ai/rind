@@ -115,10 +115,11 @@ depth.
 
 Every failure raises a subclass of `pyrind.Error`: `WrongLength`,
 `KeyRejected` (whose message says why), `BadSignature`, `DecryptFailed`,
-`RngFailed`, `Unsupported`, or `Fault`. Arguments take any bytes-like object;
-anything but `bytes` is copied first, so no other thread can change it
-mid-call. RSA key generation, RSA signing and decryption, and PBKDF2 release
-the GIL while they run.
+`RngFailed`, `Unsupported`, or `Fault`. Arguments take any bytes-like object.
+pyrind borrows immutable `bytes` and copies other buffers before using them.
+Synchronize with threads that write to a buffer passed to pyrind, including
+through another view of the same storage. RSA key generation, RSA signing and
+decryption, and PBKDF2 release the GIL while they run.
 
 pyrind wipes keys and keyed state when Python frees them, as rind does.
 Nothing wipes the `bytes` a key was loaded from or exported to;
