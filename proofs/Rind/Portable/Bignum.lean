@@ -155,8 +155,10 @@ theorem bignum_cmp_lt_spec (x y : Slice U64) :
       r.val = if wordsNat x.val < wordsNat y.val then 1 else 0 ⦄ := by
   unfold low.generic.bignum.bignum_cmp_lt
   simp only [lift, bind_ok]
-  exact cmp_lt_loop_spec x y { start := 0#usize, «end» := core.cmp.impls.OrdUsize.max x.len y.len } 0#u64
-    (by simp [core.cmp.impls.OrdUsize.max_val]) (by simp) (by simp) ⟨0, by simp, by simp [wordsNat_nil]⟩
+  step with cmp_lt_loop_spec x y { start := 0#usize, «end» := core.cmp.impls.OrdUsize.max x.len y.len } 0#u64
+    (by simp [core.cmp.impls.OrdUsize.max_val]) (by simp) (by simp) ⟨0, by simp, by simp [wordsNat_nil]⟩ as ⟨b, hb⟩
+  simp only [low.ct.opaque, U64.Insts.RindLowCtOpaque.opaque, low.ct.opaque_u64, WP.spec_ok]
+  exact hb
 
 /-! ## `bignum_bitsize` -/
 

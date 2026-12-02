@@ -186,69 +186,42 @@ theorem mul_add_spec (x y : Slice U64) (u : U64) (hy : y.length = x.length) :
 
 /-! ## Subtraction with borrow -/
 
-/-! ## Borrows from top bits
+/-- One limb of a subtraction with borrow, as two `overflowing_sub`s. -/
+theorem sub_step (xi yi bw diff0 diff1 : Nat) (b1 b2 : Bool) (hxi : xi < 2 ^ 64) (hyi : yi < 2 ^ 64)
+    (hbw : bw ≤ 1)
+    (h1 : if xi < yi then diff0 + yi = xi + 2 ^ 64 ∧ b1 = true else diff0 = xi - yi ∧ b1 = false)
+    (h2 : if diff0 < bw then diff1 + bw = diff0 + 2 ^ 64 ∧ b2 = true else diff1 = diff0 - bw ∧ b2 = false) :
+    (xi : Int) - yi - bw = diff1 - 2 ^ 64 * (b1 || b2).toNat := by
+  split_ifs at h1 h2 <;> obtain ⟨h1, rfl⟩ := h1 <;> obtain ⟨h2, rfl⟩ := h2 <;> simp <;> omega
 
-`sub_borrow` takes `x - y - b`'s borrow from the top bits of `x`, `y`, and the
-difference (Hacker's Delight 2-13), not from an overflow flag. -/
-
-
-/-- A word shifted right by 63 is its top bit. -/
-theorem ushr63_toNat (v : BitVec 64) : (v >>> 63).toNat = if v.msb then 1 else 0 := by
-  rw [BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow, BitVec.msb_eq_decide]
-  have := v.isLt
-  split <;> rename_i h <;> simp at h <;> omega
-
-/-- Hacker's Delight 2-13: the borrow out of `x - y - b` from the top bits. -/
-theorem borrow_bv (x y b : BitVec 64) (hb : b.toNat ≤ 1) :
-    (((~~~x &&& y) ||| (~~~(x ^^^ y) &&& (x - y - b))) >>> 63).toNat =
-      if x.toNat < y.toNat + b.toNat then 1 else 0 := by
-  rw [ushr63_toNat]
-  simp only [BitVec.msb_or, BitVec.msb_and, BitVec.msb_not, BitVec.msb_xor]
-  simp only [BitVec.msb_eq_decide, BitVec.toNat_sub]
-  have hx := x.isLt; have hy := y.isLt
-  have hb' := b.isLt
-  generalize hX : decide (2 ^ (64 - 1) ≤ x.toNat) = X
-  generalize hY : decide (2 ^ (64 - 1) ≤ y.toNat) = Y
-  generalize hD : decide (2 ^ (64 - 1) ≤ (2 ^ 64 - b.toNat + (2 ^ 64 - y.toNat + x.toNat) % 2 ^ 64) % 2 ^ 64) = D
-  cases X <;> cases Y <;> cases D <;> simp at hX hY hD ⊢ <;> omega
-
-/-- `sub_borrow`'s difference and borrow, from their bit vectors. -/
-theorem sub_borrow_val (x y b : U64) (hb : b.val ≤ 1) (d t : U64)
-    (hd : d.bv = x.bv - y.bv - b.bv)
-    (ht : t.bv = ((~~~x.bv &&& y.bv) ||| (~~~(x.bv ^^^ y.bv) &&& (x.bv - y.bv - b.bv))) >>> 63) :
-    t.val ≤ 1 ∧ (x.val : Int) - y.val - b.val = d.val - 2 ^ 64 * t.val := by
-  have hbv := borrow_bv x.bv y.bv b.bv (by simpa using hb)
-  rw [← ht] at hbv
-  have htv : t.val = if x.val < y.val + b.val then 1 else 0 := hbv
-  have hdv : d.val = (2 ^ 64 - b.val + (2 ^ 64 - y.val + x.val) % 2 ^ 64) % 2 ^ 64 := by
-    show d.bv.toNat = _; rw [hd, BitVec.toNat_sub, BitVec.toNat_sub]; rfl
-  have hx := x.hBounds; have hy := y.hBounds
-  simp only [UScalarTy.numBits] at hx hy
-  rw [htv, hdv]
-  split_ifs <;> constructor <;> push_cast <;> omega
+theorem from_bool_val (b : Bool) : (core.convert.num.FromU64Bool.from b).val = b.toNat := by
+  cases b <;> rfl
 
 @[step]
 theorem mont_sub_borrow_spec (x y b : U64) (hb : b.val ≤ 1) :
     low.generic.limb64.mont.sub_borrow x y b ⦃ r =>
       r.2.val ≤ 1 ∧ (x.val : Int) - y.val - b.val = r.1.val - 2 ^ 64 * r.2.val ⦄ := by
   unfold low.generic.limb64.mont.sub_borrow
-  simp only [lift, bind_ok, low.ct.opaque, U64.Insts.RindLowCtOpaque.opaque, low.ct.opaque_u64]
-  step as ⟨i7, hi7⟩
-  step as ⟨i8, hi8v, hi8⟩
-  apply sub_borrow_val x y b hb
-  · simp
-  · simp [hi8, hi7, UScalarTy.numBits]
+  step as ⟨diff, b1, hd1⟩
+  step as ⟨diff1, b2, hd2⟩
+  simp only [lift, bind_ok, WP.spec_ok]
+  have hstep := sub_step x.val y.val b.val diff.val diff1.val b1 b2 x.hBounds y.hBounds hb
+    (by simpa [u64_size] using hd1) (by simpa [u64_size] using hd2)
+  rw [← from_bool_val] at hstep
+  exact ⟨by rw [from_bool_val]; cases (b1 || b2) <;> simp, hstep⟩
 
 @[step]
 theorem bignum_sub_borrow_spec (x y b : U64) (hb : b.val ≤ 1) :
     low.generic.bignum.sub_borrow x y b ⦃ r =>
       r.2.val ≤ 1 ∧ (x.val : Int) - y.val - b.val = r.1.val - 2 ^ 64 * r.2.val ⦄ := by
   unfold low.generic.bignum.sub_borrow
-  simp only [lift, bind_ok, low.ct.opaque, U64.Insts.RindLowCtOpaque.opaque, low.ct.opaque_u64]
-  step as ⟨i8, hi8v, hi8⟩
-  apply sub_borrow_val x y b hb
-  · simp
-  · simp [hi8]
+  step as ⟨diff, b1, hd1⟩
+  step as ⟨diff1, b2, hd2⟩
+  simp only [lift, bind_ok, WP.spec_ok]
+  have hstep := sub_step x.val y.val b.val diff.val diff1.val b1 b2 x.hBounds y.hBounds hb
+    (by simpa [u64_size] using hd1) (by simpa [u64_size] using hd2)
+  rw [← from_bool_val] at hstep
+  exact ⟨by rw [from_bool_val]; cases (b1 || b2) <;> simp, hstep⟩
 
 /-- The chain's invariant after `i` limbs: the difference of the prefixes is
 the limbs written so far, less the borrow out of them. -/
@@ -324,11 +297,12 @@ theorem cmp_lt_limbs_spec (x y : Slice U64) (hy : y.length = x.length) :
   step as ⟨y1, hy1⟩
   have hy1v : y1.val = y.val := by
     rw [hy1]; simp only [Slice.length] at hy; simp [hy]
-  have := cmp_lt_limbs_loop_spec x y1 (by simp [Slice.length, hy1v]; exact hy)
+  step with cmp_lt_limbs_loop_spec x y1 (by simp [Slice.length, hy1v]; exact hy)
     { start := 0#usize, «end» := x.len } 0#u64 (by simp) (by simp) (by simp)
-    ⟨0, by simp, by simp [wordsNat_nil]⟩
-  rw [hy1v] at this
-  exact this
+    ⟨0, by simp, by simp [wordsNat_nil]⟩ as ⟨b, hb⟩
+  simp only [low.ct.opaque, U64.Insts.RindLowCtOpaque.opaque, low.ct.opaque_u64, WP.spec_ok]
+  rw [hy1v] at hb
+  exact hb
 
 /-! ## `sub_limbs_masked` -/
 
@@ -1834,7 +1808,7 @@ theorem abs_diff_spec (z x y : Slice U64) (hx : x.length ≤ z.length) (hy : y.l
   unfold low.generic.limb64.mont.abs_diff
   step with abs_diff_loop0_spec x y z.length hx hy { start := 0#usize, «end» := z.len } z 0#u64
     (by simp) (by simp) rfl (by simp) (by simp [wordsNat_nil]) as ⟨z1, bw, hz1l, hbw, hz1⟩
-  simp only [lift, bind_ok]
+  simp only [lift, bind_ok, low.ct.opaque, U64.Insts.RindLowCtOpaque.opaque, low.ct.opaque_u64]
   step with abs_diff_loop1_spec z1 _ (neg_bit_mask bw hbw) bw.val { start := 0#usize, «end» := z1.len } z1
     (core.convert.num.FromU128U64.from bw) (by simp) (by simp) rfl (by rw [from_u128_val]; exact hbw) rfl
     (by simp [xorSum, wordsNat_nil]) as ⟨z2, hz2l, c, hc, hz2⟩
