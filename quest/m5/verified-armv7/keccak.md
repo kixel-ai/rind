@@ -6,8 +6,7 @@ The integer and NEON permutations used by SHA-3 and ML-KEM on ARMv7 are proven a
 
 ## Plan
 
-- Check the full integer call's public trace and memory bounds in `proofs/hol-light/armv7/keccak_f1600_int.ml`, including all 12 round pairs and the 496-byte frame.
-- Restate the contracts in Lean and connect the ARMv7 dispatch to the shared permutation interfaces in `Rind/Keccak.lean` and `Rind/Portable/KeccakDispatch.lean`. Prove that the four-state and first-N wrappers apply the permutation to exactly the requested states. Compose with SHA-3 and SHAKE and record coverage once their contracts are checked.
+- Restate the checked ARMv7 assembly contracts in Lean and connect the production dispatch to the shared permutation interfaces in `Rind/Keccak.lean` and `Rind/Portable/KeccakDispatch.lean`. Prove that the four-state and first-N wrappers apply the permutation to exactly the requested states. Compose with SHA-3 and SHAKE and record coverage once their contracts are checked.
 
 ## Related
 
