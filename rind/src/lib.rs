@@ -849,6 +849,9 @@ pub mod spake2plus {
 ///
 /// [RFC 9807]: https://www.rfc-editor.org/rfc/rfc9807.html
 pub mod opaque {
+    #[cfg(fuzzing)]
+    #[doc(hidden)]
+    pub use super::high::opaque::fuzzing_suite;
     pub use super::high::opaque::{
         ClientLogin, ClientRegistration, Credential, ExportKey, Ke1, Ke2, Ke3,
         P256_SHA256_ARGON2ID, RISTRETTO255_SHA512_ARGON2ID, RegistrationRecord,

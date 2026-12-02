@@ -17,4 +17,3 @@ Why (maintainer, 2026-11-29, from ["Lies, damned lies, and proofs"](https://less
 ## Related
 
 - [Every hand model of untranslated Rust is retired](/quest/m4/verified/aeneas-fn-pointers.md) - deletes `Held`, `Cached`, `Drbg`, and part of `Runs`, and their entries in the outside-facts lists go with them
-- [Kernel replay](/quest/m4/verified/kernel-replay.md) - the other proof-trust check from the same review
