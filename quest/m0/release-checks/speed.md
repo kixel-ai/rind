@@ -73,7 +73,7 @@ Today the release checks' critical path is `i686-windows` at about two hours. Af
 
 ## Waiting
 
-- kixel-ai/dotfiles: the self-hosted Windows class takes rind's release-candidate legs ([quest/m0/runner-classes/windows.md](https://github.com/kixel-ai/dotfiles/blob/main/quest/m0/runner-classes/windows.md)), and its group admits `release-checks.yml` on rind's release-candidate ref; check that `windows.md` is deleted from dotfiles' `main` and that a dispatched `runs-on: [self-hosted, public-windows]` job on that ref starts.
+- kixel-ai/dotfiles: the self-hosted Windows class takes rind's release-candidate legs ([quest/m0/runner-classes/windows.md](https://github.com/kixel-ai/dotfiles/blob/main/quest/m0/runner-classes/windows.md)), and its group admits `release-checks.yml` (at `@main`, `@stable`, and `@rustcrypto-prev`) on `stable`'s merge queue (`quest-queue/stable/`), `rustcrypto-prev`'s queue, and authorized `workflow_dispatch` runs on `main` or `stable` for an authorized SHA; check that `windows.md` is deleted from dotfiles' `main` and that a `runs-on: [self-hosted, public-windows]` job starts via an authorized `workflow_dispatch` on `main` or `stable` (or a `stable` queue-triggered run).
 
 ## Required
 
