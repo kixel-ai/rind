@@ -701,10 +701,12 @@ mod tests {
 
     // HMAC-SHA1 and HMAC-SHA256 on the SHA extensions, which valgrind cannot
     // run, with a secret key and message, for `admin/ct-sde`. HMAC-SHA384 and
-    // HMAC-SHA512 run no such instruction, so `admin/ctgrind` covers them
-    // through `secret_key_and_message`. The longer key is hashed first, and the messages end in a block that pads within itself, fills
-    // it exactly, pads into another, or follows a whole one, both in one call
-    // and through a context's buffer.
+    // HMAC-SHA512 run no such instruction but, with AVX-512 FP16, in their key
+    // setup (`ct_sde_key_fp16`); `admin/ctgrind` covers the rest through
+    // `secret_key_and_message`. The longer key is hashed first, and the
+    // messages end in a block that pads within itself, fills it exactly, pads
+    // into another, or follows a whole one, both in one call and through a
+    // context's buffer.
     #[cfg(rind_backend = "x86_64")]
     #[test]
     #[ignore = "admin/ct-sde runs it under Intel SDE"]
@@ -731,8 +733,8 @@ mod tests {
 
     // HMAC-SHA384's and HMAC-SHA512's key setup on VG's AVX-512 routine, which
     // valgrind cannot run, with a secret key of each length class: one block
-    // or less, and a longer one that is hashed first. The name avoids
-    // `hmac`, which `admin/ct-sde` runs on Arrow Lake.
+    // or less, and a longer one that is hashed first. `admin/ct-sde` runs it
+    // on Sapphire Rapids, which has AVX-512 FP16, by its name's `key_fp16`.
     #[cfg(rind_backend = "x86_64")]
     #[test]
     #[ignore = "admin/ct-sde runs it under Intel SDE"]
