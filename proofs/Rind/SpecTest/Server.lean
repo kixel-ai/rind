@@ -7,6 +7,7 @@ import Rind.AesKw
 import Rind.SpecTest.Rsa
 import Rind.SpecTest.Gcm
 import Rind.SpecTest.Ed25519
+import VerifiedGarbage.Spec.MlDsa
 import Rind.SlhDsa
 
 /-!
@@ -151,6 +152,30 @@ def slhOf (set : String) : Except String slhdsa.Params :=
 def vec (n : Nat) (b : List Byte) : Except String (Spec.𝔹 n) :=
   if h : b.length = n then pure ⟨b.toArray, by simpa using h⟩
   else throw s!"{b.length} bytes, not {n}"
+
+/-! ## ML-DSA
+
+VG's FIPS 204 spec bounds each rejection loop by Appendix C's minimums,
+`minBounds`, and returns `none` past one, which FIPS 204 lets an
+implementation refuse; no published vector or random key reaches one. -/
+
+/-- The parameter set a request names: `44`, `65`, or `87`. -/
+def mldsaOf : String → Except String VG.Spec.MlDsa.Params
+  | "44" => pure VG.Spec.MlDsa.mlDsa44
+  | "65" => pure VG.Spec.MlDsa.mlDsa65
+  | "87" => pure VG.Spec.MlDsa.mlDsa87
+  | s => throw s!"no ML-DSA-{s}"
+
+/-- The message representative `μ` the words after a key name, under the key
+hash `tr`: `mu μ`, given; `internal M′`, of `ML-DSA.Sign_internal`'s message;
+or `external ctx M`, of `ML-DSA.Sign`'s message and context, `none` for a
+context longer than 255 bytes. -/
+def mldsaMu (tr : List Byte) : List String → Except String (Option (List Byte))
+  | ["mu", mu] => return some (← unhexN 64 mu)
+  | ["internal", m] => return some (VG.Spec.MlDsa.messageRep tr (← unhex m))
+  | ["external", ctx, m] =>
+    return (VG.Spec.MlDsa.formatMessage (← unhex ctx) (← unhex m)).map (VG.Spec.MlDsa.messageRep tr)
+  | w => throw s!"no ML-DSA message {w}"
 
 /-! ## Requests -/
 
@@ -354,6 +379,27 @@ def answer (args : List String) : Except String String := do
     match Spec.MLKEM.DecapsC p dk (← vec _ (← unhex c)) with
     | some K => return hex K.toList
     | none => return "badkey"
+  | ["mldsa-keygen", set, xi] =>
+    let p ← mldsaOf set
+    match VG.Spec.MlDsa.keyGenInternal p VG.Spec.MlDsa.minBounds (← unhexN 32 xi) with
+    | some (pk, sk) => return s!"{hex pk} {hex sk}"
+    | none => return "none"
+  | "mldsa-sign" :: set :: sk :: rnd :: msg =>
+    let p ← mldsaOf set
+    let sk ← unhexN p.skLen sk
+    match ← mldsaMu (VG.Spec.MlDsa.skTr sk) msg with
+    | some mu => return opt (VG.Spec.MlDsa.signMu p VG.Spec.MlDsa.minBounds sk mu (← unhexN 32 rnd))
+    | none => return "none"
+  | "mldsa-verify" :: set :: pk :: sig :: msg =>
+    let p ← mldsaOf set
+    let pk ← unhexN p.pkLen pk
+    let sig ← unhexN p.sigLen sig
+    -- Algorithm 3 returns false for a context longer than 255 bytes.
+    match ← mldsaMu (VG.Spec.MlDsa.pkTr pk) msg with
+    | some mu => match VG.Spec.MlDsa.verifyMu p VG.Spec.MlDsa.minBounds pk mu sig with
+      | some b => return bool b
+      | none => return "none"
+    | none => return "0"
   | ["slhdsa-keygen", set, skSeed, skPrf, pkSeed] =>
     let p ← slhOf set
     let (sk, pk) := slhdsa.keygenInternal p (← unhex skSeed) (← unhex skPrf) (← unhex pkSeed)

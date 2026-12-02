@@ -2,7 +2,7 @@
 
 ## Goal
 
-Stop `.github/workflows/prove.yml` from compiling Mathlib to C and linking `spec-server` once per `spec-tests` matrix row, seven times per nightly run (saving ~100 to 160 hosted runner-minutes per run), and add scoped module targeting (`admin/prove lean [Module...]`) so local agents and contributors can check individual Lean proof modules without rebuilding all 261 modules across 4 architectures.
+Stop `.github/workflows/prove.yml` from compiling Mathlib to C and linking `spec-server` once per `spec-tests` matrix row, nine times per nightly run (saving ~136 to 216 hosted runner-minutes per run), and add scoped module targeting (`admin/prove lean [Module...]`) so local agents and contributors can check individual Lean proof modules without rebuilding all 261 modules across 4 architectures.
 
 Non-goals: dropping any `spec-tests` vector group or random case, changing what bare `admin/prove lean` verifies on full runs, or altering proof trust assumptions.
 
@@ -14,7 +14,7 @@ Decided 2026-11-27 (maintainer, `/quest-plan`):
 - ✅ Add scoped `admin/prove lean [Module...]` targeting alongside the existing full `admin/prove lean` mode.
 
 Baseline (2026-11-27):
-- The `spec-tests` matrix in `.github/workflows/prove.yml` ran 5 parallel `ubuntu-24.04` jobs (`mlkem.a`, `mlkem.b`, `mlkem.c`, `digests`, `rest`), 7 since [kixel-ai/rind#1263](https://github.com/kixel-ai/rind/pull/1263) added `slhdsa.a` and `slhdsa.b` (one per group in `GROUPS`, `admin/spec-tests/src/main.rs`). Each job independently compiles every Mathlib module `spec-server` imports to C and links `proofs/.lake/build/bin/spec-server`, spending 17-27 minutes per runner (85-135 runner-minutes total over 5 rows, 119-189 over 7) before running the vector driver.
+- The `spec-tests` matrix in `.github/workflows/prove.yml` ran 5 parallel `ubuntu-24.04` jobs (`mlkem.a`, `mlkem.b`, `mlkem.c`, `digests`, `rest`), 7 since [kixel-ai/rind#1263](https://github.com/kixel-ai/rind/pull/1263) added `slhdsa.a` and `slhdsa.b`, 9 since [kixel-ai/rind#1266](https://github.com/kixel-ai/rind/pull/1266) added `mldsa.a` and `mldsa.b` (one per group in `GROUPS`, `admin/spec-tests/src/main.rs`). Each job independently compiles every Mathlib module `spec-server` imports to C and links `proofs/.lake/build/bin/spec-server`, spending 17-27 minutes per runner (85-135 runner-minutes total over 5 rows, 119-189 over 7, 153-243 over 9) before running the vector driver.
 - Locally, `admin/prove:2219` always runs bare `lake build` across all 261 `Rind` modules (`X86_64`, `Aarch64`, `Portable`, `Armv7`, `ForHumans`, `Proofs`) even when an agent only edited one proof file.
 
 Approach:
