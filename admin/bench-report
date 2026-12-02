@@ -254,6 +254,8 @@ SECTIONS = [
         [
             "rsa2048-pkcs1-sha256-sign/{lib}",
             "rsa2048-pkcs1-sha256-verify/{lib}",
+            "rsa3072-pkcs1-sha256-verify/{lib}",
+            "rsa4096-pkcs1-sha256-verify/{lib}",
             "rsa2048-pss-sha256-sign/{lib}",
             "rsa2048-pss-sha256-verify/{lib}",
         ],
@@ -1477,6 +1479,8 @@ NAMES = {
     "hkdf-sha512/expand": "HKDF-SHA512 expand",
     "rsa2048-pkcs1-sha256-sign": "RSA-2048 PKCS#1 sign",
     "rsa2048-pkcs1-sha256-verify": "RSA-2048 PKCS#1 verify",
+    "rsa3072-pkcs1-sha256-verify": "RSA-3072 PKCS#1 verify",
+    "rsa4096-pkcs1-sha256-verify": "RSA-4096 PKCS#1 verify",
     "rsa2048-pss-sha256-sign": "RSA-2048 PSS sign",
     "rsa2048-pss-sha256-verify": "RSA-2048 PSS verify",
     "mlkem512-keygen": "ML-KEM-512 key generation",

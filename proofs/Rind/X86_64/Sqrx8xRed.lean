@@ -354,12 +354,12 @@ theorem red_ok (s : S) (k : Nat) (ap np fp : Addr) (a n : Nat → BitVec 64) (n0
     (fun p s' hI hp => oinv_step s s' k p ap np fp n0 n A hk hk8 hp ctx.ar h.rsp ctx.x2 ctx.x3 ctx.n0 hI)
     (k / 8 - 1) 0 s hI0 (fun i hi => by omega) (fun i hi => by simp; omega) (by simp; omega)
   rw [show 0 + 8 * (k / 8 - 1 + 1) = k by omega] at hI
-  obtain ⟨hF, -, hbp, -, -, hlate, g, hM, -, -, -, -, Q, hQ, hv⟩ := hI
+  obtain ⟨hF, hdi, hbp, -, -, hlate, g, hM, -, -, -, -, Q, hQ, hv⟩ := hI
   obtain ⟨hcx, h8⟩ := hlate (by omega)
   rw [show 2 * k - k = k by omega] at hv
   have hV : val (fun i => tw s'.vg.mem fp (k + i)) k = val (fun i => g (k + 7 + i)) k :=
     val_eq fun i _ => by rw [tw, show k + i + 7 = k + 7 + i by omega]; exact hM.fw _ (by omega)
-  refine ⟨s', hx, ⟨Q, hQ, ?_⟩, ?_, hcx, by rw [h8, show k + k + 7 = 2 * k + 7 by omega], hbp, hM.keeps, hF⟩
+  refine ⟨s', hx, ⟨Q, hQ, ?_⟩, ?_, hcx, by rw [h8, show k + k + 7 = 2 * k + 7 by omega], hdi, hbp, hM.keeps, hF⟩
   · rw [hV]; rw [← hv]; ring
   · -- `rax` is a bit, as `A + Q·n < 2·2^(128k)`
     have hA : A < 2 ^ (64 * k) * 2 ^ (64 * k) := by
