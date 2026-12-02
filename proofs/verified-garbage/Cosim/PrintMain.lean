@@ -1,5 +1,6 @@
 import Cosim.Progs
 import Cosim.ProgsX86_64
+import AvxIfma.Progs
 import VerifiedGarbage.TCB.AArch64.Print
 import VerifiedGarbage.TCB.X86_64.Print
 
@@ -16,6 +17,13 @@ different text. `admin/vg-bytes` checks that this is VG's assembly text of
 each function, and so that VG's assembly files are the printed text of the
 `Prog`s that rind's axioms are about; rind's machine code is checked against
 that text.
+
+`vg-print x86_64-vex` prints the same of the routines of `AvxIfma.Progs`, the
+code rind runs with AVX-IFMA, each `vpmadd52luq` and `vpmadd52huq` marked
+`{vex}`, the encoding rind's code has, which the model's instruction means as
+well as its EVEX one (`TCB/X86_64/Avx.lean`). `admin/vg-bytes` checks each
+function of `rind/src/low/x86_64/avx_ifma/` is the text printed of it, and
+that each other is VG's.
 -/
 
 open VG
@@ -39,12 +47,13 @@ def asmLines (call : String) : List Line → Bool → List String
 /-- Prints each routine of `routines` and each function it calls, as the
 module doc describes: `false` if two calls name one function with different
 text. -/
-def printRoutines {M : ISA} [Emitter M] (routines : List (String × Prog M)) : IO Bool := do
+def printRoutines {M : ISA} [Emitter M] (routines : List (String × Prog M))
+    (mark : String → String := id) : IO Bool := do
   let P := (inferInstance : Emitter M).printer
   let mut seen : List (String × List String) := []
   let mut ok := true
   for (name, code) in routines ++ routines.flatMap fun (_, c) => c.calls do
-    let text := asmLines P.call (P.function code) false
+    let text := (asmLines P.call (P.function code) false).map mark
     match seen.lookup name with
     | some t =>
       if t != text then
@@ -75,10 +84,19 @@ def x86_64Routines : List (String × Prog X86_64.isa) :=
    ("vg_x25519_exchange_ifma", Cosim.ProgsX86_64.exchangeIfma),
    ("vg_ed25519_verify_avx2_ifma", Cosim.ProgsX86_64.verifyAvx2Ifma)]
 
+def vexRoutines : List (String × Prog X86_64.isa) :=
+  [("vg_x25519_exchange_ifma", AvxIfma.exchange),
+   ("vg_ed25519_verify_avx2_ifma", AvxIfma.verify)]
+
+/-- `{vex}` before `vpmadd52luq` and `vpmadd52huq`. -/
+def markVex (l : String) : String :=
+  if l.startsWith "vpmadd52luq " || l.startsWith "vpmadd52huq " then "{vex} " ++ l else l
+
 def main (args : List String) : IO UInt32 := do
   let ok ← if args == ["aarch64"] then printRoutines aarch64Routines
     else if args == ["x86_64"] then printRoutines x86_64Routines
+    else if args == ["x86_64-vex"] then printRoutines vexRoutines markVex
     else do
-      IO.eprintln "usage: vg-print aarch64 | x86_64"
+      IO.eprintln "usage: vg-print aarch64 | x86_64 | x86_64-vex"
       return 2
   return if ok then 0 else 1

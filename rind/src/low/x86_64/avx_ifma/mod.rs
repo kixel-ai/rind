@@ -43,9 +43,9 @@ mod tests {
     // The converter's own instructions must not use the red zone, which
     // Windows x86_64 lacks: none of its text lines has a memory operand
     // below the stack pointer, and a routine that spills allocates its slots
-    // with `lea` on entry and frees them before each of its returns, so the
-    // stack pointer is the caller's again there. The `.byte` lines are VG's
-    // instructions, unchanged, which this test cannot read.
+    // with one `lea` and frees them with another before any of its returns,
+    // so the stack pointer is the caller's again there. The `.byte` lines
+    // are VG's instructions, unchanged, which this test cannot read.
     #[test]
     fn spills_stay_above_the_stack_pointer() {
         for source in SOURCES {
@@ -54,17 +54,25 @@ mod tests {
                 .filter(|line| !line.starts_with("//"))
                 .map(|line| line.trim_start().trim_start_matches("r#\""))
                 .collect();
-            let is_adjust = |line: &str| line.starts_with("lea ") && line.ends_with("(%rsp), %rsp");
+            let adjust = |line: &str| -> Option<i64> {
+                let offset = line.strip_prefix("lea ")?.strip_suffix("(%rsp), %rsp")?;
+                offset.parse().ok()
+            };
+            let mut allocs = 0;
+            let mut depth = 0;
             for line in &asm {
                 let below = line.contains("-") && line.contains("(%rsp)");
-                assert!(!below || is_adjust(line), "red zone access: {line}");
+                assert!(!below || adjust(line).is_some(), "red zone access: {line}");
+                if let Some(offset) = adjust(line) {
+                    allocs += usize::from(offset < 0);
+                    depth -= offset;
+                    assert!(depth >= 0, "frees more than it allocated: {line}");
+                }
+                if *line == ".byte 0xc3" {
+                    assert_eq!(depth, 0, "returns with its frame allocated");
+                }
             }
-            let allocs = asm.iter().filter(|l| l.starts_with("lea -")).count();
-            let rets: Vec<usize> = (0..asm.len()).filter(|&i| asm[i] == ".byte 0xc3").collect();
-            assert!(allocs <= 1, "one allocation, on entry");
-            for ret in rets {
-                assert_eq!(allocs == 1, is_adjust(asm[ret - 1]), "freed before ret");
-            }
+            assert!(allocs <= 1, "one allocation");
         }
     }
 }
