@@ -5280,6 +5280,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "rind-kem"
+version = "0.3.0"
+dependencies = [
+ "crabgrind 0.4.0",
+ "hybrid-array",
+ "kem",
+ "ml-kem",
+ "rind",
+]
+
+[[package]]
 name = "rind-object-store"
 version = "0.14.4"
 dependencies = [

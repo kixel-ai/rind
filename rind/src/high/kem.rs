@@ -313,11 +313,7 @@ impl<A: MlKem> DecapsulationKey<A> {
 }
 
 impl<A: Algorithm> Drop for DecapsulationKey<A> {
-    // The private key's own drop wipes it, so this wipes the encapsulation
-    // key, once it frees its decoded form, and the seed.
     fn drop(&mut self) {
-        A::free_decoded(Internal(()), &mut self.public.key);
-        low::zeroise_value(&mut self.public);
         low::zeroise_value(&mut self.seed);
     }
 }
@@ -403,6 +399,13 @@ impl<A: Algorithm> Clone for EncapsulationKey<A> {
         Self {
             key: self.key.clone(),
         }
+    }
+}
+
+impl<A: Algorithm> Drop for EncapsulationKey<A> {
+    fn drop(&mut self) {
+        A::free_decoded(Internal(()), &mut self.key);
+        low::zeroise_value(self);
     }
 }
 

@@ -176,6 +176,7 @@ Each crate's README shows its setup.
 | [rind-rcgen][] | certificates through [rcgen](https://github.com/rustls/rcgen) |
 | [rind-rand-core][] | rind's random source as a [rand_core](https://github.com/rust-random/rand) RNG, such as RustCrypto's crates take |
 | [rind-digest][], [rind-aead][], [rind-signature][] | [RustCrypto](https://github.com/RustCrypto)'s `digest`, `aead`, and `signature` traits (`Digest`, `Mac`, `Aead`, `Signer`, `Verifier`), one crate per trait crate, on the newest majors (not yet published) and on the previous majors (`digest` 0.10, `aead` 0.5, `signature` 2) from the [`rustcrypto-prev`](https://github.com/kixel-ai/rind/tree/rustcrypto-prev) branch (not yet published) |
+| [rind-kem][] | RustCrypto's `kem` 0.3 traits for ML-KEM-512, ML-KEM-768, and ML-KEM-1024 (not yet published) |
 | [rind-openssl][] | X25519, Ed25519, ML-KEM, and ML-DSA, and with `ec = 1` ECDSA and ECDH on P-256, P-384, and P-521, for whatever links OpenSSL 3, as a provider its configuration loads; built from source |
 | [rind-dart][] | Dart and Flutter, through FFI, as the `rind` package on [pub.dev](https://pub.dev/packages/rind) |
 | [rind_cryptography][] | Dart and Flutter, as the `rind_cryptography` package, with the `cryptography` package's API on rind |
@@ -359,6 +360,7 @@ from other projects keeps its source's license, which [LICENSE] lists.
 [rind-rand-core]: https://github.com/kixel-ai/rind/tree/main/rind-rand-core
 [rind-digest]: https://github.com/kixel-ai/rind/tree/main/rind-digest
 [rind-aead]: https://github.com/kixel-ai/rind/tree/main/rind-aead
+[rind-kem]: https://github.com/kixel-ai/rind/tree/main/rind-kem
 [rind-signature]: https://github.com/kixel-ai/rind/tree/main/rind-signature
 [rind-dart]: https://github.com/kixel-ai/rind/tree/main/rind-dart
 [rind_cryptography]: https://github.com/kixel-ai/rind/tree/main/rind-dart/cryptography
