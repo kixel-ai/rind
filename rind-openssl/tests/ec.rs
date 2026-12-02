@@ -618,6 +618,28 @@ fn other_curves_are_refused_not_handed_on() {
 }
 
 #[test]
+fn curve_name_case_agrees_with_the_default_provider() {
+    let ctx = Context::new();
+    for (short, nist, lowercase, canonical) in [
+        ("PRIME256V1", "P-256", "p-256", "prime256v1"),
+        ("SeCp384R1", "P-384", "p-384", "secp384r1"),
+        ("SECP521R1", "P-521", "p-521", "secp521r1"),
+    ] {
+        for (propq, provider) in [(DEFAULT, "default"), (RIND, "rind")] {
+            for group in [short, nist] {
+                let key = ctx.generate(group, propq).unwrap();
+                assert_eq!(key.provider(), provider, "{group}");
+                assert_eq!(key.utf8(c"group"), canonical, "{group}");
+            }
+            assert!(
+                ctx.generate(lowercase, propq).is_err(),
+                "{provider}: {lowercase}"
+            );
+        }
+    }
+}
+
+#[test]
 fn ecdh_agrees_with_the_default_provider() {
     let ctx = Context::new();
     for curve in CURVES {
