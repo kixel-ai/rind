@@ -204,51 +204,64 @@ def srcsHeld (A : Abs) : List VReg → List VReg → Bool
 def zeroIdiom (vi : VI) : Bool :=
   vi.k == .bin .pxor && match vi.srcs with | [a, b] => a == b | _ => false
 
-/-- The original's instruction `i` and its counterpart `j`. -/
-def step (A : Abs) (i j : Instr) : Option Abs :=
-  let noRsp (rs : List Reg) : Bool := A.mode != .frame || !rs.contains .rsp
+/-- The registers `rs` are not `rsp`, where the stack pointers differ. -/
+def noRsp (A : Abs) (rs : List Reg) : Bool := A.mode != .frame || !rs.contains .rsp
+
+/-- A vector instruction on registers and its counterpart, which computes
+the same from registers holding its sources (or zero, from any). -/
+def stepVec (A : Abs) (i j : Instr) : Option Abs :=
   match vinfo i, vinfo j with
   | some vi, some vj =>
     match vj.d with
     | .lo p =>
-      if vi.k == vj.k && vi.len == vj.len && vi.gs == vj.gs && noRsp vi.gs &&
+      if vi.k == vj.k && vi.len == vj.len && vi.gs == vj.gs && noRsp A vi.gs &&
           ((zeroIdiom vi && zeroIdiom vj) || srcsHeld A vi.srcs vj.srcs) then
         some ((A.kill vi.d).setReg p (some (.reg vi.d)))
       else none
     | .hi _ => none
-  | _, _ =>
-    match i, j with
-    | .vmovdquLoad .l256 d m, .vmovdquLoad .l256 p m' =>
-      if m == m' && noRsp (memRegs m) then some ((A.kill (.lo d)).setReg p (some (.reg (.lo d))))
-      else none
-    | .vmovdquStore .l256 m r, .vmovdquStore .l256 m' p =>
-      if m == m' && noRsp (memRegs m) && A.reg p == some (.reg (.lo r)) then some A else none
-    | .movdquStore m r, .movdquStore m' p =>
-      if m == m' && noRsp (memRegs m) && A.reg p == some (.reg (.lo r)) then some A else none
-    | .movqR d r, .movqR d' p =>
-      if d == d' && d != .rsp && A.reg p == some (.reg (.lo r)) then some A else none
-    | .xop (.movq d g), .xop (.movq d' g') =>
-      if d == d' && g == g' && noRsp [g] then
-        some ((A.kill (.lo d)).setReg d
-          (if A.reg d == some (.reg (.lo d)) then some (.reg (.lo d)) else none))
-      else none
-    | .vop .vzeroupper, .vop .vzeroupper =>
-      -- Bits 255:128 of `ymm0`–`ymm15` are zeroed on both machines: a
-      -- register holding one of them, or zero, still does, and one holding
-      -- one of `ymm16`–`ymm31` no longer does; a slot holding one of
-      -- `ymm0`–`ymm15` no longer does.
-      some { A with
-        regs := A.regs.map fun v => match v with
-          | some (.reg (.lo r)) => some (.reg (.lo r))
-          | some .zero => some .zero
-          | _ => none
-        slots := A.slots.map fun v => match v with
-          | some (.reg (.lo _)) => none
-          | v => v }
-    | _, _ =>
-      match sinfo i with
-      | some (rd, wr) => if i == j && noRsp rd && !wr.contains .rsp then some A else none
-      | none => none
+  | _, _ => none
+
+/-- A vector instruction that moves data to or from memory or a
+general-purpose register, and its counterpart. -/
+def stepMem (A : Abs) : Instr → Instr → Option Abs
+  | .vmovdquLoad .l256 d m, .vmovdquLoad .l256 p m' =>
+    if m == m' && noRsp A (memRegs m) then some ((A.kill (.lo d)).setReg p (some (.reg (.lo d))))
+    else none
+  | .vmovdquStore .l256 m r, .vmovdquStore .l256 m' p =>
+    if m == m' && noRsp A (memRegs m) && A.reg p == some (.reg (.lo r)) then some A else none
+  | .movdquStore m r, .movdquStore m' p =>
+    if m == m' && noRsp A (memRegs m) && A.reg p == some (.reg (.lo r)) then some A else none
+  | .movqR d r, .movqR d' p =>
+    if d == d' && d != .rsp && A.reg p == some (.reg (.lo r)) then some A else none
+  | .xop (.movq d g), .xop (.movq d' g') =>
+    if d == d' && g == g' && noRsp A [g] then
+      some ((A.kill (.lo d)).setReg d
+        (if A.reg d == some (.reg (.lo d)) then some (.reg (.lo d)) else none))
+    else none
+  | .vop .vzeroupper, .vop .vzeroupper =>
+    -- Bits 255:128 of `ymm0`–`ymm15` are zeroed on both machines: a
+    -- register holding one of them, or zero, still does, and one holding
+    -- one of `ymm16`–`ymm31` no longer does; a slot holding one of
+    -- `ymm0`–`ymm15` no longer does.
+    some { A with
+      regs := A.regs.map fun v => match v with
+        | some (.reg (.lo r)) => some (.reg (.lo r))
+        | some .zero => some .zero
+        | _ => none
+      slots := A.slots.map fun v => match v with
+        | some (.reg (.lo _)) => none
+        | v => v }
+  | _, _ => none
+
+/-- A general-purpose instruction, and itself. -/
+def stepScalar (A : Abs) (i j : Instr) : Option Abs :=
+  match sinfo i with
+  | some (rd, wr) => if i == j && noRsp A rd && !wr.contains .rsp then some A else none
+  | none => none
+
+/-- The original's instruction `i` and its counterpart `j`. -/
+def step (A : Abs) (i j : Instr) : Option Abs :=
+  (stepVec A i j).orElse fun _ => (stepMem A i j).orElse fun _ => stepScalar A i j
 
 /-- An instruction of the re-encoded code alone: a save to a slot of the
 frame, a restore from one, or the zeroing of a register. -/
