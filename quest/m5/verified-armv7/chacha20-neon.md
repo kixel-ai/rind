@@ -6,7 +6,7 @@
 
 ## Plan
 
-Split from `quest/m5/verified-armv7/chacha20-poly1305.md` after [kixel-ai/rind#1295](https://github.com/kixel-ai/rind/pull/1295) proved `ChaCha20_ctr32_nohw` (maintainer decision 2026-12-02, [comment](https://github.com/kixel-ai/rind/pull/1295#issuecomment-7332608941)).
+Split from `quest/m5/verified-armv7/chacha20-poly1305.md` after [kixel-ai/rind#1295](https://github.com/kixel-ai/rind/pull/1295) proved `ChaCha20_ctr32_nohw`. PR #1295 tracked the remaining pieces as GitHub issues only because quest v0.33 refuses new quest files on a non-planning branch; decided 2026-12-01 (maintainer, `/quest-import` in [kixel-ai/rind#1382](https://github.com/kixel-ai/rind/pull/1382)): ✅ promote `#1359`-`#1362` into four flat sibling quests replacing `chacha20-poly1305.md` and close `#1358` (HOL Light byte-lemma deduplication) as not planned (rejected: keeping them only as issues under one parent quest; tracking `#1358`).
 
 - The routine is ~540 instructions. Each pass of `.Lchacha_oop_neon` computes four blocks (three in NEON lanes, one in integer registers) interleaving their double rounds. `.Lchacha_tail_neon` handles 192-, 128-, and 64-byte tails and the byte loop; `.Lchacha_break_neon` moves a remainder of <= 128 bytes onto the integer routine's frame and jumps to `.Lchacha_oop`, so `CHACHA_LOOP` carries the proof from there.
 - Reuse the existing `ChaCha20_ctr32_nohw-32..ChaCha20_ctr32_neon` extraction and the integer routine's byte and keystream lemmas (`chacha_bnum`, `chacha20_kbyte`, `CHACHA20_STATE_BNUM`, etc.).
