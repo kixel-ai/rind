@@ -1052,6 +1052,14 @@ PY
     release dalek
 }
 
+# A hosted runner can limit overlapping Lake builds independently of replay.
+lake_build() (
+    if [[ -n ${RIND_PROVE_BUILD_THREADS:-} ]]; then
+        export LEAN_NUM_THREADS=$RIND_PROVE_BUILD_THREADS
+    fi
+    lake build "$@"
+)
+
 # Fetches Mathlib and Aeneas for the Lean proofs, from `proofs/`. Mathlib's
 # cache unpacks a copy into each checkout, so take Mathlib and Aeneas from
 # Lake's artifact cache, which `lakefile.toml` turns on, when another checkout
@@ -1066,7 +1074,7 @@ lean_deps() {
     if ((status == 3)); then
         lake clean
         lake exe cache get
-        lake build Mathlib Aeneas
+        lake_build Mathlib Aeneas
     elif ((status != 0)); then
         return "$status"
     fi
@@ -2869,7 +2877,7 @@ lean_deps
 lake_get
 # The mappings, which archive each module's outputs, only for `lake_put`.
 echo "admin/prove: building Lean proofs" >&2
-lake build ${RIND_PROVE_CACHE_HOST:+-o "../$out/lake-outputs.jsonl"}
+lake_build ${RIND_PROVE_CACHE_HOST:+-o "../$out/lake-outputs.jsonl"}
 lake_put "../$out/lake-outputs.jsonl"
 if [[ ${#skipped[@]} -eq 0 ]]; then
     echo "admin/prove: checking x86_64 SIMD vectors" >&2

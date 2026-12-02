@@ -334,9 +334,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
-      # Limit overlapping Lean processes during rind's module build. In the
-      # key-and-proof comparison, three Lake workers saved 1.7 GiB at the peak.
-      LEAN_NUM_THREADS: "3"
+      # Three Lake workers saved 1.7 GiB at the peak of the module build.
+      # Kernel replay fits admin/prove's four-worker default.
+      RIND_PROVE_BUILD_THREADS: "3"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
