@@ -61,8 +61,8 @@ renames [rind-aws-lc-rs](#rind-aws-lc-rs) to `aws-lc-rs` the same way.
 | `HKDF_SHA256`, `HKDF_SHA384`, `HKDF_SHA512` | the same |
 | `HKDF_SHA1_FOR_LEGACY_USE_ONLY` | `legacy::HKDF_SHA1` |
 | `Prk::new_less_safe(HKDF_SHA256, prk)` | `Prk::new(&HKDF_SHA256, prk)` |
-| `prk.expand(info, alg)?`, for a key | the same, which never fails in rind; rind-fips refuses an empty `info` |
-| `prk.expand(info, len)?.fill(out)?`, with your own `KeyType` for `len` | `prk.fill(info, out)?`, failing with `Error::WrongLength` beyond 255 hash outputs; rind-fips also refuses an empty `info` |
+| `prk.expand(info, alg)?`, for a key | the same, which never fails in rind; rind-fips refuses an empty `info`, where rind-aws-lc-rs's `fips` build follows aws-lc-rs and derives it |
+| `prk.expand(info, len)?.fill(out)?`, with your own `KeyType` for `len` | `prk.fill(info, out)?`, failing with `Error::WrongLength` beyond 255 hash outputs; rind-fips also refuses an empty `info`, where rind-aws-lc-rs's `fips` build follows aws-lc-rs and derives it |
 | your own `KeyType` | none: it is sealed, for an `aead`, `aead::quic`, `hmac`, or `hkdf` algorithm |
 | `UnboundKey::from(okm)`, `HeaderProtectionKey::from(okm)`, `hmac::Key::from(okm)`, `Prk::from(okm)` | `aead::Key::from(okm)`, `HeaderProtectionKey::from(okm)`, `hmac::Key::from(okm)`, `Prk::from(okm)` with `&HKDF_SHA256` |
 | `Salt::from(okm)` | none |
@@ -86,6 +86,7 @@ reuses it. `verify` refuses a stored value shorter than the HMAC output with
 | aws-lc-rs | rind |
 |---|---|
 | `LessSafeKey::new(UnboundKey::new(&alg, key)?)` | `Key::new(&alg, key)?` |
+| ring's `LessSafeKey::clone` | `Key::clone`, which copies the expanded key and wipes the copy on its own drop. aws-lc-rs's `LessSafeKey` has no `clone`, but RustCrypto's AEADs and ring's key do, and code built on them, such as `hpke`, clones keys: without it, the caller would keep the key's bytes to expand it again |
 | `SealingKey`, `OpeningKey`, `BoundKey`, `NonceSequence`, `nonce_sequence::{Counter32, Counter64}` and their builders | `Key`, given a `Nonce` per call from a sequence number the protocol keeps: `Nonce::from_sequence(&iv, seq)` XORs it into the IV's last eight bytes, as TLS 1.3, QUIC, and HPKE do, and gives `Counter64`'s nonce from an IV of its identifier then eight zero bytes |
 | `seal_in_place_append_tag(nonce, Aad::from(aad), in_out)` | `seal_in_place_append_tag(nonce, aad, in_out)`, with `aad: &[u8]` |
 | `seal_in_place_separate_tag`, `open_in_place` | the same, with `aad: &[u8]` |
@@ -456,8 +457,9 @@ items it leaves out and the inputs it refuses where ring takes them.
 rind-aws-lc-rs offers aws-lc-rs 1.x's API name for name for every item rind
 backs, so a crate on aws-lc-rs swaps it in with `aws-lc-rs = { package =
 "rind-aws-lc-rs", version = "1" }` and no code changes. The rename reaches
-only that crate. It accepts every aws-lc-rs feature but `fips`, and wipes keys
-as aws-lc-rs does. Its [README](rind-aws-lc-rs/README.md) lists
+only that crate. It accepts every aws-lc-rs feature, `fips` included on glibc
+Linux x86_64 and aarch64, where it runs what rind-fips approves in its module,
+and wipes keys as aws-lc-rs does. Its [README](rind-aws-lc-rs/README.md) lists
 the items it leaves out, such as SHA-224 and the PKCS#1 v1.5 encryption keys,
 and where it behaves differently.
 
@@ -513,9 +515,9 @@ own adapter. Each module keeps the path, names, and re-exports of the RustCrypto
 crate it stands in for, so a `use sha2::{Digest, Sha256}` becomes `use
 rind_digest::sha2::{Digest, Sha256}` and the rest of the code is unchanged;
 each crate's `tests/upstream.rs` builds its upstreams' examples that way. Each
-README lists what rind cannot back. `kem`'s traits wait on rind taking a
-caller's ML-KEM message. A project on the previous trait majors (`digest` 0.10,
-`aead` 0.5, `signature` 2) takes `rind-digest` 0.10, `rind-aead` 0.5, and
+README lists what rind cannot back. `kem`'s traits wait on `rind-kem`, which
+encapsulates through `kem::Message`. A project on the previous trait majors (`digest` 0.10, `aead`
+0.5, `signature` 2) takes `rind-digest` 0.10, `rind-aead` 0.5, and
 `rind-signature` 2, ports of these on the
 [`rustcrypto-prev`](https://github.com/kixel-ai/rind/tree/rustcrypto-prev)
 branch with the module paths its older upstream crates have; the tables and
@@ -616,7 +618,7 @@ install ring's if nothing is installed first.
 | s2n-quic 1 | s2n-quic-crypto always links aws-lc-rs | Unsupported |
 | quiche 0.30 | BoringSSL | Unsupported: C |
 | dimpl 0.9 | default aws-lc-rs | **rind-dimpl** |
-| str0m 0.25 | default aws-lc-rs | **rind-str0m** |
+| str0m 0.26 | default aws-lc-rs | **rind-str0m** |
 | webrtc 0.21 (rtc 0.21) | default `crypto-ring`, or `crypto-aws-lc-rs` | **Patch**: the default `crypto-ring` |
 | webrtc-dtls 0.12, stun 0.17, turn 0.17 | ring, unconditionally | **Patch** |
 | libp2p-tls 0.7, libp2p-quic 0.14, libp2p-noise 0.47 | aws-lc-rs and ring, unconditionally | Unsupported: needs a provider hook upstream |

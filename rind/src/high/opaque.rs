@@ -131,8 +131,10 @@ enum GroupId {
 enum Stretch {
     Argon2id(Cost),
     /// RFC 9807's test vectors' identity function, which no shipped suite
-    /// may reach.
-    #[cfg(test)]
+    /// may reach: only the tests and `cargo fuzz`, which sets
+    /// `cfg(fuzzing)`, build it, never a Cargo feature, so no build of rind
+    /// can drop the password hardening.
+    #[cfg(any(test, fuzzing))]
     Identity,
 }
 
@@ -172,6 +174,34 @@ pub static P256_SHA256_ARGON2ID: Suite = Suite {
     stretch: Stretch::Argon2id(Params::FIRST_RECOMMENDED.cost()),
     name: "OPAQUE-3DH(P256-SHA256, Argon2id)",
 };
+
+/// RFC 9807's test vectors' configurations, which stretch with the identity.
+#[cfg(any(test, fuzzing))]
+static RISTRETTO255_IDENTITY: Suite = Suite {
+    group: GroupId::Ristretto255,
+    stretch: Stretch::Identity,
+    name: "OPAQUE-3DH(ristretto255-SHA512, Identity)",
+};
+
+#[cfg(any(test, fuzzing))]
+static P256_IDENTITY: Suite = Suite {
+    group: GroupId::P256,
+    stretch: Stretch::Identity,
+    name: "OPAQUE-3DH(P256-SHA256, Identity)",
+};
+
+/// The fuzzer's suite for each group, which stretches with the identity so
+/// that a client finishes in microseconds rather than 2 GiB of Argon2id.
+/// `fuzz/fuzzer/opaque.rs` drives rind's client against opaque-ke's server
+/// with them.
+#[cfg(fuzzing)]
+#[doc(hidden)]
+pub fn fuzzing_suite(p256: bool) -> &'static Suite {
+    match p256 {
+        false => &RISTRETTO255_IDENTITY,
+        true => &P256_IDENTITY,
+    }
+}
 
 /// A suite's group, with the algorithms its hash runs.
 trait Ake: Group {
@@ -370,7 +400,7 @@ impl Stretch {
     fn apply(self, msg: &[u8], out: &mut [u8]) -> Result<(), Error> {
         match self {
             Self::Argon2id(cost) => argon2id(cost, msg, &STRETCH_SALT, &[], &[], out),
-            #[cfg(test)]
+            #[cfg(any(test, fuzzing))]
             Self::Identity => {
                 out.copy_from_slice(msg);
                 Ok(())

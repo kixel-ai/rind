@@ -203,8 +203,8 @@ module semver '^(rind[^/]*/(src/|Cargo\.toml$)|sh/semver\.sh$)' \
 # theirs in tests/upstream.rs (admin/adapter-api says why).
 module adapters '^(rind/(src/|Cargo\.toml$)|rind-(aws-lc-rs|ring|rustls|rcgen|jsonwebtoken|dimpl|str0m|openmls)/(src/|Cargo\.toml$|README\.md$)|Cargo\.lock$|flake\.(nix|lock)$|admin/adapter-api$)' \
     tools='cargo python3' compiles
-module license '^(rind/src/|rind/LICENSE$|rind-python/LICENSE$|admin/scan-license$)' \
-    tools='find grep' check
+module license '^(rind/src/|LICENSE$|rind[^/]*/((cryptography/)?LICENSE|Cargo\.toml)$|admin/scan-license$)' \
+    tools='cmp find grep' check fix
 # TESTING.md's table names every export, test, and vector file.
 module testing '^(TESTING\.md$|admin/testing$|rind/(src|tests)/|fuzz/)' \
     tools='python3' check
@@ -601,6 +601,21 @@ step() {
                 # targets.
                 run cargo nextest run -p rind-acvp --features module --tests --locked --cargo-profile test-fast
             fi
+            # rind-aws-lc-rs's `fips` feature backs its services with rind-fips's
+            # module, so it builds and tests only where that module exists. Its
+            # `skip` list keeps the feature out of admin/adapter-api.
+            if names rind-aws-lc-rs "${packages[@]}" &&
+                [[ "$(rustc -vV | sed -n 's/^host: //p')" =~ ^(x86_64|aarch64)-unknown-linux-gnu$ ]]; then
+                run cargo clippy -p rind-aws-lc-rs --features fips --all-targets --locked -- --deny warnings
+                run cargo nextest run -p rind-aws-lc-rs --features fips --locked --no-tests=warn --cargo-profile test-fast
+            fi
+            # rind-rustls's `fips` feature does the same for the TLS provider,
+            # and its `skip` list keeps it out of admin/adapter-api too.
+            if names rind-rustls "${packages[@]}" &&
+                [[ "$(rustc -vV | sed -n 's/^host: //p')" =~ ^(x86_64|aarch64)-unknown-linux-gnu$ ]]; then
+                run cargo clippy -p rind-rustls --features fips --all-targets --locked -- --deny warnings
+                run cargo nextest run -p rind-rustls --features fips --locked --no-tests=warn --cargo-profile test-fast
+            fi
             [[ "$action" == ci ]] || return 0
             # Doc tests need a library. No packages at all means the workspace.
             mapfile -t libs < <(sh/select.sh "$changed" "$all" --lib)
@@ -831,6 +846,7 @@ step() {
         check:adapters) run python3 admin/adapter-api ;;
         check:quest) run quest check ;;
         check:license) run bash admin/scan-license ;;
+        fix:license) run bash admin/scan-license fix ;;
         check:testing) run python3 admin/testing ;;
         check:audit) run python3 admin/audit check ;;
         fix:audit) run python3 admin/audit fix ;;

@@ -15,6 +15,7 @@ use crate::low;
 
 // Keep all-zero valid when drop wipes the whole enum.
 #[repr(u8)]
+#[derive(Clone)]
 pub(crate) enum AesKey {
     /// AES-NI's, which the key picks when the CPU has AES-NI and PCLMULQDQ.
     Hw(HwKey),
@@ -64,9 +65,7 @@ impl AesKey {
     /// `Debug`.
     pub(crate) fn key_len(&self) -> usize {
         match self {
-            Self::Hw(HwKey::Aes128(_)) => 16,
-            Self::Hw(HwKey::Aes192(_)) => 24,
-            Self::Hw(HwKey::Aes256(_)) => 32,
+            Self::Hw(key) => key.key_len(),
             Self::Vpaes(key) => key.key_len(),
             Self::Nohw(key) => key.key_len(),
         }
@@ -156,6 +155,7 @@ impl HwDecKey {
 }
 
 /// A key for AES-NI.
+#[derive(Clone)]
 pub(crate) enum HwKey {
     Aes128(AesKey128),
     Aes192(AesKey192),
@@ -163,6 +163,15 @@ pub(crate) enum HwKey {
 }
 
 impl HwKey {
+    /// The key's length in bytes, 16, 24, or 32.
+    pub(crate) fn key_len(&self) -> usize {
+        match self {
+            Self::Aes128(_) => 16,
+            Self::Aes192(_) => 24,
+            Self::Aes256(_) => 32,
+        }
+    }
+
     #[must_use]
     pub(crate) fn encrypt_block(&self, block: &[u8; 16]) -> [u8; 16] {
         match self {
@@ -272,6 +281,7 @@ impl RoundKeys512 {
 /// Laid out as BoringSSL's `AES_KEY`: round key `i` at byte `16 * i`, and at
 /// byte 240 the number of rounds less one, as AES-NI code counts them.
 #[repr(C)]
+#[derive(Clone)]
 pub(crate) struct AesKey128 {
     round_keys: [__m128i; 10 + 1],
     unused: [__m128i; 4],
@@ -315,6 +325,7 @@ impl AesKey128 {
 ///
 /// Laid out as BoringSSL's `AES_KEY`, as [`AesKey128`] is.
 #[repr(C)]
+#[derive(Clone)]
 pub(crate) struct AesKey192 {
     round_keys: [__m128i; 12 + 1],
     unused: [__m128i; 2],
@@ -358,6 +369,7 @@ fn zero() -> __m128i {
 ///
 /// Laid out as BoringSSL's `AES_KEY`, as [`AesKey128`] is.
 #[repr(C)]
+#[derive(Clone)]
 pub(crate) struct AesKey256 {
     round_keys: [__m128i; 14 + 1],
     rounds: u32,

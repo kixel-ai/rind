@@ -2,7 +2,7 @@ mod common;
 #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
 mod ossl_aead;
 
-use common::{AEAD_ROWS, Aead, Dit};
+use common::{AEAD_ROWS, Aead, Buf, Dit};
 
 const KEY: [u8; 32] = [0; 32];
 const NONCE: [u8; 12] = [0; 12];
@@ -51,7 +51,7 @@ fn test_rind_chacha(key: &rind::aead::Key, nonce: &[u8; 12], aad: &[u8], buf: &m
 struct Seal<K> {
     key: K,
     aad: &'static [u8],
-    buf: Vec<u8>,
+    buf: Buf,
 }
 
 impl<K> Seal<K> {
@@ -70,7 +70,7 @@ impl<K> Seal<K> {
 struct Open<K> {
     key: K,
     aad: &'static [u8],
-    buf: Vec<u8>,
+    buf: Buf,
     stride: usize,
 }
 
@@ -78,7 +78,7 @@ impl<K> Open<K> {
     /// Seals `row` with rind, then makes the row's key from the tag.
     fn new(row: Aead, make: impl FnOnce([u8; 16]) -> K) -> Self {
         let stride = row.len().next_multiple_of(4096);
-        let mut buf = vec![0; stride + row.len()];
+        let mut buf = Buf::zeros(stride + row.len());
         let tag = rind::aead::Key::new(&rind::aead::CHACHA20_POLY1305, &KEY)
             .unwrap()
             .seal_in_place_separate_tag(
@@ -193,12 +193,12 @@ mod chacha20poly1305 {
 
     /// libcrux seals out of place, into a ciphertext buffer of its own, with
     /// a tag.
-    fn libcrux_seal(row: Aead) -> Seal<(Vec<u8>, [u8; 16])> {
+    fn libcrux_seal(row: Aead) -> Seal<(Buf, [u8; 16])> {
         Seal::new((row.size.zeros(), [0; 16]), row)
     }
 
     #[bench(args = AEAD_ROWS, setup = libcrux_seal)]
-    fn libcrux(s: &mut Seal<(Vec<u8>, [u8; 16])>) {
+    fn libcrux(s: &mut Seal<(Buf, [u8; 16])>) {
         let (ct, tag) = &mut s.key;
         libcrux_chacha20poly1305::encrypt_detached(&KEY, &s.buf, ct, tag, s.aad, &NONCE).unwrap();
     }
