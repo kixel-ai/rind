@@ -15,5 +15,5 @@ getrandom = ["rind-aead/getrandom"]
 rand_core = ["rind-aead/rand_core"]
 
 [dependencies]
-aes = { version = "0.9", optional = true }
+aes = { version = "0.9", features = ["zeroize"], optional = true }
 rind-aead = { path = "../../rind-aead", default-features = false }

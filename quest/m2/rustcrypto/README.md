@@ -16,11 +16,10 @@ Why this one: much of the Rust ecosystem's crypto goes through RustCrypto (crate
 - rind files no upstream PRs to get itself adopted (maintainer, 2026-11-11), and nothing here does.
 - Decided 2026-11-21 (maintainer, /quest-plan): ✅ support the previous major RustCrypto traits (`rind-digest 0.10.x`, `rind-aead 0.5.x`, `rind-signature 2.x`) from a maintenance branch after the current-major adapters land on `main` (rejected: workspace-excluded directories on `main`; waiting on `patch-shims`), matching [rind-rustls-0.24](/quest/m2/adoption/rind-rustls-0.24.md).
 
-The [Cargo patch spike](../../../patch/RUSTCRYPTO.md) recommends dropping
-general-purpose shims. The released ed25519-dalek package passed 40/40 tests
+**Spike result.** The [Cargo patch spike](/patch/RUSTCRYPTO.md) recommends dropping
+general-purpose shims. ed25519-dalek from the 3.0.0 tag passed 40/40 tests
 with rind SHA-2 and showed no detectable signing or verification speed change.
 rust-hpke passed 162/162 with rind AES-GCM and processed 64-byte records at
 1.72× (seal) and 1.93× (open) the registry throughput. Adding rind SHA-2
 failed HKDF's block-level trait bound. RustCrypto SSH's requested features
 prevented Cargo from selecting either shim.
-

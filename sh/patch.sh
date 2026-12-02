@@ -8,6 +8,12 @@ set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
 
+# These unpublished RustCrypto shims use the adapters in this checkout.
+for manifest in patch/{sha2,aes-gcm}/Cargo.toml; do
+    cargo fmt --check --manifest-path "$manifest"
+    cargo clippy --manifest-path "$manifest" --all-features --target-dir target -- --deny warnings
+done
+
 args=(
     --manifest-path patch/fixture/Cargo.toml
     --config "patch.crates-io.rind-ring.path=\"$PWD/rind-ring\""

@@ -19,12 +19,13 @@ source with `cargo tree -i`. In separate patched doctest runs, dalek passed
 | [rust-hpke](https://github.com/rozbb/rust-hpke/tree/3f72e3d7753a0988eb2bcd59aa332bb9909eac1f), all features | 162/162 passed | Both selected, zero tests ran. HKDF requires `EagerHash` for SHA-256, SHA-384 and SHA-512. With AES-GCM alone, 162/162 passed, and the `agility` example completed its encryption/decryption round trips. |
 | [RustCrypto SSH](https://github.com/RustCrypto/SSH/tree/a0a6fe71b8acccfb3237a6bc1b04ab85079f2747), `ssh-key --features encryption,ed25519` | 129/139 passed. Four failures concern the maximum Windows timestamp and six compare serialized OpenSSH keys with fixtures. | Neither selected. Forcing AES-GCM fails resolution on `ssh-cipher`'s `zeroize` feature request. Forcing SHA-2 fails on `rsa`'s `sha2/zeroize` in the workspace lock resolution. No tests exercised either shim here. |
 
-The dalek control uses the unmodified release package directory with its
-checked-in vectors, outside its parent workspace, as a consumer would resolve
-its dependencies. It uses registry curve25519-dalek 5.1.0. In the tag's own
+The dalek control uses the unmodified `ed25519-dalek/` directory from the
+linked Git tag, including its test vectors. Running it outside its parent
+workspace uses registry curve25519-dalek 5.1.0. In the tag's own
 workspace, the root patches curve25519-dalek to its local 5.0.0, which
-conflicts with rind's portable dependency on 5.1. The original workspace
-passed 10/10 tests with `rand_core` before the patch. The
+conflicts with rind's portable dependency on 5.1. With the tag's workspace
+patches and registry SHA-2, the default features plus `rand_core` passed
+10/10. Forcing rind SHA-2 stopped dependency resolution. The
 [later workspace](https://github.com/dalek-cryptography/curve25519-dalek/tree/d0d2dd7863decd4db8e05d7c575c16cdca94b83b)
 has 5.1.0 and passed 41/41 with all features, but its default feature set now
 requests `sha2/zeroize`, which the shim cannot supply.
@@ -45,7 +46,8 @@ SSH has no benchmark target at the tested commit.
 
 ## Reproducing the comparison
 
-Start at the linked commits with their lockfiles. For the standalone dalek
+Use [the measured rind checkout](https://github.com/kixel-ai/rind/tree/413d782c54a97d88de8b683dc1cc4b08111ffee1/patch)
+and the linked upstream commits with their lockfiles. For the standalone dalek
 run, copy the tag's `ed25519-dalek/` and its root lockfile outside the
 workspace. Use `cargo update -p digest --precise 0.11.3` there for the
 adapter's minimum. For HPKE, use
