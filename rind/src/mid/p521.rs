@@ -531,7 +531,6 @@ impl AffinePoint {
         r
     }
 
-    #[cfg(any(not(any(rind_backend = "arm", rind_backend = "portable")), test))]
     fn negate_y(&mut self) {
         let neg_y = self.y().negate();
         self.xy[Self::Y].copy_from_slice(&neg_y.0);

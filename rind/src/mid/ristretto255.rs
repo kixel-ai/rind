@@ -4,7 +4,7 @@
 //! s2n-bignum's field and point routines. RFC 9496's formulas are rind's
 //! own, covered by its vectors and by tests against curve25519-dalek.
 //!
-//! Every operation runs in constant time: the OPRF client maps and blinds its
+//! Secret operations run in constant time: the OPRF client maps and blinds its
 //! private input, and the server multiplies by its key.
 
 use crate::low;

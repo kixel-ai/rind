@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
-//! ristretto255 (RFC 9496) over curve25519-dalek's, whose operations run in
-//! constant time.
+//! ristretto255 (RFC 9496) over curve25519-dalek.
 
 use alloc::vec::Vec;
 use curve25519_dalek::constants::RISTRETTO_BASEPOINT_TABLE;
@@ -27,7 +26,7 @@ impl Element {
         terms: impl IntoIterator<Item = (&'a Self, &'a Scalar)>,
     ) -> Self {
         use curve25519_dalek::traits::VartimeMultiscalarMul;
-        let (scalars, points): (Vec<_>, Vec<_>) = terms
+        let (scalars, points): (Vec<&_>, Vec<&_>) = terms
             .into_iter()
             .map(|(point, scalar)| (&scalar.0, &point.0))
             .unzip();

@@ -207,6 +207,10 @@ name = "blind_rsa"
 harness = false
 
 [[bench]]
+name = "frost"
+harness = false
+
+[[bench]]
 name = "oprf"
 harness = false
 
