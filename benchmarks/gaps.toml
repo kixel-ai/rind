@@ -72,7 +72,7 @@ operations = [
     "rustls-bulk/aes128-gcm", "rustls-bulk/aes256-gcm",
 ]
 on = ["desktop E-cores"]
-reason = "AES-256-GCM at 1350 B takes 1.14 to 1.15× aws-lc-rs's time, and the AES-128/256 seals and opens at 16 KB take 1.23 to 1.36×. The rustls bulk rows, which seal and open full 16 KB records, take 1.22 to 1.25×. Rind uses BoringSSL's VAES kernel, as decided in [kixel-ai/rind#1181](https://github.com/kixel-ai/rind/pull/1181#issuecomment-7255554277) after VG's kernel measured level or slower on Arrow Lake's E-cores. VG's 16 KB API rows here take 1.03 to 1.05× rind's time. The aws-lc-rs lead is specific to desktop's E-cores in this collection."
+reason = "AES-256-GCM at 1350 B takes 1.14 to 1.15× aws-lc-rs's time, and the AES-128/256 seals and opens at 16 KB take 1.23 to 1.36×. The rustls bulk rows, which seal and open full 16 KB records, take 1.22 to 1.25×. Rind uses BoringSSL's VAES kernel, as decided in [kixel-ai/rind#1181](https://github.com/kixel-ai/rind/pull/1181#issuecomment-7255554277) after VG's kernel measured level or slower on Arrow Lake's E-cores. VG's 16 KB API rows here take 1.03 to 1.05× rind's time. The aws-lc-rs lead is specific to desktop's E-cores in this collection. [Compare the kernels on both core types, including full TLS records](https://github.com/kixel-ai/rind/issues/1469)."
 
 [[gap]]
 operations = ["chacha20poly1305/32B"]
@@ -92,12 +92,12 @@ reason = "1.11× pyca/verified-garbage's time on `ovh-iad` (66.2 against 59.5 µ
 [[gap]]
 operations = ["p521-ecdh", "p521-ecdsa-sign", "p521-ecdsa-verify", "p521-ecdsa-verify-der"]
 on = ["desktop E-cores"]
-reason = "Rind takes 1.29× OpenSSL's time for ECDH and 1.22× for DER verification, and 1.32× VG's time for signing and 1.35× for fixed-format verification. The P-core ratios run from 0.77 to 1.01×. Rind uses s2n-bignum's point arithmetic and its own fixed-base comb (ALGORITHMS.md). The results compare complete operations, so identifying the cost calls for a paired comparison of arithmetic and API work."
+reason = "Rind takes 1.29× OpenSSL's time for ECDH and 1.22× for DER verification, and 1.32× VG's time for signing and 1.35× for fixed-format verification. The P-core ratios run from 0.77 to 1.01×. Rind uses s2n-bignum's point arithmetic and its own fixed-base comb (ALGORITHMS.md). [Profile fixed-base multiplication, variable-base multiplication, and API costs on both core types](https://github.com/kixel-ai/rind/issues/1468)."
 
 [[gap]]
 operations = ["rsa2048-pkcs1-sha256-sign", "rsa2048-pss-sha256-sign"]
 on = ["desktop E-cores"]
-reason = "Rind takes 1.41 to 1.42× OpenSSL 3.5.9's time on the E-cores and 0.86 to 0.89× on the P-cores. Both signing modes use the same RSA private operation. The speed plan calls for an `OPENSSL_ia32cap` A/B to see whether AVX-IFMA accounts for OpenSSL's lead before adding a tier."
+reason = "Rind takes 1.41 to 1.42× OpenSSL 3.5.9's time on the E-cores and 0.86 to 0.89× on the P-cores. Both signing modes use the same RSA private operation. [Test whether AVX-IFMA explains OpenSSL's E-core lead](https://github.com/kixel-ai/rind/issues/1470)."
 
 [[gap]]
 operations = ["sha3-256/64B"]
