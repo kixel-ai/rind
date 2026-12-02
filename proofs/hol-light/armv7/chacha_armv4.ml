@@ -1460,17 +1460,18 @@ let CHACHA_BYTES_INV = `\i s.
    read (memory :> bytes(a,i)) s = chacha_bnum (\j. word_xor (mf j) (kf j)) p i /\
    read (memory :> bytes(word_add a (word i),r - i)) s = chacha_bnum mf (p + i) (r - i)) /\
   (read ZF s <=> i = r)`;;
-let CHACHA_BYTES = prove
- (CHACHA_BYTES_GOAL,
+(* Both routines finish a partial block with the same six instructions, in
+   different registers. The integer routine first loads its three pointers. *)
+let CHACHA_BYTES_LOOP_TAC head branch inv enter =
   REWRITE_TAC[SOME_FLAGS] THEN REPEAT GEN_TAC THEN STRIP_TAC THEN
-  ENSURES_WHILE_PUP_TAC `r:num` `pc + 0x3d0` `pc + 0x3e4` CHACHA_BYTES_INV THEN
+  ENSURES_WHILE_PUP_TAC `r:num` head branch inv THEN
   ASM_REWRITE_TAC[] THEN REPEAT CONJ_TAC THENL
    [ASM_ARITH_TAC;
     (* Into the loop. *)
     REWRITE_TAC[SUB_0; ADD_CLAUSES; WORD_ADD_0; chacha_bnum; READ_COMPONENT_COMPOSE;
                 READ_BYTES_TRIVIAL] THEN
     REWRITE_TAC[GSYM READ_COMPONENT_COMPOSE] THEN
-    ENSURES_INIT_TAC "s0" THEN AARCH32_STEPS_TAC CHACHA_EXEC (1--3) THEN
+    ENSURES_INIT_TAC "s0" THEN enter THEN
     ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[];
     (* Byte i. *)
     X_GEN_TAC `i:num` THEN STRIP_TAC THEN
@@ -1491,7 +1492,7 @@ let CHACHA_BYTES = prove
     SUBGOAL_THEN
      `nonoverlapping (word_add a (word i):int32,1) (word pc,0xc9c) /\
       nonoverlapping (word_add a (word i):int32,1) (a,i) /\
-      nonoverlapping (word_add a (word i):int32,1) (stk,140) /\
+      nonoverlapping (word_add a (word i):int32,1) (stk,64) /\
       nonoverlapping (word_add a (word i):int32,1)
                      (word_add (word_add a (word i)) (word 1),r - (i + 1))`
      STRIP_ASSUME_TAC THENL [REPEAT CONJ_TAC THEN NONOVERLAPPING_TAC; ALL_TAC] THEN
@@ -1514,7 +1515,29 @@ let CHACHA_BYTES = prove
     ENSURES_INIT_TAC "s0" THEN RULE_ASSUM_TAC(REWRITE_RULE[]) THEN
     AARCH32_STEPS_TAC CHACHA_EXEC [1] THEN
     ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN
-    REWRITE_TAC[SUB_REFL; READ_COMPONENT_COMPOSE; READ_BYTES_TRIVIAL]]);;
+    REWRITE_TAC[SUB_REFL; READ_COMPONENT_COMPOSE; READ_BYTES_TRIVIAL]];;
+
+let CHACHA_BYTES = prove
+ (CHACHA_BYTES_GOAL,
+  CHACHA_BYTES_LOOP_TAC `pc + 0x3d0` `pc + 0x3e4` CHACHA_BYTES_INV
+    (AARCH32_STEPS_TAC CHACHA_EXEC (1--3)));;
+
+let CHACHA_NEON_BYTES = prove
+ (`!pc stk a r mf kf p.
+    0 < r /\ r < 64 /\ aarch32_nowrap (a:int32) r /\
+    nonoverlapping (a,r) (stk:int32,64) /\ nonoverlapping (a,r) (word pc:int32,0xc9c)
+    ==> ensures aarch32
+     (\s. aligned_bytes_loaded s (word pc) chacha_armv4_mc /\
+          read PC s = word(pc + 0xc74) /\ read SP s = stk /\ read R10 s = stk /\
+          read R12 s = a /\ read LR s = a /\ read R11 s = word r /\
+          read (memory :> bytes(stk,64)) s = chacha_bnum kf p 64 /\
+          read (memory :> bytes(a,r)) s = chacha_bnum mf p r)
+     (\s. read PC s = word(pc + 0xc8c) /\ read SP s = stk /\
+          read (memory :> bytes(a,r)) s = chacha_bnum (\j. word_xor (mf j) (kf j)) p r)
+     (MAYCHANGE [PC; R8; R9; R10; R11; R12; LR] ,, MAYCHANGE SOME_FLAGS ,,
+      MAYCHANGE [memory :> bytes(a,r)] ,, MAYCHANGE [events])`,
+  CHACHA_BYTES_LOOP_TAC `pc + 0xc74` `pc + 0xc88`
+    (subst [`R10`,`R9`; `R11`,`R8`] CHACHA_BYTES_INV) ALL_TAC);;
 
 (* ------------------------------------------------------------------------- *)
 (* The loop over blocks, from block i's head at 0x90.                        *)
@@ -1929,3 +1952,140 @@ let CHACHA20_CTR32_NOHW_SUBROUTINE_CORRECT = prove
    [ASM_REWRITE_TAC[chacha20_encrypt; LENGTH_MAP2_LE]; ASM_REWRITE_TAC[]] THEN
   MATCH_MP_TAC CHACHA_BNUM_EQ THEN REWRITE_TAC[ADD_CLAUSES] THEN REPEAT STRIP_TAC THEN
   ASM_SIMP_TAC[CHACHA20_ENCRYPT_BYTE]);;
+
+(* ------------------------------------------------------------------------- *)
+(* .Lchacha_oop_neon keeps three independent states in Q0-Q11, one row      *)
+(* per register, and interleaves them with a fourth in the integer loop's   *)
+(* register and stack layout.                                               *)
+(* ------------------------------------------------------------------------- *)
+
+let chacha_quad = new_definition
+ `chacha_quad (a:int32) (b:int32) (c:int32) (d:int32) : int128 =
+    word_join (word_join d c:int64) (word_join b a:int64)`;;
+
+(* The three VEXT offsets rotate rows for the diagonal rounds, then put
+   them back in column order. *)
+let CHACHA_NEON_EXT = map (fun n ->
+  let lanes = [`a:int32`; `b:int32`; `c:int32`; `d:int32`] in
+  let q i = list_mk_comb(`chacha_quad`,map (fun k -> el ((k+i) mod 4) lanes) (0--3)) in
+  let tm = subst [q 0,`v:int128`; q n,`w:int128`; mk_small_numeral(32*n),`k:num`]
+    `word_subword (word_join (v:int128) v:256 word) (k,128) = (w:int128)` in
+  GEN_ALL(prove(tm,REWRITE_TAC[chacha_quad] THEN CONV_TAC WORD_BLAST))) [1;2;3];;
+
+let CHACHA_NEON_XOR = prove
+ (`!a b c d e f g h.
+     word_xor (chacha_quad a b c d) (chacha_quad e f g h) =
+     chacha_quad (word_xor a e) (word_xor b f) (word_xor c g) (word_xor d h)`,
+  REWRITE_TAC[chacha_quad] THEN CONV_TAC WORD_BLAST);;
+
+let CHACHA_NEON_REV16 = prove
+ (`!x:int32. word_reversefields 16 x = word_rol x 16`,
+  GEN_TAC THEN REWRITE_TAC[WORD_EQ_BITS_ALT; BIT_WORD_REVERSEFIELDS; BIT_WORD_ROL; DIMINDEX_32] THEN
+  CONV_TAC EXPAND_CASES_CONV THEN CONV_TAC NUM_REDUCE_CONV THEN REWRITE_TAC[]);;
+
+(* VSHR followed by VSLI forms the other three rotations in each lane. *)
+let CHACHA_NEON_ROTATES = map (fun n ->
+  let tm = subst [mk_small_numeral n,`n:num`; mk_small_numeral(32-n),`m:num`;
+                  mk_small_numeral((1 lsl n)-1),`mask:num`]
+    `!x:int32. word_or (word_shl x n) (word_and (word_ushr x m) (word mask)) =
+               word_rol x n` in
+  prove(tm,CONV_TAC WORD_BLAST)) [12;8;7];;
+
+let CHACHA_NEON_LANE_CONV =
+  REWRITE_CONV(CHACHA_NEON_XOR::CHACHA_NEON_EXT) THENC
+  REWRITE_CONV[chacha_quad] THENC TOP_DEPTH_CONV WORD_SIMPLE_SUBWORD_CONV THENC
+  DEPTH_CONV WORD_NUM_RED_CONV THENC
+  REWRITE_CONV(GSYM chacha_quad::CHACHA_NEON_REV16::CHACHA_NEON_ROTATES);;
+
+let CHACHA_NEON_STEP_TAC n =
+  AARCH32_STEPS_TAC CHACHA_EXEC [n] THEN
+  RULE_ASSUM_TAC(fun th -> match concl th with
+    | Comb(Comb(Const("=",_),Comb(Comb(Const("read",_),Const(q,_)),_)),v)
+      when q.[0] = 'Q' && not (is_comb v && fst(strip_comb v) = `chacha_quad`) ->
+        CONV_RULE(RAND_CONV CHACHA_NEON_LANE_CONV) th
+    | _ -> th);;
+
+let chacha_neon_word j k = Printf.sprintf "(x%d_%d:int32)" j k;;
+let chacha_neon_list j =
+  "[" ^ String.concat "; " (map (chacha_neon_word j) (0--15)) ^ "]";;
+
+let chacha_neon_rows f =
+  let vector q =
+    Printf.sprintf "read Q%d s = chacha_quad %s" q (String.concat " "
+      (map (fun l -> "(" ^ f (q / 4) (4*(q mod 4)+l) ^ ")") (0--3))) in
+  String.concat " /\\ " (map vector (0--11) @ [chacha_rows (f 3)]);;
+
+let chacha_neon_rounds_frame =
+  "MAYCHANGE [PC; R0; R1; R2; R3; R4; R5; R6; R7; R8; R9; R10; R11; R12; LR] ,,
+   MAYCHANGE [Q0; Q1; Q2; Q3; Q4; Q5; Q6; Q7; Q8; Q9; Q10; Q11; Q12; Q13; Q14] ,,
+   MAYCHANGE SOME_FLAGS ,, MAYCHANGE [memory :> bytes(word_add stk (word 96),32)] ,,
+   MAYCHANGE [events]";;
+
+let chacha_neon_rounds_goal pre count post flags rows_in rows_out =
+  let goal = parse_term (Printf.sprintf
+   "aligned 4 (stk:int32) /\\
+    nonoverlapping (word_add stk (word 96):int32,32) (word pc:int32,0xc9c)
+    ==> ensures aarch32
+     (\\s. aligned_bytes_loaded s (word pc) chacha_armv4_mc /\\
+          read PC s = word(pc + %s) /\\ read SP s = stk /\\ read R11 s = %s /\\ %s)
+     (\\s. read PC s = word(pc + %s) /\\ read SP s = stk /\\ %s %s)
+     (%s)" pre count (chacha_neon_rows rows_in) post flags
+     (chacha_neon_rows rows_out) chacha_neon_rounds_frame) in
+  list_mk_forall(frees goal,goal);;
+
+let CHACHA_NEON_DR_GOAL = chacha_neon_rounds_goal "0x4d0" "k" "0x834"
+  "read R11 s = word_sub k (word 1) /\\
+   (read ZF s <=> word_sub k (word 1) = word 0) /\\"
+  chacha_neon_word
+  (fun j -> chacha_els ("chacha20_double_round " ^ chacha_neon_list j));;
+
+let CHACHA_NEON_DR_SPEC j =
+  let spec = if j = 3 then CHACHA_DR_SPEC else
+    (REWRITE_CONV[chacha20_double_round; chacha20_quarter_round] THENC
+     TOP_DEPTH_CONV let_CONV THENC DEPTH_CONV EL_CONV)
+    (parse_term ("chacha20_double_round " ^ chacha_xlist)) in
+  INST (map (fun k -> parse_term(chacha_neon_word j k),parse_term(chacha_xs k)) (0--15)) spec;;
+
+let CHACHA_NEON_DR = prove
+ (CHACHA_NEON_DR_GOAL,
+  REWRITE_TAC[SOME_FLAGS] THEN REPEAT GEN_TAC THEN STRIP_TAC THEN ENSURES_INIT_TAC "s0" THEN
+  MAP_EVERY CHACHA_NEON_STEP_TAC (1--217) THEN ENSURES_FINAL_STATE_TAC THEN
+  REWRITE_TAC(map CHACHA_NEON_DR_SPEC (0--3)) THEN CONV_TAC(DEPTH_CONV EL_CONV) THEN
+  ASM_REWRITE_TAC[VAL_EQ_0]);;
+
+let chacha_neon_state j = "t" ^ string_of_int j;;
+let chacha_neon_rounds i j = "chacha20_rounds " ^ i ^ " " ^ chacha_neon_state j;;
+
+let CHACHA_NEON_ROUNDS_GOAL = chacha_neon_rounds_goal "0x4d0" "word 10" "0x838" ""
+  (fun j -> chacha_els (chacha_neon_state j)) (fun j -> chacha_els (chacha_neon_rounds "10" j));;
+
+let CHACHA_NEON_ROUNDS_INV = parse_term (Printf.sprintf
+  "\\i s. (read SP s = stk /\\ read R11 s = word (10 - i) /\\ %s) /\\
+          (read ZF s <=> i = 10)"
+  (chacha_neon_rows (fun j -> chacha_els (chacha_neon_rounds "i" j))));;
+
+let CHACHA_NEON_DR_AT =
+  let words j = map (fun k -> parse_term (chacha_els (chacha_neon_rounds "i" j) k),
+                              parse_term (chacha_neon_word j k)) (0--15) in
+  INST ((`word(10 - i):int32`,`k:int32`)::List.concat(map words (0--3)))
+       (SPEC_ALL CHACHA_NEON_DR);;
+
+let CHACHA_NEON_ROUNDS = prove
+ (CHACHA_NEON_ROUNDS_GOAL,
+  REWRITE_TAC[SOME_FLAGS] THEN REPEAT GEN_TAC THEN STRIP_TAC THEN
+  ENSURES_WHILE_PUP_TAC `10` `pc + 0x4d0` `pc + 0x834` CHACHA_NEON_ROUNDS_INV THEN
+  REWRITE_TAC[ARITH] THEN REPEAT CONJ_TAC THENL
+   [REWRITE_TAC[chacha20_rounds; SUB_0] THEN ENSURES_INIT_TAC "s0" THEN
+    ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[];
+    X_GEN_TAC `i:num` THEN STRIP_TAC THEN
+    REWRITE_TAC[fst CHACHA_EXEC] THEN ENSURES_INIT_TAC "s0" THEN
+    MP_TAC(REWRITE_RULE[SOME_FLAGS] CHACHA_NEON_DR_AT) THEN ASM_REWRITE_TAC[] THEN
+    AARCH32_BIGSTEP_TAC CHACHA_EXEC "s1" THEN
+    RULE_ASSUM_TAC(REWRITE_RULE[CHACHA_DR_ELS; GSYM(CONJUNCT2 chacha20_rounds)]) THEN
+    ENSURES_FINAL_STATE_TAC THEN REWRITE_TAC[GSYM ADD1] THEN ASM_REWRITE_TAC[] THEN
+    UNDISCH_TAC `i < 10` THEN SPEC_TAC(`i:num`,`i:num`) THEN CONV_TAC EXPAND_CASES_CONV THEN
+    CONV_TAC(DEPTH_CONV(NUM_RED_CONV ORELSEC WORD_RED_CONV)) THEN REWRITE_TAC[];
+    X_GEN_TAC `i:num` THEN STRIP_TAC THEN ENSURES_INIT_TAC "s0" THEN
+    AARCH32_STEPS_TAC CHACHA_EXEC [1] THEN ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[];
+    ENSURES_INIT_TAC "s0" THEN AARCH32_STEPS_TAC CHACHA_EXEC [1] THEN
+    ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[]]);;
