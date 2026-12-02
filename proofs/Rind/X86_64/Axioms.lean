@@ -27,6 +27,7 @@ import Rind.X86_64.PointSelect
 import Rind.X86_64.MlKemCoding
 import Rind.X86_64.VgMlKem768Ct
 import Rind.X86_64.MlKemCbd
+import Rind.X86_64.MlKemRoutines
 open rind.x86_64
 
 /-!
@@ -64,7 +65,9 @@ ECDSA verification, in `Rind.X86_64.VgP384`, and for ChaCha20-Poly1305's
 and XChaCha20-Poly1305's one pass on AVX-512 IFMA in
 `Rind.X86_64.VgChaCha20Poly1305`, and, for the leakage of its ML-KEM-768
 routines (which no theorem about rind's wrappers uses), in
-`Rind.X86_64.VgMlKem768Ct`; and nothing else.
+`Rind.X86_64.VgMlKem768Ct`; for ML-KEM's AVX2 polynomial routines,
+s2n-bignum's and mlkem-native's contracts in `Rind.X86_64.MlKemRoutines`; and
+nothing else.
 Ed25519 verification takes the hypothesis `MsmS2n`, that the CPU runs its
 multi-scalar multiplication over s2n-bignum's point routines rather than the
 AVX2 port. ChaCha20-Poly1305's one pass also takes aws-lc's routines and rind's copies of
@@ -1510,3 +1513,77 @@ change to the trust base.
  sha3_keccak_f1600_spec] -/
 #guard_msgs in
 #print axioms MlKemCbd.sample_poly_cbd_spec
+
+/-- info: 'rind.x86_64.MlKemRoutines.q_data_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemRoutines.q_data_eq
+
+/-- info: 'rind.x86_64.MlKemRoutines.mlkem_ntt_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ MlKemRoutines.mlkem_ntt_axiom] -/
+#guard_msgs in
+#print axioms MlKemRoutines.mlkem_ntt_spec
+
+/-- info: 'rind.x86_64.MlKemRoutines.mlkem_intt_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ MlKemRoutines.mlkem_intt_axiom] -/
+#guard_msgs in
+#print axioms MlKemRoutines.mlkem_intt_spec
+
+/-- info: 'rind.x86_64.MlKemRoutines.mlkem_mulcache_compute_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ MlKemRoutines.mlkem_mulcache_compute_axiom] -/
+#guard_msgs in
+#print axioms MlKemRoutines.mlkem_mulcache_compute_spec
+
+/-- info: 'rind.x86_64.MlKemRoutines.mlkem_basemul_k3_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ MlKemRoutines.mlkem_basemul_k3_axiom] -/
+#guard_msgs in
+#print axioms MlKemRoutines.mlkem_basemul_k3_spec
+
+/-- info: 'rind.x86_64.MlKemRoutines.mlkem_reduce_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ MlKemRoutines.mlkem_reduce_axiom] -/
+#guard_msgs in
+#print axioms MlKemRoutines.mlkem_reduce_spec
+
+/-- info: 'rind.x86_64.MlKemRoutines.mlkem_unpack_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ MlKemRoutines.mlkem_unpack_axiom] -/
+#guard_msgs in
+#print axioms MlKemRoutines.mlkem_unpack_spec
+
+/-- info: 'rind.x86_64.MlKemRoutines.mlkem_frombytes_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ MlKemRoutines.mlkem_frombytes_axiom] -/
+#guard_msgs in
+#print axioms MlKemRoutines.mlkem_frombytes_spec
+
+/-- info: 'rind.x86_64.MlKemRoutines.mlkem_tobytes_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ MlKemRoutines.mlkem_tobytes_axiom] -/
+#guard_msgs in
+#print axioms MlKemRoutines.mlkem_tobytes_spec
+
+/-- info: 'rind.x86_64.MlKemRoutines.mlkem_compress_d10_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ MlKemRoutines.mlkem_compress_d10_axiom] -/
+#guard_msgs in
+#print axioms MlKemRoutines.mlkem_compress_d10_spec
+
+/-- info: 'rind.x86_64.MlKemRoutines.mlkem_compress_d4_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ MlKemRoutines.mlkem_compress_d4_axiom] -/
+#guard_msgs in
+#print axioms MlKemRoutines.mlkem_compress_d4_spec

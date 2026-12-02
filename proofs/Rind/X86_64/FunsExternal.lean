@@ -1053,64 +1053,129 @@ opaque low.posint.PosInt.mod_exp_pair_rsaz {N : Std.Usize}
   : low.x86_64.rsaz_avx512.RsazAvx512 → low.posint.ModExp N → low.posint.ModExp N →
     Result ((low.posint.PosInt N) × (low.posint.PosInt N))
 
-/-! ML-KEM's polynomial routines, behind their Rust wrappers, which pick a
-path from the CPU: with AVX2, s2n-bignum's routines, mlkem-native's code
-with the AVX2 layout's tables, and mlkem-native's AVX2 compression;
-without it, `low::generic::mlkem_poly`, a port of mlkem-native's portable
-C, and for 12-bit unpacking and compression `low::generic::mlkem`'s Rust,
-whose unpacking `Rind/Aarch64/MlKemGeneric.lean` proves on aarch64; its
-reordering is a no-op, since that path keeps the natural order. -/
+/-! ML-KEM's polynomial routines, which the translated wrappers in
+`low::x86_64::mlkem` call after checking the CPU: with AVX2, s2n-bignum's
+routines, whose contracts `Rind.X86_64.MlKemRoutines` states, the NTTs and
+mulcache taking the wrappers' `Q_DATA`, and mlkem-native's AVX2 compression,
+behind wrappers that pass their tables themselves; without it,
+`low::generic::mlkem_poly`, a port of mlkem-native's portable C, and for
+12-bit unpacking and compression `low::generic::mlkem`'s Rust, whose
+unpacking `Rind/Aarch64/MlKemGeneric.lean` proves on aarch64; its
+reordering is a no-op, since that path keeps the natural order. No proof
+covers the path without AVX2. -/
 
-opaque low.x86_64.mlkem.mlkem_ntt
-  : Array Std.I16 256#usize → Result (Array Std.I16 256#usize)
+opaque low.x86_64.mlkem_ntt.mlkem_ntt
+  : Array Std.I16 256#usize → Array Std.I16 624#usize → Result (Array Std.I16 256#usize)
 
-opaque low.x86_64.mlkem.mlkem_intt
-  : Array Std.I16 256#usize → Result (Array Std.I16 256#usize)
+opaque low.x86_64.mlkem_intt.mlkem_intt
+  : Array Std.I16 256#usize → Array Std.I16 624#usize → Result (Array Std.I16 256#usize)
 
-opaque low.x86_64.mlkem.mlkem_mulcache_compute
-  : Array Std.I16 128#usize → Array Std.I16 256#usize → Result (Array Std.I16 128#usize)
+opaque low.x86_64.mlkem_mulcache_compute.mlkem_mulcache_compute
+  : Array Std.I16 128#usize → Array Std.I16 256#usize → Array Std.I16 624#usize →
+    Result (Array Std.I16 128#usize)
 
-opaque low.x86_64.mlkem.mlkem_rej_uniform_vartime
-  : Array Std.I16 256#usize → Slice Std.U8 → Result (Std.U64 × (Array Std.I16 256#usize))
-
-opaque low.x86_64.mlkem.mlkem_basemul_k2
+opaque low.x86_64.mlkem_basemul_k2.mlkem_basemul_k2
   : Array Std.I16 256#usize → Array Std.I16 512#usize → Array Std.I16 512#usize →
     Array Std.I16 256#usize → Result (Array Std.I16 256#usize)
 
-opaque low.x86_64.mlkem.mlkem_basemul_k3
+opaque low.x86_64.mlkem_basemul_k3.mlkem_basemul_k3
   : Array Std.I16 256#usize → Array Std.I16 768#usize → Array Std.I16 768#usize →
     Array Std.I16 384#usize → Result (Array Std.I16 256#usize)
 
-opaque low.x86_64.mlkem.mlkem_basemul_k4
+opaque low.x86_64.mlkem_basemul_k4.mlkem_basemul_k4
   : Array Std.I16 256#usize → Array Std.I16 1024#usize → Array Std.I16 1024#usize →
     Array Std.I16 512#usize → Result (Array Std.I16 256#usize)
 
-opaque low.x86_64.mlkem.mlkem_reduce
+opaque low.x86_64.mlkem_reduce.mlkem_reduce
   : Array Std.I16 256#usize → Result (Array Std.I16 256#usize)
 
-opaque low.x86_64.mlkem.mlkem_tomont
-  : Array Std.I16 256#usize → Result (Array Std.I16 256#usize)
-
-opaque low.x86_64.mlkem.mlkem_frombytes
+opaque low.x86_64.mlkem_frombytes.mlkem_frombytes
   : Array Std.I16 256#usize → Array Std.U8 384#usize → Result (Array Std.I16 256#usize)
 
-opaque low.x86_64.mlkem.mlkem_tobytes
+opaque low.x86_64.mlkem_tobytes.mlkem_tobytes
   : Array Std.U8 384#usize → Array Std.I16 256#usize → Result (Array Std.U8 384#usize)
 
-opaque low.x86_64.mlkem.mlkem_compress_d4
+opaque low.x86_64.mlkem_unpack.mlkem_unpack
+  : Array Std.I16 256#usize → Result (Array Std.I16 256#usize)
+
+opaque low.x86_64.mlkem_compress.mlkem_compress_d4
   : Array Std.U8 128#usize → Array Std.I16 256#usize → Result (Array Std.U8 128#usize)
 
-opaque low.x86_64.mlkem.mlkem_compress_d5
+opaque low.x86_64.mlkem_compress.mlkem_compress_d5
   : Array Std.U8 160#usize → Array Std.I16 256#usize → Result (Array Std.U8 160#usize)
 
-opaque low.x86_64.mlkem.mlkem_compress_d10
+opaque low.x86_64.mlkem_compress.mlkem_compress_d10
   : Array Std.U8 320#usize → Array Std.I16 256#usize → Result (Array Std.U8 320#usize)
 
-opaque low.x86_64.mlkem.mlkem_compress_d11
+opaque low.x86_64.mlkem_compress.mlkem_compress_d11
   : Array Std.U8 352#usize → Array Std.I16 256#usize → Result (Array Std.U8 352#usize)
 
-opaque low.x86_64.mlkem.mlkem_unpack
+opaque low.generic.mlkem_poly.mlkem_ntt
   : Array Std.I16 256#usize → Result (Array Std.I16 256#usize)
+
+opaque low.generic.mlkem_poly.mlkem_intt
+  : Array Std.I16 256#usize → Result (Array Std.I16 256#usize)
+
+opaque low.generic.mlkem_poly.mlkem_mulcache_compute
+  : Array Std.I16 128#usize → Array Std.I16 256#usize → Result (Array Std.I16 128#usize)
+
+opaque low.generic.mlkem_poly.mlkem_basemul_k2
+  : Array Std.I16 256#usize → Array Std.I16 512#usize → Array Std.I16 512#usize →
+    Array Std.I16 256#usize → Result (Array Std.I16 256#usize)
+
+opaque low.generic.mlkem_poly.mlkem_basemul_k3
+  : Array Std.I16 256#usize → Array Std.I16 768#usize → Array Std.I16 768#usize →
+    Array Std.I16 384#usize → Result (Array Std.I16 256#usize)
+
+opaque low.generic.mlkem_poly.mlkem_basemul_k4
+  : Array Std.I16 256#usize → Array Std.I16 1024#usize → Array Std.I16 1024#usize →
+    Array Std.I16 512#usize → Result (Array Std.I16 256#usize)
+
+opaque low.generic.mlkem_poly.mlkem_reduce
+  : Array Std.I16 256#usize → Result (Array Std.I16 256#usize)
+
+opaque low.generic.mlkem_poly.mlkem_tobytes
+  : Array Std.U8 384#usize → Array Std.I16 256#usize → Result (Array Std.U8 384#usize)
+
+opaque low.generic.mlkem.mlkem_frombytes
+  : Array Std.I16 256#usize → Array Std.U8 384#usize → Result (Array Std.I16 256#usize)
+
+opaque low.generic.mlkem.mlkem_unpack
+  : Array Std.I16 256#usize → Result (Array Std.I16 256#usize)
+
+opaque low.generic.mlkem.mlkem_compress_d4
+  : Array Std.U8 128#usize → Array Std.I16 256#usize → Result (Array Std.U8 128#usize)
+
+opaque low.generic.mlkem.mlkem_compress_d5
+  : Array Std.U8 160#usize → Array Std.I16 256#usize → Result (Array Std.U8 160#usize)
+
+opaque low.generic.mlkem.mlkem_compress_d10
+  : Array Std.U8 320#usize → Array Std.I16 256#usize → Result (Array Std.U8 320#usize)
+
+opaque low.generic.mlkem.mlkem_compress_d11
+  : Array Std.U8 352#usize → Array Std.I16 256#usize → Result (Array Std.U8 352#usize)
+
+/-- The rejection sampler's wrapper, whose 4096-byte table is too long a
+literal for Lean to elaborate, so the translation leaves it opaque.
+`admin/prove` checks the table is s2n-bignum's, and that the wrapper is this
+one, which passes it with AVX2:
+
+```rust
+pub(crate) fn mlkem_rej_uniform_vartime(r: &mut [i16; 256], input: &[u8]) -> u64 {
+    match HaveAvx2::check() {
+        Some(_) => super::mlkem_rej_uniform_vartime::mlkem_rej_uniform_vartime(
+            r,
+            input,
+            &MLKEM_REJ_UNIFORM_TABLE,
+        ),
+        None => portable::mlkem_rej_uniform_vartime(r, input),
+    }
+}
+
+```
+-/
+opaque low.x86_64.mlkem.mlkem_rej_uniform_vartime
+  : Array Std.I16 256#usize → Slice Std.U8 → Result (Std.U64 × (Array Std.I16 256#usize))
 
 /-- ML-KEM-1024's eight-way matrix sampler, which hands the eight-way Keccak
 function pointers Aeneas cannot translate. No ✓ covers ML-KEM-1024. -/

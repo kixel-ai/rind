@@ -1631,6 +1631,7 @@ check_quote X86_64/GatherModel items rind/src/low/x86_64/mont_exp.rs 'fn gather_
 funs_external_items() {
     items rind/src/low/x86_64/sha3_keccak8_f1600.rs 'fn set_row('
     items rind/src/low/generic/zeroise.rs 'pub(crate) fn zeroise<'
+    items rind/src/low/x86_64/mlkem.rs 'pub(crate) fn mlkem_rej_uniform_vartime('
 }
 check_quote X86_64/FunsExternal funs_external_items
 # The source of the curve25519-dalek rind depends on for armv7, and of the
@@ -2354,7 +2355,9 @@ extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" \
     --start-from crate::low::x86_64::mlkem768_vg::Encaps::encaps \
     --start-from crate::low::x86_64::mlkem768_vg::KeyPair::keygen \
     --start-from crate::low::x86_64::mlkem768_vg::KeyPair::decaps \
-    --opaque crate::mid::mlkem::sample_ntt::sample_ntt_8x
+    --opaque crate::mid::mlkem::sample_ntt::sample_ntt_8x \
+    --include crate::low::x86_64::mlkem \
+    --opaque crate::low::x86_64::mlkem::mlkem_rej_uniform_vartime
 extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" \
     --start-from crate::mid::mlkem::DecapKey::keygen_mitigated \
     --include crate::low::aarch64::sha512::sha512_compress_blocks \
@@ -2664,6 +2667,16 @@ hol_list() {
     done
     echo "end rind.aarch64.MlKemTables"
 } >proofs/Rind/Aarch64/MlKemTables.lean
+# The constants x86_64's AVX2 NTTs and mulcache assume, which
+# `proofs/Rind/X86_64/MlKemRoutines.lean` checks rind's `Q_DATA` against.
+{
+    echo "-- Written by admin/prove from thirdparty/s2n-bignum/x86/proofs: the table"
+    echo "-- s2n-bignum's AVX2 ML-KEM theorems assume. Do not edit."
+    echo "namespace rind.x86_64.MlKemTables"
+    echo "/-- \`qdata_full\`, from \`x86/proofs/mlkem_ntt.ml\`. -/"
+    echo "def qdataFull : List Int := [$(hol_list thirdparty/s2n-bignum/x86/proofs/mlkem_ntt.ml qdata_full)]"
+    echo "end rind.x86_64.MlKemTables"
+} >proofs/Rind/X86_64/MlKemTables.lean
 # The rejection sampler's 4096-byte table is too long a literal for Lean to
 # elaborate, so the translation leaves its wrapper opaque, and this checks the
 # table it passes is s2n-bignum's, each -1 the byte 255.
@@ -2672,16 +2685,19 @@ rej_table() {
         on { sub(/\/\/.*/, ""); printf "%s", $0 }' "$1" |
         tr -d ' ' | tr ',' '\n' | sed '/^$/d; s/^-1$/255/'
 }
-rind_rej=$(rej_table rind/src/low/aarch64/mlkem.rs)
-s2n_rej=$(hol_list thirdparty/s2n-bignum/arm/proofs/mlkem_rej_uniform_VARIABLE_TIME.ml mlkem_rej_uniform_table) || exit 1
-if [[ $(wc -l <<<"$rind_rej") -ne 4096 ]]; then
-    echo "admin/prove: no 4096-entry rejection table in rind/src/low/aarch64/mlkem.rs" >&2
-    exit 1
-fi
-if ! diff <(echo "$rind_rej") <(tr -d ' ' <<<"$s2n_rej" | tr ',' '\n') >/dev/null; then
-    echo "admin/prove: rind's aarch64 rejection table is not s2n-bignum's" >&2
-    exit 1
-fi
+for row in "aarch64 arm" "x86_64 x86"; do
+    read -r arch dir <<<"$row"
+    rind_rej=$(rej_table "rind/src/low/$arch/mlkem.rs")
+    s2n_rej=$(hol_list "thirdparty/s2n-bignum/$dir/proofs/mlkem_rej_uniform_VARIABLE_TIME.ml" mlkem_rej_uniform_table) || exit 1
+    if [[ $(wc -l <<<"$rind_rej") -ne 4096 ]]; then
+        echo "admin/prove: no 4096-entry rejection table in rind/src/low/$arch/mlkem.rs" >&2
+        exit 1
+    fi
+    if ! diff <(echo "$rind_rej") <(tr -d ' ' <<<"$s2n_rej" | tr ',' '\n') >/dev/null; then
+        echo "admin/prove: rind's $arch rejection table is not s2n-bignum's" >&2
+        exit 1
+    fi
+done
 
 [ "${PROVE_TRANSLATE_ONLY:-}" ] && exit 0
 # Each hand model of a CPU intrinsic, a `core.core_arch` definition but its

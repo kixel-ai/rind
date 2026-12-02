@@ -68,7 +68,7 @@ Every Lean file that declares an `axiom`, by the source it restates; no file hol
 | Restates | Files under `proofs/Rind/` | Checked |
 |---|---|---|
 | s2n-bignum's HOL Light theorems of its assembly, and rind's own of code it runs | `Aarch64/S2nBignum`, `X86_64/S2nBignum` | published proofs, and rind's in `proofs/hol-light/`, which `admin/prove hol-light` checks; `admin/prove bytes` checks rind's build emits the code they are about |
-| s2n-bignum's HOL Light theorems of its ML-KEM routines, and mlkem-native's of its compression routines | `Aarch64/MlKemRoutines` | published proofs; `admin/prove bytes` checks rind's build emits the code they are about, and `admin/prove` that the tables rind passes are s2n-bignum's |
+| s2n-bignum's HOL Light theorems of its ML-KEM routines, and mlkem-native's of its compression routines | `Aarch64/MlKemRoutines`, `X86_64/MlKemRoutines` | published proofs; `admin/prove bytes` checks rind's build emits the code they are about, and `admin/prove` that the tables rind passes are s2n-bignum's |
 | pyca/verified-garbage's Lean theorems of its assembly | `Aarch64/VgChaCha20`, `Aarch64/VgChaCha20Poly1305`, `Aarch64/VgChaCha20Poly1305Ct`, `Aarch64/VgMlKem`, `Aarch64/VgP256`, `Aarch64/VgP384`, `Aarch64/VgPbkdf2`, `Aarch64/VgSha512`, `X86_64/VgChaCha20`, `X86_64/VgChaCha20Poly1305`, `X86_64/VgCurve25519`, `X86_64/VgMlKem`, `X86_64/VgMlKem768Ct`, `X86_64/VgP256`, `X86_64/VgP384`, `X86_64/VgRsa` | published proofs; `admin/vg-binding` checks each axiom cites the theorem of its routine, and `admin/vg-bytes` that rind runs that routine's bytes |
 | Beneficial AI Foundation's Lean theorems of curve25519-dalek, in its X25519 and Edwards specs that `admin/import-dalek` vendors | `Armv7/Dalek` | published proofs; `admin/prove dalek` checks that every definition the restated functions reach in armv7's configuration is the text BAIF's proofs are about, but for one pinned pair that differs only in local names |
 | Vale's procedures for HACL\*'s AES-GCM | `X86_64/ValeAesGcm` | published proofs; `admin/prove bytes` checks the object code |
@@ -1442,8 +1442,7 @@ Ciphertext compression there is mlkem-native's NEON assembly, which HOL Light
 proves, and `admin/prove bytes` checks rind's build of it, and of x86_64's
 AVX2 compression, against the code those proofs list, and the constant table
 statics it configures against the proofs' tables; which table a wrapper passes
-is not part of that check. x86_64's bridge to `Compress` is still the
-construction quest's.
+is not part of that check.
 
 `Rind/Aarch64/MlKemRoutines.lean` restates the HOL Light theorems about the
 routines aarch64's ML-KEM runs as one axiom per wrapper in
@@ -1460,6 +1459,24 @@ axioms state each routine in FIPS 203's terms, and
 `Rind/Aarch64/MlKemPoly.lean` lifts them to `mid::mlkem`'s vectors: the NTT,
 mulcache, inverse NTT, dot product, reduction, 12-bit coding, and
 coefficient-wise sums and differences.
+
+`Rind/X86_64/MlKemRoutines.lean` does the same for x86_64 with AVX2
+(`HasAvx2`), where `low::x86_64::mlkem`'s dispatching wrappers are translated
+and each axiom is about the AVX2 routine a wrapper calls: s2n-bignum's NTT,
+inverse NTT, mulcache, `mlkem_basemul_k3`, reduction, 12-bit packing and
+unpacking, reordering, and rejection sampling, and mlkem-native's compression
+to 4 and 10 bits. The kernel checks rind's `Q_DATA` against s2n-bignum's
+`qdata_full`, which `admin/prove` writes into `X86_64/MlKemTables`, and
+`admin/prove` checks the rejection table's text as on aarch64. Each routine
+asserts its arrays 32-byte aligned, which `mid::mlkem`'s `Coeffs` guarantees
+and the axioms take as given. The AVX2 routines keep a polynomial in the NTT
+domain in their own order, so the specs state it in the layout `avx2Layout`
+(`LHolds`): the forward NTT writes it, the inverse NTT reads it, and 12-bit
+packing and unpacking read and write it, which is FIPS 203's `ByteEncode_12`
+and `ByteDecode_12` because s2n-bignum's reordering is the same permutation
+(`avxUnorder_eq`). Montgomery conversion, which only key generation runs, is
+left out, as x86_64 key generation on AVX2 runs an interleaved schedule
+Aeneas does not translate yet.
 
 `kpke_decrypt_fips` (`Rind/Aarch64/MlKemPke.lean`): on aarch64,
 `DecapKey::kpke_decrypt` is FIPS 203's `K-PKE.Decrypt` (Algorithm 15) for
@@ -1531,14 +1548,17 @@ module's ACVP build tests, accepts it exactly when `Decaps.KeyCheck` does; and
 `decaps_parsed_fips`, that `decaps_mitigated` of the key either returns is
 FIPS 203's `ML-KEM.Decaps` (Algorithm 21) on `dk`. Both parse functions sample
 the matrix before they check the hash, so they assume `Halts` too.
+`encode_spec` states that `DecapKey::encode`, which `as_bytes` runs, writes
+`dkPKE ‖ ek ‖ H(ek) ‖ z`, and `encapsulation_key_spec` that
+`DecapKey::encapsulation_key`, where pyca/verified-garbage's encapsulation
+does not run, returns the key's own encapsulation key.
 
 `Rind/MlKemCoding.lean` states what they need of the spec, with no Rust:
 `ByteEncode_bit`, `ByteDecode_get`, and `SamplePolyCBD_get` give each bit or
 coefficient of FIPS 203's `ByteEncode`, `ByteDecode`, and `SamplePolyCBD`,
 which the spec writes as loops, and `Compress_val` and `Decompress_val` give
 `Compress` and `Decompress`, which it writes as rounded rationals, as
-quotients of naturals. K-PKE calls them; x86_64's encodings are the
-quest's.
+quotients of naturals. K-PKE calls them, and so do x86_64's routine specs.
 
 Ed25519 on x86_64 and aarch64, from the signature API's `ed25519::KeyPair`
 and `ed25519::PublicKey` to s2n-bignum's routines and the SHA-512 proof above, in
@@ -2459,8 +2479,8 @@ beyond Lean's own.
   decompression, message coding, and CBD sampling are FIPS 203's;
   `Rind/Aarch64/MlKemGeneric.lean`: that aarch64's Rust 12-bit
   unpacking is; `Rind/MlKemPacking.lean`: packed words as FIPS 203's
-  `ByteEncode`; `Rind/Aarch64/MlKemRoutines.lean`: the axioms for aarch64's
-  ML-KEM routines and their specs in FIPS 203's terms;
+  `ByteEncode`; `Rind/<Arch>/MlKemRoutines.lean`: the axioms for each
+  target's ML-KEM routines and their specs in FIPS 203's terms;
   `Rind/Aarch64/MlKemPoly.lean`: `mid::mlkem`'s vector operations over them;
   `Rind/X86_64/MlKemCbd.lean`, on both targets: rind's noise sampling;
   `Rind/Aarch64/MlKemPke.lean`: ML-KEM-768's K-PKE decryption;
