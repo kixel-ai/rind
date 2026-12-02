@@ -1705,3 +1705,95 @@ let SHA1_BLOCK_DATA_ORDER_HW_SUBROUTINE_CORRECT = prove
   AARCH32_ADD_RETURN_STACK_TAC ~pre_post_nsteps:(1,2) ~qreglist:`[Q4;Q5;Q6;Q7]`
     SHA1_ARMV4_EXEC (REWRITE_RULE[fst SHA1_ARMV4_EXEC; sha1_hw_state] SHA1_HW_CORE)
     `[]:((aarch32state,int32)component)list` 64);;
+
+(* In the integer routine R3-R7 contain the working variables in rotating
+   order. C, D and E have an implicit right rotation by two bits. *)
+let SHA1_NOHW_BITS = prove
+ (`(!b c d:int32. word_xor (word_and b (word_ror (word_xor c d) 2)) (word_ror d 2) =
+      sha_choose b (word_ror c 2) (word_ror d 2)) /\
+   (!b c d:int32. word_xor b (word_ror (word_xor c d) 2) =
+      word_xor b (word_xor (word_ror c 2) (word_ror d 2))) /\
+   (!b c d:int32. word_add (word_and b (word_ror (word_xor c d) 2))
+                          (word_ror (word_and c d) 2) =
+      sha_maj b (word_ror c 2) (word_ror d 2)) /\
+   (!a b c d:int32. word_xor (word_ror (word_xor a b) 31) (word_ror (word_xor c d) 31) =
+      word_rol (word_xor d (word_xor c (word_xor b a))) 1) /\
+   (!x:int32. word_ror (word_ror x 30) 2 = x) /\
+   (!x:int32. word_rol x 30 = word_ror x 2) /\
+   (!x:int32. word_ror x 27 = word_rol x 5) /\
+   (!x:int32. word_bytereverse (word_bytereverse x) = x)`,
+  REWRITE_TAC[sha_choose; sha_maj] THEN REPEAT CONJ_TAC THEN CONV_TAC WORD_BLAST);;
+
+(* Express the older working variables through the round that made A. *)
+let SHA1_WORKING_SHIFT = prove
+ (`!m h t.
+      EL 1 (sha1_compress_rounds m h (t+1)) = EL 0 (sha1_compress_rounds m h t) /\
+      EL 2 (sha1_compress_rounds m h (t+1)) = word_ror (EL 1 (sha1_compress_rounds m h t)) 2 /\
+      EL 3 (sha1_compress_rounds m h (t+1)) = EL 2 (sha1_compress_rounds m h t) /\
+      EL 4 (sha1_compress_rounds m h (t+1)) = EL 3 (sha1_compress_rounds m h t)`,
+  REPEAT GEN_TAC THEN REWRITE_TAC[CONJUNCT2 sha1_compress_rounds; sha1_working_step] THEN
+  CONV_TAC(DEPTH_CONV EL_CONV) THEN REWRITE_TAC[SHA1_NOHW_BITS]);;
+
+let sha1_rounds_at t = mk_comb(`sha1_compress_rounds m h`,mk_small_numeral t);;
+let sha1_word_at k l = mk_comb(mk_comb(`EL:num->int32 list->int32`,mk_small_numeral k),l);;
+
+let sha1_register t k =
+  if k < t then sha1_word_at 0 (sha1_rounds_at (t-k)) else
+  let x = sha1_word_at (k-t) `h:int32 list` in
+  if k-t < 2 then x else vsubst [x,`x:int32`] `word_ror (x:int32) 30`;;
+
+let rec SHA1_STATE_WORD t k =
+  let tm = sha1_word_at k (sha1_rounds_at t) in
+  if t = 0 then REWRITE_CONV[CONJUNCT1 sha1_compress_rounds] tm
+  else if k = 0 then REFL tm else
+  let th = CONV_RULE(DEPTH_CONV NUM_ADD_CONV)
+             (SPECL [`m:int32 list`;`h:int32 list`;mk_small_numeral(t-1)] SHA1_WORKING_SHIFT) in
+  REWRITE_CONV[th; SHA1_STATE_WORD (t-1) (k-1)] tm;;
+
+(* The next A is the sum in the machine's order. For majority the machine
+   adds the two disjoint terms separately. *)
+let sha1_nohw_step t =
+  let s = sha1_rounds_at t in
+  let a,b,c,d,e = sha1_register t 0,sha1_register t 1,sha1_register t 2,
+                   sha1_register t 3,sha1_register t 4 in
+  let at v = mk_comb(v,mk_small_numeral t) in
+  let k = rhs(concl((REWRITE_CONV[sha1_k] THENC NUM_REDUCE_CONV) (at `sha1_k`))) in
+  let w = at `sha1_msg_schedule m` in
+  let sum = vsubst [a,`a:int32`;e,`e:int32`;k,`k:int32`;w,`w:int32`]
+            `word_add (word_add (word_add k (word_ror e 2)) (word_ror a 27)) w:int32` in
+  let expr = vsubst [sum,`x:int32`;b,`b:int32`;c,`c:int32`;d,`d:int32`]
+    (if t < 20 then `word_add x (word_xor (word_and b (word_ror (word_xor c d) 2)) (word_ror d 2)):int32`
+     else if 40 <= t && t < 60 then `word_add (word_add x (word_and b (word_ror (word_xor c d) 2)))
+                                               (word_ror (word_and c d) 2):int32`
+     else `word_add x (word_xor b (word_ror (word_xor c d) 2)):int32`) in
+  let step = CONV_RULE(LAND_CONV(RAND_CONV NUM_ADD_CONV))
+    (INST [mk_small_numeral t,`t:num`] (CONJUNCT2 sha1_compress_rounds)) in
+  let form = GSYM(CONV_RULE(RAND_CONV(REWRITE_CONV[sha1_working_step]))
+                    (AP_TERM (rator (sha1_word_at 0 s)) step)) in
+  let start = CONV_RULE(LAND_CONV(DEPTH_CONV EL_CONV)) form in
+  let expand = CONV_RULE(LAND_CONV(REWRITE_CONV[sha1_f;sha1_k] THENC NUM_REDUCE_CONV THENC
+                      REWRITE_CONV(map (SHA1_STATE_WORD t) (0--4)))) start in
+  TRANS (prove(mk_eq(expr,lhs(concl expand)),
+          REWRITE_TAC[GSYM WORD_ADD_ASSOC; SHA1_NOHW_BITS] THEN CONV_TAC WORD_RULE)) expand;;
+
+let SHA1_NOHW_ROUNDS = map sha1_nohw_step (0--79);;
+
+(* Words 16 through 79 combine the two rotate-and-XOR pairs loaded from
+   the descending schedule. *)
+let SHA1_NOHW_SCHEDULE =
+  let w t = mk_comb(`sha1_msg_schedule m`,mk_small_numeral t) in
+  map (fun t ->
+    let lhs = vsubst [w(t-16),`a:int32`; w(t-14),`b:int32`;
+                      w(t-8),`c:int32`; w(t-3),`d:int32`]
+               `word_xor (word_ror (word_xor a b) 31) (word_ror (word_xor c d) 31):int32` in
+    prove(mk_eq(lhs,w t),CONV_TAC(RAND_CONV(REWR_CONV sha1_msg_schedule)) THEN
+      CONV_TAC(DEPTH_CONV NUM_RED_CONV) THEN REWRITE_TAC[SHA1_NOHW_BITS])) (16--79);;
+
+let SHA1_NOHW_FEED =
+  map (fun k ->
+    let x = sha1_register 80 k in
+    let y = if k < 2 then x else vsubst[x,`x:int32`] `word_ror (x:int32) 2` in
+    let eq = mk_eq(mk_binop `word_add:int32->int32->int32` (sha1_word_at k `h:int32 list`) y,
+                   sha1_word_at k `sha1_block m h`) in
+    prove(eq,REWRITE_TAC[sha1_block] THEN CONV_TAC(TOP_DEPTH_CONV let_CONV) THEN
+      CONV_TAC(DEPTH_CONV EL_CONV) THEN REWRITE_TAC[SHA1_STATE_WORD 80 k; WORD_ADD_SYM])) (0--4);;
