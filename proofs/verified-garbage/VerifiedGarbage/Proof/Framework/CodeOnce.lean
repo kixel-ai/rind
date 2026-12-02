@@ -1,3 +1,5 @@
+-- Modified by rind: admin/import-vg-models passes Lean 4.36's
+-- `withPtrEqDecEq` the pointer test VG's code at this commit omits.
 module
 
 public import VerifiedGarbage.TCB.Code

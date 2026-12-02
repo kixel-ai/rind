@@ -99,6 +99,9 @@ ROOTS = [
 PATCHES = {
     "VerifiedGarbage.Proof.Framework.CodeOnce": [
         (r"withPtrEqDecEq (?=[a-z])", "withPtrEqDecEq (fun _ _ k _ => k ()) (fun _ _ _ _ => rfl) "),
+        # Apache-2.0's notice that the file changed.
+        (r"\A", "-- Modified by rind: admin/import-vg-models passes Lean 4.36's\n"
+         "-- `withPtrEqDecEq` the pointer test VG's code at this commit omits.\n"),
     ],
 }
 

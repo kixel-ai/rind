@@ -2,6 +2,8 @@
 Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: BAIF
+Modified by rind: reads polynomial coefficients as `p.coeff n` for Mathlib v4.36;
+see proofs/elliptic-curve/RIND.md.
 -/
 module
 public import EllipticCurve.Weierstrass.Normal
