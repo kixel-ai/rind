@@ -396,3 +396,92 @@ let KECCAK_NEON_ROUND_SAFE = prove
   REPEAT STRIP_TAC THEN REWRITE_TAC[keccak_neon_round_events; APPEND] THEN
   AARCH32_SIM_TAC KECCAK_F1600_NEON_EXEC (1--138) THEN
   DISCHARGE_MEMACCESS_INBOUNDS_TAC);;
+
+(* The table pointer and round count are public loop state. *)
+let KECCAK_NEON_CONSTANT_ADDRESS = prove
+ (`!i pc.
+        i < 24 /\ 32 divides pc /\ aarch32_nowrap (word pc) 0x3f0
+        ==> aligned 8 (word(pc + 8 * i):int32) /\
+            aarch32_nowrap (word(pc + 8 * i)) 8`,
+  REPEAT GEN_TAC THEN STRIP_TAC THEN CONJ_TAC THENL
+   [REWRITE_TAC[ALIGNED_WORD; DIMINDEX_32] THEN
+    CONV_TAC(NUM_REDUCE_CONV THENC DEPTH_CONV DIVIDES_CONV) THEN
+    REWRITE_TAC[] THEN MATCH_MP_TAC DIVIDES_ADD THEN CONJ_TAC THENL
+     [MATCH_MP_TAC DIVIDES_TRANS THEN EXISTS_TAC `32` THEN
+      ASM_REWRITE_TAC[] THEN CONV_TAC DIVIDES_CONV;
+      MATCH_MP_TAC DIVIDES_RMUL THEN REWRITE_TAC[DIVIDES_REFL]];
+    REWRITE_TAC[WORD_ADD] THEN
+    MATCH_MP_TAC(SPECL [`word pc:int32`; `0x3f0`; `8 * i`; `8`]
+       AARCH32_NOWRAP_OFFSET) THEN
+    ASM_REWRITE_TAC[] THEN ASM_ARITH_TAC]);;
+
+(* The Z flag depends only on the public round counter. *)
+let KECCAK_NEON_COUNT = prove
+ (`!i. i < 24
+        ==> word_sub (word(24 - i)) (word 1):int32 = word(24 - (i + 1)) /\
+            (val(word(24 - (i + 1)):int32) = 0 <=> i + 1 = 24)`,
+  CONV_TAC EXPAND_CASES_CONV THEN CONV_TAC NUM_REDUCE_CONV THEN
+  CONV_TAC WORD_REDUCE_CONV THEN
+  CONV_TAC NUM_REDUCE_CONV);;
+
+let KECCAK_NEON_REGS_CORRECT = prove
+ (`!a A pc returnaddress.
+        aligned 8 a /\ aarch32_nowrap a 24 /\
+        32 divides pc /\ aarch32_nowrap (word pc) 0x3f0 /\
+        nonoverlapping (word pc,0x3f0) (a,24) /\
+        aarch32_bx_target returnaddress
+        ==> ensures aarch32
+          (\s. aligned_bytes_loaded s (word pc) keccak_f1600_neon_mc /\
+               read PC s = word(pc + 0xc0) /\
+               read LR s = returnaddress /\ read R0 s = a /\
+               keccak_neon_lanes s = A)
+          (\s. read PC s = returnaddress /\
+               keccak_neon_lanes s = keccak 24 A)
+          (MAYCHANGE [PC; R1; R2; R3] ,, MAYCHANGE SOME_FLAGS ,,
+           MAYCHANGE [Q0; Q1; Q2; Q3; Q4; Q5; Q6; Q7;
+                      Q8; Q9; Q10; Q11; Q12; Q13; Q14; Q15] ,,
+           MAYCHANGE [memory :> bytes(a,24)] ,, MAYCHANGE [events])`,
+  REWRITE_TAC[fst KECCAK_F1600_NEON_EXEC; SOME_FLAGS;
+              NONOVERLAPPING_CLAUSES] THEN
+  REPEAT STRIP_TAC THEN
+  ENSURES_WHILE_PUP_TAC `24` `pc + 0xd0` `pc + 0x2fc`
+   `\i s. (read R0 s = a /\ read R1 s = word_add a (word 16) /\
+           read R2 s = word(pc + 8 * i) /\ read R3 s = word(24 - i) /\
+           read LR s = returnaddress /\ keccak_neon_lanes s = keccak i A) /\
+           (read ZF s <=> i = 24)` THEN
+  ASM_REWRITE_TAC[] THEN CONV_TAC NUM_REDUCE_CONV THEN
+  REWRITE_TAC[KECCAK_NEON_DREGS] THEN REPEAT CONJ_TAC THENL
+   [AARCH32_SIM_TAC KECCAK_F1600_NEON_EXEC (1--4) THEN
+    ASM_REWRITE_TAC[ADD_CLAUSES; keccak];
+
+    X_GEN_TAC `i:num` THEN STRIP_TAC THEN
+    MP_TAC(SPECL [`i:num`; `pc:num`] KECCAK_NEON_CONSTANT_ADDRESS) THEN
+    ASM_REWRITE_TAC[] THEN STRIP_TAC THEN
+    SUBGOAL_THEN `nonoverlapping (a:int32,24) (word(pc + 8 * i),8)` ASSUME_TAC THENL
+     [REWRITE_TAC[WORD_ADD] THEN NONOVERLAPPING_TAC; ALL_TAC] THEN
+    ENSURES_INIT_TAC "s0" THEN
+    MP_TAC(SPEC `i:num` KECCAK_NEON_LITERAL) THEN
+    ASM_REWRITE_TAC[] THEN
+    DISCH_THEN(MP_TAC o SPECL [`pc:num`; `s0:aarch32state`]) THEN
+    ASM_REWRITE_TAC[] THEN DISCH_TAC THEN
+    MP_TAC(SPECL [`a:int32`; `word(pc + 8 * i):int32`;
+                  `EL i round_constants`; `keccak i A`; `pc:num`]
+       (REWRITE_RULE[NONOVERLAPPING_CLAUSES; KECCAK_NEON_DREGS] KECCAK_NEON_ROUND_CORRECT)) THEN
+    ASM_REWRITE_TAC[] THEN
+    AARCH32_BIGSTEP_TAC KECCAK_F1600_NEON_EXEC "s1" THEN
+    AARCH32_STEPS_TAC KECCAK_F1600_NEON_EXEC [2] THEN
+    MP_TAC(SPEC `i:num` KECCAK_NEON_COUNT) THEN ASM_REWRITE_TAC[] THEN
+    STRIP_TAC THEN ENSURES_FINAL_STATE_TAC THEN
+    REWRITE_TAC[keccak; LEFT_ADD_DISTRIB; GSYM WORD_ADD; GSYM ADD_ASSOC] THEN
+    CONV_TAC NUM_REDUCE_CONV THEN ASM_REWRITE_TAC[] THEN
+    REWRITE_TAC[GSYM WORD_ADD; ADD_ASSOC];
+
+    X_GEN_TAC `i:num` THEN STRIP_TAC THEN
+    ENSURES_INIT_TAC "s0" THEN
+    UNDISCH_TAC `read ZF (s0:aarch32state) <=> i = 24` THEN
+    ASM_SIMP_TAC[LT_IMP_NE] THEN DISCH_TAC THEN
+    AARCH32_STEPS_TAC KECCAK_F1600_NEON_EXEC [1] THEN
+    ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[];
+
+    AARCH32_SIM_TAC KECCAK_F1600_NEON_EXEC [1;2] THEN
+    ASM_REWRITE_TAC[]]);;
