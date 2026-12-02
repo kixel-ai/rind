@@ -44,8 +44,8 @@
 # `spec-tests` runs those tests alone, which the nightly does unsampled, as
 # `SPEC_TESTS_FULL=1 admin/prove spec-tests` does. `session` checks
 # nothing: it starts a HOL Light session for developing the proofs of `arch`,
-# `x86_64`, `aarch64`, or `armv7`, which `session` below describes. Run it in
-# the flake's `prove` dev shell: `nix develop .#prove --command admin/prove`, or for the
+# `x86_64`, `aarch64`, or `armv7`, which `session` below describes. Run it in the flake's
+# `prove` dev shell: `nix develop .#prove --command admin/prove`, or for the
 # HOL Light proofs, the cosimulation, the bytes alone, or a session, `nix
 # develop .#hol-light --command admin/prove hol-light`. A run keeps Aeneas's
 # translations and the Lean proofs' Lake outputs for the next, in
@@ -312,13 +312,20 @@ symbol_bounds() {
 # Given `last`, it writes `last`'s offset in them, in decimal, to `dest` with
 # `.offset` for its extension, which the proof checks is the entry its
 # theorems take, since moving the symbol within unchanged bytes would leave
-# them about other code.
+# them about other code. Given `before`, the bytes start that many before
+# `path`, in the same section, so `path` sits at offset `before` by
+# construction, and `.offset` pins only `last`.
 rind_static() {
-    local arch=$1 path=$2 dest=$3 last=${4:-} found obj sym section value size end off
+    local arch=$1 path=$2 dest=$3 last=${4:-} before=${5:-0} found obj sym section value size end off
     found=$(rind_symbol "$arch" "$path")
     read -r obj sym <<<"$found"
     read -r section value size < <(symbol_bounds "$obj" "$sym")
     end=$((16#$value + 16#$size))
+    if ((before > 16#$value)); then
+        echo "admin/prove: $path has fewer than $before bytes before it in its section" >&2
+        return 1
+    fi
+    value=$(printf '%x' $((16#$value - before)))
     if [[ -n $last ]]; then
         local lobj lsym lsection lvalue lsize
         found=$(rind_symbol "$arch" "$last")
@@ -396,14 +403,19 @@ routine_symbol() {
 # bytes from the label or routine `first` through the end of the routine
 # `last`, for routines that read a table or literal outside their own `.size`,
 # as `sha256-armv4`'s read K256 from before the first of them, with `last`'s
-# offset in them beside them, which `rind_static` writes.
+# offset in them beside them, which `rind_static` writes. A `first` of
+# `label-n` starts `n` bytes before `label`, for a table that only an
+# assembler-local label names, such as `chacha-armv4`'s constants.
 asm_routine() {
-    local arch=$1 name=$2 dest=$3 first last=
-    first=$(routine_symbol "$arch" "${name%%..*}")
+    local arch=$1 name=$2 dest=$3 first=${2%%..*} last= before=0
+    if [[ $first =~ ^(.*)-([0-9]+)$ ]]; then
+        first=${BASH_REMATCH[1]} before=${BASH_REMATCH[2]}
+    fi
+    first=$(routine_symbol "$arch" "$first")
     if [[ $name == *..* ]]; then
         last=$(routine_symbol "$arch" "${name##*..}")
     fi
-    rind_static "$arch" "$first" "$dest" "$last"
+    rind_static "$arch" "$first" "$dest" "$last" "$before"
 }
 
 # Writes to `dest` an object holding the naked Rust function at `path`, as
@@ -613,7 +625,8 @@ result_key() {
 # `RIND.md` there describes. Each `<arch>/<file>.ml` reads its object code
 # from `<arch>/<file>.bin`, the block's bytes, which `asm_block` writes, or
 # the routine's, which `asm_routine` writes for a path that is the routine's
-# symbol without rind's version, or a `first..last` range of them, or from
+# symbol without rind's version, or a `first..last` range of them, whose
+# `first` may be `label-n`, `n` bytes before `label`, or from
 # `<arch>/<file>.o`, the naked function's object, which `asm_function` writes,
 # and asserts it is what it lists. A target's proofs compile into one program, as s2n-bignum's
 # `tools/build-proof.sh` compiles each of its own, which fails on an error or
@@ -636,6 +649,8 @@ hol_light_proofs=(
     "armv7 sha256_armv4.bin K256..sha256_block_data_order_hw"
     "armv7 sha512_armv4.bin K512..sha512_block_data_order_neon"
     "armv7 vpaes_encrypt.bin _vpaes_consts..vpaes_encrypt"
+    "armv7 vpaes_ctr32.bin _vpaes_consts..vpaes_ctr32_encrypt_blocks"
+    "armv7 chacha_armv4.bin ChaCha20_ctr32_nohw-32..ChaCha20_ctr32_neon"
     "x86_64 sha512_block_data_order_avx2.o rind::low::x86_64::sha512::sha512_block_data_order_avx2"
     "x86_64 sha256_block_data_order_avx2.o rind::low::x86_64::sha256::sha256_block_data_order_avx2"
     "x86_64 bn_mul_mont_nohw.o rind::low::x86_64::mont::bn_mul_mont_nohw"
@@ -1250,11 +1265,7 @@ rind_isa() {
 
 # The file each target's proofs load first, which its session images hold
 # loaded.
-declare -A hol_light_base=(
-    [x86_64]=x86/proofs/base.ml
-    [aarch64]=arm/proofs/base.ml
-    [armv7]=aarch32/proofs/base.ml
-)
+declare -A hol_light_base=([x86_64]=x86/proofs/base.ml [aarch64]=arm/proofs/base.ml [armv7]=aarch32/proofs/base.ml)
 
 # Starts a HOL Light session for `arch` in which a proof in
 # `proofs/hol-light/<arch>/` loads as `admin/prove hol-light` compiles it: the

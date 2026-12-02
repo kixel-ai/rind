@@ -167,8 +167,8 @@ module py '^(rind-python/|sh/python\.sh$|flake\.lock$)' \
 # pins. rind's own changes reach the provider through its tests.
 module openssl '^(rind-openssl/|sh/openssl\.sh$|flake\.(nix|lock)$)' \
     tools='nix' compiles
-# The fixture builds this checkout's rind-ring under the rind-patch shim.
-module patch '^(patch/|rind-ring/|(rind/)?Cargo\.toml$|sh/patch\.sh$)' \
+# The fixture builds this checkout's adapters under the rind-patch shims.
+module patch '^(patch/|rind-ring/|rind-aws-lc-rs/|(rind/)?Cargo\.toml$|sh/patch\.sh$)' \
     tools='cargo jq git' compiles fix
 # rind's low, mid, and high layers reference only the layers below them.
 module structure '^(rind/(src/|Cargo\.toml$)|admin/structure$)' \

@@ -6,9 +6,16 @@ Each module has a feature named after the crate it stands in for, `ed25519`, `p2
 
 `MultipartSigner` and `MultipartVerifier` join the message's parts into one buffer before rind signs or verifies it, where RustCrypto's feed them to the hash in turn, since rind takes a message as one slice.
 
-This crate adapts one upstream, `signature`, and its version begins with that crate's breaking part: a new major of `signature` is a new major of `rind-signature`, and of no other adapter.
+This crate adapts one upstream, `signature`, and its version begins with that crate's breaking part: a new major of `signature` is a new major of `rind-signature`, and of no other adapter. Both majors are maintained, from separate branches:
 
-RSA names its hashes with [rind-digest](../rind-digest/README.md)'s `sha2` types, as `rsa` names them with `sha2`'s, so `rind_signature::rsa::pkcs1v15::SigningKey<rind_digest::sha2::Sha256>` is the type to swap in for `rsa::pkcs1v15::SigningKey<sha2::Sha256>`.
+| `rind-signature` | `signature` | with | branch |
+|---|---|---|---|
+| 3.x | 3 | `ed25519-dalek` 3, `p256`/`p384`/`p521` 0.14, `rsa` 0.10, `ml-dsa` 0.1 | `main` |
+| 2.x | 2 | `ed25519-dalek` 2, `p256`/`p384`/`p521` 0.13, `rsa` 0.9 (verify only) | [`rustcrypto-prev`](https://github.com/kixel-ai/rind/tree/rustcrypto-prev) |
+
+The older line is a port of this one on the `rustcrypto-prev` branch, which never merges back into `main`: it is released from there, and a fix that applies to both is ported to it by hand.
+
+RSA names its hashes with [rind-digest](../rind-digest/README.md)'s `sha2` types, as `rsa` names them with `sha2`'s, so `rind_signature::rsa::pkcs1v15::SigningKey<rind_digest::sha2::Sha256>` is the type to swap in for `rsa::pkcs1v15::SigningKey<sha2::Sha256>` (3.x only: 2.x verifies with `VerifyingKey` and has no signing keys).
 
 ```toml
 [dependencies]
