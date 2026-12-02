@@ -75,7 +75,7 @@ permissions:
 
 jobs:
   # Checks a dispatch's `jobs` and hands each job its part, which its `if:`
-  # reads; every other job needs it, so a run without `jobs` skips it and
+  # and its matrix's `exclude` read; every other job needs it, so a run without `jobs` skips it and
   # runs them all. A release takes any passing run on main
   # (sh/release-proved.sh), so `jobs` there fails the run.
   select:
@@ -83,6 +83,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       jobs: ${{ steps.select.outputs.jobs }}
+      exclude: ${{ steps.select.outputs.exclude }}
     steps:
       - if: github.ref == 'refs/heads/main'
         run: |
@@ -361,16 +362,23 @@ jobs:
   # the 17 to 27-minute build plus the group's sections over four cores, 10 to
   # 22 minutes on the runners measured, and each group checks its family's
   # specs. ML-KEM's sections filled one runner's four cores for 28 minutes, so
-  # three groups share them. The slowest row took 50 minutes of the 90, which
-  # the runners' speed, up to 1.6 times as much between runs, makes room for.
-  # The driver prints each section's time.
+  # three groups share them. ML-DSA's are two groups, `mldsa.a`, ML-DSA-87's
+  # four sections, and `mldsa.b`, ML-DSA-65's three and ML-DSA-44's two, whose
+  # rows took 37 and 32 minutes on the runners (2026-12-02): the build, then
+  # about 7 minutes of sections, each at most 7.3. SLH-DSA's sets are two
+  # groups of three `f` and three `s` sets, whose rows took 35 and 40 minutes
+  # on the runners (2026-12-01): the build, then 16 to 17 minutes of sections,
+  # the slowest SHAKE-256f's at 15. The slowest row took 50 minutes of the 90,
+  # which the runners' speed, up to 1.6 times as much between runs, makes room
+  # for. The driver prints each section's time.
   spec-tests:
     needs: select
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'spec-tests')) && github.event_name != 'push' }}
     strategy:
       fail-fast: false
       matrix:
-        group: [mlkem.a, mlkem.b, mlkem.c, digests, rest]
+        group: [mlkem.a, mlkem.b, mlkem.c, mldsa.a, mldsa.b, slhdsa.a, slhdsa.b, digests, rest]
+        exclude: ${{ fromJSON(needs.select.outputs.exclude || '{}')['spec-tests'] || fromJSON('[]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:

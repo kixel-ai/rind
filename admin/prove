@@ -312,13 +312,20 @@ symbol_bounds() {
 # Given `last`, it writes `last`'s offset in them, in decimal, to `dest` with
 # `.offset` for its extension, which the proof checks is the entry its
 # theorems take, since moving the symbol within unchanged bytes would leave
-# them about other code.
+# them about other code. Given `before`, the bytes start that many before
+# `path`, in the same section, so `path` sits at offset `before` by
+# construction, and `.offset` pins only `last`.
 rind_static() {
-    local arch=$1 path=$2 dest=$3 last=${4:-} found obj sym section value size end off
+    local arch=$1 path=$2 dest=$3 last=${4:-} before=${5:-0} found obj sym section value size end off
     found=$(rind_symbol "$arch" "$path")
     read -r obj sym <<<"$found"
     read -r section value size < <(symbol_bounds "$obj" "$sym")
     end=$((16#$value + 16#$size))
+    if ((before > 16#$value)); then
+        echo "admin/prove: $path has fewer than $before bytes before it in its section" >&2
+        return 1
+    fi
+    value=$(printf '%x' $((16#$value - before)))
     if [[ -n $last ]]; then
         local lobj lsym lsection lvalue lsize
         found=$(rind_symbol "$arch" "$last")
@@ -396,14 +403,19 @@ routine_symbol() {
 # bytes from the label or routine `first` through the end of the routine
 # `last`, for routines that read a table or literal outside their own `.size`,
 # as `sha256-armv4`'s read K256 from before the first of them, with `last`'s
-# offset in them beside them, which `rind_static` writes.
+# offset in them beside them, which `rind_static` writes. A `first` of
+# `label-n` starts `n` bytes before `label`, for a table that only an
+# assembler-local label names, such as `chacha-armv4`'s constants.
 asm_routine() {
-    local arch=$1 name=$2 dest=$3 first last=
-    first=$(routine_symbol "$arch" "${name%%..*}")
+    local arch=$1 name=$2 dest=$3 first=${2%%..*} last= before=0
+    if [[ $first =~ ^(.*)-([0-9]+)$ ]]; then
+        first=${BASH_REMATCH[1]} before=${BASH_REMATCH[2]}
+    fi
+    first=$(routine_symbol "$arch" "$first")
     if [[ $name == *..* ]]; then
         last=$(routine_symbol "$arch" "${name##*..}")
     fi
-    rind_static "$arch" "$first" "$dest" "$last"
+    rind_static "$arch" "$first" "$dest" "$last" "$before"
 }
 
 # Writes to `dest` an object holding the naked Rust function at `path`, as
@@ -613,7 +625,8 @@ result_key() {
 # `RIND.md` there describes. Each `<arch>/<file>.ml` reads its object code
 # from `<arch>/<file>.bin`, the block's bytes, which `asm_block` writes, or
 # the routine's, which `asm_routine` writes for a path that is the routine's
-# symbol without rind's version, or a `first..last` range of them, or from
+# symbol without rind's version, or a `first..last` range of them, whose
+# `first` may be `label-n`, `n` bytes before `label`, or from
 # `<arch>/<file>.o`, the naked function's object, which `asm_function` writes,
 # and asserts it is what it lists. A target's proofs compile into one program, as s2n-bignum's
 # `tools/build-proof.sh` compiles each of its own, which fails on an error or
@@ -635,6 +648,7 @@ hol_light_proofs=(
     "armv7 sha512_armv4.bin K512..sha512_block_data_order_neon"
     "armv7 vpaes_encrypt.bin _vpaes_consts..vpaes_encrypt"
     "armv7 vpaes_ctr32.bin _vpaes_consts..vpaes_ctr32_encrypt_blocks"
+    "armv7 chacha_armv4.bin ChaCha20_ctr32_nohw-32..ChaCha20_ctr32_neon"
     "x86_64 sha512_block_data_order_avx2.o rind::low::x86_64::sha512::sha512_block_data_order_avx2"
     "x86_64 sha256_block_data_order_avx2.o rind::low::x86_64::sha256::sha256_block_data_order_avx2"
     "x86_64 bn_mul_mont_nohw.o rind::low::x86_64::mont::bn_mul_mont_nohw"
@@ -1135,9 +1149,10 @@ lake_put() {
 
 # Tests the Lean specs the proofs trust, as `admin/spec-tests` describes:
 # builds them as `proofs/`'s `spec-server`, and runs each on its published
-# vectors in `thirdparty/vectors/` and on `SPEC_TESTS_RANDOM` random inputs
-# from the seed `SPEC_TESTS_SEED`, compared with rind's output, failing on any
-# disagreement. A run samples the larger vector files and the slowest specs'
+# vectors in `thirdparty/vectors/` (and ML-DSA's and SLH-DSA's in
+# `thirdparty/acvp/`, which the driver finds beside it) and on
+# `SPEC_TESTS_RANDOM` random inputs from the seed `SPEC_TESTS_SEED`, compared
+# with rind's output, failing on any disagreement. A run samples the larger vector files and the slowest specs'
 # vectors; `SPEC_TESTS_FULL` set samples nothing, as the nightly does, and
 # runs every vector the driver's filters admit.
 spec_tests() {
@@ -1675,7 +1690,7 @@ check_quote X86_64/HmacDispatch items rind/src/high/hmac.rs 'pub struct Algorith
     'pub struct Tag(' 'impl AsRef<[u8]> for Tag {' 'enum Keyed {' 'impl Keyed {' \
     'pub(super) struct Streaming(' 'enum Tagged {' 'impl Streaming {' 'trait HmacHash:' \
     'macro_rules! hmac_hash {' 'hmac_hash!(LegacySha1' 'hmac_hash!(Sha256' 'hmac_hash!(Sha384' \
-    'hmac_hash!(Sha512' 'struct Keying<' 'struct KeyOps<' \
+    'hmac_hash!(Sha512' 'fn key_sha384(' 'fn key_sha512(' 'struct Keying<' 'struct KeyOps<' \
     'impl<H: HmacHash> Clone for Keying<H> {' 'impl<H: HmacHash> Keying<H> {' 'struct Tagging<' \
     'struct TagOps<' 'impl<H: HmacHash> Clone for Tagging<H> {' 'impl<H: HmacHash> Tagging<H> {'
 check_quote X86_64/HkdfExpand items rind/src/high/hkdf.rs '    fn expand_into('
@@ -2541,13 +2556,53 @@ mkdir -p proofs/Rind/Aarch64/Kdf
 # target has its own `P256Base` stating it, and `P256KeyCheck` for the key
 # check x86_64 shortcuts; key generation and ECDSA above them are shared.
 # Each target's `P384KeyCheck` reads its own translation of the key check.
+# HMAC-SHA-384's and HMAC-SHA-512's key setup runs pyca/verified-garbage's
+# routines only on x86_64 (`Rind/X86_64/VgHmac.lean`), so every other target
+# models `hmac_states` as none, which `low::generic::hmac_vg` returns, and
+# proves `key_sha{384,512}_spec` from `HmacKey::new`'s.
+vg_hmac_none() {
+    local dir=$1
+    sed -e '/-- BEGIN x86_64/,/-- END x86_64/d' -e 's/^-- other: //' \
+        -e "s/X86_64/$dir/g; s/x86_64/${dir,,}/g" \
+        proofs/Rind/X86_64/HmacDispatch.lean >"proofs/Rind/$dir/HmacDispatch.lean"
+    cat >"proofs/Rind/$dir/VgHmac.lean" <<LEAN
+import Rind.$dir.Hmac
+import Rind.$dir.Sha512
+open Aeneas Aeneas.Std Result rind.spec
+
+/-!
+# HMAC-SHA-384's and HMAC-SHA-512's key setup on ${dir,,}
+
+No routine of pyca/verified-garbage's runs here: \`Sha{384,512}::hmac_states\`
+is none, as \`low::generic::hmac_vg\` returns, so \`key_sha{384,512}\` is
+\`HmacKey::new\`. \`admin/prove\` writes this file.
+-/
+
+namespace rind.${dir,,}
+
+theorem key_sha384_spec (hc : RunsSha512) (key : Slice U8) (hk : key.length ≤ maxInput) :
+    high.hmac.key_sha384 key ⦃ k =>
+      HmacKeyed (Sha512Absorbed sha384Iv) sha384Bytes 128 (bv key.val) k ⦄ := by
+  simp only [high.hmac.key_sha384, high.hash.Sha384.hmac_states, bind_ok]
+  exact hmac_key_new_spec (sha384_hashSpec hc) key hk
+
+theorem key_sha512_spec (hc : RunsSha512) (key : Slice U8) (hk : key.length ≤ maxInput) :
+    high.hmac.key_sha512 key ⦃ k =>
+      HmacKeyed (Sha512Absorbed sha512Iv) sha512Bytes 128 (bv key.val) k ⦄ := by
+  simp only [high.hmac.key_sha512, high.hash.Sha512.hmac_states, bind_ok]
+  exact hmac_key_new_spec (sha512_hashSpec hc) key hk
+
+end rind.${dir,,}
+LEAN
+}
 for file in Dispatch QuicDispatch P256Dispatch P256Agree P384Dispatch X25519Bytes X25519 P384 P384Table P384Keygen DigestAlgorithm \
     DigestDispatch Sha512Context Sha512 ChaCha20 SignatureBuffer Ed25519 HalfSize \
-    Blockwise Sha Hmac HmacDispatch HkdfExpand Kdf/TypesExternal Kdf/FunsExternal \
+    Blockwise Sha Hmac HkdfExpand Kdf/TypesExternal Kdf/FunsExternal \
     CtEqual HmacApi DigestApi Hkdf Pbkdf2 Sha3 AesCipher HkdfAes AesModesApi AesKw P256 EcdsaDispatch Naf P256Ecdsa P256Signature \
     P384Ecdsa P384Signature MlKemCoding MlKemCbd AeadDispatch AeadVec ChaCha20Poly1305Api; do
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
+vg_hmac_none Aarch64
 # Ed25519 verification: aarch64 calls its point routines directly and runs
 # the generic multi-scalar multiplication on every CPU, so its copy names the
 # routines in place of x86_64's BMI2/ADX dispatch and drops the dispatch's
@@ -2582,17 +2637,18 @@ fi
 # in `Sha512Entry.lean` and `ShaBlocks.lean`, and its compares' proof in
 # `CtEqual.lean`.
 mkdir -p proofs/Rind/Portable/Kdf
-for file in QuicDispatch DigestAlgorithm DigestDispatch Sha512Context Sha512 ChaCha20 Blockwise Sha Hmac HmacDispatch \
+for file in QuicDispatch DigestAlgorithm DigestDispatch Sha512Context Sha512 ChaCha20 Blockwise Sha Hmac \
     HkdfExpand Kdf/TypesExternal Kdf/FunsExternal HmacApi DigestApi Hkdf Pbkdf2 Sha3; do
     sed 's/X86_64/Portable/g; s/x86_64/portable/g; s/Rind\.Portable\.AwsLc/Rind.Portable.Sha512Entry/' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Portable/$file.lean"
 done
+vg_hmac_none Portable
 sed -i '/Rind.Portable.AeadDispatch/d' proofs/Rind/Portable/Kdf/TypesExternal.lean
 sed -i '/-- BEGIN aead/,/-- END aead/d' proofs/Rind/Portable/Kdf/FunsExternal.lean
 # 32-bit microcontrollers' hash, HMAC, and header-protection proofs and
 # compares' models are the portable backend's with the namespace renamed, over
 # `Rind/Mcu/`'s own block functions' proofs: the Rust paths are the same.
-for file in QuicDispatch DigestAlgorithm DigestDispatch Sha512Context Sha512 ChaCha20 Blockwise Sha Hmac HmacDispatch \
+for file in QuicDispatch DigestAlgorithm DigestDispatch Sha512Context Sha512 ChaCha20 Blockwise Sha Hmac HmacDispatch VgHmac \
     HmacApi DigestApi Compare CtEqual; do
     sed 's/Rind\.Portable/Rind.Mcu/g; s/rind\.portable/rind.mcu/g' "proofs/Rind/Portable/$file.lean" >"proofs/Rind/Mcu/$file.lean"
 done

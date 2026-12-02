@@ -215,6 +215,9 @@ required-features = ["ml-dsa", "slh-dsa"]
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = [
   "cfg(coverage_nightly)",
+  # Set by cargo fuzz and OSS-Fuzz: builds the harness entry points the fuzz
+  # targets drive, such as OPAQUE's identity-stretch suites. Never a feature.
+  "cfg(fuzzing)",
   # Lets an optimised build honour `RIND_CPU_DISABLE_*`, for benches and ctgrind.
   "cfg(rind_cpu_disable)",
   # Plants the variable-time operations `admin/ct-vartime` must find.
