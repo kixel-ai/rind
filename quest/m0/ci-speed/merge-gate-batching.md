@@ -2,7 +2,7 @@
 
 ## Goal
 
-Landing a PR costs one short build. The merge queue batches several PRs into each group and gates only on fast checks. Everything else (aarch64, macOS, the slow modules) runs batched on `main` after the merge, coalesced, and files a quest when it fails. The PR records the compute spent per merged PR, before and after.
+Landing a PR costs one short build. The merge queue batches several PRs into each group and gates only on fast checks. Everything else (the slow modules, and aarch64 only if the maintainer answers the Plan's aarch64 question that way) runs batched on `main` after the merge, coalesced, and files a quest when it fails. The PR records the compute spent per merged PR, before and after.
 
 ## Plan
 
