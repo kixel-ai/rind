@@ -14,8 +14,8 @@ Foundation's theorems about the curve25519-dalek functions they call,
 X25519's agreement on `Rind.Armv7.Curve25519`'s restatement of the HOL Light
 proof of BoringSSL's NEON ladder too, and Ed25519's on
 `Rind.Armv7.Sha512Entry`'s of aws-lc's NEON SHA-512 routine. The SHA-256
-dispatch rests on `Rind.Armv7.Sha256Entry`'s restatement of
-`SHA256_BLOCK_DATA_ORDER_HW_SUBROUTINE_CORRECT`. The AES and GHASH axioms
+dispatch rests on `Rind.Armv7.Sha256Entry`'s restatements of
+`SHA256_BLOCK_DATA_ORDER_HW_SUBROUTINE_CORRECT`, `_NEON_`, and `_NOHW_`. The AES and GHASH axioms
 are below. A change here is a change to the trust base.
 -/
 
@@ -30,7 +30,9 @@ are below. A change here is a change to the trust base.
 /-- info: 'rind.armv7.sha256_compress_blocks_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- sha256_block_data_order_hw_spec] -/
+ sha256_block_data_order_hw_spec,
+ sha256_block_data_order_neon_spec,
+ sha256_block_data_order_nohw_spec] -/
 #guard_msgs in
 #print axioms sha256_compress_blocks_spec
 
