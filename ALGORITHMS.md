@@ -621,10 +621,12 @@ on the same routines re-encoded by `admin/avx-ifma` ⚡. The transform maps each
 EVEX instruction on a ymm register to its VEX form and changes nothing else,
 except that VG's X25519 ladder holds three
 accumulators in ymm16 to ymm18, which VEX cannot name, so each live range of
-one moves onto a ymm register dead throughout it, or else around a spill of
-one to a 96-byte stack frame the ladder allocates, which it frees before it
-returns without wiping it. They are not VG's proven bytes, so they carry no
-✓ until [their proof](quest/m4/verified/avx-ifma-curve25519.md) lands. VG's
+one moves onto a ymm register dead throughout it, or else stays in one while
+a 96-byte stack frame around the ladder's loop saves what it displaces, which
+the loop's exit zeroes. They are not VG's bytes, but rind's Lean proof shows
+the re-encoded X25519 meets VG's contract from VG's proof, and Ed25519
+verification is VG's code with VEX encodings, so both carry the ✓
+(`proofs/README.md`, "The AVX-IFMA re-encoding"). VG's
 key generation and signing, and X25519's public key, use 512-bit registers,
 so those stay on s2n-bignum, as does verification through a key pair's own
 public key, which shares the key pair's arithmetic; a public key loaded from

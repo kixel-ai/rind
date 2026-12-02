@@ -1185,8 +1185,8 @@ opaque low.x86_64.curve25519_ifma.Curve25519Ifma.ed25519_verify
   : low.x86_64.curve25519_ifma.Curve25519Ifma → Array Std.U8 32#usize → Slice Std.U8 → Array Std.U8 64#usize → Result Bool
 
 /-- Whether the CPU runs the AVX-IFMA re-encoding of pyca/verified-garbage's
-X25519 and Ed25519 verification, and those routines, which the proofs here take
-as not running. -/
+X25519 and Ed25519 verification, and those routines, whose contracts
+`Rind.X86_64.AvxIfmaCurve25519` restates. -/
 opaque low.x86_64.curve25519_avx_ifma.Curve25519AvxIfma.check : Result (Option low.x86_64.curve25519_avx_ifma.Curve25519AvxIfma)
 
 opaque low.x86_64.curve25519_avx_ifma.Curve25519AvxIfma.x25519

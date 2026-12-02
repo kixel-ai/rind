@@ -7,17 +7,19 @@ open Aeneas Aeneas.Std Result rind.spec
 # X25519, proven from rind's agreement API to its routines' contracts
 
 The `x25519_*` theorems state what the agreement API returns for X25519,
-through the dispatch `Rind.X86_64.Dispatch` models, in terms of `cpuX25519 o`,
-RFC 7748's X25519 as the routines the CPU runs state it, for the result `o`
-of the IFMA check, `CurveIfma o`: HOL Light's `rfcx25519` for s2n-bignum's,
-and on x86_64 CPUs with AVX-512 IFMA, VG's spec, `vgX25519`, for
-pyca/verified-garbage's. Agreement, whose ladder x86_64 CPUs with AVX-IFMA
-alone run unproven, assumes `CurveIfmaLadder o`, which rules them out; key
-generation and loading, whose base-point routines they run proven, do not. `admin/prove` writes the aarch64 proof from this
-file by renaming the target, and the armv7 one, whose hypothesis on the CPU
-is `Rind.Armv7.Curve25519`'s: that `o` is the NEON check's result, and that
-the CPU lacks NEON, so `cpuX25519 o` is curve25519-dalek's X25519 as
-Beneficial AI Foundation's spec states it.
+through the dispatch `Rind.X86_64.Dispatch` models, in terms of `cpuX25519 o`
+for the public key and `ladderX25519 o` for the shared secret, RFC 7748's
+X25519 as the routines the CPU runs state it, for the result `o` of the IFMA
+check, `CurveIfma o`: HOL Light's `rfcx25519` for s2n-bignum's, and on x86_64
+CPUs with AVX-512 IFMA, VG's spec, `vgX25519`, for pyca/verified-garbage's.
+x86_64 CPUs with AVX-IFMA alone run the shared secret's ladder on rind's
+re-encoding of VG's, so there `ladderX25519 o` is VG's spec and `cpuX25519
+o` HOL Light's; agreement assumes `CurveIfmaLadder o`, which adds that
+check's result. `admin/prove` writes the aarch64 proof from this file by
+renaming the target, and the armv7 one, whose hypothesis on the CPU is
+`Rind.Armv7.Curve25519`'s: that `o` is the NEON check's result, and that the
+CPU lacks NEON, so `cpuX25519 o` and `ladderX25519 o` are curve25519-dalek's
+X25519 as Beneficial AI Foundation's spec states it.
 -/
 
 namespace rind.x86_64
@@ -80,8 +82,8 @@ theorem wordsNat_ZERO : wordsNat mid.x25519.ZERO.val = 0 := by
 @[step]
 theorem diffie_hellman_spec (h : Runs) (hi : CurveIfmaLadder o) (k : mid.x25519.PrivateKey) (peer : mid.x25519.PublicKey) :
     mid.x25519.PrivateKey.diffie_hellman k peer ⦃ r =>
-      if cpuX25519 o (wordsNat k.val) (wordsNat peer.val) = 0 then r = .Err (.KeyRejected .SmallOrder)
-      else ∃ s, r = .Ok s ∧ leNat s.val = cpuX25519 o (wordsNat k.val) (wordsNat peer.val) ⦄ := by
+      if ladderX25519 o (wordsNat k.val) (wordsNat peer.val) = 0 then r = .Err (.KeyRejected .SmallOrder)
+      else ∃ s, r = .Ok s ∧ leNat s.val = ladderX25519 o (wordsNat k.val) (wordsNat peer.val) ⦄ := by
   unfold mid.x25519.PrivateKey.diffie_hellman low.ct.into_public
   step*
   · have hz : wordsNat s1.val = 0 := by rw [s1_post, Array.val_to_slice, wordsNat_ZERO]
@@ -119,9 +121,9 @@ theorem encode_public_spec (h : Runs) (hi : CurveIfma o) (k : mid.x25519.Private
 theorem agree_spec (h : Runs) (hi : CurveIfmaLadder o) (k : mid.x25519.PrivateKey) (peer : Slice U8) :
     high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey.agree k peer ⦃ r =>
       if peer.length = 32 then
-        if cpuX25519 o (wordsNat k.val) (leNat peer.val) = 0 then
+        if ladderX25519 o (wordsNat k.val) (leNat peer.val) = 0 then
           r = .Err (.KeyRejected .SmallOrder)
-        else ∃ s, r = .Ok (.X25519 s) ∧ leNat s.val = cpuX25519 o (wordsNat k.val) (leNat peer.val)
+        else ∃ s, r = .Ok (.X25519 s) ∧ leNat s.val = ladderX25519 o (wordsNat k.val) (leNat peer.val)
       else r = .Err (.KeyRejected .WrongLength) ⦄ := by
   unfold high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey.agree
   step as ⟨r, hr⟩
@@ -259,9 +261,9 @@ theorem x25519_agree (h : Runs) (hi : CurveIfmaLadder o) (key : high.agreement.P
     (peer : Slice U8) :
     high.agreement.PrivateKey.agree key peer ⦃ r =>
       if peer.length = 32 then
-        if cpuX25519 o (wordsNat k.key.val) (leNat peer.val) = 0 then
+        if ladderX25519 o (wordsNat k.key.val) (leNat peer.val) = 0 then
           r = .Err (.KeyRejected .SmallOrder)
-        else ∃ s, r = .Ok (.X25519 s) ∧ leNat s.val = cpuX25519 o (wordsNat k.key.val) (leNat peer.val)
+        else ∃ s, r = .Ok (.X25519 s) ∧ leNat s.val = ladderX25519 o (wordsNat k.key.val) (leNat peer.val)
       else r = .Err (.KeyRejected .WrongLength) ⦄ := by
   unfold high.agreement.PrivateKey.agree high.agreement.Keyed.agree
   rw [hk]

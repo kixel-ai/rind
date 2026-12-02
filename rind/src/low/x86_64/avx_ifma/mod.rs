@@ -4,26 +4,26 @@
 //! verification, re-encoded for AVX-IFMA by `admin/avx-ifma`, for CPUs that
 //! have IFMA in its VEX encoding and no AVX-512, such as Arrow Lake.
 //!
-//! These are not VG's proven bytes. The transform re-encodes each EVEX
-//! instruction on ymm registers as its VEX form, one for one, and where VG's
-//! ladder holds three 256-bit accumulators in ymm16 to ymm18, which VEX
-//! cannot name, it renames each live range onto a ymm register dead
-//! throughout it, or spills one around it to a 96-byte stack frame the ladder
-//! allocates at its entry (not the red zone, which Windows lacks) and frees
-//! before it returns, without wiping it, as with any stack temporary. No
-//! other instruction, branch, or memory access changes, but for the exchange
-//! routine's closing wipe of ymm16 to ymm31, which becomes one `vzeroall`.
-//! Calls between the routines and into VG's own internal functions stay
-//! sound: no live range the transform renames or spills spans a call (the
-//! converter refuses one that would), so a callee that writes ymm0 to ymm15
-//! loses nothing, and the frame only moves the callee's stack down by its
-//! size, which each routine's stated stack bound counts.
-//! Nothing proves the output computes what VG's does. `admin/ct-sde` checks
-//! the ladder's trace under an Arrow Lake model, as `admin/ctgrind` never
-//! takes the tier (valgrind hides AVX-IFMA from `cpuid`), and the tests check
-//! them against s2n-bignum, rind's own Ed25519, aws-lc-rs, and Wycheproof.
-//! VG's Lean proofs do not cover them, which
-//! `quest/m4/verified/avx-ifma-curve25519.md` plans.
+//! These are not VG's bytes. The transform re-encodes each EVEX instruction
+//! on ymm registers as its VEX form, one for one, and where VG's ladder holds
+//! three 256-bit accumulators in ymm16 to ymm18, which VEX cannot name, it
+//! renames each live range onto a ymm register dead throughout it, or keeps it
+//! in that register while a 96-byte stack frame around the ladder's loop (not
+//! the red zone, which Windows lacks) saves what it displaces, and zeroes the
+//! frame after the loop. No other instruction, branch, or memory access
+//! changes, but for the exchange routine's closing wipe of zmm16 to zmm31,
+//! which it drops, since nothing writes them. The frame only moves the
+//! stack down by its size, which each routine's stated stack bound counts.
+//!
+//! `proofs/verified-garbage/AvxIfma/` proves the exchange meets VG's X25519
+//! contract, functional and constant-time, from VG's Lean theorem of its own
+//! code; verification renames nothing, so it is VG's code with VEX encodings,
+//! which VG's theorem covers. `admin/prove vg` checks these functions are the
+//! code those proofs are about, byte for byte, and cosimulates each VEX
+//! instruction against VG's model. `admin/ct-sde` also checks the ladder's
+//! trace under an Arrow Lake model, as `admin/ctgrind` never takes the tier
+//! (valgrind hides AVX-IFMA from `cpuid`), and the tests check them against
+//! s2n-bignum, rind's own Ed25519, aws-lc-rs, and Wycheproof.
 
 pub(crate) mod vg_ed25519_verify_avx2_ifma;
 pub(crate) mod vg_ed25519_verify_equation_ifma;

@@ -11,7 +11,7 @@ otherwise; the public key runs on dalek on every CPU. This states what each
 returns where both run dalek, in the terms `Rind.Armv7.X25519`, x86_64's
 proof with the target renamed, reads them in: `DalekCpu o`, that the NEON
 check returned `o` and that it is `none`, takes the place of x86_64's IFMA
-check, and `cpuX25519 o` is dalek's X25519 as BAIF's theorems, which
+check, and `cpuX25519 o` and `ladderX25519 o` are dalek's X25519 as BAIF's theorems, which
 `Rind.Armv7.Dalek` restates, state it. Those theorems therefore hold on a CPU
 without NEON, the public key's included.
 -/
@@ -33,6 +33,10 @@ def DalekCpu (o : Option low.arm.cpu.HaveNeon) : Prop :=
 /-- RFC 7748's X25519, as the CPUs `DalekCpu` admits compute it: BAIF's spec
 of dalek's. -/
 def cpuX25519 (_ : Option low.arm.cpu.HaveNeon) : Nat → Nat → Nat := dalekX25519
+
+/-- `cpuX25519 o`, x86_64's name for the shared secret's ladder, which on
+the CPUs `DalekCpu` admits runs dalek too. -/
+def ladderX25519 (o : Option low.arm.cpu.HaveNeon) : Nat → Nat → Nat := cpuX25519 o
 
 @[step]
 theorem new_secret_spec (h : Runs) : low.entry.Entry.new_secret ⦃ _ => True ⦄ := by
@@ -100,7 +104,7 @@ theorem curve25519_x25519base_spec (_hi : DalekCpu o) (res scalar : Std.Array U6
 @[step]
 theorem curve25519_x25519_spec (hi : DalekCpu o) (res scalar point : Std.Array U64 4#usize) :
     low.arm.curve25519.curve25519_x25519 res scalar point ⦃ r =>
-      wordsNat r.val = cpuX25519 o (wordsNat scalar.val) (wordsNat point.val) ⦄ := by
+      wordsNat r.val = ladderX25519 o (wordsNat scalar.val) (wordsNat point.val) ⦄ := by
   obtain ⟨hc, rfl⟩ := hi
   unfold low.arm.curve25519.curve25519_x25519
   simp only [hc, bind_ok]
