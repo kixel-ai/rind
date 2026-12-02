@@ -2,7 +2,7 @@
 
 ## RSA key generation
 
-The comparison covers the three sizes in `rsa_gen`. Each measurement includes one call to `KeyPair::generate` and the drop of the resulting key. Each call draws fresh prime candidates. On a Windows x86_64 Core Ultra 7 260K, 64 keys per library and size gave the following quartiles in milliseconds. The release build alternated which library went first each round and cycled through the three sizes. Quartiles use linear interpolation between adjacent ordered observations.
+The comparison covers the three sizes in `rsa_gen`. Each measurement includes one call to `KeyPair::generate` and the drop of the resulting key. Each call draws fresh prime candidates. On the Windows x86_64 host (Win32_Processor reports `Intel(R) Core(TM) Ultra 7 260K`), 64 keys per library and size gave the following quartiles in milliseconds. The release build alternated which library went first each round and cycled through the three sizes. Quartiles use linear interpolation between adjacent ordered observations.
 
 | Bits | rind p25 / p50 / p75 | aws-lc-rs 1.19.0 p25 / p50 / p75 |
 |---:|---:|---:|
@@ -21,7 +21,7 @@ On the Linux runners, each cell below contains the median wall time in milliseco
 | aarch64 native | 43 / 113 | 185 / 592 | 541 / 835 |
 | aarch64 no crypto | 40 / 127 | 287 / 259 | 438 / 821 |
 
-RSA-4096 showed the largest apparent regression on native x86_64. The [November 28 run](https://github.com/kixel-ai/rind/actions/runs/46185734689) had the opposite ordering, 492 / 544 ms on native x86_64 and 357 / 634 ms with ADX disabled. Within the December no-ADX run, swole's user CPU time ranged from 175 to 1,671 ms for rind and 160 to 985 ms for aws-lc-rs. On aarch64 without the crypto extension the corresponding ranges were 52–1,251 and 428–1,832 ms. The isolated slower medians do not identify a repeatable key-generation regression to optimize. The armv7 and AVX-IFMA decisions in the [speed epic](../quest/m2/speed/README.md) still apply.
+RSA-4096 showed the largest apparent regression on native x86_64. The [November 28 run](https://github.com/kixel-ai/rind/actions/runs/46185734689) measured 492 / 544 ms on a different native CPU, an AMD EPYC 7763. The native Xeon result therefore lacks a same-model repeat. The no-ADX runs did draw the same Xeon model both times and reversed order, from 357 / 634 ms in November to 715 / 510 ms in December. Within the December no-ADX run, swole's user CPU time ranged from 175 to 1,671 ms for rind and 160 to 985 ms for aws-lc-rs. On aarch64 without the crypto extension the corresponding ranges were 52–1,251 and 428–1,832 ms. The isolated slower medians do not identify a repeatable key-generation regression to optimize. The armv7 and AVX-IFMA decisions in the [speed epic](../quest/m2/speed/README.md) still apply.
 
 ## SLH-DSA signing
 
