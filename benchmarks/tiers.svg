@@ -499,10 +499,10 @@
 <text x="319.4" y="596.0" font-size="11" text-anchor="middle" font-weight="normal" fill="#0b0b0b">0.95</text>
 <rect x="580.4" y="583.0" width="70.0" height="18.0" rx="2" fill="#f0efec"><title>rind-rustls handshakes on no AVX2: rustls-full-handshake-key/rsa-3072/* takes 1.82 ms with rind, 1.85 ms with aws-lc-rs</title></rect>
 <text x="615.4" y="596.0" font-size="11" text-anchor="middle" font-weight="normal" fill="#0b0b0b">0.98</text>
-<rect x="876.4" y="583.0" width="70.0" height="18.0" rx="2" fill="#b3321f"><title>rind-rustls handshakes on aarch64: rustls-full-handshake-threads/x25519/* takes 151.10 µs with rind, 98.20 µs with aws-lc-rs</title></rect>
-<text x="911.4" y="596.0" font-size="11" text-anchor="middle" font-weight="normal" fill="#ffffff">1.54</text>
-<rect x="1024.4" y="583.0" width="70.0" height="18.0" rx="2" fill="#b3321f"><title>rind-rustls handshakes on no crypto: rustls-full-handshake-threads/x25519/* takes 166.90 µs with rind, 108.00 µs with aws-lc-rs</title></rect>
-<text x="1059.4" y="596.0" font-size="11" text-anchor="middle" font-weight="normal" fill="#ffffff">1.55</text>
+<rect x="876.4" y="583.0" width="70.0" height="18.0" rx="2" fill="#b7d3f6"><title>rind-rustls handshakes on aarch64: rustls-full-handshake-key/rsa-4096/* takes 4.91 ms with rind, 5.44 ms with ring</title></rect>
+<text x="911.4" y="596.0" font-size="11" text-anchor="middle" font-weight="normal" fill="#0b0b0b">0.90</text>
+<rect x="1024.4" y="583.0" width="70.0" height="18.0" rx="2" fill="#3987e5"><title>rind-rustls handshakes on no crypto: rustls-full-handshake-group/x25519mlkem768/* takes 375.60 µs with rind, 463.20 µs with aws-lc-rs</title></rect>
+<text x="1059.4" y="596.0" font-size="11" text-anchor="middle" font-weight="normal" fill="#0b0b0b">0.81</text>
 <rect x="1098.4" y="583.0" width="70.0" height="18.0" rx="2" fill="#b7d3f6"><title>rind-rustls handshakes on armv7: rustls-full-handshake-key/rsa-4096/* takes 17.00 ms with rind, 18.04 ms with aws-lc-rs</title></rect>
 <text x="1133.4" y="596.0" font-size="11" text-anchor="middle" font-weight="normal" fill="#0b0b0b">0.94</text>
 <rect x="1172.4" y="583.0" width="70.0" height="18.0" rx="2" fill="#b7d3f6"><title>rind-rustls handshakes on armv7 NEON: rustls-full-handshake-key/rsa-4096/* takes 17.09 ms with rind, 18.09 ms with aws-lc-rs</title></rect>
