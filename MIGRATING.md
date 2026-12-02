@@ -522,8 +522,8 @@ encapsulates through `kem::Message`. A project on the previous trait majors (`di
 [`rustcrypto-prev`](https://github.com/kixel-ai/rind/tree/rustcrypto-prev)
 branch with the module paths its older upstream crates have; the tables and
 examples below describe the current majors (`hmac::HmacReset`, `ml_dsa`, and
-RSA signing keys exist only there, and `rind-signature` 2's RSA only
-verifies), and each older crate's README lists what differs.
+RSA signing keys exist only in the current majors, and `rind-signature` 2's
+RSA only verifies), and each older crate's README lists what differs.
 
 | RustCrypto | rind adapter | rind's own |
 |---|---|---|
