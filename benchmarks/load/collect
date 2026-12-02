@@ -43,9 +43,10 @@ def workers(cpus):
         children = []
         for cpu in cpus:
             pin = ["taskset", "-c", str(cpu)] if cpu is not None else []
-            child = cleanup.enter_context(subprocess.Popen(
-                [*pin, sys.executable, __file__, "worker"], stdin=subprocess.PIPE, stdout=subprocess.PIPE
-            ))
+            child = cleanup.enter_context(
+                subprocess.Popen([*pin, sys.executable, __file__, "worker"],
+                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+            )
             cleanup.callback(child.stdin.close)
             children.append(child)
         for child in children:
@@ -68,7 +69,9 @@ def energy_sources():
     for path in sorted(Path("/sys/class/powercap").glob("*/energy_uj")):
         name = readable(path.parent / "name")
         if name and name.startswith("package-") and readable(path) is not None:
-            sources[str(path)] = {"scope": name, "unit": "uJ", "wrap_uj": int((path.parent / "max_energy_range_uj").read_text())}
+            sources[str(path)] = {
+                "scope": name, "unit": "uJ", "wrap_uj": int((path.parent / "max_energy_range_uj").read_text())
+            }
     if shutil.which("vcgencmd"):
         pmic = subprocess.run(["vcgencmd", "pmic_read_adc"], capture_output=True, text=True)
         if pmic.returncode == 0 and "current(" in pmic.stdout and "volt(" in pmic.stdout:
@@ -85,12 +88,18 @@ def snapshot(cpu, sources):
     else:
         result["runnable_tasks"] = int(Path("/proc/loadavg").read_text().split()[3].split("/")[0])
         core = Path(f"/sys/devices/system/cpu/cpu{cpu}")
-        result["clock_khz"] = readable(core / "cpufreq/scaling_cur_freq")
-        result["core_throttle_count"] = readable(core / "thermal_throttle/core_throttle_count")
+        for key, path in (("clock_khz", "cpufreq/scaling_cur_freq"),
+                          ("core_throttle_count", "thermal_throttle/core_throttle_count")):
+            value = readable(core / path)
+            result[key] = int(value) if value is not None else None
         result["temperatures_mC"] = {
-            str(p): value for p in sorted(Path("/sys/class/thermal").glob("thermal_zone*/temp"))
+            str(p): int(value) for p in sorted(Path("/sys/class/thermal").glob("thermal_zone*/temp"))
             if (value := readable(p)) is not None
         }
+        if shutil.which("vcgencmd"):
+            throttle = subprocess.run(["vcgencmd", "get_throttled"], capture_output=True, text=True)
+            if throttle.returncode == 0 and throttle.stdout.startswith("throttled="):
+                result["pi_throttle_flags"] = int(throttle.stdout.split("=", 1)[1], 16)
     if sources:
         result["energy_readings"] = {
             key: subprocess.check_output(key.split(), text=True).strip() if key.startswith("vcgencmd")
@@ -156,6 +165,8 @@ def collect():
         parser.error(f"{args.out} already exists")
     out = args.out.resolve()
     os.chdir(ROOT)
+    if sys.platform not in ("linux", "darwin"):
+        parser.error("collection requires Linux or macOS")
     report = runpy.run_path(str(ROOT / "admin/bench-report"))
     available, siblings = placement(args, report, parser)
     levels = conditions(args.mode, args.percent, args.sibling_busy, siblings)
@@ -167,7 +178,9 @@ def collect():
     # CPU features which some Pi boards lack.
     env["RIND_BENCH_NO_GRAVIOLA"] = "1"
     cargo, versions, _ = report["toolchain"](env)
-    swole = report["swole"]()
+    # A Git flake excludes the target directories and results under .tmp.
+    store = subprocess.check_output(["nix", "build", ".#swole", "--no-link", "--print-out-paths"], text=True).strip()
+    swole = Path(store) / "bin/swole"
     wanted = {op.format(lib=lib) for op, (_, other) in ROWS.items() for lib in ("rind", other)}
     bench_args = [arg for target, _ in ROWS.values() for arg in ("--bench", target)]
     names = report["bench_names"](cargo, env, bench_args, wanted.__contains__, timed=True)
@@ -178,7 +191,11 @@ def collect():
     result = {
         "commit": commit, "toolchain": versions, "host": platform.node(), "model": report["cpu_model"](),
         "os": report["os_name"](), "cpu": args.cpu, "mode": args.mode, "eligible_worker_cpus": available,
-        "smt_siblings": siblings,
+        "smt_siblings": siblings, "build_flags": {
+            k: v for k, v in env.items()
+            if k in ("RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "OPENSSL_ia32cap", "OPENSSL_armcap")
+            or k.startswith(("RIND_CPU_", "RIND_BENCH_"))
+        },
         "energy_sources": sensors, "rounds": [],
     }
     pin = ["taskset", "-c", str(args.cpu)] if args.cpu is not None else []
@@ -199,10 +216,14 @@ def collect():
                         start = time.monotonic()
                         # Bracket rind with two independent comparator timings to
                         # expose control drift over exactly this pair's window.
-                        a, r, b = [measure(report, swole, env, pin, named, target, op.format(lib=lib), Path(work))
-                                   for lib in (other, "rind", other)]
-                        row.update(elapsed_s=time.monotonic() - start, comparator_before_ns=a,
-                                   rind_ns=r, comparator_after_ns=b, after=snapshot(args.cpu, sensors))
+                        before, rind, after = [
+                            measure(report, swole, env, pin, named, target, op.format(lib=lib), Path(work))
+                            for lib in (other, "rind", other)
+                        ]
+                        row.update(
+                            elapsed_s=time.monotonic() - start, comparator_before_ns=before,
+                            rind_ns=rind, comparator_after_ns=after, after=snapshot(args.cpu, sensors),
+                        )
                         result["rounds"].append(row)
                 if args.mode != "shared":
                     report["check_idle"]("after stopping workers")

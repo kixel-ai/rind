@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+"""Summarize one host's sweep and shared rounds against an independent quiet rerun."""
+
+import argparse
+from collections import defaultdict
+import csv
+import json
+import math
+from pathlib import Path
+import random
+from statistics import median, quantiles
+import sys
+
+
+def paired(row):
+    before, rind, after = (row[k] for k in ("comparator_before_ns", "rind_ns", "comparator_after_ns"))
+    if not all(math.isfinite(v) and v > 0 for v in (before, rind, after)):
+        raise ValueError("each timing must be finite and positive")
+    return rind / math.sqrt(before * after), max(before, after) / min(before, after)
+
+
+def interval(ratios):
+    # Resample whole round ratios, retaining the pairing of all three timings.
+    rng = random.Random(0)
+    boot = [median(rng.choices(ratios, k=len(ratios))) for _ in range(2000)]
+    pct = quantiles(boot, n=1000, method="inclusive")
+    return pct[24], pct[974]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("sweep", type=Path)
+    parser.add_argument("quiet_rerun", type=Path)
+    parser.add_argument("--shared", type=Path)
+    parser.add_argument("--first-look", type=int, required=True, help="first round at which to test interval width")
+    args = parser.parse_args()
+    if args.first_look < 2:
+        parser.error("--first-look needs at least two independent rounds")
+    cells = defaultdict(list)
+    config = None
+    for mode, path in (("sweep", args.sweep), ("quiet", args.quiet_rerun), ("shared", args.shared)):
+        if path is None:
+            continue
+        data = json.loads(path.read_text())
+        fingerprint = [data[k] for k in ("commit", "toolchain", "host", "model", "os", "cpu", "eligible_worker_cpus",
+                                         "smt_siblings", "build_flags")]
+        if data["mode"] != mode or (config is not None and fingerprint != config):
+            parser.error(f"{path} must be a {mode} run from the same host, CPU, revision, and build configuration")
+        config = fingerprint
+        if not data["rounds"]:
+            parser.error(f"{path} contains no rounds")
+        for row in data["rounds"]:
+            key = (row["operation"], mode, row["percent"], row["sibling_busy"])
+            cell = cells[key]
+            if row["round"] != len(cell) + 1:
+                parser.error(f"{path}: missing, duplicate or misordered round for {key}")
+            cell.append(paired(row))
+
+    rows = []
+    for (op, mode, percent, busy), cell in sorted(cells.items()):
+        baseline = cells.get((op, "sweep", 0, False))
+        rerun = cells.get((op, "quiet", 0, False))
+        if not baseline or not rerun or min(len(baseline), len(rerun), len(cell)) < 2:
+            parser.error(f"{op}: need repeated timings including the sweep baseline and quiet rerun")
+        quiet = median(r for r, _ in baseline)
+        reference = median(r for r, _ in rerun)
+        ratios, spreads = zip(*cell)
+        midpoint = median(ratios)
+        low, high = interval(ratios)
+        row = {
+            "operation": op, "run": mode, "percent": percent, "sibling_busy": busy, "rounds": len(cell),
+            "median_ratio": midpoint, "quiet_ratio": quiet, "absolute_shift": abs(midpoint - quiet),
+            "ci95_lo": low, "ci95_hi": high, "ci95_width": high - low, "quiet_rerun_ratio": reference,
+            "median_control_spread": median(spreads), "rounds_control_over_1.02": sum(s > 1.02 for s in spreads),
+            "first_2pct_round": None, "control_over_1.02_at_look": None, "quiet_rerun_outside_at_look": None,
+        }
+        for count in range(args.first_look, len(cell) + 1):
+            lo, hi = interval(ratios[:count])
+            if (hi - lo) / median(ratios[:count]) < 0.02:
+                row["first_2pct_round"] = count
+                row["control_over_1.02_at_look"] = spreads[count - 1] > 1.02
+                if mode != "quiet":
+                    row["quiet_rerun_outside_at_look"] = not lo <= reference <= hi
+                break
+        rows.append(row)
+    writer = csv.DictWriter(sys.stdout, fieldnames=list(rows[0]))
+    writer.writeheader()
+    writer.writerows(rows)
+
+
+if __name__ == "__main__":
+    main()
