@@ -1,4 +1,4 @@
-import Rind.Der.EcdsaSig
+import Rind.Der.Oid
 open Aeneas Aeneas.Std Result rind.spec
 
 /-!
@@ -33,40 +33,6 @@ attribute [local simp] core.result.Result.Insts.CoreOpsTry.branch
   core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual core.convert.FromSame
 
 /-! ## Readers -/
-
-deriving instance DecidableEq for high.asn1.ObjectId
-
-/-- The `ObjectId` rind keeps for content octets `c`, at most 16 of them:
-`c` padded with zeros, and its length. -/
-def mkOid (c : List U8) : high.asn1.ObjectId :=
-  { buf := Array.from ((c ++ List.replicate 16 0#u8).take 16) (by simp)
-    used := UScalar.ofNat (min c.length 16) (by simp [UScalar.cMax, UScalar.rMax]; right; decide) }
-
-theorem mkOid_eq {c : List U8} (hc : c.length ≤ 16) (b : Std.Array U8 16#usize) (u : Usize)
-    (hb : b.val = c ++ List.replicate (16 - c.length) 0#u8) (hu : u.val = c.length) :
-    mkOid c = { buf := b, used := u } := by
-  simp only [mkOid, high.asn1.ObjectId.mk.injEq]
-  constructor
-  · apply Std.Array.ext
-    rw [Array.from_val, hb, List.take_append, List.take_of_length_le hc, List.take_replicate,
-      Nat.min_eq_left (by omega)]
-  · apply UScalar.eq_of_val_eq
-    simp [hu, Nat.min_eq_left hc]
-
-theorem setSlice_zeros {c : List U8} (hc : c.length ≤ 16) :
-    (List.replicate 16 0#u8).setSlice! 0 c = c ++ List.replicate (16 - c.length) 0#u8 := by
-  simp only [List.setSlice!, List.take_zero, List.nil_append, List.length_replicate, Nat.sub_zero,
-    Nat.min_eq_left hc, List.take_of_length_le (le_refl _), Nat.zero_add, List.drop_replicate]
-
-theorem mkOid_inj {c d : List U8} (hc : c.length ≤ 16) (hd : d.length ≤ 16) :
-    mkOid c = mkOid d ↔ c = d := by
-  constructor
-  · intro h
-    have hb := congrArg (fun o => o.buf.val.take o.used.val) h
-    simp only [mkOid, Array.from_val, UScalar.ofNat, UScalar.ofNatCore_val_eq] at hb
-    simpa [List.take_take, Nat.min_eq_left hc, Nat.min_eq_left hd, List.take_append_of_le_length] using hb
-  · rintro rfl; rfl
-
 
 /-- `BitString::parse_with_tag`: contents whose first octet, the count of
 unused bits, is 0, and the octets after it. -/
@@ -257,11 +223,6 @@ def readSpkiT (l : List U8) :
 def readSpki : List U8 → Option ((high.asn1.ObjectId × Option AnyV) × List U8) := whole readSpkiT
 
 /-! ## The translation -/
-
-theorem split_first_nil {T : Type} {s : Slice T} (h : s.val = []) :
-    core.slice.Slice.split_first s = ok none := by
-  unfold core.slice.Slice.split_first
-  split <;> rename_i h' <;> simp_all
 
 /-- A parser's result `x` on input `l` is what reader `R` makes of `l`, the
 value seen through `f`: the same value and rest when it parses, and a
