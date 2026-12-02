@@ -65,8 +65,8 @@ structured copy of aws-lc's aarch64 ChaCha20-Poly1305
 writes it. So are its x86_64 structured copies of aws-lc's
 `poly_hash_ad_internal` (`poly_hash_ad.s`) and 8x square
 (`sqr8x_mont.s`, `sqr8x_internal.s`, `sqrx8x_mont.s`, and
-`sqrx8x_internal.s`, in `rind/src/low/x86_64/`). rind's structured copies of aws-lc's x86_64 AVX2 seal and open
-(`rind/src/low/x86_64/chacha20poly1305/`) are generated, by
+`sqrx8x_internal.s`, in `rind/src/low/x86_64/`). rind's structured copies of aws-lc's x86_64 seal and open, AVX2 and SSE4.1
+(`rind/src/low/x86_64/chacha20poly1305/`), are generated, by
 `admin/chacha20poly1305-x86/generate`, which a reviewer reads with the Lean
 programs it also writes, and which fails if the aws-lc text it copies
 changes. So are rind's structured copies of BoringSSL's AVX2 AES-GCM update

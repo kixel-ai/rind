@@ -15,9 +15,9 @@ message's length run pyca/verified-garbage's IFMA one pass, whose theorems
 `Rind.X86_64.VgChaCha20Poly1305` imports as axioms, so on them the theorems
 here earn the ✓: every length, but on Zen 4 a seal of fewer than 800 bytes
 and an open of fewer than 512. CPUs that fail the check and pass
-`HaveSse41`'s run aws-lc's one-pass routines, but for their AVX2 halves,
-rind's structured copies of aws-lc's seal and open, which the theorems take as
-the hypothesis `OnePass`: that they compute RFC 8439's ciphertext and tag.
+`HaveSse41`'s run rind's structured copies of aws-lc's one-pass seal and
+open, its AVX2 half or its SSE4.1 one, which the theorems take as the
+hypothesis `OnePass`: that they compute RFC 8439's ciphertext and tag.
 `Rind.X86_64.ChaCha20Poly1305Asm` proves the copies constant-time, but no
 proof covers what any of them computes yet, so on those CPUs no theorem here
 earns the ✓. CPUs that
@@ -26,8 +26,8 @@ fail both run the separate passes, which no theorem here covers yet.
 
 namespace rind.x86_64
 
-/-- The one-pass routines behind `one_pass`, aws-lc's and rind's structured
-copies of aws-lc's AVX2 seal and open, compute RFC 8439's AEAD for a message of at most
+/-- The one-pass routines behind `one_pass`, rind's structured copies of
+aws-lc's seal and open, compute RFC 8439's AEAD for a message of at most
 2^38 - 64 bytes, as many as its 32-bit block counter covers from block 1:
 sealing leaves the ChaCha20 ciphertext in place and returns the Poly1305 tag
 over the AAD and it, and opening leaves the plaintext and returns the tag
@@ -51,7 +51,7 @@ bytes on this CPU: its entry guard passes and holds, and of its CPU-feature
 checks, either `HaveIfmaForVgChaCha20Poly1305`'s `check_seal` passes and
 `HaveSse41`'s, which the dispatch reads first, returns, so it runs
 pyca/verified-garbage's one pass, or the first fails and `HaveSse41`'s passes,
-so it runs rind's copy of aws-lc's AVX2 seal, or aws-lc's SSE4.1 one without
+so it runs rind's copy of aws-lc's AVX2 seal, or of its SSE4.1 one without
 AVX2, and `OnePass` holds. None reads an input but the length,
 which each takes as any `Usize` of value `len`. -/
 def RunsSeal (len : Nat) : Prop :=

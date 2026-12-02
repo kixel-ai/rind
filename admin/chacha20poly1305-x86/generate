@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Writes rind's structured copies of the AVX2 halves of aws-lc's x86_64
-ChaCha20-Poly1305 seal and open, from aws-lc's text as `admin/import-aws-lc`
-writes it: their `.s` files, `rind/src/low/x86_64/chacha20poly1305/`, and
+"""Writes rind's structured copies of the AVX2 and SSE4.1 halves of aws-lc's
+x86_64 ChaCha20-Poly1305 seal and open, from aws-lc's Linux text as
+`admin/import-aws-lc` writes it: their `.s` files, in both flavors,
+`rind/src/low/x86_64/chacha20poly1305/`, and
 the Lean programs `admin/prove lean` checks they assemble to,
 `proofs/verified-garbage/RindIsa/X86_64/ChaCha20Poly1305.lean`, each from
 one tree of aws-lc's blocks laid out as `Code`'s `ite` and `loop`.

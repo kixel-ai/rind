@@ -185,12 +185,10 @@ establishes, and what it does not:
   against the independent oracle [TESTING.md's primitives
   table](TESTING.md#primitives) names, a Rust implementation that shares no
   code with the path rind runs, on the same tiers. Where rind runs aws-lc's
-  own routine, as for ChaCha20-Poly1305 on x86_64 or RSA's RSAZ
-  exponentiation, aws-lc-rs compares that routine with itself, so it checks
-  rind's glue around it, and the oracle checks the routine. On aarch64 rind
-  runs its own structured copy of aws-lc's ChaCha20-Poly1305, and on x86_64
-  with AVX2 its copies of aws-lc's seal and open, which aws-lc-rs's originals
-  check. On x86_64 with VAES and no AVX-512, AES-GCM's long messages run
+  own routine, as for RSA's RSAZ exponentiation, aws-lc-rs compares that
+  routine with itself, so it checks rind's glue around it, and the oracle
+  checks the routine. On aarch64 and x86_64 rind runs its own structured
+  copies of aws-lc's ChaCha20-Poly1305, which aws-lc-rs's originals check. On x86_64 with VAES and no AVX-512, AES-GCM's long messages run
   rind's copies of BoringSSL's AVX2 update kernels, which aws-lc-rs checks.
   wasm runs none, since aws-lc does not build
   for it.
@@ -287,13 +285,13 @@ still reaches each.
 Hand-written arithmetic no proof covers, by where it came from:
 
 - **aws-lc's, BoringSSL's, and OpenSSL's assembly** that rind runs without a
-  ✓, such as ChaCha20-Poly1305 on x86_64, RSAZ, the exponentiation's
+  ✓, such as RSAZ, the exponentiation's
   `bn_power5` and `bn_powerx5`, the AVX2 and SHA512-instruction SHA-2, VAES AES-GCM, and all of
   armv7's but its NEON GHASH, its SHA-256 with the crypto extension, and its
   NEON SHA-384/512. Vectors and fuzzing reach each on its tier; aws-lc-rs, which runs
   that code too, checks only the glue, and the independent oracle checks the
   routine. rind's structured copies of aws-lc's aarch64 ChaCha20-Poly1305
-  and its x86_64 AVX2 seal and open are proven constant-time but not correct, and
+  and its x86_64 seal and open are proven constant-time but not correct, and
   aws-lc-rs's originals check them; so are its copies of BoringSSL's AVX2
   AES-GCM update kernels, which aws-lc-rs checks.
 - **Graviola's** code under AES, GHASH, SHA-256, HMAC, P-256, P-384,
