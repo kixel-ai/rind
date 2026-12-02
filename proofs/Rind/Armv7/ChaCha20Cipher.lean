@@ -42,10 +42,11 @@ theorem ctr32_spec (st : State) (buf : Slice U8) (feature : Option low.arm.cpu.H
     (hl : buf.length < 2^32) (h : ∀ t, feature = some t → 192 ≤ buf.length → Neon t) :
     low.arm.chacha_armv4.chacha20_ctr32 st buf feature ⦃ r => bvs r.val = encrypt st buf ⦄ := by
   unfold low.arm.chacha_armv4.chacha20_ctr32
-  split
+  by_cases hz : buf.len = 0#usize
   · have hb : buf.val = [] := List.length_eq_zero_iff.mp (by scalar_tac)
-    simp [encrypt, hb, bvs, chacha20.encrypt]
+    simp [hz, encrypt, hb, bvs, chacha20.encrypt]
   · have hn : 0 < buf.length := by scalar_tac
+    simp only [hz, ↓reduceIte]
     cases feature with
     | none => exact cipher_nohw_spec st buf hn hl
     | some t =>

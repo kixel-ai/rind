@@ -14,6 +14,12 @@ Split from `quest/m5/verified-armv7/chacha20-poly1305.md` after [kixel-ai/rind#1
 - NEON hypotheses: where [NEON ChaCha20](/quest/m5/verified-armv7/chacha20-neon.md), [ChaCha20 constant time](/quest/m5/verified-armv7/chacha20-ct.md), or [NEON Poly1305](/quest/m5/verified-armv7/poly1305-neon.md) has not yet landed, take its contract as an explicit hypothesis (as `AwsLc` on aarch64 and `OnePass` on x86_64 do) for its quest to discharge.
 - Check bytes and axioms and update `proofs/README.md`. Add armv7's `chacha20poly1305/*` and `xchacha20poly1305/*` entries to `benchmarks/verified.toml` (with no `cpu` filter, covering both tiers per [the epic's README](/quest/m5/verified-armv7/README.md)) only once no NEON or CT hypothesis remains.
 
+## Waiting
+
+- Maintainer: Which contract should the armv7 AEAD proof use for HACL*'s cumulative 32-bit input limit? The existing `Seals` quantifies over independent slices. Two lengths of `2^31 - 1` give `2^32 + 16` bytes after RFC 8439 padding and length encoding. Those inputs cannot coexist with the live Poly1305 state in a 32-bit address space.
+  - Model jointly realizable inputs (Recommended) - derive the bound from the two slices and the disjoint live state, preserving the implementation and covering every actual call.
+  - Use a block interface without the cumulative limit - prove a new streaming wrapper and measure the changed portable path.
+
 ## Related
 
 - [Portable ChaCha20-Poly1305 proofs](/quest/m5/verified/chacha20-poly1305-portable.md) - shares the RFC 8439 spec and separate-pass glue
