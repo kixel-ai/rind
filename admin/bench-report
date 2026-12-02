@@ -7,7 +7,7 @@ Usage:
   admin/bench-report render [--from DIR] [--check]
   admin/bench-report gate DIR [--previous DIR]
   admin/bench-report summary DIR
-  admin/bench-report names [--match REGEX] [--timed] [CARGO_ARGS...]
+  admin/bench-report names [--match REGEX] [CARGO_ARGS...]
   admin/bench-report results METRICS
   admin/bench-report demote
 
@@ -44,10 +44,9 @@ run, given by `--previous`, showed too. The weekly bench runs it.
 and host, against the fastest other library's.
 
 `names` prints the names of the rind-bench benchmarks CARGO_ARGS select, such
-as `--bench sha2`, a line each, by running each once natively as swole lists
-them, keeping those whose ID matches REGEX, built as `swole sim` builds them or, with
-`--timed`, as `swole bench` does. `results` prints the IDs and times
-of a `swole bench --out` file as JSON. The weekly bench's native rows run both.
+as `--bench sha2`, a line each, using `swole list` and keeping those whose ID
+matches REGEX. `results` prints the IDs and times of a `swole bench --out`
+file as JSON. The weekly bench's native rows run both.
 
 `run` is the host side of `collect`, run from the copied checkout, and
 `demote` the helper its macOS runs start: see background_others(). Results
@@ -162,12 +161,6 @@ EVERY_CPU = re.compile(r"^rustls-[a-z]+-handshake-threads/")
 # Where each host keeps each collection's copy and result, and the build they
 # share, under its home directory; this host uses the checkout's `.tmp/` instead.
 REMOTE_DIR = ".cache/rind-bench-report"
-
-# What swole adds to RUSTFLAGS for every build, and what `swole bench` adds
-# after it to keep the symbols it attributes time by, so a listing builds what
-# swole then counts or times rather than a second copy.
-SWOLE_CFG = "--cfg=codspeed"
-SWOLE_BENCH_FLAGS = "-Cdebuginfo=limited -Cstrip=none"
 
 # The prefix of a row rind-bench times rind alone in, without `Dit::hold()`,
 # naming the row it repeats.
@@ -464,21 +457,12 @@ def bench_id(name):
     return f"{path}/{arg}" if arg else path
 
 
-def bench_names(cargo, env, args, match=None, timed=False):
-    """The rind-bench benchmarks `args` select, as swole names them, by running
-    each once natively as swole lists them, keeping those whose ID `match`
-    keeps. `timed` builds them as `swole bench` does, rather than as `swole
-    sim` does."""
-    env = dict(env)
-    ours = f"{SWOLE_CFG} {SWOLE_BENCH_FLAGS}" if timed else SWOLE_CFG
-    env["RUSTFLAGS"] = f"{env['RUSTFLAGS']} {ours}" if env.get("RUSTFLAGS") else ours
+def bench_names(swole_bin, env, args, match=None):
+    """List the rind-bench benchmarks `args` selects whose ID `match` keeps."""
     out = subprocess.run(
-        cargo + ["bench", "-q", "-p", "rind-bench", *args], env=env, check=True, stdout=subprocess.PIPE, text=True
+        [swole_bin, "list", "--", "-p", "rind-bench", *args], env=env, check=True, stdout=subprocess.PIPE, text=True
     ).stdout
-    names = [line[len("swole ran ") :] for line in out.splitlines() if line.startswith("swole ran ")]
-    if not names:
-        fail(f"cargo bench {' '.join(args)} ran no benchmark")
-    return [n for n in names if match is None or match(bench_id(n))]
+    return [n for n in out.splitlines() if match is None or match(bench_id(n))]
 
 
 def swole_times(path):
@@ -1087,7 +1071,7 @@ def run(args):
     env["CARGO_TARGET_DIR"] = os.path.abspath(args.target_dir)
     # The every-logical-CPU rows refuse to run on fewer CPUs than this, so the
     # report's "all N logical CPUs" is what they measured. A reserved run
-    # times none, but listing still runs each once, on the reserved cores.
+    # skips those rows.
     if not args.reserve:
         env["RIND_BENCH_CPUS"] = str(result["cpu"]["logical_cpus"])
     cargo, versions, openssl = toolchain(env)
@@ -1108,20 +1092,16 @@ def run(args):
         for lib, features in REQUIRED.items()
         if (missing := [f for f in features.get(host_arch(result), []) if not cpuid[f]])
     }
-    # rind-bench leaves out Graviola's rows where it would panic, as listing
-    # them runs each once.
+    # rind-bench leaves out Graviola's rows where it would panic.
     if "graviola" in result["refused"]:
         env["RIND_BENCH_NO_GRAVIOLA"] = "1"
-    # The report's rows, built and listed: only the report's libraries, so a
-    # bench's extra row (slhdsa's fips205) runs once, to list it, and is
-    # neither timed nor ranked.
+    # The report times and ranks only its own libraries.
     bench_args = ["--features", "__bench_openssl"]
     names = bench_names(
-        cargo,
+        swole_bin,
         env,
         bench_args,
         match=lambda i: operation_of(i) and not (reserved and EVERY_CPU.match(i)),
-        timed=True,
     )
     # Beside the result, in this collection's own copy, since another may
     # share the target directory.
@@ -2871,7 +2851,7 @@ def methodology(hosts, shown):
     md = [
         "## Methodology",
         "",
-        "Each host lists the report's rows by running each of `rind-bench`'s once, then times them with "
+        "Each host lists and times the report's rows with "
         "[swole](https://github.com/kixel-ai/swole), which `flake.nix` pins, as `swole_args` in its "
         "`benchmarks/data/<host>.json` records: `swole bench` runs each row in a process of its own, in samples "
         "of as many calls as fill a millisecond, for a second and ten samples at least, and takes the samples' "
@@ -3396,7 +3376,7 @@ def weekly(args):
 
 def names(args):
     match = re.compile(args.match).search if args.match else None
-    for name in bench_names(["cargo"], os.environ, args.cargo_args, match=match, timed=args.timed):
+    for name in bench_names("swole", os.environ, args.cargo_args, match=match):
         print(name)
 
 
@@ -3434,7 +3414,6 @@ def main():
 
     p = sub.add_parser("names", help="list the benchmarks cargo bench arguments select")
     p.add_argument("--match", metavar="REGEX", help="keep only the benchmarks whose ID this matches")
-    p.add_argument("--timed", action="store_true", help="build them as swole bench does, not swole sim")
     p.set_defaults(func=names)
 
     p = sub.add_parser("results", help="print a swole bench --out file's times by benchmark ID")
