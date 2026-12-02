@@ -8,6 +8,7 @@
 
 - Restate the HOL Light theorems for `NeonKey::new`, `encrypt_block`, and `ctr32` (`vpaes_encrypt.ml`, `vpaes_ctr32.ml`, and the Required quests) as Lean axioms, as `Rind/Armv7/GhashNeon.lean` does for GHASH, and check them with `#bv_axioms` in `Rind/Armv7/Axioms.lean`. `neon_new_ghashFor` already gives `PartsFor`'s table field.
 - `ctr32` splits a run between bsaes and vpaes (`bsaes_blocks`, `add32`); prove that split computes the run's CTR.
+- The ✓ needs each restated routine's constant-time statement as well as its functional one (the [epic's Plan](/quest/m5/verified-armv7/neon-aes/README.md) says which quest adds each).
 - Update `ALGORITHMS.md`, `proofs/README.md`, and `vpaes_armv7.rs`'s module doc, and add the armv7 cells only when every tier a row represents is proven.
 
 ## Required
