@@ -1,0 +1,15 @@
+[package]
+name = "sha2"
+version = "0.11.999"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[features]
+default = ["alloc", "oid"]
+alloc = ["rind-digest/alloc"]
+oid = ["rind-digest/oid"]
+
+[dependencies]
+rind-digest = { path = "../../rind-digest", default-features = false }
