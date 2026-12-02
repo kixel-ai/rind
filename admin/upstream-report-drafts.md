@@ -38,7 +38,7 @@ Every `UPSTREAM.md` entry, in its order.
 | Aeneas cannot translate an auto trait's built-in impl | not rerun | Aeneas `main` b434e6e (2026-11-27) still raises for auto traits in `SymbolicToPureTypes.ml`; no existing report; #821 (marker traits) is related | 2 |
 | Aeneas's Lean resolves a Rust item named Array to itself | not rerun | `main`'s `builtin_adts` still emits bare `Array`; no existing report; AeneasVerif/aeneas#1554 is the same capture for `ok` | 2 |
 | Aeneas emits a duplicate markerCopyInst field | existing report | AeneasVerif/aeneas#1051 (open since 2026-05-21), also #1245; the open #1142 would fix both; now linked | - |
-| Lean cannot compile P-384's comb as one literal | not rerun | Lean 4.36.0 is out, rind pins 4.35.0; needs the translation build; no existing report | 2 |
+| Lean cannot compile P-384's comb as one literal | not rerun | rind pins Lean 4.36.0 since kixel-ai/rind#1298; needs a rerun on the translation build; no existing report | 2 |
 | dmtcp_command fails a checkpoint that succeeds | not rerun | DMTCP 4.2.0 (2026-06-26) is out and rind uses 4.1.1; needs a recheck on 4.2.0 first | 2 |
 | Mathlib's cache unpacks a copy into each checkout | not rerun | no existing report; mathlib4#46262 and #46284 (open) would publish Lake's own cache, which removes the cause | 3 |
 | Lean's .olean differs between builds of the same inputs | not rerun | leanprover/lean4#16811 (open, `.olean` bytes that depend on the checkout's path, reproduces on 4.35.0) may be this, unconfirmed; now noted in the entry | 2 |
