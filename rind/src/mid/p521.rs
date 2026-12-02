@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
+use alloc::vec::Vec;
 use core::fmt;
 use core::ops::Range;
 
@@ -322,20 +323,18 @@ impl Point {
 
     /// The sum of `scalar * point` over `terms`, for public scalars and
     /// points, or `None` at infinity.
-    ///
-    /// A zero scalar's product, at infinity, is skipped, as the
-    /// multiplications take only points that are not; every other product
-    /// is not, as the group's order is prime.
     pub(crate) fn public_mul_sum<'a>(
         terms: impl IntoIterator<Item = (&'a Self, &'a Scalar)>,
     ) -> Option<Self> {
-        let mut sum = JacobianPoint::infinity();
-        for (point, scalar) in terms {
-            if !scalar.is_zero() {
-                let product = JacobianPoint::multiply(scalar, &point.0).as_affine();
-                sum = sum.public_add_affine(&product);
-            }
-        }
+        let digits: Vec<_> = terms
+            .into_iter()
+            .map(|(p, s)| {
+                let mut digits = [0; 522];
+                low::public_naf::<2>(&s.0, &mut digits);
+                (&p.0, digits)
+            })
+            .collect();
+        let sum = JacobianPoint::public_straus(&digits);
         (!sum.public_is_infinity()).then(|| Self(sum.as_affine()))
     }
 }
@@ -588,6 +587,8 @@ struct JacobianPoint {
 }
 
 impl JacobianPoint {
+    crate::mid::public_straus!(AffinePoint, 522);
+
     const X: Range<usize> = 0..9;
     const Y: Range<usize> = 9..18;
     const XY: Range<usize> = 0..18;

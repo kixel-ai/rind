@@ -3,6 +3,7 @@
 //! ristretto255 (RFC 9496) over curve25519-dalek's, whose operations run in
 //! constant time.
 
+use alloc::vec::Vec;
 use curve25519_dalek::constants::RISTRETTO_BASEPOINT_TABLE;
 use curve25519_dalek::ristretto::{CompressedRistretto, RistrettoPoint};
 
@@ -14,6 +15,25 @@ pub(crate) use crate::mid::edwards25519::Scalar;
 pub(crate) struct Element(RistrettoPoint);
 
 impl Element {
+    /// Variable-time generator-plus-point sum for public inputs.
+    pub(crate) fn public_mul_base_add(&self, g: &Scalar, p: &Scalar) -> Self {
+        Self(RistrettoPoint::vartime_double_scalar_mul_basepoint(
+            &p.0, &self.0, &g.0,
+        ))
+    }
+
+    /// Variable-time sum of public point products.
+    pub(crate) fn public_mul_sum<'a>(
+        terms: impl IntoIterator<Item = (&'a Self, &'a Scalar)>,
+    ) -> Self {
+        use curve25519_dalek::traits::VartimeMultiscalarMul;
+        let (scalars, points): (Vec<_>, Vec<_>) = terms
+            .into_iter()
+            .map(|(point, scalar)| (&scalar.0, &point.0))
+            .unzip();
+        Self(RistrettoPoint::vartime_multiscalar_mul(scalars, points))
+    }
+
     /// `[scalar]G`, for the generator `G`.
     #[expect(
         clippy::arithmetic_side_effects,
@@ -50,6 +70,7 @@ impl Element {
         clippy::arithmetic_side_effects,
         reason = "dalek's point operators are group operations, which cannot overflow or panic"
     )]
+    #[cfg(test)]
     pub(crate) fn add(&self, other: &Self) -> Self {
         Self(self.0 + other.0)
     }

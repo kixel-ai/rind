@@ -3,6 +3,7 @@
 //! The edwards25519 group over curve25519-dalek's, whose operations run in
 //! constant time, for Ed25519, ristretto255, and ECVRF.
 
+use alloc::vec::Vec;
 use curve25519_dalek::edwards::{CompressedEdwardsY, EdwardsPoint};
 
 use crate::error::Error;
@@ -55,6 +56,25 @@ impl Point {
     /// subgroup.
     pub(crate) fn mul_by_cofactor(&self) -> Self {
         Self(self.0.mul_by_cofactor())
+    }
+
+    /// Variable-time generator-plus-point sum for public inputs.
+    pub(crate) fn public_mul_base_add(&self, g: &Scalar, p: &Scalar) -> Self {
+        Self(EdwardsPoint::vartime_double_scalar_mul_basepoint(
+            &p.0, &self.0, &g.0,
+        ))
+    }
+
+    /// Variable-time sum of public point products.
+    pub(crate) fn public_mul_sum<'a>(
+        terms: impl IntoIterator<Item = (&'a Self, &'a Scalar)>,
+    ) -> Self {
+        use curve25519_dalek::traits::VartimeMultiscalarMul;
+        let (scalars, points): (Vec<_>, Vec<_>) = terms
+            .into_iter()
+            .map(|(point, scalar)| (&scalar.0, &point.0))
+            .unzip();
+        Self(EdwardsPoint::vartime_multiscalar_mul(scalars, points))
     }
 
     /// `[scalar]B`, for the curve's base point `B`.

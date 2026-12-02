@@ -396,8 +396,8 @@ impl PublicKey {
                     edwards25519_encode_to_curve(bytes, alpha).ok_or(Error::BadSignature)?;
                 let c = edwards25519_challenge(c_bytes);
                 // U = s * B - c * Y, and V = s * H - c * Gamma.
-                let u = edwards25519::Point::mul_base(&s).add(&point.neg().mul(&c));
-                let v = h.mul(&s).add(&gamma.neg().mul(&c));
+                let u = point.neg().public_mul_base_add(&s, &c);
+                let v = edwards25519::Point::public_mul_sum([(&h, &s), (&gamma.neg(), &c)]);
                 let want = sha512(&[
                     &[EDWARDS25519_SUITE, CHALLENGE],
                     bytes,

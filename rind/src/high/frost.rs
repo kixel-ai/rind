@@ -187,26 +187,6 @@ fn digest(bytes: &[u8]) -> Bytes<MAX_DIGEST> {
     digest
 }
 
-/// The sum of `scalar * element` over `terms`, for the edwards25519
-/// suites, whose only multiplication is constant-time: a term whose public
-/// scalar is one, such as a hiding commitment, is added without one.
-fn edwards_mul_sum<G: Group>(
-    terms: &[(G::Element, G::Scalar)],
-    mul: impl Fn(&G::Element, &G::Scalar) -> G::Element,
-    add: impl Fn(&G::Element, &G::Element) -> G::Element,
-) -> Option<G::Element> {
-    let one = G::scalar_to_bytes(&scalar_from_u16::<G>(1));
-    terms
-        .iter()
-        .map(
-            |(element, scalar)| match G::scalar_to_bytes(scalar) == one {
-                true => *element,
-                false => mul(element, scalar),
-            },
-        )
-        .reduce(|sum, product| add(&sum, &product))
-}
-
 /// FROST(Ed25519, SHA-512), over `mid`'s edwards25519.
 struct Ed25519;
 
@@ -305,8 +285,9 @@ impl Group for Ed25519 {
     }
 
     fn public_mul_sum(terms: &[(Self::Element, Self::Scalar)]) -> Option<Self::Element> {
-        edwards_mul_sum::<Self>(terms, |e, s| e.mul(s), |a, b| a.add(b))
-            .and_then(Self::not_identity)
+        Self::not_identity(Self::Element::public_mul_sum(
+            terms.iter().map(|(p, s)| (p, s)),
+        ))
     }
 
     fn public_mul_base_add(
@@ -314,7 +295,7 @@ impl Group for Ed25519 {
         element: &Self::Element,
         p: &Self::Scalar,
     ) -> Option<Self::Element> {
-        Self::not_identity(edwards25519::Point::mul_base(g).add(&element.mul(p)))
+        Self::not_identity(element.public_mul_base_add(g, p))
     }
 }
 
@@ -396,8 +377,9 @@ impl Group for Ristretto255 {
     }
 
     fn public_mul_sum(terms: &[(Self::Element, Self::Scalar)]) -> Option<Self::Element> {
-        edwards_mul_sum::<Self>(terms, |e, s| e.mul(s), |a, b| a.add(b))
-            .and_then(Self::not_identity)
+        Self::not_identity(Self::Element::public_mul_sum(
+            terms.iter().map(|(p, s)| (p, s)),
+        ))
     }
 
     fn public_mul_base_add(
@@ -405,7 +387,7 @@ impl Group for Ristretto255 {
         element: &Self::Element,
         p: &Self::Scalar,
     ) -> Option<Self::Element> {
-        Self::not_identity(ristretto255::Element::mul_base(g).add(&element.mul(p)))
+        Self::not_identity(element.public_mul_base_add(g, p))
     }
 }
 

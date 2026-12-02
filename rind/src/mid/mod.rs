@@ -61,3 +61,36 @@ pub(super) mod util;
 pub(super) mod x25519;
 pub(super) mod xchacha20poly1305;
 pub(super) mod xwing;
+
+/// Width-two Straus over public NIST points. At each digit the Jacobian sum
+/// doubles and gains the signed bases for that column. The only odd multiple
+/// needed is the input affine point, so no table needs normalization.
+macro_rules! public_straus {
+    ($affine:ty, $digits:literal) => {
+        #[expect(
+            clippy::indexing_slicing,
+            reason = "i indexes the fixed-length digit column"
+        )]
+        fn public_straus(terms: &[(&$affine, [i8; $digits])]) -> Self {
+            let mut sum = Self::infinity();
+            for i in (0..$digits).rev() {
+                if !sum.public_is_infinity() {
+                    sum = sum.double();
+                }
+                for &(point, ref digits) in terms {
+                    match digits[i] {
+                        1 => sum = sum.public_add_affine(point),
+                        -1 => {
+                            let mut negative = *point;
+                            negative.negate_y();
+                            sum = sum.public_add_affine(&negative);
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            sum
+        }
+    };
+}
+pub(super) use public_straus;

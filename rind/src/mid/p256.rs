@@ -1,6 +1,7 @@
 // Written for Graviola by Joe Birr-Pixton, 2024.
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
+use alloc::vec::Vec;
 use core::fmt;
 use core::ops::Range;
 
@@ -403,23 +404,18 @@ impl Point {
 
     /// The sum of `scalar * point` over `terms`, for public scalars and
     /// points, or `None` at infinity.
-    ///
-    /// A zero scalar's product, at infinity, is skipped, as the
-    /// multiplications take only points that are not; every other product
-    /// is not, as the group's order is prime. A point whose scalar is one,
-    /// such as a FROST hiding commitment, is added without a multiplication.
     pub(crate) fn public_mul_sum<'a>(
         terms: impl IntoIterator<Item = (&'a Self, &'a Scalar)>,
     ) -> Option<Self> {
-        let one = Scalar::one();
-        let mut sum = JacobianMontPoint::infinity();
-        for (point, scalar) in terms {
-            if scalar.0 == one.0 {
-                sum = sum.public_add_affine(&point.0);
-            } else if !scalar.is_zero() {
-                sum = sum.public_add_affine(&point.0.multiply(scalar));
-            }
-        }
+        let digits: Vec<_> = terms
+            .into_iter()
+            .map(|(p, s)| {
+                let mut digits = [0; 257];
+                low::public_naf::<2>(&s.0, &mut digits);
+                (&p.0, digits)
+            })
+            .collect();
+        let sum = JacobianMontPoint::public_straus(&digits);
         (!sum.public_is_infinity()).then(|| Self(sum.as_affine()))
     }
 }
@@ -822,6 +818,8 @@ struct JacobianMontPoint {
 }
 
 impl JacobianMontPoint {
+    crate::mid::public_straus!(AffineMontPoint, 257);
+
     const X: Range<usize> = 0..4;
     const Y: Range<usize> = 4..8;
     const XY: Range<usize> = 0..8;
