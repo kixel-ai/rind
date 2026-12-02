@@ -195,6 +195,14 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 - **Reported:** no.
 - **Goes when:** BINSEC builds that term without the stall; the harness may then draw random messages again.
 
+### BINSEC stalls on aws-lc's NEON GHASH
+
+- **Breaks:** BINSEC 0.11.3 visits about 1,400 instructions in 480 s of `gcm_ghash_neon`, aws-lc's GHASH for aarch64 CPUs without PMULL, hashing one block under a secret key, and sends the solver no query, as in the entries above. We took no backtrace, so the cause is suspected: the routine's 24 8-bit `pmull` per block on secret operands, whose terms it may stall building. `gcm_init_neon` on a secret key finishes in 7 s. Seals and opens of 21 bytes under AES-128, -192, and -256 time out, as does a 16-byte AES-128 seal without AAD and `ghash` of one, two, and five secret blocks, so splitting the region does not help.
+- **Reproduce:** run the `neon_ghash` harness of [kixel-ai/rind@c83ba96f0](https://github.com/kixel-ai/rind/blob/c83ba96f0/rind/src/test/binsec.rs) (`ct_binsec_ghash_1`) with `admin/ct-binsec --timeout 480` on aarch64 Linux.
+- **Workaround:** `ct_binsec_aes_gcm` does not run on aarch64; `ct_binsec_ghash_init` checks the key setup, `ct_binsec_aes` the AES and CTR, and ctgrind and `admin/ct-qemu` the whole path.
+- **Reported:** no.
+- **Goes when:** BINSEC builds those terms without the stall, or a Lean leakage contract for the routine lets `admin/ct-binsec` stub it, as it does verified-garbage's.
+
 ## Proofs
 
 ### Aeneas cannot translate several kinds of Rust
@@ -208,7 +216,7 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 
 - **Breaks:** a trait with an auto trait (`Send`, `Sync`, `Unpin`, `UnwindSafe`, `RefUnwindSafe`) among its supertraits needs that auto trait's built-in impl wherever the translation instantiates it at a concrete type, and Aeneas stops there with ``Unhandled `BuiltinOrAuto` for trait``. ML-KEM's `Params`, `FixedArray`, and `Vector` require all five, so the translation cannot reach `MlKem768`'s `Params` impl or `[Poly; 3]`'s `Vector` impl.
 - **Reproduce:** add `--start-from '{impl crate::mid::mlkem::Params for crate::mid::mlkem::MlKem768}::keygen'` to `admin/prove`'s x86_64 translation.
-- **Workaround:** `admin/prove` starts ML-KEM's construction translation from `DecapKey::keygen_mitigated` on aarch64 and from the generic `DecapKey::decaps_mitigated`, `EncapKey::parse_mitigated`, and `EncapKey::encaps_mitigated` on both assembly targets. These methods take the `Params` instance as an argument.
+- **Workaround:** `admin/prove` starts ML-KEM's construction translation from `DecapKey::keygen_mitigated` on aarch64 and from the generic `DecapKey::decaps_mitigated`, `DecapKey::parse_mitigated`, `EncapKey::parse_mitigated`, and `EncapKey::encaps_mitigated` on both assembly targets. These methods take the `Params` instance as an argument.
 - **Reported:** no.
 - **Goes when:** Aeneas translates built-in auto-trait impls, as unit instances; the proofs may then start from the impls.
 

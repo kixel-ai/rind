@@ -389,12 +389,13 @@ impl HaveAvx2 {
     }
 
     /// As [`check`](Self::check), but only where curve25519-dalek's AVX2
-    /// formulas multiply an edwards25519 point in constant time faster than
-    /// s2n-bignum's routines: without ADX, and on AMD's family 19h without
-    /// AVX-512, which is Zen 3, or a Zen 4 whose hypervisor hides AVX-512,
-    /// which nobody has measured. With ADX they measured slower on Zen 5 and
-    /// Arrow Lake.
-    pub(crate) fn check_edwards25519_mul() -> Option<Self> {
+    /// formulas run edwards25519's constant-time multiplication and Ed25519
+    /// verification's four-point multiplication faster than s2n-bignum's
+    /// routines: without ADX, and on AMD's family 19h without AVX-512, which
+    /// is Zen 3, or a Zen 4 whose hypervisor hides AVX-512, which nobody has
+    /// measured. With ADX the constant-time multiplication measured slower on
+    /// Zen 5 and Arrow Lake, and verification within 1% on Arrow Lake.
+    pub(crate) fn check_edwards25519() -> Option<Self> {
         let fastest = !has(BMI2 | ADX) || (has(FAMILY_19H) && !has(AVX512F));
         fastest.then(Self::check).flatten()
     }
@@ -542,6 +543,19 @@ impl HaveAdxForVg {
     }
 }
 
+/// Proof that the CPU has what X25519 and Ed25519 verification run for AVX-IFMA,
+/// the VEX encoding of IFMA, which Arrow Lake, Lunar Lake, and Sierra Forest
+/// have without AVX-512: AVX-IFMA, AVX, AVX2, BMI1, BMI2, and ADX. A CPU with
+/// AVX-512 IFMA runs [`HaveIfmaForCurve25519`]'s routines instead.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct HaveAvxIfmaForCurve25519(());
+
+impl HaveAvxIfmaForCurve25519 {
+    pub(crate) fn check() -> Option<Self> {
+        has(AVX | AVX2 | BMI1 | BMI2 | ADX | AVX_IFMA).then_some(Self(()))
+    }
+}
+
 /// Proof that the CPU has what pyca/verified-garbage's AVX-512 IFMA P-256
 /// ECDH and ECDSA verification run: AVX-512 F, VL, and IFMA, with what
 /// [`HaveAdxForVg`] proves.
@@ -581,6 +595,7 @@ const AVX512DQ: u32 = 1 << 18;
 const AVX512IFMA: u32 = 1 << 19;
 const BMI1: u32 = 1 << 20;
 const AVX512FP16: u32 = 1 << 22;
+const AVX_IFMA: u32 = 1 << 24;
 const INTEL: u32 = 1 << 30;
 /// AMD's family 19h (Zen 3 and 4), by CPUID leaf 1's family and vendor.
 const FAMILY_19H: u32 = 1 << 21;
@@ -661,6 +676,7 @@ named! {
     AVX512F: "avx512f",
     AVX512DQ: "avx512dq",
     AVX512IFMA: "avx512ifma",
+    AVX_IFMA: "avxifma",
     AVX512BW: "avx512bw",
     AVX512VL: "avx512vl",
     AVX512VBMI: "avx512vbmi",
@@ -706,10 +722,12 @@ struct Registers {
     eax1: u32,
     /// Leaf 1's ECX, or zero where the CPU has no leaf 1.
     ecx1: u32,
-    /// Leaf 7's EBX, ECX, and EDX, or zero where the CPU has no leaf 7.
+    /// Leaf 7's EBX, ECX, and EDX, and subleaf 1's EAX, or zero where the
+    /// CPU has no leaf 7, or for subleaf 1, no subleaf 1.
     ebx7: u32,
     ecx7: u32,
     edx7: u32,
+    eax7_1: u32,
     /// XCR0, or `None` where the OS has not enabled `xgetbv`.
     xcr0: Option<u64>,
 }
@@ -742,6 +760,11 @@ fn registers() -> Registers {
         // SAFETY: as above.
         let leaf7 = unsafe { __cpuid_count(7, 0) };
         (found.ebx7, found.ecx7, found.edx7) = (leaf7.ebx, leaf7.ecx, leaf7.edx);
+        // Subleaf 0's EAX is the last subleaf the CPU defines.
+        if leaf7.eax >= 1 {
+            // SAFETY: as above.
+            found.eax7_1 = unsafe { __cpuid_count(7, 1) }.eax;
+        }
     }
     // XSAVE, and OSXSAVE: the OS has enabled `xgetbv`.
     if found.ecx1 & (1 << 26 | 1 << 27) == 1 << 26 | 1 << 27 {
@@ -797,6 +820,7 @@ fn decode(r: Registers) -> u32 {
     if xcr0 & 0b110 == 0b110 {
         set(bit(r.ecx1, 28), AVX);
         set(bit(r.ebx7, 5), AVX2);
+        set(bit(r.eax7_1, 23), AVX_IFMA);
         // And the AVX-512 state. Rust's `avx512f` implies FMA and F16C,
         // which Intel does not promise with it, so `std` requires them.
         let (fma, f16c) = (bit(r.ecx1, 12), bit(r.ecx1, 29));
@@ -917,6 +941,7 @@ mod tests {
         Ebx7,
         Ecx7,
         Edx7,
+        Eax7Sub1,
     }
 
     impl Leaf {
@@ -926,6 +951,7 @@ mod tests {
                 Self::Ebx7 => &mut r.ebx7,
                 Self::Ecx7 => &mut r.ecx7,
                 Self::Edx7 => &mut r.edx7,
+                Self::Eax7Sub1 => &mut r.eax7_1,
             }
         }
     }
@@ -953,6 +979,7 @@ mod tests {
         (Leaf::Ecx7, 9, VAES),
         (Leaf::Ecx7, 10, VPCLMULQDQ),
         (Leaf::Edx7, 23, AVX512FP16),
+        (Leaf::Eax7Sub1, 23, AVX_IFMA),
     ];
 
     /// Each feature is read from its own bit, and from no other.
@@ -984,6 +1011,7 @@ mod tests {
             ebx7: u32::MAX,
             ecx7: u32::MAX,
             edx7: u32::MAX,
+            eax7_1: u32::MAX,
             xcr0: Some(u64::MAX),
         };
         let named = NAMED.iter().fold(0, |all, &(bit, _)| all | bit);
@@ -998,7 +1026,7 @@ mod tests {
             | AVX512VBMI
             | AVX512VBMI2
             | AVX512FP16;
-        let avx = AVX | AVX2 | avx512;
+        let avx = AVX | AVX2 | AVX_IFMA | avx512;
         for xcr0 in [None, Some(0), Some(0b010), Some(0b100), Some(!0b110)] {
             assert_eq!(decode(Registers { xcr0, ..all }), named & !avx, "{xcr0:?}");
         }
@@ -1124,7 +1152,10 @@ mod tests {
             AVX512IFMA,
             BMI1,
             AVX512FP16,
+            AVX_IFMA,
             INTEL,
+            FAMILY_19H,
+            FAMILY_1AH,
             DETECTED,
         ];
         let all = bits.iter().fold(0, |all, bit| {
@@ -1212,6 +1243,10 @@ mod tests {
                     "avx512vl",
                     "avx512ifma"
                 ),
+            ),
+            (
+                HaveAvxIfmaForCurve25519::check().is_some(),
+                adx && available!("avx", "avx2", "bmi1", "bmi2", "avxifma"),
             ),
             (
                 HaveSha1::check().is_some(),
@@ -1313,6 +1348,14 @@ mod tests {
         }
         if let Some(expected) = std::env::var_os("RIND_TEST_X86_AVX512_RSA") {
             assert_eq!(HaveAvx512ForRsa::check().is_some(), expected == "1");
+        }
+        // The AVX-IFMA tier runs only where the AVX-512 IFMA one does not.
+        if let Some(expected) = std::env::var_os("RIND_TEST_X86_AVX_IFMA_CURVE25519") {
+            assert_eq!(
+                HaveAvxIfmaForCurve25519::check().is_some()
+                    && HaveIfmaForCurve25519::check().is_none(),
+                expected == "1"
+            );
         }
         // Every CPU and SDE model with AVX-512 IFMA has the rest of what
         // each needs, so RSA's tiers name X25519's and Ed25519's, and

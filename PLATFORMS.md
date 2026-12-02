@@ -20,7 +20,10 @@ qemu. iOS devices' code is only built.
   SVE2, as Armv9 cores from Neoverse N2 and Cortex-A710 on do,
   ChaCha20-Poly1305 runs [verified-garbage]'s SVE2 assembly; otherwise it
   runs verified-garbage's NEON assembly or aws-lc's, whichever is faster at
-  the message's length (see [ALGORITHMS.md](ALGORITHMS.md)). Where the CPU has DIT, as Armv8.4 cores and
+  the message's length (see [ALGORITHMS.md](ALGORITHMS.md)). With the crypto
+  extension but without `sha3`, as on the Raspberry Pi 5,
+  AES-192-GCM seals and opens of more than a few hundred bytes run
+  verified-garbage's assembly. Where the CPU has DIT, as Armv8.4 cores and
   Apple's do, secret-dependent code runs with data-independent timing, set
   and cleared in each call unless `rind::cpu::Dit::hold()` holds it across a
   batch of calls, as Arm
@@ -59,7 +62,9 @@ qemu. iOS devices' code is only built.
   [curve25519-dalek]'s AVX2 backend. With `avx2` but without `sha`, as on
   Intel's cores before Ice Lake and AMD's before Zen, SLH-DSA's SHA-2
   parameter sets hash eight SHA-256 inputs at once with a port of the
-  SPHINCS+ team's AVX2 code. With `avx512ifma`, as on Ice Lake,
+  SPHINCS+ team's AVX2 code. With `avxifma` but without `avx512ifma`, as on
+  Arrow Lake, X25519 and Ed25519 verification with a public key loaded from
+  its bytes run [verified-garbage]'s AVX-512 IFMA routines re-encoded for it. With `avx512ifma`, as on Ice Lake,
   Sapphire Rapids, and AMD's Zen 4 and 5, ChaCha20-Poly1305 runs
   [verified-garbage]'s assembly (on Zen 4 from 800 bytes sealing and 512 opening, below which aws-lc's is faster), RSA-2048 and 4096 signing and
   the public operation of 2048-, 3072-, and 4096-bit moduli with

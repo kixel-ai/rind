@@ -20,8 +20,9 @@ namespace rind.x86_64
 
 -- BEGIN mux
 /-! On x86_64 the multiplication is `low::x86_64::adx_mux::edwards25519_msm`,
-which runs it over s2n-bignum's point routines where the CPU has BMI2 and ADX
-or lacks AVX2, `MsmS2n`. The rest run its AVX2 port, which
+which runs it over s2n-bignum's point routines where
+`HaveAvx2::check_edwards25519` finds none, `MsmS2n`: the CPU lacks AVX2, or
+has ADX and is not Zen 3. The rest run its AVX2 port, which
 `quest/m4/verified/ed25519-avx2-verify.md` proves. `admin/prove` writes the
 aarch64 proof from this file by renaming the target and dropping `MsmS2n`,
 since aarch64 runs the multiplication on every CPU. -/
@@ -345,7 +346,7 @@ bytes, refused if its y-coordinate is one of libsodium's small-order list,
 refused unless it encodes a point of the group, and otherwise its
 verification is `ed25519Verifies`, rind's cofactorless check with the
 challenge reduced mod L, with that point, for messages under 2⁶⁴ - 64 bytes. -/
-theorem ed25519_public_key_new (h : Runs) (hmsm : Msm.MsmS2n) (hs : RunsSha512) (hi : NoCurveIfma) (key : Slice U8) :
+theorem ed25519_public_key_new (h : Runs) (hmsm : Msm.MsmS2n) (hs : RunsSha512) (hi : NoCurveIfma) (ha : NoAvxIfma) (key : Slice U8) :
     high.signature.ed25519.PublicKey.new key ⦃ r =>
       if key.length ≠ 32 then r = .Err (.KeyRejected .WrongLength)
       else if leNat key.val % 2 ^ 255 ∈ edSmallOrderY then r = .Err (.KeyRejected .SmallOrder)
@@ -356,7 +357,7 @@ theorem ed25519_public_key_new (h : Runs) (hmsm : Msm.MsmS2n) (hs : RunsSha512) 
               (.Ok () : core.result.Result Unit error.Error) else .Err .BadSignature ⦄
       else r = .Err (.KeyRejected .NotOnCurve) ⦄ := by
   unfold high.signature.ed25519.PublicKey.new
-  step with high_from_bytes_spec h hs hi key as ⟨r, hr⟩
+  step with high_from_bytes_spec h hs hi ha key as ⟨r, hr⟩
   split_ifs at hr ⊢ with hl hso hv
   · subst hr; simp [core.result.Result.map]
   · subst hr; simp [core.result.Result.map]

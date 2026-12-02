@@ -84,7 +84,7 @@
  "rind_cpu": {
   "cpuid": {
    "intel": 0,
-   "zen4": 0,
+   "zen3": 0, "zen4": 0,
    "adx": 1,
    "aes": 1,
    "vaes": 1,
@@ -101,6 +101,7 @@
    "avx512f": 1,
    "avx512dq": 1,
    "avx512ifma": 1,
+   "avxifma": 0,
    "avx512bw": 1,
    "avx512vl": 1,
    "avx512vbmi": 1,

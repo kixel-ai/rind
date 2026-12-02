@@ -20,14 +20,16 @@ import Rind.Aarch64.MlKemPke
 import Rind.Aarch64.MlKemEncrypt
 import Rind.Aarch64.MlKemSample
 import Rind.Aarch64.MlKemKem
+import Rind.Aarch64.MlKemDecapKey
 import Rind.Aarch64.GhashPmull
 import Rind.Aarch64.AesGcm
 import Rind.Aarch64.AesGcmLong
 import Rind.Aarch64.GcmKey
 import Rind.Aarch64.ChaCha20Poly1305
 import Rind.Aarch64.VgChaCha20Poly1305
-import Rind.Aarch64.VgChaCha20
+import Rind.Aarch64.ChaCha20Neon
 import Rind.Aarch64.VgChaCha20Poly1305Ct
+import Rind.Aarch64.VgAesGcm
 open rind.aarch64
 
 /-!
@@ -46,7 +48,7 @@ cannot reach the routine through the opaque wrapper, for the theorems over
 every HMAC algorithm; rind's HOL Light proofs of its
 constant-time compares in `Rind.Aarch64.CtEqual` for HMAC's and PBKDF2's
 `verify`, key wrap's `unwrap` and `unwrap_padded`, AES-GCM's open, and ML-KEM-768's
-decapsulation; for P-256's public
+decapsulation and decapsulation key parsing; for P-256's public
 key, ECDH, and ECDSA verification, pyca/verified-garbage's Lean proofs of its
 routines, which `Rind.Aarch64.VgP256` restates; for P-384's `d·G`, which
 key generation and each ECDSA signature's nonce point take, and its ECDSA
@@ -64,7 +66,13 @@ and the AEAD API and `gcm::Key` above them, rest also on s2n-bignum's
 stitched kernels' contracts for AES-128 and AES-256 keys, the `_alt` ones'
 taking their address bound from the compare `stitched` makes before running
 one, `KernelBuffersLow` in the hand model. AES-192 past the short path, proven
-only on cores without SHA3, runs `composed`, which rests on no axiom.
+only on cores without SHA3, runs pyca/verified-garbage's routines, whose
+three axioms in `Rind.Aarch64.VgAesGcm` the `seal` and `open` proofs, and the
+AEAD API above them, rest on; `composed`, the AES-CTR and GHASH it replaced
+there, rests on no axiom. Those three axioms state VG's contracts in `Rind.Vale`'s
+`gcmEncrypt` and `gcmDecrypt`, so they trust, beyond VG's proofs, that VG's AES-GCM
+spec is the same NIST function, and that `LazyVgKey::get` builds the key context
+VG's `KeyRepr` and `Powers8Repr` describe: no Lean theorem here proves either.
 ML-KEM's decompression, message coding, CBD sampling, and 12-bit unpacking
 rest on no axiom; its noise sampling, `sample_poly_cbd`, rests on SHAKE256's.
 ChaCha20-Poly1305's one pass on pyca/verified-garbage's SVE2 and NEON
@@ -78,9 +86,11 @@ Its two axioms that VG's SVE2 routines are constant time under their contracts,
 in `Rind.Aarch64.VgChaCha20Poly1305Ct`, are used by no theorem about rind's
 wrappers.
 ChaCha20's `apply_keystream` rests on the axioms restating
-pyca/verified-garbage's theorems for its routines in `Rind.Aarch64.VgChaCha20`;
-at every length it also takes rind's NEON code's contract as the hypothesis
-`Neon`, which no axiom states.
+pyca/verified-garbage's theorems for its routines in `Rind.Aarch64.VgChaCha20`.
+`Rind.Aarch64.ChaCha20Neon` proves rind's NEON code's contract, `Neon`, over
+`Rind.Aarch64.Neon`'s models of the NEON intrinsics, which
+`admin/neon-vectors.rs` tests against the CPU, and the hand models of its three
+transmutes in `Rind.Aarch64.ChaCha20NeonModel`, which nothing runs.
 A change here is a change to the trust base.
 -/
 
@@ -1102,6 +1112,55 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms MlKemKem.parse_mitigated_fips
 
+/-- info: 'rind.aarch64.MlKemDecapKey.from_bytes_mitigated_fips' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha3_keccak2_f1600_spec,
+ sha3_keccak4_f1600_alt_spec,
+ sha3_keccak4_f1600_spec,
+ sha3_keccak_f1600_alt_spec,
+ sha3_keccak_f1600_spec,
+ MlKemRoutines.mlkem_reduce_axiom,
+ MlKemRoutines.mlkem_rej_uniform_vartime_axiom] -/
+#guard_msgs in
+#print axioms MlKemDecapKey.from_bytes_mitigated_fips
+
+/-- info: 'rind.aarch64.MlKemDecapKey.parse_mitigated_fips' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec,
+ ct_compare_bytes_spec,
+ sha3_keccak2_f1600_spec,
+ sha3_keccak4_f1600_alt_spec,
+ sha3_keccak4_f1600_spec,
+ sha3_keccak_f1600_alt_spec,
+ sha3_keccak_f1600_spec,
+ MlKemRoutines.mlkem_reduce_axiom,
+ MlKemRoutines.mlkem_rej_uniform_vartime_axiom,
+ MlKemRoutines.mlkem_tobytes_axiom] -/
+#guard_msgs in
+#print axioms MlKemDecapKey.parse_mitigated_fips
+
+/-- info: 'rind.aarch64.MlKemDecapKey.decaps_parsed_fips' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec,
+ ct_compare_bytes_spec,
+ sha3_keccak2_f1600_spec,
+ sha3_keccak4_f1600_alt_spec,
+ sha3_keccak4_f1600_spec,
+ sha3_keccak_f1600_alt_spec,
+ sha3_keccak_f1600_spec,
+ MlKemRoutines.mlkem_basemul_k3_axiom,
+ MlKemRoutines.mlkem_compress_d10_axiom,
+ MlKemRoutines.mlkem_compress_d4_axiom,
+ MlKemRoutines.mlkem_intt_axiom,
+ MlKemRoutines.mlkem_mulcache_compute_axiom,
+ MlKemRoutines.mlkem_ntt_axiom,
+ MlKemRoutines.mlkem_reduce_axiom] -/
+#guard_msgs in
+#print axioms MlKemDecapKey.decaps_parsed_fips
+
 /-- info: 'rind.aarch64.MlKemPoly.to_bytes_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -1236,7 +1295,9 @@ A change here is a change to the trust base.
  aes256_gcm_dec_alt_spec,
  aes256_gcm_dec_spec,
  aes256_gcm_enc_alt_spec,
- aes256_gcm_enc_spec] -/
+ aes256_gcm_enc_spec,
+ vg_aes_gcm_seal_with_powers_aes_spec,
+ vg_aes_gcm_store_powers_aes_spec] -/
 #guard_msgs in
 #print axioms aes_gcm_seal
 
@@ -1250,7 +1311,9 @@ A change here is a change to the trust base.
  aes256_gcm_dec_alt_spec,
  aes256_gcm_dec_spec,
  aes256_gcm_enc_alt_spec,
- aes256_gcm_enc_spec] -/
+ aes256_gcm_enc_spec,
+ vg_aes_gcm_seal_with_powers_aes_spec,
+ vg_aes_gcm_store_powers_aes_spec] -/
 #guard_msgs in
 #print axioms aes_gcm_seal_append_tag
 
@@ -1264,7 +1327,9 @@ A change here is a change to the trust base.
  aes256_gcm_dec_alt_spec,
  aes256_gcm_dec_spec,
  aes256_gcm_enc_alt_spec,
- aes256_gcm_enc_spec] -/
+ aes256_gcm_enc_spec,
+ vg_aes_gcm_seal_with_powers_aes_spec,
+ vg_aes_gcm_store_powers_aes_spec] -/
 #guard_msgs in
 #print axioms aes_gcm_seal_append_tag_vec
 
@@ -1280,7 +1345,9 @@ A change here is a change to the trust base.
  aes256_gcm_enc_alt_spec,
  aes256_gcm_enc_spec,
  ct_compare_16_spec,
- ct_compare_bytes_spec] -/
+ ct_compare_bytes_spec,
+ vg_aes_gcm_open_with_powers_aes_spec,
+ vg_aes_gcm_store_powers_aes_spec] -/
 #guard_msgs in
 #print axioms aes_gcm_open_separate_tag
 
@@ -1296,7 +1363,9 @@ A change here is a change to the trust base.
  aes256_gcm_enc_alt_spec,
  aes256_gcm_enc_spec,
  ct_compare_16_spec,
- ct_compare_bytes_spec] -/
+ ct_compare_bytes_spec,
+ vg_aes_gcm_open_with_powers_aes_spec,
+ vg_aes_gcm_store_powers_aes_spec] -/
 #guard_msgs in
 #print axioms aes_gcm_open
 
@@ -1314,7 +1383,9 @@ A change here is a change to the trust base.
  aes256_gcm_dec_alt_spec,
  aes256_gcm_dec_spec,
  aes256_gcm_enc_alt_spec,
- aes256_gcm_enc_spec] -/
+ aes256_gcm_enc_spec,
+ vg_aes_gcm_seal_with_powers_aes_spec,
+ vg_aes_gcm_store_powers_aes_spec] -/
 #guard_msgs in
 #print axioms gcm_key_seal
 
@@ -1328,7 +1399,9 @@ A change here is a change to the trust base.
  aes256_gcm_dec_alt_spec,
  aes256_gcm_dec_spec,
  aes256_gcm_enc_alt_spec,
- aes256_gcm_enc_spec] -/
+ aes256_gcm_enc_spec,
+ vg_aes_gcm_seal_with_powers_aes_spec,
+ vg_aes_gcm_store_powers_aes_spec] -/
 #guard_msgs in
 #print axioms gcm_key_seal_append_tag
 
@@ -1344,7 +1417,9 @@ A change here is a change to the trust base.
  aes256_gcm_enc_alt_spec,
  aes256_gcm_enc_spec,
  ct_compare_16_spec,
- ct_compare_bytes_spec] -/
+ ct_compare_bytes_spec,
+ vg_aes_gcm_open_with_powers_aes_spec,
+ vg_aes_gcm_store_powers_aes_spec] -/
 #guard_msgs in
 #print axioms gcm_key_open_separate_tag
 
@@ -1360,7 +1435,9 @@ A change here is a change to the trust base.
  aes256_gcm_enc_alt_spec,
  aes256_gcm_enc_spec,
  ct_compare_16_spec,
- ct_compare_bytes_spec] -/
+ ct_compare_bytes_spec,
+ vg_aes_gcm_open_with_powers_aes_spec,
+ vg_aes_gcm_store_powers_aes_spec] -/
 #guard_msgs in
 #print axioms gcm_key_open
 
@@ -1481,15 +1558,6 @@ A change here is a change to the trust base.
 /-- info: 'rind.aarch64.randomized_nonce_key_open' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms randomized_nonce_key_open
-
-/-- info: 'rind.aarch64.chacha20_apply_keystream_vg' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- vg_chacha20_apply_neon_spec,
- vg_chacha20_apply_sve2_spec,
- vg_chacha20_init_spec] -/
-#guard_msgs in
-#print axioms chacha20_apply_keystream_vg
 
 /-- info: 'rind.aarch64.chacha20_apply_keystream' depends on axioms: [propext,
  Classical.choice,
