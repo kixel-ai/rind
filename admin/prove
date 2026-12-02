@@ -1999,7 +1999,9 @@ to_lean() {
 # CPU with neither NEON nor the crypto extension runs, with ChaCha20-Poly1305
 # below its cipher impl opaque, since `aead::Key` holds it; the agreement API,
 # down to the curve25519-dalek functions X25519 runs on a CPU without NEON,
-# and for the public key on every CPU; and the signature API's Ed25519, down
+# and for the public key on every CPU, and to `low::arm::curve25519::ladder_neon`,
+# the NEON ladder's wrapper, whose HOL Light theorem `Rind/Armv7/Curve25519.lean`
+# restates; and the signature API's Ed25519, down
 # to dalek's point and scalar functions and the wrappers around aws-lc's
 # SHA-512 routines, which `Rind/Armv7/Sha512Entry.lean` states.
 # `Rind/Armv7/Dalek.lean` restates BAIF's theorems about those dalek

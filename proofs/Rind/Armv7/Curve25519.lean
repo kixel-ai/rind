@@ -20,10 +20,11 @@ those theorems hold on every CPU.
 
 Trusted: `ladder_neon_spec`'s restatement of the ladder's theorem, at rind's
 commit, and that each call meets that theorem's premises, which every call
-safe Rust makes does: the three buffers are 32 bytes each and clear of the
-code, the AAPCS keeps sp 4-aligned, and the 832 bytes below sp that the
-routine's frame may use neither wrap the address space nor overlap the code
-or the buffers. The ladder's constant time is not proven.
+safe Rust makes does: the three buffers are 32 bytes each, do not wrap the
+address space, and are clear of the code, the return address is an A32 or
+T32 `bx` target, the AAPCS keeps sp 4-aligned, and the 832 bytes below sp
+that the routine's frame may use neither wrap the address space nor overlap
+the code or the buffers. The ladder's constant time is not proven.
 -/
 
 namespace rind.armv7

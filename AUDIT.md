@@ -313,13 +313,13 @@ Hand-written arithmetic no proof covers, by where it came from:
   Zen 3; and aws-lc's constant-time SSE2 AES and integer GHASH.
   `low::generic::mldsa_poly::backend_matches_port` checks the ML-DSA port
   against the AVX2 and Neon routines.
-- **curve25519-dalek's serial backend**, X25519, Ed25519, and ristretto255
-  on armv7 and the portable backend. Beneficial AI Foundation's Lean proofs,
-  which `proofs/` restates as axioms, cover the functions armv7's X25519
-  and Ed25519 call. X25519 earns its ✓ with BoringSSL's NEON ladder, which
-  rind's HOL Light proof covers, but Ed25519 does not yet: its proof covers
-  only CPUs with NEON, since a CPU without it hashes with aws-lc's unproven
-  integer 32-bit ARM SHA-512. Nothing
+- **curve25519-dalek's serial backend**, Ed25519 and ristretto255 on armv7
+  and the portable backend, and X25519 on the portable backend; armv7's
+  X25519, with BoringSSL's NEON ladder, which rind's HOL Light proof covers,
+  earns its ✓. Beneficial AI Foundation's Lean proofs, which `proofs/`
+  restates as axioms, cover the functions armv7's X25519 and Ed25519 call,
+  but Ed25519 earns no ✓ yet: its proof covers only CPUs with NEON, since a
+  CPU without it hashes with aws-lc's unproven integer 32-bit ARM SHA-512. Nothing
   checks that the portable backend's 64-bit build is the code those proofs
   are about. On both, ristretto255's differential test compares dalek with
   itself, so beside RFC 9496's and RFC 9497's vectors only the textbook

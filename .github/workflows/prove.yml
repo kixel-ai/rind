@@ -227,8 +227,9 @@ jobs:
           check: hol-light x86_64
           key: ${{ needs.keys.outputs.hol-light-x86_64 }}
 
-  # armv7's proofs took 465 s on GitHub's runner, 245 s of them in the NEON
-  # SHA-512, after 12 minutes of build, so the job ran about 20 minutes.
+  # armv7's proofs took 1279 s on GitHub's runner, 629 s of them in the NEON
+  # X25519 and 255 s in the NEON SHA-512, after 12 minutes of build, so the
+  # job ran about 34 minutes.
   hol-light-armv7:
     needs: [select, keys]
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'hol-light-armv7')) && needs.keys.outputs.hit-hol-light-armv7 != 'true' }}
