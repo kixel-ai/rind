@@ -74,6 +74,9 @@ if __name__ == "__main__":
                 ("inout", "r.as_mut_ptr() => _"),
                 ("inout", "a.as_ptr() => _"),
             ],
+            assertions=[
+                "(r.as_mut_ptr() as usize).is_multiple_of(32)",
+            ],
             rust_decl="fn mlkem_frombytes(r: &mut [i16; 256], a: &[u8; 384])",
         )
         parse_file(input, d)
@@ -88,6 +91,9 @@ if __name__ == "__main__":
             parameter_map=[
                 ("inout", "a.as_mut_ptr() => _"),
             ],
+            assertions=[
+                "(a.as_mut_ptr() as usize).is_multiple_of(32)",
+            ],
             rust_decl="fn mlkem_tomont(a: &mut [i16; 256])",
         )
         parse_file(input, d)
@@ -101,6 +107,9 @@ if __name__ == "__main__":
             "mlkem_unpack",
             parameter_map=[
                 ("inout", "a.as_mut_ptr() => _"),
+            ],
+            assertions=[
+                "(a.as_mut_ptr() as usize).is_multiple_of(32)",
             ],
             rust_decl="fn mlkem_unpack(a: &mut [i16; 256])",
         )
@@ -118,7 +127,35 @@ if __name__ == "__main__":
                 ("inout", "a.as_ptr() => _"),
                 ("inout", "qdata.as_ptr() => _"),
             ],
+            assertions=[
+                "(x.as_mut_ptr() as usize).is_multiple_of(32)",
+                "(a.as_ptr() as usize).is_multiple_of(32)",
+                "(qdata.as_ptr() as usize).is_multiple_of(32)",
+            ],
             rust_decl="fn mlkem_mulcache_compute(x: &mut [i16; 128], a: &[i16; 256], qdata: &[i16; 624])",
+        )
+        parse_file(input, d)
+
+    with (
+        open("../../thirdparty/s2n-bignum/x86/mlkem/mlkem_basemul_k2.S") as input,
+        generated("../../rind/src/low/x86_64/mlkem_basemul_k2.rs") as output,
+    ):
+        d = RustDriver(output, Architecture_amd64)
+        d.emit_rust_function(
+            "mlkem_basemul_k2",
+            parameter_map=[
+                ("inout", "r.as_mut_ptr() => _"),
+                ("inout", "a.as_ptr() => _"),
+                ("inout", "b.as_ptr() => _"),
+                ("inout", "bt.as_ptr() => _"),
+            ],
+            assertions=[
+                "(r.as_mut_ptr() as usize).is_multiple_of(32)",
+                "(a.as_ptr() as usize).is_multiple_of(32)",
+                "(b.as_ptr() as usize).is_multiple_of(32)",
+                "(bt.as_ptr() as usize).is_multiple_of(32)",
+            ],
+            rust_decl="fn mlkem_basemul_k2(r: &mut [i16; 256], a: &[i16; 512], b: &[i16; 512], bt: &[i16; 256])",
         )
         parse_file(input, d)
 
@@ -135,7 +172,36 @@ if __name__ == "__main__":
                 ("inout", "b.as_ptr() => _"),
                 ("inout", "bt.as_ptr() => _"),
             ],
+            assertions=[
+                "(r.as_mut_ptr() as usize).is_multiple_of(32)",
+                "(a.as_ptr() as usize).is_multiple_of(32)",
+                "(b.as_ptr() as usize).is_multiple_of(32)",
+                "(bt.as_ptr() as usize).is_multiple_of(32)",
+            ],
             rust_decl="fn mlkem_basemul_k3(r: &mut [i16; 256], a: &[i16; 768], b: &[i16; 768], bt: &[i16; 384])",
+        )
+        parse_file(input, d)
+
+    with (
+        open("../../thirdparty/s2n-bignum/x86/mlkem/mlkem_basemul_k4.S") as input,
+        generated("../../rind/src/low/x86_64/mlkem_basemul_k4.rs") as output,
+    ):
+        d = RustDriver(output, Architecture_amd64)
+        d.emit_rust_function(
+            "mlkem_basemul_k4",
+            parameter_map=[
+                ("inout", "r.as_mut_ptr() => _"),
+                ("inout", "a.as_ptr() => _"),
+                ("inout", "b.as_ptr() => _"),
+                ("inout", "bt.as_ptr() => _"),
+            ],
+            assertions=[
+                "(r.as_mut_ptr() as usize).is_multiple_of(32)",
+                "(a.as_ptr() as usize).is_multiple_of(32)",
+                "(b.as_ptr() as usize).is_multiple_of(32)",
+                "(bt.as_ptr() as usize).is_multiple_of(32)",
+            ],
+            rust_decl="fn mlkem_basemul_k4(r: &mut [i16; 256], a: &[i16; 1024], b: &[i16; 1024], bt: &[i16; 512])",
         )
         parse_file(input, d)
 
@@ -148,6 +214,9 @@ if __name__ == "__main__":
             "mlkem_reduce",
             parameter_map=[
                 ("inout", "a.as_mut_ptr() => _"),
+            ],
+            assertions=[
+                "(a.as_mut_ptr() as usize).is_multiple_of(32)",
             ],
             rust_decl="fn mlkem_reduce(a: &mut [i16; 256])",
         )
@@ -170,7 +239,8 @@ if __name__ == "__main__":
                 ("inout", "table.as_ptr() => _"),
             ],
             return_map=("out", "ret"),
-            rust_decl="fn mlkem_rej_uniform_vartime(r: &mut [i16; 256], input: &[u8], table: &[i8]) -> u64",
+            assertions=["input.len().is_multiple_of(12)"],
+            rust_decl="fn mlkem_rej_uniform_vartime(r: &mut [i16; 256], input: &[u8], table: &[i8; 4096]) -> u64",
         )
         parse_file(input, d)
 
@@ -185,11 +255,6 @@ if __name__ == "__main__":
                 ("inout", "a.as_mut_ptr() => _"),
                 ("inout", "z_01234.as_ptr() => _"),
                 ("inout", "z_56.as_ptr() => _"),
-            ],
-            assertions=[
-                "(a.as_mut_ptr() as usize).is_multiple_of(32)",
-                "(z_01234.as_ptr() as usize).is_multiple_of(32)",
-                "(z_56.as_ptr() as usize).is_multiple_of(32)",
             ],
             rust_decl="fn mlkem_ntt(a: &mut [i16; 256], z_01234: &[i16; 80], z_56: &[i16; 384])",
         )
@@ -207,11 +272,6 @@ if __name__ == "__main__":
                 ("inout", "z_01234.as_ptr() => _"),
                 ("inout", "z_56.as_ptr() => _"),
             ],
-            assertions=[
-                "(a.as_mut_ptr() as usize).is_multiple_of(32)",
-                "(z_01234.as_ptr() as usize).is_multiple_of(32)",
-                "(z_56.as_ptr() as usize).is_multiple_of(32)",
-            ],
             rust_decl="fn mlkem_intt(a: &mut [i16; 256], z_01234: &[i16; 80], z_56: &[i16; 384])",
         )
         parse_file(input, d)
@@ -226,9 +286,6 @@ if __name__ == "__main__":
             parameter_map=[
                 ("inout", "r.as_mut_ptr() => _"),
                 ("inout", "a.as_ptr() => _"),
-            ],
-            assertions=[
-                "(a.as_ptr() as usize).is_multiple_of(32)",
             ],
             rust_decl="fn mlkem_tobytes(r: &mut [u8; 384], a: &[i16; 256])",
         )
@@ -266,6 +323,23 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
+        open("../../thirdparty/s2n-bignum/arm/mlkem/mlkem_basemul_k2.S") as input,
+        generated("../../rind/src/low/aarch64/mlkem_basemul_k2.rs") as output,
+    ):
+        d = RustDriver(output, Architecture_aarch64)
+        d.emit_rust_function(
+            "mlkem_basemul_k2",
+            parameter_map=[
+                ("inout", "r.as_mut_ptr() => _"),
+                ("inout", "a.as_ptr() => _"),
+                ("inout", "b.as_ptr() => _"),
+                ("inout", "bt.as_ptr() => _"),
+            ],
+            rust_decl="fn mlkem_basemul_k2(r: &mut [i16; 256], a: &[i16; 512], b: &[i16; 512], bt: &[i16; 256])",
+        )
+        parse_file(input, d)
+
+    with (
         open("../../thirdparty/s2n-bignum/arm/mlkem/mlkem_basemul_k3.S") as input,
         generated("../../rind/src/low/aarch64/mlkem_basemul_k3.rs") as output,
     ):
@@ -279,6 +353,23 @@ if __name__ == "__main__":
                 ("inout", "bt.as_ptr() => _"),
             ],
             rust_decl="fn mlkem_basemul_k3(r: &mut [i16; 256], a: &[i16; 768], b: &[i16; 768], bt: &[i16; 384])",
+        )
+        parse_file(input, d)
+
+    with (
+        open("../../thirdparty/s2n-bignum/arm/mlkem/mlkem_basemul_k4.S") as input,
+        generated("../../rind/src/low/aarch64/mlkem_basemul_k4.rs") as output,
+    ):
+        d = RustDriver(output, Architecture_aarch64)
+        d.emit_rust_function(
+            "mlkem_basemul_k4",
+            parameter_map=[
+                ("inout", "r.as_mut_ptr() => _"),
+                ("inout", "a.as_ptr() => _"),
+                ("inout", "b.as_ptr() => _"),
+                ("inout", "bt.as_ptr() => _"),
+            ],
+            rust_decl="fn mlkem_basemul_k4(r: &mut [i16; 256], a: &[i16; 1024], b: &[i16; 1024], bt: &[i16; 512])",
         )
         parse_file(input, d)
 
@@ -312,6 +403,6 @@ if __name__ == "__main__":
                 ("inout", "input.len() => _"),
                 ("inout", "table.as_ptr() => _"),
             ],
-            rust_decl="fn mlkem_rej_uniform_vartime(r: &mut [i16; 256], input: &[u8], table: &[i8]) -> u64",
+            rust_decl="fn mlkem_rej_uniform_vartime(r: &mut [i16; 256], input: &[u8], table: &[i8; 4096]) -> u64",
         )
         parse_file(input, d)

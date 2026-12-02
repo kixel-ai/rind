@@ -1,85 +1,137 @@
 // generated source. do not edit.
-#![allow(non_upper_case_globals, unused_macros, unused_imports)]
+#![allow(
+    non_upper_case_globals,
+    unused_macros,
+    unused_imports,
+    reason = "generated from assembly: constants keep their assembly names, and a routine uses only some of the shared macros"
+)]
 use crate::low::macros::*;
 
 // Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
 // ----------------------------------------------------------------------------
-// AES-128-GCM bulk decryption: counter-mode decryption of whole blocks with the GHASH tag update
-// Decrypts the input in CTR mode while accumulating the GHASH of the input.
-// Main 4x loop software-pipelined by SLOTHY; tail loop body-only rescheduled.
+// AES-128-GCM bulk decryption: counter-mode decryption of whole blocks with
+// the GHASH tag update
+// Inputs in[len_bits/8], len_bits, tag[2], ivec[16], key[176], htable[12];
+// outputs out[len_bits/8], tag[2], ivec[16], returns len_bits/8
 //
-//    extern uint64_t aes128_gcm_dec(const uint8_t *in, uint64_t len_bits, uint8_t *out,
-//                              uint64_t *tag, uint8_t *ivec,
-//                              const s2n_bignum_AES_KEY *key, const uint64_t *htable);
+//    extern uint64_t aes128_gcm_dec(const uint8_t *in, uint64_t len_bits,
+//                                   uint8_t *out, uint64_t *tag,
+//                                   uint8_t *ivec,
+//                                   const s2n_bignum_AES_KEY *key,
+//                                   const uint64_t *htable);
 //
-// Processes the input "in" of "len_bits" bits (a whole number of 16-byte
-// blocks) under AES-128 in GCM mode: each block is decrypted in counter mode
-// using the counter block "ivec" and the AES round keys "key", the result is
-// written to "out", and the running GHASH authenticator "tag" is updated using
-// the precomputed table of H-powers "htable" over the INPUT (ciphertext). On
-// return the updated counter is written back to "ivec", the updated
-// authenticator to "tag", and the number of bytes processed is returned.
+// Processes the input "in" of "len_bits" bits under AES-128 in GCM mode: each
+// 16-byte block is decrypted in counter mode using the counter block "ivec"
+// and the AES round keys "key", the result is written to "out", and the
+// running GHASH authenticator "tag" is updated over the INPUT (ciphertext)
+// using the precomputed table of H-powers "htable". On return the updated
+// counter is written back to "ivec", the updated authenticator to "tag", and
+// len_bits/8 is returned. "tag" and "ivec" are the Xi and Yi blocks of
+// AWS-LC's GCM context.
 //
 // The kernel is intended for a whole number of 16-byte blocks, i.e. len_bits a
 // multiple of 128; a partial final block is the caller's responsibility, as in
 // AWS-LC's GCM layer. For any other length only the floor(len_bits/128)
 // complete blocks are processed, while the return value is still len_bits/8.
 //
-// The table "htable" is the GHASH key schedule used by the PMULL-based GCM
-// code in OpenSSL, BoringSSL and AWS-LC: the first 96 bytes of the Htable that
-// gcm_init_v8 derives from the subkey H = AES_K(0^128). Its six 16-byte entries
-// hold, in order, H, m(H,H^2), H^2, H^3, m(H^3,H^4), H^4, where the powers are
-// in the bit-reflected ("twisted") representation that gcm_init_v8 uses and
-// m(A,B) packs the Karatsuba middle terms A.lo ^ A.hi (low 64 bits) and
-// B.lo ^ B.hi (high 64 bits) of the two neighbouring powers into one entry;
-// four powers suffice because GHASH is folded four blocks at a time, and
-// nothing beyond the first 96 bytes is read. The reference implementation in
+// The table "htable" is the first 96 bytes of the Htable that AWS-LC's
+// gcm_init_v8 (crypto/fipsmodule/modes/asm/ghashv8-armx.pl) derives from the
+// subkey H = AES_K(0^128). Its six 16-byte entries hold, in order, H,
+// m(H,H^2), H^2, H^3, m(H^3,H^4), H^4, where the powers are in the
+// bit-reflected ("twisted") representation that gcm_init_v8 uses and m(A,B)
+// packs the Karatsuba middle terms A.lo ^ A.hi (low 64 bits) and B.lo ^ B.hi
+// (high 64 bits) of the two neighbouring powers into one entry; four powers
+// suffice because GHASH is folded four blocks at a time. Since AWS-LC commit
+// 90315e2a ("AES-GCM AArch64: Store swapped Htable values") gcm_init_v8 stores
+// each power with its two 64-bit halves swapped, so tables built by OpenSSL's
+// or BoringSSL's gcm_init_v8, or by earlier versions of AWS-LC, give wrong
+// tags. The exact contents required are htable_mem_4 in
+// arm/proofs/utils/aes_gcm_spec.ml. The reference implementation in
 // tests/ref_aes_gcm.c (ref_gcm_init_htable) constructs the full table
 // independently.
+// Of "key" only the 11 round keys (176 bytes) are read, not key->rounds, and
+// of "htable" only these 96 bytes.
+//
+// The buffers written ("out", "tag" and "ivec") must not overlap each other,
+// "key" or "htable", and "tag" and "ivec" must not overlap "in". The output
+// may be the input itself (in-place operation, out == in); otherwise "out"
+// must not overlap "in".
+//
+// This routine does not enforce the NIST GCM message limit. Callers must
+// ensure the cumulative message length does not exceed 2^36 - 32 bytes
+// (2^39 - 256 bits).
 //
 // Standard ARM ABI: X0 = in, X1 = len_bits, X2 = out, X3 = tag, X4 = ivec,
 //                   X5 = key, X6 = htable, returns X0
 // ----------------------------------------------------------------------------
 
 // Origin: derived from the 'clean' (readability-oriented) AArch64 AES-GCM
-// implementation by Hanno Becker, itself derived from the assembly generated by
-// aesv8-gcm-armv8.pl (Fangming Fang, OpenSSL) and ultimately from ARM's
-// AArch64cryptolib (Samuel Lee).  The main four-block loop is software-pipelined
-// and the whole kernel rescheduled with the SLOTHY superoptimizer; the
-// surrounding assembler boilerplate follows the s2n-bignum house style.
+// implementation by Hanno Becker, itself derived from the assembly
+// generated by aesv8-gcm-armv8.pl (Fangming Fang, OpenSSL) and ultimately
+// from ARM's AArch64cryptolib (Samuel Lee). The main four-block loop is
+// software-pipelined and the whole kernel rescheduled with the SLOTHY
+// superoptimizer; the surrounding assembler boilerplate follows the
+// s2n-bignum house style.
+// Proofs: arm/proofs/aes128_gcm_dec.ml.
 
-/// AES-128-GCM bulk decryption: counter-mode decryption of whole blocks with the GHASH tag update
+// This leaf routine leaves the frame pointer x29 and return address x30
+// untouched. After loading the round keys, x5 is free for scratch;
+// the otherwise unused x9 replaces x29 scratch. The IV pointer stays in x4.
+
+// Transliterated from s2n-bignum's arm/aes_gcm/aes128_gcm_dec.S.
+/// AES-128-GCM bulk decryption: counter-mode decryption of whole blocks with
+/// the GHASH tag update
 ///
-/// Decrypts the input in CTR mode while accumulating the GHASH of the input.
-/// Main 4x loop software-pipelined by SLOTHY; tail loop body-only rescheduled.
+/// Inputs in[len_bits/8], len_bits, tag[2], ivec[16], key[176], htable[12];
+/// outputs out[len_bits/8], tag[2], ivec[16], returns len_bits/8
 ///
-/// Processes the input "in" of "len_bits" bits (a whole number of 16-byte
-/// blocks) under AES-128 in GCM mode: each block is decrypted in counter mode
-/// using the counter block "ivec" and the AES round keys "key", the result is
-/// written to "out", and the running GHASH authenticator "tag" is updated using
-/// the precomputed table of H-powers "htable" over the INPUT (ciphertext). On
-/// return the updated counter is written back to "ivec", the updated
-/// authenticator to "tag", and the number of bytes processed is returned.
+/// Processes the input "in" of "len_bits" bits under AES-128 in GCM mode: each
+/// 16-byte block is decrypted in counter mode using the counter block "ivec"
+/// and the AES round keys "key", the result is written to "out", and the
+/// running GHASH authenticator "tag" is updated over the INPUT (ciphertext)
+/// using the precomputed table of H-powers "htable". On return the updated
+/// counter is written back to "ivec", the updated authenticator to "tag", and
+/// len_bits/8 is returned. "tag" and "ivec" are the Xi and Yi blocks of
+/// AWS-LC's GCM context.
 ///
 /// The kernel is intended for a whole number of 16-byte blocks, i.e. len_bits a
 /// multiple of 128; a partial final block is the caller's responsibility, as in
 /// AWS-LC's GCM layer. For any other length only the floor(len_bits/128)
 /// complete blocks are processed, while the return value is still len_bits/8.
 ///
-/// The table "htable" is the GHASH key schedule used by the PMULL-based GCM
-/// code in OpenSSL, BoringSSL and AWS-LC: the first 96 bytes of the Htable that
-/// gcm_init_v8 derives from the subkey H = AES_K(0^128). Its six 16-byte entries
-/// hold, in order, H, m(H,H^2), H^2, H^3, m(H^3,H^4), H^4, where the powers are
-/// in the bit-reflected ("twisted") representation that gcm_init_v8 uses and
-/// m(A,B) packs the Karatsuba middle terms A.lo ^ A.hi (low 64 bits) and
-/// B.lo ^ B.hi (high 64 bits) of the two neighbouring powers into one entry;
-/// four powers suffice because GHASH is folded four blocks at a time, and
-/// nothing beyond the first 96 bytes is read. The reference implementation in
+/// The table "htable" is the first 96 bytes of the Htable that AWS-LC's
+/// gcm_init_v8 (crypto/fipsmodule/modes/asm/ghashv8-armx.pl) derives from the
+/// subkey H = AES_K(0^128). Its six 16-byte entries hold, in order, H,
+/// m(H,H^2), H^2, H^3, m(H^3,H^4), H^4, where the powers are in the
+/// bit-reflected ("twisted") representation that gcm_init_v8 uses and m(A,B)
+/// packs the Karatsuba middle terms A.lo ^ A.hi (low 64 bits) and B.lo ^ B.hi
+/// (high 64 bits) of the two neighbouring powers into one entry; four powers
+/// suffice because GHASH is folded four blocks at a time. Since AWS-LC commit
+/// 90315e2a ("AES-GCM AArch64: Store swapped Htable values") gcm_init_v8 stores
+/// each power with its two 64-bit halves swapped, so tables built by OpenSSL's
+/// or BoringSSL's gcm_init_v8, or by earlier versions of AWS-LC, give wrong
+/// tags. The exact contents required are htable_mem_4 in
+/// arm/proofs/utils/aes_gcm_spec.ml. The reference implementation in
 /// tests/ref_aes_gcm.c (ref_gcm_init_htable) constructs the full table
 /// independently.
+/// Of "key" only the 11 round keys (176 bytes) are read, not key->rounds, and
+/// of "htable" only these 96 bytes.
+///
+/// The buffers written ("out", "tag" and "ivec") must not overlap each other,
+/// "key" or "htable", and "tag" and "ivec" must not overlap "in". The output
+/// may be the input itself (in-place operation, out == in); otherwise "out"
+/// must not overlap "in".
+///
+/// This routine does not enforce the NIST GCM message limit. Callers must
+/// ensure the cumulative message length does not exceed 2^36 - 32 bytes
+/// (2^39 - 256 bits).
 #[inline(never)]
+#[expect(
+    clippy::arithmetic_side_effects,
+    reason = "callers cap the message at 2^36 - 32 bytes, so blocks * 128 bits fits in usize"
+)]
 #[target_feature(enable = "aes")]
 pub(crate) unsafe fn aes128_gcm_dec(
     inout: *mut [u8; 16],
@@ -100,7 +152,6 @@ pub(crate) unsafe fn aes128_gcm_dec(
         Q!("    stp             " "x23, x24, [sp, #32]"),
         Q!("    stp             " "x25, x26, [sp, #48]"),
         Q!("    stp             " "x27, x28, [sp, #64]"),
-        Q!("    stp             " "x29, x30, [sp, #80]"),
         Q!("    stp             " "d8, d9, [sp, #96]"),
         Q!("    stp             " "d10, d11, [sp, #112]"),
         Q!("    stp             " "d12, d13, [sp, #128]"),
@@ -143,15 +194,15 @@ pub(crate) unsafe fn aes128_gcm_dec(
         Q!("    add             " "w26, w13, #0x3"),
         Q!("    rev             " "w17, w10"),
         Q!("    orr             " "x21, x12, x17, lsl #32"),
-        Q!("    add             " "w30, w13, #0x1"),
-        Q!("    rev             " "w14, w30"),
+        Q!("    add             " "w5, w13, #0x1"),
+        Q!("    rev             " "w14, w5"),
         Q!("    orr             " "x24, x12, x14, lsl #32"),
         Q!("    stp             " "x11, x21, [sp, #160]"),
         Q!("    rev             " "w23, w26"),
         Q!("    stp             " "x11, x24, [sp, #176]"),
-        Q!("    orr             " "x29, x12, x23, lsl #32"),
+        Q!("    orr             " "x9, x12, x23, lsl #32"),
         Q!("    add             " "w7, w13, #0x2"),
-        Q!("    stp             " "x11, x29, [sp, #208]"),
+        Q!("    stp             " "x11, x9, [sp, #208]"),
         Q!("    add             " "w13, w13, #0x4"),
         Q!("    rev             " "w25, w7"),
         Q!("    ldr             " "q31, [sp, #208]"),
@@ -171,10 +222,10 @@ pub(crate) unsafe fn aes128_gcm_dec(
         Q!("    ldr             " "q4, [sp, #192]"),
         Q!("    aese            " "v31.16b, v21.16b"),
         Q!("    aesmc           " "v31.16b, v31.16b"),
-        Q!("    add             " "w30, w13, #0x1"),
+        Q!("    add             " "w5, w13, #0x1"),
         Q!("    aese            " "v5.16b, v18.16b"),
         Q!("    aesmc           " "v5.16b, v5.16b"),
-        Q!("    rev             " "w14, w30"),
+        Q!("    rev             " "w14, w5"),
         Q!("    aese            " "v31.16b, v22.16b"),
         Q!("    aesmc           " "v31.16b, v31.16b"),
         Q!("    orr             " "x24, x12, x14, lsl #32"),
@@ -270,12 +321,12 @@ pub(crate) unsafe fn aes128_gcm_dec(
         Q!("    stp             " "x11, x24, [sp, #176]"),
         Q!("    eor             " "v3.16b, v9.16b, v3.16b"),
         Q!("    pmull           " "v9.1q, v0.1d, v15.1d"),
-        Q!("    orr             " "x29, x12, x23, lsl #32"),
+        Q!("    orr             " "x9, x12, x23, lsl #32"),
         Q!("    add             " "w7, w13, #0x2"),
         Q!("    eor             " "v5.16b, v5.16b, v10.16b"),
         Q!("    aese            " "v30.16b, v21.16b"),
         Q!("    aesmc           " "v30.16b, v30.16b"),
-        Q!("    stp             " "x11, x29, [sp, #208]"),
+        Q!("    stp             " "x11, x9, [sp, #208]"),
         Q!("    add             " "w13, w13, #0x4"),
         Q!("    pmull           " "v10.1q, v11.1d, v16.1d"),
         Q!("    eor             " "v11.16b, v31.16b, v9.16b"),
@@ -321,11 +372,11 @@ pub(crate) unsafe fn aes128_gcm_dec(
         Q!("    aese            " "v31.16b, v21.16b"),
         Q!("    aesmc           " "v31.16b, v31.16b"),
         Q!("    eor             " "v9.16b, v0.16b, v9.16b"),
-        Q!("    add             " "w30, w13, #0x1"),
+        Q!("    add             " "w5, w13, #0x1"),
         Q!("    aese            " "v5.16b, v18.16b"),
         Q!("    aesmc           " "v5.16b, v5.16b"),
         Q!("    eor             " "v6.16b, v6.16b, v8.16b"),
-        Q!("    rev             " "w14, w30"),
+        Q!("    rev             " "w14, w5"),
         Q!("    aese            " "v31.16b, v22.16b"),
         Q!("    aesmc           " "v31.16b, v31.16b"),
         Q!("    eor             " "v8.16b, v9.16b, v3.16b"),
@@ -432,12 +483,12 @@ pub(crate) unsafe fn aes128_gcm_dec(
         Q!("    stp             " "x11, x24, [sp, #176]"),
         Q!("    eor             " "v3.16b, v9.16b, v3.16b"),
         Q!("    pmull           " "v9.1q, v0.1d, v15.1d"),
-        Q!("    orr             " "x29, x12, x23, lsl #32"),
+        Q!("    orr             " "x9, x12, x23, lsl #32"),
         Q!("    add             " "w7, w13, #0x2"),
         Q!("    eor             " "v5.16b, v5.16b, v10.16b"),
         Q!("    aese            " "v30.16b, v21.16b"),
         Q!("    aesmc           " "v30.16b, v30.16b"),
-        Q!("    stp             " "x11, x29, [sp, #208]"),
+        Q!("    stp             " "x11, x9, [sp, #208]"),
         Q!("    add             " "w13, w13, #0x4"),
         Q!("    pmull           " "v10.1q, v11.1d, v16.1d"),
         Q!("    eor             " "v11.16b, v31.16b, v9.16b"),
@@ -625,7 +676,7 @@ pub(crate) unsafe fn aes128_gcm_dec(
 
         Q!(Label!("Laes128_gcm_dec_loop_unrolled_start_iter_1", 5) ":"),
         Q!("    ldr             " "q10, [x0, #16]"),
-        Q!("    add             " "w30, w13, #0x1"),
+        Q!("    add             " "w5, w13, #0x1"),
         Q!("    add             " "w23, w13, #0x0"),
         Q!("    add             " "w26, w13, #0x3"),
         Q!("    ldr             " "q4, [x0, #48]"),
@@ -635,15 +686,15 @@ pub(crate) unsafe fn aes128_gcm_dec(
         Q!("    ldr             " "q2, [x0, #32]"),
         Q!("    orr             " "x7, x12, x24, lsl #32"),
         Q!("    rev             " "w10, w21"),
-        Q!("    rev             " "w14, w30"),
+        Q!("    rev             " "w14, w5"),
         Q!("    stp             " "x11, x7, [sp, #208]"),
         Q!("    orr             " "x17, x12, x10, lsl #32"),
-        Q!("    orr             " "x29, x12, x14, lsl #32"),
+        Q!("    orr             " "x9, x12, x14, lsl #32"),
         Q!("    rev64           " "v8.16b, v10.16b"),
         Q!("    rev             " "w25, w23"),
         Q!("    rev64           " "v11.16b, v4.16b"),
         Q!("    ldr             " "q5, [sp, #208]"),
-        Q!("    stp             " "x11, x29, [sp, #176]"),
+        Q!("    stp             " "x11, x9, [sp, #176]"),
         Q!("    orr             " "x27, x12, x25, lsl #32"),
         Q!("    pmull2          " "v3.1q, v8.2d, v15.2d"),
         Q!("    rev64           " "v0.16b, v2.16b"),
@@ -852,7 +903,6 @@ pub(crate) unsafe fn aes128_gcm_dec(
         Q!("    ldp             " "x23, x24, [sp, #32]"),
         Q!("    ldp             " "x25, x26, [sp, #48]"),
         Q!("    ldp             " "x27, x28, [sp, #64]"),
-        Q!("    ldp             " "x29, x30, [sp, #80]"),
 
         Q!(Label!("Laes128_gcm_dec_postamble_end", 12) ":"),
         Q!("    add             " "sp, sp, #0xe0"),
@@ -913,8 +963,23 @@ pub(crate) unsafe fn aes128_gcm_dec(
         out("x26") _,
         out("x27") _,
         out("x28") _,
-        out("x30") _,
         out("x7") _,
+        out("x9") _,
             )
     };
+}
+
+#[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
+#[test]
+fn abi() {
+    if !(std::arch::is_aarch64_feature_detected!("aes")
+        && std::arch::is_aarch64_feature_detected!("pmull"))
+    {
+        return;
+    }
+    // SAFETY: the CPU has the features checked above.
+    unsafe {
+        crate::low::abi::call!(unsafe aes128_gcm_dec, [[0; 16]; 8].as_mut_ptr(), 1, &mut crate::low::abi::Aligned([0; 16]).0, &mut crate::low::abi::Aligned([0; 16]).0, &crate::low::abi::Aligned([crate::low::abi::zeroed(); 11]).0, &crate::low::abi::Aligned([crate::low::abi::zeroed(); 6]).0);
+    }
 }

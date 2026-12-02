@@ -3,8 +3,12 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:rind/ecdsa.dart' as ecdsa;
+import 'package:rind/ed25519.dart' as ed25519;
 import 'package:rind/legacy.dart';
 import 'package:rind/rind.dart';
+import 'package:rind/rsa.dart' as rsa;
+import 'package:rind/rsa_legacy.dart' as rsa;
 import 'package:test/test.dart';
 
 Uint8List hex(String s) {
@@ -205,6 +209,50 @@ void main() {
       );
     });
 
+    test('AES-GCM takes IVs of any length', () {
+      // WebCrypto's seals, which the cryptography package's tests carry, and
+      // the GCM specification's test case 2 under a 12-byte IV.
+      final key = GcmKey(
+        CipherAlgorithm.aes256,
+        Uint8List(32)..fillRange(0, 32, 2),
+      );
+      final iv = GcmIv.assumeUniqueForKey(Uint8List(16)..fillRange(0, 16, 1));
+      expect(
+        key.seal(iv, Uint8List(0)),
+        hex('5d7416b36a2a3c98d340bac56cc5a449'),
+      );
+      final sealed = key.seal(iv, Uint8List.fromList([1, 2, 3]));
+      expect(sealed, hex('a31b4d 8b0891c9dd0af06b1cd1b3604042909f'));
+      expect(key.open(iv, sealed), [1, 2, 3]);
+      expect(
+        () => key.open(iv, flipped(sealed)),
+        throwsRind(RindError.decryptFailed),
+      );
+      expect(
+        () => key.open(GcmIv.assumeUniqueForKey(Uint8List(12)), sealed),
+        throwsRind(RindError.decryptFailed),
+      );
+      final nonce = Uint8List(12);
+      expect(
+        GcmKey(
+          CipherAlgorithm.aes128,
+          Uint8List(16),
+        ).seal(GcmIv.assumeUniqueForKey(nonce), Uint8List(16), aad: ascii('a')),
+        AeadKey(
+          AeadAlgorithm.aes128Gcm,
+          Uint8List(16),
+        ).seal(Nonce.assumeUniqueForKey(nonce), Uint8List(16), aad: ascii('a')),
+      );
+      expect(
+        () => key.seal(GcmIv.assumeUniqueForKey(Uint8List(0)), Uint8List(1)),
+        throwsRind(RindError.wrongLength),
+      );
+      expect(
+        () => GcmKey(CipherAlgorithm.aes192, Uint8List(16)),
+        throwsRind(RindError.wrongLength),
+      );
+    });
+
     test('a randomized nonce key picks fresh nonces', () {
       final key = RandomizedNonceKey(Uint8List(32));
       final first = key.seal(ascii('hello'), aad: ascii('a'));
@@ -222,6 +270,157 @@ void main() {
         () => RandomizedNonceKey(Uint8List(16)),
         throwsRind(RindError.wrongLength),
       );
+    });
+  });
+
+  group('cipher', () {
+    // NIST SP 800-38A's AES-128 key and first two plaintext blocks.
+    final key = hex('2b7e151628aed2a6abf7158809cf4f3c');
+    final plaintext = hex(
+      '6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e51',
+    );
+
+    test('AES-CBC known answer, with and without padding', () {
+      // SP 800-38A F.2.1, and the full padding block it implies.
+      final iv = hex('000102030405060708090a0b0c0d0e0f');
+      final blocks = hex(
+        '7649abac8119b246cee98e9b12e9197d5086cb9b507219ee95db113a917678b2',
+      );
+      final encrypting = AesCbcEncryptingKey(CipherAlgorithm.aes128, key);
+      final decrypting = AesCbcDecryptingKey(CipherAlgorithm.aes128, key);
+      expect(
+        encrypting.encryptBlocks(CbcIv.assumeUnpredictable(iv), plaintext),
+        blocks,
+      );
+      expect(decrypting.decryptBlocks(iv, blocks), plaintext);
+
+      final padded = encrypting.encrypt(
+        CbcIv.assumeUnpredictable(iv),
+        plaintext,
+      );
+      expect(padded, [...blocks, ...hex('55e21d7100b988ffec32feeafaf23538')]);
+      expect(decrypting.decrypt(iv, padded), plaintext);
+    });
+
+    test('AES-CBC pads every length and refuses malformed input', () {
+      for (final algorithm in CipherAlgorithm.values) {
+        final keyBytes = Uint8List(algorithm.keyLength)..[0] = 7;
+        final encrypting = AesCbcEncryptingKey(algorithm, keyBytes);
+        final decrypting = AesCbcDecryptingKey(algorithm, keyBytes);
+        for (final length in [0, 1, 15, 16, 17, 32]) {
+          final iv = CbcIv.random();
+          final message = Uint8List(length)..fillRange(0, length, 9);
+          final ciphertext = encrypting.encrypt(iv, message);
+          expect(ciphertext.length, length ~/ 16 * 16 + 16);
+          expect(decrypting.decrypt(iv.bytes, ciphertext), message);
+        }
+      }
+      final encrypting = AesCbcEncryptingKey(CipherAlgorithm.aes128, key);
+      final decrypting = AesCbcDecryptingKey(CipherAlgorithm.aes128, key);
+      final iv = Uint8List(16);
+      // A last block that decrypts to a zero padding byte.
+      final badPadding = encrypting.encryptBlocks(
+        CbcIv.assumeUnpredictable(iv),
+        Uint8List(16),
+      );
+      for (final ciphertext in [Uint8List(0), Uint8List(15), badPadding]) {
+        expect(
+          () => decrypting.decrypt(iv, ciphertext),
+          throwsRind(RindError.decryptFailed),
+        );
+      }
+      expect(
+        () => decrypting.decryptBlocks(iv, Uint8List(17)),
+        throwsRind(RindError.decryptFailed),
+      );
+      expect(
+        () => encrypting.encryptBlocks(
+          CbcIv.assumeUnpredictable(iv),
+          Uint8List(17),
+        ),
+        throwsRind(RindError.wrongLength),
+      );
+      expect(
+        () => decrypting.decrypt(Uint8List(8), Uint8List(16)),
+        throwsRind(RindError.wrongLength),
+      );
+      expect(
+        () => CbcIv.assumeUnpredictable(Uint8List(8)),
+        throwsRind(RindError.wrongLength),
+      );
+      expect(
+        () => AesCbcEncryptingKey(CipherAlgorithm.aes256, key),
+        throwsRind(RindError.wrongLength),
+      );
+    });
+
+    test('AES-CTR known answer, and refuses a counter that wraps', () {
+      // SP 800-38A F.5.1.
+      final counterBlock = hex('f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff');
+      final ciphertext = hex(
+        '874d6191b620e3261bef6864990db6ce9806f66b7970fdff8617187bb9fffdff',
+      );
+      final ctr = AesCtr(CipherAlgorithm.aes128, key, 128);
+      expect(ctr.applyKeystream(counterBlock, plaintext), ciphertext);
+      expect(ctr.applyKeystream(counterBlock, ciphertext), plaintext);
+
+      // One counter bit counts two blocks.
+      final narrow = AesCtr(CipherAlgorithm.aes128, key, 1);
+      expect(narrow.applyKeystream(counterBlock, Uint8List(32)), hasLength(32));
+      expect(
+        () => narrow.applyKeystream(counterBlock, Uint8List(33)),
+        throwsRind(RindError.wrongLength),
+      );
+      for (final bits in [0, 129, 256 + 64]) {
+        expect(
+          () => AesCtr(CipherAlgorithm.aes128, key, bits),
+          throwsRind(RindError.wrongLength),
+        );
+      }
+      expect(
+        () => AesCtr(CipherAlgorithm.aes128, key, 1 << 32 | 64),
+        throwsRangeError,
+      );
+      expect(
+        () => ctr.applyKeystream(Uint8List(12), plaintext),
+        throwsRind(RindError.wrongLength),
+      );
+    });
+
+    test('ChaCha20 known answer, and refuses a counter that wraps', () {
+      // RFC 8439, section 2.4.2.
+      final chacha = ChaCha20(Uint8List.fromList(List.generate(32, (i) => i)));
+      final nonce = hex('000000000000004a00000000');
+      final message = ascii(
+        "Ladies and Gentlemen of the class of '99: If I could offer you only "
+        'one tip for the future, sunscreen would be it.',
+      );
+      final ciphertext = hex(
+        '6e2e359a2568f98041ba0728dd0d6981e97e7aec1d4360c20a27afccfd9fae0b'
+        'f91b65c5524733ab8f593dabcd62b3571639d624e65152ab8f530c359f0861d8'
+        '07ca0dbf500d6a6156a38e088a22b65e52bc514d16ccf806818ce91ab7793736'
+        '5af90bbf74a35be6b40b8eedf2785e42874d',
+      );
+      expect(chacha.applyKeystream(nonce, 1, message), ciphertext);
+      expect(chacha.applyKeystream(nonce, 1, ciphertext), message);
+
+      expect(
+        chacha.applyKeystream(nonce, 0xffffffff, Uint8List(64)),
+        hasLength(64),
+      );
+      expect(
+        () => chacha.applyKeystream(nonce, 0xffffffff, Uint8List(65)),
+        throwsRind(RindError.wrongLength),
+      );
+      expect(
+        () => chacha.applyKeystream(nonce, 1 << 32, Uint8List(1)),
+        throwsRangeError,
+      );
+      expect(
+        () => chacha.applyKeystream(Uint8List(8), 0, Uint8List(1)),
+        throwsRind(RindError.wrongLength),
+      );
+      expect(() => ChaCha20(Uint8List(16)), throwsRind(RindError.wrongLength));
     });
   });
 
@@ -295,7 +494,7 @@ void main() {
   group('signatures', () {
     test('Ed25519 known answer', () {
       // RFC 8032 section 7.1, test 1.
-      final pair = Ed25519KeyPair.fromSeed(
+      final pair = ed25519.KeyPair.fromSeed(
         hex('9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60'),
       );
       final publicKey = hex(
@@ -305,9 +504,10 @@ void main() {
         'e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065'
         '224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b',
       );
+      expect(pair.publicKey, same(pair.publicKey));
       expect(pair.publicKey.bytes, publicKey);
       expect(pair.sign(Uint8List(0)), signature);
-      final verifier = PublicKey(VerificationAlgorithm.ed25519, publicKey);
+      final verifier = ed25519.PublicKey(publicKey);
       verifier.verify(Uint8List(0), signature);
       expect(
         () => verifier.verify(Uint8List(1), signature),
@@ -315,51 +515,55 @@ void main() {
       );
 
       expect(
-        Ed25519KeyPair.fromPkcs8(pair.toPkcs8()).publicKey.bytes,
+        ed25519.KeyPair.fromPkcs8(pair.toPkcs8()).publicKey.bytes,
         publicKey,
       );
       expect(
-        Ed25519KeyPair.fromPkcs8(pair.toPkcs8v1()).publicKey.bytes,
+        ed25519.KeyPair.fromPkcs8(pair.toPkcs8v1()).publicKey.bytes,
         publicKey,
       );
       expect(
-        Ed25519KeyPair.fromSeedAndPublicKey(pair.toSeed(), publicKey).toSeed(),
+        ed25519.KeyPair.fromSeedAndPublicKey(pair.toSeed(), publicKey).toSeed(),
         pair.toSeed(),
       );
       expect(
-        () => Ed25519KeyPair.fromSeedAndPublicKey(
+        () => ed25519.KeyPair.fromSeedAndPublicKey(
           pair.toSeed(),
           flipped(publicKey),
         ),
         throwsRind(RindError.keyRejected),
       );
+      final spki = pair.publicKey.toSpki();
+      expect(ed25519.PublicKey.fromSpki(spki).bytes, publicKey);
+      expect(() => ed25519.PublicKey(spki), throwsRind(RindError.keyRejected));
       expect(
-        PublicKey.fromSpki(VerificationAlgorithm.ed25519, pair.toSpki()).bytes,
-        publicKey,
+        () => ed25519.PublicKey.fromSpki(publicKey),
+        throwsRind(RindError.keyRejected),
       );
     });
 
     test('ECDSA signs and round-trips its encodings', () {
       final verifiers = {
-        EcdsaSigningAlgorithm.p256Sha256Asn1:
-            VerificationAlgorithm.ecdsaP256Sha256Asn1,
-        EcdsaSigningAlgorithm.p256Sha256Fixed:
-            VerificationAlgorithm.ecdsaP256Sha256Fixed,
-        EcdsaSigningAlgorithm.p384Sha384Asn1:
-            VerificationAlgorithm.ecdsaP384Sha384Asn1,
-        EcdsaSigningAlgorithm.p384Sha384Fixed:
-            VerificationAlgorithm.ecdsaP384Sha384Fixed,
-        EcdsaSigningAlgorithm.p521Sha512Asn1:
-            VerificationAlgorithm.ecdsaP521Sha512Asn1,
-        EcdsaSigningAlgorithm.p521Sha512Fixed:
-            VerificationAlgorithm.ecdsaP521Sha512Fixed,
+        ecdsa.SigningAlgorithm.p256Sha256Asn1:
+            ecdsa.VerificationAlgorithm.p256Sha256Asn1,
+        ecdsa.SigningAlgorithm.p256Sha256Fixed:
+            ecdsa.VerificationAlgorithm.p256Sha256Fixed,
+        ecdsa.SigningAlgorithm.p384Sha384Asn1:
+            ecdsa.VerificationAlgorithm.p384Sha384Asn1,
+        ecdsa.SigningAlgorithm.p384Sha384Fixed:
+            ecdsa.VerificationAlgorithm.p384Sha384Fixed,
+        ecdsa.SigningAlgorithm.p521Sha512Asn1:
+            ecdsa.VerificationAlgorithm.p521Sha512Asn1,
+        ecdsa.SigningAlgorithm.p521Sha512Fixed:
+            ecdsa.VerificationAlgorithm.p521Sha512Fixed,
       };
       final message = ascii('hello');
       verifiers.forEach((algorithm, verification) {
-        final pair = EcdsaKeyPair.generate(algorithm);
+        final pair = ecdsa.KeyPair.generate(algorithm);
+        expect(pair.publicKey, same(pair.publicKey));
         final signature = pair.sign(message);
         pair.publicKey.verify(message, signature);
-        final verifier = PublicKey(verification, pair.publicKey.bytes);
+        final verifier = ecdsa.PublicKey(verification, pair.publicKey.bytes);
         verifier.verify(message, signature);
         expect(
           () => verifier.verify(flipped(message), signature),
@@ -367,9 +571,9 @@ void main() {
         );
 
         for (final reloaded in [
-          EcdsaKeyPair.fromPkcs8(algorithm, pair.toPkcs8()),
-          EcdsaKeyPair.fromSec1(algorithm, pair.toSec1()),
-          EcdsaKeyPair.fromScalarAndPublicKey(
+          ecdsa.KeyPair.fromPkcs8(algorithm, pair.toPkcs8()),
+          ecdsa.KeyPair.fromSec1(algorithm, pair.toSec1()),
+          ecdsa.KeyPair.fromScalarAndPublicKey(
             algorithm,
             pair.toScalar(),
             pair.publicKey.bytes,
@@ -377,65 +581,155 @@ void main() {
         ]) {
           expect(reloaded.publicKey.bytes, pair.publicKey.bytes);
         }
+        final spki = pair.publicKey.toSpki();
         expect(
-          PublicKey.fromSpki(verification, pair.toSpki()).bytes,
+          ecdsa.PublicKey.fromSpki(verification, spki).bytes,
           pair.publicKey.bytes,
+        );
+        expect(
+          () => ecdsa.PublicKey(verification, spki),
+          throwsRind(RindError.keyRejected),
         );
       });
       expect(
-        () => EcdsaKeyPair.fromPkcs8(
-          EcdsaSigningAlgorithm.p384Sha384Asn1,
-          EcdsaKeyPair.generate(EcdsaSigningAlgorithm.p256Sha256Asn1).toPkcs8(),
+        () => ecdsa.KeyPair.fromPkcs8(
+          ecdsa.SigningAlgorithm.p384Sha384Asn1,
+          ecdsa.KeyPair.generate(
+            ecdsa.SigningAlgorithm.p256Sha256Asn1,
+          ).toPkcs8(),
         ),
         throwsRind(RindError.keyRejected),
+      );
+      // A key verifies with a hash other than its curve's.
+      final pair = ecdsa.KeyPair.generate(
+        ecdsa.SigningAlgorithm.p256Sha256Asn1,
+      );
+      expect(
+        () => ecdsa.PublicKey.fromSpki(
+          ecdsa.VerificationAlgorithm.p384Sha384Asn1,
+          pair.publicKey.toSpki(),
+        ),
+        throwsRind(RindError.keyRejected),
+      );
+      ecdsa.PublicKey.fromSpki(
+        ecdsa.VerificationAlgorithm.p256Sha512Asn1,
+        pair.publicKey.toSpki(),
       );
     });
 
     test('RSA signs, verifies, and round-trips its encodings', () {
-      final pair = RsaKeyPair.generate(RsaKeySize.rsa2048);
+      final pair = rsa.KeyPair.generate(rsa.KeySize.rsa2048);
+      final publicKey = pair.publicKey;
+      expect(pair.publicKey, same(publicKey));
+      expect(publicKey.modulusLength, 256);
+      final spki = publicKey.toSpki();
       final message = ascii('hello');
       final verifiers = {
-        RsaSigningAlgorithm.pkcs1Sha256: VerificationAlgorithm.rsaPkcs1Sha256,
-        RsaSigningAlgorithm.pkcs1Sha384: VerificationAlgorithm.rsaPkcs1Sha384,
-        RsaSigningAlgorithm.pkcs1Sha512: VerificationAlgorithm.rsaPkcs1Sha512,
-        RsaSigningAlgorithm.pssSha256: VerificationAlgorithm.rsaPssSha256,
-        RsaSigningAlgorithm.pssSha384: VerificationAlgorithm.rsaPssSha384,
-        RsaSigningAlgorithm.pssSha512: VerificationAlgorithm.rsaPssSha512,
+        rsa.SigningAlgorithm.pkcs1Sha256: rsa.VerificationAlgorithm.pkcs1Sha256,
+        rsa.SigningAlgorithm.pkcs1Sha384: rsa.VerificationAlgorithm.pkcs1Sha384,
+        rsa.SigningAlgorithm.pkcs1Sha512: rsa.VerificationAlgorithm.pkcs1Sha512,
+        rsa.SigningAlgorithm.pssSha256: rsa.VerificationAlgorithm.pssSha256,
+        rsa.SigningAlgorithm.pssSha384: rsa.VerificationAlgorithm.pssSha384,
+        rsa.SigningAlgorithm.pssSha512: rsa.VerificationAlgorithm.pssSha512,
       };
-      final (:n, :e) = rsaComponents(
-        pair.publicKey(RsaSigningAlgorithm.pkcs1Sha256).bytes,
-      );
+      final (:n, :e) = rsaComponents(publicKey.bytes);
+      final keys = [
+        publicKey,
+        rsa.PublicKey(publicKey.bytes),
+        rsa.PublicKey.fromSpki(spki),
+        rsa.PublicKey.fromComponents(n: n, e: e),
+      ];
       verifiers.forEach((algorithm, verification) {
         final signature = pair.sign(algorithm, message);
         expect(signature.length, 256);
-        pair.publicKey(algorithm).verify(message, signature);
-        PublicKey.fromSpki(
-          verification,
-          pair.toSpki(),
-        ).verify(message, signature);
-        PublicKey.fromComponents(
-          verification,
-          n: n,
-          e: e,
-        ).verify(message, signature);
+        for (final key in keys) {
+          key.verify(verification, message, signature);
+        }
         expect(
-          () => pair.publicKey(algorithm).verify(flipped(message), signature),
+          () => publicKey.verify(verification, flipped(message), signature),
           throwsRind(RindError.badSignature),
         );
       });
-      PublicKey.fromSpki(
-        VerificationAlgorithm.rsaPssSha256AnySalt,
-        pair.toSpki(),
-      ).verify(message, pair.sign(RsaSigningAlgorithm.pssSha256, message));
-
-      final reloaded = RsaKeyPair.fromPkcs8(pair.toPkcs8());
-      expect(reloaded.toSpki(), pair.toSpki());
+      publicKey.verify(
+        rsa.VerificationAlgorithm.pssSha256AnySalt,
+        message,
+        pair.sign(rsa.SigningAlgorithm.pssSha256, message),
+      );
+      expect(() => rsa.PublicKey(spki), throwsRind(RindError.keyRejected));
       expect(
-        () => RsaKeyPair.fromPkcs8(flipped(pair.toPkcs8(), 1)),
+        () => rsa.PublicKey.fromSpki(publicKey.bytes),
         throwsRind(RindError.keyRejected),
       );
-      // Legacy verification takes the same keys.
-      PublicKey.fromSpki(rsaPkcs1Sha1, pair.toSpki());
+
+      // A custom salt length verifies only with that length.
+      for (final (signing, verification, hash) in [
+        (
+          rsa.SigningAlgorithm.pssSha256Salt,
+          rsa.VerificationAlgorithm.pssSha256Salt,
+          rsa.VerificationAlgorithm.pssSha256,
+        ),
+        (
+          rsa.SigningAlgorithm.pssSha384Salt,
+          rsa.VerificationAlgorithm.pssSha384Salt,
+          rsa.VerificationAlgorithm.pssSha384,
+        ),
+        (
+          rsa.SigningAlgorithm.pssSha512Salt,
+          rsa.VerificationAlgorithm.pssSha512Salt,
+          rsa.VerificationAlgorithm.pssSha512,
+        ),
+      ]) {
+        final signature = pair.sign(signing(16), message);
+        publicKey.verify(verification(16), message, signature);
+        for (final other in [verification(17), verification(0), hash]) {
+          expect(
+            () => publicKey.verify(other, message, signature),
+            throwsRind(RindError.badSignature),
+          );
+        }
+        // A salt of none is deterministic.
+        expect(pair.sign(signing(0), message), pair.sign(signing(0), message));
+        expect(() => signing(-1), throwsRangeError);
+        expect(() => verification(0x10000), throwsRangeError);
+      }
+      publicKey.verify(
+        rsa.VerificationAlgorithm.pssSha256AnySalt,
+        message,
+        pair.sign(rsa.SigningAlgorithm.pssSha256Salt(16), message),
+      );
+      publicKey.verify(
+        rsa.VerificationAlgorithm.pssSha256,
+        message,
+        pair.sign(rsa.SigningAlgorithm.pssSha256Salt(32), message),
+      );
+      // 2048 bits hold a SHA-256 salt of at most 222 bytes.
+      pair.sign(rsa.SigningAlgorithm.pssSha256Salt(222), message);
+      expect(
+        () => pair.sign(rsa.SigningAlgorithm.pssSha256Salt(223), message),
+        throwsRind(RindError.keyRejected),
+      );
+      expect(
+        () => publicKey.verify(
+          rsa.VerificationAlgorithm.pssSha256Salt(223),
+          message,
+          pair.sign(rsa.SigningAlgorithm.pssSha256Salt(222), message),
+        ),
+        throwsRind(RindError.keyRejected),
+      );
+
+      final reloaded = rsa.KeyPair.fromPkcs8(pair.toPkcs8());
+      expect(reloaded.publicKey.toSpki(), spki);
+      expect(
+        () => rsa.KeyPair.fromPkcs8(flipped(pair.toPkcs8(), 1)),
+        throwsRind(RindError.keyRejected),
+      );
+      // A key below an algorithm's floor parses, and verifying refuses it.
+      final signature = pair.sign(rsa.SigningAlgorithm.pkcs1Sha256, message);
+      publicKey.verify(rsa.pkcs1Min1024Sha256, message, signature);
+      expect(
+        () => publicKey.verify(rsa.pkcs1Min3072Sha384, message, signature),
+        throwsRind(RindError.keyRejected),
+      );
     });
   });
 
@@ -462,12 +756,17 @@ void main() {
   });
 
   test('RSA-OAEP', () {
-    final key = RsaDecryptingKey.generate(
-      OaepAlgorithm.sha256,
-      RsaKeySize.rsa2048,
+    final key = rsa.DecryptingKey.generate(
+      rsa.OaepAlgorithm.sha256,
+      rsa.KeySize.rsa2048,
     );
+    expect(key.publicKey, same(key.publicKey));
     final label = ascii('label');
-    final encrypting = RsaEncryptingKey(OaepAlgorithm.sha256, key.toSpki());
+    final spki = key.publicKey.toSpki();
+    final encrypting = rsa.EncryptingKey.fromSpki(
+      rsa.OaepAlgorithm.sha256,
+      spki,
+    );
     expect(encrypting.maxMessageLength, 256 - 2 * 32 - 2);
     final ciphertext = encrypting.encrypt(ascii('hello'), label: label);
     expect(key.decrypt(ciphertext, label: label), ascii('hello'));
@@ -476,21 +775,29 @@ void main() {
       () => encrypting.encrypt(Uint8List(encrypting.maxMessageLength + 1)),
       throwsRind(RindError.wrongLength),
     );
+    expect(
+      rsa.EncryptingKey(rsa.OaepAlgorithm.sha256, key.publicKey.bytes).toSpki(),
+      spki,
+    );
+    expect(
+      () => rsa.EncryptingKey(rsa.OaepAlgorithm.sha256, spki),
+      throwsRind(RindError.keyRejected),
+    );
 
     final (:n, :e) = rsaComponents(key.publicKey.bytes);
-    final fromComponents = RsaEncryptingKey.fromComponents(
-      OaepAlgorithm.sha256,
+    final fromComponents = rsa.EncryptingKey.fromComponents(
+      rsa.OaepAlgorithm.sha256,
       n: n,
       e: e,
     );
-    expect(fromComponents.toSpki(), key.toSpki());
-    final reloaded = RsaDecryptingKey.fromPkcs8(
-      OaepAlgorithm.sha256,
+    expect(fromComponents.toSpki(), spki);
+    final reloaded = rsa.DecryptingKey.fromPkcs8(
+      rsa.OaepAlgorithm.sha256,
       key.toPkcs8(),
     );
     expect(reloaded.decrypt(fromComponents.encrypt(ascii('hi'))), ascii('hi'));
 
-    final legacy = RsaDecryptingKey.fromPkcs8(oaepSha1, key.toPkcs8());
+    final legacy = rsa.DecryptingKey.fromPkcs8(rsa.oaepSha1, key.toPkcs8());
     expect(legacy.decrypt(legacy.publicKey.encrypt(ascii('hi'))), ascii('hi'));
   });
 

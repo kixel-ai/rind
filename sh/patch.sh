@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Lint, build, and run patch/fixture through moq-dev/rind-patch's ring and
+# Lint, build, and run patch/fixture through kixel-ai/rind-patch's ring and
 # aws-lc-rs shims, with both adapters patched to this checkout. Check that
 # only the shims and local adapters resolve, with no aws-lc-sys.
 #
@@ -25,7 +25,7 @@ cargo generate-lockfile "${args[@]}"
 # a version this checkout no longer has. Metadata resolves every target.
 packages=$(cargo metadata "${args[@]}" --format-version 1 |
     jq -r '.packages[] | select(.name == "ring" or .name == "rind-ring" or .name == "aws-lc-rs" or .name == "rind-aws-lc-rs" or .name == "aws-lc-sys" or .name == "aws-lc-fips-sys") | "\(.name) \(.source)"' | sort)
-shim='git\+https://github\.com/moq-dev/rind-patch(\?rev=[0-9a-f]{40})?#[0-9a-f]{40}'
+shim='git\+https://github\.com/kixel-ai/rind-patch#[0-9a-f]{40}'
 expected="^aws-lc-rs $shim"$'\nrind-aws-lc-rs null\nrind-ring null\n'"ring $shim\$"
 if [[ ! "$packages" =~ $expected ]]; then
     echo "error: expected only rind-patch's shims and this checkout's adapters, without aws-lc-sys, got:" >&2

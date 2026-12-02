@@ -6,6 +6,9 @@
 //! defined before the test checks them. rind itself marks the private keys it
 //! generates or parses, and the ticket key it is given.
 
+// Its aws-lc-rs keys do not build for wasm, nor does valgrind run there.
+#![cfg(not(target_family = "wasm"))]
+
 use crabgrind::memcheck::{self, MemState};
 use crabgrind::valgrind::{self, RunningMode};
 use rustls::crypto::aws_lc_rs;
@@ -106,6 +109,7 @@ fn tls13_key_schedule() {
     }
 }
 
+#[cfg(feature = "tls12")]
 #[test]
 fn tls12_prf() {
     for (suite, reference) in [
@@ -267,7 +271,7 @@ fn quic_protection() {
 
 #[test]
 fn signing() {
-    let provider = rind_rustls::default_provider().unwrap();
+    let provider = rind_rustls::default_provider();
     let algorithms = provider.signature_verification_algorithms;
 
     for slug in [
@@ -278,6 +282,9 @@ fn signing() {
         "ecdsa-p384",
         "ecdsa-p521",
         "ed25519",
+        "ml-dsa-44",
+        "ml-dsa-65",
+        "ml-dsa-87",
     ] {
         let path = format!("{}/tests/keys/{slug}/end.key", env!("CARGO_MANIFEST_DIR"));
         let key = PrivateKeyDer::from_pem_file(path).unwrap();
@@ -322,6 +329,7 @@ fn subject_public_key(spki: &[u8]) -> &[u8] {
     &bits[1..]
 }
 
+#[cfg(feature = "std")]
 #[test]
 fn tickets() {
     let ticketer = rind_rustls::Ticketer::new().unwrap();
@@ -331,4 +339,24 @@ fn tickets() {
     let state = ticketer.decrypt(&ticket).unwrap();
     public(&state[..]);
     assert_eq!(state, b"session state");
+}
+
+#[test]
+fn hpke() {
+    use rustls::crypto::hpke::HpkePrivateKey;
+
+    for suite in rind_rustls::hpke::ALL_SUPPORTED_SUITES {
+        let (public_key, private_key) = suite.generate_key_pair().unwrap();
+        let (enc, ciphertext) = suite
+            .seal(b"info", b"aad", b"plaintext", &public_key)
+            .unwrap();
+
+        // The private key's bytes, as rustls hands them back to open.
+        let private_key = HpkePrivateKey::from(private_key.secret_bytes().to_vec());
+        secret(private_key.secret_bytes());
+        let mut opener = suite.setup_opener(&enc, b"info", &private_key).unwrap();
+        let plaintext = opener.open(b"aad", &ciphertext).unwrap();
+        public(&plaintext[..]);
+        assert_eq!(plaintext, b"plaintext", "{:?}", suite.suite());
+    }
 }

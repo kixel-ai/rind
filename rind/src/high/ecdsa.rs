@@ -37,7 +37,24 @@ impl Default for EncodedPoint {
     }
 }
 
+impl EncodedPoint {
+    /// Copies an encoded point, refused if it is longer than any curve's.
+    pub(crate) fn copy_from(encoded: &[u8]) -> Result<Self, Error> {
+        let mut point = Self::default();
+        let Some(span) = point.bytes.get_mut(..encoded.len()) else {
+            return Err(KeyFormatError::WrongLength.into());
+        };
+        span.copy_from_slice(encoded);
+        point.len = encoded.len();
+        Ok(point)
+    }
+}
+
 impl AsRef<[u8]> for EncodedPoint {
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "len is set only alongside a copy of len bytes into bytes, so len <= bytes.len()"
+    )]
     fn as_ref(&self) -> &[u8] {
         &self.bytes[..self.len]
     }
@@ -116,8 +133,32 @@ impl<C: Curve> SigningKey<C> {
     }
 
     /// Whether `encoded`, an X9.62 uncompressed or compressed point, is this
-    /// key's public key, as [`sec1::is_public_key`] decides.
+    /// key's public key, as [`sec1::is_public_key`] decides, or for an
+    /// uncompressed point the curve's `public_key_is_uncompressed` where it
+    /// has one.
     fn is_public_key(&self, encoded: &[u8]) -> bool {
+        // Kept as the public key once it matches, so it is not derived again.
+        // Indexed rather than matched on a slice pattern, which Aeneas cannot
+        // translate.
+        #[cfg(rind_backend = "x86_64")]
+        #[expect(
+            clippy::indexing_slicing,
+            reason = "encoded is nonempty, and public_key_is_uncompressed matches only a point of this curve, which fits bytes"
+        )]
+        if !encoded.is_empty()
+            && encoded[0] == 0x04
+            && let Some(matches) = self.private_key.public_key_is_uncompressed(encoded)
+        {
+            if matches {
+                self.public_key.get_or_build_now(|| {
+                    let mut point = EncodedPoint::default();
+                    point.bytes[..encoded.len()].copy_from_slice(encoded);
+                    point.len = encoded.len();
+                    point
+                });
+            }
+            return matches;
+        }
         sec1::is_public_key(self.public_key_uncompressed().as_ref(), encoded)
     }
 
@@ -141,27 +182,6 @@ impl<C: Curve> SigningKey<C> {
         })
     }
 
-    /// Encode this private key's corresponding public key in SubjectPublicKeyInfo DER format.
-    ///
-    /// The encoding is written to the start of `output`, and the used span is
-    /// returned.  [`Error::WrongLength`] is returned if `output` is not sufficient
-    /// to contain the full encoding.
-    pub(crate) fn to_spki_der<'a>(&self, output: &'a mut [u8]) -> Result<&'a [u8], Error> {
-        let point = self.public_key_uncompressed();
-        let spki = asn1::pkix::SubjectPublicKeyInfo {
-            algorithm: asn1::pkix::AlgorithmIdentifier {
-                algorithm: asn1::oid::id_ecPublicKey.clone(),
-                parameters: Some(asn1::Any::ObjectId(C::oid())),
-            },
-            subjectPublicKey: asn1::BitString::new(point.as_ref()),
-        };
-
-        let len = spki
-            .encode(&mut asn1::Encoder::new(output))
-            .map_err(|_| Error::WrongLength)?;
-        Ok(&output[..len])
-    }
-
     /// ECDSA signing, returning a fixed-length signature.
     ///
     /// The `message` is hashed using `H`.
@@ -178,6 +198,19 @@ impl<C: Curve> SigningKey<C> {
         let mut random = [0u8; 16];
         SystemRandom.fill(&mut random)?;
         self.rfc6979_sign_with_random::<H>(message, &random, signature)
+    }
+
+    /// [`Self::sign()`] with `random` in place of the system's, so the FIPS
+    /// module's self-test knows its answer. Compiled as `crate::fips` is.
+    #[cfg(all(any(test, rind_fips), feature = "ml-dsa", feature = "slh-dsa"))]
+    pub(crate) fn sign_with_random<'a, H: SignatureHash>(
+        &self,
+        message: &[u8],
+        random: &[u8; 16],
+        signature: &'a mut [u8],
+    ) -> Result<&'a [u8], Error> {
+        let _entry = Entry::new_secret();
+        self.rfc6979_sign_with_random::<H>(message, random, signature)
     }
 
     /// ECDSA signing, returning a DER-encoded ASN.1 signature.
@@ -228,6 +261,10 @@ impl<C: Curve> SigningKey<C> {
         Self::fixed_to_asn1(fixed_sig, asn1_signature)
     }
 
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "fixed_signature is sign_digest output of 2 LEN_BYTES; encode returns the bytes it wrote"
+    )]
     fn fixed_to_asn1<'a>(
         fixed_signature: &[u8],
         asn1_signature: &'a mut [u8],
@@ -256,6 +293,11 @@ impl<C: Curve> SigningKey<C> {
     /// RFC6979 allows for this: see section 3.6:
     /// <https://datatracker.ietf.org/doc/html/rfc6979#section-3.6>.  And HMAC_DRBG
     /// also allows for it, it is the `personalization_string` input.
+    #[expect(
+        clippy::arithmetic_side_effects,
+        clippy::indexing_slicing,
+        reason = "LEN_BYTES <= MAX_SCALAR_LEN = e_bytes.len(), and output is 2 LEN_BYTES long"
+    )]
     fn rfc6979_sign_with_random<'a, H: Hash>(
         &self,
         message: &[u8],
@@ -291,6 +333,11 @@ impl<C: Curve> SigningKey<C> {
     ///
     /// That function does not call this one, as `proofs/` checks its
     /// translation as it stands.
+    #[expect(
+        clippy::arithmetic_side_effects,
+        clippy::indexing_slicing,
+        reason = "LEN_BYTES <= MAX_SCALAR_LEN = e_bytes.len(), and output is 2 LEN_BYTES long"
+    )]
     fn rfc6979_sign_digest_with_random<'a, H: Hash>(
         &self,
         digest: &[u8],
@@ -373,6 +420,11 @@ impl<C: Curve> VerifyingKey<C> {
     /// `signature` is the purported signature.
     ///
     /// Fails with [`Error::BadSignature`] unless the signature is valid.
+    #[expect(
+        clippy::arithmetic_side_effects,
+        clippy::indexing_slicing,
+        reason = "LEN_BYTES is at most 66, and signature was checked to be 2 LEN_BYTES long"
+    )]
     pub(crate) fn verify<H: SignatureHash>(
         &self,
         message: &[u8],
@@ -418,6 +470,11 @@ impl<C: Curve> VerifyingKey<C> {
     ///
     /// That function does not call this one, as `proofs/` checks its
     /// translation as it stands.
+    #[expect(
+        clippy::arithmetic_side_effects,
+        clippy::indexing_slicing,
+        reason = "LEN_BYTES is at most 66, and signature was checked to be 2 LEN_BYTES long"
+    )]
     pub(crate) fn verify_digest(&self, digest: &[u8], signature: &[u8]) -> Result<(), Error> {
         let _entry = Entry::new_public();
         if signature.len() != C::Scalar::LEN_BYTES * 2 {
@@ -441,18 +498,42 @@ impl<C: Curve> VerifyingKey<C> {
 
     /// Converts an ASN.1 signature to fixed length in `fixed`, returning the
     /// used span.
+    #[expect(
+        clippy::arithmetic_side_effects,
+        clippy::indexing_slicing,
+        reason = "callers pass fixed of 2 MAX_SCALAR_LEN bytes, and LEN_BYTES <= MAX_SCALAR_LEN = 66"
+    )]
     fn asn1_to_fixed<'a>(signature: &[u8], fixed: &'a mut [u8]) -> Result<&'a [u8], Error> {
-        let sig =
-            asn1::pkix::EcdsaSigValue::from_bytes(signature).map_err(|_| Error::BadSignature)?;
-        if sig.r.is_negative() || sig.s.is_negative() {
+        let fixed = &mut fixed[..C::Scalar::LEN_BYTES * 2];
+        if !der_to_fixed(signature, fixed) {
             return Err(Error::BadSignature);
         }
-
-        let fixed = &mut fixed[..C::Scalar::LEN_BYTES * 2];
-        write_fixed(&mut fixed[..C::Scalar::LEN_BYTES], sig.r.as_ref())?;
-        write_fixed(&mut fixed[C::Scalar::LEN_BYTES..], sig.s.as_ref())?;
         Ok(fixed)
     }
+}
+
+/// Writes DER `Ecdsa-Sig-Value` `signature`'s r and s, big-endian, into the
+/// two halves of `fixed`; false, leaving `fixed` unspecified, unless
+/// `signature` is exactly that encoding of two nonnegative integers that each
+/// fit a half.
+///
+/// Generic over no curve and returning only `bool`, so `proofs/Rind/Der/`
+/// proves it once, in a translation of its own that every target's links.
+#[expect(
+    clippy::indexing_slicing,
+    reason = "half is fixed.len() / 2, so both halves are in bounds"
+)]
+fn der_to_fixed(signature: &[u8], fixed: &mut [u8]) -> bool {
+    let Ok(sig) = asn1::pkix::EcdsaSigValue::from_bytes(signature) else {
+        return false;
+    };
+    if sig.r.is_negative() || sig.s.is_negative() {
+        return false;
+    }
+
+    let half = fixed.len() / 2;
+    write_fixed(&mut fixed[..half], sig.r.as_ref()).is_ok()
+        && write_fixed(&mut fixed[half..], sig.s.as_ref()).is_ok()
 }
 
 /// FIPS 186-5's `e`: `hash`'s leftmost bits, as many as the order has,
@@ -462,6 +543,10 @@ impl<C: Curve> VerifyingKey<C> {
 /// 66-byte scalar, whose order has 521 bits. No `Digest` is that long.
 fn hash_to_scalar<C: Curve>(hash: &[u8]) -> Result<C::Scalar, Error> {
     let hash = if hash.len() > C::Scalar::LEN_BYTES {
+        #[expect(
+            clippy::indexing_slicing,
+            reason = "this branch has hash.len() > LEN_BYTES"
+        )]
         &hash[..C::Scalar::LEN_BYTES]
     } else {
         hash
@@ -469,6 +554,11 @@ fn hash_to_scalar<C: Curve>(hash: &[u8]) -> Result<C::Scalar, Error> {
     Ok(C::Scalar::from_bytes_reduced(hash))
 }
 
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "value is nonempty when indexed, and out.len() >= value.len() when subtracted"
+)]
 fn write_fixed(out: &mut [u8], mut value: &[u8]) -> Result<(), Error> {
     // strip (one) leading zero byte
     if !value.is_empty() && value[0] == 0x00 {
@@ -495,6 +585,156 @@ mod tests {
     use crate::high::{curve, hash};
     use crate::mid::rng::SliceRandomSource;
     use crate::test::*;
+
+    /// Calls `$f::<curve, hash>($args)` for an ACVP group's curve and hash.
+    macro_rules! acvp_dispatch {
+        ($group:expr, $f:ident($($args:expr),*)) => {
+            match ($group.str("curve"), $group.str("hashAlg")) {
+                ("P-256", "SHA2-256") => $f::<curve::P256, hash::Sha256>($($args),*),
+                ("P-256", "SHA2-384") => $f::<curve::P256, hash::Sha384>($($args),*),
+                ("P-256", "SHA2-512") => $f::<curve::P256, hash::Sha512>($($args),*),
+                ("P-384", "SHA2-256") => $f::<curve::P384, hash::Sha256>($($args),*),
+                ("P-384", "SHA2-384") => $f::<curve::P384, hash::Sha384>($($args),*),
+                ("P-384", "SHA2-512") => $f::<curve::P384, hash::Sha512>($($args),*),
+                ("P-521", "SHA2-256") => $f::<curve::P521, hash::Sha256>($($args),*),
+                ("P-521", "SHA2-384") => $f::<curve::P521, hash::Sha384>($($args),*),
+                ("P-521", "SHA2-512") => $f::<curve::P521, hash::Sha512>($($args),*),
+                other => panic!("unexpected curve and hash {other:?}"),
+            }
+        };
+    }
+
+    /// `value` left-padded to `len` bytes, or `None` if it is longer.
+    fn acvp_fixed(value: Vec<u8>, len: usize) -> Option<Vec<u8>> {
+        let pad = len.checked_sub(value.len())?;
+        Some([vec![0; pad], value].concat())
+    }
+
+    /// The X9.62 uncompressed encoding of a test's `qx` and `qy`, or `None`
+    /// if either is too long for curve `C`.
+    fn acvp_point<C: Curve>(test: &serde_json::Value) -> Option<Vec<u8>> {
+        let x = acvp_fixed(test.hex("qx"), C::Scalar::LEN_BYTES)?;
+        let y = acvp_fixed(test.hex("qy"), C::Scalar::LEN_BYTES)?;
+        Some([vec![0x04], x, y].concat())
+    }
+
+    fn acvp_signing_key<C: Curve>(d: Vec<u8>) -> SigningKey<C> {
+        let d = acvp_fixed(d, C::Scalar::LEN_BYTES).unwrap();
+        SigningKey::new(C::PrivateKey::from_bytes(&d).unwrap())
+    }
+
+    /// `r || s`, each padded to curve `C`'s scalar length.
+    fn acvp_signature<C: Curve>(test: &serde_json::Value) -> Option<Vec<u8>> {
+        let r = acvp_fixed(test.hex("r"), C::Scalar::LEN_BYTES)?;
+        let s = acvp_fixed(test.hex("s"), C::Scalar::LEN_BYTES)?;
+        Some([r, s].concat())
+    }
+
+    #[test]
+    fn acvp_key_gen() {
+        fn check<C: Curve>(test: &serde_json::Value) {
+            let key = acvp_signing_key::<C>(test.hex("d"));
+            assert_eq!(
+                key.public_key_uncompressed().as_ref(),
+                acvp_point::<C>(test).unwrap()
+            );
+        }
+        for group in acvp("ECDSA-KeyGen-FIPS186-5") {
+            for test in group.tests() {
+                match group.str("curve") {
+                    "P-256" => check::<curve::P256>(test),
+                    "P-384" => check::<curve::P384>(test),
+                    "P-521" => check::<curve::P521>(test),
+                    other => panic!("unexpected curve {other}"),
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn acvp_key_ver() {
+        fn valid<C: Curve>(test: &serde_json::Value) -> bool {
+            acvp_point::<C>(test)
+                .is_some_and(|point| VerifyingKey::<C>::from_x962_uncompressed(&point).is_ok())
+        }
+        for group in acvp("ECDSA-KeyVer-FIPS186-5") {
+            for test in group.tests() {
+                let valid = match group.str("curve") {
+                    "P-256" => valid::<curve::P256>(test),
+                    "P-384" => valid::<curve::P384>(test),
+                    "P-521" => valid::<curve::P521>(test),
+                    other => panic!("unexpected curve {other}"),
+                };
+                assert_eq!(valid, test.flag("testPassed"), "{}", test.str("reason"));
+            }
+        }
+    }
+
+    /// Signs with each test's nonce `k`, which ACVP gives with its answers.
+    /// It skips the random nonce's mapping, which for P-521 keeps the top
+    /// 521 bits of 66 bytes rather than reading `k` as given.
+    #[test]
+    fn acvp_sig_gen() {
+        fn check<C: Curve, H: SignatureHash>(group: &serde_json::Value) {
+            let key = acvp_signing_key::<C>(group.hex("d"));
+            assert_eq!(
+                key.public_key_uncompressed().as_ref(),
+                acvp_point::<C>(group).unwrap()
+            );
+            for test in group.tests() {
+                let e = hash_to_scalar::<C>(H::hash(&test.hex("message")).as_ref()).unwrap();
+                let k = acvp_fixed(test.hex("k"), C::Scalar::LEN_BYTES).unwrap();
+                let k = C::PrivateKey::from_bytes(&k).unwrap();
+                let r = k.public_key_x_scalar();
+                let s = key.private_key.raw_ecdsa_sign(&k, &e, &r);
+                let mut signature = vec![0; C::Scalar::LEN_BYTES * 2];
+                r.write_bytes(&mut signature[..C::Scalar::LEN_BYTES]);
+                s.write_bytes(&mut signature[C::Scalar::LEN_BYTES..]);
+                assert_eq!(signature, acvp_signature::<C>(test).unwrap());
+            }
+        }
+        for group in acvp("ECDSA-SigGen-FIPS186-5") {
+            assert!(!group.flag("componentTest"));
+            acvp_dispatch!(group, check(&group));
+        }
+    }
+
+    /// FIPS 186-5's deterministic ECDSA is RFC 6979's, which rind's signing
+    /// is with no added randomness.
+    #[test]
+    fn acvp_det_sig_gen() {
+        fn check<C: Curve, H: SignatureHash>(group: &serde_json::Value) {
+            let key = acvp_signing_key::<C>(group.hex("d"));
+            for test in group.tests() {
+                let mut signature = vec![0; C::Scalar::LEN_BYTES * 2];
+                key.rfc6979_sign_with_random::<H>(&test.hex("message"), &[], &mut signature)
+                    .unwrap();
+                assert_eq!(signature, acvp_signature::<C>(test).unwrap());
+            }
+        }
+        for group in acvp("DetECDSA-SigGen-FIPS186-5") {
+            assert!(!group.flag("componentTest"));
+            acvp_dispatch!(group, check(&group));
+        }
+    }
+
+    #[test]
+    fn acvp_sig_ver() {
+        fn check<C: Curve, H: SignatureHash>(group: &serde_json::Value) {
+            for test in group.tests() {
+                let valid = acvp_point::<C>(test)
+                    .and_then(|point| VerifyingKey::<C>::from_x962_uncompressed(&point).ok())
+                    .zip(acvp_signature::<C>(test))
+                    .is_some_and(|(key, signature)| {
+                        key.verify::<H>(&test.hex("message"), &signature).is_ok()
+                    });
+                assert_eq!(valid, test.flag("testPassed"), "{}", test.str("reason"));
+            }
+        }
+        for group in acvp("ECDSA-SigVer-FIPS186-5") {
+            acvp_dispatch!(group, check(&group));
+        }
+    }
 
     #[test]
     fn smoke_test_loading_keys() {
@@ -667,7 +907,6 @@ mod tests {
             sk.sign_asn1::<hash::Sha256>(message, &mut [0u8; 8]),
             Err(Error::WrongLength)
         );
-        assert_eq!(sk.to_spki_der(&mut [0u8; 8]), Err(Error::WrongLength));
     }
 
     fn check_pairwise_sec1<C: Curve>(sec1_der: &[u8]) {
@@ -689,6 +928,35 @@ mod tests {
             ),
             Err(Error::WrongLength)
         );
+    }
+
+    /// A SEC1 private key's scalar may carry leading zero bytes, which
+    /// aws-lc accepts too, but no nonzero byte beyond the order's length.
+    #[test]
+    fn sec1_scalar_with_leading_zeroes() {
+        fn check<C: Curve>(sec1_der: &[u8]) {
+            let key = SigningKey::<C>::from_sec1_der(sec1_der).unwrap();
+            let mut scalar = [0u8; MAX_SCALAR_LEN];
+            let scalar = key.to_scalar(&mut scalar).unwrap();
+            let public_key = key.public_key_uncompressed();
+            let mut buf = [0u8; 256];
+            for (lead, accepted) in [(0, true), (1, false)] {
+                let mut long = vec![0, lead];
+                long.extend_from_slice(scalar);
+                let der =
+                    sec1::encode(&long, public_key.as_ref(), Some(C::oid()), &mut buf).unwrap();
+                let loaded = SigningKey::<C>::from_sec1_der(der);
+                match accepted {
+                    true => assert!(loaded.unwrap().is_public_key(public_key.as_ref())),
+                    false => {
+                        assert_eq!(loaded.err(), Some(KeyFormatError::ScalarOutOfRange.into()))
+                    }
+                }
+            }
+        }
+        check::<curve::P256>(include_bytes!("ecdsa/secp256r1.der"));
+        check::<curve::P384>(include_bytes!("ecdsa/secp384r1.der"));
+        check::<curve::P521>(include_bytes!("ecdsa/secp521r1.der"));
     }
 
     fn check_pairwise_pkcs8<C: Curve>(pkcs8_der: &[u8]) {
@@ -1210,7 +1478,10 @@ mod tests {
             }
         }
 
-        process_cavp("../thirdparty/cavp/ecdsa/SigVer.rsp", &mut State::default());
+        process_cavp(
+            "../thirdparty/vectors/cavp/ecdsa/SigVer.rsp",
+            &mut State::default(),
+        );
     }
 
     fn pad(v: &mut Vec<u8>, l: usize) {

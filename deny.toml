@@ -9,14 +9,33 @@ all-features = true
 version = 2
 yanked = "deny"
 ignore = [
-    # rsa Marvin Attack: rind-bench measures the rsa crate as a comparison
-    # point. No published crate depends on it.
-    "RUSTSEC-2023-0071",
-
     # proc-macro-error2 is unmaintained (proc-macro, build-time only). Pulled
     # by hax-lib-macros under libcrux's `cfg(hax)` dependencies, which only
     # hax's verification toolchain compiles; no build of rind does.
     "RUSTSEC-2026-0173",
+
+    # crypto-bigint 0.5 timing: openmls_rust_crypto, which rind-openmls's
+    # tests compare against, reaches it through p256 and p384 0.13. No
+    # published crate depends on it.
+    "RUSTSEC-2026-0387",
+
+    # curve25519-dalek's AVX-512 backend miscomputes some scalar
+    # multiplications. rind ships 5.1, which fixes it, and its manifests
+    # require 5.1. 4.1.3 stays in the lock only for crates that test
+    # against it and for rind-fuzz, which nothing publishes; 4.x picks its
+    # AVX-512 backend only on nightly, and nothing fixes 4.x.
+    "RUSTSEC-2026-0620",
+
+    # chrono and humantime are unmaintained, with no safe upgrade. They ship in
+    # rind-object-store through object_store's gcp-base backend; an unmaintained
+    # crate is no vulnerability, so the waiver stands until object_store drops them.
+    "RUSTSEC-2026-0542",
+    "RUSTSEC-2026-0543",
+
+    # paste is unmaintained (proc-macro, build-time only). rs-matter-sc's
+    # pinned-init reaches it; rind's SPAKE2+ test against rs-matter's engine is
+    # the only user, as a dev-dependency.
+    "RUSTSEC-2024-0436",
 ]
 
 [licenses]
@@ -54,5 +73,6 @@ allow-wildcard-paths = true
 unknown-registry = "deny"
 unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
-# rind-instant-acme pins instant-acme's unreleased CryptoProvider until 0.9.
-allow-git = ["https://github.com/djc/instant-acme"]
+# rind-bench times pyca/verified-garbage, which is not on crates.io, and is
+# written in kixel-ai/swole's harness, which is not on it yet.
+allow-git = ["https://github.com/pyca/verified-garbage", "https://github.com/kixel-ai/swole"]

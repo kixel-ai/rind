@@ -6,19 +6,20 @@ use rind::aead::{
     AES_128_GCM, AES_192_GCM, AES_256_GCM, CHACHA20_POLY1305, Key, Nonce, RandomNonce,
     RandomizedNonceKey, Tag, gcm,
 };
-use rind::cipher::{AES_128, AES_192, AES_256, AesCbcDecryptingKey, AesCbcEncryptingKey, ChaCha20};
-use rind::key_wrap::{self, AesKek};
+use rind::cipher::{
+    AES_128, AES_192, AES_256, AesCbcDecryptingKey, AesCbcEncryptingKey, CbcIv, ChaCha20,
+};
+use rind::key_wrap::{self, AesKek, Mode};
+use rind::rsa::verify::legacy;
 use rind::rsa::{self, DecryptingKey, OaepAlgorithm};
-use rind::signature::verify::legacy;
-use rind::signature::{self, RsaPssSaltLength, RsaVerificationAlgorithm, sign, verify};
-use rind::{hkdf, hmac, pbkdf2};
+use rind::{ecdsa, ed25519, hkdf, hmac, ml_dsa, pbkdf2};
 use serde::Deserialize;
 
 /// The path of the Wycheproof vector file `name`, from any directory, as the
 /// iOS simulator runs the tests.
 fn vectors(name: &str) -> String {
     let dir = env!("CARGO_MANIFEST_DIR");
-    format!("{dir}/../thirdparty/wycheproof/testvectors_v1/{name}")
+    format!("{dir}/../thirdparty/vectors/wycheproof/testvectors_v1/{name}")
 }
 
 #[derive(Deserialize, Debug)]
@@ -241,9 +242,11 @@ fn hkdf_tests() {
                 summary.start(&test);
 
                 let mut okm = vec![0u8; test.size];
-                let prk = hkdf::Salt::new(algorithm, &test.salt).extract(&test.ikm);
+                let prk = hkdf::Salt::new(algorithm, &test.salt)
+                    .extract(&test.ikm)
+                    .unwrap();
                 let info = [test.info.as_slice()];
-                let result = prk.expand(&info, okm.len()).fill(&mut okm);
+                let result = prk.fill(&info, &mut okm);
 
                 match (test.result, result) {
                     (ExpectedResult::Valid, Ok(())) => assert_eq!(okm, test.okm),
@@ -332,39 +335,39 @@ fn test_verify_ecdsa() {
     for (file, algorithm) in [
         (
             "ecdsa_secp256r1_sha256_p1363_test.json",
-            &verify::ECDSA_P256_SHA256_FIXED,
+            &ecdsa::verify::P256_SHA256_FIXED,
         ),
         (
             "ecdsa_secp256r1_sha256_test.json",
-            &verify::ECDSA_P256_SHA256_ASN1,
+            &ecdsa::verify::P256_SHA256_ASN1,
         ),
         (
             "ecdsa_secp256r1_sha512_test.json",
-            &verify::ECDSA_P256_SHA512_ASN1,
+            &ecdsa::verify::P256_SHA512_ASN1,
         ),
         (
             "ecdsa_secp384r1_sha256_test.json",
-            &verify::ECDSA_P384_SHA256_ASN1,
+            &ecdsa::verify::P384_SHA256_ASN1,
         ),
         (
             "ecdsa_secp384r1_sha384_p1363_test.json",
-            &verify::ECDSA_P384_SHA384_FIXED,
+            &ecdsa::verify::P384_SHA384_FIXED,
         ),
         (
             "ecdsa_secp384r1_sha384_test.json",
-            &verify::ECDSA_P384_SHA384_ASN1,
+            &ecdsa::verify::P384_SHA384_ASN1,
         ),
         (
             "ecdsa_secp384r1_sha512_test.json",
-            &verify::ECDSA_P384_SHA512_ASN1,
+            &ecdsa::verify::P384_SHA512_ASN1,
         ),
         (
             "ecdsa_secp521r1_sha512_p1363_test.json",
-            &verify::ECDSA_P521_SHA512_FIXED,
+            &ecdsa::verify::P521_SHA512_FIXED,
         ),
         (
             "ecdsa_secp521r1_sha512_test.json",
-            &verify::ECDSA_P521_SHA512_ASN1,
+            &ecdsa::verify::P521_SHA512_ASN1,
         ),
     ] {
         let data_file = File::open(vectors(file))
@@ -378,7 +381,7 @@ fn test_verify_ecdsa() {
             summary.group(&group);
 
             let public_key =
-                signature::PublicKey::new(algorithm, &group.public_key.uncompressed).unwrap();
+                ecdsa::PublicKey::new(algorithm, &group.public_key.uncompressed).unwrap();
             check_ecdsa_spki(algorithm, &group, &public_key);
 
             for test in group.tests {
@@ -398,12 +401,12 @@ fn test_verify_ecdsa() {
 /// The group's SPKI parses as its point, and encodes back to itself; and
 /// with its point compressed, parses as the same point.
 fn check_ecdsa_spki(
-    algorithm: &'static signature::VerificationAlgorithm,
+    algorithm: &'static ecdsa::VerificationAlgorithm,
     group: &TestGroup,
-    key: &signature::PublicKey,
+    key: &ecdsa::PublicKey,
 ) {
     let der = &group.public_key_der;
-    let from_spki = signature::PublicKey::from_spki(algorithm, der).unwrap();
+    let from_spki = ecdsa::PublicKey::from_spki(algorithm, der).unwrap();
     assert_eq!(from_spki.as_ref(), key.as_ref());
     assert_eq!(from_spki.to_spki().as_ref(), &der[..]);
 
@@ -411,7 +414,7 @@ fn check_ecdsa_spki(
     let (x, y) = point[1..].split_at(point.len() / 2);
     let compressed = [&[2 | (y[y.len() - 1] & 1)][..], x].concat();
     let compressed_der = spki(algorithm_identifier(der), &compressed);
-    let from_compressed = signature::PublicKey::from_spki(algorithm, &compressed_der);
+    let from_compressed = ecdsa::PublicKey::from_spki(algorithm, &compressed_der);
     assert_eq!(from_compressed.unwrap().as_ref(), key.as_ref());
 }
 
@@ -451,57 +454,57 @@ fn test_verify_ecdsa_digest() {
     for (file, algorithm, hash) in [
         (
             "ecdsa_secp256r1_sha256_p1363_test.json",
-            &verify::ECDSA_P256_SHA256_FIXED,
+            &ecdsa::verify::P256_SHA256_FIXED,
             &SHA256,
         ),
         (
             "ecdsa_secp256r1_sha256_test.json",
-            &verify::ECDSA_P256_SHA256_ASN1,
+            &ecdsa::verify::P256_SHA256_ASN1,
             &SHA256,
         ),
         (
             "ecdsa_secp256r1_sha512_p1363_test.json",
-            &verify::ECDSA_P256_SHA256_FIXED,
+            &ecdsa::verify::P256_SHA256_FIXED,
             &SHA512,
         ),
         (
             "ecdsa_secp256r1_sha512_test.json",
-            &verify::ECDSA_P256_SHA256_ASN1,
+            &ecdsa::verify::P256_SHA256_ASN1,
             &SHA512,
         ),
         (
             "ecdsa_secp384r1_sha256_test.json",
-            &verify::ECDSA_P384_SHA384_ASN1,
+            &ecdsa::verify::P384_SHA384_ASN1,
             &SHA256,
         ),
         (
             "ecdsa_secp384r1_sha384_p1363_test.json",
-            &verify::ECDSA_P384_SHA384_FIXED,
+            &ecdsa::verify::P384_SHA384_FIXED,
             &SHA384,
         ),
         (
             "ecdsa_secp384r1_sha384_test.json",
-            &verify::ECDSA_P384_SHA384_ASN1,
+            &ecdsa::verify::P384_SHA384_ASN1,
             &SHA384,
         ),
         (
             "ecdsa_secp384r1_sha512_p1363_test.json",
-            &verify::ECDSA_P384_SHA384_FIXED,
+            &ecdsa::verify::P384_SHA384_FIXED,
             &SHA512,
         ),
         (
             "ecdsa_secp384r1_sha512_test.json",
-            &verify::ECDSA_P384_SHA384_ASN1,
+            &ecdsa::verify::P384_SHA384_ASN1,
             &SHA512,
         ),
         (
             "ecdsa_secp521r1_sha512_p1363_test.json",
-            &verify::ECDSA_P521_SHA512_FIXED,
+            &ecdsa::verify::P521_SHA512_FIXED,
             &SHA512,
         ),
         (
             "ecdsa_secp521r1_sha512_test.json",
-            &verify::ECDSA_P521_SHA512_ASN1,
+            &ecdsa::verify::P521_SHA512_ASN1,
             &SHA512,
         ),
     ] {
@@ -516,7 +519,7 @@ fn test_verify_ecdsa_digest() {
             summary.group(&group);
 
             let public_key =
-                signature::PublicKey::new(algorithm, &group.public_key.uncompressed).unwrap();
+                ecdsa::PublicKey::new(algorithm, &group.public_key.uncompressed).unwrap();
 
             for test in group.tests {
                 summary.start(&test);
@@ -660,7 +663,8 @@ fn test_aes_cbc_pkcs7() {
                 (ExpectedResult::Valid, Ok(pt)) => {
                     assert_eq!(pt, test.msg);
                     let mut ct = test.msg.clone();
-                    enc.encrypt(&iv, &mut ct);
+                    enc.encrypt(CbcIv::assume_unpredictable(iv), &mut ct)
+                        .unwrap();
                     assert_eq!(ct, test.ct);
                 }
                 // Every invalid test is a whole number of blocks whose
@@ -675,7 +679,8 @@ fn test_aes_cbc_pkcs7() {
             // plaintext and encrypts back.
             let mut in_out = test.ct.clone();
             dec.decrypt_blocks(&iv, &mut in_out).unwrap();
-            enc.encrypt_blocks(&iv, &mut in_out).unwrap();
+            enc.encrypt_blocks(CbcIv::assume_unpredictable(iv), &mut in_out)
+                .unwrap();
             assert_eq!(in_out, test.ct);
         }
     }
@@ -704,9 +709,11 @@ fn test_aes_wrap() {
             let kek = AesKek::new(algorithm, &test.key).unwrap();
 
             let mut key = vec![0xaa; test.ct.len().saturating_sub(8)];
-            let result = kek.unwrap(&test.ct, &mut key);
+            let result = kek
+                .unwrap_key(Mode::Kw, &test.ct, &mut key)
+                .map(|key| key.to_vec());
             match (test.result, result) {
-                (ExpectedResult::Valid, Ok(())) => assert_eq!(key, test.msg),
+                (ExpectedResult::Valid, Ok(key)) => assert_eq!(key, test.msg),
                 // RFC 3394 wraps no key shorter than 16 bytes, which the
                 // acceptable tests are.
                 (
@@ -719,7 +726,7 @@ fn test_aes_wrap() {
             }
 
             let mut wrapped = vec![0u8; test.msg.len() + 8];
-            let result = kek.wrap(&test.msg, &mut wrapped);
+            let result = kek.wrap_key(Mode::Kw, &test.msg, &mut wrapped);
             let wrappable = test.msg.len() >= 16 && test.msg.len().is_multiple_of(8);
             match (test.result, result) {
                 (ExpectedResult::Valid, Ok(())) => assert_eq!(wrapped, test.ct),
@@ -757,7 +764,7 @@ fn test_aes_kwp() {
 
             let mut key = vec![0xaa; test.ct.len().saturating_sub(8)];
             let result = kek
-                .unwrap_padded(&test.ct, &mut key)
+                .unwrap_key(Mode::Kwp, &test.ct, &mut key)
                 .map(|key| key.to_vec());
             match (test.result, result) {
                 (ExpectedResult::Valid, Ok(key)) => assert_eq!(key, test.msg),
@@ -768,7 +775,7 @@ fn test_aes_kwp() {
             }
 
             let mut wrapped = vec![0u8; test.msg.len().next_multiple_of(8) + 8];
-            let result = kek.wrap_padded(&test.msg, &mut wrapped);
+            let result = kek.wrap_key(Mode::Kwp, &test.msg, &mut wrapped);
             match (test.result, result) {
                 (ExpectedResult::Valid, Ok(())) => assert_eq!(wrapped, test.ct),
                 // a key wrapped and then altered
@@ -808,65 +815,57 @@ fn test_rsa_pkcs1_verify() {
             summary.group(&group);
 
             // Each algorithm for this hash, with the smallest modulus it takes.
-            let algorithms: &[(&'static RsaVerificationAlgorithm, usize)] = match group.sha.as_ref()
-            {
-                "SHA-256" => &[
-                    (&verify::RSA_PKCS1_SHA256, 2048),
-                    (&legacy::RSA_PKCS1_1024_SHA256, 1024),
-                ],
-                "SHA-384" => &[
-                    (&verify::RSA_PKCS1_SHA384, 2048),
-                    (&legacy::RSA_PKCS1_3072_SHA384, 3072),
-                ],
-                "SHA-512" => &[
-                    (&verify::RSA_PKCS1_SHA512, 2048),
-                    (&legacy::RSA_PKCS1_1024_SHA512, 1024),
-                ],
-                other => panic!("unhandled sha {other:?}"),
-            };
+            let algorithms: &[(&'static rsa::VerificationAlgorithm, usize)] =
+                match group.sha.as_ref() {
+                    "SHA-256" => &[
+                        (&rsa::verify::PKCS1_SHA256, 2048),
+                        (&legacy::PKCS1_1024_SHA256, 1024),
+                    ],
+                    "SHA-384" => &[
+                        (&rsa::verify::PKCS1_SHA384, 2048),
+                        (&legacy::PKCS1_3072_SHA384, 3072),
+                    ],
+                    "SHA-512" => &[
+                        (&rsa::verify::PKCS1_SHA512, 2048),
+                        (&legacy::PKCS1_1024_SHA512, 1024),
+                    ],
+                    other => panic!("unhandled sha {other:?}"),
+                };
             let n = group.public_key.modulus.strip_prefix(&[0]).unwrap();
-            let components = rind::rsa::PublicKeyComponents {
+            let components = rsa::PublicKeyComponents {
                 n,
                 e: &group.public_key.public_exponent[..],
             };
 
+            let key = rsa::PublicKey::new(&group.public_key_asn).unwrap();
+            let from_components = rsa::PublicKey::from_components(&components).unwrap();
+            assert_eq!(from_components.as_ref(), key.as_ref());
+            let from_spki = rsa::PublicKey::from_spki(&group.public_key_der).unwrap();
+            assert_eq!(from_spki.as_ref(), key.as_ref());
+            assert_eq!(from_spki.to_spki().as_ref(), &group.public_key_der[..]);
+            // Neither parser takes the other's encoding.
+            assert!(rsa::PublicKey::from_spki(&group.public_key_asn).is_err());
+            assert!(rsa::PublicKey::new(&group.public_key_der).is_err());
+
+            // The modulus with its sign byte is not minimal.
+            let signed = rsa::PublicKeyComponents {
+                n: &group.public_key.modulus[..],
+                e: components.e,
+            };
+            assert!(matches!(
+                rsa::PublicKey::from_components(&signed),
+                Err(Error::KeyRejected(_))
+            ));
+
             for &(algorithm, min_bits) in algorithms {
-                let key = signature::PublicKey::new(algorithm, &group.public_key_asn);
-                if group.key_size < min_bits {
-                    assert!(matches!(key, Err(Error::KeyRejected(_))));
-                    assert!(matches!(
-                        signature::PublicKey::from_components(algorithm, &components),
-                        Err(Error::KeyRejected(_))
-                    ));
-                    continue;
-                }
-                let key = key.unwrap();
-                let from_components =
-                    signature::PublicKey::from_components(algorithm, &components).unwrap();
-                assert_eq!(from_components.as_ref(), key.as_ref());
-                let from_spki =
-                    signature::PublicKey::new(algorithm, &group.public_key_der).unwrap();
-                assert_eq!(from_spki.as_ref(), key.as_ref());
-                let from_spki =
-                    signature::PublicKey::from_spki(algorithm, &group.public_key_der).unwrap();
-                assert_eq!(from_spki.as_ref(), key.as_ref());
-                assert_eq!(from_spki.to_spki().as_ref(), &group.public_key_der[..]);
-                assert!(signature::PublicKey::from_spki(algorithm, &group.public_key_asn).is_err());
-
-                // The modulus with its sign byte is not minimal.
-                let signed = rind::rsa::PublicKeyComponents {
-                    n: &group.public_key.modulus[..],
-                    e: components.e,
-                };
-                assert!(matches!(
-                    signature::PublicKey::from_components(algorithm, &signed),
-                    Err(Error::KeyRejected(_))
-                ));
-
                 for test in &group.tests {
                     summary.start(test);
 
-                    let result = key.verify(&test.msg, &test.sig);
+                    let result = key.verify(algorithm, &test.msg, &test.sig);
+                    if group.key_size < min_bits {
+                        assert!(matches!(result, Err(Error::KeyRejected(_))));
+                        continue;
+                    }
                     match (test.result, &result) {
                         (ExpectedResult::Valid, Ok(())) => {}
                         (
@@ -875,7 +874,10 @@ fn test_rsa_pkcs1_verify() {
                         ) => {}
                         _ => panic!("expected {:?} got {:?}", test.result, result.err()),
                     }
-                    assert_eq!(from_components.verify(&test.msg, &test.sig), result);
+                    assert_eq!(
+                        from_components.verify(algorithm, &test.msg, &test.sig),
+                        result
+                    );
                 }
             }
         }
@@ -902,46 +904,45 @@ fn test_rsa_pkcs1_legacy_verify() {
             summary.group(&group);
 
             // Each algorithm for this hash, with the smallest modulus it takes.
-            let algorithms: &[(&'static RsaVerificationAlgorithm, usize)] = match group.sha.as_ref()
-            {
-                "SHA-1" => &[
-                    (&legacy::RSA_PKCS1_1024_SHA1, 1024),
-                    (&legacy::RSA_PKCS1_SHA1, 2048),
-                ],
-                "SHA-256" => &[
-                    (&legacy::RSA_PKCS1_1024_SHA256, 1024),
-                    (&verify::RSA_PKCS1_SHA256, 2048),
-                ],
-                "SHA-384" => &[
-                    (&verify::RSA_PKCS1_SHA384, 2048),
-                    (&legacy::RSA_PKCS1_3072_SHA384, 3072),
-                ],
-                "SHA-512" => &[
-                    (&legacy::RSA_PKCS1_1024_SHA512, 1024),
-                    (&verify::RSA_PKCS1_SHA512, 2048),
-                ],
-                other => {
-                    summary.skipped(&format!("pkcs1 verification with {other} not supported"));
-                    continue;
-                }
-            };
+            let algorithms: &[(&'static rsa::VerificationAlgorithm, usize)] =
+                match group.sha.as_ref() {
+                    "SHA-1" => &[
+                        (&legacy::PKCS1_1024_SHA1, 1024),
+                        (&legacy::PKCS1_SHA1, 2048),
+                    ],
+                    "SHA-256" => &[
+                        (&legacy::PKCS1_1024_SHA256, 1024),
+                        (&rsa::verify::PKCS1_SHA256, 2048),
+                    ],
+                    "SHA-384" => &[
+                        (&rsa::verify::PKCS1_SHA384, 2048),
+                        (&legacy::PKCS1_3072_SHA384, 3072),
+                    ],
+                    "SHA-512" => &[
+                        (&legacy::PKCS1_1024_SHA512, 1024),
+                        (&rsa::verify::PKCS1_SHA512, 2048),
+                    ],
+                    other => {
+                        summary.skipped(&format!("pkcs1 verification with {other} not supported"));
+                        continue;
+                    }
+                };
 
+            let key = rsa::PublicKey::new(&group.key_asn).unwrap();
             for &(algorithm, min_bits) in algorithms {
-                let key = signature::PublicKey::new(algorithm, &group.key_asn);
-                if group.key_size < min_bits {
-                    assert!(matches!(key, Err(Error::KeyRejected(_))));
-                    continue;
-                }
-                let key = key.unwrap();
-
                 for test in &group.tests {
                     summary.start(test);
 
+                    let result = key.verify(algorithm, &test.msg, &test.sig);
+                    if group.key_size < min_bits {
+                        assert!(matches!(result, Err(Error::KeyRejected(_))));
+                        continue;
+                    }
                     // Every case is valid or acceptable (a small modulus or
                     // a weak hash), and binds its message.
-                    key.verify(&test.msg, &test.sig).unwrap();
+                    result.unwrap();
                     assert_eq!(
-                        key.verify(&[&test.msg[..], b"!"].concat(), &test.sig),
+                        key.verify(algorithm, &[&test.msg[..], b"!"].concat(), &test.sig),
                         Err(Error::BadSignature)
                     );
                 }
@@ -969,16 +970,16 @@ fn test_rsa_pkcs1_sign() {
             summary.group(&group);
 
             let algorithm = match group.sha.as_ref() {
-                "SHA-256" => &sign::RSA_PKCS1_SHA256,
-                "SHA-384" => &sign::RSA_PKCS1_SHA384,
-                "SHA-512" => &sign::RSA_PKCS1_SHA512,
+                "SHA-256" => &rsa::sign::PKCS1_SHA256,
+                "SHA-384" => &rsa::sign::PKCS1_SHA384,
+                "SHA-512" => &rsa::sign::PKCS1_SHA512,
                 other => {
                     summary.skipped(&format!("pkcs1 signing with {other} not supported"));
                     continue;
                 }
             };
 
-            let key = signature::RsaKeyPair::from_pkcs8(&group.private_key_pkcs8).unwrap();
+            let key = rsa::KeyPair::from_pkcs8(&group.private_key_pkcs8).unwrap();
 
             for test in group.tests {
                 summary.start(&test);
@@ -1081,19 +1082,19 @@ fn test_rsa_pss_verify() {
         for group in tests.groups {
             summary.group(&group);
 
-            type Pss = fn(RsaPssSaltLength) -> RsaVerificationAlgorithm;
+            type Pss = fn(rsa::PssSaltLength) -> rsa::VerificationAlgorithm;
             let (pss, any_salt): (Pss, _) = match (group.sha.as_ref(), group.mgf_sha.as_ref()) {
                 ("SHA-256", "SHA-256") => (
-                    RsaVerificationAlgorithm::pss_sha256,
-                    &verify::RSA_PSS_SHA256_ANY_SALT,
+                    rsa::VerificationAlgorithm::pss_sha256,
+                    &rsa::verify::PSS_SHA256_ANY_SALT,
                 ),
                 ("SHA-384", "SHA-384") => (
-                    RsaVerificationAlgorithm::pss_sha384,
-                    &verify::RSA_PSS_SHA384_ANY_SALT,
+                    rsa::VerificationAlgorithm::pss_sha384,
+                    &rsa::verify::PSS_SHA384_ANY_SALT,
                 ),
                 ("SHA-512", "SHA-512") => (
-                    RsaVerificationAlgorithm::pss_sha512,
-                    &verify::RSA_PSS_SHA512_ANY_SALT,
+                    rsa::VerificationAlgorithm::pss_sha512,
+                    &rsa::verify::PSS_SHA512_ANY_SALT,
                 ),
                 other => {
                     summary.skipped(&format!(
@@ -1105,22 +1106,21 @@ fn test_rsa_pss_verify() {
             };
             // Loaded from its SPKI; the PKCS#1 tests load the raw key.
             let spki = &group.public_key_der;
-            let salt = |len: usize| pss(RsaPssSaltLength::Custom(len.try_into().unwrap()));
-            let key = signature::PublicKey::new(&salt(group.salt_len), spki).unwrap();
-            let any_salt_key = signature::PublicKey::new(any_salt, spki).unwrap();
+            let salt = |len: usize| pss(rsa::PssSaltLength::Custom(len.try_into().unwrap()));
+            let key = rsa::PublicKey::from_spki(spki).unwrap();
+            let algorithm = salt(group.salt_len);
             // The hash-length salt has its own constant, which must agree.
-            let hash_salt_key = match (group.sha.as_ref(), group.salt_len) {
-                ("SHA-256", 32) => Some(&verify::RSA_PSS_SHA256),
-                ("SHA-384", 48) => Some(&verify::RSA_PSS_SHA384),
-                ("SHA-512", 64) => Some(&verify::RSA_PSS_SHA512),
+            let hash_salt = match (group.sha.as_ref(), group.salt_len) {
+                ("SHA-256", 32) => Some(&rsa::verify::PSS_SHA256),
+                ("SHA-384", 48) => Some(&rsa::verify::PSS_SHA384),
+                ("SHA-512", 64) => Some(&rsa::verify::PSS_SHA512),
                 _ => None,
-            }
-            .map(|algorithm| signature::PublicKey::new(algorithm, spki).unwrap());
+            };
 
             for test in group.tests {
                 summary.start(&test);
 
-                let result = key.verify(&test.msg, &test.sig);
+                let result = key.verify(&algorithm, &test.msg, &test.sig);
                 match (test.result, &result) {
                     (ExpectedResult::Valid, Ok(())) => {}
                     (
@@ -1129,8 +1129,8 @@ fn test_rsa_pss_verify() {
                     ) => {}
                     _ => panic!("expected {:?} got {:?}", test.result, result.err()),
                 }
-                if let Some(hash_salt_key) = &hash_salt_key {
-                    assert_eq!(hash_salt_key.verify(&test.msg, &test.sig), result);
+                if let Some(hash_salt) = hash_salt {
+                    assert_eq!(key.verify(hash_salt, &test.msg, &test.sig), result);
                 }
 
                 // These are well formed with another salt length, which
@@ -1142,13 +1142,53 @@ fn test_rsa_pss_verify() {
                 {
                     Some(len) => {
                         let len = len.parse().unwrap();
-                        signature::PublicKey::new(&salt(len), spki)
-                            .unwrap()
-                            .verify(&test.msg, &test.sig)
-                            .unwrap();
-                        any_salt_key.verify(&test.msg, &test.sig).unwrap();
+                        key.verify(&salt(len), &test.msg, &test.sig).unwrap();
+                        key.verify(any_salt, &test.msg, &test.sig).unwrap();
                     }
-                    None => assert_eq!(any_salt_key.verify(&test.msg, &test.sig), result),
+                    None => assert_eq!(key.verify(any_salt, &test.msg, &test.sig), result),
+                }
+            }
+        }
+    }
+}
+
+/// A finalized RSABSSA-SHA384-PSS signature is an RSASSA-PSS signature with
+/// SHA-384 and a 48-byte salt, which these hold.
+#[test]
+fn test_blind_rsa_verify() {
+    use rind::blind_rsa::{PublicKey, RSABSSA_SHA384_PSS_DETERMINISTIC};
+    for file in &[
+        "rsa_pss_2048_sha384_mgf1_48_test.json",
+        "rsa_pss_4096_sha384_mgf1_48_test.json",
+    ] {
+        let data_file = File::open(vectors(file)).expect("failed to open data file");
+        let tests: TestFile =
+            serde_json::from_reader(BufReader::new(data_file)).expect("invalid test JSON");
+        let mut summary = Summary::new();
+
+        for group in tests.groups {
+            summary.group(&group);
+            assert_eq!(
+                (group.sha.as_ref(), group.mgf_sha.as_ref(), group.salt_len),
+                ("SHA-384", "SHA-384", 48)
+            );
+            let components = rsa::PublicKeyComponents {
+                n: group.public_key.modulus.strip_prefix(&[0]).unwrap(),
+                e: &group.public_key.public_exponent[..],
+            };
+            let key =
+                PublicKey::from_components(&RSABSSA_SHA384_PSS_DETERMINISTIC, &components).unwrap();
+
+            for test in group.tests {
+                summary.start(&test);
+                let result = key.verify(&test.msg, &test.sig);
+                match (test.result, &result) {
+                    (ExpectedResult::Valid, Ok(())) => {}
+                    (
+                        ExpectedResult::Invalid | ExpectedResult::Acceptable,
+                        Err(Error::BadSignature),
+                    ) => {}
+                    _ => panic!("expected {:?} got {:?}", test.result, result.err()),
                 }
             }
         }
@@ -1167,8 +1207,8 @@ fn test_ed25519_verify() {
     for group in tests.groups {
         summary.group(&group);
 
-        let key = signature::PublicKey::new(&verify::ED25519, &group.public_key.pk);
-        let from_spki = signature::PublicKey::from_spki(&verify::ED25519, &group.public_key_der);
+        let key = ed25519::PublicKey::new(&group.public_key.pk);
+        let from_spki = ed25519::PublicKey::from_spki(&group.public_key_der);
         match (&key, from_spki) {
             (Ok(key), Ok(from_spki)) => {
                 assert_eq!(from_spki.as_ref(), key.as_ref());
@@ -1341,4 +1381,220 @@ fn test_xchacha20poly1305() {
             );
         }
     }
+}
+
+#[derive(Deserialize)]
+struct MlDsaFile {
+    #[serde(rename(deserialize = "testGroups"))]
+    groups: Vec<MlDsaGroup>,
+}
+
+#[derive(Deserialize)]
+struct MlDsaGroup {
+    #[serde(default, rename(deserialize = "privateSeed"), with = "hex::serde")]
+    private_seed: Vec<u8>,
+    // The seed form, absent from some groups.
+    #[serde(default, rename(deserialize = "privateKeyPkcs8"), with = "hex::serde")]
+    private_key_pkcs8: Vec<u8>,
+    #[serde(default, rename(deserialize = "privateKey"), with = "hex::serde")]
+    private_key: Vec<u8>,
+    // Hex, or null for a group whose private key is invalid.
+    #[serde(rename(deserialize = "publicKey"))]
+    public_key: Option<String>,
+    #[serde(default, rename(deserialize = "publicKeyDer"), with = "hex::serde")]
+    public_key_der: Vec<u8>,
+    tests: Vec<MlDsaTest>,
+}
+
+#[derive(Deserialize)]
+struct MlDsaTest {
+    #[serde(rename(deserialize = "tcId"))]
+    id: usize,
+    #[serde(default, with = "hex::serde")]
+    msg: Vec<u8>,
+    #[serde(default, with = "hex::serde")]
+    ctx: Vec<u8>,
+    #[serde(default, with = "hex::serde")]
+    sig: Vec<u8>,
+    result: ExpectedResult,
+    flags: Vec<String>,
+}
+
+impl MlDsaTest {
+    /// Whether this test signs a message and context, as rind's public API
+    /// does, rather than only `mu`.
+    fn pure(&self) -> bool {
+        !self.has("Internal")
+    }
+
+    fn has(&self, flag: &str) -> bool {
+        self.flags.iter().any(|f| f == flag)
+    }
+}
+
+fn ml_dsa_file(name: &str) -> MlDsaFile {
+    let file = File::open(vectors(name)).expect("failed to open data file");
+    serde_json::from_reader(BufReader::new(file)).expect("invalid test JSON")
+}
+
+/// A PKCS#8 v1 ML-DSA key of RFC 9881's `id-ml-dsa-*` OID with last arc
+/// `arc`, holding `private_key`, an encoded RFC 9881 CHOICE.
+fn ml_dsa_pkcs8(arc: u8, private_key: &[u8]) -> Vec<u8> {
+    let oid = [0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, arc];
+    let algorithm = der(0x30, &der(0x06, &oid));
+    let version = der(0x02, &[0]);
+    der(0x30, &[version, algorithm, der(0x04, private_key)].concat())
+}
+
+/// One parameter set's files: its seed and expanded signing keys, and its
+/// verification tests.
+fn ml_dsa_wycheproof<P: ml_dsa::ParameterSet>([seed, noseed, verify]: [&str; 3], arc: u8) {
+    let mut verified = 0;
+    for group in ml_dsa_file(verify).groups {
+        let public_key = hex::decode(group.public_key.unwrap()).unwrap();
+        let key = ml_dsa::PublicKey::<P>::new(&public_key);
+        let from_spki = ml_dsa::PublicKey::<P>::from_spki(&group.public_key_der);
+        match (&key, from_spki) {
+            (Ok(key), Ok(from_spki)) => {
+                assert_eq!(from_spki.as_ref(), key.as_ref());
+                assert_eq!(key.to_spki().as_ref(), &group.public_key_der[..]);
+            }
+            (Err(e), Err(from_spki)) => assert_eq!(*e, from_spki),
+            (key, from_spki) => panic!("{key:?} but from SPKI {from_spki:?}"),
+        }
+
+        for test in group.tests.iter().filter(|test| test.pure()) {
+            let result = match &key {
+                Ok(key) => key.verify(&test.ctx, &test.msg, &test.sig),
+                Err(e) => Err(*e),
+            };
+            match (test.result, result) {
+                (ExpectedResult::Valid, Ok(())) => {}
+                (ExpectedResult::Invalid, Err(Error::BadSignature | Error::KeyRejected(_))) => {}
+                (expected, result) => {
+                    panic!("tcId {}: expected {expected:?} got {result:?}", test.id)
+                }
+            }
+            verified += 1;
+        }
+    }
+    assert_ne!(verified, 0);
+
+    let mut signed = 0;
+    for group in ml_dsa_file(seed).groups {
+        let key = ml_dsa::KeyPair::<P>::from_seed(&group.private_seed);
+        let from_pkcs8 = match group.private_key_pkcs8.is_empty() {
+            true => None,
+            false => Some(ml_dsa::KeyPair::<P>::from_pkcs8(&group.private_key_pkcs8)),
+        };
+        let Some(public_key) = group.public_key else {
+            assert!(key.is_err());
+            assert!(from_pkcs8.is_none_or(|key| key.is_err()));
+            continue;
+        };
+        let key = key.unwrap();
+        let public_key = hex::decode(public_key).unwrap();
+        assert_eq!(key.public_key().as_ref(), public_key);
+        assert_eq!(key.to_seed().unwrap().as_ref(), group.private_seed);
+        // rind writes the seed form, as aws-lc and Wycheproof do.
+        if let Some(from_pkcs8) = from_pkcs8 {
+            assert_eq!(from_pkcs8.unwrap().public_key().as_ref(), public_key);
+            assert_eq!(key.to_pkcs8().as_ref(), group.private_key_pkcs8);
+        }
+
+        let verifier = ml_dsa::PublicKey::<P>::new(&public_key).unwrap();
+        for test in group.tests.iter().filter(|test| test.pure()) {
+            // Signing is hedged, so check that the signature verifies rather
+            // than its bytes.
+            if test.has("InvalidContext") {
+                assert_eq!(
+                    key.sign(&test.ctx, &test.msg).err(),
+                    Some(Error::WrongLength),
+                    "tcId {}",
+                    test.id
+                );
+            } else {
+                let signature = key.sign(&test.ctx, &test.msg).unwrap();
+                verifier
+                    .verify(&test.ctx, &test.msg, signature.as_ref())
+                    .unwrap();
+            }
+            assert_eq!(
+                verifier.verify(&test.ctx, &test.msg, &test.sig).is_ok(),
+                test.result == ExpectedResult::Valid,
+                "tcId {}",
+                test.id
+            );
+            signed += 1;
+        }
+    }
+    assert_ne!(signed, 0);
+
+    for group in ml_dsa_file(noseed).groups {
+        let der = ml_dsa_pkcs8(arc, &der(0x04, &group.private_key));
+        let Ok(key) = ml_dsa::KeyPair::<P>::from_pkcs8(&der) else {
+            // An inconsistent or misshapen key.
+            for test in &group.tests {
+                assert_eq!(test.result, ExpectedResult::Invalid, "tcId {}", test.id);
+            }
+            continue;
+        };
+        let public_key = hex::decode(group.public_key.unwrap()).unwrap();
+        assert_eq!(key.public_key().as_ref(), public_key);
+        // A key loaded in its expanded form has no seed, so it writes that.
+        assert!(key.to_seed().is_none());
+        assert_eq!(key.to_pkcs8().as_ref(), der);
+
+        // It signs from that form what its public key verifies.
+        let verifier = ml_dsa::PublicKey::<P>::new(&public_key).unwrap();
+        for test in group.tests.iter().filter(|test| test.pure()) {
+            if test.has("InvalidContext") {
+                assert_eq!(
+                    key.sign(&test.ctx, &test.msg).err(),
+                    Some(Error::WrongLength),
+                    "tcId {}",
+                    test.id
+                );
+            } else {
+                let signature = key.sign(&test.ctx, &test.msg).unwrap();
+                verifier
+                    .verify(&test.ctx, &test.msg, signature.as_ref())
+                    .unwrap();
+            }
+            assert_eq!(
+                verifier.verify(&test.ctx, &test.msg, &test.sig).is_ok(),
+                test.result == ExpectedResult::Valid,
+                "tcId {}",
+                test.id
+            );
+        }
+    }
+}
+
+#[test]
+fn test_ml_dsa() {
+    ml_dsa_wycheproof::<ml_dsa::MlDsa44>(
+        [
+            "mldsa_44_sign_seed_test.json",
+            "mldsa_44_sign_noseed_test.json",
+            "mldsa_44_verify_test.json",
+        ],
+        17,
+    );
+    ml_dsa_wycheproof::<ml_dsa::MlDsa65>(
+        [
+            "mldsa_65_sign_seed_test.json",
+            "mldsa_65_sign_noseed_test.json",
+            "mldsa_65_verify_test.json",
+        ],
+        18,
+    );
+    ml_dsa_wycheproof::<ml_dsa::MlDsa87>(
+        [
+            "mldsa_87_sign_seed_test.json",
+            "mldsa_87_sign_noseed_test.json",
+            "mldsa_87_verify_test.json",
+        ],
+        19,
+    );
 }

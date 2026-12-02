@@ -1,27 +1,29 @@
 rind is a pure-Rust cryptography library for [MoQ](https://github.com/moq-dev/moq), derived from [graviola](https://github.com/ctz/graviola), which it no longer tracks.
-This is one Rust workspace: the `rind` library, its `rind-<consumer>` adapter crates such as `rind-rustls`, and the unpublished bench, cpuid, timing, and fuzz crates.
+This one Rust workspace holds the `rind` library, its `rind-<consumer>` adapter crates, and unpublished support crates such as the `rind-fips` module.
 [ARCHITECTURE.md](ARCHITECTURE.md) covers the `low`/`mid`/`high` layering, [PLATFORMS.md](PLATFORMS.md) the CPU requirements, and [CONTRIBUTING.md](CONTRIBUTING.md) how to run the tests.
 
 # Required
 
-- Refuse what is unsupported, never fall back. Exactly one backend compiles per target, the portable one where rind has no assembly, and a CPU missing a required feature fails with an error naming it.
-- Treat every input as hostile: keys, signatures, ciphertexts, encodings. Malformed input is an error, never a panic, and its cost is bounded by design.
-- Secret-dependent code runs in constant time: no branch, memory index, or variable-time instruction depends on a secret. New secret-handling paths get a ctgrind test (`admin/ctgrind`).
-- Pick the fastest permissively licensed source for each primitive on each backend. Prefer a formally verified one (s2n-bignum, libcrux/HACL*, fiat-crypto) unless another is more than about 10% faster; for bulk encryption (AEAD and header protection), the fastest wins outright. New arithmetic states where its correctness argument comes from.
-- Test every primitive against Wycheproof where vectors exist, and differentially against aws-lc-rs (a dev-dependency only).
-- Design the API so misuse fails to compile: types over runtime checks, one way to do each job. Borrow an aws-lc-rs or ring name only when it is as clear; the migration guide maps theirs to rind's.
-- When in doubt about behavior (what to accept, refuse, or wipe), follow aws-lc-rs: it is the library rind would use if it didn't require C.
-- Wipe keys, keyed state, and heap scratch derived from a private key before they are freed, since that scratch can be as good as the key, but only under the `wipe` feature: wipe through `low::zeroise`, which does nothing without it. Wipe nothing else: digest contexts, decrypted messages, stack temporaries, other scratch, and copies inside a call stay unwiped. Safe Rust cannot read them, so wiping them costs speed for nothing.
-- Benchmark performance-sensitive changes against aws-lc-rs.
-- An adapter for a third-party crate lives in its own `rind-<consumer>` crate, so that crate's major bump never forces one in `rind`. The adapter's version begins with the breaking part of its upstream's (rind-rustls 0.23.x for rustls 0.23), so its own breaking change waits for upstream's.
+- Exactly one backend compiles per target, the portable one where rind has no assembly, and it requires only the CPU features its target enables at compile time.
+- Keys, signatures, ciphertexts, and encodings are hostile input: a malformed one is an error, never a panic, and its cost is bounded by design.
+  Clippy's panic lints enforce this in `rind` and its adapters except `rind-ring` (tests may panic): rewrite the code so it cannot panic, or state the bound in a targeted `#[expect(lint, reason = "...")]`.
+- Secret-dependent code runs in constant time: no branch, memory index, or variable-time instruction depends on a secret, and new secret-handling paths get a ctgrind test (`admin/ctgrind`).
+  The one exception is Argon2id's data-dependent addressing (after its first pass's first half), which RFC 9106 and RFC 9807 accept; it declassifies each such index so ctgrind checks the rest.
+- Pick the fastest permissively licensed source for each primitive on each backend. Prefer a formally verified one only where it measures as fast at every size; otherwise run the fastest and plan its proof. New arithmetic states where its correctness argument comes from.
+- The long-term goal is every path proven in Lean (functional correctness and the assembly's constant time, upstream theorems as axioms). Speed still wins: until then a path keeps whatever proofs it has.
+- Test every primitive against Wycheproof where vectors exist, differentially against aws-lc-rs (dev-dependency only), and against a Rust implementation sharing no code with rind's path. Where aws-lc-rs lacks the algorithm, use the latter alone and follow the standard and its LAMPS or IETF profile.
+- Give the API one way to do each job. Borrow an aws-lc-rs or ring name only when it is as clear; the migration guide maps theirs to rind's.
+- When in doubt about behavior (what to accept, refuse, or wipe), follow aws-lc-rs.
+- A key type wipes its whole value on drop, public parts included (FIPS 140-3 zeroises public parameters too; `rind/tests/zeroing.rs` checks every byte). An enum of only such key types, such as `rind::KeyPair`, has no `Drop` of its own, so callers can move keys out.
+  Wipe keyed state and private-key-derived heap scratch before freeing, through `low::zeroise` or `low::zeroise_value`. Wipe nothing else (digest contexts, plaintexts, stack temporaries, other scratch, copies inside a call): safe Rust cannot read them, so it costs speed for nothing. Keep a wipe an imported proven routine builds in, since editing it would void the proof.
+- `rind-fips` also wipes the SSPs that live only inside a call, by zeroing each service's stack and every heap block it frees.
+- Benchmark performance-sensitive changes against aws-lc-rs. A dispatched `bench`, `ctgrind`, or `prove` run names only the targets, jobs, and matrix rows the change reaches in its `benches` or `jobs` input (see `sh/select-jobs.sh`); without one it runs everything.
+- An adapter for a third-party crate lives in its own `rind-<consumer>` crate, so its major bumps never force one in `rind`. It offers exactly the API of the provider its upstream ships, adding nothing; its README lists what rind cannot back. A divergence is a bug, fixed in a patch release.
 
 # Development
 
-PRs target `main`. The `just ci` gate holds only fast, high-signal tests; slow suites run in the other workflows.
+PRs target `main`.
 
-```bash
-just check        # Lint, compile, and test what the branch changed
-just fix          # Auto-fix lint/formatting, same scope
-```
+Agents may post in the kixel-ai, kixelated, and moq-dev orgs; anywhere else, ask the maintainer first, with no standing approval.
 
 Quests: before any work, run `quest context` and follow it, unless this session already holds its rules.

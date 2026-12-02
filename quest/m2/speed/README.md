@@ -1,59 +1,28 @@
-# Fastest at every algorithm
+# The hot tiers get the speedups nobody has taken yet
 
 ## Goal
 
-Every algorithm rind exports, on every path it runs (x86_64's fast path and
-its no-IFMA, no-ADX, no-AVX2, no-AES-NI, and SSE2 tiers; aarch64 with and
-without the crypto extensions; armv7), is at least as fast as the fastest
-permissively licensed source usable from Rust, or the gap is recorded with its
-reason.
-BENCHMARKS.md's CPU tiers show where each stands, and its Known gaps, from
-`benchmarks/gaps.toml`, each gap's quest or reason.
+On the tiers rind already runs assembly for, each speedup the 2026-11-12 audit found that the fastest library does not have, or that rind's own structure hides, is taken or measured and refused: Ed25519 verification does about half the doublings, and an ML-DSA key expands once instead of on every call.
+
+Also measure the cost of existing private-key operations and the rind calls that MoQ pays for end to end. Ship improvements that hold up at the caller or record the measured reason to stop.
 
 ## Plan
 
-Decided with the maintainer on 2026-11-01, in a planning interview. These are
-settled; don't ask them again. The chosen option is marked ✅.
+Decided 2026-11-28 (maintainer, /quest-plan): ✅ include MoQ alongside existing APIs. Re-profile packet protection and connection authorization on a compatible MoQ revision. The Zen 2 comparison stays with its existing owner. Revisit a public batch API only if a caller and new end-to-end evidence justify it. Done 2026-11-29 ([kixel-ai/rind#1244](https://github.com/kixel-ai/rind/pull/1244)), a measured absence (✅ delete the quest; rejected: keep it for an AMD profile): on `desktop`'s P-cores rind is 16% of each `echo_quic` endpoint, 1.7-2.2x faster than aws-lc-rs at QUIC packet sizes, and `moq-auth`'s verifies run 1.24-1.39x faster than aws-lc-rs's, so neither shows a cost worth a change. Don't repeat the profiling without a new MoQ workload.
 
-- Bar: the fastest of any Rust-usable source (aws-lc-rs, ring, RustCrypto,
-  libcrux, graviola, BoringSSL, s2n-bignum, ...) ✅ / the faster of aws-lc-rs
-  and ring / aws-lc-rs only.
-- Paths: every tier, each against its baselines held to the same CPU
-  features ✅ / default paths plus the Pi tier / default fast paths only.
-- Structure: an audit that measures everything and recommends one quest per
-  gap, which the maintainer plans from its report ✅ / an epic per algorithm
-  family / one big quest.
-- Milestone: m2 ✅ / m1.
-- Licenses: permissive only (Apache-2.0, ISC, MIT, BSD, CC0); copyleft code
-  such as the Linux kernel's assembly is out ✅ / permissive, plus asking
-  per case.
-- Hardware: the nightly bench's GitHub x86_64 and arm64 runners (armv7 in
-  32-bit mode on arm64, x86_64 tiers forced), plus interleaved runs on the
-  maintainer's i7-8700; real Pi 4 and older x86 hardware stay unmeasured and
-  noted ✅ / also rented cloud instances.
-- The existing speed quests join this epic ✅ / stay separate.
-- Nightly baselines: aws-lc-rs and ring, so regressions show; other sources
-  are measured once by the audit ✅ / every source nightly / aws-lc-rs only.
-- Verification breaks ties: a verified source wins unless another is more
-  than about 10% faster ✅ (maintainer, 2026-11-02: raised from about 2% to
-  prefer verified code over chasing benchmark noise) / within 2% / never.
-- Scope: every exported primitive, plus rind-rustls full and resumed
-  handshakes and bulk transfer against aws-lc-rs's and ring's providers ✅ /
-  primitives only / also every adapter.
-- Symmetric sizes: 32 B, 1200 B, 1350 B, and 16 KB, plus 64 B and 8 KB for
-  hashes; a gap at any size counts ✅ / a full power-of-two sweep.
-- Scoreboard: BENCHMARKS.md's CPU tiers, which `admin/bench-report nightly`
-  and `render` regenerate from the nightly bench, show each path's ratio to
-  the fastest baseline; the nightly job's summary keeps the live numbers ✅
-  (maintainer, 2026-11-03, while planning the benchmark report:
-  moved from the Algorithms table, now in `ALGORITHMS.md`, which keeps only the sources) /
-  the Algorithms table / nightly summary only.
+Decided 2026-11-28 (maintainer, /quest-plan): ✅ pair the remaining hot-tier algorithm speedups with their formal verification routes across TLS 1.3/QUIC, PQ, symmetric modes, and protocols: one-shot HMAC-SHA384/512 and single-block HKDF-Expand overhead, ML-KEM-768 lazy-decode keygen on non-AVX-512 x86_64 and Apple M4 (✅ optimize `kpke_keygen` and decode/transpose `A^T` lazily; rejected: switching keygen to VG and accepting VG's slower decaps, or keeping `gaps.toml` as is), constant-time RSA private-key load and IFMA one-shot verify glue, SLH-DSA 8-way AVX-512 Keccak-f, x86_64 VAES AES-CTR/CBC decrypt via VG's proven kernels, aarch64 AES-192-GCM without SHA-3, and variable-time MSM for VOPRF/ECVRF/FROST. Revised 2026-11-28 after review to match existing repo rules and baselines: aarch64 AES-192-GCM targets VG's already-proven AArch64 kernels per the VG-only-cell rule; RSA key load targets `PosInt::reduce_even` against rind's own baseline (since rind already beats `aws-lc-rs`); HMAC/HKDF-SHA384/512 targets VG's AVX-512 baseline; and MSM is scoped to `public_mul_sum` (including two arbitrary bases) and Edwards/ristretto255 verification paths.
 
-An RSA change's A/B on GitHub's runners reads `bench.yml`'s `no-ifma` row:
-a runner may draw a CPU with AVX-512 IFMA, whose dual RSAZ the row denies, so
-both runs time the path of CPUs without it. The plain x86_64 row times the
-dual RSAZ only when the runner has IFMA.
+Decided 2026-11-12 (maintainer, /quest-audit). None of the three shows as a gap in BENCHMARKS.md: no report host has the cores the first is about, the second is past what aws-lc-rs does, and the report times ML-DSA on no host. The cold tiers' speed was m3's, and has landed; measuring is [the bench epic's](/quest/m2/bench/README.md).
 
-## Required
+- ✅ Adopt the rule that keeps 512-bit kernels off Intel cores that downclock for them, now and unmeasured (rejected: measure first, which needs an Ice Lake or Tiger Lake host nobody has; no quest).
+- ✅ Ed25519 verification with half-size scalars, for single signatures only (rejected: a batch verification API too; neither). Nothing rind serves verifies in batches, and a batch API accepts a different set of signatures unless it is built with care.
+- ML-DSA keys expand once, which needed no decision: it is the same API doing less work.
 
-- [HKDF-SHA256 expand is back to its earlier speed on x86_64](/quest/m2/speed/hkdf-expand-regression.md) - desktop measured 47 to 66 ns between two runs; confirm on a runner, then bisect
+Considered and left out, so don't raise them again without new evidence:
+
+- An RSA tier on AVX-IFMA, the VEX encoding Arrow Lake, `desktop`'s CPU, has without AVX-512. The evidence on `desktop` points against it, and the way to find out is an A/B with `OPENSSL_ia32cap` on OpenSSL, which has that tier, before any rind code.
+- A batch API for Ed25519, as above.
+- RSA key generation on armv7, 1.34 to 1.93 times aws-lc-rs's time in BENCHMARKS.md: nobody generates RSA keys on a 32-bit board often enough to care.
+- wasm's simd128, SVE2, and riscv64's vector crypto: no consumer on any of them, and no host to measure the last two.
+- Multi-threaded Argon2id (`p > 1` thread pool): decided 2026-11-21 (maintainer, /quest-plan) to leave out, focusing instead on single-thread loop/allocation wins, additive Cargo algorithm features for binary size (`default` stays all-on; `rind-rustls` opts into `default-features = false`), a benchmark-gated (`>= 5%` win) thread-local DRBG spike, AVX-512 8-way Keccak reuse / aarch64 PQ kernels, and Rust wrapper/stack overhead.
+

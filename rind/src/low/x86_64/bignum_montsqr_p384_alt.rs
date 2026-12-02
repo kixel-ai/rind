@@ -1,5 +1,10 @@
 // generated source. do not edit.
-#![allow(non_upper_case_globals, unused_macros, unused_imports)]
+#![allow(
+    non_upper_case_globals,
+    unused_macros,
+    unused_imports,
+    reason = "generated from assembly: constants keep their assembly names, and a routine uses only some of the shared macros"
+)]
 use crate::low::macros::*;
 
 // Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
@@ -145,6 +150,7 @@ macro_rules! montreds {
     )}
 }
 
+// Transliterated from s2n-bignum's x86/p384/bignum_montsqr_p384_alt.S.
 /// Montgomery square, z := (x^2 / 2^384) mod p_384
 ///
 /// Input x[6]; output z[6]
@@ -385,4 +391,15 @@ pub(crate) fn bignum_montsqr_p384_alt(z: &mut [u64; 6], x: &[u64; 6]) {
         out("rdx") _,
             )
     };
+}
+
+#[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
+#[test]
+fn abi() {
+    crate::low::abi::call!(
+        bignum_montsqr_p384_alt,
+        &mut crate::low::abi::Aligned([0; 6]).0,
+        &crate::low::abi::Aligned([0; 6]).0
+    );
 }

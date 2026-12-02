@@ -10,7 +10,7 @@ use crate::mid::rng::{RandomSource, SystemRandom};
 use crate::mid::{ed25519, util};
 
 /// An Ed25519 verification public key.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct Ed25519VerifyingKey(ed25519::VerifyingKey);
 
 impl Ed25519VerifyingKey {
@@ -33,6 +33,10 @@ impl Ed25519VerifyingKey {
         let len = spki
             .encode(&mut asn1::Encoder::new(output))
             .map_err(|_| Error::WrongLength)?;
+        #[expect(
+            clippy::indexing_slicing,
+            reason = "encode returns the bytes it wrote into output, so len <= output.len()"
+        )]
         Ok(&output[..len])
     }
 
@@ -53,6 +57,11 @@ impl Ed25519VerifyingKey {
     /// Encode using compressed point encoding.
     pub(crate) fn as_bytes(&self) -> [u8; 32] {
         self.0.as_bytes()
+    }
+
+    /// The compressed point encoding this key was decoded from.
+    pub(crate) fn bytes(&self) -> &[u8; 32] {
+        self.0.bytes()
     }
 
     /// Verify a `signature` against the given `message`.
@@ -77,7 +86,7 @@ impl Ed25519VerifyingKey {
 /// of order dividing 8, then `y = p` and `y = p + 1`, the only `y` of a
 /// small-order point whose non-canonical `y + p` fits in 255 bits. Each is
 /// compared as little-endian limbs with s2n-bignum's proven `bignum_eq`.
-fn has_small_order(bytes: &[u8]) -> bool {
+pub(crate) fn has_small_order(bytes: &[u8]) -> bool {
     const SMALL_ORDER_Y: [[u64; 4]; 7] = [
         // `y = 0`, order 4.
         [0; 4],
@@ -104,6 +113,7 @@ fn has_small_order(bytes: &[u8]) -> bool {
     ];
 
     /// `p = 2^255 - 19`, as limbs, with its lowest limb `low`.
+    #[cfg_attr(coverage_nightly, coverage(off))] // const-evaluated only
     const fn near_p(low: u64) -> [u64; 4] {
         [low, u64::MAX, u64::MAX, u64::MAX >> 1]
     }
@@ -221,6 +231,52 @@ impl Ed25519SigningKey {
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
+    use crate::test::{Acvp, acvp};
+
+    #[test]
+    fn acvp_key_gen() {
+        for group in acvp("EDDSA-KeyGen-1.0") {
+            for test in group.tests() {
+                let key = Ed25519SigningKey::from_bytes(&test.hex("d")).unwrap();
+                assert_eq!(key.public_key().as_bytes(), &test.hex("q")[..]);
+            }
+        }
+    }
+
+    #[test]
+    fn acvp_key_ver() {
+        for group in acvp("EDDSA-KeyVer-1.0") {
+            for test in group.tests() {
+                let valid = Ed25519VerifyingKey::from_bytes(&test.hex("q")).is_ok();
+                assert_eq!(valid, test.flag("testPassed"), "{}", test.str("reason"));
+            }
+        }
+    }
+
+    /// Ed25519 signing is deterministic, so each signature is checked whole:
+    /// AFT groups sign messages, and BFT groups messages that differ in one bit.
+    #[test]
+    fn acvp_sig_gen() {
+        for group in acvp("EDDSA-SigGen-1.0") {
+            let key = Ed25519SigningKey::from_bytes(&group.hex("d")).unwrap();
+            assert_eq!(key.public_key().as_bytes(), &group.hex("q")[..]);
+            for test in group.tests() {
+                assert_eq!(key.sign(&test.hex("message")), &test.hex("signature")[..]);
+            }
+        }
+    }
+
+    #[test]
+    fn acvp_sig_ver() {
+        for group in acvp("EDDSA-SigVer-1.0") {
+            for test in group.tests() {
+                let valid = Ed25519VerifyingKey::from_bytes(&test.hex("q"))
+                    .and_then(|key| key.verify(&test.hex("signature"), &test.hex("message")))
+                    .is_ok();
+                assert_eq!(valid, test.flag("testPassed"), "{}", test.str("reason"));
+            }
+        }
+    }
 
     #[test]
     fn pairwise() {

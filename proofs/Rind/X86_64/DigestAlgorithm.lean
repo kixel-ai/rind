@@ -23,7 +23,7 @@ pub struct Algorithm {
     // The only paths to the hash's code, so a binary links only the hashes
     // whose algorithms it names.
     hash: fn(&[u8]) -> Digest,
-    start: fn() -> State,
+    start: fn(&mut State, &[u8]),
 }
 
 impl Algorithm {
@@ -120,8 +120,16 @@ impl Digest {
         }
     }
 
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "every output_len is at most MAX_OUTPUT_LEN = value.len()"
+    )]
     pub(crate) fn as_mut(&mut self) -> &mut [u8] {
         &mut self.value[..self.algorithm.output_len()]
+    }
+
+    pub(super) fn id(&self) -> Id {
+        self.algorithm.id
     }
 
     /// Constant-time equality, `other` may not be truncated.
@@ -137,6 +145,10 @@ impl Digest {
 }
 
 impl AsRef<[u8]> for Digest {
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "every output_len is at most MAX_OUTPUT_LEN = value.len()"
+    )]
     fn as_ref(&self) -> &[u8] {
         &self.value[..self.algorithm.output_len()]
     }

@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Seed the fuzz corpora that take encoded input: `keys` from the test keys,
 # each seed the loader's selector byte (see fuzz/fuzzer/keys.rs) followed by a
-# key, and `verify` from Wycheproof's signatures (see fuzz/fuzzer/verify.rs).
+# key, `verify` from Wycheproof's signatures (see fuzz/fuzzer/verify.rs), and
+# `dimpl` from inputs that build hybrid NIST key shares (see
+# fuzz/fuzzer/dimpl.rs).
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -73,13 +75,21 @@ done
 { printf '\x2a'; head -c 32 /dev/zero | tr '\0' '\1'; } >"$corpus/42-ones"
 seed 33 "$asn1/spki-rsa-2k.bin"
 
+# unhex: decode stdin's hex, failing on odd length or a non-hex digit, which
+# `xxd -r -p` would silently drop.
+unhex() {
+    local hex
+    hex=$(cat)
+    [[ $hex =~ ^([0-9A-Fa-f]{2})*$ ]] || { echo "fuzz-seed: malformed hex: $hex" >&2; exit 1; }
+    xxd -r -p <<<"$hex"
+}
+
 # wycheproof SELECTOR FILE JQ: a seed for each distinct key JQ finds in the
-# Wycheproof FILE, in hex, uppercase as older basenc requires: the selector
-# byte, then the key.
+# Wycheproof FILE, in hex: the selector byte, then the key.
 wycheproof() {
     local selector=$1 file=$2 filter=$3 key
-    jq -r "[$filter] | unique[]" "thirdparty/wycheproof/testvectors_v1/$file" | while read -r key; do
-        printf %02X%s "$selector" "${key^^}" | basenc --base16 -d >"$corpus/$selector-${file%_test.json}-${key: -16}"
+    jq -r "[$filter] | unique[]" "thirdparty/vectors/wycheproof/testvectors_v1/$file" | while read -r key; do
+        printf %02x%s "$selector" "$key" | unhex >"$corpus/$selector-${file%_test.json}-${key: -16}"
     done
 }
 
@@ -97,6 +107,21 @@ wycheproof 38 x25519_asn_test.json '.testGroups[].tests[].public'
 wycheproof 39 ecdh_secp256r1_test.json '.testGroups[].tests[].public'
 wycheproof 40 ecdh_secp384r1_test.json '.testGroups[].tests[].public'
 wycheproof 41 ecdh_secp521r1_test.json '.testGroups[].tests[].public'
+# ML-DSA's private keys as PKCS#8 and as seeds, and its public keys, raw and
+# in a `SubjectPublicKeyInfo`.
+for set in 0:44 1:65 2:87; do
+    wycheproof $((43 + ${set%:*})) "mldsa_${set#*:}_sign_seed_test.json" '.testGroups[].privateKeyPkcs8 // empty'
+    wycheproof $((46 + ${set%:*})) "mldsa_${set#*:}_sign_seed_test.json" '.testGroups[].privateSeed // empty'
+    wycheproof $((49 + ${set%:*})) "mldsa_${set#*:}_verify_test.json" '.testGroups[].publicKey // empty'
+    wycheproof $((52 + ${set%:*})) "mldsa_${set#*:}_verify_test.json" '.testGroups[].publicKeyDer // empty'
+done
+
+# SLH-DSA-SHA2-128s's key pair from RFC 9909: its private key as PKCS#8, and
+# its public key, raw and in a `SubjectPublicKeyInfo`.
+rfc9909=thirdparty/vectors/rfc9909
+seed 55 "$rfc9909/private-key.der"
+seed 59 "$rfc9909/public-key.der"
+{ printf '\x39'; tail -c 32 "$rfc9909/public-key.der"; } >"$corpus/57-rfc9909-public-key"
 
 # Version 2 documents, which the ECDSA and RSA loaders refuse: one with its
 # public key, one with an empty one, and two without, which aws-lc-rs takes.
@@ -112,7 +137,7 @@ pkcs8_v2 12 "$rsa/rsa3072.pkcs8.der" "$field"
 
 corpus=fuzz/corpus/verify
 mkdir -p "$corpus"
-wycheproof=thirdparty/wycheproof/testvectors_v1
+wycheproof=thirdparty/vectors/wycheproof/testvectors_v1
 
 # verify SELECTOR FILE [SHA]: a seed for each test in the Wycheproof FILE, or
 # in its groups hashing with SHA: the selector byte, then the key and the
@@ -123,11 +148,11 @@ verify() {
         def hex16: (length / 2) as $n
             | [4096, 256, 16, 1] | map(($n / . | floor) % 16 | "0123456789abcdef"[.:. + 1]) | join("");
         .testGroups[] | select($sha == "" or .sha == $sha)
-        | (.publicKey.uncompressed // .publicKey.pk // .publicKeyAsn // .keyAsn) as $key
+        | ((.publicKey | if type == "string" then . else .uncompressed // .pk end) // .publicKeyAsn // .keyAsn) as $key
         | .tests[]
-        | "\(.tcId) \($selector + ($key | hex16) + $key + (.sig | hex16) + .sig + .msg | ascii_upcase)"
+        | "\(.tcId) \($selector + ($key | hex16) + $key + (.sig | hex16) + .sig + .msg)"
     ' "$wycheproof/$file" | while read -r id seed; do
-        basenc --base16 -d <<<"$seed" >"$corpus/$selector-${file%_test.json}${sha:+-$sha}-$id"
+        unhex <<<"$seed" >"$corpus/$selector-${file%_test.json}${sha:+-$sha}-$id"
     done
 }
 
@@ -167,3 +192,39 @@ verify 27 rsa_pss_misc_test.json SHA-384
 verify 28 rsa_pss_4096_sha512_mgf1_32_test.json
 verify 28 rsa_pss_4096_sha512_mgf1_64_test.json
 verify 28 rsa_pss_misc_test.json SHA-512
+verify 29 mldsa_44_verify_test.json
+verify 30 mldsa_65_verify_test.json
+verify 31 mldsa_87_verify_test.json
+# SLH-DSA from ACVP's verification vectors, a few of each group: the fuzzer
+# verifies pure SLH-DSA with the empty context, under which most of them fail,
+# but their keys and signatures are well formed.
+jq -r '
+    def hex16: (length / 2) as $n
+        | [4096, 256, 16, 1] | map(($n / . | floor) % 16 | "0123456789abcdef"[.:. + 1]) | join("");
+    .testGroups[] | (.parameterSet) as $set | .tests[:2][]
+    | "\(.tcId) \($set) \((.pk | hex16) + .pk + (.signature | hex16) + .signature + .message | ascii_upcase)"
+' thirdparty/acvp/SLH-DSA-sigVer-FIPS205.json | while read -r id set seed; do
+    case $set in
+        SLH-DSA-SHA2-128s) selector=32 ;;
+        SLH-DSA-SHA2-128f) selector=33 ;;
+        SLH-DSA-SHA2-192s) selector=34 ;;
+        SLH-DSA-SHA2-192f) selector=35 ;;
+        SLH-DSA-SHA2-256s) selector=36 ;;
+        SLH-DSA-SHA2-256f) selector=37 ;;
+        SLH-DSA-SHAKE-128s) selector=38 ;;
+        SLH-DSA-SHAKE-128f) selector=39 ;;
+        SLH-DSA-SHAKE-192s) selector=40 ;;
+        SLH-DSA-SHAKE-192f) selector=41 ;;
+        SLH-DSA-SHAKE-256s) selector=42 ;;
+        SLH-DSA-SHAKE-256f) selector=43 ;;
+    esac
+    { printf %b "\\x$(printf %02x "$selector")"; basenc --base16 -d <<<"$seed"; } >"$corpus/$selector-slhdsa-$id"
+done
+
+# dimpl key shares. Each input is a KeyShare whose Edit rewrites a fresh NIST
+# public key's SEC1 prefix from uncompressed 0x04 to hybrid form. The bytes
+# are the fuzzer input, not the share: the share is that edited public key.
+corpus=fuzz/corpus/dimpl
+mkdir -p "$corpus"
+printf '%s' '09a0ff97fbffffff970100000340002b01db0d250c0c06' | unhex >"$corpus/secp384r1-hybrid"
+printf '%s' 'Av9paRCkAHn///cAAP8AAAIK' | base64 -d >"$corpus/secp256r1-hybrid"

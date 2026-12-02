@@ -3,14 +3,49 @@
 import 'dart:io';
 
 import 'package:code_assets/code_assets.dart';
+import 'package:crypto/crypto.dart' as crypto;
+import 'package:hooks/hooks.dart';
 import 'package:test/test.dart';
 
 import '../hook/build.dart' as hook;
 
+final fromSource = PackageUserDefines(
+  workspacePubspec: PackageUserDefinesSource(
+    defines: {'build_from_source': true},
+    basePath: Directory.current.uri,
+  ),
+);
+
+// Only a released package, as sh/dart-package.sh and sh/dart-prebuilt.sh
+// stage it, pins prebuilt libraries.
+final released = File('hook/prebuilt.json').existsSync();
+
+/// Every target rind supports, as `os-arch[-iossdk]`.
+const supported = [
+  'android-arm64',
+  'android-arm',
+  'android-x64',
+  'ios-arm64-iphoneos',
+  'ios-arm64-iphonesimulator',
+  'ios-x64-iphonesimulator',
+  'macos-arm64',
+  'macos-x64',
+  'linux-arm64',
+  'linux-arm',
+  'linux-x64',
+  'windows-arm64',
+  'windows-x64',
+];
+
+// A cold build on a slow runner, such as macos-15-intel, or a cross build,
+// outlasts the default 30 seconds.
+const _coldBuild = Timeout(Duration(minutes: 5));
+
 void main() {
-  test('builds for the host, listing its sources', () async {
+  test('builds from source for the host, listing its sources', () async {
     await testCodeBuildHook(
       mainMethod: hook.main,
+      userDefines: fromSource,
       check: (input, output) {
         expect(output.assets.code.single.file, isNotNull);
         expect(
@@ -26,7 +61,23 @@ void main() {
         );
       },
     );
-  });
+  }, timeout: _coldBuild);
+
+  test('refuses to download in an unreleased copy', () async {
+    await expectLater(
+      testCodeBuildHook(mainMethod: hook.main, check: (_, _) {}),
+      throwsUnsupportedError,
+    );
+  }, skip: released ? 'this copy is released' : false);
+
+  // testCodeBuildHook checks each library is for its target's architecture.
+  for (final target in supported) {
+    test(
+      'downloads the library for $target',
+      () => _testTarget(target),
+      skip: released ? false : 'only a released copy pins libraries',
+    );
+  }
 
   final refused = {
     'Android on ia32': (OS.android, Architecture.ia32),
@@ -58,28 +109,100 @@ void main() {
     );
   });
 
-  // Cross builds, which need each target's Rust standard library and, for
-  // Android, the NDK; CI's build workflow sets these.
-  final targets = Platform.environment['RIND_DART_CROSS_TARGETS'];
-  final ndk = Platform.environment['ANDROID_NDK_HOME'];
-  for (final target in targets?.split(',') ?? const <String>[]) {
-    final [os, arch, ...sdk] = target.split('-');
-    test('builds for $target', () async {
-      final targetOS = OS.fromString(os);
-      await testCodeBuildHook(
-        mainMethod: hook.main,
-        targetOS: targetOS,
-        targetArchitecture: Architecture.fromString(arch),
-        targetIOSSdk: sdk.isEmpty
-            ? IOSSdk.iPhoneOS
-            : IOSSdk.fromString(sdk.single),
-        targetAndroidNdkApi: 21,
-        cCompiler: targetOS == OS.android ? _ndkClang(ndk!) : null,
-        // testCodeBuildHook checks the library's architecture.
-        check: (input, output) {},
+  group('fetchLibrary', () {
+    final library = List.generate(1000, (i) => i % 251);
+    final sha256 = crypto.sha256.convert(library).toString();
+    late HttpServer server;
+    late Uri url;
+    late Directory dir;
+    setUp(() async {
+      server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      server.listen((request) {
+        final body = switch (request.uri.path) {
+          '/library' => library,
+          '/longer' => [...library, 0],
+          _ => [...library]..[0] ^= 1,
+        };
+        request.response
+          ..add(body)
+          ..close();
+      });
+      url = Uri.http('127.0.0.1:${server.port}');
+      dir = await Directory.systemTemp.createTemp();
+    });
+    tearDown(() async {
+      await server.close(force: true);
+      await dir.delete(recursive: true);
+    });
+
+    test('downloads the pinned library, then reuses it', () async {
+      final file = File('${dir.path}/library');
+      await hook.fetchLibrary(
+        url.resolve('/library'),
+        sha256: sha256,
+        size: library.length,
+        file: file,
+      );
+      expect(file.readAsBytesSync(), library);
+      await server.close(force: true);
+      await hook.fetchLibrary(
+        url.resolve('/library'),
+        sha256: sha256,
+        size: library.length,
+        file: file,
       );
     });
+
+    for (final path in ['/altered', '/longer']) {
+      test('refuses $path', () async {
+        final file = File('${dir.path}/library');
+        await expectLater(
+          hook.fetchLibrary(
+            url.resolve(path),
+            sha256: sha256,
+            size: library.length,
+            file: file,
+          ),
+          throwsStateError,
+        );
+        expect(file.existsSync(), isFalse);
+      });
+    }
+  });
+
+  // Cross builds, which need each target's Rust standard library and, for
+  // Android, the NDK; CI's build workflow sets these.
+  final targets = Platform.environment['RIND_DART_CROSS_TARGETS'] ?? '';
+  for (final target
+      in targets.isEmpty ? const <String>[] : targets.split(',')) {
+    test(
+      'builds from source for $target',
+      () => _testTarget(target, userDefines: fromSource),
+      timeout: _coldBuild,
+    );
   }
+}
+
+/// Runs the hook for [target], given as `os-arch[-iossdk]`.
+Future<void> _testTarget(
+  String target, {
+  PackageUserDefines? userDefines,
+}) async {
+  final [os, arch, ...sdk] = target.split('-');
+  final targetOS = OS.fromString(os);
+  final ndk = Platform.environment['ANDROID_NDK_HOME'];
+  await testCodeBuildHook(
+    mainMethod: hook.main,
+    userDefines: userDefines,
+    targetOS: targetOS,
+    targetArchitecture: Architecture.fromString(arch),
+    targetIOSSdk: sdk.isEmpty ? IOSSdk.iPhoneOS : IOSSdk.fromString(sdk.single),
+    targetAndroidNdkApi: 21,
+    cCompiler: userDefines != null && targetOS == OS.android
+        ? _ndkClang(ndk!)
+        : null,
+    check: (input, output) {},
+  );
 }
 
 CCompilerConfig _ndkClang(String ndk) {

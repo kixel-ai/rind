@@ -4,7 +4,7 @@
 //! ML-KEM's polynomial arithmetic in natural coefficient order, for armv7 and
 //! x86_64 CPUs without AVX2: a Rust port of mlkem-native's portable C
 //! (`poly.c`, `poly_k.c`, `compress.c`, and `sampling.c`, as aws-lc
-//! 91c93a8eb860e51482a871a8772cb9b1b310baea vendors it), whose contracts
+//! 5ed12cce0fd4453f2f63300d44325ed14f845d6f vendors it), whose contracts
 //! s2n-bignum's routines share. mlkem-native's CBMC proofs of its C do not
 //! cover this port; rind's tests check it against s2n-bignum's AVX2 routines.
 //!
@@ -47,6 +47,11 @@ fn barrett_reduce(a: i16) -> i16 {
 }
 
 /// Forward number-theoretic transform from ML-KEM, in natural order.
+#[expect(
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    reason = "len is a power of two at most 128, so 2 * len <= 256, and k counts the 127 blocks of all levels from 1, ending at 127 < ZETAS.len()"
+)]
 pub(crate) fn mlkem_ntt(r: &mut [i16; 256]) {
     let mut k = 1;
     let mut len = 128;
@@ -67,6 +72,11 @@ pub(crate) fn mlkem_ntt(r: &mut [i16; 256]) {
 
 /// Inverse number-theoretic transform from ML-KEM, in natural order, mapping
 /// the result into the Montgomery domain.
+#[expect(
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    reason = "len is a power of two at most 128, so 2 * len <= 256, and k counts the 127 blocks of all levels down from 127, ending at 1"
+)]
 pub(crate) fn mlkem_intt(r: &mut [i16; 256]) {
     const F: i16 = 1441; // 2^32 / 128 mod q
     for x in r.iter_mut() {
@@ -95,8 +105,19 @@ pub(crate) fn mlkem_mulcache_compute(x: &mut [i16; 128], a: &[i16; 256]) {
     let (a, _) = a.as_chunks::<4>();
     for ((x, a), zeta) in x.iter_mut().zip(a).zip(&ZETAS[64..]) {
         x[0] = fqmul(a[1], *zeta);
-        x[1] = fqmul(a[3], -*zeta);
+        x[1] = fqmul(a[3], zeta.wrapping_neg());
     }
+}
+
+/// Scalar product of 2-element polynomial vectors in the NTT domain, with
+/// the mulcache `bt` of `b`.
+pub(crate) fn mlkem_basemul_k2(
+    r: &mut [i16; 256],
+    a: &[i16; 512],
+    b: &[i16; 512],
+    bt: &[i16; 256],
+) {
+    basemul::<2>(r, a, b, bt);
 }
 
 /// Scalar product of 3-element polynomial vectors in the NTT domain, with
@@ -107,10 +128,32 @@ pub(crate) fn mlkem_basemul_k3(
     b: &[i16; 768],
     bt: &[i16; 384],
 ) {
+    basemul::<3>(r, a, b, bt);
+}
+
+/// Scalar product of 4-element polynomial vectors in the NTT domain, with
+/// the mulcache `bt` of `b`.
+pub(crate) fn mlkem_basemul_k4(
+    r: &mut [i16; 256],
+    a: &[i16; 1024],
+    b: &[i16; 1024],
+    bt: &[i16; 512],
+) {
+    basemul::<4>(r, a, b, bt);
+}
+
+/// Scalar product of `K`-element polynomial vectors: mlkem-native's
+/// `polyvec_basemul_acc_montgomery_cached`.
+#[expect(
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    reason = "callers pass a and b of 256 * K and bt of 128 * K coefficients, with K from 2 to 4; i < 128 and k < K, so every index lies within them"
+)]
+fn basemul<const K: usize>(r: &mut [i16; 256], a: &[i16], b: &[i16], bt: &[i16]) {
     for i in 0..128 {
         let mut t0 = 0i32;
         let mut t1 = 0i32;
-        for k in 0..3 {
+        for k in 0..K {
             let (a0, a1) = (a[256 * k + 2 * i] as i32, a[256 * k + 2 * i + 1] as i32);
             let (b0, b1) = (b[256 * k + 2 * i] as i32, b[256 * k + 2 * i + 1] as i32);
             t0 = t0
@@ -157,6 +200,11 @@ pub(crate) fn mlkem_tobytes(r: &mut [u8; 384], a: &[i16; 256]) {
 /// returning how many of `r` were written. Its time depends on which
 /// candidates are rejected, which is public: the bytes expand the public
 /// seed `rho`.
+#[expect(
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    reason = "the loop stops once ctr reaches 256 = r.len(), and the second write checks it first, so ctr < 256 at each write"
+)]
 pub(crate) fn mlkem_rej_uniform_vartime(r: &mut [i16; 256], input: &[u8]) -> u64 {
     let mut ctr = 0;
     let (chunks, _) = input.as_chunks::<3>();

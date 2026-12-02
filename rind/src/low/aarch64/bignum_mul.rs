@@ -1,5 +1,10 @@
 // generated source. do not edit.
-#![allow(non_upper_case_globals, unused_macros, unused_imports)]
+#![allow(
+    non_upper_case_globals,
+    unused_macros,
+    unused_imports,
+    reason = "generated from assembly: constants keep their assembly names, and a routine uses only some of the shared macros"
+)]
 use crate::low::macros::*;
 
 // Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
@@ -99,6 +104,7 @@ macro_rules! yy {
     };
 }
 
+// Transliterated from s2n-bignum's arm/generic/bignum_mul.S.
 /// Multiply z := x * y
 ///
 /// Inputs x[m], y[n]; output z[k]
@@ -106,8 +112,12 @@ macro_rules! yy {
 /// Does the "z := x * y" operation where x is m digits, y is n, result z is k.
 /// Truncates the result in general unless k >= m + n
 #[inline(never)]
+#[expect(
+    clippy::arithmetic_side_effects,
+    reason = "a u64 slice is at most isize::MAX / 8 words long, so sums and small multiples of lengths fit in usize"
+)]
 pub(crate) fn bignum_mul(z: &mut [u64], x: &[u64], y: &[u64]) {
-    debug_assert!(z.len() >= x.len() + y.len());
+    assert!(z.len() >= x.len() + y.len());
     // SAFETY: inline assembly. see [crate::low::inline_assembly_safety] for safety info.
     unsafe {
         core::arch::asm!(
@@ -197,4 +207,11 @@ pub(crate) fn bignum_mul(z: &mut [u64], x: &[u64], y: &[u64]) {
         out("x9") _,
             )
     };
+}
+
+#[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
+#[test]
+fn abi() {
+    crate::low::abi::call!(bignum_mul, &mut [0; 8], &[1, 2, 3, 4], &[5, 6, 7, 8]);
 }

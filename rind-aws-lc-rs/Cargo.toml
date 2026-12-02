@@ -1,13 +1,23 @@
 [package]
 name = "rind-aws-lc-rs"
-version = "1.0.1"
+version = "1.0.3"
 edition = "2024"
-repository = "https://github.com/moq-dev/rind"
+repository = "https://github.com/kixel-ai/rind"
+homepage = "https://rind.kixel.ai"
 license = "Apache-2.0 OR ISC OR MIT-0"
 description = "aws-lc-rs 1.x's API backed by rind"
 categories = ["cryptography"]
 rust-version.workspace = true
 readme = "README.md"
+# aws-lc-rs's own tests and test vectors, under their own licenses.
+exclude = ["tests/aws-lc-rs"]
+
+# Every feature, so docs.rs shows the items each gates, labeled with it. The
+# `fips` feature builds only for glibc Linux on x86_64 and aarch64, so docs.rs
+# builds for those two alone.
+[package.metadata.docs.rs]
+all-features = true
+targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"]
 
 # The aws-lc-rs version whose API this crate offers, which its own version
 # tracks (sh/adapter-versions.sh), since it implements aws-lc-rs rather than
@@ -15,9 +25,59 @@ readme = "README.md"
 [package.metadata.rind]
 upstream = "1"
 
-# aws-lc-rs's feature names, so a manifest naming them builds unchanged; each
-# changes nothing. `fips` is left out, so a manifest asking for it fails to
-# resolve: rind is not FIPS validated.
+# aws-lc-rs's feature names, so a manifest naming them builds unchanged.
+# `ring-io` and `ring-sig-verify` gate what they gate there; `fips` backs the
+# TLS record keys with rind-fips's module, on glibc Linux x86_64 and aarch64
+# only; the rest change nothing.
+# The provider admin/adapter-api diffs this crate's API against.
+[package.metadata.rind.api]
+crate = "aws-lc-rs"
+module = ""
+# aws-lc-rs fails to build without one of its C libraries.
+features = ["aws-lc-sys"]
+skip = { fips = "builds AWS-LC's FIPS module; rind's own `fips` is tested by tests/fips.rs", asan = "builds AWS-LC under AddressSanitizer", bindgen = "generates AWS-LC's bindings with libclang" }
+# Items rind cannot back, which the README names.
+omitted = [
+  "aead::AES_*_GCM_SIV",
+  "aead::chacha20_poly1305_openssh",
+  "agreement::*::generate_for_test",
+  "awslc_version",
+  "cipher::AES_CFB_IV_LEN",
+  "cipher::AES_OFB_IV_LEN",
+  "cipher::*::cfb*",
+  "cipher::*::ofb",
+  "cipher::*::ecb",
+  "cipher::*::ecb_pkcs7",
+  "cipher::OperatingMode::CFB*",
+  "cipher::OperatingMode::ECB",
+  "cipher::OperatingMode::OFB",
+  "cipher::PaddedBlockDecryptingKey::cbc_iso10126",
+  "cipher::DES_*",
+  "cipher::AlgorithmId::Des*",
+  "cipher::*Context::Iv64",
+  "cipher::BufferUpdate",
+  "cipher::Streaming*",
+  "cmac",
+  "kdf",
+  "tls_prf",
+  "digest::Digest::import_less_safe",
+  "digest::SHA224*",
+  "hmac::HMAC_SHA224",
+  "encoding::PqdsaPrivateKeyRaw",
+  "rand::unsealed",
+  "rsa::KeyPair::sign_digest",
+  "signature::RsaKeyPair::sign_digest",
+  "rsa::Pkcs1*",
+  "signature::ECDSA_P256K1_*",
+  "signature::ECDSA_*_SHA1_*",
+  "signature::ECDSA_*_SHA3_*",
+  "signature::ECDSA_P521_SHA224_*",
+  "test",
+  "test_file",
+  "try_fips_self_test",
+  "unstable",
+]
+
 [features]
 default = ["aws-lc-sys", "alloc", "ring-io", "ring-sig-verify"]
 alloc = []
@@ -25,6 +85,8 @@ asan = []
 aws-lc-sys = []
 bindgen = []
 dev-tests-only = []
+# Backs the TLS record keys with rind-fips's module (README, "FIPS").
+fips = ["dep:rind-fips"]
 legacy-des = []
 non-fips = ["aws-lc-sys"]
 prebuilt-nasm = []
@@ -33,12 +95,14 @@ ring-sig-verify = []
 test_logging = []
 unstable = []
 
-# rind-aws-lc-rs's own: wipes rind's keys and the adapter's heap copies of
-# secrets on drop, as aws-lc-rs always does.
-wipe = ["rind/wipe"]
-
 [dependencies]
-rind = { version = "0.3.1", path = "../rind" }
+rind = { version = "0.4.0", path = "../rind", default-features = false, features = ["ml-dsa"] }
+# rind-fips is unpublished, so a published rind-aws-lc-rs cannot yet carry
+# this dependency until rind-fips is published: see the README.
+rind-fips = { version = "0.1.0", path = "../rind-fips", optional = true }
+# Caches an RSA key per algorithm without `std`'s `OnceLock`; rustls already
+# depends on it the same way.
+once_cell = { version = "1.21", default-features = false, features = ["alloc", "race"] }
 untrusted = "0.7.1"
 zeroize = "1.9"
 
@@ -51,3 +115,10 @@ hex = { version = "0.4", features = ["serde"] }
 proptest = "1.5.0"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = [
+  "cfg(coverage_nightly)",
+  # aws-lc-rs's own tests (tests/aws-lc-rs) skip their slow cases under it.
+  "cfg(disable_slow_tests)",
+] }

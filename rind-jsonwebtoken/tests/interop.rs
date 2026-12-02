@@ -12,7 +12,7 @@ use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey};
 const AWS_LC: &CryptoProvider = &aws_lc::DEFAULT_PROVIDER;
 
 fn rind() -> &'static CryptoProvider {
-    rind_jsonwebtoken::default_provider().unwrap()
+    &rind_jsonwebtoken::DEFAULT_PROVIDER
 }
 
 const MESSAGE: &[u8] = b"eyJhbGciOiJub25lIn0.eyJzdWIiOiJyaW5kIn0";
@@ -142,17 +142,40 @@ fn malformed_keys_are_errors() {
             Algorithm::RS256,
             DecodingKey::from_rsa_raw_components(&[], &[1, 0, 1]),
         ),
-        // rind refuses moduli under 2048 bits.
-        (
-            Algorithm::RS256,
-            DecodingKey::from_rsa_raw_components(&[0xff; 128], &[1, 0, 1]),
-        ),
     ];
     for (algorithm, key) in verifiers {
         assert!(
             (rind().verifier_factory)(&algorithm, &key).is_err(),
             "{algorithm:?}"
         );
+    }
+
+    // rind refuses moduli under 2048 bits as it verifies, as aws-lc-rs does.
+    let small = DecodingKey::from_rsa_raw_components(&[0xff; 128], &[1, 0, 1]);
+    for provider in [rind(), AWS_LC] {
+        let verifier = (provider.verifier_factory)(&Algorithm::RS256, &small).unwrap();
+        assert!(verifier.verify(MESSAGE, &vec![0; 128]).is_err());
+    }
+}
+
+#[test]
+fn rsa_spki_verifies_on_both_providers() {
+    // aws-lc-rs's verifier takes an RSA key as PKCS#1 or SPKI DER.
+    let (private, public) = common::rsa_key();
+    let spki = rind::rsa::PublicKey::new(public).unwrap().to_spki();
+    let signer = EncodingKey::from_rsa_der(private);
+    let signature = (rind().signer_factory)(&Algorithm::RS256, &signer)
+        .unwrap()
+        .try_sign(MESSAGE)
+        .unwrap();
+    for der in [public, spki.as_ref()] {
+        let key = DecodingKey::from_rsa_der(der);
+        for provider in [rind(), AWS_LC] {
+            (provider.verifier_factory)(&Algorithm::RS256, &key)
+                .unwrap()
+                .verify(MESSAGE, &signature)
+                .unwrap();
+        }
     }
 }
 
@@ -162,6 +185,26 @@ fn common_point(algorithm: Algorithm) -> DecodingKey {
         .find(|key| key.algorithm == algorithm)
         .unwrap()
         .decoding
+}
+
+/// aws-lc-rs refuses a 2047-bit modulus, which rind loads, so the provider
+/// refuses it to sign, whether when it builds the signer or when it signs, and
+/// to give its public components, with its reason.
+#[test]
+fn a_2047_bit_private_key_is_refused_as_aws_lc_refuses_it() {
+    let der = include_bytes!("../../rind/src/high/rsa/rsa2047.der");
+    assert!(rind::rsa::KeyPair::from_pkcs1(der).is_ok());
+    let key = EncodingKey::from_rsa_der(der);
+    for algorithm in [Algorithm::RS256, Algorithm::RS512, Algorithm::PS384] {
+        for provider in [AWS_LC, rind()] {
+            let signed = (provider.signer_factory)(&algorithm, &key)
+                .is_ok_and(|signer| signer.try_sign(MESSAGE).is_ok());
+            assert!(!signed, "{algorithm:?}");
+        }
+    }
+    let theirs = (AWS_LC.key_utils.rsa_pub_components_from_private_key)(der).unwrap_err();
+    let ours = (rind().key_utils.rsa_pub_components_from_private_key)(der).unwrap_err();
+    assert_eq!(ours.kind(), theirs.kind());
 }
 
 #[test]

@@ -65,6 +65,7 @@ core::arch::global_asm!(
 
 /// An expanded AES-128, AES-192, or AES-256 encryption key: aws-lc's `AES_KEY`.
 #[repr(C, align(16))]
+#[derive(Clone)]
 pub(crate) struct AesHwKey {
     rd_key: [u32; 60],
     rounds: u32,
@@ -79,14 +80,20 @@ impl AesHwKey {
         };
         // SAFETY: `key` holds `key_bits(key) / 8` bytes and `r` is an
         // `AES_KEY`. The token proves the CPU has the AES instructions.
-        let ret = unsafe { aes_hw_set_encrypt_key(key.as_ptr(), key_bits(key), &mut r) };
+        let ret = unsafe {
+            asm_call!(unsafe extern "C" aes_hw_set_encrypt_key(key.as_ptr(), key_bits(key), &mut r))
+        };
         // aws-lc refuses only a null pointer or another key size.
-        debug_assert_eq!(ret, 0);
+        assert_eq!(ret, 0);
         r
     }
 
     /// The key's length in bytes, from the 10, 12, or 14 rounds that
     /// `aes_hw_set_encrypt_key` stores.
+    #[expect(
+        clippy::arithmetic_side_effects,
+        reason = "the stored rounds are 10, 12 or 14, so the result is 16 to 32"
+    )]
     pub(crate) fn key_len(&self) -> usize {
         self.rounds as usize * 4 - 24
     }
@@ -97,7 +104,9 @@ impl AesHwKey {
         let mut out = [0u8; 16];
         // SAFETY: `block` is one readable block and `out` one writable one.
         // Only a `HaveCryptoExt` token builds `self`.
-        unsafe { aes_hw_encrypt(block.as_ptr(), out.as_mut_ptr(), self) };
+        unsafe {
+            asm_call!(unsafe extern "C" aes_hw_encrypt(block.as_ptr(), out.as_mut_ptr(), self))
+        };
         out
     }
 
@@ -106,16 +115,19 @@ impl AesHwKey {
     /// The counter blocks are `ivec`, then `ivec` with its last four bytes,
     /// a big-endian counter, incremented with 32-bit wrapping.
     pub(crate) fn ctr32(&self, ivec: &[u8; 16], inout: &mut [[u8; 16]]) {
-        // SAFETY: `inout` is `inout.len()` readable and writable blocks, which
+        // One pointer for input and output, so neither reborrow invalidates
+        // the other.
+        let io = inout.as_mut_ptr().cast::<u8>();
+        // SAFETY: `io` is `inout.len()` readable and writable blocks, which
         // aws-lc allows to alias. Only a `HaveCryptoExt` token builds `self`.
         unsafe {
-            aes_hw_ctr32_encrypt_blocks(
-                inout.as_ptr().cast(),
-                inout.as_mut_ptr().cast(),
+            asm_call!(unsafe extern "C" aes_hw_ctr32_encrypt_blocks(
+                io,
+                io,
                 inout.len(),
                 self,
                 ivec,
-            )
+            ))
         }
     }
 
@@ -151,17 +163,20 @@ impl AesHwDecKey {
         };
         // SAFETY: `key` holds `key_bits(key) / 8` bytes and `r` is an
         // `AES_KEY`. The token proves the CPU has the AES instructions.
-        let ret = unsafe { aes_hw_set_decrypt_key(key.as_ptr(), key_bits(key), &mut r) };
+        let ret = unsafe {
+            asm_call!(unsafe extern "C" aes_hw_set_decrypt_key(key.as_ptr(), key_bits(key), &mut r))
+        };
         // aws-lc refuses only a null pointer or another key size.
-        debug_assert_eq!(ret, 0);
+        assert_eq!(ret, 0);
         r
     }
 
     /// Decrypts one block in place.
     pub(crate) fn decrypt_block(&self, inout: &mut [u8; 16]) {
-        // SAFETY: `inout` is one readable and writable block, which aws-lc
+        let io = inout.as_mut_ptr();
+        // SAFETY: `io` is one readable and writable block, which aws-lc
         // allows to alias. Only a `HaveCryptoExt` token builds `self`.
-        unsafe { aes_hw_decrypt(inout.as_ptr(), inout.as_mut_ptr(), self) }
+        unsafe { asm_call!(unsafe extern "C" aes_hw_decrypt(io, io, self)) }
     }
 
     /// Decrypts whole blocks in place in CBC mode, the first chained from
@@ -181,18 +196,19 @@ impl AesHwDecKey {
 unsafe fn cbc(blocks: &mut [[u8; 16]], key: *const u8, iv: &[u8; 16], enc: i32) {
     // The routine leaves the next IV here; CBC callers here start afresh.
     let mut ivec = *iv;
-    // SAFETY: `blocks` is `16 * blocks.len()` readable and writable bytes,
+    let io = blocks.as_mut_ptr().cast::<u8>();
+    // SAFETY: `io` is `size_of_val(blocks)` readable and writable bytes,
     // which aws-lc allows to alias, and the caller vouches for `key`. The
     // routine returns at once for fewer than 16 bytes.
     unsafe {
-        aes_hw_cbc_encrypt(
-            blocks.as_ptr().cast(),
-            blocks.as_mut_ptr().cast(),
-            16 * blocks.len(),
+        asm_call!(unsafe extern "C" aes_hw_cbc_encrypt(
+            io,
+            io,
+            size_of_val(blocks),
             key,
             &mut ivec,
             enc,
-        )
+        ))
     }
 }
 

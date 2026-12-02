@@ -1,5 +1,10 @@
 // generated source. do not edit.
-#![allow(non_upper_case_globals, unused_macros, unused_imports)]
+#![allow(
+    non_upper_case_globals,
+    unused_macros,
+    unused_imports,
+    reason = "generated from assembly: constants keep their assembly names, and a routine uses only some of the shared macros"
+)]
 use crate::low::macros::*;
 
 // Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
@@ -257,6 +262,7 @@ macro_rules! n_nshort {
     };
 }
 
+// Transliterated from s2n-bignum's x86/generic/bignum_modinv.S.
 /// Invert modulo m, z = (1/a) mod b, assuming b is an odd number > 1, coprime a
 ///
 /// Inputs a[k], b[k]; output z[k]; temporary buffer t[>=3*k]
@@ -265,10 +271,14 @@ macro_rules! n_nshort {
 /// using t as a temporary buffer (t at least 3*k words = 24*k bytes), and
 /// assuming that a and b are coprime *and* that b is an odd number > 1.
 #[inline(never)]
+#[expect(
+    clippy::arithmetic_side_effects,
+    reason = "a u64 slice is at most isize::MAX / 8 words long, so sums and small multiples of lengths fit in usize"
+)]
 pub(crate) fn bignum_modinv(z: &mut [u64], a: &[u64], b: &[u64], t: &mut [u64]) {
-    debug_assert!(z.len() == a.len());
-    debug_assert!(z.len() == b.len());
-    debug_assert!(z.len() * 3 <= t.len());
+    assert!(z.len() == a.len());
+    assert!(z.len() == b.len());
+    assert!(z.len() * 3 <= t.len());
     // SAFETY: inline assembly. see [crate::low::inline_assembly_safety] for safety info.
     unsafe {
         core::arch::asm!(
@@ -880,4 +890,17 @@ pub(crate) fn bignum_modinv(z: &mut [u64], a: &[u64], b: &[u64], t: &mut [u64]) 
         out("rax") _,
             )
     };
+}
+
+#[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
+#[test]
+fn abi() {
+    crate::low::abi::call!(
+        bignum_modinv,
+        &mut [0; 4],
+        &[3; 4],
+        &[u64::MAX; 4],
+        &mut [0; 12]
+    );
 }

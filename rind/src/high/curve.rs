@@ -58,8 +58,16 @@ pub(crate) trait PrivateKey<S> {
     /// Output an uncompressed encoding of this key's public half.
     ///
     /// The return value is the written prefix of `out`.
-    #[allow(dead_code)] // ??? false positive
+    #[allow(dead_code, reason = "rustc calls it unused though ecdsa calls it")]
     fn public_key_encode_uncompressed<'a>(&self, out: &'a mut [u8]) -> Result<&'a [u8], Error>;
+
+    /// Whether `encoded`, an X9.62 uncompressed point, is this key's public
+    /// half, for a curve that checks it faster than it encodes its own;
+    /// `None` for one that does not.
+    #[cfg(rind_backend = "x86_64")]
+    fn public_key_is_uncompressed(&self, _encoded: &[u8]) -> Option<bool> {
+        None
+    }
 
     /// The raw RSA signing operation: `(e + r * d) / k`, where self aka `d`.
     fn raw_ecdsa_sign(&self, k: &Self, e: &S, r: &S) -> S;
@@ -166,6 +174,11 @@ impl PrivateKey<p256::Scalar> for p256::StaticPrivateKey {
         }
     }
 
+    #[cfg(rind_backend = "x86_64")]
+    fn public_key_is_uncompressed(&self, encoded: &[u8]) -> Option<bool> {
+        Some(self.public_key_is_uncompressed(encoded))
+    }
+
     fn raw_ecdsa_sign(&self, k: &Self, e: &p256::Scalar, r: &p256::Scalar) -> p256::Scalar {
         self.raw_ecdsa_sign(k, e, r)
     }
@@ -193,6 +206,10 @@ impl Scalar for p256::Scalar {
         Self::from_bytes_checked(bytes)
     }
 
+    #[expect(
+        clippy::unwrap_used,
+        reason = "callers pass at most LEN_BYTES, which reduces without error"
+    )]
     fn from_bytes_reduced(bytes: &[u8]) -> Self {
         Self::from_bytes_reduced(bytes).unwrap()
     }
@@ -281,6 +298,10 @@ impl Scalar for p384::Scalar {
         Self::from_bytes_checked(bytes)
     }
 
+    #[expect(
+        clippy::unwrap_used,
+        reason = "callers pass at most LEN_BYTES, which reduces without error"
+    )]
     fn from_bytes_reduced(bytes: &[u8]) -> Self {
         Self::from_bytes_reduced(bytes).unwrap()
     }
@@ -369,6 +390,10 @@ impl Scalar for p521::Scalar {
         Self::from_bytes_checked(bytes)
     }
 
+    #[expect(
+        clippy::unwrap_used,
+        reason = "callers pass at most LEN_BYTES, which reduces without error"
+    )]
     fn from_bytes_reduced(bytes: &[u8]) -> Self {
         Self::from_bytes_reduced(bytes).unwrap()
     }
@@ -506,7 +531,10 @@ mod tests {
             }
         }
 
-        process_cavp("../thirdparty/cavp/ecdsa/PKV.rsp", &mut State::default());
+        process_cavp(
+            "../thirdparty/vectors/cavp/ecdsa/PKV.rsp",
+            &mut State::default(),
+        );
     }
 
     #[test]
@@ -676,7 +704,7 @@ mod tests {
         }
 
         process_cavp(
-            "../thirdparty/cavp/ecdsa/KeyPair.rsp",
+            "../thirdparty/vectors/cavp/ecdsa/KeyPair.rsp",
             &mut State::default(),
         );
     }

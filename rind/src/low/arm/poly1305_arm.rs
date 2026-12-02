@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: ISC
 //
 // Poly1305 with NEON: aws-lc's `crypto/poly1305/poly1305_arm.c` at commit
-// 91c93a8eb860e51482a871a8772cb9b1b310baea, in Rust, around the assembly
+// 5ed12cce0fd4453f2f63300d44325ed14f845d6f, in Rust, around the assembly
 // `admin/import-aws-lc` imports beside it. Both come from the public
 // domain neon2 version in SUPERCOP by D. J. Bernstein and Peter Schwabe,
 // which computes two interleaved Poly1305 lanes in 26-bit limbs.
@@ -60,7 +60,7 @@ fn addmulmod(r: *mut Fe1305x2, x: *const Fe1305x2, y: *const Fe1305x2, c: &Fe130
     // SAFETY: every argument points to a live, aligned `Fe1305x2`, which the
     // routine allows `r` to share with `x`. Only a `HaveNeon` token builds the
     // state they come from.
-    unsafe { openssl_poly1305_neon2_addmulmod(r, x, y, c) }
+    unsafe { asm_call!(unsafe extern "C" openssl_poly1305_neon2_addmulmod(r, x, y, c)) }
 }
 
 fn freeze(r: &mut Fe1305x2) {
@@ -120,6 +120,11 @@ fn freeze(r: &mut Fe1305x2) {
     r.v[8] = y4;
 }
 
+#[expect(
+    clippy::indexing_slicing,
+    reason = "callers pass at least 4 bytes: from offsets up to 13 of load_lane's 17-byte t, and up to 12 of the \
+              32-byte key"
+)]
 fn load32(t: &[u8]) -> u32 {
     u32::from_le_bytes([t[0], t[1], t[2], t[3]])
 }
@@ -148,6 +153,7 @@ fn fe1305x2_tobytearray(r: &mut [u8; 16], x: &Fe1305x2) {
 
 /// Loads up to two blocks from `x`, at most 32 bytes, each with its final 1
 /// bit; lane 1 is zero when `x` has 16 bytes or fewer.
+#[expect(clippy::indexing_slicing, reason = "each i <= 9 < 12 = r.v.len()")]
 fn fe1305x2_frombytearray(r: &mut Fe1305x2, x: &[u8]) {
     let (first, second) = x.split_at(x.len().min(16));
     load_lane(r, 0, first);
@@ -161,6 +167,11 @@ fn fe1305x2_frombytearray(r: &mut Fe1305x2, x: &[u8]) {
 }
 
 /// Loads `block`, at most 16 bytes, and its final 1 bit into `lane`.
+#[expect(
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    reason = "block is at most 16 bytes, under t's 17, and lane is 0 or 1, so lane + 8 < 12 = r.v.len()"
+)]
 fn load_lane(r: &mut Fe1305x2, lane: usize, block: &[u8]) {
     let mut t = [0u8; 17];
     t[..block.len()].copy_from_slice(block);
@@ -185,6 +196,11 @@ pub(crate) struct Poly1305Neon {
 }
 
 impl Poly1305Neon {
+    #[expect(
+        clippy::indexing_slicing,
+        clippy::arithmetic_side_effects,
+        reason = "i <= 8, so i + 1 < 12 = r.v.len(), and i < 16, so 16 + i < 32 = key.len()"
+    )]
     pub(crate) fn new(key: &[u8; 32], _: HaveNeon) -> Self {
         let mut r = Fe1305x2 { v: [0; 12] };
         r.v[0] = 0x3ffffff & load32(&key[0..]);
@@ -212,6 +228,12 @@ impl Poly1305Neon {
         st
     }
 
+    #[expect(
+        clippy::indexing_slicing,
+        clippy::arithmetic_side_effects,
+        reason = "buf_used <= 32 = buf.len() always, so todo fits the buffer's free bytes; the routine returns \
+                  left <= len, the bytes it left; the loop leaves input at most 32 bytes; i < 10 < 12 = v.len()"
+    )]
     pub(crate) fn add_bytes(&mut self, mut input: &[u8]) {
         if self.buf_used != 0 {
             let todo = (self.buf.len() - self.buf_used).min(input.len());
@@ -236,7 +258,7 @@ impl Poly1305Neon {
             // SAFETY: `input` has `len` readable bytes, `self.h` is aligned,
             // and only a `HaveNeon` token builds `self`.
             let left = unsafe {
-                openssl_poly1305_neon2_blocks(&mut self.h, &self.precomp, input.as_ptr(), len)
+                asm_call!(unsafe extern "C" openssl_poly1305_neon2_blocks(&mut self.h, &self.precomp, input.as_ptr(), len))
             };
             input = &input[len - left..];
         }
@@ -247,6 +269,11 @@ impl Poly1305Neon {
         }
     }
 
+    #[expect(
+        clippy::indexing_slicing,
+        clippy::arithmetic_side_effects,
+        reason = "buf_used <= 32 = buf.len() always, and each i <= 9, so i + 1 < 12 = v.len()"
+    )]
     pub(crate) fn finish(mut self) -> [u8; 16] {
         let h: *mut Fe1305x2 = &mut self.h;
         addmulmod(h, h, &self.precomp[0], &ZERO);
@@ -280,5 +307,39 @@ impl Poly1305Neon {
         let mut mac = [0u8; 16];
         fe1305x2_tobytearray(&mut mac, &self.h);
         mac
+    }
+}
+
+#[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
+mod tests {
+    use super::*;
+
+    /// Lane 0 of `freeze`'s result, from lane 0's 26-bit limbs.
+    fn frozen(limbs: [u32; 5]) -> [u32; 5] {
+        let mut fe = Fe1305x2 { v: [0; 12] };
+        for (i, limb) in limbs.into_iter().enumerate() {
+            fe.v[2 * i] = limb;
+        }
+        freeze(&mut fe);
+        [fe.v[0], fe.v[2], fe.v[4], fe.v[6], fe.v[8]]
+    }
+
+    // Random inputs leave `h` in `[p, 2^130)` with probability about 2^-128,
+    // so only these reach the subtraction of `p`.
+    #[test]
+    fn freeze_reduces_below_p() {
+        const MAX: u32 = 0x3ffffff;
+        // p is 0, and 2^130 - 1 is 4.
+        assert_eq!(frozen([MAX - 4, MAX, MAX, MAX, MAX]), [0; 5]);
+        assert_eq!(frozen([MAX, MAX, MAX, MAX, MAX]), [4, 0, 0, 0, 0]);
+        // p - 1 stays.
+        assert_eq!(
+            frozen([MAX - 5, MAX, MAX, MAX, MAX]),
+            [MAX - 5, MAX, MAX, MAX, MAX]
+        );
+        // Carries out of each limb, and 2^130 as 5.
+        assert_eq!(frozen([MAX + 1, MAX, MAX, MAX, 0]), [0, 0, 0, 0, 1]);
+        assert_eq!(frozen([0, 0, 0, 0, MAX + 1]), [5, 0, 0, 0, 0]);
     }
 }

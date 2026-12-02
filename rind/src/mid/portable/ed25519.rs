@@ -2,11 +2,12 @@
 
 //! rfc8032 `PureEd25519` over curve25519-dalek's point and scalar arithmetic.
 
-use curve25519_dalek::edwards::{CompressedEdwardsY, EdwardsPoint};
+use curve25519_dalek::edwards::EdwardsPoint;
 use curve25519_dalek::scalar::{Scalar, clamp_integer};
 
 use crate::error::{Error, KeyFormatError};
 use crate::low;
+use crate::mid::edwards25519;
 use crate::mid::sha2::Sha512Context;
 
 // Both are plain integer arrays in every dalek backend, so all zeroes is a
@@ -22,8 +23,13 @@ pub(crate) struct SigningKey {
 }
 
 impl SigningKey {
+    #[expect(
+        clippy::unwrap_used,
+        reason = "h is 64 bytes, so its split at 32 gives two 32-byte halves"
+    )]
     pub(crate) fn from_seed(seed: &[u8; 32]) -> Self {
-        low::ct::secret_slice(seed);
+        // Mark rind's own copy secret, never the caller's buffer.
+        let seed = &low::ct::into_secret(*seed);
 
         // Step: rfc8032 5.1.5.1, 5.1.5.2
         // `h := SHA512(seed)`
@@ -52,6 +58,10 @@ impl SigningKey {
     }
 
     /// `PureEd25519` signing
+    #[expect(
+        clippy::arithmetic_side_effects,
+        reason = "dalek's scalar operators are arithmetic mod L, which cannot overflow or panic"
+    )]
     pub(crate) fn sign(&self, msg: &[u8]) -> [u8; 64] {
         // Step: rfc8032 5.1.6.2
         // `r := SHA-512(dom2(F, C) || prefix || msg) mod L`
@@ -105,29 +115,23 @@ pub(crate) struct VerifyingKey {
 
 impl VerifyingKey {
     /// Decodes `bytes`, refusing an encoding that is off the curve or not
-    /// canonical, as s2n-bignum's `edwards25519_decode` does on the other
-    /// backends.
+    /// canonical.
     pub(crate) fn from_bytes(bytes: &[u8]) -> Result<Self, Error> {
         low::Entry::assert_held();
         let bytes: [u8; 32] = bytes.try_into().map_err(|_| KeyFormatError::WrongLength)?;
 
-        // dalek reduces `y` modulo `p`, and takes a set sign bit on `x = 0`
-        // (where `y = ±1`) as `x = 0`, so each point would have a second
-        // encoding.
-        let mut y = bytes;
-        y[31] &= 0x7f;
-        let negative_zero = bytes[31] >> 7 == 1 && (y == ONE || y == P_MINUS_ONE);
-        if !is_below_p(&y) || negative_zero {
-            return Err(KeyFormatError::NotOnCurve.into());
-        }
-
-        let point = CompressedEdwardsY(bytes)
-            .decompress()
-            .ok_or(KeyFormatError::NotOnCurve)?;
+        let point = edwards25519::Point::from_bytes(&bytes)
+            .ok_or(KeyFormatError::NotOnCurve)?
+            .0;
         Ok(Self { bytes, point })
     }
 
     /// `PureEd25519` signature verification
+    #[expect(
+        clippy::arithmetic_side_effects,
+        clippy::unwrap_used,
+        reason = "sig is 64 bytes, so its split at 32 gives two 32-byte halves, and dalek's point negation cannot overflow or panic"
+    )]
     pub(crate) fn verify(&self, sig: &[u8; 64], msg: &[u8]) -> Result<(), Error> {
         // Step: rfc8032 5.1.7.1 (A' := A is an invariant for `self`)
         let (sig_r, s) = sig.split_at(32);
@@ -147,7 +151,7 @@ impl VerifyingKey {
         // Step: rfc8032 5.1.7.3
         // `R := [S]B - [k]A`, compared in its encoding.
         let r = EdwardsPoint::vartime_double_scalar_mul_basepoint(&k, &-self.point, &s);
-        if r.compress().0 == sig_r {
+        if sig_r == r.compress().0 {
             Ok(())
         } else {
             Err(Error::BadSignature)
@@ -157,26 +161,10 @@ impl VerifyingKey {
     pub(crate) fn as_bytes(&self) -> [u8; 32] {
         self.bytes
     }
-}
 
-/// `y = 1`, little-endian.
-const ONE: [u8; 32] = {
-    let mut one = [0u8; 32];
-    one[0] = 1;
-    one
-};
-
-/// `y = p - 1 = 2^255 - 20`, little-endian.
-const P_MINUS_ONE: [u8; 32] = {
-    let mut p = [0xffu8; 32];
-    p[0] = 0xec;
-    p[31] = 0x7f;
-    p
-};
-
-/// Whether the little-endian `y` is below `p = 2^255 - 19`.
-fn is_below_p(y: &[u8; 32]) -> bool {
-    y.iter().rev().cmp(P_MINUS_ONE.iter().rev()).is_le()
+    pub(crate) fn bytes(&self) -> &[u8; 32] {
+        &self.bytes
+    }
 }
 
 /// This is `H(..) := SHA-512(dom2(phflag, ctx) || ..)` from rfc8032 5.1, with

@@ -28,7 +28,7 @@ unsafe impl<T: Send + Sync> Sync for ReuseCache<T> {}
 // A panicking `build` leaves `state` at `BUILDING`, so `value` is never read.
 impl<T: RefUnwindSafe + UnwindSafe> RefUnwindSafe for ReuseCache<T> {}
 
-impl<T: Copy + Default> ReuseCache<T> {
+impl<T: Default> ReuseCache<T> {
     pub(crate) fn new() -> Self {
         Self {
             state: AtomicU8::new(UNUSED),
@@ -59,6 +59,16 @@ impl<T: Copy + Default> ReuseCache<T> {
         }
     }
 
+    fn get(&self) -> Option<&T> {
+        match self.state.load(Ordering::Acquire) {
+            // SAFETY: nothing writes `value` once `state` is `READY`.
+            READY => Some(unsafe { &*self.value.get() }),
+            _ => None,
+        }
+    }
+}
+
+impl<T: Copy + Default> ReuseCache<T> {
     /// The value, built with `build` if no use has kept it yet; one racing
     /// another thread's build builds its own copy.
     pub(crate) fn get_or_build_now(&self, build: impl FnOnce() -> T) -> T {
@@ -79,14 +89,6 @@ impl<T: Copy + Default> ReuseCache<T> {
             self.state.store(READY, Ordering::Release);
         }
         value
-    }
-
-    fn get(&self) -> Option<&T> {
-        match self.state.load(Ordering::Acquire) {
-            // SAFETY: nothing writes `value` once `state` is `READY`.
-            READY => Some(unsafe { &*self.value.get() }),
-            _ => None,
-        }
     }
 }
 
@@ -109,6 +111,7 @@ impl<T: Copy + Default + fmt::Debug> fmt::Debug for ReuseCache<T> {
 }
 
 #[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
 
@@ -139,6 +142,8 @@ mod tests {
     /// A build that panicked holds `BUILDING`, as one on another thread
     /// would: the value is built and returned, but no use keeps it.
     #[test]
+    // Catches the panic, which a `panic = "abort"` target such as wasm cannot.
+    #[cfg(panic = "unwind")]
     fn never_keeps_beside_a_build() {
         let cache = ReuseCache::<u64>::new();
         assert_eq!(cache.get_or_build(|| unreachable!()), None);
@@ -147,5 +152,27 @@ mod tests {
         assert_eq!(cache.get_or_build_now(|| 7), 7);
         assert_eq!(cache.get_or_build(|| unreachable!()), None);
         assert_eq!(format!("{cache:?}"), "ReuseCache(None)");
+    }
+
+    /// Threads racing to build and read one cache each see the whole value,
+    /// and Miri finds no data race between the build and a read.
+    #[test]
+    // wasm32-wasip2 cannot spawn threads.
+    #[cfg(not(target_family = "wasm"))]
+    fn shared_across_threads() {
+        let cache = ReuseCache::<[u64; 4]>::new();
+        std::thread::scope(|s| {
+            for _ in 0..4 {
+                s.spawn(|| {
+                    for _ in 0..3 {
+                        if let Some(value) = cache.get_or_build(|| [7; 4]) {
+                            assert_eq!(*value, [7; 4]);
+                        }
+                        assert_eq!(cache.get_or_build_now(|| [7; 4]), [7; 4]);
+                    }
+                });
+            }
+        });
+        assert_eq!(cache.get_or_build(|| unreachable!()), Some(&[7; 4]));
     }
 }

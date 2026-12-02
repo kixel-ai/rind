@@ -1,5 +1,9 @@
+use alloc::boxed::Box;
+
 use crypto::SupportedKxGroup;
 use rind::agreement;
+#[cfg(feature = "fips")]
+use rind_fips::agreement as module;
 use rustls::crypto;
 use rustls::ffdhe_groups::FfdheGroup;
 
@@ -13,21 +17,31 @@ pub static X25519: &dyn SupportedKxGroup = &KxGroup {
 };
 
 /// Key exchange with ECDH on P-256, also known as secp256r1.
+#[cfg(not(feature = "fips"))]
 pub static SECP256R1: &dyn SupportedKxGroup = &KxGroup {
     name: rustls::NamedGroup::secp256r1,
     algorithm: &agreement::ECDH_P256,
 };
 
 /// Key exchange with ECDH on P-384, also known as secp384r1.
+#[cfg(not(feature = "fips"))]
 pub static SECP384R1: &dyn SupportedKxGroup = &KxGroup {
     name: rustls::NamedGroup::secp384r1,
     algorithm: &agreement::ECDH_P384,
 };
 
-/// Key exchange with ECDH on P-521, also known as secp521r1.
-pub static SECP521R1: &dyn SupportedKxGroup = &KxGroup {
-    name: rustls::NamedGroup::secp521r1,
-    algorithm: &agreement::ECDH_P521,
+/// Key exchange with ECDH on P-256, also known as secp256r1, in the module.
+#[cfg(feature = "fips")]
+pub static SECP256R1: &dyn SupportedKxGroup = &ModuleKxGroup {
+    name: rustls::NamedGroup::secp256r1,
+    algorithm: &module::ECDH_P256,
+};
+
+/// Key exchange with ECDH on P-384, also known as secp384r1, in the module.
+#[cfg(feature = "fips")]
+pub static SECP384R1: &dyn SupportedKxGroup = &ModuleKxGroup {
+    name: rustls::NamedGroup::secp384r1,
+    algorithm: &module::ECDH_P384,
 };
 
 /// Hybrid key exchange with X25519 and ML-KEM-768, for TLS 1.3 only.
@@ -57,7 +71,10 @@ pub static SECP256R1MLKEM768: &dyn SupportedKxGroup = &hybrid::Hybrid {
 };
 
 /// Key exchange with ML-KEM-768 alone, for TLS 1.3 only.
-pub static MLKEM768: &dyn SupportedKxGroup = &mlkem::MlKem768;
+pub static MLKEM768: &dyn SupportedKxGroup = &mlkem::MlKem768::new(rustls::NamedGroup::MLKEM768);
+
+/// Key exchange with ML-KEM-1024 alone, for TLS 1.3 only.
+pub static MLKEM1024: &dyn SupportedKxGroup = &mlkem::MlKem1024::new(rustls::NamedGroup::MLKEM1024);
 
 /// An elliptic-curve key exchange group.
 #[derive(Debug)]
@@ -69,12 +86,10 @@ struct KxGroup {
 impl SupportedKxGroup for KxGroup {
     fn start(&self) -> Result<Box<dyn crypto::ActiveKeyExchange>, rustls::Error> {
         let priv_key = agreement::PrivateKey::generate(self.algorithm)
-            .map_err(|_| rustls::Error::from(crypto::GetRandomFailed))?;
-        let pub_key = priv_key.public_key();
+            .or(Err(rustls::Error::from(crypto::GetRandomFailed)))?;
         Ok(Box::new(Active {
             group: self.name,
             priv_key,
-            pub_key,
         }))
     }
 
@@ -90,7 +105,6 @@ impl SupportedKxGroup for KxGroup {
 struct Active {
     group: rustls::NamedGroup,
     priv_key: agreement::PrivateKey,
-    pub_key: agreement::PublicKey,
 }
 
 impl crypto::ActiveKeyExchange for Active {
@@ -103,7 +117,68 @@ impl crypto::ActiveKeyExchange for Active {
     }
 
     fn pub_key(&self) -> &[u8] {
-        self.pub_key.as_ref()
+        self.priv_key.public_key().as_ref()
+    }
+
+    fn ffdhe_group(&self) -> Option<FfdheGroup<'static>> {
+        None
+    }
+
+    fn group(&self) -> rustls::NamedGroup {
+        self.group
+    }
+}
+
+/// An elliptic-curve key exchange group whose ECDH runs in the module.
+#[cfg(feature = "fips")]
+#[derive(Debug)]
+struct ModuleKxGroup {
+    name: rustls::NamedGroup,
+    algorithm: &'static module::Algorithm,
+}
+
+#[cfg(feature = "fips")]
+impl SupportedKxGroup for ModuleKxGroup {
+    fn start(&self) -> Result<Box<dyn crypto::ActiveKeyExchange>, rustls::Error> {
+        let priv_key = module::PrivateKey::generate(self.algorithm)
+            .map_err(|_| rustls::Error::from(crypto::GetRandomFailed))?;
+        Ok(Box::new(ModuleActive {
+            group: self.name,
+            priv_key,
+        }))
+    }
+
+    fn ffdhe_group(&self) -> Option<FfdheGroup<'static>> {
+        None
+    }
+
+    fn name(&self) -> rustls::NamedGroup {
+        self.name
+    }
+
+    fn fips(&self) -> bool {
+        true
+    }
+}
+
+#[cfg(feature = "fips")]
+struct ModuleActive {
+    group: rustls::NamedGroup,
+    priv_key: module::PrivateKey,
+}
+
+#[cfg(feature = "fips")]
+impl crypto::ActiveKeyExchange for ModuleActive {
+    fn complete(self: Box<Self>, peer: &[u8]) -> Result<crypto::SharedSecret, rustls::Error> {
+        let shared_secret = self
+            .priv_key
+            .agree(peer)
+            .map_err(|_| rustls::Error::from(rustls::PeerMisbehaved::InvalidKeyShare))?;
+        Ok(crypto::SharedSecret::from(shared_secret.as_ref()))
+    }
+
+    fn pub_key(&self) -> &[u8] {
+        self.priv_key.public_key().as_ref()
     }
 
     fn ffdhe_group(&self) -> Option<FfdheGroup<'static>> {
@@ -117,8 +192,12 @@ impl crypto::ActiveKeyExchange for Active {
 
 #[cfg(test)]
 mod tests {
+    use std::vec;
+
     use rustls::NamedGroup;
     use rustls::ProtocolVersion;
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     use super::*;
 
@@ -128,7 +207,6 @@ mod tests {
             (X25519, NamedGroup::X25519, &agreement::X25519),
             (SECP256R1, NamedGroup::secp256r1, &agreement::ECDH_P256),
             (SECP384R1, NamedGroup::secp384r1, &agreement::ECDH_P384),
-            (SECP521R1, NamedGroup::secp521r1, &agreement::ECDH_P521),
         ] {
             assert_eq!(group.name(), name);
             assert_eq!(group.ffdhe_group(), None);
@@ -153,7 +231,10 @@ mod tests {
         for (group, classical_len) in [(X25519MLKEM768, 32), (SECP256R1MLKEM768, 65)] {
             let client_len = mlkem::MlKem768::ENCAPS_LEN + classical_len;
             let server_len = mlkem::MlKem768::CIPHERTEXT_LEN + classical_len;
-            assert_eq!(group.start().unwrap().pub_key().len(), client_len);
+            assert_eq!(group.ffdhe_group(), None);
+            let active = group.start().unwrap();
+            assert_eq!(active.pub_key().len(), client_len);
+            assert_eq!(active.ffdhe_group(), None);
 
             for len in [0, client_len - 1, client_len + 1] {
                 assert!(group.start_and_complete(&vec![0; len]).is_err());

@@ -1,12 +1,25 @@
 name: ctgrind
 
+# Weekly, at its own hour: see TESTING.md, "Scheduled workflows".
 on:
   schedule:
-    - cron: "0 18 * * *"
+    - cron: "23 7 * * 6"
+  # A dispatch runs every job the schedule runs, unless `jobs` names some,
+  # such as `-f jobs='x86_64-sde:rsa4096 armv7:no-neon'`: see
+  # sh/select-jobs.sh.
   workflow_dispatch:
+    inputs:
+      jobs:
+        description: Job IDs to run, space-separated, in workflow order, each optionally narrowed to rows as `job:value,...`; empty runs all
+        type: string
+        default: ""
 
+permissions:
+  contents: read
+
+# Dispatches naming different jobs run side by side.
 concurrency:
-  group: ctgrind-${{ github.ref }}
+  group: ctgrind-${{ github.ref }}-${{ inputs.jobs }}
   cancel-in-progress: true
 
 env:
@@ -14,32 +27,71 @@ env:
   VALGRIND_BUG_494162: 1
 
 jobs:
+  # Checks a dispatch's `jobs` and hands each job its part, which its `if:`
+  # and its matrix's `exclude` read; every other job needs it, so a run
+  # without `jobs` skips it and runs them all.
+  select:
+    if: inputs.jobs
+    runs-on: ubuntu-latest
+    outputs:
+      jobs: ${{ steps.select.outputs.jobs }}
+      exclude: ${{ steps.select.outputs.exclude }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/workflows/ctgrind.yml
+            sh/select-jobs.sh
+          sparse-checkout-cone-mode: false
+
+      - id: select
+        run: |
+          selected=$(sh/select-jobs.sh .github/workflows/ctgrind.yml "$JOBS")
+          tee -a "$GITHUB_OUTPUT" <<<"$selected"
+        env:
+          JOBS: ${{ inputs.jobs }}
+
+  # Valgrind hides SHA3 and SVE2 from aarch64 programs, so the arm64 rows
+  # check the code for cores with the crypto extension but without either,
+  # and say so; `aarch64-qemu` checks the SHA3 and SVE2 paths. x86_64
+  # ignores the variables.
   build:
+    needs: select
+    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'build')) }}
     strategy:
+      # One row's failure would cancel the others and hide theirs.
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, ubuntu-24.04-arm]
-        build: ["", --release]
-
+        build: [debug, release]
+        exclude: ${{ fromJSON(needs.select.outputs.exclude || '{}').build || fromJSON('[]') }}
     runs-on: ${{ matrix.os }}
+    env:
+      RIND_TEST_ARM_CRYPTO_EXT: 1
+      RIND_TEST_ARM_SHA3: 0
+      RIND_TEST_ARM_SVE2: 0
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: ./.github/actions/vectors
-
       - uses: ./.github/actions/nix
 
       - name: ctgrind tests
-        run: nix develop .#ctgrind --command admin/ctgrind ${{ matrix.build }}
+        run: nix develop .#ctgrind --command admin/ctgrind ${{ matrix.build == 'release' && '--release' || '' }}
+      - name: ctgrind FIPS module tests
+        run: nix develop .#ctgrind --command admin/ctgrind fips ${{ matrix.build == 'release' && '--release' || '' }}
 
   # Valgrind hides ADX, which `admin/ctgrind`'s build switch overrides to
   # check s2n-bignum's ADX routines, so this job denies it to check what
   # CPUs without ADX run: their `_alt` twins, and aws-lc's Montgomery
   # multiplication for RSA. The `no-adx` row keeps AVX2, as Haswell does, for
   # aws-lc's RSAZ exponentiation of RSA-2048. The `no-avx2` row denies AVX2
-  # and MOVBE, for what Sandy Bridge runs short of Intel's AVX SHA: the
-  # `no-avx` row's code, but rind's AES-GCM and GHASH intrinsics VEX-encoded.
+  # and MOVBE, for what Sandy Bridge runs: the `no-avx` row's code, but
+  # rind's AES-GCM and GHASH intrinsics VEX-encoded. GitHub's runners are
+  # AMD's, so Intel's AVX SHA-1, SHA-256, and SHA-512 run only in their
+  # `paths_match` tests, which each row with AVX runs on secret blocks.
   # The `no-avx` row denies AVX and
   # the vendor too, for what CPUs such as Westmere run: aws-lc's SSE4.1
   # ChaCha20-Poly1305 and SSSE3 ChaCha20, SHA-1, and SHA-256, the portable
@@ -54,6 +106,8 @@ jobs:
   # stays the code that ships.
   x86_64-portable:
     name: x86_64-portable (${{ matrix.cpu }})
+    needs: select
+    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'x86_64-portable')) }}
     strategy:
       fail-fast: false
       matrix:
@@ -74,8 +128,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: ./.github/actions/vectors
-
       - uses: ./.github/actions/nix
 
       # A denial set to any value takes effect, so a row's extra variables
@@ -91,22 +143,37 @@ jobs:
           RIND_TEST_X86_BMI2_ADX: 0
 
   # The portable backend, forced on x86_64 as `just portable` forces it, with
-  # dalek's serial backend, which the architectures that need it run.
+  # dalek's serial backend, which the architectures that need it run. Its
+  # public-key arithmetic runs on 64-bit limbs there, so the `32` row forces
+  # the 32-bit limbs 32-bit targets run.
+  #
+  # Release and debug builds, as `build` checks, but the schedule skips the
+  # 32-bit limbs' debug row to spare a hosted job, since only the limb
+  # arithmetic differs between the two. A dispatch of `portable` skips it too;
+  # one naming rows, such as `portable:debug`, runs every row it names, that
+  # one included.
   portable:
+    name: portable (${{ matrix.limb }}-bit limbs, ${{ matrix.build }})
+    needs: select
+    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'portable')) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        limb: ["64", "32"]
+        build: [debug, release]
+        exclude: ${{ fromJSON(needs.select.outputs.exclude || '{}').portable || fromJSON('[{"limb":"32","build":"debug"}]') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: ./.github/actions/vectors
-
       - uses: ./.github/actions/nix
 
       - name: ctgrind tests
-        run: nix develop .#ctgrind --command admin/ctgrind --release
+        run: nix develop .#ctgrind --command admin/ctgrind ${{ matrix.build == 'release' && '--release' || '' }}
         env:
-          RUSTFLAGS: --cfg rind_portable --cfg curve25519_dalek_backend="serial"
+          RUSTFLAGS: --cfg rind_portable --cfg curve25519_dalek_backend="serial" --cfg rind_limb="${{ matrix.limb }}"
 
   # Valgrind runs no AVX-512, VAES, VPCLMULQDQ, or SHA instruction, so
   # `admin/ct-sde` compares Intel SDE traces of those paths for two secrets
@@ -114,10 +181,13 @@ jobs:
   # hour.
   x86_64-sde:
     name: x86_64-sde (${{ matrix.test }})
+    needs: select
+    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'x86_64-sde')) }}
     strategy:
       fail-fast: false
       matrix:
-        test: [rsa2048, rsa3072, rsa4096, aes128_gcm, aes192_gcm, aes256_gcm, aes_gcm_vaes_avx2, hmac]
+        test: [rsa3072, rsa4096, crt_ifma_2048, crt_ifma512_2048, crt_ifma512_3072, crt_ifma_4096, crt_ifma512_4096, public_ifma, aes128_gcm, aes192_gcm, aes256_gcm, aes_gcm_vaes_avx2, hmac, chacha20, expand_mask, x25519, ed25519, edwards25519_msm_avx2, p256_ifma_ecdh, argon2_avx512, keccak4x_vl, keccak8x]
+        exclude: ${{ fromJSON(needs.select.outputs.exclude || '{}')['x86_64-sde'] || fromJSON('[]') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -137,13 +207,13 @@ jobs:
   # to check vpaes, NEON GHASH, and the scalar SHA-1 and SHA-256 that cores
   # without it run. The denial takes `--cfg rind_cpu_disable`, as above.
   aarch64-portable:
+    needs: select
+    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'aarch64-portable')) }}
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      - uses: ./.github/actions/vectors
 
       - uses: ./.github/actions/nix
 
@@ -155,42 +225,51 @@ jobs:
           RIND_CPU_DISABLE_pmull: 1
           RIND_CPU_DISABLE_sha2: 1
           RIND_TEST_ARM_CRYPTO_EXT: 0
+          RIND_TEST_ARM_SHA3: 0
+          RIND_TEST_ARM_SVE2: 0
 
-  # The arm64 runner executes 32-bit ARM natively, so an armhf valgrind checks
-  # the armv7 build without emulation. Its core has NEON and the crypto
+  # Most arm64 runners execute 32-bit ARM natively, so an armhf valgrind checks
+  # the armv7 build without emulation. Their core has NEON and the crypto
   # extension, but valgrind hides `AT_HWCAP2` from the program, so the NEON
   # code is checked here and the extension's by `armv7-qemu` (see
-  # `admin/ctgrind`).
+  # `admin/ctgrind`). A runner whose CPU lacks AArch32 fails the job first
+  # thing, as valgrind under qemu-arm would take days: see UPSTREAM.md, "Some
+  # GitHub arm64 runners lack AArch32".
   #
-  # Release only: constant time matters in the code that ships, and a debug
-  # build can only add findings in code that does not. Valgrind runs every
-  # thread on one core, so the suites run as parallel jobs instead.
+  # Release and debug builds, as `build` checks, each suite its own job.
   #
-  # The `no-neon` row denies NEON to check the code cores without it run, such
-  # as OpenSSL's integer Keccak-f. The denial takes `--cfg rind_cpu_disable`,
-  # as above.
+  # The `no-neon` rows run the unit suite with NEON denied, to check the code
+  # cores without it run, such as OpenSSL's integer Keccak-f. The denial takes
+  # `--cfg rind_cpu_disable`, as above.
+  #
+  # The debug unit rows take about two hours, the rest under one.
   #
   # Ubuntu's armhf valgrind rather than `devShells.ctgrind`: nixpkgs caches no
   # armhf valgrind for an arm64 host, and building it builds its gdb too.
   armv7:
-    name: armv7 (${{ matrix.suite }}${{ matrix.neon == '0' && ', no-neon' || '' }})
+    name: armv7 (${{ matrix.suite }}, ${{ matrix.build }})
+    needs: select
+    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'armv7')) }}
     strategy:
       # One suite's failure says nothing about the others.
       fail-fast: false
       matrix:
-        suite: [unit, wycheproof, adapters]
-        neon: ["1"]
-        include:
-          - suite: unit
-            neon: "0"
-
+        suite: [unit, no-neon, wycheproof, adapters]
+        build: [debug, release]
+        exclude: ${{ fromJSON(needs.select.outputs.exclude || '{}').armv7 || fromJSON('[]') }}
     runs-on: ubuntu-24.04-arm
+    timeout-minutes: 240
     steps:
+      - name: Check the CPU runs AArch32
+        run: |
+          if ! setarch linux32 true; then
+            echo "::error::this runner's CPU ($(lscpu | sed -n 's/^Model name: *//p' | head -n1)) lacks AArch32, so armhf valgrind cannot run: re-run the job. See UPSTREAM.md, \"Some GitHub arm64 runners lack AArch32\"."
+            exit 1
+          fi
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      - uses: ./.github/actions/vectors
 
       - name: Install stable toolchain
         uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
@@ -204,25 +283,35 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf libc6:armhf valgrind:armhf
 
-      # A denial set to any value takes effect, so only the `no-neon` row sets
+      # The dev shell's version, as a checksum-verified prebuilt.
+      - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+        with:
+          tool: cargo-nextest@0.9.149
+
+      # A denial set to any value takes effect, so only the `no-neon` rows set
       # one.
       - name: ctgrind tests
         run: |
-          if [ "$RIND_TEST_ARM_NEON" = 0 ]; then
+          suite=$SUITE
+          if [ "$suite" = no-neon ]; then
+            suite=unit
             export RIND_CPU_DISABLE_neon=1 RUSTFLAGS='--cfg rind_cpu_disable'
           fi
-          admin/ctgrind ${{ matrix.suite }} --target armv7-unknown-linux-gnueabihf --release
+          admin/ctgrind "$suite" --target armv7-unknown-linux-gnueabihf ${{ matrix.build == 'release' && '--release' || '' }}
         env:
+          SUITE: ${{ matrix.suite }}
           CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_LINKER: arm-linux-gnueabihf-gcc
           CC_armv7_unknown_linux_gnueabihf: arm-linux-gnueabihf-gcc
           CXX_armv7_unknown_linux_gnueabihf: arm-linux-gnueabihf-g++
-          RIND_TEST_ARM_NEON: ${{ matrix.neon }}
+          RIND_TEST_ARM_NEON: ${{ matrix.suite == 'no-neon' && '0' || '1' }}
           RIND_TEST_ARM_CRYPTO_EXT: 0
 
   # Valgrind hides armv7's crypto extension, so `admin/ct-qemu` compares
   # qemu-arm traces of its AES, GHASH, SHA-1, and SHA-256 for two secrets
   # instead, as `x86_64-sde` does with SDE.
   armv7-qemu:
+    needs: select
+    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'armv7-qemu')) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -234,10 +323,15 @@ jobs:
       - name: ct-qemu
         run: nix develop .#ct-qemu --command admin/ct-qemu
 
-  # Valgrind hides SHA3 from aarch64 programs too, so the eight-way AES-GCM
-  # kernels never run under ctgrind; `admin/ct-qemu` traces them under
-  # qemu-aarch64 instead, natively built on the arm64 runner.
+  # Valgrind hides SHA3 and SVE2 from aarch64 programs too, so what rind
+  # runs only with them never runs under ctgrind: the eight-way AES-GCM
+  # kernels, the SHA-512 instructions, the SHA3 Keccak kernels, and
+  # pyca/verified-garbage's SVE2 ChaCha20-Poly1305. `admin/ct-qemu`
+  # traces them under qemu-aarch64 instead, natively built on the arm64
+  # runner.
   aarch64-qemu:
+    needs: select
+    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'aarch64-qemu')) }}
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -248,3 +342,70 @@ jobs:
 
       - name: ct-qemu
         run: nix develop .#ct-qemu-aarch64 --command admin/ct-qemu --target aarch64-unknown-linux-gnu
+
+  # BINSEC proves each `ct_binsec` test's region constant time for every
+  # secret at once, symbolically, on the code the runner's CPU takes short of
+  # the instructions it cannot decode (see `admin/ct-binsec`). The portable
+  # row forces the portable backend, as the `portable` job does. armv7 is
+  # left to valgrind and `admin/ct-qemu`: BINSEC decodes none of its NEON
+  # table lookups or crypto extension.
+  binsec:
+    name: binsec (${{ matrix.backend }})
+    needs: select
+    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'binsec')) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [x86_64, portable, aarch64]
+        exclude: ${{ fromJSON(needs.select.outputs.exclude || '{}').binsec || fromJSON('[]') }}
+    runs-on: ${{ matrix.backend == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/nix
+
+      - name: ct-binsec
+        run: nix develop .#binsec --command admin/ct-binsec --timeout 480
+        env:
+          RUSTFLAGS: ${{ matrix.backend == 'portable' && '--cfg rind_portable --cfg curve25519_dalek_backend="serial"' || '' }}
+
+  # Consumers often build rind with LTO, which inlines it into their code and
+  # reoptimizes it, or for size, where LLVM may pick a branch over a select
+  # and divides by a constant with `div`; that row also uses fat LTO and one
+  # codegen unit, as consumers who optimize for size usually do, which inlines
+  # dependencies' frames that `admin/ctgrind.supp` would otherwise name. Each
+  # row reruns the valgrind suites and BINSEC, whose division checks tell a
+  # secret dividend from a public one, under that profile on x86_64.
+  # `admin/ct-vartime` reads rlibs, which LTO never reaches, and at
+  # `opt-level = "z"` would refuse every division by a constant, almost all of
+  # public lengths.
+  profile:
+    name: profile (${{ matrix.profile }})
+    needs: select
+    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'profile')) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [lto, opt-z]
+        exclude: ${{ fromJSON(needs.select.outputs.exclude || '{}').profile || fromJSON('[]') }}
+    runs-on: ubuntu-latest
+    env:
+      CARGO_PROFILE_RELEASE_LTO: ${{ matrix.profile == 'lto' && 'thin' || matrix.profile == 'opt-z' && 'fat' || 'false' }}
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: ${{ matrix.profile == 'opt-z' && 'z' || '3' }}
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ matrix.profile == 'opt-z' && '1' || '16' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/nix
+
+      - name: ctgrind tests
+        run: nix develop .#ctgrind --command admin/ctgrind --release
+
+      # Its own verdict, whatever ctgrind's.
+      - name: ct-binsec
+        if: ${{ !cancelled() }}
+        run: nix develop .#binsec --command admin/ct-binsec --timeout 480

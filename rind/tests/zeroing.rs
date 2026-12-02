@@ -1,5 +1,6 @@
-//! Verification that, under the `wipe` feature, every value owning a secret
-//! (a key, keyed state, or a shared secret) is zeroed on drop.
+//! Verification that every value owning a secret (a key, keyed state, or a
+//! shared secret) is zeroed on drop, along with every heap block its drop
+//! frees.
 //!
 //! Some of this is subject to whims of the compiler, and
 //! hand-written drop impls, so we test it here.
@@ -41,18 +42,71 @@
 //!     been zeroised upon drop, even if the value was a `Key::Key128`
 //!     that only initialized half of that space.
 
-#![cfg(all(feature = "wipe", any(target_os = "linux", target_os = "macos")))]
-
+use core::cell::Cell;
 use core::mem::size_of;
 use core::ops::Deref;
 use core::pin::Pin;
 use core::ptr;
-use std::alloc::{Layout, dealloc};
+use std::alloc::{GlobalAlloc, Layout, System, dealloc};
+
+/// Counts, for [`check_heap_wiped`], the heap blocks each thread holds, and
+/// those a drop under [`check_span_zeroed_on_drop`] frees without wiping.
+struct HeapCheck;
+
+thread_local! {
+    /// Blocks allocated less blocks freed.
+    static LIVE: Cell<isize> = const { Cell::new(0) };
+    /// Whether a [`check_heap_wiped`] runs.
+    static HEAP: Cell<bool> = const { Cell::new(false) };
+    /// Whether a checked value's drop runs.
+    static DROPPING: Cell<bool> = const { Cell::new(false) };
+    /// How many blocks such a drop freed unwiped, and the last one's size.
+    static UNWIPED: Cell<(usize, usize)> = const { Cell::new((0, 0)) };
+}
+
+// SAFETY: every call goes to `System`, after only reading the block it frees.
+unsafe impl GlobalAlloc for HeapCheck {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        LIVE.set(LIVE.get() + 1);
+        // SAFETY: as the caller promises.
+        unsafe { System.alloc(layout) }
+    }
+
+    unsafe fn dealloc(&self, block: *mut u8, layout: Layout) {
+        LIVE.set(LIVE.get() - 1);
+        // SAFETY: `block` is `layout.size()` readable bytes, as the caller
+        // promises.
+        if HEAP.get()
+            && DROPPING.get()
+            && (0..layout.size()).any(|i| unsafe { block.add(i).read() } != 0)
+        {
+            UNWIPED.set((UNWIPED.get().0 + 1, layout.size()));
+        }
+        // SAFETY: as the caller promises.
+        unsafe { System.dealloc(block, layout) }
+    }
+}
+
+#[global_allocator]
+static ALLOCATOR: HeapCheck = HeapCheck;
+
+/// Runs `f`, which makes a value and checks it with [`check_zeroed_on_drop`],
+/// and checks that the value's drop wiped every heap block it freed and that
+/// `f` frees every block it allocates: a key's state kept on the heap, such as
+/// a context made on first use, is wiped and freed, not leaked, however the
+/// key is held.
+fn check_heap_wiped(f: impl FnOnce()) {
+    let live = LIVE.get();
+    HEAP.set(true);
+    f();
+    HEAP.set(false);
+    assert_eq!(LIVE.get(), live, "the value leaked heap blocks");
+}
 
 #[test]
 fn rsa() {
-    use rind::signature::RsaKeyPair;
-    let rsa = RsaKeyPair::from_pkcs1(include_bytes!("../src/high/rsa/rsa8192.der")).unwrap();
+    use rind::rsa::KeyPair;
+    let rsa = KeyPair::from_pkcs1(include_bytes!("../src/high/rsa/rsa8192.der")).unwrap();
     check_zeroed_on_drop(Box::pin(rsa.to_pkcs8()));
     check_zeroed_on_drop(Box::pin(rsa));
 }
@@ -67,23 +121,38 @@ fn rsa_oaep() {
 }
 
 #[test]
+fn blind_rsa() {
+    use rind::blind_rsa::*;
+    let key = KeyPair::from_pkcs8(
+        &RSABSSA_SHA384_PSS_RANDOMIZED,
+        include_bytes!("../src/high/rsa/rsa8192.pkcs8.der"),
+    )
+    .unwrap();
+    // The client's blinding holds the blind's inverse and the message's
+    // random prefix.
+    let (_, blinding) = key.public_key().blind(b"message").unwrap();
+    check_zeroed_on_drop(Box::pin(blinding));
+    check_zeroed_on_drop(Box::pin(key));
+}
+
+#[test]
 fn ecdsa() {
-    use rind::signature::{EcdsaKeyPair, sign};
+    use rind::ecdsa::{KeyPair, sign};
     for (algorithm, pkcs8) in [
         (
-            &sign::ECDSA_P256_SHA256_ASN1,
+            &sign::P256_SHA256_ASN1,
             &include_bytes!("../src/high/ecdsa/secp256r1.pkcs8.der")[..],
         ),
         (
-            &sign::ECDSA_P384_SHA384_ASN1,
+            &sign::P384_SHA384_ASN1,
             &include_bytes!("../src/high/ecdsa/secp384r1.pkcs8.der")[..],
         ),
         (
-            &sign::ECDSA_P521_SHA512_ASN1,
+            &sign::P521_SHA512_ASN1,
             &include_bytes!("../src/high/ecdsa/secp521r1.pkcs8.der")[..],
         ),
     ] {
-        let key = EcdsaKeyPair::from_pkcs8(algorithm, pkcs8).unwrap();
+        let key = KeyPair::from_pkcs8(algorithm, pkcs8).unwrap();
         check_zeroed_on_drop(Box::pin(key.to_pkcs8()));
         check_zeroed_on_drop(Box::pin(key.to_scalar()));
         check_zeroed_on_drop(Box::pin(key.to_sec1()));
@@ -93,16 +162,112 @@ fn ecdsa() {
 
 #[test]
 fn ed25519() {
-    use rind::signature::Ed25519KeyPair;
+    use rind::ed25519::KeyPair;
     let ed25519 =
-        Ed25519KeyPair::from_pkcs8(include_bytes!("../src/high/asn1/testdata/ed25519-p8v2.bin"))
-            .unwrap();
+        KeyPair::from_pkcs8(include_bytes!("../src/high/asn1/testdata/ed25519-p8v2.bin")).unwrap();
     check_zeroed_on_drop(Box::pin(ed25519.to_pkcs8()));
     check_zeroed_on_drop(Box::pin(ed25519.to_pkcs8v1()));
     check_zeroed_on_drop(Box::pin(ed25519.to_seed()));
     let seed = ed25519.to_seed();
-    check_zeroed_on_drop(Box::pin(Ed25519KeyPair::from_seed(seed.as_ref()).unwrap()));
+    check_zeroed_on_drop(Box::pin(KeyPair::from_seed(seed.as_ref()).unwrap()));
     check_zeroed_on_drop(Box::pin(ed25519));
+}
+
+#[test]
+fn ml_dsa() {
+    use rind::ml_dsa::{KeyPair, MlDsa44, MlDsa65, MlDsa87, ParameterSet};
+    fn check<P: ParameterSet>() {
+        let key = KeyPair::<P>::generate().unwrap();
+        check_zeroed_on_drop(Box::pin(key.to_pkcs8()));
+        check_zeroed_on_drop(Box::pin(key.to_seed().unwrap()));
+        let seed = key.to_seed().unwrap();
+        check_zeroed_on_drop(Box::pin(KeyPair::<P>::from_seed(seed.as_ref()).unwrap()));
+        // Its public key's second verification keeps the expansion, which
+        // the drop frees before its wipe.
+        let signature = key.sign(b"", b"message").unwrap();
+        for _ in 0..2 {
+            key.public_key()
+                .verify(b"", b"message", signature.as_ref())
+                .unwrap();
+        }
+        check_zeroed_on_drop(Box::pin(key));
+    }
+    check::<MlDsa44>();
+    check::<MlDsa65>();
+    check::<MlDsa87>();
+}
+
+#[test]
+fn slh_dsa() {
+    use rind::slh_dsa::{
+        KeyPair, ParameterSet, SlhDsaSha2_128f, SlhDsaSha2_192f, SlhDsaSha2_256f, SlhDsaShake128f,
+        SlhDsaShake192f, SlhDsaShake256f,
+    };
+    // The f sets, whose keys are quick to make, cover each key size.
+    fn check<P: ParameterSet>() {
+        let key = KeyPair::<P>::generate().unwrap();
+        check_zeroed_on_drop(Box::pin(key.to_pkcs8()));
+        let pkcs8 = key.to_pkcs8();
+        check_zeroed_on_drop(Box::pin(KeyPair::<P>::from_pkcs8(pkcs8.as_ref()).unwrap()));
+        check_zeroed_on_drop(Box::pin(key));
+    }
+    check::<SlhDsaSha2_128f>();
+    check::<SlhDsaSha2_192f>();
+    check::<SlhDsaSha2_256f>();
+    check::<SlhDsaShake128f>();
+    check::<SlhDsaShake192f>();
+    check::<SlhDsaShake256f>();
+}
+
+#[test]
+fn key_pair() {
+    use rind::KeyPair;
+    use rind::ml_dsa::{self, MlDsa44, MlDsa87};
+    use rind::slh_dsa::{self, SlhDsaShake128f};
+    // The enum has no drop of its own, so a caller can move its key out:
+    // each variant's key pair wipes its whole value in place, leaving only
+    // the tag that names the algorithm.
+    let keys = [
+        include_bytes!("../src/high/ecdsa/secp256r1.pkcs8.der").to_vec(),
+        include_bytes!("../src/high/ecdsa/secp384r1.pkcs8.der").to_vec(),
+        include_bytes!("../src/high/ecdsa/secp521r1.pkcs8.der").to_vec(),
+        include_bytes!("../src/high/asn1/testdata/ed25519-p8v2.bin").to_vec(),
+        include_bytes!("../src/high/rsa/rsa8192.pkcs8.der").to_vec(),
+        ml_dsa::KeyPair::<MlDsa44>::generate()
+            .unwrap()
+            .to_pkcs8()
+            .as_ref()
+            .to_vec(),
+        ml_dsa::KeyPair::<MlDsa87>::generate()
+            .unwrap()
+            .to_pkcs8()
+            .as_ref()
+            .to_vec(),
+        slh_dsa::KeyPair::<SlhDsaShake128f>::generate()
+            .unwrap()
+            .to_pkcs8()
+            .as_ref()
+            .to_vec(),
+    ];
+    for der in keys {
+        let key = Box::pin(KeyPair::from_pkcs8(&der).unwrap());
+        let (at, len) = match &*key {
+            KeyPair::EcdsaP256(k) | KeyPair::EcdsaP384(k) | KeyPair::EcdsaP521(k) => span(k),
+            KeyPair::Ed25519(k) => span(k),
+            KeyPair::Rsa(k) => span(k),
+            KeyPair::MlDsa44(k) => span(k),
+            KeyPair::MlDsa87(k) => span(k),
+            KeyPair::SlhDsaShake128f(k) => span(k),
+            other => panic!("no span for {other:?}"),
+        };
+        let at = at - key.deref() as *const KeyPair as usize;
+        check_span_zeroed_on_drop(key, at, len);
+    }
+}
+
+/// Where `value` starts, and its length.
+fn span<T>(value: &T) -> (usize, usize) {
+    (value as *const T as usize, size_of::<T>())
 }
 
 #[test]
@@ -110,7 +275,10 @@ fn ecdh() {
     use rind::agreement::*;
     for algorithm in [&X25519, &ECDH_P256, &ECDH_P384, &ECDH_P521] {
         let key = PrivateKey::generate(algorithm).unwrap();
-        let peer = PrivateKey::generate(algorithm).unwrap().public_key();
+        let peer = PrivateKey::generate(algorithm)
+            .unwrap()
+            .public_key()
+            .clone();
         check_zeroed_on_drop(Box::pin(key.agree(peer.as_ref()).unwrap()));
         check_zeroed_on_drop(Box::pin(key.to_scalar()));
         check_zeroed_on_drop(Box::pin(key.to_pkcs8()));
@@ -121,26 +289,188 @@ fn ecdh() {
 }
 
 #[test]
-fn mlkem768() {
+fn oprf() {
+    use rind::oprf::*;
+    for suite in [
+        &RISTRETTO255_SHA512,
+        &P256_SHA256,
+        &P384_SHA384,
+        &P521_SHA512,
+    ] {
+        let key = ServerKey::generate(suite).unwrap();
+        let (blind, _) = Blind::new(suite, b"input").unwrap();
+        check_zeroed_on_drop(Box::pin(key.evaluate(b"input").unwrap()));
+        check_zeroed_on_drop(Box::pin(key.to_scalar()));
+        check_zeroed_on_drop(Box::pin(blind));
+        check_zeroed_on_drop(Box::pin(key));
+
+        let key = voprf::ServerKey::generate(suite).unwrap();
+        let (blind, _) = voprf::Blind::new(suite, b"input").unwrap();
+        check_zeroed_on_drop(Box::pin(key.to_scalar()));
+        check_zeroed_on_drop(Box::pin(blind));
+        check_zeroed_on_drop(Box::pin(key));
+    }
+}
+
+#[test]
+fn opaque() {
+    use rind::opaque::*;
+    // Each suite with its record's length.
+    for (suite, record_len) in [
+        (&RISTRETTO255_SHA512_ARGON2ID, 192),
+        (&P256_SHA256_ARGON2ID, 129),
+    ] {
+        let setup = ServerSetup::generate(suite).unwrap();
+        check_zeroed_on_drop(Box::pin(setup.to_bytes()));
+        let (registration, _) = ClientRegistration::start(suite, b"password").unwrap();
+        check_zeroed_on_drop(Box::pin(registration));
+        // A record whose client key is the server's, so no Argon2id runs.
+        let mut record = setup.public_key().to_vec();
+        record.resize(record_len, 0xa5);
+        let record = RegistrationRecord::new(suite, &record).unwrap();
+        let (client, ke1) = ClientLogin::start(suite, b"password").unwrap();
+        let credential = Credential {
+            identifier: b"user",
+            record: Some(&record),
+        };
+        let (server, _) = setup.login(&ke1, &credential, &Session::default()).unwrap();
+        check_zeroed_on_drop(Box::pin(client));
+        check_zeroed_on_drop(Box::pin(server));
+        check_zeroed_on_drop(Box::pin(record));
+        check_zeroed_on_drop(Box::pin(setup));
+    }
+}
+
+#[test]
+fn frost() {
+    use rind::frost::*;
+    for suite in [&ED25519_SHA512, &RISTRETTO255_SHA512, &P256_SHA256] {
+        let (mut shares, _) = deal(suite, 2, 3).unwrap();
+        let share = shares.pop().unwrap();
+        let (nonces, _) = SigningNonces::commit(&share).unwrap();
+        check_zeroed_on_drop(Box::pin(share.to_scalar()));
+        check_zeroed_on_drop(Box::pin(nonces));
+        check_zeroed_on_drop(Box::pin(share));
+    }
+}
+
+#[test]
+fn vrf() {
+    use rind::vrf::*;
+    for algorithm in [&ECVRF_EDWARDS25519_SHA512_TAI, &ECVRF_P256_SHA256_TAI] {
+        let key = KeyPair::generate(algorithm).unwrap();
+        check_zeroed_on_drop(Box::pin(key.to_seed()));
+        check_zeroed_on_drop(Box::pin(key));
+    }
+}
+
+#[test]
+fn mlkem() {
     use rind::kem::*;
-    let key = DecapsulationKey::generate(&ML_KEM_768).unwrap();
-    let (ciphertext, secret) = key.public_key().encapsulate().unwrap();
-    check_zeroed_on_drop(Box::pin(secret));
-    let decapsulated = DecapsulationKey::generate(&ML_KEM_768)
-        .unwrap()
-        .decapsulate(ciphertext.as_ref())
-        .unwrap();
-    check_zeroed_on_drop(Box::pin(decapsulated));
-    check_zeroed_on_drop(Box::pin(key));
+    fn check<A: Algorithm>() {
+        let key = DecapsulationKey::<A>::generate().unwrap();
+        let (ciphertext, secret) = key.public_key().encapsulate().unwrap();
+        check_zeroed_on_drop(Box::pin(secret));
+        let decapsulated = DecapsulationKey::<A>::generate()
+            .unwrap()
+            .decapsulate(&ciphertext);
+        check_zeroed_on_drop(Box::pin(decapsulated));
+        let seed = key.to_seed().unwrap();
+        check_zeroed_on_drop(Box::pin(
+            DecapsulationKey::<A>::from_seed(seed.as_ref()).unwrap(),
+        ));
+        check_zeroed_on_drop(Box::pin(seed));
+        check_zeroed_on_drop(Box::pin(key));
+    }
+    check::<MlKem512>();
+    check::<MlKem768>();
+    check::<MlKem1024>();
+    check::<XWing>();
+
+    // FIPS 203's expanded form, which only ML-KEM has.
+    macro_rules! expanded {
+        ($($set:ty),*) => {$(
+            let bytes = DecapsulationKey::<$set>::generate().unwrap().to_bytes();
+            check_zeroed_on_drop(Box::pin(
+                DecapsulationKey::<$set>::new(bytes.as_ref()).unwrap(),
+            ));
+            check_zeroed_on_drop(Box::pin(bytes));
+        )*};
+    }
+    expanded!(MlKem512, MlKem768, MlKem1024);
+
+    // The message an encapsulation is made from, which determines its secret.
+    check_zeroed_on_drop(Box::pin(Message::from_random_bytes(&mut [0x5a; 32])));
+}
+
+#[test]
+fn hpke() {
+    use rind::hpke::*;
+    for kem in [
+        &DHKEM_X25519_HKDF_SHA256,
+        &DHKEM_P256_HKDF_SHA256,
+        &DHKEM_P384_HKDF_SHA384,
+        &DHKEM_P521_HKDF_SHA512,
+    ] {
+        let key = PrivateKey::generate(kem).unwrap();
+        // Each AEAD keys the sealing contexts differently.
+        for aead in [&AES_128_GCM, &AES_256_GCM, &CHACHA20_POLY1305] {
+            let suite = Suite {
+                kdf: &HKDF_SHA256,
+                aead,
+            };
+            let (enc, sender) = Sender::new(suite, key.public_key(), b"info").unwrap();
+            check_zeroed_on_drop(Box::pin(sender));
+            check_zeroed_on_drop(Box::pin(
+                Recipient::new(suite, &key, enc.as_ref(), b"info").unwrap(),
+            ));
+            // A long message makes the state some CPUs keep for long messages.
+            check_heap_wiped(|| {
+                let (enc, mut sender) = Sender::new(suite, key.public_key(), b"info").unwrap();
+                let mut message = vec![0u8; 16384];
+                sender.seal_in_place_append_tag(b"", &mut message).unwrap();
+                check_zeroed_on_drop(Box::pin(sender));
+                let mut recipient = Recipient::new(suite, &key, enc.as_ref(), b"info").unwrap();
+                recipient.open_in_place(b"", &mut message).unwrap();
+                check_zeroed_on_drop(Box::pin(recipient));
+            });
+        }
+        for kdf in [&HKDF_SHA256, &HKDF_SHA384, &HKDF_SHA512] {
+            let (enc, exporter) = Exporter::sender(kdf, key.public_key(), b"info").unwrap();
+            check_zeroed_on_drop(Box::pin(exporter));
+            check_zeroed_on_drop(Box::pin(
+                Exporter::recipient(kdf, &key, enc.as_ref(), b"info").unwrap(),
+            ));
+        }
+        check_zeroed_on_drop(Box::pin(PrivateKey::derive(kem, b"ikm").unwrap()));
+        check_zeroed_on_drop(Box::pin(key));
+    }
 }
 
 #[test]
 fn hkdf() {
     use rind::hkdf::*;
 
-    let salt = Salt::new(&HKDF_SHA256, b"salt");
-    check_zeroed_on_drop(Box::pin(salt.extract(b"ikm")));
-    check_zeroed_on_drop(Box::pin(salt));
+    // An `Okm` holds only references to its `Prk` and info, so the keys it
+    // converts into are what hold its bytes.
+    for algorithm in [&legacy::HKDF_SHA1, &HKDF_SHA256, &HKDF_SHA384, &HKDF_SHA512] {
+        let salt = Salt::new(algorithm, b"salt");
+        let prk = salt.extract(b"ikm").unwrap();
+        let info: &[&[u8]] = &[b"info"];
+        check_zeroed_on_drop(Box::pin(Prk::from(prk.expand(info, algorithm).unwrap())));
+        check_zeroed_on_drop(Box::pin(rind::hmac::Key::from(
+            prk.expand(info, &rind::hmac::HMAC_SHA256).unwrap(),
+        )));
+        check_zeroed_on_drop(Box::pin(rind::aead::Key::from(
+            prk.expand(info, &rind::aead::AES_256_GCM).unwrap(),
+        )));
+        check_zeroed_on_drop(Box::pin(rind::aead::quic::HeaderProtectionKey::from(
+            prk.expand(info, &rind::aead::quic::CHACHA20).unwrap(),
+        )));
+        check_zeroed_on_drop(Box::pin(Prk::new(algorithm, &[0xff; 32])));
+        check_zeroed_on_drop(Box::pin(prk));
+        check_zeroed_on_drop(Box::pin(salt));
+    }
 }
 
 #[test]
@@ -158,6 +488,68 @@ fn hmac() {
 }
 
 #[test]
+fn spake2plus() {
+    use rind::spake2plus::*;
+
+    let w0 = [0xff; 32];
+    let w1 = [0xee; 32];
+    check_zeroed_on_drop(Box::pin(ProverSecrets::new(&w0, &w1).unwrap()));
+    check_zeroed_on_drop(Box::pin(VerifierRecord::from_w1(&w0, &w1).unwrap()));
+
+    let (share_p, prover) = ProverSecrets::new(&w0, &w1)
+        .unwrap()
+        .start(
+            &RFC9383,
+            &Session {
+                context: b"context",
+                id_prover: b"prover",
+                id_verifier: b"verifier",
+            },
+        )
+        .unwrap();
+    let (_, _, verifier) = VerifierRecord::from_w1(&w0, &w1)
+        .unwrap()
+        .start(
+            &RFC9383,
+            &Session {
+                context: b"context",
+                id_prover: b"prover",
+                id_verifier: b"verifier",
+            },
+            &share_p,
+        )
+        .unwrap();
+    check_zeroed_on_drop(Box::pin(prover));
+    check_zeroed_on_drop(Box::pin(verifier));
+
+    let (share_p, prover) = ProverSecrets::new(&w0, &w1)
+        .unwrap()
+        .start(
+            &RFC9383,
+            &Session {
+                context: b"context",
+                id_prover: b"prover",
+                id_verifier: b"verifier",
+            },
+        )
+        .unwrap();
+    let (share_v, confirm_v, _) = VerifierRecord::from_w1(&w0, &w1)
+        .unwrap()
+        .start(
+            &RFC9383,
+            &Session {
+                context: b"context",
+                id_prover: b"prover",
+                id_verifier: b"verifier",
+            },
+            &share_p,
+        )
+        .unwrap();
+    let (_, key) = prover.finish(&share_v, &confirm_v).unwrap();
+    check_zeroed_on_drop(Box::pin(key));
+}
+
+#[test]
 fn pbkdf2() {
     use rind::pbkdf2::*;
 
@@ -172,14 +564,31 @@ fn pbkdf2() {
 }
 
 #[test]
+fn argon2() {
+    check_zeroed_on_drop(Box::pin(rind::argon2::Secret::new(b"password")));
+}
+
+#[test]
 fn aead() {
     use rind::aead::{
-        AES_128_GCM, AES_192_GCM, AES_256_GCM, CHACHA20_POLY1305, Key, RandomizedNonceKey,
+        AES_128_GCM, AES_192_GCM, AES_256_GCM, CHACHA20_POLY1305, Key, Nonce, RandomizedNonceKey,
     };
 
     for algorithm in [&AES_128_GCM, &AES_192_GCM, &AES_256_GCM, &CHACHA20_POLY1305] {
         let key = Key::new(algorithm, &[0xffu8; 32][..algorithm.key_len()]).unwrap();
+        check_zeroed_on_drop(Box::pin(key.clone()));
         check_zeroed_on_drop(Box::pin(key));
+        // A long message makes the state some CPUs keep for long messages,
+        // such as Zen 5's verified-garbage key context, which a clone copies
+        // into a block of its own.
+        check_heap_wiped(|| {
+            let key = Key::new(algorithm, &[0xffu8; 32][..algorithm.key_len()]).unwrap();
+            let nonce = Nonce::assume_unique_for_key([0; 12]);
+            key.seal_in_place_separate_tag(nonce, b"", &mut [0u8; 16384])
+                .unwrap();
+            check_zeroed_on_drop(Box::pin(key.clone()));
+            check_zeroed_on_drop(Box::pin(key));
+        });
     }
     check_zeroed_on_drop(Box::pin(RandomizedNonceKey::new(&[0xffu8; 32])));
 
@@ -193,6 +602,14 @@ fn aead() {
         let key = &[0xffu8; 32][..len];
         let key = gcm::Key::new(algorithm, key, TagLength::Truncated32).unwrap();
         check_zeroed_on_drop(Box::pin(key));
+        check_heap_wiped(|| {
+            let key = &[0xffu8; 32][..len];
+            let key = gcm::Key::new(algorithm, key, TagLength::Truncated32).unwrap();
+            let iv = gcm::Iv::assume_unique_for_key(&[0; 12]).unwrap();
+            key.seal_in_place_separate_tag(iv, b"", &mut [0u8; 16384])
+                .unwrap();
+            check_zeroed_on_drop(Box::pin(key));
+        });
     }
 
     use rind::aead::quic::{AES_128, AES_256, CHACHA20, HeaderProtectionKey};
@@ -226,9 +643,24 @@ fn key_wrap() {
     }
 }
 
-fn check_zeroed_on_drop<T: Unpin>(value: Pin<Box<T>>) {
-    let ptr = value.deref() as *const T as *const u8;
-    let len = size_of::<T>();
+// With the `zeroize` feature, every type this file checks claims
+// `ZeroizeOnDrop`, and the check proves the claim.
+#[cfg(feature = "zeroize")]
+use zeroize::ZeroizeOnDrop as Wipes;
+#[cfg(not(feature = "zeroize"))]
+trait Wipes {}
+#[cfg(not(feature = "zeroize"))]
+impl<T> Wipes for T {}
+
+fn check_zeroed_on_drop<T: Unpin + Wipes>(value: Pin<Box<T>>) {
+    check_span_zeroed_on_drop(value, 0, size_of::<T>());
+}
+
+/// Checks that dropping `value` zeroes its `len` bytes from offset `at`.
+fn check_span_zeroed_on_drop<T: Unpin + Wipes>(value: Pin<Box<T>>, at: usize, len: usize) {
+    assert!(at + len <= size_of::<T>());
+    // SAFETY: `at + len` is within `value`.
+    let ptr = unsafe { (value.deref() as *const T as *const u8).add(at) };
     assert_ne!(len, 0);
     println!("this value is {len} bytes in length");
     let before_drop = read_into_vec(ptr, len);
@@ -250,16 +682,24 @@ fn check_zeroed_on_drop<T: Unpin>(value: Pin<Box<T>>) {
     let addr = Box::into_raw(unsafe { Pin::into_inner_unchecked(value) });
 
     // SAFETY: We obtained `addr` by unwrapping a valid `Box<T>`, so it is aligned and non-null.
+    DROPPING.set(true);
+    UNWIPED.set((0, 0));
     unsafe {
         ptr::drop_in_place(addr);
     }
+    DROPPING.set(false);
+    let (unwiped, size) = UNWIPED.get();
+    assert_eq!(
+        unwiped, 0,
+        "the drop freed heap blocks it did not wipe, the last {size} bytes"
+    );
     let after_drop = read_into_vec(ptr, len);
     // SAFETY: We obtained `addr` by unwrapping a valid `Box<T>`, so it is allocated and `T-`aligned.
     unsafe {
         dealloc(addr as *mut u8, Layout::new::<T>());
     }
 
-    for i in HEAP_FREELIST_ZONE.0..len - HEAP_FREELIST_ZONE.1 {
+    for i in 0..len {
         if after_drop[i] != 0x00 {
             println!("before_drop: {before_drop:02x?}");
             println!("after_drop: {after_drop:02x?}");
@@ -281,9 +721,3 @@ fn read_into_vec(ptr: *const u8, len: usize) -> Vec<u8> {
     }
     out
 }
-
-/// Bytes written by the heap to (probably) keep the freed chunk
-/// in the freelist.
-///
-/// These values from observation; likely very fragile.
-const HEAP_FREELIST_ZONE: (usize, usize) = (16, 0);

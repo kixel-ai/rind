@@ -13,8 +13,12 @@
 /// critical path. `black_box` also hides it, but through memory, and measured
 /// 9% slower on an i7-8700.
 #[inline(always)]
+#[cfg(not(any(target_family = "wasm", miri)))]
 // The operand appears only in a comment, so no register width is printed.
-#[allow(asm_sub_register)]
+#[allow(
+    asm_sub_register,
+    reason = "the operand appears only in a comment, so its register width never matters"
+)]
 fn opaque(mut v: u32) -> u32 {
     // SAFETY: the assembly is empty, so it reads, writes, and clobbers
     // nothing but returns `v` in the register it took it in.
@@ -22,6 +26,15 @@ fn opaque(mut v: u32) -> u32 {
         core::arch::asm!("/* {0} */", inout(reg) v, options(pure, nomem, nostack, preserves_flags));
     }
     v
+}
+
+// WebAssembly has no stable inline assembly or general-purpose register class,
+// and Miri runs none. Keep the reassociation barrier without changing MD5's
+// arithmetic.
+#[inline(always)]
+#[cfg(any(target_family = "wasm", miri))]
+fn opaque(v: u32) -> u32 {
+    core::hint::black_box(v)
 }
 
 fn md5_compress_block(state: &mut [u32; 4], block: &[u8; 64]) {
@@ -143,7 +156,7 @@ fn md5_compress_block(state: &mut [u32; 4], block: &[u8; 64]) {
 
 /// Compresses `blocks`, a whole number of 64-byte blocks, into `state`.
 pub(crate) fn md5_compress_blocks(state: &mut [u32; 4], blocks: &[u8]) {
-    debug_assert!(blocks.len().is_multiple_of(64));
+    assert!(blocks.len().is_multiple_of(64));
 
     let (chunks, _) = blocks.as_chunks::<64>();
     for block in chunks {

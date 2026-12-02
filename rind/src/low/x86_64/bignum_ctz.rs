@@ -1,5 +1,10 @@
 // generated source. do not edit.
-#![allow(non_upper_case_globals, unused_macros, unused_imports)]
+#![allow(
+    non_upper_case_globals,
+    unused_macros,
+    unused_imports,
+    reason = "generated from assembly: constants keep their assembly names, and a routine uses only some of the shared macros"
+)]
 use crate::low::macros::*;
 
 // Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
@@ -53,6 +58,7 @@ macro_rules! wshort {
     };
 }
 
+// Transliterated from s2n-bignum's x86/generic/bignum_ctz.S.
 /// Count trailing zero bits
 ///
 /// Input x[k]; output function return
@@ -112,4 +118,11 @@ pub(crate) fn bignum_ctz(x: &[u64]) -> usize {
             )
     };
     ret as usize
+}
+
+#[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
+#[test]
+fn abi() {
+    crate::low::abi::call!(bignum_ctz, &[0, 0, 4, 1]);
 }

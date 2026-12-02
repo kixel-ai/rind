@@ -1,5 +1,10 @@
 // generated source. do not edit.
-#![allow(non_upper_case_globals, unused_macros, unused_imports)]
+#![allow(
+    non_upper_case_globals,
+    unused_macros,
+    unused_imports,
+    reason = "generated from assembly: constants keep their assembly names, and a routine uses only some of the shared macros"
+)]
 use crate::low::macros::*;
 
 // Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
@@ -48,6 +53,7 @@ macro_rules! a {
     };
 }
 
+// Transliterated from s2n-bignum's arm/generic/bignum_mux.S.
 /// Multiplex/select z := x (if p nonzero) or z := y (if p zero)
 ///
 /// Inputs p, x[k], y[k]; output z[k]
@@ -55,8 +61,8 @@ macro_rules! a {
 /// It is assumed that all numbers x, y and z have the same size k digits.
 #[inline(never)]
 pub(crate) fn bignum_mux(p: u64, z: &mut [u64], x_if_p: &[u64], y_if_not_p: &[u64]) {
-    debug_assert!(z.len() == x_if_p.len());
-    debug_assert!(z.len() == y_if_not_p.len());
+    assert!(z.len() == x_if_p.len());
+    assert!(z.len() == y_if_not_p.len());
     // SAFETY: inline assembly. see [crate::low::inline_assembly_safety] for safety info.
     unsafe {
         core::arch::asm!(
@@ -84,4 +90,11 @@ pub(crate) fn bignum_mux(p: u64, z: &mut [u64], x_if_p: &[u64], y_if_not_p: &[u6
         out("x5") _,
             )
     };
+}
+
+#[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
+#[test]
+fn abi() {
+    crate::low::abi::call!(bignum_mux, 1, &mut [0; 4], &[1; 4], &[2; 4]);
 }

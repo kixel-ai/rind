@@ -141,6 +141,7 @@ pub const fn compile_time_assert_sync<T: Sync>() {}
 
 /// `compile_time_assert_std_error_error::<T>();` fails to compile if `T`
 /// doesn't implement `std::error::Error`.
+#[cfg(feature = "std")]
 pub const fn compile_time_assert_std_error_error<T: std::error::Error>() {}
 
 /// A test case. A test case consists of a set of named attributes. Every
@@ -411,61 +412,5 @@ fn parse_test_case(
                 attributes.push((String::from(key), String::from(value), false));
             }
         }
-    }
-}
-
-/// The part of ring's `io::der` the RSA tests use to check their vectors,
-/// which rind-ring does not offer.
-pub mod der {
-    use ring::error;
-
-    pub enum Tag {
-        Sequence = 0x30,
-    }
-
-    pub struct Positive<'a>(untrusted::Input<'a>);
-
-    impl<'a> Positive<'a> {
-        pub fn big_endian_without_leading_zero(&self) -> &'a [u8] {
-            let bytes = self.0.as_slice_less_safe();
-            match bytes {
-                [0, rest @ ..] => rest,
-                _ => bytes,
-            }
-        }
-    }
-
-    fn read<'a>(
-        input: &mut untrusted::Reader<'a>,
-        tag: u8,
-    ) -> Result<untrusted::Input<'a>, error::Unspecified> {
-        if input.read_byte()? != tag {
-            return Err(error::Unspecified);
-        }
-        let len = match input.read_byte()? {
-            len @ 0..=0x7f => usize::from(len),
-            0x81 => usize::from(input.read_byte()?),
-            0x82 => usize::from(u16::from_be_bytes([input.read_byte()?, input.read_byte()?])),
-            _ => return Err(error::Unspecified),
-        };
-        Ok(input.read_bytes(len)?)
-    }
-
-    pub fn nested<'a, F, R>(
-        input: &mut untrusted::Reader<'a>,
-        tag: Tag,
-        error: error::Unspecified,
-        decoder: F,
-    ) -> Result<R, error::Unspecified>
-    where
-        F: FnOnce(&mut untrusted::Reader<'a>) -> Result<R, error::Unspecified>,
-    {
-        read(input, tag as u8)?.read_all(error, decoder)
-    }
-
-    pub fn positive_integer<'a>(
-        input: &mut untrusted::Reader<'a>,
-    ) -> Result<Positive<'a>, error::Unspecified> {
-        read(input, 0x02).map(Positive)
     }
 }

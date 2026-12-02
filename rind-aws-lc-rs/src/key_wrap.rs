@@ -2,6 +2,11 @@
 
 use core::fmt;
 
+// With `fips`, key wrap runs in rind-fips's module, whose API is rind's.
+use rind::key_wrap::Mode;
+#[cfg(feature = "fips")]
+use rind_fips as rind;
+
 use crate::error::{Unspecified, unspecified};
 use crate::sealed::Sealed;
 
@@ -30,11 +35,11 @@ pub struct AesBlockCipher {
     key_len: usize,
 }
 
-impl AesBlockCipher {
-    fn rind(&self) -> &'static rind::cipher::Algorithm {
-        match self.id {
-            BlockCipherId::Aes128 => &rind::key_wrap::AES_128,
-            BlockCipherId::Aes256 => &rind::key_wrap::AES_256,
+impl BlockCipherId {
+    fn rind(self) -> &'static rind::cipher::Algorithm {
+        match self {
+            Self::Aes128 => &rind::key_wrap::AES_128,
+            Self::Aes256 => &rind::key_wrap::AES_256,
         }
     }
 }
@@ -118,16 +123,14 @@ pub struct KeyEncryptionKey<Cipher: BlockCipher> {
     kek: rind::key_wrap::AesKek,
 }
 
-impl KeyEncryptionKey<AesBlockCipher> {
+impl<Cipher: BlockCipher> KeyEncryptionKey<Cipher> {
     /// Makes a key encryption key from `key`, which must be `cipher`'s key
     /// length.
-    pub fn new(cipher: &'static AesBlockCipher, key: &[u8]) -> Result<Self, Unspecified> {
-        let kek = rind::key_wrap::AesKek::new(cipher.rind(), key).map_err(unspecified)?;
+    pub fn new(cipher: &'static Cipher, key: &[u8]) -> Result<Self, Unspecified> {
+        let kek = rind::key_wrap::AesKek::new(cipher.id().rind(), key).map_err(unspecified)?;
         Ok(Self { cipher, kek })
     }
-}
 
-impl<Cipher: BlockCipher> KeyEncryptionKey<Cipher> {
     /// The block cipher's identity.
     pub fn block_cipher_id(&self) -> BlockCipherId {
         self.cipher.id()
@@ -144,7 +147,9 @@ impl KeyWrap for KeyEncryptionKey<AesBlockCipher> {
     ) -> Result<&'output mut [u8], Unspecified> {
         let len = plaintext.len().checked_add(8).ok_or(Unspecified)?;
         let output = output.get_mut(..len).ok_or(Unspecified)?;
-        self.kek.wrap(plaintext, output).map_err(unspecified)?;
+        self.kek
+            .wrap_key(Mode::Kw, plaintext, output)
+            .map_err(unspecified)?;
         Ok(output)
     }
 
@@ -155,8 +160,9 @@ impl KeyWrap for KeyEncryptionKey<AesBlockCipher> {
     ) -> Result<&'output mut [u8], Unspecified> {
         let len = ciphertext.len().checked_sub(8).ok_or(Unspecified)?;
         let output = output.get_mut(..len).ok_or(Unspecified)?;
-        self.kek.unwrap(ciphertext, output).map_err(unspecified)?;
-        Ok(output)
+        self.kek
+            .unwrap_key(Mode::Kw, ciphertext, output)
+            .map_err(unspecified)
     }
 }
 
@@ -173,7 +179,7 @@ impl KeyWrapPadded for KeyEncryptionKey<AesBlockCipher> {
             .ok_or(Unspecified)?;
         let output = output.get_mut(..len).ok_or(Unspecified)?;
         self.kek
-            .wrap_padded(plaintext, output)
+            .wrap_key(Mode::Kwp, plaintext, output)
             .map_err(unspecified)?;
         Ok(output)
     }
@@ -186,7 +192,7 @@ impl KeyWrapPadded for KeyEncryptionKey<AesBlockCipher> {
         let len = ciphertext.len().checked_sub(8).ok_or(Unspecified)?;
         let output = output.get_mut(..len).ok_or(Unspecified)?;
         self.kek
-            .unwrap_padded(ciphertext, output)
+            .unwrap_key(Mode::Kwp, ciphertext, output)
             .map_err(unspecified)
     }
 }

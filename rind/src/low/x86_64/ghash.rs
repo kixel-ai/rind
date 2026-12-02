@@ -14,6 +14,7 @@ use core::mem;
 
 use super::aes_gcm_avx::AvxKernel;
 use super::aes_gcm_vaes::VaesKernel;
+use super::aes_gcm_vg::LazyVgKey;
 use super::cpu::{
     HaveAesHardware, HaveAvx512ForAesGcm, HaveAvxMovbeForAesGcm, HaveSsse3, HaveVaesAvx2ForAesGcm,
 };
@@ -43,18 +44,19 @@ macro_rules! reduce {
         let $mi = _mm_xor_si128($mi, $hi);
 
         let ls = _mm_shuffle_epi32($lo, 0b01_00_11_10);
-        let $lo = _mm_clmulepi64_si128(GF128_POLY_HI, $lo, 0x00);
+        let $lo = _mm_clmulepi64_si128(u128_to_m128i(GF128_POLY_HI), $lo, 0x00);
         let $mi = _mm_xor_si128($mi, ls);
         let $mi = _mm_xor_si128($mi, $lo);
 
         let ms = _mm_shuffle_epi32($mi, 0b01_00_11_10);
-        let $mi = _mm_clmulepi64_si128(GF128_POLY_HI, $mi, 0x00);
+        let $mi = _mm_clmulepi64_si128(u128_to_m128i(GF128_POLY_HI), $mi, 0x00);
         let $hi = _mm_xor_si128($hi, ms);
         let $hi = _mm_xor_si128($hi, $mi);
         $hi
     }};
 }
 
+#[derive(Clone)]
 pub(crate) enum GhashTable {
     Clmul(ClmulTable),
     /// VAES without AVX-512: Vale's AES-GCM or the PCLMULQDQ path for short
@@ -98,8 +100,20 @@ impl GhashTable {
     }
 }
 
+impl GhashTable {
+    /// Wipes and frees what the table keeps on the heap, VG's key context:
+    /// a whole-value wipe of a key holding this table, which skips its drop,
+    /// must call this first.
+    pub(crate) fn release(&mut self) {
+        if let Self::Avx512(GhashTableAvx512 { vg: Some(vg), .. }) = self {
+            vg.wipe();
+        }
+    }
+}
+
 impl Drop for GhashTable {
     fn drop(&mut self) {
+        self.release();
         low::zeroise_value(self);
     }
 }
@@ -109,6 +123,7 @@ impl low::generic::zeroise::Zeroable for GhashTable {}
 
 /// Powers of a GHASH key for PCLMULQDQ, which only a `HaveAesHardware` token
 /// builds.
+#[derive(Clone)]
 pub(crate) struct ClmulTable {
     /// H, H^2, H^3, H^4, ... H^8
     powers: [__m128i; 8],
@@ -201,6 +216,10 @@ impl ClmulTable {
     /// Hashes the fewer than eight blocks after `add`'s chunks, zero-padding
     /// the last: block `i` of `n` is multiplied by H^(n-i), so the sum needs
     /// one reduction rather than one per block.
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "bytes is under eight blocks, so n <= 8, the number of powers"
+    )]
     #[target_feature(enable = "pclmulqdq,ssse3")]
     fn add_tail(&self, bytes: &[u8], current: __m128i) -> __m128i {
         if bytes.is_empty() {
@@ -226,12 +245,16 @@ impl ClmulTable {
     }
 }
 
+#[derive(Clone)]
 pub(crate) struct GhashTableAvx512 {
     /// For inputs too short to fill the 512-bit vectors.
     pub(crate) clmul: ClmulTable,
     /// BoringSSL's 512-bit kernel, for long messages, whose table also holds
     /// the powers the 512-bit multiplies here take.
     pub(crate) vaes: VaesKernel,
+    /// pyca/verified-garbage's key context, made on first use, for the
+    /// messages its AES-GCM is faster at, on the CPUs where it is.
+    pub(crate) vg: Option<LazyVgKey>,
     pub(crate) token: HaveAvx512ForAesGcm,
 }
 
@@ -239,14 +262,20 @@ impl GhashTableAvx512 {
     pub(crate) fn new(h: u128, hw: HaveAesHardware, token: HaveAvx512ForAesGcm) -> Self {
         let vaes = VaesKernel::avx512(h, token);
         let clmul = ClmulTable::from_powers(vaes.powers(), hw);
-        Self { clmul, vaes, token }
+        let vg = LazyVgKey::new(token);
+        Self {
+            clmul,
+            vaes,
+            vg,
+            token,
+        }
     }
 
     /// H^16, H^15, ... H^1: descending, so a tail of `n` blocks multiplies
     /// by the last `n`.
     fn powers(&self) -> &[__m512i; 4] {
         let powers = self.vaes.powers();
-        debug_assert_eq!(powers.len(), 16);
+        assert_eq!(powers.len(), 16);
         // SAFETY: the 512-bit kernel's table holds 16 powers, 64-byte
         // aligned as `__m512i` needs, and any bits are a valid `__m512i`.
         unsafe { &*powers.as_ptr().cast() }
@@ -323,6 +352,10 @@ impl<'a> Ghash<'a> {
 
     /// Inputs `bytes`, zero-padded, by `ghash`, which folds whole blocks into
     /// the state in GCM's byte order.
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "as_chunks leaves a tail under 16 bytes"
+    )]
     fn add_by(&mut self, bytes: &[u8], ghash: impl Fn(&mut [u8; 16], &[[u8; 16]])) {
         let mut xi = self.xi();
         let (blocks, tail) = bytes.as_chunks::<16>();
@@ -480,6 +513,11 @@ pub(crate) fn _mul16(
 /// `x` holds the tail's blocks byte-reversed and zero-padded, so the vectors
 /// past it are zero. Block `i` of `n` is multiplied by H^(n-i), so the sum
 /// needs one reduction rather than one per block.
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "len <= 256, so n <= 16 = powers.len(), 4 * j < n, and 1 <= h.len() <= 4"
+)]
 #[inline]
 #[target_feature(enable = "vpclmulqdq,avx512f,avx512vl")]
 pub(crate) fn _mul_tail(
@@ -488,13 +526,15 @@ pub(crate) fn _mul_tail(
     x: [__m512i; 4],
     len: usize,
 ) -> __m128i {
+    // `x` holds at most 16 blocks, and the table 16 powers.
+    assert!(len <= 256);
     let n = len.div_ceil(16);
     if n == 0 {
         return current;
     }
 
-    // `table.powers()` descends to H^1, so H^n is `n` blocks before its end.
-    let powers = table.powers().as_ptr().cast::<__m128i>();
+    // The powers descend to H^1, so H^n is `n` blocks before their end.
+    let powers = table.vaes.powers();
     let (mut lo, mut mi, mut hi) = (
         _mm512_setzero_si512(),
         _mm512_setzero_si512(),
@@ -505,11 +545,13 @@ pub(crate) fn _mul_tail(
             0 => _mm512_xor_epi64(x, _mm512_inserti32x4::<0>(_mm512_setzero_si512(), current)),
             _ => x,
         };
-        // Two quadwords per block, for up to four blocks left from here on.
-        let mask = u8::MAX >> (8 - 2 * (n - 4 * j).min(4));
-        // SAFETY: the vector starts at H^(n-4j), within `table.powers()`, and
-        // the mask stops it at H^1, the last; masked-off lanes are not read.
-        let h = unsafe { _mm512_maskz_loadu_epi64(mask, powers.add(16 - n + 4 * j).cast()) };
+        // Up to four blocks left from here on, from H^(n-4j); slicing them
+        // bounds the load by the table, whatever the arithmetic.
+        let h = &powers[16 - n + 4 * j..][..(n - 4 * j).min(4)];
+        // Two quadwords per block.
+        let mask = u8::MAX >> (8 - 2 * h.len());
+        // SAFETY: the mask covers `h`; masked-off lanes are not read.
+        let h = unsafe { _mm512_maskz_loadu_epi64(mask, h.as_ptr().cast()) };
         lo = _mm512_xor_epi32(lo, _mm512_clmulepi64_epi128(x, h, 0x00));
         mi = _mm512_ternarylogic_epi32(
             mi,
@@ -544,7 +586,7 @@ fn gf128_big_endian(h: __m128i) -> __m128i {
     let t = _mm_shuffle_epi32(h, 0b11_01_00_11);
     let t = _mm_srai_epi32(t, 31);
     let h = _mm_add_epi64(h, h);
-    let t = _mm_and_si128(GF128_POLY_CARRY_MASK, t);
+    let t = _mm_and_si128(u128_to_m128i(GF128_POLY_CARRY_MASK), t);
     _mm_xor_si128(h, t)
 }
 
@@ -586,10 +628,16 @@ fn load_be(block: &[u8; 16]) -> __m128i {
 /// length alone. Copying to a zeroed block instead calls `memcpy`, whose
 /// narrow stores then stall the block's 16-byte load, which nearly doubled a
 /// short seal's time on Xeons under a partial-block AAD, such as QUIC's.
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    clippy::unwrap_used,
+    reason = "n < 16, and each arm reads only within its n bytes and shifts by under 64"
+)]
 #[inline]
 pub(crate) fn load_partial(bytes: &[u8]) -> __m128i {
     let n = bytes.len();
-    debug_assert!(n < 16);
+    assert!(n < 16);
     let le64 = |i: usize| u64::from_le_bytes(bytes[i..i + 8].try_into().unwrap());
     let le32 = |i: usize| u64::from(u32::from_le_bytes(bytes[i..i + 4].try_into().unwrap()));
     let (lo, hi) = match n {
@@ -609,10 +657,15 @@ pub(crate) fn load_partial(bytes: &[u8]) -> __m128i {
 
 /// Stores the first `out.len()` bytes, fewer than 16, of `block` in GCM's
 /// byte order, without `load_partial`'s `memcpy` either.
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "n < 16, and each arm writes only within its n bytes and shifts by under 64"
+)]
 #[inline]
 pub(crate) fn store_partial(out: &mut [u8], block: __m128i) {
     let n = out.len();
-    debug_assert!(n < 16);
+    assert!(n < 16);
     // SAFETY: every x86_64 CPU has SSE2
     let (lo, hi) = unsafe {
         (
@@ -641,10 +694,12 @@ pub(crate) fn store_partial(out: &mut [u8], block: __m128i) {
     }
 }
 
+/// `v` as a vector, its bits unchanged: computed from its halves, rather than
+/// transmuted, so that Aeneas translates it.
 #[inline]
-fn u128_to_m128i(v: u128) -> __m128i {
-    // SAFETY: sizeof(u128) == sizeof(__m128i), all bits have same meaning
-    unsafe { mem::transmute(v) }
+pub(super) fn u128_to_m128i(v: u128) -> __m128i {
+    // SAFETY: every x86_64 CPU has SSE2
+    unsafe { _mm_set_epi64x((v >> 64) as i64, v as i64) }
 }
 
 // SAFETY: sizeof(u128) == sizeof(__m128i), all bits have same meaning
@@ -661,8 +716,7 @@ const TERNARY_XOR: i32 = 0x96;
 /// R is 0xe100..00u128
 ///
 /// We need this in a __m128i, but only the bottom 64-bits are used.
-// SAFETY: sizeof(u128) == sizeof(__m128i), all bits have same meaning
-const GF128_POLY_HI: __m128i = unsafe { mem::transmute(0xc2000000_00000000u128) };
+const GF128_POLY_HI: u128 = 0xc2000000_00000000;
 
 /// The same as GF128_POLY_HI, but in the top qword.
 // SAFETY: sizeof(u128) == sizeof(__m128i), all bits have same meaning
@@ -670,9 +724,7 @@ const GF128_POLY_LO: __m128i =
     unsafe { mem::transmute([0xc2000000_00000000_00000000_00000000u128]) };
 
 /// This is, again, R rotated left by one, but with a 2^64 term
-// SAFETY: sizeof(u128) == sizeof(__m128i), all bits have same meaning
-const GF128_POLY_CARRY_MASK: __m128i =
-    unsafe { mem::transmute(0xc2000000_00000001_00000000_00000001u128) };
+const GF128_POLY_CARRY_MASK: u128 = 0xc2000000_00000001_00000000_00000001;
 
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]

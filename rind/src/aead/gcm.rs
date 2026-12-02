@@ -18,6 +18,7 @@ use crate::mid::aes_gcm::AesGcm;
 /// unless a protocol fixes a shorter tag; SP 800-38D's Appendix C bounds how
 /// much one key may open under 32- and 64-bit tags.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 #[repr(u8)]
 pub enum TagLength {
     /// The whole 128-bit tag.
@@ -73,24 +74,26 @@ impl fmt::Debug for Iv<'_> {
 }
 
 /// An AES-GCM key that takes an IV of any length and makes tags of one
-/// [`TagLength`], as WebCrypto's AES-GCM does; wiped on drop under the `wipe` feature.
+/// [`TagLength`], as WebCrypto's AES-GCM does; wiped on drop.
 ///
 /// Prefer [`super::Key`], whose 96-bit nonces and full tags are what
 /// protocols use; GCM hashes an IV of any other length into its counter,
 /// which weakens its bounds. The caller owns IV uniqueness, as for a
 /// [`super::Nonce`].
 pub struct Key {
-    // An `aead::Key`, so a 96-bit IV takes its path, the one `proofs/` covers
-    // on x86_64, compiled as when it had no other caller.
+    // An `aead::Key`, so a 96-bit IV takes its path, compiled as when it had
+    // no other caller.
     key: ManuallyDrop<super::Key>,
     tag_len: TagLength,
 }
 
 // All-zero is an `aead::Key` of zeroes and a full tag, as `Zeroable`
-// requires. The key owns no memory beyond itself, so its own drop would only
-// wipe what this one does; `ManuallyDrop` skips that second pass.
+// requires. Once released, the key owns no memory beyond itself, so its own
+// drop would only wipe what this one does; `ManuallyDrop` skips that second
+// pass.
 impl Drop for Key {
     fn drop(&mut self) {
+        self.key.release();
         // Wipes the padding too, not only the key.
         zeroise_value(self);
     }
@@ -159,6 +162,10 @@ impl Key {
                 let nonce = Nonce::assume_unique_for_key(nonce);
                 tag.bytes = self.key.seal_in_place_separate_tag(nonce, aad, in_out)?.0;
             }
+            #[expect(
+                clippy::indexing_slicing,
+                reason = "tag.len is a TagLength's byte count, at most 16 = tag.bytes.len()"
+            )]
             Err(_) => {
                 self.aes_gcm()
                     .encrypt_any(iv.0, aad, in_out, &mut tag.bytes[..tag.len])?;
@@ -241,13 +248,25 @@ impl Key {
 }
 
 /// A tag [`Key`] sealed, of its [`TagLength`].
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy)]
 pub struct Tag {
     bytes: [u8; 16],
     len: usize,
 }
 
+impl fmt::Debug for Tag {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Tag")
+            .field("len", &self.len)
+            .finish_non_exhaustive()
+    }
+}
+
 impl AsRef<[u8]> for Tag {
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "len is a TagLength's byte count, at most 16 = bytes.len()"
+    )]
     fn as_ref(&self) -> &[u8] {
         &self.bytes[..self.len]
     }
@@ -263,6 +282,46 @@ mod tests {
 
     fn iv(iv: &[u8]) -> Iv<'_> {
         Iv::assume_unique_for_key(iv).unwrap()
+    }
+
+    #[test]
+    fn acvp() {
+        for name in ["ACVP-AES-GCM-1.0", "ACVP-AES-GMAC-1.0"] {
+            for group in crate::test::acvp(name) {
+                assert_eq!(group.str("ivGen"), "external");
+                let tag_len = match group.int("tagLen") {
+                    128 => TagLength::Full,
+                    32 => TagLength::Truncated32,
+                    other => panic!("unexpected tag length {other}"),
+                };
+                for test in group.tests() {
+                    let key = test.hex("key");
+                    let key = Key::new(crate::cipher::aes(key.len()), &key, tag_len).unwrap();
+                    let (iv_bytes, aad) = (test.hex("iv"), test.hex("aad"));
+                    let (pt, ct, tag) = (test.hex("pt"), test.hex("ct"), test.hex("tag"));
+                    match group.str("direction") {
+                        "encrypt" => {
+                            let mut text = pt;
+                            let sealed = key
+                                .seal_in_place_separate_tag(iv(&iv_bytes), &aad, &mut text)
+                                .unwrap();
+                            assert_eq!((text, sealed.as_ref()), (ct, &tag[..]));
+                        }
+                        "decrypt" => {
+                            let mut text = ct;
+                            let opened = key
+                                .open_in_place_separate_tag(iv(&iv_bytes), &aad, &tag, &mut text)
+                                .map(|pt| pt.to_vec());
+                            match test.flag("testPassed") {
+                                true => assert_eq!(opened.unwrap(), pt),
+                                false => assert_eq!(opened, Err(Error::DecryptFailed)),
+                            }
+                        }
+                        other => panic!("unexpected direction {other}"),
+                    }
+                }
+            }
+        }
     }
 
     const TAG_LENGTHS: [TagLength; 7] = [
@@ -339,7 +398,7 @@ mod tests {
 
         for file in ["gcmDecrypt128", "gcmDecrypt192", "gcmDecrypt256"] {
             process_cavp(
-                format!("../thirdparty/cavp/gcm/{file}.rsp"),
+                format!("../thirdparty/vectors/cavp/gcm/{file}.rsp"),
                 &mut State::default(),
             );
         }
@@ -352,7 +411,10 @@ mod tests {
                 encrypt: true,
                 ..Default::default()
             };
-            process_cavp(format!("../thirdparty/cavp/gcm/{file}.rsp"), &mut state);
+            process_cavp(
+                format!("../thirdparty/vectors/cavp/gcm/{file}.rsp"),
+                &mut state,
+            );
         }
     }
 

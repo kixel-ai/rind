@@ -1,14 +1,14 @@
-# m1: MoQ coverage and Bun
+# m1: MoQ coverage
 
 ## Goal
 
 rind carries everything [MoQ](https://github.com/moq-dev/moq) needs to take
-all its cryptography from rind, on every target MoQ releases, and publishes it.
-Bun's fastest asymmetric operations run on rind, ahead of Bun writing its own.
-
-## Required
-
-- [Bun runs its fastest asymmetric crypto on rind](/quest/m1/bun.md) - Ed25519, X25519, P-384, and P-521 in Bun on rind, before Bun writes its own
-- [The launch post can say what building rind cost in AI tokens, time, and money](/quest/m1/ai-usage.md) - tokens, agent and maintainer hours, and API-price cost, before the post
-- [rind's launch blog post is published](/quest/m1/launch-post.md) - the Bun PR waits on it
-- [rind covers MoQ](/quest/m1/moq/README.md) - the primitives, CPU check, armv7 backend, and `rind-*` adapters MoQ needs, verified and released
+all its cryptography from rind, on every target MoQ releases, and MoQ switched
+in [moq-dev/moq#8250](https://github.com/moq-dev/moq/pull/8250).
+Its last open question, which AES-GCM tier Zen 2 runs, waits on an outside
+measurement in [m3](/quest/m3/quic-path.md) (maintainer, 2026-11-09: ✅ m3;
+rejected: keep it here, where it held m1 open).
+The Bun half was dropped on 2026-11-11 (maintainer, /quest-unblock): rind
+files no upstream PRs to get itself adopted.
+m1 also holds the agent hosts' smaller costs that slow every proof task
+(maintainer, 2026-11-12).

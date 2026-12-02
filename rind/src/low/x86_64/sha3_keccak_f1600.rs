@@ -1,5 +1,10 @@
 // generated source. do not edit.
-#![allow(non_upper_case_globals, unused_macros, unused_imports)]
+#![allow(
+    non_upper_case_globals,
+    unused_macros,
+    unused_imports,
+    reason = "generated from assembly: constants keep their assembly names, and a routine uses only some of the shared macros"
+)]
 use crate::low::macros::*;
 
 // Copyright (c) 2017-2024 The OpenSSL Project Authors
@@ -24,6 +29,7 @@ use crate::low::macros::*;
 // Microsoft x64 ABI:   RCX = a, RDX = rc
 // ----------------------------------------------------------------------------
 
+// Transliterated from s2n-bignum's x86/sha3/sha3_keccak_f1600.S.
 /// Keccak-f1600 permutation for SHA3
 ///
 /// Input a[25], rc[24]; output a[25]
@@ -490,4 +496,15 @@ pub(crate) fn sha3_keccak_f1600(a: &mut [u64; 25], rc: &[u64; 24]) {
         out("rdx") _,
             )
     };
+}
+
+#[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
+#[test]
+fn abi() {
+    crate::low::abi::call!(
+        sha3_keccak_f1600,
+        &mut crate::low::abi::Aligned([0; 25]).0,
+        &crate::low::abi::Aligned([0; 24]).0
+    );
 }

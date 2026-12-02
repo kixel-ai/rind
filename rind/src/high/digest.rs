@@ -18,11 +18,11 @@ pub struct Algorithm {
     // The only paths to the hash's code, so a binary links only the hashes
     // whose algorithms it names.
     hash: fn(&[u8]) -> Digest,
-    start: fn() -> State,
+    start: fn(&mut State, &[u8]),
 }
 
 #[derive(Clone, Copy, Debug)]
-enum Id {
+pub(super) enum Id {
     Md5,
     Sha1,
     Sha256,
@@ -132,6 +132,7 @@ pub static SHA3_512: Algorithm = Algorithm {
 };
 
 /// Hashes `data` in one go.
+#[must_use]
 pub fn digest(algorithm: &'static Algorithm, data: &[u8]) -> Digest {
     let _entry = Entry::new_secret();
     (algorithm.hash)(data)
@@ -141,13 +142,44 @@ pub fn digest(algorithm: &'static Algorithm, data: &[u8]) -> Digest {
 ///
 /// A clone forks the computation, so messages sharing a prefix hash it once.
 #[derive(Clone)]
-pub struct Context(State);
+pub struct Context(Computation);
+
+/// A [`Context`]'s algorithm and state.
+///
+/// `Copy`, so a clone copies the whole value at once rather than each field,
+/// through a temporary, around the padding after `algorithm`.
+#[derive(Clone, Copy)]
+#[repr(C)]
+struct Computation {
+    algorithm: &'static Algorithm,
+    state: State,
+}
 
 // `repr(u8)` lays every variant out as the tag then its `Hashing`, so `ops`
-// sits at one offset in each.
-#[derive(Clone)]
-#[repr(u8)]
+// sits at one offset in each, and, on 64-bit targets, each context 16
+// bytes in, and 32 bytes into a `Context`, after its algorithm.
+//
+// A load cannot take its bytes from a store still in flight that it only
+// partly overlaps, or that crosses a cache line, and waits for the stores to
+// reach the cache: on Zen 5 that cost a SHA-256 context 16 ns at 16 bytes.
+// So the hot paths write each context with the stores its finish loads
+// back, and never move one after:
+//
+// - 16-byte aligned, with the contexts' 16-byte lanes on 16-byte offsets,
+//   so no lane crosses a cache line, and a `Box` of it takes `malloc`'s
+//   ordinary path rather than the slower aligned one a cache line's
+//   alignment needs.
+// - Started as `Fresh`, so moving a new context, as into a `Box`, moves no
+//   hash state through `memcpy`, whose wide loads would wait on the stores
+//   that built it.
+// - `Copy`, so a clone is one copy of the source rather than a copy of its
+//   variant into a temporary and then of the temporary.
+#[derive(Clone, Copy)]
+#[repr(u8, align(16))]
 enum State {
+    /// Nothing hashed yet: the first update starts the context's algorithm
+    /// in place.
+    Fresh,
     Md5(Hashing<Md5Context>),
     Sha1(Hashing<Sha1Context>),
     Sha256(Hashing<Sha256Context>),
@@ -160,8 +192,9 @@ enum State {
 }
 
 impl State {
-    fn update(&mut self, data: &[u8]) {
+    fn update(&mut self, algorithm: &Algorithm, data: &[u8]) {
         match self {
+            Self::Fresh => (algorithm.start)(self, data),
             Self::Md5(hashing) => hashing.update(data),
             Self::Sha1(hashing) => hashing.update(data),
             Self::Sha256(hashing) => hashing.update(data),
@@ -174,8 +207,9 @@ impl State {
         }
     }
 
-    fn finish(&mut self) -> Digest {
+    fn finish(&self, algorithm: &Algorithm) -> Digest {
         match self {
+            Self::Fresh => (algorithm.hash)(&[]),
             Self::Md5(hashing) => hashing.finish(),
             Self::Sha1(hashing) => hashing.finish(),
             Self::Sha256(hashing) => hashing.finish(),
@@ -194,7 +228,7 @@ impl State {
 ///
 /// `ops` comes first, so every variant holds it at one offset and the match
 /// folds to a single load rather than a jump per variant.
-#[derive(Clone)]
+#[derive(Clone, Copy)]
 #[repr(C)]
 struct Hashing<C: Variant> {
     ops: &'static Ops<C>,
@@ -203,46 +237,47 @@ struct Hashing<C: Variant> {
 
 struct Ops<C> {
     update: fn(&mut C, &[u8]),
-    finish: fn(&mut C) -> Digest,
+    finish: fn(&C) -> Digest,
 }
 
 impl<C: Variant> Hashing<C> {
-    fn start() -> State {
-        C::state(Self {
+    /// Starts `state` hashing with `C`, from `data`, building the context
+    /// where `state` lives.
+    fn start(state: &mut State, data: &[u8]) {
+        *state = C::state(Self {
             ops: const {
                 &Ops {
                     update: C::update,
-                    finish: C::finish_reset,
+                    finish: C::finish,
                 }
             },
             context: C::NEW,
-        })
+        });
+        if let Some(hashing) = C::hashing(state) {
+            hashing.context.update(data);
+        }
     }
 
     fn update(&mut self, data: &[u8]) {
         (self.ops.update)(&mut self.context, data)
     }
 
-    fn finish(&mut self) -> Digest {
-        (self.ops.finish)(&mut self.context)
+    fn finish(&self) -> Digest {
+        (self.ops.finish)(&self.context)
     }
 }
 
 /// A hash's context, as a [`State`] variant holds it.
-trait Variant: HashContext + 'static {
+trait Variant: HashContext + Copy + 'static {
     /// A context before any input.
-    // A constant rather than a function, so starting or resetting a context
-    // copies it from read-only memory instead of building it on the stack.
+    // A constant rather than a function, so starting a context copies it
+    // from read-only memory instead of building it on the stack.
     const NEW: Self;
 
     fn state(hashing: Hashing<Self>) -> State;
 
-    /// The digest of the message so far, leaving `self` as [`Self::NEW`].
-    fn finish_reset(&mut self) -> Digest {
-        let digest = self.finish();
-        *self = Self::NEW;
-        digest
-    }
+    /// The `Hashing` `state` holds, if it is this hash's.
+    fn hashing(state: &mut State) -> Option<&mut Hashing<Self>>;
 }
 
 macro_rules! variant {
@@ -252,6 +287,13 @@ macro_rules! variant {
 
             fn state(hashing: Hashing<Self>) -> State {
                 State::$variant(hashing)
+            }
+
+            fn hashing(state: &mut State) -> Option<&mut Hashing<Self>> {
+                match state {
+                    State::$variant(hashing) => Some(hashing),
+                    _ => None,
+                }
             }
         }
     };
@@ -280,10 +322,11 @@ variant!(
 );
 
 /// MD5's context, which no [`Hash`] has: nothing keyed or signed takes MD5.
-#[derive(Clone)]
+#[derive(Clone, Copy)]
 struct Md5Context(md5::Md5Context);
 
 impl HashContext for Md5Context {
+    #[inline(always)]
     fn update(&mut self, bytes: &[u8]) {
         self.0.update(bytes)
     }
@@ -296,10 +339,11 @@ impl HashContext for Md5Context {
 variant!(Md5Context, Md5, Md5Context(md5::Md5Context::new()));
 
 /// SHA-512/256's context, which no [`Hash`] has.
-#[derive(Clone)]
+#[derive(Clone, Copy)]
 struct Sha512_256Context(sha2::Sha512_256Context);
 
 impl HashContext for Sha512_256Context {
+    #[inline(always)]
     fn update(&mut self, bytes: &[u8]) {
         self.0.update(bytes)
     }
@@ -313,7 +357,7 @@ impl HashContext for Sha512_256Context {
 /// SHA-1 and SHA-2.
 macro_rules! sha3_context {
     ($name:ident, $variant:ident, $algorithm:ident) => {
-        #[derive(Clone)]
+        #[derive(Clone, Copy)]
         struct $name(sha3::$name);
 
         impl HashContext for $name {
@@ -343,40 +387,37 @@ fn one_shot<C: Variant>(data: &[u8]) -> Digest {
 
 impl Context {
     /// Starts hashing with `algorithm`.
+    // Inlined, so a context built in place, as by `Box::new`, writes just
+    // its algorithm and tag there.
+    #[inline]
     pub fn new(algorithm: &'static Algorithm) -> Self {
-        Self((algorithm.start)())
+        Self(Computation {
+            algorithm,
+            state: State::Fresh,
+        })
     }
 
     /// Adds `data` to the message.
     pub fn update(&mut self, data: &[u8]) {
         // The compressors enter instead, so an update that only buffers skips
         // the cost of enabling DIT.
-        self.0.update(data);
+        self.0.state.update(self.0.algorithm, data);
     }
 
     /// Returns the digest of the message, and starts a new one with the same algorithm.
     pub fn finish(&mut self) -> Digest {
         let _entry = Entry::new_secret();
-        self.0.finish()
+        let digest = self.0.state.finish(self.0.algorithm);
+        self.0.state = State::Fresh;
+        digest
     }
 }
 
 impl fmt::Debug for Context {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         // An `Id`, not the static, so formatting links no hash's code.
-        let algorithm = match &self.0 {
-            State::Md5(_) => Id::Md5,
-            State::Sha1(_) => Id::Sha1,
-            State::Sha256(_) => Id::Sha256,
-            State::Sha384(_) => Id::Sha384,
-            State::Sha512(_) => Id::Sha512,
-            State::Sha512_256(_) => Id::Sha512_256,
-            State::Sha3_256(_) => Id::Sha3_256,
-            State::Sha3_384(_) => Id::Sha3_384,
-            State::Sha3_512(_) => Id::Sha3_512,
-        };
         f.debug_struct("Context")
-            .field("algorithm", &algorithm)
+            .field("algorithm", &self.0.algorithm.id)
             .finish_non_exhaustive()
     }
 }
@@ -406,8 +447,16 @@ impl Digest {
         }
     }
 
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "every output_len is at most MAX_OUTPUT_LEN = value.len()"
+    )]
     pub(crate) fn as_mut(&mut self) -> &mut [u8] {
         &mut self.value[..self.algorithm.output_len()]
+    }
+
+    pub(super) fn id(&self) -> Id {
+        self.algorithm.id
     }
 
     /// Constant-time equality, `other` may not be truncated.
@@ -423,6 +472,10 @@ impl Digest {
 }
 
 impl AsRef<[u8]> for Digest {
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "every output_len is at most MAX_OUTPUT_LEN = value.len()"
+    )]
     fn as_ref(&self) -> &[u8] {
         &self.value[..self.algorithm.output_len()]
     }
@@ -444,9 +497,121 @@ mod tests {
     use crate::test::*;
 
     #[test]
+    fn acvp_sha256() {
+        acvp_hash("SHA2-256-1.0", &SHA256);
+    }
+
+    #[test]
+    fn acvp_sha384() {
+        acvp_hash("SHA2-384-1.0", &SHA384);
+    }
+
+    #[test]
+    fn acvp_sha512() {
+        acvp_hash("SHA2-512-1.0", &SHA512);
+    }
+
+    #[test]
+    fn acvp_sha512_256() {
+        acvp_hash("SHA2-512-256-1.0", &SHA512_256);
+    }
+
+    #[test]
+    fn acvp_sha3_256() {
+        acvp_hash("SHA3-256-2.0", &SHA3_256);
+    }
+
+    #[test]
+    fn acvp_sha3_384() {
+        acvp_hash("SHA3-384-2.0", &SHA3_384);
+    }
+
+    #[test]
+    fn acvp_sha3_512() {
+        acvp_hash("SHA3-512-2.0", &SHA3_512);
+    }
+
+    /// Runs an ACVP hash set: its messages, its Monte Carlo test, and, under
+    /// SLOW_TESTS, its messages of 1 to 8 GiB.
+    fn acvp_hash(name: &str, algorithm: &'static Algorithm) {
+        for group in acvp(name) {
+            for test in group.tests() {
+                let len = test.int("len") / 8;
+                match group.str("testType") {
+                    "AFT" => {
+                        let msg = test.hex("msg");
+                        assert_eq!(digest(algorithm, &msg[..len]).as_ref(), test.hex("md"));
+                    }
+                    "MCT" => acvp_hash_mct(algorithm, name.starts_with("SHA3"), &group, test),
+                    "LDT" if std::env::var_os("SLOW_TESTS").is_some() => {
+                        let large = &test["largeMsg"];
+                        assert_eq!(large.str("expansionTechnique"), "repeating");
+                        let content = large.hex("content");
+                        let chunk = content.repeat((1 << 20) / content.len());
+                        // Up to 8 GiB, more than a 32-bit `usize` holds.
+                        let full_len = large["fullLength"].as_u64().unwrap() / 8;
+                        let chunk_len = chunk.len() as u64;
+                        assert_eq!(full_len % chunk_len, 0);
+                        let mut ctx = Context::new(algorithm);
+                        for _ in 0..full_len / chunk_len {
+                            ctx.update(&chunk);
+                        }
+                        assert_eq!(ctx.finish().as_ref(), test.hex("md"));
+                    }
+                    "LDT" => {}
+                    other => panic!("unexpected test type {other}"),
+                }
+            }
+        }
+    }
+
+    /// The ACVP SHA specification's Monte Carlo tests: SHA-2 hashes the last
+    /// three digests together, in the alternate version cut or zero-padded to
+    /// the seed's length, and SHA-3 hashes the last digest alone.
+    fn acvp_hash_mct(
+        algorithm: &'static Algorithm,
+        sha3: bool,
+        group: &serde_json::Value,
+        test: &serde_json::Value,
+    ) {
+        let seed_len = test.int("len") / 8;
+        let alternate = match group.str("mctVersion") {
+            "standard" => false,
+            "alternate" if !sha3 => true,
+            other => panic!("unexpected Monte Carlo version {other}"),
+        };
+        let mut seed = test.hex("msg");
+        for result in test["resultsArray"].as_array().unwrap() {
+            if sha3 {
+                for _ in 0..1000 {
+                    seed = digest(algorithm, &seed).as_ref().to_vec();
+                }
+            } else {
+                let mut last = [seed.clone(), seed.clone(), seed];
+                for _ in 0..1000 {
+                    let mut msg = last.concat();
+                    if alternate {
+                        msg.resize(seed_len, 0);
+                    }
+                    last = [
+                        last[1].clone(),
+                        last[2].clone(),
+                        digest(algorithm, &msg).as_ref().to_vec(),
+                    ];
+                }
+                let [_, _, md] = last;
+                seed = md;
+            }
+            assert_eq!(seed, result.hex("md"));
+        }
+    }
+
+    #[test]
     fn secret_message() {
         // Under `admin/ctgrind`, nothing may branch on or index by the
-        // message, which ends in a partial block of each hash.
+        // message, which ends in a partial block of each hash. 31-byte
+        // updates copy into the buffer in every lane size, from offsets 0
+        // and 31, as well as filling blocks.
         for algorithm in [
             &MD5,
             &SHA1,
@@ -465,6 +630,12 @@ mod tests {
             let mut ctx = Context::new(algorithm);
             ctx.update(&message[..100]);
             ctx.update(&message[100..]);
+            let got = ct::into_public(ctx.finish());
+            assert_eq!(got.as_ref(), wanted.as_ref());
+            let mut ctx = Context::new(algorithm);
+            for chunk in message.chunks(31) {
+                ctx.update(chunk);
+            }
             let got = ct::into_public(ctx.finish());
             assert_eq!(got.as_ref(), wanted.as_ref());
             let got = ct::into_public(digest(algorithm, &message));
@@ -519,23 +690,54 @@ mod tests {
 
         for (file, algorithm) in [
             ("../thirdparty/cavp-sha1/SHA1ShortMsg.rsp", &SHA1),
-            ("../thirdparty/cavp/sha2/SHA256ShortMsg.rsp", &SHA256),
-            ("../thirdparty/cavp/sha2/SHA256LongMsg.rsp", &SHA256),
-            ("../thirdparty/cavp/sha2/SHA384ShortMsg.rsp", &SHA384),
-            ("../thirdparty/cavp/sha2/SHA384LongMsg.rsp", &SHA384),
-            ("../thirdparty/cavp/sha2/SHA512ShortMsg.rsp", &SHA512),
-            ("../thirdparty/cavp/sha2/SHA512LongMsg.rsp", &SHA512),
+            ("../thirdparty/cavp-sha1/SHA1LongMsg.rsp", &SHA1),
             (
-                "../thirdparty/cavp/sha2/SHA512_256ShortMsg.rsp",
+                "../thirdparty/vectors/cavp/sha2/SHA256ShortMsg.rsp",
+                &SHA256,
+            ),
+            ("../thirdparty/vectors/cavp/sha2/SHA256LongMsg.rsp", &SHA256),
+            (
+                "../thirdparty/vectors/cavp/sha2/SHA384ShortMsg.rsp",
+                &SHA384,
+            ),
+            ("../thirdparty/vectors/cavp/sha2/SHA384LongMsg.rsp", &SHA384),
+            (
+                "../thirdparty/vectors/cavp/sha2/SHA512ShortMsg.rsp",
+                &SHA512,
+            ),
+            ("../thirdparty/vectors/cavp/sha2/SHA512LongMsg.rsp", &SHA512),
+            (
+                "../thirdparty/vectors/cavp/sha2/SHA512_256ShortMsg.rsp",
                 &SHA512_256,
             ),
-            ("../thirdparty/cavp/sha2/SHA512_256LongMsg.rsp", &SHA512_256),
-            ("../thirdparty/cavp/sha3/SHA3_256ShortMsg.rsp", &SHA3_256),
-            ("../thirdparty/cavp/sha3/SHA3_256LongMsg.rsp", &SHA3_256),
-            ("../thirdparty/cavp/sha3/SHA3_384ShortMsg.rsp", &SHA3_384),
-            ("../thirdparty/cavp/sha3/SHA3_384LongMsg.rsp", &SHA3_384),
-            ("../thirdparty/cavp/sha3/SHA3_512ShortMsg.rsp", &SHA3_512),
-            ("../thirdparty/cavp/sha3/SHA3_512LongMsg.rsp", &SHA3_512),
+            (
+                "../thirdparty/vectors/cavp/sha2/SHA512_256LongMsg.rsp",
+                &SHA512_256,
+            ),
+            (
+                "../thirdparty/vectors/cavp/sha3/SHA3_256ShortMsg.rsp",
+                &SHA3_256,
+            ),
+            (
+                "../thirdparty/vectors/cavp/sha3/SHA3_256LongMsg.rsp",
+                &SHA3_256,
+            ),
+            (
+                "../thirdparty/vectors/cavp/sha3/SHA3_384ShortMsg.rsp",
+                &SHA3_384,
+            ),
+            (
+                "../thirdparty/vectors/cavp/sha3/SHA3_384LongMsg.rsp",
+                &SHA3_384,
+            ),
+            (
+                "../thirdparty/vectors/cavp/sha3/SHA3_512ShortMsg.rsp",
+                &SHA3_512,
+            ),
+            (
+                "../thirdparty/vectors/cavp/sha3/SHA3_512LongMsg.rsp",
+                &SHA3_512,
+            ),
         ] {
             process_cavp(
                 file,
@@ -574,8 +776,32 @@ mod tests {
         }
     }
 
+    // Each context starts on a 16-byte boundary of a 16-byte-aligned
+    // `Context`, which `mid::sha2`'s layout test builds on.
+    #[cfg(target_pointer_width = "64")]
+    #[test]
+    fn layout() {
+        assert_eq!(align_of::<Context>(), 16);
+        for algorithm in [&SHA256, &SHA384, &SHA512, &SHA512_256] {
+            let mut ctx = Context::new(algorithm);
+            ctx.update(&[]);
+            let context: *const u8 = match &ctx.0.state {
+                State::Sha256(hashing) => core::ptr::from_ref(&hashing.context).cast(),
+                State::Sha384(hashing) => core::ptr::from_ref(&hashing.context).cast(),
+                State::Sha512(hashing) => core::ptr::from_ref(&hashing.context).cast(),
+                State::Sha512_256(hashing) => core::ptr::from_ref(&hashing.context).cast(),
+                _ => unreachable!(),
+            };
+            assert_eq!(
+                (context as usize - core::ptr::from_ref(&ctx) as usize) % 16,
+                0
+            );
+        }
+    }
+
     // `finish` leaves a fresh context: each message after it hashes alone,
-    // whether a partial block, several blocks, or nothing was left buffered.
+    // whether a partial block, several blocks, or nothing was left buffered,
+    // and a context finished before any update gives the empty message's.
     #[test]
     fn finish_resets() {
         for algorithm in [
@@ -590,6 +816,7 @@ mod tests {
             &SHA3_512,
         ] {
             let mut ctx = Context::new(algorithm);
+            assert_eq!(ctx.finish().as_ref(), digest(algorithm, &[]).as_ref());
             for message in [&[0x61u8; 3][..], &[0x62; 300], &[], &[0x63; 128]] {
                 ctx.update(message);
                 assert_eq!(
@@ -657,13 +884,25 @@ mod tests {
         if std::env::var_os("SLOW_TESTS").is_some() {
             for (file, algorithm) in [
                 ("../thirdparty/cavp-sha1/SHA1Monte.rsp", &SHA1),
-                ("../thirdparty/cavp/sha2/SHA256Monte.rsp", &SHA256),
-                ("../thirdparty/cavp/sha2/SHA384Monte.rsp", &SHA384),
-                ("../thirdparty/cavp/sha2/SHA512Monte.rsp", &SHA512),
-                ("../thirdparty/cavp/sha2/SHA512_256Monte.rsp", &SHA512_256),
-                ("../thirdparty/cavp/sha3/SHA3_256Monte.rsp", &SHA3_256),
-                ("../thirdparty/cavp/sha3/SHA3_384Monte.rsp", &SHA3_384),
-                ("../thirdparty/cavp/sha3/SHA3_512Monte.rsp", &SHA3_512),
+                ("../thirdparty/vectors/cavp/sha2/SHA256Monte.rsp", &SHA256),
+                ("../thirdparty/vectors/cavp/sha2/SHA384Monte.rsp", &SHA384),
+                ("../thirdparty/vectors/cavp/sha2/SHA512Monte.rsp", &SHA512),
+                (
+                    "../thirdparty/vectors/cavp/sha2/SHA512_256Monte.rsp",
+                    &SHA512_256,
+                ),
+                (
+                    "../thirdparty/vectors/cavp/sha3/SHA3_256Monte.rsp",
+                    &SHA3_256,
+                ),
+                (
+                    "../thirdparty/vectors/cavp/sha3/SHA3_384Monte.rsp",
+                    &SHA3_384,
+                ),
+                (
+                    "../thirdparty/vectors/cavp/sha3/SHA3_512Monte.rsp",
+                    &SHA3_512,
+                ),
             ] {
                 process_cavp(
                     file,

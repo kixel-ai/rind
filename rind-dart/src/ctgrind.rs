@@ -9,7 +9,10 @@
 //! structure is public, goes in unmarked.
 
 // Each unsafe block calls the C ABI with live buffers and handles.
-#![allow(clippy::undocumented_unsafe_blocks)]
+#![allow(
+    clippy::undocumented_unsafe_blocks,
+    reason = "each unsafe block calls the C ABI with live buffers and handles, as the comment above says"
+)]
 
 use core::ptr;
 
@@ -94,6 +97,42 @@ fn aead() {
         }
     }
 
+    // AES-GCM under IVs of the 12 bytes `aead::Key` takes and of another
+    // length, which GCM hashes into its counter.
+    for (algorithm, iv_len) in [(0, 12), (1, 16), (2, 1), (2, 60)] {
+        let key = [7u8; 32];
+        let key = &key[..[16, 24, 32][algorithm as usize]];
+        secret(key);
+        let iv = [1u8; 60];
+        let mut in_out = *b"hello, world\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0";
+        secret(&in_out[..12]);
+        unsafe {
+            let handle = new(|out| rind_dart_gcm_key_new(algorithm, key.as_ptr(), key.len(), out));
+            ok(rind_dart_gcm_seal(
+                handle,
+                iv.as_ptr(),
+                iv_len,
+                b"aad".as_ptr(),
+                3,
+                in_out.as_mut_ptr(),
+                in_out.len(),
+            ));
+            public(&in_out);
+            let len = ok(rind_dart_gcm_open(
+                handle,
+                iv.as_ptr(),
+                iv_len,
+                b"aad".as_ptr(),
+                3,
+                in_out.as_mut_ptr(),
+                in_out.len(),
+            ));
+            public(&in_out);
+            assert_eq!(&in_out[..len], b"hello, world");
+            rind_dart_gcm_key_free(handle);
+        }
+    }
+
     let key = [7u8; 32];
     secret(&key);
     let mut in_out = [9u8; 21];
@@ -122,6 +161,82 @@ fn aead() {
         public(&in_out);
         assert_eq!(in_out[..len], [9; 5]);
         rind_dart_randomized_nonce_key_free(handle);
+    }
+}
+
+#[test]
+fn ciphers() {
+    let iv = [1u8; 16];
+    for algorithm in 0..3 {
+        let key = [7u8; 32];
+        let key = &key[..[16, 24, 32][algorithm as usize]];
+        secret(key);
+        unsafe {
+            let encrypting = new(|out| {
+                rind_dart_aes_cbc_encrypting_key_new(algorithm, key.as_ptr(), key.len(), out)
+            });
+            let decrypting = new(|out| {
+                rind_dart_aes_cbc_decrypting_key_new(algorithm, key.as_ptr(), key.len(), out)
+            });
+            for (pad, len) in [(1, 21), (0, 32)] {
+                let mut in_out = [9u8; 32];
+                secret(&in_out[..len]);
+                let encrypted = ok(rind_dart_aes_cbc_encrypt(
+                    encrypting,
+                    iv.as_ptr(),
+                    16,
+                    pad,
+                    in_out.as_mut_ptr(),
+                    32,
+                    len,
+                ));
+                assert_eq!(encrypted, 32);
+                public(&in_out);
+                let decrypted = ok(rind_dart_aes_cbc_decrypt(
+                    decrypting,
+                    iv.as_ptr(),
+                    16,
+                    pad,
+                    in_out.as_mut_ptr(),
+                    32,
+                ));
+                public(&in_out);
+                assert_eq!(in_out[..decrypted], [9; 32][..len]);
+            }
+            rind_dart_aes_cbc_encrypting_key_free(encrypting);
+            rind_dart_aes_cbc_decrypting_key_free(decrypting);
+
+            let ctr = new(|out| rind_dart_aes_ctr_new(algorithm, key.as_ptr(), key.len(), 64, out));
+            let mut in_out = [9u8; 40];
+            secret(&in_out);
+            ok(rind_dart_aes_ctr_apply_keystream(
+                ctr,
+                iv.as_ptr(),
+                16,
+                in_out.as_mut_ptr(),
+                in_out.len(),
+            ));
+            public(&in_out);
+            rind_dart_aes_ctr_free(ctr);
+        }
+    }
+
+    let key = [7u8; 32];
+    secret(&key);
+    let mut in_out = [9u8; 100];
+    secret(&in_out);
+    unsafe {
+        let chacha = new(|out| rind_dart_chacha20_new(key.as_ptr(), 32, out));
+        ok(rind_dart_chacha20_apply_keystream(
+            chacha,
+            iv.as_ptr(),
+            12,
+            1,
+            in_out.as_mut_ptr(),
+            in_out.len(),
+        ));
+        public(&in_out);
+        rind_dart_chacha20_free(chacha);
     }
 }
 
@@ -249,16 +364,15 @@ fn signatures() {
                 });
                 let signature =
                     out(|o, n| rind_dart_ecdsa_sign(reloaded, b"msg".as_ptr(), 3, o, n));
-                let public_key =
-                    new(|out| rind_dart_key_pair_public_key(0, reloaded.cast(), 0, out));
-                ok(rind_dart_public_key_verify(
+                let public_key = new(|out| rind_dart_ecdsa_key_pair_public_key(reloaded, out));
+                ok(rind_dart_ecdsa_public_key_verify(
                     public_key,
                     b"msg".as_ptr(),
                     3,
                     signature.as_ptr(),
                     signature.len(),
                 ));
-                rind_dart_public_key_free(public_key);
+                rind_dart_ecdsa_public_key_free(public_key);
                 rind_dart_ecdsa_key_pair_free(reloaded);
             }
             rind_dart_ecdsa_key_pair_free(pair);
@@ -284,20 +398,22 @@ fn signatures() {
         let pkcs8 = out(|o, n| rind_dart_rsa_key_pair_export(pair, 1, o, n));
         let reloaded =
             new(|out| rind_dart_rsa_key_pair_new(1, 0, pkcs8.as_ptr(), pkcs8.len(), out));
-        for algorithm in [0, 3] {
+        let public_key = new(|out| rind_dart_rsa_key_pair_public_key(reloaded, out));
+        // PKCS#1 v1.5, PSS with the hash's salt, and PSS with a 16-byte
+        // salt, as the Dart side packs it.
+        for algorithm in [0, 3, 1 << 24 | 16 << 8 | 3] {
             let signature =
                 out(|o, n| rind_dart_rsa_sign(reloaded, algorithm, b"msg".as_ptr(), 3, o, n));
-            let public_key =
-                new(|out| rind_dart_key_pair_public_key(2, reloaded.cast(), algorithm, out));
-            ok(rind_dart_public_key_verify(
+            ok(rind_dart_rsa_public_key_verify(
                 public_key,
+                algorithm,
                 b"msg".as_ptr(),
                 3,
                 signature.as_ptr(),
                 signature.len(),
             ));
-            rind_dart_public_key_free(public_key);
         }
+        rind_dart_rsa_public_key_free(public_key);
         rind_dart_rsa_key_pair_free(reloaded);
         rind_dart_rsa_key_pair_free(pair);
     }

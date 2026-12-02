@@ -1,5 +1,10 @@
 // generated source. do not edit.
-#![allow(non_upper_case_globals, unused_macros, unused_imports)]
+#![allow(
+    non_upper_case_globals,
+    unused_macros,
+    unused_imports,
+    reason = "generated from assembly: constants keep their assembly names, and a routine uses only some of the shared macros"
+)]
 use crate::low::macros::*;
 
 // Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
@@ -52,6 +57,7 @@ macro_rules! d {
     };
 }
 
+// Transliterated from s2n-bignum's arm/generic/bignum_eq.S.
 /// Test bignums for equality, x = y
 ///
 /// Inputs x[m], y[n]; output function return
@@ -118,4 +124,11 @@ pub(crate) fn bignum_eq(x: &[u64], y: &[u64]) -> bool {
             )
     };
     ret > 0
+}
+
+#[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
+#[test]
+fn abi() {
+    crate::low::abi::call!(bignum_eq, &[1; 4], &[1; 3]);
 }

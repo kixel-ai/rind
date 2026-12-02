@@ -3,16 +3,29 @@
 //! [`SystemRandom`] is the only [`SecureRandom`], as in aws-lc-rs. Calls that
 //! take one to generate a key or sign draw from the same source inside rind.
 
+// With `fips`, random bytes come from the module's SP 800-90A DRBG.
+#[cfg(feature = "fips")]
+use rind_fips as rind;
+
 use crate::error;
 
 /// A secure source of random bytes; only [`SystemRandom`] is one.
 pub trait SecureRandom: sealed::SecureRandom {
     /// Fills `dest` with random bytes.
     fn fill(&self, dest: &mut [u8]) -> Result<(), error::Unspecified>;
+
+    /// Fills `dest` with random bytes, as [`Self::fill`] does.
+    #[cfg(feature = "dev-tests-only")]
+    fn mut_fill(&mut self, dest: &mut [u8]) -> Result<(), error::Unspecified>;
 }
 
 impl<T: sealed::SecureRandom> SecureRandom for T {
     fn fill(&self, dest: &mut [u8]) -> Result<(), error::Unspecified> {
+        self.fill_impl(dest)
+    }
+
+    #[cfg(feature = "dev-tests-only")]
+    fn mut_fill(&mut self, dest: &mut [u8]) -> Result<(), error::Unspecified> {
         self.fill_impl(dest)
     }
 }

@@ -1,5 +1,8 @@
-use rind::digest;
+use alloc::boxed::Box;
+
 use rustls::crypto::hash;
+
+use crate::backend::digest;
 
 pub struct Hash {
     digest: &'static digest::Algorithm,
@@ -32,6 +35,11 @@ impl hash::Hash for Hash {
     fn output_len(&self) -> usize {
         self.digest.output_len()
     }
+
+    /// SHA-2 runs in the module under `fips`.
+    fn fips(&self) -> bool {
+        cfg!(feature = "fips")
+    }
 }
 
 struct Context(digest::Context);
@@ -57,6 +65,8 @@ impl hash::Context for Context {
 #[cfg(test)]
 mod test {
     use rustls::crypto::hash::Hash;
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     use super::*;
 

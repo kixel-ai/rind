@@ -1,10 +1,10 @@
 <h1 align="center">rind-aws-lc-rs</h1>
-<img width="40%" align="right" src="https://raw.githubusercontent.com/moq-dev/rind/main/admin/logo.png">
+<img width="40%" align="right" src="https://raw.githubusercontent.com/kixel-ai/rind/main/admin/logo.png">
 
 [![Latest release](https://img.shields.io/crates/v/rind-aws-lc-rs)](https://crates.io/crates/rind-aws-lc-rs)
 [![Documentation](https://img.shields.io/docsrs/rind-aws-lc-rs)](https://docs.rs/rind-aws-lc-rs/)
 
-This crate offers [aws-lc-rs](https://github.com/aws/aws-lc-rs) 1.x's API, name for name, for every item [rind](https://github.com/moq-dev/rind/) backs.
+This crate offers [aws-lc-rs](https://github.com/aws/aws-lc-rs) 1.x's API, name for name, for every item [rind](https://github.com/kixel-ai/rind/) backs.
 rind is a pure-Rust fork of [Graviola](https://github.com/ctz/graviola/), so this needs no C compiler, CMake, or NASM.
 A crate on aws-lc-rs swaps it in by renaming its dependency, with no code changes:
 
@@ -17,37 +17,64 @@ The rename reaches only the crate that makes it, not dependencies that use aws-l
 
 It panics wherever aws-lc-rs panics, such as `pbkdf2::derive` asked for more than PBKDF2 allows, so its signatures stay aws-lc-rs's, as rind-ring's stay ring's.
 
-Every aws-lc-rs feature but `fips` is accepted and changes nothing.
-`fips` is refused, since rind is not FIPS validated: `try_fips_mode()` always fails and `fips_version()` is `None`.
+Every aws-lc-rs feature is accepted. `ring-io` and `ring-sig-verify` gate the items they gate in aws-lc-rs, `fips` is described below, and the rest change nothing.
+
+## FIPS
+
+With the `fips` feature, these run in [rind-fips](../rind-fips)'s FIPS 140-3 module, where the module approves the call: `digest` (SHA-1 excepted), `hmac`, `hkdf`, `pbkdf2`, `rand`, `constant_time`, `agreement` (ECDH on the NIST curves), `signature` (ECDSA, Ed25519, RSA, and ML-DSA), `kem` (ML-KEM), `cipher` (AES-CBC and AES-CTR), `key_wrap`, QUIC header protection with AES, and in `aead` the `TlsRecordSealingKey`, `TlsRecordOpeningKey` (sealing through the module's TLS 1.3 IV construction, opening through its AES-GCM key), and `RandomizedNonceKey` (the module draws each nonce). `try_fips_mode()` is `Ok(())`. The AES-GCM `UnboundKey`, `LessSafeKey`, `SealingKey`, and `OpeningKey` stay in rind and stay callable, opens included: the module seals only under IVs it generates, aws-lc-rs lets these keys seal under a caller's nonce (unapproved there too), and rind claims no approval for them. `RandomizedNonceKey` and the TLS record keys are the approved path.
+Without it, `try_fips_mode()` fails with "FIPS mode not enabled!" and every key runs in rind.
+
+- The feature builds only for glibc Linux on little-endian x86_64 and aarch64, the only targets where rind-fips builds its module, and is a compile error elsewhere rather than run nothing in a module. The module also refuses to load on a CPU without the instructions [PLATFORMS.md](../PLATFORMS.md) lists.
+- The module seals only TLS 1.3 records, so `TlsRecordSealingKey::new` with `TlsProtocolId::TLS12` fails. Opening takes either version.
+- The AES-GCM `UnboundKey`, `LessSafeKey`, `SealingKey`, and `OpeningKey` stay in rind and stay callable, opens included, with no approval claimed: the module seals only under IVs it generates, and aws-lc-rs lets these keys seal under a caller's nonce (unapproved there too). `RandomizedNonceKey` and the TLS record keys are the approved path.
+- RSA: a private key lives in the module only if its modulus is an even number of bits from 2048 to 8192, so a key of another size (an odd number of bits) is refused. PSS signs in the module only with a salt the hash's length, which `RsaPssSaltLength::Digest` and a `Custom` of that length both name: any other `RsaPssSaltLength` fails to sign, since the key cannot leave the module. A public key holds no secret, so rind validates every one, and the module verifies with those of 1024 bits (legacy algorithms) or an even 2048 to 8192; other moduli, and a PSS salt of another length, verify in rind. RSA-OAEP, which the module lacks, runs in rind.
+- ML-KEM decapsulation keys live in the module, which generates them and does not export or import one: `kem::DecapsulationKey::key_bytes` fails and `kem::DecapsulationKey::new` refuses every key, with the length errors aws-lc-rs gives. Encapsulation keys hold no secret, so they save and load as usual.
+- `rsa::KeyPair::from_components` is refused: the module takes a private key only as an encoding it parses in constant time, and rind's checks of the integers are not constant time, so rind never loads components that way. Load the key from PKCS#8 or PKCS#1 instead.
+- Digests run in the module for every hash it approves; SHA-1 runs in rind, and a SHA-1 digest cannot be signed or verified over. X25519 runs in rind, as the module has no X25519; ChaCha20 header protection, ChaCha20-Poly1305, and SHA-1 do likewise.
+- Where the module approves only some shapes of a call, the adapter chooses from the arguments, never by trying the module and falling back: PBKDF2 runs in the module for a secret of at least 14 bytes, a salt of at least 16, at least 1000 rounds, and an output of at least 14 bytes, and in rind otherwise. HKDF keeps every key in the module, SHA-1 through its legacy algorithm, and an absent or empty salt is a hash output of zeros (RFC 5869 section 2.2), which the module takes. aws-lc-rs's FIPS build derives an empty `info` too, and this follows it, though the module refuses one: a module-held key also keeps a copy in rind, wiped on drop, and derives an empty `info` there, and every other `info` derives in the module. That copy means such a key is not held only inside the module, and an empty-`info` derivation is not a module service. PBKDF2 and HKDF run SHA-1 in the module's legacy algorithms. X25519, ChaCha20-Poly1305, and the other algorithms the module leaves out stay callable, as in aws-lc-rs's FIPS build.
+- `fips_version()` is `None`: the module has no AWS-LC module number to return. `try_fips_cpu_jitter_entropy()` fails, since the module takes OS entropy. `awslc_version` and `try_fips_self_test` are not offered; the module's self-test aborts instead of returning a `Result`.
+- rind-fips is unpublished, so rind-aws-lc-rs is not released until it is (`release = false` in `.release-plz.toml`): crates.io refuses a package that depends on an unpublished crate, even optionally.
 
 ## Wiping keys
 
-Keys, and the adapter's own copies of secrets such as PKCS#8 documents, Ed25519 seeds, and ML-KEM shared secrets, are wiped on drop only under the `wipe` feature, which aws-lc-rs lacks since it always wipes.
-It turns on rind's own `wipe` feature too. Leaving it off skips the wipe, which is faster.
+Keys, and the adapter's own copies of secrets such as PKCS#8 documents, Ed25519 seeds, and ML-KEM shared secrets, are wiped on drop, as aws-lc-rs wipes them.
 
-## Not offered
+## What rind cannot back
 
 These items are left out, so code using them fails to build:
 
-- ML-KEM-512 and ML-KEM-1024 (`kem::ML_KEM_512`, `kem::ML_KEM_1024`), and ML-DSA (`signature::ML_DSA_*`, `PqdsaKeyPair`, and the other `Pqdsa*` types): rind has only ML-KEM-768 so far.
-  rustls's `aws_lc_rs` provider and rustls-webpki's `aws-lc-rs` feature name these, so they do not build on this crate yet.
-- `kem::DecapsulationKey::new` and `key_bytes`: rind neither imports nor exports an ML-KEM private key.
-- SHA-224 (`digest::SHA224`, `hmac::HMAC_SHA224`, and the ECDSA algorithms with it), ECDSA with SHA-1 or SHA-3, and ECDSA on secp256k1 (`ECDSA_P256K1_*`).
-- AES-GCM-SIV, AES in ECB, CFB, or OFB mode, ISO 10126 padding, DES (`legacy-des`), CMAC (`cmac`), the KBKDF and SSKDF key derivations (`kdf`), the TLS 1.2 PRF (`tls_prf`), and the streaming cipher contexts (`cipher::StreamingEncryptingKey` and the others).
+- `signature::PqdsaPrivateKey::as_raw_bytes` and `encoding::PqdsaPrivateKeyRaw`: rind does not export an ML-DSA key's expanded form. `to_pkcs8v1` encodes its seed.
+- SHA-224 (`digest::SHA224*`, `hmac::HMAC_SHA224`, `signature::ECDSA_P521_SHA224_*`), ECDSA with SHA-1 or SHA-3 (`signature::ECDSA_*_SHA1_*`, `signature::ECDSA_*_SHA3_*`), and ECDSA on secp256k1 (`signature::ECDSA_P256K1_*`).
+- AES-GCM-SIV (`aead::AES_*_GCM_SIV`); AES in ECB, CFB, or OFB mode (`cipher::*::ecb`, `cipher::*::ecb_pkcs7`, `cipher::*::cfb*`, `cipher::*::ofb`, `cipher::OperatingMode::ECB`, `cipher::OperatingMode::CFB*`, `cipher::OperatingMode::OFB`, `cipher::AES_CFB_IV_LEN`, `cipher::AES_OFB_IV_LEN`); ISO 10126 padding (`cipher::PaddedBlockDecryptingKey::cbc_iso10126`); DES under `legacy-des` (`cipher::DES_*`, `cipher::AlgorithmId::Des*`, `cipher::*Context::Iv64`); CMAC (`cmac`); the KBKDF and SSKDF key derivations (`kdf`); the TLS 1.2 PRF (`tls_prf`); and the streaming cipher contexts (`cipher::Streaming*`, `cipher::BufferUpdate`).
 - `aead::chacha20_poly1305_openssh`: rind has no SSH consumer.
-- `rsa::KeyPair::from_components` and `rsa::KeyPairComponents`: building a key from its private components means encoding them as DER here, which branches on their secret leading bytes. Load the key as PKCS#1 or PKCS#8.
-- `rsa::KeyPair::sign_digest`, `digest::Digest::import_less_safe`, and the PKCS#1 v1.5 encryption keys (`rsa::Pkcs1PublicEncryptingKey`, `rsa::Pkcs1PrivateDecryptingKey`): rind signs only digests it computed, and refuses PKCS#1 v1.5 encryption, which invites padding-oracle attacks.
-- `io::der`, `test`, `unstable`, `awslc_version`, `try_fips_self_test`, and the FIPS-only functions.
+- `rsa::KeyPair::sign_digest`, `signature::RsaKeyPair::sign_digest`, `digest::Digest::import_less_safe`, and the PKCS#1 v1.5 encryption keys (`rsa::Pkcs1*`): rind signs only digests it computed, and refuses PKCS#1 v1.5 encryption, which invites padding-oracle attacks.
+- `test`, `test_file`, `unstable`, `awslc_version`, `try_fips_self_test`, the FIPS-only functions it cannot back (see FIPS above), and the items aws-lc-rs's `dev-tests-only` feature exposes to supply a key or randomness (`agreement::*::generate_for_test`, `rand::unsealed`), since rind draws its own; under that feature rind-aws-lc-rs adds only `rand::SecureRandom::mut_fill`.
 
 ## Behaves differently
 
-- rind panics on a CPU missing a feature it requires, and aws-lc-rs's signatures have no way to report one, so call [`cpu::check()`] at startup. [`cpu`] is rind's own, which aws-lc-rs lacks.
+- `kem::DecapsulationKey::new` refuses bytes that are not a well-formed key (FIPS 203's input check), where aws-lc-rs checks only their length.
 - Where aws-lc-rs takes a [`rand::SecureRandom`] to generate a key or sign, rind draws from the system random source itself, as [`rand::SystemRandom`], the only `SecureRandom`, does.
 - A [`error::KeyRejected`] from rind's own checks gives rind's reason in its `Display`, and `"InvalidEncoding"` from `description_()`.
 - `VerificationAlgorithm::verify_digest_sig` and `verify_digest` fail for RSA, as they do for Ed25519: rind verifies RSA only over a message it hashes itself.
 - An Ed25519 public key of small order verifies no signature, and a PKCS#8 v2 Ed25519 key whose public key does not match is refused.
-- ECDSA and ECDH public keys in the X9.62 hybrid form are refused.
+- ECDSA and ECDH public keys in the X9.62 hybrid form are refused, and so are
+  ECDSA private keys whose curve is given by explicit parameters rather than
+  its name, which AWS-LC loads when they match a curve it knows.
 - An RSA public key, from `rsa::PublicKey::from_der` or elsewhere, must have a modulus of 1024 to 8192 bits, the range rind verifies with.
+- `try_fips_cpu_jitter_entropy()` fails, where aws-lc-rs's default build answers `Ok`: rind seeds from the operating system, not from CPU jitter.
 - An RSA-OAEP private key is bound to one algorithm in rind, so a `rsa::PrivateDecryptingKey` loads the key again the first time it decrypts with each other algorithm, and keeps it.
+
+## Without `std`
+
+Unlike aws-lc-rs, it builds without `std`, given a global allocator;
+[PLATFORMS.md](https://github.com/kixel-ai/rind/blob/main/PLATFORMS.md) says
+what else such a target needs.
+
+## WebAssembly
+
+It builds for `wasm32-wasip2` and `wasm32-unknown-unknown`, the browser, for
+neither of which aws-lc-rs builds. In the browser, rind needs its JavaScript random source, `getrandom = { version = "0.4",
+features = ["wasm_js"] }`. [PLATFORMS.md](https://github.com/kixel-ai/rind/blob/main/PLATFORMS.md) lists what each adapter's
+upstream needs there too, and why rind's constant-time checks do not cover wasm.
 
 License: Apache-2.0 OR ISC OR MIT-0

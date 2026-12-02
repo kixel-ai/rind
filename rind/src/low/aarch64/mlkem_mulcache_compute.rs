@@ -1,5 +1,10 @@
 // generated source. do not edit.
-#![allow(non_upper_case_globals, unused_macros, unused_imports)]
+#![allow(
+    non_upper_case_globals,
+    unused_macros,
+    unused_imports,
+    reason = "generated from assembly: constants keep their assembly names, and a routine uses only some of the shared macros"
+)]
 use crate::low::macros::*;
 
 // Copyright (c) 2024 The mlkem-native project authors
@@ -28,6 +33,7 @@ use crate::low::macros::*;
 // Standard ARM ABI: X0 = x, X1 = a, X2 = z, X3 = t
 // ----------------------------------------------------------------------------
 
+// Transliterated from s2n-bignum's arm/mlkem/mlkem_mulcache_compute.S.
 /// Precompute the mulcache data for a polynomial in the NTT domain
 ///
 /// Inputs a[256], z[128] and t[128] (signed 16-bit words); output x[128] (signed 16-bit words)
@@ -103,4 +109,17 @@ pub(crate) fn mlkem_mulcache_compute(
         out("x5") _,
             )
     };
+}
+
+#[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
+#[test]
+fn abi() {
+    crate::low::abi::call!(
+        mlkem_mulcache_compute,
+        &mut crate::low::abi::Aligned([0; 128]).0,
+        &crate::low::abi::Aligned([0; 256]).0,
+        &crate::low::abi::Aligned([0; 128]).0,
+        &crate::low::abi::Aligned([0; 128]).0
+    );
 }

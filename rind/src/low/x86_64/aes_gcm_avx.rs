@@ -33,6 +33,7 @@ use super::cpu::HaveAvxMovbeForAesGcm;
 use super::ghash::{self, ClmulTable};
 
 /// The routines with the GHASH key powers they read.
+#[derive(Clone)]
 pub(crate) struct AvxKernel {
     hkeys: [__m128i; 8],
     token: HaveAvxMovbeForAesGcm,
@@ -49,6 +50,10 @@ impl AvxKernel {
 
     /// Encrypts `inout` in place under `nonce`, and returns its tag. `aad`
     /// and `inout` are each shorter than 2^32 bytes.
+    // Inlined, with `cipher`, into the AEAD's seal and open: left to LLVM,
+    // unrelated changes elsewhere in the crate flip whether it inlines, which
+    // costs a message of up to 128 bytes about 35 instructions.
+    #[inline(always)]
     pub(crate) fn seal(
         &self,
         key: &HwKey,
@@ -63,6 +68,8 @@ impl AvxKernel {
 
     /// Decrypts `inout` in place under `nonce`, and returns whether `tag` is
     /// its tag. `aad` and `inout` are each shorter than 2^32 bytes.
+    // As `seal`.
+    #[inline(always)]
     pub(crate) fn open(
         &self,
         key: &HwKey,
@@ -77,6 +84,12 @@ impl AvxKernel {
 
     /// Runs the encrypting or decrypting routine, which writes the tag to, or
     /// checks it against, `tag`, and returns the decrypting one's result.
+    #[expect(
+        clippy::arithmetic_side_effects,
+        clippy::indexing_slicing,
+        reason = "len / 16 * 16 <= len, so aad_whole indexes aad and the split is in bounds"
+    )]
+    #[inline(always)]
     fn cipher<const ENC: bool>(
         &self,
         key: &HwKey,
@@ -85,7 +98,7 @@ impl AvxKernel {
         inout: &mut [u8],
         tag: &mut [u8; 16],
     ) -> u64 {
-        debug_assert!(u32::try_from(aad.len()).is_ok() && u32::try_from(inout.len()).is_ok());
+        assert!(u32::try_from(aad.len()).is_ok() && u32::try_from(inout.len()).is_ok());
 
         // The counter block, which `compute_iv` reads a 96-bit nonce from
         // and writes over.
@@ -143,7 +156,9 @@ fn counter_block(
     let iv = iv.as_mut_ptr();
     // SAFETY: `nonce` is 12 bytes, `iv` 16 writable ones, and `hkeys` the
     // GHASH key powers. The token proves the CPU has PCLMULQDQ and AVX.
-    unsafe { compute_iv_stdcall(nonce.as_ptr(), 12, 0, iv, iv, hkeys.as_ptr().cast()) };
+    unsafe {
+        asm_call!(unsafe extern "sysv64" compute_iv_stdcall(nonce.as_ptr(), 12, 0, iv, iv, hkeys.as_ptr().cast()))
+    };
 }
 
 /// What an AEAD routine reads and writes besides its keys.
@@ -168,6 +183,10 @@ struct Buffers<'a> {
 
 /// Runs the encrypting or decrypting routine for `key`'s size, in place on
 /// `b`'s blocks, and returns the decrypting one's result.
+#[expect(
+    clippy::arithmetic_side_effects,
+    reason = "six is a multiple of 6 at most blocks.len() / 16, so the subtraction and six * 16 stay in blocks"
+)]
 #[inline(always)]
 fn aead<const ENC: bool>(
     key: &HwKey,
@@ -193,7 +212,7 @@ fn aead<const ENC: bool>(
     // AES-NI, PCLMULQDQ, AVX, and MOVBE.
     unsafe {
         let rest = blocks.add(b.six * 16);
-        routine(
+        asm_call!(unsafe extern "sysv64" routine(
             b.aad.as_ptr(),
             b.aad.len() as u64,
             (b.aad_whole / 16) as u64,
@@ -211,7 +230,7 @@ fn aead<const ENC: bool>(
             b.len as u64,
             b.scratch.as_mut_ptr(),
             b.tag.as_mut_ptr(),
-        )
+        ))
     }
 }
 
@@ -346,12 +365,12 @@ mod tests {
                     let (rk, hk) = (vale_keys.as_mut_ptr(), vale_hkeys.as_mut_ptr());
                     match key_len {
                         16 => {
-                            aes128_key_expansion(key.as_ptr(), rk);
-                            aes128_keyhash_init(rk, hk);
+                            asm_call!(unsafe extern "sysv64" aes128_key_expansion(key.as_ptr(), rk));
+                            asm_call!(unsafe extern "sysv64" aes128_keyhash_init(rk, hk));
                         }
                         _ => {
-                            aes256_key_expansion(key.as_ptr(), rk);
-                            aes256_keyhash_init(rk, hk);
+                            asm_call!(unsafe extern "sysv64" aes256_key_expansion(key.as_ptr(), rk));
+                            asm_call!(unsafe extern "sysv64" aes256_keyhash_init(rk, hk));
                         }
                     }
                 }

@@ -4,10 +4,9 @@
 #
 # The constant-time check for instructions whose timing depends on their
 # operands, which ctgrind, `admin/ct-sde`, and `admin/ct-qemu` cannot see.
-# It builds rind's release rlib for each target, x86_64, aarch64, and armv7
-# Linux, and the portable backend on x86_64 and armv7, or those of them
-# named, and disassembles it with every crate it
-# links, the standard library and compiler-builtins included. Starting from
+# It builds rind's release rlib for each Linux target in TARGETS, every
+# architecture rind builds for, or those of them named, and disassembles it
+# with every crate it links, the standard library and compiler-builtins included. Starting from
 # every function named for rind, it follows each relocation, so calls, tail
 # calls, and the function pointers in vtables, through to code the compiler
 # generated. It fails if a function it reaches holds an instruction in
@@ -21,14 +20,36 @@
 # only rind's callers compile, such as a generic function at a type rind
 # never instantiates itself, nor the C library's memcpy and memset.
 #
+# On the x86_64 backend, it also fails if a function reached from one rind
+# exports, which is all its callers can call, holds an instruction in MCDT
+# that can run outside Intel's MXCSR mitigation, `rind::low::Mcdt`. In a
+# function that calls MITIGATION, it follows the control flow, through
+# every target of a jump table where it dispatches through one whose start
+# every path there loads, and fails at an indirect jump it cannot bound. So an
+# instruction, and whatever a call there reaches, counts as mitigated only
+# where every path from the function's start calls MITIGATION with no call
+# in RELEASE since: the mitigation must dominate it. Nothing in `admin/ct-vartime.toml`
+# excuses these, public operands included: the mitigation costs little
+# beside the arithmetic that runs them. A generic function compiles in its
+# caller, which exports what it calls, so the mitigation goes in code that
+# compiles in rind, such as a trait's method for one type. The portable
+# backend's arithmetic may compile to these anywhere, so on x86 every
+# `rind::low::Entry` enters the mitigation, and the scan skips it: what it
+# exports for generic callers, such as trait impls, has no `Entry` of its
+# own.
+#
 # The build sets `--cfg rind_vartime_planted`, which adds the divisions of a
-# secret in `rind/src/low/vartime_planted.rs`. Each must be found, so a scan
-# that finds nothing fails.
+# secret in `rind/src/low/vartime_planted.rs`, and for the x86_64 backend a
+# multiply inside the mitigation and three outside it: in a function that
+# never enters it, and before and after the mitigation in one that does.
+# Each outside must be found, so a scan that finds nothing fails, and the
+# one inside must not. It also adds a `match` under the mitigation whose
+# arms multiply, whose jump table the scan must follow, and find nothing.
 #
 # Run it in `nix develop .#ct-vartime`, which has llvm-objdump and each
 # target's standard library.
 
-import bisect, collections, json, os, re, subprocess, sys, tomllib
+import bisect, collections, concurrent.futures, json, multiprocessing, os, re, subprocess, sys, tomllib
 
 TARGETS = [
     "x86_64-unknown-linux-gnu",
@@ -38,7 +59,23 @@ TARGETS = [
     # `sh/dispatch.sh` forces it, at 64 and 32 bits.
     "x86_64-unknown-linux-gnu+portable",
     "armv7-unknown-linux-gnueabihf+portable",
+    # The architectures whose only backend is the portable one. ARMv6 is
+    # 32-bit ARM before ARMv7, and big-endian powerpc64 the ELFv1 ABI, whose
+    # calls reach a function through its descriptor in `.opd`.
+    "i686-unknown-linux-gnu",
+    "arm-unknown-linux-gnueabihf",
+    "loongarch64-unknown-linux-gnu",
+    "powerpc-unknown-linux-gnu",
+    "powerpc64-unknown-linux-gnu",
+    "powerpc64le-unknown-linux-gnu",
+    "riscv64gc-unknown-linux-gnu",
+    "s390x-unknown-linux-gnu",
 ]
+# Each target's VARTIME pattern, by the first part of its triple.
+ARCH = {
+    "x86_64": "x86", "i686": "x86", "armv7": "arm", "powerpc64": "powerpc",
+    "powerpc64le": "powerpc", "riscv64gc": "riscv64",
+}
 PORTABLE = '--cfg rind_portable --cfg curve25519_dalek_backend="serial"'
 
 # Instructions whose latency may depend on their operands: integer division,
@@ -47,30 +84,47 @@ PORTABLE = '--cfg rind_portable --cfg curve25519_dalek_backend="serial"'
 # instructions:
 # - Intel, "Data Operand Independent Timing Instructions", updated
 #   2026-02-23, https://www.intel.com/content/www/us/en/developer/articles/technical/software-security-guidance/resources/data-operand-independent-timing-instructions.html
-#   lists no DIV, IDIV, or floating-point arithmetic.
+#   lists no DIV, IDIV, or floating-point arithmetic, and none of
+#   VSHA512RNDS2, VSHA512MSG1, or VSHA512MSG2.
 # - Arm, DDI 0601 2026-09, "DIT, Data Independent Timing",
 #   https://developer.arm.com/documentation/ddi0601/2026-09/AArch64-Registers/DIT--Data-Independent-Timing
 #   lists no UDIV, SDIV, or floating-point instruction but FCSEL. For
 #   AArch32, DDI 0597 2026-09 marks no UDIV, SDIV, or VFP arithmetic
 #   instruction data-independent-time.
+# - RISC-V, "Zkt", Scalar Cryptography v1.0.1 section 31.6,
+#   https://docs.riscv.org/reference/isa/v20240411/unpriv/scalar-crypto.html
+#   lists multiplies, shifts, rotates, and carry-less multiplies, but
+#   "division and remaindering excluded", and floating point "currently
+#   excluded from the constant-time requirement".
+# - Loongson, IBM for PowerPC and IBM Z, and Arm for ARMv6 publish no such
+#   list, so their divisions and floating-point arithmetic count as
+#   variable-time too.
 # - BearSSL, "Constant-Time Implementations",
 #   https://www.bearssl.org/constanttime.html: division "will trigger a
 #   faster code path when the divisor and/or the dividend is small", as may
 #   the compiler's routine where there is no divide instruction.
 # BearSSL's https://www.bearssl.org/ctmul.html finds multiplication
-# constant-time on x86_64 and Cortex-A, and Intel's and Arm's lists hold
-# their multiplies, so none is listed. Nor are shifts by a variable count,
-# which both lists hold too; BearSSL notes they are slow on the Pentium 4,
-# which has no barrel shifter, and the scan leaves that core out.
+# constant-time on x86_64 and Cortex-A, and Intel's, Arm's, and RISC-V's
+# lists hold their multiplies, so none is listed. Nor are shifts by a
+# variable count, which those lists hold too; BearSSL notes they are slow
+# on the Pentium 4, which has no barrel shifter. The cores whose multiplier
+# exits early, such as the PowerPC G3's and G4's and the T-Head C906's,
+# need a masked multiply rind does not have, so the scan leaves them out
+# and PLATFORMS.md names them, as it would gain nothing by refusing every
+# multiply on every core of their architecture.
 # x86 floating-point moves, shuffles, and bitwise operations take no slow
-# path and are not listed; aarch64's and armv7's are told apart by name.
+# path and are not listed; the other architectures' are told apart by name.
 VARTIME = {
-    "x86_64": re.compile(
-        r"i?div"
+    # AAM, on 32-bit x86, divides AL by its operand.
+    "x86": re.compile(
+        r"i?div|aam"
         r"|v?(add|sub|mul|div|sqrt|min|max|hadd|hsub|addsub|dp|rcp|rsqrt|round)[sp][sdh]"
         r"|vfn?m(add|sub|addsub|subadd)\d*[sp][sdh]|v(rcp|rsqrt)(14|28)[sp][sdh]"
         r"|v(scalef|getexp|getmant|reduce|rndscale|range|fixupimm)[sp][sdh]|v?cvt\w+"
         r"|v?u?comis[sdh]|v?cmp\w*[ps][sdh]"
+        # VSHA512RNDS2, VSHA512MSG1, and VSHA512MSG2 are absent from Intel's
+        # list. SHA-256's SHA extensions are on it, so they stay allowed.
+        r"|vsha512\w*"
         # Every x87 mnemonic begins with `f`; all but these control and
         # state ones take floating-point operands.
         r"|f(?!(n?stcw|ldcw|n?stsw|n?clex|n?init|n?save|rstor|n?stenv|ldenv|x(save|rstor)(64)?|wait|emms|freep?|decstp|incstp|nop)$)\w+"
@@ -85,15 +139,98 @@ VARTIME = {
         r"[us]div(eq|ne|hs|cs|lo|cc|mi|pl|vs|vc|hi|ls|ge|lt|gt|le|al)?"
         r"|v(?!mov)\w+(\.\w+)*\.f(16|32|64)(\.\w+)*"
     ),
+    # Scalar, LSX, and LASX division name their width, as in `div.du` or
+    # `vmod.w`. Every floating-point mnemonic begins with `f`, or `vf` or
+    # `xvf` for vectors; of them, moves, selects, loads, and stores take no
+    # slow path.
+    "loongarch64": re.compile(
+        r"x?v?(div|mod)\.[bhwd]u?"
+        r"|(x?v)?f(?!(mov\.|sel$|ldx?\.|stx?\.|ld[gl][te]\.|st[gl][te]\.))\w+(\.\w+)*"
+    ),
+    # Division names its width and may carry `e`, `u`, `o`, and a `.`, as in
+    # `divwuo.`; `mod` its signedness and width. Scalar floating-point
+    # mnemonics begin with `f`, of which only moves and sign changes take no
+    # slow path; VSX scalar and vector arithmetic with `xs` and `xv`, apart
+    # from its bitwise `xx`; and VMX floating point ends in `fp` or converts.
+    "powerpc": re.compile(
+        r"div[wd]e?u?o?\.?|mod[su][wd]"
+        r"|f(?!(mr|abs|nabs|neg|cpsgn)\.?$)\w+\.?"
+        r"|x[sv](?!(abs|nabs|neg|cpsgn)[sd]p$)\w+"
+        r"|v\w+fp\.?|vc(fs|fu|ts|tu)x\w*|vrfi[nmpz]|v(div|mod)\w+"
+    ),
+    # Every floating-point mnemonic begins with `f`; of them, moves, loads,
+    # stores, and the rounding mode and flags take no slow path, and `fence`
+    # orders memory. riscv64gc has no vector extension.
+    "riscv64": re.compile(
+        r"(div|rem)u?w?"
+        r"|f(?!(ence(\.\w+)?|mv\.\w+(\.\w+)?|l[hwdq]|s[hwdq]|[rs](csr|rm|flags)i?)$)\w+(\.\w+)*"
+    ),
+    # Scalar division, and z17's vector division and remainder. Binary
+    # floating point names its format, `d`, `e`, or `x`, before a `b`, as in
+    # `mdbr` or `cdlgbr`; vector floating point begins with `vf` or `wf`,
+    # apart from the string searches `vfee`, `vfene`, and `vfae`, or
+    # converts. LLVM emits no hexadecimal or decimal floating point.
+    "s390x": re.compile(
+        r"d|dr|dlg?r?|dsgf?r?|v[dr]l?[fgq]?"
+        r"|(?![vw])\w*[dex]b(ra?)?|c[dex]l?[fg]bra?|cl?[fg][dex]bra?"
+        r"|[vw]f(?!(ee|ene|ae)\w*$)\w+|[vw]c(dl?g|l?gd|el?f|l?fe)b?|[vw]l(ed|de)b?"
+    ),
 }
+
+# Intel's list of the data-independent-time instructions whose timing may
+# still depend on their data unless MXCSR holds 0x1FBF, on its Core
+# processors from Skylake through Alder Lake and others that do not report
+# MCDT_NO: "MXCSR Configuration Dependent Timing", Table 1,
+# https://www.intel.com/content/www/us/en/developer/articles/technical/software-security-guidance/best-practices/mxcsr-configuration-dependent-timing.html
+# Each but `vplzcnt` and the `vpmadd52` pair has a legacy SSE form.
+MCDT = re.compile(
+    r"v?p(maddubsw|maddwd|muldq|mulhrsw|mulhuw|mulhw|mulld|mullw|muludq)"
+    r"|vpmullq|vplzcnt[dq]|vpmadd52[hl]uq"
+)
+MCDT_SAMPLES = (
+    "pmaddubsw vpmaddwd pmuldq vpmulhrsw pmulhuw vpmulhw pmulld vpmullq vpmullw pmuludq vplzcntd"
+    " vplzcntq vpmadd52luq vpmadd52huq",
+    "mul mulx imul pmullq vpmultishiftqb vpclmulqdq vpaddq lzcnt vpdpwssd vpmovzxwd",
+)
+
+# The function `rind::low::Mcdt` calls to enter the mitigation, and those
+# that end it: its `Drop`, which calls `leave`, and may stay out of line.
+MITIGATION = "rind::low::mcdt::enter"
+RELEASE = re.compile(
+    r"rind::low::mcdt::leave|core::ptr::drop_(glue|in_place)::<rind::low::mcdt::Mcdt>"
+    r"|<rind::low::mcdt::Mcdt as core::ops::drop::Drop>::drop"
+)
+
+# x86 control flow, for following a function that enters the mitigation: a
+# conditional branch also falls through, and these end a path.
+BRANCH = re.compile(r"j(?!mp$)[a-z]+|loop\w*")
+END = {"ret", "ud2", "int3", "hlt"}
+TARGET = re.compile(r"^(?:0x)?([0-9a-f]+)(?: <.*>)?$")
+# Each 64-bit x86 register's names for its parts, which write it too.
+ALIASES = {
+    **{"r" + x: {"r" + x, "e" + x, x, x[0] + "l", x[0] + "h"} for x in ("ax", "bx", "cx", "dx")},
+    **{"r" + x: {"r" + x, "e" + x, x, x + "l"} for x in ("si", "di", "bp", "sp")},
+    **{"r%d" % n: {"r%d" % n + s for s in ("", "d", "w", "b")} for n in range(8, 16)},
+}
+REG64 = {name: reg for reg, names in ALIASES.items() for name in names}
+# What a call may write, by the System V ABI.
+CALLER_SAVED = {"rax", "rcx", "rdx", "rsi", "rdi", "r8", "r9", "r10", "r11"}
+# Instructions that may write every register they name, and some they do
+# not: IMPLICIT, as `cpuid` writes rbx, `leave` rbp, and `syscall` r11.
+WRITES_MORE = re.compile(
+    r"xchg|xadd|cmpxchg\w*|mulx|i?mul|i?div|c(qo|dq|wd|bw|dqe|wde)|cpuid|rdtscp?|rdpid|rdpkru"
+    r"|syscall|xgetbv|leave|enter|lahf|loop\w*|pop\w*|(movs|stos|lods|scas|cmps|ins|outs)[bwdq]?"
+)
+IMPLICIT = {"rax", "rbx", "rcx", "rdx", "rsi", "rdi", "rbp", "r11"}
 
 # Mnemonics each VARTIME pattern must refuse, then must allow, checked
 # before every scan.
 SAMPLES = {
-    "x86_64": (
-        "div idiv divsd vsqrtpd haddps addsubps vfmadd231pd vfmaddps vrcp14ps cvtsi2sd fdivp"
-        " ucomisd vcmpltpd cmpss fsin fld fcomip",
-        "mulx adcx vpmuludq vpaddd movaps xorps vpclmulqdq aesenc shrx cmp cmpxchg fnstcw fxsave64",
+    "x86": (
+        "div idiv aam divsd vsqrtpd haddps addsubps vfmadd231pd vfmaddps vrcp14ps cvtsi2sd fdivp"
+        " ucomisd vcmpltpd cmpss fsin fld fcomip vsha512rnds2 vsha512msg1 vsha512msg2",
+        "mulx adcx vpmuludq vpaddd movaps xorps vpclmulqdq aesenc shrx cmp cmpxchg fnstcw fxsave64"
+        " sha256rnds2 sha256msg1 sha256msg2",
     ),
     "aarch64": (
         "udiv sdiv fdiv fsqrt faddp fmul fmla fcvtzs scvtf",
@@ -102,6 +239,26 @@ SAMPLES = {
     "arm": (
         "udiv sdivne vdiv.f64 vsqrt.f32 vmul.f32 vfmane.f64 vcvt.s32.f32 vcvt.f32.u32",
         "umull umaal vmul.i32 vmull.p64 vmov.f32 vadd.i64 vld1.32 aese.8",
+    ),
+    "loongarch64": (
+        "div.du mod.w div.wu vdiv.b xvmod.du fdiv.d fsqrt.s fmadd.d ffint.d.l ftint.l.d fcmp.clt.d vfadd.s xvfmul.d",
+        "mul.d mulh.du fmov.d fsel fld.d fstx.s fldgt.d movgr2fr.d vadd.w srl.d",
+    ),
+    "powerpc": (
+        "divw divwu divdu divwuo. divde modsd fmul fmuls fdiv. fsqrt fmadd fcmpu fctiwz fcfid frsp"
+        " fsel xsmuldp xscvdpsxws xvdivdp vaddfp vmaddfp vcmpeqfp. vrefp vctsxs vcfux vrfin vdivuw vmodsd",
+        "mullw mulhwu mulld mulhdu maddld fmr fabs fneg. lfd stfdx mffprd mtvsrd xxland xxsel xsabsdp"
+        " vmuluwm vaddudm vperm vcfuged rldicl",
+    ),
+    "riscv64": (
+        "div divu divuw remw fdiv.d fsqrt.s fmul.d fmadd.d fcvt.d.l fcvt.l.d feq.d fmin.d fclass.d",
+        "mul mulhu mulw fmv.d fmv.x.d fld fsd fence fence.i frrm fsflags sll srlw",
+    ),
+    "s390x": (
+        "d dr dlr dlgr dsgfr dsg vdlg vrf mdbr ddb sqdbr madbr cdbr kdbr cdgbr clgdbr cdlgbr didbr"
+        " ledbr wfmdb vfadb wfcdb vfsqdb wcdgb vcgdb wledb",
+        "mlgr msgr mlg ms alcgr slbgr slbr lb lgbr ldgr lgdr ldr lzdr vfeeb vfeneb vfaeb vmlf vgfmg"
+        " vmleb vmeb cs clc brasl lmg dsgfi",
     ),
 }
 
@@ -117,14 +274,23 @@ HELPERS = re.compile(
 PANICS = re.compile(r".*(panic|_fail(ed)?$|handle_alloc_error|capacity_overflow|raw_vec::handle_error)")
 
 # The operations `rind/src/low/vartime_planted.rs` plants, and the targets
-# each must be found on. armv7 has no 128-bit division routine: LLVM expands
-# the division inline as a loop, which branches on its operands and so is
-# ctgrind's to find.
+# each must be found on. 32-bit ARM and x86 have no 128-bit division
+# routine: LLVM expands the division inline as a loop, which branches on its
+# operands and so is ctgrind's to find.
 PLANTED = {
     "rind::low::vartime_planted::planted_division": TARGETS,
-    "rind::low::vartime_planted::planted_wide_division": [t for t in TARGETS if not t.startswith("armv7")],
+    "rind::low::vartime_planted::planted_wide_division": [
+        t for t in TARGETS if not t.startswith(("arm", "i686"))
+    ],
     "rind::low::vartime_planted::planted_float": TARGETS,
+    "rind::low::vartime_planted::planted_mcdt": ["x86_64-unknown-linux-gnu"],
+    "rind::low::vartime_planted::planted_mcdt_before": ["x86_64-unknown-linux-gnu"],
+    "rind::low::vartime_planted::planted_mcdt_after": ["x86_64-unknown-linux-gnu"],
 }
+
+# A function `rind/src/low/vartime_planted.rs` plants that switches through
+# a jump table under the mitigation, which the MXCSR scan must follow.
+SWITCHED = "rind::low::vartime_planted::planted_mcdt_switch"
 
 # x86 prefixes, which llvm-objdump prints as their own word before the
 # mnemonic, as it does encoding markers such as `{evex}`.
@@ -138,8 +304,9 @@ SECTION = re.compile(r"^Disassembly of section (.+):$")
 LABEL = re.compile(r"^([0-9a-f]+) <(.+)>:$")
 INSN = re.compile(r"^\s+([0-9a-f]+):\s+(.*)$")
 RELOCS = re.compile(r"^RELOCATION RECORDS FOR \[(.+)\]:$")
-RELOC = re.compile(r"^([0-9a-f]+) \S+\s+(\S+?)(?:[+-]0x[0-9a-f]+)?$")
-SYMBOL = re.compile(r"^[0-9a-f]+ (.{7}) (\S+)\t[0-9a-f]+ (?:\.hidden |\.protected |\.internal )?(.+)$")
+RELOC = re.compile(r"^([0-9a-f]+) (\S+)\s+(\S+?)(?:([+-]0x[0-9a-f]+))?$")
+# ELFv2's local entry offset, as in `0x60`, may follow a symbol's size.
+SYMBOL = re.compile(r"^([0-9a-f]+) (.{7}) (\S+)\t[0-9a-f]+ (?:0x[0-9a-f]+ )?(\.hidden |\.protected |\.internal )?(.+)$")
 # Unwind tables and debug info, which point at every function, call nothing.
 METADATA = re.compile(r"\.(eh_frame|debug|ARM\.ex|gcc_except_table|note|comment|llvm)")
 LLVM_SUFFIX = re.compile(r" ?\(?\.llvm\.\d+\)?$")
@@ -207,6 +374,10 @@ class Objects:
         self.names = {}
         self.local = {}
         self.defined = {}
+        self.opd = {}
+        # The sections holding symbols other crates can link to: rustc
+        # hides every other one.
+        self.exported = set()
         member = None
         for line, dline in zip(symbols, demangled):
             if m := MEMBER.match(line):
@@ -215,28 +386,51 @@ class Objects:
             m, dm = SYMBOL.match(line), SYMBOL.match(dline)
             if not m or not dm:
                 continue
-            flags, section, name = m.groups()
-            self.names[name] = LLVM_SUFFIX.sub("", dm[3])
+            value, flags, section, visibility, name = m.groups()
+            self.names[name] = LLVM_SUFFIX.sub("", dm[5])
             if section == "*UND*":
                 continue
             self.local[(member, name)] = section
+            if ("g" in flags or "w" in flags) and visibility in (None, ".protected "):
+                self.exported.add((member, section))
+            if section == ".opd":
+                self.opd[(member, name)] = int(value, 16)
             if "g" in flags or "w" in flags:
                 self.defined.setdefault(name, (member, section))
 
         self.relocs = collections.defaultdict(list)
+        # x86's 32-bit PC-relative relocations with their addends, which
+        # `jump_tables` reads.
+        self.pcrel = collections.defaultdict(list)
         section = None
         for line in run([*args, "-r"], **quiet).splitlines():
             if m := MEMBER.match(line):
                 member = m[1].rsplit("/", 1)[-1] + "(" + m[2] + ")"
             elif m := RELOCS.match(line):
                 section = None if METADATA.match(m[1]) else m[1]
-            elif section and (m := RELOC.match(line)) and m[2] != "*ABS*":
-                self.relocs[(member, section)].append((int(m[1], 16), m[2]))
+            elif section and (m := RELOC.match(line)) and m[3] != "*ABS*":
+                self.relocs[(member, section)].append((int(m[1], 16), m[3]))
+                if m[2] == "R_X86_64_PC32":
+                    self.pcrel[(member, section)].append((int(m[1], 16), m[3], int(m[4] or "0", 16)))
+
+        # An ELFv1 function's symbol names its descriptor in `.opd`, whose
+        # first word points at its code. Each code section takes the name of
+        # the function whose descriptor points at it.
+        self.entries = {}
+        for (member, name), offset in self.opd.items():
+            code = dict(self.relocs[(member, ".opd")]).get(offset)
+            if code is None:
+                sys.exit("ct-vartime: no code for descriptor {}".format(name))
+            self.entries[(member, name)] = code
+            # The section's own symbol, at offset 0, names no function, so it
+            # leaves the name of the code there to that function's symbol.
+            if name != ".opd":
+                self.names[code] = self.name(name)
 
         # Each section's labels, and its instructions as (offset, mnemonic).
         self.labels = collections.defaultdict(list)
         self.insns = collections.defaultdict(list)
-        syntax = ["-M", "intel"] if arch == "x86_64" else []
+        syntax = ["-M", "intel"] if arch == "x86" else []
         section = None
         for line in run([*args, "-d", "--no-show-raw-insn", *syntax], **quiet).splitlines():
             if m := MEMBER.match(line):
@@ -244,16 +438,30 @@ class Objects:
             elif m := SECTION.match(line):
                 section = (member, m[1])
             elif m := LABEL.match(line):
+                # LoongArch keeps the assembler's local labels, such as
+                # `.L0`, inside functions; none starts one.
+                if m[2].startswith(".L"):
+                    continue
                 self.labels[section].append((int(m[1], 16), m[2]))
             elif m := INSN.match(line):
                 words = m[2].split()
-                while len(words) > 1 and (words[0] in PREFIXES or words[0].startswith("{")):
+                while arch == "x86" and len(words) > 1 and (words[0] in PREFIXES or words[0].startswith("{")):
                     words.pop(0)
                 mnemonic = words[0] if words else ""
-                self.insns[section].append((int(m[1], 16), mnemonic))
+                self.insns[section].append((int(m[1], 16), mnemonic, " ".join(words[1:])))
 
     def name(self, name):
         return self.names.get(name, name)
+
+    def target_name(self, member, target):
+        """The function a relocation in `member` names, which is the first in
+        its section when it names the section."""
+        name = self.name(target)
+        if name.startswith("."):
+            to = self.resolve(member, target)
+            if to is not None:
+                return self.section_name(to)
+        return name
 
     def function(self, node, offset):
         """The function holding `offset` in section `node`."""
@@ -272,36 +480,224 @@ class Objects:
     def resolve(self, member, target):
         """The section a relocation in `member` points into, or None for a
         symbol defined outside these archives."""
+        if (member, target) in self.entries:
+            return self.resolve(member, self.entries[(member, target)])
         if (member, target) in self.local:
             return (member, self.local[(member, target)])
         if target.startswith("."):
             return (member, target)
-        return self.defined.get(target)
+        defined = self.defined.get(target)
+        if defined and defined[1] == ".opd":
+            return self.resolve(defined[0], target)
+        return defined
 
 
-def scan(objects, roots, arch):
-    """Every finding as {function: Counter(what)}, with a path from a root to
-    each, and how many sections were reached."""
-    vartime = VARTIME[arch]
+def jump_tables(objects, node):
+    """The jump tables of x86 section `node`, as {(section, start): its
+    targets}, and which instructions load which table's start, as {index:
+    (section, start)}. In position-independent code, LLVM lowers a `match`
+    to a table of each target's 32-bit offset from the table's start, which
+    `node` loads with a `lea`, and jumps through a register. Each entry is a
+    PC32 relocation into `node` at the target plus the entry's distance from
+    the table's start."""
+    insns = objects.insns[node]
+    offsets = [offset for offset, _, _ in insns]
+    loads = {}
+    for offset, target, addend in objects.pcrel.get(node, ()):
+        i = bisect.bisect_right(offsets, offset) - 1
+        to = objects.resolve(node[0], target)
+        if insns[i][1] == "lea" and to is not None and to != node:
+            # The relocation is the `lea`'s last four bytes, so the address
+            # it loads is four past where its addend points.
+            loads[i] = (to, addend + 4)
+    starts = collections.defaultdict(set)
+    for data, start in loads.values():
+        starts[data].add(start)
+    tables = collections.defaultdict(set)
+    for data, bases in starts.items():
+        bases = sorted(bases)
+        for offset, target, addend in objects.pcrel.get(data, ()):
+            if objects.resolve(data[0], target) != node:
+                continue
+            # The entry belongs to the table that starts last before it.
+            i = bisect.bisect_right(bases, offset) - 1
+            if i < 0:
+                sys.exit("ct-vartime: {:#x} in {} points into {} before any table it loads".format(
+                    offset, data[1], objects.section_name(node)))
+            tables[(data, bases[i])].add(addend - (offset - bases[i]))
+    return tables, {i: key for i, key in loads.items() if key in tables}
+
+
+def written(mnemonic, operands):
+    """The 64-bit registers an x86 instruction may write: its first operand,
+    or for a call, or one that writes others too, more. An `imul` of two or
+    three operands writes only its first."""
+    ops = operands.split(", ")
+    if mnemonic == "call":
+        return CALLER_SAVED
+    more = WRITES_MORE.fullmatch(mnemonic) and not (mnemonic == "imul" and len(ops) > 1)
+    names = ops if more else ops[:1]
+    regs = {REG64[w] for op in names if "[" not in op for w in re.findall(r"\w+", op) if w in REG64}
+    return regs | IMPLICIT if more else regs
+
+
+def mitigated(objects, node):
+    """Which instructions of x86 section `node` run with the mitigation held
+    on every path from the start of its function, which a relocation's
+    offset in the instruction finds: `covered(offset)`, and the functions
+    whose jump tables it followed."""
+    insns = objects.insns[node]
+    offsets = [offset for offset, _, _ in insns]
+    index = {offset: i for i, offset in enumerate(offsets)}
+    tables, loads = jump_tables(objects, node)
+    for targets in tables.values():
+        for target in targets:
+            if target not in index:
+                sys.exit("ct-vartime: a jump table in {} points at {:#x}, outside an instruction".format(
+                    objects.section_name(node), target))
+    switched = set()
+
+    def dispatch(i):
+        """The register holding the table's start if the `jmp` at `i` adds
+        a table's entry to it, as LLVM dispatches, else None. LLVM may
+        schedule other instructions among the three, so the walk back passes
+        any that neither names their registers nor branches."""
+        to = insns[i][2]
+        add = earlier(i, to)
+        if add is None or insns[add][1] != "add" or not insns[add][2].startswith(to + ", "):
+            return None
+        table = insns[add][2][len(to) + 2:]
+        load = earlier(add, to, table)
+        if earlier(i, to, table) != add or load is None or insns[load][1] != "movsxd":
+            return None
+        m = re.fullmatch(r"(r\w+), dword ptr \[(r\w+) \+ 4\*r\w+\]", insns[load][2])
+        return table if m and m[1] == to and m[2] == table else None
+
+    def earlier(i, *registers):
+        """The last instruction before `i` in its block naming `registers`."""
+        names = set().union(*(ALIASES.get(r, {r}) for r in registers))
+        for j in range(i - 1, -1, -1):
+            _, mnemonic, operands = insns[j]
+            if mnemonic == "call" or mnemonic in END or mnemonic == "jmp" or BRANCH.fullmatch(mnemonic):
+                return None
+            if names & set(re.findall(r"\w+", operands)):
+                return j
+        return None
+
+    named = collections.defaultdict(list)
+    for offset, target in objects.relocs.get(node, ()):
+        named[bisect.bisect_right(offsets, offset) - 1].append(objects.target_name(node[0], target))
+
+    def successors(i, regs):
+        _, mnemonic, operands = insns[i]
+        names = named.get(i, ())
+        if mnemonic in END:
+            return []
+        # A call or jump to a panic never returns; a conditional jump to one
+        # falls through when not taken.
+        if mnemonic in ("call", "jmp") and any(PANICS.match(n) for n in names):
+            return []
+        # A jump with a relocation leaves the section, as a tail call.
+        jump = mnemonic == "jmp" or BRANCH.fullmatch(mnemonic)
+        to = TARGET.match(operands) if jump and not names else None
+        # A table dispatch goes to every target of each table its base
+        # register may hold, which every path there loads.
+        table = mnemonic == "jmp" and not names and not to and dispatch(i)
+        if table and regs.get(table):
+            switched.add(objects.function(node, offsets[i]))
+            return sorted({index[t] for key in regs[table] for t in tables[key]})
+        if jump and not names and not to:
+            sys.exit("ct-vartime: {} at {:#x} jumps indirectly in {}, which the MXCSR scan cannot follow".format(
+                mnemonic, offsets[i], objects.section_name(node)))
+        out = [] if mnemonic == "jmp" else [i + 1]
+        if to:
+            if int(to[1], 16) not in index:
+                sys.exit("ct-vartime: {} at {:#x} jumps outside an instruction in {}".format(
+                    mnemonic, offsets[i], objects.section_name(node)))
+            out.append(index[int(to[1], 16)])
+        return [s for s in out if s < len(insns)]
+
+    # A forward must-analysis: held into an instruction only if held out of
+    # every one that leads to it. Each function starts unmitigated. Beside
+    # it, which tables' starts each register may hold, known only where
+    # every path there loads one, so a dispatch's targets are bounded.
+    held = [None] * len(insns)
+    queue = collections.deque()
+    for start, _ in objects.labels.get(node, [(offsets[0], None)]):
+        if start in index:
+            held[index[start]] = (False, {})
+            queue.append(index[start])
+    while queue:
+        i = queue.popleft()
+        state, regs = held[i]
+        # Only a call to `enter` returns here holding the mitigation; any
+        # other reference to it, such as a conditional tail call, does not.
+        for name in named.get(i, ()):
+            if name == MITIGATION and insns[i][1] == "call":
+                state = True
+            elif RELEASE.fullmatch(name):
+                state = False
+        after = dict(regs)
+        for reg in written(insns[i][1], insns[i][2]):
+            after.pop(reg, None)
+        if i in loads:
+            after[REG64[insns[i][2].split(", ")[0]]] = frozenset([loads[i]])
+        # A full-width copy between registers carries the tables with it.
+        copy = insns[i][1] == "mov" and insns[i][2].split(", ")
+        if copy and len(copy) == 2 and copy[0] in ALIASES and copy[1] in regs:
+            after[copy[0]] = regs[copy[1]]
+        for s in successors(i, regs):
+            if held[s] is None:
+                new = (state, after)
+            else:
+                new = (held[s][0] and state, {r: t | after[r] for r, t in held[s][1].items() if r in after})
+            if new != held[s]:
+                held[s] = new
+                queue.append(s)
+    # Code no path reaches, such as a landing pad, counts as unmitigated.
+    covered = {offsets[i] for i, h in enumerate(held) if h and h[0]}
+
+    def at(offset):
+        return offsets[bisect.bisect_right(offsets, offset) - 1] in covered
+
+    return at, switched
+
+
+def scan(objects, starts, pattern, helpers=None, barrier=None):
+    """Every instruction matching `pattern` reached from `starts`, and every
+    call to a routine in `helpers`, as {function: Counter(what)}, with a path
+    from a start to each, how many sections were reached, how many it
+    followed for the mitigation, and the functions among them whose jump
+    tables it followed. In a section that calls `barrier`, what runs while
+    it is held, by `mitigated`, is neither searched nor left."""
     parent = {}
     queue = collections.deque()
-    for node in objects.insns:
-        if node[0] in roots and any("rind::" in objects.name(l) for _, l in objects.labels[node]):
-            parent[node] = None
-            queue.append(node)
+    for node in starts:
+        parent[node] = None
+        queue.append(node)
 
     findings = collections.defaultdict(collections.Counter)
     paths = {}
+    followed = 0
+    switched = set()
     while queue:
         node = queue.popleft()
-        for offset, mnemonic in objects.insns.get(node, ()):
-            if vartime.fullmatch(mnemonic):
+        relocs = objects.relocs.get(node, ())
+        covered = None
+        if barrier and any(objects.target_name(node[0], target) == barrier for _, target in relocs):
+            covered, tables = mitigated(objects, node)
+            switched |= tables
+            followed += 1
+        for offset, mnemonic, _ in objects.insns.get(node, ()):
+            if pattern.fullmatch(mnemonic) and not (covered and covered(offset)):
                 function = objects.function(node, offset)
                 findings[function][mnemonic] += 1
                 paths.setdefault(function, node)
-        for offset, target in objects.relocs.get(node, ()):
+        for offset, target in relocs:
+            if covered and covered(offset):
+                continue
             name = objects.name(target)
-            if HELPERS.fullmatch(name):
+            if helpers and helpers.fullmatch(name):
                 function = objects.function(node, offset)
                 findings[function]["calls " + name] += 1
                 paths.setdefault(function, node)
@@ -319,13 +715,69 @@ def scan(objects, roots, arch):
             node = parent[node]
         return names[1:]
 
-    return findings, {f: path(n) for f, n in paths.items()}, len(parent)
+    return findings, {f: path(n) for f, n in paths.items()}, len(parent), followed, switched
 
 
 def describe(counts):
     return ", ".join(
         "{} x{}".format(what, n) if n > 1 else what for what, n in sorted(counts.items())
     )
+
+
+def check(tool, target, rind, others, public):
+    """Scans one target: its report's lines, and whether it failed."""
+    arch = target.split("-")[0]
+    arch = ARCH.get(arch, arch)
+    objects = Objects(tool, arch, rind + others)
+    roots = {m for m, _ in objects.insns if m.startswith(os.path.basename(rind[0]) + "(")}
+    starts = [
+        node for node in objects.insns
+        if node[0] in roots and any("rind::" in objects.name(l) for _, l in objects.labels[node])
+    ]
+    findings, paths, reached, _, _ = scan(objects, starts, VARTIME[arch], helpers=HELPERS)
+    lines = ["{}: reached {} sections".format(target, reached)]
+    failed = False
+
+    if target == "x86_64-unknown-linux-gnu":
+        exported = sorted(node for node in objects.exported if node[0] in roots)
+        mcdt, mcdt_paths, mcdt_reached, followed, switched = scan(objects, exported, MCDT, barrier=MITIGATION)
+        lines.append("{}: reached {} sections from {} exported outside the MXCSR mitigation, following {} that enter it, {} through jump tables".format(
+            target, mcdt_reached, len(exported), followed, len(switched)))
+        if SWITCHED not in switched:
+            lines.append("FAIL {}: followed no jump table".format(SWITCHED))
+            failed = True
+        for function, counts in sorted(mcdt.items()):
+            if function in PLANTED:
+                findings[function].update(counts)
+                continue
+            lines.append("FAIL {}: {} outside the MXCSR mitigation".format(function, describe(counts)))
+            for caller in mcdt_paths[function][:12]:
+                lines.append("       from " + caller)
+            failed = True
+
+    listed = {e["function"]: e["holds"][target] for e in public if target in e["holds"]}
+    for function, where in PLANTED.items():
+        if target in where and function not in findings:
+            lines.append("FAIL {}: found nothing planted".format(function))
+            failed = True
+    for function, counts in sorted(findings.items()):
+        if function in PLANTED:
+            lines.append("ok   planted {}: {}".format(function, describe(counts)))
+        elif listed.get(function) == describe(counts):
+            lines.append("ok   public {}: {}".format(function, describe(counts)))
+        elif function in listed:
+            lines.append("FAIL {}: {}, but listed public holding {}".format(
+                function, describe(counts), listed[function]))
+            failed = True
+        else:
+            lines.append("FAIL {}: {}".format(function, describe(counts)))
+            for caller in paths[function][:12]:
+                lines.append("       from " + caller)
+            failed = True
+    for function in sorted(set(listed) - set(findings)):
+        lines.append("FAIL {}: listed public, but holds nothing the scan refuses".format(function))
+        failed = True
+    return lines, failed
 
 
 def main():
@@ -348,40 +800,23 @@ def main():
             assert VARTIME[arch].fullmatch(mnemonic), (arch, mnemonic)
         for mnemonic in allowed.split():
             assert not VARTIME[arch].fullmatch(mnemonic), (arch, mnemonic)
+    for mnemonic in MCDT_SAMPLES[0].split():
+        assert MCDT.fullmatch(mnemonic), mnemonic
+    for mnemonic in MCDT_SAMPLES[1].split():
+        assert not MCDT.fullmatch(mnemonic), mnemonic
 
     tool = objdump()
     libs = build(targets)
-    failed = False
-    for target in targets:
-        arch = target.split("-")[0].replace("armv7", "arm")
-        rind, others = libs[target]
-        objects = Objects(tool, arch, rind + others)
-        roots = {m for m, _ in objects.insns if m.startswith(os.path.basename(rind[0]) + "(")}
-        findings, paths, reached = scan(objects, roots, arch)
-        print("{}: reached {} sections".format(target, reached))
-
-        listed = {e["function"]: e["holds"][target] for e in public if target in e["holds"]}
-        for function, where in PLANTED.items():
-            if target in where and function not in findings:
-                print("FAIL {}: found nothing planted".format(function))
-                failed = True
-        for function, counts in sorted(findings.items()):
-            if function in PLANTED:
-                print("ok   planted {}: {}".format(function, describe(counts)))
-            elif listed.get(function) == describe(counts):
-                print("ok   public {}: {}".format(function, describe(counts)))
-            elif function in listed:
-                print("FAIL {}: {}, but listed public holding {}".format(
-                    function, describe(counts), listed[function]))
-                failed = True
-            else:
-                print("FAIL {}: {}".format(function, describe(counts)))
-                for caller in paths[function][:12]:
-                    print("       from " + caller)
-                failed = True
-        for function in sorted(set(listed) - set(findings)):
-            print("FAIL {}: listed public, but holds nothing the scan refuses".format(function))
-            failed = True
+    # Each target's scan is independent, and most of its time is parsing.
+    context = multiprocessing.get_context("fork")
+    workers = min(len(targets), getattr(os, "process_cpu_count", os.cpu_count)() or 1)
+    with concurrent.futures.ProcessPoolExecutor(max_workers=workers, mp_context=context) as pool:
+        jobs = [pool.submit(check, tool, target, *libs[target], public) for target in targets]
+        failed = False
+        for job in jobs:
+            lines, fail = job.result()
+            print("\n".join(lines))
+            failed |= fail
     sys.exit(failed)
 
 

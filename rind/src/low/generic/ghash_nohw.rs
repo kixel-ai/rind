@@ -4,7 +4,7 @@
 //! GHASH in integer code alone, for x86_64 CPUs without SSSE3 and for
 //! AES-GCM from any IV on armv7 without the crypto extension and on the
 //! portable backend: aws-lc's `crypto/fipsmodule/modes/gcm_nohw.c` at commit
-//! 91c93a8eb860e51482a871a8772cb9b1b310baea, in Rust, in its 64-bit
+//! 5ed12cce0fd4453f2f63300d44325ed14f845d6f, in Rust, in its 64-bit
 //! configuration on 64-bit targets and its 32-bit one on 32-bit targets.
 //!
 //! It multiplies carry-less with ordinary integer multiplies of operands
@@ -12,15 +12,17 @@
 //! (<https://bearssl.org/constanttime.html#ghash-for-gcm>), and reduces as
 //! <https://crypto.stanford.edu/RealWorldCrypto/slides/gueron.pdf> describes.
 //! x86_64's 64-bit `mul` and armv7's `umull` take the same time for every
-//! operand, so its timing is independent of the key and data. It is not
-//! formally verified: its correctness rests on its use and testing in
-//! BoringSSL and aws-lc, and on rind's tests of it against SSSE3, the
-//! portable model, Wycheproof, and aws-lc-rs.
+//! operand, so its timing is independent of the key and data. Its 32-bit
+//! configuration is proven in Lean to compute GHASH, in
+//! `proofs/Rind/Armv7/GhashNohw.lean`; the 64-bit one rests on its use and
+//! testing in BoringSSL and aws-lc, and on rind's tests of it against SSSE3,
+//! the portable model, Wycheproof, and aws-lc-rs.
 
 use crate::low;
 
 /// A GHASH key as POLYVAL multiplies by it: aws-lc's `u128 Htable[16]`'s
 /// first entry, the only one it uses, holding H times x.
+#[derive(Clone)]
 pub(crate) struct NohwTable {
     hi: u64,
     lo: u64,
@@ -96,6 +98,10 @@ fn gcm_mul64_wide(a: u64, b: u64) -> (u64, u64) {
     let b2 = b & 0x4444_4444_4444_4444;
     let b3 = b & 0x8888_8888_8888_8888;
 
+    #[expect(
+        clippy::arithmetic_side_effects,
+        reason = "a 64-bit by 64-bit product fits in 128 bits"
+    )]
     let m = |x: u64, y: u64| u128::from(x) * u128::from(y);
     let c0 = m(a0, b0) ^ m(a1, b3) ^ m(a2, b2) ^ m(a3, b1);
     let c1 = m(a0, b1) ^ m(a1, b0) ^ m(a2, b3) ^ m(a3, b2);
@@ -140,6 +146,10 @@ fn gcm_mul32_nohw(a: u32, b: u32) -> u64 {
     let b2 = b & 0x4444_4444;
     let b3 = b & 0x8888_8888;
 
+    #[expect(
+        clippy::arithmetic_side_effects,
+        reason = "a 32-bit by 32-bit product fits in 64 bits"
+    )]
     let m = |x: u32, y: u32| u64::from(x) * u64::from(y);
     let c0 = m(a0, b0) ^ m(a1, b3) ^ m(a2, b2) ^ m(a3, b1);
     let c1 = m(a0, b1) ^ m(a1, b0) ^ m(a2, b3) ^ m(a3, b2);

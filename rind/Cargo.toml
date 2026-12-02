@@ -1,68 +1,235 @@
 [package]
 name = "rind"
-version = "0.3.1"
+version = "0.4.0"
 edition = "2024"
-repository = "https://github.com/moq-dev/rind"
-license = "(Apache-2.0 OR ISC OR MIT-0) AND (Apache-2.0 OR ISC OR MIT) AND Apache-2.0 AND ISC AND BSD-3-Clause"
+repository = "https://github.com/kixel-ai/rind"
+homepage = "https://rind.kixel.ai"
+license = "(Apache-2.0 OR ISC OR MIT-0) AND (Apache-2.0 OR ISC OR MIT) AND Apache-2.0 AND ISC AND BSD-3-Clause AND MIT"
 readme = "README.md"
-description = "Pure-Rust cryptography for MoQ, forked from graviola"
+description = "Fast pure-Rust cryptography, partly formally verified"
+keywords = ["crypto", "tls", "quic", "post-quantum", "pure-rust"]
 categories = ["network-programming", "cryptography"]
 rust-version.workspace = true
 
+# One target per backend: x86_64, aarch64, and i686 for the portable one.
+[package.metadata.docs.rs]
+targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu", "i686-unknown-linux-gnu"]
+features = ["zeroize"]
+
 [features]
-default = []
-# Wipes keys, keyed state, and private-key heap scratch on drop.
-wipe = []
+# Every algorithm. `rind::KeyPair::from_pkcs8` links each signing algorithm
+# built in, so a dependent that never loads these keys leaves them out with
+# `default-features = false`. Every other algorithm is linked only when the
+# program names it, and so has no feature.
+default = ["ml-dsa", "slh-dsa"]
+# ML-DSA (FIPS 204): `rind::ml_dsa` and the `rind::KeyPair` variants.
+ml-dsa = []
+# SLH-DSA (FIPS 205): `rind::slh_dsa` and the `rind::KeyPair` variants.
+slh-dsa = []
+# zeroize's `ZeroizeOnDrop` on every type that wipes itself on drop.
+zeroize = ["dep:zeroize"]
 __ctgrind = ["dep:crabgrind"]
 
 [dependencies]
 cfg-if = "1"
 getrandom = "0.4"
 crabgrind = { version = "0.4", optional = true }
+zeroize = { version = "1.9", default-features = false, optional = true }
 
 # The portable backend, which armv7 builds on: libcrux's portable Rust, with
 # no C or intrinsics features enabled, fiat-crypto's for the NIST curves, and
 # curve25519-dalek's for X25519 and Ed25519. The cfg is build.rs's choice of
-# the arm or portable backend, which a manifest cannot read.
-[target.'cfg(any(rind_portable, target_endian = "big", not(any(target_arch = "x86_64", target_arch = "aarch64"))))'.dependencies]
-curve25519-dalek = { version = "5", default-features = false, features = ["precomputed-tables"] }
+# the arm or portable backend (or portable for aarch64 without NEON), which a
+# manifest cannot read. dalek's features are the ones Beneficial AI
+# Foundation's proofs of it build it with, which `admin/prove dalek` checks:
+# `zeroize` adds a wipe of the ladder's last bit, which those proofs cover.
+[target.'cfg(any(rind_portable, target_endian = "big", all(target_arch = "aarch64", not(target_feature = "neon")), all(target_arch = "x86_64", not(target_feature = "sse2")), not(any(target_arch = "x86_64", target_arch = "aarch64"))))'.dependencies]
+curve25519-dalek = { version = "5.1", default-features = false, features = ["alloc", "precomputed-tables", "zeroize"] }
 fiat-crypto = { version = "0.3", default-features = false }
-libcrux-aes = { version = "0.0.10", default-features = false }
-libcrux-hacl-rs = { version = "0.0.6", features = ["alloc"] }
+libcrux-hacl-rs = { version = "0.0.7", features = ["alloc"] }
 libcrux-macros = "0.0.4"
-libcrux-poly1305 = { version = "0.0.7", features = ["expose-hacl"] }
-libcrux-traits = "0.0.9"
-
-# The portable backend's SHA-512, which armv7 runs aws-lc's assembly for.
-[target.'cfg(any(rind_portable, target_endian = "big", not(any(target_arch = "x86_64", target_arch = "aarch64", target_arch = "arm"))))'.dependencies]
-libcrux-sha2 = { version = "0.0.9", features = ["expose-hacl"] }
+libcrux-poly1305 = { version = "0.0.8", features = ["expose-hacl"] }
 
 # Reads the AArch32 crypto extension's HWCAP2 bits.
 [target.'cfg(all(target_arch = "arm", target_endian = "little", not(rind_portable), any(target_os = "linux", target_os = "android")))'.dependencies]
 libc = { version = "0.2", default-features = false }
 
 [dev-dependencies]
-aws-lc-rs = { version = "1.19", default-features = false, features = ["alloc", "prebuilt-nasm", "non-fips"] }
-# aws-lc's XChaCha20-Poly1305, which aws-lc-rs does not expose.
-aws-lc-sys = { version = "0.47", default-features = false }
+# Argon2id's differential tests, since aws-lc-rs has no Argon2.
+argon2 = { version = "0.6", default-features = false, features = ["alloc"] }
+# BLAKE2b's differential reference, since aws-lc-rs has no BLAKE2b.
+blake2 = { version = "0.11", default-features = false }
+# ristretto255's differential reference; aws-lc-rs has no ristretto255.
+curve25519-dalek = { version = "5.1", default-features = false, features = ["precomputed-tables"] }
 # Checks armv7's NIST curve arithmetic against s2n-bignum's on the other arches.
 fiat-crypto = { version = "0.3", default-features = false }
 # CCTV gzips its ML-KEM modulus vectors.
 flate2 = { version = "1.1.11", default-features = false, features = ["rust_backend"] }
 hex = { version = "0.4", features = ["serde"] }
-proptest = "1.5.0"
+# The textbook curve arithmetic in `src/test/reference.rs`, the independent
+# oracle where every crate covering a curve shares code with rind's path.
+num-bigint = "0.5"
+# The reference for P-521's hash-to-curve, which aws-lc lacks, and for each
+# curve's hash to a scalar, which aws-lc does not export, and the curves'
+# independent oracle on x86_64 and aarch64.
+p256 = { version = "0.14", default-features = false, features = ["ecdh", "ecdsa", "group-digest", "pkcs8"] }
+p384 = { version = "0.14", default-features = false, features = ["ecdh", "ecdsa", "group-digest", "pkcs8"] }
+p521 = { version = "0.14", default-features = false, features = ["ecdh", "ecdsa", "group-digest", "pkcs8"] }
+# Without `fork` and `timeout`, which spawn processes wasm cannot.
+proptest = { version = "1.5.0", default-features = false, features = ["std", "bit-set"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+
+# Maps the guard pages around the buffers in `low::guard_pages`.
+[target.'cfg(unix)'.dev-dependencies]
+libc = { version = "0.2", default-features = false }
+
+# The differential tests' reference. Miri cannot run C, and aws-lc does not
+# build for wasm, so those builds leave it out, along with every test that
+# calls it.
+[target.'cfg(not(any(miri, target_family = "wasm")))'.dev-dependencies]
+aws-lc-rs = { version = "1.19", default-features = false, features = ["alloc", "prebuilt-nasm", "non-fips"] }
+# aws-lc's XChaCha20-Poly1305, which aws-lc-rs does not expose.
+aws-lc-sys = { version = "0.47", default-features = false }
+# The differential tests' second oracle beside aws-lc-rs, which shares no
+# code with rind: RustCrypto's symmetric primitives.
+aes = "0.9"
+aes-gcm = { version = "0.11", default-features = false, features = ["aes"] }
+aes-kw = "0.3"
+cbc = { version = "0.2", features = ["alloc"] }
+chacha20 = "0.10"
+chacha20poly1305 = { version = "0.11", default-features = false }
+ctr = "0.10"
+ghash = "0.6"
+hkdf = "0.13"
+hmac = "0.13"
+md-5 = { version = "0.11", default-features = false }
+pbkdf2 = { version = "0.13", default-features = false, features = ["hmac"] }
+sha1 = { version = "0.11", default-features = false, features = ["oid"] }
+sha2 = { version = "0.11", default-features = false }
+sha3 = { version = "0.12", default-features = false }
+# ML-KEM's and ML-DSA's: `hazmat` encapsulates with a given message.
+ml-dsa = { version = "0.1", default-features = false }
+ml-kem = { version = "0.3", default-features = false, features = ["hazmat"] }
+# RSA's, over crypto-bigint, with its PKCS#1 v1.5 signatures; `getrandom`'s
+# `SysRng` draws its OAEP seeds.
+getrandom = { version = "0.4", features = ["sys_rng"] }
+rsa = { version = "0.10", features = ["pkcs1v15"] }
+# HACL*'s curves, which rind runs nowhere: the X25519 oracle on every tier,
+# Ed25519's except on the portable backend, where rind runs HACL*'s
+# SHA-512, and P-256's on armv7 and the portable backend, where rind and
+# aws-lc-rs both run fiat-crypto's field arithmetic.
+libcrux-curve25519 = "0.0.10"
+libcrux-ed25519 = "0.0.11"
+libcrux-p256 = { version = "0.0.10", features = ["expose-hacl"] }
+# HPKE, which aws-lc-rs does not expose either; `hazmat` reads its private keys.
+hpke-rs = { version = "0.8", default-features = false, features = ["hazmat", "rustcrypto", "std"] }
+# X-Wing, which aws-lc-rs lacks: libcrux's, whose crate follows draft 06, and
+# RustCrypto's. Neither draws the randomness a test fixes, so the tests call
+# their deterministic forms; `x-wing`'s is a public function that its
+# `hazmat` feature only documents.
+libcrux-kem = { version = "0.0.10", default-features = false }
+x-wing = { version = "0.1.1", default-features = false }
+# SPAKE2+ differential tests. aws-lc-rs has no SPAKE2+.
+pakery-crypto = { version = "0.6.2", default-features = false, features = ["std", "p256"] }
+pakery-spake2plus = { version = "0.6.2", default-features = false, features = ["std", "test-utils"] }
+# Matter PASE (draft-01). `test-support` injects the ephemeral scalars.
+matter-crypto = { version = "0.5.1", default-features = false, features = ["test-support"] }
+# rs-matter's own engine, `rs_matter_sc::pase::spake2p`, which Rust Matter
+# devices commission with. Its random scalars come from the `rand_core` 0.10
+# generator that `rs-matter-crypto`'s RustCrypto backend draws on.
+rs-matter-sc = { version = "0.5.1", default-features = false }
+rs-matter-crypto = { version = "0.5.1", default-features = false, features = ["rustcrypto"] }
+rand_core = { version = "0.10", default-features = false }
+# RSA blind signatures, which aws-lc-rs does not offer. rind's fork, by path:
+# UPSTREAM.md's Forks, "blind-rsa-signatures".
+# A `[patch.crates-io]` would break pyrind's sdist, which maturin builds
+# without the patched tree.
+blind-rsa-signatures = { path = "../thirdparty/blind-rsa-signatures", default-features = false }
+# ECVRF, which aws-lc-rs does not offer: key transparency's `akd` for
+# Edwards25519, and `vrf-rfc9381` for P-256.
+akd_core = { version = "0.13", default-features = false, features = ["vrf"] }
+vrf-rfc9381 = { version = "0.0.7", default-features = false, features = ["p256"] }
+# SLH-DSA, which aws-lc-rs lacks: RustCrypto's, whose stable 0.1 predates the
+# digest 0.11 stack the other dependencies share, and integritychain's.
+fips205 = "0.5"
+# Encodes RustCrypto's SLH-DSA keys.
+pkcs8 = { version = "0.11", default-features = false, features = ["alloc"] }
+slh-dsa = "=0.2.0-rc.5"
+# RFC 9591's FROST, which aws-lc-rs does not offer: the Zcash Foundation's
+# reference crates, with the `rand_core` their dealer and nonces draw from.
+frost-ed25519 = { version = "3", default-features = false }
+frost-ristretto255 = { version = "3", default-features = false }
+frost-p256 = { version = "3", default-features = false }
+# RFC 9497's OPRF and VOPRF, which aws-lc-rs does not offer: `voprf`, with
+# the 0.13 RustCrypto curves its NIST suites run on, and the `rand_core` its
+# blinds and proofs draw from.
+voprf = { version = "0.5", default-features = false, features = ["alloc", "ristretto255-ciphersuite"] }
+p256-voprf = { package = "p256", version = "0.13", default-features = false, features = ["hash2curve", "voprf"] }
+p384-voprf = { package = "p384", version = "0.13", default-features = false, features = ["hash2curve", "voprf"] }
+p521-voprf = { package = "p521", version = "0.13.3", default-features = false, features = ["hash2curve", "voprf"] }
+rand_core-voprf = { package = "rand_core", version = "0.6", features = ["getrandom"] }
+# RFC 9807's OPAQUE, which aws-lc-rs does not offer: opaque-ke, which runs
+# on the voprf crate and RustCrypto's 0.13 curves above, with its Argon2id,
+# and the SHA-2 its suites name.
+opaque-ke = { version = "4.0.1", default-features = false, features = ["argon2", "ristretto255"] }
+sha2-opaque = { package = "sha2", version = "0.10", default-features = false }
+
+# These cover every algorithm, so a build that leaves one out skips them.
+[[test]]
+name = "crosschecks_curves"
+required-features = ["ml-dsa", "slh-dsa"]
+
+[[test]]
+name = "crosschecks_pq"
+required-features = ["ml-dsa", "slh-dsa"]
+
+[[test]]
+name = "crosschecks_protocols"
+required-features = ["ml-dsa", "slh-dsa"]
+
+[[test]]
+name = "crosschecks_rsa"
+required-features = ["ml-dsa", "slh-dsa"]
+
+[[test]]
+name = "crosschecks_symmetric"
+required-features = ["ml-dsa", "slh-dsa"]
+
+[[test]]
+name = "debug"
+required-features = ["ml-dsa", "slh-dsa"]
+
+[[test]]
+name = "heap_scratch"
+required-features = ["ml-dsa", "slh-dsa"]
+
+[[test]]
+name = "wycheproof"
+required-features = ["ml-dsa", "slh-dsa"]
+
+[[test]]
+name = "zeroing"
+required-features = ["ml-dsa", "slh-dsa"]
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = [
   "cfg(coverage_nightly)",
+  # Set by cargo fuzz and OSS-Fuzz: builds the harness entry points the fuzz
+  # targets drive, such as OPAQUE's identity-stretch suites. Never a feature.
+  "cfg(fuzzing)",
   # Lets an optimised build honour `RIND_CPU_DISABLE_*`, for benches and ctgrind.
   "cfg(rind_cpu_disable)",
   # Plants the variable-time operations `admin/ct-vartime` must find.
   "cfg(rind_vartime_planted)",
   # Forces the portable backend, for testing it on x86_64 (see build.rs).
   "cfg(rind_portable)",
+  # Builds the FIPS module's source, which draws every random value from its
+  # DRBG (`src/fips_rng.rs`).
+  "cfg(rind_fips)",
+  # Builds the FIPS module so `RIND_FIPS_BREAK` corrupts the self-test it
+  # names, as a lab checks each failure path (`src/fips.rs`).
+  "cfg(rind_fips_break)",
   # curve25519-dalek's backend overrides, which armv7 refuses.
   'cfg(curve25519_dalek_bits, values("32", "64"))',
   'cfg(curve25519_dalek_backend, values("fiat", "serial", "simd", "avx512"))',

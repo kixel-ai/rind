@@ -1,5 +1,10 @@
 // generated source. do not edit.
-#![allow(non_upper_case_globals, unused_macros, unused_imports)]
+#![allow(
+    non_upper_case_globals,
+    unused_macros,
+    unused_imports,
+    reason = "generated from assembly: constants keep their assembly names, and a routine uses only some of the shared macros"
+)]
 use crate::low::macros::*;
 
 // Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
@@ -20,6 +25,7 @@ use crate::low::macros::*;
 // Microsoft x64 ABI:   RCX = z, RDX = x, R8 = t
 // ----------------------------------------------------------------------------
 
+// Transliterated from s2n-bignum's x86/fastmul/bignum_ksqr_16_32.S.
 /// Square, z := x^2
 ///
 /// Input x[16]; output z[32]; temporary buffer t[>=24]
@@ -28,8 +34,8 @@ use crate::low::macros::*;
 /// it is retained in the prototype above for API consistency with ARM.
 #[inline(never)]
 pub(crate) fn bignum_ksqr_16_32(z: &mut [u64], x: &[u64], t: &mut [u64; 24]) {
-    debug_assert!(z.len() == 32);
-    debug_assert!(x.len() == 16);
+    assert!(z.len() == 32);
+    assert!(x.len() == 16);
     // SAFETY: inline assembly. see [crate::low::inline_assembly_safety] for safety info.
     unsafe {
         core::arch::asm!(
@@ -667,4 +673,20 @@ pub(crate) fn bignum_ksqr_16_32(z: &mut [u64], x: &[u64], t: &mut [u64; 24]) {
         out("rcx") _,
             )
     };
+}
+
+#[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
+#[test]
+fn abi() {
+    if !(std::arch::is_x86_feature_detected!("adx") && std::arch::is_x86_feature_detected!("bmi2"))
+    {
+        return;
+    }
+    crate::low::abi::call!(
+        bignum_ksqr_16_32,
+        &mut [0; 32],
+        &[1; 16],
+        &mut crate::low::abi::Aligned([0; 24]).0
+    );
 }

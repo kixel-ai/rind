@@ -5,6 +5,9 @@ on:
     - cron: "0 18 * * *"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
@@ -13,15 +16,40 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # rind-fips's module answers ACVP's sets through rind-acvp on each of the
+  # runner's paths, with the large-data hash tests, 15 GiB a hash, which run
+  # only with SLOW_TESTS. x86-cpu.yml covers the AVX-512 paths under SDE.
+  acvp:
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/nix
+
+      - name: Answer ACVP's sets
+        run: nix develop .#acvp --command cargo nextest run --release -p rind-acvp --features module --locked
+        env:
+          SLOW_TESTS: 1
+
   build:
     strategy:
+      # Every row reports, so one platform's failure hides no other's.
+      fail-fast: false
       matrix:
         include:
           - os: ubuntu-latest
             rustc: stable
           - os: ubuntu-latest
             rustc: nightly
-          # macos-latest is aarch64; macos-15-intel is the x86_64 runner.
+          # macos-latest is aarch64; macos-15-intel is the x86_64 runner. The
+          # Mac mini runs this row's tests about 1.8 times as fast, but the
+          # nightly's wall time is macos-15-intel's, and the mini has no third
+          # macOS VM slot (see admin/mac-mini-runners), so the row stays hosted.
           - os: macos-latest
             rustc: stable
           - os: macos-15-intel
@@ -39,80 +67,45 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: ./.github/actions/vectors
-
       - name: Install ${{ matrix.rustc }} toolchain
         uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
         with:
           toolchain: ${{ matrix.rustc }}
 
+      - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+        with:
+          tool: cargo-nextest@0.9.149
+
       - name: Build (debug)
         run: cargo build -p rind
       - name: Run tests (debug)
-        run: cargo test
+        run: cargo nextest run
+      - name: Run doc tests (debug)
+        timeout-minutes: 5
+        run: cargo test --doc
       - name: Run tests (debug, --no-default-features)
-        run: cargo test --no-default-features
-      - name: Run zeroing tests (debug, --features wipe)
-        run: cargo test -p rind -p rind-aws-lc-rs --features rind/wipe,rind-aws-lc-rs/wipe --test zeroing
+        run: cargo nextest run --no-default-features
 
       - name: Build (release)
         run: cargo build -p rind --release
       - name: Run tests (release)
-        run: env SLOW_TESTS=1 cargo test --release
+        run: env SLOW_TESTS=1 cargo nextest run --release
+      # Each self-test's failure, and on every call, that each service's
+      # stack stays within what it zeroes.
+      - name: Run FIPS break tests
+        if: runner.os == 'Linux'
+        run: cargo nextest run -p rind-fips --features __break_tests
 
-      - name: Artificial CPU feature tests (x86_64)
-        if: runner.arch == 'X64'
+      # Each tier runs the tests, then CCTV's million ML-KEM vectors in a
+      # release build, which honours the tier's denials only with
+      # `--cfg rind_cpu_disable`, alongside the check that they took effect.
+      # rind-fips is left out: its module refuses a CPU masked below its
+      # baseline.
+      - name: Artificial CPU feature tests
         shell: bash
         run: |
-          # Each tier runs the tests, then CCTV's million ML-KEM vectors in a
-          # release build, which honours the tier's denials only with
-          # `--cfg rind_cpu_disable`, alongside the check that they took effect
-          tier() { env "$@" cargo test; env "$@" SLOW_TESTS=1 RUSTFLAGS='--cfg rind_cpu_disable' cargo test --release -p rind --lib -- cctv_accumulated detects_the_expected_cpu; }
-          # test rind's AVX2 SHA-1 and OpenSSL's AVX2 SHA-256 for CPUs without
-          # the SHA extensions
-          tier RIND_CPU_DISABLE_sha=1 RIND_CPU_DISABLE_intel=1
-          # test Vale's aes-gcm and avx2 ML-KEM without avx512 or vaes, and
-          # RSA's CRT one exponentiation at a time on a runner with AVX-512 IFMA
-          tier RIND_CPU_DISABLE_avx512bw=1 RIND_CPU_DISABLE_avx512f=1 RIND_CPU_DISABLE_vaes=1 RIND_TEST_X86_AVX512_RSA=0
-          # test s2n-bignum's _alt routines, and aws-lc's Montgomery
-          # multiplication and RSAZ exponentiation, for CPUs with AVX2 but
-          # without BMI2 and ADX, such as Haswell; the last variables fail the
-          # run that lands on the wrong path
-          tier RIND_CPU_DISABLE_adx=1 RIND_TEST_X86_BMI2_ADX=0 RIND_TEST_X86_AVX2=1
-          # test aws-lc's SSE4.1 ChaCha20-Poly1305, its SSSE3 ChaCha20, SHA-1,
-          # and SHA-256, its scalar SHA-512, the portable ML-KEM arithmetic,
-          # and the SSE2 selects for CPUs without AVX2, such as AMD's Bulldozer
-          # and Jaguar;
-          # x86-cpu's Sandy Bridge run covers aws-lc's AVX SHA routines, which
-          # Intel's cores run there
-          tier RIND_CPU_DISABLE_avx2=1 RIND_CPU_DISABLE_sha=1 RIND_CPU_DISABLE_intel=1 RIND_TEST_X86_AVX2=0 RIND_TEST_X86_SSE41=1
-          # test rind's AES-GCM and GHASH intrinsics without VEX encoding, and
-          # aws-lc's AES-NI CTR, for CPUs with AES-NI but without AVX, such as
-          # Westmere and the Goldmont and Tremont Atoms
-          tier RIND_CPU_DISABLE_avx=1 RIND_TEST_X86_AVX=0 RIND_TEST_X86_AES_HARDWARE=1
-          # test aws-lc's vpaes and SSSE3 GHASH for CPUs without AES-NI or
-          # PCLMULQDQ, such as Core 2 and Nehalem, where rind-rustls and
-          # rind-dimpl prefer ChaCha20-Poly1305, and without SSE4.1 too, as
-          # the first Core 2s lack it, ChaCha20 and Poly1305 in separate passes
-          tier RIND_CPU_DISABLE_aes=1 RIND_CPU_DISABLE_pclmulqdq=1 RIND_CPU_DISABLE_avx=1 RIND_CPU_DISABLE_sse41=1 RIND_TEST_X86_AES_HARDWARE=0 RIND_TEST_X86_SSE41=0
-          # test aws-lc's integer SHA-1 and SHA-256, its SSE2 AES and integer
-          # GHASH, and HACL*'s ChaCha20 at every length, for CPUs without
-          # SSSE3, such as QEMU's default `qemu64` model; every faster path
-          # needs SSSE3 too
-          tier RIND_CPU_DISABLE_ssse3=1 RIND_TEST_X86_SSSE3=0 RIND_TEST_X86_SSE41=0 RIND_TEST_X86_AVX2=0 RIND_TEST_X86_AES_HARDWARE=0
-
-      - name: Artificial CPU feature tests (aarch64)
-        if: runner.arch == 'ARM64'
-        shell: bash
-        run: |
-          tier() { env "$@" cargo test; env "$@" SLOW_TESTS=1 RUSTFLAGS='--cfg rind_cpu_disable' cargo test --release -p rind --lib -- cctv_accumulated detects_the_expected_cpu; }
-          # test the by-4 AES-GCM and Keccak-f kernels for cores without SHA3,
-          # failing a run whose OS hides the crypto extension
-          tier RIND_CPU_DISABLE_sha3=1 RIND_TEST_ARM_CRYPTO_EXT=1
-          # test vpaes, NEON GHASH, and scalar SHA-1 and SHA-256 for cores
-          # without the crypto extension, such as the Raspberry Pi 4's; the
-          # last variable fails the run that lands on the wrong path
-          tier RIND_CPU_DISABLE_aes=1 RIND_CPU_DISABLE_pmull=1 RIND_CPU_DISABLE_sha2=1 RIND_TEST_ARM_CRYPTO_EXT=0
+          sh/cpu-tiers.sh cargo nextest run --workspace --exclude rind-fips
+          SLOW_TESTS=1 RUSTFLAGS='--cfg rind_cpu_disable' sh/cpu-tiers.sh cargo nextest run --release -p rind --lib cctv_accumulated detects_the_expected_cpu
 
   # musl runs the glibc build's code, so these test the packages consumers
   # link, without the CPU feature passes. The bench and fuzz crates need C++
@@ -134,8 +127,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: ./.github/actions/vectors
-
       - name: Install stable toolchain
         uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
         with:
@@ -149,28 +140,107 @@ jobs:
           sudo apt-get install --yes musl-tools
           echo "CC_${CARGO_BUILD_TARGET//-/_}=musl-gcc" >> "$GITHUB_ENV"
 
+      - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+        with:
+          tool: cargo-nextest@0.9.149
+
       - name: Run tests (debug)
-        run: cargo test -p rind -p rind-rustls -p rind-jsonwebtoken -p rind-object-store -p rind-rcgen -p rind-ring -p rind-aws-lc-rs -p rind-dimpl -p rind-str0m -p rind-instant-acme
+        run: cargo nextest run -p rind -p rind-rustls -p rind-jsonwebtoken -p rind-object-store -p rind-rcgen -p rind-rand-core -p rind-ring -p rind-digest -p rind-aead -p rind-signature -p rind-aws-lc-rs -p rind-dimpl -p rind-openmls -p rind-str0m
+      - name: Run doc tests (debug)
+        timeout-minutes: 5
+        run: cargo test --doc -p rind -p rind-rustls -p rind-jsonwebtoken -p rind-object-store -p rind-rcgen -p rind-rand-core -p rind-ring -p rind-digest -p rind-aead -p rind-signature -p rind-aws-lc-rs -p rind-dimpl -p rind-openmls -p rind-str0m
       - name: Run tests (release)
-        run: env SLOW_TESTS=1 cargo test -p rind -p rind-rustls -p rind-jsonwebtoken -p rind-object-store -p rind-rcgen -p rind-ring -p rind-aws-lc-rs -p rind-dimpl -p rind-str0m -p rind-instant-acme --release
+        run: env SLOW_TESTS=1 cargo nextest run -p rind -p rind-rustls -p rind-jsonwebtoken -p rind-object-store -p rind-rcgen -p rind-rand-core -p rind-ring -p rind-digest -p rind-aead -p rind-signature -p rind-aws-lc-rs -p rind-dimpl -p rind-openmls -p rind-str0m --release
+
+  # 32-bit x86 Windows on the portable backend, which the x86_64 runner runs
+  # natively. The qemu job tests Linux's, and the android job Android's.
+  i686-windows:
+    runs-on: windows-latest
+    env:
+      CARGO_BUILD_TARGET: i686-pc-windows-msvc
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install stable toolchain
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        with:
+          toolchain: stable
+          targets: i686-pc-windows-msvc
+
+      - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+        with:
+          tool: cargo-nextest@0.9.149
+
+      - name: Run tests (debug)
+        run: cargo nextest run -p rind -p rind-rustls -p rind-jsonwebtoken -p rind-object-store -p rind-rcgen -p rind-rand-core -p rind-ring -p rind-digest -p rind-aead -p rind-signature -p rind-aws-lc-rs -p rind-dimpl -p rind-openmls -p rind-str0m --locked
+      - name: Run doc tests (debug)
+        timeout-minutes: 5
+        run: cargo test --doc -p rind -p rind-rustls -p rind-jsonwebtoken -p rind-object-store -p rind-rcgen -p rind-rand-core -p rind-ring -p rind-digest -p rind-aead -p rind-signature -p rind-aws-lc-rs -p rind-dimpl -p rind-openmls -p rind-str0m --locked
+      - name: Run tests (release)
+        run: env SLOW_TESTS=1 cargo nextest run -p rind -p rind-rustls -p rind-jsonwebtoken -p rind-object-store -p rind-rcgen -p rind-rand-core -p rind-ring -p rind-digest -p rind-aead -p rind-signature -p rind-aws-lc-rs -p rind-dimpl -p rind-openmls -p rind-str0m --locked --release
 
   # 32-bit ARM runs libcrux, or aws-lc's assembly for ChaCha20, NEON, and the
   # crypto extension. The recipe builds and lints Android and Linux gnueabihf,
-  # then runs the gnueabihf tests under qemu on each of rind's armv7 tiers, as
-  # a local run does.
+  # then runs the gnueabihf tests on each of rind's armv7 tiers, as a local
+  # run does: the arm64 runner runs the crypto extension's tier and the
+  # NEON-denied one natively where its CPU has AArch32, and qemu the rest.
   armv7:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/just
+      - uses: ./.github/actions/nix
+      - uses: ./.github/actions/rust-cache
+        with:
+          shell: .#armv7
+
+      - name: Build, lint, and test
+        run: just armv7
+
+  # wasm32-wasip2 on the portable backend, under wasmtime: rind's vector tests
+  # and rind-rustls's and rind-ring's tests, without the differential ones,
+  # whose aws-lc does not build for wasm; then the adapters' tests on
+  # wasm32-unknown-unknown in Node.
+  wasm:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: ./.github/actions/vectors
+      - uses: ./.github/actions/just
+      - uses: ./.github/actions/nix
+
+      - name: Build and test
+        run: just wasm
+
+  # Targets with no rind assembly, on the portable backend, under qemu-user
+  # where the runner cannot run them natively. Each entry names the flake dev
+  # shell that holds its target's toolchain. s390x, powerpc64, and powerpc are
+  # big-endian, the armv6 shells run on qemu's ARM1176, and the runner runs
+  # i686 natively.
+  qemu:
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [s390x, riscv64, riscv64-musl, loongarch64, armv6, armv6-softfloat, powerpc64le, powerpc64, powerpc, i686]
+
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
       - uses: ./.github/actions/just
       - uses: ./.github/actions/nix
 
       - name: Build, lint, and test
-        run: just armv7
+        run: just qemu ${{ matrix.shell }}
 
   # rind-dart's Dart package on each host Dart and Flutter build on. Its tests
   # run natively, and its build hook cross-builds the mobile targets, whose
@@ -206,7 +276,7 @@ jobs:
           toolchain: stable
           targets: ${{ matrix.targets }}
 
-      - uses: dart-lang/setup-dart@6afc89df92d6eb3834022f73cd65adc8cdfcb92d # v1.8.1
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
 
       - run: dart pub get
 
@@ -215,6 +285,96 @@ jobs:
         env:
           RIND_DART_CROSS_TARGETS: ${{ matrix.cross }}
         run: dart test
+
+      # rind_cryptography is Dart over the rind package, whose FFI the steps
+      # above test on every host, so one host runs its tests and the
+      # cryptography package's own.
+      - name: Run rind_cryptography's tests
+        if: matrix.os == 'ubuntu-latest'
+        working-directory: rind-dart/cryptography
+        run: |
+          dart pub get
+          dart test
+          dart run tool/upstream_test.dart
+
+  # rind-dart's tests on an Android emulator, through the Flutter app in
+  # rind-dart/integration. The x86_64 image runs x86_64 natively, and armv7,
+  # for its 32-bit pointers, under its ARM translation.
+  dart-android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: rind-dart/integration
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install stable toolchain
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        with:
+          toolchain: stable
+          targets: x86_64-linux-android,armv7-linux-androideabi
+
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Create the Android project
+        run: flutter create --platforms android .
+
+      - name: Run tests
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          working-directory: rind-dart/integration
+          script: |
+            flutter test integration_test -d emulator-5554
+            ./android-arm.sh
+
+  # rind-dart's tests on the iOS simulator, through the same Flutter app.
+  dart-ios:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: rind-dart/integration
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install stable toolchain
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        with:
+          toolchain: stable
+          targets: aarch64-apple-ios-sim
+
+      # Beta, not stable: stable 3.50.0's `flutter test` sometimes misses the
+      # app's VM service URL and hangs. See UPSTREAM.md, "Flutter's iOS
+      # simulator test run hangs when its log stream attaches late".
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: beta
+
+      - name: Create the iOS project
+        run: flutter create --platforms ios .
+
+      - name: Run tests
+        run: |
+          udid=$(xcrun simctl list devices available --json | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid"
+          flutter test integration_test -d "$udid"
 
   # The portable backend, which every architecture without rind assembly
   # runs, forced on x86_64 so it runs without emulation. The recipe lints and
@@ -226,12 +386,28 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: ./.github/actions/vectors
       - uses: ./.github/actions/just
       - uses: ./.github/actions/nix
+      - uses: ./.github/actions/rust-cache
 
       - name: Build, lint, and test
         run: just portable
+
+  # openmls's own tests and vectors, run on rind-openmls in place of the
+  # openmls_rust_crypto it mirrors.
+  openmls:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/just
+      - uses: ./.github/actions/nix
+      - uses: ./.github/actions/rust-cache
+
+      - name: Test
+        run: just openmls --release
 
   # The simulator runs the iOS tests natively on the Apple silicon runner;
   # devices' code is only built, since GitHub has no iOS device to run it.
@@ -242,21 +418,24 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: ./.github/actions/vectors
-
       - name: Install stable toolchain
         uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
         with:
           toolchain: stable
           targets: aarch64-apple-ios,aarch64-apple-ios-sim
 
+      - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+        with:
+          tool: cargo-nextest@0.9.149
+
       # aws-lc-rs's C, which the tests link, targets the SDK's own iOS
       # version unless told otherwise, and then needs symbols rustc's
       # default iOS version lacks; this gives both rustc's default.
+      # See UPSTREAM.md, "aws-lc-sys targets the SDK's iOS version".
       - name: Build tests (device)
         run: |
           export "$(rustc --print deployment-target --target aarch64-apple-ios)"
-          cargo test -p rind -p rind-rustls -p rind-jsonwebtoken -p rind-object-store -p rind-rcgen -p rind-ring -p rind-aws-lc-rs -p rind-dimpl -p rind-str0m -p rind-instant-acme --target aarch64-apple-ios --no-run
+          cargo test -p rind -p rind-rustls -p rind-jsonwebtoken -p rind-object-store -p rind-rcgen -p rind-rand-core -p rind-ring -p rind-digest -p rind-aead -p rind-signature -p rind-aws-lc-rs -p rind-dimpl -p rind-openmls -p rind-str0m --target aarch64-apple-ios --no-run
 
       - name: Boot a simulator
         run: |
@@ -270,30 +449,38 @@ jobs:
           RIND_TEST_ARM_CRYPTO_EXT: 1
         run: |
           export "$(rustc --print deployment-target --target aarch64-apple-ios-sim)"
-          cargo test -p rind -p rind-rustls -p rind-jsonwebtoken -p rind-object-store -p rind-rcgen -p rind-ring -p rind-aws-lc-rs -p rind-dimpl -p rind-str0m -p rind-instant-acme --target aarch64-apple-ios-sim
-          env SLOW_TESTS=1 cargo test -p rind -p rind-rustls -p rind-jsonwebtoken -p rind-object-store -p rind-rcgen -p rind-ring -p rind-aws-lc-rs -p rind-dimpl -p rind-str0m -p rind-instant-acme --target aarch64-apple-ios-sim --release
+          cargo nextest run -p rind -p rind-rustls -p rind-jsonwebtoken -p rind-object-store -p rind-rcgen -p rind-rand-core -p rind-ring -p rind-digest -p rind-aead -p rind-signature -p rind-aws-lc-rs -p rind-dimpl -p rind-openmls -p rind-str0m --target aarch64-apple-ios-sim
+          env SLOW_TESTS=1 cargo nextest run -p rind -p rind-rustls -p rind-jsonwebtoken -p rind-object-store -p rind-rcgen -p rind-rand-core -p rind-ring -p rind-digest -p rind-aead -p rind-signature -p rind-aws-lc-rs -p rind-dimpl -p rind-openmls -p rind-str0m --target aarch64-apple-ios-sim --release
 
   # cross's images (see Cross.toml) hold an Android system for the tests, and
-  # run aarch64 and armv7 under qemu-user, whose CPU has the crypto extension.
-  # armv7 Linux covers the paths without it.
+  # run aarch64, armv7, and i686 under qemu-user. The aarch64 and armv7 CPUs
+  # have the crypto extension; i686's Atom N270 has none of x86's.
+  # armv7 Linux covers the paths without it. ARMv5TE runs the portable backend.
   android:
     strategy:
       matrix:
         include:
           - target: aarch64-linux-android
             expect: RIND_TEST_ARM_CRYPTO_EXT=1
+            minutes: 40
           - target: armv7-linux-androideabi
             expect: RIND_TEST_ARM_NEON=1 RIND_TEST_ARM_CRYPTO_EXT=1
+            minutes: 105
           - target: x86_64-linux-android
             expect: ""
+            minutes: 25
+          - target: i686-linux-android
+            expect: ""
+            minutes: 270
+          - target: arm-linux-androideabi
+            expect: ""
+            minutes: 140
 
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      - uses: ./.github/actions/vectors
 
       - name: Install stable toolchain
         uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
@@ -309,11 +496,14 @@ jobs:
       - name: Install qemu-user's binfmt handlers
         run: |
           sudo apt-get update
-          sudo apt-get install --yes qemu-user-static
+          sudo apt-get install --yes qemu-user-binfmt
 
-      # Optimised for qemu, but keeping the checks a debug build has.
+      # Optimised for qemu, but keeping the checks a debug build has. cross
+      # runs the tests inside its image, which has no nextest, so the hang
+      # bound is the step's: about twice its slowest healthy run.
       - name: Run tests
+        timeout-minutes: ${{ matrix.minutes }}
         env:
           CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS: true
           CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS: true
-        run: env ${{ matrix.expect }} cross test -p rind -p rind-rustls -p rind-jsonwebtoken -p rind-object-store -p rind-rcgen -p rind-ring -p rind-aws-lc-rs -p rind-dimpl -p rind-str0m -p rind-instant-acme --locked --release --target ${{ matrix.target }}
+        run: env ${{ matrix.expect }} cross test -p rind -p rind-rustls -p rind-jsonwebtoken -p rind-object-store -p rind-rcgen -p rind-rand-core -p rind-ring -p rind-digest -p rind-aead -p rind-signature -p rind-aws-lc-rs -p rind-dimpl -p rind-openmls -p rind-str0m --locked --release --target ${{ matrix.target }}

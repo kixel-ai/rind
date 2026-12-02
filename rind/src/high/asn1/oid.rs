@@ -1,7 +1,11 @@
 // Written for Graviola by Joe Birr-Pixton, 2024.
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
-#![allow(non_upper_case_globals, dead_code)]
+#![allow(
+    non_upper_case_globals,
+    dead_code,
+    reason = "OIDs keep their ASN.1 names, and no one build uses every OID"
+)]
 
 asn1_oid! {
     id_ecPublicKey OBJECT IDENTIFIER ::= {
@@ -86,4 +90,111 @@ asn1_oid! {
 
 asn1_oid! {
     id_ed25519 OBJECT IDENTIFIER ::= { 1 3 101 112 }
+}
+
+// RFC 9881's ML-DSA OIDs.
+asn1_oid! {
+    id_ml_dsa_44 OBJECT IDENTIFIER ::= {
+        joint_iso_itu_t(2) country(16) us(840) organization(1) gov(101)
+        csor(3) nistAlgorithm(4) sigAlgs(3) 17
+    }
+}
+
+asn1_oid! {
+    id_ml_dsa_65 OBJECT IDENTIFIER ::= {
+        joint_iso_itu_t(2) country(16) us(840) organization(1) gov(101)
+        csor(3) nistAlgorithm(4) sigAlgs(3) 18
+    }
+}
+
+asn1_oid! {
+    id_ml_dsa_87 OBJECT IDENTIFIER ::= {
+        joint_iso_itu_t(2) country(16) us(840) organization(1) gov(101)
+        csor(3) nistAlgorithm(4) sigAlgs(3) 19
+    }
+}
+
+// RFC 9909's pure SLH-DSA OIDs.
+asn1_oid! {
+    id_slh_dsa_sha2_128s OBJECT IDENTIFIER ::= {
+        joint_iso_itu_t(2) country(16) us(840) organization(1) gov(101)
+        csor(3) nistAlgorithm(4) sigAlgs(3) 20
+    }
+}
+
+asn1_oid! {
+    id_slh_dsa_sha2_128f OBJECT IDENTIFIER ::= {
+        joint_iso_itu_t(2) country(16) us(840) organization(1) gov(101)
+        csor(3) nistAlgorithm(4) sigAlgs(3) 21
+    }
+}
+
+asn1_oid! {
+    id_slh_dsa_sha2_192s OBJECT IDENTIFIER ::= {
+        joint_iso_itu_t(2) country(16) us(840) organization(1) gov(101)
+        csor(3) nistAlgorithm(4) sigAlgs(3) 22
+    }
+}
+
+asn1_oid! {
+    id_slh_dsa_sha2_192f OBJECT IDENTIFIER ::= {
+        joint_iso_itu_t(2) country(16) us(840) organization(1) gov(101)
+        csor(3) nistAlgorithm(4) sigAlgs(3) 23
+    }
+}
+
+asn1_oid! {
+    id_slh_dsa_sha2_256s OBJECT IDENTIFIER ::= {
+        joint_iso_itu_t(2) country(16) us(840) organization(1) gov(101)
+        csor(3) nistAlgorithm(4) sigAlgs(3) 24
+    }
+}
+
+asn1_oid! {
+    id_slh_dsa_sha2_256f OBJECT IDENTIFIER ::= {
+        joint_iso_itu_t(2) country(16) us(840) organization(1) gov(101)
+        csor(3) nistAlgorithm(4) sigAlgs(3) 25
+    }
+}
+
+asn1_oid! {
+    id_slh_dsa_shake_128s OBJECT IDENTIFIER ::= {
+        joint_iso_itu_t(2) country(16) us(840) organization(1) gov(101)
+        csor(3) nistAlgorithm(4) sigAlgs(3) 26
+    }
+}
+
+asn1_oid! {
+    id_slh_dsa_shake_128f OBJECT IDENTIFIER ::= {
+        joint_iso_itu_t(2) country(16) us(840) organization(1) gov(101)
+        csor(3) nistAlgorithm(4) sigAlgs(3) 27
+    }
+}
+
+asn1_oid! {
+    id_slh_dsa_shake_192s OBJECT IDENTIFIER ::= {
+        joint_iso_itu_t(2) country(16) us(840) organization(1) gov(101)
+        csor(3) nistAlgorithm(4) sigAlgs(3) 28
+    }
+}
+
+asn1_oid! {
+    id_slh_dsa_shake_192f OBJECT IDENTIFIER ::= {
+        joint_iso_itu_t(2) country(16) us(840) organization(1) gov(101)
+        csor(3) nistAlgorithm(4) sigAlgs(3) 29
+    }
+}
+
+asn1_oid! {
+    id_slh_dsa_shake_256s OBJECT IDENTIFIER ::= {
+        joint_iso_itu_t(2) country(16) us(840) organization(1) gov(101)
+        csor(3) nistAlgorithm(4) sigAlgs(3) 30
+    }
+}
+
+asn1_oid! {
+    id_slh_dsa_shake_256f OBJECT IDENTIFIER ::= {
+        joint_iso_itu_t(2) country(16) us(840) organization(1) gov(101)
+        csor(3) nistAlgorithm(4) sigAlgs(3) 31
+    }
 }

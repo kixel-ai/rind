@@ -41,10 +41,10 @@ BUILDS = {
     "rustcrypto": ("rustcrypto", []),
     "graviola": ("graviola", []),
     "libcrux": ("libcrux", []),
+    "verified-garbage": ("verified-garbage", []),
     "openssl": ("openssl", []),
     "openssl-vendored": ("openssl", ["vendored"]),
     "rustls-rind": ("rustls", ["rind"]),
-    "rustls-rind-lean": ("rustls", ["rind-lean"]),
     "rustls-aws-lc-rs": ("rustls", ["aws-lc-rs"]),
     "rustls-ring": ("rustls", ["ring"]),
 }

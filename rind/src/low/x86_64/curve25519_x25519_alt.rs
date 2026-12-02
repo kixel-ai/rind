@@ -1,5 +1,10 @@
 // generated source. do not edit.
-#![allow(non_upper_case_globals, unused_macros, unused_imports)]
+#![allow(
+    non_upper_case_globals,
+    unused_macros,
+    unused_imports,
+    reason = "generated from assembly: constants keep their assembly names, and a routine uses only some of the shared macros"
+)]
 use crate::low::macros::*;
 
 // Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
@@ -790,6 +795,7 @@ macro_rules! mux_4 {
     )}
 }
 
+// Transliterated from s2n-bignum's x86/curve25519/curve25519_x25519_alt.S.
 /// The x25519 function for curve25519
 ///
 /// Inputs scalar[4], point[4]; output res[4]
@@ -2394,4 +2400,16 @@ pub(crate) fn curve25519_x25519_alt(res: &mut [u64; 4], scalar: &[u64; 4], point
         out("rcx") _,
             )
     };
+}
+
+#[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
+#[test]
+fn abi() {
+    crate::low::abi::call!(
+        curve25519_x25519_alt,
+        &mut crate::low::abi::Aligned([0; 4]).0,
+        &crate::low::abi::Aligned([0; 4]).0,
+        &crate::low::abi::Aligned([0; 4]).0
+    );
 }

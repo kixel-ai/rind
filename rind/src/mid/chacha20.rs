@@ -17,14 +17,17 @@ pub struct ChaCha20 {
 impl ChaCha20 {
     /// Makes a key from 32 bytes of key material.
     pub fn new(key: &[u8; 32]) -> Self {
-        low::ct::secret_slice(key);
-        Self { key: *key }
+        Self {
+            key: low::ct::into_secret(*key),
+        }
     }
 
     /// XORs the keystream for `nonce`, starting at block `counter`, into `inout`.
     ///
     /// Encryption and decryption are the same operation. The nonce and counter
-    /// are not secret.
+    /// are not secret. Each call starts at a whole block, so a stream split
+    /// after a length that is not a multiple of 64 cannot resume mid-block:
+    /// passing that partial block's counter again reuses keystream.
     ///
     /// Fails with [`Error::WrongLength`], leaving `inout` unchanged, if `inout`
     /// needs more blocks than remain before the counter wraps: wrapping would
@@ -63,6 +66,10 @@ impl ChaCha20 {
 
 /// Fails with [`Error::WrongLength`] if `len` bytes need more blocks than
 /// remain from block `counter` before the 32-bit counter wraps.
+#[expect(
+    clippy::arithmetic_side_effects,
+    reason = "a u32 plus a byte count / 64, under 2^58, fits in u64"
+)]
 pub(super) fn check_counter(counter: u32, len: usize) -> Result<(), Error> {
     if u64::from(counter) + len.div_ceil(64) as u64 > 1 << 32 {
         return Err(Error::WrongLength);
@@ -105,6 +112,34 @@ mod tests {
              07ca0dbf500d6a6156a38e088a22b65e52bc514d16ccf806818ce91ab7793736\
              5af90bbf74a35be6b40b8eedf2785e42874d"
         );
+    }
+
+    /// At the counter's end, a request that `cipher` splits between
+    /// verified-garbage's routines and the kernel, where the CPU has AVX2,
+    /// matches block-by-block encryption on HACL*'s rounds, and one byte more
+    /// is refused with the buffer unchanged.
+    #[test]
+    fn counter_end() {
+        let key = ChaCha20::new(&[7; 32]);
+        let nonce = [9; 12];
+        let start = u32::MAX - 9;
+        let msg: Vec<u8> = (0..641).map(|i| i as u8).collect();
+
+        let mut want = msg[..640].to_vec();
+        for (i, block) in want.chunks_mut(64).enumerate() {
+            key.apply_keystream(&nonce, start + i as u32, block)
+                .unwrap();
+        }
+        let mut got = msg[..640].to_vec();
+        key.apply_keystream(&nonce, start, &mut got).unwrap();
+        assert_eq!(got, want);
+
+        let mut past = msg.clone();
+        assert_eq!(
+            key.apply_keystream(&nonce, start, &mut past),
+            Err(Error::WrongLength)
+        );
+        assert_eq!(past, msg);
     }
 
     #[test]

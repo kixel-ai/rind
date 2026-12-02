@@ -9,6 +9,7 @@ use crate::error::{Error, KeyFormatError};
 use crate::low;
 use crate::mid::rng::{RandomSource, SystemRandom};
 
+pub(crate) mod hash_to_curve;
 mod precomp;
 
 /// A P-384 public key.
@@ -48,9 +49,12 @@ impl PublicKey {
 
 /// A P-384 public key for ECDSA verification.
 ///
-/// It builds the point's multiples on its first verification and keeps
-/// them, so verifying again skips computing them, and a key never verified
-/// with, such as an ECDSA key pair's, never pays for them.
+/// Where pyca/verified-garbage's verification runs (`low::p384_vg::Verify`),
+/// on x86_64 CPUs with ADX and on aarch64, it takes every verification on
+/// x86_64, and on aarch64 each until the key's multiples are ready. Otherwise
+/// this builds the point's multiples on the key's first verification by
+/// rind's code and keeps them, so verifying again skips computing them, and a
+/// key never verified with, such as an ECDSA key pair's, never pays for them.
 #[derive(Clone, Debug)]
 pub(crate) struct VerifyingKey {
     point: AffineMontPoint,
@@ -73,7 +77,34 @@ impl VerifyingKey {
         })
     }
 
+    /// FIPS 186-5's ECDSA verification (section 6.4.2) from step 4, for `r`
+    /// and `s` in [1, n).
+    ///
+    /// pyca/verified-garbage's routine measured faster than rind's for a
+    /// key's first verification wherever it runs, and on x86_64 for a reused
+    /// key too; rind's over the multiples it keeps measured faster for a
+    /// reused key on aarch64.
     pub(crate) fn raw_ecdsa_verify(&self, r: &Scalar, s: &Scalar, e: &Scalar) -> Result<(), Error> {
+        if let Some(vg) = low::p384_vg::Verify::check() {
+            // On aarch64, only while the multiples are not ready:
+            // `get_or_build` returns `None` on a key's first verification and
+            // while another thread builds them.
+            if cfg!(rind_backend = "x86_64")
+                || self
+                    .odd_multiples
+                    .get_or_build(|| self.point.public_odd_multiples())
+                    .is_none()
+            {
+                return self.vg_ecdsa_verify(vg, r, s, e);
+            }
+        }
+        self.rind_ecdsa_verify(r, s, e)
+    }
+
+    /// [`Self::raw_ecdsa_verify`] by rind's twin multiplication over the
+    /// multiples this key keeps. Its own function, so each target's
+    /// translation calls it, and one proof covers both.
+    fn rind_ecdsa_verify(&self, r: &Scalar, s: &Scalar, e: &Scalar) -> Result<(), Error> {
         // 4. Compute: u1 = e s^-1 mod n and u2 = r s^−1 mod n
         let s_inv = s.inv().as_mont();
         let u1 = s_inv.mont_mul(&e.as_mont()).demont();
@@ -87,12 +118,7 @@ impl VerifyingKey {
         let more = self
             .more_odd_multiples
             .get_or_build(|| AffineMontPoint::public_more_odd_multiples(&odd_multiples));
-        let point = match more {
-            Some(more) => {
-                JacobianMontPoint::public_twin_multiply(&u1, &u2, &[&odd_multiples, more])
-            }
-            None => JacobianMontPoint::public_twin_multiply(&u1, &u2, &[&odd_multiples]),
-        };
+        let point = JacobianMontPoint::public_twin_multiply(&u1, &u2, &odd_multiples, more);
 
         if point.public_is_infinity() {
             return Err(Error::BadSignature);
@@ -102,6 +128,27 @@ impl VerifyingKey {
         // 7. Set v = xR mod n.
         // 8. Compare v and r — if v = r, output "valid", and if v != r, output "invalid".
         match point.public_x_is(r) {
+            true => Ok(()),
+            false => Err(Error::BadSignature),
+        }
+    }
+
+    /// [`Self::raw_ecdsa_verify`] by pyca/verified-garbage's routine, which
+    /// takes `e` as the digest whose leftmost 384 bits it reads: `e` itself,
+    /// below n.
+    fn vg_ecdsa_verify(
+        &self,
+        vg: low::p384_vg::Verify,
+        r: &Scalar,
+        s: &Scalar,
+        e: &Scalar,
+    ) -> Result<(), Error> {
+        let mut sig = [0u8; 2 * Scalar::BYTES];
+        let (sig_r, sig_s) = sig.split_at_mut(Scalar::BYTES);
+        sig_r.copy_from_slice(&r.as_bytes());
+        sig_s.copy_from_slice(&s.as_bytes());
+        let public = self.point.as_bytes_uncompressed();
+        match vg.ecdsa_verify(&public, &e.as_bytes(), &sig) {
             true => Ok(()),
             false => Err(Error::BadSignature),
         }
@@ -128,6 +175,9 @@ impl PrivateKey {
     /// X9.62 uncompressed encoding.
     pub(crate) fn public_key_uncompressed(&self) -> [u8; PublicKey::BYTES] {
         let _entry = low::Entry::new_secret();
+        if let Some(vg) = low::p384_vg::MulBase::check() {
+            return self.vg_public_key(vg);
+        }
         self.public_point().as_bytes_uncompressed()
     }
 
@@ -148,6 +198,30 @@ impl PrivateKey {
         }
     }
 
+    /// The public key's X9.62 uncompressed encoding, by
+    /// pyca/verified-garbage's `d·G`, which measured faster than rind's comb.
+    #[expect(
+        clippy::panic,
+        reason = "only a fault reaches either panic: `Scalar` holds a value in [1, n), for which the routine returns a point on the curve"
+    )]
+    fn vg_public_key(&self, vg: low::p384_vg::MulBase) -> [u8; PublicKey::BYTES] {
+        // It fails only for a scalar outside [1, n), which `Scalar`'s
+        // checked decoding refuses.
+        let encoded = match vg.public_key(&self.scalar.as_bytes()) {
+            Some(encoded) => low::ct::into_public(encoded),
+            None => panic!("internal fault"),
+        };
+        // Checked on the curve, as `public_point` checks rind's.
+        match AffineMontPoint::from_x962_uncompressed(&encoded) {
+            Ok(_) => encoded,
+            Err(_) => panic!("internal fault"),
+        }
+    }
+
+    #[expect(
+        clippy::panic,
+        reason = "only a fault reaches the panic: a multiple of G by a scalar in [1, n) is on the curve"
+    )]
     fn public_point(&self) -> AffineMontPoint {
         let point = JacobianMontPoint::base_multiply(&self.scalar).as_affine();
         let point = low::ct::into_public(point);
@@ -212,7 +286,8 @@ impl StaticPrivateKey {
     /// `n` (ie, the input is never reduced mod n),  or the value is zero.
     pub(crate) fn from_bytes(bytes: &[u8]) -> Result<Self, Error> {
         let _entry = low::Entry::new_secret();
-        PrivateKey::from_bytes(bytes).map(Self)
+        // Not `.map(Self)`, whose constructor Aeneas names as P-256's does.
+        Ok(Self(PrivateKey::from_bytes(bytes)?))
     }
 
     /// Return a fixed-length encoding of this private key's value, still secret.
@@ -224,11 +299,22 @@ impl StaticPrivateKey {
     /// X9.62 uncompressed encoding.
     pub(crate) fn public_key_uncompressed(&self) -> [u8; PublicKey::BYTES] {
         let _entry = low::Entry::new_secret();
+        if let Some(vg) = low::p384_vg::MulBase::check() {
+            return self.0.vg_public_key(vg);
+        }
         self.0.public_point().as_bytes_uncompressed()
     }
 
+    #[expect(
+        clippy::unwrap_used,
+        reason = "a 48-byte slice is within the length `from_bytes_reduced` accepts"
+    )]
     pub(crate) fn public_key_x_scalar(&self) -> Scalar {
         let _entry = low::Entry::new_secret();
+        if let Some(vg) = low::p384_vg::MulBase::check() {
+            let encoded = self.0.vg_public_key(vg);
+            return Scalar::from_bytes_reduced(&encoded[1..1 + FieldElement::BYTES]).unwrap();
+        }
         self.0.public_point().x_scalar()
     }
 
@@ -255,6 +341,77 @@ impl StaticPrivateKey {
 /// It is not wiped on drop: `agreement::SharedSecret` wipes it.
 pub(crate) struct SharedSecret(pub(crate) [u8; FieldElement::BYTES]);
 
+/// A P-384 point other than infinity, for protocols built on the group,
+/// such as the OPRF.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Point(AffineMontPoint);
+
+// Plain words, so all zeroes is a value it can hold.
+impl low::Zeroable for Point {}
+
+impl Point {
+    /// The length of an X9.62 compressed point.
+    pub(crate) const COMPRESSED_BYTES: usize = 1 + FieldElement::BYTES;
+
+    /// Decodes an X9.62 compressed point, as [`PublicKey::decompress`] does,
+    /// or `None`.
+    ///
+    /// Only public encodings are decoded: whether one decodes is public.
+    pub(crate) fn from_compressed(bytes: &[u8]) -> Option<Self> {
+        AffineMontPoint::from_x962_compressed(bytes).ok().map(Self)
+    }
+
+    /// The X9.62 compressed encoding, in constant time.
+    pub(crate) fn to_compressed(self) -> [u8; Self::COMPRESSED_BYTES] {
+        let mut r = [0u8; Self::COMPRESSED_BYTES];
+        r[0] = 0x02 | (self.0.y().demont().0[0] & 1) as u8;
+        r[1..].copy_from_slice(&util::u64x6_to_big_endian(&self.0.x().demont().0));
+        r
+    }
+
+    /// `scalar * G`, in constant time, for a scalar from 1 to n - 1.
+    pub(crate) fn mul_base(scalar: &Scalar) -> Self {
+        Self(JacobianMontPoint::base_multiply(scalar).as_affine())
+    }
+
+    /// `scalar * self`, in constant time, for a scalar from 1 to n - 1.
+    pub(crate) fn mul(&self, scalar: &Scalar) -> Self {
+        Self(JacobianMontPoint::multiply(scalar, &self.0).as_affine())
+    }
+
+    /// `g * G + p * self` for public scalars, or `None` at infinity.
+    pub(crate) fn public_mul_base_add(&self, g: &Scalar, p: &Scalar) -> Option<Self> {
+        let odd_multiples = self.0.public_odd_multiples();
+        let sum = JacobianMontPoint::public_twin_multiply(g, p, &odd_multiples, None);
+        (!sum.public_is_infinity()).then(|| Self(sum.as_affine()))
+    }
+
+    /// The sum of `scalar * point` over `terms`, for public scalars and
+    /// points, or `None` at infinity.
+    ///
+    /// A zero scalar's product, at infinity, is skipped, as the
+    /// multiplications take only points that are not; every other product
+    /// is not, as the group's order is prime.
+    pub(crate) fn public_mul_sum<'a>(
+        terms: impl IntoIterator<Item = (&'a Self, &'a Scalar)>,
+    ) -> Option<Self> {
+        let mut sum = JacobianMontPoint::infinity();
+        for (point, scalar) in terms {
+            if !scalar.is_zero() {
+                let product = JacobianMontPoint::multiply(scalar, &point.0).as_affine();
+                sum = sum.public_add_affine(&product);
+            }
+        }
+        (!sum.public_is_infinity()).then(|| Self(sum.as_affine()))
+    }
+}
+
+impl From<PublicKey> for Point {
+    fn from(key: PublicKey) -> Self {
+        Self(key.point)
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default)]
 struct AffineMontPoint {
     xy: [u64; 12],
@@ -264,6 +421,10 @@ impl AffineMontPoint {
     const X: Range<usize> = 0..6;
     const Y: Range<usize> = 6..12;
 
+    #[expect(
+        clippy::unwrap_used,
+        reason = "x and y are FieldElement::BYTES = 48 bytes each, split from an encoding of checked length"
+    )]
     fn from_x962_uncompressed(bytes: &[u8]) -> Result<Self, Error> {
         match bytes.first() {
             Some(0x04) => (),
@@ -282,9 +443,8 @@ impl AffineMontPoint {
         let y = util::big_endian_slice_to_u64x6(y).unwrap();
 
         // A coordinate at or above p would be reduced, giving the point a
-        // second encoding.  Public, so this need not be constant time.
-        let below_p = |v: &[u64; 6]| v.iter().rev().lt(CURVE_PRIME.iter().rev());
-        if !below_p(&x) || !below_p(&y) {
+        // second encoding.
+        if !public_below_p(&x) || !public_below_p(&y) {
             return Err(KeyFormatError::NotOnCurve.into());
         }
 
@@ -310,7 +470,7 @@ impl AffineMontPoint {
             None => return Err(KeyFormatError::WrongLength.into()),
         };
         let x = util::big_endian_slice_to_u64x6(x).ok_or(KeyFormatError::WrongLength)?;
-        if !x.iter().rev().lt(CURVE_PRIME.iter().rev()) {
+        if !public_below_p(&x) {
             return Err(KeyFormatError::NotOnCurve.into());
         }
 
@@ -333,6 +493,10 @@ impl AffineMontPoint {
         Ok(Self::from_xy(x, y.as_mont()))
     }
 
+    #[expect(
+        clippy::unwrap_used,
+        reason = "a 48-byte slice is within the length `from_bytes_reduced` accepts"
+    )]
     fn x_scalar(&self) -> Scalar {
         let bytes = self.as_bytes_uncompressed();
         Scalar::from_bytes_reduced(&bytes[1..1 + FieldElement::BYTES]).unwrap()
@@ -345,10 +509,18 @@ impl AffineMontPoint {
         r
     }
 
+    #[expect(
+        clippy::unwrap_used,
+        reason = "Self::X is 0..6, so the slice is 6 limbs"
+    )]
     fn x(&self) -> FieldElement {
         FieldElement(self.xy[Self::X].try_into().unwrap())
     }
 
+    #[expect(
+        clippy::unwrap_used,
+        reason = "Self::Y is 6..12, so the slice is 6 limbs"
+    )]
     fn y(&self) -> FieldElement {
         FieldElement(self.xy[Self::Y].try_into().unwrap())
     }
@@ -373,6 +545,10 @@ impl AffineMontPoint {
         low::bignum_eq(&lhs.0, &rhs.0)
     }
 
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "split_at_mut(1) leaves `indicator` one byte long"
+    )]
     fn as_bytes_uncompressed(&self) -> [u8; PublicKey::BYTES] {
         let mut r = [0u8; PublicKey::BYTES];
 
@@ -407,6 +583,11 @@ impl AffineMontPoint {
     }
 
     /// Returns table[i - 1] for a public index > 0
+    #[expect(
+        clippy::arithmetic_side_effects,
+        clippy::indexing_slicing,
+        reason = "callers pass a nonzero width-5 NAF digit's magnitude, 1 to 15, so offs + 12 <= 180 < 192"
+    )]
     fn public_lookup_comb(table: &[u64; 192], index: u8) -> Self {
         let offs = (index - 1) as usize * 12;
         let mut r = Self::default();
@@ -431,6 +612,11 @@ impl AffineMontPoint {
     ///
     /// Each sum adds 2P to an odd multiple below n, never equal, as
     /// `p384_montjadd` requires, and none is at infinity.
+    #[expect(
+        clippy::arithmetic_side_effects,
+        clippy::indexing_slicing,
+        reason = "i is in 1..8, the length of `multiples`"
+    )]
     fn public_odd_multiples(&self) -> [Self; 8] {
         let p = JacobianMontPoint::from_affine(self);
         let p2 = p.double();
@@ -519,14 +705,26 @@ impl JacobianMontPoint {
         Self { xyz: [0; 18] }
     }
 
+    #[expect(
+        clippy::unwrap_used,
+        reason = "Self::X is 0..6, so the slice is 6 limbs"
+    )]
     fn x(&self) -> FieldElement {
         FieldElement(self.xyz[Self::X].try_into().unwrap())
     }
 
+    #[expect(
+        clippy::unwrap_used,
+        reason = "Self::Y is 6..12, so the slice is 6 limbs"
+    )]
     fn y(&self) -> FieldElement {
         FieldElement(self.xyz[Self::Y].try_into().unwrap())
     }
 
+    #[expect(
+        clippy::unwrap_used,
+        reason = "Self::Z is 12..18, so the slice is 6 limbs"
+    )]
     fn z(&self) -> FieldElement {
         FieldElement(self.xyz[Self::Z].try_into().unwrap())
     }
@@ -547,14 +745,16 @@ impl JacobianMontPoint {
     /// added last, each is below `2^380`, so they are unequal mod n too.  At
     /// window 76, equal points would need the accumulator to be
     /// `16 * 2^380 - n`, making `scalar` `2^385 - n`, which is above n.
+    ///
+    /// The windows and tables are indexed rather than zipped, which Aeneas
+    /// cannot translate.
+    #[expect(
+        clippy::arithmetic_side_effects,
+        clippy::indexing_slicing,
+        reason = "j < 20, the number of comb tables, tooth < 4, and w = 4 * j + tooth is read only when under 77, the number of windows"
+    )]
     fn base_multiply(scalar: &Scalar) -> Self {
-        let mut windows = [(0u8, 0u8); 77];
-        for ((digit, sign, _), window) in scalar
-            .reversed_booth_recoded_w5()
-            .zip(windows.iter_mut().rev())
-        {
-            *window = (digit, sign);
-        }
+        let windows = scalar.booth_w5();
 
         let mut result = Self::infinity();
         for tooth in (0..4).rev() {
@@ -562,13 +762,16 @@ impl JacobianMontPoint {
                 result.double_inplace_n(5);
             }
 
-            for (table, &(digit, sign)) in precomp::CURVE_GENERATOR_PRECOMP_COMB
-                .iter()
-                .zip(windows.iter().skip(tooth).step_by(4))
-            {
-                let mut tmp = AffineMontPoint::lookup_comb(table, digit);
-                tmp.maybe_negate_y(sign);
-                result.add_inplace_affine(&tmp, digit);
+            // Only tooth 0 has a window, 76, in the last table.
+            for j in 0..20 {
+                let w = 4 * j + tooth;
+                if w < 77 {
+                    let (digit, sign) = windows[w];
+                    let table = &precomp::CURVE_GENERATOR_PRECOMP_COMB[j];
+                    let mut tmp = AffineMontPoint::lookup_comb(table, digit);
+                    tmp.maybe_negate_y(sign);
+                    result.add_inplace_affine(&tmp, digit);
+                }
             }
         }
 
@@ -594,53 +797,62 @@ impl JacobianMontPoint {
     /// needs the last window, a negative d, and n = -d mod 32, which the
     /// assertion below rules out.
     #[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
+    #[expect(clippy::indexing_slicing, reason = "w < 76 indexes the 77 windows")]
     fn multiply(scalar: &Scalar, point: &AffineMontPoint) -> Self {
         const { assert!(CURVE_ORDER[0] % 32 > 16) };
         let precomp = point.public_precomp_w5();
-        let mut terms = scalar.reversed_booth_recoded_w5();
+        let windows = scalar.booth_w5();
 
-        let (digit, _, _) = terms.next().unwrap();
-        let mut result = Self::lookup_w5(&precomp, digit, 0);
-        result.double_inplace_n(5);
-
-        for (digit, sign, last) in terms {
+        // The top window's digit is never negative.
+        let mut result = Self::lookup_w5(&precomp, windows[76].0, 0);
+        for w in (0..76).rev() {
+            result.double_inplace_n(5);
+            let (digit, sign) = windows[w];
             result.add_inplace(&Self::lookup_w5(&precomp, digit, sign));
-
-            if !last {
-                result.double_inplace_n(5);
-            }
         }
 
         result
     }
 
-    /// `g * G + p * P` for public scalars, given P's odd multiples in rows
-    /// of 8.
+    /// `g * G + p * P` for public scalars, given P, 3P, ..., 15P, and 17P,
+    /// ..., 31P if `more` holds them.
     ///
-    /// One chain of doublings serves both: P's digits are a NAF over
-    /// `odd_multiples`, width 5 for one row and 6 for two, and G's a width-5
-    /// NAF over the first comb table, which holds G to 16G.
+    /// One chain of doublings serves both: P's digits are a NAF over its odd
+    /// multiples, width 5 without `more` and 6 with it, and G's a width-5 NAF
+    /// over the first comb table, which holds G to 16G.
+    ///
+    /// The rows are two arguments, and the digits indexed rather than zipped,
+    /// as Aeneas cannot translate a slice of borrowed rows or the zip.
+    #[expect(
+        clippy::arithmetic_side_effects,
+        clippy::indexing_slicing,
+        reason = "both NAFs have the same length, and a width-5 digit's magnitude is at most 15 and a width-6 one's at most 31, so i < 8, or i < 16 when `more` holds 8 to 15"
+    )]
     fn public_twin_multiply(
         g: &Scalar,
         p: &Scalar,
-        odd_multiples: &[&[AffineMontPoint; 8]],
+        odd_multiples: &[AffineMontPoint; 8],
+        more: Option<&[AffineMontPoint; 8]>,
     ) -> Self {
-        let (mut g_digits, mut p_digits) = ([0; 385], [0; 385]);
-        util::public_naf::<5>(&g.0, &mut g_digits);
-        match odd_multiples.len() {
-            1 => util::public_naf::<5>(&p.0, &mut p_digits),
-            _ => util::public_naf::<6>(&p.0, &mut p_digits),
-        }
+        let g_digits = g.public_naf::<5>();
+        let p_digits = match more {
+            None => p.public_naf::<5>(),
+            Some(_) => p.public_naf::<6>(),
+        };
         let g_multiples = &precomp::CURVE_GENERATOR_PRECOMP_COMB[0];
 
         let mut result = Self::infinity();
-        for (g_digit, p_digit) in g_digits.iter().zip(&p_digits).rev() {
+        for i in (0..g_digits.len()).rev() {
+            let (g_digit, p_digit) = (&g_digits[i], &p_digits[i]);
             if !result.public_is_infinity() {
                 result = result.double();
             }
             if *p_digit != 0 {
                 let i = usize::from(p_digit.unsigned_abs() / 2);
-                let mut tmp = odd_multiples[i / 8][i % 8];
+                let mut tmp = match more {
+                    Some(more) if i >= 8 => more[i - 8],
+                    _ => odd_multiples[i],
+                };
                 if *p_digit < 0 {
                     tmp.negate_y();
                 }
@@ -673,6 +885,11 @@ impl JacobianMontPoint {
 
     /// `points` in affine form, none at infinity, by one inversion of the
     /// product of their z's (Montgomery's trick).
+    #[expect(
+        clippy::arithmetic_side_effects,
+        clippy::indexing_slicing,
+        reason = "i is in 0..8 or 1..8, within the eight points and prefixes"
+    )]
     fn public_batch_as_affine(points: &[Self; 8]) -> [AffineMontPoint; 8] {
         // `prefix[i]` is the product of the z's before `points[i]`.
         let mut prefix = [CURVE_ONE_MONT; 8];
@@ -704,19 +921,23 @@ impl JacobianMontPoint {
 
     /// `self + p`, for any points, including at infinity, equal, or opposite.
     ///
-    /// `p384_montjmixadd` is proven only for unequal points, so points with
-    /// the same x never reach it.
+    /// `p384_montjmixadd` is proven to add unequal points, and to leave z
+    /// zero when the points are equal or opposite, so it adds first, and
+    /// only a zero z, a sum at infinity or of equal points, needs the check
+    /// that tells the two apart.
     fn public_add_affine(&self, p: &AffineMontPoint) -> Self {
         if self.public_is_infinity() {
             return Self::from_affine(p);
         }
 
-        // `p` scaled to this point's z.
-        let z2 = self.z().mont_sqr();
-        if !p.x().mont_mul(&z2).public_eq(&self.x()) {
-            return self.add_affine(p);
+        let sum = self.add_affine(p);
+        if !sum.public_is_infinity() {
+            return sum;
         }
-        match p.y().mont_mul(&z2.mont_mul(&self.z())).public_eq(&self.y()) {
+        // The points have the same x, so they are equal if their y's are,
+        // with `p`'s scaled to this point's z.
+        let z3 = self.z().mont_sqr().mont_mul(&self.z());
+        match p.y().mont_mul(&z3).public_eq(&self.y()) {
             true => self.double(),
             false => Self::infinity(),
         }
@@ -728,6 +949,7 @@ impl JacobianMontPoint {
     /// x = X / z², so this checks X = r * z², and (r + n) * z² when that is
     /// below p, the only other x that reduces to `r`. Unlike computing x,
     /// that needs no inversion.
+    #[expect(clippy::indexing_slicing, reason = "i < 6, the limb count")]
     fn public_x_is(&self, r: &Scalar) -> bool {
         let z2 = self.z().mont_sqr();
         let is = |x: [u64; 6]| FieldElement(x).as_mont().mont_mul(&z2).public_eq(&self.x());
@@ -736,13 +958,13 @@ impl JacobianMontPoint {
         }
         let mut r_plus_n = [0; 6];
         let mut carry = false;
-        for (sum, (r, n)) in r_plus_n.iter_mut().zip(r.0.iter().zip(CURVE_ORDER)) {
-            let (s, c1) = r.overflowing_add(n);
+        for i in 0..6 {
+            let (s, c1) = r.0[i].overflowing_add(CURVE_ORDER[i]);
             let (s, c2) = s.overflowing_add(u64::from(carry));
-            *sum = s;
+            r_plus_n[i] = s;
             carry = c1 | c2;
         }
-        !carry && r_plus_n.iter().rev().lt(CURVE_PRIME.iter().rev()) && is(r_plus_n)
+        !carry && public_below_p(&r_plus_n) && is(r_plus_n)
     }
 
     #[must_use]
@@ -815,6 +1037,25 @@ impl JacobianMontPoint {
         let result = FieldElement::select(&y, &neg_y, sign);
         self.xyz[Self::Y].copy_from_slice(&result.0);
     }
+}
+
+/// Whether `v` is below p, for public `v`.
+///
+/// A loop from the top limb rather than `Iterator::lt`, which Aeneas cannot
+/// translate.
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "i < 6, so j = 5 - i is a limb index"
+)]
+fn public_below_p(v: &[u64; 6]) -> bool {
+    for i in 0..6 {
+        let j = 5 - i;
+        if v[j] != CURVE_PRIME[j] {
+            return v[j] < CURVE_PRIME[j];
+        }
+    }
+    false
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -919,6 +1160,9 @@ impl FieldElement {
 #[derive(Default)]
 pub(crate) struct Scalar([u64; 6]);
 
+// Plain words, so all zeroes is a value it can hold.
+impl low::Zeroable for Scalar {}
+
 impl Scalar {
     pub(crate) const BYTES: usize = 48;
 
@@ -943,6 +1187,37 @@ impl Scalar {
             Self(util::big_endian_slice_any_size_to_u64x6(bytes).ok_or(Error::WrongLength)?)
                 .reduce_mod_n(),
         )
+    }
+
+    /// Reads a big-endian scalar of exactly 48 bytes, or `None` unless it
+    /// is below n. Zero is accepted.
+    ///
+    /// Whether it is below n is public; the value stays secret.
+    pub(crate) fn from_bytes_below_n(bytes: &[u8; Self::BYTES]) -> Option<Self> {
+        let full = Self(util::big_endian_to_u64x6(bytes));
+        low::ct::into_public(full.reduce_mod_n().private_eq(&full)).then_some(full)
+    }
+
+    /// A uniformly random scalar from 1 to n - 1, from the system's random
+    /// source.
+    pub(crate) fn random() -> Result<Self, Error> {
+        let _entry = low::Entry::new_secret();
+        PrivateKey::generate(&mut SystemRandom).map(|key| key.scalar)
+    }
+
+    /// `n - self mod n`.
+    pub(crate) fn neg(&self) -> Self {
+        let mut r = Self::default();
+        low::bignum_modsub(&mut r.0, &[0; 6], &self.0, &CURVE_ORDER);
+        r
+    }
+
+    /// `self * other + addend mod n`.
+    pub(crate) fn mul_add(&self, other: &Self, addend: &Self) -> Self {
+        self.as_mont()
+            .mont_mul(&other.as_mont())
+            .demont()
+            .add(addend)
     }
 
     fn into_range_check(self) -> Result<Self, Error> {
@@ -1015,8 +1290,8 @@ impl Scalar {
         r
     }
 
-    /// Find the multiplicative inverse of `self` mod n
-    fn inv(&self) -> Self {
+    /// Find the multiplicative inverse of `self` mod n, in constant time
+    pub(crate) fn inv(&self) -> Self {
         let mut r = Self::default();
         let mut temp = [0u64; 6 * 3];
         low::bignum_modinv(&mut r.0, &self.0, &CURVE_ORDER, &mut temp);
@@ -1040,10 +1315,56 @@ impl Scalar {
         }
     }
 
-    /// Iterator of 76 * 5-bit elements, LSB first, sign bit and final flag is separate
-    fn reversed_booth_recoded_w5(&self) -> BoothRecodeW5 {
-        BoothRecodeW5::new(self)
+    /// The 77 Booth-recoded 5-bit windows of this scalar, lowest first:
+    /// each a digit of at most 16 and its sign, 1 for negative, whose sum
+    /// of `±digit * 32^w` is the scalar.
+    ///
+    /// Window `w` recodes the six bits from bit `5w - 1`, the bit below the
+    /// scalar being zero. Its position is public, so the shifts reveal
+    /// nothing of the scalar.
+    #[expect(
+        clippy::arithmetic_side_effects,
+        clippy::indexing_slicing,
+        reason = "w is in 1..77, so bit <= 379, word <= 5, word + 1 is read only when word < 5, and shift > 58 keeps 64 - shift positive"
+    )]
+    fn booth_w5(&self) -> [(u8, u8); 77] {
+        let mut windows = [(0, 0); 77];
+        windows[0] = booth_recode_w5(((self.0[0] << 1) & 0x3f) as u8);
+        #[allow(
+            clippy::needless_range_loop,
+            reason = "indexed rather than `iter_mut`, which Aeneas cannot translate"
+        )]
+        for w in 1..77 {
+            let bit = 5 * w - 1;
+            let (word, shift) = (bit / 64, bit % 64);
+            let mut value = self.0[word] >> shift;
+            if shift > 58 && word < 5 {
+                value |= self.0[word + 1] << (64 - shift);
+            }
+            windows[w] = booth_recode_w5((value & 0x3f) as u8);
+        }
+        windows
     }
+
+    /// The width-`W` non-adjacent form of this scalar, by
+    /// [`low::public_naf`].
+    fn public_naf<const W: u32>(&self) -> [i8; 385] {
+        let mut digits = [0; 385];
+        low::public_naf::<W>(&self.0, &mut digits);
+        digits
+    }
+}
+
+/// The signed digit and sign of a 6-bit Booth window, as the comment above
+/// BoringSSL's `ec_GFp_nistp_recode_scalar_bits` describes.
+fn booth_recode_w5(v: u8) -> (u8, u8) {
+    let sign = !((v >> 5).wrapping_sub(1));
+
+    let d = (1u16 << 6).wrapping_sub(v as u16).wrapping_sub(1) as u8;
+    let d = (d & sign) | (v & !sign);
+    let d = (d >> 1).wrapping_add(d & 1);
+
+    (d, sign & 1)
 }
 
 #[cfg(test)]
@@ -1071,69 +1392,6 @@ impl Iterator for Bits<'_> {
         }
 
         Some(v as u8)
-    }
-}
-
-struct BoothRecodeW5 {
-    // little endian
-    bytes: [u8; 49],
-    index: usize,
-}
-
-impl BoothRecodeW5 {
-    fn new(scalar: &Scalar) -> Self {
-        let mut bytes = [0u8; 49];
-
-        bytes[0..8].copy_from_slice(&scalar.0[0].to_le_bytes());
-        bytes[8..16].copy_from_slice(&scalar.0[1].to_le_bytes());
-        bytes[16..24].copy_from_slice(&scalar.0[2].to_le_bytes());
-        bytes[24..32].copy_from_slice(&scalar.0[3].to_le_bytes());
-        bytes[32..40].copy_from_slice(&scalar.0[4].to_le_bytes());
-        bytes[40..48].copy_from_slice(&scalar.0[5].to_le_bytes());
-
-        Self { bytes, index: 380 }
-    }
-
-    fn recode(v: u8) -> (u8, u8) {
-        // see the comment above boringssl's `ec_GFp_nistp_recode_scalar_bits` for
-        // references
-        let sign = !((v >> 5).wrapping_sub(1));
-
-        let d = (1u16 << 6).wrapping_sub(v as u16).wrapping_sub(1) as u8;
-        let d = (d & sign) | (v & !sign);
-        let d = (d >> 1).wrapping_add(d & 1);
-
-        (d, sign & 1)
-    }
-}
-
-impl Iterator for BoothRecodeW5 {
-    type Item = (u8, u8, bool);
-
-    fn next(&mut self) -> Option<Self::Item> {
-        const MASK: u8 = (1 << (5 + 1)) - 1;
-
-        match self.index {
-            5..=380 => {
-                let offset = (self.index - 1) / 8;
-                let shift = (self.index - 1) % 8;
-                let value = (((self.bytes[offset] as u16) | ((self.bytes[offset + 1] as u16) << 8))
-                    >> shift) as u8
-                    & MASK;
-                let (digit, sign) = Self::recode(value);
-                self.index -= 5;
-                Some((digit, sign, false))
-            }
-
-            0 => {
-                let value = (self.bytes[0] << 1) & MASK;
-                let (digit, sign) = Self::recode(value);
-                self.index = usize::MAX;
-                Some((digit, sign, true))
-            }
-
-            _ => None,
-        }
     }
 }
 
@@ -1227,6 +1485,70 @@ mod tests {
         ],
     };
 
+    // pyca/verified-garbage's `d·G`, for ECDSA's and agreement's keys,
+    // against rind's comb, at the ends of the scalar range and at random
+    // scalars.
+    #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
+    #[test]
+    fn vg_public_key_matches_comb() {
+        let n_minus_1 = Scalar::small_u64(1).neg();
+        let mut scalars = vec![Scalar::small_u64(1), Scalar::small_u64(2), n_minus_1];
+        scalars.extend((0..64).map(|_| Scalar::random().unwrap()));
+        for scalar in scalars {
+            let key = StaticPrivateKey::from_bytes(&scalar.as_bytes()).unwrap();
+            let comb = key.0.public_point();
+            assert_eq!(key.public_key_uncompressed(), comb.as_bytes_uncompressed());
+            assert_eq!(
+                key.0.public_key_uncompressed(),
+                comb.as_bytes_uncompressed()
+            );
+            assert_eq!(key.public_key_x_scalar().as_bytes(), {
+                let x = &comb.as_bytes_uncompressed()[1..49];
+                Scalar::from_bytes_reduced(x).unwrap().as_bytes()
+            });
+        }
+    }
+
+    // pyca/verified-garbage's verification against rind's, for signatures
+    // that verify and ones with each input changed, on a key verified with
+    // more than once, so it runs both.
+    #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
+    #[test]
+    fn vg_verify_matches_rind() {
+        for _ in 0..16 {
+            let d = StaticPrivateKey::new_random().unwrap();
+            let key = VerifyingKey::from_x962_uncompressed(&d.public_key_uncompressed()).unwrap();
+            // Public, as rind's verification takes them.
+            let e = low::ct::into_public(Scalar::random().unwrap());
+            let k = StaticPrivateKey::new_random().unwrap();
+            let r = k.public_key_x_scalar();
+            let s = d.raw_ecdsa_sign(&k, &e, &r);
+            let other = low::ct::into_public(Scalar::random().unwrap());
+            for (r, s, e) in [
+                (&r, &s, &e),
+                (&other, &s, &e),
+                (&r, &other, &e),
+                (&r, &s, &other),
+            ] {
+                let odd_multiples = key.point.public_odd_multiples();
+                let s_inv = s.inv().as_mont();
+                let u1 = s_inv.mont_mul(&e.as_mont()).demont();
+                let u2 = s_inv.mont_mul(&r.as_mont()).demont();
+                let point = JacobianMontPoint::public_twin_multiply(&u1, &u2, &odd_multiples, None);
+                let rind = !point.public_is_infinity() && {
+                    let x = point.as_affine().as_bytes_uncompressed();
+                    Scalar::from_bytes_reduced(&x[1..49]).unwrap().as_bytes() == r.as_bytes()
+                };
+                if let Some(vg) = low::p384_vg::Verify::check() {
+                    assert_eq!(key.vg_ecdsa_verify(vg, r, s, e).is_ok(), rind);
+                }
+                for _ in 0..3 {
+                    assert_eq!(key.raw_ecdsa_verify(r, s, e).is_ok(), rind);
+                }
+            }
+        }
+    }
+
     #[test]
     fn generator_on_curve() {
         println!("{CURVE_GENERATOR:x?}");
@@ -1315,15 +1637,15 @@ mod tests {
                 expected
             );
             let zero = Scalar::default();
-            for rows in [&[&odd_multiples][..], &[&odd_multiples, &more]] {
+            for more in [None, Some(&more)] {
                 assert_eq!(
-                    JacobianMontPoint::public_twin_multiply(&zero, &scalar, rows)
+                    JacobianMontPoint::public_twin_multiply(&zero, &scalar, &odd_multiples, more)
                         .as_affine()
                         .xy,
                     expected
                 );
                 assert_eq!(
-                    JacobianMontPoint::public_twin_multiply(&scalar, &zero, rows)
+                    JacobianMontPoint::public_twin_multiply(&scalar, &zero, &odd_multiples, more)
                         .as_affine()
                         .xy,
                     CURVE_GENERATOR.slow_multiply(&scalar).xy
@@ -1352,14 +1674,13 @@ mod tests {
             (n_minus(5), Scalar::small_u64(5)),
             (n_minus(1), n_minus(1)),
         ] {
-            let expected = CURVE_GENERATOR.slow_multiply(&g.add(&p)).xy;
-            for rows in [&[&odd_multiples][..], &[&odd_multiples, &more]] {
-                assert_eq!(
-                    JacobianMontPoint::public_twin_multiply(&g, &p, rows)
-                        .as_affine()
-                        .xy,
-                    expected
-                );
+            let sum = g.add(&p);
+            let expected = CURVE_GENERATOR.slow_multiply(&sum).xy;
+            for more in [None, Some(&more)] {
+                let result = JacobianMontPoint::public_twin_multiply(&g, &p, &odd_multiples, more);
+                assert_eq!(result.as_affine().xy, expected);
+                // Verification refuses a sum at infinity by this check.
+                assert_eq!(result.public_is_infinity(), sum.0 == [0; 6]);
             }
         }
 
@@ -1373,15 +1694,55 @@ mod tests {
             (Scalar::small_u64(6), Scalar::small_u64(3)),
         ] {
             let expected = CURVE_GENERATOR.slow_multiply(&g.add(&p).add(&p)).xy;
-            for rows in [&[&odd_multiples][..], &[&odd_multiples, &more]] {
+            for more in [None, Some(&more)] {
                 assert_eq!(
-                    JacobianMontPoint::public_twin_multiply(&g, &p, rows)
+                    JacobianMontPoint::public_twin_multiply(&g, &p, &odd_multiples, more)
                         .as_affine()
                         .xy,
                     expected
                 );
             }
         }
+    }
+
+    /// The sum of equal or opposite points, which `public_add_affine` finds
+    /// by the zero z the mixed addition leaves, with a z other than one.
+    #[test]
+    fn public_add_affine_edges() {
+        let g = JacobianMontPoint::from_affine(&CURVE_GENERATOR);
+        let g2 = g.double();
+        let negate = |p: &JacobianMontPoint| {
+            let mut r = *p;
+            r.xyz[JacobianMontPoint::Y].copy_from_slice(&p.y().negate_mod_p().0);
+            r
+        };
+        // 2G again, as 4G - 2G, with another z.
+        let g2_again = g2.double().add(&negate(&g2));
+        assert_ne!(g2_again.z().0, g2.z().0);
+        let infinity = JacobianMontPoint::infinity();
+        let mut neg_g = CURVE_GENERATOR;
+        neg_g.negate_y();
+
+        assert_eq!(
+            g.public_add_affine(&CURVE_GENERATOR).as_affine().xy,
+            g2.as_affine().xy
+        );
+        assert_eq!(
+            g2_again.public_add_affine(&g2.as_affine()).as_affine().xy,
+            g2.double().as_affine().xy
+        );
+        assert!(
+            negate(&g2_again)
+                .public_add_affine(&g2.as_affine())
+                .public_is_infinity()
+        );
+        assert!(g.public_add_affine(&neg_g).public_is_infinity());
+        assert_eq!(infinity.public_add_affine(&CURVE_GENERATOR).xyz, g.xyz);
+        // Unequal points, one with a z other than one.
+        assert_eq!(
+            g2_again.public_add_affine(&CURVE_GENERATOR).as_affine().xy,
+            g2.add(&g).as_affine().xy
+        );
     }
 
     #[test]

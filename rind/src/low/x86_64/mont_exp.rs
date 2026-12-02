@@ -6,17 +6,19 @@
 //!
 //! This ports the `OPENSSL_BN_ASM_MONT5` branch of aws-lc's
 //! `BN_mod_exp_mont_consttime`, from `exponentiation.c` at the commit
-//! `admin/import-aws-lc` names, over its `x86_64-mont5` assembly, where it
-//! displaces no verified code. Per width in words, from GitHub bench runs
+//! `admin/import-aws-lc` names, over its `x86_64-mont5` assembly. Per width
+//! in words, from GitHub bench runs
 //! 41401212831 and 41401209714, RSA signing on the same CPU before and
 //! after:
 //!
 //! - A multiple of eight but 16 and 32 with BMI2 and ADX: `bn_power5` squares
 //!   five times and multiplies by the gathered entry in one call, whose
 //!   products skip the full reduction and copy that each `bn_sqr8x_mont`
-//!   makes. It displaces only unverified code: aws-lc's `bn_sqr8x_mont` and
-//!   `bn_mul4x_mont` and Graviola's gather. It saved 7-8% on Zen 3 without
-//!   ADX or AVX2, and 0.2-2% with them on Zen 5.
+//!   makes. It runs in place of Graviola's gather and rind's proven
+//!   `bn_sqr8x_mont`, `bn_sqrx8x_mont`, `bn_mul4x_mont`, and `bn_mulx4x_mont`,
+//!   though it squares through the same proven `bn_sqr8x_internal` and
+//!   `bn_sqrx8x_internal`. It saved 7-8% on Zen 3 without ADX or AVX2, and
+//!   0.2-2% with them on Zen 5.
 //! - Otherwise: s2n-bignum's verified products, Karatsuba at 16 and 32 words
 //!   with BMI2 and ADX, by rind's `mont_sqr` and `mont_mul`. `bn_powerx5`
 //!   trailed Karatsuba by 13% at 16 words on Zen 5 and 1% at 32 on an
@@ -29,14 +31,18 @@
 //!   17 and 20 words, and its `bn_mul_mont_gather5` jumps into its routine
 //!   for a multiple of eight, so it can't be carried alone.
 //!
-//! aws-lc's routines and rind's AVX2 gather are not formally verified: their
-//! correctness rests on aws-lc's routines' use in OpenSSL and aws-lc, and on
-//! rind's tests of them against s2n-bignum's `bignum_montmul` and
-//! `bignum_copy_row_from_table`, Wycheproof, and aws-lc-rs. `bn_power5`'s
+//! `bn_power5`'s and `bn_powerx5`'s own multiplications, reductions, and
+//! gathers are not formally verified: their correctness rests on
+//! their use in OpenSSL and aws-lc, and on rind's tests of them against
+//! s2n-bignum's `bignum_montmul`, Wycheproof, and aws-lc-rs. rind's AVX2
+//! gather returns the row it picks by `gather_avx2_spec` in
+//! `proofs/Rind/X86_64/RsaGather.lean`, over a hand model of its intrinsics,
+//! and is tested against `bignum_copy_row_from_table`. `bn_power5`'s
 //! products are almost Montgomery: below `R`, not `m`, given inputs below
 //! `R`. So the last product, by `R mod m`, is below `2m`, and one
 //! subtraction reduces it.
 
+use alloc::vec::Vec;
 use core::arch::x86_64::*;
 
 use super::bignum_copy_row_from_table::bignum_copy_row_from_table;
@@ -62,6 +68,13 @@ pub(crate) fn mont_exp(z: &mut [u64], x: &[u64], one: &[u64], e: &[u64], m: &[u6
 }
 
 /// `mont_exp` by `mulx`, `adcx`, and `adox` given the proof of BMI2 and ADX.
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "k and e.len() are at most a PosInt's few hundred words, so 34 * w and 64 * e.len() fit in usize; \
+              each slice is k <= w words within one of the 32 rows; lsb > 0 is a multiple of 5 before each \
+              subtraction; and bignum_cmp_lt returns 0 or 1"
+)]
 fn mont_exp_by(
     z: &mut [u64],
     x: &[u64],
@@ -84,17 +97,18 @@ fn mont_exp_by(
     // gather loads none partly. Two rows of scratch follow in the same
     // allocation, which is wiped before it is freed, as `table` is.
     let w = k.next_multiple_of(4);
-    let mut heap = vec![0; 32 * w + k + w];
+    let mut heap = alloc::vec![0; 32 * w + k + w];
     let (powers, scratch) = heap.split_at_mut(32 * w);
     let (spare, term) = scratch.split_at_mut(k);
     powers[..k].copy_from_slice(one);
     powers[w..w + k].copy_from_slice(x);
+    // Rows are sliced inline, not by a closure, which Aeneas cannot
+    // translate, so `proofs/` can prove RSA's private operation.
     for i in 2..32 {
         let (done, rest) = powers.split_at_mut(i * w);
-        let row = |j: usize| &done[j * w..j * w + k];
         match i % 2 {
-            0 => mont_sqr(&mut rest[..k], row(i / 2), m, n0),
-            _ => mont_mul(&mut rest[..k], row(i - 1), x, m, n0),
+            0 => mont_sqr(&mut rest[..k], &done[i / 2 * w..][..k], m, n0),
+            _ => mont_mul(&mut rest[..k], &done[(i - 1) * w..][..k], x, m, n0),
         }
     }
     let powers = &*powers;
@@ -108,14 +122,7 @@ fn mont_exp_by(
     // At 16 and 32 words with ADX, the verified Karatsuba products below run
     // instead.
     if k.is_multiple_of(8) && (adx.is_none() || !matches!(k, 16 | 32)) {
-        let mut table = vec![Row([0; 32]); k];
-        // Indexed rather than `chunks_exact`, which divides by `w`, and
-        // `admin/ct-vartime` refuses a division here.
-        for i in 0..32 {
-            for (row, &word) in table.iter_mut().zip(&powers[i * w..]) {
-                row.0[i] = word;
-            }
-        }
+        let mut table = power5_table(powers, w, k);
         while lsb > 0 {
             lsb -= 5;
             power5(z, &table, m, n0, bits(e, lsb, 5), adx);
@@ -127,7 +134,7 @@ fn mont_exp_by(
     } else {
         while lsb > 0 {
             lsb -= 5;
-            for _ in 0..5 {
+            for _ in 0..5usize {
                 mont_sqr(spare, z, m, n0);
                 z.copy_from_slice(spare);
             }
@@ -137,6 +144,28 @@ fn mont_exp_by(
         }
     }
     low::zeroise(&mut heap);
+}
+
+/// The 32 powers of `powers`, rows of `w` words of which the first `k` are
+/// the value, laid out as `bn_scatter5` does for `bn_power5`.
+// Inlined before it is optimized, where the compiler sees `powers` hold 32
+// rows: optimized alone, it bounds the loop by dividing the length by `w`.
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "powers holds 32 rows of w words, so i * w <= powers.len() for i < 32 = Row's length"
+)]
+#[inline(always)]
+fn power5_table(powers: &[u64], w: usize, k: usize) -> Vec<Row> {
+    let mut table = alloc::vec![Row([0; 32]); k];
+    // Indexed rather than `chunks_exact`, which divides by `w`, and
+    // `admin/ct-vartime` refuses a division here.
+    for i in 0..32 {
+        for (row, &word) in table.iter_mut().zip(&powers[i * w..]) {
+            row.0[i] = word;
+        }
+    }
+    table
 }
 
 /// Copies power `i` of the 32 rows of `powers` into `z`, each row as long as
@@ -150,6 +179,10 @@ fn gather(z: &mut [u64], powers: &[u64], i: u64) {
 }
 
 /// [`gather`] by AVX2, given the proof of it.
+#[expect(
+    clippy::arithmetic_side_effects,
+    reason = "z and the 32 rows of w = z.len() words are in memory, so 32 * w and 16 * b fit in usize"
+)]
 fn gather_avx2(z: &mut [u64], powers: &[u64], i: u64, _token: HaveAvx2) {
     let w = z.len();
     assert!(w.is_multiple_of(4) && powers.len() == 32 * w);
@@ -170,6 +203,11 @@ fn gather_avx2(z: &mut [u64], powers: &[u64], i: u64, _token: HaveAvx2) {
 
 /// Copies the `4 * V` words from column `col` of power `i` of the 32 rows
 /// of `powers` into `z`, masking each row's vectors by whether it is row `i`.
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "V <= 4 and col + 4 * V <= w = powers.len() / 32, so col indexes powers and 4 * j < 16"
+)]
 #[target_feature(enable = "avx,avx2")]
 fn gather_columns<const V: usize>(z: &mut [u64], powers: &[u64], col: usize, i: u64) {
     let w = powers.len() / 32;
@@ -198,6 +236,11 @@ fn gather_columns<const V: usize>(z: &mut [u64], powers: &[u64], col: usize, i: 
 
 /// The `width` bits of `e` from bit `lsb` up, which must lie within it. Only
 /// the positions decide which words are read, so the bits may be secret.
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "the bits lie within e and width <= 5, so word + 1 indexes e when they cross a word and shifts are under 64"
+)]
 fn bits(e: &[u64], lsb: usize, width: usize) -> u64 {
     let (word, shift) = (lsb / 64, lsb % 64);
     let mut bits = e[word] >> shift;
@@ -226,8 +269,10 @@ fn power5(z: &mut [u64], table: &[Row], m: &[u64], n0: u64, i: u64, adx: Option<
     // `bn_powerx5` runs.
     unsafe {
         match adx {
-            Some(_) => bn_powerx5(z, z, table, m, &n0, k as i32, i),
-            None => bn_power5(z, z, table, m, &n0, k as i32, i),
+            Some(_) => {
+                asm_call!(unsafe extern "sysv64" bn_powerx5(z, z, table, m, &n0, k as i32, i))
+            }
+            None => asm_call!(unsafe extern "sysv64" bn_power5(z, z, table, m, &n0, k as i32, i)),
         }
     };
 }
@@ -276,9 +321,12 @@ mont5_routine!(
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
+    use proptest::prelude::*;
+
     use super::super::adx_mux::tests::Rng;
-    use super::super::{bignum_montifier, bignum_montmul, bignum_negmodinv};
+    use super::super::{bignum_montmul, bignum_negmodinv};
     use super::*;
+    use crate::test::bignum::{below, mod_exp_vectors, modulus, mul_r, words};
 
     // AVX2, where present, hides s2n-bignum's scalar gather from every other
     // test, so the two are checked against each other at every row, for
@@ -302,82 +350,72 @@ mod tests {
         }
     }
 
-    // Every other test runs only the path this CPU picks, so here each is
-    // checked against square-and-multiply over s2n-bignum's generic
-    // `bignum_montmul`, with and without `mulx` where the CPU has BMI2 and
-    // ADX, at widths either side of each multiple of eight.
-    #[test]
-    fn matches_square_and_multiply() {
-        let adx = HaveBmi2Adx::check();
-        let mut rng = Rng(0xbb67_ae85_84ca_a73b);
-        for k in [1, 2, 7, 8, 9, 16, 17, 20, 24, 32, 33, 48, 64] {
-            for case in 0..8 {
-                let mut m = rng.words::<64>(64 * k as u32);
-                let m = &mut m[..k];
-                // The widest modulus, then the narrowest with its top word
-                // set, which leaves `bn_power5`'s products furthest from
-                // reduced, then random ones.
-                match case {
-                    0 => m.fill(u64::MAX),
-                    1 => {
-                        m.fill(0);
-                        m[k - 1] = 1;
-                    }
-                    _ => m[k - 1] |= 1 << 63,
-                }
-                m[0] |= 1;
-                let mut n0 = [0];
-                bignum_negmodinv::bignum_negmodinv(&mut n0, &m[..1]);
-                let n0 = n0[0];
-
-                let mut one = [0; 64];
-                let one = &mut one[..k];
-                one[0] = 1;
-                let mut r = [0; 64];
-                let r = &mut r[..k];
-                let mut rr = [0; 64];
-                bignum_montifier::bignum_montifier(&mut rr[..k], m, &mut [0; 64][..k]);
-                bignum_montmul::bignum_montmul(r, &rr[..k], one, m);
-
-                // A base below `m`, with its extremes, zero and `m - 1`, and
-                // exponents of one word, of `k`, and of every bit set.
-                let mut x = rng.words::<64>(64 * k as u32);
-                x[k - 1] %= m[k - 1];
-                match case {
-                    2 => x[..k].fill(0),
-                    3 => {
-                        x[..k].copy_from_slice(m);
-                        x[0] -= 1;
-                    }
-                    _ => {}
-                }
-                let x = &x[..k];
-                let e = rng.words::<64>(64 * 64);
-                let e = match case {
-                    4 => &e[..1],
-                    5 => &[u64::MAX; 64][..k],
-                    _ => &e[..k],
-                };
-
-                let mut want = r.to_vec();
-                for i in (0..e.len() * 64).rev() {
-                    let mut t = vec![0; k];
-                    bignum_montmul::bignum_montmul(&mut t, &want, &want, m);
-                    if e[i / 64] >> (i % 64) & 1 == 1 {
-                        bignum_montmul::bignum_montmul(&mut want, &t, x, m);
-                    } else {
-                        want = t;
-                    }
-                }
-
-                let mut got = vec![0; k];
-                mont_exp_by(&mut got, x, r, e, m, n0, None);
-                assert_eq!(want, got, "{k} words, case {case}");
-                if adx.is_some() {
-                    mont_exp_by(&mut got, x, r, e, m, n0, adx);
-                    assert_eq!(want, got, "mulx, {k} words, case {case}");
-                }
+    /// `x^e` in Montgomery form modulo `m`, for `x` in it, by each path:
+    /// with and without `mulx` where the CPU has BMI2 and ADX.
+    fn each_path(x: &[u64], e: &[u64], m: &[u64]) -> Vec<(&'static str, Vec<u64>)> {
+        let k = m.len();
+        let mut n0 = [0];
+        bignum_negmodinv::bignum_negmodinv(&mut n0, &m[..1]);
+        let mut unit = vec![0; k];
+        unit[0] = 1;
+        let one = mul_r(&unit, m);
+        let mut out = Vec::new();
+        for (name, adx) in [("nohw", None), ("mulx", HaveBmi2Adx::check())] {
+            if name == "nohw" || adx.is_some() {
+                let mut z = vec![0; k];
+                mont_exp_by(&mut z, x, &one, e, m, n0[0], adx);
+                out.push((name, z));
             }
         }
+        out
+    }
+
+    /// A modulus of a width either side of a multiple of eight, a base
+    /// below it, and an exponent of edge words from one word to as wide.
+    fn operands() -> impl Strategy<Value = (Vec<u64>, Vec<u64>, Vec<u64>)> {
+        const WIDTHS: &[usize] = &[1, 2, 7, 8, 9, 16, 17, 20, 24, 32, 33, 48, 64];
+        prop::sample::select(WIDTHS)
+            .prop_flat_map(|k| modulus(64, k))
+            .prop_flat_map(|m| (Just(m.clone()), below(64, m.clone()), words(1, m.len())))
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(64))]
+
+        // Every other test runs only the path this CPU picks, so here each
+        // is checked against square-and-multiply over s2n-bignum's generic
+        // `bignum_montmul`.
+        #[test]
+        fn matches_square_and_multiply((m, x, e) in operands()) {
+            let k = m.len();
+            let mut unit = vec![0; k];
+            unit[0] = 1;
+            let mut want = mul_r(&unit, &m);
+            for i in (0..e.len() * 64).rev() {
+                let mut t = vec![0; k];
+                bignum_montmul::bignum_montmul(&mut t, &want, &want, &m);
+                if e[i / 64] >> (i % 64) & 1 == 1 {
+                    bignum_montmul::bignum_montmul(&mut want, &t, &x, &m);
+                } else {
+                    want = t;
+                }
+            }
+            for (name, got) in each_path(&x, &e, &m) {
+                prop_assert_eq!(&got, &want, "{}", name);
+            }
+        }
+    }
+
+    #[test]
+    fn aws_lc_mod_exp() {
+        let mut ran = 0;
+        for v in mod_exp_vectors() {
+            let want = mul_r(&v.want, &v.m);
+            for (name, got) in each_path(&mul_r(&v.a, &v.m), &v.e, &v.m) {
+                assert_eq!(got, want, "{name}, {}", v.at);
+                ran += 1;
+            }
+        }
+        assert!(ran > 0);
     }
 }

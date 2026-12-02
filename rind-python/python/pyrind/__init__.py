@@ -1,12 +1,10 @@
 """rind's cryptography for Python.
 
 Each rind module is a submodule: `pyrind.aead`, `pyrind.agreement`,
-`pyrind.cpu`, `pyrind.digest`, `pyrind.hkdf`, `pyrind.hmac`, `pyrind.kem`,
-`pyrind.pbkdf2`, `pyrind.rsa`, and `pyrind.signature`. Every failure raises
+`pyrind.cipher`, `pyrind.cpu`, `pyrind.digest`, `pyrind.ecdsa`,
+`pyrind.ed25519`, `pyrind.hkdf`, `pyrind.hmac`, `pyrind.kem`,
+`pyrind.key_wrap`, `pyrind.pbkdf2`, and `pyrind.rsa`. Every failure raises
 a subclass of `pyrind.Error`.
-
-Importing pyrind raises `ImportError` on a CPU missing a feature rind
-requires, naming it.
 """
 
 from pyrind._rind import (
@@ -20,14 +18,17 @@ from pyrind._rind import (
     WrongLength,
     aead,
     agreement,
+    cipher,
     cpu,
     digest,
+    ecdsa,
+    ed25519,
     hkdf,
     hmac,
     kem,
+    key_wrap,
     pbkdf2,
     rsa,
-    signature,
 )
 
 __all__ = [
@@ -41,12 +42,15 @@ __all__ = [
     "WrongLength",
     "aead",
     "agreement",
+    "cipher",
     "cpu",
     "digest",
+    "ecdsa",
+    "ed25519",
     "hkdf",
     "hmac",
     "kem",
+    "key_wrap",
     "pbkdf2",
     "rsa",
-    "signature",
 ]

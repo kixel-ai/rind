@@ -1,5 +1,10 @@
 // generated source. do not edit.
-#![allow(non_upper_case_globals, unused_macros, unused_imports)]
+#![allow(
+    non_upper_case_globals,
+    unused_macros,
+    unused_imports,
+    reason = "generated from assembly: constants keep their assembly names, and a routine uses only some of the shared macros"
+)]
 use crate::low::macros::*;
 
 // Copyright (c) 2024 The mlkem-native project authors
@@ -19,6 +24,7 @@ use crate::low::macros::*;
 // Standard ARM ABI: X0 = r, X1 = a
 // ----------------------------------------------------------------------------
 
+// Transliterated from s2n-bignum's arm/mlkem/mlkem_tobytes.S.
 /// Pack ML-KEM polynomial coefficients as 12-bit numbers
 ///
 /// Input a[256] (signed 16-bit words); output r[384] (bytes)
@@ -28,7 +34,6 @@ use crate::low::macros::*;
 /// It packs them into the output array as 12-bit unsigned numbers.
 #[inline(never)]
 pub(crate) fn mlkem_tobytes(r: &mut [u8; 384], a: &[i16; 256]) {
-    debug_assert!((a.as_ptr() as usize).is_multiple_of(32));
     // SAFETY: inline assembly. see [crate::low::inline_assembly_safety] for safety info.
     unsafe {
         core::arch::asm!(
@@ -149,4 +154,15 @@ pub(crate) fn mlkem_tobytes(r: &mut [u8; 384], a: &[i16; 256]) {
         out("x2") _,
             )
     };
+}
+
+#[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
+#[test]
+fn abi() {
+    crate::low::abi::call!(
+        mlkem_tobytes,
+        &mut crate::low::abi::Aligned([0; 384]).0,
+        &crate::low::abi::Aligned([0; 256]).0
+    );
 }

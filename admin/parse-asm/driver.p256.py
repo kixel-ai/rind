@@ -231,6 +231,7 @@ if __name__ == "__main__":
             rust_decl="fn bignum_copy_row_from_table(z: &mut [u64], table: &[u64], height: u64, width: u64, index: u64)",
             assertions=[
                 "z.len() as u64 == width",
+                "height.checked_mul(width) == Some(table.len() as u64)",
             ],
         )
         parse_file(input, d)
@@ -462,36 +463,36 @@ if __name__ == "__main__":
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/x86/p256/p256_montjscalarmul.S") as input,
-        generated("../../rind/src/low/x86_64/p256_montjscalarmul.rs") as output,
+        open("../../thirdparty/s2n-bignum/x86/p256/p256_scalarmul.S") as input,
+        generated("../../rind/src/low/x86_64/p256_scalarmul.rs") as output,
     ):
         d = RustDriver(output, Architecture_amd64)
         d.emit_rust_function(
-            "p256_montjscalarmul",
+            "p256_scalarmul",
             parameter_map=[
                 ("inout", "res.as_mut_ptr() => _"),
                 ("inout", "scalar.as_ptr() => _"),
                 ("inout", "point.as_ptr() => _"),
             ],
-            hoist=["proc", "Lp256_montjscalarmul_p256_montjdouble", "ret"],
-            rust_decl="fn p256_montjscalarmul(res: &mut [u64; 12], scalar: &[u64; 4], point: &[u64; 12])",
+            hoist=["proc", "Lp256_scalarmul_local_p256_montjmixadd", "ret"],
+            rust_decl="fn p256_scalarmul(res: &mut [u64; 8], scalar: &[u64; 4], point: &[u64; 8])",
         )
         parse_file(input, d)
 
     with (
-        open("../../thirdparty/s2n-bignum/x86/p256/p256_montjscalarmul_alt.S") as input,
-        generated("../../rind/src/low/x86_64/p256_montjscalarmul_alt.rs") as output,
+        open("../../thirdparty/s2n-bignum/x86/p256/p256_scalarmul_alt.S") as input,
+        generated("../../rind/src/low/x86_64/p256_scalarmul_alt.rs") as output,
     ):
         d = RustDriver(output, Architecture_amd64)
         d.emit_rust_function(
-            "p256_montjscalarmul_alt",
+            "p256_scalarmul_alt",
             parameter_map=[
                 ("inout", "res.as_mut_ptr() => _"),
                 ("inout", "scalar.as_ptr() => _"),
                 ("inout", "point.as_ptr() => _"),
             ],
-            hoist=["proc", "Lp256_montjscalarmul_alt_p256_montjdouble", "ret"],
-            rust_decl="fn p256_montjscalarmul_alt(res: &mut [u64; 12], scalar: &[u64; 4], point: &[u64; 12])",
+            hoist=["proc", "Lp256_scalarmul_alt_local_p256_montjmixadd", "ret"],
+            rust_decl="fn p256_scalarmul_alt(res: &mut [u64; 8], scalar: &[u64; 4], point: &[u64; 8])",
         )
         parse_file(input, d)
 
@@ -659,6 +660,7 @@ if __name__ == "__main__":
             rust_decl="fn bignum_copy_row_from_table(z: &mut [u64], table: &[u64], height: u64, width: u64, index: u64)",
             assertions=[
                 "z.len() as u64 == width",
+                "height.checked_mul(width) == Some(table.len() as u64)",
             ],
         )
         parse_file(input, d)
@@ -684,6 +686,7 @@ if __name__ == "__main__":
             rust_decl="fn bignum_copy_row_from_table_8n(z: &mut [u64], table: &[u64], height: u64, width: u64, index: u64)",
             assertions=[
                 "z.len() as u64 == width",
+                "height.checked_mul(width) == Some(table.len() as u64)",
                 "width.is_multiple_of(8)",
             ],
         )
@@ -709,6 +712,7 @@ if __name__ == "__main__":
             rust_decl="fn bignum_copy_row_from_table_16(z: &mut [u64], table: &[u64], height: u64, index: u64)",
             assertions=[
                 "z.len() == 16",
+                "height.checked_mul(16) == Some(table.len() as u64)",
             ],
         )
         parse_file(input, d)
@@ -733,7 +737,7 @@ if __name__ == "__main__":
             rust_decl="fn bignum_copy_row_from_table_32(z: &mut [u64], table: &[u64], height: u64, index: u64)",
             assertions=[
                 "z.len() == 32",
-                "crate::low::ct::into_public(index) < height",
+                "height.checked_mul(32) == Some(table.len() as u64)",
             ],
         )
         parse_file(input, d)

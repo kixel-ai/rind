@@ -1,0 +1,41 @@
+name: miri
+
+# Weekly only, at its own hour (see TESTING.md, "Scheduled workflows"). A
+# Miri run takes hours, longer than a pull request should wait, and a
+# cancelled check blocks the merge queue. Run `just miri TARGET` locally, or
+# dispatch this workflow, to check a change before it lands.
+on:
+  schedule:
+    - cron: "23 0 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: miri-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # The portable backend's tests under Miri: forced on x86_64, on s390x,
+  # which runs it big-endian, and on i686, which runs 32-bit limbs and
+  # pointers. See `sh/miri.sh`.
+  miri:
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [x86_64-unknown-linux-gnu, s390x-unknown-linux-gnu, i686-unknown-linux-gnu]
+
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/nix
+
+      - name: Miri tests
+        run: nix develop .#miri --command sh/miri.sh ${{ matrix.target }}
