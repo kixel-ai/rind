@@ -333,10 +333,11 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 
 ### nixpkgs' Lean cannot read Mathlib's cache
 
-- **Breaks:** Mathlib's prebuilt cache is read by the `leantar` bundled with the Lean toolchain, which nixpkgs' Lean lacked. Its 4.35.0 now ships leangz 0.1.19's `leantar`, where Lean bundles 0.1.20; whether `lake exe cache get` works with it is untried.
-- **Workaround:** `flake.nix`'s `prove` shell takes `elan`, which fetches the toolchain `proofs/lean-toolchain` names.
+- **Breaks:** nixpkgs' Lean 4.35.0 ships `leantar` 0.1.19, which rejects Mathlib v4.35.0's `.ltar` files with `bad .ltar file`. The new module output descriptors, including `.ir` and `.ir.sig`, need `leantar` 0.1.20, which Lean's own 4.35.0 release bundles. [Decoder change](https://github.com/digama0/leangz/commit/74acae909734f0ba8f27fd0a21c91fe2bbcea857).
+- **Reproduce:** In the `prove` shell of a checkout with `proofs/lean-toolchain` at 4.35.0, put nixpkgs `9996594bd38077de6a018ec17453ba3d99182787`'s `lean4` ahead of `elan` on `PATH` and run `lake exe cache get` from `proofs/` without a local Mathlib build. On x86_64 Linux and aarch64 macOS, 0.1.19 rejects Mathlib v4.35.0's `70ad837910f65418.ltar` (`Mathlib.Algebra.Polynomial.Monomial`) and 0.1.20 unpacks it.
+- **Workaround:** `flake.nix`'s `prove` and `vg` shells take `elan`, which fetches the toolchain `proofs/lean-toolchain` names.
 - **Reported:** no.
-- **Goes when:** nixpkgs' Lean reads Mathlib's cache.
+- **Goes when:** nixpkgs' Lean matches `proofs/lean-toolchain` and Lake reuses the unpacked Mathlib cache.
 
 ## CI tools
 
