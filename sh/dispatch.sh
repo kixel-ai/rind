@@ -167,8 +167,8 @@ module py '^(rind-python/|sh/python\.sh$|flake\.lock$)' \
 # pins. rind's own changes reach the provider through its tests.
 module openssl '^(rind-openssl/|sh/openssl\.sh$|flake\.(nix|lock)$)' \
     tools='nix' compiles
-# The fixture builds this checkout's adapters under the rind-patch shims.
-module patch '^(patch/|rind-ring/|rind-aws-lc-rs/|(rind/)?Cargo\.toml$|sh/patch\.sh$)' \
+# The patch fixtures use the ring, aws-lc-rs, digest and AEAD adapters.
+module patch '^(patch/|rind-(ring|aws-lc-rs|digest|aead)/|(rind/)?Cargo\.toml$|sh/patch\.sh$)' \
     tools='cargo jq git' compiles fix
 # rind's low, mid, and high layers reference only the layers below them.
 module structure '^(rind/(src/|Cargo\.toml$)|admin/structure$)' \
@@ -868,7 +868,11 @@ step() {
             if [[ -z "${merge_base:-}" ]]; then run admin/binary-size; else run admin/binary-size --base "$merge_base"; fi
             ;;
         check:patch) run sh/patch.sh ;;
-        fix:patch) run cargo fmt --manifest-path patch/fixture/Cargo.toml ;;
+        fix:patch)
+            for manifest in patch/{fixture,sha2,aes-gcm}/Cargo.toml; do
+                run cargo fmt --manifest-path "$manifest"
+            done
+            ;;
         check:py) run sh/python.sh test ;;
         check:dart) run nix develop .#dart --command sh/dart.sh check ;;
         check:openssl) run nix develop .#openssl --command sh/openssl.sh ;;
