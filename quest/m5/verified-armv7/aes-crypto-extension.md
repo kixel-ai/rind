@@ -12,4 +12,4 @@ The crypto-extension tier's AES and AES-GCM paths are proven against FIPS 197 an
 
 ## Related
 
-- [armv7's NEON AES](/quest/m5/verified-armv7/neon-aes.md) covers the tier without the crypto extension.
+- [armv7's NEON AES](/quest/m5/verified-armv7/neon-aes/README.md) covers the tier without the crypto extension.
