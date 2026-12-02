@@ -290,7 +290,12 @@ those inputs, in any worktree, restores in under a second.
   `sha256_block_data_order_nohw` and `_neon` between, and the proof reads
   K256's words and the literal from that code. The theorem covers the
   routine from entry to return for a caller in A32 or T32, so every armv7
-  target. `SHA256_BLOCK_DATA_ORDER_NEON_SUBROUTINE_CORRECT` and
+  target. `SHA256_BLOCK_DATA_ORDER_HW_CORE_TRACE` gives the crypto-extension
+  routine's exact sequence of loads, stores, and jumps from entry through
+  the state store for any positive block count the routine accepts.
+  `SHA256_BLOCK_DATA_ORDER_HW_SUBROUTINE_TRACE` adds the final jump to
+  the caller's return address. Neither trace depends on the state or message
+  contents. `SHA256_BLOCK_DATA_ORDER_NEON_SUBROUTINE_CORRECT` and
   `SHA256_BLOCK_DATA_ORDER_NOHW_SUBROUTINE_CORRECT` prove the same of the
   NEON and integer routines, which armv7 runs without the crypto extension,
   over the message as one region of memory. Stepping names each state word

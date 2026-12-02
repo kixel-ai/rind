@@ -3655,3 +3655,107 @@ let SHA256_BLOCK_DATA_ORDER_NEON_GOAL =
 let SHA256_BLOCK_DATA_ORDER_NEON_SUBROUTINE_CORRECT = prove
  (SHA256_BLOCK_DATA_ORDER_NEON_GOAL,
   SHA256_ARMV4_FROM_REGION_TAC SHA256_NEON_SUBROUTINE_D);;
+
+(* The event model prepends observations, so K256's last load comes first. *)
+let sha256_hw_k_events = new_definition
+ `sha256_hw_k_events pc =
+    MAP (\off. EventLoad (word (pc + off):int32,16))
+        [240;224;208;192;176;160;144;128;112;96;80;64;48;32;16;0]`;;
+
+let sha256_hw_loop_events = new_recursive_definition num_RECURSION
+ `(sha256_hw_loop_events pc (data:int32) n 0 e = e) /\
+  (sha256_hw_loop_events pc data n (SUC i) e =
+   CONS (EventJump (word (pc + 0x1d10),
+                    word (if SUC i = n then pc + 0x1d14 else pc + 0x1b40)))
+     (APPEND (sha256_hw_k_events pc)
+       (CONS (EventLoad (word_add (word_add data (word (64 * i))) (word 32),32))
+         (CONS (EventLoad (word_add data (word (64 * i)),32))
+               (sha256_hw_loop_events pc data n i e)))))`;;
+
+(* Entry through the state store, stopping at BX LR. *)
+let SHA256_BLOCK_DATA_ORDER_HW_CORE_TRACE = prove
+ (`!pc state data n e.
+   0 < n /\ 64 * n < 2 EXP 32 /\
+   aarch32_nowrap (word pc) 0x1d1c /\ aarch32_nowrap state 32 /\
+   aarch32_nowrap data (64 * n) /\
+   nonoverlapping (word pc,0x1d1c) (state,32)
+   ==> ensures aarch32
+     (\s. aligned_bytes_loaded s (word pc) sha256_armv4_mc /\
+          read PC s = word (pc + 0x1b20) /\
+          C_ARGUMENTS [state; data; word n] s /\ read events s = e)
+     (\s. read PC s = word (pc + 0x1d18) /\
+          read events s = CONS (EventStore (state,32))
+            (sha256_hw_loop_events pc data n n
+              (CONS (EventJump (word (pc + 0x1b30),word (pc + 0x1b40)))
+                (CONS (EventLoad (state,32))
+                  (CONS (EventLoad (word (pc + 0x1b00),4)) e)))))
+     (MAYCHANGE [PC; R1; R2; R3] ,,
+      MAYCHANGE [Q0; Q1; Q2; Q8; Q9; Q10; Q11; Q12; Q13; Q14; Q15] ,,
+      MAYCHANGE SOME_FLAGS ,, MAYCHANGE [memory :> bytes(state,32)] ,,
+      MAYCHANGE [events])`,
+  REWRITE_TAC[C_ARGUMENTS; SOME_FLAGS; fst SHA256_ARMV4_EXEC] THEN
+  REPEAT GEN_TAC THEN STRIP_TAC THEN
+  ABBREV_TAC `entry = CONS (EventJump (word (pc + 0x1b30):int32,word (pc + 0x1b40)))
+              (CONS (EventLoad (state,32)) (CONS (EventLoad (word (pc + 0x1b00),4)) e))` THEN
+  ENSURES_WHILE_UP2_TAC `n:num` `pc + 0x1b40` `pc + 0x1d14`
+   `\i s. read R0 s = state /\ read R1 s = word_add data (word (64 * i)) /\
+          read R2 s = word_add data (word (64 * n)) /\ read R3 s = word pc /\
+          read events s = sha256_hw_loop_events pc data n i entry` THEN
+  ASM_REWRITE_TAC[] THEN REPEAT CONJ_TAC THENL
+   [ASM_ARITH_TAC;
+    ENSURES_INIT_TAC "s0" THEN
+    MP_TAC(SPECL [`pc:num`; `s0:aarch32state`] SHA256_HW_LITERAL) THEN
+    ASM_REWRITE_TAC[] THEN DISCH_TAC THEN
+    AARCH32_STEPS_TAC SHA256_ARMV4_EXEC (1--5) THEN
+    ENSURES_FINAL_STATE_TAC THEN EXPAND_TAC "entry" THEN
+    ASM_REWRITE_TAC[sha256_hw_loop_events; SHA256_HW_SHL6; SHA256_HW_K256_ADDR;
+                    MULT_CLAUSES; WORD_ADD_0];
+    ALL_TAC;
+    AARCH32_SIM_TAC SHA256_ARMV4_EXEC [1]] THEN
+  X_GEN_TAC `i:num` THEN STRIP_TAC THEN
+  SUBGOAL_THEN `aarch32_nowrap (word_add data (word (64 * i)):int32) 64`
+  ASSUME_TAC THENL
+   [MATCH_MP_TAC AARCH32_NOWRAP_OFFSET THEN EXISTS_TAC `64 * n` THEN
+    ASM_REWRITE_TAC[] THEN ASM_ARITH_TAC; ALL_TAC] THEN
+  ABBREV_TAC `blk = word_add data (word (64 * i)):int32` THEN
+  ENSURES_INIT_TAC "s0" THEN
+  MAP_EVERY (fun j -> AARCH32_STEPS_TAC SHA256_ARMV4_EXEC [j] THEN
+    DISCARD_ASSUMPTIONS_TAC sha256_is_q_fact) (1--116) THEN
+  UNDISCH_THEN `word_add data (word (64 * i)):int32 = blk` (SUBST_ALL_TAC o SYM) THEN
+  MP_TAC(SPECL [`data:int32`; `i:num`; `n:num`] SHA256_HW_ZF) THEN
+  ASM_REWRITE_TAC[] THEN DISCH_THEN(fun th -> RULE_ASSUM_TAC(REWRITE_RULE[th])) THEN
+  AARCH32_STEPS_TAC SHA256_ARMV4_EXEC [117] THEN
+  ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN
+  REWRITE_TAC[GSYM ADD1; sha256_hw_loop_events; sha256_hw_k_events; MAP; APPEND] THEN
+  REWRITE_TAC[ADD1; LEFT_ADD_DISTRIB; MULT_CLAUSES; WORD_ADD; WORD_ADD_ASSOC_CONSTS;
+              ADD_CLAUSES] THEN
+  ASM_CASES_TAC `i + 1 = n` THEN
+  ASM_SIMP_TAC[ARITH_RULE `i < n ==> (i + 1 < n <=> ~(i + 1 = n))`] THEN
+  CONV_TAC (DEPTH_CONV (NUM_ADD_CONV ORELSEC WORD_RED_CONV)) THEN
+  REWRITE_TAC[GSYM WORD_ADD; ADD_CLAUSES; WORD_ADD_0] THEN
+  TRY(CONV_TAC WORD_RULE));;
+
+(* BX LR records the caller's return address as the last jump. *)
+let SHA256_BLOCK_DATA_ORDER_HW_SUBROUTINE_TRACE = prove
+ (`!pc state data n e returnaddress.
+   0 < n /\ 64 * n < 2 EXP 32 /\
+   aarch32_nowrap (word pc) 0x1d1c /\ aarch32_nowrap state 32 /\
+   aarch32_nowrap data (64 * n) /\
+   nonoverlapping (word pc,0x1d1c) (state,32) /\
+   aarch32_bx_target returnaddress
+   ==> ensures aarch32
+     (\s. aligned_bytes_loaded s (word pc) sha256_armv4_mc /\
+          read PC s = word (pc + 0x1b20) /\ read LR s = returnaddress /\
+          C_ARGUMENTS [state; data; word n] s /\ read events s = e)
+     (\s. read PC s = returnaddress /\
+          read events s = CONS (EventJump (word (pc + 0x1d18),returnaddress))
+            (CONS (EventStore (state,32))
+              (sha256_hw_loop_events pc data n n
+                (CONS (EventJump (word (pc + 0x1b30),word (pc + 0x1b40)))
+                  (CONS (EventLoad (state,32))
+                    (CONS (EventLoad (word (pc + 0x1b00),4)) e))))))
+     (MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI ,,
+      MAYCHANGE [memory :> bytes(state,32)])`,
+  REWRITE_TAC[fst SHA256_ARMV4_EXEC] THEN
+  AARCH32_ADD_RETURN_NOSTACK_TAC SHA256_ARMV4_EXEC
+    (REWRITE_RULE[fst SHA256_ARMV4_EXEC] SHA256_BLOCK_DATA_ORDER_HW_CORE_TRACE));;

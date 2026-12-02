@@ -25,9 +25,9 @@ routines keep a frame in the 136 and 112 bytes below the stack pointer,
 which the AAPCS keeps 4-byte aligned; those bytes lie in the stack, so they
 do not wrap or overlap the code, the state, or the message. The NEON
 routine's aligned loads of K256 need the code 16-byte aligned, which the
-source's `.align 5` before K256 gives. The theorems prove functional
-correctness. Their constant-time proofs are tracked in the remaining
-SHA-256 quest.
+source's `.align 5` before K256 gives. The HOL Light file also proves the
+crypto-extension routine's trace through return. The NEON and integer
+traces are tracked in the SHA-256 quest.
 -/
 
 namespace rind.armv7
