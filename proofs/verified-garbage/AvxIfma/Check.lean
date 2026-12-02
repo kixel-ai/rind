@@ -312,6 +312,14 @@ def loopFix (f : Abs → Option Abs) : Nat → Abs → Option Abs
 /-- The frame's slots, each zero. -/
 def wiped (A : Abs) : Bool := A.slots.all (· == some .zero)
 
+/-- In the frame: its slots, none known yet. -/
+def Abs.enter (A : Abs) : Abs := { A with mode := .frame, slots := List.replicate (planFrame / 32) none }
+
+/-- After the frame. -/
+def Abs.leave (A : Abs) : Abs := { A with mode := .post, slots := [] }
+
+/-- Whether `c'`, from a state `A` describes, does what `c` does, and if so
+what is known after both. -/
 def chkCode : Prog isa → Abs → Prog isa → Option Abs
   | .block is, A, .block js => chkBlock (is.length + js.length) A is js
   | .seq a b, A, .seq a' b' => (chkCode a A a').bind fun A₁ => chkCode b A₁ b'
@@ -320,18 +328,25 @@ def chkCode : Prog isa → Abs → Prog isa → Option Abs
       (loopFix (fun I => chkCode b I b') 4 A).bind fun I =>
         if A.le I then chkCode b I b' else none
     else none
-  | .loop b c, A, .frame (.alloc n) (.seq (.loop b' c') (.block w)) (.free n') =>
-    if A.mode = .pre ∧ n = planFrame ∧ n' = planFrame ∧ c = c' then
-      let A₀ : Abs := { A with mode := .frame, slots := List.replicate (planFrame / 32) none }
-      (loopFix (fun I => chkCode b I b') 4 A₀).bind fun I =>
-        if A₀.le I then
-          (chkCode b I b').bind fun O => (chkBlock w.length O [] w).bind fun W =>
-            if wiped W then some { W with mode := .post, slots := [] } else none
-        else none
+  | .loop b c, A, .frame i body j =>
+    match body with
+    | .seq (.loop b' c') (.block w) =>
+      if A.mode = .pre ∧ i = .alloc planFrame ∧ j = .free planFrame ∧ c = c' then
+        (loopFix (fun I => chkCode b I b') 4 A.enter).bind fun I =>
+          if A.enter.le I then
+            (chkCode b I b').bind fun O => (chkBlock w.length O [] w).bind fun W =>
+              if wiped W ∧ W.mode = .frame then some W.leave else none
+          else none
+      else none
+    | _ => none
+  | .call n b, A, .call n' b' =>
+    if A.mode = .post ∧ n = n' then
+      (chkCode b A b').bind fun A' => if A'.mode = .post then some A' else none
     else none
-  | .call n b, A, .call n' b' => if A.mode = .post ∧ n = n' then chkCode b A b' else none
   | .frame i b j, A, .frame i' b' j' =>
-    if A.mode = .post ∧ i = i' ∧ j = j' then chkCode b A b' else none
+    if A.mode = .post ∧ i = i' ∧ j = j' then
+      (chkCode b A b').bind fun A' => if A'.mode = .post then some A' else none
+    else none
   | _, _, _ => none
 
 end AvxIfma

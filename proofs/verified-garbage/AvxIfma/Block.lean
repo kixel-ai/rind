@@ -72,11 +72,12 @@ def txBlock (σ : Addr) : Nat → Abs → List Instr → List Instr → List Lea
 
 theorem block_sim {F : Region} : ∀ (n : Nat) (A A' : Abs) (is js : List Instr) (s t s₁ : State)
     (l : List Leak), chkBlock n A is js = some A' → Rel F A s t → execBlock isa is s = some (s₁, l) →
-    ∃ t₁ l', execBlock isa js t = some (t₁, l') ∧ Rel F A' s₁ t₁ ∧ l' = txBlock F.base n A is js l
+    ∃ t₁ l', execBlock isa js t = some (t₁, l') ∧ Rel F A' s₁ t₁ ∧ l' = txBlock F.base n A is js l ∧
+      s₁.wr = s.wr
   | _, A, A', [], [], s, t, s₁, l, hc, h, he => by
     simp only [chkBlock, Option.some.injEq] at hc; subst hc
     simp only [execBlock, Option.some.injEq, Prod.mk.injEq] at he; obtain ⟨rfl, rfl⟩ := he
-    exact ⟨t, [], rfl, h, by simp [txBlock]⟩
+    exact ⟨t, [], rfl, h, by simp [txBlock], rfl⟩
   | 0, A, A', i :: is, js, s, t, s₁, l, hc, h, he => by simp [chkBlock] at hc
   | 0, A, A', [], j :: js, s, t, s₁, l, hc, h, he => by simp [chkBlock] at hc
   | n + 1, A, A', i :: is, j :: js, s, t, s₁, l, hc, h, he => by
@@ -89,9 +90,9 @@ theorem block_sim {F : Region} : ∀ (n : Nat) (A A' : Abs) (is js : List Instr)
       cases hl
       split at hc
       · next B hB =>
-        obtain ⟨ta, hta, hR, ha⟩ := step_sound hB h hsa
-        obtain ⟨t₁, l', he', hR', hl'⟩ := block_sim n B A' is js sa ta s₂ l₂ hc hR he₂
-        refine ⟨t₁, (addrs j t).map .addr ++ l', ?_, hR', ?_⟩
+        obtain ⟨ta, hta, hR, ha, hw⟩ := step_sound hB h hsa
+        obtain ⟨t₁, l', he', hR', hl', hw'⟩ := block_sim n B A' is js sa ta s₂ l₂ hc hR he₂
+        refine ⟨t₁, (addrs j t).map .addr ++ l', ?_, hR', ?_, hw'.trans hw⟩
         · exact execBlock_cons hta he'
         · simp only [txBlock, hB]
           have hn : nAddrs i = ((addrs i s).map Leak.addr).length := by simp [addrs_length]
@@ -101,17 +102,17 @@ theorem block_sim {F : Region} : ∀ (n : Nat) (A A' : Abs) (is js : List Instr)
         · next B hV =>
           obtain ⟨ta, hta, hR, ha⟩ := vexOnly_sound hV h
           have he1 := execBlock_cons hsa he₂
-          obtain ⟨t₁, l', he', hR', hl'⟩ := block_sim n B A' (i :: is) js s ta s₂ _ hc hR he1
-          refine ⟨t₁, (addrs j t).map .addr ++ l', ?_, hR', ?_⟩
+          obtain ⟨t₁, l', he', hR', hl', hw'⟩ := block_sim n B A' (i :: is) js s ta s₂ _ hc hR he1
+          refine ⟨t₁, (addrs j t).map .addr ++ l', ?_, hR', ?_, hw'⟩
           · exact execBlock_cons hta he'
           · simp only [txBlock, hB, hV]
             rw [ha, hl']
         · next hV =>
           split at hc
           · next B hG =>
-            obtain ⟨hR, ha⟩ := vgOnly_sound hG h hsa
-            obtain ⟨t₁, l', he', hR', hl'⟩ := block_sim n B A' is (j :: js) sa t s₂ l₂ hc hR he₂
-            refine ⟨t₁, l', he', hR', ?_⟩
+            obtain ⟨hR, ha, hw⟩ := vgOnly_sound hG h hsa
+            obtain ⟨t₁, l', he', hR', hl', hw'⟩ := block_sim n B A' is (j :: js) sa t s₂ l₂ hc hR he₂
+            refine ⟨t₁, l', he', hR', ?_, hw'.trans hw⟩
             simp only [txBlock, hB, hV, hG, ha, List.map_nil, List.nil_append]
             exact hl'
           · cases hc
@@ -119,8 +120,8 @@ theorem block_sim {F : Region} : ∀ (n : Nat) (A A' : Abs) (is js : List Instr)
     simp only [chkBlock] at hc
     obtain ⟨B, hV, hc⟩ := Option.bind_eq_some_iff.1 hc
     obtain ⟨ta, hta, hR, ha⟩ := vexOnly_sound hV h
-    obtain ⟨t₁, l', he', hR', hl'⟩ := block_sim n B A' [] js s ta s₁ l hc hR he
-    refine ⟨t₁, (addrs j t).map .addr ++ l', ?_, hR', ?_⟩
+    obtain ⟨t₁, l', he', hR', hl', hw'⟩ := block_sim n B A' [] js s ta s₁ l hc hR he
+    refine ⟨t₁, (addrs j t).map .addr ++ l', ?_, hR', ?_, hw'⟩
     · exact execBlock_cons hta he'
     · simp only [txBlock, hV]; rw [ha, hl']
   | n + 1, A, A', i :: is, [], s, t, s₁, l, hc, h, he => by
@@ -132,9 +133,9 @@ theorem block_sim {F : Region} : ∀ (n : Nat) (A A' : Abs) (is js : List Instr)
     · next sa hsa =>
       obtain ⟨⟨s₂, l₂⟩, he₂, hl⟩ := Option.map_eq_some_iff.1 he
       cases hl
-      obtain ⟨hR, ha⟩ := vgOnly_sound hG h hsa
-      obtain ⟨t₁, l', he', hR', hl'⟩ := block_sim n B A' is [] sa t s₂ l₂ hc hR he₂
-      refine ⟨t₁, l', he', hR', ?_⟩
+      obtain ⟨hR, ha, hw⟩ := vgOnly_sound hG h hsa
+      obtain ⟨t₁, l', he', hR', hl', hw'⟩ := block_sim n B A' is [] sa t s₂ l₂ hc hR he₂
+      refine ⟨t₁, l', he', hR', ?_, hw'.trans hw⟩
       simp only [txBlock, hG, ha, List.map_nil, List.nil_append]
       exact hl'
 

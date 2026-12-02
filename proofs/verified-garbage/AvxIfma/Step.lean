@@ -116,7 +116,7 @@ theorem zeroIdiom_ev {vi : VI} (hz : zeroIdiom vi = true) (f : VReg → BitVec 2
   decide
 
 theorem stepVec_sound (hst : stepVec A i j = some A') (h : Rel F A s t) (hs : exec i s = some s₁) :
-    ∃ t₁, exec j t = some t₁ ∧ Rel F A' s₁ t₁ ∧ addrs j t = addrs i s := by
+    ∃ t₁, exec j t = some t₁ ∧ Rel F A' s₁ t₁ ∧ addrs j t = addrs i s ∧ s₁.wr = s.wr := by
   unfold stepVec at hst
   split at hst
   · next vi vj hvi hvj =>
@@ -139,7 +139,7 @@ theorem stepVec_sound (hst : stepVec A i j = some A') (h : Rel F A s t) (hs : ex
           rcases hsrc with ⟨hz1, hz2⟩ | hsrc
           · rw [zeroIdiom_ev hz1, zeroIdiom_ev hz2]
           · rw [srcsHeld_vals h _ _ hsrc, hk, hl, hgs]
-        refine ⟨_, hj, ?_, by rw [hai, haj]⟩
+        refine ⟨_, hj, ?_, by rw [hai, haj], (VecOnly.setVy _ _ _).wr⟩
         have h1 := h.vgWrite
           (VecOnly.setVy s vi.d (ev vi.k vi.len (vi.srcs.map s.vy) (vi.gs.map s.gpr))) vi.d
           fun r hr' => by
@@ -154,7 +154,7 @@ theorem stepVec_sound (hst : stepVec A i j = some A') (h : Rel F A s t) (hs : ex
   · cases hst
 
 theorem stepScalar_sound (hst : stepScalar A i j = some A') (h : Rel F A s t)
-    (hs : exec i s = some s₁) : ∃ t₁, exec j t = some t₁ ∧ Rel F A' s₁ t₁ ∧ addrs j t = addrs i s := by
+    (hs : exec i s = some s₁) : ∃ t₁, exec j t = some t₁ ∧ Rel F A' s₁ t₁ ∧ addrs j t = addrs i s ∧ s₁.wr = s.wr := by
   unfold stepScalar at hst
   split at hst
   · next rd wr hi =>
@@ -166,7 +166,7 @@ theorem stepScalar_sound (hst : stepScalar A i j = some A') (h : Rel F A s t)
       subst hij
       have hw' : Reg.rsp ∉ wr := by simpa using hw
       obtain ⟨t₁, ht, o, ha⟩ := scalar_sim hi (noRsp_ok hr) hw' h.srel hs
-      exact ⟨t₁, ht, h.ofOut o, ha⟩
+      exact ⟨t₁, ht, h.ofOut o, ha, o.sS.wr⟩
     · cases hst
   · cases hst
 
@@ -202,7 +202,7 @@ theorem ymm_eq_parts {s t : State} {p r : XReg} (h : t.ymm p = s.ymm r) :
     simpa [State.ymm, ex_hi] using this
 
 theorem stepMem_sound (hst : stepMem A i j = some A') (h : Rel F A s t) (hs : exec i s = some s₁) :
-    ∃ t₁, exec j t = some t₁ ∧ Rel F A' s₁ t₁ ∧ addrs j t = addrs i s := by
+    ∃ t₁, exec j t = some t₁ ∧ Rel F A' s₁ t₁ ∧ addrs j t = addrs i s ∧ s₁.wr = s.wr := by
   unfold stepMem at hst
   split at hst
   · -- vmovdquLoad
@@ -216,7 +216,7 @@ theorem stepMem_sound (hst : stepMem A i j = some A') (h : Rel F A s t) (hs : ex
       simp only [exec, addrs] at hs ⊢
       obtain ⟨v, hl, rfl⟩ := Option.map_eq_some_iff.1 hs
       rw [he, load256_eq h.srel hl]
-      refine ⟨_, rfl, ?_, rfl⟩
+      refine ⟨_, rfl, ?_, rfl, rfl⟩
       simp only [setV256, join256]
       have h1 := h.vgWrite (VecOnly.setVy s (.lo d) v) (.lo d) fun r hr' => by
         rw [vy_setVy, if_neg hr']
@@ -236,7 +236,7 @@ theorem stepMem_sound (hst : stepMem A i j = some A') (h : Rel F A s t) (hs : ex
       simp only [exec, addrs] at hs ⊢
       rw [he, h.vreg p _ hp]
       obtain ⟨t₁, ht, o⟩ := store256_eq h.srel hs
-      exact ⟨t₁, ht, h.ofOut o, rfl⟩
+      exact ⟨t₁, ht, h.ofOut o, rfl, o.sS.wr⟩
     · cases hst
   · -- movdquStore
     next m r m' p =>
@@ -249,7 +249,7 @@ theorem stepMem_sound (hst : stepMem A i j = some A') (h : Rel F A s t) (hs : ex
       simp only [exec, addrs] at hs ⊢
       rw [he, (ymm_eq_parts (h.vreg p _ hp)).1]
       obtain ⟨t₁, ht, o⟩ := store128_eq h.srel hs
-      exact ⟨t₁, ht, h.ofOut o, rfl⟩
+      exact ⟨t₁, ht, h.ofOut o, rfl, o.sS.wr⟩
     · cases hst
   · -- movqR
     next d r d' p =>
@@ -261,7 +261,7 @@ theorem stepMem_sound (hst : stepMem A i j = some A') (h : Rel F A s t) (hs : ex
       simp only [exec, addrs, Option.some.injEq] at hs ⊢
       subst hs
       rw [(ymm_eq_parts (h.vreg p _ hp)).1]
-      exact ⟨_, rfl, h.ofOut ((Out.refl h.srel).setReg hd _), by first | rfl | trivial⟩
+      exact ⟨_, rfl, h.ofOut ((Out.refl h.srel).setReg hd _), by first | rfl | trivial, rfl⟩
     · cases hst
   · -- xop movq
     next d g d' g' =>
@@ -274,7 +274,7 @@ theorem stepMem_sound (hst : stepMem A i j = some A') (h : Rel F A s t) (hs : ex
       simp only [exec, addrs, XOp.exec, Option.some.injEq] at hs ⊢
       subst hs
       rw [hg]
-      refine ⟨_, rfl, ?_, by first | rfl | trivial⟩
+      refine ⟨_, rfl, ?_, by first | rfl | trivial, rfl⟩
       have h1 := h.vgWrite (VecOnly.setXmm s d ((0 : BitVec 64) ++ s.gpr g)) (.lo d) fun r hr' => by
         cases r with
         | lo q =>
@@ -295,7 +295,7 @@ theorem stepMem_sound (hst : stepMem A i j = some A') (h : Rel F A s t) (hs : ex
     cases hst
     simp only [exec, addrs, VOp.exec, Option.some.injEq] at hs ⊢
     subst hs
-    refine ⟨_, rfl, ?_, by first | rfl | trivial⟩
+    refine ⟨_, rfl, ?_, by first | rfl | trivial, rfl⟩
     refine h.vec ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl (by simp [h.regsLen]) (by simp)
       ?_ ?_
@@ -333,7 +333,7 @@ theorem stepMem_sound (hst : stepMem A i j = some A') (h : Rel F A s t) (hs : ex
   · cases hst
 
 theorem step_sound (hst : step A i j = some A') (h : Rel F A s t) (hs : exec i s = some s₁) :
-    ∃ t₁, exec j t = some t₁ ∧ Rel F A' s₁ t₁ ∧ addrs j t = addrs i s := by
+    ∃ t₁, exec j t = some t₁ ∧ Rel F A' s₁ t₁ ∧ addrs j t = addrs i s ∧ s₁.wr = s.wr := by
   unfold step at hst
   cases h1 : stepVec A i j with
   | some B => simp only [h1, Option.orElse, Option.some.injEq] at hst; subst hst; exact stepVec_sound h1 h hs
@@ -478,14 +478,14 @@ theorem vy_setVz (s : State) (d r : VReg) (hr : r ≠ d) (l0 l1 l2 l3 : BitVec 1
   cases d <;> cases r <;> simp_all [State.setVz, State.setZ, State.setZH, State.vy, State.ymm]
 
 theorem vgOnly_sound (hst : vgOnly A i = some A') (h : Rel F A s t) (hs : exec i s = some s₁) :
-    Rel F A' s₁ t ∧ addrs i s = [] := by
+    Rel F A' s₁ t ∧ addrs i s = [] ∧ s₁.wr = s.wr := by
   unfold vgOnly at hst
   split at hst
   · next op d a b =>
     cases hst
     simp only [exec, Option.some.injEq, E5Op.exec] at hs
     subst hs
-    refine ⟨h.vgWrite ?_ d fun r hr => vy_setVz s d r hr _ _ _ _, rfl⟩
+    refine ⟨h.vgWrite ?_ d fun r hr => vy_setVz s d r hr _ _ _ _, rfl, by cases d <;> rfl⟩
     cases d <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   · split at hst
     · next vi hvi =>
@@ -493,7 +493,8 @@ theorem vgOnly_sound (hst : vgOnly A i = some A') (h : Rel F A s t) (hs : exec i
       · cases hst
         obtain ⟨hi, ha⟩ := exec_vinfo hvi s
         rw [hi] at hs; cases hs
-        exact ⟨h.vgWrite (VecOnly.setVy _ _ _) vi.d fun r hr => by rw [vy_setVy, if_neg hr], ha⟩
+        exact ⟨h.vgWrite (VecOnly.setVy _ _ _) vi.d fun r hr => by rw [vy_setVy, if_neg hr], ha,
+          (VecOnly.setVy _ _ _).wr⟩
       · cases hst
     · cases hst
 
