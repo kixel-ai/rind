@@ -2664,9 +2664,8 @@ API for them (RSA and ML-KEM keys, ML-KEM encapsulations, ECDSA nonces,
 RSA-PSS salts, and XChaCha20-Poly1305 nonces), which the module
 documentation of `admin/spec-tests/src/main.rs` lists. By default
 `admin/prove spec-tests` runs a sample: a vector file
-of more than 400 cases runs every k-th, the specs too slow for that fewer (PBKDF2's 4096-iteration vectors, SymCrypt's
-ML-KEM, and s2n-bignum's SHA-512 forms, as `admin/spec-tests/src/cases.rs`
-says of each), and a budget of 8 random cases a test from seed 1. The
+of more than 400 cases runs every k-th, the specs too slow for that fewer (PBKDF2's 4096-iteration vectors and SymCrypt's
+ML-KEM, as `admin/spec-tests/src/cases.rs` says of each), and a budget of 8 random cases a test from seed 1. The
 `prove` workflow's nightly `spec-tests` job samples nothing: it runs every
 vector the filters in `cases.rs` admit, and a budget of 64 random cases a
 test from the run's own seed, each of the driver's groups of sections on a
@@ -2696,7 +2695,16 @@ it:
   `Rind/Gf128.lean`'s bitwise multiplication, and GHASH and AES-GCM over it
   (`Gcm.lean`);
 - Vale's and FIPS 197's S-boxes, opaque to proofs, which run as tables that
-  `sboxFast_eq` and `invSboxFast_eq` prove are the bodies they evaluate.
+  `sboxFast_eq` and `invSboxFast_eq` prove are the bodies they evaluate;
+- SymCrypt's `K_PKE.KeyGen` and `K_PKE.Encrypt`, whose loops update `Â`, a
+  function, which Lean's compiler eta-expands so that each read of an entry
+  samples the matrix again, through twins that sample it once into a table,
+  which `sampleMatrix_eq` proves is the loop's, and ML-KEM's key generation,
+  encapsulation, and decapsulation over them (`MlKem.lean`);
+- s2n-bignum's SHA-512 `hashBlocks`, whose transliterated message schedule
+  recurses without sharing, through `hashBlocksC`, which reads FIPS 180-4's
+  schedule list, which `schedule_getElem` proves holds the same words, and
+  keeps s2n-bignum's rounds (`S2nSha512.lean`).
 
 `rfcx25519` is opaque: under the composition rule it stands for HOL Light's
 definition, and nothing is assumed of it, so no twin can be proven equal to
@@ -2709,10 +2717,9 @@ upstream definitions in their place, which checks those specs, not the
 constants.
 
 Run through a spec proven equal to them rather than themselves:
-`Rind/S2nSha256.lean`'s and `Rind/S2nSha512.lean`'s SHA-2 run on short
-messages only, as HOL Light's message schedules, transliterated, recurse
-without sharing, while FIPS 180-4's, which they are proven equal to, run on
-every vector; `Rind/S2nMlKem.lean`'s specs, which its bridges prove are FIPS
+`Rind/S2nSha256.lean`'s SHA-256 runs on short messages only, as HOL Light's
+message schedule, transliterated, recurses without sharing, while FIPS
+180-4's, which it is proven equal to, runs on every vector; `Rind/S2nMlKem.lean`'s specs, which its bridges prove are FIPS
 203's NTT, NTT⁻¹, and products, with no executable whole; `Rind/S2nGcm.lean`'s
 AES and GHASH and `Rind/S2nGcmAe.lean`'s GCM and key schedules, which their
 bridges prove are Vale's; and VG's specs,
