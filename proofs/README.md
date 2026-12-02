@@ -102,7 +102,8 @@ hol-light` checks them alone, in nixpkgs' HOL Light.
 To develop one, `nix develop .#hol-light --command admin/prove session
 <arch> [<file>]` starts a HOL Light session, on Linux, in which a proof
 loads as `admin/prove hol-light` compiles it: s2n-bignum's `base.ml` for
-`x86_64` or `aarch64` loaded, on the same load path, in the directory
+`x86_64`, `aarch64`, or `armv7` (the fork's `aarch32/proofs/base.ml`)
+loaded, on the same load path, in the directory
 holding the object code the proofs read. Given a file, such as
 `proofs/hol-light/x86_64/ct_compare_16.ml`, it loads it and exits, failing if
 any of it fails; otherwise it reads OCaml from stdin. Loading `base.ml`

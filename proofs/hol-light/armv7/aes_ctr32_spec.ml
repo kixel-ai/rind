@@ -7,6 +7,8 @@
 (* routines state their results in.                                          *)
 (* ========================================================================= *)
 
+needs "aarch32/proofs/base.ml";;
+
 (* The counter block i after iv, as aws-lc's CTR32 routines count: bytes 12 to
    15 of the block, its top 32 bits read little-endian, are a big-endian
    counter that adds i modulo 2^32; the other 12 bytes stay. The same

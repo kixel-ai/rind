@@ -17,6 +17,6 @@ Decided 2026-11-18 (maintainer, [kixel-ai/rind#619](https://github.com/kixel-ai/
 - What remains is tracked in one issue, [kixel-ai/rind#1301](https://github.com/kixel-ai/rind/issues/1301) (decided 2026-12-02, maintainer, [kixel-ai/rind#1296](https://github.com/kixel-ai/rind/pull/1296#issuecomment-7331697563), in place of separate quests), which gives each piece's files, specs, and starting points: `vpaes_set_encrypt_key` with an AES-192 key expansion spec, `vpaes_encrypt_key_to_bsaes`, `bsaes_ctr32_encrypt_blocks` and its helpers (the bitsliced S-box circuit), and the Lean composition above, which needs the other three.
 - Lessons from the GHASH proof: a NEON macro's leftover terms in scratch registers make each later step slower, so rename them to fresh variables between macros (its `FORGET_TAC`); name each Q register's initial value before a D-half write; and `BITBLAST_RULE` proves linear identities over 400 variables in seconds once nonlinear pieces are generalized to atoms.
 
-## Closes
+## Parked
 
-- [#1301](https://github.com/kixel-ai/rind/issues/1301)
+- until [kixel-ai/rind#1301](https://github.com/kixel-ai/rind/issues/1301) is done - the maintainer put the remaining work in that issue rather than in quests, so work it there; the PR finishing it deletes this quest.
