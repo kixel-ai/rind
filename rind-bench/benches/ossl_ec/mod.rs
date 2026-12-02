@@ -107,7 +107,13 @@ impl Curve {
     /// the other libraries' loads do and OpenSSL's parsing does not.
     fn check_public_key(&mut self, key: &EcKey<Private>) {
         let mut derived = EcPoint::new(&self.group).unwrap();
-        derived.mul_generator2(&self.group, key.private_key(), &mut self.ctx).unwrap();
-        assert!(derived.eq(&self.group, key.public_key(), &mut self.ctx).unwrap());
+        derived
+            .mul_generator2(&self.group, key.private_key(), &mut self.ctx)
+            .unwrap();
+        assert!(
+            derived
+                .eq(&self.group, key.public_key(), &mut self.ctx)
+                .unwrap()
+        );
     }
 }
