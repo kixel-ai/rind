@@ -949,9 +949,6 @@ def demote(args):
                 demotion.forget(pid)
 
     def stop(signum, frame):
-        # This process cannot signal the root-owned sudo it waits on, so the
-        # benchmark would run on to its end, and then on freed cores.
-        sudo("systemctl", "stop", "--quiet", RESERVE_SLICE, check=False, stderr=subprocess.DEVNULL)
         sys.exit(128 + signum)
 
     for signum in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
