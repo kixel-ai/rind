@@ -657,11 +657,12 @@ install ring's if nothing is installed first.
 | Crate | What ties it | On rind |
 |---|---|---|
 | rcgen 0.14 | default `ring`, or `aws_lc_rs`, gates `KeyPair` | **rind-rcgen**: ECDSA P-256 and P-384, Ed25519, and RSA. Without rcgen's `crypto` feature, set each certificate's serial number, and its `key_identifier_method` or the key identifiers are empty |
-| instant-acme | 0.8 calls aws-lc-rs or ring; the unreleased 0.9 takes a `CryptoProvider` | Unsupported: 0.8 has no provider hook, and its aws-lc-rs route reaches rustls's `aws_lc_rs` with `tls12`, which needs `tls_prf` ([kixel-ai/rind#1363](https://github.com/kixel-ai/rind/issues/1363)); 0.9 is unreleased |
+| instant-acme | 0.8 calls aws-lc-rs or ring; the unreleased 0.9 takes a `CryptoProvider` | **Patch**: the aws-lc-rs patch with 0.8's default features |
 | rustls-acme 0.15, tokio-rustls-acme 0.9 | account keys and CSRs call ring or aws-lc-rs | **Patch**: rustls-acme's `ring` without its default `aws-lc-rs` |
 | x509-parser 0.18 | `verify` is ring, `verify-aws` aws-lc-rs | **Patch**: `verify`, or verify `tbs_certificate` with the key's module, such as `rind::ecdsa::PublicKey::verify` |
 | x509-certificate 0.25, cryptographic-message-syntax 0.28 | ring types in their public API | **Patch** |
-| sigstore 0.14, tough 0.24 | aws-lc-rs, unconditionally | Unsupported: they reach rustls's `aws_lc_rs` with `tls12`, which needs `tls_prf` ([kixel-ai/rind#1363](https://github.com/kixel-ai/rind/issues/1363)) |
+| sigstore 0.14, 0.15 | 0.14 uses aws-lc-rs unconditionally. 0.15 uses it for signature verification when `rustls-tls` is enabled and `native-tls` is disabled | Unsupported on the aws-lc-rs backend. Verifying prehashed signatures requires `Digest::import_less_safe` and RSA prehash verification ([kixel-ai/rind#1412](https://github.com/kixel-ai/rind/issues/1412)). |
+| tough 0.24 | aws-lc-rs, unconditionally | **Patch**: the aws-lc-rs patch, including with `http` |
 | jsonwebtoken 12 | optional `aws_lc_rs` | **rind-jsonwebtoken**, every algorithm; its `aws_lc_rs` also builds on the patch. `rust_crypto` is the pure-Rust alternative |
 | jwtk 0.5 | default `aws-lc` for RSA verification and JWK conversion | Adapter, for caller-held keys only |
 | biscuit 0.8, rusty_paseto 0.10 | ring, unconditionally | **Patch** |

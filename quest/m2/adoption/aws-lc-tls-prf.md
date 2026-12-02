@@ -14,6 +14,12 @@ Decided 2026-12-01 (maintainer, `/quest-import`, settling [kixel-ai/rind#1363](h
 - Enable `tls12` in `patch/fixture/Cargo.toml` (dropping its `Without tls12` comment) and remove `tls_prf` from `rind-aws-lc-rs/Cargo.toml`'s `omitted` list, `rind-aws-lc-rs/README.md`, `MIGRATING.md`, and `MIGRATE.md`'s survey stop.
 - Verify `sigstore`, `tough`, and `instant-acme 0.8` build on the `aws-lc-rs` patch, update their `MIGRATING.md` rows, and drop the `tls12` caveat from the `s2n-quic` and `libp2p` rows.
 
+## Waiting
+
+- Maintainer: sigstore 0.14 and 0.15's aws-lc-rs backend also require prehashed signature verification ([kixel-ai/rind#1412](https://github.com/kixel-ai/rind/issues/1412)). Should this quest cover that gap?
+  - Finish the PRF quest and track sigstore separately (Recommended) - preserves rind's policy on imported digests and unblocks the other consumers.
+  - Keep sigstore in this quest - decide how to support prehashed signatures before finishing it.
+
 ## Related
 
 - [aws-lc-rs extras on demand](/quest/m3/parity/aws-lc-extras.md) - TLS 1.2 PRF moved out of its waiting list into this quest

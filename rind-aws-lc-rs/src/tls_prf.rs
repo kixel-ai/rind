@@ -68,11 +68,11 @@ impl Secret {
         for part in seed {
             context.update(part);
         }
+        // Each sign resets the context to its keyed state for the next HMAC.
         let mut a = context.sign();
 
         let mut chunks = output.bytes.chunks_mut(self.algorithm.0.tag_len());
         while let Some(chunk) = chunks.next() {
-            let mut context = hmac::Context::with_key(&key);
             context.update(a.as_ref());
             for part in seed {
                 context.update(part);
@@ -84,7 +84,8 @@ impl Secret {
                 .expect("each chunk is at most one tag long");
             chunk.copy_from_slice(prefix);
             if chunks.len() != 0 {
-                a = hmac::sign(&key, a.as_ref());
+                context.update(a.as_ref());
+                a = context.sign();
             }
         }
 
