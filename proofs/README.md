@@ -2695,7 +2695,8 @@ Beyond Lean's kernel:
 - For armv7's X25519, BAIF's Lean proofs of curve25519-dalek and their three
   axioms, the restatement of each theorem as an axiom, and the translation
   `admin/prove dalek` compares, which shows the release rind builds is the
-  code BAIF's proofs are about.
+  code BAIF's proofs are about; and for its NEON ladder, the fork's AArch32
+  model in `aarch32/`, which `admin/prove cosim` checks against qemu-arm.
 - The translation ignores drops, which here wipe keys and keyed state and
   restore CPU state, and computes nothing an output
   depends on.

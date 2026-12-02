@@ -239,8 +239,8 @@ restated as a work list:
 3. Imported assembly that runs without a proof: aws-lc's ChaCha20-Poly1305 on
    x86_64, RSAZ, the exponentiation's `bn_power5` and `bn_powerx5`, the AVX2 SHA-2, VAES
    AES-GCM, and all of armv7's but its NEON GHASH, its SHA-256 with the
-   crypto extension, and its NEON SHA-384/512; rind's structured copy of
-   aws-lc's aarch64 ChaCha20-Poly1305, read in its four `.s` files rather
+   crypto extension, its NEON SHA-384/512, and BoringSSL's NEON X25519;
+   rind's structured copy of aws-lc's aarch64 ChaCha20-Poly1305, read in its four `.s` files rather
    than through the importer; its copies of aws-lc's x86_64 AVX2 seal and
    open, read through `admin/chacha20poly1305-x86/generate`; and its copies of
    BoringSSL's AVX2 AES-GCM update kernels, read through
