@@ -241,9 +241,8 @@ and Windows on x86_64 and aarch64, macOS on aarch64, Linux and Windows on
 32-bit x86, iOS in the simulator, and Android on aarch64, armv7, ARMv5TE,
 x86_64, and 32-bit x86. It also tests Linux on armv7, ARMv6, big-endian s390x,
 riscv64gc (glibc and musl), loongarch64, powerpc64le, and big-endian powerpc64
-and powerpc. rind needs only
-what each target enables at compile time, so it runs on every CPU the target
-does. Builds for x86_64 macOS are untested.
+and powerpc. rind needs only what each target enables at compile time, so it
+runs on every CPU the target does. Builds for x86_64 macOS are untested.
 [PLATFORMS.md][platforms] lists what each architecture runs without each
 feature.
 

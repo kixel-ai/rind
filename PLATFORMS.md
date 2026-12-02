@@ -7,7 +7,8 @@ Windows on 32-bit `x86`, iOS in the simulator on `aarch64`, Android on `aarch64`
 `armv7`, ARMv5TE, `x86_64`, and 32-bit `x86`, all but `x86_64` under qemu, and
 Linux on `armv7`, ARMv6, big-endian `s390x`, `riscv64gc` (glibc and musl),
 `loongarch64`, `powerpc64le`, and big-endian `powerpc64` and `powerpc` under
-qemu. iOS devices' code is only built. Builds for `x86_64` macOS are untested.
+qemu. CI builds for iOS devices and the `x86_64` iOS simulator without running
+them. Builds for `x86_64` macOS are untested.
 
 - The `aarch64` assembly backend requires NEON, which every aarch64 target
   with `std` enables at compile time; a build without it uses the portable

@@ -65,7 +65,8 @@ Future<Uri> _download(
     if (target == 'x86_64-apple-darwin') {
       throw UnsupportedError(
         'rind no longer ships prebuilt libraries for x86_64 macOS. '
-        'To build from source, $sourceBuild',
+        'To build from source, $sourceBuild and run '
+        '`rustup target add $target`.',
       );
     }
     if (!hasManifest) {

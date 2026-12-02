@@ -68,14 +68,18 @@ void main() {
     );
   }, skip: released ? 'this copy is released' : false);
 
-  test('points Intel Macs to the source build', () async {
+  test('points x86_64 macOS builds to the source build', () async {
     await expectLater(
       _testTarget('macos-x64'),
       throwsA(
         isA<UnsupportedError>().having(
           (error) => error.message,
           'message',
-          allOf(contains('x86_64 macOS'), contains('build_from_source')),
+          allOf(
+            contains('x86_64 macOS'),
+            contains('build_from_source'),
+            contains('rustup target add x86_64-apple-darwin'),
+          ),
         ),
       ),
     );

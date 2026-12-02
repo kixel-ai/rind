@@ -1,7 +1,11 @@
 ## Unreleased
 
-- Intel Mac builds are no longer tested and the x86_64 macOS prebuilt
-  library no longer ships. Set `build_from_source: true` on Intel Macs.
+- CI no longer tests x86_64 macOS, and the macOS prebuilt library is arm64 only.
+  For any macOS build targeting x86_64, including universal Flutter builds
+  on Apple silicon, set `build_from_source: true` and install the
+  `x86_64-apple-darwin` Rust target. For Apple silicon-only Flutter apps,
+  `flutter config --enable-macos-arm64-only` lets release and profile builds
+  use the prebuilt library. See [macOS builds](README.md#macos-builds).
 
 ## 0.2.0
 
