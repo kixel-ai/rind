@@ -357,6 +357,7 @@ mod arch {
             "avx512vl",
             "avx512bw",
             "avx512ifma",
+            "avxifma",
             "sha512"
         )
         .into_iter()
