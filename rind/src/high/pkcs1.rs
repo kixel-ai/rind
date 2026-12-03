@@ -95,14 +95,8 @@ pub(crate) static DIGESTINFO_SHA512: &[u8] = &[
 ///
 /// A salt too long for `emLen` is refused as the key's size.
 ///
-/// By index rather than splitting, and over a generic source rather than a
-/// `dyn` one, neither of which Aeneas can translate, so `proofs/` can prove
-/// RSA signing.
-#[expect(
-    clippy::arithmetic_side_effects,
-    clippy::indexing_slicing,
-    reason = "callers bound emLen to 1024, hLen to 64, and sLen to u16::MAX; the length check then bounds every index and emBits determines emLen"
-)]
+/// The checked ranges use `get_mut` with explicit matches, which Aeneas
+/// translates for the signing proof.
 pub(crate) fn encode_pss_sig<H: Hash>(
     out: &mut [u8],
     em_bits: usize,
@@ -117,48 +111,86 @@ pub(crate) fn encode_pss_sig<H: Hash>(
     // (by caller)
 
     // 3.  If emLen < hLen + sLen + 2, output "encoding error" and stop.
+    let refused = Error::from(KeyFormatError::RsaModulus);
     let h_len = hash.len();
     let em_len = out.len();
-    if em_len < h_len + s_len + 2 {
-        return Err(KeyFormatError::RsaModulus.into());
-    }
+    let Some(non_hash_len) = em_len.checked_sub(h_len) else {
+        return Err(refused);
+    };
+    let Some(db_len) = non_hash_len.checked_sub(1) else {
+        return Err(refused);
+    };
+    let Some(salt_start) = db_len.checked_sub(s_len) else {
+        return Err(refused);
+    };
+    let Some(ps_len) = salt_start.checked_sub(1) else {
+        return Err(refused);
+    };
 
     // 7.  Generate an octet string PS consisting of emLen - sLen - hLen - 2
-    //     zero octets.  The length of PS may be 0.
-    // 8.  Let DB = PS || 0x01 || salt; DB is an octet string of length
-    //     emLen - hLen - 1.
+    //     zero octets. The length of PS may be 0.
+    // 8.  Let DB = PS || 0x01 || salt.
     // (laid out first, so step 4 writes the salt in place)
-    let db_len = em_len - h_len - 1;
-    let salt_start = db_len - s_len;
-    out[..salt_start - 1].fill(0x00);
-    out[salt_start - 1] = 0x01;
+    let Some(ps) = out.get_mut(..ps_len) else {
+        return Err(refused);
+    };
+    ps.fill(0x00);
+    let Some(separator) = out.get_mut(ps_len) else {
+        return Err(refused);
+    };
+    *separator = 0x01;
 
     // 4.  Generate a random octet string salt of length sLen; if sLen = 0,
     //     then salt is the empty string.
-    rng.fill(&mut out[salt_start..db_len])?;
+    let Some(salt) = out.get_mut(salt_start..db_len) else {
+        return Err(refused);
+    };
+    rng.fill(salt)?;
 
-    // 5.  Let
-    //       M' = (0x)00 00 00 00 00 00 00 00 || mHash || salt;
-    //     M' is an octet string of length 8 + hLen + sLen with eight
-    //     initial zero octets.
-    // 6.  Let H = Hash(M'), an octet string of length hLen.
+    // 5.  Let M' = (0x)00 00 00 00 00 00 00 00 || mHash || salt.
+    // 6.  Let H = Hash(M').
+    let Some(salt) = out.get(salt_start..db_len) else {
+        return Err(refused);
+    };
     let mut ctx = H::new();
     ctx.update(&[0u8; 8]);
     ctx.update(hash);
-    ctx.update(&out[salt_start..db_len]);
+    ctx.update(salt);
     let h = ctx.finish();
+    let h = h.as_ref();
+    assert_eq!(h.len(), h_len);
 
     // 9.  Let dbMask = MGF(H, emLen - hLen - 1).
     // 10. Let maskedDB = DB \xor dbMask.
-    mgf1_xor::<H>(h.as_ref(), h_len, &mut out[..db_len]);
+    let Some(db) = out.get_mut(..db_len) else {
+        return Err(refused);
+    };
+    mgf1_xor::<H>(h, h_len, db);
 
     // 11. Set the leftmost 8emLen - emBits bits of the leftmost octet in
     //     maskedDB to zero.
-    out[0] &= u8::MAX >> (8 * em_len - em_bits);
+    #[expect(
+        clippy::arithmetic_side_effects,
+        reason = "callers pass em_len = ceil(em_bits / 8), so 8 em_len - em_bits is 0 to 7"
+    )]
+    let top_mask = u8::MAX >> (8 * em_len - em_bits);
+    let Some(first) = out.get_mut(0) else {
+        return Err(refused);
+    };
+    *first &= top_mask;
 
     // 12. Let EM = maskedDB || H || 0xbc.
-    out[db_len..em_len - 1].copy_from_slice(h.as_ref());
-    out[em_len - 1] = 0xbc;
+    let Some(trailer_offset) = em_len.checked_sub(1) else {
+        return Err(refused);
+    };
+    let Some(h_out) = out.get_mut(db_len..trailer_offset) else {
+        return Err(refused);
+    };
+    h_out.copy_from_slice(h);
+    let Some(trailer) = out.get_mut(trailer_offset) else {
+        return Err(refused);
+    };
+    *trailer = 0xbc;
 
     // 13. Output EM.
     Ok(())

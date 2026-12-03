@@ -545,9 +545,9 @@ fn _cipher_avx512<const ENC: bool>(
 /// `cipher_avx512` _works_ for shorter lengths, but is not worth it.
 const AVX512_MINIMUM_CIPHER_LEN: usize = 16 * 16;
 
-/// How many message bytes BoringSSL's 512-bit kernel needs to beat the AVX512
-/// by-16 impl: its interleaved AES and GHASH win on long messages, but its
-/// setup costs more on short ones.
+/// How many message bytes rind's copies of BoringSSL's 512-bit kernels need to
+/// beat the AVX512 by-16 impl: their interleaved AES and GHASH win on long
+/// messages, but their setup costs more on short ones.
 const AVX512_KERNEL_MINIMUM_CIPHER_LEN: usize = 2048;
 
 /// The message length from which pyca/verified-garbage's AES-GCM seals and
@@ -563,7 +563,7 @@ const AVX512_KERNEL_MINIMUM_CIPHER_LEN: usize = 2048;
 /// other CPU.
 const VG_FROM: usize = 6144;
 
-/// How many message bytes BoringSSL's 256-bit kernel needs to beat the AVX
+/// How many message bytes rind's copies of BoringSSL's 256-bit kernels need to beat the AVX
 /// path, whose single blocks are quicker for short messages.
 const VAES_AVX2_MINIMUM_CIPHER_LEN: usize = 16 * 16;
 
@@ -707,16 +707,21 @@ mod tests {
     use crate::low::x86_64::ghash_ssse3_x86_64::Ssse3Table;
     use crate::low::x86_64::vpaes_x86_64::VpaesKey;
 
-    // Every other test sees only the path the CPU picks, so the slower ones
-    // are checked against it here, under a key `admin/ctgrind` keeps secret:
-    // the by-8 PCLMULQDQ kernel, which a CPU with AVX and MOVBE runs only for
-    // short messages, Vale's AES-GCM, vpaes with SSSE3 GHASH, SSE2 AES
-    // with integer GHASH, and on an AVX-512 CPU, VG's AES-GCM, which only
-    // Zen 5 picks, and BoringSSL's kernel, which it replaces there. Each key size, and AAD and message lengths around
-    // the block, six-, eight-, and sixteen-block boundaries, the minimums of
-    // Vale's six-block loop, and where the AVX and VAES-AVX2 tiers hand over
-    // between Vale and by-8, both ways, with a tag wrong in either half, and
-    // one long enough to carry out of the counter's low byte.
+    // Every other test sees only the path the CPU picks, so the slower ones are
+    // checked against it here, under a key `admin/ctgrind` keeps secret: the
+    // by-8 PCLMULQDQ kernel, which a CPU with AVX and MOVBE runs only for short
+    // messages, Vale's AES-GCM, vpaes with SSSE3 GHASH, SSE2 AES with integer
+    // GHASH, and on an AVX-512 CPU, VG's AES-GCM, which only Zen 5 picks, and
+    // rind's copies of BoringSSL's 512-bit kernels, which it replaces there.
+    // Each key size, and AAD and message lengths around the block, six-,
+    // eight-, and sixteen-block boundaries, the minimums of Vale's six-block
+    // loop, and where the AVX and VAES-AVX2 tiers hand over between Vale and
+    // by-8, both ways, with a tag wrong in either half, and one long enough to
+    // carry out of the counter's low byte. From 256 bytes, each count of the 1
+    // to 7 blocks the VAES-AVX2 kernels' tail takes after their 128-byte loop,
+    // or none, and from 2 KB, each count of the 0 to 3 whole vectors the
+    // AVX-512 kernels' tail takes after their 256-byte loop, with a partial
+    // vector and without.
     #[test]
     fn paths_match() {
         let bytes = |n: usize, seed: u32| -> Vec<u8> {
@@ -762,7 +767,7 @@ mod tests {
 
             // Around where the AVX and VAES-AVX2 tiers hand over between
             // Vale's AES-GCM and their own paths, and the AVX-512 tier
-            // between BoringSSL's kernel and VG's.
+            // between rind's copies of BoringSSL's 512-bit kernels and VG's.
             let crossovers = [
                 AVX_VALE_SEAL_FROM,
                 VAES_AVX2_VALE_OPEN_BELOW,
@@ -773,7 +778,7 @@ mod tests {
             .flat_map(|n| [n.saturating_sub(1), n, n + 1]);
             let mut msg_lens = vec![
                 0, 1, 15, 16, 17, 95, 96, 97, 112, 127, 128, 129, 255, 256, 257, 287, 288, 289,
-                1000, 5000,
+                304, 320, 336, 368, 1000, 2048, 2049, 2112, 2120, 2176, 2240, 5000,
             ];
             // A TLS record's 16 KB, and a partial block, on VG's side.
             msg_lens.push(16384 + 17);
@@ -887,12 +892,12 @@ mod tests {
         }
     }
 
-    // The AVX-512 key setup, by-16 loop, BoringSSL kernel, and VG's AES-GCM
-    // with its key preparation, both ways, then through a clone of the key
-    // and its prepared context, with a secret key, nonce, AAD, and message,
-    // for `admin/ct-sde`. Each message takes its path's 16-block
-    // loop and a masked tail of 12 blocks and 8 bytes, and the AAD the 512-bit
-    // GHASH and then a partial block.
+    // The AVX-512 key setup, by-16 loop, rind's copies of BoringSSL's 512-bit
+    // kernels, and VG's AES-GCM with its key preparation, both ways, then
+    // through a clone of the key and its prepared context, with a secret key,
+    // nonce, AAD, and message, for `admin/ct-sde`. Each message takes its
+    // path's 16-block loop and a masked tail of 12 blocks and 8 bytes, and the
+    // AAD the 512-bit GHASH and then a partial block.
     #[test]
     #[ignore = "admin/ct-sde runs it under Intel SDE"]
     fn ct_sde_aes128_gcm() {
@@ -931,7 +936,7 @@ mod tests {
         traced_seal_open(&mut rng, &key, &table, VG_FROM + 200);
     }
 
-    // The VAES-AVX2 key setup and BoringSSL's 256-bit kernel, both ways, for
+    // The VAES-AVX2 key setup and rind's copies of BoringSSL's 256-bit kernels, both ways, for
     // each key size, as `trace_avx512`. The message takes the kernel's 8-block
     // loop and a tail of 7 blocks, then a partial block of 8 bytes.
     #[test]

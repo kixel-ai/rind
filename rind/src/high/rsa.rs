@@ -1078,23 +1078,14 @@ impl SigningKey {
     }
 
     /// Writes `c` to the front of `signature` in exactly the modulus length.
-    ///
-    /// By index rather than `get_mut(..).ok_or(..)?`, whose Aeneas translation
-    /// does not type, so `proofs/` can prove RSA signing.
     fn to_signature<'a, const N: usize>(
         &self,
         c: &PosInt<N>,
         signature: &'a mut [u8],
     ) -> Result<&'a [u8], Error> {
-        let k = self.0.modulus_len_bytes();
-        if signature.len() < k {
+        let Some(signature) = signature.get_mut(..self.0.modulus_len_bytes()) else {
             return Err(Error::WrongLength);
-        }
-        #[expect(
-            clippy::indexing_slicing,
-            reason = "the preceding length check guarantees that the buffer has at least k bytes"
-        )]
-        let signature = &mut signature[..k];
+        };
         i2osp(c, signature)?;
         Ok(signature)
     }

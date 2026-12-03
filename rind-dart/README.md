@@ -69,16 +69,29 @@ Android toolchain provides:
 rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
 # iOS
 rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
+# macOS (universal app)
+rustup target add aarch64-apple-darwin x86_64-apple-darwin
 ```
+
+### macOS builds
+
+Any macOS build that targets x86_64 needs `build_from_source: true` and the
+`x86_64-apple-darwin` Rust target. Flutter's default macOS release and profile
+builds are universal, so they need the source build even on Apple silicon.
+
+If you deploy only to Apple silicon and your Flutter version supports the
+flag, run `flutter config --enable-macos-arm64-only` on each Flutter build
+host. This makes Flutter's macOS release and profile builds use only arm64,
+so they can use rind's prebuilt library with `build_from_source` unset.
 
 ## Platforms
 
-Android on arm64, armv7, and x86_64; iOS on devices and the simulator;
-macOS, Linux, and Windows on arm64 and x86_64; and Linux on armv7. The build
-fails for any other target, such as Android's 32-bit x86, rather than falling
-back to slower code. There is no web build: the package calls rind through
-`dart:ffi`, which Dart's web compilers lack, though rind itself builds for
-WebAssembly.
+Prebuilt libraries cover Android on arm64, armv7, and x86_64, iOS on devices
+and the simulator, macOS on arm64, Linux and Windows on arm64 and x86_64,
+and Linux on armv7. CI no longer tests x86_64 macOS builds. Unsupported
+targets such as Android's 32-bit x86 fail at build time. The package calls
+rind through `dart:ffi`, which Dart's web compilers lack, though rind itself
+builds for WebAssembly.
 
 rind's arm64 build enables NEON, which every Android and Apple device has; a source build for a target without NEON uses rind's portable backend.
 
