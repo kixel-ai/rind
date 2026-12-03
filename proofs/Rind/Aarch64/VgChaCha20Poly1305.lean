@@ -115,11 +115,12 @@ theorem vg_open_rfc (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize
 
 /-- The lengths `seal_runs_vg` names, at which a CPU without SVE2 seals with
 VG's NEON routine. -/
-abbrev SealsNeon (len : Nat) : Prop := (577 ≤ len ∧ len ≤ 768) ∨ 897 ≤ len
+abbrev SealsNeon (len : Nat) : Prop := (577 ≤ len ∧ len ≤ 768) ∨ (897 ≤ len ∧ len ≤ 1024) ∨ 1217 ≤ len
 
 /-- The lengths `open_runs_vg` names, at which a CPU without SVE2 opens with
 VG's NEON routine. -/
-abbrev OpensNeon (len : Nat) : Prop := (129 ≤ len ∧ len ≤ 256) ∨ (449 ≤ len ∧ len ≤ 895) ∨ 961 ≤ len
+abbrev OpensNeon (len : Nat) : Prop :=
+  (129 ≤ len ∧ len ≤ 256) ∨ (449 ≤ len ∧ len ≤ 576) ∨ (641 ≤ len ∧ len ≤ 831) ∨ 961 ≤ len
 
 theorem seal_runs_vg_eq (len : Usize) :
     low.aarch64.chacha20poly1305.seal_runs_vg len = ok (decide (SealsNeon len.val)) := by
