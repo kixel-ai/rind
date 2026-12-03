@@ -41,7 +41,7 @@ and the lemmas Mathlib and Aeneas prove:
 | Charon and Aeneas, with Aeneas's models of `core` and `Rind/Core.lean`'s | the Lean translation computes what the Rust does; drops are ignored | upstream's tests only |
 | Hand models of Rust Aeneas cannot translate, below | each computes what the Rust it quotes does | `admin/prove` fails when a quote no longer matches the source; [the hand-model quest](/quest/m4/verified/aeneas-fn-pointers.md) retires them |
 | Transliterated specs: FIPS 180-4, RFCs, s2n-bignum's, Vale's, SymCrypt's, and VG's FIPS 204 | each is the standard it names | [`admin/spec-tests`](#the-spec-tests) runs each on published vectors and random inputs |
-| Intrinsic models, `Rind/X86_64/Simd.lean` and `Rind/Aarch64/Neon.lean` | each computes what its instruction does | `admin/simd-vectors.rs`, `admin/neon-vectors.rs`, and `admin/avx512-vectors.rs` run it on hardware |
+| Intrinsic models, `Rind/X86_64/Simd.lean` and `Rind/Aarch64/Neon.lean` | each computes what its instruction does | `admin/simd-vectors.rs`, `admin/neon-vectors.rs`, and `admin/avx512-vectors.rs` generate vectors from CPU instructions. The eight-way ML-KEM sampler's AVX-512 vectors were generated under Intel SDE. |
 | Imported theorems restated as axioms, below | an upstream proof is about the Rust wrapper's arguments and result | each docstring cites the theorem at the pinned revision, [the composition rule](/quest/m4/verified/README.md#composition-rule) bounds what it says, and for VG's, `admin/vg-binding` |
 | Assembly's object code | rind's build emits the instructions a proof is about, assembler and linker included | `admin/prove bytes`, `admin/prove lean`, and `admin/vg-bytes` compare the bytes |
 | Instruction models: HOL Light's kernel, s2n-bignum's x86 and Arm models, VG's Lean models, rind's extensions | each instruction does what the CPU does | `admin/prove cosim` and `admin/prove vg` run each on the CPU, under Intel SDE, or under qemu |
@@ -1526,8 +1526,8 @@ ML-KEM's polynomial arithmetic, against FIPS 203 as SymCrypt's Lean spec
 (`Rind/SymCrypt/MlKem.lean`, MIT) states it, and of rind's Rust the coding
 below it and, on aarch64, the matrix sampling and ML-KEM-768's K-PKE, its
 key encapsulation, and its decapsulation key parsing. On x86_64 with AVX-512
-this also covers ML-KEM-1024's matrix sampling; the rest of x86_64's construction has
-[its quest](/quest/m4/verified/mlkem-construction.md):
+this also covers ML-KEM-1024's matrix sampling. The rest of x86_64's
+construction has [its quest](/quest/m4/verified/mlkem-construction.md).
 
 - `NTT_get`, `NTTInv_get` (`Rind/MlKem.lean`): Algorithms 9 and 10 compute
   the residues FIPS 203's Equations (4.12) and (4.13) define, and back;
@@ -1633,11 +1633,12 @@ incremental sponge. `tail_case`'s proof and the inputs' layout are in
 since x86_64's eight-way sampling below runs them too.
 
 `sample_ntt_fips` (`Rind/X86_64/MlKemSample8x.lean`): on x86_64 with AVX-512
-F, BW, VL, VBMI, and VBMI2 (`RunsMlKem8x`), `sample_ntt` writes ML-KEM-1024's
-matrix, or its transpose, polynomial `4i + j` FIPS 203's
-`SampleNTT(ρ ‖ j ‖ i)`, or `SampleNTT(ρ ‖ i ‖ j)` for the transpose, given
-`Halts` of each input, on s2n-bignum's Keccak-f for the tails and no other
-axiom. It samples eight polynomials at a time on
+F, BW, VL, VBMI, and VBMI2 (`RunsMlKem8x`) and with the SHA-3 entry guard and
+dispatch hypotheses (`RunsSha3`), `sample_ntt` writes ML-KEM-1024's matrix or
+its transpose. Polynomial `4i + j` is FIPS 203's `SampleNTT(ρ ‖ j ‖ i)`, or
+`SampleNTT(ρ ‖ i ‖ j)` for the transpose, given `Halts` of each input. The
+proof uses s2n-bignum's Keccak-f axiom for the tails. It samples eight
+polynomials at a time on
 `low::x86_64::mlkem_sample_poly_ntt_8x`, which `sample_poly_ntt_8x_avx512_spec`
 proves: it lays each padded input into the eight-way Keccak-f's vectors,
 whose proof `Rind/X86_64/Keccak8Avx512.lean` gives, and of each of three
@@ -2830,13 +2831,14 @@ Beyond Lean's kernel:
   same. `admin/neon-vectors.rs` does the same for the aarch64 ones; its
   output is committed as `Rind/Aarch64/NeonVectors.lean`, which Lean checks
   on any host, and the `prove` workflow reruns it on an aarch64 CPU and fails
-  if the output changed. `admin/avx512-vectors.rs` does the same for the
-  AVX-512, VAES, and VPCLMULQDQ ones, committed as
-  `Rind/X86_64/Avx512Vectors.lean`; `admin/prove` reruns it only on a CPU
-  with those features, and fails if the output changed. The AES models run the S-box and
-  `MixColumns` as FIPS 197 computes them, bodies Lean evaluates while proofs
-  keep the two opaque. All are tested on hardware, none under an emulator;
-  `admin/prove` fails on a `core.core_arch` model it does not test.
+  if the output changed. `admin/avx512-vectors.rs` generates
+  `Rind/X86_64/Avx512Vectors.lean`, including the eight-way ML-KEM sampler's
+  vectors produced under Intel SDE `-future`. Lean checks the committed
+  vectors on any host. `admin/prove` regenerates and compares them on CPUs
+  with AVX-512 F, BW, VL, VBMI and VBMI2, VAES, and VPCLMULQDQ. The AES
+  models run the S-box and `MixColumns` as FIPS 197 computes them, bodies
+  Lean evaluates while proofs keep the two opaque. `admin/prove` fails on
+  a `core.core_arch` model it does not test.
 - For the Lean proofs of rind's assembly, VG's models, which
   `admin/prove vg` checks against the CPU, and rind's extension of them in
   `verified-garbage/RindIsa/`, its semantics and its encoder, which `admin/prove

@@ -20,10 +20,11 @@ and the tail sponge of each with fewer continues after them;
 polynomial is SHAKE128's first 256 candidates (`Sampled`), which
 `sampleNTT_sampled` shows is FIPS 203's `SampleNTT`; and `sample_ntt_spec`
 that `sample_ntt` writes ML-KEM-1024's matrix, or its transpose, so.
-Each assumes the CPU has what the sampler needs (`RunsMlKem8x`), since the
-four-way path it falls back to runs aws-lc's rejection sampling, which no
-x86_64 proof covers yet, and that `SampleNTT` finishes on each input
-(`Halts`), as `Rind.Aarch64.MlKemSample`'s do.
+The matrix theorem assumes the SHA-3 entry guard and dispatch (`RunsSha3`),
+that the CPU selects the eight-way sampler (`RunsMlKem8x`), and that
+`SampleNTT` finishes on each input (`Halts`), as aarch64's proof does. The
+four-way fallback runs mlkem-native's rejection sampling, which no x86_64
+proof covers yet.
 -/
 
 namespace rind.x86_64

@@ -85,12 +85,12 @@ over `Rind.X86_64.Simd`'s models of the AVX2 intrinsics, and
 `Rind.X86_64.Keccak8Avx512` rind's eight-way Keccak-f, which SHA-3's and
 SHAKE's theorems take on AVX-512, over its models of the AVX-512 ones and
 `Rind.X86_64.FunsExternal`'s hand model of its one store. ML-KEM-1024's
-matrix sampling, `MlKemSample8x.sample_ntt_fips`, takes the hypothesis
-`RunsMlKem8x`, which no axiom states, that the CPU runs the eight-way
-sampler, whose AVX-512 body rests on that Keccak-f, those models, and
+matrix sampling, `MlKemSample8x.sample_ntt_fips`, takes `RunsMlKem8x` for the
+eight-way sampler and `RunsSha3` for the SHA-3 entry guard and dispatch.
+The sampler's AVX-512 body rests on that Keccak-f, those models, and
 `Rind.X86_64.FunsExternal`'s hand models of its load and stores, and its
-tails on s2n-bignum's Keccak-f; and `Halts`, as aarch64's sampling does. The generator
-tables' point selects rest on no axiom, only on the hand model in
+tails on s2n-bignum's Keccak-f. It also assumes `Halts` for each input, as
+aarch64's sampling does. The generator tables' point selects use the hand model in
 `Rind.X86_64.PointSelectModel`, as RSA's AVX2 table gather does on
 `Rind.X86_64.GatherModel`; without AVX2, the gather rests on s2n-bignum's
 `bignum_copy_row_from_table`. P-256's generator multiplication also rests
