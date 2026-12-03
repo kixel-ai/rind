@@ -408,6 +408,7 @@ mod p256_ecdsa_verify {
 }
 
 // The same signature as DER, as X.509 and TLS carry it.
+#[cfg(not(target_arch = "xtensa"))]
 mod p256_ecdsa_verify_der {
     use swole::bench;
 

@@ -117,6 +117,7 @@ high/oaep::EncryptingKey::max_message_len public computes on public parameters o
 high/oaep::EncryptingKey::new delegates to rsa::VerifyingKey::from_pkcs1_der, which enter
 high/oaep::EncryptingKey::to_spki delegates to to_spki_der, which enter
 high/opaque::$name::suite accessor returns the message's suite
+high/opaque::-::fuzzing_suite public returns a static test suite, in fuzzing builds only
 high/opaque::ClientLogin::suite accessor returns the client's suite
 high/opaque::ClientRegistration::suite accessor returns the client's suite
 high/opaque::RegistrationRecord::suite accessor returns the record's suite

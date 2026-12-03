@@ -16,9 +16,6 @@ rind = { path = "../rind" }
 [target.'cfg(not(target_arch = "xtensa"))'.dev-dependencies]
 aes-gcm = "0.11"
 argon2 = { version = "0.6", default-features = false, features = ["alloc"] }
-aws-lc-rs = { version = "1.19", features = ["non-fips"], default-features = false }
-# For XChaCha20-Poly1305, which aws-lc-rs does not expose.
-aws-lc-sys = { version = "0.47", default-features = false }
 # rind's fork: UPSTREAM.md's Forks, "blind-rsa-signatures".
 blind-rsa-signatures = { path = "../thirdparty/blind-rsa-signatures" }
 chacha20poly1305 = "0.11"

@@ -220,6 +220,7 @@ fn transfer(from: &mut Connection, to: &mut Connection, buf: &mut Vec<u8>) {
 /// flight, as one fails when the client offers no signature scheme the server's
 /// key signs with: rustls-openssl loads an ML-DSA key through OpenSSL, and so
 /// builds a server config around it, but selects no ML-DSA signature scheme.
+#[cfg(not(target_arch = "xtensa"))]
 fn can_handshake(client: &Arc<ClientConfig>, server: &Arc<ServerConfig>) -> bool {
     let mut client = Connection::Client(
         ClientConnection::new(client.clone(), "localhost".try_into().unwrap()).unwrap(),

@@ -278,6 +278,7 @@ mod hmac_sha512 {
     openssl!(sha512);
 }
 
+#[cfg(not(target_arch = "xtensa"))]
 fn main() {
     swole::main();
 }

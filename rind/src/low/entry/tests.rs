@@ -438,6 +438,9 @@ fn calls() -> Vec<Call> {
             .encapsulate()
             .unwrap()
         }),
+        call!("kem::Message::from_random_bytes", 1, || {
+            kem::Message::from_random_bytes(&mut [7; 32])
+        }),
         call!("kem::DecapsulationKey::decapsulate ML-KEM-768", 1, || {
             let (key, ciphertext) = untimed(|| {
                 let key = kem::DecapsulationKey::<kem::MlKem768>::generate().unwrap();
