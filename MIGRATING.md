@@ -523,18 +523,18 @@ dependency and its `use` lines change. It offers the same ciphersuites; its
 | `OpenMlsRustCrypto`, `RustCrypto`, `RandError`, `MemoryStorage`, `MemoryStorageError` | the same names in `rind_openmls` |
 | the `test-utils` and `extensions-draft` features | the same features |
 
-### rind-digest, rind-aead, rind-signature
+### rind-digest, rind-aead, rind-kem, rind-signature
 
 These give rind's algorithms RustCrypto's traits, one crate per trait crate, so
-code generic over `Digest`, `Mac`, `Aead`, `Signer`, and `Verifier` runs on rind
-by naming a different type, and a new major of one trait crate bumps only its
+code generic over `Digest`, `Mac`, `Aead`, `Kem`, `Encapsulate`, `Decapsulate`,
+`Signer`, and `Verifier` runs on rind by naming a different type. A breaking
+release of one trait crate bumps only its
 own adapter. Each module keeps the path, names, and re-exports of the RustCrypto
 crate it stands in for, so a `use sha2::{Digest, Sha256}` becomes `use
 rind_digest::sha2::{Digest, Sha256}` and the rest of the code is unchanged;
 each crate's `tests/upstream.rs` builds its upstreams' examples that way. Each
-README lists what rind cannot back. `kem`'s traits wait on `rind-kem`, which
-encapsulates through `kem::Message`. A project on the previous trait majors (`digest` 0.10, `aead`
-0.5, `signature` 2) takes `rind-digest` 0.10, `rind-aead` 0.5, and
+README lists what rind cannot back. A project on the previous trait majors
+(`digest` 0.10, `aead` 0.5, `signature` 2) takes `rind-digest` 0.10, `rind-aead` 0.5, and
 `rind-signature` 2, ports of these on the
 [`rustcrypto-prev`](https://github.com/kixel-ai/rind/tree/rustcrypto-prev)
 branch with the module paths its older upstream crates have; the tables and
@@ -549,6 +549,7 @@ RSA only verifies), and each older crate's README lists what differs.
 | `hmac::{Hmac, HmacReset}<Sha256 \| Sha384 \| Sha512>` | `rind_digest::hmac` | `hmac::{Key, Context}` |
 | `aes_gcm::{Aes128Gcm, Aes256Gcm}` | `rind_aead::aes_gcm` | `aead::{AES_128_GCM, AES_256_GCM}` |
 | `chacha20poly1305::ChaCha20Poly1305` | `rind_aead::chacha20poly1305` | `aead::CHACHA20_POLY1305` |
+| `ml_kem::{MlKem512, MlKem768, MlKem1024}` | `rind_kem` | `kem::{MlKem512, MlKem768, MlKem1024}` |
 | `ed25519_dalek::{SigningKey, VerifyingKey}` | `rind_signature::ed25519` | `ed25519::{KeyPair, PublicKey}` |
 | `p256::ecdsa`, `p384::ecdsa`, `p521::ecdsa` | `rind_signature::{p256, p384, p521}::ecdsa` | `ecdsa::{KeyPair, PublicKey}` |
 | `ml_dsa::{SigningKey, VerifyingKey}` | `rind_signature::ml_dsa` | `ml_dsa::{KeyPair, PublicKey}` |

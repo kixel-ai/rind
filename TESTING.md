@@ -323,6 +323,13 @@ through TLS 1.3 handshakes, and for the refusals. `tests/ctgrind.rs`
 
 Adapter fuzz targets: `fuzz::rustls`, `fuzz::dimpl`, `fuzz::str0m`, `fuzz::openssl`.
 
+`rind-kem/tests/kem.rs` compares all three ML-KEM sets with RustCrypto's
+`ml-kem`, including decapsulation key equality, the FIPS 203 implicit-rejection
+secret, and the input length, modulus, and RNG request size checks.
+`tests/upstream.rs` builds RustCrypto's example with the crate path swapped.
+`tests/ctgrind.rs` covers key generation, cloning, equality, seed export,
+encapsulation, and decapsulation. `tests/zeroing.rs` checks both key types.
+
 ## Bindings
 
 Each binding's FFI boundary gets a fuzz target that calls it as its foreign
