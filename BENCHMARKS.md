@@ -1236,7 +1236,7 @@ The table gives rind's time over the fastest of aws-lc-rs, ring, and verified-ga
 
 From [run 46185734689](https://github.com/kixel-ai/rind/actions/runs/46185734689), 2026-11-28 at [`e2049e9d`](https://github.com/kixel-ai/rind/commit/e2049e9de229f3d696e6ae2f8a4d2a6bb7c3ef6b), on AMD EPYC 7763 64-Core Processor, AMD EPYC 9V45 96-Core Processor, AMD EPYC 9V74 80-Core Processor, INTEL(R) XEON(R) PLATINUM 8573C, Intel(R) Xeon(R) 6975P-C, Neoverse-N2.
 
-This report omits the threaded TLS handshake rows because the harness could calibrate them on one worker.
+This weekly snapshot has no comparable threaded TLS handshake results.
 
 <details>
 <summary>Every benchmark</summary>
