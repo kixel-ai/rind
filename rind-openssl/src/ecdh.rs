@@ -94,18 +94,22 @@ impl Exchange {
         if secretlen.is_null() {
             return Err(Failure::invalid("no length to write"));
         }
-        let len = key.curve.scalar_len();
-        if !secret.is_null() {
-            if outlen < len {
+        let len = if secret.is_null() {
+            key.curve.scalar_len()
+        } else {
+            // OpenSSL rejects zero capacity and truncates to any positive capacity.
+            if outlen == 0 {
                 return Err(Failure::invalid("the output buffer is too small"));
             }
             let shared = private.agree(key.curve)?.agree(peer.point())?;
             let shared = shared.as_ref();
-            debug_assert_eq!(shared.len(), len);
+            debug_assert_eq!(shared.len(), key.curve.scalar_len());
+            let len = outlen.min(shared.len());
             // SAFETY: OpenSSL passes `outlen` writable bytes at `secret`,
-            // and the secret is `len`.
-            unsafe { core::ptr::copy_nonoverlapping(shared.as_ptr(), secret, shared.len()) };
-        }
+            // and both buffers have at least `len` bytes.
+            unsafe { core::ptr::copy_nonoverlapping(shared.as_ptr(), secret, len) };
+            len
+        };
         // SAFETY: OpenSSL passes a length to write.
         unsafe { *secretlen = len };
         Ok(())

@@ -62,6 +62,11 @@ pub(crate) trait Hash {
     /// The chaining value before any input.
     fn initial() -> Self::State;
 
+    /// HMAC's inner and outer states, when the backend can compute both together.
+    fn hmac_states(_key: &[u8]) -> Option<(Self::State, Self::State)> {
+        None
+    }
+
     /// Create a new hash context.
     fn new() -> Self::Context;
 
@@ -263,6 +268,11 @@ impl Hash for Sha384 {
         Sha384State(sha2::Sha384Context::INITIAL)
     }
 
+    fn hmac_states(key: &[u8]) -> Option<(Self::State, Self::State)> {
+        sha2::Sha512State::hmac_sha384(key)
+            .map(|(inner, outer)| (Sha384State(inner), Sha384State(outer)))
+    }
+
     fn zeroed_block() -> HashBlock {
         HashBlock::new(sha2::Sha512Context::BLOCK_SZ)
     }
@@ -323,6 +333,11 @@ impl Hash for Sha512 {
 
     fn initial() -> Self::State {
         Sha512State(sha2::Sha512State::new())
+    }
+
+    fn hmac_states(key: &[u8]) -> Option<(Self::State, Self::State)> {
+        sha2::Sha512State::hmac_sha512(key)
+            .map(|(inner, outer)| (Sha512State(inner), Sha512State(outer)))
     }
 
     fn zeroed_block() -> HashBlock {

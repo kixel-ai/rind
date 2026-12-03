@@ -2,15 +2,17 @@
 
 //! Picks s2n-bignum's routines that use BMI2 and ADX where the CPU has them,
 //! and otherwise their `_alt` twins, which use only `mul`, `adc`, and `sbb`.
-//! Without ADX, and on Zen 3, Ed25519 verification and edwards25519's
-//! constant-time multiplication on CPUs with AVX2 run a port of
-//! curve25519-dalek's AVX2 backend instead, and with AVX-512 IFMA, X25519
-//! runs pyca/verified-garbage's routines, `super::curve25519_ifma`.
+//! Ed25519 verification and edwards25519's constant-time multiplication
+//! use curve25519-dalek's AVX2 formulas where each measures faster. With
+//! AVX-512 IFMA, X25519 runs pyca/verified-garbage's routines,
+//! `super::curve25519_ifma`, and with AVX-IFMA alone their re-encoding,
+//! `super::curve25519_avx_ifma`.
 //!
 //! The Karatsuba multipliers and `bignum_emontredc_8n` have no `_alt` twin;
 //! `super::mont` picks RSA's multiplication instead.
 
 use super::cpu::{HaveAvx2, HaveBmi2Adx};
+use super::curve25519_avx_ifma::Curve25519AvxIfma;
 use super::curve25519_ifma::Curve25519Ifma;
 
 macro_rules! mux {
@@ -65,13 +67,17 @@ mux! {
 }
 
 /// X25519 of `scalar` and `point`, little-endian words: `res` is zero for a
-/// point of small order.
+/// point of small order. The AVX-IFMA tier is checked only without AVX-512
+/// IFMA, so the proofs of the AVX-512 tier need nothing of its check.
 #[inline]
 pub(crate) fn curve25519_x25519(res: &mut [u64; 4], scalar: &[u64; 4], point: &[u64; 4]) {
-    match (Curve25519Ifma::check(), HaveBmi2Adx::check()) {
-        (Some(ifma), _) => ifma.x25519(res, scalar, point),
-        (None, Some(_)) => super::curve25519_x25519::curve25519_x25519(res, scalar, point),
-        (None, None) => super::curve25519_x25519_alt::curve25519_x25519_alt(res, scalar, point),
+    match Curve25519Ifma::check() {
+        Some(ifma) => ifma.x25519(res, scalar, point),
+        None => match (Curve25519AvxIfma::check(), HaveBmi2Adx::check()) {
+            (Some(avx_ifma), _) => avx_ifma.x25519(res, scalar, point),
+            (None, Some(_)) => super::curve25519_x25519::curve25519_x25519(res, scalar, point),
+            (None, None) => super::curve25519_x25519_alt::curve25519_x25519_alt(res, scalar, point),
+        },
     }
 }
 
@@ -87,7 +93,7 @@ pub(crate) fn curve25519_x25519base(res: &mut [u64; 4], scalar: &[u64; 4]) {
 
 /// Ed25519 verification's `[base]B + [s0]P0 + [s1]P1`, on curve25519-dalek's
 /// AVX2 backend where it measured faster than s2n-bignum's point routines
-/// ([`HaveAvx2::check_edwards25519`]).
+/// ([`HaveAvx2::check_ed25519_verify`]).
 #[inline]
 pub(crate) fn edwards25519_msm(
     res: &mut [u64; 12],
@@ -95,7 +101,7 @@ pub(crate) fn edwards25519_msm(
     scalars: &[[u64; 4]; 2],
     points: &[[u64; 16]; 2],
 ) {
-    match HaveAvx2::check_edwards25519() {
+    match HaveAvx2::check_ed25519_verify() {
         Some(token) => {
             super::edwards25519_msm_avx2::edwards25519_msm(res, base, scalars, points, token)
         }
