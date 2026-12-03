@@ -328,7 +328,7 @@ with a known reason and a format that reads no arguments. Its core table
 gives the provider `ec = 1`, so the same inputs reach the NIST curves: keys
 imported or generated from any parameters on each curve, signatures and
 verifications with any digest name, parameters, and buffer size, and
-exchanges with a peer of any bytes. The provider takes the compressed points
+exchanges with a peer of any bytes. The provider takes the compressed and hybrid points
 OpenSSL does, which rind's one-shot `agree` refuses, so only uncompressed
 peers must be refused alike.
 
