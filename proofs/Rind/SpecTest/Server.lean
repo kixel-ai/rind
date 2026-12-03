@@ -10,6 +10,7 @@ import Rind.SpecTest.Gcm
 import Rind.SpecTest.Ed25519
 import VerifiedGarbage.Spec.MlDsa
 import Rind.SlhDsa
+import Rind.Xmd.Rfc
 
 /-!
 # The spec server
@@ -198,6 +199,17 @@ def answer (args : List String) : Except String String := do
   | ["shake256", m, n] => return hex (shake256 (← unhex m) (← nat n))
   | ["sha3_256-symcrypt", m] => return hex (Spec.SHA3.sha3_256 (toB (← unhex m))).toList
   | ["shake128-symcrypt", m, n] => return hex (Spec.SHA3.shake128 (toB (← unhex m)) (← nat n)).toList
+  | "xmd" :: h :: dst :: n :: parts =>
+    let (H, B, len) ← hashOf h
+    let msg := (← parts.mapM unhex).flatten
+    return opt (xmd.expand H B len msg (← unhex dst) (← nat n))
+  | ["xmd-p384-field", dst, m] =>
+    match xmd.expand sha384B 128 48 (← unhex m) (← unhex dst) 144 with
+    | some bytes =>
+      let u0 := beBytesOf 48 (beNum (bytes.take 72) % p384)
+      let u1 := beBytesOf 48 (beNum (bytes.drop 72) % p384)
+      return s!"{hex u0} {hex u1}"
+    | none => return "none"
   | ["hmac", h, k, m] =>
     let (H, B, _) ← hashOf h
     return hex (hmac H B (← unhex k) (← unhex m))

@@ -83,6 +83,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Mcu`: `Sha256IramModel`
 - `Portable`: `Compare`
 - `X86_64`: `AeadDispatch`, `AesGcmModel`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `P256Dispatch`, `P384Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `SignatureBuffer`, `TypesExternal`, `XWingModel`
+- `Xmd`: `Model`
 <!-- admin/ledger: end -->
 
 ## HOL Light proofs
@@ -1378,6 +1379,15 @@ included, and the SHA-384 and SHA-512 cases use only SHA-512's.
 `hmac::verify` and `Secret::verify` compare through `low::generic::ct_equal`,
 which `Rind/X86_64/CtEqual.lean` proves returns whether its inputs are equal,
 from axioms restating the HOL Light proofs of the `asm!` compares below it.
+
+`Rind/Xmd/Model.lean` quotes the shared hash-to-curve expansion and its
+three SHA-2 implementations. `Rind/Xmd/Refinement.lean` proves that the
+model's streaming updates and chunk writes give the RFC 9380 result in
+`Rind/Xmd/Rfc.lean`. The per-target `Xmd.lean` applies that result to
+the translated SHA-256, SHA-384, and SHA-512 contexts on x86_64 and aarch64,
+under their SHA block routine and framed input length preconditions.
+The spec tests check Appendix K, including the long DST, and the P-384
+field values from Appendix J.
 
 `PrivateKey` reaches each curve's `Agree` impl through function pointers
 (`Algorithm`'s `generate` and `load`, and `Keyed`'s `Ops`), and `HeaderProtectionKey` each
