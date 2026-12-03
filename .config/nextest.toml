@@ -26,8 +26,8 @@ slow-timeout = { period = "120s", terminate-after = 60 }
 [profile.emulated]
 slow-timeout = { period = "120s", terminate-after = 10 }
 
-# valgrind, through admin/ctgrind. The slowest measured: Wycheproof's RSA-OAEP
-# decryption in the portable backend's 64-bit debug build, 2222 s.
+# valgrind, through admin/ctgrind. The slowest measured: Wycheproof's P-384
+# ECDH vectors in the armv7 debug build, 1225 s.
 [profile.ctgrind]
 slow-timeout = { period = "300s", terminate-after = 18 }
 
