@@ -214,29 +214,12 @@ impl Rind {
     //
     // A function each caller loops over, rather than one loop handing each
     // block to a closure, which Aeneas mistranslates when it captures `&mut`.
-    #[allow(
-        clippy::needless_range_loop,
-        reason = "Aeneas cannot translate the zip it suggests"
-    )]
-    #[expect(
-        clippy::indexing_slicing,
-        reason = "sum is a digest of the key's hash, u another, so sum.len() = u.len() and i < sum.len()"
-    )]
     fn block(&self, salted: &hmac::Streaming, iterations: NonZeroU32, index: u32) -> Digest {
         let mut ctx = salted.clone();
         ctx.update(&index.to_be_bytes());
-        let mut u = ctx.finish();
+        let u = ctx.finish();
         let mut t = u;
-        for _ in 1..iterations.get() {
-            u = self.0.tag(u.as_ref());
-            // Indexes rather than zipping `iter_mut`, which Aeneas cannot
-            // translate; slicing `u` to `t`'s length elides the bounds checks.
-            let sum = t.as_mut();
-            let next = &u.as_ref()[..sum.len()];
-            for i in 0..sum.len() {
-                sum[i] ^= next[i];
-            }
-        }
+        self.0.chain(&mut t, u, iterations.get() - 1);
         t
     }
 }

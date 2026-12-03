@@ -226,6 +226,12 @@ impl Key {
         self.0.sign(data)
     }
 
+    /// PBKDF2's rounds after the first: XORs into `t` each of `rounds`
+    /// tags chained from `u`, for callers that have entered.
+    pub(super) fn chain(&self, t: &mut Digest, u: Digest, rounds: u32) {
+        self.0.chain(t, u, rounds)
+    }
+
     /// Starts a tag computation, for callers that will not keep it.
     pub(super) fn start(&self) -> Streaming {
         self.0.start()
@@ -375,6 +381,15 @@ impl Keyed {
         }
     }
 
+    fn chain(&self, t: &mut Digest, u: Digest, rounds: u32) {
+        match self {
+            Self::Sha1(key) => key.chain(t, u, rounds),
+            Self::Sha256(key) => key.chain(t, u, rounds),
+            Self::Sha384(key) => key.chain(t, u, rounds),
+            Self::Sha512(key) => key.chain(t, u, rounds),
+        }
+    }
+
     fn start(&self) -> Streaming {
         Streaming(match self {
             Self::Sha1(key) => key.start(),
@@ -455,10 +470,22 @@ trait HmacHash: Hash + Sized + 'static {
     fn keyed(key: Keying<Self>) -> Keyed;
 
     fn tagged(hmac: Tagging<Self>) -> Tagged;
+
+    /// PBKDF2's rounds after the first: XORs into `t` each of `rounds`
+    /// HMACs chained from `u`.
+    fn chain(key: &HmacKey<Self>, t: &mut Digest, u: Digest, rounds: u32) {
+        let mut u = u;
+        for _ in 0..rounds {
+            u = key.sign(u.as_ref());
+            for (t, u) in t.as_mut().iter_mut().zip(u.as_ref()) {
+                *t ^= *u;
+            }
+        }
+    }
 }
 
 macro_rules! hmac_hash {
-    ($hash:ident, $variant:ident, $algorithm:ident) => {
+    ($hash:ident, $variant:ident, $algorithm:ident $(, $chain:item)?) => {
         impl HmacHash for $hash {
             const HMAC: &'static Algorithm = &$algorithm;
 
@@ -469,12 +496,34 @@ macro_rules! hmac_hash {
             fn tagged(hmac: Tagging<Self>) -> Tagged {
                 Tagged::$variant(hmac)
             }
+
+            $($chain)?
         }
     };
 }
 
 hmac_hash!(LegacySha1, Sha1, HMAC_SHA1);
-hmac_hash!(Sha256, Sha256, HMAC_SHA256);
+hmac_hash!(
+    Sha256,
+    Sha256,
+    HMAC_SHA256,
+    // SHA-256's own loop: each round's message is the previous 32-byte
+    // digest, finished straight from the keyed states, with no `Digest`
+    // between them.
+    #[expect(clippy::indexing_slicing, reason = "i < 32, each array's length")]
+    fn chain(key: &HmacKey<Self>, t: &mut Digest, u: Digest, rounds: u32) {
+        let (inner, outer) = (&key.inner.0, &key.outer.0);
+        let mut u: [u8; 32] = u.as_ref().try_into().unwrap_or_default();
+        let mut sum: [u8; 32] = (*t).as_ref().try_into().unwrap_or_default();
+        for _ in 0..rounds {
+            u = outer.finish_with(&inner.finish_with(&u));
+            for i in 0..32 {
+                sum[i] ^= u[i];
+            }
+        }
+        t.as_mut().copy_from_slice(&sum);
+    }
+);
 hmac_hash!(Sha384, Sha384, HMAC_SHA384);
 hmac_hash!(Sha512, Sha512, HMAC_SHA512);
 
@@ -489,6 +538,7 @@ struct KeyOps<H: HmacHash> {
     algorithm: &'static Algorithm,
     sign: fn(&HmacKey<H>, &[u8]) -> Digest,
     start: fn(&HmacKey<H>) -> Tagged,
+    chain: fn(&HmacKey<H>, &mut Digest, Digest, u32),
 }
 
 // Not derived, as for `HmacKey`.
@@ -512,6 +562,7 @@ impl<H: HmacHash> Keying<H> {
                         algorithm: H::HMAC,
                         sign: HmacKey::sign,
                         start: Tagging::start,
+                        chain: H::chain,
                     }
                 },
             ),
@@ -524,6 +575,10 @@ impl<H: HmacHash> Keying<H> {
 
     fn start(&self) -> Tagged {
         (self.ops.get().start)(&self.key)
+    }
+
+    fn chain(&self, t: &mut Digest, u: Digest, rounds: u32) {
+        (self.ops.get().chain)(&self.key, t, u, rounds)
     }
 }
 
