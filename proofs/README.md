@@ -190,8 +190,8 @@ those inputs, in any worktree, restores in under a second.
   `x = y`; and `BN_MUL_MONT_SQR8X_SUBROUTINE_CORRECT` for that case, the
   squarings `__bn_sqr8x_mont` runs in `16k + 128` bytes.
   `Rind/Aarch64/RsaMont.lean` restates the joined theorem as an axiom on the
-  wrapper `low::aarch64::mont::mul_mont`, and proves rind's `mont_mul` and
-  `mont_sqr` return their products from it at every width from two words.
+  wrapper `low::aarch64::mont::mul_mont` and proves rind's `mont_mul` and
+  `mont_sqr` return their products on aarch64 Linux for inputs in `MontArgs`.
   The function has no relocations.
 - `x86_64/bn_mul_mont_nohw.ml`: `BN_MUL_MONT_NOHW_SUBROUTINE_CORRECT`, rind's
   proof that the naked function `low::x86_64::mont::bn_mul_mont_nohw`,
