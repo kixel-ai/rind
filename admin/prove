@@ -2845,7 +2845,7 @@ done
 # `Rind/Armv7/Sha512Entry.lean`'s block-function contract, as the portable
 # backend's is.
 for file in QuicDispatch Dispatch P256Dispatch P384Dispatch ChaCha20 CtEqual X25519Bytes X25519 Blockwise \
-    Sha512Context AeadDispatch AeadVec AesGcmApi GcmKey; do
+    Sha512Context AeadDispatch AesGcmApi GcmKey; do
     sed 's/X86_64/Armv7/g; s/x86_64/armv7/g; s/low\.armv7\.cpu/low.arm.cpu/g; s/Rind\.Armv7\.S2nBignum/Rind.Armv7.Curve25519/; s/low\.armv7\.curve25519_ifma\.Curve25519Ifma/low.arm.cpu.HaveNeon/g; s/CurveIfmaLadder/NeonCheck/g; s/CurveIfma/NeonCheck/g; s/Rind\.Armv7\.AwsLc/Rind.Armv7.Sha512Entry/' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Armv7/$file.lean"
 done
@@ -2857,10 +2857,18 @@ sed -i '/-- BEGIN xwing/,/-- END xwing/d' proofs/Rind/Armv7/X25519.lean
 # `Rind.Armv7.AesGcm`, which proves under x86_64's names what x86_64's
 # `AesGcmAead` and `AesGcmAny` do.
 sed -i '/-- BEGIN xchacha/,/-- END xchacha/d' proofs/Rind/Armv7/AeadDispatch.lean
-sed -i 's/^import Rind\.Armv7\.AesGcmAead$/import Rind.Armv7.AesGcm/' proofs/Rind/Armv7/AesGcmApi.lean
+# The Vec model does not account for 32-bit Vec capacity overflow. Keep the
+# generic seal theorem, which assumes the buffer's extend succeeds.
+sed -i 's/^import Rind\.Armv7\.AesGcmAead$/import Rind.Armv7.AesGcm/
+    s/^import Rind\.Armv7\.AeadVec$/import Rind.Armv7.AeadDispatch/
+    /-- BEGIN vec seal/,/-- END vec seal/d' proofs/Rind/Armv7/AesGcmApi.lean
+# Remove an old generated copy because Lake builds every Rind module.
+rm -f proofs/Rind/Armv7/AeadVec.lean
 sed -i 's/^import Rind\.Armv7\.AesGcmAny$/import Rind.Armv7.AesGcmApi/' proofs/Rind/Armv7/GcmKey.lean
 if grep -q 'xchacha' proofs/Rind/Armv7/AeadDispatch.lean ||
+    grep -q 'aes_gcm_seal_append_tag_vec' proofs/Rind/Armv7/AesGcmApi.lean ||
     ! grep -qx 'import Rind.Armv7.AesGcm' proofs/Rind/Armv7/AesGcmApi.lean ||
+    ! grep -qx 'import Rind.Armv7.AeadDispatch' proofs/Rind/Armv7/AesGcmApi.lean ||
     ! grep -qx 'import Rind.Armv7.AesGcmApi' proofs/Rind/Armv7/GcmKey.lean; then
     echo "admin/prove: proofs/Rind/X86_64/{AeadDispatch,AesGcmApi,GcmKey}.lean no longer have the lines armv7's copies rewrite" >&2
     exit 1
