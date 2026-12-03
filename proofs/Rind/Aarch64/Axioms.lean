@@ -1,3 +1,4 @@
+import Rind.Aarch64.Xmd
 import Rind.Aarch64.X25519
 import Rind.Aarch64.P384
 import Rind.Aarch64.P384Keygen
@@ -255,6 +256,29 @@ A change here is a change to the trust base.
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms sha512_family_context
+
+/-- info: 'rind.aarch64.expand_message_xmd_sha256' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha256_block_data_order_hw_spec] -/
+#guard_msgs in
+#print axioms expand_message_xmd_sha256
+
+/-- info: 'rind.aarch64.expand_message_xmd_sha384' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_nohw_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms expand_message_xmd_sha384
+
+/-- info: 'rind.aarch64.expand_message_xmd_sha512' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_nohw_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms expand_message_xmd_sha512
 
 /-- info: 'rind.aarch64.key_new_spec' depends on axioms: [propext,
  Classical.choice,

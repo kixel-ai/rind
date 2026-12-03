@@ -84,7 +84,7 @@ def tool(name, *args):
 
 
 # A line of `proofs/hol-light/objects.txt`, as `admin/prove` parses it.
-HOL_LIGHT_PROOF = re.compile(r"proof (aarch64|x86_64|armv7) [A-Za-z0-9_]+\.(bin|o) ([^ ]+)")
+HOL_LIGHT_PROOF = re.compile(r"proof (aarch64|x86_64|armv7) [A-Za-z0-9_]+\.(?:(bin|o) ([^ ]+)|ml)")
 HOL_LIGHT_DATA = re.compile(r"data (aarch64|x86_64|armv7) [A-Za-z0-9_]+\.bin ([^ ]+)( [1-9][0-9]*)?")
 
 
@@ -106,8 +106,9 @@ def routines():
     for n, line in enumerate(lines, 1):
         if m := HOL_LIGHT_PROOF.fullmatch(line):
             # A `.bin` is an `asm!` block and a `.o` a naked function.
+            # An `.ml` proof reads another's object code, so names no routine.
             arch, ext, path = m.groups()
-            if arch in ARCHES:
+            if arch in ARCHES and path:
                 found.setdefault((arch, path), (arch, "block" if ext == "bin" else "naked", path, path.rsplit("::", 1)[1]))
         elif m := HOL_LIGHT_DATA.fullmatch(line):
             statics.append(m.group(1, 2))

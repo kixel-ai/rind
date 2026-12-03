@@ -83,6 +83,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Mcu`: `Sha256IramModel`
 - `Portable`: `Compare`
 - `X86_64`: `AeadDispatch`, `AesGcmModel`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `P256Dispatch`, `P384Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `SignatureBuffer`, `TypesExternal`, `XWingModel`
+- `Xmd`: `Model`
 <!-- admin/ledger: end -->
 
 ## HOL Light proofs
@@ -365,8 +366,8 @@ those inputs, in any worktree, restores in under a second.
   `_vpaes_consts` through the routine's end, resolving its two calls to
   `_vpaes_preheat` and `_vpaes_encrypt_core` as the linker does. The
   theorem covers the routine from entry to return for a caller in A32 or
-  T32, so every armv7 target. vpaes's key setup, the one that writes this
-  schedule, remains to prove, and no Lean theorem restates it yet.
+  T32, so every armv7 target. `VPAES_ENCRYPT_SAFE` proves that its branch
+  and memory-access trace depends only on the round count and addresses.
 - `armv7/vpaes_ctr32.ml`: `VPAES_CTR32_FIPS197_SUBROUTINE_CORRECT`, rind's
   proof that aws-lc's `vpaes_ctr32_encrypt_blocks` in
   `low::arm::vpaes_armv7`, which armv7 runs for the CTR32 blocks bsaes
@@ -377,6 +378,15 @@ those inputs, in any worktree, restores in under a second.
   `armv7/vpaes_encrypt.ml`, the loop applies whole; `vpaes_encrypt` applies
   it too. `admin/prove` extracts the code from `_vpaes_consts` through the
   routine's end, whose first 0x320 bytes are `vpaes_encrypt.ml`'s.
+  `VPAES_CTR32_ENCRYPT_BLOCKS_SAFE` proves a secret-independent trace
+  for every supported block count, including zero.
+- The `VPAES_SET_ENCRYPT_KEY_{128,192,256}_SUBROUTINE_CORRECT` theorems in
+  `armv7/vpaes_set_encrypt_key.ml` prove that key setup returns zero and
+  stores the round count and all 11, 13 or 15 FIPS 197 round keys in
+  `vpaes_schedule` form. The AES-192 expansion in `common/fips197_192.ml`
+  is checked against all 52 words in FIPS 197 Appendix A.2.
+  `VPAES_SET_ENCRYPT_KEY_SAFE` proves that the key length and public
+  addresses determine the trace and all memory accesses stay in bounds.
 - `armv7/x25519_neon.ml`: `X25519_NEON_SUBROUTINE_CORRECT`, rind's proof
   that BoringSSL's `x25519_NEON` in `low::arm::curve25519`, SUPERCOP's
   `neon2` Montgomery ladder, which armv7 runs for X25519's shared secret
@@ -412,29 +422,46 @@ those inputs, in any worktree, restores in under a second.
   are of the Linux build's object: Apple's text aligns the helpers to 32
   bytes but not the entry, so its calls can reach them at other offsets,
   and no proof covers it.
-- `armv7/chacha_armv4.ml`: `CHACHA20_CTR32_NOHW_SUBROUTINE_CORRECT`, rind's
-  proof that aws-lc's `ChaCha20_ctr32_nohw` in `low::arm::chacha_armv4`,
-  which armv7 runs without NEON and, with it, below 192 bytes, called in
-  place on a nonempty buffer as `chacha20_ctr32` calls it, leaves the
-  buffer the fork's RFC 8439 spec, `chacha20_encrypt`, under the key, the
-  32-bit block counter, which wraps as in the spec, and the nonce.
-  `CHACHA_DR` steps one double round and `CHACHA_ROUNDS` the ten; the
-  output lemmas, over the rounds' and the input's words as variables, add
-  and XOR a block into the buffer, or, for a last partial block, store the
-  keystream over the stack's copy of the input for the byte loop,
-  `CHACHA_BYTES`; and `CHACHA_LOOP` composes them block by block, the
-  buffer's bytes as `chacha_bnum`. The routine reaches its constants
-  through an ADR back to them, which only assembler-local labels name, so
-  `admin/prove` extracts the code from the 32 bytes before the routine
-  through `ChaCha20_ctr32_neon`'s end,
-  `ChaCha20_ctr32_nohw-32..ChaCha20_ctr32_neon`, and the proof reads the
-  constants from that code. The theorem covers the routine from entry to
-  return for a caller in A32 or T32, so every armv7 target. It assumes SP
-  and the key and counter-and-nonce pointers 4-byte aligned; the code, the
-  buffer, the key, the counter and nonce, and the 176-byte frame below SP
-  each below 2^32; the frame apart from the other four; and the buffer
-  apart from the code. The NEON routine remains to prove, and no Lean
-  theorem restates this one yet.
+- `armv7/chacha_armv4.ml`: `CHACHA20_CTR32_NOHW_SUBROUTINE_CORRECT` and
+  `CHACHA20_CTR32_NEON_SUBROUTINE_CORRECT` prove aws-lc's ChaCha20 routines
+  in `low::arm::chacha_armv4` from entry to return for an A32 or T32
+  caller. Called in place, each leaves the buffer equal to the fork's RFC
+  8439 `chacha20_encrypt` under the key, wrapping 32-bit block counter and
+  nonce. The integer theorem covers every nonempty buffer. `CHACHA_DR`
+  proves one double round, `CHACHA_ROUNDS` proves all ten, and `CHACHA_LOOP`
+  composes the blocks and final byte loop.
+  The NEON theorem covers buffers of at least 192 bytes. `CHACHA_NEON_ROUNDS`
+  proves ten interleaved double rounds on three vector states and one integer
+  state. `CHACHA_NEON_OUT` proves the in-place writes for full and partial
+  groups. A remainder of 1–128 bytes after a full group returns to the
+  integer loop on a different stack frame. `CHACHA_NEON_HANDOFF` proves
+  that the routine restores D8–D15 before reusing their save area.
+  Both routines use ADR to reach assembler-local constants.
+  `ChaCha20_ctr32_nohw-32..ChaCha20_ctr32_neon` therefore extracts the 32
+  bytes before the integer entry through the end of the NEON routine,
+  including the integer loop used by the handoff. The theorems assume 4-byte alignment
+  of SP, the key pointer and the counter-and-nonce pointer. The code, buffer,
+  key, counter and nonce, and stack frame must each fit below 2^32. The
+  frame (176 bytes for integer, 256 for NEON) must be separate from the
+  other inputs and the code, and the buffer must be separate from the code.
+  For both routines, the `_ROUNDS_SAFE` theorems give
+  the trace of the ten double rounds, including their loop branches. Each
+  double round makes six word loads and six word stores within the 32-byte
+  spill area. The `_TAIL_SAFE` theorems give the trace
+  of the byte loops: each iteration reads a stack byte and a buffer byte,
+  writes the buffer byte, and branches on the number of bytes left.
+  `CHACHA20_CTR32_NOHW_SUBROUTINE_SAFE` proves the scalar trace from entry
+  to return depends only on the buffer address and length, the two input
+  pointers, SP, and the code and return addresses. Its bounds include the
+  four-byte slot at the caller's SP containing the counter-and-nonce pointer.
+  `CHACHA_NEON_LOOP_SAFE` extends the NEON trace across successive
+  256-byte groups, including the output stores and byte tail. It gives
+  the public remaining length and buffer address when the routine hands
+  up to 128 bytes to the integer loop. `CHACHA20_CTR32_NEON_SUBROUTINE_SAFE`
+  proves the same entry-to-return trace contract as the scalar routine,
+  including this handoff. Its bounds cover the 256-byte frame, 32 bytes of
+  constants, and the caller's four-byte argument slot.
+  Lean composition of both routine contracts through the Rust wrapper is pending.
 
 The fork adds what these proofs need to s2n-bignum: specs from s2n-bignum
 pull requests not yet merged, rind's own RFC 8439 spec of ChaCha20,
@@ -703,7 +730,11 @@ one, and `prefetcht0`, which changes no state and leaks its address; and
 for its AVX-512 key
 setup `vpternlogd` and `vbroadcasti32x4` of a static, the EVEX forms
 `vpxord` of `ymm` registers, `vshufi64x2`, and `vmovdqu8` to memory, and a
-32-bit `dec`. `admin/prove lean` compares
+32-bit `dec`; for its AVX-512 update kernels EVEX.512 forms of all 32 vector
+registers, of a static, and from memory, `vmovdqu8` loads and the opmask
+registers `k1`–`k7` its masked `vmovdqu8` loads, stores, and moves read and
+`kmovq` alone writes, a masked access leaking its mask with its address,
+`bzhi`, and `vpxord` of `xmm` registers. `admin/prove lean` compares
 each x86_64 program's bytes and relocations with the Linux build the same
 way, `rind-asm x86_64` printing them: the function must be the whole of its
 own section, and each RIP-relative operand's `R_X86_64_PC32` relocation must
@@ -712,7 +743,9 @@ with the program's words. `admin/prove vg` cosimulates its instructions and
 branches (`Cosim/RindX86_64.lean`), a `rip` operand reading words placed
 after its instruction and any other RIP-relative operand's displacement
 pointed at the data the case compares, but for the padding, whose bytes that
-comparison checks.
+comparison checks; its cases compare the opmask registers too, which the
+runner loads and stores where the CPU has AVX-512, and VG's, whose model has
+none, do not.
 
 - `Rind/X86_64/Mul4xProof.lean`: `bn_mul4x_mont_correct`, that
   `low::x86_64::mont::bn_mul4x_mont`, aws-lc's 4x Montgomery multiplication
@@ -841,6 +874,13 @@ comparison checks.
   program, which the kernel computes. That they compute GCM's update is not
   yet proven.
 
+- `Rind/X86_64/AesGcmAvx512Asm.lean`: the same of rind's copies of
+  BoringSSL's AVX-512 update kernels, `RindIsa/X86_64/AesGcmAvx512.lean`'s
+  `encUpdate` and `decUpdate`, which mask their last partial vector's load
+  and store: they take the same branches, addresses, and masks. `check`
+  follows the opmask registers, which only `kmovq` writes, as it does the
+  general registers.
+
 - `Rind/Aarch64/Sha256HwAsm.lean`: `sha256_block_data_order_hw_correct`,
   that `low::aarch64::sha256::sha256_block_data_order_hw`, aws-lc's routine
   for the SHA-256 instructions, run from a state its `Pre` holds of (at least
@@ -895,7 +935,8 @@ comparison checks.
 
 - `Rind/X86_64/Taint.lean`: `constantTime_of_check`, the same check for
   rind's x86_64 model. It tracks CF apart from ZF, SF, and OF, since `dec`
-  and `inc` keep CF, and the stack pointer as a register.
+  and `inc` keep CF, the stack pointer as a register, and the opmask
+  registers, whose values a masked access leaks.
 
 - `Rind/X86_64/ChaCha20Poly1305Asm.lean`: `seal_avx2_constant_time` and
   `open_avx2_constant_time`, that rind's copies of aws-lc's AVX2
@@ -1417,6 +1458,15 @@ included, and the SHA-384 and SHA-512 cases use only SHA-512's.
 which `Rind/X86_64/CtEqual.lean` proves returns whether its inputs are equal,
 from axioms restating the HOL Light proofs of the `asm!` compares below it.
 
+`Rind/Xmd/Model.lean` quotes the shared hash-to-curve expansion and its
+three SHA-2 implementations. `Rind/Xmd/Refinement.lean` proves that the
+model's streaming updates and chunk writes give the RFC 9380 result in
+`Rind/Xmd/Rfc.lean`. The per-target `Xmd.lean` applies that result to
+the translated SHA-256, SHA-384, and SHA-512 contexts on x86_64 and aarch64,
+under their SHA block routine and framed input length preconditions.
+The spec tests check Appendix K, including the long DST, and the P-384
+field values from Appendix J.
+
 `PrivateKey` reaches each curve's `Agree` impl through function pointers
 (`Algorithm`'s `generate` and `load`, and `Keyed`'s `Ops`), and `HeaderProtectionKey` each
 cipher's `Mask` impl (`Algorithm`'s `new` and `Masker`'s `mask`), which Aeneas
@@ -1918,7 +1968,7 @@ PCLMULQDQ, from the AEAD API's `Key` down to HACL*'s Vale AES-GCM routines on
 CPUs with AVX and MOVBE but no VAES, and to rind's own by-8 AES-CTR and GHASH
 on CPUs without AVX and for what Vale's routines do not take, in
 `Rind/X86_64/AesGcmAead.lean` and, above `AesGcm`, `Rind/X86_64/AesGcmApi.lean`,
-which `admin/prove` copies to armv7:
+which `admin/prove` copies to armv7 without the `Vec<u8>` specialization:
 
 - `aes_gcm_new`: a key that is not the algorithm's length is refused, and
   otherwise the key holds FIPS 197's round keys for its bytes, as Vale's
@@ -1940,6 +1990,12 @@ which `admin/prove` copies to armv7:
   lengths, the message left as it is, and for the lengths rind takes the
   call succeeds exactly when Vale's `gcm_decrypt_LE` accepts the tag, leaving
   its plaintext in place, and otherwise fails, leaving zeros.
+
+The armv7 copy keeps the generic `aes_gcm_seal_append_tag` theorem, which
+requires the caller to prove that the buffer's `extend` succeeds. The
+`Vec<u8>` specialization is omitted because the model bounds the resulting
+length by `Usize.max` and does not track capacity or the 32-bit
+`isize::MAX` limit on allocation size.
 
 Vale's `gcm_encrypt_LE` and `gcm_decrypt_LE` bound the AAD and message under
 2^32 bytes, so `Rind/Vale.lean` transliterates them without it. Vale's
@@ -2500,7 +2556,8 @@ beyond Lean's own.
 ## Layout
 
 - `hol-light/<arch>/`: rind's HOL Light proofs, one file per routine, on
-  rind's fork of s2n-bignum in `thirdparty/s2n-bignum`.
+  rind's fork of s2n-bignum in `thirdparty/s2n-bignum`. Shared specs that
+  supplement the fork's `common/` live in `hol-light/common/`.
 - `verified-garbage/VerifiedGarbage/`: VG's ISA models and the `Spec`
   modules its theorems state, copied;
   `verified-garbage/RindIsa/`, rind's extension of them and its programs,

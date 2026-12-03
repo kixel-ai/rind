@@ -3,6 +3,7 @@
 # Apple build. Each line other than a comment or a blank one is one of
 #
 #   proof <arch> <file> <path>
+#   proof <arch> <file>.ml
 #   data <arch> <file> <path> [<count>]
 #
 # and both scripts fail on any other.
@@ -14,7 +15,8 @@
 # `first..last` range of them, whose `first` may be `label-n`, `n` bytes
 # before `label`, which `asm_routine` writes; for a `.o`, the naked function
 # `path`'s object, which `asm_function` writes. The proof asserts it is what
-# it lists.
+# it lists. A `proof` line naming a `.ml` file loads that proof, which reads
+# another proof's object code.
 #
 # A `data` line is a static the proofs read through a register, which no
 # relocation names: `<arch>/<file>` is its bytes, which `rind_static` writes,
@@ -40,6 +42,7 @@ proof armv7 sha256_armv4.bin K256..sha256_block_data_order_hw
 proof armv7 sha512_armv4.bin K512..sha512_block_data_order_neon
 proof armv7 vpaes_encrypt.bin _vpaes_consts..vpaes_encrypt
 proof armv7 vpaes_ctr32.bin _vpaes_consts..vpaes_ctr32_encrypt_blocks
+proof armv7 vpaes_set_encrypt_key.ml
 proof armv7 chacha_armv4.bin ChaCha20_ctr32_nohw-32..ChaCha20_ctr32_neon
 proof armv7 x25519_neon.bin x25519_NEON
 proof x86_64 sha512_block_data_order_avx2.o rind::low::x86_64::sha512::sha512_block_data_order_avx2
