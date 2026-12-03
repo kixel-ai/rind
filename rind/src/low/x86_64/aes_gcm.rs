@@ -166,9 +166,9 @@ fn cipher<const ENC: bool>(
         return composed::<ENC>(key, ghash, initial_counter, aad, cipher_inout);
     };
     let table = match ghash.table {
-        GhashTable::Avx512(GhashTableAvx512 { vaes, .. })
-            if len >= AVX512_KERNEL_MINIMUM_CIPHER_LEN =>
-        {
+        GhashTable::Avx512(GhashTableAvx512 {
+            vaes, kernel_from, ..
+        }) if len >= *kernel_from => {
             ghash.add(aad);
             return vaes.cipher::<ENC>(hw_key, initial_counter, ghash, cipher_inout);
         }
@@ -533,11 +533,6 @@ fn _cipher_avx512<const ENC: bool>(
 /// `cipher_avx512` _works_ for shorter lengths, but is not worth it.
 const AVX512_MINIMUM_CIPHER_LEN: usize = 16 * 16;
 
-/// How many message bytes BoringSSL's 512-bit kernel needs to beat the AVX512
-/// by-16 impl: its interleaved AES and GHASH win on long messages, but its
-/// setup costs more on short ones.
-const AVX512_KERNEL_MINIMUM_CIPHER_LEN: usize = 2048;
-
 /// The message length from which pyca/verified-garbage's AES-GCM seals and
 /// opens on the AVX-512 tier, where it runs. On Zen 5 (a Ryzen 9 9950X),
 /// under rind's glue and a 32-byte AAD, its seals took 1.05-1.10x the time of
@@ -811,6 +806,49 @@ mod tests {
         }
     }
 
+    /// Zen 5's 512-byte cutoff, forced onto an AVX-512 table and checked
+    /// against the independent GCM model, for every key size, around the
+    /// cutoff and through the kernel's main loop and tails below 2 KB. The
+    /// host's own cutoff and the Intel SDE rows never cross 512 bytes on
+    /// that path.
+    #[test]
+    fn zen5_cutoff_matches_the_reference() {
+        let Some(token) = HaveAvx512ForAesGcm::check() else {
+            return;
+        };
+        let Some(hw) = HaveAesHardware::check() else {
+            return;
+        };
+        for (key_len, msg_len) in [16, 24, 32]
+            .into_iter()
+            .flat_map(|k| [511, 512, 513, 767, 768, 1350, 2047].map(|m| (k, m)))
+        {
+            let key = vec![0x11u8; key_len];
+            let aes = AesKey::new(&key);
+            let h = aes.encrypt_block(&[0; 16]);
+            let mut table = GhashTableAvx512::new(u128::from_be_bytes(h), hw, token);
+            table.kernel_from = 512;
+            table.vg = None;
+            let slow_table = GhashTable::Avx512(table);
+            let mut nonce = [0u8; 12];
+            nonce[11] = msg_len as u8;
+            let aad = [7u8; 13];
+            let plain = vec![9u8; msg_len];
+            let y0 = counter_block(&nonce);
+            let (want, want_tag) = gcm_model(|b| aes.encrypt_block(b), &y0, &aad, &plain);
+            ct::public_slice(&want);
+            let mut got = plain.clone();
+            let tag = ct::into_public(seal(&aes, &slow_table, &nonce, &aad, &mut got));
+            ct::public_slice(&got);
+            assert_eq!(got, want, "{key_len} {msg_len}");
+            assert_eq!(tag, want_tag, "{key_len} {msg_len}");
+            let valid = open(&aes, &slow_table, &nonce, &aad, &mut got, &want_tag);
+            ct::public_slice(&got);
+            assert!(ct::into_public(valid), "{key_len} {msg_len}");
+            assert_eq!(got, plain, "{key_len} {msg_len}");
+        }
+    }
+
     // An IV other than 96 bits hashes to a counter block whose 32-bit
     // counter may wrap within one message, as GCM's increment does mod 2^32
     // without carrying into the rest of the block: on every path, at lengths
@@ -912,11 +950,8 @@ mod tests {
         };
         // VG's, from its length, as on Zen 5, whichever CPU SDE emulates.
         avx512.vg = Some(LazyVgKey::with(avx512.token.vg_anywhere()));
-        for len in [
-            AVX512_MINIMUM_CIPHER_LEN,
-            AVX512_KERNEL_MINIMUM_CIPHER_LEN,
-            VG_FROM,
-        ] {
+        let kernel_from = avx512.kernel_from;
+        for len in [AVX512_MINIMUM_CIPHER_LEN, kernel_from, VG_FROM] {
             traced_seal_open(&mut rng, &key, &table, len + 200);
         }
         traced_first_open_without_cache(&mut rng, key_len);
