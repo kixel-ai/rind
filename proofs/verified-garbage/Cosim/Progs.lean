@@ -1,6 +1,8 @@
-import VerifiedGarbage.Impl.ChaCha20Poly1305.AArch64.Stitched
-import VerifiedGarbage.Impl.StackScratch.AArch64
-import VerifiedGarbage.TCB.AArch64.Target
+module
+public import VerifiedGarbage.Impl.ChaCha20Poly1305.AArch64.Stitched
+public import VerifiedGarbage.Impl.StackScratch.AArch64
+public import VerifiedGarbage.TCB.AArch64.Target
+@[expose] public section
 
 /-!
 # The code of VG's routines that rind states leakage axioms about

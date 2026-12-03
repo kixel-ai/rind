@@ -2735,8 +2735,10 @@ vg_hmac_none() {
     sed -e "s/X86_64/$dir/g; s/x86_64/${dir,,}/g" \
         proofs/Rind/X86_64/HmacDispatch.lean >"proofs/Rind/$dir/HmacDispatch.lean"
     cat >"proofs/Rind/$dir/VgHmac.lean" <<LEAN
-import Rind.$dir.Hmac
-import Rind.$dir.Sha512
+module
+public import Rind.$dir.Hmac
+public import Rind.$dir.Sha512
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 
 /-!
@@ -2854,11 +2856,11 @@ sed -i '/-- BEGIN xwing/,/-- END xwing/d' proofs/Rind/Armv7/X25519.lean
 # `Rind.Armv7.AesGcm`, which proves under x86_64's names what x86_64's
 # `AesGcmAead` and `AesGcmAny` do.
 sed -i '/-- BEGIN xchacha/,/-- END xchacha/d' proofs/Rind/Armv7/AeadDispatch.lean
-sed -i 's/^import Rind\.Armv7\.AesGcmAead$/import Rind.Armv7.AesGcm/' proofs/Rind/Armv7/AesGcmApi.lean
-sed -i 's/^import Rind\.Armv7\.AesGcmAny$/import Rind.Armv7.AesGcmApi/' proofs/Rind/Armv7/GcmKey.lean
+sed -i 's/^public import Rind\.Armv7\.AesGcmAead$/public import Rind.Armv7.AesGcm/' proofs/Rind/Armv7/AesGcmApi.lean
+sed -i 's/^public import Rind\.Armv7\.AesGcmAny$/public import Rind.Armv7.AesGcmApi/' proofs/Rind/Armv7/GcmKey.lean
 if grep -q 'xchacha' proofs/Rind/Armv7/AeadDispatch.lean ||
-    ! grep -qx 'import Rind.Armv7.AesGcm' proofs/Rind/Armv7/AesGcmApi.lean ||
-    ! grep -qx 'import Rind.Armv7.AesGcmApi' proofs/Rind/Armv7/GcmKey.lean; then
+    ! grep -qx 'public import Rind.Armv7.AesGcm' proofs/Rind/Armv7/AesGcmApi.lean ||
+    ! grep -qx 'public import Rind.Armv7.AesGcmApi' proofs/Rind/Armv7/GcmKey.lean; then
     echo "admin/prove: proofs/Rind/X86_64/{AeadDispatch,AesGcmApi,GcmKey}.lean no longer have the lines armv7's copies rewrite" >&2
     exit 1
 fi
@@ -2880,8 +2882,10 @@ hol_list() {
 # sources, so that no hand copy of them is trusted:
 # `proofs/Rind/Aarch64/MlKemRoutines.lean` checks rind's against them.
 {
+    echo "module"
     echo "-- Written by admin/prove from thirdparty/s2n-bignum/arm/proofs: the tables"
     echo "-- s2n-bignum's ML-KEM theorems assume. Do not edit."
+    echo "@[expose] public section"
     echo "namespace rind.aarch64.MlKemTables"
     for row in \
         "mlkem_ntt ntt_zetas_layer01234 nttZetasLayer01234 Int" \

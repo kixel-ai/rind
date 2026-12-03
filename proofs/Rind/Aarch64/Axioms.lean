@@ -1,36 +1,38 @@
-import Rind.Aarch64.X25519
-import Rind.Aarch64.P384
-import Rind.Aarch64.P384Keygen
-import Rind.Aarch64.Sha512
-import Rind.Aarch64.Pbkdf2
-import Rind.Aarch64.Pbkdf2Vg
-import Rind.Aarch64.P256
-import Rind.Aarch64.ChaCha20
-import Rind.Aarch64.Ed25519
-import Rind.Aarch64.Ed25519Verify
-import Rind.Aarch64.Sha3
-import Rind.Aarch64.P256Signature
-import Rind.Aarch64.P384Signature
-import Rind.Aarch64.AesModesLow
-import Rind.Aarch64.AesKw
-import Rind.Aarch64.AesModesApi
-import Rind.Aarch64.MlKemCoding
-import Rind.Aarch64.MlKemGeneric
-import Rind.Aarch64.MlKemPke
-import Rind.Aarch64.MlKemEncrypt
-import Rind.Aarch64.MlKemSample
-import Rind.Aarch64.MlKemKem
-import Rind.Aarch64.MlKemDecapKey
-import Rind.Aarch64.GhashPmull
-import Rind.Aarch64.AesGcm
-import Rind.Aarch64.AesGcmLong
-import Rind.Aarch64.GcmKey
-import Rind.Aarch64.ChaCha20Poly1305
-import Rind.Aarch64.VgChaCha20Poly1305
-import Rind.Aarch64.ChaCha20Neon
-import Rind.Aarch64.VgChaCha20Poly1305Ct
-import Rind.Aarch64.VgAesGcm
-import Rind.Aarch64.XWing
+module
+public import Rind.Aarch64.X25519
+public import Rind.Aarch64.P384
+public import Rind.Aarch64.P384Keygen
+public import Rind.Aarch64.Sha512
+public import Rind.Aarch64.Pbkdf2
+public import Rind.Aarch64.Pbkdf2Vg
+public import Rind.Aarch64.P256
+public import Rind.Aarch64.ChaCha20
+public import Rind.Aarch64.Ed25519
+public import Rind.Aarch64.Ed25519Verify
+public import Rind.Aarch64.Sha3
+public import Rind.Aarch64.P256Signature
+public import Rind.Aarch64.P384Signature
+public import Rind.Aarch64.AesModesLow
+public import Rind.Aarch64.AesKw
+public import Rind.Aarch64.AesModesApi
+public import Rind.Aarch64.MlKemCoding
+public import Rind.Aarch64.MlKemGeneric
+public import Rind.Aarch64.MlKemPke
+public import Rind.Aarch64.MlKemEncrypt
+public import Rind.Aarch64.MlKemSample
+public import Rind.Aarch64.MlKemKem
+public import Rind.Aarch64.MlKemDecapKey
+public import Rind.Aarch64.GhashPmull
+public import Rind.Aarch64.AesGcm
+public import Rind.Aarch64.AesGcmLong
+public import Rind.Aarch64.GcmKey
+public import Rind.Aarch64.ChaCha20Poly1305
+public import Rind.Aarch64.VgChaCha20Poly1305
+public import Rind.Aarch64.ChaCha20Neon
+public import Rind.Aarch64.VgChaCha20Poly1305Ct
+public import Rind.Aarch64.VgAesGcm
+public import Rind.Aarch64.XWing
+@[expose] public section
 open rind.aarch64
 
 /-!

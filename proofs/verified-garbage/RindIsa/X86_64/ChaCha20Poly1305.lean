@@ -1,4 +1,6 @@
-import RindIsa.X86_64.PolyHashAd
+module
+public import RindIsa.X86_64.PolyHashAd
+@[expose] public section
 
 /-!
 # ChaCha20-Poly1305's AVX2 seal and open

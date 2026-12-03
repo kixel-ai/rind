@@ -1,10 +1,12 @@
-import Rind.Armv7.ChaCha20
-import Rind.Armv7.X25519
-import Rind.Armv7.Ed25519
-import Rind.Armv7.AesNohwKey
-import Rind.Armv7.GcmKey
-import Rind.Armv7.GhashNeon
-import Rind.Armv7.Sha256Entry
+module
+public import Rind.Armv7.ChaCha20
+public import Rind.Armv7.X25519
+public import Rind.Armv7.Ed25519
+public import Rind.Armv7.AesNohwKey
+public import Rind.Armv7.GcmKey
+public import Rind.Armv7.GhashNeon
+public import Rind.Armv7.Sha256Entry
+@[expose] public section
 open rind.armv7
 
 /-!

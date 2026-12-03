@@ -1,9 +1,11 @@
-import Rind.Aarch64.Funs
-import Rind.Spec
-import Rind.Ed25519
-import Rind.Keccak
-import Rind.Nist
-import Rind.S2nGcm
+module
+public import Rind.Aarch64.Funs
+public import Rind.Spec
+public import Rind.Ed25519
+public import Rind.Keccak
+public import Rind.Nist
+public import Rind.S2nGcm
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 
 /-!

@@ -1,6 +1,8 @@
-import Rind.X86_64.ChaCha20
-import Rind.X86_64.AeadVec
-import Rind.X86_64.AesKey
+module
+public import Rind.X86_64.ChaCha20
+public import Rind.X86_64.AeadVec
+public import Rind.X86_64.AesKey
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 
 /-!

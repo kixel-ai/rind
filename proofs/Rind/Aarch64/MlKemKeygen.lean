@@ -1,4 +1,6 @@
-import Rind.Aarch64.MlKemSample
+module
+public import Rind.Aarch64.MlKemSample
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.mlkem rind.spec.s2n
 
 /-!

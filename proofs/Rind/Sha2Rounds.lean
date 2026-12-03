@@ -1,6 +1,8 @@
-import Aeneas
-import Rind.HashSpec
-import Rind.Sha2
+module
+public import Aeneas
+public import Rind.HashSpec
+public import Rind.Sha2
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 
 /-!

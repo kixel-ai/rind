@@ -1,16 +1,18 @@
-import RindIsa.AArch64.ChaCha20Poly1305
-import RindIsa.AArch64.Sha256Hw
-import RindIsa.X86_64.AesGcmAvx2
-import RindIsa.X86_64.ChaCha20Poly1305
-import RindIsa.X86_64.Mul4x
-import RindIsa.X86_64.GcmInitAvx2
-import RindIsa.X86_64.GcmInitAvx512
-import RindIsa.X86_64.Mulx4x
-import RindIsa.X86_64.PolyHashAd
-import RindIsa.X86_64.Sqrx8x
-import RindIsa.X86_64.Sqrx8xMont
-import RindIsa.X86_64.Sqr8x
-import RindIsa.X86_64.Sqr8xMont
+module
+public import RindIsa.AArch64.ChaCha20Poly1305
+public import RindIsa.AArch64.Sha256Hw
+public import RindIsa.X86_64.AesGcmAvx2
+public import RindIsa.X86_64.ChaCha20Poly1305
+public import RindIsa.X86_64.Mul4x
+public import RindIsa.X86_64.GcmInitAvx2
+public import RindIsa.X86_64.GcmInitAvx512
+public import RindIsa.X86_64.Mulx4x
+public import RindIsa.X86_64.PolyHashAd
+public import RindIsa.X86_64.Sqrx8x
+public import RindIsa.X86_64.Sqrx8xMont
+public import RindIsa.X86_64.Sqr8x
+public import RindIsa.X86_64.Sqr8xMont
+@[expose] public section
 
 /-! The functions rind proves in its models of AArch64 and x86_64, which
 `rind-asm` prints and `vg-cosim --rind` cosimulates. -/

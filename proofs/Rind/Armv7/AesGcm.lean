@@ -1,6 +1,8 @@
-import Rind.Armv7.AesNohwCtr
-import Rind.Armv7.GhashNohw
-import Rind.Armv7.CtEqual
+module
+public import Rind.Armv7.AesNohwCtr
+public import Rind.Armv7.GhashNohw
+public import Rind.Armv7.CtEqual
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.vale rind.simd Polynomial
 
 /-!

@@ -1,7 +1,9 @@
-import Rind.Aarch64.AesGcmLong
-import Rind.Aarch64.VgAesGcm
-import Rind.Aarch64.CtEqual
-import Rind.Aarch64.AeadVec
+module
+public import Rind.Aarch64.AesGcmLong
+public import Rind.Aarch64.VgAesGcm
+public import Rind.Aarch64.CtEqual
+public import Rind.Aarch64.AeadVec
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.vale rind.simd
 
 /-!

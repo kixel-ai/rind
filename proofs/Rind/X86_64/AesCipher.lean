@@ -1,5 +1,7 @@
-import Rind.X86_64.AesKey
-import Rind.X86_64.Dispatch
+module
+public import Rind.X86_64.AesKey
+public import Rind.X86_64.Dispatch
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.vale rind.simd
 
 /-!
