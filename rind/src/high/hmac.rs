@@ -226,10 +226,11 @@ impl Key {
         self.0.sign(data)
     }
 
-    /// PBKDF2's rounds after the first: XORs into `t` each of `rounds`
-    /// tags chained from `u`, for callers that have entered.
-    pub(super) fn chain(&self, t: &mut Digest, u: Digest, rounds: u32) {
-        self.0.chain(t, u, rounds)
+    /// PBKDF2's rounds after the first: XORs into `t`, which holds the
+    /// first, each of `rounds` tags chained from it, for callers that have
+    /// entered.
+    pub(super) fn chain(&self, t: &mut Digest, rounds: u32) {
+        self.0.chain(t, rounds)
     }
 
     /// Starts a tag computation, for callers that will not keep it.
@@ -381,12 +382,12 @@ impl Keyed {
         }
     }
 
-    fn chain(&self, t: &mut Digest, u: Digest, rounds: u32) {
+    fn chain(&self, t: &mut Digest, rounds: u32) {
         match self {
-            Self::Sha1(key) => key.chain(t, u, rounds),
-            Self::Sha256(key) => key.chain(t, u, rounds),
-            Self::Sha384(key) => key.chain(t, u, rounds),
-            Self::Sha512(key) => key.chain(t, u, rounds),
+            Self::Sha1(key) => key.chain(t, rounds),
+            Self::Sha256(key) => key.chain(t, rounds),
+            Self::Sha384(key) => key.chain(t, rounds),
+            Self::Sha512(key) => key.chain(t, rounds),
         }
     }
 
@@ -471,10 +472,10 @@ trait HmacHash: Hash + Sized + 'static {
 
     fn tagged(hmac: Tagging<Self>) -> Tagged;
 
-    /// PBKDF2's rounds after the first: XORs into `t` each of `rounds`
-    /// HMACs chained from `u`.
-    fn chain(key: &HmacKey<Self>, t: &mut Digest, u: Digest, rounds: u32) {
-        let mut u = u;
+    /// PBKDF2's rounds after the first: XORs into `t`, which holds the
+    /// first, each of `rounds` HMACs chained from it.
+    fn chain(key: &HmacKey<Self>, t: &mut Digest, rounds: u32) {
+        let mut u = *t;
         for _ in 0..rounds {
             u = key.sign(u.as_ref());
             for (t, u) in t.as_mut().iter_mut().zip(u.as_ref()) {
@@ -511,10 +512,10 @@ hmac_hash!(
     // digest, finished straight from the keyed states, with no `Digest`
     // between them.
     #[expect(clippy::indexing_slicing, reason = "i < 32, each array's length")]
-    fn chain(key: &HmacKey<Self>, t: &mut Digest, u: Digest, rounds: u32) {
+    fn chain(key: &HmacKey<Self>, t: &mut Digest, rounds: u32) {
         let (inner, outer) = (&key.inner.0, &key.outer.0);
-        let mut u: [u8; 32] = u.as_ref().try_into().unwrap_or_default();
         let mut sum: [u8; 32] = (*t).as_ref().try_into().unwrap_or_default();
+        let mut u = sum;
         for _ in 0..rounds {
             u = outer.finish_with(&inner.finish_with(&u));
             for i in 0..32 {
@@ -538,7 +539,7 @@ struct KeyOps<H: HmacHash> {
     algorithm: &'static Algorithm,
     sign: fn(&HmacKey<H>, &[u8]) -> Digest,
     start: fn(&HmacKey<H>) -> Tagged,
-    chain: fn(&HmacKey<H>, &mut Digest, Digest, u32),
+    chain: fn(&HmacKey<H>, &mut Digest, u32),
 }
 
 // Not derived, as for `HmacKey`.
@@ -577,8 +578,8 @@ impl<H: HmacHash> Keying<H> {
         (self.ops.get().start)(&self.key)
     }
 
-    fn chain(&self, t: &mut Digest, u: Digest, rounds: u32) {
-        (self.ops.get().chain)(&self.key, t, u, rounds)
+    fn chain(&self, t: &mut Digest, rounds: u32) {
+        (self.ops.get().chain)(&self.key, t, rounds)
     }
 }
 

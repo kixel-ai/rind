@@ -217,9 +217,11 @@ impl Rind {
     fn block(&self, salted: &hmac::Streaming, iterations: NonZeroU32, index: u32) -> Digest {
         let mut ctx = salted.clone();
         ctx.update(&index.to_be_bytes());
-        let u = ctx.finish();
-        let mut t = u;
-        self.0.chain(&mut t, u, iterations.get() - 1);
+        let mut t = ctx.finish();
+        let rounds = iterations.get() - 1;
+        if rounds > 0 {
+            self.0.chain(&mut t, rounds);
+        }
         t
     }
 }
