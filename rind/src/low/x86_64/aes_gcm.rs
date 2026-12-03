@@ -169,11 +169,9 @@ fn cipher<const ENC: bool>(
         return composed::<ENC>(key, ghash, initial_counter, aad, cipher_inout);
     };
     let table = match ghash.table {
-        GhashTable::Avx512(GhashTableAvx512 {
-            vaes,
-            kernel_min_len,
-            ..
-        }) if len >= *kernel_min_len => {
+        GhashTable::Avx512(GhashTableAvx512 { vaes, zen5, .. })
+            if use_avx512_kernel(ENC, hw_key, *zen5, len) =>
+        {
             ghash.add(aad);
             return vaes.cipher::<ENC>(hw_key, initial_counter, ghash, cipher_inout);
         }
@@ -547,6 +545,39 @@ fn _cipher_avx512<const ENC: bool>(
 /// `cipher_avx512` _works_ for shorter lengths, but is not worth it.
 const AVX512_MINIMUM_CIPHER_LEN: usize = 16 * 16;
 
+/// From here the VAES kernel wins on every AVX-512 CPU.
+const AVX512_KERNEL_MINIMUM_CIPHER_LEN: usize = 2048;
+
+/// Keeps the by-16 path where VAES setup or its tail costs more on Zen 5.
+#[inline(always)]
+fn use_avx512_kernel(encrypt: bool, key: &HwKey, zen5: bool, len: usize) -> bool {
+    if len < AVX512_MINIMUM_CIPHER_LEN {
+        return false;
+    }
+    if len >= AVX512_KERNEL_MINIMUM_CIPHER_LEN {
+        return true;
+    }
+    if !zen5 {
+        return false;
+    }
+    if encrypt {
+        // The two kernels loop in 256-byte chunks. VAES wins sooner on
+        // seals with up to two 64-byte vectors left (three for AES-256).
+        let tail = len % AVX512_MINIMUM_CIPHER_LEN;
+        match key {
+            HwKey::Aes128(_) => len >= 1024 || (len >= 512 && tail < 128),
+            HwKey::Aes192(_) => len >= 768 || tail < 128,
+            HwKey::Aes256(_) => len >= 768 || tail <= 192,
+        }
+    } else {
+        match key {
+            HwKey::Aes128(_) => !matches!(len, 256 | 449..=512),
+            HwKey::Aes192(_) => len != 256,
+            HwKey::Aes256(_) => true,
+        }
+    }
+}
+
 /// The message length from which pyca/verified-garbage's AES-GCM seals and
 /// opens on the AVX-512 tier, where it runs. On Zen 5 (a Ryzen 9 9950X),
 /// under rind's glue and a 32-byte AAD, its seals took 1.05-1.10x the time of
@@ -731,7 +762,8 @@ mod tests {
             ct::secret_slice(&key);
             let fast = AesKey::new(&key);
             let h = fast.encrypt_block(&[0; 16]);
-            let fast_table = GhashTable::new(u128::from_be_bytes(h), key_len);
+            let fast_table = GhashTable::new(u128::from_be_bytes(h));
+            let mut zen5_edges = Vec::new();
             let mut slow = vec![(
                 AesKey::Nohw(NohwKey::new(&key)),
                 GhashTable::Nohw(NohwTable::new(&h)),
@@ -751,20 +783,27 @@ mod tests {
                     let kernel = AvxKernel::new(&clmul, h, token);
                     slow.push((AesKey::new(&key), GhashTable::Avx(clmul, kernel)));
                 }
-                // Both AVX-512 crossovers, with the short VAES threshold
-                // and VG's AES-GCM on the Zen 5 path.
                 if let Some(token) = HaveAvx512ForAesGcm::check() {
-                    for (kernel_min_len, vg) in [
-                        (GhashTableAvx512::KERNEL_MIN_LEN, None),
-                        (
-                            GhashTableAvx512::zen5_kernel_min_len(key_len),
-                            Some(token.vg_anywhere()),
-                        ),
-                    ] {
-                        let mut table =
-                            GhashTableAvx512::new(u128::from_be_bytes(h), key_len, hw, token);
-                        table.vg = vg.map(LazyVgKey::with);
-                        table.kernel_min_len = kernel_min_len;
+                    let AesKey::Hw(hw_key) = &fast else {
+                        panic!("AVX-512 needs AES-NI");
+                    };
+                    let (seals, opens): (&[usize], &[usize]) = match hw_key {
+                        HwKey::Aes128(_) => (&[512, 640, 768, 896, 1024], &[257, 449, 513]),
+                        HwKey::Aes192(_) => (&[256, 384, 512, 640, 768], &[257]),
+                        HwKey::Aes256(_) => (&[256, 449, 512, 705, 768], &[256]),
+                    };
+                    for (encrypt, edges) in [(true, seals), (false, opens)] {
+                        for (i, &edge) in edges.iter().enumerate() {
+                            let vaes = i % 2 == 0;
+                            assert_eq!(use_avx512_kernel(encrypt, hw_key, true, edge - 1), !vaes);
+                            assert_eq!(use_avx512_kernel(encrypt, hw_key, true, edge), vaes);
+                            zen5_edges.push(edge);
+                        }
+                    }
+                    for zen5 in [false, true] {
+                        let mut table = GhashTableAvx512::new(u128::from_be_bytes(h), hw, token);
+                        table.zen5 = zen5;
+                        table.vg = zen5.then(|| LazyVgKey::with(token.vg_anywhere()));
                         slow.push((AesKey::new(&key), GhashTable::Avx512(table)));
                     }
                 }
@@ -777,11 +816,11 @@ mod tests {
                 AVX_VALE_SEAL_FROM,
                 VAES_AVX2_VALE_OPEN_BELOW,
                 VAES_AVX2_VALE_SEAL_BELOW,
-                GhashTableAvx512::zen5_kernel_min_len(key_len),
-                GhashTableAvx512::KERNEL_MIN_LEN,
+                AVX512_KERNEL_MINIMUM_CIPHER_LEN,
                 VG_FROM,
             ]
             .into_iter()
+            .chain(zen5_edges)
             .flat_map(|n| [n.saturating_sub(1), n, n + 1]);
             let mut msg_lens = vec![
                 0, 1, 15, 16, 17, 95, 96, 97, 112, 127, 128, 129, 255, 256, 257, 287, 288, 289,
@@ -793,7 +832,7 @@ mod tests {
             msg_lens.sort_unstable();
             msg_lens.dedup();
 
-            for aad_len in [0, 1, 16, 17] {
+            for aad_len in [0, 1, 13, 16, 17, 32] {
                 for &msg_len in &msg_lens {
                     let nonce = bytes(12, msg_len as u32).try_into().unwrap();
                     let aad = bytes(aad_len, 2);
@@ -861,7 +900,7 @@ mod tests {
                 let clmul = ClmulTable::new(u128::from_be_bytes(h), hw);
                 paths.push((AesKey::new(&key), GhashTable::Clmul(clmul)));
             }
-            paths.push((fast, GhashTable::new(u128::from_be_bytes(h), key_len)));
+            paths.push((fast, GhashTable::new(u128::from_be_bytes(h))));
 
             for (key, table) in &paths {
                 let starts = [0xffff_ffffu32, 0xffff_fffe, 0xffff_ff00, 0xffff_f000, 7];
@@ -933,16 +972,19 @@ mod tests {
         avx512.vg = Some(LazyVgKey::with(avx512.token.vg_anywhere()));
         // Trace by-16 and the long VAES path before switching to Zen 5's
         // earlier VAES crossover, independently of the emulated CPU.
-        let kernel_min_len = GhashTableAvx512::KERNEL_MIN_LEN;
-        avx512.kernel_min_len = kernel_min_len;
+        avx512.zen5 = false;
         traced_seal_open(&mut rng, &key, &table, AVX512_MINIMUM_CIPHER_LEN + 200);
-        traced_seal_open(&mut rng, &key, &table, kernel_min_len + 200);
+        traced_seal_open(
+            &mut rng,
+            &key,
+            &table,
+            AVX512_KERNEL_MINIMUM_CIPHER_LEN + 200,
+        );
         let GhashTable::Avx512(avx512) = &mut table else {
             panic!("AVX-512 VAES");
         };
-        let zen5_min_len = GhashTableAvx512::zen5_kernel_min_len(key_len);
-        avx512.kernel_min_len = zen5_min_len;
-        traced_seal_open(&mut rng, &key, &table, zen5_min_len + 200);
+        avx512.zen5 = true;
+        traced_seal_open(&mut rng, &key, &table, 512 + 73);
         traced_seal_open(&mut rng, &key, &table, VG_FROM + 200);
         // A clone seals and opens with its copy of VG's context.
         let (key, table) = ct_sde::traced(|| (key.clone(), table.clone()));
@@ -974,7 +1016,7 @@ mod tests {
         ct_sde::traced(|| {
             let key = AesKey::new(&key);
             let h = key.encrypt_block(&[0; 16]);
-            (key, GhashTable::new(u128::from_be_bytes(h), key_len))
+            (key, GhashTable::new(u128::from_be_bytes(h)))
         })
     }
 

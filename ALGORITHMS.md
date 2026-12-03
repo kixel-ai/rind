@@ -1127,8 +1127,10 @@ dependency. There is also an optional AVX-512 by-16 AES-CTR
 and GHASH.  It uses dynamic CPU feature detection, so AVX-512 is not required at runtime.
 On cores with VAES, BoringSSL's kernels, which interleave AES-CTR and GHASH, take
 long messages, as rind's structured copies of them. The 512-bit kernel runs
-from 2 KB, or on Zen 5 from 512 bytes for AES-128 and AES-192 and 256 bytes for
-AES-256. The 256-bit kernel runs from 256 bytes on VAES cores without AVX-512.
+from 2 KB. Zen 5 also uses it from 256 bytes where it wins. Seals switch
+according to key size and the bytes left after the last 256-byte chunk.
+Opens keep by-16 at a few short lengths where its measured time wins or
+ties. The 256-bit kernel runs from 256 bytes on VAES cores without AVX-512.
 On Zen 5, messages of 6 KB or more with a 96-bit nonce run [verified-garbage]'s
 AVX-512 seal and open instead, which took 0.85-1.01x the 512-bit kernel's
 time there from 6 to 64 KB, but 1.02-1.25x at 2 to 5 KB. Their key context
