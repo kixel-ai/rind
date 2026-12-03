@@ -9,6 +9,9 @@
 //! model, that both routines compute RFC 8439's encryption in place. The
 //! integer theorem covers every nonempty buffer and the NEON theorem covers
 //! buffers of at least 192 bytes. Both cover return to an A32 or T32 caller.
+//! For both routines, branches and memory accesses from entry to return
+//! depend only on the public addresses and length, including when the NEON
+//! routine hands the remaining bytes to the integer loop.
 
 use super::cpu::HaveNeon;
 

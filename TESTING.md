@@ -78,6 +78,21 @@ test on Unix, so it runs wherever the [tier table](#tiers) runs the tests;
 `planted_over_read_faults` shows a read one byte past either end kills a
 forked child.
 
+`admin/ctgrind` leaves out `tests/wycheproof.rs`. Valgrind's constant-time
+check follows the path, not the values: a constant-time path branches only on
+public lengths and parameters, so memcheck flags a secret branch on any input
+that takes the path, and the marked unit tests take those paths with valid and
+refused input, ACVP's sets and Wycheproof's ECDH, ML-KEM, HPKE, and ML-DSA
+vectors among them. Built with the hooks, the suite's only memcheck errors, on
+x86_64 and the portable backend, were its own comparisons of secret outputs.
+Without them, valgrind checks only memory. AddressSanitizer runs the
+Wycheproof vectors through the x86_64 and aarch64 backends' Rust code; on the
+portable and armv7 backends nothing checks memory under them, but their
+unsafe code and assembly take only lengths and limb counts, which memcheck
+checks under the marked unit tests: `low::guard_pages`'s lengths for the
+kernels that take a caller's slice, and the Montgomery routines' width sweeps,
+odd and multiple-of-eight limb counts among them, for the RSA arithmetic.
+
 `admin/testing`, in `just ci`, fails when an export, fuzz target, differential
 test, constant-time test, zeroing test, vector file, or CCTV/imported-vector test is missing
 from the [primitives table](#primitives), when the table names one the code lacks,

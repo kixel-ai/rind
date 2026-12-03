@@ -192,8 +192,10 @@ establishes, and what it does not:
   own routine, as for RSA's RSAZ exponentiation, aws-lc-rs compares that
   routine with itself, so it checks rind's glue around it, and the oracle
   checks the routine. On aarch64 and x86_64 rind runs its own structured
-  copies of aws-lc's ChaCha20-Poly1305, which aws-lc-rs's originals check. On x86_64 with VAES and no AVX-512, AES-GCM's long messages run
-  rind's copies of BoringSSL's AVX2 update kernels, which aws-lc-rs checks.
+  copies of aws-lc's ChaCha20-Poly1305, which aws-lc-rs's originals check. On x86_64 with VAES,
+  AES-GCM's long messages run rind's copies of BoringSSL's update kernels,
+  the AVX2 ones from 256 bytes without AVX-512 and the AVX-512 ones from 2 KB
+  with it, which aws-lc-rs checks.
   wasm runs none, since aws-lc does not build
   for it.
 - **Fuzz targets**, weekly for twenty minutes each against aws-lc-rs,
@@ -298,7 +300,7 @@ Hand-written arithmetic no proof covers, by where it came from:
   routine. rind's structured copies of aws-lc's aarch64 ChaCha20-Poly1305
   and its x86_64 seal and open are proven constant-time but not correct, and
   aws-lc-rs's originals check them; so are its copies of BoringSSL's AVX2
-  AES-GCM update kernels, which aws-lc-rs checks.
+  and AVX-512 AES-GCM update kernels, which aws-lc-rs checks.
 - **Graviola's** code under AES, GHASH, SHA-256, HMAC, P-256, P-384,
   ML-KEM, and RSA, wherever ALGORITHMS.md names it. Vectors, differential
   tests independent of it, and fuzzing reach each.

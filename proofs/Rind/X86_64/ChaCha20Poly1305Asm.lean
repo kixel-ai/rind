@@ -31,7 +31,7 @@ namespace rind.x86_64.chacha20poly1305asm
 
 /-- What two runs are known to agree on at the start: `rcx`, `rdx`, `rsp`,
 `rsi`, `rdi`, `r8`, and `r9`. -/
-def start : Taint := ⟨2 ^ 1 + 2 ^ 2 + 2 ^ 4 + 2 ^ 6 + 2 ^ 7 + 2 ^ 8 + 2 ^ 9, false, false⟩
+def start : Taint := ⟨2 ^ 1 + 2 ^ 2 + 2 ^ 4 + 2 ^ 6 + 2 ^ 7 + 2 ^ 8 + 2 ^ 9, false, false, 0⟩
 
 /-- Two states agree on the arguments, the stack pointer, and the address of
 the constants. -/
@@ -44,8 +44,8 @@ def Pub (s₁ s₂ : Rind.X86_64.State) : Prop :=
 theorem agree_of_pub {s₁ s₂ : Rind.X86_64.State} (h : Pub s₁ s₂) :
     Agree [constsName] start s₁ s₂ := by
   obtain ⟨hdi, hsi, hdx, hcx, h8, h9, hsp, hk⟩ := h
-  refine ⟨fun r hr => ?_, fun hf => absurd hf (by decide), fun hf => absurd hf (by decide),
-    fun n hn => ?_⟩
+  refine Agree.of_agreeV ⟨fun r hr => ?_, fun hf => absurd hf (by decide), fun hf => absurd hf (by decide),
+    fun n hn => ?_⟩ rfl
   · cases r <;> first | assumption | exact absurd hr (by decide)
   · simp only [List.mem_cons, List.not_mem_nil, or_false] at hn
     subst hn; exact hk
