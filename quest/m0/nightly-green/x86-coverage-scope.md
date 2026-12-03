@@ -14,7 +14,6 @@ The x86_64 native coverage job finishes well within its GitHub Actions timeout w
 ## Related
 
 - [The nightly coverage gate passes, and stops failing on drift alone](/quest/m0/coverage-gate-baseline.md) - separate baseline-drift issue in the `gate` job
-- [Run million-case ML-KEM CCTV once per distinct CPU tier](/quest/m0/release-checks/cpu-tier-cctv-dedup.md) - uses the same CPU-mask-to-implementation map
 
 ## Closes
 

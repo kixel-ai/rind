@@ -82,7 +82,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Armv7`: `FunsExternal`
 - `Mcu`: `Sha256IramModel`
 - `Portable`: `Compare`
-- `X86_64`: `AeadDispatch`, `AesGcmModel`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `P256Dispatch`, `P384Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `SignatureBuffer`, `TypesExternal`
+- `X86_64`: `AeadDispatch`, `AesGcmModel`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `P256Dispatch`, `P384Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `SignatureBuffer`, `TypesExternal`, `XWingModel`
 <!-- admin/ledger: end -->
 
 ## HOL Light proofs
@@ -389,28 +389,29 @@ those inputs, in any worktree, restores in under a second.
   are of the Linux build's object: Apple's text aligns the helpers to 32
   bytes but not the entry, so its calls can reach them at other offsets,
   and no proof covers it.
-- `armv7/chacha_armv4.ml`: `CHACHA20_CTR32_NOHW_SUBROUTINE_CORRECT`, rind's
-  proof that aws-lc's `ChaCha20_ctr32_nohw` in `low::arm::chacha_armv4`,
-  which armv7 runs without NEON and, with it, below 192 bytes, called in
-  place on a nonempty buffer as `chacha20_ctr32` calls it, leaves the
-  buffer the fork's RFC 8439 spec, `chacha20_encrypt`, under the key, the
-  32-bit block counter, which wraps as in the spec, and the nonce.
-  `CHACHA_DR` steps one double round and `CHACHA_ROUNDS` the ten; the
-  output lemmas, over the rounds' and the input's words as variables, add
-  and XOR a block into the buffer, or, for a last partial block, store the
-  keystream over the stack's copy of the input for the byte loop,
-  `CHACHA_BYTES`; and `CHACHA_LOOP` composes them block by block, the
-  buffer's bytes as `chacha_bnum`. The routine reaches its constants
-  through an ADR back to them, which only assembler-local labels name, so
-  `admin/prove` extracts the code from the 32 bytes before the routine
-  through `ChaCha20_ctr32_neon`'s end,
-  `ChaCha20_ctr32_nohw-32..ChaCha20_ctr32_neon`, and the proof reads the
-  constants from that code. The theorem covers the routine from entry to
-  return for a caller in A32 or T32, so every armv7 target. It assumes SP
-  and the key and counter-and-nonce pointers 4-byte aligned; the code, the
-  buffer, the key, the counter and nonce, and the 176-byte frame below SP
-  each below 2^32; the frame apart from the other four; and the buffer
-  apart from the code. For both routines, the `_ROUNDS_SAFE` theorems give
+- `armv7/chacha_armv4.ml`: `CHACHA20_CTR32_NOHW_SUBROUTINE_CORRECT` and
+  `CHACHA20_CTR32_NEON_SUBROUTINE_CORRECT` prove aws-lc's ChaCha20 routines
+  in `low::arm::chacha_armv4` from entry to return for an A32 or T32
+  caller. Called in place, each leaves the buffer equal to the fork's RFC
+  8439 `chacha20_encrypt` under the key, wrapping 32-bit block counter and
+  nonce. The integer theorem covers every nonempty buffer. `CHACHA_DR`
+  proves one double round, `CHACHA_ROUNDS` proves all ten, and `CHACHA_LOOP`
+  composes the blocks and final byte loop.
+  The NEON theorem covers buffers of at least 192 bytes. `CHACHA_NEON_ROUNDS`
+  proves ten interleaved double rounds on three vector states and one integer
+  state. `CHACHA_NEON_OUT` proves the in-place writes for full and partial
+  groups. A remainder of 1–128 bytes after a full group returns to the
+  integer loop on a different stack frame. `CHACHA_NEON_HANDOFF` proves
+  that the routine restores D8–D15 before reusing their save area.
+  Both routines use ADR to reach assembler-local constants.
+  `ChaCha20_ctr32_nohw-32..ChaCha20_ctr32_neon` therefore extracts the 32
+  bytes before the integer entry through the end of the NEON routine,
+  including the integer loop used by the handoff. The theorems assume 4-byte alignment
+  of SP, the key pointer and the counter-and-nonce pointer. The code, buffer,
+  key, counter and nonce, and stack frame must each fit below 2^32. The
+  frame (176 bytes for integer, 256 for NEON) must be separate from the
+  other inputs and the code, and the buffer must be separate from the code.
+  For both routines, the `_ROUNDS_SAFE` theorems give
   the trace of the ten double rounds, including their loop branches. Each
   double round makes six word loads and six word stores within the 32-byte
   spill area. The `_TAIL_SAFE` theorems give the trace
@@ -426,8 +427,8 @@ those inputs, in any worktree, restores in under a second.
   up to 128 bytes to the integer loop. `CHACHA20_CTR32_NEON_SUBROUTINE_SAFE`
   proves the same entry-to-return trace contract as the scalar routine,
   including this handoff. Its bounds cover the 256-byte frame, 32 bytes of
-  constants, and the caller's four-byte argument slot. The NEON functional
-  proof remains open.
+  constants, and the caller's four-byte argument slot.
+  Lean composition of both routine contracts through the Rust wrapper is pending.
 
 The fork adds what these proofs need to s2n-bignum: specs from s2n-bignum
 pull requests not yet merged, rind's own RFC 8439 spec of ChaCha20,
@@ -451,7 +452,7 @@ are VG's trusted base, and VG's CI checks its encoder only against golden
 tests, so before a routine rind takes from VG counts as proven, rind checks
 both against hardware. `verified-garbage/` holds the models, which
 `admin/import-vg-models` copies byte for byte from VG at the commit
-`admin/import-vg` pins for VG's code,
+`admin/import-vg` pins for VG's code, but for the edits its `PATCHES` lists,
 and the cosimulation over them, a Lake package of its own, since the models
 import only Lean core. `nix develop .#vg --command admin/prove vg` checks,
 for this CPU's target:
@@ -586,14 +587,14 @@ computes `Rind/Sha2.lean`'s `compress`.
 
 `Rind/X86_64/VgHmac.lean` restates VG's contract for HMAC-SHA-384's and
 HMAC-SHA-512's key setup with AVX-512 FP16, `initAnyKeyContract` of `sha384I`
-and `sha512I`, as one axiom per hash about `Sha384::hmac_states` and
-`Sha512::hmac_states`: the two states it returns hold the hash values of `K₀ ⊕
-ipad` and `K₀ ⊕ opad`, one block in. From them it proves `key_sha384` and
-`key_sha512` key HMAC as `HmacKey::new` does, so `Rind/X86_64/HmacApi.lean`'s
-theorems keep their statements; they now also rest on the two axioms, as
-`Rind/X86_64/Axioms.lean` pins. Every other target models both functions as
-none, and `admin/prove` writes its `VgHmac.lean` and `HmacDispatch.lean`
-from x86_64's.
+and `sha512I`, as one axiom per wrapper in `low::x86_64::hmac_vg`. The
+two arrays it returns hold the hash values of `K₀ ⊕ ipad` and `K₀ ⊕ opad`
+after one block. From these arrays and the translated Rust that builds the
+states, it proves that `HmacKey::with_key` keys HMAC as
+`HmacKey::new` does. `Rind/X86_64/Axioms.lean` pins the dependencies of the
+HMAC API theorems. Other targets get no joint pad states from
+`low::generic::hmac_vg`. `admin/prove` writes their `VgHmac.lean` and
+`HmacDispatch.lean`.
 
 `Rind/VgOutcome.lean` and `Rind/<Arch>/VgMlKem.lean` restate VG's contracts
 for the ML-KEM-768 routines rind runs as one axiom per wrapper in
@@ -906,7 +907,8 @@ functions. `curve25519-dalek/` holds the spec modules those statements name,
 `ForHumans/Specs/X25519.lean`, `ForHumans/Specs/Edwards.lean`, and the
 modules of BAIF's they import, which `admin/import-dalek` copies byte for
 byte at the commit it pins, with the fork's license; `lakefile.toml`
-requires BAIF's elliptic-curve library at the revision that commit pins.
+requires BAIF's elliptic-curve library at the revision that commit pins, from
+rind's fork in `elliptic-curve/`, which builds it on Aeneas's Mathlib.
 `Rind/DalekEdwards.lean` proves, with no axiom, that BAIF's group of Edwards
 points is `Rind/Ed25519Group.lean`'s, and that its encoding and lenient
 decoding are `Rind/Ed25519.lean`'s on the encodings rind passes it.
@@ -926,7 +928,10 @@ that does not apply to the release is reported and skipped, so a
 definition it would have changed fails that comparison if the roots reach it.
 One patch writes the code of the ladder's `mul_bits_be` and `bits_le` into
 their caller, so the comparison reads BAIF's copy: `admin/prove`'s
-`dalek_copied` names them, and their source must be the fork's.
+`dalek_copied` names them, and their source must be the fork's. The
+filename and SHA-256 of every translation patch are pinned alongside
+`dalek_copied`. A patch change requires reviewing what the roots reach
+before updating those pins.
 
 ## What is proven
 
@@ -1532,6 +1537,11 @@ on no axiom:
   and `cbd3_field` show carry nothing from one field into the next, by
   arithmetic rather than `bv_decide`.
 
+`Rind/X86_64/MlKemGeneric.lean` proves that `low::generic::mlkem::compress`
+writes FIPS 203's `ByteEncode_D(Compress_D(f))` for `D = 4, 5, 10, 11` and
+coefficients in `[0, q)`. The x86_64 extraction covers the Rust shared by
+x86_64 without AVX2, armv7, and the portable backend.
+
 On aarch64, where s2n-bignum has no routine for it, rind runs
 `low::generic::mlkem`'s Rust for 12-bit unpacking, which
 `Rind/Aarch64/MlKemGeneric.lean` proves, on no axiom: `mlkem_frombytes`
@@ -1640,6 +1650,47 @@ which the spec writes as loops, and `Compress_val` and `Decompress_val` give
 quotients of naturals. K-PKE calls them; x86_64's encodings are the
 quest's.
 
+X-Wing's construction on x86_64 and aarch64, against
+draft-connolly-cfrg-xwing-kem as rind pins it, transliterated in
+`Rind/XWing.lean` over SymCrypt's FIPS 202 and FIPS 203 specs, in
+`Rind/X86_64/XWing.lean`, which `admin/prove` also writes for aarch64.
+Aeneas cannot translate `mid::xwing`'s keys or `impl Algorithm for XWing`,
+which are generic over `MlKem768: Params`, so
+`Rind/X86_64/XWingModel.lean` models them over the translated combiner,
+ciphertext split, SHAKE256 sponge, and X25519 wrappers
+(`PrivateKey::from_array`, `PublicKey::from_array`, and
+`diffie_hellman_unchecked`, which `Rind/X86_64/X25519.lean` states), and
+takes ML-KEM-768's key type and methods as a structure `M`. The theorems take
+ML-KEM-768 as contracts on `M`, hypotheses no axiom states, so they hold
+whichever backend runs it: `KeygenHolds` (key generation from `d ‖ z` holds
+FIPS 203's `ML-KEM.KeyGen_internal`), `PublicHolds` (its encapsulation key
+and that key's bytes), `FromBytesHolds` (parsing accepts exactly the keys
+`Encaps.KeyCheck` does), `EncapsHolds` (`ML-KEM.Encaps_internal`), and
+`CiphertextHolds` and `DecapsHolds` (`ML-KEM.Decaps_internal` of every
+1,088-byte ciphertext), which
+[X-Wing on aarch64](/quest/m4/verified/xwing-aarch64.md) discharges from
+`Rind/Aarch64/MlKemKem.lean`'s theorems. The rest is X25519's as `cpuX25519 o` and the SHA-3 sponge's, under
+`Runs`, `RunsSha3`, `CurveIfma o`, and, where a secret is agreed,
+`CurveIfmaLadder o`:
+
+- `xwing_generate` and `xwing_from_seed`: the key keeps its seed and is the
+  draft's `expandDecapsulationKey` of it (`Expands`): ML-KEM-768's key from
+  SHAKE256's first 64 bytes, and the X25519 scalar and public key from the
+  next 32;
+- `xwing_public_key` and `xwing_encapsulation_key_bytes`: its encapsulation
+  key's 1,216 bytes are `GenerateKeyPairDerand`'s, `pk_M ‖ pk_X`;
+- `xwing_parse_encapsulation_key`: a key of another length than 1,216 bytes
+  is refused, and one of that length is accepted exactly when its ML-KEM-768
+  half passes FIPS 203's modulus check, with any X25519 half;
+- `xwing_encapsulate`: for the 64 bytes the random source drew, the secret
+  and ciphertext are `EncapsulateDerand`'s, and a failed draw is refused;
+- `xwing_parse_ciphertext`: exactly the 1,120-byte ciphertexts parse;
+- `xwing_decapsulate`: every ciphertext decapsulates to the draft's
+  `Decapsulate`, small-order X25519 shares included;
+- `combiner_spec`: the combiner hashes exactly
+  `ss_M ‖ ss_X ‖ ct_X ‖ pk_X ‖ XWingLabel`, with the transmitted `ct_X` and
+  `pk_X` bytes.
+
 Ed25519 on x86_64 and aarch64, from the signature API's `ed25519::KeyPair`
 and `ed25519::PublicKey` to s2n-bignum's routines and the SHA-512 proof above, in
 `Rind/X86_64/Ed25519.lean`, and for verification in
@@ -1677,10 +1728,9 @@ with no axiom. Each theorem
 assumes `Runs` and `RunsSha512`, and each with a message bounds it at
 2^64 - 64 bytes. On x86_64 the two that verify also assume `MsmS2n`, that the
 CPU runs the multi-scalar multiplication over s2n-bignum's point routines
-(`HaveAvx2::check_edwards25519` finds none: it lacks AVX2, or has ADX and is
-not Zen 3) rather than the AVX2 port, which
-`quest/m4/verified/ed25519-avx2-verify.md` plans to prove; aarch64 runs it
-over them on every CPU, so its copy drops the hypothesis. `Rind/X86_64/Ed25519Msm.lean`
+(`HaveAvx2::check_ed25519_verify` finds none). The AVX2 port is the one
+`quest/m4/verified/ed25519-avx2-verify.md` plans to prove. aarch64 runs the
+multiplication over s2n-bignum's routines on every CPU, so its copy drops the hypothesis. `Rind/X86_64/Ed25519Msm.lean`
 proves that multiplication, `low::generic::edwards25519_msm`, computes
 `[b]B + [s0]P0 + [s1]P1` over the contracts of s2n-bignum's
 `edwards25519_epadd`, `edwards25519_epdouble`, and `edwards25519_pdouble`,
@@ -2577,6 +2627,8 @@ beyond Lean's own.
   coding, compression, and CBD sampling bit by bit and coefficient by
   coefficient; `Rind/X86_64/MlKemCoding.lean`, on both targets: that rind's
   decompression, message coding, and CBD sampling are FIPS 203's;
+  `Rind/X86_64/MlKemGeneric.lean`: that Rust ciphertext compression is
+  FIPS 203's on the generic path;
   `Rind/Aarch64/MlKemGeneric.lean`: that aarch64's Rust 12-bit
   unpacking is; `Rind/MlKemPacking.lean`: packed words as FIPS 203's
   `ByteEncode`; `Rind/Aarch64/MlKemRoutines.lean`: the axioms for aarch64's
@@ -2591,6 +2643,10 @@ beyond Lean's own.
   `Rind/Aarch64/MlKemKem.lean`: its key encapsulation, as FIPS 203's internal
   functions; `Rind/Aarch64/MlKemDecapKey.lean`: its decapsulation key
   parsing, as FIPS 203's input checks, and decapsulation of a parsed key.
+- `Rind/XWing.lean`: draft-connolly-cfrg-xwing-kem, transliterated;
+  `Rind/X86_64/XWingModel.lean`: the hand model of X-Wing's keys and
+  `impl Algorithm for XWing`; `Rind/X86_64/XWing.lean`, on both targets:
+  X-Wing's construction, given ML-KEM-768's contracts.
 - `Rind/<Arch>/ShaBlocks.lean`: SHA-1 and SHA-256's block functions on each
   target, SHA-1's padded last blocks, and SHA-256's padded last blocks and
   finish; `Rind/Aarch64/Sha256Hw.lean`, the axiom for aarch64's routine with
@@ -2694,6 +2750,8 @@ Beyond Lean's kernel:
 - That `Rind/SymCrypt/MlKem.lean` is FIPS 203, as SymCrypt's authors state,
   and that `Rind/S2nMlKem.lean` transliterates the s2n-bignum ML-KEM specs it
   names.
+- That `Rind/XWing.lean` transliterates draft-connolly-cfrg-xwing-kem at the
+  commit it cites.
 - That `Rind/MlKemPacking.lean`'s `numOfWords` and `wordsOfNum`
   transliterate s2n-bignum's `num_of_wordlist` and `wordlist_of_num`, and its
   `compressD` mlkem-native's `compress_d`, in which the ML-KEM routines'
@@ -2769,7 +2827,7 @@ CCTV's, aws-lc's, and the RFCs' own), and ML-DSA's and SLH-DSA's ACVP vectors in
 `thirdparty/acvp/`, and on random inputs from a fixed seed
 compared with rind's output, and fails on any disagreement. The seed
 reproduces every random input but those rind draws itself, having no seeded
-API for them (RSA and ML-KEM keys, ML-KEM encapsulations, ML-DSA signatures,
+API for them (RSA and ML-KEM keys, ML-KEM and X-Wing encapsulations, ML-DSA signatures,
 ECDSA nonces, RSA-PSS salts, XChaCha20-Poly1305 nonces, and SLH-DSA keys and
 signatures), which the module
 documentation of `admin/spec-tests/src/main.rs` lists. By default
@@ -2813,6 +2871,9 @@ it:
   samples the matrix again, through twins that sample it once into a table,
   which `sampleMatrix_eq` proves is the loop's, and ML-KEM's key generation,
   encapsulation, and decapsulation over them (`MlKem.lean`);
+- X-Wing's functions, compiled calling SymCrypt's ML-KEM and SHA-3 before
+  the permutation's compiled twin, through twins over the ones above
+  (`XWing.lean`);
 - s2n-bignum's SHA-512 `hashBlocks`, whose transliterated message schedule
   recurses without sharing, through `hashBlocksC`, which reads FIPS 180-4's
   schedule list, which `schedule_getElem` proves holds the same words, and
