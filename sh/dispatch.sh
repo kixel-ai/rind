@@ -843,6 +843,7 @@ step() {
                     riscv64gc-unknown-linux-gnu s390x-unknown-linux-gnu
                 )
             fi
+            run nix develop .#ct-vartime --command admin/ct-vartime-test
             run nix develop .#ct-vartime --command admin/ct-vartime "${targets[@]}"
             ;;
         check:structure) run admin/structure ;;
