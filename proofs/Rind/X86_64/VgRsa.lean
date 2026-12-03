@@ -63,7 +63,10 @@ axiom rsa_ifma_public_spec (self : low.x86_64.rsa_ifma.RsaIfma) (out : Slice U8)
 against `crtContractP`:
 https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Variants/RsaPrivateCrt/X86_64/Ifma.lean#L169
 and
-https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Bignum/X86_64/CrtContract.lean#L88
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Bignum/X86_64/CrtContract.lean#L88. The two registered variants are
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Variants/RsaPrivateCrt/X86_64/Ifma.lean#L184
+and
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Variants/RsaPrivateCrt/X86_64/Ifma.lean#L200.
 
 `IfmaCrt::crt` passes the routine the modulus `n`, its first `2w` words of
 `pre`, as its `k = ⌈n.size / 8⌉` big-endian bytes, `p` and `q`, its first

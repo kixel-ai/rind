@@ -60,6 +60,8 @@ on:
       - admin/import-vg
       - admin/import-vg-models
       - admin/vg-binding
+      - admin/vg-citations.toml
+      - admin/test-vg-binding
       - admin/vg-bytes
       - admin/vg-cosim-runner.rs
       - admin/spec-tests/**
