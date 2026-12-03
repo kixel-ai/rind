@@ -15,5 +15,4 @@ From [the scope](/quest/m4/pq/README.md), 2026-11-06.
 
 ## Waiting
 
-- rustls/rustls: a release whose aws-lc-rs provider offers the group. Check that `SECP384R1MLKEM1024` appears in [`rustls::crypto::aws_lc_rs::kx_group`](https://docs.rs/rustls/latest/rustls/crypto/aws_lc_rs/kx_group/index.html), in the rustls version rind-rustls adapts.
-
+- rustls/rustls: [rustls/rustls#3493](https://github.com/rustls/rustls/pull/3493) (ctz, approved 2026-12-03, fixing [#3492](https://github.com/rustls/rustls/issues/3492), which cites CNSA 2.0) adds `SECP384R1MLKEM1024` to `rustls-aws-lc-rs`, 0.24's split-out aws-lc-rs provider, and then ships in a rustls release. Check that the PR merged and that `SECP384R1MLKEM1024` appears in the released `rustls-aws-lc-rs`'s `kx_group`. rind-rustls then offers it once it adapts that release ([rind-rustls supports rustls 0.24](/quest/m2/adoption/rind-rustls-0.24.md)).
