@@ -910,7 +910,10 @@ that does not apply to the release is reported and skipped, so a
 definition it would have changed fails that comparison if the roots reach it.
 One patch writes the code of the ladder's `mul_bits_be` and `bits_le` into
 their caller, so the comparison reads BAIF's copy: `admin/prove`'s
-`dalek_copied` names them, and their source must be the fork's.
+`dalek_copied` names them, and their source must be the fork's. The
+filename and SHA-256 of every translation patch are pinned alongside
+`dalek_copied`. A patch change requires reviewing what the roots reach
+before updating those pins.
 
 ## What is proven
 
@@ -1516,6 +1519,11 @@ on no axiom:
   and `cbd3_field` show carry nothing from one field into the next, by
   arithmetic rather than `bv_decide`.
 
+`Rind/X86_64/MlKemGeneric.lean` proves that `low::generic::mlkem::compress`
+writes FIPS 203's `ByteEncode_D(Compress_D(f))` for `D = 4, 5, 10, 11` and
+coefficients in `[0, q)`. The x86_64 extraction covers the Rust shared by
+x86_64 without AVX2, armv7, and the portable backend.
+
 On aarch64, where s2n-bignum has no routine for it, rind runs
 `low::generic::mlkem`'s Rust for 12-bit unpacking, which
 `Rind/Aarch64/MlKemGeneric.lean` proves, on no axiom: `mlkem_frombytes`
@@ -1661,10 +1669,9 @@ with no axiom. Each theorem
 assumes `Runs` and `RunsSha512`, and each with a message bounds it at
 2^64 - 64 bytes. On x86_64 the two that verify also assume `MsmS2n`, that the
 CPU runs the multi-scalar multiplication over s2n-bignum's point routines
-(`HaveAvx2::check_edwards25519` finds none: it lacks AVX2, or has ADX and is
-not Zen 3) rather than the AVX2 port, which
-`quest/m4/verified/ed25519-avx2-verify.md` plans to prove; aarch64 runs it
-over them on every CPU, so its copy drops the hypothesis. `Rind/X86_64/Ed25519Msm.lean`
+(`HaveAvx2::check_ed25519_verify` finds none). The AVX2 port is the one
+`quest/m4/verified/ed25519-avx2-verify.md` plans to prove. aarch64 runs the
+multiplication over s2n-bignum's routines on every CPU, so its copy drops the hypothesis. `Rind/X86_64/Ed25519Msm.lean`
 proves that multiplication, `low::generic::edwards25519_msm`, computes
 `[b]B + [s0]P0 + [s1]P1` over the contracts of s2n-bignum's
 `edwards25519_epadd`, `edwards25519_epdouble`, and `edwards25519_pdouble`,
@@ -2561,6 +2568,8 @@ beyond Lean's own.
   coding, compression, and CBD sampling bit by bit and coefficient by
   coefficient; `Rind/X86_64/MlKemCoding.lean`, on both targets: that rind's
   decompression, message coding, and CBD sampling are FIPS 203's;
+  `Rind/X86_64/MlKemGeneric.lean`: that Rust ciphertext compression is
+  FIPS 203's on the generic path;
   `Rind/Aarch64/MlKemGeneric.lean`: that aarch64's Rust 12-bit
   unpacking is; `Rind/MlKemPacking.lean`: packed words as FIPS 203's
   `ByteEncode`; `Rind/Aarch64/MlKemRoutines.lean`: the axioms for aarch64's

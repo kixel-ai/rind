@@ -34,9 +34,9 @@ CPUs without it run aws-lc's scalar SHA-384 and SHA-512. CPUs with AVX2 but with
 and decapsulation as ML-KEM-512's, on s2n-bignum ✓ + mlkem-native ✓, and only
 its encapsulation on [verified-garbage] (see [ML-KEM](#ml-kem)). CPUs
 without AVX-512 IFMA run X25519 and Ed25519 on s2n-bignum ✓ and rind's
-glue, not verified-garbage (see [ECC](#ecc)), except that without ADX,
-and on Zen 3, Ed25519 verification's multiplication runs curve25519-dalek ⚡, as above, and
-ChaCha20-Poly1305 on the no AVX2 column's aws-lc ⚡ (see
+glue (see [ECC](#ecc)). With AVX2, Ed25519 verification's multiplication
+runs curve25519-dalek ⚡ without ADX and on Zen 3 and Coffee Lake U0.
+Without AVX-512 IFMA, ChaCha20-Poly1305 runs the no AVX2 column's aws-lc ⚡ (see
 [Symmetric cryptography](#symmetric-cryptography)). CPUs with AVX-IFMA but
 without AVX-512 IFMA run X25519 and Ed25519 verification on
 verified-garbage's routines re-encoded for it ⚡.
@@ -110,13 +110,15 @@ verified-garbage's routines re-encoded for it ⚡.
   accept exactly what the plain check does, torsion included, as
   `mid::half_size` argues. Its split and its four-point multiplication are
   rind's, variable-time over public inputs, over s2n-bignum's verified point
-  routines, and on CPUs with AVX2 but without ADX, and on Zen 3, over a port
-  of curve25519-dalek's AVX2 backend, giving up s2n-bignum's proven point
-  routines there until [its proof](quest/m4/verified/ed25519-avx2-verify.md)
+  routines. It runs over a port of curve25519-dalek's AVX2 backend on CPUs
+  with AVX2 but without ADX, on Zen 3, and on Coffee Lake U0, giving up
+  s2n-bignum's proven point routines there until [its proof](quest/m4/verified/ed25519-avx2-verify.md)
   lands. On a Zen 3 Ryzen 9 5900XT it verified in 0.62× aws-lc-rs's time
-  against 0.72× over s2n-bignum's routines. Forced onto it, an Arrow Lake core
-  with ADX verified 0.6% faster, which Intel CPUs don't yet take. On an Arrow
-  Lake core under load, it
+  against 0.72× over s2n-bignum's routines. On a Coffee Lake Core i7-8700B
+  the port took 22.20 µs against 25.55 µs over s2n-bignum's routines and
+  about 50 µs for aws-lc-rs. With AVX-IFMA denied on Arrow Lake, it ran 12.2%
+  faster on an E-core and 5.4% slower on a P-core, so the fallback there
+  uses s2n-bignum. On an Arrow Lake core under load, it
   verified in 0.72 to 0.73× aws-lc-rs's time against 0.89 to 0.92×, 0.77 to
   0.83× against 0.86 to 0.88× with ADX denied, and 0.93× against 1.10× with
   AVX2 denied as well. aarch64 runs it over the `_alt` point routines, which
@@ -262,7 +264,7 @@ tests use [Wycheproof]'s vectors.
 | [OpenSSL] | copied, by `admin/import-openssl`: its x86_64 AVX2 SHA-256 and SHA-512 assembly, from `sha512-x86_64`, as Rust naked functions; its 32-bit ARM Keccak-f assembly, integer and NEON, `keccak1600-armv4`, in Rust `global_asm!` | Apache-2.0 | rind's own HOL Light proofs that its AVX2 SHA-256 and SHA-512 routines, of the object code rind's build emits, compute their results against s2n-bignum's FIPS 180-4 specs, and [`proofs/`](proofs/README.md)' proofs of rind's SHA-256 and SHA-384/512 around them. Nothing verifies its Keccak-f. |
 | [XKCP] | ported: its AVX2 four-way Keccak-f, `KeccakP1600times4_PermuteAll_24rounds` in `KeccakP-1600-times4-SIMD256.c`, to Rust intrinsics, one row of the output state at a time as its `thetaRhoPiChiIotaPrepareTheta` computes it, again with AVX-512 VL rotations, for SLH-DSA's SHAKE sets on x86_64 with AVX2 | CC0-1.0 | nothing |
 | [SPHINCS+] | ported: the SPHINCS+ team's FIPS 205 code (`sign.c`, `fors.c`, `wots.c`, `merkle.c`, and its AVX2 builds' `treehashx4` and `treehashx8`, generalised over the lane count) on every CPU, and its x86_64 AVX2 eight-way SHA-256 (`sha256avx.c`), to Rust, from the `bas/fips205` branch | public domain, or CC0-1.0, 0BSD, or MIT-0 | nothing: no SLH-DSA implementation carries a proof of functional correctness |
-| [curve25519-dalek] | dependency, with its serial backend, for armv7 and the portable backend; ported: its AVX2 backend's field arithmetic, point formulas, and base point table, to Rust intrinsics, for Ed25519 verification's four-point multiplication and for the constant-time variable-point multiplication (a fixed window of four bits over signed digits, each table entry read through masks) of ristretto255 and edwards25519, on x86_64 CPUs with AVX2 but without ADX, and on Zen 3 | BSD-3-Clause | Beneficial AI Foundation's [Lean proofs](https://github.com/Beneficial-AI-Foundation/curve25519-dalek-fork/tree/f6351dfe59cdd894f94260bc66de33d6bff8e6f6/curve25519-dalek/lean), through Aeneas, that its serial backends compute their specified results, of its fork's source; `admin/prove dalek` checks that the release rind builds translates to the same code in every definition rind's X25519 and Ed25519 reach in armv7's configuration, 32-bit with precomputed tables; the portable backend's 64-bit one is unchecked. [`proofs/`](proofs/README.md) restates those of `MontgomeryPoint::mul_clamped` and `mul_base_clamped` as axioms and proves rind's X25519 on armv7 around them, the public key on every CPU and the shared secret on CPUs without NEON; with [BoringSSL]'s NEON ladder, which rind's HOL Light proof covers, armv7's X25519 earns the ✓. It restates those of the ten Edwards and scalar functions rind's Ed25519 calls as axioms too, and proves rind's Ed25519 on armv7 around them on CPUs with NEON, whose SHA-384/512 runs [aws-lc]'s NEON routine, which rind's HOL Light proof covers, so its ✓ waits on a proof of the integer routine a CPU without NEON runs. Nothing covers its AVX2 backend, which rind ports. Its `fiat` backend would run [fiat-crypto]'s verified field arithmetic instead, but only a `--cfg` flag for the whole build selects it, so rind refuses it rather than let the build pick. |
+| [curve25519-dalek] | dependency, with its serial backend, for armv7 and the portable backend; ported: its AVX2 backend's field arithmetic, point formulas, and base point table, to Rust intrinsics, for Ed25519 verification's four-point multiplication and for the constant-time variable-point multiplication (a fixed window of four bits over signed digits, each table entry read through masks) of ristretto255 and edwards25519, on x86_64 CPUs with AVX2 but without ADX and on Zen 3, and for Ed25519 verification on Coffee Lake U0 | BSD-3-Clause | Beneficial AI Foundation's [Lean proofs](https://github.com/Beneficial-AI-Foundation/curve25519-dalek-fork/tree/f6351dfe59cdd894f94260bc66de33d6bff8e6f6/curve25519-dalek/lean), through Aeneas, that its serial backends compute their specified results, of its fork's source; `admin/prove dalek` checks that the release rind builds translates to the same code in every definition rind's X25519 and Ed25519 reach in armv7's configuration, 32-bit with precomputed tables; the portable backend's 64-bit one is unchecked. [`proofs/`](proofs/README.md) restates those of `MontgomeryPoint::mul_clamped` and `mul_base_clamped` as axioms and proves rind's X25519 on armv7 around them, the public key on every CPU and the shared secret on CPUs without NEON; with [BoringSSL]'s NEON ladder, which rind's HOL Light proof covers, armv7's X25519 earns the ✓. It restates those of the ten Edwards and scalar functions rind's Ed25519 calls as axioms too, and proves rind's Ed25519 on armv7 around them on CPUs with NEON, whose SHA-384/512 runs [aws-lc]'s NEON routine, which rind's HOL Light proof covers, so its ✓ waits on a proof of the integer routine a CPU without NEON runs. Nothing covers its AVX2 backend, which rind ports. Its `fiat` backend would run [fiat-crypto]'s verified field arithmetic instead, but only a `--cfg` flag for the whole build selects it, so rind refuses it rather than let the build pick. |
 | [ref-impl-simulation] | copied: its twisted Edwards group law, `DalekSim/Edwards.lean`, as [`proofs/Rind/Edwards.lean`](proofs/Rind/Edwards.lean), which rind's Ed25519 proofs build on; no shipped code | MIT | it is itself a Lean proof, which `admin/prove lean` checks |
 | [libsecp256k1] | ported: its constant-time safegcd inversion, `secp256k1_modinv32` and `secp256k1_modinv64`, to Rust, generalised from 256 bits to any length, for inversion modulo RSA moduli and edwards25519's group order and for coprimality on armv7 and the portable backend | MIT | nothing: Bernstein and Yang's paper and libsecp256k1's `doc/safegcd_implementation.md` argue its correctness, and [safegcd-bounds](https://github.com/sipa/safegcd-bounds/blob/master/genproofhd.md) proves, partly by computer, the divstep count rind runs for any length. rind's tests check it against s2n-bignum's, num-bigint's, and aws-lc's vectors. |
 | [fiat-crypto] | dependency | MIT OR Apache-2.0 OR BSD-1-Clause | [Coq proofs](https://github.com/mit-plv/fiat-crypto/tree/67316f05d771f7f2db62beede59e9b56406a9efd) that each generated field operation is correct. rind's point formulas, inversion, and table lookup over them are not covered. |
@@ -585,7 +587,8 @@ On x86_64 and aarch64, all ECC field and scalar arithmetic are provided by
 s2n-bignum, except P256's on x86_64 where aws-lc's is named below, and
 Ed25519 verification's and ristretto255's and edwards25519's constant-time
 multiplication's on x86_64 CPUs with AVX2 but without ADX, and on Zen 3,
-which run curve25519-dalek's AVX2 backend. Ed25519 verification splits `k`
+which run curve25519-dalek's AVX2 backend. Coffee Lake U0 also runs that
+backend for Ed25519 verification. Ed25519 verification splits `k`
 by the extended Euclidean algorithm on `8L` and `k`, stopped halfway, then
 sums four multiples by Straus's method: width-5 non-adjacent forms of the
 two half-size scalars over tables of `-R`'s and `±A`'s odd multiples, and
