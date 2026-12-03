@@ -177,12 +177,12 @@ def padBytes (len : Usize) : Result (Slice U8) := do
       { «end» := i2 }
 
 theorem closure_pad (p : low.generic.poly1305.Poly1305) (len : Usize) :
-    low.generic.chacha20poly1305.cipher.closure.Insts.CoreOpsFunctionFnPairMut0Poly1305UsizeTuple.call
+    low.generic.chacha20poly1305.cipher.closure.Insts.CoreOpsFunctionFnPairMut4Poly1305UsizeTuple.call
         () (p, len) =
       (do
         let s ← padBytes len
         low.generic.poly1305.Poly1305.add_bytes p s) := by
-  unfold low.generic.chacha20poly1305.cipher.closure.Insts.CoreOpsFunctionFnPairMut0Poly1305UsizeTuple.call
+  unfold low.generic.chacha20poly1305.cipher.closure.Insts.CoreOpsFunctionFnPairMut4Poly1305UsizeTuple.call
     padBytes
   change (Aeneas.Std.bind (len % 16#usize) fun i =>
       Aeneas.Std.bind (16#usize - i) fun i1 =>
