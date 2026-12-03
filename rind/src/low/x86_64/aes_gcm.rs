@@ -551,17 +551,17 @@ const AVX512_MINIMUM_CIPHER_LEN: usize = 16 * 16;
 const AVX512_KERNEL_MINIMUM_CIPHER_LEN: usize = 2048;
 
 /// The message length from which pyca/verified-garbage's AES-GCM seals and
-/// opens on the AVX-512 tier, where it runs. On Zen 5 (a Ryzen 9 9950X),
-/// under rind's glue and a 32-byte AAD, its seals took 1.05-1.10x the time of
-/// BoringSSL's 512-bit kernel at 4 and 5 KB and 0.85-1.01x from 6 to 64 KB,
-/// and its opens 0.96-1.07x and 0.87-1.00x; at 2 and 3 KB both took
-/// 1.02-1.25x, and below 2 KB, against rind's by-16 path, up to 1.56x.
-/// Preparing its key context doubles key setup (75-95 to 160-190 ns), so a
-/// key makes it on its first message this long. On Granite Rapids
+/// opens on the AVX-512 tier, where it runs. On Zen 5 (a Ryzen 9 9950X), under
+/// rind's glue and a 13-byte AAD, with AES-128 and AES-256, its seals took
+/// 0.98-0.99x the time of BoringSSL's 512-bit kernel at 9 KB and 0.92-0.94x at
+/// 16 KB, and its opens 0.96-0.99x and 0.91-0.96x; from 6 to 8 KB its seals
+/// took 1.02-1.05x and its opens 0.98-1.03x, and from 2 to 5 KB both
+/// 1.06-1.33x. Preparing its key context doubles key setup (75-95 to 160-190
+/// ns), so a key makes it on its first message this long. On Granite Rapids
 /// ([kixel-ai/rind#955](https://github.com/kixel-ai/rind/pull/955)) it lost
 /// below 12 KB and won above only with AES-128 and AES-192, so it runs on no
 /// other CPU.
-const VG_FROM: usize = 6144;
+const VG_FROM: usize = 9216;
 
 /// How many message bytes rind's copies of BoringSSL's 256-bit kernels need to beat the AVX
 /// path, whose single blocks are quicker for short messages.
