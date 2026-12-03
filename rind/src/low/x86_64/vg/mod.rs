@@ -124,6 +124,14 @@ pub(crate) mod vg_gf25519_r64_invert;
 #[rustfmt::skip]
 pub(crate) mod vg_ghash_vpclmul;
 #[rustfmt::skip]
+pub(crate) mod vg_hmac_sha384_init_avx512;
+#[rustfmt::skip]
+pub(crate) mod vg_hmac_sha384_init_scratch_avx512;
+#[rustfmt::skip]
+pub(crate) mod vg_hmac_sha512_init_avx512;
+#[rustfmt::skip]
+pub(crate) mod vg_hmac_sha512_init_scratch_avx512;
+#[rustfmt::skip]
 pub(crate) mod vg_keccak_absorb_scratch;
 #[rustfmt::skip]
 pub(crate) mod vg_keccak_f1600;
@@ -281,6 +289,10 @@ pub(crate) mod vg_rsa_public_precompute_adx;
 #[rustfmt::skip]
 pub(crate) mod vg_rsa_public_precomputed_checked_ifma;
 #[rustfmt::skip]
+pub(crate) mod vg_sha384_init_core;
+#[rustfmt::skip]
+pub(crate) mod vg_sha512_compress2_avx512;
+#[rustfmt::skip]
 pub(crate) mod vg_sha512_compress_avx2;
 #[rustfmt::skip]
 pub(crate) mod vg_sha512_digest_avx2_core;
@@ -288,6 +300,8 @@ pub(crate) mod vg_sha512_digest_avx2_core;
 pub(crate) mod vg_sha512_finalize_scratch_avx2;
 #[rustfmt::skip]
 pub(crate) mod vg_sha512_init_core;
+#[rustfmt::skip]
+pub(crate) mod vg_sha512_k2_table;
 #[rustfmt::skip]
 pub(crate) mod vg_sha512_k_table;
 #[rustfmt::skip]

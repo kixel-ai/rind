@@ -5,9 +5,11 @@
 //!
 //! See <https://nvlpubs.nist.gov/nistpubs/fips/nist.fips.202.pdf>
 
-use crate::low::{Entry, sha3_keccak_f1600, sha3_keccak_nof8_f1600};
+#[cfg(any(feature = "slh-dsa", rind_backend = "x86_64"))]
+use crate::low::sha3_keccak_nof4_f1600;
 #[cfg(feature = "slh-dsa")]
-use crate::low::{sha3_keccak_nof4_f1600, sha3_keccak4_f1600};
+use crate::low::sha3_keccak4_f1600;
+use crate::low::{Entry, sha3_keccak_f1600, sha3_keccak_nof8_f1600};
 
 /// A context for incremental computation of a SHA3 hash with an `R`-byte
 /// rate and an `OUT`-byte digest.
@@ -236,6 +238,82 @@ impl SqueezingSponge4xShake128 {
         let s = self.states;
         [s[0], s[1], s[2], s[3]].map(SqueezingSponge::new)
     }
+}
+
+/// What occupies the fourth Keccak lane alongside a row of the ML-KEM-768 matrix.
+#[cfg(rind_backend = "x86_64")]
+pub(crate) enum KeygenLane<'a> {
+    /// The two remaining SHAKE256 noise samples, with nonces 0 and 1.
+    Noise {
+        seed: &'a [u8; 32],
+        samples: &'a mut [[u8; 128]; 2],
+    },
+    /// Absorb up to three complete SHA3-256 blocks into a block-aligned context.
+    Hash {
+        hash: &'a mut Sha3_256Context,
+        blocks: &'a [[u8; SHAKE_256_R_BYTES]],
+    },
+}
+
+/// Squeeze three blocks per matrix sponge, sharing its permutations with
+/// keygen's noise or the hash of public-key rows that are already encoded.
+#[cfg(rind_backend = "x86_64")]
+#[expect(
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    reason = "block and col are below 3, and each output holds three full SHAKE128 blocks"
+)]
+pub(crate) fn shake128_keygen_row(
+    inputs: &[[u8; 40]; 3],
+    mut lane: KeygenLane<'_>,
+    output: &mut [[u8; SHAKE_128_R_BYTES * 3]; 3],
+) -> [Shake128SqueezingSponge; 3] {
+    let mut states = [
+        padded_block::<SHAKE_128_R_BYTES>(&inputs[0]),
+        padded_block::<SHAKE_128_R_BYTES>(&inputs[1]),
+        padded_block::<SHAKE_128_R_BYTES>(&inputs[2]),
+        match &lane {
+            KeygenLane::Noise { .. } => [0; 25],
+            KeygenLane::Hash { hash, blocks } => {
+                debug_assert!(hash.sponge.used == 0 && blocks.len() <= 3);
+                hash.sponge.s
+            }
+        },
+    ];
+    for block in 0..3 {
+        match &lane {
+            KeygenLane::Noise { seed, .. } if block < 2 => {
+                let mut input = [0; 40];
+                input[..32].copy_from_slice(*seed);
+                input[32] = block as u8;
+                input[33] = SHAKE_PAD_BYTE;
+                states[3] = padded_block::<SHAKE_256_R_BYTES>(&input);
+            }
+            KeygenLane::Hash { blocks, .. } if block < blocks.len() => {
+                add_bytes(&mut states[3], 0, &blocks[block]);
+            }
+            _ => {}
+        }
+        sha3_keccak_nof4_f1600::<4>(&mut states, &RC);
+        let start = block * SHAKE_128_R_BYTES;
+        for col in 0..3 {
+            store_bytes(
+                &states[col],
+                &mut output[col][start..start + SHAKE_128_R_BYTES],
+            );
+        }
+        match &mut lane {
+            KeygenLane::Noise { samples, .. } if block < samples.len() => {
+                store_bytes(&states[3], &mut samples[block]);
+            }
+            KeygenLane::Hash { hash, blocks } if block + 1 == blocks.len() => {
+                hash.sponge.s = states[3];
+            }
+            _ => {}
+        }
+    }
+
+    [states[0], states[1], states[2]].map(SqueezingSponge::new)
 }
 
 /// Up to eight SHAKE instances with rate `R`, each over an input shorter

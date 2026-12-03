@@ -3,8 +3,12 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:rind/ecdsa.dart' as ecdsa;
+import 'package:rind/ed25519.dart' as ed25519;
 import 'package:rind/legacy.dart';
 import 'package:rind/rind.dart';
+import 'package:rind/rsa.dart' as rsa;
+import 'package:rind/rsa_legacy.dart' as rsa;
 import 'package:test/test.dart';
 
 Uint8List hex(String s) {
@@ -490,7 +494,7 @@ void main() {
   group('signatures', () {
     test('Ed25519 known answer', () {
       // RFC 8032 section 7.1, test 1.
-      final pair = Ed25519KeyPair.fromSeed(
+      final pair = ed25519.KeyPair.fromSeed(
         hex('9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60'),
       );
       final publicKey = hex(
@@ -500,9 +504,10 @@ void main() {
         'e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065'
         '224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b',
       );
+      expect(pair.publicKey, same(pair.publicKey));
       expect(pair.publicKey.bytes, publicKey);
       expect(pair.sign(Uint8List(0)), signature);
-      final verifier = PublicKey(VerificationAlgorithm.ed25519, publicKey);
+      final verifier = ed25519.PublicKey(publicKey);
       verifier.verify(Uint8List(0), signature);
       expect(
         () => verifier.verify(Uint8List(1), signature),
@@ -510,51 +515,55 @@ void main() {
       );
 
       expect(
-        Ed25519KeyPair.fromPkcs8(pair.toPkcs8()).publicKey.bytes,
+        ed25519.KeyPair.fromPkcs8(pair.toPkcs8()).publicKey.bytes,
         publicKey,
       );
       expect(
-        Ed25519KeyPair.fromPkcs8(pair.toPkcs8v1()).publicKey.bytes,
+        ed25519.KeyPair.fromPkcs8(pair.toPkcs8v1()).publicKey.bytes,
         publicKey,
       );
       expect(
-        Ed25519KeyPair.fromSeedAndPublicKey(pair.toSeed(), publicKey).toSeed(),
+        ed25519.KeyPair.fromSeedAndPublicKey(pair.toSeed(), publicKey).toSeed(),
         pair.toSeed(),
       );
       expect(
-        () => Ed25519KeyPair.fromSeedAndPublicKey(
+        () => ed25519.KeyPair.fromSeedAndPublicKey(
           pair.toSeed(),
           flipped(publicKey),
         ),
         throwsRind(RindError.keyRejected),
       );
+      final spki = pair.publicKey.toSpki();
+      expect(ed25519.PublicKey.fromSpki(spki).bytes, publicKey);
+      expect(() => ed25519.PublicKey(spki), throwsRind(RindError.keyRejected));
       expect(
-        PublicKey.fromSpki(VerificationAlgorithm.ed25519, pair.toSpki()).bytes,
-        publicKey,
+        () => ed25519.PublicKey.fromSpki(publicKey),
+        throwsRind(RindError.keyRejected),
       );
     });
 
     test('ECDSA signs and round-trips its encodings', () {
       final verifiers = {
-        EcdsaSigningAlgorithm.p256Sha256Asn1:
-            VerificationAlgorithm.ecdsaP256Sha256Asn1,
-        EcdsaSigningAlgorithm.p256Sha256Fixed:
-            VerificationAlgorithm.ecdsaP256Sha256Fixed,
-        EcdsaSigningAlgorithm.p384Sha384Asn1:
-            VerificationAlgorithm.ecdsaP384Sha384Asn1,
-        EcdsaSigningAlgorithm.p384Sha384Fixed:
-            VerificationAlgorithm.ecdsaP384Sha384Fixed,
-        EcdsaSigningAlgorithm.p521Sha512Asn1:
-            VerificationAlgorithm.ecdsaP521Sha512Asn1,
-        EcdsaSigningAlgorithm.p521Sha512Fixed:
-            VerificationAlgorithm.ecdsaP521Sha512Fixed,
+        ecdsa.SigningAlgorithm.p256Sha256Asn1:
+            ecdsa.VerificationAlgorithm.p256Sha256Asn1,
+        ecdsa.SigningAlgorithm.p256Sha256Fixed:
+            ecdsa.VerificationAlgorithm.p256Sha256Fixed,
+        ecdsa.SigningAlgorithm.p384Sha384Asn1:
+            ecdsa.VerificationAlgorithm.p384Sha384Asn1,
+        ecdsa.SigningAlgorithm.p384Sha384Fixed:
+            ecdsa.VerificationAlgorithm.p384Sha384Fixed,
+        ecdsa.SigningAlgorithm.p521Sha512Asn1:
+            ecdsa.VerificationAlgorithm.p521Sha512Asn1,
+        ecdsa.SigningAlgorithm.p521Sha512Fixed:
+            ecdsa.VerificationAlgorithm.p521Sha512Fixed,
       };
       final message = ascii('hello');
       verifiers.forEach((algorithm, verification) {
-        final pair = EcdsaKeyPair.generate(algorithm);
+        final pair = ecdsa.KeyPair.generate(algorithm);
+        expect(pair.publicKey, same(pair.publicKey));
         final signature = pair.sign(message);
         pair.publicKey.verify(message, signature);
-        final verifier = PublicKey(verification, pair.publicKey.bytes);
+        final verifier = ecdsa.PublicKey(verification, pair.publicKey.bytes);
         verifier.verify(message, signature);
         expect(
           () => verifier.verify(flipped(message), signature),
@@ -562,9 +571,9 @@ void main() {
         );
 
         for (final reloaded in [
-          EcdsaKeyPair.fromPkcs8(algorithm, pair.toPkcs8()),
-          EcdsaKeyPair.fromSec1(algorithm, pair.toSec1()),
-          EcdsaKeyPair.fromScalarAndPublicKey(
+          ecdsa.KeyPair.fromPkcs8(algorithm, pair.toPkcs8()),
+          ecdsa.KeyPair.fromSec1(algorithm, pair.toSec1()),
+          ecdsa.KeyPair.fromScalarAndPublicKey(
             algorithm,
             pair.toScalar(),
             pair.publicKey.bytes,
@@ -572,124 +581,155 @@ void main() {
         ]) {
           expect(reloaded.publicKey.bytes, pair.publicKey.bytes);
         }
+        final spki = pair.publicKey.toSpki();
         expect(
-          PublicKey.fromSpki(verification, pair.toSpki()).bytes,
+          ecdsa.PublicKey.fromSpki(verification, spki).bytes,
           pair.publicKey.bytes,
+        );
+        expect(
+          () => ecdsa.PublicKey(verification, spki),
+          throwsRind(RindError.keyRejected),
         );
       });
       expect(
-        () => EcdsaKeyPair.fromPkcs8(
-          EcdsaSigningAlgorithm.p384Sha384Asn1,
-          EcdsaKeyPair.generate(EcdsaSigningAlgorithm.p256Sha256Asn1).toPkcs8(),
+        () => ecdsa.KeyPair.fromPkcs8(
+          ecdsa.SigningAlgorithm.p384Sha384Asn1,
+          ecdsa.KeyPair.generate(
+            ecdsa.SigningAlgorithm.p256Sha256Asn1,
+          ).toPkcs8(),
         ),
         throwsRind(RindError.keyRejected),
+      );
+      // A key verifies with a hash other than its curve's.
+      final pair = ecdsa.KeyPair.generate(
+        ecdsa.SigningAlgorithm.p256Sha256Asn1,
+      );
+      expect(
+        () => ecdsa.PublicKey.fromSpki(
+          ecdsa.VerificationAlgorithm.p384Sha384Asn1,
+          pair.publicKey.toSpki(),
+        ),
+        throwsRind(RindError.keyRejected),
+      );
+      ecdsa.PublicKey.fromSpki(
+        ecdsa.VerificationAlgorithm.p256Sha512Asn1,
+        pair.publicKey.toSpki(),
       );
     });
 
     test('RSA signs, verifies, and round-trips its encodings', () {
-      final pair = RsaKeyPair.generate(RsaKeySize.rsa2048);
+      final pair = rsa.KeyPair.generate(rsa.KeySize.rsa2048);
+      final publicKey = pair.publicKey;
+      expect(pair.publicKey, same(publicKey));
+      expect(publicKey.modulusLength, 256);
+      final spki = publicKey.toSpki();
       final message = ascii('hello');
       final verifiers = {
-        RsaSigningAlgorithm.pkcs1Sha256: VerificationAlgorithm.rsaPkcs1Sha256,
-        RsaSigningAlgorithm.pkcs1Sha384: VerificationAlgorithm.rsaPkcs1Sha384,
-        RsaSigningAlgorithm.pkcs1Sha512: VerificationAlgorithm.rsaPkcs1Sha512,
-        RsaSigningAlgorithm.pssSha256: VerificationAlgorithm.rsaPssSha256,
-        RsaSigningAlgorithm.pssSha384: VerificationAlgorithm.rsaPssSha384,
-        RsaSigningAlgorithm.pssSha512: VerificationAlgorithm.rsaPssSha512,
+        rsa.SigningAlgorithm.pkcs1Sha256: rsa.VerificationAlgorithm.pkcs1Sha256,
+        rsa.SigningAlgorithm.pkcs1Sha384: rsa.VerificationAlgorithm.pkcs1Sha384,
+        rsa.SigningAlgorithm.pkcs1Sha512: rsa.VerificationAlgorithm.pkcs1Sha512,
+        rsa.SigningAlgorithm.pssSha256: rsa.VerificationAlgorithm.pssSha256,
+        rsa.SigningAlgorithm.pssSha384: rsa.VerificationAlgorithm.pssSha384,
+        rsa.SigningAlgorithm.pssSha512: rsa.VerificationAlgorithm.pssSha512,
       };
-      final (:n, :e) = rsaComponents(
-        pair.publicKey(RsaSigningAlgorithm.pkcs1Sha256).bytes,
-      );
+      final (:n, :e) = rsaComponents(publicKey.bytes);
+      final keys = [
+        publicKey,
+        rsa.PublicKey(publicKey.bytes),
+        rsa.PublicKey.fromSpki(spki),
+        rsa.PublicKey.fromComponents(n: n, e: e),
+      ];
       verifiers.forEach((algorithm, verification) {
         final signature = pair.sign(algorithm, message);
         expect(signature.length, 256);
-        pair.publicKey(algorithm).verify(message, signature);
-        PublicKey.fromSpki(
-          verification,
-          pair.toSpki(),
-        ).verify(message, signature);
-        PublicKey.fromComponents(
-          verification,
-          n: n,
-          e: e,
-        ).verify(message, signature);
+        for (final key in keys) {
+          key.verify(verification, message, signature);
+        }
         expect(
-          () => pair.publicKey(algorithm).verify(flipped(message), signature),
+          () => publicKey.verify(verification, flipped(message), signature),
           throwsRind(RindError.badSignature),
         );
       });
-      PublicKey.fromSpki(
-        VerificationAlgorithm.rsaPssSha256AnySalt,
-        pair.toSpki(),
-      ).verify(message, pair.sign(RsaSigningAlgorithm.pssSha256, message));
+      publicKey.verify(
+        rsa.VerificationAlgorithm.pssSha256AnySalt,
+        message,
+        pair.sign(rsa.SigningAlgorithm.pssSha256, message),
+      );
+      expect(() => rsa.PublicKey(spki), throwsRind(RindError.keyRejected));
+      expect(
+        () => rsa.PublicKey.fromSpki(publicKey.bytes),
+        throwsRind(RindError.keyRejected),
+      );
 
       // A custom salt length verifies only with that length.
       for (final (signing, verification, hash) in [
         (
-          RsaPssSigningAlgorithm.sha256,
-          RsaVerificationAlgorithm.pssSha256,
-          RsaSigningAlgorithm.pssSha256,
+          rsa.SigningAlgorithm.pssSha256Salt,
+          rsa.VerificationAlgorithm.pssSha256Salt,
+          rsa.VerificationAlgorithm.pssSha256,
         ),
         (
-          RsaPssSigningAlgorithm.sha384,
-          RsaVerificationAlgorithm.pssSha384,
-          RsaSigningAlgorithm.pssSha384,
+          rsa.SigningAlgorithm.pssSha384Salt,
+          rsa.VerificationAlgorithm.pssSha384Salt,
+          rsa.VerificationAlgorithm.pssSha384,
         ),
         (
-          RsaPssSigningAlgorithm.sha512,
-          RsaVerificationAlgorithm.pssSha512,
-          RsaSigningAlgorithm.pssSha512,
+          rsa.SigningAlgorithm.pssSha512Salt,
+          rsa.VerificationAlgorithm.pssSha512Salt,
+          rsa.VerificationAlgorithm.pssSha512,
         ),
       ]) {
-        final algorithm = signing(16);
-        expect(algorithm.saltLength, 16);
-        final signature = pair.sign(algorithm, message);
-        pair.publicKey(algorithm).verify(message, signature);
-        PublicKey.fromSpki(
-          verification(16),
-          pair.toSpki(),
-        ).verify(message, signature);
-        for (final other in [verification(17), verification(0)]) {
+        final signature = pair.sign(signing(16), message);
+        publicKey.verify(verification(16), message, signature);
+        for (final other in [verification(17), verification(0), hash]) {
           expect(
-            () => PublicKey.fromSpki(
-              other,
-              pair.toSpki(),
-            ).verify(message, signature),
+            () => publicKey.verify(other, message, signature),
             throwsRind(RindError.badSignature),
           );
         }
-        expect(
-          () => pair.publicKey(hash).verify(message, signature),
-          throwsRind(RindError.badSignature),
-        );
         // A salt of none is deterministic.
         expect(pair.sign(signing(0), message), pair.sign(signing(0), message));
         expect(() => signing(-1), throwsRangeError);
         expect(() => verification(0x10000), throwsRangeError);
       }
-      PublicKey.fromSpki(
-        VerificationAlgorithm.rsaPssSha256AnySalt,
-        pair.toSpki(),
-      ).verify(message, pair.sign(RsaPssSigningAlgorithm.sha256(16), message));
-      PublicKey.fromSpki(
-        VerificationAlgorithm.rsaPssSha256,
-        pair.toSpki(),
-      ).verify(message, pair.sign(RsaPssSigningAlgorithm.sha256(32), message));
+      publicKey.verify(
+        rsa.VerificationAlgorithm.pssSha256AnySalt,
+        message,
+        pair.sign(rsa.SigningAlgorithm.pssSha256Salt(16), message),
+      );
+      publicKey.verify(
+        rsa.VerificationAlgorithm.pssSha256,
+        message,
+        pair.sign(rsa.SigningAlgorithm.pssSha256Salt(32), message),
+      );
       // 2048 bits hold a SHA-256 salt of at most 222 bytes.
-      pair.sign(RsaPssSigningAlgorithm.sha256(222), message);
+      pair.sign(rsa.SigningAlgorithm.pssSha256Salt(222), message);
       expect(
-        () => pair.sign(RsaPssSigningAlgorithm.sha256(223), message),
+        () => pair.sign(rsa.SigningAlgorithm.pssSha256Salt(223), message),
+        throwsRind(RindError.keyRejected),
+      );
+      expect(
+        () => publicKey.verify(
+          rsa.VerificationAlgorithm.pssSha256Salt(223),
+          message,
+          pair.sign(rsa.SigningAlgorithm.pssSha256Salt(222), message),
+        ),
         throwsRind(RindError.keyRejected),
       );
 
-      final reloaded = RsaKeyPair.fromPkcs8(pair.toPkcs8());
-      expect(reloaded.toSpki(), pair.toSpki());
+      final reloaded = rsa.KeyPair.fromPkcs8(pair.toPkcs8());
+      expect(reloaded.publicKey.toSpki(), spki);
       expect(
-        () => RsaKeyPair.fromPkcs8(flipped(pair.toPkcs8(), 1)),
+        () => rsa.KeyPair.fromPkcs8(flipped(pair.toPkcs8(), 1)),
         throwsRind(RindError.keyRejected),
       );
-      // Legacy verification takes the same keys.
-      PublicKey.fromSpki(rsaPkcs1Sha1, pair.toSpki());
+      // A key below an algorithm's floor parses, and verifying refuses it.
+      final signature = pair.sign(rsa.SigningAlgorithm.pkcs1Sha256, message);
+      publicKey.verify(rsa.pkcs1Min1024Sha256, message, signature);
+      expect(
+        () => publicKey.verify(rsa.pkcs1Min3072Sha384, message, signature),
+        throwsRind(RindError.keyRejected),
+      );
     });
   });
 
@@ -716,12 +756,17 @@ void main() {
   });
 
   test('RSA-OAEP', () {
-    final key = RsaDecryptingKey.generate(
-      OaepAlgorithm.sha256,
-      RsaKeySize.rsa2048,
+    final key = rsa.DecryptingKey.generate(
+      rsa.OaepAlgorithm.sha256,
+      rsa.KeySize.rsa2048,
     );
+    expect(key.publicKey, same(key.publicKey));
     final label = ascii('label');
-    final encrypting = RsaEncryptingKey(OaepAlgorithm.sha256, key.toSpki());
+    final spki = key.publicKey.toSpki();
+    final encrypting = rsa.EncryptingKey.fromSpki(
+      rsa.OaepAlgorithm.sha256,
+      spki,
+    );
     expect(encrypting.maxMessageLength, 256 - 2 * 32 - 2);
     final ciphertext = encrypting.encrypt(ascii('hello'), label: label);
     expect(key.decrypt(ciphertext, label: label), ascii('hello'));
@@ -730,21 +775,29 @@ void main() {
       () => encrypting.encrypt(Uint8List(encrypting.maxMessageLength + 1)),
       throwsRind(RindError.wrongLength),
     );
+    expect(
+      rsa.EncryptingKey(rsa.OaepAlgorithm.sha256, key.publicKey.bytes).toSpki(),
+      spki,
+    );
+    expect(
+      () => rsa.EncryptingKey(rsa.OaepAlgorithm.sha256, spki),
+      throwsRind(RindError.keyRejected),
+    );
 
     final (:n, :e) = rsaComponents(key.publicKey.bytes);
-    final fromComponents = RsaEncryptingKey.fromComponents(
-      OaepAlgorithm.sha256,
+    final fromComponents = rsa.EncryptingKey.fromComponents(
+      rsa.OaepAlgorithm.sha256,
       n: n,
       e: e,
     );
-    expect(fromComponents.toSpki(), key.toSpki());
-    final reloaded = RsaDecryptingKey.fromPkcs8(
-      OaepAlgorithm.sha256,
+    expect(fromComponents.toSpki(), spki);
+    final reloaded = rsa.DecryptingKey.fromPkcs8(
+      rsa.OaepAlgorithm.sha256,
       key.toPkcs8(),
     );
     expect(reloaded.decrypt(fromComponents.encrypt(ascii('hi'))), ascii('hi'));
 
-    final legacy = RsaDecryptingKey.fromPkcs8(oaepSha1, key.toPkcs8());
+    final legacy = rsa.DecryptingKey.fromPkcs8(rsa.oaepSha1, key.toPkcs8());
     expect(legacy.decrypt(legacy.publicKey.encrypt(ascii('hi'))), ascii('hi'));
   });
 

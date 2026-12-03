@@ -366,7 +366,8 @@ where
 /-! ## States -/
 
 /-- What the runner loads and stores: the general-purpose registers (in
-`regs`' order), CF, ZF, SF and OF, MXCSR, `zmm0`–`zmm31`, and the data. -/
+`regs`' order), CF, ZF, SF and OF, MXCSR, `zmm0`–`zmm31`, `k0`–`k7`, which
+VG's model lacks and only rind's compares, and the data. -/
 structure Img where
   gpr : Array (BitVec 64)
   cf : Bool
@@ -375,9 +376,10 @@ structure Img where
   of : Bool
   mxcsr : BitVec 32
   zmm : Array (BitVec 512)
+  k : Array (BitVec 64)
   data : ByteArray
 
-def stateLen : Nat := 16 * 8 + 4 + 4 + 32 * 64 + dataLen
+def stateLen : Nat := 16 * 8 + 4 + 4 + 32 * 64 + 8 * 8 + dataLen
 
 def Img.encode (i : Img) : ByteArray := Id.run do
   let mut b := ByteArray.emptyWithCapacity stateLen
@@ -387,6 +389,8 @@ def Img.encode (i : Img) : ByteArray := Id.run do
   b := pushLE b fl 4
   b := pushBV b i.mxcsr
   for v in i.zmm do
+    b := pushBV b v
+  for v in i.k do
     b := pushBV b v
   return b ++ i.data
 
@@ -412,7 +416,8 @@ def Img.state (i : Img) (ret : Nat := 0) : State :=
     syms := fun _ => 0 }
 
 /-- The image of the model's state `s`, and which of its flags are defined
-(bit 0 CF, 1 ZF, 2 SF, 3 OF). -/
+(bit 0 CF, 1 ZF, 2 SF, 3 OF); the opmask registers 0, as the model has none,
+and the runner compares them only where bit 4 says. -/
 def ofState (s : State) : Img × Nat :=
   let flag (f : Option Bool) := f.getD false
   let mask := (if s.cf.isSome then 1 else 0) + (if s.zf.isSome then 2 else 0) +
@@ -426,6 +431,7 @@ def ofState (s : State) : Img × Nat :=
      cf := flag s.cf, zf := flag s.zf, sf := flag s.sf, of := flag s.of
      mxcsr := s.mxcsr
      zmm := xregs.toArray.map s.zmm ++ hregs.toArray.map fun r => s.zmmHiH r ++ s.ymmH r
+     k := Array.replicate 8 0
      data }, mask)
 
 def randomImg : Gen Img := do
@@ -435,11 +441,14 @@ def randomImg : Gen Img := do
   let mut zmm := #[]
   for _ in [0:32] do
     zmm := zmm.push (← bits 512)
+  let mut k := #[]
+  for _ in [0:8] do
+    k := k.push (← val64)
   -- Within the window, so a push, a call or a stack access stays in it.
   gpr := gpr.set! (Reg.idx .rsp) (BitVec.ofNat 64 (windowBase + windowLen / 2 + 8 * (← below 16) - 64))
   return { gpr, cf := ← bool, zf := ← bool, sf := ← bool, of := ← bool
            mxcsr := BitVec.ofNat 32 ((← below 65536))
-           zmm, data := ← bytes dataLen }
+           zmm, k, data := ← bytes dataLen }
 
 def Img.setReg (i : Img) (r : Reg) (v : Nat) : Img := { i with gpr := i.gpr.set! r.idx (BitVec.ofNat 64 v) }
 
