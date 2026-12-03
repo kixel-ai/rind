@@ -246,7 +246,8 @@ mod tests {
             "the IFMA check is forced"
         );
         crate::low::ct_binsec::checked(|| {
-            let key = PrivateKey::from_scalar(&ECDH_P256, &[1; 32]).unwrap();
+            let scalar = ct::into_secret([1u8; 32]);
+            let key = PrivateKey::from_scalar(&ECDH_P256, &scalar).unwrap();
             core::hint::black_box(key.agree(&G).is_ok())
         });
     }

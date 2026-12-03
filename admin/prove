@@ -1648,10 +1648,11 @@ bytes() {
     admin/apple-bytes check
     release scratch
 }
-# VG's P-256 code, which `Cosim.ProgsX86_64` imports for `vg` and the Lean
-# proofs, reads two tables of points that Git ignores and this writes, so
-# every Lean build after it, `lake build` by hand included, finds them.
-admin/import-vg-models --tables
+# `vg` and the Lean proofs import VG's generated P-256 tables. `key lean`
+# needs them too, so its proof input hash includes the same files as the build.
+case $only in
+    '' | lean | vg) admin/import-vg-models --tables ;;
+esac
 
 if [[ -z $only || $only == bytes ]]; then
     bytes
