@@ -59,7 +59,6 @@ omitted = [
   "cipher::Streaming*",
   "cmac",
   "kdf",
-  "tls_prf",
   "digest::Digest::import_less_safe",
   "digest::SHA224*",
   "hmac::HMAC_SHA224",
@@ -112,9 +111,11 @@ aws-lc-rs = { version = "1.19", default-features = false, features = ["alloc", "
 # features, as `admin/ctgrind` does; otherwise they build as no-ops.
 crabgrind = { version = "0.4", default-features = false }
 hex = { version = "0.4", features = ["serde"] }
+hmac = "0.13"
 proptest = "1.5.0"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sha2 = { version = "0.11", default-features = false }
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = [
