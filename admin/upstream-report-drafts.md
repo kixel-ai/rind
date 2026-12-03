@@ -43,7 +43,6 @@ Every `UPSTREAM.md` entry, in its order.
 | Lean cannot compile P-384's comb as one literal | not rerun | rind pins Lean 4.36.0 since kixel-ai/rind#1298; needs a rerun on the translation build; no existing report | 2 |
 | dmtcp_command fails a checkpoint that succeeds | not rerun | DMTCP 4.2.0 (2026-06-26) is out and rind uses 4.1.1; needs a recheck on 4.2.0 first | 2 |
 | Mathlib's cache unpacks a copy into each checkout | not rerun | no existing report; mathlib4#46262 and #46284 (open) would publish Lake's own cache, which removes the cause | 3 |
-| Lean's .olean differs between builds of the same inputs | not rerun | leanprover/lean4#16811 (open, `.olean` bytes that depend on the checkout's path, reproduces on 4.35.0) may be this, unconfirmed; now noted in the entry | 2 |
 | cross's i686 Android image cannot run its binaries natively | not rerun | cross's last release is v0.2.5 (2023-02-04); needs an Android image | 3 |
 | Flutter's iOS simulator test run hangs when its log stream attaches late | existing report | flutter/flutter#181771, fixed by #193142; in beta 3.51.0-0.2.pre, not in stable 3.50.1 (2026-11-20), so the beta workaround stays | - |
 | Flutter's debug JIT crashes under the Android emulator's ARM translation | not rerun | needs an emulator; one tracker search found nothing | 3 |
