@@ -2221,18 +2221,35 @@ extract_family() {
 # `proofs/Rind/<dir>/<Family>/{Types,Funs}.lean`, without each declaration the
 # target's translation makes too: the error types and their conversions,
 # whose global names, such as their `@[discriminant]` instances, two sibling
-# translations would otherwise both take. Each must be the target's word for
-# word, but for its doc comment, so the family reads the same definition from
-# the namespace above its own, and Lean checks every use of it there.
+# translations would otherwise both take. The family reads the same
+# definition from the namespace above its own, and Lean checks each use
+# there. Shared declarations must match after stripping their doc comments
+# and the explicit slice inequality default proved in `MlKem/FunsExternal`.
 family_lean() {
     local dir=$1 family=$2 lean file
     lean=$out/lean-${dir,,}-${family,,}/Rind/$dir/$family
     python3 - "$lean" "proofs/Rind/$dir" <<'EOF'
 import re, sys
 family, target = sys.argv[1:]
-decl = re.compile(r'(?:@\[[^\n]*\]\n)*(?:noncomputable )?(?:def|structure|inductive|class|abbrev|opaque|axiom|instance) (\S+)')
+decl = re.compile(
+    r'(?:@\[[^\n]*\]\n)*(?:(?:noncomputable|private|protected|partial) )*'
+    r'(?:def|impl_def|structure|inductive|class|abbrev|opaque|axiom|instance|theorem) (\S+)'
+)
+slice_eq = 'Slice.Insts.CoreCmpPartialEqSlice'
+slice_ne = (f'\n  ne := core.cmp.PartialEq.ne.trait_default ({slice_eq}\n'
+            '    cmpPartialEqInst)\n}')
+
 def without_doc(block):
     return re.sub(r'^/--.*?-/\n', '', block, flags=re.S)
+
+def comparable(block, name):
+    code = without_doc(block)
+    # See UPSTREAM.md, "Aeneas emits slice inequality only when reached".
+    if name == slice_eq and code.endswith(slice_ne):
+        prefix = code.removesuffix(slice_ne).replace(f'impl_def {slice_eq}', f'def {slice_eq}', 1)
+        return prefix + '\n}'
+    return code
+
 def declared(block):
     m = decl.match(without_doc(block))
     return m and m.group(1)
@@ -2240,12 +2257,12 @@ for file in ('Types', 'Funs'):
     known = {}
     for block in open(f'{target}/{file}.lean').read().split('\n\n'):
         if name := declared(block):
-            known[name] = without_doc(block)
+            known[name] = comparable(block, name)
     kept = []
     for block in open(f'{family}/{file}.lean').read().split('\n\n'):
         name = declared(block)
         if name in known:
-            if without_doc(block) != known[name]:
+            if comparable(block, name) != known[name]:
                 sys.exit(f'admin/prove: {family}/{file}.lean translates {name} otherwise than {target}/{file}.lean')
             continue
         kept.append(block)
