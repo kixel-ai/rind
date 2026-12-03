@@ -104,7 +104,8 @@ pub struct Context(Streaming);
 impl Context {
     /// Starts a tag computation under `key`.
     pub fn with_key(key: &Key) -> Self {
-        Self(key.0.start())
+        let _entry = Entry::new_secret();
+        Self(key.start())
     }
 
     /// Adds `data` to the message.
@@ -276,6 +277,7 @@ struct KeyOps<H: HmacHash> {
 
 impl<H: HmacHash> Clone for Keying<H> {
     fn clone(&self) -> Self {
+        Entry::assert_secret_held();
         Self {
             key: self.key.clone(),
             ops: self.ops,
@@ -321,6 +323,7 @@ struct TagOps<H: HmacHash> {
 
 impl<H: HmacHash> Clone for Tagging<H> {
     fn clone(&self) -> Self {
+        Entry::assert_secret_held();
         Self {
             hmac: self.hmac.clone(),
             ops: self.ops,
@@ -330,6 +333,7 @@ impl<H: HmacHash> Clone for Tagging<H> {
 
 impl<H: HmacHash> Tagging<H> {
     fn start(key: &HmacKey<H>) -> Tagged {
+        Entry::assert_secret_held();
         H::tagged(Self {
             hmac: key.start(),
             ops: ZeroableRef::new(
@@ -359,7 +363,7 @@ impl<H: HmacHash> Tagging<H> {
 
 ```
 
-The model departs from the Rust in four ways, and adds no axiom:
+The model departs from the Rust in five ways, and adds no axiom:
 
 - `Sha384::hmac_states` and `Sha512::hmac_states`, which reach
   pyca/verified-garbage's routine through `mid` and `low`, are opaque constants;
@@ -377,6 +381,8 @@ The model departs from the Rust in four ways, and adds no axiom:
   names.
 - `ZeroableRef` is the reference it holds, and wiping on drop is left out, as
   the translation leaves out every drop.
+- `Entry::assert_secret_held` is left out: it checks only in test builds,
+  which the translation is not of.
 -/
 
 namespace rind.x86_64
@@ -605,8 +611,9 @@ def high.hmac.Streaming.Insts.CoreCloneClone.clone : high.hmac.Streaming → Res
     ok (.Sha512 hmac)
 
 /-- `Context::with_key`. -/
-def high.hmac.Context.with_key (key : high.hmac.Key) : Result high.hmac.Context :=
-  high.hmac.Keyed.start key
+def high.hmac.Context.with_key (key : high.hmac.Key) : Result high.hmac.Context := do
+  let _ ← low.entry.Entry.new_secret
+  high.hmac.Key.start key
 
 /-- `Context::update`. -/
 def high.hmac.Context.update (self : high.hmac.Context) (data : Slice Std.U8) :
