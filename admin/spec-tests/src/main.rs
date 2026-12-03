@@ -161,7 +161,7 @@ fn covers(group: &str, spec: &str) -> bool {
 /// hedged, from randomness no seed reproduces, so the spec verifies rind's
 /// signatures instead.
 const NO_RANDOM: &[&str] = &[
-    // Rind tests this private expansion against the same published vectors.
+    // Rind has no public API for raw XMD output or the P-384 field values.
     "xmd",
     "xmd-p384-field",
     "shake128",

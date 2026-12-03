@@ -388,6 +388,7 @@ pub(crate) mod tests {
                 expand(hash, &[b"msg"], b"d", &mut out[..255 * size + 1]),
                 Err(Error::WrongLength)
             );
+            // This also exceeds the block limit for all supported hashes.
             assert_eq!(
                 expand(hash, &[b"msg"], b"d", &mut out),
                 Err(Error::WrongLength)
