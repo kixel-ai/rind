@@ -7,8 +7,9 @@ The same OpenSSL build selected the same two paths on both core types.
 ## Timings
 
 Each time is the median of the retained pair medians, in µs per signature.
-The rind column combines its two measurements within each pair. The ratio
-is the median of the within-pair B/A ratios, with their full range.
+For each padding, the rind column first averages the A and B medians
+within each pair. The ratio is the median of the within-pair B/A ratios,
+with their full range.
 
 | Cores | Padding | OpenSSL A | OpenSSL B | rind | B/A (range) |
 |---|---|---:|---:|---:|---:|
@@ -18,9 +19,9 @@ is the median of the within-pair B/A ratios, with their full range.
 | E | PSS | 455.14 | 843.36 | 630.99 | 1.853 (1.848–1.859) |
 
 Native OpenSSL took about 72% of rind's time on E-cores. Masked OpenSSL
-took about 134% of rind's time there. On P-cores, masking reduced signing
-latency by 10% and 13% at the median. The OpenSSL result fails the
-P-core neutrality condition for pursuing an RSA tier.
+took about 134% of rind's time there. Masking improved OpenSSL signing
+latency in every retained P-core pair. OpenSSL's dual CRT kernel therefore
+fails the P-core neutrality condition for pursuing an RSA tier.
 
 Three P-core pairs (6–8) and four E-core pairs (2, 3, 7, 8) passed the
 controls. P-core pairs 1–2 exceeded the reserved CPU load limit, and pairs
@@ -32,6 +33,7 @@ both reserved CPUs.
 CPU use below is the range of per-arm averages for other work, after
 subtracting the benchmark processes' CPU time from the kernel counters.
 The host has 24 logical CPUs, and each pass reserved two for timing.
+E-cores 22–23 share L2 with CPUs 20–21, which remained available to other work.
 
 | Cores | Other busy CPUs, whole host | Other busy CPUs, reserved pair |
 |---|---:|---:|
@@ -67,13 +69,14 @@ and `SWOLE_TIME=1`. Pass 32 lines of `128` on stdin, discard the
 first eight samples as warmup, and take the median time per signature of
 the remaining 24.
 
-The rind rows bracketed the OpenSSL rows within each arm and always ran
-with the native environment. The padding order reversed every two pairs.
-Discard a pair if either rind signing row's
-A and B intervals are disjoint, using the distribution-free 95% order
-statistic intervals over medians of adjacent two-sample blocks. Also
-discard a pair if other work used more than 0.2 of the two reserved CPUs
-during either arm, following the benchmark report's limit.
+Each arm ran one row per library and padding, in the order rind PKCS#1,
+OpenSSL PKCS#1, OpenSSL PSS, rind PSS. The padding order reversed every two
+pairs. Both rind rows always ran with the native environment. Discard a
+pair if either rind row's A and B intervals are disjoint, using the
+distribution-free 95% order statistic intervals over medians of adjacent
+two-sample blocks. Also discard a pair if other work used more than 0.2 of
+the two reserved CPUs during either arm, following the benchmark report's
+limit.
 
 ## Capability mask and dispatch
 
