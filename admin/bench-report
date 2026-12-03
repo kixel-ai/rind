@@ -1413,6 +1413,7 @@ GAPS = os.path.join(REPORT_DIR, "gaps.toml")
 # The report as data, which the site's benchmarks page draws.
 SITE_DATA = os.path.join(REPORT_DIR, "report.json")
 REPO = "kixel-ai/rind"
+FIRST_SWOLE_WEEKLY_RUN = 46185734689
 
 # The report's columns, in order, by library.
 COLUMNS = {
@@ -3009,6 +3010,13 @@ def report(hosts, tiers, verified, gaps, sizes=None):
             f"From [run {tiers['run']}]({tiers['url']}), {tiers['date'][:10]} at {commit_link(tiers['commit'])}, "
             f"on {', '.join(cpus)}.",
             "",
+        ]
+        if tiers["run"] == FIRST_SWOLE_WEEKLY_RUN:
+            md += [
+                "This report omits the threaded TLS handshake rows because the harness could calibrate them on one worker.",
+                "",
+            ]
+        md += [
             "<details>",
             "<summary>Every benchmark</summary>",
             "",
@@ -3241,6 +3249,11 @@ def weekly(args):
         if missing:
             incomplete.append(f"{run['databaseId']} lacks {', '.join(dict(TIERS)[k] for k in sorted(missing))}")
             continue
+        if run["databaseId"] == FIRST_SWOLE_WEEKLY_RUN:
+            # Its threaded TLS times can reflect one worker instead of the pool.
+            for tier in tiers:
+                for kind in ("full", "resumed"):
+                    tier["benchmarks"].pop(f"rustls-{kind}-handshake-threads/x25519/*", None)
         tiers.sort(key=lambda t: order.get((t["target"], t["portable"], t["tier"]), len(order)))
         # Read before either file is written, so a failure leaves both as
         # they were: the report never pairs one run's tiers with another's
