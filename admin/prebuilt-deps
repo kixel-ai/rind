@@ -12,6 +12,7 @@ import tomllib
 from pathlib import Path
 
 PACKAGES = ("rind-python", "rind-openssl", "rind-dart")
+STABLE_VERSION = r"[0-9]+\.[0-9]+\.[0-9]+"
 
 
 def dependency_tree(root, package):
@@ -36,9 +37,24 @@ def manifest_version(root, package):
         return tomllib.load(file)["package"]["version"]
 
 
-def release_number(version):
-    # A stable release must advance the version used for its artifact tag.
-    return tuple(map(int, re.split(r"[-+]", version, maxsplit=1)[0].split(".")))
+def version_number(version):
+    return tuple(map(int, version.split(".")))
+
+
+def release_floor(root, previous, package):
+    prefix = f"{package}-v"
+    tags = subprocess.check_output(
+        ["git", "tag", "--list", f"{prefix}*"], cwd=root, text=True
+    )
+    versions = re.findall(rf"^{prefix}({STABLE_VERSION})$", tags, re.MULTILINE)
+    changelog = previous / package / "CHANGELOG.md"
+    if package != "rind-dart" and changelog.is_file():
+        # A merged release-plz PR has cut its release even while the publish
+        # job still waits for proofs and has not created the tag.
+        versions.extend(
+            re.findall(rf"^## \[({STABLE_VERSION})\]", changelog.read_text(), re.MULTILINE)
+        )
+    return max(map(version_number, versions), default=None)
 
 
 def check(base):
@@ -60,12 +76,18 @@ def check(base):
         for package in PACKAGES:
             if dependency_tree(previous, package) == dependency_tree(root, package):
                 continue
-            old = manifest_version(previous, package)
+            released = release_floor(root, previous, package)
             new = manifest_version(root, package)
-            if "-" in new.split("+", 1)[0] or release_number(new) <= release_number(old):
+            if not re.fullmatch(STABLE_VERSION, new) or (
+                released is not None and version_number(new) <= released
+            ):
+                needed = "a stable version"
+                if released is not None:
+                    needed += " above " + ".".join(map(str, released))
                 print(
                     f"{package}: resolved dependencies changed. Set {package}/Cargo.toml "
-                    f"to a stable version above {old} and run cargo update --workspace.",
+                    f"to {needed}. Use the planned release version, or a patch bump "
+                    "for a dependency fix alone. Run cargo update --workspace.",
                     file=sys.stderr,
                 )
                 status = 1

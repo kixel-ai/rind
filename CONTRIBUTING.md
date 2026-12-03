@@ -137,7 +137,7 @@ A PR that adds such a workaround adds its entry there and names the entry in the
 `just ci` runs `sh/semver.sh` over each published crate a PR changes ([STABILITY.md](STABILITY.md#checked-before-every-release)): a breaking change to `rind` needs `!` in the PR title, and an adapter's needs `!` with the adapter's name as the scope, as in `fix(rind-ring)!:` with its patch version set by hand, or a move to its upstream's next breaking release.
 
 release-plz opens a release PR from `main`, and publishing happens only when that PR merges.
-release-plz owns crate versions.
+release-plz manages crate versions, with the manual bumps described below.
 Correct a release's notes on `main`, never with a commit on the release PR's branch: release-plz force-pushes a PR it alone wrote, but closes one carrying a commit of anyone else's and opens a new PR without it, which happens on each merge to `main` that touches a crate, so every correction would be pushed again and `just release-check` rerun.
 Release-plz regenerates the notes from commit titles on every run, so a correction is input to that: a pattern in `.release-plz.toml`'s `[changelog]` that rewrites an entry's title (release-plz runs each twice, so a pattern must not match its own output), a `commit_parsers` entry that skips one, or a migration note in its `body` template, keyed on the crate and version. Setting any of those keys replaces release-plz's default for it, so restate the default's own entries beside the correction.
 Delete an entry once its release ships.
@@ -163,13 +163,19 @@ A change that restores upstream's API fixes a bug: set its patch version by hand
 A version set by hand ahead of the published one is kept as is, and the next release PR publishes it.
 
 A `Cargo.lock` update that changes the production dependencies of `rind-python`,
-`rind-openssl`, or `rind-dart` needs a patch version bump in each affected crate's
-`Cargo.toml` in the same PR. Run `cargo update --workspace` after editing the
-versions. The merge queue checks Cargo's normal and build dependency trees across
-targets, excluding dev-dependencies. release-plz picks up the Python and OpenSSL
-bumps for its next release PR. For Dart, also bump `rind-dart/pubspec.yaml` to the
-same version so the new package can ship through the existing
-`rind-dart-v<version>` tag workflow.
+`rind-openssl`, or `rind-dart` needs a stable version in the affected
+`Cargo.toml` ahead of its latest release. Keep an already pending version, and
+use the planned version from an open release PR when it proposes a larger bump.
+For a dependency fix alone with no release planned, set the next patch version.
+Run `cargo update --workspace` after editing versions. The merge queue checks
+Cargo's normal and build dependency trees across targets, excluding
+dev-dependencies. It counts a release-plz changelog entry on the base branch
+as a release from the moment the release PR lands.
+
+For Dart, keep `rind-dart/pubspec.yaml` at the same version and record the
+change in `rind-dart/CHANGELOG.md`. Once the fix has landed and the version of
+`rind` it needs is on crates.io, the maintainer pushes the
+`rind-dart-v<version>` tag on the commit that will ship.
 
 The release job publishes through crates.io trusted publishing, so no registry token is stored: crates.io issues a short-lived token only to `release.yml` running in the `publish` environment, which only `main` can deploy to.
 Trusted publishing cannot create a crate, so the maintainer publishes a new crate's first version by hand from `main` before the release PR that would publish it merges.
