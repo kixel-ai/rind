@@ -2450,6 +2450,9 @@ extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" \
     --start-from crate::low::aarch64::mldsa::mldsa_decompose_88 \
     --start-from crate::low::aarch64::mldsa::mldsa_poly_use_hint_32 \
     --start-from crate::low::aarch64::mldsa::mldsa_poly_use_hint_88 \
+    --start-from crate::low::aarch64::mldsa::mldsa_pointwise_acc \
+    --include crate::low::generic::mldsa_poly::MldsaPoly \
+    --include crate::low::generic::mldsa_poly::rows \
     --start-from crate::mid::mlkem::DecapKey::keygen_mitigated \
     --include crate::low::aarch64::sha512::sha512_compress_blocks \
     --include crate::low::generic::edwards25519_msm \

@@ -17,16 +17,16 @@ ML-DSA-44, ML-DSA-65, and ML-DSA-87 key generation, signing, and verification ea
   - `keygen`, `expand_a`, and `expand_s`: an Aeneas `Unreachable` (its interpreter's `Interp.ml`) at a mutable reborrow, `pk.split_at_mut(SEED_LEN)` and `&mut filled[..polys.len()]`;
   - `public_key_from_secret` and `compute_t`: zips over `chain`ed `iter_mut`s, which Aeneas's `Iterator` model lacks (`chain`, `zip`), "could not match the contexts" and "unimplemented";
   - `expand_mask`, and `mldsa_poly`'s generic `mldsa_rej_uniform_vartime` and `rej_eta` loops: Aeneas internal errors, on `chunks_mut(8).enumerate()`, a `break`, and nested `for`s over arrays;
-  - `mldsa_poly::rows`: a raw-pointer cast, which needs a hand model quoting it, or a reshape to safe Rust;
   - `ReuseCache::get_or_build`'s atomics are already opaque in `FunsExternal`.
   `Params` has the five auto traits among its supertraits, as ML-KEM's does, which Aeneas cannot instantiate at a concrete type (`UPSTREAM.md`), so the theorems start, as ML-KEM's do, from functions that take the parameter set as an argument.
   Measure each reshape against aws-lc-rs (`gh workflow run bench -f benches='mldsa'`) and keep its ctgrind rows passing.
 - Prove packing and unpacking (`pk`, `sk`, `sig`, `t1`, `t0`, `s1`, `s2`, `z`, `w1`, hints), `Power2Round`, `Decompose`, `UseHint`, `MakeHint`, `ExpandA`, `ExpandS`, `ExpandMask`, and `SampleInBall` against VG's, then key generation, verification, and signing (every returned signature valid against FIPS 204's rejection-sampling loop, without proving termination, as the settled rule for ECDSA signing says).
 - Pin all top-level theorems in `proofs/Rind/{X86_64,Aarch64}/Axioms.lean`, document ML-DSA-44, ML-DSA-65, and ML-DSA-87 in `proofs/README.md`, and add `benchmarks/verified.toml` entries for the existing `mldsa65` rows in `admin/bench-report`'s `OPERATIONS` (registering `mldsa44`/`mldsa87` rows first if badging them).
-- Reuse `Rind/MlDsaRounding.lean` for Algorithms 35, 36, 39, and 40. `Rind/Aarch64/MlDsaRoutines.lean` covers both NEON decomposition and hint-use wrappers. The Rust key-generation and signing loops still need to establish the scalar lemmas' hypotheses at their call sites.
+- Reuse `Rind/MlDsaRounding.lean` for Algorithms 35, 36, 39, and 40. `Rind/Aarch64/MlDsaRoutines.lean` covers both NEON decomposition and hint-use wrappers, and the NEON multiply-accumulate dispatch (`pointwiseAcc_spec`), whose wrappers take `&[MldsaPoly; L]` (maintainer, [2026-12-02](https://github.com/kixel-ai/rind/pull/1449#issuecomment-7358412854)). The Rust key-generation and signing loops still need to establish the scalar lemmas' hypotheses at their call sites.
 
 ## Waiting
 
-- Maintainer: How should the proof represent the borrowed rows of aligned polynomials passed to AVX2 and NEON multiply-accumulate? Aeneas cannot translate the pointer cast in `mldsa_poly::rows`.
-  - Pass `&[MldsaPoly; L]` to the private assembly wrappers (Recommended) - safe Rust can check the row count and preserve the alignment without copying coefficients.
-  - Keep the current wrapper arguments and model the cast in Lean - retains the existing code and adds a source-quoted layout assumption.
+- Maintainer: s2n-bignum's multiply-accumulate theorems (`MLDSA_POINTWISE_ACC_L{4,5,7}_SUBROUTINE_CORRECT`, on both AVX2 and NEON) assume the two input rows do not overlap, which safe Rust does not promise of two shared borrows, so `MlDsaRoutines`' axioms state more than the theorems prove when a caller passes overlapping rows. How should the proof close that gap?
+  - Prove rind's own HOL Light theorems without that hypothesis (Recommended) - the routines only read both inputs, so s2n-bignum's proofs should go through with it dropped; `admin/prove hol-light` checks them on rind's bytes, it costs each target's HOL Light job a symbolic run of each routine, and the change can go upstream
+  - Take the second input as `&mut [MldsaPoly; L]` - the borrow checker rules out the overlap with no HOL Light work, but `mid::mldsa` must borrow read-only polynomials mutably
+  - Trust it - document that a routine that only reads both inputs computes the same over overlapping rows, adding that argument to the trust base
