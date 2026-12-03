@@ -371,6 +371,14 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 - **Reported:** no (aws/aws-lc).
 - **Goes when:** an aws-lc release in nixpkgs forwards `externalMu` only for the internal interface.
 
+### Bun.WebView leaves calls pending
+
+- **Breaks:** Bun.WebView 1.4.4 with Chromium can leave browser calls pending when the renderer crashes or its main thread stops responding.
+- **Reproduce:** the WebView probe in [kixel-ai/rind#1174](https://github.com/kixel-ai/rind/pull/1174) exercises a busy page and a renderer crash.
+- **Workaround:** `site/scripts/browser.ts` races WebView calls against a 45 s deadline and Chromium's `Inspector.targetCrashed` event, then exits after a stall.
+- **Reported:** no. The maintainer asked to verify on the newest Bun before filing.
+- **Goes when:** Bun reliably rejects pending calls after a renderer crash. The site check keeps its per-step deadline.
+
 ### Dependabot's Cargo lockfile updates skip its cooldown
 
 - **Breaks:** Dependabot pins the crate it bumps to a release older than its cooldown, but not the crates that release newly needs, which `cargo update` resolves to their newest compatible releases, however young. It does not pin a crate declared in `[workspace.dependencies]` either, so one would take its newest release too; rind declares none.

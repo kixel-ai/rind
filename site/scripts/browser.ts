@@ -37,14 +37,18 @@ let current = "about:blank";
 // for a slow host.
 const deadline = 45_000;
 
-// A step that never finished: it ends the whole check, since the page is no
-// longer answering.
+// Let a responsive page report missing elements or hydration before the
+// WebView deadline, so the check still reads its policy violations.
+const pageWait = deadline - 5_000;
+
+// A step that never finished or left the tab unusable ends the whole check.
 class Stall extends Error {}
 
 // Bun.WebView's evaluate, click, and cdp never settle once the page's renderer
 // dies (Chrome makes it the kernel OOM killer's first pick) or its main thread
 // stops answering, whatever timeout they were given, so every step races the
 // deadline and the renderer's crash.
+// See UPSTREAM.md, "Bun.WebView leaves calls pending".
 let crash: Stall | undefined;
 let interrupt = (_: Stall) => {};
 view.addEventListener("Inspector.targetCrashed", () => {
@@ -72,13 +76,12 @@ async function step<T>(what: string, run: () => Promise<T>): Promise<T> {
 }
 
 // The WebView's waiting calls, each one bounded by `step`. `what` names an
-// evaluation that waits on the page, such as for its scripts to hydrate. Bun's
-// own timeouts sit past the deadline, so a stall is reported as the step's.
+// evaluation that waits on the page, such as for its scripts to hydrate.
 const tab = {
 	navigate: (url: string) => step(`loading ${url}`, () => view.navigate(url)),
 	evaluate: (code: string, what = `evaluating ${code.split("\n")[0].slice(0, 80)}`) => step(what, () => view.evaluate(code)),
-	scrollTo: (selector: string) => step(`scrolling to ${selector}`, () => view.scrollTo(selector, { timeout: 2 * deadline })),
-	click: (selector: string) => step(`clicking ${selector}`, () => view.click(selector, { timeout: 2 * deadline })),
+	scrollTo: (selector: string) => step(`scrolling to ${selector}`, () => view.scrollTo(selector, { timeout: pageWait })),
+	click: (selector: string) => step(`clicking ${selector}`, () => view.click(selector, { timeout: pageWait })),
 	cdp: (method: string, params?: object) => step(`Chrome's ${method}`, () => view.cdp(method, params)),
 };
 
@@ -91,14 +94,19 @@ async function copies(button: string, expected: string) {
 	await tab.evaluate(`void (window.__label = new Promise((resolve) => {
 		const button = document.querySelector(${JSON.stringify(button)});
 		const observer = new MutationObserver(() => {
-			if (button.textContent !== "Copy") resolve(button.textContent);
+			if (button.textContent === "Copy") return;
+			observer.disconnect();
+			resolve(button.textContent);
 		});
 		observer.observe(button, { childList: true, characterData: true, subtree: true });
 	}))`);
 	// Empty the clipboard first, so what it holds after is this click's doing.
 	await tab.evaluate(`navigator.clipboard.writeText("")`);
 	await tab.click(button);
-	const label = await tab.evaluate("window.__label", `${button}'s label changing`);
+	const label = await tab.evaluate(
+		`Promise.race([window.__label, new Promise(resolve => setTimeout(resolve, ${pageWait}, "Copy"))])`,
+		`${button}'s label changing`,
+	);
 	if (label !== "Copied") throw new Error(`${button} says "${label}"`);
 	const copied = await tab.evaluate("navigator.clipboard.readText()");
 	if (copied !== expected) throw new Error(`${button} copied ${JSON.stringify(copied)}, not ${JSON.stringify(expected)}`);
@@ -140,10 +148,15 @@ async function picks(base: string) {
 	};
 	// The island applies a linked view once it hydrates, when Astro drops its
 	// `ssr` attribute.
-	const hydrated = `new Promise((resolve) => {
+	const hydrated = `new Promise((resolve, reject) => {
 		const observer = new MutationObserver(() => done());
+		const timer = setTimeout(() => {
+			observer.disconnect();
+			reject(new Error("the picker never hydrated"));
+		}, ${pageWait});
 		const done = () => {
 			if (document.querySelector("astro-island[ssr]")) return;
+			clearTimeout(timer);
 			observer.disconnect();
 			resolve(true);
 		};
@@ -218,11 +231,9 @@ async function picks(base: string) {
 			try {
 				await tab.cdp("Emulation.setScriptExecutionDisabled", { value: false });
 			} catch (restoreError) {
-				// A restore stall also makes the tab unusable. Report both
-				// errors so the page loop stops and identifies the failed check.
-				if (restoreError instanceof Stall) {
-					throw new Stall(`${restoreError.message}; restoring scripts after: ${String(error)}`, { cause: restoreError });
-				}
+				// The tab may still have scripts disabled. Stop with both errors.
+				const message = restoreError instanceof Error ? restoreError.message : String(restoreError);
+				throw new Stall(`${message}; restoring scripts after: ${String(error)}`, { cause: restoreError });
 			}
 		}
 		throw error;
