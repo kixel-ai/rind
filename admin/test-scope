@@ -25,10 +25,10 @@
 # `check` fails unless the map covers every test and file: every test under
 # rind/tests/ is listed, every listed test and unit test exists, every family
 # names a file, and, for each set of families a file under rind/src/{low,mid,
-# high}/ belongs to, `cargo nextest list` with that set's arguments selects
-# exactly the tests the map gives it. Build it as `just check` builds rind's
-# tests, under the same profile and wrapper, so the two share their build;
-# Pass the same packages to every listing to keep Cargo's features unified.
+# high}/ belongs to, nextest selects exactly the tests the map gives it.
+# Build it as `just check` builds rind's tests, under the same profile and
+# wrapper. Pass the same packages and Cargo targets to every listing to
+# keep Cargo's features and artifacts shared.
 # The inventory includes only rind's tests. `--timings`, which CI passes,
 # goes to the first listing, the one that builds the tests.
 
@@ -88,8 +88,8 @@ def module_regex(families, names):
     return "(^|::)(" + "|".join(families[n].pattern for n in sorted(names)) + ")::"
 
 
-def arguments(families, units, tests, touched):
-    """Target selectors and a filter that run what the map gives the touched families."""
+def selection(families, units, tests, touched):
+    """Integration test targets and filter for the touched families."""
     owners = touched | {SHARED}
     others = set(families) - touched
     # A unit test runs unless only untouched families own it.
@@ -110,11 +110,8 @@ def arguments(families, units, tests, touched):
                 terms.append(f"(binary(={binary}) & test(/^{entry}/))")
             else:
                 terms.append(f"(binary(={binary}) & test(={entry}))")
-    selectors = ["--lib"]
-    for binary in binaries():
-        if not binary.startswith("crosschecks_") or binary in needed:
-            selectors += ["--test", binary]
-    return selectors + ["-E", " | ".join(terms)]
+    selected = [binary for binary in binaries() if not binary.startswith("crosschecks_") or binary in needed]
+    return selected, " | ".join(terms)
 
 
 # The first line of a public item, or of an impl, which changes the API it
@@ -215,7 +212,9 @@ def args_command(changed_file, merge_base):
         print(f"test-scope: every rind test, since {why}", file=sys.stderr)
         return
     print(f"test-scope: rind's tests for {' '.join(sorted(touched))}", file=sys.stderr)
-    print("\n".join(arguments(families, units, tests, touched)))
+    selected, expression = selection(families, units, tests, touched)
+    selectors = [arg for binary in selected for arg in ("--test", binary)]
+    print("\n".join(["--lib", *selectors, "-E", expression]))
 
 
 def listing(args, packages=("-p", "rind")):
@@ -293,7 +292,10 @@ def check_command(packages, timings):
                     want.add((binary, name))
             elif any(matches(e, name) and owners & set(f) for e, f in tests[binary].items()):
                 want.add((binary, name))
-        got = listing(arguments(families, units, tests, set(touched)), packages=packages)
+        selected, expression = selection(families, units, tests, set(touched))
+        # Apply the scoped run's Cargo target selection to the full test build.
+        targets = " | ".join(["kind(lib)", *(f"(kind(test) & binary(={name}))" for name in selected)])
+        got = listing(["--tests", "-E", f"package(=rind) & ({targets}) & ({expression})"], packages=packages)
         label = f"{' '.join(sorted(touched))} (as for {sets[touched]})"
         for binary, name in sorted(want - got):
             errors.append(f"{label}: the scoped run skips {binary}::{name}")
