@@ -11,8 +11,8 @@ CPUs with neither `HaveIfmaForVgChaCha20Poly1305` nor `HaveSse41` run
 `low::generic::chacha20poly1305`, which ciphers with `ChaCha20::cipher` and
 authenticates with Graviola's scalar Poly1305. `cipher_short_spec` records the
 block counter the 32-byte Poly1305 key leaves, and `cipher_all_spec` covers
-the message. `Poly1305Mac` is the scalar (and SSE2-lane) Poly1305 calls, which
-are not proved, so a theorem that assumes it does not earn a ✓.
+the message. The theorems take correctness of the scalar Poly1305 calls as
+the hypothesis `Poly1305Mac` and therefore do not earn a ✓.
 `seals_separate` and `opens_separate` are `Seals` and `Opens`, so the AEAD
 API, XChaCha included, applies on those CPUs.
 -/
@@ -145,8 +145,8 @@ theorem macRun_ok (key : Std.Array U8 32#usize) (aad padA data padC lenA lenC ou
 
 /-- The scalar Poly1305 calls compute RFC 8439's MAC when fed the padding and
 length blocks the glue builds. The glue never concatenates that buffer.
-`add`, `mul`, `full_reduce`, are not proved, so
-this is a hypothesis and no theorem that assumes it earns a ✓. -/
+The hypothesis includes successful completion of the translated calls,
+including the debug checks in `mul`. -/
 def Poly1305Mac : Prop :=
   ∀ (key : Std.Array U8 32#usize) (aad padA ct padC lenA lenC : Slice U8),
     bvs padA.val = chacha20poly1305.pad16 (bvs aad.val) →
@@ -396,9 +396,7 @@ theorem generic_cipher_spec
     refine (WP.spec_ok _).2 ⟨hct', hctlen, ?_⟩
     rw [htag, hpk]
 
-/-- CPUs with neither VG ChaCha20-Poly1305 nor SSE4.1, sealing `len` bytes.
-`Poly1305Mac` stands in for the scalar (and SSE2-lane) Poly1305 calls, so a
-theorem that assumes this does not earn a ✓. -/
+/-- Entry and CPU dispatch conditions for sealing `len` bytes in separate passes. -/
 def RunsSeparateSeal (len : Nat) : Prop :=
   (∃ e, low.entry.Entry.new_secret = ok e) ∧
   (∃ s, low.x86_64.chacha20.VgState.uninit = ok s) ∧
@@ -410,8 +408,7 @@ def RunsSeparateSeal (len : Nat) : Prop :=
     (¬ (va.isSome ∨ vb.isSome) → vs.isSome → LinuxBuild) ∧
     low.x86_64.cpu.HaveSse41.check = ok none ∧
     (∀ l : Usize, l.val = len →
-      low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_seal l = ok none) ∧
-    Poly1305Mac
+      low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_seal l = ok none)
 
 /-- As `RunsSeparateSeal`, for an open, which also reads `assert_held` to
 compare tags. -/
@@ -427,8 +424,7 @@ def RunsSeparateOpen (len : Nat) : Prop :=
     (¬ (va.isSome ∨ vb.isSome) → vs.isSome → LinuxBuild) ∧
     low.x86_64.cpu.HaveSse41.check = ok none ∧
     (∀ l : Usize, l.val = len →
-      low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_open l = ok none) ∧
-    Poly1305Mac
+      low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_open l = ok none)
 
 theorem separate_seal_spec
     (hu : ∃ s, low.x86_64.chacha20.VgState.uninit = ok s)
@@ -496,16 +492,18 @@ theorem separate_open_spec
   refine ⟨hlenr, ?_, fun _ => by rw [hpt]⟩
   rw [hb', htag']
 
-theorem seals_separate (len : Nat) (h : RunsSeparateSeal len) : Seals len := by
-  rcases h with ⟨he, ⟨su, hu⟩, ⟨va, vb, vs, ha, hb, hs, hlinux, hsse, hchk, hpoly⟩⟩
+theorem seals_separate (len : Nat) (h : RunsSeparateSeal len) (hpoly : Poly1305Mac) :
+    Seals len := by
+  rcases h with ⟨he, ⟨su, hu⟩, ⟨va, vb, vs, ha, hb, hs, hlinux, hsse, hchk⟩⟩
   refine ⟨he, fun key nonce aad inout hlen hl => ?_⟩
   unfold low.x86_64.chacha20poly1305.seal
   have hlenv : (Slice.len inout).val = len := by simp [hlen]
   simp only [hchk (Slice.len inout) hlenv, hsse, bind_ok]
   exact separate_seal_spec ⟨su, hu⟩ va vb vs ha hb hs hlinux hpoly key nonce aad inout (hlen.symm ▸ hl)
 
-theorem opens_separate (len : Nat) (h : RunsSeparateOpen len) : Opens len := by
-  rcases h with ⟨he, hheld, ⟨su, hu⟩, ⟨va, vb, vs, ha, hb, hs, hlinux, hsse, hchk, hpoly⟩⟩
+theorem opens_separate (len : Nat) (h : RunsSeparateOpen len) (hpoly : Poly1305Mac) :
+    Opens len := by
+  rcases h with ⟨he, hheld, ⟨su, hu⟩, ⟨va, vb, vs, ha, hb, hs, hlinux, hsse, hchk⟩⟩
   refine ⟨he, fun key nonce aad inout tag hlen hl => ?_⟩
   unfold low.x86_64.chacha20poly1305.open
   have hlenv : (Slice.len inout).val = len := by simp [hlen]

@@ -106,10 +106,9 @@ theorem cipher_all_spec (hu : ∃ s, VgState.uninit = ok s)
     · exact avx2.kernel _ _ _ hl
     · exact generic.cipher_spec _ _ _
 
-/-- A buffer shorter than one block and the 65-byte kernel threshold, which the
-Poly1305 key is: every arm is HACL*'s rounds, and the block counter is the
-wrapping add `cipher_all_spec` drops. From counter 0, 32 bytes advance it to
-1. -/
+/-- Below the 65-byte kernel threshold, every arm runs HACL*'s rounds.
+The block counter is the wrapping add `cipher_all_spec` drops. The 32-byte
+Poly1305 key advances counter 0 to 1. -/
 theorem cipher_short_spec (c : low.x86_64.chacha20.ChaCha20) (buffer : Slice U8)
     (hshort : buffer.length < 65) :
     low.x86_64.chacha20.ChaCha20.cipher c buffer ⦃ c' r =>

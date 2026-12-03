@@ -2099,7 +2099,7 @@ key schedules, which are `key_to_round_keys_LE` (`aes128KeyExpansion_eq`,
 `aes256KeyExpansion_eq`).
 
 ChaCha20-Poly1305 and XChaCha20-Poly1305, from the AEAD API's `Key` and
-`RandomizedNonceKey` down to the call of the target's one pass,
+`RandomizedNonceKey` down to the target's dispatch,
 `low::<arch>::chacha20poly1305`'s `seal` and `open`, in
 `Rind/X86_64/ChaCha20Poly1305Api.lean`, which `admin/prove` copies to
 aarch64:
