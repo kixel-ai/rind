@@ -334,6 +334,10 @@ jobs:
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'lean')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    env:
+      # Three Lake workers saved 1.7 GiB at the peak of the module build.
+      # Kernel replay fits admin/prove's four-worker default.
+      RIND_PROVE_BUILD_THREADS: "3"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -348,7 +352,7 @@ jobs:
         id: key
         if: github.event_name == 'push'
         run: |
-          key=$(nix develop .#prove --command admin/prove key lean)
+          key=$(python3 .github/actions/prove/measure-lean.py nix develop .#prove --command admin/prove key lean)
           echo "key=$key" >>"$GITHUB_OUTPUT"
 
       - uses: ./.github/actions/prove

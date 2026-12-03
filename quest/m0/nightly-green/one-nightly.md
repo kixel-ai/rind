@@ -40,4 +40,3 @@ Validation: second scheduled run with `main` unchanged and Promotion PR already 
 
 - [release-gate](/quest/m0/release-checks/release-gate.md) - `release-checks.yml`, `stable` merge queue, and stock `release-plz` on `stable`
 - [retire-alert-workflow](/quest/m3/retire-alert-workflow.md) - replaces `alert.yml`
-- [lean-runner-memory](/quest/m0/lean-runner-memory.md) - fixes the `lean` job each batch runs
