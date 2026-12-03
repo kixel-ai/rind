@@ -299,8 +299,8 @@ impl<P: Params> PublicKey<P> {
         MuHasher::new(&self.key.tr, context)
     }
 
-    /// Verifies `signature` over the message `hasher` hashed, which must
-    /// have begun under this key.
+    /// Verifies `signature` over the message `hasher` hashed, which
+    /// [`Self::hasher`] began.
     pub(crate) fn verify_hashed(&self, hasher: &MuHasher, signature: &[u8]) -> Result<(), Error> {
         self.key
             .verify_hashed::<P>(self.bytes.as_ref(), hasher, signature)
@@ -427,14 +427,10 @@ impl<P: Params> KeyPair<P> {
         self.sign_mu(&mu)
     }
 
-    /// Signs the message `hasher` hashed, which must have begun under this
-    /// key's public key, with fresh randomness.
+    /// Signs the message `hasher` hashed, which this key's public key's
+    /// [`PublicKey::hasher`] began, with fresh randomness.
     pub(crate) fn sign_hashed(&self, hasher: &MuHasher) -> Result<P::Signature, Error> {
         let _entry = Entry::new_secret();
-        // `tr` is the public key's hash, so it is no secret.
-        if hasher.tr != low::ct::into_public(*self.tr()) {
-            return Err(KeyFormatError::MismatchedPublicKey.into());
-        }
         self.sign_mu(&hasher.finish())
     }
 
@@ -513,13 +509,9 @@ pub(crate) fn mu(tr: &[u8; TR_LEN], context: &[u8], message: &[u8]) -> Result<[u
 }
 
 /// Pure ML-DSA's `mu`, hashed as the message arrives, so a message of any
-/// length costs constant memory; it keeps the `tr` it began with, so only
-/// the key it names signs or verifies it.
+/// length costs constant memory.
 #[derive(Clone)]
-pub(crate) struct MuHasher {
-    tr: [u8; TR_LEN],
-    sponge: Shake256Sponge,
-}
+pub(crate) struct MuHasher(Shake256Sponge);
 
 impl MuHasher {
     /// Absorbs `tr || 0 || len(context) || context`. A context is at most
@@ -530,17 +522,17 @@ impl MuHasher {
         sponge.absorb(tr);
         sponge.absorb(&[0, context_len]);
         sponge.absorb(context);
-        Ok(Self { tr: *tr, sponge })
+        Ok(Self(sponge))
     }
 
     /// Absorbs the message's next bytes.
     pub(crate) fn update(&mut self, message: &[u8]) {
-        self.sponge.absorb(message);
+        self.0.absorb(message);
     }
 
     fn finish(&self) -> [u8; MU_LEN] {
         let mut mu = [0u8; MU_LEN];
-        Shake256::new(&self.sponge).read(&mut mu);
+        Shake256::new(&self.0).read(&mut mu);
         mu
     }
 }
@@ -594,8 +586,7 @@ impl VerifyingKey {
     }
 
     /// Verifies `signature` over the message `hasher` hashed under this
-    /// key, whose encoding is `pk`; one begun under another key verifies
-    /// nothing.
+    /// key, whose encoding is `pk`.
     fn verify_hashed<P: Params>(
         &self,
         pk: &[u8],
@@ -603,9 +594,6 @@ impl VerifyingKey {
         signature: &[u8],
     ) -> Result<(), Error> {
         let _entry = Entry::new_public();
-        if hasher.tr != self.tr {
-            return Err(Error::BadSignature);
-        }
         P::verify(Internal(()), self, pk, &hasher.finish(), signature)
     }
 
@@ -1929,13 +1917,13 @@ mod tests {
             );
 
             // A message hashed in pieces, across the rate's block bounds,
-            // signs and verifies as it does whole, and only under its key.
+            // signs and verifies as it does whole.
             let message = [0x5a; 3 * SHAKE_256_R_BYTES + 1];
             let mut hasher = public_key.hasher(b"context").unwrap();
             for chunk in message.chunks(SHAKE_256_R_BYTES - 1) {
                 hasher.update(chunk);
             }
-            assert_eq!(hasher.finish(), mu(&tr, b"context", &message).unwrap(),);
+            assert_eq!(hasher.finish(), mu(&tr, b"context", &message).unwrap());
             let streamed = key.sign_hashed(&hasher).unwrap();
             verifying
                 .verify::<P>(pk, b"context", &message, streamed.as_ref())
@@ -1943,15 +1931,6 @@ mod tests {
             public_key
                 .verify_hashed(&hasher, streamed.as_ref())
                 .unwrap();
-            let (other, other_public) = KeyPair::<P>::generate().unwrap();
-            assert_eq!(
-                other.sign_hashed(&hasher).err(),
-                Some(KeyFormatError::MismatchedPublicKey.into())
-            );
-            assert_eq!(
-                other_public.verify_hashed(&hasher, streamed.as_ref()),
-                Err(Error::BadSignature)
-            );
             assert_eq!(public_key.hasher(&[0; 256]).err(), Some(Error::WrongLength));
 
             // A signature refused by its encoding, however often, is no use

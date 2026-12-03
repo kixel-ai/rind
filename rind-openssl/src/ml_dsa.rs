@@ -13,7 +13,9 @@ use core::marker::PhantomData;
 use core::slice;
 use std::sync::Arc;
 
-use rind::ml_dsa::{Hasher, KeyPair, MlDsa44, MlDsa65, MlDsa87, ParameterSet, PublicKey};
+use rind::ml_dsa::{
+    KeyPair, MlDsa44, MlDsa65, MlDsa87, ParameterSet, PublicKey, Signature, Signer, Verifier,
+};
 use zeroize::Zeroizing;
 
 use crate::ffi::{
@@ -311,7 +313,7 @@ struct Signing<P: Set> {
     verifying_message: bool,
     /// The message the updates gave so far, hashed under the context string
     /// set at the first, as OpenSSL's default provider fixes it then.
-    hasher: Option<Hasher<P>>,
+    stream: Option<Stream<P>>,
     /// The signature `EVP_PKEY_verify_message_final` checks, which the
     /// `signature` parameter sets. One longer than any ML-DSA signature is
     /// held as the empty one, which verifies nothing either, so a caller
@@ -339,7 +341,7 @@ impl<P: Set> Clone for Signing<P> {
             key: self.key.clone(),
             options: self.options.clone(),
             verifying_message: self.verifying_message,
-            hasher: self.hasher.clone(),
+            stream: self.stream.clone(),
             signature: self.signature.clone(),
         }
     }
@@ -375,7 +377,7 @@ impl<P: Set> Signing<P> {
             self.key = Some(key);
         }
         self.verifying_message = verifying_message;
-        self.hasher = None;
+        self.stream = None;
         self.signature = None;
         // SAFETY: per the caller.
         self.set_params(unsafe { Params::new(params) })
@@ -402,14 +404,18 @@ impl<P: Set> Signing<P> {
     /// Hashes the message's next bytes, beginning its hash under the context
     /// string at the first.
     fn update(&mut self, data: &[u8]) -> Result<(), Failure> {
-        let hasher = match &mut self.hasher {
-            Some(hasher) => hasher,
+        let stream = match &mut self.stream {
+            Some(stream) => stream,
             None => {
-                let hasher = self.public()?.hasher(&self.options.context)?;
-                self.hasher.insert(hasher)
+                let key = self
+                    .key
+                    .clone()
+                    .ok_or_else(|| Failure::invalid("no key is set"))?;
+                let stream = Stream::new(key, self.verifying_message, &self.options.context)?;
+                self.stream.insert(stream)
             }
         };
-        hasher.update(data);
+        stream.update(data);
         Ok(())
     }
 
@@ -440,7 +446,7 @@ impl<P: Set> Signing<P> {
         let Some(pair) = key.private() else {
             return Err(Failure::invalid("the key is not a private key"));
         };
-        if message.is_none() && self.hasher.is_none() {
+        if message.is_none() && self.stream.is_none() {
             return Err(Failure::invalid("no message has been given"));
         }
         if !signature.is_null() {
@@ -459,7 +465,7 @@ impl<P: Set> Signing<P> {
             }
             let signed = match message {
                 Some(message) => pair.sign(&self.options.context, message)?,
-                None => pair.sign_hashed(self.hasher.take().ok_or(Failure::Quiet)?)?,
+                None => self.stream.take().ok_or(Failure::Quiet)?.sign()?,
             };
             // SAFETY: OpenSSL passes `size` writable bytes at `signature`.
             unsafe {
@@ -486,17 +492,15 @@ impl<P: Set> Signing<P> {
     /// Checks the `signature` parameter over the message the updates gave,
     /// which the verification ends.
     fn verify_message_final(&mut self) -> Result<(), Failure> {
-        let hasher = self
-            .hasher
+        let stream = self
+            .stream
             .take()
             .ok_or_else(|| Failure::invalid("no message has been given"))?;
         let signature = self
             .signature
             .as_deref()
             .ok_or_else(|| Failure::invalid("no signature is set"))?;
-        self.public()?
-            .verify_hashed(hasher, signature)
-            .map_err(|_| Failure::Quiet)
+        stream.verify(signature)
     }
 
     fn public(&self) -> Result<&PublicKey<P>, Failure> {
@@ -504,6 +508,79 @@ impl<P: Set> Signing<P> {
             Key::Public(public) => public,
             Key::Private(pair) => pair.public_key(),
         })
+    }
+}
+
+/// A message given in pieces, hashed by a signer or verifier that borrows
+/// the key this holds.
+///
+/// The borrow is of the key's heap allocation, which the `Arc` keeps in
+/// place and alive, so this claims `'static` for it and never lets it out:
+/// `hash` is declared first, so it drops before `key`, and each method
+/// consumes or uses it while `key` is held.
+struct Stream<P: Set> {
+    hash: Hash<'static, P>,
+    key: Arc<Key<MlDsa<P>>>,
+}
+
+enum Hash<'a, P: ParameterSet> {
+    Sign(Signer<'a, P>),
+    Verify(Verifier<'a, P>),
+}
+
+impl<P: Set> Stream<P> {
+    /// Begins a stream under `context`: a signature if the key is private
+    /// and the operation is no verification, else a verification, so that
+    /// signing with a public key fails at the final, as OpenSSL's does.
+    fn new(key: Arc<Key<MlDsa<P>>>, verifying: bool, context: &[u8]) -> Result<Self, Failure> {
+        // SAFETY: `key` holds the allocation `Arc::as_ptr` points into, and
+        // nothing mutates through an `Arc`; see the type's comment for why
+        // the borrow never outlives `key`.
+        let borrowed: &'static Key<MlDsa<P>> = unsafe { &*Arc::as_ptr(&key) };
+        let hash = match (borrowed, verifying) {
+            (Key::Private(pair), false) => Hash::Sign(pair.signer(context)?),
+            (Key::Private(pair), true) => Hash::Verify(pair.public_key().verifier(context)?),
+            (Key::Public(public), _) => Hash::Verify(public.verifier(context)?),
+        };
+        Ok(Self { hash, key })
+    }
+
+    fn update(&mut self, data: &[u8]) {
+        match &mut self.hash {
+            Hash::Sign(signer) => signer.update(data),
+            Hash::Verify(verifier) => verifier.update(data),
+        }
+    }
+
+    fn sign(self) -> Result<Signature<P>, Failure> {
+        match self.hash {
+            Hash::Sign(signer) => Ok(signer.sign()?),
+            Hash::Verify(_) => Err(Failure::invalid("the key is not a private key")),
+        }
+    }
+
+    /// Verifies `signature`; OpenSSL's default provider raises no error for
+    /// one that fails, whatever its length or content.
+    fn verify(self, signature: &[u8]) -> Result<(), Failure> {
+        match self.hash {
+            Hash::Verify(verifier) => verifier.verify(signature).map_err(|_| Failure::Quiet),
+            Hash::Sign(_) => Err(Failure::invalid("the operation is no verification")),
+        }
+    }
+}
+
+impl<P: Set> Clone for Stream<P> {
+    fn clone(&self) -> Self {
+        // The clone's borrow is of the same allocation, which its own `key`
+        // keeps alive.
+        let hash = match &self.hash {
+            Hash::Sign(signer) => Hash::Sign(signer.clone()),
+            Hash::Verify(verifier) => Hash::Verify(verifier.clone()),
+        };
+        Self {
+            hash,
+            key: self.key.clone(),
+        }
     }
 }
 
@@ -627,7 +704,7 @@ unsafe extern "C" fn newctx<P: Set>(provctx: *mut c_void, _propq: *const c_char)
         key: None,
         options: Options::default(),
         verifying_message: false,
-        hasher: None,
+        stream: None,
         signature: None,
     }))
     .cast()

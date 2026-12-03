@@ -4,7 +4,6 @@
 //! type.
 
 use core::fmt;
-use core::marker::PhantomData;
 
 use super::{Buffer, Pkcs8, Spki};
 use crate::error::{Error, KeyFormatError};
@@ -89,23 +88,15 @@ impl<P: ParameterSet> PublicKey<P> {
         self.0.verify(context, message, signature)
     }
 
-    /// Begins hashing a message under `context`, to sign with this key's
-    /// [`KeyPair::sign_hashed`] or verify with [`Self::verify_hashed`], for a
-    /// message too long to hold at once.
+    /// Begins verifying a message under `context` that arrives in pieces,
+    /// as [`Self::verify`] verifies one whole.
     ///
     /// A `context` over 255 bytes is [`Error::WrongLength`].
-    pub fn hasher(&self, context: &[u8]) -> Result<Hasher<P>, Error> {
-        Ok(Hasher {
-            inner: self.0.hasher(context)?,
-            set: PhantomData,
+    pub fn verifier(&self, context: &[u8]) -> Result<Verifier<'_, P>, Error> {
+        Ok(Verifier {
+            key: self,
+            hasher: self.0.hasher(context)?,
         })
-    }
-
-    /// Verifies `signature` over the message `message` hashed, as
-    /// [`Self::verify`] verifies it whole. A hasher begun under another key
-    /// verifies nothing, so it fails as a bad signature does.
-    pub fn verify_hashed(&self, message: Hasher<P>, signature: &[u8]) -> Result<(), Error> {
-        self.0.verify_hashed(&message.inner, signature)
     }
 }
 
@@ -257,13 +248,15 @@ impl<P: ParameterSet> KeyPair<P> {
         self.pair.sign(context, message).map(Signature)
     }
 
-    /// Signs the message `message` hashed, which [`PublicKey::hasher`] began
-    /// under this key's public key, with fresh randomness: the signature
-    /// [`Self::sign`] makes of the whole message.
+    /// Begins signing a message under `context` that arrives in pieces, as
+    /// [`Self::sign`] signs one whole.
     ///
-    /// A hasher begun under another key is [`Error::KeyRejected`].
-    pub fn sign_hashed(&self, message: Hasher<P>) -> Result<Signature<P>, Error> {
-        self.pair.sign_hashed(&message.inner).map(Signature)
+    /// A `context` over 255 bytes is [`Error::WrongLength`].
+    pub fn signer(&self, context: &[u8]) -> Result<Signer<'_, P>, Error> {
+        Ok(Signer {
+            key: self,
+            hasher: self.public.0.hasher(context)?,
+        })
     }
 }
 
@@ -303,33 +296,75 @@ impl<P: ParameterSet> Drop for KeyPair<P> {
     }
 }
 
-/// A message hashed as it arrives, for one ML-DSA key of parameter set `P`
-/// and one context, so that signing or verifying it costs constant memory
-/// however long it is: FIPS 204's `mu`.
-pub struct Hasher<P: ParameterSet> {
-    inner: mldsa::MuHasher,
-    set: PhantomData<P>,
+/// A signature under way by one ML-DSA key pair and context, over a message
+/// hashed as it arrives, so that one of any length costs constant memory.
+pub struct Signer<'a, P: ParameterSet> {
+    key: &'a KeyPair<P>,
+    hasher: mldsa::MuHasher,
 }
 
-impl<P: ParameterSet> Hasher<P> {
+impl<P: ParameterSet> Signer<'_, P> {
     /// Hashes the message's next bytes.
     pub fn update(&mut self, message: &[u8]) {
-        self.inner.update(message);
+        self.hasher.update(message);
+    }
+
+    /// Signs the message given, with fresh randomness from the system random
+    /// source.
+    pub fn sign(self) -> Result<Signature<P>, Error> {
+        self.key.pair.sign_hashed(&self.hasher).map(Signature)
     }
 }
 
-impl<P: ParameterSet> Clone for Hasher<P> {
+impl<P: ParameterSet> Clone for Signer<'_, P> {
     fn clone(&self) -> Self {
         Self {
-            inner: self.inner.clone(),
-            set: PhantomData,
+            key: self.key,
+            hasher: self.hasher.clone(),
         }
     }
 }
 
-impl<P: ParameterSet> fmt::Debug for Hasher<P> {
+impl<P: ParameterSet> fmt::Debug for Signer<'_, P> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Hasher")
+        f.debug_struct("Signer")
+            .field("algorithm", &format_args!("{}", P::ALGORITHM.name))
+            .finish_non_exhaustive()
+    }
+}
+
+/// A verification under way by one ML-DSA public key and context, over a
+/// message hashed as it arrives, so that one of any length costs constant
+/// memory.
+pub struct Verifier<'a, P: ParameterSet> {
+    key: &'a PublicKey<P>,
+    hasher: mldsa::MuHasher,
+}
+
+impl<P: ParameterSet> Verifier<'_, P> {
+    /// Hashes the message's next bytes.
+    pub fn update(&mut self, message: &[u8]) {
+        self.hasher.update(message);
+    }
+
+    /// Verifies `signature` over the message given.
+    pub fn verify(self, signature: &[u8]) -> Result<(), Error> {
+        self.key.0.verify_hashed(&self.hasher, signature)
+    }
+}
+
+impl<P: ParameterSet> Clone for Verifier<'_, P> {
+    fn clone(&self) -> Self {
+        Self {
+            key: self.key,
+            hasher: self.hasher.clone(),
+        }
+    }
+}
+
+impl<P: ParameterSet> fmt::Debug for Verifier<'_, P> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Verifier")
             .field("algorithm", &format_args!("{}", P::ALGORITHM.name))
             .finish_non_exhaustive()
     }
