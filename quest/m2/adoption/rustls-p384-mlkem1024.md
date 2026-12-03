@@ -14,6 +14,10 @@ From [the scope](/quest/m4/pq/README.md), 2026-11-06.
 - Mirror upstream when it lands: the same static name in `kx_group`, in or out of the default groups as upstream has it (RFC 10024 marks the group not recommended), and no exclusion in `aws_lc_rs_parity`.
 - Test it in `tests/pair.rs` against itself and against rustls's own provider.
 
+## Required
+
+- [rind-rustls supports rustls 0.24](/quest/m2/adoption/rind-rustls-0.24.md) - rustls adds the group only in 0.24's `rustls-aws-lc-rs`
+
 ## Waiting
 
 - rustls/rustls: [rustls/rustls#3493](https://github.com/rustls/rustls/pull/3493) (ctz, approved 2026-12-03, fixing [#3492](https://github.com/rustls/rustls/issues/3492), which cites CNSA 2.0) adds `SECP384R1MLKEM1024` to `rustls-aws-lc-rs`, 0.24's split-out aws-lc-rs provider, and then ships in a rustls release. Check that the PR merged and that `SECP384R1MLKEM1024` appears in the released `rustls-aws-lc-rs`'s `kx_group`. rind-rustls then offers it once it adapts that release ([rind-rustls supports rustls 0.24](/quest/m2/adoption/rind-rustls-0.24.md)).
