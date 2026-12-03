@@ -54,7 +54,8 @@ rind assumes an attacker who:
 
 rind's defenses are the rules [AGENTS.md](AGENTS.md#required) sets: hostile
 input returns an error, never a panic, and its cost is bounded by design;
-secret-dependent code runs in constant time; and a key type wipes its whole
+secret-dependent code runs in constant time, with the [Argon2id addressing
+exception](SECURITY.md#what-counts); and a key type wipes its whole
 value on drop, with keyed state and heap scratch derived from a private key
 ([Wiping keys](README.md#wiping-keys)). Wiping is a
 second layer against an attacker who later reads freed memory, as in a heap
@@ -146,7 +147,8 @@ Code taken once, with no importer to rerun, carries no machine-readable pin:
 Graviola, whose aarch64 ChaCha20 and Poly1305 began as cifra's; aws-lc's
 C, which rind ported to Rust by hand; mlkem-native at `d1b2fe78` and mldsa-native at v2.0.0 (`834a90d5`), whose C
 rind ported to Rust; libcrux 0.0.10's bitsliced AES and HACL\*'s ChaCha20
-rounds; and curve25519-dalek 5.0.0's AVX2 backend, ported to intrinsics.
+rounds; curve25519-dalek 5.0.0's AVX2 backend, ported to intrinsics; and the
+twisted Edwards group law from ref-impl-simulation at `b02b07f8`.
 The recurring [upstream-updates quest](/quest/m2/upstream-updates.md)
 reviews every source for changes since its pin every two weeks, since `cargo deny` sees advisories
 only for crates.
