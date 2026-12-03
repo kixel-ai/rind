@@ -12,5 +12,5 @@ The three X-Wing report rows earn the ✓ on aarch64 CPUs without SHA3 instructi
 
 ## Required
 
-- [X-Wing's KEM composition](/quest/m4/verified/xwing-construction.md) - supplies the X-Wing-specific theorems
+- [X-Wing's KEM composition](/quest/m1/xwing-construction.md) - supplies the X-Wing-specific theorems
 - [ML-KEM-768's construction](/quest/m4/verified/mlkem-construction.md) - supplies the public API translation and the aarch64 ML-KEM wrappers and key-accessor theorems

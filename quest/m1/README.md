@@ -12,3 +12,7 @@ The Bun half was dropped on 2026-11-11 (maintainer, /quest-unblock): rind
 files no upstream PRs to get itself adopted.
 m1 also holds the agent hosts' smaller costs that slow every proof task
 (maintainer, 2026-11-12).
+m1 also holds the post-quantum hybrid KEMs and their proofs, after
+[the NSA's advisory](https://words.filippo.io/nsa-advisory/) cast doubt on
+256-bit elliptic curves (maintainer, 2026-12-02). Those still claimed in m4
+move here as their claims merge.
