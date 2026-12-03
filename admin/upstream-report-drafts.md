@@ -13,6 +13,8 @@ Every `UPSTREAM.md` entry, in its order.
 | Entry | Status | Evidence | Tier |
 | --- | --- | --- | --- |
 | s2n-bignum (fork offer) | draft ready | #415, #420, #450 still open on `main` 67f472f3 (2026-11-30); #439 (merged 2026-11-17, in the fork's base `ff331f43`) added VEX VPSHUFD, PSLLDQ and PSRLDQ, which the offer drops; upstream's draft #515 (2026-11-24) overlaps POR, PSLLD, PSRLD, PUNPCKLDQ and PUNPCKHDQ; no aarch32 or ChaCha20 work upstream | 2 |
+| blind-rsa-signatures (fork offer) | draft ready | 0.19.0 (2026-11-18) builds on `rsa` 0.10.0 and took the fork's test-vector fix, so the fork now carries only this; reproduced on 0.19.0 from crates.io (2026-11-29): a 2056-bit key blinds to 264 bytes and its own `blind_sign` refuses it; `main` 910a4d90 unchanged; no issue | 2 |
+| elliptic-curve (fork offer) | not drafted | added by kixel-ai/rind#1298: the `coeff` calls in `Weierstrass/Generic.lean` and `Weierstrass/Iso.lean` that Mathlib v4.36 broke; recheck upstream's newest revision on Mathlib v4.36 before drafting | 2 |
 | rust-lld cannot link ELFv1 | not rerun | needs the powerpc64 shell; `main`'s powerpc64 spec is still `ElfV1`, and bootstrap turns on self-contained lld per host (rust-lang/rust#155437, related); no existing report found | 3 |
 | lld links BSS-PLT objects into a crashing ppc32 binary | not rerun | needs nixpkgs' ppc32 gcc and qemu-ppc; lld's PPC.cpp has Secure PLT code only and no BSS-PLT diagnostic; no existing report found | 3 |
 | Build scripts cannot see ARM's v7 target feature | existing report | rust-lang/rust#150246, the tracking issue for `arm_target_feature` (open); now linked from the entry | - |
@@ -38,7 +40,7 @@ Every `UPSTREAM.md` entry, in its order.
 | Aeneas cannot translate an auto trait's built-in impl | not rerun | Aeneas `main` b434e6e (2026-11-27) still raises for auto traits in `SymbolicToPureTypes.ml`; no existing report; #821 (marker traits) is related | 2 |
 | Aeneas's Lean resolves a Rust item named Array to itself | not rerun | `main`'s `builtin_adts` still emits bare `Array`; no existing report; AeneasVerif/aeneas#1554 is the same capture for `ok` | 2 |
 | Aeneas emits a duplicate markerCopyInst field | existing report | AeneasVerif/aeneas#1051 (open since 2026-05-21), also #1245; the open #1142 would fix both; now linked | - |
-| Lean cannot compile P-384's comb as one literal | not rerun | Lean 4.36.0 is out, rind pins 4.35.0; needs the translation build; no existing report | 2 |
+| Lean cannot compile P-384's comb as one literal | not rerun | rind pins Lean 4.36.0 since kixel-ai/rind#1298; needs a rerun on the translation build; no existing report | 2 |
 | dmtcp_command fails a checkpoint that succeeds | not rerun | DMTCP 4.2.0 (2026-06-26) is out and rind uses 4.1.1; needs a recheck on 4.2.0 first | 2 |
 | Mathlib's cache unpacks a copy into each checkout | not rerun | no existing report; mathlib4#46262 and #46284 (open) would publish Lake's own cache, which removes the cause | 3 |
 | Lean's .olean differs between builds of the same inputs | not rerun | leanprover/lean4#16811 (open, `.olean` bytes that depend on the checkout's path, reproduces on 4.35.0) may be this, unconfirmed; now noted in the entry | 2 |
@@ -50,7 +52,6 @@ Every `UPSTREAM.md` entry, in its order.
 | aws-lc cannot deny 32-bit ARM features at run time | draft ready | `main` d313cb9c's `cpu_arm_linux.c` last changed 2026-05-22 and reads no environment variable; #3792 (2026-11-20) fixed the override parsing for x86, aarch64 and ppc64le only; no existing report | 2 |
 | aws-lc-sys targets the SDK's iOS version | not rerun | needs an iOS toolchain | 3 |
 | curve25519-dalek cannot compile without SSE | existing report | dalek-cryptography/curve25519-dalek#601, open since 2023-11-15 | - |
-| blind-rsa-signatures (fork offer) | draft ready | 0.19.0 (2026-11-18) builds on `rsa` 0.10.0 and took the fork's test-vector fix, so the fork now carries only this; reproduced on 0.19.0 from crates.io (2026-11-29): a 2056-bit key blinds to 264 bytes and its own `blind_sign` refuses it; `main` 910a4d90 unchanged; no issue | 2 |
 | nixpkgs' Lean cannot read Mathlib's cache | not rerun | nixpkgs' `lean4` 4.35.0 now ships leangz 0.1.19's `leantar` (both binary-cache outputs list `bin/leantar`), where Lean bundles 0.1.20; `lake exe cache get` with it is untried, and may make the workaround go | 2 |
 | acvptool sends ML-DSA's externalMu for the external interface | draft ready | v5.15.0 (still latest) and `main` d313cb9c: `ml_dsa.go` lines 156 and 222 unchanged, `modulewrapper.cc`'s comment unchanged; open #3451 regenerates the test files without touching `ml_dsa.go`; no existing report; not rerun end to end | 1 |
 | Dependabot's Cargo lockfile updates skip its cooldown | existing report (half) | dependabot/dependabot-core#16428 (open) covers declared `[workspace.dependencies]` crates only; #16936 (open) reworks Cargo lockfile resolution and may change it | 2 |
