@@ -94,8 +94,9 @@ instruction models, tactics, and specs in rind's fork of it,
 `thirdparty/s2n-bignum`, the revision rind's transliteration pins with rind's
 changes, which [its `RIND.md`](/thirdparty/s2n-bignum/RIND.md) lists.
 Each proof's object code is the block's bytes as rind's release build emits
-them, which `admin/prove` extracts, so no transliteration is trusted: the
-proof lists the bytes and fails unless the build's are the same. An axiom in
+them, which `admin/prove` extracts as `hol-light/objects.txt` lists, so no
+transliteration is trusted: the proof lists the bytes and fails unless the
+build's are the same. An axiom in
 `Rind/<Arch>/` that restates one of these theorems names the file, whose
 revision is rind's commit. `nix develop .#hol-light --command admin/prove
 hol-light` checks them alone, in nixpkgs' HOL Light.
