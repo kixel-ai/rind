@@ -30,6 +30,14 @@ impl<H: Hash> Clone for HmacKey<H> {
 }
 
 impl<H: Hash> HmacKey<H> {
+    /// Keys HMAC using the backend's joint pad compression where available.
+    pub(super) fn with_key(key: &[u8]) -> Self {
+        match H::hmac_states(key) {
+            Some((inner, outer)) => Self { inner, outer },
+            None => Self::new(key),
+        }
+    }
+
     /// Keys HMAC with `key`, which may be any length.
     pub(crate) fn new(key: &[u8]) -> Self {
         let mut key_block = H::zeroed_block();
@@ -191,8 +199,15 @@ pub static HMAC_SHA512: Algorithm = Algorithm {
 };
 
 /// An HMAC key, keyed once and reused for every message; wiped on drop.
-#[derive(Clone)]
 pub struct Key(Keyed);
+
+impl Clone for Key {
+    fn clone(&self) -> Self {
+        // Copy the keyed hash states with the CPU's secret-data protections on.
+        let _entry = Entry::new_secret();
+        Self(self.0.clone())
+    }
+}
 
 impl Key {
     /// Keys `algorithm` with `key_value`, which may be any length.
@@ -244,13 +259,21 @@ impl fmt::Debug for Key {
 /// An in-progress tag computation, for a message given in pieces; wiped on drop.
 ///
 /// A clone forks the computation, so messages sharing a prefix process it once.
-#[derive(Clone)]
 pub struct Context(Streaming);
+
+impl Clone for Context {
+    fn clone(&self) -> Self {
+        // Copy the keyed hash states with the CPU's secret-data protections on.
+        let _entry = Entry::new_secret();
+        Self(self.0.clone())
+    }
+}
 
 impl Context {
     /// Starts a tag computation under `key`.
     pub fn with_key(key: &Key) -> Self {
-        Self(key.0.start())
+        let _entry = Entry::new_secret();
+        Self(key.start())
     }
 
     /// Adds `data` to the message.
@@ -471,6 +494,7 @@ struct KeyOps<H: HmacHash> {
 // Not derived, as for `HmacKey`.
 impl<H: HmacHash> Clone for Keying<H> {
     fn clone(&self) -> Self {
+        Entry::assert_secret_held();
         Self {
             key: self.key.clone(),
             ops: self.ops,
@@ -481,7 +505,7 @@ impl<H: HmacHash> Clone for Keying<H> {
 impl<H: HmacHash> Keying<H> {
     fn with_key(key: &[u8]) -> Keyed {
         H::keyed(Self {
-            key: HmacKey::new(key),
+            key: HmacKey::with_key(key),
             ops: ZeroableRef::new(
                 const {
                     &KeyOps {
@@ -519,6 +543,7 @@ struct TagOps<H: HmacHash> {
 // Not derived, as for `HmacKey`.
 impl<H: HmacHash> Clone for Tagging<H> {
     fn clone(&self) -> Self {
+        Entry::assert_secret_held();
         Self {
             hmac: self.hmac.clone(),
             ops: self.ops,
@@ -528,6 +553,7 @@ impl<H: HmacHash> Clone for Tagging<H> {
 
 impl<H: HmacHash> Tagging<H> {
     fn start(key: &HmacKey<H>) -> Tagged {
+        Entry::assert_secret_held();
         H::tagged(Self {
             hmac: key.start(),
             ops: ZeroableRef::new(
@@ -659,17 +685,24 @@ mod tests {
             for key_len in [16, 200] {
                 let key = vec![0x5a; key_len];
                 let message = [0xa5; 300];
-                let wanted = sign(&Key::new(algorithm, &key), &message);
+                let reference_key = Key::new(algorithm, &key);
+                let wanted = sign(&reference_key, &message);
+                let wanted_prefix = sign(&reference_key, &message[..100]);
 
                 crate::low::ct::secret_slice(&key);
                 crate::low::ct::secret_slice(&message);
                 let key = Key::new(algorithm, &key);
-                let mut ctx = Context::with_key(&key);
+                let mut ctx = Context::with_key(&key.clone());
                 ctx.update(&message[..100]);
-                ctx.update(&message[100..]);
+                let mut fork = ctx.clone();
+                fork.update(&message[100..]);
+                assert_eq!(
+                    crate::low::ct::into_public(fork.sign()).as_ref(),
+                    wanted.as_ref()
+                );
                 assert_eq!(
                     crate::low::ct::into_public(ctx.sign()).as_ref(),
-                    wanted.as_ref()
+                    wanted_prefix.as_ref()
                 );
                 assert_eq!(verify(&key, &message, wanted.as_ref()), Ok(()));
             }
@@ -678,10 +711,12 @@ mod tests {
 
     // HMAC-SHA1 and HMAC-SHA256 on the SHA extensions, which valgrind cannot
     // run, with a secret key and message, for `admin/ct-sde`. HMAC-SHA384 and
-    // HMAC-SHA512 run no such instruction, so `admin/ctgrind` covers them
-    // through `secret_key_and_message`. The longer key is hashed first, and the messages end in a block that pads within itself, fills
-    // it exactly, pads into another, or follows a whole one, both in one call
-    // and through a context's buffer.
+    // HMAC-SHA512 run no such instruction but, with AVX-512 FP16, in their key
+    // setup (`ct_sde_key_fp16`); `admin/ctgrind` covers the rest through
+    // `secret_key_and_message`. The longer key is hashed first, and the
+    // messages end in a block that pads within itself, fills it exactly, pads
+    // into another, or follows a whole one, both in one call and through a
+    // context's buffer.
     #[cfg(rind_backend = "x86_64")]
     #[test]
     #[ignore = "admin/ct-sde runs it under Intel SDE"]
@@ -702,6 +737,55 @@ mod tests {
                         ctx.sign()
                     });
                 }
+            }
+        }
+    }
+
+    // HMAC-SHA384's and HMAC-SHA512's key setup on VG's AVX-512 routine, which
+    // valgrind cannot run, with a secret key of each length class: one block
+    // or less, and a longer one that is hashed first. `admin/ct-sde` runs it
+    // on Sapphire Rapids, which has AVX-512 FP16, by its name's `key_fp16`.
+    #[cfg(rind_backend = "x86_64")]
+    #[test]
+    #[ignore = "admin/ct-sde runs it under Intel SDE"]
+    fn ct_sde_key_fp16() {
+        use crate::low::ct_sde;
+
+        assert!(
+            crate::low::hmac_vg::sha512(b"key").is_some(),
+            "AVX-512 FP16"
+        );
+        let seed = ct_sde::seed().to_le_bytes();
+        let bytes = |n| seed.iter().cycle().take(n).copied().collect::<Vec<u8>>();
+        for algorithm in [&HMAC_SHA384, &HMAC_SHA512] {
+            for key_len in [0, 16, 128, 129, 200] {
+                let key = bytes(key_len);
+                ct_sde::traced(|| Key::new(algorithm, &key));
+            }
+        }
+    }
+
+    // VG's key setup, where this CPU runs it, keys HMAC as compressing the
+    // pads does, for every kind of key: empty, shorter than a block, exactly
+    // one, and longer, which is hashed first.
+    #[test]
+    fn key_setup_routine_matches_compression() {
+        let _entry = Entry::new_secret();
+        let key: Vec<u8> = (0..=u8::MAX).cycle().take(600).collect();
+        let message: Vec<u8> = (0..=u8::MAX).rev().cycle().take(300).collect();
+        for len in (0..=260).chain([300, 511, 512, 600]) {
+            let key = &key[..len];
+            for message in [&message[..0], &message[..1], &message[..128], &message[..]] {
+                assert_eq!(
+                    HmacKey::<Sha384>::with_key(key).sign(message).as_ref(),
+                    HmacKey::<Sha384>::new(key).sign(message).as_ref(),
+                    "SHA-384, key of {len} bytes"
+                );
+                assert_eq!(
+                    HmacKey::<Sha512>::with_key(key).sign(message).as_ref(),
+                    HmacKey::<Sha512>::new(key).sign(message).as_ref(),
+                    "SHA-512, key of {len} bytes"
+                );
             }
         }
     }

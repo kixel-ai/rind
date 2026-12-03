@@ -3,9 +3,10 @@
 # check, the local loop before a push, runs only the Rust tests and the
 # repository lints that take a second. ci over a diff, the run before opening
 # or updating a PR, runs check's modules, adding the Rust targets' other builds
-# and docs, and the modules marked `pr` below. CHECK_QUEUE=1 leaves the `pr`
-# ones out, for the merge queue. `ci --all`, check.yml's nightly run, runs
-# every module over the whole tree.
+# and docs, the browser build for changes to the wasm fixture, and the modules
+# marked `pr` below. CHECK_QUEUE=1 leaves the `pr` ones out, for the merge
+# queue. `ci --all`, check.yml's nightly run, runs every module over the whole
+# tree.
 # check and ci run CHECK_JOBS lanes of modules at once (default 3); 1 runs
 # them in order and streams their output. CHECK_MODULES limits the selection to
 # the modules it names, or skips those named with a leading `-`; ci's may name
@@ -117,7 +118,7 @@ module() {
 }
 
 # sh/select.sh narrows this to the changed crates and their dependents.
-module rs '^(rind[^/]*/|fuzz/|thirdparty/|Cargo\.(toml|lock)$|\.rustfmt(\.unstable)?\.toml$|clippy\.toml$|\.config/nextest\.toml$|flake\.(nix|lock)$)' \
+module rs '^(rind[^/]*/|admin/[^/]+/(src/|Cargo\.toml$)|fuzz/|thirdparty/|Cargo\.(toml|lock)$|\.rustfmt(\.unstable)?\.toml$|clippy\.toml$|\.config/nextest\.toml$|flake\.(nix|lock)$)' \
     tools='cargo jq rustfmt-unstable' check-tools='cargo-nextest clippy-driver python3 timeout' compiles check fix
 # The map admin/test-scope scopes `just check`'s rind tests by, against the
 # tests `cargo nextest list` finds: on a change to the map, its script, or a
@@ -136,12 +137,12 @@ module cross '^(rind/(src/|tests/|Cargo\.toml$|build\.rs$)|Cargo\.(toml|lock)$|f
     tools="$cross_tools" compiles
 # The published adapters' wasm32 builds, and the tests the nightly runs there.
 # rind's manifest picks the random source rind-ring's browser feature reaches.
-module wasm '^(rind/Cargo\.toml$|rind-(aws-lc-rs|ring|digest|aead|signature|rustls|rcgen|jsonwebtoken|dimpl|str0m|openmls|object-store|rand-core)/(src/|tests/|Cargo\.toml$)|admin/wasm-fixture/|Cargo\.(toml|lock)$|flake\.(nix|lock)$)' \
+module wasm '^(rind/Cargo\.toml$|rind-(aws-lc-rs|ring|digest|aead|kem|signature|rustls|rcgen|jsonwebtoken|dimpl|str0m|openmls|object-store|rand-core)/(src/|tests/|Cargo\.toml$)|admin/wasm-fixture/|Cargo\.(toml|lock)$|flake\.(nix|lock)$)' \
     tools='cargo jq' compiles
 # The adapters that build without `std`, on a target with none: rind-ring and
 # rind-rustls, as ring 0.17 and rustls 0.23 build, and rind-aws-lc-rs, which
 # aws-lc-rs cannot.
-module nostd '^(rind/Cargo\.toml$|rind-(ring|rustls|aws-lc-rs|digest|aead|signature)/(src/|Cargo\.toml$)|Cargo\.(toml|lock)$|flake\.(nix|lock)$)' \
+module nostd '^(rind/Cargo\.toml$|rind-(ring|rustls|aws-lc-rs|digest|aead|kem|signature)/(src/|Cargo\.toml$)|Cargo\.(toml|lock)$|flake\.(nix|lock)$)' \
     tools='cargo' compiles
 # Dependents may build with the workspace's declared rust-version. Plain
 # `cargo check` covers the lib and bin targets, all a dependent builds, so a
@@ -167,8 +168,8 @@ module py '^(rind-python/|sh/python\.sh$|flake\.lock$)' \
 # pins. rind's own changes reach the provider through its tests.
 module openssl '^(rind-openssl/|sh/openssl\.sh$|flake\.(nix|lock)$)' \
     tools='nix' compiles
-# The fixture builds this checkout's rind-ring under the rind-patch shim.
-module patch '^(patch/|rind-ring/|(rind/)?Cargo\.toml$|sh/patch\.sh$)' \
+# The fixture builds this checkout's adapters under the rind-patch shims.
+module patch '^(patch/|rind-ring/|rind-aws-lc-rs/|(rind/)?Cargo\.toml$|sh/patch\.sh$)' \
     tools='cargo jq git' compiles fix
 # rind's low, mid, and high layers reference only the layers below them.
 module structure '^(rind/(src/|Cargo\.toml$)|admin/structure$)' \
@@ -203,8 +204,8 @@ module semver '^(rind[^/]*/(src/|Cargo\.toml$)|sh/semver\.sh$)' \
 # theirs in tests/upstream.rs (admin/adapter-api says why).
 module adapters '^(rind/(src/|Cargo\.toml$)|rind-(aws-lc-rs|ring|rustls|rcgen|jsonwebtoken|dimpl|str0m|openmls)/(src/|Cargo\.toml$|README\.md$)|Cargo\.lock$|flake\.(nix|lock)$|admin/adapter-api$)' \
     tools='cargo python3' compiles
-module license '^(rind/src/|rind/LICENSE$|rind-python/LICENSE$|admin/scan-license$)' \
-    tools='find grep' check
+module license '^(rind/src/|LICENSE$|rind[^/]*/((cryptography/)?LICENSE|Cargo\.toml)$|admin/scan-license$)' \
+    tools='cmp find grep' check fix
 # TESTING.md's table names every export, test, and vector file.
 module testing '^(TESTING\.md$|admin/testing$|rind/(src|tests)/|fuzz/)' \
     tools='python3' check
@@ -308,12 +309,18 @@ for word in ${CHECK_MODULES:-}; do
 done
 
 # ci over a diff runs the gate's modules alone, unless CHECK_MODULES names
-# others: check's and, but for the merge queue, the `pr` ones. A diff to the
-# orchestration that reads as every path keeps to them too; `--all` does not.
+# others: check's, the browser build for its fixture, and, but for the merge
+# queue, the `pr` ones. Orchestration diffs keep to the gate too; `--all` does not.
 declare -A gate=()
+wasm_browser_only=
 if [[ "$action" == ci && "$base" != --all ]] && ((${#only[@]} == 0)); then
     gated=("${checks[@]}")
     [[ -n "${CHECK_QUEUE:-}" ]] || gated+=("${prs[@]}")
+    # The fixture's dependencies are only enabled on the browser target.
+    if grep -q '^admin/wasm-fixture/' "$changed"; then
+        gated+=(wasm)
+        wasm_browser_only=1
+    fi
     for name in "${gated[@]}"; do gate[$name]=1; done
 fi
 
@@ -601,6 +608,21 @@ step() {
                 # targets.
                 run cargo nextest run -p rind-acvp --features module --tests --locked --cargo-profile test-fast
             fi
+            # rind-aws-lc-rs's `fips` feature backs its services with rind-fips's
+            # module, so it builds and tests only where that module exists. Its
+            # `skip` list keeps the feature out of admin/adapter-api.
+            if names rind-aws-lc-rs "${packages[@]}" &&
+                [[ "$(rustc -vV | sed -n 's/^host: //p')" =~ ^(x86_64|aarch64)-unknown-linux-gnu$ ]]; then
+                run cargo clippy -p rind-aws-lc-rs --features fips --all-targets --locked -- --deny warnings
+                run cargo nextest run -p rind-aws-lc-rs --features fips --locked --no-tests=warn --cargo-profile test-fast
+            fi
+            # rind-rustls's `fips` feature does the same for the TLS provider,
+            # and its `skip` list keeps it out of admin/adapter-api too.
+            if names rind-rustls "${packages[@]}" &&
+                [[ "$(rustc -vV | sed -n 's/^host: //p')" =~ ^(x86_64|aarch64)-unknown-linux-gnu$ ]]; then
+                run cargo clippy -p rind-rustls --features fips --all-targets --locked -- --deny warnings
+                run cargo nextest run -p rind-rustls --features fips --locked --no-tests=warn --cargo-profile test-fast
+            fi
             [[ "$action" == ci ]] || return 0
             # Doc tests need a library. No packages at all means the workspace.
             mapfile -t libs < <(sh/select.sh "$changed" "$all" --lib)
@@ -760,15 +782,17 @@ step() {
             ;;
         check:wasm)
             # Each published adapter, as sh/adapter-versions.sh finds them.
-            local adapters
-            mapfile -t adapters < <(cargo metadata --format-version 1 --no-deps --locked |
-                jq -r '.packages[] | select((.name | startswith("rind-")) and .publish == null) | "-p", .name')
+            local adapters adapter_args
+            adapter_args=$(cargo metadata --format-version 1 --no-deps --locked |
+                jq -er '.packages[] | select((.name | startswith("rind-")) and .publish == null) | "-p", .name')
+            mapfile -t adapters <<<"$adapter_args"
+            # The fixture adds the browser features a caller supplies.
+            run cargo clippy -p wasm-fixture "${adapters[@]}" --lib --locked --target wasm32-unknown-unknown -- --deny warnings
+            [[ -z "$wasm_browser_only" ]] || return 0
             run cargo clippy "${adapters[@]}" --lib --locked --target wasm32-wasip2 -- --deny warnings
             # The tests `just wasm` runs, without the differential ones.
             run cargo clippy -p rind-rustls -p rind-ring --lib --tests --locked --target wasm32-wasip2 -- --deny warnings
-            # The browser: admin/wasm-fixture adds what a caller adds, and
-            # rind-ring also takes ring's own feature for it.
-            run cargo clippy -p wasm-fixture "${adapters[@]}" --lib --locked --target wasm32-unknown-unknown -- --deny warnings
+            # rind-ring's tests also take ring's browser feature.
             run cargo clippy -p rind-ring --lib --test ring --locked --target wasm32-unknown-unknown \
                 --features wasm32_unknown_unknown_js -- --deny warnings
             # And the tests `just wasm` runs there.
@@ -790,7 +814,8 @@ step() {
             for args in 'rind-ring --no-default-features' 'rind-ring --features=alloc' \
                 'rind-rustls --no-default-features' 'rind-rustls --no-default-features --features=tls12' \
                 rind-aws-lc-rs 'rind-aead --no-default-features' \
-                'rind-digest -p rind-aead -p rind-signature --all-features'; do
+                'rind-kem --no-default-features' \
+                'rind-digest -p rind-aead -p rind-kem -p rind-signature --all-features'; do
                 # shellcheck disable=SC2086 # each row is a package and its flags
                 RUSTFLAGS="$nostd" run cargo clippy --lib --locked --target x86_64-unknown-none -p $args -- --deny warnings
             done
@@ -798,7 +823,7 @@ step() {
                 -p rind-ring -p rind-rustls -p rind-aws-lc-rs --no-default-features \
                 --features=rind-ring/alloc,rind-rustls/tls12,rind-aws-lc-rs/ring-io,rind-aws-lc-rs/ring-sig-verify
             RUSTFLAGS="$nostd --deny warnings" run cargo build --lib --locked --target x86_64-unknown-none \
-                -p rind-digest -p rind-aead --all-features
+                -p rind-digest -p rind-aead -p rind-kem --all-features
             RUSTFLAGS="$nostd --deny warnings" run cargo build --lib --locked --target x86_64-unknown-none \
                 -p rind-signature --no-default-features --features=ed25519,p256,p384,p521,ml-dsa
             ;;
@@ -818,6 +843,7 @@ step() {
                     riscv64gc-unknown-linux-gnu s390x-unknown-linux-gnu
                 )
             fi
+            run nix develop .#ct-vartime --command admin/ct-vartime-test
             run nix develop .#ct-vartime --command admin/ct-vartime "${targets[@]}"
             ;;
         check:structure) run admin/structure ;;
@@ -825,12 +851,18 @@ step() {
         check:vet) run cargo vet --locked ;;
         check:versions) run sh/adapter-versions.sh ;;
         check:semver)
-            # An unscoped run compares with the default base, not `--all`.
-            if [[ -n "$all" ]]; then run sh/semver.sh; else run sh/semver.sh "$base"; fi
+            # Reuse the diff base so a second PR lookup cannot fall back to
+            # main and let a parent's `!` waive a child's break.
+            if [[ "$base" == --all ]]; then
+                run sh/semver.sh
+            else
+                run sh/semver.sh "$merge_base"
+            fi
             ;;
         check:adapters) run python3 admin/adapter-api ;;
         check:quest) run quest check ;;
         check:license) run bash admin/scan-license ;;
+        fix:license) run bash admin/scan-license fix ;;
         check:testing) run python3 admin/testing ;;
         check:audit) run python3 admin/audit check ;;
         fix:audit) run python3 admin/audit fix ;;
@@ -873,6 +905,7 @@ step() {
         check:shell)
             files 'sh/*.sh'
             run xargs -0 shellcheck <"$listed"
+            run bash sh/test-dispatch.sh
             ;;
         check:nix)
             files '*.nix'
