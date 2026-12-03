@@ -83,6 +83,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Mcu`: `Sha256IramModel`
 - `Portable`: `Compare`
 - `X86_64`: `AeadDispatch`, `AesGcmModel`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `P256Dispatch`, `P384Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `SignatureBuffer`, `TypesExternal`, `XWingModel`
+- `Xmd`: `Model`
 <!-- admin/ledger: end -->
 
 ## HOL Light proofs
@@ -691,7 +692,11 @@ one, and `prefetcht0`, which changes no state and leaks its address; and
 for its AVX-512 key
 setup `vpternlogd` and `vbroadcasti32x4` of a static, the EVEX forms
 `vpxord` of `ymm` registers, `vshufi64x2`, and `vmovdqu8` to memory, and a
-32-bit `dec`. `admin/prove lean` compares
+32-bit `dec`; for its AVX-512 update kernels EVEX.512 forms of all 32 vector
+registers, of a static, and from memory, `vmovdqu8` loads and the opmask
+registers `k1`–`k7` its masked `vmovdqu8` loads, stores, and moves read and
+`kmovq` alone writes, a masked access leaking its mask with its address,
+`bzhi`, and `vpxord` of `xmm` registers. `admin/prove lean` compares
 each x86_64 program's bytes and relocations with the Linux build the same
 way, `rind-asm x86_64` printing them: the function must be the whole of its
 own section, and each RIP-relative operand's `R_X86_64_PC32` relocation must
@@ -700,7 +705,9 @@ with the program's words. `admin/prove vg` cosimulates its instructions and
 branches (`Cosim/RindX86_64.lean`), a `rip` operand reading words placed
 after its instruction and any other RIP-relative operand's displacement
 pointed at the data the case compares, but for the padding, whose bytes that
-comparison checks.
+comparison checks; its cases compare the opmask registers too, which the
+runner loads and stores where the CPU has AVX-512, and VG's, whose model has
+none, do not.
 
 - `Rind/X86_64/Mul4xProof.lean`: `bn_mul4x_mont_correct`, that
   `low::x86_64::mont::bn_mul4x_mont`, aws-lc's 4x Montgomery multiplication
@@ -829,6 +836,13 @@ comparison checks.
   program, which the kernel computes. That they compute GCM's update is not
   yet proven.
 
+- `Rind/X86_64/AesGcmAvx512Asm.lean`: the same of rind's copies of
+  BoringSSL's AVX-512 update kernels, `RindIsa/X86_64/AesGcmAvx512.lean`'s
+  `encUpdate` and `decUpdate`, which mask their last partial vector's load
+  and store: they take the same branches, addresses, and masks. `check`
+  follows the opmask registers, which only `kmovq` writes, as it does the
+  general registers.
+
 - `Rind/Aarch64/Sha256HwAsm.lean`: `sha256_block_data_order_hw_correct`,
   that `low::aarch64::sha256::sha256_block_data_order_hw`, aws-lc's routine
   for the SHA-256 instructions, run from a state its `Pre` holds of (at least
@@ -883,7 +897,8 @@ comparison checks.
 
 - `Rind/X86_64/Taint.lean`: `constantTime_of_check`, the same check for
   rind's x86_64 model. It tracks CF apart from ZF, SF, and OF, since `dec`
-  and `inc` keep CF, and the stack pointer as a register.
+  and `inc` keep CF, the stack pointer as a register, and the opmask
+  registers, whose values a masked access leaks.
 
 - `Rind/X86_64/ChaCha20Poly1305Asm.lean`: `seal_avx2_constant_time` and
   `open_avx2_constant_time`, that rind's copies of aws-lc's AVX2
@@ -1404,6 +1419,15 @@ included, and the SHA-384 and SHA-512 cases use only SHA-512's.
 `hmac::verify` and `Secret::verify` compare through `low::generic::ct_equal`,
 which `Rind/X86_64/CtEqual.lean` proves returns whether its inputs are equal,
 from axioms restating the HOL Light proofs of the `asm!` compares below it.
+
+`Rind/Xmd/Model.lean` quotes the shared hash-to-curve expansion and its
+three SHA-2 implementations. `Rind/Xmd/Refinement.lean` proves that the
+model's streaming updates and chunk writes give the RFC 9380 result in
+`Rind/Xmd/Rfc.lean`. The per-target `Xmd.lean` applies that result to
+the translated SHA-256, SHA-384, and SHA-512 contexts on x86_64 and aarch64,
+under their SHA block routine and framed input length preconditions.
+The spec tests check Appendix K, including the long DST, and the P-384
+field values from Appendix J.
 
 `PrivateKey` reaches each curve's `Agree` impl through function pointers
 (`Algorithm`'s `generate` and `load`, and `Keyed`'s `Ops`), and `HeaderProtectionKey` each

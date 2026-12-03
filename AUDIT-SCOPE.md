@@ -69,7 +69,7 @@ writes it. So are its x86_64 structured copies of aws-lc's
 (`rind/src/low/x86_64/chacha20poly1305/`) are generated, by
 `admin/chacha20poly1305-x86/generate`, which a reviewer reads with the Lean
 programs it also writes, and which fails if the aws-lc text it copies
-changes. So are rind's structured copies of BoringSSL's AVX2 AES-GCM update
+changes. So are rind's structured copies of BoringSSL's AVX2 and AVX-512 AES-GCM update
 kernels (`rind/src/low/x86_64/aes_gcm_vaes/`), by
 `admin/aes-gcm-x86/generate`. Hand-written lines include each file's inline unit tests. Tests under `rind/tests` and
 `rind/src/test`, vectors, fuzz targets, and tooling are not counted, since
@@ -246,7 +246,7 @@ restated as a work list:
    rind's structured copy of aws-lc's aarch64 ChaCha20-Poly1305, read in its four `.s` files rather
    than through the importer; its copies of aws-lc's x86_64 AVX2 seal and
    open, read through `admin/chacha20poly1305-x86/generate`; and its copies of
-   BoringSSL's AVX2 AES-GCM update kernels, read through
+   BoringSSL's AVX2 and AVX-512 AES-GCM update kernels, read through
    `admin/aes-gcm-x86/generate`. Lean proves the copies constant-time but not
    that they compute the AEAD or GCM.
 4. The Lean trust base: for each restated axiom, that it is the upstream
