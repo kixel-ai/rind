@@ -13,8 +13,7 @@ set_option linter.dupNamespace false
 The rind functions the aarch64 translation leaves opaque, beside those
 `Rind.Aarch64.PointSelectModel` and `Rind.Aarch64.AesGcmModel` model. No proof assumes anything about them
 beyond their imported contracts, including `Rind.Aarch64.MlDsaRoutines` for
-ML-DSA rounding and multiply-accumulate, and what each theorem takes as a
-hypothesis.
+ML-DSA rounding, and what each theorem takes as a hypothesis.
 -/
 
 namespace rind.aarch64

@@ -523,11 +523,6 @@ for decomposition and hint use agree with VG's Algorithms 36 and 40.
 NEON wrappers, including the copy before in-place hint use. The scalar
 lemmas also cover the integer rounding formula in key generation (Algorithm
 35) and the endpoint tests for making a hint in signing (Algorithm 39).
-`pointwiseAcc_spec` there proves the NEON multiply-accumulate dispatch, for
-the 4, 5, or 7 rows of each parameter set, writes the rows' summed pointwise
-products times `2^-32` mod `q`, from s2n-bignum's theorems of its three
-routines; those also assume the two borrowed inputs do not overlap, which
-safe Rust does not promise of two shared borrows, and which stays open.
 The construction proofs remain open.
 A pin that changes the
 ChaCha20 or PBKDF2 specs, or VG's SHAKE128 or SHAKE256, needs no review
