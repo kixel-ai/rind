@@ -26,7 +26,8 @@ are what remains.
   modulus or salt still works, in rind.
 - Make `KeyProvider::fips()` and `WebPkiSupportedAlgorithms::fips()` true,
   and compare each scheme's `fips()` with rustls's aws-lc-rs provider, as
-  `rind-rustls/tests/fips.rs` does for suites and groups.
+  `rind-rustls/tests/fips.rs` (restored from git history) does for suites and
+  groups.
 - The provider's TLS 1.3 key schedule now derives through the module's HKDF,
   so register ACVP's TLS-v1.3 KDF in `rind-acvp` and answer it, which
   `acvptool` drives through `HKDF/<hash>/extract` and

@@ -55,7 +55,7 @@ the old backend's feature in otherwise the same command.
    patch replaces the crate in dev-dependencies too, so they must then build
    on it as well.
 
-   Where the tree needs the aws-lc-rs patch, print the features it enables,
+   Where aws-lc-rs is in the tree, print the features it enables,
    dev-dependencies included:
 
    ```sh
@@ -63,8 +63,10 @@ the old backend's feature in otherwise the same command.
    cargo tree --target all -i rustls -f '{p} {f}' --depth 0
    ```
 
-   The patch cannot serve aws-lc-rs's `fips` feature, or rustls with both
-   `aws_lc_rs` (or its alias `aws-lc-rs`) and `tls12`, which needs
+   No rind route serves aws-lc-rs's `fips` feature, which rustls's `fips`
+   enables, since rind has no validated FIPS 140-3 module. The patch also
+   cannot serve rustls with both `aws_lc_rs` (or its alias `aws-lc-rs`) and
+   `tls12`, which needs
    aws-lc-rs's TLS 1.2 PRF ([the TLS 1.2 PRF issue]). rustls enables both by
    default, and Cargo never turns off a feature a dependency enables. Count
    `tls12` as enabled where the project will move to rind-rustls, which
@@ -95,9 +97,9 @@ the old backend's feature in otherwise the same command.
 Stop here, before changing anything, if a dependency in what ships hard-wires
 a ring older than 0.17, or in a library, which cannot patch for its users,
 any ring or aws-lc-rs; if MIGRATING.md lists a crate in the tree as
-Unsupported; if the tree needs the aws-lc-rs patch while it enables
-aws-lc-rs's `fips`, or both rustls's `aws_lc_rs` and `tls12`; or if the
-project calls an item rind lacks: for ring's API, one [rind-ring's README]
+Unsupported; if the tree enables aws-lc-rs's `fips`; if the tree needs the
+aws-lc-rs patch while it enables both rustls's `aws_lc_rs` and `tls12`; or if
+the project calls an item rind lacks: for ring's API, one [rind-ring's README]
 leaves out, and for aws-lc-rs's, one [rind-aws-lc-rs's README] leaves out.
 MIGRATING.md on `main` may name items not yet released, which count as
 missing. Check every condition, then report each that holds in the format of
@@ -141,9 +143,7 @@ For each way the survey found:
 - **aws-lc-rs's API.** Rename the dependency the same way, with no code
   changes: `aws-lc-rs = { package = "rind-aws-lc-rs", version = "1" }`, or in
   a library with a rind feature `#[cfg(feature = "<its feature>")] extern crate rind_aws_lc_rs as
-  aws_lc_rs;`. Neither rind-aws-lc-rs nor rind-rustls has a `fips`
-  feature, since rind has no validated FIPS 140-3 module: if the project
-  enables aws-lc-rs's or rustls's `fips`, report it and stop.
+  aws_lc_rs;`.
 - **A crate that hard-wires ring 0.17 or aws-lc-rs 1.x.** Add the matching
   patch in the root `Cargo.toml` of each binary's workspace, or both if both
   appear in its tree:
@@ -158,10 +158,8 @@ For each way the survey found:
   This moves compatible requirements throughout the tree, including the
   project's own calls, which then need no rename. Exact or bounded version
   requirements can leave the original crate in the graph, and Cargo then
-  only warns that the patch was not used, as it does for a tree enabling
-  aws-lc-rs's `fips`, which the patch lacks. Check Verify's step 1, and
-  where the original remains, report the requirement or feature that keeps
-  it, from `cargo tree -i <crate> -f '{p} {f}'`, and stop.
+  only warns that the patch was not used. Check Verify's step 1, and where
+  the original remains, report the requirement that keeps it, from `cargo tree -i <crate> -f '{p} {f}'`, and stop.
   Move rustls and the crates an adapter serves as above all the same, since
   their rind routes skip the compatibility API. Their `aws_lc_rs` features
   build on the patch too, within the survey's `tls12` limit. A dependency

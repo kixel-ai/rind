@@ -53,16 +53,6 @@ impl KeySize {
         }
     }
 
-    /// The size for rind itself.
-    fn rind_only(self) -> ::rind::rsa::KeySize {
-        match self {
-            Self::Rsa2048 => ::rind::rsa::KeySize::Rsa2048,
-            Self::Rsa3072 => ::rind::rsa::KeySize::Rsa3072,
-            Self::Rsa4096 => ::rind::rsa::KeySize::Rsa4096,
-            Self::Rsa8192 => ::rind::rsa::KeySize::Rsa8192,
-        }
-    }
-
     fn rind(self) -> rind::rsa::KeySize {
         match self {
             Self::Rsa2048 => rind::rsa::KeySize::Rsa2048,
@@ -167,7 +157,7 @@ impl KeyPair {
         }
         let signed = padding_alg
             .encoding()
-            .with_rind(|algorithm| self.key.sign(algorithm, msg))?
+            .with_rind(|algorithm| self.key.sign(algorithm, msg))
             .map_err(unspecified)?;
         signature
             .get_mut(..signed.as_ref().len())
@@ -450,8 +440,6 @@ enum PssHash {
     Sha512,
 }
 
-impl PssHash {}
-
 /// What an [`RsaParameters`] verifies.
 #[derive(Clone, Copy)]
 enum Verification {
@@ -639,7 +627,6 @@ pub(crate) mod signing {
     use core::fmt;
 
     use super::{PssHash, RsaPssSaltLength};
-    use crate::error::Unspecified;
     use crate::sealed;
 
     /// What an [`RsaSignatureEncoding`] signs with.
@@ -668,18 +655,18 @@ pub(crate) mod signing {
         pub(crate) fn with_rind<R>(
             &self,
             f: impl FnOnce(&rind::rsa::SigningAlgorithm) -> R,
-        ) -> Result<R, Unspecified> {
+        ) -> R {
             use rind::rsa::SigningAlgorithm as Alg;
             use rind::rsa::sign;
             let salt = self.pss_salt_length.rind();
             match (self.scheme, salt) {
-                (Scheme::Pkcs1(algorithm), _) => Ok(f(algorithm)),
-                (Scheme::Pss(PssHash::Sha256), None) => Ok(f(&sign::PSS_SHA256)),
-                (Scheme::Pss(PssHash::Sha384), None) => Ok(f(&sign::PSS_SHA384)),
-                (Scheme::Pss(PssHash::Sha512), None) => Ok(f(&sign::PSS_SHA512)),
-                (Scheme::Pss(PssHash::Sha256), Some(salt)) => Ok(f(&Alg::pss_sha256(salt))),
-                (Scheme::Pss(PssHash::Sha384), Some(salt)) => Ok(f(&Alg::pss_sha384(salt))),
-                (Scheme::Pss(PssHash::Sha512), Some(salt)) => Ok(f(&Alg::pss_sha512(salt))),
+                (Scheme::Pkcs1(algorithm), _) => f(algorithm),
+                (Scheme::Pss(PssHash::Sha256), None) => f(&sign::PSS_SHA256),
+                (Scheme::Pss(PssHash::Sha384), None) => f(&sign::PSS_SHA384),
+                (Scheme::Pss(PssHash::Sha512), None) => f(&sign::PSS_SHA512),
+                (Scheme::Pss(PssHash::Sha256), Some(salt)) => f(&Alg::pss_sha256(salt)),
+                (Scheme::Pss(PssHash::Sha384), Some(salt)) => f(&Alg::pss_sha384(salt)),
+                (Scheme::Pss(PssHash::Sha512), Some(salt)) => f(&Alg::pss_sha512(salt)),
             }
         }
     }
@@ -861,7 +848,7 @@ impl PrivateDecryptingKey {
 
     /// Generates a key of `size` from the system random source.
     pub fn generate(size: KeySize) -> Result<Self, Unspecified> {
-        let key = ::rind::rsa::DecryptingKey::generate(&::rind::rsa::OAEP_SHA256, size.rind_only())
+        let key = ::rind::rsa::DecryptingKey::generate(&::rind::rsa::OAEP_SHA256, size.rind())
             .map_err(unspecified)?;
         Ok(Self::new(key)?)
     }
