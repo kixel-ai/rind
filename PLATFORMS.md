@@ -68,8 +68,9 @@ qemu. iOS devices' code is only built.
   [verified-garbage]'s baseline routine and its ECDSA verification rind's own,
   and [aws-lc]'s Montgomery multiplication replaces its Karatsuba routines
   for RSA; with `avx2` there, as on Haswell, RSA-2048 signing runs aws-lc's
-  RSAZ exponentiation, and Ed25519 verification's multiplication a port of
-  [curve25519-dalek]'s AVX2 backend. With `avx2` but without `sha`, as on
+  RSAZ exponentiation. Ed25519 verification's multiplication runs a port
+  of [curve25519-dalek]'s AVX2 backend with `avx2` on CPUs without `adx`,
+  on Zen 3, and on Coffee Lake U0. With `avx2` but without `sha`, as on
   Intel's cores before Ice Lake and AMD's before Zen, SLH-DSA's SHA-2
   parameter sets hash eight SHA-256 inputs at once with a port of the
   SPHINCS+ team's AVX2 code. With `avxifma` but without `avx512ifma`, as on
@@ -415,8 +416,8 @@ Intel guarantees the timing of the instructions it lists as data-independent
   vector integer multiplies, such as `vpmuludq` and `vpmullw`, may take a cycle
   longer for some values ([Intel MCDT]), and SGX enclaves are no exception.
   rind loads `0x1FBF` around its x86_64 ML-KEM, ML-DSA, RSA exponentiation
-  with AVX2 or AVX-512, Ed25519 verification with AVX2 but without ADX, and
-  edwards25519's constant-time multiplication with AVX2 but without ADX,
+  with AVX2 or AVX-512, and the curve25519-dalek AVX2 routines for Ed25519
+  verification and edwards25519's constant-time multiplication,
   and around every call on 32-bit `x86`, whose compiled arithmetic may use
   them anywhere, then
   restores the caller's MXCSR. On the x86_64 backend, `admin/ct-vartime`

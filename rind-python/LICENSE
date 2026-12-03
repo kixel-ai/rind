@@ -273,9 +273,9 @@ curve25519-dalek <https://github.com/dalek-cryptography/curve25519-dalek>
   formulas, and table of the base point's odd multiples), for Ed25519
   verification and constant-time variable-base multiplication for
   ristretto255 and edwards25519 on x86_64 CPUs with AVX2 but without ADX,
-  and on Zen 3. Builds for armv7 and the portable
-  backend also link curve25519-dalek 5.1 itself, whose license adds the
-  Beneficial AI Foundation's line below.
+  and on Zen 3, and for Ed25519 verification on Coffee Lake U0. Builds for
+  armv7 and the portable backend also link curve25519-dalek 5.1 itself,
+  whose license adds the Beneficial AI Foundation's line below.
   Copyright (c) 2016-2021 isis agora lovecruft. All rights reserved.
   Copyright (c) 2016-2021 Henry de Valence. All rights reserved.
   Copyright (c) 2025-2026 The Beneficial AI Foundation. All rights reserved.
