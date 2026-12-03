@@ -30,6 +30,14 @@ impl<H: Hash> Clone for HmacKey<H> {
 }
 
 impl<H: Hash> HmacKey<H> {
+    /// Keys HMAC using the backend's joint pad compression where available.
+    pub(super) fn with_key(key: &[u8]) -> Self {
+        match H::hmac_states(key) {
+            Some((inner, outer)) => Self { inner, outer },
+            None => Self::new(key),
+        }
+    }
+
     /// Keys HMAC with `key`, which may be any length.
     pub(crate) fn new(key: &[u8]) -> Self {
         let mut key_block = H::zeroed_block();
@@ -191,8 +199,15 @@ pub static HMAC_SHA512: Algorithm = Algorithm {
 };
 
 /// An HMAC key, keyed once and reused for every message; wiped on drop.
-#[derive(Clone)]
 pub struct Key(Keyed);
+
+impl Clone for Key {
+    fn clone(&self) -> Self {
+        // Copy the keyed hash states with the CPU's secret-data protections on.
+        let _entry = Entry::new_secret();
+        Self(self.0.clone())
+    }
+}
 
 impl Key {
     /// Keys `algorithm` with `key_value`, which may be any length.
@@ -244,13 +259,21 @@ impl fmt::Debug for Key {
 /// An in-progress tag computation, for a message given in pieces; wiped on drop.
 ///
 /// A clone forks the computation, so messages sharing a prefix process it once.
-#[derive(Clone)]
 pub struct Context(Streaming);
+
+impl Clone for Context {
+    fn clone(&self) -> Self {
+        // Copy the keyed hash states with the CPU's secret-data protections on.
+        let _entry = Entry::new_secret();
+        Self(self.0.clone())
+    }
+}
 
 impl Context {
     /// Starts a tag computation under `key`.
     pub fn with_key(key: &Key) -> Self {
-        Self(key.0.start())
+        let _entry = Entry::new_secret();
+        Self(key.start())
     }
 
     /// Adds `data` to the message.
@@ -429,22 +452,15 @@ impl Zeroable for Streaming {}
 trait HmacHash: Hash + Sized + 'static {
     const HMAC: &'static Algorithm;
 
-    /// Keys HMAC with `key`, which may be any length.
-    fn key(key: &[u8]) -> HmacKey<Self>;
-
     fn keyed(key: Keying<Self>) -> Keyed;
 
     fn tagged(hmac: Tagging<Self>) -> Tagged;
 }
 
 macro_rules! hmac_hash {
-    ($hash:ident, $variant:ident, $algorithm:ident, $key:path) => {
+    ($hash:ident, $variant:ident, $algorithm:ident) => {
         impl HmacHash for $hash {
             const HMAC: &'static Algorithm = &$algorithm;
-
-            fn key(key: &[u8]) -> HmacKey<Self> {
-                $key(key)
-            }
 
             fn keyed(key: Keying<Self>) -> Keyed {
                 Keyed::$variant(key)
@@ -457,26 +473,10 @@ macro_rules! hmac_hash {
     };
 }
 
-hmac_hash!(LegacySha1, Sha1, HMAC_SHA1, HmacKey::new);
-hmac_hash!(Sha256, Sha256, HMAC_SHA256, HmacKey::new);
-hmac_hash!(Sha384, Sha384, HMAC_SHA384, key_sha384);
-hmac_hash!(Sha512, Sha512, HMAC_SHA512, key_sha512);
-
-// SHA-384's and SHA-512's keyed states from a routine that hashes both pads
-// together where this CPU runs one: its result is `HmacKey::new`'s.
-fn key_sha384(key: &[u8]) -> HmacKey<Sha384> {
-    match Sha384::hmac_states(key) {
-        Some((inner, outer)) => HmacKey { inner, outer },
-        None => HmacKey::new(key),
-    }
-}
-
-fn key_sha512(key: &[u8]) -> HmacKey<Sha512> {
-    match Sha512::hmac_states(key) {
-        Some((inner, outer)) => HmacKey { inner, outer },
-        None => HmacKey::new(key),
-    }
-}
+hmac_hash!(LegacySha1, Sha1, HMAC_SHA1);
+hmac_hash!(Sha256, Sha256, HMAC_SHA256);
+hmac_hash!(Sha384, Sha384, HMAC_SHA384);
+hmac_hash!(Sha512, Sha512, HMAC_SHA512);
 
 /// A key with its hash's code, which it reaches only through `ops`:
 /// matching on [`Keyed`] then names no hash's code.
@@ -494,6 +494,7 @@ struct KeyOps<H: HmacHash> {
 // Not derived, as for `HmacKey`.
 impl<H: HmacHash> Clone for Keying<H> {
     fn clone(&self) -> Self {
+        Entry::assert_secret_held();
         Self {
             key: self.key.clone(),
             ops: self.ops,
@@ -504,7 +505,7 @@ impl<H: HmacHash> Clone for Keying<H> {
 impl<H: HmacHash> Keying<H> {
     fn with_key(key: &[u8]) -> Keyed {
         H::keyed(Self {
-            key: H::key(key),
+            key: HmacKey::with_key(key),
             ops: ZeroableRef::new(
                 const {
                     &KeyOps {
@@ -542,6 +543,7 @@ struct TagOps<H: HmacHash> {
 // Not derived, as for `HmacKey`.
 impl<H: HmacHash> Clone for Tagging<H> {
     fn clone(&self) -> Self {
+        Entry::assert_secret_held();
         Self {
             hmac: self.hmac.clone(),
             ops: self.ops,
@@ -551,6 +553,7 @@ impl<H: HmacHash> Clone for Tagging<H> {
 
 impl<H: HmacHash> Tagging<H> {
     fn start(key: &HmacKey<H>) -> Tagged {
+        Entry::assert_secret_held();
         H::tagged(Self {
             hmac: key.start(),
             ops: ZeroableRef::new(
@@ -682,17 +685,24 @@ mod tests {
             for key_len in [16, 200] {
                 let key = vec![0x5a; key_len];
                 let message = [0xa5; 300];
-                let wanted = sign(&Key::new(algorithm, &key), &message);
+                let reference_key = Key::new(algorithm, &key);
+                let wanted = sign(&reference_key, &message);
+                let wanted_prefix = sign(&reference_key, &message[..100]);
 
                 crate::low::ct::secret_slice(&key);
                 crate::low::ct::secret_slice(&message);
                 let key = Key::new(algorithm, &key);
-                let mut ctx = Context::with_key(&key);
+                let mut ctx = Context::with_key(&key.clone());
                 ctx.update(&message[..100]);
-                ctx.update(&message[100..]);
+                let mut fork = ctx.clone();
+                fork.update(&message[100..]);
+                assert_eq!(
+                    crate::low::ct::into_public(fork.sign()).as_ref(),
+                    wanted.as_ref()
+                );
                 assert_eq!(
                     crate::low::ct::into_public(ctx.sign()).as_ref(),
-                    wanted.as_ref()
+                    wanted_prefix.as_ref()
                 );
                 assert_eq!(verify(&key, &message, wanted.as_ref()), Ok(()));
             }
@@ -767,12 +777,12 @@ mod tests {
             let key = &key[..len];
             for message in [&message[..0], &message[..1], &message[..128], &message[..]] {
                 assert_eq!(
-                    key_sha384(key).sign(message).as_ref(),
+                    HmacKey::<Sha384>::with_key(key).sign(message).as_ref(),
                     HmacKey::<Sha384>::new(key).sign(message).as_ref(),
                     "SHA-384, key of {len} bytes"
                 );
                 assert_eq!(
-                    key_sha512(key).sign(message).as_ref(),
+                    HmacKey::<Sha512>::with_key(key).sign(message).as_ref(),
                     HmacKey::<Sha512>::new(key).sign(message).as_ref(),
                     "SHA-512, key of {len} bytes"
                 );

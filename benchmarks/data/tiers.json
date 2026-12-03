@@ -1640,11 +1640,6 @@
      "rind": 4463000.0,
      "ring": 5049000.0
     },
-    "rustls-full-handshake-threads/x25519/*": {
-     "aws-lc-rs": 186800.0,
-     "rind": 132300.0,
-     "ring": 241700.0
-    },
     "rustls-records/aes128-gcm/*/1KB": {
      "aws-lc-rs": 1201.0,
      "rind": 736.7,
@@ -1693,11 +1688,6 @@
     "rustls-resumed-handshake/x25519mlkem768/*": {
      "aws-lc-rs": 277300.0,
      "rind": 170300.0
-    },
-    "rustls-resumed-handshake-threads/x25519/*": {
-     "aws-lc-rs": 118800.0,
-     "rind": 55790.0,
-     "ring": 105700.0
     },
     "sha1/*/1200B": {
      "aws-lc-rs": 780.0,
@@ -4373,10 +4363,6 @@
      "aws-lc-rs": 4025000.0,
      "rind": 3956000.0
     },
-    "rustls-full-handshake-threads/x25519/*": {
-     "aws-lc-rs": 135200.0,
-     "rind": 99160.0
-    },
     "rustls-records/aes128-gcm/*/1KB": {
      "aws-lc-rs": 761.3,
      "rind": 656.1
@@ -4416,10 +4402,6 @@
     "rustls-resumed-handshake/x25519mlkem768/*": {
      "aws-lc-rs": 213100.0,
      "rind": 168800.0
-    },
-    "rustls-resumed-handshake-threads/x25519/*": {
-     "aws-lc-rs": 58490.0,
-     "rind": 40710.0
     },
     "sha1/*/1200B": {
      "aws-lc-rs": 865.7,
@@ -8477,11 +8459,6 @@
      "rind": 4906000.0,
      "ring": 5441000.0
     },
-    "rustls-full-handshake-threads/x25519/*": {
-     "aws-lc-rs": 98200.0,
-     "rind": 151100.0,
-     "ring": 187600.0
-    },
     "rustls-records/aes128-gcm/*/1KB": {
      "aws-lc-rs": 1082.0,
      "rind": 886.0,
@@ -8530,11 +8507,6 @@
     "rustls-resumed-handshake/x25519mlkem768/*": {
      "aws-lc-rs": 233000.0,
      "rind": 154400.0
-    },
-    "rustls-resumed-handshake-threads/x25519/*": {
-     "aws-lc-rs": 83300.0,
-     "rind": 30210.0,
-     "ring": 84210.0
     },
     "sha1/*/1200B": {
      "aws-lc-rs": 644.9,
@@ -11333,10 +11305,6 @@
      "aws-lc-rs": 8158000.0,
      "rind": 4953000.0
     },
-    "rustls-full-handshake-threads/x25519/*": {
-     "aws-lc-rs": 108000.0,
-     "rind": 166900.0
-    },
     "rustls-records/aes128-gcm/*/1KB": {
      "aws-lc-rs": 9924.0,
      "rind": 9874.0
@@ -11376,10 +11344,6 @@
     "rustls-resumed-handshake/x25519mlkem768/*": {
      "aws-lc-rs": 268000.0,
      "rind": 198000.0
-    },
-    "rustls-resumed-handshake-threads/x25519/*": {
-     "aws-lc-rs": 101400.0,
-     "rind": 71680.0
     },
     "sha1/*/1200B": {
      "aws-lc-rs": 1570.0,
@@ -13282,11 +13246,6 @@
      "rind": 17000000.0,
      "ring": 18050000.0
     },
-    "rustls-full-handshake-threads/x25519/*": {
-     "aws-lc-rs": 2554000.0,
-     "rind": 1458000.0,
-     "ring": 2628000.0
-    },
     "rustls-records/aes128-gcm/*/1KB": {
      "aws-lc-rs": 1700.0,
      "rind": 1588.0,
@@ -13335,11 +13294,6 @@
     "rustls-resumed-handshake/x25519mlkem768/*": {
      "aws-lc-rs": 1061000.0,
      "rind": 477000.0
-    },
-    "rustls-resumed-handshake-threads/x25519/*": {
-     "aws-lc-rs": 195500.0,
-     "rind": 84180.0,
-     "ring": 256800.0
     },
     "sha1/*/1200B": {
      "aws-lc-rs": 591.4,
@@ -15179,10 +15133,6 @@
      "aws-lc-rs": 18090000.0,
      "rind": 17090000.0
     },
-    "rustls-full-handshake-threads/x25519/*": {
-     "aws-lc-rs": 2609000.0,
-     "rind": 1488000.0
-    },
     "rustls-records/aes128-gcm/*/1KB": {
      "aws-lc-rs": 11060.0,
      "rind": 10800.0
@@ -15222,10 +15172,6 @@
     "rustls-resumed-handshake/x25519mlkem768/*": {
      "aws-lc-rs": 1086000.0,
      "rind": 522100.0
-    },
-    "rustls-resumed-handshake-threads/x25519/*": {
-     "aws-lc-rs": 200900.0,
-     "rind": 179700.0
     },
     "sha1/*/1200B": {
      "aws-lc-rs": 1708.0,
@@ -16935,10 +16881,6 @@
      "aws-lc-rs": 6592000.0,
      "rind": 5434000.0
     },
-    "rustls-full-handshake-threads/x25519/*": {
-     "aws-lc-rs": 325600.0,
-     "rind": 198800.0
-    },
     "rustls-records/aes128-gcm/*/1KB": {
      "aws-lc-rs": 13390.0,
      "rind": 11630.0
@@ -16978,10 +16920,6 @@
     "rustls-resumed-handshake/x25519mlkem768/*": {
      "aws-lc-rs": 413300.0,
      "rind": 233100.0
-    },
-    "rustls-resumed-handshake-threads/x25519/*": {
-     "aws-lc-rs": 121000.0,
-     "rind": 69250.0
     },
     "sha1/*/1200B": {
      "aws-lc-rs": 1128.0,

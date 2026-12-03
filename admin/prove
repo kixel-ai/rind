@@ -950,6 +950,36 @@ dalek_copied=(
     src/montgomery.rs:mul_bits_be
     src/scalar.rs:bits_le
 )
+# The reviewed patch files that justify dalek_copied. Audit the roots' paths
+# for copied code whenever the set or any patch changes.
+dalek_patches='79acf241b391c34f32e48e793fa5e893d63aed8d845ee616fb09a63195aa402e  constants-RISTRETTO_BASEPOINT_TABLE.patch
+35f0156684006ddbc1a3576a12e32a9e7589c06b3c6ffa1c445a4e7a92971739  edwards-EdwardsBasepointTable-mul_base.patch
+875c296a4c4b13fc62209eb40f07c430990b4816c35684a9e475bc10d47e61f2  edwards-EdwardsPoint-sum.patch
+bfa7ebbfbc20d645b39677e524f9d31c0d13c51b16ae25845cb5ebfcda05b263  edwards-compress_batch_alloc.patch
+994c41c7819e377547f93a6c73c461df3ba1e7858f80033049e2601bf2f9e3c9  edwards-multiscalar_mul.patch
+01dd3c9724e1449f8970f79542afc5ebf2a7acbd903e547bc97d2dfd9c6c503f  edwards-optional_multiscalar_mul.patch
+00dd0497c494363d20c47fe865b75215ca95952491c748bd1214b00fc1933f9c  edwards-to_montgomery_batch.patch
+c5eeb9f7307f149412149da388acec57ca515689e009521e4789124cf79fa0f9  field-internal_invert_batch.patch
+8dbc74616fe8496169113e23bc09e225257d55cb0e0fe2ab58e5641d821bbeb0  montgomery-MontgomeryPoint-mul.patch
+b0486e08b58457860775ccd10b4c5ba364f48d2cad412bd56cad8490f6cdd25d  pippenger-optional_multiscalar_mul.patch
+1410653416ad89fc8467055c53d738b8c922b5c48374fd27c50ac94f910e6528  precomputed_straus-new.patch
+dcf89978bb2ced774e8756567986ed39bf58c7e84476f84d18e5425af6c62da0  precomputed_straus-optional_mixed_multiscalar_mul.patch
+7895e694c897b673a4a0ea3cfd13056284aceed5de212f27a122a7b2a83e3e9c  ristretto-double_and_compress_batch.patch
+4691cb3ddfcb706194deefd9194b2c9fc08fd33916a6153b2d0c9989d3c0624e  ristretto-multiscalar_mul.patch
+5792af69c5013759506fe11aa3273587f0192c70b8f076a0834a7af5923039c8  ristretto-new.patch
+2b60d633340c4a9c6670e4986a56a1865981e57e1308824071925a6adc42d6c7  ristretto-optional_mixed_multiscalar_mul.patch
+f9f91dc55e379c750ee8ca590f39c54e34cf3c38a6b91768072d9a1414e1d043  ristretto-optional_multiscalar_mul.patch
+a502903a5ca321c6a1a247761020e2fe812058289a1fb9a56255b11130ff2667  ristretto-sum.patch
+b6509124edb4c2d152428945bd1e88c140d97588ddc734b67136b73cbd3f31d9  scalar-div_by_2.patch
+4f6e9ecf535792f0cddc7377de6a72e9393efb6e97fb15202b19c7604a87e42c  scalar-invert_batch_internal.patch
+4a1794a2a603d153b7e2395e6d818a3631538a0ed3ad6170b2437d86d78949f0  scalar-product.patch
+3eee08098090caff59be4a44b999cc0873e483bae391a61711a2ad03426fa52b  scalar-read_le_u64_into.patch
+6a428662a1b0cd2da647ca49f6ed9f66ece71a6ba59d25a1a6e287ada7a67009  scalar-sum.patch
+01289c11c41c4412b1a902b4c2416f0ef18b3b8d909477dba97414f00ab51e49  scalar-try_from.patch
+544f46ce8a04d96d06638e115d1acfb42e00bba9ebec1b5ebaa97afd3748c93e  straus-multiscalar_mul.patch
+3fa4fcb4f54ed47673e3c60dba5f62812df2279e0014cf16b7964e84f0b7242c  straus-optional_multiscalar_mul.patch
+7f00df2d5875d6ccdd60ee052c683e6c6825e5bf390acb6996578280359d27d7  variable_base-mul.patch'
+
 # BAIF's translation of its workspace in `$1/work`, with the configurations
 # after it and `charon_opts`, into `$1/lean`, for `dalek`.
 dalek_translate() {
@@ -978,14 +1008,22 @@ dalek_translate() {
 # longer applies to the release is skipped: a definition it would have
 # changed then differs.
 dalek() {
-    local dir=$out/dalek fork=.tmp/upstream/curve25519-dalek lean src features bits triple spec patch key
-    local targets=() charon_opts
+    local dir=$out/dalek fork=.tmp/upstream/curve25519-dalek lean src features bits triple spec patch key hashes reviewed
+    local patches targets=() charon_opts
     hold dalek
     rm -rf "$dir"
     mkdir -p "$dir/work"
     admin/upstream curve25519-dalek
     admin/import-dalek --check "$fork"
     lean=$fork/curve25519-dalek/lean
+    patches=("$lean"/translation-patches/*.patch)
+    reviewed=$(LC_ALL=C sort -k2 <<<"$dalek_patches")
+    if ! hashes=$(cd "$lean/translation-patches" && sha256sum -- "${patches[@]##*/}" | LC_ALL=C sort -k2) ||
+        [[ $hashes != "$reviewed" ]]; then
+        echo "admin/prove: BAIF's translation patches changed; audit dalek_copied before updating dalek_patches" >&2
+        diff -u --label reviewed --label found <(printf '%s\n' "$reviewed") <(printf '%s\n' "$hashes") >&2 || :
+        return 1
+    fi
     if [[ "$("$DALEK_AENEAS/aeneas" -version)" != "aeneas $(<"$lean/AENEAS_VERSION.txt")" ]]; then
         echo "admin/prove: BAIF's proofs pin Aeneas $(<"$lean/AENEAS_VERSION.txt"); bump flake.nix's aeneas-dalek-release" >&2
         return 1
@@ -1036,7 +1074,7 @@ PY
         ed25519-dalek x25519-dalek | tar -x -C "$dir/work" --exclude curve25519-dalek/lean
     rm -rf "$dir/work/curve25519-dalek/src"
     cp -R "$src/src" "$src/build.rs" "$dir/work/curve25519-dalek/"
-    for patch in "$lean"/translation-patches/*.patch; do
+    for patch in "${patches[@]}"; do
         GIT_CEILING_DIRECTORIES=$PWD/$dir git -C "$dir/work" apply -C1 "$PWD/$patch" 2>/dev/null ||
             echo "admin/prove: $(basename "$patch") does not apply to curve25519-dalek $(basename "$src")" >&2
     done
@@ -1698,6 +1736,15 @@ aes_gcm_items() {
         'const BYTESWAP_512:' 'const BYTESWAP_512_EPI64:'
 }
 check_quote X86_64/AesGcmModel aes_gcm_items
+xwing_items() {
+    items rind/src/mid/xwing.rs 'pub(crate) const SEED_LEN:' 'pub(crate) const ENCAP_KEY_LEN:' \
+        'pub(crate) const CIPHERTEXT_LEN:' 'const ESEED_LEN:' 'const MLKEM_KEY_LEN:' \
+        'const MLKEM_CIPHERTEXT_LEN:' 'const X25519_LEN:'
+    items rind/src/mid/xwing.rs 'pub struct DecapKey {' 'impl DecapKey {' 'pub struct EncapKey {' 'impl EncapKey {' \
+        'impl Ciphertext {'
+    items rind/src/high/kem.rs 'impl Algorithm for XWing {'
+}
+check_quote X86_64/XWingModel xwing_items
 check_quote X86_64/TypesExternal items rind/src/low/x86_64/chacha20.rs 'struct VgState('
 check_quote Aarch64/TypesExternal items rind/src/low/aarch64/chacha20.rs 'struct VgState('
 check_quote Aarch64/FunsExternal items rind/src/low/aarch64/mlkem.rs 'pub(crate) fn mlkem_rej_uniform_vartime('
@@ -1767,7 +1814,7 @@ check_quote X86_64/HmacDispatch items rind/src/high/hmac.rs 'pub struct Algorith
     'pub struct Tag(' 'impl AsRef<[u8]> for Tag {' 'enum Keyed {' 'impl Keyed {' \
     'pub(super) struct Streaming(' 'enum Tagged {' 'impl Streaming {' 'trait HmacHash:' \
     'macro_rules! hmac_hash {' 'hmac_hash!(LegacySha1' 'hmac_hash!(Sha256' 'hmac_hash!(Sha384' \
-    'hmac_hash!(Sha512' 'fn key_sha384(' 'fn key_sha512(' 'struct Keying<' 'struct KeyOps<' \
+    'hmac_hash!(Sha512' 'struct Keying<' 'struct KeyOps<' \
     'impl<H: HmacHash> Clone for Keying<H> {' 'impl<H: HmacHash> Keying<H> {' 'struct Tagging<' \
     'struct TagOps<' 'impl<H: HmacHash> Clone for Tagging<H> {' 'impl<H: HmacHash> Tagging<H> {'
 check_quote X86_64/HkdfExpand items rind/src/high/hkdf.rs '    fn expand_into('
@@ -1910,6 +1957,10 @@ only_quoted rind/src/aead.rs "$out/AeadDispatch.rs" '= Algorithm \{'
 # starts at the VG wrapper. The AVX2 keygen schedule nests borrows that
 # Aeneas cannot translate.
 # See UPSTREAM.md, "Aeneas cannot translate several kinds of Rust".
+# X-Wing's combiner, ciphertext split, and the X25519 key wrappers it calls are
+# translated; its key and Algorithm methods are generic over `MlKem768: Params`
+# and `XWing: Algorithm`, which Aeneas cannot translate, so `XWingModel.lean`
+# models them.
 # The SHA-3 sponge, which x86_64, aarch64, and the portable backend translate;
 # the MCU pass leaves it opaque.
 sha3=(
@@ -1970,6 +2021,7 @@ hashes=(
     --include crate::low::generic::ct_equal
     --include crate::low::generic::chacha20
     --include crate::low::generic::naf
+    --include crate::low::generic::hmac_vg
 )
 # Ed25519 from `high::signature::ed25519`'s key pair and public key, which
 # call no function pointer, which every target with a proof of its curve
@@ -2041,6 +2093,11 @@ assembly=(
     --start-from crate::mid::mlkem::DecapKey::parse_mitigated
     --start-from crate::mid::mlkem::EncapKey::parse_mitigated
     --start-from crate::mid::mlkem::EncapKey::encaps_mitigated
+    --start-from crate::mid::xwing::combiner
+    --start-from crate::mid::xwing::Ciphertext::from_slice
+    --start-from crate::mid::x25519::PrivateKey::from_array
+    --start-from crate::mid::x25519::PrivateKey::diffie_hellman_unchecked
+    --start-from crate::mid::x25519::PublicKey::from_array
     --include crate::low::generic::ct_copy::ct_select_i16
     --include crate::low::generic::ct_copy::ct_copy
 )
@@ -2449,6 +2506,11 @@ extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" \
     --start-from crate::low::x86_64::mlkem768_vg::Encaps::encaps \
     --start-from crate::low::x86_64::mlkem768_vg::KeyPair::keygen \
     --start-from crate::low::x86_64::mlkem768_vg::KeyPair::decaps \
+    --include crate::low::generic::mlkem \
+    --start-from crate::low::generic::mlkem::mlkem_compress_d4 \
+    --start-from crate::low::generic::mlkem::mlkem_compress_d5 \
+    --start-from crate::low::generic::mlkem::mlkem_compress_d10 \
+    --start-from crate::low::generic::mlkem::mlkem_compress_d11 \
     --opaque crate::mid::mlkem::sample_ntt::sample_ntt_8x
 extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" \
     --include crate::low::aarch64::mldsa \
@@ -2645,12 +2707,11 @@ mkdir -p proofs/Rind/Aarch64/Kdf
 # Each target's `P384KeyCheck` reads its own translation of the key check.
 # HMAC-SHA-384's and HMAC-SHA-512's key setup runs pyca/verified-garbage's
 # routines only on x86_64 (`Rind/X86_64/VgHmac.lean`), so every other target
-# models `hmac_states` as none, which `low::generic::hmac_vg` returns, and
-# proves `key_sha{384,512}_spec` from `HmacKey::new`'s.
+# gets no joint pad states from `low::generic::hmac_vg` and proves
+# `key_sha{384,512}_spec` from `HmacKey::new`'s.
 vg_hmac_none() {
     local dir=$1
-    sed -e '/-- BEGIN x86_64/,/-- END x86_64/d' -e 's/^-- other: //' \
-        -e "s/X86_64/$dir/g; s/x86_64/${dir,,}/g" \
+    sed -e "s/X86_64/$dir/g; s/x86_64/${dir,,}/g" \
         proofs/Rind/X86_64/HmacDispatch.lean >"proofs/Rind/$dir/HmacDispatch.lean"
     cat >"proofs/Rind/$dir/VgHmac.lean" <<LEAN
 import Rind.$dir.Hmac
@@ -2660,24 +2721,27 @@ open Aeneas Aeneas.Std Result rind.spec
 /-!
 # HMAC-SHA-384's and HMAC-SHA-512's key setup on ${dir,,}
 
-No routine of pyca/verified-garbage's runs here: \`Sha{384,512}::hmac_states\`
-is none, as \`low::generic::hmac_vg\` returns, so \`key_sha{384,512}\` is
-\`HmacKey::new\`. \`admin/prove\` writes this file.
+No routine of pyca/verified-garbage's runs here, so \`HmacKey::with_key\`
+uses \`HmacKey::new\`. \`admin/prove\` writes this file.
 -/
 
 namespace rind.${dir,,}
 
 theorem key_sha384_spec (hc : RunsSha512) (key : Slice U8) (hk : key.length ≤ maxInput) :
-    high.hmac.key_sha384 key ⦃ k =>
+    high.hmac.HmacKey.with_key Sha384Hash key ⦃ k =>
       HmacKeyed (Sha512Absorbed sha384Iv) sha384Bytes 128 (bv key.val) k ⦄ := by
-  simp only [high.hmac.key_sha384, high.hash.Sha384.hmac_states, bind_ok]
-  exact hmac_key_new_spec (sha384_hashSpec hc) key hk
+  have hn : high.hash.Sha384.Insts.RindHighHashHashSha384ContextSha384State.hmac_states key = ok none := by
+    simp [high.hash.Sha384.Insts.RindHighHashHashSha384ContextSha384State.hmac_states,
+      mid.sha2.Sha512State.hmac_sha384, low.generic.hmac_vg.sha384, hc.held, core.option.Option.map]
+  exact hmac_key_fallback_spec (sha384_hashSpec hc) key hk hn
 
 theorem key_sha512_spec (hc : RunsSha512) (key : Slice U8) (hk : key.length ≤ maxInput) :
-    high.hmac.key_sha512 key ⦃ k =>
+    high.hmac.HmacKey.with_key Sha512Hash key ⦃ k =>
       HmacKeyed (Sha512Absorbed sha512Iv) sha512Bytes 128 (bv key.val) k ⦄ := by
-  simp only [high.hmac.key_sha512, high.hash.Sha512.hmac_states, bind_ok]
-  exact hmac_key_new_spec (sha512_hashSpec hc) key hk
+  have hn : high.hash.Sha512.Insts.RindHighHashHashSha512ContextSha512State.hmac_states key = ok none := by
+    simp [high.hash.Sha512.Insts.RindHighHashHashSha512ContextSha512State.hmac_states,
+      mid.sha2.Sha512State.hmac_sha512, low.generic.hmac_vg.sha512, hc.held, core.option.Option.map]
+  exact hmac_key_fallback_spec (sha512_hashSpec hc) key hk hn
 
 end rind.${dir,,}
 LEAN
@@ -2686,7 +2750,7 @@ for file in Dispatch QuicDispatch P256Dispatch P256Agree P384Dispatch X25519Byte
     DigestDispatch Sha512Context Sha512 ChaCha20 SignatureBuffer Ed25519 HalfSize \
     Blockwise Sha Hmac HkdfExpand Kdf/TypesExternal Kdf/FunsExternal \
     CtEqual HmacApi DigestApi Hkdf Pbkdf2 Sha3 AesCipher HkdfAes AesModesApi AesKw P256 EcdsaDispatch Naf P256Ecdsa P256Signature \
-    P384Ecdsa P384Signature MlKemCoding MlKemCbd AeadDispatch AeadVec ChaCha20Poly1305Api; do
+    P384Ecdsa P384Signature MlKemCoding MlKemCbd AeadDispatch AeadVec ChaCha20Poly1305Api XWingModel XWing; do
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
 vg_hmac_none Aarch64
@@ -2761,6 +2825,9 @@ for file in QuicDispatch Dispatch P256Dispatch P384Dispatch ChaCha20 CtEqual X25
     sed 's/X86_64/Armv7/g; s/x86_64/armv7/g; s/low\.armv7\.cpu/low.arm.cpu/g; s/Rind\.Armv7\.S2nBignum/Rind.Armv7.Curve25519/; s/low\.armv7\.curve25519_ifma\.Curve25519Ifma/low.arm.cpu.HaveNeon/g; s/CurveIfmaLadder/NeonCheck/g; s/CurveIfma/NeonCheck/g; s/Rind\.Armv7\.AwsLc/Rind.Armv7.Sha512Entry/' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Armv7/$file.lean"
 done
+# armv7 proves no X-Wing, and its translation does not reach X-Wing's X25519
+# key wrappers, so its X25519 copy leaves out their theorems.
+sed -i '/-- BEGIN xwing/,/-- END xwing/d' proofs/Rind/Armv7/X25519.lean
 # armv7's AEAD model leaves out `RandomizedNonceKey`, whose XChaCha20-Poly1305
 # its translation does not reach. Its AES-GCM API and custom-IV key are over
 # `Rind.Armv7.AesGcm`, which proves under x86_64's names what x86_64's

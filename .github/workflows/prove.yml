@@ -55,6 +55,7 @@ on:
       - admin/upstream
       - admin/import-dalek
       - admin/dalek-closure
+      - admin/dalek-test
       - admin/import-mlkem-native
       - admin/import-vg
       - admin/import-vg-models
@@ -340,6 +341,9 @@ jobs:
           persist-credentials: false
 
       - uses: ./.github/actions/nix
+
+      - name: Test the dalek proof checks
+        run: nix develop .#prove --command python3 admin/dalek-test
 
       - name: Key
         id: key
