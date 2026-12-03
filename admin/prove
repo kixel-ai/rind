@@ -652,6 +652,9 @@ hol_light_proofs=(
     "aarch64 ct_compare_16.bin rind::low::aarch64::cpu::ct_compare_16"
     "aarch64 p256_montjmixadd.bin rind::low::aarch64::p256_montjmixadd::p256_montjmixadd"
     "aarch64 p384_montjmixadd.bin rind::low::aarch64::p384_montjmixadd::p384_montjmixadd"
+    "aarch64 mldsa_pointwise_acc_l4.bin rind::low::aarch64::mldsa_pointwise_acc_l4::mldsa_pointwise_acc_l4"
+    "aarch64 mldsa_pointwise_acc_l5.bin rind::low::aarch64::mldsa_pointwise_acc_l5::mldsa_pointwise_acc_l5"
+    "aarch64 mldsa_pointwise_acc_l7.bin rind::low::aarch64::mldsa_pointwise_acc_l7::mldsa_pointwise_acc_l7"
     "x86_64 ct_compare_bytes.bin rind::low::x86_64::cpu::ct_compare_bytes"
     "x86_64 ct_compare_16.bin rind::low::x86_64::cpu::ct_compare_16"
     "armv7 ct_compare_bytes.bin ct_compare_bytes"
@@ -678,6 +681,9 @@ hol_light_proofs=(
     "x86_64 p384_montjmixadd.bin rind::low::x86_64::p384_montjmixadd::p384_montjmixadd"
     "x86_64 p384_montjmixadd_alt.bin rind::low::x86_64::p384_montjmixadd_alt::p384_montjmixadd_alt"
     "x86_64 chacha20_ctr32_ssse3_4x.o rind::low::x86_64::chacha20::chacha20_ctr32_ssse3_4x"
+    "x86_64 mldsa_pointwise_acc_l4.bin rind::low::x86_64::mldsa_pointwise_acc_l4::mldsa_pointwise_acc_l4"
+    "x86_64 mldsa_pointwise_acc_l5.bin rind::low::x86_64::mldsa_pointwise_acc_l5::mldsa_pointwise_acc_l5"
+    "x86_64 mldsa_pointwise_acc_l7.bin rind::low::x86_64::mldsa_pointwise_acc_l7::mldsa_pointwise_acc_l7"
 )
 # The statics the proofs above read through a register, each `<arch>/<file>`
 # the static's bytes, which `rind_static` writes and the proof asserts are

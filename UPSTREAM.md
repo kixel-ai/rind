@@ -267,6 +267,13 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 - **Reported:** no; [leanprover/lean4#16811](https://github.com/leanprover/lean4/issues/16811), `.olean` bytes that depend on the checkout's path, may be this, unconfirmed.
 - **Goes when:** Lean writes the same `.olean` for the same inputs, or Lake hashes an importer over its imports' inputs.
 
+### s2n-bignum's ML-DSA multiply-accumulate theorems assume disjoint inputs
+
+- **Breaks:** s2n-bignum's `MLDSA_POINTWISE_ACC_L4_CORRECT`, `MLDSA_POINTWISE_ACC_L5_CORRECT`, and `MLDSA_POINTWISE_ACC_L7_CORRECT`, on x86_64 and aarch64, and every theorem built on them, assume the two input rows do not overlap. The Rust wrappers borrow both as shared references, which may alias, so under [the composition rule](/quest/m4/verified/README.md#composition-rule) rind's Lean axioms cannot restate them. The routines only read both inputs.
+- **Workaround:** `proofs/hol-light/x86_64/` and `proofs/hol-light/aarch64/` hold rind's own `mldsa_pointwise_acc_l4.ml`, `mldsa_pointwise_acc_l5.ml`, and `mldsa_pointwise_acc_l7.ml`, upstream's correctness proofs without that hypothesis, on rind's bytes, which `admin/prove hol-light` checks; upstream's tactic proves them unchanged but for the two steps x86_64's blocks add.
+- **Reported:** no; a patch dropping the hypothesis from every theorem of upstream's six files awaits the maintainer's approval to post ([kixel-ai/rind#1449](https://github.com/kixel-ai/rind/pull/1449)).
+- **Goes when:** s2n-bignum drops the hypothesis and the fork's base moves past it, so the axioms can restate upstream's theorems, as they do the other routines', and the six proofs leave each target's HOL Light job.
+
 ## Emulators
 
 ### cross's i686 Android image cannot run its binaries natively

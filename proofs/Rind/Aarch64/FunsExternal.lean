@@ -12,10 +12,9 @@ set_option linter.dupNamespace false
 /-!
 The rind functions the aarch64 translation leaves opaque, beside those
 `Rind.Aarch64.PointSelectModel` and `Rind.Aarch64.AesGcmModel` model. No proof assumes anything about them
-beyond what `Rind.Aarch64.S2nBignum`, `Rind.Aarch64.AwsLc`, and
-`Rind.Aarch64.MlDsaRoutines` state for s2n-bignum's and aws-lc's routines and
-what each theorem takes as a hypothesis. No theorem states anything about
-ML-DSA's multiply-accumulate routines or the portable fallback.
+beyond the contracts `Rind.Aarch64.S2nBignum`, `Rind.Aarch64.AwsLc`, and
+`Rind.Aarch64.MlDsaRoutines` state for them and what each theorem takes as a
+hypothesis. No theorem states anything about ML-DSA's portable fallback.
 -/
 
 namespace rind.aarch64
