@@ -27,6 +27,14 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 - **Offered:** no; offering it needs the maintainer's approval, which [upstream-reports](/quest/m2/upstream-reports.md) asks for.
 - **Goes when:** a blind-rsa-signatures release pads to the modulus length.
 
+### elliptic-curve
+
+- **Breaks:** Beneficial AI Foundation's elliptic-curve, which the curve25519-dalek specs in `proofs/curve25519-dalek` import whole, fails to build on Mathlib v4.36, which Aeneas pins: Mathlib made `Polynomial` an `AddMonoidAlgebra`, so `Weierstrass/Generic.lean`'s and `Weierstrass/Iso.lean`'s bare `coeff` under `open Polynomial` is an unknown identifier. Its newest revision (2026-12-01) still builds on v4.35.
+- **Fork:** `proofs/elliptic-curve`, upstream's whole tree at the base its `RIND.md` names, which `proofs/lakefile.toml` takes by path. Found in [kixel-ai/rind#1298](https://github.com/kixel-ai/rind/pull/1298).
+- **Changes:** listed in [its `RIND.md`](/proofs/elliptic-curve/RIND.md).
+- **Offered:** no; offering it needs the maintainer's approval, which [upstream-reports](/quest/m2/upstream-reports.md) asks for.
+- **Goes when:** upstream builds on the Mathlib Aeneas pins.
+
 ## Compilers and linkers
 
 ### rust-lld cannot link ELFv1

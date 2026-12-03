@@ -1572,13 +1572,17 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms chacha20_apply_keystream
 
+-- `Classical.choice` reaches these two through VG's `AArch64.eval`, which uses Lean
+-- core's `BitVec.instLinearOrderPackage`, whose proof uses `Classical.not_not` from 4.36.
 /-- info: 'rind.aarch64.vg_chacha20_poly1305_seal_sve2_ct' depends on axioms: [propext,
+ Classical.choice,
  Quot.sound,
  vg_chacha20_poly1305_seal_sve2_ct] -/
 #guard_msgs in
 #print axioms vg_chacha20_poly1305_seal_sve2_ct
 
 /-- info: 'rind.aarch64.vg_chacha20_poly1305_open_sve2_ct' depends on axioms: [propext,
+ Classical.choice,
  Quot.sound,
  vg_chacha20_poly1305_open_sve2_ct] -/
 #guard_msgs in
