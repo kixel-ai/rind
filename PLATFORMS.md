@@ -1,12 +1,14 @@
 # Platforms
 
 rind has assembly for `aarch64`, `x86_64`, and 32-bit `arm` from ARMv7 on, and
-a portable Rust backend for every other architecture. CI tests Linux (glibc and musl), macOS, and Windows on `x86_64` and `aarch64`, Linux and Windows on
-32-bit `x86`, iOS in the simulator on `aarch64`, Android on `aarch64`,
+a portable Rust backend for every other architecture. CI tests Linux (glibc
+and musl) and Windows on `x86_64` and `aarch64`, macOS on `aarch64`, Linux and
+Windows on 32-bit `x86`, iOS in the simulator on `aarch64`, Android on `aarch64`,
 `armv7`, ARMv5TE, `x86_64`, and 32-bit `x86`, all but `x86_64` under qemu, and
 Linux on `armv7`, ARMv6, big-endian `s390x`, `riscv64gc` (glibc and musl),
 `loongarch64`, `powerpc64le`, and big-endian `powerpc64` and `powerpc` under
-qemu. iOS devices' code is only built.
+qemu. CI builds for iOS devices and the `x86_64` iOS simulator without running
+them. Builds for `x86_64` macOS are untested.
 
 - The `aarch64` assembly backend requires NEON, which every aarch64 target
   with `std` enables at compile time; a build without it uses the portable
@@ -58,8 +60,9 @@ qemu. iOS devices' code is only built.
   [verified-garbage]'s baseline routine and its ECDSA verification rind's own,
   and [aws-lc]'s Montgomery multiplication replaces its Karatsuba routines
   for RSA; with `avx2` there, as on Haswell, RSA-2048 signing runs aws-lc's
-  RSAZ exponentiation, and Ed25519 verification's multiplication a port of
-  [curve25519-dalek]'s AVX2 backend. With `avx2` but without `sha`, as on
+  RSAZ exponentiation. Ed25519 verification's multiplication runs a port
+  of [curve25519-dalek]'s AVX2 backend with `avx2` on CPUs without `adx`,
+  on Zen 3, and on Coffee Lake U0. With `avx2` but without `sha`, as on
   Intel's cores before Ice Lake and AMD's before Zen, SLH-DSA's SHA-2
   parameter sets hash eight SHA-256 inputs at once with a port of the
   SPHINCS+ team's AVX2 code. With `avxifma` but without `avx512ifma`, as on
@@ -271,8 +274,8 @@ Intel guarantees the timing of the instructions it lists as data-independent
   vector integer multiplies, such as `vpmuludq` and `vpmullw`, may take a cycle
   longer for some values ([Intel MCDT]), and SGX enclaves are no exception.
   rind loads `0x1FBF` around its x86_64 ML-KEM, ML-DSA, RSA exponentiation
-  with AVX2 or AVX-512, Ed25519 verification with AVX2 but without ADX, and
-  edwards25519's constant-time multiplication with AVX2 but without ADX,
+  with AVX2 or AVX-512, and the curve25519-dalek AVX2 routines for Ed25519
+  verification and edwards25519's constant-time multiplication,
   and around every call on 32-bit `x86`, whose compiled arithmetic may use
   them anywhere, then
   restores the caller's MXCSR. On the x86_64 backend, `admin/ct-vartime`
