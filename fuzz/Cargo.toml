@@ -334,5 +334,6 @@ bench = false
 [[bin]]
 name = "opaque"
 path = "fuzzer/opaque.rs"
+test = false
 doc = false
 bench = false
