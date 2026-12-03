@@ -1,7 +1,6 @@
-//! Every key here wipes its whole value on drop, as AGENTS.md requires of a key
-//! type: rind's expanded key wipes itself, and `Zeroizing` wipes the copy of
-//! the key's bytes a clone expands again, padded so the wrapper has no
-//! padding byte for this test to read uninitialized.
+//! Every key here, and each clone, wipes its whole value on drop, as AGENTS.md
+//! requires of a key type: the wrapper holds nothing but rind's key, which
+//! wipes itself.
 
 use core::mem::size_of;
 use core::ptr;

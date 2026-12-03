@@ -10,6 +10,7 @@ use crate::low::{self, AesKey, Entry, aes_gcm, ct_equal};
 ///
 /// Making one of these is relatively expensive due to key
 /// expansion and precomputation.
+#[derive(Clone)]
 pub(crate) struct AesGcm {
     key: AesKey,
     gh: GhashTable,
@@ -23,7 +24,7 @@ impl AesGcm {
 
     /// Wipes and frees what the key keeps on the heap: a whole-value wipe
     /// that skips this key's drop must call this first.
-    #[cfg(rind_backend = "x86_64")]
+    #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
     pub(crate) fn release(&mut self) {
         self.gh.release();
     }

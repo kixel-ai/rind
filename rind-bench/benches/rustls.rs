@@ -15,6 +15,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use common::Size;
+#[cfg(target_os = "linux")]
+use rustix::thread::{CpuSet, sched_getaffinity, sched_setaffinity};
 use rustls::client::Resumption;
 use rustls::crypto::CryptoProvider;
 use rustls::pki_types::pem::PemObject;
@@ -170,7 +172,8 @@ fn configs(
     if !resumption {
         client.resumption = Resumption::disabled();
     }
-    Some((client.into(), server.into()))
+    let (client, server) = (Arc::new(client), Arc::new(server));
+    can_handshake(&client, &server).then_some((client, server))
 }
 
 /// Moves every record `from` has queued into `to`.
@@ -184,6 +187,21 @@ fn transfer(from: &mut Connection, to: &mut Connection, buf: &mut Vec<u8>) {
             to.process_new_packets().unwrap();
         }
     }
+}
+
+/// Whether a handshake between the configs gets as far as the server's first
+/// flight, as one fails when the client offers no signature scheme the server's
+/// key signs with: rustls-openssl loads an ML-DSA key through OpenSSL, and so
+/// builds a server config around it, but selects no ML-DSA signature scheme.
+fn can_handshake(client: &Arc<ClientConfig>, server: &Arc<ServerConfig>) -> bool {
+    let mut client = Connection::Client(
+        ClientConnection::new(client.clone(), "localhost".try_into().unwrap()).unwrap(),
+    );
+    let mut server = Connection::Server(ServerConnection::new(server.clone()).unwrap());
+    let mut buf = Vec::new();
+    client.write_tls(&mut buf).unwrap();
+    server.read_tls(&mut &buf[..]).unwrap();
+    server.process_new_packets().is_ok()
 }
 
 /// Runs a handshake to completion, including the server's session tickets.
@@ -393,10 +411,19 @@ impl Pool {
                 "this process may use {count} of the host's {cpus} logical CPUs"
             );
         }
+        // On Linux a sample can end before the scheduler separates workers
+        // sharing a CPU. Give each its own CPU from the runner's affinity mask.
+        #[cfg(target_os = "linux")]
+        let mut cpus = {
+            let allowed = sched_getaffinity(None).expect("read the benchmark's CPU affinity");
+            (0..CpuSet::MAX_CPU).filter(move |&cpu| allowed.is_set(cpu))
+        };
         let resumption = kind == HandshakeKind::Resumed;
         let (done_tx, done) = mpsc::channel();
         let (work, threads) = (0..count)
             .map(|_| {
+                #[cfg(target_os = "linux")]
+                let cpu = cpus.next().expect("one allowed CPU per worker");
                 let (work, jobs) = mpsc::channel::<u64>();
                 let done_tx = done_tx.clone();
                 let thread = thread::spawn(move || {
@@ -411,6 +438,13 @@ impl Pool {
                     };
                     let mut pair = None;
                     report(&mut || {
+                        #[cfg(target_os = "linux")]
+                        {
+                            let mut affinity = CpuSet::new();
+                            affinity.set(cpu);
+                            sched_setaffinity(None, &affinity)
+                                .expect("pin handshake worker to its CPU");
+                        }
                         let with = provider.with_group(NamedGroup::X25519).unwrap();
                         let (client, server) = configs(with, "ecdsa-p256", resumption).unwrap();
                         handshake(&client, &server);
@@ -446,17 +480,23 @@ impl Pool {
         assert!(ok, "{} failed or was not of its kind", self.what);
     }
 
-    /// Runs `iterations` handshakes, spread over the threads, returning the
-    /// wall time they took.
+    /// Runs the same number of handshakes on every worker. Calibration starts
+    /// at one iteration and can stop there for a slow handshake, so even one
+    /// iteration has to exercise the whole pool.
     fn run(&self, iterations: Iterations) -> Duration {
-        let (total, threads) = (iterations.get(), self.work.len() as u64);
+        let requested = iterations.get();
+        let workers = self.work.len() as u64;
+        let per_worker = requested.div_ceil(workers);
         let start = Instant::now();
-        for (work, i) in self.work.iter().zip(0..) {
-            work.send(total / threads + u64::from(i < total % threads))
-                .unwrap();
+        for work in &self.work {
+            work.send(per_worker).unwrap();
         }
         self.wait();
-        start.elapsed()
+        // Swole divides this by the requested count. Adjust for the round-up
+        // so the result is wall time per completed handshake.
+        start
+            .elapsed()
+            .mul_f64(requested as f64 / (per_worker as f64 * workers as f64))
     }
 }
 

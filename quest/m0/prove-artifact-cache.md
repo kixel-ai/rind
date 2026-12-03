@@ -60,6 +60,12 @@ Recommendations, the implementer's to take:
   `hol-light`, and `cosim` never touch the cache and need no token.
 - Update the header comment, `cached`'s comment, and any doc naming
   `RIND_PROVE_CACHE_HOST`.
+- A truncated or corrupt entry must not stick: today's ssh upload runs
+  `cat >tmp && mv`, which publishes a partial file when the sender dies, and
+  a hit is touched before `tar -xzf`, so a bad local entry never ages out.
+  Upload from a complete local file, and on a failed unpack delete the
+  local entry and translate instead (found re-reviewing
+  [kixel-ai/rind#1138](https://github.com/kixel-ai/rind/pull/1138)).
 - [#1172](https://github.com/kixel-ai/rind/pull/1172) also edits
   `admin/prove`, near the `lake build` call; expect a conflict there.
 

@@ -6,67 +6,22 @@ name: Queue
 # the land fixer and re-enqueues it at the back of the queue.
 #
 # `main`'s ruleset requires the build's context, `Queue build / Build`, and
-# its aarch64 job's, `Queue build / Build aarch64 Linux`.
-# GitHub admits a PR to the queue only once its required checks pass on the PR
-# itself, so every pull request run calls the build too, whose jobs skip there;
-# a skipped job satisfies the requirement.
-# GitHub reads only the latest check suite of each workflow on a head, and each
-# run here is its own suite, so every run must carry both contexts: a run
-# without them, such as one an edit started, hides an earlier run's.
-# Only the merge group build runs code, and only a maintainer's pick enters
-# the queue.
+# its aarch64 job's, `Queue build / Build aarch64 Linux`. queue-pr.yml reports
+# both as skipped on each pull request, which admits it to the queue; this
+# workflow runs only for a merge group, so its suite on a group's commit is
+# the one the group is judged by, unless a fork PR pushed at that commit
+# reports the skipped ones too, a risk queue-pr.yml accepts.
 on:
-  # Not `pull_request`: GitHub holds a fork's `pull_request` runs for approval
-  # on every push and starts none on a PR with a merge conflict, so the head
-  # lacked the contexts. A `pull_request_target` run takes main's copy of this
-  # file and runs without approval. A head no run reached, such as one pushed
-  # with a `GITHUB_TOKEN`, which starts none, gets the contexts from any edit
-  # to its PR's title or body.
-  pull_request_target:
-    branches: [main]
-    # `edited` covers a PR retargeted to main, which needs the contexts too,
-    # and a title or body edit, whose run would otherwise hide them.
-    types: [opened, synchronize, reopened, edited]
   merge_group:
     types: [checks_requested]
 
 permissions:
   contents: read
 
-# No concurrency group. Cancelling a run before its build call reports leaves
-# the head's latest Queue suite without the contexts, and even a group without
-# cancel-in-progress cancels a pending run. Each merge group has its own ref,
-# so its run never had another to replace.
+# No concurrency group: each merge group has its own ref, so its run never has
+# another to replace.
 
 jobs:
-  # A merge group's commit is public on its gh-readonly-queue/ branch while the
-  # group builds, so anyone can push it as a fork PR's head; the skipped
-  # contexts that PR's run reports would pass the group unbuilt. The queue reads
-  # a group's checks only while that branch exists. This fails on such a head,
-  # so the build call below skips and reports neither context.
-  guard:
-    name: Queue guard
-    if: github.event_name == 'pull_request_target'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      # Takes nothing from the PR but its head SHA, through the environment.
-      - name: Refuse a merge group's commit
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          set -euo pipefail
-          heads=$(gh api "repos/$REPO/commits/$SHA/branches-where-head" --jq '.[].name') || {
-            echo "::error::could not read which branches $SHA heads; re-run this job, or edit the PR, to report the required contexts" >&2
-            exit 1
-          }
-          if grep -q '^gh-readonly-queue/' <<<"$heads"; then
-            echo "::error::$SHA heads a merge queue branch; refusing to report its required contexts" >&2
-            exit 1
-          fi
-
   # The build runs in queue-build.yml so its runner group can admit that
   # workflow alone; see that file. It calls main's copy, not the merge group's,
   # since the group admits that workflow only at refs/heads/main: a PR's edit to
@@ -74,13 +29,7 @@ jobs:
   #
   # Its jobs report `Queue build / Build` and `Queue build / Build aarch64
   # Linux`, which main's ruleset requires, with no job after them waiting on a
-  # hosted runner. On a pull request they skip without a runner, so the call
-  # checks out and runs nothing from the PR, and holds only read access.
+  # hosted runner.
   build:
     name: Queue build
-    needs: guard
-    # A merge group skips the guard; a pull request's call waits for it to pass.
-    if: >-
-      ${{ !cancelled() &&
-      (github.event_name == 'merge_group' || needs.guard.result == 'success') }}
     uses: kixel-ai/rind/.github/workflows/queue-build.yml@main

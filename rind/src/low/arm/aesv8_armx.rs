@@ -65,6 +65,7 @@ core::arch::global_asm!(
 
 /// An expanded AES-128, AES-192, or AES-256 encryption key: aws-lc's `AES_KEY`.
 #[repr(C, align(16))]
+#[derive(Clone)]
 pub(crate) struct AesHwKey {
     rd_key: [u32; 60],
     rounds: u32,

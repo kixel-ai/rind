@@ -11,12 +11,14 @@
 //! once with logic alone, so neither indexes memory by the key or data. Each
 //! key holds its vpaes schedule and that schedule converted to the plain one
 //! bsaes reads, converted once at setup rather than per call, as aws-lc's
-//! CTR does. `proofs/hol-light/armv7/vpaes_encrypt.ml` proves that
-//! `vpaes_encrypt` computes FIPS 197's cipher from a schedule in vpaes's
-//! form; the key setup that writes that schedule, and the rest, are not yet
-//! formally verified: their correctness rests on their use and testing in
-//! OpenSSL, BoringSSL, and aws-lc, and on rind's tests of them against the
-//! portable code, Wycheproof, and aws-lc-rs.
+//! CTR does. `proofs/hol-light/armv7/vpaes_encrypt.ml` and `vpaes_ctr32.ml`
+//! prove that `vpaes_encrypt` computes FIPS 197's cipher, and in-place
+//! `vpaes_ctr32_encrypt_blocks` xors it over 32-bit counter blocks, from a
+//! schedule in vpaes's form; the key setup that writes that schedule,
+//! bsaes, and the rest are not yet formally verified: their correctness
+//! rests on their use and testing in OpenSSL, BoringSSL, and aws-lc, and on
+//! rind's tests of them against the portable code, Wycheproof, and
+//! aws-lc-rs.
 
 use super::cpu::HaveNeon;
 use crate::low;
@@ -91,6 +93,7 @@ core::arch::global_asm!(
 
 /// An expanded key in one of the routines' formats: aws-lc's `AES_KEY`.
 #[repr(C, align(16))]
+#[derive(Clone)]
 struct Schedule {
     rd_key: [u32; 60],
     rounds: u32,
@@ -106,6 +109,7 @@ impl Schedule {
 /// An AES-128, AES-192, or AES-256 encryption key for NEON, which only a
 /// `HaveNeon` token builds.
 #[repr(C)]
+#[derive(Clone)]
 pub(crate) struct NeonKey {
     vpaes: Schedule,
     bsaes: Schedule,

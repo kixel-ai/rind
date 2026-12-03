@@ -93,6 +93,25 @@ impl LazyVgKey {
     }
 }
 
+/// A copy of the context, if one was made, in a block of the clone's own:
+/// a bitwise copy would share the block, which each cell's drop frees.
+impl Clone for LazyVgKey {
+    fn clone(&self) -> Self {
+        let ctx = self.ctx.load(Ordering::Acquire);
+        let ctx = if ctx.is_null() {
+            ptr::null_mut()
+        } else {
+            // SAFETY: a non-null pointer is a leaked `Box` this cell owns,
+            // freed only by `wipe`, which takes `&mut self`.
+            Box::into_raw(Box::new(unsafe { &*ctx }.clone()))
+        };
+        Self {
+            ctx: AtomicPtr::new(ctx),
+            token: self.token,
+        }
+    }
+}
+
 impl Drop for LazyVgKey {
     fn drop(&mut self) {
         self.wipe();
@@ -113,6 +132,7 @@ unsafe fn free(ctx: *mut VgKey) {
 /// VG's prepared key context for one AES key: its key schedule, H, and 48
 /// powers of H (`VG.Spec.Gcm.PreparedRepr`). Aligned to a cache line, as
 /// VG's own key is, so no read of the powers splits one.
+#[derive(Clone)]
 #[repr(C, align(64))]
 pub(crate) struct VgKey {
     ctx: [u64; 129],
@@ -244,6 +264,28 @@ mod tests {
         let won: *const VgKey = cell.get(key);
         assert_eq!(cell.init(key) as *const VgKey, won);
         assert_eq!(cell.get(key) as *const VgKey, won);
+    }
+
+    // A clone of an empty cell is empty, and of a made one holds a copy of
+    // the context in a block of its own, which each cell frees.
+    #[test]
+    fn clone_copies_the_context() {
+        let Some(token) = HaveAvx512ForAesGcm::check() else {
+            return;
+        };
+        let key = AesKey::new(&[7; 16]);
+        let AesKey::Hw(key) = &key else {
+            unreachable!("AVX-512 CPUs have AES-NI");
+        };
+        let cell = LazyVgKey::with(token.vg_anywhere());
+        assert!(cell.clone().ctx.load(Ordering::Acquire).is_null());
+        let made = cell.get(key);
+        let clone = cell.clone();
+        let copy = clone.ctx.load(Ordering::Acquire);
+        assert_ne!(copy.cast_const(), made as *const VgKey);
+        // SAFETY: a non-null pointer is a leaked `Box` the clone owns.
+        assert_eq!(unsafe { &*copy }.ctx, made.ctx);
+        assert_eq!(clone.get(key).rounds, made.rounds);
     }
 
     // Wiping frees the context and leaves the cell empty, as a whole-value

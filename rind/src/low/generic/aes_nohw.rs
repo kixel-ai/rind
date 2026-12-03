@@ -1021,6 +1021,7 @@ fn setup_key_256(rd_key: &mut [Compact; 15], input: &[u8; 32]) {
 /// An expanded AES-128, AES-192, or AES-256 key: aws-lc's `AES_KEY`, the
 /// compact round keys and the round count, which encryption and decryption
 /// share. [`Self::schedule`] bitslices it for use.
+#[derive(Clone)]
 pub(crate) struct NohwKey {
     rd_key: [Compact; 15],
     rounds: usize,
@@ -1142,6 +1143,7 @@ impl crate::low::Zeroable for NohwKey {}
 
 /// Bitsliced round keys, which encrypt and decrypt `BATCH_SIZE` blocks a
 /// pass. It does not wipe itself: the key types that hold one do.
+#[derive(Clone)]
 pub(crate) struct Schedule {
     keys: [Batch; 15],
     rounds: usize,

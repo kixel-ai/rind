@@ -4,7 +4,7 @@
 //! Secret inputs are marked undefined, so memcheck flags any branch or memory
 //! index that depends on them. Outputs that are public by design are marked
 //! defined before the test checks them. Each wrapper passes the bytes it is given
-//! to rind, and keeps a copy that a clone expands again.
+//! to rind, and seals and opens here through a clone of rind's key.
 
 use crabgrind::memcheck::{self, MemState};
 use crabgrind::valgrind::{self, RunningMode};

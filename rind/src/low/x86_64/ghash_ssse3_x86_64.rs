@@ -19,6 +19,7 @@ use crate::low;
 /// the multiples 0, H, 2H, ... 15H transposed, so row `i` holds byte `i` of
 /// each multiple.
 #[repr(C, align(16))]
+#[derive(Clone)]
 pub(crate) struct Ssse3Table([[u8; 16]; 16]);
 
 impl Ssse3Table {
