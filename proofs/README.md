@@ -342,8 +342,8 @@ those inputs, in any worktree, restores in under a second.
   `_vpaes_consts` through the routine's end, resolving its two calls to
   `_vpaes_preheat` and `_vpaes_encrypt_core` as the linker does. The
   theorem covers the routine from entry to return for a caller in A32 or
-  T32, so every armv7 target. vpaes's key setup, the one that writes this
-  schedule, remains to prove, and no Lean theorem restates it yet.
+  T32, so every armv7 target. `VPAES_ENCRYPT_SAFE` proves that its branch
+  and memory-access trace depends only on the round count and addresses.
 - `armv7/vpaes_ctr32.ml`: `VPAES_CTR32_FIPS197_SUBROUTINE_CORRECT`, rind's
   proof that aws-lc's `vpaes_ctr32_encrypt_blocks` in
   `low::arm::vpaes_armv7`, which armv7 runs for the CTR32 blocks bsaes
@@ -354,6 +354,15 @@ those inputs, in any worktree, restores in under a second.
   `armv7/vpaes_encrypt.ml`, the loop applies whole; `vpaes_encrypt` applies
   it too. `admin/prove` extracts the code from `_vpaes_consts` through the
   routine's end, whose first 0x320 bytes are `vpaes_encrypt.ml`'s.
+  `VPAES_CTR32_ENCRYPT_BLOCKS_SAFE` proves a secret-independent trace
+  for every supported block count, including zero.
+- The `VPAES_SET_ENCRYPT_KEY_{128,192,256}_SUBROUTINE_CORRECT` theorems in
+  `armv7/vpaes_set_encrypt_key.ml` prove that key setup returns zero and
+  stores the round count and all 11, 13 or 15 FIPS 197 round keys in
+  `vpaes_schedule` form. The AES-192 expansion in `common/fips197_192.ml`
+  is checked against all 52 words in FIPS 197 Appendix A.2.
+  `VPAES_SET_ENCRYPT_KEY_SAFE` proves that the key length and public
+  addresses determine the trace and all memory accesses stay in bounds.
 - `armv7/x25519_neon.ml`: `X25519_NEON_SUBROUTINE_CORRECT`, rind's proof
   that BoringSSL's `x25519_NEON` in `low::arm::curve25519`, SUPERCOP's
   `neon2` Montgomery ladder, which armv7 runs for X25519's shared secret
@@ -2479,7 +2488,8 @@ beyond Lean's own.
 ## Layout
 
 - `hol-light/<arch>/`: rind's HOL Light proofs, one file per routine, on
-  rind's fork of s2n-bignum in `thirdparty/s2n-bignum`.
+  rind's fork of s2n-bignum in `thirdparty/s2n-bignum`. Shared specs that
+  supplement the fork's `common/` live in `hol-light/common/`.
 - `verified-garbage/VerifiedGarbage/`: VG's ISA models and the `Spec`
   modules its theorems state, copied;
   `verified-garbage/RindIsa/`, rind's extension of them and its programs,
