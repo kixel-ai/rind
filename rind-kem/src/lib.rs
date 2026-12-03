@@ -277,6 +277,16 @@ impl<P: ParameterSet> Clone for DecapsulationKey<P> {
     }
 }
 
+impl<P: ParameterSet> PartialEq for DecapsulationKey<P> {
+    fn eq(&self, other: &Self) -> bool {
+        // `ml-kem` compares the expanded key material. Rind's encoding
+        // includes that material and the derived H(ek), and wipes on drop.
+        let left = self.key.to_bytes();
+        let right = other.key.to_bytes();
+        rind::constant_time::verify(left.as_ref(), right.as_ref()).is_ok()
+    }
+}
+
 #[cfg(feature = "zeroize")]
 impl<P: ParameterSet> zeroize::ZeroizeOnDrop for DecapsulationKey<P> {}
 

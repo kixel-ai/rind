@@ -28,5 +28,5 @@ Keys wipe themselves on drop, as rind's do. With the `zeroize` feature, decapsul
 ## What rind cannot back
 
 - `ParameterSet`'s `K`, `Eta1`, `Eta2`, `Du` and `Dv`: a set here names rind's algorithm and its encodings' sizes instead, so the `Kem` sizes are plain `typenum` sizes, not `ml-kem`'s arithmetic over those.
-- The adapter uses seed-based decapsulation keys. It omits the deprecated expanded-key API and `PartialEq` on decapsulation keys.
+- The adapter uses seed-based decapsulation keys and omits the deprecated expanded-key API.
 - The `alloc`, `pkcs8`, and `pem` features are unavailable.

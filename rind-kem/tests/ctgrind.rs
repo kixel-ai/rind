@@ -6,14 +6,14 @@
 //! defined before the test checks them. `Generate` draws its seed into a
 //! stack buffer rind loads the key from, and `Encapsulate` its 32 random
 //! bytes into rind's `kem::Message`, which zeroes them: both are new paths,
-//! checked here.
+//! checked here, along with expanded decapsulation key equality.
 
 use core::convert::Infallible;
 
 use crabgrind::memcheck::{self, MemState};
 use crabgrind::valgrind::{self, RunningMode};
 use kem::common::rand_core::{TryCryptoRng, TryRng};
-use kem::{Decapsulate, Decapsulator, Encapsulate, Generate, Kem, KeyExport};
+use kem::{Decapsulate, Decapsulator, Encapsulate, Generate, Kem, KeyExport, KeyInit};
 
 /// Marks `value` secret: memcheck flags any branch or index that depends on it.
 fn secret<T: ?Sized>(value: &T) {
@@ -90,4 +90,28 @@ fn kem_keys() {
     generate_and_encapsulate::<rind_kem::MlKem512>();
     generate_and_encapsulate::<rind_kem::MlKem768>();
     generate_and_encapsulate::<rind_kem::MlKem1024>();
+}
+
+fn compare_decapsulation_keys<K: Kem>()
+where
+    K::DecapsulationKey: KeyInit + PartialEq,
+{
+    let seed = [7; 64];
+    let mut other_z = seed;
+    other_z[63] ^= 1;
+    secret(&seed);
+    secret(&other_z);
+
+    let key = K::DecapsulationKey::new_from_slice(&seed).unwrap();
+    let same = K::DecapsulationKey::new_from_slice(&seed).unwrap();
+    let different = K::DecapsulationKey::new_from_slice(&other_z).unwrap();
+    assert!(key == same);
+    assert!(key != different);
+}
+
+#[test]
+fn kem_key_equality() {
+    compare_decapsulation_keys::<rind_kem::MlKem512>();
+    compare_decapsulation_keys::<rind_kem::MlKem768>();
+    compare_decapsulation_keys::<rind_kem::MlKem1024>();
 }

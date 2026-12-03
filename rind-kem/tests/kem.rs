@@ -1,8 +1,9 @@
 //! Every ML-KEM set here against RustCrypto's `ml-kem`: the same keys from a
 //! seed, the same ciphertext and secret from the same randomness, each
 //! decapsulating the other's ciphertext, the same implicit-rejection secret
-//! for an altered ciphertext, and both refusing a ciphertext of the wrong
-//! length and an encapsulation key that fails FIPS 203's modulus check.
+//! for an altered ciphertext, whether decapsulation keys compare equal, and
+//! refusal of ciphertexts of the wrong length and encapsulation keys that fail
+//! FIPS 203's modulus check.
 
 use core::convert::Infallible;
 use std::io::{Error, ErrorKind};
@@ -171,6 +172,28 @@ where
     );
 }
 
+fn compare_decapsulation_keys<Ours: Kem, Theirs: Kem>()
+where
+    Ours::DecapsulationKey: KeyInit + PartialEq,
+    Theirs::DecapsulationKey: KeyInit + PartialEq,
+{
+    let seed = [7; 64];
+    let ours = Ours::DecapsulationKey::new_from_slice(&seed).unwrap();
+    let theirs = Theirs::DecapsulationKey::new_from_slice(&seed).unwrap();
+    let mut other_d = seed;
+    other_d[0] ^= 1;
+    let mut other_z = seed;
+    other_z[63] ^= 1;
+
+    for (seed, equal) in [(seed, true), (other_d, false), (other_z, false)] {
+        let ours_peer = Ours::DecapsulationKey::new_from_slice(&seed).unwrap();
+        let theirs_peer = Theirs::DecapsulationKey::new_from_slice(&seed).unwrap();
+        let upstream_equal = theirs == theirs_peer;
+        assert_eq!(upstream_equal, equal);
+        assert_eq!(ours == ours_peer, upstream_equal);
+    }
+}
+
 fn encapsulate<E: Encapsulate>(
     key: &E,
     rng: &mut impl CryptoRng,
@@ -219,6 +242,7 @@ fn ml_kem_512() {
     compare_system_random::<rind_kem::MlKem512, ml_kem::MlKem512>();
     refuse_malformed_key::<rind_kem::MlKem512, ml_kem::MlKem512>();
     generate_draws_the_seed::<rind_kem::MlKem512, ml_kem::MlKem512>();
+    compare_decapsulation_keys::<rind_kem::MlKem512, ml_kem::MlKem512>();
     generic_roundtrip::<rind_kem::MlKem512>();
 }
 
@@ -228,6 +252,7 @@ fn ml_kem_768() {
     compare_system_random::<rind_kem::MlKem768, ml_kem::MlKem768>();
     refuse_malformed_key::<rind_kem::MlKem768, ml_kem::MlKem768>();
     generate_draws_the_seed::<rind_kem::MlKem768, ml_kem::MlKem768>();
+    compare_decapsulation_keys::<rind_kem::MlKem768, ml_kem::MlKem768>();
     generic_roundtrip::<rind_kem::MlKem768>();
 }
 
@@ -237,6 +262,7 @@ fn ml_kem_1024() {
     compare_system_random::<rind_kem::MlKem1024, ml_kem::MlKem1024>();
     refuse_malformed_key::<rind_kem::MlKem1024, ml_kem::MlKem1024>();
     generate_draws_the_seed::<rind_kem::MlKem1024, ml_kem::MlKem1024>();
+    compare_decapsulation_keys::<rind_kem::MlKem1024, ml_kem::MlKem1024>();
     generic_roundtrip::<rind_kem::MlKem1024>();
 }
 
