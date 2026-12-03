@@ -652,10 +652,7 @@ pub(crate) mod signing {
         }
 
         /// Calls `f` with rind's algorithm for this encoding.
-        pub(crate) fn with_rind<R>(
-            &self,
-            f: impl FnOnce(&rind::rsa::SigningAlgorithm) -> R,
-        ) -> R {
+        pub(crate) fn with_rind<R>(&self, f: impl FnOnce(&rind::rsa::SigningAlgorithm) -> R) -> R {
             use rind::rsa::SigningAlgorithm as Alg;
             use rind::rsa::sign;
             let salt = self.pss_salt_length.rind();
