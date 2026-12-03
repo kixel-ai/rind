@@ -660,12 +660,15 @@ step() {
             RUSTC_WORKSPACE_WRAPPER=$(command -v clippy-driver)
             export RUSTC_WORKSPACE_WRAPPER CARGO_BUILD_WARNINGS
             ! github || timings=(--timings)
-            mapfile -t packages < <(rs_packages)
-            filter=$(rs_scope "${packages[@]}") || return 1
-            # The scoped rs run selects rind alone. If rs has no package
-            # selection for rind, scope still needs to check its inventory.
-            if [[ -n "$filter" ]] || ((${#packages[@]} == 0)) || ! names rind "${packages[@]}"; then
-                packages=(-p rind)
+            packages=(-p rind)
+            if [[ " ${selected[*]} " == *" rs "* ]]; then
+                mapfile -t packages < <(rs_packages)
+                filter=$(rs_scope "${packages[@]}") || return 1
+                # A scoped rs run selects only rind. A run that selects
+                # other crates cannot share rind's test build.
+                if [[ -n "$filter" ]] || ! names rind "${packages[@]}"; then
+                    packages=(-p rind)
+                fi
             fi
             run python3 admin/test-scope check "${timings[@]}" "${packages[@]}"
             ;;

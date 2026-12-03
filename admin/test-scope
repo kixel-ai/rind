@@ -199,7 +199,7 @@ def scope(families, changed, merge_base):
 
 def units_command(cargo_args):
     _, units, _ = load()
-    lib = {name for binary, name in listing(cargo_args, packages=()) if binary == "rind"}
+    lib = {name for binary, name in listed_tests(suites(cargo_args, packages=())) if binary == "rind"}
     if stale := [name for name in units if name not in lib]:
         sys.exit("\n".join(f"error: {MAP.name}: [units] names {name}, which is no unit test of rind" for name in stale))
 
@@ -217,13 +217,16 @@ def args_command(changed_file, merge_base):
     print("\n".join(["--lib", *selectors, "-E", expression]))
 
 
-def listing(args, packages=("-p", "rind")):
-    """Each test of rind's that `cargo nextest list` selects, as (binary, name)."""
+def suites(args, packages):
+    """The rind binary inventory from `cargo nextest list`."""
     out = subprocess.run(NEXTEST + [*packages, *args], cwd=ROOT, check=True, stdout=subprocess.PIPE, text=True).stdout
+    return [suite for suite in json.loads(out)["rust-suites"].values() if suite["package-name"] == "rind"]
+
+
+def listed_tests(suites):
+    """Each selected test as (binary, name)."""
     found = set()
-    for suite in json.loads(out)["rust-suites"].values():
-        if suite["package-name"] != "rind":
-            continue
+    for suite in suites:
         binary = suite["binary-name"] if suite["kind"] != "lib" else "rind"
         for name, case in suite["testcases"].items():
             if case["filter-match"]["status"] == "matches":
@@ -252,7 +255,11 @@ def check_command(packages, timings):
     for text, want in SIGNATURES:
         if signature_lines(text) != want:
             errors.append(f"signature_lines finds {sorted(signature_lines(text))}, not {sorted(want)}, in {text!r}")
-    every = listing(["--tests", *timings], packages=packages)
+    built = suites(["--tests", "-E", "package(=rind)", *timings], packages)
+    present = {suite["binary-name"] for suite in built if suite["kind"] == "test"}
+    if not any(suite["kind"] == "lib" for suite in built):
+        errors.append("the shared test build omits rind's library tests")
+    every = listed_tests(built)
     lib = {name for binary, name in every if binary == "rind"}
 
     listed = {binary for binary, _ in every if binary != "rind"}
@@ -282,6 +289,7 @@ def check_command(packages, timings):
     if errors:
         sys.exit("\n".join(f"error: {e}" for e in errors))
 
+    missing = set()
     for touched in sorted((s for s in sets if s), key=sorted):
         owners = touched | {SHARED}
         want = set()
@@ -293,15 +301,21 @@ def check_command(packages, timings):
             elif any(matches(e, name) and owners & set(f) for e, f in tests[binary].items()):
                 want.add((binary, name))
         selected, expression = selection(families, units, tests, set(touched))
+        absent = set(selected) - present
+        if absent:
+            missing.update(absent)
+            continue
         # Apply the scoped run's Cargo target selection to the full test build.
         targets = " | ".join(["kind(lib)", *(f"(kind(test) & binary(={name}))" for name in selected)])
-        got = listing(["--tests", "-E", f"package(=rind) & ({targets}) & ({expression})"], packages=packages)
+        got = listed_tests(suites(["--tests", "-E", f"package(=rind) & ({targets}) & ({expression})"], packages))
         label = f"{' '.join(sorted(touched))} (as for {sets[touched]})"
         for binary, name in sorted(want - got):
             errors.append(f"{label}: the scoped run skips {binary}::{name}")
         for binary, name in sorted(got - want):
             errors.append(f"{label}: the scoped run selects {binary}::{name}, which the map does not give it")
         print(f"test-scope: {label}: {len(got)} of {len(every)} tests", file=sys.stderr)
+    for binary in sorted(missing):
+        errors.append(f"the shared test build omits scoped target rind/tests/{binary}.rs")
     shared = sets.get(frozenset())
     if shared:
         print(f"test-scope: files in no family, such as {shared}, run every test", file=sys.stderr)
