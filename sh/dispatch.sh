@@ -249,7 +249,7 @@ module quest '^(quest/|flake\.lock$)' \
 module gh '^(\.github/|sh/(alert|pins|release-check|select-jobs)\.sh$)' \
     tools='actionlint yq jq' check
 module shell '' \
-    tools='shellcheck' check
+    tools='shellcheck jq' check
 module nix '' \
     tools='nixfmt' check fix
 
@@ -906,6 +906,7 @@ step() {
             files 'sh/*.sh'
             run xargs -0 shellcheck <"$listed"
             run bash sh/test-dispatch.sh
+            run bash sh/test-release-attestation.sh
             ;;
         check:nix)
             files '*.nix'

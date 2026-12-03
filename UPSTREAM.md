@@ -349,6 +349,13 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 
 ## CI tools
 
+### release-plz does not report the uploaded crate digest
+
+- **Breaks:** `release-plz release --output json` reports versions and tags, including git-only releases, with no archive digest or results from a failed partial release.
+- **Workaround:** `sh/cargo-publish.sh` records Cargo's actual upload archive from the pinned Cargo's private staging directory after Cargo confirms the registry accepted it.
+- **Reported:** no.
+- **Goes when:** release-plz exposes a digest receipt for each accepted crates.io upload, even when a later step fails.
+
 ### acvptool sends ML-DSA's externalMu for the external interface
 
 - **Breaks:** NIST's ML-DSA sigGen and sigVer sets give external-interface groups `externalMu: false`, and aws-lc's `acvptool` (through v5.15.0 and its `main`) forwards it to the module wrapper whatever the group's `signatureInterface`. A wrapper, aws-lc's own included, reads a present flag as the internal interface, so it signs and verifies the external interface's tests without their context and domain separation, and answers them wrongly.
