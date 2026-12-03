@@ -29,8 +29,12 @@ On x86_64 Linux with ADX (Broadwell or later), count a change's instructions aga
 nix develop .#bench --command swole sim main -- -p rind-bench --bench sha2
 ```
 
-The base must use a swole harness that marks the measured call. For an older
-base, run `swole sim` without a base from each checkout's own bench shell.
+For paired `bench` and `sim` runs, both checkouts must use the harness version
+that matches the runner. If the pins differ, run `bench` in each checkout with
+its own `nix run .#swole -- bench -- -p rind-bench --bench sha2`. For instruction
+counts, run `sim` in each checkout with its own
+`nix develop .#bench --command swole sim -- -p rind-bench --bench sha2`.
+Compare instruction counts only when their series labels match.
 
 [BENCHMARKS.md](BENCHMARKS.md#updating-this-report) says how to refresh the benchmark report.
 
