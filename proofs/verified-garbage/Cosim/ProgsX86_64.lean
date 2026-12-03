@@ -11,23 +11,21 @@ import VerifiedGarbage.TCB.X86_64.Target
 /-!
 # The code of VG's x86_64 routines that rind states leakage axioms about
 
-As `Cosim/Progs.lean`, for x86_64: each is the `Prog` pyca/verified-garbage's
-(VG's) `Artifacts/MlKem/X86_64.lean` (or, for P-256 ECDH, its
-`Artifacts/EcdhP256/X86_64.lean`, at the end) registers a function as, at the
-implementation of `vg_mlkem_sample_ntt4` with AVX-512 (`Callee4.avx512`,
-`Sample4Impl.avx512`) and the AVX implementation of `vg_zeroize`
-(`vg_zeroize_avx_core`), the one pair `Wipe.skip` leaves for it.
+Each `Prog` is the implementation VG registers in
+`Artifacts/MlKem/X86_64.lean` or `Artifacts/EcdhP256/X86_64.lean`.
 
-The registration is `RScrub.withScrubAllM` of the function that calls the
-body and wipes its scratch (`Impl.MlKem.X86_64.keyGenW` and the others). That
-takes `scrubRegF`'s branch for code that leaves the same MXCSR in two runs
-along one trace, as these do (the code writes `zmm16` to `zmm31`, so the
-level `evex`, and `mxFix`'s level `avx`): `scrub v retBits (xsOf code ks)
-(psOf ks) (gsOf Taint.clobbers code) ks (chunks stack) code .avx` with
-every granule of the 56 bytes of stack in `ks` (`Scrub.allKs`). Which branch
-`withScrubAllM` takes is decided where VG's emitter evaluates its side
-conditions, not here, so `admin/vg-bytes --progs` checks the printed text of
-what this writes against VG's assembly, where a different branch would show.
+For the AVX-512 ML-KEM-768 routines, the registration is
+`RScrub.withScrubAllM` of the function that calls the body and wipes its
+scratch (`Impl.MlKem.X86_64.keyGenW` and the others). These use the AVX-512
+`vg_mlkem_sample_ntt4` and the AVX implementation of `vg_zeroize`
+(`vg_zeroize_avx_core`), as selected by `Wipe.skip`. The code writes
+`zmm16` to `zmm31` and leaves the same MXCSR in two runs along one trace.
+`scrubRegF` therefore takes the `evex` branch with `mxFix` at level `avx`
+and wipes every granule of the 56-byte stack (`Scrub.allKs`).
+
+VG's emitter evaluates the scrub's side conditions. `admin/vg-bytes --progs`
+compares the printed programs with the emitted assembly, where a different
+choice of scrub would show.
 -/
 
 namespace Cosim.ProgsX86_64
