@@ -167,15 +167,9 @@ opaque low.aarch64.bignum_neg_p25519.bignum_neg_p25519
 opaque low.aarch64.bignum_cmp_lt.bignum_cmp_lt
   : Slice Std.U64 → Slice Std.U64 → Result Std.U64
 
-/-! Ed25519 verification's half-size check. Wide cores run the `_alt` point
-routines below, which the aarch64 verification proof composes. The generic
-multi-scalar multiplication stays opaque for the paths that still call it. -/
-
-opaque low.generic.edwards25519_msm.edwards25519_msm
-  :
-  Array Std.U64 12#usize → Array Std.U64 4#usize → Array (Array Std.U64
-    4#usize) 2#usize → Array (Array Std.U64 16#usize) 2#usize → Result
-    (Array Std.U64 12#usize)
+/-! The point routines and field product Ed25519 verification's half-size
+check runs. Wide cores run these `_alt` routines, which the aarch64
+verification proof composes; `low::aarch64::wide_mux` names them below. -/
 
 opaque low.aarch64.bignum_mul_p25519.bignum_mul_p25519
   :
@@ -713,28 +707,8 @@ opaque low.aarch64.bignum_invsqrt_p25519.bignum_invsqrt_p25519
   Array Std.U64 4#usize → Array Std.U64 4#usize → Result (Std.U64 × (Array
     Std.U64 4#usize))
 
-opaque low.aarch64.bignum_mul_p25519.bignum_mul_p25519
-  :
-  Array Std.U64 4#usize → Array Std.U64 4#usize → Array Std.U64 4#usize →
-    Result (Array Std.U64 4#usize)
-
 opaque low.aarch64.bignum_sqr_p25519.bignum_sqr_p25519
   : Array Std.U64 4#usize → Array Std.U64 4#usize → Result (Array Std.U64 4#usize)
-
-opaque low.aarch64.edwards25519_epadd.edwards25519_epadd
-  :
-  Array Std.U64 16#usize → Array Std.U64 16#usize → Array Std.U64 16#usize →
-    Result (Array Std.U64 16#usize)
-
-opaque low.aarch64.edwards25519_epdouble.edwards25519_epdouble
-  :
-  Array Std.U64 16#usize → Array Std.U64 12#usize → Result (Array Std.U64
-    16#usize)
-
-opaque low.aarch64.edwards25519_pdouble.edwards25519_pdouble
-  :
-  Array Std.U64 12#usize → Array Std.U64 12#usize → Result (Array Std.U64
-    12#usize)
 
 opaque low.aarch64.p521_jadd.p521_jadd
   :
