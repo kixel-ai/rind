@@ -63,11 +63,16 @@ cat >sh/semver.sh <<'EOF'
     exit 1
 }
 EOF
+cat >bin/unused-semver-tool <<'EOF'
+#!/usr/bin/env bash
+exit 1
+EOF
 for tool in cargo cargo-semver-checks jq; do
-    ln -s /bin/false "bin/$tool"
+    ln -s unused-semver-tool "bin/$tool"
 done
-chmod +x bin/gh bin/timeout sh/semver.sh
+chmod +x bin/gh bin/timeout bin/unused-semver-tool sh/semver.sh
 EXPECTED_SEMVER_BASE=$(git rev-parse origin/parent)
 export EXPECTED_SEMVER_BASE
-env -u GITHUB_BASE_REF PATH="$PWD/bin:$PATH" ALLOW_HOST_TOOLCHAIN=1 \
+env -u GITHUB_BASE_REF -u GITHUB_ACTIONS -u GITHUB_STEP_SUMMARY -u CHECK_TIMES \
+    PATH="$PWD/bin:$PATH" ALLOW_HOST_TOOLCHAIN=1 \
     CHECK_MODULES=semver CI_STRICT=1 bash sh/dispatch.sh ci
