@@ -369,6 +369,7 @@ fn mlkem() {
     use rind::kem::*;
     fn check<A: Algorithm>() {
         let key = DecapsulationKey::<A>::generate().unwrap();
+        check_zeroed_on_drop(Box::pin(key.public_key().clone()));
         let (ciphertext, secret) = key.public_key().encapsulate().unwrap();
         check_zeroed_on_drop(Box::pin(secret));
         let decapsulated = DecapsulationKey::<A>::generate()
@@ -398,6 +399,9 @@ fn mlkem() {
         )*};
     }
     expanded!(MlKem512, MlKem768, MlKem1024);
+
+    // The message an encapsulation is made from, which determines its secret.
+    check_zeroed_on_drop(Box::pin(Message::from_random_bytes(&mut [0x5a; 32])));
 }
 
 #[test]

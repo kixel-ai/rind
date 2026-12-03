@@ -18,12 +18,11 @@
 # It prints, for $GITHUB_OUTPUT, `jobs=`, a JSON array of the named job IDs,
 # and `exclude=`, a JSON object of each filtered job's matrix exclusions, both
 # in workflow order. A job checks the first in its `if:` and takes the second
-# as its matrix's `exclude`; only a matrix of literal axes, without `include`, takes a filter,
-# since GitHub adds back an excluded row that an `include` names.
+# as its matrix's `exclude`. Only a matrix of literal axes, without `include`,
+# takes a filter, since GitHub adds back an excluded row that an `include` names.
 #
-# `--check`, which `just ci` runs, fails a job of a workflow taking a `jobs`
-# input that would run whatever the selection says, or that lacks the
-# `!cancelled()` that keeps GitHub from skipping it whenever `select` skips.
+# `--check`, which `just ci` runs, checks that jobs in a workflow taking a
+# `jobs` input honor the selection, including jobs in a reusable workflow.
 set -euo pipefail
 
 usage="usage: sh/select-jobs.sh WORKFLOW 'ENTRY...' | --check"
@@ -36,19 +35,26 @@ if [[ "${1:-}" == --check ]]; then
     }
     errors=0
     for file in .github/workflows/*.yml; do
-        [[ $(yq '.on.workflow_dispatch.inputs | has("jobs")' "$file") == true ]] || continue
         # shellcheck disable=SC2016 # A jq program, not a shell expansion.
         problems=$(yq -o=json . "$file" | jq -r '
-            if .jobs | has("select") | not then "has no select job"
-            else .jobs | to_entries[] | select(.key != "select")
+            (.on.workflow_dispatch.inputs.jobs != null) as $dispatch
+            | (.on.workflow_call.inputs.jobs != null) as $call
+            | if $dispatch and (.jobs | has("select") | not) then "has no select job"
+            elif $dispatch or $call then
+                .jobs | to_entries[] | select(.key != "select")
                 | .key as $id | .value
-                | if ([.needs // []] | flatten | index("select")) == null then "\($id) does not need select"
-                  elif (.if // "" | tostring | contains("needs.select.outputs.jobs") and contains("'\''\($id)'\''") | not)
-                  then "\($id) does not check needs.select.outputs.jobs for itself in its if:"
-                  elif (.if | tostring | test("!\\s*cancelled\\(\\)") | not)
-                  then "\($id) skips whenever select does: its if: needs !cancelled()"
+                | (.if // "" | tostring) as $condition
+                | if $dispatch and (([.needs // []] | flatten | index("select")) == null) then "\($id) does not need select"
+                  elif ($condition | test("!\\s*cancelled\\(\\)") | not) then "\($id) needs !cancelled() in its if:"
+                  elif $dispatch and has("uses") then
+                      if .with.jobs != "${{ needs.select.outputs.jobs }}"
+                        or .with.exclude != "${{ needs.select.outputs.exclude }}" then "\($id) does not pass the selection"
+                      elif ($condition | contains("needs.select.result == '\''success'\''") | not) then "\($id) must stop when select fails"
+                      else empty end
+                  elif ($condition | contains(if $dispatch then "needs.select.outputs.jobs" else "inputs.jobs" end)
+                    and contains("'\''\($id)'\''") | not) then "\($id) does not check the selected jobs for itself in its if:"
                   else empty end
-            end')
+            else empty end')
         while IFS= read -r problem; do
             [[ -z "$problem" ]] || {
                 echo "error: $file: $problem" >&2
@@ -85,7 +91,7 @@ yq -o=json . "$1" | jq -r --arg entries "$2" '
         jobs: [$picks[].id],
         exclude: [$picks[] | select(.values != []) | .id as $id | .values as $values
             | $jobs[$id].strategy.matrix as $matrix
-            | if ($matrix.exclude // "" | tostring | contains("needs.select.outputs.exclude") | not)
+            | if ($matrix.exclude // "" | tostring | contains("needs.select.outputs.exclude") or contains("inputs.exclude") | not)
                 or ($matrix | has("include")) then
                 fail("\($id) takes no row filter: its matrix needs literal axes, no include, and the select job'\''s exclude")
               else . end
