@@ -56,7 +56,8 @@ impl DecapKey {
     /// `expandDecapsulationKey`.
     pub(crate) fn from_seed(seed: &[u8; SEED_LEN]) -> Self {
         let _entry = low::Entry::new_secret();
-        low::ct::secret_slice(seed);
+        #[cfg(any(test, feature = "__ctgrind"))]
+        let seed = &low::ct::into_secret(*seed);
 
         // expanded = SHAKE256(sk, 96 * 8)
         let mut expanded = [0u8; 96];
@@ -164,7 +165,8 @@ impl EncapKey {
     /// The draft's `EncapsulateDerand`, with its 64-byte `eseed`: ML-KEM's
     /// message, then X25519's ephemeral key.
     pub(crate) fn encaps_internal(&self, eseed: &[u8; ESEED_LEN]) -> (SharedSecret, Ciphertext) {
-        low::ct::secret_slice(eseed);
+        #[cfg(any(test, feature = "__ctgrind"))]
+        let eseed = low::ct::into_secret(*eseed);
         let mut m = [0u8; 32];
         m.copy_from_slice(&eseed[..32]);
         let mut ek_x = [0u8; X25519_LEN];
@@ -265,8 +267,7 @@ The model departs from the Rust in these ways, and adds no axiom:
 - A `copy_from_slice` of a constant range, whose lengths match so it cannot
   panic, is the array of the bytes it copies, `mid.xwing.copy`, and
   `from_seed`'s SHAKE256 is its own definition, `mid.xwing.expand`.
-- `low::ct::secret_slice`, a ctgrind marker that computes nothing, is left
-  out.
+- The ordinary build omits the harness-only copies that mark the seeds secret.
 - `expect` on `Ciphertext::from_slice` of 1,088 bytes and the
   `copy_from_slice` of ML-KEM's ciphertext, whose length `M` does not fix,
   panic as the Rust does.
