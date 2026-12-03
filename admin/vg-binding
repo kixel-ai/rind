@@ -14,10 +14,11 @@ This checks the chain from rind's side, on the files at rind's pin of VG:
 
 - Each axiom in `proofs/Rind/<Arch>/Vg*.lean` names, in backticks, the routines
   it covers, and VG's text for that architecture has each.
-- It names the contract VG's generated documentation gives each routine and
-  cites the exact upstream registration or proof listed in `vg-citations.toml`.
-- Each leakage axiom's compiled type names the same `Prog` constant `vg-print`
-  uses when printing that routine for the bytes check.
+- It names the contract VG's generated documentation gives each routine. Its
+  links include a file naming that contract and the exact upstream declarations
+  listed in `vg-citations.toml`.
+- Each leakage axiom is named for its routine. Its compiled type names the
+  same `Prog` constant `vg-print` uses when printing the routine's bytes.
 - No file of VG's `lean/` holds a `sorry` or an `axiom`.
 - Each root that `admin/import-vg` lists has its own binding or is explicitly
   `UNCOVERED`. Routines called only from other VG routines can be covered
@@ -29,6 +30,7 @@ contract, and that the instruction models are the CPU's.
 Usage: admin/vg-binding <vg-checkout>
 """
 
+import functools
 import os
 import pathlib
 import re
@@ -80,10 +82,11 @@ RAW = re.compile(r'r(#*)"')
 AXIOM = re.compile(r"(?<![\w.'])axiom\s")
 
 
-def code_only(src):
+def code_only(src, keep_lines=False):
     """Lean source without comments, which nest, and string literals."""
     out, i, n = [], 0, len(src)
     while i < n:
+        start = i
         if src.startswith("--", i):
             j = src.find("\n", i)
             i = n if j < 0 else j
@@ -117,6 +120,9 @@ def code_only(src):
         else:
             out.append(src[i])
             i += 1
+        if keep_lines and i > start + 1:
+            if newlines := src.count("\n", start, i):
+                out.append("\n" * newlines)
     return "".join(out)
 
 
@@ -181,6 +187,11 @@ def axioms(arch):
     return out
 
 
+@functools.cache
+def read_lean(path):
+    return path.read_text()
+
+
 def links(vg, rev, doc, where):
     """Check each link to VG's Lean and return its exact location."""
     locations = set()
@@ -194,7 +205,7 @@ def links(vg, rev, doc, where):
             fail(f"{where} links {path}, which VG's {rev[:12]} lacks")
         n = None
         if line:
-            lines = file.read_text().splitlines()
+            lines = read_lean(file).splitlines()
             n = int(line)
             # The line is the declaration's, or an attribute or docstring
             # line above it.
@@ -216,12 +227,21 @@ def citation_locations(vg):
                 file, marker = decl.split(":", 1)
                 path = f"lean/VerifiedGarbage/{file}"
                 if path not in sources:
-                    sources[path] = "\n".join(line.strip() for line in (vg / path).read_text().splitlines())
-                src = sources[path]
-                matches = list(re.finditer(r"^" + re.escape(marker), src, re.M))
+                    src = read_lean(vg / path)
+                    sources[path] = (
+                        "\n".join(line.strip() for line in src.splitlines()),
+                        code_only(src, keep_lines=True).split("\n"),
+                    )
+                src, code = sources[path]
+                first_line = code_only(marker.partition("\n")[0]).strip()
+                matches = []
+                for m in re.finditer(r"^" + re.escape(marker), src, re.M):
+                    line = src.count("\n", 0, m.start())
+                    if first_line and code[line].strip().startswith(first_line):
+                        matches.append(line + 1)
                 if len(matches) != 1:
                     fail(f"{routine}'s registration {decl} identifies {len(matches)} declarations")
-                locations.add((path, 1 + src.count("\n", 0, matches[0].start())))
+                locations.add((path, matches[0]))
             routines[routine] = locations
     return citations
 
@@ -256,12 +276,15 @@ def compiled_bindings(proofs, files):
     scratch = ROOT / ".tmp"
     scratch.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="vg-bindings-", dir=scratch) as out:
+        env = os.environ.copy()
+        env["LEAN_PATH"] = os.pathsep.join(filter(None, [out, env.get("LEAN_PATH")]))
         for file in files:
             olean = pathlib.Path(out) / file.with_suffix(".olean")
             olean.parent.mkdir(parents=True, exist_ok=True)
-            subprocess.run(["lake", "env", "lean", f"--root={proofs}", "-o", olean, proofs / file], cwd=project, check=True)
-        env = os.environ.copy()
-        env["LEAN_PATH"] = os.pathsep.join(filter(None, [out, env.get("LEAN_PATH")]))
+            subprocess.run(
+                ["lake", "env", "lean", f"--root={proofs}", "-o", olean, proofs / file],
+                cwd=project, check=True, env=env,
+            )
         modules = [".".join(f.with_suffix("").parts) for f in files]
         result = subprocess.run(
             ["lake", "env", project / ".lake/build/bin/vg-print", "bindings", *modules],
@@ -278,6 +301,13 @@ def compiled_bindings(proofs, files):
     return registrations, actual
 
 
+def leakage_binding(arch, name, routines, where):
+    routine = name.removesuffix("_ct")
+    if routine == name or routines != [routine]:
+        fail(f"{where} must have the form <routine>_ct and document that routine")
+    return arch, routine
+
+
 def check_programs(expected, registrations, actual):
     for module, name in sorted(expected.keys() ^ actual.keys()):
         fail(f"{module}'s {name} differs between documented and compiled leakage axioms")
@@ -286,6 +316,9 @@ def check_programs(expected, registrations, actual):
         registered = registrations.get((arch, routine))
         if prog != registered:
             fail(f"{module}'s {name} asserts leakage of {prog}, but vg-print registers {routine} with {registered or 'no Prog'}")
+    bindings = set(expected.values())
+    if len(bindings) != len(expected) or bindings != registrations.keys():
+        fail("each vg-print registration must have exactly one leakage axiom")
 
 
 def main():
@@ -323,10 +356,8 @@ def main():
                 fail(f"{where} names no VG routine in backticks")
             linked = links(vg, rev, doc, where).union(*(links(vg, rev, d, where) for d in peers))
             if file.endswith("Ct.lean"):
-                if len(routines) != 1:
-                    fail(f"{where} must name exactly one routine for its leakage axiom")
                 module = f"Rind.{ARCHS[arch]}.{pathlib.Path(file).stem}"
-                expected_programs[module, name] = (arch, routines[0])
+                expected_programs[module, name] = leakage_binding(arch, name, routines, where)
             for r in routines:
                 if r not in calls:
                     fail(f"{where} names {r}, which VG's {arch} text lacks")
@@ -336,6 +367,8 @@ def main():
                     short = c.split(".")[-1]
                     if short not in doc + "".join(peers):
                         fail(f"{where} covers {r} without naming its contract {c}")
+                    if not any(short in read_lean(vg / path) for path, _ in linked):
+                        fail(f"{where} covers {r}, whose contract {c} is in none of the files it links")
                 check_citations(where, r, citations[arch].get(r), linked)
             covered.update(routines)
             named += len(routines)
@@ -348,9 +381,9 @@ def main():
         for name in UNCOVERED[arch]:
             if name not in mine:
                 fail(f"UNCOVERED lists {name}, which rind no longer vendors for {arch}")
-            if name in proven:
+            if name in covered:
                 fail(f"UNCOVERED lists {name} for {arch}, which an axiom covers now; remove it")
-        uncovered = (set(mine) & reach(calls, UNCOVERED[arch])) - proven
+        uncovered = ((set(mine) & reach(calls, UNCOVERED[arch])) - proven) | UNCOVERED[arch].keys()
         unbound = sorted(set(mine) - proven - uncovered)
         if unbound:
             fail(
@@ -358,7 +391,7 @@ def main():
                 f"proofs/Rind/{ARCHS[arch]}/Vg*.lean covers and UNCOVERED does not list"
             )
         print(
-            f"admin/vg-binding: {arch}: {len(mine)} routines of rind's, {len(set(mine) & proven)} covered by the "
+            f"admin/vg-binding: {arch}: {len(mine)} routines of rind's, {len((set(mine) & proven) - uncovered)} covered by the "
             f"{len(covered)} axioms name, {len(uncovered)} listed uncovered"
         )
     print(f"admin/vg-binding: {named} routines named by axioms, at VG {rev[:12]}")

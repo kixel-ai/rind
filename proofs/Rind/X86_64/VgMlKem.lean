@@ -53,7 +53,15 @@ for any `ek`.
 The wrapper's callers must still check `ek` first, as `Encaps::encaps`
 asks; this axiom neither assumes nor establishes that. A proof of the
 caller discharges it from `check_ek`'s axiom for a key it imports, and from
-the encoding for one it generated. -/
+the encoding for one it generated.
+VG registers the emitted code using
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Artifacts/MlKem/X86_64.lean#L61 and
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Artifacts/MlKem/X86_64.lean#L67 and
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Variants/MlKemSample4/X86_64.lean#L11 and
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Variants/MlKemSample4/X86_64.lean#L13 and
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Variants/MlKemSample4/X86_64.lean#L15 and
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Variants/Zeroize/X86_64.lean#L11 and
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Variants/Zeroize/X86_64.lean#L13. -/
 @[step]
 axiom vg_mlkem768_encaps_spec (self : low.x86_64.mlkem768_vg.Encaps)
     (ek : Std.Array U8 1184#usize) (h : Option (Std.Array U8 32#usize))
@@ -65,7 +73,11 @@ axiom vg_mlkem768_encaps_spec (self : low.x86_64.mlkem768_vg.Encaps)
 
 /-- `vg_mlkem768_keygen_avx512`'s `keyGenContract`, of whose `ek` and `dk`
 the wrapper returns `dk`, which holds `ek`:
-https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/MlKem/X86_64/CallWipe.lean#L642 (`keyGenW_verified`). -/
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/MlKem/X86_64/CallWipe.lean#L642 (`keyGenW_verified`).
+VG registers the emitted code using
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Artifacts/MlKem/X86_64.lean#L55 and
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Variants/MlKemSample4/X86_64.lean#L13 and
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Variants/Zeroize/X86_64.lean#L11. -/
 @[step]
 axiom vg_mlkem768_keygen_spec (self : low.x86_64.mlkem768_vg.KeyPair)
     (seed : Std.Array U8 64#usize) :
@@ -76,7 +88,11 @@ axiom vg_mlkem768_keygen_spec (self : low.x86_64.mlkem768_vg.KeyPair)
 /-- `vg_mlkem768_decaps_avx512`'s `decapsContract`, which holds for any
 `dk`: https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/MlKem/X86_64/CallWipe.lean#L799 (`decapsW_verified`).
 The wrapper's callers must still pass a `dk` from `keygen`, as VG's API and
-`KeyPair::decaps` ask; this axiom neither assumes nor establishes that. -/
+`KeyPair::decaps` ask; this axiom neither assumes nor establishes that.
+VG registers the emitted code using
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Artifacts/MlKem/X86_64.lean#L73 and
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Variants/MlKemSample4/X86_64.lean#L13 and
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Variants/Zeroize/X86_64.lean#L11. -/
 @[step]
 axiom vg_mlkem768_decaps_spec (self : low.x86_64.mlkem768_vg.KeyPair)
     (dk : Std.Array U8 2400#usize) (c : Std.Array U8 1088#usize) :

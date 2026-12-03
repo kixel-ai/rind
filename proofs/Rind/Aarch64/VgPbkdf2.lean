@@ -42,7 +42,7 @@ namespace rind.aarch64
 `pbkdf2F` of
 [`sha1Sha2`](https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Variants/MdHash/AArch64.lean#L26)
 ([`MdHash.pbkdf2F`](https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Pbkdf2/Md/AArch64/Variant.lean#L1106)),
-which [`Artifacts/Pbkdf2Sha1/AArch64.lean`](https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Artifacts/Pbkdf2Sha1/AArch64.lean)
+which [`Artifacts/Pbkdf2Sha1/AArch64.lean`](https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Artifacts/Pbkdf2Sha1/AArch64.lean#L33)
 registers for the code VG emits. -/
 @[step]
 axiom vg_pbkdf2_hmac_sha1_sha2_spec (password salt : Slice U8) (c : U32) (out : Slice U8)
@@ -56,7 +56,7 @@ axiom vg_pbkdf2_hmac_sha1_sha2_spec (password salt : Slice U8) (c : U32) (out : 
 `VG.Spec.Hmac.sha256I`: `pbkdf2F` of
 [`sha256Sha2`](https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Variants/MdHash/AArch64.lean#L38)
 ([`MdHash.pbkdf2F`](https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Pbkdf2/Md/AArch64/Variant.lean#L1106)),
-which [`Artifacts/Pbkdf2Sha256/AArch64.lean`](https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Artifacts/Pbkdf2Sha256/AArch64.lean)
+which [`Artifacts/Pbkdf2Sha256/AArch64.lean`](https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Artifacts/Pbkdf2Sha256/AArch64.lean#L33)
 registers for the code VG emits. -/
 @[step]
 axiom vg_pbkdf2_hmac_sha256_sha2_spec (password salt : Slice U8) (c : U32) (out : Slice U8)
@@ -70,7 +70,7 @@ axiom vg_pbkdf2_hmac_sha256_sha2_spec (password salt : Slice U8) (c : U32) (out 
 `VG.Spec.Hmac.sha384I`: `pbkdf2F` of
 [`sha384Sha3`](https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Variants/MdHash/AArch64.lean#L43)
 ([`MdHash.pbkdf2F`](https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Pbkdf2/Md/AArch64/Variant.lean#L1106)),
-which [`Artifacts/Pbkdf2Sha384/AArch64.lean`](https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Artifacts/Pbkdf2Sha384/AArch64.lean)
+which [`Artifacts/Pbkdf2Sha384/AArch64.lean`](https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Artifacts/Pbkdf2Sha384/AArch64.lean#L33)
 registers for the code VG emits. -/
 @[step]
 axiom vg_pbkdf2_hmac_sha384_sha512_spec (password salt : Slice U8) (c : U32) (out : Slice U8)
@@ -84,7 +84,7 @@ axiom vg_pbkdf2_hmac_sha384_sha512_spec (password salt : Slice U8) (c : U32) (ou
 `VG.Spec.Hmac.sha512I`: `pbkdf2F` of
 [`sha512Sha3`](https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Variants/MdHash/AArch64.lean#L47)
 ([`MdHash.pbkdf2F`](https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Pbkdf2/Md/AArch64/Variant.lean#L1106)),
-which [`Artifacts/Pbkdf2Sha512/AArch64.lean`](https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Artifacts/Pbkdf2Sha512/AArch64.lean)
+which [`Artifacts/Pbkdf2Sha512/AArch64.lean`](https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Artifacts/Pbkdf2Sha512/AArch64.lean#L33)
 registers for the code VG emits. -/
 @[step]
 axiom vg_pbkdf2_hmac_sha512_sha512_spec (password salt : Slice U8) (c : U32) (out : Slice U8)

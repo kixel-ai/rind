@@ -38,7 +38,10 @@ open VG VG.Spec.ChaCha20Poly1305
 
 /-- `vg_chacha20_poly1305_seal_sve2` is constant time under `sealContract`:
 https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/ChaCha20Poly1305/AArch64/Verified.lean#L2641
-(`seal_framed`, its second conjunct, at the SVE2 variant). -/
+(`seal_framed`, its second conjunct, at the SVE2 variant).
+VG registers the emitted code using
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Artifacts/ChaCha20Poly1305/AArch64.lean#L17 and
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Variants/ChaCha20Xor/AArch64.lean#L15. -/
 axiom vg_chacha20_poly1305_seal_sve2_ct :
     ConstantTime AArch64.isa (sealContract AArch64.abi 1280).pre (sealContract AArch64.abi 1280).pub
       Cosim.Progs.chacha20Poly1305SealSve2
@@ -46,7 +49,10 @@ axiom vg_chacha20_poly1305_seal_sve2_ct :
 /-- `vg_chacha20_poly1305_open_sve2` is constant time under `openZeroContract`,
 whose public data include whether it returns 1 (`openLeak`):
 https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/ChaCha20Poly1305/AArch64/Verified.lean#L2658
-(`open_framed`, its second conjunct, at the SVE2 variant). -/
+(`open_framed`, its second conjunct, at the SVE2 variant).
+VG registers the emitted code using
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Artifacts/ChaCha20Poly1305/AArch64.lean#L22 and
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Variants/ChaCha20Xor/AArch64.lean#L15. -/
 axiom vg_chacha20_poly1305_open_sve2_ct :
     ConstantTime AArch64.isa (openZeroContract AArch64.abi 1312).pre (openZeroContract AArch64.abi 1312).pub
       Cosim.Progs.chacha20Poly1305OpenSve2

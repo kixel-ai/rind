@@ -65,7 +65,11 @@ https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d
 (`verified`, which
 [`Artifacts/Ed25519/X86_64.lean`](https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Artifacts/Ed25519/X86_64.lean#L61)
 registers through `keyPairWith` for the AVX2 SHA-512 and the IFMA base-point
-multiplication). It holds for any seed. -/
+multiplication). It holds for any seed.
+VG registers the emitted code using
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Artifacts/Ed25519/X86_64.lean#L63 and
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Artifacts/Ed25519/X86_64.lean#L89 and
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Variants/Sha512Compress/X86_64.lean#L13. -/
 @[step]
 axiom vg_ed25519_key_pair_spec (self : Curve25519Ifma) (seed : Std.Array U8 32#usize) :
     Curve25519Ifma.ed25519_key_pair self seed ⦃ r =>
@@ -76,7 +80,11 @@ axiom vg_ed25519_key_pair_spec (self : Curve25519Ifma) (seed : Std.Array U8 32#u
 digest `expanded` and public key `pk` some 32-byte seed's, as its
 precondition asks,
 https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Ed25519/X86_64/SignCached/Expanded.lean#L360
-(`verifiedE`, which `signExpandedWith` registers). -/
+(`verifiedE`, which `signExpandedWith` registers).
+VG registers the emitted code using
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Artifacts/Ed25519/X86_64.lean#L50 and
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Artifacts/Ed25519/X86_64.lean#L89 and
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Variants/Sha512Compress/X86_64.lean#L13. -/
 @[step]
 axiom vg_ed25519_sign_spec (self : Curve25519Ifma) (expanded : Std.Array U8 64#usize)
     (pk : Std.Array U8 32#usize) (msg : Slice U8)
@@ -90,7 +98,11 @@ axiom vg_ed25519_sign_spec (self : Curve25519Ifma) (expanded : Std.Array U8 64#u
 returns as `true`,
 https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Ed25519/X86_64/VerifyMessage/Verified.lean#L134
 (`verified`, which `verifyWith` registers). It holds for any key, message,
-and signature. -/
+and signature.
+VG registers the emitted code using
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Artifacts/Ed25519/X86_64.lean#L38 and
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Artifacts/Ed25519/X86_64.lean#L89 and
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Variants/Sha512Compress/X86_64.lean#L13. -/
 @[step]
 axiom vg_ed25519_verify_spec (self : Curve25519Ifma) (pk : Std.Array U8 32#usize) (msg : Slice U8)
     (sig : Std.Array U8 64#usize) :

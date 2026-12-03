@@ -72,11 +72,13 @@ axiom vg_chacha20_init_spec (st : VgState) (key : Std.Array U32 8#usize) (counte
 `VG.Spec.ChaCha20.applyContract`
 ([`Stream.apply_verified`](https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/ChaCha20/AArch64/Stream/ApplyCT.lean#L330)
 at its `neon` variant, which
-[`Artifacts/ChaCha20/AArch64.lean`](https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Artifacts/ChaCha20/AArch64.lean)
+[`Artifacts/ChaCha20/AArch64.lean`](https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Artifacts/ChaCha20/AArch64.lean#L29)
 registers as the code VG emits for `applyApi` with the suffix `neon`): if at
 least the data's length of keystream is left, it XORs the next bytes of it
 into the data, keeps the rest, and returns 1; otherwise it returns 0 and
-changes neither. -/
+changes neither.
+VG registers the emitted code using
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Variants/ChaCha20Xor/AArch64.lean#L11. -/
 @[step]
 axiom vg_chacha20_apply_neon_spec (st : VgState) (data : Slice U8) :
     VgState.apply_neon st data ⦃ r st' data' =>
@@ -92,7 +94,10 @@ axiom vg_chacha20_apply_neon_spec (st : VgState) (data : Slice U8) :
 
 /-- VG's `vg_chacha20_apply_sve2` on aarch64 meets
 `VG.Spec.ChaCha20.applyContract`, as `vg_chacha20_apply_neon_spec` states,
-at `Stream.apply_verified`'s `sve2` variant. -/
+at `Stream.apply_verified`'s `sve2` variant.
+VG registers the emitted code using
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Artifacts/ChaCha20/AArch64.lean#L29 and
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Variants/ChaCha20Xor/AArch64.lean#L15. -/
 @[step]
 axiom vg_chacha20_apply_sve2_spec (st : VgState) (t : low.aarch64.cpu.HaveSve2) (data : Slice U8) :
     VgState.apply_sve2 st t data ⦃ r st' data' =>

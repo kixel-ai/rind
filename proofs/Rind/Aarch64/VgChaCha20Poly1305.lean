@@ -30,7 +30,10 @@ namespace rind.aarch64
 /-- `vg_chacha20_poly1305_seal_sve2`'s `sealContract`, whose ciphertext the
 wrapper leaves in `inout` and whose tag it returns: https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/ChaCha20Poly1305/AArch64/Verified.lean#L2641
 (`seal_framed`, at the SVE2 variant `Artifacts/ChaCha20Poly1305/AArch64.lean`
-registers as `vg_chacha20_poly1305_seal_sve2`). -/
+registers as `vg_chacha20_poly1305_seal_sve2`).
+VG registers the emitted code using
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Artifacts/ChaCha20Poly1305/AArch64.lean#L17 and
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Variants/ChaCha20Xor/AArch64.lean#L15. -/
 axiom vg_chacha20_poly1305_seal_sve2_spec (t : low.aarch64.cpu.HaveSve2)
     (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) :
     low.aarch64.chacha20poly1305.seal_sve2 t key nonce aad inout ⦃ r =>
@@ -41,7 +44,10 @@ axiom vg_chacha20_poly1305_seal_sve2_spec (t : low.aarch64.cpu.HaveSve2)
 wrapper returns as `true`, leaving the plaintext in `inout`, and whose 0 as
 `false`, leaving zeros: https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/ChaCha20Poly1305/AArch64/Verified.lean#L2658
 (`open_framed`, at the SVE2 variant `Artifacts/ChaCha20Poly1305/AArch64.lean`
-registers as `vg_chacha20_poly1305_open_sve2`). -/
+registers as `vg_chacha20_poly1305_open_sve2`).
+VG registers the emitted code using
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Artifacts/ChaCha20Poly1305/AArch64.lean#L22 and
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Variants/ChaCha20Xor/AArch64.lean#L15. -/
 axiom vg_chacha20_poly1305_open_sve2_spec (t : low.aarch64.cpu.HaveSve2)
     (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8)
     (tag : Std.Array U8 16#usize) :
@@ -55,7 +61,9 @@ axiom vg_chacha20_poly1305_open_sve2_spec (t : low.aarch64.cpu.HaveSve2)
 wrapper leaves in `inout` and whose tag it returns: https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/ChaCha20Poly1305/AArch64/Verified.lean#L2641
 (`seal_framed`, at the NEON variant `Artifacts/ChaCha20Poly1305/AArch64.lean`
 registers as `vg_chacha20_poly1305_seal_neon`:
-https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Artifacts/ChaCha20Poly1305/AArch64.lean#L17). -/
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Artifacts/ChaCha20Poly1305/AArch64.lean#L17).
+VG registers the emitted code using
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Variants/ChaCha20Xor/AArch64.lean#L11. -/
 axiom vg_chacha20_poly1305_seal_neon_spec
     (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) :
     low.aarch64.chacha20poly1305.seal_neon key nonce aad inout ⦃ r =>
@@ -67,7 +75,9 @@ wrapper returns as `true`, leaving the plaintext in `inout`, and whose 0 as
 `false`, leaving zeros: https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/ChaCha20Poly1305/AArch64/Verified.lean#L2658
 (`open_framed`, at the NEON variant `Artifacts/ChaCha20Poly1305/AArch64.lean`
 registers as `vg_chacha20_poly1305_open_neon`:
-https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Artifacts/ChaCha20Poly1305/AArch64.lean#L22). -/
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Artifacts/ChaCha20Poly1305/AArch64.lean#L22).
+VG registers the emitted code using
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Variants/ChaCha20Xor/AArch64.lean#L11. -/
 axiom vg_chacha20_poly1305_open_neon_spec
     (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8)
     (tag : Std.Array U8 16#usize) :

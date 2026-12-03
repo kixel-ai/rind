@@ -76,12 +76,14 @@ axiom vg_chacha20_init_spec (st : VgState) (key : Std.Array U32 8#usize) (counte
 /-- VG's `vg_chacha20_apply_avx2` on x86_64 meets
 `VG.Spec.ChaCha20.applyContract` ([`Stream.apply_verified`](https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/ChaCha20/X86_64/Stream/ApplyCT.lean)
 for its AVX2 xor implementation, which
-[`Artifacts/ChaCha20/X86_64.lean`](https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Artifacts/ChaCha20/X86_64.lean)
+[`Artifacts/ChaCha20/X86_64.lean`](https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Artifacts/ChaCha20/X86_64.lean#L32)
 registers as `Scrub.applyReg avx2`
 ([`Scrub.lean`](https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/ChaCha20/X86_64/Scrub.lean#L115)), which wraps it with `withScrub`, of the
 code VG emits): if at least the data's
 length of keystream is left, it XORs the next bytes of it into the data,
-keeps the rest, and returns 1; otherwise it returns 0 and changes neither. -/
+keeps the rest, and returns 1; otherwise it returns 0 and changes neither.
+VG registers the emitted code using
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Variants/ChaCha20Xor/X86_64.lean#L11. -/
 @[step]
 axiom vg_chacha20_apply_avx2_spec (st : VgState) (t : low.x86_64.cpu.HaveAvx2) (data : Slice U8) :
     VgState.apply_avx2 st t data ⦃ r st' data' =>
@@ -97,7 +99,10 @@ axiom vg_chacha20_apply_avx2_spec (st : VgState) (t : low.x86_64.cpu.HaveAvx2) (
 
 /-- VG's `vg_chacha20_apply_avx512vl` on x86_64 meets
 `VG.Spec.ChaCha20.applyContract`, as `vg_chacha20_apply_avx2_spec` states, for its AVX-512
-VL xor implementation (`Scrub.applyReg avx512Vl`). -/
+VL xor implementation (`Scrub.applyReg avx512Vl`).
+VG registers the emitted code using
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Artifacts/ChaCha20/X86_64.lean#L32 and
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Variants/ChaCha20Xor/X86_64.lean#L15. -/
 @[step]
 axiom vg_chacha20_apply_avx512vl_spec (st : VgState) (t : low.x86_64.cpu.HaveAvx512Vl) (data : Slice U8) :
     VgState.apply_avx512vl st t data ⦃ r st' data' =>

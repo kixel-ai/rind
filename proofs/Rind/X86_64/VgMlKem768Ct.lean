@@ -32,15 +32,14 @@ calling convention for 56 bytes of stack, which `keyGenW_verified`, `encapsW_ver
 which the scrubbed code, VG's registered one, keeps (`scrubRegF`'s
 `contract := r.contract`).
 
-What these rest on: VG's Lean proof, and that rind's object code is that
-`Prog`. `admin/vg-bytes` checks rind's bytes against VG's printed assembly of
-the same `Prog`, so the link from `Prog` to bytes rests on VG's printer and
-encoder (`TCB/X86_64/Print.lean`, `Encode.lean`), which are vendored and in the
-trusted base: `admin/prove vg` checks the model of each instruction against
-the CPU, not that the printer prints what a `Prog` is. That a `Prog` written
-here is the registration's, and not another with the same text, rests on that
-printer being injective on it, which it is not in general (it prints `frame`
-and `block` alike and loses how a block is grouped).
+`admin/vg-binding` compares the `Prog` constant in each compiled axiom with
+the constant registered in rind's `vg-print`. `admin/vg-bytes` compares the
+printed assembly with the pinned VG assembly and rind's object code. This
+trusts that the registered term represents VG's upstream artifact and that
+VG's printer and encoder (`TCB/X86_64/Print.lean`, `Encode.lean`) preserve its
+semantics. For example, the printer prints `frame` and `block` alike and
+loses how a block is grouped. `admin/prove vg` checks the model of each
+instruction against the CPU.
 -/
 
 namespace rind.x86_64
@@ -51,7 +50,10 @@ open VG VG.Spec.MlKem
 https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Artifacts/MlKem/X86_64.lean#L55 (the registration, `RScrub.withScrubAllM` of the code, whose `verified` is
 `Verified` of the scrubbed code, by `RScrub.scrubRegF`'s proof, https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Framework/X86_64/ScrubOr.lean#L491, or
 `Scrub.withScrubAll`'s) from
-https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/MlKem/X86_64/CallWipe.lean#L642 (`keyGenW_verified`). -/
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/MlKem/X86_64/CallWipe.lean#L642 (`keyGenW_verified`).
+VG registers the emitted code using
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Variants/MlKemSample4/X86_64.lean#L13 and
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Variants/Zeroize/X86_64.lean#L11. -/
 axiom vg_mlkem768_keygen_avx512_ct :
     ConstantTime X86_64.isa (keyGenContract X86_64.abi 56).pre (keyGenContract X86_64.abi 56).pub
       Cosim.ProgsX86_64.keygenAvx512
@@ -60,7 +62,10 @@ axiom vg_mlkem768_keygen_avx512_ct :
 https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Artifacts/MlKem/X86_64.lean#L61 (the registration, `RScrub.withScrubAllM` of the code, whose `verified` is
 `Verified` of the scrubbed code, by `RScrub.scrubRegF`'s proof, https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Framework/X86_64/ScrubOr.lean#L491, or
 `Scrub.withScrubAll`'s) from
-https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/MlKem/X86_64/CallWipe.lean#L700 (`encapsHW_verified`). -/
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/MlKem/X86_64/CallWipe.lean#L700 (`encapsHW_verified`).
+VG registers the emitted code using
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Variants/MlKemSample4/X86_64.lean#L13 and
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Variants/Zeroize/X86_64.lean#L11. -/
 axiom vg_mlkem768_encaps_h_avx512_ct :
     ConstantTime X86_64.isa (encapsHContract X86_64.abi 56).pre (encapsHContract X86_64.abi 56).pub
       Cosim.ProgsX86_64.encapsHAvx512
@@ -69,7 +74,10 @@ axiom vg_mlkem768_encaps_h_avx512_ct :
 https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Artifacts/MlKem/X86_64.lean#L67 (the registration, `RScrub.withScrubAllM` of the code, whose `verified` is
 `Verified` of the scrubbed code, by `RScrub.scrubRegF`'s proof, https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Framework/X86_64/ScrubOr.lean#L491, or
 `Scrub.withScrubAll`'s) from
-https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/MlKem/X86_64/CallWipe.lean#L750 (`encapsW_verified`). -/
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/MlKem/X86_64/CallWipe.lean#L750 (`encapsW_verified`).
+VG registers the emitted code using
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Variants/MlKemSample4/X86_64.lean#L13 and
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Variants/Zeroize/X86_64.lean#L11. -/
 axiom vg_mlkem768_encaps_avx512_ct :
     ConstantTime X86_64.isa (encapsContract X86_64.abi 56).pre (encapsContract X86_64.abi 56).pub
       Cosim.ProgsX86_64.encapsAvx512
@@ -78,7 +86,10 @@ axiom vg_mlkem768_encaps_avx512_ct :
 https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Artifacts/MlKem/X86_64.lean#L73 (the registration, `RScrub.withScrubAllM` of the code, whose `verified` is
 `Verified` of the scrubbed code, by `RScrub.scrubRegF`'s proof, https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Framework/X86_64/ScrubOr.lean#L491, or
 `Scrub.withScrubAll`'s) from
-https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/MlKem/X86_64/CallWipe.lean#L799 (`decapsW_verified`). -/
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/MlKem/X86_64/CallWipe.lean#L799 (`decapsW_verified`).
+VG registers the emitted code using
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Variants/MlKemSample4/X86_64.lean#L13 and
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Variants/Zeroize/X86_64.lean#L11. -/
 axiom vg_mlkem768_decaps_avx512_ct :
     ConstantTime X86_64.isa (decapsContract X86_64.abi 56).pre (decapsContract X86_64.abi 56).pub
       Cosim.ProgsX86_64.decapsAvx512
@@ -87,7 +98,10 @@ axiom vg_mlkem768_decaps_avx512_ct :
 https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Artifacts/MlKem/X86_64.lean#L61 (the registration, `RScrub.withScrubAllM` of the code, whose `verified` is
 `Verified` of the scrubbed code, by `RScrub.scrubRegF`'s proof, https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Framework/X86_64/ScrubOr.lean#L491, or
 `Scrub.withScrubAll`'s) from
-https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/MlKem/X86_64/CallWipe.lean#L700 (`encapsHW_verified`). -/
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/MlKem/X86_64/CallWipe.lean#L700 (`encapsHW_verified`).
+VG registers the emitted code using
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Variants/MlKemSample4/X86_64.lean#L11 and
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Variants/Zeroize/X86_64.lean#L11. -/
 axiom vg_mlkem768_encaps_h_avx2_ct :
     ConstantTime X86_64.isa (encapsHContract X86_64.abi 56).pre (encapsHContract X86_64.abi 56).pub
       Cosim.ProgsX86_64.encapsHAvx2
@@ -96,7 +110,10 @@ axiom vg_mlkem768_encaps_h_avx2_ct :
 https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Artifacts/MlKem/X86_64.lean#L67 (the registration, `RScrub.withScrubAllM` of the code, whose `verified` is
 `Verified` of the scrubbed code, by `RScrub.scrubRegF`'s proof, https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Framework/X86_64/ScrubOr.lean#L491, or
 `Scrub.withScrubAll`'s) from
-https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/MlKem/X86_64/CallWipe.lean#L750 (`encapsW_verified`). -/
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/MlKem/X86_64/CallWipe.lean#L750 (`encapsW_verified`).
+VG registers the emitted code using
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Variants/MlKemSample4/X86_64.lean#L11 and
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Variants/Zeroize/X86_64.lean#L11. -/
 axiom vg_mlkem768_encaps_avx2_ct :
     ConstantTime X86_64.isa (encapsContract X86_64.abi 56).pre (encapsContract X86_64.abi 56).pub
       Cosim.ProgsX86_64.encapsAvx2
@@ -105,7 +122,10 @@ axiom vg_mlkem768_encaps_avx2_ct :
 https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Artifacts/MlKem/X86_64.lean#L61 (the registration, `RScrub.withScrubAllM` of the code, whose `verified` is
 `Verified` of the scrubbed code, by `RScrub.scrubRegF`'s proof, https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Framework/X86_64/ScrubOr.lean#L491, or
 `Scrub.withScrubAll`'s) from
-https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/MlKem/X86_64/CallWipe.lean#L700 (`encapsHW_verified`). -/
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/MlKem/X86_64/CallWipe.lean#L700 (`encapsHW_verified`).
+VG registers the emitted code using
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Variants/MlKemSample4/X86_64.lean#L15 and
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Variants/Zeroize/X86_64.lean#L11. -/
 axiom vg_mlkem768_encaps_h_avx_ct :
     ConstantTime X86_64.isa (encapsHContract X86_64.abi 56).pre (encapsHContract X86_64.abi 56).pub
       Cosim.ProgsX86_64.encapsHAvx
@@ -114,7 +134,10 @@ axiom vg_mlkem768_encaps_h_avx_ct :
 https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Artifacts/MlKem/X86_64.lean#L67 (the registration, `RScrub.withScrubAllM` of the code, whose `verified` is
 `Verified` of the scrubbed code, by `RScrub.scrubRegF`'s proof, https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Framework/X86_64/ScrubOr.lean#L491, or
 `Scrub.withScrubAll`'s) from
-https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/MlKem/X86_64/CallWipe.lean#L750 (`encapsW_verified`). -/
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/MlKem/X86_64/CallWipe.lean#L750 (`encapsW_verified`).
+VG registers the emitted code using
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Variants/MlKemSample4/X86_64.lean#L15 and
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Variants/Zeroize/X86_64.lean#L11. -/
 axiom vg_mlkem768_encaps_avx_ct :
     ConstantTime X86_64.isa (encapsContract X86_64.abi 56).pre (encapsContract X86_64.abi 56).pub
       Cosim.ProgsX86_64.encapsAvx
@@ -123,7 +146,10 @@ axiom vg_mlkem768_encaps_avx_ct :
 https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Artifacts/MlKem/X86_64.lean#L61 (the registration, `RScrub.withScrubAllM` of the code, whose `verified` is
 `Verified` of the scrubbed code, by `RScrub.scrubRegF`'s proof, https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Framework/X86_64/ScrubOr.lean#L491, or
 `Scrub.withScrubAll`'s) from
-https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/MlKem/X86_64/CallWipe.lean#L700 (`encapsHW_verified`). -/
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/MlKem/X86_64/CallWipe.lean#L700 (`encapsHW_verified`).
+VG registers the emitted code using
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Variants/MlKemSample4/X86_64.lean#L15 and
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Variants/Zeroize/X86_64.lean#L13. -/
 axiom vg_mlkem768_encaps_h_ct :
     ConstantTime X86_64.isa (encapsHContract X86_64.abi 56).pre (encapsHContract X86_64.abi 56).pub
       Cosim.ProgsX86_64.encapsHBase
@@ -132,7 +158,10 @@ axiom vg_mlkem768_encaps_h_ct :
 https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Artifacts/MlKem/X86_64.lean#L67 (the registration, `RScrub.withScrubAllM` of the code, whose `verified` is
 `Verified` of the scrubbed code, by `RScrub.scrubRegF`'s proof, https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Framework/X86_64/ScrubOr.lean#L491, or
 `Scrub.withScrubAll`'s) from
-https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/MlKem/X86_64/CallWipe.lean#L750 (`encapsW_verified`). -/
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/MlKem/X86_64/CallWipe.lean#L750 (`encapsW_verified`).
+VG registers the emitted code using
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Variants/MlKemSample4/X86_64.lean#L15 and
+https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Variants/Zeroize/X86_64.lean#L13. -/
 axiom vg_mlkem768_encaps_ct :
     ConstantTime X86_64.isa (encapsContract X86_64.abi 56).pre (encapsContract X86_64.abi 56).pub
       Cosim.ProgsX86_64.encapsBase

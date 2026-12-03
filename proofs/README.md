@@ -525,12 +525,14 @@ change their proofs cannot absorb fails the Lean build. A
 pin that changes the others, VG's SHA3-256 and SHA3-512 among them, which its
 FIPS 203 spec hashes with, shows the change in its diff, against which that
 re-pin must review the adaptation, for a change to the spec, and the axioms,
-for one to the contracts. Every re-pin also moves the axioms' links to VG's theorems.
+for one to the contracts. Every re-pin also updates the axioms' links to VG's
+theorems and checks the corresponding declarations in `admin/vg-citations.toml`.
 In `admin/prove vg`, `admin/vg-binding` checks which theorem covers each
 routine `admin/vg-bytes` checks. Each axiom names the contract VG's generated
-documentation gives its routine and links to the exact upstream registration
-or proof listed in `admin/vg-citations.toml`, at the pinned revision. Every
-root in `admin/import-vg` needs its own binding or an explicit `UNCOVERED`
+documentation gives its routine and links to a file naming that contract.
+It also cites the pinned declarations listed in `admin/vg-citations.toml`,
+including the variant selection when VG shares an artifact across routines.
+Every root in `admin/import-vg` needs its own binding or an explicit `UNCOVERED`
 entry. Routines called only by other VG routines can be covered through the
 calls in VG's text. The checker also scans VG's Lean source for `sorry` and
 `axiom`. VG emits each
