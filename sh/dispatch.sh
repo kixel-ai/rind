@@ -174,6 +174,10 @@ module patch '^(patch/|rind-ring/|rind-aws-lc-rs/|(rind/)?Cargo\.toml$|sh/patch\
 # rind's low, mid, and high layers reference only the layers below them.
 module structure '^(rind/(src/|Cargo\.toml$)|admin/structure$)' \
     tools='cargo cargo-modules'
+# Prebuilt artifacts need fresh versions for lockfile changes that reach
+# their production dependency trees, which release-plz skips for libraries.
+module prebuilt '^(Cargo\.lock|admin/prebuilt-deps)$' \
+    tools='cargo git python3 tar yq' check
 # admin/build-cost builds these against rind's public API, and
 # admin/binary-size reports what the diff does to rind's size in each, which
 # any change to rind's code or the toolchain can move, passing whatever it is.
@@ -847,6 +851,9 @@ step() {
             run nix develop .#ct-vartime --command admin/ct-vartime "${targets[@]}"
             ;;
         check:structure) run admin/structure ;;
+        check:prebuilt)
+            if [[ -n "${merge_base:-}" ]]; then run python3 admin/prebuilt-deps "$merge_base"; fi
+            ;;
         check:deny) run cargo deny --locked check ;;
         check:vet) run cargo vet --locked ;;
         check:versions) run sh/adapter-versions.sh ;;

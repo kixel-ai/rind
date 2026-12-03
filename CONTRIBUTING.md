@@ -162,6 +162,15 @@ release-plz cannot cap a bump: a breaking change it finds in an adapter, by carg
 A change that restores upstream's API fixes a bug: set its patch version by hand, and the maintainer yanks the divergent releases if needed. Hold or revert any other breaking change.
 A version set by hand ahead of the published one is kept as is, and the next release PR publishes it.
 
+A `Cargo.lock` update that changes the production dependencies of `rind-python`,
+`rind-openssl`, or `rind-dart` needs a patch version bump in each affected crate's
+`Cargo.toml` in the same PR. Run `cargo update --workspace` after editing the
+versions. The merge queue checks Cargo's normal and build dependency trees across
+targets, excluding dev-dependencies. release-plz picks up the Python and OpenSSL
+bumps for its next release PR. For Dart, also bump `rind-dart/pubspec.yaml` to the
+same version so the new package can ship through the existing
+`rind-dart-v<version>` tag workflow.
+
 The release job publishes through crates.io trusted publishing, so no registry token is stored: crates.io issues a short-lived token only to `release.yml` running in the `publish` environment, which only `main` can deploy to.
 Trusted publishing cannot create a crate, so the maintainer publishes a new crate's first version by hand from `main` before the release PR that would publish it merges.
 Use a crates.io token scoped to `publish-new` for that crate name with a short expiry, never stored as a secret, and revoke it afterwards.
