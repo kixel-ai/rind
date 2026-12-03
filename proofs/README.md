@@ -389,29 +389,29 @@ those inputs, in any worktree, restores in under a second.
   are of the Linux build's object: Apple's text aligns the helpers to 32
   bytes but not the entry, so its calls can reach them at other offsets,
   and no proof covers it.
-- `armv7/chacha_armv4.ml`: `CHACHA20_CTR32_NOHW_SUBROUTINE_CORRECT`, rind's
-  proof that aws-lc's `ChaCha20_ctr32_nohw` in `low::arm::chacha_armv4`,
-  which armv7 runs without NEON and, with it, below 192 bytes, called in
-  place on a nonempty buffer as `chacha20_ctr32` calls it, leaves the
-  buffer the fork's RFC 8439 spec, `chacha20_encrypt`, under the key, the
-  32-bit block counter, which wraps as in the spec, and the nonce.
-  `CHACHA_DR` steps one double round and `CHACHA_ROUNDS` the ten; the
-  output lemmas, over the rounds' and the input's words as variables, add
-  and XOR a block into the buffer, or, for a last partial block, store the
-  keystream over the stack's copy of the input for the byte loop,
-  `CHACHA_BYTES`; and `CHACHA_LOOP` composes them block by block, the
-  buffer's bytes as `chacha_bnum`. The routine reaches its constants
-  through an ADR back to them, which only assembler-local labels name, so
-  `admin/prove` extracts the code from the 32 bytes before the routine
-  through `ChaCha20_ctr32_neon`'s end,
-  `ChaCha20_ctr32_nohw-32..ChaCha20_ctr32_neon`, and the proof reads the
-  constants from that code. The theorem covers the routine from entry to
-  return for a caller in A32 or T32, so every armv7 target. It assumes SP
-  and the key and counter-and-nonce pointers 4-byte aligned; the code, the
-  buffer, the key, the counter and nonce, and the 176-byte frame below SP
-  each below 2^32; the frame apart from the other four; and the buffer
-  apart from the code. The NEON routine remains to prove, and no Lean
-  theorem restates this one yet.
+- `armv7/chacha_armv4.ml`: `CHACHA20_CTR32_NOHW_SUBROUTINE_CORRECT` and
+  `CHACHA20_CTR32_NEON_SUBROUTINE_CORRECT` prove aws-lc's ChaCha20 routines
+  in `low::arm::chacha_armv4` from entry to return for an A32 or T32
+  caller. Called in place, each leaves the buffer equal to the fork's RFC
+  8439 `chacha20_encrypt` under the key, wrapping 32-bit block counter and
+  nonce. The integer theorem covers every nonempty buffer. `CHACHA_DR`
+  proves one double round, `CHACHA_ROUNDS` proves all ten, and `CHACHA_LOOP`
+  composes the blocks and final byte loop.
+  The NEON theorem covers buffers of at least 192 bytes. `CHACHA_NEON_ROUNDS`
+  proves ten interleaved double rounds on three vector states and one integer
+  state. `CHACHA_NEON_OUT` proves the in-place writes for full and partial
+  groups. A remainder of 1–128 bytes after a full group returns to the
+  integer loop on a different stack frame. `CHACHA_NEON_HANDOFF` proves
+  that the routine restores D8–D15 before reusing their save area.
+  Both routines use ADR to reach assembler-local constants.
+  `ChaCha20_ctr32_nohw-32..ChaCha20_ctr32_neon` therefore extracts the 32
+  bytes before the integer entry through the end of the NEON routine,
+  including the integer loop used by the handoff. The theorems assume 4-byte alignment
+  of SP, the key pointer and the counter-and-nonce pointer. The code, buffer,
+  key, counter and nonce, and stack frame must each fit below 2^32. The
+  frame (176 bytes for integer, 256 for NEON) must be separate from the
+  other inputs and the code, and the buffer must be separate from the code.
+  Lean composition of both routine contracts through the Rust wrapper is pending.
 
 The fork adds what these proofs need to s2n-bignum: specs from s2n-bignum
 pull requests not yet merged, rind's own RFC 8439 spec of ChaCha20,
