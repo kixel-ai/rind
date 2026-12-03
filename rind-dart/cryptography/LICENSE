@@ -265,9 +265,9 @@ curve25519-dalek <https://github.com/dalek-cryptography/curve25519-dalek>
   formulas, and table of the base point's odd multiples), for Ed25519
   verification and constant-time variable-base multiplication for
   ristretto255 and edwards25519 on x86_64 CPUs with AVX2 but without ADX,
-  and on Zen 3. Builds for armv7 and the portable
-  backend also link curve25519-dalek 5.1 itself, whose license adds the
-  Beneficial AI Foundation's line below.
+  and on Zen 3, and for Ed25519 verification on Coffee Lake U0. Builds for
+  armv7 and the portable backend also link curve25519-dalek 5.1 itself,
+  whose license adds the Beneficial AI Foundation's line below.
   Copyright (c) 2016-2021 isis agora lovecruft. All rights reserved.
   Copyright (c) 2016-2021 Henry de Valence. All rights reserved.
   Copyright (c) 2025-2026 The Beneficial AI Foundation. All rights reserved.
@@ -326,11 +326,24 @@ pyca/verified-garbage <https://github.com/pyca/verified-garbage>
   the Impl/ and proof framework (Proof/Framework/) modules it imports,
   under proofs/verified-garbage/VerifiedGarbage, which admin/import-vg-models
   copies byte for byte from verified-garbage
-  at the same commit, so they carry no SPDX comment; this entry names
-  their license.
+  at the same commit, but for the edits its PATCHES lists, each file it
+  changes saying so in its first lines, so they carry no SPDX comment;
+  this entry names their license.
   Copyright (c) Individual contributors.
   License: Apache-2.0 OR BSD-3-Clause, taken under Apache-2.0.
   verified-garbage has no NOTICE file.
+
+Beneficial AI Foundation's elliptic-curve
+<https://github.com/Beneficial-AI-Foundation/elliptic-curve>
+
+  What: proofs/elliptic-curve, rind's fork of its Lean library of
+  elliptic curves, which the curve25519-dalek specs in
+  proofs/curve25519-dalek state X25519 and edwards25519 over, at the
+  commit its RIND.md names. Its files carry upstream's own copyright
+  headers but no SPDX comment; this entry names their license. The files
+  RIND.md lists as changed say so in their headers.
+  Copyright (c) 2026 The Beneficial AI Foundation. All rights reserved.
+  License: Apache-2.0. elliptic-curve has no NOTICE file.
 
 libsecp256k1 <https://github.com/bitcoin-core/secp256k1>
 

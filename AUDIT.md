@@ -26,7 +26,9 @@ what counts as a vulnerability. The code under review:
 - The language bindings: `rind-dart`, a C ABI for Dart's FFI, and
   `rind-python` (pyrind), on PyO3.
 - `rind-openssl`, an OpenSSL 3 provider: a C ABI that OpenSSL loads, backing
-  X25519 and Ed25519.
+  X25519, Ed25519, ML-KEM, and ML-DSA, plus ECDSA and ECDH on P-256, P-384,
+  and P-521 when `ec = 1` is set. See the
+  [provider's algorithm list](rind-openssl/README.md#algorithms).
 
 [ALGORITHMS.md](ALGORITHMS.md) says whose code runs each algorithm on each
 CPU tier, and [PLATFORMS.md](PLATFORMS.md) which CPU features each tier
@@ -289,8 +291,8 @@ Hand-written arithmetic no proof covers, by where it came from:
 - **aws-lc's, BoringSSL's, and OpenSSL's assembly** that rind runs without a
   ✓, such as ChaCha20-Poly1305 on x86_64, RSAZ, the exponentiation's
   `bn_power5` and `bn_powerx5`, the AVX2 and SHA512-instruction SHA-2, VAES AES-GCM, and all of
-  armv7's but its NEON GHASH, its SHA-256 with the crypto extension, its
-  NEON SHA-384/512, and BoringSSL's NEON X25519. Vectors and fuzzing reach each on its tier; aws-lc-rs, which runs
+  armv7's but its NEON GHASH, its SHA-256 (proven correct on every tier, not
+  yet constant-time), its NEON SHA-384/512, and BoringSSL's NEON X25519. Vectors and fuzzing reach each on its tier; aws-lc-rs, which runs
   that code too, checks only the glue, and the independent oracle checks the
   routine. rind's structured copies of aws-lc's aarch64 ChaCha20-Poly1305
   and its x86_64 AVX2 seal and open are proven constant-time but not correct, and
@@ -310,7 +312,8 @@ Hand-written arithmetic no proof covers, by where it came from:
 - **Ports to Rust**: mlkem-native's and mldsa-native's C, outside their CBMC
   proofs; curve25519-dalek's AVX2 backend, for Ed25519 verification and
   edwards25519's constant-time multiplication on x86_64 without ADX and on
-  Zen 3; and aws-lc's constant-time SSE2 AES and integer GHASH.
+  Zen 3, and for Ed25519 verification on Coffee Lake U0; and aws-lc's
+  constant-time SSE2 AES and integer GHASH.
   `low::generic::mldsa_poly::backend_matches_port` checks the ML-DSA port
   against the AVX2 and Neon routines.
 - **curve25519-dalek's serial backend**, Ed25519 and ristretto255 on armv7
@@ -389,6 +392,7 @@ counts out, since nearly every change to `low` moves them:
 | `rind/src/test.rs` | a test helper | `SAFETY:` comments |
 | `rind-aws-lc-rs/src` | `Send` and `Sync` for the KEM keys, bounded as aws-lc-rs bounds them | `SAFETY:` comments, and a compile-time check that what the keys hold is `Send` and `Sync` |
 | `rind-signature/src` | a cast that lends rind's public key, inside its key pair, as the `repr(transparent)` wrapper `VerifyingKey`, so `KeypairRef`'s `AsRef` borrows the copy the pair wipes on drop | `SAFETY:` comments, and `rind-signature/tests/zeroing.rs` |
+| `rind-kem/src` | a cast that lends rind's encapsulation key as its `repr(transparent)` wrapper | `SAFETY:` comment and `rind-kem/tests/zeroing.rs` |
 | `rind-dart` | the C ABI Dart's FFI calls | `SAFETY:` comments, `dart test`, and ctgrind over its exports |
 | `rind-python` | Python's buffer protocol | `SAFETY:` comments |
 | `rind-openssl` | the C ABI OpenSSL's core calls, and the `OSSL_PARAM` arrays it passes | `SAFETY:` comments, `fuzz::openssl`, and OpenSSL's own tests with it loaded |

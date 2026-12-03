@@ -697,6 +697,8 @@ impl ServerSetup {
 
     /// Encodes the setup as [`Self::from_bytes`] loads it.
     pub fn to_bytes(&self) -> SetupBytes {
+        let _entry = Entry::new_secret();
+        Entry::assert_secret_held();
         SetupBytes(self.bytes.clone())
     }
 

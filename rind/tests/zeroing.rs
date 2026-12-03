@@ -369,6 +369,7 @@ fn mlkem() {
     use rind::kem::*;
     fn check<A: Algorithm>() {
         let key = DecapsulationKey::<A>::generate().unwrap();
+        check_zeroed_on_drop(Box::pin(key.public_key().clone()));
         let (ciphertext, secret) = key.public_key().encapsulate().unwrap();
         check_zeroed_on_drop(Box::pin(secret));
         let decapsulated = DecapsulationKey::<A>::generate()
