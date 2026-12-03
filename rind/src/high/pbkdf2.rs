@@ -218,9 +218,9 @@ impl Rind {
         let mut ctx = salted.clone();
         ctx.update(&index.to_be_bytes());
         let mut t = ctx.finish();
-        let rounds = iterations.get() - 1;
-        if rounds > 0 {
-            self.0.chain(&mut t, rounds);
+        // One iteration chains nothing, so skips the call.
+        if iterations.get() > 1 {
+            self.0.chain(&mut t, iterations.get());
         }
         t
     }

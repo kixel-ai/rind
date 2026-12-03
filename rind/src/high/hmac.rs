@@ -82,7 +82,7 @@ impl<H: Hash> HmacKey<H> {
     }
 
     /// PBKDF2's rounds after the first: XORs into `t`, which holds the
-    /// first, each of `rounds` tags chained from it.
+    /// first, each later tag chained from it, up to the `iterations`th.
     #[allow(
         clippy::needless_range_loop,
         reason = "Aeneas cannot translate the zip it suggests"
@@ -91,9 +91,9 @@ impl<H: Hash> HmacKey<H> {
         clippy::indexing_slicing,
         reason = "t and u are digests of H, so sum.len() = u.len() and i < sum.len()"
     )]
-    pub(crate) fn chain(&self, t: &mut Digest, rounds: u32) {
+    pub(crate) fn chain(&self, t: &mut Digest, iterations: u32) {
         let mut u = *t;
-        for _ in 0..rounds {
+        for _ in 1..iterations {
             u = self.sign(u.as_ref());
             // Indexes rather than zipping `iter_mut`, which Aeneas cannot
             // translate; slicing `u` to `t`'s length elides the bounds checks.
@@ -127,11 +127,12 @@ impl HmacKey<Sha256> {
         clippy::indexing_slicing,
         reason = "t is a SHA-256 digest, 32 bytes, and i < 32"
     )]
-    pub(crate) fn chain_sha256(&self, t: &mut Digest, rounds: u32) {
+    pub(crate) fn chain_sha256(&self, t: &mut Digest, iterations: u32) {
+        let first = *t;
         let mut sum = [0u8; 32];
-        sum.copy_from_slice(&t.as_ref()[..32]);
+        sum.copy_from_slice(&first.as_ref()[..32]);
         let mut u = sum;
-        for _ in 0..rounds {
+        for _ in 1..iterations {
             u = self.outer.0.finish_with(&self.inner.0.finish_with(&u));
             for i in 0..32 {
                 sum[i] ^= u[i];
@@ -268,10 +269,10 @@ impl Key {
     }
 
     /// PBKDF2's rounds after the first: XORs into `t`, which holds the
-    /// first, each of `rounds` tags chained from it, for callers that have
-    /// entered.
-    pub(super) fn chain(&self, t: &mut Digest, rounds: u32) {
-        self.0.chain(t, rounds)
+    /// first, each later tag chained from it, up to the `iterations`th, for
+    /// callers that have entered.
+    pub(super) fn chain(&self, t: &mut Digest, iterations: u32) {
+        self.0.chain(t, iterations)
     }
 
     /// Starts a tag computation, for callers that will not keep it.
@@ -423,12 +424,12 @@ impl Keyed {
         }
     }
 
-    fn chain(&self, t: &mut Digest, rounds: u32) {
+    fn chain(&self, t: &mut Digest, iterations: u32) {
         match self {
-            Self::Sha1(key) => key.chain(t, rounds),
-            Self::Sha256(key) => key.chain(t, rounds),
-            Self::Sha384(key) => key.chain(t, rounds),
-            Self::Sha512(key) => key.chain(t, rounds),
+            Self::Sha1(key) => key.chain(t, iterations),
+            Self::Sha256(key) => key.chain(t, iterations),
+            Self::Sha384(key) => key.chain(t, iterations),
+            Self::Sha512(key) => key.chain(t, iterations),
         }
     }
 
@@ -590,8 +591,8 @@ impl<H: HmacHash> Keying<H> {
         (self.ops.get().start)(&self.key)
     }
 
-    fn chain(&self, t: &mut Digest, rounds: u32) {
-        (self.ops.get().chain)(&self.key, t, rounds)
+    fn chain(&self, t: &mut Digest, iterations: u32) {
+        (self.ops.get().chain)(&self.key, t, iterations)
     }
 }
 
