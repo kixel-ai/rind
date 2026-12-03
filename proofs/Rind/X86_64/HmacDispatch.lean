@@ -381,8 +381,8 @@ The model departs from the Rust in five ways, and adds no axiom:
   names.
 - `ZeroableRef` is the reference it holds, and wiping on drop is left out, as
   the translation leaves out every drop.
-- `Entry::assert_secret_held`, a debug check that computes nothing, is left
-  out.
+- `Entry::assert_secret_held` is left out: it checks only in debug test
+  builds, which the translation is not of.
 -/
 
 namespace rind.x86_64
