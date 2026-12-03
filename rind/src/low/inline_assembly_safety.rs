@@ -33,13 +33,13 @@
 //!
 //! Rust itself ensures the correct alignment of slices
 //! (eg. `&[u64; 4].as_ptr()` is always correctly aligned according
-//! to the required alignment of `u64`.)  Note that `s2n-bignum`'s
-//! verification does not require alignment, but whether unaligned
-//! accesses are unsound is architecturally defined.  The x86_64 ML-KEM
-//! and ML-DSA routines load and store their polynomials with `vmovdqa`,
-//! which faults unless the address is 32-byte aligned, so each asserts
-//! that alignment or takes a type aligned to 32 bytes, such as
-//! `MldsaPoly`.
+//! to the required alignment of `u64`.)  Most of `s2n-bignum`'s
+//! theorems do not require alignment, but whether unaligned accesses are
+//! unsound is architecturally defined.  The x86_64 ML-KEM and ML-DSA
+//! routines load and store their polynomials with `vmovdqa`, which faults
+//! unless the address is 32-byte aligned, and their theorems assume that
+//! alignment, so each asserts it or takes a type aligned to 32 bytes,
+//! such as `MldsaPoly`.
 //!
 //! ## Incorrect clobbered registers
 //!

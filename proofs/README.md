@@ -262,7 +262,9 @@ those inputs, in any worktree, restores in under a second.
   `MLDSA_POINTWISE_ACC_L7_CORRECT`, s2n-bignum's proofs that the blocks in
   `low::<arch>::mldsa_pointwise_acc_l4`, `l5`, and `l7`, its AVX2 and NEON
   ML-DSA routines, write each coefficient of their 4, 5, or 7 rows' summed
-  pointwise products times `2^-32` mod `q`, without upstream's hypothesis
+  pointwise products times `2^-32` mod `q`, within `q - 1` in magnitude,
+  when the first input's coefficients are within `q - 1` and the second's
+  within `9q - 1`. They drop upstream's hypothesis
   that the two inputs do not overlap: the Rust wrappers borrow both as
   shared references, which may alias, and the routines only read them. Each
   theorem ends where its block does, on aarch64 before the RET the block
@@ -540,7 +542,9 @@ lemmas also cover the integer rounding formula in key generation (Algorithm
 35) and the endpoint tests for making a hint in signing (Algorithm 39).
 `pointwiseAcc_spec` there proves the NEON multiply-accumulate dispatch, for
 the 4, 5, or 7 rows of each parameter set, writes the rows' summed pointwise
-products times `2^-32` mod `q`, from rind's HOL Light theorems of its three
+products times `2^-32` mod `q`, within `q - 1` in magnitude, when the first
+input's coefficients are within `q - 1` and the second's within `9q - 1`,
+from rind's HOL Light theorems of its three
 blocks, which, unlike s2n-bignum's, let the two borrowed inputs overlap.
 The construction proofs remain open.
 A pin that changes the

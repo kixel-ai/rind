@@ -392,7 +392,3 @@ let MLDSA_POINTWISE_ACC_L4_CORRECT = prove
       else just null_inst [] in
     let all_thms = map2 prove_pair (0--255) pairs in
     ACCEPT_TAC(end_itlist CONJ all_thms)));;
-
-(* ========================================================================= *)
-(* Subroutine form                                                           *)
-(* ========================================================================= *)

@@ -187,7 +187,7 @@ UNSAFE = [
     (
         "rind/src/low/generic/",
         "SSE2 intrinsics in `aes_nohw`, Argon2's memory of blocks set one at a time, `ReuseCache`'s one-time "
-        "initialization, the volatile wipe, a cast between same-layout arrays, the link section that puts "
+        "initialization, the volatile wipe, the link section that puts "
         "SHA-256's constants in ESP-IDF's internal RAM, and MD5's empty `asm!` barrier",
         "each block's `SAFETY:` comment; Miri checks `ReuseCache` and the wipe",
     ),

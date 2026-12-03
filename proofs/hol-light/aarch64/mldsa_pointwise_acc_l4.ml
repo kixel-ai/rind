@@ -197,7 +197,7 @@ let MLDSA_POINTWISE_ACC_L4_CORRECT = prove
   STRIP_TAC THEN
   DISCARD_MATCHING_ASSUMPTIONS [`read (memory :> bytes32 a) s = x`] THEN
 
-  (* Simulate all 1463 instructions with SIMD simplification *)
+  (* Simulate all 1447 instructions with SIMD simplification *)
   MAP_EVERY (fun n -> ARM_STEPS_TAC MLDSA_POINTWISE_ACC_L4_EXEC [n] THEN
                       SIMD_SIMPLIFY_TAC[arm_mldsa_pointwise_montred'])
         (1--1447) THEN
