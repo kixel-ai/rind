@@ -159,9 +159,11 @@ CPU path, with the sets it builds for what the samples lack.
 
 These suites run wherever the [tier table](#tiers) runs the tests, including
 the forced portable backend. The nightly `build.yml` runs the million-case
-accumulation in native release builds, on every denied x86_64/aarch64 tier,
-and through `just portable`. `just armv7` and `x86-cpu.yml`'s SDE models use
-the default 10,000 cases, even though they build in release mode.
+accumulation once per distinct ML-KEM-768 path in native release builds and
+through `just portable`. Every CPU mask checks dispatch and the 10,000-case
+digest. The tier loop reruns the TLS and DTLS adapters on the AES-denied mask
+to exercise their ChaCha20-Poly1305 preference. `just armv7` and
+`x86-cpu.yml`'s SDE models use the default 10,000 cases in release builds.
 
 ## Undefined behavior
 

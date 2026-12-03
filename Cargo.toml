@@ -48,6 +48,8 @@ debug = "line-tables-only"
 [profile.test-fast]
 inherits = "test"
 opt-level = 1
+# mbx cannot safely reuse incremental state with rustc's local ThinLTO.
+lto = "off"
 
 [profile.dev.build-override]
 # Left unset, cargo gives a build dependency debuginfo only when the same
