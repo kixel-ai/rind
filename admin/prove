@@ -2805,6 +2805,9 @@ for file in QuicDispatch Dispatch P256Dispatch P384Dispatch ChaCha20 CtEqual X25
     sed 's/X86_64/Armv7/g; s/x86_64/armv7/g; s/low\.armv7\.cpu/low.arm.cpu/g; s/Rind\.Armv7\.S2nBignum/Rind.Armv7.Curve25519/; s/low\.armv7\.curve25519_ifma\.Curve25519Ifma/low.arm.cpu.HaveNeon/g; s/CurveIfmaLadder/NeonCheck/g; s/CurveIfma/NeonCheck/g; s/Rind\.Armv7\.AwsLc/Rind.Armv7.Sha512Entry/' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Armv7/$file.lean"
 done
+# armv7 proves no X-Wing, and its translation does not reach X-Wing's X25519
+# key wrappers, so its X25519 copy leaves out their theorems.
+sed -i '/-- BEGIN xwing/,/-- END xwing/d' proofs/Rind/Armv7/X25519.lean
 # armv7's AEAD model leaves out `RandomizedNonceKey`, whose XChaCha20-Poly1305
 # its translation does not reach. Its AES-GCM API and custom-IV key are over
 # `Rind.Armv7.AesGcm`, which proves under x86_64's names what x86_64's
