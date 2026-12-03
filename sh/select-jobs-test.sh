@@ -37,7 +37,7 @@ ctgrind_output=$(select_jobs "$ctgrind" 'build:ubuntu-latest,debug armv7:debug,n
 [[ $(select_jobs "$ctgrind" 'armv7:no-neon,debug build:debug,ubuntu-latest') == "$ctgrind_output" ]] ||
     fail 'reordered ctgrind dispatch changed its outputs'
 grep -Fxq 'jobs=["build","armv7"]' <<<"$ctgrind_output" || fail 'ctgrind job order changed'
-grep -Fxq 'exclude={"build":[{"os":"ubuntu-24.04-arm"},{"build":"release"}],"armv7":[{"suite":"unit"},{"suite":"wycheproof"},{"suite":"adapters"},{"build":"release"}]}' \
+grep -Fxq 'exclude={"build":[{"os":"ubuntu-24.04-arm"},{"build":"release"}],"armv7":[{"suite":"unit"},{"suite":"adapters"},{"build":"release"}]}' \
     <<<"$ctgrind_output" || fail 'ctgrind matrix exclusions changed'
 key=$(sed -n 's/^key=//p' <<<"$ctgrind_output")
 other_key=$(select_jobs "$ctgrind" 'build:ubuntu-latest,debug armv7:release,no-neon' | sed -n 's/^key=//p')
@@ -61,6 +61,7 @@ reject "$ctgrind" 'armv7:debug armv7:release' 'name each job once'
 reject "$ctgrind" 'armv7:debug,debug' 'values once'
 reject "$ctgrind" 'armv7:debug,release' 'naming every value of an axis'
 reject "$ctgrind" 'armv7:imaginary' 'has no row value imaginary'
+reject "$ctgrind" 'armv7:wycheproof' 'has no row value wycheproof'
 reject "$ctgrind" 'x86_64-portable:no-adx' 'takes no row filter'
 reject "$prove" 'lean  cosim' 'separate entries with single spaces'
 reject "$prove" 'lean cosim lean' 'name each job once'

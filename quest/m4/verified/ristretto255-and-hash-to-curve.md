@@ -16,10 +16,6 @@ Decided 2026-11-28 (maintainer, `/quest-plan`): ✅ split protocol and group pro
   - Trace each other suite to its actual map. OPRF's ristretto255 suite expands 64 bytes and calls the RFC 9496 map above. The two ECVRF suites use RFC 9381 try-and-increment in `high/vrf.rs`, owned by the [ECVRF quest](/quest/m4/verified/protocols-vrf-oprf-frost.md).
 - Pin the exported group and hash-to-curve theorems in `proofs/Rind/{X86_64,Aarch64}/Axioms.lean`.
 
-## Required
-
-- [Hash-to-curve's shared message expansion](/quest/m4/verified/expand-message-xmd.md) - supplies the SHA-2 expansion theorem for the suite proofs
-
 ## Related
 
 - [The AVX2 multiplication proof](/quest/m4/verified/ristretto255-avx2-mul.md) - proves ristretto255's scalar multiplication where x86_64 runs it on AVX2
