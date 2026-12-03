@@ -36,8 +36,10 @@
 //! to the required alignment of `u64`.)  Note that `s2n-bignum`'s
 //! verification does not require alignment, but whether unaligned
 //! accesses are unsound is architecturally defined.  The x86_64 ML-KEM
-//! routines load and store their polynomials with `vmovdqa`, which faults
-//! unless the address is 32-byte aligned, so each asserts that alignment.
+//! and ML-DSA routines load and store their polynomials with `vmovdqa`,
+//! which faults unless the address is 32-byte aligned, so each asserts
+//! that alignment or takes a type aligned to 32 bytes, such as
+//! `MldsaPoly`.
 //!
 //! ## Incorrect clobbered registers
 //!
