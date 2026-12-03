@@ -396,8 +396,7 @@ pub(crate) mod tests {
             let mut longest = vec![0; 255 * size];
             expand(hash, &[b"msg"], b"d", &mut longest).unwrap();
 
-            // Each output is a prefix of a longer one's within a hash, but
-            // the length is hashed in, so not across lengths.
+            // The length in b_0 gives different output lengths distinct hash inputs.
             let mut short = [0; 31];
             expand(hash, &[b"msg"], b"d", &mut short).unwrap();
             assert_ne!(short[..], longest[..31]);
