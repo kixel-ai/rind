@@ -642,9 +642,9 @@ result_key() {
 # kind.
 hol_light_proofs=() hol_light_data=()
 while IFS= read -r line || [[ -n $line ]]; do
-    if [[ $line =~ ^proof\ ((aarch64|x86_64|armv7)\ [A-Za-z0-9_]+\.((bin|o)\ [^\ ]+|ml))$ ]]; then
+    if [[ $line =~ ^proof\ ((aarch64|x86_64|armv7)\ [A-Za-z0-9_]+\.((bin|o)\ [A-Za-z0-9_:.-]+|ml))$ ]]; then
         hol_light_proofs+=("${BASH_REMATCH[1]}")
-    elif [[ $line =~ ^data\ ((aarch64|x86_64|armv7)\ [A-Za-z0-9_]+\.bin\ [^\ ]+(\ [1-9][0-9]*)?)$ ]]; then
+    elif [[ $line =~ ^data\ ((aarch64|x86_64|armv7)\ [A-Za-z0-9_]+\.bin\ [A-Za-z0-9_:.-]+(\ [1-9][0-9]*)?)$ ]]; then
         hol_light_data+=("${BASH_REMATCH[1]}")
     elif [[ -n $line && $line != '#'* ]]; then
         echo "admin/prove: proofs/hol-light/objects.txt: cannot parse: $line" >&2

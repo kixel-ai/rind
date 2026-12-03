@@ -84,8 +84,8 @@ def tool(name, *args):
 
 
 # A line of `proofs/hol-light/objects.txt`, as `admin/prove` parses it.
-HOL_LIGHT_PROOF = re.compile(r"proof (aarch64|x86_64|armv7) [A-Za-z0-9_]+\.(?:(bin|o) ([^ ]+)|ml)")
-HOL_LIGHT_DATA = re.compile(r"data (aarch64|x86_64|armv7) [A-Za-z0-9_]+\.bin ([^ ]+)( [1-9][0-9]*)?")
+HOL_LIGHT_PROOF = re.compile(r"proof (aarch64|x86_64|armv7) [A-Za-z0-9_]+\.(?:(bin|o) ([A-Za-z0-9_:.-]+)|ml)")
+HOL_LIGHT_DATA = re.compile(r"data (aarch64|x86_64|armv7) [A-Za-z0-9_]+\.bin ([A-Za-z0-9_:.-]+)( [1-9][0-9]*)?")
 
 
 def routines():
