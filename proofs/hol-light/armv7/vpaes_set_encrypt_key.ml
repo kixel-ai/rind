@@ -8,6 +8,14 @@
 needs "armv7/vpaes_ctr32.ml";;
 needs "aarch32/proofs/consttime.ml";;
 
+(* The setup shares the CTR extraction. Check that the ABI entry point
+   proved below is the symbol that rind calls in the release object. *)
+let () =
+  let symbols = Bytes.to_string (load_file "armv7/vpaes_ctr32.symbols") in
+  if not (List.mem (Printf.sprintf "vpaes_set_encrypt_key %d" 0x9b0)
+                   (String.split_on_char '\n' symbols)) then
+    failwith "vpaes_set_encrypt_key: expected the entry at offset 0x9b0";;
+
 (* The 16 low-nibble and 16 high-nibble entries fill Q14 and Q15. All
    lookups use VTBL on those registers after the one 32-byte load. *)
 let vpaes_transform = new_definition
@@ -443,6 +451,36 @@ let VPAES_128_FIRST = prove
   CONV_TAC(TOP_DEPTH_CONV let_CONV) THEN REWRITE_TAC[MAP; EL; HD] THEN
   REWRITE_TAC[word_join4_32_128; word_split128_4x32] THEN BITBLAST_TAC);;
 
+(* Four consecutive words of the six-word AES-192 recurrence. A round key
+   starts every four words, whereas the schedule_round input advances by six. *)
+let vpaes_192_quad = new_definition
+ `vpaes_192_quad key i = word_join4_32_128
+   (aes192_key_word key i, aes192_key_word key (i+1),
+    aes192_key_word key (i+2), aes192_key_word key (i+3))`;;
+
+let VPAES_192_KEY = prove
+ (`!key j. j < 13 ==> EL j (aes192_key_expansion key) = vpaes_192_quad key (4*j)`,
+  SIMP_TAC[aes192_key_expansion; EL_LIST_OF_SEQ; vpaes_192_quad]);;
+
+let VPAES_192_STEPS = map (fun i ->
+  let n = mk_small_numeral in
+  let word_at = `aes192_key_word key` in
+  let step j =
+    (REWR_CONV (SPEC_ALL aes192_key_word) THENC
+     RATOR_CONV (RATOR_CONV (RAND_CONV NUM_REDUCE_CONV)) THENC
+     REWRITE_CONV[COND_CLAUSES] THENC NUM_REDUCE_CONV)
+     (mk_comb(word_at,n j)) in
+  let k = 6*i in
+  let words = map step ((k+6)--(k+9)) in
+  let rc = CONV_RULE (LAND_CONV (RATOR_CONV (RAND_CONV (NUM_REDUCE_CONV THENC WORD_REDUCE_CONV))))
+     (el i VPAES_RCON_WORDS) in
+  let tm = vsubst [VPAES_RC i,`rc:int128`; n k,`k:num`; n (k+2),`l:num`; n (k+6),`m:num`]
+    `!key. vpaes_next rc (vpaes_192_quad key k) (vpaes_192_quad key l) =
+           vpaes_tmap (word_bytereverse (vpaes_192_quad key m))` in
+  prove(tm, GEN_TAC THEN REWRITE_TAC[vpaes_next; vpaes_192_quad; GSYM vpaes_pack; rc] THEN
+    CONV_TAC NUM_REDUCE_CONV THEN REWRITE_TAC[VPAES_EXPAND_FOUR] THEN
+    CONV_TAC(TOP_DEPTH_CONV let_CONV) THEN REWRITE_TAC words)) (0--7);;
+
 let VPAES_JOIN_SPLIT = prove
  (`!k. word_join4_32_128 (word_split128_4x32 k) = k`,
   GEN_TAC THEN REWRITE_TAC[word_join4_32_128; word_split128_4x32] THEN BITBLAST_TAC);;
@@ -695,6 +733,65 @@ let VPAES_SCHEDULE_128_LOOP_CORRECT = prove
    [CONV_TAC EXPAND_CASES_CONV THEN CONV_TAC NUM_REDUCE_CONV THEN
     ASM_SIMP_TAC[VPAES_SCHEDULE_EL; ARITH; WORD_ADD_0; VPAES_128_FIRST];
     DISCHARGE_SAFETY_PROPERTY_TAC]);;
+
+(* From the public entry to its caller. The outer push saves 24 bytes of
+   integer registers and 64 bytes of vector registers. The schedule core
+   saves another 8 bytes before calling the first-key helper. *)
+let VPAES_SET_128_GOAL =
+ `exists f_events. !e src dst key pc stackpointer returnaddress.
+    128 divides pc /\ aarch32_nowrap (word pc) 0xbe4 /\ aarch32_nowrap src 16 /\
+    aarch32_nowrap dst 244 /\ aarch32_bx_target returnaddress /\ aligned 4 stackpointer /\
+    aarch32_nowrap (word_sub stackpointer (word 96)) 96 /\
+    ALL (nonoverlapping (word_sub stackpointer (word 96),96)) [word pc,0xbe4; src,16; dst,244] /\
+    nonoverlapping (word pc,0xbe4) (dst,244) /\ nonoverlapping (src,16) (dst,244)
+    ==> ensures aarch32
+      (\s. aligned_bytes_loaded s (word pc) vpaes_ctr32_mc /\ read PC s = word (pc + 0x9b0) /\
+           read SP s = stackpointer /\ read LR s = returnaddress /\
+           C_ARGUMENTS [src; word 128; dst] s /\
+           read (memory :> bytes128 src) s = word_bytereverse key /\ read events s = e)
+      (\s. read PC s = returnaddress /\ C_RETURN s = word 0 /\
+           read (memory :> bytes32 (word_add dst (word 240))) s = word 9 /\
+           (!j. j < 11 ==> read (memory :> bytes128 (word_add dst (word (16*j)))) s =
+                           EL j (vpaes_schedule 9 (aes128_key_expansion key))) /\
+           (?e2. read events s = APPEND e2 e /\ e2 = f_events src dst pc stackpointer returnaddress /\
+                 memaccess_inbounds e2 [word pc,0xbe4; src,16; word_sub stackpointer (word 96),96]
+                                       [dst,244; word_sub stackpointer (word 96),96]))
+      (MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI ,,
+       MAYCHANGE [memory :> bytes(dst,244); memory :> bytes(word_sub stackpointer (word 96),96)])`;;
+
+let VPAES_SUB96 = WORD_BLAST `word_sub (sp:int32) (word 96) = word_add sp (word 4294967200)`;;
+
+let VPAES_SET_ENCRYPT_KEY_128_SUBROUTINE_CORRECT = prove
+ (VPAES_SET_128_GOAL,
+  X_CHOOSE_THEN `f_events_callee:int32->num->aarch32_uarch_event list` (LABEL_TAC "loop")
+    VPAES_SCHEDULE_128_LOOP_CORRECT THEN META_EXISTS_TAC THEN
+  REWRITE_TAC[fst VPAES_CTR32_EXEC; C_ARGUMENTS; C_RETURN;
+              MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI; ALL; SOME_FLAGS] THEN
+  REPEAT GEN_TAC THEN DISCH_THEN(fun th ->
+    STRIP_ASSUME_TAC th THEN STRIP_ASSUME_TAC(REWRITE_RULE[VPAES_SUB96] th)) THEN
+  SUBGOAL_THEN `aarch32_nowrap dst 16` ASSUME_TAC THENL
+   [MATCH_MP_TAC VPAES_NOWRAP_MONO THEN EXISTS_TAC `244` THEN ASM_REWRITE_TAC[] THEN ARITH_TAC; ALL_TAC] THEN
+  ENSURES_EXISTING_PRESERVED_TAC `SP` THEN
+  MAP_EVERY (fun c -> ENSURES_PRESERVED_TAC ("init_" ^ fst(dest_const c)) c)
+    [`R7`; `R8`; `R9`; `R10`; `R11`; `Q4`; `Q5`; `Q6`; `Q7`] THEN
+  ENSURES_INIT_TAC "s0" THEN CTR_STEPS_TAC (1--9) THEN
+  VPAES_SCHEDULE_CALL_TAC 10 [`pc:num`; `src:int32`; `dst:int32`; `word_bytereverse key:int128`]
+    VPAES_SCHEDULE_FIRST_ENCRYPT_CORRECT [] THEN
+  CTR_STEPS_TAC (11--13) THEN
+  REMOVE_THEN "loop" (MP_TAC o SPECL [`read events s13`; `pc:num`; `dst:int32`; `key:int128`]) THEN
+  ASM_REWRITE_TAC[SOME_FLAGS; fst VPAES_CTR32_EXEC] THEN
+  AARCH32_BIGSTEP_TAC VPAES_CTR32_EXEC "s14" THEN CTR_STEPS_TAC (15--18) THEN
+  ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[AARCH32_JOIN_HALVES] THEN
+  CONJ_TAC THENL
+   [SAFE_META_EXISTS_TAC allowed_vars_e THEN CONJ_TAC THENL [EXISTS_E2_TAC allowed_vars_e; ALL_TAC] THEN
+    CONJ_TAC THENL [FULL_UNIFY_F_EVENTS_TAC; ALL_TAC] THEN
+    REWRITE_TAC[APPEND_NIL; CONJUNCT1 APPEND; MEMACCESS_INBOUNDS_APPEND] THEN
+    REPEAT CONJ_TAC THEN TRY (DISCHARGE_MEMACCESS_INBOUNDS_USING_ASM_TAC THEN NO_TAC) THEN
+    REWRITE_TAC[WORD_BLAST `word_add sp (word 4294967200):int32 = word_sub sp (word 96)`;
+                WORD_BLAST `word_add sp (word 4294967208):int32 = word_add (word_sub sp (word 96)) (word 8)`;
+                WORD_BLAST `word_add sp (word 4294967272):int32 = word_add (word_sub sp (word 96)) (word 72)`] THEN
+    DISCHARGE_CONCRETE_MEMACCESS_INBOUNDS_TAC;
+    REWRITE_TAC[VPAES_SUB96] THEN MONOTONE_MAYCHANGE_TAC]);;
 
 (* The key conversion walks the ShiftRows tables in the opposite order from
    key setup. Applying the three-term circulant again cancels its first
