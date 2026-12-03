@@ -56,17 +56,19 @@ the old backend's feature in otherwise the same command.
    on it as well.
 
    Where aws-lc-rs is in the tree, print the features it enables,
-   dev-dependencies included:
+   dev-dependencies included, then in what ships alone:
 
    ```sh
    cargo tree --target all -i aws-lc-rs -f '{p} {f}' --depth 0
    cargo tree --target all -i rustls -f '{p} {f}' --depth 0
+   cargo tree --target all -e normal,build -i aws-lc-rs -f '{p} {f}' --depth 0
    ```
 
    No rind route serves aws-lc-rs's `fips` feature, which rustls's `fips`
-   enables, since rind has no validated FIPS 140-3 module. The patch also
-   cannot serve rustls with both `aws_lc_rs` (or its alias `aws-lc-rs`) and
-   `tls12`, which needs
+   enables, since rind has no validated FIPS 140-3 module. A dev-dependency
+   alone may keep it, unless the tree needs the patch, which replaces
+   dev-dependencies' aws-lc-rs too. The patch also cannot serve rustls with
+   both `aws_lc_rs` (or its alias `aws-lc-rs`) and `tls12`, which needs
    aws-lc-rs's TLS 1.2 PRF ([the TLS 1.2 PRF issue]). rustls enables both by
    default, and Cargo never turns off a feature a dependency enables. Count
    `tls12` as enabled where the project will move to rind-rustls, which
@@ -97,10 +99,11 @@ the old backend's feature in otherwise the same command.
 Stop here, before changing anything, if a dependency in what ships hard-wires
 a ring older than 0.17, or in a library, which cannot patch for its users,
 any ring or aws-lc-rs; if MIGRATING.md lists a crate in the tree as
-Unsupported; if the tree enables aws-lc-rs's `fips`; if the tree needs the
-aws-lc-rs patch while it enables both rustls's `aws_lc_rs` and `tls12`; or if
-the project calls an item rind lacks: for ring's API, one [rind-ring's README]
-leaves out, and for aws-lc-rs's, one [rind-aws-lc-rs's README] leaves out.
+Unsupported; if what ships enables aws-lc-rs's `fips`; if the tree needs the
+aws-lc-rs patch while it enables aws-lc-rs's `fips`, or both rustls's
+`aws_lc_rs` and `tls12`; or if the project calls an item rind lacks: for
+ring's API, one [rind-ring's README] leaves out, and for aws-lc-rs's, one
+[rind-aws-lc-rs's README] leaves out.
 MIGRATING.md on `main` may name items not yet released, which count as
 missing. Check every condition, then report each that holds in the format of
 step 5, without the table, naming the target, dependency path, or item, and
