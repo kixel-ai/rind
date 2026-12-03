@@ -334,13 +334,13 @@ theorem loop_constant_time {body : List Ins}
 and accesses the same addresses in any two runs that agree on its pointers,
 its bound, and the stack pointer, whatever the keys, data, and GHASH state. -/
 theorem encLoop_constant_time :
-    ConstantTime I (fun _ => True) LoopPub (.loop (.block AesGcm8x192.encLoop) (.flags .lt)) :=
+    ConstantTime I (fun _ => True) LoopPub AesGcm8x192.encMainLoop :=
   loop_constant_time (by decide +kernel)
 
 /-- The decrypt main loop's trace depends only on its pointers, its bound,
 and the stack pointer, as the encrypt loop's does. -/
 theorem decLoop_constant_time :
-    ConstantTime I (fun _ => True) LoopPub (.loop (.block AesGcm8x192.decLoop) (.flags .lt)) :=
+    ConstantTime I (fun _ => True) LoopPub AesGcm8x192.decMainLoop :=
   loop_constant_time (by decide +kernel)
 
 end rind.aarch64.gcm8x192

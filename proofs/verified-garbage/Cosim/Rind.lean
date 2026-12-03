@@ -5,8 +5,8 @@ import RindIsa.Proven
 # Cosimulating rind's extension of VG's AArch64 model
 
 Each distinct instruction and branch of the functions rind proves in its
-model (`RindIsa/Proven.lean`), and of the blocks it proves lemmas about
-ahead of their functions (`provenBlocks`), as its machine code
+model (`RindIsa/Proven.lean`), and of the loops it proves ahead of their
+functions (`provenLoops`), as its machine code
 (`Instr.encode`), the words `admin/prove lean` checks rind's build emits,
 run in the model from
 random states and on the CPU from the same ones, as `Cosim/AArch64.lean`
@@ -81,12 +81,12 @@ def condCase : Rind.AArch64.Cond → Gen (Option (Img × Bool))
 def code (i : Rind.AArch64.Instr) : Option ByteArray :=
   i.encode.map fun ws => ws.foldl pushU32 .empty
 
-/-- The blocks of every function rind proves, and the blocks it proves ahead
+/-- The blocks of every function rind proves, and the loops it proves ahead
 of their functions, `n` cases each, with the CPU features each needs; or why
 there are none. -/
 def blocks (n : Nat) : Gen (Except String (List (Block × List String))) := do
-  let (is, cs) := proven.foldl (fun (is, cs) p => let (i, c) := parts p.prog; (is ++ i, cs ++ c)) ([], [])
-  let is := is ++ (provenBlocks.map (·.2)).flatten
+  let progs := proven.map (·.prog) ++ provenLoops.map (·.2)
+  let (is, cs) := progs.foldl (fun (is, cs) p => let (i, c) := parts p; (is ++ i, cs ++ c)) ([], [])
   let mut out := []
   for i in is.eraseDups do
     if let .vg (.adrSym ..) := i then continue

@@ -275,7 +275,7 @@ groups before it from the blocks `v8`–`v15` held at the start
 theorem encMainLoop_ok {s0 : S} {nonce : BitVec 96} {c : Nat} {k : Nat → BitVec 128} {H : BitVec 128}
     {N : Nat} (hs : LoopStatic s0 k H N) (h0 : LoopInv s0 s0 nonce c k H (outs s0 nonce c k) 0) (m : Nat)
     (hm : m < N) (hgo : ∀ i < m, goOn s0 i = true) (hstop : goOn s0 m = false) :
-    ∃ s' t, Exec I (.loop (.block AesGcm8x192.encLoop) (.flags .lt)) s0 t s' ∧
+    ∃ s' t, Exec I AesGcm8x192.encMainLoop s0 t s' ∧
       LoopInv s0 s' nonce c k H (outs s0 nonce c k) (m + 1) := by
   have := loop_ex (fun j s => LoopInv s0 s nonce c k H (outs s0 nonce c k) j) (· < N) (goOn s0)
     (fun j s hI hj => encStep hs j s hI hj) m 0 s0 h0 (fun i hi => by omega)
@@ -288,7 +288,7 @@ ciphertext it read. -/
 theorem decMainLoop_ok {s0 : S} {nonce : BitVec 96} {c : Nat} {k : Nat → BitVec 128} {H : BitVec 128}
     {N : Nat} (hs : LoopStatic s0 k H N) (h0 : LoopInv s0 s0 nonce c k H (ins s0) 0) (m : Nat)
     (hm : m < N) (hgo : ∀ i < m, goOn s0 i = true) (hstop : goOn s0 m = false) :
-    ∃ s' t, Exec I (.loop (.block AesGcm8x192.decLoop) (.flags .lt)) s0 t s' ∧
+    ∃ s' t, Exec I AesGcm8x192.decMainLoop s0 t s' ∧
       LoopInv s0 s' nonce c k H (ins s0) (m + 1) := by
   have := loop_ex (fun j s => LoopInv s0 s nonce c k H (ins s0) j) (· < N) (goOn s0)
     (fun j s hI hj => decStep hs j s hI hj) m 0 s0 h0 (fun i hi => by omega)
