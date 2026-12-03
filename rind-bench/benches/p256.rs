@@ -371,7 +371,7 @@ mod p256_ecdsa_verify {
 
         let public_key = PublicKey(uncompressed_to_coordinates(VERIFY_KEY).unwrap());
         verify(
-            libcrux_sha2::Algorithm::Sha256,
+            libcrux_ecdsa::DigestAlgorithm::Sha256,
             MESSAGE,
             signature,
             &public_key,
@@ -671,7 +671,7 @@ mod p256_ecdsa_sign {
 
         black_box(
             sign(
-                libcrux_sha2::Algorithm::Sha256,
+                libcrux_ecdsa::DigestAlgorithm::Sha256,
                 MESSAGE,
                 signing_key,
                 &mut getrandom::SysRng,
