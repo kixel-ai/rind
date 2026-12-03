@@ -249,7 +249,8 @@ The model departs from the Rust in these ways, and adds no axiom:
   `SharedSecret` and `Message`, 32-byte arrays, and `SharedSecret::as_ref`
   is the array.
 - A `copy_from_slice` of a constant range, whose lengths match so it cannot
-  panic, is the array of the bytes it copies, `mid.xwing.copy`.
+  panic, is the array of the bytes it copies, `mid.xwing.copy`, and
+  `from_seed`'s SHAKE256 is its own definition, `mid.xwing.expand`.
 - `low::ct::secret_slice`, a ctgrind marker that computes nothing, is left
   out.
 - `expect` on `Ciphertext::from_slice` of 1,088 bytes and the
@@ -307,15 +308,19 @@ def mid.xwing.copy {n : Usize} (N : Usize) (src : Std.Array U8 n) (off : Nat)
     (h : off + N.val ≤ n.val) : Std.Array U8 N :=
   Std.Array.make N ((src.val.drop off).take N.val) (by have := src.length_eq; simp; omega)
 
-/-- `DecapKey::from_seed`. -/
-def mid.xwing.DecapKey.from_seed (seed : Std.Array U8 32#usize) : Result (mid.xwing.DecapKey M) := do
-  let _ ← low.entry.Entry.new_secret
+/-- `from_seed`'s `expanded`, its seed's SHAKE256 squeezed into 96 bytes. -/
+def mid.xwing.expand (seed : Std.Array U8 32#usize) : Result (Std.Array U8 96#usize) := do
   let shake ← mid.sha3.Sponge.new 136#usize 31#u8
   let shake ← mid.sha3.Sponge.absorb shake (Std.Array.to_slice seed)
   let squeezing ← mid.sha3.Sponge.finish shake
   let (out, back) ← lift (Std.Array.to_slice_mut (Std.Array.repeat 96#usize 0#u8))
   let (_, out) ← mid.sha3.SqueezingSponge.squeeze squeezing out
-  let expanded := back out
+  ok (back out)
+
+/-- `DecapKey::from_seed`. -/
+def mid.xwing.DecapKey.from_seed (seed : Std.Array U8 32#usize) : Result (mid.xwing.DecapKey M) := do
+  let _ ← low.entry.Entry.new_secret
+  let expanded ← mid.xwing.expand seed
   let mlkem ← M.keygen_internal (mid.xwing.copy 64#usize expanded 0 (by decide))
   let x ← mid.x25519.PrivateKey.from_array (mid.xwing.copy 32#usize expanded 64 (by decide))
   let pk ← mid.x25519.PrivateKey.public_key x

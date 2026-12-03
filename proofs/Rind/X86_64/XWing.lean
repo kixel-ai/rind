@@ -129,15 +129,10 @@ theorem combiner_spec (h : RunsSha3) (ss_m ss_x ct_x pk_x : Std.Array U8 32#usiz
 
 /-! ## SHAKE256's expansion of the seed -/
 
-/-- The sponge `from_seed` runs draws `expanded(sk)`, SHAKE256's 96 bytes. -/
+/-- `expand` draws `expanded(sk)`, SHAKE256's 96 bytes of the seed. -/
 theorem expand_spec (h : RunsSha3) (seed : Std.Array U8 32#usize) :
-    (do
-      let shake ← mid.sha3.Sponge.new 136#usize 31#u8
-      let shake ← mid.sha3.Sponge.absorb shake (Std.Array.to_slice seed)
-      let squeezing ← mid.sha3.Sponge.finish shake
-      let (out, back) ← lift (Std.Array.to_slice_mut (Std.Array.repeat 96#usize 0#u8))
-      let (_, out) ← mid.sha3.SqueezingSponge.squeeze squeezing out
-      ok (back out)) ⦃ e => arr e = expanded (arr seed) ⦄ := by
+    mid.xwing.expand seed ⦃ e => arr e = expanded (arr seed) ⦄ := by
+  unfold mid.xwing.expand
   have hR : 0 < (136#usize).val ∧ (136#usize).val ≤ 200 := by decide
   step with sponge_new_spec 136#usize (by decide) 31#u8 as ⟨sp, hsp⟩
   step with sponge_absorb_spec h hR sp [] hsp _ as ⟨sp1, hsp1⟩
@@ -156,3 +151,449 @@ theorem expand_spec (h : RunsSha3) (seed : Std.Array U8 32#usize) :
   erw [← hs]
   simp only [Std.Array.val_to_slice, List.nil_append, shake256, sponge]
   rfl
+
+/-! ## Copies -/
+
+theorem copy_arr {n : Usize} (N : Usize) (src : Std.Array U8 n) (off : ℕ) (h : off + N.val ≤ n.val) :
+    arr (mid.xwing.copy N src off h) = slice (arr src) off N.val h := by
+  apply vec_eq
+  rw [arr_toList, slice_toList, arr_toList]
+  simp [mid.xwing.copy, bv_take, bv_drop]
+
+theorem slice_slice {n : ℕ} (v : 𝔹 n) (a b c d : ℕ) (h1 : a + b ≤ n) (h2 : c + d ≤ b) :
+    slice (slice v a b h1) c d h2 = slice v (a + c) d (by omega) := by
+  apply vec_eq
+  simp only [slice_toList, List.drop_take, List.drop_drop, List.take_take]
+  congr 1
+  · omega
+
+/-! ## ML-KEM-768's contracts -/
+
+/-- `keygen_internal` of `s = d ‖ z` holds FIPS 203's
+`ML-KEM.KeyGen_internal(d, z)`. -/
+def KeygenHolds (DkHolds : M.DecapKey → 𝔹 1184 → 𝔹 2400 → Prop) (s : Std.Array U8 64#usize) : Prop :=
+  M.keygen_internal s ⦃ dk =>
+    DkHolds dk (KeyGen_internal .ML_KEM_768 (slice (arr s) 0 32 (by simp)) (slice (arr s) 32 32 (by simp))).1
+      (KeyGen_internal .ML_KEM_768 (slice (arr s) 0 32 (by simp)) (slice (arr s) 32 32 (by simp))).2 ⦄
+
+/-- `encapsulation_key` of a key holding `(ek, D)` holds `ek`, and `as_bytes`
+of a key holding `E` is `E`. -/
+def PublicHolds (DkHolds : M.DecapKey → 𝔹 1184 → 𝔹 2400 → Prop) (EkHolds : M.EncapKey → 𝔹 1184 → Prop) :
+    Prop :=
+  (∀ dk E D, DkHolds dk E D → M.encapsulation_key dk ⦃ ek => EkHolds ek E ⦄) ∧
+    ∀ ek E, EkHolds ek E → M.as_bytes ek ⦃ b => arr b = E ⦄
+
+/-! ## Key generation -/
+
+/-- `key` is `expandDecapsulationKey(sk)`: ML-KEM-768's key holds `(pk_M,
+sk_M)`, X25519's scalar is `sk_X`, and it keeps `pk_X`. -/
+def Expands (X : ℕ → ℕ → ℕ) (DkHolds : M.DecapKey → 𝔹 1184 → 𝔹 2400 → Prop) (key : mid.xwing.DecapKey M)
+    (sk : 𝔹 32) : Prop :=
+  DkHolds key.mlkem (expandDecapsulationKey X sk).pkM (expandDecapsulationKey X sk).skM ∧
+    wordsNat key.x.val = numLE (expandDecapsulationKey X sk).skX ∧
+    arr key.pk_x = (expandDecapsulationKey X sk).pkX
+
+/-- `from_seed` is the draft's `expandDecapsulationKey`, given ML-KEM-768's
+key generation from the seed's first 64 expanded bytes. -/
+theorem from_seed_spec (h : Runs) (h3 : RunsSha3) (hi : CurveIfma o)
+    (DkHolds : M.DecapKey → 𝔹 1184 → 𝔹 2400 → Prop) (seed : Std.Array U8 32#usize)
+    (hkg : ∀ s : Std.Array U8 64#usize, arr s = slice (expanded (arr seed)) 0 64 → KeygenHolds M DkHolds s) :
+    mid.xwing.DecapKey.from_seed M seed ⦃ key => Expands M (cpuX25519 o) DkHolds key (arr seed) ⦄ := by
+  have he := h.1
+  obtain ⟨e, he⟩ := he
+  unfold mid.xwing.DecapKey.from_seed
+  rw [he, bind_ok]
+  step with expand_spec h3 seed as ⟨ex, hex⟩
+  have hs : arr (mid.xwing.copy 64#usize ex 0 (by decide)) = slice (expanded (arr seed)) 0 64 := by
+    rw [copy_arr, hex]; rfl
+  have hk := hkg _ hs
+  unfold KeygenHolds at hk
+  step with hk as ⟨dk, hdk⟩
+  step with private_from_array_spec h _ as ⟨x, hx⟩
+  step with public_key_spec h hi x as ⟨pk, hpk⟩
+  step with as_bytes_spec h pk as ⟨pkx, hpkx⟩
+  have hx' : arr (mid.xwing.copy 32#usize ex 64 (by decide)) = slice (expanded (arr seed)) 64 32 := by
+    rw [copy_arr, hex]; rfl
+  simp only [Expands, expandDecapsulationKey]
+  generalize expanded (arr seed) = E at hs hx' ⊢
+  rw [hs] at hdk
+  have h0 : slice (slice E 0 64) 0 32 = slice E 0 32 := by
+    apply vec_eq; simp [slice_toList, List.take_take]
+  have h1 : slice (slice E 0 64) 32 32 = slice E 32 32 := by
+    apply vec_eq; simp [slice_toList, List.drop_take, List.take_take]
+  refine ⟨?_, ?_, ?_⟩
+  · rw [h0, h1] at hdk
+    exact hdk
+  · rw [hx, ← hx', numLE_arr]
+  · apply x25519_bytes
+    rw [hpkx, hpk, cpuX25519Base, numLE_base, hx, ← hx', numLE_arr]
+
+/-- A generated key's seed is the 32 bytes the random source drew, and the
+key is its `expandDecapsulationKey`; a failed draw is refused. The draw itself
+is outside the functional spec. -/
+theorem generate_spec (h : Runs) (h3 : RunsSha3) (hi : CurveIfma o)
+    (DkHolds : M.DecapKey → 𝔹 1184 → 𝔹 2400 → Prop)
+    (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = 32)
+    (hfill : getrandom.fill (Std.Array.repeat 32#usize 0#u8).to_slice = ok (r, out))
+    (hkg : ∀ s : Std.Array U8 64#usize, arr s = slice (expanded (toVec 32 out.val hout)) 0 64 →
+      KeygenHolds M DkHolds s) :
+    mid.xwing.DecapKey.generate M ⦃ res =>
+      match r with
+      | .Ok _ => ∃ key seed, res = .Ok (key, seed) ∧ seed.val = out.val ∧
+          Expands M (cpuX25519 o) DkHolds key (arr seed)
+      | .Err _ => res = .Err .RngFailed ⦄ := by
+  obtain ⟨e, he⟩ := h.1
+  unfold mid.xwing.DecapKey.generate
+  rw [he, bind_ok]
+  step with Std.Array.to_slice_mut_spec (Std.Array.repeat 32#usize 0#u8) as ⟨sl, back, hsl, hback⟩
+  have hs : sl = (Std.Array.repeat 32#usize 0#u8).to_slice := by
+    rw [Slice.eq_iff, hsl, Std.Array.val_to_slice]
+  unfold mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill
+  rw [hs, hfill, bind_ok]
+  subst hback
+  rcases r with _ | err
+  · simp only [core.result.Result.map_err, bind_ok]
+    have hval : (Std.Array.from_slice (Std.Array.repeat 32#usize 0#u8) out).val = out.val :=
+      Std.Array.from_slice_val _ _ hout
+    have harr : arr (Std.Array.from_slice (Std.Array.repeat 32#usize 0#u8) out) = toVec 32 out.val hout := by
+      apply vec_eq; rw [arr_toList, hval]; simp [toVec]
+    step with from_seed_spec M h h3 hi DkHolds _ (by rw [harr]; exact hkg) as ⟨key, hkey⟩
+    exact ⟨key, _, rfl, hval, hkey⟩
+  · simp [core.result.Result.map_err,
+      mid.rng.RandomSourceSystemRandom.fill.closure.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once]
+
+/-! ## The encapsulation key -/
+
+theorem slice_append_left {m n : ℕ} (a : 𝔹 m) (b : 𝔹 n) : slice (a ‖ b) 0 m (by omega) = a := by
+  apply vec_eq
+  rw [slice_toList, append_toList]
+  simp
+
+theorem slice_append_right {m n : ℕ} (a : 𝔹 m) (b : 𝔹 n) : slice (a ‖ b) m n (by omega) = b := by
+  apply vec_eq
+  rw [slice_toList, append_toList]
+  simp
+
+/-- `ek` is the encapsulation key `pk`: it holds `pk`, its `pk_X`, and
+ML-KEM-768's key holding `pk_M`. -/
+def EncapsAs (EkHolds : M.EncapKey → 𝔹 1184 → Prop) (ek : mid.xwing.EncapKey M) (pk : 𝔹 1216) : Prop :=
+  arr ek.bytes = pk ∧ arr ek.pk_x = slice pk 1184 32 ∧ EkHolds ek.mlkem (slice pk 0 1184)
+
+/-- `encapsulation_key` of `expandDecapsulationKey(sk)` is the encapsulation
+key `GenerateKeyPairDerand(sk)` returns, `pk_M ‖ pk_X`. -/
+theorem encapsulation_key_spec (h : Runs) (X : ℕ → ℕ → ℕ) (DkHolds : M.DecapKey → 𝔹 1184 → 𝔹 2400 → Prop)
+    (EkHolds : M.EncapKey → 𝔹 1184 → Prop) (hp : PublicHolds M DkHolds EkHolds) (key : mid.xwing.DecapKey M)
+    (sk : 𝔹 32) (hk : Expands M X DkHolds key sk) :
+    mid.xwing.DecapKey.encapsulation_key M key ⦃ ek => EncapsAs M EkHolds ek (publicKey X sk) ⦄ := by
+  obtain ⟨e, he⟩ := h.2.1
+  unfold mid.xwing.DecapKey.encapsulation_key
+  rw [he, bind_ok]
+  obtain ⟨hdk, -, hpk⟩ := hk
+  step with hp.1 _ _ _ hdk as ⟨ek, hek⟩
+  step with hp.2 _ _ hek as ⟨b, hb⟩
+  simp only [EncapsAs, publicKey]
+  generalize expandDecapsulationKey X sk = E at hb hpk hek ⊢
+  have hbytes : arr (Std.Array.make 1216#usize (b.val ++ key.pk_x.val)) = E.pkM ‖ E.pkX := by
+    apply vec_eq
+    rw [arr_toList, Std.Array.make_val, bv_append, append_toList, ← hb, ← hpk, arr_toList, arr_toList]
+  refine ⟨hbytes, ?_, ?_⟩
+  · rw [hpk, slice_append_right]
+  · rw [slice_append_left]
+    exact hek
+
+/-! ## Parsing -/
+
+/-- ML-KEM-768's `from_bytes` of `b` accepts it exactly when FIPS 203's
+encapsulation key check does, and its key then holds `b`. -/
+def FromBytesHolds (EkHolds : M.EncapKey → 𝔹 1184 → Prop) (b : Std.Array U8 1184#usize) : Prop :=
+  M.from_bytes b ⦃ r =>
+    match r with
+    | .Ok ek => Encaps.KeyCheck .ML_KEM_768 (arr b) = true ∧ EkHolds ek (arr b)
+    | .Err _ => Encaps.KeyCheck .ML_KEM_768 (arr b) = false ⦄
+
+/-- `EncapKey::from_bytes` refuses all but 1,216 bytes, and of those accepts
+exactly the ones whose first 1,184 pass ML-KEM-768's encapsulation key check,
+whatever their last 32, X25519's. -/
+theorem from_bytes_spec (h : Runs) (EkHolds : M.EncapKey → 𝔹 1184 → Prop) (input : Slice U8)
+    (hfb : ∀ b : Std.Array U8 1184#usize, b.val = input.val.take 1184 → FromBytesHolds M EkHolds b) :
+    mid.xwing.EncapKey.from_bytes M input ⦃ r =>
+      if hl : input.length = 1216 then
+        match r with
+        | .Ok ek => Encaps.KeyCheck .ML_KEM_768 (slice (toVec 1216 input.val hl) 0 1184) = true ∧
+            EncapsAs M EkHolds ek (toVec 1216 input.val hl)
+        | .Err _ => Encaps.KeyCheck .ML_KEM_768 (slice (toVec 1216 input.val hl) 0 1184) = false
+      else r = .Err (.KeyRejected .WrongLength) ⦄ := by
+  obtain ⟨e, he⟩ := h.2.1
+  unfold mid.xwing.EncapKey.from_bytes
+  rw [he, bind_ok]
+  by_cases hl : input.length = 1216
+  · simp only [hl, ↓reduceDIte]
+    have hb : arr (Std.Array.make 1216#usize input.val hl) = toVec 1216 input.val hl := by
+      apply vec_eq; simp [toVec]
+    have hm : arr (mid.xwing.copy 1184#usize (Std.Array.make 1216#usize input.val hl) 0 (by decide)) =
+        slice (toVec 1216 input.val hl) 0 1184 := by
+      rw [copy_arr, hb]; rfl
+    have hf := hfb (mid.xwing.copy 1184#usize (Std.Array.make 1216#usize input.val hl) 0 (by decide))
+      (by simp [mid.xwing.copy])
+    unfold FromBytesHolds at hf
+    rw [hm] at hf
+    step with hf as ⟨r, hr⟩
+    rcases r with ek | err
+    · simp only [WP.spec_ok]
+      refine ⟨hr.1, hb, ?_, hr.2⟩
+      rw [copy_arr, hb]; rfl
+    · simpa using hr
+  · simp [hl]
+
+/-- `Ciphertext::from_slice` refuses all but 1,120 bytes, and keeps those. -/
+theorem ciphertext_from_slice_spec (s : Slice U8) :
+    mid.xwing.Ciphertext.from_slice s ⦃ r =>
+      if s.length = 1120 then ∃ c, r = some c ∧ c.bytes.val = s.val else r = none ⦄ := by
+  unfold mid.xwing.Ciphertext.from_slice
+  step with core.array.TryFromArrayCopySlice.try_from.step 1120#usize core.marker.CopyU8 s as ⟨r, hr⟩
+  rcases r with a | e
+  · obtain ⟨ha, hal⟩ := hr
+    have hs : s.length = 1120 := by simp [Slice.length, ← ha, hal]
+    simp [core.result.Result.ok, core.option.Option.map, hs,
+      mid.xwing.Ciphertext.from_slice.closure.Insts.CoreOpsFunctionFnOnceTupleArrayU81120Ciphertext.call_once, ha]
+  · simp [core.result.Result.ok, core.option.Option.map, hr]
+
+/-! ## Encapsulation -/
+
+/-- ML-KEM-768's `encaps_internal` from a key holding `E`, of the message `m`,
+is FIPS 203's `ML-KEM.Encaps_internal(E, m)`: its shared secret, and the
+ciphertext's bytes as `as_ref` returns them. -/
+def EncapsHolds (EkHolds : M.EncapKey → 𝔹 1184 → Prop) (E : 𝔹 1184) (m : mid.mlkem.Message) : Prop :=
+  ∀ ek, EkHolds ek E → M.encaps_internal ek m ⦃ r =>
+    arr (n := 32#usize) r.1 = (Encaps_internal .ML_KEM_768 E (arr (n := 32#usize) m)).1 ∧
+      M.ciphertext_as_ref r.2 ⦃ s =>
+        bv s.val = (Encaps_internal .ML_KEM_768 E (arr (n := 32#usize) m)).2.toList ⦄ ⦄
+
+/-- `encaps_internal` is the draft's `EncapsulateDerand` of the key's bytes
+and `eseed`, past the encapsulation key check its parsing ran, given
+ML-KEM-768's encapsulation of `eseed`'s first 32 bytes. The combiner takes
+`ct_X` and `pk_X` as transmitted. -/
+theorem encaps_internal_spec (h : Runs) (h3 : RunsSha3) (hb : CurveIfma o) (hi : CurveIfmaLadder o)
+    (EkHolds : M.EncapKey → 𝔹 1184 → Prop) (ek : mid.xwing.EncapKey M) (pk : 𝔹 1216)
+    (hek : EncapsAs M EkHolds ek pk) (eseed : Std.Array U8 64#usize)
+    (hen : ∀ m : mid.mlkem.Message, arr (n := 32#usize) m = slice (arr eseed) 0 32 →
+      EncapsHolds M EkHolds (slice pk 0 1184) m) :
+    mid.xwing.EncapKey.encaps_internal M ek eseed ⦃ r =>
+      (arr (n := 32#usize) r.1, arr r.2.bytes) = encapsulateChecked (cpuX25519 o) pk (arr eseed) ⦄ := by
+  obtain ⟨-, hpkx, hekm⟩ := hek
+  unfold mid.xwing.EncapKey.encaps_internal
+  step with private_from_array_spec h _ as ⟨x, hx⟩
+  step with public_key_spec h hb x as ⟨cpk, hcpk⟩
+  step with as_bytes_spec h cpk as ⟨ctx, hctx⟩
+  step with public_from_array_spec h _ as ⟨peer, hpeer⟩
+  step with diffie_hellman_unchecked_spec h hi x peer as ⟨ssx, hssx⟩
+  have hm : arr (n := 32#usize) (mid.xwing.copy 32#usize eseed 0 (by decide)) = slice (arr eseed) 0 32 := by
+    rw [copy_arr]; rfl
+  have hek' : arr (mid.xwing.copy 32#usize eseed 32 (by decide)) = slice (arr eseed) 32 32 (by simp) := by
+    rw [copy_arr]; rfl
+  step with hen _ hm ek.mlkem hekm as ⟨ssm, ctm, hr1, hr2⟩
+  step with hr2 as ⟨s, hs⟩
+  have hl : s.length = 1088 := by
+    have := congrArg List.length hs
+    rw [bv_length, Vector.length_toList] at this
+    exact this
+  simp only [hl, ↓reduceDIte]
+  step with combiner_spec h3 ssm ssx ctx ek.pk_x as ⟨ss, hss⟩
+  rw [hm] at hr1 hs
+  simp only [encapsulateChecked]
+  have hctx' : arr ctx = x25519 (cpuX25519 o) (slice (arr eseed) 32 32 (by simp)) base := by
+    apply x25519_bytes
+    rw [hctx, hcpk, cpuX25519Base, numLE_base, hx, ← numLE_arr, hek']
+  have hssx' : arr ssx = x25519 (cpuX25519 o) (slice (arr eseed) 32 32 (by simp)) (slice pk 1184 32) := by
+    apply x25519_bytes
+    rw [hssx, hx, hpeer, ← numLE_arr, ← numLE_arr, hek', hpkx]
+  refine Prod.ext ?_ ?_
+  · simp only
+    rw [hss, hr1, hssx', hctx', hpkx]
+  · apply vec_eq
+    simp only [arr_toList, Std.Array.make_val, bv_append, hs, append_toList, ← hctx']
+
+/-- The draft's `EncapsulateDerand` of a key that passed the encapsulation key
+check is `encapsulateChecked`. -/
+theorem encapsulateDerand_of_check (X : ℕ → ℕ → ℕ) (pk : 𝔹 1216) (eseed : 𝔹 64)
+    (hc : Encaps.KeyCheck .ML_KEM_768 (slice pk 0 1184) = true) :
+    encapsulateDerand X pk eseed = some (encapsulateChecked X pk eseed) := by
+  simp [encapsulateDerand, hc]
+
+/-- `encaps` encapsulates the 64 bytes the random source drew as `eseed`; a
+failed draw is refused. The draw itself is outside the functional spec. -/
+theorem encaps_spec (h : Runs) (h3 : RunsSha3) (hb : CurveIfma o) (hi : CurveIfmaLadder o)
+    (EkHolds : M.EncapKey → 𝔹 1184 → Prop) (ek : mid.xwing.EncapKey M) (pk : 𝔹 1216)
+    (hek : EncapsAs M EkHolds ek pk)
+    (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = 64)
+    (hfill : getrandom.fill (Std.Array.repeat 64#usize 0#u8).to_slice = ok (r, out))
+    (hen : ∀ m : mid.mlkem.Message, arr (n := 32#usize) m = slice (toVec 64 out.val hout) 0 32 →
+      EncapsHolds M EkHolds (slice pk 0 1184) m) :
+    mid.xwing.EncapKey.encaps M ek ⦃ res =>
+      match r with
+      | .Ok _ => ∃ ss ct, res = .Ok (ss, ct) ∧
+          (arr (n := 32#usize) ss, arr ct.bytes) = encapsulateChecked (cpuX25519 o) pk (toVec 64 out.val hout)
+      | .Err _ => res = .Err .RngFailed ⦄ := by
+  obtain ⟨e, he⟩ := h.1
+  unfold mid.xwing.EncapKey.encaps
+  rw [he, bind_ok]
+  step with Std.Array.to_slice_mut_spec (Std.Array.repeat 64#usize 0#u8) as ⟨sl, back, hsl, hback⟩
+  have hs : sl = (Std.Array.repeat 64#usize 0#u8).to_slice := by
+    rw [Slice.eq_iff, hsl, Std.Array.val_to_slice]
+  unfold mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill
+  rw [hs, hfill, bind_ok]
+  subst hback
+  rcases r with _ | err
+  · simp only [core.result.Result.map_err]
+    have hval : (Std.Array.from_slice (Std.Array.repeat 64#usize 0#u8) out).val = out.val :=
+      Std.Array.from_slice_val _ _ hout
+    have harr : arr (Std.Array.from_slice (Std.Array.repeat 64#usize 0#u8) out) = toVec 64 out.val hout := by
+      apply vec_eq; rw [arr_toList, hval]; simp [toVec]
+    step with encaps_internal_spec M h h3 hb hi EkHolds ek pk hek _ (by rw [harr]; exact hen) as ⟨p, hp⟩
+    obtain ⟨ss, ct⟩ := p
+    rw [harr] at hp
+    exact ⟨ss, ct, rfl, hp⟩
+  · simp [core.result.Result.map_err,
+      mid.rng.RandomSourceSystemRandom.fill.closure.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once]
+
+/-! ## Decapsulation -/
+
+/-- ML-KEM-768's `Ciphertext::from_slice` of 1,088 bytes is a ciphertext
+holding them. -/
+def CiphertextHolds (CtHolds : M.Ciphertext → 𝔹 1088 → Prop) : Prop :=
+  ∀ (s : Slice U8) (hs : s.length = 1088), M.ciphertext_from_slice s ⦃ o =>
+    ∃ c, o = some c ∧ CtHolds c (toVec 1088 s.val hs) ⦄
+
+/-- ML-KEM-768's `decaps` of a key holding `(ek, D)` and a ciphertext holding
+`C` is FIPS 203's `ML-KEM.Decaps_internal(D, C)`, implicit rejection
+included. -/
+def DecapsHolds (DkHolds : M.DecapKey → 𝔹 1184 → 𝔹 2400 → Prop) (CtHolds : M.Ciphertext → 𝔹 1088 → Prop) :
+    Prop :=
+  ∀ dk E D c C, DkHolds dk E D → CtHolds c C → M.decaps dk c ⦃ k =>
+    arr (n := 32#usize) k = Decaps_internal .ML_KEM_768 D C ⦄
+
+/-- `decaps` of every ciphertext is the draft's `Decapsulate` with the seed
+`sk` the key expands, an implicitly rejected ML-KEM half and an X25519 share
+of small order included. The combiner takes `ct_X` as transmitted. -/
+theorem decaps_spec (h : Runs) (h3 : RunsSha3) (hi : CurveIfmaLadder o)
+    (DkHolds : M.DecapKey → 𝔹 1184 → 𝔹 2400 → Prop) (CtHolds : M.Ciphertext → 𝔹 1088 → Prop)
+    (hc : CiphertextHolds M CtHolds) (hd : DecapsHolds M DkHolds CtHolds) (key : mid.xwing.DecapKey M)
+    (sk : 𝔹 32) (hk : Expands M (cpuX25519 o) DkHolds key sk) (c : mid.xwing.Ciphertext) :
+    mid.xwing.DecapKey.decaps M key c ⦃ ss =>
+      arr (n := 32#usize) ss = decapsulate (cpuX25519 o) (arr c.bytes) sk ⦄ := by
+  obtain ⟨e, he⟩ := h.1
+  obtain ⟨hdk, hx, hpk⟩ := hk
+  unfold mid.xwing.DecapKey.decaps mid.xwing.Ciphertext.mlkem
+  rw [he, bind_ok]
+  have hcm : (Std.Array.to_slice (mid.xwing.copy 1088#usize c.bytes 0 (by decide))).length = 1088 := by
+    simp [Slice.length, Std.Array.val_to_slice]
+  step with hc _ hcm as ⟨oc, ct, hoc, hct⟩
+  simp only [hoc, bind_ok]
+  step with hd _ _ _ _ _ hdk hct as ⟨ssm, hssm⟩
+  step with public_from_array_spec h _ as ⟨peer, hpeer⟩
+  step with diffie_hellman_unchecked_spec h hi key.x peer as ⟨ssx, hssx⟩
+  step with combiner_spec h3 ssm ssx _ key.pk_x as ⟨ss, hss⟩
+  have hctm : toVec 1088 (Std.Array.to_slice (mid.xwing.copy 1088#usize c.bytes 0 (by decide))).val hcm =
+      slice (arr c.bytes) 0 1088 := by
+    apply vec_eq
+    rw [slice_toList, arr_toList]
+    simp [toVec, mid.xwing.copy, Std.Array.val_to_slice, bv_take]
+  have hctx : arr (mid.xwing.copy 32#usize c.bytes 1088 (by decide)) = slice (arr c.bytes) 1088 32 := by
+    rw [copy_arr]; rfl
+  rw [hctm] at hssm
+  simp only [decapsulate]
+  generalize expandDecapsulationKey (cpuX25519 o) sk = E at hssm hx hpk ⊢
+  have hssx' : arr ssx = x25519 (cpuX25519 o) E.skX (slice (arr c.bytes) 1088 32) := by
+    apply x25519_bytes
+    rw [hssx, hx, hpeer, ← numLE_arr, hctx]
+  rw [hss, hssm, hctx, hpk, hssx']
+
+/-! ## `impl Algorithm for XWing`
+
+What `high::kem`'s generic keys call for X-Wing, in the draft's terms. -/
+
+/-- `XWing::generate`: a fresh seed, which the key keeps, and its
+`expandDecapsulationKey`. -/
+theorem xwing_generate (h : Runs) (h3 : RunsSha3) (hi : CurveIfma o)
+    (DkHolds : M.DecapKey → 𝔹 1184 → 𝔹 2400 → Prop)
+    (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = 32)
+    (hfill : getrandom.fill (Std.Array.repeat 32#usize 0#u8).to_slice = ok (r, out))
+    (hkg : ∀ s : Std.Array U8 64#usize, arr s = slice (expanded (toVec 32 out.val hout)) 0 64 →
+      KeygenHolds M DkHolds s) :
+    high.kem.XWing.generate M ⦃ res =>
+      match r with
+      | .Ok _ => ∃ key seed, res = .Ok (key, seed) ∧ seed.val = out.val ∧
+          Expands M (cpuX25519 o) DkHolds key (arr seed)
+      | .Err _ => res = .Err .RngFailed ⦄ :=
+  generate_spec M h h3 hi DkHolds r out hout hfill hkg
+
+/-- `XWing::from_seed`: the draft's `expandDecapsulationKey`. -/
+theorem xwing_from_seed (h : Runs) (h3 : RunsSha3) (hi : CurveIfma o)
+    (DkHolds : M.DecapKey → 𝔹 1184 → 𝔹 2400 → Prop) (seed : Std.Array U8 32#usize)
+    (hkg : ∀ s : Std.Array U8 64#usize, arr s = slice (expanded (arr seed)) 0 64 → KeygenHolds M DkHolds s) :
+    high.kem.XWing.from_seed M seed ⦃ key => Expands M (cpuX25519 o) DkHolds key (arr seed) ⦄ :=
+  from_seed_spec M h h3 hi DkHolds seed hkg
+
+/-- `XWing::public_key`: `GenerateKeyPairDerand`'s encapsulation key. -/
+theorem xwing_public_key (h : Runs) (X : ℕ → ℕ → ℕ) (DkHolds : M.DecapKey → 𝔹 1184 → 𝔹 2400 → Prop)
+    (EkHolds : M.EncapKey → 𝔹 1184 → Prop) (hp : PublicHolds M DkHolds EkHolds) (key : mid.xwing.DecapKey M)
+    (sk : 𝔹 32) (hk : Expands M X DkHolds key sk) :
+    high.kem.XWing.public_key M key ⦃ ek => EncapsAs M EkHolds ek (publicKey X sk) ⦄ :=
+  encapsulation_key_spec M h X DkHolds EkHolds hp key sk hk
+
+/-- `XWing::encapsulation_key_bytes`: the 1,216 bytes the key holds. -/
+theorem xwing_encapsulation_key_bytes (EkHolds : M.EncapKey → 𝔹 1184 → Prop) (ek : mid.xwing.EncapKey M)
+    (pk : 𝔹 1216) (hek : EncapsAs M EkHolds ek pk) :
+    high.kem.XWing.encapsulation_key_bytes M ek ⦃ b => bv b.val = pk.toList ⦄ := by
+  simp only [high.kem.XWing.encapsulation_key_bytes, mid.xwing.EncapKey.as_bytes, bind_ok, WP.spec_ok,
+    Std.Array.val_to_slice]
+  rw [← hek.1, arr_toList]
+
+/-- `XWing::parse_encapsulation_key`: 1,216 bytes whose ML-KEM-768 half
+passes FIPS 203's encapsulation key check, any X25519 half. -/
+theorem xwing_parse_encapsulation_key (h : Runs) (EkHolds : M.EncapKey → 𝔹 1184 → Prop) (input : Slice U8)
+    (hfb : ∀ b : Std.Array U8 1184#usize, b.val = input.val.take 1184 → FromBytesHolds M EkHolds b) :
+    high.kem.XWing.parse_encapsulation_key M input ⦃ r =>
+      if hl : input.length = 1216 then
+        match r with
+        | .Ok ek => Encaps.KeyCheck .ML_KEM_768 (slice (toVec 1216 input.val hl) 0 1184) = true ∧
+            EncapsAs M EkHolds ek (toVec 1216 input.val hl)
+        | .Err _ => Encaps.KeyCheck .ML_KEM_768 (slice (toVec 1216 input.val hl) 0 1184) = false
+      else r = .Err (.KeyRejected .WrongLength) ⦄ :=
+  from_bytes_spec M h EkHolds input hfb
+
+/-- `XWing::encapsulate`: the draft's `Encapsulate`, `EncapsulateDerand` of
+the key and the 64 bytes the random source drew; a failed draw is refused. -/
+theorem xwing_encapsulate (h : Runs) (h3 : RunsSha3) (hb : CurveIfma o) (hi : CurveIfmaLadder o)
+    (EkHolds : M.EncapKey → 𝔹 1184 → Prop) (ek : mid.xwing.EncapKey M) (pk : 𝔹 1216)
+    (hek : EncapsAs M EkHolds ek pk)
+    (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = 64)
+    (hfill : getrandom.fill (Std.Array.repeat 64#usize 0#u8).to_slice = ok (r, out))
+    (hen : ∀ m : mid.mlkem.Message, arr (n := 32#usize) m = slice (toVec 64 out.val hout) 0 32 →
+      EncapsHolds M EkHolds (slice pk 0 1184) m) :
+    high.kem.XWing.encapsulate M ek ⦃ res =>
+      match r with
+      | .Ok _ => ∃ ss ct, res = .Ok (ss, ct) ∧
+          (arr (n := 32#usize) ss, arr ct.bytes) = encapsulateChecked (cpuX25519 o) pk (toVec 64 out.val hout)
+      | .Err _ => res = .Err .RngFailed ⦄ :=
+  encaps_spec M h h3 hb hi EkHolds ek pk hek r out hout hfill hen
+
+/-- `XWing::parse_ciphertext`: any 1,120 bytes, and nothing else. -/
+theorem xwing_parse_ciphertext (s : Slice U8) :
+    high.kem.XWing.parse_ciphertext s ⦃ r =>
+      if s.length = 1120 then ∃ c, r = some c ∧ c.bytes.val = s.val else r = none ⦄ :=
+  ciphertext_from_slice_spec s
+
+/-- `XWing::decapsulate`: the draft's `Decapsulate` of every ciphertext under
+the seed the key expands. -/
+theorem xwing_decapsulate (h : Runs) (h3 : RunsSha3) (hi : CurveIfmaLadder o)
+    (DkHolds : M.DecapKey → 𝔹 1184 → 𝔹 2400 → Prop) (CtHolds : M.Ciphertext → 𝔹 1088 → Prop)
+    (hc : CiphertextHolds M CtHolds) (hd : DecapsHolds M DkHolds CtHolds) (key : mid.xwing.DecapKey M)
+    (sk : 𝔹 32) (hk : Expands M (cpuX25519 o) DkHolds key sk) (c : mid.xwing.Ciphertext) :
+    high.kem.XWing.decapsulate M key c ⦃ ss =>
+      arr (n := 32#usize) ss = decapsulate (cpuX25519 o) (arr c.bytes) sk ⦄ :=
+  decaps_spec M h h3 hi DkHolds CtHolds hc hd key sk hk c
+
+end XWing
+
+end rind.x86_64
