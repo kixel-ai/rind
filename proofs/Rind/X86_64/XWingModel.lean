@@ -17,6 +17,20 @@ unless this quote is still that Rust, so a change to it is a change to this
 model:
 
 ```rust
+pub(crate) const SEED_LEN: usize = 32;
+
+pub(crate) const ENCAP_KEY_LEN: usize = MLKEM_KEY_LEN + X25519_LEN;
+
+pub(crate) const CIPHERTEXT_LEN: usize = MLKEM_CIPHERTEXT_LEN + X25519_LEN;
+
+const ESEED_LEN: usize = 64;
+
+const MLKEM_KEY_LEN: usize = 1184;
+
+const MLKEM_CIPHERTEXT_LEN: usize = 1088;
+
+const X25519_LEN: usize = 32;
+
 pub struct DecapKey {
     /// `sk_X`.
     x: x25519::PrivateKey,

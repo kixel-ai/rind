@@ -10,8 +10,9 @@
 //! `SPEC_TESTS_GROUP=<group>` runs only the sections of one of `GROUPS`, which
 //! `prove.yml` runs as the rows of its `spec-tests` job, each on its own
 //! runner, so that the job's time is the slowest group's, not the sum. A group
-//! checks that the specs of its family ran on enough cases, and fails a section
-//! that runs a spec of another family, so the groups together check every spec.
+//! checks that the specs of its family ran on enough cases (X-Wing's only in
+//! its section's group), and fails a section that runs a spec of another
+//! family, so the groups together check every spec.
 //!
 //! Each section of `cases` runs on its own thread with its own server, and
 //! its own random source, from the seed and the section's name, so a seed
@@ -136,6 +137,18 @@ fn family_of(spec: &str) -> &'static str {
         "digests"
     } else {
         "rest"
+    }
+}
+
+/// Whether a run of `group` must cover `spec`: X-Wing's specs run only in
+/// the `xwing` section's group, every other spec in each group of its family.
+fn covers(group: &str, spec: &str) -> bool {
+    if spec.starts_with("xwing") {
+        cases::SECTIONS
+            .iter()
+            .any(|(name, g, _)| *name == "xwing" && *g == group)
+    } else {
+        family_of(spec) == family(group)
     }
 }
 
@@ -619,10 +632,7 @@ fn main() -> ExitCode {
         "{:<28} {:>8} {:>8} {:>8}",
         "spec", "vectors", "rind", "seconds"
     );
-    for spec in SPECS
-        .iter()
-        .filter(|s| group.is_none_or(|g| family_of(s) == family(g)))
-    {
+    for spec in SPECS.iter().filter(|s| group.is_none_or(|g| covers(g, s))) {
         let [v, r] = counts.get(*spec).copied().unwrap_or_default();
         let t = times.get(*spec).copied().unwrap_or_default();
         println!("{spec:<28} {v:>8} {r:>8} {t:>8.1}");

@@ -1731,6 +1731,9 @@ aes_gcm_items() {
 }
 check_quote X86_64/AesGcmModel aes_gcm_items
 xwing_items() {
+    items rind/src/mid/xwing.rs 'pub(crate) const SEED_LEN:' 'pub(crate) const ENCAP_KEY_LEN:' \
+        'pub(crate) const CIPHERTEXT_LEN:' 'const ESEED_LEN:' 'const MLKEM_KEY_LEN:' \
+        'const MLKEM_CIPHERTEXT_LEN:' 'const X25519_LEN:'
     items rind/src/mid/xwing.rs 'pub struct DecapKey {' 'impl DecapKey {' 'pub struct EncapKey {' 'impl EncapKey {' \
         'impl Ciphertext {'
     items rind/src/high/kem.rs 'impl Algorithm for XWing {'
