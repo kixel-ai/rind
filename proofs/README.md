@@ -411,6 +411,23 @@ those inputs, in any worktree, restores in under a second.
   key, counter and nonce, and stack frame must each fit below 2^32. The
   frame (176 bytes for integer, 256 for NEON) must be separate from the
   other inputs and the code, and the buffer must be separate from the code.
+  For both routines, the `_ROUNDS_SAFE` theorems give
+  the trace of the ten double rounds, including their loop branches. Each
+  double round makes six word loads and six word stores within the 32-byte
+  spill area. The `_TAIL_SAFE` theorems give the trace
+  of the byte loops: each iteration reads a stack byte and a buffer byte,
+  writes the buffer byte, and branches on the number of bytes left.
+  `CHACHA20_CTR32_NOHW_SUBROUTINE_SAFE` proves the scalar trace from entry
+  to return depends only on the buffer address and length, the two input
+  pointers, SP, and the code and return addresses. Its bounds include the
+  four-byte slot at the caller's SP containing the counter-and-nonce pointer.
+  `CHACHA_NEON_LOOP_SAFE` extends the NEON trace across successive
+  256-byte groups, including the output stores and byte tail. It gives
+  the public remaining length and buffer address when the routine hands
+  up to 128 bytes to the integer loop. `CHACHA20_CTR32_NEON_SUBROUTINE_SAFE`
+  proves the same entry-to-return trace contract as the scalar routine,
+  including this handoff. Its bounds cover the 256-byte frame, 32 bytes of
+  constants, and the caller's four-byte argument slot.
   Lean composition of both routine contracts through the Rust wrapper is pending.
 
 The fork adds what these proofs need to s2n-bignum: specs from s2n-bignum
