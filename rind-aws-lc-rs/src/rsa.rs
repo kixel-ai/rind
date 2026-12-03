@@ -14,10 +14,6 @@ use core::ops::RangeInclusive;
 use engine::Pkcs1;
 pub(crate) use engine::PublicEngine;
 use once_cell::race::OnceBox;
-// With `fips`, the approved services run in rind-fips's module, whose API is
-// rind's less what FIPS 140-3 does not approve.
-#[cfg(feature = "fips")]
-use rind_fips as rind;
 use signing::RsaEncoding;
 
 mod engine;
@@ -57,7 +53,7 @@ impl KeySize {
         }
     }
 
-    /// The size for rind itself, which RSA-OAEP keys use even with `fips`.
+    /// The size for rind itself.
     fn rind_only(self) -> ::rind::rsa::KeySize {
         match self {
             Self::Rsa2048 => ::rind::rsa::KeySize::Rsa2048,
@@ -129,10 +125,6 @@ impl KeyPair {
 
     /// Loads a private key from its big-endian integers, refusing one whose
     /// integers disagree.
-    ///
-    /// With `fips`, always refused: the module takes a key only as an
-    /// encoding it parses in constant time, and rind's checks of these
-    /// integers are not, so a key from components never reaches the module.
     pub fn from_components<Public, Private>(
         components: &KeyPairComponents<Public, Private>,
     ) -> Result<Self, KeyRejected>
@@ -140,30 +132,21 @@ impl KeyPair {
         Public: AsRef<[u8]>,
         Private: AsRef<[u8]>,
     {
-        #[cfg(feature = "fips")]
-        {
-            let _ = components;
-            Err(KeyRejected::unspecified())
-        }
-        #[cfg(not(feature = "fips"))]
-        {
-            let public_key = &components.public_key;
-            let components = ::rind::rsa::KeyPairComponents {
-                public_key: ::rind::rsa::PublicKeyComponents {
-                    n: public_key.n.as_ref(),
-                    e: public_key.e.as_ref(),
-                },
-                d: components.d.as_ref(),
-                p: components.p.as_ref(),
-                q: components.q.as_ref(),
-                dp: components.dP.as_ref(),
-                dq: components.dQ.as_ref(),
-                qi: components.qInv.as_ref(),
-            };
-            let key =
-                ::rind::rsa::KeyPair::from_components(&components).map_err(KeyRejected::rind)?;
-            Self::new(key)
-        }
+        let public_key = &components.public_key;
+        let components = ::rind::rsa::KeyPairComponents {
+            public_key: ::rind::rsa::PublicKeyComponents {
+                n: public_key.n.as_ref(),
+                e: public_key.e.as_ref(),
+            },
+            d: components.d.as_ref(),
+            p: components.p.as_ref(),
+            q: components.q.as_ref(),
+            dp: components.dP.as_ref(),
+            dq: components.dQ.as_ref(),
+            qi: components.qInv.as_ref(),
+        };
+        let key = ::rind::rsa::KeyPair::from_components(&components).map_err(KeyRejected::rind)?;
+        Self::new(key)
     }
 
     /// Signs `msg` with `padding_alg` into `signature`, which must be
@@ -418,7 +401,6 @@ impl<B: AsRef<[u8]>> TryInto<PublicEncryptingKey> for PublicKeyComponents<B> {
     type Error = Unspecified;
 
     fn try_into(self) -> Result<PublicEncryptingKey, Unspecified> {
-        // RSA-OAEP is not in the module, so this runs in rind.
         let (n, e) = self.checked()?;
         let components = ::rind::rsa::PublicKeyComponents { n, e };
         let key =
@@ -449,17 +431,6 @@ pub enum RsaPssSaltLength {
 }
 
 impl RsaPssSaltLength {
-    /// Whether this names `hash`'s output length, the one salt the module
-    /// signs and verifies with, whether as `Digest` or as a `Custom` of it.
-    #[cfg(feature = "fips")]
-    fn is_digest_of(self, hash: PssHash) -> bool {
-        match self {
-            Self::Digest => true,
-            Self::Max => false,
-            Self::Custom(len) => usize::from(len) == hash.digest_len(),
-        }
-    }
-
     /// rind's salt length, or `None` for the hash's length, which rind's
     /// `RSA_PSS_*` algorithms use.
     const fn rind(self) -> Option<::rind::rsa::PssSaltLength> {
@@ -479,17 +450,7 @@ enum PssHash {
     Sha512,
 }
 
-impl PssHash {
-    /// The hash's output length, the default salt.
-    #[cfg(feature = "fips")]
-    const fn digest_len(self) -> usize {
-        match self {
-            Self::Sha256 => 32,
-            Self::Sha384 => 48,
-            Self::Sha512 => 64,
-        }
-    }
-}
+impl PssHash {}
 
 /// What an [`RsaParameters`] verifies.
 #[derive(Clone, Copy)]
@@ -677,9 +638,6 @@ pub(crate) mod verification {
 pub(crate) mod signing {
     use core::fmt;
 
-    #[cfg(feature = "fips")]
-    use rind_fips as rind;
-
     use super::{PssHash, RsaPssSaltLength};
     use crate::error::Unspecified;
     use crate::sealed;
@@ -707,36 +665,20 @@ pub(crate) mod signing {
         }
 
         /// Calls `f` with rind's algorithm for this encoding.
-        ///
-        /// With `fips`, the module signs PSS only with a salt the hash's
-        /// length, and the key cannot leave it, so another salt is refused.
         pub(crate) fn with_rind<R>(
             &self,
             f: impl FnOnce(&rind::rsa::SigningAlgorithm) -> R,
         ) -> Result<R, Unspecified> {
-            #[cfg(not(feature = "fips"))]
             use rind::rsa::SigningAlgorithm as Alg;
             use rind::rsa::sign;
-            // The salt the module signs, however it is named.
-            #[cfg(feature = "fips")]
-            let salt = match self.scheme {
-                Scheme::Pss(hash) if self.pss_salt_length.is_digest_of(hash) => None,
-                _ => self.pss_salt_length.rind(),
-            };
-            #[cfg(not(feature = "fips"))]
             let salt = self.pss_salt_length.rind();
             match (self.scheme, salt) {
                 (Scheme::Pkcs1(algorithm), _) => Ok(f(algorithm)),
                 (Scheme::Pss(PssHash::Sha256), None) => Ok(f(&sign::PSS_SHA256)),
                 (Scheme::Pss(PssHash::Sha384), None) => Ok(f(&sign::PSS_SHA384)),
                 (Scheme::Pss(PssHash::Sha512), None) => Ok(f(&sign::PSS_SHA512)),
-                #[cfg(feature = "fips")]
-                (Scheme::Pss(_), Some(_)) => Err(Unspecified),
-                #[cfg(not(feature = "fips"))]
                 (Scheme::Pss(PssHash::Sha256), Some(salt)) => Ok(f(&Alg::pss_sha256(salt))),
-                #[cfg(not(feature = "fips"))]
                 (Scheme::Pss(PssHash::Sha384), Some(salt)) => Ok(f(&Alg::pss_sha384(salt))),
-                #[cfg(not(feature = "fips"))]
                 (Scheme::Pss(PssHash::Sha512), Some(salt)) => Ok(f(&Alg::pss_sha512(salt))),
             }
         }

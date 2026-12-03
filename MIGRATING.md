@@ -62,8 +62,8 @@ binary patches it throughout its tree on aws-lc-rs 1.x.
 | `HKDF_SHA256`, `HKDF_SHA384`, `HKDF_SHA512` | the same |
 | `HKDF_SHA1_FOR_LEGACY_USE_ONLY` | `legacy::HKDF_SHA1` |
 | `Prk::new_less_safe(HKDF_SHA256, prk)` | `Prk::new(&HKDF_SHA256, prk)` |
-| `prk.expand(info, alg)?`, for a key | the same, which never fails in rind; rind-fips refuses an empty `info`, where rind-aws-lc-rs's `fips` build follows aws-lc-rs and derives it |
-| `prk.expand(info, len)?.fill(out)?`, with your own `KeyType` for `len` | `prk.fill(info, out)?`, failing with `Error::WrongLength` beyond 255 hash outputs; rind-fips also refuses an empty `info`, where rind-aws-lc-rs's `fips` build follows aws-lc-rs and derives it |
+| `prk.expand(info, alg)?`, for a key | the same, which never fails in rind; rind-fips refuses an empty `info` |
+| `prk.expand(info, len)?.fill(out)?`, with your own `KeyType` for `len` | `prk.fill(info, out)?`, failing with `Error::WrongLength` beyond 255 hash outputs; rind-fips also refuses an empty `info` |
 | your own `KeyType` | none: it is sealed, for an `aead`, `aead::quic`, `hmac`, or `hkdf` algorithm |
 | `UnboundKey::from(okm)`, `HeaderProtectionKey::from(okm)`, `hmac::Key::from(okm)`, `Prk::from(okm)` | `aead::Key::from(okm)`, `HeaderProtectionKey::from(okm)`, `hmac::Key::from(okm)`, `Prk::from(okm)` with `&HKDF_SHA256` |
 | `Salt::from(okm)` | none |
@@ -471,10 +471,9 @@ rustls-webpki's `aws-lc-rs` feature, and rcgen's `aws_lc_rs` feature build
 on the patch, except rustls's with its default `tls12` feature, which needs
 `tls_prf`, the TLS 1.2 PRF rind-aws-lc-rs leaves out. Cargo unifies
 features, so `tls12` from anywhere in the tree, rind-rustls's default
-included, breaks every crate there that enables rustls's `aws_lc_rs`. The adapter accepts every aws-lc-rs feature, `fips` included on glibc
-Linux x86_64 and aarch64, where it runs what rind-fips approves in its module,
-and wipes keys as aws-lc-rs does. The patch has no `fips` feature: in a tree
-that enables it, Cargo keeps crates.io's aws-lc-rs and warns that the patch
+included, breaks every crate there that enables rustls's `aws_lc_rs`. The adapter accepts every aws-lc-rs feature but `fips`, since rind has no
+validated FIPS 140-3 module, and wipes keys as aws-lc-rs does. In a tree that
+enables `fips`, Cargo keeps crates.io's aws-lc-rs and warns that the patch
 was not used. Its
 [README](rind-aws-lc-rs/README.md) lists the items it leaves out, such as
 SHA-224 and the PKCS#1 v1.5 encryption keys, and where it behaves

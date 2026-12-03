@@ -141,11 +141,9 @@ For each way the survey found:
 - **aws-lc-rs's API.** Rename the dependency the same way, with no code
   changes: `aws-lc-rs = { package = "rind-aws-lc-rs", version = "1" }`, or in
   a library with a rind feature `#[cfg(feature = "<its feature>")] extern crate rind_aws_lc_rs as
-  aws_lc_rs;`. Keep the `fips` feature if you ask for it: rind-aws-lc-rs
-  accepts it on glibc Linux x86_64 and aarch64 and runs every operation
-  rind-fips approves in its module, and rind-rustls does the same for the TLS
-  1.3 key schedule, record protection, and key exchange (their READMEs'
-  "FIPS").
+  aws_lc_rs;`. Neither rind-aws-lc-rs nor rind-rustls has a `fips`
+  feature, since rind has no validated FIPS 140-3 module: if the project
+  enables aws-lc-rs's or rustls's `fips`, report it and stop.
 - **A crate that hard-wires ring 0.17 or aws-lc-rs 1.x.** Add the matching
   patch in the root `Cargo.toml` of each binary's workspace, or both if both
   appear in its tree:
