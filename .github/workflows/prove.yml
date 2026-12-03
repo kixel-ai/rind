@@ -33,7 +33,7 @@ on:
       jobs:
         description: >-
           Job IDs to run, space-separated, in any order, each optionally
-          narrowed to rows as `job:value,...`; empty runs all
+          narrowed to rows as `job:value,...`. Leave empty to run all jobs.
         type: string
         default: ""
   push:

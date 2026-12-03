@@ -61,9 +61,12 @@ scheduled() {
 # workflow_dispatch, a required input, or anywhere outside a comment, such as
 # a job's or step's `if:` or a matrix, a comparison of the event with
 # `schedule` or `workflow_dispatch` that a dispatch fails. It flags such a
-# comparison even where a dispatch would pass it too.
+# comparison even where a dispatch would pass it too, including in local
+# reusable workflows called at the same revision.
 partial() {
-    local text
+    local text file called targets comparison index
+    local -a pending_files=("$1")
+    local -A visited_files=()
     text=$(workflow "$1")
     if [[ $(yq '.on | has("workflow_dispatch")' <<<"$text") != true ]]; then
         echo "takes no workflow_dispatch"
@@ -71,9 +74,28 @@ partial() {
     fi
     yq -r '.on.workflow_dispatch.inputs // {} | to_entries[] | select(.value.required == true) | .key' <<<"$text" |
         sed 's/^/requires the input /'
-    grep -vE '^[[:space:]]*#' <<<"$text" |
-        grep -E "event_name *(==|!=) *'(schedule|workflow_dispatch)'|'(schedule|workflow_dispatch)' *(==|!=) *github\.event_name" |
-        sed 's/^[[:space:]]*/compares the event: /' || true
+    for ((index = 0; index < ${#pending_files[@]}; index++)); do
+        file=${pending_files[index]}
+        [[ -z ${visited_files[$file]:-} ]] || continue
+        visited_files[$file]=1
+        if [[ $file != "$1" ]] && ! text=$(workflow "$file"); then
+            printf 'cannot read called workflow %s\n' "$file"
+            continue
+        fi
+        while IFS= read -r comparison; do
+            printf '%s compares the event: %s\n' "$file" "$comparison"
+        done < <(grep -vE '^[[:space:]]*#' <<<"$text" |
+            grep -E "event_name *(==|!=) *'(schedule|workflow_dispatch)'|'(schedule|workflow_dispatch)' *(==|!=) *github\.event_name" |
+            sed 's/^[[:space:]]*//')
+        if ! targets=$(yq -r '.jobs[].uses | select(tag == "!!str") |
+            select(test("^[.$]/[.]github/workflows/[^/]+[.]ya?ml$")) | split("/") | .[-1]' <<<"$text"); then
+            printf 'cannot read reusable workflow calls in %s\n' "$file"
+            continue
+        fi
+        while IFS= read -r called; do
+            [[ -z $called ]] || pending_files+=("$called")
+        done <<<"$targets"
+    done
 }
 
 if [[ "${1:-}" == --check ]]; then

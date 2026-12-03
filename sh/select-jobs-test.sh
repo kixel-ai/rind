@@ -66,3 +66,20 @@ reject "$prove" 'lean  cosim' 'separate entries with single spaces'
 reject "$prove" 'lean cosim lean' 'name each job once'
 reject "$prove" 'spec-tests:digests,digests' 'values once'
 reject "$prove" 'spec-tests:imaginary' 'has no row value imaginary'
+
+# The release preflight follows ctgrind's reusable workflow from its caller.
+release_fixture="$scratch/release"
+mkdir -p "$release_fixture/.github/workflows"
+git -C "$release_fixture" init -q
+cp .github/workflows/ctgrind{,-jobs}.yml "$release_fixture/.github/workflows/"
+release_check="$PWD/sh/release-check.sh"
+(cd "$release_fixture" && bash "$release_check" --check)
+for event in schedule workflow_dispatch; do
+    CONDITION="github.event_name == '$event'" yq '.jobs.build.if = strenv(CONDITION)' \
+        .github/workflows/ctgrind-jobs.yml >"$release_fixture/.github/workflows/ctgrind-jobs.yml"
+    if (cd "$release_fixture" && bash "$release_check" --check) 2>"$scratch/error"; then
+        fail "release preflight accepted a $event-only ctgrind job"
+    fi
+    grep -Fq "ctgrind-jobs.yml compares the event: if: github.event_name == '$event'" "$scratch/error" ||
+        fail "release preflight missed the $event condition in ctgrind-jobs.yml"
+done

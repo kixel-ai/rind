@@ -12,7 +12,7 @@ on:
       jobs:
         description: >-
           Job IDs to run, space-separated, in any order, each optionally
-          narrowed to rows as `job:value,...`; empty runs all
+          narrowed to rows as `job:value,...`. Leave empty to run all jobs.
         type: string
         default: ""
 
@@ -40,7 +40,7 @@ jobs:
         run: |
           selected=$(sh/select-jobs.sh .github/workflows/ctgrind-jobs.yml "$JOBS")
           checksum=$(printf '%s\n' "$selected" | sha256sum)
-          printf '%s\n' "$selected" "key=${checksum%% *}" >>"$GITHUB_OUTPUT"
+          printf '%s\n' "$selected" "key=${checksum%% *}" | tee -a "$GITHUB_OUTPUT"
         env:
           JOBS: ${{ inputs.jobs }}
 
