@@ -18,7 +18,7 @@
 //! reproduces each section's inputs alone (`SPEC_TESTS_ONLY=<section>,...`
 //! runs only those). The exceptions, which no seed reproduces, are what rind
 //! offers no seeded API for and draws from its own generator: RSA and ML-KEM
-//! keys, rind's ML-KEM encapsulations, rind's ML-DSA signatures, ECDSA
+//! keys, rind's ML-KEM and X-Wing encapsulations, rind's ML-DSA signatures, ECDSA
 //! nonces, RSA-PSS salts, XChaCha20-Poly1305 nonces, and SLH-DSA keys and
 //! signatures. A failure prints its request, cut short past 400 characters.
 //! Without `full`, a vector
@@ -99,6 +99,9 @@ const SPECS: &[&str] = &[
     "mlkem-keygen",
     "mlkem-encaps",
     "mlkem-decaps",
+    "xwing-keygen",
+    "xwing-encaps",
+    "xwing-decaps",
     "mldsa-keygen",
     "mldsa-sign",
     "mldsa-verify",
@@ -120,10 +123,10 @@ fn family(group: &str) -> &str {
     group.split_once('.').map_or(group, |(family, _)| family)
 }
 
-/// The family whose sections run `spec`: ML-KEM's, ML-DSA's, SLH-DSA's, the
-/// digests', or the rest's.
+/// The family whose sections run `spec`: ML-KEM's (X-Wing's included),
+/// ML-DSA's, SLH-DSA's, the digests', or the rest's.
 fn family_of(spec: &str) -> &'static str {
-    if spec.starts_with("mlkem") {
+    if spec.starts_with("mlkem") || spec.starts_with("xwing") {
         "mlkem"
     } else if spec.starts_with("mldsa") {
         "mldsa"
