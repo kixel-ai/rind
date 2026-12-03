@@ -15,4 +15,4 @@ Each third-party provider adapter lives in its own crate, exactly matches its up
 
 # Dependabot
 
-Inspect the lockfile diff and confirm the review tools and their configuration are untouched before running them on a Dependabot PR's head. Each release `sh/cooldown.sh <base>` lists is a finding until it clears `.github/dependabot.yml`'s cooldown (7 days). Run `cargo vet --locked` for local review. Run `just ci` in the merge queue or a disposable runner without credentials, as [CONTRIBUTING.md](CONTRIBUTING.md#prs) describes.
+Inspect the lockfile diff and confirm the review tools and their configuration are untouched before running them on a Dependabot PR's head. Each release `sh/cooldown.sh <base>` lists is a finding until it clears `.github/dependabot.yml`'s cooldown (7 days). Run `cargo vet --locked` for local review. [CONTRIBUTING.md](CONTRIBUTING.md#prs) explains when to run `just ci` in a disposable runner before picking the PR.
