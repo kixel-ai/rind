@@ -70,6 +70,12 @@ opaque low.x86_64.sha512.compress_avx
 opaque low.x86_64.sha512.compress_nohw
   : Array Std.U64 8#usize → Slice Std.U8 → Result (Array Std.U64 8#usize)
 
+opaque low.x86_64.hmac_vg.sha384
+  : Slice Std.U8 → Result (Option (Array Std.U64 8#usize × Array Std.U64 8#usize))
+
+opaque low.x86_64.hmac_vg.sha512
+  : Slice Std.U8 → Result (Option (Array Std.U64 8#usize × Array Std.U64 8#usize))
+
 /-! Vale's AES-GCM routines, behind their Rust wrappers. -/
 
 opaque low.x86_64.aes_gcm_avx.counter_block
@@ -461,7 +467,7 @@ opaque low.x86_64.rsa_ifma.IfmaCrt.crt
 
 opaque low.x86_64.cpu.HaveAvx2.check : Result (Option low.x86_64.cpu.HaveAvx2)
 
-opaque low.x86_64.cpu.HaveAvx2.check_edwards25519 : Result (Option low.x86_64.cpu.HaveAvx2)
+opaque low.x86_64.cpu.HaveAvx2.check_ed25519_verify : Result (Option low.x86_64.cpu.HaveAvx2)
 
 /-! The table selects, over `Rind.X86_64.PointSelectModel`'s model of
 `select_avx2` and `select_sse2`, which quotes them. -/

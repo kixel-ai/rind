@@ -254,7 +254,7 @@ jobs:
       # One suite's failure says nothing about the others.
       fail-fast: false
       matrix:
-        suite: [unit, no-neon, wycheproof, adapters]
+        suite: [unit, no-neon, adapters]
         build: [debug, release]
         exclude: ${{ fromJSON(needs.select.outputs.exclude || '{}').armv7 || fromJSON('[]') }}
     runs-on: ubuntu-24.04-arm

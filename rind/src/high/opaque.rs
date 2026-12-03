@@ -203,6 +203,26 @@ pub fn fuzzing_suite(p256: bool) -> &'static Suite {
     }
 }
 
+#[cfg(fuzzing)]
+struct FuzzingRandom<'a>(&'a mut dyn FnMut(&mut [u8]));
+
+#[cfg(fuzzing)]
+impl RandomSource for FuzzingRandom<'_> {
+    fn fill(&mut self, out: &mut [u8]) -> Result<(), Error> {
+        (self.0)(out);
+        Ok(())
+    }
+}
+
+/// Derives a nonzero blind for either group from the fuzzer's random stream.
+#[cfg(fuzzing)]
+fn fuzzing_blind<G: Ake>(rng: &mut dyn RandomSource) -> Result<G::Scalar, Error> {
+    let mut seed = [0; NSEED];
+    rng.fill(&mut seed)?;
+    ct::secret_slice(&seed);
+    derive_scalar::<G>(Mode::Oprf, &seed, b"OPAQUE-FuzzingBlind")
+}
+
 /// A suite's group, with the algorithms its hash runs.
 trait Ake: Group {
     const LENS: Lens = Lens {
@@ -697,6 +717,8 @@ impl ServerSetup {
 
     /// Encodes the setup as [`Self::from_bytes`] loads it.
     pub fn to_bytes(&self) -> SetupBytes {
+        let _entry = Entry::new_secret();
+        Entry::assert_secret_held();
         SetupBytes(self.bytes.clone())
     }
 
@@ -798,6 +820,20 @@ impl ServerSetup {
     ) -> Result<(ServerLogin, Ke2), Error> {
         let _entry = Entry::new_secret();
         self.login_with(ke1, credential, session, &mut SystemRandom)
+    }
+
+    /// Answers KE1 with the fuzzer's random stream.
+    #[cfg(fuzzing)]
+    #[doc(hidden)]
+    pub fn fuzzing_login(
+        &self,
+        ke1: &Ke1,
+        credential: &Credential<'_>,
+        session: &Session<'_>,
+        fill: &mut dyn FnMut(&mut [u8]),
+    ) -> Result<(ServerLogin, Ke2), Error> {
+        let _entry = Entry::new_secret();
+        self.login_with(ke1, credential, session, &mut FuzzingRandom(fill))
     }
 
     fn login_with(
@@ -960,6 +996,20 @@ impl ClientRegistration {
         with_ake!(suite, G => Self::start_with::<G>(suite, password, G::random_scalar()?))
     }
 
+    /// Starts registration with the fuzzer's random stream.
+    #[cfg(fuzzing)]
+    #[doc(hidden)]
+    pub fn fuzzing_start(
+        suite: &'static Suite,
+        password: &[u8],
+        fill: &mut dyn FnMut(&mut [u8]),
+    ) -> Result<(Self, RegistrationRequest), Error> {
+        let _entry = Entry::new_secret();
+        with_ake!(suite, G => {
+            Self::start_with::<G>(suite, password, fuzzing_blind::<G>(&mut FuzzingRandom(fill))?)
+        })
+    }
+
     fn start_with<G: Ake>(
         suite: &'static Suite,
         password: &[u8],
@@ -1002,6 +1052,19 @@ impl ClientRegistration {
     ) -> Result<(RegistrationRecord, ExportKey), Error> {
         let _entry = Entry::new_secret();
         self.finish_with(response, session, &mut SystemRandom)
+    }
+
+    /// Finishes registration with the fuzzer's random stream.
+    #[cfg(fuzzing)]
+    #[doc(hidden)]
+    pub fn fuzzing_finish(
+        self,
+        response: &RegistrationResponse,
+        session: &Session<'_>,
+        fill: &mut dyn FnMut(&mut [u8]),
+    ) -> Result<(RegistrationRecord, ExportKey), Error> {
+        let _entry = Entry::new_secret();
+        self.finish_with(response, session, &mut FuzzingRandom(fill))
     }
 
     fn finish_with(
@@ -1109,6 +1172,21 @@ impl ClientLogin {
         let _entry = Entry::new_secret();
         with_ake!(suite, G => {
             Self::start_with::<G>(suite, password, G::random_scalar()?, &mut SystemRandom)
+        })
+    }
+
+    /// Starts login with the fuzzer's random stream.
+    #[cfg(fuzzing)]
+    #[doc(hidden)]
+    pub fn fuzzing_start(
+        suite: &'static Suite,
+        password: &[u8],
+        fill: &mut dyn FnMut(&mut [u8]),
+    ) -> Result<(Self, Ke1), Error> {
+        let _entry = Entry::new_secret();
+        let mut rng = FuzzingRandom(fill);
+        with_ake!(suite, G => {
+            Self::start_with::<G>(suite, password, fuzzing_blind::<G>(&mut rng)?, &mut rng)
         })
     }
 
