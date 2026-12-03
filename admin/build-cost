@@ -315,6 +315,10 @@ def main():
         fetch.append("--locked")
     for fixture in sorted({BUILDS[name][0] for name in args.builds}):
         manifest = FIXTURES / fixture / "Cargo.toml"
+        if not args.locked:
+            subprocess.run(
+                ["cargo", "generate-lockfile", "--manifest-path", manifest], env=env, check=True
+            )
         subprocess.run([*fetch, "--manifest-path", manifest], env=env, check=True)
 
     builds = [measure(name, args.runs, env) for name in args.builds]
