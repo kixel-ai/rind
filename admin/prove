@@ -656,6 +656,8 @@ hol_light_proofs=(
     "x86_64 ct_compare_16.bin rind::low::x86_64::cpu::ct_compare_16"
     "armv7 ct_compare_bytes.bin ct_compare_bytes"
     "armv7 ct_compare_16.bin ct_compare_16"
+    "armv7 bn_mul_mont_nohw.bin bn_mul_mont_nohw"
+    "armv7 bn_mul8x_mont_neon.bin bn_mul8x_mont_neon"
     "armv7 gcm_init_neon.bin gcm_init_neon"
     "armv7 gcm_ghash_neon.bin gcm_ghash_neon"
     "armv7 sha256_armv4.bin K256..sha256_block_data_order_hw"

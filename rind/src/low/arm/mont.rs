@@ -166,22 +166,27 @@ mod tests {
                 asm_call!(unsafe extern "C" bn_mul8x_mont_neon(z, x.as_ptr(), y.as_ptr(), m.as_ptr(), &n0, num))
             });
         }
-        let mut z = vec![0; k];
+        // Prefill the output to check that the extra reduction clears the
+        // stale high half left by the shortened call.
+        let mut z = vec![u64::MAX; k];
         mont_mul(&mut z, x, y, m, n0);
         out.push(("mont_mul", z));
         out
     }
 
-    /// A modulus of a width each routine takes, in 32-bit limbs, the
-    /// routines' own, with its top word zero at times, and two values below
-    /// it.
+    /// A modulus in the routines' 32-bit limbs, sometimes with one or two
+    /// leading zero limbs, and two values below it.
     fn operands() -> impl Strategy<Value = (Vec<u64>, Vec<u64>, Vec<u64>)> {
         const WIDTHS: &[usize] = &[1, 2, 3, 4, 5, 8, 12, 16, 17, 24, 32, 64];
-        (prop::sample::select(WIDTHS), any::<bool>())
-            .prop_flat_map(|(k, zero_top)| {
+        (prop::sample::select(WIDTHS), 0..=2u32)
+            .prop_flat_map(|(k, zero_limbs)| {
                 modulus(32, k).prop_map(move |mut m| {
-                    if zero_top && k > 1 {
-                        m[k - 1] = 0;
+                    if k > 1 {
+                        m[k - 1] = match zero_limbs {
+                            1 => (m[k - 1] & u64::from(u32::MAX)).max(1),
+                            2 => 0,
+                            _ => m[k - 1],
+                        };
                     }
                     m
                 })
