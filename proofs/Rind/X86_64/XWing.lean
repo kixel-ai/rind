@@ -101,6 +101,12 @@ theorem sha3_256_congr {n n' : ℕ} (B : 𝔹 n) (C : 𝔹 n') (h : B.toList = C
 theorem label_eq : bv mid.xwing.LABEL.val = label.toList := by
   simp [mid.xwing.LABEL, label, bv, Std.Array.make]
 
+set_option linter.unusedTactic false in
+set_option linter.unreachableTactic false in
+/-- `Runs` makes a public entry guard, on either target's form of it. -/
+theorem runs_public (h : Runs) : ∃ e, low.entry.Entry.new_public = ok e := by
+  first | exact h.2.1 | exact h.2
+
 /-- `combiner` hashes exactly `ss_M ‖ ss_X ‖ ct_X ‖ pk_X ‖ XWingLabel` with
 SHA3-256: the draft's `Combiner`. -/
 @[step]
@@ -122,7 +128,7 @@ theorem combiner_spec (h : RunsSha3) (ss_m ss_x ct_x pk_x : Std.Array U8 32#usiz
   rw [arr_toList, hd, combiner,
     sha3_256_congr _ (toB (bv (ss_m.val ++ ss_x.val ++ ct_x.val ++ pk_x.val) ++ label.toList))
       (by simp only [append_toList, arr_toList, toB, bv_append, List.append_assoc,
-        Vector.toList_mk, List.toList_toArray])]
+        Vector.toList_mk])]
   erw [← sha3_256_eq]
   simp only [rind.spec.sha3_256, Std.Array.val_to_slice, List.nil_append, bv_append, label_eq,
     List.append_assoc]
@@ -252,7 +258,7 @@ theorem generate_spec (h : Runs) (h3 : RunsSha3) (hi : CurveIfma o)
   rw [hs, hfill, bind_ok]
   subst hback
   rcases r with _ | err
-  · simp only [core.result.Result.map_err, bind_ok]
+  · simp only [core.result.Result.map_err]
     have hval : (Std.Array.from_slice (Std.Array.repeat 32#usize 0#u8) out).val = out.val :=
       Std.Array.from_slice_val _ _ hout
     have harr : arr (Std.Array.from_slice (Std.Array.repeat 32#usize 0#u8) out) = toVec 32 out.val hout := by
@@ -285,7 +291,7 @@ theorem encapsulation_key_spec (h : Runs) (X : ℕ → ℕ → ℕ) (DkHolds : M
     (EkHolds : M.EncapKey → 𝔹 1184 → Prop) (hp : PublicHolds M DkHolds EkHolds) (key : mid.xwing.DecapKey M)
     (sk : 𝔹 32) (hk : Expands M X DkHolds key sk) :
     mid.xwing.DecapKey.encapsulation_key M key ⦃ ek => EncapsAs M EkHolds ek (publicKey X sk) ⦄ := by
-  obtain ⟨e, he⟩ := h.2.1
+  obtain ⟨e, he⟩ := runs_public h
   unfold mid.xwing.DecapKey.encapsulation_key
   rw [he, bind_ok]
   obtain ⟨hdk, -, hpk⟩ := hk
@@ -323,7 +329,7 @@ theorem from_bytes_spec (h : Runs) (EkHolds : M.EncapKey → 𝔹 1184 → Prop)
             EncapsAs M EkHolds ek (toVec 1216 input.val hl)
         | .Err _ => Encaps.KeyCheck .ML_KEM_768 (slice (toVec 1216 input.val hl) 0 1184) = false
       else r = .Err (.KeyRejected .WrongLength) ⦄ := by
-  obtain ⟨e, he⟩ := h.2.1
+  obtain ⟨e, he⟩ := runs_public h
   unfold mid.xwing.EncapKey.from_bytes
   rw [he, bind_ok]
   by_cases hl : input.length = 1216

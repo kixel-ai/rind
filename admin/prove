@@ -1730,6 +1730,12 @@ aes_gcm_items() {
         'const BYTESWAP_512:' 'const BYTESWAP_512_EPI64:'
 }
 check_quote X86_64/AesGcmModel aes_gcm_items
+xwing_items() {
+    items rind/src/mid/xwing.rs 'pub struct DecapKey {' 'impl DecapKey {' 'pub struct EncapKey {' 'impl EncapKey {' \
+        'impl Ciphertext {'
+    items rind/src/high/kem.rs 'impl Algorithm for XWing {'
+}
+check_quote X86_64/XWingModel xwing_items
 check_quote X86_64/TypesExternal items rind/src/low/x86_64/chacha20.rs 'struct VgState('
 check_quote Aarch64/TypesExternal items rind/src/low/aarch64/chacha20.rs 'struct VgState('
 check_quote Aarch64/FunsExternal items rind/src/low/aarch64/mlkem.rs 'pub(crate) fn mlkem_rej_uniform_vartime('
@@ -1942,6 +1948,10 @@ only_quoted rind/src/aead.rs "$out/AeadDispatch.rs" '= Algorithm \{'
 # starts at the VG wrapper. The AVX2 keygen schedule nests borrows that
 # Aeneas cannot translate.
 # See UPSTREAM.md, "Aeneas cannot translate several kinds of Rust".
+# X-Wing's combiner, ciphertext split, and the X25519 key wrappers it calls are
+# translated; its key and Algorithm methods are generic over `MlKem768: Params`
+# and `XWing: Algorithm`, which Aeneas cannot translate, so `XWingModel.lean`
+# models them.
 # The SHA-3 sponge, which x86_64, aarch64, and the portable backend translate;
 # the MCU pass leaves it opaque.
 sha3=(
@@ -2720,7 +2730,7 @@ for file in Dispatch QuicDispatch P256Dispatch P256Agree P384Dispatch X25519Byte
     DigestDispatch Sha512Context Sha512 ChaCha20 SignatureBuffer Ed25519 HalfSize \
     Blockwise Sha Hmac HkdfExpand Kdf/TypesExternal Kdf/FunsExternal \
     CtEqual HmacApi DigestApi Hkdf Pbkdf2 Sha3 AesCipher HkdfAes AesModesApi AesKw P256 EcdsaDispatch Naf P256Ecdsa P256Signature \
-    P384Ecdsa P384Signature MlKemCoding MlKemCbd AeadDispatch AeadVec ChaCha20Poly1305Api; do
+    P384Ecdsa P384Signature MlKemCoding MlKemCbd AeadDispatch AeadVec ChaCha20Poly1305Api XWingModel XWing; do
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
 vg_hmac_none Aarch64
