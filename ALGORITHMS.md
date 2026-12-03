@@ -310,8 +310,8 @@ covers it, or "none" where s2n-bignum proves none at the pinned revision.
 The `mldsa_pointwise_acc_l4`, `l5`, and `l7` theorems assume the routine's two
 inputs do not overlap, which the Rust wrappers' two shared borrows do not
 promise, so no theorem covers those routines' constant time on overlapping
-inputs until s2n-bignum drops that hypothesis (UPSTREAM.md, "s2n-bignum's
-ML-DSA multiply-accumulate theorems assume disjoint inputs").
+inputs (UPSTREAM.md, "s2n-bignum's ML-DSA multiply-accumulate theorems assume
+disjoint inputs").
 LLVM may inline `bignum_modadd`, which a hot loop calls, so no symbol marks
 its copies and the check does not reach them; the check fails if such a
 routine has a `_SAFE` theorem.
