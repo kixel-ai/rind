@@ -47,7 +47,10 @@ void main() {
       mainMethod: hook.main,
       userDefines: fromSource,
       check: (input, output) {
-        expect(output.assets.code.single.file, isNotNull);
+        expect(
+          output.assets.code.single.file,
+          input.outputDirectory.resolve(OS.current.dylibFileName('rind_dart')),
+        );
         expect(
           output.dependencies,
           containsAll([

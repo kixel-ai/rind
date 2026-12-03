@@ -1,4 +1,4 @@
-import Rind.SymCrypt.MlKem
+import Rind.SpecTest.Keccak
 
 /-!
 # ML-KEM, with its matrix sampled once

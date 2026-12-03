@@ -3,9 +3,10 @@
 # check, the local loop before a push, runs only the Rust tests and the
 # repository lints that take a second. ci over a diff, the run before opening
 # or updating a PR, runs check's modules, adding the Rust targets' other builds
-# and docs, and the modules marked `pr` below. CHECK_QUEUE=1 leaves the `pr`
-# ones out, for the merge queue. `ci --all`, check.yml's nightly run, runs
-# every module over the whole tree.
+# and docs, the browser build for changes to the wasm fixture, and the modules
+# marked `pr` below. CHECK_QUEUE=1 leaves the `pr` ones out, for the merge
+# queue. `ci --all`, check.yml's nightly run, runs every module over the whole
+# tree.
 # check and ci run CHECK_JOBS lanes of modules at once (default 3); 1 runs
 # them in order and streams their output. CHECK_MODULES limits the selection to
 # the modules it names, or skips those named with a leading `-`; ci's may name
@@ -117,7 +118,7 @@ module() {
 }
 
 # sh/select.sh narrows this to the changed crates and their dependents.
-module rs '^(rind[^/]*/|fuzz/|thirdparty/|Cargo\.(toml|lock)$|\.rustfmt(\.unstable)?\.toml$|clippy\.toml$|\.config/nextest\.toml$|flake\.(nix|lock)$)' \
+module rs '^(rind[^/]*/|admin/[^/]+/(src/|Cargo\.toml$)|fuzz/|thirdparty/|Cargo\.(toml|lock)$|\.rustfmt(\.unstable)?\.toml$|clippy\.toml$|\.config/nextest\.toml$|flake\.(nix|lock)$)' \
     tools='cargo jq rustfmt-unstable' check-tools='cargo-nextest clippy-driver python3 timeout' compiles check fix
 # The map admin/test-scope scopes `just check`'s rind tests by, against the
 # tests `cargo nextest list` finds: on a change to the map, its script, or a
@@ -308,12 +309,18 @@ for word in ${CHECK_MODULES:-}; do
 done
 
 # ci over a diff runs the gate's modules alone, unless CHECK_MODULES names
-# others: check's and, but for the merge queue, the `pr` ones. A diff to the
-# orchestration that reads as every path keeps to them too; `--all` does not.
+# others: check's, the browser build for its fixture, and, but for the merge
+# queue, the `pr` ones. Orchestration diffs keep to the gate too; `--all` does not.
 declare -A gate=()
+wasm_browser_only=
 if [[ "$action" == ci && "$base" != --all ]] && ((${#only[@]} == 0)); then
     gated=("${checks[@]}")
     [[ -n "${CHECK_QUEUE:-}" ]] || gated+=("${prs[@]}")
+    # The fixture's dependencies are only enabled on the browser target.
+    if grep -q '^admin/wasm-fixture/' "$changed"; then
+        gated+=(wasm)
+        wasm_browser_only=1
+    fi
     for name in "${gated[@]}"; do gate[$name]=1; done
 fi
 
@@ -775,15 +782,17 @@ step() {
             ;;
         check:wasm)
             # Each published adapter, as sh/adapter-versions.sh finds them.
-            local adapters
-            mapfile -t adapters < <(cargo metadata --format-version 1 --no-deps --locked |
-                jq -r '.packages[] | select((.name | startswith("rind-")) and .publish == null) | "-p", .name')
+            local adapters adapter_args
+            adapter_args=$(cargo metadata --format-version 1 --no-deps --locked |
+                jq -er '.packages[] | select((.name | startswith("rind-")) and .publish == null) | "-p", .name')
+            mapfile -t adapters <<<"$adapter_args"
+            # The fixture adds the browser features a caller supplies.
+            run cargo clippy -p wasm-fixture "${adapters[@]}" --lib --locked --target wasm32-unknown-unknown -- --deny warnings
+            [[ -z "$wasm_browser_only" ]] || return 0
             run cargo clippy "${adapters[@]}" --lib --locked --target wasm32-wasip2 -- --deny warnings
             # The tests `just wasm` runs, without the differential ones.
             run cargo clippy -p rind-rustls -p rind-ring --lib --tests --locked --target wasm32-wasip2 -- --deny warnings
-            # The browser: admin/wasm-fixture adds what a caller adds, and
-            # rind-ring also takes ring's own feature for it.
-            run cargo clippy -p wasm-fixture "${adapters[@]}" --lib --locked --target wasm32-unknown-unknown -- --deny warnings
+            # rind-ring's tests also take ring's browser feature.
             run cargo clippy -p rind-ring --lib --test ring --locked --target wasm32-unknown-unknown \
                 --features wasm32_unknown_unknown_js -- --deny warnings
             # And the tests `just wasm` runs there.
@@ -890,6 +899,7 @@ step() {
         check:shell)
             files 'sh/*.sh'
             run xargs -0 shellcheck <"$listed"
+            run bash sh/test-dispatch.sh
             ;;
         check:nix)
             files '*.nix'
