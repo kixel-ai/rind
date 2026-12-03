@@ -6,9 +6,9 @@
 //! and integer code otherwise.
 //!
 //! The assembly is aws-lc's, imported by `admin/import-aws-lc`.
-//! `proofs/hol-light/armv7/sha256_armv4.ml` and `sha512_armv4.ml` prove, on
-//! s2n-bignum's AArch32 model, that the code rind links for SHA-256, on
-//! every path, and for SHA-512 with NEON, computes FIPS 180-4's compression.
+//! The proofs in `proofs/hol-light/armv7/{sha1,sha256,sha512}_armv4.ml` use
+//! s2n-bignum's AArch32 model to verify FIPS 180-4 compression for SHA-1 with
+//! the crypto extension, SHA-256 on every path, and SHA-512 with NEON.
 //! The other routines are not formally verified: their correctness rests on
 //! their use and testing in OpenSSL, BoringSSL, and aws-lc, and on rind's
 //! tests of them against the portable code, CAVP, and aws-lc-rs.

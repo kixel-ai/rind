@@ -1,0 +1,1799 @@
+(* SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0 *)
+
+(* The three entries share the round constants between the integer and NEON
+   routines. Bind the whole range and all three entry offsets to the release
+   object, including the padding before the crypto-extension routine. *)
+needs "aarch32/proofs/base.ml";;
+needs "sha1_spec.ml";;
+
+let sha1_armv4_mc = define_assert_word_list "sha1_armv4_mc"
+  (term_of_bytes (load_file "armv7/sha1_armv4.bin"))
+[
+  0xe92d5ff0; (* push {r4, r5, r6, r7, r8, r9, r10, r11, r12, lr} *)
+  0xe0812302; (* add r2, r1, r2, lsl #6 *)
+  0xe89000f8; (* ldm r0, {r3, r4, r5, r6, r7} *)
+  0xe59f84ec; (* ldr r8, [pc, #0x4ec] *)
+  0xe1a0e00d; (* mov lr, sp *)
+  0xe24dd03c; (* sub sp, sp, #60 *)
+  0xe1a05f65; (* ror r5, r5, #30 *)
+  0xe1a06f66; (* ror r6, r6, #30 *)
+  0xe1a07f67; (* ror r7, r7, #30 *)
+  0xe4919004; (* ldr r9, [r1], #4 *)
+  0xe0887167; (* add r7, r8, r7, ror #2 *)
+  0xe025a006; (* eor r10, r5, r6 *)
+  0xe0877de3; (* add r7, r7, r3, ror #27 *)
+  0xe6bf9f39; (* rev r9, r9 *)
+  0xe004a16a; (* and r10, r4, r10, ror #2 *)
+  0xe0877009; (* add r7, r7, r9 *)
+  0xe02aa166; (* eor r10, r10, r6, ror #2 *)
+  0xe52e9004; (* str r9, [lr, #-0x4]! *)
+  0xe087700a; (* add r7, r7, r10 *)
+  0xe4919004; (* ldr r9, [r1], #4 *)
+  0xe0886166; (* add r6, r8, r6, ror #2 *)
+  0xe024a005; (* eor r10, r4, r5 *)
+  0xe0866de7; (* add r6, r6, r7, ror #27 *)
+  0xe6bf9f39; (* rev r9, r9 *)
+  0xe003a16a; (* and r10, r3, r10, ror #2 *)
+  0xe0866009; (* add r6, r6, r9 *)
+  0xe02aa165; (* eor r10, r10, r5, ror #2 *)
+  0xe52e9004; (* str r9, [lr, #-0x4]! *)
+  0xe086600a; (* add r6, r6, r10 *)
+  0xe4919004; (* ldr r9, [r1], #4 *)
+  0xe0885165; (* add r5, r8, r5, ror #2 *)
+  0xe023a004; (* eor r10, r3, r4 *)
+  0xe0855de6; (* add r5, r5, r6, ror #27 *)
+  0xe6bf9f39; (* rev r9, r9 *)
+  0xe007a16a; (* and r10, r7, r10, ror #2 *)
+  0xe0855009; (* add r5, r5, r9 *)
+  0xe02aa164; (* eor r10, r10, r4, ror #2 *)
+  0xe52e9004; (* str r9, [lr, #-0x4]! *)
+  0xe085500a; (* add r5, r5, r10 *)
+  0xe4919004; (* ldr r9, [r1], #4 *)
+  0xe0884164; (* add r4, r8, r4, ror #2 *)
+  0xe027a003; (* eor r10, r7, r3 *)
+  0xe0844de5; (* add r4, r4, r5, ror #27 *)
+  0xe6bf9f39; (* rev r9, r9 *)
+  0xe006a16a; (* and r10, r6, r10, ror #2 *)
+  0xe0844009; (* add r4, r4, r9 *)
+  0xe02aa163; (* eor r10, r10, r3, ror #2 *)
+  0xe52e9004; (* str r9, [lr, #-0x4]! *)
+  0xe084400a; (* add r4, r4, r10 *)
+  0xe4919004; (* ldr r9, [r1], #4 *)
+  0xe0883163; (* add r3, r8, r3, ror #2 *)
+  0xe026a007; (* eor r10, r6, r7 *)
+  0xe0833de4; (* add r3, r3, r4, ror #27 *)
+  0xe6bf9f39; (* rev r9, r9 *)
+  0xe005a16a; (* and r10, r5, r10, ror #2 *)
+  0xe0833009; (* add r3, r3, r9 *)
+  0xe02aa167; (* eor r10, r10, r7, ror #2 *)
+  0xe52e9004; (* str r9, [lr, #-0x4]! *)
+  0xe083300a; (* add r3, r3, r10 *)
+  0xe13e000d; (* teq lr, sp *)
+  0x1affffcb; (* bne 0x24 *)
+  0xe24dd064; (* sub sp, sp, #100 *)
+  0xe4919004; (* ldr r9, [r1], #4 *)
+  0xe0887167; (* add r7, r8, r7, ror #2 *)
+  0xe025a006; (* eor r10, r5, r6 *)
+  0xe0877de3; (* add r7, r7, r3, ror #27 *)
+  0xe6bf9f39; (* rev r9, r9 *)
+  0xe004a16a; (* and r10, r4, r10, ror #2 *)
+  0xe0877009; (* add r7, r7, r9 *)
+  0xe02aa166; (* eor r10, r10, r6, ror #2 *)
+  0xe52e9004; (* str r9, [lr, #-0x4]! *)
+  0xe087700a; (* add r7, r7, r10 *)
+  0xe59e903c; (* ldr r9, [lr, #0x3c] *)
+  0xe59ea034; (* ldr r10, [lr, #0x34] *)
+  0xe59eb01c; (* ldr r11, [lr, #0x1c] *)
+  0xe0886166; (* add r6, r8, r6, ror #2 *)
+  0xe59ec008; (* ldr r12, [lr, #0x8] *)
+  0xe029900a; (* eor r9, r9, r10 *)
+  0xe02bb00c; (* eor r11, r11, r12 *)
+  0xe024a005; (* eor r10, r4, r5 *)
+  0xe1a09fe9; (* ror r9, r9, #31 *)
+  0xe0866de7; (* add r6, r6, r7, ror #27 *)
+  0xe0299feb; (* eor r9, r9, r11, ror #31 *)
+  0xe52e9004; (* str r9, [lr, #-0x4]! *)
+  0xe003a16a; (* and r10, r3, r10, ror #2 *)
+  0xe0866009; (* add r6, r6, r9 *)
+  0xe02aa165; (* eor r10, r10, r5, ror #2 *)
+  0xe086600a; (* add r6, r6, r10 *)
+  0xe59e903c; (* ldr r9, [lr, #0x3c] *)
+  0xe59ea034; (* ldr r10, [lr, #0x34] *)
+  0xe59eb01c; (* ldr r11, [lr, #0x1c] *)
+  0xe0885165; (* add r5, r8, r5, ror #2 *)
+  0xe59ec008; (* ldr r12, [lr, #0x8] *)
+  0xe029900a; (* eor r9, r9, r10 *)
+  0xe02bb00c; (* eor r11, r11, r12 *)
+  0xe023a004; (* eor r10, r3, r4 *)
+  0xe1a09fe9; (* ror r9, r9, #31 *)
+  0xe0855de6; (* add r5, r5, r6, ror #27 *)
+  0xe0299feb; (* eor r9, r9, r11, ror #31 *)
+  0xe52e9004; (* str r9, [lr, #-0x4]! *)
+  0xe007a16a; (* and r10, r7, r10, ror #2 *)
+  0xe0855009; (* add r5, r5, r9 *)
+  0xe02aa164; (* eor r10, r10, r4, ror #2 *)
+  0xe085500a; (* add r5, r5, r10 *)
+  0xe59e903c; (* ldr r9, [lr, #0x3c] *)
+  0xe59ea034; (* ldr r10, [lr, #0x34] *)
+  0xe59eb01c; (* ldr r11, [lr, #0x1c] *)
+  0xe0884164; (* add r4, r8, r4, ror #2 *)
+  0xe59ec008; (* ldr r12, [lr, #0x8] *)
+  0xe029900a; (* eor r9, r9, r10 *)
+  0xe02bb00c; (* eor r11, r11, r12 *)
+  0xe027a003; (* eor r10, r7, r3 *)
+  0xe1a09fe9; (* ror r9, r9, #31 *)
+  0xe0844de5; (* add r4, r4, r5, ror #27 *)
+  0xe0299feb; (* eor r9, r9, r11, ror #31 *)
+  0xe52e9004; (* str r9, [lr, #-0x4]! *)
+  0xe006a16a; (* and r10, r6, r10, ror #2 *)
+  0xe0844009; (* add r4, r4, r9 *)
+  0xe02aa163; (* eor r10, r10, r3, ror #2 *)
+  0xe084400a; (* add r4, r4, r10 *)
+  0xe59e903c; (* ldr r9, [lr, #0x3c] *)
+  0xe59ea034; (* ldr r10, [lr, #0x34] *)
+  0xe59eb01c; (* ldr r11, [lr, #0x1c] *)
+  0xe0883163; (* add r3, r8, r3, ror #2 *)
+  0xe59ec008; (* ldr r12, [lr, #0x8] *)
+  0xe029900a; (* eor r9, r9, r10 *)
+  0xe02bb00c; (* eor r11, r11, r12 *)
+  0xe026a007; (* eor r10, r6, r7 *)
+  0xe1a09fe9; (* ror r9, r9, #31 *)
+  0xe0833de4; (* add r3, r3, r4, ror #27 *)
+  0xe0299feb; (* eor r9, r9, r11, ror #31 *)
+  0xe52e9004; (* str r9, [lr, #-0x4]! *)
+  0xe005a16a; (* and r10, r5, r10, ror #2 *)
+  0xe0833009; (* add r3, r3, r9 *)
+  0xe02aa167; (* eor r10, r10, r7, ror #2 *)
+  0xe083300a; (* add r3, r3, r10 *)
+  0xe59f82dc; (* ldr r8, [pc, #0x2dc] *)
+  0xe37d0000; (* cmn sp, #0 *)
+  0xe59e903c; (* ldr r9, [lr, #0x3c] *)
+  0xe59ea034; (* ldr r10, [lr, #0x34] *)
+  0xe59eb01c; (* ldr r11, [lr, #0x1c] *)
+  0xe0887167; (* add r7, r8, r7, ror #2 *)
+  0xe59ec008; (* ldr r12, [lr, #0x8] *)
+  0xe029900a; (* eor r9, r9, r10 *)
+  0xe02bb00c; (* eor r11, r11, r12 *)
+  0xe025a006; (* eor r10, r5, r6 *)
+  0xe1a09fe9; (* ror r9, r9, #31 *)
+  0xe0877de3; (* add r7, r7, r3, ror #27 *)
+  0xe0299feb; (* eor r9, r9, r11, ror #31 *)
+  0xe52e9004; (* str r9, [lr, #-0x4]! *)
+  0xe024a16a; (* eor r10, r4, r10, ror #2 *)
+  0xe0877009; (* add r7, r7, r9 *)
+  0xe087700a; (* add r7, r7, r10 *)
+  0xe59e903c; (* ldr r9, [lr, #0x3c] *)
+  0xe59ea034; (* ldr r10, [lr, #0x34] *)
+  0xe59eb01c; (* ldr r11, [lr, #0x1c] *)
+  0xe0886166; (* add r6, r8, r6, ror #2 *)
+  0xe59ec008; (* ldr r12, [lr, #0x8] *)
+  0xe029900a; (* eor r9, r9, r10 *)
+  0xe02bb00c; (* eor r11, r11, r12 *)
+  0xe024a005; (* eor r10, r4, r5 *)
+  0xe1a09fe9; (* ror r9, r9, #31 *)
+  0xe0866de7; (* add r6, r6, r7, ror #27 *)
+  0xe0299feb; (* eor r9, r9, r11, ror #31 *)
+  0xe52e9004; (* str r9, [lr, #-0x4]! *)
+  0xe023a16a; (* eor r10, r3, r10, ror #2 *)
+  0xe0866009; (* add r6, r6, r9 *)
+  0xe086600a; (* add r6, r6, r10 *)
+  0xe59e903c; (* ldr r9, [lr, #0x3c] *)
+  0xe59ea034; (* ldr r10, [lr, #0x34] *)
+  0xe59eb01c; (* ldr r11, [lr, #0x1c] *)
+  0xe0885165; (* add r5, r8, r5, ror #2 *)
+  0xe59ec008; (* ldr r12, [lr, #0x8] *)
+  0xe029900a; (* eor r9, r9, r10 *)
+  0xe02bb00c; (* eor r11, r11, r12 *)
+  0xe023a004; (* eor r10, r3, r4 *)
+  0xe1a09fe9; (* ror r9, r9, #31 *)
+  0xe0855de6; (* add r5, r5, r6, ror #27 *)
+  0xe0299feb; (* eor r9, r9, r11, ror #31 *)
+  0xe52e9004; (* str r9, [lr, #-0x4]! *)
+  0xe027a16a; (* eor r10, r7, r10, ror #2 *)
+  0xe0855009; (* add r5, r5, r9 *)
+  0xe085500a; (* add r5, r5, r10 *)
+  0xe59e903c; (* ldr r9, [lr, #0x3c] *)
+  0xe59ea034; (* ldr r10, [lr, #0x34] *)
+  0xe59eb01c; (* ldr r11, [lr, #0x1c] *)
+  0xe0884164; (* add r4, r8, r4, ror #2 *)
+  0xe59ec008; (* ldr r12, [lr, #0x8] *)
+  0xe029900a; (* eor r9, r9, r10 *)
+  0xe02bb00c; (* eor r11, r11, r12 *)
+  0xe027a003; (* eor r10, r7, r3 *)
+  0xe1a09fe9; (* ror r9, r9, #31 *)
+  0xe0844de5; (* add r4, r4, r5, ror #27 *)
+  0xe0299feb; (* eor r9, r9, r11, ror #31 *)
+  0xe52e9004; (* str r9, [lr, #-0x4]! *)
+  0xe026a16a; (* eor r10, r6, r10, ror #2 *)
+  0xe0844009; (* add r4, r4, r9 *)
+  0xe084400a; (* add r4, r4, r10 *)
+  0xe59e903c; (* ldr r9, [lr, #0x3c] *)
+  0xe59ea034; (* ldr r10, [lr, #0x34] *)
+  0xe59eb01c; (* ldr r11, [lr, #0x1c] *)
+  0xe0883163; (* add r3, r8, r3, ror #2 *)
+  0xe59ec008; (* ldr r12, [lr, #0x8] *)
+  0xe029900a; (* eor r9, r9, r10 *)
+  0xe02bb00c; (* eor r11, r11, r12 *)
+  0xe026a007; (* eor r10, r6, r7 *)
+  0xe1a09fe9; (* ror r9, r9, #31 *)
+  0xe0833de4; (* add r3, r3, r4, ror #27 *)
+  0xe0299feb; (* eor r9, r9, r11, ror #31 *)
+  0xe52e9004; (* str r9, [lr, #-0x4]! *)
+  0xe025a16a; (* eor r10, r5, r10, ror #2 *)
+  0xe0833009; (* add r3, r3, r9 *)
+  0xe083300a; (* add r3, r3, r10 *)
+  0xe13e000d; (* teq lr, sp *)
+  0x1affffb2; (* bne 0x228 *)
+  0x2a00005c; (* bhs 0x4d4 *)
+  0xe59f81a0; (* ldr r8, [pc, #0x1a0] *)
+  0xe24dd050; (* sub sp, sp, #80 *)
+  0xe59e903c; (* ldr r9, [lr, #0x3c] *)
+  0xe59ea034; (* ldr r10, [lr, #0x34] *)
+  0xe59eb01c; (* ldr r11, [lr, #0x1c] *)
+  0xe0887167; (* add r7, r8, r7, ror #2 *)
+  0xe59ec008; (* ldr r12, [lr, #0x8] *)
+  0xe029900a; (* eor r9, r9, r10 *)
+  0xe02bb00c; (* eor r11, r11, r12 *)
+  0xe025a006; (* eor r10, r5, r6 *)
+  0xe1a09fe9; (* ror r9, r9, #31 *)
+  0xe0877de3; (* add r7, r7, r3, ror #27 *)
+  0xe0299feb; (* eor r9, r9, r11, ror #31 *)
+  0xe52e9004; (* str r9, [lr, #-0x4]! *)
+  0xe004a16a; (* and r10, r4, r10, ror #2 *)
+  0xe005b006; (* and r11, r5, r6 *)
+  0xe0877009; (* add r7, r7, r9 *)
+  0xe087700a; (* add r7, r7, r10 *)
+  0xe087716b; (* add r7, r7, r11, ror #2 *)
+  0xe59e903c; (* ldr r9, [lr, #0x3c] *)
+  0xe59ea034; (* ldr r10, [lr, #0x34] *)
+  0xe59eb01c; (* ldr r11, [lr, #0x1c] *)
+  0xe0886166; (* add r6, r8, r6, ror #2 *)
+  0xe59ec008; (* ldr r12, [lr, #0x8] *)
+  0xe029900a; (* eor r9, r9, r10 *)
+  0xe02bb00c; (* eor r11, r11, r12 *)
+  0xe024a005; (* eor r10, r4, r5 *)
+  0xe1a09fe9; (* ror r9, r9, #31 *)
+  0xe0866de7; (* add r6, r6, r7, ror #27 *)
+  0xe0299feb; (* eor r9, r9, r11, ror #31 *)
+  0xe52e9004; (* str r9, [lr, #-0x4]! *)
+  0xe003a16a; (* and r10, r3, r10, ror #2 *)
+  0xe004b005; (* and r11, r4, r5 *)
+  0xe0866009; (* add r6, r6, r9 *)
+  0xe086600a; (* add r6, r6, r10 *)
+  0xe086616b; (* add r6, r6, r11, ror #2 *)
+  0xe59e903c; (* ldr r9, [lr, #0x3c] *)
+  0xe59ea034; (* ldr r10, [lr, #0x34] *)
+  0xe59eb01c; (* ldr r11, [lr, #0x1c] *)
+  0xe0885165; (* add r5, r8, r5, ror #2 *)
+  0xe59ec008; (* ldr r12, [lr, #0x8] *)
+  0xe029900a; (* eor r9, r9, r10 *)
+  0xe02bb00c; (* eor r11, r11, r12 *)
+  0xe023a004; (* eor r10, r3, r4 *)
+  0xe1a09fe9; (* ror r9, r9, #31 *)
+  0xe0855de6; (* add r5, r5, r6, ror #27 *)
+  0xe0299feb; (* eor r9, r9, r11, ror #31 *)
+  0xe52e9004; (* str r9, [lr, #-0x4]! *)
+  0xe007a16a; (* and r10, r7, r10, ror #2 *)
+  0xe003b004; (* and r11, r3, r4 *)
+  0xe0855009; (* add r5, r5, r9 *)
+  0xe085500a; (* add r5, r5, r10 *)
+  0xe085516b; (* add r5, r5, r11, ror #2 *)
+  0xe59e903c; (* ldr r9, [lr, #0x3c] *)
+  0xe59ea034; (* ldr r10, [lr, #0x34] *)
+  0xe59eb01c; (* ldr r11, [lr, #0x1c] *)
+  0xe0884164; (* add r4, r8, r4, ror #2 *)
+  0xe59ec008; (* ldr r12, [lr, #0x8] *)
+  0xe029900a; (* eor r9, r9, r10 *)
+  0xe02bb00c; (* eor r11, r11, r12 *)
+  0xe027a003; (* eor r10, r7, r3 *)
+  0xe1a09fe9; (* ror r9, r9, #31 *)
+  0xe0844de5; (* add r4, r4, r5, ror #27 *)
+  0xe0299feb; (* eor r9, r9, r11, ror #31 *)
+  0xe52e9004; (* str r9, [lr, #-0x4]! *)
+  0xe006a16a; (* and r10, r6, r10, ror #2 *)
+  0xe007b003; (* and r11, r7, r3 *)
+  0xe0844009; (* add r4, r4, r9 *)
+  0xe084400a; (* add r4, r4, r10 *)
+  0xe084416b; (* add r4, r4, r11, ror #2 *)
+  0xe59e903c; (* ldr r9, [lr, #0x3c] *)
+  0xe59ea034; (* ldr r10, [lr, #0x34] *)
+  0xe59eb01c; (* ldr r11, [lr, #0x1c] *)
+  0xe0883163; (* add r3, r8, r3, ror #2 *)
+  0xe59ec008; (* ldr r12, [lr, #0x8] *)
+  0xe029900a; (* eor r9, r9, r10 *)
+  0xe02bb00c; (* eor r11, r11, r12 *)
+  0xe026a007; (* eor r10, r6, r7 *)
+  0xe1a09fe9; (* ror r9, r9, #31 *)
+  0xe0833de4; (* add r3, r3, r4, ror #27 *)
+  0xe0299feb; (* eor r9, r9, r11, ror #31 *)
+  0xe52e9004; (* str r9, [lr, #-0x4]! *)
+  0xe005a16a; (* and r10, r5, r10, ror #2 *)
+  0xe006b007; (* and r11, r6, r7 *)
+  0xe0833009; (* add r3, r3, r9 *)
+  0xe083300a; (* add r3, r3, r10 *)
+  0xe083316b; (* add r3, r3, r11, ror #2 *)
+  0xe13e000d; (* teq lr, sp *)
+  0x1affffa8; (* bne 0x368 *)
+  0xe59f8040; (* ldr r8, [pc, #0x40] *)
+  0xe24dd050; (* sub sp, sp, #80 *)
+  0xe35d0000; (* cmp sp, #0 *)
+  0xeaffff54; (* b 0x228 *)
+  0xe28ddd05; (* add sp, sp, #320 *)
+  0xe8901f00; (* ldm r0, {r8, r9, r10, r11, r12} *)
+  0xe0883003; (* add r3, r8, r3 *)
+  0xe0894004; (* add r4, r9, r4 *)
+  0xe08a5165; (* add r5, r10, r5, ror #2 *)
+  0xe08b6166; (* add r6, r11, r6, ror #2 *)
+  0xe08c7167; (* add r7, r12, r7, ror #2 *)
+  0xe88000f8; (* stm r0, {r3, r4, r5, r6, r7} *)
+  0xe1310002; (* teq r1, r2 *)
+  0x1afffec3; (* bne 0xc *)
+  0xe8bd9ff0; (* pop {r4, r5, r6, r7, r8, r9, r10, r11, r12, pc} *)
+  0x5a827999; (* K[0] *)
+  0x6ed9eba1; (* K[1] *)
+  0x8f1bbcdc; (* K[2] *)
+  0xca62c1d6; (* K[3] *)
+  0xe92d5ff0; (* push {r4, r5, r6, r7, r8, r9, r10, r11, r12, lr} *)
+  0xe0812302; (* add r2, r1, r2, lsl #6 *)
+  0xe1a0e00d; (* mov lr, sp *)
+  0xe24dc040; (* sub r12, sp, #64 *)
+  0xe24f8028; (* sub r8, pc, #40 *)
+  0xe3ccc00f; (* bic r12, r12, #15 *)
+  0xe89000f8; (* ldm r0, {r3, r4, r5, r6, r7} *)
+  0xe1a0d00c; (* mov sp, r12 *)
+  0xf421020d; (* vld1.8 {d0, d1, d2, d3}, [r1]! *)
+  0xf34ee1fe; (* veor q15, q15, q15 *)
+  0xf421420d; (* vld1.8 {d4, d5, d6, d7}, [r1]! *)
+  0xf4e8ccbd; (* vld1.32 {d28[], d29[]}, [r8:32]! *)
+  0xf3b000c0; (* vrev32.8 q0, q0 *)
+  0xf3b020c2; (* vrev32.8 q1, q1 *)
+  0xf3b040c4; (* vrev32.8 q2, q2 *)
+  0xf260086c; (* vadd.i32 q8, q0, q14 *)
+  0xf3b060c6; (* vrev32.8 q3, q3 *)
+  0xf262286c; (* vadd.i32 q9, q1, q14 *)
+  0xf44c0aad; (* vst1.32 {d16, d17}, [r12:128]! *)
+  0xf264486c; (* vadd.i32 q10, q2, q14 *)
+  0xf44c2aad; (* vst1.32 {d18, d19}, [r12:128]! *)
+  0xf44c4aad; (* vst1.32 {d20, d21}, [r12:128]! *)
+  0xe59d9000; (* ldr r9, [sp] *)
+  0xf2f00842; (* vext.64 q8, q0, q1, #0x1 *)
+  0xe1c6a004; (* bic r10, r6, r4 *)
+  0xe0877009; (* add r7, r7, r9 *)
+  0xe005b004; (* and r11, r5, r4 *)
+  0xf266a86c; (* vadd.i32 q13, q3, q14 *)
+  0xe59d9004; (* ldr r9, [sp, #0x4] *)
+  0xe0877de3; (* add r7, r7, r3, ror #27 *)
+  0xf2f6846e; (* vext.32 q12, q3, q15, #0x1 *)
+  0xe02bb00a; (* eor r11, r11, r10 *)
+  0xe1a04164; (* ror r4, r4, #2 *)
+  0xe087700b; (* add r7, r7, r11 *)
+  0xf34001d0; (* veor q8, q8, q0 *)
+  0xe1c5a003; (* bic r10, r5, r3 *)
+  0xe0866009; (* add r6, r6, r9 *)
+  0xf34881d4; (* veor q12, q12, q2 *)
+  0xe004b003; (* and r11, r4, r3 *)
+  0xe59d9008; (* ldr r9, [sp, #0x8] *)
+  0xf34881f0; (* veor q12, q12, q8 *)
+  0xe0866de7; (* add r6, r6, r7, ror #27 *)
+  0xe02bb00a; (* eor r11, r11, r10 *)
+  0xf44caaad; (* vst1.32 {d26, d27}, [r12:128]! *)
+  0xe24cc040; (* sub r12, r12, #64 *)
+  0xe1a03163; (* ror r3, r3, #2 *)
+  0xe086600b; (* add r6, r6, r11 *)
+  0xf2fea4e8; (* vext.32 q13, q15, q12, #0x1 *)
+  0xe1c4a007; (* bic r10, r4, r7 *)
+  0xe0855009; (* add r5, r5, r9 *)
+  0xf26808e8; (* vadd.i32 q8, q12, q12 *)
+  0xe003b007; (* and r11, r3, r7 *)
+  0xe59d900c; (* ldr r9, [sp, #0xc] *)
+  0xf3e10478; (* vsri.32 q8, q12, #0x1f *)
+  0xe0855de6; (* add r5, r5, r6, ror #27 *)
+  0xe02bb00a; (* eor r11, r11, r10 *)
+  0xe1a07167; (* ror r7, r7, #2 *)
+  0xf3e2807a; (* vshr.u32 q12, q13, #0x1e *)
+  0xe085500b; (* add r5, r5, r11 *)
+  0xe1c3a006; (* bic r10, r3, r6 *)
+  0xf2e2a57a; (* vshl.i32 q13, q13, #0x2 *)
+  0xe0844009; (* add r4, r4, r9 *)
+  0xe007b006; (* and r11, r7, r6 *)
+  0xf34001f8; (* veor q8, q8, q12 *)
+  0xe59d9010; (* ldr r9, [sp, #0x10] *)
+  0xe0844de5; (* add r4, r4, r5, ror #27 *)
+  0xf34001fa; (* veor q8, q8, q13 *)
+  0xe02bb00a; (* eor r11, r11, r10 *)
+  0xe1a06166; (* ror r6, r6, #2 *)
+  0xe084400b; (* add r4, r4, r11 *)
+  0xf2f22844; (* vext.64 q9, q1, q2, #0x1 *)
+  0xe1c7a005; (* bic r10, r7, r5 *)
+  0xe0833009; (* add r3, r3, r9 *)
+  0xe006b005; (* and r11, r6, r5 *)
+  0xf260a8ec; (* vadd.i32 q13, q8, q14 *)
+  0xe59d9014; (* ldr r9, [sp, #0x14] *)
+  0xf4e8ccbd; (* vld1.32 {d28[], d29[]}, [r8:32]! *)
+  0xe0833de4; (* add r3, r3, r4, ror #27 *)
+  0xf2f084ee; (* vext.32 q12, q8, q15, #0x1 *)
+  0xe02bb00a; (* eor r11, r11, r10 *)
+  0xe1a05165; (* ror r5, r5, #2 *)
+  0xe083300b; (* add r3, r3, r11 *)
+  0xf34221d2; (* veor q9, q9, q1 *)
+  0xe1c6a004; (* bic r10, r6, r4 *)
+  0xe0877009; (* add r7, r7, r9 *)
+  0xf34881d6; (* veor q12, q12, q3 *)
+  0xe005b004; (* and r11, r5, r4 *)
+  0xe59d9018; (* ldr r9, [sp, #0x18] *)
+  0xf34881f2; (* veor q12, q12, q9 *)
+  0xe0877de3; (* add r7, r7, r3, ror #27 *)
+  0xe02bb00a; (* eor r11, r11, r10 *)
+  0xf44caaad; (* vst1.32 {d26, d27}, [r12:128]! *)
+  0xe1a04164; (* ror r4, r4, #2 *)
+  0xe087700b; (* add r7, r7, r11 *)
+  0xf2fea4e8; (* vext.32 q13, q15, q12, #0x1 *)
+  0xe1c5a003; (* bic r10, r5, r3 *)
+  0xe0866009; (* add r6, r6, r9 *)
+  0xf26828e8; (* vadd.i32 q9, q12, q12 *)
+  0xe004b003; (* and r11, r4, r3 *)
+  0xe59d901c; (* ldr r9, [sp, #0x1c] *)
+  0xf3e12478; (* vsri.32 q9, q12, #0x1f *)
+  0xe0866de7; (* add r6, r6, r7, ror #27 *)
+  0xe02bb00a; (* eor r11, r11, r10 *)
+  0xe1a03163; (* ror r3, r3, #2 *)
+  0xf3e2807a; (* vshr.u32 q12, q13, #0x1e *)
+  0xe086600b; (* add r6, r6, r11 *)
+  0xe1c4a007; (* bic r10, r4, r7 *)
+  0xf2e2a57a; (* vshl.i32 q13, q13, #0x2 *)
+  0xe0855009; (* add r5, r5, r9 *)
+  0xe003b007; (* and r11, r3, r7 *)
+  0xf34221f8; (* veor q9, q9, q12 *)
+  0xe59d9020; (* ldr r9, [sp, #0x20] *)
+  0xe0855de6; (* add r5, r5, r6, ror #27 *)
+  0xf34221fa; (* veor q9, q9, q13 *)
+  0xe02bb00a; (* eor r11, r11, r10 *)
+  0xe1a07167; (* ror r7, r7, #2 *)
+  0xe085500b; (* add r5, r5, r11 *)
+  0xf2f44846; (* vext.64 q10, q2, q3, #0x1 *)
+  0xe1c3a006; (* bic r10, r3, r6 *)
+  0xe0844009; (* add r4, r4, r9 *)
+  0xe007b006; (* and r11, r7, r6 *)
+  0xf262a8ec; (* vadd.i32 q13, q9, q14 *)
+  0xe59d9024; (* ldr r9, [sp, #0x24] *)
+  0xe0844de5; (* add r4, r4, r5, ror #27 *)
+  0xf2f284ee; (* vext.32 q12, q9, q15, #0x1 *)
+  0xe02bb00a; (* eor r11, r11, r10 *)
+  0xe1a06166; (* ror r6, r6, #2 *)
+  0xe084400b; (* add r4, r4, r11 *)
+  0xf34441d4; (* veor q10, q10, q2 *)
+  0xe1c7a005; (* bic r10, r7, r5 *)
+  0xe0833009; (* add r3, r3, r9 *)
+  0xf34881f0; (* veor q12, q12, q8 *)
+  0xe006b005; (* and r11, r6, r5 *)
+  0xe59d9028; (* ldr r9, [sp, #0x28] *)
+  0xf34881f4; (* veor q12, q12, q10 *)
+  0xe0833de4; (* add r3, r3, r4, ror #27 *)
+  0xe02bb00a; (* eor r11, r11, r10 *)
+  0xf44caaad; (* vst1.32 {d26, d27}, [r12:128]! *)
+  0xe1a05165; (* ror r5, r5, #2 *)
+  0xe083300b; (* add r3, r3, r11 *)
+  0xf2fea4e8; (* vext.32 q13, q15, q12, #0x1 *)
+  0xe1c6a004; (* bic r10, r6, r4 *)
+  0xe0877009; (* add r7, r7, r9 *)
+  0xf26848e8; (* vadd.i32 q10, q12, q12 *)
+  0xe005b004; (* and r11, r5, r4 *)
+  0xe59d902c; (* ldr r9, [sp, #0x2c] *)
+  0xf3e14478; (* vsri.32 q10, q12, #0x1f *)
+  0xe0877de3; (* add r7, r7, r3, ror #27 *)
+  0xe02bb00a; (* eor r11, r11, r10 *)
+  0xe1a04164; (* ror r4, r4, #2 *)
+  0xf3e2807a; (* vshr.u32 q12, q13, #0x1e *)
+  0xe087700b; (* add r7, r7, r11 *)
+  0xe1c5a003; (* bic r10, r5, r3 *)
+  0xf2e2a57a; (* vshl.i32 q13, q13, #0x2 *)
+  0xe0866009; (* add r6, r6, r9 *)
+  0xe004b003; (* and r11, r4, r3 *)
+  0xf34441f8; (* veor q10, q10, q12 *)
+  0xe59d9030; (* ldr r9, [sp, #0x30] *)
+  0xe0866de7; (* add r6, r6, r7, ror #27 *)
+  0xf34441fa; (* veor q10, q10, q13 *)
+  0xe02bb00a; (* eor r11, r11, r10 *)
+  0xe1a03163; (* ror r3, r3, #2 *)
+  0xe086600b; (* add r6, r6, r11 *)
+  0xf2f66860; (* vext.64 q11, q3, q8, #0x1 *)
+  0xe1c4a007; (* bic r10, r4, r7 *)
+  0xe0855009; (* add r5, r5, r9 *)
+  0xe003b007; (* and r11, r3, r7 *)
+  0xf264a8ec; (* vadd.i32 q13, q10, q14 *)
+  0xe59d9034; (* ldr r9, [sp, #0x34] *)
+  0xe0855de6; (* add r5, r5, r6, ror #27 *)
+  0xf2f484ee; (* vext.32 q12, q10, q15, #0x1 *)
+  0xe02bb00a; (* eor r11, r11, r10 *)
+  0xe1a07167; (* ror r7, r7, #2 *)
+  0xe085500b; (* add r5, r5, r11 *)
+  0xf34661d6; (* veor q11, q11, q3 *)
+  0xe1c3a006; (* bic r10, r3, r6 *)
+  0xe0844009; (* add r4, r4, r9 *)
+  0xf34881f2; (* veor q12, q12, q9 *)
+  0xe007b006; (* and r11, r7, r6 *)
+  0xe59d9038; (* ldr r9, [sp, #0x38] *)
+  0xf34881f6; (* veor q12, q12, q11 *)
+  0xe0844de5; (* add r4, r4, r5, ror #27 *)
+  0xe02bb00a; (* eor r11, r11, r10 *)
+  0xf44caaad; (* vst1.32 {d26, d27}, [r12:128]! *)
+  0xe1a06166; (* ror r6, r6, #2 *)
+  0xe084400b; (* add r4, r4, r11 *)
+  0xf2fea4e8; (* vext.32 q13, q15, q12, #0x1 *)
+  0xe1c7a005; (* bic r10, r7, r5 *)
+  0xe0833009; (* add r3, r3, r9 *)
+  0xf26868e8; (* vadd.i32 q11, q12, q12 *)
+  0xe006b005; (* and r11, r6, r5 *)
+  0xe59d903c; (* ldr r9, [sp, #0x3c] *)
+  0xf3e16478; (* vsri.32 q11, q12, #0x1f *)
+  0xe0833de4; (* add r3, r3, r4, ror #27 *)
+  0xe02bb00a; (* eor r11, r11, r10 *)
+  0xe1a05165; (* ror r5, r5, #2 *)
+  0xf3e2807a; (* vshr.u32 q12, q13, #0x1e *)
+  0xe083300b; (* add r3, r3, r11 *)
+  0xe1c6a004; (* bic r10, r6, r4 *)
+  0xf2e2a57a; (* vshl.i32 q13, q13, #0x2 *)
+  0xe0877009; (* add r7, r7, r9 *)
+  0xe005b004; (* and r11, r5, r4 *)
+  0xf34661f8; (* veor q11, q11, q12 *)
+  0xe59d9000; (* ldr r9, [sp] *)
+  0xe0877de3; (* add r7, r7, r3, ror #27 *)
+  0xf34661fa; (* veor q11, q11, q13 *)
+  0xe02bb00a; (* eor r11, r11, r10 *)
+  0xe1a04164; (* ror r4, r4, #2 *)
+  0xe087700b; (* add r7, r7, r11 *)
+  0xf2f488e6; (* vext.64 q12, q10, q11, #0x1 *)
+  0xe1c5a003; (* bic r10, r5, r3 *)
+  0xe0866009; (* add r6, r6, r9 *)
+  0xe004b003; (* and r11, r4, r3 *)
+  0xf3000170; (* veor q0, q0, q8 *)
+  0xe59d9004; (* ldr r9, [sp, #0x4] *)
+  0xe0866de7; (* add r6, r6, r7, ror #27 *)
+  0xf3000152; (* veor q0, q0, q1 *)
+  0xe02bb00a; (* eor r11, r11, r10 *)
+  0xe1a03163; (* ror r3, r3, #2 *)
+  0xf266a8ec; (* vadd.i32 q13, q11, q14 *)
+  0xe086600b; (* add r6, r6, r11 *)
+  0xe1c4a007; (* bic r10, r4, r7 *)
+  0xf34881d0; (* veor q12, q12, q0 *)
+  0xe0855009; (* add r5, r5, r9 *)
+  0xe003b007; (* and r11, r3, r7 *)
+  0xf3a20078; (* vshr.u32 q0, q12, #0x1e *)
+  0xe59d9008; (* ldr r9, [sp, #0x8] *)
+  0xe0855de6; (* add r5, r5, r6, ror #27 *)
+  0xf44caaad; (* vst1.32 {d26, d27}, [r12:128]! *)
+  0xe24cc040; (* sub r12, r12, #64 *)
+  0xe02bb00a; (* eor r11, r11, r10 *)
+  0xe1a07167; (* ror r7, r7, #2 *)
+  0xf3a20578; (* vsli.32 q0, q12, #0x2 *)
+  0xe085500b; (* add r5, r5, r11 *)
+  0xe1c3a006; (* bic r10, r3, r6 *)
+  0xe0844009; (* add r4, r4, r9 *)
+  0xe007b006; (* and r11, r7, r6 *)
+  0xe59d900c; (* ldr r9, [sp, #0xc] *)
+  0xe0844de5; (* add r4, r4, r5, ror #27 *)
+  0xe02bb00a; (* eor r11, r11, r10 *)
+  0xe1a06166; (* ror r6, r6, #2 *)
+  0xe084400b; (* add r4, r4, r11 *)
+  0xe1c7a005; (* bic r10, r7, r5 *)
+  0xe0833009; (* add r3, r3, r9 *)
+  0xe006b005; (* and r11, r6, r5 *)
+  0xe59d9010; (* ldr r9, [sp, #0x10] *)
+  0xe0833de4; (* add r3, r3, r4, ror #27 *)
+  0xe02bb00a; (* eor r11, r11, r10 *)
+  0xe1a05165; (* ror r5, r5, #2 *)
+  0xe083300b; (* add r3, r3, r11 *)
+  0xf2f688c0; (* vext.64 q12, q11, q0, #0x1 *)
+  0xe024a006; (* eor r10, r4, r6 *)
+  0xe0877009; (* add r7, r7, r9 *)
+  0xe59d9014; (* ldr r9, [sp, #0x14] *)
+  0xf3022172; (* veor q1, q1, q9 *)
+  0xe02ab005; (* eor r11, r10, r5 *)
+  0xe0877de3; (* add r7, r7, r3, ror #27 *)
+  0xf3022154; (* veor q1, q1, q2 *)
+  0xe1a04164; (* ror r4, r4, #2 *)
+  0xe087700b; (* add r7, r7, r11 *)
+  0xf260a86c; (* vadd.i32 q13, q0, q14 *)
+  0xe023a005; (* eor r10, r3, r5 *)
+  0xe0866009; (* add r6, r6, r9 *)
+  0xf34881d2; (* veor q12, q12, q1 *)
+  0xe59d9018; (* ldr r9, [sp, #0x18] *)
+  0xe02ab004; (* eor r11, r10, r4 *)
+  0xf3a22078; (* vshr.u32 q1, q12, #0x1e *)
+  0xe0866de7; (* add r6, r6, r7, ror #27 *)
+  0xe1a03163; (* ror r3, r3, #2 *)
+  0xf44caaad; (* vst1.32 {d26, d27}, [r12:128]! *)
+  0xe086600b; (* add r6, r6, r11 *)
+  0xe027a004; (* eor r10, r7, r4 *)
+  0xf3a22578; (* vsli.32 q1, q12, #0x2 *)
+  0xe0855009; (* add r5, r5, r9 *)
+  0xe59d901c; (* ldr r9, [sp, #0x1c] *)
+  0xe02ab003; (* eor r11, r10, r3 *)
+  0xe0855de6; (* add r5, r5, r6, ror #27 *)
+  0xe1a07167; (* ror r7, r7, #2 *)
+  0xe085500b; (* add r5, r5, r11 *)
+  0xe026a003; (* eor r10, r6, r3 *)
+  0xe0844009; (* add r4, r4, r9 *)
+  0xe59d9020; (* ldr r9, [sp, #0x20] *)
+  0xe02ab007; (* eor r11, r10, r7 *)
+  0xe0844de5; (* add r4, r4, r5, ror #27 *)
+  0xe1a06166; (* ror r6, r6, #2 *)
+  0xe084400b; (* add r4, r4, r11 *)
+  0xf2f08842; (* vext.64 q12, q0, q1, #0x1 *)
+  0xe025a007; (* eor r10, r5, r7 *)
+  0xe0833009; (* add r3, r3, r9 *)
+  0xe59d9024; (* ldr r9, [sp, #0x24] *)
+  0xf3044174; (* veor q2, q2, q10 *)
+  0xe02ab006; (* eor r11, r10, r6 *)
+  0xe0833de4; (* add r3, r3, r4, ror #27 *)
+  0xf3044156; (* veor q2, q2, q3 *)
+  0xe1a05165; (* ror r5, r5, #2 *)
+  0xe083300b; (* add r3, r3, r11 *)
+  0xf262a86c; (* vadd.i32 q13, q1, q14 *)
+  0xe024a006; (* eor r10, r4, r6 *)
+  0xf4e8ccbd; (* vld1.32 {d28[], d29[]}, [r8:32]! *)
+  0xe0877009; (* add r7, r7, r9 *)
+  0xf34881d4; (* veor q12, q12, q2 *)
+  0xe59d9028; (* ldr r9, [sp, #0x28] *)
+  0xe02ab005; (* eor r11, r10, r5 *)
+  0xf3a24078; (* vshr.u32 q2, q12, #0x1e *)
+  0xe0877de3; (* add r7, r7, r3, ror #27 *)
+  0xe1a04164; (* ror r4, r4, #2 *)
+  0xf44caaad; (* vst1.32 {d26, d27}, [r12:128]! *)
+  0xe087700b; (* add r7, r7, r11 *)
+  0xe023a005; (* eor r10, r3, r5 *)
+  0xf3a24578; (* vsli.32 q2, q12, #0x2 *)
+  0xe0866009; (* add r6, r6, r9 *)
+  0xe59d902c; (* ldr r9, [sp, #0x2c] *)
+  0xe02ab004; (* eor r11, r10, r4 *)
+  0xe0866de7; (* add r6, r6, r7, ror #27 *)
+  0xe1a03163; (* ror r3, r3, #2 *)
+  0xe086600b; (* add r6, r6, r11 *)
+  0xe027a004; (* eor r10, r7, r4 *)
+  0xe0855009; (* add r5, r5, r9 *)
+  0xe59d9030; (* ldr r9, [sp, #0x30] *)
+  0xe02ab003; (* eor r11, r10, r3 *)
+  0xe0855de6; (* add r5, r5, r6, ror #27 *)
+  0xe1a07167; (* ror r7, r7, #2 *)
+  0xe085500b; (* add r5, r5, r11 *)
+  0xf2f28844; (* vext.64 q12, q1, q2, #0x1 *)
+  0xe026a003; (* eor r10, r6, r3 *)
+  0xe0844009; (* add r4, r4, r9 *)
+  0xe59d9034; (* ldr r9, [sp, #0x34] *)
+  0xf3066176; (* veor q3, q3, q11 *)
+  0xe02ab007; (* eor r11, r10, r7 *)
+  0xe0844de5; (* add r4, r4, r5, ror #27 *)
+  0xf3066170; (* veor q3, q3, q8 *)
+  0xe1a06166; (* ror r6, r6, #2 *)
+  0xe084400b; (* add r4, r4, r11 *)
+  0xf264a86c; (* vadd.i32 q13, q2, q14 *)
+  0xe025a007; (* eor r10, r5, r7 *)
+  0xe0833009; (* add r3, r3, r9 *)
+  0xf34881d6; (* veor q12, q12, q3 *)
+  0xe59d9038; (* ldr r9, [sp, #0x38] *)
+  0xe02ab006; (* eor r11, r10, r6 *)
+  0xf3a26078; (* vshr.u32 q3, q12, #0x1e *)
+  0xe0833de4; (* add r3, r3, r4, ror #27 *)
+  0xe1a05165; (* ror r5, r5, #2 *)
+  0xf44caaad; (* vst1.32 {d26, d27}, [r12:128]! *)
+  0xe083300b; (* add r3, r3, r11 *)
+  0xe024a006; (* eor r10, r4, r6 *)
+  0xf3a26578; (* vsli.32 q3, q12, #0x2 *)
+  0xe0877009; (* add r7, r7, r9 *)
+  0xe59d903c; (* ldr r9, [sp, #0x3c] *)
+  0xe02ab005; (* eor r11, r10, r5 *)
+  0xe0877de3; (* add r7, r7, r3, ror #27 *)
+  0xe1a04164; (* ror r4, r4, #2 *)
+  0xe087700b; (* add r7, r7, r11 *)
+  0xe023a005; (* eor r10, r3, r5 *)
+  0xe0866009; (* add r6, r6, r9 *)
+  0xe59d9000; (* ldr r9, [sp] *)
+  0xe02ab004; (* eor r11, r10, r4 *)
+  0xe0866de7; (* add r6, r6, r7, ror #27 *)
+  0xe1a03163; (* ror r3, r3, #2 *)
+  0xe086600b; (* add r6, r6, r11 *)
+  0xf2f48846; (* vext.64 q12, q2, q3, #0x1 *)
+  0xe027a004; (* eor r10, r7, r4 *)
+  0xe0855009; (* add r5, r5, r9 *)
+  0xe59d9004; (* ldr r9, [sp, #0x4] *)
+  0xf34001d0; (* veor q8, q8, q0 *)
+  0xe02ab003; (* eor r11, r10, r3 *)
+  0xe0855de6; (* add r5, r5, r6, ror #27 *)
+  0xf34001f2; (* veor q8, q8, q9 *)
+  0xe1a07167; (* ror r7, r7, #2 *)
+  0xe085500b; (* add r5, r5, r11 *)
+  0xf266a86c; (* vadd.i32 q13, q3, q14 *)
+  0xe026a003; (* eor r10, r6, r3 *)
+  0xe0844009; (* add r4, r4, r9 *)
+  0xf34881f0; (* veor q12, q12, q8 *)
+  0xe59d9008; (* ldr r9, [sp, #0x8] *)
+  0xe02ab007; (* eor r11, r10, r7 *)
+  0xf3e20078; (* vshr.u32 q8, q12, #0x1e *)
+  0xe0844de5; (* add r4, r4, r5, ror #27 *)
+  0xe1a06166; (* ror r6, r6, #2 *)
+  0xf44caaad; (* vst1.32 {d26, d27}, [r12:128]! *)
+  0xe24cc040; (* sub r12, r12, #64 *)
+  0xe084400b; (* add r4, r4, r11 *)
+  0xe025a007; (* eor r10, r5, r7 *)
+  0xf3e20578; (* vsli.32 q8, q12, #0x2 *)
+  0xe0833009; (* add r3, r3, r9 *)
+  0xe59d900c; (* ldr r9, [sp, #0xc] *)
+  0xe02ab006; (* eor r11, r10, r6 *)
+  0xe0833de4; (* add r3, r3, r4, ror #27 *)
+  0xe1a05165; (* ror r5, r5, #2 *)
+  0xe083300b; (* add r3, r3, r11 *)
+  0xe024a006; (* eor r10, r4, r6 *)
+  0xe0877009; (* add r7, r7, r9 *)
+  0xe59d9010; (* ldr r9, [sp, #0x10] *)
+  0xe02ab005; (* eor r11, r10, r5 *)
+  0xe0877de3; (* add r7, r7, r3, ror #27 *)
+  0xe1a04164; (* ror r4, r4, #2 *)
+  0xe087700b; (* add r7, r7, r11 *)
+  0xf2f68860; (* vext.64 q12, q3, q8, #0x1 *)
+  0xe023a005; (* eor r10, r3, r5 *)
+  0xe0866009; (* add r6, r6, r9 *)
+  0xe59d9014; (* ldr r9, [sp, #0x14] *)
+  0xf34221d2; (* veor q9, q9, q1 *)
+  0xe02ab004; (* eor r11, r10, r4 *)
+  0xe0866de7; (* add r6, r6, r7, ror #27 *)
+  0xf34221f4; (* veor q9, q9, q10 *)
+  0xe1a03163; (* ror r3, r3, #2 *)
+  0xe086600b; (* add r6, r6, r11 *)
+  0xf260a8ec; (* vadd.i32 q13, q8, q14 *)
+  0xe027a004; (* eor r10, r7, r4 *)
+  0xe0855009; (* add r5, r5, r9 *)
+  0xf34881f2; (* veor q12, q12, q9 *)
+  0xe59d9018; (* ldr r9, [sp, #0x18] *)
+  0xe02ab003; (* eor r11, r10, r3 *)
+  0xf3e22078; (* vshr.u32 q9, q12, #0x1e *)
+  0xe0855de6; (* add r5, r5, r6, ror #27 *)
+  0xe1a07167; (* ror r7, r7, #2 *)
+  0xf44caaad; (* vst1.32 {d26, d27}, [r12:128]! *)
+  0xe085500b; (* add r5, r5, r11 *)
+  0xe026a003; (* eor r10, r6, r3 *)
+  0xf3e22578; (* vsli.32 q9, q12, #0x2 *)
+  0xe0844009; (* add r4, r4, r9 *)
+  0xe59d901c; (* ldr r9, [sp, #0x1c] *)
+  0xe02ab007; (* eor r11, r10, r7 *)
+  0xe0844de5; (* add r4, r4, r5, ror #27 *)
+  0xe1a06166; (* ror r6, r6, #2 *)
+  0xe084400b; (* add r4, r4, r11 *)
+  0xe025a007; (* eor r10, r5, r7 *)
+  0xe0833009; (* add r3, r3, r9 *)
+  0xe59d9020; (* ldr r9, [sp, #0x20] *)
+  0xe02ab006; (* eor r11, r10, r6 *)
+  0xe0833de4; (* add r3, r3, r4, ror #27 *)
+  0xe1a05165; (* ror r5, r5, #2 *)
+  0xe083300b; (* add r3, r3, r11 *)
+  0xf2f088e2; (* vext.64 q12, q8, q9, #0x1 *)
+  0xe0877009; (* add r7, r7, r9 *)
+  0xe005a006; (* and r10, r5, r6 *)
+  0xe59d9024; (* ldr r9, [sp, #0x24] *)
+  0xf34441d4; (* veor q10, q10, q2 *)
+  0xe0877de3; (* add r7, r7, r3, ror #27 *)
+  0xe025b006; (* eor r11, r5, r6 *)
+  0xf34441f6; (* veor q10, q10, q11 *)
+  0xe087700a; (* add r7, r7, r10 *)
+  0xe00bb004; (* and r11, r11, r4 *)
+  0xf262a8ec; (* vadd.i32 q13, q9, q14 *)
+  0xe1a04164; (* ror r4, r4, #2 *)
+  0xe087700b; (* add r7, r7, r11 *)
+  0xf34881f4; (* veor q12, q12, q10 *)
+  0xe0866009; (* add r6, r6, r9 *)
+  0xe004a005; (* and r10, r4, r5 *)
+  0xf3e24078; (* vshr.u32 q10, q12, #0x1e *)
+  0xe59d9028; (* ldr r9, [sp, #0x28] *)
+  0xe0866de7; (* add r6, r6, r7, ror #27 *)
+  0xf44caaad; (* vst1.32 {d26, d27}, [r12:128]! *)
+  0xe024b005; (* eor r11, r4, r5 *)
+  0xe086600a; (* add r6, r6, r10 *)
+  0xf3e24578; (* vsli.32 q10, q12, #0x2 *)
+  0xe00bb003; (* and r11, r11, r3 *)
+  0xe1a03163; (* ror r3, r3, #2 *)
+  0xe086600b; (* add r6, r6, r11 *)
+  0xe0855009; (* add r5, r5, r9 *)
+  0xe003a004; (* and r10, r3, r4 *)
+  0xe59d902c; (* ldr r9, [sp, #0x2c] *)
+  0xe0855de6; (* add r5, r5, r6, ror #27 *)
+  0xe023b004; (* eor r11, r3, r4 *)
+  0xe085500a; (* add r5, r5, r10 *)
+  0xe00bb007; (* and r11, r11, r7 *)
+  0xe1a07167; (* ror r7, r7, #2 *)
+  0xe085500b; (* add r5, r5, r11 *)
+  0xe0844009; (* add r4, r4, r9 *)
+  0xe007a003; (* and r10, r7, r3 *)
+  0xe59d9030; (* ldr r9, [sp, #0x30] *)
+  0xe0844de5; (* add r4, r4, r5, ror #27 *)
+  0xe027b003; (* eor r11, r7, r3 *)
+  0xe084400a; (* add r4, r4, r10 *)
+  0xe00bb006; (* and r11, r11, r6 *)
+  0xe1a06166; (* ror r6, r6, #2 *)
+  0xe084400b; (* add r4, r4, r11 *)
+  0xf2f288e4; (* vext.64 q12, q9, q10, #0x1 *)
+  0xe0833009; (* add r3, r3, r9 *)
+  0xe006a007; (* and r10, r6, r7 *)
+  0xe59d9034; (* ldr r9, [sp, #0x34] *)
+  0xf34661d6; (* veor q11, q11, q3 *)
+  0xe0833de4; (* add r3, r3, r4, ror #27 *)
+  0xe026b007; (* eor r11, r6, r7 *)
+  0xf34661d0; (* veor q11, q11, q0 *)
+  0xe083300a; (* add r3, r3, r10 *)
+  0xe00bb005; (* and r11, r11, r5 *)
+  0xf264a8ec; (* vadd.i32 q13, q10, q14 *)
+  0xe1a05165; (* ror r5, r5, #2 *)
+  0xf4e8ccbd; (* vld1.32 {d28[], d29[]}, [r8:32]! *)
+  0xe083300b; (* add r3, r3, r11 *)
+  0xf34881f6; (* veor q12, q12, q11 *)
+  0xe0877009; (* add r7, r7, r9 *)
+  0xe005a006; (* and r10, r5, r6 *)
+  0xf3e26078; (* vshr.u32 q11, q12, #0x1e *)
+  0xe59d9038; (* ldr r9, [sp, #0x38] *)
+  0xe0877de3; (* add r7, r7, r3, ror #27 *)
+  0xf44caaad; (* vst1.32 {d26, d27}, [r12:128]! *)
+  0xe025b006; (* eor r11, r5, r6 *)
+  0xe087700a; (* add r7, r7, r10 *)
+  0xf3e26578; (* vsli.32 q11, q12, #0x2 *)
+  0xe00bb004; (* and r11, r11, r4 *)
+  0xe1a04164; (* ror r4, r4, #2 *)
+  0xe087700b; (* add r7, r7, r11 *)
+  0xe0866009; (* add r6, r6, r9 *)
+  0xe004a005; (* and r10, r4, r5 *)
+  0xe59d903c; (* ldr r9, [sp, #0x3c] *)
+  0xe0866de7; (* add r6, r6, r7, ror #27 *)
+  0xe024b005; (* eor r11, r4, r5 *)
+  0xe086600a; (* add r6, r6, r10 *)
+  0xe00bb003; (* and r11, r11, r3 *)
+  0xe1a03163; (* ror r3, r3, #2 *)
+  0xe086600b; (* add r6, r6, r11 *)
+  0xe0855009; (* add r5, r5, r9 *)
+  0xe003a004; (* and r10, r3, r4 *)
+  0xe59d9000; (* ldr r9, [sp] *)
+  0xe0855de6; (* add r5, r5, r6, ror #27 *)
+  0xe023b004; (* eor r11, r3, r4 *)
+  0xe085500a; (* add r5, r5, r10 *)
+  0xe00bb007; (* and r11, r11, r7 *)
+  0xe1a07167; (* ror r7, r7, #2 *)
+  0xe085500b; (* add r5, r5, r11 *)
+  0xf2f488e6; (* vext.64 q12, q10, q11, #0x1 *)
+  0xe0844009; (* add r4, r4, r9 *)
+  0xe007a003; (* and r10, r7, r3 *)
+  0xe59d9004; (* ldr r9, [sp, #0x4] *)
+  0xf3000170; (* veor q0, q0, q8 *)
+  0xe0844de5; (* add r4, r4, r5, ror #27 *)
+  0xe027b003; (* eor r11, r7, r3 *)
+  0xf3000152; (* veor q0, q0, q1 *)
+  0xe084400a; (* add r4, r4, r10 *)
+  0xe00bb006; (* and r11, r11, r6 *)
+  0xf266a8ec; (* vadd.i32 q13, q11, q14 *)
+  0xe1a06166; (* ror r6, r6, #2 *)
+  0xe084400b; (* add r4, r4, r11 *)
+  0xf34881d0; (* veor q12, q12, q0 *)
+  0xe0833009; (* add r3, r3, r9 *)
+  0xe006a007; (* and r10, r6, r7 *)
+  0xf3a20078; (* vshr.u32 q0, q12, #0x1e *)
+  0xe59d9008; (* ldr r9, [sp, #0x8] *)
+  0xe0833de4; (* add r3, r3, r4, ror #27 *)
+  0xf44caaad; (* vst1.32 {d26, d27}, [r12:128]! *)
+  0xe24cc040; (* sub r12, r12, #64 *)
+  0xe026b007; (* eor r11, r6, r7 *)
+  0xe083300a; (* add r3, r3, r10 *)
+  0xf3a20578; (* vsli.32 q0, q12, #0x2 *)
+  0xe00bb005; (* and r11, r11, r5 *)
+  0xe1a05165; (* ror r5, r5, #2 *)
+  0xe083300b; (* add r3, r3, r11 *)
+  0xe0877009; (* add r7, r7, r9 *)
+  0xe005a006; (* and r10, r5, r6 *)
+  0xe59d900c; (* ldr r9, [sp, #0xc] *)
+  0xe0877de3; (* add r7, r7, r3, ror #27 *)
+  0xe025b006; (* eor r11, r5, r6 *)
+  0xe087700a; (* add r7, r7, r10 *)
+  0xe00bb004; (* and r11, r11, r4 *)
+  0xe1a04164; (* ror r4, r4, #2 *)
+  0xe087700b; (* add r7, r7, r11 *)
+  0xe0866009; (* add r6, r6, r9 *)
+  0xe004a005; (* and r10, r4, r5 *)
+  0xe59d9010; (* ldr r9, [sp, #0x10] *)
+  0xe0866de7; (* add r6, r6, r7, ror #27 *)
+  0xe024b005; (* eor r11, r4, r5 *)
+  0xe086600a; (* add r6, r6, r10 *)
+  0xe00bb003; (* and r11, r11, r3 *)
+  0xe1a03163; (* ror r3, r3, #2 *)
+  0xe086600b; (* add r6, r6, r11 *)
+  0xf2f688c0; (* vext.64 q12, q11, q0, #0x1 *)
+  0xe0855009; (* add r5, r5, r9 *)
+  0xe003a004; (* and r10, r3, r4 *)
+  0xe59d9014; (* ldr r9, [sp, #0x14] *)
+  0xf3022172; (* veor q1, q1, q9 *)
+  0xe0855de6; (* add r5, r5, r6, ror #27 *)
+  0xe023b004; (* eor r11, r3, r4 *)
+  0xf3022154; (* veor q1, q1, q2 *)
+  0xe085500a; (* add r5, r5, r10 *)
+  0xe00bb007; (* and r11, r11, r7 *)
+  0xf260a86c; (* vadd.i32 q13, q0, q14 *)
+  0xe1a07167; (* ror r7, r7, #2 *)
+  0xe085500b; (* add r5, r5, r11 *)
+  0xf34881d2; (* veor q12, q12, q1 *)
+  0xe0844009; (* add r4, r4, r9 *)
+  0xe007a003; (* and r10, r7, r3 *)
+  0xf3a22078; (* vshr.u32 q1, q12, #0x1e *)
+  0xe59d9018; (* ldr r9, [sp, #0x18] *)
+  0xe0844de5; (* add r4, r4, r5, ror #27 *)
+  0xf44caaad; (* vst1.32 {d26, d27}, [r12:128]! *)
+  0xe027b003; (* eor r11, r7, r3 *)
+  0xe084400a; (* add r4, r4, r10 *)
+  0xf3a22578; (* vsli.32 q1, q12, #0x2 *)
+  0xe00bb006; (* and r11, r11, r6 *)
+  0xe1a06166; (* ror r6, r6, #2 *)
+  0xe084400b; (* add r4, r4, r11 *)
+  0xe0833009; (* add r3, r3, r9 *)
+  0xe006a007; (* and r10, r6, r7 *)
+  0xe59d901c; (* ldr r9, [sp, #0x1c] *)
+  0xe0833de4; (* add r3, r3, r4, ror #27 *)
+  0xe026b007; (* eor r11, r6, r7 *)
+  0xe083300a; (* add r3, r3, r10 *)
+  0xe00bb005; (* and r11, r11, r5 *)
+  0xe1a05165; (* ror r5, r5, #2 *)
+  0xe083300b; (* add r3, r3, r11 *)
+  0xe0877009; (* add r7, r7, r9 *)
+  0xe005a006; (* and r10, r5, r6 *)
+  0xe59d9020; (* ldr r9, [sp, #0x20] *)
+  0xe0877de3; (* add r7, r7, r3, ror #27 *)
+  0xe025b006; (* eor r11, r5, r6 *)
+  0xe087700a; (* add r7, r7, r10 *)
+  0xe00bb004; (* and r11, r11, r4 *)
+  0xe1a04164; (* ror r4, r4, #2 *)
+  0xe087700b; (* add r7, r7, r11 *)
+  0xf2f08842; (* vext.64 q12, q0, q1, #0x1 *)
+  0xe0866009; (* add r6, r6, r9 *)
+  0xe004a005; (* and r10, r4, r5 *)
+  0xe59d9024; (* ldr r9, [sp, #0x24] *)
+  0xf3044174; (* veor q2, q2, q10 *)
+  0xe0866de7; (* add r6, r6, r7, ror #27 *)
+  0xe024b005; (* eor r11, r4, r5 *)
+  0xf3044156; (* veor q2, q2, q3 *)
+  0xe086600a; (* add r6, r6, r10 *)
+  0xe00bb003; (* and r11, r11, r3 *)
+  0xf262a86c; (* vadd.i32 q13, q1, q14 *)
+  0xe1a03163; (* ror r3, r3, #2 *)
+  0xe086600b; (* add r6, r6, r11 *)
+  0xf34881d4; (* veor q12, q12, q2 *)
+  0xe0855009; (* add r5, r5, r9 *)
+  0xe003a004; (* and r10, r3, r4 *)
+  0xf3a24078; (* vshr.u32 q2, q12, #0x1e *)
+  0xe59d9028; (* ldr r9, [sp, #0x28] *)
+  0xe0855de6; (* add r5, r5, r6, ror #27 *)
+  0xf44caaad; (* vst1.32 {d26, d27}, [r12:128]! *)
+  0xe023b004; (* eor r11, r3, r4 *)
+  0xe085500a; (* add r5, r5, r10 *)
+  0xf3a24578; (* vsli.32 q2, q12, #0x2 *)
+  0xe00bb007; (* and r11, r11, r7 *)
+  0xe1a07167; (* ror r7, r7, #2 *)
+  0xe085500b; (* add r5, r5, r11 *)
+  0xe0844009; (* add r4, r4, r9 *)
+  0xe007a003; (* and r10, r7, r3 *)
+  0xe59d902c; (* ldr r9, [sp, #0x2c] *)
+  0xe0844de5; (* add r4, r4, r5, ror #27 *)
+  0xe027b003; (* eor r11, r7, r3 *)
+  0xe084400a; (* add r4, r4, r10 *)
+  0xe00bb006; (* and r11, r11, r6 *)
+  0xe1a06166; (* ror r6, r6, #2 *)
+  0xe084400b; (* add r4, r4, r11 *)
+  0xe0833009; (* add r3, r3, r9 *)
+  0xe006a007; (* and r10, r6, r7 *)
+  0xe59d9030; (* ldr r9, [sp, #0x30] *)
+  0xe0833de4; (* add r3, r3, r4, ror #27 *)
+  0xe026b007; (* eor r11, r6, r7 *)
+  0xe083300a; (* add r3, r3, r10 *)
+  0xe00bb005; (* and r11, r11, r5 *)
+  0xe1a05165; (* ror r5, r5, #2 *)
+  0xe083300b; (* add r3, r3, r11 *)
+  0xf2f28844; (* vext.64 q12, q1, q2, #0x1 *)
+  0xe024a006; (* eor r10, r4, r6 *)
+  0xe0877009; (* add r7, r7, r9 *)
+  0xe59d9034; (* ldr r9, [sp, #0x34] *)
+  0xf3066176; (* veor q3, q3, q11 *)
+  0xe02ab005; (* eor r11, r10, r5 *)
+  0xe0877de3; (* add r7, r7, r3, ror #27 *)
+  0xf3066170; (* veor q3, q3, q8 *)
+  0xe1a04164; (* ror r4, r4, #2 *)
+  0xe087700b; (* add r7, r7, r11 *)
+  0xf264a86c; (* vadd.i32 q13, q2, q14 *)
+  0xe023a005; (* eor r10, r3, r5 *)
+  0xe0866009; (* add r6, r6, r9 *)
+  0xf34881d6; (* veor q12, q12, q3 *)
+  0xe59d9038; (* ldr r9, [sp, #0x38] *)
+  0xe02ab004; (* eor r11, r10, r4 *)
+  0xf3a26078; (* vshr.u32 q3, q12, #0x1e *)
+  0xe0866de7; (* add r6, r6, r7, ror #27 *)
+  0xe1a03163; (* ror r3, r3, #2 *)
+  0xf44caaad; (* vst1.32 {d26, d27}, [r12:128]! *)
+  0xe086600b; (* add r6, r6, r11 *)
+  0xe027a004; (* eor r10, r7, r4 *)
+  0xf3a26578; (* vsli.32 q3, q12, #0x2 *)
+  0xe0855009; (* add r5, r5, r9 *)
+  0xe59d903c; (* ldr r9, [sp, #0x3c] *)
+  0xe02ab003; (* eor r11, r10, r3 *)
+  0xe0855de6; (* add r5, r5, r6, ror #27 *)
+  0xe1a07167; (* ror r7, r7, #2 *)
+  0xe085500b; (* add r5, r5, r11 *)
+  0xe026a003; (* eor r10, r6, r3 *)
+  0xe0844009; (* add r4, r4, r9 *)
+  0xe59d9000; (* ldr r9, [sp] *)
+  0xe02ab007; (* eor r11, r10, r7 *)
+  0xe0844de5; (* add r4, r4, r5, ror #27 *)
+  0xe1a06166; (* ror r6, r6, #2 *)
+  0xe084400b; (* add r4, r4, r11 *)
+  0xf266a86c; (* vadd.i32 q13, q3, q14 *)
+  0xe025a007; (* eor r10, r5, r7 *)
+  0xe0833009; (* add r3, r3, r9 *)
+  0xf44caaad; (* vst1.32 {d26, d27}, [r12:128]! *)
+  0xe24cc040; (* sub r12, r12, #64 *)
+  0xe1310002; (* teq r1, r2 *)
+  0xe2488010; (* sub r8, r8, #16 *)
+  0x02411040; (* subeq r1, r1, #64 *)
+  0xf421020d; (* vld1.8 {d0, d1, d2, d3}, [r1]! *)
+  0xe59d9004; (* ldr r9, [sp, #0x4] *)
+  0xe02ab006; (* eor r11, r10, r6 *)
+  0xf421420d; (* vld1.8 {d4, d5, d6, d7}, [r1]! *)
+  0xe0833de4; (* add r3, r3, r4, ror #27 *)
+  0xe1a05165; (* ror r5, r5, #2 *)
+  0xf4e8ccbd; (* vld1.32 {d28[], d29[]}, [r8:32]! *)
+  0xe083300b; (* add r3, r3, r11 *)
+  0xe024a006; (* eor r10, r4, r6 *)
+  0xf3b000c0; (* vrev32.8 q0, q0 *)
+  0xe0877009; (* add r7, r7, r9 *)
+  0xe59d9008; (* ldr r9, [sp, #0x8] *)
+  0xe02ab005; (* eor r11, r10, r5 *)
+  0xe0877de3; (* add r7, r7, r3, ror #27 *)
+  0xe1a04164; (* ror r4, r4, #2 *)
+  0xe087700b; (* add r7, r7, r11 *)
+  0xe023a005; (* eor r10, r3, r5 *)
+  0xe0866009; (* add r6, r6, r9 *)
+  0xe59d900c; (* ldr r9, [sp, #0xc] *)
+  0xe02ab004; (* eor r11, r10, r4 *)
+  0xe0866de7; (* add r6, r6, r7, ror #27 *)
+  0xe1a03163; (* ror r3, r3, #2 *)
+  0xe086600b; (* add r6, r6, r11 *)
+  0xe027a004; (* eor r10, r7, r4 *)
+  0xe0855009; (* add r5, r5, r9 *)
+  0xe59d9010; (* ldr r9, [sp, #0x10] *)
+  0xe02ab003; (* eor r11, r10, r3 *)
+  0xe0855de6; (* add r5, r5, r6, ror #27 *)
+  0xe1a07167; (* ror r7, r7, #2 *)
+  0xe085500b; (* add r5, r5, r11 *)
+  0xf3b020c2; (* vrev32.8 q1, q1 *)
+  0xe026a003; (* eor r10, r6, r3 *)
+  0xe0844009; (* add r4, r4, r9 *)
+  0xf260086c; (* vadd.i32 q8, q0, q14 *)
+  0xe59d9014; (* ldr r9, [sp, #0x14] *)
+  0xe02ab007; (* eor r11, r10, r7 *)
+  0xf44c0aad; (* vst1.32 {d16, d17}, [r12:128]! *)
+  0xe0844de5; (* add r4, r4, r5, ror #27 *)
+  0xe1a06166; (* ror r6, r6, #2 *)
+  0xe084400b; (* add r4, r4, r11 *)
+  0xe025a007; (* eor r10, r5, r7 *)
+  0xe0833009; (* add r3, r3, r9 *)
+  0xe59d9018; (* ldr r9, [sp, #0x18] *)
+  0xe02ab006; (* eor r11, r10, r6 *)
+  0xe0833de4; (* add r3, r3, r4, ror #27 *)
+  0xe1a05165; (* ror r5, r5, #2 *)
+  0xe083300b; (* add r3, r3, r11 *)
+  0xe024a006; (* eor r10, r4, r6 *)
+  0xe0877009; (* add r7, r7, r9 *)
+  0xe59d901c; (* ldr r9, [sp, #0x1c] *)
+  0xe02ab005; (* eor r11, r10, r5 *)
+  0xe0877de3; (* add r7, r7, r3, ror #27 *)
+  0xe1a04164; (* ror r4, r4, #2 *)
+  0xe087700b; (* add r7, r7, r11 *)
+  0xe023a005; (* eor r10, r3, r5 *)
+  0xe0866009; (* add r6, r6, r9 *)
+  0xe59d9020; (* ldr r9, [sp, #0x20] *)
+  0xe02ab004; (* eor r11, r10, r4 *)
+  0xe0866de7; (* add r6, r6, r7, ror #27 *)
+  0xe1a03163; (* ror r3, r3, #2 *)
+  0xe086600b; (* add r6, r6, r11 *)
+  0xf3b040c4; (* vrev32.8 q2, q2 *)
+  0xe027a004; (* eor r10, r7, r4 *)
+  0xe0855009; (* add r5, r5, r9 *)
+  0xf262286c; (* vadd.i32 q9, q1, q14 *)
+  0xe59d9024; (* ldr r9, [sp, #0x24] *)
+  0xe02ab003; (* eor r11, r10, r3 *)
+  0xf44c2aad; (* vst1.32 {d18, d19}, [r12:128]! *)
+  0xe0855de6; (* add r5, r5, r6, ror #27 *)
+  0xe1a07167; (* ror r7, r7, #2 *)
+  0xe085500b; (* add r5, r5, r11 *)
+  0xe026a003; (* eor r10, r6, r3 *)
+  0xe0844009; (* add r4, r4, r9 *)
+  0xe59d9028; (* ldr r9, [sp, #0x28] *)
+  0xe02ab007; (* eor r11, r10, r7 *)
+  0xe0844de5; (* add r4, r4, r5, ror #27 *)
+  0xe1a06166; (* ror r6, r6, #2 *)
+  0xe084400b; (* add r4, r4, r11 *)
+  0xe025a007; (* eor r10, r5, r7 *)
+  0xe0833009; (* add r3, r3, r9 *)
+  0xe59d902c; (* ldr r9, [sp, #0x2c] *)
+  0xe02ab006; (* eor r11, r10, r6 *)
+  0xe0833de4; (* add r3, r3, r4, ror #27 *)
+  0xe1a05165; (* ror r5, r5, #2 *)
+  0xe083300b; (* add r3, r3, r11 *)
+  0xe024a006; (* eor r10, r4, r6 *)
+  0xe0877009; (* add r7, r7, r9 *)
+  0xe59d9030; (* ldr r9, [sp, #0x30] *)
+  0xe02ab005; (* eor r11, r10, r5 *)
+  0xe0877de3; (* add r7, r7, r3, ror #27 *)
+  0xe1a04164; (* ror r4, r4, #2 *)
+  0xe087700b; (* add r7, r7, r11 *)
+  0xf3b060c6; (* vrev32.8 q3, q3 *)
+  0xe023a005; (* eor r10, r3, r5 *)
+  0xe0866009; (* add r6, r6, r9 *)
+  0xf264486c; (* vadd.i32 q10, q2, q14 *)
+  0xe59d9034; (* ldr r9, [sp, #0x34] *)
+  0xe02ab004; (* eor r11, r10, r4 *)
+  0xf44c4aad; (* vst1.32 {d20, d21}, [r12:128]! *)
+  0xe0866de7; (* add r6, r6, r7, ror #27 *)
+  0xe1a03163; (* ror r3, r3, #2 *)
+  0xe086600b; (* add r6, r6, r11 *)
+  0xe027a004; (* eor r10, r7, r4 *)
+  0xe0855009; (* add r5, r5, r9 *)
+  0xe59d9038; (* ldr r9, [sp, #0x38] *)
+  0xe02ab003; (* eor r11, r10, r3 *)
+  0xe0855de6; (* add r5, r5, r6, ror #27 *)
+  0xe1a07167; (* ror r7, r7, #2 *)
+  0xe085500b; (* add r5, r5, r11 *)
+  0xe026a003; (* eor r10, r6, r3 *)
+  0xe0844009; (* add r4, r4, r9 *)
+  0xe59d903c; (* ldr r9, [sp, #0x3c] *)
+  0xe02ab007; (* eor r11, r10, r7 *)
+  0xe0844de5; (* add r4, r4, r5, ror #27 *)
+  0xe1a06166; (* ror r6, r6, #2 *)
+  0xe084400b; (* add r4, r4, r11 *)
+  0xe025a007; (* eor r10, r5, r7 *)
+  0xe0833009; (* add r3, r3, r9 *)
+  0xe02ab006; (* eor r11, r10, r6 *)
+  0xe0833de4; (* add r3, r3, r4, ror #27 *)
+  0xe1a05165; (* ror r5, r5, #2 *)
+  0xe083300b; (* add r3, r3, r11 *)
+  0xe8901e00; (* ldm r0, {r9, r10, r11, r12} *)
+  0xe0833009; (* add r3, r3, r9 *)
+  0xe5909010; (* ldr r9, [r0, #0x10] *)
+  0xe084400a; (* add r4, r4, r10 *)
+  0xe085500b; (* add r5, r5, r11 *)
+  0xe086600c; (* add r6, r6, r12 *)
+  0x01a0d00e; (* moveq sp, lr *)
+  0xe0877009; (* add r7, r7, r9 *)
+  0x159d9000; (* ldrne r9, [sp] *)
+  0xe88000f8; (* stm r0, {r3, r4, r5, r6, r7} *)
+  0x128dc030; (* addne r12, sp, #48 *)
+  0x1afffcd6; (* bne 0x56c *)
+  0xe8bd9ff0; (* pop {r4, r5, r6, r7, r8, r9, r10, r11, r12, pc} *)
+  0xe320f000; (* nop *)
+  0xe320f000; (* nop *)
+  0xe320f000; (* nop *)
+  0xed2d8b10; (* vpush {d8, d9, d10, d11, d12, d13, d14, d15} *)
+  0xf3022152; (* veor q1, q1, q1 *)
+  0xe24f3ed3; (* sub r3, pc, #3376 *)
+  0xf4200a8d; (* vld1.32 {d0, d1}, [r0]! *)
+  0xf4a0280f; (* vld1.32 {d2[0]}, [r0] *)
+  0xe2400010; (* sub r0, r0, #16 *)
+  0xf4e30cbd; (* vld1.32 {d16[], d17[]}, [r3:32]! *)
+  0xf4e32cbd; (* vld1.32 {d18[], d19[]}, [r3:32]! *)
+  0xf4e34cbd; (* vld1.32 {d20[], d21[]}, [r3:32]! *)
+  0xf4e36cbf; (* vld1.32 {d22[], d23[]}, [r3:32] *)
+  0xf421820d; (* vld1.8 {d8, d9, d10, d11}, [r1]! *)
+  0xf421c20d; (* vld1.8 {d12, d13, d14, d15}, [r1]! *)
+  0xf3b080c8; (* vrev32.8 q4, q4 *)
+  0xf3b0a0ca; (* vrev32.8 q5, q5 *)
+  0xf26088c8; (* vadd.i32 q12, q8, q4 *)
+  0xf3b0c0cc; (* vrev32.8 q6, q6 *)
+  0xf260c150; (* vorr q14, q0, q0 *)
+  0xe2522001; (* subs r2, r2, #1 *)
+  0xf260a8ca; (* vadd.i32 q13, q8, q5 *)
+  0xf3b0e0ce; (* vrev32.8 q7, q7 *)
+  0xf3b962c0; (* sha1h q3, q0 *)
+  0xf2020c68; (* sha1c q0, q1, q12 *)
+  0xf26088cc; (* vadd.i32 q12, q8, q6 *)
+  0xf23a8c4c; (* sha1su0 q4, q5, q6 *)
+  0xf3b942c0; (* sha1h q2, q0 *)
+  0xf2060c6a; (* sha1c q0, q3, q13 *)
+  0xf260a8ce; (* vadd.i32 q13, q8, q7 *)
+  0xf3ba838e; (* sha1su1 q4, q7 *)
+  0xf23cac4e; (* sha1su0 q5, q6, q7 *)
+  0xf3b962c0; (* sha1h q3, q0 *)
+  0xf2040c68; (* sha1c q0, q2, q12 *)
+  0xf26088c8; (* vadd.i32 q12, q8, q4 *)
+  0xf3baa388; (* sha1su1 q5, q4 *)
+  0xf23ecc48; (* sha1su0 q6, q7, q4 *)
+  0xf3b942c0; (* sha1h q2, q0 *)
+  0xf2060c6a; (* sha1c q0, q3, q13 *)
+  0xf262a8ca; (* vadd.i32 q13, q9, q5 *)
+  0xf3bac38a; (* sha1su1 q6, q5 *)
+  0xf238ec4a; (* sha1su0 q7, q4, q5 *)
+  0xf3b962c0; (* sha1h q3, q0 *)
+  0xf2040c68; (* sha1c q0, q2, q12 *)
+  0xf26288cc; (* vadd.i32 q12, q9, q6 *)
+  0xf3bae38c; (* sha1su1 q7, q6 *)
+  0xf23a8c4c; (* sha1su0 q4, q5, q6 *)
+  0xf3b942c0; (* sha1h q2, q0 *)
+  0xf2160c6a; (* sha1p q0, q3, q13 *)
+  0xf262a8ce; (* vadd.i32 q13, q9, q7 *)
+  0xf3ba838e; (* sha1su1 q4, q7 *)
+  0xf23cac4e; (* sha1su0 q5, q6, q7 *)
+  0xf3b962c0; (* sha1h q3, q0 *)
+  0xf2140c68; (* sha1p q0, q2, q12 *)
+  0xf26288c8; (* vadd.i32 q12, q9, q4 *)
+  0xf3baa388; (* sha1su1 q5, q4 *)
+  0xf23ecc48; (* sha1su0 q6, q7, q4 *)
+  0xf3b942c0; (* sha1h q2, q0 *)
+  0xf2160c6a; (* sha1p q0, q3, q13 *)
+  0xf262a8ca; (* vadd.i32 q13, q9, q5 *)
+  0xf3bac38a; (* sha1su1 q6, q5 *)
+  0xf238ec4a; (* sha1su0 q7, q4, q5 *)
+  0xf3b962c0; (* sha1h q3, q0 *)
+  0xf2140c68; (* sha1p q0, q2, q12 *)
+  0xf26488cc; (* vadd.i32 q12, q10, q6 *)
+  0xf3bae38c; (* sha1su1 q7, q6 *)
+  0xf23a8c4c; (* sha1su0 q4, q5, q6 *)
+  0xf3b942c0; (* sha1h q2, q0 *)
+  0xf2160c6a; (* sha1p q0, q3, q13 *)
+  0xf264a8ce; (* vadd.i32 q13, q10, q7 *)
+  0xf3ba838e; (* sha1su1 q4, q7 *)
+  0xf23cac4e; (* sha1su0 q5, q6, q7 *)
+  0xf3b962c0; (* sha1h q3, q0 *)
+  0xf2240c68; (* sha1m q0, q2, q12 *)
+  0xf26488c8; (* vadd.i32 q12, q10, q4 *)
+  0xf3baa388; (* sha1su1 q5, q4 *)
+  0xf23ecc48; (* sha1su0 q6, q7, q4 *)
+  0xf3b942c0; (* sha1h q2, q0 *)
+  0xf2260c6a; (* sha1m q0, q3, q13 *)
+  0xf264a8ca; (* vadd.i32 q13, q10, q5 *)
+  0xf3bac38a; (* sha1su1 q6, q5 *)
+  0xf238ec4a; (* sha1su0 q7, q4, q5 *)
+  0xf3b962c0; (* sha1h q3, q0 *)
+  0xf2240c68; (* sha1m q0, q2, q12 *)
+  0xf26488cc; (* vadd.i32 q12, q10, q6 *)
+  0xf3bae38c; (* sha1su1 q7, q6 *)
+  0xf23a8c4c; (* sha1su0 q4, q5, q6 *)
+  0xf3b942c0; (* sha1h q2, q0 *)
+  0xf2260c6a; (* sha1m q0, q3, q13 *)
+  0xf266a8ce; (* vadd.i32 q13, q11, q7 *)
+  0xf3ba838e; (* sha1su1 q4, q7 *)
+  0xf23cac4e; (* sha1su0 q5, q6, q7 *)
+  0xf3b962c0; (* sha1h q3, q0 *)
+  0xf2240c68; (* sha1m q0, q2, q12 *)
+  0xf26688c8; (* vadd.i32 q12, q11, q4 *)
+  0xf3baa388; (* sha1su1 q5, q4 *)
+  0xf23ecc48; (* sha1su0 q6, q7, q4 *)
+  0xf3b942c0; (* sha1h q2, q0 *)
+  0xf2160c6a; (* sha1p q0, q3, q13 *)
+  0xf266a8ca; (* vadd.i32 q13, q11, q5 *)
+  0xf3bac38a; (* sha1su1 q6, q5 *)
+  0xf238ec4a; (* sha1su0 q7, q4, q5 *)
+  0xf3b962c0; (* sha1h q3, q0 *)
+  0xf2140c68; (* sha1p q0, q2, q12 *)
+  0xf26688cc; (* vadd.i32 q12, q11, q6 *)
+  0xf3bae38c; (* sha1su1 q7, q6 *)
+  0xf3b942c0; (* sha1h q2, q0 *)
+  0xf2160c6a; (* sha1p q0, q3, q13 *)
+  0xf266a8ce; (* vadd.i32 q13, q11, q7 *)
+  0xf3b962c0; (* sha1h q3, q0 *)
+  0xf2140c68; (* sha1p q0, q2, q12 *)
+  0xf3b942c0; (* sha1h q2, q0 *)
+  0xf2160c6a; (* sha1p q0, q3, q13 *)
+  0xf2222844; (* vadd.i32 q1, q1, q2 *)
+  0xf220086c; (* vadd.i32 q0, q0, q14 *)
+  0x1affff98; (* bne 0x1248 *)
+  0xf4000a8d; (* vst1.32 {d0, d1}, [r0]! *)
+  0xf480280f; (* vst1.32 {d2[0]}, [r0] *)
+  0xecbd8b10; (* vpop {d8, d9, d10, d11, d12, d13, d14, d15} *)
+  0xe12fff1e; (* bx lr *)
+];;
+
+let () =
+  let symbols = String.trim (Bytes.to_string (load_file "armv7/sha1_armv4.symbols")) in
+  let expected = "sha1_block_data_order_hw 4640\n\
+                  sha1_block_data_order_neon 1296\n\
+                  sha1_block_data_order_nohw 0" in
+  if symbols <> expected then failwith ("sha1_armv4: unexpected entries\n" ^ symbols);;
+
+let SHA1_ARMV4_EXEC = AARCH32_MK_EXEC_RULE sha1_armv4_mc;;
+
+(* The least significant lane holds the first state or schedule word. *)
+let sha1_quad = new_definition
+ `sha1_quad (a:int32) (b:int32) (c:int32) (d:int32) : int128 =
+    word_join (word_join d c:int64) (word_join b a:int64)`;;
+
+let sha1_pack = new_definition
+ `sha1_pack (h:int32 list) : 160 word =
+    word_join (EL 4 h) (sha1_quad (EL 0 h) (EL 1 h) (EL 2 h) (EL 3 h))`;;
+
+(* The insert changes B to ROL(B,30), then the 160-bit rotate moves the
+   updated E into A. Keep the arithmetic sum opaque to the lane proof. *)
+let SHA1_ROUND_PACKED = prove
+ (`!f h i w. sha1_round f i w (sha1_pack h) =
+       sha1_pack (sha1_working_step f (word_subword w (32*i,32)) h)`,
+  REPEAT GEN_TAC THEN REWRITE_TAC[sha1_round; sha1_pack; sha1_working_step;
+                                  sha1_quad] THEN
+  CONV_TAC(DEPTH_CONV EL_CONV) THEN
+  CONV_TAC(TOP_DEPTH_CONV WORD_SIMPLE_SUBWORD_CONV) THEN
+  SPEC_TAC(`word_add (EL 4 h:int32) (word_add (word_rol (EL 0 h) 5)
+             (word_add (f (EL 1 h) (EL 2 h) (EL 3 h))
+                       (word_subword (w:int128) (32*i,32))))`,`a:int32`) THEN
+  GEN_TAC THEN CONV_TAC WORD_BLAST);;
+
+(* SHA1H supplies E for the next group of four. *)
+let SHA1_FOUR_ROUNDS = prove
+ (`!f h w0 w1 w2 w3.
+     let h' = sha1_working_step f w3 (sha1_working_step f w2
+                (sha1_working_step f w1 (sha1_working_step f w0 h))) in
+     let x = sha1_quad (EL 0 h) (EL 1 h) (EL 2 h) (EL 3 h) in
+     sha1hash f x (EL 4 h) (sha1_quad w0 w1 w2 w3) =
+       sha1_quad (EL 0 h') (EL 1 h') (EL 2 h') (EL 3 h') /\
+     sha1h x = (word_zx (EL 4 h'):int128)`,
+  REPEAT GEN_TAC THEN CONV_TAC(TOP_DEPTH_CONV let_CONV) THEN CONJ_TAC THENL
+   [REWRITE_TAC[sha1hash; GSYM sha1_pack; SHA1_ROUND_PACKED] THEN
+    CONV_TAC(DEPTH_CONV NUM_RED_CONV) THEN REWRITE_TAC[sha1_pack; sha1_quad] THEN
+    CONV_TAC(TOP_DEPTH_CONV WORD_SIMPLE_SUBWORD_CONV) THEN REFL_TAC;
+    REWRITE_TAC[sha1h; sha1_working_step; sha1_quad] THEN
+    CONV_TAC(DEPTH_CONV EL_CONV) THEN
+    CONV_TAC(TOP_DEPTH_CONV WORD_SIMPLE_SUBWORD_CONV) THEN REFL_TAC]);;
+
+(* SHA1SU0 and SHA1SU1 extend sixteen consecutive schedule words by four.
+   The fourth new word depends on the first new word. *)
+let SHA1_SCHEDULE_FOUR = prove
+ (`!a b c d e f g h i j k l m n p q:int32.
+     let step = \u v w x:int32. word_rol (word_xor x
+                                    (word_xor w (word_xor v u))) 1 in
+     let w0 = step a c i n in
+     sha1su1 (sha1su0 (sha1_quad a b c d) (sha1_quad e f g h)
+                      (sha1_quad i j k l)) (sha1_quad m n p q) =
+     sha1_quad w0 (step b d j p) (step c e k q) (step d f l w0)`,
+  REPEAT GEN_TAC THEN CONV_TAC(TOP_DEPTH_CONV let_CONV) THEN
+  REWRITE_TAC[sha1su1; sha1su0; sha1_quad; usimd4; usimd2] THEN
+  CONV_TAC(DEPTH_CONV DIMINDEX_CONV) THEN CONV_TAC(DEPTH_CONV NUM_RED_CONV) THEN
+  BITBLAST_TAC);;
+
+(* The four-lane schedule update at every position, including the fourth
+   lane's use of W[t+16]. *)
+let sha1_schedule_quad = new_definition
+ `sha1_schedule_quad m t =
+    sha1_quad (sha1_msg_schedule m t) (sha1_msg_schedule m (t+1))
+              (sha1_msg_schedule m (t+2)) (sha1_msg_schedule m (t+3))`;;
+
+let SHA1_SCHEDULE_SU = prove
+ (`!m t. sha1su1 (sha1su0 (sha1_schedule_quad m t)
+                         (sha1_schedule_quad m (t+4))
+                         (sha1_schedule_quad m (t+8)))
+                 (sha1_schedule_quad m (t+12)) =
+         sha1_schedule_quad m (t+16)`,
+  REPEAT GEN_TAC THEN REWRITE_TAC[sha1_schedule_quad; GSYM ADD_ASSOC;
+    CONV_RULE(TOP_DEPTH_CONV let_CONV) SHA1_SCHEDULE_FOUR] THEN
+  CONV_TAC(DEPTH_CONV NUM_ADD_CONV) THEN
+  let expand i =
+    let th = REWR_CONV sha1_msg_schedule
+      (mk_comb(`sha1_msg_schedule m`,mk_binop `(+):num->num->num`
+                                      `t:num` (mk_small_numeral i))) in
+    let later = ARITH_RULE(parse_term(Printf.sprintf "~(t + %d < 16)" i)) in
+    let subs = map (fun j -> ARITH_RULE (parse_term
+      (Printf.sprintf "(t + %d) - %d = t + %d" i j (i-j)))) [3;8;14;16] in
+    REWRITE_RULE(later::ADD_CLAUSES::subs) th in
+  REWRITE_TAC(map (GSYM o expand) (16--19)));;
+
+let sha1_abcd = new_definition
+ `sha1_abcd h = sha1_quad (EL 0 h) (EL 1 h) (EL 2 h) (EL 3 h)`;;
+
+let sha1_e = new_definition `sha1_e (h:int32 list) : int128 = word_zx (EL 4 h)`;;
+
+let SHA1_HW_FUNCTION = prove
+ (`!t. sha1_f t = if t < 20 then sha_choose
+                  else if 40 <= t /\ t < 60 then sha_maj else sha1_parity`,
+  GEN_TAC THEN REPEAT COND_CASES_TAC THEN
+  ASM_REWRITE_TAC[FUN_EQ_THM; sha1_f; sha1_parity]);;
+
+(* A theorem for each group in the loop. The specialization checks the
+   choice of C, P or M and the immediate constant against FIPS 180-4 for
+   each of its four rounds. *)
+let SHA1_HW_GROUPS =
+  let four = CONV_RULE(TOP_DEPTH_CONV let_CONV) SHA1_FOUR_ROUNDS in
+  let groups t =
+    let instruction,constant =
+      if t < 20 then "sha1c","0x5a827999"
+      else if t < 40 then "sha1p","0x6ed9eba1"
+      else if t < 60 then "sha1m","0x8f1bbcdc"
+      else "sha1p","0xca62c1d6" in
+    let rounds n = Printf.sprintf "(sha1_compress_rounds m h %d)" n
+    and kw j = Printf.sprintf "(word_add (word %s) (sha1_msg_schedule m %d))"
+                              constant (t+j) in
+    let goal = parse_term(Printf.sprintf
+      "!m h. %s (sha1_abcd %s) (sha1_e %s) (sha1_quad %s %s %s %s) =
+             sha1_abcd %s /\\ sha1h (sha1_abcd %s) = sha1_e %s"
+      instruction (rounds t) (rounds t) (kw 0) (kw 1) (kw 2) (kw 3)
+      (rounds (t+4)) (rounds t) (rounds (t+4))) in
+    let succ j =
+      let th = INST [mk_small_numeral j,`t:num`] (CONJUNCT2 sha1_compress_rounds) in
+      CONV_RULE(LAND_CONV(RAND_CONV NUM_RED_CONV)) th in
+    prove(goal,
+      REPEAT GEN_TAC THEN REWRITE_TAC[sha1_abcd; sha1_e; sha1c; sha1p; sha1m] THEN
+      CONV_TAC(TOP_DEPTH_CONV WORD_SIMPLE_SUBWORD_CONV) THEN
+      REWRITE_TAC(map succ (t--(t+3))) THEN REWRITE_TAC[SHA1_HW_FUNCTION; sha1_k] THEN
+      CONV_TAC(DEPTH_CONV NUM_RED_CONV) THEN REWRITE_TAC[] THEN
+      MATCH_ACCEPT_TAC four) in
+  map (fun i -> groups (4*i)) (0--19);;
+
+(* Big-endian message words as VLD1.8 reads each eight-byte pair. *)
+let sha1_hw_message = new_definition
+ `sha1_hw_message (blk:int32) (m:int32 list) (s:aarch32state) <=>
+    !j. j < 8 ==> read (memory :> bytes64 (word_add blk (word (8*j)))) s =
+      word_join (word_bytereverse (EL (2*j+1) m)) (word_bytereverse (EL (2*j) m))`;;
+
+let SHA1_HW_INPUT_WORDS =
+  map (fun j ->
+    let t = mk_small_numeral j in
+    let th = SPEC t (REWRITE_RULE[sha1_hw_message]
+                      (ASSUME `sha1_hw_message blk m s0`)) in
+    REWRITE_RULE[WORD_ADD_0] (CONV_RULE(DEPTH_CONV NUM_RED_CONV) th)) (0--7);;
+
+let SHA1_HW_REVERSE = prove
+ (`!x:int32. word_reversefields 8 (word_bytereverse x) = x`,
+  GEN_TAC THEN REWRITE_TAC[WORD_BYTEREVERSE_REVERSEFIELDS] THEN
+  REWRITE_TAC[WORD_EQ_BITS_ALT; BIT_WORD_REVERSEFIELDS; DIMINDEX_32] THEN
+  CONV_TAC EXPAND_CASES_CONV THEN CONV_TAC NUM_REDUCE_CONV);;
+
+let SHA1_HW_FOLD =
+  let nums = DEPTH_CONV NUM_RED_CONV in
+  let sched i =
+    CONV_RULE(DEPTH_CONV NUM_ADD_CONV)
+      (REWRITE_RULE[sha1_schedule_quad] (SPECL [`m:int32 list`;mk_small_numeral (4*i)]
+                                           SHA1_SCHEDULE_SU)) in
+  let first t = GSYM(CONV_RULE(RAND_CONV(nums THENC REWRITE_CONV[]))
+      (REWR_CONV sha1_msg_schedule (mk_comb(`sha1_msg_schedule m`,mk_small_numeral t)))) in
+  map first (0--15) @ map sched (0--15) @
+  flat(map (fun th -> CONJUNCTS (REWRITE_RULE[CONJUNCT1 sha1_compress_rounds]
+         (SPECL [`m:int32 list`;`h:int32 list`] th))) SHA1_HW_GROUPS);;
+
+let SHA1_HW_LANES =
+  let sub i = prove
+    (parse_term(Printf.sprintf
+      "!a b c d. word_subword (sha1_quad a b c d) (%d,32):int32 = %s"
+      (32*i) (List.nth ["a";"b";"c";"d"] i)),
+     REWRITE_TAC[sha1_quad] THEN CONV_TAC WORD_BLAST) in
+  map sub (0--3);;
+
+let SHA1_HW_NORM_TAC =
+  let qreg th = match lhs(concl th) with
+    | Comb(Comb(Const("read",_),Const(n,_)),_) -> String.starts_with ~prefix:"Q" n
+    | _ -> false in
+  let norm = TOP_DEPTH_CONV WORD_SIMPLE_SUBWORD_CONV THENC
+    REWRITE_CONV(SHA1_HW_LANES @ [WORD_OR_REFL; SHA1_HW_REVERSE; GSYM sha1_quad]) THENC
+    DEPTH_CONV WORD_RED_CONV THENC REWRITE_CONV SHA1_HW_FOLD in
+  RULE_ASSUM_TAC(fun th -> if can (check qreg) th then
+    CONV_RULE(RAND_CONV norm) th else th);;
+
+
+let SHA1_HW_COUNTER = prove
+ (`!n. 0 < n /\ n < 2 EXP 32
+       ==> word_sub (word n) (word 1):int32 = word(n-1) /\
+           (val(word_sub (word n) (word 1):int32) = 0 <=> n = 1)`,
+  GEN_TAC THEN STRIP_TAC THEN CONJ_TAC THENL
+   [ASM_SIMP_TAC[WORD_SUB; ARITH_RULE `0 < n ==> 1 <= n`];
+    REWRITE_TAC[VAL_EQ_0; WORD_SUB_EQ_0; WORD_EQ; DIMINDEX_32; CONG] THEN
+    ASM_SIMP_TAC[MOD_LT; ARITH_RULE `1 < 2 EXP 32`]]);;
+
+let SHA1_HW_E_QUAD = prove
+ (`!h. sha1_e h = sha1_quad (EL 4 h) (word 0) (word 0) (word 0)`,
+  REWRITE_TAC[sha1_e; sha1_quad] THEN CONV_TAC WORD_BLAST);;
+(* The full straight-line body, including both 32-byte loads, the block
+   counter decrement, all 80 rounds and addition of the incoming state. *)
+let SHA1_HW_BLOCK = prove
+ (`!pc blk n m h.
+     0 < n /\ n < 2 EXP 32 /\ aarch32_nowrap blk 64
+     ==> ensures aarch32
+       (\s. aligned_bytes_loaded s (word pc) sha1_armv4_mc /\
+            read PC s = word (pc + 0x1248) /\
+            read R1 s = blk /\ read R2 s = word n /\
+            read Q0 s = sha1_abcd h /\ read Q1 s = sha1_e h /\
+            read Q8 s = word 0x5a8279995a8279995a8279995a827999 /\
+            read Q9 s = word 0x6ed9eba16ed9eba16ed9eba16ed9eba1 /\
+            read Q10 s = word 0x8f1bbcdc8f1bbcdc8f1bbcdc8f1bbcdc /\
+            read Q11 s = word 0xca62c1d6ca62c1d6ca62c1d6ca62c1d6 /\
+            sha1_hw_message blk m s)
+       (\s. read PC s = word (pc + 0x13e0) /\
+            read R1 s = word_add blk (word 64) /\ read R2 s = word (n - 1) /\
+            (read ZF s <=> n = 1) /\
+            read Q0 s = sha1_abcd (sha1_block m h) /\
+            read Q1 s = sha1_e (sha1_block m h))
+       (MAYCHANGE [PC;R1;R2] ,, MAYCHANGE [Q0;Q1;Q2;Q3;Q4;Q5;Q6;Q7;Q12;Q13;Q14] ,,
+        MAYCHANGE SOME_FLAGS ,, MAYCHANGE [events])`,
+  REWRITE_TAC[SOME_FLAGS; fst SHA1_ARMV4_EXEC] THEN REPEAT STRIP_TAC THEN
+  VAL_INT32_TAC `n:num` THEN ENSURES_INIT_TAC "s0" THEN
+  MAP_EVERY ASSUME_TAC SHA1_HW_INPUT_WORDS THEN
+  MAP_EVERY (fun i -> AARCH32_STEPS_TAC SHA1_ARMV4_EXEC [i] THEN SHA1_HW_NORM_TAC)
+            (1--102) THEN
+  ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN
+  MP_TAC(SPEC `n:num` SHA1_HW_COUNTER) THEN ASM_REWRITE_TAC[] THEN STRIP_TAC THEN
+  ASM_REWRITE_TAC[sha1_abcd; SHA1_HW_E_QUAD; sha1_block] THEN
+  CONV_TAC(TOP_DEPTH_CONV let_CONV) THEN CONV_TAC(DEPTH_CONV EL_CONV) THEN
+  REWRITE_TAC(SHA1_HW_LANES @ [WORD_ADD_0; WORD_ADD_SYM]));;
+
+(* A single message region survives the routine's stores to the state and
+   its stack frame. Each 32-bit digit is a big-endian message word. *)
+let sha1_armv4_input = new_definition
+ `sha1_armv4_input (D:num) n (m:num->int32 list) <=>
+    !i j. i < n /\ j < 16 ==>
+       word(D DIV 2 EXP (32*(16*i+j))):int32 = word_bytereverse (EL j (m i))`;;
+
+let SHA1_DATA_WORD = prove
+ (`!(s:aarch32state) (data:int32) K D k.
+     read (memory :> bytes(data,K)) s = D /\ k + 4 <= K
+     ==> read (memory :> bytes32 (word_add data (word k))) s =
+         word(D DIV 2 EXP (8 * k))`,
+  REPEAT GEN_TAC THEN DISCH_THEN(CONJUNCTS_THEN2 (SUBST1_TAC o SYM) ASSUME_TAC) THEN
+  REWRITE_TAC[READ_COMPONENT_COMPOSE; bytes32; asword; through; read] THEN
+  REWRITE_TAC[GSYM READ_COMPONENT_COMPOSE] THEN
+  ONCE_REWRITE_TAC[GSYM WORD_MOD_SIZE] THEN
+  REWRITE_TAC[DIMINDEX_32; ARITH_RULE `32 = 8 * 4`] THEN
+  REWRITE_TAC[READ_COMPONENT_COMPOSE; READ_BYTES_DIV; READ_BYTES_MOD] THEN
+  AP_TERM_TAC THEN AP_THM_TAC THEN AP_TERM_TAC THEN AP_TERM_TAC THEN
+  REWRITE_TAC[PAIR_EQ] THEN ASM_ARITH_TAC);;
+
+let SHA1_BLOCK_FROM_INPUT = prove
+ (`!s data n D m i. sha1_armv4_input D n m /\ i < n /\
+     read (memory :> bytes(data,64*n)) s = D ==>
+     sha1_hw_message (word_add data (word (64*i))) (m i) s`,
+  REPEAT GEN_TAC THEN REWRITE_TAC[sha1_armv4_input; sha1_hw_message] THEN
+  STRIP_TAC THEN X_GEN_TAC `j:num` THEN DISCH_TAC THEN
+  REWRITE_TAC[CONJUNCT1(CONJUNCT2(CONJUNCT2 READ_MEMORY_BYTESIZED_SPLIT))] THEN
+  REWRITE_TAC[GSYM WORD_ADD_ASSOC; GSYM WORD_ADD; GSYM ADD_ASSOC] THEN
+  BINOP_TAC THENL
+   [MP_TAC(SPECL [`s:aarch32state`;`data:int32`;`64*n`;`D:num`;`64*i+(8*j+4)`] SHA1_DATA_WORD) THEN
+    ANTS_TAC THENL [ASM_REWRITE_TAC[] THEN ASM_ARITH_TAC; ALL_TAC] THEN
+    DISCH_THEN SUBST1_TAC THEN REWRITE_TAC[ARITH_RULE `8*(64*i+(8*j+4)) = 32*(16*i+(2*j+1))`];
+    MP_TAC(SPECL [`s:aarch32state`;`data:int32`;`64*n`;`D:num`;`64*i+8*j`] SHA1_DATA_WORD) THEN
+    ANTS_TAC THENL [ASM_REWRITE_TAC[] THEN ASM_ARITH_TAC; ALL_TAC] THEN
+    DISCH_THEN SUBST1_TAC THEN REWRITE_TAC[ARITH_RULE `8*(64*i+8*j) = 32*(16*i+2*j)`]] THEN
+  FIRST_X_ASSUM MATCH_MP_TAC THEN ASM_ARITH_TAC);;
+
+let sha1_hw_kregs = new_definition
+ `sha1_hw_kregs s <=>
+      read Q8 s = word 0x5a8279995a8279995a8279995a827999 /\
+      read Q9 s = word 0x6ed9eba16ed9eba16ed9eba16ed9eba1 /\
+      read Q10 s = word 0x8f1bbcdc8f1bbcdc8f1bbcdc8f1bbcdc /\
+      read Q11 s = word 0xca62c1d6ca62c1d6ca62c1d6ca62c1d6`;;
+
+(* Memory is read-only over this loop. The counter and input pointer
+   advance once per block; the four broadcast constants survive. *)
+let SHA1_HW_LOOP = prove
+ (`!pc data n D m h. 0 < n /\ 64*n < 2 EXP 32 /\ aarch32_nowrap data (64*n) /\
+     sha1_armv4_input D n m ==>
+     ensures aarch32
+       (\s. aligned_bytes_loaded s (word pc) sha1_armv4_mc /\
+            read PC s = word (pc+0x1248) /\
+            read R1 s = data /\ read R2 s = word n /\
+            read (memory :> bytes(data,64*n)) s = D /\ sha1_hw_kregs s /\
+            read Q0 s = sha1_abcd h /\ read Q1 s = sha1_e h)
+       (\s. read PC s = word (pc+0x13e4) /\
+            read Q0 s = sha1_abcd (sha1_hash_blocks m h n) /\
+            read Q1 s = sha1_e (sha1_hash_blocks m h n))
+       (MAYCHANGE [PC;R1;R2] ,, MAYCHANGE [Q0;Q1;Q2;Q3;Q4;Q5;Q6;Q7;Q12;Q13;Q14] ,,
+        MAYCHANGE SOME_FLAGS ,, MAYCHANGE [events])`,
+  REWRITE_TAC[SOME_FLAGS; fst SHA1_ARMV4_EXEC] THEN REPEAT GEN_TAC THEN STRIP_TAC THEN
+  ENSURES_WHILE_PUP_TAC `n:num` `pc+0x1248` `pc+0x13e0`
+   `\i s. (read R1 s = word_add data (word (64*i)) /\ read R2 s = word(n-i) /\
+           read (memory :> bytes(data,64*n)) s = D /\ sha1_hw_kregs s /\
+           read Q0 s = sha1_abcd (sha1_hash_blocks m h i) /\
+           read Q1 s = sha1_e (sha1_hash_blocks m h i)) /\ (read ZF s <=> i = n)` THEN
+  ASM_REWRITE_TAC[] THEN REPEAT CONJ_TAC THENL
+   [ASM_ARITH_TAC;
+    ENSURES_INIT_TAC "s0" THEN ENSURES_FINAL_STATE_TAC THEN
+    ASM_REWRITE_TAC[MULT_CLAUSES; WORD_ADD_0; SUB_0; CONJUNCT1 sha1_hash_blocks];
+    X_GEN_TAC `i:num` THEN STRIP_TAC THEN REWRITE_TAC[sha1_hw_kregs] THEN
+    ENSURES_INIT_TAC "s0" THEN
+    MP_TAC(SPECL [`s0:aarch32state`; `data:int32`; `n:num`; `D:num`; `m:num->int32 list`; `i:num`]
+                 SHA1_BLOCK_FROM_INPUT) THEN ASM_REWRITE_TAC[] THEN DISCH_TAC THEN
+    MP_TAC(SPECL [`pc:num`;`word_add data (word (64*i)):int32`;`n-i:num`;
+                  `(m:num->int32 list) i`;`sha1_hash_blocks m h i`] SHA1_HW_BLOCK) THEN
+    ANTS_TAC THENL [REPEAT CONJ_TAC THEN TRY ASM_ARITH_TAC THEN
+      MATCH_MP_TAC AARCH32_NOWRAP_OFFSET THEN EXISTS_TAC `64*n` THEN ASM_REWRITE_TAC[] THEN ASM_ARITH_TAC;
+      ALL_TAC] THEN DISCH_THEN(MP_TAC o REWRITE_RULE[SOME_FLAGS]) THEN
+    AARCH32_BIGSTEP_TAC SHA1_ARMV4_EXEC "s1" THEN ENSURES_FINAL_STATE_TAC THEN
+    ASM_REWRITE_TAC[CONJUNCT2 sha1_hash_blocks; GSYM WORD_ADD_ASSOC; GSYM WORD_ADD;
+      ARITH_RULE `64*(i+1)=64*i+64`; ARITH_RULE `n-(i+1)=(n-i)-1`] THEN ASM_ARITH_TAC;
+    X_GEN_TAC `i:num` THEN STRIP_TAC THEN REWRITE_TAC[sha1_hw_kregs] THEN ENSURES_INIT_TAC "s0" THEN
+    UNDISCH_TAC `read ZF (s0:aarch32state) <=> (i:num) = n` THEN ASM_REWRITE_TAC[] THEN DISCH_TAC THEN
+    AARCH32_STEPS_TAC SHA1_ARMV4_EXEC [1] THEN ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[];
+    ENSURES_INIT_TAC "s0" THEN AARCH32_STEPS_TAC SHA1_ARMV4_EXEC [1] THEN
+    ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[]]);;
+
+let SHA1_READ_BYTELIST_EQ_BYTES = prove
+ (`!(x:int32) l k (s:aarch32state).
+        read (memory :> bytelist(x,k)) s = l <=>
+        LENGTH l = k /\
+        read (memory :> bytes(x,k)) s = num_of_bytelist l`,
+  REWRITE_TAC[READ_COMPONENT_COMPOSE; bytelist; through; read] THEN
+  MESON_TAC[NUM_OF_BYTELIST_OF_NUM_EQ; BYTELIST_OF_NUM_OF_BYTELIST;
+            READ_BYTES_BOUND_ALT; LENGTH_BYTELIST_OF_NUM]);;
+
+let SHA1_LOADED_BYTES32 = prove
+ (`!(s:aarch32state) (a:int32) b0 b1 b2 b3.
+     bytes_loaded s a [b0;b1;b2;b3]
+     ==> read (memory :> bytes32 a) s = word(num_of_bytelist [b0;b1;b2;b3])`,
+  REWRITE_TAC[bytes_loaded; SHA1_READ_BYTELIST_EQ_BYTES] THEN
+  REWRITE_TAC[bytes32; asword; READ_COMPONENT_COMPOSE; through; read] THEN
+  CONV_TAC(ONCE_DEPTH_CONV LENGTH_CONV) THEN SIMP_TAC[]);;
+
+(* `aligned_bytes_loaded s (word pc) sha1_armv4_mc ==>
+    read (memory :> bytes32 (word_add (word pc) (word off))) s = word v`,
+   the address of a shared round constant. *)
+let SHA1_READ_RULE off =
+  let th = SPECL [`s:aarch32state`; `word pc:int32`; `sha1_armv4_mc`;
+                  mk_small_numeral off; `4`] aligned_bytes_loaded_sub_list in
+  let th = CONV_RULE (LAND_CONV (RAND_CONV DIVIDES_CONV) THENC
+             RAND_CONV (RAND_CONV (REWRITE_CONV[sha1_armv4_mc] THENC SUB_LIST_CONV) THENC
+                        REWR_CONV aligned_bytes_loaded)) th in
+  let th = MATCH_MP SHA1_LOADED_BYTES32 (CONJUNCT2 (UNDISCH (REWRITE_RULE[] th))) in
+  let th = CONV_RULE (RAND_CONV (RAND_CONV (REWRITE_CONV[num_of_bytelist] THENC
+                                            DEPTH_CONV WORD_NUM_RED_CONV THENC
+                                            NUM_REDUCE_CONV))) th in
+  GEN_ALL (DISCH_ALL th);;
+
+let SHA1_HW_CONSTANTS = map (fun k ->
+  let th = SHA1_READ_RULE (1280+k) in
+  if k = 0 then REWRITE_RULE[GSYM WORD_ADD] th else
+  let shift = prove(parse_term(Printf.sprintf
+    "!pc. word_add (word pc) (word %d):int32 = word_add (word(pc+1280)) (word %d)"
+    (1280+k) k), REWRITE_TAC[GSYM WORD_ADD; GSYM ADD_ASSOC] THEN CONV_TAC NUM_REDUCE_CONV) in
+  REWRITE_RULE[shift] th) [0;4;8;12];;
+
+let SHA1_HW_LOAD_E = prove
+ (`!e:int32. word_join (word 0:int64) (word_insert (word 0:int64) (0,32) e:int64):int128 =
+               word_zx e`, CONV_TAC WORD_BLAST);;
+
+let sha1_hw_state = new_definition
+ `sha1_hw_state state (h:int32 list) (s:aarch32state) <=>
+    read (memory :> bytes64 state) s = word_join (EL 1 h) (EL 0 h) /\
+    read (memory :> bytes64 (word_add state (word 8))) s = word_join (EL 3 h) (EL 2 h) /\
+    read (memory :> bytes32 (word_add state (word 16))) s = EL 4 h`;;
+
+let SHA1_HW_CORE = prove
+ (`!state data n D m h pc.
+     0 < n /\ 64*n < 2 EXP 32 /\ aligned 4 (word pc:int32) /\
+     aarch32_nowrap (word pc) 0x13f4 /\ aarch32_nowrap state 20 /\
+     aarch32_nowrap data (64*n) /\ nonoverlapping (word pc,0x13f4) (state,20) /\
+     sha1_armv4_input D n m
+     ==> ensures aarch32
+     (\s. aligned_bytes_loaded s (word pc) sha1_armv4_mc /\
+          read PC s = word (pc+0x1224) /\ C_ARGUMENTS [state;data;word n] s /\
+          read (memory :> bytes(data,64*n)) s = D /\ sha1_hw_state state h s)
+     (\s. read PC s = word(pc+0x13ec) /\ sha1_hw_state state (sha1_hash_blocks m h n) s)
+     (MAYCHANGE [PC;R0;R1;R2;R3] ,,
+      MAYCHANGE [Q0;Q1;Q2;Q3;Q4;Q5;Q6;Q7;Q8;Q9;Q10;Q11;Q12;Q13;Q14] ,,
+      MAYCHANGE SOME_FLAGS ,, MAYCHANGE [events] ,, MAYCHANGE [memory :> bytes(state,20)])`,
+  REWRITE_TAC[C_ARGUMENTS; sha1_hw_state; SOME_FLAGS; fst SHA1_ARMV4_EXEC;
+              NONOVERLAPPING_CLAUSES] THEN REPEAT GEN_TAC THEN STRIP_TAC THEN
+  ENSURES_INIT_TAC "s0" THEN
+  MAP_EVERY (fun th -> MP_TAC(SPECL [`pc:num`;`s0:aarch32state`] th)) SHA1_HW_CONSTANTS THEN
+  ASM_REWRITE_TAC[] THEN REPEAT STRIP_TAC THEN
+  AARCH32_STEPS_TAC SHA1_ARMV4_EXEC (1--9) THEN
+  MP_TAC(SPECL [`pc:num`;`data:int32`;`n:num`;`D:num`;`m:num->int32 list`;`h:int32 list`]
+               SHA1_HW_LOOP) THEN
+  ASM_REWRITE_TAC[sha1_hw_kregs; SOME_FLAGS; sha1_abcd; sha1_e; sha1_quad] THEN
+  AARCH32_BIGSTEP_TAC SHA1_ARMV4_EXEC "s10" THEN
+  TRY(REWRITE_TAC[SHA1_HW_LOAD_E] THEN CONV_TAC WORD_REDUCE_CONV THEN NO_TAC) THEN
+  AARCH32_STEPS_TAC SHA1_ARMV4_EXEC [11;12] THEN ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN
+  CONV_TAC(TOP_DEPTH_CONV WORD_SIMPLE_SUBWORD_CONV) THEN REWRITE_TAC[]);;
+
+
+(* Saving D8-D15 uses the 64 bytes below SP. The two epilogue instructions
+   restore the four callee-saved Q registers and interwork with the caller. *)
+let SHA1_BLOCK_DATA_ORDER_HW_SUBROUTINE_CORRECT = prove
+ (`!state data n D m h pc stackpointer returnaddress.
+     0 < n /\ 64*n < 2 EXP 32 /\ aligned 4 (word pc:int32) /\
+     aarch32_nowrap (word pc) 0x13f4 /\ aarch32_nowrap state 20 /\
+     aarch32_nowrap data (64*n) /\ nonoverlapping (word pc,0x13f4) (state,20) /\
+     sha1_armv4_input D n m /\ aarch32_bx_target returnaddress /\
+     aligned 4 stackpointer /\ aarch32_nowrap (word_sub stackpointer (word 64)) 64 /\
+     ALL (nonoverlapping (word_sub stackpointer (word 64),64))
+         [word pc,0x13f4; state,20; data,64*n]
+     ==> ensures aarch32
+     (\s. aligned_bytes_loaded s (word pc) sha1_armv4_mc /\
+          read PC s = word(pc+0x1220) /\ read SP s = stackpointer /\
+          read LR s = returnaddress /\ C_ARGUMENTS [state;data;word n] s /\
+          read (memory :> bytes(data,64*n)) s = D /\ sha1_hw_state state h s)
+     (\s. read PC s = returnaddress /\ sha1_hw_state state (sha1_hash_blocks m h n) s)
+     (MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI ,,
+      MAYCHANGE [memory :> bytes(state,20); memory :> bytes(word_sub stackpointer (word 64),64)])`,
+  REWRITE_TAC[fst SHA1_ARMV4_EXEC; sha1_hw_state] THEN
+  AARCH32_ADD_RETURN_STACK_TAC ~pre_post_nsteps:(1,2) ~qreglist:`[Q4;Q5;Q6;Q7]`
+    SHA1_ARMV4_EXEC (REWRITE_RULE[fst SHA1_ARMV4_EXEC; sha1_hw_state] SHA1_HW_CORE)
+    `[]:((aarch32state,int32)component)list` 64);;
+
+(* In the integer routine R3-R7 contain the working variables in rotating
+   order. C, D and E have an implicit right rotation by two bits. *)
+let SHA1_NOHW_BITS = prove
+ (`(!b c d:int32. word_xor (word_and b (word_ror (word_xor c d) 2)) (word_ror d 2) =
+      sha_choose b (word_ror c 2) (word_ror d 2)) /\
+   (!b c d:int32. word_xor b (word_ror (word_xor c d) 2) =
+      word_xor b (word_xor (word_ror c 2) (word_ror d 2))) /\
+   (!b c d:int32. word_add (word_and b (word_ror (word_xor c d) 2))
+                          (word_ror (word_and c d) 2) =
+      sha_maj b (word_ror c 2) (word_ror d 2)) /\
+   (!a b c d:int32. word_xor (word_ror (word_xor a b) 31) (word_ror (word_xor c d) 31) =
+      word_rol (word_xor d (word_xor c (word_xor b a))) 1) /\
+   (!x:int32. word_ror (word_ror x 30) 2 = x) /\
+   (!x:int32. word_rol x 30 = word_ror x 2) /\
+   (!x:int32. word_ror x 27 = word_rol x 5) /\
+   (!x:int32. word_bytereverse (word_bytereverse x) = x)`,
+  REWRITE_TAC[sha_choose; sha_maj] THEN REPEAT CONJ_TAC THEN CONV_TAC WORD_BLAST);;
+
+(* Express the older working variables through the round that made A. *)
+let SHA1_WORKING_SHIFT = prove
+ (`!m h t.
+      EL 1 (sha1_compress_rounds m h (t+1)) = EL 0 (sha1_compress_rounds m h t) /\
+      EL 2 (sha1_compress_rounds m h (t+1)) = word_ror (EL 1 (sha1_compress_rounds m h t)) 2 /\
+      EL 3 (sha1_compress_rounds m h (t+1)) = EL 2 (sha1_compress_rounds m h t) /\
+      EL 4 (sha1_compress_rounds m h (t+1)) = EL 3 (sha1_compress_rounds m h t)`,
+  REPEAT GEN_TAC THEN REWRITE_TAC[CONJUNCT2 sha1_compress_rounds; sha1_working_step] THEN
+  CONV_TAC(DEPTH_CONV EL_CONV) THEN REWRITE_TAC[SHA1_NOHW_BITS]);;
+
+let sha1_rounds_at t = mk_comb(`sha1_compress_rounds m h`,mk_small_numeral t);;
+let sha1_word_at k l = mk_comb(mk_comb(`EL:num->int32 list->int32`,mk_small_numeral k),l);;
+
+let sha1_register t k =
+  if k < t then sha1_word_at 0 (sha1_rounds_at (t-k)) else
+  let x = sha1_word_at (k-t) `h:int32 list` in
+  if k-t < 2 then x else vsubst [x,`x:int32`] `word_ror (x:int32) 30`;;
+
+let rec SHA1_STATE_WORD t k =
+  let tm = sha1_word_at k (sha1_rounds_at t) in
+  if t = 0 then REWRITE_CONV[CONJUNCT1 sha1_compress_rounds] tm
+  else if k = 0 then REFL tm else
+  let th = CONV_RULE(DEPTH_CONV NUM_ADD_CONV)
+             (SPECL [`m:int32 list`;`h:int32 list`;mk_small_numeral(t-1)] SHA1_WORKING_SHIFT) in
+  REWRITE_CONV[th; SHA1_STATE_WORD (t-1) (k-1)] tm;;
+
+(* The next A is the sum in the machine's order. For majority the machine
+   adds the two disjoint terms separately. *)
+let sha1_nohw_step t =
+  let s = sha1_rounds_at t in
+  let a,b,c,d,e = sha1_register t 0,sha1_register t 1,sha1_register t 2,
+                   sha1_register t 3,sha1_register t 4 in
+  let at v = mk_comb(v,mk_small_numeral t) in
+  let k = rhs(concl((REWRITE_CONV[sha1_k] THENC NUM_REDUCE_CONV) (at `sha1_k`))) in
+  let w = at `sha1_msg_schedule m` in
+  let sum = vsubst [a,`a:int32`;e,`e:int32`;k,`k:int32`;w,`w:int32`]
+            `word_add (word_add (word_add k (word_ror e 2)) (word_ror a 27)) w:int32` in
+  let expr = vsubst [sum,`x:int32`;b,`b:int32`;c,`c:int32`;d,`d:int32`]
+    (if t < 20 then `word_add x (word_xor (word_and b (word_ror (word_xor c d) 2)) (word_ror d 2)):int32`
+     else if 40 <= t && t < 60 then `word_add (word_add x (word_and b (word_ror (word_xor c d) 2)))
+                                               (word_ror (word_and c d) 2):int32`
+     else `word_add x (word_xor b (word_ror (word_xor c d) 2)):int32`) in
+  let step = CONV_RULE(LAND_CONV(RAND_CONV NUM_ADD_CONV))
+    (INST [mk_small_numeral t,`t:num`] (CONJUNCT2 sha1_compress_rounds)) in
+  let form = GSYM(CONV_RULE(RAND_CONV(REWRITE_CONV[sha1_working_step]))
+                    (AP_TERM (rator (sha1_word_at 0 s)) step)) in
+  let start = CONV_RULE(LAND_CONV(DEPTH_CONV EL_CONV)) form in
+  let expand = CONV_RULE(LAND_CONV(REWRITE_CONV[sha1_f;sha1_k] THENC NUM_REDUCE_CONV THENC
+                      REWRITE_CONV(map (SHA1_STATE_WORD t) (0--4)))) start in
+  TRANS (prove(mk_eq(expr,lhs(concl expand)),
+          REWRITE_TAC[GSYM WORD_ADD_ASSOC; SHA1_NOHW_BITS] THEN CONV_TAC WORD_RULE)) expand;;
+
+let SHA1_NOHW_ROUNDS = map sha1_nohw_step (0--79);;
+
+(* Words 16 through 79 combine the two rotate-and-XOR pairs loaded from
+   the descending schedule. *)
+let SHA1_NOHW_SCHEDULE =
+  let w t = mk_comb(`sha1_msg_schedule m`,mk_small_numeral t) in
+  map (fun t ->
+    let lhs = vsubst [w(t-16),`a:int32`; w(t-14),`b:int32`;
+                      w(t-8),`c:int32`; w(t-3),`d:int32`]
+               `word_xor (word_ror (word_xor a b) 31) (word_ror (word_xor c d) 31):int32` in
+    prove(mk_eq(lhs,w t),CONV_TAC(RAND_CONV(REWR_CONV sha1_msg_schedule)) THEN
+      CONV_TAC(DEPTH_CONV NUM_RED_CONV) THEN REWRITE_TAC[SHA1_NOHW_BITS])) (16--79);;
+
+let SHA1_NOHW_FEED =
+  map (fun k ->
+    let x = sha1_register 80 k in
+    let y = if k < 2 then x else vsubst[x,`x:int32`] `word_ror (x:int32) 2` in
+    let eq = mk_eq(mk_binop `word_add:int32->int32->int32` (sha1_word_at k `h:int32 list`) y,
+                   sha1_word_at k `sha1_block m h`) in
+    prove(eq,REWRITE_TAC[sha1_block] THEN CONV_TAC(TOP_DEPTH_CONV let_CONV) THEN
+      CONV_TAC(DEPTH_CONV EL_CONV) THEN REWRITE_TAC[SHA1_STATE_WORD 80 k; WORD_ADD_SYM])) (0--4);;
