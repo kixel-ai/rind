@@ -26,10 +26,10 @@ slow-timeout = { period = "120s", terminate-after = 60 }
 [profile.emulated]
 slow-timeout = { period = "120s", terminate-after = 10 }
 
-# valgrind, through admin/ctgrind. The slowest measured: RSA-8192's pairwise
-# sign and verify in the portable backend's 64-bit debug build, 1774 s.
+# valgrind, through admin/ctgrind. The slowest measured besides RSA-8192: the
+# VOPRF's largest batch in the portable backend's 64-bit debug build, 1362 s.
 [profile.ctgrind]
-slow-timeout = { period = "300s", terminate-after = 12 }
+slow-timeout = { period = "300s", terminate-after = 10 }
 
 # Miri, nextest's profile under `cargo miri nextest` (sh/miri.sh). The slowest
 # measured: the VOPRF round trip on x86_64, 6332 s.
