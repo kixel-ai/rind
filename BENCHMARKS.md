@@ -1236,6 +1236,8 @@ The table gives rind's time over the fastest of aws-lc-rs, ring, and verified-ga
 
 From [run 46185734689](https://github.com/kixel-ai/rind/actions/runs/46185734689), 2026-11-28 at [`e2049e9d`](https://github.com/kixel-ai/rind/commit/e2049e9de229f3d696e6ae2f8a4d2a6bb7c3ef6b), on AMD EPYC 7763 64-Core Processor, AMD EPYC 9V45 96-Core Processor, AMD EPYC 9V74 80-Core Processor, INTEL(R) XEON(R) PLATINUM 8573C, Intel(R) Xeon(R) 6975P-C, Neoverse-N2.
 
+This weekly snapshot has no comparable threaded TLS handshake results.
+
 <details>
 <summary>Every benchmark</summary>
 
@@ -1553,14 +1555,12 @@ From [run 46185734689](https://github.com/kixel-ai/rind/actions/runs/46185734689
 | `rustls-full-handshake-key/rsa-2048/*` | 0.84 |  |  |  | 0.95 |  |  |  | 0.81 |  | 0.58 | 0.89 | 0.85 | 0.81 |
 | `rustls-full-handshake-key/rsa-3072/*` | 0.95 |  |  |  | 0.98 |  |  |  | 0.89 |  | 0.53 | 0.92 | 0.91 | 0.82 |
 | `rustls-full-handshake-key/rsa-4096/*` | 0.89 |  |  |  | 0.98 |  |  |  | 0.90 |  | 0.61 | 0.94 | 0.94 | 0.82 |
-| `rustls-full-handshake-threads/x25519/*` | 0.71 |  |  |  | 0.73 |  |  |  | 1.54 |  | 1.55 | 0.57 | 0.57 | 0.61 |
 | `rustls-records/aes128-gcm/*/1KB` | 0.91 |  |  |  | 0.86 |  |  |  | 0.82 |  | 0.99 | 0.93 | 0.98 | 0.87 |
 | `rustls-records/aes128-gcm/*/256B` | 0.84 |  |  |  | 0.71 |  |  |  | 0.83 |  | 0.99 | 0.87 | 0.93 | 0.75 |
 | `rustls-records/aes128-gcm/*/64B` | 0.85 |  |  |  | 0.61 |  |  |  | 0.76 |  | 0.98 | 0.80 | 0.98 | 0.57 |
 | `rustls-records/chacha20poly1305/*/1KB` | 0.98 |  |  |  | 0.98 |  |  |  | 0.85 |  | 0.95 | 0.96 | 0.96 | 0.84 |
 | `rustls-records/chacha20poly1305/*/256B` | 0.99 |  |  |  | 0.97 |  |  |  | 0.83 |  | 0.99 | 0.92 | 0.91 | 0.81 |
 | `rustls-records/chacha20poly1305/*/64B` | 0.95 |  |  |  | 0.96 |  |  |  | 0.93 |  | 0.96 | 0.88 | 0.87 | 0.79 |
-| `rustls-resumed-handshake-threads/x25519/*` | 0.53 |  |  |  | 0.70 |  |  |  | 0.36 |  | 0.71 | 0.43 | 0.89 | 0.57 |
 | `rustls-resumed-handshake/secp256r1/*` | 0.73 |  |  |  | 0.80 |  |  |  | 0.86 |  | 0.70 | 0.52 | 0.48 | 0.55 |
 | `rustls-resumed-handshake/secp384r1/*` | 0.74 |  |  |  | 0.86 |  |  |  | 0.73 |  | 0.73 | 0.36 | 0.37 | 0.56 |
 | `rustls-resumed-handshake/x25519/*` | 0.59 |  |  |  | 0.77 |  |  |  | 0.68 |  | 0.71 | 0.63 | 0.45 | 0.55 |
@@ -1680,7 +1680,6 @@ The CPU tiers rank every weekly benchmark but these, so none of them is a gap, w
 | `sha512/*` | `desktop` | 1.52× to 4.13× (verified-garbage) | Deliberate: pyca/verified-garbage runs the SHA512 instructions on `desktop`'s Arrow Lake, taking 0.24 to 0.66 of rind's time, and rind does not, since Intel's data-independent-timing list omits `VSHA512RNDS2`, `VSHA512MSG1`, and `VSHA512MSG2` (PLATFORMS.md). rind's AVX2 routine still beats every other library there, at 0.87 to 0.99 of the next fastest's time. |
 | `dit-per-call/*` | `kixtop`, `mini` | 1.12× to 2.52× (RustCrypto + dalek, aws-lc-rs, ring) | Deliberate: these rows time rind without a `rind::cpu::Dit::hold()` guard, so it sets DIT around each call, which took 33 to 43 ns a call on `kixtop`'s Apple M4 (52.3 against 9.33 ns to seal 32 B with AES-128-GCM while holding it, 187 against 154 with ChaCha20-Poly1305) and 42 to 44 ns on `mini`'s M5 Pro (54.2 against 9.84 ns, 193 against 151). The other libraries leave DIT off, so their times buy no data-independent timing. A caller making many short calls holds the guard, as MoQ does, and rind's own rows show that cost gone. |
 | `aes*-cbc-decrypt/*/32B` | x86_64 tier, no AVX2 tier, no AVX tier | 1.10× to 1.29× (aws-lc-rs) | [AES-CBC decrypts 32 bytes on AMD as fast as aws-lc-rs](quest/m2/speed/amd-cbc-decrypt-32b.md) |
-| `rustls-full-handshake-threads/*` | aarch64 tier, no crypto tier | 1.54× to 1.55× (aws-lc-rs) | [The threaded handshake rows scale the same way every run on Neoverse-N2](quest/m2/bench/aarch64-handshake-threads.md) |
 
 ## Verified code
 
