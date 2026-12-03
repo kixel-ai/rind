@@ -280,7 +280,7 @@ theorem encMainLoop_ok {s0 : S} {nonce : BitVec 96} {c : Nat} {k : Nat → BitVe
   have := loop_ex (fun j s => LoopInv s0 s nonce c k H (outs s0 nonce c k) j) (· < N) (goOn s0)
     (fun j s hI hj => encStep hs j s hI hj) m 0 s0 h0 (fun i hi => by omega)
     (fun i hi => by simpa using hgo i hi) (by simpa using hstop)
-  simpa using this
+  simpa [AesGcm8x192.encMainLoop] using this
 
 /-- The decrypt main loop, as `encMainLoop_ok`: the buffer's first
 `m + 1` groups hold their outputs, and `v8`–`v15` the last group of
@@ -293,7 +293,7 @@ theorem decMainLoop_ok {s0 : S} {nonce : BitVec 96} {c : Nat} {k : Nat → BitVe
   have := loop_ex (fun j s => LoopInv s0 s nonce c k H (ins s0) j) (· < N) (goOn s0)
     (fun j s hI hj => decStep hs j s hI hj) m 0 s0 h0 (fun i hi => by omega)
     (fun i hi => by simpa using hgo i hi) (by simpa using hstop)
-  simpa using this
+  simpa [AesGcm8x192.decMainLoop] using this
 
 end rind.aarch64.gcm8x192
 
