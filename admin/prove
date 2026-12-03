@@ -1032,17 +1032,17 @@ dalek() {
     admin/upstream curve25519-dalek
     admin/import-dalek --check "$fork"
     lean=$fork/curve25519-dalek/lean
-    elliptic_curve_fork
-    if [[ $(python3 -c 'import json, sys; print(next(p["rev"] for p in json.load(open(sys.argv[1]))["packages"] if p["name"] == "EllipticCurve"))' "$lean/lake-manifest.json") != "$ec_base" ]]; then
-        echo "admin/prove: BAIF's lake-manifest.json pins another elliptic-curve than proofs/elliptic-curve/RIND.md's base, $ec_base" >&2
-        return 1
-    fi
     patches=("$lean"/translation-patches/*.patch)
     reviewed=$(LC_ALL=C sort -k2 <<<"$dalek_patches")
     if ! hashes=$(cd "$lean/translation-patches" && sha256sum -- "${patches[@]##*/}" | LC_ALL=C sort -k2) ||
         [[ $hashes != "$reviewed" ]]; then
         echo "admin/prove: BAIF's translation patches changed; audit dalek_copied before updating dalek_patches" >&2
         diff -u --label reviewed --label found <(printf '%s\n' "$reviewed") <(printf '%s\n' "$hashes") >&2 || :
+        return 1
+    fi
+    elliptic_curve_fork
+    if [[ $(python3 -c 'import json, sys; print(next(p["rev"] for p in json.load(open(sys.argv[1]))["packages"] if p["name"] == "EllipticCurve"))' "$lean/lake-manifest.json") != "$ec_base" ]]; then
+        echo "admin/prove: BAIF's lake-manifest.json pins another elliptic-curve than proofs/elliptic-curve/RIND.md's base, $ec_base" >&2
         return 1
     fi
     if [[ "$("$DALEK_AENEAS/aeneas" -version)" != "aeneas $(<"$lean/AENEAS_VERSION.txt")" ]]; then
