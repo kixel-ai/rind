@@ -188,9 +188,8 @@ theorem key_start_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (key : List B
 theorem context_with_key_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (key : List Byte)
     (k : high.hmac.Key) (hk : KeyOf a key k) :
     high.hmac.Context.with_key k ⦃ s => StreamOf a key [] s ⦄ := by
-  obtain ⟨⟨e, he⟩, -⟩ := hr
-  unfold high.hmac.Context.with_key
-  rw [he]
+  obtain ⟨e, he⟩ := hr.1
+  simp only [high.hmac.Context.with_key, he, bind_ok]
   exact key_start_spec a hr key k hk
 
 /-- `Context::update` gives the computation more of the message. -/
