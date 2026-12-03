@@ -588,7 +588,9 @@ pub mod ed25519 {
 /// signed and verified under a context string of up to 255 bytes.
 ///
 /// The parameter set is a type, so a key of one set fails to compile where
-/// another's is expected, and a signature is a fixed-size array.
+/// another's is expected, and a signature is a fixed-size array. A
+/// [`ml_dsa::Hasher`] takes a message in pieces, so one of any length signs
+/// and verifies in constant memory.
 ///
 /// The `ml-dsa` Cargo feature, on by default, builds this module.
 ///
@@ -606,7 +608,9 @@ pub mod ed25519 {
 /// ```
 #[cfg(feature = "ml-dsa")]
 pub mod ml_dsa {
-    pub use crate::high::signature::ml_dsa::{KeyPair, ParameterSet, PublicKey, Seed, Signature};
+    pub use crate::high::signature::ml_dsa::{
+        Hasher, KeyPair, ParameterSet, PublicKey, Seed, Signature,
+    };
     pub use crate::mid::mldsa::{MlDsa44, MlDsa65, MlDsa87};
 }
 
