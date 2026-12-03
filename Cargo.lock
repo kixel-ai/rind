@@ -5174,6 +5174,7 @@ dependencies = [
  "rind-rustls",
  "ring",
  "rsa",
+ "rustix 1.1.6",
  "rustls",
  "rustls-graviola",
  "rustls-openssl",

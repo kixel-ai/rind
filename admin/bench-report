@@ -1413,6 +1413,7 @@ GAPS = os.path.join(REPORT_DIR, "gaps.toml")
 # The report as data, which the site's benchmarks page draws.
 SITE_DATA = os.path.join(REPORT_DIR, "report.json")
 REPO = "kixel-ai/rind"
+THREADED_TLS_ROWS = {f"rustls-{kind}-handshake-threads/x25519/*" for kind in ("full", "resumed")}
 
 # The report's columns, in order, by library.
 COLUMNS = {
@@ -3009,6 +3010,13 @@ def report(hosts, tiers, verified, gaps, sizes=None):
             f"From [run {tiers['run']}]({tiers['url']}), {tiers['date'][:10]} at {commit_link(tiers['commit'])}, "
             f"on {', '.join(cpus)}.",
             "",
+        ]
+        if not any(THREADED_TLS_ROWS & t["benchmarks"].keys() for t in tiers["tiers"]):
+            md += [
+                "This weekly snapshot has no comparable threaded TLS handshake results.",
+                "",
+            ]
+        md += [
             "<details>",
             "<summary>Every benchmark</summary>",
             "",
@@ -3241,6 +3249,21 @@ def weekly(args):
         if missing:
             incomplete.append(f"{run['databaseId']} lacks {', '.join(dict(TIERS)[k] for k in sorted(missing))}")
             continue
+        if any(THREADED_TLS_ROWS & t["benchmarks"].keys() for t in tiers):
+            source = output(
+                [
+                    "gh",
+                    "api",
+                    "-H",
+                    "Accept: application/vnd.github.raw+json",
+                    f"repos/{REPO}/contents/rind-bench/benches/rustls.rs?ref={run['headSha']}",
+                ]
+            )
+            # With this split, a one-iteration Swole sample ran on one worker.
+            if "use swole::" in source and "work.send(total / threads + u64::from(i < total % threads))" in source:
+                for tier in tiers:
+                    for row in THREADED_TLS_ROWS:
+                        tier["benchmarks"].pop(row, None)
         tiers.sort(key=lambda t: order.get((t["target"], t["portable"], t["tier"]), len(order)))
         # Read before either file is written, so a failure leaves both as
         # they were: the report never pairs one run's tiers with another's
