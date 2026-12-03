@@ -13,7 +13,8 @@
    upstream's hypothesis that the two inputs do not overlap, which the Rust
    wrapper's two shared borrows do not promise. The routine only reads them,
    and upstream's tactic, given the two more steps below, proves the theorem
-   without it.
+   without it. See UPSTREAM.md, "s2n-bignum's ML-DSA multiply-accumulate
+   theorems assume disjoint inputs".
 
    The block is upstream's routine with VZEROUPPER in place of its final RET,
    since the Rust function around it returns and rustc cannot see the block's

@@ -12,7 +12,9 @@
    low::aarch64::mldsa_pointwise_acc_l7::mldsa_pointwise_acc_l7, without
    upstream's hypothesis that the two inputs do not overlap, which the Rust
    wrapper's two shared borrows do not promise. The routine only reads them,
-   and upstream's tactic proves the theorem unchanged without it.
+   and upstream's tactic proves the theorem unchanged without it. See
+   UPSTREAM.md, "s2n-bignum's ML-DSA multiply-accumulate theorems assume
+   disjoint inputs".
 
    The block is upstream's routine without its final RET, since the Rust
    function around it returns, so the theorem ends where the block does. *)
