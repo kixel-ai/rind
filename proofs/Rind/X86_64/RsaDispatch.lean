@@ -14,11 +14,11 @@ its `VerificationAlgorithm` or `SigningAlgorithm` holds, and every loader
 builds the public key's encoding, and `sign` the signature, with
 `Buffer::write`, both of which Aeneas cannot translate, so the translation
 stops below them and this file models the Rust above them for
-RSASSA-PKCS1-v1_5 and RSASSA-PSS with SHA-256: `verify::PKCS1_SHA256` and
-`verify::PSS_SHA256`, and, on x86_64, whose translation alone reaches the
-private key, `sign::PKCS1_SHA256` and `sign::PSS_SHA256`. `admin/prove` fails
-unless this quote, and `SignatureBuffer`'s of `Buffer`, are still that Rust,
-so a change to it is a change to this model:
+RSASSA-PKCS1-v1_5 and RSASSA-PSS with SHA-256. The verification model covers
+`verify::PKCS1_SHA256` and `verify::PSS_SHA256`. The signing sections, where
+the extraction includes the private key, cover `sign::PKCS1_SHA256` and
+`sign::PSS_SHA256`. `admin/prove` checks this quote and
+`SignatureBuffer`'s quote of `Buffer` against the Rust source.
 
 ```rust
 enum HashId {

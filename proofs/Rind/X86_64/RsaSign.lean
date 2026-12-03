@@ -197,8 +197,12 @@ private theorem get_mut_range_spec (s : Slice U8) (i j : Usize) (hij : i.val ≤
 private theorem get_mut_byte_spec (s : Slice U8) (n : Usize) (hn : n.val < s.length) :
     core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice U8) s n
       ⦃ r back => r = some s.val[n.val]! ∧ ∀ b, (back (some b)).val = s.val.set n.val b ⦄ := by
+  have setSome (values : List U8) (i : Nat) (b : U8) : values.set_opt i (some b) = values.set i b := by
+    induction values generalizing i with
+    | nil => simp
+    | cons _ _ ih => cases i <;> simp [List.set_opt, List.set, ih]
   unfold core.slice.Slice.get_mut
-  simp [getElem!_pos s.val n.val hn, hn, WP.uncurry'_pair, List.set_opt]
+  simp [hn, WP.uncurry'_pair, setSome]
 
 private theorem get_range_spec (s : Slice U8) (i j : Usize) (hij : i.val ≤ j.val) (hj : j.val ≤ s.length) :
     core.slice.Slice.get (core.slice.index.SliceIndexRangeUsizeSlice U8) s ⟨i, j⟩
@@ -232,7 +236,11 @@ theorem to_signature_spec (key : high.rsa.SigningKey) (hinv : PubKeyInv key.publ
   · show (back (some s2)).val.length = signature.val.length
     rw [hback s2 hs2l, List.length_setSlice!]
   · rw [hback s2 hs2l]
-    have h := take_setSlice! signature.val s2.val 0 (by simp only [zero_add]; exact hs2l ▸ hk)
+    have hfit : s2.val.length ≤ signature.val.length := by
+      change s2.length ≤ signature.length
+      rw [hs2l]
+      exact hk
+    have h := take_setSlice! signature.val s2.val 0 (by simpa only [zero_add] using hfit)
     simpa [Slice.length] using h
 
 /-- The CRT's result for a representative below `n` is below `n`. -/
@@ -461,24 +469,30 @@ theorem encode_pss_sig_spec (hs : HashSpec inst H B L max Abs CAbs) (hnew : inst
             have hZl : Z.length = out.length := by
               show Z.val.length = out.val.length
               rw [hZ, hbackSalt]
-              split <;> simp only [List.length_setSlice!] <;> exact hZ0l
+              split
+              · rw [List.length_setSlice!]
+                exact hZ0l
+              · exact hZ0l
             step with get_range_spec Z salt_start db_len (by omega) (by omega) as
               ⟨drawnResult, drawn, hdrawnResult, hdrawnl, hdrawnv⟩
             subst drawnResult
             have hdrawnL : drawn.val.length = s_len.val := by show drawn.length = _; omega
             step with hnew as ⟨ctx, hctx⟩
-            step as ⟨zero8, hzero8⟩
+            let zero8 := (Array.repeat 8#usize 0#u8).to_slice
             have hzv : zero8.val = List.replicate 8 0#u8 := by
-              rw [hzero8]; simp only [Std.Array.to_slice, Array.repeat_val]; rfl
-            step with hs.update [] ctx zero8 hctx (by simp only [List.length_nil, hzv, List.length_replicate]; omega)
+              simp only [zero8, Std.Array.to_slice, Array.repeat_val] <;> rfl
+            have hzl : zero8.length = 8 := by
+              show zero8.val.length = 8
+              rw [hzv, List.length_replicate]
+            step with hs.update [] ctx zero8 hctx (by simp only [List.length_nil, hzl]; omega)
               as ⟨ctx1, hctx1⟩
-            step with hs.update _ ctx1 hash hctx1 (by simp only [List.nil_append, hzv, List.length_replicate]; omega)
+            step with hs.update zero8.val ctx1 hash hctx1 (by simp only [hzv, List.length_replicate]; omega)
               as ⟨ctx2, hctx2⟩
             have hhL : hash.val.length = L := hmL
-            step with hs.update _ ctx2 drawn hctx2
-              (by simp only [List.nil_append, List.length_append, hzv, List.length_replicate]; omega) as ⟨ctx3, hctx3⟩
-            step with hs.finish _ ctx3 hctx3
-              (by simp only [List.nil_append, List.length_append, hzv, List.length_replicate]; omega) as ⟨d, hdl, hdv⟩
+            step with hs.update (zero8.val ++ hash.val) ctx2 drawn hctx2
+              (by simp only [List.length_append, hzv, List.length_replicate]; omega) as ⟨ctx3, hctx3⟩
+            step with hs.finish (zero8.val ++ hash.val ++ drawn.val) ctx3 hctx3
+              (by simp only [List.length_append, hzv, List.length_replicate]; omega) as ⟨d, hdl, hdv⟩
             step with digest_as_ref_spec d as ⟨sh, hshl, hshv⟩
             rw [hdl] at hshl
             have hhEq : sh.len = hash.len := by rw [UScalar.eq_equiv]; exact hshl.trans hhn.symm
@@ -492,13 +506,13 @@ theorem encode_pss_sig_spec (hs : HashSpec inst H B L max Abs CAbs) (hnew : inst
               show W.val.length = out.val.length
               rw [hW, hbackDb masked hmaskedL, List.length_setSlice!]
               exact hZl
-            step as ⟨bits, hbits⟩
-            step as ⟨excess, hexcess⟩
-            step as ⟨mask, hmaskVal, _⟩
+            step as ⟨bits, hbits⟩ by scalar_tac
+            step as ⟨excess, hexcess⟩ by scalar_tac
+            step as ⟨mask, hmaskVal, _⟩ by scalar_tac
             step with get_mut_byte_spec W 0#usize (by scalar_tac) as ⟨topResult, backTop, htopResult, hbackTop⟩
             subst topResult
-            step as ⟨first, hfirst⟩
-            set V := backTop (some first) with hV
+            dsimp only
+            set V := backTop (some (W.val[0]! &&& mask)) with hV
             have hVl : V.length = out.length := by
               show V.val.length = out.val.length
               rw [hV, hbackTop, List.length_set]
@@ -515,6 +529,7 @@ theorem encode_pss_sig_spec (hs : HashSpec inst H B L max Abs CAbs) (hnew : inst
               step with get_mut_range_spec V db_len trailer (by omega) (by omega) as
                 ⟨hOutResult, backHash, hOut, hhOutResult, hhOutl, hbackHash⟩
               subst hOutResult
+              have hcopyLen : hOut.length = sh.length := by omega
               step as ⟨copied, hcopied⟩
               have hshL : sh.val.length = L := hshl
               have hcopiedL : copied.length = trailer.val - db_len.val := by
@@ -535,26 +550,35 @@ theorem encode_pss_sig_spec (hs : HashSpec inst H B L max Abs CAbs) (hnew : inst
               have hps0v' : ps0.val = List.replicate ps_len.val 0#u8 := by rw [hps0v, hpsl]
               have hpre : (back (some ps0)).val.take ps_len.val = List.replicate ps_len.val 0#u8 := by
                 rw [hback ps0 hps0L]
-                have h := take_setSlice! out.val ps0.val 0 (by rw [hps0v']; simp; omega)
-                simpa [hps0v'] using h
+                have hfit : 0 + ps0.val.length ≤ out.val.length := by
+                  rw [hps0v', List.length_replicate, zero_add, ← hoL]
+                  omega
+                simpa only [hps0v', List.length_replicate, zero_add, List.take_zero, List.nil_append] using
+                  take_setSlice! out.val ps0.val 0 hfit
               have hZ0pre : Z0.val.take salt_start.val = List.replicate ps_len.val 0#u8 ++ [1#u8] := by
-                rw [hZ0, hbackSep, show salt_start.val = ps_len.val + 1 by scalar_tac,
-                  take_set_succ _ _ _ (by omega), hpre]
+                have hfit : ps_len.val < (back (some ps0)).val.length := by
+                  change ps_len.val < (back (some ps0)).length
+                  omega
+                rw [hZ0, hbackSep, show salt_start.val = ps_len.val + 1 by omega, take_set_succ _ _ _ hfit, hpre]
               have hZpre : Z.val.take salt_start.val = List.replicate ps_len.val 0#u8 ++ [1#u8] := by
+                have hfit : salt_start.val ≤ Z0.val.length := by
+                  change salt_start.val ≤ Z0.length
+                  omega
                 rw [hZ, hbackSalt]
                 split
-                · rw [setSlice!_take_prefix _ _ _ (by omega), hZ0pre]
+                · rw [setSlice!_take_prefix _ _ _ hfit, hZ0pre]
                 · exact hZ0pre
               have hDB : db.val = List.replicate ps_len.val 0#u8 ++ [1#u8] ++ drawn.val := by
-                rw [hdbv', take_eq_take_slice _ salt_start.val _ (by omega), hZpre, hdrawnv]
+                have htake : db.val = Z.val.take db_len.val := hdbv'
+                have hslice : drawn.val = Z.val.slice salt_start.val db_len.val := hdrawnv
+                rw [htake, take_eq_take_slice _ salt_start.val _ (by omega), hZpre, hslice]
+              have hmaskedVLen : masked.val.length = db_len.val := hmaskedL
               have hWv : W.val = masked.val ++ Z.val.drop db_len.val := by
-                have hmaskedVLen : masked.val.length = db_len.val := hmaskedL
-                rw [hW, hbackDb masked hmaskedL, setSlice!_eq _ _ _ (by omega), List.take_zero,
-                  List.nil_append, Nat.zero_add, hmaskedVLen]
-              have hfirst' : first = W.val[0]! &&& mask := by rw [UScalar.eq_equiv]; exact hfirst
+                have hfit : masked.val.length ≤ Z.val.length := by change masked.length ≤ Z.length; omega
+                rw [hW, hbackDb masked hmaskedL, setSlice!_zero _ _ hfit, hmaskedVLen]
               have hfinal : (backEnd (some 188#u8)).val =
                   masked.val.set 0 (masked.val[0]! &&& mask) ++ sh.val ++ [188#u8] := by
-                rw [hbackEnd, hV'v, hV, hbackTop, hfirst', hWv, htrailer']
+                rw [hbackEnd, hV'v, hV, hbackTop, hWv, htrailer']
                 exact pss_encoded Z.val masked.val sh.val db_len.val out.length mask hZl hmaskedL (by omega) (by omega)
               have hmask : mask.bv = BitVec.ofNat 8 (2 ^ (8 - (8 * out.length - em_bits.val)) - 1) := by
                 apply BitVec.eq_of_toNat_eq
@@ -563,8 +587,9 @@ theorem encode_pss_sig_spec (hs : HashSpec inst H B L max Abs CAbs) (hnew : inst
                 rw [hmaskVal, hexcess, hbits, hn]
                 rfl
               have hH' : bv sh.val = H (List.replicate 8 0x00 ++ H M ++ bv drawn.val) := by
-                rw [hshv, hdv, List.nil_append, bv, List.map_append, List.map_append, ← bv, ← bv, ← bv, hzv, hmh]
-                rfl
+                rw [hshv, hdv, ← hmh]
+                have hz : (Array.repeat 8#usize 0#u8).to_slice.val = List.replicate 8 0#u8 := hzv
+                simp [bv, hz]
               have hDBb : List.replicate (out.length - s_len.val - L - 2) (0x00 : Byte) ++ [0x01] ++ bv drawn.val =
                   bv db.val := by
                 rw [hDB, show ps_len.val = out.length - s_len.val - L - 2 by omega]
