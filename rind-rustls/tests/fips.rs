@@ -56,10 +56,54 @@ fn components_say_what_runs_in_the_module() {
     }
     let provider = rind_rustls::default_provider();
     assert_eq!(provider.secure_random.fips(), FIPS);
-    // Signing keys and signature verification do not run in the module yet.
-    assert!(!provider.key_provider.fips());
-    assert!(!provider.signature_verification_algorithms.fips());
-    assert!(!provider.fips());
+    assert_eq!(provider.key_provider.fips(), FIPS);
+    assert_eq!(provider.signature_verification_algorithms.fips(), FIPS);
+    for (scheme, algorithms) in provider.signature_verification_algorithms.mapping {
+        for algorithm in *algorithms {
+            assert_eq!(algorithm.fips(), FIPS, "{scheme:?} {algorithm:?}");
+        }
+    }
+    assert_eq!(provider.fips(), FIPS);
+}
+
+/// An odd-width private RSA key cannot enter the module. Its public key
+/// still verifies TLS signatures with the scheme's specified salt length.
+#[test]
+fn odd_width_rsa_key_signing_and_verification() {
+    use rustls::SignatureScheme;
+
+    let der = include_bytes!("../../rind/src/high/rsa/rsa2049.pkcs8.der");
+    let key = rind::rsa::KeyPair::from_pkcs8(der).unwrap();
+    let provider = rind_rustls::default_provider();
+    let loaded = provider
+        .key_provider
+        .load_private_key(PrivateKeyDer::Pkcs8(der.to_vec().into()));
+    assert_eq!(loaded.is_err(), FIPS);
+    for (scheme, padding) in [
+        (
+            SignatureScheme::RSA_PSS_SHA256,
+            &rind::rsa::sign::PSS_SHA256,
+        ),
+        (
+            SignatureScheme::RSA_PKCS1_SHA256,
+            &rind::rsa::sign::PKCS1_SHA256,
+        ),
+    ] {
+        let (_, algorithms) = provider
+            .signature_verification_algorithms
+            .mapping
+            .iter()
+            .find(|(s, _)| *s == scheme)
+            .unwrap();
+        let signature = key.sign(padding, b"record").unwrap();
+        for algorithm in *algorithms {
+            let verify = |message: &[u8]| {
+                algorithm.verify_signature(key.public_key().as_ref(), message, signature.as_ref())
+            };
+            verify(b"record").unwrap();
+            assert!(verify(b"changed").is_err());
+        }
+    }
 }
 
 #[test]

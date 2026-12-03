@@ -5430,6 +5430,7 @@ version = "0.23.4"
 dependencies = [
  "aws-lc-rs",
  "crabgrind 0.4.0",
+ "der 0.8.3",
  "env_logger",
  "getrandom 0.4.3",
  "hex",

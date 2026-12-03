@@ -1,8 +1,9 @@
-use rind::ml_dsa::{self, MlDsa44, MlDsa65, MlDsa87};
-use rind::{ecdsa, ed25519, rsa};
 use rustls::pki_types::{
     AlgorithmIdentifier, InvalidSignature, SignatureVerificationAlgorithm, alg_id,
 };
+
+use crate::backend::ml_dsa::{self, MlDsa44, MlDsa65, MlDsa87};
+use crate::backend::{ecdsa, ed25519, rsa};
 
 /// Verifies ECDSA signatures by P-256 keys over SHA-256.
 pub static ECDSA_P256_SHA256: &dyn SignatureVerificationAlgorithm = &Verify {
@@ -74,46 +75,58 @@ pub static ED25519: &dyn SignatureVerificationAlgorithm = &Verify {
     algorithm: Algorithm::Ed25519,
 };
 
+// TLS fixes each RSA scheme's padding and hash. The module restricts the
+// modulus size too, while webpki also accepts odd-width public keys.
+macro_rules! rsa_algorithm {
+    ($name:ident) => {
+        Algorithm::Rsa(
+            &rsa::verify::$name,
+            #[cfg(feature = "fips")]
+            &rind::rsa::verify::$name,
+        )
+    };
+}
+
 /// Verifies RSASSA-PSS signatures over SHA-256 by 2048- to 8192-bit RSA keys.
 pub static RSA_PSS_SHA256: &dyn SignatureVerificationAlgorithm = &Verify {
     public_key_alg_id: alg_id::RSA_ENCRYPTION,
     signature_alg_id: alg_id::RSA_PSS_SHA256,
-    algorithm: Algorithm::Rsa(&rsa::verify::PSS_SHA256),
+    algorithm: rsa_algorithm!(PSS_SHA256),
 };
 
 /// Verifies RSASSA-PSS signatures over SHA-384 by 2048- to 8192-bit RSA keys.
 pub static RSA_PSS_SHA384: &dyn SignatureVerificationAlgorithm = &Verify {
     public_key_alg_id: alg_id::RSA_ENCRYPTION,
     signature_alg_id: alg_id::RSA_PSS_SHA384,
-    algorithm: Algorithm::Rsa(&rsa::verify::PSS_SHA384),
+    algorithm: rsa_algorithm!(PSS_SHA384),
 };
 
 /// Verifies RSASSA-PSS signatures over SHA-512 by 2048- to 8192-bit RSA keys.
 pub static RSA_PSS_SHA512: &dyn SignatureVerificationAlgorithm = &Verify {
     public_key_alg_id: alg_id::RSA_ENCRYPTION,
     signature_alg_id: alg_id::RSA_PSS_SHA512,
-    algorithm: Algorithm::Rsa(&rsa::verify::PSS_SHA512),
+    algorithm: rsa_algorithm!(PSS_SHA512),
 };
 
 /// Verifies RSASSA-PKCS1-v1_5 signatures over SHA-256 by 2048- to 8192-bit RSA keys.
 pub static RSA_PKCS1_SHA256: &dyn SignatureVerificationAlgorithm = &Verify {
     public_key_alg_id: alg_id::RSA_ENCRYPTION,
     signature_alg_id: alg_id::RSA_PKCS1_SHA256,
-    algorithm: Algorithm::Rsa(&rsa::verify::PKCS1_SHA256),
+    algorithm: rsa_algorithm!(PKCS1_SHA256),
 };
 
 /// Verifies RSASSA-PKCS1-v1_5 signatures over SHA-384 by 2048- to 8192-bit RSA keys.
 pub static RSA_PKCS1_SHA384: &dyn SignatureVerificationAlgorithm = &Verify {
     public_key_alg_id: alg_id::RSA_ENCRYPTION,
     signature_alg_id: alg_id::RSA_PKCS1_SHA384,
-    algorithm: Algorithm::Rsa(&rsa::verify::PKCS1_SHA384),
+    algorithm: rsa_algorithm!(PKCS1_SHA384),
 };
 
 /// Verifies RSASSA-PKCS1-v1_5 signatures over SHA-512 by 2048- to 8192-bit RSA keys.
 pub static RSA_PKCS1_SHA512: &dyn SignatureVerificationAlgorithm = &Verify {
     public_key_alg_id: alg_id::RSA_ENCRYPTION,
     signature_alg_id: alg_id::RSA_PKCS1_SHA512,
-    algorithm: Algorithm::Rsa(&rsa::verify::PKCS1_SHA512),
+    algorithm: rsa_algorithm!(PKCS1_SHA512),
 };
 
 /// [`RSA_PKCS1_SHA256`] for certificates that omit RFC 4055's NULL parameters, as webpki allows.
@@ -123,7 +136,7 @@ pub static RSA_PKCS1_SHA256_ABSENT_PARAMS: &dyn SignatureVerificationAlgorithm =
     signature_alg_id: AlgorithmIdentifier::from_slice(&[
         0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0b,
     ]),
-    algorithm: Algorithm::Rsa(&rsa::verify::PKCS1_SHA256),
+    algorithm: rsa_algorithm!(PKCS1_SHA256),
 };
 
 /// [`RSA_PKCS1_SHA384`] for certificates that omit RFC 4055's NULL parameters, as webpki allows.
@@ -133,7 +146,7 @@ pub static RSA_PKCS1_SHA384_ABSENT_PARAMS: &dyn SignatureVerificationAlgorithm =
     signature_alg_id: AlgorithmIdentifier::from_slice(&[
         0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0c,
     ]),
-    algorithm: Algorithm::Rsa(&rsa::verify::PKCS1_SHA384),
+    algorithm: rsa_algorithm!(PKCS1_SHA384),
 };
 
 /// [`RSA_PKCS1_SHA512`] for certificates that omit RFC 4055's NULL parameters, as webpki allows.
@@ -143,7 +156,7 @@ pub static RSA_PKCS1_SHA512_ABSENT_PARAMS: &dyn SignatureVerificationAlgorithm =
     signature_alg_id: AlgorithmIdentifier::from_slice(&[
         0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0d,
     ]),
-    algorithm: Algorithm::Rsa(&rsa::verify::PKCS1_SHA512),
+    algorithm: rsa_algorithm!(PKCS1_SHA512),
 };
 
 /// Verifies ML-DSA-44 signatures (FIPS 204, security category 2), pure with the empty context.
@@ -184,7 +197,10 @@ struct Verify {
 enum Algorithm {
     Ecdsa(&'static ecdsa::VerificationAlgorithm),
     Ed25519,
-    Rsa(&'static rsa::VerificationAlgorithm),
+    Rsa(
+        &'static rsa::VerificationAlgorithm,
+        #[cfg(feature = "fips")] &'static rind::rsa::VerificationAlgorithm,
+    ),
     MlDsa44,
     MlDsa65,
     MlDsa87,
@@ -194,11 +210,15 @@ fn verify_ml_dsa<P: ml_dsa::ParameterSet>(
     public_key: &[u8],
     message: &[u8],
     signature: &[u8],
-) -> Result<(), rind::Error> {
+) -> Result<(), crate::backend::Error> {
     ml_dsa::PublicKey::<P>::new(public_key).and_then(|key| key.verify(b"", message, signature))
 }
 
 impl SignatureVerificationAlgorithm for Verify {
+    fn fips(&self) -> bool {
+        cfg!(feature = "fips")
+    }
+
     fn public_key_alg_id(&self) -> AlgorithmIdentifier {
         self.public_key_alg_id
     }
@@ -219,6 +239,22 @@ impl SignatureVerificationAlgorithm for Verify {
             Algorithm::Ed25519 => {
                 ed25519::PublicKey::new(public_key).and_then(|key| key.verify(message, signature))
             }
+            #[cfg(feature = "fips")]
+            Algorithm::Rsa(algorithm, odd_modulus) => match rsa::PublicKey::new(public_key) {
+                Ok(key) => key.verify(algorithm, message, signature),
+                Err(err @ rind_fips::Error::KeyRejected(_)) => {
+                    let key =
+                        rind::rsa::PublicKey::new(public_key).map_err(|_| InvalidSignature)?;
+                    if !key.modulus_bits().is_multiple_of(2) {
+                        return key
+                            .verify(odd_modulus, message, signature)
+                            .map_err(|_| InvalidSignature);
+                    }
+                    Err(err)
+                }
+                Err(err) => Err(err),
+            },
+            #[cfg(not(feature = "fips"))]
             Algorithm::Rsa(algorithm) => rsa::PublicKey::new(public_key)
                 .and_then(|key| key.verify(algorithm, message, signature)),
             Algorithm::MlDsa44 => verify_ml_dsa::<MlDsa44>(public_key, message, signature),
@@ -238,6 +274,11 @@ mod tests {
     use rind::ml_dsa::KeyPair as MlDsaKeyPair;
     use rind::rand;
     use rind::rsa::KeyPair as RsaKeyPair;
+    use rind::{
+        ecdsa,
+        ml_dsa::{self, MlDsa44, MlDsa65, MlDsa87},
+        rsa,
+    };
     use rustls::SignatureScheme;
     #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
     use wasm_bindgen_test::wasm_bindgen_test as test;
@@ -592,13 +633,20 @@ mod tests {
         let theirs = aws.signature_verification_algorithms.all;
         assert_eq!(ours.len(), theirs.len());
         for alg in ours {
-            assert!(
-                theirs.iter().any(|other| {
+            let other = theirs
+                .iter()
+                .find(|other| {
                     other.public_key_alg_id() == alg.public_key_alg_id()
                         && other.signature_alg_id() == alg.signature_alg_id()
-                }),
-                "{alg:?}"
-            );
+                })
+                .unwrap_or_else(|| panic!("missing {alg:?}"));
+            // Each verifier reports its provider's mode. The reference can be
+            // built with rustls/fips independently of rind-rustls/fips.
+            assert_eq!(alg.fips(), cfg!(feature = "fips"), "{alg:?}");
+            assert_eq!(other.fips(), aws.key_provider.fips(), "{other:?}");
+            if aws.key_provider.fips() == cfg!(feature = "fips") {
+                assert_eq!(alg.fips(), other.fips(), "{alg:?}");
+            }
         }
     }
 

@@ -45,6 +45,7 @@ sets=(
     # only rind-acvp's offline test reads it.
     hmacDRBG-1.0 '.mode == "SHA2-512" and .predResistance'
     KDA-HKDF-Sp800-56Cr2 ".multiExpansion == false and (.kdfConfiguration.hmacAlg | $sha2)"
+    TLS-v1.3-KDF-RFC8446 'true'
     ECDSA-KeyGen-FIPS186-5 "$prime_curves"
     ECDSA-KeyVer-FIPS186-5 "$prime_curves"
     ECDSA-SigGen-FIPS186-5 "$ecdsa_signing"

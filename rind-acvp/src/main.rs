@@ -167,6 +167,14 @@ impl Wrapper {
             ["AES-KWP", "seal"] => aes_kw_seal(Mode::Kwp, args),
             ["AES-KWP", "open"] => aes_kw_open(Mode::Kwp, args),
             ["KDA", "HKDF", name] => hkdf_kda(name, args),
+            ["HKDF", name @ ("SHA2-256" | "SHA2-384"), "extract"] => {
+                let [secret, salt] = take(args)?;
+                // ACVP needs the raw PRK. HKDF-Extract is HMAC(salt, IKM);
+                // the normal extract API keeps only an opaque expanded key.
+                let key = hmac::Key::new(hmac_algorithm(name)?, salt);
+                Ok(vec![hmac::sign(&key, secret).as_ref().to_vec()])
+            }
+            ["HKDFExpandLabel", name @ ("SHA2-256" | "SHA2-384")] => tls13_expand_label(name, args),
             ["PBKDF"] => pbkdf(args),
             ["hmacDRBG-pr", "SHA2-512"] => drbg(args),
             ["ECDSA", "keyGen"] => self.ecdsa_key_gen(args),
@@ -539,6 +547,37 @@ fn hkdf_kda(name: &str, args: &[Vec<u8>]) -> Result<Reply> {
     let prk = hkdf::Salt::new(algorithm, salt).extract(z)?;
     let mut out = vec![0; len];
     prk.fill(&[info], &mut out)?;
+    Ok(vec![out])
+}
+
+/// RFC 8446 section 7.1 encodes HkdfLabel in network byte order, whereas
+/// the request carries the output length as acvptool's little-endian word.
+fn tls13_expand_label(name: &str, args: &[Vec<u8>]) -> Result<Reply> {
+    let [len, secret, label, context] = take(args)?;
+    let (algorithm, hash_len) = match name {
+        "SHA2-256" => (&hkdf::HKDF_SHA256, 32),
+        "SHA2-384" => (&hkdf::HKDF_SHA384, 48),
+        _ => return Err(format!("no TLS 1.3 HKDF over {name}").into()),
+    };
+    let len = u16::try_from(u32_le(len)?)?;
+    let prefix = b"tls13 ";
+    if usize::from(len) > 255 * hash_len || secret.len() != hash_len || label.is_empty() {
+        return Err("invalid TLS 1.3 HKDF length".into());
+    }
+    let label_len = u8::try_from(prefix.len() + label.len())?;
+    let context_len = u8::try_from(context.len())?;
+    let mut out = vec![0; usize::from(len)];
+    hkdf::Prk::new(algorithm, secret).fill(
+        &[
+            &len.to_be_bytes(),
+            &[label_len],
+            prefix,
+            label,
+            &[context_len],
+            context,
+        ],
+        &mut out,
+    )?;
     Ok(vec![out])
 }
 
