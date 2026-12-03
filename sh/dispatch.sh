@@ -462,6 +462,18 @@ has_targets() {
         jq -e --arg which "$which" --args '[.packages[] | select(.name | IN($ARGS.positional[])) | .targets[] | select((.["required-features"] // []) == [] and (if $which == "tests" then .test else (.kind | index("custom-build") | not) end))] | length > 0' "${crates[@]}" >/dev/null
 }
 
+rs_packages() {
+    local select=()
+    [[ "$action" == ci ]] || select=(--no-dependents-on-low)
+    sh/select.sh "$changed" "$all" "${select[@]}"
+}
+
+rs_scope() {
+    if [[ "$action" == check && " $* " == *" -p rind "* ]]; then
+        python3 admin/test-scope args "$changed" "$merge_base"
+    fi
+}
+
 # One module's check or fix, run through `run`.
 step() {
     local listed=$logs/$2.files packages libs backends target targets
@@ -472,9 +484,8 @@ step() {
             # tests for the primitive families the diff touches
             # (admin/test-scope), leaving out the dependents then too; ci
             # runs every test.
-            local select=() rind='' rest=() scoped=() filter='' i
-            [[ "$action" == ci ]] || select=(--no-dependents-on-low)
-            mapfile -t packages < <(sh/select.sh "$changed" "$all" "${select[@]}")
+            local rind='' rest=() scoped=() filter='' i
+            mapfile -t packages < <(rs_packages)
             for ((i = 0; i < ${#packages[@]}; i++)); do
                 if [[ "${packages[i]}" == -p && "${packages[i + 1]:-}" == rind ]]; then
                     rind=1
@@ -483,9 +494,7 @@ step() {
                     rest+=("${packages[i]}")
                 fi
             done
-            if [[ "$action" == check && -n "$rind" ]]; then
-                filter=$(python3 admin/test-scope args "$changed" "$merge_base") || return 1
-            fi
+            filter=$(rs_scope "${packages[@]}") || return 1
             # A change the map scopes alters no public signature, so rind's
             # dependents still compile against it, and rind's own tests, its
             # differential ones among them, cover what it does: only the
@@ -647,11 +656,18 @@ step() {
             # Under the wrapper and warnings `rs` builds rind's tests with,
             # so the two share one build, and timed in CI as `rs` is, since
             # whichever lane gets there first compiles the tests.
-            local RUSTC_WORKSPACE_WRAPPER CARGO_BUILD_WARNINGS=deny timings=()
+            local RUSTC_WORKSPACE_WRAPPER CARGO_BUILD_WARNINGS=deny timings=() filter
             RUSTC_WORKSPACE_WRAPPER=$(command -v clippy-driver)
             export RUSTC_WORKSPACE_WRAPPER CARGO_BUILD_WARNINGS
             ! github || timings=(--timings)
-            run python3 admin/test-scope check "${timings[@]}"
+            mapfile -t packages < <(rs_packages)
+            filter=$(rs_scope "${packages[@]}") || return 1
+            # The scoped rs run selects rind alone. If rs has no package
+            # selection for rind, scope still needs to check its inventory.
+            if [[ -n "$filter" ]] || ((${#packages[@]} == 0)) || ! names rind "${packages[@]}"; then
+                packages=(-p rind)
+            fi
+            run python3 admin/test-scope check "${timings[@]}" "${packages[@]}"
             ;;
         fix:rs)
             mapfile -t packages < <(sh/select.sh "$changed" "$all")
