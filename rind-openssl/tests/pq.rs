@@ -1418,7 +1418,9 @@ fn octet_pointers_are_refused_where_the_default_provider_refuses_them() {
     let key = ctx.generate(c"ML-DSA-65", None, None);
     let (signature, _) = ctx.sign(&key, b"message", None, null()).unwrap();
     for propq in [RIND].into_iter().chain(openssl_3_6().then_some(DEFAULT)) {
+        // The refused replacement also drops the signature set before it.
         let op = streaming.verify_init(&ctx, &key, propq, null());
+        check(unsafe { (streaming.set_signature)(op.0, signature.as_ptr(), signature.len()) });
         let mut copy = signature.clone();
         let params = pointer(c"signature", &mut copy, &mut storage);
         assert_ne!(
@@ -1426,7 +1428,54 @@ fn octet_pointers_are_refused_where_the_default_provider_refuses_them() {
             1,
             "{propq:?}"
         );
+        streaming.verify_update(&op, &[b"message"]).unwrap();
+        assert_ne!(unsafe { (streaming.verify_final)(op.0) }, 1, "{propq:?}");
         unsafe { ERR_clear_error() };
+    }
+}
+
+/// A parameter given twice in one array is refused, before any is applied,
+/// as OpenSSL 3.6's default provider refuses it, so a second `signature`
+/// cannot be ignored for the first.
+#[test]
+fn ml_dsa_refuses_a_repeated_parameter() {
+    if !common::openssl_3_5("ml_dsa_refuses_a_repeated_parameter") {
+        return;
+    }
+    let Some(streaming) = Streaming::new() else {
+        return;
+    };
+    let ctx = Context::new();
+    let key = ctx.generate(c"ML-DSA-65", None, None);
+    let (mut signature, _) = ctx.sign(&key, b"message", None, null()).unwrap();
+    let mut forged = vec![0u8; signature.len()];
+    let mut context = *b"context";
+    let mut other = *b"other";
+    let octets = |name: &CStr, bytes: &mut [u8]| unsafe {
+        OSSL_PARAM_construct_octet_string(name.as_ptr(), bytes.as_mut_ptr().cast(), bytes.len())
+    };
+    let repeats = [
+        [
+            octets(c"signature", &mut signature),
+            octets(c"signature", &mut forged),
+            unsafe { OSSL_PARAM_construct_end() },
+        ],
+        [
+            octets(c"context-string", &mut context),
+            octets(c"context-string", &mut other),
+            unsafe { OSSL_PARAM_construct_end() },
+        ],
+    ];
+    for propq in [RIND].into_iter().chain(openssl_3_6().then_some(DEFAULT)) {
+        for params in &repeats {
+            let op = streaming.verify_init(&ctx, &key, propq, null());
+            assert_ne!(
+                unsafe { EVP_PKEY_CTX_set_params(op.0, params.as_ptr()) },
+                1,
+                "{propq:?}"
+            );
+            unsafe { ERR_clear_error() };
+        }
     }
 }
 

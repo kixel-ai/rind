@@ -8,7 +8,7 @@
 //! message given in pieces, as OpenSSL 3.6's default provider takes it, is
 //! hashed as it arrives, so its length costs no memory.
 
-use core::ffi::{c_char, c_int, c_uint, c_void};
+use core::ffi::{CStr, c_char, c_int, c_uint, c_void};
 use core::marker::PhantomData;
 use core::slice;
 use std::sync::Arc;
@@ -386,10 +386,20 @@ impl<P: Set> Signing<P> {
     /// Sets `params`, the `signature` last, as OpenSSL's default provider
     /// reads them.
     fn set_params(&mut self, params: Params<'_>) -> Result<(), Failure> {
+        // OpenSSL 3.6 refuses a repeated parameter before it applies any,
+        // checking for the signature whatever began the operation.
+        if let Some(name) = SET_CTX_NAMES.iter().find(|name| params.repeats(name)) {
+            return Err(Failure::invalid(&format!(
+                "{} is repeated",
+                name.to_string_lossy()
+            )));
+        }
         set_params(params, &mut self.options)?;
         if self.verifying_message
             && let Some(signature) = params.find(c"signature")
         {
+            // As OpenSSL's, a replacement that is refused leaves none.
+            self.signature = None;
             let signature = signature
                 .octets()
                 .ok_or_else(|| Failure::invalid("the signature must be an octet string"))?;
@@ -876,6 +886,16 @@ static SETTABLE_CTX: [Param; 6] = [
     Param::describe(Some(c"mu"), INTEGER, size_of::<c_int>()),
     Param::describe(Some(c"message-encoding"), INTEGER, size_of::<c_int>()),
     Param::END,
+];
+
+/// The names `set_params` reads, of which OpenSSL 3.6 refuses a repeat.
+const SET_CTX_NAMES: [&CStr; 6] = [
+    c"context-string",
+    c"test-entropy",
+    c"deterministic",
+    c"mu",
+    c"message-encoding",
+    c"signature",
 ];
 
 static SETTABLE_VERIFY_MESSAGE_CTX: [Param; 7] = [
