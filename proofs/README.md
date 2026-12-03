@@ -1880,7 +1880,7 @@ PCLMULQDQ, from the AEAD API's `Key` down to HACL*'s Vale AES-GCM routines on
 CPUs with AVX and MOVBE but no VAES, and to rind's own by-8 AES-CTR and GHASH
 on CPUs without AVX and for what Vale's routines do not take, in
 `Rind/X86_64/AesGcmAead.lean` and, above `AesGcm`, `Rind/X86_64/AesGcmApi.lean`,
-which `admin/prove` copies to armv7:
+which `admin/prove` copies to armv7 without the `Vec<u8>` specialization:
 
 - `aes_gcm_new`: a key that is not the algorithm's length is refused, and
   otherwise the key holds FIPS 197's round keys for its bytes, as Vale's
@@ -1902,6 +1902,12 @@ which `admin/prove` copies to armv7:
   lengths, the message left as it is, and for the lengths rind takes the
   call succeeds exactly when Vale's `gcm_decrypt_LE` accepts the tag, leaving
   its plaintext in place, and otherwise fails, leaving zeros.
+
+The armv7 copy keeps the generic `aes_gcm_seal_append_tag` theorem, which
+requires the caller to prove that the buffer's `extend` succeeds. The
+`Vec<u8>` specialization is omitted because the model bounds the resulting
+length by `Usize.max` and does not track capacity or the 32-bit
+`isize::MAX` limit on allocation size.
 
 Vale's `gcm_encrypt_LE` and `gcm_decrypt_LE` bound the AAD and message under
 2^32 bytes, so `Rind/Vale.lean` transliterates them without it. Vale's
