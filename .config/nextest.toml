@@ -29,7 +29,7 @@ slow-timeout = { period = "120s", terminate-after = 10 }
 # valgrind, through admin/ctgrind. The slowest measured: Wycheproof's P-384
 # ECDH vectors in the armv7 debug build, 1225 s.
 [profile.ctgrind]
-slow-timeout = { period = "300s", terminate-after = 18 }
+slow-timeout = { period = "300s", terminate-after = 10 }
 
 # Miri, nextest's profile under `cargo miri nextest` (sh/miri.sh). The slowest
 # measured: the VOPRF round trip on x86_64, 6332 s.
