@@ -104,3 +104,8 @@ reason = "Deliberate: these rows time rind without a `rind::cpu::Dit::hold()` gu
 operations = ["aes*-cbc-decrypt/*/32B"]
 on = ["x86_64", "no AVX2", "no AVX"]
 quest = "/quest/m2/speed/amd-cbc-decrypt-32b.md"
+
+[[gap]]
+operations = ["rsa2048-pkcs1-sha256-verify", "rsa2048-pss-sha256-verify"]
+on = ["amd-ryzen-7-255"]
+quest = "/quest/m2/speed/amd-ryzen-7-255-rsa2048-verify.md"
