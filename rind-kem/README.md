@@ -12,12 +12,15 @@ rind-kem = { version = "0.3", features = ["getrandom"] }
 ```
 
 ```rust
-use rind_kem::{Decapsulate, Encapsulate, Seed, ml_kem_768::DecapsulationKey};
+use rind_kem::{
+    MlKem768,
+    kem::{Decapsulate, Encapsulate, Kem},
+};
 
-let dk = DecapsulationKey::from_seed(Seed::from([0x42; 64]));
-// With the `getrandom` feature; `encapsulate_with_rng` takes any `CryptoRng`.
-let (ciphertext, secret) = dk.encapsulation_key().encapsulate();
-assert_eq!(dk.decapsulate(&ciphertext), secret);
+let (dk, ek) = MlKem768::generate_keypair();
+let (ct, k_send) = ek.encapsulate();
+let k_recv = dk.decapsulate(&ct);
+assert_eq!(k_send, k_recv);
 ```
 
 Keys wipe themselves on drop, as rind's do. With the `zeroize` feature, decapsulation keys implement `ZeroizeOnDrop` and exported seed and shared-key arrays implement `Zeroize`. `Generate` draws the seed in two 32-byte requests, matching `ml-kem`. Cloning a decapsulation key rebuilds it from its seed.
