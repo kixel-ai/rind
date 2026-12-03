@@ -159,9 +159,11 @@ CPU path, with the sets it builds for what the samples lack.
 
 These suites run wherever the [tier table](#tiers) runs the tests, including
 the forced portable backend. The nightly `build.yml` runs the million-case
-accumulation in native release builds, on every denied x86_64/aarch64 tier,
-and through `just portable`. `just armv7` and `x86-cpu.yml`'s SDE models use
-the default 10,000 cases, even though they build in release mode.
+accumulation once per distinct ML-KEM-768 path in native release builds and
+through `just portable`. Every CPU mask checks dispatch and the 10,000-case
+digest. The tier loop reruns the TLS and DTLS adapters on the AES-denied mask
+to exercise their ChaCha20-Poly1305 preference. `just armv7` and
+`x86-cpu.yml`'s SDE models use the default 10,000 cases in release builds.
 
 ## Undefined behavior
 
@@ -320,6 +322,13 @@ through TLS 1.3 handshakes, and for the refusals. `tests/ctgrind.rs`
 (`nist_curves`) runs valgrind over the private scalar's every use.
 
 Adapter fuzz targets: `fuzz::rustls`, `fuzz::dimpl`, `fuzz::str0m`, `fuzz::openssl`.
+
+`rind-kem/tests/kem.rs` compares all three ML-KEM sets with RustCrypto's
+`ml-kem`, including decapsulation key equality, the FIPS 203 implicit-rejection
+secret, and the input length, modulus, and RNG request size checks.
+`tests/upstream.rs` builds RustCrypto's example with the crate path swapped.
+`tests/ctgrind.rs` covers key generation, cloning, equality, seed export,
+encapsulation, and decapsulation. `tests/zeroing.rs` checks both key types.
 
 ## Bindings
 
