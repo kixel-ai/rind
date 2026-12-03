@@ -33,6 +33,7 @@ archive clean false
 archive manual false
 archive dirty true
 archive next false
+archive indexed-late false
 
 cat >bin/cargo <<'EOF'
 #!/usr/bin/env bash
@@ -49,6 +50,10 @@ if [[ "$name" == manual ]]; then
     exit 101
 fi
 printf '    \033[1m\033[32mUploaded\033[0m %s v1.0.0 to registry `crates-io`\n' "$name" >&2
+if [[ "$name" == indexed-late ]]; then
+    echo 'error: crates.io index check failed after upload' >&2
+    exit 101
+fi
 EOF
 cat >bin/release-plz <<'EOF'
 #!/usr/bin/env bash
@@ -56,13 +61,15 @@ set -euo pipefail
 if [[ "$1" == release-pr ]]; then exit 0; fi
 [[ "$(git rev-parse HEAD)" == "$RELEASE_COMMIT" ]] || exit 0
 "$CARGO" metadata
-if [[ "$ATTEMPT" == first ]]; then
-    "$CARGO" publish --package manual --dry-run
-    "$CARGO" publish --package clean
-    "$CARGO" publish --package manual
-else
-    "$CARGO" publish --package next
-fi
+case "$ATTEMPT" in
+    first)
+        "$CARGO" publish --package manual --dry-run
+        "$CARGO" publish --package clean
+        "$CARGO" publish --package manual
+        ;;
+    retry) "$CARGO" publish --package next ;;
+    index-error) "$CARGO" publish --package indexed-late ;;
+esac
 EOF
 cat >bin/curl <<'EOF'
 #!/usr/bin/env bash
@@ -79,16 +86,23 @@ status=0
 CRATE_PUBLICATIONS="$fixture/first.jsonl" ATTEMPT=first bash sh/release.sh "$before" || status=$?
 [[ "$status" == 101 && "$(git rev-parse HEAD)" == "$start" ]]
 CRATE_PUBLICATIONS="$fixture/retry.jsonl" ATTEMPT=retry bash sh/release.sh "$before"
-[[ "$("$scripts/released-crates.sh")" == '[]' ]]
-first=$("$scripts/released-crates.sh" first.jsonl)
-retry=$("$scripts/released-crates.sh" retry.jsonl)
-both=$("$scripts/released-crates.sh" first.jsonl retry.jsonl)
+status=0
+CRATE_PUBLICATIONS="$fixture/index.jsonl" ATTEMPT=index-error bash sh/release.sh "$before" || status=$?
+[[ "$status" == 101 && "$(git rev-parse HEAD)" == "$start" ]]
+jq -es 'length == 1 and .[0].name == "indexed-late"' index.jsonl >/dev/null
+[[ "$("$scripts/released-crates.sh" </dev/null)" == '[]' ]]
+jq -c '. + {run:"50", attempt:"1", event:"push"}' first.jsonl >first-attempt.jsonl
+jq -c '. + {run:"50", attempt:"2", event:"push"}' retry.jsonl >retry-attempt.jsonl
+first=$("$scripts/released-crates.sh" <first-attempt.jsonl)
+retry=$("$scripts/released-crates.sh" <retry-attempt.jsonl)
+both=$(cat first-attempt.jsonl retry-attempt.jsonl | "$scripts/released-crates.sh")
 jq -e --arg commit "$release" 'length == 1 and .[0].commit == $commit and .[0].crates[0].name == "clean" and
     (.[0].crates | length == 1)' <<<"$first" >/dev/null
 jq -e '[.[].crates[].name] == ["next"]' <<<"$retry" >/dev/null
 jq -e '[.[].crates[].name] | sort == ["clean", "next"]' <<<"$both" >/dev/null
+jq -e 'map(.attempt) == ["1", "2"]' <<<"$both" >/dev/null
 
-crates=$(jq -c '.[0].crates' <<<"$both")
+crates=$(jq -c '[.[].crates[]]' <<<"$both")
 "$scripts/download-released-crates.sh" "$release" verified <<<"$crates"
 cmp registry/clean-1.0.0.crate verified/clean-1.0.0.crate
 cmp registry/next-1.0.0.crate verified/next-1.0.0.crate

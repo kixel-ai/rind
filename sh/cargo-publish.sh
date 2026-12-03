@@ -18,7 +18,6 @@ mkdir -p "$CARGO_PUBLISH_BUILD_DIR"
 status=0
 CARGO_BUILD_BUILD_DIR="$CARGO_PUBLISH_BUILD_DIR" "$CARGO_PUBLISH_BIN" "$@" 2>"$log" || status=$?
 cat "$log" >&2
-if ((status)); then exit "$status"; fi
 
 record_publication() {
     local archive filename name version digest commit
@@ -42,6 +41,7 @@ record_publication() {
 }
 
 shopt -s nullglob
-if ! record_publication; then
+if ! record_publication && ((status == 0)); then
     echo "warning: Cargo finished without a usable crates.io publication receipt" >&2
 fi
+exit "$status"
