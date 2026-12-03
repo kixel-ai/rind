@@ -1799,7 +1799,7 @@ check_quote X86_64/HmacDispatch items rind/src/high/hmac.rs 'pub struct Algorith
     'pub struct Tag(' 'impl AsRef<[u8]> for Tag {' 'enum Keyed {' 'impl Keyed {' \
     'pub(super) struct Streaming(' 'enum Tagged {' 'impl Streaming {' 'trait HmacHash:' \
     'macro_rules! hmac_hash {' 'hmac_hash!(LegacySha1' 'hmac_hash!(Sha256' 'hmac_hash!(Sha384' \
-    'hmac_hash!(Sha512' 'fn key_sha384(' 'fn key_sha512(' 'struct Keying<' 'struct KeyOps<' \
+    'hmac_hash!(Sha512' 'struct Keying<' 'struct KeyOps<' \
     'impl<H: HmacHash> Clone for Keying<H> {' 'impl<H: HmacHash> Keying<H> {' 'struct Tagging<' \
     'struct TagOps<' 'impl<H: HmacHash> Clone for Tagging<H> {' 'impl<H: HmacHash> Tagging<H> {'
 check_quote X86_64/HkdfExpand items rind/src/high/hkdf.rs '    fn expand_into('
@@ -2002,6 +2002,7 @@ hashes=(
     --include crate::low::generic::ct_equal
     --include crate::low::generic::chacha20
     --include crate::low::generic::naf
+    --include crate::low::generic::hmac_vg
 )
 # Ed25519 from `high::signature::ed25519`'s key pair and public key, which
 # call no function pointer, which every target with a proof of its curve
@@ -2674,12 +2675,11 @@ mkdir -p proofs/Rind/Aarch64/Kdf
 # Each target's `P384KeyCheck` reads its own translation of the key check.
 # HMAC-SHA-384's and HMAC-SHA-512's key setup runs pyca/verified-garbage's
 # routines only on x86_64 (`Rind/X86_64/VgHmac.lean`), so every other target
-# models `hmac_states` as none, which `low::generic::hmac_vg` returns, and
-# proves `key_sha{384,512}_spec` from `HmacKey::new`'s.
+# gets no joint pad states from `low::generic::hmac_vg` and proves
+# `key_sha{384,512}_spec` from `HmacKey::new`'s.
 vg_hmac_none() {
     local dir=$1
-    sed -e '/-- BEGIN x86_64/,/-- END x86_64/d' -e 's/^-- other: //' \
-        -e "s/X86_64/$dir/g; s/x86_64/${dir,,}/g" \
+    sed -e "s/X86_64/$dir/g; s/x86_64/${dir,,}/g" \
         proofs/Rind/X86_64/HmacDispatch.lean >"proofs/Rind/$dir/HmacDispatch.lean"
     cat >"proofs/Rind/$dir/VgHmac.lean" <<LEAN
 import Rind.$dir.Hmac
@@ -2689,24 +2689,27 @@ open Aeneas Aeneas.Std Result rind.spec
 /-!
 # HMAC-SHA-384's and HMAC-SHA-512's key setup on ${dir,,}
 
-No routine of pyca/verified-garbage's runs here: \`Sha{384,512}::hmac_states\`
-is none, as \`low::generic::hmac_vg\` returns, so \`key_sha{384,512}\` is
-\`HmacKey::new\`. \`admin/prove\` writes this file.
+No routine of pyca/verified-garbage's runs here, so \`HmacKey::with_key\`
+uses \`HmacKey::new\`. \`admin/prove\` writes this file.
 -/
 
 namespace rind.${dir,,}
 
 theorem key_sha384_spec (hc : RunsSha512) (key : Slice U8) (hk : key.length ≤ maxInput) :
-    high.hmac.key_sha384 key ⦃ k =>
+    high.hmac.HmacKey.with_key Sha384Hash key ⦃ k =>
       HmacKeyed (Sha512Absorbed sha384Iv) sha384Bytes 128 (bv key.val) k ⦄ := by
-  simp only [high.hmac.key_sha384, high.hash.Sha384.hmac_states, bind_ok]
-  exact hmac_key_new_spec (sha384_hashSpec hc) key hk
+  have hn : high.hash.Sha384.Insts.RindHighHashHashSha384ContextSha384State.hmac_states key = ok none := by
+    simp [high.hash.Sha384.Insts.RindHighHashHashSha384ContextSha384State.hmac_states,
+      mid.sha2.Sha512State.hmac_sha384, low.generic.hmac_vg.sha384, hc.held, core.option.Option.map]
+  exact hmac_key_fallback_spec (sha384_hashSpec hc) key hk hn
 
 theorem key_sha512_spec (hc : RunsSha512) (key : Slice U8) (hk : key.length ≤ maxInput) :
-    high.hmac.key_sha512 key ⦃ k =>
+    high.hmac.HmacKey.with_key Sha512Hash key ⦃ k =>
       HmacKeyed (Sha512Absorbed sha512Iv) sha512Bytes 128 (bv key.val) k ⦄ := by
-  simp only [high.hmac.key_sha512, high.hash.Sha512.hmac_states, bind_ok]
-  exact hmac_key_new_spec (sha512_hashSpec hc) key hk
+  have hn : high.hash.Sha512.Insts.RindHighHashHashSha512ContextSha512State.hmac_states key = ok none := by
+    simp [high.hash.Sha512.Insts.RindHighHashHashSha512ContextSha512State.hmac_states,
+      mid.sha2.Sha512State.hmac_sha512, low.generic.hmac_vg.sha512, hc.held, core.option.Option.map]
+  exact hmac_key_fallback_spec (sha512_hashSpec hc) key hk hn
 
 end rind.${dir,,}
 LEAN
