@@ -124,8 +124,8 @@ theorem mont_sqr_spec (z x m : Slice U64) (n0 : U64) (hz : z.length = m.length)
   exact mont_result_of hargs (by simpa [Slice.length, hz] using r_post)
     (by simpa [Slice.length, hz] using r_post1)
 
-/-- aws-lc's `bn_mul_mont` proves rind's Montgomery multiplication and squaring
-at every width from two words, whatever the CPU. -/
+/-- On aarch64 Linux, rind's Montgomery multiplication and squaring satisfy
+`MontProducts` for inputs meeting `MontArgs`. -/
 theorem mont_products (k : Nat) : MontProducts k :=
   ⟨fun z x y m n0 hm hz hargs => mont_mul_spec z x y m n0 (by rw [hm, hz]) hargs,
     fun z x m n0 hm hz hargs => mont_sqr_spec z x m n0 (by rw [hm, hz]) hargs⟩

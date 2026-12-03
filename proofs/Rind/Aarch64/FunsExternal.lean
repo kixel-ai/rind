@@ -4,15 +4,17 @@ public import Rind.Aarch64.Types
 public import Rind.Aarch64.Neon
 public import Rind.Aarch64.PointSelectModel
 public import Rind.Aarch64.AesGcmModel
+public import Rind.Aarch64.ChaCha20NeonModel
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
 
 /-!
 The rind functions the aarch64 translation leaves opaque, beside those
-`Rind.Aarch64.PointSelectModel` and `Rind.Aarch64.AesGcmModel` model. No proof assumes anything about them
-beyond what `Rind.Aarch64.S2nBignum` and `Rind.Aarch64.AwsLc` state for
-s2n-bignum's and aws-lc's routines and what each theorem takes as a hypothesis.
+`Rind.Aarch64.PointSelectModel`, `Rind.Aarch64.AesGcmModel`, and
+`Rind.Aarch64.ChaCha20NeonModel` model. `Rind.Aarch64.Axioms` records which
+contracts the proofs use, including the Linux `bn_mul_mont` contract in
+`Rind.Aarch64.RsaMont`.
 -/
 
 namespace rind.aarch64
@@ -609,9 +611,8 @@ opaque low.aarch64.chacha20poly1305.open_aws_lc
   : Std.Array Std.U8 32#usize → Std.Array Std.U8 12#usize → Slice Std.U8 → Slice Std.U8 →
     Result ((Std.Array Std.U8 16#usize) × (Slice Std.U8))
 
-/-! `cipher::ChaCha20`'s routines: pyca/verified-garbage's, behind one
-wrapper each, whose contracts `Rind.Aarch64.VgChaCha20` restates, and rind's
-NEON code, whose contract it takes as the hypothesis `Neon`. -/
+/-! `cipher::ChaCha20`'s pyca/verified-garbage routines, behind one wrapper
+each, whose contracts `Rind.Aarch64.VgChaCha20` restates. -/
 
 opaque low.aarch64.chacha20.VgState.uninit : Result low.aarch64.chacha20.VgState
 
@@ -626,9 +627,6 @@ opaque low.aarch64.chacha20.VgState.apply_neon
 opaque low.aarch64.chacha20.VgState.apply_sve2
   : low.aarch64.chacha20.VgState → low.aarch64.cpu.HaveSve2 → Slice Std.U8 →
     Result (Std.U32 × low.aarch64.chacha20.VgState × (Slice Std.U8))
-
-opaque low.aarch64.chacha20.cipher_neon
-  : Std.Array Std.U32 8#usize → Std.Array Std.U32 4#usize → Slice Std.U8 → Result (Slice Std.U8)
 
 /-! MD5, which no proof covers. -/
 
@@ -710,6 +708,33 @@ opaque low.aarch64.ghash_neon_armv8.NeonTable.new
 opaque low.aarch64.ghash_neon_armv8.NeonTable.Insts.CoreCloneClone.clone
   : low.aarch64.ghash_neon_armv8.NeonTable → Result low.aarch64.ghash_neon_armv8.NeonTable
 
+/-! pyca/verified-garbage's AES-192-GCM on cores without SHA-3, whose cell
+`Rind.Aarch64.VgAesGcm`'s axioms give their results. -/
+
+/-- The empty cell for VG's key context. -/
+opaque low.aarch64.aes_gcm_vg.LazyVgKey.new
+  : low.aarch64.cpu.HaveCryptoExt → Result low.aarch64.aes_gcm_vg.LazyVgKey
+
+/-- A copy of the cell, holding its own copy of VG's context if one was made. -/
+opaque low.aarch64.aes_gcm_vg.LazyVgKey.Insts.CoreCloneClone.clone
+  : low.aarch64.aes_gcm_vg.LazyVgKey → Result low.aarch64.aes_gcm_vg.LazyVgKey
+
+/-- Wiping and freeing VG's context, which no proof observes. -/
+opaque low.aarch64.aes_gcm_vg.LazyVgKey.wipe
+  : low.aarch64.aes_gcm_vg.LazyVgKey → Result low.aarch64.aes_gcm_vg.LazyVgKey
+
+opaque low.aarch64.aes_gcm_vg.LazyVgKey.get
+  : low.aarch64.aes_gcm_vg.LazyVgKey → low.aarch64.aes.AesKey192 →
+    Result low.aarch64.aes_gcm_vg.VgKey
+
+opaque low.aarch64.aes_gcm_vg.VgKey.seal
+  : low.aarch64.aes_gcm_vg.VgKey → Std.Array Std.U8 12#usize → Slice Std.U8 → Slice Std.U8 →
+    Result ((Std.Array Std.U8 16#usize) × (Slice Std.U8))
+
+opaque low.aarch64.aes_gcm_vg.VgKey.open
+  : low.aarch64.aes_gcm_vg.VgKey → Std.Array Std.U8 12#usize → Slice Std.U8 → Slice Std.U8 →
+    Std.Array Std.U8 16#usize → Result (Bool × (Slice Std.U8))
+
 /-- x86_64's AVX-512 IFMA X25519 and Ed25519, which no aarch64 CPU runs, and
 which the proofs here take as not running. -/
 opaque low.aarch64.curve25519_ifma.Curve25519Ifma.check : Result (Option low.aarch64.curve25519_ifma.Curve25519Ifma)
@@ -725,6 +750,15 @@ opaque low.aarch64.curve25519_ifma.Curve25519Ifma.ed25519_verify
   : low.aarch64.curve25519_ifma.Curve25519Ifma → Array Std.U8 32#usize → Slice Std.U8 → Array Std.U8 64#usize → Result Bool
 
 opaque low.aarch64.curve25519_ifma.Curve25519Ifma.Insts.CoreCloneClone.clone : low.aarch64.curve25519_ifma.Curve25519Ifma → Result low.aarch64.curve25519_ifma.Curve25519Ifma
+
+/-- x86_64's AVX-IFMA X25519 and Ed25519 verification, which no aarch64 CPU
+runs, and which the proofs here take as not running. -/
+opaque low.aarch64.curve25519_avx_ifma.Curve25519AvxIfma.check : Result (Option low.aarch64.curve25519_avx_ifma.Curve25519AvxIfma)
+
+opaque low.aarch64.curve25519_avx_ifma.Curve25519AvxIfma.ed25519_verify
+  : low.aarch64.curve25519_avx_ifma.Curve25519AvxIfma → Array Std.U8 32#usize → Slice Std.U8 → Array Std.U8 64#usize → Result Bool
+
+opaque low.aarch64.curve25519_avx_ifma.Curve25519AvxIfma.Insts.CoreCloneClone.clone : low.aarch64.curve25519_avx_ifma.Curve25519AvxIfma → Result low.aarch64.curve25519_avx_ifma.Curve25519AvxIfma
 
 /-- `high::ecdsa::der_to_fixed`, DER ECDSA signatures' decoding, which every
 target runs as the same Rust and so translates once, in `Rind.Der`, where

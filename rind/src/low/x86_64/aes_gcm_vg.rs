@@ -3,7 +3,7 @@
 //! AES-GCM on AVX-512, VAES, and VPCLMULQDQ with pyca/verified-garbage's
 //! `vg_aes_gcm_{seal,open}_prepared_vaes_vpclmul_avx512`, imported by
 //! `admin/import-vg`, for the CPUs and lengths where they are faster than
-//! BoringSSL's 512-bit kernel.
+//! rind's copies of BoringSSL's 512-bit kernels.
 
 use alloc::boxed::Box;
 use core::ptr;
