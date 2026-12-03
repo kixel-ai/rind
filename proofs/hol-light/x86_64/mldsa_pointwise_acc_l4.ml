@@ -20,10 +20,15 @@
    since the Rust function around it returns and rustc cannot see the block's
    vector width. So the theorem runs the whole block, from its ENDBR64, where
    upstream's starts after it, through the VZEROUPPER, where upstream's stops
-   at the RET. *)
+   at the RET.
+
+   The table at consts is the start of rind's QDATA, whose bytes
+   x86_64/mldsa_pointwise_acc_qdata.ml checks, and MLDSA_POINTWISE_ACC_QDATA
+   there proves the theorem's hypothesis on it. *)
 
 needs "x86/proofs/base.ml";;
 needs "common/mlkem_mldsa.ml";;
+needs "x86_64/mldsa_pointwise_acc_qdata.ml";;
 
 (* admin/prove writes the block's bytes, as rind's release build emits them,
    to x86_64/mldsa_pointwise_acc_l4.bin, and the definition fails unless

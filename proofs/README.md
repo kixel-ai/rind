@@ -270,7 +270,12 @@ those inputs, in any worktree, restores in under a second.
   theorem ends where its block does, on aarch64 before the RET the block
   lacks, and on x86_64, where it starts at the block's ENDBR64, after the
   VZEROUPPER in the RET's place. The x86_64 ones also assume each pointer
-  32-byte aligned and the constant table s2n-bignum's.
+  32-byte aligned and the constant table s2n-bignum's. Their wrappers pass
+  the static `low::x86_64::mldsa::qdata::QDATA`, whose first 64 bytes, the
+  ones the blocks read, `admin/prove` extracts;
+  `x86_64/mldsa_pointwise_acc_qdata.ml` checks them against s2n-bignum's
+  table and proves, `MLDSA_POINTWISE_ACC_QDATA`, that they meet the
+  theorems' hypothesis on it.
   `Rind/Aarch64/MlDsaRoutines.lean` restates the aarch64 ones; no Lean
   theorem restates the x86_64 ones yet.
 - `armv7/gcm_init_neon.ml` and `armv7/gcm_ghash_neon.ml`:

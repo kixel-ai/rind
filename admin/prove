@@ -686,10 +686,12 @@ hol_light_proofs=(
     "x86_64 mldsa_pointwise_acc_l7.bin rind::low::x86_64::mldsa_pointwise_acc_l7::mldsa_pointwise_acc_l7"
 )
 # The statics the proofs above read through a register, each `<arch>/<file>`
-# the static's bytes, which `rind_static` writes and the proof asserts are
-# what it lists.
+# the static's bytes, which `rind_static` writes, or, given a count after the
+# path, its first that many, the ones the proofs read, and the proof asserts
+# are what it lists.
 hol_light_data=(
     "x86_64 sha256_shaext_k.bin rind::low::x86_64::sha256::K"
+    "x86_64 mldsa_pointwise_acc_qdata.bin rind::low::x86_64::mldsa::qdata::QDATA 64"
 )
 hol_light() {
     local dir=$out/hol-light arches arch file proof
@@ -724,7 +726,7 @@ hol_light() {
 # they read, which `rind_static` writes. The caller holds
 # `scratch`, since this rebuilds the asm.
 hol_light_objects() {
-    local arch=$1 dir=$2 proof parch file path
+    local arch=$1 dir=$2 proof parch file path count
     build_asm "$arch"
     rm -rf "$dir"
     mkdir -p "$dir"
@@ -741,9 +743,17 @@ hol_light_objects() {
         esac
     done
     for data in "${hol_light_data[@]}"; do
-        read -r parch file path <<<"$data"
+        read -r parch file path count <<<"$data"
         [[ $parch == "$arch" ]] || continue
         rind_static "$arch" "$path" "$dir/$file"
+        if [[ -n $count ]]; then
+            head -c "$count" "$dir/$file" >"$dir/$file.part"
+            mv "$dir/$file.part" "$dir/$file"
+            if (($(wc -c <"$dir/$file") != count)); then
+                echo "admin/prove: $path has fewer than $count bytes" >&2
+                return 1
+            fi
+        fi
     done
 }
 
