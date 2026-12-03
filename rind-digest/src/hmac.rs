@@ -9,7 +9,6 @@ use digest::{
     FixedOutput, InvalidLength, KeyInit, MacMarker, Output, OutputSizeUser, Update,
     core_api::BlockSizeUser, crypto_common::KeySizeUser,
 };
-
 #[cfg(feature = "reset")]
 use digest::{FixedOutputReset, Reset};
 
