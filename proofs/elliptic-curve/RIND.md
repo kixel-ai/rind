@@ -7,6 +7,10 @@ vendors, state X25519 and edwards25519 over. `proofs/lakefile.toml` takes it by
 path, since Lake cannot patch a Git dependency, and builds it against the
 Mathlib Aeneas pins, which is newer than the one upstream builds with.
 
+Upstream's own `lean-toolchain`, `lakefile`, and `CONTRIBUTING.md` still name
+its older Lean and Mathlib; build and check the fork from `proofs/`, with
+rind's.
+
 Base: `4015c7cfab714640e77500bdbde6e64face3fbaa`
 
 Every file here is upstream's at that commit, the revision BAIF's fork pins at
