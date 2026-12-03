@@ -365,8 +365,9 @@ jobs:
 
   # Attests and attaches the libraries the job above built, tested, and
   # rebuilt bit for bit, with their SHA-256 sums, to the release release-plz
-  # created. SHA256SUMS goes last, which is how sh/openssl-unreleased.sh tells
-  # a complete release; a rerun after a partial one replaces what it holds.
+  # created. SHA256SUMS goes last, so sh/openssl-unreleased.sh counts a release
+  # complete once SHA256SUMS finished uploading; a rerun after a partial one
+  # replaces what it holds.
   openssl-release:
     name: rind-openssl release
     needs: [openssl, openssl-libraries]

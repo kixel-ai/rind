@@ -14,6 +14,7 @@ Decided 2026-11-29 (maintainer, [on kixel-ai/rind#1171](https://github.com/kixel
 - Rerun the repro below on the newest stable Bun and Chromium, outside `nix develop .#site` if nixpkgs lags. If it no longer reproduces, say which Bun version fixed it, and the quest finishes without filing.
 - Search oven-sh/bun's issues for `WebView` with `crash`, `pending`, `hang`, and `timeout`, and read Bun.WebView's docs for how `timeout` and renderer crashes are meant to behave. A duplicate gets a link and, with approval, a comment adding this repro instead of a new issue.
 - Update the draft's versions and output to what the rerun saw, and show the maintainer the final text before posting.
+- On 1.4.4 the pending evaluate's 10 s ran out before `Inspector.targetCrashed` arrived, and `new Promise(() => {})` never settles anyway, so its line shows nothing about the crash. In the rerun, watch that evaluate from its start and start its deadline when the event arrives. Drop the claim from the draft if it then rejects (found re-reviewing [kixel-ai/rind#1174](https://github.com/kixel-ai/rind/pull/1174)).
 
 Seen on Bun 1.4.4+38afee6c8 (Linux x64), Chromium 157.0.8103.78 (nixpkgs, via `BUN_CHROME_PATH`), kernel 7.2.
 
