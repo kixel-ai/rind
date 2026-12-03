@@ -62,7 +62,7 @@ Linux measures the six sets in the recurring benchmark to keep the slow signing 
 | SHAKE-128f | 4.69 / 65.1 | 16.1 / 105.9 |
 | SHAKE-256f | 15.8 / 213.2 | 54.1 / 349.9 |
 
-The hypertree took the most time in eleven sets. SHA2-256s spent 53% in FORS. SHAKE-192s had the highest median signing latency and spent 78% of tree time in XMSS. Its WOTS+ leaves run 51 chains of 15 F steps apiece. Both XMSS and FORS call `Hasher::thash`, whose address and message preparation remained visible in the [earlier profile](https://github.com/kixel-ai/rind/pull/872). That profile measured all six SHAKE sets within 2% of SPHINCS+'s AVX2 C on Arrow Lake and faster with eight lanes on Zen 5.
+In the Windows experiment, the hypertree took the most time in eleven of the twelve sets. SHA2-256s spent 53% in FORS. SHAKE-192s had the highest median signing latency and spent 78% of tree time in XMSS. Its WOTS+ leaves run 51 chains of 15 F steps apiece. Both XMSS and FORS call `Hasher::thash`, whose address and message preparation remained visible in the [earlier profile](https://github.com/kixel-ai/rind/pull/872). That profile measured all six SHAKE sets within 2% of SPHINCS+'s AVX2 C on Arrow Lake and faster with eight lanes on Zen 5.
 
 An A/B tested constructing the SHAKE input descriptors for active lanes only. The existing code fills eight descriptors and repeats the last input for unused lanes. The experiment initialized the descriptor array with empty slices and filled it by zipping destinations, inputs and addresses. Both builds kept the four-way permutation and hashed the same number of lanes.
 
