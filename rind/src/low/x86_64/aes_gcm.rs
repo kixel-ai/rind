@@ -1144,6 +1144,64 @@ mod tests {
         assert_eq!(RefuseGuard::refused(), 1, "the key decides once");
     }
 
+    // Cloning a key whose cache is made copies the cache with the same
+    // fallible allocation. Refused, the clone does not abort: it holds the
+    // failure, seals and opens with BoringSSL's kernel, and does not try to
+    // allocate the cache again.
+    #[test]
+    fn failed_clone_allocation_falls_back() {
+        let Some(token) = HaveAvx512ForAesGcm::check() else {
+            return;
+        };
+        let Some(hw) = HaveAesHardware::check() else {
+            unreachable!("AVX-512 CPUs have AES-NI");
+        };
+        let key = AesKey::new(&[7; 16]);
+        let h = u128::from_be_bytes(key.encrypt_block(&[0; 16]));
+        let boring = avx512_table(h, hw, token, false);
+        let made = avx512_table(h, hw, token, true);
+
+        let nonce = [9u8; 12];
+        let aad = [1u8, 2, 3, 4, 5];
+        let plain = vec![6u8; VG_FROM];
+        let mut want = plain.clone();
+        let want_tag = ct::into_public(seal(&key, &boring, &nonce, &aad, &mut want));
+        ct::public_slice(&want);
+        // Fills the cache.
+        let mut got = plain.clone();
+        let tag = ct::into_public(seal(&key, &made, &nonce, &aad, &mut got));
+        assert_eq!(tag, want_tag);
+
+        let refuse = RefuseGuard::arm();
+        let clone = made.clone();
+        assert_eq!(RefuseGuard::refused(), 1, "the clone copies the cache");
+        let mut got = plain.clone();
+        let tag = ct::into_public(seal(&key, &clone, &nonce, &aad, &mut got));
+        ct::public_slice(&got);
+        assert_eq!(got, want);
+        assert_eq!(tag, want_tag);
+
+        let mut opened = got.clone();
+        let valid = open(&key, &clone, &nonce, &aad, &mut opened, &tag);
+        ct::public_slice(&opened);
+        assert!(ct::into_public(valid));
+        assert_eq!(opened, plain);
+
+        let mut wrong = tag;
+        wrong[0] ^= 1;
+        let mut bad = got.clone();
+        let valid = open(&key, &clone, &nonce, &aad, &mut bad, &wrong);
+        assert!(!ct::into_public(valid));
+        assert_eq!(RefuseGuard::refused(), 1, "the clone decides once");
+        drop(refuse);
+
+        // The original keeps its cache.
+        let mut again = plain.clone();
+        let tag = ct::into_public(seal(&key, &made, &nonce, &aad, &mut again));
+        assert_eq!(tag, want_tag);
+        assert_eq!(again, want);
+    }
+
     fn avx512_table(
         h: u128,
         hw: HaveAesHardware,

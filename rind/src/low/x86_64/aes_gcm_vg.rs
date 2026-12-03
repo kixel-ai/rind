@@ -69,8 +69,8 @@ impl LazyVgKey {
         if ptr::eq(ctx, FAILED) {
             None
         } else {
-            // SAFETY: a pointer other than null and `FAILED` is a leaked
-            // `Box` this cell owns, freed only by `wipe`, which takes
+            // SAFETY: a pointer other than null and `FAILED` is a block from
+            // `place` this cell owns, freed only by `wipe`, which takes
             // `&mut self`.
             Some(unsafe { &*ctx })
         }
@@ -79,8 +79,8 @@ impl LazyVgKey {
     #[cold]
     #[inline(never)]
     fn init(&self, key: &HwKey) -> Option<&VgKey> {
-        // `Box::try_new` is still unstable (`allocator_api`). One failure
-        // decides the key: a later record does not pay for another attempt.
+        // One failure decides the key: a later record does not pay for
+        // another attempt.
         let new = self.allocate(key);
         // Two threads may race to make it: the first one stored wins, and
         // the other wipes and frees its own. A failure stored first stands,
@@ -102,25 +102,15 @@ impl LazyVgKey {
 
     /// A fresh context, or `FAILED` if it could not be allocated.
     fn allocate(&self, key: &HwKey) -> *mut VgKey {
-        let layout = Layout::new::<VgKey>();
-        // SAFETY: `VgKey` is not zero-sized, so `layout`'s size is not zero.
-        // A null return is failure; this does not abort.
-        let ptr = unsafe { alloc::alloc::alloc(layout).cast::<VgKey>() };
-        if ptr.is_null() {
-            return FAILED;
-        }
-        // SAFETY: `ptr` is a unique block of `layout`'s size, aligned for
-        // `VgKey`, and `VgKey` has no destructor.
-        unsafe { ptr.write(VgKey::new(key, self.token)) };
-        ptr
+        place(|| VgKey::new(key, self.token))
     }
 
     /// Wipes and frees the context, if any, leaving the cell empty.
     pub(crate) fn wipe(&mut self) {
         let ctx = core::mem::replace(self.ctx.get_mut(), ptr::null_mut());
         if !ctx.is_null() && !ptr::eq(ctx, FAILED) {
-            // SAFETY: a pointer other than null and `FAILED` is a leaked
-            // `Box` this cell owns, and `&mut self` means no reference to
+            // SAFETY: a pointer other than null and `FAILED` is a block from
+            // `place` this cell owns, and `&mut self` means no reference to
             // it is live.
             unsafe { free(ctx) };
         }
@@ -128,7 +118,10 @@ impl LazyVgKey {
 }
 
 /// A copy of the context, if one was made, in a block of the clone's own:
-/// a bitwise copy would share the block, which each cell's drop frees.
+/// a bitwise copy would share the block, which each cell's drop frees. The
+/// copy is allocated as the first fill's context is: if the block cannot be
+/// allocated, the clone holds `FAILED` and runs BoringSSL's kernel, rather
+/// than aborting.
 impl Clone for LazyVgKey {
     fn clone(&self) -> Self {
         let ctx = self.ctx.load(Ordering::Acquire);
@@ -136,10 +129,11 @@ impl Clone for LazyVgKey {
         let ctx = if ctx.is_null() || ptr::eq(ctx, FAILED) {
             ctx
         } else {
-            // SAFETY: a pointer other than null and `FAILED` is a leaked
-            // `Box` this cell owns, freed only by `wipe`, which takes
+            // SAFETY: a pointer other than null and `FAILED` is a block from
+            // `place` this cell owns, freed only by `wipe`, which takes
             // `&mut self`.
-            Box::into_raw(Box::new(unsafe { &*ctx }.clone()))
+            let made = unsafe { &*ctx };
+            place(|| made.clone())
         };
         Self {
             ctx: AtomicPtr::new(ctx),
@@ -154,14 +148,34 @@ impl Drop for LazyVgKey {
     }
 }
 
+/// A block of its own holding `make()`'s context, or `FAILED` if the block
+/// could not be allocated, in which case `make` is not called. This is the
+/// one allocation of a context, for a cell's first fill and for a clone's
+/// copy: `Box::try_new` is still unstable (`allocator_api`), and `Box::new`
+/// aborts when allocation fails.
+fn place(make: impl FnOnce() -> VgKey) -> *mut VgKey {
+    let layout = Layout::new::<VgKey>();
+    // SAFETY: `VgKey` is not zero-sized, so `layout`'s size is not zero.
+    // A null return is failure; this does not abort.
+    let ptr = unsafe { alloc::alloc::alloc(layout).cast::<VgKey>() };
+    if ptr.is_null() {
+        return FAILED;
+    }
+    // SAFETY: `ptr` is a unique block of `layout`'s size, aligned for
+    // `VgKey`, and `VgKey` has no destructor.
+    unsafe { ptr.write(make()) };
+    ptr
+}
+
 /// Wipes and frees `ctx`.
 ///
 /// # Safety
 ///
-/// `ctx` came from `LazyVgKey::allocate` or a clone's `Box::into_raw`, not
-/// `FAILED`, and nothing else refers to it.
+/// `ctx` came from `place`, is not `FAILED`, and nothing else refers to it.
 unsafe fn free(ctx: *mut VgKey) {
-    // SAFETY: as the caller promises.
+    // SAFETY: `place` allocated `ctx` from the global allocator with
+    // `VgKey`'s layout and wrote a `VgKey` to it, which is what `Box` owns,
+    // and the caller promises nothing else refers to it.
     let mut ctx = unsafe { Box::from_raw(ctx) };
     low::zeroise_value(&mut *ctx);
 }
@@ -320,7 +334,7 @@ mod tests {
         let clone = cell.clone();
         let copy = clone.ctx.load(Ordering::Acquire);
         assert_ne!(copy.cast_const(), made as *const VgKey);
-        // SAFETY: a non-null pointer is a leaked `Box` the clone owns.
+        // SAFETY: a non-null pointer is a block from `place` the clone owns.
         assert_eq!(unsafe { &*copy }.ctx, made.ctx);
         assert_eq!(clone.get(key).unwrap().rounds, made.rounds);
     }
