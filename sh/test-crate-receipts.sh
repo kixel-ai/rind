@@ -76,7 +76,13 @@ case "$endpoint" in
                 run_id: $run, run_attempt: 1, steps: [{name: "Record crate publication artifact",
                 number: 7, conclusion: "success"}]}))}'
         ;;
-    runs/200/attempts/1/logs) cat "$FIXTURE/${LOG_CASE:-standard}.zip" ;;
+    runs/200/attempts/1/logs)
+        case "${LOG_CASE:-standard}" in
+            expired) echo 'gh: Gone (HTTP 410)' >&2; exit 1 ;;
+            temporary-failure) echo 'gh: Service Unavailable (HTTP 503)' >&2; exit 1 ;;
+            *) cat "$FIXTURE/${LOG_CASE:-standard}.zip" ;;
+        esac
+        ;;
     runs/100/attempts/1/logs) cat "$FIXTURE/recovery.zip" ;;
     runs/100)
         jq -nc --arg sha "$RELEASE_COMMIT" --arg path "${RECOVERY_PATH:-.github/workflows/release.yml}" '
@@ -117,11 +123,15 @@ jq -e '[.[] | [.run, .attempt, .event, .crates[].name]] == [
 inherited=$(CRATE_ARTIFACT=501 CRATE_ATTEMPT=1 RECOVER='' "$scripts/fetch-crate-receipts.sh" | "$scripts/released-crates.sh")
 jq -e '[.[] | [.run, .attempt, .crates[].name]] == [["200", "1", "partial"]]' <<<"$inherited" >/dev/null
 
-for layout in duplicate mismatch unrecognized; do
+for layout in duplicate mismatch unrecognized expired; do
     matrix=$(LOG_CASE=$layout CRATE_ARTIFACT='' CRATE_ATTEMPT='' RECOVER='' "$scripts/fetch-crate-receipts.sh" |
         "$scripts/released-crates.sh")
     [[ "$matrix" == '[]' ]]
 done
+if LOG_CASE=temporary-failure CRATE_ARTIFACT='' CRATE_ATTEMPT='' RECOVER='' \
+    "$scripts/fetch-crate-receipts.sh" >wrong.jsonl 2>api-error.log; then exit 1; fi
+grep -q 'HTTP 503' api-error.log
+[[ ! -s wrong.jsonl ]]
 if WRONG_ARTIFACT_RUN=201 "$scripts/fetch-crate-receipts.sh" >wrong.jsonl; then exit 1; fi
 [[ ! -s wrong.jsonl ]]
 if RECOVERY_PATH=.github/workflows/ci.yml CRATE_ARTIFACT='' CRATE_ATTEMPT='' GITHUB_RUN_ATTEMPT=1 \

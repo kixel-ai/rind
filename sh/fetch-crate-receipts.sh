@@ -14,7 +14,15 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
 valid_id() { [[ "$1" =~ ^[1-9][0-9]*$ ]]; }
-valid_attempt() { [[ "$1" =~ ^[1-9][0-9]?$ ]] && (( $1 <= 50 )); }
+
+report_unavailable() {
+    if grep -Eq '\(HTTP (404|410)\)$' "$tmp/api-error"; then
+        echo "warning: $1 is no longer available" >&2
+        return 0
+    fi
+    cat "$tmp/api-error" >&2
+    return 1
+}
 
 # The dispatch range bounds receipts recovered from any other run.
 range=(--max-count=1 HEAD)
@@ -27,15 +35,11 @@ git rev-list --first-parent "${range[@]}" >"$tmp/commits"
 fetch_artifact() {
     local run=$1 attempt=$2 event=$3 artifact=$4 name metadata expected actual
     valid_id "$artifact" || { echo 'error: invalid crate publication artifact ID' >&2; return 1; }
-    valid_attempt "$attempt" || { echo 'error: invalid crate publication attempt' >&2; return 1; }
+    valid_id "$attempt" || { echo 'error: invalid crate publication attempt' >&2; return 1; }
     name="crate-publications-$attempt"
-    if ! metadata=$(gh api "$repo_api/artifacts/$artifact" 2>"$tmp/artifact-error"); then
-        if grep -Fq 'HTTP 404' "$tmp/artifact-error"; then
-            echo "warning: crate publication artifact $artifact is no longer available" >&2
-            return
-        fi
-        cat "$tmp/artifact-error" >&2
-        return 1
+    if ! metadata=$(gh api "$repo_api/artifacts/$artifact" 2>"$tmp/api-error"); then
+        report_unavailable "crate publication artifact $artifact" || return 1
+        return 0
     fi
     jq -e --arg artifact "$artifact" --arg run "$run" --arg name "$name" '
         (.id | tostring) == $artifact and (.workflow_run.id | tostring) == $run and .name == $name
@@ -79,8 +83,11 @@ recover_attempt() {
     # Read only the server-separated step log. Never search the whole Plz log,
     # where Cargo and other programs can print text resembling the marker.
     member="$publish_job/${step}_$receipt_step.txt"
-    if ! gh api "$repo_api/runs/$run/attempts/$attempt/logs" >"$tmp/logs.zip" ||
-        [[ "$(unzip -Z1 "$tmp/logs.zip" | grep -Fxc -- "$member")" != 1 ]]; then
+    if ! gh api "$repo_api/runs/$run/attempts/$attempt/logs" >"$tmp/logs.zip" 2>"$tmp/api-error"; then
+        report_unavailable "crate publication step log in run $run attempt $attempt" || return 1
+        return 0
+    fi
+    if [[ "$(unzip -Z1 "$tmp/logs.zip" | grep -Fxc -- "$member")" != 1 ]]; then
         echo "warning: crate publication step log unavailable in run $run attempt $attempt" >&2
         return 0
     fi
@@ -94,10 +101,10 @@ recover_attempt() {
 }
 
 valid_id "$current_run"
-valid_attempt "$current_attempt"
+valid_id "$current_attempt"
 recorded_attempt=
 if [[ -n "${CRATE_ARTIFACT:-}" ]]; then
-    valid_attempt "${CRATE_ATTEMPT:-}"
+    valid_id "${CRATE_ATTEMPT:-}"
     ((CRATE_ATTEMPT <= current_attempt))
     recorded_attempt=$CRATE_ATTEMPT
     fetch_artifact "$current_run" "$CRATE_ATTEMPT" "$current_event" "$CRATE_ARTIFACT"
@@ -120,7 +127,7 @@ if [[ -n "$recover" ]]; then
     git merge-base --is-ancestor "$prior_sha" HEAD
     prior_attempt=$(jq -er '.run_attempt' <<<"$details")
     prior_event=$(jq -er '.event' <<<"$details")
-    valid_attempt "$prior_attempt"
+    valid_id "$prior_attempt"
     for ((attempt = 1; attempt <= prior_attempt; attempt++)); do
         recover_attempt "$recover" "$attempt" "$prior_event"
     done

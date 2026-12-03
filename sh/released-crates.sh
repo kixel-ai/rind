@@ -7,7 +7,7 @@ jq -sc '
     def valid:
         (.commit | test("\\A[0-9a-f]{40}\\z")) and
         (.run | test("\\A[1-9][0-9]*\\z")) and
-        (.attempt | test("\\A[1-9][0-9]?\\z")) and
+        (.attempt | test("\\A[1-9][0-9]*\\z")) and
         (.event == "push" or .event == "workflow_dispatch") and
         (.name | test("\\A[a-zA-Z0-9_-]+\\z")) and
         (.version | test("\\A[0-9]+[.][0-9]+[.][0-9]+[a-zA-Z0-9.+-]*\\z")) and
