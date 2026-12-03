@@ -137,10 +137,12 @@ Future<Uri> _buildFromSource(
 ) async {
   final code = input.config.code;
   final manifest = input.packageRoot.resolve('Cargo.toml');
-  final targetDir = input.outputDirectoryShared.resolve('target/');
+  var targetDir = input.outputDirectoryShared.resolve('target/');
   final env = <String, String>{};
   final linkArgs = <String>[];
 
+  // Cargo publishes one release library per triple in each target directory.
+  // Keep builds with different deployment settings from racing on that file.
   switch (code.targetOS) {
     case OS.android:
       // The NDK's clang links, for the app's minimum API level.
@@ -150,18 +152,28 @@ Future<Uri> _buildFromSource(
       }
       final api = code.android.targetNdkApi;
       final clangTarget = target.replaceFirst('armv7-', 'armv7a-');
+      final linker = clang.toFilePath();
+      final ndk = crypto.sha256
+          .convert(utf8.encode(linker))
+          .toString()
+          .substring(0, 16);
+      targetDir = targetDir.resolve('android-$api-$ndk/');
       linkArgs
-        ..add('-Clinker=${clang.toFilePath()}')
+        ..add('-Clinker=$linker')
         ..add('-Clink-arg=--target=$clangTarget$api')
         // Android 15 devices may use 16 KB pages, which Google Play
         // requires apps to support.
         ..add('-Clink-arg=-Wl,-z,max-page-size=16384');
-    case OS.iOS:
-      final version = code.iOS.deploymentVersion;
-      env['IPHONEOS_DEPLOYMENT_TARGET'] = '${version.major}.${version.minor}';
-    case OS.macOS:
-      final version = code.macOS.deploymentVersion;
-      env['MACOSX_DEPLOYMENT_TARGET'] = '${version.major}.${version.minor}';
+    case OS.iOS || OS.macOS:
+      final ios = code.targetOS == OS.iOS;
+      final version = ios
+          ? code.iOS.deploymentVersion
+          : code.macOS.deploymentVersion;
+      final deployment = '${version.major}.${version.minor}.${version.patch}';
+      env[ios ? 'IPHONEOS_DEPLOYMENT_TARGET' : 'MACOSX_DEPLOYMENT_TARGET'] =
+          deployment;
+      // Cargo can reuse Apple artifacts after the deployment variable changes.
+      targetDir = targetDir.resolve('${ios ? 'ios' : 'macos'}-$deployment/');
   }
 
   await _checkTargetInstalled(target);
@@ -188,13 +200,11 @@ Future<Uri> _buildFromSource(
   }
 
   final outDir = targetDir.resolve('$target/release/');
-  final library = outDir.resolve(code.targetOS.dylibFileName('rind_dart'));
+  final libraryName = code.targetOS.dylibFileName('rind_dart');
 
   // Cargo lists every source file the library depends on beside it.
   final depInfo = outDir.resolve(
-    code.targetOS
-        .dylibFileName('rind_dart')
-        .replaceFirst(RegExp(r'\.[^.]+$'), '.d'),
+    libraryName.replaceFirst(RegExp(r'\.[^.]+$'), '.d'),
   );
   // Its lockfile and manifest, the workspace's in this repository and the
   // package's own once published, pick the dependencies' versions.
@@ -220,6 +230,13 @@ Future<Uri> _buildFromSource(
     ..add(workspaceManifest)
     ..add(workspaceManifest.resolve('Cargo.lock'))
     ..addAll(_parseDepInfo(File.fromUri(depInfo).readAsStringSync()));
+  // The hook runner caches this path per configuration. Publish a complete
+  // copy so later Cargo builds cannot change a cached asset.
+  final library = input.outputDirectory.resolve(libraryName);
+  final copy = await File.fromUri(
+    outDir.resolve(libraryName),
+  ).copy('${library.toFilePath()}.partial');
+  await copy.rename(library.toFilePath());
   return library;
 }
 
