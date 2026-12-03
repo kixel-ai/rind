@@ -27,6 +27,6 @@ ML-DSA-44, ML-DSA-65, and ML-DSA-87 key generation, signing, and verification ea
 ## Waiting
 
 - Maintainer: s2n-bignum's multiply-accumulate theorems (`MLDSA_POINTWISE_ACC_L{4,5,7}_SUBROUTINE_CORRECT`, on both AVX2 and NEON) assume the two input rows do not overlap, which safe Rust does not promise of two shared borrows, so axioms restating them would state more than the theorems prove when a caller passes overlapping rows. How should the proof close that gap?
-  - Prove rind's own HOL Light theorems without that hypothesis (Recommended) - the routines only read both inputs, so s2n-bignum's proofs should go through with it dropped; `admin/prove hol-light` checks them on rind's bytes, it costs each target's HOL Light job a symbolic run of each routine, and the change can go upstream
+  - Prove rind's own HOL Light theorems without that hypothesis (Recommended) - the routines only read both inputs, and s2n-bignum's NEON `MLDSA_POINTWISE_ACC_L4_CORRECT` proof goes through unchanged with it dropped (about 47 minutes in an `admin/prove session`); `admin/prove hol-light` would check all six on rind's bytes, at that cost per routine in each target's HOL Light job, and the change can go upstream
   - Take the second input as `&mut [MldsaPoly; L]` - the borrow checker rules out the overlap with no HOL Light work, but `mid::mldsa` must borrow read-only polynomials mutably
   - Trust it - document that a routine that only reads both inputs computes the same over overlapping rows, adding that argument to the trust base
