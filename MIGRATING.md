@@ -419,7 +419,7 @@ AES-KWP, which each call names.
 | aws-lc-rs | rind |
 |---|---|
 | `cmac`, `kdf` (KBKDF and SSKDF) | none; [aws-lc-rs extras](quest/m3/parity/aws-lc-extras.md) |
-| `tls_prf` | none; [the TLS 1.2 PRF](https://github.com/kixel-ai/rind/issues/1363) |
+| `tls_prf` | the same API in the [rind-aws-lc-rs](#rind-aws-lc-rs) checkout, pending release |
 | `pkcs8::Document` | `encoding::Pkcs8`, `encoding::Spki` |
 | `encoding`'s `AsDer`, `AsBigEndian`, and `AsRawBytes` | a key pair's `to_pkcs8()` and a public key's `to_spki()`; an ECDSA key pair's `to_sec1()` and `to_scalar()`, and an Ed25519 key pair's `to_pkcs8v1()` and `to_seed()`; other raw keys none |
 | `io::Positive`, `io::der`, `iv::FixedLength`, `test`, `test_file!`, `unstable`, and ring's `deprecated_test` | none |
@@ -468,11 +468,11 @@ that `cargo tree -i aws-lc-rs` prints only `aws-lc-rs v1.999.0` from
 rind-patch and `cargo tree -i aws-lc-sys` finds no package: an exact or
 bounded requirement can keep the original. rustls's `aws_lc_rs` provider,
 rustls-webpki's `aws-lc-rs` feature, and rcgen's `aws_lc_rs` feature build
-on the patch, except rustls's with its default `tls12` feature, which needs
-`tls_prf`, the TLS 1.2 PRF rind-aws-lc-rs leaves out. Cargo unifies
-features, so `tls12` from anywhere in the tree, rind-rustls's default
-included, breaks every crate there that enables rustls's `aws_lc_rs`. The adapter accepts every aws-lc-rs feature, `fips` included on glibc
-Linux x86_64 and aarch64, where it runs what rind-fips approves in its module,
+on the patch. Rustls's default `tls12` feature requires `tls_prf`, which the
+published rind-aws-lc-rs 1.0.3 lacks. The patch fixture exercises TLS 1.2
+with the adapter from this checkout ([`sh/patch.sh`](sh/patch.sh)). The
+adapter accepts every aws-lc-rs feature, `fips` included on glibc Linux
+x86_64 and aarch64, where it runs what rind-fips approves in its module,
 and wipes keys as aws-lc-rs does. The patch has no `fips` feature: in a tree
 that enables it, Cargo keeps crates.io's aws-lc-rs and warns that the patch
 was not used. Its
@@ -523,18 +523,18 @@ dependency and its `use` lines change. It offers the same ciphersuites; its
 | `OpenMlsRustCrypto`, `RustCrypto`, `RandError`, `MemoryStorage`, `MemoryStorageError` | the same names in `rind_openmls` |
 | the `test-utils` and `extensions-draft` features | the same features |
 
-### rind-digest, rind-aead, rind-signature
+### rind-digest, rind-aead, rind-kem, rind-signature
 
 These give rind's algorithms RustCrypto's traits, one crate per trait crate, so
-code generic over `Digest`, `Mac`, `Aead`, `Signer`, and `Verifier` runs on rind
-by naming a different type, and a new major of one trait crate bumps only its
+code generic over `Digest`, `Mac`, `Aead`, `Kem`, `Encapsulate`, `Decapsulate`,
+`Signer`, and `Verifier` runs on rind by naming a different type. A breaking
+release of one trait crate bumps only its
 own adapter. Each module keeps the path, names, and re-exports of the RustCrypto
 crate it stands in for, so a `use sha2::{Digest, Sha256}` becomes `use
 rind_digest::sha2::{Digest, Sha256}` and the rest of the code is unchanged;
 each crate's `tests/upstream.rs` builds its upstreams' examples that way. Each
-README lists what rind cannot back. `kem`'s traits wait on `rind-kem`, which
-encapsulates through `kem::Message`. A project on the previous trait majors (`digest` 0.10, `aead`
-0.5, `signature` 2) takes `rind-digest` 0.10, `rind-aead` 0.5, and
+README lists what rind cannot back. A project on the previous trait majors
+(`digest` 0.10, `aead` 0.5, `signature` 2) takes `rind-digest` 0.10, `rind-aead` 0.5, and
 `rind-signature` 2, ports of these on the
 [`rustcrypto-prev`](https://github.com/kixel-ai/rind/tree/rustcrypto-prev)
 branch with the module paths its older upstream crates have; the tables and
@@ -549,6 +549,7 @@ RSA only verifies), and each older crate's README lists what differs.
 | `hmac::{Hmac, HmacReset}<Sha256 \| Sha384 \| Sha512>` | `rind_digest::hmac` | `hmac::{Key, Context}` |
 | `aes_gcm::{Aes128Gcm, Aes256Gcm}` | `rind_aead::aes_gcm` | `aead::{AES_128_GCM, AES_256_GCM}` |
 | `chacha20poly1305::ChaCha20Poly1305` | `rind_aead::chacha20poly1305` | `aead::CHACHA20_POLY1305` |
+| `ml_kem::{MlKem512, MlKem768, MlKem1024}` | `rind_kem` | `kem::{MlKem512, MlKem768, MlKem1024}` |
 | `ed25519_dalek::{SigningKey, VerifyingKey}` | `rind_signature::ed25519` | `ed25519::{KeyPair, PublicKey}` |
 | `p256::ecdsa`, `p384::ecdsa`, `p521::ecdsa` | `rind_signature::{p256, p384, p521}::ecdsa` | `ecdsa::{KeyPair, PublicKey}` |
 | `ml_dsa::{SigningKey, VerifyingKey}` | `rind_signature::ml_dsa` | `ml_dsa::{KeyPair, PublicKey}` |
@@ -584,9 +585,9 @@ install ring's if nothing is installed first.
   ring consumers were built on 2026-11-06. On 2026-12-01, s2n-quic-crypto,
   jsonwebtoken, and rustls's (without `tls12`), rustls-webpki's, and rcgen's
   aws-lc-rs features were built and exercised on the aws-lc-rs patch, and libp2p's
-  crates built on both patches, with no aws-lc-sys left. A crate that
-  enables rustls's `aws_lc_rs` builds on the patch only where nothing else
-  in the tree enables rustls's `tls12`.
+  crates built on both patches, with no aws-lc-sys left. The patch fixture
+  exercises rustls's `aws_lc_rs` provider in TLS 1.2 and TLS 1.3 with the
+  adapter from this checkout.
 - **Adapter**: a new `rind-*` crate could cover it through a public hook.
   [Adapters](#adapters) says which are worth building.
 - **Unsupported**: ring 0.16 or an item rind's adapters leave out is
@@ -638,13 +639,13 @@ install ring's if nothing is installed first.
 | noq 1.4 | default `ring` | **rind-rustls**: `rustls` without `ring`, plus the caller's `HmacKey` and `HandshakeTokenKey` on rind's HMAC, HKDF, and AES-256-GCM |
 | iroh 1.4 | default `tls-ring` picks the provider | **rind-rustls**: `default-features = false`, `Endpoint::builder().crypto_provider(..)`. iroh-relay's `server` enables ring |
 | wtransport 0.7 | needs `ring` or `aws-lc-rs`, and quinn's defaults | **Patch**: the default `ring` |
-| s2n-quic 1 | s2n-quic-crypto always links aws-lc-rs | **Patch**: `default-features = false` with `provider-tls-rustls` and `provider-address-token-default`, which built on 2026-12-01 with no aws-lc-sys, but not beside anything that enables rustls's `tls12`, rind-rustls's default included (see [rind-aws-lc-rs](#rind-aws-lc-rs)); the default s2n-tls is C |
+| s2n-quic 1 | s2n-quic-crypto always links aws-lc-rs | **Patch**: `default-features = false` with `provider-tls-rustls` and `provider-address-token-default`, which built on 2026-12-01 with no aws-lc-sys. With rustls's `tls12` enabled, see the [release limit](#rind-aws-lc-rs). The default s2n-tls is C. |
 | quiche 0.30 | BoringSSL | Unsupported: C |
 | dimpl 0.9 | default aws-lc-rs | **rind-dimpl** |
 | str0m 0.26 | default aws-lc-rs | **rind-str0m** |
 | webrtc 0.21 (rtc 0.21) | default `crypto-ring`, or `crypto-aws-lc-rs` | **Patch**: the default `crypto-ring` |
 | webrtc-dtls 0.12, stun 0.17, turn 0.17 | ring, unconditionally | **Patch** |
-| libp2p-tls 0.7, libp2p-quic 0.14, libp2p-noise 0.47 | aws-lc-rs and ring, unconditionally | **Patch**: both the ring and aws-lc-rs patches, but not beside anything that enables rustls's `tls12`, rind-rustls's default included (see [rind-aws-lc-rs](#rind-aws-lc-rs)) |
+| libp2p-tls 0.7, libp2p-quic 0.14, libp2p-noise 0.47 | aws-lc-rs and ring, unconditionally | **Patch**: both the ring and aws-lc-rs patches. With rustls's `tls12` enabled, see the [release limit](#rind-aws-lc-rs). |
 | snow 0.10 | opt-in `ring-resolver` | **Pure Rust** by default. Adapter through `CryptoResolver`, once rind loads static X25519 keys |
 | boringtun 0.7 | ring's ChaCha20-Poly1305 and constant-time comparison | **Patch** |
 
@@ -660,11 +661,12 @@ install ring's if nothing is installed first.
 | Crate | What ties it | On rind |
 |---|---|---|
 | rcgen 0.14 | default `ring`, or `aws_lc_rs`, gates `KeyPair` | **rind-rcgen**: ECDSA P-256 and P-384, Ed25519, and RSA. Without rcgen's `crypto` feature, set each certificate's serial number, and its `key_identifier_method` or the key identifiers are empty |
-| instant-acme | 0.8 calls aws-lc-rs or ring; the unreleased 0.9 takes a `CryptoProvider` | Unsupported: 0.8 has no provider hook, and its aws-lc-rs route reaches rustls's `aws_lc_rs` with `tls12`, which needs `tls_prf` ([kixel-ai/rind#1363](https://github.com/kixel-ai/rind/issues/1363)); 0.9 is unreleased |
+| instant-acme | 0.8 calls aws-lc-rs or ring; the unreleased 0.9 takes a `CryptoProvider` | **Patch** with 0.8's default features and the aws-lc-rs adapter from this checkout. See the [release limit](#rind-aws-lc-rs). |
 | rustls-acme 0.15, tokio-rustls-acme 0.9 | account keys and CSRs call ring or aws-lc-rs | **Patch**: rustls-acme's `ring` without its default `aws-lc-rs` |
 | x509-parser 0.18 | `verify` is ring, `verify-aws` aws-lc-rs | **Patch**: `verify`, or verify `tbs_certificate` with the key's module, such as `rind::ecdsa::PublicKey::verify` |
 | x509-certificate 0.25, cryptographic-message-syntax 0.28 | ring types in their public API | **Patch** |
-| sigstore 0.14, tough 0.24 | aws-lc-rs, unconditionally | Unsupported: they reach rustls's `aws_lc_rs` with `tls12`, which needs `tls_prf` ([kixel-ai/rind#1363](https://github.com/kixel-ai/rind/issues/1363)) |
+| sigstore 0.14, 0.15 | 0.14 uses aws-lc-rs unconditionally. 0.15 uses it for signature verification when `rustls-tls` is enabled and `native-tls` is disabled | Unsupported on the aws-lc-rs backend. Verifying prehashed signatures requires `Digest::import_less_safe` and RSA prehash verification ([kixel-ai/rind#1412](https://github.com/kixel-ai/rind/issues/1412)). |
+| tough 0.24 | aws-lc-rs, unconditionally | **Patch** with `http` and the aws-lc-rs adapter from this checkout. See the [release limit](#rind-aws-lc-rs). |
 | jsonwebtoken 12 | optional `aws_lc_rs` | **rind-jsonwebtoken**, every algorithm; its `aws_lc_rs` also builds on the patch. `rust_crypto` is the pure-Rust alternative |
 | jwtk 0.5 | default `aws-lc` for RSA verification and JWK conversion | Adapter, for caller-held keys only |
 | biscuit 0.8, rusty_paseto 0.10 | ring, unconditionally | **Patch** |

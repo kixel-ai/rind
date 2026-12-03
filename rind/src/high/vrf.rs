@@ -182,6 +182,8 @@ impl KeyPair {
 
     /// Returns the seed [`Self::from_seed`] loads.
     pub fn to_seed(&self) -> Seed {
+        let _entry = Entry::new_secret();
+        Entry::assert_secret_held();
         Seed(match &self.secret {
             Secret::Edwards25519 { seed, .. } => *seed,
             Secret::P256 { x } => x.as_bytes(),

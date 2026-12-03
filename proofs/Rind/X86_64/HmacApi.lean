@@ -101,8 +101,8 @@ theorem key_new_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (key : Slice U8
   unfold high.hmac.Key.new
   rw [he, bind_ok]
   cases a <;> simp only [high.hmac.Algorithm.key]
-  · exact spec_bind_ok (hmac_key_new_spec (sha1_hashSpec hc) key hk) fun _ h => ⟨rfl, h⟩
-  · exact spec_bind_ok (hmac_key_new_spec (sha256_hashSpec hc) key hk) fun _ h => ⟨rfl, h⟩
+  · exact spec_bind_ok (hmac_key_fallback_spec (sha1_hashSpec hc) key hk rfl) fun _ h => ⟨rfl, h⟩
+  · exact spec_bind_ok (hmac_key_fallback_spec (sha256_hashSpec hc) key hk rfl) fun _ h => ⟨rfl, h⟩
   · exact spec_bind_ok (key_sha384_spec hc key hk) fun _ h => ⟨rfl, h⟩
   · exact spec_bind_ok (key_sha512_spec hc key hk) fun _ h => ⟨rfl, h⟩
 
@@ -173,7 +173,7 @@ theorem verify_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (key : List Byte
   · simp [h, ← this]
   · simp [h, ← this]
 
-/-- `Key::start` and `Context::with_key` begin a tag computation. -/
+/-- `Key::start` begins a tag computation. -/
 theorem key_start_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (key : List Byte)
     (k : high.hmac.Key) (hk : KeyOf a key k) :
     high.hmac.Key.start k ⦃ s => StreamOf a key [] s ⦄ := by
@@ -185,10 +185,13 @@ theorem key_start_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (key : List B
   · exact spec_bind_ok (hmac_start_spec (sha384_hashSpec hc) key _ hk) fun _ h => ⟨rfl, h⟩
   · exact spec_bind_ok (hmac_start_spec (sha512_hashSpec hc) key _ hk) fun _ h => ⟨rfl, h⟩
 
+/-- `Context::with_key` begins a tag computation, under its secret entry. -/
 theorem context_with_key_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (key : List Byte)
     (k : high.hmac.Key) (hk : KeyOf a key k) :
-    high.hmac.Context.with_key k ⦃ s => StreamOf a key [] s ⦄ :=
-  key_start_spec a hr key k hk
+    high.hmac.Context.with_key k ⦃ s => StreamOf a key [] s ⦄ := by
+  obtain ⟨e, he⟩ := hr.1
+  simp only [high.hmac.Context.with_key, he, bind_ok]
+  exact key_start_spec a hr key k hk
 
 /-- `Context::update` gives the computation more of the message. -/
 theorem stream_update_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (key : List Byte)

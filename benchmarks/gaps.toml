@@ -104,8 +104,3 @@ reason = "Deliberate: these rows time rind without a `rind::cpu::Dit::hold()` gu
 operations = ["aes*-cbc-decrypt/*/32B"]
 on = ["x86_64", "no AVX2", "no AVX"]
 quest = "/quest/m2/speed/amd-cbc-decrypt-32b.md"
-
-[[gap]]
-operations = ["rustls-full-handshake-threads/*"]
-on = ["aarch64", "no crypto"]
-quest = "/quest/m2/bench/aarch64-handshake-threads.md"

@@ -293,6 +293,19 @@ impl<P: Params> PublicKey<P> {
         Ok(Self::with_tr(encoding, tr(bytes)))
     }
 
+    /// Begins hashing a message to sign or verify under this key and
+    /// `context`.
+    pub(crate) fn hasher(&self, context: &[u8]) -> Result<MuHasher, Error> {
+        MuHasher::new(&self.key.tr, context)
+    }
+
+    /// Verifies `signature` over the message `hasher` hashed, which
+    /// [`Self::hasher`] began.
+    pub(crate) fn verify_hashed(&self, hasher: &MuHasher, signature: &[u8]) -> Result<(), Error> {
+        self.key
+            .verify_hashed::<P>(self.bytes.as_ref(), hasher, signature)
+    }
+
     /// Verifies `signature` over `message` and `context`.
     pub(crate) fn verify(
         &self,
@@ -411,6 +424,18 @@ impl<P: Params> KeyPair<P> {
     pub(crate) fn sign(&self, context: &[u8], message: &[u8]) -> Result<P::Signature, Error> {
         let _entry = Entry::new_secret();
         let mu = self.mu(context, message)?;
+        self.sign_mu(&mu)
+    }
+
+    /// Signs the message `hasher` hashed, which this key's public key's
+    /// [`PublicKey::hasher`] began, with fresh randomness.
+    pub(crate) fn sign_hashed(&self, hasher: &MuHasher) -> Result<P::Signature, Error> {
+        let _entry = Entry::new_secret();
+        self.sign_mu(&hasher.finish())
+    }
+
+    /// FIPS 204's hedged `ML-DSA.Sign` from `mu`, with fresh randomness.
+    fn sign_mu(&self, mu: &[u8; MU_LEN]) -> Result<P::Signature, Error> {
         let mut rnd = [0u8; RND_LEN];
         SystemRandom.fill(&mut rnd)?;
         low::ct::secret_slice(&mut rnd);
@@ -418,7 +443,7 @@ impl<P: Params> KeyPair<P> {
             Internal(()),
             self.secret_key.as_ref(),
             &self.expanded,
-            &mu,
+            mu,
             &rnd,
         )
     }
@@ -478,15 +503,38 @@ fn tr_of<P: Params>(sk: &[u8]) -> &[u8; TR_LEN] {
 /// `mu = H(tr || 0 || len(context) || context || message)`, pure ML-DSA's
 /// message representative. A context is at most 255 bytes.
 pub(crate) fn mu(tr: &[u8; TR_LEN], context: &[u8], message: &[u8]) -> Result<[u8; MU_LEN], Error> {
-    let context_len = u8::try_from(context.len()).map_err(|_| Error::WrongLength)?;
-    let mut mu = [0u8; MU_LEN];
-    let mut h = Shake256Sponge::new();
-    h.absorb(tr);
-    h.absorb(&[0, context_len]);
-    h.absorb(context);
-    h.absorb(message);
-    Shake256::new(&h).read(&mut mu);
-    Ok(mu)
+    let mut hasher = MuHasher::new(tr, context)?;
+    hasher.update(message);
+    Ok(hasher.finish())
+}
+
+/// Pure ML-DSA's `mu`, hashed as the message arrives, so a message of any
+/// length costs constant memory.
+#[derive(Clone)]
+pub(crate) struct MuHasher(Shake256Sponge);
+
+impl MuHasher {
+    /// Absorbs `tr || 0 || len(context) || context`. A context is at most
+    /// 255 bytes.
+    fn new(tr: &[u8; TR_LEN], context: &[u8]) -> Result<Self, Error> {
+        let context_len = u8::try_from(context.len()).map_err(|_| Error::WrongLength)?;
+        let mut sponge = Shake256Sponge::new();
+        sponge.absorb(tr);
+        sponge.absorb(&[0, context_len]);
+        sponge.absorb(context);
+        Ok(Self(sponge))
+    }
+
+    /// Absorbs the message's next bytes.
+    pub(crate) fn update(&mut self, message: &[u8]) {
+        self.0.absorb(message);
+    }
+
+    fn finish(&self) -> [u8; MU_LEN] {
+        let mut mu = [0u8; MU_LEN];
+        Shake256::new(&self.0).read(&mut mu);
+        mu
+    }
 }
 
 /// `mu = H(tr || M')` for the internal interface's message `M'`, which ACVP
@@ -535,6 +583,18 @@ impl VerifyingKey {
         let _entry = Entry::new_public();
         let mu = mu(&self.tr, context, message).map_err(|_| Error::BadSignature)?;
         P::verify(Internal(()), self, pk, &mu, signature)
+    }
+
+    /// Verifies `signature` over the message `hasher` hashed under this
+    /// key, whose encoding is `pk`.
+    fn verify_hashed<P: Params>(
+        &self,
+        pk: &[u8],
+        hasher: &MuHasher,
+        signature: &[u8],
+    ) -> Result<(), Error> {
+        let _entry = Entry::new_public();
+        P::verify(Internal(()), self, pk, &hasher.finish(), signature)
     }
 
     /// FIPS 204's `ML-DSA.Verify_internal`, which ACVP tests: verifies
@@ -1759,6 +1819,14 @@ mod tests {
                     "tcId {}",
                     test.id
                 );
+                // The message hashed in pieces verifies as it does whole.
+                let streamed = MuHasher::new(&key.tr, &test.ctx).and_then(|mut hasher| {
+                    for chunk in test.msg.chunks(7) {
+                        hasher.update(chunk);
+                    }
+                    key.verify_hashed::<P>(pk, &hasher, &test.sig)
+                });
+                assert_eq!(streamed.is_ok(), result.is_ok(), "tcId {}", test.id);
             }
         }
     }
@@ -1848,6 +1916,23 @@ mod tests {
                 key.sign(&[0; 256], b"message").err(),
                 Some(Error::WrongLength)
             );
+
+            // A message hashed in pieces, across the rate's block bounds,
+            // signs and verifies as it does whole.
+            let message = [0x5a; 3 * SHAKE_256_R_BYTES + 1];
+            let mut hasher = public_key.hasher(b"context").unwrap();
+            for chunk in message.chunks(SHAKE_256_R_BYTES - 1) {
+                hasher.update(chunk);
+            }
+            assert_eq!(hasher.finish(), mu(&tr, b"context", &message).unwrap());
+            let streamed = key.sign_hashed(&hasher).unwrap();
+            verifying
+                .verify::<P>(pk, b"context", &message, streamed.as_ref())
+                .unwrap();
+            public_key
+                .verify_hashed(&hasher, streamed.as_ref())
+                .unwrap();
+            assert_eq!(public_key.hasher(&[0; 256]).err(), Some(Error::WrongLength));
 
             // A signature refused by its encoding, however often, is no use
             // of the expansion: `unreachable!` shows the cache still unused.
