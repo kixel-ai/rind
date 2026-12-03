@@ -386,6 +386,32 @@ mod tests {
         }
     }
 
+    // What valgrind hides, for `admin/ct-sde`: PBKDF2-HMAC-SHA256's round
+    // loop on the SHA extensions, with secret passwords of each length class
+    // (hashed first past a block) over several rounds, deriving a partial
+    // second block and verifying it. The name's `hmac` picks Arrow Lake.
+    #[cfg(rind_backend = "x86_64")]
+    #[test]
+    #[ignore = "admin/ct-sde runs it under Intel SDE"]
+    fn ct_sde_pbkdf2_hmac_sha256() {
+        use crate::low::ct_sde;
+
+        assert!(is_x86_feature_detected!("sha"), "the SHA extensions");
+        let seed = ct_sde::seed().to_le_bytes();
+        let bytes = |n| seed.iter().cycle().take(n).copied().collect::<Vec<u8>>();
+        let iterations = NonZeroU32::new(3).unwrap();
+        for password_len in [16, 200] {
+            let password = bytes(password_len);
+            let secret = ct_sde::traced(|| Secret::new(&PBKDF2_HMAC_SHA256, &password));
+            assert!(
+                matches!(&secret.0, Keyed::Rind(rind) if core::ptr::eq(rind.0.algorithm(), &hmac::HMAC_SHA256))
+            );
+            let mut key = [0u8; 40];
+            ct_sde::traced(|| secret.derive(iterations, b"salt", &mut key)).unwrap();
+            ct_sde::traced(|| secret.verify(iterations, b"salt", &key)).unwrap();
+        }
+    }
+
     // What valgrind hides, for `admin/ct-qemu`: PBKDF2-HMAC-SHA384 and
     // PBKDF2-HMAC-SHA512 on VG's routine, which takes aarch64's SHA-512
     // instructions, which rind takes only with SHA3.
