@@ -16,10 +16,9 @@
 # to each, as Wycheproof's ECDSA vectors do to every curve, and so does one
 # running a family's primitive inside another's protocol, as HPKE's do to its
 # KEMs', KDFs', and AEADs' families. A hash a scheme fixes internally, such as
-# Ed25519's SHA-512, does not make its tests the hash's, unless only such
-# schemes reach its code, as only ML-KEM and ML-DSA run SHAKE four lanes at a
-# time beside SLH-DSA, whose family names the multi-lane Keccak files instead,
-# so a change to one also runs its unit tests. A `[units]` name, module path
+# Ed25519's SHA-512, does not make its tests the hash's. For a hash path with
+# a few direct users, list the path in their families too: ML-KEM, ML-DSA,
+# and SLH-DSA share multi-lane Keccak. A `[units]` name, module path
 # and all, is checked against rind's unit tests on every run of them, since
 # renaming a unit test or its module changes no file this map's self-test
 # watches.
@@ -40,9 +39,18 @@ rsa = [
     'rsa[\w-]*', 'vg_rsa\w*', 'blind_rsa', 'oaep', 'pkcs1', 'posint', 'mont', 'mont_exp', 'x86_64-mont5', 'armv4-mont',
     'bn_\w+', 'sqrx?8x_\w+', 'bignum_(kmul|ksqr|emontredc)\w*', 'extract_multiplier\w*',
 ]
-mlkem = ['mlkem[\w-]*', 'vg_mlkem\w*', 'vg_keccak\w*', 'kem']
-mldsa = ['mldsa[\w-]*', 'ml_dsa']
-slhdsa = ['slhdsa', 'slh_dsa', 'sha256x8', 'sha3', 'keccak4x', 'sha3_keccak4x_avx2', 'sha3_keccak8_f1600', 'sha3_keccak4_f1600\w*', 'sha3_keccak_nof4_f1600', 'sha3_keccak2_f1600', 'keccak8']
+mlkem = [
+    'mlkem[\w-]*', 'vg_mlkem\w*', 'vg_keccak\w*', 'kem', 'sha3', 'keccak8',
+    'sha3_keccak(8|4|_nof4|2)_f1600\w*',
+]
+mldsa = [
+    'mldsa[\w-]*', 'ml_dsa', 'sha3', 'keccak8',
+    'sha3_keccak(8|4|_nof4|2)_f1600\w*',
+]
+slhdsa = [
+    'slhdsa', 'slh_dsa', 'sha256x8', 'sha3', 'keccak4x', 'keccak8',
+    'sha3_keccak4x_avx2', 'sha3_keccak(8|4|_nof4|2)_f1600\w*',
+]
 argon2 = ['argon2\w*', 'blake2b']
 hpke = ['hpke']
 oprf = ['oprf', 'voprf']

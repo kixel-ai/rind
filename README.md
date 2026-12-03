@@ -219,8 +219,9 @@ aws-lc-rs and ring never set DIT.
 
 DIT is a second layer, not the constant-time guarantee: on every platform,
 rind's secret-handling code avoids branches, memory indices, and
-variable-time instructions that depend on a secret, and [TESTING.md][testing]
-lists the check each primitive gets.
+variable-time instructions that depend on a secret, with the [Argon2id
+addressing exception](SECURITY.md#what-counts). [TESTING.md][testing] lists
+the check each primitive gets.
 
 Turning DIT on and off costs about 45-60 ns a call on Apple's M1 and M4, a
 fifth of sealing a 1350-byte packet, and about 1.6 ns on Neoverse N2. A
