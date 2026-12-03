@@ -1,6 +1,8 @@
 module
 public import Rind.X86_64.Funs
 public import Rind.X86_64.MlKem.Types
+-- The guard unfolds the trait default's unexposed body.
+import all Aeneas.Std.Core.Cmp
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
@@ -16,7 +18,7 @@ namespace rind.x86_64.mlkem
 
 /-- Aeneas's explicit slice inequality is the target dictionary's default.
     `admin/prove` checks the explicit field's text before dropping it. -/
-example {T U : Type _} (elem : core.cmp.PartialEq T U) :
+private theorem slice_ne_uses_default {T U : Type _} (elem : core.cmp.PartialEq T U) :
     let inst := rind.x86_64.Slice.Insts.CoreCmpPartialEqSlice elem
     inst.ne = core.cmp.PartialEq.ne.trait_default inst := rfl
 
