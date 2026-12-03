@@ -37,6 +37,7 @@ and the lemmas Mathlib and Aeneas prove:
 
 | Trusted | For | What checks it |
 |---|---|---|
+| Elaborators and tactics, Lean's, Mathlib's, Aeneas's, and `proofs/`'s own, which run arbitrary code | each declaration they add passed the kernel, since `#print axioms` and `Axioms.lean` read the environment they built | `admin/prove lean` replays the declarations of `Rind` and of the vendored dalek and VG modules it imports through a fresh kernel (`admin/kernel-replay.lean`), after checking the replay rejects `KernelReplayFixture.lean`'s theorem that skipped the kernel. The kernel checks each safe definition and theorem, and only the type of each axiom, which the `Axioms.lean` pins bound, `bv_decide`'s included; like `leanchecker`, it skips `unsafe` and `partial` definitions, which the kernel lets no safe declaration use. Mathlib's, Aeneas's, and other upstream modules are their CI's |
 | Charon and Aeneas, with Aeneas's models of `core` and `Rind/Core.lean`'s | the Lean translation computes what the Rust does; drops are ignored | upstream's tests only |
 | Hand models of Rust Aeneas cannot translate, below | each computes what the Rust it quotes does | `admin/prove` fails when a quote no longer matches the source; [the hand-model quest](/quest/m4/verified/aeneas-fn-pointers.md) retires them |
 | Transliterated specs: FIPS 180-4, RFCs, s2n-bignum's, Vale's, SymCrypt's, and VG's FIPS 204 | each is the standard it names | [`admin/spec-tests`](#the-spec-tests) runs each on published vectors and random inputs |
@@ -73,7 +74,7 @@ Every Lean file that declares an `axiom`, by the source it restates; no file hol
 | Beneficial AI Foundation's Lean theorems of curve25519-dalek, in its X25519 and Edwards specs that `admin/import-dalek` vendors | `Armv7/Dalek` | published proofs; `admin/prove dalek` checks that every definition the restated functions reach in armv7's configuration is the text BAIF's proofs are about, but for one pinned pair that differs only in local names |
 | Vale's procedures for HACL\*'s AES-GCM | `X86_64/ValeAesGcm` | published proofs; `admin/prove bytes` checks the object code |
 | aws-lc-verification's NSym proof of SHA-384/512 (aarch64) and rind's HOL Light proof of the AVX2 routine (x86_64) | `Aarch64/AwsLc`, `X86_64/AwsLc` | a published proof and rind's own; `admin/prove bytes` and `admin/prove hol-light` check the object code |
-| rind's own HOL Light proofs of its assembly, and rind's Lean proofs of the SHA-256 crypto-extension routine (aarch64) and `bn_mul4x_mont`, `bn_mulx4x_mont`, `bn_sqrx8x_mont`, and `bn_sqr8x_mont` (x86_64) | `Aarch64/Sha256Hw`, `Armv7/GhashNeon`, `Armv7/Sha256Entry`, `Armv7/Sha512Entry`, `X86_64/AesModesLow`, `X86_64/ChaCha20Cipher`, `X86_64/CtEqual`, `X86_64/RsaMont`, `X86_64/Sha256Shaext`, `X86_64/ShaBlocks` | rind's proofs, in `proofs/hol-light/`, `Rind/Aarch64/Sha256HwAsm.lean`, `Rind/X86_64/Mul4xProof.lean`, `Rind/X86_64/Mulx4xProof.lean`, `Rind/X86_64/Sqrx8xInternal.lean`, and `Rind/X86_64/Sqr8xInternal.lean`, checked against the bytes rind's build emits |
+| rind's own HOL Light proofs of its assembly, and rind's Lean proofs of the SHA-256 crypto-extension routine (aarch64) and `bn_mul4x_mont`, `bn_mulx4x_mont`, `bn_sqrx8x_mont`, and `bn_sqr8x_mont` (x86_64) | `Aarch64/Sha256Hw`, `Armv7/Curve25519`, `Armv7/GhashNeon`, `Armv7/Sha256Entry`, `Armv7/Sha512Entry`, `X86_64/AesModesLow`, `X86_64/ChaCha20Cipher`, `X86_64/CtEqual`, `X86_64/RsaMont`, `X86_64/Sha256Shaext`, `X86_64/ShaBlocks` | rind's proofs, in `proofs/hol-light/`, `Rind/Aarch64/Sha256HwAsm.lean`, `Rind/X86_64/Mul4xProof.lean`, `Rind/X86_64/Mulx4xProof.lean`, `Rind/X86_64/Sqrx8xInternal.lean`, and `Rind/X86_64/Sqr8xInternal.lean`, checked against the bytes rind's build emits |
 
 Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 
@@ -289,10 +290,17 @@ those inputs, in any worktree, restores in under a second.
   `sha256_block_data_order_nohw` and `_neon` between, and the proof reads
   K256's words and the literal from that code. The theorem covers the
   routine from entry to return for a caller in A32 or T32, so every armv7
-  target. `Rind/Armv7/Sha256Entry.lean` restates it about
-  `sha256_compress_hw` and proves that the Rust block dispatch computes the
-  FIPS 180-4 block function on a CPU with the crypto extension, including
-  its empty-input return.
+  target. `SHA256_BLOCK_DATA_ORDER_NEON_SUBROUTINE_CORRECT` and
+  `SHA256_BLOCK_DATA_ORDER_NOHW_SUBROUTINE_CORRECT` prove the same of the
+  NEON and integer routines, which armv7 runs without the crypto extension,
+  over the message as one region of memory. Stepping names each state word
+  by the spec's round that computes it, `SHA256_NOHW_ROUNDS` and
+  `SHA256_NEON_ROUNDS`, and the NEON routine's Q registers as quads of
+  schedule words; each loop runs its 48 scheduling rounds unrolled.
+  `Rind/Armv7/Sha256Entry.lean` restates the three about
+  `sha256_compress_hw`, `sha256_compress_neon`, and `sha256_compress_nohw`,
+  and proves that the Rust block dispatch computes the FIPS 180-4 block
+  function on every armv7 CPU, including its empty-input return.
 - `armv7/sha512_armv4.ml`: `SHA512_BLOCK_DATA_ORDER_NEON_SUBROUTINE_CORRECT`,
   rind's proof that aws-lc's `sha512_block_data_order_neon` in
   `low::arm::sha_armv4`, which armv7 runs where the CPU has NEON, stores to
@@ -346,6 +354,25 @@ those inputs, in any worktree, restores in under a second.
   `armv7/vpaes_encrypt.ml`, the loop applies whole; `vpaes_encrypt` applies
   it too. `admin/prove` extracts the code from `_vpaes_consts` through the
   routine's end, whose first 0x320 bytes are `vpaes_encrypt.ml`'s.
+- `armv7/x25519_neon.ml`: `X25519_NEON_SUBROUTINE_CORRECT`, rind's proof
+  that BoringSSL's `x25519_NEON` in `low::arm::curve25519`, SUPERCOP's
+  `neon2` Montgomery ladder, which armv7 runs for X25519's shared secret
+  where the CPU has NEON, writes HOL Light's `rfcx25519` of the scalar and
+  the point. It goes block by block: stepping names each 64-bit lane of the
+  Q registers, and a lift follows the names back to the block's inputs,
+  giving each lane's signed value as an integer expression with numeral
+  bounds that rule out overflow, and checks the block's outputs congruent
+  mod 2^255 - 19 to its result. Between blocks a field element is ten
+  signed 32-bit limbs at radix 2^25.5, each within a bound every
+  multiplication's input meets and its output keeps. The ladder's 255 bits
+  are one theorem over the ladder's invariant, the inversion's addition
+  chain its 12 rounds, and the routine's theorem composes them, the
+  scalar's clamping, the point's unpacking, and the final freeze as big
+  steps. The routine aligns its frame down to 32, so the theorem takes the
+  832 bytes below sp, of which it uses at most 828. It covers the routine
+  from entry to return for a caller in A32 or T32, so every armv7 target,
+  and `Rind/Armv7/Curve25519.lean` restates it about `ladder_neon`. Its
+  constant time is not proven.
 - `x86_64/ecp_nistz256_point_add_affine.ml` and
   `x86_64/ecp_nistz256_point_add_affinex.ml`:
   `ECP_NISTZ256_POINT_ADD_AFFINE_SUBROUTINE_CORRECT` and
@@ -884,7 +911,10 @@ that does not apply to the release is reported and skipped, so a
 definition it would have changed fails that comparison if the roots reach it.
 One patch writes the code of the ladder's `mul_bits_be` and `bits_le` into
 their caller, so the comparison reads BAIF's copy: `admin/prove`'s
-`dalek_copied` names them, and their source must be the fork's.
+`dalek_copied` names them, and their source must be the fork's. The
+filename and SHA-256 of every translation patch are pinned alongside
+`dalek_copied`. A patch change requires reviewing what the roots reach
+before updating those pins.
 
 ## What is proven
 
@@ -898,7 +928,7 @@ also writes for aarch64:
 - `x25519_from_scalar`: a loaded key's scalar is the 32 given bytes, read
   little-endian, it holds its public key, and any other length is refused;
 - `x25519_public_key`: the public key a key holds is the 32 little-endian
-  bytes of `cpuX25519 o (scalar, 9)`;
+  bytes of `cpuX25519Base o scalar`;
 - `x25519_agree`: a peer key that is not 32 bytes is refused, so is an
   all-zero result, and otherwise the secret is the 32 little-endian bytes of
   `cpuX25519 o (scalar, u)`, for the peer's bytes `u` read little-endian;
@@ -908,7 +938,8 @@ also writes for aarch64:
 code the CPU runs is proven against: HOL Light's `rfcx25519` where the IFMA
 check returns no token (`o = none`, and every aarch64 CPU), and VG's
 `VerifiedGarbage.Spec.X25519.x25519` of the 32 little-endian bytes, as
-`Rind/VgCurve25519.lean`'s `vgX25519` reads it, where it returns one. On
+`Rind/VgCurve25519.lean`'s `vgX25519` reads it, where it returns one.
+`cpuX25519Base o` is the same routines' X25519 of the scalar and 9. On
 x86_64, agreement's theorems take `CurveIfmaLadder o`, which for `o = none`
 also requires `NoAvxIfma`, that the AVX-IFMA check returns none, since a CPU
 with AVX-IFMA but not AVX-512 IFMA runs VG's ladder re-encoded by
@@ -919,17 +950,21 @@ specs both transliterate RFC 7748, but HOL Light's stays opaque, so no proof
 equates them. On IFMA CPUs the theorems rest on the axioms
 `vg_x25519_base_spec` and `vg_x25519_exchange_spec`.
 
-X25519 on armv7 CPUs without NEON, from the same `PrivateKey` to
-curve25519-dalek's serial 32-bit backend, in the same five theorems, which
-`admin/prove` writes for armv7 from `Rind/X86_64/X25519.lean` over
-`Rind/Armv7/Curve25519.lean`'s dispatch. There `cpuX25519 o` is
-`dalekX25519`: Beneficial AI Foundation's (BAIF's) `curve25519.X25519` of
-the 32 little-endian bytes, as `Rind/Dalek.lean` reads it. The theorems take
-a CPU without NEON, `DalekCpu o`, since with NEON the shared secret runs
-BoringSSL's NEON ladder, which no proof covers yet; the public key runs dalek
-on every CPU, but its theorems share that hypothesis with the rest. They rest
-on the axioms `dalek_mul_base_clamped_spec` and `dalek_mul_clamped_spec`,
-which [curve25519-dalek's proofs](#curve25519-daleks-proofs) describes.
+X25519 on armv7, from the same `PrivateKey` to curve25519-dalek's serial
+32-bit backend and, for the shared secret where the CPU has NEON, to
+BoringSSL's NEON ladder, in the same five theorems, which `admin/prove`
+writes for armv7 from `Rind/X86_64/X25519.lean` over
+`Rind/Armv7/Curve25519.lean`'s dispatch, for the NEON check's result `o`,
+`NeonCheck o`. There the public key's `cpuX25519Base o`, and the shared
+secret's `cpuX25519 o` on a CPU without NEON, are `dalekX25519`: Beneficial
+AI Foundation's (BAIF's) `curve25519.X25519` of the 32 little-endian bytes,
+as `Rind/Dalek.lean` reads it. On a CPU with NEON `cpuX25519 o` is
+`rfcx25519`, which `X25519_NEON_SUBROUTINE_CORRECT` states of the ladder.
+The public key runs dalek on every CPU, so its theorems state dalek's spec
+whatever the check returns. They rest on the axioms
+`dalek_mul_base_clamped_spec` and `dalek_mul_clamped_spec`, which
+[curve25519-dalek's proofs](#curve25519-daleks-proofs) describes, and the
+shared secret's on `ladder_neon_spec`, the ladder theorem's restatement.
 
 P-256 ECDH on x86_64 and aarch64, from the same `PrivateKey` to s2n-bignum's
 routines, in `Rind/X86_64/P256Agree.lean` and `Rind/X86_64/P256.lean`, which
@@ -1485,6 +1520,11 @@ on no axiom:
   and `cbd3_field` show carry nothing from one field into the next, by
   arithmetic rather than `bv_decide`.
 
+`Rind/X86_64/MlKemGeneric.lean` proves that `low::generic::mlkem::compress`
+writes FIPS 203's `ByteEncode_D(Compress_D(f))` for `D = 4, 5, 10, 11` and
+coefficients in `[0, q)`. The x86_64 extraction covers the Rust shared by
+x86_64 without AVX2, armv7, and the portable backend.
+
 On aarch64, where s2n-bignum has no routine for it, rind runs
 `low::generic::mlkem`'s Rust for 12-bit unpacking, which
 `Rind/Aarch64/MlKemGeneric.lean` proves, on no axiom: `mlkem_frombytes`
@@ -1630,10 +1670,9 @@ with no axiom. Each theorem
 assumes `Runs` and `RunsSha512`, and each with a message bounds it at
 2^64 - 64 bytes. On x86_64 the two that verify also assume `MsmS2n`, that the
 CPU runs the multi-scalar multiplication over s2n-bignum's point routines
-(`HaveAvx2::check_edwards25519` finds none: it lacks AVX2, or has ADX and is
-not Zen 3) rather than the AVX2 port, which
-`quest/m4/verified/ed25519-avx2-verify.md` plans to prove; aarch64 runs it
-over them on every CPU, so its copy drops the hypothesis. `Rind/X86_64/Ed25519Msm.lean`
+(`HaveAvx2::check_ed25519_verify` finds none). The AVX2 port is the one
+`quest/m4/verified/ed25519-avx2-verify.md` plans to prove. aarch64 runs the
+multiplication over s2n-bignum's routines on every CPU, so its copy drops the hypothesis. `Rind/X86_64/Ed25519Msm.lean`
 proves that multiplication, `low::generic::edwards25519_msm`, computes
 `[b]B + [s0]P0 + [s1]P1` over the contracts of s2n-bignum's
 `edwards25519_epadd`, `edwards25519_epdouble`, and `edwards25519_pdouble`,
@@ -2445,8 +2484,9 @@ beyond Lean's own.
   `Rind/X86_64/Kdf/{TypesExternal,FunsExternal}.lean`, of what the HKDF and
   PBKDF2 pass leaves opaque, and `Rind/Aarch64/Kdf/VgExternal.lean`, of what
   aarch64's alone does.
-- `Rind/Armv7/Curve25519.lean`: armv7's X25519 dispatch, over
-  `Rind/Armv7/Dalek.lean`, the axioms restating BAIF's theorems, and
+- `Rind/Armv7/Curve25519.lean`: armv7's X25519 dispatch, with
+  `ladder_neon_spec`, the axiom restating `armv7/x25519_neon.ml`'s theorem,
+  over `Rind/Armv7/Dalek.lean`, the axioms restating BAIF's theorems, and
   `Rind/Dalek.lean`, BAIF's X25519 and byte encodings as those proofs read
   them; `Rind/Armv7/Ed25519.lean`, armv7's Ed25519, over the same axioms and
   `Rind/DalekEdwards.lean`, BAIF's Edwards points and encodings in
@@ -2529,6 +2569,8 @@ beyond Lean's own.
   coding, compression, and CBD sampling bit by bit and coefficient by
   coefficient; `Rind/X86_64/MlKemCoding.lean`, on both targets: that rind's
   decompression, message coding, and CBD sampling are FIPS 203's;
+  `Rind/X86_64/MlKemGeneric.lean`: that Rust ciphertext compression is
+  FIPS 203's on the generic path;
   `Rind/Aarch64/MlKemGeneric.lean`: that aarch64's Rust 12-bit
   unpacking is; `Rind/MlKemPacking.lean`: packed words as FIPS 203's
   `ByteEncode`; `Rind/Aarch64/MlKemRoutines.lean`: the axioms for aarch64's
@@ -2705,7 +2747,8 @@ Beyond Lean's kernel:
 - For armv7's X25519, BAIF's Lean proofs of curve25519-dalek and their three
   axioms, the restatement of each theorem as an axiom, and the translation
   `admin/prove dalek` compares, which shows the release rind builds is the
-  code BAIF's proofs are about.
+  code BAIF's proofs are about; and for its NEON ladder, the fork's AArch32
+  model in `aarch32/`, which `admin/prove cosim` checks against qemu-arm.
 - The translation ignores drops, which here wipe keys and keyed state and
   restore CPU state, and computes nothing an output
   depends on.

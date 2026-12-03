@@ -38,7 +38,10 @@
 # flake's `vg` dev shell: `nix develop .#vg --command admin/prove vg`.
 # `dalek`, which `lean` and a run of everything include, checks that the
 # curve25519-dalek rind builds is the code Beneficial AI Foundation's proofs,
-# which armv7's restate, are about, as `dalek` below describes. A run
+# which armv7's restate, are about, as `dalek` below describes. After the
+# build, `lean` and a run of everything replay the declarations of rind's
+# own Lean modules through a fresh kernel, as `kernel_replay` below
+# describes. A run
 # of everything ends by testing the Lean specs the proofs trust on a fixed
 # sample, as `spec_tests` below describes, and `lean` alone does not;
 # `spec-tests` runs those tests alone, which the nightly does unsampled, as
@@ -310,11 +313,13 @@ symbol_bounds() {
 # falls in them, which would leave bytes for the linker to fill, unless it is
 # an A32 `bl` to a label in them, which it resolves as the linker would.
 # Given `last`, it writes `last`'s offset in them, in decimal, to `dest` with
-# `.offset` for its extension, which the proof checks is the entry its
-# theorems take, since moving the symbol within unchanged bytes would leave
-# them about other code. Given `before`, the bytes start that many before
-# `path`, in the same section, so `path` sits at offset `before` by
-# construction, and `.offset` pins only `last`.
+# `.offset` for its extension, and every symbol in them with rind's version
+# prefix, which `aws_lc_symbol!` gives routines, and its offset, a line each,
+# with `.symbols`, which the proof checks are the
+# entries its theorems take, since moving a symbol within unchanged bytes
+# would leave them about other code. Given `before`, the bytes start that
+# many before `path`, in the same section, so `path` sits at offset `before`
+# by construction.
 rind_static() {
     local arch=$1 path=$2 dest=$3 last=${4:-} before=${5:-0} found obj sym section value size end off
     found=$(rind_symbol "$arch" "$path")
@@ -337,6 +342,15 @@ rind_static() {
         fi
         end=$((16#$lvalue + 16#$lsize))
         echo $((16#$lvalue - 16#$value)) >"${dest%.*}.offset"
+        local svalue sname
+        while read -r svalue sname; do
+            if ((16#$svalue >= 16#$value && 16#$svalue < end)); then
+                echo "${sname#rind_*_*_*_} $((16#$svalue - 16#$value))"
+            fi
+        done < <("$tools/llvm-objdump" -t "$obj" | awk -F '\t' -v s="$section" '
+            { n = split($1, a, " "); m = split($2, b, " ") }
+            a[n] == s && b[m] ~ /^rind_[0-9]+_[0-9]+_[0-9]+_/ { print a[1], b[m] }') |
+            LC_ALL=C sort >"${dest%.*}.symbols"
     fi
     local calls=() type target tsection tvalue
     while read -r off type target; do
@@ -403,7 +417,7 @@ routine_symbol() {
 # bytes from the label or routine `first` through the end of the routine
 # `last`, for routines that read a table or literal outside their own `.size`,
 # as `sha256-armv4`'s read K256 from before the first of them, with `last`'s
-# offset in them beside them, which `rind_static` writes. A `first` of
+# offset and each routine's in them beside them, which `rind_static` writes. A `first` of
 # `label-n` starts `n` bytes before `label`, for a table that only an
 # assembler-local label names, such as `chacha-armv4`'s constants.
 asm_routine() {
@@ -649,6 +663,7 @@ hol_light_proofs=(
     "armv7 vpaes_encrypt.bin _vpaes_consts..vpaes_encrypt"
     "armv7 vpaes_ctr32.bin _vpaes_consts..vpaes_ctr32_encrypt_blocks"
     "armv7 chacha_armv4.bin ChaCha20_ctr32_nohw-32..ChaCha20_ctr32_neon"
+    "armv7 x25519_neon.bin x25519_NEON"
     "x86_64 sha512_block_data_order_avx2.o rind::low::x86_64::sha512::sha512_block_data_order_avx2"
     "x86_64 sha256_block_data_order_avx2.o rind::low::x86_64::sha256::sha256_block_data_order_avx2"
     "x86_64 bn_mul_mont_nohw.o rind::low::x86_64::mont::bn_mul_mont_nohw"
@@ -929,6 +944,36 @@ dalek_copied=(
     src/montgomery.rs:mul_bits_be
     src/scalar.rs:bits_le
 )
+# The reviewed patch files that justify dalek_copied. Audit the roots' paths
+# for copied code whenever the set or any patch changes.
+dalek_patches='79acf241b391c34f32e48e793fa5e893d63aed8d845ee616fb09a63195aa402e  constants-RISTRETTO_BASEPOINT_TABLE.patch
+35f0156684006ddbc1a3576a12e32a9e7589c06b3c6ffa1c445a4e7a92971739  edwards-EdwardsBasepointTable-mul_base.patch
+875c296a4c4b13fc62209eb40f07c430990b4816c35684a9e475bc10d47e61f2  edwards-EdwardsPoint-sum.patch
+bfa7ebbfbc20d645b39677e524f9d31c0d13c51b16ae25845cb5ebfcda05b263  edwards-compress_batch_alloc.patch
+994c41c7819e377547f93a6c73c461df3ba1e7858f80033049e2601bf2f9e3c9  edwards-multiscalar_mul.patch
+01dd3c9724e1449f8970f79542afc5ebf2a7acbd903e547bc97d2dfd9c6c503f  edwards-optional_multiscalar_mul.patch
+00dd0497c494363d20c47fe865b75215ca95952491c748bd1214b00fc1933f9c  edwards-to_montgomery_batch.patch
+c5eeb9f7307f149412149da388acec57ca515689e009521e4789124cf79fa0f9  field-internal_invert_batch.patch
+8dbc74616fe8496169113e23bc09e225257d55cb0e0fe2ab58e5641d821bbeb0  montgomery-MontgomeryPoint-mul.patch
+b0486e08b58457860775ccd10b4c5ba364f48d2cad412bd56cad8490f6cdd25d  pippenger-optional_multiscalar_mul.patch
+1410653416ad89fc8467055c53d738b8c922b5c48374fd27c50ac94f910e6528  precomputed_straus-new.patch
+dcf89978bb2ced774e8756567986ed39bf58c7e84476f84d18e5425af6c62da0  precomputed_straus-optional_mixed_multiscalar_mul.patch
+7895e694c897b673a4a0ea3cfd13056284aceed5de212f27a122a7b2a83e3e9c  ristretto-double_and_compress_batch.patch
+4691cb3ddfcb706194deefd9194b2c9fc08fd33916a6153b2d0c9989d3c0624e  ristretto-multiscalar_mul.patch
+5792af69c5013759506fe11aa3273587f0192c70b8f076a0834a7af5923039c8  ristretto-new.patch
+2b60d633340c4a9c6670e4986a56a1865981e57e1308824071925a6adc42d6c7  ristretto-optional_mixed_multiscalar_mul.patch
+f9f91dc55e379c750ee8ca590f39c54e34cf3c38a6b91768072d9a1414e1d043  ristretto-optional_multiscalar_mul.patch
+a502903a5ca321c6a1a247761020e2fe812058289a1fb9a56255b11130ff2667  ristretto-sum.patch
+b6509124edb4c2d152428945bd1e88c140d97588ddc734b67136b73cbd3f31d9  scalar-div_by_2.patch
+4f6e9ecf535792f0cddc7377de6a72e9393efb6e97fb15202b19c7604a87e42c  scalar-invert_batch_internal.patch
+4a1794a2a603d153b7e2395e6d818a3631538a0ed3ad6170b2437d86d78949f0  scalar-product.patch
+3eee08098090caff59be4a44b999cc0873e483bae391a61711a2ad03426fa52b  scalar-read_le_u64_into.patch
+6a428662a1b0cd2da647ca49f6ed9f66ece71a6ba59d25a1a6e287ada7a67009  scalar-sum.patch
+01289c11c41c4412b1a902b4c2416f0ef18b3b8d909477dba97414f00ab51e49  scalar-try_from.patch
+544f46ce8a04d96d06638e115d1acfb42e00bba9ebec1b5ebaa97afd3748c93e  straus-multiscalar_mul.patch
+3fa4fcb4f54ed47673e3c60dba5f62812df2279e0014cf16b7964e84f0b7242c  straus-optional_multiscalar_mul.patch
+7f00df2d5875d6ccdd60ee052c683e6c6825e5bf390acb6996578280359d27d7  variable_base-mul.patch'
+
 # BAIF's translation of its workspace in `$1/work`, with the configurations
 # after it and `charon_opts`, into `$1/lean`, for `dalek`.
 dalek_translate() {
@@ -979,8 +1024,8 @@ elliptic_curve_fork() {
 # longer applies to the release is skipped: a definition it would have
 # changed then differs.
 dalek() {
-    local dir=$out/dalek fork=.tmp/upstream/curve25519-dalek lean src features bits triple spec patch key
-    local targets=() charon_opts
+    local dir=$out/dalek fork=.tmp/upstream/curve25519-dalek lean src features bits triple spec patch key hashes reviewed
+    local patches targets=() charon_opts
     hold dalek
     rm -rf "$dir"
     mkdir -p "$dir/work"
@@ -990,6 +1035,14 @@ dalek() {
     elliptic_curve_fork
     if [[ $(python3 -c 'import json, sys; print(next(p["rev"] for p in json.load(open(sys.argv[1]))["packages"] if p["name"] == "EllipticCurve"))' "$lean/lake-manifest.json") != "$ec_base" ]]; then
         echo "admin/prove: BAIF's lake-manifest.json pins another elliptic-curve than proofs/elliptic-curve/RIND.md's base, $ec_base" >&2
+        return 1
+    fi
+    patches=("$lean"/translation-patches/*.patch)
+    reviewed=$(LC_ALL=C sort -k2 <<<"$dalek_patches")
+    if ! hashes=$(cd "$lean/translation-patches" && sha256sum -- "${patches[@]##*/}" | LC_ALL=C sort -k2) ||
+        [[ $hashes != "$reviewed" ]]; then
+        echo "admin/prove: BAIF's translation patches changed; audit dalek_copied before updating dalek_patches" >&2
+        diff -u --label reviewed --label found <(printf '%s\n' "$reviewed") <(printf '%s\n' "$hashes") >&2 || :
         return 1
     fi
     if [[ "$("$DALEK_AENEAS/aeneas" -version)" != "aeneas $(<"$lean/AENEAS_VERSION.txt")" ]]; then
@@ -1042,7 +1095,7 @@ PY
         ed25519-dalek x25519-dalek | tar -x -C "$dir/work" --exclude curve25519-dalek/lean
     rm -rf "$dir/work/curve25519-dalek/src"
     cp -R "$src/src" "$src/build.rs" "$dir/work/curve25519-dalek/"
-    for patch in "$lean"/translation-patches/*.patch; do
+    for patch in "${patches[@]}"; do
         GIT_CEILING_DIRECTORIES=$PWD/$dir git -C "$dir/work" apply -C1 "$PWD/$patch" 2>/dev/null ||
             echo "admin/prove: $(basename "$patch") does not apply to curve25519-dalek $(basename "$src")" >&2
     done
@@ -1172,6 +1225,62 @@ lake_put() {
     }
     rm -rf "$stage"
     echo "$rev" >.lake/rind-fetched
+}
+
+# Replays the declarations of the modules the proofs build from this
+# repository through a fresh copy of Lean's kernel, as
+# `admin/kernel-replay.lean` describes, so the axioms `#print axioms` pins in
+# each `Rind/<Arch>/Axioms.lean` rest on what the kernel accepted, not on the
+# environment elaboration built. Those modules are the default targets'
+# (`Rind`'s), and those of `proofs/`'s other libraries and of the packages it
+# requires by path (verified-garbage's) that they import; upstream's are left
+# to upstream's CI. First it checks the replay rejects
+# `proofs/KernelReplayFixture.lean`'s theorem that no kernel checked, so a
+# replay that checks nothing fails too. From `proofs/`, after the build.
+kernel_replay() {
+    local dir=$PWD/../$out/kernel-replay roots libs modules
+    rm -rf "$dir"
+    mkdir -p "$dir"
+    lake env lean -o "$dir/KernelReplayFixture.olean" KernelReplayFixture.lean
+    if LEAN_PATH=$dir lake env lean --run ../admin/kernel-replay.lean KernelReplayFixture 2>"$dir/fixture.log"; then
+        echo "admin/prove: the kernel replay accepted proofs/KernelReplayFixture.lean's unchecked theorem" >&2
+        return 1
+    elif ! grep -qF "kernel-replay: the kernel rejects a declaration of one of #[KernelReplayFixture]" "$dir/fixture.log"; then
+        cat "$dir/fixture.log" >&2
+        echo "admin/prove: the kernel replay failed on proofs/KernelReplayFixture.lean without rejecting its theorem" >&2
+        return 1
+    fi
+    python3 - >"$dir/targets" <<'PY'
+import tomllib
+root = tomllib.load(open("lakefile.toml", "rb"))
+libs = [lib["name"] for lib in root.get("lean_lib", [])]
+for req in root.get("require", []):
+    if "path" in req:
+        dep = tomllib.load(open(f"{req['path']}/lakefile.toml", "rb"))
+        libs += [f"@{dep['name']}/{lib['name']}" for lib in dep.get("lean_lib", [])]
+if not set(root["defaultTargets"]) <= set(libs):
+    raise SystemExit("admin/prove: a default target of proofs/lakefile.toml is not a lean_lib")
+print(*root["defaultTargets"])
+print(*libs)
+PY
+    { read -r -a roots && read -r -a libs; } <"$dir/targets"
+    lake query --text "${roots[@]/%/:modules}" >"$dir/roots"
+    lake query --text "${libs[@]/%/:modules}" >"$dir/repo"
+    mapfile -t modules <"$dir/roots"
+    modules=("${modules[@]/#/+}")
+    lake query --json "${modules[@]/%/:transImports}" >"$dir/imports"
+    python3 - "$dir" >"$dir/modules" <<'PY'
+import json, sys
+d = sys.argv[1]
+roots = set(open(f"{d}/roots").read().split())
+repo = set(open(f"{d}/repo").read().split())
+imported = {m for line in open(f"{d}/imports") for m in json.loads(line)}
+print(*sorted(roots | (imported & repo)), sep="\n")
+PY
+    mapfile -t modules <"$dir/modules"
+    # Each of the replay's parallel chunks holds its own kernel caches: four
+    # peaked at 8.7 GB, and more would not fit beside other work on a host.
+    LEAN_NUM_THREADS=${LEAN_NUM_THREADS:-4} lake env lean --run ../admin/kernel-replay.lean "${modules[@]}"
 }
 
 # Tests the Lean specs the proofs trust, as `admin/spec-tests` describes:
@@ -2040,7 +2149,9 @@ to_lean() {
 # CPU with neither NEON nor the crypto extension runs, with ChaCha20-Poly1305
 # below its cipher impl opaque, since `aead::Key` holds it; the agreement API,
 # down to the curve25519-dalek functions X25519 runs on a CPU without NEON,
-# and for the public key on every CPU; and the signature API's Ed25519, down
+# and for the public key on every CPU, and to `low::arm::curve25519::ladder_neon`,
+# the NEON ladder's wrapper, whose HOL Light theorem `Rind/Armv7/Curve25519.lean`
+# restates; and the signature API's Ed25519, down
 # to dalek's point and scalar functions and the wrappers around aws-lc's
 # SHA-512 routines, which `Rind/Armv7/Sha512Entry.lean` states.
 # `Rind/Armv7/Dalek.lean` restates BAIF's theorems about those dalek
@@ -2048,7 +2159,7 @@ to_lean() {
 # `CtOption`, and the trivial functions Ed25519 calls, which need no theorem,
 # but not the bodies of three getters, which `FunsExternal` models and quotes.
 # SHA-256's dispatch reaches the wrappers around aws-lc's SHA-256 routines,
-# whose crypto-extension contract `Rind/Armv7/Sha256Entry.lean` states.
+# whose contracts `Rind/Armv7/Sha256Entry.lean` states.
 # Operations such as the NIST curves use assembly or Rust that this
 # translation leaves opaque. `Rind/Armv7/{Types,Funs}External.lean` define
 # those boundaries.
@@ -2397,6 +2508,11 @@ extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" \
     --start-from crate::low::x86_64::mlkem768_vg::Encaps::encaps \
     --start-from crate::low::x86_64::mlkem768_vg::KeyPair::keygen \
     --start-from crate::low::x86_64::mlkem768_vg::KeyPair::decaps \
+    --include crate::low::generic::mlkem \
+    --start-from crate::low::generic::mlkem::mlkem_compress_d4 \
+    --start-from crate::low::generic::mlkem::mlkem_compress_d5 \
+    --start-from crate::low::generic::mlkem::mlkem_compress_d10 \
+    --start-from crate::low::generic::mlkem::mlkem_compress_d11 \
     --opaque crate::mid::mlkem::sample_ntt::sample_ntt_8x
 extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" \
     --start-from crate::mid::mlkem::DecapKey::keygen_mitigated \
@@ -2698,7 +2814,7 @@ done
 # backend's is.
 for file in QuicDispatch Dispatch P256Dispatch P384Dispatch ChaCha20 CtEqual X25519Bytes X25519 Blockwise \
     Sha512Context AeadDispatch AeadVec AesGcmApi GcmKey; do
-    sed 's/X86_64/Armv7/g; s/x86_64/armv7/g; s/low\.armv7\.cpu/low.arm.cpu/g; s/Rind\.Armv7\.S2nBignum/Rind.Armv7.Curve25519/; s/low\.armv7\.curve25519_ifma\.Curve25519Ifma/low.arm.cpu.HaveNeon/g; s/CurveIfmaLadder/DalekCpu/g; s/CurveIfma/DalekCpu/g; s/Rind\.Armv7\.AwsLc/Rind.Armv7.Sha512Entry/' \
+    sed 's/X86_64/Armv7/g; s/x86_64/armv7/g; s/low\.armv7\.cpu/low.arm.cpu/g; s/Rind\.Armv7\.S2nBignum/Rind.Armv7.Curve25519/; s/low\.armv7\.curve25519_ifma\.Curve25519Ifma/low.arm.cpu.HaveNeon/g; s/CurveIfmaLadder/NeonCheck/g; s/CurveIfma/NeonCheck/g; s/Rind\.Armv7\.AwsLc/Rind.Armv7.Sha512Entry/' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Armv7/$file.lean"
 done
 # armv7's AEAD model leaves out `RandomizedNonceKey`, whose XChaCha20-Poly1305
@@ -2813,7 +2929,7 @@ rind_isa
 # release and checksum Cargo.lock pins, with the features rind's manifest
 # asks of it, and `dalek` checks below. So `lean`'s key hashes those, that pin
 # and those features, `dalek`'s scripts, this whole script, whose top-level
-# code runs the check, and its vector programs, with the `prove` dev shell,
+# code runs the check, its vector programs, and the kernel replay, with the `prove` dev shell,
 # which holds the Lean toolchain's installer and Aeneas; `proofs/` pins the
 # toolchain and Mathlib.
 {
@@ -2822,7 +2938,7 @@ rind_isa
 } >"$out/dalek.lock"
 # A host that skipped the vectors has no key to save.
 if [[ ${#skipped[@]} -eq 0 ]]; then
-    result_shell=prove result_key lean admin/prove admin/simd-vectors.rs admin/avx512-vectors.rs \
+    result_shell=prove result_key lean admin/prove admin/kernel-replay.lean admin/simd-vectors.rs admin/avx512-vectors.rs \
         admin/import-dalek admin/dalek-closure proofs "$out/SimdVectors.lean" "$out/rind-isa/got" "$out/dalek.lock"
 fi
 [[ -z $key_only ]] || exit 0
@@ -2836,6 +2952,7 @@ lake_get
 lake build ${RIND_PROVE_CACHE_HOST:+-o "../$out/lake-outputs.jsonl"}
 lake_put "../$out/lake-outputs.jsonl"
 [[ ${#skipped[@]} -gt 0 ]] || lake env lean "../$out/SimdVectors.lean"
+kernel_replay
 cd ..
 release lake
 # The spec tests compile Mathlib to C to link `spec-server`, so CI runs them
