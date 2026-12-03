@@ -104,7 +104,8 @@ pub struct Context(Streaming);
 impl Context {
     /// Starts a tag computation under `key`.
     pub fn with_key(key: &Key) -> Self {
-        Self(key.0.start())
+        let _entry = Entry::new_secret();
+        Self(key.start())
     }
 
     /// Adds `data` to the message.
@@ -255,6 +256,7 @@ struct KeyOps<H: HmacHash> {
 
 impl<H: HmacHash> Clone for Keying<H> {
     fn clone(&self) -> Self {
+        Entry::assert_secret_held();
         Self {
             key: self.key.clone(),
             ops: self.ops,
@@ -265,7 +267,7 @@ impl<H: HmacHash> Clone for Keying<H> {
 impl<H: HmacHash> Keying<H> {
     fn with_key(key: &[u8]) -> Keyed {
         H::keyed(Self {
-            key: HmacKey::new(key),
+            key: HmacKey::with_key(key),
             ops: ZeroableRef::new(
                 const {
                     &KeyOps {
@@ -300,6 +302,7 @@ struct TagOps<H: HmacHash> {
 
 impl<H: HmacHash> Clone for Tagging<H> {
     fn clone(&self) -> Self {
+        Entry::assert_secret_held();
         Self {
             hmac: self.hmac.clone(),
             ops: self.ops,
@@ -309,6 +312,7 @@ impl<H: HmacHash> Clone for Tagging<H> {
 
 impl<H: HmacHash> Tagging<H> {
     fn start(key: &HmacKey<H>) -> Tagged {
+        Entry::assert_secret_held();
         H::tagged(Self {
             hmac: key.start(),
             ops: ZeroableRef::new(
@@ -338,7 +342,7 @@ impl<H: HmacHash> Tagging<H> {
 
 ```
 
-The model departs from the Rust in three ways, and adds no axiom:
+The model departs from the Rust in four ways, and adds no axiom:
 
 - `Keying<H>` is its key and `Tagging<H>` its `Hmac`: their `ops` are always
   the one `KeyOps` or `TagOps` of `H`'s own functions that `with_key` and
@@ -352,6 +356,8 @@ The model departs from the Rust in three ways, and adds no axiom:
   names.
 - `ZeroableRef` is the reference it holds, and wiping on drop is left out, as
   the translation leaves out every drop.
+- `Entry::assert_secret_held` is left out: it checks only in debug test
+  builds, which the translation is not of.
 -/
 
 namespace rind.x86_64
@@ -430,16 +436,16 @@ def high.hmac.sliceAsRef : core.convert.AsRef (Slice Std.U8) (Slice Std.U8) :=
 def high.hmac.Algorithm.key :
     high.hmac.Algorithm → Slice Std.U8 → Result high.hmac.Keyed
   | .HMAC_SHA1, key => do
-    let key ← high.hmac.HmacKey.new Sha1Hash key
+    let key ← high.hmac.HmacKey.with_key Sha1Hash key
     ok (.Sha1 key)
   | .HMAC_SHA256, key => do
-    let key ← high.hmac.HmacKey.new Sha256Hash key
+    let key ← high.hmac.HmacKey.with_key Sha256Hash key
     ok (.Sha256 key)
   | .HMAC_SHA384, key => do
-    let key ← high.hmac.HmacKey.new Sha384Hash key
+    let key ← high.hmac.HmacKey.with_key Sha384Hash key
     ok (.Sha384 key)
   | .HMAC_SHA512, key => do
-    let key ← high.hmac.HmacKey.new Sha512Hash key
+    let key ← high.hmac.HmacKey.with_key Sha512Hash key
     ok (.Sha512 key)
 
 /-- `Keyed::sign`, through `Keying::sign`'s `ops.sign`, `HmacKey::sign`. -/
@@ -543,8 +549,9 @@ def high.hmac.Streaming.Insts.CoreCloneClone.clone : high.hmac.Streaming → Res
     ok (.Sha512 hmac)
 
 /-- `Context::with_key`. -/
-def high.hmac.Context.with_key (key : high.hmac.Key) : Result high.hmac.Context :=
-  high.hmac.Keyed.start key
+def high.hmac.Context.with_key (key : high.hmac.Key) : Result high.hmac.Context := do
+  let _ ← low.entry.Entry.new_secret
+  high.hmac.Key.start key
 
 /-- `Context::update`. -/
 def high.hmac.Context.update (self : high.hmac.Context) (data : Slice Std.U8) :
