@@ -33,7 +33,7 @@ class TestBinding(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "does not cite its registration or proof"):
             BINDING["check_citations"](where, routine, required, cited)
 
-    def test_p256_variant_requires_its_own_artifact(self):
+    def test_pcurve_variant_requires_its_own_artifact(self):
         citations = BINDING["citation_locations"](VG)["x86_64"]
         cases = (
             ("vg_p256_public_key_spec", "vg_ec_p256_public_key_adx", "EcP256", 129, 125),
@@ -41,6 +41,8 @@ class TestBinding(unittest.TestCase):
             ("vg_p256_ecdh_spec", "vg_ecdh_p256_ifma", "EcdhP256", 94, 99),
             ("vg_p256_verify_spec", "vg_ecdsa_p256_verify_adx", "EcdsaP256", 141, 137),
             ("vg_p256_verify_spec", "vg_ecdsa_p256_verify_ifma", "EcdsaP256", 132, 137),
+            ("vg_p384_public_key_spec", "vg_ec_p384_public_key_adx", "EcP384", 129, 125),
+            ("vg_p384_verify_spec", "vg_ecdsa_p384_verify_adx", "EcdsaP384", 120, 116),
         )
         for axiom, routine, artifact, correct, baseline in cases:
             with self.subTest(routine=routine):
@@ -55,6 +57,31 @@ class TestBinding(unittest.TestCase):
                 cited = BINDING["links"](VG, IMPORTER["REV"], wrong, where)
                 with self.assertRaisesRegex(SystemExit, re.escape(f"{path}#L{correct}")):
                     BINDING["check_citations"](where, routine, citations[routine], cited)
+
+    def test_encaps_h_citation_requires_the_h_wrapper(self):
+        routine = "vg_mlkem768_encaps_h_x2_sha3"
+        axiom = "vg_mlkem768_encaps_spec"
+        _, file, doc = next(a for a in BINDING["axioms"]("aarch64") if a[0] == axiom)
+        where = f"{file}'s {axiom}"
+        required = BINDING["citation_locations"](VG)["aarch64"][routine]
+        cited = BINDING["links"](VG, IMPORTER["REV"], doc, where)
+        BINDING["check_citations"](where, routine, required, cited)
+
+        path = "Proof/MlKem/AArch64/Scrub.lean"
+        wrong = doc.replace(f"{path}#L401", f"{path}#L361")
+        self.assertNotEqual(wrong, doc)
+        cited = BINDING["links"](VG, IMPORTER["REV"], wrong, where)
+        with self.assertRaisesRegex(SystemExit, re.escape(f"{path}#L401")):
+            BINDING["check_citations"](where, routine, required, cited)
+
+    def test_artifact_routine_requires_both_registration_and_proof_in_its_registry(self):
+        entries = BINDING["citation_locations"](VG)["x86_64"]
+        routine = "vg_x25519_exchange_ifma"
+        locations = entries[routine]
+        for path, line in locations:
+            with self.subTest(path=path):
+                with self.assertRaisesRegex(SystemExit, "registry entry needs an artifact and its proof"):
+                    BINDING["check_citations"]("X25519 exchange", routine, {(path, line)}, locations)
 
     def test_generic_proof_or_backend_alone_cannot_bind_a_routine(self):
         citations = BINDING["citation_locations"](VG)

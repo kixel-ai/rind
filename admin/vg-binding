@@ -16,7 +16,8 @@ This checks the chain from rind's side, on the files at rind's pin of VG:
   it covers, and VG's text for that architecture has each.
 - It names the contract VG's generated documentation gives each routine. Its
   links include a file naming that contract and the exact upstream declarations
-  listed in `vg-citations.toml`.
+  listed in `vg-citations.toml`. Each artifact-backed routine requires its
+  artifact registration and proof. Internal routines have their own proofs.
 - Each leakage axiom is named for its routine. Its compiled type names the
   same `Prog` constant `vg-print` uses when printing the routine's bytes.
 - No file of VG's `lean/VerifiedGarbage/` holds a `sorry` or an `axiom`:
@@ -207,7 +208,7 @@ def links(vg, rev, doc, where):
             fail(f"{where} links {path}, which VG's {rev[:12]} lacks")
         n = None
         if line:
-            lines = read_lean(file).splitlines()
+            lines = read_lean(file).split("\n")
             n = int(line)
             # The line is the declaration's, or an attribute or docstring
             # line above it.
@@ -231,7 +232,7 @@ def citation_locations(vg):
                 if path not in sources:
                     src = read_lean(vg / path)
                     sources[path] = (
-                        "\n".join(line.strip() for line in src.splitlines()),
+                        "\n".join(line.strip() for line in src.split("\n")),
                         code_only(src, keep_lines=True).split("\n"),
                     )
                 src, code = sources[path]
@@ -248,9 +249,18 @@ def citation_locations(vg):
     return citations
 
 
-def check_citations(where, routine, required, cited):
+def check_citations(where, routine, required, cited, *, internal=False):
     if not required:
         fail(f"{where} covers {routine}, which has no entry in admin/vg-citations.toml")
+    if not internal:
+        has_artifact = any(path.startswith("lean/VerifiedGarbage/Artifacts/") for path, _ in required)
+        has_proof = any(
+            path.startswith("lean/VerifiedGarbage/Proof/") and
+            not path.startswith("lean/VerifiedGarbage/Proof/Variants/")
+            for path, _ in required
+        )
+        if not (has_artifact and has_proof):
+            fail(f"{where} covers {routine}, whose registry entry needs an artifact and its proof")
     for path, line in sorted(required - cited):
         fail(f"{where} covers {routine}, but does not cite its registration or proof at {path}#L{line}")
 
@@ -371,7 +381,7 @@ def main():
                         fail(f"{where} covers {r} without naming its contract {c}")
                     if not any(short in read_lean(vg / path) for path, _ in linked):
                         fail(f"{where} covers {r}, whose contract {c} is in none of the files it links")
-                check_citations(where, r, citations[arch].get(r), linked)
+                check_citations(where, r, citations[arch].get(r), linked, internal=r in internal)
             covered.update(routines)
             named += len(routines)
 

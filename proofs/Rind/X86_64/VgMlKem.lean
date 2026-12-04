@@ -33,8 +33,11 @@ namespace rind.x86_64
 
 /-- `vg_mlkem768_check_ek`'s and `vg_mlkem768_check_ek_avx2`'s
 `checkEkContract`, whose 1 the wrapper returns as `true`:
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/MlKem/X86_64/CheckEk.lean#L209 (`checkEk_verified`) and
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/MlKem/X86_64/CheckEkAvx2.lean#L297 (`checkEkAvx2_verified`). -/
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/MlKem/X86_64/CheckEkScrub.lean#L44 (`checkEk_scrubbed`) and
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/MlKem/X86_64/CheckEkScrub.lean#L56 (`checkEkAvx2_scrubbed`),
+registered at
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/MlKem/X86_64.lean#L20 and
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/MlKem/X86_64.lean#L21 (AVX2). -/
 @[step]
 axiom vg_mlkem768_check_ek_spec (self : low.x86_64.mlkem768_vg.Encaps)
     (ek : Std.Array U8 1184#usize) :

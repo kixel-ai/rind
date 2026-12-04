@@ -97,9 +97,10 @@ axiom ifma_crt_spec (self : low.x86_64.rsa_ifma.IfmaCrt) (out x dp dq qinv : Sli
           (VG.Spec.Rsa.i2osp (wordsNat (self.q.val.take self.w.val)) (8 * self.w.val))
           (dp.val.map (·.bv)) (dq.val.map (·.bv)) (qinv.val.map (·.bv))) ⦄
 
-/-- `precomputeAdx_verified`, VG's registration's `verified` for
+/-- `publicPrecomputeAdx_scrubbed`, VG's registration's `verified` for
 `vg_rsa_public_precompute_adx`, against `VG.Spec.Rsa.publicPrecomputeContract`:
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Rsa/X86_64/Instances.lean#L300
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Rsa/X86_64/Instances.lean#L353, registered at
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/Rsa/X86_64.lean#L20.
 
 `Precompute::precompute` passes the routine `pre` and the `k`-byte `n`,
 which the contract's precondition bounds, and scratch of `8w + 48` words for

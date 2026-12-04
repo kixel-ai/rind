@@ -70,7 +70,7 @@ axiom vg_chacha20_init_spec (st : VgState) (key : Std.Array U32 8#usize) (counte
 
 /-- VG's `vg_chacha20_apply_neon` on aarch64 meets
 `VG.Spec.ChaCha20.applyContract`
-([`Stream.apply_verified`](https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/ChaCha20/AArch64/Stream/ApplyCT.lean#L330)
+([`Fn.apply`](https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/ChaCha20/AArch64/Stream/Scrub.lean#L81)
 at its `neon` variant, which
 [`Artifacts/ChaCha20/AArch64.lean`](https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/ChaCha20/AArch64.lean#L27)
 registers as the code VG emits for `applyApi` with the suffix `neon`): if at
@@ -93,7 +93,7 @@ axiom vg_chacha20_apply_neon_spec (st : VgState) (data : Slice U8) :
 
 /-- VG's `vg_chacha20_apply_sve2` on aarch64 meets
 `VG.Spec.ChaCha20.applyContract`, as `vg_chacha20_apply_neon_spec` states,
-at `Stream.apply_verified`'s `sve2` variant. The pinned declarations also include
+at `Fn.apply`'s `sve2` variant. The pinned declarations also include
 https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/ChaCha20Xor/AArch64.lean#L15. -/
 @[step]
 axiom vg_chacha20_apply_sve2_spec (st : VgState) (t : low.aarch64.cpu.HaveSve2) (data : Slice U8) :

@@ -10,7 +10,7 @@ by the hash its `Pbkdf2` names: `vg_pbkdf2_hmac_sha1_sha2` and
 `vg_pbkdf2_hmac_sha256_sha2` on the crypto extension, and
 `vg_pbkdf2_hmac_sha384_sha512` and `vg_pbkdf2_hmac_sha512_sha512` on the
 SHA-512 instructions. Each axiom below restates VG's Lean theorem about one,
-its variant's `pbkdf2F`, about the wrapper with that hash, over VG's spec,
+`MdHash.pbkdf2_scrubbed` for its variant, about the wrapper with that hash, over VG's spec,
 which `Rind.VgPbkdf2` proves rind's: `vg_derive_spec` states the four as RFC
 8018's PBKDF2 over `Rind.Aarch64.HmacApi`'s `hmacOf`, which is what
 `Rind.Aarch64.Pbkdf2Vg` proves `Secret` derives.
@@ -39,9 +39,9 @@ length is its own, which no call changes.
 namespace rind.aarch64
 
 /-- `vg_pbkdf2_hmac_sha1_sha2` meets `pbkdf2Contract` of `VG.Spec.Hmac.sha1I`:
-`pbkdf2F` of
+`pbkdf2_scrubbed` for
 [`sha1Sha2`](https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/MdHash/AArch64.lean#L19)
-([`MdHash.pbkdf2F`](https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Pbkdf2/Md/AArch64/Variant.lean#L1153)),
+([`MdHash.pbkdf2_scrubbed`](https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Pbkdf2/Md/AArch64/Variant.lean#L1466)),
 which [`Artifacts/Pbkdf2Sha1/AArch64.lean`](https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/Pbkdf2Sha1/AArch64.lean#L18)
 registers for the code VG emits. -/
 @[step]
@@ -53,9 +53,9 @@ axiom vg_pbkdf2_hmac_sha1_sha2_spec (password salt : Slice U8) (c : U32) (out : 
         out.length = some (bv r.val) ⦄
 
 /-- `vg_pbkdf2_hmac_sha256_sha2` meets `pbkdf2Contract` of
-`VG.Spec.Hmac.sha256I`: `pbkdf2F` of
+`VG.Spec.Hmac.sha256I`: `pbkdf2_scrubbed` for
 [`sha256Sha2`](https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/MdHash/AArch64.lean#L31)
-([`MdHash.pbkdf2F`](https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Pbkdf2/Md/AArch64/Variant.lean#L1153)),
+([`MdHash.pbkdf2_scrubbed`](https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Pbkdf2/Md/AArch64/Variant.lean#L1466)),
 which [`Artifacts/Pbkdf2Sha256/AArch64.lean`](https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/Pbkdf2Sha256/AArch64.lean#L18)
 registers for the code VG emits. -/
 @[step]
@@ -67,9 +67,9 @@ axiom vg_pbkdf2_hmac_sha256_sha2_spec (password salt : Slice U8) (c : U32) (out 
         out.length = some (bv r.val) ⦄
 
 /-- `vg_pbkdf2_hmac_sha384_sha512` meets `pbkdf2Contract` of
-`VG.Spec.Hmac.sha384I`: `pbkdf2F` of
+`VG.Spec.Hmac.sha384I`: `pbkdf2_scrubbed` for
 [`sha384Sha3`](https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/MdHash/AArch64.lean#L36)
-([`MdHash.pbkdf2F`](https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Pbkdf2/Md/AArch64/Variant.lean#L1153)),
+([`MdHash.pbkdf2_scrubbed`](https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Pbkdf2/Md/AArch64/Variant.lean#L1466)),
 which [`Artifacts/Pbkdf2Sha384/AArch64.lean`](https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/Pbkdf2Sha384/AArch64.lean#L18)
 registers for the code VG emits. -/
 @[step]
@@ -81,9 +81,9 @@ axiom vg_pbkdf2_hmac_sha384_sha512_spec (password salt : Slice U8) (c : U32) (ou
         out.length = some (bv r.val) ⦄
 
 /-- `vg_pbkdf2_hmac_sha512_sha512` meets `pbkdf2Contract` of
-`VG.Spec.Hmac.sha512I`: `pbkdf2F` of
+`VG.Spec.Hmac.sha512I`: `pbkdf2_scrubbed` for
 [`sha512Sha3`](https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/MdHash/AArch64.lean#L40)
-([`MdHash.pbkdf2F`](https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Pbkdf2/Md/AArch64/Variant.lean#L1153)),
+([`MdHash.pbkdf2_scrubbed`](https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Pbkdf2/Md/AArch64/Variant.lean#L1466)),
 which [`Artifacts/Pbkdf2Sha512/AArch64.lean`](https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/Pbkdf2Sha512/AArch64.lean#L18)
 registers for the code VG emits. -/
 @[step]

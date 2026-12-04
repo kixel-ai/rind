@@ -17,8 +17,9 @@ one contract.
 namespace rind.aarch64
 
 /-- `vg_mlkem768_check_ek`'s `checkEkContract`, whose 1 the wrapper returns
-as `true`: https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/MlKem/AArch64/Residue.lean#L37
-(`checkEk768Cleared_verified`). -/
+as `true`: https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/MlKem/AArch64/Residue.lean#L54
+(`checkEk_scrubbed`), registered at
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/MlKem/AArch64.lean#L26. -/
 @[step]
 axiom vg_mlkem768_check_ek_spec (self : low.aarch64.mlkem768_vg.Encaps)
     (ek : Std.Array U8 1184#usize) :
@@ -40,8 +41,6 @@ caller discharges it from `check_ek`'s axiom for a key it imports, and from
 the encoding for one it generated. The pinned declarations also include
 https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/MlKem/AArch64.lean#L37 and
 https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/MlKem/AArch64.lean#L44 and
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/MlKem/AArch64/CallWipe.lean#L605 and
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/MlKem/AArch64/CallWipe.lean#L1064 and
 https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/Keccak/AArch64.lean#L12 and
 https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/Keccak/AArch64.lean#L15 and
 https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/KeccakX2/AArch64.lean#L14. -/

@@ -676,7 +676,9 @@ In `admin/prove vg`, `admin/vg-binding` checks which theorem covers each
 routine `admin/vg-bytes` checks. Each axiom names the contract VG's generated
 documentation gives its routine and links to a file naming that contract.
 It also cites the pinned declarations listed in `admin/vg-citations.toml`,
-including the variant selection when VG shares an artifact across routines.
+including the artifact's registration and verified proof, and the variant
+selection when VG shares an artifact across routines. Axioms for VG's internal routines
+cite their proofs directly.
 Every root in `admin/import-vg` needs its own binding or an explicit `UNCOVERED`
 entry. Routines called only by other VG routines can be covered through the
 calls in VG's text. The checker also scans VG's Lean source for `sorry` and
