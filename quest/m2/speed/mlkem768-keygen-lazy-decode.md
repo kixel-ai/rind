@@ -66,5 +66,4 @@ A separate Arrow Lake `perf stat` run pinned 250,000 keygens per binary to CPU 0
 
 ## Related
 
-- [ML-KEM-768's construction is proven](/quest/m4/verified/mlkem-construction.md) - proves `kpke_keygen` and `decaps_rind` in Lean
 - [ML-KEM-768 earns the ✓ from pyca/verified-garbage's proof](/quest/m4/verified/mlkem-vg.md) - composes the VG and rind paths

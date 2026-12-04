@@ -1,29 +1,28 @@
 import Rind.Slice
-import Rind.Aarch64.MlKemKeygen
-import Rind.Aarch64.CtEqual
-open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.mlkem rind.spec.s2n rind.aarch64.mlkem
+import Rind.X86_64.MlKemKeygen
+import Rind.X86_64.CtEqual
+open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.mlkem rind.spec.s2n rind.x86_64.mlkem
 
 /-!
-# ML-KEM-768's key encapsulation on aarch64
+# ML-KEM-768's key encapsulation on x86_64
 
 FIPS 203's `ML-KEM.KeyGen_internal`, `Encaps_internal`, and `Decaps_internal`
 for ML-KEM-768, and the encapsulation key check, over K-PKE's proofs,
 SHA-3's contexts and sponge, and the constant-time compare: `encaps_rind`
 and `decaps_rind` are the Fujisaki-Okamoto transform (`encaps_rind_fips`,
 `decaps_rind_fips`), and the `_mitigated` entry points each `Params` method
-calls reach them where rind's arithmetic runs. aarch64 never runs
-pyca/verified-garbage's key generation or decapsulation, and runs its
-encapsulation only on the SHA-3 instructions, so the encapsulation theorems
-assume `low::aarch64::mlkem768_vg::Encaps::check` finds none
-(`NoVgEncaps`). Each theorem that samples a matrix assumes `SampleNTT`
-finishes on its inputs (`Halts`), which no proof shows for every input.
+calls reach them where rind's arithmetic runs: key generation where
+pyca/verified-garbage's does not run (`vg_key_pair` finds none), and
+decapsulation for a key that holds its decoded form. Each theorem that samples
+a matrix assumes `SampleNTT` finishes on its inputs (`Halts`), which no proof
+shows for every input.
 -/
 
-namespace rind.aarch64
+namespace rind.x86_64
 
 namespace MlKemKem
 
-open MlKemCoding MlKemRoutines MlKemPoly MlKemPke MlKemEncrypt MlKemSample MlKemKeygen
+open MlKemCoding MlKemLayout MlKemPoly MlKemPke MlKemEncrypt MlKemSample MlKemKeygen
 open MlKemCbd (toVec_toList shake256_congr)
 
 /-! ## The constant-time copy and compare -/
@@ -121,7 +120,7 @@ theorem bv_append32 (m h : Std.Array U8 32#usize) :
 /-- `encaps_rind` is FIPS 203's `ML-KEM.Encaps_internal` for ML-KEM-768, given
 the key's hash `H(E)` and a decoded form whose `t̂` and transposed matrix are
 those `E` encodes. -/
-theorem encaps_rind_fips (h : RunsSha3) {X : Type}
+theorem encaps_rind_fips (hv : Simd) (h : RunsSha3) {X : Type}
     (P : mid.mlkem.Params X Vec Mat EkBytes CtBytes DkBytes Cache Enc) (hP : Is768 P)
     (ek : mid.mlkem.EncapKey X Vec Mat EkBytes CtBytes DkBytes Cache Enc) (E : 𝔹 1184)
     (hh : toVec 32 ek.h_ek.val ek.h_ek.property = H E)
@@ -155,7 +154,7 @@ theorem encaps_rind_fips (h : RunsSha3) {X : Type}
     apply toVec_congr
     rw [Std.Array.from_val, hrv, hs2v]
     simp [sub, List.take_of_length_le, hkrl]
-  step with kpke_encrypt_fips h P hP D E hD m _ as ⟨c, hc⟩
+  step with kpke_encrypt_fips hv h P hP D E hD m _ as ⟨c, hc⟩
   refine ⟨?_, ?_⟩
   · rw [show (Encaps_internal .ML_KEM_768 E (toVec 32 m.val m.property)).1 =
       (G (toVec 32 m.val m.property ‖ H E)).1 from rfl, ← hK]
@@ -233,7 +232,7 @@ theorem decaps_eq (dkp : Enc) (ek : EkBytes) (hh z : Std.Array U8 32#usize) (c :
 
 /-- `decaps_rind` is FIPS 203's `ML-KEM.Decaps_internal` for ML-KEM-768 on the
 encoding of the key's fields, given the decoded form of its encapsulation key. -/
-theorem decaps_rind_fips (h : RunsSha3) {X : Type}
+theorem decaps_rind_fips (hv : Simd) (h : RunsSha3) {X : Type}
     (P : mid.mlkem.Params X Vec Mat EkBytes CtBytes DkBytes Cache Enc) (hP : Is768 P)
     (key : mid.mlkem.DecapKey X Vec Mat EkBytes CtBytes DkBytes Cache Enc)
     (D : mid.mlkem.Decoded X Vec Mat EkBytes CtBytes DkBytes Cache Enc) (hD : key.ek_pke.decoded = some D)
@@ -246,7 +245,7 @@ theorem decaps_rind_fips (h : RunsSha3) {X : Type}
   unfold mid.mlkem.DecapKey.decaps_rind
   simp only [hP.ct.as_ref, hD]
   -- `m' ← K-PKE.Decrypt(dkPKE, c)`.
-  step with kpke_decrypt_fips P hP key c as ⟨m', hm'⟩
+  step with kpke_decrypt_fips hv P hP key c as ⟨m', hm'⟩
   -- `(K', r') ← G(m' ‖ h)`.
   step with sha3ctx_new_spec 72#usize 64#usize (by decide) (by decide) as ⟨g, hg⟩
   step as ⟨s, hs⟩
@@ -289,7 +288,7 @@ theorem decaps_rind_fips (h : RunsSha3) {X : Type}
   step as ⟨s5, back, hs5, hback⟩
   step with squeezing_squeeze_spec h (by decide) ss _ _ 0 hss s5 as ⟨ss', s6, hs6l, hs6, _⟩
   -- `c' ← K-PKE.Encrypt(ek, m', r')`.
-  step with kpke_encrypt_fips h P hP D _ hDH m' _ as ⟨c', hc'⟩
+  step with kpke_encrypt_fips hv h P hP D _ hDH m' _ as ⟨c', hc'⟩
   step as ⟨s7, hs7⟩
   step with ct_equal_spec h.2.1 s4 s7 as ⟨b, hb⟩
   step with ct_copy_spec b _ _ as ⟨a4, ha4⟩
@@ -314,12 +313,6 @@ theorem decaps_rind_fips (h : RunsSha3) {X : Type}
 
 /-! ## The entry points -/
 
-theorem vg_key_pair_none {X : Type} (P : mid.mlkem.Params X Vec Mat EkBytes CtBytes DkBytes Cache Enc)
-    (hP : Is768 P) : mid.mlkem.vg_key_pair P = ok none := by
-  unfold mid.mlkem.vg_key_pair
-  simp only [hP.K, bind_ok]
-  rfl
-
 /-- The seed's `d`, its first 32 bytes. -/
 abbrev seedD (seed : Std.Array U8 64#usize) : 𝔹 32 :=
   toVec 32 (sub seed.val 0 32) (sub_length _ _ _ (by have : seed.val.length = 64 := seed.property; omega))
@@ -336,12 +329,13 @@ theorem keygen_internal_snd (d z : 𝔹 32) :
   simp only [Vector.toList_cast, vappend_toList]
 
 /-- `keygen_mitigated`, which `Params::keygen` runs, is FIPS 203's
-`ML-KEM.KeyGen_internal` for ML-KEM-768 on aarch64, which runs rind's
-arithmetic, from the seed `d ‖ z`: the key's encapsulation key holds `ek`
-(`EkHolds`) and its fields encode `dk`, given that `SampleNTT` finishes on each
-of the matrix's inputs. -/
-theorem keygen_mitigated_fips (h : RunsSha3) {X : Type}
-    (P : mid.mlkem.Params X Vec Mat EkBytes CtBytes DkBytes Cache Enc) (hP : Is768 P) (seed : Std.Array U8 64#usize)
+`ML-KEM.KeyGen_internal` for ML-KEM-768 where rind's arithmetic runs, which
+pyca/verified-garbage's key generation does not (`hvk`), from the seed
+`d ‖ z`: the key's encapsulation key holds `ek` (`EkHolds`) and its fields
+encode `dk`, given that `SampleNTT` finishes on each of the matrix's inputs. -/
+theorem keygen_mitigated_fips (hv : Simd) (h : RunsSha3) {X : Type}
+    (P : mid.mlkem.Params X Vec Mat EkBytes CtBytes DkBytes Cache Enc) (hP : Is768 P)
+    (hvk : mid.mlkem.vg_key_pair P = ok none) (seed : Std.Array U8 64#usize)
     (hH : ∀ i : ℕ, i < 3 → ∀ j : ℕ, j < 3 → Halts ((kgG (seedD seed)).1 ‖ #v[(j : Byte)] ‖ #v[(i : Byte)]).toList) :
     mid.mlkem.DecapKey.keygen_mitigated P seed ⦃ key =>
       toVec 1184 key.ek_pke.bytes.val key.ek_pke.bytes.property =
@@ -351,7 +345,7 @@ theorem keygen_mitigated_fips (h : RunsSha3) {X : Type}
         EkHolds key.ek_pke (toVec 1184 key.ek_pke.bytes.val key.ek_pke.bytes.property) ⦄ := by
   have hsl : seed.val.length = 64 := seed.property
   unfold mid.mlkem.DecapKey.keygen_mitigated
-  simp only [vg_key_pair_none P hP, bind_ok]
+  simp only [hvk, bind_ok]
   step as ⟨s, hs⟩
   step as ⟨d1, z1, hdl, hzl, hdv, hzv⟩
   have hzl' : z1.length = 32 := by rw [hzl]; show s.val.length - 32 = 32; rw [hs, Std.Array.val_to_slice, hsl]
@@ -365,7 +359,7 @@ theorem keygen_mitigated_fips (h : RunsSha3) {X : Type}
     apply toVec_congr
     rw [Std.Array.from_val, hzv, hs, Std.Array.val_to_slice]
     simp [sub, List.take_of_length_le, hsl]
-  step with kpke_keygen_fips h P hP _ (by rw [hd]; exact hH) as ⟨ek, dk, hek, hdk, hk⟩
+  step with kpke_keygen_fips hv h P hP _ (by rw [hd]; exact hH) as ⟨ek, dk, hek, hdk, hk⟩
   rw [hd] at hek hdk
   refine ⟨hek, ?_, hk⟩
   apply Vector.toList_inj.mp
@@ -375,10 +369,10 @@ theorem keygen_mitigated_fips (h : RunsSha3) {X : Type}
   simp only [bv, List.map_append, toVec_toList]
 
 /-- `decaps_mitigated`, which `Params::decaps` runs, is FIPS 203's
-`ML-KEM.Decaps_internal` for ML-KEM-768 on aarch64, which runs rind's
-arithmetic, for a key whose encapsulation key holds its decoded form, as every
-key rind makes on aarch64 does. -/
-theorem decaps_mitigated_fips (h : RunsSha3) {X : Type}
+`ML-KEM.Decaps_internal` for ML-KEM-768, through rind's arithmetic, for a key
+whose encapsulation key holds its decoded form, as every key rind's key
+generation makes does. -/
+theorem decaps_mitigated_fips (hv : Simd) (h : RunsSha3) {X : Type}
     (P : mid.mlkem.Params X Vec Mat EkBytes CtBytes DkBytes Cache Enc) (hP : Is768 P)
     (key : mid.mlkem.DecapKey X Vec Mat EkBytes CtBytes DkBytes Cache Enc)
     (D : mid.mlkem.Decoded X Vec Mat EkBytes CtBytes DkBytes Cache Enc) (hD : key.ek_pke.decoded = some D)
@@ -389,7 +383,7 @@ theorem decaps_mitigated_fips (h : RunsSha3) {X : Type}
           (toVec 1088 c.val c.property) ⦄ := by
   unfold mid.mlkem.DecapKey.decaps_mitigated
   simp only [hD, core.option.Option.is_some, Option.isSome_some, ↓reduceIte]
-  exact decaps_rind_fips h P hP key D hD hDH c
+  exact decaps_rind_fips hv h P hP key D hD hDH c
 
 theorem decoded_clone {X : Type} (P : mid.mlkem.Params X Vec Mat EkBytes CtBytes DkBytes Cache Enc) (hP : Is768 P)
     (D : mid.mlkem.Decoded X Vec Mat EkBytes CtBytes DkBytes Cache Enc) :
@@ -398,49 +392,6 @@ theorem decoded_clone {X : Type} (P : mid.mlkem.Params X Vec Mat EkBytes CtBytes
   unfold mid.mlkem.Decoded.Insts.CoreCloneClone.clone mid.mlkem.Coeffs.Insts.CoreCloneClone.clone
   simp only [hP.vec.clone, hP.mat.clone, bind_ok]
   erw [bind_ok, bind_ok]
-
-/-- pyca/verified-garbage's encapsulation does not run here: the CPU lacks the
-SHA-3 instructions it needs, so its check finds no token. -/
-def NoVgEncaps : Prop := low.aarch64.mlkem768_vg.Encaps.check = ok none
-
-theorem vg_encaps_none (hvg : NoVgEncaps) {X : Type}
-    (P : mid.mlkem.Params X Vec Mat EkBytes CtBytes DkBytes Cache Enc) (hP : Is768 P) :
-    mid.mlkem.vg_encaps P = ok none := by
-  unfold mid.mlkem.vg_encaps
-  simp only [hP.K, bind_ok]
-  exact hvg
-
-/-- `encaps_mitigated`, which `Params::encaps` runs, is FIPS 203's
-`ML-KEM.Encaps_internal` for ML-KEM-768 on aarch64 without the SHA-3
-instructions, where rind's arithmetic runs, for an encapsulation key whose
-bytes are `E`: through its decoded form and hash, if it holds them, and
-otherwise through `Decoded::new`, given that `SampleNTT` finishes on each of
-the matrix's inputs. -/
-theorem encaps_mitigated_fips (h : RunsSha3) (hvg : NoVgEncaps) {X : Type}
-    (P : mid.mlkem.Params X Vec Mat EkBytes CtBytes DkBytes Cache Enc) (hP : Is768 P)
-    (ek : mid.mlkem.EncapKey X Vec Mat EkBytes CtBytes DkBytes Cache Enc) (E : 𝔹 1184)
-    (hE : toVec 1184 ek.bytes.val ek.bytes.property = E)
-    (hdec : ∀ D, ek.decoded = some D → EkDecoded D E ∧ toVec 32 ek.h_ek.val ek.h_ek.property = H E)
-    (hH : ek.decoded = none → ∀ i : ℕ, i < 3 → ∀ j : ℕ, j < 3 →
-      Halts (slice E 1152 32 ‖ #v[(i : Byte)] ‖ #v[(j : Byte)]).toList)
-    (m : mid.mlkem.Message) :
-    mid.mlkem.EncapKey.encaps_mitigated P ek m ⦃ r =>
-      toVec 32 r.1.val r.1.property = (Encaps_internal .ML_KEM_768 E (toVec 32 m.val m.property)).1 ∧
-        toVec 1088 r.2.val r.2.property = (Encaps_internal .ML_KEM_768 E (toVec 32 m.val m.property)).2 ⦄ := by
-  unfold mid.mlkem.EncapKey.encaps_mitigated
-  simp only [low.ct.secret_slice, Array.to_slice_mut,
-    uncurry_apply_pair, Array.from_slice_self, lift, bind_ok]
-  cases hd : ek.decoded with
-  | some D =>
-    obtain ⟨hD, hh⟩ := hdec D hd
-    exact encaps_rind_fips h P hP ek E hh D hD m
-  | none =>
-    simp only [vg_encaps_none hvg P hP, hP.ek.clone, bind_ok]
-    subst hE
-    step with decoded_new_spec h P hP ek.bytes (hH hd) as ⟨D, hD⟩
-    simp only [decoded_clone P hP, bind_ok]
-    step with encap_key_new_spec h P hP ek.bytes _ as ⟨ek', hb', hh', hs', hd'⟩
-    exact encaps_rind_fips h P hP ek' _ (h_eq _ _ _ (by rw [toVec_toList]; exact hh')) _ hD m
 
 /-! ## The encapsulation key check -/
 
@@ -470,61 +421,6 @@ theorem keycheck_iff (E : 𝔹 1184) :
   unfold enc3
   simp (disch := decide) only [vget!]
 
-/-- `parse_mitigated`, which `Params::parse` runs, is FIPS 203's encapsulation
-key check for ML-KEM-768 on aarch64 without the SHA-3 instructions, where
-rind's arithmetic runs: it accepts the key exactly when `Encaps.KeyCheck` does,
-and the key it returns holds its bytes, their hash, and its decoded form
-(`EkHolds`), given that `SampleNTT` finishes on each of the matrix's inputs,
-which it samples before the check. -/
-theorem parse_mitigated_fips (h : RunsSha3) (hvg : NoVgEncaps) {X : Type}
-    (P : mid.mlkem.Params X Vec Mat EkBytes CtBytes DkBytes Cache Enc) (hP : Is768 P) (input : EkBytes)
-    (hH : ∀ i : ℕ, i < 3 → ∀ j : ℕ, j < 3 →
-      Halts (slice (toVec 1184 input.val input.property) 1152 32 ‖ #v[(i : Byte)] ‖ #v[(j : Byte)]).toList) :
-    mid.mlkem.EncapKey.parse_mitigated P input ⦃ r => match r with
-      | .Ok ek => Encaps.KeyCheck .ML_KEM_768 (toVec 1184 input.val input.property) = true ∧
-          EkHolds ek (toVec 1184 input.val input.property)
-      | .Err _ => Encaps.KeyCheck .ML_KEM_768 (toVec 1184 input.val input.property) = false ⦄ := by
-  have hil : input.val.length = 1184 := input.property
-  unfold mid.mlkem.EncapKey.parse_mitigated
-  simp only [vg_encaps_none hvg P hP, hP.K, hP.ek.as_ref, hP.enc.as_ref, hP.ek.clone, bind_ok]
-  step with decoded_new_spec h P hP input hH as ⟨D, hD⟩
-  obtain ⟨⟨th, ⟨⟩⟩, ta⟩ := D
-  step as ⟨s, hs⟩
-  step as ⟨i1, hi1⟩
-  step as ⟨t_hat, ht1, ht2⟩
-  refine WP.spec_bind (to_bytes_spec P.VectorInst hP.vec hP.enc th _ hD.t_hat) ?_
-  intro enc henc
-  step as ⟨s1, hs1⟩
-  step with as_flattened_spec s1 (by rw [array_length s1 enc hs1]; scalar_tac) as ⟨s2, hs2⟩
-  step with slice_ne_spec t_hat s2 as ⟨b, hb⟩
-  have hts : bv t_hat.val = (slice (toVec 1184 input.val input.property) 0 1152).toList := by
-    rw [slice_toVec, toVec_toList, ht1, hi1, hs]
-    simp [List.slice, sub]
-  have hencb : bv s2.val = enc3 (fun j =>
-      (PolyVector.ByteDecode (k := k .ML_KEM_768) 12 (slice (toVec 1184 input.val input.property) 0 1152))[j]!) := by
-    rw [hs2, hs1]
-    exact bv_flat3 enc.val enc.property _ (fun j hj => henc j hj)
-  have hkc : b = true ↔ Encaps.KeyCheck .ML_KEM_768 (toVec 1184 input.val input.property) = false := by
-    rw [hb, ← Bool.not_eq_true, keycheck_iff, ← hts, ← hencb, ne_eq, bv_inj, eq_comm]
-  split
-  · rename_i hbt
-    have hk := hkc.mp hbt
-    unfold error.Error.Insts.CoreConvertFromKeyFormatError.from
-    simp only [bind_ok, WP.spec_ok]
-    exact hk
-  · rename_i hbf
-    have hk : Encaps.KeyCheck .ML_KEM_768 (toVec 1184 input.val input.property) = true := by
-      cases hc : Encaps.KeyCheck .ML_KEM_768 (toVec 1184 input.val input.property)
-      · exact absurd (hkc.mpr hc) hbf
-      · rfl
-    step with encap_key_new_spec h P hP input _ as ⟨ek, hb', hh', hs', hd'⟩
-    have hh2 : bv ek.h_ek.val = sha3_256 (toVec 1184 ek.bytes.val ek.bytes.property).toList := by
-      rw [toVec_toList, hb']; exact hh'
-    refine ⟨hk, ⟨by rw [hb'], ?_, hs', _, hd', hD⟩⟩
-    rw [h_eq _ _ _ hh2]
-    congr 1
-    rw [hb']
-
 end MlKemKem
 
-end rind.aarch64
+end rind.x86_64

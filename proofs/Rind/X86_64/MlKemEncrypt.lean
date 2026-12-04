@@ -1,42 +1,43 @@
-import Rind.Aarch64.MlKemPke
-import Rind.Aarch64.MlKemCbd
-open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.mlkem rind.spec.s2n rind.aarch64.mlkem
+import Rind.X86_64.MlKemPke
+import Rind.X86_64.MlKemCbd
+open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.mlkem rind.spec.s2n rind.x86_64.mlkem
 
 /-!
-# K-PKE's encryption on aarch64
+# K-PKE's encryption on x86_64
 
 `Decoded::kpke_encrypt` for ML-KEM-768, over `MlKemPoly`'s vector specs and
 `MlKemCbd`'s noise: given a decoded encapsulation key whose `t̂` and
 transposed matrix are FIPS 203's, it is `K-PKE.Encrypt`.
 -/
 
-namespace rind.aarch64
+namespace rind.x86_64
 
 namespace MlKemEncrypt
 
-open MlKemCoding MlKemRoutines MlKemGeneric MlKemPoly MlKemPke
+open MlKemCoding MlKemLayout MlKemPoly MlKemPke
 open MlKemCbd (cbd2 get2 sample_poly_cbd_spec try_from_mut_spec unwrap_mut_spec toVec_toList)
+open low.generic.mlkem (MlkemMulCache)
 
 /-! ## The matrix-vector product -/
 
 theorem rank9 : mid.mlkem.rank 9#usize = ok 3#usize := by
   unfold mid.mlkem.rank; rfl
 
-theorem mul_and_inverse_ntt_loop_spec {Enc : Type}
-    (vec : mid.mlkem.Vector (Std.Array Poly 3#usize) (Std.Array (Std.Array I16 128#usize) 3#usize) Enc)
-    (h1 : IsArray vec.FixedArraySelfArrayI16256Inst) (h2 : IsArray vec.FixedArraySelf_MulCacheArrayI16128Inst)
+theorem mul_and_inverse_ntt_loop_spec (hv : Simd) {Enc : Type}
+    (vec : mid.mlkem.Vector (Std.Array Poly 3#usize) (Std.Array MlkemMulCache 3#usize) Enc)
+    (h1 : IsArray vec.FixedArraySelfMlkemPolyInst) (h2 : IsArray vec.FixedArraySelf_MulCacheMlkemMulCacheInst)
     (mat : mid.mlkem.FixedArray (Std.Array Poly 9#usize) Poly)
     (a : Slice Poly) (ha : a.length = 9) (y : Std.Array Poly 3#usize)
-    (yc : Std.Array (Std.Array I16 128#usize) 3#usize) (A : ℕ → ℕ → Polynomial) (Y : ℕ → Polynomial)
-    (hA : ∀ i < 3, ∀ j < 3, Holds (-4096) 4096 256 (a.val[3 * i + j]!).val (A i j))
-    (hy : ∀ j < 3, Congr (y.val[j]!).val (Y j)) (hc : ∀ j < 3, CacheHolds (yc.val[j]!).val (Y j))
+    (yc : Std.Array MlkemMulCache 3#usize) (A : ℕ → ℕ → Polynomial) (Y : ℕ → Polynomial)
+    (hA : ∀ i < 3, ∀ j < 3, NHolds (-4096) 4096 (a.val[3 * i + j]!).val (A i j))
+    (hy : ∀ j < 3, NCongr (y.val[j]!).val (Y j)) (hc : ∀ j < 3, CacheHolds (yc.val[j]!).val (Y j))
     (rows : Slice Poly) (hl : rows.length = 3)
     (it : core.ops.range.Range Usize) (hs : it.start.val = 0) (he : it.end.val = 3) :
     mid.mlkem.CoeffsMNtt.mul_and_inverse_ntt_loop mat vec it (y, ()) (yc, ()) a 3#usize rows ⦃ r =>
-      r.length = 3 ∧ ∀ i < 3, Mont (r.val[i]!).val (dot3 (A i) Y) ⦄ := by
+      r.length = 3 ∧ ∀ i < 3, NMont (r.val[i]!).val (dot3 (A i) Y) ⦄ := by
   unfold mid.mlkem.CoeffsMNtt.mul_and_inverse_ntt_loop
   apply WP.spec_mono (slice_loop (α := Poly) 3 (fun _ _ _ => True)
-    (fun i _ b => Mont b.val (dot3 (A i) Y)) _ ?_ rows hl (fun _ _ => trivial) it hs he)
+    (fun i _ b => NMont b.val (dot3 (A i) Y)) _ ?_ rows hl (fun _ _ => trivial) it hs he)
   · intro r hr
     exact hr
   · intro it s he hs hl _
@@ -59,7 +60,7 @@ theorem mul_and_inverse_ntt_loop_spec {Enc : Type}
         rw [hs1, List.getElem!_slice _ _ _ _ ⟨by scalar_tac, by scalar_tac⟩]
         congr 1
         scalar_tac
-      step with basemul_spec r0 s s1 s2 (A it.start.val) Y hsl (array_length s1 y hs1')
+      step with basemul_spec hv r0 s s1 s2 (A it.start.val) Y hsl (array_length s1 y hs1')
           (array_length s2 yc hs2') (fun j hj => by rw [hsv j hj]; exact hA _ (by omega) j hj)
           (fun j hj p hp => by rw [hs1']; exact hy j hj p hp) (by rw [hs2']; exact hc) as ⟨a2, ha2⟩
       refine ⟨by rw [he1]; exact he, hst, by omega, by rw [set_length]; exact hl,
@@ -70,16 +71,16 @@ theorem mul_and_inverse_ntt_loop_spec {Enc : Type}
 
 /-- `Coeffs::mul_and_inverse_ntt`: row `i`'s `NTTInv` of the scalar product of
 the matrix's row `i` and `y`, given `y`'s mulcache. -/
-theorem mul_and_inverse_ntt_spec {Enc : Type}
-    (vec : mid.mlkem.Vector (Std.Array Poly 3#usize) (Std.Array (Std.Array I16 128#usize) 3#usize) Enc)
-    (h1 : IsArray vec.FixedArraySelfArrayI16256Inst) (h2 : IsArray vec.FixedArraySelf_MulCacheArrayI16128Inst)
+theorem mul_and_inverse_ntt_spec (hv : Simd) {Enc : Type}
+    (vec : mid.mlkem.Vector (Std.Array Poly 3#usize) (Std.Array MlkemMulCache 3#usize) Enc)
+    (h1 : IsArray vec.FixedArraySelfMlkemPolyInst) (h2 : IsArray vec.FixedArraySelf_MulCacheMlkemMulCacheInst)
     (mat : mid.mlkem.FixedArray (Std.Array Poly 9#usize) Poly) (hm : IsArray mat)
     (a : Std.Array Poly 9#usize) (y : Std.Array Poly 3#usize)
-    (yc : Std.Array (Std.Array I16 128#usize) 3#usize) (A : ℕ → ℕ → Polynomial) (Y : ℕ → Polynomial)
-    (hA : ∀ i < 3, ∀ j < 3, Holds (-4096) 4096 256 (a.val[3 * i + j]!).val (A i j))
-    (hy : ∀ j < 3, Congr (y.val[j]!).val (Y j)) (hc : ∀ j < 3, CacheHolds (yc.val[j]!).val (Y j)) :
+    (yc : Std.Array MlkemMulCache 3#usize) (A : ℕ → ℕ → Polynomial) (Y : ℕ → Polynomial)
+    (hA : ∀ i < 3, ∀ j < 3, NHolds (-4096) 4096 (a.val[3 * i + j]!).val (A i j))
+    (hy : ∀ j < 3, NCongr (y.val[j]!).val (Y j)) (hc : ∀ j < 3, CacheHolds (yc.val[j]!).val (Y j)) :
     mid.mlkem.CoeffsMNtt.mul_and_inverse_ntt mat vec (a, ()) (y, ()) (yc, ()) ⦃ r =>
-      VHolds (-26624) 26624 3 r.1.val (fun i => NTTInv (dot3 (A i) Y)) ⦄ := by
+      VHolds (-26631) 26631 3 r.1.val (fun i => NTTInv (dot3 (A i) Y)) ⦄ := by
   unfold mid.mlkem.CoeffsMNtt.mul_and_inverse_ntt
   simp only [zero_eq _ h1, hm.as_ref, h1.as_mut]
   apply spec_bind_ok
@@ -92,9 +93,9 @@ theorem mul_and_inverse_ntt_spec {Enc : Type}
   rw [hk]
   apply spec_bind_ok
   step as ⟨rows, back, hrv, hrl, hback⟩
-  step with mul_and_inverse_ntt_loop_spec vec h1 h2 mat sl hal y yc A Y (by rw [has]; exact hA) hy hc rows
+  step with mul_and_inverse_ntt_loop_spec hv vec h1 h2 mat sl hal y yc A Y (by rw [has]; exact hA) hy hc rows
       hrl { start := 0#usize, «end» := 3#usize } rfl rfl as ⟨rows1, hl1, hq1⟩
-  apply WP.spec_mono (inverse_ntt_spec vec h1 (back rows1) (fun i => dot3 (A i) Y)
+  apply WP.spec_mono (inverse_ntt_spec hv vec h1 (back rows1) (fun i => dot3 (A i) Y)
     (fun i hi => by rw [hback _ hl1]; exact hq1 i hi))
   intro r hr
   exact hr
@@ -235,7 +236,7 @@ theorem split3 (l : List U8) (h : l.length = 960) :
 /-- `len` bytes of `l` from `off` are `B`'s. -/
 def BytesAt (l : List U8) (off len : ℕ) (B : 𝔹 len) : Prop := bv (sub l off len) = B.toList
 
-theorem compress_d10_vector_spec (out : Slice U8) (hl : out.length = 960) (polys : Slice Poly)
+theorem compress_d10_vector_spec (hv : Simd) (out : Slice U8) (hl : out.length = 960) (polys : Slice Poly)
     (hp : polys.length = 3) (F : ℕ → Polynomial) (h : VHolds 0 3328 3 polys.val F) :
     mid.mlkem.compress_d10_vector out polys ⦃ r => r.length = 960 ∧
       ∀ j < 3, BytesAt r.val (320 * j) 320 (ByteEncode 10 (Polynomial.Compress 10 (F j))) ⦄ := by
@@ -261,7 +262,7 @@ theorem compress_d10_vector_spec (out : Slice U8) (hl : out.length = 960) (polys
       step with unwrap_mut_spec core.fmt.DebugTryFromSliceError _ as ⟨a1, uback, ha1, huback⟩
       subst ha1
       step as ⟨a, ha⟩
-      step with mlkem_compress_d10_spec _ a (F it.start.val)
+      step with poly_compress_d10_spec hv _ a (F it.start.val)
           (by rw [ha, ← getElem!_pos]; exact h _ (by omega)) as ⟨out2, hout2⟩
       refine ⟨by rw [he1]; exact he, hst, by omega, ?_, fun j hj => ?_⟩
       · rw [hback, Slice.setSlice!_length]; exact hsl
@@ -288,8 +289,8 @@ theorem compress_d10_vector_spec (out : Slice U8) (hl : out.length = 960) (polys
 transposed matrix's `A`, row by row, each coefficient in `[0, q)`. -/
 structure DecodedHolds {X : Type} (d : mid.mlkem.Decoded X Vec Mat EkBytes CtBytes DkBytes Cache Enc)
     (T : ℕ → Polynomial) (A : ℕ → ℕ → Polynomial) : Prop where
-  t_hat : VHolds 0 3328 3 d.t_hat_coeffs.1.val T
-  mat : ∀ i < 3, ∀ j < 3, Holds 0 3328 256 (d.transpose_a_hat.1.val[3 * i + j]!).val (A i j)
+  t_hat : NVHolds 0 3328 3 d.t_hat_coeffs.1.val T
+  mat : ∀ i < 3, ∀ j < 3, NHolds 0 3328 (d.transpose_a_hat.1.val[3 * i + j]!).val (A i j)
 
 /-- A K-PKE ciphertext of ML-KEM-768: `ByteEncode_10(Compress_10(u_j))` for
 each `j`, then `ByteEncode_4(Compress_4(v))`. -/
@@ -309,7 +310,7 @@ def encV (T : ℕ → Polynomial) (m r : Std.Array U8 32#usize) : Polynomial :=
 theorem ETA2_eq : mid.mlkem.ETA2 = 2#usize := by unfold mid.mlkem.ETA2; rfl
 
 /-- `kpke_encrypt` writes the ciphertext of rind's `u` and `v`. -/
-theorem kpke_encrypt_spec (h : RunsSha3) {X : Type}
+theorem kpke_encrypt_spec (hv : Simd) (h : RunsSha3) {X : Type}
     (P : mid.mlkem.Params X Vec Mat EkBytes CtBytes DkBytes Cache Enc) (hP : Is768 P)
     (d : mid.mlkem.Decoded X Vec Mat EkBytes CtBytes DkBytes Cache Enc) (T : ℕ → Polynomial)
     (A : ℕ → ℕ → Polynomial) (hd : DecodedHolds d T A) (m : mid.mlkem.Message)
@@ -360,15 +361,15 @@ theorem kpke_encrypt_spec (h : RunsSha3) {X : Type}
     rw [ite_eq_right (by rw [hl5, hs3l]; omega), hl5, hs3l, hi2v] at this
     exact this
   -- `ŷ` and its mulcache.
-  refine WP.spec_bind (ntt_spec _ hP.vec (back s2) (cbd2 r)
+  refine WP.spec_bind (ntt_spec hv _ hP.vec (back s2) (cbd2 r)
     (fun j hj => Holds.mono (hy j hj) (by norm_num) (by norm_num))) ?_
   rintro ⟨yh, pdy⟩ hyh
-  refine WP.spec_bind (mul_cache_spec P.VectorInst hP.vec hP.cache yh _ (fun j hj => Holds.congr (hyh j hj))) ?_
+  refine WP.spec_bind (mul_cache_spec hv P.VectorInst hP.vec hP.cache yh _ (fun j hj => (hyh j hj).ncongr)) ?_
   rintro ⟨yc, pdc⟩ hyc
   -- `u`.
-  refine WP.spec_bind (mul_and_inverse_ntt_spec P.VectorInst hP.vec hP.cache P.FixedArraySelf_MatrixArrayI16256Inst
-    hP.mat d.transpose_a_hat.1 yh yc A _ (fun i hi j hj => Holds.mono (hd.mat i hi j hj) (by norm_num) (by norm_num))
-    (fun j hj => Holds.congr (hyh j hj)) hyc) ?_
+  refine WP.spec_bind (mul_and_inverse_ntt_spec hv P.VectorInst hP.vec hP.cache P.FixedArraySelf_MatrixMlkemPolyInst
+    hP.mat d.transpose_a_hat.1 yh yc A _ (fun i hi j hj => (hd.mat i hi j hj).mono (by norm_num) (by norm_num))
+    (fun j hj => (hyh j hj).ncongr) hyc) ?_
   rintro ⟨cu, pdcu⟩ hcu
   dsimp only at hcu
   refine WP.spec_bind (vadd_spec _ hP.vec cu (back3 s5) (fun j hj p hp => by
@@ -377,7 +378,7 @@ theorem kpke_encrypt_spec (h : RunsSha3) {X : Type}
     constructor <;> omega)) ?_
   rintro ⟨u, pdu⟩ hu
   dsimp only at hu
-  refine WP.spec_bind (reduce_in_place_spec _ hP.vec _ u (encU A r) (fun j hj p hp => by
+  refine WP.spec_bind (reduce_in_place_spec hv _ hP.vec _ u (encU A r) (fun j hj p hp => by
     rw [hu j hj p hp, encU, add_get _ _ p hp, ← (hcu j hj p hp).2.2, ← (he1 j hj p hp).2.2]
     push_cast
     rfl)) ?_
@@ -387,8 +388,8 @@ theorem kpke_encrypt_spec (h : RunsSha3) {X : Type}
   refine WP.spec_bind (from_message_bits_spec m) ?_
   rintro ⟨mu, pdm⟩ hmu
   dsimp only at hmu
-  refine WP.spec_bind (dot_and_inverse_ntt_spec P.VectorInst hP.vec hP.cache d.t_hat_coeffs.1 yh yc T _
-    (fun j hj => Holds.mono (hd.t_hat j hj) (by norm_num) (by norm_num)) (fun j hj => Holds.congr (hyh j hj)) hyc) ?_
+  refine WP.spec_bind (dot_and_inverse_ntt_spec hv P.VectorInst hP.vec hP.cache d.t_hat_coeffs.1 yh yc T _
+    (fun j hj => (hd.t_hat j hj).mono (by norm_num) (by norm_num)) (fun j hj => (hyh j hj).ncongr) hyc) ?_
   rintro ⟨cv, pdcv⟩ hcv
   dsimp only at hcv
   step as ⟨a1, ha1⟩
@@ -406,10 +407,10 @@ theorem kpke_encrypt_spec (h : RunsSha3) {X : Type}
     obtain ⟨z1, z2, -⟩ := hmu p hp
     rw [hc2 p hp]
     constructor <;> omega)) ?_
-  rintro ⟨v, pdv⟩ hv
-  dsimp only at hv
-  refine WP.spec_bind (mlkem_reduce_spec v (encV T m r) (fun p hp => by
-    rw [hv p hp, hc2 p hp, encV, add_get _ _ p hp, add_get _ _ p hp, ← (hcv p hp).2.2, ← (he2 p hp).2.2,
+  rintro ⟨v, pdv⟩ hvv
+  dsimp only at hvv
+  refine WP.spec_bind (WP.spec_mono (poly_reduce_spec hv v) fun _ hr => reduce_holds (F := encV T m r) hr (fun p hp => by
+    rw [hvv p hp, hc2 p hp, encV, add_get _ _ p hp, add_get _ _ p hp, ← (hcv p hp).2.2, ← (he2 p hp).2.2,
       ← (hmu p hp).2.2]
     push_cast
     rfl)) ?_
@@ -422,7 +423,7 @@ theorem kpke_encrypt_spec (h : RunsSha3) {X : Type}
   step as ⟨c_1, c_2, sback, hr1, hr2, hr3, hr4, hr5⟩
   split <;> try (exfalso; scalar_tac)
   step as ⟨s8, hs8⟩
-  refine WP.spec_bind (compress_d10_vector_spec c_1 (by rw [hr1, hi5v]) s8 (array_length s8 u1 hs8) (encU A r)
+  refine WP.spec_bind (compress_d10_vector_spec hv c_1 (by rw [hr1, hi5v]) s8 (array_length s8 u1 hs8) (encU A r)
     (by rw [hs8]; exact hu1)) ?_
   rintro c_11 ⟨hc11l, hc11⟩
   split <;> try (exfalso; scalar_tac)
@@ -431,7 +432,7 @@ theorem kpke_encrypt_spec (h : RunsSha3) {X : Type}
   subst hr1
   step with unwrap_mut_spec core.fmt.DebugTryFromSliceError _ as ⟨a5, uback, ha5, huback⟩
   subst ha5
-  refine WP.spec_bind (mlkem_compress_d4_spec _ _ (encV T m r) ha4) ?_
+  refine WP.spec_bind (poly_compress_d4_spec hv _ _ (encV T m r) ha4) ?_
   intro c4 hc4
   apply (WP.spec_ok _).2
   rw [huback]
@@ -565,7 +566,7 @@ theorem encrypt_eq (ek : 𝔹 1184) (m r : 𝔹 32) :
 
 /-- `kpke_encrypt` is FIPS 203's `K-PKE.Encrypt` for ML-KEM-768, given a decoded
 key whose `t̂` and transposed matrix are those `ek` encodes. -/
-theorem kpke_encrypt_fips (h : RunsSha3) {X : Type}
+theorem kpke_encrypt_fips (hv : Simd) (h : RunsSha3) {X : Type}
     (P : mid.mlkem.Params X Vec Mat EkBytes CtBytes DkBytes Cache Enc) (hP : Is768 P)
     (d : mid.mlkem.Decoded X Vec Mat EkBytes CtBytes DkBytes Cache Enc) (ek : 𝔹 1184)
     (hd : DecodedHolds d (fun j => (PolyVector.ByteDecode (k := k .ML_KEM_768) 12 (slice ek 0 1152))[j]!)
@@ -574,7 +575,7 @@ theorem kpke_encrypt_fips (h : RunsSha3) {X : Type}
     mid.mlkem.Decoded.kpke_encrypt P d m r ⦃ c =>
       toVec 1088 c.val c.property =
         K_PKE.Encrypt .ML_KEM_768 ek (toVec 32 m.val m.property) (toVec 32 r.val r.property) ⦄ := by
-  apply WP.spec_mono (kpke_encrypt_spec h P hP d _ _ hd m r)
+  apply WP.spec_mono (kpke_encrypt_spec hv h P hP d _ _ hd m r)
   intro c hc
   apply Vector.toList_inj.mp
   rw [toVec_toList, hc, encrypt_eq]
@@ -582,4 +583,4 @@ theorem kpke_encrypt_fips (h : RunsSha3) {X : Type}
 
 end MlKemEncrypt
 
-end rind.aarch64
+end rind.x86_64

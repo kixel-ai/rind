@@ -1,8 +1,8 @@
-import Rind.Aarch64.MlKemKem
-open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.mlkem rind.aarch64.mlkem
+import Rind.X86_64.MlKemKem
+open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.mlkem rind.x86_64.mlkem
 
 /-!
-# ML-KEM-768's decapsulation key parsing on aarch64
+# ML-KEM-768's decapsulation key parsing on x86_64
 
 A decapsulation key from outside rind arrives as FIPS 203's encoding
 `dk = dkPKE ‖ ek ‖ H(ek) ‖ z`. `DecapKey::parse_mitigated`, which
@@ -20,11 +20,11 @@ before they check the hash, so each assumes `SampleNTT` finishes on the
 matrix's inputs (`Halts`), as every theorem that samples it does.
 -/
 
-namespace rind.aarch64
+namespace rind.x86_64
 
 namespace MlKemDecapKey
 
-open MlKemCoding MlKemPoly MlKemPke MlKemEncrypt MlKemSample MlKemKeygen MlKemKem
+open MlKemCoding MlKemLayout MlKemPoly MlKemPke MlKemEncrypt MlKemSample MlKemKeygen MlKemKem
 open MlKemCbd (toVec_toList)
 open scoped Spec.Notations
 
@@ -103,7 +103,7 @@ theorem decode_vec (B : List U8) (hB : B.length = 1152) (b : Std.Array U8 384#us
     rw [hb]
 
 /-- `DecapKey::reduced` of 1152 bytes is FIPS 203's modulus check of them. -/
-theorem reduced_spec {X : Type} (P : mid.mlkem.Params X Vec Mat EkBytes CtBytes DkBytes Cache Enc)
+theorem reduced_spec (hv : Simd) {X : Type} (P : mid.mlkem.Params X Vec Mat EkBytes CtBytes DkBytes Cache Enc)
     (hP : Is768 P) (h : low.entry.Entry.assert_held = ok ()) (bytes : Slice U8) (hl : bytes.length = 1152) :
     mid.mlkem.DecapKey.reduced P bytes ⦃ b => b = true ↔ Reduced (toVec 1152 bytes.val hl) ⦄ := by
   unfold mid.mlkem.DecapKey.reduced
@@ -114,9 +114,9 @@ theorem reduced_spec {X : Type} (P : mid.mlkem.Params X Vec Mat EkBytes CtBytes 
   step with as_flattened_mut_back_spec s1 (by rw [hfl]; scalar_tac) as ⟨s2, fback, hs2v, hfback⟩
   step as ⟨s3, hs3⟩
   obtain ⟨hl4, hc4⟩ := hfback s3 (by rw [hs3, hl, hs1l])
-  step with from_bytes_spec P.VectorInst hP.vec hP.enc (back (fback s3)) as ⟨c, hc⟩
+  step with from_bytes_spec hv P.VectorInst hP.vec hP.enc (back (fback s3)) as ⟨c, hc⟩
   obtain ⟨cv, ⟨⟩⟩ := c
-  refine WP.spec_bind (to_bytes_spec P.VectorInst hP.vec hP.enc cv _ hc) ?_
+  refine WP.spec_bind (to_bytes_spec hv P.VectorInst hP.vec hP.enc cv _ hc) ?_
   intro enc henc
   step as ⟨s4, hs4⟩
   step with as_flattened_spec s4 (by rw [array_length s4 enc hs4]; scalar_tac) as ⟨s5, hs5⟩
@@ -161,7 +161,7 @@ theorem flat_sub3 (l : List (Std.Array U8 384#usize)) (hl : l.length = 3) (t : L
 /-- `DecapKey::decode` with its decoded form splits `dk` into its fields,
 and decodes its encapsulation key, given that `SampleNTT` finishes on each of
 the matrix's inputs. -/
-theorem decode_spec (h : RunsSha3) {X : Type}
+theorem decode_spec (hv : Simd) (h : RunsSha3) {X : Type}
     (P : mid.mlkem.Params X Vec Mat EkBytes CtBytes DkBytes Cache Enc) (hP : Is768 P) (dk : DkBytes)
     (hH : ∀ i : ℕ, i < 3 → ∀ j : ℕ, j < 3 →
       Halts (slice (dkEk (toVec 2400 dk.val dk.property)) 1152 32 ‖ #v[(i : Byte)] ‖ #v[(j : Byte)]).toList) :
@@ -199,7 +199,7 @@ theorem decode_spec (h : RunsSha3) {X : Type}
       dkEk (toVec 2400 dk.val dk.property) := by
     rw [dkEk, slice_toVec]
     exact toVec_congr _ _ _ _ _ (by rw [Std.Array.from_val, hekv])
-  step with decoded_new_spec h P hP (Std.Array.from (n := 1184#usize) ek.val hekl) (by rw [hE]; exact hH)
+  step with decoded_new_spec hv h P hP (Std.Array.from (n := 1184#usize) ek.val hekl) (by rw [hE]; exact hH)
     as ⟨D, hD⟩
   rw [try_copy_eq 32#usize _ h_ek h5l, try_copy_eq 32#usize _ z hzl]
   simp only [core.result.Result.unwrap, bind_ok]
@@ -230,7 +230,7 @@ FIPS 203's decapsulation input check for ML-KEM-768 (`Decaps.KeyCheck`,
 section 7.3): it returns a key exactly when the check passes, and that key
 holds `dk` (`DkHolds`), given that `SampleNTT` finishes on each of the
 matrix's inputs, which it samples before the check. -/
-theorem from_bytes_mitigated_fips (h : RunsSha3) {X : Type}
+theorem from_bytes_mitigated_fips (hv : Simd) (h : RunsSha3) {X : Type}
     (P : mid.mlkem.Params X Vec Mat EkBytes CtBytes DkBytes Cache Enc) (hP : Is768 P) (dk : DkBytes)
     (hH : ∀ i : ℕ, i < 3 → ∀ j : ℕ, j < 3 →
       Halts (slice (dkEk (toVec 2400 dk.val dk.property)) 1152 32 ‖ #v[(i : Byte)] ‖ #v[(j : Byte)]).toList) :
@@ -239,7 +239,7 @@ theorem from_bytes_mitigated_fips (h : RunsSha3) {X : Type}
           DkHolds key (toVec 2400 dk.val dk.property)
       | none => Decaps.KeyCheck .ML_KEM_768 (toVec 2400 dk.val dk.property) = false ⦄ := by
   unfold mid.mlkem.DecapKey.from_bytes_mitigated
-  step with decode_spec h P hP dk hH as ⟨key, hkb, hke, hkh, hks, D, hD, hDE⟩
+  step with decode_spec hv h P hP dk hH as ⟨key, hkb, hke, hkh, hks, D, hD, hDE⟩
   step with sha3ctx_new_spec 136#usize 32#usize (by decide) (by decide) as ⟨c, hc⟩
   simp only [hP.ek.as_ref]
   step as ⟨s, hs⟩
@@ -266,13 +266,13 @@ theorem from_bytes_mitigated_fips (h : RunsSha3) {X : Type}
 /-! ## `DecapKey::parse_mitigated` -/
 
 /-- `DecapKey::parse_mitigated`, which `Params::parse_decap_key` runs, accepts
-FIPS 203's encoding `dk` of an ML-KEM-768 decapsulation key on aarch64
+FIPS 203's encoding `dk` of an ML-KEM-768 decapsulation key
 exactly when it passes FIPS 203's decapsulation input check, the encapsulation
 key check on the `ek` it holds, and the same modulus check on `dkPKE`
 (`Accepted`), and the key it returns holds `dk` (`DkHolds`), given that
 `SampleNTT` finishes on each of the matrix's inputs, which it samples before
 it checks the hash. -/
-theorem parse_mitigated_fips (h : RunsSha3) {X : Type}
+theorem parse_mitigated_fips (hv : Simd) (h : RunsSha3) {X : Type}
     (P : mid.mlkem.Params X Vec Mat EkBytes CtBytes DkBytes Cache Enc) (hP : Is768 P) (dk : DkBytes)
     (hH : ∀ i : ℕ, i < 3 → ∀ j : ℕ, j < 3 →
       Halts (slice (dkEk (toVec 2400 dk.val dk.property)) 1152 32 ‖ #v[(i : Byte)] ‖ #v[(j : Byte)]).toList) :
@@ -296,15 +296,15 @@ theorem parse_mitigated_fips (h : RunsSha3) {X : Type}
   have hpv : toVec 1152 dk_pke.val hpl = slice (toVec 2400 dk.val dk.property) 0 1152 := by
     rw [slice_toVec]
     exact toVec_congr _ _ _ _ _ (by rw [h1v, hs, hi1]; simp [sub])
-  step with reduced_spec P hP h.2.1 t_hat htl as ⟨b, hb⟩
+  step with reduced_spec hv P hP h.2.1 t_hat htl as ⟨b, hb⟩
   rw [htv, ← keyCheck_reduced] at hb
   split
   · rename_i hbt
-    step with reduced_spec P hP h.2.1 dk_pke hpl as ⟨b1, hb1⟩
+    step with reduced_spec hv P hP h.2.1 dk_pke hpl as ⟨b1, hb1⟩
     rw [hpv] at hb1
     split
     · rename_i hb1t
-      step with from_bytes_mitigated_fips h P hP dk hH as ⟨o, ho⟩
+      step with from_bytes_mitigated_fips hv h P hP dk hH as ⟨o, ho⟩
       cases o with
       | none =>
         simp only at ho ⊢
@@ -331,22 +331,72 @@ theorem parse_mitigated_fips (h : RunsSha3) {X : Type}
 
 /-- `decaps_mitigated`, which `Params::decaps` runs, of a key that
 `DecapKey::parse` or `DecapKey::from_bytes` returned for `dk` is FIPS 203's
-`ML-KEM.Decaps` (Algorithm 21) on `dk` for ML-KEM-768 on aarch64: the input
+`ML-KEM.Decaps` (Algorithm 21) on `dk` for ML-KEM-768: the input
 check passed, so it is `Decaps_internal`. -/
-theorem decaps_parsed_fips (h : RunsSha3) {X : Type}
+theorem decaps_parsed_fips (hv : Simd) (h : RunsSha3) {X : Type}
     (P : mid.mlkem.Params X Vec Mat EkBytes CtBytes DkBytes Cache Enc) (hP : Is768 P)
     (key : mid.mlkem.DecapKey X Vec Mat EkBytes CtBytes DkBytes Cache Enc) (D : 𝔹 2400)
     (hk : Decaps.KeyCheck .ML_KEM_768 D = true) (hkey : DkHolds key D) (c : CtBytes) :
     mid.mlkem.DecapKey.decaps_mitigated P key c ⦃ k =>
       some (toVec 32 k.val k.property) = Decaps .ML_KEM_768 D (toVec 1088 c.val c.property) ⦄ := by
   obtain ⟨hb, hE, -, -, Dd, hD, hDE⟩ := hkey
-  apply WP.spec_mono (decaps_mitigated_fips h P hP key Dd hD (by rw [hE]; exact hDE) c)
+  apply WP.spec_mono (decaps_mitigated_fips hv h P hP key Dd hD (by rw [hE]; exact hDE) c)
   intro k hk'
   unfold Decaps
   rw [hk]
   simp only [↓reduceIte]
   rw [hk', hb]
 
+/-! ## The accessors -/
+
+/-- `DecapKey::encode`, which `as_bytes` runs, is FIPS 203's encoding of the
+key's fields, `dkPKE ‖ ek ‖ H(ek) ‖ z`. -/
+theorem encode_spec {X : Type} (P : mid.mlkem.Params X Vec Mat EkBytes CtBytes DkBytes Cache Enc)
+    (hP : Is768 P) (key : mid.mlkem.DecapKey X Vec Mat EkBytes CtBytes DkBytes Cache Enc) :
+    mid.mlkem.DecapKey.encode P key ⦃ dk =>
+      toVec 2400 dk.val dk.property = dkBytes key.dk_pke key.ek_pke.bytes key.ek_pke.h_ek key.z ⦄ := by
+  unfold mid.mlkem.DecapKey.encode
+  simp only [hP.dk.filled, hP.dk.as_mut, hP.K, hP.enc.as_ref, hP.ek.as_ref, bind_ok]
+  step as ⟨s, back, hsv, hsl, hback⟩
+  step as ⟨i1, hi1⟩
+  step as ⟨dkp, rest, sb, h1, h2, h3, h4, h5⟩
+  step as ⟨i2, hi2⟩
+  step as ⟨i3, hi3⟩
+  step as ⟨ek, rest1, sb1, h6, h7, h8, h9, h10⟩
+  have hrl : rest1.length = 64 := by rw [h7, h2, hsl, hi3, hi2, hi1]
+  step as ⟨hh, z, sb2, h11, h12, h13, h14, h15⟩
+  simp only [lift, bind_ok]
+  step as ⟨s1, hs1⟩
+  have hs1l : s1.length = 3 := array_length s1 key.dk_pke hs1
+  step with as_flattened_spec s1 (by rw [hs1l]; scalar_tac) as ⟨s2, hs2⟩
+  have hs2l : s2.length = 1152 := by
+    show s2.val.length = _
+    rw [hs2, hs1, flat_length, key.dk_pke.property]; rfl
+  step as ⟨dkp1, hdkp1⟩
+  have hi1v : i1.val = 1152 := by rw [hi1]
+  have hi3v : i3.val = 1184 := by rw [hi3, hi2]
+  have hzl : z.length = 32 := by rw [h12, hrl]
+  have hekl : ek.length = 1184 := by rw [h6, hi3v]
+  step as ⟨s3, hs3⟩
+  have hs3l : s3.length = 1184 := by
+    show s3.val.length = _; rw [hs3]; exact key.ek_pke.bytes.property
+  step as ⟨ek1, hek1⟩
+  have hhl : key.ek_pke.h_ek.to_slice.length = 32 := by simp [Slice.length, key.ek_pke.h_ek.property]
+  step as ⟨hh1, hhh1⟩
+  have hzl' : key.z.to_slice.length = 32 := by simp [Slice.length, key.z.property]
+  step as ⟨z1, hz1⟩
+  have hek1v : ek1.val = key.ek_pke.bytes.val := by rw [hek1, hs3]
+  have hhh1v : hh1.val = key.ek_pke.h_ek.val := by rw [hhh1, Std.Array.val_to_slice]
+  have hz1v : z1.val = key.z.val := by rw [hz1, Std.Array.val_to_slice]
+  obtain ⟨hv2, hl2⟩ := h15 hh1 z1 (by rw [hhh1, hhl]) (by rw [hz1, hzl', hrl])
+  obtain ⟨hv1, hl1⟩ := h10 ek1 (sb2 (hh1, z1)) (by rw [hek1, hs3l, hi3v]) (by rw [hl2, ← h7])
+  obtain ⟨hv0, hl0⟩ := h5 dkp1 (sb1 (ek1, sb2 (hh1, z1))) (by rw [hdkp1, hs2l, hi1v])
+    (by rw [hl1, ← h2])
+  unfold dkBytes
+  refine toVec_congr _ _ _ _ _ ?_
+  rw [hback _ (by rw [hl0, hsl]), hv0, hv1, hv2, hdkp1, hs2, hs1, hek1v, hhh1v, hz1v]
+  simp only [List.append_assoc]
+
 end MlKemDecapKey
 
-end rind.aarch64
+end rind.x86_64
