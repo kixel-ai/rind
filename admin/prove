@@ -2533,8 +2533,11 @@ while todo:
         ).returncode == 0
         if not generated:
             sys.exit(f"admin/prove: no Lean module {module} in proofs/")
-# A target can reach DER through generated files that are missing or stale.
-if reached:
+# Generated target modules can hide these imports on a cold checkout, or
+# leave them out of a stale checkout. The AVX2 SHA-256 helper has no DER inputs.
+if "X86_64" in reached:
+    reached.add("Sha256x8Ops")
+if reached - {"Sha256x8Ops"}:
     reached.add("Der")
 print(" ".join(t for t in targets if t in reached))
 PY
