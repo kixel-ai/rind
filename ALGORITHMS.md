@@ -1131,9 +1131,11 @@ bound, for 96-bit IVs and full tags, with AES-128 and AES-256. Every 256- and 51
 dependency. There is also an optional AVX-512 by-16 AES-CTR
 and GHASH.  It uses dynamic CPU feature detection, so AVX-512 is not required at runtime.
 On cores with VAES, BoringSSL's kernels, which interleave AES-CTR and GHASH, take
-long messages, as rind's structured copies of them: the 512-bit kernel from 2 KB
-where the CPU has AVX-512 (the by-16 path is quicker below that), and the
-256-bit kernel from 256 bytes otherwise.
+long messages, as rind's structured copies of them. The 512-bit kernel runs
+from 2 KB. Zen 5 also uses it from 256 bytes where it wins. Seals switch
+according to key size and the bytes left after the last 256-byte chunk.
+Opens keep by-16 at a few short lengths where its measured time wins or
+ties. The 256-bit kernel runs from 256 bytes on VAES cores without AVX-512.
 On Zen 5, messages of 6 KB or more with a 96-bit nonce run [verified-garbage]'s
 AVX-512 seal and open instead, which took 0.85-1.01x the 512-bit kernel's
 time there from 6 to 64 KB, but 1.02-1.25x at 2 to 5 KB. Their key context
@@ -1153,9 +1155,10 @@ message: Vale's opens measured 0.95-1.44x its time on Zen 5 (median 1.03x),
 1.00x), and its seals lost on all three.
 Vale's proof covers those short opens' kernel, but not the choice of it,
 which [`proofs/`](proofs/README.md) proves only without VAES. On AVX-512
-cores, `proofs/` proves the by-16 and by-8 paths below 2 KB, given the key
-powers BoringSSL's setup computes, which nothing proves yet.
-The key picks its kernel once, when it is made.
+cores, `proofs/` proves the by-16 and by-8 paths at the lengths the selector
+routes to them, given the key powers BoringSSL's setup computes. The Rust
+proofs still assume those powers.
+The key records its CPU tier at setup.
 
 aarch64 decides once per process whether the CPU has the crypto extension.
 With it, AES-GCM runs s2n-bignum's kernels, which interleave AES-CTR and GHASH

@@ -190,9 +190,9 @@ opaque low.x86_64.aes_gcm_vaes.VaesKernel.avx2
 opaque low.x86_64.aes_gcm_vaes.VaesKernel.Insts.CoreCloneClone.clone
   : low.x86_64.aes_gcm_vaes.VaesKernel → Result low.x86_64.aes_gcm_vaes.VaesKernel
 
-/-- The empty cell for VG's AES-GCM context, on the CPUs that run it. -/
-opaque low.x86_64.aes_gcm_vg.LazyVgKey.new
-  : low.x86_64.cpu.HaveAvx512ForAesGcm → Result (Option low.x86_64.aes_gcm_vg.LazyVgKey)
+/-- The empty cell for VG's AES-GCM context. -/
+opaque low.x86_64.aes_gcm_vg.LazyVgKey.with
+  : low.x86_64.cpu.HaveAvx512ForVgAesGcm → Result low.x86_64.aes_gcm_vg.LazyVgKey
 
 /-- A copy of the cell, holding its own copy of VG's context if one was made. -/
 opaque low.x86_64.aes_gcm_vg.LazyVgKey.Insts.CoreCloneClone.clone
@@ -509,6 +509,12 @@ opaque low.x86_64.cpu.HaveVaesAvx2ForAesGcm.check
 
 opaque low.x86_64.cpu.HaveAvx512ForAesGcm.check
   : Result (Option low.x86_64.cpu.HaveAvx512ForAesGcm)
+
+opaque low.x86_64.cpu.HaveAvx512ForAesGcm.is_zen5
+  : low.x86_64.cpu.HaveAvx512ForAesGcm → Result Bool
+
+opaque low.x86_64.cpu.HaveAvx512ForAesGcm.vg_anywhere
+  : low.x86_64.cpu.HaveAvx512ForAesGcm → Result low.x86_64.cpu.HaveAvx512ForVgAesGcm
 
 opaque low.x86_64.cpu.HaveAvx512ForAesGcm.Insts.CoreCloneClone.clone
   : low.x86_64.cpu.HaveAvx512ForAesGcm → Result low.x86_64.cpu.HaveAvx512ForAesGcm
