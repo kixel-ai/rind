@@ -25,6 +25,7 @@ import Rind.Aarch64.AesKw
 import Rind.Aarch64.AesModesApi
 import Rind.Aarch64.MlKemCoding
 import Rind.Aarch64.MlDsaRoutines
+import Rind.Aarch64.MlDsaVerifyFips
 import Rind.Aarch64.MlKemGeneric
 import Rind.Aarch64.MlKemPke
 import Rind.Aarch64.MlKemEncrypt
@@ -50,7 +51,8 @@ The axioms each theorem rests on, beyond Lean's own: s2n-bignum's contracts
 in `Rind.Aarch64.S2nBignum` for X25519, P-256, P-384, Ed25519, the
 Keccak-f of SHA-3 and ML-KEM's SHAKE, and AES-GCM with AES-128 and AES-256
 keys past the short path; in `Rind.Aarch64.MlDsaRoutines` for ML-DSA's
-decomposition, hint use, and multiply-accumulate; for the SHA-512 family, for HMAC,
+NTTs, decomposition, hint use, multiply-accumulate, norm check, `z`
+unpacking, and uniform sampling; for the SHA-512 family, for HMAC,
 HKDF, and PBKDF2, which cover SHA-384 and SHA-512, and for Ed25519's hashes,
 aws-lc's scalar routine's in `Rind.Aarch64.AwsLc` and, on the SHA-512
 instructions, pyca/verified-garbage's Lean proof of its block function,
@@ -61,8 +63,8 @@ crypto extension, a trusted axiom: the kernel checks the proof,
 cannot reach the routine through the opaque wrapper, for the theorems over
 every HMAC algorithm; rind's HOL Light proofs of its
 constant-time compares in `Rind.Aarch64.CtEqual` for HMAC's and PBKDF2's
-`verify`, key wrap's `unwrap` and `unwrap_padded`, AES-GCM's open, and ML-KEM-768's
-decapsulation and decapsulation key parsing; for P-256's public
+`verify`, key wrap's `unwrap` and `unwrap_padded`, AES-GCM's open, ML-KEM-768's
+decapsulation and decapsulation key parsing, and ML-DSA's verification; for P-256's public
 key, ECDH, and ECDSA verification, pyca/verified-garbage's Lean proofs of its
 routines, which `Rind.Aarch64.VgP256` restates; for P-384's `d·G`, which
 key generation and each ECDSA signature's nonce point take, and its ECDSA
@@ -102,6 +104,10 @@ wrappers.
 X-Wing's construction rests on X25519's and SHA-3's axioms and the hand
 model in `Rind.Aarch64.XWingModel`; it takes ML-KEM-768's operations as
 contracts, hypotheses no axiom states.
+ML-DSA's verification rests also on SHA-3's axioms, and takes as hypotheses,
+which no axiom states, that `ReuseCache::get_or_build` returns nothing or what
+its builder returns (`Kept`) and that `Mcdt::enter`, which does nothing on
+aarch64, returns.
 ChaCha20's `apply_keystream` rests on the axioms restating
 pyca/verified-garbage's theorems for its routines in `Rind.Aarch64.VgChaCha20`.
 `Rind.Aarch64.ChaCha20Neon` proves rind's NEON code's contract, `Neon`, over
@@ -1971,6 +1977,162 @@ A change here is a change to the trust base.
  MlDsaRoutines.pointwiseAccL7_axiom] -/
 #guard_msgs in
 #print axioms MlDsaRoutines.pointwiseAcc_spec
+
+/-- info: 'rind.aarch64.MlDsaVerifyFips.verify_mu_44' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec,
+ ct_compare_bytes_spec,
+ sha3_keccak2_f1600_spec,
+ sha3_keccak4_f1600_alt_spec,
+ sha3_keccak4_f1600_spec,
+ sha3_keccak_f1600_alt_spec,
+ sha3_keccak_f1600_spec,
+ MlDsaRoutines.caddq_axiom,
+ MlDsaRoutines.chknorm_axiom,
+ MlDsaRoutines.intt_axiom,
+ MlDsaRoutines.ntt_axiom,
+ MlDsaRoutines.pointwiseAccL4_axiom,
+ MlDsaRoutines.pointwiseAccL5_axiom,
+ MlDsaRoutines.pointwiseAccL7_axiom,
+ MlDsaRoutines.pointwise_axiom,
+ MlDsaRoutines.polyzUnpack17_axiom,
+ MlDsaRoutines.polyzUnpack19_axiom,
+ MlDsaRoutines.rejUniform_axiom,
+ MlDsaRoutines.useHint32_axiom,
+ MlDsaRoutines.useHint88_axiom] -/
+#guard_msgs in
+#print axioms MlDsaVerifyFips.verify_mu_44
+
+/-- info: 'rind.aarch64.MlDsaVerifyFips.verify_mu_65' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec,
+ ct_compare_bytes_spec,
+ sha3_keccak2_f1600_spec,
+ sha3_keccak4_f1600_alt_spec,
+ sha3_keccak4_f1600_spec,
+ sha3_keccak_f1600_alt_spec,
+ sha3_keccak_f1600_spec,
+ MlDsaRoutines.caddq_axiom,
+ MlDsaRoutines.chknorm_axiom,
+ MlDsaRoutines.intt_axiom,
+ MlDsaRoutines.ntt_axiom,
+ MlDsaRoutines.pointwiseAccL4_axiom,
+ MlDsaRoutines.pointwiseAccL5_axiom,
+ MlDsaRoutines.pointwiseAccL7_axiom,
+ MlDsaRoutines.pointwise_axiom,
+ MlDsaRoutines.polyzUnpack17_axiom,
+ MlDsaRoutines.polyzUnpack19_axiom,
+ MlDsaRoutines.rejUniform_axiom,
+ MlDsaRoutines.useHint32_axiom,
+ MlDsaRoutines.useHint88_axiom] -/
+#guard_msgs in
+#print axioms MlDsaVerifyFips.verify_mu_65
+
+/-- info: 'rind.aarch64.MlDsaVerifyFips.verify_mu_87' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec,
+ ct_compare_bytes_spec,
+ sha3_keccak2_f1600_spec,
+ sha3_keccak4_f1600_alt_spec,
+ sha3_keccak4_f1600_spec,
+ sha3_keccak_f1600_alt_spec,
+ sha3_keccak_f1600_spec,
+ MlDsaRoutines.caddq_axiom,
+ MlDsaRoutines.chknorm_axiom,
+ MlDsaRoutines.intt_axiom,
+ MlDsaRoutines.ntt_axiom,
+ MlDsaRoutines.pointwiseAccL4_axiom,
+ MlDsaRoutines.pointwiseAccL5_axiom,
+ MlDsaRoutines.pointwiseAccL7_axiom,
+ MlDsaRoutines.pointwise_axiom,
+ MlDsaRoutines.polyzUnpack17_axiom,
+ MlDsaRoutines.polyzUnpack19_axiom,
+ MlDsaRoutines.rejUniform_axiom,
+ MlDsaRoutines.useHint32_axiom,
+ MlDsaRoutines.useHint88_axiom] -/
+#guard_msgs in
+#print axioms MlDsaVerifyFips.verify_mu_87
+
+/-- info: 'rind.aarch64.MlDsaVerifyFips.verify_internal_44' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec,
+ ct_compare_bytes_spec,
+ sha3_keccak2_f1600_spec,
+ sha3_keccak4_f1600_alt_spec,
+ sha3_keccak4_f1600_spec,
+ sha3_keccak_f1600_alt_spec,
+ sha3_keccak_f1600_spec,
+ MlDsaRoutines.caddq_axiom,
+ MlDsaRoutines.chknorm_axiom,
+ MlDsaRoutines.intt_axiom,
+ MlDsaRoutines.ntt_axiom,
+ MlDsaRoutines.pointwiseAccL4_axiom,
+ MlDsaRoutines.pointwiseAccL5_axiom,
+ MlDsaRoutines.pointwiseAccL7_axiom,
+ MlDsaRoutines.pointwise_axiom,
+ MlDsaRoutines.polyzUnpack17_axiom,
+ MlDsaRoutines.polyzUnpack19_axiom,
+ MlDsaRoutines.rejUniform_axiom,
+ MlDsaRoutines.useHint32_axiom,
+ MlDsaRoutines.useHint88_axiom] -/
+#guard_msgs in
+#print axioms MlDsaVerifyFips.verify_internal_44
+
+/-- info: 'rind.aarch64.MlDsaVerifyFips.verify_internal_65' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec,
+ ct_compare_bytes_spec,
+ sha3_keccak2_f1600_spec,
+ sha3_keccak4_f1600_alt_spec,
+ sha3_keccak4_f1600_spec,
+ sha3_keccak_f1600_alt_spec,
+ sha3_keccak_f1600_spec,
+ MlDsaRoutines.caddq_axiom,
+ MlDsaRoutines.chknorm_axiom,
+ MlDsaRoutines.intt_axiom,
+ MlDsaRoutines.ntt_axiom,
+ MlDsaRoutines.pointwiseAccL4_axiom,
+ MlDsaRoutines.pointwiseAccL5_axiom,
+ MlDsaRoutines.pointwiseAccL7_axiom,
+ MlDsaRoutines.pointwise_axiom,
+ MlDsaRoutines.polyzUnpack17_axiom,
+ MlDsaRoutines.polyzUnpack19_axiom,
+ MlDsaRoutines.rejUniform_axiom,
+ MlDsaRoutines.useHint32_axiom,
+ MlDsaRoutines.useHint88_axiom] -/
+#guard_msgs in
+#print axioms MlDsaVerifyFips.verify_internal_65
+
+/-- info: 'rind.aarch64.MlDsaVerifyFips.verify_internal_87' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec,
+ ct_compare_bytes_spec,
+ sha3_keccak2_f1600_spec,
+ sha3_keccak4_f1600_alt_spec,
+ sha3_keccak4_f1600_spec,
+ sha3_keccak_f1600_alt_spec,
+ sha3_keccak_f1600_spec,
+ MlDsaRoutines.caddq_axiom,
+ MlDsaRoutines.chknorm_axiom,
+ MlDsaRoutines.intt_axiom,
+ MlDsaRoutines.ntt_axiom,
+ MlDsaRoutines.pointwiseAccL4_axiom,
+ MlDsaRoutines.pointwiseAccL5_axiom,
+ MlDsaRoutines.pointwiseAccL7_axiom,
+ MlDsaRoutines.pointwise_axiom,
+ MlDsaRoutines.polyzUnpack17_axiom,
+ MlDsaRoutines.polyzUnpack19_axiom,
+ MlDsaRoutines.rejUniform_axiom,
+ MlDsaRoutines.useHint32_axiom,
+ MlDsaRoutines.useHint88_axiom] -/
+#guard_msgs in
+#print axioms MlDsaVerifyFips.verify_internal_87
 
 /-- info: 'rind.aarch64.XWing.combiner_spec' depends on axioms: [propext,
  Classical.choice,
