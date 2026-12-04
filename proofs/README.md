@@ -858,7 +858,8 @@ none, do not.
   memory as bytes.
   `PolyHashAdModel` proves the limbs aws-lc's `poly_mul` computes are that
   reduction of the product (`limbs_reduceT` the reduction alone, which its
-  `mulx` multiply shares), and `PolyHashAdAsm` runs the program's blocks.
+  `mulx` multiply shares), and `PolyHashAdAsm` runs the program's blocks,
+  the add of a block from any memory operand (`addAt_ok`) among them.
   No axiom restates it yet: the proofs of seal and open that inline it will.
 
 - `Rind/X86_64/GcmInitAvx2.lean`: `gcm_init_vpclmulqdq_avx2_correct`, that
@@ -977,18 +978,21 @@ none, do not.
   is not yet proven.
 
 - `Rind/X86_64/ChaCha20Poly1305Poly.lean`: the first part of that proof,
-  Poly1305's block step. `admin/chacha20poly1305-x86/generate` names it in
-  the programs wherever it is not spread among ChaCha20's rounds: `polyAdd
-  o`, which adds the block at `o` and the bit above it, then aws-lc's
-  multiply-and-reduce, by `mul` (`PolyHashAd.mul`, as
-  `poly_hash_ad_internal` runs it) or by `mulx` (`polyMulx`). `hash_ok` and
-  `hashx_ok` run a block hashed each way on the model: from an accumulator
-  in `(r10, r11, r12)` below `5 · 2^128` that is `a` modulo `p`, and `r` at
-  `rbp`, each word below `2^60`, they leave one below `5 · 2^128` again that
-  is RFC 8439's next, `(a + m + 2^128) · r` modulo `p` for `m` the block's
-  16 bytes as a number, and change no memory. `Rind/Poly1305Limbs.lean`'s
-  `reduce_block` is that step as numbers, which the x86_64 and aarch64
-  proofs share.
+  Poly1305's block step. `admin/chacha20poly1305-x86/generate` names its
+  parts in the programs wherever each is one run of instructions: the add
+  of a block and the bit above it, from memory (`PolyHashAd.addAt o`) or,
+  for the last, partial block, from `(r13, r14)` (`PolyHashAd.addTail`),
+  then aws-lc's multiply-and-reduce, by `mul` (`PolyHashAd.mul`, as
+  `poly_hash_ad_internal` runs it) or by `mulx` (`polyMulx`). The
+  multiplies aws-lc spreads among ChaCha20's rounds stay unnamed.
+  `Multiplies` is what both multiplies leave, `reduce` of the product, and
+  `hash_ok` and `hashTail_ok` run a block hashed from memory and the partial
+  one, by either: from an accumulator in `(r10, r11, r12)` below
+  `5 · 2^128` that is `a` modulo `p`, and `r` at `rbp`, each word below
+  `2^60`, they leave one below `5 · 2^128` again that is RFC 8439's next,
+  `(a + m + 2^128) · r` modulo `p` for `m` the block as a number, and change
+  no memory. `Rind/Poly1305Limbs.lean`'s `reduce_block` is that step as
+  numbers, which the x86_64 and aarch64 proofs share.
 
 ## curve25519-dalek's proofs
 

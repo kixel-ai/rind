@@ -22,9 +22,10 @@ aws-lc's text jumps into the middle of a loop or shares a tail between
 paths, a copy re-tests a flag (`testq`, `cmpq`) or clears a count (`xorl
 %ecx,%ecx`) so that each path takes the same instructions in the same
 order; each inlines `poly_hash_ad_internal` (`PolyHashAd.prog`) and names
-Poly1305's block step wherever it is not spread among ChaCha20's rounds
-(`polyAdd`, then `PolyHashAd.mul` or `polyMulx`); and each
-returns the tag in registers rather than through `data`, so it no longer
+the parts of Poly1305's block step wherever each is one run of
+instructions: the add, `PolyHashAd.addAt` or `PolyHashAd.addTail`, and the
+multiply, `PolyHashAd.mul` or `polyMulx`, but those spread among ChaCha20's
+rounds; and each returns the tag in registers rather than through `data`, so it no longer
 saves `r9`. The seals drop `extra_in`, which rind never passes, and their
 last partial block copies `xmm15` with `movdqa` rather than `movdqu`, the
 same move, as the SSE4.1 short paths load the ChaCha20 constant. The AVX2

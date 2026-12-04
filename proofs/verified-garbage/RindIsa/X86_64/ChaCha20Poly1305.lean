@@ -22,9 +22,10 @@ aws-lc's text jumps into the middle of a loop or shares a tail between
 paths, a copy re-tests a flag (`testq`, `cmpq`) or clears a count (`xorl
 %ecx,%ecx`) so that each path takes the same instructions in the same
 order; each inlines `poly_hash_ad_internal` (`PolyHashAd.prog`) and names
-Poly1305's block step wherever it is not spread among ChaCha20's rounds
-(`polyAdd`, then `PolyHashAd.mul` or `polyMulx`); and each
-returns the tag in registers rather than through `data`, so it no longer
+the parts of Poly1305's block step wherever each is one run of
+instructions: the add, `PolyHashAd.addAt` or `PolyHashAd.addTail`, and the
+multiply, `PolyHashAd.mul` or `polyMulx`, but those spread among ChaCha20's
+rounds; and each returns the tag in registers rather than through `data`, so it no longer
 saves `r9`. The seals drop `extra_in`, which rind never passes, and their
 last partial block copies `xmm15` with `movdqa` rather than `movdqu`, the
 same move, as the SSE4.1 short paths load the ChaCha20 constant. The AVX2
@@ -92,13 +93,6 @@ def seqs : List (Prog isa) → Prog isa
   | [] => .block []
   | [a] => a
   | a :: r => .seq a (seqs r)
-
-/-- Add the 16-byte block at `o` to the Poly1305 accumulator `(r10, r11,
-r12)`, with the one bit above it. -/
-def polyAdd (o : MemOp) : List Instr :=
-  [.vg (.alu .add .r10 (.mem o)),
-   .vg (.alu .adc .r11 (.mem { o with disp := o.disp + 8 })),
-   .vg (.alu .adc .r12 (.imm 1))]
 
 /-- Multiply the accumulator by `r`, the words at `rbp`, with `mulx`, into
 `(r13, r14, r15, r9)`, then add five times all of it above bit 130 to the
@@ -974,7 +968,7 @@ def mainLoopRoundsEntry : List Instr :=
    v (.vbin .vpshufb .l256 .xmm12 .xmm12 .xmm8),
    v (.vbin .vpaddd .l256 .xmm11 .xmm11 .xmm15),
    v (.vbin .vpaddd .l256 .xmm10 .xmm10 .xmm14)] ++
-  polyAdd (m .rdi 16) ++
+  PolyHashAd.addAt (m .rdi 16) ++
   [v (.vbin .vpaddd .l256 .xmm9 .xmm9 .xmm13),
    .vg (.vbinLoad .vpaddd .l256 .xmm8 .xmm12 (m .rbp 128)),
    v (.vbin .vpxor .l256 .xmm7 .xmm7 .xmm11),
@@ -1066,7 +1060,7 @@ def mainLoopRoundsEntry : List Instr :=
    v (.vshift .psrld .l256 .xmm8 .xmm6 20),
    v (.vshift .pslld .l256 .xmm6 .xmm6 12),
    v (.vbin .vpxor .l256 .xmm6 .xmm6 .xmm8)] ++
-  polyAdd (m .rdi 32) ++
+  PolyHashAd.addAt (m .rdi 32) ++
   [.lea .rdi (m .rdi 48),
    v (.vshift .psrld .l256 .xmm8 .xmm5 20),
    v (.vshift .pslld .l256 .xmm5 .xmm5 12),
@@ -1155,7 +1149,7 @@ def mainLoopRoundsEntry : List Instr :=
 
 /-- aws-lc's `seal_avx2_main_loop_rounds`. -/
 def mainLoopRounds : List Instr :=
-  polyAdd (m .rdi 0) ++
+  PolyHashAd.addAt (m .rdi 0) ++
   [.vmovdqaStore .l256 (m .rbp 128) .xmm8,
    .vmovdqaLoad .l256 .xmm8 (.sym (k 64)),
    v (.vbin .vpaddd .l256 .xmm3 .xmm3 .xmm7),
@@ -1251,9 +1245,9 @@ def mainLoopRoundsEntry_1 : List Instr :=
    .vg (.vbinLoad .vpaddd .l256 .xmm8 .xmm8 (m .rbp 96)),
    .vg (.vbinLoad .vpaddd .l256 .xmm12 .xmm12 (m .rbp 160)),
    .vmovdqaStore .l256 (m .rbp 128) .xmm0] ++
-  polyAdd (m .rdi 0) ++
+  PolyHashAd.addAt (m .rdi 0) ++
   polyMulx ++
-  polyAdd (m .rdi 16) ++
+  PolyHashAd.addAt (m .rdi 16) ++
   polyMulx ++
   [.lea .rdi (m .rdi 32),
    v (.vperm2i128 .xmm0 .xmm7 .xmm3 2),
@@ -1336,9 +1330,9 @@ def mainLoop : List Instr :=
 
 /-- aws-lc's `seal_avx2_main_loop_rounds_entry+2`. -/
 def mainLoopRoundsEntry_2 : List Instr :=
-  polyAdd (m .rdi 0) ++
+  PolyHashAd.addAt (m .rdi 0) ++
   polyMulx ++
-  polyAdd (m .rdi 16) ++
+  PolyHashAd.addAt (m .rdi 16) ++
   polyMulx ++
   [.lea .rdi (m .rdi 32),
    .vg (.mov .rcx (.imm 10)),
@@ -1374,7 +1368,7 @@ def tail512 : List Instr :=
 
 /-- aws-lc's `seal_avx2_tail_512_rounds_and_3xhash`. -/
 def tail512RoundsAnd3xhash : List Instr :=
-  polyAdd (m .rdi 0) ++
+  PolyHashAd.addAt (m .rdi 0) ++
   polyMulx ++
   [.lea .rdi (m .rdi 16)]
 
@@ -1400,7 +1394,7 @@ def tail512RoundsAnd2xhash : List Instr :=
    .vg (.vbinLoad .vpaddd .l256 .xmm8 .xmm12 (m .rbp 128)),
    v (.vbin .vpxor .l256 .xmm7 .xmm7 .xmm11),
    v (.vbin .vpxor .l256 .xmm6 .xmm6 .xmm10)] ++
-  polyAdd (m .rdi 0) ++
+  PolyHashAd.addAt (m .rdi 0) ++
   [v (.vbin .vpxor .l256 .xmm5 .xmm5 .xmm9),
    v (.vbin .vpxor .l256 .xmm4 .xmm4 .xmm8),
    .vmovdqaStore .l256 (m .rbp 128) .xmm8,
@@ -1531,7 +1525,7 @@ def tail512RoundsAnd2xhash : List Instr :=
    .vmovdqaLoad .l256 .xmm8 (.sym (k 32)),
    v (.vbin .vpaddd .l256 .xmm3 .xmm3 .xmm7),
    v (.vbin .vpaddd .l256 .xmm2 .xmm2 .xmm6)] ++
-  polyAdd (m .rdi 16) ++
+  PolyHashAd.addAt (m .rdi 16) ++
   [v (.vbin .vpaddd .l256 .xmm1 .xmm1 .xmm5),
    v (.vbin .vpaddd .l256 .xmm0 .xmm0 .xmm4),
    v (.vbin .vpxor .l256 .xmm15 .xmm15 .xmm3),
@@ -1703,7 +1697,7 @@ def tail384 : List Instr :=
 
 /-- aws-lc's `seal_avx2_tail_384_rounds_and_3xhash`. -/
 def tail384RoundsAnd3xhash : List Instr :=
-  polyAdd (m .rdi 0) ++
+  PolyHashAd.addAt (m .rdi 0) ++
   PolyHashAd.mul ++
   [.lea .rdi (m .rdi 16)]
 
@@ -1747,7 +1741,7 @@ def tail384RoundsAnd2xhash : List Instr :=
    v (.vpalignr .l256 .xmm13 .xmm13 .xmm13 12),
    v (.vpalignr .l256 .xmm9 .xmm9 .xmm9 8),
    v (.vpalignr .l256 .xmm5 .xmm5 .xmm5 4)] ++
-  polyAdd (m .rdi 0) ++
+  PolyHashAd.addAt (m .rdi 0) ++
   PolyHashAd.mul ++
   [v (.vbin .vpaddd .l256 .xmm2 .xmm2 .xmm6),
    v (.vbin .vpxor .l256 .xmm14 .xmm14 .xmm2),
@@ -1787,7 +1781,7 @@ def tail384RoundsAnd2xhash : List Instr :=
    v (.vpalignr .l256 .xmm12 .xmm12 .xmm12 4),
    v (.vpalignr .l256 .xmm8 .xmm8 .xmm8 8),
    v (.vpalignr .l256 .xmm4 .xmm4 .xmm4 12)] ++
-  polyAdd (m .rdi 16) ++
+  PolyHashAd.addAt (m .rdi 16) ++
   PolyHashAd.mul ++
   [v (.vbin .vpaddd .l256 .xmm1 .xmm1 .xmm5),
    v (.vbin .vpxor .l256 .xmm13 .xmm13 .xmm1),
@@ -1901,7 +1895,7 @@ def tail256 : List Instr :=
 
 /-- aws-lc's `seal_avx2_tail_256_rounds_and_3xhash`. -/
 def tail256RoundsAnd3xhash : List Instr :=
-  polyAdd (m .rdi 0) ++
+  PolyHashAd.addAt (m .rdi 0) ++
   PolyHashAd.mul ++
   [.lea .rdi (m .rdi 16)]
 
@@ -1945,7 +1939,7 @@ def tail256RoundsAnd2xhash : List Instr :=
    v (.vpalignr .l256 .xmm13 .xmm13 .xmm13 12),
    v (.vpalignr .l256 .xmm9 .xmm9 .xmm9 8),
    v (.vpalignr .l256 .xmm5 .xmm5 .xmm5 4)] ++
-  polyAdd (m .rdi 0) ++
+  PolyHashAd.addAt (m .rdi 0) ++
   PolyHashAd.mul ++
   [v (.vbin .vpaddd .l256 .xmm0 .xmm0 .xmm4),
    v (.vbin .vpxor .l256 .xmm12 .xmm12 .xmm0),
@@ -1985,7 +1979,7 @@ def tail256RoundsAnd2xhash : List Instr :=
    v (.vpalignr .l256 .xmm13 .xmm13 .xmm13 4),
    v (.vpalignr .l256 .xmm9 .xmm9 .xmm9 8),
    v (.vpalignr .l256 .xmm5 .xmm5 .xmm5 12)] ++
-  polyAdd (m .rdi 16) ++
+  PolyHashAd.addAt (m .rdi 16) ++
   PolyHashAd.mul ++
   [.lea .rdi (m .rdi 32),
    .dec .rcx]
@@ -2036,7 +2030,7 @@ def tail128 : List Instr :=
 
 /-- aws-lc's `seal_avx2_tail_128_rounds_and_3xhash`. -/
 def tail128RoundsAnd3xhash : List Instr :=
-  polyAdd (m .rdi 0) ++
+  PolyHashAd.addAt (m .rdi 0) ++
   polyMulx ++
   [.lea .rdi (m .rdi 16)]
 
@@ -2061,7 +2055,7 @@ def tail128RoundsAnd2xhash : List Instr :=
    v (.vpalignr .l256 .xmm12 .xmm12 .xmm12 12),
    v (.vpalignr .l256 .xmm8 .xmm8 .xmm8 8),
    v (.vpalignr .l256 .xmm4 .xmm4 .xmm4 4)] ++
-  polyAdd (m .rdi 0) ++
+  PolyHashAd.addAt (m .rdi 0) ++
   polyMulx ++
   [v (.vbin .vpaddd .l256 .xmm0 .xmm0 .xmm4),
    v (.vbin .vpxor .l256 .xmm12 .xmm12 .xmm0),
@@ -2082,7 +2076,7 @@ def tail128RoundsAnd2xhash : List Instr :=
    v (.vpalignr .l256 .xmm12 .xmm12 .xmm12 4),
    v (.vpalignr .l256 .xmm8 .xmm8 .xmm8 8),
    v (.vpalignr .l256 .xmm4 .xmm4 .xmm4 12)] ++
-  polyAdd (m .rdi 16) ++
+  PolyHashAd.addAt (m .rdi 16) ++
   polyMulx ++
   [.lea .rdi (m .rdi 32),
    .dec .rcx]
@@ -2113,7 +2107,7 @@ def shortHashRemainder : List Instr :=
 
 /-- aws-lc's `seal_avx2_short_hash_remainder+1`. -/
 def shortHashRemainder_1 : List Instr :=
-  polyAdd (m .rdi 0) ++
+  PolyHashAd.addAt (m .rdi 0) ++
   PolyHashAd.mul ++
   [.vg (.alu .sub .rcx (.imm 16)),
    .vg (.alu .add .rdi (.imm 16))]
@@ -2132,9 +2126,9 @@ def shortLoop_1 : List Instr :=
    .vg (.vbinLoad .vpxor .l256 .xmm0 .xmm0 (m .rsi 0)),
    .vg (.vmovdquStore .l256 (m .rdi 0) .xmm0),
    .lea .rsi (m .rsi 32)] ++
-  polyAdd (m .rdi 0) ++
+  PolyHashAd.addAt (m .rdi 0) ++
   PolyHashAd.mul ++
-  polyAdd (m .rdi 16) ++
+  PolyHashAd.addAt (m .rdi 16) ++
   PolyHashAd.mul ++
   [.lea .rdi (m .rdi 32),
    v (.vmovdqa .l256 .xmm0 .xmm4),
@@ -2161,7 +2155,7 @@ def shortTail_1 : List Instr :=
    .vg (.vbinLoad .vpxor .l128 .xmm3 .xmm0 (m .rsi 0)),
    .vg (.vmovdquStore .l128 (m .rdi 0) .xmm3),
    .lea .rsi (m .rsi 16)] ++
-  polyAdd (m .rdi 0) ++
+  PolyHashAd.addAt (m .rdi 0) ++
   PolyHashAd.mul ++
   [.lea .rdi (m .rdi 16),
    v (.vextracti128 .xmm0 .xmm0 1)]
@@ -2207,15 +2201,13 @@ def processPartialBlock : List Instr :=
    .vg (.shift .shl .rbx 4),
    .xload .pand .xmm15 (.op (mi .r15 .rbx (-16))),
    .vg (.movqR .r13 .xmm15),
-   .pextrq .r14 .xmm15 1,
-   .vg (.alu .add .r10 (.reg .r13)),
-   .vg (.alu .adc .r11 (.reg .r14)),
-   .vg (.alu .adc .r12 (.imm 1))] ++
+   .pextrq .r14 .xmm15 1] ++
+  PolyHashAd.addTail ++
   PolyHashAd.mul
 
 /-- aws-lc's `do_length_block`. -/
 def doLengthBlock : List Instr :=
-  polyAdd (m .rbp 32) ++
+  PolyHashAd.addAt (m .rbp 32) ++
   PolyHashAd.mul ++
   [.vg (.mov .r13 (.reg .r10)),
    .vg (.mov .r14 (.reg .r11)),
@@ -2743,9 +2735,9 @@ def shortHashAndXorLoop : List Instr :=
 /-- aws-lc's `open_avx2_short_hash_and_xor_loop+1`. -/
 def shortHashAndXorLoop_1 : List Instr :=
   [.vg (.alu .sub .rbx (.imm 32))] ++
-  polyAdd (m .rsi 0) ++
+  PolyHashAd.addAt (m .rsi 0) ++
   PolyHashAd.mul ++
-  polyAdd (m .rsi 16) ++
+  PolyHashAd.addAt (m .rsi 16) ++
   PolyHashAd.mul ++
   [.vg (.vbinLoad .vpxor .l256 .xmm0 .xmm0 (m .rsi 0)),
    .vg (.vmovdquStore .l256 (m .rdi 0) .xmm0),
@@ -2769,7 +2761,7 @@ def shortTail32 : List Instr :=
 /-- aws-lc's `open_avx2_short_tail_32+1`. -/
 def shortTail32_1 : List Instr :=
   [.vg (.alu .sub .rbx (.imm 16))] ++
-  polyAdd (m .rsi 0) ++
+  PolyHashAd.addAt (m .rsi 0) ++
   PolyHashAd.mul ++
   [.vg (.vbinLoad .vpxor .l128 .xmm3 .xmm0 (m .rsi 0)),
    .vg (.vmovdquStore .l128 (m .rdi 0) .xmm3),
@@ -2849,7 +2841,7 @@ def initRoundsAfterAd_1 : List Instr :=
 
 /-- aws-lc's `open_avx2_init_hash`. -/
 def initHash : List Instr :=
-  polyAdd (mi .rsi .rcx 0) ++
+  PolyHashAd.addAt (mi .rsi .rcx 0) ++
   PolyHashAd.mul ++
   [.vg (.alu .add .rcx (.imm 16)),
    .vg (.alu .cmp .rcx (.imm 64))]
@@ -2895,7 +2887,7 @@ def mainLoop_1 : List Instr :=
 
 /-- aws-lc's `open_avx2_main_loop_rounds`. -/
 def mainLoopRounds : List Instr :=
-  polyAdd (mi .rsi .rcx 0) ++
+  PolyHashAd.addAt (mi .rsi .rcx 0) ++
   [.vmovdqaStore .l256 (m .rbp 128) .xmm8,
    .vmovdqaLoad .l256 .xmm8 (.sym (k 64)),
    v (.vbin .vpaddd .l256 .xmm3 .xmm3 .xmm7),
@@ -2976,7 +2968,7 @@ def mainLoopRounds : List Instr :=
    v (.vbin .vpshufb .l256 .xmm12 .xmm12 .xmm8),
    v (.vbin .vpaddd .l256 .xmm11 .xmm11 .xmm15),
    v (.vbin .vpaddd .l256 .xmm10 .xmm10 .xmm14)] ++
-  polyAdd (mi .rsi .rcx 16) ++
+  PolyHashAd.addAt (mi .rsi .rcx 16) ++
   [v (.vbin .vpaddd .l256 .xmm9 .xmm9 .xmm13),
    .vg (.vbinLoad .vpaddd .l256 .xmm8 .xmm12 (m .rbp 128)),
    v (.vbin .vpxor .l256 .xmm7 .xmm7 .xmm11),
@@ -3068,7 +3060,7 @@ def mainLoopRounds : List Instr :=
    v (.vshift .psrld .l256 .xmm8 .xmm6 20),
    v (.vshift .pslld .l256 .xmm6 .xmm6 12),
    v (.vbin .vpxor .l256 .xmm6 .xmm6 .xmm8)] ++
-  polyAdd (mi .rsi .rcx 32) ++
+  PolyHashAd.addAt (mi .rsi .rcx 32) ++
   [.lea .rcx (m .rcx 48),
    v (.vshift .psrld .l256 .xmm8 .xmm5 20),
    v (.vshift .pslld .l256 .xmm5 .xmm5 12),
@@ -3174,7 +3166,7 @@ def mainLoopRounds_1 : List Instr :=
    .vg (.vbinLoad .vpaddd .l256 .xmm8 .xmm8 (m .rbp 96)),
    .vg (.vbinLoad .vpaddd .l256 .xmm12 .xmm12 (m .rbp 160)),
    .vmovdqaStore .l256 (m .rbp 128) .xmm0] ++
-  polyAdd (m .rsi 480) ++
+  PolyHashAd.addAt (m .rsi 480) ++
   [v (.vperm2i128 .xmm0 .xmm7 .xmm3 2),
    v (.vperm2i128 .xmm7 .xmm7 .xmm3 19),
    v (.vperm2i128 .xmm3 .xmm15 .xmm11 2),
@@ -3201,7 +3193,7 @@ def mainLoopRounds_1 : List Instr :=
    .vg (.vmovdquStore .l256 (m .rdi 160) .xmm2),
    .vg (.vmovdquStore .l256 (m .rdi 192) .xmm6),
    .vg (.vmovdquStore .l256 (m .rdi 224) .xmm10)] ++
-  polyAdd (m .rsi 496) ++
+  PolyHashAd.addAt (m .rsi 496) ++
   [v (.vperm2i128 .xmm3 .xmm5 .xmm1 2),
    v (.vperm2i128 .xmm5 .xmm5 .xmm1 19),
    v (.vperm2i128 .xmm1 .xmm13 .xmm9 2),
@@ -3272,7 +3264,7 @@ def cmpq4Rcx : List Instr :=
 
 /-- aws-lc's `open_avx2_tail_512_rounds_and_x2hash`. -/
 def tail512RoundsAndX2hash : List Instr :=
-  polyAdd (m .r8 0) ++
+  PolyHashAd.addAt (m .r8 0) ++
   PolyHashAd.mul ++
   [.lea .r8 (m .r8 16)]
 
@@ -3315,7 +3307,7 @@ def tail512RoundsAndX1hash : List Instr :=
    v (.vbin .vpxor .l256 .xmm4 .xmm4 .xmm8),
    .vmovdqaLoad .l256 .xmm8 (.sym (k 32)),
    v (.vbin .vpaddd .l256 .xmm3 .xmm3 .xmm7)] ++
-  polyAdd (m .r8 0) ++
+  PolyHashAd.addAt (m .r8 0) ++
   polyMulx ++
   [v (.vbin .vpaddd .l256 .xmm2 .xmm2 .xmm6),
    v (.vbin .vpaddd .l256 .xmm1 .xmm1 .xmm5),
@@ -3365,7 +3357,7 @@ def tail512RoundsAndX1hash : List Instr :=
    .vmovdqaStore .l256 (m .rbp 128) .xmm8,
    .vmovdqaLoad .l256 .xmm8 (.sym (k 64)),
    v (.vbin .vpaddd .l256 .xmm3 .xmm3 .xmm7)] ++
-  polyAdd (m .r8 16) ++
+  PolyHashAd.addAt (m .r8 16) ++
   polyMulx ++
   [.lea .r8 (m .r8 32),
    v (.vbin .vpaddd .l256 .xmm2 .xmm2 .xmm6),
@@ -3465,7 +3457,7 @@ def tail512Hash : List Instr :=
 
 /-- aws-lc's `open_avx2_tail_512_hash+1`. -/
 def tail512Hash_1 : List Instr :=
-  polyAdd (m .r8 0) ++
+  PolyHashAd.addAt (m .r8 0) ++
   polyMulx ++
   [.lea .r8 (m .r8 16),
    .vg (.alu .sub .rcx (.imm 16))]
@@ -3575,7 +3567,7 @@ def cmpqRcxR8 : List Instr :=
 
 /-- aws-lc's `open_avx2_tail_384_rounds_and_x2hash`. -/
 def tail384RoundsAndX2hash : List Instr :=
-  polyAdd (m .rbx 0) ++
+  PolyHashAd.addAt (m .rbx 0) ++
   polyMulx ++
   [.lea .rbx (m .rbx 16)]
 
@@ -3638,7 +3630,7 @@ def tail384RoundsAndX1hash : List Instr :=
    v (.vpalignr .l256 .xmm12 .xmm12 .xmm12 12),
    v (.vpalignr .l256 .xmm8 .xmm8 .xmm8 8),
    v (.vpalignr .l256 .xmm4 .xmm4 .xmm4 4)] ++
-  polyAdd (m .rbx 0) ++
+  PolyHashAd.addAt (m .rbx 0) ++
   PolyHashAd.mul ++
   [.lea .rbx (m .rbx 16),
    .inc .r8,
@@ -3720,7 +3712,7 @@ def tail384Hash : List Instr :=
 
 /-- aws-lc's `open_avx2_384_tail_hash+1`. -/
 def tail384Hash_1 : List Instr :=
-  polyAdd (m .r8 0) ++
+  PolyHashAd.addAt (m .r8 0) ++
   polyMulx ++
   [.lea .r8 (m .r8 16)]
 
@@ -3806,7 +3798,7 @@ def cmpq1RcxAdcq0Rcx : List Instr :=
 
 /-- aws-lc's `open_avx2_tail_256_rounds_and_x1hash`. -/
 def tail256RoundsAndX1hash : List Instr :=
-  polyAdd (m .rbx 0) ++
+  PolyHashAd.addAt (m .rbx 0) ++
   polyMulx ++
   [.lea .rbx (m .rbx 16)]
 
@@ -3928,7 +3920,7 @@ def tail256Hash : List Instr :=
 
 /-- aws-lc's `open_avx2_tail_256_hash+1`. -/
 def tail256Hash_1 : List Instr :=
-  polyAdd (m .r8 0) ++
+  PolyHashAd.addAt (m .r8 0) ++
   polyMulx ++
   [.lea .r8 (m .r8 16)]
 
@@ -3977,7 +3969,7 @@ def mainLoopDone_4 : List Instr :=
 
 /-- aws-lc's `open_avx2_tail_128_rounds_and_x1hash`. -/
 def tail128RoundsAndX1hash : List Instr :=
-  polyAdd (mi .rsi .r8 0) ++
+  PolyHashAd.addAt (mi .rsi .r8 0) ++
   PolyHashAd.mul
 
 /-- aws-lc's `open_avx2_tail_128_rounds`. -/
@@ -4104,14 +4096,12 @@ def tail16Extract : List Instr :=
 
 /-- aws-lc's `open_sse_tail_16_extract+1`. -/
 def tail16Extract_1 : List Instr :=
-  [.vg (.alu .add .r10 (.reg .r13)),
-   .vg (.alu .adc .r11 (.reg .r14)),
-   .vg (.alu .adc .r12 (.imm 1))] ++
+  PolyHashAd.addTail ++
   PolyHashAd.mul
 
 /-- aws-lc's `open_sse_finalize`. -/
 def finalize : List Instr :=
-  polyAdd (m .rbp 32) ++
+  PolyHashAd.addAt (m .rbp 32) ++
   PolyHashAd.mul ++
   [.vg (.mov .r13 (.reg .r10)),
    .vg (.mov .r14 (.reg .r11)),
@@ -4862,7 +4852,7 @@ def mainRounds : List Instr :=
    x (.bin .paddd .xmm9 .xmm13),
    x (.bin .paddd .xmm8 .xmm12),
    x (.bin .pxor .xmm7 .xmm11)] ++
-  polyAdd (m .rdi 0) ++
+  PolyHashAd.addAt (m .rdi 0) ++
   [x (.bin .pxor .xmm6 .xmm10),
    x (.bin .pxor .xmm5 .xmm9),
    x (.bin .pxor .xmm4 .xmm8),
@@ -5069,7 +5059,7 @@ def mainRounds : List Instr :=
 
 /-- aws-lc's `seal_sse_main_rounds+1`. -/
 def mainRounds_1 : List Instr :=
-  polyAdd (m .rdi 0) ++
+  PolyHashAd.addAt (m .rdi 0) ++
   PolyHashAd.mul ++
   [.lea .rdi (m .rdi 16),
    .dec .rcx]
@@ -5182,7 +5172,7 @@ def testqRcxRcx : List Instr :=
 
 /-- aws-lc's `seal_sse_tail_64_rounds_and_x2hash`. -/
 def tail64RoundsAndX2hash : List Instr :=
-  polyAdd (m .rdi 0) ++
+  PolyHashAd.addAt (m .rdi 0) ++
   PolyHashAd.mul ++
   [.lea .rdi (m .rdi 16)]
 
@@ -5230,7 +5220,7 @@ def tail64RoundsAndX1hash : List Instr :=
    x (.palignr .xmm4 .xmm4 12),
    x (.palignr .xmm8 .xmm8 8),
    x (.palignr .xmm12 .xmm12 4)] ++
-  polyAdd (m .rdi 0) ++
+  PolyHashAd.addAt (m .rdi 0) ++
   PolyHashAd.mul ++
   [.lea .rdi (m .rdi 16),
    .dec .rcx]
@@ -5271,7 +5261,7 @@ def tail128 : List Instr :=
 
 /-- aws-lc's `seal_sse_tail_128_rounds_and_x2hash`. -/
 def tail128RoundsAndX2hash : List Instr :=
-  polyAdd (m .rdi 0) ++
+  PolyHashAd.addAt (m .rdi 0) ++
   PolyHashAd.mul ++
   [.lea .rdi (m .rdi 16)]
 
@@ -5319,7 +5309,7 @@ def tail128RoundsAndX1hash : List Instr :=
    x (.palignr .xmm5 .xmm5 4),
    x (.palignr .xmm9 .xmm9 8),
    x (.palignr .xmm13 .xmm13 12)] ++
-  polyAdd (m .rdi 0) ++
+  PolyHashAd.addAt (m .rdi 0) ++
   PolyHashAd.mul ++
   [x (.bin .paddd .xmm0 .xmm4),
    x (.bin .pxor .xmm12 .xmm0),
@@ -5419,7 +5409,7 @@ def tail192 : List Instr :=
 
 /-- aws-lc's `seal_sse_tail_192_rounds_and_x2hash`. -/
 def tail192RoundsAndX2hash : List Instr :=
-  polyAdd (m .rdi 0) ++
+  PolyHashAd.addAt (m .rdi 0) ++
   PolyHashAd.mul ++
   [.lea .rdi (m .rdi 16)]
 
@@ -5488,7 +5478,7 @@ def tail192RoundsAndX1hash : List Instr :=
    x (.palignr .xmm6 .xmm6 4),
    x (.palignr .xmm10 .xmm10 8),
    x (.palignr .xmm14 .xmm14 12)] ++
-  polyAdd (m .rdi 0) ++
+  PolyHashAd.addAt (m .rdi 0) ++
   PolyHashAd.mul ++
   [x (.bin .paddd .xmm0 .xmm4),
    x (.bin .pxor .xmm12 .xmm0),
@@ -5614,7 +5604,7 @@ def upTo128TailHash : List Instr :=
 
 /-- aws-lc's `seal_sse_128_tail_hash+1`. -/
 def upTo128TailHash_1 : List Instr :=
-  polyAdd (m .rdi 0) ++
+  PolyHashAd.addAt (m .rdi 0) ++
   PolyHashAd.mul ++
   [.vg (.alu .sub .rcx (.imm 16)),
    .lea .rdi (m .rdi 16)]
@@ -5629,7 +5619,7 @@ def upTo128TailXor_1 : List Instr :=
    .vg (.movdquLoad .xmm3 (m .rsi 0)),
    x (.bin .pxor .xmm0 .xmm3),
    .vg (.movdquStore (m .rdi 0) .xmm0)] ++
-  polyAdd (m .rdi 0) ++
+  PolyHashAd.addAt (m .rdi 0) ++
   [.lea .rsi (m .rsi 16),
    .lea .rdi (m .rdi 16)] ++
   PolyHashAd.mul ++
@@ -5678,15 +5668,13 @@ def processPartialBlock : List Instr :=
    .vg (.shift .shl .rbx 4),
    .xload .pand .xmm15 (.op (mi .r15 .rbx (-16))),
    .vg (.movqR .r13 .xmm15),
-   .pextrq .r14 .xmm15 1,
-   .vg (.alu .add .r10 (.reg .r13)),
-   .vg (.alu .adc .r11 (.reg .r14)),
-   .vg (.alu .adc .r12 (.imm 1))] ++
+   .pextrq .r14 .xmm15 1] ++
+  PolyHashAd.addTail ++
   PolyHashAd.mul
 
 /-- aws-lc's `do_length_block`. -/
 def doLengthBlock : List Instr :=
-  polyAdd (m .rbp 32) ++
+  PolyHashAd.addAt (m .rbp 32) ++
   PolyHashAd.mul ++
   [.vg (.mov .r13 (.reg .r10)),
    .vg (.mov .r14 (.reg .r11)),
@@ -6052,7 +6040,7 @@ def upTo128XorHash : List Instr :=
 /-- aws-lc's `open_sse_128_xor_hash+1`. -/
 def upTo128XorHash_1 : List Instr :=
   [.vg (.alu .sub .rbx (.imm 16))] ++
-  polyAdd (m .rsi 0) ++
+  PolyHashAd.addAt (m .rsi 0) ++
   [.vg (.movdquLoad .xmm3 (m .rsi 0)),
    x (.bin .pxor .xmm1 .xmm3),
    .vg (.movdquStore (m .rdi 0) .xmm1),
@@ -6189,7 +6177,7 @@ def mainLoopRounds : List Instr :=
    x (.bin .paddd .xmm9 .xmm13),
    x (.bin .paddd .xmm8 .xmm12),
    x (.bin .pxor .xmm7 .xmm11)] ++
-  polyAdd (m .r8 0) ++
+  PolyHashAd.addAt (m .r8 0) ++
   [.lea .r8 (m .r8 16),
    x (.bin .pxor .xmm6 .xmm10),
    x (.bin .pxor .xmm5 .xmm9),
@@ -6396,7 +6384,7 @@ def mainLoopRounds : List Instr :=
 
 /-- aws-lc's `open_sse_main_loop_rounds+1`. -/
 def mainLoopRounds_1 : List Instr :=
-  polyAdd (m .r8 0) ++
+  PolyHashAd.addAt (m .r8 0) ++
   PolyHashAd.mul ++
   [.lea .r8 (m .r8 16),
    .vg (.alu .cmp .rcx (.imm (-6)))]
@@ -6510,7 +6498,7 @@ def tail256 : List Instr :=
 
 /-- aws-lc's `open_sse_tail_256_rounds_and_x1hash`. -/
 def tail256RoundsAndX1hash : List Instr :=
-  polyAdd (mi .rsi .r8 0) ++
+  PolyHashAd.addAt (mi .rsi .r8 0) ++
   [.movdqaStore (m .rbp 80) .xmm11,
    x (.bin .paddd .xmm0 .xmm4),
    x (.bin .pxor .xmm12 .xmm0),
@@ -6734,7 +6722,7 @@ def tail256RoundsAndX1hash_1 : List Instr :=
 
 /-- aws-lc's `open_sse_tail_256_hash`. -/
 def tail256Hash : List Instr :=
-  polyAdd (mi .rsi .r8 0) ++
+  PolyHashAd.addAt (mi .rsi .r8 0) ++
   PolyHashAd.mul ++
   [.vg (.alu .add .r8 (.imm 16)),
    .vg (.alu .cmp .r8 (.reg .rcx))]
@@ -6836,7 +6824,7 @@ def cmpqRcxR8 : List Instr :=
 
 /-- aws-lc's `open_sse_tail_192_rounds_and_x1hash`. -/
 def tail192RoundsAndX1hash : List Instr :=
-  polyAdd (mi .rsi .r8 0) ++
+  PolyHashAd.addAt (mi .rsi .r8 0) ++
   PolyHashAd.mul
 
 /-- aws-lc's `open_sse_tail_192_rounds`. -/
@@ -6979,13 +6967,13 @@ def tail192Rounds_2 : List Instr :=
 
 /-- aws-lc's `open_sse_tail_192_rounds+3`. -/
 def tail192Rounds_3 : List Instr :=
-  polyAdd (m .rsi 160) ++
+  PolyHashAd.addAt (m .rsi 160) ++
   PolyHashAd.mul ++
   [.vg (.alu .cmp .rbx (.imm 192))]
 
 /-- aws-lc's `open_sse_tail_192_rounds+4`. -/
 def tail192Rounds_4 : List Instr :=
-  polyAdd (m .rsi 176) ++
+  PolyHashAd.addAt (m .rsi 176) ++
   PolyHashAd.mul
 
 /-- aws-lc's `open_sse_tail_192_finish`. -/
@@ -7054,7 +7042,7 @@ def tail128 : List Instr :=
 
 /-- aws-lc's `open_sse_tail_128_rounds_and_x1hash`. -/
 def tail128RoundsAndX1hash : List Instr :=
-  polyAdd (mi .rsi .r8 0) ++
+  PolyHashAd.addAt (mi .rsi .r8 0) ++
   PolyHashAd.mul
 
 /-- aws-lc's `open_sse_tail_128_rounds`. -/
@@ -7192,7 +7180,7 @@ def cmpq16Rcx : List Instr :=
 
 /-- aws-lc's `open_sse_tail_64_rounds_and_x1hash`. -/
 def tail64RoundsAndX1hash : List Instr :=
-  polyAdd (mi .rsi .r8 0) ++
+  PolyHashAd.addAt (mi .rsi .r8 0) ++
   PolyHashAd.mul ++
   [.vg (.alu .sub .rcx (.imm 16))]
 
@@ -7305,14 +7293,12 @@ def tail16Extract : List Instr :=
 
 /-- aws-lc's `open_sse_tail_16_extract+1`. -/
 def tail16Extract_1 : List Instr :=
-  [.vg (.alu .add .r10 (.reg .r13)),
-   .vg (.alu .adc .r11 (.reg .r14)),
-   .vg (.alu .adc .r12 (.imm 1))] ++
+  PolyHashAd.addTail ++
   PolyHashAd.mul
 
 /-- aws-lc's `open_sse_finalize`. -/
 def finalize : List Instr :=
-  polyAdd (m .rbp 32) ++
+  PolyHashAd.addAt (m .rbp 32) ++
   PolyHashAd.mul ++
   [.vg (.mov .r13 (.reg .r10)),
    .vg (.mov .r14 (.reg .r11)),

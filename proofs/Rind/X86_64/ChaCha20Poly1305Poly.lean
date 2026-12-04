@@ -11,23 +11,27 @@ set_option linter.unusedSimpArgs false
 
 The four programs of `RindIsa/X86_64/ChaCha20Poly1305.lean` keep the
 Poly1305 accumulator in `(r10, r11, r12)` and `r` on the frame at `rbp`, and
-hash a 16-byte block as `polyAdd o`, which adds the block at `o` and the bit
-above it, then a multiply-and-reduce: `PolyHashAd.mul`, aws-lc's `poly_mul`,
-which the SSE4.1 halves and some of the AVX2 halves' tails run, or
-`polyMulx`, aws-lc's `poly_mul_mulx`, which the AVX2 halves run elsewhere.
-`admin/chacha20poly1305-x86/generate` names each copy that is not spread
-among ChaCha20's rounds.
+hash a 16-byte block by adding it with the bit above it, as
+`PolyHashAd.addAt o` from memory at `o` or as `PolyHashAd.addTail` from
+`(r13, r14)`, the last, partial block, then multiplying and reducing:
+`PolyHashAd.mul`, aws-lc's `poly_mul`, which the SSE4.1 halves and some of
+the AVX2 halves' tails run, or `polyMulx`, aws-lc's `poly_mul_mulx`, which
+the AVX2 halves run elsewhere. `admin/chacha20poly1305-x86/generate` names
+each part wherever it is one run of instructions, which leaves unnamed the
+multiplies spread among ChaCha20's rounds.
 
 `mulxOut` is what `polyMulx` leaves, and `limbs_mulxOut` shows it is
 `reduce` (`Rind.Poly1305Limbs`) of the accumulator times `r`, exactly, as
 `limbs_mulOut` shows of `PolyHashAd.mul`, for an accumulator below
 `7 · 2^128` and halves of `r` below `2^60`, as clamping leaves them: the two
 differ only in how they multiply, and reduce by the same instructions
-(`limbs_reduceT`). `polyAdd_ok`, `polyMulx_ok`, and `PolyHashAd`'s `mul_ok`
-run the parts on rind's model, and `hash_ok` and `hashx_ok` a block hashed
-with either multiply: from an accumulator below `5 · 2^128` that is `a`
-modulo `p`, one below `5 · 2^128` again that is RFC 8439's next, `(a + m +
-2^128) · r` modulo `p` for `m` the block's bytes as a number (`reduce_block`).
+(`limbs_reduceT`). `Multiplies` is that contract on rind's model, which
+`mul_multiplies` and `polyMulx_multiplies` prove of each, so `hash_ok`, a
+block from memory hashed, and `hashTail_ok`, the partial one, hold for
+either multiply: from an accumulator below `5 · 2^128` that is `a` modulo
+`p`, one below `5 · 2^128` again that is RFC 8439's next, `(a + m + 2^128) ·
+r` modulo `p` for `m` the block as a number (`reduce_block`). `PolyHashAd`'s
+`addAt_ok` and `addTail_ok` run the adds.
 -/
 
 namespace rind.x86_64.chacha20poly1305asm
@@ -112,26 +116,6 @@ theorem limbs_mulxOut (h0 h1 h2 r0 r1 : BitVec 64) (hh2 : h2.toNat < 7) (hr0 : r
   rw [← ht]
   exact limbs_reduceT _ h3
 
-/-- A block added to an accumulator below `5 · 2^128`, then times `r` by
-`polyMulx`: below `5 · 2^128` again, and the next accumulator modulo `p`, as
-`acc_step` shows of `PolyHashAd.mul`. -/
-theorem acc_stepx (h0 h1 h2 w0 w1 r0 r1 : BitVec 64) (a m : Nat) (hr0 : r0.toNat < 2 ^ 60)
-    (hr1 : r1.toNat < 2 ^ 60) (hlt : limbs h0 h1 h2 < 5 * 2 ^ 128) (ha : limbs h0 h1 h2 % p = a % p)
-    (hm : w0.toNat + 2 ^ 64 * w1.toNat = m) :
-    let o := addT h0 h1 h2 w0 w1
-    let o' := mulxOut o.1 o.2.1 o.2.2 r0 r1
-    limbs o'.1 o'.2.1 o'.2.2 < 5 * 2 ^ 128 ∧
-      limbs o'.1 o'.2.1 o'.2.2 % p = (a + m + 2 ^ 128) * (r0.toNat + 2 ^ 64 * r1.toNat) % p := by
-  intro o o'
-  obtain ⟨e1, b1⟩ := limbs_addT h0 h1 h2 w0 w1 hlt
-  have e2 := limbs_mulxOut o.1 o.2.1 o.2.2 r0 r1 b1 hr0 hr1
-  simp only at e2
-  simp only [o', e2]
-  have := w0.isLt; have := w1.isLt
-  have e3 : limbs o.1 o.2.1 o.2.2 = limbs h0 h1 h2 + m + 2 ^ 128 := by rw [e1]; omega
-  rw [e3]
-  exact reduce_block _ _ _ _ hlt (by omega) (by omega) ha
-
 /-! ## The parts on rind's model -/
 
 theorem execMulx_reg (g : VG.X86_64.State) (hi lo r : Reg) :
@@ -157,47 +141,36 @@ theorem polyMulx_ok (s : S) (kp r0 r1 : BitVec 64) (k : Key s kp r0 r1) :
   · rfl
   · pha_out
 
-/-- The address 8 bytes past `[x + d]`, as `pha_run` leaves the displacements. -/
-theorem ea8 (x : BitVec 64) (d : Int) :
-    x + BitVec.ofNat 64 ((d + 8) % 18446744073709551616).toNat =
-      x + BitVec.ofNat 64 (d % 18446744073709551616).toNat + 8#64 := by
-  have e : ∀ z : Int, BitVec.ofNat 64 (z % 18446744073709551616).toNat = BitVec.ofInt 64 z := fun z => by
-    rw [ofInt_lit]; rfl
-  rw [e, e, BitVec.ofInt_add, BitVec.add_assoc]
-  rfl
-
-set_option maxHeartbeats 8000000 in
-/-- `polyAdd o` adds the block at `o`, whose address no register it changes
-enters, and the bit above it to the accumulator. -/
-theorem polyAdd_ok (s : S) (o : MemOp) (hb : o.base ≠ .r10) (hi : o.index ≠ some .r10)
-    (h0 : InRegions (s.vg.rd ++ s.vg.wr) (s.vg.ea o) 8) (h1 : InRegions (s.vg.rd ++ s.vg.wr) (s.vg.ea o + 8#64) 8) :
-    let w := addT (s.vg.gpr .r10) (s.vg.gpr .r11) (s.vg.gpr .r12) (s.vg.mem.readW (s.vg.ea o) 64)
-      (s.vg.mem.readW (s.vg.ea o + 8#64) 64)
-    ∃ s', execBlock I (polyAdd o) s = some (s', [.addr (s.vg.ea o), .addr (s.vg.ea o + 8#64)]) ∧
-      s'.vg.gpr .r10 = w.1 ∧ s'.vg.gpr .r11 = w.2.1 ∧ s'.vg.gpr .r12 = w.2.2 ∧
-      s'.vg.mem = s.vg.mem ∧ Frame s s' [.r10, .r11, .r12] := by
-  obtain ⟨b, i, sc, d⟩ := o
-  simp only at hb hi
-  cases i with
-  | none =>
-    simp only [State.ea, ofInt_lit, Int.reducePow] at h0 h1 ⊢
-    apply ex_of_eq
-    · rw [execBlock_acc]
-      pha_run [polyAdd, State.ea, ea8, hb]
-      rfl
-    · rfl
-    · pha_out
-  | some i =>
-    have hi' : i ≠ .r10 := fun h => hi (by rw [h])
-    simp only [State.ea, ofInt_lit, Int.reducePow] at h0 h1 ⊢
-    apply ex_of_eq
-    · rw [execBlock_acc]
-      pha_run [polyAdd, State.ea, ea8, hb, hi']
-      rfl
-    · rfl
-    · pha_out
-
 /-! ## A block hashed -/
+
+/-- The registers hashing a block changes. -/
+abbrev hashClobbers : List Reg := [.rax, .rdx, .r9, .r10, .r11, .r12, .r13, .r14, .r15]
+
+/-- `mulB` multiplies the accumulator `(r10, r11, r12)` by `r`, at `kp`,
+which `rbp` points to, leaving `reduce` of the product, with the trace
+`tr kp`: what `PolyHashAd.mul` and `polyMulx` share (`mul_multiplies`,
+`polyMulx_multiplies`), so that each block hash is proven once for both. -/
+def Multiplies (mulB : List Ins) (tr : Addr → List Leak) : Prop :=
+  ∀ (s : S) (kp r0 r1 : BitVec 64), Key s kp r0 r1 → r0.toNat < 2 ^ 60 → r1.toNat < 2 ^ 60 →
+    (s.vg.gpr .r12).toNat < 7 →
+    ∃ s', execBlock I mulB s = some (s', tr kp) ∧
+      limbs (s'.vg.gpr .r10) (s'.vg.gpr .r11) (s'.vg.gpr .r12) =
+        reduce (limbs (s.vg.gpr .r10) (s.vg.gpr .r11) (s.vg.gpr .r12) * (r0.toNat + 2 ^ 64 * r1.toNat)) ∧
+      s'.vg.mem = s.vg.mem ∧ Frame s s' hashClobbers
+
+theorem mul_multiplies : Multiplies Rind.X86_64.PolyHashAd.mul mulTrace := by
+  intro s kp r0 r1 k hr0 hr1 h2
+  obtain ⟨s', x, e10, e11, e12, hm, f⟩ := mul_ok s kp r0 r1 k
+  refine ⟨s', x, ?_, hm, f⟩
+  rw [e10, e11, e12]
+  exact limbs_mulOut _ _ _ r0 r1 h2 hr0 hr1
+
+theorem polyMulx_multiplies : Multiplies polyMulx mulxTrace := by
+  intro s kp r0 r1 k hr0 hr1 h2
+  obtain ⟨s', x, e10, e11, e12, hm, f⟩ := polyMulx_ok s kp r0 r1 k
+  refine ⟨s', x, ?_, hm, f⟩
+  rw [e10, e11, e12]
+  exact limbs_mulxOut _ _ _ r0 r1 h2 hr0 hr1
 
 /-- The accumulator `(r10, r11, r12)` of `s`: below `5 · 2^128`, and `a`
 modulo `p`. -/
@@ -205,55 +178,78 @@ structure Acc (s : S) (a : Nat) : Prop where
   lt : limbs (s.vg.gpr .r10) (s.vg.gpr .r11) (s.vg.gpr .r12) < 5 * 2 ^ 128
   mod : limbs (s.vg.gpr .r10) (s.vg.gpr .r11) (s.vg.gpr .r12) % p = a % p
 
-/-- The 16 bytes at `a` as the two words `polyAdd` reads. -/
-theorem block16_val (M : Mem) (a : Addr) :
-    (M.readW a 64).toNat + 2 ^ 64 * (M.readW (a + 8#64) 64).toNat = leNum (bytesAt M a 16) := by
-  rw [show (16 : Nat) = 8 + 8 from rfl, bytesAt_add, leNum_append, bytesAt_length, readW64_toNat,
-    readW64_toNat]
-  norm_num
+/-- A multiply after the add of a block `w0 + 2^64 · w1`, with the bit above
+it, to the accumulator `a` of `s` leaves RFC 8439's next accumulator: the
+step both adds share. -/
+theorem addMul_ok {mulB : List Ins} {tr : Addr → List Leak} (M : Multiplies mulB tr) (s s₁ : S)
+    (w0 w1 : BitVec 64) (a : Nat) (acc : Acc s a)
+    (e10 : s₁.vg.gpr .r10 = (addT (s.vg.gpr .r10) (s.vg.gpr .r11) (s.vg.gpr .r12) w0 w1).1)
+    (e11 : s₁.vg.gpr .r11 = (addT (s.vg.gpr .r10) (s.vg.gpr .r11) (s.vg.gpr .r12) w0 w1).2.1)
+    (e12 : s₁.vg.gpr .r12 = (addT (s.vg.gpr .r10) (s.vg.gpr .r11) (s.vg.gpr .r12) w0 w1).2.2)
+    (kp r0 r1 : BitVec 64) (k : Key s₁ kp r0 r1) (hr0 : r0.toNat < 2 ^ 60) (hr1 : r1.toNat < 2 ^ 60) :
+    ∃ s', execBlock I mulB s₁ = some (s', tr kp) ∧
+      Acc s' ((a + (w0.toNat + 2 ^ 64 * w1.toNat) + 2 ^ 128) * (r0.toNat + 2 ^ 64 * r1.toNat)) ∧
+      s'.vg.mem = s₁.vg.mem ∧ Frame s₁ s' hashClobbers := by
+  obtain ⟨e1, b1⟩ := limbs_addT _ _ _ w0 w1 acc.lt
+  rw [← e10, ← e11, ← e12] at e1
+  rw [← e12] at b1
+  obtain ⟨s', x, e2, hm, f⟩ := M s₁ kp r0 r1 k hr0 hr1 b1
+  have := w0.isLt; have := w1.isLt
+  have e3 : limbs (s₁.vg.gpr .r10) (s₁.vg.gpr .r11) (s₁.vg.gpr .r12) =
+      limbs (s.vg.gpr .r10) (s.vg.gpr .r11) (s.vg.gpr .r12) + (w0.toNat + 2 ^ 64 * w1.toNat) + 2 ^ 128 := by
+    rw [e1]; omega
+  rw [e3] at e2
+  obtain ⟨lt, md⟩ := reduce_block _ _ (w0.toNat + 2 ^ 64 * w1.toNat) (r0.toNat + 2 ^ 64 * r1.toNat) acc.lt
+    (by omega) (by omega) acc.mod
+  exact ⟨s', x, ⟨e2 ▸ lt, e2 ▸ md⟩, hm, f⟩
 
-/-- The registers hashing a block changes. -/
-abbrev hashClobbers : List Reg := [.rax, .rdx, .r9, .r10, .r11, .r12, .r13, .r14, .r15]
-
-/-- A block hashed by `PolyHashAd.mul`: RFC 8439's step of the accumulator
-by the 16 bytes at `o`, with `r` at `kp`, which `rbp` points to. -/
-theorem hash_ok (s : S) (o : MemOp) (hb : o.base ≠ .r10) (hi : o.index ≠ some .r10)
+/-- A block hashed: RFC 8439's step of the accumulator by the 16 bytes at
+`o`, with `r` at `kp`, by either multiply. -/
+theorem hash_ok {mulB : List Ins} {tr : Addr → List Leak} (M : Multiplies mulB tr) (s : S) (o : MemOp)
+    (hb : o.base ≠ .r10) (hi : o.index ≠ some .r10)
     (h0 : InRegions (s.vg.rd ++ s.vg.wr) (s.vg.ea o) 8) (h1 : InRegions (s.vg.rd ++ s.vg.wr) (s.vg.ea o + 8#64) 8)
     (kp r0 r1 : BitVec 64) (k : Key s kp r0 r1) (hr0 : r0.toNat < 2 ^ 60) (hr1 : r1.toNat < 2 ^ 60)
     (a : Nat) (acc : Acc s a) :
-    ∃ s', execBlock I (polyAdd o ++ Rind.X86_64.PolyHashAd.mul) s =
-        some (s', [.addr (s.vg.ea o), .addr (s.vg.ea o + 8#64)] ++ mulTrace kp) ∧
+    ∃ s', execBlock I (Rind.X86_64.PolyHashAd.addAt o ++ mulB) s =
+        some (s', [.addr (s.vg.ea o), .addr (s.vg.ea o + 8#64)] ++ tr kp) ∧
       Acc s' ((a + leNum (bytesAt s.vg.mem (s.vg.ea o) 16) + 2 ^ 128) * (r0.toNat + 2 ^ 64 * r1.toNat)) ∧
       s'.vg.mem = s.vg.mem ∧ Frame s s' hashClobbers := by
-  obtain ⟨s₁, x₁, a10, a11, a12, m₁, f₁⟩ := polyAdd_ok s o hb hi h0 h1
-  obtain ⟨s₂, x₂, b10, b11, b12, m₂, f₂⟩ := mul_ok s₁ kp r0 r1 (k.frame f₁ (by decide) m₁)
-  obtain ⟨lt', acc'⟩ := acc_step _ _ _ _ _ r0 r1 a _ hr0 hr1 acc.lt acc.mod (block16_val _ _)
-  rw [← a10, ← a11, ← a12, ← b10, ← b11, ← b12] at lt' acc'
-  exact ⟨s₂, execBlock_append_of x₁ x₂, ⟨lt', acc'⟩, m₂.trans m₁,
-    (f₁.mono (by decide)).trans (f₂.mono (by decide))⟩
+  obtain ⟨s₁, x₁, a10, a11, a12, m₁, f₁⟩ := addAt_ok s o hb hi h0 h1
+  obtain ⟨s₂, x₂, acc', m₂, f₂⟩ :=
+    addMul_ok M s s₁ _ _ a acc a10 a11 a12 kp r0 r1 (k.frame f₁ (by decide) m₁) hr0 hr1
+  rw [block16_val] at acc'
+  exact ⟨s₂, execBlock_append_of x₁ x₂, acc', m₂.trans m₁, (f₁.mono (by decide)).trans f₂⟩
 
-/-- A block hashed by `polyMulx`, as `hash_ok` by `PolyHashAd.mul`. -/
-theorem hashx_ok (s : S) (o : MemOp) (hb : o.base ≠ .r10) (hi : o.index ≠ some .r10)
-    (h0 : InRegions (s.vg.rd ++ s.vg.wr) (s.vg.ea o) 8) (h1 : InRegions (s.vg.rd ++ s.vg.wr) (s.vg.ea o + 8#64) 8)
+/-- The last, partial block, zero-padded in `(r13, r14)`, hashed as
+`hash_ok` hashes a block in memory. -/
+theorem hashTail_ok {mulB : List Ins} {tr : Addr → List Leak} (M : Multiplies mulB tr) (s : S)
     (kp r0 r1 : BitVec 64) (k : Key s kp r0 r1) (hr0 : r0.toNat < 2 ^ 60) (hr1 : r1.toNat < 2 ^ 60)
     (a : Nat) (acc : Acc s a) :
-    ∃ s', execBlock I (polyAdd o ++ polyMulx) s =
-        some (s', [.addr (s.vg.ea o), .addr (s.vg.ea o + 8#64)] ++ mulxTrace kp) ∧
-      Acc s' ((a + leNum (bytesAt s.vg.mem (s.vg.ea o) 16) + 2 ^ 128) * (r0.toNat + 2 ^ 64 * r1.toNat)) ∧
+    ∃ s', execBlock I (Rind.X86_64.PolyHashAd.addTail ++ mulB) s = some (s', tr kp) ∧
+      Acc s' ((a + ((s.vg.gpr .r13).toNat + 2 ^ 64 * (s.vg.gpr .r14).toNat) + 2 ^ 128) *
+        (r0.toNat + 2 ^ 64 * r1.toNat)) ∧
       s'.vg.mem = s.vg.mem ∧ Frame s s' hashClobbers := by
-  obtain ⟨s₁, x₁, a10, a11, a12, m₁, f₁⟩ := polyAdd_ok s o hb hi h0 h1
-  obtain ⟨s₂, x₂, b10, b11, b12, m₂, f₂⟩ := polyMulx_ok s₁ kp r0 r1 (k.frame f₁ (by decide) m₁)
-  obtain ⟨lt', acc'⟩ := acc_stepx _ _ _ _ _ r0 r1 a _ hr0 hr1 acc.lt acc.mod (block16_val _ _)
-  rw [← a10, ← a11, ← a12, ← b10, ← b11, ← b12] at lt' acc'
-  exact ⟨s₂, execBlock_append_of x₁ x₂, ⟨lt', acc'⟩, m₂.trans m₁,
-    (f₁.mono (by decide)).trans (f₂.mono (by decide))⟩
+  obtain ⟨s₁, x₁, a10, a11, a12, m₁, f₁⟩ := addTail_ok s
+  obtain ⟨s₂, x₂, acc', m₂, f₂⟩ :=
+    addMul_ok M s s₁ _ _ a acc a10 a11 a12 kp r0 r1 (k.frame f₁ (by decide) m₁) hr0 hr1
+  refine ⟨s₂, ?_, acc', m₂.trans m₁, (f₁.mono (by decide)).trans f₂⟩
+  rw [← List.nil_append (tr kp)]
+  exact execBlock_append_of x₁ x₂
 
 end rind.x86_64.chacha20poly1305asm
+
+/-- info: 'rind.x86_64.chacha20poly1305asm.mul_multiplies' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.x86_64.chacha20poly1305asm.mul_multiplies
+
+/-- info: 'rind.x86_64.chacha20poly1305asm.polyMulx_multiplies' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.x86_64.chacha20poly1305asm.polyMulx_multiplies
 
 /-- info: 'rind.x86_64.chacha20poly1305asm.hash_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms rind.x86_64.chacha20poly1305asm.hash_ok
 
-/-- info: 'rind.x86_64.chacha20poly1305asm.hashx_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'rind.x86_64.chacha20poly1305asm.hashTail_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms rind.x86_64.chacha20poly1305asm.hashx_ok
+#print axioms rind.x86_64.chacha20poly1305asm.hashTail_ok

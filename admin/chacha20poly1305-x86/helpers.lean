@@ -19,13 +19,6 @@ def seqs : List (Prog isa) → Prog isa
   | [a] => a
   | a :: r => .seq a (seqs r)
 
-/-- Add the 16-byte block at `o` to the Poly1305 accumulator `(r10, r11,
-r12)`, with the one bit above it. -/
-def polyAdd (o : MemOp) : List Instr :=
-  [.vg (.alu .add .r10 (.mem o)),
-   .vg (.alu .adc .r11 (.mem { o with disp := o.disp + 8 })),
-   .vg (.alu .adc .r12 (.imm 1))]
-
 /-- Multiply the accumulator by `r`, the words at `rbp`, with `mulx`, into
 `(r13, r14, r15, r9)`, then add five times all of it above bit 130 to the
 rest: aws-lc's `poly_mul_mulx`, as `PolyHashAd.mul` is its `poly_mul`. -/
