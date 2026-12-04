@@ -70,6 +70,12 @@ opaque low.x86_64.sha512.compress_avx
 opaque low.x86_64.sha512.compress_nohw
   : Array Std.U64 8#usize → Slice Std.U8 → Result (Array Std.U64 8#usize)
 
+opaque low.x86_64.hmac_vg.sha384
+  : Slice Std.U8 → Result (Option (Array Std.U64 8#usize × Array Std.U64 8#usize))
+
+opaque low.x86_64.hmac_vg.sha512
+  : Slice Std.U8 → Result (Option (Array Std.U64 8#usize × Array Std.U64 8#usize))
+
 /-! Vale's AES-GCM routines, behind their Rust wrappers. -/
 
 opaque low.x86_64.aes_gcm_avx.counter_block
@@ -184,9 +190,9 @@ opaque low.x86_64.aes_gcm_vaes.VaesKernel.avx2
 opaque low.x86_64.aes_gcm_vaes.VaesKernel.Insts.CoreCloneClone.clone
   : low.x86_64.aes_gcm_vaes.VaesKernel → Result low.x86_64.aes_gcm_vaes.VaesKernel
 
-/-- The empty cell for VG's AES-GCM context, on the CPUs that run it. -/
-opaque low.x86_64.aes_gcm_vg.LazyVgKey.new
-  : low.x86_64.cpu.HaveAvx512ForAesGcm → Result (Option low.x86_64.aes_gcm_vg.LazyVgKey)
+/-- The empty cell for VG's AES-GCM context. -/
+opaque low.x86_64.aes_gcm_vg.LazyVgKey.with
+  : low.x86_64.cpu.HaveAvx512ForVgAesGcm → Result low.x86_64.aes_gcm_vg.LazyVgKey
 
 /-- A copy of the cell, holding its own copy of VG's context if one was made. -/
 opaque low.x86_64.aes_gcm_vg.LazyVgKey.Insts.CoreCloneClone.clone
@@ -461,7 +467,7 @@ opaque low.x86_64.rsa_ifma.IfmaCrt.crt
 
 opaque low.x86_64.cpu.HaveAvx2.check : Result (Option low.x86_64.cpu.HaveAvx2)
 
-opaque low.x86_64.cpu.HaveAvx2.check_edwards25519 : Result (Option low.x86_64.cpu.HaveAvx2)
+opaque low.x86_64.cpu.HaveAvx2.check_ed25519_verify : Result (Option low.x86_64.cpu.HaveAvx2)
 
 /-! The table selects, over `Rind.X86_64.PointSelectModel`'s model of
 `select_avx2` and `select_sse2`, which quotes them. -/
@@ -503,6 +509,12 @@ opaque low.x86_64.cpu.HaveVaesAvx2ForAesGcm.check
 
 opaque low.x86_64.cpu.HaveAvx512ForAesGcm.check
   : Result (Option low.x86_64.cpu.HaveAvx512ForAesGcm)
+
+opaque low.x86_64.cpu.HaveAvx512ForAesGcm.is_zen5
+  : low.x86_64.cpu.HaveAvx512ForAesGcm → Result Bool
+
+opaque low.x86_64.cpu.HaveAvx512ForAesGcm.vg_anywhere
+  : low.x86_64.cpu.HaveAvx512ForAesGcm → Result low.x86_64.cpu.HaveAvx512ForVgAesGcm
 
 opaque low.x86_64.cpu.HaveAvx512ForAesGcm.Insts.CoreCloneClone.clone
   : low.x86_64.cpu.HaveAvx512ForAesGcm → Result low.x86_64.cpu.HaveAvx512ForAesGcm
@@ -1136,24 +1148,6 @@ opaque low.generic.mlkem_poly.mlkem_reduce
 
 opaque low.generic.mlkem_poly.mlkem_tobytes
   : Array Std.U8 384#usize → Array Std.I16 256#usize → Result (Array Std.U8 384#usize)
-
-opaque low.generic.mlkem.mlkem_frombytes
-  : Array Std.I16 256#usize → Array Std.U8 384#usize → Result (Array Std.I16 256#usize)
-
-opaque low.generic.mlkem.mlkem_unpack
-  : Array Std.I16 256#usize → Result (Array Std.I16 256#usize)
-
-opaque low.generic.mlkem.mlkem_compress_d4
-  : Array Std.U8 128#usize → Array Std.I16 256#usize → Result (Array Std.U8 128#usize)
-
-opaque low.generic.mlkem.mlkem_compress_d5
-  : Array Std.U8 160#usize → Array Std.I16 256#usize → Result (Array Std.U8 160#usize)
-
-opaque low.generic.mlkem.mlkem_compress_d10
-  : Array Std.U8 320#usize → Array Std.I16 256#usize → Result (Array Std.U8 320#usize)
-
-opaque low.generic.mlkem.mlkem_compress_d11
-  : Array Std.U8 352#usize → Array Std.I16 256#usize → Result (Array Std.U8 352#usize)
 
 /-- The rejection sampler's wrapper, whose 4096-byte table is too long a
 literal for Lean to elaborate, so the translation leaves it opaque.

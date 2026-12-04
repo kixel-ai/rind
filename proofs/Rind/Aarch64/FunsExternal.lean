@@ -12,13 +12,45 @@ set_option linter.dupNamespace false
 /-!
 The rind functions the aarch64 translation leaves opaque, beside those
 `Rind.Aarch64.PointSelectModel` and `Rind.Aarch64.AesGcmModel` model. No proof assumes anything about them
-beyond what `Rind.Aarch64.S2nBignum` and `Rind.Aarch64.AwsLc` state for
-s2n-bignum's and aws-lc's routines and what each theorem takes as a hypothesis.
+beyond the axioms `Rind.Aarch64.Axioms` lists for each theorem and what each
+theorem takes as a hypothesis. No theorem states anything about ML-DSA's
+portable fallback.
 -/
 
 namespace rind.aarch64
 
 /-! s2n-bignum's routines, transliterated to inline assembly. -/
+
+opaque low.aarch64.mldsa_decompose_32.mldsa_decompose_32 :
+  Array I32 256#usize → Array I32 256#usize → Result (Array I32 256#usize × Array I32 256#usize)
+
+opaque low.aarch64.mldsa_decompose_88.mldsa_decompose_88 :
+  Array I32 256#usize → Array I32 256#usize → Result (Array I32 256#usize × Array I32 256#usize)
+
+opaque low.aarch64.mldsa_poly_use_hint_32.mldsa_poly_use_hint_32 :
+  Array I32 256#usize → Array I32 256#usize → Array I32 256#usize → Result (Array I32 256#usize)
+
+opaque low.aarch64.mldsa_poly_use_hint_88.mldsa_poly_use_hint_88 :
+  Array I32 256#usize → Array I32 256#usize → Array I32 256#usize → Result (Array I32 256#usize)
+
+opaque low.aarch64.mldsa_pointwise_acc_l4.mldsa_pointwise_acc_l4 :
+  Array I32 256#usize → Array low.generic.mldsa_poly.MldsaPoly 4#usize →
+    Array low.generic.mldsa_poly.MldsaPoly 4#usize → Result (Array I32 256#usize)
+
+opaque low.aarch64.mldsa_pointwise_acc_l5.mldsa_pointwise_acc_l5 :
+  Array I32 256#usize → Array low.generic.mldsa_poly.MldsaPoly 5#usize →
+    Array low.generic.mldsa_poly.MldsaPoly 5#usize → Result (Array I32 256#usize)
+
+opaque low.aarch64.mldsa_pointwise_acc_l7.mldsa_pointwise_acc_l7 :
+  Array I32 256#usize → Array low.generic.mldsa_poly.MldsaPoly 7#usize →
+    Array low.generic.mldsa_poly.MldsaPoly 7#usize → Result (Array I32 256#usize)
+
+/-! The portable multiply-accumulate, which ML-DSA's dispatch reaches for no
+parameter set: their rows number 4, 5, or 7. -/
+
+opaque low.generic.mldsa_poly.mldsa_pointwise_acc :
+  Array I32 256#usize → Slice low.generic.mldsa_poly.MldsaPoly →
+    Slice low.generic.mldsa_poly.MldsaPoly → Result (Array I32 256#usize)
 
 opaque low.aarch64.curve25519_x25519base.curve25519_x25519base
   :
@@ -695,6 +727,33 @@ opaque low.aarch64.ghash_neon_armv8.NeonTable.new
 
 opaque low.aarch64.ghash_neon_armv8.NeonTable.Insts.CoreCloneClone.clone
   : low.aarch64.ghash_neon_armv8.NeonTable → Result low.aarch64.ghash_neon_armv8.NeonTable
+
+/-! pyca/verified-garbage's AES-192-GCM on cores without SHA-3, whose cell
+`Rind.Aarch64.VgAesGcm`'s axioms give their results. -/
+
+/-- The empty cell for VG's key context. -/
+opaque low.aarch64.aes_gcm_vg.LazyVgKey.new
+  : low.aarch64.cpu.HaveCryptoExt → Result low.aarch64.aes_gcm_vg.LazyVgKey
+
+/-- A copy of the cell, holding its own copy of VG's context if one was made. -/
+opaque low.aarch64.aes_gcm_vg.LazyVgKey.Insts.CoreCloneClone.clone
+  : low.aarch64.aes_gcm_vg.LazyVgKey → Result low.aarch64.aes_gcm_vg.LazyVgKey
+
+/-- Wiping and freeing VG's context, which no proof observes. -/
+opaque low.aarch64.aes_gcm_vg.LazyVgKey.wipe
+  : low.aarch64.aes_gcm_vg.LazyVgKey → Result low.aarch64.aes_gcm_vg.LazyVgKey
+
+opaque low.aarch64.aes_gcm_vg.LazyVgKey.get
+  : low.aarch64.aes_gcm_vg.LazyVgKey → low.aarch64.aes.AesKey192 →
+    Result low.aarch64.aes_gcm_vg.VgKey
+
+opaque low.aarch64.aes_gcm_vg.VgKey.seal
+  : low.aarch64.aes_gcm_vg.VgKey → Std.Array Std.U8 12#usize → Slice Std.U8 → Slice Std.U8 →
+    Result ((Std.Array Std.U8 16#usize) × (Slice Std.U8))
+
+opaque low.aarch64.aes_gcm_vg.VgKey.open
+  : low.aarch64.aes_gcm_vg.VgKey → Std.Array Std.U8 12#usize → Slice Std.U8 → Slice Std.U8 →
+    Std.Array Std.U8 16#usize → Result (Bool × (Slice Std.U8))
 
 /-- x86_64's AVX-512 IFMA X25519 and Ed25519, which no aarch64 CPU runs, and
 which the proofs here take as not running. -/
