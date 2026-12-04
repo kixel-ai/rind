@@ -18,6 +18,7 @@ namespace MlKemKeygen
 
 open MlKemCoding MlKemRoutines MlKemPoly MlKemPke MlKemEncrypt MlKemSample
 open MlKemCbd (cbd2 get2 sample_poly_cbd_spec toVec_toList)
+open MlKemTail (matMsg u8_bv)
 
 /-! ## `t̂ = Â ∘ ŝ + ê` -/
 

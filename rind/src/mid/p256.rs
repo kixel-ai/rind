@@ -209,7 +209,7 @@ impl PrivateKey {
         for _ in 0..64 {
             let mut r = [0u8; Scalar::BYTES];
             rng.fill(&mut r)?;
-            low::ct::secret_slice(&r);
+            low::ct::secret_slice(&mut r);
             if let Ok(p) = Self::from_bytes(&r) {
                 return Ok(p);
             }
@@ -404,24 +404,10 @@ impl Point {
 
     /// The sum of `scalar * point` over `terms`, for public scalars and
     /// points, or `None` at infinity.
-    ///
-    /// A zero scalar's product, at infinity, is skipped, as the
-    /// multiplications take only points that are not; every other product
-    /// is not, as the group's order is prime. A point whose scalar is one,
-    /// such as a FROST hiding commitment, is added without a multiplication.
     pub(crate) fn public_mul_sum<'a>(
         terms: impl IntoIterator<Item = (&'a Self, &'a Scalar)>,
     ) -> Option<Self> {
-        let one = Scalar::one();
-        let mut sum = JacobianMontPoint::infinity();
-        for (point, scalar) in terms {
-            if scalar.0 == one.0 {
-                sum = sum.public_add_affine(&point.0);
-            } else if !scalar.is_zero() {
-                sum = sum.public_add_affine(&point.0.multiply(scalar));
-            }
-        }
-        (!sum.public_is_infinity()).then(|| Self(sum.as_affine()))
+        JacobianMontPoint::public_sum_passes(terms.into_iter().map(|(p, s)| (p.0, s.0))).map(Self)
     }
 }
 
@@ -894,6 +880,8 @@ struct JacobianMontPoint {
 }
 
 impl JacobianMontPoint {
+    crate::mid::public_straus!(AffineMontPoint, 4, 257);
+
     const X: Range<usize> = 0..4;
     const Y: Range<usize> = 4..8;
     const XY: Range<usize> = 0..8;
@@ -2004,8 +1992,8 @@ mod tests {
     /// `from_be_reduced` keeps the scalar secret. These tests check it
     /// against public values, so they declassify the encoding first.
     fn public_bytes(scalar: &Scalar) -> [u8; Scalar::BYTES] {
-        let bytes = scalar.as_bytes();
-        low::ct::public_slice(&bytes);
+        let mut bytes = scalar.as_bytes();
+        low::ct::public_slice(&mut bytes);
         bytes
     }
 
