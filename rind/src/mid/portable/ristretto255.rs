@@ -22,16 +22,31 @@ impl Element {
         ))
     }
 
-    /// Variable-time sum of public point products.
+    /// Variable-time sum of public point products, in passes of at most
+    /// [`SUM_PASS`](crate::mid::SUM_PASS) terms, since dalek's sum holds
+    /// scratch for each term it is given.
+    #[expect(
+        clippy::arithmetic_side_effects,
+        reason = "dalek's point operators are group operations, which cannot overflow or panic"
+    )]
     pub(crate) fn public_mul_sum<'a>(
         terms: impl IntoIterator<Item = (&'a Self, &'a Scalar)>,
     ) -> Self {
-        use curve25519_dalek::traits::VartimeMultiscalarMul;
-        let (scalars, points): (Vec<&_>, Vec<&_>) = terms
-            .into_iter()
-            .map(|(point, scalar)| (&scalar.0, &point.0))
-            .unzip();
-        Self(RistrettoPoint::vartime_multiscalar_mul(scalars, points))
+        use curve25519_dalek::traits::{Identity, VartimeMultiscalarMul};
+        let mut terms = terms.into_iter().peekable();
+        let mut pass = Vec::with_capacity(terms.size_hint().0.min(crate::mid::SUM_PASS));
+        let mut sum = RistrettoPoint::identity();
+        loop {
+            pass.clear();
+            pass.extend(terms.by_ref().take(crate::mid::SUM_PASS));
+            sum += RistrettoPoint::vartime_multiscalar_mul(
+                pass.iter().map(|(_, scalar)| &scalar.0),
+                pass.iter().map(|(point, _)| &point.0),
+            );
+            if terms.peek().is_none() {
+                return Self(sum);
+            }
+        }
     }
 
     /// `[scalar]G`, for the generator `G`.

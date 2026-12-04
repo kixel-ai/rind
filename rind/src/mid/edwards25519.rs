@@ -279,7 +279,10 @@ impl Point {
     /// Variable-time sum of public point products, or the identity for no terms.
     ///
     /// The paired routine measured faster for one or two terms, and shared
-    /// doublings for more.
+    /// doublings for more. On x86_64 CPUs where `HaveAvx2::check_ed25519_verify`
+    /// picks it, the paired routine is dalek's AVX2 port, which
+    /// `quest/m4/verified/ed25519-avx2-verify.md` plans to prove; the proofs
+    /// cover s2n-bignum's.
     pub(crate) fn public_mul_sum<'a>(
         terms: impl IntoIterator<Item = (&'a Self, &'a Scalar)>,
     ) -> Self {

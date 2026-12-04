@@ -8,8 +8,8 @@
 //! signing multiply by or combine secrets in constant time, and declassify
 //! only what they publish: the dealer's commitment, a participant's nonce
 //! commitments, and its signature share. Decoding, binding factors, the
-//! group commitment, and every verification handle public data, and the NIST
-//! curve's run its variable-time multiplications.
+//! group commitment, and every verification handle public data, and every
+//! suite runs them as variable-time sums.
 //!
 //! Distributed key generation, which RFC 9591 leaves out, waits for a
 //! consumer, as do the secp256k1 and Ed448 suites.

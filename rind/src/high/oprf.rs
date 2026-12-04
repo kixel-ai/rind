@@ -6,8 +6,9 @@
 //! Each suite's group is a [`Group`] over `mid`'s arithmetic, and each step
 //! is RFC 9497's, written once over it. Everything holding the client's
 //! input, its blind, or the server's key runs in constant time. Decoding
-//! elements and verifying a DLEQ proof handle public data only, and the
-//! NIST curves' verification runs their variable-time multiplications.
+//! elements and verifying a DLEQ proof handle public data only, and every
+//! suite's verification, and the proof's composite `M`, run variable-time
+//! sums over that public data.
 //!
 //! The POPRF mode is left out until its first consumer, the public-metadata
 //! Privacy Pass token (draft-ietf-privacypass-public-metadata-issuance), is
