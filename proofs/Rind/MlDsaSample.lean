@@ -108,4 +108,19 @@ theorem rejNTTLoop_take (S : List Byte) (bound L : Nat) (hL : bound ≤ L) (a : 
     exact ⟨by simp; omega, by rw [List.take_append_of_le_length h256]⟩
   · simp only [h256, ite_false, reduceCtorEq] at h
 
+/-- Any output with 256 accepted coefficients gives `RejNTTPoly`'s loop's
+result, whether shorter or longer than the bound it ran within. -/
+theorem rejNTTLoop_any (S : List Byte) (bound L : Nat) (a : List Zq)
+    (h : rejNTTLoop [] (S.take bound) = some a) (hL : 256 ≤ (accepted (S.take L)).length) :
+    a = (accepted (S.take L)).take 256 := by
+  by_cases hbl : bound ≤ L
+  · exact (rejNTTLoop_take S bound L hbl a h).2
+  · rw [rejNTTLoop_eq _ [] (by simp), List.nil_append] at h
+    by_cases h256 : 256 ≤ (accepted (S.take bound)).length
+    · simp only [h256, ite_true, Option.some.injEq] at h
+      subst h
+      obtain ⟨T, hT⟩ := accepted_take_prefix S L bound (by omega)
+      rw [← hT, List.take_append_of_le_length hL]
+    · simp only [h256, ite_false, reduceCtorEq] at h
+
 end rind.spec.mldsa
