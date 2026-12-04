@@ -511,8 +511,8 @@ impl HaveSsse3 {
     }
 }
 
-/// Proof that the CPU has SSE4.1, and the SSSE3 it implies, which aws-lc's
-/// one-pass ChaCha20-Poly1305 uses.
+/// Proof that the CPU has SSE4.1, and the SSSE3 it implies, which rind's
+/// copies of aws-lc's one-pass ChaCha20-Poly1305 use.
 ///
 /// Without it, ChaCha20 and Poly1305 run in separate passes.
 #[derive(Clone, Copy, Debug)]
