@@ -1816,6 +1816,8 @@ funs_external_items() {
     items rind/src/low/mod.rs 'pub(crate) fn mlkem_keygen_interleaves('
 }
 check_quote X86_64/FunsExternal funs_external_items
+check_quote X86_64/MlKemRoutines items rind/src/low/x86_64/mlkem_compress.rs \
+    'pub(crate) fn mlkem_compress_d4(' 'pub(crate) fn mlkem_compress_d10('
 # The source of the curve25519-dalek rind depends on for armv7, and of the
 # subtle that dalek depends on, whose getters armv7's translation reaches.
 # Followed along the dependency edges, since the workspace also resolves an
@@ -1999,11 +2001,9 @@ only_quoted rind/src/aead.rs "$out/AeadDispatch.rs" '= Algorithm \{'
 # impls are not translated, so the translation takes a set's impl as a
 # parameter: see UPSTREAM.md, "Aeneas cannot translate an auto trait's
 # built-in impl"; `KemModel.lean` models the impls, with `high::kem` above
-# them. x86_64's eight-way matrix sampler, which only ML-KEM-1024
-# runs and which passes function pointers, is opaque. Rind's construction
-# proof starts at key generation on aarch64. The x86_64 keygen proof
-# starts at the VG wrapper. The AVX2 keygen schedule nests borrows that
-# Aeneas cannot translate.
+# them. Both assembly targets translate from key generation, x86_64's AVX2
+# schedule included. x86_64's eight-way matrix sampler, which only
+# ML-KEM-1024 runs and which passes function pointers, is opaque.
 # See UPSTREAM.md, "Aeneas cannot translate several kinds of Rust".
 # X-Wing's combiner, ciphertext split, and the X25519 key wrappers it calls are
 # translated; its key and Algorithm methods are generic over `MlKem768: Params`
@@ -3061,11 +3061,13 @@ done
 # record of the impl's constants and types' impls, without its methods, which
 # a Lean record of the impl cannot hold. That is the impl's value only if no
 # translated function calls a `Params` method, as none does: fail if one
-# starts to, or names its `Params` instance other than as this checks.
+# starts to, names its `Params` instance other than as this checks, or none
+# takes one, so the check cannot pass on a translation that moved.
 for dir in X86_64 Aarch64; do
-    if grep -nE 'ParamsInst\.(keygen|decaps|parse|parse_decap_key|encaps)\b' "proofs/Rind/$dir/Funs.lean" ||
-        [[ $(grep -o 'mid\.mlkem\.Params\b' "proofs/Rind/$dir/Funs.lean" | wc -l) -ne \
-            $(grep -o '(ParamsInst : mid\.mlkem\.Params\b' "proofs/Rind/$dir/Funs.lean" | wc -l) ]]; then
+    funs=proofs/Rind/$dir/Funs.lean
+    binders=$(grep -o '(ParamsInst : mid\.mlkem\.Params\b' "$funs" | wc -l)
+    if [[ $binders -eq 0 ]] || grep -nE 'ParamsInst\.(keygen|decaps|parse|parse_decap_key|encaps)\b' "$funs" ||
+        [[ $(grep -o 'mid\.mlkem\.Params\b' "$funs" | wc -l) -ne $binders ]]; then
         echo "admin/prove: proofs/Rind/$dir/Funs.lean may call a Params method, which KemModel.lean assumes no translated function does" >&2
         exit 1
     fi

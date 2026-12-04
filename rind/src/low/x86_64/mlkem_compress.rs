@@ -5,7 +5,8 @@
 //! proofs cover them, at the revision `admin/import-mlkem-native` pins, which
 //! ends them with the same `vzeroupper`; `admin/prove bytes` checks this
 //! build's code and the table statics below are the ones those proofs list,
-//! not which table each wrapper passes.
+//! and `admin/prove lean` that ML-KEM-768's wrappers, which
+//! `proofs/Rind/X86_64/MlKemRoutines.lean` quotes, pass their own.
 
 /// `ByteEncode_4(Compress_4(a))`, for `a` in `[0, Q)`.
 pub(crate) fn mlkem_compress_d4(r: &mut [u8; 128], a: &[i16; 256]) {

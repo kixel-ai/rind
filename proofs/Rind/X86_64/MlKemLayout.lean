@@ -27,6 +27,11 @@ def Simd : Prop := HasAvx2
 their CPU check finds no token. -/
 def NoVgKeyPair : Prop := low.x86_64.mlkem768_vg.KeyPair.check = ok none
 
+/-- The ranks whose matrix `sample_ntt` samples four polynomials at a time,
+which its proof covers: ML-KEM-1024's rank 4 runs the eight-way sampler
+here, which the translation leaves opaque. -/
+def SampleRank (k : ℕ) : Prop := k = 2 ∨ k = 3
+
 /-- The position in memory of an NTT-domain coefficient: the AVX2 layout's. -/
 def lay (p : ℕ) : ℕ := avx2Layout p
 

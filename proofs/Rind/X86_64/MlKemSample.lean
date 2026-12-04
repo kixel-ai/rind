@@ -10,8 +10,10 @@ open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.mlkem rind.spe
 sponge (`squeezing_squeeze_spec`), and s2n-bignum's rejection sampling
 (`poly_rej_spec`) writes each polynomial of a `k` by `k` matrix as SHAKE128's
 first 256 candidates below `q` on its input (`Sampled`), which
-`sampleNTT_sampled` shows is FIPS 203's `SampleNTT`. It covers `k` of 2 and 3:
-x86_64 samples `k = 4` with an eight-way sampler `admin/prove` leaves opaque.
+`sampleNTT_sampled` shows is FIPS 203's `SampleNTT`. It covers the ranks
+`MlKemLayout`'s `SampleRank` names: 2, 3, and 4 on aarch64, and 2 and 3 on
+x86_64, which samples `k = 4` with an eight-way sampler `admin/prove` leaves
+opaque.
 `sample_transposed_spec` states
 `Coeffs::sample` for ML-KEM-768's transposed matrix, and `decoded_new_spec`
 `Decoded::new`, whose result `kpke_encrypt_fips` takes. Each assumes that
@@ -780,18 +782,21 @@ theorem singles_spec (hv : Simd) (h : RunsSha3) (rho : Std.Array U8 32#usize) (t
 or of its transpose: those `SampleNTT` gives, as SHAKE128's first 256
 candidates below `q`. -/
 theorem sample_ntt_spec (hv : Simd) (h : RunsSha3) (rho : Std.Array U8 32#usize) (transposed : Bool) (k : ℕ)
-    (out : Slice Poly) (hl : out.length = k * k) (hk : k = 2 ∨ k = 3)
+    (out : Slice Poly) (hl : out.length = k * k) (hk : SampleRank k)
     (hH : ∀ p < k * k, Halts (matMsg (bv rho.val) transposed k p)) :
     mid.mlkem.sample_ntt.sample_ntt rho transposed out ⦃ r =>
       r.length = k * k ∧ MatSampled (bv rho.val) transposed k (k * k) r.val ⦄ := by
   unfold mid.mlkem.sample_ntt.sample_ntt
+  unfold SampleRank at hk
+  have hk4 : k = 2 ∨ k = 3 ∨ k = 4 := by omega
   have hlen : (Slice.len out).val = k * k := by rw [Slice.len_val]; exact hl
   have hrank : ∃ kk : Usize, mid.mlkem.rank (Slice.len out) = ok kk ∧ kk.val = k := by
     unfold mid.mlkem.rank
     rw [hlen]
-    rcases hk with rfl | rfl
+    rcases hk4 with rfl | rfl | rfl
     · exact ⟨2#usize, rfl, rfl⟩
     · exact ⟨3#usize, rfl, rfl⟩
+    · exact ⟨4#usize, rfl, rfl⟩
   obtain ⟨kk, hrank, hkv⟩ := hrank
   simp only [hrank, bind_ok]
   -- BEGIN x86_64
@@ -848,7 +853,7 @@ theorem coeffs_sample_spec (hv : Simd) (h : RunsSha3) (inst : mid.mlkem.FixedArr
   unfold mid.mlkem.CoeffsMNtt.sample
   simp only [hi.filled, hi.as_mut, bind_ok]
   step as ⟨polys, back, hpv, hpl, hback⟩
-  step with sample_ntt_spec hv h rho transposed 3 polys hpl (by decide) hH as ⟨polys1, hl1, hs1⟩
+  step with sample_ntt_spec hv h rho transposed 3 polys hpl (by simp [SampleRank]) hH as ⟨polys1, hl1, hs1⟩
   step with unpack_loop_spec hv 9 F polys1 hl1 (fun p hp => hF p hp _ (hs1 p hp))
     { start := 0#usize, «end» := Slice.len polys1 } rfl (by rw [Slice.len_val]; exact hl1) as ⟨polys2, hl2, hq2⟩
   apply (WP.spec_ok _).2

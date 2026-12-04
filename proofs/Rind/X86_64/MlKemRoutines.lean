@@ -29,7 +29,9 @@ rind's inline assembly is the object code each proof is about, which
 `admin/prove bytes` checks against s2n-bignum's HOL Light proofs for its
 routines and mlkem-native's for its compression routines, with the
 compression's table statics, that each opaque function passes the arguments
-the theorem names, and the alignment above, are trusted. The constants the
+the theorem names, and the alignment above, are trusted, though `admin/prove`
+fails if a compression wrapper, and so the table it passes, changes from its
+quote below. The constants the
 NTTs and the mulcache take are not: `MlKemTables` holds s2n-bignum's
 `qdata_full`, which `admin/prove` writes from its HOL Light sources, and the
 kernel checks rind's `Q_DATA` against it (`q_data_eq`). The rejection
@@ -197,7 +199,32 @@ axiom mlkem_rej_uniform_vartime_axiom (hv : HasAvx2) (r : Std.Array I16 256#usiz
 
 /-! ## mlkem-native's contracts
 
-Each assumes coefficients in `[0, q)`. -/
+Each assumes coefficients in `[0, q)`. Each theorem is about its routine
+called with mlkem-native's table for it, which `admin/prove bytes` checks the
+static is. `admin/prove` checks each wrapper is this one, which passes that
+static:
+
+```rust
+pub(crate) fn mlkem_compress_d4(r: &mut [u8; 128], a: &[i16; 256]) {
+    assert!((a.as_ptr() as usize).is_multiple_of(32));
+    // SAFETY: `r` and `a` are the sizes the routine writes and reads, `a` and
+    // the table are 32-byte aligned for its aligned loads, and `super::mlkem`
+    // calls this only with AVX2.
+    unsafe {
+        asm_call!(unsafe extern "sysv64" mlkem_poly_compress_d4_avx2_asm(r, a, &COMPRESS_D4_DATA))
+    }
+}
+
+pub(crate) fn mlkem_compress_d10(r: &mut [u8; 320], a: &[i16; 256]) {
+    assert!((a.as_ptr() as usize).is_multiple_of(32));
+    // SAFETY: as for `mlkem_compress_d4`.
+    unsafe {
+        asm_call!(unsafe extern "sysv64" mlkem_poly_compress_d10_avx2_asm(r, a, &COMPRESS_D10_DATA))
+    }
+}
+
+```
+-/
 
 /-- `MLKEM_POLY_COMPRESS_D4_SUBROUTINE_CORRECT`,
 https://github.com/pq-code-package/mlkem-native/blob/4d69d6b0358e678e3a694ea1bb8404a41770f68e/proofs/hol_light/x86_64/proofs/mlkem_poly_compress_d4_avx2_asm.ml#L468 -/
