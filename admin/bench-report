@@ -1788,11 +1788,13 @@ def host_os(host):
     return "macos" if host["os"].startswith("macOS") else "linux"
 
 
-def load_verified(path=VERIFIED):
+def load_verified(tiers, path=VERIFIED):
     """The table of verified code, refusing an entry that names nothing."""
     with open(path, "rb") as f:
         entries = tomllib.load(f).get("verified", [])
-    rows = [row_name(op) for op in OPERATIONS]
+    rows = {row_name(op) for op in OPERATIONS}
+    if tiers is not None:
+        rows.update(key.replace("/*", "", 1) for tier in tiers["tiers"] for key in tier["benchmarks"])
     required = {"library", "operations", "proof", "link"}
     optional = {"arch", "cpu", "os"}
     for i, e in enumerate(entries, 1):
@@ -3099,16 +3101,20 @@ def import_hosts(directory):
         shutil.copy(path, os.path.join(DATA_DIR, f"{name}.json"))
 
 
+def load_tiers():
+    tiers_path = os.path.join(DATA_DIR, "tiers.json")
+    if os.path.exists(tiers_path):
+        with open(tiers_path) as f:
+            return json.load(f)
+    return None
+
+
 def render(args):
     if args.collection:
         import_hosts(args.collection)
     hosts = load_hosts(DATA_DIR)
-    tiers_path = os.path.join(DATA_DIR, "tiers.json")
-    tiers = None
-    if os.path.exists(tiers_path):
-        with open(tiers_path) as f:
-            tiers = json.load(f)
-    verified = load_verified()
+    tiers = load_tiers()
+    verified = load_verified(tiers)
     sizes = None
     if os.path.exists(SIZES):
         with open(SIZES) as f:

@@ -14,6 +14,9 @@ namespace rind.armv7
 /-- The entry guard every operation holds, which changes no value. -/
 opaque low.entry.Entry : Type
 
+/-- A hash context's own functions, called directly by `DigestDispatch`. -/
+@[reducible] def high.digest.Ops (_C : Type) : Type := Unit
+
 /-- An AES key, whose header protection no proof covers. -/
 opaque mid.aes.Aes : Type
 
