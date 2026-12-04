@@ -189,7 +189,8 @@ impl RsaPublicKey {
     /// Writes `x^e mod n` to `out`, for big-endian `x` and `out` as long as
     /// `n`, refusing an `x` not below `n` or of another length.
     ///
-    /// Constant time in `x`, apart from whether it is below `n`.
+    /// For public `x` alone, such as a signature: off the IFMA path,
+    /// `from_bytes` reads how many leading zero bytes it has.
     pub(crate) fn public_op_bytes(&self, x: &[u8], out: &mut [u8]) -> Result<(), Error> {
         let k = self.modulus_len_bytes();
         if x.len() != k || out.len() != k {

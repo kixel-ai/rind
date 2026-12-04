@@ -1712,7 +1712,8 @@ mod tests {
         assert!(!four.is_coprime(&six));
     }
 
-    // A one-word modulus, which the bits shift in one at a time.
+    // A one-word modulus: algorithm D at k = 1, whose divisor has no second
+    // word.
     #[test]
     fn reduce_even_by_a_word() {
         let a =

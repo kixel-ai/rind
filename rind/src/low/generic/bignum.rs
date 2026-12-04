@@ -384,7 +384,10 @@ pub(super) mod tests {
         #[test]
         fn reciprocal(a in any::<u64>()) {
             let a = a | 1 << 63;
-            prop_assert_eq!(into_public(word_recip(into_secret(a))), low::word_recip(a));
+            // The closed form, not `low::word_recip`, which on the portable
+            // and arm backends is this function.
+            let want = (u128::MAX / u128::from(a) - (1 << 64)) as u64;
+            prop_assert_eq!(into_public(word_recip(into_secret(a))), want);
         }
     }
 
