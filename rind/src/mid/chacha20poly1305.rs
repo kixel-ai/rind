@@ -8,14 +8,15 @@ use crate::low::{self, Entry, zeroise};
 /// A ChaCha20Poly1305 key.
 ///
 /// See [RFC7539](https://datatracker.ietf.org/doc/html/rfc7539).
+#[derive(Clone)]
 pub(crate) struct ChaCha20Poly1305 {
     key: [u8; 32],
 }
 
 impl ChaCha20Poly1305 {
     /// Create a new [`ChaCha20Poly1305`] from 32 bytes of key material.
-    pub(crate) fn new(key: [u8; 32]) -> Self {
-        low::ct::secret_slice(&key);
+    pub(crate) fn new(mut key: [u8; 32]) -> Self {
+        low::ct::secret_slice(&mut key);
         Self { key }
     }
 

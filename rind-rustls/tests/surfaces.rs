@@ -1,5 +1,5 @@
-//! Lengths, limits, and `Debug` that cargo-mutants can replace without a
-//! handshake noticing, checked against rustls's aws-lc-rs provider.
+//! Lengths, limits, and `Debug` that no handshake notices changing, checked
+//! against rustls's aws-lc-rs provider.
 
 // aws-lc-rs and ring do not build for wasm.
 #![cfg(not(target_family = "wasm"))]
@@ -243,6 +243,35 @@ fn hybrid_groups_match_aws_lc_versions() {
                 "{version:?}"
             );
         }
+    }
+}
+
+/// rind has no validated FIPS module, so nothing reports `fips()`, as in
+/// rustls's aws-lc-rs provider without its `fips` feature.
+#[test]
+fn fips_matches_aws_lc() {
+    let (ours, theirs) = (
+        rind_rustls::default_provider(),
+        aws_lc_rs::default_provider(),
+    );
+    assert!(!ours.fips());
+    assert_eq!(ours.fips(), theirs.fips());
+    assert_eq!(ours.secure_random.fips(), theirs.secure_random.fips());
+    assert_eq!(ours.key_provider.fips(), theirs.key_provider.fips());
+    assert_eq!(
+        ours.signature_verification_algorithms.fips(),
+        theirs.signature_verification_algorithms.fips()
+    );
+    for suite in rind_rustls::ALL_CIPHER_SUITES {
+        let reference = find(aws_lc_rs::ALL_CIPHER_SUITES, suite.suite());
+        assert_eq!(suite.fips(), reference.fips(), "{:?}", suite.suite());
+    }
+    for group in rind_rustls::ALL_KX_GROUPS {
+        let reference = aws_lc_rs::ALL_KX_GROUPS
+            .iter()
+            .find(|reference| reference.name() == group.name())
+            .unwrap();
+        assert_eq!(group.fips(), reference.fips(), "{:?}", group.name());
     }
 }
 

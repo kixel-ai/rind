@@ -133,6 +133,16 @@ def aligned(*names):
     return ["(%s as usize).is_multiple_of(32)" % n for n in names]
 
 
+# The multiply-accumulate routines read `L` polynomials laid out back to back.
+# Taking them as `MldsaPoly`, whose type makes them 32-byte aligned, leaves the
+# caller's length check in safe Rust and needs no cast.
+POLY = "crate::low::generic::mldsa_poly::MldsaPoly"
+
+
+def polys(l):
+    return "&[%s; %d]" % (POLY, l)
+
+
 def emit(arch, source, output, symbol, rust_decl, parameter_map, **kwargs):
     architecture = Architecture_amd64 if arch == "x86_64" else Architecture_aarch64
     directory = "x86" if arch == "x86_64" else "arm"
@@ -200,17 +210,16 @@ def x86_64():
             "mldsa_pointwise_acc_l%d" % l,
             "mldsa_pointwise_acc_l%d" % l,
             "mldsa_pointwise_acc_l%d_x86" % l,
-            "fn mldsa_pointwise_acc_l%d(c: &mut [i32; 256], a: &[[i32; 256]; %d], b: &[[i32; 256]; %d], qdata: &[i32; 624])"
-            % (l, l, l),
+            "fn mldsa_pointwise_acc_l%d(c: &mut [i32; 256], a: %s, b: %s, qdata: &[i32; 624])"
+            % (l, polys(l), polys(l)),
             [
                 ("inout", "c.as_mut_ptr() => _"),
                 ("inout", "a.as_ptr() => _"),
                 ("inout", "b.as_ptr() => _"),
                 ("inout", "qdata.as_ptr() => _"),
             ],
-            assertions=aligned(
-                "c.as_mut_ptr()", "a.as_ptr()", "b.as_ptr()", "qdata.as_ptr()"
-            ),
+            assertions=aligned("c.as_mut_ptr()", "qdata.as_ptr()"),
+            abi_args=[None, "&[%s::ZERO; %d]" % (POLY, l), "&[%s::ZERO; %d]" % (POLY, l), None],
         )
 
     emit(
@@ -359,13 +368,14 @@ def aarch64():
             "mldsa_pointwise_acc_l%d" % l,
             "mldsa_pointwise_acc_l%d" % l,
             "mldsa_pointwise_acc_l%d" % l,
-            "fn mldsa_pointwise_acc_l%d(c: &mut [i32; 256], a: &[[i32; 256]; %d], b: &[[i32; 256]; %d])"
-            % (l, l, l),
+            "fn mldsa_pointwise_acc_l%d(c: &mut [i32; 256], a: %s, b: %s)"
+            % (l, polys(l), polys(l)),
             [
                 ("inout", "c.as_mut_ptr() => _"),
                 ("inout", "a.as_ptr() => _"),
                 ("inout", "b.as_ptr() => _"),
             ],
+            abi_args=[None, "&[%s::ZERO; %d]" % (POLY, l), "&[%s::ZERO; %d]" % (POLY, l)],
         )
 
     emit(

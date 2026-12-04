@@ -1,10 +1,23 @@
 #![doc = include_str!("../README.md")]
 #![no_std]
 // aws-lc-rs's API has these shapes, which a drop-in keeps.
-#![allow(clippy::len_without_is_empty, clippy::new_without_default)]
+#![allow(
+    clippy::len_without_is_empty,
+    clippy::new_without_default,
+    reason = "aws-lc-rs's API has these shapes, which a drop-in keeps"
+)]
 #![warn(missing_docs, unreachable_pub)]
 #![cfg_attr(docsrs, feature(doc_cfg))]
 #![cfg_attr(coverage_nightly, feature(coverage_attribute))]
+// Library code never panics by accident: what can fail returns an error, and
+// what cannot states why it holds. Tests may panic (clippy.toml).
+#![warn(
+    clippy::allow_attributes_without_reason,
+    clippy::indexing_slicing,
+    clippy::panic,
+    clippy::unwrap_used
+)]
+#![cfg_attr(not(test), warn(clippy::arithmetic_side_effects))]
 
 use core::fmt;
 
@@ -31,26 +44,28 @@ pub mod pkcs8;
 pub mod rand;
 pub mod rsa;
 pub mod signature;
+pub mod tls_prf;
 
 mod buffer;
 mod der;
 mod pqdsa;
+mod spki;
 mod wipe;
 
 /// Does nothing: rind needs no initialization. aws-lc-rs initializes AWS-LC here.
 pub fn init() {}
 
-/// Always fails, since rind is not FIPS validated.
+/// Always fails: rind has no validated FIPS module.
 pub fn try_fips_mode() -> Result<(), &'static str> {
     Err("FIPS mode not enabled!")
 }
 
-/// Always `None`, since rind is not FIPS validated.
+/// Always `None`: rind has no FIPS module.
 pub fn fips_version() -> Option<u32> {
     None
 }
 
-/// Always fails, since rind is not FIPS validated.
+/// Always fails: rind has no FIPS module, nor AWS-LC's CPU Jitter Entropy.
 pub fn try_fips_cpu_jitter_entropy() -> Result<(), &'static str> {
     Err("FIPS CPU Jitter Entropy not enabled!")
 }

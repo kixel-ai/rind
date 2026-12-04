@@ -69,6 +69,10 @@ impl ChaCha20 {
     ///
     /// The 32-bit counter must not pass 2^32 - 1, which callers rule out
     /// with `mid::chacha20::check_counter`.
+    #[expect(
+        clippy::arithmetic_side_effects,
+        reason = "tail is len % 512 or 0, at most len"
+    )]
     pub(crate) fn cipher(&mut self, buffer: &mut [u8]) {
         match (self.vg, self.ssse3, buffer.len()) {
             (Some(vg), _, len @ VG_MIN_LEN..) => {
@@ -223,6 +227,11 @@ unsafe fn cipher_ssse3_4x(
 //
 // Indexes rather than splitting into chunks, which Aeneas cannot translate,
 // so `proofs/` can prove `cipher`.
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "B == 4 * W, asserted at compile time, so 4 * i + 3 < B for i < W"
+)]
 fn words<const B: usize, const W: usize>(bytes: &[u8; B]) -> [u32; W] {
     const { assert!(B == 4 * W) };
     let mut words = [0; W];
@@ -336,6 +345,11 @@ macro_rules! rotate_left {
 //
 // Indexes and loads values rather than splitting into chunks and loading
 // through pointers, which Aeneas cannot translate, so `proofs/` can prove it.
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "done < buffer.len() in the loop and n <= buffer.len() - done, so done + n <= buffer.len()"
+)]
 #[target_feature(enable = "avx2")]
 fn cipher_avx2(key: &[u32; 8], counter_nonce: &[u32; 4], buffer: &mut [u8]) {
     let mut counter = counter_nonce[0];
@@ -355,6 +369,10 @@ fn cipher_avx2(key: &[u32; 8], counter_nonce: &[u32; 4], buffer: &mut [u8]) {
 /// XORs the two keystream blocks from block `counter` into `xor_out`, of up
 /// to 128 bytes: the first block's state in each vector's low 128-bit lane,
 /// the second's in its high lane, a row of the state each.
+#[expect(
+    clippy::indexing_slicing,
+    reason = "callers pass xor_out of at most 128 bytes = ks.len(), and i < ks.len()"
+)]
 #[target_feature(enable = "avx2")]
 #[inline]
 fn core_2x(key: &[u32; 8], counter_nonce: &[u32; 4], counter: u32, xor_out: &mut [u8]) {
@@ -503,8 +521,8 @@ mod tests {
     // of blocks leaves contiguous.
     #[test]
     fn paths_match() {
-        let key = core::array::from_fn(|i| i as u8);
-        ct::secret_slice(&key);
+        let mut key = core::array::from_fn(|i| i as u8);
+        ct::secret_slice(&mut key);
         let nonce = core::array::from_fn(|i| (i * 7) as u8);
         let base = ChaCha20::new(&key, &nonce);
         let vgs = [
@@ -563,7 +581,7 @@ mod tests {
             chacha20::cipher(&base.key, &counter_nonce, first);
             counter_nonce[0] += len.div_ceil(64) as u32;
             chacha20::cipher(&base.key, &counter_nonce, second);
-            ct::public_slice(&want);
+            ct::public_slice(&mut want);
 
             for (i, path) in paths.iter().enumerate() {
                 let mut c = ChaCha20 { ..*path };
@@ -571,20 +589,20 @@ mod tests {
                 let (first, second) = got.split_at_mut(len);
                 c.cipher(first);
                 c.cipher(second);
-                ct::public_slice(&got);
+                ct::public_slice(&mut got);
                 assert_eq!(got, want, "path {i}, {len} bytes, then 200");
 
                 if len % 64 == 0 {
                     let mut whole = vec![0x5a; len + 200];
                     ChaCha20 { ..*path }.cipher(&mut whole);
-                    ct::public_slice(&whole);
+                    ct::public_slice(&mut whole);
                     assert_eq!(whole, want, "path {i}, {len} bytes, then 200, at once");
                 }
             }
             for (name, f) in &alone {
                 let mut got = vec![0x5a; len];
                 f(&base, &mut got);
-                ct::public_slice(&got);
+                ct::public_slice(&mut got);
                 assert_eq!(got, want[..len], "{name}, {len} bytes");
             }
         }

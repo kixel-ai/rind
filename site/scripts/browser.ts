@@ -44,10 +44,8 @@ const pageWait = deadline - 5_000;
 // A step that never finished or left the tab unusable ends the whole check.
 class Stall extends Error {}
 
-// Bun.WebView's evaluate, click, and cdp never settle once the page's renderer
-// dies (Chrome makes it the kernel OOM killer's first pick) or its main thread
-// stops answering, whatever timeout they were given, so every step races the
-// deadline and the renderer's crash.
+// Bun.WebView can leave calls pending after the renderer crashes or its main
+// thread stops responding. Each step races a deadline and Chrome's crash event.
 // See UPSTREAM.md, "Bun.WebView leaves calls pending".
 let crash: Stall | undefined;
 let interrupt = (_: Stall) => {};
@@ -246,6 +244,13 @@ async function picks(base: string) {
 	const host = cpus.find((c) => c.id === first);
 	if (host?.kind !== "host") throw new Error(`${first} is not a host`);
 	await expect({ views: [`view-${first}`], libs: host.host.libraries, search: `?cpu=${first}` });
+
+	// An id a CPU had before, such as a tier keyed by its label, opens it now.
+	const renamed = cpus.find((c) => c.aliases?.length);
+	if (!renamed || renamed.kind !== "tier") throw new Error("the benchmarks page has no tier with an earlier id");
+	await tab.navigate(`${base}?cpu=${renamed.aliases?.[0]}`);
+	await tab.evaluate(hydrated, "the CPU alias picker hydrating");
+	await expect({ views: [`view-${renamed.id}`], libs: renamed.tier.libraries, search: `?cpu=${renamed.id}` });
 }
 
 try {

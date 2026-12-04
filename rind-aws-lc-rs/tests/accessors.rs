@@ -65,14 +65,14 @@ fn aead_keys_report_what_they_were_made_for() {
             theirs::aead::TlsProtocolId::TLS13,
         ),
     ] {
-        let sealing =
-            ours::aead::TlsRecordSealingKey::new(&ours::aead::AES_128_GCM, version, &key).unwrap();
+        let sealing = ours::aead::TlsRecordSealingKey::new(&ours::aead::AES_128_GCM, version, &key);
         let reference = theirs::aead::TlsRecordSealingKey::new(
             &theirs::aead::AES_128_GCM,
             theirs_version,
             &key,
         )
         .unwrap();
+        let sealing = sealing.unwrap();
         assert_eq!(sealing.algorithm(), &ours::aead::AES_128_GCM);
         debug_eq!(sealing.tls_protocol_id(), reference.tls_protocol_id());
         debug_eq!(sealing, reference);
@@ -215,10 +215,14 @@ fn kem_keys_report_their_algorithm() {
     }
 }
 
-/// aws-lc-rs's own build seeds from CPU jitter, and says so; rind seeds from
-/// the OS, and refuses as aws-lc-rs does when jitter entropy is off.
+/// rind has no validated FIPS module, so FIPS mode fails as in aws-lc-rs's
+/// non-FIPS build. aws-lc-rs's own build seeds from CPU jitter, and says so;
+/// rind seeds from the OS, and refuses as aws-lc-rs does when jitter entropy
+/// is off.
 #[test]
-fn fips_entropy_is_refused() {
+fn fips_is_refused() {
+    assert_eq!(ours::try_fips_mode(), theirs::try_fips_mode());
+    assert_eq!(ours::fips_version(), theirs::fips_version());
     assert_eq!(
         ours::try_fips_cpu_jitter_entropy(),
         Err("FIPS CPU Jitter Entropy not enabled!")
