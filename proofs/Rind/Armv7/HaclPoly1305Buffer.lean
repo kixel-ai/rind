@@ -142,9 +142,57 @@ def accumulate (r a : Nat) (msg : List Byte) : Nat :=
   (blocks msg).foldl (fun acc block =>
     (acc + rind.spec.poly1305.leNum block + 2 ^ (8 * block.length)) * r % rind.spec.poly1305.p) a
 
-private theorem accumulate_append (r a : Nat) (head tail : List Byte) (h : head.length % 16 = 0) :
+theorem accumulate_append (r a : Nat) (head tail : List Byte) (h : head.length % 16 = 0) :
     accumulate r a (head ++ tail) = accumulate r (accumulate r a head) tail := by
   simp only [accumulate, blocks_append head tail h, List.foldl_append]
+
+@[simp] theorem accumulate_nil (r a : Nat) : accumulate r a [] = a := by
+  simp [accumulate, blocks]
+
+/-- One block of at most 16 bytes, with the one bit after its last byte. -/
+theorem accumulate_block (r a : Nat) (block : List Byte) (h0 : block ≠ []) (h16 : block.length ≤ 16) :
+    accumulate r a block =
+      (a + rind.spec.poly1305.leNum block + 2 ^ (8 * block.length)) * r % rind.spec.poly1305.p := by
+  have hl : (block.length + 15) / 16 = 1 := by
+    have := List.length_pos_of_ne_nil h0
+    omega
+  simp [accumulate, blocks, hl, List.take_of_length_le h16]
+
+/-- The first `i + 1` whole blocks of `msg`. -/
+theorem accumulate_take_succ (r a i : Nat) (msg : List Byte) (h : 16 * (i + 1) ≤ msg.length) :
+    accumulate r a (msg.take (16 * (i + 1))) =
+      (accumulate r a (msg.take (16 * i)) + rind.spec.poly1305.leNum ((msg.drop (16 * i)).take 16) +
+        2 ^ 128) * r % rind.spec.poly1305.p := by
+  rw [show 16 * (i + 1) = 16 * i + 16 by ring, List.take_add,
+    accumulate_append _ _ _ _ (by simp; omega),
+    accumulate_block _ _ _ (by simp; omega) (by simp)]
+  simp only [List.length_take, List.length_drop]
+  rw [min_eq_left (by omega)]
+
+/-- Congruent starting values give congruent accumulators. -/
+theorem accumulate_modEq (r : Nat) {a b : Nat} (msg : List Byte)
+    (h : a ≡ b [MOD rind.spec.poly1305.p]) :
+    accumulate r a msg ≡ accumulate r b msg [MOD rind.spec.poly1305.p] := by
+  unfold accumulate
+  generalize blocks msg = bs
+  induction bs generalizing a b with
+  | nil => exact h
+  | cons blk bs ih =>
+    simp only [List.foldl_cons]
+    apply ih
+    exact Nat.ModEq.trans (Nat.mod_modEq _ _) <|
+      (((h.add_right _).add_right _).mul_right _).trans (Nat.mod_modEq _ _).symm
+
+/-- From below `p`, the accumulator stays below `p`. -/
+theorem accumulate_lt (r : Nat) {a : Nat} (msg : List Byte) (h : a < rind.spec.poly1305.p) :
+    accumulate r a msg < rind.spec.poly1305.p := by
+  unfold accumulate
+  generalize blocks msg = bs
+  induction bs generalizing a with
+  | nil => exact h
+  | cons blk bs ih =>
+    simp only [List.foldl_cons]
+    exact ih (Nat.mod_lt _ (by unfold rind.spec.poly1305.p; omega))
 
 /-- Submitting the complete blocks in an update and finishing its pending
 suffix gives the same accumulator as processing the bytes together. -/
