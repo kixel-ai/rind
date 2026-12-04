@@ -385,7 +385,7 @@ theorem Q_HALF_spec : mid.mlkem.Q_HALF ⦃ r => r = 1665#i16 ⦄ := by
   decide
 
 theorem from_message_inner_spec (i : Usize) (hi : i.val < 32) (m : mid.mlkem.Message)
-    (r : mid.mlkem.Coeffs (MlkemPoly) mid.mlkem.Normal)
+    (r : mid.mlkem.Coeffs MlkemPoly mid.mlkem.Normal)
     (iter : core.ops.range.Range Usize) (he : iter.end.val = 8) (hs : iter.start.val = 0) :
     mid.mlkem.CoeffsMlkemPolyNormal.from_message_bits_loop0_loop0 iter m r i ⦃ s =>
       s.1 = m ∧
@@ -393,7 +393,7 @@ theorem from_message_inner_spec (i : Usize) (hi : i.val < 32) (m : mid.mlkem.Mes
         (s.2.1.val[p]!).val = (decompVal 1 ((m.val[i.val]!).val / 2 ^ (p - 8 * i.val) % 2 ^ 1) : ℤ)) ∧
       ∀ p, ¬ (8 * i.val ≤ p ∧ p < 8 * i.val + 8) → s.2.1.val[p]! = r.1.val[p]! ⦄ := by
   unfold mid.mlkem.CoeffsMlkemPolyNormal.from_message_bits_loop0_loop0
-  apply range_loop 8 (fun j (s : mid.mlkem.Message × mid.mlkem.Coeffs (MlkemPoly) mid.mlkem.Normal) =>
+  apply range_loop 8 (fun j (s : mid.mlkem.Message × mid.mlkem.Coeffs MlkemPoly mid.mlkem.Normal) =>
     s.1 = m ∧
     (∀ p, 8 * i.val ≤ p → p < 8 * i.val + j →
       (s.2.1.val[p]!).val = (decompVal 1 ((m.val[i.val]!).val / 2 ^ (p - 8 * i.val) % 2 ^ 1) : ℤ)) ∧
@@ -444,7 +444,7 @@ theorem from_message_inner_spec (i : Usize) (hi : i.val < 32) (m : mid.mlkem.Mes
       exact ⟨trivial, hin, hout⟩
 
 theorem from_message_loop_spec (m : mid.mlkem.Message)
-    (r : mid.mlkem.Coeffs (MlkemPoly) mid.mlkem.Normal)
+    (r : mid.mlkem.Coeffs MlkemPoly mid.mlkem.Normal)
     (iter : core.ops.range.Range Usize) (he : iter.end.val = 32) (hs : iter.start.val = 0) :
     mid.mlkem.CoeffsMlkemPolyNormal.from_message_bits_loop0 iter m r ⦃ s =>
       Holds 0 3328 256 s.1.val
@@ -465,7 +465,7 @@ theorem from_message_loop_spec (m : mid.mlkem.Message)
       rw [bit_toVec, Nat.testBit_div_two_pow]
       simp
   unfold mid.mlkem.CoeffsMlkemPolyNormal.from_message_bits_loop0
-  apply range_loop' 32 (fun j (s : mid.mlkem.Message × mid.mlkem.Coeffs (MlkemPoly) mid.mlkem.Normal) =>
+  apply range_loop' 32 (fun j (s : mid.mlkem.Message × mid.mlkem.Coeffs MlkemPoly mid.mlkem.Normal) =>
     s.1 = m ∧ ∀ p, p < 8 * j →
       (s.2.1.val[p]!).val = (decompVal 1 ((m.val[p / 8]!).val / 2 ^ (p % 8) % 2 ^ 1) : ℤ)) _ _ _ iter (m, r) he
     (by omega)
@@ -559,7 +559,7 @@ theorem spec_bind_ret {α : Type} (x : Result α) (P : α → Prop) (h : x ⦃ P
 /-- `Compress_1` of coefficient `p` of `a`, as a number. -/
 def comp1 (a : List I16) (p : ℕ) : ℕ := (2 * (2 ^ 1 * (a[p]!).val.toNat) + 3329) / (2 * 3329) % 2
 
-theorem to_message_inner_spec (self : mid.mlkem.Coeffs (MlkemPoly) mid.mlkem.Normal)
+theorem to_message_inner_spec (self : mid.mlkem.Coeffs MlkemPoly mid.mlkem.Normal)
     (hself : ∀ p < 256, 0 ≤ (self.1.val[p]!).val ∧ (self.1.val[p]!).val < 3329)
     (i : Usize) (hi : i.val < 32) (byte : U8) (hbyte : byte.val = 0)
     (iter : core.ops.range.Range Usize) (he : iter.end.val = 8) (hs : iter.start.val = 0) :
@@ -630,7 +630,7 @@ theorem to_message_inner_spec (self : mid.mlkem.Coeffs (MlkemPoly) mid.mlkem.Nor
 
 /-- `to_message_bits` is FIPS 203's `ByteEncode_1(Compress_1(f))`, of a
 polynomial `f` with coefficients in `[0, q)`. -/
-theorem to_message_bits_spec (self : mid.mlkem.Coeffs (MlkemPoly) mid.mlkem.Normal) (f : Polynomial)
+theorem to_message_bits_spec (self : mid.mlkem.Coeffs MlkemPoly mid.mlkem.Normal) (f : Polynomial)
     (hself : Holds 0 3328 256 self.1.val f) :
     mid.mlkem.CoeffsMlkemPolyNormal.to_message_bits self ⦃ r =>
       toVec (32 * 1) r.val r.property = ByteEncode 1 (Polynomial.Compress 1 f (by omega)) (by omega) ⦄ := by
@@ -658,7 +658,7 @@ theorem to_message_bits_spec (self : mid.mlkem.Coeffs (MlkemPoly) mid.mlkem.Norm
   simp only
   apply spec_bind_ret
   · unfold mid.mlkem.CoeffsMlkemPolyNormal.to_message_bits_loop0
-    apply range_loop' 32 (fun j (s : mid.mlkem.Coeffs (MlkemPoly) mid.mlkem.Normal × Array U8 32#usize) =>
+    apply range_loop' 32 (fun j (s : mid.mlkem.Coeffs MlkemPoly mid.mlkem.Normal × Array U8 32#usize) =>
       s.1 = self ∧ ∀ i' < j, ∀ t,
         (s.2.val[i']!).val.testBit t = (decide (t < 8) && (comp1 self.1.val (8 * i' + t)).testBit 0))
       (fun a : Array U8 32#usize => toVec (32 * 1) a.val a.property =

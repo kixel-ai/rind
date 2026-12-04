@@ -22,7 +22,7 @@ namespace rind.x86_64
 
 namespace MlKemKeygenRow
 
-open MlKemCoding MlKemLayout MlKemPoly MlKemPke MlKemEncrypt MlKemSample
+open MlKemCoding MlKemLayout MlKemPoly MlKemPke MlKemEncrypt MlKemSample MlKemTail
 open MlKemCbd (prfInput)
 open scoped Spec.Notations
 

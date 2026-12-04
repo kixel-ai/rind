@@ -171,11 +171,11 @@ theorem kpke_decrypt_spec (hv : Simd) {X : Type} (P : mid.mlkem.Params X Vec Mat
   apply spec_bind_ok
   apply spec_bind_ok
   apply spec_bind_ok
-  refine WP.spec_bind (Pₘ := fun (r : mid.mlkem.Coeffs (MlkemPoly) mid.mlkem.Normal) =>
+  refine WP.spec_bind (Pₘ := fun (r : mid.mlkem.Coeffs MlkemPoly mid.mlkem.Normal) =>
     Holds 0 3328 256 r.1.val (decompV c.val c.property)) ?_ ?_
   · show (do
       let a3 ← mid.mlkem.decompress 4#usize (Std.Array.from c_2.val hc2l) z1
-      ok ((a3, ()) : mid.mlkem.Coeffs (MlkemPoly) mid.mlkem.Normal)) ⦃ _ ⦄
+      ok ((a3, ()) : mid.mlkem.Coeffs MlkemPoly mid.mlkem.Normal)) ⦃ _ ⦄
     apply WP.spec_bind (decompress_spec 4#usize (L := 128#usize) (by decide) (by decide)
       (Std.Array.from c_2.val hc2l) z1)
     intro a3 ha3

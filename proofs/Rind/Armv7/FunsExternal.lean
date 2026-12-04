@@ -278,7 +278,8 @@ opaque mid.chacha20poly1305.ChaCha20Poly1305.decrypt
     Array Std.U8 16#usize → Result ((core.result.Result Unit error.Error) × (Slice Std.U8))
 
 /-! The CPU feature checks. `Rind.Armv7.AesGcm`'s theorems take each one's
-answer as a hypothesis: no feature, on the CPUs they are about. -/
+answer as a hypothesis: the crypto extension, or no feature, on the CPUs
+they are about. -/
 
 opaque low.arm.cpu.HaveCryptoExt.check : Result (Option low.arm.cpu.HaveCryptoExt)
 
@@ -292,8 +293,9 @@ opaque low.arm.cpu.ct_compare_16
 
 opaque low.arm.cpu.ct_compare_bytes : Slice Std.U8 → Slice Std.U8 → Result Std.U8
 
-/-! aws-lc's AES and GHASH assembly for the crypto extension, and its AES
-for NEON, which no proof covers. -/
+/-! aws-lc's AES and GHASH assembly for the crypto extension, whose HOL Light
+proofs `Rind.Armv7.AesHw` and `Rind.Armv7.GhashV8` restate, and its AES for
+NEON, whose HOL Light proofs no Lean file restates yet. -/
 
 opaque low.arm.aesv8_armx.AesHwKey.Insts.CoreCloneClone.clone
   : low.arm.aesv8_armx.AesHwKey → Result low.arm.aesv8_armx.AesHwKey
