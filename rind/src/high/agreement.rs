@@ -768,8 +768,8 @@ mod tests {
     const ALGORITHMS: [&Algorithm; 4] = [&X25519, &ECDH_P256, &ECDH_P384, &ECDH_P521];
 
     fn public(secret: &SharedSecret) -> Vec<u8> {
-        let secret = secret.as_ref().to_vec();
-        low::ct::public_slice(&secret);
+        let mut secret = secret.as_ref().to_vec();
+        low::ct::public_slice(&mut secret);
         secret
     }
 
@@ -811,10 +811,9 @@ mod tests {
                 assert_eq!(loaded.public_key().as_ref(), key.public_key().as_ref());
                 assert_eq!(public(&loaded.agree(peer.as_ref()).unwrap()), secret);
                 let (loaded_scalar, loaded_pkcs8) = (loaded.to_scalar(), loaded.to_pkcs8());
-                low::ct::public_slice(loaded_scalar.as_ref());
-                // Loading marks the input's scalar secret.
-                low::ct::public_slice(scalar.as_ref());
-                low::ct::public_slice(pkcs8.as_ref());
+                let loaded_scalar = low::ct::public_bytes(loaded_scalar.as_ref());
+                let scalar = low::ct::public_bytes(scalar.as_ref());
+                let pkcs8 = low::ct::public_bytes(pkcs8.as_ref());
                 assert_eq!(loaded_scalar.as_ref(), scalar.as_ref());
                 assert_eq!(loaded_pkcs8.as_ref(), pkcs8.as_ref());
             }
@@ -832,8 +831,8 @@ mod tests {
                 .unwrap()
                 .public_key()
                 .clone();
-            let scalar = key.to_scalar().as_ref().to_vec();
-            low::ct::public_slice(&scalar);
+            let mut scalar = key.to_scalar().as_ref().to_vec();
+            low::ct::public_slice(&mut scalar);
             let mut encodings: Vec<(Load, Vec<u8>)> = vec![
                 (PrivateKey::from_scalar, scalar.clone()),
                 (PrivateKey::from_pkcs8, key.to_pkcs8().as_ref().to_vec()),
@@ -850,12 +849,12 @@ mod tests {
                 encodings.push((PrivateKey::from_sec1, sec1.unwrap().to_vec()));
             }
 
-            for (load, encoding) in encodings {
+            for (load, mut encoding) in encodings {
                 let at = encoding
                     .windows(scalar.len())
                     .position(|w| w == scalar)
                     .unwrap();
-                low::ct::secret_slice(&encoding[at..at + scalar.len()]);
+                low::ct::secret_slice(&mut encoding[at..at + scalar.len()]);
                 let loaded = load(algorithm, &encoding).unwrap();
                 public(&loaded.agree(peer.as_ref()).unwrap());
             }
@@ -972,7 +971,7 @@ mod tests {
     fn x25519_pkcs8() {
         let key = PrivateKey::generate(&X25519).unwrap();
         let scalar = key.to_scalar();
-        low::ct::public_slice(scalar.as_ref());
+        let scalar = low::ct::public_bytes(scalar.as_ref());
         let public_key = key.public_key();
 
         // v2, with its public key, loads as the same key, and is refused
