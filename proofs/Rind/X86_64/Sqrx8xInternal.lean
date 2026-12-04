@@ -29,7 +29,8 @@ theorem bn_sqrx8x_internal_correct : sqrx8xmont.Internal internalTrace := by
   obtain ⟨s', x, hP⟩ := square_ok s k ap np fp a n n0 hI (.loop Rind.X86_64.Sqrx8x.redPass (.vg .b))
     (redTrace k np fp) (fun s' => InPost s s' k np fp a n) fun s₄ hR hF hK => by
       obtain ⟨s₅, x₅, hp⟩ := red_ok s₄ k ap np fp a n n0 _ hR
-      exact ⟨s₅, x₅, hp.mont, hp.rax, hp.rcx, hp.r8, hp.rbp, Keeps.trans hK hp.keeps, hF.trans hp.frame⟩
+      exact ⟨s₅, x₅, hp.mont, hp.rax, hp.rcx, hp.r8, hp.rdi, hp.rbp, hp.t2k, hp.t2k1,
+        Keeps.trans hK hp.keeps, hF.trans hp.frame⟩
   exact ⟨s', x, hP⟩
 
 end rind.x86_64.sqrx8x

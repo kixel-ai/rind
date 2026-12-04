@@ -537,6 +537,19 @@ impl HaveBmi2Adx {
     }
 }
 
+/// Proof that the CPU has what aws-lc's `bn_powerx5` runs: BMI2 and ADX for
+/// its products, and BMI1 for the `andn` its postprocessing masks with.
+///
+/// Without it, `bn_power5` runs instead.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct HaveBmi1Bmi2Adx(());
+
+impl HaveBmi1Bmi2Adx {
+    pub(crate) fn check() -> Option<Self> {
+        has(BMI1 | BMI2 | ADX).then_some(Self(()))
+    }
+}
+
 /// Proof that the CPU has what pyca/verified-garbage's BMI2 and ADX P-256
 /// routines and P-384 `d·G` run: BMI2, ADX, AVX, and AVX2.
 #[derive(Clone, Copy, Debug)]
@@ -1331,6 +1344,10 @@ mod tests {
             (HaveSsse3::check().is_some(), available!("ssse3")),
             (HaveSse41::check().is_some(), available!("ssse3", "sse4.1")),
             (HaveBmi2Adx::check().is_some(), available!("bmi2") && adx),
+            (
+                HaveBmi1Bmi2Adx::check().is_some(),
+                available!("bmi1", "bmi2") && adx,
+            ),
             (
                 HaveAdxForVg::check().is_some(),
                 adx && available!("bmi2", "avx", "avx2"),
