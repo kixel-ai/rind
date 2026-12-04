@@ -41,6 +41,10 @@ ROOTS = [
 ] + [
     # The specs whose functions rind's axioms about VG's routines state.
     "VerifiedGarbage.Spec.ChaCha20Poly1305",
+    # The prepared AES-GCM contracts and the interpretation of GHASH as
+    # polynomial multiplication, used to relate VG's spec to Vale's.
+    "VerifiedGarbage.Spec.Gcm.Prepared",
+    "VerifiedGarbage.Proof.Gcm.Poly",
     "VerifiedGarbage.Spec.MlKem",
     "VerifiedGarbage.Spec.Rsa.PrivatePrecompute",
     # FIPS 204, which admin/spec-tests runs and rind's ML-DSA theorems are

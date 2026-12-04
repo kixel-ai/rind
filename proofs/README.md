@@ -70,7 +70,7 @@ Every Lean file that declares an `axiom`, by the source it restates; no file hol
 |---|---|---|
 | s2n-bignum's HOL Light theorems of its assembly, and rind's own of code it runs | `Aarch64/MlDsaRoutines`, `Aarch64/S2nBignum`, `Aarch64/S2nInvSqrt`, `X86_64/S2nBignum`, `X86_64/S2nInvSqrt` | published proofs, and rind's in `proofs/hol-light/`, which `admin/prove hol-light` checks; `admin/prove bytes` checks rind's build emits the code they are about |
 | s2n-bignum's HOL Light theorems of its ML-KEM routines, and mlkem-native's of its compression routines | `Aarch64/MlKemRoutines` | published proofs; `admin/prove bytes` checks rind's build emits the code they are about, and `admin/prove` that the tables rind passes are s2n-bignum's |
-| pyca/verified-garbage's Lean theorems of its assembly | `Aarch64/VgAesGcm`, `Aarch64/VgChaCha20`, `Aarch64/VgChaCha20Poly1305`, `Aarch64/VgChaCha20Poly1305Ct`, `Aarch64/VgMlKem`, `Aarch64/VgP256`, `Aarch64/VgP384`, `Aarch64/VgPbkdf2`, `Aarch64/VgSha512`, `X86_64/VgChaCha20`, `X86_64/VgChaCha20Poly1305`, `X86_64/VgCurve25519`, `X86_64/VgHmac`, `X86_64/VgMlKem`, `X86_64/VgMlKem768Ct`, `X86_64/VgP256`, `X86_64/VgP384`, `X86_64/VgRsa` | published proofs; `admin/vg-binding` checks each axiom cites the theorem of its routine, and `admin/vg-bytes` that rind runs that routine's bytes |
+| pyca/verified-garbage's Lean theorems of its assembly | `Aarch64/VgAesGcm`, `Aarch64/VgChaCha20`, `Aarch64/VgChaCha20Poly1305`, `Aarch64/VgChaCha20Poly1305Ct`, `Aarch64/VgMlKem`, `Aarch64/VgP256`, `Aarch64/VgP384`, `Aarch64/VgPbkdf2`, `Aarch64/VgSha512`, `X86_64/VgAesGcm`, `X86_64/VgChaCha20`, `X86_64/VgChaCha20Poly1305`, `X86_64/VgCurve25519`, `X86_64/VgHmac`, `X86_64/VgMlKem`, `X86_64/VgMlKem768Ct`, `X86_64/VgP256`, `X86_64/VgP384`, `X86_64/VgRsa` | published proofs; `admin/vg-binding` checks each axiom cites the theorem of its routine, and `admin/vg-bytes` that rind runs that routine's bytes |
 | Beneficial AI Foundation's Lean theorems of curve25519-dalek, in its X25519 and Edwards specs that `admin/import-dalek` vendors | `Armv7/Dalek` | published proofs; `admin/prove dalek` checks that every definition the restated functions reach in armv7's configuration is the text BAIF's proofs are about, but for one pinned pair that differs only in local names |
 | Vale's procedures for HACL\*'s AES-GCM | `X86_64/ValeAesGcm` | published proofs; `admin/prove bytes` checks the object code |
 | aws-lc-verification's NSym proof of SHA-384/512 (aarch64) and rind's HOL Light proof of the AVX2 routine (x86_64) | `Aarch64/AwsLc`, `X86_64/AwsLc` | a published proof and rind's own; `admin/prove bytes` and `admin/prove hol-light` check the object code |
@@ -83,7 +83,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Mcu`: `Sha256IramModel`
 - `Portable`: `Compare`
 - `Rind`: `RistrettoSelect`
-- `X86_64`: `AeadDispatch`, `AesGcmModel`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `P256Dispatch`, `P384Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `Sha256x8Model`, `SignatureBuffer`, `TypesExternal`, `XWingModel`
+- `X86_64`: `AeadDispatch`, `AesGcmModel`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `P256Dispatch`, `P384Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `Sha256x8Model`, `SignatureBuffer`, `TypesExternal`, `VaesKeyModel`, `VgAesGcmModel`, `XWingModel`
 - `Xmd`: `Model`
 <!-- admin/ledger: end -->
 
@@ -872,9 +872,7 @@ none, do not.
   changes no other memory, the table's last 64 bytes included, and no
   general register; that its trace is a
   function of its two pointers (`ConstantTime`); and that some state meets
-  `Pre`. Nothing restates it yet: the Rust that calls it and the kernels
-  that read its table are [the VAES
-  quest](/quest/m4/verified/aes-gcm-x86-vaes.md)'s.
+  `Pre`. `VaesKey.lean` connects the assembly's outputs to the Rust table.
 
 - `Rind/X86_64/GcmInitAvx512.lean`: `gcm_init_vpclmulqdq_avx512_correct`,
   the same of `low::x86_64::aes_gcm_vaes::gcm_init_vpclmulqdq_avx512`,
@@ -883,7 +881,18 @@ none, do not.
   Vale's `shift_key_1` does, to the table's 256 bytes (`VaesKernel::powers`'
   layout, which `Avx512Powers` states), and changes no other memory and no
   general register but `rax` and `r8`; its trace is a function of its two
-  pointers. Nothing restates it yet either.
+  pointers.
+
+- `Rind/X86_64/VaesKey.lean`: both assembly initializers produce the
+  blocks of the Rust model in `VaesKeyModel.lean`. The constructor
+  theorems prove `ClmulTable::from_powers` supplies the PCLMULQDQ table on
+  both tiers, the AVX2 path supplies Vale's short-open table, and the AVX-512
+  path supplies the sixteen powers the by-16 path uses.
+
+- `Rind/X86_64/VaesRound.lean`: VG's AES instruction semantics compute
+  Vale's middle and final AES rounds, with agreement on all 256 S-box
+  inputs checked in Lean. The byte shuffle reverses a lane and packed
+  addition increments its low counter word modulo 2^32.
 
 - `Rind/X86_64/AesGcmAvx2Asm.lean`: `enc_update_constant_time` and
   `dec_update_constant_time`, that rind's copies of BoringSSL's AVX2 AES-GCM
@@ -892,8 +901,11 @@ none, do not.
   branches and addresses for any two states that agree on the arguments
   `rdi`, `rsi`, `rdx`, `rcx`, `r8`, and `r9` and the stack pointer, whatever
   the key, counter block, GHASH accumulator, and data: `check` accepts each
-  program, which the kernel computes. That they compute GCM's update is not
-  yet proven.
+  program, which the kernel computes. `AesGcmAvx2Reduce.lean` proves the
+  two-block GHASH accumulation and final reduction shared by both tails.
+  With the last two powers and no pending terms, the combined blocks
+  compute GHASH over both ciphertext blocks from the supplied accumulator.
+  The full GCM update remains open.
 
 - `Rind/X86_64/AesGcmAvx512Asm.lean`: the same of rind's copies of
   BoringSSL's AVX-512 update kernels, `RindIsa/X86_64/AesGcmAvx512.lean`'s
@@ -2224,14 +2236,50 @@ and `_mul_tail`:
   gives the same result, using by-16 from 256 bytes and by-8 below
   (`by8_spec_of`, by-8 over any table whose `Ghash::add` is the Horner rule, `GhashOf`);
 - `tagged_from_avx512_spec`: on those paths, `tagged_from` gives
-  `tagged_from_spec`'s ciphertext and tag.
+  `tagged_from_spec`'s ciphertext and tag;
+- `cipher_avx512_dispatch`: the generated Zen 5 selector composes the
+  by-8, by-16, and BoringSSL VAES branches given the VAES wrapper contract.
 
 They take the tier's key powers as hypotheses: `Avx512Powers`, that
 `VaesKernel::powers` gives the key's first 16 powers, and `TableFor` of the
-PCLMULQDQ table `from_powers` builds from them. BoringSSL's
-`gcm_init_vpclmulqdq_avx512` sets both up, and
-[the VAES quest](/quest/m4/verified/aes-gcm-x86-vaes.md) covers it, the
-512-bit kernels, and the tier's seals and opens. Toward it,
+PCLMULQDQ table `from_powers` builds from them. `Rind/X86_64/VaesKey.lean`
+proves both at construction. On the AVX2 tier,
+`Rind/X86_64/AesGcmClmul.lean` proves the by-8 dispatch and tag below 256
+bytes (`tagged_from_avx2_short_spec`). `aes_gcm_encrypt_avx2` and
+`aes_gcm_decrypt_avx2` compose the mid-level methods with the BoringSSL
+wrapper contract, including the short open branch where `vale_avx2_select`
+selects Vale.
+`Rind/X86_64/VgAesGcm.lean` composes the prepared verified-garbage
+contracts through the separate-tag AEAD API on the Zen 5 VG branch
+(`aes_gcm_seal_vg`, `aes_gcm_open_separate_tag_vg`). The prepared context
+satisfies VG's key contract (`vg_get_key_rounds`), and its AES and GCM specs
+agree with Vale's (`vg.aes_eq`, `vg.encrypt_eq`, `vg.openResult_eq`).
+`Rind/X86_64/VaesCipher.lean` proves the Rust wrapper's continuation from
+whole blocks into the AVX2 partial block, and from the empty input case.
+Its separate-tag seal and open theorems on AVX2 and AVX-512 take the
+BoringSSL updates' GCTR, GHASH, and counter preservation as hypotheses.
+`Rind/X86_64/AesGcmAvx2Reduce.lean` proves `hash_last_bulk_ghash`, the
+encrypting kernel's final eight-block GHASH step from the supplied
+accumulator. `first_bulk_gctr` in `Rind/X86_64/AesGcmAvx2Cipher.lean` proves
+the eight-block GCTR store of the initial encrypting batch, and
+`first_bulk_advance` proves its pointer and remaining-length updates.
+`Rind/X86_64/AesGcmAvx2Rounds.lean` and `AesGcmAvx512Rounds.lean` prove
+both widths' counter and key setup after the stack save, their bulk counter
+batches, and the initial and tail AES schedule loops for all three key sizes.
+`AesGcmAvx512Rounds.tail_rounds` composes counter preparation and the middle
+AES rounds for the four lanes of either AVX-512 tail path.
+`AesGcmAvx2Rounds` also proves the conditional AES-192 and AES-256 bulk
+round prefixes and tail counter setup. `AesGcmAvx2Tail` proves the stores
+and final GHASH for one, two, or three remaining blocks. It also proves
+the four-block tail's stores, pending GHASH products, and pointer advances.
+`Rind/X86_64/AesGcmAvx512Tail.lean` proves the partial-vector masks and
+ciphertext store, the masked ciphertext and power loads for GHASH, and the
+vector products and reduction shared by the two tails. `partial_vector`
+composes those loads with the store and the pending GHASH products.
+`Rind/X86_64/VaesUpdateAbi.lean` proves the common stack save and each
+epilogue's accumulator store and stack restore.
+[The VAES quest](/quest/m4/verified/aes-gcm-x86-vaes.md) covers the full
+BoringSSL update contracts and their Rust composition.
 `Rind/S2nGcmAe.lean` proves s2n-bignum's SP 800-38D, `common/gcm.ml`, Vale's:
 GCTR from any counter block is `gctr_encrypt_LE`'s blocks (`gctr_eq`), and
 `gcm_ae` and `gcm_ad` with a 96-bit IV and whole blocks are `gcm_encrypt_LE`

@@ -4,6 +4,7 @@ public import Aeneas
 public import Rind.Xmd.Model
 public import Rind.X86_64.Types
 public import Rind.X86_64.AesGcmModel
+public import Rind.X86_64.VgAesGcmModel
 public import Rind.X86_64.PointSelectModel
 public import Rind.X86_64.GatherModel
 public import Rind.X86_64.Sha256x8Model
@@ -256,18 +257,6 @@ opaque low.x86_64.ghash_nohw.NohwTable.new
 opaque low.x86_64.ghash_nohw.NohwTable.Insts.CoreCloneClone.clone
   : low.x86_64.ghash_nohw.NohwTable → Result low.x86_64.ghash_nohw.NohwTable
 
-opaque low.x86_64.ghash.ClmulTable.from_powers
-  : Slice core.core_arch.x86.__m128i → low.x86_64.cpu.HaveAesHardware → Result low.x86_64.ghash.ClmulTable
-
-opaque low.x86_64.aes_gcm_vaes.VaesKernel.avx512
-  : Std.U128 → low.x86_64.cpu.HaveAvx512ForAesGcm → Result low.x86_64.aes_gcm_vaes.VaesKernel
-
-opaque low.x86_64.aes_gcm_vaes.VaesKernel.avx2
-  : Std.U128 → low.x86_64.cpu.HaveVaesAvx2ForAesGcm → Result low.x86_64.aes_gcm_vaes.VaesKernel
-
-opaque low.x86_64.aes_gcm_vaes.VaesKernel.Insts.CoreCloneClone.clone
-  : low.x86_64.aes_gcm_vaes.VaesKernel → Result low.x86_64.aes_gcm_vaes.VaesKernel
-
 /-- The empty cell for VG's AES-GCM context. -/
 opaque low.x86_64.aes_gcm_vg.LazyVgKey.with
   : low.x86_64.cpu.HaveAvx512ForVgAesGcm → Result low.x86_64.aes_gcm_vg.LazyVgKey
@@ -279,9 +268,6 @@ opaque low.x86_64.aes_gcm_vg.LazyVgKey.Insts.CoreCloneClone.clone
 /-- Wiping and freeing VG's AES-GCM context, which no proof observes. -/
 opaque low.x86_64.aes_gcm_vg.LazyVgKey.wipe
   : low.x86_64.aes_gcm_vg.LazyVgKey → Result low.x86_64.aes_gcm_vg.LazyVgKey
-
-opaque low.x86_64.aes_gcm_vg.LazyVgKey.get
-  : low.x86_64.aes_gcm_vg.LazyVgKey → low.x86_64.aes.HwKey → Result low.x86_64.aes_gcm_vg.VgKey
 
 opaque low.x86_64.aes_gcm_vg.VgKey.seal
   : low.x86_64.aes_gcm_vg.VgKey → Std.Array U8 12#usize → Slice U8 → Slice U8 →
