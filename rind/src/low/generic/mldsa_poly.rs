@@ -173,10 +173,16 @@ pub(crate) fn mldsa_pointwise_acc(c: &mut [i32; 256], a: &[MldsaPoly], b: &[Mlds
 
 /// Reduces each coefficient to `[-6283009, 6283008]`, for coefficients at most
 /// `2^31 - 2^22 - 1`.
+// By index, as aarch64's proof of it, about Aeneas's translation, needs.
+#[allow(
+    clippy::needless_range_loop,
+    reason = "Aeneas translates no iterator adapter"
+)]
+#[expect(clippy::indexing_slicing, reason = "j < 256, the length of a")]
 pub(crate) fn mldsa_reduce(a: &mut [i32; 256]) {
-    for c in a.iter_mut() {
-        let t = c.wrapping_add(1 << 22) >> 23;
-        *c = c.wrapping_sub(t.wrapping_mul(Q));
+    for j in 0..a.len() {
+        let t = a[j].wrapping_add(1 << 22) >> 23;
+        a[j] = a[j].wrapping_sub(t.wrapping_mul(Q));
     }
 }
 
@@ -318,6 +324,9 @@ pub(crate) fn mldsa_polyz_unpack_19(r: &mut [i32; 256], b: &[u8; 640]) {
     }
 }
 
+// The rejection samplers loop by index, with no break, as their proofs,
+// about Aeneas's translation, need.
+
 /// Fills `r[offset..]` with the 23-bit candidates in `buf` that are below
 /// `q`, returning how many of `r` are now written. Its time depends on which
 /// candidates are rejected, which is public: the bytes expand the public
@@ -325,26 +334,26 @@ pub(crate) fn mldsa_polyz_unpack_19(r: &mut [i32; 256], b: &[u8; 640]) {
 #[expect(
     clippy::indexing_slicing,
     clippy::arithmetic_side_effects,
-    reason = "callers pass offset <= 256 = r.len(), and the loop stops once ctr reaches it, so ctr < 256 at each write"
+    reason = "i + 2 < buf.len() and ctr < 256 = r.len() at each read and write, and i and ctr stay below them"
 )]
 pub(crate) fn mldsa_rej_uniform_vartime(r: &mut [i32; 256], offset: usize, buf: &[u8]) -> usize {
     let mut ctr = offset;
-    for b in buf.as_chunks::<3>().0 {
-        if ctr == r.len() {
-            break;
-        }
-        let t = (b[0] as i32 | ((b[1] as i32) << 8) | ((b[2] as i32) << 16)) & 0x7fffff;
+    let mut i = 0;
+    while ctr < r.len() && i + 3 <= buf.len() {
+        let t = (i32::from(buf[i]) | (i32::from(buf[i + 1]) << 8) | (i32::from(buf[i + 2]) << 16))
+            & 0x7fffff;
         if t < Q {
             r[ctr] = t;
             ctr += 1;
         }
+        i += 3;
     }
     ctr
 }
 
 /// Fills `r[offset..]` from the nibbles of `buf`, accepting those below
-/// `bound` and mapping them by `map`, returning how many of `r` are now
-/// written.
+/// `2 * ETA + 1`, or 15 for `ETA = 2`, mapped by [`eta_map`], returning how
+/// many of `r` are now written.
 ///
 /// Which nibbles are rejected is public, as FIPS 204 allows: the accepted
 /// values are independent of it.
@@ -352,28 +361,37 @@ pub(crate) fn mldsa_rej_uniform_vartime(r: &mut [i32; 256], offset: usize, buf: 
 #[expect(
     clippy::indexing_slicing,
     clippy::arithmetic_side_effects,
-    reason = "each write is guarded by ctr < r.len() = 256, so ctr stays at most 256"
+    reason = "i < buf.len() at each read, and each write is guarded by ctr < r.len() = 256, so ctr stays at most 256"
 )]
-fn rej_eta(
-    r: &mut [i32; 256],
-    offset: usize,
-    buf: &[u8],
-    bound: u32,
-    map: impl Fn(u32) -> i32,
-) -> usize {
+fn rej_eta<const ETA: u32>(r: &mut [i32; 256], offset: usize, buf: &[u8]) -> usize {
+    let bound = if ETA == 2 { 15 } else { 9 };
     let mut ctr = offset;
-    for b in buf {
-        for t in [(*b & 0x0f) as u32, (*b >> 4) as u32] {
-            if ctr < r.len() && low::ct::into_public(t < bound) {
-                r[ctr] = map(t);
-                ctr += 1;
-            }
+    let mut i = 0;
+    while ctr < r.len() && i < buf.len() {
+        let (lo, hi) = (u32::from(buf[i] & 0x0f), u32::from(buf[i] >> 4));
+        if low::ct::into_public(lo < bound) {
+            r[ctr] = eta_map::<ETA>(lo);
+            ctr += 1;
         }
-        if ctr == r.len() {
-            break;
+        if ctr < r.len() && low::ct::into_public(hi < bound) {
+            r[ctr] = eta_map::<ETA>(hi);
+            ctr += 1;
         }
+        i += 1;
     }
     ctr
+}
+
+/// `ETA - t`, or for `ETA = 2`, `2 - (t mod 5)`, for an accepted nibble `t`.
+#[inline(always)]
+fn eta_map<const ETA: u32>(t: u32) -> i32 {
+    if ETA == 2 {
+        // t mod 5, for t < 15
+        let t = t.wrapping_sub((205u32.wrapping_mul(t) >> 10).wrapping_mul(5));
+        2i32.wrapping_sub(t as i32)
+    } else {
+        4i32.wrapping_sub(t as i32)
+    }
 }
 
 /// [`rej_eta`] for `eta = 2`.
@@ -382,11 +400,7 @@ pub(crate) fn mldsa_rej_uniform_eta2_vartime(
     offset: usize,
     buf: &[u8],
 ) -> usize {
-    rej_eta(r, offset, buf, 15, |t| {
-        // t mod 5, for t < 15
-        let t = t.wrapping_sub((205u32.wrapping_mul(t) >> 10).wrapping_mul(5));
-        2i32.wrapping_sub(t as i32)
-    })
+    rej_eta::<2>(r, offset, buf)
 }
 
 /// [`rej_eta`] for `eta = 4`.
@@ -395,7 +409,7 @@ pub(crate) fn mldsa_rej_uniform_eta4_vartime(
     offset: usize,
     buf: &[u8],
 ) -> usize {
-    rej_eta(r, offset, buf, 9, |t| 4i32.wrapping_sub(t as i32))
+    rej_eta::<4>(r, offset, buf)
 }
 
 // The tests call each routine through `low::`, so every backend checks the one
