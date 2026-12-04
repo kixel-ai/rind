@@ -1,6 +1,7 @@
 import Rind.X86_64.HashWitnesses
 import Rind.X86_64.HkdfAead
 import Rind.X86_64.PointSelect
+import Rind.X86_64.P256Base
 import Rind.X86_64.P256Table
 import Rind.X86_64.Sha256x8
 
@@ -44,5 +45,15 @@ theorem p384Select16 (h : RunsSelect) : hypotheses_of% bignum_aff_point_select_p
 
 theorem p256FirstRow : hypotheses_of% P256Base.first_row :=
   ⟨1, by decide, by decide, trivial⟩
+
+private abbrev zeroScalar := Array.repeat 4#usize 0#u64
+
+private theorem scalarBound : wordsNat zeroScalar.val < n256 := by decide
+
+theorem p256JacBase (h : RunsSelect) : hypotheses_of% P256Base.jac_base_multiply_spec :=
+  ⟨h, zeroScalar, scalarBound, trivial⟩
+
+theorem p256Base (h : Runs) : hypotheses_of% P256Base.base_multiply_spec :=
+  ⟨h, zeroScalar, scalarBound, trivial⟩
 
 end rind.x86_64.witness
