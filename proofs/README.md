@@ -78,7 +78,7 @@ Every Lean file that declares an `axiom`, by the source it restates; no file hol
 
 Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 
-- `Aarch64`: `AesGcmModel`, `ChaCha20NeonModel`, `FunsExternal`, `PointSelectModel`, `Sha256x4Model`, `TypesExternal`
+- `Aarch64`: `AesGcmModel`, `ChaCha20NeonModel`, `FunsExternal`, `MlDsaApi`, `PointSelectModel`, `Sha256x4Model`, `TypesExternal`
 - `Armv7`: `FunsExternal`
 - `Mcu`: `Sha256IramModel`
 - `Portable`: `Compare`
