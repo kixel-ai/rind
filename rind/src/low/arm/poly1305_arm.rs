@@ -11,6 +11,8 @@
 // memory access traces depend only on public addresses and lengths, and that
 // addmulmod computes (x + c) * y in both lanes. It also proves that blocks
 // folds the complete pairs before the buffered suffix into both lanes.
+// proofs/Rind/Armv7/Poly1305Mac.lean proves the translated constructor,
+// streaming updates, and finalizer return the RFC 8439 tag for any split.
 
 use super::cpu::HaveNeon;
 

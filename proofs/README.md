@@ -322,6 +322,13 @@ those inputs, in any worktree, restores in under a second.
   proves these equations modulo the prime. With 28-bit accumulator limbs
   and 27-bit table limbs, consuming a pair leaves all limbs below 2²⁷.
   A call that consumes zero pairs preserves the incoming accumulator.
+  In Lean, `Rind/Armv7/Poly1305Mac.lean`'s `mac_spec` proves that the
+  Aeneas translation of the Rust constructor, any sequence of `add_bytes`
+  calls, and `finish` returns RFC 8439's tag. The invariant keeps the
+  unconsumed suffix and both accumulators' outstanding powers of the key.
+  The proof covers the empty message, partial blocks, and updates spanning
+  multiple one-MiB assembly calls. `Rind/Armv7/Axioms.lean` checks its
+  dependencies on the squaring, in-place add-multiply and blocks contracts.
 - `armv7/sha256_armv4.ml`: `SHA256_BLOCK_DATA_ORDER_HW_SUBROUTINE_CORRECT`,
   rind's proof that aws-lc's `sha256_block_data_order_hw` in
   `low::arm::sha_armv4`, which armv7 runs where the CPU has the crypto
