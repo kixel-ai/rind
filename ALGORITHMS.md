@@ -251,7 +251,7 @@ tests use [Wycheproof]'s vectors.
 
 | Source | How rind uses it | License | What is verified |
 |---|---|---|---|
-| [Graviola] | copied: rind began as a copy of it, and rind-rustls of its rustls-graviola; its aarch64 ChaCha20 and its Poly1305 began as [cifra], CC0-1.0; the ESP-IDF Xtensa SHA-256 window and round constants follow its portable SHA-256 | Apache-2.0 OR ISC OR MIT-0 | rind's own Lean proofs cover its ChaCha20 kernels, x86_64's two-block AVX2 kernel and aarch64's four-block NEON code, through Aeneas over rind's models of the intrinsics they call, which `admin/prove` tests against the CPU, and aarch64's one-block code in general-purpose registers, from cifra: each computes RFC 8439's keystream for its blocks and XORs it into the buffer. Nothing else of it is verified. |
+| [Graviola] | copied: rind began as a copy of it, and rind-rustls of its rustls-graviola; its aarch64 ChaCha20 and its Poly1305 began as [cifra], CC0-1.0; the ESP-IDF Xtensa SHA-256 window and round constants follow its portable SHA-256 | Apache-2.0 OR ISC OR MIT-0 | rind's own Lean proofs cover its ChaCha20 kernels, x86_64's two-block AVX2 kernel and aarch64's four-block NEON code, through Aeneas over rind's models of the intrinsics they call, which `admin/prove` tests against the CPU, and aarch64's one-block code in general-purpose registers, from cifra: each computes RFC 8439's keystream for its blocks and XORs it into the buffer. The AVX-512 eight-way ML-KEM-1024 sampler also has a Lean proof over the sampler and SHA-3 dispatch hypotheses and termination of `SampleNTT`. |
 | rind | its own code | Apache-2.0 OR ISC OR MIT-0 | [`proofs/`](proofs/README.md) proves its rolled SHA-384/512 block function for 32-bit microcontrollers and its ESP-IDF Xtensa SHA-256 against FIPS 180-4 in Lean, the latter through the Rust its `asm!` rotates and block load stand in for, whose instructions it trusts |
 | [Argon2's reference] | ported: its AVX-512F, AVX2, and SSSE3 BlaMka rounds, `blamka-round-opt.h`, to Rust intrinsics, for Argon2id on x86_64 CPUs with each | CC0-1.0 OR Apache-2.0, taken under CC0-1.0 | nothing |
 | [libsodium] | ported: its NEON Argon2 fill, `blamka-round-neon.h` and `argon2-fill-block-neon.c`, a port of the reference's SSSE3 rounds, to Rust intrinsics, for Argon2id on aarch64 | ISC; the fill's C CC0-1.0, as the reference's | nothing |
@@ -859,9 +859,11 @@ have some different options depending on CPU features:
 - We have a `SampleNTT()` which does 8-wide Keccak-f permutation followed by
   rejection sampling using AVX-512 (F, BW, VL, VBMI, VBMI2) on x86-64, for
   ML-KEM-1024. ML-KEM-512's four polynomials never fill a batch of eight.
-  For ML-KEM-768, generic matrix sampling takes eight polynomials four at
-  a time and the ninth alone. This eight-wide sampler is Graviola's and
-  lacks a proof.
+  ML-KEM-768's nine could, but rind skips it for ML-KEM-768, including when
+  it falls back from verified-garbage's routines, and samples eight four at
+  a time and the ninth alone. The proof of Graviola's eight-way sampler
+  establishes FIPS 203's `SampleNTT` under the SHA-3 entry guard and
+  dispatch hypotheses, given that `SampleNTT` finishes.
 - ML-KEM-768 key generation with AVX2 and without AVX-512 VL samples three
   matrix polynomials per row. The fourth lane produces two noise samples
   while sampling the first row and absorbs five blocks of `H(ek)` while

@@ -1813,8 +1813,9 @@ time, as on aarch64, and assumes `RunsSha3`, the entry guard alone.
 ML-KEM's polynomial arithmetic, against FIPS 203 as SymCrypt's Lean spec
 (`Rind/SymCrypt/MlKem.lean`, MIT) states it, and of rind's Rust the coding
 below it and, on aarch64, the matrix sampling and ML-KEM-768's K-PKE, its
-key encapsulation, and its decapsulation key parsing; x86_64's construction has
-[its quest](/quest/m4/verified/mlkem-construction.md):
+key encapsulation, and its decapsulation key parsing. On x86_64 with AVX-512
+VBMI and VBMI2 this also covers ML-KEM-1024's matrix sampling. The rest of x86_64's
+construction has [its quest](/quest/m4/verified/mlkem-construction.md).
 
 - `NTT_get`, `NTTInv_get` (`Rind/MlKem.lean`): Algorithms 9 and 10 compute
   the residues FIPS 203's Equations (4.12) and (4.13) define, and back;
@@ -1926,7 +1927,28 @@ rest one at a time, takes each one's first three blocks through the rejection
 sampler and then a block at a time through `tail_case`, and writes SHAKE128's
 first 256 12-bit candidates below `q`. `sampleNTT_eq` (`Rind/MlKemSample.lean`)
 shows, with no Rust, that those are `SampleNTT`'s, through the spec's
-incremental sponge.
+incremental sponge. `tail_case`'s proof and the inputs' layout are in
+`Rind/X86_64/MlKemTail.lean`, which `admin/prove` also writes for aarch64,
+since x86_64's eight-way sampling below runs them too.
+
+`sample_ntt_fips` (`Rind/X86_64/MlKemSample8x.lean`): on x86_64 with AVX-512
+F, BW, VL, VBMI, and VBMI2 (`RunsMlKem8x`) and with the SHA-3 entry guard and
+dispatch hypotheses (`RunsSha3`), `sample_ntt` writes ML-KEM-1024's matrix or
+its transpose. Polynomial `4i + j` is FIPS 203's `SampleNTT(ρ ‖ j ‖ i)`, or
+`SampleNTT(ρ ‖ i ‖ j)` for the transpose, given `Halts` of each input. The
+proof uses s2n-bignum's Keccak-f axiom for the tails. It samples eight
+polynomials at a time on
+`low::x86_64::mlkem_sample_poly_ntt_8x`, which `sample_poly_ntt_8x_avx512_spec`
+proves: it lays each padded input into the eight-way Keccak-f's vectors,
+whose proof `Rind/X86_64/Keccak8Avx512.lean` gives, and of each of three
+blocks keeps the 12-bit candidates below `q`, 32 at a time, through
+`VPERMB`, `VPSRLVW`, `VPCMPUW`, and `VPCOMPRESSW` over `Rind/X86_64/Simd.lean`'s
+models and `Rind/X86_64/FunsExternal.lean`'s hand models of its load and
+stores, then hands back each tail's state, from which `tail_case` fills the
+rest. Without the CPU features it falls back to four at a time, over
+s2n-bignum's AVX2 rejection sampling, which HOL Light proves but no Lean
+axiom imports yet, or portable Rust where `HaveAvx2` fails;
+[its quest](/quest/m4/verified/mlkem-construction.md) composes them.
 
 `kpke_keygen_fips` (`Rind/Aarch64/MlKemKeygen.lean`): on aarch64,
 `DecapKey::kpke_keygen` is FIPS 203's `K-PKE.KeyGen` (Algorithm 13) for
@@ -2832,7 +2854,8 @@ beyond Lean's own.
   Vale's theorems, restated as axioms about the routines' Rust wrappers.
 - `Rind/X86_64/Simd.lean`: models of the x86_64 intrinsics rind's AES,
   AES-GCM setup, partial blocks, by-8 and by-16 kernels, point select,
-  two-block ChaCha20 kernel, and multi-way Keccak kernels call;
+  two-block ChaCha20 kernel, multi-way Keccak kernels, and eight-way ML-KEM
+  sampler call;
   `Rind/X86_64/AesGcmModel.lean`: a hand model, over those intrinsics, of its
   PCLMULQDQ GHASH, by-8 AES-GCM, and AVX-512 by-16 AES-GCM, whose raw
   pointers, `transmute` constants, `as_chunks`, and zipped iterators Aeneas
@@ -2973,8 +2996,11 @@ beyond Lean's own.
   `Rind/Aarch64/MlKemPke.lean`: ML-KEM-768's K-PKE decryption;
   `Rind/Aarch64/MlKemEncrypt.lean`: its encryption; `Rind/MlKemSample.lean`:
   FIPS 203's `SampleNTT` as SHAKE128's first 256 candidates below `q`;
-  `Rind/Aarch64/MlKemSample.lean`: rind's matrix sampling and ML-KEM-768's
-  `Decoded::new`; `Rind/Aarch64/MlKemKeygen.lean`: its K-PKE key generation;
+  `Rind/X86_64/MlKemTail.lean`, on both targets: `tail_case` and the
+  sampling inputs' layout; `Rind/Aarch64/MlKemSample.lean`: rind's matrix
+  sampling and ML-KEM-768's `Decoded::new`; `Rind/X86_64/MlKemSample8x.lean`:
+  ML-KEM-1024's eight-way AVX-512 matrix sampling;
+  `Rind/Aarch64/MlKemKeygen.lean`: its K-PKE key generation;
   `Rind/Aarch64/MlKemKem.lean`: its key encapsulation, as FIPS 203's internal
   functions; `Rind/Aarch64/MlKemDecapKey.lean`: its decapsulation key
   parsing, as FIPS 203's input checks, and decapsulation of a parsed key.
@@ -3140,10 +3166,13 @@ Beyond Lean's kernel:
   if the output changed. `admin/avx512-vectors.rs` does the same for the
   AVX-512, VAES, and VPCLMULQDQ ones, committed as
   `Rind/X86_64/Avx512Vectors.lean`; `admin/prove` reruns it only on a CPU
-  with those features, and fails if the output changed. The AES models run the S-box and
-  `MixColumns` as FIPS 197 computes them, bodies Lean evaluates while proofs
-  keep the two opaque. All are tested on hardware, none under an emulator;
-  `admin/prove` fails on a `core.core_arch` model it does not test.
+  with those features, and fails if the output changed. The eight-way ML-KEM
+  sampler's come last, after a marker line, and also need VBMI and VBMI2;
+  without those, `admin/prove` compares through the marker. The AES models
+  run the S-box and `MixColumns` as FIPS 197 computes them, bodies Lean
+  evaluates while proofs keep the two opaque. All are tested on hardware,
+  none under an emulator; `admin/prove` fails on a `core.core_arch` model it
+  does not test.
 - For the Lean proofs of rind's assembly, VG's models, which
   `admin/prove vg` checks against the CPU, and rind's extension of them in
   `verified-garbage/RindIsa/`, its semantics and its encoder, which `admin/prove

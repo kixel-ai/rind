@@ -39,6 +39,7 @@ import Rind.X86_64.MlKemCoding
 import Rind.X86_64.MlKemGeneric
 import Rind.X86_64.VgMlKem768Ct
 import Rind.X86_64.MlKemCbd
+import Rind.X86_64.MlKemSample8x
 import Rind.X86_64.XWing
 import Rind.X86_64.Sha256x8
 import Rind.X86_64.Shake8Avx512
@@ -99,8 +100,14 @@ SHAKE's theorems take on AVX-512, over its models of the AVX-512 ones and
 `Rind.X86_64.FunsExternal`'s hand model of its one store, and
 `Rind.X86_64.Shake4xAvx2` and `Rind.X86_64.Shake8Avx512` SLH-DSA's four-way
 AVX2 and eight-way AVX-512 SHAKE256 over the same models and the hand models
-there of the four-way kernel's slice compare, row load, and store. The generator
-tables' point selects rest on no axiom, only on the hand model in
+there of the four-way kernel's slice compare, row load, and store.
+ML-KEM-1024's matrix sampling, `MlKemSample8x.sample_ntt_fips`, takes
+`RunsMlKem8x` for the eight-way sampler and `RunsSha3` for the SHA-3 entry
+guard and dispatch. The sampler's AVX-512 body rests on that Keccak-f, those
+models, and `Rind.X86_64.FunsExternal`'s hand models of its load and stores,
+and its tails on s2n-bignum's Keccak-f. It also assumes `Halts` for each
+input, as aarch64's sampling does. The generator tables' point selects rest on
+no axiom, only on the hand model in
 `Rind.X86_64.PointSelectModel`, as RSA's AVX2 table gather does on
 `Rind.X86_64.GatherModel`; without AVX2, the gather rests on s2n-bignum's
 `bignum_copy_row_from_table`. P-256's generator multiplication also rests
@@ -1840,6 +1847,13 @@ change to the trust base.
  sha3_keccak_f1600_spec] -/
 #guard_msgs in
 #print axioms MlKemCbd.sample_poly_cbd_spec
+
+/-- info: 'rind.x86_64.MlKemSample8x.sample_ntt_fips' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha3_keccak_f1600_spec] -/
+#guard_msgs in
+#print axioms MlKemSample8x.sample_ntt_fips
 
 /-- info: 'rind.spec.ristretto255.decode_with_invsqrt' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
