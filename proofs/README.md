@@ -2250,12 +2250,13 @@ the eight-block GCTR store of the initial encrypting batch, and
 both widths' counter and key setup after the stack save, their bulk counter
 batches, and the initial and tail AES schedule loops for all three key sizes.
 `AesGcmAvx2Rounds` also proves the conditional AES-192 and AES-256 bulk
-round prefixes and tail counter setup. `AesGcmAvx2Tail` proves the final
-one- and two-block GCTR stores and their GHASH contribution, including
-products already pending from the four-block tail.
+round prefixes and tail counter setup. `AesGcmAvx2Tail` proves the stores
+and final GHASH for one, two, or three remaining blocks. It also proves
+the four-block tail's stores, pending GHASH products, and pointer advances.
 `Rind/X86_64/AesGcmAvx512Tail.lean` proves the partial-vector masks and
 ciphertext store, the masked ciphertext and power loads for GHASH, and the
-vector products and reduction shared by the two tails.
+vector products and reduction shared by the two tails. `partial_vector`
+composes those loads with the store and the pending GHASH products.
 `Rind/X86_64/VaesUpdateAbi.lean` proves the common stack save and each
 epilogue's accumulator store and stack restore.
 [The VAES quest](/quest/m4/verified/aes-gcm-x86-vaes.md) covers the full
