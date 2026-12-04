@@ -25,6 +25,12 @@ open MlKemCoding MlDsaRoutines
 
 /-! ## Bytes and fields -/
 
+/-- Reading a list after a write. -/
+theorem list_set_getElem! {α : Type} [Inhabited α] (l : List α) {i : Nat} (j : Nat) (x : α) (hi : i < l.length) :
+    (l.set i x)[j]! = if i = j then x else l[j]! := by
+  simp only [List.getElem!_eq_getElem?_getD, List.getElem?_set]
+  split <;> simp_all
+
 /-- An `i32` whose bits, as a number, are below `2 ^ 31` holds that number. -/
 theorem i32_val_of_lt (x : I32) (h : x.bv.toNat < 2 ^ 31) : x.val = x.bv.toNat := by
   show x.bv.toInt = _

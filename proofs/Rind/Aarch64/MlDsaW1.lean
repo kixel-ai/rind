@@ -46,11 +46,6 @@ theorem byte_mid (w0 w1 s t : ℕ) (ht : t ≤ 8) (hs : s ≤ 24) (h0 : w0 < 2 ^
   · simp [h4, Nat.add_comm s b]
   · simp [h4, Nat.add_comm s b, testBit_small w0 (s + t) (b + s) h0 (by omega)]
 
-theorem list_set_getElem! {α : Type} [Inhabited α] (l : List α) {i : Nat} (j : Nat) (x : α) (hi : i < l.length) :
-    (l.set i x)[j]! = if i = j then x else l[j]! := by
-  simp only [List.getElem!_eq_getElem?_getD, List.getElem?_set]
-  split <;> simp_all
-
 theorem pack_w1_32_loop_spec (a : low.generic.mldsa_poly.MldsaPoly) (w : Vector ℕ 256) (ha : Holds a w 4)
     (iter : core.ops.range.Range Usize) (r : Std.Array U8 128#usize) (he : iter.end.val = 128)
     (hs : iter.start.val = 0) :
