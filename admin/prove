@@ -2060,9 +2060,10 @@ ed25519=(
     --start-from '{impl core::convert::AsRef for crate::high::signature::ed25519::Signature}'
 )
 assembly=(
-    # The ECVRF suites share the proof framing. They decode the point and
-    # scalar after splitting those fields from the challenge.
+    # The ECVRF suites share the proof framing and use distinct scalar decoders.
     --start-from crate::high::vrf::split_proof
+    --start-from crate::high::vrf::edwards25519_challenge
+    --start-from crate::mid::p256::Scalar::from_bytes_below_n
     --start-from crate::mid::p256::hash_to_curve::hash_to_curve
     --start-from crate::mid::p256::hash_to_curve::hash_to_scalar
     --start-from crate::mid::p384::hash_to_curve::hash_to_curve

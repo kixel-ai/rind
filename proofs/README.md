@@ -1579,7 +1579,11 @@ selects the AVX2 kernel, its signed-digit multiplication contract comes from
 `vrf_split_proof` in `Rind/X86_64/Vrf.lean` verifies the byte split used by
 both ECVRF ciphersuites. It accepts exactly `ptLen + 16 + 32` bytes and
 returns the `Gamma`, challenge, and response encodings in wire order.
-`admin/prove` checks the theorem against the x86_64 and aarch64 translations.
+`vrf_edwards_response` and `vrf_p256_response` prove the response decoders
+accept exactly integers below the corresponding group order, in each suite's
+byte order. `vrf_edwards_challenge` proves that the 16-byte Edwards25519
+challenge decodes to its little-endian integer. `admin/prove` checks these
+theorems against the x86_64 and aarch64 translations.
 [RFC 9381 §5.4.4](https://www.rfc-editor.org/rfc/rfc9381#section-5.4.4)
 
 `PrivateKey` reaches each curve's `Agree` impl through function pointers

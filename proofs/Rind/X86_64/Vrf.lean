@@ -1,6 +1,7 @@
-import Rind.X86_64.Funs
+import Rind.X86_64.Ed25519Msm
+import Rind.X86_64.P256Ecdsa
 import Rind.Core
-open Aeneas Aeneas.Std Result
+open Aeneas Aeneas.Std Result rind.spec
 
 namespace rind.x86_64
 
@@ -43,5 +44,57 @@ theorem vrf_split_proof (pointLen : Usize) (proof : Slice U8) :
     simp [high.vrf.split_proof, core.slice.Slice.split_first_chunk, Slice.length,
       core.option.Option.Insts.CoreOpsTry_traitTry.branch,
       core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual, hgamma, hlen]
+
+/-- The response decoder accepts exactly the canonical little-endian scalars. -/
+theorem vrf_edwards_response (x : Std.Array U8 32#usize) :
+    mid.edwards25519.Scalar.from_canonical_bytes x ⦃ o =>
+      if leNat x.val < n25519 then ∃ s, o = some s ∧ wordsNat s.val = leNat x.val else o = none ⦄ := by
+  have order : mid.edwards25519.Scalar.ORDER = mid.ed25519.ORDER := by
+    unfold mid.edwards25519.Scalar.ORDER mid.ed25519.ORDER
+    rfl
+  simpa only [mid.edwards25519.Scalar.from_canonical_bytes, mid.ed25519.Scalar.try_from_le_bytes,
+    order, low.ct.into_public, bind_ok] using try_from_le_bytes_spec x
+
+/-- The challenge's sixteen bytes denote a little-endian integer below the order. -/
+theorem vrf_edwards_challenge (c : Slice U8) (hc : c.val.length = 16) :
+    high.vrf.edwards25519_challenge c ⦃ s => wordsNat s.val = leNat c.val ⦄ := by
+  unfold high.vrf.edwards25519_challenge high.vrf.CHALLENGE_LEN
+  let buf := Array.repeat 32#usize 0#u8
+  step with Msm.index_mut_to_spec buf 16#usize (by decide) as ⟨pre, back, hl, hback⟩
+  step with core.slice.Slice.copy_from_slice.step_spec _ pre c (by simp [hl, Slice.length, hc])
+    as ⟨copied, hcopied⟩
+  have hlen : copied.length = (16#usize).val := by simp [Slice.length, hcopied, hc]
+  have hn : leNat (back copied).val = leNat c.val := by
+    rw [hback copied hlen, hcopied, leNat_append]
+    have hz : leNat (List.replicate 16 (0#u8)) = 0 := by decide +kernel
+    change leNat c.val + 256 ^ c.val.length * leNat (List.replicate 16 (0#u8)) = leNat c.val
+    rw [hz, Nat.mul_zero, Nat.add_zero]
+  have hbound : leNat c.val < n25519 := by
+    have hb := leNat_lt c.val
+    rw [hc] at hb
+    exact hb.trans (by decide +kernel)
+  step with vrf_edwards_response (back copied) as ⟨o, ho⟩
+  simp only [hn, hbound, ite_true] at ho
+  obtain ⟨s, rfl, hs⟩ := ho
+  simp [core.option.Option.expect, hs]
+
+/-- The response decoder accepts exactly the canonical big-endian scalars. -/
+theorem vrf_p256_response (x : Std.Array U8 32#usize) :
+    mid.p256.Scalar.from_bytes_below_n x ⦃ o =>
+      if beNat x.val < n256 then ∃ s, o = some s ∧ wordsNat s.val = beNat x.val else o = none ⦄ := by
+  unfold mid.p256.Scalar.from_bytes_below_n
+  step with P256.be_to_u64x4_spec x as ⟨a, ha⟩
+  unfold mid.p256.Scalar.reduce_mod_n mid.p256.Scalar.Insts.CoreDefaultDefault.default
+    core.default.DefaultArray.default
+  step as ⟨r, hr⟩
+  unfold mid.p256.Scalar.private_eq
+  simp only [lift, bind_ok, low.ct.into_public]
+  step with bignum_eq_spec r.to_slice a.to_slice as ⟨flag, hf⟩
+  simp only [Array.val_to_slice, hr, ha] at hf
+  by_cases h : beNat x.val < n256
+  · simp [h, hf, Nat.mod_eq_of_lt h, core.bool.Bool.then_some, ha]
+  · have hn : beNat x.val % n256 ≠ beNat x.val := by
+      exact fun he => h (he ▸ Nat.mod_lt _ P256.n256_pos)
+    simp [h, hf, hn, core.bool.Bool.then_some]
 
 end rind.x86_64

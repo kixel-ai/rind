@@ -119,6 +119,22 @@ change to the trust base.
 #guard_msgs in
 #print axioms vrf_split_proof
 
+/-- info: 'rind.x86_64.vrf_edwards_response' depends on axioms: [propext, Classical.choice, Quot.sound, bignum_cmp_lt_spec] -/
+#guard_msgs in
+#print axioms vrf_edwards_response
+
+/-- info: 'rind.x86_64.vrf_edwards_challenge' depends on axioms: [propext, Classical.choice, Quot.sound, bignum_cmp_lt_spec] -/
+#guard_msgs in
+#print axioms vrf_edwards_challenge
+
+/-- info: 'rind.x86_64.vrf_p256_response' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_eq_spec,
+ bignum_mod_n256_spec] -/
+#guard_msgs in
+#print axioms vrf_p256_response
+
 /-- info: 'rind.x86_64.sha256x8.compress_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
