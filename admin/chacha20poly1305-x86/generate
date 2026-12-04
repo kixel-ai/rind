@@ -9,6 +9,9 @@ one tree of aws-lc's blocks laid out as `Code`'s `ite` and `loop`.
 
 Usage: admin/chacha20poly1305-x86/generate
 
+The Lean programs name Poly1305's block step wherever it is not spread
+among ChaCha20's rounds (`segments`), so that a proof runs each part once.
+
 `admin/regenerate` runs it after `admin/import-aws-lc`, and fails if any
 output differs from the committed one. Each tree restates aws-lc's jumps and
 compares, so it fails too if the aws-lc text it copies changes: a changed
@@ -17,7 +20,7 @@ routine needs its tree re-derived.
 import hashlib, re, sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from blocks import parse
-from translate import tr, normalize, COND
+from translate import tr, normalize, COND, lean_int
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 AWS = os.path.join(ROOT, 'rind/src/low/x86_64/aws_lc')
@@ -137,6 +140,55 @@ def hashad_lines():
         if not t.strip() or t.lstrip().startswith('#'):
             continue
         out.append(t)
+    return out
+
+
+def lean_list(name, header):
+    """The terms of the `List Instr` `header` defines as `name`."""
+    body = re.search(rf'^def {name} : List Instr :=\n  \[(.*?)\]\n', header, re.S | re.M).group(1)
+    return [t.strip().rstrip(',') for t in body.split('\n')]
+
+
+# Poly1305's multiply-and-reduce, which every block hash runs, in its two
+# forms: `mul`, as `poly_hash_ad_internal` and the SSE4.1 halves run it, and
+# `mulx`, as the AVX2 halves mostly do.
+POLY_MUL = lean_list('mul', open(os.path.join(ROOT, 'proofs/verified-garbage/RindIsa/X86_64/PolyHashAd.lean')).read())
+POLY_MULX = lean_list('polyMulx', open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'helpers.lean')).read())
+
+
+def poly_add(terms, i):
+    """The memory operand of the `polyAdd` at `terms[i]`, if one is there:
+    a block added to the accumulator with the bit above it."""
+    m = re.fullmatch(r'\.vg \(\.alu \.add \.r10 \(\.mem \((m \.\w+|mi \.\w+ \.\w+) (\(-?\d+\)|\d+)\)\)\)',
+                     terms[i])
+    if not m or terms[i + 1:i + 3] != [
+            f'.vg (.alu .adc .r11 (.mem ({m.group(1)} {lean_int(int(m.group(2).strip("()")) + 8)})))',
+            '.vg (.alu .adc .r12 (.imm 1))']:
+        return None
+    return f'({m.group(1)} {m.group(2)})'
+
+
+def segments(terms):
+    """`terms` as the Lean expression of a `List Instr`, Poly1305's named
+    parts (`helpers.lean`) by name, so that proofs run each once."""
+    out, cur, i = [], [], 0
+    named = [(POLY_MUL, 'PolyHashAd.mul'), (POLY_MULX, 'polyMulx')]
+    while i < len(terms):
+        hit = next(((len(p), n) for p, n in named if terms[i:i + len(p)] == p), None)
+        o = poly_add(terms, i) if hit is None and i + 3 <= len(terms) else None
+        if hit is None and o is not None:
+            hit = (3, f'polyAdd {o}')
+        if hit is None:
+            cur.append(terms[i])
+            i += 1
+            continue
+        if cur:
+            out.append(cur)
+        out.append(hit[1])
+        cur = []
+        i += hit[0]
+    if cur or not out:
+        out.append(cur)
     return out
 
 
@@ -745,7 +797,9 @@ def main(asm_dir, lean_path):
         for name, note, lines, terms in e.defs:
             doc = frame.get(note, "aws-lc's `" + str(note) + "`")
             out.append(f'/-- {doc}. -/' if note else '')
-            out.append(f'def {name} : List Instr :=\n  [' + ',\n   '.join(terms) + ']\n')
+            body = ' ++\n  '.join(x if isinstance(x, str) else '[' + ',\n   '.join(x) + ']'
+                                    for x in segments(terms))
+            out.append(f'def {name} : List Instr :=\n  {body}\n')
         out.append(f'end {ns}\n')
         out.append(f'/-- {what[0].upper() + what[1:]}, but for its `ret`. -/')
         out.append(f'def {lean_name} : Prog isa :=\n  open {ns} in\n  {term}\n')

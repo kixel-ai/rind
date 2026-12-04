@@ -102,7 +102,7 @@ theorem acc_step (h0 h1 h2 w0 w1 r0 r1 : BitVec 64) (a m : Nat) (hr0 : r0.toNat 
   have := w0.isLt; have := w1.isLt
   have e3 : limbs o.1 o.2.1 o.2.2 = limbs h0 h1 h2 + m + 2 ^ 128 := by rw [e1]; omega
   rw [e3]
-  exact ⟨reduce_lt (by omega) (by omega), reduce_step _ _ _ _ ha⟩
+  exact reduce_block _ _ _ _ hlt (by omega) (by omega) ha
 
 /-! ## What the routine is given -/
 
