@@ -467,6 +467,9 @@ pub(crate) unsafe extern "C" fn get_params<K: Kind>(
     let sizes = [
         (c"bits", K::BITS),
         (c"security-bits", K::SECURITY_BITS),
+        // OpenSSL 3.6's default provider reports 0 for every key not in a
+        // NIST post-quantum category.
+        (c"security-category", 0),
         (c"max-size", K::MAX_SIZE),
     ];
     for (name, value) in sizes {

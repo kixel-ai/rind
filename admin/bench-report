@@ -707,6 +707,9 @@ def reservation(cpus):
     release = "; ".join(f"systemctl set-property --runtime {s} AllowedCPUs={everything}" for s in slices)
 
     def stop(signum, frame):
+        # This process cannot signal the root-owned sudo it waits on, so the
+        # benchmark would run on to its end, and then on freed cores.
+        sudo("systemctl", "stop", "--quiet", RESERVE_SLICE, check=False, stderr=subprocess.DEVNULL)
         sys.exit(128 + signum)
 
     for signum in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
@@ -714,6 +717,9 @@ def reservation(cpus):
     try:
         # A timer an earlier run left would end this reservation early.
         sudo("systemctl", "stop", "--quiet", f"{RESERVE_RELEASE_UNIT}.timer", check=False, stderr=subprocess.DEVNULL)
+        # A benchmark a collector killed outright left runs in this slice, on
+        # these cores; the lock means no live run's does.
+        sudo("systemctl", "stop", "--quiet", RESERVE_SLICE, check=False, stderr=subprocess.DEVNULL)
         timer = ["systemd-run", "--quiet", "--collect", f"--unit={RESERVE_RELEASE_UNIT}"]
         sudo(*timer, f"--on-active={RESERVE_RELEASE_AFTER}", "sh", "-c", release)
         for s in slices:
@@ -1710,6 +1716,7 @@ TIER_ROWS = [
 # The weekly benchmarks no CPU-tier row ranks, and why. Every other
 # benchmark must match a row, so a new one cannot go unwatched.
 UNRANKED = [
+    (r"frost-", "FROST has no comparison library in the benchmark"),
     (r"rsa\d+-key-generation", "RSA key generation: its time varies too much from run to run to rank"),
     (
         r"jwt-[^/]+/\*/load$",

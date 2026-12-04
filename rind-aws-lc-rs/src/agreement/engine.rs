@@ -75,12 +75,6 @@ impl PrivateEngine {
 pub(super) struct PublicEngine(rind::agreement::PublicKey);
 
 impl PublicEngine {
-    pub(super) fn from_spki(alg: &Algorithm, der: &[u8]) -> Option<Self> {
-        rind::agreement::PublicKey::from_spki(alg.rind(), der)
-            .ok()
-            .map(Self)
-    }
-
     pub(super) fn new(alg: &Algorithm, bytes: &[u8]) -> Option<Self> {
         rind::agreement::PublicKey::new(alg.rind(), bytes)
             .ok()

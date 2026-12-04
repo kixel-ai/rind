@@ -5116,11 +5116,16 @@ dependencies = [
  "aws-lc-rs",
  "crabgrind 0.4.0",
  "hex",
+ "hmac 0.13.0",
  "once_cell",
+ "p256 0.14.0",
+ "p384 0.14.0",
+ "p521 0.14.0",
  "proptest",
  "rind",
  "serde",
  "serde_json",
+ "sha2 0.11.1",
  "untrusted 0.7.1",
  "zeroize",
 ]
@@ -5333,6 +5338,18 @@ dependencies = [
  "pkcs1",
  "rind",
  "serde_json",
+]
+
+[[package]]
+name = "rind-kem"
+version = "0.3.0"
+dependencies = [
+ "crabgrind 0.4.0",
+ "hybrid-array",
+ "kem",
+ "ml-kem",
+ "rind",
+ "zeroize",
 ]
 
 [[package]]
@@ -6778,7 +6795,7 @@ checksum = "ffb16c19000204197604686ecda606fbeecb2626cfa664dd468d072d99698417"
 [[package]]
 name = "verified-garbage"
 version = "0.0.0"
-source = "git+https://github.com/pyca/verified-garbage?rev=0aa40d6c21fd02943fe5b38a5b69b6213d07764d#0aa40d6c21fd02943fe5b38a5b69b6213d07764d"
+source = "git+https://github.com/pyca/verified-garbage?rev=7768cb5e97290ca61f29e75e8f22f4b267023554#7768cb5e97290ca61f29e75e8f22f4b267023554"
 dependencies = [
  "getrandom 0.4.3",
  "verified-garbage-asm-aarch64",
@@ -6793,7 +6810,7 @@ dependencies = [
 [[package]]
 name = "verified-garbage-asm-aarch64"
 version = "0.0.0"
-source = "git+https://github.com/pyca/verified-garbage?rev=0aa40d6c21fd02943fe5b38a5b69b6213d07764d#0aa40d6c21fd02943fe5b38a5b69b6213d07764d"
+source = "git+https://github.com/pyca/verified-garbage?rev=7768cb5e97290ca61f29e75e8f22f4b267023554#7768cb5e97290ca61f29e75e8f22f4b267023554"
 dependencies = [
  "verified-garbage-cpu",
 ]
@@ -6801,7 +6818,7 @@ dependencies = [
 [[package]]
 name = "verified-garbage-asm-arm"
 version = "0.0.0"
-source = "git+https://github.com/pyca/verified-garbage?rev=0aa40d6c21fd02943fe5b38a5b69b6213d07764d#0aa40d6c21fd02943fe5b38a5b69b6213d07764d"
+source = "git+https://github.com/pyca/verified-garbage?rev=7768cb5e97290ca61f29e75e8f22f4b267023554#7768cb5e97290ca61f29e75e8f22f4b267023554"
 dependencies = [
  "verified-garbage-cpu",
 ]
@@ -6809,7 +6826,7 @@ dependencies = [
 [[package]]
 name = "verified-garbage-asm-powerpc64le"
 version = "0.0.0"
-source = "git+https://github.com/pyca/verified-garbage?rev=0aa40d6c21fd02943fe5b38a5b69b6213d07764d#0aa40d6c21fd02943fe5b38a5b69b6213d07764d"
+source = "git+https://github.com/pyca/verified-garbage?rev=7768cb5e97290ca61f29e75e8f22f4b267023554#7768cb5e97290ca61f29e75e8f22f4b267023554"
 dependencies = [
  "verified-garbage-cpu",
 ]
@@ -6817,7 +6834,7 @@ dependencies = [
 [[package]]
 name = "verified-garbage-asm-riscv64"
 version = "0.0.0"
-source = "git+https://github.com/pyca/verified-garbage?rev=0aa40d6c21fd02943fe5b38a5b69b6213d07764d#0aa40d6c21fd02943fe5b38a5b69b6213d07764d"
+source = "git+https://github.com/pyca/verified-garbage?rev=7768cb5e97290ca61f29e75e8f22f4b267023554#7768cb5e97290ca61f29e75e8f22f4b267023554"
 dependencies = [
  "verified-garbage-cpu",
 ]
@@ -6825,7 +6842,7 @@ dependencies = [
 [[package]]
 name = "verified-garbage-asm-x86"
 version = "0.0.0"
-source = "git+https://github.com/pyca/verified-garbage?rev=0aa40d6c21fd02943fe5b38a5b69b6213d07764d#0aa40d6c21fd02943fe5b38a5b69b6213d07764d"
+source = "git+https://github.com/pyca/verified-garbage?rev=7768cb5e97290ca61f29e75e8f22f4b267023554#7768cb5e97290ca61f29e75e8f22f4b267023554"
 dependencies = [
  "verified-garbage-cpu",
 ]
@@ -6833,7 +6850,7 @@ dependencies = [
 [[package]]
 name = "verified-garbage-asm-x86_64"
 version = "0.0.0"
-source = "git+https://github.com/pyca/verified-garbage?rev=0aa40d6c21fd02943fe5b38a5b69b6213d07764d#0aa40d6c21fd02943fe5b38a5b69b6213d07764d"
+source = "git+https://github.com/pyca/verified-garbage?rev=7768cb5e97290ca61f29e75e8f22f4b267023554#7768cb5e97290ca61f29e75e8f22f4b267023554"
 dependencies = [
  "verified-garbage-cpu",
 ]
@@ -6841,7 +6858,7 @@ dependencies = [
 [[package]]
 name = "verified-garbage-cpu"
 version = "0.0.0"
-source = "git+https://github.com/pyca/verified-garbage?rev=0aa40d6c21fd02943fe5b38a5b69b6213d07764d#0aa40d6c21fd02943fe5b38a5b69b6213d07764d"
+source = "git+https://github.com/pyca/verified-garbage?rev=7768cb5e97290ca61f29e75e8f22f4b267023554#7768cb5e97290ca61f29e75e8f22f4b267023554"
 
 [[package]]
 name = "version_check"
