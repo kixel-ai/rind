@@ -241,8 +241,8 @@ restated as a work list:
    backend, ported to intrinsics.
 3. Imported assembly that runs without a proof: RSAZ, the exponentiation's
    `bn_power5` and `bn_powerx5`, the AVX2 SHA-2, VAES
-   AES-GCM, and all of armv7's but its NEON GHASH, its SHA-256 (proven
-   correct on every tier, not yet constant-time), its NEON SHA-384/512, and
+   AES-GCM, and all of armv7's but its NEON GHASH, its SHA-256 (functional
+   and constant-time proofs on every tier), its NEON SHA-384/512, and
    BoringSSL's NEON X25519; rind's structured copy of
    aws-lc's aarch64 ChaCha20-Poly1305, read in its four `.s` files rather
    than through the importer; its copies of aws-lc's x86_64 AVX2 and SSE4.1
