@@ -1,5 +1,6 @@
 import Rind.Armv7.ChaCha20
 import Rind.Armv7.ChaCha20Cipher
+import Rind.Armv7.ChaCha20Poly1305Api
 import Rind.Armv7.Poly1305Stream
 import Rind.Armv7.X25519
 import Rind.Armv7.Ed25519
@@ -41,9 +42,21 @@ are below. A change here is a change to the trust base.
 #guard_msgs in
 #print axioms chacha.cipher_otk_spec
 
+/-- info: 'rind.armv7.chacha20poly1305.check_counter_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms chacha20poly1305.check_counter_spec
+
 /-- info: 'rind.armv7.poly1305.update_partition' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms poly1305.update_partition
+
+/-- info: 'rind.armv7.poly1305.update_accumulator' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms poly1305.update_accumulator
+
+/-- info: 'rind.armv7.poly1305.mac_after_blocks' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms poly1305.mac_after_blocks
 
 /-- info: 'rind.armv7.poly1305.digest_pending' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

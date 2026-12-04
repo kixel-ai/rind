@@ -65,21 +65,23 @@ private theorem split_blocks {α : Type} (bytes : List α) :
   simp only [hn, List.take_append_drop, true_and, List.length_take, List.length_drop]
   omega
 
-/-- The three libcrux update branches split the old pending bytes and new
-chunk into full blocks for the accumulator and the exact pending suffix. -/
+/-- The full blocks submitted and the buffered suffix in each libcrux update branch. -/
+def updateParts {α : Type} (total : Nat) (buffer chunk : List α) : List α × List α :=
+  if chunk.length ≤ 16 - pending total then ([], buffer ++ chunk)
+  else if pending total = 0 then
+    (chunk.take (fullBytes chunk.length), chunk.drop (fullBytes chunk.length))
+  else
+    let fill := 16 - pending total
+    let rest := chunk.drop fill
+    (buffer ++ chunk.take fill ++ rest.take (fullBytes rest.length), rest.drop (fullBytes rest.length))
+
+/-- Updating preserves byte order, submits only whole blocks, and buffers the exact suffix. -/
 theorem update_partition {α : Type} (total : Nat) (buffer chunk : List α)
     (hb : buffer.length = pending total) :
-    let parts :=
-      if chunk.length ≤ 16 - pending total then ([], buffer ++ chunk)
-      else if pending total = 0 then
-        (chunk.take (fullBytes chunk.length), chunk.drop (fullBytes chunk.length))
-      else
-        let fill := 16 - pending total
-        let rest := chunk.drop fill
-        (buffer ++ chunk.take fill ++ rest.take (fullBytes rest.length), rest.drop (fullBytes rest.length))
+    let parts := updateParts total buffer chunk
     parts.1 ++ parts.2 = buffer ++ chunk ∧ parts.1.length % 16 = 0 ∧
       parts.2.length = pending (total + chunk.length) := by
-  dsimp only
+  simp only [updateParts]
   by_cases hfit : chunk.length ≤ 16 - pending total
   · simp [hfit, hb, update_fits hfit]
   · by_cases hz : pending total = 0
@@ -110,5 +112,58 @@ theorem digest_pending (n : Nat) : pending (pending n) = pending n := by
   generalize pending n = r at *
   unfold pending
   split <;> omega
+
+private abbrev Byte := BitVec 8
+
+private def blocks (msg : List Byte) : List (List Byte) :=
+  (List.range ((msg.length + 15) / 16)).map fun i => (msg.drop (16 * i)).take 16
+
+private theorem blocks_append (head tail : List Byte) (h : head.length % 16 = 0) :
+    blocks (head ++ tail) = blocks head ++ blocks tail := by
+  let n := head.length / 16
+  have hn : head.length = 16 * n := by dsimp [n]; omega
+  have hhead : (head.length + 15) / 16 = n := by omega
+  have happend : ((head ++ tail).length + 15) / 16 = n + (tail.length + 15) / 16 := by
+    simp only [List.length_append]
+    omega
+  simp only [blocks, hhead, happend, List.range_add, List.map_append, List.map_map]
+  congr 1
+  · apply List.map_congr_left
+    intro i hi
+    have hi' := List.mem_range.mp hi
+    rw [List.drop_append_of_le_length (by omega), List.take_append_of_le_length (by simp; omega)]
+  · apply List.map_congr_left
+    intro i _
+    simp only [Function.comp_apply]
+    rw [show 16 * (n + i) = head.length + 16 * i by omega, ← List.drop_drop, List.drop_left]
+
+/-- The RFC 8439 accumulator from `a`, including the one bit after each block. -/
+def accumulate (r a : Nat) (msg : List Byte) : Nat :=
+  (blocks msg).foldl (fun acc block =>
+    (acc + rind.spec.poly1305.leNum block + 2 ^ (8 * block.length)) * r % rind.spec.poly1305.p) a
+
+private theorem accumulate_append (r a : Nat) (head tail : List Byte) (h : head.length % 16 = 0) :
+    accumulate r a (head ++ tail) = accumulate r (accumulate r a head) tail := by
+  simp only [accumulate, blocks_append head tail h, List.foldl_append]
+
+/-- Submitting the complete blocks in an update and finishing its pending
+suffix gives the same accumulator as processing the bytes together. -/
+theorem update_accumulator (r a total : Nat) (buffer chunk : List Byte) (hb : buffer.length = pending total) :
+    let parts := updateParts total buffer chunk
+    accumulate r a (buffer ++ chunk) = accumulate r (accumulate r a parts.1) parts.2 := by
+  obtain ⟨hbytes, haligned, _⟩ := update_partition total buffer chunk hb
+  dsimp only at hbytes haligned ⊢
+  rw [← hbytes, accumulate_append _ _ _ _ haligned]
+
+/-- Submitting a prefix of whole blocks leaves the pending suffix to be
+processed with the final block's actual byte count. -/
+theorem mac_after_blocks (key committed buffer : List Byte) (h : committed.length % 16 = 0) :
+    rind.spec.poly1305.mac key (committed ++ buffer) =
+      let r := rind.spec.poly1305.clamp (rind.spec.poly1305.leNum (key.take 16))
+      let s := rind.spec.poly1305.leNum (key.drop 16)
+      (BitVec.ofNat 128 (accumulate r (accumulate r 0 committed) buffer + s)).toLEBytes := by
+  dsimp only
+  rw [← accumulate_append _ _ _ _ h]
+  simp only [rind.spec.poly1305.mac, accumulate, blocks, List.foldl_map]
 
 end rind.armv7.poly1305

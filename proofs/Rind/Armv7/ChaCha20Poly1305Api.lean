@@ -39,6 +39,26 @@ theorem macData_fits (aad ciphertext : Slice U8) (live : JointInputs aad ciphert
     Slice.length, U32.max_eq] at fit ⊢
   omega
 
+/-- Reserving block zero for Poly1305 leaves room for every message that can
+be live on armv7. -/
+theorem check_counter_spec (aad message : Slice U8) (live : JointInputs aad message) :
+    mid.chacha20.check_counter 1#u32 message.len ⦃ r => r = .Ok () ⦄ := by
+  have hfit := macData_fits aad message live
+  have hl : message.len.val < 2 ^ 32 := by
+    simp only [MacFits, rind.spec.chacha20poly1305.macData, List.length_append,
+      List.length_map, U32.max_eq] at hfit
+    rw [Slice.len_val, Slice.length]
+    omega
+  unfold mid.chacha20.check_counter core.num.Usize.div_ceil
+  simp only [lift, bind_ok, show ¬ (64#usize : Usize).val = 0 by decide, ↓reduceDIte]
+  have h1 : (core.convert.num.FromU64U32.from 1#u32 : U64).val = 1 := rfl
+  have hm : (message.len.val + 64 - 1) / 64 % 2 ^ UScalarTy.U64.numBits =
+      (message.len.val + 63) / 64 := by
+    rw [UScalarTy.U64_numBits_eq]
+    apply Nat.mod_eq_of_lt
+    omega
+  step*
+
 /-- The opaque ChaCha20-Poly1305 payload came from the given key bytes. -/
 def ChaChaKeyHolds (key : Std.Array U8 32#usize) (k : aead.Key) : Prop :=
   ∃ c, k = .ChaCha20Poly1305 c ∧ mid.chacha20poly1305.ChaCha20Poly1305.new key = ok c
