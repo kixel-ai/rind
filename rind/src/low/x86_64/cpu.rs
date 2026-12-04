@@ -229,6 +229,17 @@ impl HaveVaesAvx2ForAesGcm {
     }
 }
 
+/// Proof that the CPU has AVX, SSSE3, AES-NI, AVX2, and VAES, which
+/// pyca/verified-garbage's AES-CTR on 256-bit vectors needs.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct HaveVaesForVgAesCtr(());
+
+impl HaveVaesForVgAesCtr {
+    pub(crate) fn check() -> Option<Self> {
+        has(AVX | SSSE3 | AES | AVX2 | VAES).then_some(Self(()))
+    }
+}
+
 /// Proof that the CPU has AVX and MOVBE, with AES-NI and PCLMULQDQ, which
 /// Vale's AES-GCM uses.
 #[derive(Clone, Copy, Debug)]
@@ -1242,6 +1253,10 @@ mod tests {
             (
                 HaveVaesAvx2ForAesGcm::check().is_some(),
                 gcm && available!("vpclmulqdq", "vaes"),
+            ),
+            (
+                HaveVaesForVgAesCtr::check().is_some(),
+                available!("avx", "ssse3", "aes", "avx2", "vaes"),
             ),
             (
                 HaveAvxMovbeForAesGcm::check().is_some(),
