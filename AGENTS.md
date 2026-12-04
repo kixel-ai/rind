@@ -26,6 +26,6 @@ PRs target `main`.
 
 Agents may post in the kixel-ai, kixelated, and moq-dev orgs; anywhere else, ask the maintainer first, with no standing approval.
 
-When rind needs an upstream changed, fork it ([CONTRIBUTING.md](CONTRIBUTING.md#upstream)) and never wait on its fix, except in an adapter, which offers exactly its upstream's API and waits for upstream's release; a quest offering rind's changes upstream goes in m5, the last milestone.
+When rind needs an upstream changed, fork it ([CONTRIBUTING.md](CONTRIBUTING.md#upstream)) and never block on its fix (a fork or hand model keeps rind moving), except in an adapter, which offers exactly its upstream's API and waits for upstream's release; a quest offering rind's changes upstream goes in m5, the last milestone.
 
 Quests: before any work, run `quest context` and follow it, unless this session already holds its rules.
