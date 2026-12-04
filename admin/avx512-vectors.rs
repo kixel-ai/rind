@@ -6,7 +6,8 @@
 //! `proofs/Rind/X86_64/Avx512Vectors.lean`, which `admin/prove` checks on any
 //! host, and reruns, failing if the output differs, on a CPU with these
 //! instructions. The eight-way ML-KEM sampler's, which also need VBMI and
-//! VBMI2, come last and print only where the CPU has those.
+//! VBMI2, come last, after a marker line, and print only where the CPU has
+//! those.
 //!
 //! Usage: rustc --edition 2024 -O admin/avx512-vectors.rs && ./avx512-vectors
 
@@ -140,6 +141,9 @@ fn q128(x: __m128i) -> String {
 }
 
 const F: &str = "core.core_arch.x86.avx512f";
+/// The line before the eight-way ML-KEM sampler's vectors, which
+/// `admin/prove` compares through on a CPU without VBMI and VBMI2.
+const SAMPLER: &str = "-- The eight-way ML-KEM sampler's intrinsics, which need VBMI and VBMI2";
 const RANDOM: usize = 8;
 
 fn main() {
@@ -304,12 +308,17 @@ fn main() {
     }
 
     // The eight-way ML-KEM sampler's intrinsics, which need VBMI and VBMI2,
-    // after the rest, so that a CPU without those still reproduces every line
-    // above, which `admin/prove` then compares alone. Shift counts and compares
-    // need lanes near their edges, which random lanes rarely are.
+    // after the rest and `SAMPLER`, so that a CPU without those still prints
+    // every line through `SAMPLER`, which `admin/prove` then compares alone.
+    // Shift counts and compares need lanes near their edges, which random
+    // lanes rarely are.
+    writeln!(out, "{SAMPLER}").unwrap();
     if std::arch::is_x86_feature_detected!("avx512vbmi")
         && std::arch::is_x86_feature_detected!("avx512vbmi2")
     {
+        let mut guard = |call: String, result: String| {
+            writeln!(out, "#guard reducesTo (R := BitVec _) ( {call} ) {result}").unwrap()
+        };
         let binary: [(&str, Binary); 3] = [
             ("avx512f._mm512_and_si512", |a, b| unsafe { _mm512_and_si512(a, b) }),
             ("avx512vbmi._mm512_permutexvar_epi8", |a, b| unsafe {

@@ -2932,9 +2932,9 @@ fi
 # still what it prints. `proofs/Rind/X86_64/Avx512Vectors.lean` holds what
 # `admin/avx512-vectors.rs` printed on a CPU with AVX-512, VAES, and
 # VPCLMULQDQ, the eight-way ML-KEM sampler's last, under Intel SDE, which this
-# checks is still what it prints where this CPU has them, the sampler's only
-# where it also has VBMI and VBMI2; no CI runner is sure to. Fail on a model
-# none tests, so a new one cannot go untested.
+# checks is still what it prints where this CPU has them, through the line
+# before the sampler's unless it also has VBMI and VBMI2; no CI runner is sure
+# to. Fail on a model none tests, so a new one cannot go untested.
 if [[ ${#skipped[@]} -eq 0 ]]; then
     rustc --edition 2024 -O -o "$out/simd-vectors" admin/simd-vectors.rs
     "$out/simd-vectors" >"$out/SimdVectors.lean"
@@ -2951,7 +2951,8 @@ if [[ ${#skipped[@]} -eq 0 ]]; then
             diff -u --label avx512-vectors "$out/Avx512Vectors.lean" proofs/Rind/X86_64/Avx512Vectors.lean
         else
             echo "admin/prove: this CPU lacks AVX-512 VBMI or VBMI2, so the eight-way ML-KEM sampler's vectors are checked against the models but not rerun" >&2
-            head -n "$(wc -l <"$out/Avx512Vectors.lean")" proofs/Rind/X86_64/Avx512Vectors.lean |
+            awk -v marker="-- The eight-way ML-KEM sampler's intrinsics, which need VBMI and VBMI2" \
+                '{ print } $0 == marker { exit }' proofs/Rind/X86_64/Avx512Vectors.lean |
                 diff -u --label avx512-vectors "$out/Avx512Vectors.lean" -
         fi
     else
