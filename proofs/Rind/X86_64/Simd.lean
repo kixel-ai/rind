@@ -53,6 +53,11 @@ def core.core_arch.x86.__m128i.Insts.CoreCloneClone.clone (x : core.core_arch.x8
     Result core.core_arch.x86.__m128i :=
   ok x
 
+/-- `__m256i`'s `Clone`. -/
+def core.core_arch.x86.__m256i.Insts.CoreCloneClone.clone (x : core.core_arch.x86.__m256i) :
+    Result core.core_arch.x86.__m256i :=
+  ok x
+
 /-- `_mm_xor_si128`, `PXOR`. -/
 def core.core_arch.x86.sse2._mm_xor_si128 (a b : core.core_arch.x86.__m128i) :
     Result core.core_arch.x86.__m128i :=
@@ -267,6 +272,25 @@ def core.core_arch.x86.avx2._mm256_add_epi64 (a b : core.core_arch.x86.__m256i) 
     Result core.core_arch.x86.__m256i :=
   ok (ofLanes64x4 fun i => lane64x4 a i + lane64x4 b i)
 
+/-- `_mm256_set_epi64x`: the 64-bit lanes, the last lowest. -/
+def core.core_arch.x86.avx._mm256_set_epi64x (e3 e2 e1 e0 : Std.I64) :
+    Result core.core_arch.x86.__m256i :=
+  ok (e3.bv ++ e2.bv ++ e1.bv ++ e0.bv)
+
+/-- `_mm256_slli_epi64::<IMM8>`, `VPSLLQ`: each 64-bit lane shifted left by
+`IMM8` bits, or zero past 63. -/
+def core.core_arch.x86.avx2._mm256_slli_epi64 (IMM8 : Std.I32) (a : core.core_arch.x86.__m256i) :
+    Result core.core_arch.x86.__m256i :=
+  let n := IMM8.bv.toNat % 256
+  ok (ofLanes64x4 fun i => if n > 63 then 0 else lane64x4 a i <<< n)
+
+/-- `_mm256_srli_epi64::<IMM8>`, `VPSRLQ`: each 64-bit lane shifted right
+logically by `IMM8` bits, or zero past 63. -/
+def core.core_arch.x86.avx2._mm256_srli_epi64 (IMM8 : Std.I32) (a : core.core_arch.x86.__m256i) :
+    Result core.core_arch.x86.__m256i :=
+  let n := IMM8.bv.toNat % 256
+  ok (ofLanes64x4 fun i => if n > 63 then 0 else lane64x4 a i >>> n)
+
 namespace rind.simd
 
 /-- A 256-bit vector's 128-bit half `j`. -/
@@ -375,6 +399,11 @@ byte shuffle and 32-bit operations below act on each 128-bit lane as their
 
 /-- `__m512i`: 512 bits, 128-bit lane 0 lowest. -/
 @[reducible] def core.core_arch.x86.__m512i : Type := BitVec 512
+
+/-- `__m512i`'s `Clone`. -/
+def core.core_arch.x86.__m512i.Insts.CoreCloneClone.clone (x : core.core_arch.x86.__m512i) :
+    Result core.core_arch.x86.__m512i :=
+  ok x
 
 namespace rind.simd
 
@@ -511,6 +540,12 @@ the low six bits of `IMM8`. -/
 def core.core_arch.x86.avx512f._mm512_rol_epi64 (IMM8 : Std.I32) (a : core.core_arch.x86.__m512i) :
     Result core.core_arch.x86.__m512i :=
   ok (ofLanes64x8 fun i => (lane64x8 a i).rotateLeft (IMM8.bv.toNat % 64))
+
+/-- `_mm256_rol_epi64::<IMM8>`, `VPROLQ` on 256 bits (AVX-512 VL): each
+64-bit lane rotated left by the low six bits of `IMM8`. -/
+def core.core_arch.x86.avx512f._mm256_rol_epi64 (IMM8 : Std.I32) (a : core.core_arch.x86.__m256i) :
+    Result core.core_arch.x86.__m256i :=
+  ok (ofLanes64x4 fun i => (lane64x4 a i).rotateLeft (IMM8.bv.toNat % 64))
 
 /-- `_mm512_unpacklo_epi64`, `VPUNPCKLQDQ`: in each 128-bit lane, `a`'s low
 64 bits, then `b`'s. -/
