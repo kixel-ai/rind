@@ -303,3 +303,145 @@ let VPAES_ENCRYPT_KEY_TO_BSAES_CORE = prove
        [ARITH_TAC; ALL_TAC] THEN
       REWRITE_TAC[ARITH_RULE `n + 2 = (n + 1) + 1`] THEN BSAES_KEY_OUT_TAC;
       DISCHARGE_SAFETY_PROPERTY_TAC]]);;
+
+(* ------------------------------------------------------------------------- *)
+(* From entry to return.                                                     *)
+(* ------------------------------------------------------------------------- *)
+
+let BSAES_SUB8 = WORD_BLAST `word_sub (sp:int32) (word 8) = word_add sp (word 4294967288)`;;
+
+(* Through the push of R11 and LR into the 8 bytes below SP, and the pop of
+   them into R11 and PC. *)
+let VPAES_ENCRYPT_KEY_TO_BSAES_SUBROUTINE_CORRECT = prove
+ (`exists f_events. !e src dst n kv pc stackpointer returnaddress.
+    (n = 9 \/ n = 11 \/ n = 13) /\ 128 divides pc /\ aarch32_nowrap (word pc) 0xbe4 /\
+    aarch32_nowrap src 244 /\ aarch32_nowrap dst 244 /\
+    nonoverlapping (word pc,0xbe4) (dst,244) /\ nonoverlapping (src,244) (dst,244) /\
+    aarch32_bx_target returnaddress /\ aligned 4 stackpointer /\
+    aarch32_nowrap (word_sub stackpointer (word 8)) 8 /\
+    ALL (nonoverlapping (word_sub stackpointer (word 8),8)) [word pc,0xbe4; src,244; dst,244]
+    ==> ensures aarch32
+      (\s. aligned_bytes_loaded s (word pc) vpaes_ctr32_mc /\ read PC s = word (pc + 0xa50) /\
+           read SP s = stackpointer /\ read LR s = returnaddress /\
+           C_ARGUMENTS [dst; src] s /\
+           read (memory :> bytes32 (word_add src (word 240))) s = word n /\
+           (!j. j < n + 2
+                ==> read (memory :> bytes128 (word_add src (word (16 * j)))) s = EL j kv) /\
+           read events s = e)
+      (\s. read PC s = returnaddress /\
+           read (memory :> bytes32 (word_add dst (word 240))) s = word (n + 1) /\
+           (!j. j < n + 2
+                ==> read (memory :> bytes128 (word_add dst (word (16 * j)))) s =
+                    vpaes_to_bsaes_key n j (EL j kv)) /\
+           (?e2. read events s = APPEND e2 e /\
+                 e2 = f_events src dst n pc stackpointer returnaddress /\
+                 memaccess_inbounds e2
+                   [word pc,0xbe4; src,244; word_sub stackpointer (word 8),8]
+                   [dst,244; word_sub stackpointer (word 8),8]))
+      (MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI ,,
+       MAYCHANGE [memory :> bytes(dst,244); memory :> bytes(word_sub stackpointer (word 8),8)])`,
+  X_CHOOSE_THEN `f_events_callee:int32->int32->num->num->aarch32_uarch_event list`
+    (LABEL_TAC "core") VPAES_ENCRYPT_KEY_TO_BSAES_CORE THEN
+  META_EXISTS_TAC THEN
+  REWRITE_TAC[fst VPAES_CTR32_EXEC; C_ARGUMENTS; MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI;
+              ALL; SOME_FLAGS; VPAES_KEY_BLOCKS; VPAES_BUF_BLOCKS] THEN
+  REPEAT GEN_TAC THEN DISCH_THEN(fun th ->
+    MAP_EVERY ASSUME_TAC (CONJUNCTS th @ CONJUNCTS(REWRITE_RULE[BSAES_SUB8] th))) THEN
+  SUBGOAL_THEN `n <= 13` ASSUME_TAC THENL
+   [UNDISCH_TAC `n = 9 \/ n = 11 \/ n = 13` THEN ARITH_TAC; ALL_TAC] THEN
+  ENSURES_EXISTING_PRESERVED_TAC `SP` THEN
+  ENSURES_PRESERVED_TAC "init_R11" `R11` THEN
+  ENSURES_INIT_TAC "s0" THEN CTR_STEPS_TAC [1] THEN
+  REMOVE_THEN "core" (MP_TAC o SPECL [`read events s1`; `src:int32`; `dst:int32`; `n:num`;
+    `kv:int128 list`; `pc:num`]) THEN
+  ASM_REWRITE_TAC[SOME_FLAGS; fst VPAES_CTR32_EXEC; C_ARGUMENTS; VPAES_KEY_BLOCKS;
+                  VPAES_BUF_BLOCKS] THEN
+  AARCH32_BIGSTEP_TAC VPAES_CTR32_EXEC "s2" THEN
+  CTR_STEPS_TAC [3] THEN
+  ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[AARCH32_JOIN_HALVES] THEN
+  CONJ_TAC THENL
+   [SAFE_META_EXISTS_TAC allowed_vars_e THEN CONJ_TAC THENL [EXISTS_E2_TAC allowed_vars_e; ALL_TAC] THEN
+    CONJ_TAC THENL [FULL_UNIFY_F_EVENTS_TAC; ALL_TAC] THEN
+    REWRITE_TAC[BSAES_SUB8] THEN DISCHARGE_MEMACCESS_INBOUNDS_TAC;
+    REWRITE_TAC[BSAES_SUB8] THEN MONOTONE_MAYCHANGE_TAC]);;
+
+(* With n 9, 11, or 13 and the round keys ks in the form vpaes_schedule puts
+   them, the routine leaves bsaes_schedule's, for _bsaes_key_convert. *)
+let VPAES_ENCRYPT_KEY_TO_BSAES_FIPS197_SUBROUTINE_CORRECT = prove
+ (`exists f_events. !e src dst n ks pc stackpointer returnaddress.
+    (n = 9 \/ n = 11 \/ n = 13) /\ 128 divides pc /\ aarch32_nowrap (word pc) 0xbe4 /\
+    aarch32_nowrap src 244 /\ aarch32_nowrap dst 244 /\
+    nonoverlapping (word pc,0xbe4) (dst,244) /\ nonoverlapping (src,244) (dst,244) /\
+    aarch32_bx_target returnaddress /\ aligned 4 stackpointer /\
+    aarch32_nowrap (word_sub stackpointer (word 8)) 8 /\
+    ALL (nonoverlapping (word_sub stackpointer (word 8),8)) [word pc,0xbe4; src,244; dst,244]
+    ==> ensures aarch32
+      (\s. aligned_bytes_loaded s (word pc) vpaes_ctr32_mc /\ read PC s = word (pc + 0xa50) /\
+           read SP s = stackpointer /\ read LR s = returnaddress /\
+           C_ARGUMENTS [dst; src] s /\
+           read (memory :> bytes32 (word_add src (word 240))) s = word n /\
+           (!j. j < n + 2
+                ==> read (memory :> bytes128 (word_add src (word (16 * j)))) s =
+                    EL j (vpaes_schedule n ks)) /\
+           read events s = e)
+      (\s. read PC s = returnaddress /\
+           read (memory :> bytes32 (word_add dst (word 240))) s = word (n + 1) /\
+           (!j. j < n + 2
+                ==> read (memory :> bytes128 (word_add dst (word (16 * j)))) s =
+                    EL j (bsaes_schedule n ks)) /\
+           (?e2. read events s = APPEND e2 e /\
+                 e2 = f_events src dst n pc stackpointer returnaddress /\
+                 memaccess_inbounds e2
+                   [word pc,0xbe4; src,244; word_sub stackpointer (word 8),8]
+                   [dst,244; word_sub stackpointer (word 8),8]))
+      (MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI ,,
+       MAYCHANGE [memory :> bytes(dst,244); memory :> bytes(word_sub stackpointer (word 8),8)])`,
+  X_CHOOSE_THEN `f:int32->int32->num->num->int32->int32->aarch32_uarch_event list`
+    (LABEL_TAC "correct") VPAES_ENCRYPT_KEY_TO_BSAES_SUBROUTINE_CORRECT THEN
+  EXISTS_TAC `f:int32->int32->num->num->int32->int32->aarch32_uarch_event list` THEN
+  REPEAT GEN_TAC THEN DISCH_TAC THEN
+  SUBGOAL_THEN `ODD n` ASSUME_TAC THENL
+   [FIRST_X_ASSUM(MP_TAC o CONJUNCT1) THEN STRIP_TAC THEN ASM_REWRITE_TAC[ARITH];
+    ALL_TAC] THEN
+  REMOVE_THEN "correct" (MP_TAC o SPECL [`e:aarch32_uarch_event list`; `src:int32`;
+    `dst:int32`; `n:num`; `vpaes_schedule n ks`; `pc:num`; `stackpointer:int32`;
+    `returnaddress:int32`]) THEN
+  ASM_REWRITE_TAC[] THEN
+  MATCH_MP_TAC(ONCE_REWRITE_RULE[IMP_CONJ] ENSURES_POSTCONDITION_THM) THEN
+  GEN_TAC THEN REWRITE_TAC[] THEN
+  DISCH_THEN(REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) THEN ASM_REWRITE_TAC[] THEN
+  ASM_SIMP_TAC[GSYM VPAES_TO_BSAES_SCHEDULE]);;
+
+(* The trace and its accesses for any key: a function of the addresses and
+   the public round count alone. *)
+let VPAES_ENCRYPT_KEY_TO_BSAES_SAFE = REWRITE_RULE[RIGHT_IMP_EXISTS_THM; SKOLEM_THM] (prove
+ (`!n src dst pc ret sp.
+     (n = 9 \/ n = 11 \/ n = 13) /\ 128 divides pc /\ aarch32_nowrap (word pc) 0xbe4 /\
+     aarch32_nowrap src 244 /\ aarch32_nowrap dst 244 /\
+     nonoverlapping (word pc,0xbe4) (dst,244) /\ nonoverlapping (src,244) (dst,244) /\
+     aarch32_bx_target ret /\ aligned 4 sp /\ aarch32_nowrap (word_sub sp (word 8)) 8 /\
+     ALL (nonoverlapping (word_sub sp (word 8),8)) [word pc,0xbe4; src,244; dst,244]
+     ==> ?delta. !e. ensures aarch32
+       (\s. aligned_bytes_loaded s (word pc) vpaes_ctr32_mc /\ read PC s = word (pc + 0xa50) /\
+            read SP s = sp /\ read LR s = ret /\ C_ARGUMENTS [dst; src] s /\
+            read (memory :> bytes32 (word_add src (word 240))) s = word n /\
+            read events s = e)
+       (\s. read PC s = ret /\ read events s = APPEND delta e /\
+            memaccess_inbounds delta [word pc,0xbe4; src,244; word_sub sp (word 8),8]
+                                     [dst,244; word_sub sp (word 8),8])
+       (\s s'. T)`,
+  REPEAT GEN_TAC THEN DISCH_TAC THEN
+  X_CHOOSE_THEN `f:int32->int32->num->num->int32->int32->aarch32_uarch_event list`
+    (LABEL_TAC "correct") VPAES_ENCRYPT_KEY_TO_BSAES_SUBROUTINE_CORRECT THEN
+  EXISTS_TAC `f (src:int32) (dst:int32) (n:num) (pc:num) (sp:int32) (ret:int32)
+              :aarch32_uarch_event list` THEN
+  X_GEN_TAC `e:aarch32_uarch_event list` THEN REWRITE_TAC[ensures] THEN
+  X_GEN_TAC `s0:aarch32state` THEN DISCH_THEN(REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) THEN
+  REMOVE_THEN "correct" (MP_TAC o SPECL [`e:aarch32_uarch_event list`; `src:int32`;
+    `dst:int32`; `n:num`;
+    `list_of_seq (\j. read (memory :> bytes128 (word_add src (word (16 * j)))) s0) (n + 2)`;
+    `pc:num`; `sp:int32`; `ret:int32`]) THEN
+  ASM_REWRITE_TAC[ensures] THEN DISCH_THEN(MP_TAC o SPEC `s0:aarch32state`) THEN
+  ASM_SIMP_TAC[EL_LIST_OF_SEQ] THEN
+  MATCH_MP_TAC(REWRITE_RULE[RIGHT_IMP_FORALL_THM] EVENTUALLY_MONO) THEN
+  GEN_TAC THEN REWRITE_TAC[] THEN MESON_TAC[]));;

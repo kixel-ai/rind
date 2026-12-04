@@ -11,15 +11,17 @@
 //! once with logic alone, so neither indexes memory by the key or data. Each
 //! key holds its vpaes schedule and that schedule converted to the plain one
 //! bsaes reads, converted once at setup rather than per call, as aws-lc's
-//! CTR does. The HOL Light proofs in `proofs/hol-light/armv7/` cover three
+//! CTR does. The HOL Light proofs in `proofs/hol-light/armv7/` cover four
 //! routines. `vpaes_set_encrypt_key.ml` proves that encryption key setup
 //! writes the FIPS 197 schedule in vpaes form for 128-, 192-, and 256-bit
-//! keys. `vpaes_encrypt.ml` and `vpaes_ctr32.ml` prove that single-block
-//! encryption and in-place CTR32 use that schedule to compute the cipher
-//! and xor its counter blocks, respectively. All three routines have
-//! secret-independent branch and memory-access traces. The bsaes routines,
-//! schedule conversion, and decryption still rely on upstream testing and
-//! rind's tests against portable code, Wycheproof, and aws-lc-rs.
+//! keys, and `vpaes_encrypt_key_to_bsaes.ml` that the conversion turns it
+//! into the plain schedule bsaes reads. `vpaes_encrypt.ml` and
+//! `vpaes_ctr32.ml` prove that single-block encryption and in-place CTR32
+//! use the vpaes schedule to compute the cipher and xor its counter blocks,
+//! respectively. All four routines have secret-independent branch and
+//! memory-access traces. The bsaes routines and decryption still rely on
+//! upstream testing and rind's tests against portable code, Wycheproof, and
+//! aws-lc-rs.
 
 use super::cpu::HaveNeon;
 use crate::low;

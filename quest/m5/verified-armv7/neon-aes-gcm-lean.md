@@ -17,7 +17,6 @@ Split from [neon-aes](/quest/m5/verified-armv7/neon-aes.md) after [kixel-ai/rind
 
 ## Required
 
-- [neon-aes-bsaes-convert](/quest/m5/verified-armv7/neon-aes-bsaes-convert.md) - `NeonKey::new`'s vpaes-to-bsaes conversion
 - [neon-aes-bsaes-ctr](/quest/m5/verified-armv7/neon-aes-bsaes-ctr.md) - bitsliced `ctr32` for runs of 8+ blocks
 
 ## Related
