@@ -4,12 +4,13 @@ import Rind.Aarch64.MlDsaSignFips
 /-!
 # ML-DSA's signing API on aarch64, against FIPS 204
 
-`KeyPair::sign` of a key pair `KeyPair::from_seed` or `generate` returned is
-FIPS 204's hedged `ML-DSA.Sign(sk, M, ctx)` (Algorithm 2): a context of more
-than 255 bytes is refused, and otherwise the signature is
-`ML-DSA.Sign_internal(sk, M′, rnd)` (Algorithm 7) of the formatted message
-`M′` and the 32 bytes `rnd` the system random source draws, or a refusal if
-the draw fails. The draw is a hypothesis, as in `MlDsaKeyPair`'s `generate_*`.
+`KeyPair::sign` of a key pair holding what `sign_internal` reads of its
+private key (`Signs`), as `KeyPair::from_seed`, `generate` and loading an
+expanded private key (`MlDsaLoad`) leave it, is FIPS 204's hedged
+`ML-DSA.Sign(sk, M, ctx)` (Algorithm 2): a context of more than 255 bytes is
+refused, and otherwise the signature is `ML-DSA.Sign_internal(sk, M′, rnd)`
+(Algorithm 7) of the formatted message `M′` and the 32 bytes `rnd` the system
+random source draws, or a refusal if the draw fails. The draw is a hypothesis, as in `MlDsaKeyPair`'s `generate_*`.
 
 The parameter sets' `Params` impls are the hand models `MlDsaApi` describes,
 whose quote check covers `sign` too: `IsSign` states it.
@@ -140,8 +141,22 @@ def Signed {s : Usize} (ctx : Slice U8) (r : core.result.Result Unit getrandom.e
     | .Err _ => res = .Err .RngFailed) ∧
   (¬ctx.length ≤ 255 → res = .Err .WrongLength)
 
-/-- ML-DSA-87's `KeyPair::sign`, of a key pair `KeyPair::from_seed` or
-`generate` returned for private key `sk`, is FIPS 204's hedged
+/-- Key pair `kp` holds private key `sk` and, in its expanded polynomials,
+what `sign_internal` reads of it (`Holds`), as `KeyPair::from_seed` and
+`generate` leave it (`Expanded.signs`), and `mldsa::KeyPair::from_secret_key`
+a key that passes its checks (`MlDsaLoad`). -/
+def Signs {X : Type} {n m s : Usize}
+    (kp : high.signature.ml_dsa.KeyPair X (Std.Array U8 n) (Std.Array U8 m) (Std.Array U8 s)) (p : Params)
+    (b : Bounds) (skS : List Byte) : Prop :=
+  bv kp.pair.secret_key.val = skS ∧ ∃ ex, kp.pair.expanded = some ex ∧ Holds p b skS ex
+
+theorem Expanded.signs {X : Type} {n m s : Usize}
+    {kp : high.signature.ml_dsa.KeyPair X (Std.Array U8 n) (Std.Array U8 m) (Std.Array U8 s)} {p : Params}
+    {b : Bounds} {ξ pkS skS : List Byte} (h : Expanded kp ξ pkS skS (Holds p b skS)) : Signs kp p b skS :=
+  ⟨h.2.1, h.2.2.2.2⟩
+
+/-- ML-DSA-87's `KeyPair::sign`, of a key pair that holds private key `sk`
+and its expansion (`Signs`), is FIPS 204's hedged
 `ML-DSA.Sign(sk, M, ctx)` (Algorithm 2) with `rnd` the 32 bytes the system
 random source draws: it refuses a context over 255 bytes, then a failed draw,
 and otherwise returns `ML-DSA.Sign_internal(sk, M′, rnd)` (Algorithm 7) of the
@@ -154,15 +169,14 @@ theorem sign_87 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hP : Is87 P.midmldsaParamsInst) (hI : IsKeygen P.midmldsaParamsInst) (hS : IsSign P.midmldsaParamsInst 30#usize)
     (kp : high.signature.ml_dsa.KeyPair X (Std.Array U8 2592#usize) (Std.Array U8 4896#usize)
       (Std.Array U8 4627#usize))
-    (b : Bounds) (hsign : b.sign * 7 ≤ 65535) (ξ pkS skS : List Byte)
-    (hkp : Expanded kp ξ pkS skS (Holds mlDsa87 b skS))
+    (b : Bounds) (hsign : b.sign * 7 ≤ 65535) (skS : List Byte) (hkp : Signs kp mlDsa87 b skS)
     (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = 32)
     (hfill : getrandom.fill (Std.Array.repeat 32#usize 0#u8).to_slice = ok (r, out))
     (ctx msg : Slice U8) (σ : List Byte)
     (hσ : ∀ M', formatMessage (bv ctx.val) (bv msg.val) = some M' →
       signInternal mlDsa87 b skS M' (bv out.val) = some σ) :
     high.signature.ml_dsa.KeyPair.sign P kp ctx msg ⦃ res => Signed ctx r σ res ⦄ := by
-  obtain ⟨-, hsk, -, -, ex, hex, hold⟩ := hkp
+  obtain ⟨hsk, ex, hex, hold⟩ := hkp
   refine api_sign_spec P kp ctx msg _ (mid_sign_spec h hent _ hI (by decide) kp.pair r out hout hfill ctx msg
     (fun sg => bv sg.val = σ) fun M' mu rnd hM' hmu hrnd => ?_)
   rw [hex]
@@ -183,15 +197,14 @@ theorem sign_65 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hP : Is65 P.midmldsaParamsInst) (hI : IsKeygen P.midmldsaParamsInst) (hS : IsSign P.midmldsaParamsInst 22#usize)
     (kp : high.signature.ml_dsa.KeyPair X (Std.Array U8 1952#usize) (Std.Array U8 4032#usize)
       (Std.Array U8 3309#usize))
-    (b : Bounds) (hsign : b.sign * 5 ≤ 65535) (ξ pkS skS : List Byte)
-    (hkp : Expanded kp ξ pkS skS (Holds mlDsa65 b skS))
+    (b : Bounds) (hsign : b.sign * 5 ≤ 65535) (skS : List Byte) (hkp : Signs kp mlDsa65 b skS)
     (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = 32)
     (hfill : getrandom.fill (Std.Array.repeat 32#usize 0#u8).to_slice = ok (r, out))
     (ctx msg : Slice U8) (σ : List Byte)
     (hσ : ∀ M', formatMessage (bv ctx.val) (bv msg.val) = some M' →
       signInternal mlDsa65 b skS M' (bv out.val) = some σ) :
     high.signature.ml_dsa.KeyPair.sign P kp ctx msg ⦃ res => Signed ctx r σ res ⦄ := by
-  obtain ⟨-, hsk, -, -, ex, hex, hold⟩ := hkp
+  obtain ⟨hsk, ex, hex, hold⟩ := hkp
   refine api_sign_spec P kp ctx msg _ (mid_sign_spec h hent _ hI (by decide) kp.pair r out hout hfill ctx msg
     (fun sg => bv sg.val = σ) fun M' mu rnd hM' hmu hrnd => ?_)
   rw [hex]
@@ -212,15 +225,14 @@ theorem sign_44 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hP : Is44 P.midmldsaParamsInst) (hI : IsKeygen P.midmldsaParamsInst) (hS : IsSign P.midmldsaParamsInst 16#usize)
     (kp : high.signature.ml_dsa.KeyPair X (Std.Array U8 1312#usize) (Std.Array U8 2560#usize)
       (Std.Array U8 2420#usize))
-    (b : Bounds) (hsign : b.sign * 4 ≤ 65535) (ξ pkS skS : List Byte)
-    (hkp : Expanded kp ξ pkS skS (Holds mlDsa44 b skS))
+    (b : Bounds) (hsign : b.sign * 4 ≤ 65535) (skS : List Byte) (hkp : Signs kp mlDsa44 b skS)
     (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = 32)
     (hfill : getrandom.fill (Std.Array.repeat 32#usize 0#u8).to_slice = ok (r, out))
     (ctx msg : Slice U8) (σ : List Byte)
     (hσ : ∀ M', formatMessage (bv ctx.val) (bv msg.val) = some M' →
       signInternal mlDsa44 b skS M' (bv out.val) = some σ) :
     high.signature.ml_dsa.KeyPair.sign P kp ctx msg ⦃ res => Signed ctx r σ res ⦄ := by
-  obtain ⟨-, hsk, -, -, ex, hex, hold⟩ := hkp
+  obtain ⟨hsk, ex, hex, hold⟩ := hkp
   refine api_sign_spec P kp ctx msg _ (mid_sign_spec h hent _ hI (by decide) kp.pair r out hout hfill ctx msg
     (fun sg => bv sg.val = σ) fun M' mu rnd hM' hmu hrnd => ?_)
   rw [hex]

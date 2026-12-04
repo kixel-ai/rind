@@ -526,7 +526,7 @@ theorem keygen_spec (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
       list_map_get _ _ _ (by rw [hs1l, hpl]; exact hj)]
     exact ⟨rfl, hnb c hc⟩
   have hS2x : ∀ i < K.val, ∀ c < 256, ((s22.val[K.val * L.val + L.val + i]!).val[c]!).val = (s2[i]!)[c]! ∧
-      |(s2[i]!)[c]!| ≤ 4 := by
+      |(s2[i]!)[c]!| ≤ 15 := by
     intro i hi c hc
     rw [hs22g _ (by clear * - hi; omega), hb20 _ (by rw [hs21l']; clear * -; omega), ← hi5, hb15' i hi,
       hs14b i hi c hc]

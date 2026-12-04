@@ -126,7 +126,7 @@ theorem compute_t_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (
     (hS1 : ∀ j < L.val, ∀ c < 256, (toPoly (polys.val[K.val * L.val + j]!))[c]! = (s1Hat[j]!)[c]! ∧
       |((polys.val[K.val * L.val + j]!).val[c]!).val| ≤ 75423752)
     (hS2 : ∀ i < K.val, ∀ c < 256, ((polys.val[K.val * L.val + L.val + i]!).val[c]!).val = (s2[i]!)[c]! ∧
-      |(s2[i]!)[c]!| ≤ 4)
+      |(s2[i]!)[c]!| ≤ 15)
     (t1p : Slice U8) (ht1p : t1p.length = 320 * K.val) (t0 : Slice Coeffs) (ht0 : t0.length = K.val)
     (t0p : Slice U8) (ht0p : t0p.length = 416 * K.val) :
     mid.mldsa.compute_t P polys t1p t0 t0p ⦃ r =>
@@ -196,7 +196,7 @@ theorem compute_t_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (
     step as ⟨mp, hmp⟩
     have hmpv : mp = polys.val[K.val * L.val + L.val + it.start.val]! := by
       rw [hmp, ← getElem!_pos polys.val _ (by rw [hpl', hi6, hi5, hi4]; omega), hi6, hi5, hi4]
-    have hmpb : ∀ j < 256, (mp.val[j]!).val = (s2[it.start.val]!)[j]! ∧ |(s2[it.start.val]!)[j]!| ≤ 4 := by
+    have hmpb : ∀ j < 256, (mp.val[j]!).val = (s2[it.start.val]!)[j]! ∧ |(s2[it.start.val]!)[j]!| ≤ 15 := by
       intro j hj; rw [hmpv]; exact hS2 _ hi j hj
     step with add_spec a1 mp (fun j hj => ha1b j hj)
       (fun j hj => by rw [(hmpb j hj).1]; exact le_trans (hmpb j hj).2 (by norm_num)) as ⟨t1, ht1⟩

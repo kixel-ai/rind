@@ -678,13 +678,28 @@ Algorithm 7's `LowBits(w - c s₂)` and its check; the hints, with
 `MlDsaMask.lean` proves `ExpandMask` (Algorithm 34) and `MlDsaPackZ.lean`
 `BitPack` of `z`. `Rind/Aarch64/MlDsaSignApi.lean` proves the API above
 them: `sign_44`, `sign_65`, and `sign_87` show `rind::ml_dsa::KeyPair::sign`
-of a key pair `from_seed` or `generate` returned is FIPS 204's hedged
-`ML-DSA.Sign` (Algorithm 2). It refuses a context over 255 bytes, then a
-failed draw of `rnd` from the system random source, and otherwise returns
-`signInternal` of the formatted message and `rnd`. The draw is a hypothesis,
-and `IsSign` is the hand model of the `params!` macro's `sign`. Loading an
-expanded private key on aarch64, and all three operations on x86_64, remain
-open.
+of a key pair holding what `sign_internal` reads of its private key (`Signs`),
+as `from_seed`, `generate`, and loading an expanded private key leave it, is
+FIPS 204's hedged `ML-DSA.Sign` (Algorithm 2). It refuses a context over 255
+bytes, then a failed draw of `rnd` from the system random source, and
+otherwise returns `signInternal` of the formatted message and `rnd`. The draw
+is a hypothesis, and `IsSign` is the hand model of the `params!` macro's
+`sign`.
+
+`Rind/Aarch64/MlDsaLoad.lean` proves loading an expanded private key on
+aarch64: `from_secret_key_44`, `from_secret_key_65`, and `from_secret_key_87`
+show `mid::mldsa::KeyPair::from_secret_key` refuses a key of the wrong length
+and one that fails mldsa-native's `mld_sign_pk_from_sk` checks (`SkValid`:
+`skDecode`'s `s₁` and `s₂` within `η`, and its `t₀` and `tr` those
+`t = NTT⁻¹(Â ∘ NTT(s₁)) + s₂` and the public key `pkEncode(ρ, t₁)` give),
+and otherwise keeps it with the expanded polynomials `Holds` describes,
+which `sign_*` take, and returns that public key, for any bounds within
+which `ExpandA(ρ)` finishes. `keyGen_loads` shows every private key
+`keyGenInternal` writes passes the checks and gives back its public key.
+Beneath them, `public_key_from_secret_spec` holds for any parameter set whose
+constants meet its hypotheses, over `unpack_eta_spec`, `BitUnpack(·, η, η)`
+(Algorithm 19). `IsLoad` is the hand model of the `params!` macro's
+`public_key_from_secret`. All three operations on x86_64 remain open.
 A pin that changes the
 ChaCha20 or PBKDF2 specs, or VG's SHAKE128 or SHAKE256, needs no review
 of them: what rests on ChaCha20's is stated over `Rind/Spec.lean`, and
