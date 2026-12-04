@@ -17,6 +17,7 @@ use core::arch::x86_64::*;
 
 use super::cpu::HaveAvx512ForMlKem;
 use super::sha3_keccak8_f1600::{RC, keccak8_f1600};
+use crate::low::generic::mlkem::MlkemPoly;
 
 /// What the eight-way sampler leaves its caller: how many coefficients of
 /// each polynomial it wrote, and for each with fewer than 256, the SHAKE128
@@ -34,7 +35,7 @@ pub(crate) struct Tails {
 /// rest zero.
 pub(crate) fn mlkem_sample_poly_ntt_8x(
     inputs: &[[u8; 40]; 8],
-    outputs: &mut [[i16; 256]; 8],
+    outputs: &mut [MlkemPoly; 8],
 ) -> Option<Tails> {
     match HaveAvx512ForMlKem::check() {
         // SAFETY: `HaveAvx512ForMlKem` checks for the target features.
@@ -50,7 +51,7 @@ pub(crate) fn mlkem_sample_poly_ntt_8x(
 #[target_feature(enable = "avx512f,avx512bw,avx512vbmi,avx512vbmi2,popcnt")]
 fn sample_poly_ntt_8x_avx512(
     inputs: &[[u8; 40]; 8],
-    outputs: &mut [[i16; 256]; 8],
+    outputs: &mut [MlkemPoly; 8],
     _proof: HaveAvx512ForMlKem,
 ) -> Tails {
     // Each input is one block of SHAKE128 once padded: its five words, then
@@ -134,7 +135,7 @@ fn extract_state(states: &[__m512i; 25], index: usize) -> [u64; 25] {
 #[target_feature(enable = "avx512f,avx512bw,avx512vbmi,avx512vbmi2,popcnt")]
 fn squeeze_rate_and_reject(
     state: &[__m512i; 25],
-    output: &mut [[i16; 256]; 8],
+    output: &mut [MlkemPoly; 8],
     used: &mut [usize; 8],
 ) {
     let mut rate = [[0u64; 8]; RATE_WORDS];
@@ -186,7 +187,7 @@ fn squeeze_rate_and_reject(
                 let accepted = accept.count_ones() as usize;
                 let take = if accepted < room { accepted } else { room };
                 let compacted = _mm512_maskz_compress_epi16(accept, candidates);
-                store_low(&mut output[i][used[i]..used[i] + take], compacted);
+                store_low(&mut output[i].0[used[i]..used[i] + take], compacted);
                 used[i] += take;
             }
         }

@@ -43,7 +43,7 @@ GROUPS = [
         "published proofs, and rind's in `proofs/hol-light/`, which `admin/prove hol-light` checks; `admin/prove bytes` checks rind's build emits the code they are about",
     ),
     (
-        r"Aarch64/MlKemRoutines\.lean",
+        r"(X86_64|Aarch64)/MlKemRoutines\.lean",
         "s2n-bignum's HOL Light theorems of its ML-KEM routines, and mlkem-native's of its compression routines",
         "published proofs; `admin/prove bytes` checks rind's build emits the code they are about, and `admin/prove` that the tables rind passes are s2n-bignum's",
     ),
