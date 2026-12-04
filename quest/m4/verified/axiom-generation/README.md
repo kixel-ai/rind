@@ -2,7 +2,7 @@
 
 ## Goal
 
-`admin/prove` fails when an axiom in `proofs/Rind/<Arch>/` that restates a theorem from another proof, other than VG's, says more than that theorem at its pinned revision. Each such axiom is generated from the theorem's own statement, and the statement a proof uses is a Lean theorem derived from the generated axiom. Only the generator, its vocabulary table, and its list of dropped machine preconditions are trusted in place of about 200 hand restatements. Vale's, SAW's, and NSym's 7 axioms are quoted and pinned instead. Out of scope: re-proving upstream theorems in Lean ([the m4 rules](/quest/m4/verified/README.md#rules) settle that), VG's axioms ([binding-soundness](/quest/m2/verified-garbage/binding-soundness.md) owns them), and porting rind's HOL Light proofs to Lean ([m5](/quest/m5/verified/hol-light-to-lean.md)).
+`admin/prove` fails when an axiom in `proofs/Rind/<Arch>/` that restates a theorem from another proof, other than VG's, says more than that theorem at its pinned revision. Each such axiom is generated from the theorem's own statement, and the statement a proof uses is a Lean theorem derived from the generated axiom. Only the generator, its vocabulary table, and its list of dropped machine preconditions are trusted in place of about 200 hand restatements. Vale's, SAW's, and NSym's 7 axioms are quoted and pinned instead. Out of scope: re-proving upstream theorems in Lean ([the m4 rules](/quest/m4/verified/README.md#rules) settle that), VG's axioms (covered by [the binding checks](/admin/vg-binding)), and porting rind's HOL Light proofs to Lean ([m5](/quest/m5/verified/hol-light-to-lean.md)).
 
 ## Plan
 

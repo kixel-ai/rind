@@ -1,8 +1,7 @@
 import Rind.X86_64.S2nBignum
 import Rind.X86_64.Naf
 import Rind.RsaLemmas
-import Rind.NistGroup
-import Mathlib.NumberTheory.LucasLehmer
+import Rind.P521Group
 open Aeneas Aeneas.Std Result rind.spec
 open rind.x86_64.Naf (nafVal nafDigit nafVal_drop naf_bounded_spec)
 
@@ -135,16 +134,6 @@ theorem add_affine_ne_spec (_hr : Runs) (pt : mid.p521.JacobianPoint) (p : mid.p
   step*
 
 /-! ## The field -/
-
-/-- 2⁵²¹ - 1 is prime: the Lucas–Lehmer test, which Mathlib's `norm_num`
-extension runs. -/
-theorem p521_prime : Nat.Prime p521 := by
-  rw [show p521 = mersenne 521 by unfold mersenne p521; decide +kernel]
-  exact lucas_lehmer_sufficiency _ (by norm_num) (by norm_num)
-
-instance : Fact (Nat.Prime p521) := ⟨p521_prime⟩
-
-instance : Fact (3 < p521) := ⟨by simp only [p521]; decide⟩
 
 theorem p521_pos : 0 < p521 := by simp only [p521]; decide
 
