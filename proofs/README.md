@@ -1871,7 +1871,7 @@ models and `Rind/X86_64/FunsExternal.lean`'s hand models of its load and
 stores, then hands back each tail's state, from which `tail_case` fills the
 rest. Without the CPU features it falls back to four at a time, over
 s2n-bignum's AVX2 rejection sampling, which HOL Light proves but no Lean
-axiom imports yet, or portable Rust on a CPU without AVX2;
+axiom imports yet, or portable Rust where `HaveAvx2` fails;
 [its quest](/quest/m4/verified/mlkem-construction.md) composes them.
 
 `kpke_keygen_fips` (`Rind/Aarch64/MlKemKeygen.lean`): on aarch64,

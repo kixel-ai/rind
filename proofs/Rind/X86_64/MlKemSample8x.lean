@@ -24,7 +24,7 @@ The matrix theorem assumes the SHA-3 entry guard and dispatch (`RunsSha3`),
 that the CPU selects the eight-way sampler (`RunsMlKem8x`), and that
 `SampleNTT` finishes on each input (`Halts`), as aarch64's proof does. The
 four-way fallback runs s2n-bignum's AVX2 rejection sampling, which HOL Light
-proves but no Lean axiom imports yet, or portable Rust without AVX2.
+proves but no Lean axiom imports yet, or portable Rust where `HaveAvx2` fails.
 -/
 
 namespace rind.x86_64
