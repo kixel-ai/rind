@@ -404,8 +404,11 @@ those inputs, in any worktree, restores in under a second.
   steps. The routine aligns its frame down to 32, so the theorem takes the
   832 bytes below sp, of which it uses at most 828. It covers the routine
   from entry to return for a caller in A32 or T32, so every armv7 target,
-  and `Rind/Armv7/Curve25519.lean` restates it about `ladder_neon`. Its
-  constant time is not proven.
+  and `Rind/Armv7/Curve25519.lean` restates it about `ladder_neon`.
+  `X25519_NEON_SUBROUTINE_SAFE` proves that the three buffer addresses,
+  code location, caller's SP, and return address determine the branch
+  and memory-access trace. The routine reads only the scalar, point,
+  and frame, and writes only the output and frame.
 - `x86_64/ecp_nistz256_point_add_affine.ml` and
   `x86_64/ecp_nistz256_point_add_affinex.ml`:
   `ECP_NISTZ256_POINT_ADD_AFFINE_SUBROUTINE_CORRECT` and
