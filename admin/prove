@@ -2919,6 +2919,7 @@ translating extract_family x86_64 X86_64 MlKem "${mlkem[@]}" \
     --start-from crate::low::generic::mlkem::mlkem_compress_d10 \
     --start-from crate::low::generic::mlkem::mlkem_compress_d11 \
     --include crate::low::x86_64::mlkem_sample_poly_ntt_8x \
+    --include crate::low::x86_64::sha3_keccak8_f1600::RC \
     --opaque crate::low::x86_64::mlkem_sample_poly_ntt_8x::load \
     --opaque crate::low::x86_64::mlkem_sample_poly_ntt_8x::store \
     --opaque crate::low::x86_64::mlkem_sample_poly_ntt_8x::store_low
