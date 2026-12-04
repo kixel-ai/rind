@@ -369,17 +369,25 @@ fn rej_eta<const ETA: u32>(r: &mut [i32; 256], offset: usize, buf: &[u8]) -> usi
     let mut i = 0;
     while ctr < r.len() && i < buf.len() {
         let (lo, hi) = (u32::from(buf[i] & 0x0f), u32::from(buf[i] >> 4));
-        if low::ct::into_public(lo < bound) {
+        if low::ct::into_public(below(lo, bound)) {
             r[ctr] = eta_map::<ETA>(lo);
             ctr += 1;
         }
-        if ctr < r.len() && low::ct::into_public(hi < bound) {
+        if ctr < r.len() && low::ct::into_public(below(hi, bound)) {
             r[ctr] = eta_map::<ETA>(hi);
             ctr += 1;
         }
         i += 1;
     }
     ctr
+}
+
+/// Whether `t < bound`, as a `bool`: Aeneas writes a comparison passed
+/// straight to the generic `into_public` as a `Prop`, which Lean cannot branch
+/// on. See UPSTREAM.md, "Aeneas types a comparison by its use".
+#[inline(always)]
+fn below(t: u32, bound: u32) -> bool {
+    t < bound
 }
 
 /// `ETA - t`, or for `ETA = 2`, `2 - (t mod 5)`, for an accepted nibble `t`.

@@ -1952,6 +1952,8 @@ only_quoted rind/src/aead.rs "$out/AeadDispatch.rs" '= Algorithm \{'
 # models `signature::rsa::PublicKey` above it.
 # x86_64's RSA reaches `Digest::ct_equal`, so every target starts from it,
 # for the HMAC model all share.
+# On x86_64, the portable ML-DSA routines a CPU without AVX2 runs are opaque:
+# its theorems take AVX2 as a hypothesis.
 # ML-KEM's construction is translated from its key generation, key parsing,
 # encapsulation, and decapsulation, generic over the parameter set, down to
 # its polynomial routines in `low`, which are opaque. The sets' `Params`
@@ -2107,6 +2109,21 @@ assembly=(
     --include crate::low::generic::ct_copy::ct_select_i16
     --include crate::low::generic::ct_copy::ct_copy
 )
+# ML-DSA's key generation, public key derivation, signing, and verification,
+# each generic over the parameter set as ML-KEM's are, down to each target's
+# dispatch in `low::<arch>::mldsa`, whose s2n-bignum routines are opaque, and
+# the portable code it reaches: the rejection samplers' fallbacks for the
+# buffers the routines do not take, and on aarch64, which has no routine for
+# them, `reduce` and `nttunpack`. The portable multiply-accumulate, which the
+# dispatch reaches for no parameter set, is opaque.
+mldsa=(
+    --start-from crate::mid::mldsa::keygen
+    --start-from crate::mid::mldsa::public_key_from_secret
+    --start-from crate::mid::mldsa::sign_internal
+    --start-from crate::mid::mldsa::verify_internal
+    --include crate::low::generic::mldsa_poly
+    --opaque crate::low::generic::mldsa_poly::mldsa_pointwise_acc
+)
 # RSA verification, from the key's constructors down to `low::posint`, whose
 # Montgomery products and word routines each target adds.
 rsa=(
@@ -2144,7 +2161,13 @@ to_lean() {
     # default recursion depth of 2048.
     aeneas_cached aeneas "$out/${dir,,}.llbc" "$out/lean" -backend lean -split-files -abort-on-error \
         -no-progress-bar -max-recdepth 8192 -subdir "Rind/$dir" -namespace "rind.${dir,,}"
-    cp "$out/lean/Rind/$dir/Types.lean" "$out/lean/Rind/$dir/Funs.lean" "proofs/Rind/$dir/"
+    # Aeneas names all three of ML-DSA's `Params` bounds on its encodings
+    # `utilByteArrayInst`, which Lean refuses as duplicate fields. Nothing
+    # reads them, so name each after its type.
+    # See UPSTREAM.md, "Aeneas emits duplicate trait-clause fields".
+    sed 's/^  utilByteArrayInst : mid\.util\.ByteArray Self_\([A-Za-z]*\)$/  utilByteArray\1Inst : mid.util.ByteArray Self_\1/' \
+        "$out/lean/Rind/$dir/Types.lean" >"proofs/Rind/$dir/Types.lean"
+    cp "$out/lean/Rind/$dir/Funs.lean" "proofs/Rind/$dir/"
 }
 
 # armv7's translation reaches the header-protection API, ChaCha20's the one
@@ -2286,7 +2309,7 @@ extract_kdf() {
     # Aeneas names both of `ZeroablePrimitive`'s `Copy` clauses, which
     # `NonZeroU32::get` brings in, `markerCopyInst`, which Lean refuses as a
     # duplicate field. Nothing reads them, so rename the second.
-    # See UPSTREAM.md, "Aeneas emits a duplicate `markerCopyInst` field".
+    # See UPSTREAM.md, "Aeneas emits duplicate trait-clause fields".
     sed 's/"markerCopyInst", "markerCopyInst"/"markerCopyInst", "markerCopyInst1"/;
         s/^  markerCopyInst : core.marker.Copy Self_NonZeroInner$/  markerCopyInst1 : core.marker.Copy Self_NonZeroInner/' \
         "$out/lean/Rind/$dir/Kdf/Types.lean" >"proofs/Rind/$dir/Kdf/Types.lean"
@@ -2517,16 +2540,25 @@ extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" \
     --start-from crate::low::generic::mlkem::mlkem_compress_d5 \
     --start-from crate::low::generic::mlkem::mlkem_compress_d10 \
     --start-from crate::low::generic::mlkem::mlkem_compress_d11 \
-    --opaque crate::mid::mlkem::sample_ntt::sample_ntt_8x
-extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" \
+    --opaque crate::mid::mlkem::sample_ntt::sample_ntt_8x \
+    "${mldsa[@]}" \
+    --include crate::low::x86_64::mldsa \
+    --opaque crate::low::generic::mldsa_poly::mldsa_ntt \
+    --opaque crate::low::generic::mldsa_poly::mldsa_intt \
+    --opaque crate::low::generic::mldsa_poly::mldsa_nttunpack \
+    --opaque crate::low::generic::mldsa_poly::mldsa_pointwise \
+    --opaque crate::low::generic::mldsa_poly::mldsa_reduce \
+    --opaque crate::low::generic::mldsa_poly::mldsa_caddq \
+    --opaque crate::low::generic::mldsa_poly::mldsa_chknorm \
+    --opaque crate::low::generic::mldsa_poly::mldsa_decompose_32 \
+    --opaque crate::low::generic::mldsa_poly::mldsa_decompose_88 \
+    --opaque crate::low::generic::mldsa_poly::mldsa_poly_use_hint_32 \
+    --opaque crate::low::generic::mldsa_poly::mldsa_poly_use_hint_88 \
+    --opaque crate::low::generic::mldsa_poly::mldsa_polyz_unpack_17 \
+    --opaque crate::low::generic::mldsa_poly::mldsa_polyz_unpack_19
+extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" "${mldsa[@]}" \
     --include crate::low::aarch64::mldsa \
-    --start-from crate::low::aarch64::mldsa::mldsa_decompose_32 \
-    --start-from crate::low::aarch64::mldsa::mldsa_decompose_88 \
-    --start-from crate::low::aarch64::mldsa::mldsa_poly_use_hint_32 \
-    --start-from crate::low::aarch64::mldsa::mldsa_poly_use_hint_88 \
-    --start-from crate::low::aarch64::mldsa::mldsa_pointwise_acc \
-    --include crate::low::generic::mldsa_poly::MldsaPoly \
-    --include crate::low::generic::mldsa_poly::rows \
+    --opaque crate::low::aarch64::mlkem::MLKEM_REJ_UNIFORM_TABLE \
     --start-from crate::mid::mlkem::DecapKey::keygen_mitigated \
     --include crate::low::aarch64::sha512::sha512_compress_blocks \
     --include crate::low::generic::edwards25519_msm \

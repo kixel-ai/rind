@@ -364,3 +364,16 @@ records nothing. -/
 def core.fmt.Formatter.debug_c_like_enum_write_str (fmt : core.fmt.Formatter) (_names : Str)
     (_offset : Std.Usize) : Result (core.result.Result Unit core.fmt.Error × core.fmt.Formatter) :=
   Std.Result.ok (.Ok (), fmt)
+
+/-- `<i32 as From<u8>>::from`: the byte, zero-extended. -/
+def I32.Insts.CoreConvertFromU8.from (x : Std.U8) : Result Std.I32 :=
+  ok ⟨x.bv.setWidth _⟩
+
+/-- `<Option<T> as Default>::default`: `None`. -/
+def core.option.Option.Insts.CoreDefaultDefault.default (T : Type _) : Result (Option T) :=
+  ok none
+
+/-- `Vec::into_boxed_slice`: the vector's elements, as a boxed slice. -/
+def alloc.vec.Vec.into_boxed_slice {T : Type _} (_A : Type _) (v : alloc.vec.Vec T) :
+    Result (Slice T) :=
+  ok (alloc.vec.Vec.deref v)

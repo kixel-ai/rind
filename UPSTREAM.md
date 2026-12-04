@@ -232,17 +232,33 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 
 - **Breaks:** Aeneas writes Lean's `Array` unqualified, so inside the namespace of a Rust item named `Array`, such as ML-KEM's trait was in `mid::mlkem`, every array type in that module's declarations names the trait instead, and Lean rejects them.
 - **Reproduce:** rename `mid::mlkem::FixedArray` back to `Array` and run `admin/prove lean`: `Rind/X86_64/Types.lean` fails with `Application type mismatch` at `mid.mlkem.Vector`.
-- **Workaround:** the trait is named `FixedArray`. It is private to rind, so the name costs no API.
+- **Workaround:** the trait is named `FixedArray`, and `mid::util`'s byte arrays' trait, which ML-DSA's `Params` brings into the translation, `ByteArray`. Neither is nameable outside rind, so the names cost no API.
 - **Reported:** no.
 - **Goes when:** Aeneas qualifies the names it emits, as `Aeneas.Std.Array`.
 
-### Aeneas emits a duplicate `markerCopyInst` field
+### Aeneas emits duplicate trait-clause fields
 
-- **Breaks:** Aeneas names both of `ZeroablePrimitive`'s `Copy` clauses, which `NonZeroU32::get` brings in, `markerCopyInst`, and Lean refuses the duplicate field.
-- **Reproduce:** `admin/prove lean`'s KDF translation without the rename fails in `Kdf/Types.lean`.
-- **Workaround:** `admin/prove` renames the second to `markerCopyInst1` with `sed`.
+- **Breaks:** Aeneas names a trait's clauses on the same non-generic trait alike: both of `ZeroablePrimitive`'s `Copy` clauses, which `NonZeroU32::get` brings in, `markerCopyInst`, and all three of ML-DSA's `Params` bounds on its encodings, `type PublicKey: ByteArray` and its siblings, `utilByteArrayInst`. Lean refuses the duplicate fields.
+- **Reproduce:** `admin/prove lean` without the renames fails in `Kdf/Types.lean`, and in `X86_64/Types.lean` and `Aarch64/Types.lean`.
+- **Workaround:** `admin/prove` renames the second `markerCopyInst` to `markerCopyInst1`, and each `utilByteArrayInst` after its type, as `utilByteArrayPublicKeyInst`, with `sed`. Nothing reads them.
 - **Reported:** [AeneasVerif/aeneas#1051](https://github.com/AeneasVerif/aeneas/issues/1051), also reported as [#1245](https://github.com/AeneasVerif/aeneas/issues/1245); the open [#1142](https://github.com/AeneasVerif/aeneas/pull/1142) would fix both.
 - **Goes when:** Aeneas names the clauses apart.
+
+### Aeneas types a comparison by its use
+
+- **Breaks:** Aeneas writes a comparison as Lean's `Prop`, which Lean turns into a `Bool` where the argument it fills is one; passed to a generic function, such as `low::ct::into_public`, it stays a `Prop`, and Lean cannot branch on the result: ``failed to synthesize `Decidable b` ``.
+- **Reproduce:** write `low::ct::into_public(lo < bound)` in `low::generic::mldsa_poly::rej_eta` and run `admin/prove lean`: `Aarch64/Funs.lean` fails.
+- **Workaround:** `rej_eta` compares in `below`, which returns a `bool`.
+- **Reported:** no.
+- **Goes when:** Aeneas writes comparisons as `decide`.
+
+### Aeneas types an infallible trait-default constant as pure
+
+- **Breaks:** Aeneas gives a trait's default constant whose body cannot fail a pure type, but writes its body, which reads the trait's other constants, as a `do` block, which Lean refuses: ``invalid `do` notation``. ML-DSA's `Params::ETA_PACKED`, as `if Self::ETA == 2 { 96 } else { 128 }`, was one.
+- **Reproduce:** restore that body and run `admin/prove lean`: `Aarch64/Funs.lean` fails at `Params.ETA_PACKED.default`.
+- **Workaround:** `ETA_PACKED` multiplies, which can overflow, so Aeneas types it as fallible.
+- **Reported:** no.
+- **Goes when:** Aeneas types such a constant as `Result`, or writes its body without `do`.
 
 ### Lean cannot compile P-384's comb as one literal
 

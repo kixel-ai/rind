@@ -36,7 +36,7 @@ use crate::low::{self, Entry, UpdateBlocks};
 use crate::mid::rng::{RandomSource, SystemRandom};
 use crate::mid::sha2::{Sha256Context, Sha256State, Sha512Context, Sha512State};
 use crate::mid::sha3::{Shake256Sponge, shake256_xn};
-use crate::mid::util::Array;
+use crate::mid::util::ByteArray;
 
 /// The largest `n`, the hash output length.
 const MAX_N: usize = 32;
@@ -91,7 +91,7 @@ sets! {
 /// A FIPS 205 parameter set: its hash family and dimensions, with the arrays
 /// its keys fill, which stable Rust cannot size from the constants.
 ///
-/// Its bounds, like [`Array`]'s, let a generic caller rely on the auto
+/// Its bounds, like [`ByteArray`]'s, let a generic caller rely on the auto
 /// traits every key and signature has.
 pub trait Params: fmt::Debug + Send + Sync + Unpin + UnwindSafe + RefUnwindSafe + 'static {
     /// SHAKE256 rather than SHA-2.
@@ -132,11 +132,11 @@ pub trait Params: fmt::Debug + Send + Sync + Unpin + UnwindSafe + RefUnwindSafe 
 
     /// `PK.seed || PK.root`, FIPS 205's public key encoding.
     #[doc(hidden)]
-    type PublicKey: Array;
+    type PublicKey: ByteArray;
     /// `SK.seed || SK.prf || PK.seed || PK.root`, FIPS 205's private key
     /// encoding.
     #[doc(hidden)]
-    type SecretKey: Array;
+    type SecretKey: ByteArray;
 }
 
 macro_rules! params {

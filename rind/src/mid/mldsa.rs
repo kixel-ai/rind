@@ -31,7 +31,7 @@ use crate::mid::rng::{RandomSource, SystemRandom};
 use crate::mid::sha3::{
     SHAKE_128_R_BYTES, SHAKE_256_R_BYTES, Shake128x8, Shake256, Shake256Sponge, Shake256x8,
 };
-use crate::mid::util::Array;
+use crate::mid::util::ByteArray;
 
 const N: usize = 256;
 const Q: i32 = 8380417;
@@ -64,7 +64,7 @@ pub enum MlDsa87 {}
 /// the arrays its encodings fill, which stable Rust cannot size from the
 /// constants.
 ///
-/// Its bounds, like [`Array`]'s, let a generic caller rely on the auto
+/// Its bounds, like [`ByteArray`]'s, let a generic caller rely on the auto
 /// traits every key and signature has.
 pub trait Params: fmt::Debug + Send + Sync + Unpin + UnwindSafe + RefUnwindSafe + 'static {
     #[doc(hidden)]
@@ -88,8 +88,10 @@ pub trait Params: fmt::Debug + Send + Sync + Unpin + UnwindSafe + RefUnwindSafe 
     const BETA: i32 = Self::TAU as i32 * Self::ETA;
     #[doc(hidden)]
     const GAMMA1: i32 = 1 << Self::GAMMA1_BITS;
+    // `32 * bitlen(2 * ETA)`. See UPSTREAM.md, "Aeneas types an infallible
+    // trait-default constant as pure".
     #[doc(hidden)]
-    const ETA_PACKED: usize = if Self::ETA == 2 { 96 } else { 128 };
+    const ETA_PACKED: usize = 32 * if Self::ETA == 2 { 3 } else { 4 };
     #[doc(hidden)]
     const Z_PACKED: usize = 32 * (Self::GAMMA1_BITS as usize + 1);
     #[doc(hidden)]
@@ -101,13 +103,13 @@ pub trait Params: fmt::Debug + Send + Sync + Unpin + UnwindSafe + RefUnwindSafe 
 
     /// `pk`, FIPS 204's public key encoding.
     #[doc(hidden)]
-    type PublicKey: Array;
+    type PublicKey: ByteArray;
     /// `sk`, FIPS 204's expanded private key encoding.
     #[doc(hidden)]
-    type SecretKey: Array;
+    type SecretKey: ByteArray;
     /// `sigma`, FIPS 204's signature encoding.
     #[doc(hidden)]
-    type Signature: Array;
+    type Signature: ByteArray;
 
     // The algorithms at this parameter set. As methods of each set's impl,
     // they compile in rind, not in each generic caller, so `admin/ct-vartime`
