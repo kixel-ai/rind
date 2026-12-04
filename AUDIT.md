@@ -357,9 +357,7 @@ Constant time is checked by no tool on:
 - builds for macOS, iOS, Windows, and Android, and any toolchain but CI's:
   every constant-time check runs on CI's Linux builds, so what carries over
   is the assembly those builds share and the proofs about its instructions;
-- AES-GCM's GHASH on aarch64 under BINSEC, which cannot finish one block of
-  aws-lc's NEON routine, so only the key setup, AES, and CTR are checked there,
-  and the paths whose instructions BINSEC cannot decode,
+- the paths whose instructions BINSEC cannot decode and no proof covers,
   which ctgrind, `admin/ct-sde`, and `admin/ct-qemu` cover for one or two
   secrets.
 
