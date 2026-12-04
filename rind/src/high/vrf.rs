@@ -383,13 +383,8 @@ impl PublicKey {
         let _entry = Entry::new_public();
         match &self.0 {
             Public::Edwards25519 { bytes, point } => {
-                // `Gamma || c || s`, EDWARDS25519_PROOF_LEN bytes.
-                let (gamma_string, rest) =
-                    proof.split_first_chunk::<32>().ok_or(Error::BadSignature)?;
-                let (c_bytes, s_bytes) = rest
-                    .split_first_chunk::<CHALLENGE_LEN>()
-                    .ok_or(Error::BadSignature)?;
-                let s_bytes: &[u8; 32] = s_bytes.try_into().map_err(|_| Error::BadSignature)?;
+                let (gamma_string, c_bytes, s_bytes) =
+                    split_proof(proof).ok_or(Error::BadSignature)?;
                 let gamma =
                     edwards25519::Point::from_bytes(gamma_string).ok_or(Error::BadSignature)?;
                 let s = edwards25519::Scalar::from_canonical_bytes(s_bytes)
@@ -415,15 +410,8 @@ impl PublicKey {
                 }
             }
             Public::P256 { bytes, point } => {
-                // `Gamma || c || s`, P256_PROOF_LEN bytes.
-                let (gamma_string, rest) = proof
-                    .split_first_chunk::<{ p256::Point::COMPRESSED_BYTES }>()
-                    .ok_or(Error::BadSignature)?;
-                let (c_bytes, s_bytes) = rest
-                    .split_first_chunk::<CHALLENGE_LEN>()
-                    .ok_or(Error::BadSignature)?;
-                let s_bytes: &[u8; p256::Scalar::BYTES] =
-                    s_bytes.try_into().map_err(|_| Error::BadSignature)?;
+                let (gamma_string, c_bytes, s_bytes) =
+                    split_proof(proof).ok_or(Error::BadSignature)?;
                 let gamma =
                     p256::Point::from_compressed(gamma_string).ok_or(Error::BadSignature)?;
                 let s = p256::Scalar::from_bytes_below_n(s_bytes).ok_or(Error::BadSignature)?;
@@ -540,6 +528,16 @@ const CHALLENGE_LEN: usize = 16;
 /// `ptLen + cLen + qLen`.
 const EDWARDS25519_PROOF_LEN: usize = 32 + CHALLENGE_LEN + 32;
 const P256_PROOF_LEN: usize = p256::Point::COMPRESSED_BYTES + CHALLENGE_LEN + 32;
+
+type ProofParts<'a, const POINT_LEN: usize> =
+    (&'a [u8; POINT_LEN], &'a [u8; CHALLENGE_LEN], &'a [u8; 32]);
+
+/// RFC 9381 5.4.4's `Gamma || c || s` framing, before point and scalar decoding.
+fn split_proof<const POINT_LEN: usize>(proof: &[u8]) -> Option<ProofParts<'_, POINT_LEN>> {
+    let (gamma, rest) = proof.split_first_chunk()?;
+    let (challenge, response) = rest.split_first_chunk()?;
+    Some((gamma, challenge, response.try_into().ok()?))
+}
 
 /// RFC 9381 5.4.1.1's try-and-increment, salted with the public key: `H`,
 /// with its encoding, or `None` if no counter gives a point.

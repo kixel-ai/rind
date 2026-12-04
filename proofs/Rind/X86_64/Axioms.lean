@@ -25,6 +25,7 @@ import Rind.X86_64.HkdfAead
 import Rind.X86_64.Ed25519
 import Rind.X86_64.Ed25519Ifma
 import Rind.X86_64.Ed25519Verify
+import Rind.X86_64.Vrf
 import Rind.X86_64.RsaDispatch
 import Rind.X86_64.RsaPrivate
 import Rind.X86_64.RsaPrivKey
@@ -109,6 +110,10 @@ quote-checked code in `Rind.X86_64.Sha256x8Model`.
 A change here is a
 change to the trust base.
 -/
+
+/-- info: 'rind.x86_64.vrf_split_proof' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vrf_split_proof
 
 /-- info: 'rind.x86_64.sha256x8.compress_spec' depends on axioms: [propext,
  Classical.choice,

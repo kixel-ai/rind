@@ -1531,6 +1531,12 @@ verify signed-window recoding and variable-base multiplication. When x86_64
 selects the AVX2 kernel, its signed-digit multiplication contract comes from
 [the separate AVX2 proof quest](/quest/m4/verified/ristretto255-avx2-mul.md).
 
+`vrf_split_proof` in `Rind/X86_64/Vrf.lean` verifies the byte split used by
+both ECVRF ciphersuites. It accepts exactly `ptLen + 16 + 32` bytes and
+returns the `Gamma`, challenge, and response encodings in wire order.
+`admin/prove` checks the theorem against the x86_64 and aarch64 translations.
+[RFC 9381 §5.4.4](https://www.rfc-editor.org/rfc/rfc9381#section-5.4.4)
+
 `PrivateKey` reaches each curve's `Agree` impl through function pointers
 (`Algorithm`'s `generate` and `load`, and `Keyed`'s `Ops`), and `HeaderProtectionKey` each
 cipher's `Mask` impl (`Algorithm`'s `new` and `Masker`'s `mask`), which Aeneas
