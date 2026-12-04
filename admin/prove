@@ -2824,6 +2824,9 @@ for file in Dispatch QuicDispatch P256Dispatch P256Agree P384Dispatch X25519Byte
     XWingWitnesses RngWitnesses HashWitnesses KdfWitnesses Sha3Witnesses ChaChaWitnesses; do
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
+# The polynomial encoding witnesses share the same translated coefficient types.
+sed '/-- BEGIN x86_64/,/-- END x86_64/d; s/^-- aarch64: //; s/X86_64/Aarch64/g; s/x86_64/aarch64/g' \
+    proofs/Rind/X86_64/MlKemWitnesses.lean >proofs/Rind/Aarch64/MlKemWitnesses.lean
 # aarch64 calls the s2n-bignum multiplier directly.
 sed -i '/-- BEGIN mux/,/-- END mux/d' proofs/Rind/Aarch64/RistrettoMul.lean
 # The aarch64 field routines have no x86_64 ADX dispatch.
@@ -2897,7 +2900,7 @@ done
 # pyca/verified-garbage's R² mod n, and with the lines marked as the portable
 # backend's in their place. Without that IFMA path its theorems take no
 # `IfmaCheckReturns`.
-for file in RsaPublic RsaBytes RsaIfma RsaVerify RsaPss RsaKey SignatureBuffer RsaDispatch; do
+for file in RsaPublic RsaBytes RsaIfma RsaVerify RsaPss RsaKey SignatureBuffer RsaDispatch RsaWitnesses; do
     sed -e '/-- BEGIN x86_64/,/-- END x86_64/d' -e 's/^\( *\)-- portable: /\1/' \
         -e 's/ (hifma : IfmaCheckReturns)//; s/ hifma / /' -e 's/X86_64/Portable/g; s/x86_64/portable/g' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Portable/$file.lean"

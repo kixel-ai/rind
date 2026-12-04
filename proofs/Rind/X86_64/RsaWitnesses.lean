@@ -1,0 +1,90 @@
+import Rind.HypothesisWitness
+import Rind.X86_64.RsaDispatch
+-- BEGIN x86_64
+import Rind.X86_64.RsaPrivate
+-- END x86_64
+
+open Aeneas Aeneas.Std Result rind.spec
+
+namespace rind.x86_64.witness
+
+private abbrev p : Nat := 2 ^ 1024 - 1
+private abbrev q : Nat := 2 ^ 1024 - 3
+private abbrev modulus := p * q
+
+private def limbs (capacity used : Usize) (value : Nat) : low.posint.PosInt capacity :=
+  ⟨Array.make capacity (List.ofFn fun i : Fin capacity.val =>
+    U64.ofNatCore ((value / 2 ^ (64 * i.val)) % 2 ^ 64) (Nat.mod_lt _ (by decide))) (by simp), used⟩
+
+private def publicKey : mid.rsa_pub.RsaPublicKey :=
+  ⟨limbs 128#usize 32#usize modulus, 3#u64,
+    limbs 128#usize 32#usize (2 ^ 4096 % modulus), 6148914691236517205#u64⟩
+
+private theorem loaded : KeyLoaded publicKey modulus 3 := by
+  unfold KeyLoaded PubKeyInv
+  decide +kernel
+
+-- BEGIN x86_64
+theorem mont (h : ∃ o, low.x86_64.cpu.HaveBmi2Adx.check = ok o) :
+    hypotheses_of% mont_products := by
+  obtain ⟨o, ho⟩ := h
+  exact ⟨32, o, ho, trivial⟩
+
+theorem rsa2048Mont (h : ∃ t, low.x86_64.cpu.HaveBmi2Adx.check = ok (some t)) :
+    hypotheses_of% rsa2048_mont_products := by
+  obtain ⟨t, ht⟩ := h
+  exact ⟨some t, ht, rfl, modulus, by decide +kernel, trivial⟩
+
+private def privateKey : mid.rsa_priv.RsaPrivateKey :=
+  let iqmp := (p - 1) / 2
+  { «public» := publicKey
+    p := limbs 64#usize 16#usize p
+    q := limbs 64#usize 16#usize q
+    d := limbs 128#usize 1#usize 1
+    dp := limbs 64#usize 1#usize 1
+    dq := limbs 64#usize 1#usize 1
+    iqmp := limbs 64#usize 16#usize iqmp
+    iqmp_mont := limbs 64#usize 16#usize (iqmp * 2 ^ 1024 % p)
+    p_montifier := limbs 64#usize 16#usize (2 ^ 2048 % p)
+    q_montifier := limbs 64#usize 16#usize (2 ^ 2048 % q)
+    p0 := 1#u64
+    q0 := 12297829382473034411#u64
+    p_bits := 1024#usize
+    q_bits := 1024#usize
+    ifma := ⟨0#usize, Array.repeat 192#usize 0#u64,
+      Array.repeat 32#usize 0#u64, Array.repeat 32#usize 0#u64⟩ }
+
+private theorem privateKeyInv : PrivKeyInv privateKey := by
+  unfold PrivKeyInv
+  refine ⟨loaded.1, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, Or.inl rfl⟩ <;>
+    decide +kernel
+
+theorem rsa2048Private (ha : ∃ o, low.x86_64.cpu.HaveAvx2.check = ok o)
+    (hd : ∃ t, low.x86_64.cpu.HaveBmi2Adx.check = ok (some t)) (hi : IfmaCheckReturns) :
+    hypotheses_of% private_op_rsa2048_spec := by
+  obtain ⟨t, ht⟩ := hd
+  exact ⟨ha, t, ht, hi, privateKey, privateKeyInv, rfl, rfl, limbs 128#usize 0#usize 0,
+    by decide, by decide +kernel, trivial⟩
+-- END x86_64
+
+-- portable: private def signatureKey : high.signature.rsa.PublicKey :=
+-- portable:   ⟨publicKey, ⟨Array.repeat 1088#usize 0#u8, 0#usize⟩⟩
+
+-- portable: private abbrev emptyBytes := (Array.repeat 0#usize 0#u8).to_slice
+
+-- portable: private theorem emptyBound : emptyBytes.length ≤ maxInput := by
+-- portable:   unfold maxInput
+-- portable:   scalar_tac
+
+-- portable: theorem rsa2048Mont : hypotheses_of% rsa2048_mont_products :=
+-- portable:   ⟨modulus, by decide +kernel, trivial⟩
+
+-- portable: theorem rsaPkcs1 (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
+-- portable:     hypotheses_of% rsa_pkcs1_sha256_verify_spec :=
+-- portable:   ⟨h, ⟨h.1, held⟩, signatureKey, modulus, 3, loaded,
+-- portable:     rsa2048_mont_products modulus (by decide +kernel), emptyBytes, emptyBytes, emptyBound, trivial⟩
+
+-- portable: theorem rsaPss (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
+-- portable:     hypotheses_of% rsa_pss_sha256_verify_spec := rsaPkcs1 h held
+
+end rind.x86_64.witness

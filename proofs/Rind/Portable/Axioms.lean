@@ -1,3 +1,4 @@
+import Rind.Portable.RsaWitnesses
 import Rind.Portable.ChaChaWitnesses
 import Rind.Portable.HashWitnesses
 import Rind.Portable.KdfWitnesses
@@ -190,13 +191,31 @@ base.
 #guard_msgs in
 #print axioms rsa_signature_from_components_spec
 
+/-- info: rind.portable.witness.rsaPkcs1 witnesses rind.portable.rsa_pkcs1_sha256_verify_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness rsa_pkcs1_sha256_verify_spec using witness.rsaPkcs1
+
 /-- info: 'rind.portable.rsa_pkcs1_sha256_verify_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms rsa_pkcs1_sha256_verify_spec
 
+/-- info: rind.portable.witness.rsaPss witnesses rind.portable.rsa_pss_sha256_verify_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness rsa_pss_sha256_verify_spec using witness.rsaPss
+
 /-- info: 'rind.portable.rsa_pss_sha256_verify_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms rsa_pss_sha256_verify_spec
+
+/-- info: rind.portable.witness.rsa2048Mont witnesses rind.portable.rsa2048_mont_products; outside facts: [] -/
+#guard_msgs in
+#check_witness rsa2048_mont_products using witness.rsa2048Mont
 
 /-- info: 'rind.portable.rsa2048_mont_products' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

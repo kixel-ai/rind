@@ -7,6 +7,8 @@ import Rind.X86_64.X25519
 open Aeneas Aeneas.Std Result
 namespace rind.x86_64.witness
 
+private abbrev bytes (n : Usize) := (Array.repeat n 0#u8).to_slice
+
 theorem x25519Generate (h : Runs) (hc : ∃ o, CurveIfma o) (hf : getrandom.Returns 32#usize) :
     hypotheses_of% x25519_generate := by
   obtain ⟨o, ho⟩ := hc
@@ -27,5 +29,18 @@ theorem p384Generate (h : Runs) (hc : RunsP384)
     (hd : ∀ i, ∃ p, mid.p384.PrivateKey.draw i (Array.repeat 48#usize 0#u8).to_slice = ok p) :
     hypotheses_of% p384_generate :=
   ⟨h, hc, fun i => (hd i).choose, fun i => (hd i).choose_spec, trivial⟩
+
+theorem x25519FromScalar (h : Runs) (hc : NoCurveIfma) : hypotheses_of% x25519_from_scalar :=
+  ⟨none, h, hc, bytes 32#usize, trivial⟩
+
+theorem p256FromScalar (h : Runs) (hc : RunsP256) : hypotheses_of% p256_from_scalar :=
+  ⟨h, hc, bytes 32#usize, trivial⟩
+
+theorem p384FromScalar (h : Runs) (hc : RunsP384) : hypotheses_of% p384_from_scalar :=
+  ⟨h, hc, bytes 48#usize, trivial⟩
+
+theorem ed25519Load (h : Runs) (hs : RunsSha512) (hi : NoCurveIfma) :
+    hypotheses_of% ed25519_from_seed_and_public_key :=
+  ⟨h, hs, hi, bytes 32#usize, bytes 32#usize, trivial⟩
 
 end rind.x86_64.witness

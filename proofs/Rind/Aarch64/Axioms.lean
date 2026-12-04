@@ -1,3 +1,6 @@
+import Rind.Aarch64.DispatchWitnesses
+import Rind.Aarch64.MlKemWitnesses
+import Rind.SpecWitnesses
 import Rind.Aarch64.RngWitnesses
 import Rind.Aarch64.RistrettoMul
 import Rind.Aarch64.NistKeys
@@ -118,6 +121,10 @@ quote-checked block model in `Rind.Aarch64.Sha256x4Model`.
 A change here is a change to the trust base.
 -/
 
+/-- info: rind.aarch64.witness.sha256Compress witnesses rind.aarch64.sha256x4.block_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness rind.aarch64.sha256x4.block_spec using witness.sha256Compress
+
 /-- info: 'rind.aarch64.sha256x4.block_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms rind.aarch64.sha256x4.block_spec
@@ -133,6 +140,13 @@ A change here is a change to the trust base.
 /-- info: 'rind.aarch64.x25519_generate' depends on axioms: [propext, Classical.choice, Quot.sound, curve25519_x25519base_spec] -/
 #guard_msgs in
 #print axioms x25519_generate
+
+/-- info: rind.aarch64.witness.x25519FromScalar witnesses rind.aarch64.x25519_from_scalar; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ low.aarch64.curve25519_ifma.Curve25519Ifma.check = Aeneas.Std.Result.ok none] -/
+#guard_msgs in
+#check_witness x25519_from_scalar using witness.x25519FromScalar
 
 /-- info: 'rind.aarch64.x25519_from_scalar' depends on axioms: [propext, Classical.choice, Quot.sound, curve25519_x25519base_spec] -/
 #guard_msgs in
@@ -181,6 +195,14 @@ A change here is a change to the trust base.
  vg_p256_public_key_spec] -/
 #guard_msgs in
 #print axioms p256_generate
+
+/-- info: rind.aarch64.witness.p256FromScalar witnesses rind.aarch64.p256_from_scalar; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ t, low.aarch64.p256_vg.P256.check = Aeneas.Std.Result.ok t) ∧
+   ∃ t, low.aarch64.p256_vg.P256.check_public_key = Aeneas.Std.Result.ok t] -/
+#guard_msgs in
+#check_witness p256_from_scalar using witness.p256FromScalar
 
 /-- info: 'rind.aarch64.p256_from_scalar' depends on axioms: [propext,
  Classical.choice,
@@ -251,6 +273,14 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms p384_generate
 
+/-- info: rind.aarch64.witness.p384FromScalar witnesses rind.aarch64.p384_from_scalar; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ t, low.aarch64.p384_vg.MulBase.check = Aeneas.Std.Result.ok t) ∧
+   ∃ t, low.aarch64.p384_vg.Verify.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs in
+#check_witness p384_from_scalar using witness.p384FromScalar
+
 /-- info: 'rind.aarch64.p384_from_scalar' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -295,6 +325,10 @@ A change here is a change to the trust base.
 /-- info: 'rind.aarch64.p384_shared_secret' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms p384_shared_secret
+
+/-- info: rind.aarch64.witness.p384Select witnesses rind.aarch64.bignum_aff_point_select_p384_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness bignum_aff_point_select_p384_spec using witness.p384Select
 
 /-- info: 'rind.aarch64.bignum_aff_point_select_p384_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -537,6 +571,12 @@ theorem rind.aarch64.witness.xmd256
 #guard_msgs in
 #print axioms kdf.aead_key_from_spec
 
+/-- info: rind.aarch64.witness.hkdfChaCha witnesses rind.aarch64.kdf.aead_key_from_chacha20_poly1305_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c] -/
+#guard_msgs in
+#check_witness kdf.aead_key_from_chacha20_poly1305_spec using witness.hkdfChaCha
+
 /-- info: 'rind.aarch64.kdf.aead_key_from_chacha20_poly1305_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -650,6 +690,15 @@ theorem rind.aarch64.witness.xmd256
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms ed25519_generate
+
+/-- info: rind.aarch64.witness.ed25519Load witnesses rind.aarch64.ed25519_from_seed_and_public_key; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c,
+ low.aarch64.curve25519_ifma.Curve25519Ifma.check = Aeneas.Std.Result.ok none] -/
+#guard_msgs in
+#check_witness ed25519_from_seed_and_public_key using witness.ed25519Load
 
 /-- info: 'rind.aarch64.ed25519_from_seed_and_public_key' depends on axioms: [propext,
  Classical.choice,
@@ -808,6 +857,10 @@ theorem rind.aarch64.witness.xmd256
  vg_p256_verify_spec] -/
 #guard_msgs in
 #print axioms p256_ecdsa_public_key_new
+
+/-- info: rind.witness.derToFixed witnesses rind.der.der_to_fixed_correct; outside facts: [] -/
+#guard_msgs in
+#check_witness rind.der.der_to_fixed_correct using rind.witness.derToFixed
 
 /-- info: 'rind.der.der_to_fixed_correct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -1211,6 +1264,10 @@ theorem rind.aarch64.witness.xmd256
 #guard_msgs in
 #print axioms aes_cbc_decrypting_key_decrypt_spec
 
+/-- info: rind.aarch64.witness.mlkemDecompress witnesses rind.aarch64.MlKemCoding.decompress_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness MlKemCoding.decompress_spec using witness.mlkemDecompress
+
 /-- info: 'rind.aarch64.MlKemCoding.decompress_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MlKemCoding.decompress_spec
@@ -1223,17 +1280,33 @@ theorem rind.aarch64.witness.xmd256
 #guard_msgs in
 #print axioms MlKemCoding.from_message_bits_spec
 
+/-- info: rind.aarch64.witness.mlkemToMessage witnesses rind.aarch64.MlKemCoding.to_message_bits_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness MlKemCoding.to_message_bits_spec using witness.mlkemToMessage
+
 /-- info: 'rind.aarch64.MlKemCoding.to_message_bits_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MlKemCoding.to_message_bits_spec
+
+/-- info: rind.aarch64.witness.mlkemCbd2 witnesses rind.aarch64.MlKemCoding.sample_cbd2_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness MlKemCoding.sample_cbd2_spec using witness.mlkemCbd2
 
 /-- info: 'rind.aarch64.MlKemCoding.sample_cbd2_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MlKemCoding.sample_cbd2_spec
 
+/-- info: rind.aarch64.witness.mlkemCbd3 witnesses rind.aarch64.MlKemCoding.sample_cbd3_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness MlKemCoding.sample_cbd3_spec using witness.mlkemCbd3
+
 /-- info: 'rind.aarch64.MlKemCoding.sample_cbd3_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MlKemCoding.sample_cbd3_spec
+
+/-- info: rind.aarch64.witness.mlkemFromBytes witnesses rind.aarch64.MlKemGeneric.mlkem_frombytes_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness MlKemGeneric.mlkem_frombytes_spec using witness.mlkemFromBytes
 
 /-- info: 'rind.aarch64.MlKemGeneric.mlkem_frombytes_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -1249,6 +1322,14 @@ theorem rind.aarch64.witness.xmd256
  MlKemRoutines.mlkem_reduce_axiom] -/
 #guard_msgs in
 #print axioms MlKemPke.kpke_decrypt_fips
+
+/-- info: rind.aarch64.witness.mlkemSample witnesses rind.aarch64.MlKemCbd.sample_poly_cbd_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     (∃ t, low.aarch64.cpu.HaveSha3.check_fast = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs in
+#check_witness MlKemCbd.sample_poly_cbd_spec using witness.mlkemSample
 
 /-- info: 'rind.aarch64.MlKemCbd.sample_poly_cbd_spec' depends on axioms: [propext,
  Classical.choice,
@@ -1933,9 +2014,17 @@ theorem rind.aarch64.witness.randomNonceSeal
 #guard_msgs in
 #print axioms rind.spec.ristretto255.encode_even
 
+/-- info: rind.witness.ristrettoSqrtRatio witnesses rind.spec.ristretto255.sqrt_ratio_m1; outside facts: [] -/
+#guard_msgs in
+#check_witness rind.spec.ristretto255.sqrt_ratio_m1 using rind.witness.ristrettoSqrtRatio
+
 /-- info: 'rind.spec.ristretto255.sqrt_ratio_m1' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms rind.spec.ristretto255.sqrt_ratio_m1
+
+/-- info: rind.witness.ristrettoMap witnesses rind.spec.ristretto255.map_extended; outside facts: [] -/
+#guard_msgs in
+#check_witness rind.spec.ristretto255.map_extended using rind.witness.ristrettoMap
 
 /-- info: 'rind.spec.ristretto255.map_extended' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
