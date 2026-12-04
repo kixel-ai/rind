@@ -15,7 +15,10 @@ reads (`InvKeySchedule`), so that a CBC decryption routine can take rind's
 key as it is, with no second schedule beside it. The decryption it states
 is VG's, by FIPS 197's inverse cipher (`VG.Spec.Cbc.aesInv`): a routine's
 proof shows that the equivalent inverse cipher, on the schedule it reads,
-computes it.
+computes it. VG's API record for `vg_aes_cbc_decrypt` adds that which
+bytes of `scratch` are zero reveals nothing secret
+(`VG.Spec.Cbc.aesScratchOut`), which `Zeroize.scrubbed` alone allows; a
+routine's constant-time proof against this contract states that too.
 
 The `#guard`s check `invExpandKey` against the schedules rind's
 `HwDecKey` holds for the keys of FIPS 197's appendices A.1 to A.3.
