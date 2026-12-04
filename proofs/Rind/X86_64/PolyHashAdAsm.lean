@@ -10,7 +10,8 @@ set_option linter.unusedSimpArgs false
 
 Each block of `PolyHashAd.prog` run on rind's x86_64 model: its trace, and
 what it leaves in the registers it changes. `addAt_ok` runs the add of a
-block from any memory operand, which seal and open share
+block from any memory operand whose base and index are not `r10`, which the
+add changes before its second load, as seal and open add theirs
 (`Rind.X86_64.ChaCha20Poly1305Poly`).
 -/
 

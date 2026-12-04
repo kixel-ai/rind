@@ -859,7 +859,8 @@ none, do not.
   `PolyHashAdModel` proves the limbs aws-lc's `poly_mul` computes are that
   reduction of the product (`limbs_reduceT` the reduction alone, which its
   `mulx` multiply shares), and `PolyHashAdAsm` runs the program's blocks,
-  the add of a block from any memory operand (`addAt_ok`) among them.
+  the add of a block from any memory operand built on registers other than
+  `r10`, which the add changes (`addAt_ok`), among them.
   No axiom restates it yet: the proofs of seal and open that inline it will.
 
 - `Rind/X86_64/GcmInitAvx2.lean`: `gcm_init_vpclmulqdq_avx2_correct`, that
