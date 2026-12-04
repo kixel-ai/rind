@@ -4,6 +4,7 @@ public import Rind.X86_64.Types
 public import Rind.X86_64.AesGcmModel
 public import Rind.X86_64.PointSelectModel
 public import Rind.X86_64.GatherModel
+public import Rind.X86_64.Sha256x8Model
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
@@ -11,7 +12,7 @@ set_option linter.dupNamespace false
 /-!
 The rind functions the x86_64 translation leaves opaque, beside those
 `Rind.X86_64.AesGcmModel`, `Rind.X86_64.PointSelectModel`, and
-`Rind.X86_64.GatherModel` model, and the eight-way Keccak-f's `set_row`,
+`Rind.X86_64.GatherModel` and `Rind.X86_64.Sha256x8Model` model, and the eight-way Keccak-f's `set_row`,
 which this file models by hand, quoting its Rust. No proof assumes anything about them beyond what
 `Rind.X86_64.S2nBignum`, `Rind.X86_64.AwsLc`, `Rind.X86_64.ValeAesGcm`,
 `Rind.X86_64.VgRsa`, `Rind.X86_64.VgChaCha20`, and `Rind.X86_64.RsaMont`'s
@@ -69,6 +70,12 @@ opaque low.x86_64.sha512.compress_avx
 
 opaque low.x86_64.sha512.compress_nohw
   : Array Std.U64 8#usize → Slice Std.U8 → Result (Array Std.U64 8#usize)
+
+opaque low.x86_64.hmac_vg.sha384
+  : Slice Std.U8 → Result (Option (Array Std.U64 8#usize × Array Std.U64 8#usize))
+
+opaque low.x86_64.hmac_vg.sha512
+  : Slice Std.U8 → Result (Option (Array Std.U64 8#usize × Array Std.U64 8#usize))
 
 /-! Vale's AES-GCM routines, behind their Rust wrappers. -/
 
@@ -184,9 +191,9 @@ opaque low.x86_64.aes_gcm_vaes.VaesKernel.avx2
 opaque low.x86_64.aes_gcm_vaes.VaesKernel.Insts.CoreCloneClone.clone
   : low.x86_64.aes_gcm_vaes.VaesKernel → Result low.x86_64.aes_gcm_vaes.VaesKernel
 
-/-- The empty cell for VG's AES-GCM context, on the CPUs that run it. -/
-opaque low.x86_64.aes_gcm_vg.LazyVgKey.new
-  : low.x86_64.cpu.HaveAvx512ForAesGcm → Result (Option low.x86_64.aes_gcm_vg.LazyVgKey)
+/-- The empty cell for VG's AES-GCM context. -/
+opaque low.x86_64.aes_gcm_vg.LazyVgKey.with
+  : low.x86_64.cpu.HaveAvx512ForVgAesGcm → Result low.x86_64.aes_gcm_vg.LazyVgKey
 
 /-- A copy of the cell, holding its own copy of VG's context if one was made. -/
 opaque low.x86_64.aes_gcm_vg.LazyVgKey.Insts.CoreCloneClone.clone
@@ -503,6 +510,12 @@ opaque low.x86_64.cpu.HaveVaesAvx2ForAesGcm.check
 
 opaque low.x86_64.cpu.HaveAvx512ForAesGcm.check
   : Result (Option low.x86_64.cpu.HaveAvx512ForAesGcm)
+
+opaque low.x86_64.cpu.HaveAvx512ForAesGcm.is_zen5
+  : low.x86_64.cpu.HaveAvx512ForAesGcm → Result Bool
+
+opaque low.x86_64.cpu.HaveAvx512ForAesGcm.vg_anywhere
+  : low.x86_64.cpu.HaveAvx512ForAesGcm → Result low.x86_64.cpu.HaveAvx512ForVgAesGcm
 
 opaque low.x86_64.cpu.HaveAvx512ForAesGcm.Insts.CoreCloneClone.clone
   : low.x86_64.cpu.HaveAvx512ForAesGcm → Result low.x86_64.cpu.HaveAvx512ForAesGcm

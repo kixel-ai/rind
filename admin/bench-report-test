@@ -157,8 +157,8 @@ class Render(unittest.TestCase):
     def test_overview_marks_each_measured_square(self):
         svg = br.overview_svg(hosts(), VERIFIED, "light")
         titles = squares(svg)
-        # nixos: x25519 3 + aes 2; desktop: aes 2; kixtop: x25519 2; ovh-iad
-        # is unmeasured, so it has no squares.
+        # nixos: x25519 3 + aes 2; desktop: aes 2; kixtop: x25519 2.
+        # Unmeasured hosts have no squares.
         self.assertEqual(len(titles), 9)
         self.assertIn("left to right: nixos, desktop, kixtop.", svg)
         # Only the libraries some host timed get a column.
@@ -252,8 +252,8 @@ class Render(unittest.TestCase):
         md = files[br.REPORT]
         self.assertIn("on three machines", md)
         self.assertIn("Not timed on `kixtop`: full handshake, X25519MLKEM768, ", md)
-        self.assertIn("Not measured yet: `fedora`, `mini`, `ovh-iad`, `ovh-sea`.", md)
-        self.assertNotIn("`ovh-iad` |", md)
+        self.assertIn("Not measured yet: `fedora`, `mini`.", md)
+        self.assertNotIn("`fedora` |", md)
         self.assertIn("No weekly results yet.", md)
         self.assertIn("| Operation | rind | aws-lc-rs | ring | OpenSSL |", md)
         self.assertIn("| X25519 | 30.00 µs ✓ | - | 33.00 µs ✓ | 300.00 µs |", md)
@@ -461,7 +461,7 @@ class Gaps(unittest.TestCase):
             gaps = self.load(self.X25519, self.SHA256, {**self.GCM, "on": on})
             self.assertIn("| AES-256-GCM seal, 16 KB | `desktop` E-cores | 1.20× (aws-lc-rs) | r |", "\n".join(br.gap_table(gaps)))
         # A core type with no gap is no gap, so its entry is refused, and so is a gap with no entry.
-        for on in ['["desktop P-cores"]', '["ovh-iad E-cores"]', '["kixtop E-cores"]']:
+        for on in ['["desktop P-cores"]', '["unlisted E-cores"]', '["kixtop E-cores"]']:
             with self.subTest(on=on), self.assertRaises(SystemExit):
                 self.load(self.X25519, self.SHA256, {**self.GCM, "on": on})
         with self.assertRaises(SystemExit):

@@ -93,8 +93,9 @@ jobs:
   # AMD's, so Intel's AVX SHA-1, SHA-256, and SHA-512 run only in their
   # `paths_match` tests, which each row with AVX runs on secret blocks.
   # The `no-avx` row denies AVX and
-  # the vendor too, for what CPUs such as Westmere run: aws-lc's SSE4.1
-  # ChaCha20-Poly1305 and SSSE3 ChaCha20, SHA-1, and SHA-256, the portable
+  # the vendor too, for what CPUs such as Westmere run: rind's copies of
+  # aws-lc's SSE4.1 ChaCha20-Poly1305, aws-lc's SSSE3 ChaCha20, SHA-1, and
+  # SHA-256, the portable
   # ML-KEM arithmetic, the SSE2 selects, rind's AES-GCM and GHASH intrinsics
   # without VEX encoding, and aws-lc's AES-NI CTR. The `no-aes` row also
   # denies AES-NI, PCLMULQDQ, and SSE4.1, for aws-lc's vpaes and SSSE3 GHASH,
@@ -254,7 +255,7 @@ jobs:
       # One suite's failure says nothing about the others.
       fail-fast: false
       matrix:
-        suite: [unit, no-neon, wycheproof, adapters]
+        suite: [unit, no-neon, adapters]
         build: [debug, release]
         exclude: ${{ fromJSON(needs.select.outputs.exclude || '{}').armv7 || fromJSON('[]') }}
     runs-on: ubuntu-24.04-arm

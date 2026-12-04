@@ -4423,9 +4423,9 @@ dependencies = [
 
 [[package]]
 name = "pin-project-lite"
-version = "0.2.17"
+version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
+checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
 name = "pinned-init"
@@ -5116,12 +5116,17 @@ dependencies = [
  "aws-lc-rs",
  "crabgrind 0.4.0",
  "hex",
+ "hmac 0.13.0",
  "once_cell",
+ "p256 0.14.0",
+ "p384 0.14.0",
+ "p521 0.14.0",
  "proptest",
  "rind",
  "rind-fips",
  "serde",
  "serde_json",
+ "sha2 0.11.1",
  "untrusted 0.7.1",
  "zeroize",
 ]
@@ -5174,6 +5179,7 @@ dependencies = [
  "rind-rustls",
  "ring",
  "rsa",
+ "rustix 1.1.6",
  "rustls",
  "rustls-graviola",
  "rustls-openssl",
@@ -5333,6 +5339,18 @@ dependencies = [
  "pkcs1",
  "rind",
  "serde_json",
+]
+
+[[package]]
+name = "rind-kem"
+version = "0.3.0"
+dependencies = [
+ "crabgrind 0.4.0",
+ "hybrid-array",
+ "kem",
+ "ml-kem",
+ "rind",
+ "zeroize",
 ]
 
 [[package]]
