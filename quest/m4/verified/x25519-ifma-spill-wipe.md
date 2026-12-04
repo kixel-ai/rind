@@ -12,6 +12,6 @@ Planned with the maintainer on 2026-12-04 (`/quest-run`, on [kixel-ai/rind#1305]
 - The proof depends on the wipe because later calls in the same exchange reuse the freed stack. Without it, the proof has to track which stack bytes were written since. Extend the frame invariant so it states that the spill bytes are dead after return, rather than zero.
 - Measure X25519 before and after on an AVX-IFMA-only host (Arrow Lake), and keep the wipe if removing it costs anything measurable.
 
-## Required
+## Waiting
 
-- [X25519 and Ed25519 verification on AVX-IFMA without AVX-512 are proven](/quest/m4/verified/avx-ifma-curve25519.md) - lands the converter and the proof that this quest changes
+- kixel-ai/rind#1305: lands the AVX-IFMA converter and the proof this quest changes, then deletes its quest, so this quest links no blocker; delete this item once `gh pr view 1305` shows it merged
