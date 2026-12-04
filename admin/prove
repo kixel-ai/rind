@@ -2579,7 +2579,6 @@ extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" \
     --start-from crate::low::generic::mlkem::mlkem_compress_d11 \
     --opaque crate::mid::mlkem::sample_ntt::sample_ntt_8x \
     --start-from crate::mid::mlkem::DecapKey::keygen_mitigated \
-    --opaque 'crate::mid::mlkem::_::kpke_keygen_interleaved' \
     --include crate::low::x86_64::mlkem \
     --opaque crate::low::x86_64::mlkem::mlkem_rej_uniform_vartime
 extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" \

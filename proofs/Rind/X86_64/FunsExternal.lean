@@ -1205,23 +1205,6 @@ def low.mlkem_keygen_interleaves : Result Bool := do
     ok b.isNone
   else ok false
 
-/-- ML-KEM-768's key generation on a CPU with AVX2 but not AVX-512, which
-shares Keccak permutations between the matrix's rows and the noise or the
-public key's hash through a `KeygenLane`, whose nested borrows Aeneas does
-not translate. No proof covers it. -/
-opaque mid.mlkem.DecapKey.kpke_keygen_interleaved
-  {P : Type _} {Clause0_Vector : Type _} {Clause0_Matrix : Type _}
-  {Clause0_EncapKeyBytes : Type _} {Clause0_CiphertextBytes : Type _}
-  {Clause0_DecapKeyBytes : Type _} {Clause0_Clause6_MulCache : Type _}
-  {Clause0_Clause6_Encoded : Type _} (ParamsInst : mid.mlkem.Params P
-  Clause0_Vector Clause0_Matrix Clause0_EncapKeyBytes Clause0_CiphertextBytes
-  Clause0_DecapKeyBytes Clause0_Clause6_MulCache Clause0_Clause6_Encoded) :
-  Array Std.U8 32#usize → Array Std.U8 32#usize →
-  Result ((mid.mlkem.EncapKey P Clause0_Vector Clause0_Matrix
-    Clause0_EncapKeyBytes Clause0_CiphertextBytes Clause0_DecapKeyBytes
-    Clause0_Clause6_MulCache Clause0_Clause6_Encoded) ×
-    Clause0_Clause6_Encoded)
-
 /-! pyca/verified-garbage's ML-KEM-768 routines, behind their Rust wrappers,
 whose contracts `Rind.X86_64.VgMlKem` states, and the checks for the CPU
 features they need. -/
