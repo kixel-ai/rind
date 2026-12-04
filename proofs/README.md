@@ -2890,6 +2890,9 @@ beyond Lean's own.
 - `Rind/X86_64/P384Ecdsa.lean` and `Rind/X86_64/P384Signature.lean`, on both
   targets, over `Rind/<Arch>/P384KeyCheck.lean`, one per target: the same for
   P-384 with SHA-384.
+- `Rind/X86_64/KeyLoad.lean`, on both targets: P-256 and P-384 PKCS#8 and
+  SEC 1 key loading for the agreement and signature APIs, over
+  `Rind/Der/Keys.lean`'s decoders.
 
 ## Trust base
 

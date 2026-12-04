@@ -64,7 +64,7 @@
 # extension, whose Rust `proofs/` proves against Vale's specs and s2n-bignum's
 # theorems for its kernels. On the portable backend, SHA-256
 # and the SHA-512 family, with HMAC and HKDF over them, whose Rust `proofs/`
-# proves against FIPS 180-4, block functions included, ChaCha20 header
+# proves against FIPS 180-4, block functions included, and ChaCha20 header
 # protection. On AMD's x86_64 CPUs without AVX2, rind runs aws-lc's
 # unproven scalar SHA-512, which is faster there, so SHA-512 does not earn the
 # ✓ there, nor does Ed25519 unless the CPU has AVX-512 IFMA. CPUs with the
