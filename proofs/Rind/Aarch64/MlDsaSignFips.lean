@@ -155,15 +155,15 @@ theorem attempt_spec (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.Params X
     (expanded : Slice Coeffs) (hel : K.val * L.val + L.val + K.val + K.val ≤ expanded.length)
     (Ahat : List (List Poly)) (hAl0 : Ahat.length = K.val) (hAl : ∀ i < K.val, (Ahat[i]!).length = L.val)
     (hA : ∀ i < K.val, ∀ m < L.val, ∀ j < 256,
-      ((expanded.val[i * L.val + m]!).val[j]!).val = ((((Ahat[i]!)[m]!)[j]!).val : ℤ))
+      ((expanded.val[i * L.val + m]!).val[layout j]!).val = ((((Ahat[i]!)[m]!)[j]!).val : ℤ))
     (s1Hat s2Hat t0Hat : List Poly) (s2 : List IPoly)
     (hs1l : s1Hat.length = L.val) (hs2l : s2Hat.length = K.val) (ht0l : t0Hat.length = K.val)
-    (hS1 : ∀ m < L.val, toPoly (expanded.val[K.val * L.val + m]!) = s1Hat[m]! ∧
+    (hS1 : ∀ m < L.val, nttPoly (expanded.val[K.val * L.val + m]!) = s1Hat[m]! ∧
       ∀ j < 256, |((expanded.val[K.val * L.val + m]!).val[j]!).val| ≤ 75423752)
-    (hS2 : ∀ i < K.val, toPoly (expanded.val[K.val * L.val + L.val + i]!) = s2Hat[i]! ∧
+    (hS2 : ∀ i < K.val, nttPoly (expanded.val[K.val * L.val + L.val + i]!) = s2Hat[i]! ∧
       ∀ j < 256, |((expanded.val[K.val * L.val + L.val + i]!).val[j]!).val| ≤ 75423752)
     (hs2 : ∀ i < K.val, s2Hat[i]! = ntt (toRq (s2[i]!)) ∧ ∀ j < 256, |(s2[i]!)[j]!| ≤ (p.η : ℤ))
-    (hT0 : ∀ i < K.val, toPoly (expanded.val[K.val * L.val + L.val + K.val + i]!) = t0Hat[i]! ∧
+    (hT0 : ∀ i < K.val, nttPoly (expanded.val[K.val * L.val + L.val + K.val + i]!) = t0Hat[i]! ∧
       ∀ j < 256, |((expanded.val[K.val * L.val + L.val + K.val + i]!).val[j]!).val| ≤ 75423752)
     (mu rho : Std.Array U8 64#usize) (kappa : U16) (hk : kappa.val + L.val ≤ 2 ^ 16)
     (scratch : Slice Coeffs) (hsc : scratch.length = 2 * L.val + 2 * K.val)
@@ -468,15 +468,15 @@ theorem sign_internal_spec (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = 
   obtain ⟨hAl0, hAl⟩ := expandA_lengths p b ρ Ahat hAe
   rw [hpk, hpl] at hel hA hS1 hS2 hT0 hAl
   rw [hpk] at hAl0 hs2η
-  have hS1' : ∀ m < L.val, toPoly (expanded.val[K.val * L.val + m]!) = (s1.map fun s => ntt (toRq s))[m]! ∧
+  have hS1' : ∀ m < L.val, nttPoly (expanded.val[K.val * L.val + m]!) = (s1.map fun s => ntt (toRq s))[m]! ∧
       ∀ j < 256, |((expanded.val[K.val * L.val + m]!).val[j]!).val| ≤ 75423752 := fun m hm => by
     rw [list_map_get _ _ _ (by omega)]; exact hS1 m hm
-  have hS2' : ∀ i < K.val, toPoly (expanded.val[K.val * L.val + L.val + i]!) = (s2.map fun s => ntt (toRq s))[i]! ∧
+  have hS2' : ∀ i < K.val, nttPoly (expanded.val[K.val * L.val + L.val + i]!) = (s2.map fun s => ntt (toRq s))[i]! ∧
       ∀ j < 256, |((expanded.val[K.val * L.val + L.val + i]!).val[j]!).val| ≤ 75423752 := fun i hi => by
     rw [list_map_get _ _ _ (by omega)]; exact hS2 i hi
   have hs2' : ∀ i < K.val, (s2.map fun s => ntt (toRq s))[i]! = ntt (toRq (s2[i]!)) ∧
       ∀ j < 256, |(s2[i]!)[j]!| ≤ (p.η : ℤ) := fun i hi => ⟨list_map_get _ _ _ (by omega), hs2η i hi⟩
-  have hT0' : ∀ i < K.val, toPoly (expanded.val[K.val * L.val + L.val + K.val + i]!) =
+  have hT0' : ∀ i < K.val, nttPoly (expanded.val[K.val * L.val + L.val + K.val + i]!) =
       (t0.map fun s => ntt (toRq s))[i]! ∧
       ∀ j < 256, |((expanded.val[K.val * L.val + L.val + K.val + i]!).val[j]!).val| ≤ 75423752 := fun i hi => by
     rw [list_map_get _ _ _ (by omega)]; exact hT0 i hi

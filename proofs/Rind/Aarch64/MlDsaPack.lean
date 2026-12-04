@@ -23,6 +23,12 @@ namespace MlDsaPack
 
 open MlKemCoding MlDsaRoutines
 
+/-! ## Coefficient order -/
+
+/-- Every position holds some NTT-domain coefficient. -/
+theorem layout_surj (j : ℕ) (hj : j < 256) : ∃ p < 256, layout p = j :=
+  ⟨layout j, layout_lt j hj, layout_layout j hj⟩
+
 /-! ## Bytes and fields -/
 
 /-- Reading a list after a write. -/
@@ -257,7 +263,7 @@ theorem bitlen_t1Max : bitlen t1Max = 10 := by decide +kernel
 most `75423752` in magnitude. -/
 theorem t1_hat_spec (packed : Slice U8) (h : packed.length = 320) :
     mid.mldsa.t1_hat packed ⦃ r =>
-      toPoly r = ntt ((simpleBitUnpack (bv packed.val) t1Max).map fun c => ofInt (c * 2 ^ d : ℕ)) ∧
+      nttPoly r = ntt ((simpleBitUnpack (bv packed.val) t1Max).map fun c => ofInt (c * 2 ^ d : ℕ)) ∧
       ∀ i < 256, |(r.val[i]!).val| ≤ 75423752 ⦄ := by
   unfold mid.mldsa.t1_hat
   step with unpack_t1_spec packed (by omega) as ⟨t1, ht1⟩
@@ -304,9 +310,8 @@ theorem unpack_z_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (b
   · obtain rfl : bits = 17#u32 := UScalar.eq_of_val_eq h
     simp only [hbits, bind_ok]
     split
-    · simp only [try_from_ok 576#usize a (by rw [ha]; rfl), bind_ok, core.result.Result.expect,
-        low.aarch64.mldsa.mldsa_polyz_unpack_17]
-      step with polyzUnpack17_axiom r _ _ polyz_unpack_17_indices_eq as ⟨r', hr'⟩
+    · simp only [try_from_ok 576#usize a (by rw [ha]; rfl), bind_ok, core.result.Result.expect]
+      step with mldsa_polyz_unpack_17_spec r _ as ⟨r', hr'⟩
       intro i hi
       rw [hr' i hi]
       simp [h, Std.Array.from_val]
@@ -317,9 +322,8 @@ theorem unpack_z_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (b
     split
     · rename_i heq
       exact absurd heq (by decide)
-    · simp only [try_from_ok 640#usize a (by rw [ha]; rfl), bind_ok, core.result.Result.expect,
-        low.aarch64.mldsa.mldsa_polyz_unpack_19]
-      step with polyzUnpack19_axiom r _ _ polyz_unpack_19_indices_eq as ⟨r', hr'⟩
+    · simp only [try_from_ok 640#usize a (by rw [ha]; rfl), bind_ok, core.result.Result.expect]
+      step with mldsa_polyz_unpack_19_spec r _ as ⟨r', hr'⟩
       intro i hi
       rw [hr' i hi]
       simp [h, Std.Array.from_val]
@@ -329,11 +333,11 @@ theorem unpack_z_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (b
 theorem ntt_all_spec (polys : Slice low.generic.mldsa_poly.MldsaPoly)
     (hb : ∀ k < polys.length, ∀ i < 256, |((polys.val[k]!).val[i]!).val| ≤ 8380416) :
     mid.mldsa.ntt_all polys ⦃ r => r.length = polys.length ∧ ∀ k < polys.length,
-      toPoly (r.val[k]!) = ntt (toPoly (polys.val[k]!)) ∧
+      nttPoly (r.val[k]!) = ntt (toPoly (polys.val[k]!)) ∧
         ∀ i < 256, |((r.val[k]!).val[i]!).val| ≤ 75423752 ⦄ := by
   unfold mid.mldsa.ntt_all mid.mldsa.ntt_all_loop
   apply WP.spec_mono (range_loop polys.length (fun j (s : Slice low.generic.mldsa_poly.MldsaPoly) =>
-    s.length = polys.length ∧ (∀ k < j, toPoly (s.val[k]!) = ntt (toPoly (polys.val[k]!)) ∧
+    s.length = polys.length ∧ (∀ k < j, nttPoly (s.val[k]!) = ntt (toPoly (polys.val[k]!)) ∧
         ∀ i < 256, |((s.val[k]!).val[i]!).val| ≤ 75423752) ∧
       ∀ k, j ≤ k → s.val[k]! = polys.val[k]!) _ _ _ polys (by simp) (by simp)
     ⟨rfl, fun k hk => by simp at hk, fun k _ => rfl⟩)
@@ -385,14 +389,6 @@ theorem zInts_abs (sig : List U8) (ct zp bits k i : ℕ) : |zInts sig ct zp bits
   have h2 : ((2 : ℕ) ^ (bits + 1) : ℤ) = 2 * 2 ^ bits := by push_cast; ring
   rw [abs_le]
   constructor <;> push_cast at * <;> omega
-
-/-- `mldsa_chknorm`: 1 if a coefficient's magnitude reaches the bound, else 0. -/
-theorem chknorm_spec (a : Coeffs) (bound : U64) (hbound : bound.val < 2 ^ 31)
-    (hb : ∀ i < 256, |(a.val[i]!).val| < 2 ^ 31) :
-    low.aarch64.mldsa.mldsa_chknorm a bound ⦃ r =>
-      r.val = if ∃ i < 256, (bound.val : ℤ) ≤ |(a.val[i]!).val| then 1 else 0 ⦄ := by
-  unfold low.aarch64.mldsa.mldsa_chknorm
-  exact chknorm_axiom a bound hbound hb
 
 /-- `unpack_signature_z`'s loop unpacks each of the first `L` polynomials of
 `z`, and its flag is zero just if each coefficient's magnitude is below
@@ -522,7 +518,7 @@ theorem unpack_signature_z_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK 
     mid.mldsa.unpack_signature_z P sig z ⦃ r =>
       (r.1 = true ↔ ∀ k < L.val, ∀ i < 256, |zInts sig.val CT.val ZP.val bits.val k i| < G.val - B.val) ∧
       (r.1 = true → r.2.length = L.val ∧ ∀ k < L.val,
-        toPoly (r.2.val[k]!) = ntt (rind.spec.s2n.mldsa.poly (zInts sig.val CT.val ZP.val bits.val k)) ∧
+        nttPoly (r.2.val[k]!) = ntt (rind.spec.s2n.mldsa.poly (zInts sig.val CT.val ZP.val bits.val k)) ∧
           ∀ i < 256, |((r.2.val[k]!).val[i]!).val| ≤ 75423752) ⦄ := by
   unfold mid.mldsa.unpack_signature_z
   simp only [hL, bind_ok]

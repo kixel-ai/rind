@@ -27,12 +27,12 @@ theorem ntt_y_spec (L : Usize) (scratch : Slice Coeffs) (hl : 2 * L.val ≤ scra
     (hb : ∀ m < L.val, ∀ j < 256, |((scratch.val[m]!).val[j]!).val| ≤ 8380416) :
     mid.mldsa.attempt_loop0 { start := 0#usize, «end» := L } scratch L ⦃ r => r.length = scratch.length ∧
       (∀ m < L.val, r.val[m]! = scratch.val[m]!) ∧
-      ∀ m < L.val, toPoly (r.val[L.val + m]!) = ntt (toPoly (scratch.val[m]!)) ∧
+      ∀ m < L.val, nttPoly (r.val[L.val + m]!) = ntt (toPoly (scratch.val[m]!)) ∧
         ∀ j < 256, |((r.val[L.val + m]!).val[j]!).val| ≤ 75423752 ⦄ := by
   unfold mid.mldsa.attempt_loop0
   apply range_loop' (σ := Slice Coeffs) L.val
     (fun t (g : Slice Coeffs) => g.length = scratch.length ∧ (∀ m < L.val, g.val[m]! = scratch.val[m]!) ∧
-      ∀ m < t, toPoly (g.val[L.val + m]!) = ntt (toPoly (scratch.val[m]!)) ∧
+      ∀ m < t, nttPoly (g.val[L.val + m]!) = ntt (toPoly (scratch.val[m]!)) ∧
         ∀ j < 256, |((g.val[L.val + m]!).val[j]!).val| ≤ 75423752) _ _ _
     { start := 0#usize, «end» := L } scratch rfl (by simp) ⟨rfl, fun _ _ => rfl, fun m hm => by simp at hm⟩
   rintro it g he' hs' ⟨hgl, hlo, hinv⟩
@@ -83,11 +83,11 @@ def w1Vec (γ : ℕ) (w : Poly) : Vector ℕ 256 := w.map fun c => (highBits γ 
 /-- One row of `w`, after `caddq`, as the routines' Montgomery factors cancel. -/
 theorem w_row_eq (s s1 : Slice Coeffs) (a2 a5 a6 : Coeffs) (Arow yHat : List Poly)
     (hl : Arow.length = s.length) (hyl : yHat.length = s.length)
-    (hA : ∀ m < s.length, ∀ j < 256, (toPoly (s.val[m]!))[j]! = (Arow[m]!)[j]!)
-    (hY : ∀ m < s.length, ∀ j < 256, (toPoly (s1.val[m]!))[j]! = (yHat[m]!)[j]!)
+    (hA : ∀ m < s.length, ∀ j < 256, (nttPoly (s.val[m]!))[j]! = (Arow[m]!)[j]!)
+    (hY : ∀ m < s.length, ∀ j < 256, (nttPoly (s1.val[m]!))[j]! = (yHat[m]!)[j]!)
     (h2 : ∀ j < 256, (a2.val[j]!).val * 2 ^ 32 ≡ ∑ k ∈ Finset.range s.length,
       ((s.val[k]!).val[j]!).val * ((s1.val[k]!).val[j]!).val [ZMOD 8380417])
-    (h5 : ∀ j < 256, (toPoly a5)[j]! = (2 : Zq) ^ 32 * (nttInv (toPoly a2))[j]!)
+    (h5 : ∀ j < 256, (toPoly a5)[j]! = (2 : Zq) ^ 32 * (nttInv (nttPoly a2))[j]!)
     (h6 : ∀ j < 256, (a6.val[j]!).val = (a5.val[j]!).val % 8380417) :
     ∀ j < 256, (toPoly a6)[j]! = (wRow Arow yHat)[j]! := by
   intro j hj
@@ -98,7 +98,7 @@ theorem w_row_eq (s s1 : Slice Coeffs) (a2 a5 a6 : Coeffs) (Arow yHat : List Pol
   apply nttInv_scale _ _ _ j hj
   intro i hi
   simp only [Nat.cast_ofNat]
-  rw [accRow_get _ _ (by rw [hl, hyl]) i hi, acc_zq _ _ _ i hi (h2 i hi), hl]
+  rw [accRow_get _ _ (by rw [hl, hyl]) i hi, acc_zq _ _ _ i hi (h2 _ (layout_lt i hi)), hl]
   exact Finset.sum_congr rfl fun k hk => by
     rw [hA k (Finset.mem_range.1 hk) i hi, hY k (Finset.mem_range.1 hk) i hi]
 
@@ -178,9 +178,9 @@ theorem w_rows_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
     (a : Slice Coeffs) (ha : K.val * L.val ≤ a.length)
     (Ahat : List (List Poly)) (hAl : ∀ i < K.val, (Ahat[i]!).length = L.val)
     (hA : ∀ i < K.val, ∀ m < L.val, ∀ j < 256,
-      ((a.val[i * L.val + m]!).val[j]!).val = ((((Ahat[i]!)[m]!)[j]!).val : ℤ))
+      ((a.val[i * L.val + m]!).val[layout j]!).val = ((((Ahat[i]!)[m]!)[j]!).val : ℤ))
     (y : Slice Coeffs) (hyl : y.length = 2 * L.val) (yHat : List Poly) (hyhl : yHat.length = L.val)
-    (hy : ∀ m < L.val, toPoly (y.val[L.val + m]!) = yHat[m]! ∧
+    (hy : ∀ m < L.val, nttPoly (y.val[L.val + m]!) = yHat[m]! ∧
       ∀ j < 256, |((y.val[L.val + m]!).val[j]!).val| ≤ 75423752)
     (w0 w1 : Slice Coeffs) (hw0 : w0.length = K.val) (hw1 : w1.length = K.val)
     (w1_packed : Std.Array U8 1024#usize) :
@@ -240,8 +240,9 @@ theorem w_rows_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
     step with pointwiseAcc_spec mp s s1 (by rw [hsL, hs1L]) (by rw [hsL]; exact hL)
       (fun m hm j hj => by
         rw [hsL] at hm
-        rw [hsA m hm, hA it.start.val hi m hm j hj]
-        have := (((Ahat[it.start.val]!)[m]!)[j]!).isLt
+        obtain ⟨p, hp, rfl⟩ := layout_surj j hj
+        rw [hsA m hm, hA it.start.val hi m hm p hp]
+        have := (((Ahat[it.start.val]!)[m]!)[p]!).isLt
         exact abs_le.mpr ⟨by omega, by omega⟩)
       (fun m hm j hj => by
         rw [hs1L] at hm
@@ -276,7 +277,7 @@ theorem w_rows_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
       (by rw [hAl _ hi, hsL]) (by rw [hyhl, hsL])
       (fun m hm j hj => by
         rw [hsL] at hm
-        rw [toPoly_get _ _ hj, hsA m hm, hA it.start.val hi m hm j hj, ofInt_eq_cast, zq_cast])
+        rw [nttPoly_get _ _ hj, hsA m hm, hA it.start.val hi m hm j hj, ofInt_eq_cast, zq_cast])
       (fun m hm j hj => by
         rw [hsL] at hm
         rw [hs1Y m hm, (hy m hm).1])
@@ -358,9 +359,9 @@ theorem rejected_spec (c : U64) : mid.mldsa.rejected c ⦃ b => (b = true ↔ c.
     exact h (by rw [e]; rfl)
 
 /-- `NTT⁻¹(ĉ ∘ ŝ)`, as `pointwise` then `intt` compute it. -/
-theorem cs_row (a b a1 a2 : Coeffs) (cHat sHat : Poly) (ha : toPoly a = cHat) (hb : toPoly b = sHat)
-    (h1 : ∀ i < 256, (toPoly a1)[i]! * (2 : Zq) ^ 32 = (toPoly a)[i]! * (toPoly b)[i]!)
-    (h2 : ∀ j < 256, (toPoly a2)[j]! = (2 : Zq) ^ 32 * (nttInv (toPoly a1))[j]!) :
+theorem cs_row (a b a1 a2 : Coeffs) (cHat sHat : Poly) (ha : nttPoly a = cHat) (hb : nttPoly b = sHat)
+    (h1 : ∀ i < 256, (nttPoly a1)[i]! * (2 : Zq) ^ 32 = (nttPoly a)[i]! * (nttPoly b)[i]!)
+    (h2 : ∀ j < 256, (toPoly a2)[j]! = (2 : Zq) ^ 32 * (nttInv (nttPoly a1))[j]!) :
     ∀ j < 256, (toPoly a2)[j]! = (nttInv (multiplyNTT cHat sHat))[j]! := by
   intro j hj
   rw [h2 j hj]
@@ -396,11 +397,11 @@ theorem z_rows_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
     (hGv : G.val = 2 ^ bits.val) (hBv : 0 ≤ B.val ∧ B.val ≤ 1000)
     (expanded : Slice Coeffs) (hel : KL.val + L.val ≤ expanded.length) (hKL : KL.val + L.val ≤ 100)
     (s1Hat : List Poly)
-    (hs1 : ∀ m < L.val, toPoly (expanded.val[KL.val + m]!) = s1Hat[m]! ∧
+    (hs1 : ∀ m < L.val, nttPoly (expanded.val[KL.val + m]!) = s1Hat[m]! ∧
       ∀ j < 256, |((expanded.val[KL.val + m]!).val[j]!).val| ≤ 75423752)
     (y : Slice Coeffs) (hyl : L.val ≤ y.length) (yv : List IPoly)
     (hy : ∀ m < L.val, ∀ j < 256, ((y.val[m]!).val[j]!).val = (yv[m]!)[j]! ∧ |(yv[m]!)[j]!| ≤ 2 ^ 19)
-    (a : Coeffs) (cHat : Poly) (ha : toPoly a = cHat) (hab : ∀ j < 256, |(a.val[j]!).val| ≤ 75423752)
+    (a : Coeffs) (cHat : Poly) (ha : nttPoly a = cHat) (hab : ∀ j < 256, |(a.val[j]!).val| ≤ 75423752)
     (sig : Slice U8) (hsl : CT.val + ZP.val * L.val ≤ sig.length) (tmp : Coeffs) :
     mid.mldsa.attempt_loop2 P CT { start := 0#usize, «end» := L } expanded sig KL y a tmp ⦃ r =>
       r.1.length = sig.length ∧
@@ -446,7 +447,7 @@ theorem z_rows_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
       fun j hj => by rw [hmp1v]; exact hy _ hm j hj
     step with add_spec a2 mp1 ha2b (fun j hj => by
       rw [(hyv j hj).1]; exact le_trans (hyv j hj).2 (by norm_num)) as ⟨t1, ht1⟩
-    step with reduce_spec t1 (fun j hj => by
+    step with mldsa_reduce_spec t1 (fun j hj => by
       rw [ht1 j hj, (hyv j hj).1, show (2 : ℤ) ^ 24 = 16777216 by norm_num]
       have h1 := abs_le.mp (ha2b j hj)
       have h2 := abs_le.mp (hyv j hj).2
@@ -584,11 +585,11 @@ theorem r_rows_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
     (expanded : Slice Coeffs) (hel : KL.val + L.val + K.val + K.val ≤ expanded.length)
     (hKLv : KL.val + L.val + K.val + K.val ≤ 100)
     (s2Hat t0Hat : List Poly)
-    (hs2 : ∀ i < K.val, toPoly (expanded.val[KL.val + L.val + i]!) = s2Hat[i]! ∧
+    (hs2 : ∀ i < K.val, nttPoly (expanded.val[KL.val + L.val + i]!) = s2Hat[i]! ∧
       ∀ j < 256, |((expanded.val[KL.val + L.val + i]!).val[j]!).val| ≤ 75423752)
-    (ht0 : ∀ i < K.val, toPoly (expanded.val[KL.val + L.val + K.val + i]!) = t0Hat[i]! ∧
+    (ht0 : ∀ i < K.val, nttPoly (expanded.val[KL.val + L.val + K.val + i]!) = t0Hat[i]! ∧
       ∀ j < 256, |((expanded.val[KL.val + L.val + K.val + i]!).val[j]!).val| ≤ 75423752)
-    (a : Coeffs) (cHat : Poly) (ha : toPoly a = cHat) (hab : ∀ j < 256, |(a.val[j]!).val| ≤ 75423752)
+    (a : Coeffs) (cHat : Poly) (ha : nttPoly a = cHat) (hab : ∀ j < 256, |(a.val[j]!).val| ≤ 75423752)
     (hcs : ∀ i < K.val, ∀ j < 256, ∃ e : ℤ, (csRow cHat (s2Hat[i]!))[j]! = ofInt e ∧ |e| ≤ β)
     (W : ℕ → Poly) (w0 : Slice Coeffs) (hw0 : w0.length = K.val)
     (hw : ∀ i < K.val, ∀ j < 256, ((w0.val[i]!).val[j]!).val = (decompose γ ((W i)[j]!)).2)
@@ -650,7 +651,7 @@ theorem r_rows_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
     subst hback1
     rw [set_get_self] at hmp3
     subst mp3
-    step with reduce_spec mp2 (fun j hj => by
+    step with mldsa_reduce_spec mp2 (fun j hj => by
       have h1 := abs_le.mp (ha2b j hj)
       have h2 := abs_le.mp (hlob it.start.val j)
       rw [hmp2 j hj, hlo j hj, show (2 : ℤ) ^ 24 = 16777216 by norm_num]
@@ -720,7 +721,7 @@ theorem r_rows_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
       step with mldsa_pointwise_spec a2 a mp5 hab (by rw [hmp5v]; exact (ht0 _ hi).2) as ⟨a4, ha4, ha4b⟩
       step with mldsa_intt_spec a4 ha4b as ⟨a5, ha5, ha5b⟩
       have hct0 := cs_row a mp5 a4 a5 cHat (t0Hat[it.start.val]!) ha (by rw [hmp5v]; exact (ht0 _ hi).1) ha4 ha5
-      step with reduce_spec a5 (fun j hj => le_trans (ha5b j hj) (by norm_num)) as ⟨a6, ha6⟩
+      step with mldsa_reduce_spec a5 (fun j hj => le_trans (ha5b j hj) (by norm_num)) as ⟨a6, ha6⟩
       have hz6 : ∀ j < 256, ofInt (a6.val[j]!).val = (csRow cHat (t0Hat[it.start.val]!))[j]! := fun j hj => by
         rw [ofInt_of_modEq (ha6 j hj).1, ← toPoly_get _ _ hj, hct0 j hj, csRow]
       have hcen6 : ∀ j < 256, ((γ : ℤ) ≤ |(a6.val[j]!).val| ↔
@@ -1219,14 +1220,14 @@ theorem attempt_rust_spec (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.Par
     (expanded : Slice Coeffs) (hel : K.val * L.val + L.val + K.val + K.val ≤ expanded.length)
     (Ahat : List (List Poly)) (hAl : ∀ i < K.val, (Ahat[i]!).length = L.val)
     (hA : ∀ i < K.val, ∀ m < L.val, ∀ j < 256,
-      ((expanded.val[i * L.val + m]!).val[j]!).val = ((((Ahat[i]!)[m]!)[j]!).val : ℤ))
+      ((expanded.val[i * L.val + m]!).val[layout j]!).val = ((((Ahat[i]!)[m]!)[j]!).val : ℤ))
     (s1Hat s2Hat t0Hat : List Poly) (s2 : List IPoly)
-    (hS1 : ∀ m < L.val, toPoly (expanded.val[K.val * L.val + m]!) = s1Hat[m]! ∧
+    (hS1 : ∀ m < L.val, nttPoly (expanded.val[K.val * L.val + m]!) = s1Hat[m]! ∧
       ∀ j < 256, |((expanded.val[K.val * L.val + m]!).val[j]!).val| ≤ 75423752)
-    (hS2 : ∀ i < K.val, toPoly (expanded.val[K.val * L.val + L.val + i]!) = s2Hat[i]! ∧
+    (hS2 : ∀ i < K.val, nttPoly (expanded.val[K.val * L.val + L.val + i]!) = s2Hat[i]! ∧
       ∀ j < 256, |((expanded.val[K.val * L.val + L.val + i]!).val[j]!).val| ≤ 75423752)
     (hs2 : ∀ i < K.val, s2Hat[i]! = ntt (toRq (s2[i]!)) ∧ ∀ j < 256, |(s2[i]!)[j]!| ≤ (η : ℤ))
-    (hT0 : ∀ i < K.val, toPoly (expanded.val[K.val * L.val + L.val + K.val + i]!) = t0Hat[i]! ∧
+    (hT0 : ∀ i < K.val, nttPoly (expanded.val[K.val * L.val + L.val + K.val + i]!) = t0Hat[i]! ∧
       ∀ j < 256, |((expanded.val[K.val * L.val + L.val + K.val + i]!).val[j]!).val| ≤ 75423752)
     (mu rho : Std.Array U8 64#usize) (kappa : U16) (hk : kappa.val + L.val ≤ 2 ^ 16)
     (scratch : Slice Coeffs) (hsc : scratch.length = 2 * L.val + 2 * K.val)
@@ -1299,7 +1300,7 @@ theorem attempt_rust_spec (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.Par
     rw [hyHat, yHatOf, list_map_get _ _ _ (by rw [hyl]; exact hm)]
   have hyget : ∀ m < 2 * L.val, y.val[m]! = sc2.val[m]! := fun m hm => by
     rw [hyv', hi2L, take_get _ _ _ (by omega)]
-  have hyhat : ∀ m < L.val, toPoly (y.val[L.val + m]!) = yHat[m]! ∧
+  have hyhat : ∀ m < L.val, nttPoly (y.val[L.val + m]!) = yHat[m]! ∧
       ∀ j < 256, |((y.val[L.val + m]!).val[j]!).val| ≤ 75423752 := fun m hm => by
     rw [hyget _ (by omega), (hsc2hi m hm).1, hyHget m hm, toPoly_toRq _ _ (hy2 m hm)]
     exact ⟨rfl, (hsc2hi m hm).2⟩

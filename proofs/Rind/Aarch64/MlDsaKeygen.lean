@@ -301,20 +301,21 @@ theorem public_slice_ok {T : Type} (s : Slice T) : low.ct.public_slice s = ok s 
   simp [low.ct.public_slice]
 
 /-- `expanded` holds what `sign_internal` reads of private key `sk`: `Â = ExpandA(ρ)`,
-and `NTT(s₁)`, `NTT(s₂)` and `NTT(t₀)` in rind's reduced form, for `skDecode(sk)`'s `ρ`,
-`s₁`, `s₂` and `t₀`, with `s₂` within `η`. -/
+and `NTT(s₁)`, `NTT(s₂)` and `NTT(t₀)` in rind's reduced form, all in the routines'
+coefficient order (`layout`), for `skDecode(sk)`'s `ρ`, `s₁`, `s₂` and `t₀`, with `s₂`
+within `η`. -/
 def Holds (p : Params) (b : Bounds) (sk : List Byte) (expanded : Slice Coeffs) : Prop :=
   ∀ ρ Kb tr s1 s2 t0, skDecode p sk = (ρ, Kb, tr, s1, s2, t0) →
   ∀ Ahat, expandA p b ρ = some Ahat →
     p.k * p.ℓ + p.ℓ + p.k + p.k ≤ expanded.length ∧
     (∀ i < p.k, ∀ m < p.ℓ, ∀ j < 256,
-      ((expanded.val[i * p.ℓ + m]!).val[j]!).val = ((((Ahat[i]!)[m]!)[j]!).val : ℤ)) ∧
-    (∀ m < p.ℓ, toPoly (expanded.val[p.k * p.ℓ + m]!) = ntt (toRq (s1[m]!)) ∧
+      ((expanded.val[i * p.ℓ + m]!).val[layout j]!).val = ((((Ahat[i]!)[m]!)[j]!).val : ℤ)) ∧
+    (∀ m < p.ℓ, nttPoly (expanded.val[p.k * p.ℓ + m]!) = ntt (toRq (s1[m]!)) ∧
       ∀ j < 256, |((expanded.val[p.k * p.ℓ + m]!).val[j]!).val| ≤ 75423752) ∧
-    (∀ i < p.k, toPoly (expanded.val[p.k * p.ℓ + p.ℓ + i]!) = ntt (toRq (s2[i]!)) ∧
+    (∀ i < p.k, nttPoly (expanded.val[p.k * p.ℓ + p.ℓ + i]!) = ntt (toRq (s2[i]!)) ∧
       ∀ j < 256, |((expanded.val[p.k * p.ℓ + p.ℓ + i]!).val[j]!).val| ≤ 75423752) ∧
     (∀ i < p.k, ∀ j < 256, |(s2[i]!)[j]!| ≤ (p.η : ℤ)) ∧
-    (∀ i < p.k, toPoly (expanded.val[p.k * p.ℓ + p.ℓ + p.k + i]!) = ntt (toRq (t0[i]!)) ∧
+    (∀ i < p.k, nttPoly (expanded.val[p.k * p.ℓ + p.ℓ + p.k + i]!) = ntt (toRq (t0[i]!)) ∧
       ∀ j < 256, |((expanded.val[p.k * p.ℓ + p.ℓ + p.k + i]!).val[j]!).val| ≤ 75423752)
 
 set_option maxHeartbeats 1000000 in
@@ -497,7 +498,7 @@ theorem keygen_spec (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
   have hs22g : ∀ j < K.val * L.val + L.val + K.val, s22.val[j]! = (back20 s21).val[j]! := fun j hj => by
     rw [hs22, take_get _ _ _ (by rw [hi11, hi10, hi5]; clear * - hj; omega)]
   have hAx : ∀ i < K.val, ∀ j < L.val, ∀ c < 256,
-      (toPoly (s22.val[i * L.val + j]!))[c]! = ((Ahat[i]!)[j]!)[c]! ∧
+      (nttPoly (s22.val[i * L.val + j]!))[c]! = ((Ahat[i]!)[j]!)[c]! ∧
         |((s22.val[i * L.val + j]!).val[c]!).val| ≤ 8380416 := by
     intro i hi j hj c hc
     have hidx : i * L.val + j < K.val * L.val := by
@@ -507,16 +508,20 @@ theorem keygen_spec (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
       omega
     have hs21v : s21.val.length = K.val * L.val := hs21l'
     have hb15v : (back15 s16).val.length = expanded.length := hb15l
-    rw [hs22g _ (by clear * - hidx; omega), hback20,
-      List.getElem!_setSlice!_middle _ _ _ _ ⟨Nat.zero_le _, by rw [Nat.sub_zero, hs21v]; exact hidx, by
-        rw [hb15v, hel]; clear * - hidx; omega⟩, Nat.sub_zero, toPoly_get _ _ hc, hs21 i hi j hj c hc, ofInt_eq_cast, zq_cast]
-    refine ⟨rfl, ?_⟩
+    have hval : ∀ c < 256, ((s22.val[i * L.val + j]!).val[layout c]!).val = ((((Ahat[i]!)[j]!)[c]!).val : ℤ) :=
+      fun c hc => by
+        rw [hs22g _ (by clear * - hidx; omega), hback20,
+          List.getElem!_setSlice!_middle _ _ _ _ ⟨Nat.zero_le _, by rw [Nat.sub_zero, hs21v]; exact hidx, by
+            rw [hb15v, hel]; clear * - hidx; omega⟩, Nat.sub_zero, hs21 i hi j hj c hc]
+    refine ⟨by rw [nttPoly_get _ _ hc, hval c hc, ofInt_eq_cast, zq_cast], ?_⟩
+    obtain ⟨c, hc', rfl⟩ := layout_surj c hc
+    rw [hval c hc']
     have hlt := (((Ahat[i]!)[j]!)[c]!).isLt
     have hq : q = 8380417 := rfl
     rw [abs_of_nonneg (by positivity)]
     clear * - hlt hq
     omega
-  have hS1x : ∀ j < L.val, ∀ c < 256, (toPoly (s22.val[K.val * L.val + j]!))[c]! = (s1Hat[j]!)[c]! ∧
+  have hS1x : ∀ j < L.val, ∀ c < 256, (nttPoly (s22.val[K.val * L.val + j]!))[c]! = (s1Hat[j]!)[c]! ∧
       |((s22.val[K.val * L.val + j]!).val[c]!).val| ≤ 75423752 := by
     intro j hj c hc
     rw [hs22g _ (by clear * - hj; omega), hb20 _ (by rw [hs21l']; clear * -; omega), ← hi5, hb15 j hj]

@@ -62,11 +62,11 @@ theorem accRow_get (Arow zHat : List Poly) (hl : Arow.length = zHat.length) (j :
 /-- One row of `t`, after `caddq`, as the routines' Montgomery factors cancel. -/
 theorem t_row_eq (s s1 : Slice Coeffs) (s2 a2 a5 t1 a6 a7 : Coeffs) (Arow s1Hat : List Poly) (s2i : IPoly)
     (hl : Arow.length = s.length) (hsl : s1Hat.length = s.length)
-    (hA : ∀ m < s.length, ∀ j < 256, (toPoly (s.val[m]!))[j]! = (Arow[m]!)[j]!)
-    (hS : ∀ m < s.length, ∀ j < 256, (toPoly (s1.val[m]!))[j]! = (s1Hat[m]!)[j]!)
+    (hA : ∀ m < s.length, ∀ j < 256, (nttPoly (s.val[m]!))[j]! = (Arow[m]!)[j]!)
+    (hS : ∀ m < s.length, ∀ j < 256, (nttPoly (s1.val[m]!))[j]! = (s1Hat[m]!)[j]!)
     (h2 : ∀ j < 256, (a2.val[j]!).val * 2 ^ 32 ≡ ∑ k ∈ Finset.range s.length,
       ((s.val[k]!).val[j]!).val * ((s1.val[k]!).val[j]!).val [ZMOD 8380417])
-    (h5 : ∀ j < 256, (toPoly a5)[j]! = (2 : Zq) ^ 32 * (nttInv (toPoly a2))[j]!)
+    (h5 : ∀ j < 256, (toPoly a5)[j]! = (2 : Zq) ^ 32 * (nttInv (nttPoly a2))[j]!)
     (ht : ∀ j < 256, (t1.val[j]!).val = (a5.val[j]!).val + (s2.val[j]!).val)
     (hs2 : ∀ j < 256, (s2.val[j]!).val = s2i[j]!)
     (h6 : ∀ j < 256, (a6.val[j]!).val ≡ (t1.val[j]!).val [ZMOD 8380417])
@@ -85,7 +85,7 @@ theorem t_row_eq (s s1 : Slice Coeffs) (s2 a2 a5 t1 a6 a7 : Coeffs) (Arow s1Hat 
   apply nttInv_scale _ _ _ j hj
   intro i hi
   simp only [Nat.cast_ofNat]
-  rw [accRow_get _ _ (by rw [hl, hsl]) i hi, acc_zq _ _ _ i hi (h2 i hi), hl]
+  rw [accRow_get _ _ (by rw [hl, hsl]) i hi, acc_zq _ _ _ i hi (h2 _ (layout_lt i hi)), hl]
   exact Finset.sum_congr rfl fun k hk => by
     rw [hA k (Finset.mem_range.1 hk) i hi, hS k (Finset.mem_range.1 hk) i hi]
 
@@ -121,9 +121,9 @@ theorem compute_t_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (
     (polys : Slice Coeffs) (hpl : polys.length = K.val * L.val + L.val + K.val)
     (Ahat : List (List Poly)) (s1Hat : List Poly) (s2 : List IPoly)
     (hAl : ∀ i < K.val, (Ahat[i]!).length = L.val) (hs1l : s1Hat.length = L.val)
-    (hA : ∀ i < K.val, ∀ j < L.val, ∀ c < 256, (toPoly (polys.val[i * L.val + j]!))[c]! = ((Ahat[i]!)[j]!)[c]! ∧
+    (hA : ∀ i < K.val, ∀ j < L.val, ∀ c < 256, (nttPoly (polys.val[i * L.val + j]!))[c]! = ((Ahat[i]!)[j]!)[c]! ∧
       |((polys.val[i * L.val + j]!).val[c]!).val| ≤ 8380416)
-    (hS1 : ∀ j < L.val, ∀ c < 256, (toPoly (polys.val[K.val * L.val + j]!))[c]! = (s1Hat[j]!)[c]! ∧
+    (hS1 : ∀ j < L.val, ∀ c < 256, (nttPoly (polys.val[K.val * L.val + j]!))[c]! = (s1Hat[j]!)[c]! ∧
       |((polys.val[K.val * L.val + j]!).val[c]!).val| ≤ 75423752)
     (hS2 : ∀ i < K.val, ∀ c < 256, ((polys.val[K.val * L.val + L.val + i]!).val[c]!).val = (s2[i]!)[c]! ∧
       |(s2[i]!)[c]!| ≤ 15)
@@ -200,7 +200,7 @@ theorem compute_t_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (
       intro j hj; rw [hmpv]; exact hS2 _ hi j hj
     step with add_spec a1 mp (fun j hj => ha1b j hj)
       (fun j hj => by rw [(hmpb j hj).1]; exact le_trans (hmpb j hj).2 (by norm_num)) as ⟨t1, ht1⟩
-    step with reduce_spec t1 (fun j hj => by
+    step with mldsa_reduce_spec t1 (fun j hj => by
       rw [ht1 j hj, show ((2 : ℤ) ^ 24) = 16777216 by norm_num]
       have h1 := abs_le.mp (ha1b j hj)
       have h2 := abs_le.mp (hmpb j hj).2

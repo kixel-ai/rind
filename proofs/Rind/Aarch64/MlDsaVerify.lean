@@ -21,7 +21,7 @@ namespace MlDsaVerify
 open MlKemCoding MlDsaRoutines MlDsaPack MlDsaBall MlDsaExpand MlDsaHints MlDsaW1
 open rind.spec.s2n.mldsa Fin.CommRing
 
-/-! ## `sub` and `mldsa_reduce` -/
+/-! ## `sub` -/
 
 /-- `sub` subtracts coefficientwise, for coefficients at most `q - 1` in
 magnitude. -/
@@ -68,67 +68,6 @@ theorem sub_spec (a b : Coeffs) (ha : ∀ i < 256, |(a.val[i]!).val| ≤ 8380416
 /-- A value of `i32`'s range, reduced as `i32` arithmetic wraps. -/
 theorem bmod32 (v : ℤ) (h1 : -2147483648 ≤ v) (h2 : v < 2147483648) : v.bmod (2 ^ 32) = v :=
   Int.bmod_eq_of_le (by norm_num; omega) (by norm_num; omega)
-
-/-- The generic `mldsa_reduce` keeps each coefficient modulo `q` and brings it
-within `2 ^ 22 + 16382` in magnitude, for coefficients at most `2 ^ 24` in
-magnitude: it subtracts `t q` for `t = ⌊(x + 2 ^ 22) / 2 ^ 23⌋`, at most 2 in
-magnitude. -/
-theorem reduce_spec (a : Coeffs) (ha : ∀ i < 256, |(a.val[i]!).val| ≤ 2 ^ 24) :
-    low.generic.mldsa_poly.mldsa_reduce a ⦃ r => ∀ i < 256,
-      (r.val[i]!).val ≡ (a.val[i]!).val [ZMOD 8380417] ∧ |(r.val[i]!).val| ≤ 4210686 ⦄ := by
-  unfold low.generic.mldsa_poly.mldsa_reduce low.generic.mldsa_poly.mldsa_reduce_loop
-  have hal : a.val.length = 256 := a.property
-  simp only [lift, bind_ok]
-  apply range_loop' (σ := Coeffs) 256
-    (fun t (g : Coeffs) =>
-      (∀ i < t, (g.val[i]!).val ≡ (a.val[i]!).val [ZMOD 8380417] ∧ |(g.val[i]!).val| ≤ 4210686) ∧
-      ∀ i, t ≤ i → g.val[i]! = a.val[i]!) _ _ _
-    { start := 0#usize, «end» := _ } a (by simp) (by simp)
-    ⟨fun i hi => by simp at hi, fun _ _ => rfl⟩
-  rintro it g he' hs' ⟨hinv, hrest⟩
-  unfold low.generic.mldsa_poly.mldsa_reduce_loop.body
-  step as ⟨o', it1, ho, he1⟩
-  split_ifs at ho with hlt
-  · obtain ⟨rfl, hst⟩ := ho
-    have hgl : g.val.length = 256 := g.property
-    step*
-    have hj : it.start.val < 256 := by omega
-    have hx : i.val = (a.val[it.start.val]!).val := by
-      rw [i_post, ← getElem!_pos g.val _ (by omega), hrest _ le_rfl]
-    have hxb := abs_le.mp (ha _ hj)
-    generalize hxa : (a.val[it.start.val]!).val = x at hx hxb
-    have hi1 : i1.val = 2 ^ 22 := by
-      rw [i1_post]
-      simp only [I32.size, I32.numBits, IScalarTy.numBits, Int.shiftLeft_eq]
-      decide
-    have hi2 : i2.val = x + 2 ^ 22 := by
-      rw [i2_post, core.num.I32.wrapping_add_val_eq, hx, hi1]
-      exact bmod32 _ (by omega) (by omega)
-    have ht : t.val = (x + 2 ^ 22) / 2 ^ 23 := by
-      rw [t_post, hi2, Int.shiftRight_eq_div_pow]
-      rfl
-    have htb : -2 ≤ t.val ∧ t.val ≤ 2 := by rw [ht]; omega
-    have hQ : low.generic.mldsa_poly.Q.val = 8380417 := by rw [q_eq]; rfl
-    have hi3 : i3.val = t.val * 8380417 := by
-      rw [i3_post, core.num.I32.wrapping_mul_val_eq, hQ]
-      exact bmod32 _ (by omega) (by omega)
-    have hi4 : i4.val = x - t.val * 8380417 := by
-      rw [i4_post, core.num.I32.wrapping_sub_val_eq, hx, hi3]
-      exact bmod32 _ (by omega) (by omega)
-    refine ⟨by rw [he1]; exact he', hst, hj, fun k hk => ?_, fun k hk => ?_⟩
-    · rw [a1_post, Std.Array.set_val_eq, list_set_getElem! _ _ _ (by omega)]
-      by_cases hke : it.start.val = k
-      · subst hke
-        rw [ite_eq_left rfl, hi4, hxa]
-        exact ⟨Int.modEq_iff_dvd.mpr ⟨t.val, by ring⟩, abs_le.mpr ⟨by rw [ht]; omega, by rw [ht]; omega⟩⟩
-      · rw [ite_eq_right hke]
-        exact hinv k (by omega)
-    · rw [a1_post, Std.Array.set_val_eq, list_set_getElem! _ _ _ (by omega), ite_eq_right (by omega)]
-      exact hrest k (by omega)
-  · obtain ⟨rfl, hst⟩ := ho
-    simp only [WP.spec_ok]
-    intro i hi
-    exact hinv i (by omega)
 
 /-! ## A row of `w'_Approx`, in `R_q` -/
 
@@ -186,22 +125,22 @@ theorem nttInv_scale (g w : Poly) (h : ∀ i < 256, (g[i]! : Zq) * 2 ^ 32 = w[i]
 
 /-- The accumulated products, in `R_q`. -/
 theorem acc_zq (out : Coeffs) (A Z : Slice Coeffs) (i : ℕ) (hi : i < 256)
-    (h : (out.val[i]!).val * 2 ^ 32 ≡ ∑ k ∈ Finset.range A.length,
-      ((A.val[k]!).val[i]!).val * ((Z.val[k]!).val[i]!).val [ZMOD 8380417]) :
-    (toPoly out)[i]! * 2 ^ 32 =
-      ∑ k ∈ Finset.range A.length, (toPoly (A.val[k]!))[i]! * (toPoly (Z.val[k]!))[i]! := by
+    (h : (out.val[layout i]!).val * 2 ^ 32 ≡ ∑ k ∈ Finset.range A.length,
+      ((A.val[k]!).val[layout i]!).val * ((Z.val[k]!).val[layout i]!).val [ZMOD 8380417]) :
+    (nttPoly out)[i]! * 2 ^ 32 =
+      ∑ k ∈ Finset.range A.length, (nttPoly (A.val[k]!))[i]! * (nttPoly (Z.val[k]!))[i]! := by
   have := ofInt_of_modEq h
   rw [ofInt_eq_cast, ofInt_eq_cast] at this
   simp only [Int.cast_mul, Int.cast_pow, Int.cast_sum, Int.cast_ofNat] at this
-  rw [toPoly_get _ _ hi, ofInt_eq_cast, this]
+  rw [nttPoly_get _ _ hi, ofInt_eq_cast, this]
   refine Finset.sum_congr rfl fun k _ => ?_
-  rw [toPoly_get _ _ hi, toPoly_get _ _ hi, ofInt_eq_cast, ofInt_eq_cast]
+  rw [nttPoly_get _ _ hi, nttPoly_get _ _ hi, ofInt_eq_cast, ofInt_eq_cast]
 
 /-- A difference of coefficients, in `R_q`. -/
 theorem sub_zq (r a b : Coeffs) (i : ℕ) (hi : i < 256)
-    (h : (r.val[i]!).val = (a.val[i]!).val - (b.val[i]!).val) :
-    (toPoly r)[i]! = (toPoly a)[i]! - (toPoly b)[i]! := by
-  rw [toPoly_get _ _ hi, toPoly_get _ _ hi, toPoly_get _ _ hi, h, ofInt_eq_cast, ofInt_eq_cast,
+    (h : (r.val[layout i]!).val = (a.val[layout i]!).val - (b.val[layout i]!).val) :
+    (nttPoly r)[i]! = (nttPoly a)[i]! - (nttPoly b)[i]! := by
+  rw [nttPoly_get _ _ hi, nttPoly_get _ _ hi, nttPoly_get _ _ hi, h, ofInt_eq_cast, ofInt_eq_cast,
     ofInt_eq_cast]
   push_cast
   rfl
@@ -229,26 +168,20 @@ theorem coeff_of_nonneg (a : Coeffs) (ha : Canonical a) (j : Fin 256) (h0 : 0 �
     Int.emod_eq_of_lt (by omega) (by rw [hq]; have : q = 8380417 := rfl; omega)
   rw [this, Int.toNat_natCast, Nat.mod_eq_of_lt hlt]
 
-/-- `caddq`'s wrapper: each coefficient's representative in `[0, q)`. -/
-theorem mldsa_caddq_spec (a : Coeffs) (hb : ∀ i < 256, |(a.val[i]!).val| < 8380417) :
-    low.aarch64.mldsa.mldsa_caddq a ⦃ r => ∀ i < 256, (r.val[i]!).val = (a.val[i]!).val % 8380417 ⦄ := by
-  unfold low.aarch64.mldsa.mldsa_caddq
-  exact caddq_axiom a hb
-
 /-- One row after `caddq`: `w'_Approx[i]`, as the routines' Montgomery factors
 cancel. -/
 theorem row_eq (s s1 : Slice Coeffs) (t1 a1 a2 a3 w11 a4 a5 a6 : Coeffs)
     (Arow zHat : List Poly) (cHat t1i : Poly)
     (hl : Arow.length = s.length) (hzl : zHat.length = s.length)
-    (hA : ∀ m < s.length, ∀ j < 256, (toPoly (s.val[m]!))[j]! = (Arow[m]!)[j]!)
-    (hZ : ∀ m < s.length, ∀ j < 256, (toPoly (s1.val[m]!))[j]! = (zHat[m]!)[j]!)
-    (ht1 : toPoly t1 = t1i) (ha1 : toPoly a1 = cHat)
+    (hA : ∀ m < s.length, ∀ j < 256, (nttPoly (s.val[m]!))[j]! = (Arow[m]!)[j]!)
+    (hZ : ∀ m < s.length, ∀ j < 256, (nttPoly (s1.val[m]!))[j]! = (zHat[m]!)[j]!)
+    (ht1 : nttPoly t1 = t1i) (ha1 : nttPoly a1 = cHat)
     (h2 : ∀ j < 256, (a2.val[j]!).val * 2 ^ 32 ≡ ∑ k ∈ Finset.range s.length,
       ((s.val[k]!).val[j]!).val * ((s1.val[k]!).val[j]!).val [ZMOD 8380417])
-    (h3 : ∀ j < 256, (toPoly a3)[j]! * (2 : Zq) ^ 32 = (toPoly t1)[j]! * (toPoly a1)[j]!)
+    (h3 : ∀ j < 256, (nttPoly a3)[j]! * (2 : Zq) ^ 32 = (nttPoly t1)[j]! * (nttPoly a1)[j]!)
     (h11 : ∀ j < 256, (w11.val[j]!).val = (a2.val[j]!).val - (a3.val[j]!).val)
     (h4 : ∀ j < 256, (a4.val[j]!).val ≡ (w11.val[j]!).val [ZMOD 8380417])
-    (h5 : ∀ j < 256, (toPoly a5)[j]! = (2 : Zq) ^ 32 * (nttInv (toPoly a4))[j]!)
+    (h5 : ∀ j < 256, (toPoly a5)[j]! = (2 : Zq) ^ 32 * (nttInv (nttPoly a4))[j]!)
     (h6 : ∀ j < 256, (a6.val[j]!).val = (a5.val[j]!).val % 8380417) :
     ∀ j < 256, (toPoly a6)[j]! = (wApprox Arow zHat cHat t1i)[j]! := by
   intro j hj
@@ -258,17 +191,18 @@ theorem row_eq (s s1 : Slice Coeffs) (t1 a1 a2 a3 w11 a4 a5 a6 : Coeffs)
   rw [e6, h5 j hj, wApprox]
   apply nttInv_scale _ _ _ j hj
   intro i hi
-  have e4 : (toPoly a4)[i]! = (toPoly w11)[i]! := by
-    rw [toPoly_get _ _ hi, toPoly_get _ _ hi]
-    exact ofInt_of_modEq (h4 i hi)
-  have hsum : ∑ k ∈ Finset.range s.length, (toPoly (s.val[k]!))[i]! * (toPoly (s1.val[k]!))[i]! =
+  have hli := layout_lt i hi
+  have e4 : (nttPoly a4)[i]! = (nttPoly w11)[i]! := by
+    rw [nttPoly_get _ _ hi, nttPoly_get _ _ hi]
+    exact ofInt_of_modEq (h4 _ hli)
+  have hsum : ∑ k ∈ Finset.range s.length, (nttPoly (s.val[k]!))[i]! * (nttPoly (s1.val[k]!))[i]! =
       ∑ m ∈ Finset.range Arow.length, ((Arow[m]!)[i]! : Zq) * (zHat[m]!)[i]! := by
     rw [hl]
     exact Finset.sum_congr rfl fun k hk => by
       rw [hA k (Finset.mem_range.1 hk) i hi, hZ k (Finset.mem_range.1 hk) i hi]
-  rw [wHat_get _ _ _ _ (by rw [hl, hzl]) i hi, e4, sub_zq _ _ _ i hi (h11 i hi), sub_mul]
+  rw [wHat_get _ _ _ _ (by rw [hl, hzl]) i hi, e4, sub_zq _ _ _ i hi (h11 _ hli), sub_mul]
   simp only [Nat.cast_ofNat]
-  rw [acc_zq _ _ _ i hi (h2 i hi), h3 i hi, hsum, ht1, ha1]
+  rw [acc_zq _ _ _ i hi (h2 _ hli), h3 i hi, hsum, ht1, ha1]
   ring
 
 /-- `t̂₁` modulo nothing: the coefficient of a canonical `Zq`, through `ℤ`. -/
@@ -301,7 +235,7 @@ from a cached expansion. -/
 def T1Source (pk : Slice U8) (kept : Option (Slice Coeffs)) (K : ℕ) (t1Hat : List Poly) : Prop :=
   match kept with
   | none => 32 + 320 * K ≤ pk.length ∧ ∀ i < K, t1Hat[i]! = t1Row pk.val i
-  | some s => K ≤ s.length ∧ ∀ i < K, toPoly (s.val[i]!) = t1Hat[i]! ∧
+  | some s => K ≤ s.length ∧ ∀ i < K, nttPoly (s.val[i]!) = t1Hat[i]! ∧
       ∀ j < 256, |((s.val[i]!).val[j]!).val| ≤ 75423752
 
 /-- Row `i` of `t̂₁`, from either source. -/
@@ -317,7 +251,7 @@ theorem t1_row_spec (pk : Slice U8) (kept : Option (Slice Coeffs)) (K : ℕ) (t1
         let s2 ← core.slice.index.SliceIndexRangeUsizeSlice.index { start := i5, «end» := i7 } pk
         mid.mldsa.t1_hat s2
       | some kept => kept.index_usize i) ⦃ t1 =>
-      toPoly t1 = t1Hat[i.val]! ∧ ∀ j < 256, |(t1.val[j]!).val| ≤ 75423752 ⦄ := by
+      nttPoly t1 = t1Hat[i.val]! ∧ ∀ j < 256, |(t1.val[j]!).val| ≤ 75423752 ⦄ := by
   cases kept with
   | none =>
     obtain ⟨hpk, ht⟩ := ht1
@@ -346,11 +280,11 @@ theorem rows_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
     (pk : Slice U8) (a : Slice Coeffs) (ha : K.val * L.val ≤ a.length)
     (Ahat : List (List Poly)) (hAl : ∀ i < K.val, (Ahat[i]!).length = L.val)
     (hA : ∀ i < K.val, ∀ m < L.val, ∀ j < 256,
-      ((a.val[i * L.val + m]!).val[j]!).val = ((((Ahat[i]!)[m]!)[j]!).val : ℤ))
+      ((a.val[i * L.val + m]!).val[layout j]!).val = ((((Ahat[i]!)[m]!)[j]!).val : ℤ))
     (kept : Option (Slice Coeffs)) (t1Hat : List Poly) (ht1 : T1Source pk kept K.val t1Hat)
     (z : Std.Array Coeffs 7#usize) (zHat : List Poly) (hzl : zHat.length = L.val)
-    (hz : ∀ m < L.val, toPoly (z.val[m]!) = zHat[m]! ∧ ∀ j < 256, |((z.val[m]!).val[j]!).val| ≤ 75423752)
-    (a1 : Coeffs) (cHat : Poly) (ha1 : toPoly a1 = cHat) (ha1b : ∀ j < 256, |(a1.val[j]!).val| ≤ 75423752)
+    (hz : ∀ m < L.val, nttPoly (z.val[m]!) = zHat[m]! ∧ ∀ j < 256, |((z.val[m]!).val[j]!).val| ≤ 75423752)
+    (a1 : Coeffs) (cHat : Poly) (ha1 : nttPoly a1 = cHat) (ha1b : ∀ j < 256, |(a1.val[j]!).val| ≤ 75423752)
     (hints : Slice U8) (hhl : hints.length = OM.val + K.val) (hh : HintsOk (bv hints.val) OM.val K.val)
     (w1_packed : Std.Array U8 1024#usize) (w1 ct1 : Coeffs) :
     mid.mldsa.verify_expanded_loop P { start := 0#usize, «end» := K } pk a kept z L hints a1 w1_packed w1 ct1
@@ -394,8 +328,9 @@ theorem rows_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
     step with pointwiseAcc_spec w1' s s1 (by rw [hsL, hs1l]) (by rw [hsL]; exact hL)
       (fun m hm j hj => by
         rw [hsL] at hm
-        rw [hsA m hm, hA it.start.val hi m hm j hj]
-        have := (((Ahat[it.start.val]!)[m]!)[j]!).isLt
+        obtain ⟨p, hp, rfl⟩ := layout_surj j hj
+        rw [hsA m hm, hA it.start.val hi m hm p hp]
+        have := (((Ahat[it.start.val]!)[m]!)[p]!).isLt
         exact abs_le.mpr ⟨by omega, by omega⟩)
       (fun m hm j hj => by
         rw [hs1l] at hm
@@ -405,7 +340,7 @@ theorem rows_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
     step with t1_row_spec pk kept K.val t1Hat ht1 hK it.start i2 hi hi2 as ⟨t1, ht1e, ht1b⟩
     step with mldsa_pointwise_spec ct1' t1 a1 ht1b ha1b as ⟨a3, ha3, ha3b⟩
     step with sub_spec a2 a3 (fun j hj => (ha2 j hj).2) ha3b as ⟨w11, hw11⟩
-    step with reduce_spec w11 (fun j hj => by
+    step with mldsa_reduce_spec w11 (fun j hj => by
         have h1 := abs_le.mp (ha2 j hj).2
         have h2 := abs_le.mp (ha3b j hj)
         rw [hw11 j hj, show (2 : ℤ) ^ 24 = 16777216 by norm_num]
@@ -428,7 +363,7 @@ theorem rows_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
       (by rw [hAl _ hi, hsL]) (by rw [hzl, hsL])
       (fun m hm j hj => by
         rw [hsL] at hm
-        rw [toPoly_get _ _ hj, hsA m hm, hA it.start.val hi m hm j hj, ofInt_eq_cast, zq_cast])
+        rw [nttPoly_get _ _ hj, hsA m hm, hA it.start.val hi m hm j hj, ofInt_eq_cast, zq_cast])
       (fun m hm j hj => by
         rw [hsL] at hm
         rw [hs1Z m hm, (hz m hm).1])
@@ -540,14 +475,14 @@ theorem verify_expanded_spec (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.
     (pk : Slice U8) (a : Slice Coeffs) (ha : K.val * L.val ≤ a.length)
     (Ahat : List (List Poly)) (hAl : ∀ i < K.val, (Ahat[i]!).length = L.val)
     (hA : ∀ i < K.val, ∀ m < L.val, ∀ j < 256,
-      ((a.val[i * L.val + m]!).val[j]!).val = ((((Ahat[i]!)[m]!)[j]!).val : ℤ))
+      ((a.val[i * L.val + m]!).val[layout j]!).val = ((((Ahat[i]!)[m]!)[j]!).val : ℤ))
     (kept : Option (Slice Coeffs)) (t1Hat : List Poly) (ht1 : T1Source pk kept K.val t1Hat)
     (mu : Std.Array U8 64#usize) (sig : Slice U8)
     (hsig : sig.length = CT.val + L.val * ZP.val + OM.val + K.val)
     (hh : HintsOk (bv (sig.val.drop (CT.val + L.val * ZP.val))) OM.val K.val)
     (bound : ℕ) (c : IPoly) (hc : sampleInBall TAU.val bound (bv (sig.val.take CT.val)) = some c)
     (z : Std.Array Coeffs 7#usize) (zHat : List Poly) (hzl : zHat.length = L.val)
-    (hz : ∀ m < L.val, toPoly (z.val[m]!) = zHat[m]! ∧ ∀ j < 256, |((z.val[m]!).val[j]!).val| ≤ 75423752) :
+    (hz : ∀ m < L.val, nttPoly (z.val[m]!) = zHat[m]! ∧ ∀ j < 256, |((z.val[m]!).val[j]!).val| ≤ 75423752) :
     mid.mldsa.verify_expanded P pk a kept mu sig z ⦃ r =>
       r = if bv (sig.val.take CT.val) = shake256 (bv mu.val ++ (List.range K.val).flatMap fun i =>
           simpleBitPack (w1Row γ (hintVec (bv (sig.val.drop (CT.val + L.val * ZP.val))) OM.val i)
@@ -606,12 +541,12 @@ theorem expand_public_loop_spec (K : Usize) (hKv : K.val ≤ 8) (pk : Slice U8)
     (he : e.length = kl.val + K.val) :
     mid.mldsa.expand_public_loop { start := 0#usize, «end» := K } pk kl e ⦃ r =>
       r.length = e.length ∧ (∀ i < kl.val, r.val[i]! = e.val[i]!) ∧
-      ∀ i < K.val, toPoly (r.val[kl.val + i]!) = t1Row pk.val i ∧
+      ∀ i < K.val, nttPoly (r.val[kl.val + i]!) = t1Row pk.val i ∧
         ∀ j < 256, |((r.val[kl.val + i]!).val[j]!).val| ≤ 75423752 ⦄ := by
   unfold mid.mldsa.expand_public_loop
   apply range_loop' (σ := Slice Coeffs) K.val
     (fun t (g : Slice Coeffs) => g.length = e.length ∧ (∀ i < kl.val, g.val[i]! = e.val[i]!) ∧
-      ∀ i < t, toPoly (g.val[kl.val + i]!) = t1Row pk.val i ∧
+      ∀ i < t, nttPoly (g.val[kl.val + i]!) = t1Row pk.val i ∧
         ∀ j < 256, |((g.val[kl.val + i]!).val[j]!).val| ≤ 75423752)
     _ _ _ { start := 0#usize, «end» := K } e rfl (by simp) ⟨rfl, fun _ _ => rfl, fun i hi => by simp at hi⟩
   rintro it g he' hs' ⟨hgl, hpre, hrows⟩
@@ -659,8 +594,8 @@ theorem expand_public_spec (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.Pa
     (hA : expandA p b (bv (pk.val.take 32)) = some Ahat) :
     mid.mldsa.expand_public P pk ⦃ s => s.length = K.val * L.val + K.val ∧
       (∀ i < K.val, ∀ m < L.val, ∀ j < 256,
-        ((s.val[i * L.val + m]!).val[j]!).val = ((((Ahat[i]!)[m]!)[j]!).val : ℤ)) ∧
-      ∀ i < K.val, toPoly (s.val[K.val * L.val + i]!) = t1Row pk.val i ∧
+        ((s.val[i * L.val + m]!).val[layout j]!).val = ((((Ahat[i]!)[m]!)[j]!).val : ℤ)) ∧
+      ∀ i < K.val, nttPoly (s.val[K.val * L.val + i]!) = t1Row pk.val i ∧
         ∀ j < 256, |((s.val[K.val * L.val + i]!).val[j]!).val| ≤ 75423752 ⦄ := by
   unfold mid.mldsa.expand_public mid.mldsa.public_expansion_len
   simp only [hK, hL, bind_ok]
@@ -753,7 +688,7 @@ theorem fresh_spec {β : Type} (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mlds
     (hA : expandA p b (bv (pk.val.take 32)) = some Ahat) (i10 : Usize) (hi10 : i10.val = K.val * L.val)
     (cont : Slice Coeffs → Result β) (Post : β → Prop)
     (hcont : ∀ a : Slice Coeffs, a.length = K.val * L.val → (∀ i < K.val, ∀ m < L.val, ∀ j < 256,
-      ((a.val[i * L.val + m]!).val[j]!).val = ((((Ahat[i]!)[m]!)[j]!).val : ℤ)) → cont a ⦃ Post ⦄) :
+      ((a.val[i * L.val + m]!).val[layout j]!).val = ((((Ahat[i]!)[m]!)[j]!).val : ℤ)) → cont a ⦃ Post ⦄) :
     (do
       let (s3, to_slice_mut_back) ← lift (Array.repeat 32#usize 0#u8).to_slice_mut
       let s4 ← core.slice.index.SliceIndexRangeToUsizeSlice.index { «end» := 32#usize } pk
@@ -877,8 +812,8 @@ theorem verify_internal_spec (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter 
   -- What the cache keeps, if anything.
   let ExpOk : Slice Coeffs → Prop := fun e => e.length = K.val * L.val + K.val ∧
     (∀ i < K.val, ∀ m < L.val, ∀ j < 256,
-      ((e.val[i * L.val + m]!).val[j]!).val = ((((Ahat[i]!)[m]!)[j]!).val : ℤ)) ∧
-    ∀ i < K.val, toPoly (e.val[K.val * L.val + i]!) = t1Row pk.val i ∧
+      ((e.val[i * L.val + m]!).val[layout j]!).val = ((((Ahat[i]!)[m]!)[j]!).val : ℤ)) ∧
+    ∀ i < K.val, nttPoly (e.val[K.val * L.val + i]!) = t1Row pk.val i ∧
       ∀ j < 256, |((e.val[K.val * L.val + i]!).val[j]!).val| ≤ 75423752
   have hcl : mid.mldsa.verify_internal.closure.Insts.CoreOpsFunctionFnOnceTupleOptionBoxSliceMldsaPoly.call_once
       P pk () ⦃ fun m => ∀ e, m = some e → ExpOk e ⦄ := by
@@ -890,7 +825,7 @@ theorem verify_internal_spec (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter 
     exact ⟨he1, he2, he3⟩
   step with hkept _ hcl as ⟨o, ho⟩
   -- `z`, and the rest of `verify_expanded`'s arguments.
-  have hz : ∀ m < L.val, toPoly ((zback s1).val[m]!) = (zHatOf sig.val CT.val ZP.val bits.val L.val)[m]! ∧
+  have hz : ∀ m < L.val, nttPoly ((zback s1).val[m]!) = (zHatOf sig.val CT.val ZP.val bits.val L.val)[m]! ∧
       ∀ j < 256, |(((zback s1).val[m]!).val[j]!).val| ≤ 75423752 := by
     intro m hm
     have e : (zback s1).val[m]! = s1.val[m]! := by
@@ -953,7 +888,7 @@ theorem verify_internal_spec (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter 
     step as ⟨s3, hs3, hs3l⟩
     step as ⟨s4, hs4, hs4l⟩
     have hs3A : ∀ i < K.val, ∀ m < L.val, ∀ j < 256,
-        ((s3.val[i * L.val + m]!).val[j]!).val = ((((Ahat[i]!)[m]!)[j]!).val : ℤ) := by
+        ((s3.val[i * L.val + m]!).val[layout j]!).val = ((((Ahat[i]!)[m]!)[j]!).val : ℤ) := by
       intro i hi m hm j hj
       have hidx : i * L.val + m < K.val * L.val := by
         have := Nat.mul_le_mul_right L.val (show i + 1 ≤ K.val by omega)

@@ -271,104 +271,42 @@ theorem generic_rej_eta_spec (ETA : U32) (hη : ETA.val = 2 ∨ ETA.val = 4) (W 
   exact rej_eta_loop_spec ETA hη bound hbound W buf r offset 0#usize (by simp)
     (by simpa [bv, etaAccepted] using hf)
 
-theorem try_from_err {T : Type} (N : Usize) (s : Slice T) (h : s.length ≠ N.val) :
-    core.array.TryFromSharedArraySlice.try_from N s = ok (.Err ()) := by
-  have hs : ¬ s.len = N := by intro he; apply h; rw [← he]; scalar_tac
-  unfold core.array.TryFromSharedArraySlice.try_from
-  rw [dite_eq_right hs]
-
-theorem setSlice_slice_self {α : Type} (l : List α) (n : ℕ) :
-    l.setSlice! 0 (l.slice 0 n) = l := by
-  apply List.ext_getElem (by simp)
-  intro k h1 h2
-  by_cases hk : k < n
-  · rw [List.getElem_setSlice!_middle _ _ _ _ ⟨by omega, by simp [List.slice]; omega, by omega⟩]
-    simp [List.slice]
-  · rw [List.getElem_setSlice!_suffix _ _ _ _ (by simp [List.slice]; omega)]
-
 /-- An empty count means nothing yet. -/
 theorem filledZ_zero (W : List ℤ) (r : Coeffs) (offset : Usize) (h : FilledZ W r offset.val)
     (h0 : offset.val = 0) : W = [] :=
   List.length_eq_zero_iff.mp (by have := h.1; omega)
 
-theorem spec_bind_assoc {α β γ : Type} (x : Result α) (f : α → Result β) (k : β → Result γ)
-    (P : β → Prop) (Q : γ → Prop) (h1 : (do let a ← x; f a) ⦃ P ⦄) (h2 : ∀ b, P b → k b ⦃ Q ⦄) :
-    (do let a ← x; let b ← f a; k b) ⦃ Q ⦄ := by
-  have h := WP.spec_bind h1 h2
-  simp only [Std.bind_assoc] at h ⊢
-  exact h
-
 /-- s2n-bignum's routine, from a fresh polynomial: `RejBoundedPoly`'s first 256
 coefficients of `buf`. -/
-theorem asm_filled (Out : List U8 → List ℤ) (η : ℕ) (hOut : ∀ b, Out b = (etaAccepted η (bv b)).take 256)
-    (buf : List U8) (i : U64) (r2 : Coeffs) (hi : i.val = (Out buf).length)
-    (hr : ∀ k < (Out buf).length, (r2.val[k]!).val = (Out buf)[k]!) :
-    (do
-      let n ← lift (UScalar.cast .Usize i)
-      let (s, index_mut_back) ←
-        core.array.Array.index_mut (core.ops.index.IndexMutSlice
-          (core.slice.index.SliceIndexRangeToUsizeSlice I32)) r2 { «end» := n }
-      let s1 ← low.ct.secret_slice s
-      ok (n, index_mut_back s1)) ⦃ res => FilledZ ([] ++ etaAccepted η (bv buf)) res.2 res.1.val ⦄ := by
-  have hO : (Out buf).length ≤ 256 := by rw [hOut]; simp
-  simp only [lift, bind_ok]
-  have hn : (UScalar.cast .Usize i).val = i.val := by
-    rw [UScalar.cast_val_eq, Nat.mod_eq_of_lt]
-    have : i.val ≤ 256 := by omega
-    scalar_tac
-  step with Array.index_mut_SliceIndexRangeToUsizeSlice r2 { «end» := UScalar.cast .Usize i }
-    (by show (UScalar.cast .Usize i).val ≤ 256; omega) as ⟨s, back, hs, hsl, hback⟩
-  simp only [low.ct.secret_slice, bind_ok, WP.spec_ok]
-  have hr2 : (back s).val = r2.val := by
-    rw [hback, hs]
-    exact setSlice_slice_self _ _
-  rw [List.nil_append, hn, hi]
+theorem filledZ_asm (Out : List U8 → List ℤ) (η : ℕ) (hOut : ∀ b, Out b = (etaAccepted η (bv b)).take 256)
+    (buf : List U8) (c : Usize) (r1 : Coeffs) (hc : c.val = (Out buf).length)
+    (hr : ∀ k < (Out buf).length, (r1.val[k]!).val = (Out buf)[k]!) :
+    FilledZ ([] ++ etaAccepted η (bv buf)) r1 c.val := by
+  rw [List.nil_append, hc]
   refine ⟨by rw [hOut]; simp, fun k hk => ?_⟩
   have hk' := hk
   rw [hOut] at hk'
-  rw [hr2, hr k hk, hOut, getElem!_pos _ k hk', getElem!_pos _ k (by simp at hk'; omega), List.getElem_take]
+  rw [hr k hk, hOut, getElem!_pos _ k hk', getElem!_pos _ k (by simp at hk'; omega), List.getElem_take]
 
 theorem rej_eta2_spec (W : List ℤ) (r : Coeffs) (offset : Usize) (buf : Slice U8) (hf : FilledZ W r offset.val) :
     low.aarch64.mldsa.mldsa_rej_uniform_eta2_vartime r offset buf ⦃ res =>
       FilledZ (W ++ etaAccepted 2 (bv buf.val)) res.2 res.1.val ⦄ := by
   have generic := generic_rej_eta_spec 2#u32 (Or.inl rfl) W r offset buf hf
-  unfold low.aarch64.mldsa.mldsa_rej_uniform_eta2_vartime
-  unfold low.generic.mldsa_poly.mldsa_rej_uniform_eta2_vartime
-  by_cases hl : buf.length = 136
-  · rw [try_from_ok 136#usize buf hl]
-    simp only [bind_ok]
-    split
-    · rename_i h0
-      have hW := filledZ_zero W r offset hf h0
-      subst hW
-      apply spec_bind_assoc _ _ _ _ _ (rejEta2_axiom r (Std.Array.from buf.val hl))
-      rintro ⟨i, r2⟩ ⟨hi, hr⟩
-      simp only [Std.Array.from_val] at hi hr
-      exact asm_filled rejEta2Out 2 rejEta2Out_eq buf.val i r2 hi hr
-    · exact generic
-  · rw [try_from_err 136#usize buf hl, bind_ok]
-    split <;> exact generic
+  refine rej_eta2_dispatch r offset buf _ (fun h0 _ c r1 hc hr => ?_)
+    (by unfold low.generic.mldsa_poly.mldsa_rej_uniform_eta2_vartime; exact generic)
+  have hW := filledZ_zero W r offset hf h0
+  subst hW
+  exact filledZ_asm rejEta2Out 2 rejEta2Out_eq buf.val c r1 hc hr
 
 theorem rej_eta4_spec (W : List ℤ) (r : Coeffs) (offset : Usize) (buf : Slice U8) (hf : FilledZ W r offset.val) :
     low.aarch64.mldsa.mldsa_rej_uniform_eta4_vartime r offset buf ⦃ res =>
       FilledZ (W ++ etaAccepted 4 (bv buf.val)) res.2 res.1.val ⦄ := by
   have generic := generic_rej_eta_spec 4#u32 (Or.inr rfl) W r offset buf hf
-  unfold low.aarch64.mldsa.mldsa_rej_uniform_eta4_vartime
-  unfold low.generic.mldsa_poly.mldsa_rej_uniform_eta4_vartime
-  by_cases hl : buf.length = 272
-  · rw [try_from_ok 272#usize buf hl]
-    simp only [bind_ok]
-    split
-    · rename_i h0
-      have hW := filledZ_zero W r offset hf h0
-      subst hW
-      apply spec_bind_assoc _ _ _ _ _ (rejEta4_axiom r (Std.Array.from buf.val hl))
-      rintro ⟨i, r2⟩ ⟨hi, hr⟩
-      simp only [Std.Array.from_val] at hi hr
-      exact asm_filled rejEta4Out 4 rejEta4Out_eq buf.val i r2 hi hr
-    · exact generic
-  · rw [try_from_err 272#usize buf hl, bind_ok]
-    split <;> exact generic
+  refine rej_eta4_dispatch r offset buf _ (fun h0 _ c r1 hc hr => ?_)
+    (by unfold low.generic.mldsa_poly.mldsa_rej_uniform_eta4_vartime; exact generic)
+  have hW := filledZ_zero W r offset hf h0
+  subst hW
+  exact filledZ_asm rejEta4Out 4 rejEta4Out_eq buf.val c r1 hc hr
 
 /-- `rej_eta` adds `buf`'s `RejBoundedPoly` coefficients to the ones of `W`
 that `r` holds. -/

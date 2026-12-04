@@ -12,9 +12,9 @@ to Algorithm 7's, which keeps them in `R_q`:
   `b` (`negmul`), from `Rind.MlDsaNtt`'s closed forms; with `ball_weight`, the
   sum of `SampleInBall`'s coefficients' magnitudes, at most `τ`, it bounds
   `c s₂` by `β = τ η` (`cs_bound`).
-* `centered`: a coefficient within `2 ^ 22 + 16382` of zero, as rind's
-  reduction leaves it, is its residue's `mod±` representative unless both
-  reach any bound up to `4169731`.
+* `centered`: a coefficient within `6283009` of zero, as rind's reduction
+  leaves it, is its residue's `mod±` representative unless both reach any
+  bound up to `q - 6283009`.
 * `decompose_sub` and `lowBits_sub_iff`: subtracting a small `e` from `w`
   shifts `Decompose(w)`'s low part by `e`, whenever that stays below `γ₂`,
   and `‖LowBits(w - e)‖` reaches `γ₂ - β` exactly when the shifted low part
@@ -252,10 +252,10 @@ theorem modPm_ofInt_small (r : ℤ) (h : |r| ≤ 4190208) : modPm (ofInt r).val 
   rw [abs_le] at h
   split_ifs <;> omega
 
-/-- A coefficient as rind's reduction leaves it, within `2 ^ 22 + 16382` of
-zero, reaches a bound up to `4169731` exactly when its residue's `‖·‖∞`
-does, and below the bound is its residue's `mod±`. -/
-theorem centered (r B : ℤ) (hr : |r| ≤ 4210686) (hB : B ≤ 4169731) :
+/-- A coefficient as rind's reduction leaves it, within `6283009` of zero,
+reaches a bound up to `q - 6283009` exactly when its residue's `‖·‖∞` does,
+and below the bound is its residue's `mod±`. -/
+theorem centered (r B : ℤ) (hr : |r| ≤ 6283009) (hB : B ≤ 2097408) :
     (B ≤ |r| ↔ B ≤ (normZq (ofInt r) : ℤ)) ∧ (|r| < B → modPm (ofInt r).val q = r) := by
   unfold normZq
   rw [Int.natCast_natAbs, modPm_ofInt]
