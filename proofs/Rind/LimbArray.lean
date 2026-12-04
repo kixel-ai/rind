@@ -40,4 +40,11 @@ theorem eq_limbArray {k : Usize} (x : Std.Array U64 k) {n : Nat} (hx : wordsNat 
   have hn : n < 2 ^ (64 * k.val) := by simpa [hx] using rsa.wordsNat_lt' x.val
   exact Std.Array.ext _ _ (rsa.wordsNat_inj _ _ (by simp) (hx.trans (limbArray_value hn).symm))
 
+/-- A limb-value postcondition determines both success and the returned array. -/
+theorem result_limbArray {k : Usize} {m : Result (Std.Array U64 k)} {n : Nat}
+    (h : m ⦃ r => wordsNat r.val = n ⦄) : m = Result.ok (limbArray k n) := by
+  cases m with
+  | ret r => exact congrArg Result.ok (eq_limbArray r ((WP.spec_ok r).mp h))
+  | vis e k | div => exact absurd h (by simp)
+
 end rind.spec
