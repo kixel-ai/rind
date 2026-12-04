@@ -1,12 +1,15 @@
 module
 public import Rind.Aarch64.Neon
 @[expose] public section
+set_option linter.dupNamespace false
 
 /-!
 # The aarch64 interleaved SHA-256 block function
 
-Aeneas cannot translate the nested borrows in the loop that loads each block. This models the block function over hardware-checked
-NEON intrinsics. `admin/prove` checks the Rust against these quotes.
+Aeneas cannot translate the nested borrows in the loop that loads each
+block. This models the function over hardware-checked NEON intrinsics, using
+the name and types Aeneas emits for an opaque `block`. `admin/prove` checks
+the Rust against these quotes.
 
 ```rust
 const WIDTH: usize = 4;
@@ -128,13 +131,25 @@ def compressLane (abcd efgh : BitVec 128) (block : List Byte) : BitVec 128 × Bi
   let result := rounds ⟨abcd, efgh, load block⟩ 16
   (add result.abcd abcd, add result.efgh efgh)
 
-/-- The four interleaved lanes of Rust's `block`. -/
-def block (abcd efgh : Fin 4 → BitVec 128) (blocks : Fin 4 → List Byte) :
-    Result (List (BitVec 128 × BitVec 128)) :=
-  if ∀ j, (blocks j).length = 64 then
-    ok ((List.finRange 4).map fun j => compressLane (abcd j) (efgh j) (blocks j))
-  else fail .panic
-
 theorem constants_spec : constants = rind.spec.sha256.K := rfl
 
 end rind.aarch64.sha256x4_model
+
+namespace rind.aarch64.low.aarch64.sha256x8
+
+open Aeneas Aeneas.Std Result rind.aarch64.sha256x4_model
+open core.core_arch.arm_shared.neon (uint32x4_t)
+
+/-- The four interleaved lanes of Rust's `block`. -/
+def block (abcd efgh : Std.Array uint32x4_t 4#usize)
+    (blocks : Std.Array (Slice U8) 4#usize) :
+    Result (Std.Array uint32x4_t 4#usize × Std.Array uint32x4_t 4#usize) :=
+  if ∀ j : Fin 4, (blocks[j.val]'(by simp)).val.length = 64 then
+    let lane (j : Fin 4) :=
+      compressLane (abcd[j.val]'(by simp)) (efgh[j.val]'(by simp))
+        ((blocks[j.val]'(by simp)).val.map UScalar.bv)
+    ok (Std.Array.make 4#usize (List.ofFn fun j => (lane j).1),
+      Std.Array.make 4#usize (List.ofFn fun j => (lane j).2))
+  else fail .panic
+
+end rind.aarch64.low.aarch64.sha256x8

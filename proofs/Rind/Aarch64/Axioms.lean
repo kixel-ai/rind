@@ -99,6 +99,8 @@ pyca/verified-garbage's theorems for its routines in `Rind.Aarch64.VgChaCha20`.
 `Rind.Aarch64.Neon`'s models of the NEON intrinsics, which
 `admin/neon-vectors.rs` tests against the CPU, and the hand models of its three
 transmutes in `Rind.Aarch64.ChaCha20NeonModel`, which nothing runs.
+Four-way SHA-256 compression also uses those intrinsic models and the
+quote-checked block model in `Rind.Aarch64.Sha256x4Model`.
 A change here is a change to the trust base.
 -/
 

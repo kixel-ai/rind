@@ -204,14 +204,20 @@ private theorem compressLane_spec (a e : BitVec 128) (b : List Byte) (hb : b.len
   have hr := (rounds_spec (words b) hm s h 16 (by decide)).2
   simp only [compressLane, add, add_states, hr, compress_eq, s]
 
+open core.core_arch.arm_shared.neon (uint32x4_t)
+
 /-- The aarch64 block kernel computes FIPS 180-4 compression on each lane. -/
-theorem block_spec (a e : Fin 4 → BitVec 128) (b : Fin 4 → List Byte)
-    (hb : ∀ j, (b j).length = 64) :
-    block a e b ⦃ r => r.map (fun x => states x.1 x.2) =
-      (List.finRange 4).map (fun j => sha256.compress (states (a j) (e j)) (b j)) ⦄ := by
-  simp only [block, ite_eq_left hb, WP.spec_ok, List.map_map]
-  apply List.map_congr_left
-  intro j _
-  exact compressLane_spec (a j) (e j) (b j) (hb j)
+theorem block_spec (a e : Std.Array uint32x4_t 4#usize) (b : Std.Array (Slice U8) 4#usize)
+    (hb : ∀ j : Fin 4, (b[j.val]'(by simp)).val.length = 64) :
+    low.aarch64.sha256x8.block a e b ⦃ r => ∀ j : Fin 4,
+      states r.1.val[j.val]! r.2.val[j.val]! =
+        sha256.compress (states (a[j.val]'(by simp)) (e[j.val]'(by simp)))
+          ((b[j.val]'(by simp)).val.map UScalar.bv) ⦄ := by
+  simp only [low.aarch64.sha256x8.block, ite_eq_left hb, WP.spec_ok]
+  intro j
+  simp (disch := simp) only [Std.Array.make_val, getElem!_pos, List.getElem_ofFn]
+  apply compressLane_spec
+  rw [List.length_map]
+  exact hb j
 
 end rind.aarch64.sha256x4

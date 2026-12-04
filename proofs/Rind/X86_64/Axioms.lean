@@ -68,7 +68,8 @@ ECDSA verification, in `Rind.X86_64.VgP384`, and for ChaCha20-Poly1305's
 and XChaCha20-Poly1305's one pass on AVX-512 IFMA in
 `Rind.X86_64.VgChaCha20Poly1305`, and, for the leakage of its ML-KEM-768
 routines (which no theorem about rind's wrappers uses), in
-`Rind.X86_64.VgMlKem768Ct`; and nothing else.
+`Rind.X86_64.VgMlKem768Ct`. Eight-way SHA-256 compression uses the
+`bv_decide` compiled-checker axioms pinned below.
 Ed25519 verification takes the hypothesis `MsmS2n`, that the CPU runs its
 multi-scalar multiplication over s2n-bignum's point routines rather than the
 AVX2 port. ChaCha20-Poly1305's one pass also takes rind's copies of aws-lc's
@@ -94,6 +95,8 @@ rind's HOL Light proofs of aws-lc's mixed addition.
 X-Wing's construction rests on X25519's and SHA-3's axioms and the hand
 model in `Rind.X86_64.XWingModel`; it takes ML-KEM-768's operations as
 contracts, hypotheses no axiom states.
+Eight-way SHA-256 compression uses the modeled AVX2 intrinsics and the
+quote-checked code in `Rind.X86_64.Sha256x8Model`.
 A change here is a
 change to the trust base.
 -/

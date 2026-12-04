@@ -1,14 +1,17 @@
 module
-public import Rind.X86_64.Simd
+public import Rind.Sha256x8Ops.Funs
 public import Rind.HashSpec
 @[expose] public section
+set_option linter.dupNamespace false
 
 /-!
 # The x86_64 eight-way AVX2 SHA-256 block function
 
-Aeneas stops in the loop that writes the transposed rows. This hand model
-uses the same AVX2 intrinsics on registers containing the loaded bytes and
-words. `admin/prove` checks the quote against the Rust.
+Aeneas stops in the loops that write the transposed rows and update the
+message schedule and working state. This hand model uses AVX2 intrinsics on
+registers containing the loaded bytes and words. It calls the extracted
+arithmetic helpers in `Rind.Sha256x8Ops.Funs`. `admin/prove` checks the Rust
+that remains modeled here against these quotes.
 
 ```rust
 fn compress(states: &mut [[u32; 8]; 8], blocks: &[[u8; 64]; 8]) {
@@ -103,53 +106,6 @@ fn transpose(s: &mut [__m256i; 8]) {
     }
 }
 
-fn add(a: __m256i, b: __m256i) -> __m256i {
-    _mm256_add_epi32(a, b)
-}
-
-fn rotr<const R: i32, const L: i32>(x: __m256i) -> __m256i {
-    _mm256_or_si256(_mm256_srli_epi32::<R>(x), _mm256_slli_epi32::<L>(x))
-}
-
-fn big_sigma0(x: __m256i) -> __m256i {
-    _mm256_xor_si256(
-        _mm256_xor_si256(rotr::<2, 30>(x), rotr::<13, 19>(x)),
-        rotr::<22, 10>(x),
-    )
-}
-
-fn big_sigma1(x: __m256i) -> __m256i {
-    _mm256_xor_si256(
-        _mm256_xor_si256(rotr::<6, 26>(x), rotr::<11, 21>(x)),
-        rotr::<25, 7>(x),
-    )
-}
-
-fn small_sigma0(x: __m256i) -> __m256i {
-    _mm256_xor_si256(
-        _mm256_xor_si256(rotr::<7, 25>(x), rotr::<18, 14>(x)),
-        _mm256_srli_epi32::<3>(x),
-    )
-}
-
-fn small_sigma1(x: __m256i) -> __m256i {
-    _mm256_xor_si256(
-        _mm256_xor_si256(rotr::<17, 15>(x), rotr::<19, 13>(x)),
-        _mm256_srli_epi32::<10>(x),
-    )
-}
-
-fn ch(e: __m256i, f: __m256i, g: __m256i) -> __m256i {
-    _mm256_xor_si256(_mm256_and_si256(e, f), _mm256_andnot_si256(e, g))
-}
-
-fn maj(a: __m256i, b: __m256i, c: __m256i) -> __m256i {
-    _mm256_or_si256(
-        _mm256_and_si256(a, b),
-        _mm256_and_si256(c, _mm256_or_si256(a, b)),
-    )
-}
-
 const K: [u32; 64] = [
     0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
     0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
@@ -174,6 +130,7 @@ namespace rind.x86_64.sha256x8_model
 
 open Aeneas Aeneas.Std Result rind.simd rind.vale
 open core.core_arch.x86.avx core.core_arch.x86.avx2
+open rind.sha256x8ops.low.x86_64.sha256x8
 
 def constants : List (BitVec 32) :=
   [
@@ -232,50 +189,6 @@ def transpose (s : List (BitVec 256)) : Result (List (BitVec 256)) := do
   let t₇ ← _mm256_permute2x128_si256 0x31#i32 b₃ b₇
   ok [t₀, t₁, t₂, t₃, t₄, t₅, t₆, t₇]
 
-def rotr (r l : Std.I32) (x : BitVec 256) : Result (BitVec 256) := do
-  let lo ← _mm256_srli_epi32 r x
-  let hi ← _mm256_slli_epi32 l x
-  _mm256_or_si256 lo hi
-
-def xor3 (a b c : BitVec 256) : Result (BitVec 256) := do
-  let ab ← _mm256_xor_si256 a b
-  _mm256_xor_si256 ab c
-
-def bigSigma0 (x : BitVec 256) : Result (BitVec 256) := do
-  let a ← rotr 2#i32 30#i32 x
-  let b ← rotr 13#i32 19#i32 x
-  let c ← rotr 22#i32 10#i32 x
-  xor3 a b c
-
-def bigSigma1 (x : BitVec 256) : Result (BitVec 256) := do
-  let a ← rotr 6#i32 26#i32 x
-  let b ← rotr 11#i32 21#i32 x
-  let c ← rotr 25#i32 7#i32 x
-  xor3 a b c
-
-def smallSigma0 (x : BitVec 256) : Result (BitVec 256) := do
-  let a ← rotr 7#i32 25#i32 x
-  let b ← rotr 18#i32 14#i32 x
-  let c ← _mm256_srli_epi32 3#i32 x
-  xor3 a b c
-
-def smallSigma1 (x : BitVec 256) : Result (BitVec 256) := do
-  let a ← rotr 17#i32 15#i32 x
-  let b ← rotr 19#i32 13#i32 x
-  let c ← _mm256_srli_epi32 10#i32 x
-  xor3 a b c
-
-def choose (e f g : BitVec 256) : Result (BitVec 256) := do
-  let ef ← _mm256_and_si256 e f
-  let eg ← _mm256_andnot_si256 e g
-  _mm256_xor_si256 ef eg
-
-def majority (a b c : BitVec 256) : Result (BitVec 256) := do
-  let ab ← _mm256_and_si256 a b
-  let a_or_b ← _mm256_or_si256 a b
-  let c' ← _mm256_and_si256 c a_or_b
-  _mm256_or_si256 ab c'
-
 /-- SIMD registers for the working state and circular schedule. -/
 structure Work where
   regs : List (BitVec 256)
@@ -284,11 +197,11 @@ structure Work where
 /-- One schedule expansion, overwriting the oldest word once the input words are used. -/
 def scheduleStep (m : Nat → BitVec 256) (i : Nat) : Result (Nat → BitVec 256) :=
   if i < 16 then ok m else do
-    let sigma1 ← smallSigma1 (m ((i - 2) % 16))
-    let x ← _mm256_add_epi32 sigma1 (m ((i - 7) % 16))
-    let sigma0 ← smallSigma0 (m ((i - 15) % 16))
-    let y ← _mm256_add_epi32 sigma0 (m (i % 16))
-    let word ← _mm256_add_epi32 x y
+    let sigma1 ← small_sigma1 (m ((i - 2) % 16))
+    let x ← add sigma1 (m ((i - 7) % 16))
+    let sigma0 ← small_sigma0 (m ((i - 15) % 16))
+    let y ← add sigma0 (m (i % 16))
+    let word ← add x y
     ok (fun j => if j = i % 16 then word else m j)
 
 /-- The round macro, with the resulting working words in logical SHA-256 order. -/
@@ -302,18 +215,18 @@ def step (s : Work) (i : Nat) : Result Work := do
   let f := s.regs[5]!
   let g := s.regs[6]!
   let h := s.regs[7]!
-  let sigma1 ← bigSigma1 e
-  let h1 ← _mm256_add_epi32 h sigma1
-  let ch ← choose e f g
-  let h2 ← _mm256_add_epi32 h1 ch
+  let sigma1 ← big_sigma1 e
+  let h1 ← add h sigma1
+  let chWord ← ch e f g
+  let h2 ← add h1 chWord
   let k ← _mm256_set1_epi32 ⟨constants[i]!⟩
-  let kw ← _mm256_add_epi32 k (w (i % 16))
-  let t ← _mm256_add_epi32 h2 kw
-  let d' ← _mm256_add_epi32 d t
-  let sigma0 ← bigSigma0 a
-  let maj ← majority a b c
-  let t2 ← _mm256_add_epi32 sigma0 maj
-  let h' ← _mm256_add_epi32 t t2
+  let kw ← add k (w (i % 16))
+  let t ← add h2 kw
+  let d' ← add d t
+  let sigma0 ← big_sigma0 a
+  let majWord ← maj a b c
+  let t2 ← add sigma0 majWord
+  let h' ← add t t2
   ok ⟨[h', a, b, c, d', e, f, g], w⟩
 
 /-- Run one round group after another, beginning with round zero. -/
@@ -334,8 +247,24 @@ def compress (s : Fin 8 → Fin 8 → BitVec 32) (b : Fin 8 → List Byte) :
   let hi ← transpose hi
   let m := lo ++ hi
   let r ← rounds ⟨init, fun i => m[i]!⟩ 64
-  let sums ← (List.zip r.regs init).mapM fun (a, b) => _mm256_add_epi32 a b
+  let sums ← (List.zip r.regs init).mapM fun (a, b) => add a b
   let rows ← transpose sums
   ok (rows.map fun row => (List.range 8).map (lane32x8 row))
 
 end rind.x86_64.sha256x8_model
+
+namespace rind.x86_64.low.x86_64.sha256x8
+
+open Aeneas Aeneas.Std Result
+
+/-- The model of Rust's `compress`, with the state returned after the mutable borrow. -/
+def compress (states : Std.Array (Std.Array U32 8#usize) 8#usize)
+    (blocks : Std.Array (Std.Array U8 64#usize) 8#usize) :
+    Result (Std.Array (Std.Array U32 8#usize) 8#usize) := do
+  let rows ← sha256x8_model.compress
+    (fun j i => ((states[j.val]'(by simp)).val[i.val]'(by simp)).bv)
+    (fun j => (blocks[j.val]'(by simp)).val.map UScalar.bv)
+  ok (Std.Array.make 8#usize (List.ofFn fun (j : Fin 8) =>
+    Std.Array.make 8#usize (List.ofFn fun (i : Fin 8) => (⟨(rows[j.val]!)[i.val]!⟩ : U32))))
+
+end rind.x86_64.low.x86_64.sha256x8

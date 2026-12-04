@@ -1394,17 +1394,22 @@ SLH-DSA's SHA2 sets use two multi-way SHA-256 compression kernels. Each
 theorem gives FIPS 180-4's `rind.spec.sha256.compress` independently for
 every 64-byte input block and its eight chaining words.
 
-- `Rind/Aarch64/Sha256x4.lean`'s `sha256x4.block_spec` covers `block`, which
+- `Rind/Aarch64/Sha256x4.lean`'s `sha256x4.block_spec` covers
+  `low.aarch64.sha256x8.block`, which
   interleaves the four NEON SHA-256 instruction streams. It proves the
   four-word schedule update and the four rounds of each instruction pair.
-- `Rind/X86_64/Sha256x8.lean`'s `sha256x8.compress_spec` covers `compress`,
+- `Rind/X86_64/Sha256x8.lean`'s `sha256x8.compress_spec` covers
+  `low.x86_64.sha256x8.compress`,
   which transposes eight states and message blocks into AVX2 lanes, runs the
   circular schedule and rounds, then transposes the updated states back.
-  Its lane permutation and majority lemmas use `bv_decide`.
+  Its lane permutation, byte shuffle, and majority lemmas use `bv_decide`.
 
-Both proofs use hand models whose Rust quotes `admin/prove` checks and SIMD
-intrinsic models checked against the CPU. `Rind/<Arch>/Axioms.lean` pins
-their axioms. Padding and the callers that select and group lanes belong to
+Both proofs state their contracts in Aeneas's array and slice types for the
+kernel entry points. The opaque bodies use hand models whose Rust quotes
+`admin/prove` checks and SIMD intrinsic models checked against the CPU.
+The AVX2 model calls Aeneas's translation of the Rust arithmetic helpers.
+`Rind/<Arch>/Axioms.lean` pins each theorem's axioms.
+Padding and the callers that select and group lanes belong to
 the [SLH-DSA construction proof](/quest/m4/verified/slh-dsa/construction.md).
 
 The APIs above them, on x86_64 and aarch64, over SHA-1 and SHA-256 and, where

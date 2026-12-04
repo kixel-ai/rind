@@ -13,6 +13,8 @@ set_option maxHeartbeats 1000000
 namespace rind.x86_64.sha256x8
 
 open sha256x8_model rind.vale
+open rind.sha256x8ops.low.x86_64.sha256x8 (rotr big_sigma0 big_sigma1 small_sigma0 small_sigma1)
+open rind.sha256x8ops.low.x86_64.sha256x8 renaming add → addWords, ch → choose, maj → majority
 open rind.x86_64.avx2 (V_congr lane_V add_V xor_V or_V getLsbD_V)
 
 local notation "V" => ofLanes32x8
@@ -61,26 +63,26 @@ private theorem rotr_V (r l : Std.I32) (n : Nat) (hr : r.bv.toNat = n)
   rfl
 
 private theorem bigSigma0_V (f : Nat → BitVec 32) :
-    bigSigma0 (V f) = ok (V fun i => sha256.bigSigma0 (f i)) := by
-  simp only [bigSigma0, xor3, rotr_V 2#i32 30#i32 2 rfl rfl (by decide) (by decide),
+    big_sigma0 (V f) = ok (V fun i => sha256.bigSigma0 (f i)) := by
+  simp only [big_sigma0, rotr_V 2#i32 30#i32 2 rfl rfl (by decide) (by decide),
     rotr_V 13#i32 19#i32 13 rfl rfl (by decide) (by decide),
     rotr_V 22#i32 10#i32 22 rfl rfl (by decide) (by decide), xor_V, bind_ok, sha256.bigSigma0]
 
 private theorem bigSigma1_V (f : Nat → BitVec 32) :
-    bigSigma1 (V f) = ok (V fun i => sha256.bigSigma1 (f i)) := by
-  simp only [bigSigma1, xor3, rotr_V 6#i32 26#i32 6 rfl rfl (by decide) (by decide),
+    big_sigma1 (V f) = ok (V fun i => sha256.bigSigma1 (f i)) := by
+  simp only [big_sigma1, rotr_V 6#i32 26#i32 6 rfl rfl (by decide) (by decide),
     rotr_V 11#i32 21#i32 11 rfl rfl (by decide) (by decide),
     rotr_V 25#i32 7#i32 25 rfl rfl (by decide) (by decide), xor_V, bind_ok, sha256.bigSigma1]
 
 private theorem smallSigma0_V (f : Nat → BitVec 32) :
-    smallSigma0 (V f) = ok (V fun i => sha256.smallSigma0 (f i)) := by
-  simp only [smallSigma0, xor3, rotr_V 7#i32 25#i32 7 rfl rfl (by decide) (by decide),
+    small_sigma0 (V f) = ok (V fun i => sha256.smallSigma0 (f i)) := by
+  simp only [small_sigma0, rotr_V 7#i32 25#i32 7 rfl rfl (by decide) (by decide),
     rotr_V 18#i32 14#i32 18 rfl rfl (by decide) (by decide), srli_V 3#i32 3 rfl (by decide),
     xor_V, bind_ok, sha256.smallSigma0]
 
 private theorem smallSigma1_V (f : Nat → BitVec 32) :
-    smallSigma1 (V f) = ok (V fun i => sha256.smallSigma1 (f i)) := by
-  simp only [smallSigma1, xor3, rotr_V 17#i32 15#i32 17 rfl rfl (by decide) (by decide),
+    small_sigma1 (V f) = ok (V fun i => sha256.smallSigma1 (f i)) := by
+  simp only [small_sigma1, rotr_V 17#i32 15#i32 17 rfl rfl (by decide) (by decide),
     rotr_V 19#i32 13#i32 19 rfl rfl (by decide) (by decide), srli_V 10#i32 10 rfl (by decide),
     xor_V, bind_ok, sha256.smallSigma1]
 
@@ -182,7 +184,7 @@ private theorem scheduleStep_spec (M : Nat → List (BitVec 32)) (hM : ∀ j, (M
       rw [← read 16 (by decide) (by decide), show (i-16)%16 = i%16 by omega]
     rw [scheduleStep, ite_eq_right h16, read 2 (by decide) (by decide),
       read 7 (by decide) (by decide), read 15 (by decide) (by decide), h0]
-    simp only [wordsAt, smallSigma1_V, smallSigma0_V, add_V, bind_ok]
+    simp only [wordsAt, smallSigma1_V, smallSigma0_V, addWords, add_V, bind_ok]
     have hsword (j : Nat) :
         sha256.smallSigma1 (sha256.schedule (M j))[i-2]! +
           (sha256.schedule (M j))[i-7]! +
@@ -219,7 +221,7 @@ private theorem step_spec (M H : Nat → List (BitVec 32)) (hM : ∀ j, (M j).le
   step with scheduleStep_spec M hM s.msg i hi hw as ⟨msg, hwin, hmsg⟩
   simp only [hmsg, hr, registers, range8, List.map_cons, List.map_nil,
     List.getElem!_cons_zero, List.getElem!_cons_succ, wordsAt, bigSigma0_V, bigSigma1_V,
-    choose_V, majority_V, _mm256_set1_epi32, constants_spec, add_V, bind_ok, WP.spec_ok,
+    choose_V, majority_V, _mm256_set1_epi32, constants_spec, addWords, add_V, bind_ok, WP.spec_ok,
     sha256Round, Function.comp_apply]
   refine ⟨hwin, ?_⟩
   simp only [BitVec.add_assoc]
@@ -366,17 +368,17 @@ private theorem roundsPrefix_length (M H : Nat → List (BitVec 32)) (n j : Nat)
 private theorem finish_spec (G H : Nat → List (BitVec 32))
     (hG : ∀ j, (G j).length = 8) (hH : ∀ j, (H j).length = 8) :
     (do
-      let sums ← (List.zip (registers G) (registers H)).mapM fun (a, b) => _mm256_add_epi32 a b
+      let sums ← (List.zip (registers G) (registers H)).mapM fun (a, b) => addWords a b
       let rows ← transpose sums
       ok (rows.map fun row => (List.range 8).map (lane32x8 row))) =
     ok ((List.range 8).map fun j => List.zipWith (· + ·) (G j) (H j)) := by
   have hz : ((List.zip (registers G) (registers H)).mapM
-      (fun (a, b) => _mm256_add_epi32 a b)) =
+      (fun (a, b) => addWords a b)) =
       ok ((List.range 8).map fun i => V fun j => (G j)[i]! + (H j)[i]!) := by
     simp only [registers, List.zip_map', List.mapM_map]
     change (List.range 8).mapM
-      (fun i => _mm256_add_epi32 (V fun j => (G j)[i]!) (V fun j => (H j)[i]!)) = _
-    simp only [add_V, rind.select.mapM_ok]
+      (fun i => addWords (V fun j => (G j)[i]!) (V fun j => (H j)[i]!)) = _
+    simp only [addWords, add_V, rind.select.mapM_ok]
   simp only [hz, bind_ok, transpose_spec, List.map_map, ok.injEq]
   change ((List.range 8).map (fun j => (List.range 8).map
     (lane32x8 (V fun k => (G j)[k]! + (H j)[k]!)))) = _
@@ -388,8 +390,7 @@ private theorem finish_spec (G H : Nat → List (BitVec 32))
   simp only [List.getElem_map, List.getElem_range, lane_V _ _ hi8, List.getElem_zipWith]
   rw [getElem!_pos _ _ (by simp [hG]; omega), getElem!_pos _ _ (by simp [hH]; omega)]
 
-/-- The AVX2 block kernel computes FIPS 180-4 compression on each lane. -/
-theorem compress_spec (s : Fin 8 → Fin 8 → BitVec 32) (b : Fin 8 → List Byte)
+private theorem compress_lanes_spec (s : Fin 8 → Fin 8 → BitVec 32) (b : Fin 8 → List Byte)
     (hb : ∀ j, (b j).length = 64) :
     sha256x8_model.compress s b ⦃ r =>
       r = (List.finRange 8).map (fun j : Fin 8 => sha256.compress (inputStates s j) (b j)) ⦄ := by
@@ -415,5 +416,42 @@ theorem compress_spec (s : Fin 8 → Fin 8 → BitVec 32) (b : Fin 8 → List By
   intro j hj
   have hj' := Nat.mod_eq_of_lt (List.mem_range.mp hj)
   simp only [compress_eq, hj', roundsPrefix, M, H]
+
+/-- The AVX2 block kernel computes FIPS 180-4 compression on each lane. -/
+theorem compress_spec (s : Std.Array (Std.Array U32 8#usize) 8#usize)
+    (b : Std.Array (Std.Array U8 64#usize) 8#usize) :
+    low.x86_64.sha256x8.compress s b ⦃ r => ∀ j : Fin 8,
+      r.val[j.val]!.val.map UScalar.bv =
+        sha256.compress ((s[j.val]'(by simp)).val.map UScalar.bv)
+          ((b[j.val]'(by simp)).val.map UScalar.bv) ⦄ := by
+  let S (j i : Fin 8) := ((s[j.val]'(by simp)).val[i.val]'(by simp)).bv
+  let B (j : Fin 8) := (b[j.val]'(by simp)).val.map UScalar.bv
+  have hB (j : Fin 8) : (B j).length = 64 := by simp [B]
+  have hS (j : Fin 8) : inputStates S j.val = (s[j.val]'(by simp)).val.map UScalar.bv := by
+    apply List.ext_getElem (by simp [inputStates])
+    intro i hi _
+    have hi8 : i < 8 := by simpa [inputStates] using hi
+    simp only [inputStates, List.getElem_map, List.getElem_range,
+      Nat.mod_eq_of_lt j.isLt, Nat.mod_eq_of_lt hi8, S]
+  unfold low.x86_64.sha256x8.compress
+  apply WP.spec_bind (compress_lanes_spec S B hB)
+  rintro _ rfl
+  rw [WP.spec_ok]
+  intro j
+  simp (disch := simp) only [Std.Array.make_val, getElem!_pos, List.getElem_ofFn,
+    List.getElem_map, List.getElem_finRange, List.map_ofFn]
+  let H := inputStates S j.val
+  have hH : H.length = 8 := by simp [H, inputStates]
+  have hlen : (sha256.compress H (B j)).length = 8 := by
+    rw [compress_eq, List.length_zipWith]
+    have h := roundsPrefix_length (fun _ => words (B j)) (fun _ => H) 64 0 hH
+    simp only [roundsPrefix] at h
+    rw [h, hH, Nat.min_self]
+  have hpack (row : List (BitVec 32)) (h : row.length = 8) :
+      (List.ofFn fun i : Fin 8 => row[i.val]!) = row := by
+    apply List.ext_getElem (by simp [h])
+    intro i _ hi
+    simp only [List.getElem_ofFn, getElem!_pos row i hi]
+  exact (hpack _ hlen).trans (congrArg (fun state => sha256.compress state (B j)) (hS j))
 
 end rind.x86_64.sha256x8

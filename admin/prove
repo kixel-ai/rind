@@ -1757,8 +1757,7 @@ sha256x4_items() {
 }
 check_quote Aarch64/Sha256x4Model sha256x4_items
 check_quote X86_64/Sha256x8Model items rind/src/low/x86_64/sha256x8.rs \
-    'fn compress(' 'fn transpose(' 'fn add(' 'fn rotr<' 'fn big_sigma0(' 'fn big_sigma1(' \
-    'fn small_sigma0(' 'fn small_sigma1(' 'fn ch(' 'fn maj(' 'const K:'
+    'fn compress(' 'fn transpose(' 'const K:'
 check_quote Aarch64/ChaCha20NeonModel items rind/src/low/aarch64/chacha20.rs 'const ROTATE_LEFT_8:' '    fn xor(' \
     'const fn u32_slice_to_uint32x4_t('
 aarch64_aes_gcm_items() {
@@ -2351,6 +2350,18 @@ mkdir -p target
 find "$PWD/target" -mindepth 1 -maxdepth 1 -name 'prove*' ! -name "prove-${toolchain:0:16}" ! -name "prove-${toolchain:0:16}-portable" \
     ! -name "prove-${toolchain:0:16}-mcu" -exec rm -rf {} +
 export CARGO_TARGET_DIR=$prove_target
+
+# The AVX2 compression model calls the translated arithmetic helpers.
+# Extract them separately so FunsExternal can import the compression model
+# without a cycle through the callers in X86_64/Funs.
+extract x86_64 Sha256x8Ops \
+    --start-from crate::low::x86_64::sha256x8::add \
+    --start-from crate::low::x86_64::sha256x8::big_sigma0 \
+    --start-from crate::low::x86_64::sha256x8::big_sigma1 \
+    --start-from crate::low::x86_64::sha256x8::small_sigma0 \
+    --start-from crate::low::x86_64::sha256x8::small_sigma1 \
+    --start-from crate::low::x86_64::sha256x8::ch \
+    --start-from crate::low::x86_64::sha256x8::maj
 
 extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" \
     --include crate::low::x86_64::sha512::sha512_compress_blocks \
