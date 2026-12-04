@@ -62,8 +62,8 @@ binary patches it throughout its tree on aws-lc-rs 1.x.
 | `HKDF_SHA256`, `HKDF_SHA384`, `HKDF_SHA512` | the same |
 | `HKDF_SHA1_FOR_LEGACY_USE_ONLY` | `legacy::HKDF_SHA1` |
 | `Prk::new_less_safe(HKDF_SHA256, prk)` | `Prk::new(&HKDF_SHA256, prk)` |
-| `prk.expand(info, alg)?`, for a key | the same, which never fails in rind; rind-fips refuses an empty `info`, where rind-aws-lc-rs's `fips` build follows aws-lc-rs and derives it |
-| `prk.expand(info, len)?.fill(out)?`, with your own `KeyType` for `len` | `prk.fill(info, out)?`, failing with `Error::WrongLength` beyond 255 hash outputs; rind-fips also refuses an empty `info`, where rind-aws-lc-rs's `fips` build follows aws-lc-rs and derives it |
+| `prk.expand(info, alg)?`, for a key | the same, which never fails in rind; rind-fips refuses an empty `info` |
+| `prk.expand(info, len)?.fill(out)?`, with your own `KeyType` for `len` | `prk.fill(info, out)?`, failing with `Error::WrongLength` beyond 255 hash outputs; rind-fips also refuses an empty `info` |
 | your own `KeyType` | none: it is sealed, for an `aead`, `aead::quic`, `hmac`, or `hkdf` algorithm |
 | `UnboundKey::from(okm)`, `HeaderProtectionKey::from(okm)`, `hmac::Key::from(okm)`, `Prk::from(okm)` | `aead::Key::from(okm)`, `HeaderProtectionKey::from(okm)`, `hmac::Key::from(okm)`, `Prk::from(okm)` with `&HKDF_SHA256` |
 | `Salt::from(okm)` | none |
@@ -145,7 +145,7 @@ protocols with their own integrity protection need. ring has none.
 | `compute_public_key()?` | `public_key()`, which cannot fail |
 | `agree_ephemeral(key, &UnparsedPublicKey::new(alg, peer), err, kdf)` | `key.agree(peer)?`, returning a `SharedSecret` wiped on drop; run a KDF such as `hkdf` on it, as `kdf` did |
 | `agree(&key, peer, err, kdf)` | `key.agree(peer)?`, which borrows the key, so it agrees again |
-| `UnparsedPublicKey::new(alg, point)`, `ParsedPublicKey` of a point | `PublicKey::new(&alg, point)?`, which decompresses a compressed point, then `key.agree(peer.as_ref())`; `agree` alone takes an uncompressed point |
+| `UnparsedPublicKey::new(alg, point)`, `ParsedPublicKey` of a point | `PublicKey::new(&alg, point)?`, which decompresses a compressed or hybrid point, then `key.agree(peer.as_ref())`; `agree` alone takes an uncompressed point |
 | `ParsedPublicKey` of a `SubjectPublicKeyInfo` | `PublicKey::from_spki(&alg, der)?`, which also takes WebCrypto's `id-ecDH` |
 | `ParsedPublicKeyFormat` | none |
 | `PublicKey`'s bytes | `PublicKey`'s bytes: an uncompressed point, or X25519's 32 bytes |
@@ -158,9 +158,11 @@ protocols with their own integrity protection need. ring has none.
 | `AsDer<EcPrivateKeyRfc5915Der>::as_der()`, `PublicKey::as_be_bytes()` | none; an ECDSA key pair's `to_sec1()` |
 | `algorithm()` on each type | none |
 
-`agree` refuses a compressed or DER-encoded peer key, which aws-lc-rs takes;
-`PublicKey::new` and `from_spki` parse them first. Each refuses a hybrid
-point, which aws-lc-rs takes and BoringSSL refuses.
+`agree` refuses a compressed, hybrid, or DER-encoded peer key, which
+aws-lc-rs takes; `PublicKey::new` and `from_spki` parse them first.
+`from_spki` is stricter than aws-lc-rs's `SubjectPublicKeyInfo`: it refuses
+bytes after it and curve parameters written out, and takes WebCrypto's
+`id-ecDH`, which aws-lc-rs refuses.
 X25519 keys load from and encode to PKCS#8 (RFC 8410), which aws-lc-rs's
 agreement keys refuse.
 
@@ -231,10 +233,11 @@ for ECDSA and RSA, and version 2 only with its public key for Ed25519.
 | `EcdsaKeyPair::private_key().as_be_bytes()` (not in ring) | `to_scalar()`, an `ecdsa::Scalar` wiped on drop |
 | `EcdsaKeyPair::sign(rng, m)` | `sign(m)`, which takes no random source and returns an `ecdsa::Signature` |
 
-`ecdsa::PublicKey::new` refuses a compressed point and a
+`ecdsa::PublicKey::new` refuses a compressed or hybrid point and a
 `SubjectPublicKeyInfo`, which aws-lc-rs takes. `from_spki` takes the latter,
-with its point compressed or not, and `agreement::PublicKey::new`
-decompresses a bare point.
+with its point compressed, hybrid, or neither, though not bytes after it or
+curve parameters written out, and `agreement::PublicKey::new` decompresses a
+bare compressed point and rewrites a hybrid one.
 
 A key pair's loaders take its public key uncompressed or compressed, as
 aws-lc-rs does, but refuse a hybrid point, which aws-lc-rs takes; ring, and
@@ -423,7 +426,7 @@ AES-KWP, which each call names.
 | `pkcs8::Document` | `encoding::Pkcs8`, `encoding::Spki` |
 | `encoding`'s `AsDer`, `AsBigEndian`, and `AsRawBytes` | a key pair's `to_pkcs8()` and a public key's `to_spki()`; an ECDSA key pair's `to_sec1()` and `to_scalar()`, and an Ed25519 key pair's `to_pkcs8v1()` and `to_seed()`; other raw keys none |
 | `io::Positive`, `io::der`, `iv::FixedLength`, `test`, `test_file!`, `unstable`, and ring's `deprecated_test` | none |
-| The `fips` feature, `try_fips_mode`, `fips_mode` | [rind-fips](rind-fips/README.md), rind's API less what FIPS 140-3 does not approve: `use rind_fips as rind`; every call it offers is approved |
+| The `fips` feature, `try_fips_mode`, `fips_mode` | none released: [rind-fips](rind-fips/README.md), unpublished and not validated, is rind's API less what FIPS 140-3 does not approve: `use rind_fips as rind`; every call it offers is approved |
 | `try_fips_self_test`, `fips_version` | rind-fips's `self_test()`, which aborts on a failure, and `version()` |
 | `init`, `try_fips_cpu_jitter_entropy`, `fips_cpu_jitter_entropy`, `awslc_version` | none: rind has no C library to initialize, and its FIPS module takes entropy from the OS |
 
@@ -471,10 +474,9 @@ rustls-webpki's `aws-lc-rs` feature, and rcgen's `aws_lc_rs` feature build
 on the patch. Rustls's default `tls12` feature requires `tls_prf`, which the
 published rind-aws-lc-rs 1.0.3 lacks. The patch fixture exercises TLS 1.2
 with the adapter from this checkout ([`sh/patch.sh`](sh/patch.sh)). The
-adapter accepts every aws-lc-rs feature, `fips` included on glibc Linux
-x86_64 and aarch64, where it runs what rind-fips approves in its module,
-and wipes keys as aws-lc-rs does. The patch has no `fips` feature: in a tree
-that enables it, Cargo keeps crates.io's aws-lc-rs and warns that the patch
+adapter accepts every aws-lc-rs feature but `fips`, since rind has no
+validated FIPS 140-3 module, and wipes keys as aws-lc-rs does. In a tree that
+enables `fips`, Cargo keeps crates.io's aws-lc-rs and warns that the patch
 was not used. Its
 [README](rind-aws-lc-rs/README.md) lists the items it leaves out, such as
 SHA-224 and the PKCS#1 v1.5 encryption keys, and where it behaves
@@ -637,7 +639,7 @@ install ring's if nothing is installed first.
 |---|---|---|
 | quinn 0.11, quinn-proto 0.11, h3-quinn | `rustls` is an alias for `rustls-ring`; the Retry tag, reset key, and token key call ring or aws-lc-rs | **Patch**: the default `rustls-ring`, or noq on rind-rustls |
 | noq 1.4 | default `ring` | **rind-rustls**: `rustls` without `ring`, plus the caller's `HmacKey` and `HandshakeTokenKey` on rind's HMAC, HKDF, and AES-256-GCM |
-| iroh 1.4 | default `tls-ring` picks the provider | **rind-rustls**: `default-features = false`, `Endpoint::builder().crypto_provider(..)`. iroh-relay's `server` enables ring |
+| iroh 1.4 | default `tls-ring` picks the provider | **rind-rustls**: `default-features = false`, `Endpoint::builder().crypto_provider(..)` with AES-256-GCM moved to the front: `let mut p = rind_rustls::default_provider(); p.cipher_suites.sort_by_key(\|s\| s.suite() != CipherSuite::TLS13_AES_256_GCM_SHA384);`. iroh seals Retry tokens with the first TLS 1.3 suite and a 32-byte key, and where rind has AES hardware its default order starts with AES-128-GCM, so issuing a Retry panics. Keep AES-128-GCM in the list, since noq needs it for QUIC Initial packets. iroh-relay's `server` enables ring |
 | wtransport 0.7 | needs `ring` or `aws-lc-rs`, and quinn's defaults | **Patch**: the default `ring` |
 | s2n-quic 1 | s2n-quic-crypto always links aws-lc-rs | **Patch**: `default-features = false` with `provider-tls-rustls` and `provider-address-token-default`, which built on 2026-12-01 with no aws-lc-sys. With rustls's `tls12` enabled, see the [release limit](#rind-aws-lc-rs). The default s2n-tls is C. |
 | quiche 0.30 | BoringSSL | Unsupported: C |
