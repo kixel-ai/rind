@@ -149,7 +149,9 @@ circuit, a round step, a key schedule step, the batch layout, or a counter or
 GHASH step. `#bv_axioms` fails on any other but the ones it names after the
 theorem: AES-GCM's tag check also rests on `Rind.Armv7.CtEqual`'s
 restatement of rind's HOL Light proofs of its constant-time compares. So do
-the AEAD API's and the custom-IV key's theorems above `AesGcm`.
+the AEAD API's and the custom-IV key's theorems above `AesGcm`. `AesGcm::new`
+and the theorems that key through it also rest on the crypto extension's
+axioms below.
 -/
 
 open Lean Elab Command in
@@ -174,17 +176,20 @@ elab "#bv_axioms " id:ident extra:ident* : command => do
 #bv_axioms encrypt_block_spec
 #bv_axioms new_schedule_spec
 #bv_axioms schedule_encrypt_block
-#bv_axioms aes_gcm_new_spec
+#bv_axioms aes_gcm_new_spec aes_hw_key_new_spec aes_hw_encrypt_block_spec aes_hw_ctr32_spec ghashv8_table_new_spec
+  ghashv8_table_ghash_spec
 #bv_axioms aes_gcm_encrypt_spec
 #bv_axioms aes_gcm_decrypt_spec ct_compare_16_spec ct_compare_bytes_spec
 #bv_axioms aes_gcm_encrypt_any_spec
 #bv_axioms aes_gcm_decrypt_any_spec ct_compare_16_spec ct_compare_bytes_spec
-#bv_axioms aes_gcm_new
+#bv_axioms aes_gcm_new aes_hw_key_new_spec aes_hw_encrypt_block_spec aes_hw_ctr32_spec ghashv8_table_new_spec
+  ghashv8_table_ghash_spec
 #bv_axioms aes_gcm_seal
 #bv_axioms aes_gcm_seal_append_tag
 #bv_axioms aes_gcm_open_separate_tag ct_compare_16_spec ct_compare_bytes_spec
 #bv_axioms aes_gcm_open ct_compare_16_spec ct_compare_bytes_spec
-#bv_axioms gcm_key_new
+#bv_axioms gcm_key_new aes_hw_key_new_spec aes_hw_encrypt_block_spec aes_hw_ctr32_spec ghashv8_table_new_spec
+  ghashv8_table_ghash_spec
 #bv_axioms gcm_key_seal
 #bv_axioms gcm_key_seal_append_tag
 #bv_axioms gcm_key_open_separate_tag ct_compare_16_spec ct_compare_bytes_spec
@@ -197,6 +202,25 @@ rind's HOL Light proofs of `gcm_init_neon` and `gcm_ghash_neon`.
 
 #bv_axioms neon_ghashFor neon_table_ghash_spec
 #bv_axioms neon_new_ghashFor neon_table_new_spec neon_table_ghash_spec
+
+/-!
+The crypto extension's AES and GHASH theorems also rest on `Rind.Armv7.AesHw`'s
+and `Rind.Armv7.GhashV8`'s restatements of rind's HOL Light proofs of
+`aes_hw_set_encrypt_key`, `aes_hw_encrypt`, `aes_hw_ctr32_encrypt_blocks`,
+`gcm_init_v8`, and `gcm_ghash_v8`; the transliterations of their specs are
+proven Vale's with none.
+-/
+
+#bv_axioms aesv8Encrypt_eq
+#bv_axioms aesv8KeySchedule_eq
+#bv_axioms aesCtr32Block_rev
+#bv_axioms aes_hw_key_new_vale aes_hw_key_new_spec
+#bv_axioms aes_hw_encrypt_block_vale aes_hw_encrypt_block_spec
+#bv_axioms aes_hw_ctr32_vale aes_hw_ctr32_spec
+#bv_axioms arm_partsFor
+#bv_axioms hw_ghashFor ghashv8_table_ghash_spec
+#bv_axioms hw_partsFor aes_hw_encrypt_block_spec aes_hw_ctr32_spec ghashv8_table_ghash_spec
+#bv_axioms hw_new_spec aes_hw_key_new_spec aes_hw_encrypt_block_spec ghashv8_table_new_spec
 
 /-! The constructor, streaming updates, and finalizer use the armv7 HOL
 Light contracts for the two assembly routines, including the in-place
