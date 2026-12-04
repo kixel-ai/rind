@@ -184,8 +184,7 @@ impl<P: ParameterSet> KeyPair<P> {
     pub fn from_pkcs8(der: &[u8]) -> Result<Self, Error> {
         let _entry = low::Entry::new_secret();
         let p8 = pkcs8::Key::decode(der, &[P::ALGORITHM.oid], None)?;
-        let private_key =
-            pkix::MlDsaPrivateKey::from_bytes(p8.private_key()).map_err(KeyFormatError::Asn1)?;
+        let private_key: pkix::MlDsaPrivateKey<'_> = asn1::decode_key(p8.private_key())?;
         let key = match private_key {
             pkix::MlDsaPrivateKey::Seed(seed) => Self::from_seed(seed.as_octets())?,
             pkix::MlDsaPrivateKey::ExpandedKey(key) => {
@@ -228,11 +227,12 @@ impl<P: ParameterSet> KeyPair<P> {
             reason = "encode returns the bytes it wrote into private_key_buf"
         )]
         let private_key = &private_key_buf[..len];
-        let pkcs8 = Pkcs8(Buffer::encode(|output| {
-            pkcs8::Key::construct(private_key, None, P::ALGORITHM.oid.clone(), None).encode(output)
-        }));
-        low::ct::public_slice(pkcs8.as_ref());
-        pkcs8
+        Pkcs8(Buffer::encode(|output| {
+            let bytes = pkcs8::Key::construct(private_key, None, P::ALGORITHM.oid.clone(), None)
+                .encode(output)?;
+            low::ct::public_slice(bytes);
+            Ok(bytes)
+        }))
     }
 
     /// Returns the public key, which verifies what this key pair signs.
