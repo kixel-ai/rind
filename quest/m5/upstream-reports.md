@@ -6,9 +6,11 @@ Every `UPSTREAM.md` workaround entry not yet reported has an issue (or a PR, whe
 
 Every upstream under `UPSTREAM.md`'s Forks has an issue offering to upstream rind's changes to it, listed from the fork's change list, and its entry's **Offered** links to it.
 
+Each Lean proof rind wrote for code it runs (`proofs/`) and each feature its proof tools need (Aeneas, Charon) is offered to the upstream that would take it, at the maintainer's call; the quests that produce them post nothing themselves.
+
 ## Plan
 
-Moved to m5 by the maintainer on 2026-12-03 (`/quest-run`): ✅ quests offering contributions upstream are parked in the last milestone, and rind forks what it needs instead of waiting (AGENTS.md).
+Moved to m5 by the maintainer on 2026-12-03 (`/quest-run`, [#1516](https://github.com/kixel-ai/rind/pull/1516)): ✅ quests offering contributions upstream are parked in the last milestone, and rind forks what it needs instead of waiting (AGENTS.md).
 
 Planned with the maintainer on 2026-11-10: ✅ report once rind is more mature, at the maintainer's call (rejected: after rind 1.0; after m2 completes).
 
