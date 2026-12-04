@@ -62,9 +62,10 @@
 # included, `proofs/` proves against Vale's specs, and with AVX and MOVBE
 # against Vale's theorems for its routines, and on aarch64 with the crypto
 # extension, whose Rust `proofs/` proves against Vale's specs and s2n-bignum's
-# theorems for its kernels, and ML-DSA's public key loading and verification
-# on aarch64, whose Rust `proofs/` proves against pyca/verified-garbage's
-# FIPS 204 spec and s2n-bignum's theorems for its NEON routines. On the
+# theorems for its kernels, and ML-DSA's key generation, public key loading,
+# and verification on aarch64, whose Rust `proofs/` proves against
+# pyca/verified-garbage's FIPS 204 spec and s2n-bignum's theorems for its NEON
+# routines. On the
 # portable backend, SHA-256
 # and the SHA-512 family, with HMAC and HKDF over them, whose Rust `proofs/`
 # proves against FIPS 180-4, block functions included, ChaCha20 header
@@ -343,6 +344,13 @@ operations = ["mldsa65-verify", "mldsa65-load-verify"]
 arch = "aarch64"
 proof = "rind's Lean proof, through Aeneas and a hand model of the parameter sets' Params impls, which Aeneas cannot translate, quote-checked against the macro that writes them, of its signature API's ML-DSA-44, ML-DSA-65, and ML-DSA-87 public key loading and verification, context formatting and the reused expansion included, down to s2n-bignum's NEON ML-DSA and Keccak-f routines, against pyca/verified-garbage's FIPS 204 spec, for any bounds within which its ExpandA and SampleInBall finish, composed with s2n-bignum's HOL Light proofs of mldsa_ntt, mldsa_intt, mldsa_pointwise, mldsa_caddq, mldsa_chknorm, mldsa_polyz_unpack_17, mldsa_polyz_unpack_19, mldsa_rej_uniform, mldsa_poly_use_hint_32, mldsa_poly_use_hint_88, sha3_keccak_f1600, sha3_keccak_f1600_alt, sha3_keccak2_f1600, sha3_keccak4_f1600, and sha3_keccak4_f1600_alt, of s2n-bignum's own object code, which rind transliterates, and rind's HOL Light proofs of mldsa_pointwise_acc_l4, mldsa_pointwise_acc_l5, mldsa_pointwise_acc_l7, ct_compare_16, and ct_compare_bytes, of the object code rind's build emits"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/MlDsaApi.lean"
+
+[[verified]]
+library = "rind"
+operations = ["mldsa65-keygen"]
+arch = "aarch64"
+proof = "rind's Lean proof, through Aeneas and a hand model of the parameter sets' Params impls, which Aeneas cannot translate, quote-checked against the macro that writes them, of its signature API's ML-DSA-44, ML-DSA-65, and ML-DSA-87 key generation from a seed, the private key's encoding and the public key's tr included, down to s2n-bignum's NEON ML-DSA and Keccak-f routines, against pyca/verified-garbage's FIPS 204 spec, for any bounds within which its ExpandA and ExpandS finish, composed with s2n-bignum's HOL Light proofs of mldsa_ntt, mldsa_intt, mldsa_caddq, mldsa_rej_uniform, mldsa_rej_uniform_eta2, mldsa_rej_uniform_eta4, sha3_keccak_f1600, sha3_keccak_f1600_alt, sha3_keccak2_f1600, sha3_keccak4_f1600, and sha3_keccak4_f1600_alt, of s2n-bignum's own object code, which rind transliterates, and rind's HOL Light proofs of mldsa_pointwise_acc_l4, mldsa_pointwise_acc_l5, and mldsa_pointwise_acc_l7, of the object code rind's build emits"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/MlDsaKeyPair.lean"
 
 [[verified]]
 library = "rind"
