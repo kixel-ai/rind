@@ -9,7 +9,10 @@ The Rust that packs and unpacks ML-DSA's polynomials, against FIPS 204's
 encodings (`Rind.MlDsaCoding`):
 
 * `unpack_t1_spec`: `unpack_t1` reads each 10-bit field of `t1`'s encoding,
-  `SimpleBitUnpack(·, 2^10 - 1)`'s coefficient.
+  `SimpleBitUnpack(·, 2^10 - 1)`'s coefficient, and `t1_hat_spec` states
+  `t1_hat` as FIPS 204's `NTT` of those times `2 ^ d`.
+* `unpack_z_spec`: `unpack_z` reads each coefficient of `z`, `BitUnpack`'s,
+  through s2n-bignum's unpacking; `ntt_all_spec` transforms each polynomial.
 -/
 
 open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa
@@ -269,6 +272,268 @@ theorem t1_hat_spec (packed : Slice U8) (h : packed.length = 320) :
     simpleBitUnpack_leNat _ _ _ (by simpa using hi), bitlen_t1Max, Nat.mul_comm i 10]
   push_cast
   rfl
+
+/-! ## `z` -/
+
+/-- `<&[T; N]>::try_from(&[T])` of a slice of `N` elements. -/
+theorem try_from_ok {T : Type} (N : Usize) (s : Slice T) (h : s.length = N.val) :
+    core.array.TryFromSharedArraySlice.try_from N s = ok (.Ok (Std.Array.from s.val h)) := by
+  unfold core.array.TryFromSharedArraySlice.try_from
+  have hs : s.len = N := UScalar.eq_of_val_eq (by rw [Slice.len_val, h])
+  simp [hs]
+
+/-- `unpack_z` reads coefficient `i` as `2 ^ bits` less the `bits + 1` bits of
+`a`'s number from bit `(bits + 1) i`, for `bits` the parameter set's
+`GAMMA1_BITS`. -/
+theorem unpack_z_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (bits : U32)
+    (hbits : P.GAMMA1_BITS = ok bits) (hb : bits.val = 17 ∨ bits.val = 19)
+    (r : low.generic.mldsa_poly.MldsaPoly) (a : Slice U8) (ha : a.length = 32 * (bits.val + 1)) :
+    mid.mldsa.unpack_z P r a ⦃ r' => ∀ i < 256, (r'.val[i]!).val =
+      2 ^ bits.val - ((leNat a.val / 2 ^ ((bits.val + 1) * i) % 2 ^ (bits.val + 1) : ℕ) : ℤ) ⦄ := by
+  unfold mid.mldsa.unpack_z
+  rcases hb with h | h
+  · obtain rfl : bits = 17#u32 := UScalar.eq_of_val_eq h
+    simp only [hbits, bind_ok]
+    split
+    · simp only [try_from_ok 576#usize a (by rw [ha]; rfl), bind_ok, core.result.Result.expect,
+        low.aarch64.mldsa.mldsa_polyz_unpack_17]
+      step with polyzUnpack17_axiom r _ _ polyz_unpack_17_indices_eq as ⟨r', hr'⟩
+      intro i hi
+      rw [hr' i hi]
+      simp [h, Std.Array.from_val]
+    · rename_i hne
+      exact absurd rfl hne
+  · obtain rfl : bits = 19#u32 := UScalar.eq_of_val_eq h
+    simp only [hbits, bind_ok]
+    split
+    · rename_i heq
+      exact absurd heq (by decide)
+    · simp only [try_from_ok 640#usize a (by rw [ha]; rfl), bind_ok, core.result.Result.expect,
+        low.aarch64.mldsa.mldsa_polyz_unpack_19]
+      step with polyzUnpack19_axiom r _ _ polyz_unpack_19_indices_eq as ⟨r', hr'⟩
+      intro i hi
+      rw [hr' i hi]
+      simp [h, Std.Array.from_val]
+
+/-- `ntt_all` is FIPS 204's `NTT` of each polynomial, for coefficients at most
+`q - 1` in magnitude, and leaves them at most `75423752`. -/
+theorem ntt_all_spec (polys : Slice low.generic.mldsa_poly.MldsaPoly)
+    (hb : ∀ k < polys.length, ∀ i < 256, |((polys.val[k]!).val[i]!).val| ≤ 8380416) :
+    mid.mldsa.ntt_all polys ⦃ r => r.length = polys.length ∧ ∀ k < polys.length,
+      toPoly (r.val[k]!) = ntt (toPoly (polys.val[k]!)) ∧
+        ∀ i < 256, |((r.val[k]!).val[i]!).val| ≤ 75423752 ⦄ := by
+  unfold mid.mldsa.ntt_all mid.mldsa.ntt_all_loop
+  apply WP.spec_mono (range_loop polys.length (fun j (s : Slice low.generic.mldsa_poly.MldsaPoly) =>
+    s.length = polys.length ∧ (∀ k < j, toPoly (s.val[k]!) = ntt (toPoly (polys.val[k]!)) ∧
+        ∀ i < 256, |((s.val[k]!).val[i]!).val| ≤ 75423752) ∧
+      ∀ k, j ≤ k → s.val[k]! = polys.val[k]!) _ _ _ polys (by simp) (by simp)
+    ⟨rfl, fun k hk => by simp at hk, fun k _ => rfl⟩)
+  · intro r hr
+    exact ⟨hr.1, hr.2.1⟩
+  · intro it s he hs hinv
+    unfold mid.mldsa.ntt_all_loop.body
+    step as ⟨o', it1, ho, he1⟩
+    split_ifs at ho with hlt
+    · obtain ⟨rfl, hst⟩ := ho
+      obtain ⟨hlen, hdone, hrest⟩ := hinv
+      have e1 : s.length = s.val.length := rfl
+      have e2 : polys.length = polys.val.length := rfl
+      have hj : it.start.val < polys.val.length := by rw [he] at hlt; exact hlt
+      step*
+      have hmp : mp = polys.val[it.start.val]! := by
+        rw [mp_post, ← getElem!_pos s.val _ (by omega), hrest _ le_rfl]
+      step with mldsa_ntt_spec mp (by rw [hmp]; exact hb _ (by omega)) as ⟨a, ha, hba⟩
+      refine ⟨by rw [he1]; exact he, hst, by omega, ?_, ?_, ?_⟩
+      · rw [index_mut_back_post]; simp [hlen]
+      · intro k hk
+        rw [hst] at hk
+        rw [index_mut_back_post, Slice.set_val_eq]
+        by_cases hkj : k = it.start.val
+        · subst hkj
+          rw [getElem!_set_self _ _ _ (by omega), ha, hmp]
+          exact ⟨rfl, hba⟩
+        · rw [getElem!_set_ne _ _ _ _ (Ne.symm hkj)]
+          exact hdone k (by omega)
+      · intro k hk
+        rw [hst] at hk
+        rw [index_mut_back_post, Slice.set_val_eq, getElem!_set_ne _ _ _ _ (by omega)]
+        exact hrest k (by omega)
+    · obtain ⟨rfl, hst⟩ := ho
+      simp only [WP.spec_ok]
+      have : it.start.val = polys.length := by rw [he] at hlt; omega
+      rw [this] at hinv
+      exact hinv
+
+/-- The integers `unpack_z` reads for polynomial `k` of a signature's `z`,
+`ct` bytes in, each `zp` bytes of `bits + 1`-bit fields. -/
+def zInts (sig : List U8) (ct zp bits k : ℕ) (i : ℕ) : ℤ :=
+  2 ^ bits - ((leNat ((sig.drop (ct + k * zp)).take zp) / 2 ^ ((bits + 1) * i) % 2 ^ (bits + 1) : ℕ) : ℤ)
+
+theorem zInts_abs (sig : List U8) (ct zp bits k i : ℕ) : |zInts sig ct zp bits k i| ≤ 2 ^ bits := by
+  unfold zInts
+  have : (leNat ((sig.drop (ct + k * zp)).take zp) / 2 ^ ((bits + 1) * i) % 2 ^ (bits + 1) : ℕ) <
+      2 ^ (bits + 1) := Nat.mod_lt _ (by positivity)
+  have h2 : ((2 : ℕ) ^ (bits + 1) : ℤ) = 2 * 2 ^ bits := by push_cast; ring
+  rw [abs_le]
+  constructor <;> push_cast at * <;> omega
+
+/-- `mldsa_chknorm`: 1 if a coefficient's magnitude reaches the bound, else 0. -/
+theorem chknorm_spec (a : Coeffs) (bound : U64) (hbound : bound.val < 2 ^ 31)
+    (hb : ∀ i < 256, |(a.val[i]!).val| < 2 ^ 31) :
+    low.aarch64.mldsa.mldsa_chknorm a bound ⦃ r =>
+      r.val = if ∃ i < 256, (bound.val : ℤ) ≤ |(a.val[i]!).val| then 1 else 0 ⦄ := by
+  unfold low.aarch64.mldsa.mldsa_chknorm
+  exact chknorm_axiom a bound hbound hb
+
+/-- `unpack_signature_z`'s loop unpacks each of the first `L` polynomials of
+`z`, and its flag is zero just if each coefficient's magnitude is below
+`gamma1 - beta`. -/
+theorem unpack_signature_z_loop_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
+    (L ZP CT : Usize) (G B : I32) (bits : U32) (hZ : P.Z_PACKED = ok ZP) (hCT : P.CTILDE_LEN = ok CT)
+    (hG : P.GAMMA1 = ok G) (hB : P.BETA = ok B) (hbits : P.GAMMA1_BITS = ok bits)
+    (hb : bits.val = 17 ∨ bits.val = 19) (hZP : ZP.val = 32 * (bits.val + 1)) (hGv : G.val = 2 ^ bits.val)
+    (hBv : 0 ≤ B.val ∧ B.val < G.val) (sig : Slice U8) (hsig : CT.val + L.val * ZP.val ≤ sig.length)
+    (iter : core.ops.range.Range Usize) (z : Slice low.generic.mldsa_poly.MldsaPoly)
+    (hz : z.length = L.val) (he : iter.end = L) (hs : iter.start.val = 0) :
+    mid.mldsa.unpack_signature_z_loop P iter sig z 0#u64 ⦃ r => r.1.length = L.val ∧
+      (∀ k < L.val, ∀ i < 256, ((r.1.val[k]!).val[i]!).val = zInts sig.val CT.val ZP.val bits.val k i) ∧
+      (r.2.val = 0 ↔ ∀ k < L.val, ∀ i < 256, |zInts sig.val CT.val ZP.val bits.val k i| < G.val - B.val) ⦄ := by
+  unfold mid.mldsa.unpack_signature_z_loop
+  have hloop := range_loop (σ := Slice low.generic.mldsa_poly.MldsaPoly × U64) L.val
+    (fun j s => s.1.length = L.val ∧
+      (∀ k < j, ∀ i < 256, ((s.1.val[k]!).val[i]!).val = zInts sig.val CT.val ZP.val bits.val k i) ∧
+      (s.2.val = 0 ↔ ∀ k < j, ∀ i < 256, |zInts sig.val CT.val ZP.val bits.val k i| < G.val - B.val))
+    (fun x => mid.mldsa.unpack_signature_z_loop.body P sig x.1 x.2.1 x.2.2) ?_ iter (z, 0#u64)
+    (by rw [he]) (by omega) ⟨hz, by rw [hs]; intro k hk; omega, by rw [hs]; simp⟩
+  · apply WP.spec_mono hloop
+    intro r hr
+    exact hr
+  · rintro it ⟨zs, out⟩ he' hs' ⟨hlen, hdone, hout⟩
+    simp only at hlen hdone hout ⊢
+    unfold mid.mldsa.unpack_signature_z_loop.body
+    step as ⟨o', it1, ho, he1⟩
+    split_ifs at ho with hlt
+    · obtain ⟨rfl, hst⟩ := ho
+      have hj : it.start.val < L.val := by omega
+      have hsl : zs.val.length = L.val := hlen
+      have hsigmax : sig.length ≤ Usize.max := sig.property
+      have hmul : it.start.val * ZP.val + ZP.val ≤ L.val * ZP.val := by nlinarith
+      simp only [hZ, hCT, hG, hB, bind_ok]
+      step*
+      step with unpack_z_spec P bits hbits hb mp s (by rw [s_post1, i4_post]; omega) as ⟨mp1, hmp1⟩
+      have hback : (index_mut_back mp1).val = zs.val.set it.start.val mp1 := by
+        rw [index_mut_back_post, Slice.set_val_eq]
+      have hs' : s.val = (sig.val.drop (CT.val + it.start.val * ZP.val)).take ZP.val := by
+        rw [s_post, List.slice, at_post, i2_post, i4_post, at_post, i2_post]
+        congr 1
+        omega
+      have hz : ∀ i < 256, (mp1.val[i]!).val = zInts sig.val CT.val ZP.val bits.val it.start.val i := by
+        intro i hi
+        rw [hmp1 i hi, hs']
+        rfl
+      step as ⟨mp2, hmp2⟩
+      have hmp2' : mp2 = mp1 := by
+        rw [hmp2]
+        simp only [hback]
+        rw [List.getElem_set_self]
+      have hGB : 0 < G.val - B.val ∧ G.val - B.val ≤ 2 ^ 19 := by
+        rcases hb with h | h <;> rw [h] at hGv <;> omega
+      step as ⟨i7, hi7⟩
+      have hmax : UScalar.max UScalarTy.U64 = 18446744073709551615 := by simp [U64.max, U64.numBits]
+      step with IScalar.hcast_inBounds_spec UScalarTy.U64 i7 (by
+        rw [hi7, hmax]; constructor <;> omega) as ⟨i8, hi8⟩
+      have habs : ∀ i < 256, |(mp2.val[i]!).val| < 2 ^ 31 := by
+        intro i hi
+        rw [hmp2', hz i hi]
+        have := zInts_abs sig.val CT.val ZP.val bits.val it.start.val i
+        have : (2 : ℤ) ^ bits.val ≤ 2 ^ 19 :=
+          pow_le_pow_right₀ (by norm_num) (by rcases hb with h | h <;> omega)
+        omega
+      have hi8lt : i8.val < 2 ^ 31 := by
+        have : (i8.val : ℤ) < 2 ^ 31 := by rw [hi8, hi7]; omega
+        exact_mod_cast this
+      step with chknorm_spec mp2 i8 hi8lt habs as ⟨i9, hi9⟩
+      step as ⟨out1, hout1⟩
+      refine ⟨by rw [he1]; exact he', hst, hj, ?_, ?_, ?_⟩
+      · simp [Slice.length, hback, hsl]
+      · intro k hk i hi
+        rw [hst] at hk
+        rw [hback]
+        by_cases hkj : k = it.start.val
+        · subst hkj
+          rw [getElem!_set_self _ _ _ (by omega), hz i hi]
+        · rw [getElem!_set_ne _ _ _ _ (Ne.symm hkj)]
+          exact hdone k (by omega) i hi
+      · have h9 : i9.val = 0 ↔ ∀ i < 256, |zInts sig.val CT.val ZP.val bits.val it.start.val i| <
+            G.val - B.val := by
+          rw [hi9]
+          have hb8 : ((i8.val : ℕ) : ℤ) = G.val - B.val := by rw [hi8, hi7]
+          split_ifs with hex
+          · simp only [false_iff, not_forall, not_lt]
+            obtain ⟨i, hi, hle⟩ := hex
+            refine ⟨i, hi, ?_⟩
+            rw [← hz i hi, ← hmp2', ← hb8]
+            exact hle
+          · simp only [true_iff]
+            intro i hi
+            push Not at hex
+            have := hex i hi
+            rw [hmp2', hz i hi, hb8] at this
+            exact this
+        rw [hst, hout1, UScalar.val_or, Nat.or_eq_zero_iff, hout, h9]
+        constructor
+        · rintro ⟨h1, h2⟩ k hk i hi
+          by_cases hkj : k = it.start.val
+          · subst hkj; exact h2 i hi
+          · exact h1 k (by omega) i hi
+        · intro h
+          exact ⟨fun k hk => h k (by omega), h it.start.val (by omega)⟩
+    · obtain ⟨rfl, hst⟩ := ho
+      simp only [WP.spec_ok]
+      have : it.start.val = L.val := by omega
+      rw [this] at hdone hout
+      exact ⟨hlen, hdone, hout⟩
+
+/-- `toPoly` reads only the first 256 coefficients. -/
+theorem toPoly_eq_poly (a : Coeffs) (f : ℕ → ℤ) (h : ∀ i < 256, (a.val[i]!).val = f i) :
+    toPoly a = rind.spec.s2n.mldsa.poly f := by
+  unfold toPoly rind.spec.s2n.mldsa.poly
+  exact congrArg Vector.ofFn (funext fun i => by rw [ints, h i.val i.isLt])
+
+/-- `unpack_signature_z` accepts just if each coefficient of `z`'s first `L`
+polynomials is below `gamma1 - beta` in magnitude, and then leaves each in the
+NTT domain. -/
+theorem unpack_signature_z_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
+    (L ZP CT : Usize) (G B : I32) (bits : U32) (hL : P.L = ok L) (hZ : P.Z_PACKED = ok ZP)
+    (hCT : P.CTILDE_LEN = ok CT) (hG : P.GAMMA1 = ok G) (hB : P.BETA = ok B)
+    (hbits : P.GAMMA1_BITS = ok bits) (hb : bits.val = 17 ∨ bits.val = 19)
+    (hZP : ZP.val = 32 * (bits.val + 1)) (hGv : G.val = 2 ^ bits.val) (hBv : 0 ≤ B.val ∧ B.val < G.val)
+    (sig : Slice U8) (hsig : CT.val + L.val * ZP.val ≤ sig.length)
+    (z : Slice low.generic.mldsa_poly.MldsaPoly) (hz : z.length = L.val) :
+    mid.mldsa.unpack_signature_z P sig z ⦃ r =>
+      (r.1 = true ↔ ∀ k < L.val, ∀ i < 256, |zInts sig.val CT.val ZP.val bits.val k i| < G.val - B.val) ∧
+      (r.1 = true → r.2.length = L.val ∧ ∀ k < L.val,
+        toPoly (r.2.val[k]!) = ntt (rind.spec.s2n.mldsa.poly (zInts sig.val CT.val ZP.val bits.val k)) ∧
+          ∀ i < 256, |((r.2.val[k]!).val[i]!).val| ≤ 75423752) ⦄ := by
+  unfold mid.mldsa.unpack_signature_z
+  simp only [hL, bind_ok]
+  step with unpack_signature_z_loop_spec P L ZP CT G B bits hZ hCT hG hB hbits hb hZP hGv hBv sig hsig
+    { start := 0#usize, «end» := L } z hz rfl rfl as ⟨z1, out, hl, hd, ho⟩
+  split_ifs with hne
+  · simp only [WP.spec_ok, Bool.false_eq_true, false_iff, false_imp_iff, and_true]
+    intro h
+    exact (by simpa using hne : out.val ≠ 0) (ho.2 h)
+  · have hout : out.val = 0 := by simpa using hne
+    have h2 : (2 : ℤ) ^ bits.val ≤ 2 ^ 19 :=
+      pow_le_pow_right₀ (by norm_num) (by rcases hb with h | h <;> omega)
+    step with ntt_all_spec z1 (fun k hk i hi => by
+      rw [hd k (by rw [← hl]; exact hk) i hi]
+      have := zInts_abs sig.val CT.val ZP.val bits.val k i
+      omega) as ⟨z2, hz2l, hz2⟩
+    refine ⟨by simpa using ho.1 hout, fun _ => ⟨by rw [hz2l, hl], fun k hk => ?_⟩⟩
+    obtain ⟨hn, hbd⟩ := hz2 k (by rw [hl]; exact hk)
+    refine ⟨?_, hbd⟩
+    rw [hn, toPoly_eq_poly _ _ (hd k hk)]
 
 end MlDsaPack
 
