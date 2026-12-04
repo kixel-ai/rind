@@ -26,6 +26,6 @@ PRs target `main`.
 
 Agents may post in the kixel-ai, kixelated, and moq-dev orgs; anywhere else, ask the maintainer first, with no standing approval.
 
-When rind needs an upstream change, fork it ([CONTRIBUTING.md](CONTRIBUTING.md#upstream)) instead of waiting; only adapters wait, for their upstream's release. Quests offering changes or reports upstream go in m5, the last milestone.
+Fork upstreams instead of waiting on them ([CONTRIBUTING.md](CONTRIBUTING.md#upstream)); only adapters wait. Park upstream issues and contributions in the last milestone.
 
 Quests: before any work, run `quest context` and follow it, unless this session already holds its rules.
