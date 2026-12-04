@@ -428,6 +428,10 @@ theorem polyz_unpack_19_indices_eq :
     low.aarch64.mldsa.POLYZ_UNPACK_19_INDICES.val.map (·.val) = polyzUnpack19Indices := by
   decide +kernel
 
+theorem rej_uniform_table_eq :
+    low.aarch64.mldsa.MLDSA_REJ_UNIFORM_TABLE.val.map (·.val) = rejUniformTable := by
+  decide +kernel
+
 /-! ### The routines in FIPS 204's terms -/
 
 theorem ofInt_of_modEq {x y : ℤ} (h : x ≡ y [ZMOD 8380417]) : ofInt x = ofInt y :=
