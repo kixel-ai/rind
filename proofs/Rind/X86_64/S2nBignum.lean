@@ -1187,4 +1187,42 @@ axiom p521_jmixadd_alt_spec (z : Std.Array U64 27#usize) (x : Std.Array U64 27#u
       ∀ P Q, p521Jacobian P x.val → p521Affine Q y.val → P ≠ Q →
         p521Jacobian (nist.add p521 P Q) r.val ⦄
 
+@[step]
+theorem bignum_mul_p521_mux_spec (h : Runs) (z : Std.Array U64 9#usize) (x : Std.Array U64 9#usize) (y : Std.Array U64 9#usize) :
+    low.x86_64.adx_mux.bignum_mul_p521 z x y ⦃ r =>
+      wordsNat x.val < p521 → wordsNat y.val < p521 →
+        wordsNat r.val = wordsNat x.val * wordsNat y.val % p521 ⦄ := by
+  obtain ⟨-, -, ⟨t, ht⟩, -⟩ := h
+  unfold low.x86_64.adx_mux.bignum_mul_p521
+  rw [ht]
+  cases t <;> step*
+
+@[step]
+theorem bignum_sqr_p521_mux_spec (h : Runs) (z : Std.Array U64 9#usize) (x : Std.Array U64 9#usize) :
+    low.x86_64.adx_mux.bignum_sqr_p521 z x ⦃ r =>
+      wordsNat x.val < p521 → wordsNat r.val = wordsNat x.val ^ 2 % p521 ⦄ := by
+  obtain ⟨-, -, ⟨t, ht⟩, -⟩ := h
+  unfold low.x86_64.adx_mux.bignum_sqr_p521
+  rw [ht]
+  cases t <;> step*
+
+@[step]
+theorem p521_jdouble_mux_spec (h : Runs) (z : Std.Array U64 27#usize) (x : Std.Array U64 27#usize) :
+    low.x86_64.adx_mux.p521_jdouble z x ⦃ r =>
+      ∀ P, p521Jacobian P x.val → p521Jacobian (nist.add p521 P P) r.val ⦄ := by
+  obtain ⟨-, -, ⟨t, ht⟩, -⟩ := h
+  unfold low.x86_64.adx_mux.p521_jdouble
+  rw [ht]
+  cases t <;> step*
+
+@[step]
+theorem p521_jmixadd_mux_spec (h : Runs) (z : Std.Array U64 27#usize) (x : Std.Array U64 27#usize) (y : Std.Array U64 18#usize) :
+    low.x86_64.adx_mux.p521_jmixadd z x y ⦃ r =>
+      ∀ P Q, p521Jacobian P x.val → p521Affine Q y.val → P ≠ Q →
+        p521Jacobian (nist.add p521 P Q) r.val ⦄ := by
+  obtain ⟨-, -, ⟨t, ht⟩, -⟩ := h
+  unfold low.x86_64.adx_mux.p521_jmixadd
+  rw [ht]
+  cases t <;> step*
+
 end rind.x86_64

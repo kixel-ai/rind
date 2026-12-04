@@ -90,14 +90,14 @@ macro_rules! public_straus {
         }
 
         fn public_add_digit(self, point: &$affine, digit: i8) -> Self {
-            match digit {
-                1 => self.public_add_affine(point),
-                -1 => {
-                    let mut negative = *point;
-                    negative.negate_y();
-                    self.public_add_affine(&negative)
-                }
-                _ => self,
+            if digit > 0 {
+                self.public_add_affine(point)
+            } else if digit < 0 {
+                let mut negative = *point;
+                negative.negate_y();
+                self.public_add_affine(&negative)
+            } else {
+                self
             }
         }
     };

@@ -64,13 +64,13 @@ pub(crate) fn edwards25519_msm(
 pub(crate) fn edwards25519_sum<'a>(
     terms: impl IntoIterator<Item = (&'a [u64; 16], &'a [u64; 4])>,
 ) -> [u64; 16] {
-    let mut top = 0;
+    let mut columns = 0;
     let mut tables = Vec::new();
     for (point, scalar) in terms {
         let mut digits = [0; 257];
         scalar_naf(scalar, &mut digits);
         if let Some(last) = digits.iter().rposition(|&d| d != 0) {
-            top = top.max(last);
+            columns = columns.max(last.saturating_add(1));
             let table = if last == 0 && digits[0] == 1 {
                 // A unit scalar reads only the point itself.
                 [*point; 8]
@@ -80,19 +80,17 @@ pub(crate) fn edwards25519_sum<'a>(
             tables.push((digits, table));
         }
     }
-    sum_columns(&tables, top)
+    sum_columns(&tables, columns)
 }
 
 type Term = ([i8; 257], [[u64; 16]; 8]);
 
 /// Scan the public digit columns from the highest nonzero position.
-fn sum_columns(tables: &[Term], top: usize) -> [u64; 16] {
+fn sum_columns(tables: &[Term], columns: usize) -> [u64; 16] {
     let mut acc = IDENTITY;
-    for i in (0..=top).rev() {
-        if i != top {
-            let previous = acc;
-            edwards25519_epdouble(&mut acc, projective(&previous));
-        }
+    for i in (0..columns).rev() {
+        let previous = acc;
+        edwards25519_epdouble(&mut acc, projective(&previous));
         acc = add_column(acc, tables, i);
     }
     acc

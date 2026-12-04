@@ -278,10 +278,21 @@ impl Point {
     pub(crate) fn public_mul_sum<'a>(
         terms: impl IntoIterator<Item = (&'a Self, &'a Scalar)>,
     ) -> Self {
+        let mut terms = terms.into_iter();
+        let Some(first) = terms.next() else {
+            return Self::IDENTITY;
+        };
+        let zero = Scalar([0; 4]);
+        let Some(second) = terms.next() else {
+            return Self::public_msm(&zero, [first, (&Self::IDENTITY, &zero)]);
+        };
+        #[cfg(rind_backend = "x86_64")]
+        if terms.size_hint().1 == Some(0) {
+            return Self::public_msm(&zero, [first, second]);
+        }
+        let terms = [first, second].into_iter().chain(terms);
         Self(low::edwards25519_sum(
-            terms
-                .into_iter()
-                .map(|(point, scalar)| (&point.0, &scalar.0)),
+            terms.map(|(point, scalar)| (&point.0, &scalar.0)),
         ))
     }
 
