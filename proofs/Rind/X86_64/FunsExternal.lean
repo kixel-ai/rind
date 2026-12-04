@@ -233,6 +233,13 @@ opaque low.x86_64.aes_ctr.hw_ctr32
   : low.x86_64.aes.HwKey → Std.Array Std.U8 16#usize → Slice (Std.Array Std.U8 16#usize) →
     Result (Slice (Std.Array Std.U8 16#usize))
 
+/-- pyca/verified-garbage's VAES CTR routine on whole blocks, run between the
+32-bit counter's wraps, which no proof covers yet: `Rind.X86_64.AesModesLow`
+proves CTR where the CPU check below finds no VAES. -/
+opaque low.x86_64.aes_ctr.vg_ctr32
+  : low.x86_64.aes.HwKey → low.x86_64.cpu.HaveVaesForVgAesCtr → Std.Array Std.U8 16#usize →
+    Slice (Std.Array Std.U8 16#usize) → Result (Slice (Std.Array Std.U8 16#usize))
+
 /-- aws-lc's AES-NI CBC routine, encrypting; `Rind.X86_64.AesModesLow` restates
 its HOL Light theorem. -/
 opaque low.x86_64.aes_cbc.hw_encrypt
@@ -681,6 +688,9 @@ opaque low.x86_64.cpu.HaveAvx512ForAesGcm.Insts.CoreCloneClone.clone
 
 opaque low.x86_64.cpu.HaveVaesAvx2ForAesGcm.avx_movbe
   : low.x86_64.cpu.HaveVaesAvx2ForAesGcm → Result low.x86_64.cpu.HaveAvxMovbeForAesGcm
+
+opaque low.x86_64.cpu.HaveVaesForVgAesCtr.check
+  : Result (Option low.x86_64.cpu.HaveVaesForVgAesCtr)
 
 opaque low.x86_64.cpu.HaveSsse3.check : Result (Option low.x86_64.cpu.HaveSsse3)
 

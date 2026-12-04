@@ -96,6 +96,12 @@ def hwDecRounds : low.x86_64.aes.HwDecKey → Nat
 both routines align inside them beyond what its layout promises. -/
 abbrev AesModesBuild : Prop := LinuxBuild
 
+/-- rind runs aws-lc's AES-NI CTR routine, whose theorem `hw_ctr32_spec`
+restates, on every run of blocks: its CPU-feature check finds no VAES for
+pyca/verified-garbage's VAES routine, which `low::x86_64::aes_ctr` runs from
+four blocks and no proof here covers yet. The check reads no input. -/
+abbrev RunsAwsLcCtr : Prop := low.x86_64.cpu.HaveVaesForVgAesCtr.check = ok none
+
 /-! ## The routines, restated -/
 
 /-- `aes_hw_ctr32_encrypt_blocks`' theorem, which
@@ -492,7 +498,7 @@ theorem toBEBytes_length (c : U32) : (c.bv.toBEBytes.map (@UScalar.mk UScalarTy.
 cipher of counter block `j / 16`: the nonce, then the count from `counter`,
 big-endian, modulo `2^32`. -/
 theorem ctr_blocks_spec (hk : low.x86_64.aes.HwKey) (hs : HwSchedule (hwRoundKeys hk) (hwRounds hk))
-    (hlinux : LinuxBuild) (nonce : Std.Array U8 12#usize) (counter : U32) (inout : Slice U8) :
+    (hlinux : LinuxBuild) (hctr : RunsAwsLcCtr) (nonce : Std.Array U8 12#usize) (counter : U32) (inout : Slice U8) :
     low.generic.ctr.blocks low.x86_64.aes.HwKey.Insts.RindLowGenericCtrCtr32 hk nonce counter inout ⦃ r =>
       r.length = inout.length ∧ ∀ j < inout.length, (r.val[j]!).bv = (inout.val[j]!).bv ^^^
         (leQuad32ToBytes (aesHwEncrypt (hwRoundKeys hk)
@@ -503,7 +509,7 @@ theorem ctr_blocks_spec (hk : low.x86_64.aes.HwKey) (hs : HwSchedule (hwRoundKey
   have hcl : counter.val < 2 ^ 32 := counter.hBounds
   have hil : inout.val.length = inout.length := rfl
   unfold low.generic.ctr.blocks
-  simp only [low.x86_64.aes.HwKey.Insts.RindLowGenericCtrCtr32.ctr32]
+  simp only [low.x86_64.aes.HwKey.Insts.RindLowGenericCtrCtr32.ctr32, hctr, bind_ok, ite_self]
   step*
   case hn => simp [s11_post]
   all_goals try (
@@ -597,14 +603,14 @@ theorem ctr_blocks_spec (hk : low.x86_64.aes.HwKey) (hs : HwSchedule (hwRoundKey
 block of the nonce and the big-endian `counter`, counting in its last 32 bits. -/
 theorem aes_ctr_apply_spec (alg : Algorithm) (key : List (BitVec 8)) (k : low.x86_64.aes.AesKey)
     (hk : ModeKeyIs alg key k) (nonce : Std.Array U8 12#usize) (counter : U32) (inout : Slice U8)
-    (hbuild : AesModesBuild) :
+    (hbuild : AesModesBuild) (hctr : RunsAwsLcCtr) :
     low.x86_64.aes_ctr.apply k nonce counter inout ⦃ r =>
       bvs r.val = aesCtr alg key 32 (bvs nonce.val ++ be32 counter.val) (bvs inout.val) ⦄ := by
   obtain ⟨-, hw, rfl, hwk, hr⟩ := hk
   obtain ⟨hs, he⟩ := hw_key_schedule hwk hr
   have hnl : (bvs nonce.val).length = 12 := by simp
   simp only [low.x86_64.aes_ctr.apply]
-  apply WP.spec_mono (ctr_blocks_spec hw hs hbuild nonce counter inout)
+  apply WP.spec_mono (ctr_blocks_spec hw hs hbuild hctr nonce counter inout)
   rintro r ⟨hl, hj⟩
   have hrl : r.val.length = inout.val.length := hl
   apply List.ext_getElem (by simp [aesCtr, bvs, hrl])

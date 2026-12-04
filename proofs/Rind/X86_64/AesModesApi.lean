@@ -8,10 +8,11 @@ open Aeneas Aeneas.Std Result rind.vale rind.simd rind.modes
 The public CTR and CBC APIs, from `Rind.X86_64.AesModesLow`'s theorems about
 the low-level modes alone: `expand_key_mode_spec`, `dec_key_new_mode_spec`,
 `aes_ctr_apply_spec`, `aes_cbc_encrypt_spec`, and `aes_cbc_decrypt_spec`, and
-the predicates `ModeKeyIs` and `ModeDecKeyIs`, and `AesModesBuild`, which
-the theorems that run a mode take. `admin/prove` writes the aarch64 copy of
-this file, whose `Rind.Aarch64.AesModesLow` proves the same names on that
-target, where `AesModesBuild` is `True`.
+the predicates `ModeKeyIs` and `ModeDecKeyIs`, `AesModesBuild`, which the
+theorems that run a mode take, and `RunsAwsLcCtr`, which the CTR ones take.
+`admin/prove` writes the aarch64 copy of this file, whose
+`Rind.Aarch64.AesModesLow` proves the same names on that target, where
+`AesModesBuild` and `RunsAwsLcCtr` are `True`.
 -/
 
 namespace rind.x86_64
@@ -970,7 +971,8 @@ theorem sat_cast_val (x : Usize) :
 counter covers without carrying: each XORs CTR's keystream for its offset
 into the buffer, which `back` writes after what came before. -/
 theorem apply_keystream_loop_spec (alg : Algorithm) (key : List (BitVec 8)) (m : Nat) (hm : m ≤ 128)
-    (ak : low.x86_64.aes.AesKey) (hak : ModeKeyIs alg key ak) (hbuild : AesModesBuild) (counter_mask word_mask : U128)
+    (ak : low.x86_64.aes.AesKey) (hak : ModeKeyIs alg key ak) (hbuild : AesModesBuild) (hctr : RunsAwsLcCtr)
+    (counter_mask word_mask : U128)
     (hcm : counter_mask.val = 2 ^ m - 1) (hwm : word_mask.val = 2 ^ min m 32 - 1)
     (t0 data : List (BitVec 8)) (N : Nat) (hN : data.length = N)
     (back : Slice U8 → Slice U8) (block : U128) (rest : Slice U8)
@@ -1080,7 +1082,7 @@ theorem apply_keystream_loop_spec (alg : Algorithm) (key : List (BitVec 8)) (m :
     rintro r1 ⟨a, rfl, hav⟩
     simp only [core.result.Result.unwrap, bind_ok]
     first
-    | apply WP.spec_bind (aes_ctr_apply_spec alg key ak hak nonce _ segment hbuild)
+    | apply WP.spec_bind (aes_ctr_apply_spec alg key ak hak nonce _ segment hbuild hctr)
     | apply WP.spec_bind (aes_ctr_apply_spec alg key ak hak nonce _ segment)
     intro segment1 hseg1v
     simp only [core.convert.IntoFrom.into, core.convert.FromU128U64, bind_ok, lift]
@@ -1145,7 +1147,7 @@ theorem apply_keystream_loop_spec (alg : Algorithm) (key : List (BitVec 8)) (m :
 unchanged, when the buffer has more blocks than the counter's `m` bits can
 count; otherwise the buffer becomes SP 800-38A's CTR mode of it, from the
 counter block, counting over its low `m` bits. -/
-theorem aes_ctr_apply_keystream_spec (h : RunsAesHw) (hbuild : AesModesBuild) (alg : Algorithm) (key : List (BitVec 8)) (m : Nat)
+theorem aes_ctr_apply_keystream_spec (h : RunsAesHw) (hbuild : AesModesBuild) (hctr : RunsAwsLcCtr) (alg : Algorithm) (key : List (BitVec 8)) (m : Nat)
     (c : mid.aes.AesCtr) (hc : AesCtrIs alg key m c) (counter_block : Std.Array U8 16#usize)
     (inout : Slice U8) :
     c.apply_keystream counter_block inout ⦃ r =>
@@ -1182,7 +1184,7 @@ theorem aes_ctr_apply_keystream_spec (h : RunsAesHw) (hbuild : AesModesBuild) (a
         core.convert.num.FromU128U32.from_val_eq, show (core.num.U32.MAX).val = 2 ^ 32 - 1 by decide,
         Nat.and_two_pow_sub_one_eq_mod, show c.counter_mask.bv.toNat = c.counter_mask.val from rfl, hcm,
         word_mask_eq]
-    refine WP.spec_bind (apply_keystream_loop_spec alg key m hm c.key hk hbuild c.counter_mask _ hcm hwm
+    refine WP.spec_bind (apply_keystream_loop_spec alg key m hm c.key hk hbuild hctr c.counter_mask _ hcm hwm
       (bvs counter_block.val) (bvs inout.val) inout.val.length (by simp [bvs]) (fun s => s)
       (core.num.U128.from_be_bytes counter_block) inout (by simp [bvs]) (le_refl _) ?_ ?_) ?_
     · intro _
