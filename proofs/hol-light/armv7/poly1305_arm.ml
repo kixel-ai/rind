@@ -8,6 +8,7 @@
 
 needs "aarch32/proofs/base.ml";;
 needs "aarch32/proofs/consttime.ml";;
+needs "armv7/poly1305_limbs.ml";;
 
 let poly1305_arm_mc = define_assert_word_list "poly1305_arm_mc"
   (term_of_bytes (load_file "armv7/poly1305_arm.bin"))
