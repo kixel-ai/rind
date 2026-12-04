@@ -91,7 +91,7 @@ impl<H: Hash> HmacKey<H> {
         clippy::indexing_slicing,
         reason = "t and u are digests of H, so sum.len() = u.len() and i < sum.len()"
     )]
-    pub(crate) fn chain(&self, t: &mut Digest, iterations: u32) {
+    fn chain(&self, t: &mut Digest, iterations: u32) {
         let mut u = *t;
         for _ in 1..iterations {
             u = self.sign(u.as_ref());
@@ -127,7 +127,7 @@ impl HmacKey<Sha256> {
         clippy::indexing_slicing,
         reason = "t is a SHA-256 digest, 32 bytes, and i < 32"
     )]
-    pub(crate) fn chain_sha256(&self, t: &mut Digest, iterations: u32) {
+    fn chain_sha256(&self, t: &mut Digest, iterations: u32) {
         let first = *t;
         let mut sum = [0u8; 32];
         sum.copy_from_slice(&first.as_ref()[..32]);
@@ -271,6 +271,11 @@ impl Key {
     /// PBKDF2's rounds after the first: XORs into `t`, which holds the
     /// first, each later tag chained from it, up to the `iterations`th, for
     /// callers that have entered.
+    // Out of line: inlined into PBKDF2's loop, LLVM unswitches the loop on
+    // the largest variant's `ops`, which a smaller key leaves uninitialized,
+    // so memcheck reports a branch on undefined bytes. The cost is one call
+    // per output block.
+    #[inline(never)]
     pub(super) fn chain(&self, t: &mut Digest, iterations: u32) {
         self.0.chain(t, iterations)
     }

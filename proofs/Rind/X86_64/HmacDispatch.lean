@@ -70,6 +70,11 @@ impl Key {
     /// PBKDF2's rounds after the first: XORs into `t`, which holds the
     /// first, each later tag chained from it, up to the `iterations`th, for
     /// callers that have entered.
+    // Out of line: inlined into PBKDF2's loop, LLVM unswitches the loop on
+    // the largest variant's `ops`, which a smaller key leaves uninitialized,
+    // so memcheck reports a branch on undefined bytes. The cost is one call
+    // per output block.
+    #[inline(never)]
     pub(super) fn chain(&self, t: &mut Digest, iterations: u32) {
         self.0.chain(t, iterations)
     }
