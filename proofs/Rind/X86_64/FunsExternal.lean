@@ -1312,6 +1312,21 @@ opaque low.generic.mldsa_poly.mldsa_pointwise_acc :
   Array I32 256#usize → Slice low.generic.mldsa_poly.MldsaPoly →
     Slice low.generic.mldsa_poly.MldsaPoly → Result (Array I32 256#usize)
 
+/-- `u8::try_from(usize)`, which ML-DSA's context length takes, modelled as
+Aeneas's library models `u32::try_from(usize)`. -/
+def U8.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from (i : Usize) :
+    Result (core.result.Result U8 core.num.error.TryFromIntError) :=
+  core.num.tryFromUScalar .U8 i
+
+/-- ML-DSA's `Params` bound on its public key's array, by the name Aeneas
+gives all three of its `ByteArray` bounds, which `admin/prove` renames apart
+in `Types.lean`: the translation reaches only the public key's, and a use
+meant for another's fails to typecheck. See UPSTREAM.md, "Aeneas emits
+duplicate trait-clause fields". -/
+abbrev mid.mldsa.Params.utilByteArrayInst {Self PK SK Sig : Type _}
+    (self : mid.mldsa.Params Self PK SK Sig) : mid.util.ByteArray PK :=
+  self.utilByteArrayPublicKeyInst
+
 opaque low.generic.mldsa_poly.mldsa_chknorm : Array I32 256#usize → U64 → Result U64
 
 opaque low.generic.mldsa_poly.mldsa_decompose_32 : Array I32 256#usize → Array I32 256#usize → Result (Array I32 256#usize × Array I32 256#usize)

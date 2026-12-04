@@ -228,6 +228,14 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 - **Reported:** no.
 - **Goes when:** Aeneas translates built-in auto-trait impls, as unit instances; the proofs may then start from the impls.
 
+### Aeneas names a generic tuple struct's constructor after its type parameter
+
+- **Breaks:** passing a generic tuple struct's constructor as a function, as `.map(Self)` in `high::signature::ml_dsa::PublicKey::new` did, makes Aeneas name the constructor's `FnOnce` impl `P.Insts.CoreOpsFunctionFnOnce…` after the struct's type parameter `P`, so inside any definition generic over `P`, Lean reads the name as field notation on `P` and fails with `Invalid field notation`.
+- **Reproduce:** write `mldsa::PublicKey::from_bytes(bytes).map(Self)` back in `PublicKey::new` and run `admin/prove lean`: `Aarch64/Funs.lean` and `X86_64/Funs.lean` fail.
+- **Workaround:** `PublicKey::new` applies the constructor directly, `Ok(Self(…?))`.
+- **Reported:** no.
+- **Goes when:** Aeneas names the impl after the struct.
+
 ### Aeneas's Lean resolves a Rust item named `Array` to itself
 
 - **Breaks:** Aeneas writes Lean's `Array` unqualified, so inside the namespace of a Rust item named `Array`, such as ML-KEM's trait was in `mid::mlkem`, every array type in that module's declarations names the trait instead, and Lean rejects them.
@@ -240,7 +248,7 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 
 - **Breaks:** Aeneas names a trait's clauses on the same non-generic trait alike: both of `ZeroablePrimitive`'s `Copy` clauses, which `NonZeroU32::get` brings in, `markerCopyInst`, and all three of ML-DSA's `Params` bounds on its encodings, `type PublicKey: ByteArray` and its siblings, `utilByteArrayInst`. Lean refuses the duplicate fields.
 - **Reproduce:** `admin/prove lean` without the renames fails in `Kdf/Types.lean`, and in `X86_64/Types.lean` and `Aarch64/Types.lean`.
-- **Workaround:** `admin/prove` renames the second `markerCopyInst` to `markerCopyInst1`, and each `utilByteArrayInst` after its type, as `utilByteArrayPublicKeyInst`, with `sed`. Nothing reads them.
+- **Workaround:** `admin/prove` renames the second `markerCopyInst` to `markerCopyInst1`, and each `utilByteArrayInst` after its type, as `utilByteArrayPublicKeyInst`, with `sed`. Nothing reads them but ML-DSA's public key's, which the translation names `utilByteArrayInst` and `FunsExternal` defines as `utilByteArrayPublicKeyInst`, so a use meant for another fails to typecheck.
 - **Reported:** [AeneasVerif/aeneas#1051](https://github.com/AeneasVerif/aeneas/issues/1051), also reported as [#1245](https://github.com/AeneasVerif/aeneas/issues/1245); the open [#1142](https://github.com/AeneasVerif/aeneas/pull/1142) would fix both.
 - **Goes when:** Aeneas names the clauses apart.
 

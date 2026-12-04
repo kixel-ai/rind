@@ -62,7 +62,9 @@ impl<P: ParameterSet> PublicKey<P> {
     /// Parses FIPS 204's encoding of a public key: any bytes of the
     /// parameter set's length are one.
     pub fn new(bytes: &[u8]) -> Result<Self, Error> {
-        mldsa::PublicKey::from_bytes(bytes).map(Self)
+        // Not `.map(Self)`: see UPSTREAM.md, "Aeneas names a generic tuple
+        // struct's constructor after its type parameter".
+        Ok(Self(mldsa::PublicKey::from_bytes(bytes)?))
     }
 
     /// Parses a public key from its `SubjectPublicKeyInfo` DER, which names

@@ -2143,7 +2143,9 @@ assembly=(
     --include crate::low::generic::ct_copy::ct_copy
 )
 # ML-DSA's key generation, public key derivation, signing, and verification,
-# each generic over the parameter set as ML-KEM's are, down to each target's
+# and the verification API above them, from a public key's parsing, which
+# hashes it into `tr`, to `mu`, each generic over the parameter set as
+# ML-KEM's are, down to each target's
 # dispatch in `low::<arch>::mldsa`, whose s2n-bignum routines are opaque, and
 # the portable code it reaches: the rejection samplers' fallbacks for the
 # buffers the routines do not take, and on aarch64, which has no routine for
@@ -2154,6 +2156,8 @@ mldsa=(
     --start-from crate::mid::mldsa::public_key_from_secret
     --start-from crate::mid::mldsa::sign_internal
     --start-from crate::mid::mldsa::verify_internal
+    --start-from crate::high::signature::ml_dsa::PublicKey::new
+    --start-from crate::high::signature::ml_dsa::PublicKey::verify
     --include crate::low::generic::mldsa_poly
     --opaque crate::low::generic::mldsa_poly::mldsa_pointwise_acc
 )
@@ -2195,8 +2199,9 @@ to_lean() {
     aeneas_cached aeneas "$out/${dir,,}.llbc" "$out/lean" -backend lean -split-files -abort-on-error \
         -no-progress-bar -max-recdepth 8192 -subdir "Rind/$dir" -namespace "rind.${dir,,}"
     # Aeneas names all three of ML-DSA's `Params` bounds on its encodings
-    # `utilByteArrayInst`, which Lean refuses as duplicate fields. Nothing
-    # reads them, so name each after its type.
+    # `utilByteArrayInst`, which Lean refuses as duplicate fields, so name
+    # each after its type. The translation reads only the public key's,
+    # through the name `FunsExternal` gives it back.
     # See UPSTREAM.md, "Aeneas emits duplicate trait-clause fields".
     sed 's/^  utilByteArrayInst : mid\.util\.ByteArray Self_\([A-Za-z]*\)$/  utilByteArray\1Inst : mid.util.ByteArray Self_\1/' \
         "$out/lean/Rind/$dir/Types.lean" >"proofs/Rind/$dir/Types.lean"
