@@ -12,7 +12,7 @@ the width balanced RSA-2048 and RSA-4096 primes take, it squares and multiplies 
 rind's Montgomery products, which `MontProducts` states, and gathers by
 `Rind.X86_64.RsaGather`'s proven gather; `mont_exp_by_spec` proves that path.
 At every other width that is a multiple of eight, and at 16 and 32 without
-BMI2 and ADX, aws-lc's `bn_powerx5` with them or `bn_power5` without runs
+BMI2 and ADX, aws-lc's `bn_powerx5` with them and BMI1 or `bn_power5` otherwise runs
 instead, which no proof covers. The widths that are not a multiple of eight
 run the same loop as the proven path, which no proof here takes up.
 -/
