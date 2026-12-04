@@ -34,3 +34,11 @@ import Rind.Argon2.Caller
 /-- info: 'Rind.Argon2.fillPrefixes_full' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms Rind.Argon2.fillPrefixes_full
+
+/-- info: 'Rind.Argon2.prefixesBefore_eq_initialized' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Rind.Argon2.prefixesBefore_eq_initialized
+
+/-- info: 'Rind.Argon2.traversal_compressReady' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Rind.Argon2.traversal_compressReady

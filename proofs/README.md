@@ -79,6 +79,7 @@ Every Lean file that declares an `axiom`, by the source it restates; no file hol
 Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 
 - `Aarch64`: `AesGcmModel`, `ChaCha20NeonModel`, `FunsExternal`, `PointSelectModel`, `TypesExternal`
+- `Argon2`: `Memory`
 - `Armv7`: `FunsExternal`
 - `Mcu`: `Sha256IramModel`
 - `Portable`: `Compare`
@@ -1467,11 +1468,12 @@ proves the rounded lane geometry, the reciprocal lane reduction for every
 and column for an arbitrary 64-bit address word. The proofs cover the
 forced first-slice lane and the reciprocal that wraps to zero for one lane.
 
-`Memory.lean` models the initialized prefix lengths through the four loops
-over passes, slices, lanes, and segment indexes. `reference_compressReady`
-uses that invariant to prove both reads are initialized and distinct from
-the destination. The proof models the traversal in natural numbers and
-takes the current prefix lengths as a premise at the Rust selection boundary.
+`Memory.lean` models the initialized prefix lengths through seeding and the
+four loops over passes, slices, lanes, and segment indexes. `admin/prove`
+checks the model's Rust quotes against the traversal and memory wrapper.
+`traversal_compressReady` proves both reads are initialized and distinct from
+the destination at each compression, using the prefix lengths reached at
+that iteration. The model quantifies over the contents of address words.
 `mid::argon2::tests::reference_area_matches_rfc9106` checks the Rust selection
 against independently enumerated reference areas and simulates the prefix
 lengths on small legal matrices. The Argon2id known-answer tests exercise the
