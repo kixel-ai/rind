@@ -3092,10 +3092,10 @@ done
 # takes one, so the check cannot pass on a translation that moved.
 for dir in X86_64 Aarch64; do
     funs=proofs/Rind/$dir/Funs.lean
-    binders=$(grep -o '(ParamsInst : mid\.mlkem\.Params\b' "$funs" | wc -l)
+    binders=$({ grep -o '(ParamsInst : mid\.mlkem\.Params\b' "$funs" || true; } | wc -l)
     if [[ $binders -eq 0 ]] || grep -nE 'ParamsInst\.(keygen|decaps|parse|parse_decap_key|encaps)\b' "$funs" ||
         [[ $(grep -o 'mid\.mlkem\.Params\b' "$funs" | wc -l) -ne $binders ]]; then
-        echo "admin/prove: proofs/Rind/$dir/Funs.lean may call a Params method, which KemModel.lean assumes no translated function does" >&2
+        echo "admin/prove: proofs/Rind/$dir/Funs.lean takes no Params instance or may call a Params method, which KemModel.lean assumes no translated function does" >&2
         exit 1
     fi
 done
