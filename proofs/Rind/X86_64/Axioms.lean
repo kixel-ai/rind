@@ -30,6 +30,7 @@ import Rind.X86_64.MlKemGeneric
 import Rind.X86_64.VgMlKem768Ct
 import Rind.X86_64.MlKemCbd
 import Rind.X86_64.XWing
+import Rind.X86_64.Sha256x8
 open rind.x86_64
 
 /-!
@@ -67,7 +68,8 @@ ECDSA verification, in `Rind.X86_64.VgP384`, and for ChaCha20-Poly1305's
 and XChaCha20-Poly1305's one pass on AVX-512 IFMA in
 `Rind.X86_64.VgChaCha20Poly1305`, and, for the leakage of its ML-KEM-768
 routines (which no theorem about rind's wrappers uses), in
-`Rind.X86_64.VgMlKem768Ct`; and nothing else.
+`Rind.X86_64.VgMlKem768Ct`. Eight-way SHA-256 compression uses the
+`bv_decide` compiled-checker axioms pinned below.
 Ed25519 verification takes the hypothesis `MsmS2n`, that the CPU runs its
 multi-scalar multiplication over s2n-bignum's point routines rather than the
 AVX2 port. ChaCha20-Poly1305's one pass also takes rind's copies of aws-lc's
@@ -93,9 +95,25 @@ rind's HOL Light proofs of aws-lc's mixed addition.
 X-Wing's construction rests on X25519's and SHA-3's axioms and the hand
 model in `Rind.X86_64.XWingModel`; it takes ML-KEM-768's operations as
 contracts, hypotheses no axiom states.
+Eight-way SHA-256 compression uses the modeled AVX2 intrinsics and the
+quote-checked code in `Rind.X86_64.Sha256x8Model`.
 A change here is a
 change to the trust base.
 -/
+
+/-- info: 'rind.x86_64.sha256x8.compress_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ rind.x86_64.sha256x8.majority_V._native.bv_decide.ax_1_6✝,
+ rind.x86_64.sha256x8.permutehi_V._native.bv_decide.ax_1_5✝,
+ rind.x86_64.sha256x8.permutelo_V._native.bv_decide.ax_1_5✝,
+ rind.x86_64.sha256x8.shuffle_spec._native.bv_decide.ax_1_5✝,
+ rind.x86_64.sha256x8.unpackhi32_V._native.bv_decide.ax_1_6✝,
+ rind.x86_64.sha256x8.unpackhi64_V._native.bv_decide.ax_1_6✝,
+ rind.x86_64.sha256x8.unpacklo32_V._native.bv_decide.ax_1_6✝,
+ rind.x86_64.sha256x8.unpacklo64_V._native.bv_decide.ax_1_6✝] -/
+#guard_msgs in
+#print axioms rind.x86_64.sha256x8.compress_spec
 
 /-- info: 'rind.x86_64.x25519_generate' depends on axioms: [propext,
  Classical.choice,
