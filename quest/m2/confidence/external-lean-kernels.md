@@ -14,6 +14,10 @@ Decided 2026-12-04 (maintainer, `/quest-plan`): ✅ run `nanoda_bin` and `con-ro
 - **Negative test:** Extend `kernel_replay` in `admin/prove` so `proofs/KernelReplayFixture.lean` is exported and verified to fail under both `nanoda_bin` and `con-ron` (not only `admin/kernel-replay.lean`).
 - **Docs:** Update `proofs/README.md`'s TCB & Axiom Ledger row for kernel checking to name `nanoda_bin` and `con-ron` alongside `admin/kernel-replay.lean` and note that their check covers the reachable `Mathlib` and `Aeneas` dependency closure.
 
+## Waiting
+
+- con-ron: The Lean 4.36.0 bundle declines any export that needs a custom axiom. `--trusted` declines too, and `--pins` replaces the built-in `Nat` operation pins. Run `nix develop .#prove --command quest gate bash admin/external-kernel-fixtures` to reproduce the decline (exit 2) after both kernels accept a clean proof and reject `KernelReplayFixture`. The checker needs a supported way to check the types of explicitly permitted custom axioms and the declarations that depend on them in verified mode.
+
 ## Related
 
 - [Correctness announcement](/quest/m4/correctness-announcement.md) - waits on this quest
