@@ -6,10 +6,10 @@ The integer and NEON permutations used by SHA-3 and ML-KEM on ARMv7 are proven a
 
 ## Plan
 
-- Prove OpenSSL's integer `KeccakF1600` against the shared permutation spec. Relate its interleaved 32-bit words to the 64-bit lanes, then compose the round steps and 24-round loop with the byte-array entry and return.
-- Prove `KeccakF1600_neon` on D0–D24 and compose the wrapper's lane loads and stores and its D8–D15 save and restore. Check both implementations' byte spans, memory bounds, and public traces.
-- Restate the contracts in Lean and connect the ARMv7 dispatch to the shared permutation interfaces in `Rind/Keccak.lean` and `Rind/Portable/KeccakDispatch.lean`. Prove that the four-state and first-N wrappers apply the permutation to exactly the requested states. Compose with SHA-3 and the applicable ML-KEM proofs and record coverage once each construction's remaining contracts are proven.
+- Restate the checked ARMv7 assembly contracts in Lean and connect the production dispatch to the shared permutation interfaces in `Rind/Keccak.lean` and `Rind/Portable/KeccakDispatch.lean`. Prove that the four-state and first-N wrappers apply the permutation to exactly the requested states. Compose with SHA-3 and SHAKE and record coverage once their contracts are checked.
+
+**Dispatch** (maintainer, 2026-12-04) ✅ Measure the indexed rewrite against the current array maps and iterators with SHA-3 and SHAKE on native AArch32, with NEON enabled and disabled. Use the indexed loops if both paths reach parity. If they regress, preserve the Rust dispatch and source-check its Lean model. [Decision](https://github.com/kixel-ai/rind/pull/1308#issuecomment-7405120596)
 
 ## Related
 
-- [ML-KEM's portable arithmetic](/quest/m4/verified/mlkem-portable.md) supplies the polynomial proof needed alongside this permutation for ARMv7 key generation and decapsulation.
+- [ARMv7 ML-KEM-768 composition](https://github.com/kixel-ai/rind/issues/1378) needs the sponge theorems and [ML-KEM's portable arithmetic](/quest/m4/verified/mlkem-portable.md).

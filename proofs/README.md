@@ -1633,6 +1633,15 @@ written out, which `keccak_round_spec` proves by unfolding.
 does, over `mid::sha3::RC`, with `generic::keccak8`'s eight states four at a
 time, as on aarch64, and assumes `RunsSha3`, the entry guard alone.
 
+On armv7, `hol-light/armv7/keccak_f1600_neon.ml` and
+`hol-light/armv7/keccak_f1600_int.ml` prove both OpenSSL calls implement
+Keccak-f[1600] on the 25 lanes in memory. The integer call uses interleaved
+lanes. Both proofs read the iota constants from the anchored release bytes and
+establish public traces and memory bounds for each complete call, including
+the 72-byte NEON and 496-byte integer AAPCS frames. The
+[armv7 Keccak quest](/quest/m5/verified-armv7/keccak.md) tracks the Lean
+composition.
+
 ML-KEM's polynomial arithmetic, against FIPS 203 as SymCrypt's Lean spec
 (`Rind/SymCrypt/MlKem.lean`, MIT) states it, and of rind's Rust the coding
 below it and, on aarch64, the matrix sampling and ML-KEM-768's K-PKE, its

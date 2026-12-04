@@ -20,7 +20,8 @@ already load is checked against rind's copy of it rather than written again.
 `linux32` flavor and run through cpp for ARM mode, cut down to the integer and
 NEON permutations and the round constants they load. Neither permutation is
 global in OpenSSL, so rind's `global_asm!` makes each global under a
-crate-version qualified symbol.
+crate-version qualified symbol. The round constants keep local object
+symbols so `admin/prove` can extract the full spans.
 """
 
 import importlib.machinery
@@ -122,6 +123,9 @@ def import_arm(openssl):
         text = [local.sub(lambda m: ".L" + m[1], line) for line in text]
         operands = {name: (name, 0) for name in spec["routines"]}
         text = aws_lc.escape(text, operands, ".L", spec["tag"], "@")
+        # The byte checker uses the tables to locate the starts of the
+        # proof spans. Keep these two local symbols in the object file.
+        text = (line.replace(".Lkeccak_iotas", "keccak_iotas") for line in text)
         aws_lc.write(os.path.join(out_dir, spec["out"]), header(spec) + list(text))
 
 
