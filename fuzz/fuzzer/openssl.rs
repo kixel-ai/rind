@@ -1439,7 +1439,7 @@ fn ec_derive(
                     assert_eq!(&secret[..len], &expected.as_ref()[..len]);
                 }
             }
-            // The provider also takes the compressed points OpenSSL does,
+            // The provider also takes the compressed and hybrid points OpenSSL does,
             // which rind's one-shot `agree` refuses, so only an uncompressed
             // peer must be refused alike.
             if secret.is_empty() || peer.first() == Some(&4) {

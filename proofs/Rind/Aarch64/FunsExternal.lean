@@ -1,24 +1,96 @@
 module
+public import Rind.RistrettoSelect
 public import Aeneas
+public import Rind.Xmd.Model
 public import Rind.Aarch64.Types
 public import Rind.Aarch64.Neon
 public import Rind.Aarch64.PointSelectModel
 public import Rind.Aarch64.AesGcmModel
 public import Rind.Aarch64.ChaCha20NeonModel
+public import Rind.Aarch64.Sha256x4Model
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
 
 /-!
 The rind functions the aarch64 translation leaves opaque, beside those
-`Rind.Aarch64.PointSelectModel` and `Rind.Aarch64.AesGcmModel` model. No proof assumes anything about them
-beyond what `Rind.Aarch64.S2nBignum` and `Rind.Aarch64.AwsLc` state for
-s2n-bignum's and aws-lc's routines and what each theorem takes as a hypothesis.
+`Rind.Aarch64.PointSelectModel`, `Rind.Aarch64.AesGcmModel`, and
+`Rind.Aarch64.Sha256x4Model` model. No proof assumes anything about them
+beyond the axioms `Rind.Aarch64.Axioms` lists for each theorem and what each
+theorem takes as a hypothesis. No theorem states anything about ML-DSA's
+portable fallback.
 -/
 
 namespace rind.aarch64
 
+-- Aeneas supplies the conversion functions but omits these two trait records.
+def core.convert.FromU64Bool : Aeneas.Std.core.convert.From U64 Bool :=
+  ⟨fun b => ok (Aeneas.Std.core.convert.num.FromU64Bool.from b)⟩
+
+def core.convert.FromU8Bool : Aeneas.Std.core.convert.From U8 Bool :=
+  ⟨fun b => ok (Aeneas.Std.core.convert.num.FromU8Bool.from b)⟩
+
+abbrev mid.edwards25519.merge_row := rind.ristretto.mergeRow
+
+/-- Adapt the translation's XMD trait to the shared, quote-checked loop. The
+three digest implementations write into a 64-byte buffer and return its prefix. -/
+def xmdTraitOps {C : Type} (inst : mid.hash_to_curve.Xmd C) (B L : Usize) : rind.xmd.Ops C where
+  blockSize := B.val
+  digestSize := L.val
+  new := inst.new
+  update := fun c b =>
+    let bytes := b.map (@UScalar.mk UScalarTy.U8)
+    if h : bytes.length ≤ Usize.max then inst.update c (Slice.from bytes h) else fail .panic
+  finish := fun c => do
+    let buf ← inst.finish_into c (Array.repeat 64#usize 0#u8)
+    ok ((buf.val.take L.val).map (·.bv))
+
+def mid.hash_to_curve.expand_message_xmd {C : Type} (inst : mid.hash_to_curve.Xmd C)
+    (msg : Slice (Slice U8)) (dst out : Slice U8) :
+    Result ((core.result.Result Unit error.Error) × Slice U8) := do
+  let b ← inst.BLOCK
+  let l ← inst.OUTPUT
+  let result ← rind.xmd.expandMessageXmd (xmdTraitOps inst b l)
+    (msg.val.map (fun part => part.val.map (·.bv))) (dst.val.map (·.bv)) (out.val.map (·.bv))
+  match result with
+  | .wrongLength _ => ok (.Err .WrongLength, out)
+  | .written bytes =>
+    let dst := bytes.map (@UScalar.mk UScalarTy.U8)
+    if h : dst.length ≤ Usize.max then ok (.Ok (), Slice.from dst h) else fail .panic
+
+
 /-! s2n-bignum's routines, transliterated to inline assembly. -/
+
+opaque low.aarch64.mldsa_decompose_32.mldsa_decompose_32 :
+  Array I32 256#usize → Array I32 256#usize → Result (Array I32 256#usize × Array I32 256#usize)
+
+opaque low.aarch64.mldsa_decompose_88.mldsa_decompose_88 :
+  Array I32 256#usize → Array I32 256#usize → Result (Array I32 256#usize × Array I32 256#usize)
+
+opaque low.aarch64.mldsa_poly_use_hint_32.mldsa_poly_use_hint_32 :
+  Array I32 256#usize → Array I32 256#usize → Array I32 256#usize → Result (Array I32 256#usize)
+
+opaque low.aarch64.mldsa_poly_use_hint_88.mldsa_poly_use_hint_88 :
+  Array I32 256#usize → Array I32 256#usize → Array I32 256#usize → Result (Array I32 256#usize)
+
+opaque low.aarch64.mldsa_pointwise_acc_l4.mldsa_pointwise_acc_l4 :
+  Array I32 256#usize → Array low.generic.mldsa_poly.MldsaPoly 4#usize →
+    Array low.generic.mldsa_poly.MldsaPoly 4#usize → Result (Array I32 256#usize)
+
+opaque low.aarch64.mldsa_pointwise_acc_l5.mldsa_pointwise_acc_l5 :
+  Array I32 256#usize → Array low.generic.mldsa_poly.MldsaPoly 5#usize →
+    Array low.generic.mldsa_poly.MldsaPoly 5#usize → Result (Array I32 256#usize)
+
+opaque low.aarch64.mldsa_pointwise_acc_l7.mldsa_pointwise_acc_l7 :
+  Array I32 256#usize → Array low.generic.mldsa_poly.MldsaPoly 7#usize →
+    Array low.generic.mldsa_poly.MldsaPoly 7#usize → Result (Array I32 256#usize)
+
+/-! The portable multiply-accumulate, which ML-DSA's dispatch reaches for no
+parameter set: their rows number 4, 5, or 7. -/
+
+opaque low.generic.mldsa_poly.mldsa_pointwise_acc :
+  Array I32 256#usize → Slice low.generic.mldsa_poly.MldsaPoly →
+    Slice low.generic.mldsa_poly.MldsaPoly → Result (Array I32 256#usize)
 
 opaque low.aarch64.curve25519_x25519base.curve25519_x25519base
   :
@@ -47,6 +119,30 @@ opaque low.aarch64.sha3_keccak4_f1600.sha3_keccak4_f1600
 opaque low.aarch64.sha3_keccak4_f1600_alt.sha3_keccak4_f1600
   : Array (Array Std.U64 25#usize) 4#usize → Array Std.U64 24#usize →
     Result (Array (Array Std.U64 25#usize) 4#usize)
+
+opaque low.aarch64.bignum_add_p521.bignum_add_p521 :
+  Array Std.U64 9#usize → Array Std.U64 9#usize → Array Std.U64 9#usize → Result (Array Std.U64 9#usize)
+
+opaque low.aarch64.bignum_inv_p521.bignum_inv_p521 :
+  Array Std.U64 9#usize → Array Std.U64 9#usize → Result (Array Std.U64 9#usize)
+
+opaque low.aarch64.bignum_neg_p521.bignum_neg_p521 :
+  Array Std.U64 9#usize → Array Std.U64 9#usize → Result (Array Std.U64 9#usize)
+
+opaque low.aarch64.bignum_mod_n521.bignum_mod_n521 :
+  Array Std.U64 9#usize → Array Std.U64 9#usize → Result (Array Std.U64 9#usize)
+
+opaque low.aarch64.bignum_mul_p521.bignum_mul_p521 :
+  Array Std.U64 9#usize → Array Std.U64 9#usize → Array Std.U64 9#usize → Result (Array Std.U64 9#usize)
+
+opaque low.aarch64.bignum_sqr_p521.bignum_sqr_p521 :
+  Array Std.U64 9#usize → Array Std.U64 9#usize → Result (Array Std.U64 9#usize)
+
+opaque low.aarch64.p521_jadd.p521_jadd :
+  Array Std.U64 27#usize → Array Std.U64 27#usize → Array Std.U64 27#usize → Result (Array Std.U64 27#usize)
+
+opaque low.aarch64.p521_jdouble.p521_jdouble :
+  Array Std.U64 27#usize → Array Std.U64 27#usize → Result (Array Std.U64 27#usize)
 
 opaque low.aarch64.bignum_eq.bignum_eq
   : Slice Std.U64 → Slice Std.U64 → Result Bool
@@ -152,6 +248,18 @@ opaque low.aarch64.bignum_madd_n25519.bignum_madd_n25519
   :
   Array Std.U64 4#usize → Array Std.U64 4#usize → Array Std.U64 4#usize →
     Array Std.U64 4#usize → Result (Array Std.U64 4#usize)
+
+opaque low.aarch64.bignum_add_p25519.bignum_add_p25519
+  : Array Std.U64 4#usize → Array Std.U64 4#usize → Array Std.U64 4#usize → Result (Array Std.U64 4#usize)
+
+opaque low.aarch64.bignum_sub_p25519.bignum_sub_p25519
+  : Array Std.U64 4#usize → Array Std.U64 4#usize → Array Std.U64 4#usize → Result (Array Std.U64 4#usize)
+
+opaque low.aarch64.bignum_sqr_p25519.bignum_sqr_p25519
+  : Array Std.U64 4#usize → Array Std.U64 4#usize → Result (Array Std.U64 4#usize)
+
+opaque low.aarch64.bignum_invsqrt_p25519.bignum_invsqrt_p25519
+  : Array Std.U64 4#usize → Array Std.U64 4#usize → Result (Std.U64 × Array Std.U64 4#usize)
 
 opaque low.aarch64.bignum_mod_n25519.bignum_mod_n25519
   : Array Std.U64 4#usize → Slice Std.U64 → Result (Array Std.U64 4#usize)
@@ -753,5 +861,8 @@ target runs as the same Rust and so translates once, in `Rind.Der`, where
 `Rind.Der.EcdsaSig` proves it. -/
 def high.ecdsa.der_to_fixed : Slice Std.U8 → Slice Std.U8 → Result (Bool × Slice Std.U8) :=
   rind.der.high.ecdsa.der_to_fixed
+
+opaque low.aarch64.p521_jmixadd.p521_jmixadd :
+  Array Std.U64 27#usize → Array Std.U64 27#usize → Array Std.U64 18#usize → Result (Array Std.U64 27#usize)
 
 end rind.aarch64

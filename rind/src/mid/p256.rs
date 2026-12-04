@@ -14,6 +14,7 @@ pub(crate) mod hash_to_curve;
 // Visible to `low`: on x86_64, pyca/verified-garbage's `d·G` reads this table
 // too (admin/import-vg, `SHARED`).
 pub(crate) mod precomp;
+pub(crate) mod spake2plus;
 
 /// A P-256 public key.
 #[derive(Clone, Debug)]
@@ -208,7 +209,7 @@ impl PrivateKey {
         for _ in 0..64 {
             let mut r = [0u8; Scalar::BYTES];
             rng.fill(&mut r)?;
-            low::ct::secret_slice(&r);
+            low::ct::secret_slice(&mut r);
             if let Ok(p) = Self::from_bytes(&r) {
                 return Ok(p);
             }
@@ -403,24 +404,10 @@ impl Point {
 
     /// The sum of `scalar * point` over `terms`, for public scalars and
     /// points, or `None` at infinity.
-    ///
-    /// A zero scalar's product, at infinity, is skipped, as the
-    /// multiplications take only points that are not; every other product
-    /// is not, as the group's order is prime. A point whose scalar is one,
-    /// such as a FROST hiding commitment, is added without a multiplication.
     pub(crate) fn public_mul_sum<'a>(
         terms: impl IntoIterator<Item = (&'a Self, &'a Scalar)>,
     ) -> Option<Self> {
-        let one = Scalar::one();
-        let mut sum = JacobianMontPoint::infinity();
-        for (point, scalar) in terms {
-            if scalar.0 == one.0 {
-                sum = sum.public_add_affine(&point.0);
-            } else if !scalar.is_zero() {
-                sum = sum.public_add_affine(&point.0.multiply(scalar));
-            }
-        }
-        (!sum.public_is_infinity()).then(|| Self(sum.as_affine()))
+        JacobianMontPoint::public_sum_passes(terms.into_iter().map(|(p, s)| (p.0, s.0))).map(Self)
     }
 }
 
@@ -816,12 +803,85 @@ impl Affine {
     }
 }
 
+/// A public P-256 point's four-column comb, with each column 64 bits wide.
+///
+/// Entry `d - 1` holds `sum(bit(d, j) * 2^(64*j) * P)` for `j = 0..4`.
+pub(crate) struct FixedPoint([[u64; 8]; 15]);
+
+impl FixedPoint {
+    /// `scalar * P`, scanning the same table entries for every scalar.
+    pub(crate) fn mul(&self, scalar: &Scalar) -> Affine {
+        low::Entry::assert_held();
+        let [a, b, c, d] = scalar.0;
+        let mut acc = JacobianMontPoint::infinity();
+        for bit in (0..64).rev() {
+            let digit = (((a >> bit) & 1)
+                | (((b >> bit) & 1) << 1)
+                | (((c >> bit) & 1) << 2)
+                | (((d >> bit) & 1) << 3)) as u8;
+            let point = self.select(digit);
+            let doubled = acc.double();
+            let mut sum = doubled;
+            // Doubling and adding each row reconstructs the scalar's four
+            // columns by Horner's rule. Each partial sum uses a subset of
+            // the final scalar's bits, so it is below the order. The two
+            // addends use disjoint bits. When both are finite they cannot
+            // be equal or opposite, as mixed addition requires. For digit
+            // zero, discard the mixed addition result.
+            sum.add_inplace_affine(&point);
+            acc = mux_point(u64::from(digit), &sum, &doubled);
+        }
+        Affine(acc.as_affine())
+    }
+
+    /// Selects the digit's point, or the first valid point for digit zero.
+    fn select(&self, digit: u8) -> AffineMontPoint {
+        let mut xy = [0; 8];
+        // Fold zero to one. The mixed adder needs a finite second operand.
+        let digit = digit | (1 ^ ((digit | digit.wrapping_neg()) >> 7));
+        for (index, row) in (1u8..=15).zip(&self.0) {
+            let diff = index ^ digit;
+            // Keep the selector opaque so the compiler leaves the scan intact.
+            let nonzero = core::hint::black_box((diff | diff.wrapping_neg()) >> 7);
+            let mask = u64::from(nonzero).wrapping_sub(1);
+            for (output, word) in xy.iter_mut().zip(row) {
+                *output |= word & mask;
+            }
+        }
+        AffineMontPoint { xy }
+    }
+
+    /// Checks every table entry against the independent general multiplier.
+    #[cfg(test)]
+    pub(crate) fn check(&self, point: Affine) {
+        for (digit, words) in (1u8..=15).zip(&self.0) {
+            let scalar = Scalar(core::array::from_fn(|bit| u64::from((digit >> bit) & 1)));
+            let got = Affine(AffineMontPoint { xy: *words });
+            assert!(got.on_curve());
+            assert_eq!(got.to_uncompressed(), point.mul(&scalar).to_uncompressed());
+            assert_eq!(self.mul(&scalar).to_uncompressed(), got.to_uncompressed());
+        }
+        assert_eq!(
+            self.mul(&Scalar::default()).to_uncompressed(),
+            Affine::identity().to_uncompressed(),
+        );
+        let mut n_minus_one = CURVE_ORDER;
+        n_minus_one[0] -= 1;
+        assert_eq!(
+            self.mul(&Scalar(n_minus_one)).to_uncompressed(),
+            point.negate().to_uncompressed(),
+        );
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 struct JacobianMontPoint {
     xyz: [u64; 12],
 }
 
 impl JacobianMontPoint {
+    crate::mid::public_straus!(AffineMontPoint, 4, 257);
+
     const X: Range<usize> = 0..4;
     const Y: Range<usize> = 4..8;
     const XY: Range<usize> = 0..8;
@@ -1932,8 +1992,8 @@ mod tests {
     /// `from_be_reduced` keeps the scalar secret. These tests check it
     /// against public values, so they declassify the encoding first.
     fn public_bytes(scalar: &Scalar) -> [u8; Scalar::BYTES] {
-        let bytes = scalar.as_bytes();
-        low::ct::public_slice(&bytes);
+        let mut bytes = scalar.as_bytes();
+        low::ct::public_slice(&mut bytes);
         bytes
     }
 
