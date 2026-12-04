@@ -8,9 +8,10 @@ The converted AVX-IFMA X25519 ladder no longer zeroes its 96-byte spill frame af
 
 Planned with the maintainer on 2026-12-04 (`/quest-run`, on [kixel-ai/rind#1305](https://github.com/kixel-ai/rind/pull/1305)): ✅ #1305 keeps the wipe its proof depends on, and this quest removes it later (rejected: dropping the wipe in #1305).
 
-- The converter in #1305 writes 4 stores per X25519 call to zero the ladder's spill frame. All three of #1305's reviewers flagged the wipe as contrary to AGENTS.md. The stores cost nothing measurable, so removing them is about the rule, not about speed.
-- The proof depends on the wipe because later calls in the same exchange reuse the freed stack. Without it, the proof has to track which stack bytes were written since. Extend the frame invariant so it states that the spill bytes are dead after return, rather than zero.
-- Measure X25519 before and after on an AVX-IFMA-only host (Arrow Lake), and keep the wipe if removing it costs anything measurable.
+- The converter in #1305 zeroes the ladder's 96-byte spill frame after the loop with one `vpxor` and three ymm stores per X25519 call. All three of #1305's reviewers flagged the wipe as contrary to AGENTS.md. The stores cost nothing measurable, so removing them is about the rule, not about speed.
+- The proof needs the wipe because `lea 96(%rsp), %rsp` frees the frame right after the loop, and `AvxIfma/Sim.lean`'s `Rel.leave` then requires both machines' memory to agree (`Rel.wiped_zero`), after which the `invert` call and the exchange's closing scrub run on that same stack. Dropping the wipe means the freed frame stays a region where the two machines disagree. Extend the simulation so the proof shows every later instruction and callee, starting with `invert`, writes those bytes before reading them (VG's theorems over arbitrary memory below `rsp` may give this), rather than weakening the invariant only at `ret`.
+- Scope: `admin/avx-ifma/convert.py` (the wipe and its "both machines' stacks equal" comment), the generated `proofs/verified-garbage/AvxIfma/Plan.lean` (`planWipe`), `Progs.lean`'s wipe block, `Check.lean`'s `wiped`, `Rel.lean`'s `Mode.post`, and `Sim.lean`, then the regenerated assembly.
+- If the proof extension costs more than it is worth, end the quest by recording a narrow exception in AGENTS.md for a wipe a rind proof needs, or by deleting the quest, as the maintainer picks.
 
 ## Waiting
 
