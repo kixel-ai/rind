@@ -1975,9 +1975,10 @@ and SHA-3's axioms and s2n-bignum's rejection sampling's, given `Halts` for
 the matrix's nine inputs. `mul_add_spec` and `transpose_spec` state
 `Coeffs::mul_add` and `Coeffs::transpose`, and `keygen_eq` unrolls the spec's
 loops to the same terms. On x86_64 it covers both of `kpke_keygen`'s bodies:
-a CPU with AVX2 but not AVX-512 runs `kpke_keygen_interleaved`, which squeezes
-each matrix row's three SHAKE128 lanes in one four-way permutation beside the
-noise's SHAKE256 and `H(ek)`'s SHA3-256, and `kpke_keygen_interleaved_spec`
+a CPU with AVX2 but not AVX-512 VL (`HaveAvx512Vl`) runs
+`kpke_keygen_interleaved`, which squeezes each matrix row's three SHAKE128
+lanes in one four-way permutation beside the noise's SHAKE256 and `H(ek)`'s
+SHA3-256, and `kpke_keygen_interleaved_spec`
 shows it returns what the plain body does, over
 `Rind/X86_64/MlKemKeygenRow.lean`'s specs for each row's lanes.
 

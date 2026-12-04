@@ -34,7 +34,7 @@ theorem noVgKeyPair : NoVgKeyPair := rfl
 which its proof covers: every rank, since aarch64 has no eight-way sampler. -/
 def SampleRank (k : ℕ) : Prop := k = 2 ∨ k = 3 ∨ k = 4
 
-/-- The position in memory of an NTT-domain coefficient: FIPS 203's own. -/
+/-- The NTT-domain coefficient memory slot `p` holds: FIPS 203's own order. -/
 def lay (p : ℕ) : ℕ := p
 
 theorem lay_lt : ∀ p < 256, lay p < 256 := fun _ h => h

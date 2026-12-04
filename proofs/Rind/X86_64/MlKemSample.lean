@@ -11,9 +11,8 @@ sponge (`squeezing_squeeze_spec`), and s2n-bignum's rejection sampling
 (`poly_rej_spec`) writes each polynomial of a `k` by `k` matrix as SHAKE128's
 first 256 candidates below `q` on its input (`Sampled`), which
 `sampleNTT_sampled` shows is FIPS 203's `SampleNTT`. It covers the ranks
-`MlKemLayout`'s `SampleRank` names: 2, 3, and 4 on aarch64, and 2 and 3 on
-x86_64, which samples `k = 4` with the eight-way sampler
-`Rind.X86_64.MlKemSample8x` proves.
+this target's `MlKemLayout.SampleRank` names, which leave out `k = 4` only
+where the eight-way sampler samples it (`MlKemSample8x`).
 `sample_transposed_spec` states
 `Coeffs::sample` for ML-KEM-768's transposed matrix, and `decoded_new_spec`
 `Decoded::new`, whose result `kpke_encrypt_fips` takes. Each assumes that

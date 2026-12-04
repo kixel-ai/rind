@@ -30,10 +30,11 @@ def NoVgKeyPair : Prop := low.x86_64.mlkem768_vg.KeyPair.check = ok none
 
 /-- The ranks whose matrix `sample_ntt` samples four polynomials at a time,
 which its proof covers: ML-KEM-1024's rank 4 runs the eight-way sampler
-here, which the translation leaves opaque. -/
+here, which `Rind.X86_64.MlKemSample8x` proves. -/
 def SampleRank (k : ℕ) : Prop := k = 2 ∨ k = 3
 
-/-- The position in memory of an NTT-domain coefficient: the AVX2 layout's. -/
+/-- The NTT-domain coefficient memory slot `p` holds, in the AVX2 layout: a
+map from slots to FIPS 203's indices, not the reverse. -/
 def lay (p : ℕ) : ℕ := avx2Layout p
 
 theorem lay_lt : ∀ p < 256, lay p < 256 := avx2Layout_lt

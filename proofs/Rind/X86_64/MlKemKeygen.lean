@@ -455,7 +455,7 @@ theorem g_input (d : Std.Array U8 32#usize) (x : U8) (hx : x.val = 3) :
 -- BEGIN x86_64
 /-! ## The interleaved schedule
 
-On a CPU with AVX2 but not AVX-512, `kpke_keygen` runs
+On a CPU with AVX2 but not AVX-512 VL (`HaveAvx512Vl`), `kpke_keygen` runs
 `kpke_keygen_interleaved`, which shares the matrix rows' Keccak-fs with the
 noise and with `H(ek)` (`Rind.X86_64.MlKemKeygenRow`), then computes `t̂` a
 row at a time. -/
@@ -853,7 +853,7 @@ theorem kpke_keygen_spec (hv : Simd) (h : RunsSha3) {X : Type}
     rw [Std.Array.from_val, hsv, hs2v]
     simp [sub, List.take_of_length_le, hg3l]
   -- BEGIN x86_64
-  -- A CPU with AVX2 but not AVX-512 runs the interleaved body.
+  -- A CPU with AVX2 but not AVX-512 VL (`HaveAvx512Vl`) runs the interleaved body.
   obtain ⟨b, hb⟩ : ∃ b, low.mlkem_keygen_interleaves = ok b := by
     obtain ⟨-, -, ⟨t, ht⟩, ⟨u, hu⟩⟩ := h
     unfold low.mlkem_keygen_interleaves
