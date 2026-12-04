@@ -18,6 +18,7 @@ use std::mem::transmute;
 
 type Binary = unsafe fn(__m512i, __m512i) -> __m512i;
 type Unary = unsafe fn(__m512i) -> __m512i;
+type Unary256 = unsafe fn(__m256i) -> __m256i;
 type Ternary = unsafe fn(__m512i, __m512i, __m512i) -> __m512i;
 type Ternary128 = unsafe fn(__m128i, __m128i, __m128i) -> __m128i;
 
@@ -83,6 +84,11 @@ fn ternary128<const I: i32>(a: __m128i, b: __m128i, c: __m128i) -> __m128i {
 #[target_feature(enable = "avx512f")]
 fn rol64<const I: i32>(a: __m512i) -> __m512i {
     _mm512_rol_epi64::<I>(a)
+}
+
+#[target_feature(enable = "avx512f,avx512vl")]
+fn rol64x4<const I: i32>(a: __m256i) -> __m256i {
+    _mm256_rol_epi64::<I>(a)
 }
 
 #[target_feature(enable = "avx512f")]
@@ -300,6 +306,14 @@ fn main() {
         guard(format!("{F}._mm512_setr_epi64 {}", args.join(" ")), q(r));
         let r = unsafe { _mm512_set1_epi64(e[0] ^ e[7]) };
         guard(format!("{F}._mm512_set1_epi64 ⟨{}#64⟩", (e[0] ^ e[7]) as u64), q(r));
+    }
+    // SLH-DSA's four-way Keccak-f's AVX-512 VL rotation, after the rest
+    // likewise, on `x`'s low half.
+    let rols: [Unary256; 256] = imm8!(rol64x4);
+    let x4 = unsafe { _mm512_extracti64x4_epi64::<0>(v(x)) };
+    for imm in 0..256 {
+        let r = unsafe { rols[imm](x4) };
+        guard(format!("{F}._mm256_rol_epi64 ⟨{imm}#32⟩ {}", q256(x4)), q256(r));
     }
     print!("{out}");
 }

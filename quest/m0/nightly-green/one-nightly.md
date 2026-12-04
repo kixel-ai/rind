@@ -39,4 +39,3 @@ Validation: second scheduled run with `main` unchanged and Promotion PR already 
 ## Related
 
 - [release-gate](/quest/m0/release-checks/release-gate.md) - `release-checks.yml`, `stable` merge queue, and stock `release-plz` on `stable`
-- [retire-alert-workflow](/quest/m3/retire-alert-workflow.md) - replaces `alert.yml`

@@ -160,6 +160,25 @@ private theorem countFits (n d count : Nat) (hd : 0 < d) :
   unfold blockCount
   omega
 
+/-- The RFC expansion writes exactly the requested number of bytes on success. -/
+theorem expand_length (h : Contract op hash maxInput absorbed) (msg dst : Bytes) (n : Nat)
+    {bytes : Bytes} (e : expand hash op.blockSize op.digestSize msg dst n = some bytes) :
+    bytes.length = n := by
+  have blocksLen (b₀ dst' : Bytes) (i k : Nat) :
+      (blocks hash b₀ dst' i k).length = op.digestSize * k := by
+    induction k generalizing i with
+    | zero => simp [blocks]
+    | succ k ih =>
+      have hb : (block hash b₀ dst' i).length = op.digestSize := by
+        cases i <;> simp [block, h.digestLength]
+      simp [blocks, hb, ih, Nat.mul_succ, Nat.add_comm]
+  unfold expand at e
+  split at e
+  · cases e
+    rw [List.length_take, blocksLen, min_eq_left]
+    exact (countFits _ _ _ h.digestPos).mp (Nat.le_refl _)
+  · contradiction
+
 private theorem lengthBytesEq {len : Nat} (hl : len < 65536) :
     (BitVec.ofNat 16 len).toBEBytes = lengthBytes len := by
   rw [BitVec.toBEBytes, BitVec.toLEBytes, ite_eq_left (by decide : 0 < 16)]

@@ -1716,6 +1716,7 @@ TIER_ROWS = [
 # The weekly benchmarks no CPU-tier row ranks, and why. Every other
 # benchmark must match a row, so a new one cannot go unwatched.
 UNRANKED = [
+    (r"frost-", "FROST has no comparison library in the benchmark"),
     (r"rsa\d+-key-generation", "RSA key generation: its time varies too much from run to run to rank"),
     (
         r"jwt-[^/]+/\*/load$",
@@ -1793,6 +1794,8 @@ def load_verified(path=VERIFIED):
     with open(path, "rb") as f:
         entries = tomllib.load(f).get("verified", [])
     rows = [row_name(op) for op in OPERATIONS]
+    # The weekly-only SHA-256 update rows use CHUNKS in rind-bench/benches/sha2.rs.
+    rows.extend(["sha256-updates/1B", "sha256-updates/16B"])
     required = {"library", "operations", "proof", "link"}
     optional = {"arch", "cpu", "os"}
     for i, e in enumerate(entries, 1):
