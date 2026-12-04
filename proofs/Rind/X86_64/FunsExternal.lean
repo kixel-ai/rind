@@ -15,9 +15,11 @@ set_option linter.dupNamespace false
 /-!
 The rind functions the x86_64 translation leaves opaque, beside those
 `Rind.X86_64.AesGcmModel`, `Rind.X86_64.PointSelectModel`, and
-`Rind.X86_64.GatherModel` and `Rind.X86_64.Sha256x8Model` model, and the eight-way Keccak-f's `set_row` and
-SLH-DSA's four-way SHAKE256's pointer operations, which this file models by
-hand, quoting their Rust. No proof assumes anything about them beyond what
+`Rind.X86_64.GatherModel` and `Rind.X86_64.Sha256x8Model` model, and the
+eight-way Keccak-f's `set_row`, SLH-DSA's four-way SHAKE256's pointer
+operations, and the eight-way ML-KEM sampler's `load`, `store`, and
+`store_low`, which this file models by hand, quoting their Rust. No proof
+assumes anything about them beyond what
 `Rind.X86_64.S2nBignum`, `Rind.X86_64.AwsLc`, `Rind.X86_64.ValeAesGcm`,
 `Rind.X86_64.VgRsa`, `Rind.X86_64.VgChaCha20`, and `Rind.X86_64.RsaMont`'s
 `nohw_spec` state for s2n-bignum's, aws-lc's, Vale's, and
@@ -445,6 +447,59 @@ def low.x86_64.sha3_keccak4x_avx2.store (out : Array Std.U8 32#usize) (v : core.
   ok (Array.make 32#usize ((List.range 32).map fun i => (⟨v.extractLsb' (8 * i) 8⟩ : Std.U8))
     (by simp))
 
+/-- The check for what the eight-way ML-KEM sampler needs. -/
+opaque low.x86_64.cpu.HaveAvx512ForMlKem.check : Result (Option low.x86_64.cpu.HaveAvx512ForMlKem)
+
+/-! The eight-way ML-KEM sampler's load and stores, which go through raw
+pointers, modelled by hand. `admin/prove` fails unless this quote is still
+that Rust:
+
+```rust
+fn load(bytes: &[u8; 64]) -> __m512i {
+    // SAFETY: `bytes` is 64 bytes, exactly the width of one `__m512i`.
+    unsafe { _mm512_loadu_si512(bytes.as_ptr().cast()) }
+}
+
+fn store(v: __m512i) -> [u64; 8] {
+    let mut r = [0u64; 8];
+    // SAFETY: `r` is 8 * 8 = 64 bytes, exactly the width of one `__m512i`.
+    unsafe { _mm512_storeu_si512(r.as_mut_ptr().cast(), v) };
+    r
+}
+
+fn store_low(out: &mut [i16], v: __m512i) {
+    let mask = if out.len() < 32 {
+        (1u32 << out.len()) - 1
+    } else {
+        u32::MAX
+    };
+    // SAFETY: the mask writes only the first `out.len()` elements, up to 32.
+    unsafe { _mm512_mask_storeu_epi16(out.as_mut_ptr(), mask, v) }
+}
+
+```
+
+An unaligned load reads 64 bytes into a vector, byte 0 lowest, and an
+unaligned store writes a vector's elements in order, element 0 first; the
+masked one writes the elements whose bits of its mask are set: the first
+`out.len()`, up to 32. -/
+
+/-- `load`: the vector of `bytes`, byte 0 lowest. -/
+def low.x86_64.mlkem_sample_poly_ntt_8x.load (bytes : Array Std.U8 64#usize) :
+    Result core.core_arch.x86.__m512i :=
+  ok (rind.simd.ofBytes64 fun i => (bytes.val[i]!).bv)
+
+/-- `store`: `v`'s eight 64-bit elements. -/
+def low.x86_64.mlkem_sample_poly_ntt_8x.store (v : core.core_arch.x86.__m512i) :
+    Result (Array Std.U64 8#usize) :=
+  ok (Array.make 8#usize ((List.range 8).map fun k => ⟨rind.simd.lane64x8 v k⟩) (by simp))
+
+/-- `store_low`: `out`'s first 32 elements replaced by `v`'s 16-bit elements. -/
+def low.x86_64.mlkem_sample_poly_ntt_8x.store_low (out : Slice Std.I16)
+    (v : core.core_arch.x86.__m512i) : Result (Slice Std.I16) :=
+  ok (Slice.from (out.val.mapIdx fun k x => if k < 32 then ⟨rind.simd.lane16x32 v k⟩ else x) (by
+    rw [List.length_mapIdx]; exact out.property))
+
 /-! s2n-bignum's Ed25519 routines, transliterated to inline assembly. -/
 
 opaque low.x86_64.edwards25519_decode.edwards25519_decode
@@ -845,12 +900,6 @@ opaque low.x86_64.p384_montjscalarmul_alt.p384_montjscalarmul_alt
   Array Std.U64 18#usize → Array Std.U64 6#usize → Array Std.U64 18#usize
     → Result (Array Std.U64 18#usize)
 
-opaque high.sec1.decode
-  : Slice Std.U8 → high.asn1.ObjectId → Result (core.result.Result high.sec1.Decoded error.Error)
-
-opaque high.sec1.decode_pkcs8
-  : Slice Std.U8 → high.asn1.ObjectId → Result (core.result.Result high.sec1.Decoded error.Error)
-
 opaque low.x86_64.bignum_mod_n384.bignum_mod_n384
   :
   Array Std.U64 6#usize → Array Std.U64 6#usize → Result (Array Std.U64
@@ -866,16 +915,10 @@ opaque low.x86_64.p384_montjadd_alt.p384_montjadd_alt
   Array Std.U64 18#usize → Array Std.U64 18#usize → Array Std.U64 18#usize
     → Result (Array Std.U64 18#usize)
 
-opaque high.curve.P256.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.oid
-  : Result high.asn1.ObjectId
-
 /-- P-256's ECDSA key generation, which the signing theorems model. -/
 opaque high.curve.P256.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.generate_random_key
   {T0 : Type _} (midrngRandomSourceInst : mid.rng.RandomSource T0) :
   T0 → Result ((core.result.Result mid.p256.StaticPrivateKey error.Error) × T0)
-
-opaque high.curve.P384.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.oid
-  : Result high.asn1.ObjectId
 
 /-- P-384's ECDSA key generation, which the signing theorems model. -/
 opaque high.curve.P384.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.generate_random_key
@@ -1293,12 +1336,6 @@ opaque low.x86_64.mlkem.mlkem_compress_d11
 opaque low.x86_64.mlkem.mlkem_unpack
   : Array Std.I16 256#usize → Result (Array Std.I16 256#usize)
 
-/-- ML-KEM-1024's eight-way matrix sampler, which hands the eight-way Keccak
-function pointers Aeneas cannot translate. No ✓ covers ML-KEM-1024. -/
-opaque mid.mlkem.sample_ntt.sample_ntt_8x
-  : Array Std.U8 32#usize → Bool → Slice (Array Std.I16 256#usize) →
-    Result (Slice (Array Std.I16 256#usize))
-
 /-! pyca/verified-garbage's ML-KEM-768 routines, behind their Rust wrappers,
 whose contracts `Rind.X86_64.VgMlKem` states, and the checks for the CPU
 features they need. -/
@@ -1326,17 +1363,7 @@ opaque low.x86_64.mlkem768_vg.KeyPair.decaps
   low.x86_64.mlkem768_vg.KeyPair → Array Std.U8 2400#usize → Array Std.U8
     1088#usize → Result (Option (Array Std.U8 32#usize))
 
-/-! RSA's DER parsing and encoding, which the ✓ leaves out. -/
-
-opaque high.rsa.pkcs1_components
-  :
-  Slice Std.U8 → Result (core.result.Result ((Slice Std.U8) × (Slice
-    Std.U8)) error.Error)
-
-opaque high.rsa.spki_components
-  :
-  Slice Std.U8 → Result (core.result.Result ((Slice Std.U8) × (Slice
-    Std.U8)) error.Error)
+/-! RSA's PKCS#1 encoding, which a key keeps and no theorem reads. -/
 
 opaque high.rsa.VerifyingKey.to_pkcs1_der
   :
@@ -1382,6 +1409,141 @@ target runs as the same Rust and so translates once, in `Rind.Der`, where
 `Rind.Der.EcdsaSig` proves it. -/
 def high.ecdsa.der_to_fixed : Slice Std.U8 → Slice Std.U8 → Result (Bool × Slice Std.U8) :=
   rind.der.high.ecdsa.der_to_fixed
+
+/-! DER key containers' decoding, which every target runs as the same Rust
+and so translates once, in `Rind.Der`, where `Rind.Der.Keys` proves it, as
+`der_to_fixed` is. Its types are that translation's of the same Rust:
+an `ObjectId` and a `Decoded` hold the same fields, and its errors are the
+same enums, mapped variant to variant. `C::oid()` clones the curve's OID,
+which `Rind.Der.Oid` evaluates:
+
+```rust
+    fn oid() -> asn1::ObjectId {
+        asn1::oid::id_prime256v1.clone()
+    }
+
+    fn oid() -> asn1::ObjectId {
+        asn1::oid::secp384r1.clone()
+    }
+
+```
+-/
+
+/-- A `high::asn1::Error` of `Rind.Der`'s, as this translation's. -/
+def asn1ErrOfDer : rind.der.high.asn1.Error → high.asn1.Error
+  | .UnexpectedTag => .UnexpectedTag
+  | .UnexpectedEof => .UnexpectedEof
+  | .UnexpectedTrailingData => .UnexpectedTrailingData
+  | .NonCanonicalEncoding => .NonCanonicalEncoding
+  | .UnhandledEnumValue => .UnhandledEnumValue
+  | .IntegerOutOfRange => .IntegerOutOfRange
+  | .IllegalNull => .IllegalNull
+  | .UnsupportedLargeObjectId => .UnsupportedLargeObjectId
+  | .UnsupportedLargeObjectLength => .UnsupportedLargeObjectLength
+  | .UnhandledBitString => .UnhandledBitString
+
+/-- A `KeyFormatError` of `Rind.Der`'s, as this translation's. -/
+def keyErrOfDer : rind.der.error.KeyFormatError → error.KeyFormatError
+  | .Asn1 e => .Asn1 (asn1ErrOfDer e)
+  | .WrongLength => .WrongLength
+  | .LeadingZero => .LeadingZero
+  | .Compressed => .Compressed
+  | .PointEncoding => .PointEncoding
+  | .NotOnCurve => .NotOnCurve
+  | .SmallOrder => .SmallOrder
+  | .ScalarOutOfRange => .ScalarOutOfRange
+  | .RsaModulus => .RsaModulus
+  | .RsaExponent => .RsaExponent
+  | .RsaPrimes => .RsaPrimes
+  | .MultiPrimeRsa => .MultiPrimeRsa
+  | .MlKemModulus => .MlKemModulus
+  | .MlDsaSecretKey => .MlDsaSecretKey
+  | .MismatchedMlDsaSeed => .MismatchedMlDsaSeed
+  | .UnsupportedPkcs8Version => .UnsupportedPkcs8Version
+  | .MismatchedPkcs8Algorithm => .MismatchedPkcs8Algorithm
+  | .MismatchedPkcs8Parameters => .MismatchedPkcs8Parameters
+  | .MismatchedPkcs8PublicKey => .MismatchedPkcs8PublicKey
+  | .MismatchedPublicKey => .MismatchedPublicKey
+  | .MismatchedRsaComponents => .MismatchedRsaComponents
+  | .MismatchedSec1Curve => .MismatchedSec1Curve
+  | .MismatchedSec1PublicKey => .MismatchedSec1PublicKey
+  | .MismatchedSpkiAlgorithm => .MismatchedSpkiAlgorithm
+  | .DuplicateIdentifier => .DuplicateIdentifier
+  | .UnknownIdentifier => .UnknownIdentifier
+  | .MismatchedCommitments => .MismatchedCommitments
+  | .UnknownPkcs8Algorithm => .UnknownPkcs8Algorithm
+  | .UnsupportedCurve => .UnsupportedCurve
+  | .X25519CannotSign => .X25519CannotSign
+
+/-- An `Error` of `Rind.Der`'s, as this translation's. -/
+def errOfDer : rind.der.error.Error → error.Error
+  | .WrongLength => .WrongLength
+  | .KeyRejected e => .KeyRejected (keyErrOfDer e)
+  | .BadSignature => .BadSignature
+  | .DecryptFailed => .DecryptFailed
+  | .RngFailed => .RngFailed
+  | .NotEqual => .NotEqual
+  | .Fault => .Fault
+  | .MessageLimitReached => .MessageLimitReached
+  | .Unsupported => .Unsupported
+  | .OutOfMemory => .OutOfMemory
+
+/-- An `ObjectId` of `Rind.Der`'s, as this translation's. -/
+def oidOfDer (o : rind.der.high.asn1.ObjectId) : high.asn1.ObjectId := ⟨o.buf, o.used⟩
+
+/-- An `ObjectId`, as `Rind.Der`'s. -/
+def oidToDer (o : high.asn1.ObjectId) : rind.der.high.asn1.ObjectId := ⟨o.buf, o.used⟩
+
+/-- A `sec1::decode` or `decode_pkcs8` result of `Rind.Der`'s, as this
+translation's. -/
+def decodedOfDer : core.result.Result rind.der.high.sec1.Decoded rind.der.error.Error →
+    core.result.Result high.sec1.Decoded error.Error
+  | .Ok d => .Ok ⟨d.private_key, d.public_key⟩
+  | .Err e => .Err (errOfDer e)
+
+/-- `sec1::decode`, `Rind.Der`'s. -/
+def high.sec1.decode (der : Slice Std.U8) (curve : high.asn1.ObjectId) :
+    Result (core.result.Result high.sec1.Decoded error.Error) := do
+  let r ← rind.der.high.sec1.decode der (oidToDer curve)
+  ok (decodedOfDer r)
+
+/-- `sec1::decode_pkcs8`, `Rind.Der`'s. -/
+def high.sec1.decode_pkcs8 (der : Slice Std.U8) (curve : high.asn1.ObjectId) :
+    Result (core.result.Result high.sec1.Decoded error.Error) := do
+  let r ← rind.der.high.sec1.decode_pkcs8 der (oidToDer curve)
+  ok (decodedOfDer r)
+
+/-- An RSA modulus and exponent `Rind.Der` decoded, as this translation's
+result: the same slices. -/
+def componentsOfDer :
+    core.result.Result (Slice Std.U8 × Slice Std.U8) rind.der.error.Error →
+    core.result.Result (Slice Std.U8 × Slice Std.U8) error.Error
+  | .Ok p => .Ok p
+  | .Err e => .Err (errOfDer e)
+
+/-- `rsa::pkcs1_components`, `Rind.Der`'s. -/
+def high.rsa.pkcs1_components (der : Slice Std.U8) :
+    Result (core.result.Result (Slice Std.U8 × Slice Std.U8) error.Error) := do
+  let r ← rind.der.high.rsa.pkcs1_components der
+  ok (componentsOfDer r)
+
+/-- `rsa::spki_components`, `Rind.Der`'s. -/
+def high.rsa.spki_components (der : Slice Std.U8) :
+    Result (core.result.Result (Slice Std.U8 × Slice Std.U8) error.Error) := do
+  let r ← rind.der.high.rsa.spki_components der
+  ok (componentsOfDer r)
+
+/-- `P256::oid`, `Rind.Der`'s `id_prime256v1`; its clone is the identity. -/
+def high.curve.P256.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.oid :
+    Result high.asn1.ObjectId := do
+  let o ← rind.der.high.asn1.oid.id_prime256v1
+  ok (oidOfDer o)
+
+/-- `P384::oid`, `Rind.Der`'s `secp384r1`; its clone is the identity. -/
+def high.curve.P384.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.oid :
+    Result high.asn1.ObjectId := do
+  let o ← rind.der.high.asn1.oid.secp384r1
+  ok (oidOfDer o)
 
 opaque low.x86_64.p521_jmixadd.p521_jmixadd :
   Array Std.U64 27#usize → Array Std.U64 27#usize → Array Std.U64 18#usize → Result (Array Std.U64 27#usize)
