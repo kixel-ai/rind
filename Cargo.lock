@@ -5111,7 +5111,7 @@ dependencies = [
 
 [[package]]
 name = "rind-aws-lc-rs"
-version = "1.0.3"
+version = "1.0.4"
 dependencies = [
  "aws-lc-rs",
  "crabgrind 0.4.0",
@@ -5123,7 +5123,6 @@ dependencies = [
  "p521 0.14.0",
  "proptest",
  "rind",
- "rind-fips",
  "serde",
  "serde_json",
  "sha2 0.11.1",
@@ -5444,7 +5443,7 @@ dependencies = [
 
 [[package]]
 name = "rind-rustls"
-version = "0.23.4"
+version = "0.23.5"
 dependencies = [
  "aws-lc-rs",
  "crabgrind 0.4.0",
@@ -5457,7 +5456,6 @@ dependencies = [
  "hyper-rustls",
  "hyper-util",
  "rind",
- "rind-fips",
  "rustls",
  "rustls-pki-types",
  "tokio",
