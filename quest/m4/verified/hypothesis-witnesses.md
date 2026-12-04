@@ -15,14 +15,8 @@ Why (maintainer, 2026-11-29, from ["Lies, damned lies, and proofs"](https://less
 - **Unsatisfiable hypotheses.** Report any hypothesis found unsatisfiable as a bug in the PR, with its own fix quest if fixing it takes more than this PR.
 - **Random draws** (maintainer, 2026-12-03): ✅ model the borrowed output with its input length. Its contents and the error result remain arbitrary (rejected: pin length preservation as an outside contract per theorem).
 
-## Waiting
-
-- Maintainer: Six XMD pins on x86_64 and aarch64 require `System.Platform.numBits = 64`. Lean's kernel exposes only 32 or 64. How should those pins establish the target's width?
-  - Bound XMD input by the modeled usize maximum (Recommended) - prove the contract at either width while retaining the full input domain on 64-bit targets.
-  - Pin the 64-bit platform as an outside fact - add an explicit exception for Lean's platform query to the witness checker on these targets.
-- Maintainer: A witness for randomized-nonce sealing can discharge `Seals` with the pinned dispatch theorem, whose proof uses a VG assembly contract. The API theorem takes `Seals` as a premise and its own axiom list contains only logical axioms. Which trust boundary should the witness have?
-  - Pin the witness's extra dependencies explicitly (Recommended) - allow a previously pinned assembly contract only where the witness records it alongside its outside return facts.
-  - Keep the target theorem's axiom limit - require an independent proof of the selected assembly path before this API pin can use that witness.
+- **XMD lengths** (maintainer, 2026-12-04) ✅ Cap each hash's length limit at the modeled `Usize.max`. The 64-bit input limit is preserved (rejected: pin the platform width as an outside fact).
+- **Witness axioms** (maintainer, 2026-12-04) ✅ Pin extra dependencies beside the witness. Randomized-nonce sealing uses the existing IFMA contract on x86_64 and the NEON and SVE2 contracts on aarch64 (rejected: require an independent proof of the assembly).
 
 ## Related
 

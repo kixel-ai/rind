@@ -65,7 +65,9 @@ says what each trusted item is.
 
 A `#check_witness` beside a pin checks one simultaneous assignment to the
 theorem's arguments, including its implicit arguments and proofs. The guard
-records the witness and the opaque calls it assumes return. For example,
+records the witness and the opaque calls it assumes return. A witness that
+uses axioms beyond those of the pinned theorem and Lean's logic lists its
+exact additional dependencies with `with [axiom, …]`. For example,
 `getrandom::fill` and the indexed P-256 and P-384 draws receive a borrowed
 slice. Their modeled results carry that slice's length for every status,
 leaving the bytes and the system error arbitrary.

@@ -89,7 +89,7 @@ syntax " with " "[" ident,* "]" : witness_axioms
 
 /-- Check a named proof against the pinned theorem's actual binders. Any axiom
 beyond the theorem's pins and Lean's logic must be listed explicitly. -/
-elab "#check_witness " id:ident " using " proofId:ident extras:witness_axioms? :
+elab "#check_witness " id:ident " using " proofId:ident extras:(witness_axioms)? :
     command => Command.liftTermElabM do
   let goal ← hypotheses id
   let thm ← realizeGlobalConstNoOverloadWithInfo id
@@ -107,7 +107,9 @@ elab "#check_witness " id:ident " using " proofId:ident extras:witness_axioms? :
   let pinned ← match extras with
     | some stx =>
       let `(witness_axioms| with [$ids:ident,*]) := stx | throwUnsupportedSyntax
-      ids.getElems.mapM realizeGlobalConstNoOverloadWithInfo
+      ids.getElems.mapM fun id => do
+        let name ← realizeGlobalConstNoOverloadWithInfo id
+        pure name
     | none => pure #[]
   for ax in extra do
     unless pinned.contains ax do throwErrorAt proofId "witness adds axiom {ax}"
