@@ -652,24 +652,17 @@ impl<P: Params> DecapKey<P> {
         let mut a_hat = Coeffs::<P::Matrix, Ntt>::zero();
         let rows = a_hat.0.as_mut().as_chunks_mut::<3>().0;
         let mut noise = [[0; 128]; 2];
-        sample_ntt::keygen_row(
-            rho,
-            0,
-            sha3::KeygenLane::Noise {
-                seed: sigma,
-                samples: &mut noise,
-            },
-            &mut rows[0],
-        );
+        sample_ntt::keygen_row_noise(rho, 0, sigma, &mut noise, &mut rows[0]);
 
-        let [s2, e0, e1, e2] = sample_poly_cbd_4x(2, sigma, 2, 4);
+        // s_2, then e_0 to e_2, from nonces 2 to 5.
+        let polys = sample_poly_cbd_4x(2, sigma, 2, 4);
         let mut s = Coeffs::<P::Vector, Normal>::zero();
         let mut e = Coeffs::<P::Vector, Normal>::zero();
-        let [s0, s1, s_last]: &mut [Poly; 3] = s.0.as_mut().try_into().unwrap();
-        sample_cbd2(&noise[0], s0);
-        sample_cbd2(&noise[1], s1);
-        *s_last = s2;
-        e.0.as_mut().copy_from_slice(&[e0, e1, e2]);
+        let s_polys = s.0.as_mut();
+        sample_cbd2(&noise[0], &mut s_polys[0]);
+        sample_cbd2(&noise[1], &mut s_polys[1]);
+        s_polys[2] = polys[0];
+        e.0.as_mut().copy_from_slice(&polys[1..]);
         let mut s_hat = s.ntt();
         let mut t_hat = e.ntt();
         let s_cache = s_hat.mul_cache();
@@ -689,13 +682,11 @@ impl<P: Params> DecapKey<P> {
         // of 136 bytes. One completed row supplies two blocks, two rows
         // supply five, and the third row leaves four permutations to do.
         let mut hash = sha3::Sha3_256Context::new();
-        sample_ntt::keygen_row(
+        sample_ntt::keygen_row_hash(
             rho,
             1,
-            sha3::KeygenLane::Hash {
-                hash: &mut hash,
-                blocks: encoded[..272].as_chunks().0,
-            },
+            &mut hash,
+            encoded[..272].as_chunks().0,
             &mut rows[1],
         );
         Self::kpke_keygen_row(
@@ -706,13 +697,11 @@ impl<P: Params> DecapKey<P> {
             (&mut encoded[384..768]).try_into().unwrap(),
         );
 
-        sample_ntt::keygen_row(
+        sample_ntt::keygen_row_hash(
             rho,
             2,
-            sha3::KeygenLane::Hash {
-                hash: &mut hash,
-                blocks: encoded[272..680].as_chunks().0,
-            },
+            &mut hash,
+            encoded[272..680].as_chunks().0,
             &mut rows[2],
         );
         Self::kpke_keygen_row(
@@ -739,6 +728,10 @@ impl<P: Params> DecapKey<P> {
     }
 
     #[cfg(rind_backend = "x86_64")]
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "i < N, the length of each polynomial"
+    )]
     fn kpke_keygen_row(
         row: &[Poly; 3],
         s: &Coeffs<P::Vector, Ntt>,
@@ -749,8 +742,8 @@ impl<P: Params> DecapKey<P> {
         let mut term = Coeffs::<Poly, Ntt>::zero();
         basemul(&mut term.0, row, s.0.as_ref(), cache.0.as_ref());
         low::mlkem_tomont(&mut term.0);
-        for (result, term) in result.iter_mut().zip(term.0) {
-            *result = result.wrapping_add(term);
+        for i in 0..N {
+            result[i] = result[i].wrapping_add(term.0[i]);
         }
         low::mlkem_reduce(result);
         *result = low::ct::into_public(*result);
