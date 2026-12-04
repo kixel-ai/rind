@@ -3,6 +3,7 @@
 //! The edwards25519 group over curve25519-dalek for Ed25519, ristretto255, and ECVRF.
 
 use alloc::vec::Vec;
+
 use curve25519_dalek::edwards::{CompressedEdwardsY, EdwardsPoint};
 
 use crate::error::Error;

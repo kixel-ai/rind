@@ -24,8 +24,9 @@ fn share(suite: &'static Suite, count: u16) -> Input {
 macro_rules! verify_share {
     ($name:ident, $suite:ident) => {
         mod $name {
-            use super::*;
             use swole::bench;
+
+            use super::*;
 
             fn input(count: u16) -> Input {
                 share(&frost::$suite, count)

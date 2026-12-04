@@ -3,6 +3,7 @@
 //! ristretto255 (RFC 9496) over curve25519-dalek.
 
 use alloc::vec::Vec;
+
 use curve25519_dalek::constants::RISTRETTO_BASEPOINT_TABLE;
 use curve25519_dalek::ristretto::{CompressedRistretto, RistrettoPoint};
 

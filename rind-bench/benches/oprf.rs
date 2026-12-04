@@ -364,8 +364,9 @@ fn batch(suite: &'static rind::oprf::Suite, count: usize) -> Batch {
 macro_rules! batch_rows {
     ($name:ident, $suite:ident) => {
         mod $name {
-            use super::*;
             use swole::bench;
+
+            use super::*;
 
             fn input(count: usize) -> Batch {
                 batch(&rind::oprf::$suite, count)
