@@ -1,6 +1,7 @@
 module
 public import Aeneas
 public import Rind.Core
+public import Rind.Armv7.DigestAlgorithm
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
