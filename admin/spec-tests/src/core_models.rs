@@ -115,7 +115,7 @@ fn chunks(mut iter: std::slice::Chunks<'_, u8>, len: usize) -> String {
 
 fn flatten(i: &Case, mutable: bool) -> String {
     // Use [[T; 2]] with empty, singleton and multi-array inputs.
-    let mut rows: Vec<[u8; 2]> = i.a.chunks_exact(2).map(|c| c.try_into().unwrap()).collect();
+    let mut rows = i.a.as_chunks::<2>().0.to_vec();
     if mutable {
         let slice = rows.as_flattened_mut();
         let before = hex(slice);
@@ -157,6 +157,10 @@ fn branch(i: &Case) -> String {
     opt(seen, number)
 }
 
+#[expect(
+    clippy::needless_question_mark,
+    reason = "the question mark exercises the real FromResidual impl"
+)]
 fn residual() -> Option<u8> {
     // The None branch of ? calls FromResidual.
     Some(None::<u8>?)
@@ -405,8 +409,9 @@ fn catch<T>(oracle: impl FnOnce() -> T + std::panic::UnwindSafe) -> std::thread:
 }
 
 pub fn run(run: &mut Run) {
-    assert!(
-        cfg!(target_endian = "little"),
+    assert_eq!(
+        u64::from_ne_bytes(1_u64.to_le_bytes()),
+        1,
         "core models require a little-endian Rust oracle"
     );
     // The check is in the release-built oracle itself, so overriding Cargo's

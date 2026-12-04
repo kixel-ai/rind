@@ -264,10 +264,9 @@ impl Server {
 /// Where a case comes from.
 #[derive(Clone, Copy)]
 pub enum From {
-    /// A published vector, with its expected answer or, where it carries
-    /// none, rind's.
+    /// A fixed case, with its published answer or the Rust oracle's answer.
     Vector,
-    /// A random input, with rind's answer.
+    /// A random input, with the Rust oracle's answer.
     Rind,
 }
 
