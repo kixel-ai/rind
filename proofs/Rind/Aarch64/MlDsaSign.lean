@@ -529,6 +529,281 @@ theorem z_rows_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
     rw [this] at hok hgb
     exact ⟨hgl, iff_of_true trivial hok, fun _ => hgb⟩
 
+/-! ## `r₀ = LowBits(w - c s₂)`, `c t₀`, and the hints' inputs -/
+
+/-- `NTT⁻¹(ĉ ∘ ŝ)`: `c s` in `R_q`. -/
+def csRow (cHat sHat : Poly) : Poly := nttInv (multiplyNTT cHat sHat)
+
+theorem modEq_of_ofInt (x y : ℤ) (h : ofInt x = ofInt y) : x ≡ y [ZMOD 8380417] := by
+  have e := congrArg (fun z : Zq => (z.val : ℤ)) h
+  simp only [val_ofInt] at e
+  exact e
+
+theorem eq_of_modEq_small (x y : ℤ) (h : x ≡ y [ZMOD 8380417]) (hb : |x - y| < 8380417) : x = y := by
+  obtain ⟨k, hk⟩ := Int.modEq_iff_dvd.mp h
+  rw [abs_lt] at hb
+  omega
+
+/-- `w - c s₂ + c t₀`, from residues of integers, is the residue of their
+sum. -/
+theorem val_sub_add (w : Zq) (e f : ℤ) : ((w - ofInt e + ofInt f).val : ℤ) = ((w.val : ℤ) - e + f) % 8380417 := by
+  rw [← val_ofInt]
+  congr 2
+  rw [ofInt_eq_cast, ofInt_eq_cast, ofInt_eq_cast]
+  push_cast
+  rfl
+
+/-- The hint `MakeHint(-c t₀, w - c s₂ + c t₀)`, as `pack_hints` tests it:
+from `w`'s high part and the corrected low part `r₀ + c t₀`. -/
+theorem hint_eq (γ β : ℕ) (hγv : γ = 95232 ∨ γ = 261888) (w : Zq) (e f : ℤ)
+    (he : |(decompose γ w).2 - e| < (γ : ℤ) - β) (hf : |f| < γ) :
+    makeHint γ (-ofInt f) (w - ofInt e + ofInt f) =
+      decide ((decompose γ w).2 - e + f > (γ : ℤ) ∨ (decompose γ w).2 - e + f < -(γ : ℤ) ∨
+        ((decompose γ w).2 - e + f = -(γ : ℤ) ∧ (decompose γ w).1 ≠ 0)) := by
+  obtain ⟨-, k, hk⟩ := decompose_char γ hγv w
+  have hb := high_bound γ hγv w
+  apply makeHint_eq γ hγv.symm _ _ hb
+  · rw [abs_lt] at he hf
+    constructor <;> omega
+  · rw [val_sub_add, hk, show ((q : ℕ) : ℤ) = 8380417 from rfl]
+    generalize (decompose γ w).1 = hi
+    generalize (decompose γ w).2 = lo
+    rcases hγv with rfl | rfl <;> push_cast <;> omega
+  · rw [add_neg_cancel_right, highBits, decompose_sub γ hγv w e (by
+      rw [abs_lt] at he ⊢; constructor <;> omega)]
+
+set_option maxHeartbeats 4000000 in
+/-- `attempt`'s last loop computes each row of `r₀ = w₀ - c s₂` and stops as
+soon as `‖r₀‖∞` reaches `γ₂ - β`, then each row of `c t₀` and stops as soon as
+`‖c t₀‖∞` reaches `γ₂`, and otherwise leaves `r₀ + c t₀`, whose comparisons
+with `±γ₂` are `MakeHint(-c t₀, w - c s₂ + c t₀)`. -/
+theorem r_rows_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
+    (K L KL : Usize) (G2 B : I32) (γ β : ℕ)
+    (hG : P.GAMMA2 = ok G2) (hB : P.BETA = ok B) (hγ : (γ : ℤ) = G2.val) (hβ : (β : ℤ) = B.val)
+    (hγv : γ = 95232 ∨ γ = 261888) (hβv : β ≤ 1000)
+    (expanded : Slice Coeffs) (hel : KL.val + L.val + K.val + K.val ≤ expanded.length)
+    (hKLv : KL.val + L.val + K.val + K.val ≤ 100)
+    (s2Hat t0Hat : List Poly)
+    (hs2 : ∀ i < K.val, toPoly (expanded.val[KL.val + L.val + i]!) = s2Hat[i]! ∧
+      ∀ j < 256, |((expanded.val[KL.val + L.val + i]!).val[j]!).val| ≤ 75423752)
+    (ht0 : ∀ i < K.val, toPoly (expanded.val[KL.val + L.val + K.val + i]!) = t0Hat[i]! ∧
+      ∀ j < 256, |((expanded.val[KL.val + L.val + K.val + i]!).val[j]!).val| ≤ 75423752)
+    (a : Coeffs) (cHat : Poly) (ha : toPoly a = cHat) (hab : ∀ j < 256, |(a.val[j]!).val| ≤ 75423752)
+    (hcs : ∀ i < K.val, ∀ j < 256, ∃ e : ℤ, (csRow cHat (s2Hat[i]!))[j]! = ofInt e ∧ |e| ≤ β)
+    (W : ℕ → Poly) (w0 : Slice Coeffs) (hw0 : w0.length = K.val)
+    (hw : ∀ i < K.val, ∀ j < 256, ((w0.val[i]!).val[j]!).val = (decompose γ ((W i)[j]!)).2)
+    (tmp : Coeffs) :
+    mid.mldsa.attempt_loop3 P { start := 0#usize, «end» := K } expanded K L KL w0 a tmp true ⦃ r =>
+      r.1.length = K.val ∧
+      (r.2 = true ↔ (∀ i < K.val, ∀ j < 256, |lowBits γ ((W i)[j]! - (csRow cHat (s2Hat[i]!))[j]!)| < (γ : ℤ) - β) ∧
+        ∀ i < K.val, ∀ j < 256, (normZq ((csRow cHat (t0Hat[i]!))[j]!) : ℤ) < γ) ∧
+      (r.2 = true → ∀ i < K.val, ∀ j < 256,
+        makeHint γ (-(csRow cHat (t0Hat[i]!))[j]!)
+          ((W i)[j]! - (csRow cHat (s2Hat[i]!))[j]! + (csRow cHat (t0Hat[i]!))[j]!) =
+        decide (((r.1.val[i]!).val[j]!).val > (γ : ℤ) ∨ ((r.1.val[i]!).val[j]!).val < -(γ : ℤ) ∨
+          (((r.1.val[i]!).val[j]!).val = -(γ : ℤ) ∧ (decompose γ ((W i)[j]!)).1 ≠ 0))) ⦄ := by
+  have hlob : ∀ (i j : ℕ), |(decompose γ ((W i)[j]!)).2| ≤ γ := fun i j => by
+    obtain ⟨hr, -⟩ := decompose_char γ hγv ((W i)[j]!)
+    unfold DecompRange at hr
+    rw [abs_le]
+    omega
+  unfold mid.mldsa.attempt_loop3
+  apply range_loop' (σ := Slice Coeffs × Coeffs) K.val
+    (fun t (g : Slice Coeffs × Coeffs) => g.1.length = K.val ∧
+      (∀ i < t, ∀ j < 256, |lowBits γ ((W i)[j]! - (csRow cHat (s2Hat[i]!))[j]!)| < (γ : ℤ) - β) ∧
+      (∀ i < t, ∀ j < 256, (normZq ((csRow cHat (t0Hat[i]!))[j]!) : ℤ) < γ) ∧
+      (∀ i < t, ∀ j < 256,
+        makeHint γ (-(csRow cHat (t0Hat[i]!))[j]!)
+          ((W i)[j]! - (csRow cHat (s2Hat[i]!))[j]! + (csRow cHat (t0Hat[i]!))[j]!) =
+        decide (((g.1.val[i]!).val[j]!).val > (γ : ℤ) ∨ ((g.1.val[i]!).val[j]!).val < -(γ : ℤ) ∨
+          (((g.1.val[i]!).val[j]!).val = -(γ : ℤ) ∧ (decompose γ ((W i)[j]!)).1 ≠ 0))) ∧
+      ∀ i, t ≤ i → g.1.val[i]! = w0.val[i]!)
+    _ _ _ { start := 0#usize, «end» := K } (w0, tmp) rfl (by simp)
+    ⟨hw0, fun i hi => by simp at hi, fun i hi => by simp at hi, fun i hi => by simp at hi, fun _ _ => rfl⟩
+  rintro it ⟨g, tg⟩ he' hs' ⟨hgl, hr0, hct, hmh, hrest⟩
+  simp only at hgl hr0 hct hmh hrest
+  unfold mid.mldsa.attempt_loop3.body
+  step as ⟨o', it1, ho, he1⟩
+  split_ifs at ho with hlt
+  · obtain ⟨rfl, hst⟩ := ho
+    have hi : it.start.val < K.val := by omega
+    have hel' : expanded.val.length = expanded.length := rfl
+    have hgv : g.val.length = K.val := hgl
+    have hgi : it.start.val < g.length := by omega
+    step as ⟨i1, hi1⟩
+    step as ⟨i2, hi2⟩
+    step as ⟨mp, hmp⟩
+    have hmpv : mp = expanded.val[KL.val + L.val + it.start.val]! := by
+      rw [hmp, ← getElem!_pos expanded.val _ (by omega), hi2, hi1]
+    step with mldsa_pointwise_spec tg a mp hab (by rw [hmpv]; exact (hs2 _ hi).2) as ⟨a1, ha1, ha1b⟩
+    step with mldsa_intt_spec a1 ha1b as ⟨a2, ha2, ha2b⟩
+    have hcs2 := cs_row a mp a1 a2 cHat (s2Hat[it.start.val]!) ha (by rw [hmpv]; exact (hs2 _ hi).1) ha1 ha2
+    step as ⟨mp1, back, hmp1, hback⟩
+    subst hback
+    have hmp1v : mp1 = w0.val[it.start.val]! := by
+      rw [hmp1, ← getElem!_pos g.val _ (by omega), hrest _ le_rfl]
+    have hlo : ∀ j < 256, (mp1.val[j]!).val = (decompose γ ((W it.start.val)[j]!)).2 := fun j hj => by
+      rw [hmp1v]; exact hw _ hi j hj
+    step with sub_spec mp1 a2 (fun j hj => by
+      rw [hlo j hj]; exact le_trans (hlob _ _) (by omega)) ha2b as ⟨mp2, hmp2⟩
+    step as ⟨mp3, back1, hmp3, hback1⟩
+    subst hback1
+    rw [set_get_self] at hmp3
+    subst mp3
+    step with reduce_spec mp2 (fun j hj => by
+      have h1 := abs_le.mp (ha2b j hj)
+      have h2 := abs_le.mp (hlob it.start.val j)
+      rw [hmp2 j hj, hlo j hj, show (2 : ℤ) ^ 24 = 16777216 by norm_num]
+      exact abs_le.mpr ⟨by omega, by omega⟩) as ⟨a3, ha3⟩
+    step as ⟨mp4, hmp4⟩
+    rw [set_get_self] at hmp4
+    subst mp4
+    have hr0v : ∀ j < 256, ∃ e : ℤ, (csRow cHat (s2Hat[it.start.val]!))[j]! = ofInt e ∧ |e| ≤ β ∧
+        (a3.val[j]!).val = (decompose γ ((W it.start.val)[j]!)).2 - e := fun j hj => by
+      obtain ⟨e, he1, he2⟩ := hcs _ hi j hj
+      refine ⟨e, he1, he2, ?_⟩
+      have hae : (a2.val[j]!).val ≡ e [ZMOD 8380417] := by
+        apply modEq_of_ofInt
+        rw [← toPoly_get _ _ hj, hcs2 j hj, ← he1, csRow]
+      have hm : (a3.val[j]!).val ≡ (decompose γ ((W it.start.val)[j]!)).2 - e [ZMOD 8380417] := by
+        rw [← hlo j hj]
+        exact (ha3 j hj).1.trans (by rw [hmp2 j hj]; exact Int.ModEq.sub_left _ hae)
+      apply eq_of_modEq_small _ _ hm
+      have h1 := abs_le.mp (ha3 j hj).2
+      have h2 := abs_le.mp (hlob it.start.val j)
+      rw [abs_le] at he2
+      rw [abs_lt]
+      constructor <;> omega
+    have hcen0 : ∀ j < 256, ((γ : ℤ) - β ≤ |(a3.val[j]!).val| ↔
+        (γ : ℤ) - β ≤ |lowBits γ ((W it.start.val)[j]! - (csRow cHat (s2Hat[it.start.val]!))[j]!)|) := by
+      intro j hj
+      obtain ⟨e, he1, he2, he3⟩ := hr0v j hj
+      rw [he3, he1, lowBits_sub_iff γ hγv β hβv _ e he2]
+    simp only [hG, hB, bind_ok]
+    step as ⟨i5, hi5⟩
+    have hmax : UScalar.max UScalarTy.U64 = 18446744073709551615 := by simp [U64.max, U64.numBits]
+    have hγ4 : (γ : ℤ) ≤ 261888 := by omega
+    step with IScalar.hcast_inBounds_spec UScalarTy.U64 i5 (by
+      rw [hi5, hmax, ← hγ, ← hβ]; constructor <;> omega) as ⟨i6, hi6⟩
+    have hi6v : ((i6.val : ℕ) : ℤ) = γ - β := by rw [hi6, hi5, hγ, hβ]
+    have hi6lt : i6.val < 2 ^ 31 := by
+      have : (i6.val : ℤ) < 2 ^ 31 := by rw [hi6v]; omega
+      exact_mod_cast this
+    step with chknorm_spec a3 i6 hi6lt (fun j hj => lt_of_le_of_lt (ha3 j hj).2 (by norm_num)) as ⟨i7, hi7⟩
+    step with rejected_spec i7 as ⟨b, hb⟩
+    split_ifs with hbt
+    · simp only [WP.spec_ok]
+      refine ⟨by simp [Slice.length, hgv], ?_, fun h => by cases h⟩
+      simp only [Bool.false_eq_true, false_iff, not_and]
+      intro hall _
+      have hne : i7.val ≠ 0 := hb.mp hbt
+      rw [hi7] at hne
+      split_ifs at hne with hex
+      · obtain ⟨j, hj, hle⟩ := hex
+        rw [hi6v] at hle
+        exact absurd (hall it.start.val hi j hj) (not_lt.mpr ((hcen0 j hj).mp hle))
+      · exact absurd rfl hne
+    · have hall0 : ∀ j < 256, |(a3.val[j]!).val| < (γ : ℤ) - β := by
+        have h0 : i7.val = 0 := by
+          by_contra hne
+          exact hbt (hb.mpr hne)
+        rw [hi7] at h0
+        split_ifs at h0 with hex
+        intro j hj
+        by_contra hlt'
+        exact hex ⟨j, hj, by rw [hi6v]; omega⟩
+      step as ⟨i8, hi8⟩
+      step as ⟨i9, hi9⟩
+      step as ⟨mp5, hmp5⟩
+      have hmp5v : mp5 = expanded.val[KL.val + L.val + K.val + it.start.val]! := by
+        rw [hmp5, ← getElem!_pos expanded.val _ (by omega), hi9, hi8, hi1]
+      step with mldsa_pointwise_spec a2 a mp5 hab (by rw [hmp5v]; exact (ht0 _ hi).2) as ⟨a4, ha4, ha4b⟩
+      step with mldsa_intt_spec a4 ha4b as ⟨a5, ha5, ha5b⟩
+      have hct0 := cs_row a mp5 a4 a5 cHat (t0Hat[it.start.val]!) ha (by rw [hmp5v]; exact (ht0 _ hi).1) ha4 ha5
+      step with reduce_spec a5 (fun j hj => le_trans (ha5b j hj) (by norm_num)) as ⟨a6, ha6⟩
+      have hz6 : ∀ j < 256, ofInt (a6.val[j]!).val = (csRow cHat (t0Hat[it.start.val]!))[j]! := fun j hj => by
+        rw [ofInt_of_modEq (ha6 j hj).1, ← toPoly_get _ _ hj, hct0 j hj, csRow]
+      have hcen6 : ∀ j < 256, ((γ : ℤ) ≤ |(a6.val[j]!).val| ↔
+          (γ : ℤ) ≤ (normZq ((csRow cHat (t0Hat[it.start.val]!))[j]!) : ℤ)) := fun j hj => by
+        rw [← hz6 j hj]
+        exact (centered _ _ (ha6 j hj).2 (by omega)).1
+      step with IScalar.hcast_inBounds_spec UScalarTy.U64 G2 (by
+        rw [hmax, ← hγ]; constructor <;> omega) as ⟨i10, hi10⟩
+      have hi10v : ((i10.val : ℕ) : ℤ) = γ := by rw [hi10, hγ]
+      have hi10lt : i10.val < 2 ^ 31 := by
+        have : (i10.val : ℤ) < 2 ^ 31 := by rw [hi10v]; omega
+        exact_mod_cast this
+      step with chknorm_spec a6 i10 hi10lt (fun j hj => lt_of_le_of_lt (ha6 j hj).2 (by norm_num)) as ⟨i11, hi11⟩
+      step with rejected_spec i11 as ⟨b1, hb1⟩
+      split_ifs with hbt1
+      · simp only [WP.spec_ok]
+        refine ⟨by simp [Slice.length, hgv], ?_, fun h => by cases h⟩
+        simp only [Bool.false_eq_true, false_iff, not_and]
+        intro _ hall
+        have hne : i11.val ≠ 0 := hb1.mp hbt1
+        rw [hi11] at hne
+        split_ifs at hne with hex
+        · obtain ⟨j, hj, hle⟩ := hex
+          rw [hi10v] at hle
+          exact absurd (hall it.start.val hi j hj) (not_lt.mpr ((hcen6 j hj).mp hle))
+        · exact absurd rfl hne
+      · have hall6 : ∀ j < 256, |(a6.val[j]!).val| < (γ : ℤ) := by
+          have h0 : i11.val = 0 := by
+            by_contra hne
+            exact hbt1 (hb1.mpr hne)
+          rw [hi11] at h0
+          split_ifs at h0 with hex
+          intro j hj
+          by_contra hlt'
+          exact hex ⟨j, hj, by rw [hi10v]; omega⟩
+        step as ⟨mp6, back2, hmp6, hback2⟩
+        subst hback2
+        rw [set_get_self] at hmp6
+        subst mp6
+        step with add_spec a3 a6 (fun j hj => le_trans (ha3 j hj).2 (by norm_num))
+          (fun j hj => le_trans (ha6 j hj).2 (by norm_num)) as ⟨mp7, hmp7⟩
+        have hlen1 : (g.set it.start mp2).length = g.length := by simp [Slice.length]
+        have hlen2 : ((g.set it.start mp2).set it.start a3).length = g.length := by simp [Slice.length]
+        have hget : ∀ i', (((g.set it.start mp2).set it.start a3).set it.start mp7).val[i']! =
+            if it.start.val = i' then mp7 else g.val[i']! := fun i' => by
+          rw [slice_set_get _ _ _ _ (by omega), slice_set_get _ _ _ _ (by omega), slice_set_get _ _ _ _ hgi]
+          by_cases h : it.start.val = i'
+          · rw [ite_eq_left h, ite_eq_left h]
+          · rw [ite_eq_right h, ite_eq_right h, ite_eq_right h, ite_eq_right h]
+        refine ⟨by rw [he1]; exact he', hst, hi, by simp [Slice.length, hgv], fun i' hi' j hj => ?_,
+          fun i' hi' j hj => ?_, fun i' hi' j hj => ?_, fun i' hi' => ?_⟩
+        · rw [hst] at hi'
+          by_cases hie : i' = it.start.val
+          · subst hie
+            have := hall0 j hj
+            by_contra hge
+            exact absurd ((hcen0 j hj).mpr (by omega)) (by omega)
+          · exact hr0 i' (by omega) j hj
+        · rw [hst] at hi'
+          by_cases hie : i' = it.start.val
+          · subst hie
+            have := hall6 j hj
+            by_contra hge
+            exact absurd ((hcen6 j hj).mpr (by omega)) (by omega)
+          · exact hct i' (by omega) j hj
+        · rw [hst] at hi'
+          rw [hget]
+          by_cases hie : it.start.val = i'
+          · subst hie
+            rw [ite_eq_left rfl, hmp7 j hj]
+            obtain ⟨e, he1, he2, he3⟩ := hr0v j hj
+            rw [he3, he1, ← hz6 j hj]
+            exact hint_eq γ β hγv _ e _ (by rw [← he3]; exact hall0 j hj) (hall6 j hj)
+          · rw [ite_eq_right hie]
+            exact hmh i' (by omega) j hj
+        · rw [hget, ite_eq_right (by omega)]
+          exact hrest i' (by omega)
+  · obtain ⟨rfl, hst⟩ := ho
+    simp only [WP.spec_ok]
+    have : it.start.val = K.val := by omega
+    rw [this] at hr0 hct hmh
+    exact ⟨hgl, iff_of_true trivial ⟨hr0, hct⟩, fun _ => hmh⟩
+
 end MlDsaSign
 
 end rind.aarch64
