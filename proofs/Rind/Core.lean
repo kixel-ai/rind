@@ -290,6 +290,10 @@ as `u64`'s own does. -/
 def Shared0U64.Insts.CoreOpsBitShrUsizeU64.shr (x : Std.U64) (y : Std.Usize) : Result Std.U64 :=
   x >>> y
 
+/-- The borrowed-byte shift used to extract the high signed-radix nibble. -/
+def Shared0U8.Insts.CoreOpsBitShrI32U8.shr (x : Std.U8) (y : Std.I32) : Result Std.U8 :=
+  x >>> y
+
 /-- `<&u8 as BitAnd<u8>>::bitand`. -/
 def Shared0U8.Insts.CoreOpsBitBitAndU8U8.bitand (x y : Std.U8) : Result Std.U8 :=
   Std.Result.ok (x &&& y)
@@ -379,3 +383,11 @@ def core.array.from_fn {T F : Type _} (N : Std.Usize)
 /-- `u32::swap_bytes`: the four bytes in the other order. -/
 def core.num.U32.swap_bytes (x : Std.U32) : Result Std.U32 :=
   Std.Result.ok ⟨x.bv.extractLsb' 0 8 ++ x.bv.extractLsb' 8 8 ++ x.bv.extractLsb' 16 8 ++ x.bv.extractLsb' 24 8⟩
+
+/-- `Formatter::debug_c_like_enum_write_str`, which `derive(Debug)` calls for a
+fieldless enum with the names of all its variants and the offset of this one's:
+written as Aeneas's library writes `Formatter::write_str`, a formatter that
+records nothing. -/
+def core.fmt.Formatter.debug_c_like_enum_write_str (fmt : core.fmt.Formatter) (_names : Str)
+    (_offset : Std.Usize) : Result (core.result.Result Unit core.fmt.Error × core.fmt.Formatter) :=
+  Std.Result.ok (.Ok (), fmt)

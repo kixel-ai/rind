@@ -102,16 +102,16 @@ impl Hash {
 }
 
 impl Curve {
-    /// The curve OpenSSL's `group` names, by its short name (`prime256v1`),
-    /// its NIST name (`P-256`), a name it also takes (`NIST P-256`), or its
-    /// OID. Another is `None`.
+    /// The curve named by `group`, by its short name, NIST name, or OID.
     pub(crate) fn from_name(name: &[u8]) -> Option<Self> {
+        // OpenSSL folds case for its short names. It compares NIST names exactly.
         Some(match name {
-            b"prime256v1" | b"secp256r1" | b"P-256" | b"NIST P-256" | b"1.2.840.10045.3.1.7" => {
-                Self::P256
-            }
-            b"secp384r1" | b"P-384" | b"NIST P-384" | b"1.3.132.0.34" => Self::P384,
-            b"secp521r1" | b"P-521" | b"NIST P-521" | b"1.3.132.0.35" => Self::P521,
+            b"secp256r1" | b"P-256" | b"NIST P-256" | b"1.2.840.10045.3.1.7" => Self::P256,
+            b"P-384" | b"NIST P-384" | b"1.3.132.0.34" => Self::P384,
+            b"P-521" | b"NIST P-521" | b"1.3.132.0.35" => Self::P521,
+            _ if name.eq_ignore_ascii_case(b"prime256v1") => Self::P256,
+            _ if name.eq_ignore_ascii_case(b"secp384r1") => Self::P384,
+            _ if name.eq_ignore_ascii_case(b"secp521r1") => Self::P521,
             _ => return None,
         })
     }
@@ -317,8 +317,8 @@ impl Public {
     /// P-521's uncompressed point.
     const MAX_LEN: usize = 133;
 
-    /// Parses a peer's point, uncompressed or compressed, refusing one off
-    /// the curve.
+    /// Parses a peer's point, uncompressed, compressed, or hybrid as OpenSSL
+    /// reads it, refusing one off the curve.
     fn new(curve: Curve, encoded: &[u8]) -> Result<Self, rind::Error> {
         let parsed = agreement::PublicKey::new(curve.agreement(), encoded)?;
         let mut public = Self {
@@ -862,7 +862,7 @@ fn load(
         .find(c"pub")
         .map(|param| {
             param
-                .octets()
+                .key_octets()
                 .ok_or_else(|| Failure::invalid("pub must be an octet string"))
         })
         .transpose()?;
@@ -977,42 +977,29 @@ unsafe extern "C" fn export(
         .filter(|_| selection & SELECT_PUBLIC_KEY != 0)
         .map(|key| data.encode(key.point()));
     if let Some(public) = &public {
-        params.push(Param {
-            key: c"pub".as_ptr(),
-            data_type: OCTET_STRING,
-            // The callback only reads it.
-            data: public.as_ptr().cast_mut().cast(),
-            data_size: public.len(),
-            return_size: UNMODIFIED,
-        });
+        params.push(Param::value(
+            c"pub",
+            OCTET_STRING,
+            public.as_ptr().cast(),
+            public.len(),
+        ));
     }
-    // The scalar, and the native-endian bytes of the bignum that holds it,
-    // wipe themselves once the callback has copied them.
-    let scalar = match (
-        selection & SELECT_PRIVATE_KEY != 0,
-        key.and_then(Key::private),
-    ) {
-        (true, Some(private)) => Some(private.scalar()),
-        // A public key moves without the private half it lacks, as OpenSSL's
-        // default provider exports one.
-        (true, None) | (false, _) => None,
-    };
-    let mut native = scalar.as_ref().map(|scalar| {
-        let mut native = Zeroizing::new(scalar.as_ref().to_vec());
+    // A public key moves without the private half it lacks.
+    let _private = if selection & SELECT_PRIVATE_KEY != 0
+        && let Some(key) = key.and_then(Key::private)
+    {
+        let scalar = key.scalar();
+        let Some(mut native) = data.provider.secure_copy(scalar.as_ref()) else {
+            return 0;
+        };
         if cfg!(target_endian = "little") {
-            native.reverse();
+            native.as_mut_slice().reverse();
         }
-        native
-    });
-    if let Some(native) = native.as_mut() {
-        params.push(Param {
-            key: c"priv".as_ptr(),
-            data_type: UNSIGNED_INTEGER,
-            data: native.as_mut_ptr().cast(),
-            data_size: native.len(),
-            return_size: UNMODIFIED,
-        });
-    }
+        params.push(native.param(c"priv", UNSIGNED_INTEGER));
+        Some(native)
+    } else {
+        None
+    };
     params.push(Param::END);
     // SAFETY: the callback is OpenSSL's, and takes the terminated array.
     unsafe { callback(params.as_ptr(), arg) }
@@ -1146,7 +1133,7 @@ unsafe extern "C" fn set_params(keydata: *mut c_void, params: *const Param) -> c
                 return Err(Failure::invalid("the key already has a private key"));
             }
             let encoded = param
-                .octets()
+                .key_octets()
                 .ok_or_else(|| Failure::invalid("encoded-pub-key must be an octet string"))?;
             let public = Public::new(curve, encoded)?;
             data.held = Held::Key(Arc::new(Key {
@@ -1418,10 +1405,11 @@ mod tests {
     #[test]
     fn names_resolve_to_the_three_curves() {
         for (name, curve) in [
-            (&b"prime256v1"[..], Curve::P256),
+            (&b"PRIME256V1"[..], Curve::P256),
             (b"secp256r1", Curve::P256),
             (b"P-256", Curve::P256),
-            (b"secp384r1", Curve::P384),
+            (b"SeCp384R1", Curve::P384),
+            (b"SECP521R1", Curve::P521),
             (b"NIST P-521", Curve::P521),
             (b"1.3.132.0.35", Curve::P521),
         ] {
