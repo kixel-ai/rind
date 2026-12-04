@@ -1,5 +1,6 @@
 import Rind.S2nSha256
 import Rind.SpecTest.S2nSha512
+import Rind.SpecTest.Sha2
 import Rind.Sha3
 import Rind.SpecTest.MlKem
 import Rind.SpecTest.XWing
@@ -72,9 +73,9 @@ def sha512B (m : List Byte) : List Byte := ofU8 (sha512 (toU8 m))
 /-- A hash by name, and its block length. -/
 def hashOf : String → Except String ((List Byte → List Byte) × Nat × Nat)
   | "sha1" => pure (sha1.hash, 64, 20)
-  | "sha256" => pure (sha256.hash, 64, 32)
-  | "sha384" => pure (sha384B, 128, 48)
-  | "sha512" => pure (sha512B, 128, 64)
+  | "sha256" => pure (sha256.hashC, 64, 32)
+  | "sha384" => pure (ofU8 ∘ sha384C ∘ toU8, 128, 48)
+  | "sha512" => pure (ofU8 ∘ sha512C ∘ toU8, 128, 64)
   | h => throw s!"no hash {h}"
 
 /-- RFC 8017's `DigestInfo` prefix for a hash, by name. -/
