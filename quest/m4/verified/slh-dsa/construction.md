@@ -18,5 +18,4 @@
 
 ## Required
 
-- [Multi-way SHA-256 kernels](/quest/m4/verified/slh-dsa/sha256-multiway.md) - the SHA2 sets' lanes hash through them
 - [x86_64 multi-way Keccak kernels](/quest/m4/verified/slh-dsa/keccak-multiway.md) - the SHAKE sets' lanes hash through them on x86_64

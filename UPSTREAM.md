@@ -215,9 +215,9 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 
 - **Breaks:** BINSEC 0.11.3 visits about 1,400 instructions in 480 s of `gcm_ghash_neon`, aws-lc's GHASH for aarch64 CPUs without PMULL, hashing one block under a secret key, and sends the solver no query, as in the entries above. We took no backtrace, so the cause is suspected: the routine's 24 8-bit `pmull` per block on secret operands, whose terms it may stall building. `gcm_init_neon` on a secret key finishes in 7 s. Seals and opens of 21 bytes under AES-128, -192, and -256 time out, as does a 16-byte AES-128 seal without AAD and `ghash` of one, two, and five secret blocks, so splitting the region does not help.
 - **Reproduce:** run the `neon_ghash` harness of [kixel-ai/rind@c83ba96f0](https://github.com/kixel-ai/rind/blob/c83ba96f0/rind/src/test/binsec.rs) (`ct_binsec_ghash_1`) with `admin/ct-binsec --timeout 480` on aarch64 Linux.
-- **Workaround:** `ct_binsec_aes_gcm` does not run on aarch64; `ct_binsec_ghash_init` checks the key setup, `ct_binsec_aes` the AES and CTR, and ctgrind and `admin/ct-qemu` the whole path.
+- **Workaround:** `admin/ct-binsec` applies the leakage theorem in `Rind/Aarch64/GhashNeonCt.lean` at the NEON GHASH call. BINSEC checks key setup and the AES-GCM caller, including its use of the secret accumulator.
 - **Reported:** no.
-- **Goes when:** BINSEC builds those terms without the stall, or a Lean leakage contract for the routine lets `admin/ct-binsec` stub it, as it does verified-garbage's.
+- **Goes when:** BINSEC can check the original GHASH routine within the scheduled 480-second budget.
 
 ## Proofs
 
