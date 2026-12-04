@@ -310,7 +310,7 @@ mod tests {
         ct::secret_slice(&key);
         let nonce = core::array::from_fn(|i| (i * 7) as u8);
         let input: Vec<u8> = (0..16384 + 15).map(|i| (i * 13 + 5) as u8).collect();
-        let lens = (0..=1100)
+        let lens = (0..=1300)
             .map(|len| (len, 13))
             .chain((0..=48).map(|aad| (300, aad)));
         for (len, aad_len) in lens.chain([(16384 + 15, 13)]) {
