@@ -1,3 +1,4 @@
+import Rind.X86_64.RistrettoMul
 import Rind.X86_64.NistKeys
 import Rind.X86_64.NistSuites
 import Rind.X86_64.NistScalars
@@ -1597,6 +1598,38 @@ change to the trust base.
 /-- info: 'rind.spec.ristretto255.equal_iff' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms rind.spec.ristretto255.equal_iff
+
+/-- info: 'rind.x86_64.Radix16.recode' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Radix16.recode
+
+/-- info: 'rind.x86_64.RistrettoMul.mul_s2n' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_mux_spec,
+ bignum_neg_p25519_spec,
+ edwards25519_epadd_alt_spec,
+ edwards25519_epadd_spec,
+ edwards25519_epdouble_alt_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_alt_spec,
+ edwards25519_pdouble_spec] -/
+#guard_msgs in
+#print axioms RistrettoMul.mul_s2n
+
+/-- info: 'rind.x86_64.RistrettoMul.mul' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_mux_spec,
+ bignum_neg_p25519_spec,
+ edwards25519_epadd_alt_spec,
+ edwards25519_epadd_spec,
+ edwards25519_epdouble_alt_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_alt_spec,
+ edwards25519_pdouble_spec] -/
+#guard_msgs in
+#print axioms RistrettoMul.mul
 
 /-- info: 'rind.x86_64.P256.Swu.hash_to_key' depends on axioms: [propext,
  Classical.choice,

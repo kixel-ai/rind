@@ -213,7 +213,7 @@ theorem ristretto255_map (h : Runs) (bytes : Std.Array U8 32#usize) :
   exact ⟨_, hn, by rw [hx, hy, ht]⟩
 
 open curve25519 Fe25519 in
-private theorem exProjective_pack (P : curve25519.edwards.Point) (z : ZMod p) (hz : z ≠ 0) :
+theorem exProjective_pack (P : curve25519.edwards.Point) (z : ZMod p) (hz : z ≠ 0) :
     ExProjective (ofDalek P)
       (pack (Fe25519.repr (P.x * z)) (Fe25519.repr (P.y * z)) (Fe25519.repr z) (Fe25519.repr (P.x * P.y * z))).val := by
   let q := pack (Fe25519.repr (P.x * z)) (Fe25519.repr (P.y * z))

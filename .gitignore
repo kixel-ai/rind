@@ -30,6 +30,8 @@ proofs/Rind/Aarch64/SignatureBuffer.lean
 proofs/Rind/Aarch64/Ed25519.lean
 proofs/Rind/Aarch64/Field25519.lean
 proofs/Rind/Aarch64/Ristretto255.lean
+proofs/Rind/Aarch64/RistrettoRadix.lean
+proofs/Rind/Aarch64/RistrettoMul.lean
 proofs/Rind/Aarch64/HashToCurve.lean
 proofs/Rind/Aarch64/NistHash.lean
 proofs/Rind/Aarch64/NistBytes.lean
