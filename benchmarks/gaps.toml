@@ -58,7 +58,7 @@ reason = "The Zen 5 dispatch brought the 1350-byte AES-256-GCM seal to about 0.9
 [[gap]]
 operations = ["aes*-gcm*/16KB"]
 on = ["fedora"]
-reason = "Measured before [kixel-ai/rind#1139](https://github.com/kixel-ai/rind/pull/1139), which runs pyca/verified-garbage's AVX-512 seal and open on Zen 5 from 6 KB: under rind's API on `fedora` it took 16 KB seals to 0.90 to 0.94 of the time before and opens to 0.88 to 0.94, which brings these rows within 10% of VG's own API by this data's times. The next refresh rechecks them."
+reason = "Measured before [kixel-ai/rind#1139](https://github.com/kixel-ai/rind/pull/1139), which runs pyca/verified-garbage's AVX-512 seal and open on Zen 5 (from 6 KB then, 9 KB since [kixel-ai/rind#1253](https://github.com/kixel-ai/rind/pull/1253)): under rind's API on `fedora` it took 16 KB seals to 0.90 to 0.94 of the time before and opens to 0.88 to 0.94, which brings these rows within 10% of VG's own API by this data's times. The next refresh rechecks them."
 
 [[gap]]
 operations = ["aes*-gcm*/16KB"]
