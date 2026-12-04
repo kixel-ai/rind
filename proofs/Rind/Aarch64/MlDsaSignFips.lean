@@ -428,23 +428,6 @@ theorem sign_loop_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (
 
 /-! ## `sign_internal` -/
 
-/-- `expanded` holds what `sign_internal` reads of private key `sk`: `Â = ExpandA(ρ)`,
-and `NTT(s₁)`, `NTT(s₂)` and `NTT(t₀)` in rind's reduced form, for `skDecode(sk)`'s `ρ`,
-`s₁`, `s₂` and `t₀`, with `s₂` within `η`. -/
-def Holds (p : Params) (b : Bounds) (sk : List Byte) (expanded : Slice Coeffs) : Prop :=
-  ∀ ρ Kb tr s1 s2 t0, skDecode p sk = (ρ, Kb, tr, s1, s2, t0) →
-  ∀ Ahat, expandA p b ρ = some Ahat →
-    p.k * p.ℓ + p.ℓ + p.k + p.k ≤ expanded.length ∧
-    (∀ i < p.k, ∀ m < p.ℓ, ∀ j < 256,
-      ((expanded.val[i * p.ℓ + m]!).val[j]!).val = ((((Ahat[i]!)[m]!)[j]!).val : ℤ)) ∧
-    (∀ m < p.ℓ, toPoly (expanded.val[p.k * p.ℓ + m]!) = ntt (toRq (s1[m]!)) ∧
-      ∀ j < 256, |((expanded.val[p.k * p.ℓ + m]!).val[j]!).val| ≤ 75423752) ∧
-    (∀ i < p.k, toPoly (expanded.val[p.k * p.ℓ + p.ℓ + i]!) = ntt (toRq (s2[i]!)) ∧
-      ∀ j < 256, |((expanded.val[p.k * p.ℓ + p.ℓ + i]!).val[j]!).val| ≤ 75423752) ∧
-    (∀ i < p.k, ∀ j < 256, |(s2[i]!)[j]!| ≤ (p.η : ℤ)) ∧
-    (∀ i < p.k, toPoly (expanded.val[p.k * p.ℓ + p.ℓ + p.k + i]!) = ntt (toRq (t0[i]!)) ∧
-      ∀ j < 256, |((expanded.val[p.k * p.ℓ + p.ℓ + p.k + i]!).val[j]!).val| ≤ 75423752)
-
 set_option maxHeartbeats 4000000 in
 /-- `sign_internal` is FIPS 204's `ML-DSA.Sign_internal` from `μ` on (`signMu`): when that
 returns `σ` within bounds whose signing loop fits below `MAX_KAPPA`, rind returns `Ok` and `σ`. -/

@@ -87,12 +87,14 @@ theorem from_seed_spec (hent : ∃ e, low.entry.Entry.new_secret = ok e)
     {X Sig : Type} {n m : Usize} (P : mid.mldsa.Params X (Std.Array U8 n) (Std.Array U8 m) Sig)
     (hpk : IsBytes P.utilByteArrayPublicKeyInst) (hI : IsKeygen P) (hm : 128 ≤ m.val)
     (E : Usize) (hE : mid.mldsa.secret_expansion_len P = ok E)
-    (seed : Std.Array U8 32#usize) (pkS skS : List Byte)
+    (seed : Std.Array U8 32#usize) (pkS skS : List Byte) (Q : Slice Coeffs → Prop)
     (hkg : ∀ (pk sk : Slice U8) (expanded : Slice Coeffs), pk.length = n.val → sk.length = m.val →
       expanded.length = E.val → mid.mldsa.keygen P seed pk sk expanded ⦃ r =>
-        bv r.1.val = pkS ∧ bv r.2.1.val = skS ∧ r.1.length = pk.length ∧ r.2.1.length = sk.length ⦄) :
+        bv r.1.val = pkS ∧ bv r.2.1.val = skS ∧ r.1.length = pk.length ∧ r.2.1.length = sk.length ∧
+          Q r.2.2 ⦄) :
     mid.mldsa.KeyPair.from_seed P seed ⦃ r => r.1.seed = some seed ∧ bv r.1.secret_key.val = skS ∧
-      bv r.2.bytes.val = pkS ∧ bv r.2.key.tr.val = (skS.drop 64).take 64 ⦄ := by
+      bv r.2.bytes.val = pkS ∧ bv r.2.key.tr.val = (skS.drop 64).take 64 ∧
+      ∃ s, r.1.expanded = some s ∧ Q s ⦄ := by
   obtain ⟨e, he⟩ := hent
   obtain ⟨c, hc⟩ := hrc
   unfold mid.mldsa.KeyPair.from_seed
@@ -109,8 +111,8 @@ theorem from_seed_spec (hent : ∃ e, low.entry.Entry.new_secret = ok e)
   · simp [Slice.length]
   · simp [Slice.length]
   obtain ⟨pk1, sk1, s1⟩ := r
-  obtain ⟨hr1, hr2, hr3, hr4⟩ := hr
-  simp only [uncurry_apply_pair, bind_ok] at hr1 hr2 hr3 hr4 ⊢
+  obtain ⟨hr1, hr2, hr3, hr4, hr5⟩ := hr
+  simp only [uncurry_apply_pair, bind_ok] at hr1 hr2 hr3 hr4 hr5 ⊢
   have hsk1 : sk1.length = m.val := by rw [hr4]; simp [Slice.length]
   have hpk1 : pk1.length = n.val := by rw [hr3]; simp [Slice.length]
   have hsk1' : sk1.val.length = m.val := hsk1
@@ -119,7 +121,7 @@ theorem from_seed_spec (hent : ∃ e, low.entry.Entry.new_secret = ok e)
   · simp [Slice.length]; omega
   simp only [low.ct.into_public, mid.mldsa.PublicKey.with_tr, mid.mldsa.VerifyingKey.new, hc, bind_ok,
     WP.spec_ok]
-  refine ⟨trivial, ?_, ?_, ?_⟩
+  refine ⟨trivial, ?_, ?_, ?_, _, rfl, hr5⟩
   · rw [← hr2, Std.Array.from_val]
   · rw [← hr1, Std.Array.from_val]
   · rw [ha, ← hr2, Std.Array.val_to_slice, Std.Array.from_val, bv, bv, List.map_take, List.map_drop]
@@ -159,10 +161,11 @@ theorem pair_from_seed_87 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = o
     (seed : Std.Array U8 32#usize) (b : Bounds) (pkS skS : List Byte)
     (hgen : keyGenInternal mlDsa87 b (bv seed.val) = some (pkS, skS)) :
     mid.mldsa.KeyPair.from_seed P seed ⦃ r => r.1.seed = some seed ∧ bv r.1.secret_key.val = skS ∧
-      bv r.2.bytes.val = pkS ∧ bv r.2.key.tr.val = pkTr pkS ⦄ := by
+      bv r.2.bytes.val = pkS ∧ bv r.2.key.tr.val = pkTr pkS ∧
+      ∃ s, r.1.expanded = some s ∧ Holds mlDsa87 b skS s ⦄ := by
   obtain ⟨E, hE, hEv⟩ := eq_ok_of_spec (secret_expansion_len_set P _ _ hP.K hP.L (by decide) (by decide))
   rw [← stored_tr _ _ _ _ _ hgen]
-  exact from_seed_spec hent hrc P hpk hI (by decide) E hE seed pkS skS
+  exact from_seed_spec hent hrc P hpk hI (by decide) E hE seed pkS skS _
     fun pk sk ex hpl hsl hel => keygen_87 h hmcdt P hP seed pk sk ex hpl hsl (by rw [hel, hEv]; rfl) b pkS skS hgen
 
 /-- ML-DSA-65's, as `pair_from_seed_87`. -/
@@ -175,10 +178,11 @@ theorem pair_from_seed_65 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = o
     (seed : Std.Array U8 32#usize) (b : Bounds) (pkS skS : List Byte)
     (hgen : keyGenInternal mlDsa65 b (bv seed.val) = some (pkS, skS)) :
     mid.mldsa.KeyPair.from_seed P seed ⦃ r => r.1.seed = some seed ∧ bv r.1.secret_key.val = skS ∧
-      bv r.2.bytes.val = pkS ∧ bv r.2.key.tr.val = pkTr pkS ⦄ := by
+      bv r.2.bytes.val = pkS ∧ bv r.2.key.tr.val = pkTr pkS ∧
+      ∃ s, r.1.expanded = some s ∧ Holds mlDsa65 b skS s ⦄ := by
   obtain ⟨E, hE, hEv⟩ := eq_ok_of_spec (secret_expansion_len_set P _ _ hP.K hP.L (by decide) (by decide))
   rw [← stored_tr _ _ _ _ _ hgen]
-  exact from_seed_spec hent hrc P hpk hI (by decide) E hE seed pkS skS
+  exact from_seed_spec hent hrc P hpk hI (by decide) E hE seed pkS skS _
     fun pk sk ex hpl hsl hel => keygen_65 h hmcdt P hP seed pk sk ex hpl hsl (by rw [hel, hEv]; rfl) b pkS skS hgen
 
 /-- ML-DSA-44's, as `pair_from_seed_87`. -/
@@ -191,36 +195,38 @@ theorem pair_from_seed_44 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = o
     (seed : Std.Array U8 32#usize) (b : Bounds) (pkS skS : List Byte)
     (hgen : keyGenInternal mlDsa44 b (bv seed.val) = some (pkS, skS)) :
     mid.mldsa.KeyPair.from_seed P seed ⦃ r => r.1.seed = some seed ∧ bv r.1.secret_key.val = skS ∧
-      bv r.2.bytes.val = pkS ∧ bv r.2.key.tr.val = pkTr pkS ⦄ := by
+      bv r.2.bytes.val = pkS ∧ bv r.2.key.tr.val = pkTr pkS ∧
+      ∃ s, r.1.expanded = some s ∧ Holds mlDsa44 b skS s ⦄ := by
   obtain ⟨E, hE, hEv⟩ := eq_ok_of_spec (secret_expansion_len_set P _ _ hP.K hP.L (by decide) (by decide))
   rw [← stored_tr _ _ _ _ _ hgen]
-  exact from_seed_spec hent hrc P hpk hI (by decide) E hE seed pkS skS
+  exact from_seed_spec hent hrc P hpk hI (by decide) E hE seed pkS skS _
     fun pk sk ex hpl hsl hel => keygen_44 h hmcdt P hP seed pk sk ex hpl hsl (by rw [hel, hEv]; rfl) b pkS skS hgen
 
 /-- What a key pair expanded from seed `ξ` holds: `ξ`, the private key `sk`,
-and the public key `pk` with `tr = H(pk, 64)`, as `MlDsaApi`'s verification
-theorems take it. -/
+the public key `pk` with `tr = H(pk, 64)`, as `MlDsaApi`'s verification
+theorems take it, and expanded polynomials satisfying `Q`. -/
 def Expanded {X Sig : Type} {n m : Usize}
-    (kp : high.signature.ml_dsa.KeyPair X (Std.Array U8 n) (Std.Array U8 m) Sig) (ξ pkS skS : List Byte) :
-    Prop :=
+    (kp : high.signature.ml_dsa.KeyPair X (Std.Array U8 n) (Std.Array U8 m) Sig) (ξ pkS skS : List Byte)
+    (Q : Slice Coeffs → Prop) : Prop :=
   kp.pair.seed.map (fun s => bv s.val) = some ξ ∧ bv kp.pair.secret_key.val = skS ∧
     bv (mid.mldsa.PublicKey.bytes kp.public).val = pkS ∧
-    bv (mid.mldsa.PublicKey.key kp.public).tr.val = pkTr (bv (mid.mldsa.PublicKey.bytes kp.public).val)
+    bv (mid.mldsa.PublicKey.key kp.public).tr.val = pkTr (bv (mid.mldsa.PublicKey.bytes kp.public).val) ∧
+    ∃ s, kp.pair.expanded = some s ∧ Q s
 
 /-- `from_parts` of `from_seed`'s pair is `Expanded`. -/
 theorem from_parts_expanded {X Sig : Type} {n m : Usize}
     (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 n) (Std.Array U8 m) Sig)
-    (seed : Std.Array U8 32#usize) (pkS skS : List Byte)
+    (seed : Std.Array U8 32#usize) (pkS skS : List Byte) (Q : Slice Coeffs → Prop)
     (p : mid.mldsa.KeyPair X (Std.Array U8 n) (Std.Array U8 m) Sig ×
       mid.mldsa.PublicKey X (Std.Array U8 n) (Std.Array U8 m) Sig)
     (hp : p.1.seed = some seed ∧ bv p.1.secret_key.val = skS ∧ bv p.2.bytes.val = pkS ∧
-      bv p.2.key.tr.val = pkTr pkS) :
-    high.signature.ml_dsa.KeyPair.from_parts P p ⦃ kp => Expanded kp (bv seed.val) pkS skS ⦄ := by
-  obtain ⟨hs, hsk, hpk, htr⟩ := hp
+      bv p.2.key.tr.val = pkTr pkS ∧ ∃ s, p.1.expanded = some s ∧ Q s) :
+    high.signature.ml_dsa.KeyPair.from_parts P p ⦃ kp => Expanded kp (bv seed.val) pkS skS Q ⦄ := by
+  obtain ⟨hs, hsk, hpk, htr, hq⟩ := hp
   obtain ⟨pair, pub⟩ := p
-  simp only at hs hsk hpk htr
+  simp only at hs hsk hpk htr hq
   simp only [high.signature.ml_dsa.KeyPair.from_parts, uncurry_apply_pair, WP.spec_ok, Expanded]
-  refine ⟨?_, hsk, hpk, ?_⟩
+  refine ⟨?_, hsk, hpk, ?_, hq⟩
   · rw [hs]; rfl
   · rw [hpk]; exact htr
 
@@ -228,12 +234,13 @@ theorem from_parts_expanded {X Sig : Type} {n m : Usize}
 it refuses any other length. -/
 theorem api_from_seed_spec {X Sig : Type} {n m : Usize}
     (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 n) (Std.Array U8 m) Sig)
-    (seed : Slice U8) (pkS skS : List Byte)
+    (seed : Slice U8) (pkS skS : List Byte) (Q : Slice Coeffs → Prop)
     (hmid : ∀ a : Std.Array U8 32#usize, a.val = seed.val →
       mid.mldsa.KeyPair.from_seed P.midmldsaParamsInst a ⦃ r => r.1.seed = some a ∧
-        bv r.1.secret_key.val = skS ∧ bv r.2.bytes.val = pkS ∧ bv r.2.key.tr.val = pkTr pkS ⦄) :
+        bv r.1.secret_key.val = skS ∧ bv r.2.bytes.val = pkS ∧ bv r.2.key.tr.val = pkTr pkS ∧
+        ∃ s, r.1.expanded = some s ∧ Q s ⦄) :
     high.signature.ml_dsa.KeyPair.from_seed P seed ⦃ r =>
-      (seed.length = 32 → ∃ kp, r = .Ok kp ∧ Expanded kp (bv seed.val) pkS skS) ∧
+      (seed.length = 32 → ∃ kp, r = .Ok kp ∧ Expanded kp (bv seed.val) pkS skS Q) ∧
       (seed.length ≠ 32 → r = .Err (.KeyRejected .WrongLength)) ⦄ := by
   unfold high.signature.ml_dsa.KeyPair.from_seed core.array.TryFromSharedArraySlice.try_from
   by_cases hl : seed.length = 32
@@ -243,7 +250,7 @@ theorem api_from_seed_spec {X Sig : Type} {n m : Usize}
     have hv : (Std.Array.from seed.val (by scalar_tac) : Std.Array U8 32#usize).val = seed.val :=
       Std.Array.from_val _ _
     refine WP.spec_bind (hmid _ hv) fun p hp => ?_
-    refine WP.spec_bind (from_parts_expanded P _ pkS skS p hp) fun kp hkp => ?_
+    refine WP.spec_bind (from_parts_expanded P _ pkS skS Q p hp) fun kp hkp => ?_
     rw [hv] at hkp
     simp only [WP.spec_ok]
     exact ⟨fun _ => ⟨kp, rfl, hkp⟩, fun h' => absurd hl h'⟩
@@ -260,13 +267,14 @@ theorem api_generate_spec (hent : ∃ e, low.entry.Entry.new_secret = ok e) {X S
     (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 n) (Std.Array U8 m) Sig)
     (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = 32)
     (hfill : getrandom.fill (Std.Array.repeat 32#usize 0#u8).to_slice = ok (r, out))
-    (pkS skS : List Byte)
+    (pkS skS : List Byte) (Q : Slice Coeffs → Prop)
     (hmid : ∀ a : Std.Array U8 32#usize, a.val = out.val →
       mid.mldsa.KeyPair.from_seed P.midmldsaParamsInst a ⦃ r => r.1.seed = some a ∧
-        bv r.1.secret_key.val = skS ∧ bv r.2.bytes.val = pkS ∧ bv r.2.key.tr.val = pkTr pkS ⦄) :
+        bv r.1.secret_key.val = skS ∧ bv r.2.bytes.val = pkS ∧ bv r.2.key.tr.val = pkTr pkS ∧
+        ∃ s, r.1.expanded = some s ∧ Q s ⦄) :
     high.signature.ml_dsa.KeyPair.generate P ⦃ res =>
       match (generalizing := false) r with
-      | .Ok _ => ∃ kp, res = .Ok kp ∧ Expanded kp (bv out.val) pkS skS
+      | .Ok _ => ∃ kp, res = .Ok kp ∧ Expanded kp (bv out.val) pkS skS Q
       | .Err _ => res = .Err .RngFailed ⦄ := by
   obtain ⟨e, he⟩ := hent
   unfold high.signature.ml_dsa.KeyPair.generate mid.mldsa.KeyPair.generate
@@ -278,7 +286,7 @@ theorem api_generate_spec (hent : ∃ e, low.entry.Entry.new_secret = ok e) {X S
     have hval : (Std.Array.from_slice (Std.Array.repeat 32#usize 0#u8) out).val = out.val :=
       Std.Array.from_slice_val _ _ hout
     refine WP.spec_bind (hmid _ hval) fun p hp => ?_
-    refine WP.spec_bind (from_parts_expanded P _ pkS skS p hp) fun kp hkp => ?_
+    refine WP.spec_bind (from_parts_expanded P _ pkS skS Q p hp) fun kp hkp => ?_
     rw [hval] at hkp
     simp only [WP.spec_ok]
     exact ⟨kp, rfl, hkp⟩
@@ -299,9 +307,9 @@ theorem from_seed_87 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hI : IsKeygen P.midmldsaParamsInst) (seed : Slice U8) (b : Bounds) (pkS skS : List Byte)
     (hgen : keyGenInternal mlDsa87 b (bv seed.val) = some (pkS, skS)) :
     high.signature.ml_dsa.KeyPair.from_seed P seed ⦃ r =>
-      (seed.length = 32 → ∃ kp, r = .Ok kp ∧ Expanded kp (bv seed.val) pkS skS) ∧
+      (seed.length = 32 → ∃ kp, r = .Ok kp ∧ Expanded kp (bv seed.val) pkS skS (Holds mlDsa87 b skS)) ∧
       (seed.length ≠ 32 → r = .Err (.KeyRejected .WrongLength)) ⦄ :=
-  api_from_seed_spec P seed pkS skS fun a ha =>
+  api_from_seed_spec P seed pkS skS _ fun a ha =>
     pair_from_seed_87 h hmcdt hent hrc P.midmldsaParamsInst hP hpk hI a b pkS skS (by rw [ha]; exact hgen)
 
 /-- ML-DSA-87's `KeyPair::generate` is FIPS 204's `ML-DSA.KeyGen` (Algorithm 1):
@@ -321,9 +329,9 @@ theorem generate_87 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (b : Bounds) (pkS skS : List Byte) (hgen : keyGenInternal mlDsa87 b (bv out.val) = some (pkS, skS)) :
     high.signature.ml_dsa.KeyPair.generate P ⦃ res =>
       match (generalizing := false) r with
-      | .Ok _ => ∃ kp, res = core.result.Result.Ok kp ∧ Expanded kp (bv out.val) pkS skS
+      | .Ok _ => ∃ kp, res = core.result.Result.Ok kp ∧ Expanded kp (bv out.val) pkS skS (Holds mlDsa87 b skS)
       | .Err _ => res = core.result.Result.Err error.Error.RngFailed ⦄ :=
-  api_generate_spec hent P r out hout hfill pkS skS fun a ha =>
+  api_generate_spec hent P r out hout hfill pkS skS _ fun a ha =>
     pair_from_seed_87 h hmcdt hent hrc P.midmldsaParamsInst hP hpk hI a b pkS skS (by rw [ha]; exact hgen)
 
 /-- ML-DSA-65's, as `from_seed_87`. -/
@@ -337,9 +345,9 @@ theorem from_seed_65 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hI : IsKeygen P.midmldsaParamsInst) (seed : Slice U8) (b : Bounds) (pkS skS : List Byte)
     (hgen : keyGenInternal mlDsa65 b (bv seed.val) = some (pkS, skS)) :
     high.signature.ml_dsa.KeyPair.from_seed P seed ⦃ r =>
-      (seed.length = 32 → ∃ kp, r = .Ok kp ∧ Expanded kp (bv seed.val) pkS skS) ∧
+      (seed.length = 32 → ∃ kp, r = .Ok kp ∧ Expanded kp (bv seed.val) pkS skS (Holds mlDsa65 b skS)) ∧
       (seed.length ≠ 32 → r = .Err (.KeyRejected .WrongLength)) ⦄ :=
-  api_from_seed_spec P seed pkS skS fun a ha =>
+  api_from_seed_spec P seed pkS skS _ fun a ha =>
     pair_from_seed_65 h hmcdt hent hrc P.midmldsaParamsInst hP hpk hI a b pkS skS (by rw [ha]; exact hgen)
 
 /-- ML-DSA-65's, as `generate_87`. -/
@@ -356,9 +364,9 @@ theorem generate_65 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (b : Bounds) (pkS skS : List Byte) (hgen : keyGenInternal mlDsa65 b (bv out.val) = some (pkS, skS)) :
     high.signature.ml_dsa.KeyPair.generate P ⦃ res =>
       match (generalizing := false) r with
-      | .Ok _ => ∃ kp, res = core.result.Result.Ok kp ∧ Expanded kp (bv out.val) pkS skS
+      | .Ok _ => ∃ kp, res = core.result.Result.Ok kp ∧ Expanded kp (bv out.val) pkS skS (Holds mlDsa65 b skS)
       | .Err _ => res = core.result.Result.Err error.Error.RngFailed ⦄ :=
-  api_generate_spec hent P r out hout hfill pkS skS fun a ha =>
+  api_generate_spec hent P r out hout hfill pkS skS _ fun a ha =>
     pair_from_seed_65 h hmcdt hent hrc P.midmldsaParamsInst hP hpk hI a b pkS skS (by rw [ha]; exact hgen)
 
 /-- ML-DSA-44's, as `from_seed_87`. -/
@@ -372,9 +380,9 @@ theorem from_seed_44 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hI : IsKeygen P.midmldsaParamsInst) (seed : Slice U8) (b : Bounds) (pkS skS : List Byte)
     (hgen : keyGenInternal mlDsa44 b (bv seed.val) = some (pkS, skS)) :
     high.signature.ml_dsa.KeyPair.from_seed P seed ⦃ r =>
-      (seed.length = 32 → ∃ kp, r = .Ok kp ∧ Expanded kp (bv seed.val) pkS skS) ∧
+      (seed.length = 32 → ∃ kp, r = .Ok kp ∧ Expanded kp (bv seed.val) pkS skS (Holds mlDsa44 b skS)) ∧
       (seed.length ≠ 32 → r = .Err (.KeyRejected .WrongLength)) ⦄ :=
-  api_from_seed_spec P seed pkS skS fun a ha =>
+  api_from_seed_spec P seed pkS skS _ fun a ha =>
     pair_from_seed_44 h hmcdt hent hrc P.midmldsaParamsInst hP hpk hI a b pkS skS (by rw [ha]; exact hgen)
 
 /-- ML-DSA-44's, as `generate_87`. -/
@@ -391,9 +399,9 @@ theorem generate_44 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (b : Bounds) (pkS skS : List Byte) (hgen : keyGenInternal mlDsa44 b (bv out.val) = some (pkS, skS)) :
     high.signature.ml_dsa.KeyPair.generate P ⦃ res =>
       match (generalizing := false) r with
-      | .Ok _ => ∃ kp, res = core.result.Result.Ok kp ∧ Expanded kp (bv out.val) pkS skS
+      | .Ok _ => ∃ kp, res = core.result.Result.Ok kp ∧ Expanded kp (bv out.val) pkS skS (Holds mlDsa44 b skS)
       | .Err _ => res = core.result.Result.Err error.Error.RngFailed ⦄ :=
-  api_generate_spec hent P r out hout hfill pkS skS fun a ha =>
+  api_generate_spec hent P r out hout hfill pkS skS _ fun a ha =>
     pair_from_seed_44 h hmcdt hent hrc P.midmldsaParamsInst hP hpk hI a b pkS skS (by rw [ha]; exact hgen)
 
 end MlDsaKeyPair

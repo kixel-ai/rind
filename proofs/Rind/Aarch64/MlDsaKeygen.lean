@@ -1,6 +1,7 @@
 import Rind.Aarch64.MlDsaComputeT
 import Rind.Aarch64.MlDsaExpandS
 import Rind.Aarch64.MlDsaVerifyFips
+import Rind.MlDsaSigning
 
 /-!
 # ML-DSA's key generation on aarch64
@@ -299,6 +300,23 @@ theorem packs_eq (s1 s2 : List IPoly) (l k η : ℕ) (h1 : s1.length = l) (h2 : 
 theorem public_slice_ok {T : Type} (s : Slice T) : low.ct.public_slice s = ok s := by
   simp [low.ct.public_slice]
 
+/-- `expanded` holds what `sign_internal` reads of private key `sk`: `Â = ExpandA(ρ)`,
+and `NTT(s₁)`, `NTT(s₂)` and `NTT(t₀)` in rind's reduced form, for `skDecode(sk)`'s `ρ`,
+`s₁`, `s₂` and `t₀`, with `s₂` within `η`. -/
+def Holds (p : Params) (b : Bounds) (sk : List Byte) (expanded : Slice Coeffs) : Prop :=
+  ∀ ρ Kb tr s1 s2 t0, skDecode p sk = (ρ, Kb, tr, s1, s2, t0) →
+  ∀ Ahat, expandA p b ρ = some Ahat →
+    p.k * p.ℓ + p.ℓ + p.k + p.k ≤ expanded.length ∧
+    (∀ i < p.k, ∀ m < p.ℓ, ∀ j < 256,
+      ((expanded.val[i * p.ℓ + m]!).val[j]!).val = ((((Ahat[i]!)[m]!)[j]!).val : ℤ)) ∧
+    (∀ m < p.ℓ, toPoly (expanded.val[p.k * p.ℓ + m]!) = ntt (toRq (s1[m]!)) ∧
+      ∀ j < 256, |((expanded.val[p.k * p.ℓ + m]!).val[j]!).val| ≤ 75423752) ∧
+    (∀ i < p.k, toPoly (expanded.val[p.k * p.ℓ + p.ℓ + i]!) = ntt (toRq (s2[i]!)) ∧
+      ∀ j < 256, |((expanded.val[p.k * p.ℓ + p.ℓ + i]!).val[j]!).val| ≤ 75423752) ∧
+    (∀ i < p.k, ∀ j < 256, |(s2[i]!)[j]!| ≤ (p.η : ℤ)) ∧
+    (∀ i < p.k, toPoly (expanded.val[p.k * p.ℓ + p.ℓ + p.k + i]!) = ntt (toRq (t0[i]!)) ∧
+      ∀ j < 256, |((expanded.val[p.k * p.ℓ + p.ℓ + p.k + i]!).val[j]!).val| ≤ 75423752)
+
 set_option maxHeartbeats 1000000 in
 /-- `keygen` writes FIPS 204's `ML-DSA.KeyGen_internal(ξ)` public and private
 keys over the buffers it takes, for any bounds within which its `ExpandA` and
@@ -317,7 +335,8 @@ theorem keygen_spec (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (p : Params) (b : Bounds) (hpk : p.k = K.val) (hpl : p.ℓ = L.val) (hpη : p.η = E.val.toNat)
     (pkS skS : List Byte) (hgen : keyGenInternal p b (bv seed.val) = some (pkS, skS)) :
     mid.mldsa.keygen P seed pk sk expanded ⦃ r =>
-      bv r.1.val = pkS ∧ bv r.2.1.val = skS ∧ r.1.length = pk.length ∧ r.2.1.length = sk.length ⦄ := by
+      bv r.1.val = pkS ∧ bv r.2.1.val = skS ∧ r.1.length = pk.length ∧ r.2.1.length = sk.length ∧
+        Holds p b skS r.2.2 ⦄ := by
   obtain ⟨Ahat, s1, s2, hA, hS, hpkS, hskS⟩ := keyGenInternal_some p b _ pkS skS hgen
   obtain ⟨hAl, hArow⟩ := expandA_lengths p b _ Ahat hA
   obtain ⟨hs1l, hs2l, hs1b, hs2b⟩ := expandS_facts p b (by omega) _ s1 s2 hS
@@ -660,11 +679,103 @@ theorem keygen_spec (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
       clear * - this
       rw [abs_le]
       omega
-  step with ntt_all_spec s36 hs36g as ⟨s37, _, _⟩
-  refine ⟨hpkv, hskv, ?_, ?_⟩
+  step with ntt_all_spec s36 hs36g as ⟨s37, hs37l, hs37⟩
+  -- The expanded key `sign_internal` reads: `skDecode` gives back what `keygen` packed.
+  set t0v : List IPoly := (tVec Ahat s1 s2).map fun ti => ti.map fun c => (power2Round c).2 with ht0v
+  have hHl : (H pkS 64).length = 64 := by rw [H, vgSha3.shake256_eq_vg, MlDsaExpandS.length_shake256]
+  have hdec : skDecode p skS = (Hs.take 32, (Hs.drop 96).take 32, H pkS 64, s1, s2, t0v) := by
+    rw [hskS]
+    refine skDecode_skEncode p _ _ _ s1 s2 t0v (by rw [List.length_take, hHsl]; rfl)
+      (by rw [List.length_take, List.length_drop, hHsl]; rfl) hHl hs1l hs2l
+      (by rw [ht0v, List.length_map, tVec_length Ahat s1 s2 p.k hAl hs2l]) ?_ ?_ ?_
+    · intro s hs i hi
+      obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hs
+      have := hs1b j (by rw [← hs1l]; exact hj) i hi
+      rwa [getElem!_pos s1 j hj] at this
+    · intro s hs i hi
+      obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hs
+      have := hs2b j (by rw [← hs2l]; exact hj) i hi
+      rwa [getElem!_pos s2 j hj] at this
+    · intro t ht i hi
+      obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem ht
+      rw [List.getElem_map, getElem!_pos _ i hi, Vector.getElem_map]
+      have := power2Round_bounds ((tVec Ahat s1 s2)[j]'(by simpa [ht0v] using hj))[i]
+      have hd : (2 : ℤ) ^ (d - 1) = 4096 := by decide
+      rw [hd]
+      clear * - this
+      omega
+  have hs22v : s22.val.length = K.val * L.val + L.val + K.val := hs22l'
+  have hsbl : (sback (s22, t01)).val.length = expanded.length := by
+    rw [show (sback (s22, t01)).val.length = (sback (s22, t01)).length from rfl, hsb.2, hb20l]
+  have hs37v : s37.val.length = K.val + K.val := by
+    rw [show s37.val.length = s37.length from rfl, hs37l, hs36l]
+  have hi15v : i15.val = K.val * L.val + L.val := by rw [hi15, hi5]
+  have hfa : ∀ x < K.val * L.val + L.val, (back36 s37).val[x]! = s22.val[x]! := fun x hx => by
+    rw [hback36, List.getElem!_setSlice!_prefix _ _ _ _ (by rw [hi15v]; exact hx), hsb.1,
+      append_get_left _ _ _ (by rw [hs22v]; clear * - hx; omega)]
+  have hfb : ∀ y < K.val + K.val, (back36 s37).val[K.val * L.val + L.val + y]! = s37.val[y]! := fun y hy => by
+    rw [hback36, ← hi15v, List.getElem!_setSlice!_middle _ _ _ _ ⟨by clear * -; omega,
+      by rw [hs37v]; clear * - hy; omega, by rw [hsbl, hel, hi15v]; clear * - hy; omega⟩, Nat.add_sub_cancel_left]
+  have hs36g' : ∀ y < K.val + K.val, s36.val[y]! = (s22.val ++ t01.val)[K.val * L.val + L.val + y]! :=
+    fun y hy => by rw [hs36, drop_get, hsb.1, hi15v]
+  refine ⟨hpkv, hskv, ?_, ?_, ?_⟩
   · rw [show (back23 s25).length = (back23 s25).val.length from rfl, hback23, List.length_setSlice!,
       show (back17 rho2.to_slice).val.length = (back17 rho2.to_slice).length from rfl, hb17l]
   · rw [hback34, Slice.setSlice!_length, hb30l]
+  · intro ρ' Kb' tr' s1' s2' t0' hd Ahat' hA'
+    rw [hdec] at hd
+    simp only [Prod.mk.injEq] at hd
+    obtain ⟨rfl, -, -, rfl, rfl, rfl⟩ := hd
+    obtain rfl : Ahat = Ahat' := Option.some.inj (hA.symm.trans hA')
+    rw [hpk, hpl]
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+    · rw [show (back36 s37).length = (back36 s37).val.length from rfl, hback36, List.length_setSlice!, hsbl, hel]
+    · intro i hi m hm c hc
+      have hidx : i * L.val + m < K.val * L.val := by
+        have := Nat.mul_le_mul_right L.val (Nat.succ_le_of_lt hi)
+        rw [Nat.succ_mul] at this
+        clear * - this hm
+        omega
+      have hs21v : s21.val.length = K.val * L.val := hs21l'
+      have hb15v : (back15 s16).val.length = expanded.length := hb15l
+      rw [hfa _ (by clear * - hidx; omega), hs22g _ (by clear * - hidx; omega), hback20,
+        List.getElem!_setSlice!_middle _ _ _ _ ⟨Nat.zero_le _, by rw [Nat.sub_zero, hs21v]; exact hidx, by
+          rw [hb15v, hel]; clear * - hidx; omega⟩, Nat.sub_zero, hs21 i hi m hm c hc]
+    · intro j hj
+      have hj' : j < s15.length := by rw [hs15l]; exact hj
+      obtain ⟨hn, hnb⟩ := hs16 j hj'
+      rw [hfa _ (by clear * - hj; omega), hs22g _ (by clear * - hj; omega),
+        hb20 _ (by rw [hs21l']; clear * -; omega), ← hi5, hb15 j hj]
+      rw [hn, toPoly_toRq _ (s1[j]!) (fun k hk => by rw [hs15g j hj, hs14a j hj k hk])]
+      exact ⟨rfl, hnb⟩
+    · intro i hi
+      have hi' : i < s36.length := by rw [hs36l]; clear * - hi; omega
+      obtain ⟨hn, hnb⟩ := hs37 i hi'
+      have hc : toPoly (s36.val[i]!) = toRq (s2[i]!) := toPoly_toRq _ _ fun c hc => by
+        rw [hs36g' i (by clear * - hi; omega), append_get_left _ _ _ (by rw [hs22v]; clear * - hi; omega)]
+        exact (hS2x i hi c hc).1
+      rw [hfb i (by clear * - hi; omega), hn, hc]
+      exact ⟨rfl, hnb⟩
+    · intro i hi c hc
+      have := hs2b i (by rw [hpk]; exact hi) c hc
+      rw [abs_le]
+      exact this
+    · intro i hi
+      have hi' : K.val + i < s36.length := by rw [hs36l]; clear * - hi; omega
+      obtain ⟨hn, hnb⟩ := hs37 (K.val + i) hi'
+      have htl : (tVec Ahat s1 s2).length = K.val := tVec_length Ahat s1 s2 K.val (by rw [hAl, hpk])
+        (by rw [hs2l, hpk])
+      have hsub : K.val * L.val + L.val + (K.val + i) - s22.val.length = i := by
+        rw [hs22v]; clear * -; omega
+      have hc : toPoly (s36.val[K.val + i]!) = toRq (t0v[i]!) := toPoly_toRq _ _ fun c hc => by
+        have hvm : ∀ v : Poly, (v.map fun c => (power2Round c).2)[c]! = (power2Round v[c]!).2 := fun v => by
+          rw [getElem!_pos _ c hc, Vector.getElem_map, getElem!_pos v c hc]
+        rw [hs36g' (K.val + i) (by clear * - hi; omega), append_get_right _ _ _ (by rw [hs22v]; clear * -; omega),
+          hsub, hct4 i hi c hc, ht0v, list_map_get _ _ _ (by rw [htl]; exact hi),
+          tVec_get Ahat s1 s2 i (by rw [hAl, hpk]; exact hi) (by rw [hs2l, hpk]; exact hi), hvm]
+      rw [show K.val * L.val + L.val + K.val + i = K.val * L.val + L.val + (K.val + i) by clear * -; omega,
+        hfb (K.val + i) (by clear * - hi; omega), hn, hc]
+      exact ⟨rfl, hnb⟩
 
 /-- `ETA_PACKED`'s default: `32 · bitlen(2η)` bytes, 96 for `η = 2` and 128
 for `η = 4`. -/
@@ -695,19 +806,22 @@ theorem keygen_set (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (p : Params) (b : Bounds) (hpk : p.k = K.val) (hpl : p.ℓ = L.val) (hpη : p.η = ETA.val.toNat)
     (pkS skS : List Byte) (hgen : keyGenInternal p b (bv seed.val) = some (pkS, skS)) :
     mid.mldsa.keygen P seed pk sk expanded ⦃ r =>
-      bv r.1.val = pkS ∧ bv r.2.1.val = skS ∧ r.1.length = pk.length ∧ r.2.1.length = sk.length ⦄ := by
+      bv r.1.val = pkS ∧ bv r.2.1.val = skS ∧ r.1.length = pk.length ∧ r.2.1.length = sk.length ∧
+        Holds p b skS r.2.2 ⦄ := by
   obtain ⟨EP, hEPd, hEPv⟩ := eq_ok_of_spec (eta_packed_default P ETA hP.ETA hEv)
   exact keygen_spec h hmcdt P K L EP ETA hP.K hP.L hP.ETA (hP.ETA_PACKED.trans hEPd) hKv hLv hEv hEPv
     seed pk sk expanded hpkl (by rw [hskl, hEPv]) hel p b hpk hpl hpη pkS skS hgen
 
-/-- ML-DSA-44's `keygen` is FIPS 204's `ML-DSA.KeyGen_internal` (Algorithm 6). -/
+/-- ML-DSA-44's `keygen` is FIPS 204's `ML-DSA.KeyGen_internal` (Algorithm 6), and leaves in
+`expanded` what `sign_internal` reads of the private key. -/
 theorem keygen_44 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (hP : Is44 P)
     (seed : Std.Array U8 32#usize) (pk sk : Slice U8) (expanded : Slice Coeffs)
     (hpkl : pk.length = 1312) (hskl : sk.length = 2560) (hel : expanded.length = 28)
     (b : Bounds) (pkS skS : List Byte) (hgen : keyGenInternal mlDsa44 b (bv seed.val) = some (pkS, skS)) :
     mid.mldsa.keygen P seed pk sk expanded ⦃ r =>
-      bv r.1.val = pkS ∧ bv r.2.1.val = skS ∧ r.1.length = pk.length ∧ r.2.1.length = sk.length ⦄ :=
+      bv r.1.val = pkS ∧ bv r.2.1.val = skS ∧ r.1.length = pk.length ∧ r.2.1.length = sk.length ∧
+        Holds mlDsa44 b skS r.2.2 ⦄ :=
   keygen_set h hmcdt P _ _ _ _ _ _ _ _ hP (by decide) (by decide) (by decide) seed pk sk expanded
     hpkl (by rw [hskl]; decide) hel mlDsa44 b rfl rfl (by decide) pkS skS hgen
 
@@ -718,7 +832,8 @@ theorem keygen_65 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hpkl : pk.length = 1952) (hskl : sk.length = 4032) (hel : expanded.length = 47)
     (b : Bounds) (pkS skS : List Byte) (hgen : keyGenInternal mlDsa65 b (bv seed.val) = some (pkS, skS)) :
     mid.mldsa.keygen P seed pk sk expanded ⦃ r =>
-      bv r.1.val = pkS ∧ bv r.2.1.val = skS ∧ r.1.length = pk.length ∧ r.2.1.length = sk.length ⦄ :=
+      bv r.1.val = pkS ∧ bv r.2.1.val = skS ∧ r.1.length = pk.length ∧ r.2.1.length = sk.length ∧
+        Holds mlDsa65 b skS r.2.2 ⦄ :=
   keygen_set h hmcdt P _ _ _ _ _ _ _ _ hP (by decide) (by decide) (by decide) seed pk sk expanded
     hpkl (by rw [hskl]; decide) hel mlDsa65 b rfl rfl (by decide) pkS skS hgen
 
@@ -729,7 +844,8 @@ theorem keygen_87 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hpkl : pk.length = 2592) (hskl : sk.length = 4896) (hel : expanded.length = 79)
     (b : Bounds) (pkS skS : List Byte) (hgen : keyGenInternal mlDsa87 b (bv seed.val) = some (pkS, skS)) :
     mid.mldsa.keygen P seed pk sk expanded ⦃ r =>
-      bv r.1.val = pkS ∧ bv r.2.1.val = skS ∧ r.1.length = pk.length ∧ r.2.1.length = sk.length ⦄ :=
+      bv r.1.val = pkS ∧ bv r.2.1.val = skS ∧ r.1.length = pk.length ∧ r.2.1.length = sk.length ∧
+        Holds mlDsa87 b skS r.2.2 ⦄ :=
   keygen_set h hmcdt P _ _ _ _ _ _ _ _ hP (by decide) (by decide) (by decide) seed pk sk expanded
     hpkl (by rw [hskl]; decide) hel mlDsa87 b rfl rfl (by decide) pkS skS hgen
 
