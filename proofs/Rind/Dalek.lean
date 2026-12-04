@@ -1,5 +1,5 @@
 import Rind.Spec
-import ForHumans.Specs.X25519
+import Proofs.Curve25519.X25519
 import ForHumans.Specs.Representation.Array
 open Aeneas Aeneas.Std
 
@@ -21,6 +21,18 @@ each read as a number: their 32 little-endian bytes in, and the result's out. -/
 def dalekX25519 (k u : Nat) : Nat :=
   curve25519.decodeLittleEndian
     (curve25519.X25519 (curve25519.encodeLittleEndian 32 k) (curve25519.encodeLittleEndian 32 u))
+
+/-- The byte-oriented BAIF spec and rind's numeric spec compute the same
+coordinate. The encoding retains the low 32 bytes, and the clamping and
+coordinate mask ignore every bit above them. -/
+theorem dalekX25519_eq_rfcx25519 (k u : Nat) : dalekX25519 k u = rfcx25519 k u := by
+  rw [dalekX25519, curve25519.X25519_eq_x25519Nat,
+    curve25519.decodeLittleEndian_encodeLittleEndian,
+    Nat.mod_eq_of_lt (curve25519.encodeU_lt_two_pow_256 _)]
+  simp only [curve25519.decodeLittleEndian_encodeLittleEndian, curve25519.x25519Nat,
+    show (256 : Nat) ^ 32 = 2 ^ 256 from rfl, curve25519.clamp_mod_two_pow,
+    curve25519.decodeU_mod_two_pow]
+  rfl
 
 /-- BAIF's reading of a byte array is `leNat`'s. -/
 theorem decodeLittleEndian_toVector {n : Usize} (a : Std.Array U8 n) :

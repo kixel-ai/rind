@@ -961,12 +961,9 @@ and rind's glue, as verification does where `NoAvxIfma` holds too. Ed25519's
 proofs on VG's routines are in `Rind.X86_64.Ed25519Ifma`. -/
 def NoCurveIfma : Prop := low.x86_64.curve25519_ifma.Curve25519Ifma.check = ok none
 
-/-- RFC 7748's X25519, as the dispatch computes it where `CurveIfma o`:
-VG's spec, `vgX25519`, on the CPUs that run VG's routines, and HOL Light's
-`rfcx25519` on the rest. -/
-def cpuX25519 : Option low.x86_64.curve25519_ifma.Curve25519Ifma → Nat → Nat → Nat
-  | none => rfcx25519
-  | some _ => vgX25519
+/-- RFC 7748's X25519, common to both dispatch paths. -/
+def cpuX25519 (_ : Option low.x86_64.curve25519_ifma.Curve25519Ifma) : Nat → Nat → Nat :=
+  rfcx25519
 
 /-- X25519 of a scalar and the base point, 9, as the dispatch computes it
 where `CurveIfma o`: the same routines' `cpuX25519 o`. armv7, whose proofs
@@ -1011,7 +1008,7 @@ theorem curve25519_x25519_mux_spec {o : Option low.x86_64.curve25519_ifma.Curve2
     cases t <;> step*
   · step as ⟨r, hr⟩
     rw [← decodeLE_encodeLE_words r, hr]
-    rfl
+    exact vgX25519_eq_rfcx25519 _ _
 
 @[step]
 theorem curve25519_x25519base_mux_spec {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma} (h : Runs) (hi : CurveIfma o) (res scalar : Std.Array U64 4#usize) :
@@ -1025,7 +1022,7 @@ theorem curve25519_x25519base_mux_spec {o : Option low.x86_64.curve25519_ifma.Cu
     cases t <;> step*
   · step as ⟨r, hr⟩
     rw [← decodeLE_encodeLE_words r, hr, ← encodeLE_nine]
-    rfl
+    exact vgX25519_eq_rfcx25519 _ _
 
 @[step]
 theorem edwards25519_decode_mux_spec (h : Runs) (z : Std.Array U64 8#usize)
