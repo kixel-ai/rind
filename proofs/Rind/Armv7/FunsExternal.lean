@@ -282,7 +282,7 @@ opaque low.arm.cpu.ct_compare_bytes : Slice Std.U8 → Slice Std.U8 → Result S
 
 /-! aws-lc's AES and GHASH assembly for the crypto extension, whose HOL Light
 proofs `Rind.Armv7.AesHw` and `Rind.Armv7.GhashV8` restate, and its AES for
-NEON, which no proof covers. -/
+NEON, whose HOL Light proofs no Lean file restates yet. -/
 
 opaque low.arm.aesv8_armx.AesHwKey.Insts.CoreCloneClone.clone
   : low.arm.aesv8_armx.AesHwKey → Result low.arm.aesv8_armx.AesHwKey
