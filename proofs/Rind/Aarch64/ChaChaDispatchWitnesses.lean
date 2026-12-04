@@ -22,15 +22,16 @@ theorem openSve2 (h : SomeSve2) : hypotheses_of% chacha20_poly1305_open_sve2_spe
   obtain ⟨t, ht⟩ := h
   exact ⟨t, ht, key, nonce, bytes 0#usize, bytes 0#usize, tag, trivial⟩
 
-private theorem neonLength : (bytes 640#usize).length = 640 := by
+-- This length selects NEON for both sealing and opening.
+private theorem neonLength : (bytes 704#usize).length = 704 := by
   rw [Slice.length, Array.val_to_slice, Array.repeat_val, List.length_replicate]
   rfl
 
 theorem sealNeon (h : NoSve2) : hypotheses_of% chacha20_poly1305_seal_neon_spec :=
-  ⟨h, key, nonce, bytes 0#usize, bytes 640#usize, by rw [neonLength]; decide, trivial⟩
+  ⟨h, key, nonce, bytes 0#usize, bytes 704#usize, by rw [neonLength]; decide, trivial⟩
 
 theorem openNeon (h : NoSve2) : hypotheses_of% chacha20_poly1305_open_neon_spec :=
-  ⟨h, key, nonce, bytes 0#usize, bytes 640#usize, tag, by rw [neonLength]; decide, trivial⟩
+  ⟨h, key, nonce, bytes 0#usize, bytes 704#usize, tag, by rw [neonLength]; decide, trivial⟩
 
 theorem sealsSve2 (he : Entry) (hh : Held) (hs : SomeSve2) : hypotheses_of% seals_sve2 := by
   obtain ⟨t, ht⟩ := hs
@@ -41,10 +42,10 @@ theorem opensSve2 (he : Entry) (hh : Held) (hs : SomeSve2) : hypotheses_of% open
   exact ⟨t, ⟨he, hh, ht⟩, 0, trivial⟩
 
 theorem sealsNeon (he : Entry) (hh : Held) (hs : NoSve2) : hypotheses_of% seals_neon :=
-  ⟨⟨he, hh, hs⟩, 640, by decide, trivial⟩
+  ⟨⟨he, hh, hs⟩, 704, by decide, trivial⟩
 
 theorem opensNeon (he : Entry) (hh : Held) (hs : NoSve2) : hypotheses_of% opens_neon :=
-  ⟨⟨he, hh, hs⟩, 640, by decide, trivial⟩
+  ⟨⟨he, hh, hs⟩, 704, by decide, trivial⟩
 
 theorem sealsDispatch (he : Entry) (hh : Held) (hs : SomeSve2) : hypotheses_of% seals := by
   obtain ⟨t, ht⟩ := hs
