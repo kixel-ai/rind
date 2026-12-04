@@ -1,8 +1,8 @@
-import Rind.Aarch64.MlDsaKeyPair
-import Rind.Aarch64.MlDsaSignFips
+import Rind.X86_64.MlDsaKeyPair
+import Rind.X86_64.MlDsaSignFips
 
 /-!
-# ML-DSA's signing API on aarch64, against FIPS 204
+# ML-DSA's signing API on x86_64, against FIPS 204
 
 `KeyPair::sign` of a key pair holding what `sign_internal` reads of its
 private key (`Signs`), as `KeyPair::from_seed`, `generate` and loading an
@@ -18,7 +18,7 @@ whose quote check covers `sign` too: `IsSign` states it.
 
 open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa
 
-namespace rind.aarch64
+namespace rind.x86_64
 
 open MlKemCoding MlDsaRoutines MlDsaVerify MlDsaVerifyFips MlDsaApi MlDsaKeygen MlDsaKeyPair
   MlDsaSignFips
@@ -162,7 +162,7 @@ random source draws: it refuses a context over 255 bytes, then a failed draw,
 and otherwise returns `ML-DSA.Sign_internal(sk, M′, rnd)` (Algorithm 7) of the
 formatted message `M′`, for any bounds within which its loops finish and whose
 signing bound keeps `κ` within 16 bits. -/
-theorem sign_87 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+theorem sign_87 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hent : ∃ e, low.entry.Entry.new_secret = ok e) {X : Type}
     (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 2592#usize) (Std.Array U8 4896#usize)
       (Std.Array U8 4627#usize))
@@ -182,7 +182,7 @@ theorem sign_87 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
   rw [hex]
   refine p_sign_spec _ _ hS _ ex mu rnd σ fun sc sg hsc hsg => ?_
   have hskv : bv kp.pair.secret_key.to_slice.val = skS := by rw [Std.Array.val_to_slice, hsk]
-  refine WP.spec_mono (sign_mu_87 h hmcdt _ hP b hsign _ (by simp [Slice.length]) ex (by rw [hskv]; exact hold)
+  refine WP.spec_mono (sign_mu_87 havx h hmcdt _ hP b hsign _ (by simp [Slice.length]) ex (by rw [hskv]; exact hold)
     mu rnd sc hsc sg hsg σ ?_) fun r' hr' => ⟨hr'.1, hr'.2.1, hr'.2.2.2⟩
   have hs := hσ M' hM'
   rw [signInternal, ← hsk, ← hmu, ← hrnd] at hs
@@ -190,7 +190,7 @@ theorem sign_87 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
   exact hs
 
 /-- ML-DSA-65's, as `sign_87`. -/
-theorem sign_65 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+theorem sign_65 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hent : ∃ e, low.entry.Entry.new_secret = ok e) {X : Type}
     (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 1952#usize) (Std.Array U8 4032#usize)
       (Std.Array U8 3309#usize))
@@ -210,7 +210,7 @@ theorem sign_65 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
   rw [hex]
   refine p_sign_spec _ _ hS _ ex mu rnd σ fun sc sg hsc hsg => ?_
   have hskv : bv kp.pair.secret_key.to_slice.val = skS := by rw [Std.Array.val_to_slice, hsk]
-  refine WP.spec_mono (sign_mu_65 h hmcdt _ hP b hsign _ (by simp [Slice.length]) ex (by rw [hskv]; exact hold)
+  refine WP.spec_mono (sign_mu_65 havx h hmcdt _ hP b hsign _ (by simp [Slice.length]) ex (by rw [hskv]; exact hold)
     mu rnd sc hsc sg hsg σ ?_) fun r' hr' => ⟨hr'.1, hr'.2.1, hr'.2.2.2⟩
   have hs := hσ M' hM'
   rw [signInternal, ← hsk, ← hmu, ← hrnd] at hs
@@ -218,7 +218,7 @@ theorem sign_65 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
   exact hs
 
 /-- ML-DSA-44's, as `sign_87`. -/
-theorem sign_44 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+theorem sign_44 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hent : ∃ e, low.entry.Entry.new_secret = ok e) {X : Type}
     (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 1312#usize) (Std.Array U8 2560#usize)
       (Std.Array U8 2420#usize))
@@ -238,7 +238,7 @@ theorem sign_44 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
   rw [hex]
   refine p_sign_spec _ _ hS _ ex mu rnd σ fun sc sg hsc hsg => ?_
   have hskv : bv kp.pair.secret_key.to_slice.val = skS := by rw [Std.Array.val_to_slice, hsk]
-  refine WP.spec_mono (sign_mu_44 h hmcdt _ hP b hsign _ (by simp [Slice.length]) ex (by rw [hskv]; exact hold)
+  refine WP.spec_mono (sign_mu_44 havx h hmcdt _ hP b hsign _ (by simp [Slice.length]) ex (by rw [hskv]; exact hold)
     mu rnd sc hsc sg hsg σ ?_) fun r' hr' => ⟨hr'.1, hr'.2.1, hr'.2.2.2⟩
   have hs := hσ M' hM'
   rw [signInternal, ← hsk, ← hmu, ← hrnd] at hs
@@ -247,4 +247,4 @@ theorem sign_44 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
 
 end MlDsaSignApi
 
-end rind.aarch64
+end rind.x86_64

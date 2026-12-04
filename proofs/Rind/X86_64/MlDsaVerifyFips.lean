@@ -1,7 +1,7 @@
-import Rind.Aarch64.MlDsaVerify
+import Rind.X86_64.MlDsaVerify
 
 /-!
-# ML-DSA's verification on aarch64, against FIPS 204
+# ML-DSA's verification on x86_64, against FIPS 204
 
 `verify_internal` against VG's `verifyMu` (Algorithm 8 from `μ` on): the
 decoders' closed forms, `‖z‖∞`'s, and `w'₁`'s, then the theorem for any
@@ -11,7 +11,7 @@ and for ML-DSA-44, -65, and -87.
 
 open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa
 
-namespace rind.aarch64
+namespace rind.x86_64
 
 namespace MlDsaVerifyFips
 
@@ -120,7 +120,7 @@ theorem w1_eq (γ k : ℕ) (H : ℕ → Vector Bool n) (Ahat : List (List Poly))
 /-- `verify_internal` is FIPS 204's `ML-DSA.Verify_internal` from `μ` on
 (`verifyMu`), with the lengths `ML-DSA.Verify` expects, for a parameter set
 whose constants `P` holds, within any bounds its samplers finish in. -/
-theorem verify_mu_fips (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+theorem verify_mu_fips (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
     (K L ZP CT OM W1P TAU : Usize) (G2 G B : I32) (bits : U32)
     (hK : P.K = ok K) (hL : P.L = ok L) (hZ : P.Z_PACKED = ok ZP) (hCT : P.CTILDE_LEN = ok CT)
@@ -179,7 +179,7 @@ theorem verify_mu_fips (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g
     simp only [pure, Option.some.injEq] at hv
     subst hv
     have hno := hint_none _ _ _ hhint
-    apply WP.spec_mono (verify_internal_spec h hmcdt P K L ZP CT OM W1P TAU G2 G B bits p.γ₂ Bw
+    apply WP.spec_mono (verify_internal_spec havx h hmcdt P K L ZP CT OM W1P TAU G2 G B bits p.γ₂ Bw
       hK hL hZ hCT hO hW1P hG2 hT hG hB hbits hbv hZP hGv hBv hpγ2 hγv' hLv hKv hKW hCTv hTv hOv
       pk expanded hkept mu sig p b hpk hpl [] (Vector.replicate 256 0)
       (fun hl hok => absurd (by rw [hy hl]; exact hok) hno))
@@ -211,7 +211,7 @@ theorem verify_mu_fips (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g
             (wApprox (Ahat[i]!) (zHatOf sig.val CT.val ZP.val bits.val L.val) (ntt (toRq c))
               (t1Row pk.val i))) Bw) CT.val := by
       rw [← hv, Bool.and_eq_true, decide_eq_true_iff, beq_iff_eq, zNorm_iff _ _ _ _ _ _ (by omega) hb, hN]
-    apply WP.spec_mono (verify_internal_spec h hmcdt P K L ZP CT OM W1P TAU G2 G B bits p.γ₂ Bw
+    apply WP.spec_mono (verify_internal_spec havx h hmcdt P K L ZP CT OM W1P TAU G2 G B bits p.γ₂ Bw
       hK hL hZ hCT hO hW1P hG2 hT hG hB hbits hbv hZP hGv hBv hpγ2 hγv' hLv hKv hKW hCTv hTv hOv
       pk expanded hkept mu sig p b hpk hpl Ahat c (fun _ _ => ⟨hA, hc⟩))
     intro r hr
@@ -315,7 +315,7 @@ abbrev Is87 {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) : Prop :=
   IsSet P 8#usize 7#usize 60#usize 75#usize 64#usize 2#i32 261888#i32 19#u32
 
 /-- `verify_mu_fips` from a parameter set's constants. -/
-theorem verify_set_fips (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+theorem verify_set_fips (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
     (K L TAU OM CT : Usize) (ETA G2 G : I32) (bits : U32) (hP : IsSet P K L TAU OM CT ETA G2 bits)
     (hGd : mid.mldsa.Params.GAMMA1.default P = ok G) (hGv : G.val = 2 ^ bits.val)
@@ -350,53 +350,53 @@ theorem verify_set_fips (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok 
   have hB0 : 0 ≤ B.val ∧ B.val < G.val := by
     rw [hBv, hGv]
     exact ⟨mul_nonneg (by positivity) hE.1, hβ⟩
-  exact verify_mu_fips h hmcdt P K L ZP CT OM W1P TAU G2 G B bits hP.K hP.L (hP.Z_PACKED.trans hZd)
+  exact verify_mu_fips havx h hmcdt P K L ZP CT OM W1P TAU G2 G B bits hP.K hP.L (hP.Z_PACKED.trans hZd)
     hP.CTILDE_LEN hP.OMEGA (hP.W1_PACKED.trans hWd) hP.GAMMA2 hP.TAU (hP.GAMMA1.trans hGd)
     (hP.BETA.trans hBd) hP.GAMMA1_BITS p hpk hpl hpτ hpω hpct hpγ1 hpγ2 hpβ hbv hZv hGv hB0 hγv hLv hKv
     hKW' hCTv (by omega) hOv b pk expanded hkept mu sig v hv
 
 /-- ML-DSA-44's `verify_internal` is FIPS 204's `ML-DSA.Verify_internal` from
 `μ` on, with the lengths `ML-DSA.Verify` expects. -/
-theorem verify_mu_44 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+theorem verify_mu_44 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (hP : Is44 P)
     (b : Bounds) (pk : Slice U8) (expanded : low.generic.reuse_cache.ReuseCache (Option (Slice Coeffs)))
     (hkept : Kept P expanded pk) (mu : Std.Array U8 64#usize) (sig : Slice U8) (v : Bool)
     (hv : verifyMu mlDsa44 b (bv pk.val) (bv mu.val) (bv sig.val) = some v) :
     mid.mldsa.verify_internal P pk expanded mu sig ⦃ r =>
       r = if pk.length = 1312 ∧ sig.length = 2420 ∧ v = true then .Ok () else .Err .BadSignature ⦄ :=
-  verify_set_fips h hmcdt P _ _ _ _ _ _ _ _ _ hP (gamma1_default_17 P hP.GAMMA1_BITS) (by decide)
+  verify_set_fips havx h hmcdt P _ _ _ _ _ _ _ _ _ hP (gamma1_default_17 P hP.GAMMA1_BITS) (by decide)
     mlDsa44 rfl rfl rfl rfl rfl rfl (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
     (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) b pk expanded hkept mu sig v hv
 
 /-- ML-DSA-65's `verify_internal` is FIPS 204's `ML-DSA.Verify_internal` from
 `μ` on, with the lengths `ML-DSA.Verify` expects. -/
-theorem verify_mu_65 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+theorem verify_mu_65 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (hP : Is65 P)
     (b : Bounds) (pk : Slice U8) (expanded : low.generic.reuse_cache.ReuseCache (Option (Slice Coeffs)))
     (hkept : Kept P expanded pk) (mu : Std.Array U8 64#usize) (sig : Slice U8) (v : Bool)
     (hv : verifyMu mlDsa65 b (bv pk.val) (bv mu.val) (bv sig.val) = some v) :
     mid.mldsa.verify_internal P pk expanded mu sig ⦃ r =>
       r = if pk.length = 1952 ∧ sig.length = 3309 ∧ v = true then .Ok () else .Err .BadSignature ⦄ :=
-  verify_set_fips h hmcdt P _ _ _ _ _ _ _ _ _ hP (gamma1_default_19 P hP.GAMMA1_BITS) (by decide)
+  verify_set_fips havx h hmcdt P _ _ _ _ _ _ _ _ _ hP (gamma1_default_19 P hP.GAMMA1_BITS) (by decide)
     mlDsa65 rfl rfl rfl rfl rfl rfl (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
     (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) b pk expanded hkept mu sig v hv
 
 /-- ML-DSA-87's `verify_internal` is FIPS 204's `ML-DSA.Verify_internal` from
 `μ` on, with the lengths `ML-DSA.Verify` expects. -/
-theorem verify_mu_87 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+theorem verify_mu_87 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (hP : Is87 P)
     (b : Bounds) (pk : Slice U8) (expanded : low.generic.reuse_cache.ReuseCache (Option (Slice Coeffs)))
     (hkept : Kept P expanded pk) (mu : Std.Array U8 64#usize) (sig : Slice U8) (v : Bool)
     (hv : verifyMu mlDsa87 b (bv pk.val) (bv mu.val) (bv sig.val) = some v) :
     mid.mldsa.verify_internal P pk expanded mu sig ⦃ r =>
       r = if pk.length = 2592 ∧ sig.length = 4627 ∧ v = true then .Ok () else .Err .BadSignature ⦄ :=
-  verify_set_fips h hmcdt P _ _ _ _ _ _ _ _ _ hP (gamma1_default_19 P hP.GAMMA1_BITS) (by decide)
+  verify_set_fips havx h hmcdt P _ _ _ _ _ _ _ _ _ hP (gamma1_default_19 P hP.GAMMA1_BITS) (by decide)
     mlDsa87 rfl rfl rfl rfl rfl rfl (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
     (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) b pk expanded hkept mu sig v hv
 
 /-- ML-DSA-87's `verify_internal`, given `μ = H(BytesToBits(tr) ‖ M′, 64)`, is
 FIPS 204's `ML-DSA.Verify_internal(pk, M′, σ)` (Algorithm 8). -/
-theorem verify_internal_87 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+theorem verify_internal_87 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (hP : Is87 P)
     (b : Bounds) (pk : Slice U8) (expanded : low.generic.reuse_cache.ReuseCache (Option (Slice Coeffs)))
     (hkept : Kept P expanded pk) (M' : List Byte) (mu : Std.Array U8 64#usize)
@@ -406,10 +406,10 @@ theorem verify_internal_87 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = 
       r = if pk.length = 2592 ∧ sig.length = 4627 ∧ v = true then .Ok () else .Err .BadSignature ⦄ := by
   unfold verifyInternal at hv
   rw [← hmu] at hv
-  exact verify_mu_87 h hmcdt P hP b pk expanded hkept mu sig v hv
+  exact verify_mu_87 havx h hmcdt P hP b pk expanded hkept mu sig v hv
 
 /-- ML-DSA-65's, as `verify_internal_87`. -/
-theorem verify_internal_65 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+theorem verify_internal_65 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (hP : Is65 P)
     (b : Bounds) (pk : Slice U8) (expanded : low.generic.reuse_cache.ReuseCache (Option (Slice Coeffs)))
     (hkept : Kept P expanded pk) (M' : List Byte) (mu : Std.Array U8 64#usize)
@@ -419,10 +419,10 @@ theorem verify_internal_65 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = 
       r = if pk.length = 1952 ∧ sig.length = 3309 ∧ v = true then .Ok () else .Err .BadSignature ⦄ := by
   unfold verifyInternal at hv
   rw [← hmu] at hv
-  exact verify_mu_65 h hmcdt P hP b pk expanded hkept mu sig v hv
+  exact verify_mu_65 havx h hmcdt P hP b pk expanded hkept mu sig v hv
 
 /-- ML-DSA-44's, as `verify_internal_87`. -/
-theorem verify_internal_44 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+theorem verify_internal_44 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (hP : Is44 P)
     (b : Bounds) (pk : Slice U8) (expanded : low.generic.reuse_cache.ReuseCache (Option (Slice Coeffs)))
     (hkept : Kept P expanded pk) (M' : List Byte) (mu : Std.Array U8 64#usize)
@@ -432,8 +432,8 @@ theorem verify_internal_44 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = 
       r = if pk.length = 1312 ∧ sig.length = 2420 ∧ v = true then .Ok () else .Err .BadSignature ⦄ := by
   unfold verifyInternal at hv
   rw [← hmu] at hv
-  exact verify_mu_44 h hmcdt P hP b pk expanded hkept mu sig v hv
+  exact verify_mu_44 havx h hmcdt P hP b pk expanded hkept mu sig v hv
 
 end MlDsaVerifyFips
 
-end rind.aarch64
+end rind.x86_64

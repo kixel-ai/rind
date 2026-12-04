@@ -1,7 +1,7 @@
-import Rind.Aarch64.MlDsaExpand
+import Rind.X86_64.MlDsaExpand
 
 /-!
-# ML-DSA's `ExpandS` on aarch64
+# ML-DSA's `ExpandS` on x86_64
 
 `expand_s` computes FIPS 204's `ExpandS` (Algorithm 33) whenever each
 `RejBoundedPoly` finishes within the bytes of SHAKE256 output a bound allows.
@@ -14,7 +14,7 @@ lane has 256 coefficients; each keeps `etaAccepted`'s first 256
 
 open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa
 
-namespace rind.aarch64
+namespace rind.x86_64
 
 namespace MlDsaExpandS
 
@@ -288,21 +288,21 @@ theorem filledZ_asm (Out : List U8 → List ℤ) (η : ℕ) (hOut : ∀ b, Out b
   rw [hOut] at hk'
   rw [hr k hk, hOut, getElem!_pos _ k hk', getElem!_pos _ k (by simp at hk'; omega), List.getElem_take]
 
-theorem rej_eta2_spec (W : List ℤ) (r : Coeffs) (offset : Usize) (buf : Slice U8) (hf : FilledZ W r offset.val) :
-    low.aarch64.mldsa.mldsa_rej_uniform_eta2_vartime r offset buf ⦃ res =>
+theorem rej_eta2_spec (havx : MlDsaRoutines.HasAvx2) (W : List ℤ) (r : Coeffs) (offset : Usize) (buf : Slice U8) (hf : FilledZ W r offset.val) :
+    low.x86_64.mldsa.mldsa_rej_uniform_eta2_vartime r offset buf ⦃ res =>
       FilledZ (W ++ etaAccepted 2 (bv buf.val)) res.2 res.1.val ⦄ := by
   have generic := generic_rej_eta_spec 2#u32 (Or.inl rfl) W r offset buf hf
-  refine rej_eta2_dispatch r offset buf _ (fun h0 _ c r1 hc hr => ?_)
+  refine rej_eta2_dispatch havx r offset buf _ (fun h0 _ c r1 hc hr => ?_)
     (by unfold low.generic.mldsa_poly.mldsa_rej_uniform_eta2_vartime; exact generic)
   have hW := filledZ_zero W r offset hf h0
   subst hW
   exact filledZ_asm rejEta2Out 2 rejEta2Out_eq buf.val c r1 hc hr
 
-theorem rej_eta4_spec (W : List ℤ) (r : Coeffs) (offset : Usize) (buf : Slice U8) (hf : FilledZ W r offset.val) :
-    low.aarch64.mldsa.mldsa_rej_uniform_eta4_vartime r offset buf ⦃ res =>
+theorem rej_eta4_spec (havx : MlDsaRoutines.HasAvx2) (W : List ℤ) (r : Coeffs) (offset : Usize) (buf : Slice U8) (hf : FilledZ W r offset.val) :
+    low.x86_64.mldsa.mldsa_rej_uniform_eta4_vartime r offset buf ⦃ res =>
       FilledZ (W ++ etaAccepted 4 (bv buf.val)) res.2 res.1.val ⦄ := by
   have generic := generic_rej_eta_spec 4#u32 (Or.inr rfl) W r offset buf hf
-  refine rej_eta4_dispatch r offset buf _ (fun h0 _ c r1 hc hr => ?_)
+  refine rej_eta4_dispatch havx r offset buf _ (fun h0 _ c r1 hc hr => ?_)
     (by unfold low.generic.mldsa_poly.mldsa_rej_uniform_eta4_vartime; exact generic)
   have hW := filledZ_zero W r offset hf h0
   subst hW
@@ -310,7 +310,7 @@ theorem rej_eta4_spec (W : List ℤ) (r : Coeffs) (offset : Usize) (buf : Slice 
 
 /-- `rej_eta` adds `buf`'s `RejBoundedPoly` coefficients to the ones of `W`
 that `r` holds. -/
-theorem rej_eta_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (E : I32) (hE : P.ETA = ok E)
+theorem rej_eta_spec (havx : MlDsaRoutines.HasAvx2) {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (E : I32) (hE : P.ETA = ok E)
     (hEv : E.val = 2 ∨ E.val = 4) (W : List ℤ) (r : Coeffs) (offset : Usize) (buf : Slice U8)
     (hf : FilledZ W r offset.val) :
     mid.mldsa.rej_eta P r offset buf ⦃ res =>
@@ -318,7 +318,7 @@ theorem rej_eta_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (E 
   unfold mid.mldsa.rej_eta
   rw [hE, bind_ok]
   split
-  · step with rej_eta2_spec W r offset buf hf as ⟨c, r1, hr1⟩
+  · step with rej_eta2_spec havx W r offset buf hf as ⟨c, r1, hr1⟩
     exact hr1
   · rename_i h
     have h4 : E.val = 4 := by
@@ -326,7 +326,7 @@ theorem rej_eta_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (E 
       · exact absurd (IScalar.eq_of_val_eq (by rw [h2]; rfl)) h
       · exact h4
     rw [h4]
-    step with rej_eta4_spec W r offset buf hf as ⟨c, r1, hr1⟩
+    step with rej_eta4_spec havx W r offset buf hf as ⟨c, r1, hr1⟩
     exact hr1
 
 /-! ## Seeds -/
@@ -441,7 +441,7 @@ theorem block_spec : mid.mldsa.expand_s.BLOCK ⦃ b => b.val = 136 ⦄ := by
 /-! ## The first block or two per lane -/
 
 /-- The first loop reads each lane's first `first` bytes into its polynomial. -/
-theorem first_loop_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (E : I32) (hE : P.ETA = ok E)
+theorem first_loop_spec (havx : MlDsaRoutines.HasAvx2) {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (E : I32) (hE : P.ETA = ok E)
     (hEv : E.val = 2 ∨ E.val = 4) (M : ℕ → List Byte) (done1 count first : Usize) (hcount : count.val ≤ 8)
     (hfirst : first.val ≤ 272) (buf : Std.Array (Std.Array U8 272#usize) 8#usize)
     (hbuf : ∀ n < count.val, bv (buf.val[n]!).val = rind.spec.shake256 (M n) 272)
@@ -469,7 +469,7 @@ theorem first_loop_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) 
     step as ⟨mp, back, hmp, hback⟩
     step as ⟨a, ha⟩
     step as ⟨s1, hs1, hs1l⟩
-    step with rej_eta_spec P E hE hEv [] mp 0#usize s1 ⟨by simp, fun k hk => by simp at hk⟩ as ⟨i1, mp1, hf1⟩
+    step with rej_eta_spec havx P E hE hEv [] mp 0#usize s1 ⟨by simp, fun k hk => by simp at hk⟩ as ⟨i1, mp1, hf1⟩
     step as ⟨a1, ha1⟩
     have ha' : a = buf.val[it.start.val]! := by
       rw [ha, getElem!_pos buf.val _ (by simp; omega)]
@@ -544,7 +544,7 @@ theorem copy_loop_spec (buf : Std.Array (Std.Array U8 272#usize) 8#usize)
 
 /-- The block loop reads each unfilled lane's next 136 bytes into its
 polynomial. -/
-theorem block_loop_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (E : I32) (hE : P.ETA = ok E)
+theorem block_loop_spec (havx : MlDsaRoutines.HasAvx2) {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (E : I32) (hE : P.ETA = ok E)
     (hEv : E.val = 2 ∨ E.val = 4) (M : ℕ → List Byte) (done1 count : Usize) (c : ℕ)
     (hcount : count.val ≤ 8) (block : Std.Array (Std.Array U8 136#usize) 8#usize)
     (hblock : ∀ n < count.val, bv (block.val[n]!).val = (rind.spec.shake256 (M n) (c + 136)).drop c)
@@ -583,7 +583,7 @@ theorem block_loop_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) 
         rw [hmp, ← getElem!_pos g.val i1.val (by omega), hi1]
       have ha' : a = block.val[it.start.val]! := by
         rw [ha, getElem!_pos block.val _ (by simp; omega)]
-      step with rej_eta_spec P E hE hEv _ mp i a.to_slice (by rw [hmp', hi']; exact hlane) as ⟨i2, mp1, hf2⟩
+      step with rej_eta_spec havx P E hE hEv _ mp i a.to_slice (by rw [hmp', hi']; exact hlane) as ⟨i2, mp1, hf2⟩
       step as ⟨a1, ha1⟩
       have hacc : bv a.to_slice.val = (rind.spec.shake256 (M it.start.val) (c + 136)).drop c := by
         rw [Std.Array.val_to_slice, ha', hblock it.start.val (by omega)]
@@ -677,7 +677,7 @@ theorem laneS_short (η : ℕ) (M : List Byte) (bound L : ℕ) (Q : List ℤ)
 /-- Squeezing a block per lane, after the second for `η = 2`, until every lane
 holds 256 coefficients leaves each with `RejBoundedPoly`'s, when each finishes
 within `bound` bytes. -/
-theorem fill_loop_spec (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (E : I32)
+theorem fill_loop_spec (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (E : I32)
     (hE : P.ETA = ok E) (hEv : E.val = 2 ∨ E.val = 4) (M : ℕ → List Byte) (bound : ℕ) (Q : ℕ → List ℤ)
     (done1 count : Usize) (hcount : 1 ≤ count.val ∧ count.val ≤ 8)
     (hQ : ∀ n < count.val, rejBoundedLoop E.val.toNat [] (rind.spec.shake256 (M n) bound) = some (Q n))
@@ -735,7 +735,7 @@ theorem fill_loop_spec (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.Params
     subst hj1
     rw [ite_eq_left hext] at hx
     step with copy_loop_spec buf { start := 0#usize, «end» := 8#usize } rfl rfl _ as ⟨block1, hblk⟩
-    step with block_loop_spec P E hE hEv M done1 count 136 hcount.2 block1
+    step with block_loop_spec havx P E hE hEv M done1 count 136 hcount.2 block1
       (fun n hn => by
         rw [hblk n (by omega)]
         simp only [bv, List.map_drop]
@@ -749,7 +749,7 @@ theorem fill_loop_spec (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.Params
     step with shake8x_squeeze_spec h (N := 136#usize) (by decide) (by decide) xof M j hx _
       as ⟨xof1, block1, hx1l, hx1, hblk⟩
     rw [loop2_eq]
-    step with block_loop_spec P E hE hEv M done1 count (136 * j) hcount.2 block1
+    step with block_loop_spec havx P E hE hEv M done1 count (136 * j) hcount.2 block1
       (fun n hn => by
         rw [hblk n (by omega)]
         show _ = (sponge 136 shakePad (M n) _).drop _
@@ -764,7 +764,7 @@ theorem fill_loop_spec (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.Params
 /-- The batch loop fills each polynomial from `done1` on with
 `RejBoundedPoly`'s coefficients on its seed, eight lanes of SHAKE256 at a
 time. -/
-theorem batches_spec (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (E : I32)
+theorem batches_spec (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (E : I32)
     (hE : P.ETA = ok E) (hEv : E.val = 2 ∨ E.val = 4) (rho : Std.Array U8 64#usize) (first total : Usize)
     (hfirst : first.val = if E.val = 2 then 136 else 272) (htot : total.val ≤ 64) (bound : ℕ) (Q : ℕ → List ℤ)
     (hQ : ∀ idx < total.val,
@@ -812,12 +812,12 @@ theorem batches_spec (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.Params X
     step with shake8x_squeeze_spec h (N := 272#usize) (by decide) (by decide) xof _ 0 hx _
       as ⟨xof1, buf1, hx1l, hx1, hbuf⟩
     have hfirst' : first.val ≤ 272 := by split_ifs at hfirst <;> omega
-    step with first_loop_spec P E hE hEv (fun j => bv (sd.val[j]!).val) done1 count first hc1.2 hfirst' buf1
+    step with first_loop_spec havx P E hE hEv (fun j => bv (sd.val[j]!).val) done1 count first hc1.2 hfirst' buf1
       (fun n hn => by rw [hbuf n (by rw [hxl, hsdl]; exact hn)]; rfl) s (by omega) _
       as ⟨s2, filled1, hs2l, hs2u, hs2⟩
     set jj : ℕ := if E.val = 2 then 1 else 2 with hjj
     have hfj : first.val = 136 * jj := by rw [hfirst, hjj]; split_ifs <;> rfl
-    step with fill_loop_spec h P E hE hEv (fun j => bv (sd.val[j]!).val) bound (fun n => Q (done1.val + n))
+    step with fill_loop_spec havx h P E hE hEv (fun j => bv (sd.val[j]!).val) bound (fun n => Q (done1.val + n))
       done1 count hc1
       (fun n hn => by
         show rejBoundedLoop _ [] (rind.spec.shake256 (bv (sd.val[n]!).val) bound) = some (Q (done1.val + n))
@@ -857,7 +857,7 @@ theorem batches_spec (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.Params X
 
 /-- `expand_s` writes FIPS 204's `ExpandS`, `s₁` then `s₂`, whenever each
 `RejBoundedPoly` finishes within the bound. -/
-theorem expand_s_spec (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (K L : Usize)
+theorem expand_s_spec (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (K L : Usize)
     (E : I32) (hK : P.K = ok K) (hL : P.L = ok L) (hE : P.ETA = ok E) (hKv : K.val ≤ 8) (hLv : L.val ≤ 7)
     (hEv : E.val = 2 ∨ E.val = 4) (rho : Std.Array U8 64#usize) (s : Slice Coeffs)
     (hs : s.length = K.val + L.val) (p : Params) (b : Bounds) (hpk : p.k = K.val) (hpl : p.ℓ = L.val)
@@ -915,7 +915,7 @@ theorem expand_s_spec (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.Params 
       apply WP.spec_bind hfirst
       intro first hf
       step as ⟨total, htotal⟩
-      step with batches_spec h P E hE hEv rho first total hf (by omega) b.rejBounded Q
+      step with batches_spec havx h P E hE hEv rho first total hf (by omega) b.rejBounded Q
         (fun idx hidx => (hQ idx (by omega)).1) s 0#usize (by omega) (by simp) (fun idx hidx => by simp at hidx)
         as ⟨r, hrl, hr⟩
       refine ⟨by omega, fun j hj k hk => ?_, fun j hj k hk => ?_⟩
@@ -925,4 +925,4 @@ theorem expand_s_spec (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.Params 
 
 end MlDsaExpandS
 
-end rind.aarch64
+end rind.x86_64

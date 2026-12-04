@@ -1,9 +1,9 @@
-import Rind.Aarch64.MlDsaKeygen
-import Rind.Aarch64.MlDsaMask
-import Rind.Aarch64.MlDsaPackZ
+import Rind.X86_64.MlDsaKeygen
+import Rind.X86_64.MlDsaMask
+import Rind.X86_64.MlDsaPackZ
 
 /-!
-# ML-DSA signing on aarch64
+# ML-DSA signing on x86_64
 
 `attempt`, one turn of signing's rejection-sampling loop, step by step
 against FIPS 204's Algorithm 7 (VG's `signIteration`), and `sign_internal`'s
@@ -12,7 +12,7 @@ loop over the turns against `signLoop`.
 
 open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa
 
-namespace rind.aarch64
+namespace rind.x86_64
 
 namespace MlDsaSign
 
@@ -23,7 +23,7 @@ open Fin.CommRing rind.spec.s2n.mldsa MlDsaBall MlDsaVerifyFips
 
 /-- The first loop copies each of `y`'s `L` polynomials after them and moves
 the copy into the NTT domain. -/
-theorem ntt_y_spec (L : Usize) (scratch : Slice Coeffs) (hl : 2 * L.val ≤ scratch.length)
+theorem ntt_y_spec (havx : MlDsaRoutines.HasAvx2) (L : Usize) (scratch : Slice Coeffs) (hl : 2 * L.val ≤ scratch.length)
     (hb : ∀ m < L.val, ∀ j < 256, |((scratch.val[m]!).val[j]!).val| ≤ 8380416) :
     mid.mldsa.attempt_loop0 { start := 0#usize, «end» := L } scratch L ⦃ r => r.length = scratch.length ∧
       (∀ m < L.val, r.val[m]! = scratch.val[m]!) ∧
@@ -47,7 +47,7 @@ theorem ntt_y_spec (L : Usize) (scratch : Slice Coeffs) (hl : 2 * L.val ≤ scra
       rw [mp1_post, ← getElem!_pos _ _ (by rw [scratch1_post, Slice.set_val_eq, List.length_set]; omega),
         scratch1_post, Slice.set_val_eq, list_set_getElem! _ _ _ (by omega), ite_eq_left rfl, mp_post,
         ← getElem!_pos g.val _ (by omega), hlo _ hs0]
-    step with mldsa_ntt_spec mp1 (by rw [hmp1]; exact hb _ hs0) as ⟨a, ha, hab⟩
+    step with mldsa_ntt_spec havx mp1 (by rw [hmp1]; exact hb _ hs0) as ⟨a, ha, hab⟩
     have hset : ∀ m, (index_mut_back a).val[m]! = if i1.val = m then a else g.val[m]! := by
       intro m
       rw [index_mut_back_post, Slice.set_val_eq, list_set_getElem! _ _ _ (by
@@ -120,7 +120,7 @@ theorem high_bound (g : ℕ) (hg : g = 95232 ∨ g = 261888) (w : Zq) :
 
 /-- `decompose` splits each canonical coefficient into Algorithm 36's parts,
 with ML-DSA-44's `γ₂` or the others'. -/
-theorem decompose_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (G2 : I32)
+theorem decompose_spec (havx : MlDsaRoutines.HasAvx2) {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (G2 : I32)
     (hG : P.GAMMA2 = ok G2) (γ : ℕ) (hγ : (γ : ℤ) = G2.val) (hγv : γ = 95232 ∨ γ = 261888)
     (a1 a0 : Coeffs) (ha : Canonical a0) :
     mid.mldsa.decompose P a1 a0 ⦃ out => ∀ j (hj : j < 256),
@@ -148,13 +148,13 @@ theorem decompose_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (
       have : G2.val = i1.val := by rw [heq]
       omega
     subst hg
-    step with decompose88_spec a1 a0 ha as ⟨o1, o2, hout⟩
+    step with decompose88_spec havx a1 a0 ha as ⟨o1, o2, hout⟩
     exact fin (o1, o2) hout
   · have hg : γ = 261888 := by
       have : G2.val ≠ i1.val := fun e => heq (IScalar.eq_of_val_eq e)
       omega
     subst hg
-    step with decompose32_spec a1 a0 ha as ⟨o1, o2, hout⟩
+    step with decompose32_spec havx a1 a0 ha as ⟨o1, o2, hout⟩
     exact fin (o1, o2) hout
 
 theorem set_get_self {α : Type} (v : Slice α) (i : Usize) (x : α) (h : i.val < (v.set i x).val.length) :
@@ -170,7 +170,7 @@ set_option maxHeartbeats 2000000 in
 /-- `attempt`'s second loop writes row `i` of `w`'s low parts to `w0`, its
 high parts to `w1`, and `w1Encode` of the high parts, packed, to
 `w1_packed`. -/
-theorem w_rows_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
+theorem w_rows_spec (havx : MlDsaRoutines.HasAvx2) {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
     (K L W1P : Usize) (G2 : I32) (γ B : ℕ)
     (hW1P : P.W1_PACKED = ok W1P) (hG : P.GAMMA2 = ok G2) (hγ : (γ : ℤ) = G2.val)
     (hγv : (γ = 95232 ∧ W1P.val = 192 ∧ B = 43) ∨ (γ = 261888 ∧ W1P.val = 128 ∧ B = 15))
@@ -237,7 +237,7 @@ theorem w_rows_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
       intro m hm
       rw [hs1, MlDsaKeygen.drop_get]
     have hq : q = 8380417 := rfl
-    step with pointwiseAcc_spec mp s s1 (by rw [hsL, hs1L]) (by rw [hsL]; exact hL)
+    step with pointwiseAcc_spec havx mp s s1 (by rw [hsL, hs1L]) (by rw [hsL]; exact hL)
       (fun m hm j hj => by
         rw [hsL] at hm
         obtain ⟨p, hp, rfl⟩ := layout_surj j hj
@@ -253,12 +253,12 @@ theorem w_rows_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
     subst hback1
     rw [set_get_self] at hmp1
     subst mp1
-    step with mldsa_intt_spec a2 (fun j hj => (ha2 j hj).2) as ⟨a5, ha5, ha5b⟩
+    step with mldsa_intt_spec havx a2 (fun j hj => (ha2 j hj).2) as ⟨a5, ha5, ha5b⟩
     step as ⟨mp2, back2, hmp2, hback2⟩
     subst hback2
     rw [set_get_self] at hmp2
     subst mp2
-    step with mldsa_caddq_spec a5 (fun j hj => lt_of_le_of_lt (ha5b j hj) (by norm_num)) as ⟨a6, ha6⟩
+    step with mldsa_caddq_spec havx a5 (fun j hj => lt_of_le_of_lt (ha5b j hj) (by norm_num)) as ⟨a6, ha6⟩
     step as ⟨mp3, back3, hmp3, hback3⟩
     subst hback3
     step as ⟨mp4, back4, hmp4, hback4⟩
@@ -284,7 +284,7 @@ theorem w_rows_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
       (fun j hj => (ha2 j hj).1) ha5 ha6
     have hco : ∀ j (hj : j < 256), coeff a6 hcan ⟨j, hj⟩ = (wRow (Ahat[it.start.val]!) yHat)[j]! := fun j hj => by
       rw [coeff_of_nonneg a6 hcan ⟨j, hj⟩ (h6n j hj).1, hrowEq j hj]
-    step with decompose_spec P G2 hG γ hγ hγ' mp3 a6 hcan as ⟨hi', lo', hdec⟩
+    step with decompose_spec havx P G2 hG γ hγ hγ' mp3 a6 hcan as ⟨hi', lo', hdec⟩
     simp only [hW1P, bind_ok]
     have hW1 : W1P.val ≤ 192 := by omega
     have hi5b : it.start.val * W1P.val ≤ 1024 := le_trans (Nat.mul_le_mul_right _ (by omega)) hKW
@@ -390,7 +390,7 @@ set_option maxHeartbeats 2000000 in
 /-- `attempt`'s third loop computes each row of `z = y + c s₁`, stops as soon
 as a coefficient's `‖·‖∞` reaches `γ₁ - β`, and otherwise packs the row after
 `c̃`. -/
-theorem z_rows_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
+theorem z_rows_spec (havx : MlDsaRoutines.HasAvx2) {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
     (CT KL L ZP : Usize) (G B : I32) (bits : U32)
     (hZ : P.Z_PACKED = ok ZP) (hG : P.GAMMA1 = ok G) (hB : P.BETA = ok B) (hbits : P.GAMMA1_BITS = ok bits)
     (hbv : bits.val = 17 ∨ bits.val = 19) (hZP : ZP.val = 32 * (bits.val + 1))
@@ -437,8 +437,8 @@ theorem z_rows_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
     step as ⟨mp, hmp⟩
     have hmpv : mp = expanded.val[KL.val + it.start.val]! := by
       rw [hmp, ← getElem!_pos expanded.val _ (by omega), hi2]
-    step with mldsa_pointwise_spec tg a mp hab (by rw [hmpv]; exact (hs1 _ hm).2) as ⟨a1, ha1, ha1b⟩
-    step with mldsa_intt_spec a1 ha1b as ⟨a2, ha2, ha2b⟩
+    step with mldsa_pointwise_spec havx tg a mp hab (by rw [hmpv]; exact (hs1 _ hm).2) as ⟨a1, ha1, ha1b⟩
+    step with mldsa_intt_spec havx a1 ha1b as ⟨a2, ha2, ha2b⟩
     have hcs := cs_row a mp a1 a2 cHat (s1Hat[it.start.val]!) ha (by rw [hmpv]; exact (hs1 _ hm).1) ha1 ha2
     step as ⟨mp1, hmp1⟩
     have hmp1v : mp1 = y.val[it.start.val]! := by
@@ -447,7 +447,7 @@ theorem z_rows_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
       fun j hj => by rw [hmp1v]; exact hy _ hm j hj
     step with add_spec a2 mp1 ha2b (fun j hj => by
       rw [(hyv j hj).1]; exact le_trans (hyv j hj).2 (by norm_num)) as ⟨t1, ht1⟩
-    step with mldsa_reduce_spec t1 (fun j hj => by
+    step with mldsa_reduce_spec havx t1 (fun j hj => by
       rw [ht1 j hj, (hyv j hj).1, show (2 : ℤ) ^ 24 = 16777216 by norm_num]
       have h1 := abs_le.mp (ha2b j hj)
       have h2 := abs_le.mp (hyv j hj).2
@@ -468,7 +468,7 @@ theorem z_rows_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
     have hi6lt : i6.val < 2 ^ 31 := by
       have : (i6.val : ℤ) < 2 ^ 31 := by rw [hi6v]; omega
       exact_mod_cast this
-    step with chknorm_spec a3 i6 hi6lt (fun j hj => lt_of_le_of_lt (ha3 j hj).2 (by norm_num)) as ⟨i7, hi7⟩
+    step with chknorm_spec havx a3 i6 hi6lt (fun j hj => lt_of_le_of_lt (ha3 j hj).2 (by norm_num)) as ⟨i7, hi7⟩
     step with rejected_spec i7 as ⟨b, hb⟩
     split_ifs with hbt
     · simp only [WP.spec_ok]
@@ -578,7 +578,7 @@ set_option maxHeartbeats 4000000 in
 soon as `‖r₀‖∞` reaches `γ₂ - β`, then each row of `c t₀` and stops as soon as
 `‖c t₀‖∞` reaches `γ₂`, and otherwise leaves `r₀ + c t₀`, whose comparisons
 with `±γ₂` are `MakeHint(-c t₀, w - c s₂ + c t₀)`. -/
-theorem r_rows_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
+theorem r_rows_spec (havx : MlDsaRoutines.HasAvx2) {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
     (K L KL : Usize) (G2 B : I32) (γ β : ℕ)
     (hG : P.GAMMA2 = ok G2) (hB : P.BETA = ok B) (hγ : (γ : ℤ) = G2.val) (hβ : (β : ℤ) = B.val)
     (hγv : γ = 95232 ∨ γ = 261888) (hβv : β ≤ 1000)
@@ -636,8 +636,8 @@ theorem r_rows_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
     step as ⟨mp, hmp⟩
     have hmpv : mp = expanded.val[KL.val + L.val + it.start.val]! := by
       rw [hmp, ← getElem!_pos expanded.val _ (by omega), hi2, hi1]
-    step with mldsa_pointwise_spec tg a mp hab (by rw [hmpv]; exact (hs2 _ hi).2) as ⟨a1, ha1, ha1b⟩
-    step with mldsa_intt_spec a1 ha1b as ⟨a2, ha2, ha2b⟩
+    step with mldsa_pointwise_spec havx tg a mp hab (by rw [hmpv]; exact (hs2 _ hi).2) as ⟨a1, ha1, ha1b⟩
+    step with mldsa_intt_spec havx a1 ha1b as ⟨a2, ha2, ha2b⟩
     have hcs2 := cs_row a mp a1 a2 cHat (s2Hat[it.start.val]!) ha (by rw [hmpv]; exact (hs2 _ hi).1) ha1 ha2
     step as ⟨mp1, back, hmp1, hback⟩
     subst hback
@@ -651,7 +651,7 @@ theorem r_rows_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
     subst hback1
     rw [set_get_self] at hmp3
     subst mp3
-    step with mldsa_reduce_spec mp2 (fun j hj => by
+    step with mldsa_reduce_spec havx mp2 (fun j hj => by
       have h1 := abs_le.mp (ha2b j hj)
       have h2 := abs_le.mp (hlob it.start.val j)
       rw [hmp2 j hj, hlo j hj, show (2 : ℤ) ^ 24 = 16777216 by norm_num]
@@ -690,7 +690,7 @@ theorem r_rows_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
     have hi6lt : i6.val < 2 ^ 31 := by
       have : (i6.val : ℤ) < 2 ^ 31 := by rw [hi6v]; omega
       exact_mod_cast this
-    step with chknorm_spec a3 i6 hi6lt (fun j hj => lt_of_le_of_lt (ha3 j hj).2 (by norm_num)) as ⟨i7, hi7⟩
+    step with chknorm_spec havx a3 i6 hi6lt (fun j hj => lt_of_le_of_lt (ha3 j hj).2 (by norm_num)) as ⟨i7, hi7⟩
     step with rejected_spec i7 as ⟨b, hb⟩
     split_ifs with hbt
     · simp only [WP.spec_ok]
@@ -718,10 +718,10 @@ theorem r_rows_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
       step as ⟨mp5, hmp5⟩
       have hmp5v : mp5 = expanded.val[KL.val + L.val + K.val + it.start.val]! := by
         rw [hmp5, ← getElem!_pos expanded.val _ (by omega), hi9, hi8, hi1]
-      step with mldsa_pointwise_spec a2 a mp5 hab (by rw [hmp5v]; exact (ht0 _ hi).2) as ⟨a4, ha4, ha4b⟩
-      step with mldsa_intt_spec a4 ha4b as ⟨a5, ha5, ha5b⟩
+      step with mldsa_pointwise_spec havx a2 a mp5 hab (by rw [hmp5v]; exact (ht0 _ hi).2) as ⟨a4, ha4, ha4b⟩
+      step with mldsa_intt_spec havx a4 ha4b as ⟨a5, ha5, ha5b⟩
       have hct0 := cs_row a mp5 a4 a5 cHat (t0Hat[it.start.val]!) ha (by rw [hmp5v]; exact (ht0 _ hi).1) ha4 ha5
-      step with mldsa_reduce_spec a5 (fun j hj => le_trans (ha5b j hj) (by norm_num)) as ⟨a6, ha6⟩
+      step with mldsa_reduce_spec havx a5 (fun j hj => le_trans (ha5b j hj) (by norm_num)) as ⟨a6, ha6⟩
       have hz6 : ∀ j < 256, ofInt (a6.val[j]!).val = (csRow cHat (t0Hat[it.start.val]!))[j]! := fun j hj => by
         rw [ofInt_of_modEq (ha6 j hj).1, ← toPoly_get _ _ hj, hct0 j hj, csRow]
       have hcen6 : ∀ j < 256, ((γ : ℤ) ≤ |(a6.val[j]!).val| ↔
@@ -734,7 +734,7 @@ theorem r_rows_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
       have hi10lt : i10.val < 2 ^ 31 := by
         have : (i10.val : ℤ) < 2 ^ 31 := by rw [hi10v]; omega
         exact_mod_cast this
-      step with chknorm_spec a6 i10 hi10lt (fun j hj => lt_of_le_of_lt (ha6 j hj).2 (by norm_num)) as ⟨i11, hi11⟩
+      step with chknorm_spec havx a6 i10 hi10lt (fun j hj => lt_of_le_of_lt (ha6 j hj).2 (by norm_num)) as ⟨i11, hi11⟩
       step with rejected_spec i11 as ⟨b1, hb1⟩
       split_ifs with hbt1
       · simp only [WP.spec_ok]
@@ -1205,7 +1205,7 @@ set_option maxHeartbeats 8000000 in
 /-- One attempt: the checks pass just if `z`'s, `r₀`'s, and `c t₀`'s norms and
 the hints' count are in bounds, and then the signature is `c̃`, `z` packed,
 and the hints packed. -/
-theorem attempt_rust_spec (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
+theorem attempt_rust_spec (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
     (K L ZP CT OM W1P TAU : Usize) (G2 G B : I32) (bits : U32)
     (hK : P.K = ok K) (hL : P.L = ok L) (hZ : P.Z_PACKED = ok ZP) (hCT : P.CTILDE_LEN = ok CT)
     (hO : P.OMEGA = ok OM) (hW1P : P.W1_PACKED = ok W1P) (hG2 : P.GAMMA2 = ok G2) (hT : P.TAU = ok TAU)
@@ -1260,7 +1260,7 @@ theorem attempt_rust_spec (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.Par
   step as ⟨kl, hkl⟩
   step as ⟨s, back, hs, hsl, hback⟩
   have hyl : yv.length = L.val := by rw [hyv]; simp [expandMask, hpl]
-  step with expand_mask_spec h P L bits ZP hL ⟨by omega, hL7⟩ hbits hbv hZ hZP rho kappa hk s hsl p hpl hpγ1
+  step with expand_mask_spec havx h P L bits ZP hL ⟨by omega, hL7⟩ hbits hbv hZ hZP rho kappa hk s hsl p hpl hpγ1
     as ⟨y', hy'l, hy'⟩
   have hb1 : (back y').val = y'.val ++ scratch.val.drop L.val := by
     rw [hback, setSlice!_split _ _ _ (by rw [show y'.val.length = y'.length from rfl, hy'l, hscl, hsc]; omega),
@@ -1287,7 +1287,7 @@ theorem attempt_rust_spec (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.Par
   have hy2 : ∀ m < L.val, ∀ j < 256, (((back y').val[m]!).val[j]!).val = (yv[m]!)[j]! := fun m hm j hj => by
     rw [hb1get m hm, hy' m hm j hj]
   have hp19 : (2 : ℤ) ^ bits.val ≤ 2 ^ 19 := pow_le_pow_right₀ (by norm_num) (by omega)
-  step with ntt_y_spec L (back y') (by rw [hb1l, hsc]; omega) (fun m hm j hj => by
+  step with ntt_y_spec havx L (back y') (by rw [hb1l, hsc]; omega) (fun m hm j hj => by
       rw [hy2 m hm j hj]; exact le_trans (hyb m hm j hj) (le_trans hp19 (by norm_num))) as
     ⟨sc2, hsc2l, hsc2lo, hsc2hi⟩
   step as ⟨i2L, hi2L⟩
@@ -1309,7 +1309,7 @@ theorem attempt_rust_spec (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.Par
       rw [hyget _ (by omega), hsc2lo m hm, hy2 m hm j hj]
       exact ⟨rfl, le_trans (hyb m hm j hj) hp19⟩
   have hwK : w.length = 2 * K.val := by rw [hwl, hsc2l, hb1l, hsc, hi2L]; omega
-  step with w_rows_spec P K L W1P G2 γ Bw hW1P hG2 hγ hγv hLv hKv hKW expanded (by omega) Ahat hAl hA
+  step with w_rows_spec havx P K L W1P G2 γ Bw hW1P hG2 hγ hγv hLv hKv hKW expanded (by omega) Ahat hAl hA
     y (by rw [hyl', hi2L]) yHat hyHl hyhat w0 w1 hw0l (by rw [hw1l, hwK]; omega) _
     as ⟨w01, w11, wp1, hw01l, hw11l, hwrow, hwp⟩
   step with sponge_new_spec 136#usize (by decide) 31#u8 as ⟨sp, hsp⟩
@@ -1347,14 +1347,14 @@ theorem attempt_rust_spec (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.Par
     rfl
   step with sample_in_ball_spec h P TAU hT hTv s9 bound c (by rw [hct]; exact hc) as ⟨cr, hcr⟩
   have hcb := sampleInBall_bound _ _ _ c hc
-  step with mldsa_ntt_spec cr (fun k hk => by rw [hcr k hk]; exact le_trans (hcb k hk) (by norm_num))
+  step with mldsa_ntt_spec havx cr (fun k hk => by rw [hcr k hk]; exact le_trans (hcb k hk) (by norm_num))
     as ⟨a1, ha1, ha1b⟩
   rw [toPoly_toRq cr c hcr] at ha1
   have hB0 : 0 ≤ B.val := by rw [hBη]; positivity
   have hkl' : kl.val = K.val * L.val := hkl
   have hKL56 : K.val * L.val ≤ 56 := Nat.mul_le_mul hKv hL7 |>.trans (by norm_num)
   have hsigZ : CT.val + ZP.val * L.val ≤ sig.length := by rw [hsig, Nat.mul_comm]; omega
-  step with z_rows_spec P CT kl L ZP G B bits hZ hG hB hbits hbv hZP hGv ⟨hB0, hBv⟩ expanded
+  step with z_rows_spec havx P CT kl L ZP G B bits hZ hG hB hbits hbv hZP hGv ⟨hB0, hBv⟩ expanded
     (by rw [hkl']; omega) (by rw [hkl']; omega) s1Hat (by rw [hkl']; exact hS1) y (by rw [hyl', hi2L]; omega) yv
     hylo a1 (ntt (toRq c)) ha1 ha1b sig hsigZ low.generic.mldsa_poly.MldsaPoly.ZERO
     as ⟨sig1, tmp, acc, hsig1l, hacc, hsig1⟩
@@ -1371,7 +1371,7 @@ theorem attempt_rust_spec (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.Par
         |e| ≤ ((TAU.val * η : ℕ) : ℤ) := fun i hi j hj => by
       obtain ⟨h1, h2⟩ := cs_bound TAU.val bound hTv _ c (s2[i]!) η hc (hs2 i hi).2 j hj
       exact ⟨negmul c (s2[i]!) j, by rw [csRow, (hs2 i hi).1]; exact h1, by push_cast; exact h2⟩
-    step with r_rows_spec P K L kl G2 B γ (TAU.val * η) hG2 hB hγ hβ hγ' hβv expanded (by rw [hkl']; omega)
+    step with r_rows_spec havx P K L kl G2 B γ (TAU.val * η) hG2 hB hγ hβ hγ' hβv expanded (by rw [hkl']; omega)
       (by rw [hkl']; omega) s2Hat t0Hat (by rw [hkl']; exact hS2) (by rw [hkl']; exact hT0) a1 (ntt (toRq c))
       ha1 ha1b hcs (fun i => wRow (Ahat[i]!) yHat) w01 hw01l (fun i hi j hj => (hwrow i hi j hj).1) tmp
       as ⟨w02, acc1, hw02l, hacc1, hhint⟩
@@ -1425,4 +1425,4 @@ theorem attempt_rust_spec (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.Par
 
 end MlDsaSign
 
-end rind.aarch64
+end rind.x86_64

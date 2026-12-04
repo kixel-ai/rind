@@ -1,8 +1,8 @@
-import Rind.Aarch64.MlDsaBall
+import Rind.X86_64.MlDsaBall
 import Rind.MlDsaSample
 
 /-!
-# ML-DSA's `ExpandA` on aarch64
+# ML-DSA's `ExpandA` on x86_64
 
 `expand_a` computes FIPS 204's `ExpandA` (Algorithm 32) whenever each
 `RejNTTPoly` finishes within the bytes of SHAKE128 output a bound allows. rind
@@ -14,7 +14,7 @@ every lane has 256 coefficients; each keeps `accepted`'s first 256
 
 open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa rind.spec.s2n
 
-namespace rind.aarch64
+namespace rind.x86_64
 
 namespace MlDsaExpand
 
@@ -260,15 +260,15 @@ theorem rej_loop_spec (W : List ℕ) (buf : Slice U8) (hb : buf.length % 3 = 0) 
 /-- `mldsa_rej_uniform_vartime` adds `buf`'s candidates to the ones of `W`
 that `r` holds: through s2n-bignum's routine on a fresh polynomial and whole
 24-byte blocks, through the portable loop otherwise. -/
-theorem rej_uniform_spec (W : List ℕ) (r : Coeffs) (offset : Usize) (buf : Slice U8)
+theorem rej_uniform_spec (havx : MlDsaRoutines.HasAvx2) (W : List ℕ) (r : Coeffs) (offset : Usize) (buf : Slice U8)
     (hb : buf.length % 3 = 0) (hbm : buf.length ≤ 840) (hf : Filled W r offset.val) :
-    low.aarch64.mldsa.mldsa_rej_uniform_vartime r offset buf ⦃ res =>
+    low.x86_64.mldsa.mldsa_rej_uniform_vartime r offset buf ⦃ res =>
       Filled (W ++ acc buf.val) res.2 res.1.val ⦄ := by
   have generic : low.generic.mldsa_poly.mldsa_rej_uniform_vartime r offset buf ⦃ res =>
       Filled (W ++ acc buf.val) res.2 res.1.val ⦄ := by
     apply rej_loop_spec W buf hb hbm r offset 0#usize (by simp) (by simp)
     simpa [acc, accB, accepted, bv] using hf
-  refine rej_uniform_dispatch r offset buf _ (fun h0 h24 c r1 hc hr1 => ?_) generic
+  refine rej_uniform_dispatch havx r offset buf _ (fun h0 h24 c r1 hc hr1 => ?_) generic
   have hW : W = [] := List.length_eq_zero_iff.mp (by have := hf.1; omega)
   subst hW
   rw [rejOut_eq _ (by omega)] at hc hr1
@@ -435,7 +435,7 @@ def Lane (M : List Byte) (c : ℕ) (p : Coeffs) (f : Usize) : Prop :=
 /-! ## A further block per lane -/
 
 /-- The block loop reads each lane's next 168 bytes into its polynomial. -/
-theorem block_loop_spec (M : ℕ → List Byte) (done1 count : Usize) (c : ℕ) (hc3 : c % 3 = 0)
+theorem block_loop_spec (havx : MlDsaRoutines.HasAvx2) (M : ℕ → List Byte) (done1 count : Usize) (c : ℕ) (hc3 : c % 3 = 0)
     (hcount : count.val ≤ 8) (block : Std.Array (Std.Array U8 168#usize) 8#usize)
     (hblock : ∀ n < count.val, bv (block.val[n]!).val = (rind.spec.shake128 (M n) (c + 168)).drop c)
     (a : Slice Coeffs) (ha : done1.val + count.val ≤ a.length) (filled : Std.Array Usize 8#usize)
@@ -475,7 +475,7 @@ theorem block_loop_spec (M : ℕ → List Byte) (done1 count : Usize) (c : ℕ) 
     have hsl : a1.to_slice.length = 168 := by
       show a1.to_slice.val.length = 168
       rw [Std.Array.val_to_slice]; exact a1.property
-    step with rej_uniform_spec (accB (rind.spec.shake128 (M it.start.val) c)) mp i1 a1.to_slice
+    step with rej_uniform_spec havx (accB (rind.spec.shake128 (M it.start.val) c)) mp i1 a1.to_slice
       (by rw [hsl]) (by rw [hsl]; omega) (by rw [hmp', hi1']; exact hlane) as ⟨i2, a2, hf2⟩
     step as ⟨a3, ha3⟩
     have hacc : acc a1.to_slice.val = accB ((rind.spec.shake128 (M it.start.val) (c + 168)).drop c) := by
@@ -514,7 +514,7 @@ theorem block_loop_spec (M : ℕ → List Byte) (done1 count : Usize) (c : ℕ) 
 /-! ## The first 840 bytes per lane -/
 
 /-- The first loop reads each lane's first 840 bytes into its polynomial. -/
-theorem first_loop_spec (M : ℕ → List Byte) (done1 count : Usize) (hcount : count.val ≤ 8)
+theorem first_loop_spec (havx : MlDsaRoutines.HasAvx2) (M : ℕ → List Byte) (done1 count : Usize) (hcount : count.val ≤ 8)
     (buf : Std.Array (Std.Array U8 840#usize) 8#usize)
     (hbuf : ∀ n < count.val, bv (buf.val[n]!).val = rind.spec.shake128 (M n) 840)
     (a : Slice Coeffs) (ha : done1.val + count.val ≤ a.length) (filled : Std.Array Usize 8#usize) :
@@ -546,7 +546,7 @@ theorem first_loop_spec (M : ℕ → List Byte) (done1 count : Usize) (hcount : 
     have hsl : a1.to_slice.length = 840 := by
       show a1.to_slice.val.length = 840
       rw [Std.Array.val_to_slice]; exact a1.property
-    step with rej_uniform_spec [] mp 0#usize a1.to_slice (by rw [hsl]) (by rw [hsl])
+    step with rej_uniform_spec havx [] mp 0#usize a1.to_slice (by rw [hsl]) (by rw [hsl])
       ⟨by simp, fun k hk => by simp at hk⟩ as ⟨i2, a2, hf2⟩
     step as ⟨a3, ha3⟩
     have hacc : acc a1.to_slice.val = accB (rind.spec.shake128 (M it.start.val) 840) := by
@@ -579,7 +579,7 @@ theorem first_loop_spec (M : ℕ → List Byte) (done1 count : Usize) (hcount : 
 
 /-- The unpacking loop puts entries `done1` to `done1 + count - 1` in the
 NTT's order and leaves the rest. -/
-theorem unpack_loop_spec (a : Slice Coeffs) (done1 count : Usize) (ha : done1.val + count.val ≤ a.length) :
+theorem unpack_loop_spec (havx : MlDsaRoutines.HasAvx2) (a : Slice Coeffs) (done1 count : Usize) (ha : done1.val + count.val ≤ a.length) :
     mid.mldsa.expand_a_loop0_loop3 { start := 0#usize, «end» := count } a done1 ⦃ r =>
       r.length = a.length ∧
       (∀ idx, idx < done1.val ∨ done1.val + count.val ≤ idx → r.val[idx]! = a.val[idx]!) ∧
@@ -599,7 +599,7 @@ theorem unpack_loop_spec (a : Slice Coeffs) (done1 count : Usize) (ha : done1.va
     have hgl' : g.val.length = a.length := hgl
     step as ⟨i, hi⟩
     step as ⟨mp, back, hmp, hback⟩
-    step with mldsa_nttunpack_spec mp as ⟨mp1, hmp1⟩
+    step with mldsa_nttunpack_spec havx mp as ⟨mp1, hmp1⟩
     have hmpa : mp = a.val[done1.val + it.start.val]! := by
       rw [hmp, ← getElem!_pos g.val _ (by rw [hgl', hi]; omega), hi, hrest _ (Or.inr (by omega))]
     refine ⟨by rw [he1]; exact he', hst, by omega, ?_, fun idx hidx => ?_, fun n hn k hk => ?_⟩
@@ -657,7 +657,7 @@ theorem lane_short (M : List Byte) (bound L : ℕ) (P : List Zq)
 /-- Squeezing a block per lane until every lane holds 256 candidates leaves
 each with `RejNTTPoly`'s coefficients, when each finishes within `bound`
 bytes. -/
-theorem fill_loop_spec (h : RunsSha3) (M : ℕ → List Byte) (bound : ℕ) (P : ℕ → List Zq)
+theorem fill_loop_spec (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (M : ℕ → List Byte) (bound : ℕ) (P : ℕ → List Zq)
     (done1 count : Usize) (hcount : 1 ≤ count.val ∧ count.val ≤ 8)
     (hP : ∀ n < count.val, rejNTTLoop [] (rind.spec.shake128 (M n) bound) = some (P n))
     (a0 : Slice Coeffs) (ha0 : done1.val + count.val ≤ a0.length) :
@@ -705,7 +705,7 @@ theorem fill_loop_spec (h : RunsSha3) (M : ℕ → List Byte) (bound : ℕ) (P :
     obtain ⟨n0, hn0, hf0⟩ := hsome
     have hmb := lane_short (M n0) bound _ (P n0) (hP n0 hn0) _ _ (hl n0 hn0) hf0
     step with shake8x_squeeze_spec h (N := 168#usize) (by decide) (by decide) xof M (5 + m) hx _ as ⟨xof1, block1, hx1l, hx1, hblk⟩
-    step with block_loop_spec M done1 count (840 + 168 * m) (by omega) hcount.2 block1
+    step with block_loop_spec havx M done1 count (840 + 168 * m) (by omega) hcount.2 block1
       (fun n hn => by
         rw [hblk n (by omega)]
         show _ = (sponge 168 shakePad (M n) _).drop _
@@ -719,7 +719,7 @@ theorem fill_loop_spec (h : RunsSha3) (M : ℕ → List Byte) (bound : ℕ) (P :
 
 /-- The batch loop fills each entry from `done1` on with `RejNTTPoly`'s
 coefficients on its seed, eight lanes of SHAKE128 at a time. -/
-theorem batches_spec (h : RunsSha3) (rho : Std.Array U8 32#usize) (l total : Usize) (hl : 0 < l.val)
+theorem batches_spec (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (rho : Std.Array U8 32#usize) (l total : Usize) (hl : 0 < l.val)
     (htot : total.val ≤ 64) (bound : ℕ) (P : ℕ → List Zq)
     (hP : ∀ idx < total.val,
       rejNTTLoop [] (rind.spec.shake128 (seed (bv rho.val) l.val idx) bound) = some (P idx)) :
@@ -767,10 +767,10 @@ theorem batches_spec (h : RunsSha3) (rho : Std.Array U8 32#usize) (l total : Usi
       ⟨by rw [hsl]; exact hc1.1, by rw [hsl]; exact hc1.2⟩ as ⟨xof, hxl, hx⟩
     step with shake8x_squeeze_spec h (N := 840#usize) (by decide) (by decide) xof _ 0 hx _
       as ⟨xof1, buf1, hx1l, hx1, hbuf⟩
-    step with first_loop_spec (fun j => bv (s.val[j]!).val) done1 count hc1.2 buf1
+    step with first_loop_spec havx (fun j => bv (s.val[j]!).val) done1 count hc1.2 buf1
       (fun n hn => by rw [hbuf n (by rw [hxl, hsl]; exact hn)]; rfl) a (by omega) _
       as ⟨a3, filled1, ha3l, ha3u, ha3⟩
-    step with fill_loop_spec h (fun j => bv (s.val[j]!).val) bound (fun n => P (done1.val + n)) done1 count hc1
+    step with fill_loop_spec havx h (fun j => bv (s.val[j]!).val) bound (fun n => P (done1.val + n)) done1 count hc1
       (fun n hn => by
         show rejNTTLoop [] (rind.spec.shake128 (bv (s.val[n]!).val) bound) = some (P (done1.val + n))
         rw [hMs n hn]
@@ -778,7 +778,7 @@ theorem batches_spec (h : RunsSha3) (rho : Std.Array U8 32#usize) (l total : Usi
       a3 (by omega) 0 a3 xof1 filled1 rfl (fun _ _ => rfl) (by rw [hx1l, hxl, hsl])
       (by simpa using hx1) (fun n hn => by simpa using ha3 n hn)
       as ⟨a4, ha4l, ha4u, ha4⟩
-    step with unpack_loop_spec a4 done1 count (by omega) as ⟨a5, ha5l, ha5u, ha5⟩
+    step with unpack_loop_spec havx a4 done1 count (by omega) as ⟨a5, ha5l, ha5u, ha5⟩
     step as ⟨done2, hdone2⟩
     refine ⟨by rw [ha5l]; omega, by omega, fun idx hidx k hk => ?_, by omega⟩
     by_cases hlo : idx < done1.val
@@ -855,7 +855,7 @@ theorem seed_eq (rho : List Byte) (L idx : ℕ) :
 
 /-- `expand_a` writes FIPS 204's `ExpandA`, entry `(i, j)` at index `i ℓ + j`,
 whenever each `RejNTTPoly` finishes within the bound. -/
-theorem expand_a_spec (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (K L : Usize)
+theorem expand_a_spec (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (K L : Usize)
     (hK : P.K = ok K) (hL : P.L = ok L) (hKv : K.val ≤ 8) (hLv : 0 < L.val ∧ L.val ≤ 8)
     (rho : Std.Array U8 32#usize) (a : Slice Coeffs) (ha : a.length = K.val * L.val)
     (p : Params) (b : Bounds) (hpk : p.k = K.val) (hpl : p.ℓ = L.val) (Ahat : List (List Poly))
@@ -885,7 +885,7 @@ theorem expand_a_spec (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.Params 
   unfold mid.mldsa.expand_a
   simp only [hK, hL, bind_ok]
   step as ⟨total, htotal⟩
-  step with batches_spec h rho L total hLv.1 (by rw [htotal]; exact htot) b.rejNTT Pf
+  step with batches_spec havx h rho L total hLv.1 (by rw [htotal]; exact htot) b.rejNTT Pf
     (fun idx hidx => (hPe idx (by rw [htotal] at hidx; exact hidx)).1) a 0#usize (by rw [ha, htotal])
     (by simp) (fun idx hidx => by simp at hidx) as ⟨r, hrl, hr⟩
   refine ⟨by rw [hrl, htotal, ha], fun i hi j hj k hk => ?_⟩
@@ -899,4 +899,4 @@ theorem expand_a_spec (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.Params 
 
 end MlDsaExpand
 
-end rind.aarch64
+end rind.x86_64

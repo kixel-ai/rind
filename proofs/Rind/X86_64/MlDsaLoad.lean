@@ -1,7 +1,7 @@
-import Rind.Aarch64.MlDsaKeyPair
+import Rind.X86_64.MlDsaKeyPair
 
 /-!
-# ML-DSA's expanded private key loading on aarch64
+# ML-DSA's expanded private key loading on x86_64
 
 `mldsa::KeyPair::from_secret_key` loads a private key without its seed,
 checking it as mldsa-native's `mld_sign_pk_from_sk` does (`SkValid`): it
@@ -25,7 +25,7 @@ states it.
 
 open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa
 
-namespace rind.aarch64
+namespace rind.x86_64
 
 open MlKemCoding MlDsaRoutines MlDsaPack MlDsaKeygen MlDsaVerify MlDsaComputeT MlDsaExpand MlDsaVerifyFips
   MlDsaApi MlDsaKeyPair
@@ -364,7 +364,7 @@ def skEta (sk : List U8) (EP η i : ℕ) : IPoly :=
 /-- `public_key_from_secret`'s loop unpacks the `n` polynomials of `s₁ ‖ s₂`
 into `expanded` from `kl`, and its flag is zero just if each coefficient lies
 within `η`. -/
-theorem pkfs_loop_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (EP : Usize) (E : I32)
+theorem pkfs_loop_spec (havx : MlDsaRoutines.HasAvx2) {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (EP : Usize) (E : I32)
     (hE : P.ETA = ok E) (hEP : P.ETA_PACKED = ok EP) (hEv : E.val = 2 ∨ E.val = 4)
     (hEPv : EP.val = 32 * bitlen (2 * E.val.toNat)) (n : ℕ) (hn : n ≤ 15) (sk : Slice U8)
     (hskl : 128 + EP.val * n ≤ sk.length) (kl : Usize) (expanded : Slice Coeffs)
@@ -440,7 +440,7 @@ theorem pkfs_loop_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (
       have hi8lt : i8.val < 2 ^ 31 := by
         have : (i8.val : ℤ) < 2 ^ 31 := by rw [hi8]; omega
         exact_mod_cast this
-      step with chknorm_spec mp2 i8 hi8lt habs as ⟨i9, hi9⟩
+      step with chknorm_spec havx mp2 i8 hi8lt habs as ⟨i9, hi9⟩
       refine ⟨by rw [he1]; exact he', hst, hj, ?_, ?_, ?_, ?_⟩
       · simp [Slice.length, hbk, hexl]
       · intro k hk c hc
@@ -560,7 +560,7 @@ set_option maxHeartbeats 1000000 in
 /-- `public_key_from_secret` writes the public key private key `sk` gives, and
 returns `true` just if `sk` passes mldsa-native's checks, leaving in `expanded`
 what `sign_internal` reads of it. -/
-theorem public_key_from_secret_spec (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+theorem public_key_from_secret_spec (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (K L EP : Usize) (E : I32)
     (hK : P.K = ok K) (hL : P.L = ok L) (hE : P.ETA = ok E) (hEP : P.ETA_PACKED = ok EP)
     (hKv : K.val ≤ 8) (hLv : L.val = 4 ∨ L.val = 5 ∨ L.val = 7) (hEv : E.val = 2 ∨ E.val = 4)
@@ -583,8 +583,8 @@ theorem public_key_from_secret_spec (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt
   have hEP8 : EP.val ≤ 128 := by
     rw [hEPv]; rcases hEv with h2 | h2 <;> rw [h2] <;> decide
   have hEPp : EP.val = 32 * bitlen (2 * p.η) := by rw [hEPv, hpη]
-  have hct := compute_t_spec P K L hK hL hKv hLv
-  have hloop := pkfs_loop_spec P EP E hE hEP hEv hEPv
+  have hct := compute_t_spec havx P K L hK hL hKv hLv
+  have hloop := pkfs_loop_spec havx P EP E hE hEP hEv hEPv
   unfold mid.mldsa.public_key_from_secret
   obtain ⟨g, hg⟩ := hmcdt
   simp only [hg, hK, hL, bind_ok, lift, Std.Array.to_slice_mut, mid.mldsa.SEED_LEN]
@@ -614,7 +614,7 @@ theorem public_key_from_secret_spec (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt
   have hs3e : ∀ j < L.val, ∀ c < 256, ((s3.val[j]!).val[c]!).val = (skEta sk.val EP.val E.val.toNat j)[c]! := by
     intro j hj c hc
     rw [hs3g j hj, hex1s j (by clear * - hj hi3; omega) c hc]
-  step with ntt_all_spec s3 (fun j hj c hc => by
+  step with ntt_all_spec havx s3 (fun j hj c hc => by
       have hj' : j < L.val := by rw [hs3l] at hj; exact hj
       rw [hs3e j hj' c hc]
       exact le_trans (unpack_bound _ _ hη' c hc) (by norm_num)) as ⟨s4, hs4l, hs4⟩
@@ -631,7 +631,7 @@ theorem public_key_from_secret_spec (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt
   have hrhov : bv ((Std.Array.repeat 32#usize 0#u8).from_slice sr).val = (bv sk.val).take 32 := by
     rw [hrho, hsr, List.slice, List.drop_zero, Nat.sub_zero, bv, List.map_take]
     rfl
-  step with expand_a_spec h P K L hK hL hKv ⟨by clear * - hL4; omega, by clear * - hL7; omega⟩ _ s8
+  step with expand_a_spec havx h P K L hK hL hKv ⟨by clear * - hL4; omega, by clear * - hL7; omega⟩ _ s8
     (by rw [hs8l, hi2]) p b hpk hpl Ahat (by rw [hrhov]; exact hA) as ⟨s9, hs9l, hs9⟩
   have t0p_eq : mid.mldsa.T0_PACKED = 416#usize := by unfold mid.mldsa.T0_PACKED; rfl
   rw [t0p_eq]
@@ -783,7 +783,7 @@ theorem public_key_from_secret_spec (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt
       clear * - this
       rw [abs_le]
       omega
-  step with ntt_all_spec s22 hs22bd as ⟨s23, hs23l, hs23⟩
+  step with ntt_all_spec havx s22 hs22bd as ⟨s23, hs23l, hs23⟩
   simp only [low.ct.into_public, bind_ok, WP.spec_ok]
   -- What `skDecode` gives of `sk`
   have hdec1 : (skDecode p (bv sk.val)).2.2.2.1 = s1 := by rw [skDecode_s1, ← hEPp, hpl, hpη, hs1d]
@@ -1041,7 +1041,7 @@ theorem from_secret_key_spec (hent : ∃ e, low.entry.Entry.new_secret = ok e)
     exact ⟨fun h' => absurd h' hl, fun _ => trivial⟩
 
 /-- `from_secret_key_spec` from a parameter set's constants. -/
-theorem load_set (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+theorem load_set (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hent : ∃ e, low.entry.Entry.new_secret = ok e)
     (hrc : ∃ c, low.generic.reuse_cache.ReuseCache.new
       (core.option.Option.Insts.CoreDefaultDefault (Slice low.generic.mldsa_poly.MldsaPoly)) = ok c)
@@ -1064,7 +1064,7 @@ theorem load_set (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
   obtain rfl : M = m := UScalar.eq_of_val_eq (by rw [hMv, hm, hEPv])
   have hm128 : 128 ≤ M.val := by omega
   refine from_secret_key_spec hent hrc P hpk hI hL hm128 hM E hE sk _ _ _ fun hsl sk' pk ex hsk' hpkl hel => ?_
-  have hspec := public_key_from_secret_spec h hmcdt P K L EP ETA hP.K hP.L hP.ETA hEP hKv hLv hEv hEPv sk' pk ex
+  have hspec := public_key_from_secret_spec havx h hmcdt P K L EP ETA hP.K hP.L hP.ETA hEP hKv hLv hEv hEPv sk' pk ex
     (by rw [show sk'.length = sk.length by simp [Slice.length, hsk'], hsl, hMv])
     (by rw [hpkl, hn]) (by rw [hel, hEv']; ring) p b hpk' hpl hpη Ahat (by rw [hsk']; exact hA)
   rw [hsk'] at hspec
@@ -1075,7 +1075,7 @@ of other than 4896 bytes, and one that fails mldsa-native's checks
 (`SkValid`); it keeps any other with the polynomials `sign_internal` reads,
 and its public key `pkEncode(ρ, t₁)` with the `tr` that `sk` stores, for any
 bounds within which `ExpandA(ρ)` finishes. -/
-theorem from_secret_key_87 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+theorem from_secret_key_87 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hent : ∃ e, low.entry.Entry.new_secret = ok e)
     (hrc : ∃ c, low.generic.reuse_cache.ReuseCache.new
       (core.option.Option.Insts.CoreDefaultDefault (Slice low.generic.mldsa_poly.MldsaPoly)) = ok c)
@@ -1085,11 +1085,11 @@ theorem from_secret_key_87 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = 
     (hA : expandA mlDsa87 b ((bv sk.val).take 32) = some Ahat) :
     mid.mldsa.KeyPair.from_secret_key P sk ⦃ res => Loaded sk (pkOfSk mlDsa87 Ahat (bv sk.val))
       (SkValid mlDsa87 Ahat (bv sk.val)) (Holds mlDsa87 b (bv sk.val)) res ⦄ :=
-  load_set h hmcdt hent hrc P _ _ _ _ _ _ _ _ hP hpk hI hL (by decide) (by decide) (by decide) (by decide)
+  load_set havx h hmcdt hent hrc P _ _ _ _ _ _ _ _ hP hpk hI hL (by decide) (by decide) (by decide) (by decide)
     (by decide) mlDsa87 b rfl rfl (by decide) sk Ahat hA
 
 /-- ML-DSA-65's, as `from_secret_key_87`, of 4032 bytes. -/
-theorem from_secret_key_65 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+theorem from_secret_key_65 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hent : ∃ e, low.entry.Entry.new_secret = ok e)
     (hrc : ∃ c, low.generic.reuse_cache.ReuseCache.new
       (core.option.Option.Insts.CoreDefaultDefault (Slice low.generic.mldsa_poly.MldsaPoly)) = ok c)
@@ -1099,11 +1099,11 @@ theorem from_secret_key_65 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = 
     (hA : expandA mlDsa65 b ((bv sk.val).take 32) = some Ahat) :
     mid.mldsa.KeyPair.from_secret_key P sk ⦃ res => Loaded sk (pkOfSk mlDsa65 Ahat (bv sk.val))
       (SkValid mlDsa65 Ahat (bv sk.val)) (Holds mlDsa65 b (bv sk.val)) res ⦄ :=
-  load_set h hmcdt hent hrc P _ _ _ _ _ _ _ _ hP hpk hI hL (by decide) (by decide) (by decide) (by decide)
+  load_set havx h hmcdt hent hrc P _ _ _ _ _ _ _ _ hP hpk hI hL (by decide) (by decide) (by decide) (by decide)
     (by decide) mlDsa65 b rfl rfl (by decide) sk Ahat hA
 
 /-- ML-DSA-44's, as `from_secret_key_87`, of 2560 bytes. -/
-theorem from_secret_key_44 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+theorem from_secret_key_44 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hent : ∃ e, low.entry.Entry.new_secret = ok e)
     (hrc : ∃ c, low.generic.reuse_cache.ReuseCache.new
       (core.option.Option.Insts.CoreDefaultDefault (Slice low.generic.mldsa_poly.MldsaPoly)) = ok c)
@@ -1113,7 +1113,7 @@ theorem from_secret_key_44 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = 
     (hA : expandA mlDsa44 b ((bv sk.val).take 32) = some Ahat) :
     mid.mldsa.KeyPair.from_secret_key P sk ⦃ res => Loaded sk (pkOfSk mlDsa44 Ahat (bv sk.val))
       (SkValid mlDsa44 Ahat (bv sk.val)) (Holds mlDsa44 b (bv sk.val)) res ⦄ :=
-  load_set h hmcdt hent hrc P _ _ _ _ _ _ _ _ hP hpk hI hL (by decide) (by decide) (by decide) (by decide)
+  load_set havx h hmcdt hent hrc P _ _ _ _ _ _ _ _ hP hpk hI hL (by decide) (by decide) (by decide) (by decide)
     (by decide) mlDsa44 b rfl rfl (by decide) sk Ahat hA
 
 /-- The private key `ML-DSA.KeyGen_internal(ξ)` writes passes the checks, and
@@ -1175,4 +1175,4 @@ theorem keyGen_loads (p : Params) (b : Bounds) (hη : p.η = 2 ∨ p.η = 4) (ξ
 
 end MlDsaLoad
 
-end rind.aarch64
+end rind.x86_64

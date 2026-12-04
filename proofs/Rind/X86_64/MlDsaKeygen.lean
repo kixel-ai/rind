@@ -1,24 +1,24 @@
-import Rind.Aarch64.MlDsaComputeT
-import Rind.Aarch64.MlDsaExpandS
-import Rind.Aarch64.MlDsaVerifyFips
+import Rind.X86_64.MlDsaComputeT
+import Rind.X86_64.MlDsaExpandS
+import Rind.X86_64.MlDsaVerifyFips
 import Rind.MlDsaSigning
 
 /-!
-# ML-DSA's key generation on aarch64
+# ML-DSA's key generation on x86_64
 
 `keygen` is FIPS 204's `ML-DSA.KeyGen_internal` (Algorithm 6) whenever its
 `ExpandA` and `ExpandS` finish within the bytes a bound allows: it derives
 `ρ`, `ρ'` and `K` from `H(ξ ‖ k ‖ ℓ, 128)`, samples `s₁` and `s₂`
-(`Rind.Aarch64.MlDsaExpandS`), packs them into the private key, moves `s₁`
-into the NTT domain, expands `Â` (`Rind.Aarch64.MlDsaExpand`), computes and
-packs `t₁` and `t₀` (`Rind.Aarch64.MlDsaComputeT`), and hashes the public key
+(`Rind.X86_64.MlDsaExpandS`), packs them into the private key, moves `s₁`
+into the NTT domain, expands `Â` (`Rind.X86_64.MlDsaExpand`), computes and
+packs `t₁` and `t₀` (`Rind.X86_64.MlDsaComputeT`), and hashes the public key
 into `tr`. `keygen_44`, `keygen_65` and `keygen_87` state it for each
 parameter set's `Params` impl.
 -/
 
 open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa
 
-namespace rind.aarch64
+namespace rind.x86_64
 open MlKemCoding MlDsaRoutines MlDsaPack MlDsaW1 MlDsaVerify MlDsaKeyPack MlDsaComputeT MlDsaExpand MlDsaExpandS
 open MlDsaBall MlDsaVerifyFips
 open Fin.CommRing rind.spec.s2n.mldsa
@@ -324,7 +324,7 @@ keys over the buffers it takes, for any bounds within which its `ExpandA` and
 `ExpandS` finish. Each
 `omega` first clears all but the facts it needs: the whole context makes some
 take minutes and gigabytes. -/
-theorem keygen_spec (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+theorem keygen_spec (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (K L EP : Usize) (E : I32)
     (hK : P.K = ok K) (hL : P.L = ok L) (hE : P.ETA = ok E) (hEP : P.ETA_PACKED = ok EP)
     (hKv : K.val ≤ 8) (hLv : L.val = 4 ∨ L.val = 5 ∨ L.val = 7) (hEv : E.val = 2 ∨ E.val = 4)
@@ -348,9 +348,9 @@ theorem keygen_spec (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
   have hηE : (p.η : ℤ) = E.val := by rw [hpη]; omega
   have hEP8 : EP.val ≤ 128 := by
     rw [hEPv]; rcases hEv with h2 | h2 <;> rw [h2] <;> decide
-  have hct := compute_t_spec P K L hK hL hKv hLv
+  have hct := compute_t_spec havx P K L hK hL hKv hLv
   have hkls := keygen_loop_spec P (E, EP) hE hEv hEP hEPv
-  have hexs := fun rho s hs => expand_s_spec h P K L E hK hL hE hKv hL7 hEv rho s hs p b hpk hpl hpη s1 s2
+  have hexs := fun rho s hs => expand_s_spec havx h P K L E hK hL hE hKv hL7 hEv rho s hs p b hpk hpl hpη s1 s2
   clear hLv hEv hpη hgen
   unfold mid.mldsa.keygen
   obtain ⟨g, hg⟩ := hmcdt
@@ -437,7 +437,7 @@ theorem keygen_spec (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     intro j hj
     rw [hs15, slice_get _ _ _ _ (by clear * - hj hi9; omega) (by clear * - hb13l hel hi9 hi5; omega),
       hexp1 j (by clear * - hj; omega)]
-  step with ntt_all_spec s15 (fun j hj c hc => by
+  step with ntt_all_spec havx s15 (fun j hj c hc => by
       have hj' : j < L.val := by rw [hs15l] at hj; exact hj
       rw [hs15g j hj', hs14a j hj' c hc]
       have := hs1b j (by rw [hpl]; exact hj') c hc
@@ -452,7 +452,7 @@ theorem keygen_spec (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     rw [hback15, Slice.setSlice!_length, show (back13 s14).length = (back13 s14).val.length from rfl, hb13l]
   step with core.slice.index.SliceIndexRangeToUsizeSlice.index_mut.step_spec { «end» := i5 } (back15 s16) (by show i5.val ≤ (back15 s16).length; rw [hb15l, hel, hi5]; clear * -; omega)
     as ⟨s20, back20, hs20, hs20l, hback20⟩
-  step with expand_a_spec h P K L hK hL hKv ⟨by clear * - hL4; omega, by clear * - hL7; omega⟩ _ s20 (by rw [hs20l, hi5]) p b hpk hpl Ahat
+  step with expand_a_spec havx h P K L hK hL hKv ⟨by clear * - hL4; omega, by clear * - hL7; omega⟩ _ s20 (by rw [hs20l, hi5]) p b hpk hpl Ahat
     (by rw [hr2, hrho]; exact hA) as ⟨s21, hs21l, hs21⟩
   step as ⟨i10, hi10⟩
   step as ⟨i11, hi11⟩
@@ -684,7 +684,7 @@ theorem keygen_spec (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
       clear * - this
       rw [abs_le]
       omega
-  step with ntt_all_spec s36 hs36g as ⟨s37, hs37l, hs37⟩
+  step with ntt_all_spec havx s36 hs36g as ⟨s37, hs37l, hs37⟩
   -- The expanded key `sign_internal` reads: `skDecode` gives back what `keygen` packed.
   set t0v : List IPoly := (tVec Ahat s1 s2).map fun ti => ti.map fun c => (power2Round c).2 with ht0v
   have hHl : (H pkS 64).length = 64 := by rw [H, vgSha3.shake256_eq_vg, MlDsaExpandS.length_shake256]
@@ -800,7 +800,7 @@ theorem eta_packed_default {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Si
     rfl
 
 /-- `keygen_spec` from a parameter set's constants. -/
-theorem keygen_set (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+theorem keygen_set (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
     (K L TAU OM CT : Usize) (ETA G2 : I32) (bits : U32) (hP : IsSet P K L TAU OM CT ETA G2 bits)
     (hKv : K.val ≤ 8) (hLv : L.val = 4 ∨ L.val = 5 ∨ L.val = 7) (hEv : ETA.val = 2 ∨ ETA.val = 4)
@@ -814,12 +814,12 @@ theorem keygen_set (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
       bv r.1.val = pkS ∧ bv r.2.1.val = skS ∧ r.1.length = pk.length ∧ r.2.1.length = sk.length ∧
         Holds p b skS r.2.2 ⦄ := by
   obtain ⟨EP, hEPd, hEPv⟩ := eq_ok_of_spec (eta_packed_default P ETA hP.ETA hEv)
-  exact keygen_spec h hmcdt P K L EP ETA hP.K hP.L hP.ETA (hP.ETA_PACKED.trans hEPd) hKv hLv hEv hEPv
+  exact keygen_spec havx h hmcdt P K L EP ETA hP.K hP.L hP.ETA (hP.ETA_PACKED.trans hEPd) hKv hLv hEv hEPv
     seed pk sk expanded hpkl (by rw [hskl, hEPv]) hel p b hpk hpl hpη pkS skS hgen
 
 /-- ML-DSA-44's `keygen` is FIPS 204's `ML-DSA.KeyGen_internal` (Algorithm 6), and leaves in
 `expanded` what `sign_internal` reads of the private key. -/
-theorem keygen_44 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+theorem keygen_44 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (hP : Is44 P)
     (seed : Std.Array U8 32#usize) (pk sk : Slice U8) (expanded : Slice Coeffs)
     (hpkl : pk.length = 1312) (hskl : sk.length = 2560) (hel : expanded.length = 28)
@@ -827,11 +827,11 @@ theorem keygen_44 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     mid.mldsa.keygen P seed pk sk expanded ⦃ r =>
       bv r.1.val = pkS ∧ bv r.2.1.val = skS ∧ r.1.length = pk.length ∧ r.2.1.length = sk.length ∧
         Holds mlDsa44 b skS r.2.2 ⦄ :=
-  keygen_set h hmcdt P _ _ _ _ _ _ _ _ hP (by decide) (by decide) (by decide) seed pk sk expanded
+  keygen_set havx h hmcdt P _ _ _ _ _ _ _ _ hP (by decide) (by decide) (by decide) seed pk sk expanded
     hpkl (by rw [hskl]; decide) hel mlDsa44 b rfl rfl (by decide) pkS skS hgen
 
 /-- ML-DSA-65's `keygen` is FIPS 204's `ML-DSA.KeyGen_internal` (Algorithm 6). -/
-theorem keygen_65 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+theorem keygen_65 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (hP : Is65 P)
     (seed : Std.Array U8 32#usize) (pk sk : Slice U8) (expanded : Slice Coeffs)
     (hpkl : pk.length = 1952) (hskl : sk.length = 4032) (hel : expanded.length = 47)
@@ -839,11 +839,11 @@ theorem keygen_65 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     mid.mldsa.keygen P seed pk sk expanded ⦃ r =>
       bv r.1.val = pkS ∧ bv r.2.1.val = skS ∧ r.1.length = pk.length ∧ r.2.1.length = sk.length ∧
         Holds mlDsa65 b skS r.2.2 ⦄ :=
-  keygen_set h hmcdt P _ _ _ _ _ _ _ _ hP (by decide) (by decide) (by decide) seed pk sk expanded
+  keygen_set havx h hmcdt P _ _ _ _ _ _ _ _ hP (by decide) (by decide) (by decide) seed pk sk expanded
     hpkl (by rw [hskl]; decide) hel mlDsa65 b rfl rfl (by decide) pkS skS hgen
 
 /-- ML-DSA-87's `keygen` is FIPS 204's `ML-DSA.KeyGen_internal` (Algorithm 6). -/
-theorem keygen_87 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+theorem keygen_87 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (hP : Is87 P)
     (seed : Std.Array U8 32#usize) (pk sk : Slice U8) (expanded : Slice Coeffs)
     (hpkl : pk.length = 2592) (hskl : sk.length = 4896) (hel : expanded.length = 79)
@@ -851,9 +851,9 @@ theorem keygen_87 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     mid.mldsa.keygen P seed pk sk expanded ⦃ r =>
       bv r.1.val = pkS ∧ bv r.2.1.val = skS ∧ r.1.length = pk.length ∧ r.2.1.length = sk.length ∧
         Holds mlDsa87 b skS r.2.2 ⦄ :=
-  keygen_set h hmcdt P _ _ _ _ _ _ _ _ hP (by decide) (by decide) (by decide) seed pk sk expanded
+  keygen_set havx h hmcdt P _ _ _ _ _ _ _ _ hP (by decide) (by decide) (by decide) seed pk sk expanded
     hpkl (by rw [hskl]; decide) hel mlDsa87 b rfl rfl (by decide) pkS skS hgen
 
 end MlDsaKeygen
 
-end rind.aarch64
+end rind.x86_64

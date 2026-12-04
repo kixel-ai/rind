@@ -1,8 +1,8 @@
-import Rind.Aarch64.MlDsaPack
+import Rind.X86_64.MlDsaPack
 import Rind.MlDsaHints
 
 /-!
-# ML-DSA's hints on aarch64
+# ML-DSA's hints on x86_64
 
 `hints_valid` accepts just the encodings `HintBitUnpack` does (`HintsOk`,
 `hints_valid_spec`), and `unpack_hints` then reads polynomial `i` of the hints
@@ -11,7 +11,7 @@ it returns (`hintVec`, `unpack_hints_spec`).
 
 open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa
 
-namespace rind.aarch64
+namespace rind.x86_64
 
 namespace MlDsaHints
 
@@ -351,4 +351,4 @@ theorem unpack_hints_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig
 
 end MlDsaHints
 
-end rind.aarch64
+end rind.x86_64

@@ -1,9 +1,9 @@
-import Rind.Aarch64.MlDsaPack
-import Rind.Aarch64.Sha3
+import Rind.X86_64.MlDsaPack
+import Rind.X86_64.Sha3
 import Rind.VgSha3
 
 /-!
-# ML-DSA's `SampleInBall` on aarch64
+# ML-DSA's `SampleInBall` on x86_64
 
 `sample_in_ball` computes FIPS 204's `SampleInBall` (Algorithm 29) whenever it
 finishes within the bytes of SHAKE256 output a bound allows, reading the same
@@ -12,7 +12,7 @@ stream byte by byte.
 
 open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa
 
-namespace rind.aarch64
+namespace rind.x86_64
 
 namespace MlDsaBall
 
@@ -308,4 +308,4 @@ theorem sample_in_ball_spec (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.P
 
 end MlDsaBall
 
-end rind.aarch64
+end rind.x86_64

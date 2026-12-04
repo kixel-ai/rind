@@ -1,7 +1,7 @@
-import Rind.Aarch64.MlDsaVerifyFips
+import Rind.X86_64.MlDsaVerifyFips
 
 /-!
-# ML-DSA's verification API on aarch64, against FIPS 204
+# ML-DSA's verification API on x86_64, against FIPS 204
 
 `PublicKey::new` keeps a public key's bytes and their hash `tr`
 (`new_spec`), and `PublicKey::verify` of such a key is FIPS 204's
@@ -115,7 +115,7 @@ impl<const LEN: usize> ByteArray for [u8; LEN] {
 
 open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa
 
-namespace rind.aarch64
+namespace rind.x86_64
 
 namespace MlDsaApi
 
@@ -372,7 +372,7 @@ theorem new_spec (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_public = ok e
 FIPS 204's `ML-DSA.Verify(pk, M, σ, ctx)` (Algorithm 3): it accepts exactly
 when the context has at most 255 bytes, the signature its length, and
 `ML-DSA.Verify_internal` of the formatted message accepts. -/
-theorem verify_87 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+theorem verify_87 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hent : ∃ e, low.entry.Entry.new_public = ok e)
     {X SK Sig : Type} (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 2592#usize) SK Sig)
     (hP : Is87 P.midmldsaParamsInst) (hI : IsImpl P.midmldsaParamsInst)
@@ -392,14 +392,14 @@ theorem verify_87 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     have hs : key.bytes.to_slice.val = key.bytes.val := Std.Array.val_to_slice _
     have hvv := hv M' hM'
     rw [← hs] at hmu hvv
-    exact verify_internal_87 h hmcdt P.midmldsaParamsInst hP b key.bytes.to_slice key.key.expanded hkept
+    exact verify_internal_87 havx h hmcdt P.midmldsaParamsInst hP b key.bytes.to_slice key.key.expanded hkept
       M' mu hmu sig v hvv
   · rw [hr]
     have hl : key.bytes.to_slice.length = 2592 := by simp
     simp only [hl, true_and]
 
 /-- ML-DSA-65's, as `verify_87`. -/
-theorem verify_65 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+theorem verify_65 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hent : ∃ e, low.entry.Entry.new_public = ok e)
     {X SK Sig : Type} (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 1952#usize) SK Sig)
     (hP : Is65 P.midmldsaParamsInst) (hI : IsImpl P.midmldsaParamsInst)
@@ -419,14 +419,14 @@ theorem verify_65 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     have hs : key.bytes.to_slice.val = key.bytes.val := Std.Array.val_to_slice _
     have hvv := hv M' hM'
     rw [← hs] at hmu hvv
-    exact verify_internal_65 h hmcdt P.midmldsaParamsInst hP b key.bytes.to_slice key.key.expanded hkept
+    exact verify_internal_65 havx h hmcdt P.midmldsaParamsInst hP b key.bytes.to_slice key.key.expanded hkept
       M' mu hmu sig v hvv
   · rw [hr]
     have hl : key.bytes.to_slice.length = 1952 := by simp
     simp only [hl, true_and]
 
 /-- ML-DSA-44's, as `verify_87`. -/
-theorem verify_44 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+theorem verify_44 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hent : ∃ e, low.entry.Entry.new_public = ok e)
     {X SK Sig : Type} (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 1312#usize) SK Sig)
     (hP : Is44 P.midmldsaParamsInst) (hI : IsImpl P.midmldsaParamsInst)
@@ -446,7 +446,7 @@ theorem verify_44 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     have hs : key.bytes.to_slice.val = key.bytes.val := Std.Array.val_to_slice _
     have hvv := hv M' hM'
     rw [← hs] at hmu hvv
-    exact verify_internal_44 h hmcdt P.midmldsaParamsInst hP b key.bytes.to_slice key.key.expanded hkept
+    exact verify_internal_44 havx h hmcdt P.midmldsaParamsInst hP b key.bytes.to_slice key.key.expanded hkept
       M' mu hmu sig v hvv
   · rw [hr]
     have hl : key.bytes.to_slice.length = 1312 := by simp
@@ -454,4 +454,4 @@ theorem verify_44 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
 
 end MlDsaApi
 
-end rind.aarch64
+end rind.x86_64

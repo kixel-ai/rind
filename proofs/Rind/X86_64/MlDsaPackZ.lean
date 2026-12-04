@@ -1,8 +1,8 @@
-import Rind.Aarch64.MlDsaW1
+import Rind.X86_64.MlDsaW1
 import Rind.MlDsaSigning
 
 /-!
-# ML-DSA's `z` packing on aarch64
+# ML-DSA's `z` packing on x86_64
 
 `pack_z` packs a polynomial of a signature's `z`, whose coefficients lie in
 `[-(γ₁ - 1), γ₁]`, as FIPS 204's `BitPack(z, γ₁ - 1, γ₁)` (Algorithm 17, in
@@ -12,7 +12,7 @@ for ML-DSA-65 and -87.
 
 open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa
 
-namespace rind.aarch64
+namespace rind.x86_64
 
 namespace MlDsaPackZ
 
@@ -379,4 +379,4 @@ theorem pack_z_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (bit
 
 end MlDsaPackZ
 
-end rind.aarch64
+end rind.x86_64

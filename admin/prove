@@ -1787,13 +1787,13 @@ sha256x4_items() {
     items rind/src/low/generic/sha256_k.rs 'pub(crate) static K:'
 }
 check_quote Aarch64/Sha256x4Model sha256x4_items
-# ML-DSA's `Params` impls, which `Rind/Aarch64/MlDsaApi.lean`'s `IsSet` and
+# ML-DSA's `Params` impls, which `Rind/X86_64/MlDsaApi.lean`'s `IsSet` and
 # `IsImpl` describe, since Aeneas cannot translate them.
 mldsa_params_items() {
     items rind/src/mid/mldsa.rs 'macro_rules! params {' 'params! {'
     items rind/src/mid/util.rs 'impl<const LEN: usize> ByteArray for [u8; LEN] {'
 }
-check_quote Aarch64/MlDsaApi mldsa_params_items
+check_quote X86_64/MlDsaApi mldsa_params_items
 check_quote X86_64/Sha256x8Model items rind/src/low/x86_64/sha256x8.rs \
     'fn compress(' 'fn transpose(' 'const K:'
 check_quote Aarch64/ChaCha20NeonModel items rind/src/low/aarch64/chacha20.rs 'const ROTATE_LEFT_8:' '    fn xor(' \
@@ -3015,6 +3015,17 @@ for file in MlKemPoly MlKemPke MlKemEncrypt MlKemSample MlKemKeygen MlKemKem MlK
     sed '/-- BEGIN x86_64/,/-- END x86_64/d; s/X86_64/Aarch64/g; s/x86_64/aarch64/g' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
+# ML-DSA's operations are proven once, over the names each target's own
+# `MlDsaRoutines.lean` gives its routines' specs and their NTT-domain order.
+# x86_64's wrappers run s2n-bignum's AVX2 routines where `HasAvx2` holds, a
+# hypothesis aarch64's copies drop, since aarch64 calls its routines directly.
+for file in MlDsaPack MlDsaHints MlDsaBall MlDsaW1 MlDsaExpand MlDsaExpandS MlDsaMask MlDsaVerify \
+    MlDsaVerifyFips MlDsaApi MlDsaPackZ MlDsaKeyPack MlDsaComputeT MlDsaKeygen MlDsaKeyPair MlDsaLoad \
+    MlDsaSign MlDsaSignFips MlDsaSignApi; do
+    sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g
+        s/ (havx : MlDsaRoutines\.HasAvx2)//g
+        s/ havx\b//g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
+done
 # Ed25519 verification: aarch64 calls its point routines directly and runs
 # the generic multi-scalar multiplication on every CPU, so its copy names the
 # routines in place of x86_64's BMI2/ADX dispatch and drops the dispatch's
@@ -3180,6 +3191,28 @@ hol_list() {
     done
     echo "end rind.aarch64.MlDsaTables"
 } >proofs/Rind/Aarch64/MlDsaTables.lean
+# The tables s2n-bignum's AVX2 ML-DSA theorems assume, likewise:
+# `proofs/Rind/X86_64/MlDsaRoutines.lean` checks rind's against them. The NTTs'
+# theorems each define the same `mldsa_complete_qdata`.
+if [[ $(hol_list thirdparty/s2n-bignum/x86/proofs/mldsa_ntt.ml mldsa_complete_qdata) != \
+    $(hol_list thirdparty/s2n-bignum/x86/proofs/mldsa_intt.ml mldsa_complete_qdata) ]]; then
+    echo "admin/prove: s2n-bignum's AVX2 ML-DSA NTTs define different mldsa_complete_qdata" >&2
+    exit 1
+fi
+{
+    echo "-- Written by admin/prove from thirdparty/s2n-bignum: the tables s2n-bignum's"
+    echo "-- AVX2 ML-DSA theorems assume. Do not edit."
+    echo "namespace rind.x86_64.MlDsaTables"
+    for row in \
+        "x86/proofs/mldsa_ntt mldsa_complete_qdata completeQdata Int" \
+        "common/mlkem_mldsa mldsa_pointwise_consts pointwiseConsts Int" \
+        "x86/proofs/mldsa_rej_uniform_table mldsa_rej_uniform_table rejUniformTable Nat"; do
+        read -r file name lean type <<<"$row"
+        echo "/-- \`$name\`, from \`$file.ml\`. -/"
+        echo "def $lean : List $type := [$(hol_list "thirdparty/s2n-bignum/$file.ml" "$name")]"
+    done
+    echo "end rind.x86_64.MlDsaTables"
+} >proofs/Rind/X86_64/MlDsaTables.lean
 # The constants x86_64's AVX2 NTTs and mulcache assume, which
 # `proofs/Rind/X86_64/MlKemRoutines.lean` checks rind's `Q_DATA` against.
 {

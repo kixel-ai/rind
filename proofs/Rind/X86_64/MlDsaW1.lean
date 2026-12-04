@@ -1,7 +1,7 @@
-import Rind.Aarch64.MlDsaPack
+import Rind.X86_64.MlDsaPack
 
 /-!
-# ML-DSA's `w1Encode` on aarch64
+# ML-DSA's `w1Encode` on x86_64
 
 `pack_w1` packs a polynomial of `w1'` as FIPS 204's `SimpleBitPack` does
 (Algorithm 28's `w1Encode`), 4 bits a coefficient for ML-DSA-65 and -87 and 6
@@ -10,7 +10,7 @@ for ML-DSA-44.
 
 open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa
 
-namespace rind.aarch64
+namespace rind.x86_64
 
 namespace MlDsaW1
 
@@ -300,7 +300,7 @@ theorem holds_of_useHint (out : Coeffs) (γ W : ℕ) (f : Fin 256 → Zq) (b : F
 
 /-- `use_hint` applies Algorithm 40 to each coefficient, with ML-DSA-44's
 `γ₂` or the others'. -/
-theorem use_hint_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (G2 : I32)
+theorem use_hint_spec (havx : MlDsaRoutines.HasAvx2) {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (G2 : I32)
     (hG : P.GAMMA2 = ok G2) (γ : ℕ) (hγ : (γ : ℤ) = G2.val) (hγv : γ = 95232 ∨ γ = 261888)
     (a h : Coeffs) (ha : Canonical a) (b : Fin 256 → Bool) (hh : ∀ i, unsigned h i = (b i).toNat) :
     mid.mldsa.use_hint P a h ⦃ out => Holds out (Vector.ofFn fun j => (useHint γ (b j) (coeff a ha j)).toNat)
@@ -314,15 +314,15 @@ theorem use_hint_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (G
       have : G2.val = i1.val := by rw [heq]
       omega
     subst hg
-    step with useHint88_spec a h ha b hh as ⟨out, hout⟩
+    step with useHint88_spec havx a h ha b hh as ⟨out, hout⟩
     exact holds_of_useHint out 95232 6 _ b useHint88_nat hout
   · have hg : γ = 261888 := by
       have : G2.val ≠ i1.val := fun e => heq (IScalar.eq_of_val_eq e)
       omega
     subst hg
-    step with useHint32_spec a h ha b hh as ⟨out, hout⟩
+    step with useHint32_spec havx a h ha b hh as ⟨out, hout⟩
     exact holds_of_useHint out 261888 4 _ b useHint32_nat hout
 
 end MlDsaW1
 
-end rind.aarch64
+end rind.x86_64

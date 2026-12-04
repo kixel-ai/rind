@@ -1,9 +1,9 @@
-import Rind.Aarch64.MlDsaRoutines
-import Rind.Aarch64.MlKemCoding
+import Rind.X86_64.MlDsaRoutines
+import Rind.X86_64.MlKemCoding
 import Rind.MlDsaCoding
 
 /-!
-# ML-DSA's packings on aarch64
+# ML-DSA's packings on x86_64
 
 The Rust that packs and unpacks ML-DSA's polynomials, against FIPS 204's
 encodings (`Rind.MlDsaCoding`):
@@ -17,7 +17,7 @@ encodings (`Rind.MlDsaCoding`):
 
 open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa
 
-namespace rind.aarch64
+namespace rind.x86_64
 
 namespace MlDsaPack
 
@@ -261,7 +261,7 @@ theorem bitlen_t1Max : bitlen t1Max = 10 := by decide +kernel
 /-- `t1_hat` is FIPS 204's `NTT` of `t1 * 2 ^ d`, for `t1` the
 `SimpleBitUnpack` of `packed` (Algorithm 23), and leaves its coefficients at
 most `75423752` in magnitude. -/
-theorem t1_hat_spec (packed : Slice U8) (h : packed.length = 320) :
+theorem t1_hat_spec (havx : MlDsaRoutines.HasAvx2) (packed : Slice U8) (h : packed.length = 320) :
     mid.mldsa.t1_hat packed ⦃ r =>
       nttPoly r = ntt ((simpleBitUnpack (bv packed.val) t1Max).map fun c => ofInt (c * 2 ^ d : ℕ)) ∧
       ∀ i < 256, |(r.val[i]!).val| ≤ 75423752 ⦄ := by
@@ -278,7 +278,7 @@ theorem t1_hat_spec (packed : Slice U8) (h : packed.length = 320) :
     have := hb i hi
     rw [ht11 i hi, abs_of_nonneg (by omega)]
     omega
-  step with mldsa_ntt_spec t11 hb11 as ⟨r, hr, hbr⟩
+  step with mldsa_ntt_spec havx t11 hb11 as ⟨r, hr, hbr⟩
   refine ⟨?_, hbr⟩
   rw [hr]
   refine congrArg ntt (Vector.ext fun i hi => ?_)
@@ -300,7 +300,7 @@ theorem try_from_ok {T : Type} (N : Usize) (s : Slice T) (h : s.length = N.val) 
 /-- `unpack_z` reads coefficient `i` as `2 ^ bits` less the `bits + 1` bits of
 `a`'s number from bit `(bits + 1) i`, for `bits` the parameter set's
 `GAMMA1_BITS`. -/
-theorem unpack_z_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (bits : U32)
+theorem unpack_z_spec (havx : MlDsaRoutines.HasAvx2) {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (bits : U32)
     (hbits : P.GAMMA1_BITS = ok bits) (hb : bits.val = 17 ∨ bits.val = 19)
     (r : low.generic.mldsa_poly.MldsaPoly) (a : Slice U8) (ha : a.length = 32 * (bits.val + 1)) :
     mid.mldsa.unpack_z P r a ⦃ r' => ∀ i < 256, (r'.val[i]!).val =
@@ -311,7 +311,7 @@ theorem unpack_z_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (b
     simp only [hbits, bind_ok]
     split
     · simp only [try_from_ok 576#usize a (by rw [ha]; rfl), bind_ok, core.result.Result.expect]
-      step with mldsa_polyz_unpack_17_spec r _ as ⟨r', hr'⟩
+      step with mldsa_polyz_unpack_17_spec havx r _ as ⟨r', hr'⟩
       intro i hi
       rw [hr' i hi]
       simp [h, Std.Array.from_val]
@@ -323,14 +323,14 @@ theorem unpack_z_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (b
     · rename_i heq
       exact absurd heq (by decide)
     · simp only [try_from_ok 640#usize a (by rw [ha]; rfl), bind_ok, core.result.Result.expect]
-      step with mldsa_polyz_unpack_19_spec r _ as ⟨r', hr'⟩
+      step with mldsa_polyz_unpack_19_spec havx r _ as ⟨r', hr'⟩
       intro i hi
       rw [hr' i hi]
       simp [h, Std.Array.from_val]
 
 /-- `ntt_all` is FIPS 204's `NTT` of each polynomial, for coefficients at most
 `q - 1` in magnitude, and leaves them at most `75423752`. -/
-theorem ntt_all_spec (polys : Slice low.generic.mldsa_poly.MldsaPoly)
+theorem ntt_all_spec (havx : MlDsaRoutines.HasAvx2) (polys : Slice low.generic.mldsa_poly.MldsaPoly)
     (hb : ∀ k < polys.length, ∀ i < 256, |((polys.val[k]!).val[i]!).val| ≤ 8380416) :
     mid.mldsa.ntt_all polys ⦃ r => r.length = polys.length ∧ ∀ k < polys.length,
       nttPoly (r.val[k]!) = ntt (toPoly (polys.val[k]!)) ∧
@@ -355,7 +355,7 @@ theorem ntt_all_spec (polys : Slice low.generic.mldsa_poly.MldsaPoly)
       step*
       have hmp : mp = polys.val[it.start.val]! := by
         rw [mp_post, ← getElem!_pos s.val _ (by omega), hrest _ le_rfl]
-      step with mldsa_ntt_spec mp (by rw [hmp]; exact hb _ (by omega)) as ⟨a, ha, hba⟩
+      step with mldsa_ntt_spec havx mp (by rw [hmp]; exact hb _ (by omega)) as ⟨a, ha, hba⟩
       refine ⟨by rw [he1]; exact he, hst, by omega, ?_, ?_, ?_⟩
       · rw [index_mut_back_post]; simp [hlen]
       · intro k hk
@@ -393,7 +393,7 @@ theorem zInts_abs (sig : List U8) (ct zp bits k i : ℕ) : |zInts sig ct zp bits
 /-- `unpack_signature_z`'s loop unpacks each of the first `L` polynomials of
 `z`, and its flag is zero just if each coefficient's magnitude is below
 `gamma1 - beta`. -/
-theorem unpack_signature_z_loop_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
+theorem unpack_signature_z_loop_spec (havx : MlDsaRoutines.HasAvx2) {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
     (L ZP CT : Usize) (G B : I32) (bits : U32) (hZ : P.Z_PACKED = ok ZP) (hCT : P.CTILDE_LEN = ok CT)
     (hG : P.GAMMA1 = ok G) (hB : P.BETA = ok B) (hbits : P.GAMMA1_BITS = ok bits)
     (hb : bits.val = 17 ∨ bits.val = 19) (hZP : ZP.val = 32 * (bits.val + 1)) (hGv : G.val = 2 ^ bits.val)
@@ -425,7 +425,7 @@ theorem unpack_signature_z_loop_spec {X PK SK Sig : Type} (P : mid.mldsa.Params 
       have hmul : it.start.val * ZP.val + ZP.val ≤ L.val * ZP.val := by nlinarith
       simp only [hZ, hCT, hG, hB, bind_ok]
       step*
-      step with unpack_z_spec P bits hbits hb mp s (by rw [s_post1, i4_post]; omega) as ⟨mp1, hmp1⟩
+      step with unpack_z_spec havx P bits hbits hb mp s (by rw [s_post1, i4_post]; omega) as ⟨mp1, hmp1⟩
       have hback : (index_mut_back mp1).val = zs.val.set it.start.val mp1 := by
         rw [index_mut_back_post, Slice.set_val_eq]
       have hs' : s.val = (sig.val.drop (CT.val + it.start.val * ZP.val)).take ZP.val := by
@@ -457,7 +457,7 @@ theorem unpack_signature_z_loop_spec {X PK SK Sig : Type} (P : mid.mldsa.Params 
       have hi8lt : i8.val < 2 ^ 31 := by
         have : (i8.val : ℤ) < 2 ^ 31 := by rw [hi8, hi7]; omega
         exact_mod_cast this
-      step with chknorm_spec mp2 i8 hi8lt habs as ⟨i9, hi9⟩
+      step with chknorm_spec havx mp2 i8 hi8lt habs as ⟨i9, hi9⟩
       step as ⟨out1, hout1⟩
       refine ⟨by rw [he1]; exact he', hst, hj, ?_, ?_, ?_⟩
       · simp [Slice.length, hback, hsl]
@@ -508,7 +508,7 @@ theorem toPoly_eq_poly (a : Coeffs) (f : ℕ → ℤ) (h : ∀ i < 256, (a.val[i
 /-- `unpack_signature_z` accepts just if each coefficient of `z`'s first `L`
 polynomials is below `gamma1 - beta` in magnitude, and then leaves each in the
 NTT domain. -/
-theorem unpack_signature_z_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
+theorem unpack_signature_z_spec (havx : MlDsaRoutines.HasAvx2) {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
     (L ZP CT : Usize) (G B : I32) (bits : U32) (hL : P.L = ok L) (hZ : P.Z_PACKED = ok ZP)
     (hCT : P.CTILDE_LEN = ok CT) (hG : P.GAMMA1 = ok G) (hB : P.BETA = ok B)
     (hbits : P.GAMMA1_BITS = ok bits) (hb : bits.val = 17 ∨ bits.val = 19)
@@ -522,7 +522,7 @@ theorem unpack_signature_z_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK 
           ∀ i < 256, |((r.2.val[k]!).val[i]!).val| ≤ 75423752) ⦄ := by
   unfold mid.mldsa.unpack_signature_z
   simp only [hL, bind_ok]
-  step with unpack_signature_z_loop_spec P L ZP CT G B bits hZ hCT hG hB hbits hb hZP hGv hBv sig hsig
+  step with unpack_signature_z_loop_spec havx P L ZP CT G B bits hZ hCT hG hB hbits hb hZP hGv hBv sig hsig
     { start := 0#usize, «end» := L } z hz rfl rfl as ⟨z1, out, hl, hd, ho⟩
   split_ifs with hne
   · simp only [WP.spec_ok, Bool.false_eq_true, false_iff, false_imp_iff, and_true]
@@ -531,7 +531,7 @@ theorem unpack_signature_z_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK 
   · have hout : out.val = 0 := by simpa using hne
     have h2 : (2 : ℤ) ^ bits.val ≤ 2 ^ 19 :=
       pow_le_pow_right₀ (by norm_num) (by rcases hb with h | h <;> omega)
-    step with ntt_all_spec z1 (fun k hk i hi => by
+    step with ntt_all_spec havx z1 (fun k hk i hi => by
       rw [hd k (by rw [← hl]; exact hk) i hi]
       have := zInts_abs sig.val CT.val ZP.val bits.val k i
       omega) as ⟨z2, hz2l, hz2⟩
@@ -542,4 +542,4 @@ theorem unpack_signature_z_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK 
 
 end MlDsaPack
 
-end rind.aarch64
+end rind.x86_64

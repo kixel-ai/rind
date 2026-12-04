@@ -1,7 +1,7 @@
-import Rind.Aarch64.MlDsaSign
+import Rind.X86_64.MlDsaSign
 
 /-!
-# ML-DSA signing on aarch64, against FIPS 204
+# ML-DSA signing on x86_64, against FIPS 204
 
 `MlDsaSign` proves what each step of rind's `attempt` computes; this file ties
 one attempt to Algorithm 7's loop iteration, the loop to its rejection sampling
@@ -10,7 +10,7 @@ loop, and `sign_internal` to `ML-DSA.Sign_internal`.
 
 open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa
 
-namespace rind.aarch64
+namespace rind.x86_64
 
 namespace MlDsaSignFips
 
@@ -139,7 +139,7 @@ theorem hintVecs_get' (H : ℕ → ℕ → Bool) (k i j : ℕ) (hi : i < k) (hj 
 set_option maxHeartbeats 4000000 in
 /-- One attempt against Algorithm 7's iteration with counter `κ`: rind accepts just if it
 yields `(z, h)`, and then writes `sigEncode(c̃, z mod± q, h)`. -/
-theorem attempt_spec (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
+theorem attempt_spec (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
     (K L ZP CT OM W1P TAU : Usize) (G2 G B : I32) (bits : U32)
     (hK : P.K = ok K) (hL : P.L = ok L) (hZ : P.Z_PACKED = ok ZP) (hCT : P.CTILDE_LEN = ok CT)
     (hO : P.OMEGA = ok OM) (hW1P : P.W1_PACKED = ok W1P) (hG2 : P.GAMMA2 = ok G2) (hT : P.TAU = ok TAU)
@@ -202,7 +202,7 @@ theorem attempt_spec (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.Params X
     dsimp only
     rw [hw1, hpct, H, vgSha3.shake256_eq_vg]
   have hBη' : B.val = TAU.val * p.η := by rw [hBη, hpτ]
-  refine WP.spec_mono (attempt_rust_spec h P K L ZP CT OM W1P TAU G2 G B bits hK hL hZ hCT hO hW1P hG2 hT hG hB
+  refine WP.spec_mono (attempt_rust_spec havx h P K L ZP CT OM W1P TAU G2 G B bits hK hL hZ hCT hO hW1P hG2 hT hG hB
     hbits p.γ₂ ((q - 1) / (2 * p.γ₂) - 1) p.η hpγ2 hγv3 hbv hZP hGv hBη' hBv hLv hKv hKW hCTv hTv hOv p hpl hpγ1
     expanded hel Ahat hAl hA s1Hat s2Hat t0Hat s2 hS1 hS2 hs2 hT0 mu rho kappa hk scratch hsc sig hsig b.ball c
     (by rw [← hcm, ← hpτ]; exact hc)) ?_
@@ -431,7 +431,7 @@ theorem sign_loop_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (
 set_option maxHeartbeats 4000000 in
 /-- `sign_internal` is FIPS 204's `ML-DSA.Sign_internal` from `μ` on (`signMu`): when that
 returns `σ` within bounds whose signing loop fits below `MAX_KAPPA`, rind returns `Ok` and `σ`. -/
-theorem sign_internal_spec (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+theorem sign_internal_spec (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
     (K L ZP CT OM W1P TAU : Usize) (G2 G B : I32) (bits : U32)
     (hK : P.K = ok K) (hL : P.L = ok L) (hZ : P.Z_PACKED = ok ZP) (hCT : P.CTILDE_LEN = ok CT)
@@ -483,7 +483,7 @@ theorem sign_internal_spec (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = 
   have hatt : ∀ rho : Std.Array U8 64#usize, AttemptSpec P L expanded mu rho (2 * L.val + 2 * K.val)
       (CT.val + L.val * ZP.val + OM.val + K.val) p b Ahat (s1.map fun s => ntt (toRq s))
       (s2.map fun s => ntt (toRq s)) (t0.map fun s => ntt (toRq s)) :=
-    fun rho kappa scratch sig ct res hk hsc hsig hsi => WP.spec_mono (attempt_spec h P K L ZP CT OM W1P TAU G2 G B bits hK hL hZ hCT hO hW1P hG2 hT hG hB hbits p b hpk hpl
+    fun rho kappa scratch sig ct res hk hsc hsig hsi => WP.spec_mono (attempt_spec havx h P K L ZP CT OM W1P TAU G2 G B bits hK hL hZ hCT hO hW1P hG2 hT hG hB hbits p b hpk hpl
         hpγ1 hpγ2 hpτ hpω hpct hγv hbv hZP hGv hBη hBv hLv hKv hKW hCTv hTv hOv expanded hel Ahat hAl0 hAl hA
         _ _ _ s2 (by simp [hs1l]) (by simp [hs2l]) (by simp [ht0l]) hS1' hS2' hs2' hT0' mu rho kappa hk scratch
         hsc sig hsig ct res hsi) fun _ ⟨h1, h2, h3, h4⟩ => ⟨h1.trans hsc, h2.trans hsig, h3, h4⟩
@@ -516,7 +516,7 @@ theorem sign_internal_spec (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = 
   exact ⟨trivial, hbytes.trans hσ, hl1.trans hsc.symm, hl2.trans hsig.symm⟩
 
 /-- `sign_internal_spec` from a parameter set's constants. -/
-theorem sign_set_fips (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+theorem sign_set_fips (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
     (K L TAU OM CT : Usize) (ETA G2 G : I32) (bits : U32) (hP : IsSet P K L TAU OM CT ETA G2 bits)
     (hGd : mid.mldsa.Params.GAMMA1.default P = ok G) (hGv : G.val = 2 ^ bits.val)
@@ -558,14 +558,14 @@ theorem sign_set_fips (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     unfold Params.sigLen
     rw [hpct, hpl, hpγ1, hpω, hpk, ← hlenZ]
     ring
-  exact sign_internal_spec h hmcdt P K L ZP CT OM W1P TAU G2 G B bits hP.K hP.L (hP.Z_PACKED.trans hZd)
+  exact sign_internal_spec havx h hmcdt P K L ZP CT OM W1P TAU G2 G B bits hP.K hP.L (hP.Z_PACKED.trans hZd)
     hP.CTILDE_LEN hP.OMEGA (hP.W1_PACKED.trans hWd) hP.GAMMA2 hP.TAU (hP.GAMMA1.trans hGd)
     (hP.BETA.trans hBd) hP.GAMMA1_BITS p b hpk hpl hpγ1 hpγ2 hpτ hpω hpct hγv hbv hZv hGv hBη hB1 hLv hKv
     hKW' hCTv (by omega) hOv hsign sk hskl expanded hold mu rnd scratch hsc sig (hsig.trans hsigLen) σ hσ
 
 /-- ML-DSA-44's `sign_internal` is FIPS 204's `ML-DSA.Sign_internal` from `μ` on:
 when that returns `σ`, within bounds whose signing loop fits below `MAX_KAPPA`, so does rind. -/
-theorem sign_mu_44 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+theorem sign_mu_44 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (hP : Is44 P)
     (b : Bounds) (hsign : b.sign * 4 ≤ 65535) (sk : Slice U8) (hskl : 64 ≤ sk.length)
     (expanded : Slice Coeffs) (hold : Holds mlDsa44 b (bv sk.val) expanded)
@@ -575,13 +575,13 @@ theorem sign_mu_44 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     mid.mldsa.sign_internal P sk expanded mu rnd scratch sig ⦃ r =>
       r.1 = .Ok () ∧ bv r.2.2.val = σ ∧ r.2.1.length = 16 ∧ r.2.2.length = 2420 ⦄ := by
   rw [← hsc, ← hsig]
-  exact sign_set_fips h hmcdt P _ _ _ _ _ _ _ _ _ hP (gamma1_default_17 P hP.GAMMA1_BITS) (by decide)
+  exact sign_set_fips havx h hmcdt P _ _ _ _ _ _ _ _ _ hP (gamma1_default_17 P hP.GAMMA1_BITS) (by decide)
     mlDsa44 rfl rfl rfl rfl rfl rfl (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
     (by decide) (by decide) (by decide) (by decide) (by decide) b hsign sk hskl expanded hold mu rnd scratch
     hsc sig hsig σ hσ
 
 /-- ML-DSA-65's, as `sign_mu_44`. -/
-theorem sign_mu_65 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+theorem sign_mu_65 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (hP : Is65 P)
     (b : Bounds) (hsign : b.sign * 5 ≤ 65535) (sk : Slice U8) (hskl : 64 ≤ sk.length)
     (expanded : Slice Coeffs) (hold : Holds mlDsa65 b (bv sk.val) expanded)
@@ -591,13 +591,13 @@ theorem sign_mu_65 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     mid.mldsa.sign_internal P sk expanded mu rnd scratch sig ⦃ r =>
       r.1 = .Ok () ∧ bv r.2.2.val = σ ∧ r.2.1.length = 22 ∧ r.2.2.length = 3309 ⦄ := by
   rw [← hsc, ← hsig]
-  exact sign_set_fips h hmcdt P _ _ _ _ _ _ _ _ _ hP (gamma1_default_19 P hP.GAMMA1_BITS) (by decide)
+  exact sign_set_fips havx h hmcdt P _ _ _ _ _ _ _ _ _ hP (gamma1_default_19 P hP.GAMMA1_BITS) (by decide)
     mlDsa65 rfl rfl rfl rfl rfl rfl (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
     (by decide) (by decide) (by decide) (by decide) (by decide) b hsign sk hskl expanded hold mu rnd scratch
     hsc sig hsig σ hσ
 
 /-- ML-DSA-87's, as `sign_mu_44`. -/
-theorem sign_mu_87 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+theorem sign_mu_87 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (hP : Is87 P)
     (b : Bounds) (hsign : b.sign * 7 ≤ 65535) (sk : Slice U8) (hskl : 64 ≤ sk.length)
     (expanded : Slice Coeffs) (hold : Holds mlDsa87 b (bv sk.val) expanded)
@@ -607,11 +607,11 @@ theorem sign_mu_87 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     mid.mldsa.sign_internal P sk expanded mu rnd scratch sig ⦃ r =>
       r.1 = .Ok () ∧ bv r.2.2.val = σ ∧ r.2.1.length = 30 ∧ r.2.2.length = 4627 ⦄ := by
   rw [← hsc, ← hsig]
-  exact sign_set_fips h hmcdt P _ _ _ _ _ _ _ _ _ hP (gamma1_default_19 P hP.GAMMA1_BITS) (by decide)
+  exact sign_set_fips havx h hmcdt P _ _ _ _ _ _ _ _ _ hP (gamma1_default_19 P hP.GAMMA1_BITS) (by decide)
     mlDsa87 rfl rfl rfl rfl rfl rfl (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
     (by decide) (by decide) (by decide) (by decide) (by decide) b hsign sk hskl expanded hold mu rnd scratch
     hsc sig hsig σ hσ
 
 end MlDsaSignFips
 
-end rind.aarch64
+end rind.x86_64

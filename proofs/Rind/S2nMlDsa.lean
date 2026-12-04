@@ -15,8 +15,11 @@ Each postcondition holds modulo `q`, so the bridges state each in `Zq`
 against FIPS 204's `NTT` and `NTT⁻¹` (Algorithms 41 and 42), through
 `Rind.MlDsaNtt`'s closed forms. `poly f` reads s2n-bignum's coefficient
 function as a polynomial of `R_q`. aarch64's NTTs keep FIPS 204's coefficient
-order. The inverse NTTs and the pointwise products scale by `2 ^ 32` and
-`2 ^ -32`, Montgomery's factor.
+order. x86_64's AVX2 NTTs keep their own, which `x86/proofs/mldsa_nttunpack.ml`'s
+`nttunpack_unorder`, an involution, maps to FIPS 204's: position `p` holds FIPS
+204's coefficient `nttunpackUnorder p` (`forwardNtt_eq`, `inverseNtt_eq`). The
+inverse NTTs and the pointwise products scale by `2 ^ 32` and `2 ^ -32`,
+Montgomery's factor.
 -/
 
 open VG.Spec.MlDsa Finset rind.spec.mldsa Fin.CommRing
@@ -41,6 +44,24 @@ def armForwardNtt (f : ℕ → ℤ) (k : ℕ) : ℤ :=
 /-- `arm_mldsa_inverse_ntt`. -/
 def armInverseNtt (f : ℕ → ℤ) (k : ℕ) : ℤ :=
   (2 ^ 24 * ∑ j ∈ range 256, f (bitreverse8 j) * 731434 ^ ((2 * j + 1) * k)) % 8380417
+
+/-- `mldsa_avx2_ntt_order`. -/
+def avx2NttOrder : ℕ → ℕ := bitmap [7, 6, 2, 1, 0, 5, 4, 3]
+
+/-- `mldsa_avx2_ntt_order'`. -/
+def avx2NttOrder' : ℕ → ℕ := bitmap [4, 3, 2, 7, 6, 5, 1, 0]
+
+/-- `mldsa_forward_ntt`, the AVX2 NTT's. -/
+def forwardNtt (f : ℕ → ℤ) (k : ℕ) : ℤ :=
+  (∑ j ∈ range 256, f j * 1753 ^ ((2 * avx2NttOrder k + 1) * j)) % 8380417
+
+/-- `mldsa_inverse_ntt`, the AVX2 inverse NTT's. -/
+def inverseNtt (f : ℕ → ℤ) (k : ℕ) : ℤ :=
+  (2 ^ 24 * ∑ j ∈ range 256, f (avx2NttOrder' j) * 731434 ^ ((2 * j + 1) * k)) % 8380417
+
+/-- `nttunpack_unorder`, from `x86/proofs/mldsa_nttunpack.ml`: within each block
+of 64, lane and offset swap. -/
+def nttunpackUnorder (i : ℕ) : ℕ := 64 * (i / 64) + 8 * (i % 64 % 8) + i % 64 / 8
 
 /-- `inverse_mod 8380417 4294967296`. -/
 def montInv : ℤ := 8265825
@@ -115,6 +136,31 @@ theorem pointwise_eq (f g : ℕ → ℤ) (i : ℕ) :
     ofInt (pointwise f g i) = ofInt (f i) * ofInt (g i) * ofInt montInv := by
   rw [pointwise, ofInt_emod, ofInt_eq_cast, ofInt_eq_cast, ofInt_eq_cast, ofInt_eq_cast]
   simp only [Int.cast_mul]
+
+/-- `nttunpackUnorder` permutes `[0, 256)`, as its own inverse. -/
+theorem nttunpackUnorder_lt : ∀ i < 256, nttunpackUnorder i < 256 := by decide +kernel
+
+theorem nttunpackUnorder_invol : ∀ i < 256, nttunpackUnorder (nttunpackUnorder i) = i := by
+  decide +kernel
+
+theorem avx2NttOrder_eq : ∀ k < 256, avx2NttOrder k = bitreverse8 (nttunpackUnorder k) := by
+  decide +kernel
+
+theorem avx2NttOrder'_eq : ∀ j < 256, avx2NttOrder' j = nttunpackUnorder (bitreverse8 j) := by
+  decide +kernel
+
+/-- The AVX2 NTT's position `k` is aarch64's, FIPS 204's, position `nttunpackUnorder k`. -/
+theorem forwardNtt_eq (f : ℕ → ℤ) (k : ℕ) (hk : k < 256) :
+    forwardNtt f k = armForwardNtt f (nttunpackUnorder k) := by
+  rw [forwardNtt, armForwardNtt, avx2NttOrder_eq k hk]
+
+/-- The AVX2 inverse NTT reads FIPS 204's coefficient `m` at position `nttunpackUnorder m`. -/
+theorem inverseNtt_eq (f : ℕ → ℤ) (k : ℕ) :
+    inverseNtt f k = armInverseNtt (fun m => f (nttunpackUnorder m)) k := by
+  have h : ∑ j ∈ range 256, f (avx2NttOrder' j) * 731434 ^ ((2 * j + 1) * k) =
+      ∑ j ∈ range 256, f (nttunpackUnorder (bitreverse8 j)) * 731434 ^ ((2 * j + 1) * k) :=
+    sum_congr rfl fun j hj => by rw [avx2NttOrder'_eq j (mem_range.1 hj)]
+  rw [inverseNtt, armInverseNtt, h]
 
 /-- `montInv` in `Zq` undoes Montgomery's factor. -/
 theorem montInv_two_pow_32 : ofInt montInv * 2 ^ 32 = 1 := by decide

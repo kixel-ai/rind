@@ -1,7 +1,7 @@
-import Rind.Aarch64.MlDsaVerify
+import Rind.X86_64.MlDsaVerify
 
 /-!
-# ML-DSA's key packing on aarch64
+# ML-DSA's key packing on x86_64
 
 The pieces of key generation that split `t` and pack the keys, against FIPS
 204: `power2round` is `Power2Round` (Algorithm 35) through
@@ -17,7 +17,7 @@ set_option linter.unusedSimpArgs false
 
 open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa
 
-namespace rind.aarch64
+namespace rind.x86_64
 
 namespace MlDsaKeyPack
 
@@ -833,4 +833,4 @@ theorem add_spec (a b : Coeffs) (ha : ∀ i < 256, |(a.val[i]!).val| ≤ 8380416
 
 end MlDsaKeyPack
 
-end rind.aarch64
+end rind.x86_64
