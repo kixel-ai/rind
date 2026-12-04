@@ -1,3 +1,5 @@
+import VerifiedGarbage.Impl.Aes.AArch64.Aese
+import VerifiedGarbage.Impl.AesGcm.AArch64.Fast
 import VerifiedGarbage.Impl.ChaCha20Poly1305.AArch64.Stitched
 import VerifiedGarbage.Impl.StackScratch.AArch64
 import VerifiedGarbage.TCB.AArch64.Target
@@ -15,6 +17,26 @@ text and rind's machine code.
 namespace Cosim.Progs
 
 open VG VG.Impl
+
+private def aesGcmCallees : AesGcm.AArch64.Callees :=
+  ⟨⟨"vg_aes_ctr32_aes", Aes.AArch64.Aese.ctr32⟩,
+   ⟨"vg_aes_expand_key_scratch_aes", Aes.AArch64.Aese.expandKey⟩,
+   ⟨"vg_ghash_aes", Gcm.AArch64.Pmull.ghash⟩,
+   ⟨"vg_aes_ctr32_to_aes", Aes.AArch64.Aese.ctr32To⟩⟩
+
+private def ghashWithPowers : AesGcm.AArch64.Fn :=
+  ⟨"vg_ghash_with_powers_aes", Gcm.AArch64.Pmull.ghashW⟩
+
+/-- The non-SHA3 AES variant of VG's `withPowersArtifacts` seal. -/
+def aesGcmSealWithPowers : Prog AArch64.isa :=
+  StackScratch.AArch64.withStackArgScratch 2592 2 (AesGcm.AArch64.Fast.sealWithPw aesGcmCallees ghashWithPowers)
+
+/-- The non-SHA3 AES variant of VG's `withPowersArtifacts` open. -/
+def aesGcmOpenWithPowers : Prog AArch64.isa :=
+  StackScratch.AArch64.withStackArgScratch 2592 3 (AesGcm.AArch64.Fast.openWithPw aesGcmCallees ghashWithPowers)
+
+/-- VG registers the PMULL key powers program directly. -/
+def aesGcmStorePowers : Prog AArch64.isa := Gcm.AArch64.Pmull.keyPowers
 
 /-- `Artifacts/ChaCha20Poly1305/AArch64.lean`'s `seal`, at the SVE2 variant
 `Proof.ChaCha20.AArch64.XorImpl.sve2` (its callee `XorCallee.sve2`, stitched). -/

@@ -58,7 +58,10 @@ def printRoutines {M : ISA} [Emitter M] (routines : List (String × Prog M)) : I
   return ok
 
 def aarch64Routines : List (String × Prog AArch64.isa) :=
-  [("vg_chacha20_poly1305_seal_sve2", Cosim.Progs.chacha20Poly1305SealSve2),
+  [("vg_aes_gcm_seal_with_powers_aes", Cosim.Progs.aesGcmSealWithPowers),
+   ("vg_aes_gcm_open_with_powers_aes", Cosim.Progs.aesGcmOpenWithPowers),
+   ("vg_aes_gcm_store_powers_aes", Cosim.Progs.aesGcmStorePowers),
+   ("vg_chacha20_poly1305_seal_sve2", Cosim.Progs.chacha20Poly1305SealSve2),
    ("vg_chacha20_poly1305_open_sve2", Cosim.Progs.chacha20Poly1305OpenSve2)]
 
 def x86_64Routines : List (String × Prog X86_64.isa) :=

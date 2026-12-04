@@ -31,6 +31,7 @@ import Rind.Aarch64.ChaCha20Poly1305
 import Rind.Aarch64.VgChaCha20Poly1305
 import Rind.Aarch64.ChaCha20Neon
 import Rind.Aarch64.VgChaCha20Poly1305Ct
+import Rind.Aarch64.VgAesGcmCt
 import Rind.Aarch64.VgAesGcm
 import Rind.Aarch64.XWing
 open rind.aarch64
