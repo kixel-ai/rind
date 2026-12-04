@@ -15,6 +15,8 @@ The original run used Bun 1.4.4+38afee6c8 and Chromium 157.0.8103.78 on Linux x6
 - Searched oven-sh/bun issues for `WebView` with `crash`, `pending`, `hang`, and `timeout`. The exact renderer-crash behavior is described in a fix PR closed as stale without merging. The open click issue covers absent animation frames, and its proposed fix uses a page-side timer, which also has to wait for a blocked main thread. [Renderer crash PR](https://github.com/oven-sh/bun/pull/42159) · [Click timeout issue](https://github.com/oven-sh/bun/issues/46146) · [Click timeout PR](https://github.com/oven-sh/bun/pull/46368)
 - Bun's docs describe selector actionability as page-side polling via `requestAnimationFrame` and say `click()` rejects within the supplied timeout. They specify rejection when the browser subprocess dies. A tab's renderer can crash while that subprocess remains alive, and the docs give no settlement rule for that event. Bun 1.4.5's Chrome backend rejects the view's pending work on `Target.detachedFromTarget` and forwards `Inspector.targetCrashed` as an event. [WebView docs](https://bun.com/docs/runtime/webview) · [Bun 1.4.5 Chrome backend](https://github.com/oven-sh/bun/blob/bun-v1.4.5/src/runtime/webview/ChromeBackend.cpp)
 
+oven-sh/bun is outside [the orgs AGENTS.md lists](/AGENTS.md#development): whichever option the maintainer picks below, an agent posts there only final text the maintainer approved.
+
 ### Reproduction
 
 Point `BUN_CHROME_PATH` at the Chrome for Testing executable, save this as `repro.ts`, and run `bun repro.ts`. The script serves a page on loopback and uses a disposable Chrome instance.
@@ -159,7 +161,7 @@ crash: later click with timeout 1000: still pending after 10000 ms
 
 - Maintainer: how should the latest renderer-crash reproduction be shared with oven-sh/bun?
   - File the drafted issue (Recommended) - the matching fix PR was closed without merging, and a new issue gives upstream an open place to track the current failure
-  - Comment on the closed fix PR - the previous investigation and fix stay together
+  - Draft a comment on the closed fix PR for the maintainer to approve before posting - the previous investigation and fix stay together
   - Keep the findings in rind - the site check has a proposed local workaround
 - Maintainer: should we add the busy-renderer reproduction to the existing oven-sh/bun click timeout issue?
   - Post the drafted comment (Recommended) - it gives upstream a case where a page-side timer also waits
