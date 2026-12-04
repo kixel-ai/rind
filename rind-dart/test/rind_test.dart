@@ -125,6 +125,7 @@ void main() {
       throwsRind(RindError.wrongLength),
     );
     expect(() => prk.expand([], 1 << 40), throwsRind(RindError.wrongLength));
+    expect(() => prk.expand([], -1), throwsRind(RindError.wrongLength));
   });
 
   group('PBKDF2', () {
@@ -146,6 +147,10 @@ void main() {
         throwsRind(RindError.wrongLength),
       );
       expect(() => secret.derive(0, ascii('salt'), 32), throwsRangeError);
+      expect(
+        () => secret.derive(1, ascii('salt'), -1),
+        throwsRind(RindError.wrongLength),
+      );
     });
 
     test('legacy SHA-1', () {
@@ -197,6 +202,10 @@ void main() {
       );
       expect(
         () => secret.derive(params, ascii('somesalt'), 1 << 40),
+        throwsRind(RindError.wrongLength),
+      );
+      expect(
+        () => secret.derive(params, ascii('somesalt'), -1),
         throwsRind(RindError.wrongLength),
       );
     });

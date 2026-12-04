@@ -62,8 +62,11 @@ final class Argon2Secret extends _Handle {
   /// [RindError.outOfMemory] if the memory [params] asks for cannot be
   /// allocated.
   Uint8List derive(Argon2Params params, Uint8List salt, int length) {
-    // Refused before allocating, so a huge length cannot exhaust memory.
-    if (length > 0xffffffff) throw const RindException(RindError.wrongLength);
+    // Refused before allocating, which would throw a RangeError for a
+    // negative length and exhaust memory for a huge one.
+    if (length < 0 || length > 0xffffffff) {
+      throw const RindException(RindError.wrongLength);
+    }
     return nativeCopy(salt, (saltPointer) {
       return nativeCopy(Uint8List(length), (out) {
         check(
