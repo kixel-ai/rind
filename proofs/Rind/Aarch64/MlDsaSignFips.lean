@@ -532,6 +532,103 @@ theorem sign_internal_spec (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = 
   simp only [hacc, ↓reduceIte, WP.spec_ok]
   exact ⟨trivial, hbytes.trans hσ, hl1.trans hsc.symm, hl2.trans hsig.symm⟩
 
+/-- `sign_internal_spec` from a parameter set's constants. -/
+theorem sign_set_fips (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+    {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
+    (K L TAU OM CT : Usize) (ETA G2 G : I32) (bits : U32) (hP : IsSet P K L TAU OM CT ETA G2 bits)
+    (hGd : mid.mldsa.Params.GAMMA1.default P = ok G) (hGv : G.val = 2 ^ bits.val)
+    (p : Params) (hpk : p.k = K.val) (hpl : p.ℓ = L.val) (hpτ : p.τ = TAU.val) (hpω : p.ω = OM.val)
+    (hpct : p.ctildeLen = CT.val) (hpγ1 : p.γ₁ = 2 ^ bits.val) (hpγ2 : (p.γ₂ : ℤ) = G2.val)
+    (hpη : (p.η : ℤ) = ETA.val)
+    (hbv : bits.val = 17 ∨ bits.val = 19) (hG2v : G2.val = 95232 ∨ G2.val = 261888)
+    (hLv : L.val = 4 ∨ L.val = 5 ∨ L.val = 7) (hKv : K.val ≤ 8)
+    (hKW : K.val * (if G2.val = 95232 then 192 else 128) ≤ 1024) (hCTv : CT.val ≤ 64) (hTv : TAU.val ≤ 64)
+    (hOv : OM.val ≤ 100) (hE : 0 ≤ ETA.val ∧ ETA.val ≤ 4)
+    (b : Bounds) (hsign : b.sign * L.val ≤ 65535)
+    (sk : Slice U8) (hskl : 64 ≤ sk.length) (expanded : Slice Coeffs) (hold : Holds p b (bv sk.val) expanded)
+    (mu : Std.Array U8 64#usize) (rnd : Std.Array U8 32#usize)
+    (scratch : Slice Coeffs) (hsc : scratch.length = 2 * L.val + 2 * K.val)
+    (sig : Slice U8) (hsig : sig.length = p.sigLen)
+    (σ : List Byte) (hσ : signMu p b (bv sk.val) (bv mu.val) (bv rnd.val) = some σ) :
+    mid.mldsa.sign_internal P sk expanded mu rnd scratch sig ⦃ r =>
+      r.1 = .Ok () ∧ bv r.2.2.val = σ ∧ r.2.1.length = scratch.length ∧ r.2.2.length = sig.length ⦄ := by
+  obtain ⟨ZP, hZd, hZv⟩ := eq_ok_of_spec (z_packed_default P bits hP.GAMMA1_BITS hbv)
+  obtain ⟨W1P, hWd, hWv⟩ := eq_ok_of_spec (w1_packed_default P G2 hP.GAMMA2 hG2v)
+  obtain ⟨B, hBd, hBv⟩ := eq_ok_of_spec (beta_default P TAU ETA hP.TAU hP.ETA hTv hE)
+  have hγv : (p.γ₂ = 95232 ∧ W1P.val = 192) ∨ (p.γ₂ = 261888 ∧ W1P.val = 128) := by
+    rcases hWv with ⟨e1, e2⟩ | ⟨e1, e2⟩
+    · exact Or.inl ⟨by omega, e2⟩
+    · exact Or.inr ⟨by omega, e2⟩
+  have hKW' : K.val * W1P.val ≤ 1024 := by
+    rcases hWv with ⟨e1, e2⟩ | ⟨e1, e2⟩
+    · rw [e2]; rw [ite_eq_left e1] at hKW; exact hKW
+    · rw [e2]; rw [ite_eq_right (by omega)] at hKW; exact hKW
+  have hBη : B.val = p.τ * p.η := by
+    rw [hBv, hpτ, hpη]
+  have hB1 : B.val ≤ 1000 := by
+    rw [hBv]
+    have : (TAU.val : ℤ) ≤ 64 := by exact_mod_cast hTv
+    nlinarith [hE.1, hE.2]
+  have hlenZ : 32 * (1 + bitlen (2 ^ bits.val - 1)) = ZP.val := by
+    rcases hbv with e | e <;> rw [hZv, e] <;> decide
+  have hsigLen : p.sigLen = CT.val + L.val * ZP.val + OM.val + K.val := by
+    unfold Params.sigLen
+    rw [hpct, hpl, hpγ1, hpω, hpk, ← hlenZ]
+    ring
+  exact sign_internal_spec h hmcdt P K L ZP CT OM W1P TAU G2 G B bits hP.K hP.L (hP.Z_PACKED.trans hZd)
+    hP.CTILDE_LEN hP.OMEGA (hP.W1_PACKED.trans hWd) hP.GAMMA2 hP.TAU (hP.GAMMA1.trans hGd)
+    (hP.BETA.trans hBd) hP.GAMMA1_BITS p b hpk hpl hpγ1 hpγ2 hpτ hpω hpct hγv hbv hZv hGv hBη hB1 hLv hKv
+    hKW' hCTv (by omega) hOv hsign sk hskl expanded hold mu rnd scratch hsc sig (hsig.trans hsigLen) σ hσ
+
+/-- ML-DSA-44's `sign_internal` is FIPS 204's `ML-DSA.Sign_internal` from `μ` on:
+when that returns `σ`, within bounds whose signing loop fits below `MAX_KAPPA`, so does rind. -/
+theorem sign_mu_44 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+    {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (hP : Is44 P)
+    (b : Bounds) (hsign : b.sign * 4 ≤ 65535) (sk : Slice U8) (hskl : 64 ≤ sk.length)
+    (expanded : Slice Coeffs) (hold : Holds mlDsa44 b (bv sk.val) expanded)
+    (mu : Std.Array U8 64#usize) (rnd : Std.Array U8 32#usize)
+    (scratch : Slice Coeffs) (hsc : scratch.length = 16) (sig : Slice U8) (hsig : sig.length = 2420)
+    (σ : List Byte) (hσ : signMu mlDsa44 b (bv sk.val) (bv mu.val) (bv rnd.val) = some σ) :
+    mid.mldsa.sign_internal P sk expanded mu rnd scratch sig ⦃ r =>
+      r.1 = .Ok () ∧ bv r.2.2.val = σ ∧ r.2.1.length = 16 ∧ r.2.2.length = 2420 ⦄ := by
+  rw [← hsc, ← hsig]
+  exact sign_set_fips h hmcdt P _ _ _ _ _ _ _ _ _ hP (gamma1_default_17 P hP.GAMMA1_BITS) (by decide)
+    mlDsa44 rfl rfl rfl rfl rfl rfl (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+    (by decide) (by decide) (by decide) (by decide) (by decide) b hsign sk hskl expanded hold mu rnd scratch
+    hsc sig hsig σ hσ
+
+/-- ML-DSA-65's, as `sign_mu_44`. -/
+theorem sign_mu_65 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+    {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (hP : Is65 P)
+    (b : Bounds) (hsign : b.sign * 5 ≤ 65535) (sk : Slice U8) (hskl : 64 ≤ sk.length)
+    (expanded : Slice Coeffs) (hold : Holds mlDsa65 b (bv sk.val) expanded)
+    (mu : Std.Array U8 64#usize) (rnd : Std.Array U8 32#usize)
+    (scratch : Slice Coeffs) (hsc : scratch.length = 22) (sig : Slice U8) (hsig : sig.length = 3309)
+    (σ : List Byte) (hσ : signMu mlDsa65 b (bv sk.val) (bv mu.val) (bv rnd.val) = some σ) :
+    mid.mldsa.sign_internal P sk expanded mu rnd scratch sig ⦃ r =>
+      r.1 = .Ok () ∧ bv r.2.2.val = σ ∧ r.2.1.length = 22 ∧ r.2.2.length = 3309 ⦄ := by
+  rw [← hsc, ← hsig]
+  exact sign_set_fips h hmcdt P _ _ _ _ _ _ _ _ _ hP (gamma1_default_19 P hP.GAMMA1_BITS) (by decide)
+    mlDsa65 rfl rfl rfl rfl rfl rfl (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+    (by decide) (by decide) (by decide) (by decide) (by decide) b hsign sk hskl expanded hold mu rnd scratch
+    hsc sig hsig σ hσ
+
+/-- ML-DSA-87's, as `sign_mu_44`. -/
+theorem sign_mu_87 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+    {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (hP : Is87 P)
+    (b : Bounds) (hsign : b.sign * 7 ≤ 65535) (sk : Slice U8) (hskl : 64 ≤ sk.length)
+    (expanded : Slice Coeffs) (hold : Holds mlDsa87 b (bv sk.val) expanded)
+    (mu : Std.Array U8 64#usize) (rnd : Std.Array U8 32#usize)
+    (scratch : Slice Coeffs) (hsc : scratch.length = 30) (sig : Slice U8) (hsig : sig.length = 4627)
+    (σ : List Byte) (hσ : signMu mlDsa87 b (bv sk.val) (bv mu.val) (bv rnd.val) = some σ) :
+    mid.mldsa.sign_internal P sk expanded mu rnd scratch sig ⦃ r =>
+      r.1 = .Ok () ∧ bv r.2.2.val = σ ∧ r.2.1.length = 30 ∧ r.2.2.length = 4627 ⦄ := by
+  rw [← hsc, ← hsig]
+  exact sign_set_fips h hmcdt P _ _ _ _ _ _ _ _ _ hP (gamma1_default_19 P hP.GAMMA1_BITS) (by decide)
+    mlDsa87 rfl rfl rfl rfl rfl rfl (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+    (by decide) (by decide) (by decide) (by decide) (by decide) b hsign sk hskl expanded hold mu rnd scratch
+    hsc sig hsig σ hσ
+
 end MlDsaSignFips
 
 end rind.aarch64
