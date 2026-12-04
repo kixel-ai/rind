@@ -1,9 +1,6 @@
 import VerifiedGarbage.Impl.Ecdh.P256.X86_64.Ifma
-import VerifiedGarbage.Impl.MlKem.X86_64.Wipe
-import VerifiedGarbage.Impl.Scrub.X86_64
+import VerifiedGarbage.Impl.MlKem.X86_64.Fn
 import VerifiedGarbage.Impl.Zeroize.X86_64
-import VerifiedGarbage.Proof.Framework.X86_64.ScrubChecks
-import VerifiedGarbage.Spec.Ecdh.P256
 import VerifiedGarbage.Spec.MlKem.Contract
 import VerifiedGarbage.Spec.MlKem.EncapsH
 import VerifiedGarbage.TCB.X86_64.Target
@@ -11,63 +8,37 @@ import VerifiedGarbage.TCB.X86_64.Target
 /-!
 # The code of VG's x86_64 routines that rind states leakage axioms about
 
-Each `Prog` is the implementation VG registers in
-`Artifacts/MlKem/X86_64.lean` or `Artifacts/EcdhP256/X86_64.lean`.
-
-For the AVX-512 ML-KEM-768 routines, the registration is
-`RScrub.withScrubAllM` of the function that calls the body and wipes its
-scratch (`Impl.MlKem.X86_64.keyGenW` and the others). These use the AVX-512
-`vg_mlkem_sample_ntt4` and the AVX implementation of `vg_zeroize`
-(`vg_zeroize_avx_core`), as selected by `Wipe.skip`. The code writes
-`zmm16` to `zmm31` and leaves the same MXCSR in two runs along one trace.
-`scrubRegF` therefore takes the `evex` branch with `mxFix` at level `avx`
-and wipes every granule of the 56-byte stack (`Scrub.allKs`).
-
-VG's emitter evaluates the scrub's side conditions. `admin/vg-bytes --progs`
-compares the printed programs with the emitted assembly, where a different
-choice of scrub would show.
+As `Cosim/Progs.lean`, for x86_64: each is the `Prog` pyca/verified-garbage's
+(VG's) `Artifacts/MlKem/X86_64.lean` registers a function as, the function as
+emitted with its cleanup (`Impl.MlKem.X86_64.Fn.keyGen` and the others), over
+an implementation of `vg_mlkem_sample_ntt4` (`Sample4Impl`) and one of
+`vg_zeroize` (`ZeroizeImpl`), at the cleanup's level `KemScrub.level`, the
+wider of the two's levels: `evex` for the AVX-512 implementation, whose code
+writes `zmm16` to `zmm31`, `avx` for the AVX2 one or the AVX `vg_zeroize`,
+and `sse` for the scalar pair. `admin/vg-bytes --progs` checks the printed
+text of what this writes against VG's assembly, where another level or
+callee would show.
 -/
 
 namespace Cosim.ProgsX86_64
 
-open VG VG.Impl.Scrub.X86_64 VG.Impl.MlKem.X86_64
+open VG VG.Impl.MlKem.X86_64
 
-/-- `Proof.Framework.X86_64.Scrub.allKs`: every 16-byte granule of the
-stack's chunks, as an offset from the bottom of the wiped stack. -/
-def allKs : List Nat → List Nat
-  | [] => []
-  | b :: bs => bs.sum :: ((List.range (b / 16)).map fun t => bs.sum + b % 16 + 16 * t) ++ allKs bs
-
-/-- `RScrub.scrubRegF`'s code at the level `evex`, at the stack of
-`stack` bytes with every granule wiped, for a function whose contract has
-the result `retBits` bits wide. -/
-def scrubbed (retBits stack : Nat) (code : Prog VG.X86_64.isa) (v : VecLevel := .evex) :
-    Prog VG.X86_64.isa :=
-  let ks := allKs (chunks stack)
-  scrub v retBits (xsOf code ks) (psOf ks) (gsOf VG.X86_64.Taint.clobbers code) ks (chunks stack)
-    code .avx
-
-/-- `vg_mlkem768_keygen_avx512`: `Spec.MlKem.keyGenApi.artifact` of the
-registration over `keyGenW`, whose contract is `Spec.MlKem.keyGenContract
-X86_64.abi 56`. -/
+/-- `vg_mlkem768_keygen_avx512`, whose contract is `Spec.MlKem.keyGenContract X86_64.abi 56`. -/
 def keygenAvx512 : Prog VG.X86_64.isa :=
-  scrubbed (Spec.MlKem.keyGenSig.retBits VG.X86_64.abi.ptrBits) 56
-    (keyGenW Callee4.avx512 "_avx512" "vg_zeroize_avx_core" Impl.Zeroize.X86_64.zeroizeAvx)
+  Fn.keyGen .evex Callee4.avx512 "_avx512" "vg_zeroize_avx_core" Impl.Zeroize.X86_64.zeroizeAvx
 
 /-- `vg_mlkem768_encaps_h_avx512`, whose contract is `Spec.MlKem.encapsHContract`. -/
 def encapsHAvx512 : Prog VG.X86_64.isa :=
-  scrubbed (Spec.MlKem.encapsHSig.retBits VG.X86_64.abi.ptrBits) 56
-    (encapsHW Callee4.avx512 "_avx512" "vg_zeroize_avx_core" Impl.Zeroize.X86_64.zeroizeAvx)
+  Fn.encapsH .evex Callee4.avx512 "_avx512" "vg_zeroize_avx_core" Impl.Zeroize.X86_64.zeroizeAvx
 
 /-- `vg_mlkem768_encaps_avx512`, whose contract is `Spec.MlKem.encapsContract`. -/
 def encapsAvx512 : Prog VG.X86_64.isa :=
-  scrubbed (Spec.MlKem.encapsSig.retBits VG.X86_64.abi.ptrBits) 56
-    (encapsW Callee4.avx512 "_avx512" "vg_zeroize_avx_core" Impl.Zeroize.X86_64.zeroizeAvx)
+  Fn.encaps .evex Callee4.avx512 "_avx512" "vg_zeroize_avx_core" Impl.Zeroize.X86_64.zeroizeAvx
 
 /-- `vg_mlkem768_decaps_avx512`, whose contract is `Spec.MlKem.decapsContract`. -/
 def decapsAvx512 : Prog VG.X86_64.isa :=
-  scrubbed (Spec.MlKem.decapsSig.retBits VG.X86_64.abi.ptrBits) 56
-    (decapsW Callee4.avx512 "_avx512" "vg_zeroize_avx_core" Impl.Zeroize.X86_64.zeroizeAvx)
+  Fn.decaps .evex Callee4.avx512 "_avx512" "vg_zeroize_avx_core" Impl.Zeroize.X86_64.zeroizeAvx
 
 /-! ## Encapsulation with the narrower implementations
 
@@ -75,33 +46,15 @@ The CPUs without AVX-512 run `encaps` and `encaps_h` with `Callee4.avx2` and
 the AVX `vg_zeroize`, `Callee4.scalar` and the AVX one, or `Callee4.scalar`
 and the scalar `vg_zeroize_core`. -/
 
-def encapsWith (c : Callee4) (sfx zname : String) (z : Prog VG.X86_64.isa) (v : VecLevel) :
-    Prog VG.X86_64.isa :=
-  scrubbed (Spec.MlKem.encapsSig.retBits VG.X86_64.abi.ptrBits) 56 (encapsW c sfx zname z) v
+def encapsAvx2 := Fn.encaps .avx Callee4.avx2 "_avx2" "vg_zeroize_avx_core" Impl.Zeroize.X86_64.zeroizeAvx
+def encapsHAvx2 := Fn.encapsH .avx Callee4.avx2 "_avx2" "vg_zeroize_avx_core" Impl.Zeroize.X86_64.zeroizeAvx
+def encapsAvx := Fn.encaps .avx Callee4.scalar "" "vg_zeroize_avx_core" Impl.Zeroize.X86_64.zeroizeAvx
+def encapsHAvx := Fn.encapsH .avx Callee4.scalar "" "vg_zeroize_avx_core" Impl.Zeroize.X86_64.zeroizeAvx
+def encapsBase := Fn.encaps .sse Callee4.scalar "" "vg_zeroize_core" Impl.Zeroize.X86_64.zeroize
+def encapsHBase := Fn.encapsH .sse Callee4.scalar "" "vg_zeroize_core" Impl.Zeroize.X86_64.zeroize
 
-def encapsHWith (c : Callee4) (sfx zname : String) (z : Prog VG.X86_64.isa) (v : VecLevel) :
-    Prog VG.X86_64.isa :=
-  scrubbed (Spec.MlKem.encapsHSig.retBits VG.X86_64.abi.ptrBits) 56 (encapsHW c sfx zname z) v
-
-def encapsAvx2 := encapsWith Callee4.avx2 "_avx2" "vg_zeroize_avx_core" Impl.Zeroize.X86_64.zeroizeAvx .avx
-def encapsHAvx2 := encapsHWith Callee4.avx2 "_avx2" "vg_zeroize_avx_core" Impl.Zeroize.X86_64.zeroizeAvx .avx
-def encapsAvx := encapsWith Callee4.scalar "" "vg_zeroize_avx_core" Impl.Zeroize.X86_64.zeroizeAvx .avx
-def encapsHAvx := encapsHWith Callee4.scalar "" "vg_zeroize_avx_core" Impl.Zeroize.X86_64.zeroizeAvx .avx
-def encapsBase := encapsWith Callee4.scalar "" "vg_zeroize_core" Impl.Zeroize.X86_64.zeroize .sse
-def encapsHBase := encapsHWith Callee4.scalar "" "vg_zeroize_core" Impl.Zeroize.X86_64.zeroize .sse
-
-/-! ## P-256 ECDH with AVX512_IFMA
-
-`Artifacts/EcdhP256/X86_64.lean` registers `vg_ecdh_p256_ifma` as
-`RScrub.withScrubAllM` of `Impl.Ecdh.X86_64.exchangeP256Ifma`, whose contract
-is `Spec.Ecdh.Instance.exchangeContract Spec.EcKey.P256.inst X86_64.abi 16`
-(`ecdh_verified_ifma`), so with 16 bytes of stack. Its code writes `zmm16` to
-`zmm31` and leaves the same MXCSR in two runs, so it takes `scrubRegF`'s
-branch at the level `evex`, as ML-KEM-768's AVX-512 routines do. -/
-
-/-- `vg_ecdh_p256_ifma`, whose contract is `Spec.Ecdh.Instance.exchangeContract`. -/
+/-- `vg_ecdh_p256_ifma` as VG registers it, including the register and stack cleanup. -/
 def ecdhP256Ifma : Prog VG.X86_64.isa :=
-  scrubbed ((Spec.Ecdh.Instance.exchangeSig Spec.EcKey.P256.inst).retBits VG.X86_64.abi.ptrBits) 16
-    Impl.Ecdh.X86_64.exchangeP256Ifma
+  Impl.Ecdh.X86_64.Fn.exchangeP256Ifma
 
 end Cosim.ProgsX86_64

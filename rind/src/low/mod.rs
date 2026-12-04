@@ -88,8 +88,9 @@ mod generic {
     // SLH-DSA's one-block SHAKE256 hashes, four or eight at once.
     #[cfg(feature = "slh-dsa")]
     pub(super) mod keccak4x;
-    // Ed25519 verification's multi-scalar multiplication over s2n-bignum's
-    // point routines. x86_64 dispatches it; aarch64 runs this one.
+    // Ed25519 verification's and public sums' multi-scalar multiplication
+    // over s2n-bignum's point routines. x86_64 dispatches verification's;
+    // aarch64 runs this one.
     #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
     pub(crate) mod edwards25519_msm;
     #[cfg(test)]
@@ -296,6 +297,8 @@ pub(crate) use generic::blockwise::{Blockwise, UpdateBlocks, pad, sha256_digest,
 pub(crate) use generic::chacha20::{chacha20_block, hchacha20};
 pub(crate) use generic::ct_copy::{ct_copy, ct_select_i16};
 pub(crate) use generic::ct_equal::ct_equal;
+#[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
+pub(crate) use generic::edwards25519_msm::edwards25519_sum;
 #[cfg(test)]
 #[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
 pub(crate) use generic::ghash::gcm_model;
@@ -571,8 +574,6 @@ cfg_if::cfg_if! {
         #[cfg(test)]
         pub(crate) use aarch64::ct_qemu;
         pub(crate) use aarch64::aes_gcm;
-        #[cfg(test)]
-        pub(crate) use aarch64::ghash_neon_armv8;
         pub(crate) use aarch64::bignum_add::bignum_add;
         pub(crate) use aarch64::bignum_add_p25519::bignum_add_p25519;
         pub(crate) use aarch64::bignum_add_p256::bignum_add_p256;

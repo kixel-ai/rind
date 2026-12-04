@@ -180,10 +180,9 @@ impl HaveAvx512ForAesGcm {
         }
     }
 
-    /// pyca/verified-garbage's AVX-512 AES-GCM, where it is faster for long
-    /// messages: on AMD's family 1Ah (Zen 5), and nowhere else measured.
-    pub(crate) fn vg(self) -> Option<HaveAvx512ForVgAesGcm> {
-        has(FAMILY_1AH).then(|| self.vg_anywhere())
+    /// AMD's family 1Ah (Zen 5), where the AVX-512 kernels cross over sooner.
+    pub(crate) fn is_zen5(self) -> bool {
+        has(FAMILY_1AH)
     }
 
     /// pyca/verified-garbage's AVX-512 AES-GCM, which runs on every CPU this
@@ -515,8 +514,8 @@ impl HaveSsse3 {
     }
 }
 
-/// Proof that the CPU has SSE4.1, and the SSSE3 it implies, which aws-lc's
-/// one-pass ChaCha20-Poly1305 uses.
+/// Proof that the CPU has SSE4.1, and the SSSE3 it implies, which rind's
+/// copies of aws-lc's one-pass ChaCha20-Poly1305 use.
 ///
 /// Without it, ChaCha20 and Poly1305 run in separate passes.
 #[derive(Clone, Copy, Debug)]

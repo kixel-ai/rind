@@ -60,6 +60,8 @@ const SPECS: &[&str] = &[
     "shake128-symcrypt",
     "hmac",
     "hkdf",
+    "xmd",
+    "xmd-p384-field",
     "pbkdf2",
     "chacha20",
     "chacha20-s2n",
@@ -159,6 +161,9 @@ fn covers(group: &str, spec: &str) -> bool {
 /// hedged, from randomness no seed reproduces, so the spec verifies rind's
 /// signatures instead.
 const NO_RANDOM: &[&str] = &[
+    // Rind has no public API for raw XMD output or the P-384 field values.
+    "xmd",
+    "xmd-p384-field",
     "shake128",
     "shake256",
     "sha3_256-symcrypt",
