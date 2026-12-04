@@ -250,19 +250,6 @@ def core.slice.Slice.last_chunk {T : Type _} (N : Std.Usize) (s : Slice T) :
       simp [Slice.length] at h ⊢; omega)))
   else Std.Result.ok none
 
-/-- `u64::to_ne_bytes`, little-endian on rind's proven targets, x86_64 and
-aarch64. -/
-def core.num.U64.to_ne_bytes (x : Std.U64) : Result (Array Std.U8 8#usize) :=
-  Std.Result.ok (core.num.U64.to_le_bytes x)
-
-/-- `u64::from_ne_bytes`, little-endian on rind's proven targets. -/
-def core.num.U64.from_ne_bytes (a : Array Std.U8 8#usize) : Result Std.U64 :=
-  Std.Result.ok (core.num.U64.from_le_bytes a)
-
-/-- `u64::to_be`, which swaps the bytes on rind's little-endian targets. -/
-def core.num.U64.to_be (x : Std.U64) : Result Std.U64 :=
-  Std.Result.ok (core.num.U64.from_le_bytes (core.num.U64.to_be_bytes x))
-
 /-- `usize::next_multiple_of`: the least multiple of `b` at least `a`, which
 panics for a zero `b` and, as Aeneas's arithmetic does, on overflow. -/
 def core.num.Usize.next_multiple_of (a b : Std.Usize) : Result Std.Usize := do
@@ -395,3 +382,28 @@ records nothing. -/
 def core.fmt.Formatter.debug_c_like_enum_write_str (fmt : core.fmt.Formatter) (_names : Str)
     (_offset : Std.Usize) : Result (core.result.Result Unit core.fmt.Error × core.fmt.Formatter) :=
   Std.Result.ok (.Ok (), fmt)
+
+/-- `NonZeroU32Inner`: the `u32` a `NonZeroU32` holds. -/
+abbrev core.num.niche_types.NonZeroU32Inner : Type := Std.U32
+
+/-- `NonZero<T>`: its `T`, which Rust keeps nonzero and no proof relies on. -/
+abbrev core.num.nonzero.NonZero (T : Type) (_Inner : Type) : Type := T
+
+/-- `NonZeroU32Inner`'s `Clone`. -/
+def core.num.niche_types.NonZeroU32Inner.Insts.CoreCloneClone.clone
+    (x : core.num.niche_types.NonZeroU32Inner) : Result core.num.niche_types.NonZeroU32Inner :=
+  ok x
+
+/-- `NonZero::get`. The unused `ZeroablePrimitive` dictionary is generated
+separately inside each target's namespace. -/
+def core.num.nonzero.NonZero.get {T Dictionary : Type}
+    (_ : Dictionary) (x : T) :
+    Result T :=
+  ok x
+
+-- Aeneas supplies the conversion functions but omits these two trait records.
+def core.convert.FromU64Bool : Aeneas.Std.core.convert.From U64 Bool :=
+  ⟨fun b => ok (Aeneas.Std.core.convert.num.FromU64Bool.from b)⟩
+
+def core.convert.FromU8Bool : Aeneas.Std.core.convert.From U8 Bool :=
+  ⟨fun b => ok (Aeneas.Std.core.convert.num.FromU8Bool.from b)⟩

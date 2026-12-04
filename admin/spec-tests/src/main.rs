@@ -28,6 +28,7 @@
 //! the filters in `cases` admit runs.
 
 mod cases;
+mod core_models;
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -40,7 +41,7 @@ use std::time::Instant;
 /// The most cases a vector file runs without `full`.
 pub const SAMPLE: usize = 400;
 
-/// Every request the server answers, so a test that stops running fails.
+/// Every cryptography request, alongside the core model registry.
 const SPECS: &[&str] = &[
     "sha1",
     "sha256",
@@ -122,6 +123,10 @@ pub const GROUPS: &[&str] = &[
     "rest",
 ];
 
+fn specs() -> impl Iterator<Item = &'static str> {
+    SPECS.iter().copied().chain(core_models::names())
+}
+
 fn family(group: &str) -> &str {
     group.split_once('.').map_or(group, |(family, _)| family)
 }
@@ -181,8 +186,10 @@ const NO_RANDOM: &[&str] = &[
 /// value. Checking every answer here keeps a malformed one, `error`
 /// included, from passing a comparison that decodes it leniently.
 fn answer_word(w: &str) -> bool {
-    matches!(w, "-" | "none" | "offcurve" | "badkey" | "infinity")
-        || (!w.is_empty() && w.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')))
+    matches!(
+        w,
+        "-" | "none" | "offcurve" | "badkey" | "infinity" | "panic"
+    ) || (!w.is_empty() && w.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')))
 }
 
 /// The spec server, a child process answering a line per request.
@@ -505,6 +512,11 @@ fn main() -> ExitCode {
         return ExitCode::from(2);
     }
 
+    let core_selected = sections.iter().any(|(name, ..)| *name == "core");
+    if core_selected {
+        core_models::install_panic_hook();
+    }
+
     // The slowest sections first, so the longest one starts at once.
     let queue = Mutex::new(sections.iter().enumerate());
     let threads = std::thread::available_parallelism()
@@ -571,7 +583,7 @@ fn main() -> ExitCode {
                         // runs on vectors, so another section's of the same
                         // spec, such as another ML-KEM set's, cannot stand in.
                         for (spec, [v, r]) in &run.counts {
-                            if SPECS.contains(&spec.as_str()) && family_of(spec) != family(section_group) {
+                            if family_of(spec) != family(section_group) {
                                 failures.push(format!(
                                     "{name}: {spec} belongs to the {} family, not {section_group}'s",
                                     family_of(spec)
@@ -635,22 +647,26 @@ fn main() -> ExitCode {
 
     println!(
         "{:<28} {:>8} {:>8} {:>8}",
-        "spec", "vectors", "rind", "seconds"
+        "spec", "vectors", "random", "seconds"
     );
-    for spec in SPECS.iter().filter(|s| group.is_none_or(|g| covers(g, s))) {
-        let [v, r] = counts.get(*spec).copied().unwrap_or_default();
-        let t = times.get(*spec).copied().unwrap_or_default();
-        println!("{spec:<28} {v:>8} {r:>8} {t:>8.1}");
-        // Every spec runs on published vectors, and on random inputs unless
+    for spec in specs().filter(|s| group.is_none_or(|g| covers(g, s))) {
+        let [v, r] = counts.get(spec).copied().unwrap_or_default();
+        let t = times.get(spec).copied().unwrap_or_default();
+        if only.is_none() || v + r > 0 {
+            println!("{spec:<28} {v:>8} {r:>8} {t:>8.1}");
+        }
+        // Each model runs on fixed inputs and on random inputs unless
         // `NO_RANDOM` lists it.
-        if only.is_none() && (v == 0 || (r == 0 && random > 0 && !NO_RANDOM.contains(spec))) {
+        if (only.is_none() || (core_selected && core_models::names().any(|name| name == spec)))
+            && (v == 0 || (r == 0 && random > 0 && !NO_RANDOM.contains(&spec)))
+        {
             eprintln!("spec-tests: {spec} ran on too few cases");
             ok = false;
         }
     }
     for spec in counts.keys() {
-        if !SPECS.contains(&spec.as_str()) {
-            eprintln!("spec-tests: {spec} is not in SPECS");
+        if !specs().any(|name| name == spec) {
+            eprintln!("spec-tests: {spec} is not a registered spec");
             ok = false;
         }
     }

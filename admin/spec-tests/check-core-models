@@ -1,0 +1,112 @@
+#!/usr/bin/env python3
+"""Check which standard-library models are tested and which targets import them."""
+
+from collections import Counter
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[2]
+PROOFS = ROOT / "proofs"
+ENDIAN = "Rind.CoreLittleEndian"
+# The formatter is opaque in Aeneas, so this model only returns the same
+# unobservable token with success. The two NonZero items only alias types.
+NON_EXECUTABLE = {
+    "core.fmt.Formatter.debug_c_like_enum_write_str",
+    "core.num.niche_types.NonZeroU32Inner",
+    "core.num.nonzero.NonZero",
+}
+
+IDENT = r"(?:[\w']+|«[^»]+»)(?:\.(?:[\w']+|«[^»]+»))*"
+DECL = re.compile(rf"(?<![\w.])(?:def|abbrev)\s+({IDENT})")
+# Suppress strings and both kinds of comments, including nested doc comments,
+# before scanning declarations. A quoted Lean identifier remains a token.
+LEX = re.compile(r'«[^»]+»|--[^\n]*|/-|"(?:[^"\\]|\\.)*"')
+BLOCK = re.compile(r"/-|-/")
+
+
+def lean_code(path):
+    source = path.read_text(encoding="utf-8")
+    code = []
+    cursor = 0
+    while match := LEX.search(source, cursor):
+        code.append(source[cursor:match.start()])
+        cursor = match.end()
+        if match.group().startswith("«"):
+            code.append(match.group())
+            continue
+        if match.group() == "/-":
+            depth = 1
+            while depth:
+                marker = BLOCK.search(source, cursor)
+                if marker is None:
+                    raise SystemExit(f"{path}: unterminated Lean comment")
+                cursor = marker.end()
+                depth += 1 if marker.group() == "/-" else -1
+        code.append(" ")
+    return "".join(code) + source[cursor:]
+
+
+def coverage():
+    definitions = set()
+    for path in (PROOFS / "Rind/Core.lean", PROOFS / "Rind/CoreLittleEndian.lean"):
+        definitions.update(DECL.findall(lean_code(path)))
+    stale = NON_EXECUTABLE - definitions
+    if stale:
+        raise SystemExit(f"stale non-executable core model exemption: {sorted(stale)}")
+    # Only tracked files are hand-written. admin/prove also makes target
+    # copies from these files which can be stale in an existing checkout.
+    paths = subprocess.check_output(
+        ["git", "ls-files", "-z", "--", "proofs/Rind/**/FunsExternal.lean"], cwd=ROOT
+    ).decode().split("\0")
+    for path in filter(None, paths):
+        code = lean_code(ROOT / path)
+        local = [
+            name for name in DECL.findall(code)
+            if name.startswith(("core.", "alloc."))
+            and not name.startswith("core.core_arch.")
+        ]
+        if local or re.search(rf"\bnamespace\s+({IDENT}\.)?(core|alloc)(?:\.|\s|$)", code):
+            raise SystemExit(f"{path}: place the standard-library models in Rind.Core: {local}")
+    rust = (ROOT / "admin/spec-tests/src/core_models.rs").read_text(encoding="utf-8")
+    registry = rust.split("const MODELS:", 1)[1].split("];", 1)[0]
+    niche = re.findall(r'const NICHE_CLONE: &str = "([\w.]+)";', rust)
+    registered = Counter(niche + re.findall(r'\(\s*"([\w.]+)"\s*,', registry))
+    missing = (definitions - NON_EXECUTABLE) - registered.keys()
+    extra = registered.keys() - (definitions - NON_EXECUTABLE)
+    duplicate = sorted(name for name, count in registered.items() if count != 1)
+    if missing or extra or duplicate:
+        raise SystemExit(
+            f"core model coverage mismatch\n"
+            f"  missing: {sorted(missing)}\n  extra: {sorted(extra)}\n  duplicate: {duplicate}"
+        )
+    print(f"proof-core-models: {len(registered)} registered differential models")
+
+
+def query(*args):
+    try:
+        return subprocess.check_output(["lake", "query", *args], cwd=PROOFS, text=True)
+    except subprocess.CalledProcessError as err:
+        raise SystemExit(f"proof-core-models: Lake import query failed ({err.returncode})") from None
+
+
+def endianness():
+    modules = query("--text", "Rind:modules").splitlines()
+    for target in ("Portable", "Mcu"):
+        names = [m for m in modules if m.startswith(f"Rind.{target}.")]
+        if not names:
+            raise SystemExit(f"proof-core-models: no {target} modules to check")
+        imports = query("--json", *(f"+{m}:transImports" for m in names)).splitlines()
+        if len(imports) != len(names):
+            raise SystemExit(f"proof-core-models: incomplete {target} import graph")
+        for module, closure in zip(names, imports, strict=True):
+            if ENDIAN in json.loads(closure):
+                raise SystemExit(f"{module} transitively imports {ENDIAN}")
+        print(f"proof-core-models: checked imports of {len(names)} {target} modules")
+
+
+if len(sys.argv) != 2 or sys.argv[1] not in ("coverage", "endianness"):
+    raise SystemExit("usage: admin/spec-tests/check-core-models coverage|endianness")
+{"coverage": coverage, "endianness": endianness}[sys.argv[1]]()

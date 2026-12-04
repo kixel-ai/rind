@@ -1,4 +1,5 @@
 import Rind.S2nSha256
+import Rind.SpecTest.Core
 import Rind.SpecTest.S2nSha512
 import Rind.SpecTest.Sha2
 import Rind.Sha3
@@ -443,6 +444,9 @@ def answer (args : List String) : Except String String := do
   | ["slhdsa-verify", set, "external", pk, m, ctx, sig] =>
     let p ← slhOf set
     return bool (slhdsa.verify p (← unhex m) (← unhex sig) (← unhex ctx) (← unhex pk))
+  | [op, a, b, x, y] =>
+    rind.spec.coreModel.answer hex op (toU8 (← unhex a)) (toU8 (← unhex b))
+      (← nat x) (← nat y)
   | _ => throw s!"no request {args}"
 
 end rind.spec.server

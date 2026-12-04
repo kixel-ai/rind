@@ -1,6 +1,7 @@
 module
 public import Rind.RistrettoSelect
 public import Aeneas
+public import Rind.CoreLittleEndian
 public import Rind.Xmd.Model
 public import Rind.Aarch64.Types
 public import Rind.Aarch64.Neon
@@ -22,13 +23,6 @@ portable fallback.
 -/
 
 namespace rind.aarch64
-
--- Aeneas supplies the conversion functions but omits these two trait records.
-def core.convert.FromU64Bool : Aeneas.Std.core.convert.From U64 Bool :=
-  ⟨fun b => ok (Aeneas.Std.core.convert.num.FromU64Bool.from b)⟩
-
-def core.convert.FromU8Bool : Aeneas.Std.core.convert.From U8 Bool :=
-  ⟨fun b => ok (Aeneas.Std.core.convert.num.FromU8Bool.from b)⟩
 
 abbrev mid.edwards25519.merge_row := rind.ristretto.mergeRow
 
