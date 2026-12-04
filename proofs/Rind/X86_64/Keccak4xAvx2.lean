@@ -508,15 +508,21 @@ theorem unpacklo_Q (f g : Nat → BitVec 64) :
     core.core_arch.x86.avx2._mm256_unpacklo_epi64 (Q f) (Q g) =
       ok (Q fun i => if i % 2 = 0 then f i else g (i - 1)) := by
   simp only [core.core_arch.x86.avx2._mm256_unpacklo_epi64]
-  apply congrArg ok; apply Q_congr; intro i hi
-  interval_cases i <;> simp [lane_Q]
+  apply congrArg ok
+  rw [← Q_lane (ofHalves _)]
+  apply Q_congr; intro i hi
+  rw [lane_ofHalves _ _ hi]
+  interval_cases i <;> simp +decide [lane64, half_Q, extract_append_lo, extract_append_hi]
 
 theorem unpackhi_Q (f g : Nat → BitVec 64) :
     core.core_arch.x86.avx2._mm256_unpackhi_epi64 (Q f) (Q g) =
       ok (Q fun i => if i % 2 = 0 then f (i + 1) else g i) := by
   simp only [core.core_arch.x86.avx2._mm256_unpackhi_epi64]
-  apply congrArg ok; apply Q_congr; intro i hi
-  interval_cases i <;> simp [lane_Q]
+  apply congrArg ok
+  rw [← Q_lane (ofHalves _)]
+  apply Q_congr; intro i hi
+  rw [lane_ofHalves _ _ hi]
+  interval_cases i <;> simp +decide [lane64, half_Q, extract_append_lo, extract_append_hi]
 
 theorem perm32_Q (f g : Nat → BitVec 64) :
     core.core_arch.x86.avx2._mm256_permute2x128_si256 32#i32 (Q f) (Q g) =
