@@ -145,9 +145,10 @@ macro_rules! rej_eta {
         )]
         pub(crate) fn $name(r: &mut [i32; 256], offset: usize, buf: &[u8]) -> usize {
             if let (Some(_), 0, Ok(buf)) = (HaveAvx2::check(), offset, <&[u8; $len]>::try_from(buf)) {
-                low::ct::public_slice(buf);
+                #[cfg(any(test, feature = "__ctgrind"))]
+                let buf = &low::ct::into_public(*buf);
                 let n = super::$name::$name(r, buf, &MLDSA_REJ_UNIFORM_TABLE) as usize;
-                low::ct::secret_slice(&r[..n]);
+                low::ct::secret_slice(&mut r[..n]);
                 return n;
             }
             portable::$name(r, offset, buf)

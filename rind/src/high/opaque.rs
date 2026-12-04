@@ -219,7 +219,7 @@ impl RandomSource for FuzzingRandom<'_> {
 fn fuzzing_blind<G: Ake>(rng: &mut dyn RandomSource) -> Result<G::Scalar, Error> {
     let mut seed = [0; NSEED];
     rng.fill(&mut seed)?;
-    ct::secret_slice(&seed);
+    ct::secret_slice(&mut seed);
     derive_scalar::<G>(Mode::Oprf, &seed, b"OPAQUE-FuzzingBlind")
 }
 
@@ -403,7 +403,7 @@ fn generate_dh<G: Ake>(
 ) -> Result<(G::Scalar, Bytes<MAX_ELEMENT>), Error> {
     let mut seed = [0u8; NSEED];
     rng.fill(&mut seed)?;
-    ct::secret_slice(&seed);
+    ct::secret_slice(&mut seed);
     let (private, public) = derive_dh::<G>(&seed)?;
     Ok((private, ct::into_public(public)))
 }
@@ -668,7 +668,7 @@ impl ServerSetup {
     ) -> Result<Self, Error> {
         let mut oprf_seed = [0u8; MAX_HASH];
         rng.fill(first_nh_mut::<G>(&mut oprf_seed))?;
-        ct::secret_slice(&oprf_seed);
+        ct::secret_slice(&mut oprf_seed);
         let private = G::random_scalar()?;
         let fake = ct::into_public(encode::<G>(&G::mul_base(&G::random_scalar()?)));
         let mut private_bytes = [0u8; NSK];
@@ -701,8 +701,14 @@ impl ServerSetup {
 
     /// Checks `bytes`, of the suite's setup length, and derives the public
     /// key. Marks the seed and private key secret.
-    fn new<G: Ake>(suite: &'static Suite, bytes: Bytes<MAX_SETUP>) -> Result<Self, Error> {
-        let (seed, private, fake) = Self::split(bytes.as_ref(), G::LENS)?;
+    fn new<G: Ake>(suite: &'static Suite, mut bytes: Bytes<MAX_SETUP>) -> Result<Self, Error> {
+        let (seed, rest) = bytes
+            .as_mut()
+            .split_at_mut_checked(G::LENS.nh)
+            .ok_or(KeyFormatError::WrongLength)?;
+        let (private, fake) = rest
+            .split_at_mut_checked(NSK)
+            .ok_or(KeyFormatError::WrongLength)?;
         ct::secret_slice(seed);
         ct::secret_slice(private);
         let private = scalar_from_key::<G>(private)?;
@@ -862,8 +868,8 @@ impl ServerSetup {
         // Both paths draw the fake masking key, so neither takes longer.
         let mut fake_masking_key = [0u8; MAX_HASH];
         rng.fill(first_nh_mut::<G>(&mut fake_masking_key))?;
-        ct::secret_slice(&fake_masking_key);
-        let record: Bytes<MAX_RECORD> = match credential.record {
+        ct::secret_slice(&mut fake_masking_key);
+        let mut record: Bytes<MAX_RECORD> = match credential.record {
             Some(record) => concat(&[record.as_ref()]),
             None => concat(&[
                 self.fake_public_key(l),
@@ -872,8 +878,8 @@ impl ServerSetup {
                 first_nh::<G>(&[0; MAX_HASH]),
             ]),
         };
-        let (client_public_key, rest) = record.as_ref().split_at(l.npk);
-        let (masking_key, envelope) = rest.split_at(l.nh);
+        let (client_public_key, rest) = record.as_mut().split_at_mut(l.npk);
+        let (masking_key, envelope) = rest.split_at_mut(l.nh);
         // A stored record's masking key hides whether its account exists.
         ct::secret_slice(masking_key);
 

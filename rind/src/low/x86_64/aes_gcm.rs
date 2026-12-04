@@ -784,8 +784,8 @@ mod tests {
                 .collect()
         };
         for (key_len, seals, opens) in ZEN5_EDGES {
-            let key = bytes(key_len, 1);
-            ct::secret_slice(&key);
+            let mut key = bytes(key_len, 1);
+            ct::secret_slice(&mut key);
             let fast = AesKey::new(&key);
             let h = fast.encrypt_block(&[0; 16]);
             let fast_table = GhashTable::new(u128::from_be_bytes(h));
@@ -853,17 +853,17 @@ mod tests {
                     let mut want = plain.clone();
                     let want_tag =
                         ct::into_public(seal(&fast, &fast_table, &nonce, &aad, &mut want));
-                    ct::public_slice(&want);
+                    ct::public_slice(&mut want);
                     for (key, table) in &slow {
                         let mut got = plain.clone();
                         let tag = ct::into_public(seal(key, table, &nonce, &aad, &mut got));
-                        ct::public_slice(&got);
+                        ct::public_slice(&mut got);
                         let what = format!("{key_len} {aad_len} {msg_len}");
                         assert_eq!(got, want, "{what}");
                         assert_eq!(tag, want_tag, "{what}");
 
                         let valid = open(key, table, &nonce, &aad, &mut got, &want_tag);
-                        ct::public_slice(&got);
+                        ct::public_slice(&mut got);
                         assert!(ct::into_public(valid), "{what}");
                         assert_eq!(got, plain, "{what}");
 
@@ -894,8 +894,8 @@ mod tests {
                 .collect()
         };
         for key_len in [16, 24, 32] {
-            let key = bytes(key_len, 1);
-            ct::secret_slice(&key);
+            let mut key = bytes(key_len, 1);
+            ct::secret_slice(&mut key);
             let fast = AesKey::new(&key);
             let h = fast.encrypt_block(&[0; 16]);
             let mut paths = vec![(
@@ -930,18 +930,18 @@ mod tests {
                         let aad = bytes(17, 2);
                         let plain = bytes(msg_len, 3);
                         let what = format!("{key_len} {start:x?} {msg_len}");
-                        let (want, want_tag) =
+                        let (mut want, want_tag) =
                             gcm_model(|b| key.encrypt_block(b), &y0, &aad, &plain);
-                        ct::public_slice(&want);
+                        ct::public_slice(&mut want);
 
                         let mut got = plain.clone();
                         let tag = tagged_from::<true>(key, table, y0, &aad, &mut got);
-                        ct::public_slice(&got);
+                        ct::public_slice(&mut got);
                         assert_eq!(got, want, "{what}");
                         assert_eq!(ct::into_public(tag), ct::into_public(want_tag), "{what}");
 
                         let tag = tagged_from::<false>(key, table, y0, &aad, &mut got);
-                        ct::public_slice(&got);
+                        ct::public_slice(&mut got);
                         assert_eq!(got, plain, "{what}");
                         assert_eq!(ct::into_public(tag), ct::into_public(want_tag), "{what}");
                     }
