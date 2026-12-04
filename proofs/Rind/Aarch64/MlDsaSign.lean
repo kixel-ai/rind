@@ -1,4 +1,4 @@
-import Rind.Aarch64.MlDsaVerify
+import Rind.Aarch64.MlDsaKeygen
 import Rind.Aarch64.MlDsaMask
 import Rind.Aarch64.MlDsaPackZ
 
@@ -16,7 +16,8 @@ namespace rind.aarch64
 
 namespace MlDsaSign
 
-open MlKemCoding MlDsaRoutines MlDsaPack MlDsaW1 MlDsaVerify MlDsaMask MlDsaPackZ
+open MlKemCoding MlDsaRoutines MlDsaPack MlDsaW1 MlDsaVerify MlDsaMask MlDsaPackZ MlDsaKeyPack MlDsaComputeT MlDsaKeygen
+open Fin.CommRing rind.spec.s2n.mldsa
 
 /-! ## `ŷ = NTT(y)` -/
 
@@ -70,6 +71,463 @@ theorem ntt_y_spec (L : Usize) (scratch : Slice Coeffs) (hl : 2 * L.val ≤ scra
     have : it.start.val = L.val := by omega
     rw [this] at hinv
     exact ⟨hgl, hlo, hinv⟩
+
+/-! ## `w = NTT⁻¹(Â ŷ)`, decomposed and packed -/
+
+/-- Row `i` of `w = NTT⁻¹(Â ∘ ŷ)`, from row `i` of `Â` and `ŷ`. -/
+def wRow (Arow yHat : List Poly) : Poly := nttInv ((List.zipWith multiplyNTT Arow yHat).foldl add zero)
+
+/-- A row of `w₁ = HighBits(w)`. -/
+def w1Vec (γ : ℕ) (w : Poly) : Vector ℕ 256 := w.map fun c => (highBits γ c).toNat
+
+/-- One row of `w`, after `caddq`, as the routines' Montgomery factors cancel. -/
+theorem w_row_eq (s s1 : Slice Coeffs) (a2 a5 a6 : Coeffs) (Arow yHat : List Poly)
+    (hl : Arow.length = s.length) (hyl : yHat.length = s.length)
+    (hA : ∀ m < s.length, ∀ j < 256, (toPoly (s.val[m]!))[j]! = (Arow[m]!)[j]!)
+    (hY : ∀ m < s.length, ∀ j < 256, (toPoly (s1.val[m]!))[j]! = (yHat[m]!)[j]!)
+    (h2 : ∀ j < 256, (a2.val[j]!).val * 2 ^ 32 ≡ ∑ k ∈ Finset.range s.length,
+      ((s.val[k]!).val[j]!).val * ((s1.val[k]!).val[j]!).val [ZMOD 8380417])
+    (h5 : ∀ j < 256, (toPoly a5)[j]! = (2 : Zq) ^ 32 * (nttInv (toPoly a2))[j]!)
+    (h6 : ∀ j < 256, (a6.val[j]!).val = (a5.val[j]!).val % 8380417) :
+    ∀ j < 256, (toPoly a6)[j]! = (wRow Arow yHat)[j]! := by
+  intro j hj
+  have e6 : (toPoly a6)[j]! = (toPoly a5)[j]! := by
+    rw [toPoly_get _ _ hj, toPoly_get _ _ hj, h6 j hj]
+    exact ofInt_of_modEq (Int.mod_modEq _ _)
+  rw [e6, h5 j hj, wRow]
+  apply nttInv_scale _ _ _ j hj
+  intro i hi
+  simp only [Nat.cast_ofNat]
+  rw [accRow_get _ _ (by rw [hl, hyl]) i hi, acc_zq _ _ _ i hi (h2 i hi), hl]
+  exact Finset.sum_congr rfl fun k hk => by
+    rw [hA k (Finset.mem_range.1 hk) i hi, hY k (Finset.mem_range.1 hk) i hi]
+
+/-- An `i32` whose bits read below `2 ^ 31` is that number. -/
+theorem i32_val_of_toNat (x : I32) (h : x.bv.toNat < 2 ^ 31) : x.val = (x.bv.toNat : ℤ) := by
+  have e : x.val = x.bv.toInt := rfl
+  rw [e, BitVec.toInt_eq_toNat_cond]
+  split_ifs with hc
+  · rfl
+  · omega
+
+/-- `Decompose`'s high part is below `(q - 1)/(2γ₂)`. -/
+theorem high_bound (g : ℕ) (hg : g = 95232 ∨ g = 261888) (w : Zq) :
+    0 ≤ (decompose g w).1 ∧ (decompose g w).1 < ((q - 1) / (2 * g) : ℕ) := by
+  obtain ⟨hr, -⟩ := decompose_char g hg w
+  unfold DecompRange at hr
+  have : 0 < ((q - 1) / (2 * g) : ℕ) := by rcases hg with rfl | rfl <;> decide
+  omega
+
+/-- `decompose` splits each canonical coefficient into Algorithm 36's parts,
+with ML-DSA-44's `γ₂` or the others'. -/
+theorem decompose_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (G2 : I32)
+    (hG : P.GAMMA2 = ok G2) (γ : ℕ) (hγ : (γ : ℤ) = G2.val) (hγv : γ = 95232 ∨ γ = 261888)
+    (a1 a0 : Coeffs) (ha : Canonical a0) :
+    mid.mldsa.decompose P a1 a0 ⦃ out => ∀ j (hj : j < 256),
+      (out.1.val[j]!).val = (decompose γ (coeff a0 ha ⟨j, by omega⟩)).1 ∧
+      (out.2.val[j]!).val = (decompose γ (coeff a0 ha ⟨j, by omega⟩)).2 ⦄ := by
+  have fin : ∀ (out : Coeffs × Coeffs), (∀ i, (((parts out i).1 : ℤ), (parts out i).2) =
+      decompose γ (coeff a0 ha i)) → ∀ j (hj : j < 256),
+      (out.1.val[j]!).val = (decompose γ (coeff a0 ha ⟨j, by omega⟩)).1 ∧
+      (out.2.val[j]!).val = (decompose γ (coeff a0 ha ⟨j, by omega⟩)).2 := by
+    intro out hout j hj
+    have e := hout ⟨j, hj⟩
+    rw [Prod.ext_iff] at e
+    simp only [parts, unsigned] at e
+    obtain ⟨e1, e2⟩ := e
+    have hb := high_bound γ hγv (coeff a0 ha ⟨j, hj⟩)
+    have hlt : ((q - 1) / (2 * γ) : ℕ) ≤ 44 := by rcases hγv with rfl | rfl <;> decide
+    refine ⟨?_, e2⟩
+    rw [i32_val_of_toNat _ (by omega), e1]
+  unfold mid.mldsa.decompose
+  simp only [mid.mldsa.Q, hG, bind_ok]
+  step*
+  all_goals rename_i heq
+  all_goals have hi1 : i1.val = 95232 := (by rw [i1_post, i_post]; decide)
+  · have hg : γ = 95232 := by
+      have : G2.val = i1.val := by rw [heq]
+      omega
+    subst hg
+    step with decompose88_spec a1 a0 ha as ⟨o1, o2, hout⟩
+    exact fin (o1, o2) hout
+  · have hg : γ = 261888 := by
+      have : G2.val ≠ i1.val := fun e => heq (IScalar.eq_of_val_eq e)
+      omega
+    subst hg
+    step with decompose32_spec a1 a0 ha as ⟨o1, o2, hout⟩
+    exact fin (o1, o2) hout
+
+theorem set_get_self {α : Type} (v : Slice α) (i : Usize) (x : α) (h : i.val < (v.set i x).val.length) :
+    (v.set i x).val[i.val]'h = x := by
+  simp [Slice.set_val_eq]
+
+theorem slice_set_get {α : Type} [Inhabited α] (v : Slice α) (i : Usize) (x : α) (j : ℕ)
+    (hi : i.val < v.length) : (v.set i x).val[j]! = if i.val = j then x else v.val[j]! := by
+  rw [Slice.set_val_eq]
+  exact list_set_getElem! _ _ _ hi
+
+set_option maxHeartbeats 2000000 in
+/-- `attempt`'s second loop writes row `i` of `w`'s low parts to `w0`, its
+high parts to `w1`, and `w1Encode` of the high parts, packed, to
+`w1_packed`. -/
+theorem w_rows_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
+    (K L W1P : Usize) (G2 : I32) (γ B : ℕ)
+    (hW1P : P.W1_PACKED = ok W1P) (hG : P.GAMMA2 = ok G2) (hγ : (γ : ℤ) = G2.val)
+    (hγv : (γ = 95232 ∧ W1P.val = 192 ∧ B = 43) ∨ (γ = 261888 ∧ W1P.val = 128 ∧ B = 15))
+    (hL : L.val = 4 ∨ L.val = 5 ∨ L.val = 7) (hK : K.val ≤ 8) (hKW : K.val * W1P.val ≤ 1024)
+    (a : Slice Coeffs) (ha : K.val * L.val ≤ a.length)
+    (Ahat : List (List Poly)) (hAl : ∀ i < K.val, (Ahat[i]!).length = L.val)
+    (hA : ∀ i < K.val, ∀ m < L.val, ∀ j < 256,
+      ((a.val[i * L.val + m]!).val[j]!).val = ((((Ahat[i]!)[m]!)[j]!).val : ℤ))
+    (y : Slice Coeffs) (hyl : y.length = 2 * L.val) (yHat : List Poly) (hyhl : yHat.length = L.val)
+    (hy : ∀ m < L.val, toPoly (y.val[L.val + m]!) = yHat[m]! ∧
+      ∀ j < 256, |((y.val[L.val + m]!).val[j]!).val| ≤ 75423752)
+    (w0 w1 : Slice Coeffs) (hw0 : w0.length = K.val) (hw1 : w1.length = K.val)
+    (w1_packed : Std.Array U8 1024#usize) :
+    mid.mldsa.attempt_loop1 P { start := 0#usize, «end» := K } a L y w0 w1 w1_packed ⦃ r =>
+      r.1.length = K.val ∧ r.2.1.length = K.val ∧
+      (∀ i < K.val, ∀ j < 256,
+        ((r.1.val[i]!).val[j]!).val = (decompose γ ((wRow (Ahat[i]!) yHat)[j]!)).2 ∧
+        ((r.2.1.val[i]!).val[j]!).val = (decompose γ ((wRow (Ahat[i]!) yHat)[j]!)).1) ∧
+      bv (r.2.2.val.take (K.val * W1P.val)) = (List.range K.val).flatMap fun i =>
+        simpleBitPack (w1Vec γ (wRow (Ahat[i]!) yHat)) B ⦄ := by
+  have hγ' : γ = 95232 ∨ γ = 261888 := hγv.elim (fun h => Or.inl h.1) (fun h => Or.inr h.1)
+  unfold mid.mldsa.attempt_loop1
+  apply range_loop' (σ := Slice Coeffs × Slice Coeffs × Std.Array U8 1024#usize) K.val
+    (fun t (g : Slice Coeffs × Slice Coeffs × Std.Array U8 1024#usize) =>
+      g.1.length = K.val ∧ g.2.1.length = K.val ∧
+      (∀ i < t, ∀ j < 256,
+        ((g.1.val[i]!).val[j]!).val = (decompose γ ((wRow (Ahat[i]!) yHat)[j]!)).2 ∧
+        ((g.2.1.val[i]!).val[j]!).val = (decompose γ ((wRow (Ahat[i]!) yHat)[j]!)).1) ∧
+      bv (g.2.2.val.take (t * W1P.val)) = (List.range t).flatMap fun i =>
+        simpleBitPack (w1Vec γ (wRow (Ahat[i]!) yHat)) B)
+    _ _ _ { start := 0#usize, «end» := K } (w0, w1, w1_packed) rfl (by simp)
+    ⟨hw0, hw1, fun i hi => by simp at hi, by simp [bv]⟩
+  rintro it ⟨g0, g1, wp⟩ he' hs' ⟨hg0l, hg1l, hinv, hpk⟩
+  simp only at hg0l hg1l hinv hpk
+  unfold mid.mldsa.attempt_loop1.body
+  step as ⟨o', it1, ho, he1⟩
+  split_ifs at ho with hlt
+  · obtain ⟨rfl, hst⟩ := ho
+    have hi : it.start.val < K.val := by omega
+    have hKL : K.val * L.val ≤ 56 := by rcases hL with h | h | h <;> rw [h] <;> omega
+    have hrow : (it.start.val + 1) * L.val ≤ K.val * L.val := Nat.mul_le_mul_right _ (by omega)
+    have hm1 : it.start.val * L.val ≤ (it.start.val + 1) * L.val := Nat.mul_le_mul_right _ (by omega)
+    have hm1' : it.start.val * L.val ≤ 56 := le_trans hm1 (le_trans hrow hKL)
+    have hg0i : it.start.val < g0.length := by omega
+    have hg1i : it.start.val < g1.length := by omega
+    have hg0v : g0.val.length = K.val := hg0l
+    have hg1v : g1.val.length = K.val := hg1l
+    step as ⟨mp, back, hmp, hback⟩
+    subst hback
+    step as ⟨i1, hi1⟩
+    step as ⟨i2, hi2⟩
+    have hi3b : i2.val * L.val ≤ 56 := by rw [hi2]; exact le_trans hrow hKL
+    step as ⟨i3, hi3⟩
+    have h13 : i1.val ≤ i3.val := by rw [hi1, hi3, hi2]; exact hm1
+    have h3a : i3.val ≤ a.length := by rw [hi3, hi2]; exact le_trans hrow ha
+    step as ⟨s, hs, hsl⟩
+    step as ⟨s1, hs1, hs1l⟩
+    have hsL : s.length = L.val := by rw [hsl, hi3, hi1, hi2, Nat.add_mul, one_mul]; omega
+    have hs1L : s1.length = L.val := by rw [hs1l, hyl]; omega
+    have hsA : ∀ m < L.val, s.val[m]! = a.val[it.start.val * L.val + m]! := by
+      intro m hm
+      rw [hs, List.getElem!_slice _ _ _ _ ⟨h3a, by rw [hi1, hi3, hi2, Nat.add_mul, one_mul]; omega⟩, hi1]
+    have hs1Y : ∀ m < L.val, s1.val[m]! = y.val[L.val + m]! := by
+      intro m hm
+      rw [hs1, MlDsaKeygen.drop_get]
+    have hq : q = 8380417 := rfl
+    step with pointwiseAcc_spec mp s s1 (by rw [hsL, hs1L]) (by rw [hsL]; exact hL)
+      (fun m hm j hj => by
+        rw [hsL] at hm
+        rw [hsA m hm, hA it.start.val hi m hm j hj]
+        have := (((Ahat[it.start.val]!)[m]!)[j]!).isLt
+        exact abs_le.mpr ⟨by omega, by omega⟩)
+      (fun m hm j hj => by
+        rw [hs1L] at hm
+        rw [hs1Y m hm]
+        exact (hy m hm).2 j hj)
+      as ⟨a2, ha2⟩
+    step as ⟨mp1, back1, hmp1, hback1⟩
+    subst hback1
+    rw [set_get_self] at hmp1
+    subst mp1
+    step with mldsa_intt_spec a2 (fun j hj => (ha2 j hj).2) as ⟨a5, ha5, ha5b⟩
+    step as ⟨mp2, back2, hmp2, hback2⟩
+    subst hback2
+    rw [set_get_self] at hmp2
+    subst mp2
+    step with mldsa_caddq_spec a5 (fun j hj => lt_of_le_of_lt (ha5b j hj) (by norm_num)) as ⟨a6, ha6⟩
+    step as ⟨mp3, back3, hmp3, hback3⟩
+    subst hback3
+    step as ⟨mp4, back4, hmp4, hback4⟩
+    subst hback4
+    rw [set_get_self] at hmp4
+    subst mp4
+    have h6n : ∀ j < 256, 0 ≤ (a6.val[j]!).val ∧ (a6.val[j]!).val < 8380417 := fun j hj => by
+      rw [ha6 j hj]
+      omega
+    have hcan : Canonical a6 := fun j => by
+      have h0 := h6n j.val j.isLt
+      have e := i32_nonneg _ h0.1
+      unfold unsigned
+      omega
+    have hrowEq := w_row_eq s s1 a2 a5 a6 (Ahat[it.start.val]!) yHat
+      (by rw [hAl _ hi, hsL]) (by rw [hyhl, hsL])
+      (fun m hm j hj => by
+        rw [hsL] at hm
+        rw [toPoly_get _ _ hj, hsA m hm, hA it.start.val hi m hm j hj, ofInt_eq_cast, zq_cast])
+      (fun m hm j hj => by
+        rw [hsL] at hm
+        rw [hs1Y m hm, (hy m hm).1])
+      (fun j hj => (ha2 j hj).1) ha5 ha6
+    have hco : ∀ j (hj : j < 256), coeff a6 hcan ⟨j, hj⟩ = (wRow (Ahat[it.start.val]!) yHat)[j]! := fun j hj => by
+      rw [coeff_of_nonneg a6 hcan ⟨j, hj⟩ (h6n j hj).1, hrowEq j hj]
+    step with decompose_spec P G2 hG γ hγ hγ' mp3 a6 hcan as ⟨hi', lo', hdec⟩
+    simp only [hW1P, bind_ok]
+    have hW1 : W1P.val ≤ 192 := by omega
+    have hi5b : it.start.val * W1P.val ≤ 1024 := le_trans (Nat.mul_le_mul_right _ (by omega)) hKW
+    step as ⟨i5, hi5⟩
+    have hi6b : i2.val * W1P.val ≤ 1024 := by rw [hi2]; exact le_trans (Nat.mul_le_mul_right _ (by omega)) hKW
+    step as ⟨i6, hi6⟩
+    have h56 : i5.val ≤ i6.val := by rw [hi5, hi6, hi2]; exact Nat.mul_le_mul_right _ (by omega)
+    have h6w : i6.val ≤ wp.length := by have : wp.length = 1024 := by simp
+                                        omega
+    step as ⟨s2, back, hs2, hs2l, hback⟩
+    have hs2l' : s2.length = W1P.val := by rw [hs2l, hi6, hi5, hi2, Nat.add_mul, one_mul]; omega
+    step as ⟨mp7, hmp7⟩
+    rw [set_get_self] at hmp7
+    subst mp7
+    have hhold : ∀ W, ((q - 1) / (2 * γ) : ℕ) ≤ 2 ^ W →
+        Holds hi' (w1Vec γ (wRow (Ahat[it.start.val]!) yHat)) W := by
+      intro W hW j hj
+      have hd := (hdec j hj).1
+      rw [hco j hj] at hd
+      have hb := high_bound γ hγ' ((wRow (Ahat[it.start.val]!) yHat)[j]!)
+      have hv : (w1Vec γ (wRow (Ahat[it.start.val]!) yHat))[j]! =
+          (decompose γ ((wRow (Ahat[it.start.val]!) yHat)[j]!)).1.toNat := by
+        rw [w1Vec, map_get _ _ _ hj]
+        rfl
+      rw [hv]
+      refine ⟨?_, by omega⟩
+      rw [i32_bv_of_nonneg _ (by omega), hd]
+    step with pack_w1_spec P W1P hW1P s2 hs2l' hi' (w1Vec γ (wRow (Ahat[it.start.val]!) yHat)) B (by
+        rcases hγv with ⟨rfl, h1, h2⟩ | ⟨rfl, h1, h2⟩
+        · exact Or.inl ⟨h1, h2, hhold 6 (by decide)⟩
+        · exact Or.inr ⟨h1, h2, hhold 4 (by decide)⟩) as ⟨s3, hs3⟩
+    have hs3l : s3.val.length = W1P.val := by
+      have := congrArg List.length hs3
+      rw [List.length_map, simpleBitPack_length] at this
+      rw [this]
+      rcases hγv with ⟨_, h1, rfl⟩ | ⟨_, h1, rfl⟩ <;> rw [h1] <;> decide
+    refine ⟨by rw [he1]; exact he', hst, hi, by simp [Slice.length, hg0v], by simp [Slice.length, hg1v],
+      fun i' hi' j hj => ?_, ?_⟩
+    · rw [hst] at hi'
+      rw [slice_set_get _ _ _ _ (by simp [Slice.length, hg0v]; omega), slice_set_get _ _ _ _ hg1i]
+      by_cases hie : it.start.val = i'
+      · subst hie
+        rw [ite_eq_left rfl, ite_eq_left rfl, hdec j hj |>.1, hdec j hj |>.2, hco j hj]
+        exact ⟨rfl, rfl⟩
+      · rw [ite_eq_right hie, ite_eq_right hie, slice_set_get _ _ _ _ (by simp [Slice.length, hg0v]; omega),
+          ite_eq_right hie, slice_set_get _ _ _ _ (by simp [Slice.length, hg0v]; omega), ite_eq_right hie,
+          slice_set_get _ _ _ _ hg0i, ite_eq_right hie]
+        exact hinv i' (by omega) j hj
+    · have hwl : wp.val.length = 1024 := by simp
+      rw [hback, hst, Nat.add_mul, one_mul, hi5.symm.trans rfl, ← hs3l,
+        take_setSlice! _ _ _ (by rw [hs3l, hwl]; omega)]
+      have e : bv (wp.val.take i5.val ++ s3.val) = bv (wp.val.take i5.val) ++ bv s3.val := List.map_append ..
+      rw [e, hi5, hpk, List.range_succ, List.flatMap_append]
+      simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil]
+      exact congrArg _ hs3
+  · obtain ⟨rfl, hst⟩ := ho
+    simp only [WP.spec_ok]
+    have : it.start.val = K.val := by omega
+    rw [this] at hinv hpk
+    exact ⟨hg0l, hg1l, hinv, hpk⟩
+
+/-! ## `c`, and `z = y + c s₁` -/
+
+/-- `rejected` declassifies whether a check failed. -/
+theorem rejected_spec (c : U64) : mid.mldsa.rejected c ⦃ b => (b = true ↔ c.val ≠ 0) ⦄ := by
+  unfold mid.mldsa.rejected low.ct.into_public
+  simp only [bind_ok, WP.spec_ok, bne_iff_ne, ne_eq]
+  constructor
+  · intro h e
+    exact h (UScalar.eq_of_val_eq (by rw [e]; rfl))
+  · intro h e
+    exact h (by rw [e]; rfl)
+
+/-- `NTT⁻¹(ĉ ∘ ŝ)`, as `pointwise` then `intt` compute it. -/
+theorem cs_row (a b a1 a2 : Coeffs) (cHat sHat : Poly) (ha : toPoly a = cHat) (hb : toPoly b = sHat)
+    (h1 : ∀ i < 256, (toPoly a1)[i]! * (2 : Zq) ^ 32 = (toPoly a)[i]! * (toPoly b)[i]!)
+    (h2 : ∀ j < 256, (toPoly a2)[j]! = (2 : Zq) ^ 32 * (nttInv (toPoly a1))[j]!) :
+    ∀ j < 256, (toPoly a2)[j]! = (nttInv (multiplyNTT cHat sHat))[j]! := by
+  intro j hj
+  rw [h2 j hj]
+  apply nttInv_scale _ _ _ j hj
+  intro i hi
+  simp only [Nat.cast_ofNat]
+  rw [h1 i hi, ha, hb, multiplyNTT, zipWith_get _ _ _ i hi]
+
+/-- Row `m` of `z = y + NTT⁻¹(ĉ ∘ ŝ₁)`. -/
+def zRow (cHat sHat : Poly) (yi : IPoly) : Poly := add (toRq yi) (nttInv (multiplyNTT cHat sHat))
+
+theorem z_coeff (a2 a3 : Coeffs) (yi : IPoly) (cHat sHat : Poly) (j : ℕ) (hj : j < 256)
+    (h2 : (toPoly a2)[j]! = (nttInv (multiplyNTT cHat sHat))[j]!)
+    (h3 : (a3.val[j]!).val ≡ (a2.val[j]!).val + yi[j]! [ZMOD 8380417]) :
+    ofInt (a3.val[j]!).val = (zRow cHat sHat yi)[j]! := by
+  rw [ofInt_of_modEq h3, zRow, add, zipWith_get _ _ _ j hj, toRq_get _ _ hj, ← h2, toPoly_get _ _ hj,
+    ofInt_eq_cast, ofInt_eq_cast, ofInt_eq_cast]
+  push_cast
+  ring
+
+/-- The bytes `BitPack` writes for row `m` of `z`, centered. -/
+def zBytes (cHat : Poly) (s1Hat : List Poly) (yv : List IPoly) (bits m : ℕ) : List Byte :=
+  bitPack ((zRow cHat (s1Hat[m]!) (yv[m]!)).map fun c => modPm c.val q) (2 ^ bits - 1) (2 ^ bits)
+
+set_option maxHeartbeats 2000000 in
+/-- `attempt`'s third loop computes each row of `z = y + c s₁`, stops as soon
+as a coefficient's `‖·‖∞` reaches `γ₁ - β`, and otherwise packs the row after
+`c̃`. -/
+theorem z_rows_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
+    (CT KL L ZP : Usize) (G B : I32) (bits : U32)
+    (hZ : P.Z_PACKED = ok ZP) (hG : P.GAMMA1 = ok G) (hB : P.BETA = ok B) (hbits : P.GAMMA1_BITS = ok bits)
+    (hbv : bits.val = 17 ∨ bits.val = 19) (hZP : ZP.val = 32 * (bits.val + 1))
+    (hGv : G.val = 2 ^ bits.val) (hBv : 0 ≤ B.val ∧ B.val ≤ 1000)
+    (expanded : Slice Coeffs) (hel : KL.val + L.val ≤ expanded.length) (hKL : KL.val + L.val ≤ 100)
+    (s1Hat : List Poly)
+    (hs1 : ∀ m < L.val, toPoly (expanded.val[KL.val + m]!) = s1Hat[m]! ∧
+      ∀ j < 256, |((expanded.val[KL.val + m]!).val[j]!).val| ≤ 75423752)
+    (y : Slice Coeffs) (hyl : L.val ≤ y.length) (yv : List IPoly)
+    (hy : ∀ m < L.val, ∀ j < 256, ((y.val[m]!).val[j]!).val = (yv[m]!)[j]! ∧ |(yv[m]!)[j]!| ≤ 2 ^ 19)
+    (a : Coeffs) (cHat : Poly) (ha : toPoly a = cHat) (hab : ∀ j < 256, |(a.val[j]!).val| ≤ 75423752)
+    (sig : Slice U8) (hsl : CT.val + ZP.val * L.val ≤ sig.length) (tmp : Coeffs) :
+    mid.mldsa.attempt_loop2 P CT { start := 0#usize, «end» := L } expanded sig KL y a tmp ⦃ r =>
+      r.1.length = sig.length ∧
+      (r.2.2 = true ↔ ∀ m < L.val, ∀ j < 256,
+        (normZq ((zRow cHat (s1Hat[m]!) (yv[m]!))[j]!) : ℤ) < G.val - B.val) ∧
+      (r.2.2 = true → bv r.1.val = bv (sig.val.take CT.val) ++
+        (List.range L.val).flatMap (zBytes cHat s1Hat yv bits.val) ++
+        bv (sig.val.drop (CT.val + ZP.val * L.val))) ⦄ := by
+  have hsl' : sig.val.length = sig.length := rfl
+  have hGB : 0 < G.val - B.val ∧ G.val - B.val ≤ 2 ^ 19 := by
+    rcases hbv with h | h <;> rw [h] at hGv <;> omega
+  have hZl : ∀ m, (zBytes cHat s1Hat yv bits.val m).length = ZP.val := fun m => by
+    rw [zBytes, rind.spec.mldsa.bitPack_length, hZP]
+    rcases hbv with h | h <;> rw [h] <;> decide
+  unfold mid.mldsa.attempt_loop2
+  apply range_loop' (σ := Slice U8 × Coeffs) L.val
+    (fun t (g : Slice U8 × Coeffs) => g.1.length = sig.length ∧
+      (∀ m < t, ∀ j < 256, (normZq ((zRow cHat (s1Hat[m]!) (yv[m]!))[j]!) : ℤ) < G.val - B.val) ∧
+      bv g.1.val = bv (sig.val.take CT.val) ++ (List.range t).flatMap (zBytes cHat s1Hat yv bits.val) ++
+        bv (sig.val.drop (CT.val + ZP.val * t)))
+    _ _ _ { start := 0#usize, «end» := L } (sig, tmp) rfl (by simp)
+    ⟨rfl, fun m hm => by simp at hm, by simp [bv]⟩
+  rintro it ⟨g, tg⟩ he' hs' ⟨hgl, hok, hgb⟩
+  simp only at hgl hok hgb
+  unfold mid.mldsa.attempt_loop2.body
+  step as ⟨o', it1, ho, he1⟩
+  split_ifs at ho with hlt
+  · obtain ⟨rfl, hst⟩ := ho
+    have hm : it.start.val < L.val := by omega
+    have hel' : expanded.val.length = expanded.length := rfl
+    have hyl' : y.val.length = y.length := rfl
+    step as ⟨i2, hi2⟩
+    step as ⟨mp, hmp⟩
+    have hmpv : mp = expanded.val[KL.val + it.start.val]! := by
+      rw [hmp, ← getElem!_pos expanded.val _ (by omega), hi2]
+    step with mldsa_pointwise_spec tg a mp hab (by rw [hmpv]; exact (hs1 _ hm).2) as ⟨a1, ha1, ha1b⟩
+    step with mldsa_intt_spec a1 ha1b as ⟨a2, ha2, ha2b⟩
+    have hcs := cs_row a mp a1 a2 cHat (s1Hat[it.start.val]!) ha (by rw [hmpv]; exact (hs1 _ hm).1) ha1 ha2
+    step as ⟨mp1, hmp1⟩
+    have hmp1v : mp1 = y.val[it.start.val]! := by
+      rw [hmp1, ← getElem!_pos y.val _ (by omega)]
+    have hyv : ∀ j < 256, (mp1.val[j]!).val = (yv[it.start.val]!)[j]! ∧ |(yv[it.start.val]!)[j]!| ≤ 2 ^ 19 :=
+      fun j hj => by rw [hmp1v]; exact hy _ hm j hj
+    step with add_spec a2 mp1 ha2b (fun j hj => by
+      rw [(hyv j hj).1]; exact le_trans (hyv j hj).2 (by norm_num)) as ⟨t1, ht1⟩
+    step with reduce_spec t1 (fun j hj => by
+      rw [ht1 j hj, (hyv j hj).1, show (2 : ℤ) ^ 24 = 16777216 by norm_num]
+      have h1 := abs_le.mp (ha2b j hj)
+      have h2 := abs_le.mp (hyv j hj).2
+      exact abs_le.mpr ⟨by omega, by omega⟩) as ⟨a3, ha3⟩
+    have hz : ∀ j < 256, ofInt (a3.val[j]!).val = (zRow cHat (s1Hat[it.start.val]!) (yv[it.start.val]!))[j]! :=
+      fun j hj => z_coeff a2 a3 _ _ _ j hj (hcs j hj) (by rw [← (hyv j hj).1, ← ht1 j hj]; exact (ha3 j hj).1)
+    have hcen : ∀ j < 256, ((G.val - B.val ≤ |(a3.val[j]!).val| ↔
+        G.val - B.val ≤ (normZq ((zRow cHat (s1Hat[it.start.val]!) (yv[it.start.val]!))[j]!) : ℤ)) ∧
+        (|(a3.val[j]!).val| < G.val - B.val →
+          modPm ((zRow cHat (s1Hat[it.start.val]!) (yv[it.start.val]!))[j]!).val q = (a3.val[j]!).val)) :=
+      fun j hj => by rw [← hz j hj]; exact centered _ _ (ha3 j hj).2 (by omega)
+    simp only [hG, hB, bind_ok]
+    step as ⟨i5, hi5⟩
+    have hmax : UScalar.max UScalarTy.U64 = 18446744073709551615 := by simp [U64.max, U64.numBits]
+    step with IScalar.hcast_inBounds_spec UScalarTy.U64 i5 (by
+      rw [hi5, hmax]; constructor <;> omega) as ⟨i6, hi6⟩
+    have hi6v : ((i6.val : ℕ) : ℤ) = G.val - B.val := by rw [hi6, hi5]
+    have hi6lt : i6.val < 2 ^ 31 := by
+      have : (i6.val : ℤ) < 2 ^ 31 := by rw [hi6v]; omega
+      exact_mod_cast this
+    step with chknorm_spec a3 i6 hi6lt (fun j hj => lt_of_le_of_lt (ha3 j hj).2 (by norm_num)) as ⟨i7, hi7⟩
+    step with rejected_spec i7 as ⟨b, hb⟩
+    split_ifs with hbt
+    · simp only [WP.spec_ok]
+      refine ⟨hgl, ?_, fun h => by cases h⟩
+      simp only [Bool.false_eq_true, false_iff, not_forall, not_lt]
+      have hne : i7.val ≠ 0 := hb.mp hbt
+      rw [hi7] at hne
+      split_ifs at hne with hex
+      · obtain ⟨j, hj, hle⟩ := hex
+        rw [hi6v] at hle
+        exact ⟨it.start.val, hm, j, hj, ((hcen j hj).1.mp hle)⟩
+      · exact absurd rfl hne
+    · have hall : ∀ j < 256, |(a3.val[j]!).val| < G.val - B.val := by
+        have h0 : i7.val = 0 := by
+          by_contra hne
+          exact hbt (hb.mpr hne)
+        rw [hi7] at h0
+        split_ifs at h0 with hex
+        intro j hj
+        by_contra hlt'
+        exact hex ⟨j, hj, by rw [hi6v]; omega⟩
+      simp only [hZ, bind_ok]
+      have hrow1 : CT.val + ZP.val * (it.start.val + 1) ≤ sig.length :=
+        le_trans (by have := Nat.mul_le_mul_left ZP.val (show it.start.val + 1 ≤ L.val by omega); omega) hsl
+      have hsmax : sig.length ≤ Usize.max := sig.property
+      have hm9 : it.start.val * ZP.val + ZP.val ≤ ZP.val * (it.start.val + 1) := by ring_nf; omega
+      step as ⟨i9, hi9⟩
+      step as ⟨at', hat⟩
+      step as ⟨i10, hi10⟩
+      have hatv : at'.val = CT.val + ZP.val * it.start.val := by rw [hat, hi9]; ring
+      step as ⟨s, back, hs, hsl2, hback⟩
+      have hsl2' : s.length = 32 * (bits.val + 1) := by rw [hsl2, hi10, hatv]; omega
+      step with pack_z_spec P bits hbits hbv s hsl2' a3
+        ((zRow cHat (s1Hat[it.start.val]!) (yv[it.start.val]!)).map fun c => modPm c.val q) (fun j hj => by
+          have hlt' := hall j hj
+          rw [map_get _ _ _ hj, (hcen j hj).2 hlt']
+          rw [abs_lt] at hlt'
+          omega) as ⟨s1, hs1v, hs1l⟩
+      refine ⟨by rw [he1]; exact he', hst, hm, ?_, fun m hm' j hj => ?_, ?_⟩
+      · rw [show (back s1).length = (back s1).val.length from rfl, hback, Slice.setSlice!_val,
+          List.length_setSlice!]
+        exact hgl
+      · rw [hst] at hm'
+        by_cases hme : m = it.start.val
+        · subst hme
+          have := hall j hj
+          by_contra hge
+          exact absurd ((hcen j hj).1.mpr (by omega)) (by omega)
+        · exact hok m (by omega) j hj
+      · simp only [bv] at hgb ⊢
+        rw [hback, Slice.setSlice!_val, hatv, hst]
+        exact chunk_step_off (·.bv) g.val sig.val s1.val _ CT.val ZP.val it.start.val hgb (fun j _ => hZl j)
+          (by show bv s1.val = _; rw [hs1v]; rfl)
+          (by rw [show s1.val.length = s1.length from rfl, hs1l, hsl2']; omega) (by rw [hsl']; exact hrow1)
+          (by rw [show g.val.length = g.length from rfl, hgl])
+  · obtain ⟨rfl, hst⟩ := ho
+    simp only [WP.spec_ok]
+    have : it.start.val = L.val := by omega
+    rw [this] at hok hgb
+    exact ⟨hgl, iff_of_true trivial hok, fun _ => hgb⟩
 
 end MlDsaSign
 
