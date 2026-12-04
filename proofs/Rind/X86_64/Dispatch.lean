@@ -133,6 +133,7 @@ impl PrivateKey {
 
     /// Encodes the private key as the scalar [`Self::from_scalar`] loads.
     pub fn to_scalar(&self) -> Scalar {
+        let _entry = low::Entry::new_secret();
         Scalar(Buffer::encode(|output| match &self.private {
             Private::X25519(key) => key.to_scalar(output),
             Private::P256(key) => key.to_scalar(output),
@@ -193,6 +194,7 @@ impl<K: Agree> Keyed<K> {
     }
 
     fn to_scalar<'a>(&self, output: &'a mut [u8]) -> Result<&'a [u8], Error> {
+        low::Entry::assert_secret_held();
         (self.ops.get().to_scalar)(&self.key, output)
     }
 }

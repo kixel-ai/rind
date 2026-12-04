@@ -1,7 +1,7 @@
 import Rind.Spec
 
 /-!
-# P-384 and P-521
+# NIST curves
 
 P-384's and P-521's parameters on `Rind.Spec`'s group law of the NIST curves,
 from HOL Light's `EC/nistp384.ml` at
@@ -81,13 +81,13 @@ def nist.ofJacobian (p x y z : Nat) : nist.Point :=
 
 /-- `represents2_p384 P (x, y)`: `P` is the finite point whose coordinates
 in Montgomery form (`montgomery_decode`) are `x` and `y`, each below `p384`,
-https://github.com/awslabs/s2n-bignum/blob/3f01260ff1bd2577abf0117ce45aa008bc243a80/arm/proofs/p384_montjmixadd_alt.ml#L3736 -/
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p384_montjmixadd_alt.ml#L3740 -/
 def p384Represents2 (P : nist.Point) (xy : Nat × Nat) : Prop :=
   xy.1 < p384 ∧ xy.2 < p384 ∧ some (p384RInv * xy.1 % p384, p384RInv * xy.2 % p384) = P
 
 /-- `represents_p384 P (x, y, z)`: each coordinate is below p, and the
 Jacobian point their Montgomery forms decode to (`montgomery_decode`) is `P`,
-https://github.com/awslabs/s2n-bignum/blob/3f01260ff1bd2577abf0117ce45aa008bc243a80/arm/proofs/p384_montjadd_alt.ml#L5051 -/
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p384_montjadd_alt.ml#L5051 -/
 def p384Represents (P : nist.Point) (xyz : Nat × Nat × Nat) : Prop :=
   xyz.1 < p384 ∧ xyz.2.1 < p384 ∧ xyz.2.2 < p384 ∧
     nist.ofJacobian p384 (p384RInv * xyz.1 % p384) (p384RInv * xyz.2.1 % p384)
@@ -95,18 +95,16 @@ def p384Represents (P : nist.Point) (xyz : Nat × Nat × Nat) : Prop :=
 
 /-! ## P-521 -/
 
-/-- `p_521`, the field's prime, 2⁵²¹ - 1, from HOL Light's `EC/nistp521.ml` at
-https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/EC/nistp521.ml -/
-def p521 : Nat :=
-  6864797660130609714981900799081393217269435300143305409394463459185543183397656052122559640661454554977296311391480858037121987999716643812574028291115057151
+/-- P-521's field modulus. -/
+def p521 : Nat := 2 ^ 521 - 1
 
-/-- `n_521`, the group's order. -/
+/-- P-521's subgroup order. -/
 def n521 : Nat :=
-  6864797660130609714981900799081393217269435300143305409394463459185543183397655394245057746333217197532963996371363321113864768612440380340372808892707005449
+  0x1fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa51868783bf2f966b7fcc0148f709a5d03bb5c9b8899c47aebb6fb71e91386409
 
-/-- `b_521`, the curve's constant term; its `a` is -3. -/
+/-- The constant coefficient of P-521. -/
 def b521 : Nat :=
-  0x0051953eb9618e1c9a1f929a21a0b68540eea2da725b99b315f3b8b489918ef109e156193951ec7e937b1652c0bd3bb1bf073573df883d2c34f1ef451fd46b503f00
+  0x51953eb9618e1c9a1f929a21a0b68540eea2da725b99b315f3b8b489918ef109e156193951ec7e937b1652c0bd3bb1bf073573df883d2c34f1ef451fd46b503f00
 
 /-- `G_521`, the generator. -/
 def p521G : nist.Point :=
@@ -131,5 +129,12 @@ noncomputable abbrev ecdsaP521Sign : Nat → Nat → Nat → Option (Nat × Nat)
 /-- FIPS 186-5 section 6.4.2's P-521 ECDSA verification under the public key
 `Q`. -/
 abbrev ecdsaP521Verifies : nist.Point → Nat → Nat → Nat → Prop := nist.ecdsaVerifies p521 n521 p521G
+
+/-- HOL Light's `represents_p521` uses ordinary reduced Jacobian coordinates. -/
+def p521Represents (P : nist.Point) (q : List Aeneas.Std.U64) : Prop :=
+  let x := wordsNat (q.take 9)
+  let y := wordsNat ((q.drop 9).take 9)
+  let z := wordsNat ((q.drop 18).take 9)
+  x < p521 ∧ y < p521 ∧ z < p521 ∧ nist.ofJacobian p521 x y z = P
 
 end rind.spec

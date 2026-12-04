@@ -5,19 +5,6 @@ use serde_json::Value;
 use super::*;
 use crate::mid::rng::SliceRandomSource;
 
-/// RFC 9807's test vectors' configurations, which stretch with the identity.
-static RISTRETTO255_IDENTITY: Suite = Suite {
-    group: GroupId::Ristretto255,
-    stretch: Stretch::Identity,
-    name: "OPAQUE-3DH(ristretto255-SHA512, Identity)",
-};
-
-static P256_IDENTITY: Suite = Suite {
-    group: GroupId::P256,
-    stretch: Stretch::Identity,
-    name: "OPAQUE-3DH(P256-SHA256, Identity)",
-};
-
 /// RFC 9807's Argon2id shape, one pass over four lanes, in 256 KiB rather
 /// than 2 GiB, so the tests reach the stretch the shipped suites run.
 const SMALL_ARGON2ID: Cost = Cost {
@@ -168,12 +155,12 @@ where
 
     let (ke3, session_key, export_key) = client.finish(&ke2, &session).unwrap();
     assert_eq!(ke3.as_ref(), output("KE3"));
-    ct::public_slice(session_key.as_ref());
-    ct::public_slice(export_key.as_ref());
+    let session_key = ct::public_bytes(session_key.as_ref());
+    let export_key = ct::public_bytes(export_key.as_ref());
     assert_eq!(session_key.as_ref(), output("session_key"));
     assert_eq!(export_key.as_ref(), output("export_key"));
     let server_key = server_login.finish(&ke3).unwrap();
-    ct::public_slice(server_key.as_ref());
+    let server_key = ct::public_bytes(server_key.as_ref());
     assert_eq!(server_key.as_ref(), output("session_key"));
 }
 
@@ -307,16 +294,14 @@ impl Run<'_> {
             record: Some(&record),
         };
         let (server_login, ke2) = server.login(&ke1, &credential, &self.login)?;
-        let (ke3, client_key, export_key) = client.finish(&ke2, &self.login)?;
+        let (ke3, client_key, mut export_key) = client.finish(&ke2, &self.login)?;
         // A client that accepted the server's MAC shares the server's keys, so
         // a wrong password or session must fail above, not here.
         let server_key = server_login.finish(&ke3).unwrap();
-        for key in [client_key.as_ref(), server_key.as_ref()] {
-            ct::public_slice(key);
-        }
-        for key in [export_key.as_ref(), registered_export_key.as_ref()] {
-            ct::public_slice(key);
-        }
+        let client_key = ct::public_bytes(client_key.as_ref());
+        let server_key = ct::public_bytes(server_key.as_ref());
+        ct::public_slice(export_key.0.as_mut());
+        let registered_export_key = ct::public_bytes(registered_export_key.as_ref());
         assert_eq!(client_key.as_ref(), server_key.as_ref());
         assert_eq!(export_key.as_ref(), registered_export_key.as_ref());
         Ok(export_key)
@@ -766,8 +751,8 @@ fn setup_encoding() {
         let loaded = ServerSetup::from_bytes(suite, bytes.as_ref()).unwrap();
         assert_eq!(loaded.public_key(), server.public_key());
         let reloaded = loaded.to_bytes();
-        ct::public_slice(reloaded.as_ref());
-        ct::public_slice(bytes.as_ref());
+        let reloaded = ct::public_bytes(reloaded.as_ref());
+        let bytes = ct::public_bytes(bytes.as_ref());
         assert_eq!(reloaded.as_ref(), bytes.as_ref());
 
         // A login against the loaded setup verifies a record the original
@@ -810,7 +795,7 @@ fn setup_encoding() {
 /// Drops `value` in place and checks every byte of it reads zero after.
 /// `tests/zeroing.rs` does this for the other key types, but a returned key
 /// takes a login, which only the identity-stretch suites here run cheaply.
-#[allow(unsafe_code)]
+#[allow(unsafe_code, reason = "reads the dropped value's bytes in place")]
 fn assert_wiped_on_drop<T>(value: T) {
     let mut value = core::mem::ManuallyDrop::new(value);
     // SAFETY: dropped once, and the value stays in place, so its bytes can be
@@ -900,8 +885,8 @@ fn stays_secret() {
     // until a value is sent or a check's verdict is declassified. The
     // setup marks its own secrets when loaded.
     for suite in [&RISTRETTO255_IDENTITY, &P256_IDENTITY, &P256_SMALL] {
-        let password = [0x5a; 24];
-        ct::secret_slice(&password);
+        let mut password = [0x5a; 24];
+        ct::secret_slice(&mut password);
         let server = ServerSetup::generate(suite).unwrap();
         let session = Session {
             context: b"context",
@@ -920,17 +905,17 @@ fn stays_secret() {
         let (server_login, ke2) = server.login(&ke1, &credential, &session).unwrap();
         let (ke3, client_key, login_export_key) = client.finish(&ke2, &session).unwrap();
         let server_key = server_login.finish(&ke3).unwrap();
-        ct::public_slice(client_key.as_ref());
-        ct::public_slice(server_key.as_ref());
-        ct::public_slice(export_key.as_ref());
-        ct::public_slice(login_export_key.as_ref());
+        let client_key = ct::public_bytes(client_key.as_ref());
+        let server_key = ct::public_bytes(server_key.as_ref());
+        let export_key = ct::public_bytes(export_key.as_ref());
+        let login_export_key = ct::public_bytes(login_export_key.as_ref());
         assert_eq!(client_key.as_ref(), server_key.as_ref());
         assert_eq!(export_key.as_ref(), login_export_key.as_ref());
 
         // A wrong password and an unknown account fail closed.
         let mut wrong = password;
         wrong[0] ^= 1;
-        ct::secret_slice(&wrong);
+        ct::secret_slice(&mut wrong);
         let (client, ke1) = ClientLogin::start(suite, &wrong).unwrap();
         let (_, ke2) = server.login(&ke1, &credential, &session).unwrap();
         assert_eq!(
@@ -1039,7 +1024,7 @@ macro_rules! matches_opaque_ke {
             // opaque-ke's arithmetic is not constant time, so nothing it
             // takes is marked secret.
             let ours_bytes = ours.to_bytes();
-            ct::public_slice(ours_bytes.as_ref());
+            let ours_bytes = ct::public_bytes(ours_bytes.as_ref());
             assert_eq!(ours_bytes.as_ref(), &theirs.serialize()[..]);
             let theirs = opaque_ke::ServerSetup::<Cs>::deserialize(ours_bytes.as_ref()).unwrap();
 
@@ -1057,7 +1042,7 @@ macro_rules! matches_opaque_ke {
                 .message;
                 assert_eq!(response.as_ref(), &their_response.serialize()[..]);
                 let (our_record, our_export_key) = client.finish(&response, &session).unwrap();
-                ct::public_slice(our_export_key.as_ref());
+                let our_export_key = ct::public_bytes(our_export_key.as_ref());
                 let their_record = ServerRegistration::<Cs>::finish(
                     RegistrationUpload::deserialize(our_record.as_ref()).unwrap(),
                 );
@@ -1100,8 +1085,8 @@ macro_rules! matches_opaque_ke {
                     let ke2 = Ke2::new(suite, &their_server.message.serialize()).unwrap();
                     let (ke3, session_key, login_export_key) =
                         client.finish(&ke2, &session).unwrap();
-                    ct::public_slice(session_key.as_ref());
-                    ct::public_slice(login_export_key.as_ref());
+                    let session_key = ct::public_bytes(session_key.as_ref());
+                    let login_export_key = ct::public_bytes(login_export_key.as_ref());
                     assert_eq!(login_export_key.as_ref(), export_key);
                     let their_key = their_server
                         .state
@@ -1133,7 +1118,7 @@ macro_rules! matches_opaque_ke {
                     assert_eq!(&finish.export_key[..], export_key);
                     let ke3 = Ke3::new(suite, &finish.message.serialize()).unwrap();
                     let session_key = server_login.finish(&ke3).unwrap();
-                    ct::public_slice(session_key.as_ref());
+                    let session_key = ct::public_bytes(session_key.as_ref());
                     assert_eq!(session_key.as_ref(), &finish.session_key[..]);
                 }
 

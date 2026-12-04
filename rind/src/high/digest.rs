@@ -447,6 +447,10 @@ impl Digest {
         }
     }
 
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "every output_len is at most MAX_OUTPUT_LEN = value.len()"
+    )]
     pub(crate) fn as_mut(&mut self) -> &mut [u8] {
         &mut self.value[..self.algorithm.output_len()]
     }
@@ -468,6 +472,10 @@ impl Digest {
 }
 
 impl AsRef<[u8]> for Digest {
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "every output_len is at most MAX_OUTPUT_LEN = value.len()"
+    )]
     fn as_ref(&self) -> &[u8] {
         &self.value[..self.algorithm.output_len()]
     }
@@ -615,10 +623,10 @@ mod tests {
             &SHA3_384,
             &SHA3_512,
         ] {
-            let message = [0xa5; 300];
+            let mut message = [0xa5; 300];
             let wanted = digest(algorithm, &message);
 
-            ct::secret_slice(&message);
+            ct::secret_slice(&mut message);
             let mut ctx = Context::new(algorithm);
             ctx.update(&message[..100]);
             ctx.update(&message[100..]);
