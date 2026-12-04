@@ -1,23 +1,63 @@
 module
+public import Rind.RistrettoSelect
 public import Aeneas
+public import Rind.Xmd.Model
 public import Rind.Aarch64.Types
 public import Rind.Aarch64.Neon
 public import Rind.Aarch64.PointSelectModel
 public import Rind.Aarch64.AesGcmModel
 public import Rind.Aarch64.ChaCha20NeonModel
+public import Rind.Aarch64.Sha256x4Model
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
 
 /-!
 The rind functions the aarch64 translation leaves opaque, beside those
-`Rind.Aarch64.PointSelectModel` and `Rind.Aarch64.AesGcmModel` model. No proof assumes anything about them
+`Rind.Aarch64.PointSelectModel`, `Rind.Aarch64.AesGcmModel`, and
+`Rind.Aarch64.Sha256x4Model` model. No proof assumes anything about them
 beyond the axioms `Rind.Aarch64.Axioms` lists for each theorem and what each
 theorem takes as a hypothesis. No theorem states anything about ML-DSA's
 portable fallback.
 -/
 
 namespace rind.aarch64
+
+-- Aeneas supplies the conversion functions but omits these two trait records.
+def core.convert.FromU64Bool : Aeneas.Std.core.convert.From U64 Bool :=
+  ⟨fun b => ok (Aeneas.Std.core.convert.num.FromU64Bool.from b)⟩
+
+def core.convert.FromU8Bool : Aeneas.Std.core.convert.From U8 Bool :=
+  ⟨fun b => ok (Aeneas.Std.core.convert.num.FromU8Bool.from b)⟩
+
+abbrev mid.edwards25519.merge_row := rind.ristretto.mergeRow
+
+/-- Adapt the translation's XMD trait to the shared, quote-checked loop. The
+three digest implementations write into a 64-byte buffer and return its prefix. -/
+def xmdTraitOps {C : Type} (inst : mid.hash_to_curve.Xmd C) (B L : Usize) : rind.xmd.Ops C where
+  blockSize := B.val
+  digestSize := L.val
+  new := inst.new
+  update := fun c b =>
+    let bytes := b.map (@UScalar.mk UScalarTy.U8)
+    if h : bytes.length ≤ Usize.max then inst.update c (Slice.from bytes h) else fail .panic
+  finish := fun c => do
+    let buf ← inst.finish_into c (Array.repeat 64#usize 0#u8)
+    ok ((buf.val.take L.val).map (·.bv))
+
+def mid.hash_to_curve.expand_message_xmd {C : Type} (inst : mid.hash_to_curve.Xmd C)
+    (msg : Slice (Slice U8)) (dst out : Slice U8) :
+    Result ((core.result.Result Unit error.Error) × Slice U8) := do
+  let b ← inst.BLOCK
+  let l ← inst.OUTPUT
+  let result ← rind.xmd.expandMessageXmd (xmdTraitOps inst b l)
+    (msg.val.map (fun part => part.val.map (·.bv))) (dst.val.map (·.bv)) (out.val.map (·.bv))
+  match result with
+  | .wrongLength _ => ok (.Err .WrongLength, out)
+  | .written bytes =>
+    let dst := bytes.map (@UScalar.mk UScalarTy.U8)
+    if h : dst.length ≤ Usize.max then ok (.Ok (), Slice.from dst h) else fail .panic
+
 
 /-! s2n-bignum's routines, transliterated to inline assembly. -/
 
@@ -79,6 +119,30 @@ opaque low.aarch64.sha3_keccak4_f1600.sha3_keccak4_f1600
 opaque low.aarch64.sha3_keccak4_f1600_alt.sha3_keccak4_f1600
   : Array (Array Std.U64 25#usize) 4#usize → Array Std.U64 24#usize →
     Result (Array (Array Std.U64 25#usize) 4#usize)
+
+opaque low.aarch64.bignum_add_p521.bignum_add_p521 :
+  Array Std.U64 9#usize → Array Std.U64 9#usize → Array Std.U64 9#usize → Result (Array Std.U64 9#usize)
+
+opaque low.aarch64.bignum_inv_p521.bignum_inv_p521 :
+  Array Std.U64 9#usize → Array Std.U64 9#usize → Result (Array Std.U64 9#usize)
+
+opaque low.aarch64.bignum_neg_p521.bignum_neg_p521 :
+  Array Std.U64 9#usize → Array Std.U64 9#usize → Result (Array Std.U64 9#usize)
+
+opaque low.aarch64.bignum_mod_n521.bignum_mod_n521 :
+  Array Std.U64 9#usize → Array Std.U64 9#usize → Result (Array Std.U64 9#usize)
+
+opaque low.aarch64.bignum_mul_p521.bignum_mul_p521 :
+  Array Std.U64 9#usize → Array Std.U64 9#usize → Array Std.U64 9#usize → Result (Array Std.U64 9#usize)
+
+opaque low.aarch64.bignum_sqr_p521.bignum_sqr_p521 :
+  Array Std.U64 9#usize → Array Std.U64 9#usize → Result (Array Std.U64 9#usize)
+
+opaque low.aarch64.p521_jadd.p521_jadd :
+  Array Std.U64 27#usize → Array Std.U64 27#usize → Array Std.U64 27#usize → Result (Array Std.U64 27#usize)
+
+opaque low.aarch64.p521_jdouble.p521_jdouble :
+  Array Std.U64 27#usize → Array Std.U64 27#usize → Result (Array Std.U64 27#usize)
 
 opaque low.aarch64.bignum_eq.bignum_eq
   : Slice Std.U64 → Slice Std.U64 → Result Bool
@@ -185,6 +249,18 @@ opaque low.aarch64.bignum_madd_n25519.bignum_madd_n25519
   Array Std.U64 4#usize → Array Std.U64 4#usize → Array Std.U64 4#usize →
     Array Std.U64 4#usize → Result (Array Std.U64 4#usize)
 
+opaque low.aarch64.bignum_add_p25519.bignum_add_p25519
+  : Array Std.U64 4#usize → Array Std.U64 4#usize → Array Std.U64 4#usize → Result (Array Std.U64 4#usize)
+
+opaque low.aarch64.bignum_sub_p25519.bignum_sub_p25519
+  : Array Std.U64 4#usize → Array Std.U64 4#usize → Array Std.U64 4#usize → Result (Array Std.U64 4#usize)
+
+opaque low.aarch64.bignum_sqr_p25519.bignum_sqr_p25519
+  : Array Std.U64 4#usize → Array Std.U64 4#usize → Result (Array Std.U64 4#usize)
+
+opaque low.aarch64.bignum_invsqrt_p25519.bignum_invsqrt_p25519
+  : Array Std.U64 4#usize → Array Std.U64 4#usize → Result (Std.U64 × Array Std.U64 4#usize)
+
 opaque low.aarch64.bignum_mod_n25519.bignum_mod_n25519
   : Array Std.U64 4#usize → Slice Std.U64 → Result (Array Std.U64 4#usize)
 
@@ -225,9 +301,6 @@ PKCS#8 OID, which none states. -/
 opaque high.curve.P256.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.generate_random_key
   {T0 : Type _} (midrngRandomSourceInst : mid.rng.RandomSource T0) :
   T0 → Result ((core.result.Result mid.p256.StaticPrivateKey error.Error) × T0)
-
-opaque high.curve.P256.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.oid
-  : Result high.asn1.ObjectId
 
 /-! The HMAC-DRBG an ECDSA signature draws its nonces from. -/
 
@@ -412,9 +485,6 @@ opaque low.aarch64.p384_montjadd.p384_montjadd
   :
   Array Std.U64 18#usize → Array Std.U64 18#usize → Array Std.U64 18#usize
     → Result (Array Std.U64 18#usize)
-
-opaque high.curve.P384.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.oid
-  : Result high.asn1.ObjectId
 
 /-- P-384's ECDSA key generation, which the signing theorems model. -/
 opaque high.curve.P384.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.generate_random_key
@@ -670,12 +740,6 @@ opaque high.agreement.x25519_from_pkcs8
   : high.agreement.Algorithm → Slice Std.U8 →
     Result (core.result.Result (mid.x25519.PrivateKey × high.agreement.PublicKey) error.Error)
 
-opaque high.sec1.decode
-  : Slice Std.U8 → high.asn1.ObjectId → Result (core.result.Result high.sec1.Decoded error.Error)
-
-opaque high.sec1.decode_pkcs8
-  : Slice Std.U8 → high.asn1.ObjectId → Result (core.result.Result high.sec1.Decoded error.Error)
-
 opaque high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey.encode_pkcs8
   : mid.x25519.PrivateKey → Slice Std.U8 → Slice Std.U8 →
     Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
@@ -785,5 +849,111 @@ target runs as the same Rust and so translates once, in `Rind.Der`, where
 `Rind.Der.EcdsaSig` proves it. -/
 def high.ecdsa.der_to_fixed : Slice Std.U8 → Slice Std.U8 → Result (Bool × Slice Std.U8) :=
   rind.der.high.ecdsa.der_to_fixed
+
+/-! DER key containers' decoding, which every target runs as the same Rust
+and so translates once, in `Rind.Der`, where `Rind.Der.Keys` proves it, as
+`der_to_fixed` is. Its types are that translation's of the same Rust:
+an `ObjectId` and a `Decoded` hold the same fields, and its errors are the
+same enums, mapped variant to variant. `C::oid()` clones the curve's OID,
+which `Rind.Der.Oid` evaluates, as x86_64's `FunsExternal.lean` quotes. -/
+
+/-- A `high::asn1::Error` of `Rind.Der`'s, as this translation's. -/
+def asn1ErrOfDer : rind.der.high.asn1.Error → high.asn1.Error
+  | .UnexpectedTag => .UnexpectedTag
+  | .UnexpectedEof => .UnexpectedEof
+  | .UnexpectedTrailingData => .UnexpectedTrailingData
+  | .NonCanonicalEncoding => .NonCanonicalEncoding
+  | .UnhandledEnumValue => .UnhandledEnumValue
+  | .IntegerOutOfRange => .IntegerOutOfRange
+  | .IllegalNull => .IllegalNull
+  | .UnsupportedLargeObjectId => .UnsupportedLargeObjectId
+  | .UnsupportedLargeObjectLength => .UnsupportedLargeObjectLength
+  | .UnhandledBitString => .UnhandledBitString
+
+/-- A `KeyFormatError` of `Rind.Der`'s, as this translation's. -/
+def keyErrOfDer : rind.der.error.KeyFormatError → error.KeyFormatError
+  | .Asn1 e => .Asn1 (asn1ErrOfDer e)
+  | .WrongLength => .WrongLength
+  | .LeadingZero => .LeadingZero
+  | .Compressed => .Compressed
+  | .PointEncoding => .PointEncoding
+  | .NotOnCurve => .NotOnCurve
+  | .SmallOrder => .SmallOrder
+  | .ScalarOutOfRange => .ScalarOutOfRange
+  | .RsaModulus => .RsaModulus
+  | .RsaExponent => .RsaExponent
+  | .RsaPrimes => .RsaPrimes
+  | .MultiPrimeRsa => .MultiPrimeRsa
+  | .MlKemModulus => .MlKemModulus
+  | .MlDsaSecretKey => .MlDsaSecretKey
+  | .MismatchedMlDsaSeed => .MismatchedMlDsaSeed
+  | .UnsupportedPkcs8Version => .UnsupportedPkcs8Version
+  | .MismatchedPkcs8Algorithm => .MismatchedPkcs8Algorithm
+  | .MismatchedPkcs8Parameters => .MismatchedPkcs8Parameters
+  | .MismatchedPkcs8PublicKey => .MismatchedPkcs8PublicKey
+  | .MismatchedPublicKey => .MismatchedPublicKey
+  | .MismatchedRsaComponents => .MismatchedRsaComponents
+  | .MismatchedSec1Curve => .MismatchedSec1Curve
+  | .MismatchedSec1PublicKey => .MismatchedSec1PublicKey
+  | .MismatchedSpkiAlgorithm => .MismatchedSpkiAlgorithm
+  | .DuplicateIdentifier => .DuplicateIdentifier
+  | .UnknownIdentifier => .UnknownIdentifier
+  | .MismatchedCommitments => .MismatchedCommitments
+  | .UnknownPkcs8Algorithm => .UnknownPkcs8Algorithm
+  | .UnsupportedCurve => .UnsupportedCurve
+  | .X25519CannotSign => .X25519CannotSign
+
+/-- An `Error` of `Rind.Der`'s, as this translation's. -/
+def errOfDer : rind.der.error.Error → error.Error
+  | .WrongLength => .WrongLength
+  | .KeyRejected e => .KeyRejected (keyErrOfDer e)
+  | .BadSignature => .BadSignature
+  | .DecryptFailed => .DecryptFailed
+  | .RngFailed => .RngFailed
+  | .NotEqual => .NotEqual
+  | .Fault => .Fault
+  | .MessageLimitReached => .MessageLimitReached
+  | .Unsupported => .Unsupported
+  | .OutOfMemory => .OutOfMemory
+
+/-- An `ObjectId` of `Rind.Der`'s, as this translation's. -/
+def oidOfDer (o : rind.der.high.asn1.ObjectId) : high.asn1.ObjectId := ⟨o.buf, o.used⟩
+
+/-- An `ObjectId`, as `Rind.Der`'s. -/
+def oidToDer (o : high.asn1.ObjectId) : rind.der.high.asn1.ObjectId := ⟨o.buf, o.used⟩
+
+/-- A `sec1::decode` or `decode_pkcs8` result of `Rind.Der`'s, as this
+translation's. -/
+def decodedOfDer : core.result.Result rind.der.high.sec1.Decoded rind.der.error.Error →
+    core.result.Result high.sec1.Decoded error.Error
+  | .Ok d => .Ok ⟨d.private_key, d.public_key⟩
+  | .Err e => .Err (errOfDer e)
+
+/-- `sec1::decode`, `Rind.Der`'s. -/
+def high.sec1.decode (der : Slice Std.U8) (curve : high.asn1.ObjectId) :
+    Result (core.result.Result high.sec1.Decoded error.Error) := do
+  let r ← rind.der.high.sec1.decode der (oidToDer curve)
+  ok (decodedOfDer r)
+
+/-- `sec1::decode_pkcs8`, `Rind.Der`'s. -/
+def high.sec1.decode_pkcs8 (der : Slice Std.U8) (curve : high.asn1.ObjectId) :
+    Result (core.result.Result high.sec1.Decoded error.Error) := do
+  let r ← rind.der.high.sec1.decode_pkcs8 der (oidToDer curve)
+  ok (decodedOfDer r)
+
+/-- `P256::oid`, `Rind.Der`'s `id_prime256v1`; its clone is the identity. -/
+def high.curve.P256.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.oid :
+    Result high.asn1.ObjectId := do
+  let o ← rind.der.high.asn1.oid.id_prime256v1
+  ok (oidOfDer o)
+
+/-- `P384::oid`, `Rind.Der`'s `secp384r1`; its clone is the identity. -/
+def high.curve.P384.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.oid :
+    Result high.asn1.ObjectId := do
+  let o ← rind.der.high.asn1.oid.secp384r1
+  ok (oidOfDer o)
+
+opaque low.aarch64.p521_jmixadd.p521_jmixadd :
+  Array Std.U64 27#usize → Array Std.U64 27#usize → Array Std.U64 18#usize → Result (Array Std.U64 27#usize)
 
 end rind.aarch64
