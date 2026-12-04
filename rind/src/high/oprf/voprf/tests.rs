@@ -34,7 +34,7 @@ fn rfc9497_voprf_vectors() {
             let key = Key::<G> {
                 k: derived::<G>(Mode::Voprf, suite),
             };
-            let public = Public::<G>::of(&key.k);
+            let public = Public::<G>::of(&key.k).unwrap();
             assert_eq!(public.bytes.as_ref(), str_field(suite, "pkSm"));
             let public_key = PublicKey(public.clone().into());
 
@@ -208,7 +208,7 @@ fn refuses_altered_proofs() {
                     );
                 }
 
-                let other = Public::<G>::of(&G::random_scalar().unwrap());
+                let other = Public::<G>::of(&G::random_scalar().unwrap()).unwrap();
                 assert_eq!(
                     check(&other, &evaluated, &evaluated_bytes, &proof).unwrap_err(),
                     Error::BadSignature

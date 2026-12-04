@@ -1,13 +1,14 @@
 import Rind.Armv7.ChaCha20
 import Rind.Armv7.ChaCha20Cipher
 import Rind.Armv7.ChaCha20Poly1305Api
-import Rind.Armv7.Poly1305Stream
+import Rind.Armv7.HaclPoly1305Buffer
 import Rind.Armv7.X25519
 import Rind.Armv7.Ed25519
 import Rind.Armv7.AesNohwKey
 import Rind.Armv7.GcmKey
 import Rind.Armv7.GhashNeon
-import Rind.Armv7.Sha
+import Rind.Armv7.DigestApi
+import Rind.Armv7.Poly1305Mac
 open rind.armv7
 
 /-!
@@ -18,8 +19,9 @@ X25519's agreement on `Rind.Armv7.Curve25519`'s restatement of the HOL Light
 proof of BoringSSL's NEON ladder too, and Ed25519's on
 `Rind.Armv7.Sha512Entry`'s of aws-lc's NEON SHA-512 routine. The SHA-256
 dispatch rests on `Rind.Armv7.Sha256Entry`'s restatements of
-`SHA256_BLOCK_DATA_ORDER_HW_SUBROUTINE_CORRECT`, `_NEON_`, and `_NOHW_`. The AES and GHASH axioms
-are below. A change here is a change to the trust base.
+`SHA256_BLOCK_DATA_ORDER_HW_SUBROUTINE_CORRECT`, `_NEON_`, and `_NOHW_`.
+The public digest proofs use the same restatements. The AES and GHASH
+axioms are below. A change here is a change to the trust base.
 -/
 
 /-- info: 'rind.armv7.chacha20_new' depends on axioms: [propext, Classical.choice, Quot.sound] -/
@@ -46,21 +48,21 @@ are below. A change here is a change to the trust base.
 #guard_msgs in
 #print axioms chacha20poly1305.check_counter_spec
 
-/-- info: 'rind.armv7.poly1305.update_partition' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'rind.armv7.hacl.update_partition' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms poly1305.update_partition
+#print axioms hacl.update_partition
 
-/-- info: 'rind.armv7.poly1305.update_accumulator' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'rind.armv7.hacl.update_accumulator' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms poly1305.update_accumulator
+#print axioms hacl.update_accumulator
 
-/-- info: 'rind.armv7.poly1305.mac_after_blocks' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'rind.armv7.hacl.mac_after_blocks' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms poly1305.mac_after_blocks
+#print axioms hacl.mac_after_blocks
 
-/-- info: 'rind.armv7.poly1305.digest_pending' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'rind.armv7.hacl.digest_pending' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms poly1305.digest_pending
+#print axioms hacl.digest_pending
 
 /-- info: 'rind.armv7.sha256_compress_blocks_spec' depends on axioms: [propext,
  Classical.choice,
@@ -79,6 +81,15 @@ are below. A change here is a change to the trust base.
  sha256_block_data_order_nohw_spec] -/
 #guard_msgs in
 #print axioms sha256_hashSpec
+
+/-- info: 'rind.armv7.sha256_context' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha256_block_data_order_hw_spec,
+ sha256_block_data_order_neon_spec,
+ sha256_block_data_order_nohw_spec] -/
+#guard_msgs in
+#print axioms sha256_context
 
 /-- info: 'rind.armv7.x25519_generate' depends on axioms: [propext, Classical.choice, Quot.sound, dalek_mul_base_clamped_spec] -/
 #guard_msgs in
@@ -188,6 +199,12 @@ elab "#bv_axioms " id:ident extra:ident* : command => do
       (a.toString.splitOn "._native.bv_decide.ax_").length != 2
   unless other.isEmpty do throwError "{thm} depends on axioms: {other}"
 
+#bv_axioms sha256_context_new
+#bv_axioms sha256_digest sha256_block_data_order_hw_spec sha256_block_data_order_neon_spec sha256_block_data_order_nohw_spec
+#bv_axioms sha256_context_update sha256_block_data_order_hw_spec sha256_block_data_order_neon_spec sha256_block_data_order_nohw_spec
+#bv_axioms sha256_context_finish sha256_block_data_order_hw_spec sha256_block_data_order_neon_spec sha256_block_data_order_nohw_spec
+#bv_axioms sha256_context sha256_block_data_order_hw_spec sha256_block_data_order_neon_spec sha256_block_data_order_nohw_spec
+
 #bv_axioms encrypt_batch_spec
 #bv_axioms encrypt_block_spec
 #bv_axioms new_schedule_spec
@@ -215,3 +232,8 @@ rind's HOL Light proofs of `gcm_init_neon` and `gcm_ghash_neon`.
 
 #bv_axioms neon_ghashFor neon_table_ghash_spec
 #bv_axioms neon_new_ghashFor neon_table_new_spec neon_table_ghash_spec
+
+/-! The constructor, streaming updates, and finalizer use the armv7 HOL
+Light contracts for the two assembly routines, including the in-place
+add-multiply and its separate-output squaring call. -/
+#bv_axioms poly1305.mac_spec poly1305.square_spec poly1305.addmulmod_spec poly1305.neon2_blocks_spec
