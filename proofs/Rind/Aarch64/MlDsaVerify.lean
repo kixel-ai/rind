@@ -19,6 +19,7 @@ namespace rind.aarch64
 namespace MlDsaVerify
 
 open MlKemCoding MlDsaRoutines MlDsaPack MlDsaBall MlDsaExpand
+open rind.spec.s2n.mldsa Fin.CommRing
 
 /-! ## `sub` and `mldsa_reduce` -/
 
@@ -126,6 +127,105 @@ theorem reduce_spec (a : Coeffs) (ha : ∀ i < 256, |(a.val[i]!).val| ≤ 2 ^ 24
     simp only [WP.spec_ok]
     intro i hi
     exact hinv i (by omega)
+
+/-! ## A row of `w'_Approx`, in `R_q` -/
+
+/-- Row `i` of `NTT⁻¹(Â ẑ - ĉ t̂₁)`, from row `i` of `Â`, `ẑ`, `ĉ`, and
+`t̂₁[i]`. -/
+def wApprox (Arow zHat : List Poly) (cHat t1i : Poly) : Poly :=
+  nttInv (sub ((List.zipWith multiplyNTT Arow zHat).foldl add zero) (multiplyNTT cHat t1i))
+
+theorem zipWith_get (f : Zq → Zq → Zq) (a b : Poly) (j : ℕ) (hj : j < 256) :
+    (Vector.zipWith f a b)[j]! = f a[j]! b[j]! := by
+  rw [getElem!_pos _ j hj, getElem!_pos a j hj, getElem!_pos b j hj]
+  simp
+
+theorem foldl_add_get (j : ℕ) (hj : j < 256) :
+    ∀ (ps : List Poly) (acc : Poly), (ps.foldl add acc)[j]! = acc[j]! + (ps.map (·[j]!)).sum
+  | [], acc => by simp
+  | p :: ps, acc => by
+    rw [List.foldl_cons, foldl_add_get j hj ps, add, zipWith_get _ _ _ j hj]
+    simp [add_assoc]
+
+theorem sum_zipWith_range {α β : Type} [Inhabited α] [Inhabited β] (f : α → β → Zq) :
+    ∀ (l1 : List α) (l2 : List β), l1.length = l2.length →
+      (List.zipWith f l1 l2).sum = ∑ m ∈ Finset.range l1.length, f l1[m]! l2[m]!
+  | [], [], _ => by simp
+  | x :: l1, y :: l2, h => by
+    rw [List.zipWith_cons_cons, List.sum_cons, sum_zipWith_range f l1 l2 (by simpa using h),
+      List.length_cons, Finset.sum_range_succ']
+    simp [add_comm]
+
+theorem zero_get (j : ℕ) (hj : j < 256) : zero[j]! = 0 := by
+  rw [getElem!_pos _ j hj]
+  simp [zero]
+
+/-- Coefficient `j` of row `i` of `Â ẑ - ĉ t̂₁`. -/
+theorem wHat_get (Arow zHat : List Poly) (cHat t1i : Poly) (hl : Arow.length = zHat.length)
+    (j : ℕ) (hj : j < 256) :
+    (sub ((List.zipWith multiplyNTT Arow zHat).foldl add zero) (multiplyNTT cHat t1i))[j]! =
+      (∑ m ∈ Finset.range Arow.length, ((Arow[m]!)[j]! : Zq) * (zHat[m]!)[j]!) - cHat[j]! * t1i[j]! := by
+  rw [sub, zipWith_get _ _ _ j hj, foldl_add_get j hj, zero_get j hj, zero_add, multiplyNTT,
+    zipWith_get _ _ _ j hj, List.map_zipWith]
+  simp only [multiplyNTT]
+  rw [sum_zipWith_range _ _ _ hl]
+  refine congrArg (· - _) (Finset.sum_congr rfl fun m _ => ?_)
+  exact zipWith_get _ _ _ j hj
+
+/-- `NTT⁻¹` of a polynomial `2 ^ -32` times another, times `2 ^ 32`, is
+`NTT⁻¹` of the other. -/
+theorem nttInv_scale (g w : Poly) (h : ∀ i < 256, (g[i]! : Zq) * 2 ^ 32 = w[i]!) (j : ℕ) (hj : j < 256) :
+    (2 : Zq) ^ 32 * (nttInv g)[j]! = (nttInv w)[j]! := by
+  rw [nttInv_get g j hj, nttInv_get w j hj, ← mul_assoc, mul_comm ((2 : Zq) ^ 32) 8347681, mul_assoc,
+    Finset.mul_sum]
+  refine congrArg (8347681 * ·) (Finset.sum_congr rfl fun i hi => ?_)
+  rw [← h i (Finset.mem_range.1 hi)]
+  ring
+
+/-- The accumulated products, in `R_q`. -/
+theorem acc_zq (out : Coeffs) (A Z : Slice Coeffs) (i : ℕ) (hi : i < 256)
+    (h : (out.val[i]!).val * 2 ^ 32 ≡ ∑ k ∈ Finset.range A.length,
+      ((A.val[k]!).val[i]!).val * ((Z.val[k]!).val[i]!).val [ZMOD 8380417]) :
+    (toPoly out)[i]! * 2 ^ 32 =
+      ∑ k ∈ Finset.range A.length, (toPoly (A.val[k]!))[i]! * (toPoly (Z.val[k]!))[i]! := by
+  have := ofInt_of_modEq h
+  rw [ofInt_eq_cast, ofInt_eq_cast] at this
+  simp only [Int.cast_mul, Int.cast_pow, Int.cast_sum, Int.cast_ofNat] at this
+  rw [toPoly_get _ _ hi, ofInt_eq_cast, this]
+  refine Finset.sum_congr rfl fun k _ => ?_
+  rw [toPoly_get _ _ hi, toPoly_get _ _ hi, ofInt_eq_cast, ofInt_eq_cast]
+
+/-- A difference of coefficients, in `R_q`. -/
+theorem sub_zq (r a b : Coeffs) (i : ℕ) (hi : i < 256)
+    (h : (r.val[i]!).val = (a.val[i]!).val - (b.val[i]!).val) :
+    (toPoly r)[i]! = (toPoly a)[i]! - (toPoly b)[i]! := by
+  rw [toPoly_get _ _ hi, toPoly_get _ _ hi, toPoly_get _ _ hi, h, ofInt_eq_cast, ofInt_eq_cast,
+    ofInt_eq_cast]
+  push_cast
+  rfl
+
+/-- A nonnegative `i32`'s bits, as a number. -/
+theorem i32_nonneg (x : I32) (h : 0 ≤ x.val) : (x.bv.toNat : ℤ) = x.val := by
+  have e : x.val = x.bv.toInt := rfl
+  have hlt := x.bv.isLt
+  rw [e, BitVec.toInt_eq_toNat_cond] at h ⊢
+  split_ifs at h ⊢ with hc
+  · rfl
+  · push_cast at h hlt
+    omega
+
+/-- A coefficient in `[0, q)` is its own representative. -/
+theorem coeff_of_nonneg (a : Coeffs) (ha : Canonical a) (j : Fin 256) (h0 : 0 ≤ (a.val[j.val]!).val) :
+    coeff a ha j = (toPoly a)[j.val]! := by
+  rw [toPoly_get _ _ j.isLt, ← i32_nonneg _ h0]
+  apply Fin.ext
+  have hlt : unsigned a j < q := ha j
+  unfold unsigned at hlt
+  simp only [coeff, unsigned, ofInt, Fin.val_ofNat]
+  have hq : (q : ℤ) = 8380417 := rfl
+  have : (((a.val[j.val]!).bv.toNat : ℤ) % (q : ℤ)) = (a.val[j.val]!).bv.toNat :=
+    Int.emod_eq_of_lt (by omega) (by rw [hq]; have : q = 8380417 := rfl; omega)
+  rw [this, Int.toNat_natCast, Nat.mod_eq_of_lt hlt]
 
 end MlDsaVerify
 
