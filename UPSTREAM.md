@@ -245,6 +245,14 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 - **Reported:** [AeneasVerif/aeneas#1051](https://github.com/AeneasVerif/aeneas/issues/1051), also reported as [#1245](https://github.com/AeneasVerif/aeneas/issues/1245); the open [#1142](https://github.com/AeneasVerif/aeneas/pull/1142) would fix both.
 - **Goes when:** Aeneas names the clauses apart.
 
+### Aeneas declares a generic impl's parameter at any universe
+
+- **Breaks:** Aeneas declares the type parameter of a generic trait impl, such as `high::asn1`'s `Type` impls for `Option<T>` and `Context<T>`, as `{T : Type _}`, but the impl's `from_bytes`, a trait default whose body binds a `Parser` in `Type`, fixes the universe at 0, and Lean refuses the mismatch.
+- **Reproduce:** `admin/prove lean`'s DER translation without the rewrite fails in `Der/Funs.lean`.
+- **Workaround:** `admin/prove` writes `Type` for `Type _` in the DER translation with `sed`; every type it reaches is in `Type`.
+- **Reported:** no.
+- **Goes when:** Aeneas fixes the universe a trait default's body needs.
+
 ### Lean cannot compile P-384's comb as one literal
 
 - **Breaks:** Lean cannot compile the Aeneas translation of P-384's precomputed comb when it is one array literal.

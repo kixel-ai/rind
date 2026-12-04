@@ -906,13 +906,9 @@ fn ecdsa_sec1_round_trips() {
         // It names its curve and holds its public key, as the
         // `ECPrivateKey` inside PKCS#8 does, which names neither.
         let decoded = pkix::EcPrivateKey::from_bytes(sec1.as_ref()).unwrap();
-        assert_eq!(decoded.parameters.inner(), &Some(signing.curve_oid()));
+        assert_eq!(decoded.parameters.0, Some(signing.curve_oid()));
         assert_eq!(
-            decoded
-                .publicKey
-                .inner()
-                .as_ref()
-                .map(|key| key.as_octets()),
+            decoded.publicKey.0.as_ref().map(|key| key.as_octets()),
             Some(pair.public_key().as_ref())
         );
     }
