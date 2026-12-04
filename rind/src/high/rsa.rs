@@ -147,7 +147,8 @@ fn pkcs1_private_components(bytes: &[u8]) -> Result<Components<'_>, Error> {
 /// [RFC5208](https://datatracker.ietf.org/doc/html/rfc5208#section-5)
 /// (and earlier standards, including the original PKCS#8 standard).
 fn pkcs8_private_key(bytes: &[u8]) -> Result<&[u8], Error> {
-    pkcs8::Key::decode(bytes, &key_algorithms!(), Some(asn1::Any::Null(asn1::Null)))?.v1_private_key()
+    pkcs8::Key::decode(bytes, &key_algorithms!(), Some(asn1::Any::Null(asn1::Null)))?
+        .v1_private_key()
 }
 
 /// How long an RSASSA-PSS salt is.
