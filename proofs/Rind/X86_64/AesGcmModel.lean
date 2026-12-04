@@ -2,6 +2,7 @@ module
 public import Aeneas
 public import Rind.X86_64.Types
 public import Rind.X86_64.Simd
+public import Rind.X86_64.VaesKeyModel
 public import Rind.GhashSpec
 @[expose] public section
 open Aeneas Aeneas.Std Result
@@ -17,6 +18,22 @@ the translation leaves them opaque and this file models them over
 still that Rust, so a change to it is a change to this model:
 
 ```rust
+    pub(crate) fn from_powers(descending: &[__m128i], _: HaveAesHardware) -> Self {
+        let mut powers = [zero(); 8];
+        for (p, d) in powers.iter_mut().zip(descending.iter().rev()) {
+            *p = *d;
+        }
+        // SAFETY: the token proves the CPU has PCLMULQDQ.
+        unsafe { Self::with_powers(&powers) }
+    }
+
+    fn with_powers(powers: &[__m128i; 8]) -> Self {
+        Self {
+            powers: *powers,
+            powers_xor: powers.map(|p| xor_halves(p)),
+        }
+    }
+
 macro_rules! mul {
     ($lo:ident, $mi:ident, $hi:ident, $x:ident, $h:expr, $hx:expr) => {
         let tlo = _mm_clmulepi64_si128($x, $h, 0x00);
@@ -847,9 +864,10 @@ The model departs from the Rust in these ways, and adds no axiom:
   once, before `GhashTableAvx512::add`'s loop, as it is.
 - `round_keys_512` and `RoundKeys512::split` are `round_keys`' first, middle,
   and last keys, each broadcast to every lane, which is what they compute.
-- `VaesKernel::powers`, the powers BoringSSL's key setup writes, stays opaque:
-  [the VAES quest](/quest/m4/verified/aes-gcm-x86-vaes.md) models it, and the
-  theorems about the 512-bit GHASH take what it holds as a hypothesis.
+- `VaesKernel::powers` uses the table in `Rind.X86_64.VaesKeyModel`.
+  `ClmulTable::from_powers` reverses the view of descending powers, takes
+  its first eight with the rest zero-filled, and XORs each block's halves
+  as `with_powers` does.
 - The SSSE3 and integer tables' `add_by`, which no theorem here is about, stays
   opaque.
 -/
@@ -1006,10 +1024,12 @@ def loadBytes512 (bytes : List U8) : BitVec 512 :=
 def bytes512 (v : BitVec 512) : List U8 :=
   (List.range 4).flatMap fun j => (storeBytes (lane128 v j)).val
 
-/-- `VaesKernel::powers`: the GHASH key's powers in the kernel's table, from
-the highest down to H. -/
-opaque low.x86_64.aes_gcm_vaes.VaesKernel.powers :
-  low.x86_64.aes_gcm_vaes.VaesKernel → Result (Slice core.core_arch.x86.__m128i)
+/-- `ClmulTable::from_powers`, including the zero initialization before the zip. -/
+def low.x86_64.ghash.ClmulTable.from_powers (descending : Slice core.core_arch.x86.__m128i)
+    (_ : low.x86_64.cpu.HaveAesHardware) : Result low.x86_64.ghash.ClmulTable :=
+  let powers := List.ofFn fun i : Fin 8 => descending.val.reverse[i.val]!
+  ok { powers := Std.Array.make 8#usize powers (by simp [powers])
+       powers_xor := Std.Array.make 8#usize (powers.map (fun p => swap p ^^^ p)) (by simp [powers]) }
 
 /-- `GhashTableAvx512::powers`: H^16 down to H, four to a vector. -/
 def low.x86_64.ghash.GhashTableAvx512.powers (self : low.x86_64.ghash.GhashTableAvx512) :

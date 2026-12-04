@@ -82,7 +82,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Armv7`: `FunsExternal`
 - `Mcu`: `Sha256IramModel`
 - `Portable`: `Compare`
-- `X86_64`: `AeadDispatch`, `AesGcmModel`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `P256Dispatch`, `P384Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `SignatureBuffer`, `TypesExternal`, `XWingModel`
+- `X86_64`: `AeadDispatch`, `AesGcmModel`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `P256Dispatch`, `P384Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `SignatureBuffer`, `TypesExternal`, `VaesKeyModel`, `XWingModel`
 - `Xmd`: `Model`
 <!-- admin/ledger: end -->
 
@@ -851,9 +851,7 @@ none, do not.
   changes no other memory, the table's last 64 bytes included, and no
   general register; that its trace is a
   function of its two pointers (`ConstantTime`); and that some state meets
-  `Pre`. Nothing restates it yet: the Rust that calls it and the kernels
-  that read its table are [the VAES
-  quest](/quest/m4/verified/aes-gcm-x86-vaes.md)'s.
+  `Pre`. `VaesKey.lean` connects the assembly's outputs to the Rust table.
 
 - `Rind/X86_64/GcmInitAvx512.lean`: `gcm_init_vpclmulqdq_avx512_correct`,
   the same of `low::x86_64::aes_gcm_vaes::gcm_init_vpclmulqdq_avx512`,
@@ -862,7 +860,18 @@ none, do not.
   Vale's `shift_key_1` does, to the table's 256 bytes (`VaesKernel::powers`'
   layout, which `Avx512Powers` states), and changes no other memory and no
   general register but `rax` and `r8`; its trace is a function of its two
-  pointers. Nothing restates it yet either.
+  pointers.
+
+- `Rind/X86_64/VaesKey.lean`: both assembly initializers produce the
+  blocks of the Rust model in `VaesKeyModel.lean`. The constructor
+  theorems prove `ClmulTable::from_powers` supplies the PCLMULQDQ table on
+  both tiers, the AVX2 path supplies Vale's short-open table, and the AVX-512
+  path supplies the sixteen powers the by-16 path uses.
+
+- `Rind/X86_64/VaesRound.lean`: VG's AES instruction semantics compute
+  Vale's middle and final AES rounds, with agreement on all 256 S-box
+  inputs checked in Lean. The byte shuffle reverses a lane and packed
+  addition increments its low counter word modulo 2^32.
 
 - `Rind/X86_64/AesGcmAvx2Asm.lean`: `enc_update_constant_time` and
   `dec_update_constant_time`, that rind's copies of BoringSSL's AVX2 AES-GCM
@@ -871,8 +880,11 @@ none, do not.
   branches and addresses for any two states that agree on the arguments
   `rdi`, `rsi`, `rdx`, `rcx`, `r8`, and `r9` and the stack pointer, whatever
   the key, counter block, GHASH accumulator, and data: `check` accepts each
-  program, which the kernel computes. That they compute GCM's update is not
-  yet proven.
+  program, which the kernel computes. `AesGcmAvx2Reduce.lean` proves the
+  two-block GHASH accumulation and final reduction shared by both tails.
+  With the last two powers and no pending terms, the combined blocks
+  compute GHASH over both ciphertext blocks from the supplied accumulator.
+  The full GCM update remains open.
 
 - `Rind/X86_64/AesGcmAvx512Asm.lean`: the same of rind's copies of
   BoringSSL's AVX-512 update kernels, `RindIsa/X86_64/AesGcmAvx512.lean`'s
@@ -2163,10 +2175,13 @@ and `_mul_tail`:
 
 They take the tier's key powers as hypotheses: `Avx512Powers`, that
 `VaesKernel::powers` gives the key's first 16 powers, and `TableFor` of the
-PCLMULQDQ table `from_powers` builds from them. BoringSSL's
-`gcm_init_vpclmulqdq_avx512` sets both up, and
-[the VAES quest](/quest/m4/verified/aes-gcm-x86-vaes.md) covers it, the
-512-bit kernels, and the tier's seals and opens. Toward it,
+PCLMULQDQ table `from_powers` builds from them. `Rind/X86_64/VaesKey.lean`
+proves both at construction. On the AVX2 tier,
+`Rind/X86_64/AesGcmClmul.lean` proves the by-8 dispatch and tag below 256
+bytes (`tagged_from_avx2_short_spec`) and characterizes when Vale handles
+a short open (`vale_avx2_select`). [The VAES
+quest](/quest/m4/verified/aes-gcm-x86-vaes.md) covers the remaining kernels
+and the tier's seals and opens.
 `Rind/S2nGcmAe.lean` proves s2n-bignum's SP 800-38D, `common/gcm.ml`, Vale's:
 GCTR from any counter block is `gctr_encrypt_LE`'s blocks (`gctr_eq`), and
 `gcm_ae` and `gcm_ad` with a 96-bit IV and whole blocks are `gcm_encrypt_LE`
