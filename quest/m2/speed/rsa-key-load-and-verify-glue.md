@@ -16,6 +16,14 @@
   - Eliminate the redundant conversions and unused precomputation on the IFMA path, keeping `RsaDispatch.lean` and `RsaPublic.lean` proven in the same PR.
 - Benchmark `rsa2048-load`, `rsa8192-load`, and one-shot/parsed `rsa*-verify` on x86_64 (AVX-512 and non-AVX-512) and aarch64.
 
+The maintainer chose normalized Knuth division on a fixed schedule and contiguous IFMA modulus and Montgomery storage as the parsed key's backing representation.
+
+## Waiting
+
+- Maintainer: How should the private Knuth step estimate each quotient word? The public step divides a two-word numerator by the normalized divisor's top word. Its hardware division and data-dependent corrections cannot process private operands.
+  - Precompute the top word's reciprocal once per divisor and use multiply-high with bounded masked corrections (Recommended) - amortizes setup across dividend words. The vendored s2n-bignum `word_recip` has x86-64 and AArch64 proofs. This adds backend imports and requires a constant-time portable implementation.
+  - Use a fixed 64-round restoring division on the two numerator words for each estimate - one portable implementation and proof, with 64 serial quotient-bit steps per dividend word.
+
 ## Related
 
 - [RSA signing, decryption, and key generation are proven](/quest/m4/verified/rsa-sign.md) - builds on `RsaPrivKey.lean`
