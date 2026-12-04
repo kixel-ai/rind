@@ -37,18 +37,8 @@ reason = "Unwrapping a short key takes a fixed 30 to 55 ns more than aws-lc-rs o
 
 [[gap]]
 operations = ["mlkem768-keygen"]
-on = ["nixos", "desktop", "ovh-iad", "ovh-sea", "kixtop", "mini"]
+on = ["nixos", "desktop", "kixtop", "mini"]
 quest = "/quest/m2/speed/mlkem768-keygen-lazy-decode.md"
-
-[[gap]]
-operations = ["quic-header-protection/aes128", "quic-header-protection/aes256"]
-on = ["mini"]
-quest = "/quest/m2/speed/aarch64-quic-header-protection.md"
-
-[[gap]]
-operations = ["oprf-ristretto255-blind"]
-on = ["ovh-iad", "ovh-sea"]
-reason = "Measured before [kixel-ai/rind#943](https://github.com/kixel-ai/rind/pull/943), which runs curve25519-dalek's AVX2 formulas for the multiplication without ADX, as on these Haswell VPSs. On `nixos` with ADX denied, as on Haswell, it took blinding to 0.85 of the time before, which brings this row within 10% of RustCrypto's by this data's times. The next refresh rechecks it."
 
 [[gap]]
 operations = ["aes256-gcm/1350B"]
@@ -56,9 +46,9 @@ on = ["fedora"]
 reason = "The Zen 5 dispatch brought the 1350-byte AES-256-GCM seal to about 0.9× verified-garbage's time on `fedora` with both 13-byte and 32-byte AAD. The next refresh rechecks the older data. [kixel-ai/rind#1429](https://github.com/kixel-ai/rind/pull/1429)"
 
 [[gap]]
-operations = ["aes*-gcm*/16KB"]
+operations = ["rsa2048-pkcs1-sha256-verify"]
 on = ["fedora"]
-reason = "Measured before [kixel-ai/rind#1139](https://github.com/kixel-ai/rind/pull/1139), which runs pyca/verified-garbage's AVX-512 seal and open on Zen 5 from 6 KB: under rind's API on `fedora` it took 16 KB seals to 0.90 to 0.94 of the time before and opens to 0.88 to 0.94, which brings these rows within 10% of VG's own API by this data's times. The next refresh rechecks them."
+quest = "/quest/m2/speed/rsa-key-load-and-verify-glue.md"
 
 [[gap]]
 operations = ["aes*-gcm*/16KB"]
@@ -66,24 +56,9 @@ on = ["desktop"]
 quest = "/quest/m2/speed/arrow-lake-vg-aes-gcm.md"
 
 [[gap]]
-operations = ["chacha20poly1305/32B"]
-on = ["fedora"]
-reason = "Noise: 1.11× pyca/verified-garbage's time on `fedora` (160 against 145 ns) in its first run on two reserved cores, with the other 28 of 32 CPUs busy, but 1.06× in a recheck of the same commit (153 ns) and 1.03× in its quiet run of 2026-11-24, and rind runs the same code at every size, where 1350 B and 16 KB stayed within 10%."
-
-[[gap]]
-operations = ["mlkem768-decaps"]
-on = ["fedora"]
-reason = "1.13× graviola's time on `fedora` (5.06 against 4.44 µs) in its first run on two reserved cores, and 1.13× in a recheck, against 1.03× in its quiet run of 2026-11-24 (4.24 against 4.12). rind runs pyca/verified-garbage's AVX-512 decapsulation here, whose own row took 4.71 µs (1.07× rind's glue, against 1.01× then), and no change to that path's code landed between the runs. Every library slowed with the other 28 of 32 CPUs busy, graviola's AVX2 code least (8%, against VG's 13% and rind's 19%), so the host's shared power budget is the likely cause; the next refresh rechecks it, and a second run at this margin gets a quest."
-
-[[gap]]
 operations = ["p384-ecdsa-sign"]
-on = ["ovh-iad", "desktop", "nixos"]
-reason = "1.11× pyca/verified-garbage's time on `ovh-iad` (66.2 against 59.5 µs), and 1.08× in its other quiet run of the same commit, 1.17× on `desktop` (19.7 against 16.9 µs; aws-lc-rs 46.7) on two reserved cores, as in its quiet run before, and 1.08× on `nixos` (29.7 against 27.4 µs; 1.11× and 1.08× in its last two quiet runs), while `ovh-sea` measured 1.06× and `fedora` 1.09× (19.1 against 17.4 µs). rind already runs VG's `d·G` for each signature's `k·G` ([#847](https://github.com/kixel-ai/rind/pull/847)), so the difference is in rind's other steps, among them its hedged nonce: fresh randomness for each signature, as aws-lc-rs draws, where VG derives its nonce deterministically by RFC 6979. That behavior is deliberate, so it stays; the next refresh rechecks the margin."
-
-[[gap]]
-operations = ["sha3-256/64B"]
-on = ["ovh-iad"]
-reason = "Noise: other tenants share `ovh-iad`'s VPS, whose load the report cannot see. rind took 539 ns against pyca/verified-garbage's 482 (1.12×), where its previous refresh measured 498 against the same 482 (1.03×) on the same SHA-3 code, and `ovh-sea` measured 1.03× (472 against 457), with SHA3-512 at 64 B 1.05× on both. The next refresh rechecks it."
+on = ["desktop", "fedora"]
+reason = "1.11× pyca/verified-garbage's time on `fedora` (18.4 against 16.6 µs) in the 0.5.0 refresh's quiet run, and 1.16× in a run with 16 other CPUs busy, against 1.09× in the 0.4 refresh. `desktop` measured 1.17× (19.7 against 16.9 µs) on two reserved cores. `nixos` measured 1.07× (28.1 against 26.2 µs). rind already runs VG's `d·G` for each signature's `k·G` ([#847](https://github.com/kixel-ai/rind/pull/847)), so the difference is in rind's other steps, among them its hedged nonce: fresh randomness for each signature, as aws-lc-rs draws, where VG derives its nonce deterministically by RFC 6979. That behavior is deliberate, so it stays; the next refresh rechecks the margin."
 
 [[gap]]
 operations = ["chacha20poly1305/16KB"]

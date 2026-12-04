@@ -88,7 +88,6 @@ import tomllib
 # `reserve` also runs CI runners and agent sessions, which keep it at about
 # its CPU count or more, so collect times it on cores it keeps for the run:
 # see reserve() on Linux and background_others() on macOS.
-VPS_NOTE = "OVH VPS in {}, 4 shared vCPUs: other tenants add noise that a dedicated host's times lack."
 HOSTS = {
     "nixos": {"jobs": 16, "reserve": True},
     "desktop": {"jobs": 12, "reserve": True},
@@ -115,18 +114,6 @@ HOSTS = {
         "Its cores have DIT, and every rind row holds `rind::cpu::Dit::hold()` as on `kixtop`. It also runs the "
         "merge queue's aarch64 Linux runner VM and agent sessions, which run as background work while it is "
         "timed.",
-    },
-    "ovh-iad": {
-        "jobs": 4,
-        "ssh": "root@vps-bcb7229a.vps.ovh.us",
-        "lease": "/run/lock/moq-perf.lock",
-        "note": VPS_NOTE.format("Virginia"),
-    },
-    "ovh-sea": {
-        "jobs": 4,
-        "ssh": "root@vps-39a0ff2a.vps.ovh.us",
-        "lease": "/run/lock/moq-perf.lock",
-        "note": VPS_NOTE.format("Oregon"),
     },
 }
 
