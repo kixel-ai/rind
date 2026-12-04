@@ -121,7 +121,7 @@ impl KeyPair {
         let mut bytes = [0u8; 32];
         loop {
             SystemRandom.fill(&mut bytes)?;
-            ct::secret_slice(&bytes);
+            ct::secret_slice(&mut bytes);
             // Only P-256 refuses any: a scalar not from 1 to n - 1, a chance
             // of about 2^-32.
             if let Ok(key) = Self::load(algorithm, &bytes) {
@@ -182,6 +182,8 @@ impl KeyPair {
 
     /// Returns the seed [`Self::from_seed`] loads.
     pub fn to_seed(&self) -> Seed {
+        let _entry = Entry::new_secret();
+        Entry::assert_secret_held();
         Seed(match &self.secret {
             Secret::Edwards25519 { seed, .. } => *seed,
             Secret::P256 { x } => x.as_bytes(),
@@ -940,8 +942,8 @@ mod tests {
     #[test]
     fn stays_secret() {
         for v in &VECTORS {
-            let secret = h(v.secret_key);
-            ct::secret_slice(&secret);
+            let mut secret = h(v.secret_key);
+            ct::secret_slice(&mut secret);
             let key = KeyPair::from_seed(v.algorithm, &secret).unwrap();
             let (proof, output) = key.prove(&h(v.alpha)).unwrap();
             assert_eq!(proof.as_ref(), h(v.proof));

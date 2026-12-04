@@ -1036,7 +1036,7 @@ theorem p256_montjmixadd_mux_spec (h : Runs) (p3 p1 : Std.Array U64 12#usize) (p
   obtain ⟨-, -, ⟨t, ht⟩, -⟩ := h
   unfold low.x86_64.adx_mux.p256_montjmixadd
   rw [ht]
-  cases t <;> step*
+  cases t <;> step* <;> apply r_post <;> assumption
 
 set_option exponentiation.threshold 384 in
 @[step]
@@ -1118,7 +1118,7 @@ theorem p384_montjmixadd_mux_spec (h : Runs) (p3 p1 : Std.Array U64 18#usize) (p
   obtain ⟨-, -, ⟨t, ht⟩, -⟩ := h
   unfold low.x86_64.adx_mux.p384_montjmixadd
   rw [ht]
-  cases t <;> step*
+  cases t <;> step* <;> apply r_post <;> assumption
 
 /-- `BIGNUM_MUL_P521_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_mul_p521.ml#L829 -/

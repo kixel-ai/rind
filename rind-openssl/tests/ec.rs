@@ -14,6 +14,7 @@ mod common;
 
 unsafe extern "C" {
     fn OSSL_LIB_CTX_load_config(ctx: *mut OSSL_LIB_CTX, file: *const c_char) -> c_int;
+    fn OSSL_PROVIDER_available(ctx: *mut OSSL_LIB_CTX, name: *const c_char) -> c_int;
     fn OSSL_PROVIDER_get0_name(provider: *const OSSL_PROVIDER) -> *const c_char;
     fn EVP_PKEY_get0_provider(pkey: *const EVP_PKEY) -> *const OSSL_PROVIDER;
     fn EVP_PKEY_CTX_get0_provider(ctx: *const EVP_PKEY_CTX) -> *const OSSL_PROVIDER;
@@ -144,6 +145,11 @@ impl Context {
         Self::try_new("ec = 1").unwrap()
     }
 
+    fn rind_available(&self) -> bool {
+        // SAFETY: the context is live and the static name is NUL-terminated.
+        unsafe { OSSL_PROVIDER_available(self.0, c"rind".as_ptr()) == 1 }
+    }
+
     /// A fresh key on `curve`, in the provider `propq` picks.
     fn generate(&self, curve: &str, propq: &CStr) -> Result<Key, String> {
         unsafe {
@@ -254,6 +260,7 @@ impl Context {
         key: &Key,
         peer: &Key,
         propq: *const c_char,
+        capacity: Option<usize>,
     ) -> Result<(Vec<u8>, String), String> {
         unsafe {
             let ctx = non_null(EVP_PKEY_CTX_new_from_pkey(self.0, key.0, propq));
@@ -265,10 +272,12 @@ impl Context {
                 if EVP_PKEY_derive(ctx, null_mut(), &mut len) != 1 {
                     return Err(errors());
                 }
-                let mut secret = vec![0; len];
+                len = capacity.unwrap_or(len);
+                let mut secret = vec![0; len.max(1)];
                 if EVP_PKEY_derive(ctx, secret.as_mut_ptr(), &mut len) != 1 {
                     return Err(errors());
                 }
+                assert!(len <= secret.len());
                 secret.truncate(len);
                 Ok((secret, name(EVP_PKEY_CTX_get0_provider(ctx))))
             })();
@@ -360,8 +369,16 @@ impl Drop for Key {
 
 #[test]
 fn ec_is_registered_only_by_the_config() {
-    for (extra, provider) in [("", "default"), ("ec = 0", "default"), ("ec = 1", "rind")] {
-        let ctx = Context::try_new(extra).unwrap();
+    let flags = [
+        (["0", "no", "NO", "false", "FALSE", "off", "OFF"], "default"),
+        (["1", "yes", "YES", "true", "TRUE", "on", "ON"], "rind"),
+    ];
+    let settings = flags
+        .into_iter()
+        .flat_map(|(values, provider)| values.map(|value| (format!("ec = {value}"), provider)));
+    for (extra, provider) in std::iter::once((String::new(), "default")).chain(settings) {
+        let ctx = Context::try_new(&extra).unwrap();
+        assert!(ctx.rind_available(), "{extra:?}");
         assert_eq!(
             ctx.generate("prime256v1", c"").unwrap().provider(),
             provider,
@@ -385,10 +402,9 @@ fn ec_is_registered_only_by_the_config() {
 #[test]
 fn a_misspelled_switch_stops_rind_loading() {
     // OpenSSL either fails its configuration or carries on without rind.
-    for extra in ["ec = yes", "ec = 2", "ec ="] {
+    for extra in ["ec = Yes", "ec = 2", "ec ="] {
         if let Ok(ctx) = Context::try_new(extra) {
-            let key = ctx.generate("prime256v1", c"").unwrap();
-            assert_eq!(key.provider(), "default", "{extra:?}");
+            assert!(!ctx.rind_available(), "{extra:?}");
         }
     }
 }
@@ -592,7 +608,7 @@ fn other_curves_are_refused_not_handed_on() {
     let error = ctx.sign(&k1, c"SHA256".as_ptr(), b"m", null()).unwrap_err();
     assert!(error.contains("unsupported by rind"), "{error}");
     let peer = ctx.generate("secp256k1", DEFAULT).unwrap();
-    let error = ctx.derive(&k1, &peer, null()).unwrap_err();
+    let error = ctx.derive(&k1, &peer, null(), None).unwrap_err();
     assert!(error.contains("unsupported by rind"), "{error}");
     // And the default provider's own use of it works.
     assert!(
@@ -602,20 +618,55 @@ fn other_curves_are_refused_not_handed_on() {
 }
 
 #[test]
+fn curve_name_case_agrees_with_the_default_provider() {
+    let ctx = Context::new();
+    for (short, nist, lowercase, canonical) in [
+        ("PRIME256V1", "P-256", "p-256", "prime256v1"),
+        ("SeCp384R1", "P-384", "p-384", "secp384r1"),
+        ("SECP521R1", "P-521", "p-521", "secp521r1"),
+    ] {
+        for (propq, provider) in [(DEFAULT, "default"), (RIND, "rind")] {
+            for group in [short, nist] {
+                let key = ctx.generate(group, propq).unwrap();
+                assert_eq!(key.provider(), provider, "{group}");
+                assert_eq!(key.utf8(c"group"), canonical, "{group}");
+            }
+            assert!(
+                ctx.generate(lowercase, propq).is_err(),
+                "{provider}: {lowercase}"
+            );
+        }
+    }
+}
+
+#[test]
 fn ecdh_agrees_with_the_default_provider() {
     let ctx = Context::new();
     for curve in CURVES {
-        let a = ctx.generate(curve, c"").unwrap();
-        let b = ctx.generate(curve, DEFAULT).unwrap();
-        let (reference, provider) = ctx.derive(&b, &a, DEFAULT.as_ptr()).unwrap();
+        let group = curve.to_ascii_uppercase();
+        let a = ctx.generate(&group, RIND).unwrap();
+        let b = ctx.generate(&group, DEFAULT).unwrap();
+        let (reference, provider) = ctx.derive(&b, &a, DEFAULT.as_ptr(), None).unwrap();
         assert_eq!(provider, "default");
         for (key, peer) in [(&a, &b), (&b, &a)] {
-            let (secret, provider) = ctx.derive(key, peer, null()).unwrap();
+            let (secret, provider) = ctx.derive(key, peer, null(), None).unwrap();
             assert_eq!(
                 (&secret, provider.as_str()),
                 (&reference, "rind"),
                 "{curve}"
             );
+        }
+        for (propq, provider) in [(DEFAULT, "default"), (RIND, "rind")] {
+            assert!(ctx.derive(&b, &a, propq.as_ptr(), Some(0)).is_err());
+            for capacity in [1, reference.len() - 1, reference.len() + 1] {
+                let actual = ctx.derive(&b, &a, propq.as_ptr(), Some(capacity)).unwrap();
+                let len = capacity.min(reference.len());
+                assert_eq!(
+                    (actual.0.as_slice(), actual.1.as_str()),
+                    (&reference[..len], provider),
+                    "{curve}, capacity {capacity}"
+                );
+            }
         }
     }
     // Keys on different curves do not agree.
@@ -623,7 +674,7 @@ fn ecdh_agrees_with_the_default_provider() {
         ctx.generate("prime256v1", c"").unwrap(),
         ctx.generate("secp384r1", c"").unwrap(),
     );
-    assert!(ctx.derive(&p256, &p384, null()).is_err());
+    assert!(ctx.derive(&p256, &p384, null(), None).is_err());
 }
 
 /// The Wycheproof vector file `name`.
@@ -769,7 +820,7 @@ fn wycheproof_through_the_provider() {
                 assert_eq!(key.provider(), "rind");
                 let secret = ctx
                     .import(curve, Some(&unhex(&test["public"])), None)
-                    .and_then(|peer| ctx.derive(&key, &peer, RIND.as_ptr()));
+                    .and_then(|peer| ctx.derive(&key, &peer, RIND.as_ptr(), None));
                 unsafe { ERR_clear_error() };
                 match (test["result"].as_str().unwrap(), secret) {
                     ("invalid", secret) => assert!(secret.is_err(), "{name} {id}"),
@@ -1153,7 +1204,7 @@ fn benchmark_against_the_default_provider() {
                             .unwrap();
                         assert!(ok);
                     }
-                    "ecdh" => drop(ctx.derive(key, peer, propq.as_ptr()).unwrap()),
+                    "ecdh" => drop(ctx.derive(key, peer, propq.as_ptr(), None).unwrap()),
                     _ => drop(ctx.generate(curve, propq).unwrap()),
                 }
             };

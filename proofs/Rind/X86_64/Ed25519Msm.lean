@@ -1307,12 +1307,10 @@ the point routines included, and dropping this section, since aarch64 runs
 the loop on every CPU. -/
 
 /-- Ed25519 verification's multi-scalar multiplication runs rind's Straus loop
-over s2n-bignum's point routines: `HaveAvx2::check_edwards25519` finds none,
-as on CPUs without AVX2 and on those with ADX that are not Zen 3. The rest run its
-AVX2 port, which `quest/m4/verified/ed25519-avx2-verify.md` proves. The check
-reads no input. -/
+over s2n-bignum's point routines where `HaveAvx2::check_ed25519_verify`
+finds none. The check reads no input. -/
 def MsmS2n : Prop :=
-  low.x86_64.cpu.HaveAvx2.check_edwards25519 = ok none
+  low.x86_64.cpu.HaveAvx2.check_ed25519_verify = ok none
 
 /-- `low::x86_64::adx_mux::edwards25519_msm` writes what `msm_point_spec`
 says, where the CPU runs the Straus loop. -/
