@@ -142,6 +142,12 @@ pub(super) trait Group: Sized + 'static {
     /// `SerializeElement`, into `Ne` bytes, in constant time.
     fn element_to_bytes(element: &Self::Element, out: &mut [u8]);
 
+    /// A representative determined by the public encoding for variable-time MSM.
+    fn public_representative(
+        element: Self::Element,
+        encoded: &[u8],
+    ) -> Result<Self::Element, Error>;
+
     /// `scalar * element`, in constant time, for a nonzero scalar.
     fn mul(element: &Self::Element, scalar: &Self::Scalar) -> Self::Element;
 
@@ -235,6 +241,11 @@ impl Group for Ristretto255 {
 
     fn element_to_bytes(element: &Self::Element, out: &mut [u8]) {
         out.copy_from_slice(&element.to_bytes());
+    }
+
+    fn public_representative(_: Self::Element, encoded: &[u8]) -> Result<Self::Element, Error> {
+        // The quotient encoding does not reveal the scalar product's projective coordinates.
+        decode::<Self>(encoded)
     }
 
     fn mul(element: &Self::Element, scalar: &Self::Scalar) -> Self::Element {
@@ -346,6 +357,14 @@ macro_rules! nist_group {
 
             fn element_to_bytes(element: &Self::Element, out: &mut [u8]) {
                 out.copy_from_slice(&element.to_compressed());
+            }
+
+            fn public_representative(
+                element: Self::Element,
+                _: &[u8],
+            ) -> Result<Self::Element, Error> {
+                // The compressed SEC1 encoding determines both normalized affine coordinates.
+                Ok(ct::into_public(element))
             }
 
             fn mul(element: &Self::Element, scalar: &Self::Scalar) -> Self::Element {
@@ -638,7 +657,7 @@ impl<G: Group> ClientState<G> {
     }
 
     /// RFC 9497 3.3.1's `Blind(input)` with the scalar `blind`, returning
-    /// this state and the blinded element, made public.
+    /// this state, the product, and its public encoding.
     pub(super) fn blind(
         mode: Mode,
         input: &[u8],
@@ -646,8 +665,8 @@ impl<G: Group> ClientState<G> {
     ) -> Result<(Self, G::Element, Bytes<MAX_ELEMENT>), Error> {
         check_len(input)?;
         let dst = Dst::new::<G>(b"HashToGroup-", mode);
-        let blinded = ct::into_public(G::mul(&G::hash_to_group(input, dst.as_ref())?, &blind));
-        let encoded = encode::<G>(&blinded);
+        let blinded = G::mul(&G::hash_to_group(input, dst.as_ref())?, &blind);
+        let encoded = ct::into_public(encode::<G>(&blinded));
         let mut hash = G::Hash::new();
         hash.update(&len_prefix(input));
         hash.update(input);
