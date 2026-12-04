@@ -623,8 +623,21 @@ closed form of `RejNTTPoly`; `MlDsaPack.lean` `pkDecode`'s `t1` and
 `sigDecode`'s `z`, over `Rind/MlDsaCoding.lean`'s bitwise packings;
 `MlDsaHints.lean` `HintBitUnpack`, over `Rind/MlDsaHints.lean`'s closed form;
 `MlDsaW1.lean` `UseHint` and `w1Encode`; and `MlDsaBall.lean`
-`SampleInBall`. Key generation and signing on aarch64, and all three on
-x86_64, remain open.
+`SampleInBall`.
+
+`Rind/Aarch64/MlDsaApi.lean` proves the signature API above them:
+`verify_44`, `verify_65`, and `verify_87` show `rind::ml_dsa::PublicKey::verify`
+of a key holding its bytes and `tr = H(pk, 64)`, which `new_spec` shows
+`PublicKey::new` returns for an encoding of the parameter set's length, is
+FIPS 204's `ML-DSA.Verify` (Algorithm 3): it accepts exactly when the
+context has at most 255 bytes (`formatMessage`), the signature its length,
+and `verifyInternal` of the formatted message accepts. Aeneas cannot
+translate a parameter set's `Params` impl, so each theorem takes it as an
+argument that `IsSet` and `IsImpl` describe, a hand model of the `params!`
+macro and of the arrays' `ByteArray` impl, which the file quotes and
+`admin/prove` checks are unchanged; each also takes as hypotheses that
+`ReuseCache::new` and the entry guard return. Key generation and signing on
+aarch64, and all three on x86_64, remain open.
 A pin that changes the
 ChaCha20 or PBKDF2 specs, or VG's SHAKE128 or SHAKE256, needs no review
 of them: what rests on ChaCha20's is stated over `Rind/Spec.lean`, and
