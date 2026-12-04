@@ -556,9 +556,9 @@ external int _pbkdf2Verify(
 
 // --- Argon2id ---
 
-@Native<_Free>(symbol: 'rind_dart_argon2_params_free')
+@Native<HandleFree>(symbol: 'rind_dart_argon2_params_free')
 external void _argon2ParamsFree(Pointer<Void> params);
-final _argon2ParamsFinalizer = _finalizer(Native.addressOf(_argon2ParamsFree));
+final _argon2ParamsFinalizer = finalizer(Native.addressOf(_argon2ParamsFree));
 
 @Native<IntPtr Function(Uint32, Uint32, Uint32, Pointer<Pointer<Void>>)>(
   symbol: 'rind_dart_argon2_params_new',
@@ -571,9 +571,9 @@ external int _argon2ParamsNew(
   Pointer<Pointer<Void>> out,
 );
 
-@Native<_Free>(symbol: 'rind_dart_argon2_secret_free')
+@Native<HandleFree>(symbol: 'rind_dart_argon2_secret_free')
 external void _argon2SecretFree(Pointer<Void> secret);
-final _argon2SecretFinalizer = _finalizer(Native.addressOf(_argon2SecretFree));
+final _argon2SecretFinalizer = finalizer(Native.addressOf(_argon2SecretFree));
 
 @Native<IntPtr Function(Pointer<Uint8>, Size, Pointer<Pointer<Void>>)>(
   symbol: 'rind_dart_argon2_secret_new',

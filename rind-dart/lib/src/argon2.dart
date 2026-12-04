@@ -17,7 +17,7 @@ final class Argon2Params extends _Handle {
   /// used in whole multiples of 4 KiB per lane, rounding down.
   Argon2Params(int memoryKib, int passes, int lanes)
     : super(
-        _newHandle((out) {
+        newHandle((out) {
           RangeError.checkValueInInterval(
             memoryKib,
             0,
@@ -48,7 +48,7 @@ final class Argon2Secret extends _Handle {
   /// Keeps a copy of [password], which may be any length below 2^32 bytes.
   Argon2Secret(Uint8List password)
     : super(
-        _newHandle(
+        newHandle(
           (out) => _argon2SecretNew(password.address, password.length, out),
         ),
         _argon2SecretFinalizer,
@@ -64,9 +64,9 @@ final class Argon2Secret extends _Handle {
   Uint8List derive(Argon2Params params, Uint8List salt, int length) {
     // Refused before allocating, so a huge length cannot exhaust memory.
     if (length > 0xffffffff) throw const RindException(RindError.wrongLength);
-    return _native(salt, (saltPointer) {
-      return _native(Uint8List(length), (out) {
-        _check(
+    return nativeCopy(salt, (saltPointer) {
+      return nativeCopy(Uint8List(length), (out) {
+        check(
           _argon2Derive(
             _pointer,
             params._pointer,
@@ -91,9 +91,9 @@ final class Argon2Secret extends _Handle {
     Uint8List salt,
     Uint8List previouslyDerived,
   ) {
-    _native(salt, (saltPointer) {
-      _native(previouslyDerived, (previous) {
-        _check(
+    nativeCopy(salt, (saltPointer) {
+      nativeCopy(previouslyDerived, (previous) {
+        check(
           _argon2Verify(
             _pointer,
             params._pointer,
