@@ -1,8 +1,16 @@
 import Rind.Aarch64.Funs
+import Rind.Aarch64.MlDsaTables
 import Rind.MlDsaRounding
+import Rind.MlKemPacking
+import Rind.S2nMlDsa
+import Rind.Spec
 
 /-!
-# NEON ML-DSA decomposition, hint use, and multiply-accumulate
+# NEON ML-DSA routines
+
+The decomposition, hint use, and multiply-accumulate come first, then the
+NTTs, the pointwise product, the reductions, `z`'s unpacking, and the
+rejection samplers (`## The NTTs and the rest`).
 
 The rounding assembly takes canonical inputs. Each output has an exclusive mutable
 reference, so it cannot overlap the code or either input. The two immutable
@@ -253,5 +261,217 @@ theorem pointwiseAcc_spec (c : Coeffs) (a b : Slice MldsaPoly) (hab : a.length =
     obtain ⟨hcong, hbound⟩ := hout i hi
     refine ⟨acc_modEq _ _ ?_, hbound⟩
     rwa [holAccL7_eq, sum_words ra rb a b hra hrb i hi] at hcong
+
+/-! ## The NTTs and the rest
+
+Each axiom restates s2n-bignum's theorem, at ff331f43, about the opaque Rust
+wrapper around its routine. The `&mut` output cannot overlap an input, the
+routine's code, or a table, the routine's stack lies below the caller's frame,
+and the ABI keeps the stack pointer 16-byte aligned; total correctness
+(`ensures`) gives the `ok`. A theorem whose postcondition assumes the tables or
+the input bounds it names is restated with them as hypotheses. The tables the
+wrappers pass are checked, not trusted: `MlDsaTables` holds s2n-bignum's,
+which `admin/prove` writes from its HOL Light sources, and the kernel checks
+rind's against them (`ntt_zetas_012345_eq` and its siblings), but for ML-KEM's
+4096-byte rejection table, which the eta samplers share and `admin/prove`
+checks by its text, as `MlKemRoutines` explains. -/
+
+open MlDsaTables rind.spec.s2n rind.spec.s2n.mldsa
+
+/-- The integers an array of coefficients holds, as s2n-bignum's specs index them. -/
+def ints (a : Coeffs) : ℕ → ℤ := fun i => (a.val[i]!).val
+
+/-- The polynomial of `R_q` an array of coefficients holds. -/
+def toPoly (a : Coeffs) : Poly := poly (ints a)
+
+theorem toPoly_get (a : Coeffs) (i : ℕ) (hi : i < 256) :
+    (toPoly a)[i]! = ofInt (a.val[i]!).val :=
+  poly_get _ i hi
+
+/-- `MLDSA_NTT_SUBROUTINE_CORRECT`, whose conclusion assumes the tables and its
+input's coefficients at most `q - 1` in magnitude.
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/mldsa_ntt.ml#L802 -/
+axiom ntt_axiom (a : Coeffs) (z012345 : Std.Array I32 144#usize) (z67 : Std.Array I32 384#usize)
+    (h012345 : z012345.val.map (·.val) = nttZetasLayer012345)
+    (h67 : z67.val.map (·.val) = nttZetasLayer67) (hb : ∀ i < 256, |(a.val[i]!).val| ≤ 8380416) :
+    low.aarch64.mldsa_ntt.mldsa_ntt a z012345 z67 ⦃ r => ∀ i < 256,
+      (r.val[i]!).val ≡ armForwardNtt (ints a) i [ZMOD 8380417] ∧ |(r.val[i]!).val| ≤ 75423752 ⦄
+
+/-- `MLDSA_INTT_SUBROUTINE_CORRECT`, whose conclusion assumes the tables and its
+input's coefficients at most `q - 1` in magnitude.
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/mldsa_intt.ml#L906 -/
+axiom intt_axiom (a : Coeffs) (z78 : Std.Array I32 384#usize) (z123456 : Std.Array I32 160#usize)
+    (h78 : z78.val.map (·.val) = zetasLayer78)
+    (h123456 : z123456.val.map (·.val) = zetasLayer123456)
+    (hb : ∀ i < 256, |(a.val[i]!).val| ≤ 8380416) :
+    low.aarch64.mldsa_intt.mldsa_intt a z78 z123456 ⦃ r => ∀ i < 256,
+      (r.val[i]!).val ≡ armInverseNtt (ints a) i [ZMOD 8380417] ∧ |(r.val[i]!).val| ≤ 8380416 ⦄
+
+/-- `MLDSA_POINTWISE_SUBROUTINE_CORRECT`.
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/mldsa_pointwise.ml#L209 -/
+axiom pointwise_axiom (c a b : Coeffs) (ha : ∀ i < 256, |(a.val[i]!).val| ≤ 75423752)
+    (hb : ∀ i < 256, |(b.val[i]!).val| ≤ 75423752) :
+    low.aarch64.mldsa_pointwise.mldsa_pointwise c a b ⦃ r => ∀ i < 256,
+      (r.val[i]!).val ≡ pointwise (ints a) (ints b) i [ZMOD 8380417] ∧
+        |(r.val[i]!).val| ≤ 8380416 ⦄
+
+/-- `MLDSA_CADDQ_SUBROUTINE_CORRECT`, whose `rem` is the remainder in `[0, q)`,
+as Lean's `%` on integers is.
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/mldsa_caddq.ml#L197 -/
+axiom caddq_axiom (a : Coeffs) (hb : ∀ i < 256, |(a.val[i]!).val| < 8380417) :
+    low.aarch64.mldsa_caddq.mldsa_caddq a ⦃ r => ∀ i < 256,
+      (r.val[i]!).val = (a.val[i]!).val % 8380417 ⦄
+
+/-- `MLDSA_CHKNORM_SUBROUTINE_CORRECT`, for a bound below `2 ^ 31`, which the
+wrapper passes zero-extended, as the theorem's `word_zx bound` reads it: 1 if
+a coefficient's magnitude reaches the bound, else 0.
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/mldsa_chknorm.ml#L186 -/
+axiom chknorm_axiom (a : Coeffs) (bound : U64) (hbound : bound.val < 2 ^ 31)
+    (hb : ∀ i < 256, |(a.val[i]!).val| < 2 ^ 31) :
+    low.aarch64.mldsa_chknorm.mldsa_chknorm a bound ⦃ r =>
+      r.val = if ∃ i < 256, (bound.val : ℤ) ≤ |(a.val[i]!).val| then 1 else 0 ⦄
+
+/-- `MLDSA_POLYZ_UNPACK_17_SUBROUTINE_CORRECT`, whose 18-bit words are the
+input's, least significant first, with its `ZUNPACK17_IVAL` applied: each
+coefficient is `2 ^ 17` minus its word.
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/mldsa_polyz_unpack_17.ml#L395 -/
+axiom polyzUnpack17_axiom (r : Coeffs) (b : Std.Array U8 576#usize) (t : Std.Array U8 64#usize)
+    (ht : t.val.map (·.val) = polyzUnpack17Indices) :
+    low.aarch64.mldsa_polyz_unpack_17.mldsa_polyz_unpack_17 r b t ⦃ r' => ∀ i < 256,
+      (r'.val[i]!).val = 2 ^ 17 - ((rind.spec.leNat b.val / 2 ^ (18 * i) % 2 ^ 18 : ℕ) : ℤ) ⦄
+
+/-- `MLDSA_POLYZ_UNPACK_19_SUBROUTINE_CORRECT`, likewise for 20-bit words.
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/mldsa_polyz_unpack_19.ml#L366 -/
+axiom polyzUnpack19_axiom (r : Coeffs) (b : Std.Array U8 640#usize) (t : Std.Array U8 64#usize)
+    (ht : t.val.map (·.val) = polyzUnpack19Indices) :
+    low.aarch64.mldsa_polyz_unpack_19.mldsa_polyz_unpack_19 r b t ⦃ r' => ∀ i < 256,
+      (r'.val[i]!).val = 2 ^ 19 - ((rind.spec.leNat b.val / 2 ^ (20 * i) % 2 ^ 20 : ℕ) : ℤ) ⦄
+
+/-- The coefficients `REJ_SAMPLE` keeps from `bytes`: the first 256 of its
+24-bit words, least significant first, each reduced modulo `2 ^ 23`, that are
+below `q`. -/
+def rejOut (bytes : List U8) : List ℕ :=
+  (((wordsOfNum 24 (bytes.length / 3) (rind.spec.leNat bytes)).map (· % 2 ^ 23)).filter
+    (· < 8380417)).take 256
+
+/-- `MLDSA_REJ_UNIFORM_SUBROUTINE_CORRECT`, for an input a whole number of
+24-byte blocks, as it requires: it returns how many coefficients it kept and
+writes them, leaving the rest of `r` unspecified.
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/mldsa_rej_uniform_VARIABLE_TIME.ml#L1545 -/
+axiom rejUniform_axiom (r : Coeffs) (buf : Slice U8) (t : Std.Array U8 256#usize)
+    (ht : t.val.map (·.val) = rejUniformTable) (hlen : buf.length % 24 = 0) :
+    low.aarch64.mldsa_rej_uniform_vartime.mldsa_rej_uniform_vartime r buf t ⦃ res =>
+      res.1.val = (rejOut buf.val).length ∧
+        ∀ i < (rejOut buf.val).length, (res.2.val[i]!).val = (((rejOut buf.val)[i]! : ℕ) : ℤ) ⦄
+
+/-- The nibbles of `bytes`, least significant first. -/
+def nibbles (bytes : List U8) : List ℕ := wordsOfNum 4 (2 * bytes.length) (rind.spec.leNat bytes)
+
+/-- `REJ_SAMPLE_ETA2`'s first 256: the nibbles below 15, each `x` as `2 - x mod 5`. -/
+def rejEta2Out (bytes : List U8) : List ℤ :=
+  (((nibbles bytes).filter (· < 15)).map fun x => 2 - ((x % 5 : ℕ) : ℤ)).take 256
+
+/-- `REJ_SAMPLE_ETA4`'s first 256: the nibbles below 9, each `x` as `4 - x`. -/
+def rejEta4Out (bytes : List U8) : List ℤ :=
+  (((nibbles bytes).filter (· < 9)).map fun x => 4 - (x : ℤ)).take 256
+
+/-- `MLDSA_REJ_UNIFORM_ETA2_SUBROUTINE_CORRECT`, about the wrapper and the
+table it passes, ML-KEM's, which `admin/prove` checks is the theorem's
+`mldsa_rej_uniform_eta_table`, for its 136-byte input, a multiple of 8 as the
+theorem requires: it returns how many coefficients it kept and writes them,
+each `x` as `word_sx` reads its 4-bit `2 - x mod 5`.
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/mldsa_rej_uniform_eta2_VARIABLE_TIME.ml#L2992 -/
+axiom rejEta2_axiom (r : Coeffs) (buf : Std.Array U8 136#usize) :
+    (do
+      let t ← low.aarch64.mlkem.MLKEM_REJ_UNIFORM_TABLE
+      low.aarch64.mldsa_rej_uniform_eta2_vartime.mldsa_rej_uniform_eta2_vartime r buf t) ⦃ res =>
+      res.1.val = (rejEta2Out buf.val).length ∧
+        ∀ i < (rejEta2Out buf.val).length, (res.2.val[i]!).val = (rejEta2Out buf.val)[i]! ⦄
+
+/-- `MLDSA_REJ_UNIFORM_ETA4_SUBROUTINE_CORRECT`, likewise for its 272-byte
+input, each `x` as `4 - x`.
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/mldsa_rej_uniform_eta4_VARIABLE_TIME.ml#L2597 -/
+axiom rejEta4_axiom (r : Coeffs) (buf : Std.Array U8 272#usize) :
+    (do
+      let t ← low.aarch64.mlkem.MLKEM_REJ_UNIFORM_TABLE
+      low.aarch64.mldsa_rej_uniform_eta4_vartime.mldsa_rej_uniform_eta4_vartime r buf t) ⦃ res =>
+      res.1.val = (rejEta4Out buf.val).length ∧
+        ∀ i < (rejEta4Out buf.val).length, (res.2.val[i]!).val = (rejEta4Out buf.val)[i]! ⦄
+
+/-! ### rind's tables are s2n-bignum's -/
+
+theorem ntt_zetas_012345_eq :
+    (low.aarch64.mldsa.NTT_ZETAS_LAYER123456 : Std.Array I32 144#usize).val.map (·.val) =
+      nttZetasLayer012345 := by
+  decide +kernel
+
+theorem ntt_zetas_67_eq :
+    (low.aarch64.mldsa.NTT_ZETAS_LAYER78 : Std.Array I32 384#usize).val.map (·.val) =
+      nttZetasLayer67 := by
+  decide +kernel
+
+theorem intt_zetas_78_eq :
+    (low.aarch64.mldsa.INTT_ZETAS_LAYER78 : Std.Array I32 384#usize).val.map (·.val) =
+      zetasLayer78 := by
+  decide +kernel
+
+theorem intt_zetas_123456_eq :
+    (low.aarch64.mldsa.INTT_ZETAS_LAYER123456 : Std.Array I32 160#usize).val.map (·.val) =
+      zetasLayer123456 := by
+  decide +kernel
+
+theorem polyz_unpack_17_indices_eq :
+    low.aarch64.mldsa.POLYZ_UNPACK_17_INDICES.val.map (·.val) = polyzUnpack17Indices := by
+  decide +kernel
+
+theorem polyz_unpack_19_indices_eq :
+    low.aarch64.mldsa.POLYZ_UNPACK_19_INDICES.val.map (·.val) = polyzUnpack19Indices := by
+  decide +kernel
+
+/-! ### The routines in FIPS 204's terms -/
+
+theorem ofInt_of_modEq {x y : ℤ} (h : x ≡ y [ZMOD 8380417]) : ofInt x = ofInt y :=
+  (ofInt_eq_iff x y).2 h
+
+/-- The forward NTT is FIPS 204's `NTT`, in its order, for coefficients at most
+`q - 1` in magnitude, and leaves them at most `75423752`. -/
+theorem mldsa_ntt_spec (a : Coeffs) (hb : ∀ i < 256, |(a.val[i]!).val| ≤ 8380416) :
+    low.aarch64.mldsa.mldsa_ntt a ⦃ r => toPoly r = ntt (toPoly a) ∧
+      ∀ i < 256, |(r.val[i]!).val| ≤ 75423752 ⦄ := by
+  unfold low.aarch64.mldsa.mldsa_ntt
+  apply WP.spec_mono (ntt_axiom a _ _ ntt_zetas_012345_eq ntt_zetas_67_eq hb)
+  intro r hr
+  refine ⟨?_, fun i hi => (hr i hi).2⟩
+  ext i hi
+  rw [← getElem!_pos (toPoly r) i hi, ← getElem!_pos (ntt (toPoly a)) i hi, toPoly_get r i hi,
+    ofInt_of_modEq (hr i hi).1, armForwardNtt_eq _ i hi]
+  rfl
+
+/-- The inverse NTT is FIPS 204's `NTT⁻¹` times `2 ^ 32`, for coefficients at
+most `q - 1` in magnitude, and leaves them at most that. -/
+theorem mldsa_intt_spec (a : Coeffs) (hb : ∀ i < 256, |(a.val[i]!).val| ≤ 8380416) :
+    low.aarch64.mldsa.mldsa_intt a ⦃ r => (∀ i < 256, (toPoly r)[i]! = (2 : Zq) ^ 32 * (nttInv (toPoly a))[i]!) ∧
+      ∀ i < 256, |(r.val[i]!).val| ≤ 8380416 ⦄ := by
+  unfold low.aarch64.mldsa.mldsa_intt
+  apply WP.spec_mono (intt_axiom a _ _ intt_zetas_78_eq intt_zetas_123456_eq hb)
+  intro r hr
+  refine ⟨fun i hi => ?_, fun i hi => (hr i hi).2⟩
+  rw [toPoly_get r i hi, ofInt_of_modEq (hr i hi).1, armInverseNtt_eq _ i hi]
+  rfl
+
+/-- The pointwise product is the coefficients' product times `2 ^ -32`, for
+coefficients at most `75423752` in magnitude, and leaves them at most `q - 1`. -/
+theorem mldsa_pointwise_spec (c a b : Coeffs) (ha : ∀ i < 256, |(a.val[i]!).val| ≤ 75423752)
+    (hb : ∀ i < 256, |(b.val[i]!).val| ≤ 75423752) :
+    low.aarch64.mldsa.mldsa_pointwise c a b ⦃ r => (∀ i < 256,
+      (toPoly r)[i]! * (2 : Zq) ^ 32 = (toPoly a)[i]! * (toPoly b)[i]!) ∧
+      ∀ i < 256, |(r.val[i]!).val| ≤ 8380416 ⦄ := by
+  unfold low.aarch64.mldsa.mldsa_pointwise
+  apply WP.spec_mono (pointwise_axiom c a b ha hb)
+  intro r hr
+  refine ⟨fun i hi => ?_, fun i hi => (hr i hi).2⟩
+  rw [toPoly_get r i hi, ofInt_of_modEq (hr i hi).1, pointwise_eq, mul_assoc, montInv_two_pow_32,
+    mul_one, toPoly_get a i hi, toPoly_get b i hi]
+  rfl
 
 end rind.aarch64.MlDsaRoutines

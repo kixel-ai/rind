@@ -124,36 +124,27 @@ rej_eta!(
 );
 
 /// For each 4-bit mask, the byte offsets of its set bits' 32-bit lanes,
-/// packed low first, then 255.
-#[cfg_attr(coverage_nightly, coverage(off))] // const-evaluated only
-#[expect(
-    clippy::indexing_slicing,
-    clippy::arithmetic_side_effects,
-    reason = "m < 16 and a mask has at most 4 set bits of 4 lanes each, so n < 16 and m * 16 + n < 256 = \
-              t.len(); i, b < 4"
-)]
-const fn rej_uniform_table() -> [u8; 256] {
-    let mut t = [255; 256];
-    let mut m = 0;
-    while m < 16 {
-        let (mut n, mut i) = (0, 0);
-        while i < 4 {
-            if (m >> i) & 1 == 1 {
-                let mut b = 0;
-                while b < 4 {
-                    t[m * 16 + n] = (4 * i + b) as u8;
-                    n += 1;
-                    b += 1;
-                }
-            }
-            i += 1;
-        }
-        m += 1;
-    }
-    t
-}
-
-pub(super) const MLDSA_REJ_UNIFORM_TABLE: [u8; 256] = rej_uniform_table();
+/// packed low first, then 255: s2n-bignum's `mldsa_rej_uniform_table`, which
+/// `proofs/Rind/Aarch64/MlDsaRoutines.lean` checks this is.
+#[rustfmt::skip]
+pub(super) const MLDSA_REJ_UNIFORM_TABLE: [u8; 256] = [
+    255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+    0, 1, 2, 3, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+    4, 5, 6, 7, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+    0, 1, 2, 3, 4, 5, 6, 7, 255, 255, 255, 255, 255, 255, 255, 255,
+    8, 9, 10, 11, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+    0, 1, 2, 3, 8, 9, 10, 11, 255, 255, 255, 255, 255, 255, 255, 255,
+    4, 5, 6, 7, 8, 9, 10, 11, 255, 255, 255, 255, 255, 255, 255, 255,
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 255, 255, 255, 255,
+    12, 13, 14, 15, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+    0, 1, 2, 3, 12, 13, 14, 15, 255, 255, 255, 255, 255, 255, 255, 255,
+    4, 5, 6, 7, 12, 13, 14, 15, 255, 255, 255, 255, 255, 255, 255, 255,
+    0, 1, 2, 3, 4, 5, 6, 7, 12, 13, 14, 15, 255, 255, 255, 255,
+    8, 9, 10, 11, 12, 13, 14, 15, 255, 255, 255, 255, 255, 255, 255, 255,
+    0, 1, 2, 3, 8, 9, 10, 11, 12, 13, 14, 15, 255, 255, 255, 255,
+    4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 255, 255, 255, 255,
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
+];
 
 #[repr(align(32))]
 struct Coeffs<const N: usize>([i32; N]);

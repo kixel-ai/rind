@@ -2921,6 +2921,26 @@ hol_list() {
     done
     echo "end rind.aarch64.MlKemTables"
 } >proofs/Rind/Aarch64/MlKemTables.lean
+# The tables s2n-bignum's aarch64 ML-DSA theorems assume, likewise:
+# `proofs/Rind/Aarch64/MlDsaRoutines.lean` checks rind's against them.
+{
+    echo "-- Written by admin/prove from thirdparty/s2n-bignum: the tables s2n-bignum's"
+    echo "-- aarch64 ML-DSA theorems assume. Do not edit."
+    echo "namespace rind.aarch64.MlDsaTables"
+    for row in \
+        "arm/proofs/mldsa_ntt ntt_zetas_layer012345 nttZetasLayer012345 Int" \
+        "arm/proofs/mldsa_ntt ntt_zetas_layer67 nttZetasLayer67 Int" \
+        "arm/proofs/mldsa_intt zetas_layer78 zetasLayer78 Int" \
+        "arm/proofs/mldsa_intt zetas_layer123456 zetasLayer123456 Int" \
+        "common/mlkem_mldsa mldsa_polyz_unpack_17_indices polyzUnpack17Indices Nat" \
+        "common/mlkem_mldsa mldsa_polyz_unpack_19_indices polyzUnpack19Indices Nat" \
+        "arm/proofs/mldsa_rej_uniform_VARIABLE_TIME mldsa_rej_uniform_table rejUniformTable Nat"; do
+        read -r file name lean type <<<"$row"
+        echo "/-- \`$name\`, from \`$file.ml\`. -/"
+        echo "def $lean : List $type := [$(hol_list "thirdparty/s2n-bignum/$file.ml" "$name")]"
+    done
+    echo "end rind.aarch64.MlDsaTables"
+} >proofs/Rind/Aarch64/MlDsaTables.lean
 # The rejection sampler's 4096-byte table is too long a literal for Lean to
 # elaborate, so the translation leaves its wrapper opaque, and this checks the
 # table it passes is s2n-bignum's, each -1 the byte 255.
@@ -2937,6 +2957,13 @@ if [[ $(wc -l <<<"$rind_rej") -ne 4096 ]]; then
 fi
 if ! diff <(echo "$rind_rej") <(tr -d ' ' <<<"$s2n_rej" | tr ',' '\n') >/dev/null; then
     echo "admin/prove: rind's aarch64 rejection table is not s2n-bignum's" >&2
+    exit 1
+fi
+# ML-DSA's eta samplers pass the same table, which their theorems name
+# `mldsa_rej_uniform_eta_table`.
+s2n_eta=$(hol_list thirdparty/s2n-bignum/arm/proofs/mldsa_rej_uniform_eta_table.ml mldsa_rej_uniform_eta_table) || exit 1
+if [[ $(tr -d ' ' <<<"$s2n_eta") != $(tr -d ' ' <<<"$s2n_rej") ]]; then
+    echo "admin/prove: s2n-bignum's mldsa_rej_uniform_eta_table is not its mlkem_rej_uniform_table" >&2
     exit 1
 fi
 
