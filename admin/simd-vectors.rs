@@ -113,6 +113,16 @@ fn srli32<const I: i32>(a: __m256i) -> __m256i {
 }
 
 #[target_feature(enable = "avx2")]
+fn slli64<const I: i32>(a: __m256i) -> __m256i {
+    _mm256_slli_epi64::<I>(a)
+}
+
+#[target_feature(enable = "avx2")]
+fn srli64<const I: i32>(a: __m256i) -> __m256i {
+    _mm256_srli_epi64::<I>(a)
+}
+
+#[target_feature(enable = "avx2")]
 fn shuffle256<const I: i32>(a: __m256i) -> __m256i {
     _mm256_shuffle_epi32::<I>(a)
 }
@@ -251,7 +261,7 @@ private def checkVectors (start : Nat) (results : Array Bool) : IO Unit := do
 
     // Each 256-bit binary on pairs of 128-bit halves from `pairs`, and on a
     // vector against itself, where every lane compares equal.
-    let binary256: [(&str, Binary256); 8] = [
+    let binary256: [(&str, Binary256); 13] = [
         ("avx2._mm256_or_si256", |a, b| unsafe {
             _mm256_or_si256(a, b)
         }),
@@ -275,6 +285,21 @@ private def checkVectors (start : Nat) (results : Array Bool) : IO Unit := do
         }),
         ("avx2._mm256_add_epi64", |a, b| unsafe {
             _mm256_add_epi64(a, b)
+        }),
+        ("avx2._mm256_andnot_si256", |a, b| unsafe {
+            _mm256_andnot_si256(a, b)
+        }),
+        ("avx2._mm256_unpacklo_epi32", |a, b| unsafe {
+            _mm256_unpacklo_epi32(a, b)
+        }),
+        ("avx2._mm256_unpackhi_epi32", |a, b| unsafe {
+            _mm256_unpackhi_epi32(a, b)
+        }),
+        ("avx2._mm256_unpacklo_epi64", |a, b| unsafe {
+            _mm256_unpacklo_epi64(a, b)
+        }),
+        ("avx2._mm256_unpackhi_epi64", |a, b| unsafe {
+            _mm256_unpackhi_epi64(a, b)
         }),
     ];
     for (name, f) in binary256 {
@@ -312,11 +337,21 @@ private def checkVectors (start : Nat) (results : Array Bool) : IO Unit := do
             ),
             q256(unsafe { _mm256_set1_epi64x(x) }),
         );
+        let e = [w[0] as i64, (w[0] >> 64) as i64, w[1] as i64, (w[1] >> 64) as i64];
+        guard(
+            format!(
+                "core.core_arch.x86.avx._mm256_set_epi64x ⟨{}#64⟩ ⟨{}#64⟩ ⟨{}#64⟩ ⟨{}#64⟩",
+                e[0] as u64, e[1] as u64, e[2] as u64, e[3] as u64
+            ),
+            q256(unsafe { _mm256_set_epi64x(e[0], e[1], e[2], e[3]) }),
+        );
     }
 
-    let unary256: [(&str, [Unary256; 256]); 3] = [
+    let unary256: [(&str, [Unary256; 256]); 5] = [
         ("_mm256_slli_epi32", imm8!(slli32)),
         ("_mm256_srli_epi32", imm8!(srli32)),
+        ("_mm256_slli_epi64", imm8!(slli64)),
+        ("_mm256_srli_epi64", imm8!(srli64)),
         ("_mm256_shuffle_epi32", imm8!(shuffle256)),
     ];
     for (name, fs) in unary256 {

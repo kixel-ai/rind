@@ -45,6 +45,11 @@ macro_rules! curve {
                     /// curves load, is the point at x whose y is the smaller of its
                     /// two roots.
                     pub fn from_sec1_bytes(bytes: &[u8]) -> Result<Self, Error> {
+                        // RustCrypto refuses a hybrid point, which rind's
+                        // key agreement public key takes.
+                        if matches!(bytes.first(), Some(0x06 | 0x07)) {
+                            return Err(Error::new());
+                        }
                         let decode = |bytes: &[u8]| {
                             ::rind::agreement::PublicKey::new(&::rind::agreement::$ecdh, bytes)
                                 .map_err(|_| Error::new())

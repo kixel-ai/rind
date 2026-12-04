@@ -118,19 +118,19 @@ theorem negate_spec (_hr : Runs) (a : mid.p521.FieldElement) (ha : feNat a < p52
   unfold mid.p521.FieldElement.negate mid.p521.FieldElement.Insts.CoreDefaultDefault.default
     core.default.DefaultArray.default
   step with bignum_neg_p521_spec _ a as ⟨r, hr⟩
-  exact hr ha
+  exact hr ha.le
 
 @[step]
 theorem double_spec (_hr : Runs) (pt : mid.p521.JacobianPoint) (P : nist.Point)
-    (h : p521Jacobian P pt.xyz.val) :
-    mid.p521.JacobianPoint.double pt ⦃ r => p521Jacobian (nist.add p521 P P) r.xyz.val ⦄ := by
+    (h : p521Represents P pt.xyz.val) :
+    mid.p521.JacobianPoint.double pt ⦃ r => p521Represents (nist.add p521 P P) r.xyz.val ⦄ := by
   unfold mid.p521.JacobianPoint.double mid.p521.JacobianPoint.infinity
   step*
 
 @[step]
 theorem add_affine_ne_spec (_hr : Runs) (pt : mid.p521.JacobianPoint) (p : mid.p521.AffinePoint)
-    (P Q : nist.Point) (hP : p521Jacobian P pt.xyz.val) (hQ : p521Affine Q p.xy.val) (hne : P ≠ Q) :
-    mid.p521.JacobianPoint.add_affine pt p ⦃ r => p521Jacobian (nist.add p521 P Q) r.xyz.val ⦄ := by
+    (P Q : nist.Point) (hP : p521Represents P pt.xyz.val) (hQ : p521Affine Q p.xy.val) (hne : P ≠ Q) :
+    mid.p521.JacobianPoint.add_affine pt p ⦃ r => p521Represents (nist.add p521 P Q) r.xyz.val ⦄ := by
   unfold mid.p521.JacobianPoint.add_affine mid.p521.JacobianPoint.infinity
   step*
 
@@ -201,12 +201,12 @@ theorem fe_public_eq_spec (a b : mid.p521.FieldElement) :
 instance : Inhabited mid.p521.AffinePoint := ⟨⟨Array.repeat 18#usize 0#u64⟩⟩
 
 /-- `pt` holds `P` in s2n-bignum's Jacobian coordinates. -/
-abbrev jrep (P : nist.Point) (pt : mid.p521.JacobianPoint) : Prop := p521Jacobian P pt.xyz.val
+abbrev jrep (P : nist.Point) (pt : mid.p521.JacobianPoint) : Prop := p521Represents P pt.xyz.val
 
 @[step]
 theorem infinity_spec : mid.p521.JacobianPoint.infinity ⦃ pt => jrep none pt ⦄ := by
   unfold mid.p521.JacobianPoint.infinity
-  simp only [WP.spec_ok, jrep, p521Jacobian, Std.Array.repeat_val, List.take_replicate, List.drop_replicate,
+  simp only [WP.spec_ok, jrep, p521Represents, Std.Array.repeat_val, List.take_replicate, List.drop_replicate,
     wordsNat_zeros]
   exact ⟨p521_pos, p521_pos, p521_pos, ofJacobian_zero 0 0⟩
 
@@ -257,7 +257,7 @@ theorem from_affine_spec (p : mid.p521.AffinePoint) (P : nist.Point) (h : p521Af
     simp [List.drop_append, hl]
   have e3 : ((p.xy.val ++ mid.p521.CURVE_ONE.val).drop 18).take 9 = mid.p521.CURVE_ONE.val := by
     simp [hl, hol]
-  simp only [jrep, p521Jacobian, hpt, e1, e2, e3, CURVE_ONE_val]
+  simp only [jrep, p521Represents, hpt, e1, e2, e3, CURVE_ONE_val]
   refine ⟨hx, hy, by simp only [p521]; decide, ?_⟩
   rw [ofJacobian_ne _ _ _ one_ne_zero]
   simp [ZMod.val_natCast, Nat.mod_eq_of_lt hx, Nat.mod_eq_of_lt hy]
@@ -311,7 +311,7 @@ theorem add_affine_spec (_hr : Runs) (pt : mid.p521.JacobianPoint) (p : mid.p521
     have hP1 : P1 ≠ none := fun h => hbf (hb.mpr h)
     have h1' := h1
     have h2' := h2
-    simp only [jrep, p521Jacobian] at h1'
+    simp only [jrep, p521Represents] at h1'
     simp only [p521Affine] at h2'
     obtain ⟨hX, hY, hZ, hP1eq⟩ := h1'
     obtain ⟨hpx, hpy, hP2⟩ := h2'
