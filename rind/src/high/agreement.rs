@@ -812,7 +812,6 @@ mod tests {
                 assert_eq!(public(&loaded.agree(peer.as_ref()).unwrap()), secret);
                 let (loaded_scalar, loaded_pkcs8) = (loaded.to_scalar(), loaded.to_pkcs8());
                 let loaded_scalar = low::ct::public_bytes(loaded_scalar.as_ref());
-                // Loading marks the input's scalar secret.
                 let scalar = low::ct::public_bytes(scalar.as_ref());
                 let pkcs8 = low::ct::public_bytes(pkcs8.as_ref());
                 assert_eq!(loaded_scalar.as_ref(), scalar.as_ref());

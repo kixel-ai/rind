@@ -49,6 +49,7 @@ impl DecapKey {
         let _entry = low::Entry::new_secret();
         let mut seed = [0u8; SEED_LEN];
         SystemRandom.fill(&mut seed)?;
+        low::ct::secret_slice(&mut seed);
         Ok((Self::from_seed(&seed), seed))
     }
 
@@ -267,7 +268,7 @@ The model departs from the Rust in these ways, and adds no axiom:
 - A `copy_from_slice` of a constant range, whose lengths match so it cannot
   panic, is the array of the bytes it copies, `mid.xwing.copy`, and
   `from_seed`'s SHAKE256 is its own definition, `mid.xwing.expand`.
-- The ordinary build omits the harness-only copies that mark the seeds secret.
+- Secret marks in `generate` and the harness-only seed copies compute nothing in the ordinary build.
 - `expect` on `Ciphertext::from_slice` of 1,088 bytes and the
   `copy_from_slice` of ML-KEM's ciphertext, whose length `M` does not fix,
   panic as the Rust does.

@@ -58,6 +58,7 @@ impl DecapKey {
         let _entry = low::Entry::new_secret();
         let mut seed = [0u8; SEED_LEN];
         SystemRandom.fill(&mut seed)?;
+        low::ct::secret_slice(&mut seed);
         Ok((Self::from_seed(&seed), seed))
     }
 

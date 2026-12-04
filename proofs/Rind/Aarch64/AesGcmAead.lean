@@ -226,8 +226,6 @@ theorem open_tagged_spec (hheld : low.entry.Entry.assert_held = ok ()) (hk : low
       ok (b1, cipher_inout1)) ⦃ OpensTo alg kw nonce aad inout tag ⦄ := by
   apply WP.spec_bind (long.tagged_open_spec hk _ kw hkey t ht h192 nonce aad inout hin)
   rintro ⟨tg, out⟩ ⟨hl, h⟩
-  simp only [low.ct.public_slice, Array.to_slice_mut, uncurry_apply_pair,
-    Array.from_slice_self, bind_ok, lift]
   simp only [lift, bind_ok]
   step with ct_equal_spec hheld as ⟨b, hb⟩
   have hb' : (bvs tg.val == bvs tag.val) = b := by
@@ -311,6 +309,8 @@ theorem aes_gcm_encrypt_spec (he : ∃ e, low.entry.Entry.new_secret = ok e) (al
   have hin : inout.length ≤ 2 ^ 36 - 32 := by omega
   apply WP.spec_bind (seal_spec hk alg kw hhk t ht hsha nonce aad inout (by omega))
   rintro ⟨tg, out⟩ ⟨hl, h⟩
+  simp only [low.ct.public_slice, Array.to_slice_mut, uncurry_apply_pair,
+    Array.from_slice_self, bind_ok, lift]
   step*
 
 /-- `AesGcm::decrypt`: refused as `encrypt` is, the buffer left as it was;
