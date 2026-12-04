@@ -12,7 +12,7 @@ Each axiom restating a theorem from one of these sources quotes, in its docstrin
 
 ## Plan
 
-- rind vendors none of these statements today: `admin/import-hacl` copies only Vale's printed `.S` files, and nothing imports aws-lc-verification. Vendor the cited `.vaf` and spec files byte for byte at their pins, statements only, the way `admin/import-dalek` vendors BAIF's specs, so the check runs offline.
+- rind vendors none of these statements today: `admin/import-hacl` copies only Vale's printed `.S` files, and nothing imports aws-lc-verification. Vendor the cited `.vaf` and spec files byte for byte at their pins, statements only, the way `admin/import-dalek` vendors BAIF's specs, so the check runs offline. Add an import script's `--check` mode for each, run by `admin/prove` as `admin/import-dalek --check` is, which fails unless the vendored text is byte for byte the source at the pin, so moving a pin without re-vendoring fails.
 - Reuse `admin/prove`'s quote check for hand models (`check_quote`), pointed at the vendored files.
 - **SAW binding.** The x86_64 AVX and aarch64 scalar SHA-512 paths cite the same `sha512_block_data_order_array_spec`, and the call binding the AVX routine to it lives in `SHA512-common.saw`. Vendor and quote that verification call too, and check that the routine symbol it binds is the one the Rust wrapper calls.
 - Add these axioms to `admin/ledger` as a quoted group, by declaration, not by file: `X86_64/AwsLc.lean` also holds the AVX2 axiom that [x86_64's quest](/quest/m4/verified/axiom-generation/x86_64.md) generates, so each quoted axiom is named and must carry a checked quote.
