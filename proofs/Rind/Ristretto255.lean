@@ -1,4 +1,5 @@
 import Rind.DalekEdwards
+import Rind.RistrettoCodec
 import Proofs.Curve25519.Models.TwistedEdwards.Decaf.Lemmas
 open Aeneas.Std
 
