@@ -60,6 +60,7 @@ pub const SECTIONS: &[Section] = &[
     ("mlkem512.1", "mlkem.c", |run| {
         mlkem::<rind::kem::MlKem512>(run, "512", 1, 2)
     }),
+    ("xwing", "mlkem.c", xwing),
     ("mldsa87.0", "mldsa.a", |run| {
         mldsa::<rind::ml_dsa::MlDsa87>(run, "87", 0, 4)
     }),
@@ -134,6 +135,7 @@ pub const SECTIONS: &[Section] = &[
     ("pbkdf2-sha512", "rest", |run| pbkdf2(run, "sha512")),
     ("ed25519", "rest", ed25519),
     ("kdfs", "rest", kdfs),
+    ("xmd", "rest", xmd),
     ("ecdsa", "rest", ecdsa),
     ("nist", "rest", nist),
     ("aes_modes", "rest", aes_modes),
@@ -348,6 +350,72 @@ fn verdict(run: &mut Run, label: &str, words: &[&str], want: &str, refused: &[&s
             "{label}: {}\n  spec: {got}\n  want: {want}",
             trim(words)
         ));
+    }
+}
+
+// ## Hash-to-curve message expansion
+
+fn xmd(run: &mut Run) {
+    for (name, hash) in [
+        ("expand_message_xmd_SHA256_38", "sha256"),
+        ("expand_message_xmd_SHA256_256", "sha256"),
+        ("expand_message_xmd_SHA512_38", "sha512"),
+    ] {
+        let name = format!("rfc9380/{name}.json");
+        run.source(&name);
+        let file: Value =
+            serde_json::from_str(&std::fs::read_to_string(run.path(&name)).unwrap()).unwrap();
+        let dst = hex(js(&file, "DST").as_bytes());
+        for t in file["tests"].as_array().unwrap() {
+            let msg = js(t, "msg").as_bytes();
+            let (first, last) = msg.split_at(msg.len() / 2);
+            let want = js(t, "uniform_bytes");
+            run.check(
+                Vector,
+                &name,
+                &[
+                    "xmd",
+                    hash,
+                    &dst,
+                    &(want.len() / 2).to_string(),
+                    &hex(first),
+                    "-",
+                    &hex(last),
+                ],
+                want,
+            );
+        }
+    }
+
+    let name = "rfc9380/P384_XMD_SHA-384_SSWU_RO_.json";
+    run.source(name);
+    let file: Value =
+        serde_json::from_str(&std::fs::read_to_string(run.path(name)).unwrap()).unwrap();
+    let dst = hex(js(&file, "dst").as_bytes());
+    for t in file["vectors"].as_array().unwrap() {
+        let msg = hex(js(t, "msg").as_bytes());
+        let u = t["u"].as_array().unwrap();
+        let coordinate = |i: usize| u[i].as_str().unwrap().strip_prefix("0x").unwrap();
+        let want = format!("{:0>96} {:0>96}", coordinate(0), coordinate(1));
+        run.check(Vector, name, &["xmd-p384-field", &dst, &msg], &want);
+    }
+
+    run.source("RFC 9380 XMD length limits");
+    for (hash, digest_len) in [("sha256", 32), ("sha384", 48), ("sha512", 64)] {
+        run.check(Vector, "zero output", &["xmd", hash, "61", "0", "-"], "-");
+        run.check(Vector, "empty DST", &["xmd", hash, "-", "0", "-"], "none");
+        run.check(
+            Vector,
+            "256 blocks",
+            &["xmd", hash, "61", &(255 * digest_len + 1).to_string(), "-"],
+            "none",
+        );
+        run.check(
+            Vector,
+            "two-byte length overflow",
+            &["xmd", hash, "61", "65536", "-"],
+            "none",
+        );
     }
 }
 
@@ -2262,6 +2330,133 @@ fn mlkem_random<A: rind::kem::Algorithm>(run: &mut Run, set: &str) {
         "random (changed ciphertext)",
         &["mlkem-decaps", set, dk, &hex(&bad)],
         &hex(&want),
+    );
+}
+
+// ## X-Wing
+
+/// draft-connolly-cfrg-xwing-kem's Appendix C, and draft-ietf-hpke-pq's
+/// MLKEM768-X25519 vectors' KEM part: the key from the seed, the
+/// encapsulation of the `eseed` to it, and the decapsulation of its
+/// ciphertext. Then random seeds, `eseed`s, and ciphertexts against rind.
+fn xwing(run: &mut Run) {
+    let rel = "xwing/spec/test-vectors.json";
+    run.source(rel);
+    let text = std::fs::read_to_string(run.path(rel)).unwrap();
+    let vectors: Vec<Value> = serde_json::from_str(&text).unwrap();
+    for (i, t) in vectors.iter().enumerate() {
+        let label = format!("{rel} #{i}");
+        xwing_vector(run, &label, t, ["seed", "pk", "eseed", "ct", "ss"]);
+    }
+    let rel = "hpke-pq/test-vectors.json";
+    run.source(rel);
+    let text = std::fs::read_to_string(run.path(rel)).unwrap();
+    for (i, t) in serde_json::Deserializer::from_str(&text)
+        .into_iter::<Value>()
+        .enumerate()
+    {
+        let t = t.unwrap();
+        // X-Wing's codepoint; the file holds only its vectors today.
+        if jn(&t, "kem_id") != 0x647a {
+            continue;
+        }
+        let label = format!("{rel} #{i}");
+        xwing_vector(
+            run,
+            &label,
+            &t,
+            ["skRm", "pkRm", "ikmE", "enc", "shared_secret"],
+        );
+    }
+    for _ in 0..run.random {
+        xwing_random(run);
+    }
+}
+
+/// One vector: the fields of its seed, encapsulation key, `eseed`,
+/// ciphertext, and shared secret.
+fn xwing_vector(run: &mut Run, label: &str, t: &Value, [sk, pk, eseed, ct, ss]: [&str; 5]) {
+    run.check(Vector, label, &["xwing-keygen", &jh(t, sk)], &jh(t, pk));
+    run.check(
+        Vector,
+        label,
+        &["xwing-encaps", &jh(t, pk), &jh(t, eseed)],
+        &format!("{} {}", jh(t, ss), jh(t, ct)),
+    );
+    run.check(
+        Vector,
+        label,
+        &["xwing-decaps", &jh(t, sk), &jh(t, ct)],
+        &jh(t, ss),
+    );
+}
+
+/// rind has no seeded encapsulation, so the spec encapsulates to rind's key
+/// from a seed, which rind decapsulates, and decapsulates rind's
+/// encapsulation, changed and unchanged: implicit rejection's, and a share of
+/// small order, whose X25519 secret is zero, as `high::kem`'s tests take.
+/// The libcrux-kem and RustCrypto cross-check there tests rind's seeded
+/// encapsulation against both on random seeds.
+fn xwing_random(run: &mut Run) {
+    use rind::kem::{Ciphertext, DecapsulationKey, EncapsulationKey, XWing};
+    let seed = run.rng.bytes(32);
+    let key = DecapsulationKey::<XWing>::from_seed(&seed).unwrap();
+    let pk = hex(key.public_key().as_ref());
+    let sk = hex(&seed);
+    run.check(Rind, "random", &["xwing-keygen", &sk], &pk);
+
+    let eseed = hex(&run.rng.bytes(64));
+    let got = run.ask(Rind, &["xwing-encaps", &pk, &eseed]);
+    match got.split_once(' ') {
+        Some((ss, ct)) => {
+            let ct = Ciphertext::<XWing>::new(&unhex(ct)).unwrap();
+            let want = hex(key.decapsulate(&ct).as_ref());
+            if ss != want {
+                run.fail(format!(
+                    "random: xwing-encaps {pk} {eseed}\n  spec: {ss}\n  rind decapsulates {want}"
+                ));
+            }
+        }
+        None => run.fail(format!("random: xwing-encaps {pk} {eseed}\n  spec: {got}")),
+    }
+
+    let (ct, ss) = key.public_key().encapsulate().unwrap();
+    run.check(
+        Rind,
+        "random",
+        &["xwing-decaps", &sk, &hex(ct.as_ref())],
+        &hex(ss.as_ref()),
+    );
+    let mut changed = ct.as_ref().to_vec();
+    let at = run.rng.below(changed.len());
+    changed[at] ^= 1 << run.rng.below(8);
+    // u = 0 and u = 1, two points of small order.
+    let mut small = ct.as_ref().to_vec();
+    small[1088..].fill(0);
+    small[1088] = run.rng.below(2) as u8;
+    for (label, bytes) in [
+        ("random (changed ciphertext)", changed),
+        ("random (small-order share)", small),
+    ] {
+        let want = hex(key
+            .decapsulate(&Ciphertext::<XWing>::new(&bytes).unwrap())
+            .as_ref());
+        run.check(Rind, label, &["xwing-decaps", &sk, &hex(&bytes)], &want);
+    }
+
+    // An ML-KEM half failing FIPS 203's modulus check: its first
+    // coefficient is 4095.
+    let mut bad = unhex(&pk);
+    bad[0] = 0xff;
+    bad[1] |= 0x0f;
+    if EncapsulationKey::<XWing>::new(&bad).is_ok() {
+        run.fail(format!("random: rind accepts the X-Wing key {}", hex(&bad)));
+    }
+    run.check(
+        Rind,
+        "random (bad key)",
+        &["xwing-encaps", &hex(&bad), &eseed],
+        "badkey",
     );
 }
 

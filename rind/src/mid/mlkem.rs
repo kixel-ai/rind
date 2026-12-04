@@ -439,16 +439,22 @@ impl<P: Params> DecapKey<P> {
         clippy::arithmetic_side_effects,
         reason = "K is 2, 3 or 4, so 384 * K fits in usize"
     )]
-    #[expect(
-        clippy::indexing_slicing,
-        reason = "dk is 768 * K + 96 bytes, so 96 follow its two 384 * K-byte vectors"
-    )]
     fn parse_mitigated(dk: &P::DecapKeyBytes) -> Result<Self, Error> {
+        // Only the harness needs a writable encoding. Keep the caller's
+        // decapsulation key borrowed in ordinary builds.
+        #[cfg(any(test, feature = "__ctgrind"))]
+        let dk = &{
+            let mut dk = dk.clone();
+            let (_, rest) = dk.as_mut().split_at_mut(P::K * 384);
+            #[expect(
+                clippy::indexing_slicing,
+                reason = "rest holds the public vector, rho, H(ek) and z"
+            )]
+            low::ct::public_slice(&mut rest[..P::K * 384 + 64]);
+            dk
+        };
         let (dk_pke, rest) = dk.as_ref().split_at(P::K * 384);
-        let (t_hat, rest) = rest.split_at(P::K * 384);
-        // The encapsulation key and its hash are public.
-        low::ct::public_slice(&rest[..64]);
-        low::ct::public_slice(t_hat);
+        let (t_hat, _) = rest.split_at(P::K * 384);
         if !(Self::reduced(t_hat) && low::ct::into_public(Self::reduced(dk_pke))) {
             return Err(KeyFormatError::MlKemModulus.into());
         }
@@ -479,7 +485,8 @@ impl<P: Params> DecapKey<P> {
     )]
     fn keygen_mitigated(seed: &[u8; 64]) -> Self {
         if let Some(vg) = vg_key_pair::<P>() {
-            low::ct::secret_slice(seed);
+            #[cfg(any(test, feature = "__ctgrind"))]
+            let seed = &low::ct::into_secret(*seed);
             // `None` with probability below 2^-261: rind's arithmetic then
             // computes the same key.
             if let Some(dk) = vg_ran(vg.keygen(seed)) {
@@ -1032,8 +1039,8 @@ impl<P: Params> EncapKey<P> {
         clippy::unwrap_used,
         reason = "VG's 1088-byte ciphertext is ML-KEM-768's CiphertextBytes, the only set VG runs for"
     )]
-    fn encaps_mitigated(&self, m: Message) -> (SharedSecret, Ciphertext<P>) {
-        low::ct::secret_slice(&m.0);
+    fn encaps_mitigated(&self, mut m: Message) -> (SharedSecret, Ciphertext<P>) {
+        low::ct::secret_slice(&mut m.0);
 
         if let Some(decoded) = &self.decoded {
             return self.encaps_rind(decoded, m);
