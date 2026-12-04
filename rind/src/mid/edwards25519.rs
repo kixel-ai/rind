@@ -297,7 +297,7 @@ impl Point {
         let terms: Vec<_> = [first, second, third]
             .into_iter()
             .chain(terms)
-            .map(|(point, scalar)| (&point.0, &scalar.0))
+            .map(|(point, scalar)| (point.0, scalar.0))
             .collect();
         Self(low::edwards25519_sum(&terms))
     }

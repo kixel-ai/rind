@@ -61,27 +61,33 @@ pub(crate) fn edwards25519_msm(
 /// Straus's sum of public arbitrary-point products, with one doubling per
 /// digit column. After each column the accumulator represents all the signed
 /// prefixes read so far, including the torsion components of the points.
-pub(crate) fn edwards25519_sum(terms: &[(&[u64; 16], &[u64; 4])]) -> [u64; 16] {
+pub(crate) fn edwards25519_sum(terms: &[([u64; 16], [u64; 4])]) -> [u64; 16] {
     let mut columns = 0;
     let mut tables = Vec::new();
     for (point, scalar) in terms {
         let mut digits = [0; 257];
         scalar_naf(scalar, &mut digits);
         let top = form_top(&digits);
+        columns = wider(columns, top);
         if top != 0 {
-            if top > columns {
-                columns = top;
-            }
-            let table = if top == 1 && digits[0] == 1 {
-                // A unit scalar reads only the point itself.
-                [**point; 8]
-            } else {
-                odd_multiples(point)
-            };
-            tables.push((digits, table));
+            tables.push((digits, term_table(point, &digits, top)));
         }
     }
     sum_columns(&tables, columns)
+}
+
+fn wider(a: usize, b: usize) -> usize {
+    if a < b { b } else { a }
+}
+
+/// The odd multiples of `point` that a form with `top` digits reads: a unit
+/// scalar reads only the point itself.
+fn term_table(point: &[u64; 16], digits: &[i8; 257], top: usize) -> [[u64; 16]; 8] {
+    if top == 1 && digits[0] == 1 {
+        [*point; 8]
+    } else {
+        odd_multiples(point)
+    }
 }
 
 /// One past the highest nonzero digit of `digits`, or zero for none.

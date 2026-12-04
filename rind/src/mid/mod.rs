@@ -68,12 +68,12 @@ pub(super) mod xwing;
 macro_rules! public_straus {
     ($affine:ty, $words:literal, $digits:literal) => {
         /// The sum of each scalar times its point, from their width-two forms.
-        fn public_sum(terms: &[(&$affine, &[u64; $words])]) -> Self {
+        fn public_sum(terms: &[($affine, [u64; $words])]) -> Self {
             let mut forms = alloc::vec::Vec::new();
             for (point, scalar) in terms {
                 let mut digits = [0; $digits];
-                crate::low::public_naf::<2>(*scalar, &mut digits);
-                forms.push((**point, digits));
+                crate::low::public_naf::<2>(scalar, &mut digits);
+                forms.push((*point, digits));
             }
             Self::public_straus(&forms)
         }
