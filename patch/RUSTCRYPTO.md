@@ -1,5 +1,8 @@
 # Can a Cargo patch move a RustCrypto dependency tree to rind?
 
+rind supports explicit RustCrypto trait adapters. The maintainer dropped the
+general-purpose Cargo patch product after testing three consumer trees.
+
 One patch entry moved SHA-512 signing in ed25519-dalek to rind. Another
 moved all the AES-GCM in rust-hpke, including its RFC 9180 test vectors.
 Patching both crates in rust-hpke stopped compilation. In RustCrypto SSH,
@@ -101,12 +104,3 @@ filter `Ed25519 (signing|signature verification)` or
   `getrandom_backend="custom"` and `curve25519_dalek_backend="serial"`
   cfgs. This checks compilation. A final binary still supplies its RNG and
   allocator.
-
-**We recommend dropping the general-purpose patch product.** The strongest
-speed result comes from callers that already use the fixed AES-GCM aliases.
-The other trees illustrate three continuing costs for a transparent patch:
-block-level digest APIs, feature contracts, and multiple incompatible
-version lines. Keep the explicit trait adapters as the supported route. If
-the maintainer chooses to build shims, keep the Cargo names unpublished in
-`rind-patch` beside its ring shim, with a separate version line for each
-supported series and consumer tests that assert the resolved source.
