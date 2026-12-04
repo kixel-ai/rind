@@ -598,7 +598,33 @@ products times `2^-32` mod `q`, within `q - 1` in magnitude, when the first
 input's coefficients are within `q - 1` and the second's within `9q - 1`,
 from rind's HOL Light theorems of its three
 blocks, which, unlike s2n-bignum's, let the two borrowed inputs overlap.
-The construction proofs remain open.
+The same file restates s2n-bignum's theorems for the NTTs, the pointwise
+product, `caddq`, the norm check, `z`'s unpacking, and the rejection sampling
+of `ExpandA`'s first 840 bytes; `Rind/S2nMlDsa.lean` transliterates their
+postconditions and bridges the NTTs' to FIPS 204's Algorithms 41 and 42,
+which `Rind/MlDsaNtt.lean` puts in closed form.
+
+`Rind/Aarch64/MlDsaVerifyFips.lean` proves ML-DSA verification on aarch64
+for each parameter set: `verify_mu_44`, `verify_mu_65`, and `verify_mu_87`
+show `mid::mldsa::verify_internal`, given `μ`, accepts exactly when the public
+key and signature have their encoded lengths and VG's `verifyMu` (Algorithm
+8 from `μ` on) returns `some true`; `verify_internal_44`, `_65`, and `_87`
+state the same against `verifyInternal`, for `μ` computed from the public
+key and the formatted message. Each holds for any bounds within which VG's
+`ExpandA` and `SampleInBall` finish, since rind's rejection loops read
+SHAKE's unbounded output, and takes as hypotheses that the CPU runs the
+SHA-3 routines (`RunsSha3`), that `ReuseCache::get_or_build` returns nothing
+or what its builder returns (`Kept`), and that `Mcdt::enter`, which does
+nothing on aarch64, returns. Beneath them, for any parameter set whose
+constants meet their hypotheses, `Rind/Aarch64/MlDsaVerify.lean` proves
+`verify_internal`, `verify_expanded`, and `expand_public`;
+`MlDsaExpand.lean` `ExpandA` (Algorithm 32), over `Rind/MlDsaSample.lean`'s
+closed form of `RejNTTPoly`; `MlDsaPack.lean` `pkDecode`'s `t1` and
+`sigDecode`'s `z`, over `Rind/MlDsaCoding.lean`'s bitwise packings;
+`MlDsaHints.lean` `HintBitUnpack`, over `Rind/MlDsaHints.lean`'s closed form;
+`MlDsaW1.lean` `UseHint` and `w1Encode`; and `MlDsaBall.lean`
+`SampleInBall`. Key generation and signing on aarch64, and all three on
+x86_64, remain open.
 A pin that changes the
 ChaCha20 or PBKDF2 specs, or VG's SHAKE128 or SHAKE256, needs no review
 of them: what rests on ChaCha20's is stated over `Rind/Spec.lean`, and
