@@ -25,13 +25,6 @@ fn secret<const N: usize>(fill: u8) -> [u8; N] {
 // software AES, `malloc`, or a hash's buffering.
 const MESSAGE: usize = 75;
 
-// Not on aarch64, where BINSEC cannot finish one block of the NEON GHASH that
-// runs without PMULL, aws-lc's `gcm_ghash_neon`, in a scheduled run's time:
-// splitting the region by key size or direction or shortening the message
-// changes nothing. `ct_binsec_ghash_init` checks its key setup instead, and
-// `ct_binsec_aes` the AES and CTR it surrounds. See UPSTREAM.md, "BINSEC stalls
-// on aws-lc's NEON GHASH".
-#[cfg(not(rind_backend = "aarch64"))]
 #[test]
 #[ignore = "admin/ct-binsec runs it under BINSEC"]
 fn ct_binsec_aes_gcm() {
@@ -51,17 +44,6 @@ fn ct_binsec_aes_gcm() {
             );
         }
     });
-}
-
-// GHASH's key setup alone: `gcm_init_neon` on a secret key. It finishes in
-// seconds, where one block of `gcm_ghash_neon` does not.
-#[cfg(rind_backend = "aarch64")]
-#[test]
-#[ignore = "admin/ct-binsec runs it under BINSEC"]
-fn ct_binsec_ghash_init() {
-    use crate::low::ghash_neon_armv8::NeonTable;
-
-    checked(|| black_box(NeonTable::new(&secret::<16>(1))));
 }
 
 #[test]
@@ -529,8 +511,7 @@ fn ct_binsec_mldsa_87() {
 
 // Both ends of HPKE's base mode on X25519 and P-256: encapsulation,
 // decapsulation, the key schedule, a message each way, and an export. It
-// seals with ChaCha20-Poly1305, since BINSEC cannot finish aarch64's AES-GCM
-// (see `ct_binsec_aes_gcm`), and HPKE runs the same code around either AEAD.
+// seals with ChaCha20-Poly1305. HPKE runs the same code around either AEAD.
 #[test]
 #[ignore = "admin/ct-binsec runs it under BINSEC"]
 fn ct_binsec_hpke() {

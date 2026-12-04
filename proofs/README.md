@@ -828,6 +828,13 @@ comparison checks.
   memory and the vector registers as secret, and fails at an address or
   branch condition it cannot show agrees or an instruction it does not know.
 
+- `Rind/Aarch64/GhashNeonCt.lean` proves that two completed calls to
+  `RindIsa/AArch64/GhashNeon.lean`'s program take the same branches and
+  access the same addresses when the three pointers, byte count, stack
+  pointer and mask address agree. `admin/prove lean` matches that program
+  to the emitted `gcm_ghash_neon`. BINSEC uses the theorem at the call
+  and treats all 16 output bytes as secret.
+
 - `Rind/Aarch64/ChaCha20Poly1305Asm.lean`: `seal_constant_time` and
   `open_constant_time`, that rind's copy of aws-lc's NEON ChaCha20-Poly1305
   seal and open, `RindIsa/AArch64/ChaCha20Poly1305.lean`'s `sealProg` and

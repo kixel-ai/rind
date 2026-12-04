@@ -1,4 +1,5 @@
 import RindIsa.AArch64.ChaCha20Poly1305
+import RindIsa.AArch64.GhashNeon
 import RindIsa.AArch64.Sha256Hw
 import RindIsa.X86_64.AesGcmAvx2
 import RindIsa.X86_64.ChaCha20Poly1305
@@ -26,7 +27,9 @@ structure Proven where
   statics : List (String × String × List (BitVec 32))
 
 def proven : List Proven :=
-  [{ path := "rind::low::aarch64::sha256::sha256_block_data_order_hw", prog := Sha256Hw.prog,
+  [{ path := "rind::low::aarch64::ghash_neon_armv8::gcm_ghash_neon", prog := GhashNeon.prog,
+     statics := [(GhashNeon.masksName, "rind::low::aarch64::ghash_neon_armv8::MASKS", GhashNeon.masks)] },
+   { path := "rind::low::aarch64::sha256::sha256_block_data_order_hw", prog := Sha256Hw.prog,
      statics := [(Sha256Hw.kName, "rind::low::aarch64::sha256::K256", Sha256Hw.table)] },
    { path := "rind::low::aarch64::chacha20poly1305::chacha20_poly1305_seal",
      prog := ChaCha20Poly1305.sealProg,
