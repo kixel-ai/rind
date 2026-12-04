@@ -26,6 +26,6 @@ PRs target `main`.
 
 Agents may post in the kixel-ai, kixelated, and moq-dev orgs; anywhere else, ask the maintainer first, with no standing approval.
 
-Fork upstreams instead of waiting on them ([CONTRIBUTING.md](CONTRIBUTING.md#upstream)); only adapters wait. Park upstream issues and contributions in the last milestone.
+Fork or patch upstreams instead of waiting on them ([CONTRIBUTING.md](CONTRIBUTING.md#upstream)); only adapters wait. Report generic bugs upstream, but never file feature requests or pull requests to unblock rind.
 
 Quests: before any work, run `quest context` and follow it, unless this session already holds its rules.
