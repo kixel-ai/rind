@@ -83,6 +83,16 @@ macro_rules! public_straus {
             Self::public_straus(&forms)
         }
 
+        /// Normalizes one pass for the next pass, whose carry is affine.
+        fn public_sum_pass(terms: &[($affine, [u64; $words])]) -> Option<$affine> {
+            let total = Self::public_sum(terms);
+            if total.public_is_infinity() {
+                None
+            } else {
+                Some(total.as_affine())
+            }
+        }
+
         /// The sum of each scalar times its point, or `None` at infinity, in
         /// passes of at most [`SUM_PASS`](crate::mid::SUM_PASS) terms.
         fn public_sum_passes(
@@ -97,8 +107,7 @@ macro_rules! public_straus {
                 pass.clear();
                 pass.extend(sum.map(|point| (point, one)));
                 pass.extend(terms.by_ref().take(crate::mid::SUM_PASS));
-                let total = Self::public_sum(&pass);
-                sum = (!total.public_is_infinity()).then(|| total.as_affine());
+                sum = Self::public_sum_pass(&pass);
                 if terms.peek().is_none() {
                     return sum;
                 }

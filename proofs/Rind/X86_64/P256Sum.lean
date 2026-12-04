@@ -326,6 +326,50 @@ theorem public_sum_spec (_hr : Runs) (terms : Slice (mid.p256.AffineMontPoint ×
   rw [hd, prefixes_inputs Xs terms.val forms.val hl hfl hf] at hr
   exact hr
 
+/-- Affine coordinates recover the same point when the Jacobian point is finite. -/
+theorem as_affine_spec (hr : Runs) (pt : mid.p256.JacobianMontPoint) (P : nist.Point)
+    (hp : jrep P pt) (hne : P ≠ none) :
+    mid.p256.JacobianMontPoint.as_affine pt ⦃ a => p256Represents2 P (pairNat a.xy.val) ⦄ := by
+  obtain ⟨-, -, hz, hz0, -⟩ := jrep_some P pt hp hne
+  unfold mid.p256.JacobianMontPoint.as_affine
+  step with jac_z_spec pt as ⟨z, hzv⟩
+  have heq : feNat z = (tripleNat pt.xyz.val).2.2 := by simp [feNat, hzv, tripleNat]
+  step with demont_spec hr z (heq ▸ hz) as ⟨d, hd⟩
+  have hdv : (feNat d : ZMod p256) = dec (tripleNat pt.xyz.val).2.2 := by
+    rw [hd, val_dec, heq]; exact ZMod.natCast_zmod_val _
+  have hd0 : feNat d % p256 ≠ 0 := by
+    intro he
+    apply hz0
+    rw [← hdv, ← cast_mod_p, he, Nat.cast_zero]
+  step as ⟨i, _, hi1, hi2⟩
+  have hi : feNat d * feNat i % p256 = 1 := by solve_by_elim
+  have hiv : (feNat i : ZMod p256) = (dec (tripleNat pt.xyz.val).2.2)⁻¹ := by
+    have h := congrArg (fun n : Nat => (n : ZMod p256)) hi
+    simp only [Nat.cast_mul, ZMod.natCast_mod, Nat.cast_one, hdv] at h
+    exact (inv_eq_of_mul_eq_one_right h).symm
+  step with as_mont_spec hr i as ⟨zi, hzi⟩
+  exact as_affine_by_spec hr pt P hp hne zi (hzi ▸ Nat.mod_lt _ (by decide))
+    (by rw [hzi, dec_tomont, hiv])
+
+/-- A pass returns the affine sum, or `none` exactly when it is infinity. -/
+theorem public_sum_pass_spec (hr : Runs) (terms : Slice (mid.p256.AffineMontPoint × Std.Array U64 4#usize))
+    (Xs : List C) (hl : Xs.length = terms.val.length)
+    (hX : ∀ n < terms.val.length, p256Represents2 (nist.fromM Xs[n]!) (pairNat (terms.val[n]!).1.xy.val)) :
+    mid.p256.JacobianMontPoint.public_sum_pass terms ⦃ r =>
+      match r with
+      | none => inputs Xs terms.val = 0
+      | some a => p256Represents2 (nist.fromM (inputs Xs terms.val)) (pairNat a.xy.val) ⦄ := by
+  unfold mid.p256.JacobianMontPoint.public_sum_pass
+  step with public_sum_spec hr terms Xs hl hX as ⟨j, hj⟩
+  step with is_infinity_spec j _ hj as ⟨b, hb⟩
+  split
+  · rename_i ht
+    simp only [WP.spec_ok]
+    exact nist.eq_zero_of_fromM (hb.mp ht)
+  · rename_i hf
+    step with as_affine_spec hr j _ hj (fun hn => hf (hb.mpr hn)) as ⟨a, ha⟩
+    exact ha
+
 end P256Sum
 
 end rind.x86_64

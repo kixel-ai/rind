@@ -2908,8 +2908,10 @@ beyond Lean's own.
 - `Rind/X86_64/P256Sum.lean`, `Rind/X86_64/P384Sum.lean`, which `admin/prove`
   writes from it, and `Rind/X86_64/P521Msm.lean`, on both targets: that each
   NIST curve's `public_sum` returns each point times its scalar, summed, in
-  Mathlib's group of the curve's points. P-521's file also proves its point
-  operations over s2n-bignum's routines and its prime by Lucas–Lehmer.
+  Mathlib's group of the curve's points. `public_sum_pass_spec` proves the
+  step the bounded iterator uses: it returns the sum in affine coordinates
+  or `None` at infinity. P-521's file also proves its point operations over
+  s2n-bignum's routines and its prime by Lucas–Lehmer.
 - `Rind/X86_64/P256Dispatch.lean`, `Rind/X86_64/P256Agree.lean`, and
   `Rind/X86_64/P256.lean`: the hand model of P-256's key generation, and the
   P-256 agreement and key generation proofs, on both targets.
