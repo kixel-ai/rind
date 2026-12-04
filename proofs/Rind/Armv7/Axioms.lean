@@ -6,7 +6,7 @@ import Rind.Armv7.Ed25519
 import Rind.Armv7.AesNohwKey
 import Rind.Armv7.GcmKey
 import Rind.Armv7.GhashNeon
-import Rind.Armv7.Sha256Entry
+import Rind.Armv7.Sha
 open rind.armv7
 
 /-!
@@ -46,6 +46,15 @@ are below. A change here is a change to the trust base.
  sha256_block_data_order_nohw_spec] -/
 #guard_msgs in
 #print axioms sha256_compress_blocks_spec
+
+/-- info: 'rind.armv7.sha256_hashSpec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha256_block_data_order_hw_spec,
+ sha256_block_data_order_neon_spec,
+ sha256_block_data_order_nohw_spec] -/
+#guard_msgs in
+#print axioms sha256_hashSpec
 
 /-- info: rind.armv7.witness.x25519Generate witnesses rind.armv7.x25519_generate; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧

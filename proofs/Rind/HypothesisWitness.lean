@@ -84,9 +84,13 @@ private partial def outsideFact (p : Expr) (vars indices : Array Expr := #[]) : 
       throwError "expected a return pattern binding exactly its existential fields at {e}"
     return e
 
-/-- Check a named proof against the pinned theorem's actual binders. Its
-axioms must already be pinned by that theorem or belong to Lean's logic. -/
-elab "#check_witness " id:ident " using " proofId:ident : command => Command.liftTermElabM do
+declare_syntax_cat witness_axioms
+syntax " with " "[" ident,* "]" : witness_axioms
+
+/-- Check a named proof against the pinned theorem's actual binders. Any axiom
+beyond the theorem's pins and Lean's logic must be listed explicitly. -/
+elab "#check_witness " id:ident " using " proofId:ident extras:witness_axioms? :
+    command => Command.liftTermElabM do
   let goal ← hypotheses id
   let thm ← realizeGlobalConstNoOverloadWithInfo id
   let proof ← realizeGlobalConstNoOverloadWithInfo proofId
@@ -99,9 +103,19 @@ elab "#check_witness " id:ident " using " proofId:ident : command => Command.lif
       unless ← isProp ty do throwErrorAt proofId "witness takes a data argument of type {ty}"
       outsideFact ty
   let allowed := (← collectAxioms thm) ++ #[``propext, ``Classical.choice, ``Quot.sound]
-  for ax in ← collectAxioms proof do
-    unless allowed.contains ax do throwErrorAt proofId "witness adds axiom {ax}"
+  let extra := (← collectAxioms proof).filter (!allowed.contains ·)
+  let pinned ← match extras with
+    | some stx =>
+      let `(witness_axioms| with [$ids:ident,*]) := stx | throwUnsupportedSyntax
+      ids.getElems.mapM realizeGlobalConstNoOverloadWithInfo
+    | none => pure #[]
+  for ax in extra do
+    unless pinned.contains ax do throwErrorAt proofId "witness adds axiom {ax}"
+  for ax in pinned do
+    unless extra.contains ax do throwErrorAt proofId "witness has no additional dependency on {ax}"
+  unless pinned.size == extra.size do throwErrorAt proofId "duplicate witness axiom pin"
   modifyEnv fun env => checked.modifyState env (·.insert thm)
-  logInfo m!"{proof} witnesses {thm}; outside facts: {facts.toList}"
+  let dependencies := if extra.isEmpty then m!"" else m!"; additional axioms: {extra.toList}"
+  logInfo m!"{proof} witnesses {thm}; outside facts: {facts.toList}{dependencies}"
 
 end rind.witness

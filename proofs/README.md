@@ -85,11 +85,11 @@ Every Lean file that declares an `axiom`, by the source it restates; no file hol
 
 Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 
-- `Aarch64`: `AesGcmModel`, `ChaCha20NeonModel`, `FunsExternal`, `PointSelectModel`, `TypesExternal`
+- `Aarch64`: `AesGcmModel`, `ChaCha20NeonModel`, `FunsExternal`, `PointSelectModel`, `Sha256x4Model`, `TypesExternal`
 - `Armv7`: `FunsExternal`
 - `Mcu`: `Sha256IramModel`
 - `Portable`: `Compare`
-- `X86_64`: `AeadDispatch`, `AesGcmModel`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `P256Dispatch`, `P384Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `SignatureBuffer`, `TypesExternal`, `XWingModel`
+- `X86_64`: `AeadDispatch`, `AesGcmModel`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `P256Dispatch`, `P384Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `Sha256x8Model`, `SignatureBuffer`, `TypesExternal`, `XWingModel`
 - `Xmd`: `Model`
 <!-- admin/ledger: end -->
 
@@ -321,17 +321,35 @@ those inputs, in any worktree, restores in under a second.
   `sha256_block_data_order_nohw` and `_neon` between, and the proof reads
   K256's words and the literal from that code. The theorem covers the
   routine from entry to return for a caller in A32 or T32, so every armv7
-  target. `SHA256_BLOCK_DATA_ORDER_NEON_SUBROUTINE_CORRECT` and
+  target. `SHA256_BLOCK_DATA_ORDER_HW_CORE_TRACE` gives the crypto-extension
+  routine's exact sequence of loads, stores, and jumps from entry through
+  the state store for any positive block count the routine accepts.
+  `SHA256_BLOCK_DATA_ORDER_HW_SUBROUTINE_TRACE` adds the final jump to
+  the caller's return address. `SHA256_BLOCK_DATA_ORDER_NEON_SUBROUTINE_CORRECT` and
   `SHA256_BLOCK_DATA_ORDER_NOHW_SUBROUTINE_CORRECT` prove the same of the
   NEON and integer routines, which armv7 runs without the crypto extension,
   over the message as one region of memory. Stepping names each state word
   by the spec's round that computes it, `SHA256_NOHW_ROUNDS` and
   `SHA256_NEON_ROUNDS`, and the NEON routine's Q registers as quads of
   schedule words; each loop runs its 48 scheduling rounds unrolled.
+  The corresponding `_SUBROUTINE_TRACE` theorems obtain each block's
+  observations in that same execution. They compose the blocks with the
+  loop branches, the prologue and the pop that reads the saved registers
+  and jumps to the caller. For all three routines the public inputs are
+  the code, state and message addresses, block count, incoming stack
+  pointer and caller's return address. Two calls to the same routine
+  agreeing on these inputs emit identical traces, including the aligned
+  NEON frame accesses, the pop's stack read and the final jump destination.
+  These trace theorems do not assert `memaccess_inbounds` over the code,
+  state, message and frame regions.
   `Rind/Armv7/Sha256Entry.lean` restates the three about
   `sha256_compress_hw`, `sha256_compress_neon`, and `sha256_compress_nohw`,
   and proves that the Rust block dispatch computes the FIPS 180-4 block
   function on every armv7 CPU, including its empty-input return.
+  `Rind/Armv7/ShaBlocks.lean` composes the dispatch with the padded tail.
+  The generated `Rind/Armv7/Sha.lean` then proves the SHA-256 `Hash` impl,
+  including streaming updates and finalization. Each call's slice fits the
+  32-bit address space, while the accumulated byte count can exceed it.
 - `armv7/sha512_armv4.ml`: `SHA512_BLOCK_DATA_ORDER_NEON_SUBROUTINE_CORRECT`,
   rind's proof that aws-lc's `sha512_block_data_order_neon` in
   `low::arm::sha_armv4`, which armv7 runs where the CPU has NEON, stores to
@@ -829,9 +847,9 @@ none, do not.
   `Rind/X86_64/RsaMont.lean` restates it as `sqr8x_spec`.
 
 - `Rind/X86_64/PolyHashAdProof.lean`: `poly_hash_ad_internal_correct`, that
-  `low::x86_64::chacha20poly1305::poly_hash_ad_internal`, rind's copy of
-  aws-lc's AAD hash laid out as structured code
-  (`RindIsa/X86_64/PolyHashAd.lean`), run from a state its `Pre` holds of
+  rind's copy of aws-lc's AAD hash `poly_hash_ad_internal`, laid out as
+  structured code (`RindIsa/X86_64/PolyHashAd.lean`), which each of rind's
+  copies of aws-lc's x86_64 seal and open inlines, run from a state its `Pre` holds of
   (`rcx` pointing to `r8` bytes of AAD, readable if there are any, and `rbp`
   to `r`'s two words, each below `2^60` as clamping leaves them), leaves in
   `(r10, r11, r12)` an accumulator below `5 · 2^128` that is, modulo `p`,
@@ -846,7 +864,7 @@ none, do not.
   memory as bytes.
   `PolyHashAdModel` proves the limbs aws-lc's `poly_mul` computes are that
   reduction of the product, and `PolyHashAdAsm` runs the program's blocks.
-  No axiom restates it yet: the proofs of seal and open that call it will.
+  No axiom restates it yet: the proofs of seal and open that inline it will.
 
 - `Rind/X86_64/GcmInitAvx2.lean`: `gcm_init_vpclmulqdq_avx2_correct`, that
   `low::x86_64::aes_gcm_vaes::gcm_init_vpclmulqdq_avx2`, BoringSSL's key
@@ -913,6 +931,13 @@ none, do not.
   memory and the vector registers as secret, and fails at an address or
   branch condition it cannot show agrees or an instruction it does not know.
 
+- `Rind/Aarch64/GhashNeonCt.lean` proves that two completed calls to
+  `RindIsa/AArch64/GhashNeon.lean`'s program take the same branches and
+  access the same addresses when the three pointers, byte count, stack
+  pointer and mask address agree. `admin/prove lean` matches that program
+  to the emitted `gcm_ghash_neon`. BINSEC uses the theorem at the call
+  and treats all 16 output bytes as secret.
+
 - `Rind/Aarch64/ChaCha20Poly1305Asm.lean`: `seal_constant_time` and
   `open_constant_time`, that rind's copy of aws-lc's NEON ChaCha20-Poly1305
   seal and open, `RindIsa/AArch64/ChaCha20Poly1305.lean`'s `sealProg` and
@@ -945,10 +970,11 @@ none, do not.
   and `inc` keep CF, the stack pointer as a register, and the opmask
   registers, whose values a masked access leaks.
 
-- `Rind/X86_64/ChaCha20Poly1305Asm.lean`: `seal_avx2_constant_time` and
-  `open_avx2_constant_time`, that rind's copies of aws-lc's AVX2
+- `Rind/X86_64/ChaCha20Poly1305Asm.lean`: `seal_avx2_constant_time`,
+  `open_avx2_constant_time`, `seal_sse_constant_time`, and
+  `open_sse_constant_time`, that rind's copies of aws-lc's AVX2 and SSE4.1
   ChaCha20-Poly1305 seal and open, `RindIsa/X86_64/ChaCha20Poly1305.lean`'s
-  `sealAvx2` and `openAvx2`, take the same branches and addresses for any
+  `sealAvx2`, `openAvx2`, `sealSse`, and `openSse`, take the same branches and addresses for any
   two states that agree on the arguments `rdi`, `rsi`, `rdx`, `rcx`, `r8`,
   and `r9`, the stack pointer, and the constants' address, whatever the key,
   nonce, message, and AAD: `check` accepts each program, which the kernel
@@ -1391,10 +1417,35 @@ above, in `Rind/Aarch64/Sha256HwAsm.lean`, as the axiom
 `sha256_block_data_order_hw_spec` about its opaque wrapper, and
 `Rind/S2nSha256.lean` proves s2n-bignum's spec FIPS 180-4's block function.
 `Rind/<Arch>/HashAxioms.lean` checks the axioms each theorem rests on: those
-for SHA-256 on x86_64 and aarch64. An input is at most `maxInput`
+for SHA-256 on x86_64 and aarch64. Armv7 reuses the SHA-256 padding and
+`Hash` proofs in `Rind/Armv7/Sha.lean`, over its own `ShaBlocks.lean`.
+`Rind/Armv7/Axioms.lean` checks their three assembly restatements.
+An input is at most `maxInput`
 (2^61 - 1) bytes, under FIPS 180-4's 2^64-bit limit. `Rind/HashSpecTest.lean`
 checks the transliterations against FIPS 180-4's, RFC 4231's, RFC 5869's, and
 RFC 6070's vectors.
+
+SLH-DSA's SHA2 sets use two multi-way SHA-256 compression kernels. Each
+theorem gives FIPS 180-4's `rind.spec.sha256.compress` independently for
+every 64-byte input block and its eight chaining words.
+
+- `Rind/Aarch64/Sha256x4.lean`'s `sha256x4.block_spec` covers
+  `low.aarch64.sha256x8.block`, which
+  interleaves the four NEON SHA-256 instruction streams. It proves the
+  four-word schedule update and the four rounds of each instruction pair.
+- `Rind/X86_64/Sha256x8.lean`'s `sha256x8.compress_spec` covers
+  `low.x86_64.sha256x8.compress`,
+  which transposes eight states and message blocks into AVX2 lanes, runs the
+  circular schedule and rounds, then transposes the updated states back.
+  Its lane permutation, byte shuffle, and majority lemmas use `bv_decide`.
+
+Both proofs state their contracts in Aeneas's array and slice types for the
+kernel entry points. The opaque bodies use hand models whose Rust quotes
+`admin/prove` checks and SIMD intrinsic models checked against the CPU.
+The AVX2 model calls Aeneas's translation of the Rust arithmetic helpers.
+`Rind/<Arch>/Axioms.lean` pins each theorem's axioms.
+Padding and the callers that select and group lanes belong to
+the [SLH-DSA construction proof](/quest/m4/verified/slh-dsa/construction.md).
 
 The APIs above them, on x86_64 and aarch64, over SHA-1 and SHA-256 and, where
 they take an HMAC algorithm, SHA-384 and SHA-512, against RFC 2104, RFC 5869,
@@ -2216,8 +2267,8 @@ them at every length, assuming `RunsSeal` or `RunsOpen` of that length: rind's
 CPU-feature checks find what VG's IFMA routines need there, which Zen 4's
 `check_seal` and `check_open` deny to a seal of fewer than 800 bytes and an
 open of fewer than 512, or find SSE4.1 but not that and
-`OnePass` holds, that aws-lc's one-pass routines, and rind's structured copies
-of their AVX2 halves, compute RFC 8439's AEAD, which no proof covers yet;
+`OnePass` holds, that rind's structured copies of aws-lc's one-pass routines,
+each half, compute RFC 8439's AEAD, which no proof covers yet;
 `Rind/X86_64/ChaCha20Poly1305Asm.lean` proves the copies constant-time, and
 [the ChaCha20-Poly1305 quest](/quest/m4/verified/chacha20-poly1305-x86/aead.md)
 owns the rest, on rind's x86_64 model against `Rind/Spec.lean`. On CPUs with IFMA, but for Zen 4 at the
@@ -2731,8 +2782,8 @@ beyond Lean's own.
   `Rind/X86_64/XWingModel.lean`: the hand model of X-Wing's keys and
   `impl Algorithm for XWing`; `Rind/X86_64/XWing.lean`, on both targets:
   X-Wing's construction, given ML-KEM-768's contracts.
-- `Rind/<Arch>/ShaBlocks.lean`: SHA-1 and SHA-256's block functions on each
-  target, SHA-1's padded last blocks, and SHA-256's padded last blocks and
+- `Rind/<Arch>/ShaBlocks.lean`: SHA-1 (except on armv7) and SHA-256's block
+  functions, SHA-1's padded last blocks, and SHA-256's padded last blocks and
   finish; `Rind/Aarch64/Sha256Hw.lean`, the axiom for aarch64's routine with
   the SHA-256 instructions, and `Rind/Aarch64/Sha256HwAsm.lean`, its Lean
   proof; `Rind/X86_64/Sha256Shaext.lean`, the axioms for

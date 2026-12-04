@@ -35,6 +35,7 @@ import Rind.X86_64.MlKemGeneric
 import Rind.X86_64.VgMlKem768Ct
 import Rind.X86_64.MlKemCbd
 import Rind.X86_64.XWingWitnesses
+import Rind.X86_64.Sha256x8
 open rind.x86_64
 
 /-!
@@ -72,11 +73,12 @@ ECDSA verification, in `Rind.X86_64.VgP384`, and for ChaCha20-Poly1305's
 and XChaCha20-Poly1305's one pass on AVX-512 IFMA in
 `Rind.X86_64.VgChaCha20Poly1305`, and, for the leakage of its ML-KEM-768
 routines (which no theorem about rind's wrappers uses), in
-`Rind.X86_64.VgMlKem768Ct`; and nothing else.
+`Rind.X86_64.VgMlKem768Ct`. Eight-way SHA-256 compression uses the
+`bv_decide` compiled-checker axioms pinned below.
 Ed25519 verification takes the hypothesis `MsmS2n`, that the CPU runs its
 multi-scalar multiplication over s2n-bignum's point routines rather than the
-AVX2 port. ChaCha20-Poly1305's one pass also takes aws-lc's routines and rind's copies of
-its AVX2 seal and open as the hypotheses `RunsSeal` and `RunsOpen`, which no axiom states, whose `OnePass`
+AVX2 port. ChaCha20-Poly1305's one pass also takes rind's copies of aws-lc's
+seal and open as the hypotheses `RunsSeal` and `RunsOpen`, which no axiom states, whose `OnePass`
 takes them on CPUs without IFMA, and on Zen 4 for short messages, and the AEAD API above it takes the one pass
 as the hypotheses `Seals` and `Opens`. None of these hypotheses states an axiom.
 ChaCha20's
@@ -98,9 +100,25 @@ rind's HOL Light proofs of aws-lc's mixed addition.
 X-Wing's construction rests on X25519's and SHA-3's axioms and the hand
 model in `Rind.X86_64.XWingModel`; it takes ML-KEM-768's operations as
 contracts, hypotheses no axiom states.
+Eight-way SHA-256 compression uses the modeled AVX2 intrinsics and the
+quote-checked code in `Rind.X86_64.Sha256x8Model`.
 A change here is a
 change to the trust base.
 -/
+
+/-- info: 'rind.x86_64.sha256x8.compress_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ rind.x86_64.sha256x8.majority_V._native.bv_decide.ax_1_6✝,
+ rind.x86_64.sha256x8.permutehi_V._native.bv_decide.ax_1_5✝,
+ rind.x86_64.sha256x8.permutelo_V._native.bv_decide.ax_1_5✝,
+ rind.x86_64.sha256x8.shuffle_spec._native.bv_decide.ax_1_5✝,
+ rind.x86_64.sha256x8.unpackhi32_V._native.bv_decide.ax_1_6✝,
+ rind.x86_64.sha256x8.unpackhi64_V._native.bv_decide.ax_1_6✝,
+ rind.x86_64.sha256x8.unpacklo32_V._native.bv_decide.ax_1_6✝,
+ rind.x86_64.sha256x8.unpacklo64_V._native.bv_decide.ax_1_6✝] -/
+#guard_msgs in
+#print axioms rind.x86_64.sha256x8.compress_spec
 
 /-- info: rind.x86_64.witness.x25519Generate witnesses rind.x86_64.x25519_generate; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -362,6 +380,15 @@ change to the trust base.
 #guard_msgs in
 #print axioms sha512_family_context
 
+open Aeneas Aeneas.Std Result in
+theorem rind.x86_64.witness.xmd256
+    (he : ∃ e, low.entry.Entry.new_secret = ok e) (hh : low.entry.Entry.assert_held = ok ())
+    (hc : ∃ t, low.x86_64.sha256_mux.path = ok (.Shaext t)) : hypotheses_of% expand_message_xmd_sha256 := by
+  obtain ⟨t, ht⟩ := hc
+  exact witness.xmd256Args ⟨he, hh, ⟨.Shaext t, ht, trivial⟩⟩
+
+#check_witness expand_message_xmd_sha256 using witness.xmd256
+
 /-- info: 'rind.x86_64.expand_message_xmd_sha256' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -371,6 +398,8 @@ change to the trust base.
 #guard_msgs in
 #print axioms expand_message_xmd_sha256
 
+#check_witness expand_message_xmd_sha384 using witness.xmd384
+
 /-- info: 'rind.x86_64.expand_message_xmd_sha384' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -378,6 +407,8 @@ change to the trust base.
  sha512_block_data_order_avx2_spec] -/
 #guard_msgs in
 #print axioms expand_message_xmd_sha384
+
+#check_witness expand_message_xmd_sha512 using witness.xmd512
 
 /-- info: 'rind.x86_64.expand_message_xmd_sha512' depends on axioms: [propext,
  Classical.choice,
@@ -697,6 +728,25 @@ change to the trust base.
 /-- info: 'rind.x86_64.randomized_nonce_key_new' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms randomized_nonce_key_new
+
+open Aeneas Aeneas.Std Result in
+theorem rind.x86_64.witness.randomNonceSeal
+    (he : ∃ e, low.entry.Entry.new_secret = ok e) (hh : low.entry.Entry.assert_held = ok ())
+    (hc : ∃ t, low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_seal 0#usize = ok (some t))
+    (hs : ∃ s, low.x86_64.cpu.HaveSse41.check = ok s) (hf : getrandom.Returns 24#usize) :
+    hypotheses_of% randomized_nonce_key_seal_append_tag_vec := by
+  obtain ⟨t, ht⟩ := hc
+  have h : Seals 0 := seals 0 ⟨he, hh, Or.inl ⟨⟨t, fun l hl => by
+    have hl' : l = 0#usize := UScalar.val_eq_imp _ _ hl
+    simpa [hl'] using ht⟩, hs⟩⟩
+  obtain ⟨r, out, hr⟩ := getrandom.fill_returns hf
+  have room : 16 ≤ Usize.max := by
+    rcases Usize.bounds_eq with w | w <;> simp [w, U32.max_eq, U64.max_eq]
+  exact ⟨⟨⟨Array.repeat 32#usize 0#u8⟩⟩, witness.emptyBytes, ⟨witness.emptyBytes⟩, h,
+    room, r, out, hr, trivial⟩
+
+#check_witness randomized_nonce_key_seal_append_tag_vec using witness.randomNonceSeal
+  with [vg_chacha20_poly1305_seal_ifma_spec]
 
 /-- info: 'rind.x86_64.randomized_nonce_key_seal_append_tag_vec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

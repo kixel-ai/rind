@@ -38,6 +38,7 @@ import Rind.Aarch64.ChaCha20Neon
 import Rind.Aarch64.VgChaCha20Poly1305Ct
 import Rind.Aarch64.VgAesGcm
 import Rind.Aarch64.XWingWitnesses
+import Rind.Aarch64.Sha256x4
 open rind.aarch64
 
 /-!
@@ -103,8 +104,14 @@ pyca/verified-garbage's theorems for its routines in `Rind.Aarch64.VgChaCha20`.
 `Rind.Aarch64.Neon`'s models of the NEON intrinsics, which
 `admin/neon-vectors.rs` tests against the CPU, and the hand models of its three
 transmutes in `Rind.Aarch64.ChaCha20NeonModel`, which nothing runs.
+Four-way SHA-256 compression also uses those intrinsic models and the
+quote-checked block model in `Rind.Aarch64.Sha256x4Model`.
 A change here is a change to the trust base.
 -/
+
+/-- info: 'rind.aarch64.sha256x4.block_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.aarch64.sha256x4.block_spec
 
 /-- info: rind.aarch64.witness.x25519Generate witnesses rind.aarch64.x25519_generate; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -312,12 +319,22 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms sha512_family_context
 
+open Aeneas Aeneas.Std Result in
+theorem rind.aarch64.witness.xmd256
+    (he : ∃ e, low.entry.Entry.new_secret = ok e) (hh : low.entry.Entry.assert_held = ok ())
+    (hc : ∃ c, low.aarch64.cpu.HaveCryptoExt.check = ok (some c)) : hypotheses_of% expand_message_xmd_sha256 :=
+  witness.xmd256Args ⟨he, hh, hc⟩
+
+#check_witness expand_message_xmd_sha256 using witness.xmd256
+
 /-- info: 'rind.aarch64.expand_message_xmd_sha256' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  sha256_block_data_order_hw_spec] -/
 #guard_msgs in
 #print axioms expand_message_xmd_sha256
+
+#check_witness expand_message_xmd_sha384 using witness.xmd384
 
 /-- info: 'rind.aarch64.expand_message_xmd_sha384' depends on axioms: [propext,
  Classical.choice,
@@ -326,6 +343,8 @@ A change here is a change to the trust base.
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms expand_message_xmd_sha384
+
+#check_witness expand_message_xmd_sha512 using witness.xmd512
 
 /-- info: 'rind.aarch64.expand_message_xmd_sha512' depends on axioms: [propext,
  Classical.choice,
@@ -1806,6 +1825,22 @@ A change here is a change to the trust base.
 /-- info: 'rind.aarch64.randomized_nonce_key_new' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms randomized_nonce_key_new
+
+open Aeneas Aeneas.Std Result in
+theorem rind.aarch64.witness.randomNonceSeal
+    (he : ∃ e, low.entry.Entry.new_secret = ok e) (hh : low.entry.Entry.assert_held = ok ())
+    (hc : ∃ t, low.aarch64.cpu.HaveSve2.check = ok (some t)) (hf : getrandom.Returns 24#usize) :
+    hypotheses_of% randomized_nonce_key_seal_append_tag_vec := by
+  obtain ⟨t, ht⟩ := hc
+  have h : Seals 0 := seals_sve2 (t := t) ⟨he, hh, ht⟩ 0
+  obtain ⟨r, out, hr⟩ := getrandom.fill_returns hf
+  have room : 16 ≤ Usize.max := by
+    rcases Usize.bounds_eq with w | w <;> simp [w, U32.max_eq, U64.max_eq]
+  exact ⟨⟨⟨Array.repeat 32#usize 0#u8⟩⟩, witness.emptyBytes, ⟨witness.emptyBytes⟩, h,
+    room, r, out, hr, trivial⟩
+
+#check_witness randomized_nonce_key_seal_append_tag_vec using witness.randomNonceSeal
+  with [vg_chacha20_poly1305_seal_neon_spec, vg_chacha20_poly1305_seal_sve2_spec]
 
 /-- info: 'rind.aarch64.randomized_nonce_key_seal_append_tag_vec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

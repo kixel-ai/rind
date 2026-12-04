@@ -251,7 +251,7 @@ private def checkVectors (start : Nat) (results : Array Bool) : IO Unit := do
 
     // Each 256-bit binary on pairs of 128-bit halves from `pairs`, and on a
     // vector against itself, where every lane compares equal.
-    let binary256: [(&str, Binary256); 8] = [
+    let binary256: [(&str, Binary256); 13] = [
         ("avx2._mm256_or_si256", |a, b| unsafe {
             _mm256_or_si256(a, b)
         }),
@@ -275,6 +275,21 @@ private def checkVectors (start : Nat) (results : Array Bool) : IO Unit := do
         }),
         ("avx2._mm256_add_epi64", |a, b| unsafe {
             _mm256_add_epi64(a, b)
+        }),
+        ("avx2._mm256_andnot_si256", |a, b| unsafe {
+            _mm256_andnot_si256(a, b)
+        }),
+        ("avx2._mm256_unpacklo_epi32", |a, b| unsafe {
+            _mm256_unpacklo_epi32(a, b)
+        }),
+        ("avx2._mm256_unpackhi_epi32", |a, b| unsafe {
+            _mm256_unpackhi_epi32(a, b)
+        }),
+        ("avx2._mm256_unpacklo_epi64", |a, b| unsafe {
+            _mm256_unpacklo_epi64(a, b)
+        }),
+        ("avx2._mm256_unpackhi_epi64", |a, b| unsafe {
+            _mm256_unpackhi_epi64(a, b)
         }),
     ];
     for (name, f) in binary256 {

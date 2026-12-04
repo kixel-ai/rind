@@ -6,9 +6,9 @@
 //!
 //! Each lane runs the instruction sequence Arm gives for one SHA-256 block
 //! (the Arm C Language Extensions' `vsha256hq_u32` example, as in aws-lc's
-//! `sha256_block_data_order_hw`); only the order across lanes is new. Its
-//! correctness rests on rind's tests of it against the serial routine, and
-//! through SLH-DSA, against FIPS 205's vectors.
+//! `sha256_block_data_order_hw`). `sha256x4.block_spec` in
+//! `proofs/Rind/Aarch64/Sha256x4.lean` proves each lane's block compression.
+//! Differential tests and FIPS 205 vectors cover padding and lane grouping.
 
 use core::arch::aarch64::*;
 
