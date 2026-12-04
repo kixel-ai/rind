@@ -44,6 +44,7 @@ proof armv7 vpaes_encrypt.bin _vpaes_consts..vpaes_encrypt
 proof armv7 vpaes_ctr32.bin _vpaes_consts..vpaes_ctr32_encrypt_blocks
 proof armv7 vpaes_set_encrypt_key.ml
 proof armv7 chacha_armv4.bin ChaCha20_ctr32_nohw-32..ChaCha20_ctr32_neon
+proof armv7 poly1305_arm.bin openssl_poly1305_neon2_blocks..openssl_poly1305_neon2_addmulmod
 proof armv7 x25519_neon.bin x25519_NEON
 proof x86_64 sha512_block_data_order_avx2.o rind::low::x86_64::sha512::sha512_block_data_order_avx2
 proof x86_64 sha256_block_data_order_avx2.o rind::low::x86_64::sha256::sha256_block_data_order_avx2
