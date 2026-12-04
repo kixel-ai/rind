@@ -20,7 +20,12 @@ permissions:
 # Dispatches naming different jobs run side by side. A group cannot sort, so a
 # dispatch of whole jobs keys on which jobs it names, in any order, and one
 # narrowing a job to rows, or naming none of them, on its text, which only the
-# same spelling matches.
+# same spelling matches. The group runs before `select` validates the input, so
+# two gaps are accepted (maintainer, 2026-12-04, kixel-ai/rind#1519): a dispatch
+# with one typo among valid jobs (`build poratble`) keys like `build` and can
+# cancel its active run before `select` rejects it, and reordered dispatches
+# that narrow to rows (`armv7:debug,no-neon` and `armv7:no-neon,debug`) run
+# side by side instead of cancelling.
 concurrency:
   group: >-
     ctgrind-${{ github.ref }}-${{ contains(inputs.jobs, ':') && inputs.jobs || format('{0}{1}{2}{3}{4}{5}{6}{7}{8}{9}',
