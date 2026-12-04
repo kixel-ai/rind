@@ -170,3 +170,4 @@ pub(crate) mod sha512;
 // pyca/verified-garbage's routines, as admin/import-vg vendors them.
 pub(crate) mod vg;
 pub(crate) mod vpaes_armv8;
+pub(crate) mod word_recip;

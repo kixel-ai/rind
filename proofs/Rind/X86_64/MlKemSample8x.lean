@@ -23,8 +23,9 @@ that `sample_ntt` writes ML-KEM-1024's matrix, or its transpose, so.
 The matrix theorem assumes the SHA-3 entry guard and dispatch (`RunsSha3`),
 that the CPU selects the eight-way sampler (`RunsMlKem8x`), and that
 `SampleNTT` finishes on each input (`Halts`), as aarch64's proof does. The
-four-way fallback runs s2n-bignum's AVX2 rejection sampling, which HOL Light
-proves but no Lean axiom imports yet, or portable Rust where `HaveAvx2` fails.
+four-way fallback runs s2n-bignum's AVX2 rejection sampling, which
+`Rind.X86_64.MlKemRoutines` restates but no theorem here composes, or
+portable Rust where `HaveAvx2` fails.
 -/
 
 namespace rind.x86_64
@@ -32,6 +33,7 @@ namespace rind.x86_64
 namespace MlKemSample8x
 
 open MlKemCoding MlKemTail keccak8
+open low.generic.mlkem (MlkemPoly)
 
 /-! ## Lanes of 512-bit vectors -/
 
@@ -341,9 +343,9 @@ theorem acc_pass (M : List Byte) (c t : ℕ) (ht : t < 4) :
 
 /-- The passes over polynomial `i` before pass `t`: it holds the candidates
 of the bytes they read, and the rest are as they were. -/
-def GroupInv (M : List Byte) (c i : ℕ) (out0 : Std.Array (Std.Array I16 256#usize) 8#usize)
+def GroupInv (M : List Byte) (c i : ℕ) (out0 : Std.Array MlkemPoly 8#usize)
     (used0 : Std.Array Usize 8#usize) (t : ℕ)
-    (s : Std.Array (Std.Array I16 256#usize) 8#usize × Std.Array Usize 8#usize) : Prop :=
+    (s : Std.Array MlkemPoly 8#usize × Std.Array Usize 8#usize) : Prop :=
   Filled (acc M (168 * c + gend t)) 0 (s.1.val[i]!).val (s.2.val[i]!).val ∧
     ∀ p < 8, p ≠ i → s.1.val[p]! = out0.val[p]! ∧ s.2.val[p]! = used0.val[p]!
 
@@ -356,7 +358,7 @@ set_option maxHeartbeats 1000000 in
 as many as fit. -/
 theorem passes_spec (M : List Byte) (c : ℕ) (bytes : Std.Array U8 232#usize) (hb : RateBytes M c bytes.val)
     (i : Usize) (hi : i.val < 8) (four : Usize) (h4 : four.val = 4)
-    (out0 : Std.Array (Std.Array I16 256#usize) 8#usize) (used0 : Std.Array Usize 8#usize)
+    (out0 : Std.Array MlkemPoly 8#usize) (used0 : Std.Array Usize 8#usize)
     (hinv : GroupInv M c i.val out0 used0 0 (out0, used0)) :
     low.x86_64.mlkem_sample_poly_ntt_8x.squeeze_rate_and_reject_loop1_loop1 four
       { start := 0#usize, «end» := four } out0 used0 spreadV qV twelveV shiftsV bytes i ⦃ r =>
@@ -624,18 +626,18 @@ set_option maxHeartbeats 1000000 in
 theorem polys_spec (M : ℕ → List Byte) (S : ℕ → List (BitVec 64)) (c : ℕ) (hS : AtBlock M S c)
     (n : Usize) (hn : n.val = 21) (rate : Std.Array (Std.Array U64 8#usize) 21#usize)
     (hrate : ∀ l < 21, ∀ p < 8, ((rate.val[l]!).val[p]!).bv = (S p)[l]!)
-    (out : Std.Array (Std.Array I16 256#usize) 8#usize) (used : Std.Array Usize 8#usize)
+    (out : Std.Array MlkemPoly 8#usize) (used : Std.Array Usize 8#usize)
     (hf : ∀ p < 8, Filled (acc (M p) (168 * c)) 0 (out.val[p]!).val (used.val[p]!).val)
     (bytes : Std.Array U8 232#usize) :
     low.x86_64.mlkem_sample_poly_ntt_8x.squeeze_rate_and_reject_loop1 n { start := 0#usize, «end» := 8#usize }
       out used rate spreadV qV twelveV shiftsV bytes ⦃ r =>
       ∀ p < 8, Filled (acc (M p) (168 * (c + 1))) 0 (r.1.val[p]!).val (r.2.val[p]!).val ⦄ := by
   unfold low.x86_64.mlkem_sample_poly_ntt_8x.squeeze_rate_and_reject_loop1
-  apply range_loop' 8 (fun t (s : Std.Array (Std.Array I16 256#usize) 8#usize × Std.Array Usize 8#usize ×
+  apply range_loop' 8 (fun t (s : Std.Array MlkemPoly 8#usize × Std.Array Usize 8#usize ×
       Std.Array U8 232#usize) =>
       (∀ p < t, Filled (acc (M p) (168 * (c + 1))) 0 (s.1.val[p]!).val (s.2.1.val[p]!).val) ∧
       ∀ p, t ≤ p → p < 8 → Filled (acc (M p) (168 * c)) 0 (s.1.val[p]!).val (s.2.1.val[p]!).val)
-    (fun (r : Std.Array (Std.Array I16 256#usize) 8#usize × Std.Array Usize 8#usize) =>
+    (fun (r : Std.Array MlkemPoly 8#usize × Std.Array Usize 8#usize) =>
       ∀ p < 8, Filled (acc (M p) (168 * (c + 1))) 0 (r.1.val[p]!).val (r.2.val[p]!).val) _ ?_
     { start := 0#usize, «end» := 8#usize } (out, used, bytes) (by simp) (by simp)
     ⟨fun p hp => absurd hp (by simp), fun p _ hp => hf p hp⟩
@@ -675,7 +677,7 @@ theorem polys_spec (M : ℕ → List Byte) (S : ℕ → List (BitVec 64)) (c : �
 /-- `squeeze_rate_and_reject` of eight states at block `c` keeps each one's
 candidates below `q` after those its polynomial holds, as many as fit. -/
 theorem squeeze_rate_and_reject_spec (M : ℕ → List Byte) (S : ℕ → List (BitVec 64)) (c : ℕ)
-    (hS : AtBlock M S c) (out : Std.Array (Std.Array I16 256#usize) 8#usize) (used : Std.Array Usize 8#usize)
+    (hS : AtBlock M S c) (out : Std.Array MlkemPoly 8#usize) (used : Std.Array Usize 8#usize)
     (hf : ∀ p < 8, Filled (acc (M p) (168 * c)) 0 (out.val[p]!).val (used.val[p]!).val) :
     low.x86_64.mlkem_sample_poly_ntt_8x.squeeze_rate_and_reject (vecs S) out used ⦃ r =>
       ∀ p < 8, Filled (acc (M p) (168 * (c + 1))) 0 (r.1.val[p]!).val (r.2.val[p]!).val ⦄ := by
@@ -991,7 +993,7 @@ candidates below `q` of SHAKE128's first three blocks on its input, as many
 as fit, and each with fewer has the state that continues after them. -/
 theorem sample_poly_ntt_8x_avx512_spec (M : ℕ → List Byte)
     (inputs : Std.Array (Std.Array U8 40#usize) 8#usize) (hin : Inputs8 inputs M)
-    (outputs : Std.Array (Std.Array I16 256#usize) 8#usize) (t : low.x86_64.cpu.HaveAvx512ForMlKem) :
+    (outputs : Std.Array MlkemPoly 8#usize) (t : low.x86_64.cpu.HaveAvx512ForMlKem) :
     low.x86_64.mlkem_sample_poly_ntt_8x.sample_poly_ntt_8x_avx512 inputs outputs t ⦃ r =>
       ∀ p < 8, Filled (acc (M p) 504) 0 (r.2.val[p]!).val (r.1.used.val[p]!).val ∧
         ((r.1.used.val[p]!).val < 256 →
@@ -1070,7 +1072,7 @@ theorem n_eq : mid.mlkem.N = 256#usize := by unfold mid.mlkem.N; rfl
 /-- Where the CPU has what it needs, the eight-way sampler is its AVX-512 body. -/
 theorem mlkem_sample_poly_ntt_8x_spec (h8 : RunsMlKem8x) (M : ℕ → List Byte)
     (inputs : Std.Array (Std.Array U8 40#usize) 8#usize) (hin : Inputs8 inputs M)
-    (outputs : Std.Array (Std.Array I16 256#usize) 8#usize) :
+    (outputs : Std.Array MlkemPoly 8#usize) :
     low.x86_64.mlkem_sample_poly_ntt_8x.mlkem_sample_poly_ntt_8x inputs outputs ⦃ r =>
       ∃ tails, r.1 = some tails ∧ ∀ p < 8, Filled (acc (M p) 504) 0 (r.2.val[p]!).val (tails.used.val[p]!).val ∧
         ((tails.used.val[p]!).val < 256 →
@@ -1094,14 +1096,14 @@ theorem sampled_of_full (M : List Byte) (hH : Halts M) (out : List I16) (d : ℕ
 set_option maxHeartbeats 1000000 in
 /-- The loop that fills each polynomial's rest from its tail. -/
 theorem tails_fill_spec (h : RunsSha3) (M : ℕ → List Byte) (hH : ∀ p < 8, Halts (M p))
-    (outputs : Std.Array (Std.Array I16 256#usize) 8#usize) (tails : low.x86_64.mlkem_sample_poly_ntt_8x.Tails)
+    (outputs : Std.Array MlkemPoly 8#usize) (tails : low.x86_64.mlkem_sample_poly_ntt_8x.Tails)
     (ht : ∀ p < 8, Filled (acc (M p) 504) 0 (outputs.val[p]!).val (tails.used.val[p]!).val ∧
       ((tails.used.val[p]!).val < 256 →
         keccakF (sbl (tails.states.val[p]!).val) = keccakF^[3] (shake128Absorbed (M p)))) :
     mid.mlkem.sample_ntt.sample_poly_ntt_8x_loop { start := 0#usize, «end» := 8#usize } outputs tails ⦃ r =>
       ∀ p < 8, Sampled (M p) (r.val[p]!).val ⦄ := by
   unfold mid.mlkem.sample_ntt.sample_poly_ntt_8x_loop
-  apply WP.spec_mono (range_loop 8 (fun n (o : Std.Array (Std.Array I16 256#usize) 8#usize) =>
+  apply WP.spec_mono (range_loop 8 (fun n (o : Std.Array MlkemPoly 8#usize) =>
     (∀ p < n, Sampled (M p) (o.val[p]!).val) ∧ ∀ p, n ≤ p → p < 8 → o.val[p]! = outputs.val[p]!) _ ?_
     { start := 0#usize, «end» := 8#usize } outputs rfl (Nat.zero_le _)
     ⟨fun p hp => absurd hp (Nat.not_lt_zero _), fun _ _ _ => rfl⟩)
@@ -1177,7 +1179,7 @@ writes SHAKE128's first 256 candidates below `q` on each of its eight
 inputs. -/
 theorem sample_poly_ntt_8x_spec (h : RunsSha3) (h8 : RunsMlKem8x) (M : ℕ → List Byte)
     (hH : ∀ p < 8, Halts (M p)) (inputs : Std.Array (Std.Array U8 40#usize) 8#usize) (hin : Inputs8 inputs M)
-    (outputs : Std.Array (Std.Array I16 256#usize) 8#usize) :
+    (outputs : Std.Array MlkemPoly 8#usize) :
     mid.mlkem.sample_ntt.sample_poly_ntt_8x inputs outputs ⦃ r => ∀ p < 8, Sampled (M p) (r.val[p]!).val ⦄ := by
   unfold mid.mlkem.sample_ntt.sample_poly_ntt_8x
   step with mlkem_sample_poly_ntt_8x_spec h8 M inputs hin outputs as ⟨o, outs, tails, ho, ht⟩
@@ -1236,7 +1238,7 @@ theorem inputs8_loop_spec (rho : Std.Array U8 32#usize) (transposed : Bool) (p0 
 /-- `sample_ntt_8x`'s loop state: `done` polynomials sampled, a multiple of
 eight, at the row and column of the next. -/
 def MatInv8 (rho : Std.Array U8 32#usize) (transposed : Bool)
-    (s : Slice (Std.Array I16 256#usize) × U8 × U8 × Usize) : Prop :=
+    (s : Slice MlkemPoly × U8 × U8 × Usize) : Prop :=
   s.1.length = 16 ∧ s.2.2.2.val ≤ 16 ∧ s.2.2.2.val % 8 = 0 ∧ s.2.1.val = s.2.2.2.val / 4 ∧
     s.2.2.1.val = s.2.2.2.val % 4 ∧ MatSampled (bv rho.val) transposed 4 s.2.2.2.val s.1.val
 
@@ -1244,7 +1246,7 @@ set_option maxHeartbeats 1000000 in
 /-- `sample_ntt_8x` samples ML-KEM-1024's sixteen polynomials eight at a time. -/
 theorem sample_ntt_8x_spec (h : RunsSha3) (h8 : RunsMlKem8x) (rho : Std.Array U8 32#usize)
     (transposed : Bool) (hH : ∀ p < 16, Halts (matMsg (bv rho.val) transposed 4 p))
-    (out : Slice (Std.Array I16 256#usize)) (i j : U8) (done : Usize)
+    (out : Slice MlkemPoly) (i j : U8) (done : Usize)
     (hinv : MatInv8 rho transposed (out, i, j, done)) :
     mid.mlkem.sample_ntt.sample_ntt_8x_loop0 rho transposed out i j done ⦃ r =>
       r.length = 16 ∧ MatSampled (bv rho.val) transposed 4 16 r.val ⦄ := by
@@ -1303,7 +1305,7 @@ theorem sample_ntt_8x_spec (h : RunsSha3) (h8 : RunsMlKem8x) (rho : Std.Array U8
 a CPU with what the eight-way sampler needs: each polynomial is SHAKE128's
 first 256 candidates below `q` on its input. -/
 theorem sample_ntt_spec (h : RunsSha3) (h8 : RunsMlKem8x) (rho : Std.Array U8 32#usize) (transposed : Bool)
-    (out : Slice (Std.Array I16 256#usize)) (hl : out.length = 16)
+    (out : Slice MlkemPoly) (hl : out.length = 16)
     (hH : ∀ p < 16, Halts (matMsg (bv rho.val) transposed 4 p)) :
     mid.mlkem.sample_ntt.sample_ntt rho transposed out ⦃ r =>
       r.length = 16 ∧ MatSampled (bv rho.val) transposed 4 16 r.val ⦄ := by
@@ -1326,7 +1328,7 @@ sampler needs: polynomial `4i + j` is FIPS 203's `SampleNTT(ρ ‖ j ‖ i)`, th
 matrix's entry in row `i` and column `j`, or for the transpose
 `SampleNTT(ρ ‖ i ‖ j)`, given that `SampleNTT` finishes on each. -/
 theorem sample_ntt_fips (h : RunsSha3) (h8 : RunsMlKem8x) (rho : Std.Array U8 32#usize) (ρ : 𝔹 32)
-    (hρ : bv rho.val = ρ.toList) (transposed : Bool) (out : Slice (Std.Array I16 256#usize))
+    (hρ : bv rho.val = ρ.toList) (transposed : Bool) (out : Slice MlkemPoly)
     (hl : out.length = 16)
     (hH : ∀ i : ℕ, i < 4 → ∀ j : ℕ, j < 4 → Halts (ρ ‖ #v[((if transposed then i else j : ℕ) : Byte)] ‖
       #v[((if transposed then j else i : ℕ) : Byte)]).toList) :
