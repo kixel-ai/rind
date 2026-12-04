@@ -366,19 +366,19 @@ theorem part_spec (b : Std.Array core.core_arch.x86.__m256i 17#usize) (w : Usize
 instance instInhabitedSlice {α : Type} : Inhabited (Slice α) := ⟨Slice.new α⟩
 
 /-- Lane `i`'s first `p` parts, concatenated. -/
-def msg {P : Usize} (inputs : Std.Array (Std.Array (Slice U8) P) 4#usize) (i p : Nat) : List Byte :=
+def msg {P N : Usize} (inputs : Std.Array (Std.Array (Slice U8) P) N) (i p : Nat) : List Byte :=
   (((inputs.val[i]!).val.take p).map fun s => bv s.val).flatten
 
-/-- The four inputs' parts `q` agree in length, a whole number of words. -/
-def Parts {P : Usize} (inputs : Std.Array (Std.Array (Slice U8) P) 4#usize) : Prop :=
-  ∀ q < P.val, ∀ i < 4, ((inputs.val[i]!).val[q]!).length = ((inputs.val[0]!).val[q]!).length ∧
+/-- The inputs' parts `q` agree in length, a whole number of words. -/
+def Parts {P N : Usize} (inputs : Std.Array (Std.Array (Slice U8) P) N) : Prop :=
+  ∀ q < P.val, ∀ i < N.val, ((inputs.val[i]!).val[q]!).length = ((inputs.val[0]!).val[q]!).length ∧
     ((inputs.val[0]!).val[q]!).length % 8 = 0
 
-theorem msg_zero {P : Usize} (inputs : Std.Array (Std.Array (Slice U8) P) 4#usize) (i : Nat) :
+theorem msg_zero {P N : Usize} (inputs : Std.Array (Std.Array (Slice U8) P) N) (i : Nat) :
     msg inputs i 0 = [] := by
   simp [msg]
 
-theorem msg_succ {P : Usize} (inputs : Std.Array (Std.Array (Slice U8) P) 4#usize) (i q : Nat)
+theorem msg_succ {P N : Usize} (inputs : Std.Array (Std.Array (Slice U8) P) N) (i q : Nat)
     (hq : q < P.val) :
     msg inputs i (q + 1) = msg inputs i q ++ bv ((inputs.val[i]!).val[q]!).val := by
   have hq' : q < (inputs.val[i]!).val.length := by simp; omega
@@ -387,8 +387,8 @@ theorem msg_succ {P : Usize} (inputs : Std.Array (Std.Array (Slice U8) P) 4#usiz
     List.flatten_append, getElem!_pos _ q hq']
   simp only [List.map_cons, List.map_nil, List.flatten_cons, List.flatten_nil, List.append_nil]
 
-theorem length_msg {P : Usize} (inputs : Std.Array (Std.Array (Slice U8) P) 4#usize)
-    (hP : Parts inputs) (i : Nat) (hi : i < 4) (q : Nat) (hq : q ≤ P.val) :
+theorem length_msg {P N : Usize} (inputs : Std.Array (Std.Array (Slice U8) P) N)
+    (hP : Parts inputs) (i : Nat) (hi : i < N.val) (q : Nat) (hq : q ≤ P.val) :
     (msg inputs i q).length = (msg inputs 0 q).length ∧ (msg inputs 0 q).length % 8 = 0 := by
   induction q with
   | zero => simp [msg_zero]
@@ -401,7 +401,7 @@ theorem length_msg {P : Usize} (inputs : Std.Array (Std.Array (Slice U8) P) 4#us
     have h4' : ((inputs.val[0]!).val[q]!).val.length % 8 = 0 := h4
     omega
 
-theorem length_msg_mono {P : Usize} (inputs : Std.Array (Std.Array (Slice U8) P) 4#usize) (i q : Nat)
+theorem length_msg_mono {P N : Usize} (inputs : Std.Array (Std.Array (Slice U8) P) N) (i q : Nat)
     (k : Nat) (hk : q + k ≤ P.val) : (msg inputs i q).length ≤ (msg inputs i (q + k)).length := by
   induction k with
   | zero => exact Nat.le_refl _
@@ -458,7 +458,7 @@ theorem absorb_spec {P : Usize} (inputs : Std.Array (Std.Array (Slice U8) P) 4#u
       rw [hpick i hi, e0]
       exact (hP p.val hlt i hi).1
     have h8 : s0.length % 8 = 0 := by
-      rw [e0]; exact (hP p.val hlt 0 (by omega)).2
+      rw [e0]; exact (hP p.val hlt 0 (by simp)).2
     have hm1 : (msg inputs 0 (p.val + 1)).length = 8 * w.val + s0.length := by
       rw [msg_succ _ _ _ hlt, List.length_append, ← hw, ← e0]
       simp [bv]
