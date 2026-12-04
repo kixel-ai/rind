@@ -14,7 +14,8 @@
 //! registers hold the state with few spills.
 //!
 //! It runs xors, and-nots, shifts, rotates, and byte shuffles, none of which
-//! take time that depends on their values. Its proof is planned in `ALGORITHMS.md`.
+//! take time that depends on their values. `proofs/Rind/X86_64/Shake4xAvx2.lean`
+//! proves both copies compute FIPS 202's SHAKE256.
 
 use core::arch::x86_64::*;
 
@@ -328,7 +329,8 @@ fn row(words: &[[u8; 8]], k: usize) -> __m256i {
 
 /// Writes `v`'s four 64-bit elements to `out`, element 0 first.
 //
-// The one store through a pointer, which `proofs/` models by hand.
+// The one store through a pointer, which `proofs/` models by hand; the
+// eight-way `sha3_keccak8_f1600::shake256` stores its digests through it too.
 #[target_feature(enable = "avx2")]
 #[inline]
 pub(super) fn store(out: &mut [u8; 32], v: __m256i) {
