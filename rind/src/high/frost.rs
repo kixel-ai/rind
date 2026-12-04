@@ -1013,11 +1013,11 @@ impl SigningShare {
         if identifier.suite() != commitment.suite() {
             return Err(Error::Unsupported);
         }
-        let secret: [u8; SCALAR_LEN] = scalar
+        let mut secret: [u8; SCALAR_LEN] = scalar
             .try_into()
             .map_err(|_| Error::from(KeyFormatError::WrongLength))?;
         // The share's bytes are secret; their length is not.
-        ct::secret_slice(&secret);
+        ct::secret_slice(&mut secret);
         with_group!(commitment.suite(), G => {
             let sk = match G::scalar_from_bytes(&secret) {
                 Some(sk) if !ct::into_public(G::is_zero(&sk)) => sk,
@@ -1040,6 +1040,8 @@ impl SigningShare {
 
     /// Encodes the share as [`Self::from_scalar`] loads it.
     pub fn to_scalar(&self) -> Scalar {
+        let _entry = Entry::new_secret();
+        Entry::assert_secret_held();
         Scalar(self.secret)
     }
 

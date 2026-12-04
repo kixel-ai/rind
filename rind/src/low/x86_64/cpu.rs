@@ -180,10 +180,9 @@ impl HaveAvx512ForAesGcm {
         }
     }
 
-    /// pyca/verified-garbage's AVX-512 AES-GCM, where it is faster for long
-    /// messages: on AMD's family 1Ah (Zen 5), and nowhere else measured.
-    pub(crate) fn vg(self) -> Option<HaveAvx512ForVgAesGcm> {
-        has(FAMILY_1AH).then(|| self.vg_anywhere())
+    /// AMD's family 1Ah (Zen 5), where the AVX-512 kernels cross over sooner.
+    pub(crate) fn is_zen5(self) -> bool {
+        has(FAMILY_1AH)
     }
 
     /// pyca/verified-garbage's AVX-512 AES-GCM, which runs on every CPU this
@@ -388,13 +387,19 @@ impl HaveAvx2 {
         has(AVX2_KERNELS).then_some(Self(()))
     }
 
-    /// As [`check`](Self::check), but only where curve25519-dalek's AVX2
-    /// formulas run edwards25519's constant-time multiplication and Ed25519
-    /// verification's four-point multiplication faster than s2n-bignum's
-    /// routines: without ADX, and on AMD's family 19h without AVX-512, which
-    /// is Zen 3, or a Zen 4 whose hypervisor hides AVX-512, which nobody has
-    /// measured. With ADX the constant-time multiplication measured slower on
-    /// Zen 5 and Arrow Lake, and verification within 1% on Arrow Lake.
+    /// Select AVX2 for Ed25519 verification's four-point multiplication
+    /// where it is faster, including Coffee Lake U0.
+    pub(crate) fn check_ed25519_verify() -> Option<Self> {
+        if has(INTEL | COFFEE_LAKE_U0) {
+            Self::check()
+        } else {
+            Self::check_edwards25519()
+        }
+    }
+
+    /// Select AVX2 for edwards25519's constant-time multiplication without
+    /// ADX and on AMD's family 19h without AVX-512. The latter covers Zen 3
+    /// and Zen 4 with AVX-512 hidden by a hypervisor.
     pub(crate) fn check_edwards25519() -> Option<Self> {
         let fastest = !has(BMI2 | ADX) || (has(FAMILY_19H) && !has(AVX512F));
         fastest.then(Self::check).flatten()
@@ -506,8 +511,8 @@ impl HaveSsse3 {
     }
 }
 
-/// Proof that the CPU has SSE4.1, and the SSSE3 it implies, which aws-lc's
-/// one-pass ChaCha20-Poly1305 uses.
+/// Proof that the CPU has SSE4.1, and the SSSE3 it implies, which rind's
+/// copies of aws-lc's one-pass ChaCha20-Poly1305 use.
 ///
 /// Without it, ChaCha20 and Poly1305 run in separate passes.
 #[derive(Clone, Copy, Debug)]
@@ -568,6 +573,20 @@ impl HaveIfmaForVgP256 {
     }
 }
 
+/// Proof that the CPU has what pyca/verified-garbage's HMAC-SHA-384 and
+/// HMAC-SHA-512 key setup with AVX-512 runs: AVX, AVX2, BMI1, BMI2, AVX-512 F
+/// and VL, its `_FEATURES`, and AVX-512 FP16, which VG's dispatcher asks for
+/// too, so that Intel's cores from Sapphire Rapids on run it and AMD's Zen 4
+/// and 5, which lack FP16, keep rind's one-block calls.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct HaveFp16ForVgHmac(());
+
+impl HaveFp16ForVgHmac {
+    pub(crate) fn check() -> Option<Self> {
+        has(AVX | AVX2 | BMI1 | BMI2 | AVX512F | AVX512VL | AVX512FP16).then_some(Self(()))
+    }
+}
+
 /// Whether the CPU is Intel's, for code that is fastest on one vendor's cores.
 pub(crate) fn is_intel() -> bool {
     has(INTEL)
@@ -601,6 +620,8 @@ const INTEL: u32 = 1 << 30;
 const FAMILY_19H: u32 = 1 << 21;
 /// AMD's family 1Ah (Zen 5), likewise.
 const FAMILY_1AH: u32 = 1 << 23;
+/// Intel's Coffee Lake U0, by CPUID leaf 1's processor signature and vendor.
+const COFFEE_LAKE_U0: u32 = 1 << 25;
 /// What rind's AVX2 kernels use, for [`HaveAvx2`].
 const AVX2_KERNELS: u32 = AVX | AVX2 | BMI1 | BMI2 | POPCNT | SSSE3;
 /// What the AES-GCM kernels for wider vectors build on: the AVX2 ISA, AES-NI
@@ -702,6 +723,7 @@ fn detect() -> u32 {
         (INTEL, "intel"),
         (FAMILY_19H, "family19h"),
         (FAMILY_1AH, "family1ah"),
+        (COFFEE_LAKE_U0, "coffee_lake_u0"),
     ]
     .into_iter()
     .filter(|&(bit, name)| found & bit != 0 && !super::super::cpu_denied(name))
@@ -802,6 +824,11 @@ fn decode(r: Registers) -> u32 {
         };
     set(r.amd && family == 0x19, FAMILY_19H);
     set(r.amd && family == 0x1a, FAMILY_1AH);
+    // Intel lists 06-9e-0a as Coffee Lake U0 in its microcode release notes.
+    set(
+        r.intel && r.eax1 & 0x0fff_0fff == 0x0009_06ea,
+        COFFEE_LAKE_U0,
+    );
     set(bit(r.ecx1, 1), PCLMULQDQ);
     set(bit(r.ecx1, 9), SSSE3);
     set(bit(r.ecx1, 19), SSE41);
@@ -925,7 +952,7 @@ mod tests {
     #[test]
     fn detects_what_std_does() {
         assert_eq!(
-            (decode(registers()) | ENABLED) & !(INTEL | FAMILY_19H | FAMILY_1AH),
+            (decode(registers()) | ENABLED) & !(INTEL | FAMILY_19H | FAMILY_1AH | COFFEE_LAKE_U0),
             std_detected()
         );
     }
@@ -1124,6 +1151,32 @@ mod tests {
         assert_eq!(decode(avx), INTEL | AVX | BMI1 | BMI2);
     }
 
+    #[test]
+    fn recognizes_coffee_lake_u0() {
+        let coffee_lake = Registers {
+            intel: true,
+            eax1: 0x0009_06ea,
+            ..Registers::default()
+        };
+        assert_eq!(decode(coffee_lake), INTEL | COFFEE_LAKE_U0);
+        for eax1 in [0x0009_06e9, 0x0009_06eb, 0x0003_06a9] {
+            assert_eq!(
+                decode(Registers {
+                    eax1,
+                    ..coffee_lake
+                }),
+                INTEL
+            );
+        }
+        assert_eq!(
+            decode(Registers {
+                intel: false,
+                ..coffee_lake
+            }),
+            0
+        );
+    }
+
     // Each feature has a bit of its own, so no check can pass for one
     // feature because the CPU has another. A CPU with every feature cannot
     // show that by itself.
@@ -1156,6 +1209,7 @@ mod tests {
             INTEL,
             FAMILY_19H,
             FAMILY_1AH,
+            COFFEE_LAKE_U0,
             DETECTED,
         ];
         let all = bits.iter().fold(0, |all, bit| {
@@ -1290,6 +1344,11 @@ mod tests {
                 HaveIfmaForVgChaCha20Poly1305::check().is_some(),
                 available!("avx", "avx2") && available!("avx512f", "avx512vl", "avx512ifma"),
             ),
+            (
+                HaveFp16ForVgHmac::check().is_some(),
+                available!("avx", "avx2", "bmi1", "bmi2")
+                    && available!("avx512f", "avx512vl", "avx512fp16"),
+            ),
         ];
         for (i, (check, expected)) in checks.into_iter().enumerate() {
             assert_eq!(check, expected, "check {i}");
@@ -1348,6 +1407,9 @@ mod tests {
         }
         if let Some(expected) = std::env::var_os("RIND_TEST_X86_AVX512_RSA") {
             assert_eq!(HaveAvx512ForRsa::check().is_some(), expected == "1");
+        }
+        if let Some(expected) = std::env::var_os("RIND_TEST_X86_FP16_VG_HMAC") {
+            assert_eq!(HaveFp16ForVgHmac::check().is_some(), expected == "1");
         }
         // The AVX-IFMA tier runs only where the AVX-512 IFMA one does not.
         if let Some(expected) = std::env::var_os("RIND_TEST_X86_AVX_IFMA_CURVE25519") {
