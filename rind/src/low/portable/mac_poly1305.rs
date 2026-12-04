@@ -7,9 +7,11 @@
 // libcrux-poly1305 0.0.8 ships it (`src/hacl/mac_poly1305.rs`), less the
 // module paths, `malloc`, and `mac`, which rind does not call. `reset` and
 // `update` borrow `state[0]` once and reach its fields through that borrow,
-// where libcrux indexes it again for each field: see "Aeneas cannot
-// translate repeated borrows through an indexed state" in UPSTREAM.md.
-// `proofs/` translates this module and proves it against RFC 8439.
+// where libcrux indexes it again for each field, and the key's locals are
+// `k_` where libcrux writes `k·`, which Lean cannot parse: see "Aeneas
+// cannot translate repeated borrows through an indexed state" in
+// UPSTREAM.md. `proofs/` translates this module and proves it against
+// RFC 8439.
 
 #![allow(
     non_snake_case,
@@ -462,13 +464,13 @@ pub(crate) struct state_t {
 pub(crate) fn reset(state: &mut [state_t], key: &[u8]) {
     let state0: &mut state_t = &mut state[0usize];
     let block_state: &mut [u64] = &mut state0.block_state;
-    let k·: &mut [u8; 32] = &mut state0.p_key;
+    let k_: &mut [u8; 32] = &mut state0.p_key;
     poly1305_init(block_state, key);
-    (k·[0usize..32usize]).copy_from_slice(&key[0usize..32usize]);
-    let k·1: &[u8; 32] = k·;
+    (k_[0usize..32usize]).copy_from_slice(&key[0usize..32usize]);
+    let k_1: &[u8; 32] = k_;
     let total_len: u64 = 0u32 as u64;
     state0.total_len = total_len;
-    state0.p_key = *k·1;
+    state0.p_key = *k_1;
 }
 
 /**
@@ -498,7 +500,7 @@ pub(crate) fn update(
         if chunk_len <= 16u32.wrapping_sub(sz) {
             let buf: &mut [u8] = &mut state0.buf;
             let total_len1: u64 = state0.total_len;
-            let k·1: &[u8; 32] = &state0.p_key;
+            let k_1: &[u8; 32] = &state0.p_key;
             let sz1: u32 = if total_len1.wrapping_rem(16u32 as u64) == 0u64 && total_len1 > 0u64 {
                 16u32
             } else {
@@ -509,11 +511,11 @@ pub(crate) fn update(
                 .copy_from_slice(&chunk[0usize..chunk_len as usize]);
             let total_len2: u64 = total_len1.wrapping_add(chunk_len as u64);
             state0.total_len = total_len2;
-            state0.p_key = (*k·1)
+            state0.p_key = (*k_1)
         } else if sz == 0u32 {
             let buf: &mut [u8] = &mut state0.buf;
             let total_len1: u64 = state0.total_len;
-            let k·1: &[u8; 32] = &state0.p_key;
+            let k_1: &[u8; 32] = &state0.p_key;
             let sz1: u32 = if total_len1.wrapping_rem(16u32 as u64) == 0u64 && total_len1 > 0u64 {
                 16u32
             } else {
@@ -539,14 +541,14 @@ pub(crate) fn update(
             (dst.1[0usize..data2_len as usize])
                 .copy_from_slice(&data2.1[0usize..data2_len as usize]);
             state0.total_len = total_len1.wrapping_add(chunk_len as u64);
-            state0.p_key = *k·1
+            state0.p_key = *k_1
         } else {
             let diff: u32 = 16u32.wrapping_sub(sz);
             let chunk1: (&[u8], &[u8]) = chunk.split_at(0usize);
             let chunk2: (&[u8], &[u8]) = chunk1.1.split_at(diff as usize);
             let buf: &mut [u8] = &mut state0.buf;
             let total_len1: u64 = state0.total_len;
-            let k·1: &[u8; 32] = &state0.p_key;
+            let k_1: &[u8; 32] = &state0.p_key;
             let sz1: u32 = if total_len1.wrapping_rem(16u32 as u64) == 0u64 && total_len1 > 0u64 {
                 16u32
             } else {
@@ -557,11 +559,11 @@ pub(crate) fn update(
             let total_len2: u64 = total_len1.wrapping_add(diff as u64);
             {
                 state0.total_len = total_len2;
-                state0.p_key = *k·1
+                state0.p_key = *k_1
             };
             let buf0: &mut [u8] = &mut state0.buf;
             let total_len10: u64 = state0.total_len;
-            let k·10: &[u8; 32] = &state0.p_key;
+            let k_10: &[u8; 32] = &state0.p_key;
             let sz10: u32 = if total_len10.wrapping_rem(16u32 as u64) == 0u64 && total_len10 > 0u64
             {
                 16u32
@@ -593,7 +595,7 @@ pub(crate) fn update(
                 .copy_from_slice(&data2.1[0usize..data2_len as usize]);
             state0.total_len =
                 total_len10.wrapping_add(chunk_len.wrapping_sub(diff) as u64);
-            state0.p_key = *k·10
+            state0.p_key = *k_10
         };
         streaming_types::error_code::Success
     }
@@ -608,7 +610,7 @@ pub(crate) fn digest(state: &[state_t], output: &mut [u8]) {
     let block_state: &[u64] = &(state[0usize]).block_state;
     let buf_: &[u8] = &(state[0usize]).buf;
     let total_len: u64 = (state[0usize]).total_len;
-    let k·: &[u8] = &(state[0usize]).p_key;
+    let k_: &[u8] = &(state[0usize]).p_key;
     let r: u32 = if total_len.wrapping_rem(16u32 as u64) == 0u64 && total_len > 0u64 {
         16u32
     } else {
@@ -629,5 +631,5 @@ pub(crate) fn digest(state: &[state_t], output: &mut [u8]) {
     poly1305_update(tmp_block_state, r, buf_last.1);
     let mut tmp: [u64; 25] = [0u64; 25usize];
     ((&mut tmp)[0usize..25usize]).copy_from_slice(&tmp_block_state[0usize..25usize]);
-    poly1305_finish(output, k·, &mut tmp)
+    poly1305_finish(output, k_, &mut tmp)
 }

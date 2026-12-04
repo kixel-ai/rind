@@ -267,23 +267,20 @@ opaque mid.p521.PublicKey.from_x962_uncompressed
 opaque mid.p521.PrivateKey.diffie_hellman
   : mid.p521.PrivateKey → mid.p521.PublicKey → Result (core.result.Result mid.p521.SharedSecret error.Error)
 
-/-! ChaCha20-Poly1305, which `aead::Key` holds and whose armv7 code no proof
-covers yet. -/
+/-- `u32::wrapping_div`, `u32::wrapping_rem`, and `u64::wrapping_rem`, which
+only HACL*'s Poly1305 calls: unsigned division cannot wrap, so they are `/`
+and `%`, which fail on a zero divisor, where Rust panics. -/
+def core.num.U32.wrapping_div (x y : Std.U32) : Result Std.U32 := x / y
 
-opaque mid.chacha20poly1305.ChaCha20Poly1305.Insts.CoreCloneClone.clone
-  : mid.chacha20poly1305.ChaCha20Poly1305 → Result mid.chacha20poly1305.ChaCha20Poly1305
+def core.num.U32.wrapping_rem (x y : Std.U32) : Result Std.U32 := x % y
 
-opaque mid.chacha20poly1305.ChaCha20Poly1305.new
-  : Array Std.U8 32#usize → Result mid.chacha20poly1305.ChaCha20Poly1305
+def core.num.U64.wrapping_rem (x y : Std.U64) : Result Std.U64 := x % y
 
-opaque mid.chacha20poly1305.ChaCha20Poly1305.encrypt
-  : mid.chacha20poly1305.ChaCha20Poly1305 → Array Std.U8 12#usize → Slice Std.U8 → Slice Std.U8 →
-    Array Std.U8 16#usize →
-    Result ((core.result.Result Unit error.Error) × (Slice Std.U8) × (Array Std.U8 16#usize))
-
-opaque mid.chacha20poly1305.ChaCha20Poly1305.decrypt
-  : mid.chacha20poly1305.ChaCha20Poly1305 → Array Std.U8 12#usize → Slice Std.U8 → Slice Std.U8 →
-    Array Std.U8 16#usize → Result ((core.result.Result Unit error.Error) × (Slice Std.U8))
+/-- `TryFromIntError`'s `Debug`, which only the message of a panic
+`Hacl::add_bytes` never takes reads. -/
+opaque core.num.error.TryFromIntError.Insts.CoreFmtDebug.fmt :
+    core.num.error.TryFromIntError → core.fmt.Formatter →
+      Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
 
 /-! The CPU feature checks. `Rind.Armv7.AesGcm`'s theorems take each one's
 answer as a hypothesis: no feature, on the CPUs they are about. -/

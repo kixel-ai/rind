@@ -40,7 +40,10 @@ impl Hacl {
         // most 46 bytes of padding and lengths.
         let len = u32::try_from(bytes.len()).expect("Poly1305 input fits 32 bits");
         let result = mac_poly1305::update(&mut self.0, bytes, len);
-        assert!(result == error_code::Success, "Poly1305 input fits 32 bits");
+        assert!(
+            matches!(result, error_code::Success),
+            "Poly1305 input fits 32 bits"
+        );
     }
 
     pub(crate) fn finish(self) -> [u8; 16] {
