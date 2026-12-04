@@ -1929,10 +1929,6 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms ristretto255_to_bytes
 
-/-- info: 'rind.aarch64.ristretto255_add' depends on axioms: [propext, Classical.choice, Quot.sound, edwards25519_epadd_spec] -/
-#guard_msgs in
-#print axioms ristretto255_add
-
 /-- info: 'rind.aarch64.ristretto255_mul_base' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,

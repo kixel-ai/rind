@@ -953,4 +953,7 @@ def high.curve.P384.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.o
   let o ← rind.der.high.asn1.oid.secp384r1
   ok (oidOfDer o)
 
+opaque low.aarch64.p521_jmixadd.p521_jmixadd :
+  Array Std.U64 27#usize → Array Std.U64 27#usize → Array Std.U64 18#usize → Result (Array Std.U64 27#usize)
+
 end rind.aarch64
