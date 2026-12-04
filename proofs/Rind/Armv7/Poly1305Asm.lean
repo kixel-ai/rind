@@ -18,6 +18,24 @@ def Limbs.Bounded (n : Nat) (x : Limbs) : Prop :=
 def Limbs.plus (x y : Limbs) : Limbs :=
   ⟨x.a+y.a, x.b+y.b, x.c+y.c, x.d+y.d, x.e+y.e⟩
 
+theorem Limbs.Bounded.weaken {x : Limbs} {m n : Nat} (h : x.Bounded m) (le : m ≤ n) :
+    x.Bounded n := by
+  have hpow : 2^m ≤ 2^n := Nat.pow_le_pow_right (by decide) le
+  obtain ⟨a,b,c,d,e⟩ := h
+  exact ⟨lt_of_lt_of_le a hpow, lt_of_lt_of_le b hpow, lt_of_lt_of_le c hpow,
+    lt_of_lt_of_le d hpow, lt_of_lt_of_le e hpow⟩
+
+theorem Limbs.plus_bound {x y : Limbs} (hx : x.Bounded 27) (hy : y.Bounded 27) :
+    (x.plus y).Bounded 28 := by
+  obtain ⟨a,b,c,d,e⟩ := hx
+  obtain ⟨f,g,h,i,j⟩ := hy
+  simp only [Limbs.Bounded, Limbs.plus]
+  omega
+
+theorem Limbs.plus_value (x y : Limbs) : (x.plus y).value = x.value + y.value := by
+  simp only [Limbs.plus, Limbs.value]
+  omega
+
 /-!
 Both calls instantiate `OPENSSL_POLY1305_NEON2_ADDMULMOD_CORRECT` and
 `POLY1305_ADDMUL26` in rind's armv7 HOL Light proof. The aligned references
