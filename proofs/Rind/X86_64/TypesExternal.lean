@@ -95,6 +95,9 @@ opaque low.x86_64.cpu.HaveVaesAvx2ForAesGcm : Type
 /-- The token proving the CPU has AVX-512 for AES-GCM. -/
 opaque low.x86_64.cpu.HaveAvx512ForAesGcm : Type
 
+/-- The AVX-512 feature token for pyca/verified-garbage's AES-GCM. -/
+opaque low.x86_64.cpu.HaveAvx512ForVgAesGcm : Type
+
 /-- The AES keys and GHASH tables of the tiers no proof covers. -/
 opaque low.x86_64.vpaes_x86_64.VpaesKey : Type
 opaque low.x86_64.vpaes_x86_64.VpaesDecKey : Type

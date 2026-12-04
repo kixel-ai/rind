@@ -187,7 +187,7 @@ UNSAFE = [
     (
         "rind/src/low/generic/",
         "SSE2 intrinsics in `aes_nohw`, Argon2's memory of blocks set one at a time, `ReuseCache`'s one-time "
-        "initialization, the volatile wipe, a cast between same-layout arrays, the link section that puts "
+        "initialization, the volatile wipe, the link section that puts "
         "SHA-256's constants in ESP-IDF's internal RAM, and MD5's empty `asm!` barrier",
         "each block's `SAFETY:` comment; Miri checks `ReuseCache` and the wipe",
     ),
@@ -217,6 +217,11 @@ UNSAFE = [
         "a cast that lends rind's public key, inside its key pair, as the `repr(transparent)` wrapper "
         "`VerifyingKey`, so `KeypairRef`'s `AsRef` borrows the copy the pair wipes on drop",
         "`SAFETY:` comments, and `rind-signature/tests/zeroing.rs`",
+    ),
+    (
+        "rind-kem/src/",
+        "a cast that lends rind's encapsulation key as its `repr(transparent)` wrapper",
+        "`SAFETY:` comment and `rind-kem/tests/zeroing.rs`",
     ),
     ("rind-dart/", "the C ABI Dart's FFI calls", "`SAFETY:` comments, `dart test`, and ctgrind over its exports"),
     ("rind-python/", "Python's buffer protocol", "`SAFETY:` comments"),

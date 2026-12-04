@@ -12,13 +12,45 @@ set_option linter.dupNamespace false
 /-!
 The rind functions the aarch64 translation leaves opaque, beside those
 `Rind.Aarch64.PointSelectModel` and `Rind.Aarch64.AesGcmModel` model. No proof assumes anything about them
-beyond what `Rind.Aarch64.S2nBignum` and `Rind.Aarch64.AwsLc` state for
-s2n-bignum's and aws-lc's routines and what each theorem takes as a hypothesis.
+beyond the axioms `Rind.Aarch64.Axioms` lists for each theorem and what each
+theorem takes as a hypothesis. No theorem states anything about ML-DSA's
+portable fallback.
 -/
 
 namespace rind.aarch64
 
 /-! s2n-bignum's routines, transliterated to inline assembly. -/
+
+opaque low.aarch64.mldsa_decompose_32.mldsa_decompose_32 :
+  Array I32 256#usize → Array I32 256#usize → Result (Array I32 256#usize × Array I32 256#usize)
+
+opaque low.aarch64.mldsa_decompose_88.mldsa_decompose_88 :
+  Array I32 256#usize → Array I32 256#usize → Result (Array I32 256#usize × Array I32 256#usize)
+
+opaque low.aarch64.mldsa_poly_use_hint_32.mldsa_poly_use_hint_32 :
+  Array I32 256#usize → Array I32 256#usize → Array I32 256#usize → Result (Array I32 256#usize)
+
+opaque low.aarch64.mldsa_poly_use_hint_88.mldsa_poly_use_hint_88 :
+  Array I32 256#usize → Array I32 256#usize → Array I32 256#usize → Result (Array I32 256#usize)
+
+opaque low.aarch64.mldsa_pointwise_acc_l4.mldsa_pointwise_acc_l4 :
+  Array I32 256#usize → Array low.generic.mldsa_poly.MldsaPoly 4#usize →
+    Array low.generic.mldsa_poly.MldsaPoly 4#usize → Result (Array I32 256#usize)
+
+opaque low.aarch64.mldsa_pointwise_acc_l5.mldsa_pointwise_acc_l5 :
+  Array I32 256#usize → Array low.generic.mldsa_poly.MldsaPoly 5#usize →
+    Array low.generic.mldsa_poly.MldsaPoly 5#usize → Result (Array I32 256#usize)
+
+opaque low.aarch64.mldsa_pointwise_acc_l7.mldsa_pointwise_acc_l7 :
+  Array I32 256#usize → Array low.generic.mldsa_poly.MldsaPoly 7#usize →
+    Array low.generic.mldsa_poly.MldsaPoly 7#usize → Result (Array I32 256#usize)
+
+/-! The portable multiply-accumulate, which ML-DSA's dispatch reaches for no
+parameter set: their rows number 4, 5, or 7. -/
+
+opaque low.generic.mldsa_poly.mldsa_pointwise_acc :
+  Array I32 256#usize → Slice low.generic.mldsa_poly.MldsaPoly →
+    Slice low.generic.mldsa_poly.MldsaPoly → Result (Array I32 256#usize)
 
 opaque low.aarch64.curve25519_x25519base.curve25519_x25519base
   :
