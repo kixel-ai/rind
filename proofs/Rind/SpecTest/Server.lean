@@ -1,5 +1,6 @@
 import Rind.S2nSha256
 import Rind.SpecTest.S2nSha512
+import Rind.SpecTest.Sha2
 import Rind.Sha3
 import Rind.SpecTest.MlKem
 import Rind.SpecTest.XWing
@@ -10,6 +11,7 @@ import Rind.SpecTest.Gcm
 import Rind.SpecTest.Ed25519
 import VerifiedGarbage.Spec.MlDsa
 import Rind.SlhDsa
+import Rind.Xmd.Rfc
 
 /-!
 # The spec server
@@ -71,9 +73,9 @@ def sha512B (m : List Byte) : List Byte := ofU8 (sha512 (toU8 m))
 /-- A hash by name, and its block length. -/
 def hashOf : String → Except String ((List Byte → List Byte) × Nat × Nat)
   | "sha1" => pure (sha1.hash, 64, 20)
-  | "sha256" => pure (sha256.hash, 64, 32)
-  | "sha384" => pure (sha384B, 128, 48)
-  | "sha512" => pure (sha512B, 128, 64)
+  | "sha256" => pure (sha256.hashC, 64, 32)
+  | "sha384" => pure (ofU8 ∘ sha384C ∘ toU8, 128, 48)
+  | "sha512" => pure (ofU8 ∘ sha512C ∘ toU8, 128, 64)
   | h => throw s!"no hash {h}"
 
 /-- SHA-256 over s2n-bignum's block function: FIPS 180-4's padding, its
@@ -198,6 +200,17 @@ def answer (args : List String) : Except String String := do
   | ["shake256", m, n] => return hex (shake256 (← unhex m) (← nat n))
   | ["sha3_256-symcrypt", m] => return hex (Spec.SHA3.sha3_256 (toB (← unhex m))).toList
   | ["shake128-symcrypt", m, n] => return hex (Spec.SHA3.shake128 (toB (← unhex m)) (← nat n)).toList
+  | "xmd" :: h :: dst :: n :: parts =>
+    let (H, B, len) ← hashOf h
+    let msg := (← parts.mapM unhex).flatten
+    return opt (xmd.expand H B len msg (← unhex dst) (← nat n))
+  | ["xmd-p384-field", dst, m] =>
+    match xmd.expand sha384B 128 48 (← unhex m) (← unhex dst) 144 with
+    | some bytes =>
+      let u0 := beBytesOf 48 (beNum (bytes.take 72) % p384)
+      let u1 := beBytesOf 48 (beNum (bytes.drop 72) % p384)
+      return s!"{hex u0} {hex u1}"
+    | none => return "none"
   | ["hmac", h, k, m] =>
     let (H, B, _) ← hashOf h
     return hex (hmac H B (← unhex k) (← unhex m))

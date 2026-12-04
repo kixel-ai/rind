@@ -53,7 +53,7 @@ reason = "Measured before [kixel-ai/rind#943](https://github.com/kixel-ai/rind/p
 [[gap]]
 operations = ["aes256-gcm/1350B"]
 on = ["fedora"]
-quest = "/quest/m2/speed/zen5-aes-gcm-short-kernel.md"
+reason = "The Zen 5 dispatch brought the 1350-byte AES-256-GCM seal to about 0.9× verified-garbage's time on `fedora` with both 13-byte and 32-byte AAD. The next refresh rechecks the older data. [kixel-ai/rind#1429](https://github.com/kixel-ai/rind/pull/1429)"
 
 [[gap]]
 operations = ["aes*-gcm*/16KB"]
@@ -63,7 +63,7 @@ reason = "Measured before [kixel-ai/rind#1139](https://github.com/kixel-ai/rind/
 [[gap]]
 operations = ["aes*-gcm*/16KB"]
 on = ["desktop"]
-reason = "Decided in [kixel-ai/rind#1181](https://github.com/kixel-ai/rind/pull/1181#issuecomment-7255554277). The report gap compares public APIs. Under rind's glue at 16 KB, verified-garbage's 256-bit kernel took 0.93 to 0.96 of BoringSSL's seal time and 0.95 to 0.97 of its open time on Arrow Lake P-cores, and 1.00 to 1.04 and 1.02 to 1.05 on E-cores. The shared-host trial found no consistent E-core gain from 10 KB. Alder Lake, Raptor Lake, Meteor Lake, and Lunar Lake were unmeasured. rind keeps BoringSSL's VAES-AVX2 kernel on Intel without AVX-512."
+reason = "Decided in [kixel-ai/rind#1181](https://github.com/kixel-ai/rind/pull/1181#issuecomment-7255554277). The report gap compares public APIs. Under rind's glue at 16 KB, verified-garbage's 256-bit kernel took 0.93 to 0.96 of BoringSSL's seal time and 0.95 to 0.97 of its open time on Arrow Lake P-cores, and 1.00 to 1.04 and 1.02 to 1.05 on E-cores. The shared-host trial found no consistent E-core gain from 10 KB. Alder Lake, Raptor Lake, Meteor Lake, and Lunar Lake were unmeasured. rind keeps BoringSSL's VAES-AVX2 kernel on Intel CPUs with VAES and VPCLMULQDQ where AVX-512 is unavailable. The separate aws-lc-rs AES-GCM gap on E-cores remains open in [kixel-ai/rind#1469](https://github.com/kixel-ai/rind/issues/1469)."
 
 [[gap]]
 operations = ["chacha20poly1305/32B"]

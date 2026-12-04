@@ -4,7 +4,7 @@
 
 Paired P-core and E-core measurements on `desktop` (Arrow Lake) identify the AES-GCM kernel `aws-lc-rs` dispatches on Arrow Lake and compare it directly against rind's BoringSSL VAES AVX2 kernel under identical rind glue (at 32 B, 1350 B, 16 KB, and full 16 KiB rustls bulk transfers), establishing whether any kernel change preserves P-core and short-message wins.
 
-The verified-garbage comparison and decision are recorded in [kixel-ai/rind#1181](https://github.com/kixel-ai/rind/pull/1181).
+The verified-garbage comparison led rind to keep BoringSSL's kernel on Arrow Lake. [Maintainer decision](https://github.com/kixel-ai/rind/pull/1181#issuecomment-7255554277)
 
 ## Plan
 
