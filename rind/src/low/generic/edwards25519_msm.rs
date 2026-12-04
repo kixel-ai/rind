@@ -12,6 +12,8 @@
 //! routine is HOL Light-proven in s2n-bignum, and `proofs/`'s
 //! `Rind.X86_64.Ed25519Msm` proves this composition over them.
 
+use alloc::vec::Vec;
+
 use crate::low::{
     bignum_neg_p25519, edwards25519_epadd, edwards25519_epdouble, edwards25519_pdouble, public_naf,
 };
@@ -54,6 +56,57 @@ pub(crate) fn edwards25519_msm(
         }
     }
     res.copy_from_slice(projective(&acc));
+}
+
+/// Straus's sum of public arbitrary-point products, with one doubling per
+/// digit column. After each column the accumulator represents all the signed
+/// prefixes read so far, including the torsion components of the points.
+pub(crate) fn edwards25519_sum<'a>(
+    terms: impl IntoIterator<Item = (&'a [u64; 16], &'a [u64; 4])>,
+) -> [u64; 16] {
+    let mut top = 0;
+    let mut tables = Vec::new();
+    for (point, scalar) in terms {
+        let mut digits = [0; 257];
+        scalar_naf(scalar, &mut digits);
+        if let Some(last) = digits.iter().rposition(|&d| d != 0) {
+            top = top.max(last);
+            let table = if last == 0 && digits[0] == 1 {
+                // A unit scalar reads only the point itself.
+                [*point; 8]
+            } else {
+                odd_multiples(point)
+            };
+            tables.push((digits, table));
+        }
+    }
+    sum_columns(&tables, top)
+}
+
+type Term = ([i8; 257], [[u64; 16]; 8]);
+
+/// Scan the public digit columns from the highest nonzero position.
+fn sum_columns(tables: &[Term], top: usize) -> [u64; 16] {
+    let mut acc = IDENTITY;
+    for i in (0..=top).rev() {
+        if i != top {
+            let previous = acc;
+            edwards25519_epdouble(&mut acc, projective(&previous));
+        }
+        acc = add_column(acc, tables, i);
+    }
+    acc
+}
+
+#[expect(
+    clippy::indexing_slicing,
+    reason = "the column comes from a 257-digit form"
+)]
+fn add_column(mut acc: [u64; 16], terms: &[Term], i: usize) -> [u64; 16] {
+    for (digits, table) in terms {
+        add_digit(&mut acc, table, digits[i]);
+    }
+    acc
 }
 
 /// The width-8 non-adjacent forms of `base`'s two 128-bit halves and the

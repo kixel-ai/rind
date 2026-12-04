@@ -278,14 +278,11 @@ impl Point {
     pub(crate) fn public_mul_sum<'a>(
         terms: impl IntoIterator<Item = (&'a Self, &'a Scalar)>,
     ) -> Self {
-        let zero = Scalar([0; 4]);
-        let mut terms = terms.into_iter();
-        let mut sum = Self::IDENTITY;
-        while let Some(first) = terms.next() {
-            let second = terms.next().unwrap_or((&Self::IDENTITY, &zero));
-            sum = sum.add(&Self::public_msm(&zero, [first, second]));
-        }
-        sum
+        Self(low::edwards25519_sum(
+            terms
+                .into_iter()
+                .map(|(point, scalar)| (&point.0, &scalar.0)),
+        ))
     }
 
     /// `[scalar]B`, for the curve's base point `B`.

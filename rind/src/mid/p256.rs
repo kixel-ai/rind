@@ -412,7 +412,7 @@ impl Point {
             .map(|(p, s)| {
                 let mut digits = [0; 257];
                 low::public_naf::<2>(&s.0, &mut digits);
-                (&p.0, digits)
+                (p.0, digits)
             })
             .collect();
         let sum = JacobianMontPoint::public_straus(&digits);

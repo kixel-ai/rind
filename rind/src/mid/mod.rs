@@ -67,29 +67,38 @@ pub(super) mod xwing;
 /// needed is the input affine point, so no table needs normalization.
 macro_rules! public_straus {
     ($affine:ty, $digits:literal) => {
-        #[expect(
-            clippy::indexing_slicing,
-            reason = "i indexes the fixed-length digit column"
-        )]
-        fn public_straus(terms: &[(&$affine, [i8; $digits])]) -> Self {
+        fn public_straus(terms: &[($affine, [i8; $digits])]) -> Self {
             let mut sum = Self::infinity();
             for i in (0..$digits).rev() {
                 if !sum.public_is_infinity() {
                     sum = sum.double();
                 }
-                for &(point, ref digits) in terms {
-                    match digits[i] {
-                        1 => sum = sum.public_add_affine(point),
-                        -1 => {
-                            let mut negative = *point;
-                            negative.negate_y();
-                            sum = sum.public_add_affine(&negative);
-                        }
-                        _ => {}
-                    }
-                }
+                sum = sum.public_add_column(terms, i);
             }
             sum
+        }
+
+        #[expect(
+            clippy::indexing_slicing,
+            reason = "the column is below the digit count"
+        )]
+        fn public_add_column(mut self, terms: &[($affine, [i8; $digits])], i: usize) -> Self {
+            for (point, digits) in terms {
+                self = self.public_add_digit(point, digits[i]);
+            }
+            self
+        }
+
+        fn public_add_digit(self, point: &$affine, digit: i8) -> Self {
+            match digit {
+                1 => self.public_add_affine(point),
+                -1 => {
+                    let mut negative = *point;
+                    negative.negate_y();
+                    self.public_add_affine(&negative)
+                }
+                _ => self,
+            }
         }
     };
 }

@@ -654,4 +654,41 @@ theorem new_public_spec (h : Runs) : low.entry.Entry.new_public ⦃ _ => True �
   obtain ⟨-, ⟨e, he⟩⟩ := h
   simp [he]
 
+/-- `BIGNUM_MUL_P521_ALT_SUBROUTINE_CORRECT`,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_mul_p521_alt.ml#L659 -/
+@[step]
+axiom bignum_mul_p521_spec (z : Std.Array U64 9#usize) (x : Std.Array U64 9#usize) (y : Std.Array U64 9#usize) :
+    low.aarch64.bignum_mul_p521.bignum_mul_p521 z x y ⦃ r =>
+      wordsNat x.val < p521 → wordsNat y.val < p521 →
+        wordsNat r.val = wordsNat x.val * wordsNat y.val % p521 ⦄
+
+/-- `BIGNUM_SQR_P521_ALT_SUBROUTINE_CORRECT`,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_sqr_p521_alt.ml#L485 -/
+@[step]
+axiom bignum_sqr_p521_spec (z : Std.Array U64 9#usize) (x : Std.Array U64 9#usize) :
+    low.aarch64.bignum_sqr_p521.bignum_sqr_p521 z x ⦃ r =>
+      wordsNat x.val < p521 → wordsNat r.val = wordsNat x.val ^ 2 % p521 ⦄
+
+/-- `BIGNUM_NEG_P521_SUBROUTINE_CORRECT`,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_neg_p521.ml#L114 -/
+@[step]
+axiom bignum_neg_p521_spec (z : Std.Array U64 9#usize) (x : Std.Array U64 9#usize) :
+    low.aarch64.bignum_neg_p521.bignum_neg_p521 z x ⦃ r =>
+      wordsNat x.val < p521 → wordsNat r.val = (p521 - wordsNat x.val) % p521 ⦄
+
+/-- `P521_JDOUBLE_ALT_SUBROUTINE_CORRECT`,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p521_jdouble_alt.ml#L4616 -/
+@[step]
+axiom p521_jdouble_spec (z : Std.Array U64 27#usize) (x : Std.Array U64 27#usize) :
+    low.aarch64.p521_jdouble.p521_jdouble z x ⦃ r =>
+      ∀ P, p521Jacobian P x.val → p521Jacobian (nist.add p521 P P) r.val ⦄
+
+/-- `P521_JMIXADD_ALT_SUBROUTINE_CORRECT`,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p521_jmixadd_alt.ml#L4838 -/
+@[step]
+axiom p521_jmixadd_spec (z : Std.Array U64 27#usize) (x : Std.Array U64 27#usize) (y : Std.Array U64 18#usize) :
+    low.aarch64.p521_jmixadd.p521_jmixadd z x y ⦃ r =>
+      ∀ P Q, p521Jacobian P x.val → p521Affine Q y.val → P ≠ Q →
+        p521Jacobian (nist.add p521 P Q) r.val ⦄
+
 end rind.aarch64

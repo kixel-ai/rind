@@ -92,4 +92,22 @@ def p384Represents (P : nist.Point) (xyz : Nat × Nat × Nat) : Prop :=
     nist.ofJacobian p384 (p384RInv * xyz.1 % p384) (p384RInv * xyz.2.1 % p384)
       (p384RInv * xyz.2.2 % p384) = P
 
+/-! ## P-521 -/
+
+/-- The prime of the P-521 field. -/
+def p521 : Nat := 2 ^ 521 - 1
+
+/-- A finite point in the direct, reduced coordinates of `represents2_p521`. -/
+def p521Affine (P : nist.Point) (xy : List Aeneas.Std.U64) : Prop :=
+  let x := wordsNat (xy.take 9)
+  let y := wordsNat ((xy.drop 9).take 9)
+  x < p521 ∧ y < p521 ∧ some (x, y) = P
+
+/-- The nine-limb coordinates of `represents_p521` in s2n-bignum. -/
+def p521Jacobian (P : nist.Point) (xyz : List Aeneas.Std.U64) : Prop :=
+  let x := wordsNat (xyz.take 9)
+  let y := wordsNat ((xyz.drop 9).take 9)
+  let z := wordsNat ((xyz.drop 18).take 9)
+  x < p521 ∧ y < p521 ∧ z < p521 ∧ nist.ofJacobian p521 x y z = P
+
 end rind.spec

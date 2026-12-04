@@ -2024,6 +2024,29 @@ assembly=(
     --opaque 'crate::high::curve::_::oid'
     --opaque 'crate::mid::p384::_::new_random'
     --opaque 'crate::mid::p521::_::_'
+    --start-from crate::low::generic::edwards25519_msm::sum_columns
+    --start-from crate::mid::p256::JacobianMontPoint::public_straus
+    --start-from crate::mid::p384::JacobianMontPoint::public_straus
+    --start-from crate::mid::p521::JacobianPoint::public_straus
+    --include 'crate::mid::p521::JacobianPoint::public_straus'
+    --include 'crate::mid::p521::JacobianPoint::public_add_column'
+    --include 'crate::mid::p521::JacobianPoint::public_add_digit'
+    --include 'crate::mid::p521::JacobianPoint::public_is_infinity'
+    --include 'crate::mid::p521::JacobianPoint::public_add_affine'
+    --include 'crate::mid::p521::JacobianPoint::infinity'
+    --include 'crate::mid::p521::JacobianPoint::from_affine'
+    --include 'crate::mid::p521::JacobianPoint::add_affine'
+    --include 'crate::mid::p521::JacobianPoint::double'
+    --include 'crate::mid::p521::JacobianPoint::x'
+    --include 'crate::mid::p521::JacobianPoint::y'
+    --include 'crate::mid::p521::JacobianPoint::z'
+    --include 'crate::mid::p521::AffinePoint::x'
+    --include 'crate::mid::p521::AffinePoint::y'
+    --include 'crate::mid::p521::AffinePoint::negate_y'
+    --include 'crate::mid::p521::FieldElement::sqr'
+    --include 'crate::mid::p521::FieldElement::mul'
+    --include 'crate::mid::p521::FieldElement::negate'
+    --include 'crate::mid::p521::FieldElement::public_eq'
     --include 'crate::mid::p521::_::BYTES'
     --start-from crate::mid::mlkem::sample_cbd2
     --start-from crate::mid::mlkem::sample_cbd3
@@ -2325,6 +2348,10 @@ extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" \
     --include crate::low::x86_64::adx_mux::bignum_montsqr_p384 \
     --include crate::low::x86_64::adx_mux::bignum_tomont_p384 \
     --include crate::low::x86_64::adx_mux::p384_montjadd \
+    --include crate::low::x86_64::adx_mux::p521_jdouble \
+    --include crate::low::x86_64::adx_mux::p521_jmixadd \
+    --include crate::low::x86_64::adx_mux::bignum_mul_p521 \
+    --include crate::low::x86_64::adx_mux::bignum_sqr_p521 \
     --include crate::low::x86_64::adx_mux::p384_montjdouble \
     --include crate::low::x86_64::adx_mux::p384_montjmixadd \
     --include crate::low::x86_64::adx_mux::p384_montjscalarmul \
