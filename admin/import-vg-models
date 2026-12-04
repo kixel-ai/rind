@@ -84,6 +84,10 @@ ROOTS = [
     "VerifiedGarbage.Impl.Zeroize.X86_64",
     "VerifiedGarbage.Spec.MlKem.Contract",
     "VerifiedGarbage.Spec.MlKem.EncapsH",
+    # AES-CBC's contracts, whose decryption contract
+    # proofs/verified-garbage/RindIsa/Spec/Cbc.lean restates for a key
+    # schedule of the equivalent inverse cipher, as rind's AES-NI keys hold it.
+    "VerifiedGarbage.Spec.Cbc.Contract",
 ]
 
 IMPORT = re.compile(r"^(?:public )?(?:meta )?import (VerifiedGarbage\.[A-Za-z0-9_.]+)\b", re.M)

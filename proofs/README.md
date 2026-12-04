@@ -41,6 +41,7 @@ and the lemmas Mathlib and Aeneas prove:
 | Charon and Aeneas, with Aeneas's models of `core` and `Rind/Core.lean`'s | the Lean translation computes what the Rust does; drops are ignored | upstream's tests only |
 | Hand models of Rust Aeneas cannot translate, below | each computes what the Rust it quotes does | `admin/prove` fails when a quote no longer matches the source; [the hand-model quest](/quest/m4/verified/aeneas-fn-pointers.md) retires them |
 | Transliterated specs: FIPS 180-4, RFCs, s2n-bignum's, Vale's, SymCrypt's, and VG's FIPS 204 | each is the standard it names | [`admin/spec-tests`](#the-spec-tests) runs each on published vectors and random inputs |
+| Contracts of routines rind adds to VG's, `verified-garbage/RindIsa/Spec/` | each states what a caller of the routine relies on, as VG's `Spec/` does | review; `RindIsa/Spec/Cbc.lean`'s decryption contract is VG's `aesDecryptContract` but for the key schedule it reads, which its `#guard`s check against the schedules rind's AES-NI decryption keys hold |
 | Intrinsic models, `Rind/X86_64/Simd.lean` and `Rind/Aarch64/Neon.lean` | each computes what its instruction does | `admin/simd-vectors.rs`, `admin/neon-vectors.rs`, and `admin/avx512-vectors.rs` run it on hardware |
 | Imported theorems restated as axioms, below | an upstream proof is about the Rust wrapper's arguments and result | each docstring cites the theorem at the pinned revision, [the composition rule](/quest/m4/verified/README.md#composition-rule) bounds what it says, and for VG's, `admin/vg-binding` |
 | Assembly's object code | rind's build emits the instructions a proof is about, assembler and linker included | `admin/prove bytes`, `admin/prove lean`, and `admin/vg-bytes` compare the bytes |
@@ -377,6 +378,13 @@ those inputs, in any worktree, restores in under a second.
   The generated `Rind/Armv7/Sha.lean` then proves the SHA-256 `Hash` impl,
   including streaming updates and finalization. Each call's slice fits the
   32-bit address space, while the accumulated byte count can exceed it.
+  `Rind/Armv7/DigestApi.lean` composes that proof through the public digest
+  dispatch. `sha256_context` covers the `SHA256` static, `Context::new`, any
+  partition of a message into `update` calls, and the bytes `finish` returns
+  through `Digest::as_ref`. It also shows `finish` resets the context for
+  reuse. `admin/prove` derives its dispatch model from the x86_64 model whose
+  Rust quotes it checks. `Rind/Armv7/Axioms.lean` checks the new theorems use
+  only the existing SHA-256 assembly restatements beyond Lean's axioms.
 - `armv7/sha512_armv4.ml`: `SHA512_BLOCK_DATA_ORDER_NEON_SUBROUTINE_CORRECT`,
   rind's proof that aws-lc's `sha512_block_data_order_neon` in
   `low::arm::sha_armv4`, which armv7 runs where the CPU has NEON, stores to
@@ -450,6 +458,23 @@ those inputs, in any worktree, restores in under a second.
   `VPAES_ENCRYPT_KEY_TO_BSAES_SAFE` proves that the round count and
   public addresses determine the trace and all memory accesses stay in
   bounds.
+- `BSAES_ENCRYPT8_CORE_CORRECT` in `armv7/bsaes_ctr32.ml` proves that aws-lc's
+  `_bsaes_encrypt8_alt`, the bitsliced cipher `bsaes_ctr32_encrypt_blocks`
+  in `low::arm::vpaes_armv7` runs on each eight counter blocks, returns
+  FIPS 197's cipher of each block, `aes_fips_cipher` of
+  `armv7/aes_cipher_spec.ml` (which `vpaes_encrypt.ml` states its rounds in
+  too), from its entry to its return, given the blocks and round key 0 in
+  `bsaes_round_key` form, the middle round keys bitsliced as
+  `_bsaes_key_convert` stores them, and after them the last round key in
+  memory order, xored with 0x63 as `bsaes_ctr32_encrypt_blocks` stores it;
+  the keys carry the S-box's xor with 0x63. Each block of the code is a theorem of its own: the S-box circuit's
+  outputs are checked against FIPS 197's S-box by a 256-entry truth table
+  per output bit, the bitslice, MixColumns, key xors, and unbitslice bit by
+  bit, and each round's byte orders against FIPS 197's rounds lane by lane.
+  `admin/prove` extracts the code from `_bsaes_decrypt8` through
+  `bsaes_ctr32_encrypt_blocks`, since `bsaes_cbc_encrypt` between them
+  calls `_bsaes_decrypt8`. `_bsaes_key_convert`, the CTR routine around
+  the two, and its trace remain open.
 - `armv7/x25519_neon.ml`: `X25519_NEON_SUBROUTINE_CORRECT`, rind's proof
   that BoringSSL's `x25519_NEON` in `low::arm::curve25519`, SUPERCOP's
   `neon2` Montgomery ladder, which armv7 runs for X25519's shared secret
@@ -903,7 +928,10 @@ none, do not.
   partial reduction both keep the accumulator below `5 · 2^128` with, and
   memory as bytes.
   `PolyHashAdModel` proves the limbs aws-lc's `poly_mul` computes are that
-  reduction of the product, and `PolyHashAdAsm` runs the program's blocks.
+  reduction of the product (`limbs_reduceT` the reduction alone, which its
+  `mulx` multiply shares), and `PolyHashAdAsm` runs the program's blocks,
+  the add of a block from any memory operand built on registers other than
+  `r10`, which the add changes (`addAt_ok`), among them.
   No axiom restates it yet: the proofs of seal and open that inline it will.
 
 - `Rind/X86_64/GcmInitAvx2.lean`: `gcm_init_vpclmulqdq_avx2_correct`, that
@@ -1020,6 +1048,23 @@ none, do not.
   nonce, message, and AAD: `check` accepts each program, which the kernel
   computes. That they compute RFC 8439's seal and open, part of `OnePass`,
   is not yet proven.
+
+- `Rind/X86_64/ChaCha20Poly1305Poly.lean`: the first part of that proof,
+  Poly1305's block step. `admin/chacha20poly1305-x86/generate` names its
+  parts in the programs wherever each is one run of instructions: the add
+  of a block and the bit above it, from memory (`PolyHashAd.addAt o`) or,
+  for the last, partial block, from `(r13, r14)` (`PolyHashAd.addTail`),
+  then aws-lc's multiply-and-reduce, by `mul` (`PolyHashAd.mul`, as
+  `poly_hash_ad_internal` runs it) or by `mulx` (`polyMulx`). The
+  multiplies aws-lc spreads among ChaCha20's rounds stay unnamed.
+  `Multiplies` is what both multiplies leave, `reduce` of the product, and
+  `hash_ok` and `hashTail_ok` run a block hashed from memory and the partial
+  one, by either: from an accumulator in `(r10, r11, r12)` below
+  `5 · 2^128` that is `a` modulo `p`, and `r` at `rbp`, each word below
+  `2^60`, they leave one below `5 · 2^128` again that is RFC 8439's next,
+  `(a + m + 2^128) · r` modulo `p` for `m` the block as a number, and change
+  no memory. `Rind/Poly1305Limbs.lean`'s `reduce_block` is that step as
+  numbers, which the x86_64 and aarch64 proofs share.
 
 ## curve25519-dalek's proofs
 
@@ -2377,7 +2422,8 @@ CPU-feature checks find what VG's IFMA routines need there, which Zen 4's
 open of fewer than 512, or find SSE4.1 but not that and
 `OnePass` holds, that rind's structured copies of aws-lc's one-pass routines,
 each half, compute RFC 8439's AEAD, which no proof covers yet;
-`Rind/X86_64/ChaCha20Poly1305Asm.lean` proves the copies constant-time, and
+`Rind/X86_64/ChaCha20Poly1305Asm.lean` proves the copies constant-time,
+`Rind/X86_64/ChaCha20Poly1305Poly.lean` their Poly1305 block step, and
 [the ChaCha20-Poly1305 quest](/quest/m4/verified/chacha20-poly1305-x86/aead.md)
 owns the rest, on rind's x86_64 model against `Rind/Spec.lean`. On CPUs with IFMA, but for Zen 4 at the
 short lengths above, they rest instead on
@@ -2921,7 +2967,9 @@ beyond Lean's own.
   `Rind/P256Group.lean`: that `p256` is prime, by a Pratt certificate;
   `Rind/N256Prime.lean`: that `n256` is prime; `Rind/P256Multiples.lean`: the
   group laws and multiples ECDSA's twin multiplication relies on;
-  `Rind/P384Multiples.lean`: the same for P-384.
+  `Rind/P384Multiples.lean`: the same for P-384; `Rind/P521Group.lean`: that
+  `p521` is prime, by Lucas–Lehmer, `n521` is prime, by a Pratt certificate,
+  and G and its multiples by [1, n) are finite points of order n.
 - `Rind/Edwards.lean`: the twisted Edwards group law, from the Beneficial AI
   Foundation's curve25519-dalek simulation under the MIT license;
   `Rind/Ed25519Group.lean`: that `d` is a non-square, so `edMul` and `edPow`
@@ -2940,7 +2988,7 @@ beyond Lean's own.
   writes from it, and `Rind/X86_64/P521Msm.lean`, on both targets: that each
   NIST curve's `public_sum` returns each point times its scalar, summed, in
   Mathlib's group of the curve's points. P-521's file also proves its point
-  operations over s2n-bignum's routines and its prime by Lucas–Lehmer.
+  operations over s2n-bignum's routines.
 - `Rind/X86_64/P256Dispatch.lean`, `Rind/X86_64/P256Agree.lean`, and
   `Rind/X86_64/P256.lean`: the hand model of P-256's key generation, and the
   P-256 agreement and key generation proofs, on both targets.
