@@ -579,21 +579,26 @@ fn use_avx512_kernel(encrypt: bool, key: &HwKey, zen5: bool, len: usize) -> bool
 }
 
 /// The message length from which pyca/verified-garbage's AES-GCM seals and
-/// opens on the AVX-512 tier, where it runs. On Zen 5 (a Ryzen 9 9950X),
-/// under rind's glue and a 32-byte AAD, its seals took 1.05-1.10x the time of
-/// BoringSSL's 512-bit kernel at 4 and 5 KB and 0.85-1.01x from 6 to 64 KB,
-/// and its opens 0.96-1.07x and 0.87-1.00x; at 2 and 3 KB both took
-/// 1.02-1.25x. In that benchmark the by-16 path handled lengths below 2 KB,
-/// where VG took up to 1.56x its time.
-/// Preparing its key context doubles key setup (75-95 to 160-190 ns), so a
-/// key makes it on its first message this long. On Granite Rapids
+/// opens on the AVX-512 tier, where it runs. On Zen 5 (a Ryzen 9 9950X), under
+/// rind's glue and a 13-byte AAD, with AES-128 and AES-256, its seals took
+/// 0.98-0.99x the time of BoringSSL's 512-bit kernel at 9 KB and 0.92-0.94x at
+/// 16 KB, and its opens 0.96-0.99x and 0.91-0.96x; from 6 to 8 KB its seals
+/// took 1.02-1.05x and its opens 0.98-1.03x, and from 2 to 5 KB both
+/// 1.06-1.33x. Preparing its key context doubles key setup (75-95 to 160-190
+/// ns), so a key makes it on its first message this long. On Granite Rapids
 /// ([kixel-ai/rind#955](https://github.com/kixel-ai/rind/pull/955)) it lost
 /// below 12 KB and won above only with AES-128 and AES-192, so it runs on no
 /// other CPU.
-const VG_FROM: usize = 6144;
+const VG_FROM: usize = 9216;
 
 /// How many message bytes rind's copies of BoringSSL's 256-bit kernels need to beat the AVX
 /// path, whose single blocks are quicker for short messages.
+///
+/// On Arrow Lake, under the same rind glue, aws-lc's `aesni_gcm_{en,de}crypt`
+/// and Vale's six-block AES-CTR/GHASH kernels took 0.73 to 0.83× the time of
+/// BoringSSL's VAES AVX2 kernel on E-cores and 1.37 to 1.74× on P-cores at
+/// 1350 B, 16 KB, and in rustls bulk transfers. Keep BoringSSL on both core
+/// types to retain the P-core speedup with feature-based dispatch.
 const VAES_AVX2_MINIMUM_CIPHER_LEN: usize = 16 * 16;
 
 /// The message length from which Vale's AES-GCM seals on the AVX tier, which
@@ -784,8 +789,8 @@ mod tests {
                 .collect()
         };
         for (key_len, seals, opens) in ZEN5_EDGES {
-            let key = bytes(key_len, 1);
-            ct::secret_slice(&key);
+            let mut key = bytes(key_len, 1);
+            ct::secret_slice(&mut key);
             let fast = AesKey::new(&key);
             let h = fast.encrypt_block(&[0; 16]);
             let fast_table = GhashTable::new(u128::from_be_bytes(h));
@@ -853,17 +858,17 @@ mod tests {
                     let mut want = plain.clone();
                     let want_tag =
                         ct::into_public(seal(&fast, &fast_table, &nonce, &aad, &mut want));
-                    ct::public_slice(&want);
+                    ct::public_slice(&mut want);
                     for (key, table) in &slow {
                         let mut got = plain.clone();
                         let tag = ct::into_public(seal(key, table, &nonce, &aad, &mut got));
-                        ct::public_slice(&got);
+                        ct::public_slice(&mut got);
                         let what = format!("{key_len} {aad_len} {msg_len}");
                         assert_eq!(got, want, "{what}");
                         assert_eq!(tag, want_tag, "{what}");
 
                         let valid = open(key, table, &nonce, &aad, &mut got, &want_tag);
-                        ct::public_slice(&got);
+                        ct::public_slice(&mut got);
                         assert!(ct::into_public(valid), "{what}");
                         assert_eq!(got, plain, "{what}");
 
@@ -894,8 +899,8 @@ mod tests {
                 .collect()
         };
         for key_len in [16, 24, 32] {
-            let key = bytes(key_len, 1);
-            ct::secret_slice(&key);
+            let mut key = bytes(key_len, 1);
+            ct::secret_slice(&mut key);
             let fast = AesKey::new(&key);
             let h = fast.encrypt_block(&[0; 16]);
             let mut paths = vec![(
@@ -930,18 +935,18 @@ mod tests {
                         let aad = bytes(17, 2);
                         let plain = bytes(msg_len, 3);
                         let what = format!("{key_len} {start:x?} {msg_len}");
-                        let (want, want_tag) =
+                        let (mut want, want_tag) =
                             gcm_model(|b| key.encrypt_block(b), &y0, &aad, &plain);
-                        ct::public_slice(&want);
+                        ct::public_slice(&mut want);
 
                         let mut got = plain.clone();
                         let tag = tagged_from::<true>(key, table, y0, &aad, &mut got);
-                        ct::public_slice(&got);
+                        ct::public_slice(&mut got);
                         assert_eq!(got, want, "{what}");
                         assert_eq!(ct::into_public(tag), ct::into_public(want_tag), "{what}");
 
                         let tag = tagged_from::<false>(key, table, y0, &aad, &mut got);
-                        ct::public_slice(&got);
+                        ct::public_slice(&mut got);
                         assert_eq!(got, plain, "{what}");
                         assert_eq!(ct::into_public(tag), ct::into_public(want_tag), "{what}");
                     }

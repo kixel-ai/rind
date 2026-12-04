@@ -1531,10 +1531,42 @@ const CURVES: &[Curve] = &[
         verify: &rind::ecdsa::verify::P384_SHA384_FIXED,
         hash: &rind::digest::SHA384,
     },
+    Curve {
+        name: "p521",
+        cavp: "P-521",
+        wycheproof: "secp521r1",
+        len: 66,
+        order: "01fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa51868783bf2f966b7fcc0148f709a5d03bb5c9b8899c47aebb6fb71e91386409",
+        ecdh: &rind::agreement::ECDH_P521,
+        sign: &rind::ecdsa::sign::P521_SHA512_FIXED,
+        verify: &rind::ecdsa::verify::P521_SHA512_FIXED,
+        hash: &rind::digest::SHA512,
+    },
 ];
 
 fn curve(cavp: &str) -> Option<&'static Curve> {
     CURVES.iter().find(|c| c.cavp == cavp)
+}
+
+/// FIPS 186-5's bits2int: a digest's leftmost bits, as many as `c`'s order
+/// has, as big-endian bytes.
+fn bits2int(c: &Curve, digest: &[u8]) -> Vec<u8> {
+    let order = unhex(c.order);
+    let bits = 8 * c.len - order[0].leading_zeros() as usize;
+    if 8 * digest.len() <= bits {
+        return digest.to_vec();
+    }
+    let e = &digest[..c.len];
+    let shift = 8 * c.len - bits;
+    if shift == 0 {
+        return e.to_vec();
+    }
+    (0..c.len)
+        .map(|i| {
+            let hi = if i == 0 { 0 } else { e[i - 1] << (8 - shift) };
+            hi | e[i] >> shift
+        })
+        .collect()
 }
 
 /// A number's `len` big-endian bytes, as hex, from hex of any length.
@@ -1594,17 +1626,21 @@ fn nist(run: &mut Run) {
             Vector,
             rel,
             &["ec-base", c.name, &d],
-            &format!("{} {}", rec.h("QIUTx"), rec.h("QIUTy")),
+            &format!(
+                "{} {}",
+                fixed(rec.s("QIUTx"), c.len),
+                fixed(rec.s("QIUTy"), c.len)
+            ),
         );
         let got = run.ask(
             Vector,
             &["ec-mul", c.name, &d, &rec.h("QCAVSx"), &rec.h("QCAVSy")],
         );
-        if pair(&got, c.len).map(|(x, _)| x) != Some(&rec.h("ZIUT")) {
+        let z = fixed(rec.s("ZIUT"), c.len);
+        if pair(&got, c.len).map(|(x, _)| x) != Some(&z) {
             run.fail(format!(
-                "{rel} {}: ec-mul\n  spec: {got}\n  want: {}",
+                "{rel} {}: ec-mul\n  spec: {got}\n  want: {z}",
                 rec.s("COUNT"),
-                rec.h("ZIUT")
             ));
         }
     }
@@ -1618,7 +1654,11 @@ fn nist(run: &mut Run) {
             Vector,
             rel,
             &["ec-base", c.name, &h(d)],
-            &format!("{} {}", rec.h("Qx"), rec.h("Qy")),
+            &format!(
+                "{} {}",
+                fixed(rec.s("Qx"), c.len),
+                fixed(rec.s("Qy"), c.len)
+            ),
         );
     }
     // A key's validity: on the curve, the spec answers its own point.
@@ -1717,7 +1757,7 @@ fn ecdsa(run: &mut Run) {
         let Some((c, Some(hash))) = rec.curve() else {
             continue;
         };
-        if hash != if c.len == 32 { "SHA-256" } else { "SHA-384" } {
+        if hash != format!("SHA-{}", 8 * c.hash.output_len()) {
             continue;
         }
         let words = w(&[
@@ -1737,7 +1777,11 @@ fn ecdsa(run: &mut Run) {
         verdict(run, rel, &r(&words), want, &["offcurve"]);
     }
     for c in CURVES {
-        let file = format!("ecdsa_{}_sha{}_p1363_test", c.wycheproof, 8 * c.len);
+        let file = format!(
+            "ecdsa_{}_sha{}_p1363_test",
+            c.wycheproof,
+            8 * c.hash.output_len()
+        );
         for (g, t) in wycheproof(run, &file) {
             let sig = unhex(js(&t, "sig"));
             if sig.len() != 2 * c.len {
@@ -1762,14 +1806,13 @@ fn ecdsa(run: &mut Run) {
             );
         }
     }
-    // Signing from a given nonce, with the digest cut to the order's length.
+    // Signing from a given nonce, with the digest cut to the order's bits.
     let rel = "aws-lc/crypto/fipsmodule/ecdsa/ecdsa_sign_tests.txt";
     for rec in records(run, rel) {
         let Some(c) = curve(rec.s("Curve")) else {
             continue;
         };
-        let e = rec.bytes("Digest");
-        let e = hex(&e[..e.len().min(c.len)]);
+        let e = hex(&bits2int(c, &rec.bytes("Digest")));
         run.check(
             Vector,
             rel,
