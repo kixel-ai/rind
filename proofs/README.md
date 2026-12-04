@@ -321,6 +321,7 @@ those inputs, in any worktree, restores in under a second.
   `h*r² + m`, including the high bit of each full block. `POLY1305_RUN_FIELD`
   proves these equations modulo the prime. With 28-bit accumulator limbs
   and 27-bit table limbs, consuming a pair leaves all limbs below 2²⁷.
+  The blocks routine restores SP and the callee-saved NEON registers Q4–Q7.
   A call that consumes zero pairs preserves the incoming accumulator.
   In Lean, `Rind/Armv7/Poly1305Mac.lean`'s `mac_spec` proves that the
   Aeneas translation of the Rust constructor, any sequence of `add_bytes`
