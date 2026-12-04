@@ -1,81 +1,19 @@
 import Rind.NistGroup
 import Rind.Pratt
+import Mathlib.NumberTheory.LucasLehmer
 
 /-!
 # P-521's group
 
-P-521's field prime and group order are prime, by Pratt certificates over the
-primes HOL Light's `PRIME_P521` and `PRIME_N521` list, and n·G is infinity,
-so G and its multiples by [1, n) have order n. `Rind.NistGroup` then gives
+P-521's field prime is a Mersenne prime, by the Lucas–Lehmer test, its group
+order is prime, by a Pratt certificate over the primes HOL Light's `PRIME_N521`
+lists, and n·G is infinity, so G and its multiples by [1, n) have order n. `Rind.NistGroup` then gives
 `p521Add` as Mathlib's group law.
 -/
-
--- `p521` is 2 ^ 521 - 1, which `simp` and `decide` evaluate only past this.
-set_option exponentiation.threshold 521
 
 namespace rind.spec
 
 namespace p521Prime
-
-theorem prime_34110701 : Nat.Prime 34110701 :=
-  prime_of_lucas 15 [(2, 2), (5, 2), (13, 1), (19, 1), (1381, 1)]
-    (by decide +kernel)
-    ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num, trivial⟩
-
-theorem prime_308761441 : Nat.Prime 308761441 :=
-  prime_of_lucas 17 [(2, 5), (3, 1), (5, 1), (13, 1), (49481, 1)]
-    (by decide +kernel)
-    ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num, trivial⟩
-
-theorem prime_2400573761 : Nat.Prime 2400573761 :=
-  prime_of_lucas 3 [(2, 6), (5, 1), (13, 1), (347, 1), (1663, 1)]
-    (by decide +kernel)
-    ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num, trivial⟩
-
-theorem prime_65427463921 : Nat.Prime 65427463921 :=
-  prime_of_lucas 17 [(2, 4), (3, 1), (5, 1), (7, 1), (13, 1), (2995763, 1)]
-    (by decide +kernel)
-    ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num, trivial⟩
-
-theorem prime_108140989558681 : Nat.Prime 108140989558681 :=
-  prime_of_lucas 17 [(2, 3), (3, 2), (5, 1), (13, 1), (683, 1), (1433, 1), (23609, 1)]
-    (by decide +kernel)
-    ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num, trivial⟩
-
-theorem prime_2534364967 : Nat.Prime 2534364967 :=
-  prime_of_lucas 3 [(2, 1), (3, 1), (7, 2), (8620289, 1)]
-    (by decide +kernel)
-    ⟨by norm_num, by norm_num, by norm_num, by norm_num, trivial⟩
-
-theorem prime_145295143558111 : Nat.Prime 145295143558111 :=
-  prime_of_lucas 7 [(2, 1), (3, 2), (5, 1), (7, 2), (13, 1), (2534364967, 1)]
-    (by decide +kernel)
-    ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num, prime_2534364967, trivial⟩
-
-theorem prime_24098228377 : Nat.Prime 24098228377 :=
-  prime_of_lucas 7 [(2, 3), (3, 1), (109, 1), (9211861, 1)]
-    (by decide +kernel)
-    ⟨by norm_num, by norm_num, by norm_num, by norm_num, trivial⟩
-
-theorem prime_674750394557 : Nat.Prime 674750394557 :=
-  prime_of_lucas 2 [(2, 2), (7, 1), (24098228377, 1)]
-    (by decide +kernel)
-    ⟨by norm_num, by norm_num, prime_24098228377, trivial⟩
-
-theorem prime_361725589517273017 : Nat.Prime 361725589517273017 :=
-  prime_of_lucas 17 [(2, 3), (3, 1), (7, 1), (3191, 1), (674750394557, 1)]
-    (by decide +kernel)
-    ⟨by norm_num, by norm_num, by norm_num, by norm_num, prime_674750394557, trivial⟩
-
-theorem prime_173308343918874810521923841 : Nat.Prime 173308343918874810521923841 :=
-  prime_of_lucas 3 [(2, 8), (5, 1), (13, 1), (28793, 1), (361725589517273017, 1)]
-    (by decide +kernel)
-    ⟨by norm_num, by norm_num, by norm_num, by norm_num, prime_361725589517273017, trivial⟩
-
-theorem prime_p521 : Nat.Prime p521 :=
-  prime_of_lucas 3 [(2, 1), (3, 1), (5, 2), (11, 1), (17, 1), (31, 1), (41, 1), (53, 1), (131, 1), (157, 1), (521, 1), (1613, 1), (2731, 1), (8191, 1), (42641, 1), (51481, 1), (61681, 1), (409891, 1), (858001, 1), (5746001, 1), (7623851, 1), (34110701, 1), (308761441, 1), (2400573761, 1), (65427463921, 1), (108140989558681, 1), (145295143558111, 1), (173308343918874810521923841, 1)]
-    (by decide +kernel)
-    ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num, prime_34110701, prime_308761441, prime_2400573761, prime_65427463921, prime_108140989558681, prime_145295143558111, prime_173308343918874810521923841, trivial⟩
 
 theorem prime_1458105463 : Nat.Prime 1458105463 :=
   prime_of_lucas 3 [(2, 1), (3, 5), (11, 1), (311, 1), (877, 1)]
@@ -169,8 +107,11 @@ theorem prime_n521 : Nat.Prime n521 :=
 
 end p521Prime
 
-/-- `PRIME_P521`. -/
-theorem p521_prime : Nat.Prime p521 := p521Prime.prime_p521
+/-- `PRIME_P521`: 2⁵²¹ - 1 passes the Lucas–Lehmer test, which Mathlib's
+`norm_num` extension runs. -/
+theorem p521_prime : Nat.Prime p521 := by
+  rw [show p521 = mersenne 521 by unfold mersenne p521; decide +kernel]
+  exact lucas_lehmer_sufficiency _ (by norm_num) (by norm_num)
 
 /-- `PRIME_N521`. -/
 theorem n521_prime : Nat.Prime n521 := p521Prime.prime_n521
