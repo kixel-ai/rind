@@ -1,7 +1,8 @@
 # Can a Cargo patch move a RustCrypto dependency tree to rind?
 
 rind supports explicit RustCrypto trait adapters. The maintainer dropped the
-general-purpose Cargo patch product after testing three consumer trees.
+general-purpose Cargo patch product after the three consumer trials below.
+[Maintainer decision](https://github.com/kixel-ai/rind/pull/1443#issuecomment-7395269311)
 
 One patch entry moved SHA-512 signing in ed25519-dalek to rind. Another
 moved all the AES-GCM in rust-hpke, including its RFC 9180 test vectors.
@@ -49,12 +50,13 @@ SSH has no benchmark target at the tested commit.
 
 ## Reproducing the comparison
 
-Use [the measured rind checkout](https://github.com/kixel-ai/rind/tree/413d782c54a97d88de8b683dc1cc4b08111ffee1/patch)
-and the linked upstream commits with their lockfiles. For the standalone dalek
-run, copy the tag's `ed25519-dalek/` and its root lockfile outside the
-workspace. Use `cargo update -p digest --precise 0.11.3` there for the
-adapter's minimum. For HPKE, use
-`cargo update -p curve25519-dalek --precise 5.1.0` before both runs.
+Extract the [measured rind source archive](https://github.com/kixel-ai/rind/archive/413d782c54a97d88de8b683dc1cc4b08111ffee1.tar.gz).
+Use its `patch/sha2` and `patch/aes-gcm` directories for the absolute paths
+below. Start each consumer from the linked upstream commit and its lockfile.
+For standalone dalek, copy the tag's `ed25519-dalek/` and its root lockfile
+outside the workspace, then run `cargo update -p digest --precise 0.11.3`.
+For both standalone dalek and HPKE, run
+`cargo update -p curve25519-dalek --precise 5.1.0` before the control.
 Save the control lockfile and restore it for each experiment.
 
 ```toml
