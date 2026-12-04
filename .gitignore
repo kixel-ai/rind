@@ -111,6 +111,7 @@ proofs/Rind/Aarch64/P256Signature.lean
 proofs/Rind/Aarch64/P256Sum.lean
 proofs/Rind/Aarch64/P384Ecdsa.lean
 proofs/Rind/Aarch64/P384Signature.lean
+proofs/Rind/Aarch64/KeyLoad.lean
 proofs/Rind/Aarch64/P384Sum.lean
 proofs/Rind/Aarch64/P521Msm.lean
 proofs/Rind/X86_64/P384Sum.lean
@@ -142,6 +143,7 @@ proofs/Rind/Armv7/ChaCha20.lean
 proofs/Rind/Armv7/CtEqual.lean
 proofs/Rind/Armv7/Blockwise.lean
 proofs/Rind/Armv7/DigestAlgorithm.lean
+proofs/Rind/Armv7/DigestDispatch.lean
 proofs/Rind/Armv7/Sha.lean
 proofs/Rind/Armv7/Sha512Context.lean
 proofs/Rind/Armv7/AeadDispatch.lean

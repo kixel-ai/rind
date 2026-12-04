@@ -91,11 +91,15 @@ def load13 : List Instr :=
 /-- The 13-byte AAD, times `r`. -/
 def fast : List Instr := load13 ++ mul
 
-/-- Add the 16-byte block at `rcx`, with the one bit above. -/
-def addBlock : List Instr :=
-  [.vg (.alu .add .r10 (.mem (m .rcx 0))),
-   .vg (.alu .adc .r11 (.mem (m .rcx 8))),
+/-- Add the 16-byte block at `o`, with the one bit above: seal and open add
+each block so, from wherever they read it. -/
+def addAt (o : MemOp) : List Instr :=
+  [.vg (.alu .add .r10 (.mem o)),
+   .vg (.alu .adc .r11 (.mem { o with disp := o.disp + 8 })),
    .vg (.alu .adc .r12 (.imm 1))]
+
+/-- Add the 16-byte block at `rcx`, with the one bit above. -/
+def addBlock : List Instr := addAt (m .rcx 0)
 
 /-- Step to the next block, and compare what is left with 16 bytes. -/
 def next : List Instr :=
