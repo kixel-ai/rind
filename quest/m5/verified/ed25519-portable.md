@@ -8,7 +8,7 @@ Ed25519 on rind's portable backend earns the ✓, from the signature API down to
 
 Planned with the maintainer on 2026-11-27 (`/quest-run`), from [kixel-ai/rind#1132](https://github.com/kixel-ai/rind/pull/1132).
 
-- `Rind/Armv7/Ed25519.lean` proves armv7's six Ed25519 theorems over BAIF's dalek theorems. The portable backend runs the same glue over dalek's serial backend. Carry the proof over with the target renamed, as x25519-portable plans for X25519.
+- `Rind/Armv7/Ed25519.lean` proves armv7's six Ed25519 theorems over dalek's theorems. The portable backend runs the same glue over dalek's serial backend. Carry the proof over with the target renamed, consuming the checked vendored dalek proofs from [baif-dalek-proofs](/quest/m5/verified-armv7/baif-dalek-proofs.md) for `64bit-tables` as well as `32bit-tables` (or restating them if this lands first, for `baif-dalek-proofs` to replace), as x25519-portable plans for X25519.
 - `admin/dalek-closure` must also compare the definitions reached in `64bit-tables`, since the portable backend builds that configuration on 64-bit targets. Share that extension with x25519-portable, whichever lands first.
 - The portable backend's SHA-512 is Rust that has to be proven, or already is. The proof doesn't take armv7's `sha512-armv4` assumption.
 
