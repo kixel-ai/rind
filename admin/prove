@@ -2201,7 +2201,9 @@ to_lean() {
 # armv7's translation reaches the header-protection API, ChaCha20's the one
 # armv7 path that is Rust down to code a proof covers; the AES-GCM API, from
 # its `aead::Key` cipher impl down to the bitsliced AES and integer GHASH a
-# CPU with neither NEON nor the crypto extension runs, with ChaCha20-Poly1305
+# CPU with neither NEON nor the crypto extension runs and the wrappers around
+# aws-lc's crypto-extension AES and GHASH routines, which
+# `Rind/Armv7/AesHw.lean` and `GhashV8.lean` state, with ChaCha20-Poly1305
 # below its cipher impl opaque, since `aead::Key` holds it; the agreement API,
 # down to the curve25519-dalek functions X25519 runs on a CPU without NEON,
 # and for the public key on every CPU, and to `low::arm::curve25519::ladder_neon`,
