@@ -10,16 +10,29 @@ on:
   workflow_dispatch:
     inputs:
       jobs:
-        description: Job IDs to run, space-separated, in workflow order, each optionally narrowed to rows as `job:value,...`; empty runs all
+        description: Job IDs to run, space-separated, each optionally narrowed to rows as `job:value,...`; empty runs all
         type: string
         default: ""
 
 permissions:
   contents: read
 
-# Dispatches naming different jobs run side by side.
+# Dispatches naming different jobs run side by side. A group cannot sort, so a
+# dispatch of whole jobs keys on which jobs it names, in any order, and one
+# narrowing a job to rows on its text, which only the same spelling matches.
 concurrency:
-  group: ctgrind-${{ github.ref }}-${{ inputs.jobs }}
+  group: >-
+    ctgrind-${{ github.ref }}-${{ contains(inputs.jobs, ':') && inputs.jobs || format('{0}{1}{2}{3}{4}{5}{6}{7}{8}{9}',
+    contains(format(' {0} ', inputs.jobs), ' build ') && 'build ' || '',
+    contains(format(' {0} ', inputs.jobs), ' x86_64-portable ') && 'x86_64-portable ' || '',
+    contains(format(' {0} ', inputs.jobs), ' portable ') && 'portable ' || '',
+    contains(format(' {0} ', inputs.jobs), ' x86_64-sde ') && 'x86_64-sde ' || '',
+    contains(format(' {0} ', inputs.jobs), ' aarch64-portable ') && 'aarch64-portable ' || '',
+    contains(format(' {0} ', inputs.jobs), ' armv7 ') && 'armv7 ' || '',
+    contains(format(' {0} ', inputs.jobs), ' armv7-qemu ') && 'armv7-qemu ' || '',
+    contains(format(' {0} ', inputs.jobs), ' aarch64-qemu ') && 'aarch64-qemu ' || '',
+    contains(format(' {0} ', inputs.jobs), ' binsec ') && 'binsec ' || '',
+    contains(format(' {0} ', inputs.jobs), ' profile ') && 'profile ' || '') }}
   cancel-in-progress: true
 
 env:
