@@ -1,5 +1,6 @@
 import VerifiedGarbage.Spec.MlDsa
 import Rind.MlKemPacking
+import Rind.Spec
 
 /-!
 # FIPS 204's bit packings, bit by bit
@@ -16,6 +17,10 @@ output, which is what a proof of code that shifts and masks words needs:
   `bitlen (a + b)`;
 * `simpleBitPack_bitOf`: bit `k` of `SimpleBitPack(w, b)` is bit
   `k % bitlen b` of coefficient `k / bitlen b`.
+
+For rind's bytes, `bitOf_bv` reads them as the number they encode little-endian,
+so `simpleBitUnpack_leNat` and `bitUnpack_leNat` state each coefficient as that
+number's digits, and `bv_eq_simpleBitPack` a packing as its bits.
 -/
 
 open VG.Spec.MlDsa
@@ -193,5 +198,70 @@ theorem simpleBitPack_length (w : Vector ℕ 256) (b : ℕ) :
   unfold simpleBitPack bitsToBytes
   rw [List.length_map, List.length_range, List.size_toArray, h]
   omega
+
+/-! ## rind's bytes -/
+
+open Aeneas Aeneas.Std rind.spec
+
+/-- Bit `k` of rind's bytes in FIPS 204's order is bit `k` of the number
+they encode little-endian. -/
+theorem bitOf_bv (l : List U8) (k : ℕ) : bitOf (l.map (·.bv)) k = (leNat l).testBit k := by
+  induction l generalizing k with
+  | nil => simp [bitOf, leNat]
+  | cons b l ih =>
+    have e : leNat (b :: l) = 2 ^ 8 * leNat l + b.val := by
+      simp only [leNat, List.map_cons, Nat.ofDigits_cons]
+      ring
+    have hb : b.val < 2 ^ 8 := b.hBounds
+    rw [e, Nat.testBit_two_pow_mul_add _ hb]
+    split_ifs with h
+    · simp only [bitOf, List.map_cons, Nat.div_eq_of_lt h, Nat.mod_eq_of_lt h, List.getD_cons_zero]
+      rfl
+    · obtain ⟨c, rfl⟩ : ∃ c, k = c + 8 := ⟨k - 8, by omega⟩
+      rw [Nat.add_sub_cancel, ← ih c]
+      simp only [bitOf, List.map_cons, Nat.add_div_right _ (by norm_num : 0 < 8), Nat.add_mod_right,
+        List.getD_cons_succ]
+
+/-- Coefficient `i` of `SimpleBitUnpack` of rind's bytes is the `bitlen b`
+bits of the number they encode from bit `i * bitlen b`. -/
+theorem simpleBitUnpack_leNat (l : List U8) (b i : ℕ) (hi : i < n) :
+    (simpleBitUnpack (l.map (·.bv)) b : Vector ℕ n)[i]! =
+      leNat l / 2 ^ (i * bitlen b) % 2 ^ bitlen b := by
+  apply Nat.eq_of_testBit_eq
+  intro t
+  rw [simpleBitUnpack_testBit _ _ _ _ hi, Nat.testBit_mod_two_pow, Nat.testBit_div_two_pow,
+    bitOf_bv, Nat.add_comm t]
+
+/-- Coefficient `i` of `BitUnpack(v, a, b)` of rind's bytes is `b` less the
+`bitlen (a + b)` bits of the number they encode from bit `i * bitlen (a + b)`. -/
+theorem bitUnpack_leNat (l : List U8) (a b i : ℕ) (hi : i < 256) :
+    (bitUnpack (l.map (·.bv)) a b)[i]! =
+      (b : ℤ) - (leNat l / 2 ^ (i * bitlen (a + b)) % 2 ^ bitlen (a + b) : ℕ) := by
+  apply bitUnpack_val _ _ _ _ hi
+  intro t
+  rw [Nat.testBit_mod_two_pow, Nat.testBit_div_two_pow, bitOf_bv, Nat.add_comm t]
+
+/-- Byte strings with the same bits are equal. -/
+theorem eq_of_bitOf (u v : List Byte) (hl : u.length = v.length)
+    (h : ∀ k < 8 * u.length, bitOf u k = bitOf v k) : u = v := by
+  apply List.ext_getElem hl
+  intro i hu hv
+  apply BitVec.eq_of_getLsbD_eq
+  intro t ht
+  have := h (8 * i + t) (by omega)
+  simp only [bitOf, show (8 * i + t) / 8 = i by omega, show (8 * i + t) % 8 = t by omega,
+    List.getD_eq_getElem _ _ hu, List.getD_eq_getElem _ _ hv, BitVec.testBit_toNat] at this
+  exact this
+
+/-- rind's bytes, whose number has bit `k` that of `w`'s coefficient
+`k / bitlen b`, are `SimpleBitPack(w, b)`. -/
+theorem bv_eq_simpleBitPack (out : List U8) (w : Vector ℕ 256) (b : ℕ)
+    (hlen : out.length = 32 * bitlen b)
+    (hbits : ∀ k < 256 * bitlen b, (leNat out).testBit k = (w[k / bitlen b]!).testBit (k % bitlen b)) :
+    out.map (·.bv) = simpleBitPack w b := by
+  apply eq_of_bitOf _ _ (by rw [List.length_map, simpleBitPack_length, hlen])
+  intro k hk
+  rw [List.length_map, hlen] at hk
+  rw [bitOf_bv, hbits k (by omega), simpleBitPack_bitOf w b k (by simp only [n]; omega)]
 
 end rind.spec.mldsa
