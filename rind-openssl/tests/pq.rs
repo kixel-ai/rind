@@ -126,6 +126,33 @@ unsafe extern "C" {
         bio2: *mut *mut BIO,
         size2: usize,
     ) -> c_int;
+    fn EVP_PKEY_get_int_param(pkey: *const EVP_PKEY, name: *const c_char, out: *mut c_int)
+    -> c_int;
+    fn OSSL_PARAM_construct_octet_ptr(
+        name: *const c_char,
+        pointer: *mut *mut c_void,
+        len: usize,
+    ) -> OSSL_PARAM;
+    fn EVP_PKEY_get0_type_name(pkey: *const EVP_PKEY) -> *const c_char;
+    fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;
+}
+
+/// `RTLD_DEFAULT`, which looks a symbol up in every loaded library.
+#[cfg(any(target_os = "linux", target_os = "android"))]
+const RTLD_DEFAULT: *mut c_void = null_mut();
+#[cfg(not(any(target_os = "linux", target_os = "android")))]
+const RTLD_DEFAULT: *mut c_void = -2isize as *mut c_void;
+
+/// The function `name` of the linked OpenSSL, if it has one, looked up as
+/// the program runs so that the binary links against any OpenSSL 3.
+///
+/// # Safety
+///
+/// `F` is the function's type.
+unsafe fn symbol<F: Copy>(name: &CStr) -> Option<F> {
+    assert_eq!(size_of::<F>(), size_of::<*mut c_void>());
+    let found = unsafe { dlsym(RTLD_DEFAULT, name.as_ptr()) };
+    (!found.is_null()).then(|| unsafe { core::mem::transmute_copy(&found) })
 }
 
 /// The errors OpenSSL holds for this thread, taken off its queue.
@@ -1275,5 +1302,442 @@ fn tls13_handshake_over_x25519mlkem768_and_ml_dsa() {
         SSL_CTX_free(server);
         SSL_CTX_free(client);
         X509_free(cert);
+    }
+}
+
+/// Whether the linked OpenSSL is 3.6 or later, whose default provider
+/// reports `security-category` and takes an ML-DSA message in pieces, so
+/// that a test checks rind's against it there and against FIPS 203's and
+/// FIPS 204's values alone on 3.5.
+fn openssl_3_6() -> bool {
+    (unsafe { OpenSSL_version_num() }) >= 0x3060_0000
+}
+
+/// Each key's `security-category`: FIPS 203's and FIPS 204's NIST category
+/// for ML-KEM and ML-DSA, and 0 for X25519 and Ed25519, as OpenSSL 3.6's
+/// default provider reports them, through `EVP_PKEY_get_int_param` and, on
+/// 3.6, `EVP_PKEY_get_security_category`.
+#[test]
+fn security_category_matches_the_default_provider() {
+    type GetCategory = unsafe extern "C" fn(*const EVP_PKEY) -> c_int;
+    let get_category: Option<GetCategory> = unsafe { symbol(c"EVP_PKEY_get_security_category") };
+    assert_eq!(get_category.is_some(), openssl_3_6());
+    let category = |key: &Key| {
+        let mut value = -1;
+        let ok =
+            unsafe { EVP_PKEY_get_int_param(key.0, c"security-category".as_ptr(), &mut value) };
+        unsafe { ERR_clear_error() };
+        (ok == 1).then_some(value)
+    };
+    let ctx = Context::new();
+    let reference =
+        common::openssl_3_5("security_category_matches_the_default_provider (ML-KEM and ML-DSA)");
+    let algorithms = [
+        (c"X25519", 0),
+        (c"ED25519", 0),
+        (c"ML-KEM-512", 1),
+        (c"ML-KEM-768", 3),
+        (c"ML-KEM-1024", 5),
+        (c"ML-DSA-44", 2),
+        (c"ML-DSA-65", 3),
+        (c"ML-DSA-87", 5),
+    ];
+    for (algorithm, expected) in algorithms {
+        if algorithm.to_bytes().starts_with(b"ML-") && !reference {
+            continue;
+        }
+        let ours = ctx.generate(algorithm, Some(RIND), None);
+        assert_eq!(ours.provider(), "rind");
+        assert_eq!(category(&ours), Some(expected), "{algorithm:?}");
+        if let Some(get_category) = get_category {
+            assert_eq!(unsafe { get_category(ours.0) }, expected, "{algorithm:?}");
+            let theirs = ctx.generate(algorithm, Some(DEFAULT), None);
+            assert_eq!(category(&theirs), Some(expected), "{algorithm:?}");
+            assert_eq!(unsafe { get_category(theirs.0) }, expected, "{algorithm:?}");
+        }
+    }
+}
+
+/// A parameter rind reads as an octet string is refused as an
+/// `OSSL_PARAM_OCTET_PTR` exactly where the default provider refuses one:
+/// a generation seed, an ML-DSA context string or test entropy, and the
+/// signature `EVP_PKEY_verify_message_final` checks, which OpenSSL reads
+/// with `OSSL_PARAM_get_octet_string`. Imported keys, which it reads with
+/// `OSSL_PARAM_get_octet_string_ptr`, take either, as `key_params.rs`
+/// checks.
+#[test]
+fn octet_pointers_are_refused_where_the_default_provider_refuses_them() {
+    if !common::openssl_3_5("octet_pointers_are_refused_where_the_default_provider_refuses_them") {
+        return;
+    }
+    let ctx = Context::new();
+    let pointer = |name: &CStr, bytes: &mut [u8], storage: &mut *mut c_void| {
+        *storage = bytes.as_mut_ptr().cast();
+        unsafe {
+            [
+                OSSL_PARAM_construct_octet_ptr(name.as_ptr(), storage, bytes.len()),
+                OSSL_PARAM_construct_end(),
+            ]
+        }
+    };
+    let mut storage = null_mut();
+    for propq in [RIND, DEFAULT] {
+        for algorithm in ML_KEM.iter().chain(&ML_DSA) {
+            let mut seed = vec![7u8; if ML_KEM.contains(algorithm) { 64 } else { 32 }];
+            let params = pointer(c"seed", &mut seed, &mut storage);
+            unsafe {
+                let pctx = non_null(EVP_PKEY_CTX_new_from_name(
+                    ctx.0,
+                    algorithm.as_ptr(),
+                    propq.as_ptr(),
+                ));
+                check(EVP_PKEY_keygen_init(pctx));
+                assert_ne!(
+                    EVP_PKEY_CTX_set_params(pctx, params.as_ptr()),
+                    1,
+                    "{propq:?} {algorithm:?}"
+                );
+                ERR_clear_error();
+                EVP_PKEY_CTX_free(pctx);
+            }
+        }
+        let key = ctx.generate(c"ML-DSA-65", None, None);
+        let mut context = *b"context";
+        let mut entropy = [0u8; 32];
+        for params in [
+            pointer(c"context-string", &mut context, &mut storage),
+            pointer(c"test-entropy", &mut entropy, &mut storage),
+        ] {
+            let error = ctx.sign(&key, b"message", Some(propq), params.as_ptr());
+            assert!(error.is_err(), "{propq:?}");
+        }
+    }
+    let Some(streaming) = Streaming::new() else {
+        return;
+    };
+    let key = ctx.generate(c"ML-DSA-65", None, None);
+    let (signature, _) = ctx.sign(&key, b"message", None, null()).unwrap();
+    for propq in [RIND].into_iter().chain(openssl_3_6().then_some(DEFAULT)) {
+        // The refused replacement also drops the signature set before it.
+        let op = streaming.verify_init(&ctx, &key, propq, null());
+        check(unsafe { (streaming.set_signature)(op.0, signature.as_ptr(), signature.len()) });
+        let mut copy = signature.clone();
+        let params = pointer(c"signature", &mut copy, &mut storage);
+        assert_ne!(
+            unsafe { EVP_PKEY_CTX_set_params(op.0, params.as_ptr()) },
+            1,
+            "{propq:?}"
+        );
+        streaming.verify_update(&op, &[b"message"]).unwrap();
+        assert_ne!(unsafe { (streaming.verify_final)(op.0) }, 1, "{propq:?}");
+        unsafe { ERR_clear_error() };
+    }
+}
+
+/// A parameter given twice in one array is refused, before any is applied,
+/// as OpenSSL 3.6's default provider refuses it, so a second `signature`
+/// cannot be ignored for the first.
+#[test]
+fn ml_dsa_refuses_a_repeated_parameter() {
+    if !common::openssl_3_5("ml_dsa_refuses_a_repeated_parameter") {
+        return;
+    }
+    let Some(streaming) = Streaming::new() else {
+        return;
+    };
+    let ctx = Context::new();
+    let key = ctx.generate(c"ML-DSA-65", None, None);
+    let (mut signature, _) = ctx.sign(&key, b"message", None, null()).unwrap();
+    let mut forged = vec![0u8; signature.len()];
+    let mut context = *b"context";
+    let mut other = *b"other";
+    let octets = |name: &CStr, bytes: &mut [u8]| unsafe {
+        OSSL_PARAM_construct_octet_string(name.as_ptr(), bytes.as_mut_ptr().cast(), bytes.len())
+    };
+    let repeats = [
+        [
+            octets(c"signature", &mut signature),
+            octets(c"signature", &mut forged),
+            unsafe { OSSL_PARAM_construct_end() },
+        ],
+        [
+            octets(c"context-string", &mut context),
+            octets(c"context-string", &mut other),
+            unsafe { OSSL_PARAM_construct_end() },
+        ],
+    ];
+    for propq in [RIND].into_iter().chain(openssl_3_6().then_some(DEFAULT)) {
+        for params in &repeats {
+            let op = streaming.verify_init(&ctx, &key, propq, null());
+            assert_ne!(
+                unsafe { EVP_PKEY_CTX_set_params(op.0, params.as_ptr()) },
+                1,
+                "{propq:?}"
+            );
+            unsafe { ERR_clear_error() };
+        }
+    }
+}
+
+/// OpenSSL 3.4's calls that sign and verify a message given in pieces, which
+/// the binary looks up as it runs, as it links against any OpenSSL 3.
+struct Streaming {
+    sign_init: unsafe extern "C" fn(*mut EVP_PKEY_CTX, *mut c_void, *const OSSL_PARAM) -> c_int,
+    sign_update: unsafe extern "C" fn(*mut EVP_PKEY_CTX, *const u8, usize) -> c_int,
+    sign_final: unsafe extern "C" fn(*mut EVP_PKEY_CTX, *mut u8, *mut usize) -> c_int,
+    verify_init: unsafe extern "C" fn(*mut EVP_PKEY_CTX, *mut c_void, *const OSSL_PARAM) -> c_int,
+    verify_update: unsafe extern "C" fn(*mut EVP_PKEY_CTX, *const u8, usize) -> c_int,
+    verify_final: unsafe extern "C" fn(*mut EVP_PKEY_CTX) -> c_int,
+    set_signature: unsafe extern "C" fn(*mut EVP_PKEY_CTX, *const u8, usize) -> c_int,
+}
+
+/// An operation's context, freed on drop.
+struct Operation(*mut EVP_PKEY_CTX);
+
+impl Drop for Operation {
+    fn drop(&mut self) {
+        unsafe { EVP_PKEY_CTX_free(self.0) };
+    }
+}
+
+impl Streaming {
+    fn new() -> Option<Self> {
+        unsafe {
+            Some(Self {
+                sign_init: symbol(c"EVP_PKEY_sign_message_init")?,
+                sign_update: symbol(c"EVP_PKEY_sign_message_update")?,
+                sign_final: symbol(c"EVP_PKEY_sign_message_final")?,
+                verify_init: symbol(c"EVP_PKEY_verify_message_init")?,
+                verify_update: symbol(c"EVP_PKEY_verify_message_update")?,
+                verify_final: symbol(c"EVP_PKEY_verify_message_final")?,
+                set_signature: symbol(c"EVP_PKEY_CTX_set_signature")?,
+            })
+        }
+    }
+
+    /// A context for `init` on `key`, with the provider `propq` picks.
+    fn begin(
+        ctx: &Context,
+        key: &Key,
+        propq: &CStr,
+        params: *const OSSL_PARAM,
+        init: unsafe extern "C" fn(*mut EVP_PKEY_CTX, *mut c_void, *const OSSL_PARAM) -> c_int,
+    ) -> Operation {
+        unsafe {
+            let algorithm = key_type(key);
+            let op = Operation(non_null(EVP_PKEY_CTX_new_from_pkey(
+                ctx.0,
+                key.0,
+                propq.as_ptr(),
+            )));
+            let signature = non_null(EVP_SIGNATURE_fetch(
+                ctx.0,
+                algorithm.as_ptr(),
+                propq.as_ptr(),
+            ));
+            let ok = init(op.0, signature, params);
+            EVP_SIGNATURE_free(signature);
+            check(ok);
+            assert_eq!(
+                name(EVP_PKEY_CTX_get0_provider(op.0)),
+                &propq.to_str().unwrap()[9..]
+            );
+            op
+        }
+    }
+
+    fn sign_init(
+        &self,
+        ctx: &Context,
+        key: &Key,
+        propq: &CStr,
+        params: *const OSSL_PARAM,
+    ) -> Operation {
+        Self::begin(ctx, key, propq, params, self.sign_init)
+    }
+
+    fn verify_init(
+        &self,
+        ctx: &Context,
+        key: &Key,
+        propq: &CStr,
+        params: *const OSSL_PARAM,
+    ) -> Operation {
+        Self::begin(ctx, key, propq, params, self.verify_init)
+    }
+
+    /// Gives `op` each piece of a message in turn.
+    fn sign_update(&self, op: &Operation, pieces: &[&[u8]]) -> Result<(), String> {
+        for piece in pieces {
+            if unsafe { (self.sign_update)(op.0, piece.as_ptr(), piece.len()) } != 1 {
+                return Err(errors());
+            }
+        }
+        Ok(())
+    }
+
+    fn verify_update(&self, op: &Operation, pieces: &[&[u8]]) -> Result<(), String> {
+        for piece in pieces {
+            if unsafe { (self.verify_update)(op.0, piece.as_ptr(), piece.len()) } != 1 {
+                return Err(errors());
+            }
+        }
+        Ok(())
+    }
+
+    /// Ends `op`'s signature, after asking its length as callers do.
+    fn sign_final(&self, op: &Operation) -> Result<Vec<u8>, String> {
+        unsafe {
+            let mut len = 0;
+            if (self.sign_final)(op.0, null_mut(), &mut len) != 1 {
+                return Err(errors());
+            }
+            let mut signature = vec![0; len];
+            if (self.sign_final)(op.0, signature.as_mut_ptr(), &mut len) != 1 {
+                return Err(errors());
+            }
+            signature.truncate(len);
+            Ok(signature)
+        }
+    }
+
+    /// Signs `pieces` whole with `key` on the provider `propq` picks.
+    fn sign(
+        &self,
+        ctx: &Context,
+        key: &Key,
+        propq: &CStr,
+        params: *const OSSL_PARAM,
+        pieces: &[&[u8]],
+    ) -> Result<Vec<u8>, String> {
+        let op = self.sign_init(ctx, key, propq, params);
+        self.sign_update(&op, pieces)?;
+        self.sign_final(&op)
+    }
+
+    /// Whether `signature` verifies over `pieces` under `key` on the
+    /// provider `propq` picks.
+    fn verify(
+        &self,
+        ctx: &Context,
+        key: &Key,
+        propq: &CStr,
+        params: *const OSSL_PARAM,
+        pieces: &[&[u8]],
+        signature: &[u8],
+    ) -> bool {
+        let op = self.verify_init(ctx, key, propq, params);
+        check(unsafe { (self.set_signature)(op.0, signature.as_ptr(), signature.len()) });
+        self.verify_update(&op, pieces).unwrap();
+        let ok = unsafe { (self.verify_final)(op.0) };
+        unsafe { ERR_clear_error() };
+        ok == 1
+    }
+}
+
+/// The name of `key`'s type, which names its signature algorithm.
+fn key_type(key: &Key) -> CString {
+    unsafe { CStr::from_ptr(EVP_PKEY_get0_type_name(key.0)) }.to_owned()
+}
+
+/// A message given in pieces signs and verifies as it does whole, on both
+/// providers each way, under a context string, in pieces that straddle
+/// SHAKE256's 136-byte blocks; a copy of the operation part way through
+/// carries on alone; and a final with no update before it fails, as OpenSSL
+/// 3.6's default provider fails it.
+#[test]
+fn ml_dsa_signs_a_message_given_in_pieces() {
+    if !common::openssl_3_5("ml_dsa_signs_a_message_given_in_pieces") {
+        return;
+    }
+    let streaming = Streaming::new().expect("OpenSSL 3.5 has the message calls");
+    // The default provider takes a message in pieces from 3.6.
+    let streams = [RIND]
+        .into_iter()
+        .chain(openssl_3_6().then_some(DEFAULT))
+        .collect::<Vec<_>>();
+    let ctx = Context::new();
+    let message: Vec<u8> = (0..1000u32).map(|i| (i * 7 + i / 13) as u8).collect();
+    let (a, rest) = message.split_at(1);
+    let (b, rest) = rest.split_at(134);
+    let (c, rest) = rest.split_at(137);
+    let pieces: [&[u8]; 5] = [a, b, &[], c, rest];
+    let mut context = *b"context";
+    let with = context_params(&mut context);
+    for algorithm in ML_DSA {
+        let key = ctx.generate(algorithm, None, None);
+        for &signer in &streams {
+            let signature = streaming
+                .sign(&ctx, &key, signer, with.as_ptr(), &pieces)
+                .unwrap();
+            for propq in [RIND, DEFAULT] {
+                assert!(
+                    ctx.verify_with(&key, Some(propq), &message, &signature, with.as_ptr())
+                        .0,
+                    "{signer:?} {propq:?}"
+                );
+                assert!(!ctx.verify(&key, Some(propq), &message, &signature).0);
+            }
+            for &verifier in &streams {
+                let verify = |pieces: &[&[u8]], signature: &[u8]| {
+                    streaming.verify(&ctx, &key, verifier, with.as_ptr(), pieces, signature)
+                };
+                assert!(verify(&pieces, &signature), "{signer:?} {verifier:?}");
+                assert!(verify(&[&message], &signature));
+                assert!(!verify(&[&message[1..]], &signature));
+                assert!(!verify(&pieces, &signature[1..]));
+                let mut tampered = signature.clone();
+                tampered[0] ^= 1;
+                assert!(!verify(&pieces, &tampered));
+                // Longer than any ML-DSA signature, which each holds as one
+                // that fails.
+                let mut long = signature.clone();
+                long.resize(8192, 0);
+                assert!(!verify(&pieces, &long));
+                // Under no context string.
+                assert!(!streaming.verify(&ctx, &key, verifier, null(), &pieces, &signature));
+            }
+        }
+        // Each takes the default provider's one-shot signature.
+        let (signature, _) = ctx
+            .sign(&key, &message, Some(DEFAULT), with.as_ptr())
+            .unwrap();
+        for &verifier in &streams {
+            assert!(streaming.verify(&ctx, &key, verifier, with.as_ptr(), &pieces, &signature));
+        }
+
+        for &propq in &streams {
+            // A copy part way through signs its own message.
+            let op = streaming.sign_init(&ctx, &key, propq, with.as_ptr());
+            streaming.sign_update(&op, &[a, b]).unwrap();
+            let copy = Operation(non_null(unsafe { EVP_PKEY_CTX_dup(op.0) }));
+            streaming.sign_update(&op, &[c, rest]).unwrap();
+            streaming.sign_update(&copy, &[b"another ending"]).unwrap();
+            let whole = streaming.sign_final(&op).unwrap();
+            let other = streaming.sign_final(&copy).unwrap();
+            assert!(streaming.verify(&ctx, &key, RIND, with.as_ptr(), &pieces, &whole));
+            assert!(streaming.verify(
+                &ctx,
+                &key,
+                RIND,
+                with.as_ptr(),
+                &[a, b, b"another ending"],
+                &other
+            ));
+
+            // A final with no update fails, even asked for its length.
+            let op = streaming.sign_init(&ctx, &key, propq, null());
+            let mut len = 0;
+            assert_ne!(
+                unsafe { (streaming.sign_final)(op.0, null_mut(), &mut len) },
+                1,
+                "{propq:?}"
+            );
+            unsafe { ERR_clear_error() };
+            let op = streaming.verify_init(&ctx, &key, propq, null());
+            check(unsafe { (streaming.set_signature)(op.0, signature.as_ptr(), signature.len()) });
+            assert_ne!(unsafe { (streaming.verify_final)(op.0) }, 1, "{propq:?}");
+            unsafe { ERR_clear_error() };
+        }
     }
 }
