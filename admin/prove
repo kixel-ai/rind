@@ -1303,7 +1303,8 @@ rind_isa() {
     hold scratch
     rm -rf "$dir"
     mkdir -p "$dir"
-    (cd proofs/verified-garbage && lake build -q rind-asm)
+    # All of `RindIsa`, so a contract no proven program imports yet builds too.
+    (cd proofs/verified-garbage && lake build -q rind-asm RindIsa)
     proofs/verified-garbage/.lake/build/bin/rind-asm aarch64 >"$dir/want"
     proofs/verified-garbage/.lake/build/bin/rind-asm x86_64 >>"$dir/want"
     build_asm aarch64
