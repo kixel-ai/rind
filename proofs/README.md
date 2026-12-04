@@ -1560,6 +1560,28 @@ store through a pointer: each round of its 25 vectors is `keccakRound` on
 each state's lanes, by unfolding both, and its transposes transpose. Each
 theorem assumes `RunsSha3`: rind's entry guard and CPU checks pass.
 
+SLH-DSA's SHAKE sets hash many inputs of under a rate at once, each given in
+parts. `Rind/X86_64/Shake4xAvx2.lean` proves rind's four-way AVX2 SHAKE256,
+`low::x86_64::sha3_keccak4x_avx2::shake256`, and its AVX-512 VL copy, and
+`Rind/X86_64/Shake8Avx512.lean` its eight-way one-block SHAKE256,
+`sha3_keccak8_f1600::shake256`, around the eight-way permutation above:
+
+- `keccak4x.shake256_spec`, `keccak4x.shake256_vl_spec`, `keccak8.shake256_spec`:
+  given parts that agree in length across the inputs, whole 8-byte words,
+  under SHAKE256's 136-byte rate in all, and FIPS 202's round constants, each
+  output is the first 32 bytes of SHAKE256 on its input's parts in turn.
+
+`absorb` and `part` write each input's words to its lane of the rate's
+vectors, by broadcast, 4x4 transpose, or one at a time; the padding follows
+them; each four-way round is `keccakRound` on each state, by unfolding both,
+and the VL round is the AVX2 one, since their rotations agree; and the
+transposes and stores give each state's first four lanes as bytes. These are
+over `Rind/X86_64/Simd.lean`'s models and `Rind/X86_64/FunsExternal.lean`'s
+hand models of the four-way kernel's `shared`, a pointer compare modelled as
+equality and an opaque test of the address, and its `row` and `store`, a
+32-byte load and store. No theorem assumes `RunsSha3`: the kernels' callers
+pick them by CPU feature.
+
 The portable backend's Keccak-f, which its SHA-3, ML-KEM, and ML-DSA run, in
 `Rind/Portable/Keccak.lean`, over a translation of `low/portable/keccak.rs`
 under `--cfg rind_portable`: `keccak_f1600_rc_spec`, `keccak4_f1600_rc_spec`,
@@ -2576,8 +2598,8 @@ beyond Lean's own.
   `Rind/X86_64/ValeAesGcm.lean`: s2n-bignum's, aws-lc-verification's, and
   Vale's theorems, restated as axioms about the routines' Rust wrappers.
 - `Rind/X86_64/Simd.lean`: models of the x86_64 intrinsics rind's AES,
-  AES-GCM setup, partial blocks, by-8 and by-16 kernels, point select, and
-  two-block ChaCha20 kernel call;
+  AES-GCM setup, partial blocks, by-8 and by-16 kernels, point select,
+  two-block ChaCha20 kernel, and multi-way Keccak kernels call;
   `Rind/X86_64/AesGcmModel.lean`: a hand model, over those intrinsics, of its
   PCLMULQDQ GHASH, by-8 AES-GCM, and AVX-512 by-16 AES-GCM, whose raw
   pointers, `transmute` constants, `as_chunks`, and zipped iterators Aeneas

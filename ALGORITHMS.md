@@ -986,12 +986,13 @@ and FORS nodes hash several at a time on every CPU.
   sign in 0.49-0.63x the time of the same C built with `-march=native`,
   which runs four lanes, and verify in 0.75-0.88x. XKCP's port replaces
   s2n-bignum's verified four-way Keccak-f, which transposes four separate
-  states in and out on every call, as it measured faster. Its proof is
-  planned: model the instructions it runs (xor, and-not, 64-bit shifts and
-  rotates, and byte shuffles) in Lean, translate the port with Aeneas as
-  `proofs/` translates `mid::sha3`, and prove it computes FIPS 202's
-  Keccak-f on each of the four states against the same spec as the
-  single-state proofs. Its constant time follows from having no branch or
+  states in and out on every call, as it measured faster. `proofs/` proves
+  the port and its VL copy (`Rind/X86_64/Shake4xAvx2.lean`), and the
+  eight-way one-block hash around rind's eight-way Keccak-f
+  (`Rind/X86_64/Shake8Avx512.lean`), compute FIPS 202's SHAKE256 of each
+  lane's parts, with their absorbing, padding, and transposes, over Lean
+  models of the instructions they run, as `proofs/` translates
+  `mid::sha3`. Its constant time follows from having no branch or
   address that depends on the state, which ctgrind checks of the AVX2 copy
   and `admin/ct-sde` of the AVX-512 VL copy and the eight-way hash, which
   valgrind cannot decode.
