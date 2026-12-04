@@ -241,8 +241,10 @@ restated as a work list:
    backend, ported to intrinsics.
 3. Imported assembly that runs without a proof: aws-lc's ChaCha20-Poly1305 on
    x86_64, RSAZ, the exponentiation's `bn_power5` and `bn_powerx5`, the AVX2 SHA-2, VAES
-   AES-GCM, and all of armv7's but its NEON GHASH, its NEON AES's vpaes key
-   setup, conversion to bsaes's schedule, single blocks, and CTR32, its SHA-256 (proven
+   AES-GCM, and all of armv7's but its NEON GHASH, its NEON AES's
+   `vpaes_set_encrypt_key`, `vpaes_encrypt_key_to_bsaes`, `vpaes_encrypt`,
+   and `vpaes_ctr32_encrypt_blocks` (bsaes and decryption remain unproven),
+   its SHA-256 (proven
    correct on every tier, not yet constant-time), its NEON SHA-384/512, and BoringSSL's NEON X25519;
    rind's structured copy of aws-lc's aarch64 ChaCha20-Poly1305, read in its four `.s` files rather
    than through the importer; its copies of aws-lc's x86_64 AVX2 seal and

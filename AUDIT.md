@@ -294,8 +294,10 @@ Hand-written arithmetic no proof covers, by where it came from:
 - **aws-lc's, BoringSSL's, and OpenSSL's assembly** that rind runs without a
   ✓, such as ChaCha20-Poly1305 on x86_64, RSAZ, the exponentiation's
   `bn_power5` and `bn_powerx5`, the AVX2 and SHA512-instruction SHA-2, VAES AES-GCM, and all of
-  armv7's but its NEON GHASH, its NEON AES's vpaes key setup, conversion to
-  bsaes's schedule, single blocks, and CTR32, its integer and NEON ChaCha20
+  armv7's but its NEON GHASH, its NEON AES's `vpaes_set_encrypt_key`,
+  `vpaes_encrypt_key_to_bsaes`, `vpaes_encrypt`, and
+  `vpaes_ctr32_encrypt_blocks` (bsaes and decryption remain unproven), its
+  integer and NEON ChaCha20
   (proven correct for rind's in-place calls), its SHA-256 (proven correct on every tier, not
   yet constant-time), its NEON SHA-384/512, and BoringSSL's NEON X25519. Vectors and fuzzing reach each on its tier; aws-lc-rs, which runs
   that code too, checks only the glue, and the independent oracle checks the
