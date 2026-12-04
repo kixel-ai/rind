@@ -574,8 +574,11 @@ macro_rules! load {
 
 load!(rsa2048_load, "../../rind/src/high/rsa/rsa2048.der");
 
-// Loading a PKCS#8 private key, as each library takes it from storage:
-// verified-garbage takes no DER, only parsed components, so it has no row.
+// Loading a PKCS#8 private key, as each library takes it from storage, its
+// components checked to agree. verified-garbage takes no DER, only parsed
+// components, so it has no row. Nor has OpenSSL: its PKCS#8 decoding checks
+// nothing, and its `RSA_check_key` also tests the primes' primality, which no
+// other library's load does.
 mod rsa2048_load_pkcs8 {
     use swole::bench;
 
@@ -602,12 +605,6 @@ mod rsa2048_load_pkcs8 {
     #[bench(setup = dit)]
     fn rind(_: &Dit<()>) {
         black_box(rind::rsa::KeyPair::from_pkcs8(black_box(PKCS8)).unwrap());
-    }
-
-    #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-    #[bench]
-    fn openssl() {
-        black_box(openssl::pkey::PKey::private_key_from_pkcs8(black_box(PKCS8)).unwrap());
     }
 }
 load!(rsa8192_load, "../../rind/src/high/rsa/rsa8192.der");

@@ -1702,6 +1702,7 @@ The CPU tiers rank every weekly benchmark but these, so none of them is a gap, w
 - FROST has no comparison library in the benchmark.
 - RSA key generation: its time varies too much from run to run to rank.
 - A JWT's `load` rows: aws-lc-rs's provider parses the key only when it signs or verifies, so only `token`, which includes loading, compares.
+- RSA public key load, SPKI: rind precomputes the key's Montgomery constants as it loads, where aws-lc-rs and OpenSSL only parse and leave that to the first verify, which the verify rows time.
 - DIT set per call: rind's rows timed again without holding DIT, on aarch64, which only rind is timed in, so they compare with its rows holding it.
 
 | Operation | On | rind's time over the fastest | Decision |

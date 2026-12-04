@@ -1736,6 +1736,12 @@ UNRANKED = [
         "so only `token`, which includes loading, compares",
     ),
     (
+        r"rsa\d+-load-spki",
+        "RSA public key load, SPKI: rind precomputes the key's Montgomery constants as it loads, "
+        "where aws-lc-rs and OpenSSL only parse and leave that to the first verify, which the "
+        "verify rows time",
+    ),
+    (
         re.escape(DIT_PER_CALL),
         "DIT set per call: rind's rows timed again without holding DIT, on aarch64, which only rind "
         "is timed in, so they compare with its rows holding it",
