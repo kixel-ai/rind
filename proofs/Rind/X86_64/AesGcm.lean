@@ -1,3 +1,4 @@
+import Rind.Slice
 import Rind.X86_64.AesGcmGlue
 import Rind.X86_64.AesCipher
 import Rind.X86_64.Ghash
@@ -129,6 +130,8 @@ theorem aes_gcm_encrypt_vale (he : ∃ e, low.entry.Entry.new_secret = ok e) (al
     simp only [low.x86_64.aes_gcm_avx.AvxKernel.seal]
     step with cipher_encrypt_spec alg hk kw kernel hkk nonce aad inout _ haad hin as ⟨res, hres⟩
     obtain ⟨_, out, t⟩ := res
+    simp only [low.ct.public_slice, Array.to_slice_mut, uncurry_apply_pair,
+      Array.from_slice_self, bind_ok, lift]
     step*
 
 /-- `AesGcm::decrypt` on Vale's tier, for AAD and messages under 2^32 bytes:

@@ -789,7 +789,7 @@ theorem aes_gcm_encrypt_spec (he : ∃ e, low.entry.Entry.new_secret = ok e) (al
     obtain ⟨tg, out⟩ := res
     simp only [ite_true, Array.val_to_slice] at hl hout htag
     simp only [low.ct.public_slice, Array.to_slice_mut,
-      uncurry_apply_pair, Array.from_slice_self, lift, bind_ok]
+      uncurry_apply_pair, Array.from_slice_self, bind_ok]
     step*
     exact ⟨hl, gcmEncrypt_eq _ _ _ _ _ _ _ hout htag⟩
 
