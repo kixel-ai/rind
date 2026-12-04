@@ -80,13 +80,23 @@ fn addmulmod(h: &mut Fe1305x2, y: &Fe1305x2, c: &Fe1305x2) {
 )]
 fn blocks(h: &mut Fe1305x2, precomp: &[Fe1305x2; 2], input: &[u8]) -> usize {
     let len = input.len().min(1 << 20);
-    len - neon2_blocks(h, precomp, input, len)
+    // SAFETY: len is at most input's length, and the caller has NEON.
+    len - unsafe { neon2_blocks(h, precomp, input, len) }
 }
 
-/// Absorbs whole pairs of the first `len` bytes of `input`, which must hold
-/// that many, and returns the number of bytes left.
-fn neon2_blocks(h: &mut Fe1305x2, precomp: &[Fe1305x2; 2], input: &[u8], len: usize) -> usize {
-    // SAFETY: input has at least len bytes, as `blocks` caps it, and the caller has NEON.
+/// Absorbs whole pairs of the first `len` bytes of `input` and returns the
+/// number of bytes left.
+///
+/// # Safety
+///
+/// `len` must be at most `input.len()`, and the CPU must have NEON.
+unsafe fn neon2_blocks(
+    h: &mut Fe1305x2,
+    precomp: &[Fe1305x2; 2],
+    input: &[u8],
+    len: usize,
+) -> usize {
+    // SAFETY: the caller upholds this function's contract.
     unsafe {
         asm_call!(unsafe extern "C" openssl_poly1305_neon2_blocks(h, precomp, input.as_ptr(), len))
     }
