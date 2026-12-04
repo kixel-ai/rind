@@ -1,5 +1,6 @@
 import RindIsa.AArch64.AesGcm8x192
 import RindIsa.AArch64.ChaCha20Poly1305
+import RindIsa.AArch64.GhashNeon
 import RindIsa.AArch64.Sha256Hw
 import RindIsa.X86_64.AesGcmAvx2
 import RindIsa.X86_64.AesGcmAvx512
@@ -8,7 +9,6 @@ import RindIsa.X86_64.Mul4x
 import RindIsa.X86_64.GcmInitAvx2
 import RindIsa.X86_64.GcmInitAvx512
 import RindIsa.X86_64.Mulx4x
-import RindIsa.X86_64.PolyHashAd
 import RindIsa.X86_64.Sqrx8x
 import RindIsa.X86_64.Sqrx8xMont
 import RindIsa.X86_64.Sqr8x
@@ -28,7 +28,9 @@ structure Proven where
   statics : List (String × String × List (BitVec 32))
 
 def proven : List Proven :=
-  [{ path := "rind::low::aarch64::sha256::sha256_block_data_order_hw", prog := Sha256Hw.prog,
+  [{ path := "rind::low::aarch64::ghash_neon_armv8::gcm_ghash_neon", prog := GhashNeon.prog,
+     statics := [(GhashNeon.masksName, "rind::low::aarch64::ghash_neon_armv8::MASKS", GhashNeon.masks)] },
+   { path := "rind::low::aarch64::sha256::sha256_block_data_order_hw", prog := Sha256Hw.prog,
      statics := [(Sha256Hw.kName, "rind::low::aarch64::sha256::K256", Sha256Hw.table)] },
    { path := "rind::low::aarch64::chacha20poly1305::chacha20_poly1305_seal",
      prog := ChaCha20Poly1305.sealProg,
@@ -63,8 +65,6 @@ structure Proven where
 def proven : List Proven :=
   [{ path := "rind::low::x86_64::mont::bn_mul4x_mont", prog := Mul4x.prog, ret := repRet, statics := [] },
    { path := "rind::low::x86_64::mont::bn_mulx4x_mont", prog := Mulx4x.prog, ret := repRet, statics := [] },
-   { path := "rind::low::x86_64::chacha20poly1305::poly_hash_ad_internal", prog := PolyHashAd.prog, ret := repRet,
-     statics := [] },
    { path := "rind::low::x86_64::aes_gcm_vaes::gcm_init_vpclmulqdq_avx2", prog := GcmInitAvx2.prog,
      ret := plainRet,
      statics := [(GcmInitAvx2.carryName, "rind::low::x86_64::aes_gcm_vaes::AVX2_GFPOLY_AND_INTERNAL_CARRYBIT",
@@ -88,6 +88,14 @@ def proven : List Proven :=
      statics := [(ChaCha20Poly1305.constsName, "rind::low::x86_64::chacha20poly1305::CONSTS",
        ChaCha20Poly1305.consts)] },
    { path := "rind::low::x86_64::chacha20poly1305::open_avx2", prog := ChaCha20Poly1305.openAvx2,
+     ret := repRet,
+     statics := [(ChaCha20Poly1305.constsName, "rind::low::x86_64::chacha20poly1305::CONSTS",
+       ChaCha20Poly1305.consts)] },
+   { path := "rind::low::x86_64::chacha20poly1305::seal_sse", prog := ChaCha20Poly1305.sealSse,
+     ret := repRet,
+     statics := [(ChaCha20Poly1305.constsName, "rind::low::x86_64::chacha20poly1305::CONSTS",
+       ChaCha20Poly1305.consts)] },
+   { path := "rind::low::x86_64::chacha20poly1305::open_sse", prog := ChaCha20Poly1305.openSse,
      ret := repRet,
      statics := [(ChaCha20Poly1305.constsName, "rind::low::x86_64::chacha20poly1305::CONSTS",
        ChaCha20Poly1305.consts)] },

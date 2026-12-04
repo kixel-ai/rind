@@ -24,7 +24,7 @@ Found by the 2026-11-09 audit: [kixel-ai/rind#460](https://github.com/kixel-ai/r
   - Glue: use `AesGcm8x192Ops.lean`'s `aes192Cipher` and `aes192Cipher_eq`, then add one axiom per routine in `Rind/Aarch64/`, stated over `Rind/S2nGcm.lean`'s vocabulary as the s2n-bignum kernels' are in `Rind/Aarch64/S2nBignum.lean`, recorded in `Axioms.lean`, and the two match arms join `stitched_spec` in `Rind/Aarch64/AesGcmLong.lean`, which then drops its `alg ≠ .AES_192` for tables with `eight_way`.
 - s2n-bignum has no AES-192 kernel and no PR for one (searched 2026-11-09). Its `aes{128,256}_gcm_{enc,dec}_alt` are whole-block forms of the same aws-lc eight-way code, proven in place against `common/gcm.ml` in shared files (`arm/proofs/utils/aes_gcm_enc_alt_proof.ml`, `aes_gcm_enc_alt_common.ml`, `aes_gcm_dec_alt_common.ml`), and show the invariants of the prologue, prepretail, and tail.
 - Traffic is low: no TLS 1.3 or QUIC cipher suite uses AES-192, so this ranks behind every AES-128 and AES-256 proof.
-- Upstream: offering this work to awslabs/s2n-bignum is optional, and there is no standing approval: stop and ask the maintainer before posting there or anywhere outside [the orgs AGENTS.md lists](/AGENTS.md#development) (decided with the maintainer on 2026-11-07 on [kixel-ai/rind#448](https://github.com/kixel-ai/rind/pull/448)).
+- Upstream: offering this work to awslabs/s2n-bignum belongs to [upstream-reports](/quest/m5/upstream-reports.md), parked in m5; this quest offers nothing upstream, and reports a bug it finds as [CONTRIBUTING.md](/CONTRIBUTING.md#upstream) says (maintainer, 2026-12-04, [kixel-ai/rind#1516](https://github.com/kixel-ai/rind/pull/1516)).
 
 ## Waiting
 

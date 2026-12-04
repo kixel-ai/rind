@@ -174,17 +174,17 @@ impl<P: ParameterSet> KeyPair<P> {
     /// Encodes the private key as PKCS#8 v1 (RFC 9909).
     pub fn to_pkcs8(&self) -> Pkcs8 {
         let _entry = low::Entry::new_secret();
-        let pkcs8 = Pkcs8(Buffer::encode(|output| {
-            pkcs8::Key::construct(
+        Pkcs8(Buffer::encode(|output| {
+            let bytes = pkcs8::Key::construct(
                 self.pair.secret_key().as_ref(),
                 None,
                 P::ALGORITHM.oid.clone(),
                 None,
             )
-            .encode(output)
-        }));
-        low::ct::public_slice(pkcs8.as_ref());
-        pkcs8
+            .encode(output)?;
+            low::ct::public_slice(bytes);
+            Ok(bytes)
+        }))
     }
 
     /// Returns the public key, which verifies what this key pair signs.

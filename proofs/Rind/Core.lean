@@ -121,6 +121,29 @@ def core.num.Usize.div_ceil (a b : Std.Usize) : Result Std.Usize :=
     rw [hc, show a.val + (c + 1) - 1 = a.val + c by omega]
     nlinarith [Nat.mul_le_mul_left c (show 1 ≤ N by omega)]))
 
+/-- `u32::div_ceil`, which panics on a zero divisor. -/
+def core.num.U32.div_ceil (a b : Std.U32) : Result Std.U32 :=
+  if h : b.val = 0 then fail .panic
+  else ok (UScalar.ofNatCore ((a.val + b.val - 1) / b.val) (by
+    have ha := a.hBounds
+    apply Nat.div_lt_of_lt_mul
+    obtain ⟨c, hc⟩ : ∃ c, b.val = c + 1 := ⟨b.val - 1, by omega⟩
+    generalize (2 : Nat) ^ UScalarTy.U32.numBits = N at ha ⊢
+    rw [hc, show a.val + (c + 1) - 1 = a.val + c by omega]
+    nlinarith [Nat.mul_le_mul_left c (show 1 ≤ N by omega)]))
+
+/-- `usize::ilog2`, the floor of the base-2 logarithm, which panics on zero. -/
+def core.num.Usize.ilog2 (a : Std.Usize) : Result Std.U32 :=
+  if h : a.val = 0 then fail .panic
+  else ok (UScalar.ofNatCore (Nat.log2 a.val) (by
+    have ha := a.hBounds
+    have h64 : a.val < 2 ^ 64 := by
+      rcases System.Platform.numBits_eq with h' | h' <;>
+        simp only [UScalarTy.numBits, h'] at ha <;> omega
+    have : Nat.log2 a.val < 64 := (Nat.log2_lt h).mpr h64
+    simp only [UScalarTy.numBits]
+    omega))
+
 /-- `bool::then_some`. -/
 def core.bool.Bool.then_some {T : Type _} (b : Bool) (t : T) : Result (Option T) :=
   Std.Result.ok (if b then some t else none)
@@ -265,6 +288,10 @@ def core.slice.Slice.last {T : Type _} (s : Slice T) : Result (Option T) :=
 /-- `<&u64 as Shr<usize>>::shr`, which overflows for a shift of 64 or more,
 as `u64`'s own does. -/
 def Shared0U64.Insts.CoreOpsBitShrUsizeU64.shr (x : Std.U64) (y : Std.Usize) : Result Std.U64 :=
+  x >>> y
+
+/-- The borrowed-byte shift used to extract the high signed-radix nibble. -/
+def Shared0U8.Insts.CoreOpsBitShrI32U8.shr (x : Std.U8) (y : Std.I32) : Result Std.U8 :=
   x >>> y
 
 /-- `<&u8 as BitAnd<u8>>::bitand`. -/

@@ -22,11 +22,19 @@ pub(crate) const MAX_PKCS8_LEN: usize = SigningKey::MAX_PKCS1_BUFFER_LEN + 64;
 /// The algorithms an RSA key's `SubjectPublicKeyInfo` or PKCS#8 may name,
 /// all for the same key, as aws-lc takes them: `rsaEncryption`, RFC 4055's
 /// `id-RSAES-OAEP`, and X.509's `id-ea-rsa`.
-pub(crate) static KEY_ALGORITHMS: [&asn1::ObjectId; 3] = [
-    &asn1::oid::rsaEncryption,
-    &asn1::oid::id_RSAES_OAEP,
-    &asn1::oid::id_ea_rsa,
-];
+///
+/// A macro rather than a `static` or `const`, whose references Aeneas cannot
+/// translate, so `proofs/` can prove RSA key loading.
+macro_rules! key_algorithms {
+    () => {
+        [
+            &$crate::high::asn1::oid::rsaEncryption,
+            &$crate::high::asn1::oid::id_RSAES_OAEP,
+            &$crate::high::asn1::oid::id_ea_rsa,
+        ]
+    };
+}
+pub(crate) use key_algorithms;
 
 /// Reads a big-endian public exponent for `RsaPublicKey::new` to bound; one
 /// too wide for a `u64` is far past that bound.
@@ -50,18 +58,19 @@ fn public_exponent(e: &[u8]) -> Result<u64, Error> {
 }
 
 /// [`pkcs1_components`] of the key in `SubjectPublicKeyInfo` DER, whose
-/// algorithm must be one of [`KEY_ALGORITHMS`] with `NULL` parameters, as RFC
+/// algorithm must be one of [`key_algorithms!`] with `NULL` parameters, as RFC
 /// 3279 section 2.3.1 requires for `rsaEncryption`, or none, which aws-lc
 /// also takes.
 fn spki_components(bytes: &[u8]) -> Result<(&[u8], &[u8]), Error> {
-    let spki = pkix::SubjectPublicKeyInfo::from_bytes(bytes).map_err(KeyFormatError::Asn1)?;
-    if !KEY_ALGORITHMS.contains(&&spki.algorithm.algorithm)
-        || !matches!(
-            spki.algorithm.parameters,
-            None | Some(asn1::Any::Null(asn1::Null))
-        )
-    {
+    let spki: pkix::SubjectPublicKeyInfo<'_> = asn1::decode_key(bytes)?;
+    if !spki.algorithm.algorithm.is_one_of(&key_algorithms!()) {
         return Err(KeyFormatError::MismatchedSpkiAlgorithm.into());
+    }
+    // Apart from the algorithm's check, which Aeneas cannot join with this
+    // one.
+    match spki.algorithm.parameters {
+        None | Some(asn1::Any::Null(asn1::Null)) => {}
+        _ => return Err(KeyFormatError::MismatchedSpkiAlgorithm.into()),
     }
     pkcs1_components(spki.subjectPublicKey.as_octets())
 }
@@ -73,7 +82,7 @@ fn spki_components(bytes: &[u8]) -> Result<(&[u8], &[u8]), Error> {
 /// [RFC8017](https://datatracker.ietf.org/doc/html/rfc8017#appendix-A.1.1)
 /// (and earlier standards, including the original PKCS#1 standard).
 fn pkcs1_components(bytes: &[u8]) -> Result<(&[u8], &[u8]), Error> {
-    let decoded = pkix::RSAPublicKey::from_bytes(bytes).map_err(KeyFormatError::Asn1)?;
+    let decoded: pkix::RSAPublicKey<'_> = asn1::decode_key(bytes)?;
     if decoded.modulus.is_negative() {
         return Err(KeyFormatError::RsaModulus.into());
     }
@@ -654,7 +663,7 @@ impl SigningKey {
     /// (and earlier standards, including the original PKCS#1 standard).
     pub(crate) fn from_pkcs1_der(bytes: &[u8]) -> Result<Self, Error> {
         let _entry = Entry::new_secret();
-        let decoded = pkix::RSAPrivateKey::from_bytes(bytes).map_err(KeyFormatError::Asn1)?;
+        let decoded: pkix::RSAPrivateKey<'_> = asn1::decode_key(bytes)?;
 
         if !matches!(decoded.version, pkix::Version::two_prime) {
             return Err(KeyFormatError::MultiPrimeRsa.into());
@@ -782,6 +791,7 @@ impl SigningKey {
             Some(asn1::Any::Null(asn1::Null)),
         )
         .encode(output)
+        .map(|bytes| &*bytes)
     }
 
     /// Decodes an RSA signing key from PKCS#8 DER format.
@@ -791,10 +801,10 @@ impl SigningKey {
     /// (and earlier standards, including the original PKCS#8 standard).
     ///
     /// `privateKeyAlgorithm` inside this encoding must be one of
-    /// [`KEY_ALGORITHMS`] with `NULL` parameters, as aws-lc requires.
+    /// [`key_algorithms!`] with `NULL` parameters, as aws-lc requires.
     pub(crate) fn from_pkcs8_der(bytes: &[u8]) -> Result<Self, Error> {
         let _entry = Entry::new_secret();
-        pkcs8::Key::decode(bytes, &KEY_ALGORITHMS, Some(asn1::Any::Null(asn1::Null)))
+        pkcs8::Key::decode(bytes, &key_algorithms!(), Some(asn1::Any::Null(asn1::Null)))
             .and_then(|k| Self::from_pkcs1_der(k.v1_private_key()?))
     }
 
@@ -1892,17 +1902,23 @@ mod tests {
     #[test]
     fn loads_secret_integers_in_constant_time() {
         /// Marks secret the private integers of the PKCS#1 key `pkcs1`.
-        fn mark(pkcs1: &[u8]) {
+        fn mark(pkcs1: &mut [u8]) {
             let key = pkix::RSAPrivateKey::from_bytes(pkcs1).unwrap();
-            for x in [
+            let ranges = [
                 key.privateExponent,
                 key.prime1,
                 key.prime2,
                 key.exponent1,
                 key.exponent2,
                 key.coefficient,
-            ] {
-                ct::secret_slice(x.as_ref());
+            ]
+            .map(|integer| {
+                let bytes = integer.as_ref();
+                let start = bytes.as_ptr().addr() - pkcs1.as_ptr().addr();
+                start..start + bytes.len()
+            });
+            for range in ranges {
+                ct::secret_slice(&mut pkcs1[range]);
             }
         }
 
@@ -1916,8 +1932,8 @@ mod tests {
             // Its primes take every word, so their sign bytes lie above.
             include_bytes!("rsa/rsa8192.der"),
         ] {
-            let der = pkcs1.to_vec();
-            mark(&der);
+            let mut der = pkcs1.to_vec();
+            mark(&mut der);
             let key = SigningKey::from_pkcs1_der(&der).unwrap();
             let mut buffer = [0u8; SigningKey::MAX_PKCS1_BUFFER_LEN];
             assert_eq!(key.to_pkcs1_der(&mut buffer).unwrap(), pkcs1);
@@ -1930,7 +1946,7 @@ mod tests {
                 bytes.strip_prefix(&[0]).unwrap_or(bytes).to_vec()
             };
             for pad in [0, 1, 2, 9] {
-                let private = [
+                let mut private = [
                     &ints.privateExponent,
                     &ints.prime1,
                     &ints.prime2,
@@ -1939,7 +1955,7 @@ mod tests {
                     &ints.coefficient,
                 ]
                 .map(|x| [vec![0; pad], unsigned(x)].concat());
-                for x in &private {
+                for x in &mut private {
                     ct::secret_slice(x);
                 }
                 let [d, p, q, dp, dq, qi] = &private;
@@ -1959,12 +1975,13 @@ mod tests {
         }
 
         let pkcs8 = include_bytes!("rsa/rsa2048.pkcs8.der");
-        let der = pkcs8.to_vec();
-        mark(
-            pkcs8::Key::decode(&der, &KEY_ALGORITHMS, Some(asn1::Any::Null(asn1::Null)))
+        let inner =
+            pkcs8::Key::decode(pkcs8, &key_algorithms!(), Some(asn1::Any::Null(asn1::Null)))
                 .unwrap()
-                .private_key(),
-        );
+                .private_key();
+        let start = inner.as_ptr().addr() - pkcs8.as_ptr().addr();
+        let mut der = pkcs8.to_vec();
+        mark(&mut der[start..start + inner.len()]);
         let key = SigningKey::from_pkcs8_der(&der).unwrap();
         let mut buffer = [0u8; SigningKey::MAX_PKCS1_BUFFER_LEN + 32];
         assert_eq!(key.to_pkcs8_der(&mut buffer).unwrap(), pkcs8);
