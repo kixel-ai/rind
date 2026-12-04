@@ -1853,8 +1853,9 @@ axioms state each routine in FIPS 203's terms.
 (`HasAvx2`), where `low::x86_64::mlkem`'s dispatching wrappers are translated
 and each axiom is about the AVX2 routine a wrapper calls: s2n-bignum's NTT,
 inverse NTT, mulcache, `mlkem_basemul_k3`, reduction, 12-bit packing and
-unpacking, reordering, and rejection sampling, and mlkem-native's compression
-to 4 and 10 bits. The kernel checks rind's `Q_DATA` against s2n-bignum's
+unpacking, and reordering, and mlkem-native's compression to 4 and 10 bits.
+The rejection sampler's dispatching wrapper is the exception: it stays opaque
+and quote-checked, and its axiom is about the wrapper under `HasAvx2`. The kernel checks rind's `Q_DATA` against s2n-bignum's
 `qdata_full`, which `admin/prove` writes into `X86_64/MlKemTables`, and
 `admin/prove` checks the rejection table's text as on aarch64. Each routine
 takes its arrays as `MlkemPoly`, `MlkemMulCache`, or `QData`, whose types

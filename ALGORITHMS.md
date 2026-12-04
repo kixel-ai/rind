@@ -31,8 +31,8 @@ including those with the SHA512 instructions, which rind does not run. Intel
 CPUs with AVX and SSSE3 but without AVX2 run [aws-lc]'s AVX SHA-1 and SHA-256,
 and those without that whole set its verified ✓ AVX SHA-384 and SHA-512; other
 CPUs without it run aws-lc's scalar SHA-384 and SHA-512. CPUs with AVX2 but without AVX-512 run ML-KEM-768's key generation
-and decapsulation on s2n-bignum ✓ + mlkem-native ✓ + Graviola ✓, ML-KEM-512's
-code with its construction proven for ML-KEM-768, and only its encapsulation
+and decapsulation on s2n-bignum ✓ + mlkem-native ✓ + Graviola ✓, rind's
+construction proven for ML-KEM-768, and only its encapsulation
 on [verified-garbage] (see [ML-KEM](#ml-kem)). CPUs
 without AVX-512 IFMA run X25519 and Ed25519 on s2n-bignum ✓ and rind's
 glue (see [ECC](#ecc)). With AVX2, Ed25519 verification's multiplication
