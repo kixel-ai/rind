@@ -183,15 +183,18 @@ private abbrev oneByte : Slice U8 := (Array.repeat 1#usize 0#u8).to_slice
 
 theorem xmd256Args (h : Sha256Blocks) : hypotheses_of% expand_message_xmd_sha256 := by
   refine ⟨h, emptyParts, oneByte, oneByte, fun _ => ⟨by decide, ?_⟩, trivial⟩
-  exact Nat.le_trans (by decide : 69 ≤ 321) xmdSha256Limit_small
+  apply Nat.le_trans _ xmdSha256Limit_small
+  simp [sha256Xmd, xmdOps, xmdParts, bv, mid.sha2.Sha256Context.BLOCK_SZ]
 
 theorem xmd384 (h : RunsSha512) : hypotheses_of% expand_message_xmd_sha384 := by
   refine ⟨h, emptyParts, oneByte, oneByte, fun _ => ⟨by decide, ?_⟩, trivial⟩
-  exact Nat.le_trans (by decide : 133 ≤ 321) xmdSha512Limit_small
+  apply Nat.le_trans _ xmdSha512Limit_small
+  simp [sha384Xmd, xmdOps, xmdParts, bv, mid.sha2.Sha512Context.BLOCK_SZ]
 
 theorem xmd512 (h : RunsSha512) : hypotheses_of% expand_message_xmd_sha512 := by
   refine ⟨h, emptyParts, oneByte, oneByte, fun _ => ⟨by decide, ?_⟩, trivial⟩
-  exact Nat.le_trans (by decide : 133 ≤ 321) xmdSha512Limit_small
+  apply Nat.le_trans _ xmdSha512Limit_small
+  simp [sha512Xmd, xmdOps, xmdParts, bv, mid.sha2.Sha512Context.BLOCK_SZ]
 
 end witness
 

@@ -395,6 +395,11 @@ theorem rind.x86_64.witness.xmd256
   obtain ⟨t, ht⟩ := hc
   exact witness.xmd256Args ⟨he, hh, ⟨.Shaext t, ht, trivial⟩⟩
 
+/-- info: rind.x86_64.witness.xmd256 witnesses rind.x86_64.expand_message_xmd_sha256; outside facts: [∃ e,
+   low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t)] -/
+#guard_msgs in
 #check_witness expand_message_xmd_sha256 using witness.xmd256
 
 /-- info: 'rind.x86_64.expand_message_xmd_sha256' depends on axioms: [propext,
@@ -406,6 +411,12 @@ theorem rind.x86_64.witness.xmd256
 #guard_msgs in
 #print axioms expand_message_xmd_sha256
 
+/-- info: rind.x86_64.witness.xmd384 witnesses rind.x86_64.expand_message_xmd_sha384; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
+       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))] -/
+#guard_msgs in
 #check_witness expand_message_xmd_sha384 using witness.xmd384
 
 /-- info: 'rind.x86_64.expand_message_xmd_sha384' depends on axioms: [propext,
@@ -416,6 +427,12 @@ theorem rind.x86_64.witness.xmd256
 #guard_msgs in
 #print axioms expand_message_xmd_sha384
 
+/-- info: rind.x86_64.witness.xmd512 witnesses rind.x86_64.expand_message_xmd_sha512; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
+       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))] -/
+#guard_msgs in
 #check_witness expand_message_xmd_sha512 using witness.xmd512
 
 /-- info: 'rind.x86_64.expand_message_xmd_sha512' depends on axioms: [propext,
@@ -753,6 +770,15 @@ theorem rind.x86_64.witness.randomNonceSeal
   exact ⟨⟨⟨Array.repeat 32#usize 0#u8⟩⟩, witness.emptyBytes, ⟨witness.emptyBytes⟩, h,
     room, r, out, hr, trivial⟩
 
+/-- info: rind.x86_64.witness.randomNonceSeal witnesses rind.x86_64.randomized_nonce_key_seal_append_tag_vec; outside facts: [∃ e,
+   low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ t, low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_seal 0#usize = Aeneas.Std.Result.ok (some t),
+ ∃ s, low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s,
+ ∃ p,
+   getrandom.fillBorrowed (Aeneas.Std.Array.repeat 24#usize 0#u8).to_slice =
+     Aeneas.Std.Result.ok p]; additional axioms: [rind.x86_64.vg_chacha20_poly1305_seal_ifma_spec] -/
+#guard_msgs in
 #check_witness randomized_nonce_key_seal_append_tag_vec using witness.randomNonceSeal
   with [vg_chacha20_poly1305_seal_ifma_spec]
 

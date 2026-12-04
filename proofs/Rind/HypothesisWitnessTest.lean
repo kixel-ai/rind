@@ -31,6 +31,10 @@ theorem existentialInput (_ : ∃ s : Slice U8, ∃ p, getrandom.fillBorrowed s 
 #guard_msgs in
 #check_witness noArguments using existentialInput
 
+/-- error: witness has no additional dependency on propext -/
+#guard_msgs in
+#check_witness noArguments using noArguments with [propext]
+
 set_option rind.requireWitness true
 
 /-- error: missing hypothesis witness for rind.witness.test.incompatible -/
