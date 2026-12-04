@@ -212,7 +212,7 @@ theorem keygen_internal_fips (h3 : RunsSha3) (seed : Std.Array U8 64#usize)
       DkHolds key (KeyGen_internal .ML_KEM_768 (seedD seed) (seedZ seed)).2 ⦄ := by
   unfold mid.mlkem.DecapKey.keygen_internal
   simp only [mid.mlkem.MlKem768.params]
-  apply WP.spec_mono (keygen_mitigated_fips trivial trivial h3 _ base_is768 (vg_key_pair_none _ base_is768) seed hH)
+  apply WP.spec_mono (keygen_mitigated_fips trivial h3 _ base_is768 (vg_key_pair_none _ base_is768) seed hH)
   rintro key ⟨hek, hdk, hk⟩
   obtain ⟨hdkEk, -⟩ := keygen_dkEk (seedD seed) (seedZ seed)
   exact ⟨hdk, by rw [hdkEk, ← hek]; exact hk⟩

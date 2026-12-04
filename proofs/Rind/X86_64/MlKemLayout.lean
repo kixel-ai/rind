@@ -21,10 +21,6 @@ open MlKemCoding MlKemRoutines
 /-- What the CPU needs for the routines below: AVX2. -/
 def Simd : Prop := HasAvx2
 
-/-- Key generation runs `kpke_keygen`'s translated body: on x86_64, where
-`mlkem_keygen_interleaves` finds AVX-512 VL beside AVX2. -/
-def KeygenPlain : Prop := low.mlkem_keygen_interleaves = ok false
-
 /-- The position in memory of an NTT-domain coefficient: the AVX2 layout's. -/
 def lay (p : ℕ) : ℕ := avx2Layout p
 

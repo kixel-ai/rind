@@ -22,10 +22,6 @@ open MlKemCoding MlKemRoutines
 /-- What the CPU needs for the routines below: aarch64's need nothing. -/
 def Simd : Prop := True
 
-/-- Key generation runs `kpke_keygen`'s translated body, which aarch64
-always does. -/
-def KeygenPlain : Prop := True
-
 /-- The position in memory of an NTT-domain coefficient: FIPS 203's own. -/
 def lay (p : ℕ) : ℕ := p
 

@@ -333,7 +333,7 @@ theorem keygen_internal_snd (d z : 𝔹 32) :
 pyca/verified-garbage's key generation does not (`hvk`), from the seed
 `d ‖ z`: the key's encapsulation key holds `ek` (`EkHolds`) and its fields
 encode `dk`, given that `SampleNTT` finishes on each of the matrix's inputs. -/
-theorem keygen_mitigated_fips (hv : Simd) (hk : KeygenPlain) (h : RunsSha3) {X : Type}
+theorem keygen_mitigated_fips (hv : Simd) (h : RunsSha3) {X : Type}
     (P : mid.mlkem.Params X Vec Mat EkBytes CtBytes DkBytes Cache Enc) (hP : Is768 P)
     (hvk : mid.mlkem.vg_key_pair P = ok none) (seed : Std.Array U8 64#usize)
     (hH : ∀ i : ℕ, i < 3 → ∀ j : ℕ, j < 3 → Halts ((kgG (seedD seed)).1 ‖ #v[(j : Byte)] ‖ #v[(i : Byte)]).toList) :
@@ -359,7 +359,7 @@ theorem keygen_mitigated_fips (hv : Simd) (hk : KeygenPlain) (h : RunsSha3) {X :
     apply toVec_congr
     rw [Std.Array.from_val, hzv, hs, Std.Array.val_to_slice]
     simp [sub, List.take_of_length_le, hsl]
-  step with kpke_keygen_fips hv hk h P hP _ (by rw [hd]; exact hH) as ⟨ek, dk, hek, hdk, hk⟩
+  step with kpke_keygen_fips hv h P hP _ (by rw [hd]; exact hH) as ⟨ek, dk, hek, hdk, hk⟩
   rw [hd] at hek hdk
   refine ⟨hek, ?_, hk⟩
   apply Vector.toList_inj.mp

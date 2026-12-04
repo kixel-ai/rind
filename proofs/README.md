@@ -1758,12 +1758,12 @@ and the decoded form `kpke_encrypt_fips` takes (`EkHolds`), on the routines'
 and SHA-3's axioms and s2n-bignum's rejection sampling's, given `Halts` for
 the matrix's nine inputs. `mul_add_spec` and `transpose_spec` state
 `Coeffs::mul_add` and `Coeffs::transpose`, and `keygen_eq` unrolls the spec's
-loops to the same terms. It covers the CPUs where `kpke_keygen` runs its
-translated body (`KeygenPlain`): every aarch64 one, and on x86_64 those where
-`low::mlkem_keygen_interleaves` is false. A CPU with AVX2 but not AVX-512 runs
-`kpke_keygen_interleaved` instead, which shares Keccak permutations through a
-`KeygenLane` whose nested borrows Aeneas does not translate, so `admin/prove`
-leaves it opaque and no theorem covers it.
+loops to the same terms. On x86_64 it covers both of `kpke_keygen`'s bodies:
+a CPU with AVX2 but not AVX-512 runs `kpke_keygen_interleaved`, which squeezes
+each matrix row's three SHAKE128 lanes in one four-way permutation beside the
+noise's SHAKE256 and `H(ek)`'s SHA3-256, and `kpke_keygen_interleaved_spec`
+shows it returns what the plain body does, over
+`Rind/X86_64/MlKemKeygenRow.lean`'s specs for each row's lanes.
 
 `Rind/X86_64/MlKemKem.lean` composes them to FIPS 203's internal functions
 for ML-KEM-768 on both targets, where rind's arithmetic runs:
@@ -1814,9 +1814,8 @@ the decapsulation key it encodes (`KeyHolds`), `decapsulate` is
 `ML-KEM.Decaps` on it (`decapsulate_fips`), and `EncapsulationKey::new` and
 `encapsulate` are the encapsulation key check and `ML-KEM.Encaps` where
 pyca/verified-garbage's encapsulation does not run. x86_64 has no such
-theorem yet: its key generation interleaves on AVX2 without AVX-512, and VG
-runs its encapsulation always and its key generation and decapsulation with
-AVX-512.
+theorem yet: VG runs its encapsulation always and its key generation and
+decapsulation with AVX-512.
 
 `Rind/MlKemCoding.lean` states what they need of the spec, with no Rust:
 `ByteEncode_bit`, `ByteDecode_get`, and `SamplePolyCBD_get` give each bit or
@@ -2822,6 +2821,8 @@ beyond Lean's own.
   FIPS 203's `SampleNTT` as SHAKE128's first 256 candidates below `q`;
   `Rind/X86_64/MlKemSample.lean`: rind's matrix sampling and ML-KEM-768's
   `Decoded::new`; `Rind/X86_64/MlKemKeygen.lean`: its K-PKE key generation;
+  `Rind/X86_64/MlKemKeygenRow.lean`: the lanes of x86_64's interleaved key
+  generation;
   `Rind/X86_64/MlKemKem.lean`: its key encapsulation, as FIPS 203's internal
   functions; `Rind/X86_64/MlKemDecapKey.lean`: its decapsulation key
   parsing, as FIPS 203's input checks, and decapsulation of a parsed key;
