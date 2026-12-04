@@ -15,7 +15,6 @@ Follow-up from [kixel-ai/rind#1294](https://github.com/kixel-ai/rind/pull/1294),
 ## Required
 
 - [aes-crypto-extension](/quest/m5/verified-armv7/aes-crypto-extension.md) - introduces `proofs/hol-light/armv7/lib.ml`
-- [sha256](/quest/m5/verified-armv7/sha256.md) - edits `sha256_armv4.ml`
 
 ## Closes
 
