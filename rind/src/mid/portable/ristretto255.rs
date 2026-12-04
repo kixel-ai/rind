@@ -39,10 +39,18 @@ impl Element {
         loop {
             pass.clear();
             pass.extend(terms.by_ref().take(crate::mid::SUM_PASS));
-            sum += RistrettoPoint::vartime_multiscalar_mul(
-                pass.iter().map(|(_, scalar)| &scalar.0),
-                pass.iter().map(|(point, _)| &point.0),
-            );
+            // FROST's share check for participant 1 weights every term by one,
+            // which dalek's sum would still run a full doubling chain for.
+            sum += match pass
+                .iter()
+                .all(|(_, scalar)| scalar.0 == curve25519_dalek::Scalar::ONE)
+            {
+                true => pass.iter().map(|(point, _)| point.0).sum(),
+                false => RistrettoPoint::vartime_multiscalar_mul(
+                    pass.iter().map(|(_, scalar)| &scalar.0),
+                    pass.iter().map(|(point, _)| &point.0),
+                ),
+            };
             if terms.peek().is_none() {
                 return Self(sum);
             }

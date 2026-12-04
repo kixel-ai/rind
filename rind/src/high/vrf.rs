@@ -153,7 +153,12 @@ impl KeyPair {
                 wide[31] &= 127;
                 wide[31] |= 64;
                 let x = edwards25519::Scalar::from_uniform_bytes(&wide);
-                let point = ct::into_public(edwards25519::Point::mul_base(&x));
+                let public = ct::into_public(edwards25519::Point::mul_base(&x).to_bytes());
+                // Verification feeds the point to variable-time sums, so decode it
+                // from the public encoding rather than keep the product's
+                // secret-derived projective coordinates.
+                let point =
+                    edwards25519::Point::from_bytes(&public).ok_or(KeyFormatError::NotOnCurve)?;
                 Ok(Self {
                     secret: Secret::Edwards25519 {
                         seed: *bytes,
@@ -161,7 +166,7 @@ impl KeyPair {
                         prefix: *h.last_chunk().expect("SHA-512's output is 64 bytes"),
                     },
                     public: PublicKey(Public::Edwards25519 {
-                        bytes: point.to_bytes(),
+                        bytes: public,
                         point,
                     }),
                 })
