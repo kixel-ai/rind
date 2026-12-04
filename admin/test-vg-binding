@@ -25,13 +25,36 @@ class TestBinding(unittest.TestCase):
         BINDING["check_citations"](where, routine, required, original)
 
         wrong = doc.replace(
-            "Artifacts/EcdsaP256/AArch64.lean#L168",
-            "Artifacts/EcdsaP384/AArch64.lean#L94",
+            "Artifacts/EcdsaP256/AArch64.lean#L149",
+            "Artifacts/EcdsaP384/AArch64.lean#L84",
         )
         self.assertNotEqual(wrong, doc)
         cited = BINDING["links"](VG, IMPORTER["REV"], wrong, where)
         with self.assertRaisesRegex(SystemExit, "does not cite its registration or proof"):
             BINDING["check_citations"](where, routine, required, cited)
+
+    def test_p256_variant_requires_its_own_artifact(self):
+        citations = BINDING["citation_locations"](VG)["x86_64"]
+        cases = (
+            ("vg_p256_public_key_spec", "vg_ec_p256_public_key_adx", "EcP256", 129, 125),
+            ("vg_p256_ecdh_spec", "vg_ecdh_p256_adx", "EcdhP256", 103, 99),
+            ("vg_p256_ecdh_spec", "vg_ecdh_p256_ifma", "EcdhP256", 94, 99),
+            ("vg_p256_verify_spec", "vg_ecdsa_p256_verify_adx", "EcdsaP256", 141, 137),
+            ("vg_p256_verify_spec", "vg_ecdsa_p256_verify_ifma", "EcdsaP256", 132, 137),
+        )
+        for axiom, routine, artifact, correct, baseline in cases:
+            with self.subTest(routine=routine):
+                _, file, doc = next(a for a in BINDING["axioms"]("x86_64") if a[0] == axiom)
+                where = f"{file}'s {axiom}"
+                path = f"Artifacts/{artifact}/X86_64.lean"
+                cited = BINDING["links"](VG, IMPORTER["REV"], doc, where)
+                BINDING["check_citations"](where, routine, citations[routine], cited)
+
+                wrong = doc.replace(f"{path}#L{correct}", f"{path}#L{baseline}")
+                self.assertNotEqual(wrong, doc)
+                cited = BINDING["links"](VG, IMPORTER["REV"], wrong, where)
+                with self.assertRaisesRegex(SystemExit, re.escape(f"{path}#L{correct}")):
+                    BINDING["check_citations"](where, routine, citations[routine], cited)
 
     def test_generic_proof_or_backend_alone_cannot_bind_a_routine(self):
         citations = BINDING["citation_locations"](VG)
@@ -41,7 +64,7 @@ class TestBinding(unittest.TestCase):
             ("x86_64", "vg_chacha20_apply_avx2", "vg_chacha20_apply_avx2_spec",
              "Proof/ChaCha20/X86_64/Scrub.lean", "Artifacts/ChaCha20/X86_64.lean"),
             ("x86_64", "vg_mlkem768_keygen_avx512", "vg_mlkem768_keygen_avx512_ct",
-             "Proof/MlKem/X86_64/CallWipe.lean", "Artifacts/MlKem/X86_64.lean"),
+             "Proof/MlKem/X86_64/KemScrub.lean", "Artifacts/MlKem/X86_64.lean"),
         ]
         for arch, routine, axiom, only, missing in cases:
             with self.subTest(routine=routine):

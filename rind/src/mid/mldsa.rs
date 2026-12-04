@@ -387,7 +387,7 @@ impl<P: Params> KeyPair<P> {
             expanded: ManuallyDrop::new(Polys::new(secret_expansion_len::<P>())),
         };
         key.secret_key.as_mut().copy_from_slice(sk);
-        low::ct::secret_slice(key.secret_key.as_ref());
+        low::ct::secret_slice(key.secret_key.as_mut());
         let mut public_key = P::PublicKey::zeroed();
         match P::public_key_from_secret(
             Internal(()),
@@ -438,7 +438,7 @@ impl<P: Params> KeyPair<P> {
     fn sign_mu(&self, mu: &[u8; MU_LEN]) -> Result<P::Signature, Error> {
         let mut rnd = [0u8; RND_LEN];
         SystemRandom.fill(&mut rnd)?;
-        low::ct::secret_slice(&rnd);
+        low::ct::secret_slice(&mut rnd);
         P::sign(
             Internal(()),
             self.secret_key.as_ref(),
@@ -663,7 +663,7 @@ fn keygen<P: Params>(seed: &[u8; SEED_LEN], pk: &mut [u8], sk: &mut [u8], expand
     h.absorb(&[P::K as u8, P::L as u8]);
     Shake256::new(&h).read(&mut seeds);
     let (rho, rest) = seeds
-        .split_first_chunk::<SEED_LEN>()
+        .split_first_chunk_mut::<SEED_LEN>()
         .expect("seeds holds rho, rho' and K");
     let (rho_prime, key) = rest
         .split_first_chunk::<64>()
@@ -814,7 +814,8 @@ fn public_key_from_secret<P: Params>(sk: &[u8], pk: &mut [u8], expanded: &mut [P
         t0: sk_t0,
         ..
     } = SecretKeyParts::new::<P>(sk);
-    low::ct::public_slice(rho);
+    #[cfg(any(test, feature = "__ctgrind"))]
+    let rho = &low::ct::into_public(*rho);
 
     let (a, rest) = expanded.split_at_mut(const { P::K * P::L });
     let (s1, rest) = rest.split_at_mut(P::L);
@@ -985,7 +986,7 @@ fn sign_internal<P: Params>(
 
         let (sig_c_tilde, _) = signature.as_mut().split_at_mut(P::CTILDE_LEN);
         sig_c_tilde.copy_from_slice(c_tilde);
-        low::ct::public_slice(signature.as_ref());
+        low::ct::public_slice(signature.as_mut());
         accepted = true;
         break;
     }

@@ -19,7 +19,9 @@ This checks the chain from rind's side, on the files at rind's pin of VG:
   listed in `vg-citations.toml`.
 - Each leakage axiom is named for its routine. Its compiled type names the
   same `Prog` constant `vg-print` uses when printing the routine's bytes.
-- No file of VG's `lean/` holds a `sorry` or an `axiom`.
+- No file of VG's `lean/VerifiedGarbage/` holds a `sorry` or an `axiom`:
+  its test library, which nothing there may import, declares one on purpose
+  to test VG's audits.
 - Each root that `admin/import-vg` lists has its own binding or is explicitly
   `UNCOVERED`. Routines called only from other VG routines can be covered
   transitively. A routine an axiom covers must not be listed as uncovered.
@@ -330,7 +332,7 @@ def main():
 
     sorry = [
         str(p.relative_to(vg))
-        for p in sorted((vg / "lean").rglob("*.lean"))
+        for p in sorted((vg / "lean" / "VerifiedGarbage").rglob("*.lean"))
         if re.search(r"\b(sorry|admit)\b|" + AXIOM.pattern, code_only(p.read_text()))
     ]
     if sorry:
@@ -396,7 +398,16 @@ def main():
         )
     print(f"admin/vg-binding: {named} routines named by axioms, at VG {rev[:12]}")
     project = ROOT / "proofs/verified-garbage"
-    subprocess.run(["lake", "build", "vg-print", "VerifiedGarbage"], cwd=project, check=True)
+    # Build only the printer and the contract modules the leakage axioms import.
+    subprocess.run(
+        [
+            "lake", "build", "vg-print",
+            "+VerifiedGarbage.Spec.ChaCha20Poly1305.Contract",
+            "+VerifiedGarbage.Spec.MlKem.Contract",
+            "+VerifiedGarbage.Spec.MlKem.EncapsH",
+        ],
+        cwd=project, check=True,
+    )
     proofs = ROOT / "proofs"
     files = sorted(f.relative_to(proofs) for arch in ARCHS.values() for f in (proofs / "Rind" / arch).glob("Vg*Ct.lean"))
     check_programs(expected_programs, *compiled_bindings(proofs, files))

@@ -5,24 +5,27 @@
 # and the declarations choosing its variant. Internals name their own proof.
 
 [x86_64]
-vg_chacha20_init = ["Proof/ChaCha20/X86_64/ScrubInit.lean:def initReg :"]
+vg_chacha20_init = [
+    "Proof/ChaCha20/X86_64/ScrubInit.lean:theorem init_scrubbed :",
+    "Artifacts/ChaCha20/X86_64.lean:Spec.ChaCha20.initApi.artifact X86_64.target {",
+]
 vg_chacha20_apply_avx2 = [
-    "Proof/ChaCha20/X86_64/Scrub.lean:def applyReg (",
+    "Proof/ChaCha20/X86_64/Scrub.lean:theorem apply_scrubbed (",
     "Artifacts/ChaCha20/X86_64.lean:Spec.ChaCha20.applyApi.artifact ",
     "Proof/Variants/ChaCha20Xor/X86_64.lean:def avx2 :",
 ]
 vg_chacha20_apply_avx512vl = [
-    "Proof/ChaCha20/X86_64/Scrub.lean:def applyReg (",
+    "Proof/ChaCha20/X86_64/Scrub.lean:theorem apply_scrubbed (",
     "Artifacts/ChaCha20/X86_64.lean:Spec.ChaCha20.applyApi.artifact ",
     "Proof/Variants/ChaCha20Xor/X86_64.lean:def avx512Vl :",
 ]
 vg_chacha20_poly1305_seal_ifma = [
-    "Proof/ChaCha20Poly1305/X86_64/Scrub.lean:def sealReg (",
+    "Proof/ChaCha20Poly1305/X86_64/ScrubFn.lean:theorem seal_scrubbed (",
     "Artifacts/ChaCha20Poly1305/X86_64.lean:Spec.ChaCha20Poly1305.sealApi.artifact ",
     "Proof/Variants/ChaCha20Xor/X86_64.lean:def ifma :",
 ]
 vg_chacha20_poly1305_open_ifma = [
-    "Proof/ChaCha20Poly1305/X86_64/Scrub.lean:def openReg (",
+    "Proof/ChaCha20Poly1305/X86_64/ScrubFn.lean:theorem open_scrubbed (",
     "Artifacts/ChaCha20Poly1305/X86_64.lean:Spec.ChaCha20Poly1305.openZeroApi.artifact ",
     "Proof/Variants/ChaCha20Xor/X86_64.lean:def ifma :",
 ]
@@ -31,19 +34,19 @@ vg_x25519_base_ifma = ["Proof/X25519/X86_64/Base/Ifma.lean:theorem x25519BaseIfm
 vg_ed25519_key_pair_avx2_ifma = [
     "Artifacts/Ed25519/X86_64.lean:def keyPairWith (",
     "Artifacts/Ed25519/X86_64.lean:Spec.Ed25519.keyPairApi.artifact ",
-    "Artifacts/Ed25519/X86_64.lean:def artifactsFor (c : Proof.Sha512.X86_64.Compress) : List Artifact :=\n[verifyWith c Impl.X25519.X86_64.adx\nImpl.Ed25519.X86_64.Ifma.windows \"_ifma\" Proof.Ed25519.X86_64.VerifyCode.ifma_eq,\nsignExpandedWith c Impl.Ed25519.X86_64.scalarBase_ifma \"_ifma\",\nkeyPairWith c Impl.Ed25519.X86_64.scalarBase_ifma \"_ifma\"] ++",
+    "Artifacts/Ed25519/X86_64.lean:def artifactsFor (c : Proof.Sha512.X86_64.Compress) : List (Artifact X86_64.target) :=\n[verifyWith c Impl.X25519.X86_64.adx\nImpl.Ed25519.X86_64.Ifma.windows \"_ifma\" Proof.Ed25519.X86_64.VerifyCode.ifma_eq .avx\nProof.Ed25519.X86_64.Scrub.verify_stub_ifma,\nsignExpandedWith c Impl.Ed25519.X86_64.scalarBase_ifma \"_ifma\" .avx Proof.Ed25519.X86_64.Scrub.sign_stub_ifma,\nkeyPairWith c Impl.Ed25519.X86_64.scalarBase_ifma \"_ifma\" .avx Proof.Ed25519.X86_64.Scrub.keyPair_stub_ifma] ++",
     "Proof/Variants/Sha512Compress/X86_64.lean:def avx2 :",
 ]
 vg_ed25519_sign_expanded_avx2_ifma = [
     "Proof/Ed25519/X86_64/SignCached/Expanded.lean:theorem verifiedE (",
     "Artifacts/Ed25519/X86_64.lean:Spec.Ed25519.signExpandedApi.artifact ",
-    "Artifacts/Ed25519/X86_64.lean:def artifactsFor (c : Proof.Sha512.X86_64.Compress) : List Artifact :=\n[verifyWith c Impl.X25519.X86_64.adx\nImpl.Ed25519.X86_64.Ifma.windows \"_ifma\" Proof.Ed25519.X86_64.VerifyCode.ifma_eq,\nsignExpandedWith c Impl.Ed25519.X86_64.scalarBase_ifma \"_ifma\",\nkeyPairWith c Impl.Ed25519.X86_64.scalarBase_ifma \"_ifma\"] ++",
+    "Artifacts/Ed25519/X86_64.lean:def artifactsFor (c : Proof.Sha512.X86_64.Compress) : List (Artifact X86_64.target) :=\n[verifyWith c Impl.X25519.X86_64.adx\nImpl.Ed25519.X86_64.Ifma.windows \"_ifma\" Proof.Ed25519.X86_64.VerifyCode.ifma_eq .avx\nProof.Ed25519.X86_64.Scrub.verify_stub_ifma,\nsignExpandedWith c Impl.Ed25519.X86_64.scalarBase_ifma \"_ifma\" .avx Proof.Ed25519.X86_64.Scrub.sign_stub_ifma,\nkeyPairWith c Impl.Ed25519.X86_64.scalarBase_ifma \"_ifma\" .avx Proof.Ed25519.X86_64.Scrub.keyPair_stub_ifma] ++",
     "Proof/Variants/Sha512Compress/X86_64.lean:def avx2 :",
 ]
 vg_ed25519_verify_avx2_ifma = [
     "Proof/Ed25519/X86_64/VerifyMessage/Verified.lean:theorem verified (",
     "Artifacts/Ed25519/X86_64.lean:Spec.Ed25519.verifyApi.artifact ",
-    "Artifacts/Ed25519/X86_64.lean:def artifactsFor (c : Proof.Sha512.X86_64.Compress) : List Artifact :=\n[verifyWith c Impl.X25519.X86_64.adx\nImpl.Ed25519.X86_64.Ifma.windows \"_ifma\" Proof.Ed25519.X86_64.VerifyCode.ifma_eq,\nsignExpandedWith c Impl.Ed25519.X86_64.scalarBase_ifma \"_ifma\",\nkeyPairWith c Impl.Ed25519.X86_64.scalarBase_ifma \"_ifma\"] ++",
+    "Artifacts/Ed25519/X86_64.lean:def artifactsFor (c : Proof.Sha512.X86_64.Compress) : List (Artifact X86_64.target) :=\n[verifyWith c Impl.X25519.X86_64.adx\nImpl.Ed25519.X86_64.Ifma.windows \"_ifma\" Proof.Ed25519.X86_64.VerifyCode.ifma_eq .avx\nProof.Ed25519.X86_64.Scrub.verify_stub_ifma,\nsignExpandedWith c Impl.Ed25519.X86_64.scalarBase_ifma \"_ifma\" .avx Proof.Ed25519.X86_64.Scrub.sign_stub_ifma,\nkeyPairWith c Impl.Ed25519.X86_64.scalarBase_ifma \"_ifma\" .avx Proof.Ed25519.X86_64.Scrub.keyPair_stub_ifma] ++",
     "Proof/Variants/Sha512Compress/X86_64.lean:def avx2 :",
 ]
 vg_hmac_sha384_init_avx512 = [
@@ -59,70 +62,85 @@ vg_hmac_sha512_init_avx512 = [
 vg_mlkem768_check_ek = ["Proof/MlKem/X86_64/CheckEk.lean:theorem checkEk_verified :"]
 vg_mlkem768_check_ek_avx2 = ["Proof/MlKem/X86_64/CheckEkAvx2.lean:theorem checkEkAvx2_verified :"]
 vg_mlkem768_encaps = [
-    "Proof/MlKem/X86_64/CallWipe.lean:theorem encapsW_verified (",
-    "Artifacts/MlKem/X86_64.lean:Spec.MlKem.encapsApi.artifact X86_64.target (X86_64.RScrub.withScrubAllM {",
+    "Proof/MlKem/X86_64/KemScrub.lean:theorem encaps_scrubbed (",
+    "Artifacts/MlKem/X86_64.lean:Spec.MlKem.encapsApi.artifact X86_64.target {\nsuffix := Proof.MlKem.X86_64.Wipe.suffix v z",
     "Proof/Variants/MlKemSample4/X86_64.lean:def scalar :",
     "Proof/Variants/Zeroize/X86_64.lean:def scalar :",
 ]
 vg_mlkem768_encaps_avx = [
-    "Proof/MlKem/X86_64/CallWipe.lean:theorem encapsW_verified (",
-    "Artifacts/MlKem/X86_64.lean:Spec.MlKem.encapsApi.artifact X86_64.target (X86_64.RScrub.withScrubAllM {",
+    "Proof/MlKem/X86_64/KemScrub.lean:theorem encaps_scrubbed (",
+    "Artifacts/MlKem/X86_64.lean:Spec.MlKem.encapsApi.artifact X86_64.target {\nsuffix := Proof.MlKem.X86_64.Wipe.suffix v z",
     "Proof/Variants/MlKemSample4/X86_64.lean:def scalar :",
     "Proof/Variants/Zeroize/X86_64.lean:def avx :",
 ]
 vg_mlkem768_encaps_avx2 = [
-    "Proof/MlKem/X86_64/CallWipe.lean:theorem encapsW_verified (",
-    "Artifacts/MlKem/X86_64.lean:Spec.MlKem.encapsApi.artifact X86_64.target (X86_64.RScrub.withScrubAllM {",
+    "Proof/MlKem/X86_64/KemScrub.lean:theorem encaps_scrubbed (",
+    "Artifacts/MlKem/X86_64.lean:Spec.MlKem.encapsApi.artifact X86_64.target {\nsuffix := Proof.MlKem.X86_64.Wipe.suffix v z",
     "Proof/Variants/MlKemSample4/X86_64.lean:def avx2 :",
     "Proof/Variants/Zeroize/X86_64.lean:def avx :",
 ]
 vg_mlkem768_encaps_avx512 = [
-    "Proof/MlKem/X86_64/CallWipe.lean:theorem encapsW_verified (",
-    "Artifacts/MlKem/X86_64.lean:Spec.MlKem.encapsApi.artifact X86_64.target (X86_64.RScrub.withScrubAllM {",
+    "Proof/MlKem/X86_64/KemScrub.lean:theorem encaps_scrubbed (",
+    "Artifacts/MlKem/X86_64.lean:Spec.MlKem.encapsApi.artifact X86_64.target {\nsuffix := Proof.MlKem.X86_64.Wipe.suffix v z",
     "Proof/Variants/MlKemSample4/X86_64.lean:def avx512 :",
     "Proof/Variants/Zeroize/X86_64.lean:def avx :",
 ]
 vg_mlkem768_encaps_h = [
-    "Proof/MlKem/X86_64/CallWipe.lean:theorem encapsHW_verified (",
-    "Artifacts/MlKem/X86_64.lean:Spec.MlKem.encapsHApi.artifact X86_64.target (X86_64.RScrub.withScrubAllM {",
+    "Proof/MlKem/X86_64/KemScrub.lean:theorem encapsH_scrubbed (",
+    "Artifacts/MlKem/X86_64.lean:Spec.MlKem.encapsHApi.artifact X86_64.target {\nsuffix := Proof.MlKem.X86_64.Wipe.suffix v z",
     "Proof/Variants/MlKemSample4/X86_64.lean:def scalar :",
     "Proof/Variants/Zeroize/X86_64.lean:def scalar :",
 ]
 vg_mlkem768_encaps_h_avx = [
-    "Proof/MlKem/X86_64/CallWipe.lean:theorem encapsHW_verified (",
-    "Artifacts/MlKem/X86_64.lean:Spec.MlKem.encapsHApi.artifact X86_64.target (X86_64.RScrub.withScrubAllM {",
+    "Proof/MlKem/X86_64/KemScrub.lean:theorem encapsH_scrubbed (",
+    "Artifacts/MlKem/X86_64.lean:Spec.MlKem.encapsHApi.artifact X86_64.target {\nsuffix := Proof.MlKem.X86_64.Wipe.suffix v z",
     "Proof/Variants/MlKemSample4/X86_64.lean:def scalar :",
     "Proof/Variants/Zeroize/X86_64.lean:def avx :",
 ]
 vg_mlkem768_encaps_h_avx2 = [
-    "Proof/MlKem/X86_64/CallWipe.lean:theorem encapsHW_verified (",
-    "Artifacts/MlKem/X86_64.lean:Spec.MlKem.encapsHApi.artifact X86_64.target (X86_64.RScrub.withScrubAllM {",
+    "Proof/MlKem/X86_64/KemScrub.lean:theorem encapsH_scrubbed (",
+    "Artifacts/MlKem/X86_64.lean:Spec.MlKem.encapsHApi.artifact X86_64.target {\nsuffix := Proof.MlKem.X86_64.Wipe.suffix v z",
     "Proof/Variants/MlKemSample4/X86_64.lean:def avx2 :",
     "Proof/Variants/Zeroize/X86_64.lean:def avx :",
 ]
 vg_mlkem768_encaps_h_avx512 = [
-    "Proof/MlKem/X86_64/CallWipe.lean:theorem encapsHW_verified (",
-    "Artifacts/MlKem/X86_64.lean:Spec.MlKem.encapsHApi.artifact X86_64.target (X86_64.RScrub.withScrubAllM {",
+    "Proof/MlKem/X86_64/KemScrub.lean:theorem encapsH_scrubbed (",
+    "Artifacts/MlKem/X86_64.lean:Spec.MlKem.encapsHApi.artifact X86_64.target {\nsuffix := Proof.MlKem.X86_64.Wipe.suffix v z",
     "Proof/Variants/MlKemSample4/X86_64.lean:def avx512 :",
     "Proof/Variants/Zeroize/X86_64.lean:def avx :",
 ]
 vg_mlkem768_keygen_avx512 = [
-    "Proof/MlKem/X86_64/CallWipe.lean:theorem keyGenW_verified (",
-    "Artifacts/MlKem/X86_64.lean:Spec.MlKem.keyGenApi.artifact X86_64.target (X86_64.RScrub.withScrubAllM {",
+    "Proof/MlKem/X86_64/KemScrub.lean:theorem keyGen_scrubbed (",
+    "Artifacts/MlKem/X86_64.lean:Spec.MlKem.keyGenApi.artifact X86_64.target {\nsuffix := Proof.MlKem.X86_64.Wipe.suffix v z",
     "Proof/Variants/MlKemSample4/X86_64.lean:def avx512 :",
     "Proof/Variants/Zeroize/X86_64.lean:def avx :",
 ]
 vg_mlkem768_decaps_avx512 = [
-    "Proof/MlKem/X86_64/CallWipe.lean:theorem decapsW_verified (",
-    "Artifacts/MlKem/X86_64.lean:Spec.MlKem.decapsApi.artifact X86_64.target (X86_64.RScrub.withScrubAllM {",
+    "Proof/MlKem/X86_64/KemScrub.lean:theorem decaps_scrubbed (",
+    "Artifacts/MlKem/X86_64.lean:Spec.MlKem.decapsApi.artifact X86_64.target {\nsuffix := Proof.MlKem.X86_64.Wipe.suffix v z",
     "Proof/Variants/MlKemSample4/X86_64.lean:def avx512 :",
     "Proof/Variants/Zeroize/X86_64.lean:def avx :",
 ]
-vg_ec_p256_public_key_adx = ["Proof/EcKey/X86_64/VerifiedAdx.lean:theorem pk_verified_adx ("]
-vg_ecdh_p256_adx = ["Proof/Ecdh/X86_64/VerifiedAdx.lean:theorem ecdh_verified_adx ("]
-vg_ecdh_p256_ifma = ["Proof/Ecdh/X86_64/VerifiedIfma.lean:theorem ecdh_verified_ifma ("]
-vg_ecdsa_p256_verify_adx = ["Proof/Ecdsa/Verify/X86_64/JointVerified.lean:theorem verifyHash_verified_adx :"]
-vg_ecdsa_p256_verify_ifma = ["Proof/Ecdsa/Verify/X86_64/JointIfmaVerified.lean:theorem verifyHash_verified_ifma :"]
+vg_ec_p256_public_key_adx = [
+    "Proof/EcKey/X86_64/VerifiedAdx.lean:theorem pk_verified_adx (",
+    "Artifacts/EcP256/X86_64.lean:Spec.EcKey.P256.publicKeyApi.artifact X86_64.target\n{ suffix := \"_adx\"\ncode := Impl.EcKey.X86_64.Fn.publicKeyP256Adx",
+]
+vg_ecdh_p256_adx = [
+    "Proof/Ecdh/X86_64/VerifiedAdx.lean:theorem ecdh_verified_adx (",
+    "Artifacts/EcdhP256/X86_64.lean:Spec.Ecdh.P256.exchangeApi.artifact X86_64.target\n{ suffix := \"_adx\"\ncode := Impl.Ecdh.X86_64.Fn.exchangeP256Adx",
+]
+vg_ecdh_p256_ifma = [
+    "Proof/Ecdh/X86_64/VerifiedIfma.lean:theorem ecdh_verified_ifma (",
+    "Artifacts/EcdhP256/X86_64.lean:Spec.Ecdh.P256.exchangeApi.artifact X86_64.target\n{ suffix := \"_ifma\"\ncode := Impl.Ecdh.X86_64.Fn.exchangeP256Ifma",
+]
+vg_ecdsa_p256_verify_adx = [
+    "Proof/Ecdsa/Verify/X86_64/JointVerified.lean:theorem verifyHash_verified_adx :",
+    "Artifacts/EcdsaP256/X86_64.lean:Spec.Ecdsa.P256.verifyHashApi.artifact X86_64.target\n{ suffix := \"_adx\"\ncode := Impl.Ecdsa.X86_64.VerifyHash.Fn.verifyHash Spec.Ecdsa.P256.inst.curve.len false Impl.Ecdsa.Verify.X86_64.jointVerifyP256Adx",
+]
+vg_ecdsa_p256_verify_ifma = [
+    "Proof/Ecdsa/Verify/X86_64/JointIfmaVerified.lean:theorem verifyHash_verified_ifma :",
+    "Artifacts/EcdsaP256/X86_64.lean:Spec.Ecdsa.P256.verifyHashApi.artifact X86_64.target\n{ suffix := \"_ifma\"\ncode := Impl.Ecdsa.X86_64.VerifyHash.Fn.verifyHashEvex Spec.Ecdsa.P256.inst.curve.len false Impl.Ecdsa.Verify.X86_64.jointVerifyP256Ifma",
+]
 vg_ec_p384_public_key = ["Proof/EcKey/X86_64/P384/Verified.lean:theorem pk_verified ("]
 vg_ec_p384_public_key_adx = ["Proof/EcKey/X86_64/P384/VerifiedAdx.lean:theorem pk_verified_adx ("]
 vg_ecdsa_p384_verify_adx = ["Proof/Ecdsa/Verify/X86_64/P384/JointVerified.lean:theorem verifyHash_verified_adx :"]
@@ -134,16 +152,19 @@ vg_rsa_public_precompute_adx = ["Proof/Rsa/X86_64/Instances.lean:theorem precomp
 [aarch64]
 vg_aes_gcm_store_powers_aes = ["Artifacts/AesGcm/AArch64.lean:Spec.Gcm.storePowersApi.artifact AArch64.target {\nsuffix := \"_aes\""]
 vg_aes_gcm_seal_with_powers_aes = [
-    "Proof/AesGcm/AArch64/BasePw.lean:theorem sealBasePw_verified (",
-    "Artifacts/AesGcm/AArch64.lean:[Spec.Gcm.sealWithPowersApi.artifact AArch64.target {\nsuffix := v.suffix\ncode := Impl.StackScratch.AArch64.withStackArgScratch 2576 1 (sealCode v)",
+    "Proof/AesGcm/AArch64/GhashImpls.lean:theorem sealWithPowers_scrubbed (",
+    "Artifacts/AesGcm/AArch64.lean:Spec.Gcm.sealWithPowersApi.artifact AArch64.target {\nsuffix := g.impl.suffix\ncode := Impl.AesGcm.AArch64.Fn.sealWithPowers g.calls w.fn",
     "Proof/Variants/AesGcm/AArch64.lean:def aes :",
 ]
 vg_aes_gcm_open_with_powers_aes = [
-    "Proof/AesGcm/AArch64/BasePw.lean:theorem openBasePw_verified (",
-    "Artifacts/AesGcm/AArch64.lean:Spec.Gcm.openWithPowersApi.artifact AArch64.target {\nsuffix := v.suffix\ncode := Impl.StackScratch.AArch64.withStackArgScratch 2592 2 (openCode v)",
+    "Proof/AesGcm/AArch64/GhashImpls.lean:theorem openWithPowers_scrubbed (",
+    "Artifacts/AesGcm/AArch64.lean:Spec.Gcm.openWithPowersApi.artifact AArch64.target {\nsuffix := g.impl.suffix\ncode := Impl.AesGcm.AArch64.Fn.openWithPowers g.calls w.fn",
     "Proof/Variants/AesGcm/AArch64.lean:def aes :",
 ]
-vg_chacha20_init = ["Proof/ChaCha20/AArch64/Stream/Init.lean:theorem initCleared_verified :"]
+vg_chacha20_init = [
+    "Proof/ChaCha20/AArch64/Stream/Init.lean:theorem init_scrubbed :",
+    "Artifacts/ChaCha20/AArch64.lean:Spec.ChaCha20.initApi.artifact AArch64.target {",
+]
 vg_chacha20_apply_neon = [
     "Proof/ChaCha20/AArch64/Stream/ApplyCT.lean:theorem apply_verified (",
     "Artifacts/ChaCha20/AArch64.lean:Spec.ChaCha20.applyApi.artifact ",
@@ -188,13 +209,13 @@ vg_mlkem768_encaps_x2_sha3_keccak_sha3 = [
     "Proof/Variants/Keccak/AArch64.lean:def sha3 :",
 ]
 vg_mlkem768_encaps_h_x2_sha3 = [
-    "Proof/MlKem/AArch64/CallWipe.lean:theorem encapsHP768_verified (sfx : String) :",
+    "Proof/MlKem/AArch64/CallWipe.lean:theorem encapsHP768_verified (v : Proof.Sha3.AArch64.Permutation) :",
     "Artifacts/MlKem/AArch64.lean:Spec.MlKem.encapsHApi.artifact ",
     "Proof/Variants/KeccakX2/AArch64.lean:def sha3 :",
     "Proof/Variants/Keccak/AArch64.lean:def scalar :",
 ]
 vg_mlkem768_encaps_h_x2_sha3_keccak_sha3 = [
-    "Proof/MlKem/AArch64/CallWipe.lean:theorem encapsHP768_verified (sfx : String) :",
+    "Proof/MlKem/AArch64/CallWipe.lean:theorem encapsHP768_verified (v : Proof.Sha3.AArch64.Permutation) :",
     "Artifacts/MlKem/AArch64.lean:Spec.MlKem.encapsHApi.artifact ",
     "Proof/Variants/KeccakX2/AArch64.lean:def sha3 :",
     "Proof/Variants/Keccak/AArch64.lean:def sha3 :",

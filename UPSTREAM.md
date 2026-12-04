@@ -207,15 +207,15 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 
 - **Breaks:** BINSEC 0.11.3 visits about 1,400 instructions in 480 s of `gcm_ghash_neon`, aws-lc's GHASH for aarch64 CPUs without PMULL, hashing one block under a secret key, and sends the solver no query, as in the entries above. We took no backtrace, so the cause is suspected: the routine's 24 8-bit `pmull` per block on secret operands, whose terms it may stall building. `gcm_init_neon` on a secret key finishes in 7 s. Seals and opens of 21 bytes under AES-128, -192, and -256 time out, as does a 16-byte AES-128 seal without AAD and `ghash` of one, two, and five secret blocks, so splitting the region does not help.
 - **Reproduce:** run the `neon_ghash` harness of [kixel-ai/rind@c83ba96f0](https://github.com/kixel-ai/rind/blob/c83ba96f0/rind/src/test/binsec.rs) (`ct_binsec_ghash_1`) with `admin/ct-binsec --timeout 480` on aarch64 Linux.
-- **Workaround:** `ct_binsec_aes_gcm` does not run on aarch64; `ct_binsec_ghash_init` checks the key setup, `ct_binsec_aes` the AES and CTR, and ctgrind and `admin/ct-qemu` the whole path.
+- **Workaround:** `admin/ct-binsec` applies the leakage theorem in `Rind/Aarch64/GhashNeonCt.lean` at the NEON GHASH call. BINSEC checks key setup and the AES-GCM caller, including its use of the secret accumulator.
 - **Reported:** no.
-- **Goes when:** BINSEC builds those terms without the stall, or a Lean leakage contract for the routine lets `admin/ct-binsec` stub it, as it does verified-garbage's.
+- **Goes when:** BINSEC can check the original GHASH routine within the scheduled 480-second budget.
 
 ## Proofs
 
 ### Aeneas cannot translate several kinds of Rust
 
-- **Breaks:** Aeneas cannot translate function pointers, `&dyn` calls, `'static` and nested borrows, raw-pointer loads, atomics, and some standard-library impls, so the Rust that uses them stays untranslated.
+- **Breaks:** Aeneas's Lean iterator model lacks the ristretto255 table scan's `zip` of a mutable accumulator with a shared row. `Rind/RistrettoSelect.lean` models the elementwise update. Aeneas also cannot translate function pointers, `&dyn` calls, `'static` and nested borrows, raw-pointer loads, atomics, and some standard-library impls, so the Rust that uses them stays untranslated.
 - **Workaround:** `proofs/` models that Rust by hand, quote-checked against the source by `admin/prove`. [Its quest](/quest/m4/verified/aeneas-fn-pointers.md) lists each model, with the Aeneas issue that blocks it where one exists.
 - **Reported:** per limitation, in that quest.
 - **Goes when:** each limitation lifts, model by model.
@@ -274,6 +274,13 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 - **Workaround:** `admin/prove`'s `lake_get` drops this host's mappings for a shared entry's inputs before unstaging it, and the checkout's build, so both take that entry's outputs over their own.
 - **Reported:** no; [leanprover/lean4#16811](https://github.com/leanprover/lean4/issues/16811), `.olean` bytes that depend on the checkout's path, may be this, unconfirmed.
 - **Goes when:** Lean writes the same `.olean` for the same inputs, or Lake hashes an importer over its imports' inputs.
+
+### s2n-bignum's ML-DSA multiply-accumulate theorems assume disjoint inputs
+
+- **Breaks:** s2n-bignum's `MLDSA_POINTWISE_ACC_L4_CORRECT`, `MLDSA_POINTWISE_ACC_L5_CORRECT`, and `MLDSA_POINTWISE_ACC_L7_CORRECT`, on x86_64 and aarch64, and every theorem built on them, assume the two input rows do not overlap. The Rust wrappers borrow both as shared references, which may alias, so under [the composition rule](/quest/m4/verified/README.md#composition-rule) rind's Lean axioms cannot restate them. The routines only read both inputs.
+- **Workaround:** `proofs/hol-light/x86_64/` and `proofs/hol-light/aarch64/` hold rind's own `mldsa_pointwise_acc_l4.ml`, `mldsa_pointwise_acc_l5.ml`, and `mldsa_pointwise_acc_l7.ml`, upstream's correctness proofs without that hypothesis, on rind's bytes, which `admin/prove hol-light` checks; upstream's tactic proves them unchanged but for the two steps x86_64's blocks add. The `_SAFE` theorems ALGORITHMS.md cites for the routines' constant time keep the hypothesis, which ALGORITHMS.md notes.
+- **Reported:** no; the maintainer chose not to post a patch ([kixel-ai/rind#1449](https://github.com/kixel-ai/rind/pull/1449)).
+- **Goes when:** s2n-bignum drops the hypothesis and the fork's base moves past it, so the axioms can restate upstream's theorems, as they do the other routines', the six proofs leave each target's HOL Light job, and ALGORITHMS.md's note goes.
 
 ## Emulators
 

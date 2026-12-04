@@ -81,12 +81,64 @@ impl<H: Hash> HmacKey<H> {
         self.outer.finish_with(inner.as_ref())
     }
 
+    /// PBKDF2's rounds after the first: XORs into `t`, which holds the
+    /// first, each later tag chained from it, up to the `iterations`th.
+    #[allow(
+        clippy::needless_range_loop,
+        reason = "Aeneas cannot translate the zip it suggests"
+    )]
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "t and u are digests of H, so sum.len() = u.len() and i < sum.len()"
+    )]
+    fn chain(&self, t: &mut Digest, iterations: u32) {
+        let mut u = *t;
+        for _ in 1..iterations {
+            u = self.sign(u.as_ref());
+            // Indexes rather than zipping `iter_mut`, which Aeneas cannot
+            // translate; slicing `u` to `t`'s length elides the bounds checks.
+            let sum = t.as_mut();
+            let next = &u.as_ref()[..sum.len()];
+            for i in 0..sum.len() {
+                sum[i] ^= next[i];
+            }
+        }
+    }
+
     /// Starts a tag computation for a message given in pieces.
     pub(crate) fn start(&self) -> Hmac<H> {
         Hmac {
             inner: self.inner.resume(),
             key: self.clone(),
         }
+    }
+}
+
+impl HmacKey<Sha256> {
+    /// [`HmacKey::chain`] on SHA-256's states: each round's message is the
+    /// previous 32-byte tag, finished straight from the keyed states with no
+    /// [`Digest`] between them, which on x86_64's SHA extensions takes a
+    /// sixth less time.
+    #[allow(
+        clippy::needless_range_loop,
+        reason = "Aeneas cannot translate the zip it suggests"
+    )]
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "t is a SHA-256 digest, 32 bytes, and i < 32"
+    )]
+    fn chain_sha256(&self, t: &mut Digest, iterations: u32) {
+        let first = *t;
+        let mut sum = [0u8; 32];
+        sum.copy_from_slice(&first.as_ref()[..32]);
+        let mut u = sum;
+        for _ in 1..iterations {
+            u = self.outer.0.finish_with(&self.inner.0.finish_with(&u));
+            for i in 0..32 {
+                sum[i] ^= u[i];
+            }
+        }
+        t.as_mut()[..32].copy_from_slice(&sum);
     }
 }
 
@@ -216,14 +268,16 @@ impl Key {
         Self((algorithm.key)(key_value))
     }
 
-    /// The tag of `data`, for callers that have entered.
+    /// PBKDF2's rounds after the first: XORs into `t`, which holds the
+    /// first, each later tag chained from it, up to the `iterations`th, for
+    /// callers that have entered.
     // Out of line: inlined into PBKDF2's loop, LLVM unswitches the loop on
     // the largest variant's `ops`, which a smaller key leaves uninitialized,
     // so memcheck reports a branch on undefined bytes. The cost is one call
-    // beside each HMAC's two compressions.
+    // per output block.
     #[inline(never)]
-    pub(super) fn tag(&self, data: &[u8]) -> Digest {
-        self.0.sign(data)
+    pub(super) fn chain(&self, t: &mut Digest, iterations: u32) {
+        self.0.chain(t, iterations)
     }
 
     /// Starts a tag computation, for callers that will not keep it.
@@ -375,6 +429,15 @@ impl Keyed {
         }
     }
 
+    fn chain(&self, t: &mut Digest, iterations: u32) {
+        match self {
+            Self::Sha1(key) => key.chain(t, iterations),
+            Self::Sha256(key) => key.chain(t, iterations),
+            Self::Sha384(key) => key.chain(t, iterations),
+            Self::Sha512(key) => key.chain(t, iterations),
+        }
+    }
+
     fn start(&self) -> Streaming {
         Streaming(match self {
             Self::Sha1(key) => key.start(),
@@ -455,10 +518,13 @@ trait HmacHash: Hash + Sized + 'static {
     fn keyed(key: Keying<Self>) -> Keyed;
 
     fn tagged(hmac: Tagging<Self>) -> Tagged;
+
+    /// PBKDF2's rounds: [`HmacKey::chain`], or one of this hash's own.
+    const CHAIN: fn(&HmacKey<Self>, &mut Digest, u32);
 }
 
 macro_rules! hmac_hash {
-    ($hash:ident, $variant:ident, $algorithm:ident) => {
+    ($hash:ident, $variant:ident, $algorithm:ident, $chain:path) => {
         impl HmacHash for $hash {
             const HMAC: &'static Algorithm = &$algorithm;
 
@@ -469,14 +535,16 @@ macro_rules! hmac_hash {
             fn tagged(hmac: Tagging<Self>) -> Tagged {
                 Tagged::$variant(hmac)
             }
+
+            const CHAIN: fn(&HmacKey<Self>, &mut Digest, u32) = $chain;
         }
     };
 }
 
-hmac_hash!(LegacySha1, Sha1, HMAC_SHA1);
-hmac_hash!(Sha256, Sha256, HMAC_SHA256);
-hmac_hash!(Sha384, Sha384, HMAC_SHA384);
-hmac_hash!(Sha512, Sha512, HMAC_SHA512);
+hmac_hash!(LegacySha1, Sha1, HMAC_SHA1, HmacKey::chain);
+hmac_hash!(Sha256, Sha256, HMAC_SHA256, HmacKey::chain_sha256);
+hmac_hash!(Sha384, Sha384, HMAC_SHA384, HmacKey::chain);
+hmac_hash!(Sha512, Sha512, HMAC_SHA512, HmacKey::chain);
 
 /// A key with its hash's code, which it reaches only through `ops`:
 /// matching on [`Keyed`] then names no hash's code.
@@ -489,6 +557,7 @@ struct KeyOps<H: HmacHash> {
     algorithm: &'static Algorithm,
     sign: fn(&HmacKey<H>, &[u8]) -> Digest,
     start: fn(&HmacKey<H>) -> Tagged,
+    chain: fn(&HmacKey<H>, &mut Digest, u32),
 }
 
 // Not derived, as for `HmacKey`.
@@ -512,6 +581,7 @@ impl<H: HmacHash> Keying<H> {
                         algorithm: H::HMAC,
                         sign: HmacKey::sign,
                         start: Tagging::start,
+                        chain: H::CHAIN,
                     }
                 },
             ),
@@ -524,6 +594,10 @@ impl<H: HmacHash> Keying<H> {
 
     fn start(&self) -> Tagged {
         (self.ops.get().start)(&self.key)
+    }
+
+    fn chain(&self, t: &mut Digest, iterations: u32) {
+        (self.ops.get().chain)(&self.key, t, iterations)
     }
 }
 
@@ -683,14 +757,14 @@ mod tests {
         // message. Keys longer than a block are hashed first.
         for algorithm in ALGORITHMS {
             for key_len in [16, 200] {
-                let key = vec![0x5a; key_len];
-                let message = [0xa5; 300];
+                let mut key = vec![0x5a; key_len];
+                let mut message = [0xa5; 300];
                 let reference_key = Key::new(algorithm, &key);
                 let wanted = sign(&reference_key, &message);
                 let wanted_prefix = sign(&reference_key, &message[..100]);
 
-                crate::low::ct::secret_slice(&key);
-                crate::low::ct::secret_slice(&message);
+                crate::low::ct::secret_slice(&mut key);
+                crate::low::ct::secret_slice(&mut message);
                 let key = Key::new(algorithm, &key);
                 let mut ctx = Context::with_key(&key.clone());
                 ctx.update(&message[..100]);

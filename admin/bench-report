@@ -1716,6 +1716,7 @@ TIER_ROWS = [
 # The weekly benchmarks no CPU-tier row ranks, and why. Every other
 # benchmark must match a row, so a new one cannot go unwatched.
 UNRANKED = [
+    (r"frost-", "FROST has no comparison library in the benchmark"),
     (r"rsa\d+-key-generation", "RSA key generation: its time varies too much from run to run to rank"),
     (
         r"jwt-[^/]+/\*/load$",

@@ -24,16 +24,13 @@ impl MldsaPoly {
 
 impl low::Zeroable for MldsaPoly {}
 
-/// `polys` as the contiguous coefficient arrays s2n-bignum's routines read.
+/// `polys` as the `L` polynomials s2n-bignum's multiply-accumulate routines
+/// read back to back.
 #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
-pub(crate) fn rows<const L: usize>(polys: &[MldsaPoly]) -> &[[i32; 256]; L] {
-    let polys: &[MldsaPoly; L] = polys
+pub(crate) fn rows<const L: usize>(polys: &[MldsaPoly]) -> &[MldsaPoly; L] {
+    polys
         .try_into()
-        .expect("callers dispatch on polys.len(), passing it as L");
-    // SAFETY: `MldsaPoly` is `repr(C)` over `[i32; 256]`, whose 1024 bytes
-    // leave no padding at its 32-byte alignment, so `L` of them are laid
-    // out as `[[i32; 256]; L]`.
-    unsafe { &*(polys as *const [MldsaPoly; L]).cast::<[[i32; 256]; L]>() }
+        .expect("callers dispatch on polys.len(), passing it as L")
 }
 
 pub(crate) const Q: i32 = 8380417;
@@ -646,7 +643,7 @@ mod tests {
                 let n_want = sample_port(&mut want.0, 0, &buf[..len]);
                 let n_got = sample(&mut got.0, 0, &buf[..len]);
                 // The eta samplers return secret coefficients.
-                low::ct::public_slice(&got.0);
+                low::ct::public_slice(&mut got.0);
                 assert_eq!(
                     (n_got, &got.0[..n_got]),
                     (n_want, &want.0[..n_want]),
@@ -657,7 +654,7 @@ mod tests {
                 // short.
                 let n_want = sample_port(&mut want.0, n_want, &buf[..len]);
                 let n_got = sample(&mut got.0, n_got, &buf[..len]);
-                low::ct::public_slice(&got.0);
+                low::ct::public_slice(&mut got.0);
                 assert_eq!(
                     (n_got, got.0),
                     (n_want, want.0),

@@ -227,11 +227,11 @@ mod tests {
     #[test]
     fn secret_entropy_and_state() {
         // Check instantiate, reseed, and generate of a partial last block.
-        let entropy = [0x5a; 32];
-        let reseed = [0x3c; 32];
+        let mut entropy = [0x5a; 32];
+        let mut reseed = [0x3c; 32];
         let wanted = draw::<Sha512>(&entropy, &reseed);
-        crate::low::ct::secret_slice(&entropy);
-        crate::low::ct::secret_slice(&reseed);
+        crate::low::ct::secret_slice(&mut entropy);
+        crate::low::ct::secret_slice(&mut reseed);
         assert_eq!(
             crate::low::ct::into_public(draw::<Sha512>(&entropy, &reseed)),
             wanted
