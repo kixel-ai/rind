@@ -2020,3 +2020,337 @@ let BSAES_CONSTS =
       let eq = (REWRITE_CONV[GSYM WORD_ADD; GSYM ADD_ASSOC] THENC NUM_REDUCE_CONV) a' in
       PURE_ONCE_REWRITE_RULE[SYM eq] th) [0x750; 0x760; 0x770; 0x780] in
   DISCH_ALL (end_itlist CONJ (map UNDISCH_ALL (ths @ alt)));;
+
+(* ------------------------------------------------------------------------- *)
+(* Eight blocks' rounds on their bitslice.                                   *)
+(* ------------------------------------------------------------------------- *)
+
+let BSAES_TRANSPOSE_ELS = prove
+ (`!xs. [EL 0 (bsaes_transpose xs); EL 1 (bsaes_transpose xs); EL 2 (bsaes_transpose xs);
+         EL 3 (bsaes_transpose xs); EL 4 (bsaes_transpose xs); EL 5 (bsaes_transpose xs);
+         EL 6 (bsaes_transpose xs); EL 7 (bsaes_transpose xs)] = bsaes_transpose xs`,
+  GEN_TAC THEN REWRITE_TAC[LIST_EQ; LENGTH; LENGTH_BSAES_TRANSPOSE] THEN
+  CONV_TAC NUM_REDUCE_CONV THEN CONV_TAC EXPAND_CASES_CONV THEN
+  CONV_TAC(ONCE_DEPTH_CONV EL_CONV) THEN REWRITE_TAC[]);;
+
+let BSAES_EL_REPLICATE = prove
+ (`!n (x:A) m. m < n ==> EL m (REPLICATE n x) = x`,
+  INDUCT_TAC THEN REWRITE_TAC[CONJUNCT1 LT; REPLICATE] THEN GEN_TAC THEN
+  INDUCT_TAC THEN REWRITE_TAC[EL; HD; TL; LT_SUC] THEN ASM_SIMP_TAC[]);;
+
+(* A VTBL permutation t of a bitsliced block xor a bitsliced key, k in each
+   block, is the bitslice of each block's xor with k, permuted by t. *)
+let BSAES_PERM_XOR_TRANSPOSE = prove
+ (`!t xs k j. j < 8 /\ (!p. p < 16 ==> EL p t < 16) /\ LENGTH xs = 8
+   ==> bsaes_perm t (word_xor (EL j (bsaes_transpose xs)) (EL j (bsaes_transpose (REPLICATE 8 k)))) =
+       EL j (bsaes_transpose (MAP (\x. bsaes_perm t (word_xor x k)) xs))`,
+  REPEAT STRIP_TAC THEN REWRITE_TAC[WORD_EQ_BITS_ALT; DIMINDEX_128] THEN
+  X_GEN_TAC `b:num` THEN DISCH_TAC THEN
+  MP_TAC(SPECL [`b:num`; `j:num`] BSAES_DIV8_LEMMA) THEN ASM_REWRITE_TAC[] THEN STRIP_TAC THEN
+  FIRST_X_ASSUM(MP_TAC o SPEC `b DIV 8`) THEN ASM_REWRITE_TAC[] THEN DISCH_TAC THEN
+  ABBREV_TAC `c = EL (b DIV 8) (t:num list)` THEN
+  SUBGOAL_THEN `(8 * c + b MOD 8) DIV 8 = c /\ (8 * c + b MOD 8) MOD 8 = b MOD 8 /\
+                8 * c + b MOD 8 < 128 /\ (8 * c + j) < 128`
+    STRIP_ASSUME_TAC THENL
+   [ASM_SIMP_TAC[DIV_MULT_ADD; MOD_MULT_ADD; DIV_LT; MOD_LT; ARITH_EQ; ADD_CLAUSES] THEN
+    ASM_ARITH_TAC; ALL_TAC] THEN
+  ASM_SIMP_TAC[BIT_BSAES_PERM; BIT_WORD_XOR; BIT_BSAES_TRANSPOSE; EL_MAP; LENGTH_REPLICATE;
+               BSAES_EL_REPLICATE; DIMINDEX_128]);;
+
+(* The block x after i rounds as the S-box at the start of round i + 1 takes
+   it, in bsaes's byte order: .LM0's in the middle rounds, memory order in
+   the last. *)
+let bsaes_head = new_definition
+ `bsaes_head n i (x:int128) (ks:int128 list) =
+    (if i < n then bsaes_dsr else bsaes_lsr) (aes_fips_rounds i x ks)`;;
+
+let BSAES_SR_BOUNDS = prove
+ (`(!p. p < 16 ==> EL p bsaes_sr < 16) /\ (!p. p < 16 ==> EL p bsaes_srm0 < 16)`,
+  REWRITE_TAC[bsaes_sr; bsaes_srm0] THEN CONJ_TAC THEN
+  CONV_TAC EXPAND_CASES_CONV THEN CONV_TAC(ONCE_DEPTH_CONV EL_CONV) THEN CONV_TAC NUM_REDUCE_CONV);;
+
+(* A middle round's S-box, MixColumns, round key, and ShiftRows, on the
+   bitslice of eight blocks. *)
+let BSAES_ROUND_PLANES = prove
+ (`!n i ks xs j.
+     i < n /\ LENGTH xs = 8 /\ j < 8
+     ==> let t = bsaes_transpose (MAP (\x. bsaes_head n i x ks) xs) in
+         let u = bsaes_sub [EL 0 t; EL 1 t; EL 2 t; EL 3 t; EL 4 t; EL 5 t; EL 6 t; EL 7 t] in
+         bsaes_perm (if i + 1 < n then bsaes_sr else bsaes_srm0)
+          (word_xor (EL j (bsaes_transpose (MAP bsaes_mc (bsaes_transpose
+                       [EL 0 u; EL 1 u; EL 2 u; EL 3 u; EL 4 u; EL 5 u; EL 6 u; EL 7 u]))))
+                    (EL j (bsaes_transpose (REPLICATE 8 (bsaes_keyd (EL (i + 1) ks)))))) =
+         EL j (bsaes_transpose (MAP (\x. bsaes_head n (i + 1) x ks) xs))`,
+  REPEAT STRIP_TAC THEN CONV_TAC(TOP_DEPTH_CONV let_CONV) THEN
+  REWRITE_TAC[bsaes_sub; BSAES_TRANSPOSE_ELS] THEN
+  ASM_SIMP_TAC[BSAES_TRANSPOSE_TRANSPOSE; LENGTH_MAP] THEN
+  MP_TAC(ISPECL [`if i + 1 < n then bsaes_sr else bsaes_srm0`;
+                 `MAP bsaes_mc (MAP (usimd16 bsaes_sbox63)
+                    (MAP (\x. bsaes_head n i x ks) (xs:int128 list)))`;
+                 `bsaes_keyd (EL (i + 1) ks)`; `j:num`] BSAES_PERM_XOR_TRANSPOSE) THEN
+  ANTS_TAC THENL
+   [ASM_REWRITE_TAC[LENGTH_MAP] THEN COND_CASES_TAC THEN REWRITE_TAC[BSAES_SR_BOUNDS];
+    DISCH_THEN SUBST1_TAC] THEN
+  AP_TERM_TAC THEN AP_TERM_TAC THEN REWRITE_TAC[GSYM MAP_o] THEN
+  MATCH_MP_TAC MAP_EQ THEN REWRITE_TAC[GSYM ALL_MEM] THEN X_GEN_TAC `x:int128` THEN
+  DISCH_THEN(K ALL_TAC) THEN REWRITE_TAC[o_THM; bsaes_head] THEN
+  ASM_REWRITE_TAC[GSYM ADD1; aes_fips_rounds] THEN REWRITE_TAC[ADD1] THEN
+  COND_CASES_TAC THEN ASM_REWRITE_TAC[BSAES_ROUND_REG; BSAES_LAST_ROUND_REG]);;
+
+(* The last round's S-box, the bitslice back to blocks, and the last round
+   key. *)
+let BSAES_FINAL_PLANES = prove
+ (`!n ks xs j.
+     LENGTH xs = 8 /\ j < 8
+     ==> let t = bsaes_transpose (MAP (\x. bsaes_head n n x ks) xs) in
+         let u = bsaes_sub [EL 0 t; EL 1 t; EL 2 t; EL 3 t; EL 4 t; EL 5 t; EL 6 t; EL 7 t] in
+         word_xor (EL j (bsaes_transpose
+                           [EL 0 u; EL 1 u; EL 2 u; EL 3 u; EL 4 u; EL 5 u; EL 6 u; EL 7 u]))
+                  (bsaes_last_key (EL (n + 1) ks)) =
+         word_bytereverse (fips197_final_round (aes_fips_rounds n (EL j xs) ks) (EL (n + 1) ks))`,
+  REPEAT STRIP_TAC THEN CONV_TAC(TOP_DEPTH_CONV let_CONV) THEN
+  REWRITE_TAC[bsaes_sub; BSAES_TRANSPOSE_ELS] THEN
+  ASM_SIMP_TAC[BSAES_TRANSPOSE_TRANSPOSE; LENGTH_MAP; EL_MAP] THEN
+  REWRITE_TAC[bsaes_head; LT_REFL; BSAES_FINAL_REG]);;
+
+(* ------------------------------------------------------------------------- *)
+(* _bsaes_encrypt8_alt.                                                      *)
+(* ------------------------------------------------------------------------- *)
+
+let BSAES_NOWRAP_CODE = prove
+ (`!pc off len. aarch32_nowrap (word pc) 0x135c /\ off + len <= 0x135c
+                ==> aarch32_nowrap (word (pc + off):int32) len`,
+  REPEAT STRIP_TAC THEN REWRITE_TAC[WORD_ADD] THEN MATCH_MP_TAC AARCH32_NOWRAP_OFFSET THEN
+  EXISTS_TAC `0x135c` THEN ASM_REWRITE_TAC[]);;
+
+(* Round key r + 1's planes, or with r = n the last round key, at
+   base + 128 r in the key frame. *)
+let BSAES_FRAME_ADDR = prove
+ (`!(base:int32) n r len.
+     aligned 4 base /\ aarch32_nowrap base (128 * n + 16) /\ 128 * r + len <= 128 * n + 16
+     ==> aligned 4 (word_add base (word (128 * r)):int32) /\
+         aarch32_nowrap (word_add base (word (128 * r))) len`,
+  REPEAT STRIP_TAC THENL
+   [MATCH_MP_TAC ALIGNED_WORD_ADD THEN ASM_REWRITE_TAC[ALIGNED_WORD; DIMINDEX_32] THEN
+    CONV_TAC NUM_REDUCE_CONV THEN CONJ_TAC THENL
+     [CONV_TAC DIVIDES_CONV; MATCH_MP_TAC DIVIDES_RMUL THEN CONV_TAC DIVIDES_CONV];
+    MATCH_MP_TAC AARCH32_NOWRAP_OFFSET THEN EXISTS_TAC `128 * n + 16` THEN ASM_REWRITE_TAC[]]);;
+
+let bsaes_els tm =
+  map (fun j -> mk_comb(mk_comb(`EL:num->int128 list->int128`, mk_small_numeral j), tm)) (0--7);;
+
+(* The eight blocks after the whitening. *)
+let bsaes_enc8_xs =
+ `[word_xor c0 (EL 0 ks); word_xor c1 (EL 0 ks); word_xor c2 (EL 0 ks);
+   word_xor c3 (EL 0 ks); word_xor c4 (EL 0 ks); word_xor c5 (EL 0 ks);
+   word_xor c6 (EL 0 ks); word_xor (c7:int128) (EL 0 (ks:int128 list))]`;;
+
+(* At each round's S-box: the blocks' bitslice, the key frame's cursor, the
+   rounds left, and the ShiftRows table the next key xor loads. *)
+let bsaes_enc8_inv = vsubst [bsaes_enc8_xs, `xs:int128 list`]
+ `\i s. read Q0 s = EL 0 (bsaes_transpose (MAP (\x. bsaes_head n i x ks) xs)) /\
+        read Q1 s = EL 1 (bsaes_transpose (MAP (\x. bsaes_head n i x ks) xs)) /\
+        read Q2 s = EL 2 (bsaes_transpose (MAP (\x. bsaes_head n i x ks) xs)) /\
+        read Q3 s = EL 3 (bsaes_transpose (MAP (\x. bsaes_head n i x ks) xs)) /\
+        read Q4 s = EL 4 (bsaes_transpose (MAP (\x. bsaes_head n i x ks) xs)) /\
+        read Q5 s = EL 5 (bsaes_transpose (MAP (\x. bsaes_head n i x ks) xs)) /\
+        read Q6 s = EL 6 (bsaes_transpose (MAP (\x. bsaes_head n i x ks) xs)) /\
+        read Q7 s = EL 7 (bsaes_transpose (MAP (\x. bsaes_head n i x ks) xs)) /\
+        read R4 s = word_add base (word (128 * i)) /\ read R5 s = word (n - i) /\
+        read R6 s = word (pc + (if i < n then 0x750 else 0x760)) /\ read LR s = ret /\
+        (!r j. r < n /\ j < 8
+               ==> read (memory :> bytes128 (word_add base (word (128 * r + 16 * j)))) s =
+                   EL j (bsaes_transpose (REPLICATE 8 (bsaes_keyd (EL (r + 1) ks))))) /\
+        read (memory :> bytes128 (word_add base (word (128 * n)))) s =
+        bsaes_last_key (EL (n + 1) ks)`;;
+
+let BSAES_LENGTH_XS_TAC =
+  SUBGOAL_THEN `LENGTH (xs:int128 list) = 8` ASSUME_TAC THENL
+   [EXPAND_TAC "xs" THEN REWRITE_TAC[LENGTH] THEN CONV_TAC NUM_REDUCE_CONV; ALL_TAC];;
+
+(* Round i + 1's key planes in state s, at the addresses the key xor reads. *)
+let BSAES_FRAME_KEYS_TAC s =
+  let tm = vsubst [s, `s:aarch32state`]
+   `!j. j < 8
+        ==> read (memory :> bytes128 (word_add (word_add base (word (128 * i))) (word (16 * j)))) s =
+            EL j (bsaes_transpose (REPLICATE 8 (bsaes_keyd (EL (i + 1) ks))))` in
+  MP_TAC(SPECL [`base:int32`; `n:num`; `i:num`; `128`] BSAES_FRAME_ADDR) THEN
+  ANTS_TAC THENL [ASM_REWRITE_TAC[] THEN ASM_ARITH_TAC; STRIP_TAC] THEN
+  SUBGOAL_THEN tm MP_TAC THENL
+   [REPEAT STRIP_TAC THEN REWRITE_TAC[GSYM WORD_ADD_ASSOC; GSYM WORD_ADD] THEN
+    FIRST_X_ASSUM MATCH_MP_TAC THEN ASM_REWRITE_TAC[];
+    CONV_TAC(ONCE_DEPTH_CONV EXPAND_CASES_CONV) THEN CONV_TAC NUM_REDUCE_CONV THEN
+    REWRITE_TAC[WORD_ADD_0] THEN STRIP_TAC];;
+
+(* Rewrites the state assumptions with the newest assumption, a case split's
+   case, keeping the rest. *)
+let BSAES_USE_CASE_TAC : tactic =
+  FIRST_ASSUM(fun c -> RULE_ASSUM_TAC(fun th ->
+    if is_eq (concl th) &&
+       (try fst(dest_const(fst(strip_comb(lhand(concl th))))) = "read" with Failure _ -> false)
+    then REWRITE_RULE[c] th else th));;
+
+(* Folds R6's address after the last round's ADDEQ. *)
+let BSAES_R6_TAC : tactic =
+  RULE_ASSUM_TAC(fun th ->
+    try let l = lhand(concl th) in
+        if rand(rator l) = `R6` then
+          CONV_RULE (RAND_CONV (REWRITE_CONV[GSYM WORD_ADD; GSYM ADD_ASSOC] THENC
+                                NUM_REDUCE_CONV)) th
+        else th
+    with Failure _ -> th);;
+
+(* Steps from the key load's branch through the key xor with ShiftRows table
+   core, to the next S-box, and proves the invariant's planes. *)
+let BSAES_ROUND_KEY_TAC core steps =
+  AARCH32_STEPS_TAC BSAES_CTR32_EXEC steps THEN
+  MP_TAC(SPECL ([`pc:num`; `word_add base (word (128 * i)):int32`] @ bsaes_els `v:int128 list` @
+                bsaes_els `bsaes_transpose (REPLICATE 8 (bsaes_keyd (EL (i + 1) (ks:int128 list))))`)
+         core) THEN
+  ASM_REWRITE_TAC[fst BSAES_CTR32_EXEC] THEN AARCH32_BIGSTEP_TAC BSAES_CTR32_EXEC "s10" THEN
+  SUBGOAL_THEN `word_add (word_add base (word (128 * i))) (word 128):int32 =
+                word_add base (word (128 * (i + 1)))` (fun th -> RULE_ASSUM_TAC(REWRITE_RULE[th])) THENL
+   [REWRITE_TAC[LEFT_ADD_DISTRIB; MULT_CLAUSES; WORD_ADD] THEN CONV_TAC WORD_RULE; ALL_TAC] THEN
+  ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[COND_ID] THEN REPEAT CONJ_TAC THEN
+  W(fun (_,w) ->
+    let j = lhand(rand w) in
+    MP_TAC(CONV_RULE (TOP_DEPTH_CONV let_CONV)
+      (SPECL [`n:num`; `i:num`; `ks:int128 list`; `xs:int128 list`; j] BSAES_ROUND_PLANES))) THEN
+  ASM_REWRITE_TAC[] THEN CONV_TAC NUM_REDUCE_CONV THEN REWRITE_TAC[];;
+
+(* An output register's block, from BSAES_FINAL_PLANES. *)
+let BSAES_FINAL_TAC : tactic =
+  W(fun (_,w) ->
+    let j = lhand(lhand(lhand w)) in
+    MP_TAC(CONV_RULE (TOP_DEPTH_CONV let_CONV)
+      (SPECL [`n:num`; `ks:int128 list`; `xs:int128 list`; j] BSAES_FINAL_PLANES))) THEN
+  ASM_REWRITE_TAC[] THEN CONV_TAC NUM_REDUCE_CONV THEN REWRITE_TAC[] THEN
+  DISCH_THEN SUBST1_TAC THEN EXPAND_TAC "xs" THEN
+  CONV_TAC(ONCE_DEPTH_CONV EL_CONV) THEN REWRITE_TAC[aes_fips_cipher];;
+
+(* _bsaes_encrypt8_alt, from entry to return: given eight blocks c0..c7 and
+   round key 0, each as bsaes_round_key, the n middle round keys' planes in
+   the frame at base, and the last round key after them, it returns each
+   block's FIPS 197 cipher in memory order, in the order the code leaves
+   them. *)
+let BSAES_ENCRYPT8_CORE = prove
+ (`!pc n ks base ret c0 c1 c2 c3 c4 c5 c6 c7.
+   aarch32_nowrap (word pc) 0x135c /\ 0 < n /\ n <= 13 /\
+   aligned 4 base /\ aarch32_nowrap base (128 * n + 16) /\ aarch32_bx_target ret
+   ==> ensures aarch32
+     (\s. aligned_bytes_loaded s (word pc) bsaes_ctr32_mc /\ read PC s = word (pc + 0x7e0) /\
+          read Q0 s = bsaes_round_key c0 /\ read Q1 s = bsaes_round_key c1 /\
+          read Q2 s = bsaes_round_key c2 /\ read Q3 s = bsaes_round_key c3 /\
+          read Q4 s = bsaes_round_key c4 /\ read Q5 s = bsaes_round_key c5 /\
+          read Q6 s = bsaes_round_key c6 /\ read Q7 s = bsaes_round_key c7 /\
+          read Q8 s = word 0x03070b0f060a0e02090d01050c000408 /\
+          read Q9 s = bsaes_round_key (EL 0 ks) /\
+          read R4 s = base /\ read R5 s = word (n + 1) /\ read R6 s = word (pc + 0x750) /\
+          read LR s = ret /\
+          (!r j. r < n /\ j < 8
+                 ==> read (memory :> bytes128 (word_add base (word (128 * r + 16 * j)))) s =
+                     EL j (bsaes_transpose (REPLICATE 8 (bsaes_keyd (EL (r + 1) ks))))) /\
+          read (memory :> bytes128 (word_add base (word (128 * n)))) s =
+          bsaes_last_key (EL (n + 1) ks))
+     (\s. read PC s = ret /\
+          read Q0 s = word_bytereverse (aes_fips_cipher n c0 ks) /\
+          read Q1 s = word_bytereverse (aes_fips_cipher n c1 ks) /\
+          read Q4 s = word_bytereverse (aes_fips_cipher n c2 ks) /\
+          read Q6 s = word_bytereverse (aes_fips_cipher n c3 ks) /\
+          read Q3 s = word_bytereverse (aes_fips_cipher n c4 ks) /\
+          read Q7 s = word_bytereverse (aes_fips_cipher n c5 ks) /\
+          read Q2 s = word_bytereverse (aes_fips_cipher n c6 ks) /\
+          read Q5 s = word_bytereverse (aes_fips_cipher n c7 ks))
+     (MAYCHANGE [PC; R4; R5; R6] ,,
+      MAYCHANGE [Q0; Q1; Q2; Q3; Q4; Q5; Q6; Q7; Q8; Q9; Q10; Q11; Q12; Q13; Q14; Q15] ,,
+      MAYCHANGE SOME_FLAGS ,, MAYCHANGE [events])`,
+  REWRITE_TAC[SOME_FLAGS; fst BSAES_CTR32_EXEC] THEN REPEAT STRIP_TAC THEN
+  ENSURES_WHILE_UP2_TAC `n:num` `pc + 0x9f4` `pc + 0x9f4` bsaes_enc8_inv THEN
+  REPEAT CONJ_TAC THENL
+   [ASM_ARITH_TAC;
+
+    (* The whitening, the first ShiftRows, and the bitslice. *)
+    ENSURES_INIT_TAC "s0" THEN
+    MP_TAC(SPECL [`pc:num`; `bsaes_round_key c0`; `bsaes_round_key c1`; `bsaes_round_key c2`;
+                  `bsaes_round_key c3`; `bsaes_round_key c4`; `bsaes_round_key c5`;
+                  `bsaes_round_key c6`; `bsaes_round_key c7`; `bsaes_round_key (EL 0 ks)`]
+                 BSAES_ENTRY_CORE) THEN
+    ASM_REWRITE_TAC[fst BSAES_CTR32_EXEC] THEN AARCH32_BIGSTEP_TAC BSAES_CTR32_EXEC "s1" THEN
+    RULE_ASSUM_TAC(REWRITE_RULE[BSAES_ENTRY_REG]) THEN
+    MP_TAC(SPECL [`pc:num`; `bsaes_dsr (word_xor c0 (EL 0 ks))`; `bsaes_dsr (word_xor c1 (EL 0 ks))`;
+                  `bsaes_dsr (word_xor c2 (EL 0 ks))`; `bsaes_dsr (word_xor c3 (EL 0 ks))`;
+                  `bsaes_dsr (word_xor c4 (EL 0 ks))`; `bsaes_dsr (word_xor c5 (EL 0 ks))`;
+                  `bsaes_dsr (word_xor c6 (EL 0 ks))`; `bsaes_dsr (word_xor c7 (EL 0 ks))`]
+                 BSAES_BITSLICE_CORE) THEN
+    ASM_REWRITE_TAC[fst BSAES_CTR32_EXEC] THEN AARCH32_BIGSTEP_TAC BSAES_CTR32_EXEC "s2" THEN
+    AARCH32_STEPS_TAC BSAES_CTR32_EXEC (3--4) THEN ENSURES_FINAL_STATE_TAC THEN
+    ASM_REWRITE_TAC[MAP; bsaes_head; aes_fips_rounds; MULT_CLAUSES; WORD_ADD_0; SUB_0] THEN
+    REWRITE_TAC[WORD_ADD] THEN CONV_TAC WORD_RULE;
+
+    (* A middle round: S-box, MixColumns, the next key's load, and its xor
+       with ShiftRows, by .LSR before a middle round or .LSRM0 before the
+       last. *)
+    X_GEN_TAC `i:num` THEN STRIP_TAC THEN
+    ABBREV_TAC (mk_eq(`xs:int128 list`, bsaes_enc8_xs)) THEN BSAES_LENGTH_XS_TAC THEN
+    ENSURES_INIT_TAC "s0" THEN
+    ABBREV_TAC `t = bsaes_transpose (MAP (\x. bsaes_head n i x ks) xs)` THEN
+    MP_TAC(SPECL (`pc:num` :: bsaes_els `t:int128 list`) BSAES_SBOX_CORE) THEN
+    ASM_REWRITE_TAC[fst BSAES_CTR32_EXEC] THEN AARCH32_BIGSTEP_TAC BSAES_CTR32_EXEC "s1" THEN
+    ABBREV_TAC `u = bsaes_sub [EL 0 t; EL 1 t; EL 2 t; EL 3 t; EL 4 t; EL 5 t; EL 6 t; EL 7 t]` THEN
+    SUBGOAL_THEN `val(word (n - i):int32) = n - i` ASSUME_TAC THENL
+     [MATCH_MP_TAC VAL_WORD_EQ THEN REWRITE_TAC[DIMINDEX_32] THEN ASM_ARITH_TAC; ALL_TAC] THEN
+    AARCH32_STEPS_TAC BSAES_CTR32_EXEC [2] THEN
+    SUBGOAL_THEN `word_sub (word (n - i)) (word 1):int32 = word (n - (i + 1)) /\
+                  val(word (n - (i + 1)):int32) = n - (i + 1) /\
+                  &(n - i) - &1:int = &(n - (i + 1)) /\
+                  (n - (i + 1) = 0 <=> ~(i + 1 < n))`
+      (fun th -> RULE_ASSUM_TAC(REWRITE_RULE[th])) THENL
+     [REPEAT CONJ_TAC THENL
+       [SUBGOAL_THEN `n - i = (n - (i + 1)) + 1` SUBST1_TAC THENL
+         [ASM_ARITH_TAC; REWRITE_TAC[WORD_ADD] THEN CONV_TAC WORD_RULE];
+        MATCH_MP_TAC VAL_WORD_EQ THEN REWRITE_TAC[DIMINDEX_32] THEN ASM_ARITH_TAC;
+        REWRITE_TAC[INT_EQ_SUB_RADD; INT_OF_NUM_ADD; INT_OF_NUM_EQ] THEN ASM_ARITH_TAC;
+        ASM_ARITH_TAC];
+      ALL_TAC] THEN
+    AARCH32_STEPS_TAC BSAES_CTR32_EXEC [3] THEN
+    MP_TAC(SPECL (`pc:num` :: bsaes_els `u:int128 list`) BSAES_MC_CORE) THEN
+    ASM_REWRITE_TAC[fst BSAES_CTR32_EXEC] THEN AARCH32_BIGSTEP_TAC BSAES_CTR32_EXEC "s4" THEN
+    ABBREV_TAC `v = bsaes_transpose (MAP bsaes_mc (bsaes_transpose
+                      [EL 0 u; EL 1 u; EL 2 u; EL 3 u; EL 4 u; EL 5 u; EL 6 u; EL 7 u]))` THEN
+    FIRST_ASSUM(STRIP_ASSUME_TAC o MATCH_MP BSAES_CONSTS o
+      check (fun th -> fst(strip_comb(concl th)) =
+                       `aligned_bytes_loaded:aarch32state->int32->byte list->bool`)) THEN
+    SUBGOAL_THEN `word (pc + (if i < n then 1872 else 1888)):int32 = word (pc + 1872)`
+      (fun th -> RULE_ASSUM_TAC(REWRITE_RULE[th])) THENL [ASM_REWRITE_TAC[]; ALL_TAC] THEN
+    SUBGOAL_THEN `aligned 4 (word (pc + 1872):int32) /\ aligned 4 (word (pc + 1888):int32)`
+      STRIP_ASSUME_TAC THENL
+     [REWRITE_TAC[WORD_ADD] THEN CONV_TAC(ONCE_DEPTH_CONV NORMALIZE_ALIGNED_WORD_CONV) THEN
+      ASM_MESON_TAC[aligned_bytes_loaded_aligned]; ALL_TAC] THEN
+    SUBGOAL_THEN `aarch32_nowrap (word (pc + 1872):int32) 16 /\
+                  aarch32_nowrap (word (pc + 1888):int32) 16` STRIP_ASSUME_TAC THENL
+     [CONJ_TAC THEN MATCH_MP_TAC BSAES_NOWRAP_CODE THEN ASM_REWRITE_TAC[] THEN ARITH_TAC;
+      ALL_TAC] THEN
+    AARCH32_STEPS_TAC BSAES_CTR32_EXEC [5] THEN
+    BSAES_FRAME_KEYS_TAC `s5:aarch32state` THEN
+    ASM_CASES_TAC `i + 1 < n` THEN BSAES_USE_CASE_TAC THENL
+     [BSAES_ROUND_KEY_TAC BSAES_KEY_XOR_SR_CORE (6--7);
+      AARCH32_STEPS_TAC BSAES_CTR32_EXEC [6] THEN BSAES_R6_TAC THEN
+      BSAES_ROUND_KEY_TAC BSAES_KEY_XOR_SRM0_CORE (7--9)];
+
+    (* The last round: S-box, the counter's borrow out, the bitslice back
+       to blocks, the last round key, and the return. *)
+    ABBREV_TAC (mk_eq(`xs:int128 list`, bsaes_enc8_xs)) THEN BSAES_LENGTH_XS_TAC THEN
+    REWRITE_TAC[SUB_REFL; LT_REFL] THEN ENSURES_INIT_TAC "s0" THEN
+    ABBREV_TAC `t = bsaes_transpose (MAP (\x. bsaes_head n n x ks) xs)` THEN
+    MP_TAC(SPECL (`pc:num` :: bsaes_els `t:int128 list`) BSAES_SBOX_CORE) THEN
+    ASM_REWRITE_TAC[fst BSAES_CTR32_EXEC] THEN AARCH32_BIGSTEP_TAC BSAES_CTR32_EXEC "s1" THEN
+    ABBREV_TAC `u = bsaes_sub [EL 0 t; EL 1 t; EL 2 t; EL 3 t; EL 4 t; EL 5 t; EL 6 t; EL 7 t]` THEN
+    AARCH32_STEPS_TAC BSAES_CTR32_EXEC (2--3) THEN
+    MP_TAC(SPECL [`base:int32`; `n:num`; `n:num`; `16`] BSAES_FRAME_ADDR) THEN
+    ANTS_TAC THENL [ASM_REWRITE_TAC[] THEN ARITH_TAC; STRIP_TAC] THEN
+    MP_TAC(SPECL ([`pc:num`; `word_add base (word (128 * n)):int32`] @ bsaes_els `u:int128 list` @
+                  [`bsaes_last_key (EL (n + 1) (ks:int128 list))`]) BSAES_UNBITSLICE_CORE) THEN
+    ASM_REWRITE_TAC[fst BSAES_CTR32_EXEC] THEN AARCH32_BIGSTEP_TAC BSAES_CTR32_EXEC "s4" THEN
+    AARCH32_STEPS_TAC BSAES_CTR32_EXEC [5] THEN
+    ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN
+    REPEAT CONJ_TAC THEN BSAES_FINAL_TAC]);;
