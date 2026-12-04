@@ -11,6 +11,16 @@ example : ¬ (hypotheses_of% incompatible) := by
   rintro ⟨n, h₀, h₁, _⟩
   omega
 
+theorem letBound (n : Nat) :
+    let next := n + 1
+    next = 0 → False := by
+  dsimp only
+  omega
+
+example : ¬ (hypotheses_of% letBound) := by
+  rintro ⟨n, h, _⟩
+  omega
+
 theorem fromFalse (h : False) : hypotheses_of% incompatible := h.elim
 
 /-- error: expected an outside return fact at False -/

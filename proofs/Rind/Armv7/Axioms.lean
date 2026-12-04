@@ -9,6 +9,8 @@ import Rind.Armv7.GhashNeon
 import Rind.Armv7.Sha
 open rind.armv7
 
+set_option rind.requireWitness true
+
 /-!
 The axioms each theorem rests on, beyond Lean's own. X25519's and
 Ed25519's rest on `Rind.Armv7.Dalek`'s restatements of Beneficial AI
@@ -53,6 +55,8 @@ are below. A change here is a change to the trust base.
 #guard_msgs in
 #print axioms sha256_compress_blocks_spec
 
+-- The modeled word size cannot discharge this bound.
+set_option rind.requireWitness false in
 /-- info: 'rind.armv7.sha256_hashSpec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -84,6 +88,10 @@ are below. A change here is a change to the trust base.
 /-- info: 'rind.armv7.x25519_from_scalar' depends on axioms: [propext, Classical.choice, Quot.sound, dalek_mul_base_clamped_spec] -/
 #guard_msgs in
 #print axioms x25519_from_scalar
+
+/-- info: rind.armv7.witness.x25519Public witnesses rind.armv7.x25519_public_key; outside facts: [] -/
+#guard_msgs in
+#check_witness x25519_public_key using witness.x25519Public
 
 /-- info: 'rind.armv7.x25519_public_key' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -151,6 +159,15 @@ are below. A change here is a change to the trust base.
 #guard_msgs in
 #print axioms ed25519_from_seed_and_public_key
 
+/-- info: rind.armv7.witness.ed25519Sign witnesses rind.armv7.ed25519_sign; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ t, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok (some t)] -/
+#guard_msgs in
+#check_witness ed25519_sign using witness.ed25519Sign
+
 /-- info: 'rind.armv7.ed25519_sign' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -163,10 +180,14 @@ are below. A change here is a change to the trust base.
 #guard_msgs in
 #print axioms ed25519_sign
 
+-- The pin supplies no contract for constructing a valid dalek point.
+set_option rind.requireWitness false in
 /-- info: 'rind.armv7.ed25519_key_pair_public_key' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms ed25519_key_pair_public_key
 
+-- The pinned operations need an existing valid dalek point.
+set_option rind.requireWitness false in
 /-- info: 'rind.armv7.ed25519_key_pair_verify' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,

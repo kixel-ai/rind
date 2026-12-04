@@ -78,4 +78,53 @@ theorem xwingEncapsulateOf {o} (h : Runs) (h3 : RunsSha3) (hc : CurveIfma o) (hl
   obtain ⟨r, out, hr⟩ := getrandom.fill_returns hf
   exact ⟨o, mlkem, h, h3, hc, hl, Eq, ek, arr bytes, keyBytes, r, out, hr, fun m _ => encaps _ m, trivial⟩
 
+private abbrev seed := arr (Std.Array.repeat 32#usize 0#u8)
+
+private theorem decapKey (X : Nat → Nat → Nat) :
+    ∃ k, Expands mlkem X holds k seed := by
+  let e := rind.spec.xwing.expandDecapsulationKey X seed
+  let b := asArray 32#usize e.skX
+  obtain ⟨limbs, hlimbs⟩ := WP.spec_exists (le_to_u64x4_spec b)
+  have hb : leNat b.val = rind.spec.xwing.numLE (arr b) := by
+    simp [rind.spec.xwing.numLE, leNat, arr_toList, bv, List.map_map, Function.comp_def]
+  exact ⟨⟨limbs, asArray 32#usize e.pkX, (e.pkM, e.skM)⟩, rfl,
+    by rw [hlimbs, hb, arr_asArray], arr_asArray _ _⟩
+
+theorem xwingPublicKey (h : Runs) : hypotheses_of% xwing_public_key := by
+  let X := cpuX25519 none
+  obtain ⟨k, hk⟩ := decapKey X
+  have hp : PublicHolds mlkem holds Eq := by
+    constructor
+    · rintro dk ek d rfl
+      exact (WP.spec_ok _).2 rfl
+    · rintro ek E rfl
+      exact (WP.spec_ok _).2 (arr_asArray _ _)
+  exact ⟨mlkem, h, X, holds, Eq, hp, k, seed, hk, trivial⟩
+
+private theorem xwingDecapsulateOf {o} (h : Runs) (h3 : RunsSha3) (hl : CurveIfmaLadder o) :
+    hypotheses_of% xwing_decapsulate := by
+  obtain ⟨k, hk⟩ := decapKey (cpuX25519 o)
+  have hc : CiphertextHolds mlkem Eq := by
+    intro s hs
+    change ok (if h : s.length = 1088 then some (MlKemCoding.toVec 1088 s.val h) else none) ⦃ _ => _ ⦄
+    rw [dite_eq_left hs]
+    exact (WP.spec_ok _).2 ⟨_, rfl, rfl⟩
+  have hd : DecapsHolds mlkem holds Eq := by
+    rintro dk E D c C rfl rfl
+    exact (WP.spec_ok _).2 (arr_asArray _ _)
+  exact ⟨o, mlkem, h, h3, hl, holds, Eq, hc, hd, k, seed, hk,
+    ⟨Std.Array.repeat 1120#usize 0#u8⟩, trivial⟩
+
+-- BEGIN x86_64
+theorem xwingDecapsulate (h : Runs) (h3 : RunsSha3) (hc : NoCurveIfma) (ha : NoAvxIfma) :
+    hypotheses_of% xwing_decapsulate :=
+  xwingDecapsulateOf (o := none) h h3 ⟨hc, fun _ => ha⟩
+-- END x86_64
+
+/- BEGIN aarch64
+theorem xwingDecapsulate (h : Runs) (h3 : RunsSha3) (hc : NoCurveIfma) :
+    hypotheses_of% xwing_decapsulate :=
+  xwingDecapsulateOf (o := none) h h3 hc
+END aarch64 -/
+
 end rind.x86_64.witness

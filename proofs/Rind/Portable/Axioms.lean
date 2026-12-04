@@ -10,6 +10,8 @@ import Rind.Portable.Sha3
 import Rind.Portable.RsaDispatch
 open rind.portable
 
+set_option rind.requireWitness true
+
 /-!
 The axioms each theorem rests on: Lean's own, and nothing else. The SHA-2
 block functions are proven here; `RunsSha512` and `Sha256Blocks`, hypotheses
@@ -179,16 +181,21 @@ base.
 #guard_msgs in
 #print axioms chacha20_mask
 
+-- The successful loaders pass the loaded key to the encoder. Their
+-- witnesses are pending the decision on dependent opaque calls.
 /-- info: 'rind.portable.rsa_signature_new_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
+set_option rind.requireWitness false in
 #print axioms rsa_signature_new_spec
 
 /-- info: 'rind.portable.rsa_signature_from_spki_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
+set_option rind.requireWitness false in
 #print axioms rsa_signature_from_spki_spec
 
 /-- info: 'rind.portable.rsa_signature_from_components_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
+set_option rind.requireWitness false in
 #print axioms rsa_signature_from_components_spec
 
 /-- info: rind.portable.witness.rsaPkcs1 witnesses rind.portable.rsa_pkcs1_sha256_verify_spec; outside facts: [(∃ e,

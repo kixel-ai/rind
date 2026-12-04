@@ -130,6 +130,7 @@ proofs/Rind/Aarch64/ChaCha20Poly1305Api.lean
 proofs/Rind/Aarch64/XWingModel.lean
 proofs/Rind/Aarch64/XWing.lean
 proofs/Rind/Aarch64/XWingWitnesses.lean
+proofs/Rind/Aarch64/CurveWitnesses.lean
 proofs/Rind/Aarch64/GcmKey.lean
 proofs/Rind/Aarch64/HkdfAead.lean
 proofs/Rind/Armv7/QuicDispatch.lean

@@ -21,15 +21,21 @@ private def checkAxiomPin : Command.CommandElab := fun stx => do
       throwErrorAt id "missing hypothesis witness for {decl}"
   Command.elabPrintAxioms stx
 
-/-- Replace the conclusion with True and existentially bind every argument,
-including proof arguments and implicit indices, in its original scope. -/
+/-- Existentially bind every premise, including binders following a local
+`let` in the theorem's statement. -/
+private partial def existentialTelescope (type : Expr) : MetaM Expr := do
+  forallTelescope type fun args result => do
+    let tail ← match result with
+    | .letE _ _ value body _ => existentialTelescope (body.instantiate1 value)
+    | _ => pure (mkConst ``True)
+    args.foldrM (init := tail) fun arg body => do
+      mkAppM ``Exists #[← mkLambdaFVars #[arg] body]
+
 private def hypotheses (id : Syntax) : TermElabM Expr := do
   let decl ← realizeGlobalConstNoOverloadWithInfo id
   let thm ← getConstInfo decl
   unless thm.isTheorem do throwErrorAt id "expected a theorem"
-  forallTelescope thm.type fun args _ =>
-    args.foldrM (init := mkConst ``True) fun arg body => do
-      mkAppM ``Exists #[← mkLambdaFVars #[arg] body]
+  existentialTelescope thm.type
 
 /-- The proposition that all of this theorem's arguments have a joint instance. -/
 elab "hypotheses_of% " id:ident : term => hypotheses id
