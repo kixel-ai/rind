@@ -15,7 +15,6 @@ Follow-up from [kixel-ai/rind#1308](https://github.com/kixel-ai/rind/pull/1308) 
 ## Required
 
 - [keccak](/quest/m5/verified-armv7/keccak.md) - ARMv7 Keccak-f[1600], SHA-3, and SHAKE contracts
-- [mlkem-construction](/quest/m4/verified/mlkem-construction.md) - shared FIPS 203 ML-KEM construction proof
 - [mlkem-portable](/quest/m4/verified/mlkem-portable.md) - portable polynomial arithmetic proof shared by ARMv7
 
 ## Closes
