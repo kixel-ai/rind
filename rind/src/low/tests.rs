@@ -138,17 +138,6 @@ fn no_debug_assert_beside_unsafe() {
 /// debug assertion would not fire.
 #[test]
 fn wrappers_refuse_mismatched_slices() {
-    // x86_64's ML-KEM routines alone need 32-byte alignment.
-    #[cfg(rind_backend = "x86_64")]
-    #[repr(align(32))]
-    struct Aligned<const N: usize>([i16; N]);
-
-    // 2 bytes past a 32-byte boundary.
-    #[cfg(rind_backend = "x86_64")]
-    fn misaligned<const N: usize>(buf: &mut Aligned<1024>) -> &mut [i16; N] {
-        (&mut buf.0[1..1 + N]).try_into().unwrap()
-    }
-
     let mut cases: Vec<(&str, fn())> = vec![
         ("mont_mul", || {
             super::mont_mul(&mut [0; 4], &[0; 4], &[0; 3], &[1; 4], 1)
@@ -239,45 +228,10 @@ fn wrappers_refuse_mismatched_slices() {
             }),
             ("rej_uniform", || {
                 mlkem_rej_uniform_vartime::mlkem_rej_uniform_vartime(
-                    &mut [0; 256],
+                    &mut crate::low::MlkemPoly([0; 256]),
                     &[0; 13],
                     &[0; 4096],
                 );
-            }),
-            ("ntt", || {
-                mlkem_ntt::mlkem_ntt(misaligned(&mut Aligned([0; 1024])), &[0; 624])
-            }),
-            ("intt", || {
-                mlkem_intt::mlkem_intt(misaligned(&mut Aligned([0; 1024])), &[0; 624])
-            }),
-            ("tobytes", || {
-                mlkem_tobytes::mlkem_tobytes(&mut [0; 384], misaligned(&mut Aligned([0; 1024])))
-            }),
-            ("frombytes", || {
-                mlkem_frombytes::mlkem_frombytes(misaligned(&mut Aligned([0; 1024])), &[0; 384])
-            }),
-            ("tomont", || {
-                mlkem_tomont::mlkem_tomont(misaligned(&mut Aligned([0; 1024])))
-            }),
-            ("unpack", || {
-                mlkem_unpack::mlkem_unpack(misaligned(&mut Aligned([0; 1024])))
-            }),
-            ("reduce", || {
-                mlkem_reduce::mlkem_reduce(misaligned(&mut Aligned([0; 1024])))
-            }),
-            ("mulcache", || {
-                let (a, q) = (Aligned([0; 256]), Aligned([0; 624]));
-                mlkem_mulcache_compute::mlkem_mulcache_compute(
-                    misaligned(&mut Aligned([0; 1024])),
-                    &a.0,
-                    &q.0,
-                )
-            }),
-            ("basemul", || {
-                let (mut r, b, bt) = (Aligned([0; 256]), Aligned([0; 768]), Aligned([0; 384]));
-                let mut buf = Aligned([0; 1024]);
-                let a = misaligned(&mut buf);
-                mlkem_basemul_k3::mlkem_basemul_k3(&mut r.0, a, &b.0, &bt.0)
             }),
         ]);
     }
