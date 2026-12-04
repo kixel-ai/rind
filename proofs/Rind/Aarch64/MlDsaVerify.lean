@@ -70,16 +70,18 @@ theorem bmod32 (v : ℤ) (h1 : -2147483648 ≤ v) (h2 : v < 2147483648) : v.bmod
   Int.bmod_eq_of_le (by norm_num; omega) (by norm_num; omega)
 
 /-- The generic `mldsa_reduce` keeps each coefficient modulo `q` and brings it
-within `q - 1` in magnitude, for coefficients at most `2 ^ 24` in magnitude. -/
+within `2 ^ 22 + 16382` in magnitude, for coefficients at most `2 ^ 24` in
+magnitude: it subtracts `t q` for `t = ⌊(x + 2 ^ 22) / 2 ^ 23⌋`, at most 2 in
+magnitude. -/
 theorem reduce_spec (a : Coeffs) (ha : ∀ i < 256, |(a.val[i]!).val| ≤ 2 ^ 24) :
     low.generic.mldsa_poly.mldsa_reduce a ⦃ r => ∀ i < 256,
-      (r.val[i]!).val ≡ (a.val[i]!).val [ZMOD 8380417] ∧ |(r.val[i]!).val| ≤ 8380416 ⦄ := by
+      (r.val[i]!).val ≡ (a.val[i]!).val [ZMOD 8380417] ∧ |(r.val[i]!).val| ≤ 4210686 ⦄ := by
   unfold low.generic.mldsa_poly.mldsa_reduce low.generic.mldsa_poly.mldsa_reduce_loop
   have hal : a.val.length = 256 := a.property
   simp only [lift, bind_ok]
   apply range_loop' (σ := Coeffs) 256
     (fun t (g : Coeffs) =>
-      (∀ i < t, (g.val[i]!).val ≡ (a.val[i]!).val [ZMOD 8380417] ∧ |(g.val[i]!).val| ≤ 8380416) ∧
+      (∀ i < t, (g.val[i]!).val ≡ (a.val[i]!).val [ZMOD 8380417] ∧ |(g.val[i]!).val| ≤ 4210686) ∧
       ∀ i, t ≤ i → g.val[i]! = a.val[i]!) _ _ _
     { start := 0#usize, «end» := _ } a (by simp) (by simp)
     ⟨fun i hi => by simp at hi, fun _ _ => rfl⟩
@@ -408,7 +410,7 @@ theorem rows_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
         have h2 := abs_le.mp (ha3b j hj)
         rw [hw11 j hj, show (2 : ℤ) ^ 24 = 16777216 by norm_num]
         exact abs_le.mpr ⟨by omega, by omega⟩) as ⟨a4, ha4⟩
-    step with mldsa_intt_spec a4 (fun j hj => (ha4 j hj).2) as ⟨a5, ha5, ha5b⟩
+    step with mldsa_intt_spec a4 (fun j hj => le_trans (ha4 j hj).2 (by norm_num)) as ⟨a5, ha5, ha5b⟩
     step with mldsa_caddq_spec a5 (fun j hj => lt_of_le_of_lt (ha5b j hj) (by norm_num)) as ⟨a6, ha6⟩
     have hc : CountsOk (bv hints.val) OM.val it.start.val := (hh.1 it.start.val hi).1
     step with unpack_hints_spec P OM hO hints K.val hhl it.start hi hc as ⟨mp, hmp⟩
