@@ -49,6 +49,7 @@ pub mod tls_prf;
 mod buffer;
 mod der;
 mod pqdsa;
+mod spki;
 mod wipe;
 
 /// Does nothing: rind needs no initialization. aws-lc-rs initializes AWS-LC here.

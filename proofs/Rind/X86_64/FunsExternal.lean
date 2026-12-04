@@ -1,5 +1,7 @@
 module
+public import Rind.RistrettoSelect
 public import Aeneas
+public import Rind.Xmd.Model
 public import Rind.X86_64.Types
 public import Rind.X86_64.AesGcmModel
 public import Rind.X86_64.VgAesGcmModel
@@ -25,6 +27,42 @@ takes as a hypothesis.
 
 namespace rind.x86_64
 
+-- Aeneas supplies the conversion functions but omits these two trait records.
+def core.convert.FromU64Bool : Aeneas.Std.core.convert.From U64 Bool :=
+  ⟨fun b => ok (Aeneas.Std.core.convert.num.FromU64Bool.from b)⟩
+
+def core.convert.FromU8Bool : Aeneas.Std.core.convert.From U8 Bool :=
+  ⟨fun b => ok (Aeneas.Std.core.convert.num.FromU8Bool.from b)⟩
+
+abbrev mid.edwards25519.merge_row := rind.ristretto.mergeRow
+
+/-- Adapt the translation's XMD trait to the shared, quote-checked loop. The
+three digest implementations write into a 64-byte buffer and return its prefix. -/
+def xmdTraitOps {C : Type} (inst : mid.hash_to_curve.Xmd C) (B L : Usize) : rind.xmd.Ops C where
+  blockSize := B.val
+  digestSize := L.val
+  new := inst.new
+  update := fun c b =>
+    let bytes := b.map (@UScalar.mk UScalarTy.U8)
+    if h : bytes.length ≤ Usize.max then inst.update c (Slice.from bytes h) else fail .panic
+  finish := fun c => do
+    let buf ← inst.finish_into c (Array.repeat 64#usize 0#u8)
+    ok ((buf.val.take L.val).map (·.bv))
+
+def mid.hash_to_curve.expand_message_xmd {C : Type} (inst : mid.hash_to_curve.Xmd C)
+    (msg : Slice (Slice U8)) (dst out : Slice U8) :
+    Result ((core.result.Result Unit error.Error) × Slice U8) := do
+  let b ← inst.BLOCK
+  let l ← inst.OUTPUT
+  let result ← rind.xmd.expandMessageXmd (xmdTraitOps inst b l)
+    (msg.val.map (fun part => part.val.map (·.bv))) (dst.val.map (·.bv)) (out.val.map (·.bv))
+  match result with
+  | .wrongLength _ => ok (.Err .WrongLength, out)
+  | .written bytes =>
+    let dst := bytes.map (@UScalar.mk UScalarTy.U8)
+    if h : dst.length ≤ Usize.max then ok (.Ok (), Slice.from dst h) else fail .panic
+
+
 /-! s2n-bignum's routines, transliterated to inline assembly. -/
 
 opaque low.x86_64.curve25519_x25519base_alt.curve25519_x25519base_alt
@@ -43,6 +81,45 @@ opaque low.x86_64.sha3_keccak_f1600.sha3_keccak_f1600
 opaque low.x86_64.sha3_keccak4_f1600_alt.sha3_keccak4_f1600
   : Array (Array Std.U64 25#usize) 4#usize → Array Std.U64 24#usize → Array Std.U64 4#usize →
     Array Std.U64 4#usize → Result (Array (Array Std.U64 25#usize) 4#usize)
+
+opaque low.x86_64.bignum_add_p521.bignum_add_p521 :
+  Array Std.U64 9#usize → Array Std.U64 9#usize → Array Std.U64 9#usize → Result (Array Std.U64 9#usize)
+
+opaque low.x86_64.bignum_inv_p521.bignum_inv_p521 :
+  Array Std.U64 9#usize → Array Std.U64 9#usize → Result (Array Std.U64 9#usize)
+
+opaque low.x86_64.bignum_neg_p521.bignum_neg_p521 :
+  Array Std.U64 9#usize → Array Std.U64 9#usize → Result (Array Std.U64 9#usize)
+
+opaque low.x86_64.bignum_mod_n521.bignum_mod_n521 :
+  Array Std.U64 9#usize → Array Std.U64 9#usize → Result (Array Std.U64 9#usize)
+
+opaque low.x86_64.bignum_mod_n521_alt.bignum_mod_n521_alt :
+  Array Std.U64 9#usize → Array Std.U64 9#usize → Result (Array Std.U64 9#usize)
+
+opaque low.x86_64.bignum_mul_p521.bignum_mul_p521 :
+  Array Std.U64 9#usize → Array Std.U64 9#usize → Array Std.U64 9#usize → Result (Array Std.U64 9#usize)
+
+opaque low.x86_64.bignum_mul_p521_alt.bignum_mul_p521_alt :
+  Array Std.U64 9#usize → Array Std.U64 9#usize → Array Std.U64 9#usize → Result (Array Std.U64 9#usize)
+
+opaque low.x86_64.bignum_sqr_p521.bignum_sqr_p521 :
+  Array Std.U64 9#usize → Array Std.U64 9#usize → Result (Array Std.U64 9#usize)
+
+opaque low.x86_64.bignum_sqr_p521_alt.bignum_sqr_p521_alt :
+  Array Std.U64 9#usize → Array Std.U64 9#usize → Result (Array Std.U64 9#usize)
+
+opaque low.x86_64.p521_jadd.p521_jadd :
+  Array Std.U64 27#usize → Array Std.U64 27#usize → Array Std.U64 27#usize → Result (Array Std.U64 27#usize)
+
+opaque low.x86_64.p521_jadd_alt.p521_jadd_alt :
+  Array Std.U64 27#usize → Array Std.U64 27#usize → Array Std.U64 27#usize → Result (Array Std.U64 27#usize)
+
+opaque low.x86_64.p521_jdouble.p521_jdouble :
+  Array Std.U64 27#usize → Array Std.U64 27#usize → Result (Array Std.U64 27#usize)
+
+opaque low.x86_64.p521_jdouble_alt.p521_jdouble_alt :
+  Array Std.U64 27#usize → Array Std.U64 27#usize → Result (Array Std.U64 27#usize)
 
 opaque low.x86_64.bignum_eq.bignum_eq
   : Slice Std.U64 → Slice Std.U64 → Result Bool
@@ -320,6 +397,24 @@ opaque low.x86_64.bignum_madd_n25519_alt.bignum_madd_n25519_alt
   Array Std.U64 4#usize → Array Std.U64 4#usize → Array Std.U64 4#usize →
     Array Std.U64 4#usize → Result (Array Std.U64 4#usize)
 
+opaque low.x86_64.bignum_add_p25519.bignum_add_p25519
+  : Array Std.U64 4#usize → Array Std.U64 4#usize → Array Std.U64 4#usize → Result (Array Std.U64 4#usize)
+
+opaque low.x86_64.bignum_sub_p25519.bignum_sub_p25519
+  : Array Std.U64 4#usize → Array Std.U64 4#usize → Array Std.U64 4#usize → Result (Array Std.U64 4#usize)
+
+opaque low.x86_64.bignum_sqr_p25519.bignum_sqr_p25519
+  : Array Std.U64 4#usize → Array Std.U64 4#usize → Result (Array Std.U64 4#usize)
+
+opaque low.x86_64.bignum_sqr_p25519_alt.bignum_sqr_p25519_alt
+  : Array Std.U64 4#usize → Array Std.U64 4#usize → Result (Array Std.U64 4#usize)
+
+opaque low.x86_64.bignum_invsqrt_p25519.bignum_invsqrt_p25519
+  : Array Std.U64 4#usize → Array Std.U64 4#usize → Result (Std.U64 × Array Std.U64 4#usize)
+
+opaque low.x86_64.bignum_invsqrt_p25519_alt.bignum_invsqrt_p25519_alt
+  : Array Std.U64 4#usize → Array Std.U64 4#usize → Result (Std.U64 × Array Std.U64 4#usize)
+
 opaque low.x86_64.bignum_mod_n25519.bignum_mod_n25519
   : Array Std.U64 4#usize → Slice Std.U64 → Result (Array Std.U64 4#usize)
 
@@ -374,6 +469,11 @@ opaque low.x86_64.edwards25519_pdouble_alt.edwards25519_pdouble_alt
   :
   Array Std.U64 12#usize → Array Std.U64 12#usize → Result (Array Std.U64
     12#usize)
+
+/-- The AVX2 variable-base multiplication used by the separately tracked AVX2 proof. -/
+opaque low.x86_64.edwards25519_msm_avx2.edwards25519_mul :
+  Array Std.U64 16#usize → Array Std.I8 64#usize → Array Std.U64 16#usize →
+    low.x86_64.cpu.HaveAvx2 → Result (Array Std.U64 16#usize)
 
 opaque low.x86_64.edwards25519_msm_avx2.edwards25519_msm
   :
@@ -453,6 +553,8 @@ opaque low.x86_64.rsa_ifma.IfmaCrt.crt
     Slice Std.U8 → Result (Bool × Slice Std.U8)
 
 opaque low.x86_64.cpu.HaveAvx2.check : Result (Option low.x86_64.cpu.HaveAvx2)
+
+opaque low.x86_64.cpu.HaveAvx2.check_edwards25519 : Result (Option low.x86_64.cpu.HaveAvx2)
 
 opaque low.x86_64.cpu.HaveAvx2.check_ed25519_verify : Result (Option low.x86_64.cpu.HaveAvx2)
 
