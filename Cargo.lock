@@ -5119,6 +5119,7 @@ dependencies = [
  "once_cell",
  "proptest",
  "rind",
+ "rind-aws-lc-rs",
  "rind-fips",
  "serde",
  "serde_json",
