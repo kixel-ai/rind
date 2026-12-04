@@ -379,7 +379,7 @@ impl<P: Params> KeyPair<P> {
             key.secret_key.as_mut(),
             &mut key.expanded,
         );
-        let tr = low::ct::into_public(*key.tr());
+        let tr = low::ct::into_public(key.tr());
         (key, PublicKey::with_tr(public_key, tr))
     }
 
@@ -407,7 +407,7 @@ impl<P: Params> KeyPair<P> {
             &mut key.expanded,
         ) {
             true => {
-                let tr = low::ct::into_public(*key.tr());
+                let tr = low::ct::into_public(key.tr());
                 Ok((key, PublicKey::with_tr(public_key, tr)))
             }
             false => Err(KeyFormatError::MlDsaSecretKey.into()),
@@ -426,8 +426,8 @@ impl<P: Params> KeyPair<P> {
     }
 
     /// `tr`, the public key's hash, which the expanded private key stores.
-    pub(crate) fn tr(&self) -> &[u8; TR_LEN] {
-        tr_of::<P>(self.secret_key.as_ref())
+    pub(crate) fn tr(&self) -> [u8; TR_LEN] {
+        tr_of(self.secret_key.as_ref())
     }
 
     /// Signs `message` under context `context` with fresh randomness: FIPS
@@ -462,7 +462,7 @@ impl<P: Params> KeyPair<P> {
     /// `mu`, the message representative this key signs for `message` under
     /// `context`.
     pub(crate) fn mu(&self, context: &[u8], message: &[u8]) -> Result<[u8; MU_LEN], Error> {
-        mu(self.tr(), context, message)
+        mu(&self.tr(), context, message)
     }
 
     /// FIPS 204's `ML-DSA.Sign_internal`, for tests and the FIPS module's
@@ -504,11 +504,16 @@ pub(crate) fn tr(pk: &[u8]) -> [u8; TR_LEN] {
     tr
 }
 
-/// The `tr` stored in expanded private key `sk`.
-fn tr_of<P: Params>(sk: &[u8]) -> &[u8; TR_LEN] {
-    sk.get(2 * SEED_LEN..)
-        .and_then(<[u8]>::first_chunk)
-        .expect("an expanded private key holds tr after rho and K")
+/// The `tr` stored in expanded private key `sk`, copied out. See
+/// UPSTREAM.md, "Aeneas cannot translate `<[T]>::first_chunk`".
+#[expect(
+    clippy::indexing_slicing,
+    reason = "an expanded private key holds tr after rho and K, before SK_S"
+)]
+fn tr_of(sk: &[u8]) -> [u8; TR_LEN] {
+    let mut tr = [0u8; TR_LEN];
+    tr.copy_from_slice(&sk[2 * SEED_LEN..SK_S]);
+    tr
 }
 
 /// `mu = H(tr || 0 || len(context) || context || message)`, pure ML-DSA's
@@ -634,8 +639,15 @@ impl Polys {
     }
 
     /// The polynomials, none once freed.
+    // A match, not `unwrap_or_default` as `polys_mut` calls: Aeneas gives
+    // both calls one name, though one returns a shared borrow and the other
+    // a mutable one. See UPSTREAM.md, "Aeneas names a generic function alike
+    // for shared and mutable borrows".
     fn polys(&self) -> &[Poly] {
-        self.0.as_deref().unwrap_or_default()
+        match &self.0 {
+            Some(polys) => polys,
+            None => &[],
+        }
     }
 
     /// The polynomials, mutably.
@@ -1754,7 +1766,7 @@ mod tests {
                 true => [0; RND_LEN],
                 false => test.hex("rnd").try_into().unwrap(),
             };
-            let mu = acvp_mu(group, test, key.tr());
+            let mu = acvp_mu(group, test, &key.tr());
             let signature = key.sign_internal(&mu, &rnd).unwrap();
             assert_eq!(
                 signature.as_ref(),
@@ -1860,7 +1872,7 @@ mod tests {
             assert_eq!(loaded_public_key.as_ref(), public_key);
             // `tr` is the public key's hash, though a loaded private key's
             // copy is marked secret.
-            let tr = low::ct::into_public(*key.tr());
+            let tr = low::ct::into_public(key.tr());
             // One expansion for the group, as a loaded public key keeps.
             let expansion = low::ReuseCache::new();
             for test in &group.tests {
@@ -1981,7 +1993,7 @@ mod tests {
             let (key, public_key) = KeyPair::<P>::generate().unwrap();
             let pk = public_key.as_ref();
             let tr = tr(pk);
-            assert_eq!(&tr, key.tr());
+            assert_eq!(tr, key.tr());
             let signature = key.sign(b"context", b"message").unwrap();
             let verifying = VerifyingKey::new(tr);
             let verify = |context: &[u8], message: &[u8]| {

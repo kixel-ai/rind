@@ -198,7 +198,7 @@ pub fn ml_dsa_sign<P: ParameterSet>(
 ) -> Result<P::Signature, Error> {
     let _entry = Entry::new_secret();
     let (key, _) = KeyPair::<P>::from_secret_key(sk)?;
-    let mu = message.mu(key.tr())?;
+    let mu = message.mu(&key.tr())?;
     key.sign_internal(&mu, rnd)
 }
 

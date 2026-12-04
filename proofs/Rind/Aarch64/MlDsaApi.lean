@@ -121,6 +121,14 @@ namespace MlDsaApi
 
 open MlKemCoding MlDsaVerify MlDsaVerifyFips
 
+/-- The translation's name for `Params`'s bound on the public key's array. -/
+theorem utilByteArrayInst_publicKey {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) :
+    P.utilByteArrayInst (T := PK) = P.utilByteArrayPublicKeyInst := rfl
+
+/-- The translation's name for `Params`'s bound on the private key's array. -/
+theorem utilByteArrayInst_secretKey {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) :
+    P.utilByteArrayInst (T := SK) = P.utilByteArraySecretKeyInst := rfl
+
 /-- `inst` is `[u8; n]`'s `ByteArray` impl: zeroed is every byte zero, and
 its slices are the array's. -/
 structure IsBytes {n : Usize} (inst : mid.util.ByteArray (Std.Array U8 n)) : Prop where
@@ -294,7 +302,7 @@ theorem public_key_verify_eq {X SK Sig : Type} {n : Usize}
     mid.mldsa.PublicKey.verify P key ctx msg sig =
       mid.mldsa.VerifyingKey.verify P key.key key.bytes.to_slice ctx msg sig := by
   unfold mid.mldsa.PublicKey.verify
-  simp only [mid.mldsa.Params.utilByteArrayInst, hB.as_ref, Array.Insts.CoreConvertAsRefSlice,
+  simp only [utilByteArrayInst_publicKey, hB.as_ref, Array.Insts.CoreConvertAsRefSlice,
     Array.Insts.CoreConvertAsRefSlice.as_ref, bind_ok]
   rfl
 
@@ -311,7 +319,7 @@ theorem from_bytes_spec (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_public
       (bytes.length ≠ n.val → r = .Err (.KeyRejected .WrongLength)) ⦄ := by
   obtain ⟨c, hc⟩ := hrc
   unfold mid.mldsa.PublicKey.from_bytes
-  simp only [mid.mldsa.Params.utilByteArrayInst, hB.zeroed, hB.as_ref, hB.as_mut,
+  simp only [utilByteArrayInst_publicKey, hB.zeroed, hB.as_ref, hB.as_mut,
     Array.Insts.CoreConvertAsRefSlice, Array.Insts.CoreConvertAsRefSlice.as_ref,
     Array.Insts.CoreConvertAsMutSlice, bind_ok]
   have hz : (Std.Array.repeat n 0#u8).val.length = n.val := by simp

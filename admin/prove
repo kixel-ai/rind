@@ -2165,6 +2165,10 @@ mldsa=(
     --start-from crate::mid::mldsa::verify_internal
     --start-from crate::high::signature::ml_dsa::PublicKey::new
     --start-from crate::high::signature::ml_dsa::PublicKey::verify
+    --start-from crate::high::signature::ml_dsa::KeyPair::from_seed
+    --start-from crate::high::signature::ml_dsa::KeyPair::generate
+    --start-from crate::mid::mldsa::Polys::polys
+    --start-from crate::mid::mldsa::Polys::polys_mut
     --include crate::low::generic::mldsa_poly
     --opaque crate::low::generic::mldsa_poly::mldsa_pointwise_acc
 )
@@ -2207,8 +2211,8 @@ to_lean() {
         -no-progress-bar -max-recdepth 8192 -subdir "Rind/$dir" -namespace "rind.${dir,,}"
     # Aeneas names all three of ML-DSA's `Params` bounds on its encodings
     # `utilByteArrayInst`, which Lean refuses as duplicate fields, so name
-    # each after its type. The translation reads only the public key's,
-    # through the name `FunsExternal` gives it back.
+    # each after its type. The translation still reads them by that name,
+    # which `FunsExternal` resolves by the array's type.
     # See UPSTREAM.md, "Aeneas emits duplicate trait-clause fields".
     sed 's/^  utilByteArrayInst : mid\.util\.ByteArray Self_\([A-Za-z]*\)$/  utilByteArray\1Inst : mid.util.ByteArray Self_\1/' \
         "$out/lean/Rind/$dir/Types.lean" >"proofs/Rind/$dir/Types.lean"

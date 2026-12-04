@@ -125,14 +125,33 @@ def U8.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from (i : Usize) :
     Result (core.result.Result U8 core.num.error.TryFromIntError) :=
   core.num.tryFromUScalar .U8 i
 
-/-- ML-DSA's `Params` bound on its public key's array, by the name Aeneas
-gives all three of its `ByteArray` bounds, which `admin/prove` renames apart
-in `Types.lean`: the translation reaches only the public key's, and a use
-meant for another's fails to typecheck. See UPSTREAM.md, "Aeneas emits
-duplicate trait-clause fields". -/
-abbrev mid.mldsa.Params.utilByteArrayInst {Self PK SK Sig : Type _}
-    (self : mid.mldsa.Params Self PK SK Sig) : mid.util.ByteArray PK :=
-  self.utilByteArrayPublicKeyInst
+/-- Which of ML-DSA's `Params` bounds on its three arrays is the one on `T`. -/
+class mid.mldsa.Params.ByteArrayOf (Self PK SK Sig T : Type _) where
+  /-- The bound on `T`. -/
+  get : mid.mldsa.Params Self PK SK Sig → mid.util.ByteArray T
+
+/-- The public key's bound. -/
+instance mid.mldsa.Params.ByteArrayOf.publicKey {Self PK SK Sig : Type _} :
+    mid.mldsa.Params.ByteArrayOf Self PK SK Sig PK := ⟨(·.utilByteArrayPublicKeyInst)⟩
+
+/-- The private key's bound. -/
+instance mid.mldsa.Params.ByteArrayOf.secretKey {Self PK SK Sig : Type _} :
+    mid.mldsa.Params.ByteArrayOf Self PK SK Sig SK := ⟨(·.utilByteArraySecretKeyInst)⟩
+
+/-- The signature's bound. -/
+instance mid.mldsa.Params.ByteArrayOf.signature {Self PK SK Sig : Type _} :
+    mid.mldsa.Params.ByteArrayOf Self PK SK Sig Sig := ⟨(·.utilByteArraySignatureInst)⟩
+
+/-- ML-DSA's `Params` bound on the array of type `T`, by the name Aeneas gives
+all three of its `ByteArray` bounds, which `admin/prove` renames apart in
+`Types.lean`. Rust picks the bound by the array's type, and so does this:
+the translation's functions take the three types as distinct variables, so
+exactly one instance of `ByteArrayOf` applies to each use. See UPSTREAM.md,
+"Aeneas emits duplicate trait-clause fields". -/
+abbrev mid.mldsa.Params.utilByteArrayInst {Self PK SK Sig T : Type _}
+    [b : mid.mldsa.Params.ByteArrayOf Self PK SK Sig T]
+    (self : mid.mldsa.Params Self PK SK Sig) : mid.util.ByteArray T :=
+  b.get self
 
 /-- ML-KEM's sampler's table, too long a literal for Lean to elaborate, which
 ML-DSA's bounded samplers also take: `admin/prove` checks its text is

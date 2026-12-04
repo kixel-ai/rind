@@ -62,8 +62,8 @@ impl<P: ParameterSet> PublicKey<P> {
     /// Parses FIPS 204's encoding of a public key: any bytes of the
     /// parameter set's length are one.
     pub fn new(bytes: &[u8]) -> Result<Self, Error> {
-        // Not `.map(Self)`: see UPSTREAM.md, "Aeneas names a generic tuple
-        // struct's constructor after its type parameter".
+        // Not `.map(Self)`: see UPSTREAM.md, "Aeneas names a generic function
+        // item's impl after its type parameter".
         Ok(Self(mldsa::PublicKey::from_bytes(bytes)?))
     }
 
@@ -152,7 +152,10 @@ impl<P: ParameterSet> KeyPair<P> {
 
     /// Generates a key pair from the system random source.
     pub fn generate() -> Result<Self, Error> {
-        mldsa::KeyPair::generate().map(Self::from_parts)
+        // Not `.map(Self::from_parts)`: see UPSTREAM.md, "Aeneas names a
+        // generic function item's impl after its type parameter".
+        let parts = mldsa::KeyPair::generate()?;
+        Ok(Self::from_parts(parts))
     }
 
     /// Expands a 32-byte seed, FIPS 204's `xi`, into its key pair.

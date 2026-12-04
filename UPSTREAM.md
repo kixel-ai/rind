@@ -228,13 +228,29 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 - **Reported:** no.
 - **Goes when:** Aeneas translates built-in auto-trait impls, as unit instances; the proofs may then start from the impls.
 
-### Aeneas names a generic tuple struct's constructor after its type parameter
+### Aeneas names a generic function item's impl after its type parameter
 
-- **Breaks:** passing a generic tuple struct's constructor as a function, as `.map(Self)` in `high::signature::ml_dsa::PublicKey::new` did, makes Aeneas name the constructor's `FnOnce` impl `P.Insts.CoreOpsFunctionFnOnce…` after the struct's type parameter `P`, so inside any definition generic over `P`, Lean reads the name as field notation on `P` and fails with `Invalid field notation`.
+- **Breaks:** passing a generic tuple struct's constructor or a generic method as a function, as `.map(Self)` in `high::signature::ml_dsa::PublicKey::new` and `.map(Self::from_parts)` in `KeyPair::generate` did, makes Aeneas name the function item's `FnOnce` impl `P.Insts.CoreOpsFunctionFnOnce…` after the type parameter `P`, so inside any definition generic over `P`, Lean reads the name as field notation on `P` and fails with `Invalid field notation`.
 - **Reproduce:** write `mldsa::PublicKey::from_bytes(bytes).map(Self)` back in `PublicKey::new` and run `admin/prove lean`: `Aarch64/Funs.lean` and `X86_64/Funs.lean` fail.
-- **Workaround:** `PublicKey::new` applies the constructor directly, `Ok(Self(…?))`.
+- **Workaround:** `PublicKey::new` applies the constructor directly, `Ok(Self(…?))`, and `KeyPair::generate` calls `Self::from_parts` on the value `?` unwraps.
 - **Reported:** no.
-- **Goes when:** Aeneas names the impl after the struct.
+- **Goes when:** Aeneas names the impl after the function item.
+
+### Aeneas cannot translate `<[T]>::first_chunk`
+
+- **Breaks:** `<[T]>::first_chunk` returns an array borrowed inside an `Option`, `Option<&[T; N]>`, whose regions Aeneas does not model: it stops with `Unimplemented` building the call's region hierarchy. `mid::mldsa::tr_of`, which the ML-DSA key pair API reaches, borrowed `tr` that way.
+- **Reproduce:** write `tr_of` back as `sk.get(2 * SEED_LEN..).and_then(<[u8]>::first_chunk)`, returning `&[u8; TR_LEN]`, and run `admin/prove lean`.
+- **Workaround:** `tr_of` copies `tr` into an array it returns, and `mldsa::KeyPair::tr` returns that copy.
+- **Reported:** no.
+- **Goes when:** Aeneas translates a borrow nested in an `Option` that a function returns.
+
+### Aeneas names a generic function alike for shared and mutable borrows
+
+- **Breaks:** Aeneas gives a generic standard-library function one Lean name for every type it is called at, but a call that returns a mutable borrow takes a write-back that one returning a shared borrow lacks, so no one model types both. `mid::mldsa::Polys::polys` called `Option::unwrap_or_default` on an `Option<&[Poly]>` and `Polys::polys_mut` on an `Option<&mut [Poly]>`, and Lean rejects one or the other.
+- **Reproduce:** write `self.0.as_deref().unwrap_or_default()` back in `Polys::polys` and run `admin/prove lean`: `Aarch64/Funs.lean` and `X86_64/Funs.lean` fail.
+- **Workaround:** `Polys::polys` matches on the `Option`, and `proofs/Rind/Core.lean` models `unwrap_or_default` of a mutable borrow alone.
+- **Reported:** no.
+- **Goes when:** Aeneas names a function's shared and mutable instances apart.
 
 ### Aeneas's Lean resolves a Rust item named `Array` to itself
 
@@ -248,7 +264,7 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 
 - **Breaks:** Aeneas names a trait's clauses on the same non-generic trait alike: both of `ZeroablePrimitive`'s `Copy` clauses, which `NonZeroU32::get` brings in, `markerCopyInst`, and all three of ML-DSA's `Params` bounds on its encodings, `type PublicKey: ByteArray` and its siblings, `utilByteArrayInst`. Lean refuses the duplicate fields.
 - **Reproduce:** `admin/prove lean` without the renames fails in `Kdf/Types.lean`, and in `X86_64/Types.lean` and `Aarch64/Types.lean`.
-- **Workaround:** `admin/prove` renames the second `markerCopyInst` to `markerCopyInst1`, and each `utilByteArrayInst` after its type, as `utilByteArrayPublicKeyInst`, with `sed`. Nothing reads them but ML-DSA's public key's, which the translation names `utilByteArrayInst` and `FunsExternal` defines as `utilByteArrayPublicKeyInst`, so a use meant for another fails to typecheck.
+- **Workaround:** `admin/prove` renames the second `markerCopyInst` to `markerCopyInst1`, and each `utilByteArrayInst` after its type, as `utilByteArrayPublicKeyInst`, with `sed`. The translation still names each ML-DSA bound it reads `utilByteArrayInst`, which `FunsExternal` defines by the array's type, as Rust picks the bound: the translation takes the three types as distinct variables, so each use matches exactly one.
 - **Reported:** [AeneasVerif/aeneas#1051](https://github.com/AeneasVerif/aeneas/issues/1051), also reported as [#1245](https://github.com/AeneasVerif/aeneas/issues/1245); the open [#1142](https://github.com/AeneasVerif/aeneas/pull/1142) would fix both.
 - **Goes when:** Aeneas names the clauses apart.
 
