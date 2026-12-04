@@ -2,7 +2,6 @@ import Rind.X86_64.Funs
 import Rind.X86_64.VgCurve25519
 import Rind.Spec
 import Rind.Ed25519
-import Mathlib.NumberTheory.LegendreSymbol.JacobiSymbol
 import Mathlib.Data.Nat.Size
 import Rind.Keccak
 import Rind.Nist
@@ -154,24 +153,6 @@ https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b47398
 axiom bignum_sqr_p25519_alt_spec (z x : Std.Array U64 4#usize) :
     low.x86_64.bignum_sqr_p25519_alt.bignum_sqr_p25519_alt z x ⦃ r =>
       wordsNat r.val = wordsNat x.val ^ 2 % p25519 ⦄
-
-/-- `BIGNUM_INVSQRT_P25519_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_invsqrt_p25519.ml#L1727 -/
-@[step]
-axiom bignum_invsqrt_p25519_spec (z x : Std.Array U64 4#usize) :
-    low.x86_64.bignum_invsqrt_p25519.bignum_invsqrt_p25519 z x ⦃ r =>
-      r.1.bv.toInt = jacobiSym (wordsNat x.val) p25519 ∧
-      wordsNat r.2.val < p25519 ∧ Even (wordsNat r.2.val) ∧
-      (jacobiSym (wordsNat x.val) p25519 = 1 → wordsNat x.val * wordsNat r.2.val ^ 2 % p25519 = 1) ⦄
-
-/-- `BIGNUM_INVSQRT_P25519_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_invsqrt_p25519_alt.ml#L1671 -/
-@[step]
-axiom bignum_invsqrt_p25519_alt_spec (z x : Std.Array U64 4#usize) :
-    low.x86_64.bignum_invsqrt_p25519_alt.bignum_invsqrt_p25519_alt z x ⦃ r =>
-      r.1.bv.toInt = jacobiSym (wordsNat x.val) p25519 ∧
-      wordsNat r.2.val < p25519 ∧ Even (wordsNat r.2.val) ∧
-      (jacobiSym (wordsNat x.val) p25519 = 1 → wordsNat x.val * wordsNat r.2.val ^ 2 % p25519 = 1) ⦄
 
 /-- `BIGNUM_ADD_P521_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_add_p521.ml#L210 -/
@@ -1120,17 +1101,6 @@ theorem bignum_sqr_p25519_mux_spec (h : Runs) (z x : Std.Array U64 4#usize) :
       wordsNat r.val = wordsNat x.val ^ 2 % p25519 ⦄ := by
   obtain ⟨-, -, ⟨t, ht⟩, -⟩ := h
   unfold low.x86_64.adx_mux.bignum_sqr_p25519
-  rw [ht]
-  cases t <;> step*
-
-@[step]
-theorem bignum_invsqrt_p25519_mux_spec (h : Runs) (z x : Std.Array U64 4#usize) :
-    low.x86_64.adx_mux.bignum_invsqrt_p25519 z x ⦃ r =>
-      r.1.bv.toInt = jacobiSym (wordsNat x.val) p25519 ∧
-      wordsNat r.2.val < p25519 ∧ Even (wordsNat r.2.val) ∧
-      (jacobiSym (wordsNat x.val) p25519 = 1 → wordsNat x.val * wordsNat r.2.val ^ 2 % p25519 = 1) ⦄ := by
-  obtain ⟨-, -, ⟨t, ht⟩, -⟩ := h
-  unfold low.x86_64.adx_mux.bignum_invsqrt_p25519
   rw [ht]
   cases t <;> step*
 

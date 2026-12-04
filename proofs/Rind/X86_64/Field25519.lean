@@ -1,5 +1,5 @@
 import Rind.X86_64.Ed25519
-import Mathlib.NumberTheory.LegendreSymbol.JacobiSymbol
+import Rind.X86_64.S2nInvSqrt
 import Rind.DalekEdwards
 import Rind.LimbArray
 import Rind.RistrettoCodec
