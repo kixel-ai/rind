@@ -2,7 +2,7 @@
 
 ## Goal
 
-`admin/prove` fails when an axiom in `proofs/Rind/<Arch>/` that restates a theorem from another proof, other than VG's, says more than that theorem at its pinned revision. Each such axiom is generated from the theorem's own statement, and the statement a proof uses is a Lean theorem derived from the generated axiom. Only the generator, its vocabulary table, and its list of dropped machine preconditions are trusted in place of about 200 hand restatements. Vale's, SAW's, and NSym's 7 axioms are quoted and pinned instead. Out of scope: re-proving upstream theorems in Lean ([the m4 rules](/quest/m4/verified/README.md#rules) settle that), VG's axioms ([binding-soundness](/quest/m2/verified-garbage/binding-soundness.md) owns them), and porting rind's HOL Light proofs to Lean ([m5](/quest/m5/verified/hol-light-to-lean.md)).
+`admin/prove` fails when an axiom in `proofs/Rind/<Arch>/` that restates a theorem from another proof, other than VG's, says more than that theorem at its pinned revision. Each such axiom is generated from the theorem's own statement, and the statement a proof uses is a Lean theorem derived from the generated axiom. Only the generator, its vocabulary table, and its list of dropped machine preconditions are trusted in place of about 200 hand restatements. Vale's, SAW's, and NSym's 7 axioms are quoted and pinned instead. Out of scope: re-proving established upstream theorems in Lean ([the m4 rules](/quest/m4/verified/README.md#rules) settle that), VG's proofs and axioms ([vg-proofs](/quest/m4/verified/vg-proofs/README.md) vendors and checks VG's proofs and bridges its axioms directly, after [binding-soundness](/quest/m2/verified-garbage/binding-soundness.md)), and porting rind's HOL Light proofs to Lean ([m5](/quest/m5/verified/hol-light-to-lean.md)).
 
 ## Plan
 
@@ -23,3 +23,5 @@ The epic's own work, once every child lands:
 
 - [rind's HOL Light proofs are ported to Lean](/quest/m5/verified/hol-light-to-lean.md) - moves rind's own HOL Light axioms to this epic's Lean generator when it ports them
 - [No pinned theorem rests on hypotheses that cannot hold together](/quest/m4/verified/hypothesis-witnesses.md) - checks that the generated axioms' hypotheses can hold together
+- [pyca/verified-garbage's proofs are vendored and checked by rind](/quest/m4/verified/vg-proofs/README.md) - vendors VG's Lean proofs and replaces VG's hand-restated axioms with direct theorems and generated FFI bridges
+- [BAIF's curve25519-dalek Lean proofs are vendored and checked](/quest/m5/verified-armv7/baif-dalek-proofs.md) - vendors and checks BAIF's `curve25519-dalek` Lean proofs on cold tiers

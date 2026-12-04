@@ -30,5 +30,10 @@ Four children joined on 2026-11-18, with the maintainer (/quest-plan), after a s
 - tests of the Lean specs against vectors and against rind;
 - the removal of dudect, which adds noise and no signal.
 
+Three proof-trust children joined on 2026-12-04 (maintainer, `/quest-plan`), ahead of the correctness blog post:
+- independent external Lean kernel checking (`nanoda_bin` and `con-ron`, bundled in Lean 4.36.0) beside `admin/kernel-replay.lean`;
+- replacing `opaque rfcx25519` with a concrete, spec-tested RFC 7748 definition bridged to VG's and BAIF's specs;
+- making `Rind/Core.lean` and `Rind/Portable/Compare.lean` endian-sound and differentially testing `Rind/Core.lean` against `rustc`.
+
 - Fix what a check finds in its own quest's PR when it's small; otherwise plan a follow-up.
 - Slow suites run in their own workflows, not in `just ci`.
