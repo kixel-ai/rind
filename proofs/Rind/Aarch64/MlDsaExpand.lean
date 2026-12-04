@@ -140,7 +140,10 @@ theorem q_eq : low.generic.mldsa_poly.Q = 8380417#i32 := by unfold low.generic.m
 theorem coeff_bits (b0 b1 b2 : BitVec 8) :
     ((b0.setWidth 32 ||| b1.setWidth 32 <<< 8) ||| b2.setWidth 32 <<< 16) &&& 8388607#32 =
       ((b2 ++ b1 ++ b0).extractLsb' 0 23).setWidth 32 := by
-  bv_decide
+  ext i hi
+  simp only [BitVec.getElem_and, BitVec.getElem_or, BitVec.getElem_shiftLeft, BitVec.getElem_setWidth,
+    BitVec.getLsbD_append, BitVec.getLsbD_extractLsb']
+  interval_cases i <;> simp
 
 theorem coeff_val (b0 b1 b2 : U8) (t : I32)
     (ht : t.bv = ((b2.bv ++ b1.bv ++ b0.bv).extractLsb' 0 23).setWidth 32) :

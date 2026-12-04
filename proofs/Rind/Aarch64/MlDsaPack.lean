@@ -95,7 +95,10 @@ theorem t1_fields (b0 b1 b2 b3 b4 : BitVec 8) :
         ((b4 ++ b3 ++ b2 ++ b1 ++ b0).extractLsb' 20 10).setWidth 32 ∧
       (((b3.setWidth 32).sshiftRight 6 ||| b4.setWidth 32 <<< 2) &&& 1023#32) =
         ((b4 ++ b3 ++ b2 ++ b1 ++ b0).extractLsb' 30 10).setWidth 32 := by
-  bv_decide
+  refine ⟨?_, ?_, ?_, ?_⟩ <;> ext i hi <;>
+  simp only [BitVec.getElem_and, BitVec.getElem_or, BitVec.getElem_shiftLeft, BitVec.getElem_setWidth,
+    BitVec.getLsbD_append, BitVec.getLsbD_extractLsb', BitVec.getElem_sshiftRight] <;>
+  interval_cases i <;> simp
 
 /-- Five bytes of `l` from byte `s`. -/
 theorem take_five (l : List U8) (s : ℕ) (b0 b1 b2 b3 b4 : U8) (h : s + 5 ≤ l.length)
