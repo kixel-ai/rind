@@ -1695,6 +1695,7 @@ Each operation where another library is more than 10% faster than rind, on a hos
 
 The CPU tiers rank every weekly benchmark but these, so none of them is a gap, whatever its cell:
 
+- FROST share verification has no comparison library in the benchmark.
 - RSA key generation: its time varies too much from run to run to rank.
 - A JWT's `load` rows: aws-lc-rs's provider parses the key only when it signs or verifies, so only `token`, which includes loading, compares.
 - DIT set per call: rind's rows timed again without holding DIT, on aarch64, which only rind is timed in, so they compare with its rows holding it.
