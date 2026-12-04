@@ -2893,10 +2893,17 @@ beyond Lean's own.
   argument;
   `Rind/X86_64/HalfSize.lean`, on both targets: `mid::half_size::split`.
 - `Rind/X86_64/Naf.lean`, on both targets: that `low::generic::naf::public_naf`
-  writes a scalar's width-5, width-6, or width-8 non-adjacent form, for any
-  number of words, which P-256's and P-384's ECDSA verification and Ed25519's
-  multi-scalar multiplication read; `Rind/X86_64/Ed25519Msm.lean`: that
-  multiplication, its static tables included.
+  writes a scalar's width-2, width-5, width-6, or width-8 non-adjacent form,
+  for any number of words, which P-256's and P-384's ECDSA verification, the
+  NIST curves' public sums, and Ed25519's multi-scalar multiplication read;
+  `Rind/X86_64/Ed25519Msm.lean`: that multiplication, its static tables
+  included, and `edwards25519_sum`, the shared-doubling sum of any number of
+  public point products.
+- `Rind/X86_64/P256Sum.lean`, `Rind/X86_64/P384Sum.lean`, which `admin/prove`
+  writes from it, and `Rind/X86_64/P521Msm.lean`, on both targets: that each
+  NIST curve's `public_sum` returns each point times its scalar, summed, in
+  Mathlib's group of the curve's points. P-521's file also proves its point
+  operations over s2n-bignum's routines and its prime by Lucas–Lehmer.
 - `Rind/X86_64/P256Dispatch.lean`, `Rind/X86_64/P256Agree.lean`, and
   `Rind/X86_64/P256.lean`: the hand model of P-256's key generation, and the
   P-256 agreement and key generation proofs, on both targets.

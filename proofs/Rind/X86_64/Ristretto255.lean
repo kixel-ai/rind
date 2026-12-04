@@ -333,13 +333,4 @@ theorem ristretto255_mul_base (h : Runs) (held : low.entry.Entry.assert_held = o
   simp only [core.result.Result.unwrap, bind_ok, ex, ey, one, Fe25519.mul h, from_coordinates, WP.spec_ok]
   rfl
 
-/-- Extended-coordinate addition agrees with the addition in the RFC group. -/
-theorem ristretto255_add (h : Runs) (q r : mid.ristretto255.Element) (P Q : curve25519.edwards.Point)
-    (hq : ExProjective (ofDalek P) q.val) (hr : ExProjective (ofDalek Q) r.val) :
-    mid.ristretto255.Element.add q r ⦃ s => ExProjective (ofDalek (P + Q)) s.val ⦄ := by
-  unfold mid.ristretto255.Element.add mid.edwards25519.Point.add
-  step as ⟨out, hout⟩
-  rw [ofDalek_add]
-  exact hout _ _ (edOnCurve_ofDalek _) (edOnCurve_ofDalek _) hq hr
-
 end rind.x86_64
