@@ -18,8 +18,9 @@ namespace rind.x86_64
 namespace MlKemPoly
 
 open MlKemCoding MlKemLayout
+open low.generic.mlkem (MlkemPoly MlkemMulCache)
 
-abbrev Poly := Std.Array I16 256#usize
+abbrev Poly := MlkemPoly
 
 /-- `inst` is `[T; n]`'s `FixedArray` impl: its slices are the array's. -/
 structure IsArray {T : Type} {n : Usize} (inst : mid.mlkem.FixedArray (Std.Array T n) T) : Prop where
@@ -92,16 +93,23 @@ theorem set_getElem!_ne {α : Type} [Inhabited α] (s : Slice α) (i : Usize) (x
 theorem set_length {α : Type} (s : Slice α) (i : Usize) (x : α) : (s.set i x).length = s.length := by
   simp [Slice.length, Slice.set_val_eq]
 
+theorem poly_ZERO_eq : low.generic.mlkem.MlkemPoly.ZERO = Std.Array.repeat 256#usize 0#i16 := by
+  unfold low.generic.mlkem.MlkemPoly.ZERO; rfl
+
+theorem mulcache_ZERO_eq : low.generic.mlkem.MlkemMulCache.ZERO = Std.Array.repeat 128#usize 0#i16 := by
+  unfold low.generic.mlkem.MlkemMulCache.ZERO; rfl
+
 /-- `Coeffs::zero`: every coefficient zero. -/
 theorem zero_eq {n : Usize} {D : Type} (inst : mid.mlkem.FixedArray (Std.Array Poly n) Poly)
     (hi : IsArray inst) (d : mid.mlkem.Domain D) :
     mid.mlkem.Coeffs.zero inst d = ok (Std.Array.repeat n (Std.Array.repeat 256#usize 0#i16), ()) := by
   unfold mid.mlkem.Coeffs.zero
-  simp [hi.filled]
+  simp [hi.filled, poly_ZERO_eq]
   rfl
 
 theorem zero1_eq {D : Type} (d : mid.mlkem.Domain D) :
-    mid.mlkem.CoeffsArrayI16256D.zero d = ok (Std.Array.repeat 256#usize 0#i16, ()) := rfl
+    mid.mlkem.CoeffsMlkemPolyD.zero d = ok (Std.Array.repeat 256#usize 0#i16, ()) := by
+  unfold mid.mlkem.CoeffsMlkemPolyD.zero; rw [poly_ZERO_eq]; rfl
 
 theorem ntt_loop_spec (hv : Simd) (n : ℕ) (F : ℕ → Polynomial) (polys : Slice Poly) (hl : polys.length = n)
     (h : ∀ j < n, Holds (-8191) 8191 256 (polys.val[j]!).val (F j))
@@ -131,9 +139,9 @@ theorem ntt_loop_spec (hv : Simd) (n : ℕ) (F : ℕ → Polynomial) (polys : Sl
       exact ⟨by omega, rfl⟩
 
 theorem zero1_spec {D : Type} (d : mid.mlkem.Domain D) :
-    mid.mlkem.CoeffsArrayI16256D.zero d ⦃ r => r.1 = Std.Array.repeat 256#usize 0#i16 ⦄ := by
-  unfold mid.mlkem.CoeffsArrayI16256D.zero
-  exact (WP.spec_ok _).2 rfl
+    mid.mlkem.CoeffsMlkemPolyD.zero d ⦃ r => r.1 = Std.Array.repeat 256#usize 0#i16 ⦄ := by
+  unfold mid.mlkem.CoeffsMlkemPolyD.zero
+  exact (WP.spec_ok _).2 poly_ZERO_eq
 
 /-- `Coeffs::ntt`: FIPS 203's `NTT` of each polynomial, of coefficients below
 `2 ^ 13` in magnitude. -/
@@ -177,12 +185,6 @@ theorem flat_getElem! {T : Type} [Inhabited T] {n : Usize} : ∀ (l : List (Std.
       List.getElem!_cons_succ]
     exact flat_getElem! t j p (by simp at hj; omega) hp
 
-theorem coeff_flat {n : Usize} (w : ℕ) (hn : n.val = w) (l : List (Std.Array I16 n)) (j p : ℕ)
-    (hj : j < l.length) (hp : p < w) :
-    MlKemRoutines.coeff ((l.flatMap (·.val)).drop (w * j)) p = ((l[j]!).val[p]!).val := by
-  unfold MlKemRoutines.coeff
-  rw [List.getElem!_drop, ← hn, flat_getElem! l j p hj (by omega)]
-
 theorem as_flattened_spec {T : Type} {N : Usize} (s : Slice (Std.Array T N))
     (h : s.length * N.val ≤ Usize.max) :
     core.slice.SliceArray.as_flattened s ⦃ r => r.val = s.val.flatMap (·.val) ⦄ := by
@@ -200,62 +202,25 @@ theorem N_eq : mid.mlkem.N = 256#usize := by unfold mid.mlkem.N; rfl
 /-- `basemul` of three polynomials each: the sum of their `MultiplyNTTs`
 products times `2 ^ -16`, of a first factor at most `2 ^ 12` in magnitude,
 given the second's mulcache. -/
-theorem basemul_spec (hv : Simd) (r : Poly) (a b : Slice Poly) (bt : Slice (Std.Array I16 128#usize))
+theorem basemul_spec (hv : Simd) (r : Poly) (a b : Slice Poly) (bt : Slice MlkemMulCache)
     (X Y : ℕ → Polynomial) (ha : a.length = 3) (hb : b.length = 3) (hbt : bt.length = 3)
     (hX : NVHolds (-4096) 4096 3 a.val X)
     (hY : ∀ j < 3, NCongr (b.val[j]!).val (Y j))
     (hT : ∀ j < 3, CacheHolds (bt.val[j]!).val (Y j)) :
     mid.mlkem.basemul r a b bt ⦃ r' => NMont r'.val (dot3 X Y) ⦄ := by
   unfold mid.mlkem.basemul
-  have ha' : a.val.length = 3 := ha
-  have hb' : b.val.length = 3 := hb
-  have hbt' : bt.val.length = 3 := hbt
-  have hm : (3 : ℕ) * 256 ≤ Usize.max := by scalar_tac
-  have hm' : (3 : ℕ) * 128 ≤ Usize.max := by scalar_tac
-  step with as_flattened_spec a (by rw [ha]; exact hm) as ⟨a1, ha1⟩
-  step with as_flattened_spec b (by rw [hb]; exact hm) as ⟨b1, hb1⟩
-  step with as_flattened_spec bt (by rw [hbt]; exact hm') as ⟨bt1, hbt1⟩
-  have la : a1.length = 768 := by
-    show a1.val.length = _; rw [ha1, flat_length, ha']; rfl
-  have lb : b1.length = 768 := by
-    show b1.val.length = _; rw [hb1, flat_length, hb']; rfl
-  have lt : bt1.length = 384 := by
-    show bt1.val.length = _; rw [hbt1, flat_length, hbt']; rfl
-  rw [N_eq]
-  step as ⟨i1, hi1⟩
-  step as ⟨i2, hi2⟩
-  have hi2v : i2.val = 3 := by
-    rw [hi2, hi1, Slice.len_val, lt]
-  simp only [hi2v]
-  rw [try_from_ok 768#usize a1 la, try_from_ok 768#usize b1 lb, try_from_ok 384#usize bt1 lt]
+  have hbt' : (Slice.len bt).val = 3 := by rw [Slice.len_val]; exact hbt
+  simp only [hbt']
+  rw [try_from_ok 3#usize a ha, try_from_ok 3#usize b hb, try_from_ok 3#usize bt hbt]
   simp only [core.result.Result.unwrap, bind_ok]
-  have hA : ∀ j < 3, ∀ p < 256, MlKemRoutines.coeff (a1.val.drop (256 * j)) p = (((a.val[j]!).val[p]!).val) :=
-    fun j hj p hp => by rw [ha1]; exact coeff_flat 256 rfl a.val j p (by rw [ha']; exact hj) hp
-  have hB : ∀ j < 3, ∀ p < 256, MlKemRoutines.coeff (b1.val.drop (256 * j)) p = (((b.val[j]!).val[p]!).val) :=
-    fun j hj p hp => by rw [hb1]; exact coeff_flat 256 rfl b.val j p (by rw [hb']; exact hj) hp
-  have hBT : ∀ j < 3, ∀ p < 128, MlKemRoutines.coeff (bt1.val.drop (128 * j)) p = (((bt.val[j]!).val[p]!).val) :=
-    fun j hj p hp => by rw [hbt1]; exact coeff_flat 128 rfl bt.val j p (by rw [hbt']; exact hj) hp
-  have hbound : ∀ i < 768, |(a1.val[i]!).val| ≤ 4096 := by
-    intro i hi
-    have := hA (i / 256) (by omega) (i % 256) (by omega)
-    unfold MlKemRoutines.coeff at this
-    rw [List.getElem!_drop, show 256 * (i / 256) + i % 256 = i by omega] at this
-    rw [this]
-    exact abs_le.2 ⟨(hX _ (by omega) _ (by omega)).1, (hX _ (by omega) _ (by omega)).2.1⟩
-  apply WP.spec_mono (poly_basemul3_spec hv r (Std.Array.from a1.val la) (Std.Array.from b1.val lb)
-    (Std.Array.from bt1.val lt) X Y (by rw [Std.Array.from_val]; exact hbound)
+  apply WP.spec_mono (poly_basemul3_spec hv r (Std.Array.from a.val ha) (Std.Array.from b.val hb)
+    (Std.Array.from bt.val hbt) X Y
     (fun k hk p hp => by
       rw [Std.Array.from_val]
-      show ((MlKemRoutines.coeff _ p : ℤ) : Zq) = _
-      rw [hA k hk p hp]
-      exact (hX k hk p hp).2.2)
-    (fun k hk p hp => by
-      rw [Std.Array.from_val]
-      show ((MlKemRoutines.coeff _ p : ℤ) : Zq) = _
-      rw [hB k hk p hp]
-      exact hY k hk p hp)
-    (fun k hk => CacheHolds.congr (fun i hi => by rw [Std.Array.from_val]; exact (hBT k hk i hi).symm)
-      (hT k hk)))
+      exact abs_le.2 ⟨(hX k hk p hp).1, (hX k hk p hp).2.1⟩)
+    (fun k hk p hp => by rw [Std.Array.from_val]; exact (hX k hk p hp).2.2)
+    (fun k hk => by rw [Std.Array.from_val]; exact hY k hk)
+    (fun k hk => by rw [Std.Array.from_val]; exact hT k hk))
   exact fun _ h => h
 
 /-! ## Per-polynomial loops -/
@@ -273,13 +238,13 @@ theorem array_length {T : Type} {n : Usize} (s : Slice T) (a : Std.Array T n) (h
   exact a.property
 
 theorem mul_cache_loop_spec (hv : Simd) (n : ℕ) (F : ℕ → Polynomial) (polys : Slice Poly)
-    (out : Slice (Std.Array I16 128#usize)) (hl : out.length = n) (hp : polys.length = n)
+    (out : Slice MlkemMulCache) (hl : out.length = n) (hp : polys.length = n)
     (h : ∀ j < n, NCongr (polys.val[j]!).val (F j))
     (it : core.ops.range.Range Usize) (hs : it.start.val = 0) (he : it.end.val = n) :
     mid.mlkem.CoeffsVNtt.mul_cache_loop it out polys ⦃ y =>
       y.length = n ∧ ∀ j < n, CacheHolds (y.val[j]!).val (F j) ⦄ := by
   unfold mid.mlkem.CoeffsVNtt.mul_cache_loop
-  apply WP.spec_mono (slice_loop (α := Std.Array I16 128#usize) n (fun _ _ _ => True)
+  apply WP.spec_mono (slice_loop (α := MlkemMulCache) n (fun _ _ _ => True)
     (fun j _ b => CacheHolds b.val (F j)) _ ?_ out hl (fun _ _ => trivial) it hs he)
   · intro y hy
     exact hy
@@ -304,8 +269,8 @@ theorem mul_cache_loop_spec (hv : Simd) (n : ℕ) (F : ℕ → Polynomial) (poly
 
 /-- `Coeffs::mul_cache`: each polynomial's mulcache. -/
 theorem mul_cache_spec (hv : Simd) {n : Usize} {Enc : Type}
-    (vec : mid.mlkem.Vector (Std.Array Poly n) (Std.Array (Std.Array I16 128#usize) n) Enc)
-    (h1 : IsArray vec.FixedArraySelfArrayI16256Inst) (h2 : IsArray vec.FixedArraySelf_MulCacheArrayI16128Inst)
+    (vec : mid.mlkem.Vector (Std.Array Poly n) (Std.Array MlkemMulCache n) Enc)
+    (h1 : IsArray vec.FixedArraySelfMlkemPolyInst) (h2 : IsArray vec.FixedArraySelf_MulCacheMlkemMulCacheInst)
     (v : Std.Array Poly n) (F : ℕ → Polynomial) (h : ∀ j < n.val, NCongr (v.val[j]!).val (F j)) :
     mid.mlkem.CoeffsVNtt.mul_cache vec (v, ()) ⦃ r =>
       ∀ j < n.val, CacheHolds (r.1.val[j]!).val (F j) ⦄ := by
@@ -352,7 +317,7 @@ theorem inverse_ntt_loop_spec (hv : Simd) (n : ℕ) (G : ℕ → Polynomial) (po
 /-- `Coeffs::inverse_ntt`: FIPS 203's `NTTInv` of each `G j`, of coefficients
 `G j` times `2 ^ -16`. -/
 theorem inverse_ntt_spec (hv : Simd) {n : Usize} {MC Enc : Type} (vec : mid.mlkem.Vector (Std.Array Poly n) MC Enc)
-    (hi : IsArray vec.FixedArraySelfArrayI16256Inst)
+    (hi : IsArray vec.FixedArraySelfMlkemPolyInst)
     (v : Std.Array Poly n) (G : ℕ → Polynomial) (h : ∀ j < n.val, NMont (v.val[j]!).val (G j)) :
     mid.mlkem.CoeffsVNtt.inverse_ntt vec (v, ()) ⦃ r =>
       VHolds (-26631) 26631 n.val r.1.val (fun j => NTTInv (G j)) ⦄ := by
@@ -370,14 +335,14 @@ theorem inverse_ntt_spec (hv : Simd) {n : Usize} {MC Enc : Type} (vec : mid.mlke
 /-- `Coeffs::dot_and_inverse_ntt`: `NTTInv` of the scalar product, given the
 second vector's mulcache. -/
 theorem dot_and_inverse_ntt_spec (hv : Simd) {Enc : Type}
-    (vec : mid.mlkem.Vector (Std.Array Poly 3#usize) (Std.Array (Std.Array I16 128#usize) 3#usize) Enc)
-    (h1 : IsArray vec.FixedArraySelfArrayI16256Inst) (h2 : IsArray vec.FixedArraySelf_MulCacheArrayI16128Inst)
-    (x y : Std.Array Poly 3#usize) (yc : Std.Array (Std.Array I16 128#usize) 3#usize) (X Y : ℕ → Polynomial)
+    (vec : mid.mlkem.Vector (Std.Array Poly 3#usize) (Std.Array MlkemMulCache 3#usize) Enc)
+    (h1 : IsArray vec.FixedArraySelfMlkemPolyInst) (h2 : IsArray vec.FixedArraySelf_MulCacheMlkemMulCacheInst)
+    (x y : Std.Array Poly 3#usize) (yc : Std.Array MlkemMulCache 3#usize) (X Y : ℕ → Polynomial)
     (hx : NVHolds (-4096) 4096 3 x.val X) (hy : ∀ j < 3, NCongr (y.val[j]!).val (Y j))
     (hc : ∀ j < 3, CacheHolds (yc.val[j]!).val (Y j)) :
     mid.mlkem.CoeffsVNtt.dot_and_inverse_ntt vec (x, ()) (y, ()) (yc, ()) ⦃ r =>
       Holds (-26631) 26631 256 r.1.val (NTTInv (dot3 X Y)) ⦄ := by
-  unfold mid.mlkem.CoeffsVNtt.dot_and_inverse_ntt mid.mlkem.CoeffsArrayI16256Ntt.inverse_ntt
+  unfold mid.mlkem.CoeffsVNtt.dot_and_inverse_ntt mid.mlkem.CoeffsMlkemPolyNtt.inverse_ntt
   simp only [h1.as_ref, h2.as_ref, zero1_eq]
   apply spec_bind_ok
   step as ⟨s1, hs1⟩
@@ -492,7 +457,7 @@ theorem from_bytes_loop_spec (hv : Simd) (n : ℕ) (bytes : Slice (Std.Array U8 
 coefficient in `[0, q)`. -/
 theorem from_bytes_spec (hv : Simd) {n : Usize} {MC : Type}
     (vec : mid.mlkem.Vector (Std.Array Poly n) MC (Std.Array (Std.Array U8 384#usize) n))
-    (h1 : IsArray vec.FixedArraySelfArrayI16256Inst) (h3 : IsArray vec.FixedArraySelf_EncodedArrayU8384Inst)
+    (h1 : IsArray vec.FixedArraySelfMlkemPolyInst) (h3 : IsArray vec.FixedArraySelf_EncodedArrayU8384Inst)
     (bytes : Std.Array (Std.Array U8 384#usize) n) :
     mid.mlkem.CoeffsVNtt.from_bytes vec bytes ⦃ r =>
       NVHolds 0 3328 n.val r.1.val (fun j => decode12 (bytes.val[j]!)) ⦄ := by
@@ -543,7 +508,7 @@ theorem to_bytes_loop_spec (hv : Simd) (n : ℕ) (F : ℕ → Polynomial) (polys
 coefficients in `[0, q)`. -/
 theorem to_bytes_spec (hv : Simd) {n : Usize} {MC : Type}
     (vec : mid.mlkem.Vector (Std.Array Poly n) MC (Std.Array (Std.Array U8 384#usize) n))
-    (h1 : IsArray vec.FixedArraySelfArrayI16256Inst) (h3 : IsArray vec.FixedArraySelf_EncodedArrayU8384Inst)
+    (h1 : IsArray vec.FixedArraySelfMlkemPolyInst) (h3 : IsArray vec.FixedArraySelf_EncodedArrayU8384Inst)
     (v : Std.Array Poly n) (F : ℕ → Polynomial) (h : NVHolds 0 3328 n.val v.val F) :
     mid.mlkem.CoeffsVNtt.to_bytes vec (v, ()) ⦃ r =>
       ∀ j < n.val, toVec (32 * 12) (r.val[j]!).val (r.val[j]!).property = ByteEncode 12 (F j) ⦄ := by
@@ -592,9 +557,9 @@ theorem array_set_getElem! (a : Poly) (i : Usize) (x : I16) (p : ℕ) (hi : i.va
 theorem sub_loop_spec (a t : Poly)
     (hb : ∀ p < 256, -32768 ≤ (a.val[p]!).val - (t.val[p]!).val ∧ (a.val[p]!).val - (t.val[p]!).val ≤ 32767)
     (it : core.ops.range.Range Usize) (hs : it.start.val = 0) (he : it.end.val = 256) :
-    mid.mlkem.CoeffsArrayI16256Normal.sub_loop it (a, ()) (t, ()) ⦃ r =>
+    mid.mlkem.CoeffsMlkemPolyNormal.sub_loop it (a, ()) t ⦃ r =>
       ∀ p < 256, (r.1.val[p]!).val = (a.val[p]!).val - (t.val[p]!).val ⦄ := by
-  unfold mid.mlkem.CoeffsArrayI16256Normal.sub_loop
+  unfold mid.mlkem.CoeffsMlkemPolyNormal.sub_loop
   apply WP.spec_mono (range_loop 256 (fun c (s : mid.mlkem.Coeffs Poly mid.mlkem.Normal) =>
     ∀ p < 256, (s.1.val[p]!).val = if p < c then (a.val[p]!).val - (t.val[p]!).val else (a.val[p]!).val)
     _ ?_ it (a, ()) he (by omega) (fun p hp => by simp [hs]))
@@ -602,7 +567,7 @@ theorem sub_loop_spec (a t : Poly)
     rw [hr p hp, ite_pos (hp)]
   · intro it s he hs hinv
     simp only
-    unfold mid.mlkem.CoeffsArrayI16256Normal.sub_loop.body
+    unfold mid.mlkem.CoeffsMlkemPolyNormal.sub_loop.body
     obtain ⟨sa, pd⟩ := s
     step as ⟨o', it1, ho, he1⟩
     split_ifs at ho with hlt
@@ -641,8 +606,8 @@ theorem reduce_holds {b a : Poly} {F : Polynomial}
 whose coefficients' differences fit an `i16`. -/
 theorem sub_spec (hv : Simd) (a t : Poly) (F G : Polynomial) (ha : Congr a.val F) (ht : Congr t.val G)
     (hb : ∀ p < 256, -32768 ≤ (a.val[p]!).val - (t.val[p]!).val ∧ (a.val[p]!).val - (t.val[p]!).val ≤ 32767) :
-    mid.mlkem.CoeffsArrayI16256Normal.sub (a, ()) (t, ()) ⦃ r => Holds 0 3328 256 r.1.val (F - G) ⦄ := by
-  unfold mid.mlkem.CoeffsArrayI16256Normal.sub
+    mid.mlkem.CoeffsMlkemPolyNormal.sub (a, ()) (t, ()) ⦃ r => Holds 0 3328 256 r.1.val (F - G) ⦄ := by
+  unfold mid.mlkem.CoeffsMlkemPolyNormal.sub
   rw [N_eq]
   apply WP.spec_bind (sub_loop_spec a t hb { start := 0#usize, «end» := 256#usize } rfl rfl)
   intro r1 hr1
@@ -657,9 +622,9 @@ theorem sub_spec (hv : Simd) (a t : Poly) (F G : Polynomial) (ha : Congr a.val F
 theorem add_loop_spec (a t : Poly)
     (hb : ∀ p < 256, -32768 ≤ (a.val[p]!).val + (t.val[p]!).val ∧ (a.val[p]!).val + (t.val[p]!).val ≤ 32767)
     (it : core.ops.range.Range Usize) (hs : it.start.val = 0) (he : it.end.val = 256) :
-    mid.mlkem.CoeffsArrayI16256Normal.add_loop it (a, ()) t ⦃ r =>
+    mid.mlkem.CoeffsMlkemPolyNormal.add_loop it (a, ()) t ⦃ r =>
       ∀ p < 256, (r.1.val[p]!).val = (a.val[p]!).val + (t.val[p]!).val ⦄ := by
-  unfold mid.mlkem.CoeffsArrayI16256Normal.add_loop
+  unfold mid.mlkem.CoeffsMlkemPolyNormal.add_loop
   apply WP.spec_mono (range_loop 256 (fun c (s : mid.mlkem.Coeffs Poly mid.mlkem.Normal) =>
     ∀ p < 256, (s.1.val[p]!).val = if p < c then (a.val[p]!).val + (t.val[p]!).val else (a.val[p]!).val)
     _ ?_ it (a, ()) he (by omega) (fun p hp => by simp [hs]))
@@ -667,7 +632,7 @@ theorem add_loop_spec (a t : Poly)
     rw [hr p hp, ite_pos (hp)]
   · intro it s he hs hinv
     simp only
-    unfold mid.mlkem.CoeffsArrayI16256Normal.add_loop.body
+    unfold mid.mlkem.CoeffsMlkemPolyNormal.add_loop.body
     obtain ⟨sa, pd⟩ := s
     step as ⟨o', it1, ho, he1⟩
     split_ifs at ho with hlt
@@ -699,9 +664,9 @@ theorem add_loop_spec (a t : Poly)
 whose coefficients' sums fit an `i16`. -/
 theorem add1_spec (a t : Poly)
     (hb : ∀ p < 256, -32768 ≤ (a.val[p]!).val + (t.val[p]!).val ∧ (a.val[p]!).val + (t.val[p]!).val ≤ 32767) :
-    mid.mlkem.CoeffsArrayI16256Normal.add (a, ()) t ⦃ r =>
+    mid.mlkem.CoeffsMlkemPolyNormal.add (a, ()) t ⦃ r =>
       ∀ p < 256, (r.1.val[p]!).val = (a.val[p]!).val + (t.val[p]!).val ⦄ := by
-  unfold mid.mlkem.CoeffsArrayI16256Normal.add
+  unfold mid.mlkem.CoeffsMlkemPolyNormal.add
   rw [N_eq]
   exact add_loop_spec a t hb { start := 0#usize, «end» := 256#usize } rfl rfl
 

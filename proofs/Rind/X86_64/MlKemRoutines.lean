@@ -15,29 +15,27 @@ AVX2 (`HasAvx2`): s2n-bignum's, at the revision rind transliterates
 Montgomery conversion, 12-bit packing and unpacking, the reordering into the
 AVX2 layout, and rejection sampling, and mlkem-native's, at the revision
 `admin/import-mlkem-native` imports (4d69d6b0), for ciphertext compression.
-Each theorem's preconditions on memory hold for every call from safe Rust but
-alignment: a `&mut` result cannot overlap an input, the routine's code, or its
-table, and the routine's stack lies below the caller's frame. The AVX2
-routines' aligned loads need each array of coefficients 32-byte aligned, which
-each Rust function asserts, panicking otherwise; `mid::mlkem` and `Q_DATA`
-keep every such array inside a `Coeffs`, which `#[repr(align(32))]` aligns, at
-offsets that are multiples of 32 bytes, so the axioms state the routines'
-results without that panic. Their total correctness (`ensures`) gives the
-`ok`. A theorem whose postcondition assumes the input bounds it names is
-restated with them as hypotheses, which is weaker. The restatement, that
-rind's inline assembly is the object code each proof is about, which
-`admin/prove bytes` checks against s2n-bignum's HOL Light proofs for its
-routines and mlkem-native's for its compression routines, with the
-compression's table statics, that each opaque function passes the arguments
-the theorem names, and the alignment above, are trusted, though `admin/prove`
-fails if a compression wrapper, and so the table it passes, changes from its
-quote below. The constants the
-NTTs and the mulcache take are not: `MlKemTables` holds s2n-bignum's
-`qdata_full`, which `admin/prove` writes from its HOL Light sources, and the
-kernel checks rind's `Q_DATA` against it (`q_data_eq`). The rejection
-sampler's 4096-byte table is too long a literal for Lean to elaborate: its
-wrapper stays opaque, and `admin/prove` checks the table's text is
-s2n-bignum's and the wrapper's text the one `FunsExternal` quotes.
+Each theorem's preconditions on memory hold for every call from safe Rust: a
+`&mut` result cannot overlap an input, the routine's code, or its table, the
+routine's stack lies below the caller's frame, and each array of coefficients
+the AVX2 routines' aligned loads and stores reach is 32-byte aligned, since
+each wrapper takes it as an `MlkemPoly`, an `MlkemMulCache`, an array of them,
+or `QData`, types `#[repr(C, align(32))]` aligns whose sizes are multiples of
+32 bytes. Their total correctness (`ensures`) gives the `ok`. A theorem whose
+postcondition assumes the input bounds it names is restated with them as
+hypotheses, which is weaker. The restatement, that rind's inline assembly is
+the object code each proof is about, which `admin/prove bytes` checks against
+s2n-bignum's HOL Light proofs for its routines and mlkem-native's for its
+compression routines, with the compression's table statics, and that each
+opaque function passes the arguments the theorem names, are trusted, though
+`admin/prove` fails if a compression wrapper, and so the table it passes,
+changes from its quote below. The constants the NTTs and the mulcache take are
+not: `MlKemTables` holds s2n-bignum's `qdata_full`, which `admin/prove` writes
+from its HOL Light sources, and the kernel checks rind's `Q_DATA` against it
+(`q_data_eq`). The rejection sampler's 4096-byte table is too long a literal
+for Lean to elaborate: its wrapper stays opaque, and `admin/prove` checks the
+table's text is s2n-bignum's and the wrapper's text the one `FunsExternal`
+quotes.
 
 ML-KEM-768, the set the ✓ covers, runs `mlkem_basemul_k3` alone of the base
 multiplications, and compresses to 10 and 4 bits alone, so the axioms leave
@@ -67,6 +65,8 @@ namespace rind.x86_64
 namespace MlKemRoutines
 
 open MlKemCoding MlKemTables
+open low.generic.mlkem (MlkemPoly MlkemMulCache)
+open low.x86_64.mlkem (QData)
 
 /-- The integers an array of `i16`s holds, as s2n-bignum's specs index them. -/
 def coeff (a : List I16) : ℕ → ℤ := fun i => (a[i]!).val
@@ -98,22 +98,22 @@ def rejOut (bytes : List U8) : List ℕ :=
 /-- `MLKEM_NTT_SUBROUTINE_CORRECT`, which assumes its input's coefficients
 below `2^13` in magnitude,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mlkem_ntt.ml#L1256 -/
-axiom mlkem_ntt_axiom (a : Std.Array I16 256#usize) (qdata : Std.Array I16 624#usize)
+axiom mlkem_ntt_axiom (a : MlkemPoly) (qdata : QData)
     (hq : qdata.val.map (·.val) = qdataFull) (hb : ∀ i < 256, |(a.val[i]!).val| ≤ 8191) :
     low.x86_64.mlkem_ntt.mlkem_ntt a qdata ⦃ r => ∀ i < 256,
       (r.val[i]!).val ≡ avx2ForwardNtt (coeff a.val) i [ZMOD 3329] ∧ |(r.val[i]!).val| ≤ 23594 ⦄
 
 /-- `MLKEM_INTT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mlkem_intt.ml#L1248 -/
-axiom mlkem_intt_axiom (a : Std.Array I16 256#usize) (qdata : Std.Array I16 624#usize)
+axiom mlkem_intt_axiom (a : MlkemPoly) (qdata : QData)
     (hq : qdata.val.map (·.val) = qdataFull) :
     low.x86_64.mlkem_intt.mlkem_intt a qdata ⦃ r => ∀ i < 256,
       (r.val[i]!).val ≡ avx2InverseNtt (coeff a.val) i [ZMOD 3329] ∧ |(r.val[i]!).val| ≤ 26631 ⦄
 
 /-- `MLKEM_MULCACHE_COMPUTE_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mlkem_mulcache_compute.ml#L321 -/
-axiom mlkem_mulcache_compute_axiom (x : Std.Array I16 128#usize) (a : Std.Array I16 256#usize)
-    (qdata : Std.Array I16 624#usize) (hq : qdata.val.map (·.val) = qdataFull) :
+axiom mlkem_mulcache_compute_axiom (x : MlkemMulCache) (a : MlkemPoly)
+    (qdata : QData) (hq : qdata.val.map (·.val) = qdataFull) :
     low.x86_64.mlkem_mulcache_compute.mlkem_mulcache_compute x a qdata ⦃ r => ∀ i < 128,
       (r.val[i]!).val ≡ avx2Mulcache (coeff a.val) i [ZMOD 3329] ∧ |(r.val[i]!).val| ≤ 3328 ⦄
 
@@ -137,53 +137,55 @@ def basemulHi (x0 y0 t0 x1 y1 t1 x2 y2 t2 : ℕ → ℤ) (j i : ℕ) : ℤ :=
 
 /-- `MLKEM_BASEMUL_K3_SUBROUTINE_CORRECT`, which assumes the first factor's
 coefficients at most `2^12` in magnitude; its three polynomials, and the
-second factor's, are consecutive in each array, and their mulcaches in `bt`.
-Its `a k i j`, `b k i j`, `c k i j`, `d k i j`, and `dz k i j` are polynomial
-`k`'s coefficients at `32 * j + i` and `32 * j + 16 + i` of the first and
-second factors and its mulcache's at `16 * j + i`,
+second factor's, are consecutive in memory, as `a`'s and `b`'s are, and their
+mulcaches as `bt`'s are. Its `a k i j`, `b k i j`, `c k i j`, `d k i j`, and
+`dz k i j` are polynomial `k`'s coefficients at `32 * j + i` and
+`32 * j + 16 + i` of the first and second factors and its mulcache's at
+`16 * j + i`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mlkem_basemul_k3.ml#L1548 -/
-axiom mlkem_basemul_k3_axiom (r : Std.Array I16 256#usize) (a b : Std.Array I16 768#usize)
-    (bt : Std.Array I16 384#usize) (ha : ∀ i < 768, |(a.val[i]!).val| ≤ 4096) :
+axiom mlkem_basemul_k3_axiom (r : MlkemPoly)
+    (a b : Std.Array MlkemPoly 3#usize) (bt : Std.Array MlkemMulCache 3#usize)
+    (ha : ∀ k < 3, ∀ i < 256, |((a.val[k]!).val[i]!).val| ≤ 4096) :
     low.x86_64.mlkem_basemul_k3.mlkem_basemul_k3 r a b bt ⦃ r' => ∀ j < 8, ∀ i < 16,
       (r'.val[32 * j + i]!).val ≡ basemulLo
-        (coeff a.val) (coeff b.val) (coeff bt.val)
-        (coeff (a.val.drop 256)) (coeff (b.val.drop 256)) (coeff (bt.val.drop 128))
-        (coeff (a.val.drop 512)) (coeff (b.val.drop 512)) (coeff (bt.val.drop 256)) j i [ZMOD 3329] ∧
+        (coeff (a.val[0]!).val) (coeff (b.val[0]!).val) (coeff (bt.val[0]!).val)
+        (coeff (a.val[1]!).val) (coeff (b.val[1]!).val) (coeff (bt.val[1]!).val)
+        (coeff (a.val[2]!).val) (coeff (b.val[2]!).val) (coeff (bt.val[2]!).val) j i [ZMOD 3329] ∧
       (r'.val[32 * j + 16 + i]!).val ≡ basemulHi
-        (coeff a.val) (coeff b.val) (coeff bt.val)
-        (coeff (a.val.drop 256)) (coeff (b.val.drop 256)) (coeff (bt.val.drop 128))
-        (coeff (a.val.drop 512)) (coeff (b.val.drop 512)) (coeff (bt.val.drop 256)) j i [ZMOD 3329] ⦄
+        (coeff (a.val[0]!).val) (coeff (b.val[0]!).val) (coeff (bt.val[0]!).val)
+        (coeff (a.val[1]!).val) (coeff (b.val[1]!).val) (coeff (bt.val[1]!).val)
+        (coeff (a.val[2]!).val) (coeff (b.val[2]!).val) (coeff (bt.val[2]!).val) j i [ZMOD 3329] ⦄
 
 /-- `MLKEM_REDUCE_SUBROUTINE_CORRECT`, whose `rem` is the remainder in
 `[0, 3329)`, as Lean's `%` on integers is,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mlkem_reduce.ml#L419 -/
-axiom mlkem_reduce_axiom (a : Std.Array I16 256#usize) :
+axiom mlkem_reduce_axiom (a : MlkemPoly) :
     low.x86_64.mlkem_reduce.mlkem_reduce a ⦃ r => ∀ i < 256, (r.val[i]!).val = (a.val[i]!).val % 3329 ⦄
 
 /-- `MLKEM_TOMONT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mlkem_tomont.ml#L310 -/
-axiom mlkem_tomont_axiom (a : Std.Array I16 256#usize) :
+axiom mlkem_tomont_axiom (a : MlkemPoly) :
     low.x86_64.mlkem_tomont.mlkem_tomont a ⦃ r => ∀ i < 256,
       (r.val[i]!).val ≡ tomont3329 (coeff a.val) i [ZMOD 3329] ∧ |(r.val[i]!).val| ≤ 3328 ⦄
 
 /-- `MLKEM_FROMBYTES_SUBROUTINE_CORRECT`: the 384 bytes' 12-bit words, each
 widened, in `unpermute_list`'s order,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mlkem_frombytes.ml#L443 -/
-axiom mlkem_frombytes_axiom (r : Std.Array I16 256#usize) (a : Std.Array U8 384#usize) :
+axiom mlkem_frombytes_axiom (r : MlkemPoly) (a : Std.Array U8 384#usize) :
     low.x86_64.mlkem_frombytes.mlkem_frombytes r a ⦃ r' => ∀ i < 256,
       (r'.val[i]!).val = (((wordsOfNum 12 256 (leNat a.val))[avxUnorder i]! : ℕ) : ℤ) ⦄
 
 /-- `MLKEM_TOBYTES_SUBROUTINE_CORRECT`, which assumes coefficients in `[0, q)`:
 their 12-bit words, packed in `permute_list`'s order,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mlkem_tobytes.ml#L401 -/
-axiom mlkem_tobytes_axiom (r : Std.Array U8 384#usize) (a : Std.Array I16 256#usize)
+axiom mlkem_tobytes_axiom (r : Std.Array U8 384#usize) (a : MlkemPoly)
     (ha : ∀ i < 256, 0 ≤ (a.val[i]!).val ∧ (a.val[i]!).val ≤ 3328) :
     low.x86_64.mlkem_tobytes.mlkem_tobytes r a ⦃ r' => leNat r'.val = numOfWords 12 (words (permuteList a.val)) ⦄
 
 /-- `MLKEM_UNPACK_SUBROUTINE_CORRECT`: the coefficients in `unpermute_list`'s
 order,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mlkem_unpack.ml#L383 -/
-axiom mlkem_unpack_axiom (a : Std.Array I16 256#usize) :
+axiom mlkem_unpack_axiom (a : MlkemPoly) :
     low.x86_64.mlkem_unpack.mlkem_unpack a ⦃ r => ∀ i < 256, r.val[i]! = a.val[avxUnorder i]! ⦄
 
 /-- `MLKEM_REJ_UNIFORM_SUBROUTINE_CORRECT`, for an input a whole number of
@@ -191,7 +193,7 @@ axiom mlkem_unpack_axiom (a : Std.Array I16 256#usize) :
 precondition `admin/prove` checks: it returns how many coefficients it kept
 and writes them, leaving the rest of `r` unspecified,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mlkem_rej_uniform_VARIABLE_TIME.ml#L1075 -/
-axiom mlkem_rej_uniform_vartime_axiom (hv : HasAvx2) (r : Std.Array I16 256#usize) (input : Slice U8)
+axiom mlkem_rej_uniform_vartime_axiom (hv : HasAvx2) (r : MlkemPoly) (input : Slice U8)
     (hlen : input.length % 12 = 0) :
     low.x86_64.mlkem.mlkem_rej_uniform_vartime r input ⦃ res =>
       res.1.val = (rejOut input.val).length ∧
@@ -205,18 +207,16 @@ static is. `admin/prove` checks each wrapper is this one, which passes that
 static:
 
 ```rust
-pub(crate) fn mlkem_compress_d4(r: &mut [u8; 128], a: &[i16; 256]) {
-    assert!((a.as_ptr() as usize).is_multiple_of(32));
-    // SAFETY: `r` and `a` are the sizes the routine writes and reads, `a` and
-    // the table are 32-byte aligned for its aligned loads, and `super::mlkem`
-    // calls this only with AVX2.
+pub(crate) fn mlkem_compress_d4(r: &mut [u8; 128], a: &MlkemPoly) {
+    // SAFETY: `r` and `a` are the sizes the routine writes and reads, `a`'s
+    // type and the table's make them 32-byte aligned for its aligned loads,
+    // and `super::mlkem` calls this only with AVX2.
     unsafe {
         asm_call!(unsafe extern "sysv64" mlkem_poly_compress_d4_avx2_asm(r, a, &COMPRESS_D4_DATA))
     }
 }
 
-pub(crate) fn mlkem_compress_d10(r: &mut [u8; 320], a: &[i16; 256]) {
-    assert!((a.as_ptr() as usize).is_multiple_of(32));
+pub(crate) fn mlkem_compress_d10(r: &mut [u8; 320], a: &MlkemPoly) {
     // SAFETY: as for `mlkem_compress_d4`.
     unsafe {
         asm_call!(unsafe extern "sysv64" mlkem_poly_compress_d10_avx2_asm(r, a, &COMPRESS_D10_DATA))
@@ -228,14 +228,14 @@ pub(crate) fn mlkem_compress_d10(r: &mut [u8; 320], a: &[i16; 256]) {
 
 /-- `MLKEM_POLY_COMPRESS_D4_SUBROUTINE_CORRECT`,
 https://github.com/pq-code-package/mlkem-native/blob/4d69d6b0358e678e3a694ea1bb8404a41770f68e/proofs/hol_light/x86_64/proofs/mlkem_poly_compress_d4_avx2_asm.ml#L468 -/
-axiom mlkem_compress_d4_axiom (r : Std.Array U8 128#usize) (a : Std.Array I16 256#usize)
+axiom mlkem_compress_d4_axiom (r : Std.Array U8 128#usize) (a : MlkemPoly)
     (ha : ∀ i < 256, 0 ≤ (a.val[i]!).val ∧ (a.val[i]!).val ≤ 3328) :
     low.x86_64.mlkem_compress.mlkem_compress_d4 r a ⦃ r' =>
       leNat r'.val = numOfWords 4 ((words a.val).map (compressD 4)) ⦄
 
 /-- `MLKEM_POLY_COMPRESS_D10_SUBROUTINE_CORRECT`,
 https://github.com/pq-code-package/mlkem-native/blob/4d69d6b0358e678e3a694ea1bb8404a41770f68e/proofs/hol_light/x86_64/proofs/mlkem_poly_compress_d10_avx2_asm.ml#L934 -/
-axiom mlkem_compress_d10_axiom (r : Std.Array U8 320#usize) (a : Std.Array I16 256#usize)
+axiom mlkem_compress_d10_axiom (r : Std.Array U8 320#usize) (a : MlkemPoly)
     (ha : ∀ i < 256, 0 ≤ (a.val[i]!).val ∧ (a.val[i]!).val ≤ 3328) :
     low.x86_64.mlkem_compress.mlkem_compress_d10 r a ⦃ r' =>
       leNat r'.val = numOfWords 10 ((words a.val).map (compressD 10)) ⦄
@@ -301,7 +301,7 @@ theorem run_avx2 {α : Type} (hv : HasAvx2) (f : Option low.x86_64.cpu.HaveAvx2 
 
 /-- `mlkem_ntt` is FIPS 203's `NTT`, of coefficients below `2 ^ 13` in
 magnitude in FIPS 203's order, written in the AVX2 layout. -/
-theorem mlkem_ntt_spec (hv : HasAvx2) (a : Std.Array I16 256#usize) (F : Polynomial)
+theorem mlkem_ntt_spec (hv : HasAvx2) (a : MlkemPoly) (F : Polynomial)
     (h : Holds (-8191) 8191 256 a.val F) :
     low.x86_64.mlkem.mlkem_ntt a ⦃ r => LHolds (-23594) 23594 r.val (NTT F) ⦄ := by
   obtain ⟨t, ht⟩ := hv
@@ -323,7 +323,7 @@ theorem unscale_get (G : Polynomial) (p : ℕ) (hp : p < 256) :
 
 /-- `mlkem_intt` is FIPS 203's `NTTInv` of `G`, of coefficients `G` times
 `2 ^ -16` in the AVX2 layout, written in FIPS 203's order. -/
-theorem mlkem_intt_spec (hv : HasAvx2) (a : Std.Array I16 256#usize) (G : Polynomial)
+theorem mlkem_intt_spec (hv : HasAvx2) (a : MlkemPoly) (G : Polynomial)
     (h : ∀ p < 256, 2 ^ 16 * ((a.val[p]!).val : Zq) = G[avx2Layout p]!) :
     low.x86_64.mlkem.mlkem_intt a ⦃ r => Holds (-26631) 26631 256 r.val (NTTInv G) ⦄ := by
   obtain ⟨t, ht⟩ := hv
@@ -349,7 +349,7 @@ def CacheHolds (t : List I16) (F : Polynomial) : Prop :=
   ∀ j < 8, ∀ i < 16, ((t[16 * j + i]!).val : Zq) =
     (-1) ^ (j % 2) * (F[avx2Layout (32 * j + 16 + i)]! * ζ ^ (2 * bitRev 7 (avx2Layout (32 * j + i) / 2) + 1))
 
-theorem mlkem_mulcache_compute_spec (hv : HasAvx2) (x : Std.Array I16 128#usize) (a : Std.Array I16 256#usize)
+theorem mlkem_mulcache_compute_spec (hv : HasAvx2) (x : MlkemMulCache) (a : MlkemPoly)
     (F : Polynomial) (h : ∀ p < 256, ((a.val[p]!).val : Zq) = F[avx2Layout p]!) :
     low.x86_64.mlkem.mlkem_mulcache_compute x a ⦃ r => CacheHolds r.val F ⦄ := by
   obtain ⟨t, ht⟩ := hv
@@ -375,11 +375,12 @@ theorem cache_avx2 (y : ℕ → ℤ) (Y : Polynomial) (hy : Avx2Holds y Y) (t : 
 the NTT domain, `MultiplyNTTs` summed, times `2 ^ -16`, in the AVX2 layout:
 each first factor's coefficients at most `2 ^ 12` in magnitude, and each second
 factor's mulcache beside it. -/
-theorem mlkem_basemul_k3_spec (hv : HasAvx2) (r : Std.Array I16 256#usize) (a b : Std.Array I16 768#usize)
-    (bt : Std.Array I16 384#usize) (X Y : ℕ → Polynomial) (ha : ∀ i < 768, |(a.val[i]!).val| ≤ 4096)
-    (hX : ∀ k < 3, Avx2Holds (coeff (a.val.drop (256 * k))) (X k))
-    (hY : ∀ k < 3, Avx2Holds (coeff (b.val.drop (256 * k))) (Y k))
-    (hT : ∀ k < 3, CacheHolds (bt.val.drop (128 * k)) (Y k)) :
+theorem mlkem_basemul_k3_spec (hv : HasAvx2) (r : MlkemPoly)
+    (a b : Std.Array MlkemPoly 3#usize) (bt : Std.Array MlkemMulCache 3#usize)
+    (X Y : ℕ → Polynomial) (ha : ∀ k < 3, ∀ i < 256, |((a.val[k]!).val[i]!).val| ≤ 4096)
+    (hX : ∀ k < 3, Avx2Holds (coeff (a.val[k]!).val) (X k))
+    (hY : ∀ k < 3, Avx2Holds (coeff (b.val[k]!).val) (Y k))
+    (hT : ∀ k < 3, CacheHolds (bt.val[k]!).val (Y k)) :
     low.x86_64.mlkem.mlkem_basemul_k3 r a b bt ⦃ r' => ∀ p < 256,
       (2 : Zq) ^ 16 * ((r'.val[p]!).val : Zq) =
         (MultiplyNTTs (X 0) (Y 0) + MultiplyNTTs (X 1) (Y 1) + MultiplyNTTs (X 2) (Y 2))[avx2Layout p]! ⦄ := by
@@ -394,11 +395,9 @@ theorem mlkem_basemul_k3_spec (hv : HasAvx2) (r : Std.Array I16 256#usize) (a b 
   have hy0 := hY 0 (by omega)
   have hy1 := hY 1 (by omega)
   have hy2 := hY 2 (by omega)
-  simp only [Nat.mul_zero, List.drop_zero, show 256 * 2 = 512 from rfl,
-    show 128 * 2 = 256 from rfl] at hx0 hx1 hx2 hy0 hy1 hy2
-  have ht0 := cache_avx2 _ _ hy0 _ (by simpa using hT 0 (by omega))
-  have ht1 := cache_avx2 _ _ hy1 _ (by simpa using hT 1 (by omega))
-  have ht2 := cache_avx2 _ _ hy2 _ (by simpa using hT 2 (by omega))
+  have ht0 := cache_avx2 _ _ hy0 _ (hT 0 (by omega))
+  have ht1 := cache_avx2 _ _ hy1 _ (hT 1 (by omega))
+  have ht2 := cache_avx2 _ _ hy2 _ (hT 2 (by omega))
   have hl := avx2Layout_lt p hp
   rw [add_get _ _ _ hl, add_get _ _ _ hl]
   obtain ⟨j, i, hj, hi, rfl | rfl⟩ : ∃ j i, j < 8 ∧ i < 16 ∧ (p = 32 * j + i ∨ p = 32 * j + 16 + i) :=
@@ -414,7 +413,7 @@ theorem mlkem_basemul_k3_spec (hv : HasAvx2) (r : Std.Array I16 256#usize) (a b 
     exact pmulaccred1K3_eq _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hx0 hy0 hx1 hy1 hx2 hy2 j i hj hi
 
 /-- `mlkem_reduce` reduces each coefficient into `[0, q)`, keeping it modulo `q`. -/
-theorem mlkem_reduce_spec (hv : HasAvx2) (a : Std.Array I16 256#usize) :
+theorem mlkem_reduce_spec (hv : HasAvx2) (a : MlkemPoly) :
     low.x86_64.mlkem.mlkem_reduce a ⦃ r => ∀ p < 256, 0 ≤ (r.val[p]!).val ∧ (r.val[p]!).val ≤ 3328 ∧
       (((r.val[p]!).val : ℤ) : Zq) = (((a.val[p]!).val : ℤ) : Zq) ⦄ := by
   obtain ⟨t, ht⟩ := hv
@@ -427,7 +426,7 @@ theorem mlkem_reduce_spec (hv : HasAvx2) (a : Std.Array I16 256#usize) :
     have := Int.emod_lt_of_pos (a.val[p]!).val (by norm_num : (0 : ℤ) < 3329); omega, rfl⟩
 
 /-- `mlkem_tomont` multiplies each coefficient by `2 ^ 16`, modulo `q`. -/
-theorem mlkem_tomont_spec (hv : HasAvx2) (a : Std.Array I16 256#usize) :
+theorem mlkem_tomont_spec (hv : HasAvx2) (a : MlkemPoly) :
     low.x86_64.mlkem.mlkem_tomont a ⦃ r => ∀ p < 256, -3328 ≤ (r.val[p]!).val ∧ (r.val[p]!).val ≤ 3328 ∧
       (((r.val[p]!).val : ℤ) : Zq) = 2 ^ 16 * (((a.val[p]!).val : ℤ) : Zq) ⦄ := by
   obtain ⟨t, ht⟩ := hv
@@ -442,7 +441,7 @@ theorem mlkem_tomont_spec (hv : HasAvx2) (a : Std.Array I16 256#usize) :
 
 /-- `mlkem_unpack` moves a polynomial in FIPS 203's order into the AVX2
 layout. -/
-theorem mlkem_unpack_spec (hv : HasAvx2) (a : Std.Array I16 256#usize) (lo hi : ℤ) (F : Polynomial)
+theorem mlkem_unpack_spec (hv : HasAvx2) (a : MlkemPoly) (lo hi : ℤ) (F : Polynomial)
     (h : Holds lo hi 256 a.val F) :
     low.x86_64.mlkem.mlkem_unpack a ⦃ r => LHolds lo hi r.val F ⦄ := by
   obtain ⟨t, ht⟩ := hv
@@ -470,7 +469,7 @@ theorem bits_of_leNat (n : ℕ) (r : List U8) (hr : r.length = n) (N : ℕ) (h :
 as its raw 12-bit field into the AVX2 layout: in `[0, 4096)`, so congruent to
 the spec's modulo `q` but not yet reduced, which the `mlkem_reduce` after it
 does. -/
-theorem mlkem_frombytes_spec (hv : HasAvx2) (r : Std.Array I16 256#usize) (a : Std.Array U8 384#usize) :
+theorem mlkem_frombytes_spec (hv : HasAvx2) (r : MlkemPoly) (a : Std.Array U8 384#usize) :
     low.x86_64.mlkem.mlkem_frombytes r a ⦃ r' =>
       LHolds 0 4095 r'.val (ByteDecode (toVec (32 * 12) a.val a.property) (by omega)) ⦄ := by
   obtain ⟨t, ht⟩ := hv
@@ -498,7 +497,7 @@ theorem mlkem_frombytes_spec (hv : HasAvx2) (r : Std.Array I16 256#usize) (a : S
 
 /-- The words of coefficients in `[0, q)` in the AVX2 layout, in
 `permute_list`'s order, are FIPS 203's coefficients' values. -/
-theorem words_permute (a : Std.Array I16 256#usize) (F : Polynomial) (h : LHolds 0 3328 a.val F)
+theorem words_permute (a : MlkemPoly) (F : Polynomial) (h : LHolds 0 3328 a.val F)
     (p : ℕ) (hp : p < 256) : (words (permuteList a.val))[p]! = (F[p]!).val := by
   obtain ⟨ho, hl⟩ := avxOrder_layout p hp
   obtain ⟨h0, h1, hF⟩ := h _ ho
@@ -514,7 +513,7 @@ theorem words_permute (a : Std.Array I16 256#usize) (F : Polynomial) (h : LHolds
 
 /-- `mlkem_tobytes` is FIPS 203's `ByteEncode_12`, of coefficients in `[0, q)`
 in the AVX2 layout. -/
-theorem mlkem_tobytes_spec (hv : HasAvx2) (r : Std.Array U8 384#usize) (a : Std.Array I16 256#usize)
+theorem mlkem_tobytes_spec (hv : HasAvx2) (r : Std.Array U8 384#usize) (a : MlkemPoly)
     (F : Polynomial) (h : LHolds 0 3328 a.val F) :
     low.x86_64.mlkem.mlkem_tobytes r a ⦃ r' =>
       toVec (32 * 12) r'.val r'.property = ByteEncode 12 F ⦄ := by
@@ -527,7 +526,7 @@ theorem mlkem_tobytes_spec (hv : HasAvx2) (r : Std.Array U8 384#usize) (a : Std.
     (fun k _ => bits_of_leNat _ r'.val r'.property _ hr' k)
 
 /-- The words of coefficients in `[0, q)` are their values in `Zq`. -/
-theorem words_getElem (a : Std.Array I16 256#usize) (F : Polynomial) (h : Holds 0 3328 256 a.val F)
+theorem words_getElem (a : MlkemPoly) (F : Polynomial) (h : Holds 0 3328 256 a.val F)
     (p : ℕ) (hp : p < 256) : (words a.val)[p]! = (F[p]!).val := by
   obtain ⟨h0, h1, hF⟩ := h p hp
   have hlen : p < a.val.length := by simp [hp]
@@ -537,7 +536,7 @@ theorem words_getElem (a : Std.Array I16 256#usize) (F : Polynomial) (h : Holds 
   have := i16_nonneg _ h0
   exact (Nat.mod_eq_of_lt (show _ < 3329 by omega)).symm
 
-theorem compress_words (d : ℕ) (a : Std.Array I16 256#usize) (F : Polynomial)
+theorem compress_words (d : ℕ) (a : MlkemPoly) (F : Polynomial)
     (h : Holds 0 3328 256 a.val F) (p : ℕ) (hp : p < 256) :
     ((words a.val).map (compressD d))[p]! = compressD d (F[p]!).val := by
   have hlen : p < (words a.val).length := by simp [words, hp]
@@ -546,7 +545,7 @@ theorem compress_words (d : ℕ) (a : Std.Array I16 256#usize) (F : Polynomial)
 
 /-- `mlkem_compress_d10` is FIPS 203's `ByteEncode_10(Compress_10(F))`, of
 coefficients in `[0, q)` in FIPS 203's order. -/
-theorem mlkem_compress_d10_spec (hv : HasAvx2) (r : Std.Array U8 320#usize) (a : Std.Array I16 256#usize)
+theorem mlkem_compress_d10_spec (hv : HasAvx2) (r : Std.Array U8 320#usize) (a : MlkemPoly)
     (F : Polynomial) (h : Holds 0 3328 256 a.val F) :
     low.x86_64.mlkem.mlkem_compress_d10 r a ⦃ r' =>
       toVec (32 * 10) r'.val r'.property = ByteEncode 10 (Polynomial.Compress 10 F) ⦄ := by
@@ -560,7 +559,7 @@ theorem mlkem_compress_d10_spec (hv : HasAvx2) (r : Std.Array U8 320#usize) (a :
 
 /-- `mlkem_compress_d4` is FIPS 203's `ByteEncode_4(Compress_4(F))`, of
 coefficients in `[0, q)` in FIPS 203's order. -/
-theorem mlkem_compress_d4_spec (hv : HasAvx2) (r : Std.Array U8 128#usize) (a : Std.Array I16 256#usize)
+theorem mlkem_compress_d4_spec (hv : HasAvx2) (r : Std.Array U8 128#usize) (a : MlkemPoly)
     (F : Polynomial) (h : Holds 0 3328 256 a.val F) :
     low.x86_64.mlkem.mlkem_compress_d4 r a ⦃ r' =>
       toVec (32 * 4) r'.val r'.property = ByteEncode 4 (Polynomial.Compress 4 F) ⦄ := by

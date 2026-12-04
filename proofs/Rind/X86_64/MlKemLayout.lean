@@ -19,6 +19,7 @@ namespace rind.x86_64
 namespace MlKemLayout
 
 open MlKemCoding MlKemRoutines
+open low.generic.mlkem (MlkemPoly MlkemMulCache)
 
 /-- What the CPU needs for the routines below: AVX2. -/
 def Simd : Prop := HasAvx2
@@ -76,17 +77,17 @@ abbrev decode12 (b : Std.Array U8 384#usize) : Polynomial :=
 /-! ## The routines -/
 
 /-- `mlkem_ntt` is FIPS 203's `NTT`, of coefficients below `2 ^ 13` in magnitude. -/
-theorem poly_ntt_spec (hv : Simd) (a : Std.Array I16 256#usize) (F : Polynomial)
+theorem poly_ntt_spec (hv : Simd) (a : MlkemPoly) (F : Polynomial)
     (h : Holds (-8191) 8191 256 a.val F) :
     low.x86_64.mlkem.mlkem_ntt a ⦃ r => NHolds (-23594) 23594 r.val (NTT F) ⦄ :=
   mlkem_ntt_spec hv a F h
 
 /-- `mlkem_intt` is FIPS 203's `NTTInv` of `G`, of coefficients `G` times `2 ^ -16`. -/
-theorem poly_intt_spec (hv : Simd) (a : Std.Array I16 256#usize) (G : Polynomial) (h : NMont a.val G) :
+theorem poly_intt_spec (hv : Simd) (a : MlkemPoly) (G : Polynomial) (h : NMont a.val G) :
     low.x86_64.mlkem.mlkem_intt a ⦃ r => Holds (-26631) 26631 256 r.val (NTTInv G) ⦄ :=
   mlkem_intt_spec hv a G h
 
-theorem poly_mulcache_spec (hv : Simd) (x : Std.Array I16 128#usize) (a : Std.Array I16 256#usize)
+theorem poly_mulcache_spec (hv : Simd) (x : MlkemMulCache) (a : MlkemPoly)
     (F : Polynomial) (h : NCongr a.val F) :
     low.x86_64.mlkem.mlkem_mulcache_compute x a ⦃ r => CacheHolds r.val F ⦄ :=
   mlkem_mulcache_compute_spec hv x a F h
@@ -95,51 +96,52 @@ theorem poly_mulcache_spec (hv : Simd) (x : Std.Array I16 128#usize) (a : Std.Ar
 the NTT domain, `MultiplyNTTs` summed, times `2 ^ -16`: each first factor's
 coefficients at most `2 ^ 12` in magnitude, and each second factor's mulcache
 beside it. -/
-theorem poly_basemul3_spec (hv : Simd) (r : Std.Array I16 256#usize) (a b : Std.Array I16 768#usize)
-    (bt : Std.Array I16 384#usize) (X Y : ℕ → Polynomial) (ha : ∀ i < 768, |(a.val[i]!).val| ≤ 4096)
-    (hX : ∀ k < 3, NCongr (a.val.drop (256 * k)) (X k)) (hY : ∀ k < 3, NCongr (b.val.drop (256 * k)) (Y k))
-    (hT : ∀ k < 3, CacheHolds (bt.val.drop (128 * k)) (Y k)) :
+theorem poly_basemul3_spec (hv : Simd) (r : MlkemPoly)
+    (a b : Std.Array MlkemPoly 3#usize) (bt : Std.Array MlkemMulCache 3#usize)
+    (X Y : ℕ → Polynomial) (ha : ∀ k < 3, ∀ i < 256, |((a.val[k]!).val[i]!).val| ≤ 4096)
+    (hX : ∀ k < 3, NCongr (a.val[k]!).val (X k)) (hY : ∀ k < 3, NCongr (b.val[k]!).val (Y k))
+    (hT : ∀ k < 3, CacheHolds (bt.val[k]!).val (Y k)) :
     low.x86_64.mlkem.mlkem_basemul_k3 r a b bt ⦃ r' => NMont r'.val (dot3 X Y) ⦄ :=
   mlkem_basemul_k3_spec hv r a b bt X Y ha hX hY hT
 
 /-- `mlkem_reduce` reduces each coefficient into `[0, q)`, keeping it modulo `q`. -/
-theorem poly_reduce_spec (hv : Simd) (a : Std.Array I16 256#usize) :
+theorem poly_reduce_spec (hv : Simd) (a : MlkemPoly) :
     low.x86_64.mlkem.mlkem_reduce a ⦃ r => ∀ p < 256, 0 ≤ (r.val[p]!).val ∧ (r.val[p]!).val ≤ 3328 ∧
       (((r.val[p]!).val : ℤ) : Zq) = (((a.val[p]!).val : ℤ) : Zq) ⦄ :=
   mlkem_reduce_spec hv a
 
 /-- `mlkem_tomont` multiplies by `2 ^ 16`, keeping the NTT domain's order. -/
-theorem poly_tomont_spec (hv : Simd) (a : Std.Array I16 256#usize) (G : Polynomial) (h : NMont a.val G) :
+theorem poly_tomont_spec (hv : Simd) (a : MlkemPoly) (G : Polynomial) (h : NMont a.val G) :
     low.x86_64.mlkem.mlkem_tomont a ⦃ r => NHolds (-3328) 3328 r.val G ⦄ :=
   WP.spec_mono (mlkem_tomont_spec hv a) fun _ hr p hp =>
     ⟨(hr p hp).1, (hr p hp).2.1, by rw [(hr p hp).2.2]; exact h p hp⟩
 
 /-- `mlkem_frombytes` is FIPS 203's `ByteDecode_12`, each coefficient its raw
 12-bit field, not yet reduced. -/
-theorem poly_frombytes_spec (hv : Simd) (r : Std.Array I16 256#usize) (a : Std.Array U8 384#usize) :
+theorem poly_frombytes_spec (hv : Simd) (r : MlkemPoly) (a : Std.Array U8 384#usize) :
     low.x86_64.mlkem.mlkem_frombytes r a ⦃ r' => NHolds 0 4095 r'.val (decode12 a) ⦄ :=
   mlkem_frombytes_spec hv r a
 
 /-- `mlkem_tobytes` is FIPS 203's `ByteEncode_12`, of coefficients in `[0, q)`. -/
-theorem poly_tobytes_spec (hv : Simd) (r : Std.Array U8 384#usize) (a : Std.Array I16 256#usize) (F : Polynomial)
+theorem poly_tobytes_spec (hv : Simd) (r : Std.Array U8 384#usize) (a : MlkemPoly) (F : Polynomial)
     (h : NHolds 0 3328 a.val F) :
     low.x86_64.mlkem.mlkem_tobytes r a ⦃ r' =>
       toVec (32 * 12) r'.val r'.property = ByteEncode 12 F ⦄ :=
   mlkem_tobytes_spec hv r a F h
 
 /-- `mlkem_unpack` moves a sampled polynomial into the NTT domain's order. -/
-theorem poly_unpack_spec (hv : Simd) (a : Std.Array I16 256#usize) (lo hi : ℤ) (F : Polynomial)
+theorem poly_unpack_spec (hv : Simd) (a : MlkemPoly) (lo hi : ℤ) (F : Polynomial)
     (h : Holds lo hi 256 a.val F) :
     low.x86_64.mlkem.mlkem_unpack a ⦃ r => NHolds lo hi r.val F ⦄ :=
   mlkem_unpack_spec hv a lo hi F h
 
-theorem poly_compress_d10_spec (hv : Simd) (r : Std.Array U8 320#usize) (a : Std.Array I16 256#usize)
+theorem poly_compress_d10_spec (hv : Simd) (r : Std.Array U8 320#usize) (a : MlkemPoly)
     (F : Polynomial) (h : Holds 0 3328 256 a.val F) :
     low.x86_64.mlkem.mlkem_compress_d10 r a ⦃ r' =>
       toVec (32 * 10) r'.val r'.property = ByteEncode 10 (Polynomial.Compress 10 F) ⦄ :=
   mlkem_compress_d10_spec hv r a F h
 
-theorem poly_compress_d4_spec (hv : Simd) (r : Std.Array U8 128#usize) (a : Std.Array I16 256#usize)
+theorem poly_compress_d4_spec (hv : Simd) (r : Std.Array U8 128#usize) (a : MlkemPoly)
     (F : Polynomial) (h : Holds 0 3328 256 a.val F) :
     low.x86_64.mlkem.mlkem_compress_d4 r a ⦃ r' =>
       toVec (32 * 4) r'.val r'.property = ByteEncode 4 (Polynomial.Compress 4 F) ⦄ :=
@@ -147,7 +149,7 @@ theorem poly_compress_d4_spec (hv : Simd) (r : Std.Array U8 128#usize) (a : Std.
 
 /-- Rejection sampling of a whole number of 24-byte blocks: it returns how
 many coefficients it kept and writes them. -/
-theorem poly_rej_spec (hv : Simd) (r : Std.Array I16 256#usize) (input : Slice U8) (hlen : input.length % 24 = 0) :
+theorem poly_rej_spec (hv : Simd) (r : MlkemPoly) (input : Slice U8) (hlen : input.length % 24 = 0) :
     low.x86_64.mlkem.mlkem_rej_uniform_vartime r input ⦃ res =>
       res.1.val = (rejOut input.val).length ∧
         ∀ i < (rejOut input.val).length, (res.2.val[i]!).val = (((rejOut input.val)[i]! : ℕ) : ℤ) ⦄ :=

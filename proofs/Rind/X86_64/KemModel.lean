@@ -456,14 +456,14 @@ where
 pub trait Vector: FixedArray<Poly> {
     /// `K` mulcaches.
     #[doc(hidden)]
-    type MulCache: FixedArray<[i16; N / 2]>;
+    type MulCache: FixedArray<low::MlkemMulCache>;
     /// `K` encoded polynomials.
     #[doc(hidden)]
     type Encoded: FixedArray<[u8; 384]>;
 }
 
 impl Vector for [Poly; 3] {
-    type MulCache = [[i16; N / 2]; 3];
+    type MulCache = [low::MlkemMulCache; 3];
     type Encoded = [[u8; 384]; 3];
 }
 
@@ -587,12 +587,12 @@ def mid.mlkem.FixedArray.array (T : Type) (L : Usize) : mid.mlkem.FixedArray (St
   from_slice s := if h : s.length = L.val then ok (some (Std.Array.make L s.val h)) else ok none
 
 /-- One polynomial's coefficients, `Poly`. -/
-abbrev mid.mlkem.Poly := Std.Array I16 256#usize
+abbrev mid.mlkem.Poly := low.generic.mlkem.MlkemPoly
 
 /-- ML-KEM-768's arrays: its vector, mulcaches, encoded vector, matrix,
 encapsulation key, ciphertext, and decapsulation key. -/
 abbrev mid.mlkem.MlKem768.Vec := Std.Array mid.mlkem.Poly 3#usize
-abbrev mid.mlkem.MlKem768.Cache := Std.Array (Std.Array I16 128#usize) 3#usize
+abbrev mid.mlkem.MlKem768.Cache := Std.Array low.generic.mlkem.MlkemMulCache 3#usize
 abbrev mid.mlkem.MlKem768.Enc := Std.Array (Std.Array U8 384#usize) 3#usize
 abbrev mid.mlkem.MlKem768.Mat := Std.Array mid.mlkem.Poly 9#usize
 abbrev mid.mlkem.MlKem768.EkBytes := Std.Array U8 1184#usize
@@ -614,8 +614,8 @@ abbrev mid.mlkem.MlKem768.DecapKey :=
 /-- `impl Vector for [Poly; 3]`. -/
 def mid.mlkem.Vector.array3 :
     mid.mlkem.Vector mid.mlkem.MlKem768.Vec mid.mlkem.MlKem768.Cache mid.mlkem.MlKem768.Enc where
-  FixedArraySelfArrayI16256Inst := mid.mlkem.FixedArray.array _ _
-  FixedArraySelf_MulCacheArrayI16128Inst := mid.mlkem.FixedArray.array _ _
+  FixedArraySelfMlkemPolyInst := mid.mlkem.FixedArray.array _ _
+  FixedArraySelf_MulCacheMlkemMulCacheInst := mid.mlkem.FixedArray.array _ _
   FixedArraySelf_EncodedArrayU8384Inst := mid.mlkem.FixedArray.array _ _
 
 /-- `impl Params for MlKem768`'s constants and its types' impls. Its methods,
@@ -629,7 +629,7 @@ def mid.mlkem.MlKem768.base : mid.mlkem.MlKem768.Params where
   corepanicunwind_safeUnwindSafeInst := {}
   corepanicunwind_safeRefUnwindSafeInst := {}
   VectorInst := mid.mlkem.Vector.array3
-  FixedArraySelf_MatrixArrayI16256Inst := mid.mlkem.FixedArray.array _ _
+  FixedArraySelf_MatrixMlkemPolyInst := mid.mlkem.FixedArray.array _ _
   FixedArraySelf_EncapKeyBytesU8Inst := mid.mlkem.FixedArray.array _ _
   FixedArraySelf_CiphertextBytesU8Inst := mid.mlkem.FixedArray.array _ _
   FixedArraySelf_DecapKeyBytesU8Inst := mid.mlkem.FixedArray.array _ _

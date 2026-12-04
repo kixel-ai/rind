@@ -64,7 +64,7 @@ pub(crate) fn mlkem_unpack(_a: &mut MlkemPoly) {}
 /// Input a[256] (signed 16-bit words, each in `[0, Q)`); output r[128] (bytes)
 #[cfg(any(not(rind_backend = "aarch64"), test))]
 pub(crate) fn mlkem_compress_d4(r: &mut [u8; 128], a: &MlkemPoly) {
-    compress::<4, 128>(r, a);
+    compress::<4, 128>(r, &a.0);
 }
 
 /// Compress ML-KEM polynomial coefficients to 5 bits each, and pack them
@@ -72,7 +72,7 @@ pub(crate) fn mlkem_compress_d4(r: &mut [u8; 128], a: &MlkemPoly) {
 /// Input a[256] (signed 16-bit words, each in `[0, Q)`); output r[160] (bytes)
 #[cfg(any(not(rind_backend = "aarch64"), test))]
 pub(crate) fn mlkem_compress_d5(r: &mut [u8; 160], a: &MlkemPoly) {
-    compress::<5, 160>(r, a);
+    compress::<5, 160>(r, &a.0);
 }
 
 /// Compress ML-KEM polynomial coefficients to 10 bits each, and pack them
@@ -80,7 +80,7 @@ pub(crate) fn mlkem_compress_d5(r: &mut [u8; 160], a: &MlkemPoly) {
 /// Input a[256] (signed 16-bit words, each in `[0, Q)`); output r[320] (bytes)
 #[cfg(any(not(rind_backend = "aarch64"), test))]
 pub(crate) fn mlkem_compress_d10(r: &mut [u8; 320], a: &MlkemPoly) {
-    compress::<10, 320>(r, a);
+    compress::<10, 320>(r, &a.0);
 }
 
 /// Compress ML-KEM polynomial coefficients to 11 bits each, and pack them
@@ -88,7 +88,7 @@ pub(crate) fn mlkem_compress_d10(r: &mut [u8; 320], a: &MlkemPoly) {
 /// Input a[256] (signed 16-bit words, each in `[0, Q)`); output r[352] (bytes)
 #[cfg(any(not(rind_backend = "aarch64"), test))]
 pub(crate) fn mlkem_compress_d11(r: &mut [u8; 352], a: &MlkemPoly) {
-    compress::<11, 352>(r, a);
+    compress::<11, 352>(r, &a.0);
 }
 
 /// FIPS 203's `ByteEncode_D(Compress_D(a))` into the `L = 32 * D` bytes of
@@ -100,12 +100,12 @@ pub(crate) fn mlkem_compress_d11(r: &mut [u8; 352], a: &MlkemPoly) {
     clippy::arithmetic_side_effects,
     reason = "D is 4, 5, 10 or 11 and L = 32 * D; i < 32 and j < 8, so 8 * i + j < 256, D * j < 128, D * i + D <= L, and D <= 16 bytes of a u128"
 )]
-fn compress<const D: usize, const L: usize>(r: &mut [u8; L], a: &MlkemPoly) {
+fn compress<const D: usize, const L: usize>(r: &mut [u8; L], a: &[i16; 256]) {
     debug_assert_eq!(L, 32 * D);
     for i in 0..32 {
         let mut bits = 0u128;
         for j in 0..8 {
-            bits |= (compress_one::<D>(a.0[8 * i + j]) as u128) << (D * j);
+            bits |= (compress_one::<D>(a[8 * i + j]) as u128) << (D * j);
         }
         r[D * i..D * i + D].copy_from_slice(&bits.to_le_bytes()[..D]);
     }

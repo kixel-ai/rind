@@ -1777,8 +1777,9 @@ unpacking, reordering, and rejection sampling, and mlkem-native's compression
 to 4 and 10 bits. The kernel checks rind's `Q_DATA` against s2n-bignum's
 `qdata_full`, which `admin/prove` writes into `X86_64/MlKemTables`, and
 `admin/prove` checks the rejection table's text as on aarch64. Each routine
-asserts its arrays 32-byte aligned, which `mid::mlkem`'s `Coeffs` guarantees
-and the axioms take as given. The AVX2 routines keep a polynomial in the NTT
+takes its arrays as `MlkemPoly`, `MlkemMulCache`, or `QData`, whose types
+align them to 32 bytes, so the axioms' alignment premise holds for every safe
+call. The AVX2 routines keep a polynomial in the NTT
 domain in their own order, so the specs state it in the layout `avx2Layout`
 (`LHolds`): the forward NTT writes it, the inverse NTT reads it, and 12-bit
 packing and unpacking read and write it, which is FIPS 203's `ByteEncode_12`

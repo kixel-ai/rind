@@ -21,6 +21,7 @@ namespace MlKemKeygen
 
 open MlKemCoding MlKemLayout MlKemPoly MlKemPke MlKemEncrypt MlKemSample
 open MlKemCbd (cbd2 get2 sample_poly_cbd_spec toVec_toList)
+open low.generic.mlkem (MlkemMulCache)
 
 /-! ## `t̂ = Â ∘ ŝ + ê` -/
 
@@ -68,11 +69,11 @@ theorem mul_add_inner_spec (a row : Poly)
 /-- The loop of `Coeffs::mul_add`: row `i` gains the scalar product of the
 matrix's row `i` and `s`, given `s`'s mulcache. -/
 theorem mul_add_loop_spec (hv : Simd) {Enc : Type}
-    (vec : mid.mlkem.Vector (Std.Array Poly 3#usize) (Std.Array (Std.Array I16 128#usize) 3#usize) Enc)
-    (h1 : IsArray vec.FixedArraySelfArrayI16256Inst) (h2 : IsArray vec.FixedArraySelf_MulCacheArrayI16128Inst)
+    (vec : mid.mlkem.Vector (Std.Array Poly 3#usize) (Std.Array MlkemMulCache 3#usize) Enc)
+    (h1 : IsArray vec.FixedArraySelfMlkemPolyInst) (h2 : IsArray vec.FixedArraySelf_MulCacheMlkemMulCacheInst)
     (mat : mid.mlkem.FixedArray (Std.Array Poly 9#usize) Poly)
     (a : Slice Poly) (ha : a.length = 9) (s : Std.Array Poly 3#usize)
-    (sc : Std.Array (Std.Array I16 128#usize) 3#usize) (A : ℕ → ℕ → Polynomial) (S E : ℕ → Polynomial)
+    (sc : Std.Array MlkemMulCache 3#usize) (A : ℕ → ℕ → Polynomial) (S E : ℕ → Polynomial)
     (hA : ∀ i < 3, ∀ j < 3, NHolds (-4096) 4096 (a.val[3 * i + j]!).val (A i j))
     (hs : ∀ j < 3, NCongr (s.val[j]!).val (S j)) (hc : ∀ j < 3, CacheHolds (sc.val[j]!).val (S j))
     (rows0 : Slice Poly) (hl0 : rows0.length = 3) (he0 : NVHolds (-23594) 23594 3 rows0.val E)
@@ -144,8 +145,8 @@ theorem mul_add_loop_spec (hv : Simd) {Enc : Type}
 and `s`, plus `e`'s polynomial `i`, reduced into `[0, q)`, for a matrix of
 coefficients at most `2 ^ 12` in magnitude and `e` an NTT's output. -/
 theorem mul_add_spec (hv : Simd) {Enc : Type}
-    (vec : mid.mlkem.Vector (Std.Array Poly 3#usize) (Std.Array (Std.Array I16 128#usize) 3#usize) Enc)
-    (h1 : IsArray vec.FixedArraySelfArrayI16256Inst) (h2 : IsArray vec.FixedArraySelf_MulCacheArrayI16128Inst)
+    (vec : mid.mlkem.Vector (Std.Array Poly 3#usize) (Std.Array MlkemMulCache 3#usize) Enc)
+    (h1 : IsArray vec.FixedArraySelfMlkemPolyInst) (h2 : IsArray vec.FixedArraySelf_MulCacheMlkemMulCacheInst)
     (mat : mid.mlkem.FixedArray (Std.Array Poly 9#usize) Poly) (hm : IsArray mat)
     (a : Std.Array Poly 9#usize) (s e : Std.Array Poly 3#usize) (A : ℕ → ℕ → Polynomial)
     (S E : ℕ → Polynomial)
@@ -471,7 +472,7 @@ theorem kpke_keygen_row_loop_eq : @mid.mlkem.DecapKey.kpke_keygen_row_loop =
 polynomial, reduced into `[0, q)`, and its 12-bit encoding. -/
 theorem kpke_keygen_row_spec (hv : Simd) {X : Type}
     (P : mid.mlkem.Params X Vec Mat EkBytes CtBytes DkBytes Cache Enc) (hP : Is768 P)
-    (row s : Std.Array Poly 3#usize) (sc : Std.Array (Std.Array I16 128#usize) 3#usize)
+    (row s : Std.Array Poly 3#usize) (sc : Std.Array MlkemMulCache 3#usize)
     (result : Poly) (encoded : Std.Array U8 384#usize) (A S : ℕ → Polynomial) (E : Polynomial)
     (hA : NVHolds (-4096) 4096 3 row.val A) (hs : ∀ j < 3, NCongr (s.val[j]!).val (S j))
     (hc : ∀ j < 3, CacheHolds (sc.val[j]!).val (S j)) (he : NHolds (-23594) 23594 result.val E) :
@@ -758,7 +759,7 @@ theorem kpke_keygen_interleaved_spec (hv : Simd) (h : RunsSha3) {X : Type}
       rfl
     rw [hcback _ _ (by rw [hrows, hrest0, hl9]; exact hmax9), hrows, hrest0]
     simp
-  step with transpose_spec P.FixedArraySelf_MatrixArrayI16256Inst hP.mat (sback (cback (rb2 a23, rest)))
+  step with transpose_spec P.FixedArraySelf_MatrixMlkemPolyInst hP.mat (sback (cback (rb2 a23, rest)))
     as ⟨c, hc⟩
   refine WP.spec_bind (nreduce_in_place_spec hv _ hP.vec _ sh (kgS σ) (fun j hj => by
     rw [← hSv]; exact (hsh j hj).ncongr)) ?_
@@ -865,7 +866,7 @@ theorem kpke_keygen_spec (hv : Simd) (h : RunsSha3) {X : Type}
   simp only [Bool.false_eq_true, ↓reduceIte]
   -- END x86_64
   -- `Â`.
-  step with sample_spec hv h P.FixedArraySelf_MatrixArrayI16256Inst hP.mat _ ρ hrho hH as ⟨a_hat, ha_hat⟩
+  step with sample_spec hv h P.FixedArraySelf_MatrixMlkemPolyInst hP.mat _ ρ hrho hH as ⟨a_hat, ha_hat⟩
   obtain ⟨ahat, ⟨⟩⟩ := a_hat
   -- `s` and `e`.
   set sg := Std.Array.from (n := 32#usize) sigma.val hsl' with hsg
@@ -901,7 +902,7 @@ theorem kpke_keygen_spec (hv : Simd) (h : RunsSha3) {X : Type}
   refine WP.spec_bind (ntt_spec hv _ hP.vec (back1 s7) (fun j => cbd2 sg (3 + j))
     (fun j hj => Holds.mono (hE j hj) (by norm_num) (by norm_num))) ?_
   rintro ⟨eh, ⟨⟩⟩ heh
-  refine WP.spec_bind (mul_add_spec hv P.VectorInst hP.vec hP.cache P.FixedArraySelf_MatrixArrayI16256Inst hP.mat
+  refine WP.spec_bind (mul_add_spec hv P.VectorInst hP.vec hP.cache P.FixedArraySelf_MatrixMlkemPolyInst hP.mat
     ahat sh eh (fun i j => SampleNTT (ρ ‖ #v[(j : Byte)] ‖ #v[(i : Byte)])) (fun j => NTT (cbd2 sg j))
     (fun i => NTT (cbd2 sg (3 + i)))
     (fun i hi j hj => (ha_hat i hi j hj).mono (by norm_num) (by norm_num))
@@ -933,7 +934,7 @@ theorem kpke_keygen_spec (hv : Simd) (h : RunsSha3) {X : Type}
   step as ⟨tb1, htb1⟩
   step as ⟨s11, hs11⟩
   step as ⟨rb1, hrb1⟩
-  step with transpose_spec P.FixedArraySelf_MatrixArrayI16256Inst hP.mat ahat as ⟨c, hc⟩
+  step with transpose_spec P.FixedArraySelf_MatrixMlkemPolyInst hP.mat ahat as ⟨c, hc⟩
   step with encap_key_new_spec h P hP _ _ as ⟨ek, hek1, hek2, hek3, hek4⟩
   refine WP.spec_bind (nreduce_in_place_spec hv _ hP.vec _ sh (kgS σ) (fun j hj => by
     rw [← hSv]; exact (hsh j hj).ncongr)) ?_

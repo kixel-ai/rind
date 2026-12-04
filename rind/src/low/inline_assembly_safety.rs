@@ -38,8 +38,8 @@
 //! unsound is architecturally defined.  The x86_64 ML-KEM and ML-DSA
 //! routines load and store their polynomials with `vmovdqa`, which faults
 //! unless the address is 32-byte aligned, and their theorems assume that
-//! alignment, so each asserts it or takes a type aligned to 32 bytes,
-//! such as `MldsaPoly`.
+//! alignment, so each takes a type aligned to 32 bytes: `MldsaPoly`, or
+//! ML-KEM's `MlkemPoly`, `MlkemMulCache`, and `QData`.
 //!
 //! ## Incorrect clobbered registers
 //!

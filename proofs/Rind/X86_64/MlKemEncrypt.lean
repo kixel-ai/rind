@@ -16,6 +16,7 @@ namespace MlKemEncrypt
 
 open MlKemCoding MlKemLayout MlKemPoly MlKemPke
 open MlKemCbd (cbd2 get2 sample_poly_cbd_spec try_from_mut_spec unwrap_mut_spec toVec_toList)
+open low.generic.mlkem (MlkemMulCache)
 
 /-! ## The matrix-vector product -/
 
@@ -23,11 +24,11 @@ theorem rank9 : mid.mlkem.rank 9#usize = ok 3#usize := by
   unfold mid.mlkem.rank; rfl
 
 theorem mul_and_inverse_ntt_loop_spec (hv : Simd) {Enc : Type}
-    (vec : mid.mlkem.Vector (Std.Array Poly 3#usize) (Std.Array (Std.Array I16 128#usize) 3#usize) Enc)
-    (h1 : IsArray vec.FixedArraySelfArrayI16256Inst) (h2 : IsArray vec.FixedArraySelf_MulCacheArrayI16128Inst)
+    (vec : mid.mlkem.Vector (Std.Array Poly 3#usize) (Std.Array MlkemMulCache 3#usize) Enc)
+    (h1 : IsArray vec.FixedArraySelfMlkemPolyInst) (h2 : IsArray vec.FixedArraySelf_MulCacheMlkemMulCacheInst)
     (mat : mid.mlkem.FixedArray (Std.Array Poly 9#usize) Poly)
     (a : Slice Poly) (ha : a.length = 9) (y : Std.Array Poly 3#usize)
-    (yc : Std.Array (Std.Array I16 128#usize) 3#usize) (A : ℕ → ℕ → Polynomial) (Y : ℕ → Polynomial)
+    (yc : Std.Array MlkemMulCache 3#usize) (A : ℕ → ℕ → Polynomial) (Y : ℕ → Polynomial)
     (hA : ∀ i < 3, ∀ j < 3, NHolds (-4096) 4096 (a.val[3 * i + j]!).val (A i j))
     (hy : ∀ j < 3, NCongr (y.val[j]!).val (Y j)) (hc : ∀ j < 3, CacheHolds (yc.val[j]!).val (Y j))
     (rows : Slice Poly) (hl : rows.length = 3)
@@ -71,11 +72,11 @@ theorem mul_and_inverse_ntt_loop_spec (hv : Simd) {Enc : Type}
 /-- `Coeffs::mul_and_inverse_ntt`: row `i`'s `NTTInv` of the scalar product of
 the matrix's row `i` and `y`, given `y`'s mulcache. -/
 theorem mul_and_inverse_ntt_spec (hv : Simd) {Enc : Type}
-    (vec : mid.mlkem.Vector (Std.Array Poly 3#usize) (Std.Array (Std.Array I16 128#usize) 3#usize) Enc)
-    (h1 : IsArray vec.FixedArraySelfArrayI16256Inst) (h2 : IsArray vec.FixedArraySelf_MulCacheArrayI16128Inst)
+    (vec : mid.mlkem.Vector (Std.Array Poly 3#usize) (Std.Array MlkemMulCache 3#usize) Enc)
+    (h1 : IsArray vec.FixedArraySelfMlkemPolyInst) (h2 : IsArray vec.FixedArraySelf_MulCacheMlkemMulCacheInst)
     (mat : mid.mlkem.FixedArray (Std.Array Poly 9#usize) Poly) (hm : IsArray mat)
     (a : Std.Array Poly 9#usize) (y : Std.Array Poly 3#usize)
-    (yc : Std.Array (Std.Array I16 128#usize) 3#usize) (A : ℕ → ℕ → Polynomial) (Y : ℕ → Polynomial)
+    (yc : Std.Array MlkemMulCache 3#usize) (A : ℕ → ℕ → Polynomial) (Y : ℕ → Polynomial)
     (hA : ∀ i < 3, ∀ j < 3, NHolds (-4096) 4096 (a.val[3 * i + j]!).val (A i j))
     (hy : ∀ j < 3, NCongr (y.val[j]!).val (Y j)) (hc : ∀ j < 3, CacheHolds (yc.val[j]!).val (Y j)) :
     mid.mlkem.CoeffsMNtt.mul_and_inverse_ntt mat vec (a, ()) (y, ()) (yc, ()) ⦃ r =>
@@ -366,7 +367,7 @@ theorem kpke_encrypt_spec (hv : Simd) (h : RunsSha3) {X : Type}
   refine WP.spec_bind (mul_cache_spec hv P.VectorInst hP.vec hP.cache yh _ (fun j hj => (hyh j hj).ncongr)) ?_
   rintro ⟨yc, pdc⟩ hyc
   -- `u`.
-  refine WP.spec_bind (mul_and_inverse_ntt_spec hv P.VectorInst hP.vec hP.cache P.FixedArraySelf_MatrixArrayI16256Inst
+  refine WP.spec_bind (mul_and_inverse_ntt_spec hv P.VectorInst hP.vec hP.cache P.FixedArraySelf_MatrixMlkemPolyInst
     hP.mat d.transpose_a_hat.1 yh yc A _ (fun i hi j hj => (hd.mat i hi j hj).mono (by norm_num) (by norm_num))
     (fun j hj => (hyh j hj).ncongr) hyc) ?_
   rintro ⟨cu, pdcu⟩ hcu

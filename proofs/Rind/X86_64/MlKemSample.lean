@@ -28,6 +28,7 @@ namespace MlKemSample
 open MlKemCoding MlKemLayout MlKemPoly MlKemPke MlKemEncrypt
 open MlKemRoutines (rejOut)
 open MlKemCbd (try_from_mut_spec unwrap_mut_spec)
+open low.generic.mlkem (MlkemPoly)
 
 /-! ## s2n-bignum's rejection sampling keeps `accepted`'s candidates -/
 
@@ -377,7 +378,7 @@ them. -/
 theorem sample_from_spec (hv : Simd) (h : RunsSha3) (M : List Byte) (hH : Halts M)
     (samples : Std.Array U8 504#usize) (hsm : bv samples.val = shake128 M 504)
     (sponge : mid.sha3.SqueezingSponge 168#usize) (hs : Squeezing sponge shakePad M 3)
-    (output : Std.Array I16 256#usize) :
+    (output : MlkemPoly) :
     mid.mlkem.sample_ntt.sample_from samples sponge output ⦃ r => Sampled M r.2.val ⦄ := by
   obtain ⟨T, hT⟩ := hH
   unfold mid.mlkem.sample_ntt.sample_from
@@ -426,7 +427,7 @@ theorem sample_from_spec (hv : Simd) (h : RunsSha3) (M : List Byte) (hH : Halts 
 sponge that has absorbed it. -/
 theorem sample_into_spec (hv : Simd) (h : RunsSha3) (M : List Byte) (hH : Halts M)
     (sponge : mid.sha3.SqueezingSponge 168#usize) (hs : Squeezing sponge shakePad M 0)
-    (output : Std.Array I16 256#usize) :
+    (output : MlkemPoly) :
     mid.mlkem.sample_ntt.sample_into sponge output ⦃ r => Sampled M r.val ⦄ := by
   unfold mid.mlkem.sample_ntt.sample_into
   step with Std.Array.to_slice_mut_spec as ⟨s, back, hsv, hback⟩
@@ -447,14 +448,14 @@ theorem sample_into_spec (hv : Simd) (h : RunsSha3) (M : List Byte) (hH : Halts 
 its four inputs. -/
 theorem sample_poly_ntt_4x_spec (hv : Simd) (h : RunsSha3) (M : ℕ → List Byte) (hH : ∀ j < 4, Halts (M j))
     (inputs : Std.Array (Std.Array U8 40#usize) 4#usize) (hin : Shake128Inputs inputs M)
-    (outputs : Std.Array (Std.Array I16 256#usize) 4#usize) :
+    (outputs : Std.Array (MlkemPoly) 4#usize) :
     mid.mlkem.sample_ntt.sample_poly_ntt_4x inputs outputs ⦃ r =>
       ∀ j < 4, Sampled (M j) (r.val[j]!).val ⦄ := by
   unfold mid.mlkem.sample_ntt.sample_poly_ntt_4x
   step with shake128x4_new_spec h M inputs hin as ⟨x, hx⟩
   step with shake128x4_squeeze_spec h x M hx as ⟨sp, smp, hsq⟩
   unfold mid.mlkem.sample_ntt.sample_poly_ntt_4x_loop
-  apply WP.spec_mono (range_loop' 4 (fun i (s : Std.Array (Std.Array I16 256#usize) 4#usize ×
+  apply WP.spec_mono (range_loop' 4 (fun i (s : Std.Array (MlkemPoly) 4#usize ×
       Std.Array (mid.sha3.SqueezingSponge 168#usize) 4#usize) =>
       (∀ j < i, Sampled (M j) (s.1.val[j]!).val) ∧ ∀ j, i ≤ j → j < 4 → Squeezing (s.2.val[j]!) shakePad (M j) 3)
     (fun r => ∀ j < 4, Sampled (M j) (r.val[j]!).val) _ ?_ { start := 0#usize, «end» := 4#usize } (outputs, sp) (by simp) (by simp)
@@ -988,7 +989,7 @@ theorem decoded_new_spec (hv : Simd) (h : RunsSha3) {X : Type}
   have hρ : bv a1.val = (slice (toVec 1184 ek.val ek.property) 1152 32).toList := by
     rw [ha1v, hrv, hs, hi1, slice_toVec, MlKemCbd.toVec_toList, sub,
       List.take_of_length_le (by simp [hek])]
-  step with sample_transposed_spec hv h P.FixedArraySelf_MatrixArrayI16256Inst hP.mat a1 _ hρ hH as ⟨c1, hc1⟩
+  step with sample_transposed_spec hv h P.FixedArraySelf_MatrixMlkemPolyInst hP.mat a1 _ hρ hH as ⟨c1, hc1⟩
   refine ⟨fun j hj => ?_, hc1⟩
   have hbj : ((back (fback s3)).val[j]!).val = sub ek.val (384 * j) 384 := by
     rw [hback _ (by rw [hl4, hs1l]), hc4 j (by rw [hs1l]; exact hj), hs3, htv, hi1, hs,

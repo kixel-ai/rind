@@ -742,8 +742,11 @@ impl<P: Params> DecapKey<P> {
         let mut term = Coeffs::<Poly, Ntt>::zero();
         basemul(&mut term.0, row, s.0.as_ref(), cache.0.as_ref());
         low::mlkem_tomont(&mut term.0);
+        // Indexing the bare coefficients, not the polynomial, keeps `term` out
+        // of the state Aeneas's translation threads through the loop.
+        let term = &term.0.0;
         for i in 0..N {
-            result.0[i] = result.0[i].wrapping_add(term.0.0[i]);
+            result.0[i] = result.0[i].wrapping_add(term[i]);
         }
         low::mlkem_reduce(result);
         *result = low::ct::into_public(*result);
@@ -1235,8 +1238,11 @@ impl<M: FixedArray<Poly>> Coeffs<M, Ntt> {
             low::mlkem_tomont(&mut term.0);
 
             let row = &mut rows[i];
+            // Indexing the bare coefficients, not the polynomial, keeps `term` out
+            // of the state Aeneas's translation threads through the loop.
+            let coeffs = &term.0.0;
             for c in 0..N {
-                row.0[c] = row.0[c].wrapping_add(term.0.0[c]);
+                row.0[c] = row.0[c].wrapping_add(coeffs[c]);
             }
         }
 
@@ -1564,8 +1570,11 @@ impl Coeffs<Poly, Normal> {
     /// Simple addition, leaving the sum unreduced
     #[expect(clippy::indexing_slicing, reason = "c < N, both polynomials' length")]
     fn add(mut self, term: &Poly) -> Self {
+        // Indexing the bare coefficients, not the polynomial, keeps `term` out
+        // of the state Aeneas's translation threads through the loop.
+        let term = &term.0;
         for c in 0..N {
-            self.0.0[c] = self.0.0[c].wrapping_add(term.0[c]);
+            self.0.0[c] = self.0.0[c].wrapping_add(term[c]);
         }
         self
     }
@@ -1573,8 +1582,11 @@ impl Coeffs<Poly, Normal> {
     /// Simple subtraction
     #[expect(clippy::indexing_slicing, reason = "c < N, both polynomials' length")]
     fn sub(mut self, term: &Self) -> Self {
+        // Indexing the bare coefficients, not the polynomial, keeps `term` out
+        // of the state Aeneas's translation threads through the loop.
+        let term = &term.0.0;
         for c in 0..N {
-            self.0.0[c] = self.0.0[c].wrapping_sub(term.0.0[c]);
+            self.0.0[c] = self.0.0[c].wrapping_sub(term[c]);
         }
         low::mlkem_reduce(&mut self.0);
         self

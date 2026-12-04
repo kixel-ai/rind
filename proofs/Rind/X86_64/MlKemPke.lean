@@ -14,10 +14,11 @@ namespace rind.x86_64
 namespace MlKemPke
 
 open MlKemCoding MlKemLayout MlKemPoly
+open low.generic.mlkem (MlkemPoly MlkemMulCache)
 
 abbrev Vec := Std.Array Poly 3#usize
 abbrev Mat := Std.Array Poly 9#usize
-abbrev Cache := Std.Array (Std.Array I16 128#usize) 3#usize
+abbrev Cache := Std.Array MlkemMulCache 3#usize
 abbrev Enc := Std.Array (Std.Array U8 384#usize) 3#usize
 abbrev EkBytes := Std.Array U8 1184#usize
 abbrev CtBytes := Std.Array U8 1088#usize
@@ -30,10 +31,10 @@ structure Is768 {X : Type} (P : mid.mlkem.Params X Vec Mat EkBytes CtBytes DkByt
   ETA1 : P.ETA1 = ok 2#usize
   DU : P.DU = ok 10#usize
   DV : P.DV = ok 4#usize
-  vec : IsArray P.VectorInst.FixedArraySelfArrayI16256Inst
-  cache : IsArray P.VectorInst.FixedArraySelf_MulCacheArrayI16128Inst
+  vec : IsArray P.VectorInst.FixedArraySelfMlkemPolyInst
+  cache : IsArray P.VectorInst.FixedArraySelf_MulCacheMlkemMulCacheInst
   enc : IsArray P.VectorInst.FixedArraySelf_EncodedArrayU8384Inst
-  mat : IsArray P.FixedArraySelf_MatrixArrayI16256Inst
+  mat : IsArray P.FixedArraySelf_MatrixMlkemPolyInst
   ek : IsArray P.FixedArraySelf_EncapKeyBytesU8Inst
   ct : IsArray P.FixedArraySelf_CiphertextBytesU8Inst
   dk : IsArray P.FixedArraySelf_DecapKeyBytesU8Inst
@@ -170,11 +171,11 @@ theorem kpke_decrypt_spec (hv : Simd) {X : Type} (P : mid.mlkem.Params X Vec Mat
   apply spec_bind_ok
   apply spec_bind_ok
   apply spec_bind_ok
-  refine WP.spec_bind (Pₘ := fun (r : mid.mlkem.Coeffs (Std.Array I16 256#usize) mid.mlkem.Normal) =>
+  refine WP.spec_bind (Pₘ := fun (r : mid.mlkem.Coeffs (MlkemPoly) mid.mlkem.Normal) =>
     Holds 0 3328 256 r.1.val (decompV c.val c.property)) ?_ ?_
   · show (do
       let a3 ← mid.mlkem.decompress 4#usize (Std.Array.from c_2.val hc2l) z1
-      ok ((a3, ()) : mid.mlkem.Coeffs (Std.Array I16 256#usize) mid.mlkem.Normal)) ⦃ _ ⦄
+      ok ((a3, ()) : mid.mlkem.Coeffs (MlkemPoly) mid.mlkem.Normal)) ⦃ _ ⦄
     apply WP.spec_bind (decompress_spec 4#usize (L := 128#usize) (by decide) (by decide)
       (Std.Array.from c_2.val hc2l) z1)
     intro a3 ha3
