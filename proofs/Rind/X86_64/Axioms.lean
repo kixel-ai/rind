@@ -1,3 +1,4 @@
+import Rind.X86_64.Xmd
 import Rind.X86_64.X25519
 import Rind.X86_64.HashToCurve
 import Rind.X86_64.Ristretto255
@@ -28,8 +29,10 @@ import Rind.X86_64.P256Signature
 import Rind.X86_64.P384Signature
 import Rind.X86_64.PointSelect
 import Rind.X86_64.MlKemCoding
+import Rind.X86_64.MlKemGeneric
 import Rind.X86_64.VgMlKem768Ct
 import Rind.X86_64.MlKemCbd
+import Rind.X86_64.XWing
 open rind.x86_64
 
 /-!
@@ -89,7 +92,11 @@ tables' point selects rest on no axiom, only on the hand model in
 `Rind.X86_64.GatherModel`; without AVX2, the gather rests on s2n-bignum's
 `bignum_copy_row_from_table`. P-256's generator multiplication also rests
 on `p256_point_add_affine_spec` in `Rind.X86_64.S2nBignum`, which restates
-rind's HOL Light proofs of aws-lc's mixed addition. A change here is a
+rind's HOL Light proofs of aws-lc's mixed addition.
+X-Wing's construction rests on X25519's and SHA-3's axioms and the hand
+model in `Rind.X86_64.XWingModel`; it takes ML-KEM-768's operations as
+contracts, hypotheses no axiom states.
+A change here is a
 change to the trust base.
 -/
 
@@ -292,6 +299,31 @@ change to the trust base.
  sha512_block_data_order_avx2_spec] -/
 #guard_msgs in
 #print axioms sha512_family_context
+
+/-- info: 'rind.x86_64.expand_message_xmd_sha256' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ finish_padded_spec,
+ sha256_compress_blocks_avx2_spec,
+ sha256_compress_blocks_shaext_spec] -/
+#guard_msgs in
+#print axioms expand_message_xmd_sha256
+
+/-- info: 'rind.x86_64.expand_message_xmd_sha384' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_avx_spec,
+ sha512_block_data_order_avx2_spec] -/
+#guard_msgs in
+#print axioms expand_message_xmd_sha384
+
+/-- info: 'rind.x86_64.expand_message_xmd_sha512' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_avx_spec,
+ sha512_block_data_order_avx2_spec] -/
+#guard_msgs in
+#print axioms expand_message_xmd_sha512
 
 /-- info: 'rind.x86_64.key_new_spec' depends on axioms: [propext,
  Classical.choice,
@@ -1448,6 +1480,26 @@ change to the trust base.
 #guard_msgs in
 #print axioms MlKemCoding.sample_cbd3_spec
 
+/-- info: 'rind.x86_64.MlKemGeneric.compress_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemGeneric.compress_spec
+
+/-- info: 'rind.x86_64.MlKemGeneric.mlkem_compress_d4_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemGeneric.mlkem_compress_d4_spec
+
+/-- info: 'rind.x86_64.MlKemGeneric.mlkem_compress_d5_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemGeneric.mlkem_compress_d5_spec
+
+/-- info: 'rind.x86_64.MlKemGeneric.mlkem_compress_d10_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemGeneric.mlkem_compress_d10_spec
+
+/-- info: 'rind.x86_64.MlKemGeneric.mlkem_compress_d11_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemGeneric.mlkem_compress_d11_spec
+
 /-- info: 'rind.x86_64.vg_mlkem768_keygen_avx512_ct' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -1533,3 +1585,70 @@ change to the trust base.
 /-- info: 'rind.x86_64.sqrt_ratio_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms sqrt_ratio_spec
+
+/-- info: 'rind.x86_64.XWing.combiner_spec' depends on axioms: [propext, Classical.choice, Quot.sound, sha3_keccak_f1600_spec] -/
+#guard_msgs in
+#print axioms XWing.combiner_spec
+
+/-- info: 'rind.x86_64.XWing.expand_spec' depends on axioms: [propext, Classical.choice, Quot.sound, sha3_keccak_f1600_spec] -/
+#guard_msgs in
+#print axioms XWing.expand_spec
+
+/-- info: 'rind.x86_64.XWing.xwing_generate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ curve25519_x25519base_alt_spec,
+ curve25519_x25519base_spec,
+ sha3_keccak_f1600_spec,
+ vg_x25519_base_spec] -/
+#guard_msgs in
+#print axioms XWing.xwing_generate
+
+/-- info: 'rind.x86_64.XWing.xwing_from_seed' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ curve25519_x25519base_alt_spec,
+ curve25519_x25519base_spec,
+ sha3_keccak_f1600_spec,
+ vg_x25519_base_spec] -/
+#guard_msgs in
+#print axioms XWing.xwing_from_seed
+
+/-- info: 'rind.x86_64.XWing.xwing_public_key' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms XWing.xwing_public_key
+
+/-- info: 'rind.x86_64.XWing.xwing_encapsulation_key_bytes' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms XWing.xwing_encapsulation_key_bytes
+
+/-- info: 'rind.x86_64.XWing.xwing_parse_encapsulation_key' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms XWing.xwing_parse_encapsulation_key
+
+/-- info: 'rind.x86_64.XWing.xwing_encapsulate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ curve25519_x25519_alt_spec,
+ curve25519_x25519_spec,
+ curve25519_x25519base_alt_spec,
+ curve25519_x25519base_spec,
+ sha3_keccak_f1600_spec,
+ vg_x25519_base_spec,
+ vg_x25519_exchange_spec] -/
+#guard_msgs in
+#print axioms XWing.xwing_encapsulate
+
+/-- info: 'rind.x86_64.XWing.xwing_parse_ciphertext' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms XWing.xwing_parse_ciphertext
+
+/-- info: 'rind.x86_64.XWing.xwing_decapsulate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ curve25519_x25519_alt_spec,
+ curve25519_x25519_spec,
+ sha3_keccak_f1600_spec,
+ vg_x25519_exchange_spec] -/
+#guard_msgs in
+#print axioms XWing.xwing_decapsulate
