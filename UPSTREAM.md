@@ -123,7 +123,7 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 - **Breaks:** on Linux, cpufeatures (through 0.3.1) reports the `sha3` target feature when `AT_HWCAP` has either `HWCAP_SHA3` or `HWCAP_SHA512`, where Rust's `sha3` needs both. Valgrind passes `HWCAP_SHA512` alone on aarch64, so RustCrypto's Keccak 0.2 runs its EOR3 kernel there, and valgrind stops the oracle's ML-KEM with SIGILL: `high::kem::tests::crosscheck` failed both aarch64 release ctgrind jobs ([run 44919091128](https://github.com/kixel-ai/rind/actions/runs/44919091128)).
 - **Reproduce:** at main's 011392a6, on an arm64 Linux host, `admin/ctgrind unit --release -- high::kem::tests::crosscheck` without the workaround.
 - **Workaround:** `admin/ctgrind` builds with `--cfg keccak_backend="soft"`, which only the oracle's Keccak reads.
-- **Reported:** no; offering it needs the maintainer's approval, which [upstream-reports](/quest/m5/upstream-reports.md) asks for.
+- **Reported:** no; [the draft](/admin/upstream-report-drafts.md#cpufeatures) waits for the maintainer's approval of its text.
 - **Goes when:** cpufeatures requires both bits for `sha3`.
 
 ### Memcheck blames a public flag on a secret carry

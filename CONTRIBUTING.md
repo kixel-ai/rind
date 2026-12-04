@@ -127,10 +127,10 @@ A release-plz PR, which only bumps versions and changelogs, needs no review beyo
 # Upstream
 
 rind began as a fork of [ctz/graviola](https://github.com/ctz/graviola) and no longer tracks it: graviola's changes are not merged in, and rind is reshaped freely.
-Bugs that also affect graviola, or any other source rind imports, are reported upstream by [upstream-reports](quest/m5/upstream-reports.md), so record each in [`admin/upstream-report-drafts.md`](admin/upstream-report-drafts.md) instead of posting; never block on the fix.
+Report bugs that also affect graviola, or any other source rind imports, upstream as you find them, with the maintainer's OK on the text where [AGENTS.md](AGENTS.md#development) asks for it, and link each report from its `UPSTREAM.md` entry; never block on the fix.
 Each `Written for Graviola by ...` header is attribution; keep it on files that carry one.
 
-When rind needs an upstream changed, by its own fix or an unmerged upstream pull request, it forks that upstream and vendors the fork's whole tree in this repository, in place of a submodule, and takes upstream's later commits by merging them into it.
+When rind needs an upstream changed, by its own fix or an unmerged upstream pull request, it patches its own fork: it forks that upstream and vendors the fork's whole tree in this repository, in place of a submodule, and takes upstream's later commits by merging them into it.
 Never vendor an upstream file unchanged from an older base, or only the changed files over a pinned upstream: the first reverts every later upstream commit to that file, and the second silently shadows them.
 [UPSTREAM.md](UPSTREAM.md#forks) names each fork and where its list of rind's changes lives, so they can be offered upstream.
 
