@@ -63,6 +63,54 @@ theorem represents_two_pairs {r i h₀ h₁ k₀ k₁ : Nat} {msg : List (BitVec
   · convert hk₀ using 1; ring_nf
   · convert hk₁ using 1; ring_nf
 
+
+/-- Absorb the pairs starting at i using the two loop bodies' field equations. -/
+def absorb (r : Nat) (msg : List (BitVec 8)) : Nat → Nat → Nat → Nat → Nat × Nat
+  | 0, _, a, b => (a,b)
+  | 1, i, a, b => ((a*r^2 + block msg (2*i)) % poly1305.p,
+                     (b*r^2 + block msg (2*i+1)) % poly1305.p)
+  | n+2, i, a, b => absorb r msg n (i+2)
+      ((a*r^4 + block msg (2*i)*r^2 + block msg (2*i+2)) % poly1305.p)
+      ((b*r^4 + block msg (2*i+1)*r^2 + block msg (2*i+3)) % poly1305.p)
+
+theorem absorb_spec (r : Nat) (msg : List (BitVec 8)) :
+    ∀ n i a b, represents r msg i a b →
+      represents r msg (i+n) (absorb r msg n i a b).1 (absorb r msg n i a b).2
+  | 0, i, a, b, h => by simpa [absorb] using h
+  | 1, i, a, b, h => represents_pair h (Nat.mod_modEq _ _) (Nat.mod_modEq _ _)
+  | n+2, i, a, b, h => by
+    simp only [absorb, show i + (n+2) = (i+2)+n by omega]
+    exact absorb_spec r msg n _ _ _ (represents_two_pairs h (Nat.mod_modEq _ _) (Nat.mod_modEq _ _))
+
+/-- A nonempty update retains the final 1 to 32 bytes, including a whole
+pair when the input ends at a pair boundary. -/
+def bufferedPairs (bytes : Nat) := (bytes - 1) / 32
+
+/-- The public trip counts of the 64-byte and 32-byte loops consume exactly
+the pairs before the buffered suffix. -/
+theorem blocks_consumed (bytes : Nat) :
+    let k := (bytes-1)/64
+    let t := bytes - 64*k
+    let left := if t>32 then t-32 else t
+    2*k + (if t>32 then 1 else 0) = bufferedPairs bytes ∧
+      32 * bufferedPairs bytes + left = bytes ∧ left ≤ 32 ∧ (left=0 ↔ bytes=0) := by
+  dsimp [bufferedPairs]
+  split <;> omega
+
+/-- The lane invariant holds across arbitrary splits between calls, including
+empty chunks and a carried buffer of exactly 32 bytes. -/
+theorem absorb_append (r : Nat) (msg chunk : List (BitVec 8)) (a b : Nat)
+    (h : represents r msg (bufferedPairs msg.length) a b) :
+    let i := bufferedPairs msg.length
+    let j := bufferedPairs (msg ++ chunk).length
+    let lanes := absorb r (msg ++ chunk) (j-i) i a b
+    represents r (msg ++ chunk) j lanes.1 lanes.2 := by
+  intro i j lanes
+  have hi : 32*i ≤ msg.length := by dsimp [i, bufferedPairs]; omega
+  have hij : i ≤ j := by dsimp [i, j, bufferedPairs]; simp only [List.length_append]; omega
+  have res := absorb_spec r (msg ++ chunk) (j-i) i a b (represents_append h hi chunk)
+  simpa only [show i+(j-i)=j by omega, lanes] using res
+
 /-- With at most 16 buffered bytes, the final multipliers are r and 1. -/
 theorem finish_one {r i h₀ h₁ k₀ k₁ : Nat} {msg : List (BitVec 8)}
     (h : represents r msg i h₀ h₁)
