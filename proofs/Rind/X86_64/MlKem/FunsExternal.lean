@@ -1,6 +1,5 @@
 module
-public import Rind.X86_64.Funs
-public import Rind.X86_64.MlKem.Types
+public import Rind.X86_64.MlKem.AssemblyExternal
 -- The guard unfolds the trait default's unexposed body.
 import all Aeneas.Std.Core.Cmp
 @[expose] public section

@@ -79,13 +79,15 @@ Every Lean file that declares an `axiom`, by the source it restates; no file hol
 
 Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 
-- `Aarch64`: `AesGcmModel`, `ChaCha20NeonModel`, `FunsExternal`, `PointSelectModel`, `Sha256x4Model`, `TypesExternal`
+- `Aarch64`: `AesGcmModel`, `ChaCha20NeonModel`, `PointSelectModel`, `Sha256x4Model`, `TypesExternal`
+- `Aarch64/MlKem`: `AssemblyExternal`
 - `Armv7`: `FunsExternal`
 - `Der`: `FunsExternal`
 - `Mcu`: `Sha256IramModel`
 - `Portable`: `Compare`
 - `Rind`: `RistrettoSelect`
 - `X86_64`: `AeadDispatch`, `AesGcmModel`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `Sha256x8Model`, `SignatureBuffer`, `TypesExternal`, `XWingModel`
+- `X86_64/MlKem`: `AssemblyExternal`
 - `Xmd`: `Model`
 <!-- admin/ledger: end -->
 
@@ -1837,6 +1839,8 @@ builds, too, but `admin/prove` drops each declaration the target's translation
 makes word for word, so both read the target's; and
 `Rind/X86_64/MlKem/FunsExternal.lean` gives SHAKE's padding byte, which the
 target reads as a value, as the computation this pass calls.
+`MlKem/AssemblyExternal.lean` keeps each target's opaque polynomial routines
+beside the translated family types they use, in the original target namespace.
 
 ML-KEM's decompression, message coding, and CBD sampling, on x86_64 and
 aarch64, in `Rind/X86_64/MlKemCoding.lean`, which `admin/prove` also writes

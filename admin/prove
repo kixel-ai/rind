@@ -1676,6 +1676,7 @@ items() {
 }
 check_quote() {
     local path=$1 model=${1#*/}
+    mkdir -p "$(dirname "$out/$model.rs")"
     shift
     sed -n '/^```rust$/,/^```$/{//!p}' "proofs/Rind/$path.lean" >"$out/$model.rs"
     diff -u --label "$model.lean" --label rind/src "$out/$model.rs" <("$@")
@@ -1784,7 +1785,7 @@ kem_items() {
 check_quote X86_64/KemModel kem_items
 check_quote X86_64/TypesExternal items rind/src/low/x86_64/chacha20.rs 'struct VgState('
 check_quote Aarch64/TypesExternal items rind/src/low/aarch64/chacha20.rs 'struct VgState('
-check_quote Aarch64/FunsExternal items rind/src/low/aarch64/mlkem.rs 'pub(crate) fn mlkem_rej_uniform_vartime('
+check_quote Aarch64/MlKem/AssemblyExternal items rind/src/low/aarch64/mlkem.rs 'pub(crate) fn mlkem_rej_uniform_vartime('
 sha256x4_items() {
     items rind/src/low/aarch64/sha256x8.rs 'const WIDTH:' 'fn block('
     items rind/src/low/generic/sha256_k.rs 'pub(crate) static K:'
@@ -1817,12 +1818,15 @@ funs_external_items() {
     items rind/src/low/x86_64/sha3_keccak4x_avx2.rs 'fn shared(' 'fn row(' 'pub(super) fn store('
     items rind/src/low/x86_64/mlkem_sample_poly_ntt_8x.rs 'fn load(' 'fn store(' 'fn store_low('
     items rind/src/low/generic/zeroise.rs 'pub(crate) fn zeroise<'
-    items rind/src/low/x86_64/mlkem.rs 'pub(crate) fn mlkem_rej_uniform_vartime('
-    items rind/src/low/mod.rs 'pub(crate) fn mlkem_keygen_interleaves('
     items <(sed -n '/^impl Curve for P256 {/,/^}/p' rind/src/high/curve.rs) '    fn oid() -> asn1::ObjectId {'
     items <(sed -n '/^impl Curve for P384 {/,/^}/p' rind/src/high/curve.rs) '    fn oid() -> asn1::ObjectId {'
 }
 check_quote X86_64/FunsExternal funs_external_items
+mlkem_assembly_items() {
+    items rind/src/low/x86_64/mlkem.rs 'pub(crate) fn mlkem_rej_uniform_vartime('
+    items rind/src/low/mod.rs 'pub(crate) fn mlkem_keygen_interleaves('
+}
+check_quote X86_64/MlKem/AssemblyExternal mlkem_assembly_items
 check_quote X86_64/MlKemRoutines items rind/src/low/x86_64/mlkem_compress.rs \
     'pub(crate) fn mlkem_compress_d4(' 'pub(crate) fn mlkem_compress_d10('
 # `asn1::Any` and the types it holds, whose derived `PartialEq`s
@@ -2643,9 +2647,8 @@ translating extract x86_64 Sha256x8Ops \
     --start-from crate::low::x86_64::sha256x8::maj
 
 translating extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" \
-    --start-from crate::low::generic::mlkem::MlkemPoly \
-    --start-from crate::low::generic::mlkem::MlkemMulCache \
-    --start-from crate::low::x86_64::mlkem::QData \
+    --start-from crate::mid::sha3::shake128_keygen_row_noise \
+    --start-from crate::mid::sha3::shake128_keygen_row_hash \
     --include crate::low::x86_64::sha512::sha512_compress_blocks \
     --include crate::low::x86_64::sha256::sha256_finish_shaext \
     --include crate::low::x86_64::sha256::Padded \
@@ -2836,8 +2839,6 @@ translating extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" \
     --start-from crate::low::x86_64::mlkem768_vg::KeyPair::keygen \
     --start-from crate::low::x86_64::mlkem768_vg::KeyPair::decaps
 translating extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" \
-    --start-from crate::low::generic::mlkem::MlkemPoly \
-    --start-from crate::low::generic::mlkem::MlkemMulCache \
     --include crate::low::aarch64::mldsa \
     --start-from crate::low::aarch64::mldsa::mldsa_decompose_32 \
     --start-from crate::low::aarch64::mldsa::mldsa_decompose_88 \

@@ -152,7 +152,7 @@ def lean_files():
 def hand_models():
     """The Lean files `admin/prove` checks quote the Rust they model, by
     target directory."""
-    quoted = sorted(set(re.findall(r"^check_quote ([A-Za-z0-9_]+(?:/[A-Za-z0-9_]+)?)\b", (ROOT / "admin/prove").read_text(), re.M)))
+    quoted = sorted(set(re.findall(r"^check_quote ([A-Za-z0-9_]+(?:/[A-Za-z0-9_]+)*)\b", (ROOT / "admin/prove").read_text(), re.M)))
     if not quoted:
         sys.exit("error: admin/prove has no check_quote lines, which admin/ledger lists the hand models from")
     by_dir = {}
