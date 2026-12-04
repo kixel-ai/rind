@@ -5,6 +5,7 @@ import Rind.Armv7.AesNohwKey
 import Rind.Armv7.GcmKey
 import Rind.Armv7.GhashNeon
 import Rind.Armv7.Sha
+import Rind.Armv7.Poly1305Mac
 open rind.armv7
 
 /-!
@@ -180,3 +181,8 @@ rind's HOL Light proofs of `gcm_init_neon` and `gcm_ghash_neon`.
 
 #bv_axioms neon_ghashFor neon_table_ghash_spec
 #bv_axioms neon_new_ghashFor neon_table_new_spec neon_table_ghash_spec
+
+/-! The constructor, streaming updates, and finalizer use the armv7 HOL
+Light contracts for the two assembly routines, including the in-place
+add-multiply and its separate-output squaring call. -/
+#bv_axioms poly1305.mac_spec poly1305.square_spec poly1305.addmulmod_spec poly1305.neon2_blocks_spec
