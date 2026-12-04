@@ -298,7 +298,9 @@ Hand-written arithmetic no proof covers, by where it came from:
   armv7's but its NEON GHASH, its integer and NEON ChaCha20 (proven correct
   for rind's in-place calls), its SHA-256 (proven correct on every tier, not
   yet constant-time), its NEON SHA-384/512, its AES and GHASH with the crypto
-  extension (proven correct, not yet constant-time), and BoringSSL's NEON
+  extension (proven correct, not yet constant-time, with its decryption
+  proven only against AESD and AESIMC rounds that no proof yet shows invert
+  the cipher), and BoringSSL's NEON
   X25519. Vectors and fuzzing reach each on its tier; aws-lc-rs, which runs
   that code too, checks only the glue, and the independent oracle checks the
   routine. rind's structured copies of aws-lc's aarch64 ChaCha20-Poly1305

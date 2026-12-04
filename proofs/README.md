@@ -1354,8 +1354,10 @@ restatement of the HOL Light proofs of armv7's compares; `#bv_axioms` in
 `Rind/Armv7/Axioms.lean` admits only those, the crypto extension's, and
 `bv_decide`'s. The ✓ waits for the NEON tier, whose `AesGcm::new` and `Parts`
 remain to prove, since both armv7 benchmark rows have NEON and an armv7 entry
-in `benchmarks/verified.toml` names no CPU features:
-[armv7's NEON AES and GHASH](/quest/m5/verified-armv7/neon-aes.md).
+in `benchmarks/verified.toml` names no CPU features, and for the crypto
+extension's routines' constant time:
+[armv7's NEON AES and GHASH](/quest/m5/verified-armv7/neon-aes.md) and
+[the crypto extension's `_SAFE` traces](/quest/m5/verified-armv7/aes-crypto-extension.md).
 
 Theorems that run an entry guard assume `Runs`: rind's CPU-feature checks
 pass, which no input affects. `Rind/<Arch>/P256Table.lean` proves that each

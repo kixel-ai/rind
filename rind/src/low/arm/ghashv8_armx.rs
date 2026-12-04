@@ -7,7 +7,9 @@
 //! `proofs/hol-light/armv7/gcm_init_v8.ml` and `gcm_ghash_v8.ml` prove, on
 //! s2n-bignum's AArch32 model, that `gcm_init_v8` writes the powers of the
 //! key that `gcm_ghash_v8` reads, and that `gcm_ghash_v8` folds whole blocks
-//! into the hash as SP 800-38D's GHASH does.
+//! into the hash as SP 800-38D's GHASH does. No proof covers their constant
+//! time yet; rind tests them against the portable code, Wycheproof, and
+//! aws-lc-rs.
 
 use super::cpu::HaveCryptoExt;
 use crate::low;
