@@ -3,6 +3,7 @@
 use super::aes::{AesKey, HwKey};
 use super::aes_nohw::NohwKey;
 use super::cpu::HaveVaesForVgAesCtr;
+use super::curve25519_ifma::Scratch;
 use super::vg::vg_aes_ctr_vaes::vg_aes_ctr_vaes;
 use super::vpaes_x86_64::VpaesKey;
 use crate::low::generic::ctr::{self, Ctr32};
@@ -19,11 +20,17 @@ pub(crate) fn apply(key: &AesKey, nonce: &[u8; 12], counter: u32, inout: &mut [u
     }
 }
 
+/// The fewest blocks VG's VAES routine takes: below them aws-lc's AES-NI
+/// routine, with less to set up, is faster. On Arrow Lake, AES-128 over two
+/// blocks took 7.7 ns by aws-lc's and 10.8 ns by VG's, and over four 15.5 ns
+/// and 12.5 ns.
+const VG_MIN_BLOCKS: usize = 4;
+
 impl Ctr32 for HwKey {
     fn ctr32(&self, ivec: &[u8; 16], blocks: &mut [[u8; 16]]) {
         match HaveVaesForVgAesCtr::check() {
-            Some(token) => vg_ctr32(self, token, ivec, blocks),
-            None => hw_ctr32(self, ivec, blocks),
+            Some(token) if blocks.len() >= VG_MIN_BLOCKS => vg_ctr32(self, token, ivec, blocks),
+            _ => hw_ctr32(self, ivec, blocks),
         }
     }
 }
@@ -41,7 +48,7 @@ impl Ctr32 for NohwKey {
 }
 
 /// XORs counter-mode keystream into whole blocks with aws-lc's AES-NI
-/// routine, the fastest with or without AVX.
+/// routine, the fastest without VAES or for fewer than [`VG_MIN_BLOCKS`].
 ///
 /// The counter blocks are `ivec`, then `ivec` with its last four bytes, a
 /// big-endian counter, incremented with 32-bit wrapping.
@@ -75,7 +82,7 @@ fn vg_ctr32(key: &HwKey, _: HaveVaesForVgAesCtr, ivec: &[u8; 16], mut inout: &mu
     let ivec = u128::from_be_bytes(*ivec);
     let nonce = ivec & !u128::from(u32::MAX);
     let mut counter = ivec as u32;
-    let mut scratch = [0u64; 272];
+    let mut scratch = Scratch::<272>::new();
     while !inout.is_empty() {
         // Up to the wrap: 2^32 - counter blocks, which cannot wrap a u64.
         let to_wrap = usize::try_from(u64::from(!counter).wrapping_add(1)).unwrap_or(usize::MAX);
@@ -95,7 +102,7 @@ fn vg_ctr32(key: &HwKey, _: HaveVaesForVgAesCtr, ivec: &[u8; 16], mut inout: &mu
                 &mut ctr,
                 run.as_mut_ptr(),
                 run.len(),
-                &mut scratch,
+                scratch.as_mut_ptr(),
             ))
         };
         counter = counter.wrapping_add(run.len() as u32);
