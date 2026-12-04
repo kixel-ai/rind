@@ -231,9 +231,16 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 ### Aeneas cannot translate repeated borrows through an indexed state
 
 - **Breaks:** libcrux-poly1305 0.0.8's HACL\* streaming Poly1305, which armv7 runs without NEON, reaches each field of its one-element state slice through a fresh `state[0]`, `&mut (state[0usize]).buf` among them, while `block_state`, borrowed the same way, stays live. Charon extracts `reset` and `update`, but the Aeneas the proofs pin rejects those repeated projections through the indexed borrow, so the proofs could not translate the code rind compiles.
-- **Workaround:** rind copies the module, HACL\*'s `Hacl_MAC_Poly1305` as libcrux-poly1305 0.0.8 ships it, into `low/portable/mac_poly1305.rs`, where `reset` and `update` borrow `state[0]` once and reach every field through that borrow, and drops the crate (maintainer, 2026-12-04, on [kixel-ai/rind#1451](https://github.com/kixel-ai/rind/pull/1451)). The copy is otherwise libcrux's text, less its module paths and the `malloc` and `mac` rind does not call, and with the key's locals named `k_` where libcrux writes `k·`, since Aeneas copies local names into Lean, which cannot parse `·` in one.
+- **Workaround:** rind copies the module, HACL\*'s `Hacl_MAC_Poly1305` as libcrux-poly1305 0.0.8 ships it, into `low/portable/mac_poly1305.rs`, where `reset` and `update` borrow `state[0]` once and reach every field through that borrow, and drops the crate (maintainer, 2026-12-04, on [kixel-ai/rind#1451](https://github.com/kixel-ai/rind/pull/1451)). The copy is otherwise libcrux's text, less its module paths and the `malloc` and `mac` rind does not call, and with the next entry's renamed locals.
 - **Reported:** no.
-- **Goes when:** Aeneas translates the repeated projections; the copy can then take libcrux's text unchanged.
+- **Goes when:** Aeneas translates the repeated projections and the next entry's gap closes; the copy can then take libcrux's text unchanged.
+
+### Aeneas copies local names Lean cannot parse
+
+- **Breaks:** Aeneas names each Lean local after its Rust local, and Lean cannot parse `·` in an identifier, so the translation of libcrux-poly1305 0.0.8's `reset` and `update`, whose key locals are `k·` and `k·1`, does not elaborate.
+- **Workaround:** rind's copy in `low/portable/mac_poly1305.rs` names them `k_` and `k_1`.
+- **Reported:** no.
+- **Goes when:** Aeneas renames locals Lean cannot parse.
 
 ### Aeneas cannot translate an auto trait's built-in impl
 

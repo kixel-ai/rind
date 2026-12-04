@@ -18,9 +18,9 @@ proves or, without NEON, HACL*'s streaming code `Rind.Armv7.HaclPoly1305`
 proves. The theorems here compose them into RFC 8439's AEAD as `Rind.Spec`
 transliterates it, then into the public `aead::Key` API for inputs that
 `Rind.Armv7.ChaCha20Poly1305Api`'s `JointInputs` places in one 32-bit address
-space. Beyond the entry guard and NEON detection returning, they rest on no
-hypothesis about the CPU without NEON, and with it on the NEON ChaCha20
-leaf's contract, `chacha.Neon`.
+space. Beyond the entry guard and NEON detection returning, they rest on the
+HOL Light theorems about both ChaCha20 routines and the NEON Poly1305 routines
+that `Rind/Armv7/Axioms.lean` lists.
 -/
 
 namespace rind.armv7.chacha
@@ -112,10 +112,6 @@ attribute [local step] ism_spec
 theorem setSlice0_eq {α : Type} (s s' : List α) (h : s'.length = s.length) : s.setSlice! 0 s' = s' := by
   rw [rind.spec.setSlice!_zero _ _ h.le, h, List.drop_length, List.append_nil]
 
-/-- A `u32` always fits a `usize`. -/
-theorem cast32 (x : U32) : (UScalar.cast .Usize x).val = x.val := by
-  rw [UScalar.cast_val_eq]; apply Nat.mod_eq_of_lt; scalar_tac
-
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 8000 in
 /-- HACL*'s unrolled `chacha20_init` writes RFC 8439's constants, the key's
@@ -139,9 +135,9 @@ theorem chacha20_init_spec (ctx : Slice U32) (k n : Slice U8) (ctr : U32)
     show ∀ r (s : Slice U32), core.slice.index.SliceIndexRangeFromUsizeSlice.index_mut r s = ism r s
       from fun _ _ => rfl]
   step*
-  all_goals try (simp only [Slice.set_length, cast32, core.num.U32.wrapping_mul_val_eq,
+  all_goals try (simp only [Slice.set_length, hacl.cast_usize, core.num.U32.wrapping_mul_val_eq,
     UScalar.size, UScalarTy.numBits, Nat.sub_zero, UScalar.ofNatCore_val_eq, *]; scalar_tac)
-  refine ⟨by simp only [Slice.set_length, cast32, *], ?_⟩
+  refine ⟨by simp only [Slice.set_length, hacl.cast_usize, *], ?_⟩
   obtain ⟨c0, c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13, c14, c15, hcv⟩ :
       ∃ c0 c1 c2 c3 c4 c5 c6 c7 c8 c9 c10 c11 c12 c13 c14 c15,
         ctx.val = [c0, c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13, c14, c15] := by
@@ -166,12 +162,12 @@ theorem chacha20_init_spec (ctx : Slice U32) (k n : Slice U8) (ctr : U32)
     match n.val, hl with
     | [m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11], _ =>
       exact ⟨m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, rfl⟩
-  simp only [Slice.set_val_eq, cast32, Nat.sub_zero, UScalar.ofNatCore_val_eq, List.take_zero, List.drop_zero,
+  simp only [Slice.set_val_eq, hacl.cast_usize, Nat.sub_zero, UScalar.ofNatCore_val_eq, List.take_zero, List.drop_zero,
     List.nil_append, Slice.set_length, ↓reduceIte, and_self, Nat.reduceAdd, Nat.reduceMul, Nat.reduceSub,
     setSlice0_eq, List.length_cons, List.length_nil, List.set_cons_zero, List.set_cons_succ, List.take_succ_cons,
     List.drop_succ_cons, *]
   simp [low.arm.chacha20.chacha20_constants, Std.Array.make, chacha20.words, List.range_succ]
-  simp only [*, cast32, core.num.U32.wrapping_mul_val_eq, UScalar.size, UScalarTy.numBits,
+  simp only [*, hacl.cast_usize, core.num.U32.wrapping_mul_val_eq, UScalar.size, UScalarTy.numBits,
     show (4#u32 : U32).val = 4 from rfl, Nat.reduceAdd, Nat.reduceMul, Nat.reduceMod, Nat.reducePow,
     List.drop_zero, List.drop_succ_cons]
   simp
@@ -362,7 +358,7 @@ theorem macData_length (a c : List (BitVec 8)) :
 set_option maxHeartbeats 1000000 in
 theorem cipher_spec (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8)
     (isSeal : Bool) {o : Option low.arm.cpu.HaveNeon} (ho : low.arm.cpu.HaveNeon.check = ok o)
-    (hneon : ∀ t, o = some t → chacha.Neon t) (hfit : MacFits aad inout) :
+    (hfit : MacFits aad inout) :
     low.generic.chacha20poly1305.cipher key nonce aad inout isSeal ⦃ r =>
       r.2.length = inout.length ∧
       r.2.val.map (·.bv) = chacha20.encrypt (key.val.map (·.bv)) 1 (nonce.val.map (·.bv))
@@ -401,8 +397,6 @@ theorem cipher_spec (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize
   have hpk : ((Array.repeat 32#usize 0#u8).from_slice s4).val.map (·.bv) =
       chacha20poly1305.otk (key.val.map (·.bv)) (nonce.val.map (·.bv)) := by
     rw [Array.from_slice_val _ _ hs4]; exact hotk
-  have hneon1 : ∀ t, ch1.neon = some t → 192 ≤ inout.length → chacha.Neon t :=
-    fun t ht _ => hneon t (by rw [← hchn, ← hn1, ht])
   have hl : inout.length < 2 ^ 32 := by simp only [Slice.length]; omega
   step with poly_new_spec _ ho as ⟨p0, hp0⟩
   step with poly_add_bytes_spec p0 aad _ _ hp0 (by simp only [List.length_nil, Slice.length, U32.max_eq]; omega)
@@ -414,7 +408,7 @@ theorem cipher_spec (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize
   · simp only [Bool.false_eq_true, ↓reduceIte]
     step with poly_add_bytes_spec p2 inout _ _ hp2
       (by simp only [List.length_append, List.length_replicate, Slice.length, U32.max_eq]; omega) as ⟨p3, hp3⟩
-    step with chacha.cipher_spec ch1 inout hl hneon1 as ⟨r, _, hctl, hct, _⟩
+    step with chacha.cipher_spec ch1 inout hl as ⟨r, _, hctl, hct, _⟩
     obtain ⟨_, ct⟩ := r
     refine WP.spec_bind (Pₘ := fun q => q = (ct, p3)) ((WP.spec_ok _).mpr rfl) ?_
     rintro _ rfl
@@ -425,7 +419,7 @@ theorem cipher_spec (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize
     · rw [show out.val.map (·.bv) = bvs out.val from rfl, hct, chacha.encrypt, hk1, hn1', hc1']; rfl
     · rw [htag, hpk]
   · simp only [↓reduceIte]
-    step with chacha.cipher_spec ch1 inout hl hneon1 as ⟨r, _, hctl, hct, _⟩
+    step with chacha.cipher_spec ch1 inout hl as ⟨r, _, hctl, hct, _⟩
     obtain ⟨_, ct⟩ := r
     have hctl' : ct.val.length = inout.val.length := hctl
     step with poly_add_bytes_spec p2 ct _ _ hp2
@@ -441,13 +435,13 @@ theorem cipher_spec (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize
 /-- `low::generic::chacha20poly1305::seal` is RFC 8439's AEAD encryption. -/
 theorem seal_spec (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8)
     {o : Option low.arm.cpu.HaveNeon} (ho : low.arm.cpu.HaveNeon.check = ok o)
-    (hneon : ∀ t, o = some t → chacha.Neon t) (hfit : MacFits aad inout) :
+    (hfit : MacFits aad inout) :
     low.generic.chacha20poly1305.seal key nonce aad inout ⦃ r =>
       r.2.length = inout.length ∧
       (bvs r.2.val, bvs r.1.val) =
         chacha20poly1305.seal (bvs key.val) (bvs nonce.val) (bvs aad.val) (bvs inout.val) ⦄ := by
   unfold low.generic.chacha20poly1305.seal
-  apply WP.spec_mono (cipher_spec key nonce aad inout true ho hneon hfit)
+  apply WP.spec_mono (cipher_spec key nonce aad inout true ho hfit)
   rintro ⟨tag, ct⟩ ⟨hl, hct, htag⟩
   refine ⟨hl, ?_⟩
   simp only [↓reduceIte] at htag
@@ -459,13 +453,13 @@ the tag compared in constant time. -/
 theorem open_spec (hheld : low.entry.Entry.assert_held = ok ()) (key : Std.Array U8 32#usize)
     (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) (tag : Std.Array U8 16#usize)
     {o : Option low.arm.cpu.HaveNeon} (ho : low.arm.cpu.HaveNeon.check = ok o)
-    (hneon : ∀ t, o = some t → chacha.Neon t) (hfit : MacFits aad inout) :
+    (hfit : MacFits aad inout) :
     low.generic.chacha20poly1305.open key nonce aad inout tag ⦃ r =>
       let out := chacha20poly1305.open (bvs key.val) (bvs nonce.val) (bvs aad.val) (bvs inout.val)
         (bvs tag.val)
       r.2.length = inout.length ∧ r.1 = out.2 ∧ bvs r.2.val = out.1 ⦄ := by
   unfold low.generic.chacha20poly1305.open
-  refine WP.spec_bind (cipher_spec key nonce aad inout false ho hneon hfit) ?_
+  refine WP.spec_bind (cipher_spec key nonce aad inout false ho hfit) ?_
   rintro ⟨a, pt⟩ ⟨hl, hpt, htag⟩
   refine WP.spec_bind (Pₘ := fun s => s = a.to_slice) ((WP.spec_ok _).mpr rfl) ?_
   rintro _ rfl
@@ -487,7 +481,7 @@ theorem open_spec (hheld : low.entry.Entry.assert_held = ok ()) (key : Std.Array
 theorem encrypt_spec (he : ∃ e, low.entry.Entry.new_secret = ok e) (c : mid.chacha20poly1305.ChaCha20Poly1305)
     (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) (tag : Std.Array U8 16#usize)
     {o : Option low.arm.cpu.HaveNeon} (ho : low.arm.cpu.HaveNeon.check = ok o)
-    (hneon : ∀ t, o = some t → chacha.Neon t) (hfit : MacFits aad inout) :
+    (hfit : MacFits aad inout) :
     c.encrypt nonce aad inout tag ⦃ r =>
       r.1 = .Ok () ∧ r.2.1.length = inout.length ∧
         (bvs r.2.1.val, bvs r.2.2.val) =
@@ -498,7 +492,7 @@ theorem encrypt_spec (he : ∃ e, low.entry.Entry.new_secret = ok e) (c : mid.ch
   apply WP.spec_bind (check_counter_spec aad inout hfit)
   rintro r rfl
   simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-  apply WP.spec_bind (seal_spec c.key nonce aad inout ho hneon hfit)
+  apply WP.spec_bind (seal_spec c.key nonce aad inout ho hfit)
   rintro ⟨tag', ct⟩ ⟨hl, hv⟩
   simp only [low.ct.public_slice, Array.to_slice_mut, uncurry_apply_pair, Array.from_slice_self, lift, bind_ok]
   exact (WP.spec_ok _).2 ⟨rfl, hl, hv⟩
@@ -509,7 +503,7 @@ theorem decrypt_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (hheld : low.entry.Entry.assert_held = ok ()) (c : mid.chacha20poly1305.ChaCha20Poly1305)
     (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) (tag : Std.Array U8 16#usize)
     {o : Option low.arm.cpu.HaveNeon} (ho : low.arm.cpu.HaveNeon.check = ok o)
-    (hneon : ∀ t, o = some t → chacha.Neon t) (hfit : MacFits aad inout) :
+    (hfit : MacFits aad inout) :
     c.decrypt nonce aad inout tag ⦃ r =>
       let out := chacha20poly1305.open (bvs c.key.val) (bvs nonce.val) (bvs aad.val) (bvs inout.val)
         (bvs tag.val)
@@ -521,7 +515,7 @@ theorem decrypt_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
   apply WP.spec_bind (check_counter_spec aad inout hfit)
   rintro r rfl
   simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-  apply WP.spec_bind (open_spec hheld c.key nonce aad inout tag ho hneon hfit)
+  apply WP.spec_bind (open_spec hheld c.key nonce aad inout tag ho hfit)
   rintro ⟨valid, pt⟩ ⟨hlen, hv, hpt⟩
   simp only [low.ct.into_public, bind_ok]
   subst hv
@@ -578,7 +572,7 @@ theorem chacha20_poly1305_new (key : Slice U8) :
 unconditionally and with NEON under its ChaCha20 routine's contract. -/
 theorem chacha20_poly1305_seal (he : ∃ e, low.entry.Entry.new_secret = ok e)
     {o : Option low.arm.cpu.HaveNeon} (ho : low.arm.cpu.HaveNeon.check = ok o)
-    (hneon : ∀ t, o = some t → chacha.Neon t) (key : List (BitVec 8)) (k : aead.Key)
+    (key : List (BitVec 8)) (k : aead.Key)
     (hk : ChaChaKeyHolds key k) (nonce : aead.Nonce) (aad in_out : Slice U8) (live : JointInputs aad in_out) :
     k.seal_in_place_separate_tag nonce aad in_out ⦃ r =>
       ∃ tag, r.1 = .Ok tag ∧ r.2.length = in_out.length ∧
@@ -587,7 +581,7 @@ theorem chacha20_poly1305_seal (he : ∃ e, low.entry.Entry.new_secret = ok e)
   obtain ⟨c, rfl, rfl⟩ := hk
   unfold aead.Key.seal_in_place_separate_tag aead.Sealer.seal
   simp only [mid.chacha20poly1305.ChaCha20Poly1305.Insts.RindAeadCipher.seal]
-  apply WP.spec_bind (encrypt_spec he c nonce.bytes aad in_out _ ho hneon (macData_fits aad in_out live))
+  apply WP.spec_bind (encrypt_spec he c nonce.bytes aad in_out _ ho (macData_fits aad in_out live))
   rintro ⟨_, out, tag⟩ ⟨rfl, hlen, hout⟩
   exact (WP.spec_ok _).2 ⟨⟨tag⟩, rfl, hlen, hout⟩
 
@@ -596,7 +590,7 @@ call returns what its `extend` makes of the buffer holding the view's
 ciphertext, handed the tag, both RFC 8439's. -/
 theorem chacha20_poly1305_seal_append_tag (he : ∃ e, low.entry.Entry.new_secret = ok e)
     {o : Option low.arm.cpu.HaveNeon} (ho : low.arm.cpu.HaveNeon.check = ok o)
-    (hneon : ∀ t, o = some t → chacha.Neon t) (key : List (BitVec 8)) (k : aead.Key)
+    (key : List (BitVec 8)) (k : aead.Key)
     (hk : ChaChaKeyHolds key k) (nonce : aead.Nonce) (aad : Slice U8)
     {InOut : Type} (AsMutInst : core.convert.AsMut InOut (Slice U8))
     (ExtendInst : core.iter.traits.collect.Extend InOut U8) (in_out : InOut) (view : Slice U8)
@@ -609,7 +603,7 @@ theorem chacha20_poly1305_seal_append_tag (he : ∃ e, low.entry.Entry.new_secre
     k.seal_in_place_append_tag AsMutInst ExtendInst nonce aad in_out ⦃ Q ⦄ := by
   unfold aead.Key.seal_in_place_append_tag
   simp only [hview, bind_ok]
-  apply WP.spec_bind (chacha20_poly1305_seal he ho hneon key k hk nonce aad view live)
+  apply WP.spec_bind (chacha20_poly1305_seal he ho key k hk nonce aad view live)
   rintro ⟨r, ct⟩ ⟨tag, rfl, hlen, henc⟩
   exact WP.spec_bind (hext ct tag.bytes hlen henc) fun out h => (WP.spec_ok _).2 h
 
@@ -618,7 +612,7 @@ tag is `tag`, leaving the plaintext in place, and otherwise fails, leaving
 zeros. -/
 theorem chacha20_poly1305_open_separate_tag (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (hheld : low.entry.Entry.assert_held = ok ()) {o : Option low.arm.cpu.HaveNeon}
-    (ho : low.arm.cpu.HaveNeon.check = ok o) (hneon : ∀ t, o = some t → chacha.Neon t)
+    (ho : low.arm.cpu.HaveNeon.check = ok o)
     (key : List (BitVec 8)) (k : aead.Key) (hk : ChaChaKeyHolds key k) (nonce : aead.Nonce) (aad : Slice U8)
     (tag : aead.Tag) (in_out : Slice U8) (live : JointInputs aad in_out) :
     k.open_in_place_separate_tag nonce aad tag in_out ⦃ r =>
@@ -629,7 +623,7 @@ theorem chacha20_poly1305_open_separate_tag (he : ∃ e, low.entry.Entry.new_sec
   obtain ⟨c, rfl, rfl⟩ := hk
   unfold aead.Key.open_in_place_separate_tag aead.Sealer.open
   simp only [mid.chacha20poly1305.ChaCha20Poly1305.Insts.RindAeadCipher.open]
-  apply WP.spec_bind (decrypt_spec he hheld c nonce.bytes aad in_out tag.bytes ho hneon
+  apply WP.spec_bind (decrypt_spec he hheld c nonce.bytes aad in_out tag.bytes ho
     (macData_fits aad in_out live))
   rintro ⟨r, out⟩ hr
   dsimp only at hr
@@ -646,7 +640,7 @@ refused, and otherwise the call opens the bytes before the tag against it, as
 `chacha20_poly1305_open_separate_tag` states. -/
 theorem chacha20_poly1305_open (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (hheld : low.entry.Entry.assert_held = ok ()) {o : Option low.arm.cpu.HaveNeon}
-    (ho : low.arm.cpu.HaveNeon.check = ok o) (hneon : ∀ t, o = some t → chacha.Neon t)
+    (ho : low.arm.cpu.HaveNeon.check = ok o)
     (key : List (BitVec 8)) (k : aead.Key) (hk : ChaChaKeyHolds key k) (nonce : aead.Nonce)
     (aad in_out : Slice U8) (live : JointInputs aad in_out) :
     k.open_in_place nonce aad in_out ⦃ r =>
@@ -664,7 +658,7 @@ theorem chacha20_poly1305_open (he : ∃ e, low.entry.Entry.new_secret = ok e)
     rw [dite_eq_left hd]
     have hl : ∀ h, (Slice.from (List.take (in_out.length - 16) in_out.val) h).length = in_out.length - 16 := by
       intro h; rw [Slice.length, Slice.from_val, List.length_take]; simp only [Slice.length] at *; omega
-    apply WP.spec_mono (chacha20_poly1305_open_separate_tag he hheld ho hneon key k hk nonce aad _ _
+    apply WP.spec_mono (chacha20_poly1305_open_separate_tag he hheld ho key k hk nonce aad _ _
       (live.prefix _ (by rw [hl]; omega)))
     intro r hr
     rw [ite_eq_right hs]

@@ -573,22 +573,21 @@ those inputs, in any worktree, restores in under a second.
   proves the same entry-to-return trace contract as the scalar routine,
   including this handoff. Its bounds cover the 256-byte frame, 32 bytes of
   constants, and the caller's four-byte argument slot.
-  `Rind/Armv7/ChaCha20Cipher.lean` restates the integer theorem and
-  proves dispatch, taking the NEON routine's contract when it runs.
+  `Rind/Armv7/ChaCha20Cipher.lean` restates both correctness theorems and
+  proves dispatch over them.
   It also proves counter advancement and the block-zero call that derives
   the one-time Poly1305 key. Without NEON, Poly1305 is HACL\*'s streaming
   `Hacl_MAC_Poly1305`, which rind copies into `low/portable/mac_poly1305.rs`
   so that Aeneas translates it. `Rind/Armv7/HaclPoly1305Buffer.lean` proves
-  its byte partition and final buffer length at the list level,
-  `Rind/Armv7/HaclPoly1305Block.lean` its block init, update, and finish,
+  the arithmetic of its pending bytes and RFC 8439's accumulator over whole
+  blocks, `Rind/Armv7/HaclPoly1305Block.lean` its block init, update, and finish,
   and `Rind/Armv7/HaclPoly1305.lean` the translated `reset`, `update`, and
   `digest` against RFC 8439's tag. `Rind/Armv7/ChaCha20Poly1305.lean` proves
   HACL\*'s `chacha20_init`, composes ChaCha20 with either Poly1305 into RFC
   8439's AEAD, and carries it through `mid::chacha20poly1305` to the public
   `aead::Key` theorems. Disjoint live ranges for the AAD, in-place buffer,
   and Poly1305 state give the cumulative MAC length bound HACL\*'s 32-bit
-  length counter needs. The NEON ChaCha20 routine's contract, `chacha.Neon`,
-  is a hypothesis that holds vacuously without NEON.
+  length counter needs.
 
 The fork adds what these proofs need to s2n-bignum: specs from s2n-bignum
 pull requests not yet merged, rind's own RFC 8439 spec of ChaCha20,

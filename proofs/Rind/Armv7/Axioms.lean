@@ -33,15 +33,27 @@ axioms are below. A change here is a change to the trust base.
 #guard_msgs in
 #print axioms chacha20_mask
 
-/-- info: 'rind.armv7.chacha.ctr32_spec' depends on axioms: [propext, Classical.choice, Quot.sound, chacha.nohw_spec] -/
+/-- info: 'rind.armv7.chacha.ctr32_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ chacha.neon_spec,
+ chacha.nohw_spec] -/
 #guard_msgs in
 #print axioms chacha.ctr32_spec
 
-/-- info: 'rind.armv7.chacha.cipher_spec' depends on axioms: [propext, Classical.choice, Quot.sound, chacha.nohw_spec] -/
+/-- info: 'rind.armv7.chacha.cipher_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ chacha.neon_spec,
+ chacha.nohw_spec] -/
 #guard_msgs in
 #print axioms chacha.cipher_spec
 
-/-- info: 'rind.armv7.chacha.cipher_otk_spec' depends on axioms: [propext, Classical.choice, Quot.sound, chacha.nohw_spec] -/
+/-- info: 'rind.armv7.chacha.cipher_otk_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ chacha.neon_spec,
+ chacha.nohw_spec] -/
 #guard_msgs in
 #print axioms chacha.cipher_otk_spec
 
@@ -49,21 +61,9 @@ axioms are below. A change here is a change to the trust base.
 #guard_msgs in
 #print axioms chacha20poly1305.check_counter_spec
 
-/-- info: 'rind.armv7.hacl.update_partition' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms hacl.update_partition
-
-/-- info: 'rind.armv7.hacl.update_accumulator' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms hacl.update_accumulator
-
 /-- info: 'rind.armv7.hacl.mac_after_blocks' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms hacl.mac_after_blocks
-
-/-- info: 'rind.armv7.hacl.digest_pending' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms hacl.digest_pending
 
 /-- info: 'rind.armv7.sha256_compress_blocks_spec' depends on axioms: [propext,
  Classical.choice,
@@ -264,19 +264,19 @@ add-multiply and its separate-output squaring call. -/
 #bv_axioms poly1305.mac_spec poly1305.square_spec poly1305.addmulmod_spec poly1305.neon2_blocks_spec
 
 /-! HACL*'s streaming Poly1305, which runs without NEON, rests on no other
-axiom. ChaCha20-Poly1305's API theorems also rest on the HOL Light contract of
-`ChaCha20_ctr32_nohw` and, through the NEON branch of `Poly1305::new`, on the
-NEON Poly1305 contracts above; opening also rests on the constant-time
-compares'. The NEON ChaCha20 leaf is a hypothesis, `chacha.Neon`, not an axiom. -/
+axiom. ChaCha20-Poly1305's API theorems also rest on the HOL Light contracts
+of `ChaCha20_ctr32_nohw` and `ChaCha20_ctr32_neon` and, through the NEON branch
+of `Poly1305::new`, on the NEON Poly1305 contracts above; opening also rests on
+the constant-time compares'. -/
 #bv_axioms hacl.new_spec
 #bv_axioms hacl.add_bytes_spec
 #bv_axioms hacl.finish_spec
 #bv_axioms chacha20poly1305.chacha20_poly1305_new
-#bv_axioms chacha20poly1305.chacha20_poly1305_seal chacha.nohw_spec poly1305.square_spec poly1305.addmulmod_spec
+#bv_axioms chacha20poly1305.chacha20_poly1305_seal chacha.nohw_spec chacha.neon_spec poly1305.square_spec poly1305.addmulmod_spec
   poly1305.neon2_blocks_spec
-#bv_axioms chacha20poly1305.chacha20_poly1305_seal_append_tag chacha.nohw_spec poly1305.square_spec
+#bv_axioms chacha20poly1305.chacha20_poly1305_seal_append_tag chacha.nohw_spec chacha.neon_spec poly1305.square_spec
   poly1305.addmulmod_spec poly1305.neon2_blocks_spec
-#bv_axioms chacha20poly1305.chacha20_poly1305_open_separate_tag chacha.nohw_spec poly1305.square_spec
+#bv_axioms chacha20poly1305.chacha20_poly1305_open_separate_tag chacha.nohw_spec chacha.neon_spec poly1305.square_spec
   poly1305.addmulmod_spec poly1305.neon2_blocks_spec ct_compare_16_spec ct_compare_bytes_spec
-#bv_axioms chacha20poly1305.chacha20_poly1305_open chacha.nohw_spec poly1305.square_spec poly1305.addmulmod_spec
+#bv_axioms chacha20poly1305.chacha20_poly1305_open chacha.nohw_spec chacha.neon_spec poly1305.square_spec poly1305.addmulmod_spec
   poly1305.neon2_blocks_spec ct_compare_16_spec ct_compare_bytes_spec

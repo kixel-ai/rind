@@ -34,15 +34,27 @@ theorem cipher_nohw_spec (st : State) (buf : Slice U8) (hn : 0 < buf.length) (hl
   have hv : (nonce st).length = 12 := by simp [nonce, vg.length_wordBytes]
   simpa only [encrypt, s2n.chacha20Encrypt_eq _ _ _ _ hk hv] using nohw_spec st buf hn hl
 
-/-- The contract needed only for a call to the NEON assembly leaf. -/
-def Neon (token : low.arm.cpu.HaveNeon) : Prop :=
-  ∀ (st : State) (buf : Slice U8), 192 ≤ buf.length → buf.length < 2^32 →
-    low.arm.chacha_armv4.cipher_neon token st buf ⦃ r => bvs r.val = encrypt st buf ⦄
+/-- `CHACHA20_CTR32_NEON_SUBROUTINE_CORRECT`, about the in-place call in
+`cipher_neon` from 192 bytes, under the same preconditions as `nohw_spec` with
+the routine's 256-byte frame. The token is the evidence that the CPU runs the
+NEON instructions the HOL Light model executes. -/
+axiom neon_spec (token : low.arm.cpu.HaveNeon) (st : State) (buf : Slice U8) (hn : 192 ≤ buf.length)
+    (hl : buf.length < 2^32) :
+    low.arm.chacha_armv4.cipher_neon token st buf ⦃ r =>
+      bvs r.val = s2n.chacha20Encrypt (key st) st.val[12]!.bv (nonce st) (bvs buf.val) ⦄
 
-/-- Empty input skips both leaves. Without NEON, or below 192 bytes, the
-integer subroutine suffices. -/
+/-- The NEON routine computes the RFC 8439 specification in `Rind.Spec`. -/
+theorem cipher_neon_spec (token : low.arm.cpu.HaveNeon) (st : State) (buf : Slice U8) (hn : 192 ≤ buf.length)
+    (hl : buf.length < 2^32) :
+    low.arm.chacha_armv4.cipher_neon token st buf ⦃ r => bvs r.val = encrypt st buf ⦄ := by
+  have hk : (key st).length = 32 := by simp [key, vg.length_wordBytes]
+  have hv : (nonce st).length = 12 := by simp [nonce, vg.length_wordBytes]
+  simpa only [encrypt, s2n.chacha20Encrypt_eq _ _ _ _ hk hv] using neon_spec token st buf hn hl
+
+/-- Empty input skips both leaves; NEON runs from 192 bytes, and the integer
+routine otherwise. -/
 theorem ctr32_spec (st : State) (buf : Slice U8) (feature : Option low.arm.cpu.HaveNeon)
-    (hl : buf.length < 2^32) (h : ∀ t, feature = some t → 192 ≤ buf.length → Neon t) :
+    (hl : buf.length < 2^32) :
     low.arm.chacha_armv4.chacha20_ctr32 st buf feature ⦃ r => bvs r.val = encrypt st buf ⦄ := by
   unfold low.arm.chacha_armv4.chacha20_ctr32
   by_cases hz : buf.len = 0#usize
@@ -58,19 +70,18 @@ theorem ctr32_spec (st : State) (buf : Slice U8) (feature : Option low.arm.cpu.H
       · have hlen : 192 ≤ buf.length := by
           simp only [low.arm.chacha_armv4.NEON_MIN_LEN] at *
           scalar_tac
-        exact h t rfl hlen st buf hlen hl
+        exact cipher_neon_spec t st buf hlen hl
       · exact cipher_nohw_spec st buf hn hl
 
 /-- `cipher` preserves the key, nonce, and feature token and advances the
 counter modulo 2^32 by the number of blocks touched by the call. -/
-theorem cipher_spec (st : low.arm.chacha20.ChaCha20) (buf : Slice U8)
-    (hl : buf.length < 2 ^ 32) (h : ∀ t, st.neon = some t → 192 ≤ buf.length → Neon t) :
+theorem cipher_spec (st : low.arm.chacha20.ChaCha20) (buf : Slice U8) (hl : buf.length < 2 ^ 32) :
     st.cipher buf ⦃ r =>
       r.1.neon = st.neon ∧ r.2.length = buf.length ∧ bvs r.2.val = encrypt st.ctx buf ∧
       r.1.ctx.val.map (·.bv) = (st.ctx.val.map (·.bv)).set 12
         (st.ctx.val[12]!.bv + BitVec.ofNat 32 ((buf.length + 63) / 64)) ⦄ := by
   unfold low.arm.chacha20.ChaCha20.cipher
-  step with ctr32_spec st.ctx buf st.neon hl h as ⟨out, ho⟩
+  step with ctr32_spec st.ctx buf st.neon hl as ⟨out, ho⟩
   have hk : (key st.ctx).length = 32 := by simp [key, vg.length_wordBytes]
   have hn : (nonce st.ctx).length = 12 := by simp [nonce, vg.length_wordBytes]
   have hlen : out.length = buf.length := by
@@ -93,9 +104,7 @@ theorem cipher_otk_spec (st : low.arm.chacha20.ChaCha20) (hc : st.ctx.val[12]!.b
       r.1.neon = st.neon ∧
       r.1.ctx.val.map (·.bv) = (st.ctx.val.map (·.bv)).set 12 1 ∧
       bvs r.2.val = chacha20poly1305.otk (key st.ctx) (nonce st.ctx) ⦄ := by
-  apply WP.spec_mono (cipher_spec st keyBuffer (by decide) (by
-    intro t ht hlen
-    exact False.elim ((by decide : ¬ 192 ≤ keyBuffer.length) hlen)))
+  apply WP.spec_mono (cipher_spec st keyBuffer (by decide))
   rintro ⟨st', out⟩ ⟨hneon, -, hout, hstate⟩
   rw [hc] at hstate
   refine ⟨hneon, by simpa [keyBuffer] using hstate, ?_⟩

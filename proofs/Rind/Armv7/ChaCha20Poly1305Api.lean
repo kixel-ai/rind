@@ -9,7 +9,7 @@ private abbrev bytes (s : List U8) := s.map (·.bv)
 private def disjoint (base size otherBase otherSize : Nat) : Prop :=
   size = 0 ∨ otherSize = 0 ∨ base + size ≤ otherBase ∨ otherBase + otherSize ≤ base
 
--- libcrux-poly1305 stores 25 u64 limbs in `state_t.block_state` itself.
+-- `low::portable::mac_poly1305::state_t` stores 25 u64 limbs in `block_state` itself.
 private abbrev blockStateBytes : Nat := 25 * 8
 
 /-- The AAD, in-place message and HACL* block state occupy disjoint live ranges
