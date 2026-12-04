@@ -308,6 +308,11 @@ writes some commutative x86_64 instructions with their sources swapped.
 The table names, for each Rust function rind transliterates from s2n-bignum,
 the routine it runs on each target and the subroutine `_SAFE` theorem that
 covers it, or "none" where s2n-bignum proves none at the pinned revision.
+The `mldsa_pointwise_acc_l4`, `l5`, and `l7` theorems assume the routine's two
+inputs do not overlap, which the Rust wrappers' two shared borrows do not
+promise, so no theorem covers those routines' constant time on overlapping
+inputs (UPSTREAM.md, "s2n-bignum's ML-DSA multiply-accumulate theorems assume
+disjoint inputs").
 LLVM may inline `bignum_modadd`, which a hot loop calls, so no symbol marks
 its copies and the check does not reach them; the check fails if such a
 routine has a `_SAFE` theorem.

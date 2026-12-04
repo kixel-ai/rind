@@ -633,60 +633,24 @@ result_key() {
     [[ -z $key_only ]] || cat "$out/keys/$name" >&3
 }
 
-# rind's own HOL Light proofs, each of the `asm!` block in a Rust function,
-# of a naked one, or of a `global_asm!` routine, on the model, tactics, and
-# specs of rind's fork of s2n-bignum in `thirdparty/s2n-bignum`, which
-# `RIND.md` there describes. Each `<arch>/<file>.ml` reads its object code
-# from `<arch>/<file>.bin`, the block's bytes, which `asm_block` writes, or
-# the routine's, which `asm_routine` writes for a path that is the routine's
-# symbol without rind's version, or a `first..last` range of them, whose
-# `first` may be `label-n`, `n` bytes before `label`, or from
-# `<arch>/<file>.o`, the naked function's object, which `asm_function` writes,
-# and asserts it is what it lists. An .ml entry reuses another proof's bytes.
-# A target's proofs compile into one program, as s2n-bignum's
+# rind's own HOL Light proofs, on the model, tactics, and specs of rind's
+# fork of s2n-bignum in `thirdparty/s2n-bignum`, which `RIND.md` there
+# describes, and the statics they read, as `proofs/hol-light/objects.txt`
+# lists them. A target's proofs compile into one program, as s2n-bignum's
 # `tools/build-proof.sh` compiles each of its own, which fails on an error or
-# an axiom beyond HOL Light's.
-hol_light_proofs=(
-    "aarch64 bignum_eq.bin rind::low::aarch64::bignum_eq::bignum_eq"
-    "aarch64 bn_mul_mont.o rind::low::aarch64::mont::bn_mul_mont"
-    "aarch64 ct_compare_bytes.bin rind::low::aarch64::cpu::ct_compare_bytes"
-    "aarch64 ct_compare_16.bin rind::low::aarch64::cpu::ct_compare_16"
-    "aarch64 p256_montjmixadd.bin rind::low::aarch64::p256_montjmixadd::p256_montjmixadd"
-    "aarch64 p384_montjmixadd.bin rind::low::aarch64::p384_montjmixadd::p384_montjmixadd"
-    "x86_64 ct_compare_bytes.bin rind::low::x86_64::cpu::ct_compare_bytes"
-    "x86_64 ct_compare_16.bin rind::low::x86_64::cpu::ct_compare_16"
-    "armv7 ct_compare_bytes.bin ct_compare_bytes"
-    "armv7 ct_compare_16.bin ct_compare_16"
-    "armv7 gcm_init_neon.bin gcm_init_neon"
-    "armv7 gcm_ghash_neon.bin gcm_ghash_neon"
-    "armv7 sha256_armv4.bin K256..sha256_block_data_order_hw"
-    "armv7 sha512_armv4.bin K512..sha512_block_data_order_neon"
-    "armv7 vpaes_encrypt.bin _vpaes_consts..vpaes_encrypt"
-    "armv7 vpaes_ctr32.bin _vpaes_consts..vpaes_ctr32_encrypt_blocks"
-    "armv7 vpaes_set_encrypt_key.ml"
-    "armv7 chacha_armv4.bin ChaCha20_ctr32_nohw-32..ChaCha20_ctr32_neon"
-    "armv7 x25519_neon.bin x25519_NEON"
-    "x86_64 sha512_block_data_order_avx2.o rind::low::x86_64::sha512::sha512_block_data_order_avx2"
-    "x86_64 sha256_block_data_order_avx2.o rind::low::x86_64::sha256::sha256_block_data_order_avx2"
-    "x86_64 bn_mul_mont_nohw.o rind::low::x86_64::mont::bn_mul_mont_nohw"
-    "x86_64 aes_hw_cbc_encrypt.o rind::low::x86_64::aes_cbc::aes_hw_cbc_encrypt"
-    "x86_64 aes_hw_ctr32_encrypt_blocks.o rind::low::x86_64::aes_ctr::aes_hw_ctr32_encrypt_blocks"
-    "x86_64 sha256_compress_blocks_shaext.bin rind::low::x86_64::sha256::sha256_compress_blocks_shaext"
-    "x86_64 sha256_finish_shaext.bin rind::low::x86_64::sha256::sha256_finish_shaext"
-    "x86_64 ecp_nistz256_point_add_affine.o rind::low::x86_64::ecp_nistz256::ecp_nistz256_point_add_affine"
-    "x86_64 ecp_nistz256_point_add_affinex.o rind::low::x86_64::ecp_nistz256::ecp_nistz256_point_add_affinex"
-    "x86_64 p256_montjmixadd.bin rind::low::x86_64::p256_montjmixadd::p256_montjmixadd"
-    "x86_64 p256_montjmixadd_alt.bin rind::low::x86_64::p256_montjmixadd_alt::p256_montjmixadd_alt"
-    "x86_64 p384_montjmixadd.bin rind::low::x86_64::p384_montjmixadd::p384_montjmixadd"
-    "x86_64 p384_montjmixadd_alt.bin rind::low::x86_64::p384_montjmixadd_alt::p384_montjmixadd_alt"
-    "x86_64 chacha20_ctr32_ssse3_4x.o rind::low::x86_64::chacha20::chacha20_ctr32_ssse3_4x"
-)
-# The statics the proofs above read through a register, each `<arch>/<file>`
-# the static's bytes, which `rind_static` writes and the proof asserts are
-# what it lists.
-hol_light_data=(
-    "x86_64 sha256_shaext_k.bin rind::low::x86_64::sha256::K"
-)
+# an axiom beyond HOL Light's. Each array holds its lines without the leading
+# kind.
+hol_light_proofs=() hol_light_data=()
+while IFS= read -r line || [[ -n $line ]]; do
+    if [[ $line =~ ^proof\ ((aarch64|x86_64|armv7)\ [A-Za-z0-9_]+\.((bin|o)\ [A-Za-z0-9_:.-]+|ml))$ ]]; then
+        hol_light_proofs+=("${BASH_REMATCH[1]}")
+    elif [[ $line =~ ^data\ ((aarch64|x86_64|armv7)\ [A-Za-z0-9_]+\.bin\ [A-Za-z0-9_:.-]+(\ [1-9][0-9]*)?)$ ]]; then
+        hol_light_data+=("${BASH_REMATCH[1]}")
+    elif [[ -n $line && $line != '#'* ]]; then
+        echo "admin/prove: proofs/hol-light/objects.txt: cannot parse: $line" >&2
+        exit 1
+    fi
+done <proofs/hol-light/objects.txt
 hol_light() {
     local dir=$out/hol-light arches arch file proof
     hold hol-light
@@ -720,7 +684,7 @@ hol_light() {
 # they read, which `rind_static` writes. The caller holds
 # `scratch`, since this rebuilds the asm.
 hol_light_objects() {
-    local arch=$1 dir=$2 proof parch file path
+    local arch=$1 dir=$2 proof parch file path count
     build_asm "$arch"
     rm -rf "$dir"
     mkdir -p "$dir"
@@ -737,9 +701,17 @@ hol_light_objects() {
         esac
     done
     for data in "${hol_light_data[@]}"; do
-        read -r parch file path <<<"$data"
+        read -r parch file path count <<<"$data"
         [[ $parch == "$arch" ]] || continue
         rind_static "$arch" "$path" "$dir/$file"
+        if [[ -n $count ]]; then
+            head -c "$count" "$dir/$file" >"$dir/$file.part"
+            mv "$dir/$file.part" "$dir/$file"
+            if (($(wc -c <"$dir/$file") != count)); then
+                echo "admin/prove: $path has fewer than $count bytes" >&2
+                return 1
+            fi
+        fi
     done
 }
 
@@ -2547,6 +2519,14 @@ extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" \
     --start-from crate::low::generic::mlkem::mlkem_compress_d11 \
     --opaque crate::mid::mlkem::sample_ntt::sample_ntt_8x
 extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" \
+    --include crate::low::aarch64::mldsa \
+    --start-from crate::low::aarch64::mldsa::mldsa_decompose_32 \
+    --start-from crate::low::aarch64::mldsa::mldsa_decompose_88 \
+    --start-from crate::low::aarch64::mldsa::mldsa_poly_use_hint_32 \
+    --start-from crate::low::aarch64::mldsa::mldsa_poly_use_hint_88 \
+    --start-from crate::low::aarch64::mldsa::mldsa_pointwise_acc \
+    --include crate::low::generic::mldsa_poly::MldsaPoly \
+    --include crate::low::generic::mldsa_poly::rows \
     --start-from crate::mid::mlkem::DecapKey::keygen_mitigated \
     --include crate::low::aarch64::sha512::sha512_compress_blocks \
     --include crate::low::generic::edwards25519_msm \

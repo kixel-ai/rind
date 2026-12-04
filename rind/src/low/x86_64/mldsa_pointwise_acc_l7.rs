@@ -112,13 +112,11 @@ macro_rules! MLD_AVX2_BACKEND_DATA_OFFSET_8XQINV {
 #[inline(never)]
 pub(crate) fn mldsa_pointwise_acc_l7(
     c: &mut [i32; 256],
-    a: &[[i32; 256]; 7],
-    b: &[[i32; 256]; 7],
+    a: &[crate::low::generic::mldsa_poly::MldsaPoly; 7],
+    b: &[crate::low::generic::mldsa_poly::MldsaPoly; 7],
     qdata: &[i32; 624],
 ) {
     assert!((c.as_mut_ptr() as usize).is_multiple_of(32));
-    assert!((a.as_ptr() as usize).is_multiple_of(32));
-    assert!((b.as_ptr() as usize).is_multiple_of(32));
     assert!((qdata.as_ptr() as usize).is_multiple_of(32));
     // SAFETY: inline assembly. see [crate::low::inline_assembly_safety] for safety info.
     unsafe {
@@ -348,8 +346,8 @@ fn abi() {
     crate::low::abi::call!(
         mldsa_pointwise_acc_l7,
         &mut crate::low::abi::Aligned([0; 256]).0,
-        &crate::low::abi::Aligned([[0; 256]; 7]).0,
-        &crate::low::abi::Aligned([[0; 256]; 7]).0,
+        &[crate::low::generic::mldsa_poly::MldsaPoly::ZERO; 7],
+        &[crate::low::generic::mldsa_poly::MldsaPoly::ZERO; 7],
         &crate::low::abi::Aligned([0; 624]).0
     );
 }
