@@ -33,10 +33,8 @@ open scoped Spec.Notations
 
 /-! ## `impl Params for MlKem768` -/
 
-/-- `impl Params for MlKem768` on aarch64, whose key generation runs the
-translated `keygen_mitigated`. -/
-abbrev params : mid.mlkem.MlKem768.Params :=
-  mid.mlkem.MlKem768.params (mid.mlkem.DecapKey.keygen_mitigated mid.mlkem.MlKem768.base)
+/-- `impl Params for MlKem768`. -/
+abbrev params : mid.mlkem.MlKem768.Params := mid.mlkem.MlKem768.params
 
 /-- ML-KEM-768's `impl Algorithm`. -/
 abbrev alg : high.kem.Algorithm := high.kem.mlkem params

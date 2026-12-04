@@ -553,9 +553,6 @@ The model departs from the Rust in these ways, and adds no axiom:
   translation of a function reads a `Params` method field, so the
   `_mitigated` functions, which read the rest, return the same at either
   record.
-- `keygen_mitigated` is a parameter of `MlKem768.params`, `kg`: aarch64
-  translates it, and x86_64's runs the AVX2 key generation schedule, which
-  the translation does not reach.
 - `FixedArray` and `Clone` of an array of `Copy` elements copy it, and
   `from_slice` is `try_into`, which accepts exactly a slice of the array's
   length. The `Debug` impls only format, which no theorem reads, so they
@@ -642,12 +639,10 @@ def mid.mlkem.MlKem768.base : mid.mlkem.MlKem768.Params where
   parse_decap_key _ _ := fail .panic
   encaps _ _ _ := fail .panic
 
-/-- `impl Params for MlKem768`: `base`, with `algorithms!`'s methods, given
-`keygen_mitigated` as `kg`. -/
-def mid.mlkem.MlKem768.params
-    (kg : Std.Array U8 64#usize → Result mid.mlkem.MlKem768.DecapKey) : mid.mlkem.MlKem768.Params :=
+/-- `impl Params for MlKem768`: `base`, with `algorithms!`'s methods. -/
+def mid.mlkem.MlKem768.params : mid.mlkem.MlKem768.Params :=
   { mid.mlkem.MlKem768.base with
-    keygen := fun _ seed => kg seed
+    keygen := fun _ seed => mid.mlkem.DecapKey.keygen_mitigated mid.mlkem.MlKem768.base seed
     decaps := fun _ key c => mid.mlkem.DecapKey.decaps_mitigated mid.mlkem.MlKem768.base key c
     parse := fun _ input => mid.mlkem.EncapKey.parse_mitigated mid.mlkem.MlKem768.base input
     parse_decap_key := fun _ dk => mid.mlkem.DecapKey.parse_mitigated mid.mlkem.MlKem768.base dk
