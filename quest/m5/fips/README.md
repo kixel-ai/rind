@@ -11,6 +11,8 @@ rind. The default `rind` build pays nothing for it.
 
 ## Plan
 
+Deprioritized by the maintainer on 2026-12-03 (`/quest-run`): ✅ move the epic from m4 to m5 and park its open drafts until a consumer needs or funds validation (rejected: closing them; deleting the epic).
+
 Scoped in [kixel-ai/rind#638](https://github.com/kixel-ai/rind/pull/638)
 (2026-11-11), whose body is the report: boundary, changes, lab, cost, and
 timeline, against aws-lc's validated module
