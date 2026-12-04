@@ -1700,7 +1700,11 @@ if [[ $only == spec-tests ]]; then
 fi
 if [[ $only == spec-server ]]; then
     hold lake
-    (cd proofs && lean_deps && lake_build spec-server)
+    (
+        cd proofs
+        lean_deps
+        lake_build spec-server
+    )
 fi
 if [[ -n $only && $only != lean ]]; then
     exit 0
@@ -2519,7 +2523,9 @@ while todo:
     seen.add(module)
     parts = module.split(".")
     target = parts[0] == "Rind" and len(parts) > 2 and parts[1] in targets
-    if target:
+    # The SHA-256 helper imports this handwritten SIMD model, not the
+    # architecture translation. Still walk its imports like any other module.
+    if target and module != "Rind.X86_64.Simd":
         reached.add(parts[1])
     path = os.path.join(dirs.get(parts[0], ""), *parts) + ".lean"
     if parts[0] in dirs and os.path.isfile(path):
