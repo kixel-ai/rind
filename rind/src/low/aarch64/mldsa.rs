@@ -100,14 +100,15 @@ macro_rules! rej_eta {
         /// accepted values are independent of it.
         pub(crate) fn $name(r: &mut [i32; 256], offset: usize, buf: &[u8]) -> usize {
             if let (0, Ok(buf)) = (offset, <&[u8; $len]>::try_from(buf)) {
-                low::ct::public_slice(buf);
+                #[cfg(any(test, feature = "__ctgrind"))]
+                let buf = &low::ct::into_public(*buf);
                 // ML-KEM's table: the byte offsets of the set bits' 16-bit lanes.
                 let n = super::$name::$name(r, buf, &super::mlkem::MLKEM_REJ_UNIFORM_TABLE) as usize;
                 #[expect(
                     clippy::indexing_slicing,
                     reason = "the routine returns how many of r's 256 coefficients it wrote"
                 )]
-                low::ct::secret_slice(&r[..n]);
+                low::ct::secret_slice(&mut r[..n]);
                 return n;
             }
             low::generic::mldsa_poly::$name(r, offset, buf)

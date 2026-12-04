@@ -6,11 +6,12 @@
 //!
 //! The assembly is aws-lc's, imported by `admin/import-aws-lc`.
 //! `proofs/hol-light/armv7/chacha_armv4.ml` proves, on s2n-bignum's AArch32
-//! model, that the integer routine, called in place on a nonempty buffer as
-//! `chacha20_ctr32` calls it, computes RFC 8439's encryption. The NEON
-//! routine is not yet formally verified: its correctness rests on its use and
-//! testing in OpenSSL, BoringSSL, and aws-lc, and on rind's tests of it
-//! against RFC 8439, Wycheproof, aws-lc-rs, and the integer routine.
+//! model, that both routines compute RFC 8439's encryption in place. The
+//! integer theorem covers every nonempty buffer and the NEON theorem covers
+//! buffers of at least 192 bytes. Both cover return to an A32 or T32 caller.
+//! For both routines, branches and memory accesses from entry to return
+//! depend only on the public addresses and length, including when the NEON
+//! routine hands the remaining bytes to the integer loop.
 
 use super::cpu::HaveNeon;
 
@@ -52,10 +53,9 @@ const NEON_MIN_LEN: usize = 192;
 /// XORs the keystream for `state` into `buffer`.
 ///
 /// `state` is the ChaCha20 input block: the constants, key, block counter,
-/// and nonce. The integer routine's proof shows each block's counter is the
-/// initial counter plus the block's index, modulo 2^32, as the proof's spec
-/// computes it; RFC 8439 defines no wrap, and no proof covers the NEON
-/// routine. Callers rule wrapping out with `mid::chacha20::check_counter`.
+/// and nonce. Both proofs add the block index to the initial counter modulo
+/// 2^32. Callers rule out wrapping with `mid::chacha20::check_counter` as
+/// RFC 8439 requires.
 pub(super) fn chacha20_ctr32(state: &[u32; 16], buffer: &mut [u8], neon: Option<HaveNeon>) {
     let len = buffer.len();
     // Both routines require at least one byte.
@@ -95,12 +95,12 @@ mod tests {
         if HaveNeon::check().is_none() {
             return;
         }
-        let key: [u32; 8] = core::array::from_fn(|i| 0x0101_0101u32.wrapping_mul(i as u32 + 1));
-        let input: Vec<u8> = (0..1100u32)
+        let mut key: [u32; 8] = core::array::from_fn(|i| 0x0101_0101u32.wrapping_mul(i as u32 + 1));
+        let mut input: Vec<u8> = (0..1100u32)
             .map(|i| (i.wrapping_mul(0x9e3779b9) >> 24) as u8)
             .collect();
-        ct::secret_slice(&key);
-        ct::secret_slice(&input);
+        ct::secret_slice(&mut key);
+        ct::secret_slice(&mut input);
         for counter in [0, 1, u32::MAX - 16] {
             let counter_nonce = [counter, 0x4a00_0000, 0x0900_0000, 0x0700_0000];
             for len in (1..=320).chain([511, 512, 513, 1023, 1024, 1025, 1088]) {
@@ -123,8 +123,8 @@ mod tests {
                         counter_nonce.as_ptr(),
                     ));
                 }
-                ct::public_slice(&want);
-                ct::public_slice(&got);
+                ct::public_slice(&mut want);
+                ct::public_slice(&mut got);
                 assert_eq!(got, want, "counter {counter}, {len} bytes");
             }
         }
