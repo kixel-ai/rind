@@ -59,14 +59,12 @@ unsafe extern "C" {
 // aws-lc assembles these in ARM mode with NEON, encoding the ARMv8
 // instructions as bytes. Restoring `.fpu` afterwards keeps the object's build
 // attributes at the target's ARMv7 VFPv3, rather than marking it as needing
-// NEON. `aes_hw_rcon` names the key schedules' round constants, wherever the
-// import places them, so `admin/prove` can find the bytes those routines read.
+// NEON.
 core::arch::global_asm!(
     ".text",
     ".fpu neon",
     ".code 32",
     include_str!("aws_lc/aesv8-armx.s"),
-    ".set aes_hw_rcon, .Laes_rcon",
     ".fpu vfpv3",
     aes_hw_set_encrypt_key = sym aes_hw_set_encrypt_key,
     aes_hw_set_decrypt_key = sym aes_hw_set_decrypt_key,

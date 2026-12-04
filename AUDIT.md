@@ -26,7 +26,9 @@ what counts as a vulnerability. The code under review:
 - The language bindings: `rind-dart`, a C ABI for Dart's FFI, and
   `rind-python` (pyrind), on PyO3.
 - `rind-openssl`, an OpenSSL 3 provider: a C ABI that OpenSSL loads, backing
-  X25519 and Ed25519.
+  X25519, Ed25519, ML-KEM, and ML-DSA, plus ECDSA and ECDH on P-256, P-384,
+  and P-521 when `ec = 1` is set. See the
+  [provider's algorithm list](rind-openssl/README.md#algorithms).
 
 [ALGORITHMS.md](ALGORITHMS.md) says whose code runs each algorithm on each
 CPU tier, and [PLATFORMS.md](PLATFORMS.md) which CPU features each tier
@@ -52,7 +54,8 @@ rind assumes an attacker who:
 
 rind's defenses are the rules [AGENTS.md](AGENTS.md#required) sets: hostile
 input returns an error, never a panic, and its cost is bounded by design;
-secret-dependent code runs in constant time; and a key type wipes its whole
+secret-dependent code runs in constant time, with the [Argon2id addressing
+exception](SECURITY.md#what-counts); and a key type wipes its whole
 value on drop, with keyed state and heap scratch derived from a private key
 ([Wiping keys](README.md#wiping-keys)). Wiping is a
 second layer against an attacker who later reads freed memory, as in a heap
@@ -144,7 +147,8 @@ Code taken once, with no importer to rerun, carries no machine-readable pin:
 Graviola, whose aarch64 ChaCha20 and Poly1305 began as cifra's; aws-lc's
 C, which rind ported to Rust by hand; mlkem-native at `d1b2fe78` and mldsa-native at v2.0.0 (`834a90d5`), whose C
 rind ported to Rust; libcrux 0.0.10's bitsliced AES and HACL\*'s ChaCha20
-rounds; and curve25519-dalek 5.0.0's AVX2 backend, ported to intrinsics.
+rounds; curve25519-dalek 5.0.0's AVX2 backend, ported to intrinsics; and the
+twisted Edwards group law from ref-impl-simulation at `b02b07f8`.
 The recurring [upstream-updates quest](/quest/m2/upstream-updates.md)
 reviews every source for changes since its pin every two weeks, since `cargo deny` sees advisories
 only for crates.
@@ -190,8 +194,10 @@ establishes, and what it does not:
   rind's glue around it, and the oracle checks the routine. On aarch64 rind
   runs its own structured copy of aws-lc's ChaCha20-Poly1305, and on x86_64
   with AVX2 its copies of aws-lc's seal and open, which aws-lc-rs's originals
-  check. On x86_64 with VAES and no AVX-512, AES-GCM's long messages run
-  rind's copies of BoringSSL's AVX2 update kernels, which aws-lc-rs checks.
+  check. On x86_64 with VAES, AES-GCM uses rind's copies of
+  BoringSSL's update kernels, the AVX2 ones from 256 bytes without AVX-512
+  and the AVX-512 ones from 2 KB with it, with selected Zen 5 lengths starting
+  at 256 bytes. aws-lc-rs checks both.
   wasm runs none, since aws-lc does not build
   for it.
 - **Fuzz targets**, weekly for twenty minutes each against aws-lc-rs,
@@ -289,14 +295,16 @@ Hand-written arithmetic no proof covers, by where it came from:
 - **aws-lc's, BoringSSL's, and OpenSSL's assembly** that rind runs without a
   ✓, such as ChaCha20-Poly1305 on x86_64, RSAZ, the exponentiation's
   `bn_power5` and `bn_powerx5`, the AVX2 and SHA512-instruction SHA-2, VAES AES-GCM, and all of
-  armv7's but its NEON GHASH, its SHA-256 with the crypto extension, its
-  NEON SHA-384/512, and its AES and GHASH with the crypto extension, which
-  are proven correct but not yet constant-time. Vectors and fuzzing reach each on its tier; aws-lc-rs, which runs
+  armv7's but its NEON GHASH, its integer and NEON ChaCha20 (proven correct
+  for rind's in-place calls), its SHA-256 (proven correct on every tier, not
+  yet constant-time), its NEON SHA-384/512, its AES and GHASH with the crypto
+  extension (proven correct, not yet constant-time), and BoringSSL's NEON
+  X25519. Vectors and fuzzing reach each on its tier; aws-lc-rs, which runs
   that code too, checks only the glue, and the independent oracle checks the
   routine. rind's structured copies of aws-lc's aarch64 ChaCha20-Poly1305
   and its x86_64 AVX2 seal and open are proven constant-time but not correct, and
   aws-lc-rs's originals check them; so are its copies of BoringSSL's AVX2
-  AES-GCM update kernels, which aws-lc-rs checks.
+  and AVX-512 AES-GCM update kernels, which aws-lc-rs checks.
 - **Graviola's** code under AES, GHASH, SHA-256, HMAC, P-256, P-384,
   ML-KEM, and RSA, wherever ALGORITHMS.md names it. Vectors, differential
   tests independent of it, and fuzzing reach each.
@@ -311,16 +319,17 @@ Hand-written arithmetic no proof covers, by where it came from:
 - **Ports to Rust**: mlkem-native's and mldsa-native's C, outside their CBMC
   proofs; curve25519-dalek's AVX2 backend, for Ed25519 verification and
   edwards25519's constant-time multiplication on x86_64 without ADX and on
-  Zen 3; and aws-lc's constant-time SSE2 AES and integer GHASH.
+  Zen 3, and for Ed25519 verification on Coffee Lake U0; and aws-lc's
+  constant-time SSE2 AES and integer GHASH.
   `low::generic::mldsa_poly::backend_matches_port` checks the ML-DSA port
   against the AVX2 and Neon routines.
-- **curve25519-dalek's serial backend**, X25519, Ed25519, and ristretto255
-  on armv7 and the portable backend. Beneficial AI Foundation's Lean proofs,
-  which `proofs/` restates as axioms, cover the functions armv7's X25519
-  and Ed25519 call, but neither earns a ✓ yet: X25519's shared secret runs
-  BoringSSL's unproven NEON ladder on every armv7 CPU the benchmarks run,
-  and Ed25519's proof covers only CPUs with NEON, since a CPU without it
-  hashes with aws-lc's unproven integer 32-bit ARM SHA-512. Nothing
+- **curve25519-dalek's serial backend**, Ed25519 and ristretto255 on armv7
+  and the portable backend, and X25519 on the portable backend; armv7's
+  X25519, with BoringSSL's NEON ladder, which rind's HOL Light proof covers,
+  earns its ✓. Beneficial AI Foundation's Lean proofs, which `proofs/`
+  restates as axioms, cover the functions armv7's X25519 and Ed25519 call,
+  but Ed25519 earns no ✓ yet: its proof covers only CPUs with NEON, since a
+  CPU without it hashes with aws-lc's unproven integer 32-bit ARM SHA-512. Nothing
   checks that the portable backend's 64-bit build is the code those proofs
   are about. On both, ristretto255's differential test compares dalek with
   itself, so beside RFC 9496's and RFC 9497's vectors only the textbook
@@ -330,10 +339,20 @@ Hand-written arithmetic no proof covers, by where it came from:
   routines' helpers at other offsets.
 
 Primitives whose reference is weak: ECVRF, OPRF, VOPRF, blind RSA, SPAKE2+,
-FROST, and HPKE have no aws-lc-rs counterpart, so their differential tests
-compare with other Rust crates, and their fuzz targets with rind itself,
-except HPKE's, against rustls's aws-lc-rs provider. SPAKE2+ and FROST have no
-fuzz target.
+FROST, OPAQUE, and HPKE have no aws-lc-rs counterpart, so their differential
+tests and fuzz targets compare with other Rust crates, HPKE's fuzz target with
+rustls's aws-lc-rs provider: `akd_core` and `vrf-rfc9381` for ECVRF, `voprf`,
+`blind-rsa-signatures`, `pakery-spake2plus` for RFC 9383's SPAKE2+ suite only
+(Matter's differs in its key schedule, which its vectors check), the Zcash
+Foundation's `frost-*`, which share no code with rind on x86_64 and aarch64,
+and `opaque-ke`. Where such a crate runs rind's own arithmetic, as `voprf`'s
+group operations do on armv7 and the portable backend, only the textbook
+reference in `rind/src/test/reference.rs` checks it. The OPAQUE fuzz target
+runs rind's client with the identity function in place of Argon2id, as the
+shipped suites' 2 GiB makes a call take seconds (`rind::opaque::fuzzing_suite`,
+built only under `cfg(fuzzing)`), so its Argon2id is checked by
+`high::opaque::tests::matches_opaque_ke`'s small one and the Argon2id row's
+own fuzz target.
 
 Constant time is checked by no tool on:
 
@@ -341,8 +360,9 @@ Constant time is checked by no tool on:
 - builds for macOS, iOS, Windows, and Android, and any toolchain but CI's:
   every constant-time check runs on CI's Linux builds, so what carries over
   is the assembly those builds share and the proofs about its instructions;
-- AES-GCM and ML-DSA on aarch64 under BINSEC, which cannot finish them in a
-  scheduled run's time, and the paths whose instructions BINSEC cannot decode,
+- AES-GCM's GHASH on aarch64 under BINSEC, which cannot finish one block of
+  aws-lc's NEON routine, so only the key setup, AES, and CTR are checked there,
+  and the paths whose instructions BINSEC cannot decode,
   which ctgrind, `admin/ct-sde`, and `admin/ct-qemu` cover for one or two
   secrets.
 
@@ -370,7 +390,7 @@ counts out, since nearly every change to `low` moves them:
 | `rind/src/low/x86_64` | `asm!`, naked functions, and intrinsics | [`rind::doc::inline_assembly_safety`](rind/src/low/inline_assembly_safety.rs), with the calling-convention, bounds, and `admin/prove bytes` checks above |
 | `rind/src/low/aarch64` | the same | the same |
 | `rind/src/low/arm` | `global_asm!` and the calls into it | the same |
-| `rind/src/low/generic` | SSE2 intrinsics in `aes_nohw`, Argon2's memory of blocks set one at a time, `ReuseCache`'s one-time initialization, the volatile wipe, a cast between same-layout arrays, the link section that puts SHA-256's constants in ESP-IDF's internal RAM, and MD5's empty `asm!` barrier | each block's `SAFETY:` comment; Miri checks `ReuseCache` and the wipe |
+| `rind/src/low/generic` | SSE2 intrinsics in `aes_nohw`, Argon2's memory of blocks set one at a time, `ReuseCache`'s one-time initialization, the volatile wipe, the link section that puts SHA-256's constants in ESP-IDF's internal RAM, and MD5's empty `asm!` barrier | each block's `SAFETY:` comment; Miri checks `ReuseCache` and the wipe |
 | `rind/src/low/portable` | volatile writes and reads for the wipe and the constant-time compare, and Xtensa `asm!` in SHA-256 for ESP-IDF | the same |
 | other `rind/src/low` files | test harnesses (`abi`, `guard_pages`, `ct_binsec`, `vartime_planted`), the `asm_call!` macro, and `Mcdt`'s MXCSR loads and `cpuid` | test code, but for the macro and `Mcdt`, which `SAFETY:` comments and `admin/ct-vartime` cover |
 | `rind/src/mid` | a test's call into aws-lc | test code |
@@ -379,6 +399,7 @@ counts out, since nearly every change to `low` moves them:
 | `rind/src/test.rs` | a test helper | `SAFETY:` comments |
 | `rind-aws-lc-rs/src` | `Send` and `Sync` for the KEM keys, bounded as aws-lc-rs bounds them | `SAFETY:` comments, and a compile-time check that what the keys hold is `Send` and `Sync` |
 | `rind-signature/src` | a cast that lends rind's public key, inside its key pair, as the `repr(transparent)` wrapper `VerifyingKey`, so `KeypairRef`'s `AsRef` borrows the copy the pair wipes on drop | `SAFETY:` comments, and `rind-signature/tests/zeroing.rs` |
+| `rind-kem/src` | a cast that lends rind's encapsulation key as its `repr(transparent)` wrapper | `SAFETY:` comment and `rind-kem/tests/zeroing.rs` |
 | `rind-dart` | the C ABI Dart's FFI calls | `SAFETY:` comments, `dart test`, and ctgrind over its exports |
 | `rind-python` | Python's buffer protocol | `SAFETY:` comments |
 | `rind-openssl` | the C ABI OpenSSL's core calls, and the `OSSL_PARAM` arrays it passes | `SAFETY:` comments, `fuzz::openssl`, and OpenSSL's own tests with it loaded |

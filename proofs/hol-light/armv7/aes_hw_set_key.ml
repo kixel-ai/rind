@@ -15,8 +15,8 @@
 
 needs "armv7/aesv8_spec.ml";;
 
-(* admin/prove writes the code's bytes, from aes_hw_rcon through the end of
-   aes_hw_set_decrypt_key, as rind's release build for
+(* admin/prove writes the code's bytes, from the round constants 64 bytes
+   before aes_hw_set_encrypt_key through the end of aes_hw_set_decrypt_key, as rind's release build for
    armv7-unknown-linux-gnueabihf emits them, to armv7/aes_hw_set_key.bin,
    with aes_hw_set_decrypt_key's bl to aes_hw_set_encrypt_key resolved as
    the linker does, and the definition fails unless they are these: the
@@ -205,19 +205,17 @@ let aes_hw_set_key_mc = define_assert_word_list "aes_hw_set_key_mc"
   0xe8bd8010; (* pop {r4, pc} *)
 ];;
 
-(* admin/prove writes aes_hw_set_encrypt_key's and aes_hw_set_decrypt_key's
-   offsets from aes_hw_rcon in rind's build, one per line, to
-   armv7/aes_hw_set_key.offset, and this fails unless they are 0x40 and
-   0x260, the entries the theorems below take. *)
+(* admin/prove writes each routine's offset in these bytes in rind's build to
+   armv7/aes_hw_set_key.symbols, and this fails unless they are the entries
+   the theorems below take, 0x40 and 0x260. *)
 let () =
-  let offsets =
-    map int_of_string
-      (String.split_on_char '\n' (String.trim (Bytes.to_string
-                                    (load_file "armv7/aes_hw_set_key.offset")))) in
-  if offsets <> [0x40; 0x260] then
-    failwith ("aes_hw_set_key: the key schedules are at " ^
-              String.concat " and " (map string_of_int offsets) ^
-              ", not 0x40 and 0x260");;
+  let symbols =
+    String.trim (Bytes.to_string (load_file "armv7/aes_hw_set_key.symbols")) in
+  let expected = "aes_hw_set_decrypt_key 608\n\
+                  aes_hw_set_encrypt_key 64" in
+  if symbols <> expected then
+    failwith ("aes_hw_set_key: the routines are at\n" ^ symbols ^
+              "\nnot\n" ^ expected);;
 
 let AES_HW_SET_KEY_EXEC = AARCH32_MK_EXEC_RULE aes_hw_set_key_mc;;
 

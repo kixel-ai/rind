@@ -18,7 +18,7 @@ This one Rust workspace holds the `rind` library, its `rind-<consumer>` adapter 
   Wipe keyed state and private-key-derived heap scratch before freeing, through `low::zeroise` or `low::zeroise_value`. Wipe nothing else (digest contexts, plaintexts, stack temporaries, other scratch, copies inside a call): safe Rust cannot read them, so it costs speed for nothing. Keep a wipe an imported proven routine builds in, since editing it would void the proof.
 - `rind-fips` also wipes the SSPs that live only inside a call, by zeroing each service's stack and every heap block it frees.
 - Benchmark performance-sensitive changes against aws-lc-rs. A dispatched `bench`, `ctgrind`, or `prove` run names only the targets, jobs, and matrix rows the change reaches in its `benches` or `jobs` input (see `sh/select-jobs.sh`); without one it runs everything.
-- An adapter for a third-party crate lives in its own `rind-<consumer>` crate, so its major bumps never force one in `rind`. It offers exactly the API of the provider its upstream ships, adding nothing; its README lists what rind cannot back. A divergence is a bug, fixed in a patch release.
+- When designing or reviewing a third-party adapter, follow the [adapter rules](.claude/rules/adapters.md).
 
 # Development
 

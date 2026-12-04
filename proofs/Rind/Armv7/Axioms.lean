@@ -10,11 +10,12 @@ open rind.armv7
 /-!
 The axioms each theorem rests on, beyond Lean's own. X25519's and
 Ed25519's rest on `Rind.Armv7.Dalek`'s restatements of Beneficial AI
-Foundation's theorems about the curve25519-dalek functions they call, and
-Ed25519's on `Rind.Armv7.Sha512Entry`'s restatement of the HOL Light proof of
-aws-lc's NEON SHA-512 routine too. The SHA-256 dispatch rests on
-`Rind.Armv7.Sha256Entry`'s restatement of
-`SHA256_BLOCK_DATA_ORDER_HW_SUBROUTINE_CORRECT`. The AES and GHASH axioms
+Foundation's theorems about the curve25519-dalek functions they call,
+X25519's agreement on `Rind.Armv7.Curve25519`'s restatement of the HOL Light
+proof of BoringSSL's NEON ladder too, and Ed25519's on
+`Rind.Armv7.Sha512Entry`'s of aws-lc's NEON SHA-512 routine. The SHA-256
+dispatch rests on `Rind.Armv7.Sha256Entry`'s restatements of
+`SHA256_BLOCK_DATA_ORDER_HW_SUBROUTINE_CORRECT`, `_NEON_`, and `_NOHW_`. The AES and GHASH axioms
 are below. A change here is a change to the trust base.
 -/
 
@@ -29,7 +30,9 @@ are below. A change here is a change to the trust base.
 /-- info: 'rind.armv7.sha256_compress_blocks_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- sha256_block_data_order_hw_spec] -/
+ sha256_block_data_order_hw_spec,
+ sha256_block_data_order_neon_spec,
+ sha256_block_data_order_nohw_spec] -/
 #guard_msgs in
 #print axioms sha256_compress_blocks_spec
 
@@ -45,7 +48,11 @@ are below. A change here is a change to the trust base.
 #guard_msgs in
 #print axioms x25519_public_key
 
-/-- info: 'rind.armv7.x25519_agree' depends on axioms: [propext, Classical.choice, Quot.sound, dalek_mul_clamped_spec] -/
+/-- info: 'rind.armv7.x25519_agree' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ dalek_mul_clamped_spec,
+ ladder_neon_spec] -/
 #guard_msgs in
 #print axioms x25519_agree
 
@@ -153,7 +160,6 @@ elab "#bv_axioms " id:ident extra:ident* : command => do
   ghashv8_table_ghash_spec
 #bv_axioms aes_gcm_seal
 #bv_axioms aes_gcm_seal_append_tag
-#bv_axioms aes_gcm_seal_append_tag_vec
 #bv_axioms aes_gcm_open_separate_tag ct_compare_16_spec ct_compare_bytes_spec
 #bv_axioms aes_gcm_open ct_compare_16_spec ct_compare_bytes_spec
 #bv_axioms gcm_key_new aes_hw_key_new_spec aes_hw_encrypt_block_spec aes_hw_ctr32_spec ghashv8_table_new_spec

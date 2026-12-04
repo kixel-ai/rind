@@ -1,3 +1,4 @@
+import Rind.Slice
 import Rind.Armv7.AesNohwCtr
 import Rind.Armv7.GhashNohw
 import Rind.Armv7.CtEqual
@@ -984,7 +985,8 @@ theorem aes_gcm_encrypt_spec (he : ∃ e, low.entry.Entry.new_secret = ok e) (al
       (by rw [Array.length_to_slice]; simp) haad hin as ⟨res, hl, hout, htag⟩
     obtain ⟨tg, out⟩ := res
     simp only [ite_true, Array.val_to_slice] at hl hout htag
-    simp only [low.ct.public_slice, bind_ok]
+    simp only [low.ct.public_slice, Array.to_slice_mut,
+      uncurry_apply_pair, Array.from_slice_self, bind_ok]
     step*
     exact ⟨hl, gcmEncrypt_eq _ _ _ _ _ _ _ hout htag⟩
 
