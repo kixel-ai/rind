@@ -31,9 +31,10 @@ crates.io has the name, so that crate is never published. Its version,
 such as for an exact requirement, a tree that enables `fips`, or before the
 lockfile is updated, Cargo builds crates.io's aws-lc-rs and only warns that
 the patch was not used, so check that `cargo tree -i aws-lc-rs` prints
-`aws-lc-rs v1.999.0` from rind-patch alone. rustls's `aws_lc_rs` provider
-with its `tls12` feature, a rustls default, does not build on the patch,
-since it calls `tls_prf` (see [What rind cannot back](#what-rind-cannot-back)).
+`aws-lc-rs v1.999.0` from rind-patch alone. Rustls's default `tls12` feature
+requires `tls_prf`, which the published rind-aws-lc-rs 1.0.3 lacks. The
+patch fixture tests TLS 1.2 and TLS 1.3 with the adapter from this checkout
+([`sh/patch.sh`](../sh/patch.sh)).
 A library cannot patch for the binaries that use it, since Cargo applies a
 patch only in the workspace that declares it.
 
@@ -48,6 +49,7 @@ Without it, `try_fips_mode()` fails with "FIPS mode not enabled!" and every key 
 
 - The feature builds only for glibc Linux on little-endian x86_64 and aarch64, the only targets where rind-fips builds its module, and is a compile error elsewhere rather than run nothing in a module. The module also refuses to load on a CPU without the instructions [PLATFORMS.md](../PLATFORMS.md) lists.
 - The module seals only TLS 1.3 records, so `TlsRecordSealingKey::new` with `TlsProtocolId::TLS12` fails. Opening takes either version.
+- `tls_prf` and its internal HMAC calls run in rind. The module has no approved TLS 1.2 key derivation service.
 - The AES-GCM `UnboundKey`, `LessSafeKey`, `SealingKey`, and `OpeningKey` stay in rind and stay callable, opens included, with no approval claimed: the module seals only under IVs it generates, and aws-lc-rs lets these keys seal under a caller's nonce (unapproved there too). `RandomizedNonceKey` and the TLS record keys are the approved path.
 - RSA: a private key lives in the module only if its modulus is an even number of bits from 2048 to 8192, so a key of another size (an odd number of bits) is refused. PSS signs in the module only with a salt the hash's length, which `RsaPssSaltLength::Digest` and a `Custom` of that length both name: any other `RsaPssSaltLength` fails to sign, since the key cannot leave the module. A public key holds no secret, so rind validates every one, and the module verifies with those of 1024 bits (legacy algorithms) or an even 2048 to 8192; other moduli, and a PSS salt of another length, verify in rind. RSA-OAEP, which the module lacks, runs in rind.
 - ML-KEM decapsulation keys live in the module, which generates them and does not export or import one: `kem::DecapsulationKey::key_bytes` fails and `kem::DecapsulationKey::new` refuses every key, with the length errors aws-lc-rs gives. Encapsulation keys hold no secret, so they save and load as usual.
@@ -67,21 +69,23 @@ These items are left out, so code using them fails to build:
 
 - `signature::PqdsaPrivateKey::as_raw_bytes` and `encoding::PqdsaPrivateKeyRaw`: rind does not export an ML-DSA key's expanded form. `to_pkcs8v1` encodes its seed.
 - SHA-224 (`digest::SHA224*`, `hmac::HMAC_SHA224`, `signature::ECDSA_P521_SHA224_*`), ECDSA with SHA-1 or SHA-3 (`signature::ECDSA_*_SHA1_*`, `signature::ECDSA_*_SHA3_*`), and ECDSA on secp256k1 (`signature::ECDSA_P256K1_*`).
-- AES-GCM-SIV (`aead::AES_*_GCM_SIV`); AES in ECB, CFB, or OFB mode (`cipher::*::ecb`, `cipher::*::ecb_pkcs7`, `cipher::*::cfb*`, `cipher::*::ofb`, `cipher::OperatingMode::ECB`, `cipher::OperatingMode::CFB*`, `cipher::OperatingMode::OFB`, `cipher::AES_CFB_IV_LEN`, `cipher::AES_OFB_IV_LEN`); ISO 10126 padding (`cipher::PaddedBlockDecryptingKey::cbc_iso10126`); DES under `legacy-des` (`cipher::DES_*`, `cipher::AlgorithmId::Des*`, `cipher::*Context::Iv64`); CMAC (`cmac`); the KBKDF and SSKDF key derivations (`kdf`); the TLS 1.2 PRF (`tls_prf`); and the streaming cipher contexts (`cipher::Streaming*`, `cipher::BufferUpdate`).
+- AES-GCM-SIV (`aead::AES_*_GCM_SIV`); AES in ECB, CFB, or OFB mode (`cipher::*::ecb`, `cipher::*::ecb_pkcs7`, `cipher::*::cfb*`, `cipher::*::ofb`, `cipher::OperatingMode::ECB`, `cipher::OperatingMode::CFB*`, `cipher::OperatingMode::OFB`, `cipher::AES_CFB_IV_LEN`, `cipher::AES_OFB_IV_LEN`); ISO 10126 padding (`cipher::PaddedBlockDecryptingKey::cbc_iso10126`); DES under `legacy-des` (`cipher::DES_*`, `cipher::AlgorithmId::Des*`, `cipher::*Context::Iv64`); CMAC (`cmac`); the KBKDF and SSKDF key derivations (`kdf`); and the streaming cipher contexts (`cipher::Streaming*`, `cipher::BufferUpdate`).
 - `aead::chacha20_poly1305_openssh`: rind has no SSH consumer.
 - `rsa::KeyPair::sign_digest`, `signature::RsaKeyPair::sign_digest`, `digest::Digest::import_less_safe`, and the PKCS#1 v1.5 encryption keys (`rsa::Pkcs1*`): rind signs only digests it computed, and refuses PKCS#1 v1.5 encryption, which invites padding-oracle attacks.
 - `test`, `test_file`, `unstable`, `awslc_version`, `try_fips_self_test`, the FIPS-only functions it cannot back (see FIPS above), and the items aws-lc-rs's `dev-tests-only` feature exposes to supply a key or randomness (`agreement::*::generate_for_test`, `rand::unsealed`), since rind draws its own; under that feature rind-aws-lc-rs adds only `rand::SecureRandom::mut_fill`.
 
 ## Behaves differently
 
-- `kem::DecapsulationKey::new` refuses bytes that are not a well-formed key (FIPS 203's input check), where aws-lc-rs checks only their length.
+- `kem::DecapsulationKey::new` refuses bytes that are not a well-formed key (FIPS 203's input check), where aws-lc-rs checks only their length, and a key it loads gives its `encapsulation_key()`, where aws-lc-rs's fails.
 - Where aws-lc-rs takes a [`rand::SecureRandom`] to generate a key or sign, rind draws from the system random source itself, as [`rand::SystemRandom`], the only `SecureRandom`, does.
 - A [`error::KeyRejected`] from rind's own checks gives rind's reason in its `Display`, and `"InvalidEncoding"` from `description_()`.
 - `VerificationAlgorithm::verify_digest_sig` and `verify_digest` fail for RSA, as they do for Ed25519: rind verifies RSA only over a message it hashes itself.
 - An Ed25519 public key of small order verifies no signature, and a PKCS#8 v2 Ed25519 key whose public key does not match is refused.
-- ECDSA and ECDH public keys in the X9.62 hybrid form are refused, and so are
-  ECDSA private keys whose curve is given by explicit parameters rather than
-  its name, which AWS-LC loads when they match a curve it knows.
+- ECDSA and ECDH key pairs whose curve is given by explicit parameters rather
+  than its name are refused, which AWS-LC loads when they match a curve it knows.
+- ECDSA and ECDH key pairs whose public key is in the X9.62 hybrid form are
+  refused, which AWS-LC loads when the prefix's parity matches y.
+- An Ed25519, RSA, or ML-DSA `SubjectPublicKeyInfo` with bytes after it is refused, which aws-lc-rs ignores.
 - An RSA public key, from `rsa::PublicKey::from_der` or elsewhere, must have a modulus of 1024 to 8192 bits, the range rind verifies with.
 - `try_fips_cpu_jitter_entropy()` fails, where aws-lc-rs's default build answers `Ok`: rind seeds from the operating system, not from CPU jitter.
 - An RSA-OAEP private key is bound to one algorithm in rind, so a `rsa::PrivateDecryptingKey` loads the key again the first time it decrypts with each other algorithm, and keeps it.
