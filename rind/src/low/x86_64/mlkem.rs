@@ -604,7 +604,8 @@ mod tests {
                     let b: &[MlkemPoly; $k] = b[..$k].try_into().unwrap();
                     let a_avx2: [MlkemPoly; $k] = core::array::from_fn(|k| to_avx2(&a[k]));
                     let b_avx2: [MlkemPoly; $k] = core::array::from_fn(|k| to_avx2(&b[k]));
-                    let (mut bt, mut bt_avx2) = ([MlkemMulCache::ZERO; $k], [MlkemMulCache::ZERO; $k]);
+                    let (mut bt, mut bt_avx2) =
+                        ([MlkemMulCache::ZERO; $k], [MlkemMulCache::ZERO; $k]);
                     for k in 0..$k {
                         portable::mlkem_mulcache_compute(&mut bt[k], &b[k]);
                         super::super::mlkem_mulcache_compute::mlkem_mulcache_compute(

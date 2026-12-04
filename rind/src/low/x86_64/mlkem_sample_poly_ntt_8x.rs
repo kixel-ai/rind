@@ -66,11 +66,7 @@ unsafe fn sample_poly_ntt_8x_avx512(
     keccak8_f1600(&mut keccak_states, &RC);
     _squeeze_rate_and_reject(&keccak_states, outputs, &mut left);
 
-    for (i, (left, output)) in left
-        .iter()
-        .zip(outputs.iter_mut())
-        .enumerate()
-    {
+    for (i, (left, output)) in left.iter().zip(outputs.iter_mut()).enumerate() {
         if *left > 0 {
             let mut state = extract_state(&keccak_states, i);
             tail_fn(&mut state, &mut output.0[256 - *left..]);
@@ -132,11 +128,7 @@ fn _squeeze_rate_and_reject(
 
     let mut bytes = [0u8; RATE_BYTES + 64];
 
-    for (i, (left, poly)) in left
-        .iter_mut()
-        .zip(output.iter_mut())
-        .enumerate()
-    {
+    for (i, (left, poly)) in left.iter_mut().zip(output.iter_mut()).enumerate() {
         // Collect this state's rate bytes.  Candidates straddle the 64-bit lanes,
         // so it is simplest to linearise them first.  The trailing padding means a
         // 64-byte load from anywhere within the rate stays in bounds.
