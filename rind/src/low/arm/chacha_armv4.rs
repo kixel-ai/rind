@@ -63,8 +63,9 @@ pub(super) fn chacha20_ctr32(state: &[u32; 16], buffer: &mut [u8], neon: Option<
         return;
     }
     match neon {
-        // SAFETY: both routines require a nonempty buffer.
+        // SAFETY: the buffer holds at least `NEON_MIN_LEN` bytes.
         Some(token) if len >= NEON_MIN_LEN => unsafe { cipher_neon(token, state, buffer) },
+        // SAFETY: the buffer is nonempty.
         _ => unsafe { cipher_nohw(state, buffer) },
     }
 }

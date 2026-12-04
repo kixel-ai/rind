@@ -224,7 +224,15 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 
 - **Breaks:** Translating `[c0, c1, c2, c3, tail @ ..]` on armv7's borrowed 16-byte counter and nonce fails with `Invalid input for unop: concretize<&'_ [u8; 12usize]> on &'_ [u8]`.
 - **Workaround:** `low/arm/chacha20.rs` passes the slice `&nonce[4..]` to the state initializer.
+- **Reported:** no.
 - **Goes when:** Aeneas translates the tail binding.
+
+### Aeneas cannot translate repeated borrows through an indexed state
+
+- **Breaks:** libcrux-poly1305 0.0.8's HACL\* streaming Poly1305, which armv7 runs without NEON, reaches each field of its one-element state slice through a fresh `state[0]`, `&mut (state[0usize]).buf` among them, while `block_state`, borrowed the same way, stays live. Charon extracts `reset` and `update`, but the Aeneas the proofs pin rejects those repeated projections through the indexed borrow, so the proofs could not translate the code rind compiles.
+- **Workaround:** rind copies the module, HACL\*'s `Hacl_MAC_Poly1305` as libcrux-poly1305 0.0.8 ships it, into `low/portable/mac_poly1305.rs`, where `reset` and `update` borrow `state[0]` once and reach every field through that borrow, and drops the crate (maintainer, 2026-12-04, on [kixel-ai/rind#1451](https://github.com/kixel-ai/rind/pull/1451)). The copy is otherwise libcrux's text, less its module paths and the `malloc` and `mac` rind does not call.
+- **Reported:** no.
+- **Goes when:** Aeneas translates the repeated projections; the copy can then take libcrux's text unchanged.
 
 ### Aeneas cannot translate an auto trait's built-in impl
 
