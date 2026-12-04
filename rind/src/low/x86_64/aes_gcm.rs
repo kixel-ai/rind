@@ -562,7 +562,7 @@ fn use_avx512_kernel(encrypt: bool, key: &HwKey, zen5: bool, len: usize) -> bool
     }
     if encrypt {
         // The two kernels loop in 256-byte chunks. VAES wins sooner on
-        // seals with up to two 64-byte vectors left (three for AES-256).
+        // seals with tails below 128 bytes, or up to 192 bytes for AES-256.
         let tail = len % AVX512_MINIMUM_CIPHER_LEN;
         match key {
             HwKey::Aes128(_) => len >= 1024 || (len >= 512 && tail < 128),
@@ -583,7 +583,8 @@ fn use_avx512_kernel(encrypt: bool, key: &HwKey, zen5: bool, len: usize) -> bool
 /// under rind's glue and a 32-byte AAD, its seals took 1.05-1.10x the time of
 /// BoringSSL's 512-bit kernel at 4 and 5 KB and 0.85-1.01x from 6 to 64 KB,
 /// and its opens 0.96-1.07x and 0.87-1.00x; at 2 and 3 KB both took
-/// 1.02-1.25x, and below 2 KB, against rind's by-16 path, up to 1.56x.
+/// 1.02-1.25x. In that benchmark the by-16 path handled lengths below 2 KB,
+/// where VG took up to 1.56x its time.
 /// Preparing its key context doubles key setup (75-95 to 160-190 ns), so a
 /// key makes it on its first message this long. On Granite Rapids
 /// ([kixel-ai/rind#955](https://github.com/kixel-ai/rind/pull/955)) it lost
@@ -735,6 +736,31 @@ mod tests {
     use crate::low::x86_64::ghash_ssse3_x86_64::Ssse3Table;
     use crate::low::x86_64::vpaes_x86_64::VpaesKey;
 
+    // Key length and the lengths where Zen 5 dispatch alternates, first to VAES.
+    const ZEN5_EDGES: [(usize, &[usize], &[usize]); 3] = [
+        (16, &[512, 640, 768, 896, 1024], &[257, 449, 513]),
+        (24, &[256, 384, 512, 640, 768], &[257]),
+        (32, &[256, 449, 512, 705, 768], &[256]),
+    ];
+
+    #[test]
+    fn vaes_dispatch_edges() {
+        for (key_len, seals, opens) in ZEN5_EDGES {
+            let AesKey::Hw(key) = &AesKey::new(&[0; 32][..key_len]) else {
+                return;
+            };
+            for (encrypt, edges) in [(true, seals), (false, opens)] {
+                for (i, &edge) in edges.iter().enumerate() {
+                    let vaes = i % 2 == 0;
+                    assert_eq!(use_avx512_kernel(encrypt, key, true, edge - 1), !vaes);
+                    assert_eq!(use_avx512_kernel(encrypt, key, true, edge), vaes);
+                }
+                assert!(!use_avx512_kernel(encrypt, key, false, 2047));
+                assert!(use_avx512_kernel(encrypt, key, false, 2048));
+            }
+        }
+    }
+
     // Every other test sees only the path the CPU picks, so the slower ones are
     // checked against it here, under a key `admin/ctgrind` keeps secret: the
     // by-8 PCLMULQDQ kernel, which a CPU with AVX and MOVBE runs only for short
@@ -757,7 +783,7 @@ mod tests {
                 .map(|i| (i.wrapping_add(seed).wrapping_mul(0x9e3779b9) >> 24) as u8)
                 .collect()
         };
-        for key_len in [16, 24, 32] {
+        for (key_len, seals, opens) in ZEN5_EDGES {
             let key = bytes(key_len, 1);
             ct::secret_slice(&key);
             let fast = AesKey::new(&key);
@@ -784,22 +810,8 @@ mod tests {
                     slow.push((AesKey::new(&key), GhashTable::Avx(clmul, kernel)));
                 }
                 if let Some(token) = HaveAvx512ForAesGcm::check() {
-                    let AesKey::Hw(hw_key) = &fast else {
-                        panic!("AVX-512 needs AES-NI");
-                    };
-                    let (seals, opens): (&[usize], &[usize]) = match hw_key {
-                        HwKey::Aes128(_) => (&[512, 640, 768, 896, 1024], &[257, 449, 513]),
-                        HwKey::Aes192(_) => (&[256, 384, 512, 640, 768], &[257]),
-                        HwKey::Aes256(_) => (&[256, 449, 512, 705, 768], &[256]),
-                    };
-                    for (encrypt, edges) in [(true, seals), (false, opens)] {
-                        for (i, &edge) in edges.iter().enumerate() {
-                            let vaes = i % 2 == 0;
-                            assert_eq!(use_avx512_kernel(encrypt, hw_key, true, edge - 1), !vaes);
-                            assert_eq!(use_avx512_kernel(encrypt, hw_key, true, edge), vaes);
-                            zen5_edges.push(edge);
-                        }
-                    }
+                    zen5_edges.extend_from_slice(seals);
+                    zen5_edges.extend_from_slice(opens);
                     for zen5 in [false, true] {
                         let mut table = GhashTableAvx512::new(u128::from_be_bytes(h), hw, token);
                         table.zen5 = zen5;

@@ -255,6 +255,7 @@ pub(crate) struct GhashTableAvx512 {
     /// pyca/verified-garbage's key context, made on first use, for the
     /// messages its AES-GCM is faster at, on the CPUs where it is.
     pub(crate) vg: Option<LazyVgKey>,
+    /// Enables the short VAES dispatch and the long VG path.
     pub(super) zen5: bool,
     pub(crate) token: HaveAvx512ForAesGcm,
 }

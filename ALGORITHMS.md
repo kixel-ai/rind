@@ -1150,9 +1150,10 @@ message: Vale's opens measured 0.95-1.44x its time on Zen 5 (median 1.03x),
 1.00x), and its seals lost on all three.
 Vale's proof covers those short opens' kernel, but not the choice of it,
 which [`proofs/`](proofs/README.md) proves only without VAES. On AVX-512
-cores, `proofs/` proves the by-16 and by-8 paths below the table's VAES
-threshold, given the key powers BoringSSL's setup computes.
-The key picks its kernel once, when it is made.
+cores, `proofs/` proves the by-16 and by-8 paths at the lengths the selector
+routes to them, given the key powers BoringSSL's setup computes. The Rust
+proofs still assume those powers.
+The key records its CPU tier at setup.
 
 aarch64 decides once per process whether the CPU has the crypto extension.
 With it, AES-GCM runs s2n-bignum's kernels, which interleave AES-CTR and GHASH
