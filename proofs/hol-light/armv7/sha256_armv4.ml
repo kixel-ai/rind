@@ -29,9 +29,9 @@
    aligned to 16 for its aligned loads of K256.
 
    The three SUBROUTINE_TRACE theorems give the loads, stores and jumps
-   from entry through return. Only the final jump observes the return
-   address; the other events depend on the code, state and message
-   addresses, the block count and the stack pointer. *)
+   from entry through return as a function of the public code, state and
+   message addresses, block count, incoming stack pointer and caller's
+   return address. Only the final jump uses the return address. *)
 
 needs "aarch32/proofs/base.ml";;
 needs "aarch32/proofs/consttime.ml";;

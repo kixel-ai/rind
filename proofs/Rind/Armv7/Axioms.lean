@@ -165,7 +165,6 @@ elab "#bv_axioms " id:ident extra:ident* : command => do
 #bv_axioms aes_gcm_new
 #bv_axioms aes_gcm_seal
 #bv_axioms aes_gcm_seal_append_tag
-#bv_axioms aes_gcm_seal_append_tag_vec
 #bv_axioms aes_gcm_open_separate_tag ct_compare_16_spec ct_compare_bytes_spec
 #bv_axioms aes_gcm_open ct_compare_16_spec ct_compare_bytes_spec
 #bv_axioms gcm_key_new

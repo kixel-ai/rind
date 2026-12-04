@@ -203,6 +203,26 @@ pub fn fuzzing_suite(p256: bool) -> &'static Suite {
     }
 }
 
+#[cfg(fuzzing)]
+struct FuzzingRandom<'a>(&'a mut dyn FnMut(&mut [u8]));
+
+#[cfg(fuzzing)]
+impl RandomSource for FuzzingRandom<'_> {
+    fn fill(&mut self, out: &mut [u8]) -> Result<(), Error> {
+        (self.0)(out);
+        Ok(())
+    }
+}
+
+/// Derives a nonzero blind for either group from the fuzzer's random stream.
+#[cfg(fuzzing)]
+fn fuzzing_blind<G: Ake>(rng: &mut dyn RandomSource) -> Result<G::Scalar, Error> {
+    let mut seed = [0; NSEED];
+    rng.fill(&mut seed)?;
+    ct::secret_slice(&mut seed);
+    derive_scalar::<G>(Mode::Oprf, &seed, b"OPAQUE-FuzzingBlind")
+}
+
 /// A suite's group, with the algorithms its hash runs.
 trait Ake: Group {
     const LENS: Lens = Lens {
@@ -383,7 +403,7 @@ fn generate_dh<G: Ake>(
 ) -> Result<(G::Scalar, Bytes<MAX_ELEMENT>), Error> {
     let mut seed = [0u8; NSEED];
     rng.fill(&mut seed)?;
-    ct::secret_slice(&seed);
+    ct::secret_slice(&mut seed);
     let (private, public) = derive_dh::<G>(&seed)?;
     Ok((private, ct::into_public(public)))
 }
@@ -648,7 +668,7 @@ impl ServerSetup {
     ) -> Result<Self, Error> {
         let mut oprf_seed = [0u8; MAX_HASH];
         rng.fill(first_nh_mut::<G>(&mut oprf_seed))?;
-        ct::secret_slice(&oprf_seed);
+        ct::secret_slice(&mut oprf_seed);
         let private = G::random_scalar()?;
         let fake = ct::into_public(encode::<G>(&G::mul_base(&G::random_scalar()?)));
         let mut private_bytes = [0u8; NSK];
@@ -681,8 +701,14 @@ impl ServerSetup {
 
     /// Checks `bytes`, of the suite's setup length, and derives the public
     /// key. Marks the seed and private key secret.
-    fn new<G: Ake>(suite: &'static Suite, bytes: Bytes<MAX_SETUP>) -> Result<Self, Error> {
-        let (seed, private, fake) = Self::split(bytes.as_ref(), G::LENS)?;
+    fn new<G: Ake>(suite: &'static Suite, mut bytes: Bytes<MAX_SETUP>) -> Result<Self, Error> {
+        let (seed, rest) = bytes
+            .as_mut()
+            .split_at_mut_checked(G::LENS.nh)
+            .ok_or(KeyFormatError::WrongLength)?;
+        let (private, fake) = rest
+            .split_at_mut_checked(NSK)
+            .ok_or(KeyFormatError::WrongLength)?;
         ct::secret_slice(seed);
         ct::secret_slice(private);
         let private = scalar_from_key::<G>(private)?;
@@ -697,6 +723,8 @@ impl ServerSetup {
 
     /// Encodes the setup as [`Self::from_bytes`] loads it.
     pub fn to_bytes(&self) -> SetupBytes {
+        let _entry = Entry::new_secret();
+        Entry::assert_secret_held();
         SetupBytes(self.bytes.clone())
     }
 
@@ -800,6 +828,20 @@ impl ServerSetup {
         self.login_with(ke1, credential, session, &mut SystemRandom)
     }
 
+    /// Answers KE1 with the fuzzer's random stream.
+    #[cfg(fuzzing)]
+    #[doc(hidden)]
+    pub fn fuzzing_login(
+        &self,
+        ke1: &Ke1,
+        credential: &Credential<'_>,
+        session: &Session<'_>,
+        fill: &mut dyn FnMut(&mut [u8]),
+    ) -> Result<(ServerLogin, Ke2), Error> {
+        let _entry = Entry::new_secret();
+        self.login_with(ke1, credential, session, &mut FuzzingRandom(fill))
+    }
+
     fn login_with(
         &self,
         ke1: &Ke1,
@@ -826,8 +868,8 @@ impl ServerSetup {
         // Both paths draw the fake masking key, so neither takes longer.
         let mut fake_masking_key = [0u8; MAX_HASH];
         rng.fill(first_nh_mut::<G>(&mut fake_masking_key))?;
-        ct::secret_slice(&fake_masking_key);
-        let record: Bytes<MAX_RECORD> = match credential.record {
+        ct::secret_slice(&mut fake_masking_key);
+        let mut record: Bytes<MAX_RECORD> = match credential.record {
             Some(record) => concat(&[record.as_ref()]),
             None => concat(&[
                 self.fake_public_key(l),
@@ -836,8 +878,8 @@ impl ServerSetup {
                 first_nh::<G>(&[0; MAX_HASH]),
             ]),
         };
-        let (client_public_key, rest) = record.as_ref().split_at(l.npk);
-        let (masking_key, envelope) = rest.split_at(l.nh);
+        let (client_public_key, rest) = record.as_mut().split_at_mut(l.npk);
+        let (masking_key, envelope) = rest.split_at_mut(l.nh);
         // A stored record's masking key hides whether its account exists.
         ct::secret_slice(masking_key);
 
@@ -960,6 +1002,20 @@ impl ClientRegistration {
         with_ake!(suite, G => Self::start_with::<G>(suite, password, G::random_scalar()?))
     }
 
+    /// Starts registration with the fuzzer's random stream.
+    #[cfg(fuzzing)]
+    #[doc(hidden)]
+    pub fn fuzzing_start(
+        suite: &'static Suite,
+        password: &[u8],
+        fill: &mut dyn FnMut(&mut [u8]),
+    ) -> Result<(Self, RegistrationRequest), Error> {
+        let _entry = Entry::new_secret();
+        with_ake!(suite, G => {
+            Self::start_with::<G>(suite, password, fuzzing_blind::<G>(&mut FuzzingRandom(fill))?)
+        })
+    }
+
     fn start_with<G: Ake>(
         suite: &'static Suite,
         password: &[u8],
@@ -1002,6 +1058,19 @@ impl ClientRegistration {
     ) -> Result<(RegistrationRecord, ExportKey), Error> {
         let _entry = Entry::new_secret();
         self.finish_with(response, session, &mut SystemRandom)
+    }
+
+    /// Finishes registration with the fuzzer's random stream.
+    #[cfg(fuzzing)]
+    #[doc(hidden)]
+    pub fn fuzzing_finish(
+        self,
+        response: &RegistrationResponse,
+        session: &Session<'_>,
+        fill: &mut dyn FnMut(&mut [u8]),
+    ) -> Result<(RegistrationRecord, ExportKey), Error> {
+        let _entry = Entry::new_secret();
+        self.finish_with(response, session, &mut FuzzingRandom(fill))
     }
 
     fn finish_with(
@@ -1109,6 +1178,21 @@ impl ClientLogin {
         let _entry = Entry::new_secret();
         with_ake!(suite, G => {
             Self::start_with::<G>(suite, password, G::random_scalar()?, &mut SystemRandom)
+        })
+    }
+
+    /// Starts login with the fuzzer's random stream.
+    #[cfg(fuzzing)]
+    #[doc(hidden)]
+    pub fn fuzzing_start(
+        suite: &'static Suite,
+        password: &[u8],
+        fill: &mut dyn FnMut(&mut [u8]),
+    ) -> Result<(Self, Ke1), Error> {
+        let _entry = Entry::new_secret();
+        let mut rng = FuzzingRandom(fill);
+        with_ake!(suite, G => {
+            Self::start_with::<G>(suite, password, fuzzing_blind::<G>(&mut rng)?, &mut rng)
         })
     }
 
