@@ -10,3 +10,12 @@
 - `vg_aes_ctr32_vaes` is already vendored in `rind/src/low/x86_64/vg/vg_aes_ctr32_vaes.rs`. Vendor VG's AVX2+VAES and AVX-512+VAES AES-CTR and AES-CBC decrypt routines via `admin/import-vg`, gate 512-bit VAES on the existing AVX-512+VAES CPU feature check with no Intel model-specific exclusion (as PLATFORMS.md says, rind runs its 512-bit kernels unmeasured on Intel's downclocking cores), and dispatch by length so short messages stay on the fastest kernel.
 - Cosimulate any new instructions via `admin/prove vg`, restate VG's functional and `ConstantTime` theorems as axioms in `proofs/Rind/X86_64/AesModesLow.lean` under the composition rule, compose into `AesModesApi.lean`, pin in `proofs/Rind/X86_64/Axioms.lean`, and document the proof in `proofs/README.md` (since `admin/bench-report` currently has no `aes*-ctr` or `aes*-cbc` `OPERATIONS` rows, add `benchmarks/verified.toml` entries only if those rows are registered in `OPERATIONS` first).
 - Check constant time with `ctgrind` / `admin/ct-binsec` wrapper regions and benchmark across 32 B to 16 KB on Zen 3 (`nixos`), Arrow Lake (`desktop`), and Zen 5 (`fedora`).
+
+- Use VG’s proved 256-bit CTR artifact on both VAES tiers and measure before considering a wider CTR kernel. Its complete-block contract increments a 128-bit counter. Preserve rind’s low-level CTR32 semantics across a wrap.
+- Keep rind’s existing inverse CBC schedule. Both pinned VAES CBC artifacts require a forward schedule under `VG.Spec.Cbc.aesDecryptContract`. The new entry point needs an inverse-schedule contract in the vendored VG fork.
+
+## Waiting
+
+- Maintainer: VG requires a trusted `Spec/` change to merge before its implementation. How should the inverse-schedule CBC contract land in rind’s fork?
+  - Review and land the fork and contract in a prerequisite rind PR (Recommended) - the implementation in this PR can then target the reviewed contract.
+  - Authorize a fork-specific exception for this contract - review the contract and implementation together in this PR.
