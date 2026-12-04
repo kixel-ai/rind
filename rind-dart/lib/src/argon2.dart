@@ -17,17 +17,14 @@ final class Argon2Params extends _Handle {
   /// used in whole multiples of 4 KiB per lane, rounding down.
   Argon2Params(int memoryKib, int passes, int lanes)
     : super(
-        newHandle((out) {
-          RangeError.checkValueInInterval(
-            memoryKib,
-            0,
-            0xffffffff,
-            'memoryKib',
-          );
-          RangeError.checkValueInInterval(passes, 0, 0xffffffff, 'passes');
-          RangeError.checkValueInInterval(lanes, 0, 0xffffffff, 'lanes');
-          return _argon2ParamsNew(memoryKib, passes, lanes, out);
-        }),
+        newHandle(
+          (out) => _argon2ParamsNew(
+            _uint32(memoryKib, 'memoryKib'),
+            _uint32(passes, 'passes'),
+            _uint32(lanes, 'lanes'),
+            out,
+          ),
+        ),
         _argon2ParamsFinalizer,
       );
 
