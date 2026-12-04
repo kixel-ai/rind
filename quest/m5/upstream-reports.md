@@ -4,7 +4,7 @@
 
 Every upstream under `UPSTREAM.md`'s Forks has an issue offering to upstream rind's changes to it, listed from the fork's change list, and its entry's **Offered** links to it.
 
-Each Lean or HOL Light proof rind wrote for code it runs (`proofs/`) is offered to the upstream that would take it, at the maintainer's call; the quests that produce them post nothing themselves.
+Each Lean or HOL Light proof rind wrote for code it runs (`proofs/`) is offered to the upstream that would take it, at the maintainer's call; the quests that produce them offer nothing themselves. That includes proofs since deleted that the maintainer chose to offer, such as [re-audit](/quest/m4/verified/re-audit.md)'s aarch64 SHA-512 and SHA-256 proofs, offered once awslabs/s2n-bignum#420 merges.
 
 Bug reports are not this quest's: they go upstream as they are found ([CONTRIBUTING.md](/CONTRIBUTING.md#upstream)).
 
@@ -26,6 +26,6 @@ Extended with the maintainer on 2026-11-13: ✅ once rind is complete enough, fi
 
 ## Waiting
 
-- Maintainer: is rind mature enough to start offering its fork changes and proofs upstream? An agent can't judge this; it is the maintainer's view of rind's standing. It was not yet on 2026-11-18 and again on 2026-11-29, after 0.4.0 shipped; ask again once rind 0.5 ships. The s2n-bignum and blind-rsa-signatures offer drafts in `admin/upstream-report-drafts.md` are ready for the maintainer to read.
+- Maintainer: is rind mature enough to start offering its fork changes and proofs upstream? An agent can't judge this; it is the maintainer's view of rind's standing. It was not yet on 2026-11-18 and again on 2026-11-29, after 0.4.0 shipped; ask again once rind 0.5 ships. The s2n-bignum offer draft in `admin/upstream-report-drafts.md` is ready for the maintainer to read.
   - Not yet (Recommended) - the latest answer; the drafts wait in the tree and get rechecked when this is asked again
   - Start offering - approve each offer draft's text, then post it
