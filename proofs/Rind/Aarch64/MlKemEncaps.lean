@@ -1,14 +1,16 @@
-import Rind.Aarch64.MlKemDecapKey
+import Rind.Aarch64.MlKemApi
 open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.mlkem rind.spec.s2n
 
 /-!
 # ML-KEM-768's encapsulation through rind's arithmetic on aarch64
 
 aarch64 never runs pyca/verified-garbage's key generation or decapsulation
-(`vg_key_pair_none`), and runs its encapsulation only on the SHA-3
-instructions, so the encapsulation theorems here, which aarch64, where VG's
-encapsulation always runs, has no counterpart of, assume
-`low::aarch64::mlkem768_vg::Encaps::check` finds none (`NoVgEncaps`). Each
+(`noVgKeyPair`), and runs its encapsulation only on the SHA-3 instructions,
+so the encapsulation theorems here, which x86_64, where VG's encapsulation
+always runs, has no counterpart of, assume
+`low::aarch64::mlkem768_vg::Encaps::check` finds none (`NoVgEncaps`): the
+entry points, `DecapKey::encapsulation_key`, and the API's
+`EncapsulationKey::new` and `encapsulate` over `Rind.Aarch64.MlKemApi`. Each
 theorem that samples a matrix assumes `SampleNTT` finishes on its inputs
 (`Halts`), which no proof shows for every input.
 -/
@@ -20,12 +22,6 @@ namespace MlKemKem
 open MlKemCoding MlKemLayout MlKemPoly MlKemPke MlKemEncrypt MlKemSample MlKemKeygen
 open MlKemCbd (toVec_toList)
 open scoped Spec.Notations
-
-theorem vg_key_pair_none {X : Type} (P : mid.mlkem.Params X Vec Mat EkBytes CtBytes DkBytes Cache Enc)
-    (hP : Is768 P) : mid.mlkem.vg_key_pair P = ok none := by
-  unfold mid.mlkem.vg_key_pair
-  simp only [hP.K, bind_ok]
-  rfl
 
 /-- pyca/verified-garbage's encapsulation does not run here: the CPU lacks the
 SHA-3 instructions it needs, so its check finds no token. -/
@@ -153,5 +149,137 @@ theorem encapsulation_key_spec (h : Runs) (hvg : NoVgEncaps) {X : Type}
     rw [← hd]
 
 end MlKemDecapKey
+
+namespace MlKemApi
+
+open MlKemCoding MlKemLayout MlKemPoly MlKemPke MlKemSample MlKemKeygen MlKemKem MlKemDecapKey
+open MlKemSample (toVec_congr)
+open scoped Spec.Notations
+
+theorem NoVgEncaps.checks (h : NoVgEncaps) : VgEncapsChecks := ⟨none, h⟩
+
+/-- `EncapsulationKey::new` refuses a key of any length but 1,184 bytes, and
+of those, on a CPU without the SHA-3 instructions, accepts exactly the ones
+FIPS 203's encapsulation key check does; the key it returns holds them. -/
+theorem encapsulation_key_new_fips (h : Runs) (h3 : RunsSha3) (hvg : NoVgEncaps) (bytes : Slice U8)
+    (hH : ∀ ek : EkBytes, ek.val = bytes.val → ∀ i : ℕ, i < 3 → ∀ j : ℕ, j < 3 →
+      Halts (slice (toVec 1184 ek.val ek.property) 1152 32 ‖ #v[(i : Byte)] ‖ #v[(j : Byte)]).toList) :
+    high.kem.EncapsulationKey.new alg bytes ⦃ r =>
+      if hl : bytes.length = 1184 then
+        match r with
+        | .Ok ek => Encaps.KeyCheck .ML_KEM_768 (toVec 1184 bytes.val hl) = true ∧
+            EkHas ek.key (toVec 1184 bytes.val hl)
+        | .Err _ => Encaps.KeyCheck .ML_KEM_768 (toVec 1184 bytes.val hl) = false
+      else r = .Err (.KeyRejected .WrongLength) ⦄ := by
+  unfold high.kem.EncapsulationKey.new
+  by_cases hl : bytes.length = 1184
+  · simp only [params_ek, mid.mlkem.FixedArray.array, UScalar.ofNatCore_val_eq, hl, ↓reduceDIte, bind_ok]
+    set ek := Std.Array.make 1184#usize bytes.val hl
+    unfold mid.mlkem.EncapKey.from_bytes
+    step with new_public_spec h
+    simp only [mid.mlkem.MlKem768.params]
+    have hek : toVec 1184 ek.val ek.property = toVec 1184 bytes.val hl :=
+      toVec_congr _ _ _ _ _ (Std.Array.make_val _ _ _)
+    step with MlKemKem.parse_mitigated_fips trivial h3 hvg _ base_is768 ek (hH ek (Std.Array.make_val _ _ _)) as ⟨r, hr⟩
+    rw [hek] at hr
+    cases r with
+    | Err e => exact (WP.spec_ok _).2 hr
+    | Ok key => exact (WP.spec_ok _).2 ⟨hr.1, EkHolds.has hr.2⟩
+  · simp only [params_ek, mid.mlkem.FixedArray.array, UScalar.ofNatCore_val_eq, hl, ↓reduceDIte, bind_ok, error.Error.Insts.CoreConvertFromKeyFormatError.from, bind_ok]
+    exact (WP.spec_ok _).2 rfl
+
+/-- `encaps_internal` from a key holding `E`, on a CPU without the SHA-3
+instructions, is `ML-KEM.Encaps_internal(E, m)`. -/
+theorem encaps_internal_fips (h3 : RunsSha3) (hvg : NoVgEncaps)
+    (ek : mid.mlkem.EncapKey mid.mlkem.MlKem768 Vec Mat EkBytes CtBytes DkBytes Cache Enc) (E : 𝔹 1184)
+    (he : EkHas ek E)
+    (hH : ek.decoded = none → ∀ i : ℕ, i < 3 → ∀ j : ℕ, j < 3 →
+      Halts (slice E 1152 32 ‖ #v[(i : Byte)] ‖ #v[(j : Byte)]).toList)
+    (m : mid.mlkem.Message) :
+    mid.mlkem.EncapKey.encaps_internal params ek m ⦃ r =>
+      toVec 32 r.1.val r.1.property = (Encaps_internal .ML_KEM_768 E (toVec 32 m.val m.property)).1 ∧
+        toVec 1088 r.2.val r.2.property = (Encaps_internal .ML_KEM_768 E (toVec 32 m.val m.property)).2 ⦄ := by
+  unfold mid.mlkem.EncapKey.encaps_internal
+  simp only [mid.mlkem.MlKem768.params]
+  exact encaps_mitigated_fips trivial h3 hvg _ base_is768 ek E he.bytes
+    (fun D hD => ⟨he.decoded D hD, he.h_ek⟩) hH m
+
+/-- `EncapKey::encaps` to a key holding `E`, on a CPU without the SHA-3
+instructions: for the 32 bytes `m` the system random source drew,
+`ML-KEM.Encaps_internal(E, m)`'s secret and ciphertext; a failed draw is
+refused. -/
+theorem encaps_fips (h : Runs) (h3 : RunsSha3) (hvg : NoVgEncaps)
+    (ek : mid.mlkem.EncapKey mid.mlkem.MlKem768 Vec Mat EkBytes CtBytes DkBytes Cache Enc) (E : 𝔹 1184)
+    (he : EkHas ek E)
+    (hH : ek.decoded = none → ∀ i : ℕ, i < 3 → ∀ j : ℕ, j < 3 →
+      Halts (slice E 1152 32 ‖ #v[(i : Byte)] ‖ #v[(j : Byte)]).toList)
+    (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = 32)
+    (hfill : getrandom.fill (Std.Array.repeat 32#usize 0#u8).to_slice = ok (r, out)) :
+    mid.mlkem.EncapKey.encaps params ek ⦃ res =>
+      match r with
+      | .Ok _ => ∃ ss c, res = core.result.Result.Ok (ss, c) ∧
+          toVec 32 ss.val ss.property = (Encaps_internal .ML_KEM_768 E (toVec 32 out.val hout)).1 ∧
+          toVec 1088 c.val c.property = (Encaps_internal .ML_KEM_768 E (toVec 32 out.val hout)).2
+      | .Err _ => res = core.result.Result.Err error.Error.RngFailed ⦄ := by
+  unfold mid.mlkem.EncapKey.encaps
+  step with new_secret_spec h
+  step with Std.Array.to_slice_mut_spec as ⟨sl, back, hsl, hback⟩
+  have hs : sl = (Std.Array.repeat 32#usize 0#u8).to_slice := by
+    apply Slice.ext; rw [hsl]; simp [Std.Array.to_slice]
+  subst hs hback
+  unfold mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill
+  simp only [hfill, bind_ok]
+  rcases r with _ | err
+  · simp only [core.result.Result.map_err]
+    set m := Std.Array.from_slice (Std.Array.repeat 32#usize 0#u8) out
+    have hm : toVec 32 m.val m.property = toVec 32 out.val hout :=
+      toVec_congr _ _ _ _ _ (Std.Array.from_slice_val _ _ hout)
+    step with encaps_internal_fips h3 hvg ek E he hH m as ⟨res, hss, hc⟩
+    rw [hm] at hss hc
+    exact ⟨res.1, res.2, rfl, hss, hc⟩
+  · simp [core.result.Result.map_err,
+      mid.rng.RandomSourceSystemRandom.fill.closure.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once]
+
+/-- `EncapsulationKey::encapsulate` to a key holding `E`, on a CPU without the
+SHA-3 instructions: for the 32 bytes `m` the system random source drew,
+`ML-KEM.Encaps_internal(E, m)`'s ciphertext and secret; a failed draw is
+refused. -/
+theorem encapsulate_fips (h : Runs) (h3 : RunsSha3) (hvg : NoVgEncaps) (ek : high.kem.EncapsulationKey alg)
+    (E : 𝔹 1184) (he : EkHas ek.key E)
+    (hH : ek.key.decoded = none → ∀ i : ℕ, i < 3 → ∀ j : ℕ, j < 3 →
+      Halts (slice E 1152 32 ‖ #v[(i : Byte)] ‖ #v[(j : Byte)]).toList)
+    (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = 32)
+    (hfill : getrandom.fill (Std.Array.repeat 32#usize 0#u8).to_slice = ok (r, out)) :
+    high.kem.EncapsulationKey.encapsulate alg ek ⦃ res =>
+      match r with
+      | .Ok _ => ∃ (c : high.kem.Ciphertext alg) (ss : high.kem.SharedSecret alg),
+          res = core.result.Result.Ok (c, ss) ∧
+          toVec 32 ss.val ss.property = (Encaps_internal .ML_KEM_768 E (toVec 32 out.val hout)).1 ∧
+          toVec 1088 c.val c.property = (Encaps_internal .ML_KEM_768 E (toVec 32 out.val hout)).2
+      | .Err _ => res = core.result.Result.Err error.Error.RngFailed ⦄ := by
+  unfold high.kem.EncapsulationKey.encapsulate
+  rw [alg_encapsulate]
+  step with encaps_fips h h3 hvg ek.key E he hH r out hout hfill as ⟨res, hres⟩
+  rcases r with _ | err
+  · obtain ⟨ss, c, rfl, hss, hc⟩ := hres
+    exact (WP.spec_ok _).2 ⟨c, ss, rfl, hss, hc⟩
+  · subst hres
+    exact (WP.spec_ok _).2 rfl
+
+/-- `Message::encapsulate` to a key holding `E`, on a CPU without the SHA-3
+instructions, is `ML-KEM.Encaps_internal(E, m)` of the message's bytes. -/
+theorem message_encapsulate_fips (h : Runs) (h3 : RunsSha3) (hvg : NoVgEncaps) (m : mid.mlkem.Message)
+    (ek : high.kem.EncapsulationKey alg) (E : 𝔹 1184) (he : EkHas ek.key E)
+    (hH : ek.key.decoded = none → ∀ i : ℕ, i < 3 → ∀ j : ℕ, j < 3 →
+      Halts (slice E 1152 32 ‖ #v[(i : Byte)] ‖ #v[(j : Byte)]).toList) :
+    high.kem.Message.encapsulate params m ek ⦃ r =>
+      toVec 32 r.2.val r.2.property = (Encaps_internal .ML_KEM_768 E (toVec 32 m.val m.property)).1 ∧
+        toVec 1088 r.1.val r.1.property = (Encaps_internal .ML_KEM_768 E (toVec 32 m.val m.property)).2 ⦄ := by
+  unfold high.kem.Message.encapsulate
+  step with new_secret_spec h
+  step with encaps_internal_fips h3 hvg ek.key E he hH m as ⟨ss, c, hss, hc⟩
+  exact ⟨hss, hc⟩
+
+end MlKemApi
 
 end rind.aarch64

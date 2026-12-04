@@ -31,7 +31,7 @@ import Rind.Aarch64.MlKemEncrypt
 import Rind.Aarch64.MlKemSample
 import Rind.Aarch64.MlKemKem
 import Rind.Aarch64.MlKemDecapKey
-import Rind.Aarch64.MlKemApi
+import Rind.Aarch64.MlKemEncaps
 import Rind.Aarch64.GhashPmull
 import Rind.Aarch64.AesGcm
 import Rind.Aarch64.AesGcmLong

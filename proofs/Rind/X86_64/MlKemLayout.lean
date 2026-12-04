@@ -9,7 +9,9 @@ writes aarch64's copies. Each states a routine through this file's names,
 which `Rind.Aarch64.MlKemLayout` gives aarch64's meaning: a polynomial in the
 NTT domain sits in memory in `lay`'s order, which on x86_64 is the AVX2
 layout, and the routines run where `Simd` holds, here where
-`HaveAvx2::check` finds AVX2.
+`HaveAvx2::check` finds AVX2. Key generation runs rind's arithmetic where
+`NoVgKeyPair` holds, here where the CPU lacks the AVX-512 that
+pyca/verified-garbage's key generation takes.
 -/
 
 namespace rind.x86_64
@@ -20,6 +22,10 @@ open MlKemCoding MlKemRoutines
 
 /-- What the CPU needs for the routines below: AVX2. -/
 def Simd : Prop := HasAvx2
+
+/-- pyca/verified-garbage's key generation and decapsulation do not run here:
+their CPU check finds no token. -/
+def NoVgKeyPair : Prop := low.x86_64.mlkem768_vg.KeyPair.check = ok none
 
 /-- The position in memory of an NTT-domain coefficient: the AVX2 layout's. -/
 def lay (p : ℕ) : ℕ := avx2Layout p

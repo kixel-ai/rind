@@ -125,6 +125,7 @@ proofs/Rind/Aarch64/MlKemSample.lean
 proofs/Rind/Aarch64/MlKemKeygen.lean
 proofs/Rind/Aarch64/MlKemKem.lean
 proofs/Rind/Aarch64/MlKemDecapKey.lean
+proofs/Rind/Aarch64/MlKemApi.lean
 proofs/Rind/Aarch64/GcmKey.lean
 proofs/Rind/Aarch64/HkdfAead.lean
 proofs/Rind/Armv7/QuicDispatch.lean
