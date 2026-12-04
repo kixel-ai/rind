@@ -1751,6 +1751,14 @@ check_quote X86_64/XWingModel xwing_items
 check_quote X86_64/TypesExternal items rind/src/low/x86_64/chacha20.rs 'struct VgState('
 check_quote Aarch64/TypesExternal items rind/src/low/aarch64/chacha20.rs 'struct VgState('
 check_quote Aarch64/FunsExternal items rind/src/low/aarch64/mlkem.rs 'pub(crate) fn mlkem_rej_uniform_vartime('
+sha256x4_items() {
+    items rind/src/low/aarch64/sha256x8.rs 'const WIDTH:' 'fn block('
+    items rind/src/low/generic/sha256_k.rs 'pub(crate) static K:'
+}
+check_quote Aarch64/Sha256x4Model sha256x4_items
+check_quote X86_64/Sha256x8Model items rind/src/low/x86_64/sha256x8.rs \
+    'fn compress(' 'fn transpose(' 'fn add(' 'fn rotr<' 'fn big_sigma0(' 'fn big_sigma1(' \
+    'fn small_sigma0(' 'fn small_sigma1(' 'fn ch(' 'fn maj(' 'const K:'
 check_quote Aarch64/ChaCha20NeonModel items rind/src/low/aarch64/chacha20.rs 'const ROTATE_LEFT_8:' '    fn xor(' \
     'const fn u32_slice_to_uint32x4_t('
 aarch64_aes_gcm_items() {
