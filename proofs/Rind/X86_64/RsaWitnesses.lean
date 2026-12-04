@@ -35,6 +35,29 @@ theorem rsa2048Mont (h : ∃ t, low.x86_64.cpu.HaveBmi2Adx.check = ok (some t)) 
   obtain ⟨t, ht⟩ := h
   exact ⟨some t, ht, rfl, modulus, by decide +kernel, trivial⟩
 
+private def SignatureChecks : Prop :=
+  (∃ e, low.entry.Entry.new_secret = ok e) ∧
+  (∃ e, low.entry.Entry.new_public = ok e) ∧
+  (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = ok (some t)) ∧
+  (∃ t, low.x86_64.cpu.HaveAvx2.check = ok t) ∧
+  low.entry.Entry.assert_held = ok () ∧
+  ∃ t, low.x86_64.sha256_mux.path = ok (.Shaext t)
+
+theorem rsaPkcs1 (hc : SignatureChecks) (hi : IfmaCheckReturns) :
+    hypotheses_of% rsa_pkcs1_sha256_verify_spec := by
+  obtain ⟨secret, pub, ⟨adx, hadx⟩, avx2, held, ⟨sha, hsha⟩⟩ := hc
+  have runs : Runs := ⟨secret, pub, ⟨some adx, hadx⟩, avx2⟩
+  have blocks : Sha256Blocks := ⟨secret, held, .Shaext sha, hsha, trivial⟩
+  let key : high.signature.rsa.PublicKey :=
+    ⟨publicKey, ⟨Array.repeat 1088#usize 0#u8, 0#usize⟩⟩
+  let empty := (Array.repeat 0#usize 0#u8).to_slice
+  have hEmpty : empty.length ≤ maxInput := by unfold maxInput; scalar_tac
+  exact ⟨runs, blocks, key, modulus, 3, loaded,
+    rsa2048_mont_products _ hadx rfl modulus (by decide +kernel), hi, empty, empty, hEmpty, trivial⟩
+
+theorem rsaPss (hc : SignatureChecks) (hi : IfmaCheckReturns) :
+    hypotheses_of% rsa_pss_sha256_verify_spec := rsaPkcs1 hc hi
+
 private def privateKey : mid.rsa_priv.RsaPrivateKey :=
   let iqmp := (p - 1) / 2
   { «public» := publicKey

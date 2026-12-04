@@ -1547,6 +1547,27 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 #guard_msgs in
 #print axioms rsa_signature_from_components_spec
 
+/-- info: rind.x86_64.witness.rsaPkcs1 witnesses rind.x86_64.rsa_pkcs1_sha256_verify_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok (some t)) ∧
+       (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
+         low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+           ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t),
+ ∃ t,
+   low.x86_64.cpu.HaveAvx512ForRsa.check =
+     Aeneas.Std.Result.ok
+       t]; additional axioms: [rind.x86_64.bignum_emontredc_8n_spec,
+ rind.x86_64.bignum_kmul_16_32_spec,
+ rind.x86_64.bignum_kmul_32_64_spec,
+ rind.x86_64.bignum_ksqr_16_32_spec,
+ rind.x86_64.bignum_ksqr_32_64_spec,
+ rind.x86_64.bignum_optsub_spec] -/
+#guard_msgs in
+#check_witness rsa_pkcs1_sha256_verify_spec using witness.rsaPkcs1
+  with [bignum_emontredc_8n_spec, bignum_kmul_16_32_spec, bignum_kmul_32_64_spec,
+    bignum_ksqr_16_32_spec, bignum_ksqr_32_64_spec, bignum_optsub_spec]
+
 /-- info: 'rind.x86_64.rsa_pkcs1_sha256_verify_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -1559,6 +1580,27 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  sha256_compress_blocks_shaext_spec] -/
 #guard_msgs in
 #print axioms rsa_pkcs1_sha256_verify_spec
+
+/-- info: rind.x86_64.witness.rsaPss witnesses rind.x86_64.rsa_pss_sha256_verify_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok (some t)) ∧
+       (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
+         low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+           ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t),
+ ∃ t,
+   low.x86_64.cpu.HaveAvx512ForRsa.check =
+     Aeneas.Std.Result.ok
+       t]; additional axioms: [rind.x86_64.bignum_emontredc_8n_spec,
+ rind.x86_64.bignum_kmul_16_32_spec,
+ rind.x86_64.bignum_kmul_32_64_spec,
+ rind.x86_64.bignum_ksqr_16_32_spec,
+ rind.x86_64.bignum_ksqr_32_64_spec,
+ rind.x86_64.bignum_optsub_spec] -/
+#guard_msgs in
+#check_witness rsa_pss_sha256_verify_spec using witness.rsaPss
+  with [bignum_emontredc_8n_spec, bignum_kmul_16_32_spec, bignum_kmul_32_64_spec,
+    bignum_ksqr_16_32_spec, bignum_ksqr_32_64_spec, bignum_optsub_spec]
 
 /-- info: 'rind.x86_64.rsa_pss_sha256_verify_spec' depends on axioms: [propext,
  Classical.choice,
