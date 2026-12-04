@@ -3,13 +3,13 @@
  *)
 
 (* ========================================================================= *)
-(* aws-lc's bsaes_ctr32_encrypt_blocks, as rind's build emits it.            *)
+(* _bsaes_encrypt8_alt, the eight-block cipher of aws-lc's                   *)
+(* bsaes_ctr32_encrypt_blocks, as rind's build emits it.                     *)
 (* ========================================================================= *)
 
 needs "aarch32/proofs/consttime.ml";;
 needs "armv7/aes_cipher_spec.ml";;
 needs "armv7/bsaes_schedule.ml";;
-needs "armv7/aes_ctr32_spec.ml";;
 
 (* admin/prove writes the code's bytes, from _bsaes_decrypt8 through the end
    of bsaes_ctr32_encrypt_blocks, as rind's release build for

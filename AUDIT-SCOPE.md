@@ -243,7 +243,8 @@ restated as a work list:
    `bn_power5` and `bn_powerx5`, the AVX2 SHA-2, VAES
    AES-GCM, and all of armv7's but its NEON GHASH, its NEON AES's
    `vpaes_set_encrypt_key`, `vpaes_encrypt_key_to_bsaes`, `vpaes_encrypt`,
-   and `vpaes_ctr32_encrypt_blocks` (bsaes and decryption remain unproven),
+   and `vpaes_ctr32_encrypt_blocks` (bsaes, but for its eight-block cipher
+   core `_bsaes_encrypt8_alt`, and decryption remain unproven),
    its SHA-256 (functional and constant-time proofs on every tier), its NEON
    SHA-384/512, and BoringSSL's NEON X25519; rind's structured copy of
    aws-lc's aarch64 ChaCha20-Poly1305, read in its four `.s` files rather
