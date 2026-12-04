@@ -137,24 +137,58 @@ theorem cipher_by8 (ENC : Bool) (hk : low.x86_64.aes.HwKey) (g : low.x86_64.ghas
   simp only at hg
   rcases hg with rfl | ⟨a, rfl⟩ <;> rfl
 
-/-- `tagged_from` with the counter block `j0`, when the dispatcher calls `by8`: GCTR
-from the block after `j0`, and the tag GCTR from `j0` on `gcm_hash` of the AAD
-and ciphertext. -/
-private theorem tagged_from_clmul_spec (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw : List (BitVec 32))
+/-- A cipher branch encrypts or decrypts from the counter after J0, hashing
+the AAD and ciphertext into the supplied GHASH state. -/
+abbrev CipherSpec (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw : List (BitVec 32))
+    (ghash : low.x86_64.ghash.Ghash) (j0 : Quad32) (y0 : Std.Array U8 16#usize) (aad inout : Slice U8) : Prop :=
+  ∃ g out, low.x86_64.aes_gcm.cipher ENC (.Hw hk) ghash y0 aad inout = ok (g, out) ∧
+    g.table = ghash.table ∧ bvs out.val = gctrEncrypt (inc32 j0 1) (bvs inout.val) alg kw ∧
+    toPoly g.current = ghashPoly (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) (toPoly ghash.current)
+      ((padBlocks aad.val ++ padBlocks (if ENC then out.val else inout.val)).map toPoly)
+
+/-- The contract required from the Rust wrapper around a VAES update. The
+wrapper receives the GHASH state after AAD and consumes only the message. -/
+def VaesCipherSpec (ENC : Bool) (kernel : low.x86_64.aes_gcm_vaes.VaesKernel)
+    (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw : List (BitVec 32)) (table : low.x86_64.ghash.GhashTable)
+    (j0 : Quad32) (y0 : Std.Array U8 16#usize) (inout : Slice U8) : Prop :=
+  ∀ c : BitVec 128, ∃ current out,
+    low.x86_64.aes_gcm_vaes.VaesKernel.cipher ENC kernel hk y0 ⟨table, c⟩ inout = ok (⟨table, current⟩, out) ∧
+    bvs out.val = gctrEncrypt (inc32 j0 1) (bvs inout.val) alg kw ∧
+    toPoly current = ghashPoly (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) (toPoly c)
+      ((padBlocks (if ENC then out.val else inout.val)).map toPoly)
+
+/-- Hash AAD before invoking the update and join the two parts of GHASH. -/
+theorem cipher_spec_of_vaes (ENC : Bool) (kernel : low.x86_64.aes_gcm_vaes.VaesKernel)
+    (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw : List (BitVec 32)) (ghash : low.x86_64.ghash.Ghash)
+    (j0 : Quad32) (y0 : Std.Array U8 16#usize) (aad inout : Slice U8)
+    (hg : GhashOf (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) ghash.table)
+    (hvaes : VaesCipherSpec ENC kernel hk alg kw ghash.table j0 y0 inout)
+    (hroute : low.x86_64.aes_gcm.cipher ENC (.Hw hk) ghash y0 aad inout = do
+      let g ← ghash.add aad
+      low.x86_64.aes_gcm_vaes.VaesKernel.cipher ENC kernel hk y0 g inout) :
+    CipherSpec ENC hk alg kw ghash j0 y0 aad inout := by
+  obtain ⟨table, cur⟩ := ghash
+  obtain ⟨pre, haad, hpre⟩ := hg cur aad.val
+  obtain ⟨current, out, hrun, hout, hhash⟩ := hvaes pre
+  refine ⟨⟨table, current⟩, out, ?_, rfl, hout, ?_⟩
+  · rw [hroute, low.x86_64.ghash.Ghash.add, haad, bind_ok, hrun]
+  · rw [hhash, hpre, List.map_append, ghashPoly_append]
+
+/-- Compose any correct cipher branch with the length block and the final
+GCTR block that masks the tag. -/
+theorem tagged_from_of_cipher (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw : List (BitVec 32))
     (hkey : HwKeyIs alg kw hk) (t : low.x86_64.ghash.ClmulTable)
     (ht : TableFor (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t) (table : low.x86_64.ghash.GhashTable)
-    (hg : ClmulOf table t) (j0 : Quad32) (y0 : Std.Array U8 16#usize)
+    (hg : ClmulOf table t ∨ ∃ a, table = .Avx512 a ∧ a.clmul = t) (j0 : Quad32) (y0 : Std.Array U8 16#usize)
     (hy : loadBytes y0.val = reverseBytesQuad32 j0) (aad inout : Slice U8) (hin : inout.length < 2 ^ 61)
-    (hroute : low.x86_64.aes_gcm.cipher ENC (.Hw hk) ⟨table, 0⟩ y0 aad inout =
-      low.x86_64.aes_gcm.by8 ENC hk t ⟨table, 0⟩ y0 aad inout) :
+    (hroute : CipherSpec ENC hk alg kw ⟨table, 0⟩ j0 y0 aad inout) :
     low.x86_64.aes_gcm.tagged_from ENC (.Hw hk) table y0 aad inout ⦃ r =>
       r.2.length = inout.length ∧
       bvs r.2.val = gctrEncrypt (inc32 j0 1) (bvs inout.val) alg kw ∧
       bvs r.1.val = gctrEncrypt j0 (leQuad32ToBytes (gcmHash (aesEncrypt alg kw (mkfour 0 0 0 0)) (bvs aad.val)
         (bvs (if ENC then r.2.val else inout.val)))) alg kw ⦄ := by
   set hLE := aesEncrypt alg kw (mkfour 0 0 0 0)
-  obtain ⟨g, out, h8, hgt, hout, hgh⟩ := by8_spec ENC hk alg kw hkey (polyLE hLE) (small_toPoly _) t ht
-    ⟨table, 0⟩ hg j0 y0 hy aad inout
+  obtain ⟨g, out, h8, hgt, hout, hgh⟩ := hroute
   have hlen : out.length = inout.length := by
     have := congrArg List.length hout
     rw [List.length_map, length_gctrEncrypt, List.length_map] at this
@@ -165,9 +199,9 @@ private theorem tagged_from_clmul_spec (ENC : Bool) (hk : low.x86_64.aes.HwKey) 
     · rfl
   unfold low.x86_64.aes_gcm.tagged_from
   simp only [low.x86_64.ghash.Ghash.new, low.x86_64.ghash.zero, core.core_arch.x86.sse2._mm_setzero_si128,
-    bind_ok, hroute, h8, uncurry_apply_pair]
+    bind_ok, h8, uncurry_apply_pair]
   apply WP.spec_bind (add_lengths_spec g t (polyLE hLE) (small_toPoly _) ht
-    (.inl (by rw [hgt]; exact hg)) _ _
+    (by rw [hgt]; exact hg) _ _
     (by rw [Slice.len_val, hlen]; exact hin))
   rintro g' ⟨-, hg'⟩
   simp only [hw_encrypt_block hk alg kw hkey, bind_ok, low.x86_64.ghash.Ghash.tag, byte_reverse_eq,
@@ -175,6 +209,18 @@ private theorem tagged_from_clmul_spec (ENC : Bool) (hk : low.x86_64.aes.HwKey) 
   refine ⟨hlen, hout, ?_⟩
   rw [store_bytes, gctr_block, ← hy, gcmHash_eq hLE aad.val _ g'.current ?_]
   rw [hg', hgh, toPoly_zero, Slice.len_val, Slice.len_val, hc]
+
+private theorem cipher_spec_of_by8 (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algorithm)
+    (kw : List (BitVec 32)) (hkey : HwKeyIs alg kw hk) (t : low.x86_64.ghash.ClmulTable)
+    (ht : TableFor (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t) (table : low.x86_64.ghash.GhashTable)
+    (hg : ClmulOf table t) (j0 : Quad32) (y0 : Std.Array U8 16#usize)
+    (hy : loadBytes y0.val = reverseBytesQuad32 j0) (aad inout : Slice U8)
+    (hroute : low.x86_64.aes_gcm.cipher ENC (.Hw hk) ⟨table, 0⟩ y0 aad inout =
+      low.x86_64.aes_gcm.by8 ENC hk t ⟨table, 0⟩ y0 aad inout) :
+    CipherSpec ENC hk alg kw ⟨table, 0⟩ j0 y0 aad inout := by
+  unfold CipherSpec
+  rw [hroute]
+  exact by8_spec ENC hk alg kw hkey _ (small_toPoly _) t ht ⟨table, 0⟩ hg j0 y0 hy aad inout
 
 /-- `tagged_from` with the counter block `j0`, on a table `by8` takes: GCTR
 from the block after `j0`, and the tag GCTR from `j0` on `gcm_hash` of the AAD
@@ -189,8 +235,37 @@ theorem tagged_from_spec (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algorit
       bvs r.2.val = gctrEncrypt (inc32 j0 1) (bvs inout.val) alg kw ∧
       bvs r.1.val = gctrEncrypt j0 (leQuad32ToBytes (gcmHash (aesEncrypt alg kw (mkfour 0 0 0 0)) (bvs aad.val)
         (bvs (if ENC then r.2.val else inout.val)))) alg kw ⦄ :=
-  tagged_from_clmul_spec ENC hk alg kw hkey t ht table hg.clmulOf j0 y0 hy aad inout hin
-    (cipher_by8 ENC hk ⟨table, 0⟩ t hg y0 aad inout)
+  tagged_from_of_cipher ENC hk alg kw hkey t ht table (.inl hg.clmulOf) j0 y0 hy aad inout hin
+    (cipher_spec_of_by8 ENC hk alg kw hkey t ht table hg.clmulOf j0 y0 hy aad inout
+      (cipher_by8 ENC hk ⟨table, 0⟩ t hg y0 aad inout))
+
+private theorem vaes_avx2_min :
+    low.x86_64.aes_gcm.VAES_AVX2_MINIMUM_CIPHER_LEN = ok 256#usize := by
+  have h : low.x86_64.aes_gcm.VAES_AVX2_MINIMUM_CIPHER_LEN ⦃ i => i.val = 256 ⦄ := by
+    unfold low.x86_64.aes_gcm.VAES_AVX2_MINIMUM_CIPHER_LEN
+    step*
+  revert h
+  generalize low.x86_64.aes_gcm.VAES_AVX2_MINIMUM_CIPHER_LEN = r
+  intro h
+  cases r <;> simp_all
+  exact UScalar.eq_of_val_eq (by assumption)
+
+/-- The AVX2 dispatcher uses its update wrapper from 256 bytes and by-8
+below. Only the long branch needs the wrapper contract. -/
+theorem cipher_avx2_dispatch (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algorithm)
+    (kw : List (BitVec 32)) (hkey : HwKeyIs alg kw hk) (t : low.x86_64.ghash.ClmulTable)
+    (ht : TableFor (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t)
+    (vaes : low.x86_64.aes_gcm_vaes.VaesKernel) (vale : low.x86_64.aes_gcm_avx.AvxKernel)
+    (j0 : Quad32) (y0 : Std.Array U8 16#usize) (hy : loadBytes y0.val = reverseBytesQuad32 j0)
+    (aad inout : Slice U8)
+    (hvaes : 256#usize ≤ inout.len → VaesCipherSpec ENC vaes hk alg kw (.VaesAvx2 t vaes vale) j0 y0 inout) :
+    CipherSpec ENC hk alg kw ⟨.VaesAvx2 t vaes vale, 0⟩ j0 y0 aad inout := by
+  have hc : ClmulOf (.VaesAvx2 t vaes vale) t := .inr (.inr ⟨vaes, vale, rfl⟩)
+  by_cases h : 256#usize ≤ inout.len
+  · apply cipher_spec_of_vaes ENC vaes hk alg kw _ j0 y0 aad inout (hc.ghashOf (small_toPoly _) ht) (hvaes h)
+    simp only [low.x86_64.aes_gcm.cipher, vaes_avx2_min, bind_ok, ite_eq_left h]
+  · apply cipher_spec_of_by8 ENC hk alg kw hkey t ht _ hc j0 y0 hy aad inout
+    simp only [low.x86_64.aes_gcm.cipher, vaes_avx2_min, bind_ok, ite_eq_right h]
 
 /-- The AVX2 tier's short-message path through `tagged_from` is Vale's GCTR
 and GHASH, using the PCLMULQDQ table derived from the VAES key table. -/
@@ -209,17 +284,10 @@ theorem tagged_from_avx2_short_spec (ENC : Bool) (hk : low.x86_64.aes.HwKey) (al
     have h : inout.len.val < 256 := hshort
     rw [Slice.len_val] at h
     omega
-  apply tagged_from_clmul_spec ENC hk alg kw hkey t ht _ (.inr (.inr ⟨vaes, vale, rfl⟩)) j0 y0 hy aad inout hin
-  have hmin : low.x86_64.aes_gcm.VAES_AVX2_MINIMUM_CIPHER_LEN = ok 256#usize := by
-    have h : low.x86_64.aes_gcm.VAES_AVX2_MINIMUM_CIPHER_LEN ⦃ i => i.val = 256 ⦄ := by
-      unfold low.x86_64.aes_gcm.VAES_AVX2_MINIMUM_CIPHER_LEN
-      step*
-    revert h
-    generalize low.x86_64.aes_gcm.VAES_AVX2_MINIMUM_CIPHER_LEN = r
-    intro h
-    cases r <;> simp_all
-    exact UScalar.eq_of_val_eq (by assumption)
-  simp only [low.x86_64.aes_gcm.cipher, hmin, bind_ok, ite_eq_right (not_le_of_gt hshort)]
+  have hc : ClmulOf (.VaesAvx2 t vaes vale) t := .inr (.inr ⟨vaes, vale, rfl⟩)
+  apply tagged_from_of_cipher ENC hk alg kw hkey t ht _ (.inl hc) j0 y0 hy aad inout hin
+  exact cipher_avx2_dispatch ENC hk alg kw hkey t ht vaes vale j0 y0 hy aad inout
+    (fun h => (not_le_of_gt hshort h).elim)
 
 /-! ## `tagged`, `seal`, and `open` -/
 
@@ -541,13 +609,15 @@ theorem aes_gcm_decrypt_by8 (he : ∃ e, low.entry.Entry.new_secret = ok e)
   apply aes_gcm_decrypt_tagged he hheld alg kw hk gh nonce aad inout tag hv (vg_by8 _ _ _ hgt _)
   exact fun hin y0 hy => tagged_from_spec false hk alg kw hhk t ht gh hgt _ y0 hy aad inout hin
 
-/-- A short AVX2 seal composes the by-8 path with the public length checks. -/
-theorem aes_gcm_encrypt_avx2_short (he : ∃ e, low.entry.Entry.new_secret = ok e) (alg : Algorithm)
+/-- AVX2 sealing from by-8 and the long-message wrapper contract. -/
+theorem aes_gcm_encrypt_avx2 (he : ∃ e, low.entry.Entry.new_secret = ok e) (alg : Algorithm)
     (kw : List (BitVec 32)) (hk : low.x86_64.aes.HwKey) (t : low.x86_64.ghash.ClmulTable)
     (vaes : low.x86_64.aes_gcm_vaes.VaesKernel) (kernel : low.x86_64.aes_gcm_avx.AvxKernel)
     (hkey : HwKeyIs alg kw hk) (ht : TableFor (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t)
     (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) (tag : Std.Array U8 16#usize)
-    (hshort : inout.len < 256#usize) :
+    (hvaes : ∀ (j0 : Quad32) (y0 : Std.Array U8 16#usize),
+      loadBytes y0.val = reverseBytesQuad32 j0 → 256#usize ≤ inout.len →
+      VaesCipherSpec true vaes hk alg kw (.VaesAvx2 t vaes kernel) j0 y0 inout) :
     mid.aes_gcm.AesGcm.encrypt ⟨.Hw hk, .VaesAvx2 t vaes kernel⟩ nonce aad inout tag ⦃ r =>
       if 2 ^ 61 ≤ aad.length ∨ 2 ^ 36 - 32 < inout.length then
         r.1 = .Err .WrongLength ∧ r.2.1 = inout ∧ r.2.2 = tag
@@ -558,18 +628,22 @@ theorem aes_gcm_encrypt_avx2_short (he : ∃ e, low.entry.Entry.new_secret = ok 
   · apply WP.spec_mono (vale_avx2_select true hk t vaes kernel aad inout)
     cases hk <;> simp
   · exact (WP.spec_ok _).2 rfl
-  · exact fun _ y0 hy => tagged_from_avx2_short_spec true hk alg kw hkey t ht vaes kernel _ y0 hy aad inout hshort
+  · intro hmsg y0 hy
+    apply tagged_from_of_cipher true hk alg kw hkey t ht _ (.inl (.inr (.inr ⟨vaes, kernel, rfl⟩)))
+      _ y0 hy aad inout hmsg
+    exact cipher_avx2_dispatch true hk alg kw hkey t ht vaes kernel _ y0 hy aad inout (hvaes _ y0 hy)
 
-/-- A short AVX2 open takes Vale's prepared kernel when selected, and otherwise
-takes by-8. The length checks and authentication outcome are AES-GCM's. -/
-theorem aes_gcm_decrypt_avx2_short (he : ∃ e, low.entry.Entry.new_secret = ok e)
+/-- AVX2 opening through Vale, by-8, and the long-message wrapper contract. -/
+theorem aes_gcm_decrypt_avx2 (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (hheld : low.entry.Entry.assert_held = ok ()) (alg : Algorithm)
     (kw : List (BitVec 32)) (hk : low.x86_64.aes.HwKey) (t : low.x86_64.ghash.ClmulTable)
     (vaes : low.x86_64.aes_gcm_vaes.VaesKernel) (kernel : low.x86_64.aes_gcm_avx.AvxKernel)
     (hkey : HwKeyIs alg kw hk) (hvale : alg ≠ .AES_192 → KernelKeys alg hk kw kernel)
     (ht : TableFor (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t)
     (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) (tag : Std.Array U8 16#usize)
-    (hshort : inout.len < 256#usize) :
+    (hvaes : ∀ (j0 : Quad32) (y0 : Std.Array U8 16#usize),
+      loadBytes y0.val = reverseBytesQuad32 j0 → 256#usize ≤ inout.len →
+      VaesCipherSpec false vaes hk alg kw (.VaesAvx2 t vaes kernel) j0 y0 inout) :
     mid.aes_gcm.AesGcm.decrypt ⟨.Hw hk, .VaesAvx2 t vaes kernel⟩ nonce aad inout tag ⦃ r =>
       if 2 ^ 61 ≤ aad.length ∨ 2 ^ 36 - 32 < inout.length then
         r.1 = .Err .WrongLength ∧ r.2 = inout
@@ -578,11 +652,9 @@ theorem aes_gcm_decrypt_avx2_short (he : ∃ e, low.entry.Entry.new_secret = ok 
           (bvs tag.val)
         if out.2 then r.1 = .Ok () ∧ bvs r.2.val = out.1
         else r.1 = .Err .DecryptFailed ∧ r.2.val = List.replicate inout.length 0#u8 ⦄ := by
-  have hin : inout.length < 256 := by
-    have h : inout.len.val < 256 := hshort
-    rwa [Slice.len_val] at h
-  by_cases hv : aad.length < 2 ^ 32 ∧ alg ≠ .AES_192
-  · apply WP.spec_mono (aes_gcm_decrypt_avx2_vale he alg kw hk t vaes kernel (hvale hv.2) nonce aad inout tag hv.1 hin)
+  by_cases hv : aad.length < 2 ^ 32 ∧ alg ≠ .AES_192 ∧ inout.length < 256
+  · apply WP.spec_mono (aes_gcm_decrypt_avx2_vale he alg kw hk t vaes kernel
+      (hvale hv.2.1) nonce aad inout tag hv.1 hv.2.2)
     intro r hr
     rw [ite_eq_right (by omega)]
     exact hr
@@ -592,9 +664,12 @@ theorem aes_gcm_decrypt_avx2_short (he : ∃ e, low.entry.Entry.new_secret = ok 
       cases hk with
       | Aes192 k => exact ho
       | Aes128 k | Aes256 k =>
-        exact ho.trans (ite_eq_right (fun ⟨_, ha, _⟩ => hv ⟨ha, by rw [hkey.1]; decide⟩))
+        exact ho.trans (ite_eq_right (fun ⟨_, ha, hi⟩ => hv ⟨ha, by rw [hkey.1]; decide, hi⟩))
     · exact (WP.spec_ok _).2 rfl
-    · exact fun _ y0 hy => tagged_from_avx2_short_spec false hk alg kw hkey t ht vaes kernel _ y0 hy aad inout hshort
+    · intro hmsg y0 hy
+      apply tagged_from_of_cipher false hk alg kw hkey t ht _ (.inl (.inr (.inr ⟨vaes, kernel, rfl⟩)))
+        _ y0 hy aad inout hmsg
+      exact cipher_avx2_dispatch false hk alg kw hkey t ht vaes kernel _ y0 hy aad inout (hvaes _ y0 hy)
 
 /-- On Vale's tier, `seal` and `open` decline its routines for AAD or
 messages of 2^32 bytes or more, and `seal` for messages under 129 bytes. -/

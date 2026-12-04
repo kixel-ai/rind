@@ -8,6 +8,99 @@ open rind.x86_64.aesgcmavx2asm (roundAddr schedule_loop cmp_eq shiftRows_subByte
 
 namespace rind.x86_64.aesgcmavx512asm
 
+private def counterMask : Quad32 := 0x000102030405060708090a0b0c0d0e0f#128
+
+private def ctrLanes : BitVec 512 := (0#96 ++ 3#32) ++ (0#96 ++ 2#32) ++ (0#96 ++ 1#32) ++ 0#128
+
+private theorem static_mask : Rind.X86_64.static128 bswapMask = some counterMask := rfl
+private theorem static_poly : Rind.X86_64.static128 gfpoly = some gfv := rfl
+private theorem static_inc : Rind.X86_64.static128 inc4blocks = some (0#96 ++ 4#32) := rfl
+private theorem static_pattern : Rind.X86_64.static512 ctrPattern = some ctrLanes := rfl
+
+private theorem zlane_arithFlags (s : G) (x : BitVec 64) (cf ofl : Bool) (v : XReg) (i : Nat) :
+    (arithFlags s x cf ofl).zlane v i = s.zlane v i := rfl
+
+private theorem setZH_frame (s : G) (r : HReg) (a b c d : Quad32) :
+    (s.setZH r a b c d).gpr = s.gpr ∧ (s.setZH r a b c d).rd = s.rd ∧
+    (s.setZH r a b c d).wr = s.wr ∧ (s.setZH r a b c d).mem = s.mem :=
+  ⟨rfl, rfl, rfl, rfl⟩
+
+private theorem zlane_setZH (s : G) (r : HReg) (a b c d : Quad32) (v : XReg) (i : Nat) :
+    (s.setZH r a b c d).zlane v i = s.zlane v i := by rfl
+
+private theorem lane_setZH (s : G) (r : HReg) (a b c d : Quad32) (v : XReg) (i : Nat) :
+    (s.setZH r a b c d).lane v i = s.lane v i := by rfl
+
+private theorem shuffle_counter (x : Quad32) : ZBinOp.vpshufb.sse.eval x counterMask = reverseBytesQuad32 x :=
+  vaes.pshufb_bswap x
+
+private theorem init_counter (x : Quad32) (i : Nat) (hi : i < 4) :
+    ZBinOp.vpaddd.sse.eval x (ctrLanes.extractLsb' (128 * i) 128) = inc32 x i := by
+  have h : ctrLanes.extractLsb' (128 * i) 128 = (0#96 ++ BitVec.ofNat 32 i) := by
+    interval_cases i <;> decide +kernel
+  rw [h]
+  exact vaes.paddd_inc32 x i
+
+/-- The entry instructions shared by encryption and decryption prepare the
+counter lanes, key broadcasts, and initial accumulator after saving r12. -/
+theorem setup (ENC : Bool) (s : S)
+    (hs : InRegions (s.vg.rd ++ s.vg.wr) (s.vg.gpr .r8 + 16) 16)
+    (hc : InRegions (s.vg.rd ++ s.vg.wr) (s.vg.gpr .r8) 16)
+    (hk : InRegions (s.vg.rd ++ s.vg.wr) (s.vg.gpr .rcx) 16)
+    (hl : InRegions (s.vg.rd ++ s.vg.wr) (s.vg.gpr .rcx + s.vg.gpr .rsi * 4 + 96) 16) :
+    ∃ out trace, execBlock I ((if ENC then EncUpdate.begin else DecUpdate.begin).drop 1) s = some (out, trace) ∧
+      out.vg.mem = s.vg.mem ∧ out.vg.rd = s.vg.rd ∧ out.vg.wr = s.vg.wr ∧
+      out.vg.mxcsr = s.vg.mxcsr ∧ out.lo = s.lo ∧
+      out.vg.gpr .r12 = s.vg.gpr .r8 + 16 ∧ out.vg.gpr .r10 = s.vg.gpr .rsi ∧
+      out.vg.gpr .rsi = s.vg.gpr .rdi ∧ out.vg.gpr .r11 = s.vg.gpr .rcx + s.vg.gpr .rsi * 4 + 96 ∧
+      (∀ r, r ≠ .r12 → r ≠ .r10 → r ≠ .rsi → r ≠ .r11 → out.vg.gpr r = s.vg.gpr r) ∧
+      out.vg.zlane .xmm10 0 = reverseBytesQuad32 (s.vg.mem.readW (s.vg.gpr .r8 + 16) 128) ∧
+      (∀ i < 4, out.vg.zlane .xmm8 i = counterMask ∧ out.vg.vz (.hi .xmm31) i = gfv ∧
+        out.vg.zlane .xmm11 i = 0#96 ++ 4#32 ∧
+        out.vg.zlane .xmm12 i = inc32 (reverseBytesQuad32 (s.vg.mem.readW (s.vg.gpr .r8) 128)) i ∧
+        out.vg.zlane .xmm13 i = s.vg.mem.readW (s.vg.gpr .rcx) 128 ∧
+        out.vg.zlane .xmm14 i = s.vg.mem.readW (s.vg.gpr .rcx + s.vg.gpr .rsi * 4 + 96) 128) ∧
+      out.vg.cf = some (decide ((s.vg.gpr .rdx).toNat < 256)) ∧
+      out.vg.zf = some (s.vg.gpr .rdx - 256 == 0) := by
+  have he : (if ENC then EncUpdate.begin else DecUpdate.begin) = EncUpdate.begin := by cases ENC <;> rfl
+  rw [he]
+  change InRegions (s.vg.rd ++ s.vg.wr) (s.vg.gpr .r8 + 16#64) 16 at hs
+  change InRegions (s.vg.rd ++ s.vg.wr) (s.vg.gpr .rcx + s.vg.gpr .rsi * 4#64 + 96#64) 16 at hl
+  refine ⟨?_, ?_, ?_, ?_⟩
+  pick_goal 3
+  · run_block [EncUpdate.begin, List.drop_succ_cons, List.drop_zero, m, ms, v, State.ea,
+      static_mask, static_poly, static_inc, static_pattern, Rind.X86_64.zbinWith,
+      gpr_setReg, setV_gpr, vexec_gpr, setZ_gpr, zvexec_gpr, (setZH_frame _ _ _ _ _ _).1,
+      show BitVec.ofInt 64 0 = 0#64 from rfl, show BitVec.ofInt 64 16 = 16#64 from rfl,
+      show BitVec.ofInt 64 96 = 96#64 from rfl, reduceCtorEq, ↓reduceIte,
+      show ∀ x : BitVec 64, x + 0#64 = x from BitVec.add_zero,
+      readSrc, srcAddrs, execAlu, Option.bind_some,
+      State.load128, rd_setReg, wr_setReg, mem_setReg, vexec_rd, vexec_wr, vexec_mem,
+      setV_rd, setV_wr, setV_mem, setZ_rd, setZ_wr, setZ_mem, zvexec_rd, zvexec_wr, zvexec_mem,
+      (setZH_frame _ _ _ _ _ _).2.1, (setZH_frame _ _ _ _ _ _).2.2.1, (setZH_frame _ _ _ _ _ _).2.2.2,
+      hs, hc, hk, hl, ite_true]
+    rfl
+  · refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_, ?_, ?_, rfl, rfl⟩
+    · intro r h12 h10 hsi h11
+      simp only [gpr_arithFlags, gpr_setReg, vexec_gpr, setV_gpr, setZ_gpr, zvexec_gpr,
+        (setZH_frame _ _ _ _ _ _).1, h12, h10, hsi, h11, ↓reduceIte]
+    · zlanes [zlane_arithFlags, zlane_setReg, Rind.X86_64.ZVOp.exec, zlane_setZH, lane_setZH,
+        counterMask, vaes.pshufb_bswap]
+      rfl
+    · intro i hi
+      refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+      case refine_2 =>
+        change (s.vg.setZH .xmm31 gfv gfv gfv gfv).zlaneH .xmm31 i = gfv
+        interval_cases i <;>
+          simp only [State.zlaneH, State.setZH, Nat.reduceLT, ↓reduceIte, Nat.reduceSub, Nat.reduceMul,
+            ext_lo128, ext_hi128]
+      all_goals
+        interval_cases i <;>
+          zlanes [zlane_arithFlags, zlane_setReg, zlane_setZH, lane_setZH, Rind.X86_64.ZVOp.exec,
+            shuffle_counter, init_counter _ 0 (by decide), init_counter _ 1 (by decide),
+            init_counter _ 2 (by decide), init_counter _ 3 (by decide)] <;>
+          rfl
+
 /-- The common transformations before the first and subsequent 16-block batches. -/
 def counterBatch : List Ins := EncUpdate.cryptLoop4x.take 12
 

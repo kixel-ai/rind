@@ -1749,6 +1749,8 @@ aes_gcm_items() {
     items rind/src/low/x86_64/aes.rs '    pub(crate) fn round_keys_512(&self)' 'impl RoundKeys512 {'
     items rind/src/low/x86_64/aes_gcm.rs 'fn _cipher_avx512<' 'impl Counter512 {' 'const COUNTER_512_4:' \
         'const BYTESWAP_512:' 'const BYTESWAP_512_EPI64:'
+    items rind/src/low/x86_64/aes_gcm_vaes.rs '    pub(crate) fn cipher<const ENC' 'struct State(' 'fn add_to_counter('
+    items rind/src/low/x86_64/ghash.rs '    pub(crate) fn xi(' '    pub(crate) fn set_xi('
 }
 check_quote X86_64/AesGcmModel aes_gcm_items
 xwing_items() {

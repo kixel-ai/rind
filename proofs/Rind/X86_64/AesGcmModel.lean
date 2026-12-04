@@ -831,6 +831,113 @@ const BYTESWAP_512_EPI64: __m512i = unsafe {
     ])
 };
 
+    pub(crate) fn cipher<const ENC: bool>(
+        &self,
+        key: &HwKey,
+        y0: &[u8; 16],
+        ghash: &mut Ghash<'_>,
+        inout: &mut [u8],
+    ) {
+        // The AVX2 kernels take only whole blocks, so a partial last one is
+        // done here; the AVX-512 kernels mask it.
+        let bulk = match self.width {
+            Width::Avx2(_) => inout.len() & !15,
+            Width::Avx512(_) => inout.len(),
+        };
+        let (bulk, partial) = inout.split_at_mut(bulk);
+        let mut state = State([add_to_counter(y0, 1), ghash.xi()]);
+
+        if !bulk.is_empty() {
+            let (inout, len, aes_key, htable) = (
+                bulk.as_mut_ptr(),
+                bulk.len(),
+                key.as_aes_key(),
+                &self.htable,
+            );
+            // SAFETY: `inout` is `len` readable and writable bytes, which the
+            // kernels support in place, `aes_key` is an `AES_KEY` of a
+            // `key.key_len()`-byte key, whose last round key the kernels find
+            // from that length, and the token proves the CPU has the kernel's
+            // features. `len` is a multiple of 16 for the AVX2 kernels.
+            unsafe {
+                match (self.width, ENC) {
+                    (Width::Avx2(_), true) => {
+                        asm_call!(unsafe extern "sysv64" aes_gcm_enc_update_vaes_avx2(
+                            inout, key.key_len(), len, aes_key, &mut state, htable,
+                        ))
+                    }
+                    (Width::Avx2(_), false) => {
+                        asm_call!(unsafe extern "sysv64" aes_gcm_dec_update_vaes_avx2(
+                            inout, key.key_len(), len, aes_key, &mut state, htable,
+                        ))
+                    }
+                    (Width::Avx512(_), true) => {
+                        asm_call!(unsafe extern "sysv64" aes_gcm_enc_update_vaes_avx512(
+                            inout, key.key_len(), len, aes_key, &mut state, htable,
+                        ))
+                    }
+                    (Width::Avx512(_), false) => {
+                        asm_call!(unsafe extern "sysv64" aes_gcm_dec_update_vaes_avx512(
+                            inout, key.key_len(), len, aes_key, &mut state, htable,
+                        ))
+                    }
+                }
+            }
+            ghash.set_xi(&state.0[1]);
+        }
+
+        if !partial.is_empty() {
+            // The kernel took `bulk.len() / 16` counter blocks, modulo 2^32
+            // as GCM increments them. The first is read back from `state`:
+            // carried across the call in a register instead, it cost a
+            // 1350-byte seal 1.5% on Arrow Lake.
+            let ivec = &state.0[0];
+            let keystream = key.encrypt_block(&add_to_counter(ivec, (bulk.len() / 16) as u32));
+            if !ENC {
+                ghash.add(partial);
+            }
+            for (b, k) in partial.iter_mut().zip(keystream) {
+                *b ^= k;
+            }
+            if ENC {
+                ghash.add(partial);
+            }
+        }
+    }
+
+struct State([[u8; 16]; 2]);
+
+fn add_to_counter(block: &[u8; 16], n: u32) -> [u8; 16] {
+    let [.., a, b, c, d] = *block;
+    let ctr = u32::from_be_bytes([a, b, c, d]).wrapping_add(n);
+    let mut out = [0u8; 16];
+    // SAFETY: every x86_64 CPU has SSE2, and `block` and `out` are 16
+    // readable and writable bytes. One vector store, so the kernel's 16-byte
+    // load of it is forwarded.
+    unsafe {
+        let v = _mm_and_si128(
+            _mm_loadu_si128(block.as_ptr().cast()),
+            _mm_set_epi32(0, -1, -1, -1),
+        );
+        let ctr = _mm_slli_si128(_mm_cvtsi32_si128(i32::from_le_bytes(ctr.to_be_bytes())), 12);
+        _mm_storeu_si128(out.as_mut_ptr().cast(), _mm_or_si128(v, ctr));
+    }
+    out
+}
+
+    pub(crate) fn xi(&self) -> [u8; 16] {
+        let mut xi = [0u8; 16];
+        // SAFETY: every x86_64 CPU has SSE2, and `xi` is 16 writable bytes.
+        // One vector store, so the kernels' 16-byte load of it is forwarded.
+        unsafe { _mm_storeu_si128(xi.as_mut_ptr().cast(), byte_reverse(self.current)) };
+        xi
+    }
+
+    pub(crate) fn set_xi(&mut self, xi: &[u8; 16]) {
+        // SAFETY: every x86_64 CPU has SSE2, and `xi` is 16 readable bytes
+        self.current = byte_reverse(unsafe { _mm_loadu_si128(xi.as_ptr().cast()) });
+    }
+
 ```
 
 The model departs from the Rust in these ways, and adds no axiom:
@@ -1471,17 +1578,63 @@ def low.x86_64.aes_gcm._cipher_avx512 (ENC : Bool) (key : low.x86_64.aes.HwKey)
     ok ({ ghash with current }, head ++ tail_out)
   if h : out.length ≤ Usize.max then ok (ghash, Slice.from out h) else fail .panic
 
-/-! The other AES-GCM kernels, which no theorem here is about. -/
+/-! The VAES wrapper and its assembly boundary. -/
+
+/-- The four naked calls selected by width and direction. Both counter and
+accumulator are passed in memory byte order. The results include the counter
+read back from the same state, the new accumulator, and the in-place data. -/
+opaque low.x86_64.aes_gcm_vaes.VaesKernel.update
+    (ENC : Bool) (kernel : low.x86_64.aes_gcm_vaes.VaesKernel) (key : low.x86_64.aes.HwKey)
+    (counter xi : BitVec 128) (bulk : List U8) : Result (BitVec 128 × BitVec 128 × List U8)
+
+/-- The first twelve bytes are unchanged and `n` is added modulo 2³² to the
+last four bytes, interpreted as a big-endian word. The Rust cast to `u32`
+and the wrapping addition have the same modulus. -/
+def low.x86_64.aes_gcm_vaes.addToCounter (block : BitVec 128) (n : Nat) : BitVec 128 :=
+  rind.vale.reverseBytesQuad32 (rind.vale.inc32 (rind.vale.reverseBytesQuad32 block) n)
+
+/-- The AES-CTR continuation for the bytes left by the AVX2 update. -/
+def low.x86_64.aes_gcm_vaes.VaesKernel.tail (key : low.x86_64.aes.HwKey) (counter : BitVec 128)
+    (restBytes : List U8) : Result (List U8) := do
+  let (first, rounds, last) := key.round_keys
+  let mask ← low.x86_64.aes_gcm.encrypt counter first rounds last
+  ok (restBytes.zipWith (fun b k => ⟨b.bv ^^^ k.bv⟩) (low.x86_64.aes_gcm.bytes mask))
+
+/-- The AVX2 kernel consumes only whole blocks, and the AVX-512 kernel
+also consumes the remaining bytes. -/
+def low.x86_64.aes_gcm_vaes.VaesKernel.bulkLen (kernel : low.x86_64.aes_gcm_vaes.VaesKernel) (len : Nat) : Nat :=
+  match kernel.width with
+  | .Avx2 _ => 16 * (len / 16)
+  | .Avx512 _ => len
+
+/-- `VaesKernel::cipher`, leaving only the naked update opaque. -/
+def low.x86_64.aes_gcm_vaes.VaesKernel.cipher
+    (ENC : Bool) (kernel : low.x86_64.aes_gcm_vaes.VaesKernel) (key : low.x86_64.aes.HwKey)
+    (y0 : Std.Array U8 16#usize) (ghash : low.x86_64.ghash.Ghash) (inout : Slice U8) :
+    Result (low.x86_64.ghash.Ghash × Slice U8) := do
+  let len := kernel.bulkLen inout.length
+  let bulk := inout.val.take len
+  let restBytes := inout.val.drop len
+  let ctr := low.x86_64.aes_gcm_vaes.addToCounter (loadBytes y0.val) 1
+  let updated : Result (BitVec 128 × BitVec 128 × List U8) := if bulk.isEmpty then
+      ok (ctr, rind.vale.reverseBytesQuad32 ghash.current, [])
+    else
+      kernel.update ENC key ctr (rind.vale.reverseBytesQuad32 ghash.current) bulk
+  let (ivec, xi, head) ← updated
+  let g : low.x86_64.ghash.Ghash := { ghash with current := rind.vale.reverseBytesQuad32 xi }
+  let finished : Result (low.x86_64.ghash.Ghash × List U8) := if restBytes.isEmpty then ok (g, head) else do
+    let suffix ← low.x86_64.aes_gcm_vaes.VaesKernel.tail key
+      (low.x86_64.aes_gcm_vaes.addToCounter ivec (bulk.length / 16)) restBytes
+    let next ← g.addBytes (if ENC then suffix else restBytes)
+    ok (next, head ++ suffix)
+  let (final, out) ← finished
+  if h : out.length ≤ Usize.max then ok (final, Slice.from out h) else fail .panic
+
+/-! The other AES-GCM kernel, which no theorem here is about. -/
 
 opaque low.x86_64.aes_gcm.composed
   (ENC : Bool) :
   low.x86_64.aes.AesKey → low.x86_64.ghash.Ghash → Std.Array U8 16#usize → Slice U8 → Slice U8 →
     Result (low.x86_64.ghash.Ghash × Slice U8)
-
-
-opaque low.x86_64.aes_gcm_vaes.VaesKernel.cipher
-  (ENC : Bool) :
-  low.x86_64.aes_gcm_vaes.VaesKernel → low.x86_64.aes.HwKey → Std.Array U8 16#usize →
-    low.x86_64.ghash.Ghash → Slice U8 → Result (low.x86_64.ghash.Ghash × Slice U8)
 
 end rind.x86_64

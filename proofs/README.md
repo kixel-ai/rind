@@ -2172,28 +2172,32 @@ and `_mul_tail`:
   (`by8_spec_of`, by-8 over any table whose `Ghash::add` is the Horner rule, `GhashOf`);
 - `tagged_from_avx512_spec`: on those paths, `tagged_from` gives
   `tagged_from_spec`'s ciphertext and tag;
-- `aes_gcm_encrypt_avx512_fallback` and `aes_gcm_decrypt_avx512_fallback`:
-  when both assembly dispatches decline, the mid-level methods enforce
-  the length limits and use by-8 or by-16. An open clears the buffer when
-  the tag fails authentication.
+- `cipher_avx512_dispatch`: the generated Zen 5 selector composes the
+  by-8, by-16, and BoringSSL VAES branches given the VAES wrapper contract.
 
 They take the tier's key powers as hypotheses: `Avx512Powers`, that
 `VaesKernel::powers` gives the key's first 16 powers, and `TableFor` of the
 PCLMULQDQ table `from_powers` builds from them. `Rind/X86_64/VaesKey.lean`
 proves both at construction. On the AVX2 tier,
 `Rind/X86_64/AesGcmClmul.lean` proves the by-8 dispatch and tag below 256
-bytes (`tagged_from_avx2_short_spec`). `aes_gcm_encrypt_avx2_short` and
-`aes_gcm_decrypt_avx2_short` compose the mid-level methods in that range,
-including the open branch where `vale_avx2_select` selects Vale.
+bytes (`tagged_from_avx2_short_spec`). `aes_gcm_encrypt_avx2` and
+`aes_gcm_decrypt_avx2` compose the mid-level methods with the BoringSSL
+wrapper contract, including the short open branch where `vale_avx2_select`
+selects Vale.
 `Rind/X86_64/VgAesGcm.lean` composes the prepared verified-garbage
 contracts through the separate-tag AEAD API on the Zen 5 VG branch
 (`aes_gcm_seal_vg`, `aes_gcm_open_separate_tag_vg`).
+`Rind/X86_64/VaesCipher.lean` proves the Rust wrapper's continuation from
+whole blocks into the AVX2 partial block, and from the empty input case.
+Its separate-tag seal and open theorems on AVX2 and AVX-512 take the
+BoringSSL updates' GCTR, GHASH, and counter preservation as hypotheses.
 `Rind/X86_64/AesGcmAvx2Reduce.lean` proves `hash_last_bulk_ghash`, the
 encrypting kernel's final eight-block GHASH step from the supplied
 accumulator. `first_bulk_gctr` in `Rind/X86_64/AesGcmAvx2Cipher.lean` proves
 the eight-block GCTR store of the initial encrypting batch.
-`Rind/X86_64/AesGcmAvx512Rounds.lean` proves the 16-block counter batches
-and the initial and tail AES schedule loops for all three key sizes.
+`Rind/X86_64/AesGcmAvx2Rounds.lean` and `AesGcmAvx512Rounds.lean` prove
+both widths' counter and key setup after the stack save, their bulk counter
+batches, and the initial and tail AES schedule loops for all three key sizes.
 `Rind/X86_64/AesGcmAvx512Tail.lean` proves the partial-vector masks and
 ciphertext store, ciphertext padding for GHASH, and the vector products
 and reduction shared by the two tails.

@@ -34,6 +34,69 @@ theorem tail_round_bodies :
 /-- The mask that reverses the bytes of each GCTR counter block. -/
 def counterMask : Quad32 := 0x000102030405060708090a0b0c0d0e0f#128
 
+private theorem static_mask : Rind.X86_64.static128 bswapMask = some counterMask := rfl
+
+private theorem static_pattern :
+    Rind.X86_64.static256 ctrPattern = some ((0#96 ++ 1#32) ++ 0#128) := rfl
+
+private theorem lane_setReg (s : G) (r : Reg) (x : BitVec 64) (v : XReg) (i : Nat) :
+    (s.setReg r x).lane v i = s.lane v i := rfl
+
+private theorem lane_arithFlags (s : G) (x : BitVec 64) (cf ofl : Bool) (v : XReg) (i : Nat) :
+    (arithFlags s x cf ofl).lane v i = s.lane v i := rfl
+
+private theorem initLo (x : Quad32) :
+    XBinOp.eval .paddd x (((0#96 ++ 1#32) ++ 0#128).extractLsb' 0 128) = inc32 x 0 :=
+  vaes.paddd_inc32 x 0
+
+private theorem initHi (x : Quad32) :
+    XBinOp.eval .paddd x (((0#96 ++ 1#32) ++ 0#128).extractLsb' 128 128) = inc32 x 1 :=
+  vaes.paddd_inc32 x 1
+
+/-- The entry block after the stack save, shared by encrypt and decrypt.
+The input and output pointers alias, and the low dwords of the counter lanes
+hold consecutive counters in the arithmetic byte order. -/
+theorem setup (s : S)
+    (hs : InRegions (s.vg.rd ++ s.vg.wr) (s.vg.gpr .r8 + 16) 16)
+    (hc : InRegions (s.vg.rd ++ s.vg.wr) (s.vg.gpr .r8) 16)
+    (hk : InRegions (s.vg.rd ++ s.vg.wr) (s.vg.gpr .rcx) 16)
+    (hl : InRegions (s.vg.rd ++ s.vg.wr) (s.vg.gpr .rcx + s.vg.gpr .rsi * 4 + 96) 16) :
+    ∃ out trace, execBlock I (EncUpdate.begin.drop 1) s = some (out, trace) ∧
+      out.vg.mem = s.vg.mem ∧ out.vg.rd = s.vg.rd ∧ out.vg.wr = s.vg.wr ∧
+      out.vg.mxcsr = s.vg.mxcsr ∧ out.lo = s.lo ∧
+      out.vg.gpr .r12 = s.vg.gpr .r8 + 16 ∧ out.vg.gpr .r10 = s.vg.gpr .rsi ∧
+      out.vg.gpr .rsi = s.vg.gpr .rdi ∧ out.vg.gpr .r11 = s.vg.gpr .rcx + s.vg.gpr .rsi * 4 + 96 ∧
+      (∀ r, r ≠ .r12 → r ≠ .r10 → r ≠ .rsi → r ≠ .r11 → out.vg.gpr r = s.vg.gpr r) ∧
+      out.vg.lane .xmm1 0 = reverseBytesQuad32 (s.vg.mem.readW (s.vg.gpr .r8 + 16) 128) ∧
+      (∀ i < 2, out.vg.lane .xmm0 i = counterMask ∧
+        out.vg.lane .xmm9 i = s.vg.mem.readW (s.vg.gpr .rcx) 128 ∧
+        out.vg.lane .xmm10 i = s.vg.mem.readW (s.vg.gpr .rcx + s.vg.gpr .rsi * 4 + 96) 128 ∧
+        out.vg.lane .xmm11 i = inc32 (reverseBytesQuad32 (s.vg.mem.readW (s.vg.gpr .r8) 128)) i) ∧
+      out.vg.cf = some (decide ((s.vg.gpr .rdx).toNat < 127)) ∧
+      out.vg.zf = some (s.vg.gpr .rdx - 127 == 0) := by
+  change InRegions (s.vg.rd ++ s.vg.wr) (s.vg.gpr .r8 + 16#64) 16 at hs
+  change InRegions (s.vg.rd ++ s.vg.wr) (s.vg.gpr .rcx + s.vg.gpr .rsi * 4#64 + 96#64) 16 at hl
+  refine ⟨?_, ?_, ?_, ?_⟩
+  pick_goal 3
+  · run_block [EncUpdate.begin, List.drop_succ_cons, List.drop_zero, m, ms, v,
+      State.ea, static_mask, static_pattern, gpr_setReg, setV_gpr, vexec_gpr,
+      show BitVec.ofInt 64 0 = 0#64 from rfl, show BitVec.ofInt 64 16 = 16#64 from rfl,
+      show BitVec.ofInt 64 96 = 96#64 from rfl, reduceCtorEq, ↓reduceIte,
+      show ∀ x : BitVec 64, x + 0#64 = x from BitVec.add_zero,
+      readSrc, srcAddrs, execAlu, Option.bind_some,
+      State.load128, rd_setReg, wr_setReg, mem_setReg, vexec_rd, vexec_wr, vexec_mem,
+      setV_rd, setV_wr, setV_mem, hs, hc, hk, hl, ite_true]
+    rfl
+  · refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_, ?_, ?_, rfl, rfl⟩
+    · intro r h12 h10 hsi h11
+      simp only [gpr_arithFlags, gpr_setReg, vexec_gpr, setV_gpr, h12, h10, hsi, h11, ↓reduceIte]
+    · lanes [lane_arithFlags, lane_setReg, counterMask, vaes.pshufb_bswap]
+      rfl
+    · intro i hi
+      interval_cases i <;>
+        lanes [lane_arithFlags, lane_setReg, initLo, initHi, counterMask, vaes.pshufb_bswap, true_and, and_true] <;>
+        rfl
+
 /-- The common counter setup before the first and later bulk batches. -/
 def counterBatch : List Ins := EncUpdate.cryptLoop4x.take 13
 
@@ -91,12 +154,6 @@ private theorem ea_rax (s : G) : s.ea (m .rax 0) = s.gpr .rax := by
 private theorem load_round_key (s : G) (hp : InRegions (s.rd ++ s.wr) (s.gpr .rax) 16) :
     s.load128 (s.gpr .rax) = some (s.mem.readW (s.gpr .rax) 128) := by
   simp [State.load128, hp]
-
-private theorem lane_setReg (s : G) (r : Reg) (x : BitVec 64) (v : XReg) (i : Nat) :
-    (s.setReg r x).lane v i = s.lane v i := rfl
-
-private theorem lane_arithFlags (s : G) (x : BitVec 64) (cf ofl : Bool) (v : XReg) (i : Nat) :
-    (arithFlags s x cf ofl).lane v i = s.lane v i := rfl
 
 theorem cmp_eq (a b : BitVec 64) : (a - b == 0) = (a == b) := by
   apply Bool.eq_iff_iff.mpr
