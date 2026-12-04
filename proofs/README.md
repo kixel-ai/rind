@@ -68,7 +68,7 @@ Every Lean file that declares an `axiom`, by the source it restates; no file hol
 
 | Restates | Files under `proofs/Rind/` | Checked |
 |---|---|---|
-| s2n-bignum's HOL Light theorems of its assembly, and rind's own of code it runs | `Aarch64/MlDsaRoutines`, `Aarch64/S2nBignum`, `X86_64/S2nBignum` | published proofs, and rind's in `proofs/hol-light/`, which `admin/prove hol-light` checks; `admin/prove bytes` checks rind's build emits the code they are about |
+| s2n-bignum's HOL Light theorems of its assembly, and rind's own of code it runs | `Aarch64/MlDsaRoutines`, `Aarch64/S2nBignum`, `Aarch64/S2nInvSqrt`, `X86_64/S2nBignum`, `X86_64/S2nInvSqrt` | published proofs, and rind's in `proofs/hol-light/`, which `admin/prove hol-light` checks; `admin/prove bytes` checks rind's build emits the code they are about |
 | s2n-bignum's HOL Light theorems of its ML-KEM routines, and mlkem-native's of its compression routines | `Aarch64/MlKemRoutines` | published proofs; `admin/prove bytes` checks rind's build emits the code they are about, and `admin/prove` that the tables rind passes are s2n-bignum's |
 | pyca/verified-garbage's Lean theorems of its assembly | `Aarch64/VgAesGcm`, `Aarch64/VgChaCha20`, `Aarch64/VgChaCha20Poly1305`, `Aarch64/VgChaCha20Poly1305Ct`, `Aarch64/VgMlKem`, `Aarch64/VgP256`, `Aarch64/VgP384`, `Aarch64/VgPbkdf2`, `Aarch64/VgSha512`, `X86_64/VgChaCha20`, `X86_64/VgChaCha20Poly1305`, `X86_64/VgCurve25519`, `X86_64/VgHmac`, `X86_64/VgMlKem`, `X86_64/VgMlKem768Ct`, `X86_64/VgP256`, `X86_64/VgP384`, `X86_64/VgRsa` | published proofs; `admin/vg-binding` checks each axiom cites the theorem of its routine, and `admin/vg-bytes` that rind runs that routine's bytes |
 | Beneficial AI Foundation's Lean theorems of curve25519-dalek, in its X25519 and Edwards specs that `admin/import-dalek` vendors | `Armv7/Dalek` | published proofs; `admin/prove dalek` checks that every definition the restated functions reach in armv7's configuration is the text BAIF's proofs are about, but for one pinned pair that differs only in local names |
@@ -78,11 +78,12 @@ Every Lean file that declares an `axiom`, by the source it restates; no file hol
 
 Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 
-- `Aarch64`: `AesGcmModel`, `ChaCha20NeonModel`, `FunsExternal`, `PointSelectModel`, `TypesExternal`
+- `Aarch64`: `AesGcmModel`, `ChaCha20NeonModel`, `FunsExternal`, `PointSelectModel`, `Sha256x4Model`, `TypesExternal`
 - `Armv7`: `FunsExternal`
 - `Mcu`: `Sha256IramModel`
 - `Portable`: `Compare`
-- `X86_64`: `AeadDispatch`, `AesGcmModel`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `P256Dispatch`, `P384Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `SignatureBuffer`, `TypesExternal`, `XWingModel`
+- `Rind`: `RistrettoSelect`
+- `X86_64`: `AeadDispatch`, `AesGcmModel`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `P256Dispatch`, `P384Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `Sha256x8Model`, `SignatureBuffer`, `TypesExternal`, `XWingModel`
 - `Xmd`: `Model`
 <!-- admin/ledger: end -->
 
@@ -1418,6 +1419,28 @@ An input is at most `maxInput`
 checks the transliterations against FIPS 180-4's, RFC 4231's, RFC 5869's, and
 RFC 6070's vectors.
 
+SLH-DSA's SHA2 sets use two multi-way SHA-256 compression kernels. Each
+theorem gives FIPS 180-4's `rind.spec.sha256.compress` independently for
+every 64-byte input block and its eight chaining words.
+
+- `Rind/Aarch64/Sha256x4.lean`'s `sha256x4.block_spec` covers
+  `low.aarch64.sha256x8.block`, which
+  interleaves the four NEON SHA-256 instruction streams. It proves the
+  four-word schedule update and the four rounds of each instruction pair.
+- `Rind/X86_64/Sha256x8.lean`'s `sha256x8.compress_spec` covers
+  `low.x86_64.sha256x8.compress`,
+  which transposes eight states and message blocks into AVX2 lanes, runs the
+  circular schedule and rounds, then transposes the updated states back.
+  Its lane permutation, byte shuffle, and majority lemmas use `bv_decide`.
+
+Both proofs state their contracts in Aeneas's array and slice types for the
+kernel entry points. The opaque bodies use hand models whose Rust quotes
+`admin/prove` checks and SIMD intrinsic models checked against the CPU.
+The AVX2 model calls Aeneas's translation of the Rust arithmetic helpers.
+`Rind/<Arch>/Axioms.lean` pins each theorem's axioms.
+Padding and the callers that select and group lanes belong to
+the [SLH-DSA construction proof](/quest/m4/verified/slh-dsa/construction.md).
+
 The APIs above them, on x86_64 and aarch64, over SHA-1 and SHA-256 and, where
 they take an HMAC algorithm, SHA-384 and SHA-512, against RFC 2104, RFC 5869,
 and RFC 8018 as `Rind/HashSpec.lean` transliterates them:
@@ -1495,6 +1518,17 @@ the translated SHA-256, SHA-384, and SHA-512 contexts on x86_64 and aarch64,
 under their SHA block routine and framed input length preconditions.
 The spec tests check Appendix K, including the long DST, and the P-384
 field values from Appendix J.
+
+On both targets, `NistSuites` composes the expansion with the two big-endian
+reductions, signed SWU maps, and complete addition for P-256, P-384 and P-521.
+`NistKeys` connects each resulting point to its public-key limbs and the error
+returned at infinity. `NistScalars` proves the reduction modulo each group order.
+`Ristretto255` checks the RFC 9496 codec, equality, MAP, uniform derivation,
+addition and fixed-base multiplication. `RistrettoHash` connects the OPRF
+group and scalar derivations to SHA-512 XMD. `RistrettoRadix` and `RistrettoMul`
+verify signed-window recoding and variable-base multiplication. When x86_64
+selects the AVX2 kernel, its signed-digit multiplication contract comes from
+[the separate AVX2 proof quest](/quest/m4/verified/ristretto255-avx2-mul.md).
 
 `PrivateKey` reaches each curve's `Agree` impl through function pointers
 (`Algorithm`'s `generate` and `load`, and `Keyed`'s `Ops`), and `HeaderProtectionKey` each
