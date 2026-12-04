@@ -1165,8 +1165,10 @@ against vpaes and NEON GHASH.
 Without it, AES runs aws-lc's `vpaes-armv8`, Mike Hamburg's vector permutation
 AES, whose S-box is NEON `tbl` lookups into registers, and GHASH runs aws-lc's
 `ghash-neon-armv8`, which builds each product from NEON's 8-bit polynomial
-multiplies; neither reads memory or branches by a secret. AES-GCM runs AES-CTR
-and GHASH over each eight blocks in turn, as aws-lc composes them.
+multiplies. Both access memory and branch independently of secrets. AES-GCM
+runs AES-CTR and GHASH over each eight blocks in turn, as aws-lc composes
+them. Lean proves the branch and memory-address trace of the emitted GHASH
+loop for public pointers and byte count. [Leakage theorem](proofs/Rind/Aarch64/GhashNeonCt.lean)
 
 32-bit `arm` decides once per process from `AT_HWCAP` and `AT_HWCAP2`: with
 the crypto extension, AES and AES-GCM keys use aws-lc's `aesv8-armx` and

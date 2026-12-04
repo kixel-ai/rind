@@ -201,7 +201,7 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 - **Reproduce:** run the `neon_ghash` harness of [kixel-ai/rind@c83ba96f0](https://github.com/kixel-ai/rind/blob/c83ba96f0/rind/src/test/binsec.rs) (`ct_binsec_ghash_1`) with `admin/ct-binsec --timeout 480` on aarch64 Linux.
 - **Workaround:** `admin/ct-binsec` applies the leakage theorem in `Rind/Aarch64/GhashNeonCt.lean` at the NEON GHASH call. BINSEC checks key setup and the AES-GCM caller, including its use of the secret accumulator.
 - **Reported:** no.
-- **Goes when:** BINSEC builds those terms without the stall, or a Lean leakage contract for the routine lets `admin/ct-binsec` stub it, as it does verified-garbage's.
+- **Goes when:** BINSEC can check the original GHASH routine within the scheduled 480-second budget.
 
 ## Proofs
 
