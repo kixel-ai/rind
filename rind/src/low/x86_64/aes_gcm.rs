@@ -595,12 +595,11 @@ const VG_FROM: usize = 6144;
 /// How many message bytes rind's copies of BoringSSL's 256-bit kernels need to beat the AVX
 /// path, whose single blocks are quicker for short messages.
 ///
-/// From there they run on Arrow Lake's E-cores too, where 128-bit kernels
-/// interleaving AES-CTR and GHASH over six blocks are faster: aws-lc's
-/// `aesni_gcm_{en,de}crypt`, which aws-lc-rs runs on VAES CPUs without
-/// AVX-512, and Vale's took 0.73 to 0.83x their time at 1350 B and 16 KB
-/// and in rustls's 16 KiB records under rind's glue, but 1.37 to 1.74x on
-/// the P-cores. A thread runs on either, so these run on both.
+/// On Arrow Lake, under the same rind glue, aws-lc's `aesni_gcm_{en,de}crypt`
+/// and Vale's six-block AES-CTR/GHASH kernels took 0.73 to 0.83× the time of
+/// BoringSSL's VAES AVX2 kernel on E-cores and 1.37 to 1.74× on P-cores at
+/// 1350 B, 16 KB, and in rustls bulk transfers. Keep BoringSSL on both core
+/// types to retain the P-core speedup with feature-based dispatch.
 const VAES_AVX2_MINIMUM_CIPHER_LEN: usize = 16 * 16;
 
 /// The message length from which Vale's AES-GCM seals on the AVX tier, which
