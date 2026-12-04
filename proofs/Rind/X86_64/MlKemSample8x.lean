@@ -56,12 +56,6 @@ theorem extract_ofLanesLE (w n : ℕ) (f : ℕ → BitVec w) (i : ℕ) (hi : i <
     rw [Nat.mul_succ] at this; omega
   simp only [BitVec.getLsbD_extractLsb', ht, decide_true, Bool.true_and, getLsbD_ofLanesLE, h1, h2, h3]
 
-theorem ofLanesLE_and (w n : ℕ) (f g : ℕ → BitVec w) :
-    ofLanesLE w n f &&& ofLanesLE w n g = ofLanesLE w n fun i => f i &&& g i := by
-  apply BitVec.eq_of_getLsbD_eq; intro k hk
-  simp only [BitVec.getLsbD_and, getLsbD_ofLanesLE]
-  cases decide (k < w * n) <;> simp
-
 theorem lane16x32_and (x y : BitVec 512) (k : ℕ) :
     lane16x32 (x &&& y) k = lane16x32 x k &&& lane16x32 y k := by
   apply BitVec.eq_of_getLsbD_eq; intro t ht

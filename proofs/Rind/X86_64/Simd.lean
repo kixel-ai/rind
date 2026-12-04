@@ -381,9 +381,6 @@ def lane16x32 (x : BitVec 512) (i : Nat) : BitVec 16 := x.extractLsb' (16 * i) 1
 /-- The 512-bit vector of 32 16-bit elements, element 0 lowest. -/
 def ofLanes16x32 (f : Nat → BitVec 16) : BitVec 512 := ofLanesLE 16 32 f
 
-/-- A 512-bit vector's 32-bit element `i`. -/
-def lane32x16 (x : BitVec 512) (i : Nat) : BitVec 32 := x.extractLsb' (32 * i) 32
-
 /-- The 512-bit vector of 16 32-bit elements, element 0 lowest. -/
 def ofLanes32x16 (f : Nat → BitVec 32) : BitVec 512 := ofLanesLE 32 16 f
 
