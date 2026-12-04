@@ -2104,7 +2104,6 @@ assembly=(
     --start-from crate::mid::edwards25519::Scalar::from_uniform_bytes
     --start-from '{impl crate::high::oprf::Group for crate::high::oprf::Ristretto255}::hash_to_group'
     --start-from '{impl crate::high::oprf::Group for crate::high::oprf::Ristretto255}::hash_to_scalar'
-    --start-from crate::mid::ristretto255::Element::add
     --start-from crate::mid::ristretto255::Element::mul_base
     --start-from crate::mid::ristretto255::Element::mul
     --start-from crate::mid::ristretto255::Element::from_bytes
@@ -2156,6 +2155,11 @@ assembly=(
     --opaque 'crate::mid::p521::_::public_key_uncompressed'
     --opaque 'crate::mid::p521::_::diffie_hellman'
     --opaque 'crate::mid::p521::_::from_x962_uncompressed'
+    --start-from crate::low::generic::edwards25519_msm::edwards25519_sum
+    --start-from crate::mid::p256::JacobianMontPoint::public_sum
+    --start-from crate::mid::p384::JacobianMontPoint::public_sum
+    --start-from crate::mid::p521::JacobianPoint::public_sum
+    --include 'crate::mid::p521::_::BYTES'
     --start-from crate::mid::mlkem::sample_cbd2
     --start-from crate::mid::mlkem::sample_cbd3
     --start-from crate::mid::mlkem::decompress
@@ -2316,6 +2320,13 @@ extract_armv7() {
         --include crate::low::portable::ghash_nohw \
         --include crate::low::arm::curve25519 \
         --opaque crate::low::arm::curve25519::ladder_neon \
+        --start-from crate::low::arm::poly1305_arm::Poly1305Neon::new \
+        --start-from crate::low::arm::poly1305_arm::Poly1305Neon::add_bytes \
+        --start-from crate::low::arm::poly1305_arm::Poly1305Neon::finish \
+        --include crate::low::arm::poly1305_arm \
+        --opaque crate::low::arm::poly1305_arm::square \
+        --opaque crate::low::arm::poly1305_arm::addmulmod \
+        --opaque crate::low::arm::poly1305_arm::neon2_blocks \
         --include crate::low::portable::curve25519 \
         --include crate::low::portable::bignum_eq \
         --dest-file "$PWD/../$out/armv7.llbc" \
@@ -2481,6 +2492,10 @@ extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" \
     --include crate::low::x86_64::adx_mux::bignum_montsqr_p384 \
     --include crate::low::x86_64::adx_mux::bignum_tomont_p384 \
     --include crate::low::x86_64::adx_mux::p384_montjadd \
+    --include crate::low::x86_64::adx_mux::p521_jdouble \
+    --include crate::low::x86_64::adx_mux::p521_jmixadd \
+    --include crate::low::x86_64::adx_mux::bignum_mul_p521 \
+    --include crate::low::x86_64::adx_mux::bignum_sqr_p521 \
     --include crate::low::x86_64::adx_mux::p384_montjdouble \
     --include crate::low::x86_64::adx_mux::p384_montjmixadd \
     --include crate::low::x86_64::adx_mux::p384_montjscalarmul \
@@ -2860,11 +2875,18 @@ theorem key_sha512_spec (hc : RunsSha512) (key : Slice U8) (hk : key.length ≤ 
 end rind.${dir,,}
 LEAN
 }
+# P-384's public sums are P-256's proof with the curve renamed: its six-word
+# coordinates and scalars, and its 385 digits.
+sed 's/P-256/P-384/g; s/P256/P384/g; s/p256/p384/g; s/257/385/g; s/ 256 / 384 /
+    s/U64 4#usize/U64 6#usize/g; s/length = 4 /length = 6 /; s/(pairNat /(pairNat6 /g
+    s/^`admin\/prove` writes P-384.s proof, `Rind.X86_64.P384Sum`, from this file by$/`admin\/prove` writes this file from `Rind.X86_64.P256Sum` by renaming the/
+    s/^renaming the curve, and each aarch64 copy by renaming the target\.$/curve, and its aarch64 copy by renaming the target./' \
+    proofs/Rind/X86_64/P256Sum.lean >proofs/Rind/X86_64/P384Sum.lean
 for file in Dispatch QuicDispatch P256Dispatch P256Agree P384Dispatch X25519Bytes X25519 P384 P384Table P384Keygen DigestAlgorithm \
     DigestDispatch Sha512Context Sha512 ChaCha20 SignatureBuffer Ed25519 HalfSize \
     Blockwise Sha Hmac HkdfExpand Xmd Kdf/TypesExternal Kdf/FunsExternal \
     CtEqual HmacApi DigestApi Hkdf Pbkdf2 Sha3 AesCipher HkdfAes AesModesApi AesKw P256 EcdsaDispatch Naf P256Ecdsa P256Signature \
-    P384Ecdsa P384Signature MlKemCoding MlKemCbd AeadDispatch AeadVec ChaCha20Poly1305Api XWingModel XWing KemModel HashToCurve NistBytes NistHash NistScalars NistSuites NistKeys NistPoints Field25519 Ristretto255 RistrettoHash RistrettoRadix RistrettoMul; do
+    P256Sum P384Ecdsa P384Signature P384Sum MlKemCoding MlKemCbd AeadDispatch AeadVec ChaCha20Poly1305Api XWingModel XWing KemModel HashToCurve NistBytes NistHash NistScalars NistSuites NistKeys NistPoints Field25519 Ristretto255 RistrettoHash RistrettoRadix RistrettoMul; do
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
 # aarch64 calls the s2n-bignum multiplier directly.
@@ -2875,6 +2897,11 @@ sed -i \
     -e 's/bignum_invsqrt_p25519_mux_spec h /bignum_invsqrt_p25519_spec /g' \
     proofs/Rind/Aarch64/Field25519.lean
 vg_hmac_none Aarch64
+# aarch64 calls P-521's field routines directly, in place of x86_64's BMI2/ADX
+# dispatch.
+sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g
+    s/bignum_\(mul\|sqr\)_p521_mux_spec _hr /bignum_\1_p521_spec /' \
+    proofs/Rind/X86_64/P521Msm.lean >proofs/Rind/Aarch64/P521Msm.lean
 # ML-KEM-768's construction is proven once, over the names each target's own
 # `MlKemLayout.lean` gives its routines and their NTT-domain layout; aarch64's
 # copies drop what only x86_64's translation needs, between `-- BEGIN x86_64`
