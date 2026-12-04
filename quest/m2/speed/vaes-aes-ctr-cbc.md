@@ -6,16 +6,7 @@
 
 ## Plan
 
-- `rind/src/low/x86_64/aes_ctr.rs` and `aes_cbc.rs` currently run 128-bit SSE AES-NI (`aws-lc`) even on VAES CPUs. `/quest/m2/verified-garbage/README.md` noted VG's public API lost at 32 B only because VG's API expands the key per call; calling VG's low-level block routines directly with rind's pre-expanded round keys avoids key-expansion overhead at short sizes while capturing the ~2x VAES throughput from 256 B up.
-- `vg_aes_ctr32_vaes` is already vendored in `rind/src/low/x86_64/vg/vg_aes_ctr32_vaes.rs`. Vendor VG's AVX2+VAES and AVX-512+VAES AES-CTR and AES-CBC decrypt routines via `admin/import-vg`, gate 512-bit VAES on the existing AVX-512+VAES CPU feature check with no Intel model-specific exclusion (as PLATFORMS.md says, rind runs its 512-bit kernels unmeasured on Intel's downclocking cores), and dispatch by length so short messages stay on the fastest kernel.
-- Cosimulate any new instructions via `admin/prove vg`, restate VG's functional and `ConstantTime` theorems as axioms in `proofs/Rind/X86_64/AesModesLow.lean` under the composition rule, compose into `AesModesApi.lean`, pin in `proofs/Rind/X86_64/Axioms.lean`, and document the proof in `proofs/README.md` (since `admin/bench-report` currently has no `aes*-ctr` or `aes*-cbc` `OPERATIONS` rows, add `benchmarks/verified.toml` entries only if those rows are registered in `OPERATIONS` first).
-- Check constant time with `ctgrind` / `admin/ct-binsec` wrapper regions and benchmark across 32 B to 16 KB on Zen 3 (`nixos`), Arrow Lake (`desktop`), and Zen 5 (`fedora`).
-
-- Use VG’s proved 256-bit CTR artifact on both VAES tiers and measure before considering a wider CTR kernel. Its complete-block contract increments a 128-bit counter. Preserve rind’s low-level CTR32 semantics across a wrap.
-- Keep rind’s existing inverse CBC schedule. Both pinned VAES CBC artifacts require a forward schedule under `VG.Spec.Cbc.aesDecryptContract`. The new entry point needs an inverse-schedule contract in the vendored VG fork.
-
-## Waiting
-
-- Maintainer: VG requires a trusted `Spec/` change to merge before its implementation. How should the inverse-schedule CBC contract land in rind’s fork?
-  - Review and land the fork and contract in a prerequisite rind PR (Recommended) - the implementation in this PR can then target the reviewed contract.
-  - Authorize a fork-specific exception for this contract - review the contract and implementation together in this PR.
+- **CTR** (done in Rust): from four blocks on CPUs with AVX2 and VAES, `HwKey::ctr32` (`rind/src/low/x86_64/aes_ctr.rs`) runs VG's proved 256-bit `vg_aes_ctr_vaes` (`VG.Spec.Ctr.aesContract`) on rind's round keys, split where the 32-bit counter wraps, since VG's contract counts over all 128 bits. Measure on Zen 3 (`nixos`) and Zen 5 (`fedora`) before considering a wider CTR kernel.
+- **CBC decrypt**: keep rind's inverse schedule (`HwDecKey`). [The inverse-schedule contract PR](https://github.com/kixel-ai/rind/pull/1536) vendors VG's CBC spec and adds `Rind.Spec.Cbc.aesDecryptInvContract` under `proofs/verified-garbage/RindIsa/`. Implement and prove a VAES CBC decrypt entry point against it in rind's VG fork, vendor it via `admin/import-vg`, and dispatch by length as CTR does. Gate any 512-bit kernel on the existing AVX-512+VAES check with no Intel model-specific exclusion (PLATFORMS.md).
+- **Proofs**: the CTR theorems now take `RunsAwsLcCtr` (no VAES). Vendor `VerifiedGarbage.Spec.Ctr.Contract`, restate VG's CTR and CBC functional and `ConstantTime` theorems as axioms under the composition rule over thin single-call wrappers, prove the wrap-splitting loop, compose into `AesModesApi.lean` without the CPU hypothesis, pin in `proofs/Rind/X86_64/Axioms.lean`, document in `proofs/README.md`, and flip ALGORITHMS.md's ⚡ to ✓. Cosimulate any new instructions via `admin/prove vg`.
+- Check constant time with `admin/ct-binsec` or ctgrind under SDE (valgrind cannot decode VAES), and benchmark 32 B to 16 KB on Zen 3, Arrow Lake (`desktop`), and Zen 5. `admin/bench-report` has no `aes*-ctr` or `aes*-cbc` `OPERATIONS` rows; add `benchmarks/verified.toml` entries only if those rows are registered first.
