@@ -5,11 +5,12 @@ use core::{arch::x86_64::*, ops::Range};
 
 use super::cpu::HaveAvx512ForMlKem;
 use super::sha3_keccak8_f1600::{RC, keccak8_f1600};
+use crate::low::generic::mlkem::MlkemPoly;
 
 pub(crate) fn mlkem_sample_poly_ntt_8x(
     inputs: &[[u8; 40]; 8],
-    outputs: &mut [i16; 256 * 8],
-    fallback_fn: fn(&[[u8; 40]; 8], &mut [i16; 256 * 8]),
+    outputs: &mut [MlkemPoly; 8],
+    fallback_fn: fn(&[[u8; 40]; 8], &mut [MlkemPoly; 8]),
     tail_fn: fn(&mut [u64; 25], &mut [i16]),
 ) {
     match HaveAvx512ForMlKem::check() {
@@ -28,7 +29,7 @@ pub(crate) fn mlkem_sample_poly_ntt_8x(
 #[target_feature(enable = "avx512f,avx512bw,avx512vbmi,avx512vbmi2")]
 unsafe fn sample_poly_ntt_8x_avx512(
     inputs: &[[u8; 40]; 8],
-    outputs: &mut [i16; 256 * 8],
+    outputs: &mut [MlkemPoly; 8],
     tail_fn: fn(&mut [u64; 25], &mut [i16]),
     _proof: HaveAvx512ForMlKem,
 ) {
@@ -67,12 +68,12 @@ unsafe fn sample_poly_ntt_8x_avx512(
 
     for (i, (left, output)) in left
         .iter()
-        .zip(outputs.as_chunks_mut::<256>().0.iter_mut())
+        .zip(outputs.iter_mut())
         .enumerate()
     {
         if *left > 0 {
             let mut state = extract_state(&keccak_states, i);
-            tail_fn(&mut state, &mut output[256 - *left..]);
+            tail_fn(&mut state, &mut output.0[256 - *left..]);
         }
     }
 }
@@ -110,7 +111,7 @@ fn extract_state(states: &[__m512i; 25], index: usize) -> [u64; 25] {
 #[target_feature(enable = "avx512f,avx512bw,avx512vbmi,avx512vbmi2")]
 fn _squeeze_rate_and_reject(
     state: &[__m512i; 25],
-    output: &mut [i16; 256 * 8],
+    output: &mut [MlkemPoly; 8],
     left: &mut [usize; 8],
 ) {
     let mut rate = [[0u64; 8]; RATE_WORDS];
@@ -133,7 +134,7 @@ fn _squeeze_rate_and_reject(
 
     for (i, (left, poly)) in left
         .iter_mut()
-        .zip(output.as_chunks_mut::<256>().0.iter_mut())
+        .zip(output.iter_mut())
         .enumerate()
     {
         // Collect this state's rate bytes.  Candidates straddle the 64-bit lanes,
@@ -180,7 +181,7 @@ fn _squeeze_rate_and_reject(
             // SAFETY: only the low `take` lanes are written, and `take <= 256 - used`.
             unsafe {
                 _mm512_mask_storeu_epi16(
-                    poly[used..].as_mut_ptr(),
+                    poly.0[used..].as_mut_ptr(),
                     ((1u64 << take) - 1) as u32,
                     compacted,
                 )

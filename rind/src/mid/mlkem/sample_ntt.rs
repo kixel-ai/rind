@@ -106,20 +106,15 @@ fn sample_ntt_8x(rho: &[u8; 32], transposed: bool, out: &mut [Poly]) {
             *input = shake_input(rho, transposed, i, j);
             (i, j) = next_index(4, i, j);
         }
-        #[expect(
-            clippy::unwrap_used,
-            reason = "eight polynomials of N coefficients are N * 8 of them"
-        )]
-        let outputs = outputs.as_flattened_mut().try_into().unwrap();
         // The eight-way sampler hands back the tails.
         low::mlkem_sample_poly_ntt_8x(&inputs, outputs, sample_poly_ntt_8x, sample_poly_ntt_tail);
     }
 }
 
 #[cfg(rind_backend = "x86_64")]
-fn sample_poly_ntt_8x(inputs: &[[u8; 40]; 8], outputs: &mut [i16; N * 8]) {
+fn sample_poly_ntt_8x(inputs: &[[u8; 40]; 8], outputs: &mut [Poly; 8]) {
     let (input_quads, _) = inputs.as_chunks::<4>();
-    let (output_quads, _) = outputs.as_chunks_mut::<N>().0.as_chunks_mut::<4>();
+    let (output_quads, _) = outputs.as_chunks_mut::<4>();
     for (inputs, outputs) in input_quads.iter().zip(output_quads.iter_mut()) {
         sample_poly_ntt_4x(inputs, outputs);
     }
@@ -227,7 +222,7 @@ fn sample_from(
 ) {
     let used = low::mlkem_rej_uniform_vartime(output, samples) as usize;
     if used < N {
-        tail_case(sponge, &mut output[used..]);
+        tail_case(sponge, &mut output.0[used..]);
     }
 }
 

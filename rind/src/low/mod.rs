@@ -342,6 +342,7 @@ mod guard_pages;
 
 #[cfg(feature = "ml-dsa")]
 pub(crate) use generic::mldsa_poly::MldsaPoly;
+pub(crate) use generic::mlkem::{MlkemMulCache, MlkemPoly};
 
 // The portable backend, which armv7 builds on, and what both run alike.
 #[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
