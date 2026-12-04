@@ -593,8 +593,7 @@ pub(crate) fn update(
             let dst: (&mut [u8], &mut [u8]) = buf0.split_at_mut(0usize);
             (dst.1[0usize..data2_len as usize])
                 .copy_from_slice(&data2.1[0usize..data2_len as usize]);
-            state0.total_len =
-                total_len10.wrapping_add(chunk_len.wrapping_sub(diff) as u64);
+            state0.total_len = total_len10.wrapping_add(chunk_len.wrapping_sub(diff) as u64);
             state0.p_key = *k_10
         };
         streaming_types::error_code::Success
