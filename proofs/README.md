@@ -438,6 +438,17 @@ those inputs, in any worktree, restores in under a second.
   is checked against all 52 words in FIPS 197 Appendix A.2.
   `VPAES_SET_ENCRYPT_KEY_SAFE` proves that the key length and public
   addresses determine the trace and all memory accesses stay in bounds.
+- `VPAES_ENCRYPT_KEY_TO_BSAES_FIPS197_SUBROUTINE_CORRECT` in
+  `armv7/vpaes_encrypt_key_to_bsaes.ml` proves that the conversion
+  `NeonKey::new` runs once at setup turns round keys in `vpaes_schedule`
+  form into `bsaes_schedule` form and stores the round count plus one.
+  `bsaes_schedule` and `bsaes_round_key`, in `armv7/bsaes_schedule.ml`,
+  are the plain layout `_bsaes_key_convert` reads, so the bsaes proofs
+  will state their key in it. `VPAES_ENCRYPT_KEY_TO_BSAES_SUBROUTINE_CORRECT`
+  states the same for any source keys, and
+  `VPAES_ENCRYPT_KEY_TO_BSAES_SAFE` proves that the round count and
+  public addresses determine the trace and all memory accesses stay in
+  bounds.
 - `armv7/x25519_neon.ml`: `X25519_NEON_SUBROUTINE_CORRECT`, rind's proof
   that BoringSSL's `x25519_NEON` in `low::arm::curve25519`, SUPERCOP's
   `neon2` Montgomery ladder, which armv7 runs for X25519's shared secret
