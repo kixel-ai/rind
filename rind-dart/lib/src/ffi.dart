@@ -556,20 +556,11 @@ external int _pbkdf2Verify(
 
 // --- Argon2id ---
 
-@Native<HandleFree>(symbol: 'rind_dart_argon2_params_free')
-external void _argon2ParamsFree(Pointer<Void> params);
-final _argon2ParamsFinalizer = finalizer(Native.addressOf(_argon2ParamsFree));
-
-@Native<IntPtr Function(Uint32, Uint32, Uint32, Pointer<Pointer<Void>>)>(
-  symbol: 'rind_dart_argon2_params_new',
+@Native<IntPtr Function(Uint32, Uint32, Uint32)>(
+  symbol: 'rind_dart_argon2_params_check',
   isLeaf: true,
 )
-external int _argon2ParamsNew(
-  int memoryKib,
-  int passes,
-  int lanes,
-  Pointer<Pointer<Void>> out,
-);
+external int _argon2ParamsCheck(int memoryKib, int passes, int lanes);
 
 @Native<HandleFree>(symbol: 'rind_dart_argon2_secret_free')
 external void _argon2SecretFree(Pointer<Void> secret);
@@ -588,7 +579,9 @@ external int _argon2SecretNew(
 @Native<
   IntPtr Function(
     Pointer<Void>,
-    Pointer<Void>,
+    Uint32,
+    Uint32,
+    Uint32,
     Pointer<Uint8>,
     Size,
     Pointer<Uint8>,
@@ -597,7 +590,9 @@ external int _argon2SecretNew(
 >(symbol: 'rind_dart_argon2_derive')
 external int _argon2Derive(
   Pointer<Void> secret,
-  Pointer<Void> params,
+  int memoryKib,
+  int passes,
+  int lanes,
   Pointer<Uint8> salt,
   int saltLen,
   Pointer<Uint8> out,
@@ -607,7 +602,9 @@ external int _argon2Derive(
 @Native<
   IntPtr Function(
     Pointer<Void>,
-    Pointer<Void>,
+    Uint32,
+    Uint32,
+    Uint32,
     Pointer<Uint8>,
     Size,
     Pointer<Uint8>,
@@ -616,7 +613,9 @@ external int _argon2Derive(
 >(symbol: 'rind_dart_argon2_verify')
 external int _argon2Verify(
   Pointer<Void> secret,
-  Pointer<Void> params,
+  int memoryKib,
+  int passes,
+  int lanes,
   Pointer<Uint8> salt,
   int saltLen,
   Pointer<Uint8> previous,

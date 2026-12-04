@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
 import 'dart:convert';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:rind/ecdsa.dart' as ecdsa;
@@ -188,6 +189,16 @@ void main() {
         ),
         throwsRind(RindError.badSignature),
       );
+    });
+
+    test('sends its cost to another isolate', () async {
+      final derived = await Isolate.run(
+        () =>
+            Argon2Secret(ascii('password'))
+                .derive(params, ascii('somesalt'), 32),
+      );
+      expect(derived, expected);
+      expect(Argon2Params(1 << 8, 2, 1), params);
     });
 
     test('refuses short salts and keys', () {
@@ -663,9 +674,8 @@ void main() {
       expect(
         () => ecdsa.KeyPair.fromPkcs8(
           ecdsa.SigningAlgorithm.p384Sha384Asn1,
-          ecdsa.KeyPair.generate(
-            ecdsa.SigningAlgorithm.p256Sha256Asn1,
-          ).toPkcs8(),
+          ecdsa.KeyPair.generate(ecdsa.SigningAlgorithm.p256Sha256Asn1)
+              .toPkcs8(),
         ),
         throwsRind(RindError.keyRejected),
       );

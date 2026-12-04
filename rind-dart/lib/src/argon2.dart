@@ -6,8 +6,9 @@ part of 'bindings.dart';
 ///
 /// Deriving and verifying take these from the caller, never from the value
 /// they check, so only the caller sets what a call costs: about its memory,
-/// held for the call, and its passes times that much hashing.
-final class Argon2Params extends _Handle {
+/// held for the call, and its passes times that much hashing. A plain value,
+/// it can be sent to another isolate.
+final class Argon2Params {
   /// Takes [memoryKib] KiB of memory, [passes] passes over it, and [lanes]
   /// lanes.
   ///
@@ -15,18 +16,15 @@ final class Argon2Params extends _Handle {
   /// lane, and 8 KiB per lane) or with 2^24 lanes or more, and a
   /// [RangeError] for a value that does not fit in 32 bits. The memory is
   /// used in whole multiples of 4 KiB per lane, rounding down.
-  Argon2Params(int memoryKib, int passes, int lanes)
-    : super(
-        newHandle(
-          (out) => _argon2ParamsNew(
-            _uint32(memoryKib, 'memoryKib'),
-            _uint32(passes, 'passes'),
-            _uint32(lanes, 'lanes'),
-            out,
-          ),
-        ),
-        _argon2ParamsFinalizer,
-      );
+  Argon2Params(this.memoryKib, this.passes, this.lanes) {
+    check(
+      _argon2ParamsCheck(
+        _uint32(memoryKib, 'memoryKib'),
+        _uint32(passes, 'passes'),
+        _uint32(lanes, 'lanes'),
+      ),
+    );
+  }
 
   /// RFC 9106's first recommendation: 2 GiB, one pass, and four lanes.
   static final firstRecommended = Argon2Params(1 << 21, 1, 4);
@@ -34,6 +32,25 @@ final class Argon2Params extends _Handle {
   /// RFC 9106's second recommendation, for when 2 GiB is too much: 64 MiB,
   /// three passes, and four lanes.
   static final secondRecommended = Argon2Params(1 << 16, 3, 4);
+
+  /// The memory, in KiB.
+  final int memoryKib;
+
+  /// The passes over the memory.
+  final int passes;
+
+  /// The lanes the memory is split into.
+  final int lanes;
+
+  @override
+  bool operator ==(Object other) =>
+      other is Argon2Params &&
+      other.memoryKib == memoryKib &&
+      other.passes == passes &&
+      other.lanes == lanes;
+
+  @override
+  int get hashCode => Object.hash(memoryKib, passes, lanes);
 }
 
 /// A password, kept for every salt and cost it derives with.
@@ -69,7 +86,9 @@ final class Argon2Secret extends _Handle {
         check(
           _argon2Derive(
             _pointer,
-            params._pointer,
+            params.memoryKib,
+            params.passes,
+            params.lanes,
             saltPointer,
             salt.length,
             out,
@@ -96,7 +115,9 @@ final class Argon2Secret extends _Handle {
         check(
           _argon2Verify(
             _pointer,
-            params._pointer,
+            params.memoryKib,
+            params.passes,
+            params.lanes,
             saltPointer,
             salt.length,
             previous,

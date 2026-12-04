@@ -1,7 +1,7 @@
-## Unreleased
+## 0.1.2
 
-- `Argon2id` on rind's, deriving off the calling isolate. It needs the rind
-  release after 0.2.0.
+- `Argon2id` on rind's, deriving off the calling isolate. Requires rind
+  0.3.0, which adds it.
 
 ## 0.1.1
 

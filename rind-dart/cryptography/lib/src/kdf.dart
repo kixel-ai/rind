@@ -92,12 +92,15 @@ final class _Pbkdf2 extends Pbkdf2 {
 
 final class _Argon2id extends Argon2id {
   _Argon2id(this.memory, this.parallelism, this.iterations, this.hashLength)
-    : super.constructor() {
+    : _params = _cost(memory, iterations, parallelism),
+      super.constructor() {
     RangeError.checkValueInInterval(hashLength, 4, 0xffffffff, 'hashLength');
-    // Builds the cost once here only to refuse a bad one where it is
-    // constructed, as the package does.
+  }
+
+  /// The cost, refused where it is constructed, as the package does.
+  static rind.Argon2Params _cost(int memory, int iterations, int parallelism) {
     try {
-      rind.Argon2Params(memory, iterations, parallelism);
+      return rind.Argon2Params(memory, iterations, parallelism);
     } on rind.RindException catch (e) {
       if (e.error != rind.RindError.unsupported) rethrow;
       throw ArgumentError(
@@ -106,6 +109,8 @@ final class _Argon2id extends Argon2id {
       );
     }
   }
+
+  final rind.Argon2Params _params;
 
   @override
   final int memory;
@@ -138,20 +143,11 @@ final class _Argon2id extends Argon2id {
     }
     final password = _bytes(await secretKey.extractBytes());
     final salt = _bytes(nonce);
-    final (memory, iterations, parallelism, hashLength) = (
-      this.memory,
-      this.iterations,
-      this.parallelism,
-      this.hashLength,
-    );
+    final (params, hashLength) = (_params, this.hashLength);
     // Off this isolate, since Argon2id is built to take long: a handle
-    // cannot cross isolates, so the cost and password are rebuilt there.
+    // cannot cross isolates, so the password's is built there.
     final derived = await Isolate.run(
-      () => rind.Argon2Secret(password).derive(
-        rind.Argon2Params(memory, iterations, parallelism),
-        salt,
-        hashLength,
-      ),
+      () => rind.Argon2Secret(password).derive(params, salt, hashLength),
     );
     return SecretKeyData(derived, overwriteWhenDestroyed: true);
   }

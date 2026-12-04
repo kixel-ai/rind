@@ -337,6 +337,25 @@ fn public_export(
     }
 }
 
+/// An Argon2id cost, sub-minimum ones included.
+#[derive(Arbitrary, Debug)]
+struct Argon2Cost {
+    memory_kib: u16,
+    passes: u8,
+    lanes: u8,
+}
+
+impl Argon2Cost {
+    /// Kept small, so a derive takes at most 512 KiB and three passes.
+    fn bounded(&self) -> (u32, u32, u32) {
+        (
+            u32::from(self.memory_kib % 513),
+            u32::from(self.passes % 4),
+            u32::from(self.lanes % 9),
+        )
+    }
+}
+
 type Decapsulation = kem::DecapsulationKey<kem::MlKem768>;
 type Encapsulation = kem::EncapsulationKey<kem::MlKem768>;
 
@@ -499,24 +518,21 @@ enum Op {
         previous: Vec<u8>,
     },
 
-    /// Costs kept small, so a derive takes at most 512 KiB and three passes.
-    Argon2ParamsNew {
-        memory_kib: u16,
-        passes: u8,
-        lanes: u8,
+    Argon2ParamsCheck {
+        cost: Argon2Cost,
     },
     Argon2SecretNew {
         password: Vec<u8>,
     },
     Argon2Derive {
         secret: u8,
-        params: u8,
+        cost: Argon2Cost,
         salt: Vec<u8>,
         len: u16,
     },
     Argon2Verify {
         secret: u8,
-        params: u8,
+        cost: Argon2Cost,
         salt: Vec<u8>,
         previous: Vec<u8>,
     },
@@ -734,7 +750,6 @@ struct State {
     salt: Slots<hkdf::Salt, hkdf::Salt>,
     prk: Slots<hkdf::Prk, hkdf::Prk>,
     pbkdf2: Slots<pbkdf2::Secret, pbkdf2::Secret>,
-    argon2_params: Slots<argon2::Params, argon2::Params>,
     argon2: Slots<argon2::Secret, argon2::Secret>,
     agreement: Slots<agreement::PrivateKey, agreement::PrivateKey>,
     ecdsa: Slots<EcdsaKeyPair, (EcdsaKeyPair, u8)>,
@@ -764,7 +779,6 @@ fuzz_target!(|ops: Vec<Op>| {
         salt: Slots::new(rind_dart_hkdf_salt_free),
         prk: Slots::new(rind_dart_hkdf_prk_free),
         pbkdf2: Slots::new(rind_dart_pbkdf2_secret_free),
-        argon2_params: Slots::new(rind_dart_argon2_params_free),
         argon2: Slots::new(rind_dart_argon2_secret_free),
         agreement: Slots::new(rind_dart_agreement_private_key_free),
         ecdsa: Slots::new(rind_dart_ecdsa_key_pair_free),
@@ -1350,20 +1364,13 @@ unsafe fn run(s: &mut State, op: &Op) {
             assert_eq!(got, want);
         }
 
-        Op::Argon2ParamsNew {
-            memory_kib,
-            passes,
-            lanes,
-        } => {
-            let (memory_kib, passes, lanes) = (
-                u32::from(*memory_kib % 513),
-                u32::from(*passes % 4),
-                u32::from(*lanes % 9),
+        Op::Argon2ParamsCheck { cost } => {
+            let (memory_kib, passes, lanes) = cost.bounded();
+            let want = status(&argon2::Params::new(memory_kib, passes, lanes), 0);
+            assert_eq!(
+                rind_dart_argon2_params_check(memory_kib, passes, lanes),
+                want
             );
-            let twin = twin(argon2::Params::new(memory_kib, passes, lanes));
-            create(&mut s.argon2_params, twin, |out| {
-                rind_dart_argon2_params_new(memory_kib, passes, lanes, out)
-            });
         }
         Op::Argon2SecretNew { password } => {
             let twin = Ok(argon2::Secret::new(password));
@@ -1373,22 +1380,24 @@ unsafe fn run(s: &mut State, op: &Op) {
         }
         Op::Argon2Derive {
             secret,
-            params,
+            cost,
             salt,
             len,
         } => {
-            let (Some(&(handle, ref twin)), Some(&(params_handle, params))) =
-                (s.argon2.get(*secret), s.argon2_params.get(*params))
-            else {
+            let Some(&(handle, ref twin)) = s.argon2.get(*secret) else {
                 return;
             };
+            let (memory_kib, passes, lanes) = cost.bounded();
             let len = usize::from(*len % 1024);
             let mut expected = vec![0; len];
-            let want = twin.derive(params, salt, &mut expected);
+            let want = argon2::Params::new(memory_kib, passes, lanes)
+                .and_then(|params| twin.derive(params, salt, &mut expected));
             let mut out = vec![0; len];
             let got = rind_dart_argon2_derive(
                 handle,
-                params_handle,
+                memory_kib,
+                passes,
+                lanes,
                 input(salt),
                 salt.len(),
                 output(&mut out),
@@ -1399,20 +1408,23 @@ unsafe fn run(s: &mut State, op: &Op) {
         }
         Op::Argon2Verify {
             secret,
-            params,
+            cost,
             salt,
             previous,
         } => {
-            let (Some(&(handle, ref twin)), Some(&(params_handle, params))) =
-                (s.argon2.get(*secret), s.argon2_params.get(*params))
-            else {
+            let Some(&(handle, ref twin)) = s.argon2.get(*secret) else {
                 return;
             };
+            let (memory_kib, passes, lanes) = cost.bounded();
             let previous = &previous[..previous.len().min(1024)];
-            let want = status(&twin.verify(params, salt, previous), 0);
+            let want = argon2::Params::new(memory_kib, passes, lanes)
+                .and_then(|params| twin.verify(params, salt, previous));
+            let want = status(&want, 0);
             let got = rind_dart_argon2_verify(
                 handle,
-                params_handle,
+                memory_kib,
+                passes,
+                lanes,
                 input(salt),
                 salt.len(),
                 input(previous),

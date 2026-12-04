@@ -1,4 +1,4 @@
-## Unreleased
+## 0.3.0
 
 - CI no longer tests x86_64 macOS, and the macOS prebuilt library is arm64 only.
   For any macOS build targeting x86_64, including universal Flutter builds
