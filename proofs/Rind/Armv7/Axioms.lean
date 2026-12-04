@@ -5,6 +5,7 @@ import Rind.Armv7.AesNohwKey
 import Rind.Armv7.GcmKey
 import Rind.Armv7.GhashNeon
 import Rind.Armv7.Sha
+import Rind.Armv7.Poly1305Mac
 open rind.armv7
 
 /-!
@@ -204,3 +205,8 @@ proven Vale's with none.
 #bv_axioms hw_ghashFor ghashv8_table_ghash_spec
 #bv_axioms hw_partsFor aes_hw_encrypt_block_spec aes_hw_ctr32_spec ghashv8_table_ghash_spec
 #bv_axioms hw_new_spec aes_hw_key_new_spec aes_hw_encrypt_block_spec ghashv8_table_new_spec
+
+/-! The constructor, streaming updates, and finalizer use the armv7 HOL
+Light contracts for the two assembly routines, including the in-place
+add-multiply and its separate-output squaring call. -/
+#bv_axioms poly1305.mac_spec poly1305.square_spec poly1305.addmulmod_spec poly1305.neon2_blocks_spec

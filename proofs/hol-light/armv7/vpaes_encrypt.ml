@@ -23,6 +23,7 @@
 
 needs "aarch32/proofs/consttime.ml";;
 needs "common/fips197_192.ml";;
+needs "armv7/aes_cipher_spec.ml";;
 
 (* admin/prove writes the code's bytes, from _vpaes_consts through the end
    of vpaes_encrypt, as rind's release build for armv7-unknown-linux-gnueabihf
@@ -729,15 +730,6 @@ let vpaes_schedule = new_definition
                      else if j <= n then vpaes_key j (word_bytereverse (EL j ks))
                      else vpaes_key_last (n + 1) (word_bytereverse (EL j ks)))
                 (n + 2)`;;
-
-(* FIPS 197's cipher with n middle rounds, on round keys ks. *)
-let aes_fips_rounds = define
- `aes_fips_rounds 0 (s:int128) (ks:int128 list) = s /\
-  aes_fips_rounds (SUC i) s ks = fips197_round (aes_fips_rounds i s ks) (EL (SUC i) ks)`;;
-
-let aes_fips_cipher = new_definition
- `aes_fips_cipher n (x:int128) (ks:int128 list) =
-    fips197_final_round (aes_fips_rounds n (word_xor x (EL 0 ks)) ks) (EL (n + 1) ks)`;;
 
 (* ------------------------------------------------------------------------- *)
 (* Lanes.                                                                    *)

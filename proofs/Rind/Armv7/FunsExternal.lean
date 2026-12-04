@@ -12,6 +12,19 @@ about them beyond what each theorem takes as a hypothesis.
 
 namespace rind.armv7
 
+/-- Two equal input pointers multiply a lane by itself into a separate output. -/
+opaque low.arm.poly1305_arm.square (out x : low.arm.poly1305_arm.Fe1305x2) :
+  Result low.arm.poly1305_arm.Fe1305x2
+
+/-- The in-place call aliases the accumulator with the first input. -/
+opaque low.arm.poly1305_arm.addmulmod (h y c : low.arm.poly1305_arm.Fe1305x2) :
+  Result low.arm.poly1305_arm.Fe1305x2
+
+/-- The assembly call returns the bytes it left and the updated accumulator. -/
+opaque low.arm.poly1305_arm.neon2_blocks (h : low.arm.poly1305_arm.Fe1305x2)
+    (precomp : Array low.arm.poly1305_arm.Fe1305x2 2#usize) (input : Slice U8) (len : Usize) :
+  Result (Usize × low.arm.poly1305_arm.Fe1305x2)
+
 /-! The entry guards, which read no input. -/
 
 opaque low.entry.Entry.new_secret : Result low.entry.Entry

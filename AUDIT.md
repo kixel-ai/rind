@@ -115,7 +115,7 @@ The pins, as `admin/audit` renders them from the files that hold them, so
 | BoringSSL | `a003590712db` | `admin/import-boringssl` | copied code |
 | OpenSSL | `2f4e3a5fec05` | `admin/import-openssl` | copied code |
 | HACL\* | `f557259007db` | `admin/import-hacl` | Vale's x86_64 AES-GCM |
-| pyca/verified-garbage | `0aa40d6c21fd` | `admin/import-vg` | copied code and the Lean ISA models its proofs rest on |
+| pyca/verified-garbage | `7768cb5e9729` | `admin/import-vg` | copied code and the Lean ISA models its proofs rest on |
 | mlkem-native | `4d69d6b0358e` | `admin/import-mlkem-native` | aarch64 ML-KEM ciphertext compression, and the HOL Light proofs of it and of x86_64's |
 | s2n-bignum | `ff331f43baab` | `thirdparty/s2n-bignum/RIND.md` | assembly and the HOL Light proofs of it |
 | aws-lc | `c21d40da4bbe` | `admin/prove-bytes` | the routines aws-lc-verification's SHA-384/512 proofs are about |
@@ -294,7 +294,12 @@ Hand-written arithmetic no proof covers, by where it came from:
 - **aws-lc's, BoringSSL's, and OpenSSL's assembly** that rind runs without a
   ✓, such as RSAZ, the exponentiation's
   `bn_power5` and `bn_powerx5`, the AVX2 and SHA512-instruction SHA-2, VAES AES-GCM, and all of
-  armv7's but its NEON GHASH, its integer and NEON ChaCha20 (proven correct
+  armv7's but its NEON GHASH, its NEON AES's `vpaes_set_encrypt_key`,
+  `vpaes_encrypt_key_to_bsaes`, `vpaes_encrypt`, and
+  `vpaes_ctr32_encrypt_blocks` (of bsaes only its eight-block cipher core
+  `_bsaes_encrypt8_alt` is proven; the rest of bsaes and decryption remain
+  unproven), its
+  integer and NEON ChaCha20 (proven correct
   for rind's in-place calls), its SHA-256 (functional and constant-time
   proofs on every tier), its NEON SHA-384/512, its AES and GHASH with the
   crypto extension (proven correct, not yet constant-time, with its
