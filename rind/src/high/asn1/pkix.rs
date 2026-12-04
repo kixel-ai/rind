@@ -188,11 +188,8 @@ mod tests {
         roundtrip_check::<OneAsymmetricKey<'_>>(&data);
 
         let key = OneAsymmetricKey::from_bytes(&data).unwrap();
-        assert!(key.attributes.inner().is_some());
-        assert_eq!(
-            key.publicKey.inner().as_ref().unwrap().as_octets().len(),
-            32
-        );
+        assert!(key.attributes.0.is_some());
+        assert_eq!(key.publicKey.0.as_ref().unwrap().as_octets().len(), 32);
     }
 
     #[test]

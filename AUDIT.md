@@ -115,7 +115,7 @@ The pins, as `admin/audit` renders them from the files that hold them, so
 | BoringSSL | `a003590712db` | `admin/import-boringssl` | copied code |
 | OpenSSL | `2f4e3a5fec05` | `admin/import-openssl` | copied code |
 | HACL\* | `f557259007db` | `admin/import-hacl` | Vale's x86_64 AES-GCM |
-| pyca/verified-garbage | `0aa40d6c21fd` | `admin/import-vg` | copied code and the Lean ISA models its proofs rest on |
+| pyca/verified-garbage | `7768cb5e9729` | `admin/import-vg` | copied code and the Lean ISA models its proofs rest on |
 | mlkem-native | `4d69d6b0358e` | `admin/import-mlkem-native` | aarch64 ML-KEM ciphertext compression, and the HOL Light proofs of it and of x86_64's |
 | s2n-bignum | `ff331f43baab` | `thirdparty/s2n-bignum/RIND.md` | assembly and the HOL Light proofs of it |
 | aws-lc | `c21d40da4bbe` | `admin/prove-bytes` | the routines aws-lc-verification's SHA-384/512 proofs are about |
@@ -189,15 +189,14 @@ establishes, and what it does not:
   against the independent oracle [TESTING.md's primitives
   table](TESTING.md#primitives) names, a Rust implementation that shares no
   code with the path rind runs, on the same tiers. Where rind runs aws-lc's
-  own routine, as for ChaCha20-Poly1305 on x86_64 or RSA's RSAZ
-  exponentiation, aws-lc-rs compares that routine with itself, so it checks
-  rind's glue around it, and the oracle checks the routine. On aarch64 rind
-  runs its own structured copy of aws-lc's ChaCha20-Poly1305, and on x86_64
-  with AVX2 its copies of aws-lc's seal and open, which aws-lc-rs's originals
-  check. On x86_64 with VAES, AES-GCM uses rind's copies of
-  BoringSSL's update kernels, the AVX2 ones from 256 bytes without AVX-512
-  and the AVX-512 ones from 2 KB with it, with selected Zen 5 lengths starting
-  at 256 bytes. aws-lc-rs checks both.
+  own routine, as for RSA's RSAZ exponentiation, aws-lc-rs compares that
+  routine with itself, so it checks rind's glue around it, and the oracle
+  checks the routine. On aarch64 and x86_64 rind runs its own structured
+  copies of aws-lc's ChaCha20-Poly1305, which aws-lc-rs's originals check.
+  On x86_64 with VAES, AES-GCM uses rind's copies of BoringSSL's update
+  kernels, the AVX2 ones from 256 bytes without AVX-512 and the AVX-512 ones
+  from 2 KB with it, with selected Zen 5 lengths starting at 256 bytes.
+  aws-lc-rs checks both.
   wasm runs none, since aws-lc does not build
   for it.
 - **Fuzz targets**, weekly for twenty minutes each against aws-lc-rs,
@@ -293,14 +292,23 @@ still reaches each.
 Hand-written arithmetic no proof covers, by where it came from:
 
 - **aws-lc's, BoringSSL's, and OpenSSL's assembly** that rind runs without a
-  ✓, such as ChaCha20-Poly1305 on x86_64, RSAZ, the exponentiation's
+  ✓, such as RSAZ, the exponentiation's
   `bn_power5` and `bn_powerx5`, the AVX2 and SHA512-instruction SHA-2, VAES AES-GCM, and all of
-  armv7's but its NEON GHASH, its integer and NEON ChaCha20 (proven correct
-  for rind's in-place calls), its SHA-256 (proven correct on every tier, not
-  yet constant-time), its NEON SHA-384/512, and BoringSSL's NEON X25519. Vectors and fuzzing reach each on its tier; aws-lc-rs, which runs
+  armv7's but its NEON GHASH, its NEON AES's `vpaes_set_encrypt_key`,
+  `vpaes_encrypt_key_to_bsaes`, `vpaes_encrypt`, and
+  `vpaes_ctr32_encrypt_blocks` (of bsaes only its eight-block cipher core
+  `_bsaes_encrypt8_alt` is proven; the rest of bsaes and decryption remain
+  unproven), its
+  integer and NEON ChaCha20 (proven correct
+  for rind's in-place calls), its SHA-256 (functional and constant-time
+  proofs on every tier), its NEON SHA-384/512, its AES and GHASH with the
+  crypto extension (proven correct, not yet constant-time, with its
+  decryption proven only against AESD and AESIMC rounds that no proof yet
+  shows invert the cipher), and BoringSSL's NEON
+  X25519. Vectors and fuzzing reach each on its tier; aws-lc-rs, which runs
   that code too, checks only the glue, and the independent oracle checks the
   routine. rind's structured copies of aws-lc's aarch64 ChaCha20-Poly1305
-  and its x86_64 AVX2 seal and open are proven constant-time but not correct, and
+  and its x86_64 seal and open are proven constant-time but not correct, and
   aws-lc-rs's originals check them; so are its copies of BoringSSL's AVX2
   and AVX-512 AES-GCM update kernels, which aws-lc-rs checks.
 - **Graviola's** code under AES, GHASH, SHA-256, HMAC, P-256, P-384,
@@ -358,9 +366,7 @@ Constant time is checked by no tool on:
 - builds for macOS, iOS, Windows, and Android, and any toolchain but CI's:
   every constant-time check runs on CI's Linux builds, so what carries over
   is the assembly those builds share and the proofs about its instructions;
-- AES-GCM's GHASH on aarch64 under BINSEC, which cannot finish one block of
-  aws-lc's NEON routine, so only the key setup, AES, and CTR are checked there,
-  and the paths whose instructions BINSEC cannot decode,
+- the paths whose instructions BINSEC cannot decode and no proof covers,
   which ctgrind, `admin/ct-sde`, and `admin/ct-qemu` cover for one or two
   secrets.
 
