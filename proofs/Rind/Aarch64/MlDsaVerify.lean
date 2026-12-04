@@ -469,4 +469,129 @@ theorem rows_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
     rw [this] at hinv
     exact hinv
 
+/-! ## `c`, the hash, and the comparison -/
+
+theorem set!_get (v : Vector ℤ 256) (i : ℕ) (x : ℤ) (k : ℕ) (hk : k < 256) :
+    (v.set! i x)[k]! = if i = k then x else v[k]! := by
+  rw [getElem!_pos _ k hk, getElem!_pos v k hk]
+  simp only [Vector.set!, Vector.getElem_mk, Array.set!_eq_setIfInBounds]
+  rw [Array.getElem_setIfInBounds (by simp; omega)]
+  rfl
+
+/-- `SampleInBall`'s coefficients are `-1`, `0`, or `1`. -/
+theorem ballLoop_bound (τ : ℕ) (hb : Array Bool) : ∀ (out : List Byte) (c : IPoly) (i : ℕ) (r : IPoly),
+    (∀ k < 256, |c[k]!| ≤ 1) → ballLoop τ hb c i out = some r → ∀ k < 256, |r[k]!| ≤ 1
+  | [], c, i, r, hc, h => by
+    simp only [ballLoop] at h
+    split_ifs at h
+    cases h
+    exact hc
+  | j :: out, c, i, r, hc, h => by
+    simp only [ballLoop] at h
+    split_ifs at h with h1 h2
+    · cases h
+      exact hc
+    · exact ballLoop_bound τ hb out c i r hc h
+    all_goals
+      refine ballLoop_bound τ hb out _ _ r ?_ h
+      intro k hk
+      simp only [n] at h1
+      rw [set!_get _ _ _ k hk, set!_get _ _ _ k hk]
+      split_ifs
+      · simp
+      · exact hc _ (by omega)
+      · exact hc k hk
+
+theorem sampleInBall_bound (τ bound : ℕ) (ρ : List Byte) (c : IPoly) (h : sampleInBall τ bound ρ = some c) :
+    ∀ k < 256, |c[k]!| ≤ 1 := by
+  unfold sampleInBall at h
+  dsimp only at h
+  split_ifs at h
+  refine ballLoop_bound τ _ _ _ _ c (fun k hk => ?_) h
+  rw [getElem!_pos _ k hk]
+  simp
+
+theorem toPoly_toRq (r : Coeffs) (c : IPoly) (h : ∀ k < 256, (r.val[k]!).val = c[k]!) :
+    toPoly r = toRq c := by
+  apply Vector.ext
+  intro k hk
+  rw [← getElem!_pos (toPoly r) k hk, toPoly_get r k hk, h k hk, getElem!_pos c k hk]
+  simp [toRq]
+
+theorem bytes_inj (l l' : List U8) : bv l = bv l' ↔ l = l' := by
+  constructor
+  · exact fun e => List.map_injective_iff.mpr (fun a b hab => by cases a; cases b; simp_all) e
+  · intro e; rw [e]
+
+/-- `verify_expanded`: whether `c̃` is SHAKE256 of `μ ‖ w1Encode(w'₁)`, for
+`c` sampled from `c̃` within any bound `SampleInBall` finishes in. -/
+theorem verify_expanded_spec (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
+    (K L ZP CT OM W1P TAU : Usize) (G2 : I32) (γ B : ℕ)
+    (hK : P.K = ok K) (hL : P.L = ok L) (hZ : P.Z_PACKED = ok ZP) (hCT : P.CTILDE_LEN = ok CT)
+    (hO : P.OMEGA = ok OM) (hW1P : P.W1_PACKED = ok W1P) (hG : P.GAMMA2 = ok G2) (hT : P.TAU = ok TAU)
+    (hγ : (γ : ℤ) = G2.val)
+    (hγv : (γ = 95232 ∧ W1P.val = 192 ∧ B = 43) ∨ (γ = 261888 ∧ W1P.val = 128 ∧ B = 15))
+    (hLv : L.val = 4 ∨ L.val = 5 ∨ L.val = 7) (hKv : K.val ≤ 8) (hKW : K.val * W1P.val ≤ 1024)
+    (hCTv : CT.val ≤ 64) (hTv : TAU.val ≤ 256)
+    (pk : Slice U8) (a : Slice Coeffs) (ha : K.val * L.val ≤ a.length)
+    (Ahat : List (List Poly)) (hAl : ∀ i < K.val, (Ahat[i]!).length = L.val)
+    (hA : ∀ i < K.val, ∀ m < L.val, ∀ j < 256,
+      ((a.val[i * L.val + m]!).val[j]!).val = ((((Ahat[i]!)[m]!)[j]!).val : ℤ))
+    (kept : Option (Slice Coeffs)) (t1Hat : List Poly) (ht1 : T1Source pk kept K.val t1Hat)
+    (mu : Std.Array U8 64#usize) (sig : Slice U8)
+    (hsig : sig.length = CT.val + L.val * ZP.val + OM.val + K.val)
+    (hh : HintsOk (bv (sig.val.drop (CT.val + L.val * ZP.val))) OM.val K.val)
+    (bound : ℕ) (c : IPoly) (hc : sampleInBall TAU.val bound (bv (sig.val.take CT.val)) = some c)
+    (z : Std.Array Coeffs 7#usize) (zHat : List Poly) (hzl : zHat.length = L.val)
+    (hz : ∀ m < L.val, toPoly (z.val[m]!) = zHat[m]! ∧ ∀ j < 256, |((z.val[m]!).val[j]!).val| ≤ 75423752) :
+    mid.mldsa.verify_expanded P pk a kept mu sig z ⦃ r =>
+      r = if bv (sig.val.take CT.val) = shake256 (bv mu.val ++ (List.range K.val).flatMap fun i =>
+          simpleBitPack (w1Row γ (hintVec (bv (sig.val.drop (CT.val + L.val * ZP.val))) OM.val i)
+            (wApprox (Ahat[i]!) zHat (ntt (toRq c)) (t1Hat[i]!))) B) CT.val
+        then .Ok () else .Err .BadSignature ⦄ := by
+  unfold mid.mldsa.verify_expanded
+  simp only [hK, hL, hZ, hCT, bind_ok]
+  have hLZ : L.val * ZP.val ≤ sig.length := by omega
+  step*
+  have hsv : s.val = sig.val.take CT.val := by rw [s_post, List.slice, List.drop_zero, Nat.sub_zero]
+  have hhv : hints.val = sig.val.drop (CT.val + L.val * ZP.val) := by rw [hints_post, i3_post, i1_post]
+  have hhl : hints.length = OM.val + K.val := by rw [hints_post1, i3_post, i1_post]; omega
+  step with sample_in_ball_spec h P TAU hT hTv s bound c (by rw [hsv]; exact hc) as ⟨cr, hcr⟩
+  have hcb := sampleInBall_bound _ _ _ c hc
+  step with mldsa_ntt_spec cr (fun k hk => by rw [hcr k hk]; exact le_trans (hcb k hk) (by norm_num))
+    as ⟨a1, ha1, ha1b⟩
+  rw [toPoly_toRq cr c hcr] at ha1
+  step with rows_spec P K L OM W1P G2 γ B hO hW1P hG hγ hγv hLv hKv hKW pk a ha Ahat hAl hA kept t1Hat ht1
+    z zHat hzl hz a1 (ntt (toRq c)) ha1 ha1b hints hhl (by rw [hhv]; exact hh) _ _ _ as ⟨w1p, hw1p⟩
+  rw [hhv] at hw1p
+  step with sponge_new_spec 136#usize (by decide) 31#u8 as ⟨sp, hsp⟩
+  simp only [lift, bind_ok]
+  step with sponge_absorb_spec h (by decide) sp [] hsp mu.to_slice as ⟨sp1, hsp1⟩
+  simp only [hW1P, bind_ok]
+  step*
+  step with sponge_absorb_spec h (by decide) sp1 _ hsp1 s2 as ⟨sp2, hsp2⟩
+  step with shake_new_spec (by decide) sp2 _ hsp2 as ⟨xof, hxof⟩
+  step as ⟨s4, back, hs4, hs4l, hback⟩
+  step with shake_read_spec h (by decide) xof _ 0 hxof s4 as ⟨xof1, s5, hs5l, hs5, hxof1⟩
+  step*
+  have h6 : s6.val = sig.val.take CT.val := by rw [s6_post, List.slice, List.drop_zero, Nat.sub_zero]
+  have hs5v : s5.val.length = CT.val := by rw [show s5.val.length = s5.length from rfl, hs5l, hs4l]
+  have h7 : s7.val = s5.val := by
+    have e := take_setSlice! (Array.repeat 64#usize 0#u8).val s5.val 0 (by simp; omega)
+    rw [Nat.zero_add] at e
+    rw [s7_post, Std.Array.val_to_slice, hback, List.slice, List.drop_zero, Nat.sub_zero, ← hs5v, e]
+    simp
+  have hm : bv s7.val = shake256 (bv mu.val ++ (List.range K.val).flatMap fun i =>
+      simpleBitPack (w1Row γ (hintVec (bv (sig.val.drop (CT.val + L.val * ZP.val))) OM.val i)
+        (wApprox (Ahat[i]!) zHat (ntt (toRq c)) (t1Hat[i]!))) B) CT.val := by
+    have hs2v : bv s2.val = bv (w1p.val.take (K.val * W1P.val)) := by
+      rw [s2_post, Std.Array.val_to_slice, List.slice, List.drop_zero, Nat.sub_zero, i5_post]
+    rw [h7, hs5, List.drop_zero, Nat.zero_add, hs4l, List.nil_append, hs2v, hw1p, Std.Array.val_to_slice]
+    rfl
+  rw [← h6, ← hm]
+  step with ct_equal_spec h.2.1 s6 s7 as ⟨b, hb⟩
+  subst hb
+  simp only [bytes_inj]
+  by_cases hc : s6.val = s7.val <;> simp [hc]
+
 end MlDsaVerify
