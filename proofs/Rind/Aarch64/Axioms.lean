@@ -704,7 +704,12 @@ set_option rind.requireWitness false in
 #guard_msgs in
 #print axioms kdf.secret_derive_spec
 
--- Verification still assumes successful wipes for every input slice.
+/-- info: rind.aarch64.witness.pbkdf2SecretVerify witnesses rind.aarch64.kdf.secret_verify_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c] -/
+#guard_msgs in
+#check_witness kdf.secret_verify_spec using witness.pbkdf2SecretVerify
+
 /-- info: 'rind.aarch64.kdf.secret_verify_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -718,7 +723,6 @@ set_option rind.requireWitness false in
  vg_pbkdf2_hmac_sha512_sha512_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms kdf.secret_verify_spec
 
 /-- info: rind.aarch64.witness.chachaKey witnesses rind.aarch64.chacha20_new; outside facts: [] -/
@@ -922,6 +926,22 @@ set_option rind.requireWitness false in
 #guard_msgs in
 #print axioms p256_ecdsa_key_pair_public_key
 
+/-- info: rind.aarch64.witness.p256EcdsaVerify witnesses rind.aarch64.p256_ecdsa_key_pair_verify; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ ∃ t, low.aarch64.p256_vg.P256.check = Aeneas.Std.Result.ok (some t),
+ ∃ t, low.aarch64.p256_vg.P256.check_public_key = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t),
+ ∃ c, low.generic.reuse_cache.ReuseCache.new high.ecdsa.EncodedPoint.Insts.CoreDefaultDefault = Aeneas.Std.Result.ok c,
+ ∃ c,
+   low.generic.reuse_cache.ReuseCache.new
+       (Aeneas.Std.core.default.DefaultArray 8#usize mid.p256.AffineMontPoint.Insts.CoreDefaultDefault) =
+     Aeneas.Std.Result.ok c] -/
+#guard_msgs in
+#check_witness p256_ecdsa_key_pair_verify using witness.p256EcdsaVerify
+
 /-- info: 'rind.aarch64.p256_ecdsa_key_pair_verify' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -942,8 +962,22 @@ set_option rind.requireWitness false in
  sha256_block_data_order_hw_spec,
  vg_p256_verify_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms p256_ecdsa_key_pair_verify
+
+/-- info: rind.aarch64.witness.p256EcdsaNew witnesses rind.aarch64.p256_ecdsa_public_key_new; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ ∃ t, low.aarch64.p256_vg.P256.check = Aeneas.Std.Result.ok (some t),
+ ∃ t, low.aarch64.p256_vg.P256.check_public_key = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t),
+ ∃ c,
+   low.generic.reuse_cache.ReuseCache.new
+       (Aeneas.Std.core.default.DefaultArray 8#usize mid.p256.AffineMontPoint.Insts.CoreDefaultDefault) =
+     Aeneas.Std.Result.ok c] -/
+#guard_msgs in
+#check_witness p256_ecdsa_public_key_new using witness.p256EcdsaNew
 
 /-- info: 'rind.aarch64.p256_ecdsa_public_key_new' depends on axioms: [propext,
  Classical.choice,
@@ -966,7 +1000,6 @@ set_option rind.requireWitness false in
  sha256_block_data_order_hw_spec,
  vg_p256_verify_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms p256_ecdsa_public_key_new
 
 /-- info: rind.witness.derToFixed witnesses rind.der.der_to_fixed_correct; outside facts: [] -/
@@ -976,6 +1009,21 @@ set_option rind.requireWitness false in
 /-- info: 'rind.der.der_to_fixed_correct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms rind.der.der_to_fixed_correct
+
+/-- info: rind.aarch64.witness.p256EcdsaNewAsn1 witnesses rind.aarch64.p256_ecdsa_public_key_new_asn1; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ ∃ t, low.aarch64.p256_vg.P256.check = Aeneas.Std.Result.ok (some t),
+ ∃ t, low.aarch64.p256_vg.P256.check_public_key = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t),
+ ∃ c,
+   low.generic.reuse_cache.ReuseCache.new
+       (Aeneas.Std.core.default.DefaultArray 8#usize mid.p256.AffineMontPoint.Insts.CoreDefaultDefault) =
+     Aeneas.Std.Result.ok c] -/
+#guard_msgs in
+#check_witness p256_ecdsa_public_key_new_asn1 using witness.p256EcdsaNewAsn1
 
 /-- info: 'rind.aarch64.p256_ecdsa_public_key_new_asn1' depends on axioms: [propext,
  Classical.choice,
@@ -998,7 +1046,6 @@ set_option rind.requireWitness false in
  sha256_block_data_order_hw_spec,
  vg_p256_verify_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms p256_ecdsa_public_key_new_asn1
 
 /-- info: 'rind.aarch64.p384_ecdsa_generate' depends on axioms: [propext,
@@ -2567,7 +2614,6 @@ theorem rind.aarch64.witness.randomNonceSeal
  Quot.sound,
  vg_chacha20_poly1305_seal_sve2_ct] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms vg_chacha20_poly1305_seal_sve2_ct
 
 /-- info: 'rind.aarch64.vg_chacha20_poly1305_open_sve2_ct' depends on axioms: [propext,
@@ -2575,7 +2621,6 @@ set_option rind.requireWitness false in
  Quot.sound,
  vg_chacha20_poly1305_open_sve2_ct] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms vg_chacha20_poly1305_open_sve2_ct
 
 /-- info: rind.witness.ristrettoDecode witnesses rind.spec.ristretto255.decode_with_invsqrt; outside facts: [] -/

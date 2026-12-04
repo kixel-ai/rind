@@ -65,8 +65,9 @@ says what each trusted item is.
 
 A `#check_witness` beside a pin checks one simultaneous assignment to the
 theorem's arguments, including its implicit arguments and proofs. The guard
-records the witness and the opaque calls it assumes return. A witness that
-uses axioms beyond those of the pinned theorem and Lean's logic lists its
+records the witness and the opaque calls it assumes return. Direct axiom pins
+record the assumptions themselves. A witness that uses axioms beyond those
+of the pinned theorem and Lean's logic lists its
 exact additional dependencies with `with [axiom, …]`. For example,
 `getrandom::fill` and the indexed P-256 and P-384 draws receive a borrowed
 slice. Their modeled results carry that slice's length for every status,
@@ -1519,7 +1520,8 @@ and RFC 8018 as `Rind/HashSpec.lean` transliterates them:
   whatever it finds; and `Secret::derive` and `Secret::verify` on either,
   from `Rind/Aarch64/VgPbkdf2.lean`'s axioms. VG's branch also takes the
   iteration count to be positive, which its `NonZeroU32` holds and the
-  translation forgets, and that `low::zeroise` returns. Only aarch64 translates `mid::pbkdf2_vg`; the other targets'
+  translation forgets. `Rind/Aarch64/Kdf/VgExternal.lean` models the slice
+  wipe with the zero value supplied by its `Zeroable` instance. Only aarch64 translates `mid::pbkdf2_vg`; the other targets'
   second pass leaves it opaque, as no CPU of theirs runs it.
 
 HKDF's `From<Okm>` conversions, each filling the key's length of HKDF-Expand

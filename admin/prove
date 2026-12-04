@@ -2851,14 +2851,17 @@ for file in Dispatch QuicDispatch P256Dispatch P256Agree P384Dispatch X25519Byte
     Blockwise Sha Hmac HkdfExpand Xmd Kdf/TypesExternal Kdf/FunsExternal \
     CtEqual HmacApi DigestApi Hkdf Pbkdf2 Sha3 AesCipher HkdfAes AesModesApi AesKw P256 EcdsaDispatch Naf P256Ecdsa P256Signature \
     P256Sum P384Ecdsa P384Signature P384Sum MlKemCoding MlKemCbd AeadDispatch AeadVec ChaCha20Poly1305Api XWingModel XWing HashToCurve NistBytes NistHash NistScalars NistSuites NistKeys NistPoints Field25519 Ristretto255 RistrettoHash RistrettoRadix RistrettoMul \
-    RngWitnesses HashWitnesses KdfWitnesses Sha3Witnesses ChaChaWitnesses KwWitnesses EcdsaPublicWitnesses SwuWitnesses; do
+    RngWitnesses HashWitnesses KdfWitnesses Sha3Witnesses ChaChaWitnesses KwWitnesses SwuWitnesses; do
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
 # These witnesses share their fixtures and specialize each target's dispatch.
-for file in AgreementWitnesses ChaChaApiWitnesses CurveWitnesses Ed25519Witnesses XWingWitnesses; do
+for file in AgreementWitnesses ChaChaApiWitnesses CurveWitnesses EcdsaPublicWitnesses Ed25519Witnesses XWingWitnesses; do
     sed '/-- BEGIN x86_64/,/-- END x86_64/d; /\/- BEGIN aarch64/d; /END aarch64 -\//d; s/X86_64/Aarch64/g; s/x86_64/aarch64/g' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
+# On aarch64 P-384 checks the cache even with VG's verifier available.
+sed -i '/^abbrev VerifyCached : Prop :=$/{n;s/^  .* → Cached$/  Cached/;}' \
+    proofs/Rind/Aarch64/P384Ecdsa.lean
 # The polynomial encoding witnesses share the same translated coefficient types.
 sed '/-- BEGIN x86_64/,/-- END x86_64/d; s/^-- aarch64: //; s/X86_64/Aarch64/g; s/x86_64/aarch64/g' \
     proofs/Rind/X86_64/MlKemWitnesses.lean >proofs/Rind/Aarch64/MlKemWitnesses.lean
@@ -2891,6 +2894,11 @@ done
 # aarch64 translates `mid::pbkdf2_vg`, which the other targets leave opaque.
 sed -i '/-- BEGIN vg/,/-- END vg/d' proofs/Rind/Aarch64/Kdf/TypesExternal.lean proofs/Rind/Aarch64/Kdf/FunsExternal.lean
 sed -i 's/^public import Rind.Aarch64.HkdfExpand$/&\npublic import Rind.Aarch64.Kdf.VgExternal/' proofs/Rind/Aarch64/Kdf/FunsExternal.lean
+# Carry the value represented by all-zero bits in the wipe's marker trait.
+sed -i '/^structure low.generic.zeroise.Zeroable (Self : Type _) where$/a\  zero : Self' \
+    proofs/Rind/Aarch64/Kdf/Types.lean
+sed -i '/^def U8.Insts.RindLowGenericZeroiseZeroable : low.generic.zeroise.Zeroable$/{n;a\  zero := 0#u8
+}' proofs/Rind/Aarch64/Kdf/Funs.lean
 # aarch64's `RunsAesGcm` takes the key's algorithm, since AES-192 with SHA3
 # runs kernels nothing proves, so `GcmKey` passes it on.
 sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g

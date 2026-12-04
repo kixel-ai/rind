@@ -16,4 +16,9 @@ theorem pbkdf2SecretDerive (h : RunsSha512) : hypotheses_of% kdf.secret_derive_s
   exact ⟨.HMAC_SHA512, ⟨h.1, h⟩, [], .Rind k, hk, ⟨1#u32⟩, by decide,
     emptyBytes, (Array.repeat 64#usize 0#u8).to_slice, inputBound, trivial⟩
 
+theorem pbkdf2SecretVerify (h : RunsSha512) : hypotheses_of% kdf.secret_verify_spec := by
+  obtain ⟨k, hk⟩ := key h
+  exact ⟨.HMAC_SHA512, ⟨h.1, h⟩, [], .Rind k, hk, ⟨1#u32⟩, by decide,
+    emptyBytes, (Array.repeat 64#usize 0#u8).to_slice, inputBound, trivial⟩
+
 end rind.aarch64.witness

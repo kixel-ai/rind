@@ -9,7 +9,7 @@ private initialize checked : EnvExtension NameSet ← registerEnvExtension (pure
 
 register_option rind.requireWitness : Bool := {
   defValue := false
-  descr := "require a checked hypothesis witness before each axiom pin in this module"
+  descr := "require a checked hypothesis witness before each theorem's axiom pin in this module"
 }
 
 @[command_elab Lean.Parser.Command.printAxioms]
@@ -17,7 +17,9 @@ private def checkAxiomPin : Command.CommandElab := fun stx => do
   if rind.requireWitness.get (← getOptions) then
     let `(#print axioms $id) := stx | throwUnsupportedSyntax
     let decl ← Command.liftCoreM <| realizeGlobalConstNoOverloadWithInfo id
-    unless (checked.getState (← getEnv)).contains decl do
+    let env ← getEnv
+    -- A direct axiom pin records the assumption itself.
+    unless (env.find? decl).any (·.isAxiom) || (checked.getState env).contains decl do
       throwErrorAt id "missing hypothesis witness for {decl}"
   Command.elabPrintAxioms stx
 

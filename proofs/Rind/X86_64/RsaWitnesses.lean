@@ -1,6 +1,7 @@
 import Rind.HypothesisWitness
 import Rind.X86_64.RsaDispatch
 -- BEGIN x86_64
+import Rind.X86_64.RsaPrivKey
 import Rind.X86_64.RsaPrivate
 -- END x86_64
 
@@ -88,6 +89,25 @@ theorem rsa2048Private (ha : ∃ o, low.x86_64.cpu.HaveAvx2.check = ok o)
   obtain ⟨t, ht⟩ := hd
   exact ⟨ha, t, ht, hi, privateKey, privateKeyInv, rfl, rfl, limbs 128#usize 0#usize 0,
     by decide, by decide +kernel, trivial⟩
+
+set_option exponentiation.threshold 4096 in
+set_option maxRecDepth 4096 in
+theorem rsaPrivateNew (h : Runs) (held : low.entry.Entry.assert_held = ok ())
+    (hn : low.x86_64.cpu.HaveAvx512ForRsa.check = ok none) : hypotheses_of% rsa_private_key_new_spec := by
+  have hfp16 : PrivKey.Fp16Returns := by
+    intro t ht
+    simp [hn] at ht
+  obtain ⟨o, ho⟩ := h.2.2.1
+  refine ⟨h, held, ⟨none, hn⟩, hfp16, privateKey.p, privateKey.q, privateKey.dp, privateKey.dq,
+    privateKey.iqmp, privateKey.d, publicKey.n, 3#u64, by decide, by decide, by decide, by decide,
+    by decide, by decide, by decide, ?_, ?_, ?_, ?_, ?_, Or.inr ?_, ?_, trivial⟩
+  · unfold PrivKey.Clean; decide +kernel
+  · unfold PrivKey.Clean; decide +kernel
+  · unfold PrivKey.Clean; decide +kernel
+  · unfold PrivKey.Clean; decide +kernel
+  · unfold PrivKey.Clean; decide +kernel
+  · decide +kernel
+  · exact mont_products o ho
 -- END x86_64
 
 -- portable: private def signatureKey : high.signature.rsa.PublicKey :=

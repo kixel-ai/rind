@@ -88,21 +88,25 @@ theorem ristrettoHashGroup (h : Runs) (held : low.entry.Entry.assert_held = ok (
   ⟨h, held, hs, emptyBytes, oneByte, fun _ => xmdEmpty _ _ _ _ xmd512Small, trivial⟩
 
 -- BEGIN x86_64
-private def Sha256Checks : Prop :=
+/-- The returning entry and dispatch checks for one SHA-256 path. -/
+def Sha256Checks : Prop :=
   (∃ e, low.entry.Entry.new_secret = ok e) ∧ low.entry.Entry.assert_held = ok () ∧
     ∃ t, low.x86_64.sha256_mux.path = ok (.Shaext t)
 
-private theorem sha256Blocks (h : Sha256Checks) : Sha256Blocks := by
+/-- The selected SHA-256 path supports the block proof. -/
+theorem sha256Blocks (h : Sha256Checks) : Sha256Blocks := by
   obtain ⟨entry, held, t, ht⟩ := h
   exact ⟨entry, held, .Shaext t, ht, trivial⟩
 -- END x86_64
 
 /- BEGIN aarch64
-private def Sha256Checks : Prop :=
+/-- The returning entry and dispatch checks for one SHA-256 path. -/
+def Sha256Checks : Prop :=
   (∃ e, low.entry.Entry.new_secret = ok e) ∧ low.entry.Entry.assert_held = ok () ∧
     ∃ t, low.x86_64.cpu.HaveCryptoExt.check = ok (some t)
 
-private theorem sha256Blocks (h : Sha256Checks) : Sha256Blocks := ⟨h.1, h.2.1, h.2.2⟩
+/-- The selected SHA-256 path supports the block proof. -/
+theorem sha256Blocks (h : Sha256Checks) : Sha256Blocks := ⟨h.1, h.2.1, h.2.2⟩
 END aarch64 -/
 
 theorem p256HashCurve (h : Runs) (sha : Sha256Checks) : hypotheses_of% P256.Swu.hash_to_curve :=
