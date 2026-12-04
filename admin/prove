@@ -1821,6 +1821,7 @@ check_quote X86_64/HmacDispatch items rind/src/high/hmac.rs 'pub struct Algorith
     'impl<H: HmacHash> Clone for Keying<H> {' 'impl<H: HmacHash> Keying<H> {' 'struct Tagging<' \
     'struct TagOps<' 'impl<H: HmacHash> Clone for Tagging<H> {' 'impl<H: HmacHash> Tagging<H> {'
 check_quote X86_64/HkdfExpand items rind/src/high/hkdf.rs '    fn expand_into('
+check_quote RistrettoSelect items rind/src/mid/edwards25519.rs 'fn merge_row('
 check_quote Xmd/Model items rind/src/mid/hash_to_curve.rs 'pub(crate) trait Xmd' 'const MAX_OUTPUT:' \
     'impl Xmd for Sha256Context' 'impl Xmd for Sha384Context' 'impl Xmd for Sha512Context' \
     'pub(crate) fn expand_message_xmd'
@@ -2057,8 +2058,14 @@ assembly=(
     --start-from crate::mid::p384::hash_to_curve::hash_to_scalar
     --start-from crate::mid::p521::hash_to_curve::hash_to_curve
     --start-from crate::mid::p521::hash_to_curve::hash_to_scalar
+    --opaque crate::mid::edwards25519::merge_row
     --opaque crate::mid::hash_to_curve::expand_message_xmd
     --start-from crate::mid::edwards25519::Scalar::from_uniform_bytes
+    --start-from '{impl crate::high::oprf::Group for crate::high::oprf::Ristretto255}::hash_to_group'
+    --start-from '{impl crate::high::oprf::Group for crate::high::oprf::Ristretto255}::hash_to_scalar'
+    --start-from crate::mid::ristretto255::Element::add
+    --start-from crate::mid::ristretto255::Element::mul_base
+    --start-from crate::mid::ristretto255::Element::mul
     --start-from crate::mid::ristretto255::Element::from_bytes
     --start-from crate::mid::ristretto255::Element::to_bytes
     --start-from crate::mid::ristretto255::Element::from_uniform_bytes
@@ -2433,6 +2440,8 @@ extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" \
     --include crate::low::x86_64::adx_mux::p521_jdouble \
     --include crate::low::x86_64::adx_mux::bignum_mul_p25519 \
     --include crate::low::x86_64::adx_mux::edwards25519_msm \
+    --include crate::low::x86_64::adx_mux::edwards25519_mul_avx2 \
+    --include crate::low::x86_64::adx_mux::edwards25519_mul \
     --include crate::low::x86_64::adx_mux::edwards25519_epadd \
     --include crate::low::x86_64::adx_mux::edwards25519_epdouble \
     --include crate::low::x86_64::adx_mux::edwards25519_pdouble \
@@ -2782,7 +2791,7 @@ for file in Dispatch QuicDispatch P256Dispatch P256Agree P384Dispatch X25519Byte
     DigestDispatch Sha512Context Sha512 ChaCha20 SignatureBuffer Ed25519 HalfSize \
     Blockwise Sha Hmac HkdfExpand Xmd Kdf/TypesExternal Kdf/FunsExternal \
     CtEqual HmacApi DigestApi Hkdf Pbkdf2 Sha3 AesCipher HkdfAes AesModesApi AesKw P256 EcdsaDispatch Naf P256Ecdsa P256Signature \
-    P384Ecdsa P384Signature MlKemCoding MlKemCbd AeadDispatch AeadVec ChaCha20Poly1305Api XWingModel XWing HashToCurve Field25519 Ristretto255; do
+    P384Ecdsa P384Signature MlKemCoding MlKemCbd AeadDispatch AeadVec ChaCha20Poly1305Api XWingModel XWing HashToCurve NistBytes NistHash NistScalars NistSuites NistPoints Field25519 Ristretto255 RistrettoHash; do
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
 # The aarch64 field routines have no x86_64 ADX dispatch.

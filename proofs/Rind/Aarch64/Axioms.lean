@@ -1,3 +1,6 @@
+import Rind.Aarch64.NistSuites
+import Rind.Aarch64.NistScalars
+import Rind.Aarch64.RistrettoHash
 import Rind.Aarch64.Xmd
 import Rind.Aarch64.X25519
 import Rind.Aarch64.HashToCurve
@@ -1636,6 +1639,173 @@ A change here is a change to the trust base.
 /-- info: 'rind.spec.ristretto255.equal_iff' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms rind.spec.ristretto255.equal_iff
+
+/-- info: 'rind.aarch64.ristretto255_from_bytes' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p25519_spec,
+ bignum_cmp_lt_spec,
+ bignum_eq_spec,
+ bignum_invsqrt_p25519_spec,
+ bignum_mul_p25519_spec,
+ bignum_mux_spec,
+ bignum_neg_p25519_spec,
+ bignum_sqr_p25519_spec,
+ bignum_sub_p25519_spec] -/
+#guard_msgs in
+#print axioms ristretto255_from_bytes
+
+/-- info: 'rind.aarch64.ristretto255_to_bytes' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p25519_spec,
+ bignum_invsqrt_p25519_spec,
+ bignum_mul_p25519_spec,
+ bignum_mux_spec,
+ bignum_neg_p25519_spec,
+ bignum_sqr_p25519_spec,
+ bignum_sub_p25519_spec] -/
+#guard_msgs in
+#print axioms ristretto255_to_bytes
+
+/-- info: 'rind.aarch64.ristretto255_add' depends on axioms: [propext, Classical.choice, Quot.sound, edwards25519_epadd_spec] -/
+#guard_msgs in
+#print axioms ristretto255_add
+
+/-- info: 'rind.aarch64.ristretto255_mul_base' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_mul_p25519_spec,
+ edwards25519_scalarmulbase_spec] -/
+#guard_msgs in
+#print axioms ristretto255_mul_base
+
+/-- info: 'rind.aarch64.ristretto255_from_uniform_bytes' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p25519_spec,
+ bignum_cmp_lt_spec,
+ bignum_eq_spec,
+ bignum_mul_p25519_spec,
+ bignum_mux_spec,
+ bignum_neg_p25519_spec,
+ bignum_sqr_p25519_spec,
+ bignum_sub_p25519_spec,
+ edwards25519_epadd_spec] -/
+#guard_msgs in
+#print axioms ristretto255_from_uniform_bytes
+
+/-- info: 'rind.aarch64.ristretto255_hash_to_scalar' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_mod_n25519_spec,
+ compress_nohw_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms ristretto255_hash_to_scalar
+
+/-- info: 'rind.aarch64.ristretto255_hash_to_group' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p25519_spec,
+ bignum_cmp_lt_spec,
+ bignum_eq_spec,
+ bignum_invsqrt_p25519_spec,
+ bignum_mul_p25519_spec,
+ bignum_mux_spec,
+ bignum_neg_p25519_spec,
+ bignum_sqr_p25519_spec,
+ bignum_sub_p25519_spec,
+ compress_nohw_spec,
+ ct_compare_16_spec,
+ ct_compare_bytes_spec,
+ edwards25519_epadd_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms ristretto255_hash_to_group
+
+/-- info: 'rind.aarch64.P256.Swu.hash_to_curve' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec,
+ bignum_demont_p256_spec,
+ bignum_eq_spec,
+ bignum_montmul_p256_spec,
+ bignum_montsqr_p256_spec,
+ bignum_mux_spec,
+ bignum_neg_p256_spec,
+ bignum_tomont_p256_spec,
+ p256_montjadd_spec,
+ p256_montjdouble_spec,
+ sha256_block_data_order_hw_spec] -/
+#guard_msgs in
+#print axioms P256.Swu.hash_to_curve
+
+/-- info: 'rind.aarch64.P256.hash_to_scalar' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_mod_n256_spec,
+ bignum_modadd_spec,
+ bignum_montmul_spec,
+ sha256_block_data_order_hw_spec] -/
+#guard_msgs in
+#print axioms P256.hash_to_scalar
+
+/-- info: 'rind.aarch64.P384.Swu.hash_to_curve' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p384_spec,
+ bignum_demont_p384_spec,
+ bignum_eq_spec,
+ bignum_montmul_p384_spec,
+ bignum_montsqr_p384_spec,
+ bignum_mux_spec,
+ bignum_neg_p384_spec,
+ bignum_tomont_p384_spec,
+ compress_nohw_spec,
+ p384_montjadd_spec,
+ p384_montjdouble_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms P384.Swu.hash_to_curve
+
+/-- info: 'rind.aarch64.P384.hash_to_scalar' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_mod_n384_spec,
+ bignum_modadd_spec,
+ bignum_montmul_spec,
+ compress_nohw_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms P384.hash_to_scalar
+
+/-- info: 'rind.aarch64.P521.Swu.hash_to_curve' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec,
+ bignum_eq_spec,
+ bignum_mul_p521_spec,
+ bignum_mux_spec,
+ bignum_neg_p521_spec,
+ bignum_sqr_p521_spec,
+ compress_nohw_spec,
+ p521_jadd_spec,
+ p521_jdouble_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms P521.Swu.hash_to_curve
+
+/-- info: 'rind.aarch64.P521.hash_to_scalar' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_mod_n521_spec,
+ bignum_modadd_spec,
+ bignum_montmul_spec,
+ compress_nohw_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms P521.hash_to_scalar
 
 /-- info: 'rind.aarch64.ristretto255_constants' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

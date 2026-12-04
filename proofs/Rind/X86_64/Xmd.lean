@@ -323,4 +323,28 @@ theorem expand_trait_spec {C : Type} (inst : mid.hash_to_curve.Xmd C)
     refine ⟨hr.1, ?_⟩
     simpa [ofBv, bv, List.map_map, Function.comp_def] using congrArg ofBv hr.2
 
+/-- Reborrowing a fixed array restores all RFC output bytes on success. -/
+theorem expand_array_spec {C : Type} (inst : mid.hash_to_curve.Xmd C)
+    (B L : Usize) (hb : inst.BLOCK = ok B) (hl : inst.OUTPUT = ok L)
+    {hash : Bytes → Bytes} {maxLen : Nat} {absorbed : Bytes → C → Prop}
+    (h : rind.xmd.Contract (xmdTraitOps inst B L) hash maxLen absorbed)
+    (msg : Slice (Slice U8)) (dst : Slice U8) {N : Usize} (buf : Array U8 N)
+    (bound : valid N.val L.val dst.length →
+      rind.xmd.HashBounds (xmdTraitOps inst B L) maxLen (xmdParts msg).flatten (bv dst.val)) :
+    mid.hash_to_curve.expand_message_xmd inst msg dst buf.to_slice ⦃ r =>
+      match expand hash B.val L.val (xmdParts msg).flatten (bv dst.val) N.val with
+      | some b => r.1 = .Ok () ∧ (buf.from_slice r.2).val = ofBv b
+      | none => r.1 = .Err .WrongLength ⦄ := by
+  apply WP.spec_mono (expand_trait_spec inst B L hb hl h msg dst buf.to_slice (by simpa using bound))
+  intro r hr
+  simp only [Array.length_to_slice] at hr
+  cases e : expand hash B.val L.val (xmdParts msg).flatten (bv dst.val) N.val with
+  | none =>
+    rw [e] at hr
+    exact congrArg Prod.fst hr
+  | some b =>
+    rw [e] at hr
+    have len := rind.xmd.expand_length h _ _ _ e
+    exact ⟨hr.1, (Array.from_slice_val _ _ (by simp [hr.2, ofBv, len])).trans hr.2⟩
+
 end rind.x86_64

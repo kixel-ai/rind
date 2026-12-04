@@ -1,4 +1,5 @@
 module
+public import Rind.RistrettoSelect
 public import Aeneas
 public import Rind.Xmd.Model
 public import Rind.Aarch64.Types
@@ -29,6 +30,8 @@ def core.convert.FromU8Bool : Aeneas.Std.core.convert.From U8 Bool :=
 
 /-- Adapt the translation's XMD trait to the shared, quote-checked loop. The
 three digest implementations write into a 64-byte buffer and return its prefix. -/
+abbrev mid.edwards25519.merge_row := rind.ristretto.mergeRow
+
 def xmdTraitOps {C : Type} (inst : mid.hash_to_curve.Xmd C) (B L : Usize) : rind.xmd.Ops C where
   blockSize := B.val
   digestSize := L.val

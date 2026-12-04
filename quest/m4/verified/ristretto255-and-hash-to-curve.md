@@ -18,12 +18,14 @@ Decided 2026-12-03 (maintainer, [PR decision](https://github.com/kixel-ai/rind/p
   - Trace each other suite to its actual map. OPRF's ristretto255 suite expands 64 bytes and calls the RFC 9496 map above. The two ECVRF suites use RFC 9381 try-and-increment in `high/vrf.rs`, owned by the [ECVRF quest](/quest/m4/verified/protocols-vrf-oprf-frost.md).
 - Pin the exported group and hash-to-curve theorems in `proofs/Rind/{X86_64,Aarch64}/Axioms.lean`.
 
-The projective equality criterion and the RFC 9496 field constants are checked.
-The translated generic `sqrt_ratio` satisfies RFC 9380 Appendix F.2.1.2 for
-every prime congruent to 3 modulo 4, given the contracts of its field operations.
-The shared XMD theorem covers SHA-256, SHA-384 and SHA-512, including oversized DSTs.
-Instantiating the square-root field contracts for each NIST curve and composing the remaining
-Rust operations are still open.
+Lean checks the ristretto255 equality criterion, decoder, encoder, MAP, uniform
+derivation, addition and fixed-base multiplication. It checks the ristretto255
+OPRF group and scalar derivations, including refusal of the identity.
+For P-256, P-384 and P-521 the SHA-2 XMD, field reductions, signed SWU maps
+and complete addition compose to the RFC random-oracle point. The scalar
+wrappers reduce the expansion modulo the three subgroup orders.
+The remaining connections are the NIST public-key conversion and
+variable-base ristretto255 multiplication.
 
 ## Related
 

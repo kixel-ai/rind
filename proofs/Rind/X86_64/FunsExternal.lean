@@ -1,4 +1,5 @@
 module
+public import Rind.RistrettoSelect
 public import Aeneas
 public import Rind.Xmd.Model
 public import Rind.X86_64.Types
@@ -33,6 +34,8 @@ def core.convert.FromU8Bool : Aeneas.Std.core.convert.From U8 Bool :=
 
 /-- Adapt the translation's XMD trait to the shared, quote-checked loop. The
 three digest implementations write into a 64-byte buffer and return its prefix. -/
+abbrev mid.edwards25519.merge_row := rind.ristretto.mergeRow
+
 def xmdTraitOps {C : Type} (inst : mid.hash_to_curve.Xmd C) (B L : Usize) : rind.xmd.Ops C where
   blockSize := B.val
   digestSize := L.val
@@ -480,6 +483,11 @@ opaque low.x86_64.edwards25519_pdouble_alt.edwards25519_pdouble_alt
   Array Std.U64 12#usize → Array Std.U64 12#usize → Result (Array Std.U64
     12#usize)
 
+/-- The AVX2 variable-base multiplication used by the separately tracked AVX2 proof. -/
+opaque low.x86_64.edwards25519_msm_avx2.edwards25519_mul :
+  Array Std.U64 16#usize → Array Std.I8 64#usize → Array Std.U64 16#usize →
+    low.x86_64.cpu.HaveAvx2 → Result (Array Std.U64 16#usize)
+
 opaque low.x86_64.edwards25519_msm_avx2.edwards25519_msm
   :
   Array Std.U64 12#usize → Array Std.U64 4#usize → Array (Array Std.U64
@@ -558,6 +566,8 @@ opaque low.x86_64.rsa_ifma.IfmaCrt.crt
     Slice Std.U8 → Result (Bool × Slice Std.U8)
 
 opaque low.x86_64.cpu.HaveAvx2.check : Result (Option low.x86_64.cpu.HaveAvx2)
+
+opaque low.x86_64.cpu.HaveAvx2.check_edwards25519 : Result (Option low.x86_64.cpu.HaveAvx2)
 
 opaque low.x86_64.cpu.HaveAvx2.check_ed25519_verify : Result (Option low.x86_64.cpu.HaveAvx2)
 

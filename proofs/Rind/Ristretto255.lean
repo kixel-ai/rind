@@ -9,7 +9,7 @@ namespace rind.spec.ristretto255
 def coord (q : List U64) (offset : Nat) : ZMod curve25519.p :=
   wordsNat ((q.drop offset).take 4)
 
-private theorem projective_coords {P : curve25519.edwards.Point} {q : List U64}
+theorem projective_coords {P : curve25519.edwards.Point} {q : List U64}
     (h : Projective (ofDalek P) q) :
     coord q 8 ≠ 0 ∧ coord q 0 = P.x * coord q 8 ∧ coord q 4 = P.y * coord q 8 := by
   obtain ⟨_, _, hz, hn, hx, hy⟩ := h

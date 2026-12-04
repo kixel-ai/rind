@@ -80,13 +80,106 @@ theorem p384_swu_exceptional :
 private theorem prime521 : Nat.Prime p521 :=
   lucas_lehmer_sufficiency 521 (by decide) (by norm_num)
 
-local instance : Fact (Nat.Prime p521) := ⟨prime521⟩
+instance prime_p521 : Fact (Nat.Prime p521) := ⟨prime521⟩
 
 /-- The exceptional SWU abscissa has a square ordinate on P-521. -/
 theorem p521_swu_exceptional :
     IsSquare (rind.spec.swu.g (-3 : ZMod p521) b521 (b521 / ((-4) * (-3)))) := by
   refine ⟨0x1386c4faab4b9b73ecf30fe24c43a7626603ea9ac33ef6a2456332501e77d10f589f08f8a82959f40b2dd9132b2f24046121095b8eb1b71bd9749bd5aed3e0a14f5, ?_⟩
   decide +kernel
+
+/-- The root with the same RFC 9380 sign bit as u, whichever square root
+was first computed. At zero both sign choices yield the same value. -/
+def signedRoot {p : Nat} [NeZero p] (u y : ZMod p) :=
+  if u.val % 2 = y.val % 2 then y else -y
+
+private theorem signedRoot_neg {p : Nat} [NeZero p] (hp : p % 2 = 1) (u y : ZMod p) :
+    signedRoot u (-y) = signedRoot u y := by
+  by_cases hy : y = 0
+  · simp [hy]
+  have h := y.val_lt
+  simp only [signedRoot, ZMod.neg_val, ite_eq_right hy, neg_neg]
+  split_ifs <;> first | rfl | omega
+
+/-- Section 6.6.2 in affine coordinates. The sign rule makes the result
+independent of the square root chosen in the specification. -/
+noncomputable def swuAffine {p : Nat} [Fact p.Prime] (a b z u : ZMod p) :
+    ZMod p × ZMod p := by
+  classical
+  let t := z * u^2
+  let x₁ := rind.spec.swu.firstX a b z t
+  let x := if IsSquare (rind.spec.swu.g a b x₁) then x₁ else t * x₁
+  let v := rind.spec.swu.g a b x
+  exact (x, if h : ∃ y, y^2 = v then signedRoot u h.choose else 0)
+
+/-- The actual map represents the unique signed affine point prescribed by
+the RFC at a nonzero Jacobian scale. -/
+theorem swu_map_affine {C : Type} (ops : mid.hash_to_curve.Curve C)
+    (p : Nat) [Fact p.Prime] (hp : p % 4 = 3) (repr : ZMod p → C)
+    (a b z c₂ : ZMod p) (ha : a ≠ 0) (hz : z ≠ 0) (hc : c₂^2 = -z)
+    (exc : IsSquare (rind.spec.swu.g a b (b / (z * a))))
+    (field : SwuField ops p repr a b z c₂) (u : ZMod p) :
+    let P := swuAffine a b z u
+    mid.hash_to_curve.map_to_curve ops (repr u) ⦃ q => ∃ d : ZMod p,
+      d ≠ 0 ∧ q = triple repr (P.1 * d^2) (P.2 * d^3) d ⦄ := by
+  classical
+  obtain ⟨qr, y, d, flag, hd, hy, run⟩ := map_to_curve_spec ops p hp repr a b z c₂ ha hz hc exc field u
+  dsimp only at flag hy run ⊢
+  rw [run, WP.spec_ok]
+  refine ⟨d, hd, ?_⟩
+  let t := z * u^2
+  let x₁ := rind.spec.swu.firstX a b z t
+  let x := if qr then x₁ else t * x₁
+  have s : ∃ r, r^2 = rind.spec.swu.g a b x := ⟨y, hy⟩
+  have sign : signedRoot u s.choose = signedRoot u y := by
+    rcases sq_eq_sq_iff_eq_or_eq_neg.mp (s.choose_spec.trans hy.symm) with eq | eq
+    · rw [eq]
+    · rw [eq, signedRoot_neg (by omega)]
+  have pair : swuAffine a b z u = (x, signedRoot u y) := by
+    unfold swuAffine
+    simp only [← flag]
+    change (x, if h : ∃ r, r^2 = rind.spec.swu.g a b x then signedRoot u h.choose else 0) = _
+    rw [dite_eq_left s, sign]
+  rw [pair]
+  rfl
+
+/-- Relates a triple of reduced limb arrays to an affine point, including
+the point at infinity when the represented Z is zero. -/
+def JacobianRep {C : Type} {p : Nat} [Fact p.Prime] (repr : ZMod p → C)
+    (q : Array C 3#usize) (P : nist.Point) : Prop :=
+  ∃ x y z, q = triple repr x y z ∧ swuPoint x y z = P
+
+/-- If the two input abscissas agree, equal ordinates select doubling,
+and opposite ordinates select infinity. The assembly contract need only
+describe the incomplete addition at unequal points. -/
+theorem complete_group_sum {C : Type} {p : Nat} [Fact p.Prime] [Fact (3 < p)]
+    (ops : mid.hash_to_curve.Curve C) (repr : ZMod p → C) (a b z c₂ : ZMod p)
+    (f : SwuField ops p repr a b z c₂)
+    (sel : ∀ (x y : C) (b : Bool), ops.select x y b = ok (if b then y else x))
+    (x₀ y₀ z₀ x₁ y₁ z₁ : ZMod p) (hz₀ : z₀ ≠ 0) (hz₁ : z₁ ≠ 0)
+    (add : ∃ ax ay az, ops.add_points (triple repr x₀ y₀ z₀) (triple repr x₁ y₁ z₁) =
+      ok (Array.make 3#usize [ax,ay,az]) ∧
+      (swuPoint x₀ y₀ z₀ ≠ swuPoint x₁ y₁ z₁ →
+        ∃ x y z, ax = repr x ∧ ay = repr y ∧ az = repr z ∧
+        swuPoint x y z = nist.add p (swuPoint x₀ y₀ z₀) (swuPoint x₁ y₁ z₁)))
+    (dbl : ∃ x y z, ops.double_point (triple repr x₀ y₀ z₀) = ok (triple repr x y z) ∧
+      swuPoint x y z = nist.add p (swuPoint x₀ y₀ z₀) (swuPoint x₀ y₀ z₀)) :
+    mid.hash_to_curve.sum ops (triple repr x₀ y₀ z₀) (triple repr x₁ y₁ z₁) ⦃ q =>
+      JacobianRep repr q (nist.add p (swuPoint x₀ y₀ z₀) (swuPoint x₁ y₁ z₁)) ⦄ := by
+  obtain ⟨ax,ay,az,added,correct⟩ := add
+  obtain ⟨x,y,z,doubled,dc⟩ := dbl
+  rw [sum_select ops p repr a b _ c₂ f sel _ _ _ _ _ _ _ _ _ _ _ _ hz₀ hz₁ added doubled, WP.spec_ok]
+  have eq : swuPoint x₀ y₀ z₀ = swuPoint x₁ y₁ z₁ ↔
+      x₀ / z₀^2 = x₁ / z₁^2 ∧ y₀ / z₀^3 = y₁ / z₁^3 := by
+    simp [swuPoint, hz₀, hz₁, (ZMod.val_injective p).eq_iff]
+  by_cases hx : x₀ / z₀^2 = x₁ / z₁^2
+  · by_cases hy : y₀ / z₀^3 = y₁ / z₁^3
+    · exact ⟨x,y,z,by simp [hx,hy,triple],(eq.mpr ⟨hx,hy⟩) ▸ dc⟩
+    · obtain ⟨xx,yy,zz,rfl,rfl,rfl,_⟩ := correct (fun e => hy (eq.mp e).2)
+      refine ⟨xx,yy,0,by simp [hx,hy,triple],?_⟩
+      simp [swuPoint, hz₀, hz₁, nist.add_val, nist.addF, hx, hy]
+  · obtain ⟨xx,yy,zz,rfl,rfl,rfl,hc⟩ := correct (fun e => hx (eq.mp e).1)
+    exact ⟨xx,yy,zz,by simp [hx,triple],hc⟩
 
 /-- The reduced Montgomery representative x·R mod p. -/
 def swuMont {p : Nat} (k : Usize) (r x : ZMod p) := limbArray k (x * r).val
@@ -215,7 +308,7 @@ theorem neg (a : ZMod p256) :
   simp only [value] at hr
   simpa only [neg_mul, ZMod.neg_val'] using hr (a * R).val_lt.le
 
-private theorem demont (h : Runs) (a : ZMod p256) :
+theorem demont (h : Runs) (a : ZMod p256) :
     mid.p256.FieldElement.demont (repr a) = ok (limbArray 4#usize a.val) := by
   apply result_limbArray
   apply WP.spec_mono (demont_spec h _ (by simpa [feNat] using (a * R).val_lt))
@@ -239,8 +332,8 @@ theorem equal (a b : ZMod p256) :
   have hn : R ≠ 0 := by decide +kernel
   simpa [hn] using hy
 
-theorem select (a b : ZMod p256) (c : Bool) :
-    mid.p256.FieldElement.Insts.RindMidHash_to_curveCurve.select (repr a) (repr b) c = ok (repr (if c then b else a)) := by
+theorem select (a b : mid.p256.FieldElement) (c : Bool) :
+    mid.p256.FieldElement.Insts.RindMidHash_to_curveCurve.select a b c = ok (if c then b else a) := by
   apply post_eq
   unfold mid.p256.FieldElement.Insts.RindMidHash_to_curveCurve.select
   unfold mid.p256.FieldElement.Insts.CoreDefaultDefault.default core.default.DefaultArray.default
@@ -262,7 +355,7 @@ theorem contract (h : Runs) :
   sqr := sqr h
   pow_c1 := pow_c1 h
   eq := equal
-  select := select
+  select := fun a b c => by cases c <;> apply select
   add := add
   neg := neg
   sign := sign h
@@ -272,6 +365,15 @@ theorem contract (h : Runs) :
   coeffA := congrArg ok (eq_limbArray mid.p256.FieldElement.Insts.RindMidHash_to_curveCurve.A (by decide +kernel))
   coeffB := congrArg ok (eq_limbArray mid.p256.FieldElement.Insts.RindMidHash_to_curveCurve.B (by decide +kernel))
   nonSquare := congrArg ok (eq_limbArray mid.p256.FieldElement.Insts.RindMidHash_to_curveCurve.Z (by decide +kernel))
+
+/-- The shipped P-256 SWU implementation, from its concrete field operations
+to the RFC affine point, including the exceptional input. -/
+theorem map_affine (h : Runs) (u : ZMod p256) :
+    let P := swuAffine (-3) b256 (-10) u
+    mid.hash_to_curve.map_to_curve mid.p256.FieldElement.Insts.RindMidHash_to_curveCurve (repr u)
+      ⦃ q => ∃ d : ZMod p256, d ≠ 0 ∧ q = triple repr (P.1 * d^2) (P.2 * d^3) d ⦄ :=
+  swu_map_affine _ _ (by decide +kernel) _ _ _ _ c₂ (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) p256_swu_exceptional (contract h) u
 
 end P256.Swu
 
@@ -331,7 +433,7 @@ theorem neg (a : ZMod p384) :
   simp only [value] at hr
   simpa only [neg_mul, ZMod.neg_val'] using hr (a * R).val_lt.le
 
-private theorem demont (h : Runs) (a : ZMod p384) :
+theorem demont (h : Runs) (a : ZMod p384) :
     mid.p384.FieldElement.demont (repr a) = ok (limbArray 6#usize a.val) := by
   apply result_limbArray
   apply WP.spec_mono (demont_spec h _ (by simpa [feNat] using (a * R).val_lt))
@@ -355,8 +457,8 @@ theorem equal (a b : ZMod p384) :
   have hn : R ≠ 0 := by decide +kernel
   simpa [hn] using hy
 
-theorem select (a b : ZMod p384) (c : Bool) :
-    mid.p384.FieldElement.Insts.RindMidHash_to_curveCurve.select (repr a) (repr b) c = ok (repr (if c then b else a)) := by
+theorem select (a b : mid.p384.FieldElement) (c : Bool) :
+    mid.p384.FieldElement.Insts.RindMidHash_to_curveCurve.select a b c = ok (if c then b else a) := by
   apply post_eq
   unfold mid.p384.FieldElement.Insts.RindMidHash_to_curveCurve.select
   simp only [core.convert.IntoFrom.into, core.convert.FromU8Bool, bind_ok]
@@ -376,7 +478,7 @@ theorem contract (h : Runs) :
   sqr := sqr h
   pow_c1 := pow_c1 h
   eq := equal
-  select := select
+  select := fun a b c => by cases c <;> apply select
   add := add
   neg := neg
   sign := sign h
@@ -386,6 +488,15 @@ theorem contract (h : Runs) :
   coeffA := congrArg ok (eq_limbArray mid.p384.FieldElement.Insts.RindMidHash_to_curveCurve.A (by decide +kernel))
   coeffB := congrArg ok (eq_limbArray mid.p384.FieldElement.Insts.RindMidHash_to_curveCurve.B (by decide +kernel))
   nonSquare := congrArg ok (eq_limbArray mid.p384.FieldElement.Insts.RindMidHash_to_curveCurve.Z (by decide +kernel))
+
+/-- The shipped P-384 SWU implementation, from its concrete field operations
+to the RFC affine point, including the exceptional input. -/
+theorem map_affine (h : Runs) (u : ZMod p384) :
+    let P := swuAffine (-3) b384 (-12) u
+    mid.hash_to_curve.map_to_curve mid.p384.FieldElement.Insts.RindMidHash_to_curveCurve (repr u)
+      ⦃ q => ∃ d : ZMod p384, d ≠ 0 ∧ q = triple repr (P.1 * d^2) (P.2 * d^3) d ⦄ :=
+  swu_map_affine _ _ (by decide +kernel) _ _ _ _ c₂ (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) p384_swu_exceptional (contract h) u
 
 end P384.Swu
 
@@ -471,8 +582,8 @@ theorem equal (a b : ZMod p521) :
   simp only [Array.val_to_slice, value, (ZMod.val_injective p521).eq_iff] at hy
   exact hy
 
-theorem select (a b : ZMod p521) (c : Bool) :
-    mid.p521.FieldElement.Insts.RindMidHash_to_curveCurve.select (repr a) (repr b) c = ok (repr (if c then b else a)) := by
+theorem select (a b : mid.p521.FieldElement) (c : Bool) :
+    mid.p521.FieldElement.Insts.RindMidHash_to_curveCurve.select a b c = ok (if c then b else a) := by
   apply post_eq
   unfold mid.p521.FieldElement.Insts.RindMidHash_to_curveCurve.select
   unfold mid.p521.FieldElement.select
@@ -493,7 +604,7 @@ theorem contract (h : Runs) :
   sqr := sqr h
   pow_c1 := pow_c1 h
   eq := equal
-  select := select
+  select := fun a b c => by cases c <;> apply select
   add := add
   neg := neg
   sign := sign
@@ -504,6 +615,15 @@ theorem contract (h : Runs) :
   coeffB := congrArg ok (eq_limbArray mid.p521.FieldElement.Insts.RindMidHash_to_curveCurve.B (by decide +kernel))
   nonSquare := congrArg ok (eq_limbArray mid.p521.FieldElement.Insts.RindMidHash_to_curveCurve.Z (by decide +kernel))
 
+/-- The shipped P-521 SWU implementation, from its concrete field operations
+to the RFC affine point, including the exceptional input. -/
+theorem map_affine (h : Runs) (u : ZMod p521) :
+    let P := swuAffine (-3) b521 (-4) u
+    mid.hash_to_curve.map_to_curve mid.p521.FieldElement.Insts.RindMidHash_to_curveCurve (repr u)
+      ⦃ q => ∃ d : ZMod p521, d ≠ 0 ∧ q = triple repr (P.1 * d^2) (P.2 * d^3) d ⦄ :=
+  swu_map_affine _ _ (by decide +kernel) _ _ _ _ c₂ (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) p521_swu_exceptional (contract h) u
+
 end P521.Swu
 
 /-- An accepted RFC expansion is split into exactly two big-endian field
@@ -511,6 +631,7 @@ elements. The mapped points are added in the same order as their inputs. -/
 theorem hash_to_curve_compose {C H Point : Type} {p : ℕ} [NeZero p]
     (ops : mid.hash_to_curve.Curve C) (xmd : mid.hash_to_curve.Xmd H)
     (repr : ZMod p → C) (represents : Array C 3#usize → Point → Prop)
+    (mappedRep : Array C 3#usize → ZMod p → Prop)
     (map : ZMod p → Point) (add : Point → Point → Point)
     (l : Usize) (hl : ops.L = ok l) (fits : 2 * l.val ≤ 196)
     (msg dst : Slice U8) (uniform : List U8) (size : uniform.length = 2 * l.val)
@@ -519,9 +640,9 @@ theorem hash_to_curve_compose {C H Point : Type} {p : ℕ} [NeZero p]
         ⦃ r => r.1 = .Ok () ∧ r.2.val = uniform ⦄)
     (wide : ∀ (s : Slice U8), s.length = l.val →
       ops.from_wide s = ok (repr (beNat s.val)))
-    (mapped : ∀ u, mid.hash_to_curve.map_to_curve ops (repr u) ⦃ pt => represents pt (map u) ⦄)
-    (added : ∀ pt qt P Q, represents pt P → represents qt Q →
-      mid.hash_to_curve.sum ops pt qt ⦃ r => represents r (add P Q) ⦄) :
+    (mapped : ∀ u, mid.hash_to_curve.map_to_curve ops (repr u) ⦃ pt => mappedRep pt u ⦄)
+    (added : ∀ pt qt u v, mappedRep pt u → mappedRep qt v →
+      mid.hash_to_curve.sum ops pt qt ⦃ r => represents r (add (map u) (map v)) ⦄) :
     mid.hash_to_curve.hash_to_curve ops xmd msg dst ⦃ res =>
       ∃ pt, res = .Ok pt ∧ represents pt
         (add (map (beNat (uniform.take l.val))) (map (beNat (uniform.drop l.val)))) ⦄ := by

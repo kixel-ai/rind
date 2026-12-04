@@ -183,6 +183,30 @@ theorem sum_spec {C : Type} (ops : mid.hash_to_curve.Curve C) (p : ℕ) [Fact p.
   by_cases hx : x₀ * z₁ ^ 2 = x₁ * z₀ ^ 2 <;>
     by_cases hy : y₀ * z₁ ^ 3 = y₁ * z₀ ^ 3 <;> simp [hx, hy, triple]
 
+/-- The assembly addition may return arbitrary limbs at equal inputs.
+The complete wrapper discards them before exposing the result. -/
+theorem sum_select {C : Type} (ops : mid.hash_to_curve.Curve C) (p : ℕ) [Fact p.Prime]
+    (repr : ZMod p → C) (a b z c₂ : ZMod p) (h : SwuField ops p repr a b z c₂)
+    (sel : ∀ (x y : C) (b : Bool), ops.select x y b = ok (if b then y else x))
+    (x₀ y₀ z₀ x₁ y₁ z₁ : ZMod p) (ax ay az dx dy dz : C) (hz₀ : z₀ ≠ 0) (hz₁ : z₁ ≠ 0)
+    (added : ops.add_points (triple repr x₀ y₀ z₀) (triple repr x₁ y₁ z₁) =
+      ok (Array.make 3#usize [ax, ay, az]))
+    (doubled : ops.double_point (triple repr x₀ y₀ z₀) = ok (Array.make 3#usize [dx, dy, dz])) :
+    mid.hash_to_curve.sum ops (triple repr x₀ y₀ z₀) (triple repr x₁ y₁ z₁) =
+      ok (if x₀ / z₀ ^ 2 = x₁ / z₁ ^ 2 then
+            if y₀ / z₀ ^ 3 = y₁ / z₁ ^ 3 then Array.make 3#usize [dx, dy, dz]
+            else Array.make 3#usize [ax, ay, repr 0]
+          else Array.make 3#usize [ax, ay, az]) := by
+  have ix (x y z : C) : Array.index_usize (Array.make 3#usize [x,y,z]) 0#usize = ok x := by rfl
+  have iy (x y z : C) : Array.index_usize (Array.make 3#usize [x,y,z]) 1#usize = ok y := by rfl
+  have iz (x y z : C) : Array.index_usize (Array.make 3#usize [x,y,z]) 2#usize = ok z := by rfl
+  simp only [div_eq_div_iff (pow_ne_zero 2 hz₀) (pow_ne_zero 2 hz₁),
+    div_eq_div_iff (pow_ne_zero 3 hz₀) (pow_ne_zero 3 hz₁)]
+  simp only [mid.hash_to_curve.sum, triple_x, triple_y, triple_z, bind_ok, h.mul, h.sqr, h.eq,
+    added, doubled, ix, iy, iz, sel, h.zero, ← pow_succ]
+  by_cases hx : x₀ * z₁ ^ 2 = x₁ * z₀ ^ 2 <;>
+    by_cases hy : y₀ * z₁ ^ 3 = y₁ * z₀ ^ 3 <;> simp [hx, hy]
+
 /-- The public-key boundary refuses the point at infinity. On a finite point
 it returns the result of the curve's affine conversion. -/
 theorem affine_or_small_order_spec {C P T : Type} (ops : mid.hash_to_curve.Curve C)
