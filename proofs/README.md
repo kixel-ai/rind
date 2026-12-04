@@ -370,7 +370,7 @@ those inputs, in any worktree, restores in under a second.
   form into `bsaes_schedule` form and stores the round count plus one.
   `bsaes_schedule` and `bsaes_round_key`, in `armv7/bsaes_schedule.ml`,
   are the plain layout `_bsaes_key_convert` reads, so the bsaes proofs
-  state their key in it. `VPAES_ENCRYPT_KEY_TO_BSAES_SUBROUTINE_CORRECT`
+  will state their key in it. `VPAES_ENCRYPT_KEY_TO_BSAES_SUBROUTINE_CORRECT`
   states the same for any source keys, and
   `VPAES_ENCRYPT_KEY_TO_BSAES_SAFE` proves that the round count and
   public addresses determine the trace and all memory accesses stay in

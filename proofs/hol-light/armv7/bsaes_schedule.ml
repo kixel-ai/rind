@@ -16,10 +16,11 @@ needs "aarch32/proofs/base.ml";;
 let bsaes_round_key = new_definition
  `bsaes_round_key (k:int128) : int128 = word_reversefields 32 k`;;
 
-(* The AES_KEY bsaes reads for FIPS 197 round keys ks with n middle rounds:
-   round key j at byte 16 * j, for j < n + 2, as this lists, and the round
-   count n + 1 at byte 240. vpaes_encrypt_key_to_bsaes writes it, and
-   _bsaes_key_convert reads it for bsaes_ctr32_encrypt_blocks. *)
+(* The round keys of the AES_KEY bsaes reads, for FIPS 197 round keys ks
+   with n middle rounds: round key j at byte 16 * j, for j < n + 2. The
+   AES_KEY also holds the round count n + 1 at byte 240, which theorems
+   state separately. vpaes_encrypt_key_to_bsaes writes both, and
+   _bsaes_key_convert reads them for bsaes_ctr32_encrypt_blocks. *)
 let bsaes_schedule = new_definition
  `bsaes_schedule n (ks:int128 list) =
     list_of_seq (\j. bsaes_round_key (EL j ks)) (n + 2)`;;
