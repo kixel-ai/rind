@@ -21,8 +21,8 @@
 #
 # Usage: admin/prove [bytes | hol-light [<arch>] | cosim | vg | dalek | lean | spec-tests | session <arch> [<file>] | key <check>]
 #
-# An argument checks only those proofs, `bytes` only that the assembly rind
-# imports is the object code its upstream's proofs checked, declares
+# An argument checks only those proofs, `bytes` only that rind's build of imported
+# assembly matches the instructions covered by its proof, declares
 # each register they let it change, and that rind's Apple build holds the same
 # bytes as its Linux build for each proven routine, whatever its layout, or its
 # row says `os = "linux"`, which `admin/apple-bytes` describes. `hol-light <arch>`

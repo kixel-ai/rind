@@ -66,6 +66,12 @@ A separate Arrow Lake `perf stat` run pinned 250,000 keygens per binary to CPU 0
 
 The upstream candidate changes both assembly syntaxes and the two four-byte instructions in `x86/proofs/mlkem_reduce.ml` at upstream commit [67f472f](https://github.com/awslabs/s2n-bignum/commit/67f472f3217d5b734e1e7a05d4cbc1477e7eec38). The targeted HOL Light proof passed for both ABIs, including the safety theorems. Both assembly syntaxes emitted the same 859 proof bytes, and the AVX2 routine agreed with integer remainder modulo 3329 for all 65,536 signed coefficient values.
 
+### Vendored reduction
+
+On Arrow Lake, the two VEX moves reduced median paired CPU time by 8.9% for keygen, 14.9% for decapsulation, 8.5% for combined, and 1.4% for the X25519MLKEM768 handshake. On Zen 3 the reductions were 3.5% and 16.6% for keygen and decapsulation. Combined and TLS varied with host load.
+
+The remaining x86 keygen cost is concentrated in Keccak (64.5% of sampled cycles on Arrow Lake and 57.0% on Zen 3). Public-matrix rejection sampling accounted for 5.6% and 8.7%, respectively. On M4 the existing code took 6.001 µs per key against 5.183 µs for verified-garbage, with scalar and two-way Keccak accounting for 1,251 of 2,303 samples. [Profiles and provider comparisons](https://github.com/kixel-ai/rind/pull/1436)
+
 ## Related
 
 - [ML-KEM-768's construction is proven](/quest/m4/verified/mlkem-construction.md) - proves `kpke_keygen` and `decaps_rind` in Lean

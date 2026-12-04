@@ -30,7 +30,6 @@ Each bullet names one file.
   moves to avoid AVX/SSE transition assists.
 - `x86_att/mlkem/mlkem_reduce.S`: the same moves in AT&T syntax.
 - `x86/proofs/mlkem_reduce.ml`: bind the reduction proof to the VEX encodings.
-
 - `x86/proofs/instruction.ml`: the two sets of instructions below.
 - `x86/proofs/decode.ml`: their decoders.
 - `x86/proofs/x86.ml`: their semantics.
