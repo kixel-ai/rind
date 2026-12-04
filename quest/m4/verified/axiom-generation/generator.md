@@ -24,6 +24,7 @@
   - Any other `pre` conjunct becomes a hypothesis.
   - **Results.** `post`'s value conjuncts become the result, read the same way.
   - **Frame.** `MAYCHANGE` drops only after it is checked: every memory it may write must be a `&mut` argument's buffer or the routine's own stack, and every register it may change must be one the ABI or the call's clobber list lets it change. Anything else fails the run.
+  - **Inline blocks.** Where rind inlines a routine as an `asm!` block without its final `ret`, as for `bignum_montmul_p256`, the theorem's return conjuncts (the return address, `RSP` advanced by eight) are accounted for by an explicit rule for the stripped `ret`. The resulting frame is then checked against the block's own clobbers and its duty to restore `RSP`.
   - **Vocabulary.** A table maps each HOL Light constant to its Lean counterpart: `bignum_from_memory (x,k)` to `wordsNat x.val`, `rfcx25519` to the opaque `rfcx25519`, and so on. An unlisted constant or term shape fails the run.
   - **Several theorems.** One wrapper can rest on several theorems, as `p256_montjmixadd`'s does on upstream's theorem for unequal points and rind's own for the zero-Z result. Its axiom is then the conjunction of their translations, each cited.
 - **Binding arguments.** The generator reads which wrapper argument each `C_ARGUMENTS` position names from the Rust, never from a hand table:
@@ -35,6 +36,7 @@
 - **Output.**
   - Generated axioms go in `proofs/Rind/<Arch>/Generated/`, one file per source. They are committed, so `admin/prove lean` checks them on any host.
   - The HOL Light step runs in the `hol-light` dev shell beside `admin/prove hol-light`, and fails on any diff from the committed files, as `admin/neon-vectors.rs`'s output does.
+  - The printed conclusions are cached with the proof's result key. The comparison with the committed files runs on every run, a cache hit included, so a push that edits a generated axiom without touching its proof or bytes is still checked.
   - Each PR moving axioms onto the generator also moves the `Axioms.lean` `#guard_msgs` pins to the generated names, and updates `admin/ledger`'s groups and rows, so the ledger passes at every step.
 - **Tests.** Negative tests show the check fails on each of:
   - a hand-edited generated file;

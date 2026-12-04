@@ -16,7 +16,7 @@ Why (maintainer, 2026-12-04, /quest-plan): today each axiom is hand-written Lean
 The epic's own work, once every child lands:
 
 - Amend [the composition rule](/quest/m4/verified/README.md#composition-rule): the axiom is generated, the hand-written statement is a theorem proven from it, and its trust line names the generator, the vocabulary table, and the dropped-precondition list rather than each restatement.
-- Make `admin/ledger` fail on an `axiom` outside the generated files, VG's `Vg*.lean`, and the quoted Vale, SAW, and NSym files, so a new hand restatement cannot land. Each child keeps the ledger passing as it lands by moving its files' groups and `Axioms.lean` pins; only this final rule waits for the end.
+- Make `admin/ledger` fail on an `axiom` outside the generated files, VG's `Vg*.lean`, and the quoted Vale, SAW, and NSym axioms, each named by declaration rather than by file, so a new hand restatement cannot land. Each child keeps the ledger passing as it lands by moving its files' groups and `Axioms.lean` pins; only this final rule waits for the end.
 - Update [`proofs/README.md`](/proofs/README.md#tcb--axiom-ledger)'s ledger and trust base, and `admin/ledger`'s "Checked" column, to say what each group's check is now.
 
 ## Related
