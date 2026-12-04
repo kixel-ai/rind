@@ -476,4 +476,109 @@ theorem round_vl_eq (S T : Nat → List (BitVec 64)) (rc : U64) :
       List.nil_append, List.cons_append, List.map_cons, List.map_nil, List.getElem!_cons_succ,
       List.getElem!_cons_zero, Nat.reduceAdd, xor_Q]
 
+/-! ## The 4x4 transpose -/
+
+theorem lane_ofHalves (F : Nat → BitVec 128) (i : Nat) (hi : i < 4) :
+    lane64x4 (ofHalves F) i = (F (i / 2)).extractLsb' (64 * (i % 2)) 64 := by
+  apply BitVec.eq_of_getLsbD_eq; intro k hk
+  simp only [lane64x4, BitVec.getLsbD_extractLsb', hk, decide_true, Bool.true_and, getLsbD_ofHalves]
+  simp [show 64 * i + k < 256 by omega, show (64 * i + k) / 128 = i / 2 by omega,
+    show (64 * i + k) % 128 = 64 * (i % 2) + k by omega]
+
+theorem half_Q (f : Nat → BitVec 64) (j : Nat) (hj : j < 2) : half (Q f) j = f (2 * j + 1) ++ f (2 * j) := by
+  apply BitVec.eq_of_getLsbD_eq; intro k hk
+  simp only [getLsbD_half, hk, decide_true, Bool.true_and, getLsbD_Q, BitVec.getLsbD_append]
+  by_cases h : k < 64
+  · simp [h, show 128 * j + k < 256 by omega, show (128 * j + k) / 64 = 2 * j by omega,
+      show (128 * j + k) % 64 = k by omega]
+  · simp [h, show 128 * j + k < 256 by omega, show (128 * j + k) / 64 = 2 * j + 1 by omega,
+      show (128 * j + k) % 64 = k - 64 by omega]
+
+theorem extract_append_lo (x y : BitVec 64) : (x ++ y).extractLsb' 0 64 = y := by
+  apply BitVec.eq_of_getLsbD_eq; intro k hk
+  simp only [BitVec.getLsbD_extractLsb', BitVec.getLsbD_append, hk, decide_true, Bool.true_and,
+    Nat.zero_add, ite_true]
+
+theorem extract_append_hi (x y : BitVec 64) : (x ++ y).extractLsb' 64 64 = x := by
+  apply BitVec.eq_of_getLsbD_eq; intro k hk
+  simp only [BitVec.getLsbD_extractLsb', BitVec.getLsbD_append, hk, decide_true, Bool.true_and,
+    show ¬(64 + k < 64) by omega, ite_false, Nat.add_sub_cancel_left]
+
+theorem unpacklo_Q (f g : Nat → BitVec 64) :
+    core.core_arch.x86.avx2._mm256_unpacklo_epi64 (Q f) (Q g) =
+      ok (Q fun i => if i % 2 = 0 then f i else g (i - 1)) := by
+  simp only [core.core_arch.x86.avx2._mm256_unpacklo_epi64]
+  apply congrArg ok; apply Q_congr; intro i hi
+  interval_cases i <;> simp [lane_Q]
+
+theorem unpackhi_Q (f g : Nat → BitVec 64) :
+    core.core_arch.x86.avx2._mm256_unpackhi_epi64 (Q f) (Q g) =
+      ok (Q fun i => if i % 2 = 0 then f (i + 1) else g i) := by
+  simp only [core.core_arch.x86.avx2._mm256_unpackhi_epi64]
+  apply congrArg ok; apply Q_congr; intro i hi
+  interval_cases i <;> simp [lane_Q]
+
+theorem perm32_Q (f g : Nat → BitVec 64) :
+    core.core_arch.x86.avx2._mm256_permute2x128_si256 32#i32 (Q f) (Q g) =
+      ok (Q fun i => [f 0, f 1, g 0, g 1][i]!) := by
+  simp only [core.core_arch.x86.avx2._mm256_permute2x128_si256]
+  apply congrArg ok
+  rw [← Q_lane (ofHalves _)]
+  apply Q_congr; intro i hi
+  rw [lane_ofHalves _ _ hi]
+  interval_cases i <;> simp +decide [half_Q, extract_append_lo, extract_append_hi]
+
+theorem perm49_Q (f g : Nat → BitVec 64) :
+    core.core_arch.x86.avx2._mm256_permute2x128_si256 49#i32 (Q f) (Q g) =
+      ok (Q fun i => [f 2, f 3, g 2, g 3][i]!) := by
+  simp only [core.core_arch.x86.avx2._mm256_permute2x128_si256]
+  apply congrArg ok
+  rw [← Q_lane (ofHalves _)]
+  apply Q_congr; intro i hi
+  rw [lane_ofHalves _ _ hi]
+  interval_cases i <;> simp +decide [half_Q, extract_append_lo, extract_append_hi]
+
+/-- Four vectors from a matrix: element `i` of vector `j` is `m j i`. -/
+def mat (m : Nat → Nat → BitVec 64) : Std.Array core.core_arch.x86.__m256i 4#usize :=
+  Array.make 4#usize [Q (m 0), Q (m 1), Q (m 2), Q (m 3)]
+
+/-- `transpose` transposes. -/
+theorem transpose_eq (m : Nat → Nat → BitVec 64) :
+    low.x86_64.sha3_keccak4x_avx2.transpose (mat m) = ok (mat fun j i => m i j) := by
+  unfold low.x86_64.sha3_keccak4x_avx2.transpose
+  simp only [mat, Array.index_usize, Array.getElem?_Usize_eq, Array.make_val,
+    show (0#usize : Usize).val = 0 from rfl, show (1#usize : Usize).val = 1 from rfl,
+    show (2#usize : Usize).val = 2 from rfl, show (3#usize : Usize).val = 3 from rfl,
+    List.getElem?_cons_succ, List.getElem?_cons_zero, bind_ok, unpacklo_Q, unpackhi_Q, perm32_Q,
+    perm49_Q, ok.injEq]
+  apply Aeneas.Std.Array.ext
+  simp only [Array.make_val, List.cons.injEq, and_true]
+  refine ⟨?_, ?_, ?_, ?_⟩ <;>
+  · apply Q_congr; intro i hi
+    interval_cases i <;> simp
+
+theorem mat_lane (r : Std.Array core.core_arch.x86.__m256i 4#usize) :
+    r = mat fun j => lane64x4 (r.val[j]!) := by
+  apply Aeneas.Std.Array.ext
+  have hl : r.val.length = 4 := by simp
+  simp only [mat, Array.make_val, Q_lane]
+  apply List.ext_getElem (by simp [hl]); intro k h1 h2
+  rw [← getElem!_pos r.val k h1]
+  have hk : k < 4 := by omega
+  interval_cases k <;> rfl
+
+theorem lane_mat (m : Nat → Nat → BitVec 64) (j i : Nat) (hj : j < 4) (hi : i < 4) :
+    lane64x4 ((mat m).val[j]!) i = m j i := by
+  simp only [mat, Array.make_val]
+  interval_cases j <;> simp [lane_Q _ _ hi]
+
+/-- `transpose`, element by element. -/
+@[step]
+theorem transpose_spec (r : Std.Array core.core_arch.x86.__m256i 4#usize) :
+    low.x86_64.sha3_keccak4x_avx2.transpose r ⦃ t =>
+      ∀ j < 4, ∀ i < 4, lane64x4 (t.val[j]!) i = lane64x4 (r.val[i]!) j ⦄ := by
+  rw [mat_lane r, transpose_eq, WP.spec_ok]
+  intro j hj i hi
+  rw [lane_mat _ _ _ hj hi, lane_mat _ _ _ hi hj]
+
 end rind.x86_64.keccak4x
