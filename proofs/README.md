@@ -328,8 +328,10 @@ those inputs, in any worktree, restores in under a second.
   calls, and `finish` returns RFC 8439's tag. The invariant keeps the
   unconsumed suffix and both accumulators' outstanding powers of the key.
   The proof covers the empty message, partial blocks, and updates spanning
-  multiple one-MiB assembly calls. `Rind/Armv7/Axioms.lean` checks its
-  dependencies on the squaring, in-place add-multiply and blocks contracts.
+  multiple one-MiB assembly calls, the translated one-MiB cap and
+  consumed-byte subtraction in `blocks` included. `Rind/Armv7/Axioms.lean`
+  checks its dependencies on the squaring, in-place add-multiply and
+  `neon2_blocks` contracts, which state only the assembly calls.
 - `armv7/sha256_armv4.ml`: `SHA256_BLOCK_DATA_ORDER_HW_SUBROUTINE_CORRECT`,
   rind's proof that aws-lc's `sha256_block_data_order_hw` in
   `low::arm::sha_armv4`, which armv7 runs where the CPU has the crypto

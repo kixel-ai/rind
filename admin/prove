@@ -2262,7 +2262,7 @@ extract_armv7() {
         --include crate::low::arm::poly1305_arm \
         --opaque crate::low::arm::poly1305_arm::square \
         --opaque crate::low::arm::poly1305_arm::addmulmod \
-        --opaque crate::low::arm::poly1305_arm::blocks \
+        --opaque crate::low::arm::poly1305_arm::neon2_blocks \
         --include crate::low::portable::curve25519 \
         --include crate::low::portable::bignum_eq \
         --dest-file "$PWD/../$out/armv7.llbc" \

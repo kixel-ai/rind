@@ -20,9 +20,9 @@ opaque low.arm.poly1305_arm.square (out x : low.arm.poly1305_arm.Fe1305x2) :
 opaque low.arm.poly1305_arm.addmulmod (h y c : low.arm.poly1305_arm.Fe1305x2) :
   Result low.arm.poly1305_arm.Fe1305x2
 
-/-- The blocks wrapper returns the consumed length and updated accumulator. -/
-opaque low.arm.poly1305_arm.blocks (h : low.arm.poly1305_arm.Fe1305x2)
-    (precomp : Array low.arm.poly1305_arm.Fe1305x2 2#usize) (input : Slice U8) :
+/-- The assembly call returns the bytes it left and the updated accumulator. -/
+opaque low.arm.poly1305_arm.neon2_blocks (h : low.arm.poly1305_arm.Fe1305x2)
+    (precomp : Array low.arm.poly1305_arm.Fe1305x2 2#usize) (input : Slice U8) (len : Usize) :
   Result (Usize × low.arm.poly1305_arm.Fe1305x2)
 
 /-! The entry guards, which read no input. -/

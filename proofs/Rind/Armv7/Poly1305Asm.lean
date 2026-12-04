@@ -64,10 +64,22 @@ def powers (pre : Std.Array Fe1305x2 2#usize) (r : Nat) : Prop :=
     (lane (pre.val[0]'(by omega)) i).value ≡ r^2 [MOD rind.spec.poly1305.p] ∧
     (lane (pre.val[1]'(by omega)) i).value ≡ r^4 [MOD rind.spec.poly1305.p]
 
-/-- The blocks call caps its input at one MiB. The HOL length theorem gives
-the consumed pair count. `POLY1305_GROUPS_FIELD` and `POLY1305_RUN_FIELD`
-give the two lanes of `absorb` for a table containing r² and r⁴. -/
-axiom blocks_spec (h : Fe1305x2) (pre : Std.Array Fe1305x2 2#usize) (input : Slice U8)
+/-- The assembly call on the first `len` bytes of `input`, at most one MiB,
+as `blocks` passes it. The HOL length theorem gives the consumed pair count
+and the bytes left. `POLY1305_GROUPS_FIELD` and `POLY1305_RUN_FIELD` give the
+two lanes of `absorb` for a table containing r² and r⁴. -/
+axiom neon2_blocks_spec (h : Fe1305x2) (pre : Std.Array Fe1305x2 2#usize) (input : Slice U8)
+    (len : Usize) (r : Nat) (hp : powers pre r) (hh : ∀ i, (lane h i).Bounded 28)
+    (hl : 32 < len.val) (hin : len.val ≤ input.val.length) (hcap : len.val ≤ 2^20) :
+    neon2_blocks h pre input len ⦃ left out =>
+      let count := bufferedPairs len.val
+      let z := absorb r (input.val.map U8.bv) count 0 (lane h 0).value (lane h 1).value
+      left.val = len.val - 32*count ∧ (∀ i, (lane out i).Bounded 27) ∧
+      (lane out 0).value ≡ z.1 [MOD rind.spec.poly1305.p] ∧
+      (lane out 1).value ≡ z.2 [MOD rind.spec.poly1305.p] ⦄
+
+/-- `blocks` caps its input at one MiB and returns the bytes the assembly consumed. -/
+theorem blocks_spec (h : Fe1305x2) (pre : Std.Array Fe1305x2 2#usize) (input : Slice U8)
     (r : Nat) (hp : powers pre r) (hh : ∀ i, (lane h i).Bounded 28)
     (hl : 32 < input.val.length) :
     blocks h pre input ⦃ used out =>
@@ -75,6 +87,25 @@ axiom blocks_spec (h : Fe1305x2) (pre : Std.Array Fe1305x2 2#usize) (input : Sli
       let z := absorb r (input.val.map U8.bv) count 0 (lane h 0).value (lane h 1).value
       used.val = 32*count ∧ (∀ i, (lane out i).Bounded 27) ∧
       (lane out 0).value ≡ z.1 [MOD rind.spec.poly1305.p] ∧
-      (lane out 1).value ≡ z.2 [MOD rind.spec.poly1305.p] ⦄
+      (lane out 1).value ≡ z.2 [MOD rind.spec.poly1305.p] ⦄ := by
+  unfold blocks
+  step as ⟨cap, hcap⟩
+  · rcases System.Platform.numBits_eq with hb | hb <;> simp [hb]
+  have hcap' : cap.val = 2^20 := by
+    rw [hcap, Nat.shiftLeft_eq, Nat.one_mul]
+    exact Nat.mod_eq_of_lt (by scalar_tac)
+  simp only [lift, bind_ok]
+  set len := core.cmp.impls.OrdUsize.min input.len cap
+  have hlen : len.val = min input.val.length (2^20) := by
+    simp only [len, core.cmp.impls.OrdUsize.min_val, hcap']
+    scalar_tac
+  step with neon2_blocks_spec h pre input len r hp hh (by omega) (by omega) (by omega)
+    as ⟨left, out, hleft, hb, h0, h1⟩
+  have e : (core.cmp.impls.OrdUsize.min input.len cap).val = min input.val.length (2^20) := hlen
+  rw [e] at hleft h0 h1
+  have fits : 32 * bufferedPairs (min input.val.length (2^20)) ≤ min input.val.length (2^20) := by
+    unfold bufferedPairs; omega
+  step as ⟨used, hused⟩
+  exact ⟨by omega, hb, h0, h1⟩
 
 end rind.armv7.poly1305

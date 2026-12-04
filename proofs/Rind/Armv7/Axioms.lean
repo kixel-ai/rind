@@ -185,4 +185,4 @@ rind's HOL Light proofs of `gcm_init_neon` and `gcm_ghash_neon`.
 /-! The constructor, streaming updates, and finalizer use the armv7 HOL
 Light contracts for the two assembly routines, including the in-place
 add-multiply and its separate-output squaring call. -/
-#bv_axioms poly1305.mac_spec poly1305.square_spec poly1305.addmulmod_spec poly1305.blocks_spec
+#bv_axioms poly1305.mac_spec poly1305.square_spec poly1305.addmulmod_spec poly1305.neon2_blocks_spec
