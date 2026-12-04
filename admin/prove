@@ -3226,11 +3226,15 @@ fi
 # a Lean record of the impl cannot hold. That is the impl's value only if no
 # translated function calls a `Params` method, as none does: fail if one
 # starts to, names its `Params` instance other than as this checks, or none
-# takes one, so the check cannot pass on a translation that moved.
+# takes one, so the check cannot pass on a translation that moved. It reads
+# only the definitions that take ML-KEM's `Params`, since ML-DSA's has a
+# `keygen` method its key pair calls.
 for dir in X86_64 Aarch64; do
     funs=proofs/Rind/$dir/Funs.lean
     binders=$({ grep -o '(ParamsInst : mid\.mlkem\.Params\b' "$funs" || true; } | wc -l)
-    if [[ $binders -eq 0 ]] || grep -nE 'ParamsInst\.(keygen|decaps|parse|parse_decap_key|encaps)\b' "$funs" ||
+    if [[ $binders -eq 0 ]] ||
+        awk 'BEGIN { RS = "" } /mid\.mlkem\.Params/' "$funs" |
+        grep -nE 'ParamsInst\.(keygen|decaps|parse|parse_decap_key|encaps)\b' ||
         [[ $(grep -o 'mid\.mlkem\.Params\b' "$funs" | wc -l) -ne $binders ]]; then
         echo "admin/prove: proofs/Rind/$dir/Funs.lean takes no Params instance or may call a Params method, which KemModel.lean assumes no translated function does" >&2
         exit 1
