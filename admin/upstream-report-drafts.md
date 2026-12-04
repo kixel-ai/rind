@@ -72,7 +72,7 @@ Tiers are triage, not posting order: 1 has a clean reproduction or source readin
 | BINSEC: stalls building terms | No standalone reproducer yet: the binaries, core dumps, scripts and a stalling ciphertext must be captured and attached first. One input in a hundred may be filed as a known performance limit. |
 | Rust: no ASan runtime for armv7 | Small, but may be answered "sanitizers are unstable, build std yourself"; the target spec change (rust-lang/rust#155571) suggests they mean it to work. |
 
-**Tier 2: post each once it has been rechecked and approved.** Drafts below for Valgrind MXCSR, Valgrind `stc`, the EXIDX comment on KDE 489143 and the blind-rsa-signatures padding bug. The rest need a recheck before drafting. The s2n-bignum and elliptic-curve fork offers wait for [upstream-reports](/quest/m5/upstream-reports.md).
+**Tier 2: post each once it has been rechecked and approved.** Drafts below for Valgrind MXCSR, Valgrind `stc`, the EXIDX comment on KDE 489143 and the blind-rsa-signatures padding bug. The rest need a recheck before drafting. The fork offers, s2n-bignum's, elliptic-curve's and blind-rsa-signatures' patch, wait for [upstream-reports](/quest/m5/upstream-reports.md).
 
 **Tier 3: skip, or combine into one issue per upstream.**
 
@@ -229,7 +229,7 @@ Suggested fix: add `Creg_ARM_R11` to `CfiReg` (`priv_storage.h`), map register 1
 
 #### jedisct1/rust-blind-rsa-signatures
 
-The fork's only change since it moved to 0.19.0 is this fix, small and clear enough to send as a pull request with the issue's text as its description, if the maintainer prefers.
+The fork's only change since it moved to 0.19.0 is this fix. This is a bug report only: offering the fork's patch as a pull request belongs to [upstream-reports](/quest/m5/upstream-reports.md).
 
 Title: Blinded messages and signatures are longer than the modulus when its size is not a multiple of 64 bits
 
@@ -255,7 +255,7 @@ fn to_bytes_be_padded(n: &BoxedUint, len: usize) -> Vec<u8> {
 }
 ```
 
-With it, the same 2056-bit key blinds, signs and finalizes to 257 bytes, the signature verifies, and the RFC 9474 vectors still pass. We would be glad to send it as a pull request.
+With it, the same 2056-bit key blinds, signs and finalizes to 257 bytes, the signature verifies, and the RFC 9474 vectors still pass.
 
 (Written by Claude Opus 5.5)
 

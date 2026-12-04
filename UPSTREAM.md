@@ -24,7 +24,8 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 - **Breaks:** blind-rsa-signatures 0.19.0, the latest release, serializes through `to_bytes_be_padded`, which returns a `BoxedUint`'s whole limbs when they are longer than the length it asks for. For a modulus whose size is not a multiple of 64 bits, such as 2056 bits, a blinded message comes out 264 bytes for a 257-byte modulus, and its own `blind_sign` refuses it with `UnsupportedParameters`; RFC 9474 and rind refuse such values too. The `blind_rsa` fuzz target checks rind against it with a 2056-bit key. Reproduce with `SecretKey::<Sha384, PSS, Randomized>::from_der` on `rind/src/high/rsa/rsa2056.pkcs8.der`, then `blind` and `blind_sign`.
 - **Fork:** `thirdparty/blind-rsa-signatures`, upstream's whole tree at the base its `RIND.md` names, which rind, rind-bench, and fuzz take by path. A `[patch.crates-io]` would break pyrind's sdist: maturin keeps the patch but packs only the path dependencies the build reaches.
 - **Changes:** listed in [its `RIND.md`](/thirdparty/blind-rsa-signatures/RIND.md).
-- **Reported:** no; [the draft](/admin/upstream-report-drafts.md#jedisct1rust-blind-rsa-signatures), which reports the bug and offers the fork's fix, waits for the maintainer's approval of its text.
+- **Reported:** no; [the draft](/admin/upstream-report-drafts.md#jedisct1rust-blind-rsa-signatures), which reports the bug with its fix, waits for the maintainer's approval of its text.
+- **Offered:** no; offering the fork's patch needs the maintainer's approval, which [upstream-reports](/quest/m5/upstream-reports.md) asks for.
 - **Goes when:** a blind-rsa-signatures release pads to the modulus length.
 
 ### elliptic-curve
