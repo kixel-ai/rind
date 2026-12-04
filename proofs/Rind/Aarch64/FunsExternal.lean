@@ -874,4 +874,7 @@ target runs as the same Rust and so translates once, in `Rind.Der`, where
 def high.ecdsa.der_to_fixed : Slice Std.U8 → Slice Std.U8 → Result (Bool × Slice Std.U8) :=
   rind.der.high.ecdsa.der_to_fixed
 
+opaque low.aarch64.p521_jmixadd.p521_jmixadd :
+  Array Std.U64 27#usize → Array Std.U64 27#usize → Array Std.U64 18#usize → Result (Array Std.U64 27#usize)
+
 end rind.aarch64

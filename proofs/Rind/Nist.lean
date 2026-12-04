@@ -94,8 +94,10 @@ def p384Represents (P : nist.Point) (xyz : Nat × Nat × Nat) : Prop :=
 
 /-! ## P-521 -/
 
-/-- P-521's field modulus. -/
-def p521 : Nat := 2 ^ 521 - 1
+/-- The prime of the P-521 field, 2⁵²¹ - 1, as a literal, which `ZMod p521`'s
+instances reduce without evaluating a power. -/
+def p521 : Nat :=
+  6864797660130609714981900799081393217269435300143305409394463459185543183397656052122559640661454554977296311391480858037121987999716643812574028291115057151
 
 /-- P-521's subgroup order. -/
 def n521 : Nat :=
@@ -104,6 +106,12 @@ def n521 : Nat :=
 /-- The constant coefficient of P-521. -/
 def b521 : Nat :=
   0x51953eb9618e1c9a1f929a21a0b68540eea2da725b99b315f3b8b489918ef109e156193951ec7e937b1652c0bd3bb1bf073573df883d2c34f1ef451fd46b503f00
+
+/-- A finite point in the direct, reduced coordinates of `represents2_p521`. -/
+def p521Affine (P : nist.Point) (xy : List Aeneas.Std.U64) : Prop :=
+  let x := wordsNat (xy.take 9)
+  let y := wordsNat ((xy.drop 9).take 9)
+  x < p521 ∧ y < p521 ∧ some (x, y) = P
 
 /-- HOL Light's `represents_p521` uses ordinary reduced Jacobian coordinates. -/
 def p521Represents (P : nist.Point) (q : List Aeneas.Std.U64) : Prop :=

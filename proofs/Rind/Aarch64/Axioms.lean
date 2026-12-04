@@ -2782,16 +2782,6 @@ set_option rind.requireWitness false in
 #guard_msgs in
 #print axioms ristretto255_to_bytes
 
-/-- info: rind.aarch64.witness.ristrettoAdd witnesses rind.aarch64.ristretto255_add; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
-#guard_msgs in
-#check_witness ristretto255_add using witness.ristrettoAdd
-
-/-- info: 'rind.aarch64.ristretto255_add' depends on axioms: [propext, Classical.choice, Quot.sound, edwards25519_epadd_spec] -/
-#guard_msgs in
-#print axioms ristretto255_add
-
 /-- info: rind.aarch64.witness.ristrettoMulBase witnesses rind.aarch64.ristretto255_mul_base; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,

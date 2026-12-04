@@ -27,9 +27,6 @@ theorem ristrettoEqual : hypotheses_of% rind.spec.ristretto255.equal_iff :=
 theorem ristrettoRadix : hypotheses_of% Radix16.recode :=
   ⟨scalar, by decide +kernel, trivial⟩
 
-theorem ristrettoAdd (h : Runs) : hypotheses_of% ristretto255_add :=
-  ⟨h, packed, packed, point, point, reprPoint, reprPoint, trivial⟩
-
 theorem ristrettoDecode (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
     hypotheses_of% ristretto255_from_bytes :=
   ⟨h, held, Array.repeat 32#usize 0#u8, trivial⟩

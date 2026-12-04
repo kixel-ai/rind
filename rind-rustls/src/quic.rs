@@ -153,6 +153,22 @@ impl ModulePacketKey {
             integrity_limit,
         }
     }
+
+    fn open<'a>(
+        &self,
+        nonce: Nonce,
+        header: &[u8],
+        payload: &'a mut [u8],
+    ) -> Result<&'a [u8], Error> {
+        self.opener
+            .open_in_place(
+                module::Nonce::assume_unique_for_key(nonce.0),
+                header,
+                payload,
+            )
+            .map(|plain| &*plain)
+            .map_err(|_| Error::DecryptError)
+    }
 }
 
 #[cfg(feature = "fips")]
@@ -173,18 +189,41 @@ impl quic::PacketKey for ModulePacketKey {
         Ok(quic::Tag::from(tag.as_ref()))
     }
 
+    /// Seals path 0's packets only, whose nonce is the single-path one: the
+    /// module counts one rising sequence of packet numbers per key, and
+    /// multipath QUIC numbers each path's packets from 0. Other paths fail
+    /// with [`Error::EncryptError`], as in rustls's default.
+    fn encrypt_in_place_for_path(
+        &self,
+        path_id: u32,
+        packet_number: u64,
+        header: &[u8],
+        payload: &mut [u8],
+    ) -> Result<quic::Tag, Error> {
+        match path_id {
+            0 => self.encrypt_in_place(packet_number, header, payload),
+            _ => Err(Error::EncryptError),
+        }
+    }
+
     fn decrypt_in_place<'a>(
         &self,
         packet_number: u64,
         header: &[u8],
         payload: &'a mut [u8],
     ) -> Result<&'a [u8], Error> {
-        let nonce = module::Nonce::assume_unique_for_key(Nonce::new(&self.iv, packet_number).0);
-        let plain = self
-            .opener
-            .open_in_place(nonce, header, payload)
-            .map_err(|_| Error::DecryptError)?;
-        Ok(plain)
+        self.open(Nonce::new(&self.iv, packet_number), header, payload)
+    }
+
+    fn decrypt_in_place_for_path<'a>(
+        &self,
+        path_id: u32,
+        packet_number: u64,
+        header: &[u8],
+        payload: &'a mut [u8],
+    ) -> Result<&'a [u8], Error> {
+        let nonce = Nonce::for_path(path_id, &self.iv, packet_number);
+        self.open(nonce, header, payload)
     }
 
     fn tag_len(&self) -> usize {
@@ -207,6 +246,32 @@ struct PacketKey {
     integrity_limit: u64,
 }
 
+impl PacketKey {
+    fn seal(&self, nonce: Nonce, header: &[u8], payload: &mut [u8]) -> Result<quic::Tag, Error> {
+        let tag = self
+            .key
+            .seal_in_place_separate_tag(
+                aead::Nonce::assume_unique_for_key(nonce.0),
+                header,
+                payload,
+            )
+            .map_err(|_| Error::EncryptError)?;
+        Ok(quic::Tag::from(tag.as_ref()))
+    }
+
+    fn open<'a>(
+        &self,
+        nonce: Nonce,
+        header: &[u8],
+        payload: &'a mut [u8],
+    ) -> Result<&'a [u8], Error> {
+        self.key
+            .open_in_place(aead::Nonce::assume_unique_for_key(nonce.0), header, payload)
+            .map(|plain| &*plain)
+            .map_err(|_| Error::DecryptError)
+    }
+}
+
 impl quic::PacketKey for PacketKey {
     fn encrypt_in_place(
         &self,
@@ -214,12 +279,20 @@ impl quic::PacketKey for PacketKey {
         header: &[u8],
         payload: &mut [u8],
     ) -> Result<quic::Tag, Error> {
-        let nonce = aead::Nonce::assume_unique_for_key(Nonce::new(&self.iv, packet_number).0);
-        let tag = self
-            .key
-            .seal_in_place_separate_tag(nonce, header, payload)
-            .map_err(|_| Error::EncryptError)?;
-        Ok(quic::Tag::from(tag.as_ref()))
+        self.seal(Nonce::new(&self.iv, packet_number), header, payload)
+    }
+
+    /// Seals under the multipath QUIC nonce, which XORs the path ID and packet
+    /// number into the IV, as rustls's own providers do.
+    fn encrypt_in_place_for_path(
+        &self,
+        path_id: u32,
+        packet_number: u64,
+        header: &[u8],
+        payload: &mut [u8],
+    ) -> Result<quic::Tag, Error> {
+        let nonce = Nonce::for_path(path_id, &self.iv, packet_number);
+        self.seal(nonce, header, payload)
     }
 
     fn decrypt_in_place<'a>(
@@ -228,12 +301,18 @@ impl quic::PacketKey for PacketKey {
         header: &[u8],
         payload: &'a mut [u8],
     ) -> Result<&'a [u8], Error> {
-        let nonce = aead::Nonce::assume_unique_for_key(Nonce::new(&self.iv, packet_number).0);
-        let plain = self
-            .key
-            .open_in_place(nonce, header, payload)
-            .map_err(|_| Error::DecryptError)?;
-        Ok(plain)
+        self.open(Nonce::new(&self.iv, packet_number), header, payload)
+    }
+
+    fn decrypt_in_place_for_path<'a>(
+        &self,
+        path_id: u32,
+        packet_number: u64,
+        header: &[u8],
+        payload: &'a mut [u8],
+    ) -> Result<&'a [u8], Error> {
+        let nonce = Nonce::for_path(path_id, &self.iv, packet_number);
+        self.open(nonce, header, payload)
     }
 
     fn tag_len(&self) -> usize {
@@ -478,6 +557,55 @@ mod tests {
             "01",
             "4cfe4189655e5cd55c41f69080575d7999c25a5bfb",
         );
+    }
+
+    #[test]
+    fn multipath_picoquic() {
+        // picoquic's `multipath_aead_test`, which rustls's ring provider also
+        // checks. The key and IV are HKDF-Expand-Label("quic key") and ("quic
+        // iv") of its secret, since rustls builds a 16-byte `AeadKey` only by
+        // deriving it.
+        let key = hex::decode("1a2503df288ed5bede6a178443e5105d").unwrap();
+        let iv: [u8; 12] = hex::decode("9ec42e41d1624b96299ac09d")
+            .unwrap()
+            .try_into()
+            .unwrap();
+        let key = PacketKey {
+            key: aead::Key::new(&aead::AES_128_GCM, &key).unwrap(),
+            iv: Iv::new(iv),
+            confidentiality_limit: AES_128_GCM.confidentiality_limit,
+            integrity_limit: AES_128_GCM.integrity_limit,
+        };
+        let (header, payload) = (
+            b"This is a test",
+            b"The quick brown fox jumps over the lazy dog",
+        );
+
+        let mut sealed = payload.to_vec();
+        let tag = quic::PacketKey::encrypt_in_place_for_path(&key, 2, 12345, header, &mut sealed)
+            .unwrap();
+        sealed.extend_from_slice(tag.as_ref());
+        assert_eq!(
+            hex::encode(&sealed),
+            "7b8be8348819c98ffa595727253f00d2dce3ba8cb7fb0dcb0674cc64a6402bb9\
+             ae55d4a3f28d18a63ee4bb89f81f987ef0974f33fd822b72adeafe",
+        );
+
+        let open = |path_id, packet_number| {
+            let mut sealed = sealed.clone();
+            let plain = quic::PacketKey::decrypt_in_place_for_path(
+                &key,
+                path_id,
+                packet_number,
+                header,
+                &mut sealed,
+            );
+            plain.map(<[u8]>::to_vec)
+        };
+        assert_eq!(open(2, 12345).unwrap(), payload);
+        assert!(open(3, 12345).is_err());
+        assert!(open(2, 12346).is_err());
+        assert!(open(0, 12345).is_err());
     }
 
     #[test]
