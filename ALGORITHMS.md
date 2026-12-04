@@ -314,11 +314,6 @@ inputs do not overlap, which the Rust wrappers' two shared borrows do not
 promise, so no theorem covers those routines' constant time on overlapping
 inputs (UPSTREAM.md, "s2n-bignum's ML-DSA multiply-accumulate theorems assume
 disjoint inputs").
-LLVM may inline `bignum_modadd`, which a hot loop calls, so no symbol marks
-its copies and the check does not reach them; the check fails if such a
-routine has a `_SAFE` theorem.
-`admin/ct-binsec` checks those in the loop, `PosInt::reduce_even`, with
-BINSEC.
 
 <!-- admin/prove-bytes inventory -->
 | Function | x86_64 | aarch64 |
@@ -368,7 +363,7 @@ BINSEC.
 | `bignum_mod_n384` | `bignum_mod_n384_6`: none | `bignum_mod_n384_6`: none |
 | `bignum_mod_n521` | `bignum_mod_n521_9`: `BIGNUM_MOD_N521_9_SUBROUTINE_SAFE` | `bignum_mod_n521_9`: `BIGNUM_MOD_N521_9_SUBROUTINE_SAFE` |
 | `bignum_mod_n521_alt` | `bignum_mod_n521_9_alt`: `BIGNUM_MOD_N521_9_ALT_SUBROUTINE_SAFE` | not imported |
-| `bignum_modadd` | `bignum_modadd`: none; inlinable, so unchecked | `bignum_modadd`: none; inlinable, so unchecked |
+| `bignum_modadd` | `bignum_modadd`: none | `bignum_modadd`: none |
 | `bignum_modinv` | `bignum_modinv`: none | `bignum_modinv`: none |
 | `bignum_modsub` | `bignum_modsub`: none | `bignum_modsub`: none |
 | `bignum_montifier` | `bignum_montifier`: none | `bignum_montifier`: none |
@@ -479,6 +474,7 @@ BINSEC.
 | `sha3_keccak4_f1600_alt::sha3_keccak4_f1600` | `sha3_keccak4_f1600_alt`: none | `sha3_keccak4_f1600_alt`: `SHA3_KECCAK4_F1600_ALT_SUBROUTINE_SAFE` |
 | `sha3_keccak_f1600` | `sha3_keccak_f1600`: none | `sha3_keccak_f1600`: `SHA3_KECCAK_F1600_SUBROUTINE_SAFE` |
 | `sha3_keccak_f1600_alt::sha3_keccak_f1600` | not imported | `sha3_keccak_f1600_alt`: `SHA3_KECCAK_F1600_ALT_SUBROUTINE_SAFE` |
+| `word_recip` | `word_recip`: none | `word_recip`: none |
 <!-- end admin/prove-bytes inventory -->
 
 ## Implementation details

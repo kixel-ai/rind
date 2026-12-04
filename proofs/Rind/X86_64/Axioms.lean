@@ -1401,7 +1401,6 @@ change to the trust base.
 /-- info: 'rind.x86_64.rsa_signature_new_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- bignum_bitsize_spec,
  bignum_negmodinv_spec,
  rsa_vg_precompute_spec] -/
 #guard_msgs in
@@ -1410,7 +1409,6 @@ change to the trust base.
 /-- info: 'rind.x86_64.rsa_signature_from_spki_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- bignum_bitsize_spec,
  bignum_negmodinv_spec,
  rsa_vg_precompute_spec] -/
 #guard_msgs in
@@ -1419,7 +1417,6 @@ change to the trust base.
 /-- info: 'rind.x86_64.rsa_signature_from_components_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- bignum_bitsize_spec,
  bignum_negmodinv_spec,
  rsa_vg_precompute_spec] -/
 #guard_msgs in
@@ -1428,7 +1425,6 @@ change to the trust base.
 /-- info: 'rind.x86_64.rsa_pkcs1_sha256_verify_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- bignum_bitsize_spec,
  bignum_cmp_lt_spec,
  bignum_negmodinv_spec,
  finish_padded_spec,
@@ -1441,7 +1437,6 @@ change to the trust base.
 /-- info: 'rind.x86_64.rsa_pss_sha256_verify_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- bignum_bitsize_spec,
  bignum_cmp_lt_spec,
  bignum_negmodinv_spec,
  ct_compare_16_spec,
@@ -1488,7 +1483,6 @@ change to the trust base.
  Classical.choice,
  Quot.sound,
  bignum_add_spec,
- bignum_bitsize_spec,
  bignum_cmp_lt_spec,
  bignum_copy_row_from_table_spec,
  bignum_digitsize_spec,
@@ -1514,13 +1508,13 @@ change to the trust base.
  bignum_bitsize_spec,
  bignum_cmp_lt_spec,
  bignum_eq_spec,
- bignum_modadd_spec,
  bignum_montifier_spec,
  bignum_montredc_spec,
  bignum_mul_spec,
  bignum_negmodinv_spec,
  bignum_optsub_spec,
- rsa_vg_precompute_spec] -/
+ rsa_vg_precompute_spec,
+ word_recip_spec] -/
 #guard_msgs in
 #print axioms rsa_private_key_new_spec
 
