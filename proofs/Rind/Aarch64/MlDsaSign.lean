@@ -804,6 +804,353 @@ theorem r_rows_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
     rw [this] at hr0 hct hmh
     exact ⟨hgl, iff_of_true trivial ⟨hr0, hct⟩, fun _ => hmh⟩
 
+/-! ## The hints -/
+
+/-- One coefficient of Algorithm 20's inner loop: the hint's index, if set. -/
+def hintStep (h : List (Vector Bool n)) (i : ℕ) (st : Array Byte × ℕ) (j : ℕ) : Array Byte × ℕ :=
+  if (h.getD i (Vector.replicate n false))[j]! then (st.1.set! st.2 (BitVec.ofNat 8 j), st.2 + 1) else st
+
+/-- One polynomial of Algorithm 20's outer loop: its hints' indices, then the
+running count. -/
+def hintRow (ω : ℕ) (h : List (Vector Bool n)) (st : Array Byte × ℕ) (i : ℕ) : Array Byte × ℕ :=
+  let st' := (List.range n).foldl (hintStep h i) st
+  (st'.1.set! (ω + i) (BitVec.ofNat 8 st'.2), st'.2)
+
+/-- `HintBitPack`, as folds. -/
+theorem hintBitPack_eq (ω k : ℕ) (h : List (Vector Bool n)) :
+    hintBitPack ω k h = ((List.range k).foldl (hintRow ω h) (Array.replicate (ω + k) 0, 0)).1.toList := by
+  unfold hintBitPack
+  have e1 : ∀ i (s : Array Byte × ℕ), (forIn (m := Id) (List.range n) (s.1, s.2) fun j __s =>
+      if (h.getD i (Vector.replicate n false))[j]! = true then
+        pure (ForInStep.yield (__s.1.set! __s.2 (BitVec.ofNat 8 j), __s.2 + 1))
+      else pure (ForInStep.yield (__s.1, __s.2))) = pure ((List.range n).foldl (hintStep h i) s) := by
+    intro i s
+    rw [show (fun j (__s : Array Byte × ℕ) => if (h.getD i (Vector.replicate n false))[j]! = true then
+        (pure (ForInStep.yield (__s.1.set! __s.2 (BitVec.ofNat 8 j), __s.2 + 1)) : Id _)
+      else pure (ForInStep.yield (__s.1, __s.2))) = fun j __s => pure (ForInStep.yield (hintStep h i __s j)) from
+      funext fun j => funext fun s => by unfold hintStep; split <;> rfl]
+    rw [List.forIn_pure_yield_eq_foldl]
+  simp only [Id.run, e1, pure_bind]
+  rw [List.forIn_pure_yield_eq_foldl]
+  rfl
+
+theorem hintStep_count (h : List (Vector Bool n)) (i : ℕ) : ∀ (t : ℕ) (st : Array Byte × ℕ),
+    ((List.range t).foldl (hintStep h i) st).2 =
+      st.2 + ((List.range t).filter fun j => (h.getD i (Vector.replicate n false))[j]!).length
+  | 0, st => by simp
+  | t + 1, st => by
+    rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil, List.filter_append,
+      List.length_append]
+    have e := hintStep_count h i t st
+    generalize List.foldl (hintStep h i) st (List.range t) = F at e ⊢
+    unfold hintStep
+    split_ifs with hc <;>
+      simp only [List.filter_cons, List.filter_nil, hc, Bool.false_eq_true, ↓reduceIte, List.length_cons,
+        List.length_nil] <;> omega
+
+theorem count_row (v : Vector Bool n) :
+    ((List.range n).filter fun j => v[j]!).length = (v.toList.filter id).length := by
+  have e : v.toList = (List.range n).map fun j => v[j]! := by
+    apply List.ext_getElem (by simp)
+    intro j h1 h2
+    have hj : j < n := by simpa using h2
+    rw [List.getElem_map, List.getElem_range, Vector.getElem_toList, getElem!_pos v j hj]
+  rw [e, List.filter_map, List.length_map]
+  rfl
+
+theorem hintRow_count (ω : ℕ) (h : List (Vector Bool n)) : ∀ (k : ℕ) (st : Array Byte × ℕ),
+    ((List.range k).foldl (hintRow ω h) st).2 =
+      st.2 + ((List.range k).map fun i => ((h.getD i (Vector.replicate n false)).toList.filter id).length).sum
+  | 0, st => by simp
+  | k + 1, st => by
+    rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil, List.map_append,
+      List.sum_append]
+    have e := hintRow_count ω h k st
+    generalize List.foldl (hintRow ω h) st (List.range k) = F at e ⊢
+    unfold hintRow
+    simp only
+    rw [hintStep_count, e, count_row]
+    simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil]
+    omega
+
+/-- The hint vectors, from each coefficient's test. -/
+def hintVecs (H : ℕ → ℕ → Bool) (k : ℕ) : List (Vector Bool n) :=
+  (List.range k).map fun i => Vector.ofFn fun j => H i j.val
+
+theorem hintVecs_get (H : ℕ → ℕ → Bool) (k i j : ℕ) (hi : i < k) (hj : j < n) :
+    ((hintVecs H k).getD i (Vector.replicate n false))[j]! = H i j := by
+  rw [hintVecs, List.getD_eq_getElem _ _ (by simpa using hi), List.getElem_map, List.getElem_range,
+    getElem!_pos _ j hj, Vector.getElem_ofFn]
+
+/-- How many hints are set. -/
+theorem hints_count (H : ℕ → ℕ → Bool) (ω k : ℕ) :
+    ((List.range k).foldl (hintRow ω (hintVecs H k)) (Array.replicate (ω + k) 0, 0)).2 =
+      ((hintVecs H k).map fun hi => (hi.toList.filter id).length).sum := by
+  rw [hintRow_count, Nat.zero_add]
+  congr 1
+  rw [hintVecs, List.map_map]
+  refine List.map_congr_left fun i hi => ?_
+  rw [List.mem_range] at hi
+  simp only [Function.comp]
+  rw [List.getD_eq_getElem _ _ (by simpa using hi), List.getElem_map, List.getElem_range]
+
+theorem byte_of_cast (x : Usize) : U8.bv (UScalar.cast UScalarTy.U8 x) = BitVec.ofNat 8 x.val := by
+  apply BitVec.eq_of_toNat_eq
+  rw [UScalar.bv_toNat, UScalar.cast_val_eq]
+  simp [UScalarTy.numBits]
+
+theorem bv_drop_set (l : List U8) (a k : ℕ) (x : U8) :
+    bv ((l.set (a + k) x).drop a) = (bv (l.drop a)).set k x.bv := by
+  simp only [bv, List.drop_set]
+  split_ifs with h
+  · omega
+  · rw [show a + k - a = k by omega, List.map_set]
+
+theorem take_set_add (l : List U8) (a k : ℕ) (x : U8) : (l.set (a + k) x).take a = l.take a :=
+  List.take_set_of_le (by omega)
+
+theorem toList_set! (y : Array Byte) (i : ℕ) (x : Byte) : (y.set! i x).toList = y.toList.set i x := by
+  simp [Array.set!_eq_setIfInBounds]
+
+set_option maxHeartbeats 4000000 in
+/-- `pack_hints`' inner loop writes row `r`'s hints' indices as Algorithm 20
+does, while their count is within `ω`. -/
+theorem hints_inner_spec (OM : Usize) (G2 : I32) (γ : ℕ) (hγ : (γ : ℤ) = G2.val)
+    (mg : I32) (hmg : mg.val = -(γ : ℤ)) (w0 w1 : Slice Coeffs) (r : Usize) (hr0 : r.val < w0.length)
+    (hr1 : r.val < w1.length) (hv : List (Vector Bool n))
+    (hH : ∀ j < 256, (hv.getD r.val (Vector.replicate n false))[j]! =
+      decide (((w0.val[r.val]!).val[j]!).val > (γ : ℤ) ∨ ((w0.val[r.val]!).val[j]!).val < -(γ : ℤ) ∨
+        (((w0.val[r.val]!).val[j]!).val = -(γ : ℤ) ∧ ((w1.val[r.val]!).val[j]!).val ≠ 0)))
+    (at' : Usize) (sig : Slice U8) (hat : at'.val + OM.val ≤ sig.length)
+    (st0 : Array Byte × ℕ) (cnt : Usize) (hn : cnt.val = st0.2) (hnb : st0.2 ≤ 2048)
+    (hst0 : cnt.val ≤ OM.val → bv (sig.val.drop at'.val) = st0.1.toList) :
+    mid.mldsa.pack_hints_loop0_loop0 OM G2 { start := 0#usize, «end» := mid.mldsa.N } sig w0 w1 at' mg cnt r
+      ⦃ res => res.1.length = sig.length ∧ res.1.val.take at'.val = sig.val.take at'.val ∧
+        res.2.val = ((List.range n).foldl (hintStep hv r.val) st0).2 ∧
+        (res.2.val ≤ OM.val → bv (res.1.val.drop at'.val) = ((List.range n).foldl (hintStep hv r.val) st0).1.toList) ⦄ := by
+  unfold mid.mldsa.pack_hints_loop0_loop0
+  simp only [mid.mldsa.N]
+  apply range_loop' (σ := Slice U8 × Usize) 256
+    (fun t (g : Slice U8 × Usize) => g.1.length = sig.length ∧ g.1.val.take at'.val = sig.val.take at'.val ∧
+      g.2.val = ((List.range t).foldl (hintStep hv r.val) st0).2 ∧
+      (g.2.val ≤ OM.val → bv (g.1.val.drop at'.val) = ((List.range t).foldl (hintStep hv r.val) st0).1.toList))
+    _ _ _ { start := 0#usize, «end» := 256#usize } (sig, cnt) rfl (by simp) ⟨rfl, rfl, hn, hst0⟩
+  rintro it ⟨g, c⟩ he' hs' ⟨hgl, hgt, hc, hgb⟩
+  simp only at hgl hgt hc hgb
+  unfold mid.mldsa.pack_hints_loop0_loop0.body
+  step as ⟨o', it1, ho, he1⟩
+  split_ifs at ho with hlt
+  · obtain ⟨rfl, hst⟩ := ho
+    have hj : it.start.val < 256 := by omega
+    have hcb : c.val ≤ 2048 + it.start.val := by
+      rw [hc, hintStep_count]
+      have := List.length_filter_le (fun j => (hv.getD r.val (Vector.replicate n false))[j]!) (List.range it.start.val)
+      simp only [List.length_range] at this
+      omega
+    have hfold : (List.range (it.start.val + 1)).foldl (hintStep hv r.val) st0 =
+        hintStep hv r.val ((List.range it.start.val).foldl (hintStep hv r.val) st0) it.start.val := by
+      rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    set S := (List.range it.start.val).foldl (hintStep hv r.val) st0 with hS
+    -- The three outcomes of one coefficient.
+    have hA : (hv.getD r.val (Vector.replicate n false))[it.start.val]! = true → c.val < OM.val →
+        ∀ s' : Slice U8, s'.val = g.val.set (at'.val + c.val) (UScalar.cast UScalarTy.U8 it.start) →
+        ∀ c' : Usize, c'.val = c.val + 1 →
+        s'.length = sig.length ∧ s'.val.take at'.val = sig.val.take at'.val ∧
+        c'.val = ((List.range (it.start.val + 1)).foldl (hintStep hv r.val) st0).2 ∧
+        (c'.val ≤ OM.val → bv (s'.val.drop at'.val) =
+          ((List.range (it.start.val + 1)).foldl (hintStep hv r.val) st0).1.toList) := by
+      intro hH1 hlt s' hs' c' hc'
+      rw [hfold]
+      unfold hintStep
+      simp only [hH1, ↓reduceIte]
+      refine ⟨?_, ?_, by rw [hc', hc], fun _ => ?_⟩
+      · rw [show s'.length = s'.val.length from rfl, hs', List.length_set]; exact hgl
+      · rw [hs', take_set_add, hgt]
+      · rw [hs', bv_drop_set, hgb (by omega), byte_of_cast, toList_set!, ← hc]
+    have hB : (hv.getD r.val (Vector.replicate n false))[it.start.val]! = true → ¬c.val < OM.val →
+        ∀ c' : Usize, c'.val = c.val + 1 →
+        g.length = sig.length ∧ g.val.take at'.val = sig.val.take at'.val ∧
+        c'.val = ((List.range (it.start.val + 1)).foldl (hintStep hv r.val) st0).2 ∧
+        (c'.val ≤ OM.val → bv (g.val.drop at'.val) =
+          ((List.range (it.start.val + 1)).foldl (hintStep hv r.val) st0).1.toList) := by
+      intro hH1 hge c' hc'
+      rw [hfold]
+      unfold hintStep
+      simp only [hH1, ↓reduceIte]
+      exact ⟨hgl, hgt, by rw [hc', hc], fun h => by omega⟩
+    have hC : (hv.getD r.val (Vector.replicate n false))[it.start.val]! = false →
+        g.length = sig.length ∧ g.val.take at'.val = sig.val.take at'.val ∧
+        c.val = ((List.range (it.start.val + 1)).foldl (hintStep hv r.val) st0).2 ∧
+        (c.val ≤ OM.val → bv (g.val.drop at'.val) =
+          ((List.range (it.start.val + 1)).foldl (hintStep hv r.val) st0).1.toList) := by
+      intro hH0
+      rw [hfold]
+      unfold hintStep
+      simp only [hH0, Bool.false_eq_true, ↓reduceIte]
+      exact ⟨hgl, hgt, hc, hgb⟩
+    have hw0l : w0.val.length = w0.length := rfl
+    have hw1l : w1.val.length = w1.length := rfl
+    step as ⟨mp, hmp⟩
+    step as ⟨a0, ha0⟩
+    step as ⟨mp1, hmp1⟩
+    step as ⟨a1, ha1⟩
+    have ha0v : a0.val = ((w0.val[r.val]!).val[it.start.val]!).val := by
+      rw [ha0, hmp, ← getElem!_pos w0.val _ (by omega), ← getElem!_pos (w0.val[r.val]!).val _ (by simp; omega)]
+    have ha1v : a1.val = ((w1.val[r.val]!).val[it.start.val]!).val := by
+      rw [ha1, hmp1, ← getElem!_pos w1.val _ (by omega), ← getElem!_pos (w1.val[r.val]!).val _ (by simp; omega)]
+    have hHv := hH it.start.val hj
+    rw [← ha0v, ← ha1v] at hHv
+    have hcOM : c.val < OM.val → at'.val + c.val < g.length := fun h => by omega
+    have hHc : (hv.getD r.val (Vector.replicate n false))[it.start.val]! =
+        decide (a0 > G2 ∨ a0 < mg ∨ (a0 = mg ∧ (a1 != 0#i32) = true)) := by
+      rw [hHv]
+      apply decide_eq_decide.mpr
+      simp only [gt_iff_lt, IScalar.lt_equiv, IScalar.eq_equiv, bne_iff_ne, ne_eq, hmg, ← hγ]
+      have : (0#i32 : I32).val = 0 := rfl
+      rw [this]
+    split_ifs
+    all_goals first
+      | (step as ⟨i3, hi3⟩
+         step as ⟨i4, hi4⟩
+         step as ⟨s', hs'⟩
+         step as ⟨c', hc'⟩
+         obtain ⟨h1, h2, h3, h4⟩ := hA (by rw [hHc]; simp only [decide_eq_true_eq]; tauto) (by assumption) s'
+           (by rw [hs', Slice.set_val_eq, hi3, hi4]) c' hc'
+         exact ⟨by rw [he1]; exact he', hst, hj, h1, h2, by rw [hst]; exact h3, by rw [hst]; exact h4⟩)
+      | (simp only [bind_ok]
+         step as ⟨c', hc'⟩
+         obtain ⟨h1, h2, h3, h4⟩ := hB (by rw [hHc]; simp only [decide_eq_true_eq]; tauto) (by assumption) c' hc'
+         exact ⟨by rw [he1]; exact he', hst, hj, h1, h2, by rw [hst]; exact h3, by rw [hst]; exact h4⟩)
+      | (simp only [WP.spec_ok]
+         obtain ⟨h1, h2, h3, h4⟩ := hC (by rw [hHc]; simp only [decide_eq_false_iff_not]; tauto)
+         exact ⟨by rw [he1]; exact he', hst, hj, h1, h2, by rw [hst]; exact h3, by rw [hst]; exact h4⟩)
+  · obtain ⟨rfl, hst⟩ := ho
+    simp only [WP.spec_ok]
+    have : it.start.val = 256 := by omega
+    rw [this] at hc hgb
+    exact ⟨hgl, hgt, hc, hgb⟩
+
+set_option maxHeartbeats 2000000 in
+/-- `pack_hints`' outer loop writes each row's hints' indices and the running
+count as Algorithm 20 does, while their count is within `ω`. -/
+theorem hints_outer_spec (OM K : Usize) (G2 : I32) (γ : ℕ) (hγ : (γ : ℤ) = G2.val)
+    (mg : I32) (hmg : mg.val = -(γ : ℤ)) (w0 w1 : Slice Coeffs) (hK8 : K.val ≤ 8)
+    (hw0 : K.val ≤ w0.length) (hw1 : K.val ≤ w1.length) (H : ℕ → ℕ → Bool)
+    (hH : ∀ i < K.val, ∀ j < 256, H i j =
+      decide (((w0.val[i]!).val[j]!).val > (γ : ℤ) ∨ ((w0.val[i]!).val[j]!).val < -(γ : ℤ) ∨
+        (((w0.val[i]!).val[j]!).val = -(γ : ℤ) ∧ ((w1.val[i]!).val[j]!).val ≠ 0)))
+    (at' : Usize) (sig : Slice U8) (hsl : sig.length = at'.val + OM.val + K.val)
+    (hz : bv (sig.val.drop at'.val) = (Array.replicate (OM.val + K.val) (0 : Byte)).toList) :
+    mid.mldsa.pack_hints_loop0 OM G2 { start := 0#usize, «end» := K } sig w0 w1 at' mg 0#usize ⦃ res =>
+      res.1.length = sig.length ∧ res.1.val.take at'.val = sig.val.take at'.val ∧
+      res.2.val = ((List.range K.val).foldl (hintRow OM.val (hintVecs H K.val))
+        (Array.replicate (OM.val + K.val) 0, 0)).2 ∧
+      (res.2.val ≤ OM.val → bv (res.1.val.drop at'.val) = ((List.range K.val).foldl
+        (hintRow OM.val (hintVecs H K.val)) (Array.replicate (OM.val + K.val) 0, 0)).1.toList) ⦄ := by
+  set hv := hintVecs H K.val with hhv
+  set S0 : Array Byte × ℕ := (Array.replicate (OM.val + K.val) 0, 0) with hS0
+  unfold mid.mldsa.pack_hints_loop0
+  apply range_loop' (σ := Slice U8 × Usize) K.val
+    (fun t (g : Slice U8 × Usize) => g.1.length = sig.length ∧ g.1.val.take at'.val = sig.val.take at'.val ∧
+      g.2.val = ((List.range t).foldl (hintRow OM.val hv) S0).2 ∧ g.2.val ≤ 256 * t ∧
+      (g.2.val ≤ OM.val → bv (g.1.val.drop at'.val) = ((List.range t).foldl (hintRow OM.val hv) S0).1.toList))
+    _ _ _ { start := 0#usize, «end» := K } (sig, 0#usize) rfl (by simp) ⟨rfl, rfl, rfl, by simp, fun _ => hz⟩
+  rintro it ⟨g, c⟩ he' hs' ⟨hgl, hgt, hc, hcb, hgb⟩
+  simp only at hgl hgt hc hcb hgb
+  unfold mid.mldsa.pack_hints_loop0.body
+  step as ⟨o', it1, ho, he1⟩
+  split_ifs at ho with hlt
+  · obtain ⟨rfl, hst⟩ := ho
+    have hi : it.start.val < K.val := by omega
+    have hfold : (List.range (it.start.val + 1)).foldl (hintRow OM.val hv) S0 =
+        hintRow OM.val hv ((List.range it.start.val).foldl (hintRow OM.val hv) S0) it.start.val := by
+      rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    generalize hS : (List.range it.start.val).foldl (hintRow OM.val hv) S0 = S at hc hgb hfold
+    step with hints_inner_spec OM G2 γ hγ mg hmg w0 w1 it.start (by omega) (by omega) hv
+      (fun j hj => by rw [hhv, hintVecs_get H K.val _ j hi hj]; exact hH _ hi j hj)
+      at' g (by omega) S c hc (by have : 256 * it.start.val ≤ 2048 := by omega
+                                  omega) hgb as ⟨g1, c1, hg1l, hg1t, hc1, hg1b⟩
+    have hc1b : c1.val ≤ 256 * (it.start.val + 1) := by
+      have hf := List.length_filter_le
+        (fun j => ((hintVecs H K.val).getD it.start.val (Vector.replicate n false))[j]!) (List.range n)
+      rw [List.length_range] at hf
+      rw [hc1, hintStep_count, ← hc]
+      have : (n : ℕ) = 256 := rfl
+      omega
+    step as ⟨i3, hi3⟩
+    step as ⟨i4, hi4⟩
+    step as ⟨i5, hi5⟩
+    step as ⟨s, hs⟩
+    have hi4v : i4.val = at'.val + (OM.val + it.start.val) := by rw [hi4, hi3]; ring
+    refine ⟨by rw [he1]; exact he', hst, hi, ?_, ?_, ?_, ?_, fun hle => ?_⟩
+    · rw [hs, show (g1.set i4 i5).length = (g1.set i4 i5).val.length from rfl, Slice.set_val_eq,
+        List.length_set]
+      exact hg1l.trans hgl
+    · rw [hs, Slice.set_val_eq, hi4v, take_set_add, hg1t, hgt]
+    · rw [hst, hfold, hc1]
+      rfl
+    · rw [hst]; exact hc1b
+    · rw [hst, hfold, hs, Slice.set_val_eq, hi4v, bv_drop_set, hg1b hle, hi5, byte_of_cast]
+      unfold hintRow
+      simp only
+      rw [toList_set!, hc1]
+  · obtain ⟨rfl, hst⟩ := ho
+    simp only [WP.spec_ok]
+    have : it.start.val = K.val := by omega
+    rw [this] at hc hgb
+    exact ⟨hgl, hgt, hc, hgb⟩
+
+/-- `pack_hints` writes `HintBitPack` of the hints `w0` and `w1` set at the end
+of the signature, and accepts just if at most `ω` are set. -/
+theorem pack_hints_spec {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
+    (K L ZP CT OM : Usize) (G2 : I32) (γ : ℕ)
+    (hK : P.K = ok K) (hL : P.L = ok L) (hZ : P.Z_PACKED = ok ZP) (hCT : P.CTILDE_LEN = ok CT)
+    (hO : P.OMEGA = ok OM) (hG : P.GAMMA2 = ok G2) (hγ : (γ : ℤ) = G2.val)
+    (hK8 : K.val ≤ 8) (hsz : CT.val + L.val * ZP.val + OM.val + K.val ≤ 10000)
+    (sig : Slice U8) (hsl : sig.length = CT.val + L.val * ZP.val + OM.val + K.val)
+    (w0 w1 : Slice Coeffs) (hw0 : K.val ≤ w0.length) (hw1 : K.val ≤ w1.length) (H : ℕ → ℕ → Bool)
+    (hH : ∀ i < K.val, ∀ j < 256, H i j =
+      decide (((w0.val[i]!).val[j]!).val > (γ : ℤ) ∨ ((w0.val[i]!).val[j]!).val < -(γ : ℤ) ∨
+        (((w0.val[i]!).val[j]!).val = -(γ : ℤ) ∧ ((w1.val[i]!).val[j]!).val ≠ 0))) :
+    mid.mldsa.pack_hints P sig w0 w1 ⦃ r =>
+      (r.1 = true ↔ ((hintVecs H K.val).map fun hi => (hi.toList.filter id).length).sum ≤ OM.val) ∧
+      r.2.length = sig.length ∧
+      r.2.val.take (CT.val + L.val * ZP.val) = sig.val.take (CT.val + L.val * ZP.val) ∧
+      (r.1 = true → bv (r.2.val.drop (CT.val + L.val * ZP.val)) = hintBitPack OM.val K.val (hintVecs H K.val)) ⦄ := by
+  unfold mid.mldsa.pack_hints
+  simp only [mid.mldsa.signature_len, hK, hL, hZ, hCT, hO, hG, bind_ok]
+  have hsl' : sig.val.length = sig.length := rfl
+  step as ⟨x1, hx1⟩
+  step as ⟨x2, hx2⟩
+  step as ⟨x3, hx3⟩
+  step as ⟨x4, hx4⟩
+  step as ⟨i2, hi2⟩
+  step as ⟨i4, hi4⟩
+  have hi4v : i4.val = CT.val + L.val * ZP.val := by rw [hi4, hi2, hx4, hx3, hx2, hx1]; omega
+  step as ⟨s, back, hs, hsl2, hback⟩
+  step with core.slice.Slice.fill.spec core.clone.CloneU8 s 0#u8 (by simp [WP.spec_ok]) as ⟨s1, hs1l, hs1⟩
+  step as ⟨i6, hi6⟩
+  have hb1 : (back s1).val = sig.val.take i4.val ++ List.replicate (OM.val + K.val) 0#u8 := by
+    rw [hback, hs1, hsl2, setSlice!_split _ _ _ (by simp; omega), List.length_replicate,
+      List.drop_of_length_le (by rw [hsl']; omega), List.append_nil, hsl]
+    congr 2
+    omega
+  have hb1l : (back s1).length = sig.length := by
+    rw [show (back s1).length = (back s1).val.length from rfl, hb1, List.length_append, List.length_take,
+      List.length_replicate, hsl']
+    omega
+  step with hints_outer_spec OM K G2 γ hγ i6 (by rw [hi6, hγ]) w0 w1 hK8 hw0 hw1 H hH i4 (back s1)
+    (by rw [hb1l, hsl, hi4v]) (by
+      rw [hb1, List.drop_left' (by simp; omega)]
+      simp [bv]) as ⟨g, c, hgl, hgt, hc, hgb⟩
+  have hcnt := hints_count H OM.val K.val
+  refine ⟨?_, by rw [hgl, hb1l], ?_, fun h => ?_⟩
+  · rw [← hcnt, ← hc]
+    simp
+  · rw [← hi4v, hgt, hb1, List.take_left' (by simp; omega)]
+  · have h' : c.val ≤ OM.val := by simpa using h
+    rw [← hi4v, hgb h', hintBitPack_eq]
+
 end MlDsaSign
 
 end rind.aarch64
