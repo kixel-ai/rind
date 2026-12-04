@@ -1,5 +1,5 @@
 import Rind.HypothesisWitness
-import Rind.Aarch64.MlKemPoly
+import Rind.Aarch64.MlKemPke
 
 open Aeneas Aeneas.Std Result Spec Spec.MLKEM rind.spec.mlkem
 open rind.aarch64.MlKemCoding rind.aarch64.MlKemPoly rind.aarch64.MlKemRoutines
@@ -68,5 +68,40 @@ theorem mlkemInverseNtt : hypotheses_of% inverse_ntt_spec :=
 theorem mlkemToBytes : hypotheses_of% to_bytes_spec :=
   ⟨3#usize, _, vector, fixedArrayIs _ _, fixedArrayIs _ _, polys, fun _ => 0,
     fun i hi => by rw [zeroPoly i hi]; exact holdsZero, trivial⟩
+
+open MlKemPke
+
+-- K-PKE decryption only uses the constants and array operations.
+private def params : mid.mlkem.Params Unit Vec Mat EkBytes CtBytes DkBytes Cache Enc where
+  K := ok 3#usize
+  ETA1 := ok 2#usize
+  DU := ok 10#usize
+  DV := ok 4#usize
+  corefmtDebugInst := ⟨fun _ f => ok (core.result.Result.Ok (), f)⟩
+  corepanicunwind_safeUnwindSafeInst := ⟨⟩
+  corepanicunwind_safeRefUnwindSafeInst := ⟨⟩
+  VectorInst := vector
+  FixedArraySelf_MatrixArrayI16256Inst := fixedArray _ _
+  FixedArraySelf_EncapKeyBytesU8Inst := fixedArray _ _
+  FixedArraySelf_CiphertextBytesU8Inst := fixedArray _ _
+  FixedArraySelf_DecapKeyBytesU8Inst := fixedArray _ _
+  keygen _ _ := fail .panic
+  decaps _ _ _ := fail .panic
+  parse _ _ := fail .panic
+  parse_decap_key _ _ := fail .panic
+  encaps _ _ _ := fail .panic
+
+private theorem paramsAre768 : Is768 params :=
+  ⟨rfl, rfl, rfl, rfl, fixedArrayIs _ _, fixedArrayIs _ _, fixedArrayIs _ _,
+    fixedArrayIs _ _, fixedArrayIs _ _, fixedArrayIs _ _, fixedArrayIs _ _⟩
+
+private abbrev ekBytes := Array.repeat 1184#usize 0#u8
+private abbrev ctBytes := Array.repeat 1088#usize 0#u8
+private abbrev bytes32 := Array.repeat 32#usize 0#u8
+
+theorem mlkemDecrypt : hypotheses_of% kpke_decrypt_fips :=
+  ⟨Unit, params, paramsAre768,
+    ⟨⟨ekBytes, bytes32, false, none⟩, Array.repeat 3#usize (Array.repeat 384#usize 0#u8), bytes32⟩,
+    ctBytes, trivial⟩
 
 end rind.aarch64.witness

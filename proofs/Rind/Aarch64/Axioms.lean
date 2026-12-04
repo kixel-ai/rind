@@ -1,3 +1,7 @@
+import Rind.Aarch64.ChaChaApiWitnesses
+import Rind.Aarch64.EcdsaPublicWitnesses
+import Rind.Aarch64.GcmWitnesses
+import Rind.Aarch64.SwuWitnesses
 import Rind.Aarch64.AgreementWitnesses
 import Rind.Aarch64.ChaChaDispatchWitnesses
 import Rind.Aarch64.Ed25519Witnesses
@@ -130,6 +134,8 @@ quote-checked block model in `Rind.Aarch64.Sha256x4Model`.
 A change here is a change to the trust base.
 -/
 
+set_option rind.requireWitness true
+
 /-- info: rind.aarch64.witness.sha256Compress witnesses rind.aarch64.sha256x4.block_spec; outside facts: [] -/
 #guard_msgs in
 #check_witness rind.aarch64.sha256x4.block_spec using witness.sha256Compress
@@ -161,11 +167,14 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms x25519_from_scalar
 
+/-- info: rind.aarch64.witness.x25519Public witnesses rind.aarch64.x25519_public_key; outside facts: []; additional axioms: [rind.aarch64.curve25519_x25519base_spec] -/
+#guard_msgs in
+#check_witness x25519_public_key using witness.x25519Public
+  with [curve25519_x25519base_spec]
+
 /-- info: 'rind.aarch64.x25519_public_key' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms x25519_public_key
-
-set_option rind.requireWitness true
 
 /-- info: rind.aarch64.witness.x25519Agree witnesses rind.aarch64.x25519_agree; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -902,6 +911,15 @@ set_option rind.requireWitness false
 #guard_msgs in
 #print axioms p256_ecdsa_sign
 
+/-- info: rind.aarch64.witness.p256EcdsaPublic witnesses rind.aarch64.p256_ecdsa_key_pair_public_key; outside facts: [∃ c,
+   low.generic.reuse_cache.ReuseCache.new high.ecdsa.EncodedPoint.Insts.CoreDefaultDefault = Aeneas.Std.Result.ok c,
+ ∃ c,
+   low.generic.reuse_cache.ReuseCache.new
+       (Aeneas.Std.core.default.DefaultArray 8#usize mid.p256.AffineMontPoint.Insts.CoreDefaultDefault) =
+     Aeneas.Std.Result.ok c] -/
+#guard_msgs in
+#check_witness p256_ecdsa_key_pair_public_key using witness.p256EcdsaPublic
+
 /-- info: 'rind.aarch64.p256_ecdsa_key_pair_public_key' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms p256_ecdsa_key_pair_public_key
@@ -1044,6 +1062,15 @@ set_option rind.requireWitness false
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms p384_ecdsa_sign
+
+/-- info: rind.aarch64.witness.p384EcdsaPublic witnesses rind.aarch64.p384_ecdsa_key_pair_public_key; outside facts: [∃ c,
+   low.generic.reuse_cache.ReuseCache.new high.ecdsa.EncodedPoint.Insts.CoreDefaultDefault = Aeneas.Std.Result.ok c,
+ ∃ c,
+   low.generic.reuse_cache.ReuseCache.new
+       (Aeneas.Std.core.default.DefaultArray 8#usize mid.p384.AffineMontPoint.Insts.CoreDefaultDefault) =
+     Aeneas.Std.Result.ok c] -/
+#guard_msgs in
+#check_witness p384_ecdsa_key_pair_public_key using witness.p384EcdsaPublic
 
 /-- info: 'rind.aarch64.p384_ecdsa_key_pair_public_key' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -1530,7 +1557,9 @@ set_option rind.requireWitness true
 #guard_msgs in
 #print axioms MlKemGeneric.mlkem_frombytes_spec
 
-set_option rind.requireWitness false
+/-- info: rind.aarch64.witness.mlkemDecrypt witnesses rind.aarch64.MlKemPke.kpke_decrypt_fips; outside facts: [] -/
+#guard_msgs in
+#check_witness MlKemPke.kpke_decrypt_fips using witness.mlkemDecrypt
 
 /-- info: 'rind.aarch64.MlKemPke.kpke_decrypt_fips' depends on axioms: [propext,
  Classical.choice,
@@ -1561,6 +1590,8 @@ set_option rind.requireWitness false
  sha3_keccak_f1600_spec] -/
 #guard_msgs in
 #print axioms MlKemCbd.sample_poly_cbd_spec
+
+set_option rind.requireWitness false
 
 /-- info: 'rind.aarch64.MlKemEncrypt.kpke_encrypt_fips' depends on axioms: [propext,
  Classical.choice,
@@ -1854,6 +1885,10 @@ set_option rind.requireWitness false
 /-- info: 'rind.aarch64.pmull.ghash_add_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms pmull.ghash_add_spec
+
+/-- info: rind.aarch64.witness.gcmCounterBlock witnesses rind.aarch64.counter_block_eq; outside facts: [] -/
+#guard_msgs in
+#check_witness counter_block_eq using witness.gcmCounterBlock
 
 /-- info: 'rind.aarch64.counter_block_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -2235,23 +2270,90 @@ set_option rind.requireWitness true
 #guard_msgs in
 #print axioms chacha20_poly1305_new
 
-set_option rind.requireWitness false
+/-- info: rind.aarch64.witness.chachaSeal witnesses rind.aarch64.chacha20_poly1305_seal; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ t,
+       low.aarch64.cpu.HaveSve2.check =
+         Aeneas.Std.Result.ok
+           (some
+             t)]; additional axioms: [rind.aarch64.vg_chacha20_poly1305_seal_neon_spec,
+ rind.aarch64.vg_chacha20_poly1305_seal_sve2_spec] -/
+#guard_msgs in
+#check_witness chacha20_poly1305_seal using witness.chachaSeal
+  with [vg_chacha20_poly1305_seal_neon_spec, vg_chacha20_poly1305_seal_sve2_spec]
 
 /-- info: 'rind.aarch64.chacha20_poly1305_seal' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms chacha20_poly1305_seal
 
+/-- info: rind.aarch64.witness.chachaSealAppendTag witnesses rind.aarch64.chacha20_poly1305_seal_append_tag; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ t,
+       low.aarch64.cpu.HaveSve2.check =
+         Aeneas.Std.Result.ok
+           (some
+             t)]; additional axioms: [rind.aarch64.vg_chacha20_poly1305_seal_neon_spec,
+ rind.aarch64.vg_chacha20_poly1305_seal_sve2_spec] -/
+#guard_msgs in
+#check_witness chacha20_poly1305_seal_append_tag using witness.chachaSealAppendTag
+  with [vg_chacha20_poly1305_seal_neon_spec, vg_chacha20_poly1305_seal_sve2_spec]
+
 /-- info: 'rind.aarch64.chacha20_poly1305_seal_append_tag' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms chacha20_poly1305_seal_append_tag
+
+/-- info: rind.aarch64.witness.chachaSealVec witnesses rind.aarch64.chacha20_poly1305_seal_append_tag_vec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ t,
+       low.aarch64.cpu.HaveSve2.check =
+         Aeneas.Std.Result.ok
+           (some
+             t)]; additional axioms: [rind.aarch64.vg_chacha20_poly1305_seal_neon_spec,
+ rind.aarch64.vg_chacha20_poly1305_seal_sve2_spec] -/
+#guard_msgs in
+#check_witness chacha20_poly1305_seal_append_tag_vec using witness.chachaSealVec
+  with [vg_chacha20_poly1305_seal_neon_spec, vg_chacha20_poly1305_seal_sve2_spec]
 
 /-- info: 'rind.aarch64.chacha20_poly1305_seal_append_tag_vec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms chacha20_poly1305_seal_append_tag_vec
 
+/-- info: rind.aarch64.witness.chachaOpenTag witnesses rind.aarch64.chacha20_poly1305_open_separate_tag; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ t,
+       low.aarch64.cpu.HaveSve2.check =
+         Aeneas.Std.Result.ok
+           (some
+             t)]; additional axioms: [rind.aarch64.ct_compare_16_spec,
+ rind.aarch64.ct_compare_bytes_spec,
+ rind.aarch64.vg_chacha20_poly1305_open_neon_spec,
+ rind.aarch64.vg_chacha20_poly1305_open_sve2_spec] -/
+#guard_msgs in
+#check_witness chacha20_poly1305_open_separate_tag using witness.chachaOpenTag
+  with [vg_chacha20_poly1305_open_neon_spec, vg_chacha20_poly1305_open_sve2_spec, ct_compare_16_spec, ct_compare_bytes_spec]
+
 /-- info: 'rind.aarch64.chacha20_poly1305_open_separate_tag' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms chacha20_poly1305_open_separate_tag
+
+/-- info: rind.aarch64.witness.chachaOpen witnesses rind.aarch64.chacha20_poly1305_open; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ t,
+       low.aarch64.cpu.HaveSve2.check =
+         Aeneas.Std.Result.ok
+           (some
+             t)]; additional axioms: [rind.aarch64.ct_compare_16_spec,
+ rind.aarch64.ct_compare_bytes_spec,
+ rind.aarch64.vg_chacha20_poly1305_open_neon_spec,
+ rind.aarch64.vg_chacha20_poly1305_open_sve2_spec] -/
+#guard_msgs in
+#check_witness chacha20_poly1305_open using witness.chachaOpen
+  with [vg_chacha20_poly1305_open_neon_spec, vg_chacha20_poly1305_open_sve2_spec, ct_compare_16_spec, ct_compare_bytes_spec]
 
 /-- info: 'rind.aarch64.chacha20_poly1305_open' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -2295,6 +2397,21 @@ theorem rind.aarch64.witness.randomNonceSeal
 #guard_msgs in
 #print axioms randomized_nonce_key_seal_append_tag_vec
 
+/-- info: rind.aarch64.witness.randomNonceOpen witnesses rind.aarch64.randomized_nonce_key_open; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ t,
+       low.aarch64.cpu.HaveSve2.check =
+         Aeneas.Std.Result.ok
+           (some
+             t)]; additional axioms: [rind.aarch64.ct_compare_16_spec,
+ rind.aarch64.ct_compare_bytes_spec,
+ rind.aarch64.vg_chacha20_poly1305_open_neon_spec,
+ rind.aarch64.vg_chacha20_poly1305_open_sve2_spec] -/
+#guard_msgs in
+#check_witness randomized_nonce_key_open using witness.randomNonceOpen
+  with [vg_chacha20_poly1305_open_neon_spec, vg_chacha20_poly1305_open_sve2_spec, ct_compare_16_spec, ct_compare_bytes_spec]
+
 /-- info: 'rind.aarch64.randomized_nonce_key_open' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms randomized_nonce_key_open
@@ -2314,6 +2431,8 @@ theorem rind.aarch64.witness.randomNonceSeal
  vg_chacha20_init_spec] -/
 #guard_msgs in
 #print axioms chacha20_apply_keystream
+
+set_option rind.requireWitness false
 
 -- `Classical.choice` reaches these two through VG's `AArch64.eval`, which uses Lean
 -- core's `BitVec.instLinearOrderPackage`, whose proof uses `Classical.not_not` from 4.36.
@@ -2769,25 +2888,37 @@ set_option rind.requireWitness true
 #guard_msgs in
 #print axioms ristretto255_constants
 
-set_option rind.requireWitness false
+/-- info: rind.aarch64.witness.swuSqrtRatio witnesses rind.aarch64.sqrt_ratio_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness sqrt_ratio_spec using witness.swuSqrtRatio
 
 /-- info: 'rind.aarch64.sqrt_ratio_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms sqrt_ratio_spec
 
+/-- info: rind.aarch64.witness.swuMap witnesses rind.aarch64.map_to_curve_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness map_to_curve_spec using witness.swuMap
+
 /-- info: 'rind.aarch64.map_to_curve_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms map_to_curve_spec
+
+/-- info: rind.aarch64.witness.swuSum witnesses rind.aarch64.sum_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness sum_spec using witness.swuSum
 
 /-- info: 'rind.aarch64.sum_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms sum_spec
 
+/-- info: rind.aarch64.witness.swuAffine witnesses rind.aarch64.affine_or_small_order_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness affine_or_small_order_spec using witness.swuAffine
+
 /-- info: 'rind.aarch64.affine_or_small_order_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms affine_or_small_order_spec
-
-set_option rind.requireWitness true
 
 /-- info: rind.aarch64.witness.mlDsaDecompose32 witnesses rind.aarch64.MlDsaRoutines.decompose32_spec; outside facts: [] -/
 #guard_msgs in
@@ -2845,10 +2976,6 @@ set_option rind.requireWitness true
  MlDsaRoutines.pointwiseAccL7_axiom] -/
 #guard_msgs in
 #print axioms MlDsaRoutines.pointwiseAcc_spec
-
-set_option rind.requireWitness false
-
-set_option rind.requireWitness true
 
 /-- info: rind.aarch64.witness.xwingCombiner witnesses rind.aarch64.XWing.combiner_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧

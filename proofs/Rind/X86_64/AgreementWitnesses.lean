@@ -96,6 +96,21 @@ theorem x25519Agree (h : Runs) (hc : NoCurveIfma) : hypotheses_of% x25519_agree 
   let pk : high.agreement.PublicKey :=
     ⟨high.agreement.X25519, Array.repeat 133#usize 0#u8, 32#usize⟩
   exact ⟨none, h, hc, ⟨.X25519 k, pk⟩, k, rfl, (Array.repeat 32#usize 0#u8).to_slice, trivial⟩
+
+theorem x25519Public : hypotheses_of% x25519_public_key := by
+  let scalar := Array.repeat 4#usize 0#u64
+  let k : high.agreement.Keyed high.agreement.X25519Curve mid.x25519.PrivateKey := ⟨scalar, ()⟩
+  let d := wordsNat scalar.val
+  obtain ⟨w, hw⟩ := WP.spec_exists (curve25519_x25519base_spec scalar scalar)
+  obtain ⟨b, hb⟩ := WP.spec_exists (u64x4_to_le_spec w)
+  let pk : high.agreement.PublicKey :=
+    ⟨high.agreement.X25519, Array.from (b.val ++ List.replicate 101 0#u8) (by simp), 32#usize⟩
+  refine ⟨none, ⟨.X25519 k, pk⟩, d, ⟨k, rfl, rfl, ?_⟩, trivial⟩
+  unfold high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref
+  step as ⟨out, hout⟩
+  have hv : out.val = b.val := by
+    simpa [pk, Array.from_val, List.slice, List.take_append_of_le_length] using hout
+  exact ⟨by simp [Slice.length, hv], by rw [hv, hb, hw]; rfl⟩
 END aarch64 -/
 
 end rind.x86_64.witness

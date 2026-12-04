@@ -180,14 +180,26 @@ set_option rind.requireWitness false in
 #guard_msgs in
 #print axioms ed25519_sign
 
--- The pin supplies no contract for constructing a valid dalek point.
-set_option rind.requireWitness false in
+/-- info: rind.armv7.witness.ed25519Public witnesses rind.armv7.ed25519_key_pair_public_key; outside facts: []; additional axioms: [rind.armv7.dalek_mul_base_spec] -/
+#guard_msgs in
+#check_witness ed25519_key_pair_public_key using witness.ed25519Public
+  with [dalek_mul_base_spec]
+
 /-- info: 'rind.armv7.ed25519_key_pair_public_key' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms ed25519_key_pair_public_key
 
--- The pinned operations need an existing valid dalek point.
-set_option rind.requireWitness false in
+/-- info: rind.armv7.witness.ed25519Verify witnesses rind.armv7.ed25519_key_pair_verify; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ t,
+       low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.armv7.dalek_mul_base_spec] -/
+#guard_msgs in
+#check_witness ed25519_key_pair_verify using witness.ed25519Verify
+  with [dalek_mul_base_spec]
+
 /-- info: 'rind.armv7.ed25519_key_pair_verify' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,

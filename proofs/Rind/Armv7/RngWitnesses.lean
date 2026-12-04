@@ -102,4 +102,14 @@ theorem ed25519Sign (h : Runs) (sha : RunsSha512) : hypotheses_of% ed25519_sign 
   obtain ⟨kp, hkp⟩ := ed25519KeyOf seed
   exact ⟨h, sha, kp, seed.val, hkp, (Array.repeat 0#usize 0#u8).to_slice, by decide, trivial⟩
 
+theorem ed25519Public : hypotheses_of% ed25519_key_pair_public_key := by
+  let seed := Array.repeat 32#usize 0#u8
+  obtain ⟨kp, hkp⟩ := ed25519KeyOf seed
+  exact ⟨kp, seed.val, hkp, trivial⟩
+
+theorem ed25519Verify (h : Runs) (sha : RunsSha512) : hypotheses_of% ed25519_key_pair_verify := by
+  let seed := Array.repeat 32#usize 0#u8
+  obtain ⟨kp, hkp⟩ := ed25519KeyOf seed
+  exact ⟨h, sha, kp, seed.val, hkp, bytes 0#usize, bytes 64#usize, by decide, trivial⟩
+
 end rind.armv7.witness

@@ -134,6 +134,9 @@ proofs/Rind/Aarch64/CurveWitnesses.lean
 proofs/Rind/Aarch64/AgreementWitnesses.lean
 proofs/Rind/Aarch64/Ed25519Witnesses.lean
 proofs/Rind/Aarch64/KwWitnesses.lean
+proofs/Rind/Aarch64/ChaChaApiWitnesses.lean
+proofs/Rind/Aarch64/EcdsaPublicWitnesses.lean
+proofs/Rind/Aarch64/SwuWitnesses.lean
 proofs/Rind/Aarch64/GcmKey.lean
 proofs/Rind/Aarch64/HkdfAead.lean
 proofs/Rind/Armv7/QuicDispatch.lean
