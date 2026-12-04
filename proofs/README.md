@@ -305,6 +305,11 @@ those inputs, in any worktree, restores in under a second.
   depend only on its four pointers, entry point, and return address. It
   reads the first 40 bytes of each input and writes the first 40 bytes of
   the output, including when the output aliases the accumulator.
+  `OPENSSL_POLY1305_NEON2_ADDMULMOD_CORRECT` proves that the stored
+  digits in both lanes equal `poly1305_addmul26`. When the limbs of
+  `x + c` fit in 28 bits and those of `y` in 27, `POLY1305_ADDMUL26`
+  bounds the result limbs to 27 bits and gives the field value
+  `(x + c) * y mod (2^130 - 5)` in each lane.
 - `armv7/sha256_armv4.ml`: `SHA256_BLOCK_DATA_ORDER_HW_SUBROUTINE_CORRECT`,
   rind's proof that aws-lc's `sha256_block_data_order_hw` in
   `low::arm::sha_armv4`, which armv7 runs where the CPU has the crypto

@@ -7,10 +7,10 @@
 // domain neon2 version in SUPERCOP by D. J. Bernstein and Peter Schwabe,
 // which computes two interleaved Poly1305 lanes in 26-bit limbs.
 //
-// proofs/hol-light/armv7/poly1305_arm.ml proves that addmulmod's branch
-// and memory access trace is independent of the field elements. Functional
-// correctness is checked against HACL*'s verified Poly1305, Wycheproof,
-// and aws-lc-rs.
+// proofs/hol-light/armv7/poly1305_arm.ml proves addmulmod's two field
+// results and bounds each output limb to 27 bits. Its branch and memory
+// access trace depends only on the public addresses. The full backend is
+// tested against HACL*'s verified Poly1305, Wycheproof, and aws-lc-rs.
 
 use super::cpu::HaveNeon;
 

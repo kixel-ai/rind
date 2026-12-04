@@ -1,4 +1,4 @@
-import Rind.S2nChaCha20Poly1305
+import Rind.Poly1305Limbs
 import Mathlib.Tactic
 
 namespace rind.armv7.poly1305
@@ -82,6 +82,31 @@ theorem freeze_select (x : Limbs) (ha : x.a < 2^26) (hb : x.b < 2^26)
     rw [ite_eq_right hz, Nat.mod_eq_sub_mod hp, hdif, Nat.mod_eq_of_lt]
     unfold poly1305.p
     omega
+
+/-- The 17-byte scratch in `load_lane` has a one byte immediately above
+the message. Even for a full block the high digit fits in 25 bits. -/
+theorem padded_block (b : List (BitVec 8)) (hb : b.length ≤ 16) :
+    let t := (b ++ [1]) ++ List.replicate (16 - b.length) 0
+    t.length = 17 ∧ poly1305.leNum t = poly1305.leNum b + 2^(8*b.length) ∧
+    poly1305.leNum t < 2^129 := by
+  dsimp only
+  have zeros (n : Nat) : poly1305.leNum (List.replicate n 0) = 0 := by
+    simp [poly1305.leNum, Nat.ofDigits_replicate_zero]
+  have hv := poly1305.leNum_lt b
+  have hp : 2^(8*b.length) ≤ 2^128 := Nat.pow_le_pow_right (by decide) (by omega)
+  rw [show 256 = 2^8 by decide, ← pow_mul] at hv
+  simp only [List.length_append, List.length_cons, List.length_nil, List.length_replicate]
+  rw [poly1305.leNum_append, zeros, Nat.mul_zero, Nat.add_zero, vg.leNum_append_one]
+  omega
+
+/-- The unaligned loads at offsets 0, 3, 6, 9 and 13 in `load_lane`
+partition all bits of its 17-byte scratch into four 26-bit digits and
+one 32-bit digit. -/
+theorem load_digits (t : BitVec 136) :
+    (((t.extractLsb' 104 32 ++ ((t.extractLsb' 72 32 >>> 6).setWidth 26)) ++
+        ((t.extractLsb' 48 32 >>> 4).setWidth 26)) ++
+       ((t.extractLsb' 24 32 >>> 2).setWidth 26)) ++
+      (t.extractLsb' 0 32).setWidth 26 = t := by bv_decide
 
 /-- The masks used by key setup are the five digits of RFC 8439's clamp. -/
 theorem clamp_limbs (k : BitVec 128) :
