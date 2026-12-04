@@ -21,16 +21,16 @@ of the authentication result and leaves ciphertext intact on failure.
 
 /-- `vg_aes_gcm_prepare_vpclmul_avx512` preserves the first 256 bytes and
 writes the GHASH powers as `prepareContract` specifies:
-https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Spec/Gcm/Prepared.lean#L90
-https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Gcm/X86_64/PrepareScrub.lean#L165 -/
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Spec/Gcm/Prepared.lean#L105
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Gcm/X86_64/PrepareScrub.lean#L135 -/
 axiom vg_aes_gcm_prepare_vpclmul_avx512_spec (ctx : VG.Mem) :
     vgPrepareContext ctx ⦃ m =>
       VG.Spec.Aes.bytesAt m 0 256 = VG.Spec.Aes.bytesAt ctx 0 256 ∧ PreparedRepr m 0 ⦄
 
 /-- `vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512` encrypts in place and
 returns the tag, as `sealPreparedContract` specifies:
-https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Spec/Gcm/Prepared.lean#L250
-https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Artifacts/AesGcm/X86_64.lean#L70 -/
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Spec/Gcm/Prepared.lean#L264
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/AesGcm/X86_64.lean#L121 -/
 axiom vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_spec
     (vk : low.x86_64.aes_gcm_vg.VgKey) (key : List (BitVec 8))
     (hk : KeyRounds vk.ctx 0 vk.rounds key) (hp : PreparedRepr vk.ctx 0)
@@ -43,8 +43,8 @@ axiom vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_spec
 /-- `vg_aes_gcm_open_prepared_vaes_vpclmul_avx512` returns 1 and decrypts
 in place on success, or returns 0 and leaves the input intact, as
 `openPreparedContract` specifies. Rust returns whether the result is 1.
-https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Spec/Gcm/Prepared.lean#L266
-https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Artifacts/AesGcm/X86_64.lean#L75 -/
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Spec/Gcm/Prepared.lean#L280
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/AesGcm/X86_64.lean#L127 -/
 axiom vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec
     (vk : low.x86_64.aes_gcm_vg.VgKey) (key : List (BitVec 8))
     (hk : KeyRounds vk.ctx 0 vk.rounds key) (hp : PreparedRepr vk.ctx 0)
@@ -244,16 +244,14 @@ theorem seal_vg_dispatch (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (raw : Li
     (hw : HwKeyIs alg (seqNat8ToSeqNat32LE raw) hk) (hlen : raw.length = 4 * nk alg)
     (table : low.x86_64.ghash.GhashTableAvx512) (cell : low.x86_64.aes_gcm_vg.LazyVgKey)
     (hcell : table.vg = some cell) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8)
-    (hvg : 6144 ≤ inout.length) (ha : 8 * aad.length < 2 ^ 64) (hi : 8 * inout.length < 2 ^ 64) :
+    (hvg : low.x86_64.aes_gcm.VG_FROM ≤ inout.len) (ha : 8 * aad.length < 2 ^ 64) (hi : 8 * inout.length < 2 ^ 64) :
     low.x86_64.aes_gcm.seal (.Hw hk) (.Avx512 table) nonce aad inout ⦃ r =>
       r.2.length = inout.length ∧ (bvs r.2.val, bvs r.1.val) =
         gcmEncrypt alg raw (bvs nonce.val) (bvs inout.val) (bvs aad.val) ⦄ := by
-  have h : inout.len ≥ low.x86_64.aes_gcm.VG_FROM := by
-    simpa [low.x86_64.aes_gcm.VG_FROM, Slice.len_val] using hvg
   unfold low.x86_64.aes_gcm.seal
   apply WP.spec_bind (vale_avx512_none true hk table aad inout)
   rintro _ rfl
-  simp only [low.x86_64.aes_gcm.vg, hcell, ite_eq_left h, Std.bind_assoc, bind_ok]
+  simp only [low.x86_64.aes_gcm.vg, hcell, ite_eq_left hvg, Std.bind_assoc, bind_ok]
   exact vg_seal_spec cell hk alg raw hw hlen nonce aad inout ha hi
 
 /-- On the VG branch, the Rust open dispatcher authenticates Vale's tag. -/
@@ -261,17 +259,15 @@ theorem open_vg_dispatch (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (raw : Li
     (hw : HwKeyIs alg (seqNat8ToSeqNat32LE raw) hk) (hlen : raw.length = 4 * nk alg)
     (table : low.x86_64.ghash.GhashTableAvx512) (cell : low.x86_64.aes_gcm_vg.LazyVgKey)
     (hcell : table.vg = some cell) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) (tag : Std.Array U8 16#usize)
-    (hvg : 6144 ≤ inout.length) (ha : 8 * aad.length < 2 ^ 64) (hi : 8 * inout.length < 2 ^ 64) :
+    (hvg : low.x86_64.aes_gcm.VG_FROM ≤ inout.len) (ha : 8 * aad.length < 2 ^ 64) (hi : 8 * inout.length < 2 ^ 64) :
     low.x86_64.aes_gcm.open (.Hw hk) (.Avx512 table) nonce aad inout tag ⦃ r =>
       r.2.length = inout.length ∧
       let o := gcmDecrypt alg raw (bvs nonce.val) (bvs inout.val) (bvs aad.val) (bvs tag.val)
       if o.2 then r.1 = true ∧ bvs r.2.val = o.1 else r.1 = false ∧ r.2 = inout ⦄ := by
-  have h : inout.len ≥ low.x86_64.aes_gcm.VG_FROM := by
-    simpa [low.x86_64.aes_gcm.VG_FROM, Slice.len_val] using hvg
   unfold low.x86_64.aes_gcm.open
   apply WP.spec_bind (vale_avx512_none false hk table aad inout)
   rintro _ rfl
-  simp only [low.x86_64.aes_gcm.vg, hcell, ite_eq_left h, Std.bind_assoc, bind_ok]
+  simp only [low.x86_64.aes_gcm.vg, hcell, ite_eq_left hvg, Std.bind_assoc, bind_ok]
   exact vg_open_spec cell hk alg raw hw hlen nonce aad inout tag ha hi
 
 /-- The VG sealing branch preserves the buffers on a bad length and otherwise
@@ -281,7 +277,7 @@ theorem aes_gcm_encrypt_vg (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (hw : HwKeyIs alg (seqNat8ToSeqNat32LE raw) hk) (hlen : raw.length = 4 * nk alg)
     (table : low.x86_64.ghash.GhashTableAvx512) (cell : low.x86_64.aes_gcm_vg.LazyVgKey)
     (hcell : table.vg = some cell) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8)
-    (tag : Std.Array U8 16#usize) (hvg : 6144 ≤ inout.length) :
+    (tag : Std.Array U8 16#usize) (hvg : low.x86_64.aes_gcm.VG_FROM ≤ inout.len) :
     mid.aes_gcm.AesGcm.encrypt ⟨.Hw hk, .Avx512 table⟩ nonce aad inout tag ⦃ r =>
       if 2 ^ 61 ≤ aad.length ∨ 2 ^ 36 - 32 < inout.length then
         r.1 = .Err .WrongLength ∧ r.2.1 = inout ∧ r.2.2 = tag
@@ -313,7 +309,7 @@ theorem aes_gcm_decrypt_vg (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (hw : HwKeyIs alg (seqNat8ToSeqNat32LE raw) hk) (hlen : raw.length = 4 * nk alg)
     (table : low.x86_64.ghash.GhashTableAvx512) (cell : low.x86_64.aes_gcm_vg.LazyVgKey)
     (hcell : table.vg = some cell) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8)
-    (tag : Std.Array U8 16#usize) (hvg : 6144 ≤ inout.length) :
+    (tag : Std.Array U8 16#usize) (hvg : low.x86_64.aes_gcm.VG_FROM ≤ inout.len) :
     mid.aes_gcm.AesGcm.decrypt ⟨.Hw hk, .Avx512 table⟩ nonce aad inout tag ⦃ r =>
       if 2 ^ 61 ≤ aad.length ∨ 2 ^ 36 - 32 < inout.length then
         r.1 = .Err .WrongLength ∧ r.2 = inout
@@ -350,14 +346,13 @@ theorem aes_gcm_decrypt_vg (he : ∃ e, low.entry.Entry.new_secret = ok e)
 
 private theorem vg_cases (table : low.x86_64.ghash.GhashTableAvx512) (inout : Slice U8) :
     (table.vg = none ∨ inout.len < low.x86_64.aes_gcm.VG_FROM) ∨
-    ∃ cell, table.vg = some cell ∧ 6144 ≤ inout.length := by
+    ∃ cell, table.vg = some cell ∧ low.x86_64.aes_gcm.VG_FROM ≤ inout.len := by
   cases h : table.vg with
   | none => exact .inl (.inl rfl)
   | some cell =>
     by_cases hlen : inout.len < low.x86_64.aes_gcm.VG_FROM
     · exact .inl (.inr hlen)
-    · exact .inr ⟨cell, rfl, by
-        simpa [low.x86_64.aes_gcm.VG_FROM, Slice.len_val] using le_of_not_gt hlen⟩
+    · exact .inr ⟨cell, rfl, le_of_not_gt hlen⟩
 
 /-- AVX-512 sealing composes VG, both intrinsic paths, and the VAES wrapper
 at the lengths where the Rust dispatcher selects them. -/
@@ -474,7 +469,7 @@ theorem aes_gcm_seal_vg (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (raw : List (BitVec 8))
     (hw : HwKeyIs alg (seqNat8ToSeqNat32LE raw) hk) (hlen : raw.length = 4 * nk alg)
     (table : low.x86_64.ghash.GhashTableAvx512) (cell : low.x86_64.aes_gcm_vg.LazyVgKey)
-    (hcell : table.vg = some cell) (nonce : aead.Nonce) (aad inout : Slice U8) (hvg : 6144 ≤ inout.length) :
+    (hcell : table.vg = some cell) (nonce : aead.Nonce) (aad inout : Slice U8) (hvg : low.x86_64.aes_gcm.VG_FROM ≤ inout.len) :
     AesGcmSealSpec ⟨.Hw hk, .Avx512 table⟩ alg raw nonce aad inout :=
   aes_gcm_seal_of_encrypt ⟨.Hw hk, .Avx512 table⟩ alg raw nonce aad inout
     (fun tag => aes_gcm_encrypt_vg he hk alg raw hw hlen table cell hcell nonce.bytes aad inout tag hvg)
@@ -486,7 +481,7 @@ theorem aes_gcm_open_separate_tag_vg (he : ∃ e, low.entry.Entry.new_secret = o
     (hw : HwKeyIs alg (seqNat8ToSeqNat32LE raw) hk) (hlen : raw.length = 4 * nk alg)
     (table : low.x86_64.ghash.GhashTableAvx512) (cell : low.x86_64.aes_gcm_vg.LazyVgKey)
     (hcell : table.vg = some cell) (nonce : aead.Nonce) (aad : Slice U8)
-    (tag : aead.Tag) (inout : Slice U8) (hvg : 6144 ≤ inout.length) :
+    (tag : aead.Tag) (inout : Slice U8) (hvg : low.x86_64.aes_gcm.VG_FROM ≤ inout.len) :
     AesGcmOpenSpec ⟨.Hw hk, .Avx512 table⟩ alg raw nonce aad tag inout :=
   aes_gcm_open_of_decrypt ⟨.Hw hk, .Avx512 table⟩ alg raw nonce aad tag inout
     (aes_gcm_decrypt_vg he hk alg raw hw hlen table cell hcell nonce.bytes aad inout tag.bytes hvg)

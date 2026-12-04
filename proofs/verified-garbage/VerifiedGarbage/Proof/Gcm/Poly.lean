@@ -1,4 +1,3 @@
--- Modified by rind: admin/import-vg-models rewrites via coeff_gp directly.
 module
 
 public import Mathlib.Algebra.Field.ZMod
@@ -58,8 +57,9 @@ theorem bit_inj {a b : Bool} (h : bit a = bit b) : a = b := by
 theorem gp_ext {n : Nat} {a b : BitVec n} (h : gp a = gp b) : a = b := by
   apply BitVec.eq_of_getMsbD_eq
   intro i _
-  apply bit_inj
-  rw [← coeff_gp, ← coeff_gp, h]
+  have := congrArg (fun p : P => p.coeff i) h
+  simp only [coeff_gp] at this
+  exact bit_inj this
 
 theorem gp_xor {n : Nat} (a b : BitVec n) : gp (a ^^^ b) = gp a + gp b := by
   ext k
