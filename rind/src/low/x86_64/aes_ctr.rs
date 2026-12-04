@@ -28,10 +28,12 @@ const VG_MIN_BLOCKS: usize = 4;
 
 impl Ctr32 for HwKey {
     fn ctr32(&self, ivec: &[u8; 16], blocks: &mut [[u8; 16]]) {
-        match HaveVaesForVgAesCtr::check() {
-            Some(token) if blocks.len() >= VG_MIN_BLOCKS => vg_ctr32(self, token, ivec, blocks),
-            _ => hw_ctr32(self, ivec, blocks),
+        if blocks.len() >= VG_MIN_BLOCKS
+            && let Some(token) = HaveVaesForVgAesCtr::check()
+        {
+            return vg_ctr32(self, token, ivec, blocks);
         }
+        hw_ctr32(self, ivec, blocks)
     }
 }
 
