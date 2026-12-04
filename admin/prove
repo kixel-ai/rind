@@ -2027,10 +2027,10 @@ assembly=(
     --opaque 'crate::mid::p521::_::public_key_uncompressed'
     --opaque 'crate::mid::p521::_::from_x962_uncompressed'
     --opaque 'crate::mid::p521::_::diffie_hellman'
-    --start-from crate::low::generic::edwards25519_msm::sum_columns
-    --start-from crate::mid::p256::JacobianMontPoint::public_straus
-    --start-from crate::mid::p384::JacobianMontPoint::public_straus
-    --start-from crate::mid::p521::JacobianPoint::public_straus
+    --start-from crate::low::generic::edwards25519_msm::edwards25519_sum
+    --start-from crate::mid::p256::JacobianMontPoint::public_sum
+    --start-from crate::mid::p384::JacobianMontPoint::public_sum
+    --start-from crate::mid::p521::JacobianPoint::public_sum
     --include 'crate::mid::p521::_::BYTES'
     --start-from crate::mid::mlkem::sample_cbd2
     --start-from crate::mid::mlkem::sample_cbd3

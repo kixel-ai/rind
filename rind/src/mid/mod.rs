@@ -66,7 +66,18 @@ pub(super) mod xwing;
 /// doubles and gains the signed bases for that column. The only odd multiple
 /// needed is the input affine point, so no table needs normalization.
 macro_rules! public_straus {
-    ($affine:ty, $digits:literal) => {
+    ($affine:ty, $words:literal, $digits:literal) => {
+        /// The sum of each scalar times its point, from their width-two forms.
+        fn public_sum(terms: &[(&$affine, &[u64; $words])]) -> Self {
+            let mut forms = alloc::vec::Vec::new();
+            for (point, scalar) in terms {
+                let mut digits = [0; $digits];
+                crate::low::public_naf::<2>(*scalar, &mut digits);
+                forms.push((**point, digits));
+            }
+            Self::public_straus(&forms)
+        }
+
         fn public_straus(terms: &[($affine, [i8; $digits])]) -> Self {
             let mut sum = Self::infinity();
             for i in (0..$digits).rev() {

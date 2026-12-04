@@ -61,19 +61,20 @@ pub(crate) fn edwards25519_msm(
 /// Straus's sum of public arbitrary-point products, with one doubling per
 /// digit column. After each column the accumulator represents all the signed
 /// prefixes read so far, including the torsion components of the points.
-pub(crate) fn edwards25519_sum<'a>(
-    terms: impl IntoIterator<Item = (&'a [u64; 16], &'a [u64; 4])>,
-) -> [u64; 16] {
+pub(crate) fn edwards25519_sum(terms: &[(&[u64; 16], &[u64; 4])]) -> [u64; 16] {
     let mut columns = 0;
     let mut tables = Vec::new();
     for (point, scalar) in terms {
         let mut digits = [0; 257];
         scalar_naf(scalar, &mut digits);
-        if let Some(last) = digits.iter().rposition(|&d| d != 0) {
-            columns = columns.max(last.saturating_add(1));
-            let table = if last == 0 && digits[0] == 1 {
+        let top = form_top(&digits);
+        if top != 0 {
+            if top > columns {
+                columns = top;
+            }
+            let table = if top == 1 && digits[0] == 1 {
                 // A unit scalar reads only the point itself.
-                [*point; 8]
+                [**point; 8]
             } else {
                 odd_multiples(point)
             };
@@ -81,6 +82,21 @@ pub(crate) fn edwards25519_sum<'a>(
         }
     }
     sum_columns(&tables, columns)
+}
+
+/// One past the highest nonzero digit of `digits`, or zero for none.
+#[expect(
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    reason = "i < 257, the form's length"
+)]
+fn form_top(digits: &[i8; 257]) -> usize {
+    for i in (0..257).rev() {
+        if digits[i] != 0 {
+            return i + 1;
+        }
+    }
+    0
 }
 
 type Term = ([i8; 257], [[u64; 16]; 8]);

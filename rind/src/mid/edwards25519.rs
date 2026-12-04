@@ -11,6 +11,8 @@
 //! instead runs a port of curve25519-dalek's AVX2 formulas, which nothing
 //! proves.
 
+use alloc::vec::Vec;
+
 use crate::error::Error;
 use crate::low;
 use crate::mid::rng::{RandomSource, SystemRandom};
@@ -275,6 +277,9 @@ impl Point {
     }
 
     /// Variable-time sum of public point products, or the identity for no terms.
+    ///
+    /// The paired routine measured faster for one or two terms, and shared
+    /// doublings for more.
     pub(crate) fn public_mul_sum<'a>(
         terms: impl IntoIterator<Item = (&'a Self, &'a Scalar)>,
     ) -> Self {
@@ -286,14 +291,15 @@ impl Point {
         let Some(second) = terms.next() else {
             return Self::public_msm(&zero, [first, (&Self::IDENTITY, &zero)]);
         };
-        #[cfg(rind_backend = "x86_64")]
-        if terms.size_hint().1 == Some(0) {
+        let Some(third) = terms.next() else {
             return Self::public_msm(&zero, [first, second]);
-        }
-        let terms = [first, second].into_iter().chain(terms);
-        Self(low::edwards25519_sum(
-            terms.map(|(point, scalar)| (&point.0, &scalar.0)),
-        ))
+        };
+        let terms: Vec<_> = [first, second, third]
+            .into_iter()
+            .chain(terms)
+            .map(|(point, scalar)| (&point.0, &scalar.0))
+            .collect();
+        Self(low::edwards25519_sum(&terms))
     }
 
     /// `[scalar]B`, for the curve's base point `B`.

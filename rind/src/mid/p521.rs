@@ -326,15 +326,8 @@ impl Point {
     pub(crate) fn public_mul_sum<'a>(
         terms: impl IntoIterator<Item = (&'a Self, &'a Scalar)>,
     ) -> Option<Self> {
-        let digits: Vec<_> = terms
-            .into_iter()
-            .map(|(p, s)| {
-                let mut digits = [0; 522];
-                low::public_naf::<2>(&s.0, &mut digits);
-                (p.0, digits)
-            })
-            .collect();
-        let sum = JacobianPoint::public_straus(&digits);
+        let terms: Vec<_> = terms.into_iter().map(|(p, s)| (&p.0, &s.0)).collect();
+        let sum = JacobianPoint::public_sum(&terms);
         (!sum.public_is_infinity()).then(|| Self(sum.as_affine()))
     }
 }
@@ -586,7 +579,7 @@ struct JacobianPoint {
 }
 
 impl JacobianPoint {
-    crate::mid::public_straus!(AffinePoint, 522);
+    crate::mid::public_straus!(AffinePoint, 9, 522);
 
     const X: Range<usize> = 0..9;
     const Y: Range<usize> = 9..18;
