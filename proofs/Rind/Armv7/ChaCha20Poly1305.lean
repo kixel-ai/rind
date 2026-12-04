@@ -568,8 +568,7 @@ theorem chacha20_poly1305_new (key : Slice U8) :
     refine (WP.spec_ok _).2 ?_
     rw [ite_eq_right hk]
 
-/-- Sealing: the ciphertext in place and the tag are RFC 8439's, without NEON
-unconditionally and with NEON under its ChaCha20 routine's contract. -/
+/-- Sealing: the ciphertext in place and the tag are RFC 8439's. -/
 theorem chacha20_poly1305_seal (he : ∃ e, low.entry.Entry.new_secret = ok e)
     {o : Option low.arm.cpu.HaveNeon} (ho : low.arm.cpu.HaveNeon.check = ok o)
     (key : List (BitVec 8)) (k : aead.Key)
