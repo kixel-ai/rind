@@ -8,7 +8,9 @@ open rind.x86_64.Naf (nafVal nafDigit nafVal_drop naf_spec)
 
 `public_sum_spec` proves that `mid::p256`'s `public_sum` returns each point
 times its scalar, summed, in Mathlib's group of the curve's points, over
-s2n-bignum's point routines.
+s2n-bignum's point routines, and `public_mul_sum_spec` that
+`Point::public_mul_sum` does, whatever the batch, through `mid::sum_passes`'s
+passes, which `Rind.SumPasses` models.
 
 The sum is Straus's method over `low::generic::naf::public_naf`'s width-two
 forms, which `Rind.X86_64.Naf` proves: each column doubles the sum and adds
@@ -369,6 +371,90 @@ theorem public_sum_pass_spec (hr : Runs) (terms : Slice (mid.p256.AffineMontPoin
   · rename_i hf
     step with as_affine_spec hr j _ hj (fun hn => hf (hb.mpr hn)) as ⟨a, ha⟩
     exact ha
+
+/-! ## Passes
+
+`public_mul_sum` sums its terms in `sum_passes`'s passes, each carrying the
+last one's affine sum as a term of scalar one, or nothing at infinity. -/
+
+/-- A term's affine point holds `X`. -/
+def Holds (X : C) (t : mid.p256.AffineMontPoint × Std.Array U64 4#usize) : Prop :=
+  p256Represents2 (nist.fromM X) (pairNat t.1.xy.val)
+
+/-- A term's scalar times `X`. -/
+noncomputable def times (X : C) (t : mid.p256.AffineMontPoint × Std.Array U64 4#usize) : C :=
+  (wordsNat t.2.val : Int) • X
+
+/-- A term stands for its scalar times the point its affine point holds. -/
+def TermRep (t : mid.p256.AffineMontPoint × Std.Array U64 4#usize) (g : C) : Prop :=
+  ∃ X : C, Holds X t ∧ g = times X t
+
+/-- A pass's sum stands for its affine point, or zero at infinity. -/
+def SumRep (r : Option mid.p256.AffineMontPoint) (g : C) : Prop :=
+  match r with
+  | none => g = 0
+  | some a => p256Represents2 (nist.fromM g) (pairNat a.xy.val)
+
+/-- The scalar one, as `carry` writes it: a one word, then zeros. -/
+theorem wordsNat_one (n : Usize) (hn : 0 < n.val) :
+    wordsNat ((Array.repeat n 0#u64).set 0#usize 1#u64).val = 1 := by
+  rw [Array.set_val_eq, Array.repeat_val]
+  obtain ⟨k, hk⟩ : ∃ k, n.val = k + 1 := ⟨n.val - 1, by omega⟩
+  rw [hk]
+  simp [wordsNat, Nat.ofDigits, List.replicate_succ]
+
+theorem carry_spec (r : Option mid.p256.AffineMontPoint) (g : C) (hr : SumRep r g) :
+    mid.p256.JacobianMontPoint.Insts.RindMidSumPassPointScalarPairAffineMontPointArrayU644OptionPoint.carry r
+      ⦃ c => ∃ gs, List.Forall₂ TermRep c.toList gs ∧ gs.sum = g ⦄ := by
+  unfold mid.p256.JacobianMontPoint.Insts.RindMidSumPassPointScalarPairAffineMontPointArrayU644OptionPoint.carry
+  cases r with
+  | none =>
+    simp [core.option.Option.as_ref, core.option.Option.Insts.CoreOpsTry_traitTry.branch,
+      core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual]
+    exact hr.symm
+  | some a =>
+    simp [core.option.Option.as_ref, core.option.Option.Insts.CoreOpsTry_traitTry.branch]
+    step as ⟨one, hone⟩
+    simp only [Option.toList_some]
+    refine ⟨[g], List.Forall₂.cons ⟨g, hr, ?_⟩ List.Forall₂.nil, by simp⟩
+    unfold times
+    subst hone
+    rw [wordsNat_one _ (by simp)]
+    simp
+
+theorem pass_spec (hr : Runs) (ts : Slice (mid.p256.AffineMontPoint × Std.Array U64 4#usize))
+    (gs : List C) (h : List.Forall₂ TermRep ts.val gs) :
+    mid.p256.JacobianMontPoint.Insts.RindMidSumPassPointScalarPairAffineMontPointArrayU644OptionPoint.pass ts
+      ⦃ r => SumRep r gs.sum ⦄ := by
+  obtain ⟨Xs, hl, hX, rfl⟩ := rind.publicSum.zipWith_of_forall₂ Holds times ts.val gs h
+  unfold mid.p256.JacobianMontPoint.Insts.RindMidSumPassPointScalarPairAffineMontPointArrayU644OptionPoint.pass
+  step with public_sum_pass_spec hr ts Xs hl hX as ⟨o, ho⟩
+  cases o with
+  | none =>
+    simp [core.option.Option.Insts.CoreOpsTry_traitTry.branch,
+      core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual, SumRep]
+    exact ho
+  | some a =>
+    simp [core.option.Option.Insts.CoreOpsTry_traitTry.branch, SumRep]
+    exact ho
+
+/-- `Point::public_mul_sum` over the points and scalars its iterator yields:
+each point times its scalar, summed, as an affine point or `None` at
+infinity, whatever the batch, through `sum_passes`'s passes. -/
+theorem public_mul_sum_spec (hr : Runs) {T1 I : Type}
+    (inst : core.iter.traits.collect.IntoIterator T1 (mid.p256.AffineMontPoint × Std.Array U64 4#usize) I)
+    (terms : T1) (it : I) (hit : inst.into_iter terms = ok it)
+    (xs : List (mid.p256.AffineMontPoint × Std.Array U64 4#usize))
+    (hy : rind.publicSum.Yields inst.iteratorInst.next it xs) (Xs : List C) (hl : Xs.length = xs.length)
+    (hX : ∀ n < xs.length, p256Represents2 (nist.fromM Xs[n]!) (pairNat (xs[n]!).1.xy.val)) :
+    mid.p256.Point.public_mul_sum inst terms ⦃ r => SumRep r (inputs Xs xs) ⦄ := by
+  unfold mid.p256.Point.public_mul_sum
+  rw [hit, bind_ok]
+  unfold mid.sum_passes
+  exact rind.publicSum.Ops.sumPasses_spec _ TermRep TermRep SumRep
+    (fun p s g h => by simpa [mid.p256.JacobianMontPoint.Insts.RindMidSumPassPointScalarPairAffineMontPointArrayU644OptionPoint.term] using h)
+    carry_spec (fun ts gs _ h => pass_spec hr ts gs h) it xs _ hy
+    (rind.publicSum.forall₂_of_zipWith Holds times Xs xs hl hX)
 
 end P256Sum
 

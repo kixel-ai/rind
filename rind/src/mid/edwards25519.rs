@@ -255,16 +255,13 @@ impl Point {
     }
 
     /// Variable-time sum of a public base scalar and two public point products.
-    #[expect(
-        clippy::indexing_slicing,
-        clippy::arithmetic_side_effects,
-        reason = "three coordinates of four limbs fit the twelve-limb output"
-    )]
     fn public_msm(base: &[u64; 4], terms: [([u64; 16], [u64; 4]); 2]) -> Self {
         let [(p, s), (q, t)] = terms;
         let mut xyz = [0; 12];
         low::edwards25519_msm(&mut xyz, base, &[s, t], &[p, q]);
-        let [x, y, z] = core::array::from_fn(|i| Fe(core::array::from_fn(|j| xyz[i * 4 + j])));
+        let x = Fe([xyz[0], xyz[1], xyz[2], xyz[3]]);
+        let y = Fe([xyz[4], xyz[5], xyz[6], xyz[7]]);
+        let z = Fe([xyz[8], xyz[9], xyz[10], xyz[11]]);
         // (XZ, YZ, Z², XY) represents the same point and restores T without inversion.
         Self::from_coordinates(&x.mul(&z), &y.mul(&z), &z.square(), &x.mul(&y))
     }

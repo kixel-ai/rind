@@ -43,6 +43,7 @@ proofs/Rind/Aarch64/RistrettoHash.lean
 proofs/Rind/Aarch64/HalfSize.lean
 proofs/Rind/Aarch64/Ed25519Msm.lean
 proofs/Rind/Aarch64/Ed25519Verify.lean
+proofs/Rind/Aarch64/Ed25519Sum.lean
 proofs/Rind/Aarch64/Vrf.lean
 proofs/Rind/Aarch64/HmacDispatch.lean
 proofs/Rind/Aarch64/VgHmac.lean

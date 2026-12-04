@@ -708,4 +708,92 @@ theorem public_sum_pass_spec (hr : Runs) (terms : Slice (mid.p521.AffinePoint ×
     step with as_affine_spec hr j _ hj (fun hn => hf (hInf.mpr hn)) as ⟨a, ha⟩
     exact ha
 
+
+/-! ## Passes
+
+`public_mul_sum` sums its terms in `sum_passes`'s passes, each carrying the
+last one's affine sum as a term of scalar one, or nothing at infinity. -/
+
+/-- A term's affine point holds `X`, and its scalar is below `2^521`. -/
+def Holds (X : C) (t : mid.p521.AffinePoint × Std.Array U64 9#usize) : Prop :=
+  p521Affine (nist.fromM X) t.1.xy.val ∧ wordsNat t.2.val < 2 ^ 521
+
+/-- A term's scalar times `X`. -/
+noncomputable def times (X : C) (t : mid.p521.AffinePoint × Std.Array U64 9#usize) : C :=
+  (wordsNat t.2.val : Int) • X
+
+/-- A term stands for its scalar times the point its affine point holds. -/
+def TermRep (t : mid.p521.AffinePoint × Std.Array U64 9#usize) (g : C) : Prop :=
+  ∃ X : C, Holds X t ∧ g = times X t
+
+/-- A pass's sum stands for its affine point, or zero at infinity. -/
+def SumRep (r : Option mid.p521.AffinePoint) (g : C) : Prop :=
+  match r with
+  | none => g = 0
+  | some a => p521Affine (nist.fromM g) a.xy.val
+
+/-- The scalar one, as `carry` writes it: a one word, then zeros. -/
+theorem wordsNat_one (n : Usize) (hn : 0 < n.val) :
+    wordsNat ((Array.repeat n 0#u64).set 0#usize 1#u64).val = 1 := by
+  rw [Array.set_val_eq, Array.repeat_val]
+  obtain ⟨k, hk⟩ : ∃ k, n.val = k + 1 := ⟨n.val - 1, by omega⟩
+  rw [hk]
+  simp [wordsNat, Nat.ofDigits, List.replicate_succ]
+
+-- `2 ^ 521` bounds the scalar one.
+set_option exponentiation.threshold 1024 in
+theorem carry_spec (r : Option mid.p521.AffinePoint) (g : C) (hr : SumRep r g) :
+    mid.p521.JacobianPoint.Insts.RindMidSumPassPointScalarPairAffinePointArrayU649OptionPoint.carry r
+      ⦃ c => ∃ gs, List.Forall₂ TermRep c.toList gs ∧ gs.sum = g ⦄ := by
+  unfold mid.p521.JacobianPoint.Insts.RindMidSumPassPointScalarPairAffinePointArrayU649OptionPoint.carry
+  cases r with
+  | none =>
+    simp [core.option.Option.as_ref, core.option.Option.Insts.CoreOpsTry_traitTry.branch,
+      core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual]
+    exact hr.symm
+  | some a =>
+    simp [core.option.Option.as_ref, core.option.Option.Insts.CoreOpsTry_traitTry.branch]
+    step as ⟨one, hone⟩
+    simp only [Option.toList_some]
+    have h1 : wordsNat one.val = 1 := by rw [hone]; exact wordsNat_one _ (by simp)
+    have h2 : wordsNat one.val < 2 ^ 521 := h1 ▸ Nat.one_lt_two_pow (by omega)
+    refine ⟨[g], List.Forall₂.cons ⟨g, ⟨hr, h2⟩, ?_⟩ List.Forall₂.nil, by simp⟩
+    unfold times
+    simp [h1]
+
+theorem pass_spec (hr : Runs) (ts : Slice (mid.p521.AffinePoint × Std.Array U64 9#usize))
+    (gs : List C) (h : List.Forall₂ TermRep ts.val gs) :
+    mid.p521.JacobianPoint.Insts.RindMidSumPassPointScalarPairAffinePointArrayU649OptionPoint.pass ts
+      ⦃ r => SumRep r gs.sum ⦄ := by
+  obtain ⟨Xs, hl, hX, rfl⟩ := rind.publicSum.zipWith_of_forall₂ Holds times ts.val gs h
+  unfold mid.p521.JacobianPoint.Insts.RindMidSumPassPointScalarPairAffinePointArrayU649OptionPoint.pass
+  step with public_sum_pass_spec hr ts Xs hl (fun n hn => (hX n hn).1) (fun n hn => (hX n hn).2) as ⟨o, ho⟩
+  cases o with
+  | none =>
+    simp [core.option.Option.Insts.CoreOpsTry_traitTry.branch,
+      core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual, SumRep]
+    exact ho
+  | some a =>
+    simp [core.option.Option.Insts.CoreOpsTry_traitTry.branch, SumRep]
+    exact ho
+
+/-- `Point::public_mul_sum` over the points and scalars its iterator yields:
+each point times its scalar, summed, as an affine point or `None` at
+infinity, whatever the batch, through `sum_passes`'s passes. -/
+theorem public_mul_sum_spec (hr : Runs) {T1 I : Type}
+    (inst : core.iter.traits.collect.IntoIterator T1 (mid.p521.AffinePoint × Std.Array U64 9#usize) I)
+    (terms : T1) (it : I) (hit : inst.into_iter terms = ok it)
+    (xs : List (mid.p521.AffinePoint × Std.Array U64 9#usize))
+    (hy : rind.publicSum.Yields inst.iteratorInst.next it xs) (Xs : List C) (hl : Xs.length = xs.length)
+    (hX : ∀ n < xs.length, p521Affine (nist.fromM Xs[n]!) (xs[n]!).1.xy.val)
+    (hs : ∀ n < xs.length, wordsNat (xs[n]!).2.val < 2 ^ 521) :
+    mid.p521.Point.public_mul_sum inst terms ⦃ r => SumRep r (inputs Xs xs) ⦄ := by
+  unfold mid.p521.Point.public_mul_sum
+  rw [hit, bind_ok]
+  unfold mid.sum_passes
+  exact rind.publicSum.Ops.sumPasses_spec _ TermRep TermRep SumRep
+    (fun p s g h => by simpa [mid.p521.JacobianPoint.Insts.RindMidSumPassPointScalarPairAffinePointArrayU649OptionPoint.term] using h)
+    carry_spec (fun ts gs _ h => pass_spec hr ts gs h) it xs _ hy
+    (rind.publicSum.forall₂_of_zipWith Holds times Xs xs hl (fun n hn => ⟨hX n hn, hs n hn⟩))
+
 end rind.x86_64.P521

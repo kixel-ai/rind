@@ -160,7 +160,7 @@ inductive Yields {X : Type _} (next : I → Result (Option X × I)) : I → List
 
 /-! ## Correctness
 
-Given what each item, term, and sum stands for in a commutative monoid, a
+Given what each item, term, and sum stands for in a monoid, a
 sum of the passes stands for the sum of what the items do, when `term` maps
 an item to a term standing for the same, `carry` gives terms summing to what
 its sum stands for, and `pass` sums its terms. -/
@@ -292,7 +292,7 @@ theorem Ops.peek_spec (hterm : ∀ p s g, ItemRep (p, s) g → op.term p s ⦃ t
       simp only [WP.spec_ok, uncurry_apply_pair]
       exact ⟨List.cons_ne_nil _ _, g, gs', rfl, ht, h'⟩
 
-variable [AddCommMonoid G]
+variable [AddMonoid G]
 
 /-- What the last pass's sum stands for: nothing before the first pass. -/
 def SumOk (sum : Option S) (acc : G) : Prop :=
@@ -372,6 +372,47 @@ theorem Ops.sumPasses_spec (hterm : ∀ p s g, ItemRep (p, s) g → op.term p s 
   have := op.passes_spec ItemRep TermRep SumRep hterm hcarry hpass gs.length
     { peeked := none, iter := it } none 0 gs rfl ⟨xs, hy, hxs⟩ (by simp [SumOk])
   simpa [Ops.sumPasses] using this
+
+
+/-! ## Items standing for products
+
+Each group's items stand for a point times its scalar, for some point the
+item holds. -/
+
+theorem forall₂_of_zipWith {α β γ : Type _} [Inhabited α] [Inhabited β] (R : α → β → Prop)
+    (f : α → β → γ) (Xs : List α) (ts : List β) (hl : Xs.length = ts.length)
+    (hR : ∀ n < ts.length, R Xs[n]! ts[n]!) :
+    List.Forall₂ (fun t g => ∃ X, R X t ∧ g = f X t) ts (List.zipWith f Xs ts) := by
+  induction ts generalizing Xs with
+  | nil =>
+    cases Xs with
+    | nil => exact List.Forall₂.nil
+    | cons _ _ => simp at hl
+  | cons t ts ih =>
+    cases Xs with
+    | nil => simp at hl
+    | cons X Xs =>
+      simp only [List.zipWith_cons_cons]
+      refine List.Forall₂.cons ⟨X, by simpa using hR 0 (by simp), rfl⟩ (ih Xs (by simpa using hl) ?_)
+      intro n hn
+      simpa using hR (n + 1) (by simp; omega)
+
+theorem zipWith_of_forall₂ {α β γ : Type _} [Inhabited α] [Inhabited β] (R : α → β → Prop)
+    (f : α → β → γ) (ts : List β) (gs : List γ)
+    (h : List.Forall₂ (fun t g => ∃ X, R X t ∧ g = f X t) ts gs) :
+    ∃ Xs : List α, Xs.length = ts.length ∧ (∀ n < ts.length, R Xs[n]! ts[n]!) ∧
+      gs = List.zipWith f Xs ts := by
+  induction h with
+  | nil => exact ⟨[], rfl, by simp, rfl⟩
+  | cons hx _ ih =>
+    rename_i t g ts gs
+    obtain ⟨X, hX, rfl⟩ := hx
+    obtain ⟨Xs, hl, hR, rfl⟩ := ih
+    refine ⟨X :: Xs, by simp [hl], ?_, rfl⟩
+    intro n hn
+    cases n with
+    | zero => simpa using hX
+    | succ n => simpa using hR n (by simpa using hn)
 
 end
 
