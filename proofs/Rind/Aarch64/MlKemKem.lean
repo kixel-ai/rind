@@ -1,3 +1,4 @@
+import Rind.Slice
 import Rind.Aarch64.MlKemKeygen
 import Rind.Aarch64.CtEqual
 open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.mlkem rind.spec.s2n
@@ -427,7 +428,8 @@ theorem encaps_mitigated_fips (h : RunsSha3) (hvg : NoVgEncaps) {X : Type}
       toVec 32 r.1.val r.1.property = (Encaps_internal .ML_KEM_768 E (toVec 32 m.val m.property)).1 ∧
         toVec 1088 r.2.val r.2.property = (Encaps_internal .ML_KEM_768 E (toVec 32 m.val m.property)).2 ⦄ := by
   unfold mid.mlkem.EncapKey.encaps_mitigated
-  simp only [low.ct.secret_slice, lift, bind_ok]
+  simp only [low.ct.secret_slice, Array.to_slice_mut,
+    uncurry_apply_pair, Array.from_slice_self, lift, bind_ok]
   cases hd : ek.decoded with
   | some D =>
     obtain ⟨hD, hh⟩ := hdec D hd
