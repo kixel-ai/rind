@@ -1473,12 +1473,32 @@ theorem exponents_agree_spec (p dp e : low.posint.PosInt 64#usize) (d : low.posi
   rw [hb, hb1, hr1u, ho1u, ho1v, hr1v, hdpev, hdppv']
   simp
 
-/-! ## `RsaPrivateKey::new` -/
+theorem len_bits_spec {N : Usize} (p : low.posint.PosInt N) (hu : p.used.val ≤ N.val) :
+    low.posint.PosInt.len_bits p ⦃ r => r.val = (wordsNat (lowWords p p.used)).size ⦄ := by
+  unfold low.posint.PosInt.len_bits low.posint.PosInt.as_words
+  step*
+  rw [r_post, s_post]
+  simp [lowWords, List.slice, Array.val_to_slice]
 
-theorem div_ceil_spec (a b : Usize) (hb : 0 < b.val) :
-    core.num.Usize.div_ceil a b ⦃ r => r.val = (a.val + b.val - 1) / b.val ⦄ := by
-  unfold core.num.Usize.div_ceil
-  simp [show ¬ b.val = 0 by omega, WP.spec_ok, UScalar.ofNatCore_val_eq]
+/-- `len_bytes` is RFC 8017's `k` of the value. -/
+theorem len_bytes_spec {N : Usize} (p : low.posint.PosInt N) (hu : p.used.val ≤ N.val)
+    (hs : (wordsNat (lowWords p p.used)).size ≤ 8192) :
+    low.posint.PosInt.len_bytes p ⦃ r => r.val = octetLen (wordsNat (lowWords p p.used)) ⦄ := by
+  unfold low.posint.PosInt.len_bytes
+  step with len_bits_spec p hu as ⟨b, hb⟩
+  step as ⟨x, x_post⟩
+  step as ⟨k, k_post⟩
+  rw [k_post, x_post, core.num.Usize.wrapping_add_val_eq, hb, octetLen]
+  congr 1
+  rw [Nat.mod_eq_of_lt]
+  · rfl
+  have : (7#usize).val = 7 := rfl
+  have : 2 ^ 32 ≤ UScalar.size UScalarTy.Usize := by
+    simp only [UScalar.size, UScalarTy.numBits]
+    cases System.Platform.numBits_eq <;> simp_all
+  omega
+
+/-! ## `RsaPrivateKey::new` -/
 
 theorem contains_usize (lo hi x : Usize) :
     core.ops.range.RangeInclusive.contains core.cmp.PartialOrdUsize core.cmp.PartialOrdUsize
@@ -1904,7 +1924,8 @@ def CrtRelations (N P Q D DP DQ QINV E : Nat) : Prop :=
 `CrtRelations`. -/
 def PrivKeyLoaded (p q dp dq iqmp : low.posint.PosInt 64#usize) (d n : RsaInt) (e : U64)
     (key : mid.rsa_priv.RsaPrivateKey) : Prop :=
-  PrivKeyInv key ∧ key.public.n = n ∧ key.public.e = e ∧
+  PrivKeyInv key ∧ wordsNat (lowWords key.public.nInt key.public.nInt.used) = wordsNat (lowWords n n.used) ∧
+    key.public.e = e ∧
     key.p.used.val = keyWords (wordsNat (lowWords p p.used)) (wordsNat (lowWords q q.used)) ∧
     wordsNat (lowWords key.p key.p.used) = wordsNat (lowWords p p.used) ∧
     wordsNat (lowWords key.q key.p.used) = wordsNat (lowWords q q.used) ∧
@@ -1924,7 +1945,6 @@ theorem rsa_private_key_new_spec (hrun : Runs) (h : low.entry.Entry.assert_held 
     (hpu : p.used.val ≤ 64) (hqu : q.used.val ≤ 64) (hdpu : dp.used.val ≤ 64) (hdqu : dq.used.val ≤ 64)
     (hiu : iqmp.used.val ≤ 64) (hdu : d.used.val ≤ 128) (hnu : n.used.val ≤ 128)
     (hpc : Clean p) (hqc : Clean q) (hdpc : Clean dp) (hdqc : Clean dq) (hic : Clean iqmp)
-    (htight : n.used.val = 0 ∨ 2 ^ (64 * (n.used.val - 1)) ≤ wordsNat (lowWords n n.used))
     (hP : MontProducts (keyWords (wordsNat (lowWords p p.used)) (wordsNat (lowWords q q.used)))) :
     mid.rsa_priv.RsaPrivateKey.new p q d dp dq iqmp n e ⦃ r => match r with
       | .Ok key => PrivKeyLoaded p q dp dq iqmp d n e key
@@ -2007,13 +2027,28 @@ theorem rsa_private_key_new_spec (hrun : Runs) (h : low.entry.Entry.assert_held 
     as ⟨b8, iqmp1, hi1u, hi1c, hi1v, hb8⟩
   rw [← hPdef, Nat.mod_eq_of_lt hPfit] at hp1v
   rw [← hQdef, Nat.mod_eq_of_lt hQfit] at hq1v
-  step with rsa_public_key_new_spec hrun h n e hnu htight as ⟨r, hr⟩
+  -- The modulus's `k` bytes, which `RsaPublicKey::new` loads.
+  have hNn : wordsNat (lowWords n n.used) < 2 ^ (64 * n.used.val) := by
+    have := wordsNat_lt' (lowWords n n.used); rwa [lowWords_length _ (by rw [h128]; exact hnu)] at this
+  have hNs := Nat.size_le.mpr hNn
+  step with len_bytes_spec n (by rw [h128]; exact hnu) (by omega) as ⟨kb, hkb⟩
+  have hkb1024 : kb.val ≤ 1024 := by rw [hkb, octetLen]; omega
+  step as ⟨nb1, _b, hnb1, hnb1l, _⟩
+  step with to_bytes_fixed_spec n nb1 (by rw [hnb1l, hkb, h128, octetLen]; omega) as ⟨nb2, hnb2l, hnb2v⟩
+  have hNb : beNat nb2.val = wordsNat (lowWords n n.used) := by
+    have hdvd : 256 ^ nb1.length ∣ 2 ^ (64 * n.used.val) := by
+      rw [show (256 : Nat) = 2 ^ 8 by rfl, ← pow_mul]
+      exact Nat.pow_dvd_pow 2 (by rw [hnb1l, hkb, octetLen]; omega)
+    rw [hnb2v, ← Nat.mod_mod_of_dvd _ hdvd, ← wordsNat_take_mod, ← lowWords, hnb1l, hkb]
+    exact Nat.mod_eq_of_lt (lt_256_octetLen _)
+  step with rsa_public_key_new_spec hrun h nb2 e as ⟨r, hr⟩
   cases r with
   | Err err =>
     simp [core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, WP.spec_ok]
   | Ok val =>
-  obtain ⟨hvn, hve, hpub, hvnu⟩ := hr
+  obtain ⟨⟨hpub, hvn, -, hvnu⟩, hve⟩ := hr
+  rw [hNb] at hvn hvnu
   simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, secret_from, secret_deref]
   have hP2 : 2 ≤ P := Nat.lt_size.mp (show 1 < P.size by omega)
   have hQ2 : 2 ≤ Q := Nat.lt_size.mp (show 1 < Q.size by omega)
@@ -2110,7 +2145,7 @@ theorem rsa_private_key_new_spec (hrun : Runs) (h : low.entry.Entry.assert_held 
         _ ≤ 2 ^ (64 * p3.used.val) * P := Nat.le_mul_of_pos_right _ (by omega))
     as ⟨qp, hqpu, hqpv⟩
   rw [hqwidev, hp3v] at hqpv
-  step with equals_spec pq val.n (by rw [hpqu, h128]; omega) (by rw [hvn, h128]; exact hnu) as ⟨b11, hb11⟩
+  step with equals_spec pq n (by rw [hpqu, h128]; omega) (by rw [h128]; exact hnu) as ⟨b11, hb11⟩
   step with less_than_spec iqmp1 p3 (by rw [hi1u, h64]; omega) hk64 as ⟨b12, hb12⟩
   step with posint_mont_mul_spec im qp p3 p0 hP' hk64
     (mont_args_of im qp p3 p0 hk64 (by rw [hp3u]; omega) (by rw [hp3u]; omega) (by rw [hp3v]; exact hPo) hp0
@@ -2135,7 +2170,7 @@ theorem rsa_private_key_new_spec (hrun : Runs) (h : low.entry.Entry.assert_held 
   simp only [hp1u, hp1v, hDP1, he1v] at h9a h9b
   obtain ⟨h10a, h10b⟩ := hb10.mp hb10t
   simp only [hq1u, hq1v, hDQ1, he1v] at h10a h10b
-  rw [hb11, decide_eq_true_eq, hpqv, hvn] at hb11t
+  rw [hb11, decide_eq_true_eq, hpqv] at hb11t
   rw [hb12, decide_eq_true_eq, hi1u, hIQ1, hp3v] at hb12t
   rw [hb13, decide_eq_true_eq, h14u, honeu, honev] at hb13t
   rw [hp3v, hirv, hIQ1] at himv
@@ -2143,14 +2178,14 @@ theorem rsa_private_key_new_spec (hrun : Runs) (h : low.entry.Entry.assert_held 
   have h14 := h14v.2.2
   rw [lowWords_length p3 hk64, hb13t, hp3v, hqpv] at h14
   have hinv := iqmp_inverse (by omega) hPo himv' h14
-  unfold low.posint.PosInt.as_words mid.rsa_pub.RsaPublicKey.montifier_words low.posint.PosInt.as_words_with_len_of
-  have hvnk : val.n.used.val ≤ 128 := by rw [hvn]; exact hnu
-  step as ⟨s, hs, hsl⟩
-  step as ⟨s1, hs1, hs1l⟩
+  have hvnk : val.wU.val ≤ 128 := hpub.2.1
+  step with n_words_spec val hvnk as ⟨s, hsv⟩
+  step with montifier_words_spec val hvnk as ⟨s1, hs1v⟩
+  unfold low.posint.PosInt.as_words
   step as ⟨s2, hs2, hs2l⟩
   step as ⟨s3, hs3, hs3l⟩
-  have hsv : s.val = lowWords val.n val.n.used := by simp [lowWords, hs]
-  have hs1v : s1.val = lowWords val.montifier val.n.used := by simp [lowWords, hs1]
+  have hsl : s.length = val.nInt.used.val := by
+    rw [Slice.length, hsv, lowWords_length _ hvnk]
   have hs2v : s2.val = lowWords p3 p3.used := by simp [lowWords, hs2]
   have hs3v : s3.val = lowWords q3 p3.used := by simp [lowWords, hs3, hq3u]
   have hnmv : wordsNat s1.val = 2 ^ (128 * s.length) % wordsNat s.val := by
