@@ -710,7 +710,8 @@ the time on E-cores and 1.003 to 1.016 on P-cores
 ([kixel-ai/rind#1468](https://github.com/kixel-ai/rind/issues/1468)). The
 `_alt` routines, which use `mul` and `adc` without ADX, have the same fold,
 and with ADX denied rind took 1.02 to 1.06 of its time on E-cores and 1.16
-to 1.24 on P-cores.
+to 1.24 on P-cores. The `shrd`-free fold is proposed upstream, with its proof,
+in [awslabs/s2n-bignum#527](https://github.com/awslabs/s2n-bignum/issues/527).
 
 ECDSA verification computes `u1 G + u2 Q` in one chain of doublings, as
 aws-lc does, adding terms from width-5 non-adjacent forms of the public
