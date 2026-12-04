@@ -2897,9 +2897,9 @@ beyond Lean's own.
   [curve25519-dalek's proofs](#curve25519-daleks-proofs) describes.
 - `Rind/<Arch>/{Types,Funs}.lean`: Aeneas's translation, which `admin/prove`
   writes and git ignores.
-- `Rind/<Arch>/{Types,Funs}External.lean` and `Rind/Core.lean`: what the
-  translation leaves opaque, and models of the few standard-library items
-  Aeneas's library lacks.
+- `Rind/<Arch>/{Types,Funs}External.lean`, `Rind/Core.lean`, and
+  `Rind/CoreLittleEndian.lean`: what the translation leaves opaque and the
+  models of standard-library items Aeneas's library lacks.
 - `Rind/Der/`: the translation of DER signatures' and key containers'
   decoding, which every target's links, what it leaves opaque, and its
   proofs, `EcdsaSig.lean`, `Oid.lean`, and `Keys.lean`.
@@ -3150,7 +3150,7 @@ beyond Lean's own.
 Beyond Lean's kernel:
 
 - Charon and Aeneas's translation, and Aeneas's models of `core`, with
-  `Rind/Core.lean`'s.
+  the models in `Rind/Core.lean` and `Rind/CoreLittleEndian.lean`.
 - That each hand model computes what the Rust it quotes does. They add no
   axiom.
 - That each Xtensa `asm!` block in `low/portable/sha256_iram.rs`, two

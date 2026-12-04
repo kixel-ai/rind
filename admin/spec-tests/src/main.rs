@@ -186,10 +186,15 @@ const NO_RANDOM: &[&str] = &[
 /// value. Checking every answer here keeps a malformed one, `error`
 /// included, from passing a comparison that decodes it leniently.
 fn answer_word(w: &str) -> bool {
-    matches!(
-        w,
-        "-" | "none" | "offcurve" | "badkey" | "infinity" | "panic"
-    ) || (!w.is_empty() && w.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')))
+    matches!(w, "-" | "none" | "offcurve" | "badkey" | "infinity")
+        || (!w.is_empty() && w.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')))
+}
+
+fn valid_reply(request: &str, line: &str) -> bool {
+    if line == "panic" {
+        return core_models::names().any(|model| model == request);
+    }
+    line.split(' ').all(answer_word)
 }
 
 /// The spec server, a child process answering a line per request.
@@ -254,7 +259,7 @@ impl Server {
             panic!("spec-tests: {} answered {line:?} unterminated", words[0]);
         };
         let line = line.to_owned();
-        if line.is_empty() || !line.split(' ').all(answer_word) {
+        if !valid_reply(words[0], &line) {
             panic!("spec-tests: {} answered {line:?}", words[0]);
         }
         line
@@ -447,6 +452,12 @@ struct Report {
 fn main() -> ExitCode {
     // The paths stay OS strings, which need not be UTF-8.
     let args: Vec<std::ffi::OsString> = std::env::args_os().collect();
+    if args.len() == 2 && args[1] == "--list-core-models" {
+        for name in core_models::names() {
+            println!("{name}");
+        }
+        return ExitCode::SUCCESS;
+    }
     if !(5..=6).contains(&args.len()) || (args.len() == 6 && args[5] != "full") {
         eprintln!(
             "usage: spec-tests <spec-server> <vectors dir> <seed> <random cases per test> [full]"
@@ -685,6 +696,15 @@ fn main() -> ExitCode {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn panic_replies_require_a_registered_core_model() {
+        let model = "core.num.Usize.div_ceil";
+        assert!(super::valid_reply(model, "panic"));
+        assert!(!super::valid_reply(model, "panic 0"));
+        assert!(!super::valid_reply("core.unregistered", "panic"));
+        assert!(!super::valid_reply("hmac", "panic"));
+    }
+
     /// `prove.yml` runs each group, and no other: a group left out of its
     /// matrix would never run.
     #[test]

@@ -1274,15 +1274,16 @@ PY
 # vectors; `SPEC_TESTS_FULL` set samples nothing, as the nightly does, and
 # runs every vector the driver's filters admit.
 spec_tests() {
-    admin/spec-tests/check-core-models coverage
     local random=${SPEC_TESTS_RANDOM:-8} seed=${SPEC_TESTS_SEED:-1} full=()
+    CARGO_TARGET_DIR=$PWD/target cargo run --release --locked -q -p spec-tests -- --list-core-models |
+        admin/spec-tests/check-core-models coverage
+    [[ -z ${SPEC_TESTS_FULL:-} ]] || full=(full)
+    hold lake
     # Only this oracle needs the unstable niche type that Charon extracts.
     local niche_rustc
     niche_rustc="$(charon toolchain-path)/bin/rustc"
     "$niche_rustc" --edition=2024 -O -C overflow-checks=yes \
         -o "$out/niche-clone" admin/spec-tests/niche-clone.rs
-    [[ -z ${SPEC_TESTS_FULL:-} ]] || full=(full)
-    hold lake
     (cd proofs && lake build spec-server)
     SPEC_TESTS_NICHE_CLONE="$PWD/$out/niche-clone" \
         CARGO_TARGET_DIR=$PWD/target cargo run --release --locked -q -p spec-tests -- \

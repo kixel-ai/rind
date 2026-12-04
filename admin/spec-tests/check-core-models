@@ -11,6 +11,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 PROOFS = ROOT / "proofs"
 ENDIAN = "Rind.CoreLittleEndian"
+ENDIAN_MODELS = {"core.num.U64.to_ne_bytes", "core.num.U64.from_ne_bytes", "core.num.U64.to_be"}
 # The formatter is opaque in Aeneas, so this model only returns the same
 # unobservable token with success. The two NonZero items only alias types.
 NON_EXECUTABLE = {
@@ -49,10 +50,16 @@ def lean_code(path):
     return "".join(code) + source[cursor:]
 
 
+def core_definitions():
+    shared = set(DECL.findall(lean_code(PROOFS / "Rind/Core.lean")))
+    endian = set(DECL.findall(lean_code(PROOFS / "Rind/CoreLittleEndian.lean")))
+    if ENDIAN_MODELS - endian or ENDIAN_MODELS & shared:
+        raise SystemExit(f"native-endian definitions must live in {ENDIAN}: {sorted(ENDIAN_MODELS)}")
+    return shared | endian
+
+
 def coverage():
-    definitions = set()
-    for path in (PROOFS / "Rind/Core.lean", PROOFS / "Rind/CoreLittleEndian.lean"):
-        definitions.update(DECL.findall(lean_code(path)))
+    definitions = core_definitions()
     stale = NON_EXECUTABLE - definitions
     if stale:
         raise SystemExit(f"stale non-executable core model exemption: {sorted(stale)}")
@@ -70,10 +77,7 @@ def coverage():
         ]
         if local or re.search(rf"\bnamespace\s+({IDENT}\.)?(core|alloc)(?:\.|\s|$)", code):
             raise SystemExit(f"{path}: place the standard-library models in Rind.Core: {local}")
-    rust = (ROOT / "admin/spec-tests/src/core_models.rs").read_text(encoding="utf-8")
-    registry = rust.split("const MODELS:", 1)[1].split("];", 1)[0]
-    niche = re.findall(r'const NICHE_CLONE: &str = "([\w.]+)";', rust)
-    registered = Counter(niche + re.findall(r'\(\s*"([\w.]+)"\s*,', registry))
+    registered = Counter(sys.stdin.read().splitlines())
     missing = (definitions - NON_EXECUTABLE) - registered.keys()
     extra = registered.keys() - (definitions - NON_EXECUTABLE)
     duplicate = sorted(name for name, count in registered.items() if count != 1)
@@ -93,6 +97,7 @@ def query(*args):
 
 
 def endianness():
+    core_definitions()
     modules = query("--text", "Rind:modules").splitlines()
     for target in ("Portable", "Mcu"):
         names = [m for m in modules if m.startswith(f"Rind.{target}.")]
