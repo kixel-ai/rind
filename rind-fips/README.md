@@ -1,14 +1,18 @@
 # rind-fips
 
-rind's approved algorithms from a FIPS 140-3 Level 1 cryptographic module.
+**Not FIPS 140-3 validated.** The module has no CMVP certificate, so neither
+it nor anything built on it may claim FIPS 140-3 validation or compliance.
+It is built to pass validation, ready for an accredited lab to test;
+validation waits for a sponsor to fund that lab's testing and the CMVP
+submission.
+
+rind's approved algorithms from a cryptographic module built to FIPS 140-3
+Level 1's requirements.
 
 The module is a shared library, `librind_fips_module.so`, which this
 crate's build script builds from rind's source with pinned flags and links.
 Its API is rind's, less what FIPS 140-3 does not approve, so code that uses
 only approved algorithms switches with `use rind_fips as rind`.
-
-The module has no certificate: it is built to pass validation, ready for a
-lab to test.
 
 ## What the module does
 
@@ -32,7 +36,9 @@ lab to test.
   from the OS, outside the module's boundary: one per thread, which wipes
   itself as its thread exits, and as the process exits, the module wipes
   those of threads still running. A forked child wipes its copies of the
-  DRBGs of its parent's other threads, which it does not run.
+  DRBGs of its parent's other threads, which it does not run. Every draw
+  reseeds from the OS first, so a child never repeats its parent's output,
+  even one forked by a raw `clone` that skips the module's fork handlers.
 - **AES-GCM IVs.** The module seals only under IVs it generates (IG C.H).
   A `RandomizedNonceKey` draws each 96-bit IV whole from the DRBG
   (scenario 2) and seals at most 2^32 messages. A `TlsRecordSealingKey`

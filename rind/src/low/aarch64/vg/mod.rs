@@ -5,11 +5,16 @@
 //! pyca/verified-garbage's verified routines that rind runs, and the
 //! routines and tables they reach: see admin/import-vg.
 
-#![allow(dead_code, unreachable_pub, unused_macros, clippy::all)]
+#![allow(
+    dead_code,
+    unreachable_pub,
+    unused_macros,
+    clippy::all,
+    reason = "imported verbatim: rind runs only some of the routines, tables and macros, and lints none of their text"
+)]
 
 /// The page of a `static`'s address, in the assembler syntax of the object format.
 #[cfg(target_vendor = "apple")]
-#[allow(unused_macros)]
 macro_rules! vg_sym_page {
     ($s:literal) => {
         concat!($s, "@PAGE")
@@ -17,7 +22,6 @@ macro_rules! vg_sym_page {
 }
 
 #[cfg(not(target_vendor = "apple"))]
-#[allow(unused_macros)]
 macro_rules! vg_sym_page {
     ($s:literal) => {
         $s
@@ -26,7 +30,6 @@ macro_rules! vg_sym_page {
 
 /// The offset of a `static`'s address in its page, in the assembler syntax of the object format.
 #[cfg(target_vendor = "apple")]
-#[allow(unused_macros)]
 macro_rules! vg_sym_pageoff {
     ($s:literal) => {
         concat!($s, "@PAGEOFF")
@@ -34,7 +37,6 @@ macro_rules! vg_sym_pageoff {
 }
 
 #[cfg(not(target_vendor = "apple"))]
-#[allow(unused_macros)]
 macro_rules! vg_sym_pageoff {
     ($s:literal) => {
         concat!(":lo12:", $s)
@@ -46,19 +48,49 @@ macro_rules! vg_sym_pageoff {
 pub struct Table<const N: usize>(pub [u8; N]);
 
 #[rustfmt::skip]
+pub(crate) mod vg_aes_ctr32_aes;
+#[rustfmt::skip]
+pub(crate) mod vg_aes_gcm_open_with_powers_aes;
+#[rustfmt::skip]
+pub(crate) mod vg_aes_gcm_seal_with_powers_aes;
+#[rustfmt::skip]
+pub(crate) mod vg_aes_gcm_store_powers_aes;
+#[rustfmt::skip]
+pub(crate) mod vg_chacha20_apply_neon;
+#[rustfmt::skip]
+pub(crate) mod vg_chacha20_apply_sve2;
+#[rustfmt::skip]
 pub(crate) mod vg_chacha20_block;
+#[rustfmt::skip]
+pub(crate) mod vg_chacha20_init;
+#[rustfmt::skip]
+pub(crate) mod vg_chacha20_poly1305_open_neon;
 #[rustfmt::skip]
 pub(crate) mod vg_chacha20_poly1305_open_sve2;
 #[rustfmt::skip]
+pub(crate) mod vg_chacha20_poly1305_seal_neon;
+#[rustfmt::skip]
 pub(crate) mod vg_chacha20_poly1305_seal_sve2;
+#[rustfmt::skip]
+pub(crate) mod vg_chacha20_xor_neon;
 #[rustfmt::skip]
 pub(crate) mod vg_chacha20_xor_sve2;
 #[rustfmt::skip]
 pub(crate) mod vg_ec_p256_public_key;
 #[rustfmt::skip]
+pub(crate) mod vg_ec_p384_public_key;
+#[rustfmt::skip]
 pub(crate) mod vg_ecdh_p256;
 #[rustfmt::skip]
 pub(crate) mod vg_ecdsa_p256_verify;
+#[rustfmt::skip]
+pub(crate) mod vg_ecdsa_p384_verify;
+#[rustfmt::skip]
+pub(crate) mod vg_gcm_tail_idx;
+#[rustfmt::skip]
+pub(crate) mod vg_ghash_aes;
+#[rustfmt::skip]
+pub(crate) mod vg_ghash_with_powers_aes;
 #[rustfmt::skip]
 pub(crate) mod vg_hmac_sha1_finalize_scratch_sha2;
 #[rustfmt::skip]
@@ -130,6 +162,22 @@ pub(crate) mod vg_p256_comb;
 #[rustfmt::skip]
 pub(crate) mod vg_p256_gtab;
 #[rustfmt::skip]
+pub(crate) mod vg_p384_check_point;
+#[rustfmt::skip]
+pub(crate) mod vg_p384_comb;
+#[rustfmt::skip]
+pub(crate) mod vg_p384_gtab;
+#[rustfmt::skip]
+pub(crate) mod vg_p384_inv_mod_n;
+#[rustfmt::skip]
+pub(crate) mod vg_p384_inv_mod_p;
+#[rustfmt::skip]
+pub(crate) mod vg_p384_mul_mod_n;
+#[rustfmt::skip]
+pub(crate) mod vg_p384_mul_mod_p;
+#[rustfmt::skip]
+pub(crate) mod vg_p384_sqr_mod_p;
+#[rustfmt::skip]
 pub(crate) mod vg_pbkdf2_hmac_sha1_iterate_sha2;
 #[rustfmt::skip]
 pub(crate) mod vg_pbkdf2_hmac_sha1_sha2;
@@ -151,6 +199,10 @@ pub(crate) mod vg_poly1305_blocks;
 pub(crate) mod vg_poly1305_finalize_scratch;
 #[rustfmt::skip]
 pub(crate) mod vg_poly1305_init;
+#[rustfmt::skip]
+pub(crate) mod vg_rsa_public_precompute;
+#[rustfmt::skip]
+pub(crate) mod vg_rsa_square_4_4;
 #[rustfmt::skip]
 pub(crate) mod vg_sha1_compress_sha2;
 #[rustfmt::skip]

@@ -50,7 +50,8 @@ impl Hacl {
     }
 }
 
-#[cfg(all(test, target_pointer_width = "64"))]
+#[cfg(test)]
+#[cfg(target_pointer_width = "64")]
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
@@ -68,9 +69,9 @@ mod tests {
         let msg: Vec<u8> = (0..1100u32)
             .map(|i| (i.wrapping_mul(0x9e3779b9) >> 24) as u8)
             .collect();
-        for (key, msg) in [(key, msg), ([0xff; 32], vec![0xff; 1100])] {
-            ct::secret_slice(&key);
-            ct::secret_slice(&msg);
+        for (mut key, mut msg) in [(key, msg), ([0xff; 32], vec![0xff; 1100])] {
+            ct::secret_slice(&mut key);
+            ct::secret_slice(&mut msg);
             for len in (0..=200).chain([255, 256, 257, 1023, 1024, 1025, 1100]) {
                 let msg = &msg[..len];
                 let mut want = Poly1305::new(&key);

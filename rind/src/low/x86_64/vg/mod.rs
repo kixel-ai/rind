@@ -5,12 +5,34 @@
 //! pyca/verified-garbage's verified routines that rind runs, and the
 //! routines and tables they reach: see admin/import-vg.
 
-#![allow(dead_code, unreachable_pub, unused_macros, clippy::all)]
+#![allow(
+    dead_code,
+    unreachable_pub,
+    unused_macros,
+    clippy::all,
+    reason = "imported verbatim: rind runs only some of the routines, tables and macros, and lints none of their text"
+)]
 
 /// A table of constants, aligned to a cache line.
 #[repr(C, align(64))]
 pub struct Table<const N: usize>(pub [u8; N]);
 
+#[rustfmt::skip]
+pub(crate) mod vg_aes_ctr32_vaes;
+#[rustfmt::skip]
+pub(crate) mod vg_aes_gcm_decrypt_blocks_prepared_vaes_vpclmul_avx512;
+#[rustfmt::skip]
+pub(crate) mod vg_aes_gcm_decrypt_blocks_vaes_vpclmul_avx512;
+#[rustfmt::skip]
+pub(crate) mod vg_aes_gcm_encrypt_blocks_prepared_vaes_vpclmul_avx512;
+#[rustfmt::skip]
+pub(crate) mod vg_aes_gcm_encrypt_blocks_vaes_vpclmul_avx512;
+#[rustfmt::skip]
+pub(crate) mod vg_aes_gcm_open_prepared_vaes_vpclmul_avx512;
+#[rustfmt::skip]
+pub(crate) mod vg_aes_gcm_prepare_vpclmul_avx512;
+#[rustfmt::skip]
+pub(crate) mod vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512;
 #[rustfmt::skip]
 pub(crate) mod vg_chacha20_apply_avx2;
 #[rustfmt::skip]
@@ -20,13 +42,29 @@ pub(crate) mod vg_chacha20_block;
 #[rustfmt::skip]
 pub(crate) mod vg_chacha20_init;
 #[rustfmt::skip]
+pub(crate) mod vg_chacha20_poly1305_open_body_avx512vl;
+#[rustfmt::skip]
+pub(crate) mod vg_chacha20_poly1305_open_body_ifma;
+#[rustfmt::skip]
+pub(crate) mod vg_chacha20_poly1305_open_ifma;
+#[rustfmt::skip]
+pub(crate) mod vg_chacha20_poly1305_seal_body_ifma;
+#[rustfmt::skip]
+pub(crate) mod vg_chacha20_poly1305_seal_ifma;
+#[rustfmt::skip]
 pub(crate) mod vg_chacha20_xor;
 #[rustfmt::skip]
 pub(crate) mod vg_chacha20_xor_avx2;
 #[rustfmt::skip]
+pub(crate) mod vg_chacha20_xor_avx512;
+#[rustfmt::skip]
 pub(crate) mod vg_chacha20_xor_avx512vl;
 #[rustfmt::skip]
 pub(crate) mod vg_ec_p256_public_key_adx;
+#[rustfmt::skip]
+pub(crate) mod vg_ec_p384_public_key;
+#[rustfmt::skip]
+pub(crate) mod vg_ec_p384_public_key_adx;
 #[rustfmt::skip]
 pub(crate) mod vg_ecdh_p256_adx;
 #[rustfmt::skip]
@@ -35,6 +73,8 @@ pub(crate) mod vg_ecdh_p256_ifma;
 pub(crate) mod vg_ecdsa_p256_verify_adx;
 #[rustfmt::skip]
 pub(crate) mod vg_ecdsa_p256_verify_ifma;
+#[rustfmt::skip]
+pub(crate) mod vg_ecdsa_p384_verify_adx;
 #[rustfmt::skip]
 pub(crate) mod vg_ed25519_comb;
 #[rustfmt::skip]
@@ -64,7 +104,19 @@ pub(crate) mod vg_ed25519_verify_base;
 #[rustfmt::skip]
 pub(crate) mod vg_ed25519_verify_equation_ifma;
 #[rustfmt::skip]
+pub(crate) mod vg_gcm_consts;
+#[rustfmt::skip]
 pub(crate) mod vg_gf25519_r64_invert;
+#[rustfmt::skip]
+pub(crate) mod vg_ghash_vpclmul;
+#[rustfmt::skip]
+pub(crate) mod vg_hmac_sha384_init_avx512;
+#[rustfmt::skip]
+pub(crate) mod vg_hmac_sha384_init_scratch_avx512;
+#[rustfmt::skip]
+pub(crate) mod vg_hmac_sha512_init_avx512;
+#[rustfmt::skip]
+pub(crate) mod vg_hmac_sha512_init_scratch_avx512;
 #[rustfmt::skip]
 pub(crate) mod vg_keccak_absorb_scratch;
 #[rustfmt::skip]
@@ -73,6 +125,8 @@ pub(crate) mod vg_keccak_f1600;
 pub(crate) mod vg_keccak_pad_scratch;
 #[rustfmt::skip]
 pub(crate) mod vg_keccak_squeeze_scratch;
+#[rustfmt::skip]
+pub(crate) mod vg_mcdt_enter;
 #[rustfmt::skip]
 pub(crate) mod vg_mlkem16_cbd2_avx2;
 #[rustfmt::skip]
@@ -147,6 +201,7 @@ pub(crate) mod vg_mlkem_sample_tbl;
 pub(crate) mod vg_mlkem_yconsts;
 #[rustfmt::skip]
 pub(crate) mod vg_p256_check_point_adx;
+#[cfg(test)]
 #[rustfmt::skip]
 pub(crate) mod vg_p256_comb;
 #[rustfmt::skip]
@@ -158,13 +213,55 @@ pub(crate) mod vg_p256_inv_mod_p_adx;
 #[rustfmt::skip]
 pub(crate) mod vg_p256_mul_base_adx;
 #[rustfmt::skip]
+pub(crate) mod vg_p384_check_point_adx;
+#[rustfmt::skip]
+pub(crate) mod vg_p384_comb;
+#[rustfmt::skip]
+pub(crate) mod vg_p384_gtab;
+#[rustfmt::skip]
+pub(crate) mod vg_p384_inv_mod_n_adx;
+#[rustfmt::skip]
+pub(crate) mod vg_p384_inv_mod_p;
+#[rustfmt::skip]
+pub(crate) mod vg_p384_inv_mod_p_adx;
+#[rustfmt::skip]
+pub(crate) mod vg_p384_jac_add_affine_adx;
+#[rustfmt::skip]
+pub(crate) mod vg_p384_jac_add_cached_adx;
+#[rustfmt::skip]
+pub(crate) mod vg_p384_mul_base;
+#[rustfmt::skip]
+pub(crate) mod vg_p384_mul_base_adx;
+#[rustfmt::skip]
+pub(crate) mod vg_p384_mul_mod_n_adx;
+#[rustfmt::skip]
+pub(crate) mod vg_p384_mul_mod_p;
+#[rustfmt::skip]
+pub(crate) mod vg_p384_mul_mod_p_adx;
+#[rustfmt::skip]
+pub(crate) mod vg_poly1305_blocks;
+#[rustfmt::skip]
+pub(crate) mod vg_poly1305_blocks_avx2;
+#[rustfmt::skip]
+pub(crate) mod vg_poly1305_blocks_ifma;
+#[rustfmt::skip]
+pub(crate) mod vg_poly1305_finalize_scratch;
+#[rustfmt::skip]
+pub(crate) mod vg_poly1305_init_core;
+#[rustfmt::skip]
 pub(crate) mod vg_rsa_mont_mul_adx;
 #[rustfmt::skip]
 pub(crate) mod vg_rsa_private_crt_precomputed_ifma;
 #[rustfmt::skip]
 pub(crate) mod vg_rsa_private_crt_precomputed_ifma512;
 #[rustfmt::skip]
+pub(crate) mod vg_rsa_public_precompute_adx;
+#[rustfmt::skip]
 pub(crate) mod vg_rsa_public_precomputed_checked_ifma;
+#[rustfmt::skip]
+pub(crate) mod vg_sha384_init_core;
+#[rustfmt::skip]
+pub(crate) mod vg_sha512_compress2_avx512;
 #[rustfmt::skip]
 pub(crate) mod vg_sha512_compress_avx2;
 #[rustfmt::skip]
@@ -175,6 +272,8 @@ pub(crate) mod vg_sha512_finalize_scratch_avx2;
 pub(crate) mod vg_sha512_init_core;
 #[rustfmt::skip]
 pub(crate) mod vg_sha512_k;
+#[rustfmt::skip]
+pub(crate) mod vg_sha512_k2;
 #[rustfmt::skip]
 pub(crate) mod vg_sha512_update_scratch_avx2;
 #[rustfmt::skip]

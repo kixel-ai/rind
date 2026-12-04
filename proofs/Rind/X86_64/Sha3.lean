@@ -1072,50 +1072,132 @@ def sha3Family : high.digest.Algorithm → Option (List Byte → List Byte)
   | .SHA3_512 => some sha3_512
   | _ => none
 
-/-- A digest context of `algorithm`, a SHA-3, that has hashed `m`. -/
-def Sha3ContextHashed (c : high.digest.Context) (algorithm : high.digest.Algorithm) (m : List U8) :
+/-- SHA-3 in one call: `digest`'s bytes are FIPS 202's hash of `data`. -/
+theorem sha3_family_digest' (h : RunsSha3) (algorithm : high.digest.Algorithm)
+    (f : List Byte → List Byte) (hf : sha3Family algorithm = some f) (data : Slice U8) :
+    high.digest.digest algorithm data ⦃ d =>
+      high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d ⦃ b =>
+        bv b.val = f (bv data.val) ⦄ ⦄ := by
+  unfold high.digest.digest high.digest.Algorithm.hash high.digest.one_shot
+  step with sha3_new_secret_spec h as ⟨e⟩
+  cases algorithm <;> simp only [sha3Family, Option.some.injEq, reduceCtorEq] at hf <;> subst hf
+  · simp only [high.digest.Sha3_256Context.Insts.RindHighDigestVariant.NEW,
+      high.digest.Sha3_256Context.Insts.RindHighHashHashContext.update,
+      high.digest.Sha3_256Context.Insts.RindHighHashHashContext.finish, high.digest.SHA3_256, bind_ok]
+    step with sha3ctx_new_spec 136#usize 32#usize rfl (by decide) as ⟨c0, hc0⟩
+    step with sha3ctx_update_spec h (by decide) _ _ hc0 data as ⟨c1, hc1⟩
+    step with sha3ctx_finish_spec h (by decide) _ _ hc1 as ⟨d, hd⟩
+    step as ⟨sl, hsl⟩
+    have hl : sl.length = 32 := by simp [hsl]
+    apply WP.spec_mono (digest_new_as_ref' .SHA3_256 sl 32#usize rfl (by simp [hl]) (by simp [hl]))
+    intro dg hdg
+    apply WP.spec_mono hdg
+    intro b hb
+    rw [hb, hsl, Array.val_to_slice, hd, List.nil_append]
+    rfl
+  · simp only [high.digest.Sha3_384Context.Insts.RindHighDigestVariant.NEW,
+      high.digest.Sha3_384Context.Insts.RindHighHashHashContext.update,
+      high.digest.Sha3_384Context.Insts.RindHighHashHashContext.finish, high.digest.SHA3_384, bind_ok]
+    step with sha3ctx_new_spec 104#usize 48#usize rfl (by decide) as ⟨c0, hc0⟩
+    step with sha3ctx_update_spec h (by decide) _ _ hc0 data as ⟨c1, hc1⟩
+    step with sha3ctx_finish_spec h (by decide) _ _ hc1 as ⟨d, hd⟩
+    step as ⟨sl, hsl⟩
+    have hl : sl.length = 48 := by simp [hsl]
+    apply WP.spec_mono (digest_new_as_ref' .SHA3_384 sl 48#usize rfl (by simp [hl]) (by simp [hl]))
+    intro dg hdg
+    apply WP.spec_mono hdg
+    intro b hb
+    rw [hb, hsl, Array.val_to_slice, hd, List.nil_append]
+    rfl
+  · simp only [high.digest.Sha3_512Context.Insts.RindHighDigestVariant.NEW,
+      high.digest.Sha3_512Context.Insts.RindHighHashHashContext.update,
+      high.digest.Sha3_512Context.Insts.RindHighHashHashContext.finish, high.digest.SHA3_512, bind_ok]
+    step with sha3ctx_new_spec 72#usize 64#usize rfl (by decide) as ⟨c0, hc0⟩
+    step with sha3ctx_update_spec h (by decide) _ _ hc0 data as ⟨c1, hc1⟩
+    step with sha3ctx_finish_spec h (by decide) _ _ hc1 as ⟨d, hd⟩
+    step as ⟨sl, hsl⟩
+    have hl : sl.length = 64 := by simp [hsl]
+    apply WP.spec_mono (digest_new_as_ref' .SHA3_512 sl 64#usize rfl (by simp [hl]) (by simp [hl]))
+    intro dg hdg
+    apply WP.spec_mono hdg
+    intro b hb
+    rw [hb, hsl, Array.val_to_slice, hd, List.nil_append]
+    rfl
+
+/-- A digest context's state, of `algorithm`, a SHA-3, that has hashed `m`. -/
+def Sha3StateHashed (s : high.digest.State) (algorithm : high.digest.Algorithm) (m : List U8) :
     Prop :=
-  match c, algorithm with
+  match s, algorithm with
+  | .Fresh, .SHA3_256 => m = []
+  | .Fresh, .SHA3_384 => m = []
+  | .Fresh, .SHA3_512 => m = []
   | .Sha3_256 hs, .SHA3_256 => Sha3Hashed hs.context m
   | .Sha3_384 hs, .SHA3_384 => Sha3Hashed hs.context m
   | .Sha3_512 hs, .SHA3_512 => Sha3Hashed hs.context m
   | _, _ => False
+
+/-- A digest context of `algorithm`, a SHA-3, that has hashed `m`. -/
+def Sha3ContextHashed (c : high.digest.Context) (algorithm : high.digest.Algorithm) (m : List U8) :
+    Prop :=
+  c.algorithm = algorithm ∧ Sha3StateHashed c.state algorithm m
 
 /-- `Context::new` starts a context that has hashed nothing. -/
 theorem sha3_context_new (algorithm : high.digest.Algorithm) (f : List Byte → List Byte)
     (hf : sha3Family algorithm = some f) :
     high.digest.Context.new algorithm ⦃ c => Sha3ContextHashed c algorithm [] ⦄ := by
   cases algorithm <;> simp only [sha3Family, reduceCtorEq] at hf <;>
-    simp only [high.digest.Context.new, high.digest.Algorithm.start, high.digest.Hashing.start]
-  · simp only [high.digest.Sha3_256Context.Insts.RindHighDigestVariant.NEW,
-      high.digest.Sha3_256Context.Insts.RindHighDigestVariant.state]
-    step with sha3ctx_new_spec 136#usize 32#usize rfl (by decide) as ⟨c, hc⟩
-    simpa [Sha3ContextHashed] using hc
-  · simp only [high.digest.Sha3_384Context.Insts.RindHighDigestVariant.NEW,
-      high.digest.Sha3_384Context.Insts.RindHighDigestVariant.state]
-    step with sha3ctx_new_spec 104#usize 48#usize rfl (by decide) as ⟨c, hc⟩
-    simpa [Sha3ContextHashed] using hc
-  · simp only [high.digest.Sha3_512Context.Insts.RindHighDigestVariant.NEW,
-      high.digest.Sha3_512Context.Insts.RindHighDigestVariant.state]
-    step with sha3ctx_new_spec 72#usize 64#usize rfl (by decide) as ⟨c, hc⟩
-    simpa [Sha3ContextHashed] using hc
+    simp [high.digest.Context.new, Sha3ContextHashed, Sha3StateHashed]
 
-/-- `Context::update` adds `data` to what the context has hashed. -/
+/-- `Context::update` adds `data` to what the context has hashed, starting the
+hash on the first. -/
 theorem sha3_context_update (h : RunsSha3) (c : high.digest.Context)
     (algorithm : high.digest.Algorithm) (m : List U8) (data : Slice U8)
     (hc : Sha3ContextHashed c algorithm m) :
     high.digest.Context.update c data ⦃ c' => Sha3ContextHashed c' algorithm (m ++ data.val) ⦄ := by
+  obtain ⟨a, s⟩ := c
+  obtain ⟨rfl, hc⟩ := hc
   unfold high.digest.Context.update high.digest.State.update high.digest.Hashing.update
-  cases c <;> cases algorithm <;> simp only [Sha3ContextHashed] at hc ⊢
+  rcases s with _ | hs | hs | hs | hs | hs | hs | hs | hs | hs <;> cases a <;>
+    simp only [Sha3StateHashed] at hc
+  · subst hc
+    simp only [high.digest.Algorithm.start, high.digest.Hashing.start,
+      high.digest.Sha3_256Context.Insts.RindHighDigestVariant.NEW,
+      high.digest.Sha3_256Context.Insts.RindHighDigestVariant.state,
+      high.digest.Sha3_256Context.Insts.RindHighDigestVariant.hashing,
+      high.digest.Sha3_256Context.Insts.RindHighHashHashContext.update]
+    step with sha3ctx_new_spec 136#usize 32#usize rfl (by decide) as ⟨c0, hc0⟩
+    step with sha3ctx_update_spec h (by decide) _ _ hc0 data as ⟨c', hc'⟩
+    simpa [Sha3ContextHashed, Sha3StateHashed,
+      high.digest.Sha3_256Context.Insts.RindHighDigestVariant.state] using hc'
+  · subst hc
+    simp only [high.digest.Algorithm.start, high.digest.Hashing.start,
+      high.digest.Sha3_384Context.Insts.RindHighDigestVariant.NEW,
+      high.digest.Sha3_384Context.Insts.RindHighDigestVariant.state,
+      high.digest.Sha3_384Context.Insts.RindHighDigestVariant.hashing,
+      high.digest.Sha3_384Context.Insts.RindHighHashHashContext.update]
+    step with sha3ctx_new_spec 104#usize 48#usize rfl (by decide) as ⟨c0, hc0⟩
+    step with sha3ctx_update_spec h (by decide) _ _ hc0 data as ⟨c', hc'⟩
+    simpa [Sha3ContextHashed, Sha3StateHashed,
+      high.digest.Sha3_384Context.Insts.RindHighDigestVariant.state] using hc'
+  · subst hc
+    simp only [high.digest.Algorithm.start, high.digest.Hashing.start,
+      high.digest.Sha3_512Context.Insts.RindHighDigestVariant.NEW,
+      high.digest.Sha3_512Context.Insts.RindHighDigestVariant.state,
+      high.digest.Sha3_512Context.Insts.RindHighDigestVariant.hashing,
+      high.digest.Sha3_512Context.Insts.RindHighHashHashContext.update]
+    step with sha3ctx_new_spec 72#usize 64#usize rfl (by decide) as ⟨c0, hc0⟩
+    step with sha3ctx_update_spec h (by decide) _ _ hc0 data as ⟨c', hc'⟩
+    simpa [Sha3ContextHashed, Sha3StateHashed,
+      high.digest.Sha3_512Context.Insts.RindHighDigestVariant.state] using hc'
   · simp only [high.digest.Sha3_256Context.Insts.RindHighHashHashContext.update]
     step with sha3ctx_update_spec h (by decide) _ _ hc data as ⟨c', hc'⟩
-    simpa [Sha3ContextHashed] using hc'
+    simpa [Sha3ContextHashed, Sha3StateHashed] using hc'
   · simp only [high.digest.Sha3_384Context.Insts.RindHighHashHashContext.update]
     step with sha3ctx_update_spec h (by decide) _ _ hc data as ⟨c', hc'⟩
-    simpa [Sha3ContextHashed] using hc'
+    simpa [Sha3ContextHashed, Sha3StateHashed] using hc'
   · simp only [high.digest.Sha3_512Context.Insts.RindHighHashHashContext.update]
     step with sha3ctx_update_spec h (by decide) _ _ hc data as ⟨c', hc'⟩
-    simpa [Sha3ContextHashed] using hc'
+    simpa [Sha3ContextHashed, Sha3StateHashed] using hc'
 
 /-- `Context::finish` returns the digest of what the context has hashed, and
 leaves the context as `Context::new` makes it. -/
@@ -1126,19 +1208,49 @@ theorem sha3_context_finish (h : RunsSha3) (c : high.digest.Context)
       let (d, c) ← high.digest.Context.finish c
       let b ← high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d
       ok (b, c)) ⦃ r => bv r.1.val = f (bv m) ∧ Sha3ContextHashed r.2 algorithm [] ⦄ := by
-  unfold high.digest.Context.finish high.digest.State.finish high.digest.Hashing.finish
-  step with sha3_new_secret_spec h as ⟨e⟩
-  cases c <;> cases algorithm <;>
-    simp only [Sha3ContextHashed, sha3Family, Option.some.injEq] at hc hf ⊢ <;> subst hf
+  obtain ⟨a, s⟩ := c
+  obtain ⟨rfl, hc⟩ := hc
+  rcases s with _ | hs | hs | hs | hs | hs | hs | hs | hs | hs <;> cases a <;>
+    simp only [Sha3StateHashed] at hc
+  · subst hc
+    apply WP.spec_bind (high.digest.Context.finish_fresh .SHA3_256
+      (P := fun r => r.2 = { algorithm := .SHA3_256, state := .Fresh } ∧
+        high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref r.1 ⦃ b => bv b.val = f (bv []) ⦄)
+      (WP.spec_mono (sha3_family_digest' h _ f hf _) fun d hd => ⟨rfl, by simpa using hd⟩))
+    rintro ⟨d, c⟩ ⟨rfl, hd⟩
+    apply WP.spec_bind hd
+    intro b hb
+    simp [Sha3ContextHashed, Sha3StateHashed, hb]
+  · subst hc
+    apply WP.spec_bind (high.digest.Context.finish_fresh .SHA3_384
+      (P := fun r => r.2 = { algorithm := .SHA3_384, state := .Fresh } ∧
+        high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref r.1 ⦃ b => bv b.val = f (bv []) ⦄)
+      (WP.spec_mono (sha3_family_digest' h _ f hf _) fun d hd => ⟨rfl, by simpa using hd⟩))
+    rintro ⟨d, c⟩ ⟨rfl, hd⟩
+    apply WP.spec_bind hd
+    intro b hb
+    simp [Sha3ContextHashed, Sha3StateHashed, hb]
+  · subst hc
+    apply WP.spec_bind (high.digest.Context.finish_fresh .SHA3_512
+      (P := fun r => r.2 = { algorithm := .SHA3_512, state := .Fresh } ∧
+        high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref r.1 ⦃ b => bv b.val = f (bv []) ⦄)
+      (WP.spec_mono (sha3_family_digest' h _ f hf _) fun d hd => ⟨rfl, by simpa using hd⟩))
+    rintro ⟨d, c⟩ ⟨rfl, hd⟩
+    apply WP.spec_bind hd
+    intro b hb
+    simp [Sha3ContextHashed, Sha3StateHashed, hb]
+  all_goals
+    unfold high.digest.Context.finish high.digest.State.finish high.digest.Hashing.finish
+    step with sha3_new_secret_spec h as ⟨e⟩
+    simp only [sha3Family, Option.some.injEq] at hf
+    subst hf
   · simp only [high.digest.Sha3_256Context.Insts.RindHighHashHashContext.finish, high.digest.SHA3_256, bind_ok]
     step with sha3ctx_finish_spec h (by decide) _ _ hc as ⟨d, hd⟩
     step as ⟨sl, hsl⟩
     have hl : sl.length = 32 := by simp [hsl]
     step with digest_new_as_ref' .SHA3_256 sl 32#usize rfl (by simp [hl]) (by simp [hl]) as ⟨dg, hdg⟩
-    simp only [high.digest.Sha3_256Context.Insts.RindHighDigestVariant.NEW]
-    step with sha3ctx_new_spec 136#usize 32#usize rfl (by decide) as ⟨c0, hc0⟩
     step with hdg as ⟨b, hb⟩
-    refine ⟨?_, by simpa using hc0⟩
+    refine ⟨?_, by simp [Sha3ContextHashed, Sha3StateHashed]⟩
     rw [hb, hsl, Array.val_to_slice, hd]
     rfl
   · simp only [high.digest.Sha3_384Context.Insts.RindHighHashHashContext.finish, high.digest.SHA3_384, bind_ok]
@@ -1146,10 +1258,8 @@ theorem sha3_context_finish (h : RunsSha3) (c : high.digest.Context)
     step as ⟨sl, hsl⟩
     have hl : sl.length = 48 := by simp [hsl]
     step with digest_new_as_ref' .SHA3_384 sl 48#usize rfl (by simp [hl]) (by simp [hl]) as ⟨dg, hdg⟩
-    simp only [high.digest.Sha3_384Context.Insts.RindHighDigestVariant.NEW]
-    step with sha3ctx_new_spec 104#usize 48#usize rfl (by decide) as ⟨c0, hc0⟩
     step with hdg as ⟨b, hb⟩
-    refine ⟨?_, by simpa using hc0⟩
+    refine ⟨?_, by simp [Sha3ContextHashed, Sha3StateHashed]⟩
     rw [hb, hsl, Array.val_to_slice, hd]
     rfl
   · simp only [high.digest.Sha3_512Context.Insts.RindHighHashHashContext.finish, high.digest.SHA3_512, bind_ok]
@@ -1157,10 +1267,8 @@ theorem sha3_context_finish (h : RunsSha3) (c : high.digest.Context)
     step as ⟨sl, hsl⟩
     have hl : sl.length = 64 := by simp [hsl]
     step with digest_new_as_ref' .SHA3_512 sl 64#usize rfl (by simp [hl]) (by simp [hl]) as ⟨dg, hdg⟩
-    simp only [high.digest.Sha3_512Context.Insts.RindHighDigestVariant.NEW]
-    step with sha3ctx_new_spec 72#usize 64#usize rfl (by decide) as ⟨c0, hc0⟩
     step with hdg as ⟨b, hb⟩
-    refine ⟨?_, by simpa using hc0⟩
+    refine ⟨?_, by simp [Sha3ContextHashed, Sha3StateHashed]⟩
     rw [hb, hsl, Array.val_to_slice, hd]
     rfl
 
@@ -1207,58 +1315,21 @@ theorem sha3Family_fips202 :
   · exact sha3_384_eq M
   · exact sha3_512_eq M
 
-/-- SHA-3 in one call: `digest`'s bytes are FIPS 202's hash of `data`. -/
+/-- SHA-3 in one call, as bytes. -/
 theorem sha3_family_digest (h : RunsSha3) (algorithm : high.digest.Algorithm)
     (f : List Byte → List Byte) (hf : sha3Family algorithm = some f) (data : Slice U8) :
     (do
       let d ← high.digest.digest algorithm data
       high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d) ⦃ b =>
       bv b.val = f (bv data.val) ⦄ := by
-  unfold high.digest.digest high.digest.Algorithm.hash high.digest.one_shot
-  step with sha3_new_secret_spec h as ⟨e⟩
-  cases algorithm <;> simp only [sha3Family, Option.some.injEq, reduceCtorEq] at hf <;> subst hf
-  · simp only [high.digest.Sha3_256Context.Insts.RindHighDigestVariant.NEW,
-      high.digest.Sha3_256Context.Insts.RindHighHashHashContext.update,
-      high.digest.Sha3_256Context.Insts.RindHighHashHashContext.finish, high.digest.SHA3_256, bind_ok]
-    step with sha3ctx_new_spec 136#usize 32#usize rfl (by decide) as ⟨c0, hc0⟩
-    step with sha3ctx_update_spec h (by decide) _ _ hc0 data as ⟨c1, hc1⟩
-    step with sha3ctx_finish_spec h (by decide) _ _ hc1 as ⟨d, hd⟩
-    step as ⟨sl, hsl⟩
-    have hl : sl.length = 32 := by simp [hsl]
-    apply WP.spec_mono (digest_new_as_ref .SHA3_256 sl 32#usize rfl (by simp [hl]) (by simp [hl]))
-    intro b hb
-    rw [hb, hsl, Array.val_to_slice, hd, List.nil_append]
-    rfl
-  · simp only [high.digest.Sha3_384Context.Insts.RindHighDigestVariant.NEW,
-      high.digest.Sha3_384Context.Insts.RindHighHashHashContext.update,
-      high.digest.Sha3_384Context.Insts.RindHighHashHashContext.finish, high.digest.SHA3_384, bind_ok]
-    step with sha3ctx_new_spec 104#usize 48#usize rfl (by decide) as ⟨c0, hc0⟩
-    step with sha3ctx_update_spec h (by decide) _ _ hc0 data as ⟨c1, hc1⟩
-    step with sha3ctx_finish_spec h (by decide) _ _ hc1 as ⟨d, hd⟩
-    step as ⟨sl, hsl⟩
-    have hl : sl.length = 48 := by simp [hsl]
-    apply WP.spec_mono (digest_new_as_ref .SHA3_384 sl 48#usize rfl (by simp [hl]) (by simp [hl]))
-    intro b hb
-    rw [hb, hsl, Array.val_to_slice, hd, List.nil_append]
-    rfl
-  · simp only [high.digest.Sha3_512Context.Insts.RindHighDigestVariant.NEW,
-      high.digest.Sha3_512Context.Insts.RindHighHashHashContext.update,
-      high.digest.Sha3_512Context.Insts.RindHighHashHashContext.finish, high.digest.SHA3_512, bind_ok]
-    step with sha3ctx_new_spec 72#usize 64#usize rfl (by decide) as ⟨c0, hc0⟩
-    step with sha3ctx_update_spec h (by decide) _ _ hc0 data as ⟨c1, hc1⟩
-    step with sha3ctx_finish_spec h (by decide) _ _ hc1 as ⟨d, hd⟩
-    step as ⟨sl, hsl⟩
-    have hl : sl.length = 64 := by simp [hsl]
-    apply WP.spec_mono (digest_new_as_ref .SHA3_512 sl 64#usize rfl (by simp [hl]) (by simp [hl]))
-    intro b hb
-    rw [hb, hsl, Array.val_to_slice, hd, List.nil_append]
-    rfl
+  step with sha3_family_digest' h algorithm f hf data as ⟨d, hd⟩
+  exact hd
 
 /-! ## SHAKE, as ML-KEM calls it
 
 `Sponge::finish` and `SqueezingSponge::squeeze` serve ML-KEM's J (SHAKE256),
 `SqueezingSponge4xShake128` its matrix sampling (SHAKE128, four at once), and
-`shake256_batch` its CBD sampling (SHAKE256, up to four at once). `shake128_eq`
+`shake256_batch` its CBD sampling (SHAKE256, up to eight at once). `shake128_eq`
 and `shake256_eq` restate each as FIPS 202's. -/
 
 /-- A sponge that has squeezed `k` blocks of FIPS 202's sponge at rate `R` on
@@ -1357,13 +1428,13 @@ theorem pad_byte_at (input : Std.Array U8 40#usize) (d : Byte) (M : List Byte)
 theorem shake_pad_byte_eq : mid.sha3.SHAKE_PAD_BYTE = 31#u8 := by
   unfold mid.sha3.SHAKE_PAD_BYTE; rfl
 
-/-- `states[j]` of a Keccak-f of four states is the Keccak-f of `a[j]`. -/
-theorem sbl_states (a r : Std.Array (Std.Array U64 25#usize) 4#usize) (N : Nat)
-    (h : (states r).take N = ((states a).take N).map (keccak 24)) (j : Nat) (hj : j < N)
-    (hj4 : j < 4) : sbl (r.val[j]!).val = keccakF (sbl (a.val[j]!).val) := by
+/-- `states8[j]` of a Keccak-f of eight states is the Keccak-f of `a[j]`. -/
+theorem sbl_states8 (a r : Std.Array (Std.Array U64 25#usize) 8#usize) (N : Nat)
+    (h : (states8 r).take N = ((states8 a).take N).map (keccak 24)) (j : Nat) (hj : j < N)
+    (hj8 : j < 8) : sbl (r.val[j]!).val = keccakF (sbl (a.val[j]!).val) := by
   apply keccakF_sbl
   have := congrArg (·[j]?) h
-  simp only [List.getElem?_take, List.getElem?_map, ite_eq_left hj, states,
+  simp only [List.getElem?_take, List.getElem?_map, ite_eq_left hj, states8,
     List.getElem?_eq_getElem (show j < r.val.length by simp; omega),
     List.getElem?_eq_getElem (show j < a.val.length by simp; omega), Option.map_some,
     Option.some.injEq] at this
@@ -1381,7 +1452,7 @@ abbrev shake128Absorbed (M : List Byte) : List Byte := absorb 168 zeros (keccakP
 
 theorem shake128x4_new_loop_spec (M : Nat → List Byte)
     (inputs : Std.Array (Std.Array U8 40#usize) 4#usize) (hin : Shake128Inputs inputs M)
-    (iter : core.ops.range.Range Usize) (a : Std.Array (Std.Array U64 25#usize) 4#usize)
+    (iter : core.ops.range.Range Usize) (a : Std.Array (Std.Array U64 25#usize) 8#usize)
     (hs : iter.start.val ≤ 4) (he : iter.end.val = 4)
     (ha : ∀ j < iter.start.val, keccakF (sbl (a.val[j]!).val) = shake128Absorbed (M j)) :
     mid.sha3.SqueezingSponge4xShake128.new_loop iter inputs a ⦃ r =>
@@ -1435,12 +1506,12 @@ theorem shake128x4_new_spec (h : RunsSha3) (M : Nat → List Byte)
     mid.sha3.SqueezingSponge4xShake128.new inputs ⦃ x => Shake128x4 x M 0 ⦄ := by
   unfold mid.sha3.SqueezingSponge4xShake128.new
   step with shake128x4_new_loop_spec M inputs hin { start := 0#usize, «end» := 4#usize }
-    (Std.Array.repeat 4#usize (Std.Array.repeat 25#usize 0#u64)) (by simp) (by simp)
+    (Std.Array.repeat 8#usize (Std.Array.repeat 25#usize 0#u64)) (by simp) (by simp)
     (fun j hj => absurd hj (by simp)) as ⟨a, ha⟩
-  step with keccak4_f1600_spec h a as ⟨r, hr⟩
+  step with keccak_nof8_f1600_spec h 4#usize (by decide) a as ⟨r, hr⟩
   intro j hj
   rw [Function.iterate_zero_apply, ← ha j hj]
-  exact sbl_states a r 4 (by rw [hr, List.map_take]) j hj hj
+  exact sbl_states8 a r 4 hr j hj (by omega)
 
 theorem shake128_r_bytes : mid.sha3.SHAKE_128_R_BYTES ⦃ r => r.val = 168 ⦄ := by
   unfold mid.sha3.SHAKE_128_R_BYTES; step*
@@ -1554,11 +1625,11 @@ theorem shake128x4_squeeze_loop_spec (h : RunsSha3) (M : Nat → List Byte)
         rw [hst', Nat.mul_succ]; exact h2
       by_cases hb0 : it.start > 0#usize
       · simp only [hb0, ↓reduceIte]
-        step with keccak4_f1600_spec h st.states as ⟨r, hr⟩
+        step with keccak_nof8_f1600_spec h 4#usize (by decide) st.states as ⟨r, hr⟩
         have hx1 : Shake128x4 { states := r } M it.start.val := by
           intro j hj
           simp only
-          rw [sbl_states st.states r 4 (by rw [hr, List.map_take]) j hj hj, hst j hj,
+          rw [sbl_states8 st.states r 4 hr j hj (by omega), hst j hj,
             ← Function.iterate_succ_apply' keccakF, show (it.start.val - 1).succ = it.start.val by
               scalar_tac]
         step with shake128x4_squeeze_inner_spec _ M it.start (by omega) hx1 { start := 0#usize, «end» := 4#usize } out
@@ -1614,15 +1685,22 @@ theorem shake128x4_squeeze_spec (h : RunsSha3) (x : mid.sha3.SqueezingSponge4xSh
   unfold mid.sha3.SqueezingSponge4xShake128.squeeze
   step with shake128x4_squeeze_loop_spec h M { start := 0#usize, «end» := 3#usize } x output
     (by simp) (by simp) (by simpa using hx) (by intro j hj; simp [squeeze]) as ⟨st, out, hst, hout⟩
-  step with map_squeezing_new _ _ st.states as ⟨a, ha⟩
+  step as ⟨s0, hs0⟩
+  step as ⟨s1, hs1⟩
+  step as ⟨s2, hs2⟩
+  step as ⟨s3, hs3⟩
+  step with map_squeezing_new _ _ (Std.Array.make 4#usize [s0, s1, s2, s3]) as ⟨a, ha⟩
   intro j hj
+  have hsj : (Std.Array.make 4#usize [s0, s1, s2, s3]).val[j]! = st.states.val[j]! := by
+    interval_cases j <;> simp_all
   refine ⟨?_, ?_⟩
   · have := hout j hj
     rw [List.take_of_length_le (by simp [bv])] at this
     rw [this]; rfl
   · unfold Squeezing
-    rw [ha, getElem!_pos _ j (by simp; omega), List.getElem_map, ← getElem!_pos st.states.val j
-      (by simp; omega), hst j hj, ← Function.iterate_succ_apply' keccakF]
+    rw [ha, getElem!_pos _ j (by simp; omega), List.getElem_map,
+      ← getElem!_pos (Std.Array.make 4#usize [s0, s1, s2, s3]).val j (by simp; omega), hsj,
+      hst j hj, ← Function.iterate_succ_apply' keccakF]
     rfl
 
 /-! ### `shake256_batch` -/
@@ -1637,8 +1715,8 @@ abbrev shake256Absorbed (M : List Byte) : List Byte := absorb 136 zeros (keccakP
 
 theorem shake256_fill_spec {P : Usize} (inputs : Std.Array (Std.Array U8 40#usize) P)
     (M : Nat → List Byte) (hin : Shake256Inputs inputs M) (done : Usize) (n : Nat)
-    (hn : n ≤ 4) (hdn : done.val + n ≤ P.val)
-    (iter : core.ops.range.Range Usize) (a : Std.Array (Std.Array U64 25#usize) 4#usize)
+    (hn : n ≤ 8) (hdn : done.val + n ≤ P.val)
+    (iter : core.ops.range.Range Usize) (a : Std.Array (Std.Array U64 25#usize) 8#usize)
     (hs : iter.start.val ≤ n) (he : iter.end.val = n)
     (ha : ∀ j < iter.start.val, keccakF (sbl (a.val[j]!).val) = shake256Absorbed (M (done.val + j))) :
     mid.sha3.shake256_batch_loop0_loop0 iter inputs a done ⦃ r =>
@@ -1685,8 +1763,8 @@ theorem shake256_fill_spec {P : Usize} (inputs : Std.Array (Std.Array U8 40#usiz
       simpa [hN'] using hst
   · exact ⟨hs, he, ha⟩
 
-theorem shake256_store_spec {P : Usize} (states : Std.Array (Std.Array U64 25#usize) 4#usize)
-    (A : Nat → List Byte) (done : Usize) (n : Nat) (hn : n ≤ 4) (hdn : done.val + n ≤ P.val)
+theorem shake256_store_spec {P : Usize} (states : Std.Array (Std.Array U64 25#usize) 8#usize)
+    (A : Nat → List Byte) (done : Usize) (n : Nat) (hn : n ≤ 8) (hdn : done.val + n ≤ P.val)
     (hst : ∀ j < n, sbl (states.val[j]!).val = A (done.val + j))
     (iter : core.ops.range.Range Usize) (out : Std.Array (Std.Array U8 128#usize) P)
     (hs : iter.start.val ≤ n) (he : iter.end.val = n)
@@ -1728,7 +1806,7 @@ theorem shake256_store_spec {P : Usize} (states : Std.Array (Std.Array U64 25#us
 
 theorem shake256_batch_loop_spec (h : RunsSha3) {P : Usize}
     (inputs : Std.Array (Std.Array U8 40#usize) P) (M : Nat → List Byte) (hin : Shake256Inputs inputs M)
-    (outputs : Std.Array (Std.Array U8 128#usize) P) (states : Std.Array (Std.Array U64 25#usize) 4#usize)
+    (outputs : Std.Array (Std.Array U8 128#usize) P) (states : Std.Array (Std.Array U64 25#usize) 8#usize)
     (done : Usize) (hd : done.val ≤ P.val)
     (ho : ∀ i < done.val, bv (outputs.val[i]!).val = (shake256Absorbed (M i)).take 128) :
     mid.sha3.shake256_batch_loop0 inputs outputs states done ⦃ r =>
@@ -1745,26 +1823,15 @@ theorem shake256_batch_loop_spec (h : RunsSha3) {P : Usize}
       have hdP' : d.val < P.val := by scalar_tac
       step as ⟨i, hi⟩
       step as ⟨n, hn⟩
-      have hn' : n.val = min (P.val - d.val) 4 := by
+      have hn' : n.val = min (P.val - d.val) 8 := by
         rw [hn, core.cmp.impls.OrdUsize.min_val, hi]; rfl
       step with shake256_fill_spec inputs M hin d n.val (by omega) (by omega)
         { start := 0#usize, «end» := n } st (by simp) rfl (fun j hj => absurd hj (by simp))
         as ⟨s1, hs1⟩
       apply WP.spec_bind (Pₘ := fun r => ∀ j < n.val, sbl (r.val[j]!).val = shake256Absorbed (M (d.val + j)))
-      · have hn4 : n.val = 4 ∨ n.val = 3 ∨ n.val = 2 ∨ n.val = 1 := by omega
-        rcases hn4 with e | e | e | e <;> simp only [e]
-        · step with keccak4_f1600_spec h s1 as ⟨r, hr⟩
-          rename_i j hj
-          rw [sbl_states s1 r 4 (by rw [hr, List.map_take]) j (by omega) (by omega), hs1 j (by omega)]
-        · step with keccak_nof4_f1600_spec h 3#usize (by decide) s1 as ⟨r, hr⟩
-          rename_i j hj
-          rw [sbl_states s1 r 3 hr j (by omega) (by omega), hs1 j (by omega)]
-        · step with keccak_nof4_f1600_spec h 2#usize (by decide) s1 as ⟨r, hr⟩
-          rename_i j hj
-          rw [sbl_states s1 r 2 hr j (by omega) (by omega), hs1 j (by omega)]
-        · step with keccak_nof4_f1600_spec h 1#usize (by decide) s1 as ⟨r, hr⟩
-          rename_i j hj
-          rw [sbl_states s1 r 1 hr j (by omega) (by omega), hs1 j (by omega)]
+      · step with keccak_nof8_f1600_spec h n ⟨by omega, by omega⟩ s1 as ⟨r, hr⟩
+        rename_i j hj
+        rw [sbl_states8 s1 r n.val hr j (by omega) (by omega), hs1 j (by omega)]
       · intro s2 hs2
         step with shake256_store_spec s2 (fun i => shake256Absorbed (M i)) d n.val (by omega)
           (by omega) hs2 { start := 0#usize, «end» := n } o1 (by simp) rfl (by simpa using ho)
@@ -2039,42 +2106,42 @@ theorem shake_read_spec (h : RunsSha3) {R : Usize} (hR : 8 ≤ R.val ∧ R.val <
         rw [hwhole, hi4, Nat.mul_comm] at hwe
         rw [Nat.mul_add]; omega
 
-/-! ### `Shake4x` -/
+/-! ### `Shake8x` -/
 
 /-- The state of SHAKE at rate `R` on `M` once absorbed. -/
 abbrev shakeAbsorbed (R : Nat) (M : List Byte) : List Byte :=
   absorb R zeros (keccakPad R shakePad M)
 
-/-- Up to four SHAKE instances at rate `R`, lane `j` on `M j`, that have
+/-- Up to eight SHAKE instances at rate `R`, lane `j` on `M j`, that have
 squeezed `k` blocks: the Keccak-f each lane owes yields block `k`. -/
-def Squeezing4 {R : Usize} (x : mid.sha3.Shake4x R) (M : Nat → List Byte) (k : Nat) : Prop :=
-  1 ≤ x.lanes.val ∧ x.lanes.val ≤ 4 ∧
+def Squeezing8 {R : Usize} (x : mid.sha3.Shake8x R) (M : Nat → List Byte) (k : Nat) : Prop :=
+  1 ≤ x.lanes.val ∧ x.lanes.val ≤ 8 ∧
     ∀ j < x.lanes.val, keccakF (sbl (x.states.val[j]!).val) = keccakF^[k] (shakeAbsorbed R.val (M j))
 
-theorem shake4x_new_loop_spec (R : Usize) (hR : 8 ≤ R.val ∧ R.val < 200 ∧ R.val % 8 = 0)
-    {LEN : Usize} (hLEN : LEN.val < R.val) (inputs : Slice (Std.Array U8 LEN)) (hn4 : inputs.length ≤ 4)
-    (iter : core.ops.range.Range Usize) (a : Std.Array (Std.Array U64 25#usize) 4#usize)
+theorem shake8x_new_loop_spec (R : Usize) (hR : 8 ≤ R.val ∧ R.val < 200 ∧ R.val % 8 = 0)
+    {LEN : Usize} (hLEN : LEN.val < R.val) (inputs : Slice (Std.Array U8 LEN)) (hn8 : inputs.length ≤ 8)
+    (iter : core.ops.range.Range Usize) (a : Std.Array (Std.Array U64 25#usize) 8#usize)
     (hs : iter.start.val ≤ inputs.length) (he : iter.end.val = inputs.length)
-    (hz : ∀ j, iter.start.val ≤ j → j < 4 → sbl (a.val[j]!).val = zeros)
+    (hz : ∀ j, iter.start.val ≤ j → j < 8 → sbl (a.val[j]!).val = zeros)
     (ha : ∀ j < iter.start.val,
       keccakF (sbl (a.val[j]!).val) = shakeAbsorbed R.val (bv (inputs.val[j]!).val)) :
-    mid.sha3.Shake4x.new_loop R iter inputs a ⦃ r =>
+    mid.sha3.Shake8x.new_loop R iter inputs a ⦃ r =>
       ∀ j < inputs.length,
         keccakF (sbl (r.val[j]!).val) = shakeAbsorbed R.val (bv (inputs.val[j]!).val) ⦄ := by
-  unfold mid.sha3.Shake4x.new_loop
+  unfold mid.sha3.Shake8x.new_loop
   apply loop.spec_decr_nat (fun x => inputs.length - x.1.start.val)
     (fun x => x.1.start.val ≤ inputs.length ∧ x.1.end.val = inputs.length ∧
-      (∀ j, x.1.start.val ≤ j → j < 4 → sbl (x.2.val[j]!).val = zeros) ∧
+      (∀ j, x.1.start.val ≤ j → j < 8 → sbl (x.2.val[j]!).val = zeros) ∧
       ∀ j < x.1.start.val,
         keccakF (sbl (x.2.val[j]!).val) = shakeAbsorbed R.val (bv (inputs.val[j]!).val))
   · rintro ⟨it, st⟩ ⟨hs, he, hz, hst⟩
     simp only at hs he hz hst ⊢
-    unfold mid.sha3.Shake4x.new_loop.body
+    unfold mid.sha3.Shake8x.new_loop.body
     by_cases hlt : it.start.val < it.end.val
     · step with core.iter.range.IteratorRange.next_Usize_some_spec as ⟨o, it', ho, hst', hen⟩
       subst ho
       have hen' : it'.end.val = it.end.val := by rw [hen]
-      have hj4 : it.start.val < 4 := by omega
+      have hj8 : it.start.val < 8 := by omega
       step as ⟨a0, back, ha0, hback⟩
       step as ⟨a1, ha1⟩
       step as ⟨sl, hsl⟩
@@ -2090,7 +2157,7 @@ theorem shake4x_new_loop_spec (R : Usize) (hR : 8 ≤ R.val ∧ R.val < 200 ∧ 
             omega)]
         · rw [ha3, ← getElem!_pos (back a2).val it.start.val (by simp; omega), hback,
             array_set_getElem! _ _ _ _ (by simp; omega), ite_eq_left rfl, ha2, ha0,
-            ← getElem!_pos st.val it.start.val (by simp; omega), hz _ (le_refl _) hj4]
+            ← getElem!_pos st.val it.start.val (by simp; omega), hz _ (le_refl _) hj8]
           simp [absorb, blocks_nil]
       step with sponge_pad_spec R 31#u8 hR a3 LEN _ hm as ⟨a4, ha4⟩
       refine ⟨by omega, by omega, ?_, ?_, by omega⟩
@@ -2111,19 +2178,19 @@ theorem shake4x_new_loop_spec (R : Usize) (hR : 8 ≤ R.val ∧ R.val < 200 ∧ 
       exact hst j (by omega)
   · exact ⟨hs, he, hz, ha⟩
 
-/-- `Shake4x::new` absorbs each input into its own lane. -/
-theorem shake4x_new_spec (R : Usize) (hR : 8 ≤ R.val ∧ R.val < 200 ∧ R.val % 8 = 0)
+/-- `Shake8x::new` absorbs each input into its own lane. -/
+theorem shake8x_new_spec (R : Usize) (hR : 8 ≤ R.val ∧ R.val < 200 ∧ R.val % 8 = 0)
     {LEN : Usize} (hLEN : LEN.val < R.val) (inputs : Slice (Std.Array U8 LEN))
-    (hn : 1 ≤ inputs.length ∧ inputs.length ≤ 4) :
-    mid.sha3.Shake4x.new R inputs ⦃ x =>
-      x.lanes.val = inputs.length ∧ Squeezing4 x (fun j => bv (inputs.val[j]!).val) 0 ⦄ := by
-  unfold mid.sha3.Shake4x.new
+    (hn : 1 ≤ inputs.length ∧ inputs.length ≤ 8) :
+    mid.sha3.Shake8x.new R inputs ⦃ x =>
+      x.lanes.val = inputs.length ∧ Squeezing8 x (fun j => bv (inputs.val[j]!).val) 0 ⦄ := by
+  unfold mid.sha3.Shake8x.new
   have hlen : inputs.len.val = inputs.length := by simp [Slice.length]
   step*
-  step with shake4x_new_loop_spec R hR hLEN inputs hn.2 { start := 0#usize, «end» := inputs.len } _
+  step with shake8x_new_loop_spec R hR hLEN inputs hn.2 { start := 0#usize, «end» := inputs.len } _
     (by simp) hlen (fun j _ hj => by
-      have : (Std.Array.repeat 4#usize (Std.Array.repeat 25#usize 0#u64)).val =
-        List.replicate 4 (Std.Array.repeat 25#usize 0#u64) := rfl
+      have : (Std.Array.repeat 8#usize (Std.Array.repeat 25#usize 0#u64)).val =
+        List.replicate 8 (Std.Array.repeat 25#usize 0#u64) := rfl
       rw [this, getElem!_pos _ j (by simp; omega), List.getElem_replicate, sbl_zero])
     (fun j hj => absurd hj (by simp)) as ⟨st, hst⟩
   refine ⟨hlen, by simp only; omega, by simp only; omega, fun j hj => ?_⟩
@@ -2144,34 +2211,34 @@ theorem sponge_block (R k b : Nat) (hR : 0 < R ∧ R ≤ 200) (d : Byte) (M : Li
     squeeze_block R R _ (le_refl _) (by rw [length_iterate_keccakF _ _ hS]; omega)]
 
 /-- Each lane's output in use holds its first `n j` bytes of SHAKE from block `k`. -/
-def ShakeOut4 {N : Usize} (out : Std.Array (Std.Array U8 N) 4#usize) (R : Nat)
+def ShakeOut8 {N : Usize} (out : Std.Array (Std.Array U8 N) 8#usize) (R : Nat)
     (M : Nat → List Byte) (lanes k : Nat) (n : Nat → Nat) : Prop :=
   ∀ j < lanes,
     (bv (out.val[j]!).val).take (n j) = (sponge R shakePad (M j) (R * k + n j)).drop (R * k)
 
-theorem shake4x_squeeze_inner_spec {R N : Usize} (hR : 8 ≤ R.val ∧ R.val < 200 ∧ R.val % 8 = 0)
-    (a : Std.Array (Std.Array U64 25#usize) 4#usize) (M : Nat → List Byte) (lanes k : Nat)
-    (hl : lanes ≤ 4) (b : Usize) (hb : R.val * b.val + R.val ≤ N.val)
+theorem shake8x_squeeze_inner_spec {R N : Usize} (hR : 8 ≤ R.val ∧ R.val < 200 ∧ R.val % 8 = 0)
+    (a : Std.Array (Std.Array U64 25#usize) 8#usize) (M : Nat → List Byte) (lanes k : Nat)
+    (hl : lanes ≤ 8) (b : Usize) (hb : R.val * b.val + R.val ≤ N.val)
     (ha : ∀ j < lanes, sbl (a.val[j]!).val = keccakF^[k + b.val] (shakeAbsorbed R.val (M j)))
-    (iter : core.ops.range.Range Usize) (out : Std.Array (Std.Array U8 N) 4#usize)
+    (iter : core.ops.range.Range Usize) (out : Std.Array (Std.Array U8 N) 8#usize)
     (hs : iter.start.val ≤ lanes) (he : iter.end.val = lanes)
-    (ho : ShakeOut4 out R.val M lanes k fun j =>
+    (ho : ShakeOut8 out R.val M lanes k fun j =>
       R.val * b.val + if j < iter.start.val then R.val else 0) :
-    mid.sha3.Shake4x.squeeze_loop0_loop0 R iter a out b ⦃ r =>
-      ShakeOut4 r R.val M lanes k fun _ => R.val * b.val + R.val ⦄ := by
-  unfold mid.sha3.Shake4x.squeeze_loop0_loop0
+    mid.sha3.Shake8x.squeeze_loop0_loop0 R iter a out b ⦃ r =>
+      ShakeOut8 r R.val M lanes k fun _ => R.val * b.val + R.val ⦄ := by
+  unfold mid.sha3.Shake8x.squeeze_loop0_loop0
   apply loop.spec_decr_nat (fun y => lanes - y.1.start.val)
     (fun y => y.1.start.val ≤ lanes ∧ y.1.end.val = lanes ∧
-      ShakeOut4 y.2 R.val M lanes k fun j =>
+      ShakeOut8 y.2 R.val M lanes k fun j =>
         R.val * b.val + if j < y.1.start.val then R.val else 0)
   · rintro ⟨it, o⟩ ⟨hs, he, hst⟩
     simp only at hs he hst ⊢
-    unfold mid.sha3.Shake4x.squeeze_loop0_loop0.body
+    unfold mid.sha3.Shake8x.squeeze_loop0_loop0.body
     by_cases hlt : it.start.val < it.end.val
     · step with core.iter.range.IteratorRange.next_Usize_some_spec as ⟨oj, it', ho, hst', hen⟩
       subst ho
       have hen' : it'.end.val = it.end.val := by rw [hen]
-      have hj4 : it.start.val < 4 := by omega
+      have hj8 : it.start.val < 8 := by omega
       step as ⟨a1, ha1⟩
       step as ⟨a2, back, ha2, hback⟩
       have hNmax : N.val ≤ Usize.max := by scalar_tac
@@ -2223,24 +2290,24 @@ theorem shake4x_squeeze_inner_spec {R N : Usize} (hR : 8 ≤ R.val ∧ R.val < 2
       exact this
   · exact ⟨hs, he, ho⟩
 
-theorem shake4x_squeeze_loop_spec (h : RunsSha3) {R N : Usize}
+theorem shake8x_squeeze_loop_spec (h : RunsSha3) {R N : Usize}
     (hR : 8 ≤ R.val ∧ R.val < 200 ∧ R.val % 8 = 0) (M : Nat → List Byte) (lanes k : Nat)
-    (iter : core.ops.range.Range Usize) (x : mid.sha3.Shake4x R)
-    (out : Std.Array (Std.Array U8 N) 4#usize) (he : iter.end.val = N.val / R.val)
+    (iter : core.ops.range.Range Usize) (x : mid.sha3.Shake8x R)
+    (out : Std.Array (Std.Array U8 N) 8#usize) (he : iter.end.val = N.val / R.val)
     (hs : iter.start.val ≤ N.val / R.val) (hl : x.lanes.val = lanes)
-    (hx : Squeezing4 x M (k + iter.start.val))
-    (ho : ShakeOut4 out R.val M lanes k fun _ => R.val * iter.start.val) :
-    mid.sha3.Shake4x.squeeze_loop0 iter x out ⦃ r =>
-      r.1.lanes.val = lanes ∧ Squeezing4 r.1 M (k + N.val / R.val) ∧
-        ShakeOut4 r.2 R.val M lanes k fun _ => R.val * (N.val / R.val) ⦄ := by
-  unfold mid.sha3.Shake4x.squeeze_loop0
+    (hx : Squeezing8 x M (k + iter.start.val))
+    (ho : ShakeOut8 out R.val M lanes k fun _ => R.val * iter.start.val) :
+    mid.sha3.Shake8x.squeeze_loop0 iter x out ⦃ r =>
+      r.1.lanes.val = lanes ∧ Squeezing8 r.1 M (k + N.val / R.val) ∧
+        ShakeOut8 r.2 R.val M lanes k fun _ => R.val * (N.val / R.val) ⦄ := by
+  unfold mid.sha3.Shake8x.squeeze_loop0
   apply loop.spec_decr_nat (fun y => N.val / R.val - y.1.start.val)
     (fun y => y.1.start.val ≤ N.val / R.val ∧ y.1.end.val = N.val / R.val ∧
-      y.2.1.lanes.val = lanes ∧ Squeezing4 y.2.1 M (k + y.1.start.val) ∧
-      ShakeOut4 y.2.2 R.val M lanes k fun _ => R.val * y.1.start.val)
+      y.2.1.lanes.val = lanes ∧ Squeezing8 y.2.1 M (k + y.1.start.val) ∧
+      ShakeOut8 y.2.2 R.val M lanes k fun _ => R.val * y.1.start.val)
   · rintro ⟨it, st, o⟩ ⟨hs, he, hl, hst, hout⟩
     simp only at hs he hl hst hout ⊢
-    unfold mid.sha3.Shake4x.squeeze_loop0.body
+    unfold mid.sha3.Shake8x.squeeze_loop0.body
     obtain ⟨hl1, hl4, hsq⟩ := hst
     by_cases hlt : it.start.val < it.end.val
     · step with core.iter.range.IteratorRange.next_Usize_some_spec as ⟨ob, it', ho, hst', hen⟩
@@ -2254,24 +2321,11 @@ theorem shake4x_squeeze_loop_spec (h : RunsSha3) {R N : Usize}
         rw [Nat.mul_add, Nat.mul_one] at this; omega
       apply WP.spec_bind (Pₘ := fun a => ∀ j < lanes,
         sbl (a.val[j]!).val = keccakF^[k + it.start.val] (shakeAbsorbed R.val (M j)))
-      · have hn4 : st.lanes.val = 4 ∨ st.lanes.val = 3 ∨ st.lanes.val = 2 ∨ st.lanes.val = 1 := by
-          omega
-        rcases hn4 with e | e | e | e <;> simp only [e]
-        · step with keccak4_f1600_spec h st.states as ⟨r, hr⟩
-          rename_i j hj
-          rw [sbl_states st.states r 4 (by rw [hr, List.map_take]) j (by omega) (by omega),
-            hsq j (by omega)]
-        · step with keccak_nof4_f1600_spec h 3#usize (by decide) st.states as ⟨r, hr⟩
-          rename_i j hj
-          rw [sbl_states st.states r 3 hr j (by omega) (by omega), hsq j (by omega)]
-        · step with keccak_nof4_f1600_spec h 2#usize (by decide) st.states as ⟨r, hr⟩
-          rename_i j hj
-          rw [sbl_states st.states r 2 hr j (by omega) (by omega), hsq j (by omega)]
-        · step with keccak_nof4_f1600_spec h 1#usize (by decide) st.states as ⟨r, hr⟩
-          rename_i j hj
-          rw [sbl_states st.states r 1 hr j (by omega) (by omega), hsq j (by omega)]
+      · step with keccak_nof8_f1600_spec h st.lanes ⟨hl1, hl4⟩ st.states as ⟨r, hr⟩
+        rename_i j hj
+        rw [sbl_states8 st.states r st.lanes.val hr j (by omega) (by omega), hsq j (by omega)]
       · intro a ha
-        step with shake4x_squeeze_inner_spec hR a M lanes k (by omega) it.start hbN ha
+        step with shake8x_squeeze_inner_spec hR a M lanes k (by omega) it.start hbN ha
           { start := 0#usize, «end» := st.lanes } o (by simp) hl (by
             intro j hj; simpa using hout j hj) as ⟨o2, ho2⟩
         refine ⟨by omega, by omega, hl, ⟨hl1, hl4, ?_⟩, ?_, by omega⟩
@@ -2288,22 +2342,22 @@ theorem shake4x_squeeze_loop_spec (h : RunsSha3) {R N : Usize}
       exact ⟨hl, ⟨hl1, hl4, hsq⟩, hout⟩
   · exact ⟨hs, he, hl, hx, ho⟩
 
-/-- `Shake4x::squeeze` writes each lane's next `N` bytes of SHAKE, a whole
+/-- `Shake8x::squeeze` writes each lane's next `N` bytes of SHAKE, a whole
 number of blocks, into its output. -/
-theorem shake4x_squeeze_spec (h : RunsSha3) {R N : Usize}
+theorem shake8x_squeeze_spec (h : RunsSha3) {R N : Usize}
     (hR : 8 ≤ R.val ∧ R.val < 200 ∧ R.val % 8 = 0) (hN : N.val % R.val = 0)
-    (x : mid.sha3.Shake4x R) (M : Nat → List Byte) (k : Nat) (hx : Squeezing4 x M k)
-    (outputs : Std.Array (Std.Array U8 N) 4#usize) :
-    mid.sha3.Shake4x.squeeze x outputs ⦃ r =>
-      r.1.lanes = x.lanes ∧ Squeezing4 r.1 M (k + N.val / R.val) ∧
+    (x : mid.sha3.Shake8x R) (M : Nat → List Byte) (k : Nat) (hx : Squeezing8 x M k)
+    (outputs : Std.Array (Std.Array U8 N) 8#usize) :
+    mid.sha3.Shake8x.squeeze x outputs ⦃ r =>
+      r.1.lanes = x.lanes ∧ Squeezing8 r.1 M (k + N.val / R.val) ∧
         ∀ j < x.lanes.val,
           bv (r.2.val[j]!).val = (sponge R.val shakePad (M j) (R.val * k + N.val)).drop (R.val * k) ⦄ := by
-  unfold mid.sha3.Shake4x.squeeze
+  unfold mid.sha3.Shake8x.squeeze
   step as ⟨b, hb⟩
   step with massert_spec (b = true) (by rw [hb]; simpa using hN)
   step with sha3_assert_held_spec h
   step as ⟨n, hn⟩
-  step with shake4x_squeeze_loop_spec h hR M x.lanes.val k { start := 0#usize, «end» := n } x
+  step with shake8x_squeeze_loop_spec h hR M x.lanes.val k { start := 0#usize, «end» := n } x
     outputs (by simp [hn]) (by simp) rfl (by simpa using hx) (by
       intro j hj; simp [sponge, length_squeeze]) as ⟨x', hl', hx', ho'⟩
   refine ⟨UScalar.eq_of_val_eq hl', hx', fun j hj => ?_⟩

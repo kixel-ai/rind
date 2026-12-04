@@ -4,6 +4,7 @@
 use core::{arch::x86_64::*, ops::Range};
 
 use super::cpu::HaveAvx512ForMlKem;
+use super::sha3_keccak8_f1600::{RC, keccak8_f1600};
 
 pub(crate) fn mlkem_sample_poly_ntt_8x(
     inputs: &[[u8; 40]; 8],
@@ -18,6 +19,12 @@ pub(crate) fn mlkem_sample_poly_ntt_8x(
     }
 }
 
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    clippy::unwrap_used,
+    reason = "i < 5, so each word i * 8..(i + 1) * 8 lies within an input's 40 bytes, and left <= 256"
+)]
 #[target_feature(enable = "avx512f,avx512bw,avx512vbmi,avx512vbmi2")]
 unsafe fn sample_poly_ntt_8x_avx512(
     inputs: &[[u8; 40]; 8],
@@ -51,11 +58,11 @@ unsafe fn sample_poly_ntt_8x_avx512(
     // Like the generic version, we generate three squeezes of data to
     // sample coefficients from.  This gives up to 336 candidates for 256 output
     // coefficients.
-    _sha3_keccak8_f1600(&mut keccak_states, &RC);
+    keccak8_f1600(&mut keccak_states, &RC);
     _squeeze_rate_and_reject(&keccak_states, outputs, &mut left);
-    _sha3_keccak8_f1600(&mut keccak_states, &RC);
+    keccak8_f1600(&mut keccak_states, &RC);
     _squeeze_rate_and_reject(&keccak_states, outputs, &mut left);
-    _sha3_keccak8_f1600(&mut keccak_states, &RC);
+    keccak8_f1600(&mut keccak_states, &RC);
     _squeeze_rate_and_reject(&keccak_states, outputs, &mut left);
 
     for (i, (left, output)) in left
@@ -70,124 +77,14 @@ unsafe fn sample_poly_ntt_8x_avx512(
     }
 }
 
-#[target_feature(enable = "avx512f")]
-fn _sha3_keccak8_f1600(state: &mut [__m512i; 25], rc: &[u64; 24]) {
-    for round_constant in rc {
-        // Theta step.
-        //
-        // Compute the column parities C[x], then fold D[x] = C[x-1] ^ ROL(C[x+1], 1)
-        // into every lane of column x.  This is fused with the rho and pi steps below.
-        let mut c = [_mm512_setzero_si512(); 5];
-        for x in 0..5 {
-            c[x] = xor3(
-                xor3(state[x], state[x + 5], state[x + 10]),
-                state[x + 15],
-                state[x + 20],
-            );
-        }
-
-        let mut c_rotated = [_mm512_setzero_si512(); 5];
-        for x in 0..5 {
-            c_rotated[x] = rotate_left(c[x], 1);
-        }
-
-        // Rho and Pi steps.
-        //
-        // Rotate each lane by its rho offset and scatter it to its pi position
-        // B[y, 2x + 3y] = ROL(A[x, y], RHO[x][y]).
-        let mut b = [_mm512_setzero_si512(); 25];
-        for x in 0..5 {
-            for y in 0..5 {
-                let lane = xor3(state[x + 5 * y], c[(x + 4) % 5], c_rotated[(x + 1) % 5]);
-                b[y + 5 * ((2 * x + 3 * y) % 5)] = rotate_left(lane, RHO[x][y]);
-            }
-        }
-
-        // Chi step.
-        //
-        // A[x, y] = B[x, y] ^ ((~B[x+1, y]) & B[x+2, y]).
-        for x in 0..5 {
-            for y in 0..5 {
-                state[x + 5 * y] =
-                    xor_andnot(b[x + 5 * y], b[(x + 1) % 5 + 5 * y], b[(x + 2) % 5 + 5 * y]);
-            }
-        }
-
-        // Iota step.
-        state[0] = xor(state[0], _mm512_set1_epi64(*round_constant as i64));
-    }
-}
-
-/// Rotation offsets for the rho step, indexed `RHO[x][y]`.
-static RHO: [[i32; 5]; 5] = [
-    [0, 36, 3, 41, 18],
-    [1, 44, 10, 45, 2],
-    [62, 6, 43, 15, 61],
-    [28, 55, 25, 21, 56],
-    [27, 20, 39, 8, 14],
-];
-
-const RC: [u64; 24] = [
-    0x00000000_00000001,
-    0x00000000_00008082,
-    0x80000000_0000808A,
-    0x80000000_80008000,
-    0x00000000_0000808B,
-    0x00000000_80000001,
-    0x80000000_80008081,
-    0x80000000_00008009,
-    0x00000000_0000008A,
-    0x00000000_00000088,
-    0x00000000_80008009,
-    0x00000000_8000000A,
-    0x00000000_8000808B,
-    0x80000000_0000008B,
-    0x80000000_00008089,
-    0x80000000_00008003,
-    0x80000000_00008002,
-    0x80000000_00000080,
-    0x00000000_0000800A,
-    0x80000000_8000000A,
-    0x80000000_80008081,
-    0x80000000_00008080,
-    0x00000000_80000001,
-    0x80000000_80008008,
-];
-
-#[inline]
-#[target_feature(enable = "avx512f")]
-fn xor(a: __m512i, b: __m512i) -> __m512i {
-    _mm512_xor_si512(a, b)
-}
-
-/// `a ^ b ^ c`
-#[inline]
-#[target_feature(enable = "avx512f")]
-fn xor3(a: __m512i, b: __m512i, c: __m512i) -> __m512i {
-    _mm512_ternarylogic_epi64::<0x96>(a, b, c)
-}
-
-/// `a ^ (!b & c)`
-#[inline]
-#[target_feature(enable = "avx512f")]
-fn xor_andnot(a: __m512i, b: __m512i, c: __m512i) -> __m512i {
-    _mm512_ternarylogic_epi64::<0xd2>(a, b, c)
-}
-
-/// Rotate each 64-bit lane of `x` left by `n` bits, where `n` is in `0..64`.
-#[inline]
-#[target_feature(enable = "avx512f")]
-fn rotate_left(x: __m512i, n: i32) -> __m512i {
-    _mm512_or_si512(
-        _mm512_sllv_epi64(x, _mm512_set1_epi64(n as i64)),
-        _mm512_srlv_epi64(x, _mm512_set1_epi64((64 - n) as i64)),
-    )
-}
-
 /// Extract a single keccak state from the 8-way `states`, where `index` is in `0..8`.
 ///
 /// `states[lane]` holds `lane` for all eight states, so the result collects the
 /// `index`th 64-bit word of each lane.
+#[expect(
+    clippy::indexing_slicing,
+    reason = "lane < 25 = states.len(), and callers pass index < 8 = words.len()"
+)]
 #[target_feature(enable = "avx512f")]
 fn extract_state(states: &[__m512i; 25], index: usize) -> [u64; 25] {
     let mut r = [0u64; 25];
@@ -204,6 +101,12 @@ fn extract_state(states: &[__m512i; 25], index: usize) -> [u64; 25] {
 ///
 /// `left` indicates how many items in each polynomial in `output` remains unwritten.
 /// It should be updated to indicate how many were written.
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "lane < RATE_WORDS < 25 and i < 8; offset < RATE_BYTES, which bytes pads by 64; \
+              used <= 256 and take <= 256 - used, so take and valid are shifts under 64"
+)]
 #[target_feature(enable = "avx512f,avx512bw,avx512vbmi,avx512vbmi2")]
 fn _squeeze_rate_and_reject(
     state: &[__m512i; 25],
@@ -305,6 +208,10 @@ const GROUP_BYTES: usize = GROUP_CANDIDATES / 2 * 3;
 ///
 /// Lane `k` (where `j = k / 2`) takes bytes `3j` and `3j + 1` when `k` is even,
 /// or `3j + 1` and `3j + 2` when it is odd.
+#[expect(
+    clippy::indexing_slicing,
+    reason = "const-evaluated, where an index out of bounds fails to compile"
+)]
 static SPREAD: [u8; 64] = {
     let mut r = [0u8; 64];
     let mut k = 0;

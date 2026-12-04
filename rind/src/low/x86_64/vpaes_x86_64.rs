@@ -16,6 +16,7 @@ use crate::low;
 /// An expanded AES-128, AES-192, or AES-256 encryption key, in vpaes's own format:
 /// aws-lc's `AES_KEY`.
 #[repr(C, align(16))]
+#[derive(Clone)]
 pub(crate) struct VpaesKey {
     rd_key: [u32; 60],
     rounds: u32,
@@ -41,6 +42,10 @@ impl VpaesKey {
 
     /// The key's length in bytes, from the `nbits / 32 + 5` rounds that
     /// `vpaes_set_encrypt_key` stores.
+    #[expect(
+        clippy::arithmetic_side_effects,
+        reason = "a 128-, 192-, or 256-bit key stores 9, 11, or 13 rounds"
+    )]
     pub(crate) fn key_len(&self) -> usize {
         (self.rounds as usize - 5) * 4
     }
@@ -62,14 +67,15 @@ impl VpaesKey {
     /// The counter blocks are `ivec`, then `ivec` with its last four bytes,
     /// a big-endian counter, incremented with 32-bit wrapping.
     pub(crate) fn ctr32(&self, ivec: &[u8; 16], inout: &mut [[u8; 16]]) {
+        let io = inout.as_mut_ptr().cast::<u8>();
         // SAFETY: `inout` is `inout.len()` readable and writable blocks, which
         // aws-lc allows to alias, and `self` an expanded key, which only a
         // `HaveSsse3` token builds. The routine returns at once for zero
         // blocks.
         unsafe {
             asm_call!(unsafe extern "sysv64" vpaes_ctr32_encrypt_blocks(
-                inout.as_ptr().cast(),
-                inout.as_mut_ptr().cast(),
+                io,
+                io,
                 inout.len(),
                 self,
                 ivec,
@@ -121,12 +127,11 @@ impl VpaesDecKey {
 
     /// Decrypts one block in place.
     pub(crate) fn decrypt_block(&self, inout: &mut [u8; 16]) {
+        let io = inout.as_mut_ptr();
         // SAFETY: `inout` is one readable and writable block, which aws-lc
         // allows to alias, and `self` an expanded decryption key, which only a
         // `HaveSsse3` token builds.
-        unsafe {
-            asm_call!(unsafe extern "sysv64" vpaes_decrypt(inout.as_ptr(), inout.as_mut_ptr(), self))
-        }
+        unsafe { asm_call!(unsafe extern "sysv64" vpaes_decrypt(io, io, self)) }
     }
 
     /// Decrypts whole blocks in place in CBC mode, the first chained from
@@ -152,15 +157,20 @@ impl low::generic::zeroise::Zeroable for VpaesDecKey {}
 /// # Safety
 ///
 /// `key` must be that key, which only a `HaveSsse3` token builds.
+#[expect(
+    clippy::arithmetic_side_effects,
+    reason = "blocks is in memory, so its 16 * len bytes fit in usize"
+)]
 unsafe fn cbc(blocks: &mut [[u8; 16]], key: *const u8, iv: &[u8; 16], enc: i32) {
     // The routine leaves the next IV here; CBC callers here start afresh.
     let mut ivec = *iv;
+    let io = blocks.as_mut_ptr().cast::<u8>();
     // SAFETY: `blocks` is `16 * blocks.len()` readable and writable bytes,
     // which aws-lc allows to alias, and the caller vouches for `key`.
     unsafe {
         asm_call!(unsafe extern "sysv64" vpaes_cbc_encrypt(
-            blocks.as_ptr().cast(),
-            blocks.as_mut_ptr().cast(),
+            io,
+            io,
             16 * blocks.len(),
             key,
             &mut ivec,

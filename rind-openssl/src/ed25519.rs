@@ -139,9 +139,10 @@ impl Kind for Ed25519 {
     }
 }
 
-static GETTABLE: [Param; 7] = [
+static GETTABLE: [Param; 8] = [
     Param::describe(Some(c"bits"), INTEGER, size_of::<c_int>()),
     Param::describe(Some(c"security-bits"), INTEGER, size_of::<c_int>()),
+    Param::describe(Some(c"security-category"), INTEGER, size_of::<c_int>()),
     Param::describe(Some(c"max-size"), INTEGER, size_of::<c_int>()),
     Param::describe(Some(c"mandatory-digest"), UTF8_STRING, 0),
     Param::describe(Some(c"pub"), OCTET_STRING, 0),

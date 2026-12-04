@@ -2,7 +2,9 @@
   description = "rind - pure-Rust cryptography for MoQ";
 
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
+    # quest's nixpkgs, so every repository's dev shell gets the same C compiler and mbx
+    # shares build scripts, proc-macros, and the crates built on them across repositories.
+    nixpkgs.follows = "quest/nixpkgs";
     flake-utils.url = "github:numtide/flake-utils";
     rust-overlay = {
       url = "github:oxalica/rust-overlay";
@@ -11,10 +13,16 @@
     # The quest CLI, which also serves the quest guide and skills the stubs in
     # .claude/skills call. Bump the rev to upgrade them.
     quest = {
-      url = "github:moq-dev/quest";
-      inputs.nixpkgs.follows = "nixpkgs";
+      url = "github:kixel-ai/quest";
       inputs.flake-utils.follows = "flake-utils";
     };
+    # swole, which runs rind-bench's benchmarks: it counts the weekly bench's
+    # instructions under the Valgrind its own nixpkgs pins, and times the
+    # native rows and the benchmark report's hosts. Bumping the rev can move
+    # every count, and a new Valgrind starts new series: keep its nixpkgs, not
+    # ours. rind-bench/Cargo.toml pins its `swole` harness: move both together,
+    # and check admin/bench-report's SWOLE_BENCH_FLAGS still match its bench.rs.
+    swole.url = "github:kixel-ai/swole/b031d30e870b4925e5dd44deece539e0ebad8f75";
   };
 
   outputs =
@@ -23,6 +31,7 @@
       flake-utils,
       rust-overlay,
       quest,
+      swole,
       ...
     }:
     flake-utils.lib.eachSystem
@@ -103,16 +112,6 @@
             };
           };
 
-          timing-shell = {
-            packages = [
-              rust-stable.minimal
-              # admin/timing finds the binary cargo built.
-              pkgs.jq
-            ]
-            # taskset pins the tests to one core.
-            ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [ pkgs.util-linux ];
-          };
-
           # rind itself builds for armv7 without C. Only its tests need this
           # ARM C toolchain, for the aws-lc-rs dev-dependency they check
           # against, so it lives in `devShells.armv7` and nothing rind ships
@@ -131,6 +130,7 @@
               })
               armv7-cc
               pkgs.qemu-user
+              pkgs.cargo-nextest
             ]
             # sh/armv7.sh asks setarch whether the host runs AArch32 code.
             ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [ pkgs.util-linux ];
@@ -167,13 +167,14 @@
               lower = builtins.replaceStrings [ "-" ] [ "_" ] target;
               native = pkgs.stdenv.hostPlatform.canExecute cross.stdenv.hostPlatform;
             in
-            pkgs.mkShell {
+            mkDevShell {
               packages = [
                 (rust-stable.minimal.override {
                   extensions = [ "clippy" ];
                   targets = [ target ];
                 })
                 cc
+                pkgs.cargo-nextest
               ]
               ++ pkgs.lib.optional (!native) pkgs.qemu-user;
 
@@ -243,11 +244,11 @@
             installPhase = "install -D ct-qemu-plugin.so $out/lib/ct-qemu-plugin.so";
           };
 
-          # OpenSSL's `evp_test` and its X25519 and Ed25519 data, from the
-          # source of the OpenSSL the dev shell has. `sh/openssl.sh` runs them
-          # with rind-openssl loaded and preferred. A static build, so the
-          # test runs the library it was built with, and the default provider
-          # inside it.
+          # OpenSSL's `evp_test` and its X25519, Ed25519, ML-KEM, ML-DSA, ECDSA,
+          # and ECDH data, from the source of the OpenSSL the dev shell has.
+          # `sh/openssl.sh` runs them with rind-openssl loaded and preferred.
+          # A static build, so the test runs the library it was built with,
+          # and the default provider inside it.
           openssl-evp-test = pkgs.stdenv.mkDerivation {
             pname = "openssl-evp-test";
             inherit (pkgs.openssl) version src;
@@ -260,7 +261,8 @@
             '';
             installPhase = ''
               install -D test/evp_test $out/bin/evp_test
-              install -D -t $out/share/evp_test test/recipes/30-test_evp_data/evppkey_{ecx,ecx_sigalg,ecx_kem,mismatch_ecx}.txt
+              install -D -t $out/share/evp_test test/recipes/30-test_evp_data/evppkey_{ecx,ecx_sigalg,ecx_kem,mismatch_ecx,ecc,ecdh,ecdsa,ecdsa_sigalg,mismatch}.txt
+              install -D -t $out/share/evp_test test/recipes/30-test_evp_data/evppkey_ml_{kem,dsa}_*.txt
             '';
           };
 
@@ -335,14 +337,15 @@
             };
 
           # `admin/parse-asm` calls cpp, as, and objdump by their Debian names,
-          # as s2n-bignum's Makefiles do. Each maps to the target's tools,
+          # as s2n-bignum's Makefiles do, and `admin/avx-ifma` calls as,
+          # objdump, and nm by them. Each maps to the target's tools,
           # native where the host matches, so the disassembly it reads can't
           # change unless nixpkgs does.
           debian-cross-tools =
             let
               link = arch: cross: ''
                 ln -s ${cross.stdenv.cc.cc}/bin/${cross.stdenv.cc.targetPrefix}cpp $out/bin/${arch}-linux-gnu-cpp
-                for tool in as objdump; do
+                for tool in as objdump nm; do
                   ln -s ${cross.stdenv.cc.bintools.bintools}/bin/${cross.stdenv.cc.targetPrefix}$tool $out/bin/${arch}-linux-gnu-$tool
                 done
               '';
@@ -368,34 +371,45 @@
           # develop` keeps the caller's SSL_CERT_FILE over `env`.
           # Charon and Aeneas, which `admin/prove` runs to translate rind's
           # Rust to Lean, from Aeneas's nightly release, which ships the two
-          # built together. Bump the tag, both hashes, and `rust-charon` with
+          # built together. Bump the tag, all three hashes, and `rust-charon` with
           # `proofs/lakefile.toml`'s Aeneas revision.
-          aeneas-release = "nightly-2026.11.03-ab34bd2";
+          aeneas-release = "nightly-2026.11.29-b434e6e";
+          # `target` is the release asset's `aeneas-<target>.tar.gz`.
           aeneas-tarball = {
             x86_64-linux = {
-              arch = "x86_64";
-              hash = "sha256-7Q4zbFBtrTfk4cU/bMTW1ZWdfjr6sv1Vrq0oB3VlH14=";
+              target = "linux-x86_64";
+              hash = "sha256-E6ZF4Sfo22l14MilhXiAwsnTRNNQIHckpPujfy9JHSo=";
             };
             aarch64-linux = {
-              arch = "aarch64";
-              hash = "sha256-010M/V6/mqFYvTEvLPOoB2ppHyewhgX2Zk39twWtF14=";
+              target = "linux-aarch64";
+              hash = "sha256-AnW4Wav1RS4LZaxwDlcC6Ux2/wpVgigvGMM0Y3WAVmU=";
+            };
+            aarch64-darwin = {
+              target = "macos-aarch64";
+              hash = "sha256-KCQkOqAojyxiu18jZxg9pgUQ9iPZUuBmrPj79h95yL4=";
             };
           };
+          isDarwin = pkgs.stdenv.hostPlatform.isDarwin;
 
-          # The nightly Charon's driver links against: its `rust-toolchain`.
-          rust-charon = pkgs.rust-bin.nightly."2026-09-17".minimal.override {
-            extensions = [
-              "rustc-dev"
-              "rust-src"
-              "llvm-tools"
-              "miri"
-            ];
-            targets = [
-              "x86_64-unknown-linux-gnu"
-              "aarch64-unknown-linux-gnu"
-              "armv7-unknown-linux-gnueabihf"
-            ];
-          };
+          # The nightly a Charon's driver links against, given its
+          # `rust-toolchain`'s date.
+          mk-rust-charon =
+            date:
+            pkgs.rust-bin.nightly.${date}.minimal.override {
+              extensions = [
+                "rustc-dev"
+                "rust-src"
+                "llvm-tools"
+                "miri"
+              ];
+              targets = [
+                "x86_64-unknown-linux-gnu"
+                "aarch64-unknown-linux-gnu"
+                "armv7-unknown-linux-gnueabihf"
+                "armv7a-none-eabi"
+              ];
+            };
+          rust-charon = mk-rust-charon "2026-11-25";
 
           # The standard library with full MIR, which Charon reads, for the
           # targets `admin/prove` translates; as Charon's own flake builds it.
@@ -408,18 +422,33 @@
             [source.vendored-sources]
             directory = "$(rustc --print sysroot)/lib/rustlib/src/rust/library/vendor"
             END
-            for target in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu armv7-unknown-linux-gnueabihf; do
+            for target in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu armv7-unknown-linux-gnueabihf armv7a-none-eabi; do
               sysroot=$(cargo miri setup --target=$target --print-sysroot)
             done
             mkdir -p $out
             cp -a $sysroot/. $out/
           '';
 
-          aeneas = pkgs.stdenv.mkDerivation {
+          # macOS: Charon's driver links `librustc_driver` and `libLLVM` by bare
+          # name, so Charon's wrapper adds their directory to the loader's
+          # fallback path. Not `DYLD_LIBRARY_PATH`, which also reaches the
+          # build scripts' linker and makes it load Rust's `libLLVM`, which
+          # aborts.
+          darwin-install = rust: ''
+            cp -r libs $out/bin/libs
+            wrapProgram $out/bin/charon --set DYLD_FALLBACK_LIBRARY_PATH ${rust}/lib
+          '';
+
+          # The Linux release is patched to Nix's loader; the macOS one needs
+          # no patching, only its `libgmp` in `libs/` beside `aeneas`, where
+          # its binary looks, and Charon's loader path.
+          aeneas-linux = pkgs.stdenv.mkDerivation {
             pname = "aeneas";
             version = aeneas-release;
             src = pkgs.fetchurl {
-              url = "https://github.com/AeneasVerif/aeneas/releases/download/${aeneas-release}/aeneas-linux-${aeneas-tarball.${system}.arch}.tar.gz";
+              url = "https://github.com/AeneasVerif/aeneas/releases/download/${aeneas-release}/aeneas-${
+                aeneas-tarball.${system}.target
+              }.tar.gz";
               inherit (aeneas-tarball.${system}) hash;
             };
             sourceRoot = ".";
@@ -440,18 +469,93 @@
                 --prefix PATH : ${rust-charon}/bin
             '';
           };
+          aeneas =
+            if isDarwin then
+              aeneas-linux.overrideAttrs (old: {
+                unpackCmd = old.unpackCmd + " libs";
+                nativeBuildInputs = [ pkgs.makeWrapper ];
+                buildInputs = [ ];
+                # Stripping would invalidate the release's signatures.
+                dontStrip = true;
+                installPhase = old.installPhase + darwin-install rust-charon;
+              })
+            else
+              aeneas-linux;
+
+          # HOL Light at the commit s2n-bignum's CI checks the fork's base
+          # with, `HOLLIGHT_COMMIT` in its
+          # `.github/actions/setup-hol-light/action.yml`: the
+          # fork's GHASH and POLYVAL specs need the algebra libraries it
+          # revamped, `Library/finite_fields.ml` among them, which nixpkgs'
+          # older commit lacks.
+          hol-light-pkg = pkgs.hol_light.overrideAttrs (old: {
+            version = "0-unstable-2026-11-24";
+            src = pkgs.fetchFromGitHub {
+              owner = "jrh13";
+              repo = "hol-light";
+              rev = "096417cac706ff0818f739bbc19f2ed499e43283";
+              hash = "sha256-IWcFxgQPeoPd5nr+u+KNYA0RMlKm3aVjy9HmOYh6IT0=";
+            };
+            # nixpkgs' patch, which links findlib into the toplevel, as an
+            # edit: the Makefile's lines moved since its commit.
+            patches = [ ];
+            postPatch = (old.postPatch or "") + ''
+              substituteInPlace Makefile --replace-fail \
+                "ocamlfind ocamlmktop -package zarith -o ocaml-hol" \
+                "ocamlfind ocamlmktop -package zarith,findlib -o ocaml-hol"
+            '';
+          });
+
+          # The Charon and Aeneas that Beneficial AI Foundation's Lean proofs
+          # of curve25519-dalek translate it with, the tag their
+          # `curve25519-dalek/lean/AENEAS_VERSION.txt` names at
+          # `admin/import-dalek`'s REV, with the nightly its Charon's
+          # `rust-toolchain` names. `admin/prove dalek` runs them, from
+          # `$DALEK_AENEAS`, to check that the dalek rind builds translates
+          # to the code those proofs are about.
+          aeneas-dalek-release = "nightly-2026.11.10-0d21a9e";
+          rust-charon-dalek = mk-rust-charon "2026-09-17";
+          aeneas-dalek = aeneas.overrideAttrs (old: {
+            version = aeneas-dalek-release;
+            src = pkgs.fetchurl {
+              url = "https://github.com/AeneasVerif/aeneas/releases/download/${aeneas-dalek-release}/aeneas-${
+                aeneas-tarball.${system}.target
+              }.tar.gz";
+              hash =
+                {
+                  x86_64-linux = "sha256-n5v1/VJwy4NAdAcrJGiukKTFptUDx2IpOkGakowt9Zs=";
+                  aarch64-linux = "sha256-EgRADVVDMHQzbaicKb404sha+A9ukeSiZ6skiJcAoAI=";
+                  aarch64-darwin = "sha256-4eH+c3qB6VT5ikslnin49OczZXkRJkg4dODHbGGxUio=";
+                }
+                .${system};
+            };
+            buildInputs = pkgs.lib.optionals (!isDarwin) [
+              rust-charon-dalek
+              pkgs.stdenv.cc.cc.lib
+            ];
+            # BAIF's translation builds `core` and `alloc` for its own target
+            # specs, so it needs no sysroot of rind's.
+            installPhase = ''
+              install -Dm755 -t $out/bin aeneas charon charon-driver
+              wrapProgram $out/bin/charon \
+                --set CHARON_TOOLCHAIN_IS_IN_PATH 1 \
+                --prefix PATH : ${rust-charon-dalek}/bin
+            ''
+            + pkgs.lib.optionalString isDarwin (darwin-install rust-charon-dalek);
+          });
 
           # `admin/prove hol-light` and `admin/prove bytes` run in it: HOL
           # Light, the OCaml it compiles the proofs with, as s2n-bignum's
           # `tools/build-proof.sh` does, the Rust whose build emits the object
-          # code they are of, with llvm-objdump to read it, the Python that
+          # code they are of, for Apple's targets too, which `admin/apple-bytes`
+          # compares with Linux's, with llvm-objdump to read it, the Python that
           # compares that code with the code upstream's proofs check, the
           # cross tools that assemble Vale's and aws-lc's, and flock, which
           # keeps runs in one worktree from rewriting each other's files. On
           # Linux, `admin/prove session` checkpoints and restores HOL Light
           # with DMTCP, and the AArch32 model's cosimulation runs under
           # qemu-arm; qemu-user builds only on Linux.
-          hol-light = pkgs.mkShell {
+          hol-light = mkDevShell {
             packages = [
               (rust-stable.minimal.override {
                 extensions = [ "llvm-tools" ];
@@ -459,9 +563,11 @@
                   "x86_64-unknown-linux-gnu"
                   "aarch64-unknown-linux-gnu"
                   "armv7-unknown-linux-gnueabihf"
+                  "x86_64-apple-darwin"
+                  "aarch64-apple-darwin"
                 ];
               })
-              pkgs.hol_light
+              hol-light-pkg
               pkgs.ocamlPackages.ocaml
               pkgs.ocamlPackages.findlib
               pkgs.ocamlPackages.camlp5
@@ -476,15 +582,75 @@
             ];
           };
 
+          # Cargo runs an external subcommand from $CARGO_HOME/bin before
+          # PATH unless that directory is on PATH, so a host rustup's
+          # cargo-fmt and cargo-clippy there would shadow this shell's.
+          # Appending it keeps host `cargo install` tools reachable behind
+          # the shell's own. See UPSTREAM.md, "Cargo runs $CARGO_HOME/bin's
+          # subcommands before PATH's".
+          dev-cargo-path = ''
+            # Cargo resolves a relative CARGO_HOME against each run's working
+            # directory, so pin it to the one the shell starts in.
+            case ''${CARGO_HOME-} in "" | /*) ;; *) export CARGO_HOME=$PWD/$CARGO_HOME ;; esac
+            cargo_bin=''${CARGO_HOME:-$HOME/.cargo}/bin
+            case ":$PATH:" in
+              *":$cargo_bin:"*) ;;
+              *) export PATH="$PATH:$cargo_bin" ;;
+            esac
+            unset cargo_bin
+          '';
+
+          mkDevShell =
+            args:
+            pkgs.mkShell (
+              args
+              // {
+                shellHook = dev-cargo-path + (args.shellHook or "");
+              }
+            );
+
           sde-certs = ''
             export SSL_CERT_FILE=${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt
           '';
+
+          # `msrv-<version>`, with `.` as `_`, for each rust-version a workspace
+          # member declares itself rather than inheriting rind's, such as
+          # rind-openmls's 1.91: `just ci`'s msrv module checks a published
+          # one there. Read from the manifests, so a new adapter with its own
+          # rust-version needs no edit here. Nix evaluates a shell only when
+          # it is entered, so an unpublished member's version costs nothing.
+          msrv-shells =
+            let
+              workspace = builtins.fromTOML (builtins.readFile ./Cargo.toml);
+              declared = map (
+                member:
+                (builtins.fromTOML (builtins.readFile (./. + "/${member}/Cargo.toml"))).package.rust-version or null
+              ) workspace.workspace.members;
+              versions = pkgs.lib.unique (
+                builtins.filter (
+                  version: builtins.isString version && version != workspace.workspace.package.rust-version
+                ) declared
+              );
+            in
+            builtins.listToAttrs (
+              map (version: {
+                name = "msrv-${builtins.replaceStrings [ "." ] [ "_" ] version}";
+                value = mkDevShell {
+                  packages = [
+                    (pkgs.rust-bin.fromRustupToolchain {
+                      channel = version;
+                      profile = "minimal";
+                    })
+                  ];
+                };
+              }) versions
+            );
         in
         {
           devShells = {
             inherit hol-light;
 
-            default = pkgs.mkShell {
+            default = mkDevShell {
               packages =
                 with pkgs;
                 [
@@ -497,9 +663,15 @@
                   cmake
                   pkg-config
                   openssl
+                  # admin/build-cost's vendored OpenSSL configures with it. A
+                  # host's own can lack core modules, as Fedora's lacks FindBin;
+                  # git already brings this one.
+                  perl
                   cargo-deny
-                  # admin/mutants and the mutants workflow.
-                  cargo-mutants
+                  # Audits of rind's own dependencies (supply-chain/).
+                  cargo-vet
+                  # `just powerset` and the quality lints workflow.
+                  cargo-hack
                   cargo-nextest
                   cargo-semver-checks
                   # Linters used by `just check` and `just fix`, which skip a
@@ -534,13 +706,13 @@
               };
             };
 
-            # dudect needs only Rust, without Marvin's Python and toolkit fetches.
-            dudect = pkgs.mkShell timing-shell;
-
             # The Marvin toolkit's RSA ciphertexts, timed by rind-timing and
             # analysed by tlsfuzzer.
-            timing = pkgs.mkShell {
-              packages = timing-shell.packages ++ [
+            timing = mkDevShell {
+              packages = [
+                rust-stable.minimal
+                # admin/timing finds the binary cargo built.
+                pkgs.jq
                 (
                   (pkgs.python3.override {
                     packageOverrides = _: super: {
@@ -579,7 +751,9 @@
                 )
                 # The Marvin keys and certificates.
                 pkgs.openssl
-              ];
+              ]
+              # taskset pins the test to one core.
+              ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [ pkgs.util-linux ];
 
               env = {
                 MARVIN_TOOLKIT = pkgs.fetchFromGitHub {
@@ -601,7 +775,7 @@
             # names a minor release, which resolves to its latest patch, as
             # rustup does. The extra targets let it check rind's other
             # backends and 32-bit x86, which `check` does without a C toolchain.
-            msrv = pkgs.mkShell {
+            msrv = mkDevShell {
               packages = [
                 (pkgs.rust-bin.fromRustupToolchain {
                   channel = (builtins.fromTOML (builtins.readFile ./Cargo.toml)).workspace.package.rust-version;
@@ -615,10 +789,10 @@
               ];
             };
 
-            # The `dart` module of `just check` runs rind-dart's Dart package
+            # The `dart` module of `just ci` runs rind-dart's Dart package
             # in it. Its own shell, since the SDK would add over 200 MB to
             # the closure every CI job downloads.
-            dart = pkgs.mkShell {
+            dart = mkDevShell {
               packages = [
                 rust-toolchain
                 pkgs.dart
@@ -626,10 +800,16 @@
             };
 
             # `coverage.yml` runs `admin/coverage` in it. On x86_64 Linux it
-            # adds `sde`, for the pass that covers the AVX-512 paths.
-            coverage = pkgs.mkShell {
+            # adds `sde`, for the pass that covers the AVX-512 paths, and on
+            # Linux the armv7 shell's toolchain, for the armv7 tier.
+            coverage = mkDevShell {
               packages = [
-                (rust-stable.minimal.override { extensions = [ "llvm-tools" ]; })
+                (rust-stable.minimal.override {
+                  extensions = [ "llvm-tools" ];
+                  targets = pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [
+                    "armv7-unknown-linux-gnueabihf"
+                  ];
+                })
                 pkgs.cargo-llvm-cov
                 # aws-lc-rs builds C.
                 pkgs.cmake
@@ -640,14 +820,21 @@
                 pkgs.git
               ]
               ++ python-shell.packages
+              # The armv7 compiler stays off PATH, where its setup hook would
+              # make it every build's `cc`; the armv7 shell's variables name it
+              # by path.
+              ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [
+                pkgs.qemu-user
+                pkgs.util-linux
+              ]
               ++ pkgs.lib.optionals (system == "x86_64-linux") [ sde ];
 
-              inherit (python-shell) env;
+              env = python-shell.env // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux armv7-shell.env;
 
               shellHook = pkgs.lib.optionalString (system == "x86_64-linux") sde-certs;
             };
 
-            # `just check` runs `sh/site.sh` in it, which builds site/, the
+            # `just ci` runs `sh/site.sh` in it, which builds site/, the
             # landing page, with Bun, and loads it in headless Chromium. Its own
             # shell, since Chromium would add hundreds of MB to the closure
             # every CI job downloads.
@@ -658,7 +845,7 @@
                   == "bun@${pkgs.bun.version}"
                 )
                 "Bun pins disagree: site/package.json's packageManager must be bun@${pkgs.bun.version}, the Bun in the pinned nixpkgs, which CI's site job also reads. Update them together.";
-              pkgs.mkShell {
+              mkDevShell {
                 packages = [ pkgs.bun ];
                 # Bun.WebView takes this browser over any on $PATH. nixpkgs has
                 # no Chromium for Darwin, where Bun finds an installed Chrome.
@@ -667,9 +854,9 @@
                 };
               };
 
-            # `just check` runs `sh/openssl.sh` in it, which builds rind-openssl
+            # `just ci` runs `sh/openssl.sh` in it, which builds rind-openssl
             # and runs OpenSSL's `evp_test` with it.
-            openssl = pkgs.mkShell {
+            openssl = mkDevShell {
               packages = [
                 rust-toolchain
                 pkgs.jq
@@ -677,9 +864,37 @@
               env.OPENSSL_EVP_TEST = openssl-evp-test;
             };
 
-            # `just check` runs `admin/ct-vartime` in it: llvm-objdump, and the
+            # `admin/prove` and the prove workflow run in it. Lake fetches the
+            # Lean toolchain that `proofs/lean-toolchain` names, whose bundled
+            # `leantar` reads Mathlib's cache, which nixpkgs' Lean could not.
+            # See UPSTREAM.md, "nixpkgs' Lean cannot read Mathlib's cache".
+            # On macOS it translates and builds the Lean proofs but runs no
+            # HOL Light, `vg`, or cosimulation; `admin/prove` provides GNU
+            # tools there, since it uses their `sed -i`, `realpath -e`, and
+            # `sha256sum`.
+            prove = mkDevShell {
+              inputsFrom = [ hol-light ];
+              packages = [
+                aeneas
+                pkgs.elan
+                pkgs.git
+                pkgs.curl
+              ]
+              ++ pkgs.lib.optionals isDarwin [
+                pkgs.bash
+                pkgs.coreutils
+                pkgs.findutils
+                pkgs.gawk
+                pkgs.gnugrep
+                pkgs.gnused
+                pkgs.gnutar
+              ];
+              DALEK_AENEAS = "${aeneas-dalek}/bin";
+            };
+
+            # `just ci` runs `admin/ct-vartime` in it: llvm-objdump, and the
             # standard library of each target it builds rind's rlib for.
-            ct-vartime = pkgs.mkShell {
+            ct-vartime = mkDevShell {
               packages = [
                 (rust-stable.minimal.override {
                   extensions = [ "llvm-tools" ];
@@ -703,21 +918,6 @@
           }
           # Linux only, since valgrind and qemu-user need a Linux host.
           // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
-            # `admin/prove` and the prove workflow run in it. Linux only, as
-            # Aeneas releases for it. Lake fetches the Lean toolchain that
-            # `proofs/lean-toolchain` names, whose bundled `leantar` reads
-            # Mathlib's cache, which nixpkgs' Lean cannot.
-            # See UPSTREAM.md, "nixpkgs' Lean cannot read Mathlib's cache".
-            prove = pkgs.mkShell {
-              inputsFrom = [ hol-light ];
-              packages = [
-                aeneas
-                pkgs.elan
-                pkgs.git
-                pkgs.curl
-              ];
-            };
-
             # `admin/prove vg` and the prove workflow's `vg` jobs run in it:
             # the Rust that compiles VG's naked functions and rind's, with the
             # targets the bytes check reads; nixpkgs' LLVM, whose `llvm-mc`
@@ -725,7 +925,7 @@
             # for the Lean that `proofs/lean-toolchain` names, which builds
             # VG's models; and the emulator that runs the instructions this
             # CPU lacks: Intel SDE on x86_64, qemu-aarch64 on aarch64.
-            vg = pkgs.mkShell {
+            vg = mkDevShell {
               packages = [
                 (rust-stable.minimal.override {
                   extensions = [ "llvm-tools" ];
@@ -750,10 +950,11 @@
             # `admin/ctgrind` and the ctgrind workflow run in it. A separate
             # shell because crabgrind's bindgen needs libclang, which no other
             # job does.
-            ctgrind = pkgs.mkShell {
+            ctgrind = mkDevShell {
               packages = [
                 rust-stable.minimal
                 pkgs.valgrind
+                pkgs.cargo-nextest
                 # crabgrind finds valgrind's headers through it, and
                 # rind-openssl's tests OpenSSL's.
                 pkgs.pkg-config
@@ -765,10 +966,11 @@
 
             # build.yml's nightly ACVP job answers ACVP's sets in it, with
             # the large-data hash tests, on x86_64 and aarch64.
-            acvp = pkgs.mkShell {
+            acvp = mkDevShell {
               packages = [
                 rust-stable.minimal
                 acvptool
+                pkgs.cargo-nextest
                 # The aws-lc-rs dev-dependency builds C.
                 pkgs.cmake
               ];
@@ -777,16 +979,32 @@
             # `just wasm` runs the portable backend's tests on wasm32-wasip2
             # in it, under wasmtime. The toolchain is the default shell's,
             # which already carries the target.
-            wasm = pkgs.mkShell {
-              packages = [
-                rust-toolchain
-                pkgs.wasmtime
-              ];
-            };
+            # `just wasm` runs in it: wasmtime for WASI, and for the browser's
+            # target wasm-bindgen's test runner in Node. The runner must be
+            # the one wasm-bindgen release Cargo.lock pins.
+            wasm =
+              let
+                lock = builtins.fromTOML (builtins.readFile ./Cargo.lock);
+                pinned = builtins.filter (p: p.name == "wasm-bindgen") lock.package;
+                wasm-bindgen =
+                  if builtins.length pinned == 1 then
+                    builtins.head pinned
+                  else
+                    throw "Cargo.lock pins ${toString (builtins.length pinned)} wasm-bindgen releases; the wasm shell's test runner must match exactly one";
+              in
+              mkDevShell {
+                packages = [
+                  rust-toolchain
+                  pkgs.wasmtime
+                  pkgs."wasm-bindgen-cli_${builtins.replaceStrings [ "." ] [ "_" ] wasm-bindgen.version}"
+                  pkgs.nodejs
+                  pkgs.cargo-nextest
+                ];
+              };
 
             # `just miri` and the miri workflow run in it: Charon's nightly,
             # which already carries Miri, rather than a second nightly.
-            miri = pkgs.mkShell {
+            miri = mkDevShell {
               packages = [
                 rust-charon
                 pkgs.cargo-nextest
@@ -796,7 +1014,7 @@
             # `admin/regenerate` and the regenerate workflow run in it. A
             # separate shell because the aarch64 cross compiler, for its cpp,
             # adds about 500 MB.
-            regenerate = pkgs.mkShell {
+            regenerate = mkDevShell {
               packages = [
                 (rust-stable.minimal.override { extensions = [ "rustfmt" ]; })
                 pkgs.git
@@ -811,10 +1029,10 @@
             # qemu. A separate shell because the ARM C toolchain, qemu-user,
             # and the armv7 standard libraries add about 700 MB, which every
             # other CI job would download.
-            armv7 = pkgs.mkShell armv7-shell;
+            armv7 = mkDevShell armv7-shell;
 
             # `just qemu aarch64` tests the aarch64 build under qemu in it, and
-            # `just check`'s cross module lints rind's tests for aarch64 in it,
+            # `just ci`'s cross module lints rind's tests for aarch64 in it,
             # where the aws-lc-rs dev-dependency needs an aarch64 C compiler.
             aarch64 = qemu-shell {
               target = "aarch64-unknown-linux-gnu";
@@ -897,7 +1115,7 @@
 
             # `admin/ct-binsec` runs in it: the release tests under gdb, which
             # dumps each at its region, and BINSEC on the dump.
-            binsec = pkgs.mkShell {
+            binsec = mkDevShell {
               packages = [
                 rust-stable.minimal
                 binsec
@@ -908,7 +1126,7 @@
 
             # `admin/ct-qemu` traces the armv7 tests in it, through the qemu
             # plugin it adds to the `armv7` shell.
-            ct-qemu = pkgs.mkShell (
+            ct-qemu = mkDevShell (
               armv7-shell
               // {
                 packages = armv7-shell.packages ++ [ pkgs.python3 ];
@@ -921,7 +1139,7 @@
             # `admin/ct-qemu --target aarch64-unknown-linux-gnu` traces the
             # aarch64 tests in it on an aarch64 host, which builds them
             # natively, so it needs none of the armv7 toolchain.
-            ct-qemu-aarch64 = pkgs.mkShell {
+            ct-qemu-aarch64 = mkDevShell {
               packages = [
                 rust-stable.minimal
                 pkgs.qemu-user
@@ -934,7 +1152,7 @@
           # `rind-cpuid` under `sde` in it, and `admin/ct-sde` traces them.
           # SDE runs only on x86_64.
           // pkgs.lib.optionalAttrs (system == "x86_64-linux") {
-            sde = pkgs.mkShell {
+            sde = mkDevShell {
               packages = with pkgs; [
                 rust-stable.minimal
                 # aws-lc-rs and the OpenSSL benchmarks build C.
@@ -945,13 +1163,57 @@
                 sde
                 # x86-cpu.yml answers ACVP's sets on Diamond Rapids with it.
                 acvptool
+                cargo-nextest
                 # `admin/ct-sde` runs SDE without ASLR by its `setarch`.
                 util-linux
               ];
 
               shellHook = sde-certs;
             };
-          };
+
+            # The bench workflow's instruction counts, `swole sim` and
+            # `swole sim <base>`, which build rind-bench with its C
+            # baselines. swole counts on x86_64 Linux only.
+            bench = mkDevShell {
+              packages = [
+                rust-stable.minimal
+                swole.packages.${system}.default
+                # sh/bench-select.sh lists the bench targets with it.
+                pkgs.jq
+                # `admin/bench-report names` lists the benchmarks to count.
+                pkgs.python3
+                pkgs.cmake
+                pkgs.pkg-config
+                pkgs.openssl
+              ];
+              # Valgrind hides ADX, which every CPU since Broadwell has, so
+              # rind takes its ADX routines anyway, as under `admin/ctgrind`.
+              # See UPSTREAM.md, "Valgrind hides ADX from `cpuid`".
+              env.VALGRIND_BUG_494162 = "1";
+              # swole's preload fixes the randomness reaching glibc, but
+              # aws-lc seeds its DRBG from CPU jitter, timed on the host's
+              # clock, and mixes in RDRAND, which Valgrind runs on the host.
+              # Building it without jitter and masking RDRAND (CPUID.1:ECX
+              # bit 30) leaves it only the preloaded getrandom, so its rows,
+              # and every row whose inputs it makes, such as ML-DSA's
+              # rejection loop, repeat exactly.
+              env.AWS_LC_SYS_NO_JITTER_ENTROPY = "1";
+              env.OPENSSL_ia32cap = "~0x4000000000000000";
+              # swole lists the benchmarks natively, where that forced
+              # ADX would fault on a CPU without it, such as Haswell.
+              shellHook = ''
+                if ! grep -qw adx /proc/cpuinfo; then
+                  echo "the bench shell needs a CPU with ADX (Broadwell or later)" >&2
+                  exit 1
+                fi
+              '';
+            };
+          }
+          // msrv-shells;
+
+          # The swole the bench shell counts with, which times anywhere: the
+          # weekly bench's native rows and `admin/bench-report` build it.
+          packages.swole = swole.packages.${system}.default;
 
           formatter = pkgs.nixfmt-tree;
         }

@@ -3,7 +3,7 @@ use pyo3::prelude::*;
 use pyo3::types::PyBytes;
 use rind::hkdf;
 
-use crate::{Bytes, aead, algorithm, constants, error, hmac, submodule};
+use crate::{Bytes, Secret, aead, algorithm, constants, error, hmac, submodule};
 
 algorithm!(
     /// An HKDF algorithm.
@@ -16,6 +16,10 @@ struct Salt(Box<hkdf::Salt>);
 
 #[pymethods]
 impl Salt {
+    fn __reduce__(&self) -> PyResult<()> {
+        Err(crate::pickle_error())
+    }
+
     /// Makes a salt for `algorithm` from `value`, of any length.
     #[new]
     fn new(algorithm: &Bound<'_, Algorithm>, value: Bytes<'_>) -> Self {
@@ -23,7 +27,7 @@ impl Salt {
     }
 
     /// Extracts a pseudorandom key from `secret`.
-    fn extract(&self, secret: Bytes<'_>) -> PyResult<Prk> {
+    fn extract(&self, secret: Secret<'_>) -> PyResult<Prk> {
         let prk = self.0.extract(&secret).map_err(error)?;
         Ok(Prk(Box::new(prk)))
     }
@@ -43,6 +47,10 @@ struct Prk(Box<hkdf::Prk>);
 
 #[pymethods]
 impl Prk {
+    fn __reduce__(&self) -> PyResult<()> {
+        Err(crate::pickle_error())
+    }
+
     /// Expands the key with `info` into `key_type`: that many bytes for an
     /// `int`, or an `aead.Key` or `hmac.Key` for their algorithms, whose key
     /// bytes never leave rind.

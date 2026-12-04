@@ -40,6 +40,8 @@ mod unit {
     mod error;
     mod hkdf;
     mod hmac;
+    #[cfg(feature = "ring-io")]
+    mod io;
     mod iv;
     mod kem;
     mod key_wrap;
@@ -49,6 +51,7 @@ mod unit {
     mod rand;
     mod rsa;
     mod signature;
+    mod tls_prf;
 
     // Stands in for the `regex` crate in the `Debug` checks that used it.
     fn is_lower_hex(s: &str) -> bool {

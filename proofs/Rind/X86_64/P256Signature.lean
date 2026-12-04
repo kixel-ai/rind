@@ -1,13 +1,15 @@
 import Rind.X86_64.P256KeyCheck
 import Rind.X86_64.Ed25519
 import Rind.X86_64.Hmac
+import Rind.Der.EcdsaSig
 open Aeneas Aeneas.Std Result rind.spec
 
 /-!
 # P-256 ECDSA through the signature API
 
 The `p256_ecdsa_*` theorems state what the signature API's `ecdsa` module
-returns for `P256_SHA256_FIXED`, in terms of `Rind.Spec`'s ECDSA, through the
+returns for `P256_SHA256_FIXED`, and verifies for `P256_SHA256_ASN1`, whose
+DER signatures `Rind.Der.EcdsaSig` decodes, in terms of `Rind.Spec`'s ECDSA, through the
 dispatch `Rind.X86_64.EcdsaDispatch` models, with SHA-256 as
 `Rind.X86_64.Hmac` states it. A signing key checks its public key as
 `Rind.X86_64.P256KeyCheck` states. `admin/prove` writes the aarch64 proof
@@ -24,7 +26,7 @@ def SigningKeyOf (key : P256SigningKey) (d : Nat) : Prop :=
 
 namespace P256
 
-theorem static_public_key_uncompressed_spec (h : Runs) (hvg : NoVgP256) (k : mid.p256.StaticPrivateKey)
+theorem static_public_key_uncompressed_spec (h : Runs) (hvg : RunsP256) (k : mid.p256.StaticPrivateKey)
     (hk0 : 0 < scNat k.scalar) (hk : scNat k.scalar < n256) :
     mid.p256.StaticPrivateKey.public_key_uncompressed k ⦃ b => p256PublicKey (scNat k.scalar) b.val ⦄ := by
   obtain ⟨x, y, hq, hc⟩ := g_mult _ hk0 hk
@@ -34,7 +36,7 @@ theorem static_public_key_uncompressed_spec (h : Runs) (hvg : NoVgP256) (k : mid
 
 /-- The build of a signing key's cached public key: X9.62's uncompressed
 encoding of its scalar times G, in the first 65 bytes. -/
-theorem point_build_spec (h : Runs) (hvg : NoVgP256) (key : P256SigningKey) (d : Nat) (hs : SigningKeyOf key d) :
+theorem point_build_spec (h : Runs) (hvg : RunsP256) (key : P256SigningKey) (d : Nat) (hs : SigningKeyOf key d) :
     high.ecdsa.SigningKey.public_key_uncompressed.closure.Insts.CoreOpsFunctionFnOnceTupleEncodedPoint.call_once
       P256C key () ⦃ ep => ep.len.val = 65 ∧ p256PublicKey d (ep.bytes.val.take 65) ⦄ := by
   obtain ⟨hsd, hd0, hd⟩ := hs
@@ -76,7 +78,7 @@ theorem signing_new_spec (hc : Cached) (k : mid.p256.StaticPrivateKey)
 
 /-- A signing key's public key: X9.62's uncompressed encoding of its scalar
 times G, in the first 65 bytes, built on the first read and kept. -/
-theorem public_key_bytes_spec (h : Runs) (hvg : NoVgP256) (hc : Cached) (key : P256SigningKey) (d : Nat)
+theorem public_key_bytes_spec (h : Runs) (hvg : RunsP256) (hc : Cached) (key : P256SigningKey) (d : Nat)
     (hs : SigningKeyOf key d) :
     high.ecdsa.SigningKey.public_key_uncompressed P256C key ⦃ ep =>
       ep.len.val = 65 ∧ p256PublicKey d (ep.bytes.val.take 65) ⦄ := by
@@ -185,7 +187,7 @@ theorem sec1_is_public_key_spec (s enc : Slice U8) (xy : List U8) (hs : s.val = 
           if b = true then do
               let o2 ← core.slice.Slice.last y
               core.option.Option.is_some_and
-                high.sec1.is_public_key.closure.Insts.CoreOpsFunctionFnOnceTupleShared0U8Bool
+                high.sec1.is_public_key.closure.Insts.CoreOpsFunctionFnOnceTupleShared2U8Bool
                 o2 t
             else ok false) ⦃ b => b = true ↔ t :: rest = four :: xy ∨ t :: rest = c :: x.val ⦄ := by
       intro t ht
@@ -195,7 +197,7 @@ theorem sec1_is_public_key_spec (s enc : Slice U8) (xy : List U8) (hs : s.val = 
       · have hr : rest = x.val := hb.mp ‹_›
         simp only [core.slice.Slice.last, bind_ok, hy, core.option.Option.is_some_and,
           
-          high.sec1.is_public_key.closure.Insts.CoreOpsFunctionFnOnceTupleShared0U8Bool.call_once,
+          high.sec1.is_public_key.closure.Insts.CoreOpsFunctionFnOnceTupleShared2U8Bool.call_once,
           Shared0U8.Insts.CoreOpsBitBitAndU8U8.bitand, lift, WP.spec_ok, hc]
         simp [hr, ht]
       · have hr : rest ≠ x.val := fun h => ‹¬b = true› (hb.mpr h)
@@ -215,7 +217,7 @@ theorem sec1_is_public_key_spec (s enc : Slice U8) (xy : List U8) (hs : s.val = 
         · exact hn3 (h.trans (UScalar.eq_of_val_eq rfl))
       simp [hnc]
 
-theorem is_public_key_spec (h : Runs) (hvg : NoVgP256) (hc : Cached) (key : P256SigningKey) (d : Nat)
+theorem is_public_key_spec (h : Runs) (hvg : RunsP256) (hc : Cached) (key : P256SigningKey) (d : Nat)
     (hs : SigningKeyOf key d) (enc : Slice U8) :
     high.ecdsa.SigningKey.is_public_key P256C key enc ⦃ b =>
       ∃ B, p256PublicKey d B ∧ (b ↔ enc.val = B ∨ enc.val = x962Compress B) ⦄ := by
@@ -251,7 +253,7 @@ theorem is_public_key_spec (h : Runs) (hvg : NoVgP256) (hc : Cached) (key : P256
   intro b hb
   exact ⟨_, hxy ▸ hpk, hb⟩
 
-theorem from_scalar_spec (h : Runs) (hvg : NoVgP256) (hc : Cached) (sk pk : Slice U8) :
+theorem from_scalar_spec (h : Runs) (hvg : RunsP256) (hc : Cached) (sk pk : Slice U8) :
     high.ecdsa.SigningKey.from_private_key_and_public_key P256C sk pk ⦃ r =>
       if sk.length ≠ 32 then r = .Err (.KeyRejected .WrongLength)
       else if 0 < beNat sk.val ∧ beNat sk.val < n256 then
@@ -343,6 +345,13 @@ def ecdsaVerdict (Q : P256Point) (e : Nat) (sig : List U8) (r : core.result.Resu
   r = if sig.length = 64 ∧ ecdsaP256Verifies Q e (beNat (sig.take 32)) (beNat (sig.drop 32)) then .Ok ()
     else .Err .BadSignature
 
+open Classical in
+/-- A DER ECDSA verification's result: accepted exactly when `sig` is the DER
+`Ecdsa-Sig-Value` of an r and s, each in its fewest bytes, that are a valid
+signature of `e` under `Q`. -/
+def ecdsaDerVerdict (Q : P256Point) (e : Nat) (sig : List U8) (r : core.result.Result Unit error.Error) : Prop :=
+  r = if ∃ rr ss, sig = rind.der.derSig rr ss ∧ ecdsaP256Verifies Q e rr ss then .Ok () else .Err .BadSignature
+
 /-- The integer ECDSA signs for `msg`: FIPS 180-4's SHA-256 of it, read
 big-endian, mod n. -/
 def sha256E (msg : List U8) : Nat :=
@@ -382,7 +391,7 @@ theorem verdict_of_outcome {Q : P256Point} {dg sig : List U8} {r : core.result.R
 /-- What `load::<P256, Sha256, Fixed>` makes of a signing key whose scalar is
 `d`: a key pair holding it, and its public key, which parses as its own
 point. -/
-theorem load_tail_spec (h : Runs) (hvg : NoVgP256) (hheld : Held) (hc : Cached) (signing : P256SigningKey) (d : Nat)
+theorem load_tail_spec (h : Runs) (hvg : RunsP256) (hheld : Held) (hc : Cached) (signing : P256SigningKey) (d : Nat)
     (hs : SigningKeyOf signing d) :
     (do
       let point ← high.ecdsa.SigningKey.public_key_uncompressed P256C signing
@@ -410,14 +419,62 @@ theorem load_tail_spec (h : Runs) (hvg : NoVgP256) (hheld : Held) (hc : Cached) 
   simp only [core.result.Result.expect, bind_ok, WP.spec_ok]
   exact ⟨_, rfl, ⟨signing, rfl, hs⟩, ⟨vk, by rw [hq]; exact hvk, rfl⟩, hl, hpk⟩
 
+/-- ECDSA's verification holds only of an r and s below n, so each fits 32
+bytes. -/
+theorem verifies_lt {Q : P256Point} {e r s : Nat} (h : ecdsaP256Verifies Q e r s) :
+    r < 256 ^ 32 ∧ s < 256 ^ 32 := by
+  obtain ⟨-, hr, -, hs, -⟩ := h
+  have : n256 < 256 ^ 32 := by unfold n256; norm_num
+  omega
+
+/-- `verify_asn1`'s outcome under the key `Q`, for the message's digest `dg`:
+`ecdsaDerVerdict` of the integer `verify` takes from it. -/
+theorem ecdsa_verify_asn1_spec (h : Runs) (hvg : RunsP256) (hc : Cached) {H Ctx St : Type}
+    (hinst : high.hash.SignatureHash H Ctx St) (key : P256VerifyingKey)
+    (Q : P256Point) (hk : VKey Q key.public_key) (hQo : P256OrderOf Q) (msg sig dg : Slice U8)
+    (d : high.digest.Digest) (hd : hinst.HashInst.hash msg = ok d)
+    (hdg' : high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg) (hdg : 32 ≤ dg.length) :
+    high.ecdsa.VerifyingKey.verify_asn1 P256C hinst key msg sig ⦃ r =>
+      ecdsaDerVerdict Q (beNat (dg.val.take 32) % n256) sig.val r ⦄ := by
+  unfold high.ecdsa.VerifyingKey.verify_asn1 high.ecdsa.VerifyingKey.asn1_to_fixed high.ecdsa.der_to_fixed
+  step with new_public_spec h
+  simp only [mid.p256.Scalar.Insts.RindHighCurveScalar.LEN_BYTES, mid.p256.Scalar.BYTES]
+  step with Std.Array.to_slice_mut_spec as ⟨s, back, hs, hb⟩
+  step as ⟨i1, hi1⟩
+  step as ⟨p, hp1, hp2, hp3⟩
+  obtain ⟨s0, back0⟩ := p
+  simp only at hp1 hp2 hp3 ⊢
+  step with rind.der.der_to_fixed_correct sig s0 32 (by simp only [hp2, hi1]) (by norm_num) as ⟨x, hxl, hx⟩
+  obtain ⟨b, f⟩ := x
+  simp only at hxl hx ⊢
+  have hf64 : f.length = 64 := by rw [hxl, hp2, hi1]
+  have hV : ∀ r s, ecdsaP256Verifies Q (beNat (dg.val.take 32) % n256) r s → r < 256 ^ 32 ∧ s < 256 ^ 32 :=
+    fun r s hv => verifies_lt hv
+  split_ifs at hx with hex
+  · obtain ⟨rfl, hall⟩ := hx
+    simp only [core.result.Result.Insts.CoreOpsTry.branch]
+    simp
+    refine WP.spec_mono (ecdsa_verify_spec h hvg hc hinst key Q hk hQo msg f dg d hd hdg' hdg) fun r hr => ?_
+    have hiff := rind.der.der_verifies_iff _ hV hall hex
+    unfold ecdsaDerVerdict
+    unfold ecdsaVerifyOutcome at hr
+    rcases hr with ⟨-, hv, rfl⟩ | ⟨hv, rfl⟩
+    · rw [ite_eq_left (hiff.mpr hv)]
+    · rw [ite_eq_right (fun h' => hv ⟨hf64, hiff.mp h'⟩)]
+  · subst hx
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, ecdsaDerVerdict,
+      rind.der.der_verifies_none _ hV hex]
+
 end P256
 
 /-! ## The signature API, `high::signature::ecdsa`, through the modelled dispatch -/
 
 /-- A generated key pair's private scalar is in [1, n), drawn from the system
-random source, and it holds its public key; generation is refused only if
-the draws fail. The draws themselves are outside the functional spec. -/
-theorem p256_ecdsa_generate (h : Runs) (hvg : NoVgP256) (hheld : Held) (hc : Cached) (hfill : Fills) :
+random source, and it holds its public key; generation is refused only if a
+draw fails or none of its 64 draws is in [1, n). The draws themselves are
+outside the functional spec. -/
+theorem p256_ecdsa_generate (h : Runs) (hvg : RunsP256) (hheld : Held) (hc : Cached) (hfill : Fills) :
     high.signature.ecdsa.KeyPair.generate high.signature.ecdsa.sign.P256_SHA256_FIXED ⦃ r =>
       (∀ kp, r = .Ok kp → ∃ d, EcdsaKeyPairOf kp d) ∧ ∀ e, r = .Err e → e = .RngFailed ⦄ := by
   unfold high.signature.ecdsa.KeyPair.generate high.signature.ecdsa.sign.P256_SHA256_FIXED
@@ -438,7 +495,7 @@ open Classical in
 refused unless the scalar is 32 bytes, in [1, n), and the public key is its
 uncompressed or compressed encoding, and otherwise its private scalar is the
 scalar. -/
-theorem p256_ecdsa_from_scalar_and_public_key (h : Runs) (hvg : NoVgP256) (hheld : Held) (hc : Cached) (sk pk : Slice U8) :
+theorem p256_ecdsa_from_scalar_and_public_key (h : Runs) (hvg : RunsP256) (hheld : Held) (hc : Cached) (sk pk : Slice U8) :
     high.signature.ecdsa.KeyPair.from_scalar_and_public_key high.signature.ecdsa.sign.P256_SHA256_FIXED
       sk pk ⦃ r =>
       if sk.length ≠ 32 then r = .Err (.KeyRejected .WrongLength)
@@ -470,9 +527,10 @@ theorem p256_ecdsa_from_scalar_and_public_key (h : Runs) (hvg : NoVgP256) (hheld
 /-- A signature's bytes, if signing returns: the big-endian r and s of the
 ECDSA signature of `msg`'s SHA-256 under the key pair's scalar, for some
 nonce in [1, n), neither zero. Signing is refused only if the nonce's random
-input cannot be drawn. The nonces, RFC 6979's hedged with that input, are
+input cannot be drawn, a nonce draw fails, or none of a nonce's 64 draws is
+in [1, n). The nonces, RFC 6979's hedged with that input, are
 outside the functional spec. -/
-theorem p256_ecdsa_sign (h : Runs) (hvg : NoVgP256) (hdrbg : Drbg) (hfill : Fills)
+theorem p256_ecdsa_sign (h : Runs) (hvg : RunsP256) (hdrbg : Drbg) (hfill : Fills)
     (hsha : Sha256Blocks) (kp : high.signature.ecdsa.KeyPair) (d : Nat) (hkp : EcdsaKeyPairOf kp d)
     (msg : Slice U8) (hm : msg.length ≤ maxInput) :
     high.signature.ecdsa.KeyPair.sign kp msg ⦃ r =>
@@ -536,7 +594,7 @@ theorem p256_ecdsa_key_pair_public_key (kp : high.signature.ecdsa.KeyPair) (d : 
 
 /-- Verification with a key pair's public key: ECDSA's verification of
 `msg`'s SHA-256 under its scalar times the generator. -/
-theorem p256_ecdsa_key_pair_verify (h : Runs) (hvg : NoVgP256) (hc : Cached)
+theorem p256_ecdsa_key_pair_verify (h : Runs) (hvg : RunsP256) (hc : Cached)
     (hsha : Sha256Blocks) (kp : high.signature.ecdsa.KeyPair) (d : Nat) (hkp : EcdsaKeyPairOf kp d)
     (msg sig : Slice U8) (hm : msg.length ≤ maxInput) :
     (do
@@ -556,7 +614,7 @@ theorem p256_ecdsa_key_pair_verify (h : Runs) (hvg : NoVgP256) (hc : Cached)
 /-- A P-256 public key parsed from its encoding: refused unless it is an
 X9.62 uncompressed point on the curve, and otherwise its verification is
 ECDSA's of a message's SHA-256 under that point. -/
-theorem p256_ecdsa_public_key_new (h : Runs) (hvg : NoVgP256) (hheld : Held) (hc : Cached)
+theorem p256_ecdsa_public_key_new (h : Runs) (hvg : RunsP256) (hheld : Held) (hc : Cached)
     (hsha : Sha256Blocks) (bytes : Slice U8) :
     high.signature.ecdsa.PublicKey.new high.signature.ecdsa.verify.P256_SHA256_FIXED bytes ⦃ r =>
       x962Outcome bytes.val (fun pk => ∀ (msg sig : Slice U8), msg.length ≤ maxInput →
@@ -582,6 +640,39 @@ theorem p256_ecdsa_public_key_new (h : Runs) (hvg : NoVgP256) (hheld : Held) (hc
       exact WP.spec_mono (ecdsa_verify_spec h hvg hc Sha256Sig vk _ hvk (p256_order _ hvk.1 hvk.2.1) msg sig dg dd hhash
         hdg' hdg)
         fun r hr => P256.verdict_of_outcome hr
+    · subst hr; simp
+    · subst hr; simp
+    · subst hr; simp
+
+/-- A P-256 public key for DER signatures parsed from its encoding: refused
+unless it is an X9.62 uncompressed point on the curve, and otherwise its
+verification is ECDSA's of a message's SHA-256 under that point, of the r and
+s a DER signature encodes. -/
+theorem p256_ecdsa_public_key_new_asn1 (h : Runs) (hvg : RunsP256) (hheld : Held) (hc : Cached)
+    (hsha : Sha256Blocks) (bytes : Slice U8) :
+    high.signature.ecdsa.PublicKey.new high.signature.ecdsa.verify.P256_SHA256_ASN1 bytes ⦃ r =>
+      x962Outcome bytes.val (fun pk => ∀ (msg sig : Slice U8), msg.length ≤ maxInput →
+        high.signature.ecdsa.PublicKey.verify pk msg sig ⦃ v =>
+          ecdsaDerVerdict (some (x962Coords bytes.val)) (sha256E msg.val) sig.val v ⦄) r ⦄ := by
+  unfold high.signature.ecdsa.PublicKey.new high.signature.ecdsa.verify.P256_SHA256_ASN1
+    high.signature.ecdsa.parse_ecdsa_p256_sha256_asn1 high.signature.ecdsa.EcdsaVerifier.parse_p256_sha256_asn1
+  simp only
+  step with ecdsa_vk_from_x962_spec h hheld hc bytes as ⟨r, hr⟩
+  unfold x962Outcome at hr ⊢
+  rcases hb : bytes.val.head? with _ | b0
+  · simp only [hb] at hr ⊢; subst hr; simp
+  · simp only [hb] at hr ⊢
+    split_ifs at hr ⊢ with h4 hl hon
+    · obtain ⟨vk, rfl, hvk⟩ := hr
+      simp only [bind_ok]
+      step with P256.encoded_point_copy_from_spec bytes (by simp [hl]) as ⟨p, ep, hp, _hpl, _hpt⟩
+      subst hp
+      simp only [WP.spec_ok]
+      refine ⟨_, rfl, fun msg sig hm => ?_⟩
+      obtain ⟨dd, dg, hhash, hdg', hdg, he⟩ := ecdsa_sha256_spec hsha msg hm
+      rw [← he]
+      exact P256.ecdsa_verify_asn1_spec h hvg hc Sha256Sig vk _ hvk (p256_order _ hvk.1 hvk.2.1) msg sig dg dd hhash
+        hdg' hdg
     · subst hr; simp
     · subst hr; simp
     · subst hr; simp
