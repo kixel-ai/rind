@@ -1899,9 +1899,9 @@ only_quoted rind/src/aead.rs "$out/AeadDispatch.rs" '= Algorithm \{'
 # pointer, down to s2n-bignum's routines and the SHA-512 context, with x86_64's
 # multi-scalar multiplication for verification over s2n-bignum's point
 # routines, whose AVX2 port is opaque. On x86_64, ChaCha20-Poly1305 and
-# XChaCha20-Poly1305 from their keys down to the call of aws-lc's one-pass
-# routine, which is opaque, as are the separate passes CPUs without SSE4.1
-# run, with HChaCha20 over HACL*'s rounds.
+# XChaCha20-Poly1305 from their keys down to the call of rind's copies of
+# aws-lc's one-pass routines, which are opaque, as are the separate passes
+# CPUs without SSE4.1 run, with HChaCha20 over HACL*'s rounds.
 #
 # Aeneas cannot translate function pointers, through which `PrivateKey`
 # reaches each curve's `Agree` impl, `HeaderProtectionKey` each cipher's
