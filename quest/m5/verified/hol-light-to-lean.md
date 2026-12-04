@@ -17,3 +17,7 @@ Decided with the maintainer on 2026-11-18 (/quest-plan): ✅ port the existing H
 - Each ported proof keeps every check its HOL Light route had, as [kixel-ai/rind#912](https://github.com/kixel-ai/rind/pull/912) does: the build's instruction bytes, relocations, and statics (such as x86_64 SHA-256's `K` table) are checked against the theorem, which keeps the HOL Light theorem's frame (return address, the registers and memory it may change), and `admin/prove vg` cosimulates every instruction the routine runs before its old model check retires.
 - Keep CI's checks as the jobs go: move `admin/prove bytes`, today a step of `hol-light-aarch64`, to a job that stays, and retire `admin/prove cosim` and its job only once no proof rests on the AArch32 model or the fork's x86 additions it also checks, and VG's cosimulation covers armv7.
 - Retire each routine's dedicated constant-time harness as its leakage contract lands, as [kixel-ai/rind#912](https://github.com/kixel-ai/rind/pull/912) decided, once a check that stays traces its Rust wrapper on that path, as [the leakage-contracts quest](/quest/m2/verified-garbage/leakage-contracts.md) requires for VG's routines.
+
+## Related
+
+- [Axioms restating Lean theorems are generated from them](/quest/m4/verified/axiom-generation/lean-sources.md) - the generator each ported proof's axiom moves to, replacing its HOL Light-generated one
