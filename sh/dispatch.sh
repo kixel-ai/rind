@@ -174,8 +174,8 @@ module patch '^(patch/|rind-ring/|rind-aws-lc-rs/|(rind/)?Cargo\.toml$|sh/patch\
 # rind's low, mid, and high layers reference only the layers below them.
 module structure '^(rind/(src/|Cargo\.toml$)|admin/structure$)' \
     tools='cargo cargo-modules'
-# Prebuilt artifacts need fresh versions for lockfile changes that reach
-# their production dependency trees, which release-plz skips for libraries.
+# Prebuilt artifacts need fresh versions when their resolved dependencies
+# change. See UPSTREAM.md, "release-plz misses lockfile-only library updates".
 module prebuilt '^(Cargo\.lock|admin/prebuilt-deps)$' \
     tools='cargo git python3 tar yq' check
 # admin/build-cost builds these against rind's public API, and
@@ -837,7 +837,9 @@ step() {
             ;;
         check:structure) run admin/structure ;;
         check:prebuilt)
-            if [[ -n "${merge_base:-}" ]]; then run python3 admin/prebuilt-deps "$merge_base"; fi
+            local prebuilt_base
+            prebuilt_base=${merge_base:-$(sh/changed.sh --merge-base)} || return
+            run python3 admin/prebuilt-deps "$prebuilt_base"
             ;;
         check:deny) run cargo deny --locked check ;;
         check:vet) run cargo vet --locked ;;

@@ -380,6 +380,13 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 - **Reported:** [dependabot/dependabot-core#16428](https://github.com/dependabot/dependabot-core/issues/16428), for `[workspace.dependencies]`; no, for the crates a release newly needs.
 - **Goes when:** Dependabot holds its whole lockfile update to the cooldown.
 
+### release-plz misses lockfile-only library updates
+
+- **Breaks** when release-plz 0.4.3 keeps a tagged `git_only` library at its current version after a lockfile-only change to a resolved production dependency. The Python wheels and OpenSSL prebuilt libraries then stay on the old dependency. [Maintainer review](https://github.com/kixel-ai/rind/pull/1498#issuecomment-7390976591)
+- **Reproduce** by running release-plz's update on a tagged `git_only`, `publish = false` library whose resolved normal dependency changed only in `Cargo.lock`.
+- **Workaround.** `admin/prebuilt-deps`, run by `sh/dispatch.sh`, requires an unreleased stable version when the normal or build dependency tree changes.
+- **Goes when** the pinned release-plz proposes releases for lockfile-only production dependency changes in both `rind-python` and `rind-openssl`. Keep the Dart portion while Dart uses manual tags.
+
 ## CI runner images
 
 ### Some GitHub arm64 runners lack AArch32

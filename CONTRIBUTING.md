@@ -174,14 +174,25 @@ A `Cargo.lock` update that changes the production dependencies of `rind-python`,
 use the planned version from an open release PR when it proposes a larger bump.
 For a dependency fix alone with no release planned, set the next patch version.
 Run `cargo update --workspace` after editing versions. The merge queue checks
-Cargo's normal and build dependency trees across targets, excluding
-dev-dependencies. It counts a release-plz changelog entry on the base branch
-as a release from the moment the release PR lands.
+Cargo's normal and build dependency trees with `--target all`, excluding
+dev-dependencies. This covers dependencies outside the validation host,
+including those selected by backend cfgs Cargo cannot map to shipped targets.
+A change to a dependency used by no shipped target can still require a patch
+bump.
+The guard counts a release-plz changelog entry on the base branch as a
+release from the moment the release PR lands.
+
+Before approving a release PR, review the full batch of changes since
+each crate's last release tag. If the batch has a breaking change and a
+pending version is too low, set the required version on `main` under the
+crate's version policy. For a pending pre-1.0 pyrind patch that would carry
+a breaking change, raise the minor version. Check the regenerated release PR.
 
 For Dart, keep `rind-dart/pubspec.yaml` at the same version and record the
-change in `rind-dart/CHANGELOG.md`. Once the fix has landed and the version of
-`rind` it needs is on crates.io, the maintainer pushes the
-`rind-dart-v<version>` tag on the commit that will ship.
+change in `rind-dart/CHANGELOG.md`. The maintainer pushes the
+`rind-dart-v<version>` tag on the commit that will ship after the merge queue
+drains and the matching `rind` version is available on crates.io. This lets
+queued fixes sharing the pending version land before it is tagged.
 
 The release job publishes through crates.io trusted publishing, so no registry token is stored: crates.io issues a short-lived token only to `release.yml` running in the `publish` environment, which only `main` can deploy to.
 Trusted publishing cannot create a crate, so the maintainer publishes a new crate's first version by hand from `main` before the release PR that would publish it merges.
