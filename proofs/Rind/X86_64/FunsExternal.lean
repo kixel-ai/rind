@@ -27,6 +27,10 @@ takes as a hypothesis.
 
 namespace rind.x86_64
 
+/-- Whether rind's modeled build targets `x86_64-unknown-linux-gnu`, whose
+assembly objects `admin/prove` checks. This is a build fact. -/
+opaque build.isLinuxGnu : Result Bool
+
 /-- What the system source, `getrandom::fill`, writes to the buffer it is
 given on the `i`th draw of one key generation, and whether it failed. Opaque:
 the functional spec leaves the draws out. -/

@@ -2526,20 +2526,40 @@ set_option rind.requireWitness false in
 #guard_msgs in
 #print axioms dec_key_new_mode_spec
 
--- These AES modes require the opaque LinuxBuild proposition.
+/-- info: rind.x86_64.witness.aesCtr witnesses rind.x86_64.aes_ctr_apply_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ hw, low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+     ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s,
+ build.isLinuxGnu = Aeneas.Std.Result.ok true] -/
+#guard_msgs in
+#check_witness aes_ctr_apply_spec using witness.aesCtr
+
 /-- info: 'rind.x86_64.aes_ctr_apply_spec' depends on axioms: [propext, Classical.choice, Quot.sound, hw_ctr32_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms aes_ctr_apply_spec
+
+/-- info: rind.x86_64.witness.aesCbcEncrypt witnesses rind.x86_64.aes_cbc_encrypt_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ hw, low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+     ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s,
+ build.isLinuxGnu = Aeneas.Std.Result.ok true] -/
+#guard_msgs in
+#check_witness aes_cbc_encrypt_spec using witness.aesCbcEncrypt
 
 /-- info: 'rind.x86_64.aes_cbc_encrypt_spec' depends on axioms: [propext, Classical.choice, Quot.sound, hw_cbc_encrypt_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms aes_cbc_encrypt_spec
+
+/-- info: rind.x86_64.witness.aesCbcDecrypt witnesses rind.x86_64.aes_cbc_decrypt_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ hw, low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+     ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s,
+ build.isLinuxGnu = Aeneas.Std.Result.ok true] -/
+#guard_msgs in
+#check_witness aes_cbc_decrypt_spec using witness.aesCbcDecrypt
 
 /-- info: 'rind.x86_64.aes_cbc_decrypt_spec' depends on axioms: [propext, Classical.choice, Quot.sound, hw_cbc_decrypt_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms aes_cbc_decrypt_spec
 
 /-- info: rind.x86_64.witness.aesCtrNew witnesses rind.x86_64.aes_ctr_new_spec; outside facts: [(∃ e,
@@ -2553,9 +2573,16 @@ set_option rind.requireWitness false in
 #guard_msgs in
 #print axioms aes_ctr_new_spec
 
+/-- info: rind.x86_64.witness.aesCtrApi witnesses rind.x86_64.aes_ctr_apply_keystream_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ hw, low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+     ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s,
+ build.isLinuxGnu = Aeneas.Std.Result.ok true] -/
+#guard_msgs in
+#check_witness aes_ctr_apply_keystream_spec using witness.aesCtrApi
+
 /-- info: 'rind.x86_64.aes_ctr_apply_keystream_spec' depends on axioms: [propext, Classical.choice, Quot.sound, hw_ctr32_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms aes_ctr_apply_keystream_spec
 
 /-- info: rind.x86_64.witness.aesCbcNew witnesses rind.x86_64.aes_cbc_encrypting_key_new_spec; outside facts: [(∃ e,
@@ -2580,33 +2607,61 @@ set_option rind.requireWitness false in
 #guard_msgs in
 #print axioms aes_cbc_decrypting_key_new_spec
 
+/-- info: rind.x86_64.witness.aesCbcEncryptBlocks witnesses rind.x86_64.aes_cbc_encrypt_blocks_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ hw, low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+     ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s,
+ build.isLinuxGnu = Aeneas.Std.Result.ok true] -/
+#guard_msgs in
+#check_witness aes_cbc_encrypt_blocks_spec using witness.aesCbcEncryptBlocks
+
 /-- info: 'rind.x86_64.aes_cbc_encrypt_blocks_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  hw_cbc_encrypt_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms aes_cbc_encrypt_blocks_spec
+
+/-- info: rind.x86_64.witness.aesCbcDecryptBlocks witnesses rind.x86_64.aes_cbc_decrypt_blocks_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ hw, low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+     ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s,
+ build.isLinuxGnu = Aeneas.Std.Result.ok true] -/
+#guard_msgs in
+#check_witness aes_cbc_decrypt_blocks_spec using witness.aesCbcDecryptBlocks
 
 /-- info: 'rind.x86_64.aes_cbc_decrypt_blocks_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  hw_cbc_decrypt_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms aes_cbc_decrypt_blocks_spec
+
+/-- info: rind.x86_64.witness.aesCbcEncryptVec witnesses rind.x86_64.aes_cbc_encrypt_vec_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ hw, low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+     ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s,
+ build.isLinuxGnu = Aeneas.Std.Result.ok true] -/
+#guard_msgs in
+#check_witness aes_cbc_encrypt_vec_spec using witness.aesCbcEncryptVec
 
 /-- info: 'rind.x86_64.aes_cbc_encrypt_vec_spec' depends on axioms: [propext, Classical.choice, Quot.sound, hw_cbc_encrypt_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms aes_cbc_encrypt_vec_spec
+
+/-- info: rind.x86_64.witness.aesCbcDecryptApi witnesses rind.x86_64.aes_cbc_decrypting_key_decrypt_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ hw, low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+     ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s,
+ build.isLinuxGnu = Aeneas.Std.Result.ok true] -/
+#guard_msgs in
+#check_witness aes_cbc_decrypting_key_decrypt_spec using witness.aesCbcDecryptApi
 
 /-- info: 'rind.x86_64.aes_cbc_decrypting_key_decrypt_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  hw_cbc_decrypt_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms aes_cbc_decrypting_key_decrypt_spec
 
 /-- info: rind.x86_64.witness.p256Select witnesses rind.x86_64.bignum_aff_point_select_p256_spec; outside facts: [∃ t,
