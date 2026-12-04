@@ -9,20 +9,20 @@
 - **Private-key loading (`mid/rsa_priv.rs`, `mid/rsa_priv/generate.rs`, and `low/posint.rs`)**:
   - `PosInt::reduce_even` (`rind/src/low/posint.rs`) reduces bit by bit via `bignum_modadd` doubling (over 8,000 calls for RSA-8192). It is called four times in `exponents_agree` (`mid/rsa_priv.rs:371-381`), at `mid/rsa_priv.rs:452-453`, and in key generation at `mid/rsa_priv/generate.rs:212`.
   - Replace `PosInt::reduce_even` across all of its callers with a constant-time word-step reduction (e.g., constant-time Barrett or Knuth word division), plus a direct constant-time check for `dp * e == 1 (mod p - 1)` when `e <= 2^33`.
-  - Keep the `bignum_modadd` `prove-bytes` exception in `ALGORITHMS.md`, because P-256, P-384, and P-521 scalar addition still call `bignum_modadd`.
+  - `bignum_modadd` stays for P-256, P-384, and P-521 scalar addition, which call it once per operation, so it loses its inlining exception and `admin/prove bytes` checks its object code.
   - Prove the replacement inside `proofs/Rind/X86_64/RsaPrivKey.lean` via Aeneas (keeping any key-generation proofs green too), and verify constant time with `ctgrind` and `admin/ct-binsec`.
 - **One-shot public-key verification glue (`mid/rsa_pub.rs`)**:
   - On AVX-512 IFMA, `RsaPublicKey::new` and one-shot verification round-trip `PosInt <-> bytes <-> pre` twice and compute `n0` even when `vg_rsa_public_precomputed_checked_ifma` does not use it.
   - Eliminate the redundant conversions and unused precomputation on the IFMA path, keeping `RsaDispatch.lean` and `RsaPublic.lean` proven in the same PR.
 - Benchmark `rsa2048-load`, `rsa8192-load`, and one-shot/parsed `rsa*-verify` on x86_64 (AVX-512 and non-AVX-512) and aarch64.
 
-The maintainer chose normalized Knuth division on a fixed schedule and contiguous IFMA modulus and Montgomery storage as the parsed key's backing representation.
+The maintainer chose normalized Knuth division on a fixed schedule, each quotient word estimated from a precomputed reciprocal of the divisor's top word (s2n-bignum's `word_recip` on x86_64 and aarch64, plus a portable implementation), and contiguous IFMA modulus and Montgomery storage as the parsed key's backing representation.
 
 ## Waiting
 
-- Maintainer: How should the private Knuth step estimate each quotient word? The public step divides a two-word numerator by the normalized divisor's top word. Its hardware division and data-dependent corrections cannot process private operands.
-  - Precompute the top word's reciprocal once per divisor and use multiply-high with bounded masked corrections (Recommended) - amortizes setup across dividend words. The vendored s2n-bignum `word_recip` has x86-64 and AArch64 proofs. This adds backend imports and requires a constant-time portable implementation.
-  - Use a fixed 64-round restoring division on the two numerator words for each estimate - one portable implementation and proof, with 64 serial quotient-bit steps per dividend word.
+- Maintainer: Should key loading still add the plan's direct constant-time check that `dp * e == 1 (mod p - 1)` for `e <= 2^33`? With word steps, `exponents_agree` reduces `dp * e`, at most one word wider than `p - 1`, in one or two word steps, and RSA-2048 loading already fell from 41.35 µs to 7.39 µs on an Arrow Lake core.
+  - Drop it (Recommended) - the reduction it would replace now costs one or two word steps, so the check adds code and a proof for little time.
+  - Add it - a dedicated path with its own constant-time argument and Lean proof, saving those one or two steps per prime.
 
 ## Related
 
