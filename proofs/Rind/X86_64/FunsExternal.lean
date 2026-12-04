@@ -14,9 +14,11 @@ set_option linter.dupNamespace false
 /-!
 The rind functions the x86_64 translation leaves opaque, beside those
 `Rind.X86_64.AesGcmModel`, `Rind.X86_64.PointSelectModel`, and
-`Rind.X86_64.GatherModel` and `Rind.X86_64.Sha256x8Model` model, and the eight-way Keccak-f's `set_row` and
-SLH-DSA's four-way SHAKE256's pointer operations, which this file models by
-hand, quoting their Rust. No proof assumes anything about them beyond what
+`Rind.X86_64.GatherModel` and `Rind.X86_64.Sha256x8Model` model, and the
+eight-way Keccak-f's `set_row`, SLH-DSA's four-way SHAKE256's pointer
+operations, and the eight-way ML-KEM sampler's `load`, `store`, and
+`store_low`, which this file models by hand, quoting their Rust. No proof
+assumes anything about them beyond what
 `Rind.X86_64.S2nBignum`, `Rind.X86_64.AwsLc`, `Rind.X86_64.ValeAesGcm`,
 `Rind.X86_64.VgRsa`, `Rind.X86_64.VgChaCha20`, and `Rind.X86_64.RsaMont`'s
 `nohw_spec` state for s2n-bignum's, aws-lc's, Vale's, and
@@ -435,6 +437,59 @@ def low.x86_64.sha3_keccak4x_avx2.store (out : Array Std.U8 32#usize) (v : core.
     Result (Array Std.U8 32#usize) :=
   ok (Array.make 32#usize ((List.range 32).map fun i => (⟨v.extractLsb' (8 * i) 8⟩ : Std.U8))
     (by simp))
+
+/-- The check for what the eight-way ML-KEM sampler needs. -/
+opaque low.x86_64.cpu.HaveAvx512ForMlKem.check : Result (Option low.x86_64.cpu.HaveAvx512ForMlKem)
+
+/-! The eight-way ML-KEM sampler's load and stores, which go through raw
+pointers, modelled by hand. `admin/prove` fails unless this quote is still
+that Rust:
+
+```rust
+fn load(bytes: &[u8; 64]) -> __m512i {
+    // SAFETY: `bytes` is 64 bytes, exactly the width of one `__m512i`.
+    unsafe { _mm512_loadu_si512(bytes.as_ptr().cast()) }
+}
+
+fn store(v: __m512i) -> [u64; 8] {
+    let mut r = [0u64; 8];
+    // SAFETY: `r` is 8 * 8 = 64 bytes, exactly the width of one `__m512i`.
+    unsafe { _mm512_storeu_si512(r.as_mut_ptr().cast(), v) };
+    r
+}
+
+fn store_low(out: &mut [i16], v: __m512i) {
+    let mask = if out.len() < 32 {
+        (1u32 << out.len()) - 1
+    } else {
+        u32::MAX
+    };
+    // SAFETY: the mask writes only the first `out.len()` elements, up to 32.
+    unsafe { _mm512_mask_storeu_epi16(out.as_mut_ptr(), mask, v) }
+}
+
+```
+
+An unaligned load reads 64 bytes into a vector, byte 0 lowest, and an
+unaligned store writes a vector's elements in order, element 0 first; the
+masked one writes the elements whose bits of its mask are set: the first
+`out.len()`, up to 32. -/
+
+/-- `load`: the vector of `bytes`, byte 0 lowest. -/
+def low.x86_64.mlkem_sample_poly_ntt_8x.load (bytes : Array Std.U8 64#usize) :
+    Result core.core_arch.x86.__m512i :=
+  ok (rind.simd.ofBytes64 fun i => (bytes.val[i]!).bv)
+
+/-- `store`: `v`'s eight 64-bit elements. -/
+def low.x86_64.mlkem_sample_poly_ntt_8x.store (v : core.core_arch.x86.__m512i) :
+    Result (Array Std.U64 8#usize) :=
+  ok (Array.make 8#usize ((List.range 8).map fun k => ⟨rind.simd.lane64x8 v k⟩) (by simp))
+
+/-- `store_low`: `out`'s first 32 elements replaced by `v`'s 16-bit elements. -/
+def low.x86_64.mlkem_sample_poly_ntt_8x.store_low (out : Slice Std.I16)
+    (v : core.core_arch.x86.__m512i) : Result (Slice Std.I16) :=
+  ok (Slice.from (out.val.mapIdx fun k x => if k < 32 then ⟨rind.simd.lane16x32 v k⟩ else x) (by
+    rw [List.length_mapIdx]; exact out.property))
 
 /-! s2n-bignum's Ed25519 routines, transliterated to inline assembly. -/
 
@@ -1213,70 +1268,138 @@ opaque low.posint.PosInt.mod_exp_pair_rsaz {N : Std.Usize}
   : low.x86_64.rsaz_avx512.RsazAvx512 → low.posint.ModExp N → low.posint.ModExp N →
     Result ((low.posint.PosInt N) × (low.posint.PosInt N))
 
-/-! ML-KEM's polynomial routines, behind their Rust wrappers, which pick a
-path from the CPU: with AVX2, s2n-bignum's routines, mlkem-native's code
-with the AVX2 layout's tables, and mlkem-native's AVX2 compression;
-without it, `low::generic::mlkem_poly`, a port of mlkem-native's portable
-C, and for 12-bit unpacking and compression `low::generic::mlkem`'s Rust,
-whose unpacking `Rind/Aarch64/MlKemGeneric.lean` proves on aarch64; its
-reordering is a no-op, since that path keeps the natural order. -/
+/-! ML-KEM's polynomial routines, which the translated wrappers in
+`low::x86_64::mlkem` call after checking the CPU: with AVX2, s2n-bignum's
+routines, whose contracts `Rind.X86_64.MlKemRoutines` states, the NTTs and
+mulcache taking the wrappers' `Q_DATA`, and mlkem-native's AVX2 compression,
+behind wrappers that pass their tables themselves; without it,
+`low::generic::mlkem_poly`, a port of mlkem-native's portable C, and for
+12-bit unpacking and compression `low::generic::mlkem`'s Rust, whose
+unpacking `Rind/Aarch64/MlKemGeneric.lean` proves on aarch64; its
+reordering is a no-op, since that path keeps the natural order. No proof
+covers the path without AVX2. -/
 
-opaque low.x86_64.mlkem.mlkem_ntt
-  : Array Std.I16 256#usize → Result (Array Std.I16 256#usize)
+opaque low.x86_64.mlkem_ntt.mlkem_ntt
+  : low.generic.mlkem.MlkemPoly → low.x86_64.mlkem.QData → Result low.generic.mlkem.MlkemPoly
 
-opaque low.x86_64.mlkem.mlkem_intt
-  : Array Std.I16 256#usize → Result (Array Std.I16 256#usize)
+opaque low.x86_64.mlkem_intt.mlkem_intt
+  : low.generic.mlkem.MlkemPoly → low.x86_64.mlkem.QData → Result low.generic.mlkem.MlkemPoly
 
-opaque low.x86_64.mlkem.mlkem_mulcache_compute
-  : Array Std.I16 128#usize → Array Std.I16 256#usize → Result (Array Std.I16 128#usize)
+opaque low.x86_64.mlkem_mulcache_compute.mlkem_mulcache_compute
+  : low.generic.mlkem.MlkemMulCache → low.generic.mlkem.MlkemPoly → low.x86_64.mlkem.QData →
+    Result low.generic.mlkem.MlkemMulCache
 
+opaque low.x86_64.mlkem_basemul_k2.mlkem_basemul_k2
+  : low.generic.mlkem.MlkemPoly → Array low.generic.mlkem.MlkemPoly 2#usize →
+    Array low.generic.mlkem.MlkemPoly 2#usize → Array low.generic.mlkem.MlkemMulCache 2#usize → Result low.generic.mlkem.MlkemPoly
+
+opaque low.x86_64.mlkem_basemul_k3.mlkem_basemul_k3
+  : low.generic.mlkem.MlkemPoly → Array low.generic.mlkem.MlkemPoly 3#usize →
+    Array low.generic.mlkem.MlkemPoly 3#usize → Array low.generic.mlkem.MlkemMulCache 3#usize → Result low.generic.mlkem.MlkemPoly
+
+opaque low.x86_64.mlkem_basemul_k4.mlkem_basemul_k4
+  : low.generic.mlkem.MlkemPoly → Array low.generic.mlkem.MlkemPoly 4#usize →
+    Array low.generic.mlkem.MlkemPoly 4#usize → Array low.generic.mlkem.MlkemMulCache 4#usize → Result low.generic.mlkem.MlkemPoly
+
+opaque low.x86_64.mlkem_reduce.mlkem_reduce
+  : low.generic.mlkem.MlkemPoly → Result low.generic.mlkem.MlkemPoly
+
+opaque low.x86_64.mlkem_tomont.mlkem_tomont
+  : low.generic.mlkem.MlkemPoly → Result low.generic.mlkem.MlkemPoly
+
+opaque low.x86_64.mlkem_frombytes.mlkem_frombytes
+  : low.generic.mlkem.MlkemPoly → Array Std.U8 384#usize → Result low.generic.mlkem.MlkemPoly
+
+opaque low.x86_64.mlkem_tobytes.mlkem_tobytes
+  : Array Std.U8 384#usize → low.generic.mlkem.MlkemPoly → Result (Array Std.U8 384#usize)
+
+opaque low.x86_64.mlkem_unpack.mlkem_unpack
+  : low.generic.mlkem.MlkemPoly → Result low.generic.mlkem.MlkemPoly
+
+opaque low.x86_64.mlkem_compress.mlkem_compress_d4
+  : Array Std.U8 128#usize → low.generic.mlkem.MlkemPoly → Result (Array Std.U8 128#usize)
+
+opaque low.x86_64.mlkem_compress.mlkem_compress_d5
+  : Array Std.U8 160#usize → low.generic.mlkem.MlkemPoly → Result (Array Std.U8 160#usize)
+
+opaque low.x86_64.mlkem_compress.mlkem_compress_d10
+  : Array Std.U8 320#usize → low.generic.mlkem.MlkemPoly → Result (Array Std.U8 320#usize)
+
+opaque low.x86_64.mlkem_compress.mlkem_compress_d11
+  : Array Std.U8 352#usize → low.generic.mlkem.MlkemPoly → Result (Array Std.U8 352#usize)
+
+opaque low.generic.mlkem_poly.mlkem_ntt
+  : low.generic.mlkem.MlkemPoly → Result low.generic.mlkem.MlkemPoly
+
+opaque low.generic.mlkem_poly.mlkem_intt
+  : low.generic.mlkem.MlkemPoly → Result low.generic.mlkem.MlkemPoly
+
+opaque low.generic.mlkem_poly.mlkem_mulcache_compute
+  : low.generic.mlkem.MlkemMulCache → low.generic.mlkem.MlkemPoly → Result low.generic.mlkem.MlkemMulCache
+
+opaque low.generic.mlkem_poly.mlkem_basemul_k2
+  : low.generic.mlkem.MlkemPoly → Array low.generic.mlkem.MlkemPoly 2#usize →
+    Array low.generic.mlkem.MlkemPoly 2#usize → Array low.generic.mlkem.MlkemMulCache 2#usize → Result low.generic.mlkem.MlkemPoly
+
+opaque low.generic.mlkem_poly.mlkem_basemul_k3
+  : low.generic.mlkem.MlkemPoly → Array low.generic.mlkem.MlkemPoly 3#usize →
+    Array low.generic.mlkem.MlkemPoly 3#usize → Array low.generic.mlkem.MlkemMulCache 3#usize → Result low.generic.mlkem.MlkemPoly
+
+opaque low.generic.mlkem_poly.mlkem_basemul_k4
+  : low.generic.mlkem.MlkemPoly → Array low.generic.mlkem.MlkemPoly 4#usize →
+    Array low.generic.mlkem.MlkemPoly 4#usize → Array low.generic.mlkem.MlkemMulCache 4#usize → Result low.generic.mlkem.MlkemPoly
+
+opaque low.generic.mlkem_poly.mlkem_reduce
+  : low.generic.mlkem.MlkemPoly → Result low.generic.mlkem.MlkemPoly
+
+opaque low.generic.mlkem_poly.mlkem_tomont
+  : low.generic.mlkem.MlkemPoly → Result low.generic.mlkem.MlkemPoly
+
+opaque low.generic.mlkem_poly.mlkem_tobytes
+  : Array Std.U8 384#usize → low.generic.mlkem.MlkemPoly → Result (Array Std.U8 384#usize)
+
+/-- The rejection sampler's wrapper, whose 4096-byte table is too long a
+literal for Lean to elaborate, so the translation leaves it opaque.
+`admin/prove` checks the table is s2n-bignum's, and that the wrapper is this
+one, which passes it with AVX2:
+
+```rust
+pub(crate) fn mlkem_rej_uniform_vartime(r: &mut MlkemPoly, input: &[u8]) -> u64 {
+    match HaveAvx2::check() {
+        Some(_) => super::mlkem_rej_uniform_vartime::mlkem_rej_uniform_vartime(
+            r,
+            input,
+            &MLKEM_REJ_UNIFORM_TABLE,
+        ),
+        None => portable::mlkem_rej_uniform_vartime(r, input),
+    }
+}
+
+```
+-/
 opaque low.x86_64.mlkem.mlkem_rej_uniform_vartime
-  : Array Std.I16 256#usize → Slice Std.U8 → Result (Std.U64 × (Array Std.I16 256#usize))
+  : low.generic.mlkem.MlkemPoly → Slice Std.U8 → Result (Std.U64 × low.generic.mlkem.MlkemPoly)
 
-opaque low.x86_64.mlkem.mlkem_basemul_k2
-  : Array Std.I16 256#usize → Array Std.I16 512#usize → Array Std.I16 512#usize →
-    Array Std.I16 256#usize → Result (Array Std.I16 256#usize)
+/-- Whether ML-KEM-768's key generation interleaves its matrix sampling with
+its noise and public-key hash, a check of the CPU that reads no input,
+modelled by hand, since the translation leaves `crate::low` opaque.
+`admin/prove` fails unless this quote is still that Rust:
 
-opaque low.x86_64.mlkem.mlkem_basemul_k3
-  : Array Std.I16 256#usize → Array Std.I16 768#usize → Array Std.I16 768#usize →
-    Array Std.I16 384#usize → Result (Array Std.I16 256#usize)
+```rust
+pub(crate) fn mlkem_keygen_interleaves() -> bool {
+    use x86_64::cpu::{HaveAvx2, HaveAvx512Vl};
 
-opaque low.x86_64.mlkem.mlkem_basemul_k4
-  : Array Std.I16 256#usize → Array Std.I16 1024#usize → Array Std.I16 1024#usize →
-    Array Std.I16 512#usize → Result (Array Std.I16 256#usize)
+    HaveAvx2::check().is_some() && HaveAvx512Vl::check().is_none()
+}
 
-opaque low.x86_64.mlkem.mlkem_reduce
-  : Array Std.I16 256#usize → Result (Array Std.I16 256#usize)
-
-opaque low.x86_64.mlkem.mlkem_tomont
-  : Array Std.I16 256#usize → Result (Array Std.I16 256#usize)
-
-opaque low.x86_64.mlkem.mlkem_frombytes
-  : Array Std.I16 256#usize → Array Std.U8 384#usize → Result (Array Std.I16 256#usize)
-
-opaque low.x86_64.mlkem.mlkem_tobytes
-  : Array Std.U8 384#usize → Array Std.I16 256#usize → Result (Array Std.U8 384#usize)
-
-opaque low.x86_64.mlkem.mlkem_compress_d4
-  : Array Std.U8 128#usize → Array Std.I16 256#usize → Result (Array Std.U8 128#usize)
-
-opaque low.x86_64.mlkem.mlkem_compress_d5
-  : Array Std.U8 160#usize → Array Std.I16 256#usize → Result (Array Std.U8 160#usize)
-
-opaque low.x86_64.mlkem.mlkem_compress_d10
-  : Array Std.U8 320#usize → Array Std.I16 256#usize → Result (Array Std.U8 320#usize)
-
-opaque low.x86_64.mlkem.mlkem_compress_d11
-  : Array Std.U8 352#usize → Array Std.I16 256#usize → Result (Array Std.U8 352#usize)
-
-opaque low.x86_64.mlkem.mlkem_unpack
-  : Array Std.I16 256#usize → Result (Array Std.I16 256#usize)
-
-/-- ML-KEM-1024's eight-way matrix sampler, which hands the eight-way Keccak
-function pointers Aeneas cannot translate. No ✓ covers ML-KEM-1024. -/
-opaque mid.mlkem.sample_ntt.sample_ntt_8x
-  : Array Std.U8 32#usize → Bool → Slice (Array Std.I16 256#usize) →
-    Result (Slice (Array Std.I16 256#usize))
+```
+-/
+def low.mlkem_keygen_interleaves : Result Bool := do
+  let a ← low.x86_64.cpu.HaveAvx2.check
+  if a.isSome then
+    let b ← low.x86_64.cpu.HaveAvx512Vl.check
+    ok b.isNone
+  else ok false
 
 /-! pyca/verified-garbage's ML-KEM-768 routines, behind their Rust wrappers,
 whose contracts `Rind.X86_64.VgMlKem` states, and the checks for the CPU
