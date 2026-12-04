@@ -1458,6 +1458,25 @@ included, and the SHA-384 and SHA-512 cases use only SHA-512's.
 which `Rind/X86_64/CtEqual.lean` proves returns whether its inputs are equal,
 from axioms restating the HOL Light proofs of the `asm!` compares below it.
 
+Argon2id's reference selection on x86_64 and aarch64 is in
+`Rind/Argon2/`. `admin/prove` checks that both targets give the same
+extraction of the cost constructor and index arithmetic. `Indexing.lean`
+proves the rounded lane geometry, the reciprocal lane reduction for every
+32-bit word, and the reference column for the rank in RFC 9106 §3.4.2.
+`Caller.lean` proves that the extracted selection returns the RFC's lane
+and column for an arbitrary 64-bit address word. The proofs cover the
+forced first-slice lane and the reciprocal that wraps to zero for one lane.
+
+`Memory.lean` models the initialized prefix lengths through the four loops
+over passes, slices, lanes, and segment indexes. `reference_compressReady`
+uses that invariant to prove both reads are initialized and distinct from
+the destination. The proof models the traversal in natural numbers and
+takes the current prefix lengths as a premise at the Rust selection boundary.
+`mid::argon2::tests::reference_area_matches_rfc9106` checks the Rust selection
+against independently enumerated reference areas and simulates the prefix
+lengths on small legal matrices. The Argon2id known-answer tests exercise the
+Rust traversal and memory wrapper together.
+
 `Rind/Xmd/Model.lean` quotes the shared hash-to-curve expansion and its
 three SHA-2 implementations. `Rind/Xmd/Refinement.lean` proves that the
 model's streaming updates and chunk writes give the RFC 9380 result in

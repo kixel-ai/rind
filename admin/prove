@@ -2322,6 +2322,28 @@ extract_der() {
     cp "$out/lean/Rind/Der/Types.lean" "$out/lean/Rind/Der/Funs.lean" proofs/Rind/Der/
 }
 
+# Argon2id's parameter validation and pure indexing have one proof. First
+# check both 64-bit targets give the same Lean translation.
+extract_argon2() {
+    local arch dest file
+    for arch in x86_64 aarch64; do
+        dest="$out/argon2-$arch"
+        (cd rind && charon cargo --preset=aeneas \
+            --start-from crate::high::argon2::Params::new \
+            --start-from crate::high::argon2::Params::cost \
+            --start-from crate::mid::argon2::Geometry::new \
+            --start-from crate::mid::argon2::Geometry::reference \
+            --dest-file "$PWD/../$dest.llbc" \
+            -- -p rind --lib --target "$(triple "$arch")")
+        aeneas_cached aeneas "$dest.llbc" "$dest" -backend lean -split-files -abort-on-error \
+            -no-progress-bar -subdir Rind/Argon2 -namespace rind.argon2
+    done
+    for file in Types.lean Funs.lean; do
+        diff -u "$out/argon2-x86_64/Rind/Argon2/$file" "$out/argon2-aarch64/Rind/Argon2/$file"
+        cp "$out/argon2-x86_64/Rind/Argon2/$file" proofs/Rind/Argon2/
+    done
+}
+
 # Charon's builds take target directories of their own, the portable
 # translation's apart from x86_64's: Cargo can reuse a build script's output
 # across builds whose cfgs differ, such as `just ci`'s portable cross builds,
@@ -2641,6 +2663,7 @@ extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" \
     --opaque crate::low::aarch64::aes_gcm::stitched
 
 extract_der
+extract_argon2
 # The AEAD key's conversion from HKDF's output is proven on x86_64 alone.
 extract_kdf x86_64 X86_64 --start-from '{impl core::convert::From for crate::aead::Key}'
 extract_kdf aarch64 Aarch64 --include crate::mid::pbkdf2_vg \
