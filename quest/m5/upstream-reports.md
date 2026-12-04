@@ -8,6 +8,8 @@ Every upstream under `UPSTREAM.md`'s Forks has an issue offering to upstream rin
 
 ## Plan
 
+Moved to m5 by the maintainer on 2026-12-03 (`/quest-run`): ✅ quests offering contributions upstream are parked in the last milestone, and rind forks what it needs instead of waiting (AGENTS.md).
+
 Planned with the maintainer on 2026-11-10: ✅ report once rind is more mature, at the maintainer's call (rejected: after rind 1.0; after m2 completes).
 
 Extended with the maintainer on 2026-11-13: ✅ once rind is complete enough, file an issue on each upstream rind forks offering its changes, in this quest (rejected: a separate quest). Both go out under the same maturity call and in the same batch of drafts.

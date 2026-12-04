@@ -1,6 +1,6 @@
 # Upstream report drafts
 
-Drafts only. Nothing here has been posted, and nothing may be posted until the maintainer has said rind is mature enough to report upstream (the Waiting item of [the quest](/quest/m2/upstream-reports.md)) and has approved the text of each draft. Every project below is outside the orgs `AGENTS.md` lists.
+Drafts only. Nothing here has been posted, and nothing may be posted until the maintainer has said rind is mature enough to report upstream (the Waiting item of [the quest](/quest/m5/upstream-reports.md)) and has approved the text of each draft. Every project below is outside the orgs `AGENTS.md` lists.
 
 Researched by steelhead99x on 2026-11-19 ([steelhead99x/rind#161](https://github.com/steelhead99x/rind/pull/161)) and rechecked on 2026-11-29 against each upstream's current release or main, with its tracker searched first, as the quest's Plan asks. A bug is marked "not rerun" where reproducing it needs a board, a cross shell, an emulator, or a long build, so that this file never claims a result nobody saw. "Searched" means a handful of keyword searches in the upstream's tracker, which is weaker evidence than a clean search; whoever posts a draft should repeat them, and recheck the upstream's state, first.
 

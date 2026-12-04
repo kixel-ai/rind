@@ -82,4 +82,4 @@ Draft issue for oven-sh/bun:
 
 ## Related
 
-- [Upstream reports](/quest/m2/upstream-reports.md) - reports rind's `UPSTREAM.md` workarounds in a batch, once the maintainer says rind is mature enough; this report is separate, at the maintainer's call (2026-11-29)
+- [Upstream reports](/quest/m5/upstream-reports.md) - reports rind's `UPSTREAM.md` workarounds in a batch, once the maintainer says rind is mature enough; this report is separate, at the maintainer's call (2026-11-29)
