@@ -103,9 +103,15 @@ impl Curve {
         key
     }
 
-    /// Checks that `key`'s public key is its scalar times the generator, as
-    /// the other libraries' loads do and OpenSSL's parsing does not.
+    /// Checks that `key`'s scalar is in [1, n) and its public key is that
+    /// scalar times the generator, as the other libraries' loads do and
+    /// OpenSSL's parsing does not. `EcKeyRef::check_key` would also multiply
+    /// the public key by n, which no other library's load does.
     fn check_public_key(&mut self, key: &EcKey<Private>) {
+        let mut order = BigNum::new().unwrap();
+        self.group.order(&mut order, &mut self.ctx).unwrap();
+        let d = key.private_key();
+        assert!(!d.is_negative() && d.num_bits() > 0 && d.ucmp(&order) == std::cmp::Ordering::Less);
         let mut derived = EcPoint::new(&self.group).unwrap();
         derived
             .mul_generator2(&self.group, key.private_key(), &mut self.ctx)
