@@ -7,8 +7,11 @@ namespace chacha
 
 private abbrev State := Std.Array U32 16#usize
 
-private def key (st : State) := vg.wordBytes ((st.val.drop 4).take 8)
-private def nonce (st : State) := vg.wordBytes (st.val.drop 13)
+/-- The key bytes that the state's words 4 to 11 hold. -/
+def key (st : Std.Array U32 16#usize) := vg.wordBytes ((st.val.drop 4).take 8)
+
+/-- The nonce bytes that the state's words 13 to 15 hold. -/
+def nonce (st : Std.Array U32 16#usize) := vg.wordBytes (st.val.drop 13)
 
 /-- The RFC 8439 encryption selected by the state words that both assembly routines read. -/
 def encrypt (st : State) (buf : Slice U8) :=

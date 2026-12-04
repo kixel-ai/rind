@@ -7,7 +7,9 @@ the last block pending even when the stream so far ends on a block boundary. -/
 def pending (total : Nat) : Nat :=
   if total % 16 = 0 ∧ 0 < total then 16 else total % 16
 
-private theorem pending_bounds (n : Nat) :
+/-- The pending count never exceeds the total or one block, and is zero only
+for an empty stream. -/
+theorem pending_bounds (n : Nat) :
     pending n ≤ n ∧ pending n ≤ 16 ∧ (pending n = 0 ↔ n = 0) := by
   unfold pending
   split <;> omega

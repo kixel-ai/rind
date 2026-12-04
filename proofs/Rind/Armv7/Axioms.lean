@@ -1,6 +1,7 @@
 import Rind.Armv7.ChaCha20
 import Rind.Armv7.ChaCha20Cipher
 import Rind.Armv7.ChaCha20Poly1305Api
+import Rind.Armv7.ChaCha20Poly1305
 import Rind.Armv7.HaclPoly1305Buffer
 import Rind.Armv7.X25519
 import Rind.Armv7.Ed25519
@@ -237,3 +238,21 @@ rind's HOL Light proofs of `gcm_init_neon` and `gcm_ghash_neon`.
 Light contracts for the two assembly routines, including the in-place
 add-multiply and its separate-output squaring call. -/
 #bv_axioms poly1305.mac_spec poly1305.square_spec poly1305.addmulmod_spec poly1305.neon2_blocks_spec
+
+/-! HACL*'s streaming Poly1305, which runs without NEON, rests on no other
+axiom. ChaCha20-Poly1305's API theorems also rest on the HOL Light contract of
+`ChaCha20_ctr32_nohw` and, through the NEON branch of `Poly1305::new`, on the
+NEON Poly1305 contracts above; opening also rests on the constant-time
+compares'. The NEON ChaCha20 leaf is a hypothesis, `chacha.Neon`, not an axiom. -/
+#bv_axioms hacl.new_spec
+#bv_axioms hacl.add_bytes_spec
+#bv_axioms hacl.finish_spec
+#bv_axioms chacha20poly1305.chacha20_poly1305_new
+#bv_axioms chacha20poly1305.chacha20_poly1305_seal chacha.nohw_spec poly1305.square_spec poly1305.addmulmod_spec
+  poly1305.neon2_blocks_spec
+#bv_axioms chacha20poly1305.chacha20_poly1305_seal_append_tag chacha.nohw_spec poly1305.square_spec
+  poly1305.addmulmod_spec poly1305.neon2_blocks_spec
+#bv_axioms chacha20poly1305.chacha20_poly1305_open_separate_tag chacha.nohw_spec poly1305.square_spec
+  poly1305.addmulmod_spec poly1305.neon2_blocks_spec ct_compare_16_spec ct_compare_bytes_spec
+#bv_axioms chacha20poly1305.chacha20_poly1305_open chacha.nohw_spec poly1305.square_spec poly1305.addmulmod_spec
+  poly1305.neon2_blocks_spec ct_compare_16_spec ct_compare_bytes_spec

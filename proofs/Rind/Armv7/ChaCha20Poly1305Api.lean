@@ -39,11 +39,10 @@ theorem macData_fits (aad ciphertext : Slice U8) (live : JointInputs aad ciphert
     Slice.length, U32.max_eq] at fit ⊢
   omega
 
-/-- Reserving block zero for Poly1305 leaves room for every message that can
-be live on armv7. -/
-theorem check_counter_spec (aad message : Slice U8) (live : JointInputs aad message) :
+/-- Reserving block zero for Poly1305 leaves room for every message whose MAC
+input fits HACL*'s length limit. -/
+theorem check_counter_spec (aad message : Slice U8) (hfit : MacFits aad message) :
     mid.chacha20.check_counter 1#u32 message.len ⦃ r => r = .Ok () ⦄ := by
-  have hfit := macData_fits aad message live
   have hl : message.len.val < 2 ^ 32 := by
     simp only [MacFits, rind.spec.chacha20poly1305.macData, List.length_append,
       List.length_map, U32.max_eq] at hfit
@@ -59,57 +58,10 @@ theorem check_counter_spec (aad message : Slice U8) (live : JointInputs aad mess
     omega
   step*
 
-/-- The opaque ChaCha20-Poly1305 payload came from the given key bytes. -/
-def ChaChaKeyHolds (key : Std.Array U8 32#usize) (k : aead.Key) : Prop :=
-  ∃ c, k = .ChaCha20Poly1305 c ∧ mid.chacha20poly1305.ChaCha20Poly1305.new key = ok c
-
-/-- The public separate-tag seal dispatch given the backend's bounded result. -/
-theorem seal_separate_tag (key : Std.Array U8 32#usize) (k : aead.Key)
-    (hk : ChaChaKeyHolds key k) (nonce : aead.Nonce) (aad inout : Slice U8)
-    (live : JointInputs aad inout)
-    (encrypt : ∀ (c : mid.chacha20poly1305.ChaCha20Poly1305),
-      mid.chacha20poly1305.ChaCha20Poly1305.new key = ok c → MacFits aad inout →
-      c.encrypt nonce.bytes aad inout (Array.repeat 16#usize 0#u8) ⦃ r =>
-        r.1 = .Ok () ∧ r.2.1.length = inout.length ∧
-          (bytes r.2.1.val, bytes r.2.2.val) =
-            rind.spec.chacha20poly1305.seal (bytes key.val) (bytes nonce.bytes.val)
-              (bytes aad.val) (bytes inout.val) ⦄) :
-    k.seal_in_place_separate_tag nonce aad inout ⦃ r =>
-      ∃ tag, r.1 = .Ok tag ∧ r.2.length = inout.length ∧
-        (bytes r.2.val, bytes tag.bytes.val) =
-          rind.spec.chacha20poly1305.seal (bytes key.val) (bytes nonce.bytes.val)
-            (bytes aad.val) (bytes inout.val) ⦄ := by
-  obtain ⟨c, rfl, hkey⟩ := hk
-  unfold aead.Key.seal_in_place_separate_tag aead.Sealer.seal
-  simp only [mid.chacha20poly1305.ChaCha20Poly1305.Insts.RindAeadCipher.seal]
-  apply WP.spec_bind (encrypt c hkey (macData_fits aad inout live))
-  rintro ⟨_, out, tag⟩ ⟨rfl, len, value⟩
-  exact (WP.spec_ok _).2 ⟨⟨tag⟩, rfl, len, value⟩
-
-/-- The public separate-tag open dispatch given the backend's bounded result. -/
-theorem open_separate_tag (key : Std.Array U8 32#usize) (k : aead.Key)
-    (hk : ChaChaKeyHolds key k) (nonce : aead.Nonce) (aad inout : Slice U8) (tag : aead.Tag)
-    (live : JointInputs aad inout)
-    (decrypt : ∀ (c : mid.chacha20poly1305.ChaCha20Poly1305),
-      mid.chacha20poly1305.ChaCha20Poly1305.new key = ok c → MacFits aad inout →
-      c.decrypt nonce.bytes aad inout tag.bytes ⦃ r =>
-        let expected := rind.spec.chacha20poly1305.open (bytes key.val) (bytes nonce.bytes.val)
-          (bytes aad.val) (bytes inout.val) (bytes tag.bytes.val)
-        if expected.2 then r.1 = .Ok () ∧ bytes r.2.val = expected.1
-        else r.1 = .Err .DecryptFailed ∧ r.2.val = List.replicate inout.length 0#u8 ⦄) :
-    k.open_in_place_separate_tag nonce aad tag inout ⦃ r =>
-      let expected := rind.spec.chacha20poly1305.open (bytes key.val) (bytes nonce.bytes.val)
-        (bytes aad.val) (bytes inout.val) (bytes tag.bytes.val)
-      if expected.2 then r.1 = .Ok r.2 ∧ bytes r.2.val = expected.1
-      else r.1 = .Err .DecryptFailed ∧ r.2.val = List.replicate inout.length 0#u8 ⦄ := by
-  obtain ⟨c, rfl, hkey⟩ := hk
-  unfold aead.Key.open_in_place_separate_tag aead.Sealer.open
-  simp only [mid.chacha20poly1305.ChaCha20Poly1305.Insts.RindAeadCipher.open]
-  apply WP.spec_bind (decrypt c hkey (macData_fits aad inout live))
-  rintro ⟨status, out⟩ h
-  dsimp only at h ⊢
-  split at h <;>
-    obtain ⟨rfl, value⟩ := h <;>
-    exact (WP.spec_ok _).2 (by simp_all)
+/-- A prefix of a live message is live alongside the same AAD and state. -/
+theorem JointInputs.prefix {aad message : Slice U8} (live : JointInputs aad message) (part : Slice U8)
+    (hl : part.length ≤ message.length) : JointInputs aad part := by
+  obtain ⟨a, m, s, ha, hm, hs, ham, has, hms⟩ := live
+  refine ⟨a, m, s, ha, by omega, hs, ?_, has, ?_⟩ <;> unfold disjoint at * <;> omega
 
 end rind.armv7.chacha20poly1305
