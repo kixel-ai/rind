@@ -292,4 +292,35 @@ theorem sha512_trait_contract (h64 : System.Platform.numBits = 64)
     simpa only [hw, WP.spec_ok, bv] using hd
   | vis _ _ | div => simp [sha512Xmd, xmdOps, e] at spec
 
+/-- The translated XMD call writes the RFC expansion or preserves the buffer
+and reports WrongLength, including rejection of an empty DST. -/
+theorem expand_trait_spec {C : Type} (inst : mid.hash_to_curve.Xmd C)
+    (B L : Usize) (hb : inst.BLOCK = ok B) (hl : inst.OUTPUT = ok L)
+    {hash : Bytes → Bytes} {maxLen : Nat} {absorbed : Bytes → C → Prop}
+    (h : rind.xmd.Contract (xmdTraitOps inst B L) hash maxLen absorbed)
+    (msg : Slice (Slice U8)) (dst out : Slice U8)
+    (bound : valid out.length L.val dst.length →
+      rind.xmd.HashBounds (xmdTraitOps inst B L) maxLen (xmdParts msg).flatten (bv dst.val)) :
+    mid.hash_to_curve.expand_message_xmd inst msg dst out ⦃ r =>
+      match expand hash B.val L.val (xmdParts msg).flatten (bv dst.val) out.length with
+      | some b => r.1 = .Ok () ∧ r.2.val = ofBv b
+      | none => r = (.Err .WrongLength, out) ⦄ := by
+  have run := rind.xmd.expandEq h (xmdParts msg) (bv dst.val) (bv out.val)
+    (by simpa [bv, xmdTraitOps] using bound)
+  have olen : (bv out.val).length = out.length := List.length_map ..
+  cases he : expand hash B.val L.val (xmdParts msg).flatten (bv dst.val) out.length with
+  | none =>
+    have rejected := xmd_trait_rejected inst B L hb hl msg dst out
+      (by simpa only [rind.xmd.expected, xmdTraitOps, olen, he] using run)
+    rw [rejected]
+    simp
+  | some b =>
+    have written := xmd_trait_written inst B L hb hl msg dst out b
+      (by simpa only [rind.xmd.expected, xmdTraitOps, olen, he] using run)
+      (rind.xmd.expand_length h _ _ _ he)
+    apply WP.spec_mono written
+    intro r hr
+    refine ⟨hr.1, ?_⟩
+    simpa [ofBv, bv, List.map_map, Function.comp_def] using congrArg ofBv hr.2
+
 end rind.x86_64
