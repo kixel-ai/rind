@@ -803,8 +803,8 @@ theorem verify_internal_spec (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter 
     (hkept : Kept P expanded pk) (mu : Std.Array U8 64#usize) (sig : Slice U8)
     (p : Params) (b : Bounds) (hpk : p.k = K.val) (hpl : p.ℓ = L.val) (Ahat : List (List Poly))
     (c : IPoly)
-    (hs : HintsOk (bv (sig.val.drop (CT.val + L.val * ZP.val))) OM.val K.val →
-      expandA p b (bv (pk.val.take 32)) = some Ahat ∧
+    (hs : sig.length = CT.val + L.val * ZP.val + OM.val + K.val →
+      HintsOk (bv (sig.val.drop (CT.val + L.val * ZP.val))) OM.val K.val → expandA p b (bv (pk.val.take 32)) = some Ahat ∧
       sampleInBall TAU.val b.ball (bv (sig.val.take CT.val)) = some c) :
     mid.mldsa.verify_internal P pk expanded mu sig ⦃ r => Verdict
       (pk.length = 32 + 320 * K.val ∧ sig.length = CT.val + L.val * ZP.val + OM.val + K.val ∧
@@ -867,7 +867,7 @@ theorem verify_internal_spec (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter 
     refine ⟨fun hc => absurd (hb1.2 hc.2.2.2.1) (by simp [hbf]), fun _ => rfl⟩
   rename_i hbt1
   have hh := hb1.1 hbt1
-  obtain ⟨hA, hc⟩ := hs hh
+  obtain ⟨hA, hc⟩ := hs hsigl hh
   obtain ⟨hAk, hAl⟩ := expandA_shape p b _ Ahat hA
   rw [hpk, hpl] at hAl
   have hKL : K.val * L.val ≤ 56 := Nat.mul_le_mul hKv hL7
