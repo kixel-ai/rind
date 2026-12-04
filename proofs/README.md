@@ -449,15 +449,16 @@ those inputs, in any worktree, restores in under a second.
   `VPAES_ENCRYPT_KEY_TO_BSAES_SAFE` proves that the round count and
   public addresses determine the trace and all memory accesses stay in
   bounds.
-- `BSAES_ENCRYPT8_CORE` in `armv7/bsaes_ctr32.ml` proves that aws-lc's
+- `BSAES_ENCRYPT8_CORE_CORRECT` in `armv7/bsaes_ctr32.ml` proves that aws-lc's
   `_bsaes_encrypt8_alt`, the bitsliced cipher `bsaes_ctr32_encrypt_blocks`
   in `low::arm::vpaes_armv7` runs on each eight counter blocks, returns
   FIPS 197's cipher of each block, `aes_fips_cipher` of
   `armv7/aes_cipher_spec.ml` (which `vpaes_encrypt.ml` states its rounds in
   too), from its entry to its return, given the blocks and round key 0 in
-  `bsaes_round_key` form and the middle round keys bitsliced as
-  `_bsaes_key_convert` stores them, with the S-box's xor with 0x63 folded
-  in. Each block of the code is a theorem of its own: the S-box circuit's
+  `bsaes_round_key` form, the middle round keys bitsliced as
+  `_bsaes_key_convert` stores them, and after them the last round key in
+  memory order, xored with 0x63 as `bsaes_ctr32_encrypt_blocks` stores it;
+  the keys carry the S-box's xor with 0x63. Each block of the code is a theorem of its own: the S-box circuit's
   outputs are checked against FIPS 197's S-box by a 256-entry truth table
   per output bit, the bitslice, MixColumns, key xors, and unbitslice bit by
   bit, and each round's byte orders against FIPS 197's rounds lane by lane.

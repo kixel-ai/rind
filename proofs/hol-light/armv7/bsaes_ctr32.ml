@@ -2233,7 +2233,7 @@ let BSAES_FINAL_TAC : tactic =
    the frame at base, and the last round key after them, it returns each
    block's FIPS 197 cipher in memory order, in the order the code leaves
    them. *)
-let BSAES_ENCRYPT8_CORE = prove
+let BSAES_ENCRYPT8_CORE_CORRECT = prove
  (`!pc n ks base ret c0 c1 c2 c3 c4 c5 c6 c7.
    aarch32_nowrap (word pc) 0x135c /\ 0 < n /\ n <= 13 /\
    aligned 4 base /\ aarch32_nowrap base (128 * n + 16) /\ aarch32_bx_target ret
