@@ -183,8 +183,8 @@ mod tests {
             let nonce: [u8; 12] = bytes(12, seed).try_into().unwrap();
             for counter in [0, 1, u32::MAX - 15, u32::MAX - 3, u32::MAX] {
                 for len in [
-                    1, 15, 16, 17, 32, 48, 64, 80, 96, 112, 127, 128, 129, 255, 256, 257, 300,
-                    511, 512, 513, 1000, 4113,
+                    1, 15, 16, 17, 32, 48, 64, 80, 96, 112, 127, 128, 129, 255, 256, 257, 300, 511,
+                    512, 513, 1000, 4113,
                 ] {
                     let what = format!("{key_len}-byte key, counter {counter}, {len} bytes");
                     let mut want = bytes(len, counter);
