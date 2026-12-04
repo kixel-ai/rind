@@ -214,8 +214,8 @@ fn sub_masked(x: &mut [u64], y: &[u64], keep: u64) -> u64 {
 /// s2n-bignum's x86 routine, an instruction at a time, so its HOL Light
 /// proof is this function's correctness argument: a table-free first
 /// approximation refined by three Newton steps, then one exact correction.
-/// It multiplies a 64-bit word once, by 64 bits into 128, which the 32-bit
-/// targets this runs on take as a few multiplies, once per divisor.
+/// It multiplies 64 bits by 64 into 128 twice, which the 32-bit targets
+/// this runs on take as a few multiplies each, once per divisor.
 pub(crate) fn word_recip(a: u64) -> u64 {
     // b overestimates a / 2^16 and x underestimates 2^64 / b, to ~2 bits.
     let b = (a >> 16).wrapping_add(1);
