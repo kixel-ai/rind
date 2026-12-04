@@ -482,6 +482,11 @@ those inputs, in any worktree, restores in under a second.
   constants, and the caller's four-byte argument slot.
   `Rind/Armv7/ChaCha20Cipher.lean` restates the integer theorem and
   proves dispatch, taking the NEON routine's contract when it runs.
+  It also proves counter advancement and the block-zero call that derives
+  the one-time Poly1305 key. `Rind/Armv7/Poly1305Stream.lean` proves the byte
+  partition and final buffer length for libcrux's streaming algorithms at
+  the list level. Relating those results to the translated reset, update,
+  and digest calls remains part of the backend proof.
   The public separate-tag composition uses disjoint live ranges for
   the AAD, in-place buffer, and Poly1305 state to derive the cumulative
   MAC length bound. The backend proofs still have to discharge its

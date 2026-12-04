@@ -58,5 +58,52 @@ theorem ctr32_spec (st : State) (buf : Slice U8) (feature : Option low.arm.cpu.H
         exact h t rfl hlen st buf hlen hl
       · exact cipher_nohw_spec st buf hn hl
 
+/-- `cipher` preserves the key, nonce, and feature token and advances the
+counter modulo 2^32 by the number of blocks touched by the call. -/
+theorem cipher_spec (st : low.arm.chacha20.ChaCha20) (buf : Slice U8)
+    (hl : buf.length < 2 ^ 32) (h : ∀ t, st.neon = some t → 192 ≤ buf.length → Neon t) :
+    st.cipher buf ⦃ r =>
+      r.1.neon = st.neon ∧ r.2.length = buf.length ∧ bvs r.2.val = encrypt st.ctx buf ∧
+      r.1.ctx.val.map (·.bv) = (st.ctx.val.map (·.bv)).set 12
+        (st.ctx.val[12]!.bv + BitVec.ofNat 32 ((buf.length + 63) / 64)) ⦄ := by
+  unfold low.arm.chacha20.ChaCha20.cipher
+  step with ctr32_spec st.ctx buf st.neon hl h as ⟨out, ho⟩
+  have hk : (key st.ctx).length = 32 := by simp [key, vg.length_wordBytes]
+  have hn : (nonce st.ctx).length = 12 := by simp [nonce, vg.length_wordBytes]
+  have hlen : out.length = buf.length := by
+    simpa [bvs, Slice.length, encrypt, vg.length_encrypt _ _ _ _ hk hn] using congrArg List.length ho
+  step as ⟨counter, hc⟩
+  have blocks : core.num.Usize.div_ceil out.len 64#usize ⦃ i =>
+      i.val = (buf.length + 63) / 64 ⦄ := by
+    simp [core.num.Usize.div_ceil, hlen]
+  step with blocks as ⟨n, hblocks⟩
+  step*
+  simp_all [List.map_set, core.num.U32.wrapping_add_bv_eq, UScalar.cast_bv_eq]
+  rw [← BitVec.ofNat_toNat, UScalar.bv_toNat, hblocks]
+
+private abbrev keyBuffer := (Array.repeat 32#usize 0#u8).to_slice
+
+/-- The first call in the separate-pass AEAD produces the RFC 8439 one-time
+key and leaves the cipher at counter one for the message. -/
+theorem cipher_otk_spec (st : low.arm.chacha20.ChaCha20) (hc : st.ctx.val[12]!.bv = 0) :
+    st.cipher keyBuffer ⦃ r =>
+      r.1.neon = st.neon ∧
+      r.1.ctx.val.map (·.bv) = (st.ctx.val.map (·.bv)).set 12 1 ∧
+      bvs r.2.val = chacha20poly1305.otk (key st.ctx) (nonce st.ctx) ⦄ := by
+  apply WP.spec_mono (cipher_spec st keyBuffer (by decide) (by
+    intro t ht hlen
+    exact False.elim ((by decide : ¬ 192 ≤ keyBuffer.length) hlen)))
+  rintro ⟨st', out⟩ ⟨hneon, -, hout, hstate⟩
+  rw [hc] at hstate
+  refine ⟨hneon, by simpa [keyBuffer] using hstate, ?_⟩
+  have hk : (key st.ctx).length = 32 := by simp [key, vg.length_wordBytes]
+  have hn : (nonce st.ctx).length = 12 := by simp [nonce, vg.length_wordBytes]
+  rw [hout, encrypt, hc, chacha20poly1305.otk, vg.encrypt_one _ _ _ _ hk hn (by decide)]
+  simp only [bvs, keyBuffer, Array.val_to_slice, Array.repeat_val, List.map_replicate]
+  apply List.ext_getElem (by simp)
+  intro i hi hj
+  rw [List.getElem_zipWith, List.getElem_replicate, List.getElem_take]
+  simp
+
 end chacha
 end rind.armv7
