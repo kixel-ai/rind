@@ -1,3 +1,4 @@
+import Rind.Slice
 import Rind.X86_64.ChaCha20
 import Rind.X86_64.AeadVec
 import Rind.X86_64.AesKey
@@ -93,16 +94,17 @@ theorem seal_tail_spec (key : Std.Array U8 32#usize)
     (hl : inout.length ≤ 2 ^ 38 - 64) :
     (do
       let (tag_out1, cipher_inout1) ← low.x86_64.chacha20poly1305.seal key nonce aad inout
-      low.ct.public_slice cipher_inout1
-      let s ← lift (Std.Array.to_slice tag_out1)
-      low.ct.public_slice s
-      ok ((core.result.Result.Ok () : core.result.Result Unit error.Error), cipher_inout1, tag_out1))
+      let cipher_inout1 ← low.ct.public_slice cipher_inout1
+      let (s, restore) ← lift (Std.Array.to_slice_mut tag_out1)
+      let s ← low.ct.public_slice s
+      ok ((core.result.Result.Ok () : core.result.Result Unit error.Error), cipher_inout1, restore s))
       ⦃ r => r.1 = .Ok () ∧ r.2.1.length = inout.length ∧
         (bvs r.2.1.val, bvs r.2.2.val) =
           chacha20poly1305.seal (bvs key.val) (bvs nonce.val) (bvs aad.val) (bvs inout.val) ⦄ := by
   apply WP.spec_bind (h.2 key nonce aad inout rfl hl)
   rintro ⟨tag, ct⟩ ⟨hlen, hseal⟩
-  simp only [low.ct.public_slice, lift, bind_ok]
+  simp only [low.ct.public_slice, Array.to_slice_mut,
+    uncurry_apply_pair, Array.from_slice_self, lift, bind_ok]
   exact (WP.spec_ok _).2 ⟨rfl, hlen, hseal⟩
 
 /-- The one-pass open's result as the `Continue` branch of both keys'
@@ -115,7 +117,7 @@ theorem open_tail_spec (key : Std.Array U8 32#usize)
       let b ← low.ct.into_public valid
       if b
       then
-        low.ct.public_slice cipher_inout1
+        let cipher_inout1 ← low.ct.public_slice cipher_inout1
         ok ((core.result.Result.Ok () : core.result.Result Unit error.Error), cipher_inout1)
       else
         let cipher_inout2 ← core.slice.Slice.fill core.clone.CloneU8 cipher_inout1 0#u8
@@ -397,7 +399,8 @@ theorem chacha20_poly1305_new (key : Slice U8) :
     step as ⟨x, hx⟩
     rcases x with a | e
     · obtain ⟨ha, -⟩ := hx
-      simp only [core.result.Result.unwrap, bind_ok, lift]
+      simp only [core.result.Result.unwrap, Array.to_slice_mut,
+        uncurry_apply_pair, Array.from_slice_self, bind_ok, lift]
       refine (WP.spec_ok _).2 ?_
       rw [ite_eq_left hk]
       exact ⟨_, rfl, _, rfl, by rw [ha]⟩
@@ -584,7 +587,8 @@ theorem chacha20_poly1305_open (key : List (BitVec 8)) (k : aead.Key)
 theorem randomized_nonce_key_new (key : Std.Array U8 32#usize) :
     aead.RandomizedNonceKey.new key ⦃ k => k.key.key = key ⦄ := by
   unfold aead.RandomizedNonceKey.new mid.xchacha20poly1305.XChaCha20Poly1305.new
-  simp [low.ct.secret_slice, lift, WP.spec_ok]
+  simp [low.ct.secret_slice, Array.to_slice_mut,
+    uncurry_apply_pair, Array.from_slice_self, lift, WP.spec_ok]
 
 /-- Sealing a `Vec<u8>` with room for the tag, when the system's random
 source fills the nonce with `nonce`: the call fails if the source does,

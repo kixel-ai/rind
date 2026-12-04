@@ -5,8 +5,7 @@
 
 // libcrux exposes whole operations rather than the field and bignum
 // arithmetic these build on, so the portable backend, which armv7 builds on,
-// swaps them at this layer. cargo-mutants follows `path` but not `cfg_attr`.
-// See UPSTREAM.md, "cargo-mutants cannot see into `cfg_if!`".
+// swaps them at this layer.
 #[cfg(not(any(rind_backend = "arm", rind_backend = "portable")))]
 pub(super) mod aes_gcm;
 #[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
@@ -35,7 +34,7 @@ pub(super) mod chacha20poly1305;
     path = "portable/edwards25519.rs"
 )]
 pub(super) mod edwards25519;
-#[cfg(rind_backend = "x86_64")]
+#[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
 pub(super) mod half_size;
 pub(super) mod hash_to_curve;
 pub(super) mod md5;
@@ -61,3 +60,4 @@ pub(super) mod slhdsa;
 pub(super) mod util;
 pub(super) mod x25519;
 pub(super) mod xchacha20poly1305;
+pub(super) mod xwing;

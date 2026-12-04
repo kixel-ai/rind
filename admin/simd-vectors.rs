@@ -1,5 +1,5 @@
 //! Runs each x86_64 intrinsic `proofs/Rind/X86_64/Simd.lean` models on this
-//! CPU and prints a Lean file of `#guard`s that each model computes what the
+//! CPU and prints Lean checks that each model computes what the
 //! instruction did: every immediate the instruction reads, zero and all-ones
 //! lanes, and random inputs from a fixed seed. `admin/prove` builds and
 //! checks it, so the instructions run on the machine that checks the models.
@@ -158,6 +158,8 @@ fn q256(x: __m256i) -> String {
 
 const SSE2: &str = "core.core_arch.x86.sse2";
 const RANDOM: usize = 64;
+// Amortize Lean's elaboration and compilation of each evaluation command.
+const BATCH: usize = 64;
 
 fn main() {
     let features = [
@@ -183,9 +185,27 @@ fn main() {
         .iter()
         .flat_map(|&a| [(a, 0), (a, u128::MAX), (a, rng.u128())])
         .collect();
-    let mut out = String::from("import Rind.X86_64.Simd\nopen Aeneas Aeneas.Std Result\n\n");
+    let mut out = String::from(
+        r#"import Rind.X86_64.Simd
+open Aeneas Aeneas.Std Result
+
+private def checkVectors (start : Nat) (results : Array Bool) : IO Unit := do
+  for h : i in [:results.size] do
+    unless results[i] do
+      throw <| IO.userError s!"SIMD vector {start + i} disagrees with its model"
+
+"#,
+    );
+    let mut count = 0;
     let mut guard = |call: String, result: String| {
-        writeln!(out, "#guard reducesTo (R := BitVec _) ( {call} ) {result}").unwrap()
+        if count % BATCH == 0 {
+            writeln!(out, "#eval checkVectors {} #[", count + 1).unwrap();
+        }
+        writeln!(out, "  reducesTo (R := BitVec _) ( {call} ) {result},").unwrap();
+        count += 1;
+        if count % BATCH == 0 {
+            out.push_str("]\n\n");
+        }
     };
 
     let binary: [(&str, Binary); 13] = [
@@ -345,6 +365,23 @@ fn main() {
                 format!("{}#32", *x as u32),
             );
         }
+        let x = unsafe {
+            [
+                _mm256_extract_epi64::<0>(a),
+                _mm256_extract_epi64::<1>(a),
+                _mm256_extract_epi64::<2>(a),
+                _mm256_extract_epi64::<3>(a),
+            ]
+        };
+        for (i, x) in x.iter().enumerate() {
+            guard(
+                format!(
+                    "((·.bv) <$> core.core_arch.x86_64.avx._mm256_extract_epi64 ⟨{i}#32⟩ {})",
+                    q256(a)
+                ),
+                format!("{}#64", *x as u64),
+            );
+        }
         let d: [i32; 8] = unsafe { transmute(a) };
         let r = unsafe { _mm256_setr_epi32(d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7]) };
         let args: Vec<String> = d.iter().map(|x| format!("⟨{}#32⟩", *x as u32)).collect();
@@ -455,6 +492,9 @@ fn main() {
             ),
             format!("{}#64", r as u64),
         );
+    }
+    if count % BATCH != 0 {
+        out.push_str("]\n");
     }
     print!("{out}");
 }
