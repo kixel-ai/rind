@@ -1,4 +1,4 @@
-# [M] rind's workarounds and fork changes are offered upstream
+# [M] rind's workarounds, fork changes, and proofs are offered upstream
 
 ## Goal
 
@@ -6,7 +6,7 @@ Every `UPSTREAM.md` workaround entry not yet reported has an issue (or a PR, whe
 
 Every upstream under `UPSTREAM.md`'s Forks has an issue offering to upstream rind's changes to it, listed from the fork's change list, and its entry's **Offered** links to it.
 
-Each Lean proof rind wrote for code it runs (`proofs/`) and each feature its proof tools need (Aeneas, Charon) is offered to the upstream that would take it, at the maintainer's call; the quests that produce them post nothing themselves.
+Each Lean or HOL Light proof rind wrote for code it runs (`proofs/`) and each feature its proof tools need (Aeneas, Charon) is offered to the upstream that would take it, at the maintainer's call; the quests that produce them post nothing themselves.
 
 ## Plan
 
