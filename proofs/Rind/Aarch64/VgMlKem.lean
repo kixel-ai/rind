@@ -29,9 +29,10 @@ axiom vg_mlkem768_check_ek_spec (self : low.aarch64.mlkem768_vg.Encaps)
 `vg_mlkem768_encaps_x2_sha3_keccak_sha3`'s `encapsContract` and, where the
 wrapper is given `h`, which must then be `H(ek)`,
 `vg_mlkem768_encaps_h_x2_sha3`'s and
-`vg_mlkem768_encaps_h_x2_sha3_keccak_sha3`'s `encapsHContract`: https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/MlKem/AArch64/CallWipe.lean#L605
-(`Wipe.encapsP768_verified`) and
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/MlKem/AArch64/CallWipe.lean#L1064 (`Wipe.encapsHP768_verified`).
+`vg_mlkem768_encaps_h_x2_sha3_keccak_sha3`'s `encapsHContract`: https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/MlKem/AArch64/Scrub.lean#L361
+(`Scrub.encaps_scrubbed`) and
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/MlKem/AArch64/Scrub.lean#L401 (`Scrub.encapsH_scrubbed`), which VG's
+`Artifacts/MlKem/AArch64.lean` registers for the emitted routines.
 Both hold for any `ek`.
 The wrapper's callers must still check `ek` first, as `Encaps::encaps`
 asks; this axiom neither assumes nor establishes that. A proof of the
