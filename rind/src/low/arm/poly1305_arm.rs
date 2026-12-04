@@ -9,7 +9,8 @@
 //
 // proofs/hol-light/armv7/poly1305_arm.ml proves that both routines' branch and
 // memory access traces depend only on public addresses and lengths, and that
-// addmulmod computes (x + c) * y in both lanes.
+// addmulmod computes (x + c) * y in both lanes. It also proves that blocks
+// folds the complete pairs before the buffered suffix into both lanes.
 
 use super::cpu::HaveNeon;
 

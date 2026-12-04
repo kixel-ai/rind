@@ -1146,14 +1146,14 @@ let POLY1305_FITS_CARRY_TAC =
     CONV_TAC (DEPTH_CONV fits));;
 
 let POLY1305_BLOCKS_PREPARE = prove
- (`!pc stk h keys a b k l m n. aligned 16 h /\ aligned 16 stk /\ aarch32_nowrap h 40 /\
+ (`!pc stk h keys a b k l m n (count:num). aligned 16 h /\ aligned 16 stk /\ aarch32_nowrap h 40 /\
     aarch32_nowrap keys 88 /\ aarch32_nowrap stk 176 /\ nonoverlapping (word pc,0x57c) (stk,176)
     ==> ensures aarch32
       (\s. aligned_bytes_loaded s (word pc) poly1305_arm_mc /\ read PC s = word(pc+0x10) /\
-           read SP s = stk /\ read R0 s = h /\ read R1 s = keys /\
+           read SP s = stk /\ read R0 s = h /\ read R1 s = keys /\ read R3 s = word count /\
            poly1305_memory h a b s /\ poly1305_memory keys k l s /\
            poly1305_memory (word_add keys (word 48)) m n s)
-      (\s. read PC s = word(pc+0xd4) /\ read R0 s = h /\
+      (\s. read PC s = word(pc+0xd4) /\ read R0 s = h /\ read R3 s = word count /\
            poly1305_acc_regs a b s /\ poly1305_key_table stk k l m n s /\
            poly1305_r2_regs k l s /\ poly1305_r4_high m n s /\
            read Q6 s = poly1305_pair64 (2 EXP 26 - 1) (2 EXP 26 - 1) /\
@@ -1507,3 +1507,446 @@ let POLY1305_GROUP_CORRECT = prove
   REWRITE_TAC[POLY1305_HIDE_HIGH] THEN
   ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[POLY1305_HIDE_HIGH] THEN
   REPEAT CONJ_TAC THEN FIRST [CONV_TAC WORD_RULE THEN NO_TAC; MONOTONE_MAYCHANGE_TAC]);;
+
+(* The two paired loads in each 16-byte block are little endian. *)
+let poly1305_block_at = new_definition
+ `poly1305_block_at mem (p:int32):int128 =
+    word_join (read (bytes64 (word_add p (word 8))) mem) (read (bytes64 p) mem)`;;
+
+let POLY1305_MSG_AT = prove
+ (`!s inp mem. read memory s = mem ==>
+    poly1305_msg32 inp (poly1305_words128 (poly1305_block_at mem inp))
+      (poly1305_words128 (poly1305_block_at mem (word_add inp (word 16)))) s`,
+  REPEAT GEN_TAC THEN DISCH_TAC THEN
+  ASM_REWRITE_TAC[poly1305_msg32; poly1305_words128; POLY1305_WORD_HALVES;
+                  poly1305_block_at; READ_COMPONENT_COMPOSE] THEN
+  REWRITE_TAC[GSYM WORD_ADD_ASSOC; GSYM WORD_ADD; ARITH] THEN
+  CONV_TAC(DEPTH_CONV WORD_SIMPLE_SUBWORD_CONV) THEN REWRITE_TAC[]);;
+
+(* Fold one lane over all four-block iterations. Its first block is at p;
+   the other lane starts 16 bytes later. *)
+let poly1305_groups = define
+ `(poly1305_groups 0 mem p h a k = h) /\
+  (poly1305_groups (SUC n) mem p h a k =
+    poly1305_groups n mem (word_add p (word 64))
+      (poly1305_group_step h a k (poly1305_block_at mem p)
+                                  (poly1305_block_at mem (word_add p (word 32)))) a k)`;;
+
+let POLY1305_BOUND_WEAKEN = prove
+ (`!x. poly1305_bounded 27 x ==> poly1305_bounded 28 x`,
+  REWRITE_TAC[FORALL_PAIR_THM; poly1305_bounded] THEN ARITH_TAC);;
+
+let POLY1305_GROUPS_BOUND = prove
+ (`!n mem p h a k. poly1305_bounded 28 h /\ poly1305_bounded 27 a /\ poly1305_bounded 27 k ==>
+   poly1305_bounded 28 (poly1305_groups n mem p h a k) /\
+   (~(n=0) ==> poly1305_bounded 27 (poly1305_groups n mem p h a k))`,
+  INDUCT_TAC THEN REWRITE_TAC[poly1305_groups; NOT_SUC] THEN
+  REPEAT GEN_TAC THEN STRIP_TAC THEN ASM_REWRITE_TAC[] THEN
+  ASM_CASES_TAC `n=0` THEN ASM_SIMP_TAC[poly1305_groups; POLY1305_GROUP_STEP; POLY1305_BOUND_WEAKEN]);;
+
+let POLY1305_GROUP_BRANCH = prove
+ (`!pc n. n < 2 EXP 32 ==> ensures aarch32
+    (\s. aligned_bytes_loaded s (word pc) poly1305_arm_mc /\
+         read PC s = word(pc+0x2f0) /\ read R3 s = word n)
+    (\s. read PC s = word(pc+(if 64<n then 0xe0 else 0x2f8)))
+    (MAYCHANGE [PC] ,, MAYCHANGE SOME_FLAGS ,, MAYCHANGE [events])`,
+  REPEAT GEN_TAC THEN DISCH_TAC THEN REWRITE_TAC[SOME_FLAGS; fst POLY1305_ARM_EXEC] THEN
+  ENSURES_INIT_TAC "s0" THEN AARCH32_STEPS_TAC POLY1305_ARM_EXEC [1] THEN
+  MP_TAC(SPECL [`n:num`;`64`] POLY1305_CMP_FLAGS) THEN
+  ANTS_TAC THENL [ASM_REWRITE_TAC[] THEN CONV_TAC NUM_REDUCE_CONV; STRIP_TAC] THEN
+  SUBGOAL_THEN `((&(val(word n:int32)) - &64:int = &(val(word_sub (word n:int32) (word 64)))) /\
+                ~(val(word_sub (word n:int32) (word 64))=0)) <=> 64<n` ASSUME_TAC THENL
+   [ASM_REWRITE_TAC[] THEN ARITH_TAC; ALL_TAC] THEN
+  ASM_CASES_TAC `64<n` THEN AARCH32_STEPS_TAC POLY1305_ARM_EXEC [2] THEN
+  ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[]);;
+
+let POLY1305_GROUPS_LOOP = prove
+ (`!n pc stk inp t h j a b k l mem.
+   aligned 16 stk /\ aarch32_nowrap stk 176 /\ aarch32_nowrap inp (64*n+t) /\
+   0<t /\ t<=64 /\ 64*n+t < 2 EXP 32 /\
+   poly1305_bounded 28 h /\ poly1305_bounded 28 j /\ poly1305_bounded 27 a /\
+   poly1305_bounded 27 b /\ poly1305_bounded 27 k /\ poly1305_bounded 27 l ==>
+   ensures aarch32
+     (\s. aligned_bytes_loaded s (word pc) poly1305_arm_mc /\
+          read PC s = word(pc+(if n=0 then 0x2f8 else 0xe0)) /\ read memory s = mem /\
+          read SP s = stk /\ read R1 s = word_add inp (word 32) /\ read R3 s = word(64*n+t) /\
+          poly1305_acc_regs h j s /\ poly1305_key_table stk a b k l s /\
+          poly1305_r2_regs a b s /\ poly1305_r4_high k l s /\
+          read Q6 s = poly1305_pair64 (2 EXP 26-1) (2 EXP 26-1) /\
+          read Q7 s = poly1305_pair64 (2 EXP 24) (2 EXP 24) /\
+          read Q15 s = poly1305_pair64 (2 EXP 24) (2 EXP 24))
+     (\s. read PC s = word(pc+0x2fc) /\ read R2 s = word_add inp (word(64*n)) /\ read R3 s = word t /\
+          poly1305_acc_regs (poly1305_groups n mem inp h a k)
+            (poly1305_groups n mem (word_add inp (word 16)) j b l) s /\ poly1305_r2_regs a b s)
+     (MAYCHANGE [PC;R1;R2;R3] ,,
+      MAYCHANGE [Q0;Q1;Q2;Q3;Q4;Q5;Q7;Q8;Q9;Q10;Q11;Q12;Q13;Q14;Q15] ,,
+      MAYCHANGE SOME_FLAGS ,, MAYCHANGE [events])`,
+  let reads = fst POLY1305_ARM_EXEC :: SOME_FLAGS :: POLY1305_READS in
+  let norm = [NOT_SUC; MULT_CLAUSES; ADD_CLAUSES; WORD_ADD_0; POLY1305_HIDE_HIGH] in
+  let args = map (fun x -> mk_var(x,`:num#num#num#num#num`)) ["h";"j";"a";"b";"k";"l"] in
+  let block n = if n=0 then `poly1305_block_at mem inp` else
+    subst [mk_small_numeral n,`offset:num`] `poly1305_block_at mem (word_add inp (word offset))` in
+  let blks = map block [0;16;32;48] in
+  let nxt h a k m u = list_mk_comb(`poly1305_group_step`,[h;a;k;m;u]) in
+  let h1 = nxt (el 0 args) (el 2 args) (el 4 args) (el 0 blks) (el 2 blks) and
+      h2 = nxt (el 1 args) (el 3 args) (el 5 args) (el 1 blks) (el 3 blks) in
+  INDUCT_TAC THEN REPEAT GEN_TAC THEN STRIP_TAC THENL
+   [REWRITE_TAC(reads @ norm @ [poly1305_groups]) THEN ENSURES_INIT_TAC "s0" THEN
+    REPEAT(FIRST_X_ASSUM(CHOOSE_THEN ASSUME_TAC)) THEN AARCH32_STEPS_TAC POLY1305_ARM_EXEC [1] THEN
+    ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[POLY1305_HIDE_HIGH] THEN
+    REPEAT CONJ_TAC THEN FIRST [CONV_TAC WORD_RULE THEN NO_TAC; MONOTONE_MAYCHANGE_TAC];
+    ALL_TAC] THEN
+  FIRST_X_ASSUM(fun th -> MP_TAC(SPECL ([`pc:num`;`stk:int32`;`word_add inp (word 64):int32`;`t:num`;h1;h2] @
+              tl(tl args) @ [`mem:int32->byte`]) th)) THEN
+  ANTS_TAC THENL
+   [ASM_SIMP_TAC[POLY1305_BOUND_WEAKEN; POLY1305_GROUP_STEP] THEN REPEAT CONJ_TAC THENL
+     [MATCH_MP_TAC AARCH32_NOWRAP_OFFSET THEN EXISTS_TAC `64*SUC n+t` THEN ASM_REWRITE_TAC[] THEN ARITH_TAC;
+      ASM_ARITH_TAC]; DISCH_THEN(LABEL_TAC "loop")] THEN
+  ABBREV_TAC `rest = 64*n+t` THEN
+  SUBGOAL_THEN `64*SUC n+t=64+rest /\ (64<rest <=> ~(n=0)) /\ rest<2 EXP 32 /\ aarch32_nowrap inp 64`
+    STRIP_ASSUME_TAC THENL [EXPAND_TAC "rest" THEN RULE_ASSUM_TAC(REWRITE_RULE[aarch32_nowrap]) THEN
+      REWRITE_TAC[aarch32_nowrap] THEN ASM_ARITH_TAC; ALL_TAC] THEN
+  MP_TAC(SPECL ([`pc:num`;`stk:int32`;`inp:int32`] @ args @ blks @ [`rest:num`]) POLY1305_GROUP_CORRECT) THEN
+  ASM_REWRITE_TAC[] THEN DISCH_THEN(LABEL_TAC "body") THEN
+  MP_TAC(SPECL [`pc:num`;`rest:num`] POLY1305_GROUP_BRANCH) THEN ASM_REWRITE_TAC[] THEN DISCH_THEN(LABEL_TAC "branch") THEN
+  ASM_CASES_TAC `n=0` THEN
+  REWRITE_TAC(reads @ [NOT_SUC;poly1305_groups]) THEN ENSURES_INIT_TAC "s0" THEN
+  MAP_EVERY (fun p -> MP_TAC(SPECL [`s0:aarch32state`;p;`mem:int32->byte`] POLY1305_MSG_AT) THEN
+    ASM_REWRITE_TAC[GSYM WORD_ADD_ASSOC; GSYM WORD_ADD; ARITH] THEN DISCH_TAC)
+    [`inp:int32`; `word_add inp (word 32):int32`] THEN
+  REMOVE_THEN "body" MP_TAC THEN ASM_REWRITE_TAC reads THEN AARCH32_BIGSTEP_TAC POLY1305_ARM_EXEC "s1" THEN
+  REWRITE_TAC[POLY1305_HIDE_HIGH] THEN
+  REMOVE_THEN "branch" MP_TAC THEN ASM_REWRITE_TAC reads THEN AARCH32_BIGSTEP_TAC POLY1305_ARM_EXEC "s2" THEN
+  REMOVE_THEN "loop" MP_TAC THEN
+  ASM_REWRITE_TAC(reads @ [GSYM WORD_ADD_ASSOC; GSYM WORD_ADD; ARITH]) THEN
+  AARCH32_BIGSTEP_TAC POLY1305_ARM_EXEC "s3" THEN REWRITE_TAC[POLY1305_HIDE_HIGH] THEN
+  TRY (CONV_TAC NUM_REDUCE_CONV THEN REWRITE_TAC[] THEN NO_TAC) THEN
+  ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[POLY1305_HIDE_HIGH;GSYM WORD_ADD_ASSOC; GSYM WORD_ADD; ARITH] THEN
+  REPEAT CONJ_TAC THEN FIRST [REWRITE_TAC[WORD_ADD; MULT_SUC; GSYM WORD_ADD_ASSOC] THEN CONV_TAC WORD_RULE THEN NO_TAC;
+      MONOTONE_MAYCHANGE_TAC]);;
+
+let POLY1305_GROUPS_ENTER = prove
+ (`!n pc stk inp t h j a b k l mem.
+   aligned 16 stk /\ aarch32_nowrap stk 176 /\ aarch32_nowrap inp (64*n+t) /\
+   (n=0 \/ 0<t) /\ t<=64 /\ 64*n+t < 2 EXP 32 /\
+   poly1305_bounded 28 h /\ poly1305_bounded 28 j /\ poly1305_bounded 27 a /\
+   poly1305_bounded 27 b /\ poly1305_bounded 27 k /\ poly1305_bounded 27 l ==>
+   ensures aarch32
+     (\s. aligned_bytes_loaded s (word pc) poly1305_arm_mc /\
+          read PC s = word(pc+0xd4) /\ read memory s = mem /\
+          read SP s = stk /\ read R2 s = inp /\ read R3 s = word(64*n+t) /\
+          poly1305_acc_regs h j s /\ poly1305_key_table stk a b k l s /\
+          poly1305_r2_regs a b s /\ poly1305_r4_high k l s /\
+          read Q6 s = poly1305_pair64 (2 EXP 26-1) (2 EXP 26-1) /\
+          read Q7 s = poly1305_pair64 (2 EXP 24) (2 EXP 24) /\
+          read Q15 s = poly1305_pair64 (2 EXP 24) (2 EXP 24))
+     (\s. read PC s = word(pc+0x2fc) /\ read R2 s = word_add inp (word(64*n)) /\ read R3 s = word t /\
+          poly1305_acc_regs (poly1305_groups n mem inp h a k)
+            (poly1305_groups n mem (word_add inp (word 16)) j b l) s /\ poly1305_r2_regs a b s)
+     (MAYCHANGE [PC;R1;R2;R3] ,,
+      MAYCHANGE [Q0;Q1;Q2;Q3;Q4;Q5;Q7;Q8;Q9;Q10;Q11;Q12;Q13;Q14;Q15] ,,
+      MAYCHANGE SOME_FLAGS ,, MAYCHANGE [events])`,
+  let reads = fst POLY1305_ARM_EXEC :: SOME_FLAGS :: POLY1305_READS in
+  REPEAT GEN_TAC THEN DISCH_THEN(REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) THEN
+  SUBGOAL_THEN `(64<64*n+t) <=> ~(n=0)` ASSUME_TAC THENL [ASM_ARITH_TAC; ALL_TAC] THEN
+  ASM_CASES_TAC `n=0` THENL [ALL_TAC;
+    MP_TAC(SPECL ([`n:num`;`pc:num`;`stk:int32`;`inp:int32`;`t:num`] @
+          map (fun v->mk_var(v,`:num#num#num#num#num`)) ["h";"j";"a";"b";"k";"l"] @
+          [`mem:int32->byte`]) POLY1305_GROUPS_LOOP) THEN
+    ANTS_TAC THENL [ASM_REWRITE_TAC[] THEN ASM_ARITH_TAC; DISCH_THEN(LABEL_TAC "loop")]] THEN
+  REWRITE_TAC reads THEN ENSURES_INIT_TAC "s0" THEN
+  MP_TAC(SPECL [`pc:num`;`inp:int32`;`64*n+t`;`read events s0`] POLY1305_TEST64) THEN
+  ASM_REWRITE_TAC reads THEN AARCH32_BIGSTEP_TAC POLY1305_ARM_EXEC "s1" THENL
+   [ALL_TAC; REMOVE_THEN "loop" MP_TAC THEN ASM_REWRITE_TAC reads THEN AARCH32_BIGSTEP_TAC POLY1305_ARM_EXEC "s2" THEN
+    REWRITE_TAC[POLY1305_HIDE_HIGH]] THEN
+  ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[POLY1305_HIDE_HIGH;poly1305_groups;MULT_CLAUSES;ADD_CLAUSES;WORD_ADD_0] THEN
+  REPEAT CONJ_TAC THEN FIRST [MONOTONE_MAYCHANGE_TAC THEN NO_TAC; ASM_MESON_TAC[]]);;
+
+let poly1305_tail = new_definition
+ `poly1305_tail t mem inp h a =
+   if 32<t then poly1305_pair_step h a (poly1305_block_at mem inp) else h`;;
+
+let POLY1305_TAIL_CORRECT = prove
+ (`!pc stk inp t h j a b mem.
+   aligned 16 stk /\ aarch32_nowrap stk 176 /\ aarch32_nowrap inp t /\ t<=64 /\
+   poly1305_bounded 28 h /\ poly1305_bounded 28 j /\ poly1305_bounded 27 a /\ poly1305_bounded 27 b ==>
+   ensures aarch32
+     (\s. aligned_bytes_loaded s (word pc) poly1305_arm_mc /\ read PC s = word(pc+0x2fc) /\
+          read memory s = mem /\ read SP s = stk /\ read R2 s = inp /\ read R3 s = word t /\
+          poly1305_acc_regs h j s /\ poly1305_r2_regs a b s /\
+          read Q6 s = poly1305_pair64 (2 EXP 26-1) (2 EXP 26-1) /\
+          read (memory :> bytes64 stk) s = word(2 EXP 24) /\
+          read (memory :> bytes64 (word_add stk (word 8))) s = word(2 EXP 24))
+     (\s. read PC s = word(pc+0x41c) /\ read R3 s = word(if 32<t then t-32 else t) /\
+          poly1305_acc_regs (poly1305_tail t mem inp h a)
+            (poly1305_tail t mem (word_add inp (word 16)) j b) s)
+     (MAYCHANGE [PC;R1;R2;R3] ,, MAYCHANGE [Q3;Q4;Q5;Q7;Q8;Q9;Q10;Q13] ,,
+      MAYCHANGE SOME_FLAGS ,, MAYCHANGE [events])`,
+  let reads = fst POLY1305_ARM_EXEC :: SOME_FLAGS :: POLY1305_READS in
+  REPEAT GEN_TAC THEN STRIP_TAC THEN SUBGOAL_THEN `t<2 EXP 32` ASSUME_TAC THENL [ASM_ARITH_TAC; ALL_TAC] THEN
+  ASM_CASES_TAC `32<t` THENL
+   [MP_TAC(SPECL ([`pc:num`;`stk:int32`;`inp:int32`] @
+     map (fun v->mk_var(v,`:num#num#num#num#num`)) ["h";"j";"a";"b"] @
+      [`poly1305_block_at mem inp`;`poly1305_block_at mem (word_add inp (word 16))`;`t-32`]) POLY1305_PAIR_CORRECT) THEN
+    ANTS_TAC THENL [ASM_REWRITE_TAC[] THEN RULE_ASSUM_TAC(REWRITE_RULE[aarch32_nowrap]) THEN
+          REWRITE_TAC[aarch32_nowrap] THEN ASM_ARITH_TAC; DISCH_THEN(LABEL_TAC "pair")];ALL_TAC] THEN
+  ASM_REWRITE_TAC(reads @ [poly1305_tail]) THEN ENSURES_INIT_TAC "s0" THEN
+  MP_TAC(SPECL [`pc:num`;`inp:int32`;`t:num`;`read events s0`] POLY1305_TEST32) THEN
+  ASM_REWRITE_TAC reads THEN AARCH32_BIGSTEP_TAC POLY1305_ARM_EXEC "s1" THENL
+   [MP_TAC(SPECL [`s1:aarch32state`;`inp:int32`;`mem:int32->byte`] POLY1305_MSG_AT) THEN ASM_REWRITE_TAC[] THEN DISCH_TAC THEN
+    REMOVE_THEN "pair" MP_TAC THEN ASM_SIMP_TAC(reads @ [ARITH_RULE `32<t ==> 32+(t-32)=t`]) THEN
+    AARCH32_BIGSTEP_TAC POLY1305_ARM_EXEC "s2" THEN REWRITE_TAC[POLY1305_HIDE_HIGH]; ALL_TAC] THEN
+  ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[POLY1305_HIDE_HIGH] THEN
+  REPEAT CONJ_TAC THEN FIRST [MONOTONE_MAYCHANGE_TAC THEN NO_TAC; ASM_MESON_TAC[]]);;
+
+let poly1305_run = new_definition
+ `poly1305_run n t mem p h a k =
+    poly1305_tail t mem (word_add p (word(64*n))) (poly1305_groups n mem p h a k) a`;;
+
+(* A key lane starts at p or at p+16.  Only the 16 bytes fetched by that
+   lane need to agree; the final unabsorbed suffix is never read. *)
+let POLY1305_BLOCK_AT_EQ = prove
+ (`!m1 m2 inp len off. read (bytes(inp,len)) m1 = read (bytes(inp,len)) m2 /\ off+16<=len ==>
+      poly1305_block_at m1 (word_add inp (word off)) =
+      poly1305_block_at m2 (word_add inp (word off))`,
+  REPEAT GEN_TAC THEN REWRITE_TAC[READ_BYTES_EQ] THEN STRIP_TAC THEN
+  REWRITE_TAC[poly1305_block_at] THEN BINOP_TAC THEN
+  REWRITE_TAC[GSYM VAL_EQ; BYTES64_WBYTES; VAL_READ_WBYTES; DIMINDEX_64; ARITH; READ_BYTES_EQ] THEN
+  REPEAT STRIP_TAC THEN REWRITE_TAC[GSYM WORD_ADD_ASSOC;GSYM WORD_ADD;VAL_EQ] THEN FIRST_X_ASSUM MATCH_MP_TAC THEN ASM_ARITH_TAC);;
+
+let POLY1305_RUN_EQ = prove
+ (`!n t m1 m2 inp off h a k. off<=16 /\
+    read (bytes(inp,64*n+t)) m1 = read (bytes(inp,64*n+t)) m2 ==>
+    poly1305_run n t m1 (word_add inp (word off)) h a k = poly1305_run n t m2 (word_add inp (word off)) h a k`,
+  INDUCT_TAC THEN REPEAT GEN_TAC THEN STRIP_TAC THENL
+   [REWRITE_TAC[poly1305_run;poly1305_groups;poly1305_tail;MULT_CLAUSES;WORD_ADD_0] THEN
+    COND_CASES_TAC THEN ASM_REWRITE_TAC[] THEN
+    AP_TERM_TAC THEN MATCH_MP_TAC POLY1305_BLOCK_AT_EQ THEN EXISTS_TAC `64*0+t` THEN ASM_REWRITE_TAC[] THEN ASM_ARITH_TAC; ALL_TAC] THEN
+  SUBGOAL_THEN `!m. poly1305_run (SUC n) t m (word_add inp (word off)) h a k =
+    poly1305_run n t m (word_add (word_add inp (word 64)) (word off))
+       (poly1305_group_step h a k (poly1305_block_at m (word_add inp (word off)))
+                                   (poly1305_block_at m (word_add inp (word (off+32))))) a k` (fun th -> REWRITE_TAC[th]) THENL
+   [GEN_TAC THEN REWRITE_TAC[poly1305_run;poly1305_groups;GSYM WORD_ADD_ASSOC;GSYM WORD_ADD;MULT_SUC] THEN
+    REWRITE_TAC[ARITH_RULE `64+off=off+64`; ARITH_RULE `off+(64*n+64)=(off+64)+64*n`; ARITH_RULE `(off+64*n)+64=(off+64)+64*n`]; ALL_TAC] THEN
+  SUBGOAL_THEN `!i. i+16 <= 64*SUC n+t ==> poly1305_block_at m1 (word_add inp (word i)) =
+         poly1305_block_at m2 (word_add inp (word i))` ASSUME_TAC THENL
+   [GEN_TAC THEN DISCH_TAC THEN MATCH_MP_TAC POLY1305_BLOCK_AT_EQ THEN EXISTS_TAC `64*SUC n+t` THEN ASM_REWRITE_TAC[]; ALL_TAC] THEN
+  ASM_SIMP_TAC[ARITH_RULE `off<=16 ==> off+16<=64*SUC n+t /\ (off+32)+16<=64*SUC n+t`] THEN
+  FIRST_X_ASSUM(fun th -> MATCH_MP_TAC (check (can (find_term (fun t->is_const t && fst(dest_const t)="poly1305_run")) o concl) th)) THEN
+  ASM_REWRITE_TAC[READ_BYTES_EQ] THEN RULE_ASSUM_TAC(REWRITE_RULE[READ_BYTES_EQ]) THEN REPEAT STRIP_TAC THEN
+  REWRITE_TAC[GSYM WORD_ADD_ASSOC;GSYM WORD_ADD] THEN FIRST_X_ASSUM MATCH_MP_TAC THEN ASM_ARITH_TAC);;
+
+(* One lane's integer calculation over the field. The fused step uses the
+   fourth power for the old accumulator and the square for the first block. *)
+let poly1305_groups_value = define
+ `(poly1305_groups_value 0 mem inp x a k = x MOD (2 EXP 130 - 5)) /\
+  (poly1305_groups_value (SUC n) mem inp x a k =
+    poly1305_groups_value n mem (word_add inp (word 64))
+      ((x*k+(val(poly1305_block_at mem inp)+2 EXP 128)*a+
+             (val(poly1305_block_at mem (word_add inp (word 32)))+2 EXP 128)) MOD (2 EXP 130 - 5)) a k)`;;
+
+let POLY1305_GROUPS_FIELD = prove
+ (`!n mem inp h a k x u v. poly1305_bounded 28 h /\ poly1305_bounded 27 a /\ poly1305_bounded 27 k /\
+   (poly1305_radix26 h == x) (mod (2 EXP 130-5)) /\
+   (poly1305_radix26 a == u) (mod (2 EXP 130-5)) /\
+   (poly1305_radix26 k == v) (mod (2 EXP 130-5)) ==>
+   (poly1305_radix26 (poly1305_groups n mem inp h a k) ==
+     poly1305_groups_value n mem inp x u v) (mod (2 EXP 130-5))`,
+  INDUCT_TAC THEN REWRITE_TAC[poly1305_groups;poly1305_groups_value] THEN
+  REPEAT GEN_TAC THEN STRIP_TAC THENL
+   [RULE_ASSUM_TAC(REWRITE_RULE[CONG]) THEN ASM_REWRITE_TAC[CONG;MOD_MOD_REFL]; ALL_TAC] THEN
+  FIRST_X_ASSUM(fun th -> MATCH_MP_TAC (check (can (find_term(fun t->is_const t && fst(dest_const t)="poly1305_groups_value")) o concl) th)) THEN
+  ASM_SIMP_TAC[POLY1305_BOUND_WEAKEN;POLY1305_GROUP_STEP] THEN
+  MATCH_MP_TAC CONG_TRANS THEN EXISTS_TAC
+   `poly1305_radix26 h * poly1305_radix26 k +
+    (val(poly1305_block_at mem inp)+2 EXP 128)*poly1305_radix26 a +
+    (val(poly1305_block_at mem (word_add inp (word 32)))+2 EXP 128)` THEN
+  CONJ_TAC THENL [ASM_SIMP_TAC[POLY1305_GROUP_STEP]; ALL_TAC] THEN
+  REWRITE_TAC[CONG_RMOD] THEN
+  REPEAT (MATCH_MP_TAC CONG_ADD ORELSE MATCH_MP_TAC CONG_MULT ORELSE CONJ_TAC) THEN
+  ASM_REWRITE_TAC[CONG_REFL]);;
+
+let poly1305_run_value = new_definition
+ `poly1305_run_value n t mem p x a k =
+   let z = poly1305_groups_value n mem p x a k in
+   if 32<t then (z*a+val(poly1305_block_at mem (word_add p (word(64*n))))+2 EXP 128) MOD (2 EXP 130-5)
+   else z`;;
+
+let POLY1305_RUN_FIELD = prove
+ (`!n t mem p h a k. poly1305_bounded 28 h /\ poly1305_bounded 27 a /\ poly1305_bounded 27 k ==>
+   (poly1305_radix26 (poly1305_run n t mem p h a k) ==
+      poly1305_run_value n t mem p (poly1305_radix26 h) (poly1305_radix26 a) (poly1305_radix26 k)) (mod (2 EXP 130-5)) /\
+   poly1305_bounded 28 (poly1305_run n t mem p h a k) /\
+   (~(n=0) \/ 32<t ==> poly1305_bounded 27 (poly1305_run n t mem p h a k))`,
+  REPEAT GEN_TAC THEN STRIP_TAC THEN
+  MP_TAC(SPECL [`n:num`;`mem:int32->byte`;`p:int32`;`h:num#num#num#num#num`;`a:num#num#num#num#num`;`k:num#num#num#num#num`;
+     `poly1305_radix26 h`;`poly1305_radix26 a`;`poly1305_radix26 k`] POLY1305_GROUPS_FIELD) THEN
+  ASM_REWRITE_TAC[CONG_REFL] THEN DISCH_TAC THEN REWRITE_TAC[poly1305_run;poly1305_run_value;poly1305_tail;LET_DEF;LET_END_DEF] THEN
+  ASM_CASES_TAC `32<t` THEN ASM_SIMP_TAC[POLY1305_GROUPS_BOUND;POLY1305_PAIR_STEP;POLY1305_BOUND_WEAKEN] THEN
+  MATCH_MP_TAC CONG_TRANS THEN EXISTS_TAC `poly1305_radix26 (poly1305_groups n mem p h a k)*poly1305_radix26 a+
+       val(poly1305_block_at mem (word_add p (word(64*n))))+2 EXP 128` THEN
+  CONJ_TAC THENL [ASM_SIMP_TAC[POLY1305_PAIR_STEP;POLY1305_GROUPS_BOUND]; ALL_TAC] THEN
+  REWRITE_TAC[CONG_RMOD] THEN
+  REPEAT (MATCH_MP_TAC CONG_ADD ORELSE MATCH_MP_TAC CONG_MULT ORELSE CONJ_TAC) THEN ASM_REWRITE_TAC[CONG_REFL]);;
+
+let poly1305_stack_ones = new_definition
+ `poly1305_stack_ones (stk:int32) mem <=>
+   read (bytes64 stk) mem = word(2 EXP 24) /\ read (bytes64 (word_add stk (word 8))) mem = word(2 EXP 24)`;;
+let POLY1305_BLOCKS_CORE = prove
+ (`!n pc stk inp t h j a b k l mem.
+   aligned 16 stk /\ aarch32_nowrap stk 176 /\ aarch32_nowrap inp (64*n+t) /\
+   (n=0 \/ 0<t) /\ t<=64 /\ 64*n+t < 2 EXP 32 /\
+   poly1305_bounded 28 h /\ poly1305_bounded 28 j /\ poly1305_bounded 27 a /\
+   poly1305_bounded 27 b /\ poly1305_bounded 27 k /\ poly1305_bounded 27 l ==>
+   ensures aarch32
+     (\s. aligned_bytes_loaded s (word pc) poly1305_arm_mc /\
+          read PC s = word(pc+0xd4) /\ read (memory :> bytes(inp,64*n+t)) s = read (bytes(inp,64*n+t)) mem /\
+          read SP s = stk /\ read R2 s = inp /\ read R3 s = word(64*n+t) /\
+          poly1305_acc_regs h j s /\ poly1305_key_table stk a b k l s /\
+          poly1305_r2_regs a b s /\ poly1305_r4_high k l s /\
+          read Q6 s = poly1305_pair64 (2 EXP 26-1) (2 EXP 26-1) /\
+          read Q7 s = poly1305_pair64 (2 EXP 24) (2 EXP 24) /\
+          read Q15 s = poly1305_pair64 (2 EXP 24) (2 EXP 24))
+     (\s. read PC s = word(pc+0x41c) /\ read R3 s = word(if 32<t then t-32 else t) /\
+          poly1305_acc_regs (poly1305_run n t mem inp h a k)
+            (poly1305_run n t mem (word_add inp (word 16)) j b l) s)
+     (MAYCHANGE [PC;R1;R2;R3] ,,
+      MAYCHANGE [Q0;Q1;Q2;Q3;Q4;Q5;Q7;Q8;Q9;Q10;Q11;Q12;Q13;Q14;Q15] ,,
+      MAYCHANGE SOME_FLAGS ,, MAYCHANGE [events])`,
+  let reads = fst POLY1305_ARM_EXEC :: SOME_FLAGS :: POLY1305_READS in
+  let ks = map (fun v->mk_var(v,`:num#num#num#num#num`)) ["h";"j";"a";"b";"k";"l"] in
+  REPEAT GEN_TAC THEN DISCH_THEN(REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) THEN
+  GHOST_INTRO_TAC `actual:int32->byte` `read memory` THEN
+  REWRITE_TAC (reads @ [READ_COMPONENT_COMPOSE]) THEN ENSURES_INIT_TAC "s0" THEN
+  SUBGOAL_THEN `poly1305_stack_ones stk actual` ASSUME_TAC THENL
+   [REWRITE_TAC[poly1305_stack_ones;GSYM (ASSUME `read memory (s0:aarch32state) = actual`)] THEN ASM_REWRITE_TAC[];ALL_TAC] THEN
+  SUBGOAL_THEN `read (bytes(inp:int32,64*n+t)) actual = read (bytes(inp,64*n+t)) mem` ASSUME_TAC THENL
+   [ASM_MESON_TAC[]; ALL_TAC] THEN
+  MAP_EVERY (fun (off,h,a,k) -> MP_TAC(SPECL [`n:num`;`t:num`;`actual:int32->byte`;`mem:int32->byte`;`inp:int32`;off;h;a;k] POLY1305_RUN_EQ) THEN
+    ASM_REWRITE_TAC[WORD_ADD_0;ARITH] THEN DISCH_THEN(ASSUME_TAC o SYM))
+    [`0`,el 0 ks,el 2 ks,el 4 ks; `16`,el 1 ks,el 3 ks,el 5 ks] THEN
+  MP_TAC(SPECL ([`n:num`;`pc:num`;`stk:int32`;`inp:int32`;`t:num`] @ ks @ [`actual:int32->byte`]) POLY1305_GROUPS_ENTER) THEN
+  ASM_REWRITE_TAC(reads @ [READ_COMPONENT_COMPOSE]) THEN AARCH32_BIGSTEP_TAC POLY1305_ARM_EXEC "s1" THEN
+  REWRITE_TAC[POLY1305_HIDE_HIGH] THEN
+  TRY (ASM_REWRITE_TAC[GSYM poly1305_stack_ones] THEN NO_TAC) THEN
+  MP_TAC(SPECL [`pc:num`;`stk:int32`;`word_add inp (word(64*n)):int32`;`t:num`;
+     `poly1305_groups n actual inp h a k`;`poly1305_groups n actual (word_add inp (word 16)) j b l`;
+     el 2 ks;el 3 ks;`actual:int32->byte`] POLY1305_TAIL_CORRECT) THEN
+  ANTS_TAC THENL [ASM_SIMP_TAC[POLY1305_GROUPS_BOUND] THEN MATCH_MP_TAC AARCH32_NOWRAP_OFFSET THEN
+    EXISTS_TAC `64*n+t` THEN ASM_REWRITE_TAC[LE_REFL]; ALL_TAC] THEN
+  ASM_REWRITE_TAC(reads @ [READ_COMPONENT_COMPOSE; GSYM poly1305_stack_ones]) THEN AARCH32_BIGSTEP_TAC POLY1305_ARM_EXEC "s2" THEN
+  REWRITE_TAC[POLY1305_HIDE_HIGH] THEN
+  TRY (ASM_REWRITE_TAC[GSYM poly1305_stack_ones] THEN NO_TAC) THEN
+  ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[poly1305_run;POLY1305_HIDE_HIGH;GSYM WORD_ADD_ASSOC;GSYM WORD_ADD;ARITH_RULE `16+n=n+16`] THEN
+  REPEAT CONJ_TAC THEN MONOTONE_MAYCHANGE_TAC);;
+
+let POLY1305_BLOCKS_PROLOGUE = prove
+ (`!pc sp. let saved = word_add sp (word 4294967232):int32 in
+    let stk = word_and (word_add sp (word 4294967040)) (word 4294967264):int32 in
+    aligned 8 sp /\ aarch32_nowrap saved 64 /\ nonoverlapping (word pc,0x57c) (saved,64) ==>
+    ensures aarch32
+    (\s. aligned_bytes_loaded s (word pc) poly1305_arm_mc /\ read PC s = word pc /\ read SP s = sp)
+    (\s. read PC s = word(pc+0x10) /\ read SP s = stk /\ read R12 s = saved)
+    (MAYCHANGE [PC;SP;R12] ,, MAYCHANGE [memory :> bytes(saved,64)] ,, MAYCHANGE [events])`,
+  REWRITE_TAC[LET_DEF;LET_END_DEF;fst POLY1305_ARM_EXEC] THEN REPEAT GEN_TAC THEN STRIP_TAC THEN
+  ENSURES_INIT_TAC "s0" THEN AARCH32_STEPS_TAC POLY1305_ARM_EXEC (1--4) THEN
+  ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN REPEAT CONJ_TAC THEN
+  FIRST [CONV_TAC WORD_BLAST THEN NO_TAC; MONOTONE_MAYCHANGE_TAC]);;
+
+let POLY1305_LENGTH_CANONICAL = prove
+ (`!len. let n=(len-1) DIV 64 in let t=len-64*n in
+   64*n+t=len /\ (n=0 \/ 0<t) /\ t<=64 /\
+   (if 32<t then t-32 else t) = (if len=0 then 0 else (len-1) MOD 32+1)`,
+  GEN_TAC THEN REWRITE_TAC[LET_DEF;LET_END_DEF] THEN
+  MP_TAC(SPEC `len:num` POLY1305_LENGTH) THEN
+  DISCH_THEN(X_CHOOSE_THEN `k:num` (X_CHOOSE_THEN `t:num` (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC))) THEN
+  SUBGOAL_THEN `(len-1) DIV 64 = k` ASSUME_TAC THENL
+   [ASM_CASES_TAC `len=0` THENL [ASM_REWRITE_TAC[ARITH] THEN ASM_ARITH_TAC; ALL_TAC] THEN
+    MATCH_MP_TAC DIV_UNIQ THEN EXISTS_TAC `t-1` THEN ASM_ARITH_TAC; ALL_TAC] THEN
+  SUBGOAL_THEN `len-64*k=t` ASSUME_TAC THENL [ASM_ARITH_TAC; ASM_REWRITE_TAC[]]);;
+
+let POLY1305_RESTORE_SP = prove
+ (`!sp saved:int32. word_add sp (word 4294967232) = saved ==> word_add saved (word 64) = sp`,
+  REPEAT GEN_TAC THEN DISCH_THEN(SUBST1_TAC o SYM) THEN REWRITE_TAC[GSYM WORD_ADD_ASSOC] THEN CONV_TAC (DEPTH_CONV WORD_NUM_RED_CONV) THEN REWRITE_TAC[WORD_ADD_0]);;
+
+let POLY1305_CALL_CORRECT = prove
+ (`!pc sp h keys inp ret n t x y a b k l mem.
+    let saved = word_add sp (word 4294967232):int32 in
+    let stk = word_and (word_add sp (word 4294967040)) (word 4294967264):int32 in
+    aligned 8 sp /\ aligned 16 h /\ aligned 16 stk /\ aligned 4 saved /\
+    aarch32_nowrap h 40 /\ aarch32_nowrap keys 88 /\ aarch32_nowrap inp (64*n+t) /\
+    aarch32_nowrap saved 64 /\ aarch32_nowrap stk 176 /\ aarch32_bx_target ret /\
+    ALL (nonoverlapping (saved,64)) [word pc,0x57c; h,40; keys,88; inp,64*n+t] /\
+    ALL (nonoverlapping (stk,176)) [word pc,0x57c; inp,64*n+t] /\
+    nonoverlapping (word pc,0x57c) (h,40) /\ (n=0 \/ 0<t) /\ t<=64 /\ 64*n+t < 2 EXP 32 /\
+    poly1305_bounded 28 x /\ poly1305_bounded 28 y /\
+    poly1305_bounded 27 a /\ poly1305_bounded 27 b /\ poly1305_bounded 27 k /\ poly1305_bounded 27 l ==>
+    ensures aarch32
+      (\s. aligned_bytes_loaded s (word pc) poly1305_arm_mc /\ read PC s = word pc /\
+           read SP s = sp /\ read LR s = ret /\ C_ARGUMENTS [h;keys;inp;word(64*n+t)] s /\
+           poly1305_memory h x y s /\ poly1305_memory keys a b s /\ poly1305_memory (word_add keys (word 48)) k l s /\
+           read (memory :> bytes(inp,64*n+t)) s = read (bytes(inp,64*n+t)) mem)
+      (\s. read PC s = ret /\ read SP s = sp /\ read R0 s = word(if 32<t then t-32 else t) /\
+           poly1305_memory h (poly1305_run n t mem inp x a k) (poly1305_run n t mem (word_add inp (word 16)) y b l) s)
+      (MAYCHANGE [PC;SP;R0;R1;R2;R3;R12] ,,
+       MAYCHANGE [Q0;Q1;Q2;Q3;Q4;Q5;Q6;Q7;Q8;Q9;Q10;Q11;Q12;Q13;Q14;Q15] ,, MAYCHANGE SOME_FLAGS ,,
+       MAYCHANGE [memory :> bytes(h,40); memory :> bytes(saved,64); memory :> bytes(stk,176)] ,, MAYCHANGE [events])`,
+  let reads = fst POLY1305_ARM_EXEC :: SOME_FLAGS :: C_ARGUMENTS :: poly1305_projections poly1305_memory :: POLY1305_READS in
+  let ds = map (fun v->mk_var(v,`:num#num#num#num#num`)) ["x";"y";"a";"b";"k";"l"] in
+  REPEAT GEN_TAC THEN REWRITE_TAC[LET_DEF;LET_END_DEF;ALL] THEN
+  ABBREV_TAC `saved = word_add sp (word 4294967232):int32` THEN
+  ABBREV_TAC `stk = word_and (word_add sp (word 4294967040)) (word 4294967264):int32` THEN
+  DISCH_THEN(REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) THEN
+  SUBGOAL_THEN `nonoverlapping (word pc:int32,0x57c) (word_add sp (word 4294967232):int32,64)` ASSUME_TAC THENL
+   [ONCE_REWRITE_TAC[NONOVERLAPPING_SYM] THEN ASM_REWRITE_TAC[]; ALL_TAC] THEN
+  MP_TAC(SPECL ([`pc:num`;`stk:int32`;`h:int32`;`keys:int32`] @ ds @ [`64*n+t`]) POLY1305_BLOCKS_PREPARE) THEN
+  ANTS_TAC THENL [ASM_REWRITE_TAC[] THEN ONCE_REWRITE_TAC[NONOVERLAPPING_SYM] THEN ASM_REWRITE_TAC[];DISCH_THEN(LABEL_TAC "prepare")] THEN
+  ABBREV_TAC `source = read (bytes(inp:int32,64*n+t)) (mem:int32->byte)` THEN
+  (fun src ->
+  REWRITE_TAC(reads @ [GSYM WORD_ADD_ASSOC; GSYM WORD_ADD; ARITH]) THEN ENSURES_INIT_TAC "s0" THEN
+  MP_TAC(SPECL [`pc:num`;`sp:int32`] POLY1305_BLOCKS_PROLOGUE) THEN
+  ASM_REWRITE_TAC[LET_DEF;LET_END_DEF;fst POLY1305_ARM_EXEC] THEN AARCH32_BIGSTEP_TAC POLY1305_ARM_EXEC "s4" THEN
+  REMOVE_THEN "prepare" MP_TAC THEN ASM_REWRITE_TAC(reads @ [GSYM WORD_ADD_ASSOC; GSYM WORD_ADD; ARITH]) THEN AARCH32_BIGSTEP_TAC POLY1305_ARM_EXEC "s5" THEN
+  REWRITE_TAC[POLY1305_HIDE_HIGH] THEN
+  TRY (ASM_REWRITE_TAC[] THEN CONV_TAC NUM_REDUCE_CONV THEN NO_TAC) THEN
+  MP_TAC(SPECL ([`n:num`;`pc:num`;`stk:int32`;`inp:int32`;`t:num`] @ ds @ [`mem:int32->byte`]) POLY1305_BLOCKS_CORE) THEN
+   ASM_REWRITE_TAC (src :: reads) THEN CONV_TAC NUM_REDUCE_CONV THEN AARCH32_BIGSTEP_TAC POLY1305_ARM_EXEC "s6" THEN
+  REWRITE_TAC[POLY1305_HIDE_HIGH] THEN
+  TRY (ASM_REWRITE_TAC[] THEN CONV_TAC NUM_REDUCE_CONV THEN NO_TAC) THEN
+  MP_TAC(SPECL [`pc:num`;`saved:int32`;`h:int32`;`if 32<t then t-32 else t`;`ret:int32`;
+    `poly1305_run n t mem inp x a k`;`poly1305_run n t mem (word_add inp (word 16)) y b l`] POLY1305_BLOCKS_STORE) THEN
+   ASM_REWRITE_TAC reads THEN AARCH32_BIGSTEP_TAC POLY1305_ARM_EXEC "s7" THEN
+  REWRITE_TAC[POLY1305_HIDE_HIGH] THEN
+  TRY (ASM_REWRITE_TAC[] THEN CONV_TAC NUM_REDUCE_CONV THEN NO_TAC) THEN
+  ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[POLY1305_HIDE_HIGH] THEN
+  REPEAT CONJ_TAC THEN FIRST [MATCH_MP_TAC POLY1305_RESTORE_SP THEN ASM_REWRITE_TAC[] THEN NO_TAC; MONOTONE_MAYCHANGE_TAC]) (ASSUME `read (bytes(inp:int32,64*n+t)) (mem:int32->byte) = source`));;
+
+let OPENSSL_POLY1305_NEON2_BLOCKS_CORRECT = prove
+ (`!pc sp h keys inp ret len x y a b k l mem.
+    let n = (len-1) DIV 64 in
+    let t = len-64*n in
+    let saved = word_add sp (word 4294967232):int32 in
+    let stk = word_and (word_add sp (word 4294967040)) (word 4294967264):int32 in
+    aligned 8 sp /\ aligned 16 h /\ aligned 16 stk /\ aligned 4 saved /\
+    aarch32_nowrap h 40 /\ aarch32_nowrap keys 88 /\ aarch32_nowrap inp len /\
+    aarch32_nowrap saved 64 /\ aarch32_nowrap stk 176 /\ aarch32_bx_target ret /\
+    ALL (nonoverlapping (saved,64)) [word pc,0x57c; h,40; keys,88; inp,len] /\
+    ALL (nonoverlapping (stk,176)) [word pc,0x57c; inp,len] /\
+    nonoverlapping (word pc,0x57c) (h,40) /\ len < 2 EXP 32 /\
+    poly1305_bounded 28 x /\ poly1305_bounded 28 y /\
+    poly1305_bounded 27 a /\ poly1305_bounded 27 b /\ poly1305_bounded 27 k /\ poly1305_bounded 27 l ==>
+    ensures aarch32
+      (\s. aligned_bytes_loaded s (word pc) poly1305_arm_mc /\ read PC s = word pc /\
+           read SP s = sp /\ read LR s = ret /\ C_ARGUMENTS [h;keys;inp;word len] s /\
+           poly1305_memory h x y s /\ poly1305_memory keys a b s /\ poly1305_memory (word_add keys (word 48)) k l s /\
+           read (memory :> bytes(inp,len)) s = read (bytes(inp,len)) mem)
+      (\s. read PC s = ret /\ read SP s = sp /\ read R0 s = word(if len=0 then 0 else (len-1) MOD 32+1) /\
+           poly1305_memory h (poly1305_run n t mem inp x a k) (poly1305_run n t mem (word_add inp (word 16)) y b l) s)
+      (MAYCHANGE [PC;SP;R0;R1;R2;R3;R12] ,,
+       MAYCHANGE [Q0;Q1;Q2;Q3;Q4;Q5;Q6;Q7;Q8;Q9;Q10;Q11;Q12;Q13;Q14;Q15] ,, MAYCHANGE SOME_FLAGS ,,
+       MAYCHANGE [memory :> bytes(h,40); memory :> bytes(saved,64); memory :> bytes(stk,176)] ,, MAYCHANGE [events])`,
+  REPEAT GEN_TAC THEN REWRITE_TAC[LET_DEF;LET_END_DEF] THEN STRIP_TAC THEN
+  MP_TAC(SPEC `len:num` POLY1305_LENGTH_CANONICAL) THEN REWRITE_TAC[LET_DEF;LET_END_DEF] THEN STRIP_TAC THEN
+  MP_TAC(SPECL ([`pc:num`;`sp:int32`;`h:int32`;`keys:int32`;`inp:int32`;`ret:int32`;`(len-1) DIV 64`;`len-64*((len-1) DIV 64)`] @
+       map (fun v->mk_var(v,`:num#num#num#num#num`)) ["x";"y";"a";"b";"k";"l"] @ [`mem:int32->byte`]) POLY1305_CALL_CORRECT) THEN
+  ASM_REWRITE_TAC[LET_DEF;LET_END_DEF]);;

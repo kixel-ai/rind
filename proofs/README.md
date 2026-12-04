@@ -315,6 +315,13 @@ those inputs, in any worktree, restores in under a second.
   on the arguments, stack pointer and return address. Reads stay within the
   input, accumulator, key table and stack frame. The routine returns zero
   for empty input and `(len - 1) % 32 + 1` otherwise.
+  `OPENSSL_POLY1305_NEON2_BLOCKS_CORRECT` proves both stored lanes through
+  return for the same lengths. Each 64-byte iteration computes
+  `h*r⁴ + m₀*r² + m₁` per lane, and the optional 32-byte iteration computes
+  `h*r² + m`, including the high bit of each full block. `POLY1305_RUN_FIELD`
+  proves these equations modulo the prime. With 28-bit accumulator limbs
+  and 27-bit table limbs, consuming a pair leaves all limbs below 2²⁷.
+  A call that consumes zero pairs preserves the incoming accumulator.
 - `armv7/sha256_armv4.ml`: `SHA256_BLOCK_DATA_ORDER_HW_SUBROUTINE_CORRECT`,
   rind's proof that aws-lc's `sha256_block_data_order_hw` in
   `low::arm::sha_armv4`, which armv7 runs where the CPU has the crypto

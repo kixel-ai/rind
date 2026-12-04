@@ -1,5 +1,4 @@
-import Rind.Armv7.Funs
-import Rind.Armv7.Poly1305
+import Rind.Armv7.Poly1305Asm
 
 open Aeneas Aeneas.Std Result
 
@@ -49,5 +48,33 @@ theorem absorb_blocks_spec (initial : Fe1305x2) (pre : Std.Array Fe1305x2 2#usiz
         omega
       simpa only [WP.spec_ok, WP.uncurry', hi'] using And.intro hs hh
   · exact ⟨0, Nat.zero_le _, by simp, hinit⟩
+
+/-- The streaming loop advances the RFC accumulator over every consumed
+pair, including when a single update needs several one-MiB calls. -/
+theorem absorb_slice_spec (r : Nat) (msg : List (BitVec 8)) (start : Nat)
+    (h : Fe1305x2) (pre : Std.Array Fe1305x2 2#usize) (input : Slice U8)
+    (hin : input.val.map U8.bv = msg.drop (32*start)) (hp : powers pre r)
+    (hh : ∀ i, (lane h i).Bounded 28)
+    (hr : represents r msg start (lane h 0).value (lane h 1).value) :
+    absorb_blocks h pre input ⦃ rest out =>
+      let n := bufferedPairs input.val.length
+      rest.val = input.val.drop (32*n) ∧ (∀ i, (lane out i).Bounded 28) ∧
+        represents r msg (start+n) (lane out 0).value (lane out 1).value ⦄ := by
+  apply absorb_blocks_spec h pre input (fun j a => (∀ i, (lane a i).Bounded 28) ∧
+    represents r msg (start+j) (lane a 0).value (lane a 1).value) ⟨hh, by simpa using hr⟩
+  rintro j a s ⟨ha, hrj⟩ hs hlen
+  step with blocks_spec a pre s r hp ha hlen as ⟨used,out,hu,hbounds,h0,h1⟩
+  refine ⟨hu, ?_, ?_⟩
+  · intro i
+    obtain ⟨a,b,c,d,e⟩ := hbounds i
+    exact ⟨by omega, by omega, by omega, by omega, by omega⟩
+  · have slice : s.val.map U8.bv = msg.drop (32*(start+j)) := by
+      rw [hs, List.map_drop, hin, List.drop_drop, Nat.mul_add]
+    rw [slice, absorb_drop, Nat.add_zero] at h0 h1
+    have hfold := absorb_spec r msg (bufferedPairs (min s.val.length (2^20))) (start+j)
+      (lane a 0).value (lane a 1).value hrj
+    unfold represents at hfold ⊢
+    rw [← Nat.add_assoc]
+    exact ((h0.mul_right _).add (h1.mul_right _)).trans hfold
 
 end rind.armv7.poly1305

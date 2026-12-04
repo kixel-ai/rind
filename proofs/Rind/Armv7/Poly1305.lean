@@ -82,6 +82,19 @@ theorem absorb_spec (r : Nat) (msg : List (BitVec 8)) :
     simp only [absorb, show i + (n+2) = (i+2)+n by omega]
     exact absorb_spec r msg n _ _ _ (represents_two_pairs h (Nat.mod_modEq _ _) (Nat.mod_modEq _ _))
 
+/-- Starting a call on a slice at a pair boundary reads the same blocks as
+starting at that pair in the caller's message. -/
+theorem absorb_drop (r : Nat) (msg : List (BitVec 8)) (start n i a b : Nat) :
+    absorb r (msg.drop (32*start)) n i a b = absorb r msg n (start+i) a b := by
+  have at_block (j : Nat) :
+      block (msg.drop (32*start)) j = block msg (2*start+j) := by
+    simp only [block, List.drop_drop, show 32*start + 16*j = 16*(2*start+j) by omega]
+  induction n using Nat.twoStepInduction generalizing i a b with
+  | zero => rfl
+  | one => simp only [absorb, at_block, Nat.mul_add, Nat.add_assoc]
+  | more n ih _ =>
+    simp only [absorb, at_block, Nat.mul_add, Nat.add_assoc, ih]
+
 /-- A nonempty update retains the final 1 to 32 bytes, including a whole
 pair when the input ends at a pair boundary. -/
 def bufferedPairs (bytes : Nat) := (bytes - 1) / 32
