@@ -1,7 +1,7 @@
 import Rind.Spec
 
 /-!
-# P-384
+# NIST curves
 
 P-384's parameters on `Rind.Spec`'s group law of the NIST curves, from HOL
 Light's `EC/nistp384.ml` at
@@ -91,5 +91,25 @@ def p384Represents (P : nist.Point) (xyz : Nat × Nat × Nat) : Prop :=
   xyz.1 < p384 ∧ xyz.2.1 < p384 ∧ xyz.2.2 < p384 ∧
     nist.ofJacobian p384 (p384RInv * xyz.1 % p384) (p384RInv * xyz.2.1 % p384)
       (p384RInv * xyz.2.2 % p384) = P
+
+/-! ## P-521 -/
+
+/-- P-521's field modulus. -/
+def p521 : Nat := 2 ^ 521 - 1
+
+/-- P-521's subgroup order. -/
+def n521 : Nat :=
+  0x1fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa51868783bf2f966b7fcc0148f709a5d03bb5c9b8899c47aebb6fb71e91386409
+
+/-- The constant coefficient of P-521. -/
+def b521 : Nat :=
+  0x51953eb9618e1c9a1f929a21a0b68540eea2da725b99b315f3b8b489918ef109e156193951ec7e937b1652c0bd3bb1bf073573df883d2c34f1ef451fd46b503f00
+
+/-- HOL Light's `represents_p521` uses ordinary reduced Jacobian coordinates. -/
+def p521Represents (P : nist.Point) (q : List Aeneas.Std.U64) : Prop :=
+  let x := wordsNat (q.take 9)
+  let y := wordsNat ((q.drop 9).take 9)
+  let z := wordsNat ((q.drop 18).take 9)
+  x < p521 ∧ y < p521 ∧ z < p521 ∧ nist.ofJacobian p521 x y z = P
 
 end rind.spec

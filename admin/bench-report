@@ -27,8 +27,8 @@ never measured. DIR (default `.tmp/bench-report/<commit>`) gets one
 
 `weekly` saves the latest weekly `bench` run's results on main, with gh, as
 the report's CPU tiers, and that run's measure of rind's bytes in
-admin/build-cost-fixtures' programs. `render` writes BENCHMARKS.md and its SVGs, among
-them the overview the README shows, and benchmarks/report.json, the same
+admin/build-cost-fixtures' programs. `render` writes BENCHMARKS.md and the
+overview SVGs the README shows, and benchmarks/report.json, the same
 report as data for the site's benchmarks page, from benchmarks/data, the verified code in
 benchmarks/verified.toml, and the decision on each gap in
 benchmarks/gaps.toml, first importing each measured host of a collection
@@ -709,6 +709,9 @@ def reservation(cpus):
     release = "; ".join(f"systemctl set-property --runtime {s} AllowedCPUs={everything}" for s in slices)
 
     def stop(signum, frame):
+        # This process cannot signal the root-owned sudo it waits on, so the
+        # benchmark would run on to its end, and then on freed cores.
+        sudo("systemctl", "stop", "--quiet", RESERVE_SLICE, check=False, stderr=subprocess.DEVNULL)
         sys.exit(128 + signum)
 
     for signum in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
@@ -716,6 +719,9 @@ def reservation(cpus):
     try:
         # A timer an earlier run left would end this reservation early.
         sudo("systemctl", "stop", "--quiet", f"{RESERVE_RELEASE_UNIT}.timer", check=False, stderr=subprocess.DEVNULL)
+        # A benchmark a collector killed outright left runs in this slice, on
+        # these cores; the lock means no live run's does.
+        sudo("systemctl", "stop", "--quiet", RESERVE_SLICE, check=False, stderr=subprocess.DEVNULL)
         timer = ["systemd-run", "--quiet", "--collect", f"--unit={RESERVE_RELEASE_UNIT}"]
         sudo(*timer, f"--on-active={RESERVE_RELEASE_AFTER}", "sh", "-c", release)
         for s in slices:
@@ -1415,6 +1421,7 @@ GAPS = os.path.join(REPORT_DIR, "gaps.toml")
 # The report as data, which the site's benchmarks page draws.
 SITE_DATA = os.path.join(REPORT_DIR, "report.json")
 REPO = "kixel-ai/rind"
+THREADED_TLS_ROWS = {f"rustls-{kind}-handshake-threads/x25519/*" for kind in ("full", "resumed")}
 
 # The report's columns, in order, by library.
 COLUMNS = {
@@ -1631,7 +1638,7 @@ CPU_FEATURES = {
     # feature and is no host's arch, so its ✓ shows in the proof table alone.
     "portable": set(),
     "x86_64": {
-        "intel", "zen3", "zen4", "adx", "aes", "vaes", "pclmulqdq", "vpclmulqdq", "bmi1", "bmi2", "movbe", "popcnt", "ssse3", "sse4.1",
+        "intel", "coffee_lake_u0", "zen3", "zen4", "adx", "aes", "vaes", "pclmulqdq", "vpclmulqdq", "bmi1", "bmi2", "movbe", "popcnt", "ssse3", "sse4.1",
         "avx", "avx2", "avx512f", "avx512dq", "avx512ifma", "avxifma", "avx512bw", "avx512vl", "avx512vbmi", "avx512vbmi2",
         "avx512fp16", "sha", "sha512",
     },
@@ -1664,7 +1671,7 @@ TIERS = [
 # others offers.
 BASELINES = ["aws-lc-rs", "ring", "rustcrypto"]
 
-# Libraries the weekly bench also times, which the tier heatmap ranks rind
+# Libraries the weekly bench also times, which the tier tables rank rind
 # against like the baselines but the gate never counts: a cell where
 # pyca/verified-garbage's proven code is faster gets a quest that switches
 # rind to it, not an alert. The hosts' report counts it like any other library.
@@ -1734,16 +1741,7 @@ SLOWER = 1.1
 SPEED_BINS = [SLOWER, 1.25, 1.5, 2, 4, 8]
 SPEED_LABELS = ["fastest, or within 10%", "to 1.25×", "to 1.5×", "to 2×", "to 4×", "to 8×", "over 8×"]
 
-# The tier heatmap's title.
-TIERS_TITLE = "rind's time over the fastest of aws-lc-rs, ring, RustCrypto, and verified-garbage, by CPU tier"
-
-# rind's time over the fastest rival's, binned around the ~2% noise.
-TIER_BINS = [0.8, 0.9, 0.98, 1.02, 1.1, 1.25]
-TIER_LABELS = ["under 0.8", "to 0.9", "to 0.98", "even", "to 1.1", "to 1.25", "over 1.25"]
-
-# Each theme's colors. Speed runs from green for the fastest through yellow
-# to red, the same on either theme. The tiers diverge from a neutral gray:
-# blue where rind leads, red where it trails.
+# Speed runs from green for the fastest through yellow to red on both themes.
 SPEED = ["#1a9641", "#74c476", "#c2e07c", "#f9d64a", "#f6a03c", "#e4572e", "#a50f15"]
 THEMES = {
     "light": {
@@ -1751,14 +1749,12 @@ THEMES = {
         "muted": "#52514e",
         "rule": "#c3c2b7",
         "speed": SPEED,
-        "tier": ["#184f95", "#3987e5", "#b7d3f6", "#f0efec", "#f6c4b5", "#e5735a", "#b3321f"],
     },
     "dark": {
         "ink": "#f0efec",
         "muted": "#c3c2b7",
         "rule": "#383835",
         "speed": SPEED,
-        "tier": ["#6da7ec", "#2a78d6", "#184f95", "#383835", "#8a2f1f", "#c4452c", "#ec7a63"],
     },
 }
 FONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif"
@@ -1832,6 +1828,8 @@ def proof_for(verified, library, row, host, any_os=False):
     """The entry that verifies a library's code for an operation on a host,
     or with `any_os`, on the same CPU under any OS."""
     cpuid = host.get("rind_cpu", {}).get("cpuid", {})
+    # Reports from before the Coffee Lake U0 gate measured the old dispatch.
+    cpuid = {"coffee_lake_u0": 0} | cpuid
     # Reports from before rind-cpuid read `zen3` lack it; an Intel CPU is none.
     if cpuid.get("intel") == 1:
         cpuid = {"zen3": 0} | cpuid
@@ -1970,8 +1968,8 @@ def tier_rows(tier, rivals):
     return out
 
 
-def heatmap_rivals(tier):
-    """The libraries the tier heatmap ranks rind against. The portable tier
+def tier_rivals(tier):
+    """The libraries the tier tables rank rind against. The portable tier
     leaves out verified-garbage, which runs its baseline assembly there, code
     rind's portable backend can never take."""
     return BASELINES + ([] if tier_name(tier) == "portable" else TIMED)
@@ -1995,9 +1993,7 @@ def tier_column(tier):
 
 
 def tier_columns(tiers):
-    """The report's tier columns, in bench.yml's order. A tier added since the
-    saved run has no column yet, rather than an empty one, which the report
-    reads as code shared with the column to its left."""
+    """The tier columns in bench.yml's order, limited to the saved run."""
     order = {name: i for i, (_, name) in enumerate(TIERS)}
     base = {tier_column(t): dict(TIERS)[(t["target"], t["portable"], t["tier"])] for t in tiers["tiers"]}
     return sorted(base, key=lambda c: order[base[c]])
@@ -2010,21 +2006,6 @@ def tier_row(key):
     if row is None and not any(re.match(pattern, key) for pattern, _ in UNRANKED):
         fail(f"weekly benchmark {key} matches neither a TIER_ROWS row nor UNRANKED")
     return row
-
-
-def tier_cells(tiers):
-    """Each CPU-tier row's worst benchmark per tier, as (key, ratio, ...)."""
-    cells = {}
-    for t in tiers["tiers"]:
-        column = tier_column(t)
-        for key, value in tier_rows(t, heatmap_rivals(t)).items():
-            row = tier_row(key)
-            if row is None:
-                continue
-            worst = cells.get((row, column))
-            if worst is None or value[0] > worst[1][0]:
-                cells[(row, column)] = (key, value)
-    return cells
 
 
 def covers(entry, operation, place):
@@ -2319,86 +2300,6 @@ def overview_svg(hosts, verified, theme):
     return svg.render(width, y + 12, "Time over the fastest library's, by operation, library, and host")
 
 
-def host_svg(name, host, verified, theme):
-    """One host's times by operation and library, colored by each over the
-    fastest library's."""
-    svg = Svg(theme)
-    cell = 92
-    libs_shown = columns(host)
-    label_width, top = grid_layout()
-    width = label_width + cell * len(libs_shown) + 12
-    x = speed_legend(svg, 12, 18)
-    width = max(width, x)
-    svg.text(12, 38, f"{name}: {host['cpu']['model']}", size=11, color="muted")
-    column_headers(svg, label_width, top, cell, [COLUMNS[lib] for lib in libs_shown])
-    host_times = times(host)
-
-    y = top + 8
-    for section, ops in SECTIONS:
-        ops = [op for op in ops if applies(host, op)]
-        if not ops:
-            continue
-        y += SECTION
-        svg.text(12, y - 8, section, weight="bold")
-        svg.line(12, y - 4, width - 12, y - 4)
-        for op in ops:
-            row = row_name(op)
-            libs = host_times.get(row, {})
-            svg.text(12, y + 14, label(row))
-            for c, lib in enumerate(libs_shown):
-                x = label_width + c * cell + 2
-                if lib not in libs:
-                    continue
-                ratio = libs[lib] / min(ranked_against(host_times, row).values())
-                fill = svg.theme["speed"][bin_of(ratio, SPEED_BINS)]
-                proof = proof_for(verified, lib, row, host)
-                title = f"{label(row)}, {COLUMNS[lib]}: {human(libs[lib])}, {ratio:.2f}× the fastest"
-                if proof:
-                    title += f"; verified: {proof['proof']}"
-                svg.rect(x, y + 1, cell - 4, ROW - 2, fill, title)
-                text = human(libs[lib])
-                mid = x + (cell - 4) / 2 - (7 if proof else 0)
-                svg.text(mid, y + 14, text, size=11, anchor="middle", color=ink_on(fill))
-                if proof:
-                    svg.verified(mid + text_width(text, 11) / 2 + 3, y + 4, 11, fill)
-            y += ROW
-    return svg.render(width, y + 12, f"Times on {name}, by operation and library")
-
-
-def tiers_svg(tiers, theme):
-    """rind's time over the fastest rival's per CPU tier, in the benchmark
-    of each row where rind trails most."""
-    svg = Svg(theme)
-    cells = tier_cells(tiers)
-    columns = tier_columns(tiers)
-    cell = 74
-    label_width = max(text_width(name, 12) for name, _ in TIER_ROWS) + 16
-    top = 52
-    width = label_width + cell * len(columns) + 12
-    x = 12
-    for i, name in enumerate(TIER_LABELS):
-        svg.rect(x, 8, 12, 12, svg.theme["tier"][i])
-        svg.text(x + 16, 18, name, size=11, color="muted")
-        x += 16 + text_width(name, 11) + 12
-    width = max(width, x)
-    column_headers(svg, label_width, top, cell, columns)
-    y = top + 10
-    for row, _ in TIER_ROWS:
-        svg.text(12, y + 14, row)
-        for c, column in enumerate(columns):
-            found = cells.get((row, column))
-            if found is None:
-                continue
-            key, (ratio, rind, best, best_ns) = found
-            fill = svg.theme["tier"][bin_of(ratio, TIER_BINS)]
-            title = f"{row} on {column}: {key} takes {human(rind)} with rind, {human(best_ns)} with {best}"
-            x = label_width + c * cell + 2
-            svg.rect(x, y + 1, cell - 4, ROW - 2, fill, title)
-            svg.text(x + (cell - 4) / 2, y + 14, f"{ratio:.2f}", size=11, anchor="middle", color=ink_on(fill))
-        y += ROW
-    return svg.render(width, y + 12, TIERS_TITLE)
-
-
 def and_list(words):
     return words[0] if len(words) == 1 else ", ".join(words[:-1]) + ("," if len(words) > 2 else "") + " and " + words[-1]
 
@@ -2441,7 +2342,7 @@ def kept_core_types(host):
     performance, efficiency = host["load"], host["e_cores"]["load"]
     return [
         f"Timed twice, each pass on two whole cores reserved for it: CPUs {performance['reserved_cpus']}, "
-        f"performance cores (P-cores), for the table and picture below, and CPUs {efficiency['reserved_cpus']}, "
+        f"performance cores (P-cores), for the first table below, and CPUs {efficiency['reserved_cpus']}, "
         "efficiency cores (E-cores), for the second table. A thread runs on either type, and a gap can reverse "
         "between them, so Known gaps names the core type of each.",
         "",
@@ -2645,7 +2546,7 @@ def tier_table(tiers):
     by_key = {}
     for t in tiers["tiers"]:
         column = tier_column(t)
-        for key, (ratio, *_) in tier_rows(t, heatmap_rivals(t)).items():
+        for key, (ratio, *_) in tier_rows(t, tier_rivals(t)).items():
             by_key.setdefault(key, {})[column] = ratio
     lines = ["| Benchmark | " + " | ".join(columns) + " |", "|---|" + "---|" * len(columns)]
     for key in sorted(by_key):
@@ -2782,7 +2683,7 @@ def site_data(hosts, tiers, verified, gaps):
             "cpu": t["cpu"],
             "libraries": [lib for lib in ["rind", *BASELINES, *TIMED] if lib in timed],
             # The libraries its fastest is drawn from.
-            "rivals": ["rind", *heatmap_rivals(t)],
+            "rivals": ["rind", *tier_rivals(t)],
             "times": {},
             "fastest": {},
             "gaps": {},
@@ -2958,7 +2859,7 @@ def size_table(sizes):
 
 
 def report(hosts, tiers, verified, gaps, sizes=None):
-    """BENCHMARKS.md, its SVGs, the site's data, and the README with its
+    """BENCHMARKS.md, the overview SVGs, the site's data, and the README with its
     comparison, by path."""
     files = {}
     shown = [name for name in HOSTS if name in hosts]
@@ -3041,8 +2942,6 @@ def report(hosts, tiers, verified, gaps, sizes=None):
                 for lib, missing in h.get("refused", {}).items()
             ),
             *([""] if h.get("refused") else []),
-            *picture(name, f"Times on {name}"),
-            "",
             "<details>",
             f"<summary>Times on {name}</summary>",
             "",
@@ -3064,9 +2963,6 @@ def report(hosts, tiers, verified, gaps, sizes=None):
                 else []
             ),
         ]
-        for theme, suffix in (("light", ""), ("dark", "-dark")):
-            files[f"{name}{suffix}.svg"] = host_svg(name, h, verified, theme)
-
     if shown:
         md += [
             "## Build cost",
@@ -3110,22 +3006,27 @@ def report(hosts, tiers, verified, gaps, sizes=None):
             "no SHA-3 without the SHA-512 and SHA-3 instructions, no crypto without any of them, armv7 in 32-bit "
             "mode on the same core, and armv7 NEON there without the crypto extension. portable times rind's portable "
             "backend, forced with `--cfg rind_portable`, against aws-lc's C built without assembly; ring has no "
-            "such build, and verified-garbage runs its assembly there, so both sit that column out. Each cell is "
-            "rind's time over the fastest of aws-lc-rs, ring, and verified-garbage (without ring where a feature "
-            "is denied, since ring can't be denied one), in the row's benchmark where rind trails most. Argon2id, "
+            "such build, and verified-garbage runs its assembly there, so both sit that tier out.",
+            "",
+            "The table gives rind's time over the fastest of aws-lc-rs, ring, and verified-garbage for each "
+            "benchmark. Ring sits out tiers that deny a feature, since it can't be denied one. Argon2id, "
             "SLH-DSA, and the protocols, which neither aws-lc-rs nor ring offers, are timed against RustCrypto "
             "instead, on the x86_64, aarch64, and armv7 columns alone, since RustCrypto's CPU detection can't be "
             "denied a feature. Known gaps "
-            "compares a tier against aws-lc-rs, ring, and RustCrypto only, so a cell that only verified-garbage beats gets "
-            "a quest that switches rind to its proven code, not an entry there. An empty cell isn't timed: it runs the same code as the cell to its left, or, in a row "
-            "built on other primitives such as `rustls-bulk/*` or HPKE, its tier times only those primitives, "
-            "whose own rows show the difference.",
+            "compares a tier against aws-lc-rs, ring, and RustCrypto. A benchmark where only verified-garbage beats "
+            "rind gets a quest to switch to the proven code. A blank means the tier has no comparable result "
+            "for that benchmark.",
             "",
             f"From [run {tiers['run']}]({tiers['url']}), {tiers['date'][:10]} at {commit_link(tiers['commit'])}, "
             f"on {', '.join(cpus)}.",
             "",
-            *picture("tiers", TIERS_TITLE),
-            "",
+        ]
+        if not any(THREADED_TLS_ROWS & t["benchmarks"].keys() for t in tiers["tiers"]):
+            md += [
+                "This weekly snapshot has no comparable threaded TLS handshake results.",
+                "",
+            ]
+        md += [
             "<details>",
             "<summary>Every benchmark</summary>",
             "",
@@ -3134,8 +3035,6 @@ def report(hosts, tiers, verified, gaps, sizes=None):
             "</details>",
             "",
         ]
-        for theme, suffix in (("light", ""), ("dark", "-dark")):
-            files[f"tiers{suffix}.svg"] = tiers_svg(tiers, theme)
 
     md += [
         "## Known gaps",
@@ -3178,10 +3077,8 @@ def report(hosts, tiers, verified, gaps, sizes=None):
         "`.tmp/bench-report/`. `admin/bench-report weekly` saves the latest weekly",
         "`bench` run's results and binary sizes, and `admin/bench-report render --from DIR` copies a",
         "collection's measured hosts into `benchmarks/data/` and writes",
-        "`BENCHMARKS.md`, its SVGs, which the README shows too, the README's comparison table, and",
-        "`benchmarks/verified.toml`, and",
-        "`benchmarks/gaps.toml`, which must hold a quest or a reason for every gap",
-        "over 10%.",
+        "`BENCHMARKS.md`, the overview SVGs, the README's comparison table, and the site's data (`benchmarks/report.json`).",
+        "It reads `benchmarks/verified.toml` and `benchmarks/gaps.toml`, which must hold a quest or a reason for every gap over 10%.",
         "",
     ]
     files = {os.path.join(REPORT_DIR, k): v for k, v in files.items()}
@@ -3285,7 +3182,7 @@ def gate(args):
     previous = gaps_of({}, run_tiers(args.previous)) if args.previous else None
     entries = gap_entries(GAPS)
     # A benchmark only TIMED libraries rival, such as ChaCha20 without
-    # Poly1305, is ranked for the heatmap alone, so it goes unmentioned.
+    # Poly1305, has a comparison in the report and no gap to gate on.
     unbaselined = sorted(
         {
             f"{key} on {tier_column(t)}"
@@ -3335,9 +3232,7 @@ def run_sizes(run, scratch):
 
 
 def weekly(args):
-    """Saves the latest weekly bench's results on main as the CPU tiers,
-    from a run that timed every tier, since the report reads an empty cell as
-    code that tier shares with the one to its left."""
+    """Save the results of the latest weekly bench on main that timed every tier."""
     runs = json.loads(
         output(
             ["gh", "run", "list", "--repo", REPO, "--workflow", "bench.yml", "--branch", "main", "--event"]
@@ -3364,6 +3259,21 @@ def weekly(args):
         if missing:
             incomplete.append(f"{run['databaseId']} lacks {', '.join(dict(TIERS)[k] for k in sorted(missing))}")
             continue
+        if any(THREADED_TLS_ROWS & t["benchmarks"].keys() for t in tiers):
+            source = output(
+                [
+                    "gh",
+                    "api",
+                    "-H",
+                    "Accept: application/vnd.github.raw+json",
+                    f"repos/{REPO}/contents/rind-bench/benches/rustls.rs?ref={run['headSha']}",
+                ]
+            )
+            # With this split, a one-iteration Swole sample ran on one worker.
+            if "use swole::" in source and "work.send(total / threads + u64::from(i < total % threads))" in source:
+                for tier in tiers:
+                    for row in THREADED_TLS_ROWS:
+                        tier["benchmarks"].pop(row, None)
         tiers.sort(key=lambda t: order.get((t["target"], t["portable"], t["tier"]), len(order)))
         # Read before either file is written, so a failure leaves both as
         # they were: the report never pairs one run's tiers with another's

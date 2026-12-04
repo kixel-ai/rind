@@ -108,11 +108,6 @@ Timed on CPUs 14,15,30,31, two whole cores reserved for the run.
 
 Not timed on `nixos`: full handshake, X25519, every logical CPU, resumed handshake, X25519, every logical CPU, HMAC-SHA384, 64 B, HMAC-SHA384, 1350 B, HMAC-SHA512, 64 B, HMAC-SHA512, 1350 B, HKDF-SHA384 extract and expand, HKDF-SHA384 expand, HKDF-SHA512 extract and expand, HKDF-SHA512 expand, RSA-3072 PKCS#1 verify, RSA-4096 PKCS#1 verify, X-Wing key generation, X-Wing encapsulate, X-Wing decapsulate.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="benchmarks/nixos-dark.svg">
-  <img alt="Times on nixos" src="benchmarks/nixos.svg">
-</picture>
-
 <details>
 <summary>Times on nixos</summary>
 
@@ -260,11 +255,6 @@ Measured 2026-11-27 at [`a91db19e`](https://github.com/kixel-ai/rind/commit/a91d
 Timed on CPUs 6,7, two whole cores reserved for the run.
 
 Not timed on `desktop`: full handshake, X25519, every logical CPU, resumed handshake, X25519, every logical CPU, HMAC-SHA384, 64 B, HMAC-SHA384, 1350 B, HMAC-SHA512, 64 B, HMAC-SHA512, 1350 B, HKDF-SHA384 extract and expand, HKDF-SHA384 expand, HKDF-SHA512 extract and expand, HKDF-SHA512 expand, RSA-3072 PKCS#1 verify, RSA-4096 PKCS#1 verify, X-Wing key generation, X-Wing encapsulate, X-Wing decapsulate.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="benchmarks/desktop-dark.svg">
-  <img alt="Times on desktop" src="benchmarks/desktop.svg">
-</picture>
 
 <details>
 <summary>Times on desktop</summary>
@@ -415,11 +405,6 @@ The maintainer's Fedora workstation and the report's only AVX-512 host, so the o
 Timed on CPUs 14,15,30,31, two whole cores reserved for the run.
 
 Not timed on `fedora`: full handshake, X25519, every logical CPU, resumed handshake, X25519, every logical CPU, HMAC-SHA384, 64 B, HMAC-SHA384, 1350 B, HMAC-SHA512, 64 B, HMAC-SHA512, 1350 B, HKDF-SHA384 extract and expand, HKDF-SHA384 expand, HKDF-SHA512 extract and expand, HKDF-SHA512 expand, RSA-3072 PKCS#1 verify, RSA-4096 PKCS#1 verify, X-Wing key generation, X-Wing encapsulate, X-Wing decapsulate.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="benchmarks/fedora-dark.svg">
-  <img alt="Times on fedora" src="benchmarks/fedora.svg">
-</picture>
 
 <details>
 <summary>Times on fedora</summary>
@@ -572,11 +557,6 @@ Not timed on `kixtop`: HMAC-SHA384, 64 B, HMAC-SHA384, 1350 B, HMAC-SHA512, 64 B
 rind-rustls on all 10 logical CPUs runs full handshakes at 5.1 times and resumed handshakes at 4.8 times its one-thread rate.
 
 Setting DIT around each call, as rind does for a caller holding no `rind::cpu::Dit::hold()` guard, takes rind 33 ns to 81 ns more a call than holding it, in the 3 rows timed both ways short enough to show it: 32 B AEAD calls and a 64 B rustls record.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="benchmarks/kixtop-dark.svg">
-  <img alt="Times on kixtop" src="benchmarks/kixtop.svg">
-</picture>
 
 <details>
 <summary>Times on kixtop</summary>
@@ -740,11 +720,6 @@ Not timed on `mini`: full handshake, X25519, every logical CPU, resumed handshak
 
 Setting DIT around each call, as rind does for a caller holding no `rind::cpu::Dit::hold()` guard, takes rind 42 ns to 63 ns more a call than holding it, in the 3 rows timed both ways short enough to show it: 32 B AEAD calls and a 64 B rustls record.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="benchmarks/mini-dark.svg">
-  <img alt="Times on mini" src="benchmarks/mini.svg">
-</picture>
-
 <details>
 <summary>Times on mini</summary>
 
@@ -907,11 +882,6 @@ rind-rustls on all 4 logical CPUs runs full handshakes at 3.5 times and resumed 
 
 graviola isn't timed on `ovh-iad`: it requires ADX, which this CPU lacks.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="benchmarks/ovh-iad-dark.svg">
-  <img alt="Times on ovh-iad" src="benchmarks/ovh-iad.svg">
-</picture>
-
 <details>
 <summary>Times on ovh-iad</summary>
 
@@ -1063,11 +1033,6 @@ Not timed on `ovh-sea`: HMAC-SHA384, 64 B, HMAC-SHA384, 1350 B, HMAC-SHA512, 64 
 rind-rustls on all 4 logical CPUs runs full handshakes at 3.8 times and resumed handshakes at 3.7 times its one-thread rate.
 
 graviola isn't timed on `ovh-sea`: it requires ADX, which this CPU lacks.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="benchmarks/ovh-sea-dark.svg">
-  <img alt="Times on ovh-sea" src="benchmarks/ovh-sea.svg">
-</picture>
 
 <details>
 <summary>Times on ovh-sea</summary>
@@ -1279,14 +1244,13 @@ Measured 2026-11-27 at [`8656d89b`](https://github.com/kixel-ai/rind/commit/8656
 
 ## CPU tiers
 
-GitHub's runners, timed by the weekly `bench` workflow with CPU features denied as `bench.yml` describes: x86_64 runs every feature, its name suffixed with the AES-GCM tier the runner drew (AVX-512 or VAES AVX2); no IFMA denies AVX-512 IFMA, and no AVX-512 all of AVX-512 but VAES and VPCLMULQDQ; from no ADX, each column denies more (no ADX: ADX and AVX-512 IFMA; no AVX2: also AVX2, BMI2, SHA-NI, AVX-512, VAES, and VPCLMULQDQ; no AVX: also AVX; no AES-NI: also AES-NI, PCLMULQDQ, and SSE4.1; SSE2: also SSSE3). aarch64 runs with the crypto extension, no SHA-3 without the SHA-512 and SHA-3 instructions, no crypto without any of them, armv7 in 32-bit mode on the same core, and armv7 NEON there without the crypto extension. portable times rind's portable backend, forced with `--cfg rind_portable`, against aws-lc's C built without assembly; ring has no such build, and verified-garbage runs its assembly there, so both sit that column out. Each cell is rind's time over the fastest of aws-lc-rs, ring, and verified-garbage (without ring where a feature is denied, since ring can't be denied one), in the row's benchmark where rind trails most. Argon2id, SLH-DSA, and the protocols, which neither aws-lc-rs nor ring offers, are timed against RustCrypto instead, on the x86_64, aarch64, and armv7 columns alone, since RustCrypto's CPU detection can't be denied a feature. Known gaps compares a tier against aws-lc-rs, ring, and RustCrypto only, so a cell that only verified-garbage beats gets a quest that switches rind to its proven code, not an entry there. An empty cell isn't timed: it runs the same code as the cell to its left, or, in a row built on other primitives such as `rustls-bulk/*` or HPKE, its tier times only those primitives, whose own rows show the difference.
+GitHub's runners, timed by the weekly `bench` workflow with CPU features denied as `bench.yml` describes: x86_64 runs every feature, its name suffixed with the AES-GCM tier the runner drew (AVX-512 or VAES AVX2); no IFMA denies AVX-512 IFMA, and no AVX-512 all of AVX-512 but VAES and VPCLMULQDQ; from no ADX, each column denies more (no ADX: ADX and AVX-512 IFMA; no AVX2: also AVX2, BMI2, SHA-NI, AVX-512, VAES, and VPCLMULQDQ; no AVX: also AVX; no AES-NI: also AES-NI, PCLMULQDQ, and SSE4.1; SSE2: also SSSE3). aarch64 runs with the crypto extension, no SHA-3 without the SHA-512 and SHA-3 instructions, no crypto without any of them, armv7 in 32-bit mode on the same core, and armv7 NEON there without the crypto extension. portable times rind's portable backend, forced with `--cfg rind_portable`, against aws-lc's C built without assembly; ring has no such build, and verified-garbage runs its assembly there, so both sit that tier out.
+
+The table gives rind's time over the fastest of aws-lc-rs, ring, and verified-garbage for each benchmark. Ring sits out tiers that deny a feature, since it can't be denied one. Argon2id, SLH-DSA, and the protocols, which neither aws-lc-rs nor ring offers, are timed against RustCrypto instead, on the x86_64, aarch64, and armv7 columns alone, since RustCrypto's CPU detection can't be denied a feature. Known gaps compares a tier against aws-lc-rs, ring, and RustCrypto. A benchmark where only verified-garbage beats rind gets a quest to switch to the proven code. A blank means the tier has no comparable result for that benchmark.
 
 From [run 46185734689](https://github.com/kixel-ai/rind/actions/runs/46185734689), 2026-11-28 at [`e2049e9d`](https://github.com/kixel-ai/rind/commit/e2049e9de229f3d696e6ae2f8a4d2a6bb7c3ef6b), on AMD EPYC 7763 64-Core Processor, AMD EPYC 9V45 96-Core Processor, AMD EPYC 9V74 80-Core Processor, INTEL(R) XEON(R) PLATINUM 8573C, Intel(R) Xeon(R) 6975P-C, Neoverse-N2.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="benchmarks/tiers-dark.svg">
-  <img alt="rind's time over the fastest of aws-lc-rs, ring, RustCrypto, and verified-garbage, by CPU tier" src="benchmarks/tiers.svg">
-</picture>
+This weekly snapshot has no comparable threaded TLS handshake results.
 
 <details>
 <summary>Every benchmark</summary>
@@ -1605,14 +1569,12 @@ From [run 46185734689](https://github.com/kixel-ai/rind/actions/runs/46185734689
 | `rustls-full-handshake-key/rsa-2048/*` | 0.84 |  |  |  | 0.95 |  |  |  | 0.81 |  | 0.58 | 0.89 | 0.85 | 0.81 |
 | `rustls-full-handshake-key/rsa-3072/*` | 0.95 |  |  |  | 0.98 |  |  |  | 0.89 |  | 0.53 | 0.92 | 0.91 | 0.82 |
 | `rustls-full-handshake-key/rsa-4096/*` | 0.89 |  |  |  | 0.98 |  |  |  | 0.90 |  | 0.61 | 0.94 | 0.94 | 0.82 |
-| `rustls-full-handshake-threads/x25519/*` | 0.71 |  |  |  | 0.73 |  |  |  | 1.54 |  | 1.55 | 0.57 | 0.57 | 0.61 |
 | `rustls-records/aes128-gcm/*/1KB` | 0.91 |  |  |  | 0.86 |  |  |  | 0.82 |  | 0.99 | 0.93 | 0.98 | 0.87 |
 | `rustls-records/aes128-gcm/*/256B` | 0.84 |  |  |  | 0.71 |  |  |  | 0.83 |  | 0.99 | 0.87 | 0.93 | 0.75 |
 | `rustls-records/aes128-gcm/*/64B` | 0.85 |  |  |  | 0.61 |  |  |  | 0.76 |  | 0.98 | 0.80 | 0.98 | 0.57 |
 | `rustls-records/chacha20poly1305/*/1KB` | 0.98 |  |  |  | 0.98 |  |  |  | 0.85 |  | 0.95 | 0.96 | 0.96 | 0.84 |
 | `rustls-records/chacha20poly1305/*/256B` | 0.99 |  |  |  | 0.97 |  |  |  | 0.83 |  | 0.99 | 0.92 | 0.91 | 0.81 |
 | `rustls-records/chacha20poly1305/*/64B` | 0.95 |  |  |  | 0.96 |  |  |  | 0.93 |  | 0.96 | 0.88 | 0.87 | 0.79 |
-| `rustls-resumed-handshake-threads/x25519/*` | 0.53 |  |  |  | 0.70 |  |  |  | 0.36 |  | 0.71 | 0.43 | 0.89 | 0.57 |
 | `rustls-resumed-handshake/secp256r1/*` | 0.73 |  |  |  | 0.80 |  |  |  | 0.86 |  | 0.70 | 0.52 | 0.48 | 0.55 |
 | `rustls-resumed-handshake/secp384r1/*` | 0.74 |  |  |  | 0.86 |  |  |  | 0.73 |  | 0.73 | 0.36 | 0.37 | 0.56 |
 | `rustls-resumed-handshake/x25519/*` | 0.59 |  |  |  | 0.77 |  |  |  | 0.68 |  | 0.71 | 0.63 | 0.45 | 0.55 |
@@ -1721,7 +1683,7 @@ The CPU tiers rank every weekly benchmark but these, so none of them is a gap, w
 | ML-KEM-768 key generation | `nixos`, `desktop`, `ovh-iad`, `ovh-sea`, `kixtop`, `mini` | 1.20× to 1.34× (verified-garbage) | [ML-KEM-768 keygen closes the non-AVX-512 and Apple M4 gap without regressing decaps](quest/m2/speed/mlkem768-keygen-lazy-decode.md) |
 | AES-128 header protection, AES-256 header protection | `mini` | 1.15× to 1.16× (aws-lc-rs) | [AES header protection on Apple silicon matches aws-lc-rs](quest/m2/speed/aarch64-quic-header-protection.md) |
 | OPRF ristretto255 blind | `ovh-iad`, `ovh-sea` | 1.10× to 1.18× (RustCrypto + dalek) | Measured before [kixel-ai/rind#943](https://github.com/kixel-ai/rind/pull/943), which runs curve25519-dalek's AVX2 formulas for the multiplication without ADX, as on these Haswell VPSs. On `nixos` with ADX denied, as on Haswell, it took blinding to 0.85 of the time before, which brings this row within 10% of RustCrypto's by this data's times. The next refresh rechecks it. |
-| AES-256-GCM seal, 1350 B | `fedora` | 1.11× (verified-garbage) | [AES-GCM on Zen 5 runs BoringSSL's 512-bit kernel from 256 bytes](quest/m2/speed/zen5-aes-gcm-short-kernel.md) |
+| AES-256-GCM seal, 1350 B | `fedora` | 1.11× (verified-garbage) | The Zen 5 dispatch brought the 1350-byte AES-256-GCM seal to about 0.9× verified-garbage's time on `fedora` with both 13-byte and 32-byte AAD. The next refresh rechecks the older data. [kixel-ai/rind#1429](https://github.com/kixel-ai/rind/pull/1429) |
 | `aes*-gcm*/16KB` | `fedora` | 1.10× to 1.15× (verified-garbage) | Measured before [kixel-ai/rind#1139](https://github.com/kixel-ai/rind/pull/1139), which runs pyca/verified-garbage's AVX-512 seal and open on Zen 5 from 6 KB: under rind's API on `fedora` it took 16 KB seals to 0.90 to 0.94 of the time before and opens to 0.88 to 0.94, which brings these rows within 10% of VG's own API by this data's times. The next refresh rechecks them. |
 | `aes*-gcm*/16KB` | `desktop` | 1.11× (verified-garbage) | [AES-GCM on Intel without AVX-512 runs verified-garbage's code for long messages where it is faster](quest/m2/speed/arrow-lake-vg-aes-gcm.md) |
 | ChaCha20-Poly1305 seal, 32 B | `fedora` | 1.11× (verified-garbage) | Noise: 1.11× pyca/verified-garbage's time on `fedora` (160 against 145 ns) in its first run on two reserved cores, with the other 28 of 32 CPUs busy, but 1.06× in a recheck of the same commit (153 ns) and 1.03× in its quiet run of 2026-11-24, and rind runs the same code at every size, where 1350 B and 16 KB stayed within 10%. |
@@ -1732,7 +1694,6 @@ The CPU tiers rank every weekly benchmark but these, so none of them is a gap, w
 | `sha512/*` | `desktop` | 1.52× to 4.13× (verified-garbage) | Deliberate: pyca/verified-garbage runs the SHA512 instructions on `desktop`'s Arrow Lake, taking 0.24 to 0.66 of rind's time, and rind does not, since Intel's data-independent-timing list omits `VSHA512RNDS2`, `VSHA512MSG1`, and `VSHA512MSG2` (PLATFORMS.md). rind's AVX2 routine still beats every other library there, at 0.87 to 0.99 of the next fastest's time. |
 | `dit-per-call/*` | `kixtop`, `mini` | 1.12× to 2.52× (RustCrypto + dalek, aws-lc-rs, ring) | Deliberate: these rows time rind without a `rind::cpu::Dit::hold()` guard, so it sets DIT around each call, which took 33 to 43 ns a call on `kixtop`'s Apple M4 (52.3 against 9.33 ns to seal 32 B with AES-128-GCM while holding it, 187 against 154 with ChaCha20-Poly1305) and 42 to 44 ns on `mini`'s M5 Pro (54.2 against 9.84 ns, 193 against 151). The other libraries leave DIT off, so their times buy no data-independent timing. A caller making many short calls holds the guard, as MoQ does, and rind's own rows show that cost gone. |
 | `aes*-cbc-decrypt/*/32B` | x86_64 tier, no AVX2 tier, no AVX tier | 1.10× to 1.29× (aws-lc-rs) | [AES-CBC decrypts 32 bytes on AMD as fast as aws-lc-rs](quest/m2/speed/amd-cbc-decrypt-32b.md) |
-| `rustls-full-handshake-threads/*` | aarch64 tier, no crypto tier | 1.54× to 1.55× (aws-lc-rs) | [The threaded handshake rows scale the same way every run on Neoverse-N2](quest/m2/bench/aarch64-handshake-threads.md) |
 
 ## Verified code
 
@@ -1758,7 +1719,7 @@ A ✓ means a published, machine-checked proof shows that all the code computing
 | rind | `ed25519-sign`, `ed25519-verify` | x86_64 with intel, avx, ssse3 without avx2 on Linux | [rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its signature API's Ed25519 key pair generation, loading, signing, and verification, small-order key refusal included, down to s2n-bignum's routines and its SHA-512 down to aws-lc's sha512_block_data_order_avx, which rind runs only on Intel's CPUs without AVX2, composed with s2n-bignum's HOL Light proofs of edwards25519_decode, edwards25519_scalarmulbase, edwards25519_epadd, edwards25519_epdouble, edwards25519_pdouble, bignum_madd_n25519, bignum_mul_p25519, their _alt forms without BMI2 and ADX, bignum_mod_n25519, bignum_neg_p25519, bignum_cmp_lt, and bignum_eq, of s2n-bignum's own object code, which rind transliterates, and aws-lc-verification's SAW proof of that SHA-512 routine](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Ed25519.lean) |
 | rind | `ed25519-sign` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 without avx512ifma on Linux | [rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its signature API's Ed25519 key pair generation, loading, and signing, down to s2n-bignum's routines, which rind runs on CPUs without AVX-512 IFMA, and its SHA-512 down to OpenSSL's sha512_block_data_order_avx2, which rind runs on CPUs with AVX2, BMI1, BMI2, POPCNT, and SSSE3, composed with s2n-bignum's HOL Light proofs of edwards25519_scalarmulbase, bignum_madd_n25519, their _alt forms without BMI2 and ADX, and bignum_mod_n25519, of s2n-bignum's own object code, which rind transliterates, and rind's HOL Light proof of that SHA-512 routine, of the object code rind's build emits, on s2n-bignum's x86 model with the instructions rind adds to it, which rind cosimulates against the CPU, against s2n-bignum's FIPS 180-4 spec from awslabs/s2n-bignum#420, unmerged, which rind pins at 7ef7ba7c and proves FIPS 180-4's](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Ed25519.lean) |
 | rind | `ed25519-sign`, `ed25519-verify` | x86_64 with avx, avx2, bmi1, bmi2, adx, avx512f, avx512vl, avx512ifma | [rind's Lean proof, through Aeneas, of its signature API's Ed25519 key pair generation, loading, signing, and verification, small-order key refusal included, down to pyca/verified-garbage's vg_ed25519_key_pair_avx2_ifma, vg_ed25519_sign_expanded_avx2_ifma, and vg_ed25519_verify_avx2_ifma, which rind runs on CPUs with AVX-512 IFMA, and s2n-bignum's point decoding, which key loading runs, composed with pyca/verified-garbage's Lean proofs of those routines, SHA-512 included, against its model of its own machine code, which rind vendors, each stated in that project's RFC 8032 spec rather than HOL Light's, and s2n-bignum's HOL Light proofs of edwards25519_decode, its _alt form, and bignum_eq, of s2n-bignum's own object code, which rind transliterates](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Ed25519Ifma.lean) |
-| rind | `ed25519-verify` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3, adx without avx512ifma, avxifma, zen3 on Linux | [rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its signature API's Ed25519 key pair generation, loading, signing, and verification, small-order key refusal included, down to s2n-bignum's routines, which rind runs on CPUs without AVX-512 IFMA, and to verify, without AVX-IFMA either, and its SHA-512 down to OpenSSL's sha512_block_data_order_avx2, which rind runs on CPUs with AVX2, BMI1, BMI2, POPCNT, and SSSE3, composed with s2n-bignum's HOL Light proofs of edwards25519_decode, edwards25519_scalarmulbase, edwards25519_epadd, edwards25519_epdouble, edwards25519_pdouble, bignum_madd_n25519, bignum_mul_p25519, their _alt forms without BMI2 and ADX, bignum_mod_n25519, bignum_neg_p25519, bignum_cmp_lt, and bignum_eq, of s2n-bignum's own object code, which rind transliterates, and rind's HOL Light proof of that SHA-512 routine, of the object code rind's build emits, on s2n-bignum's x86 model with the instructions rind adds to it, which rind cosimulates against the CPU, against s2n-bignum's FIPS 180-4 spec from awslabs/s2n-bignum#420, unmerged, which rind pins at 7ef7ba7c and proves FIPS 180-4's](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Ed25519Verify.lean) |
+| rind | `ed25519-verify` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3, adx without avx512ifma, avxifma, zen3, coffee_lake_u0 on Linux | [rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its signature API's Ed25519 key pair generation, loading, signing, and verification, small-order key refusal included, down to s2n-bignum's routines, which rind runs on CPUs without AVX-512 IFMA, and to verify, without AVX-IFMA either, and its SHA-512 down to OpenSSL's sha512_block_data_order_avx2, which rind runs on CPUs with AVX2, BMI1, BMI2, POPCNT, and SSSE3, composed with s2n-bignum's HOL Light proofs of edwards25519_decode, edwards25519_scalarmulbase, edwards25519_epadd, edwards25519_epdouble, edwards25519_pdouble, bignum_madd_n25519, bignum_mul_p25519, their _alt forms without BMI2 and ADX, bignum_mod_n25519, bignum_neg_p25519, bignum_cmp_lt, and bignum_eq, of s2n-bignum's own object code, which rind transliterates, and rind's HOL Light proof of that SHA-512 routine, of the object code rind's build emits, on s2n-bignum's x86 model with the instructions rind adds to it, which rind cosimulates against the CPU, against s2n-bignum's FIPS 180-4 spec from awslabs/s2n-bignum#420, unmerged, which rind pins at 7ef7ba7c and proves FIPS 180-4's](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Ed25519Verify.lean) |
 | rind | `ed25519-sign`, `ed25519-verify` | aarch64 | [rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its signature API's Ed25519 key pair generation, loading, signing, and verification, small-order key refusal included, down to s2n-bignum's routines and its SHA-512 down to pyca/verified-garbage's vg_sha512_compress_sha512, which rind runs with the SHA-512 instructions, and aws-lc's sha512_block_data_order_nohw, which it runs without them, composed with s2n-bignum's HOL Light proofs of edwards25519_decode_alt, edwards25519_scalarmulbase_alt, edwards25519_epadd_alt, edwards25519_epdouble_alt, edwards25519_pdouble_alt, bignum_madd_n25519_alt, bignum_mul_p25519_alt, bignum_mod_n25519, bignum_neg_p25519, and bignum_lt, of s2n-bignum's own object code, which rind transliterates, rind's HOL Light proof of bignum_eq, of the object code rind's build emits, VG's Lean proof of the first SHA-512 routine, of the code VG prints at 0aa40d6c, over VG's model of the instructions, which rind cosimulates against the CPU, against VG's FIPS 180-4 spec, which rind proves its own, and aws-lc-verification's NSym proof of the second, with its ArmSpecGap caveat](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Ed25519Verify.lean) |
 | rind | `p256-ecdh` | aarch64 | [rind's Lean proof, through Aeneas and hand models of the function-pointer dispatch and of key generation's draws through a dyn RandomSource, which Aeneas cannot translate, of its agreement API's P-256 key generation, public key, and agreement, for a key whose scalar is below n, as its generation and loading from a 32-byte scalar are proven to give, but its PKCS#8 and SEC 1 loading not yet, down to s2n-bignum's routines, composed with s2n-bignum's HOL Light proofs of p256_scalarmulbase_alt, p256_scalarmul_alt, bignum_tomont_p256, bignum_demont_p256, bignum_add_p256, bignum_montmul_p256, bignum_montsqr_p256, and bignum_mod_n256_4, of s2n-bignum's own object code, which rind transliterates, and rind's HOL Light proof of bignum_eq, of the object code rind's build emits, with rind's generator table proven to hold the multiples of G that s2n-bignum's proof assumes, and where it runs pyca/verified-garbage's vg_ec_p256_public_key, vg_ecdh_p256, and vg_ecdsa_p256_verify, as it does on every aarch64 CPU, composed with pyca/verified-garbage's Lean proofs of those routines, whose instructions rind cosimulates against its ISA models, and rind's Lean proof that its SEC 1 and FIPS 186-5 specs are HOL Light's](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P256.lean) |
 | rind | `p256-ecdsa-sign`, `p256-ecdsa-verify`, `p256-ecdsa-verify-der` | aarch64 | [rind's Lean proof, through Aeneas and hand models of the function-pointer dispatch and of the nonces' draws through a dyn RandomSource, which Aeneas cannot translate, of its signature API's P-256 ECDSA with SHA-256 and fixed-length signatures, key generation and loading, signing, and verification, and verification of DER signatures, whose decoding rind's Lean proof shows accepts exactly DER's encoding of two integers, down to s2n-bignum's routines, composed with s2n-bignum's HOL Light proofs of p256_scalarmulbase_alt, p256_montjadd_alt, p256_montjdouble_alt, p256_montjmixadd_alt, bignum_inv_p256, bignum_neg_p256, bignum_tomont_p256, bignum_demont_p256, bignum_add_p256, bignum_montmul_p256, bignum_montsqr_p256, bignum_mod_n256_4, bignum_modadd, bignum_montmul, bignum_demont, and bignum_modinv, of s2n-bignum's own object code, which rind transliterates, and rind's HOL Light proofs of bignum_eq and of p256_montjmixadd_alt leaving z zero for equal or opposite points, of the object code rind's build emits, with the group laws its twin multiplication relies on proven from Mathlib's, the generator's order n proven, and HOL Light's P256_GROUP_ELEMENT_ORDER, that every finite point has order n, proven by counting the curve's points, and proving a signature right when signing returns, as its nonce loop has no bound, and where it runs pyca/verified-garbage's vg_ec_p256_public_key, vg_ecdh_p256, and vg_ecdsa_p256_verify, as it does on every aarch64 CPU, composed with pyca/verified-garbage's Lean proofs of those routines, whose instructions rind cosimulates against its ISA models, and rind's Lean proof that its SEC 1 and FIPS 186-5 specs are HOL Light's](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P256Signature.lean) |
@@ -1812,7 +1773,5 @@ It skips any other host that is still busy, and writes their results and the hos
 `.tmp/bench-report/`. `admin/bench-report weekly` saves the latest weekly
 `bench` run's results and binary sizes, and `admin/bench-report render --from DIR` copies a
 collection's measured hosts into `benchmarks/data/` and writes
-`BENCHMARKS.md`, its SVGs, which the README shows too, the README's comparison table, and
-`benchmarks/verified.toml`, and
-`benchmarks/gaps.toml`, which must hold a quest or a reason for every gap
-over 10%.
+`BENCHMARKS.md`, the overview SVGs, the README's comparison table, and the site's data (`benchmarks/report.json`).
+It reads `benchmarks/verified.toml` and `benchmarks/gaps.toml`, which must hold a quest or a reason for every gap over 10%.

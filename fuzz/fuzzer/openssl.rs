@@ -545,6 +545,8 @@ const CORE_GET_PARAMS: c_int = 2;
 const UTF8_PTR: c_uint = 6;
 const CORE_NEW_ERROR: c_int = 5;
 const CORE_VSET_ERROR: c_int = 7;
+const CRYPTO_SECURE_MALLOC: c_int = 26;
+const CRYPTO_SECURE_CLEAR_FREE: c_int = 29;
 const QUERY_OPERATION: c_int = 1027;
 const OP_KEYMGMT: c_int = 10;
 const OP_KEYEXCH: c_int = 11;
@@ -581,6 +583,8 @@ const DIGEST_VERIFY: c_int = 15;
 const SIGNATURE_FREECTX: c_int = 16;
 
 type QueryOperation = unsafe extern "C" fn(*mut c_void, c_int, *mut c_int) -> *const Algorithm;
+type SecureMalloc = unsafe extern "C" fn(usize, *const c_char, c_int) -> *mut c_void;
+type SecureClearFree = unsafe extern "C" fn(*mut c_void, usize, *const c_char, c_int);
 type New = unsafe extern "C" fn(*mut c_void) -> *mut c_void;
 type Free = unsafe extern "C" fn(*mut c_void);
 type GenInit = unsafe extern "C" fn(*mut c_void, c_int, *const Param) -> *mut c_void;
@@ -647,6 +651,28 @@ struct Keymgmt {
     ed25519: bool,
 }
 
+// Model OpenSSL with its secure heap disabled. The provider still needs the
+// core's allocator pair for the export callback's temporary buffers.
+unsafe extern "C" fn secure_malloc(len: usize, _: *const c_char, _: c_int) -> *mut c_void {
+    let layout = std::alloc::Layout::array::<u8>(len).unwrap();
+    assert_ne!(len, 0);
+    // SAFETY: layout has nonzero size.
+    unsafe { std::alloc::alloc(layout).cast() }
+}
+
+unsafe extern "C" fn secure_clear_free(ptr: *mut c_void, len: usize, _: *const c_char, _: c_int) {
+    let layout = std::alloc::Layout::array::<u8>(len).unwrap();
+    let bytes = ptr.cast::<u8>();
+    // SAFETY: the provider returns a live allocation from secure_malloc
+    // with its original length.
+    unsafe {
+        for offset in 0..len {
+            bytes.add(offset).write_volatile(0);
+        }
+        std::alloc::dealloc(bytes, layout);
+    }
+}
+
 fn provider() -> &'static Provider {
     static PROVIDER: OnceLock<Provider> = OnceLock::new();
     PROVIDER.get_or_init(|| {
@@ -679,6 +705,22 @@ fn provider() -> &'static Provider {
                         unsafe extern "C" fn(*const c_void, u32, *const c_char, *mut c_void),
                         unsafe extern "C" fn(),
                     >(vset_error)
+                }),
+            },
+            Dispatch {
+                id: CRYPTO_SECURE_MALLOC,
+                // SAFETY: as above.
+                function: Some(unsafe {
+                    core::mem::transmute::<SecureMalloc, unsafe extern "C" fn()>(secure_malloc)
+                }),
+            },
+            Dispatch {
+                id: CRYPTO_SECURE_CLEAR_FREE,
+                // SAFETY: as above.
+                function: Some(unsafe {
+                    core::mem::transmute::<SecureClearFree, unsafe extern "C" fn()>(
+                        secure_clear_free,
+                    )
                 }),
             },
             Dispatch {
@@ -1391,14 +1433,17 @@ fn ec_derive(
             let expected = PrivateKey::from_scalar(curve.agreement(), &scalar)
                 .unwrap()
                 .agree(&peer);
-            if let (true, Ok(expected)) = (ok, &expected) {
-                assert_eq!(&secret[..len], expected.as_ref());
+            if ok {
+                assert_eq!(len, secret.len().min(curve.len()));
+                if let Ok(expected) = &expected {
+                    assert_eq!(&secret[..len], &expected.as_ref()[..len]);
+                }
             }
-            // The provider also takes the compressed points OpenSSL does,
+            // The provider also takes the compressed and hybrid points OpenSSL does,
             // which rind's one-shot `agree` refuses, so only an uncompressed
             // peer must be refused alike.
-            if secret.len() >= curve.len() && peer.first() == Some(&4) {
-                assert_eq!(ok, expected.is_ok());
+            if secret.is_empty() || peer.first() == Some(&4) {
+                assert_eq!(ok, !secret.is_empty() && expected.is_ok());
             }
         }
         free(ctx);

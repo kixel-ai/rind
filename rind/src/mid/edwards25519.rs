@@ -361,14 +361,19 @@ impl Point {
             // arithmetic rather than a branch.
             let hit = core::hint::black_box((i as u64 ^ magnitude).wrapping_sub(1) >> 63);
             let mask = hit.wrapping_neg();
-            for (out, word) in p.iter_mut().zip(row) {
-                *out |= word & mask;
-            }
+            merge_row(&mut p, row, mask);
         }
 
         // -(x, y) = (-x, y), so `X` and `T` change sign.
         let [x, y, z, t] = Self(p).coordinates();
         Self::from_coordinates(&x.negate_if(negative), &y, &z, &t.negate_if(negative))
+    }
+}
+
+#[inline(always)]
+fn merge_row(point: &mut [u64; 16], row: &[u64; 16], mask: u64) {
+    for (out, word) in point.iter_mut().zip(row) {
+        *out |= word & mask;
     }
 }
 
@@ -460,7 +465,7 @@ impl Scalar {
         for _ in 0..64 {
             let mut bytes = [0u8; 64];
             SystemRandom.fill(&mut bytes)?;
-            low::ct::secret_slice(&bytes);
+            low::ct::secret_slice(&mut bytes);
             let scalar = Self::from_uniform_bytes(&bytes);
             if !low::ct::into_public(scalar.is_zero()) {
                 return Ok(scalar);

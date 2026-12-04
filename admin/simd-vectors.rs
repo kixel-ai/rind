@@ -1,5 +1,5 @@
 //! Runs each x86_64 intrinsic `proofs/Rind/X86_64/Simd.lean` models on this
-//! CPU and prints a Lean file of `#guard`s that each model computes what the
+//! CPU and prints Lean checks that each model computes what the
 //! instruction did: every immediate the instruction reads, zero and all-ones
 //! lanes, and random inputs from a fixed seed. `admin/prove` builds and
 //! checks it, so the instructions run on the machine that checks the models.
@@ -158,6 +158,8 @@ fn q256(x: __m256i) -> String {
 
 const SSE2: &str = "core.core_arch.x86.sse2";
 const RANDOM: usize = 64;
+// Amortize Lean's elaboration and compilation of each evaluation command.
+const BATCH: usize = 64;
 
 fn main() {
     let features = [
@@ -183,9 +185,27 @@ fn main() {
         .iter()
         .flat_map(|&a| [(a, 0), (a, u128::MAX), (a, rng.u128())])
         .collect();
-    let mut out = String::from("import Rind.X86_64.Simd\nopen Aeneas Aeneas.Std Result\n\n");
+    let mut out = String::from(
+        r#"import Rind.X86_64.Simd
+open Aeneas Aeneas.Std Result
+
+private def checkVectors (start : Nat) (results : Array Bool) : IO Unit := do
+  for h : i in [:results.size] do
+    unless results[i] do
+      throw <| IO.userError s!"SIMD vector {start + i} disagrees with its model"
+
+"#,
+    );
+    let mut count = 0;
     let mut guard = |call: String, result: String| {
-        writeln!(out, "#guard reducesTo (R := BitVec _) ( {call} ) {result}").unwrap()
+        if count % BATCH == 0 {
+            writeln!(out, "#eval checkVectors {} #[", count + 1).unwrap();
+        }
+        writeln!(out, "  reducesTo (R := BitVec _) ( {call} ) {result},").unwrap();
+        count += 1;
+        if count % BATCH == 0 {
+            out.push_str("]\n\n");
+        }
     };
 
     let binary: [(&str, Binary); 13] = [
@@ -231,7 +251,7 @@ fn main() {
 
     // Each 256-bit binary on pairs of 128-bit halves from `pairs`, and on a
     // vector against itself, where every lane compares equal.
-    let binary256: [(&str, Binary256); 8] = [
+    let binary256: [(&str, Binary256); 13] = [
         ("avx2._mm256_or_si256", |a, b| unsafe {
             _mm256_or_si256(a, b)
         }),
@@ -255,6 +275,21 @@ fn main() {
         }),
         ("avx2._mm256_add_epi64", |a, b| unsafe {
             _mm256_add_epi64(a, b)
+        }),
+        ("avx2._mm256_andnot_si256", |a, b| unsafe {
+            _mm256_andnot_si256(a, b)
+        }),
+        ("avx2._mm256_unpacklo_epi32", |a, b| unsafe {
+            _mm256_unpacklo_epi32(a, b)
+        }),
+        ("avx2._mm256_unpackhi_epi32", |a, b| unsafe {
+            _mm256_unpackhi_epi32(a, b)
+        }),
+        ("avx2._mm256_unpacklo_epi64", |a, b| unsafe {
+            _mm256_unpacklo_epi64(a, b)
+        }),
+        ("avx2._mm256_unpackhi_epi64", |a, b| unsafe {
+            _mm256_unpackhi_epi64(a, b)
         }),
     ];
     for (name, f) in binary256 {
@@ -472,6 +507,9 @@ fn main() {
             ),
             format!("{}#64", r as u64),
         );
+    }
+    if count % BATCH != 0 {
+        out.push_str("]\n");
     }
     print!("{out}");
 }
