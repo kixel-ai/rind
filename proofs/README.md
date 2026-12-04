@@ -1749,7 +1749,7 @@ ML-KEM's polynomial arithmetic, against FIPS 203 as SymCrypt's Lean spec
 (`Rind/SymCrypt/MlKem.lean`, MIT) states it, and of rind's Rust the coding
 below it and, on aarch64, the matrix sampling and ML-KEM-768's K-PKE, its
 key encapsulation, and its decapsulation key parsing. On x86_64 with AVX-512
-this also covers ML-KEM-1024's matrix sampling. The rest of x86_64's
+VBMI and VBMI2 this also covers ML-KEM-1024's matrix sampling. The rest of x86_64's
 construction has [its quest](/quest/m4/verified/mlkem-construction.md).
 
 - `NTT_get`, `NTTInv_get` (`Rind/MlKem.lean`): Algorithms 9 and 10 compute
@@ -1869,10 +1869,10 @@ blocks keeps the 12-bit candidates below `q`, 32 at a time, through
 `VPERMB`, `VPSRLVW`, `VPCMPUW`, and `VPCOMPRESSW` over `Rind/X86_64/Simd.lean`'s
 models and `Rind/X86_64/FunsExternal.lean`'s hand models of its load and
 stores, then hands back each tail's state, from which `tail_case` fills the
-rest. Without the CPU features it falls back to four at a time over
-s2n-bignum's x86_64 rejection sampling, which HOL Light proves but no Lean
-axiom imports yet; [its quest](/quest/m4/verified/mlkem-construction.md)
-composes it.
+rest. Without the CPU features it falls back to four at a time, over
+s2n-bignum's AVX2 rejection sampling, which HOL Light proves but no Lean
+axiom imports yet, or portable Rust on a CPU without AVX2;
+[its quest](/quest/m4/verified/mlkem-construction.md) composes them.
 
 `kpke_keygen_fips` (`Rind/Aarch64/MlKemKeygen.lean`): on aarch64,
 `DecapKey::kpke_keygen` is FIPS 203's `K-PKE.KeyGen` (Algorithm 13) for
@@ -2775,7 +2775,8 @@ beyond Lean's own.
   Vale's theorems, restated as axioms about the routines' Rust wrappers.
 - `Rind/X86_64/Simd.lean`: models of the x86_64 intrinsics rind's AES,
   AES-GCM setup, partial blocks, by-8 and by-16 kernels, point select,
-  two-block ChaCha20 kernel, and multi-way Keccak kernels call;
+  two-block ChaCha20 kernel, multi-way Keccak kernels, and eight-way ML-KEM
+  sampler call;
   `Rind/X86_64/AesGcmModel.lean`: a hand model, over those intrinsics, of its
   PCLMULQDQ GHASH, by-8 AES-GCM, and AVX-512 by-16 AES-GCM, whose raw
   pointers, `transmute` constants, `as_chunks`, and zipped iterators Aeneas
