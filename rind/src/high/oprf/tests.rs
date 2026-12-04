@@ -443,3 +443,51 @@ fn debug_shows_no_secret() {
     let output = blind.finalize(evaluated.as_ref()).unwrap();
     assert_eq!(format!("{output:?}"), "Output(..)");
 }
+
+/// Equal and opposite bases exercise addition, doubling and cancellation at infinity.
+/// A constant-time base multiplication supplies the expected sum independently of MSM.
+#[cfg(not(miri))]
+fn check_public_sum<G: Group>(seed: &[u8; 64]) {
+    let scalar = G::hash_to_scalar(&[seed], b"public-msm-test").unwrap();
+    let zero = G::scalar_from_bytes(&vec![0; G::SCALAR_LEN]).unwrap();
+    let point_scalar = G::hash_to_scalar(&[seed], b"public-msm-point").unwrap();
+    if G::is_zero(&point_scalar) {
+        return;
+    }
+    let point = G::mul_base(&point_scalar);
+    let opposite = G::mul_base(&G::neg(&point_scalar));
+    let term = (&point, &scalar);
+    let cancel = (&opposite, &scalar);
+    assert!(G::public_mul_sum([term, cancel]).is_none());
+    assert!(G::public_mul_sum([(&point, &zero)]).is_none());
+    let sum = G::public_mul_sum([term, term, cancel, (&point, &zero), term]);
+    let product = G::mul_add(&point_scalar, &scalar, &zero);
+    let expected = G::mul_add(&point_scalar, &scalar, &product);
+    let expected = (!G::is_zero(&expected)).then(|| G::mul_base(&expected));
+    assert_eq!(
+        sum.as_ref().map(|p| encode::<G>(p).as_ref().to_vec()),
+        expected.as_ref().map(|p| encode::<G>(p).as_ref().to_vec()),
+    );
+}
+
+#[cfg(not(miri))]
+proptest::proptest! {
+    #[test]
+    fn public_sums_match_scalar_arithmetic(seed: [u8; 64]) {
+        let _entry = Entry::new_public();
+        check_public_sum::<P256>(&seed);
+        check_public_sum::<P384>(&seed);
+        check_public_sum::<P521>(&seed);
+        check_public_sum::<Ristretto255>(&seed);
+
+        use crate::mid::edwards25519::{Point, Scalar};
+        let scalar = Scalar::from_uniform_bytes(&seed);
+        let point = Point::mul_base(&scalar);
+        let opposite = point.neg();
+        let zero = Scalar::from_canonical_bytes(&[0; 32]).unwrap();
+        let terms = [(&point, &scalar), (&opposite, &scalar), (&point, &scalar),
+                     (&point, &zero), (&point, &scalar)];
+        let expected = terms.iter().fold(Point::mul_base(&zero), |sum, (p, s)| sum.add(&p.mul(s)));
+        assert_eq!(Point::public_mul_sum(terms).to_bytes(), expected.to_bytes());
+    }
+}
