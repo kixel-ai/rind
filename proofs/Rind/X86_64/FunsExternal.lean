@@ -6,6 +6,7 @@ public import Rind.X86_64.Types
 public import Rind.X86_64.AesGcmModel
 public import Rind.X86_64.PointSelectModel
 public import Rind.X86_64.GatherModel
+public import Rind.X86_64.Sha256x8Model
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
@@ -13,7 +14,7 @@ set_option linter.dupNamespace false
 /-!
 The rind functions the x86_64 translation leaves opaque, beside those
 `Rind.X86_64.AesGcmModel`, `Rind.X86_64.PointSelectModel`, and
-`Rind.X86_64.GatherModel` model, and the eight-way Keccak-f's `set_row`,
+`Rind.X86_64.GatherModel` and `Rind.X86_64.Sha256x8Model` model, and the eight-way Keccak-f's `set_row`,
 which this file models by hand, quoting its Rust. No proof assumes anything about them beyond what
 `Rind.X86_64.S2nBignum`, `Rind.X86_64.AwsLc`, `Rind.X86_64.ValeAesGcm`,
 `Rind.X86_64.VgRsa`, `Rind.X86_64.VgChaCha20`, and `Rind.X86_64.RsaMont`'s

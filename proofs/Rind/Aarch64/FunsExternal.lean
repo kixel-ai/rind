@@ -7,13 +7,15 @@ public import Rind.Aarch64.Neon
 public import Rind.Aarch64.PointSelectModel
 public import Rind.Aarch64.AesGcmModel
 public import Rind.Aarch64.ChaCha20NeonModel
+public import Rind.Aarch64.Sha256x4Model
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
 
 /-!
 The rind functions the aarch64 translation leaves opaque, beside those
-`Rind.Aarch64.PointSelectModel` and `Rind.Aarch64.AesGcmModel` model. No proof assumes anything about them
+`Rind.Aarch64.PointSelectModel`, `Rind.Aarch64.AesGcmModel`, and
+`Rind.Aarch64.Sha256x4Model` model. No proof assumes anything about them
 beyond the axioms `Rind.Aarch64.Axioms` lists for each theorem and what each
 theorem takes as a hypothesis. No theorem states anything about ML-DSA's
 portable fallback.

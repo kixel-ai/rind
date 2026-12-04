@@ -242,6 +242,11 @@ def core.core_arch.x86.avx2._mm256_and_si256 (a b : core.core_arch.x86.__m256i) 
     Result core.core_arch.x86.__m256i :=
   ok (a &&& b)
 
+/-- `_mm256_andnot_si256`, `VPANDN`: complement the first operand before the AND. -/
+def core.core_arch.x86.avx2._mm256_andnot_si256 (a b : core.core_arch.x86.__m256i) :
+    Result core.core_arch.x86.__m256i :=
+  ok (~~~a &&& b)
+
 /-- `_mm256_xor_si256`, `VPXOR`. -/
 def core.core_arch.x86.avx2._mm256_xor_si256 (a b : core.core_arch.x86.__m256i) :
     Result core.core_arch.x86.__m256i :=
@@ -326,6 +331,32 @@ def core.core_arch.x86.avx2._mm256_shuffle_epi8 (a b : core.core_arch.x86.__m256
 def core.core_arch.x86.avx2._mm256_shuffle_epi32 (MASK : Std.I32) (a : core.core_arch.x86.__m256i) :
     Result core.core_arch.x86.__m256i :=
   ok (ofHalves fun j => ofLanes32 fun i => lane32 (half a j) (MASK.bv.toNat / 4 ^ i % 4))
+
+/-- `_mm256_unpacklo_epi32`, `VPUNPCKLDQ`: interleave the low two words in each half. -/
+def core.core_arch.x86.avx2._mm256_unpacklo_epi32 (a b : core.core_arch.x86.__m256i) :
+    Result core.core_arch.x86.__m256i :=
+  ok (ofHalves fun j =>
+    let x := half a j
+    let y := half b j
+    lane32 y 1 ++ lane32 x 1 ++ lane32 y 0 ++ lane32 x 0)
+
+/-- `_mm256_unpackhi_epi32`, `VPUNPCKHDQ`: interleave the high two words in each half. -/
+def core.core_arch.x86.avx2._mm256_unpackhi_epi32 (a b : core.core_arch.x86.__m256i) :
+    Result core.core_arch.x86.__m256i :=
+  ok (ofHalves fun j =>
+    let x := half a j
+    let y := half b j
+    lane32 y 3 ++ lane32 x 3 ++ lane32 y 2 ++ lane32 x 2)
+
+/-- `_mm256_unpacklo_epi64`, `VPUNPCKLQDQ`: interleave the low doublewords in each half. -/
+def core.core_arch.x86.avx2._mm256_unpacklo_epi64 (a b : core.core_arch.x86.__m256i) :
+    Result core.core_arch.x86.__m256i :=
+  ok (ofHalves fun j => lane64 (half b j) 0 ++ lane64 (half a j) 0)
+
+/-- `_mm256_unpackhi_epi64`, `VPUNPCKHQDQ`: interleave the high doublewords in each half. -/
+def core.core_arch.x86.avx2._mm256_unpackhi_epi64 (a b : core.core_arch.x86.__m256i) :
+    Result core.core_arch.x86.__m256i :=
+  ok (ofHalves fun j => lane64 (half b j) 1 ++ lane64 (half a j) 1)
 
 /-- `_mm256_permute2x128_si256::<IMM8>`, `VPERM2I128`: half `j` is zero if
 bit `4j + 3` of `IMM8` is set, and otherwise the half of `a`:`b`, `a`'s
