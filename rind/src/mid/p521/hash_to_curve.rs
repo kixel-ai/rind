@@ -113,7 +113,13 @@ impl Curve for FieldElement {
     /// `(p - 3) / 4` is `2^519 - 1`, so `xN = self^(2^N - 1)` builds it by
     /// doubling N to 512, then adding `x7`.
     fn pow_c1(&self) -> Self {
-        let sqr_n = |x: &Self, n| (0..n).fold(*x, |x, _| x.sqr());
+        fn sqr_n(x: &FieldElement, n: usize) -> FieldElement {
+            let mut r = *x;
+            for _ in 0..n {
+                r = r.sqr();
+            }
+            r
+        }
         let x2 = self.sqr().mul(self);
         let x3 = x2.sqr().mul(self);
         let x4 = sqr_n(&x2, 2).mul(&x2);

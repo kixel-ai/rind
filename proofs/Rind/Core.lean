@@ -267,6 +267,10 @@ as `u64`'s own does. -/
 def Shared0U64.Insts.CoreOpsBitShrUsizeU64.shr (x : Std.U64) (y : Std.Usize) : Result Std.U64 :=
   x >>> y
 
+/-- The borrowed-byte shift used to extract the high signed-radix nibble. -/
+def Shared0U8.Insts.CoreOpsBitShrI32U8.shr (x : Std.U8) (y : Std.I32) : Result Std.U8 :=
+  x >>> y
+
 /-- `<&u8 as BitAnd<u8>>::bitand`. -/
 def Shared0U8.Insts.CoreOpsBitBitAndU8U8.bitand (x y : Std.U8) : Result Std.U8 :=
   Std.Result.ok (x &&& y)
