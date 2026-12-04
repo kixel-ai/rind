@@ -19,7 +19,8 @@ permissions:
 
 # Dispatches naming different jobs run side by side. A group cannot sort, so a
 # dispatch of whole jobs keys on which jobs it names, in any order, and one
-# narrowing a job to rows on its text, which only the same spelling matches.
+# narrowing a job to rows, or naming none of them, on its text, which only the
+# same spelling matches.
 concurrency:
   group: >-
     ctgrind-${{ github.ref }}-${{ contains(inputs.jobs, ':') && inputs.jobs || format('{0}{1}{2}{3}{4}{5}{6}{7}{8}{9}',
@@ -32,7 +33,7 @@ concurrency:
     contains(format(' {0} ', inputs.jobs), ' armv7-qemu ') && 'armv7-qemu ' || '',
     contains(format(' {0} ', inputs.jobs), ' aarch64-qemu ') && 'aarch64-qemu ' || '',
     contains(format(' {0} ', inputs.jobs), ' binsec ') && 'binsec ' || '',
-    contains(format(' {0} ', inputs.jobs), ' profile ') && 'profile ' || '') }}
+    contains(format(' {0} ', inputs.jobs), ' profile ') && 'profile ' || '') || inputs.jobs }}
   cancel-in-progress: true
 
 env:
