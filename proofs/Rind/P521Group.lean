@@ -10,6 +10,9 @@ so G and its multiples by [1, n) have order n. `Rind.NistGroup` then gives
 `p521Add` as Mathlib's group law.
 -/
 
+-- `p521` is 2 ^ 521 - 1, which `simp` and `decide` evaluate only past this.
+set_option exponentiation.threshold 521
+
 namespace rind.spec
 
 namespace p521Prime
@@ -187,29 +190,10 @@ theorem b521_ne_two : (b521 + 2) % p521 ≠ 0 ∧ (b521 + (p521 - 2)) % p521 ≠
 theorem p521OnCurve_G : p521OnCurve p521G := by
   simp only [p521OnCurve, nist.OnCurve, p521G, p521, b521]; decide
 
-theorem p521_fromM_of_onCurve {x y : Nat} (h : p521OnCurve (some (x, y))) :
-    ∃ X : p521Curve.Point, nist.fromM X = some (x, y) :=
-  nist.fromM_of_onCurve b521_ne_two.1 b521_ne_two.2 h
-
-theorem p521_exists_fromM (P : nist.Point) (hP : p521OnCurve P) : ∃ X : p521Curve.Point, nist.fromM X = P := by
-  match P, hP with
-  | none, _ => exact ⟨0, rfl⟩
-  | some (x, y), h => exact p521_fromM_of_onCurve h
-
 /-- n·G is infinity: the kernel computes (n - 1)·G and finds -G. -/
-theorem n521_nsmul_G (X : p521Curve.Point) (hX : nist.fromM X = p521G) : n521 • X = 0 := by
-  obtain ⟨G, hG⟩ : ∃ G, p521G = some G := ⟨_, rfl⟩
-  obtain ⟨N, hN⟩ : ∃ N, p521Neg p521G = some N := ⟨_, rfl⟩
-  rw [hG] at hN
-  have hm : nist.mulCheck p521 G 521 (n521 - 1) = some N := by
-    simp only [p521Neg, nist.neg, p521G, Option.some.injEq] at hG hN
-    subst hG hN
-    decide +kernel
-  exact nist.nsmul_G (by simp [n521]) hm hN X (hX.trans hG)
-
-theorem p521_fromM_G : ∃ X : p521Curve.Point, nist.fromM X = p521G ∧ X ≠ 0 ∧ n521 • X = 0 := by
-  obtain ⟨X, hX⟩ := p521_exists_fromM p521G p521OnCurve_G
-  exact ⟨X, hX, by rintro rfl; simp [nist.fromM, p521G] at hX, n521_nsmul_G X hX⟩
+theorem p521_fromM_G : ∃ X : p521Curve.Point, nist.fromM X = p521G ∧ X ≠ 0 ∧ n521 • X = 0 :=
+  nist.fromM_G b521_ne_two.1 b521_ne_two.2 (by simp [n521]) p521OnCurve_G (fuel := 521)
+    (by decide +kernel)
 
 /-- A multiple of G by a scalar in [1, n) has order n, as G does. -/
 theorem p521_g_mult_order (d : Nat) (hd0 : 0 < d) (hd : d < n521) :
