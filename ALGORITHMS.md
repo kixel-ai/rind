@@ -39,7 +39,7 @@ runs curve25519-dalek ⚡ without ADX and on Zen 3 and Coffee Lake U0.
 Without AVX-512 IFMA, ChaCha20-Poly1305 runs the no AVX2 column's aws-lc ⚡ (see
 [Symmetric cryptography](#symmetric-cryptography)). CPUs with AVX-IFMA but
 without AVX-512 IFMA run X25519 and Ed25519 verification on
-verified-garbage's routines re-encoded for it ⚡.
+verified-garbage's routines re-encoded for it ✓.
 
 | Algorithm | x86_64 | no AVX2 | no AVX | no AES-NI | SSE2 |
 |---|---|---|---|---|---|
@@ -627,7 +627,7 @@ Lake, whose SHA-512 instructions VG also runs, though under load.
 
 CPUs with AVX-IFMA, the VEX encoding of IFMA, and AVX2, BMI1, BMI2, and ADX
 but no AVX-512 IFMA, such as Arrow Lake, run X25519 and Ed25519 verification
-on the same routines re-encoded by `admin/avx-ifma` ⚡. The transform maps each
+on the same routines re-encoded by `admin/avx-ifma` ✓. The transform maps each
 EVEX instruction on a ymm register to its VEX form and changes nothing else,
 except that VG's X25519 ladder holds three
 accumulators in ymm16 to ymm18, which VEX cannot name, so each live range of

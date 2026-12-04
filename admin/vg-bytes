@@ -663,19 +663,23 @@ def main():
 
     seen = {}
     counts = collections.Counter()
-    for name, lines in text.items():
-        if name not in compiled:
-            fail(f"{name} is in VG's text but not its compiled code")
-        lines, insns = compare(a.arch, name, lines, compiled[name], assembled[name], "VG's compiled code")
+
+    # Adds a routine's cosimulation groups, each distinct one once.
+    def add_groups(lines, insns):
         for kind, ls, code in groups(a.arch, lines, insns):
             counts[kind] += 1
-            if kind in ("branch",):
+            if kind == "branch":
                 key = (kind, ls[0].split()[0] + (" " + ls[0].split()[1] if a.arch == "aarch64" else ""))
             elif kind == "call":
                 key = (kind, "call")
             else:
                 key = (kind, "; ".join(ls), code)
             seen.setdefault(key, (kind, ls, code))
+
+    for name, lines in text.items():
+        if name not in compiled:
+            fail(f"{name} is in VG's text but not its compiled code")
+        add_groups(*compare(a.arch, name, lines, compiled[name], assembled[name], "VG's compiled code"))
         if a.arch == "aarch64":
             # A `.p2align k` in a routine is the model's `align k`, which it
             # runs as a NOP, and the assembler pads with NOPs (`HINT #0`,
@@ -725,17 +729,9 @@ def main():
     if a.vex_progs:
         if not a.rind:
             fail("--vex-progs needs --rind")
-        for name, (lines, insns) in check_vex(a, text, rind_names, rind_statics, vg_statics, bound,
-                                              checked).items():
-            for kind, ls, code in groups(a.arch, lines, insns):
-                counts[kind] += 1
-                if kind == "branch":
-                    key = (kind, ls[0].split()[0])
-                elif kind == "call":
-                    key = (kind, "call")
-                else:
-                    key = (kind, "; ".join(ls), code)
-                seen.setdefault(key, (kind, ls, code))
+        for lines, insns in check_vex(a, text, rind_names, rind_statics, vg_statics, bound,
+                                      checked).values():
+            add_groups(lines, insns)
     for name in printed:
         if a.rind and name not in rind_names:
             fail(f"{name} is the text of a `Prog` rind states an axiom about, but rind's build has no such routine")

@@ -1774,7 +1774,8 @@ and that key's bytes), `FromBytesHolds` (parsing accepts exactly the keys
 `CiphertextHolds` and `DecapsHolds` (`ML-KEM.Decaps_internal` of every
 1,088-byte ciphertext), which
 [X-Wing on aarch64](/quest/m4/verified/xwing-aarch64.md) discharges from
-`Rind/Aarch64/MlKemKem.lean`'s theorems. The rest is X25519's as `cpuX25519 o` and the SHA-3 sponge's, under
+`Rind/Aarch64/MlKemKem.lean`'s theorems. The rest is X25519's, as `cpuX25519Base o` of the base point, in key
+expansion and encapsulation's `ct_X`, and `cpuX25519 o` of a peer share, and the SHA-3 sponge's, under
 `Runs`, `RunsSha3`, `CurveIfma o`, and, where a secret is agreed,
 `CurveIfmaLadder o`:
 

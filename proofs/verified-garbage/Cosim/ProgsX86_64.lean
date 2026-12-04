@@ -99,7 +99,7 @@ def encapsHBase := encapsHWith Callee4.scalar "" "vg_zeroize_core" Impl.Zeroize.
 /-! ## X25519 and Ed25519 verification with AVX512_IFMA
 
 The code `admin/avx-ifma/convert.py` re-encodes for AVX-IFMA, which
-`RindIsa/X86_64/AvxIfma.lean` re-encodes alike. Each is the registration's
+`AvxIfma/Progs.lean` re-encodes alike. Each is the registration's
 `RScrub.withScrubAllM` of VG's code: `Artifacts/X25519/X86_64.lean`'s
 exchange with 24 bytes of stack, at the level `evex`, as the code writes
 `ymm16` to `ymm18`, and `Artifacts/Ed25519/X86_64.lean`'s `verifyWith` of the AVX2
