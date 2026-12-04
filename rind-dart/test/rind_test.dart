@@ -193,9 +193,9 @@ void main() {
 
     test('sends its cost to another isolate', () async {
       final derived = await Isolate.run(
-        () =>
-            Argon2Secret(ascii('password'))
-                .derive(params, ascii('somesalt'), 32),
+        () => Argon2Secret(
+          ascii('password'),
+        ).derive(params, ascii('somesalt'), 32),
       );
       expect(derived, expected);
       expect(Argon2Params(1 << 8, 2, 1), params);
@@ -674,8 +674,9 @@ void main() {
       expect(
         () => ecdsa.KeyPair.fromPkcs8(
           ecdsa.SigningAlgorithm.p384Sha384Asn1,
-          ecdsa.KeyPair.generate(ecdsa.SigningAlgorithm.p256Sha256Asn1)
-              .toPkcs8(),
+          ecdsa.KeyPair.generate(
+            ecdsa.SigningAlgorithm.p256Sha256Asn1,
+          ).toPkcs8(),
         ),
         throwsRind(RindError.keyRejected),
       );
