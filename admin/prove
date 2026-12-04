@@ -1756,6 +1756,13 @@ sha256x4_items() {
     items rind/src/low/generic/sha256_k.rs 'pub(crate) static K:'
 }
 check_quote Aarch64/Sha256x4Model sha256x4_items
+# ML-DSA's `Params` impls, which `Rind/Aarch64/MlDsaApi.lean`'s `IsSet` and
+# `IsImpl` describe, since Aeneas cannot translate them.
+mldsa_params_items() {
+    items rind/src/mid/mldsa.rs 'macro_rules! params {' 'params! {'
+    items rind/src/mid/util.rs 'impl<const LEN: usize> ByteArray for [u8; LEN] {'
+}
+check_quote Aarch64/MlDsaApi mldsa_params_items
 check_quote X86_64/Sha256x8Model items rind/src/low/x86_64/sha256x8.rs \
     'fn compress(' 'fn transpose(' 'const K:'
 check_quote Aarch64/ChaCha20NeonModel items rind/src/low/aarch64/chacha20.rs 'const ROTATE_LEFT_8:' '    fn xor(' \
