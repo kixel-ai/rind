@@ -1082,6 +1082,11 @@ for it, and `verify` derives the whole key before comparing. At 1000
 iterations it took 0.90-0.93 of rind's loop's time on Neoverse N2 in [run
 44171828157] and 0.82-0.85 on Apple M4. Without those instructions VG's
 routine took 1.00-1.06 of rind's time on N2, so rind keeps its loop.
+rind's loop chains each round's HMAC from the keyed states, and for
+HMAC-SHA256 finishes both hashes straight from SHA-256's chaining values,
+with no `Digest` between them: at 1000 iterations on Arrow Lake's SHA
+extensions that took 0.84 of the time of the loop over HMAC's general tag,
+and 0.88 of verified-garbage's x86_64 routine, which rind so leaves unused.
 
 SHA3-256, SHA3-384, and SHA3-512 run Graviola's sponge over the Keccak-f
 ML-KEM uses (see [ML-KEM](#ml-kem)), one state at a time.
