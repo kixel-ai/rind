@@ -65,11 +65,11 @@ structured copy of aws-lc's aarch64 ChaCha20-Poly1305
 writes it. So are its x86_64 structured copies of aws-lc's
 `poly_hash_ad_internal` (`poly_hash_ad.s`) and 8x square
 (`sqr8x_mont.s`, `sqr8x_internal.s`, `sqrx8x_mont.s`, and
-`sqrx8x_internal.s`, in `rind/src/low/x86_64/`). rind's structured copies of aws-lc's x86_64 AVX2 seal and open
-(`rind/src/low/x86_64/chacha20poly1305/`) are generated, by
+`sqrx8x_internal.s`, in `rind/src/low/x86_64/`). rind's structured copies of aws-lc's x86_64 seal and open, AVX2 and SSE4.1
+(`rind/src/low/x86_64/chacha20poly1305/`), are generated, by
 `admin/chacha20poly1305-x86/generate`, which a reviewer reads with the Lean
 programs it also writes, and which fails if the aws-lc text it copies
-changes. So are rind's structured copies of BoringSSL's AVX2 AES-GCM update
+changes. So are rind's structured copies of BoringSSL's AVX2 and AVX-512 AES-GCM update
 kernels (`rind/src/low/x86_64/aes_gcm_vaes/`), by
 `admin/aes-gcm-x86/generate`. Hand-written lines include each file's inline unit tests. Tests under `rind/tests` and
 `rind/src/test`, vectors, fuzz targets, and tooling are not counted, since
@@ -239,14 +239,15 @@ restated as a work list:
 2. Code ported by hand from C or from another Rust backend: aws-lc's
    constant-time SSE2 AES and integer GHASH, and curve25519-dalek's AVX2
    backend, ported to intrinsics.
-3. Imported assembly that runs without a proof: aws-lc's ChaCha20-Poly1305 on
-   x86_64, RSAZ, the exponentiation's `bn_power5` and `bn_powerx5`, the AVX2 SHA-2, VAES
+3. Imported assembly that runs without a proof: RSAZ, the exponentiation's
+   `bn_power5` and `bn_powerx5`, the AVX2 SHA-2, VAES
    AES-GCM, and all of armv7's but its NEON GHASH, its SHA-256 (proven
-   correct on every tier, not yet constant-time), its NEON SHA-384/512, and BoringSSL's NEON X25519;
-   rind's structured copy of aws-lc's aarch64 ChaCha20-Poly1305, read in its four `.s` files rather
-   than through the importer; its copies of aws-lc's x86_64 AVX2 seal and
-   open, read through `admin/chacha20poly1305-x86/generate`; and its copies of
-   BoringSSL's AVX2 AES-GCM update kernels, read through
+   correct on every tier, not yet constant-time), its NEON SHA-384/512, and
+   BoringSSL's NEON X25519; rind's structured copy of
+   aws-lc's aarch64 ChaCha20-Poly1305, read in its four `.s` files rather
+   than through the importer; its copies of aws-lc's x86_64 AVX2 and SSE4.1
+   seal and open, read through `admin/chacha20poly1305-x86/generate`; and its copies of
+   BoringSSL's AVX2 and AVX-512 AES-GCM update kernels, read through
    `admin/aes-gcm-x86/generate`. Lean proves the copies constant-time but not
    that they compute the AEAD or GCM.
 4. The Lean trust base: for each restated axiom, that it is the upstream

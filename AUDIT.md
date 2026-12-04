@@ -189,13 +189,14 @@ establishes, and what it does not:
   against the independent oracle [TESTING.md's primitives
   table](TESTING.md#primitives) names, a Rust implementation that shares no
   code with the path rind runs, on the same tiers. Where rind runs aws-lc's
-  own routine, as for ChaCha20-Poly1305 on x86_64 or RSA's RSAZ
-  exponentiation, aws-lc-rs compares that routine with itself, so it checks
-  rind's glue around it, and the oracle checks the routine. On aarch64 rind
-  runs its own structured copy of aws-lc's ChaCha20-Poly1305, and on x86_64
-  with AVX2 its copies of aws-lc's seal and open, which aws-lc-rs's originals
-  check. On x86_64 with VAES and no AVX-512, AES-GCM's long messages run
-  rind's copies of BoringSSL's AVX2 update kernels, which aws-lc-rs checks.
+  own routine, as for RSA's RSAZ exponentiation, aws-lc-rs compares that
+  routine with itself, so it checks rind's glue around it, and the oracle
+  checks the routine. On aarch64 and x86_64 rind runs its own structured
+  copies of aws-lc's ChaCha20-Poly1305, which aws-lc-rs's originals check.
+  On x86_64 with VAES, AES-GCM uses rind's copies of BoringSSL's update
+  kernels, the AVX2 ones from 256 bytes without AVX-512 and the AVX-512 ones
+  from 2 KB with it, with selected Zen 5 lengths starting at 256 bytes.
+  aws-lc-rs checks both.
   wasm runs none, since aws-lc does not build
   for it.
 - **Fuzz targets**, weekly for twenty minutes each against aws-lc-rs,
@@ -291,16 +292,16 @@ still reaches each.
 Hand-written arithmetic no proof covers, by where it came from:
 
 - **aws-lc's, BoringSSL's, and OpenSSL's assembly** that rind runs without a
-  ✓, such as ChaCha20-Poly1305 on x86_64, RSAZ, the exponentiation's
+  ✓, such as RSAZ, the exponentiation's
   `bn_power5` and `bn_powerx5`, the AVX2 and SHA512-instruction SHA-2, VAES AES-GCM, and all of
   armv7's but its NEON GHASH, its integer and NEON ChaCha20 (proven correct
   for rind's in-place calls), its SHA-256 (proven correct on every tier, not
   yet constant-time), its NEON SHA-384/512, and BoringSSL's NEON X25519. Vectors and fuzzing reach each on its tier; aws-lc-rs, which runs
   that code too, checks only the glue, and the independent oracle checks the
   routine. rind's structured copies of aws-lc's aarch64 ChaCha20-Poly1305
-  and its x86_64 AVX2 seal and open are proven constant-time but not correct, and
+  and its x86_64 seal and open are proven constant-time but not correct, and
   aws-lc-rs's originals check them; so are its copies of BoringSSL's AVX2
-  AES-GCM update kernels, which aws-lc-rs checks.
+  and AVX-512 AES-GCM update kernels, which aws-lc-rs checks.
 - **Graviola's** code under AES, GHASH, SHA-256, HMAC, P-256, P-384,
   ML-KEM, and RSA, wherever ALGORITHMS.md names it. Vectors, differential
   tests independent of it, and fuzzing reach each.
@@ -386,7 +387,7 @@ counts out, since nearly every change to `low` moves them:
 | `rind/src/low/x86_64` | `asm!`, naked functions, and intrinsics | [`rind::doc::inline_assembly_safety`](rind/src/low/inline_assembly_safety.rs), with the calling-convention, bounds, and `admin/prove bytes` checks above |
 | `rind/src/low/aarch64` | the same | the same |
 | `rind/src/low/arm` | `global_asm!` and the calls into it | the same |
-| `rind/src/low/generic` | SSE2 intrinsics in `aes_nohw`, Argon2's memory of blocks set one at a time, `ReuseCache`'s one-time initialization, the volatile wipe, a cast between same-layout arrays, the link section that puts SHA-256's constants in ESP-IDF's internal RAM, and MD5's empty `asm!` barrier | each block's `SAFETY:` comment; Miri checks `ReuseCache` and the wipe |
+| `rind/src/low/generic` | SSE2 intrinsics in `aes_nohw`, Argon2's memory of blocks set one at a time, `ReuseCache`'s one-time initialization, the volatile wipe, the link section that puts SHA-256's constants in ESP-IDF's internal RAM, and MD5's empty `asm!` barrier | each block's `SAFETY:` comment; Miri checks `ReuseCache` and the wipe |
 | `rind/src/low/portable` | volatile writes and reads for the wipe and the constant-time compare, and Xtensa `asm!` in SHA-256 for ESP-IDF | the same |
 | other `rind/src/low` files | test harnesses (`abi`, `guard_pages`, `ct_binsec`, `vartime_planted`), the `asm_call!` macro, and `Mcdt`'s MXCSR loads and `cpuid` | test code, but for the macro and `Mcdt`, which `SAFETY:` comments and `admin/ct-vartime` cover |
 | `rind/src/mid` | a test's call into aws-lc | test code |

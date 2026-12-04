@@ -34,6 +34,7 @@ proofs/Rind/Aarch64/Ed25519Verify.lean
 proofs/Rind/Aarch64/HmacDispatch.lean
 proofs/Rind/Aarch64/VgHmac.lean
 proofs/Rind/Aarch64/HkdfExpand.lean
+proofs/Rind/Aarch64/Xmd.lean
 proofs/Rind/Aarch64/Kdf/TypesExternal.lean
 proofs/Rind/Aarch64/Kdf/FunsExternal.lean
 proofs/Rind/Aarch64/CtEqual.lean

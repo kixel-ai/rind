@@ -41,8 +41,9 @@ them. Builds for `x86_64` macOS are untested.
   (see [ALGORITHMS.md](ALGORITHMS.md)), `rind::cpu::has_aes_hardware()` is false,
   and rind-rustls and rind-dimpl prefer ChaCha20-Poly1305. Without `avx2`, as
   on Sandy Bridge, Ivy Bridge, and AMD's Bulldozer and Jaguar cores,
-  ChaCha20-Poly1305 runs [aws-lc]'s SSE4.1 assembly, ChaCha20, SHA1, and
-  SHA256 its SSSE3 assembly, or for SHA its AVX assembly on Intel's cores,
+  ChaCha20-Poly1305 runs rind's copies of [aws-lc]'s SSE4.1 assembly,
+  ChaCha20, SHA1, and SHA256 aws-lc's SSSE3 assembly, or for SHA its AVX
+  assembly on Intel's cores,
   SHA-512 its scalar assembly on other vendors' cores,
   ML-KEM's and ML-DSA's arithmetic runs Rust ports of [mlkem-native]'s and
   [mldsa-native]'s portable C, but for ML-KEM-768's encapsulation, which runs

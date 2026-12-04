@@ -190,9 +190,9 @@ opaque low.x86_64.aes_gcm_vaes.VaesKernel.avx2
 opaque low.x86_64.aes_gcm_vaes.VaesKernel.Insts.CoreCloneClone.clone
   : low.x86_64.aes_gcm_vaes.VaesKernel → Result low.x86_64.aes_gcm_vaes.VaesKernel
 
-/-- The empty cell for VG's AES-GCM context, on the CPUs that run it. -/
-opaque low.x86_64.aes_gcm_vg.LazyVgKey.new
-  : low.x86_64.cpu.HaveAvx512ForAesGcm → Result (Option low.x86_64.aes_gcm_vg.LazyVgKey)
+/-- The empty cell for VG's AES-GCM context. -/
+opaque low.x86_64.aes_gcm_vg.LazyVgKey.with
+  : low.x86_64.cpu.HaveAvx512ForVgAesGcm → Result low.x86_64.aes_gcm_vg.LazyVgKey
 
 /-- A copy of the cell, holding its own copy of VG's context if one was made. -/
 opaque low.x86_64.aes_gcm_vg.LazyVgKey.Insts.CoreCloneClone.clone
@@ -217,15 +217,14 @@ opaque low.x86_64.aes_gcm_vg.VgKey.open
 opaque low.generic.zeroise.zeroise_value {T : Type} (ZeroableInst : low.generic.zeroise.Zeroable T) :
   T → Result T
 
-/-! ChaCha20-Poly1305's routines: pyca/verified-garbage's AVX-512 IFMA seal
-and open, behind one wrapper each, whose contracts
-`Rind.X86_64.VgChaCha20Poly1305` restates; aws-lc's
-one-pass seal and open, behind their Rust wrapper, whose contract
-`Rind.X86_64.ChaCha20Poly1305`'s `OnePass` states as a hypothesis; and the
-separate passes CPUs without SSE4.1 run. Those are translated.
-`Rind.X86_64.ChaCha20Poly1305Separate` proves their glue from
-`cipher_all_spec` and `cipher_short_spec`, assuming `Poly1305Mac` for
-Graviola's scalar Poly1305. -/
+/-! `Rind.X86_64.VgChaCha20Poly1305` restates the contracts of
+pyca/verified-garbage's AVX-512 IFMA seal and open wrappers.
+`Rind.X86_64.ChaCha20Poly1305` assumes `OnePass` for the wrapper around
+rind's copies of aws-lc's SSE4.1 and AVX2 routines.
+When dispatch selects neither IFMA nor SSE4.1, the separate passes use the
+translated glue and Graviola's scalar Poly1305.
+`Rind.X86_64.ChaCha20Poly1305Separate` proves the glue from
+`cipher_all_spec` and `cipher_short_spec`, assuming `Poly1305Mac`. -/
 
 opaque low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_seal
   : Std.Usize → Result (Option low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305)
@@ -504,6 +503,12 @@ opaque low.x86_64.cpu.HaveVaesAvx2ForAesGcm.check
 
 opaque low.x86_64.cpu.HaveAvx512ForAesGcm.check
   : Result (Option low.x86_64.cpu.HaveAvx512ForAesGcm)
+
+opaque low.x86_64.cpu.HaveAvx512ForAesGcm.is_zen5
+  : low.x86_64.cpu.HaveAvx512ForAesGcm → Result Bool
+
+opaque low.x86_64.cpu.HaveAvx512ForAesGcm.vg_anywhere
+  : low.x86_64.cpu.HaveAvx512ForAesGcm → Result low.x86_64.cpu.HaveAvx512ForVgAesGcm
 
 opaque low.x86_64.cpu.HaveAvx512ForAesGcm.Insts.CoreCloneClone.clone
   : low.x86_64.cpu.HaveAvx512ForAesGcm → Result low.x86_64.cpu.HaveAvx512ForAesGcm
