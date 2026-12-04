@@ -38,7 +38,7 @@ LINK = "proofs/README.md#tcb--axiom-ledger"
 # The first group that matches a file takes it.
 GROUPS = [
     (
-        r"(X86_64|Aarch64)/S2nBignum\.lean",
+        r"(X86_64|Aarch64)/(S2nBignum|S2nInvSqrt|MlDsaRoutines)\.lean",
         "s2n-bignum's HOL Light theorems of its assembly, and rind's own of code it runs",
         "published proofs, and rind's in `proofs/hol-light/`, which `admin/prove hol-light` checks; `admin/prove bytes` checks rind's build emits the code they are about",
     ),
@@ -152,7 +152,7 @@ def lean_files():
 def hand_models():
     """The Lean files `admin/prove` checks quote the Rust they model, by
     target directory."""
-    quoted = sorted(set(re.findall(r"^check_quote ([A-Za-z0-9_]+/[A-Za-z0-9_]+)\b", (ROOT / "admin/prove").read_text(), re.M)))
+    quoted = sorted(set(re.findall(r"^check_quote ([A-Za-z0-9_]+(?:/[A-Za-z0-9_]+)?)\b", (ROOT / "admin/prove").read_text(), re.M)))
     if not quoted:
         sys.exit("error: admin/prove has no check_quote lines, which admin/ledger lists the hand models from")
     by_dir = {}
@@ -160,7 +160,8 @@ def hand_models():
         path = ROOT / "proofs" / "Rind" / (q + ".lean")
         if not path.is_file():
             sys.exit(f"error: admin/prove quotes into {path.relative_to(ROOT)}, which does not exist")
-        by_dir.setdefault(q.split("/")[0], []).append(q.split("/")[1])
+        directory, _, name = q.rpartition("/")
+        by_dir.setdefault(directory or "Rind", []).append(name)
     return by_dir
 
 
