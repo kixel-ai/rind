@@ -180,10 +180,9 @@ impl HaveAvx512ForAesGcm {
         }
     }
 
-    /// pyca/verified-garbage's AVX-512 AES-GCM, where it is faster for long
-    /// messages: on AMD's family 1Ah (Zen 5), and nowhere else measured.
-    pub(crate) fn vg(self) -> Option<HaveAvx512ForVgAesGcm> {
-        has(FAMILY_1AH).then(|| self.vg_anywhere())
+    /// AMD's family 1Ah (Zen 5), where the AVX-512 kernels cross over sooner.
+    pub(crate) fn is_zen5(self) -> bool {
+        has(FAMILY_1AH)
     }
 
     /// pyca/verified-garbage's AVX-512 AES-GCM, which runs on every CPU this

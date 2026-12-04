@@ -53,7 +53,7 @@ reason = "Measured before [kixel-ai/rind#943](https://github.com/kixel-ai/rind/p
 [[gap]]
 operations = ["aes256-gcm/1350B"]
 on = ["fedora"]
-quest = "/quest/m2/speed/zen5-aes-gcm-short-kernel.md"
+reason = "The Zen 5 dispatch brought the 1350-byte AES-256-GCM seal to about 0.9× verified-garbage's time on `fedora` with both 13-byte and 32-byte AAD. The next refresh rechecks the older data. [kixel-ai/rind#1429](https://github.com/kixel-ai/rind/pull/1429)"
 
 [[gap]]
 operations = ["aes*-gcm*/16KB"]
