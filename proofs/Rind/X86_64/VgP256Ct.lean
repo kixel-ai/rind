@@ -18,16 +18,17 @@ with VG's assembly and rind's object code.
 
 namespace rind.x86_64
 
-open VG
+open VG VG.Spec.Ecdh.Instance
 
 /-- `vg_ecdh_p256_ifma` meets `exchangeContract` for its x86_64 ABI and 16
-bytes of stack. The contract's leakage includes the peer's public key.
+bytes of stack, the contract `Spec.Ecdh.P256.exchangeApi` provides.
+Its leakage includes the peer's public key.
 VG registers the emitted program at
 https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/EcdhP256/X86_64.lean#L94
 with `exchangeIfma_scrubbed` at
 https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Ecdh/X86_64/VerifiedIfma.lean#L233. -/
 axiom vg_ecdh_p256_ifma_ct :
-    ConstantTime X86_64.isa (Spec.Ecdh.P256.exchangeApi.contract X86_64.abi 16).pre
-      (Spec.Ecdh.P256.exchangeApi.contract X86_64.abi 16).pub Cosim.ProgsX86_64.ecdhP256Ifma
+    ConstantTime X86_64.isa (exchangeContract Spec.EcKey.P256.inst X86_64.abi 16).pre
+      (exchangeContract Spec.EcKey.P256.inst X86_64.abi 16).pub Cosim.ProgsX86_64.ecdhP256Ifma
 
 end rind.x86_64
