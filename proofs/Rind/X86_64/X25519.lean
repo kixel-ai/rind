@@ -171,12 +171,13 @@ theorem agree_spec (h : Runs) (hi : CurveIfmaLadder o) (k : mid.x25519.PrivateKe
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
 
 theorem random_spec (h : Runs) (r : core.result.Result Unit getrandom.error.Error)
-    (out : Slice U8) (hout : out.length = 32)
+    (out : Slice U8)
     (hfill : getrandom.fill (Array.repeat 32#usize 0#u8).to_slice = ok (r, out)) :
     high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey.random ⦃ key =>
       match r with
       | .Ok _ => ∃ k, key = core.result.Result.Ok k ∧ wordsNat k.val = leNat out.val
       | .Err _ => key = core.result.Result.Err error.Error.RngFailed ⦄ := by
+  have hout : out.length = 32 := getrandom.fill_length hfill
   unfold high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey.random mid.x25519.PrivateKey.new_random
     mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill low.ct.into_secret
   rcases r with _ | e <;> simp only [Array.to_slice_mut, lift] <;> step <;> rw [hfill]
@@ -234,7 +235,7 @@ theorem private_key_spec (k : mid.x25519.PrivateKey) (pk : high.agreement.Public
 read little-endian, and a failed draw is refused. The draw itself is outside
 the functional spec. -/
 theorem x25519_generate (h : Runs) (hi : CurveIfma o) (r : core.result.Result Unit getrandom.error.Error)
-    (out : Slice U8) (hout : out.length = 32)
+    (out : Slice U8)
     (hfill : getrandom.fill (Array.repeat 32#usize 0#u8).to_slice = ok (r, out)) :
     high.agreement.PrivateKey.generate high.agreement.X25519 ⦃ key =>
       match r with
@@ -242,7 +243,7 @@ theorem x25519_generate (h : Runs) (hi : CurveIfma o) (r : core.result.Result Un
       | .Err _ => key = core.result.Result.Err error.Error.RngFailed ⦄ := by
   unfold high.agreement.PrivateKey.generate high.agreement.X25519 high.agreement.Algorithm.generate
     high.agreement.Keyed.generate
-  step with random_spec h r out hout hfill as ⟨key, hkey⟩
+  step with random_spec h r out hfill as ⟨key, hkey⟩
   rcases r with _ | _ <;> simp only at hkey
   · obtain ⟨k, rfl, hk⟩ := hkey
     simp only

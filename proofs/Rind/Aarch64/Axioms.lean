@@ -1,3 +1,4 @@
+import Rind.Aarch64.RngWitnesses
 import Rind.Aarch64.Xmd
 import Rind.Aarch64.ChaChaWitnesses
 import Rind.Aarch64.HashWitnesses
@@ -36,7 +37,7 @@ import Rind.Aarch64.VgChaCha20Poly1305
 import Rind.Aarch64.ChaCha20Neon
 import Rind.Aarch64.VgChaCha20Poly1305Ct
 import Rind.Aarch64.VgAesGcm
-import Rind.Aarch64.XWing
+import Rind.Aarch64.XWingWitnesses
 open rind.aarch64
 
 /-!
@@ -105,6 +106,14 @@ transmutes in `Rind.Aarch64.ChaCha20NeonModel`, which nothing runs.
 A change here is a change to the trust base.
 -/
 
+/-- info: rind.aarch64.witness.x25519Generate witnesses rind.aarch64.x25519_generate; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ ∃ o, low.aarch64.curve25519_ifma.Curve25519Ifma.check = Aeneas.Std.Result.ok o,
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness x25519_generate using witness.x25519Generate
+
 /-- info: 'rind.aarch64.x25519_generate' depends on axioms: [propext, Classical.choice, Quot.sound, curve25519_x25519base_spec] -/
 #guard_msgs in
 #print axioms x25519_generate
@@ -132,6 +141,15 @@ A change here is a change to the trust base.
 /-- info: 'rind.aarch64.x25519_shared_secret' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms x25519_shared_secret
+
+/-- info: rind.aarch64.witness.p256Generate witnesses rind.aarch64.p256_generate; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ t, low.aarch64.p256_vg.P256.check = Aeneas.Std.Result.ok t) ∧
+   ∃ t, low.aarch64.p256_vg.P256.check_public_key = Aeneas.Std.Result.ok t,
+ ∀ (i : ℕ), ∃ p, mid.p256.PrivateKey.draw i (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness p256_generate using witness.p256Generate
 
 /-- info: 'rind.aarch64.p256_generate' depends on axioms: [propext,
  Classical.choice,
@@ -188,6 +206,15 @@ A change here is a change to the trust base.
 /-- info: 'rind.aarch64.p256_shared_secret' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms p256_shared_secret
+
+/-- info: rind.aarch64.witness.p384Generate witnesses rind.aarch64.p384_generate; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ t, low.aarch64.p384_vg.MulBase.check = Aeneas.Std.Result.ok t) ∧
+   ∃ t, low.aarch64.p384_vg.Verify.check = Aeneas.Std.Result.ok t,
+ ∀ (i : ℕ), ∃ p, mid.p384.PrivateKey.draw i (Aeneas.Std.Array.repeat 48#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness p384_generate using witness.p384Generate
 
 /-- info: 'rind.aarch64.p384_generate' depends on axioms: [propext,
  Classical.choice,
@@ -545,6 +572,16 @@ A change here is a change to the trust base.
 /-- info: 'rind.aarch64.chacha20_mask' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms chacha20_mask
+
+/-- info: rind.aarch64.witness.ed25519Generate witnesses rind.aarch64.ed25519_generate; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c,
+ low.aarch64.curve25519_ifma.Curve25519Ifma.check = Aeneas.Std.Result.ok none,
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness ed25519_generate using witness.ed25519Generate
 
 /-- info: 'rind.aarch64.ed25519_generate' depends on axioms: [propext,
  Classical.choice,
@@ -1840,6 +1877,14 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms MlDsaRoutines.pointwiseAcc_spec
 
+/-- info: rind.aarch64.witness.xwingCombiner witnesses rind.aarch64.XWing.combiner_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     (∃ t, low.aarch64.cpu.HaveSha3.check_fast = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs in
+#check_witness XWing.combiner_spec using witness.xwingCombiner
+
 /-- info: 'rind.aarch64.XWing.combiner_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -1847,6 +1892,14 @@ A change here is a change to the trust base.
  sha3_keccak_f1600_spec] -/
 #guard_msgs in
 #print axioms XWing.combiner_spec
+
+/-- info: rind.aarch64.witness.xwingExpand witnesses rind.aarch64.XWing.expand_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     (∃ t, low.aarch64.cpu.HaveSha3.check_fast = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs in
+#check_witness XWing.expand_spec using witness.xwingExpand
 
 /-- info: 'rind.aarch64.XWing.expand_spec' depends on axioms: [propext,
  Classical.choice,
@@ -1856,6 +1909,18 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms XWing.expand_spec
 
+/-- info: rind.aarch64.witness.xwingGenerate witnesses rind.aarch64.XWing.xwing_generate; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     (∃ t, low.aarch64.cpu.HaveSha3.check_fast = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok t,
+ ∃ o, low.aarch64.curve25519_ifma.Curve25519Ifma.check = Aeneas.Std.Result.ok o,
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness XWing.xwing_generate using witness.xwingGenerate
+
 /-- info: 'rind.aarch64.XWing.xwing_generate' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -1864,6 +1929,17 @@ A change here is a change to the trust base.
  sha3_keccak_f1600_spec] -/
 #guard_msgs in
 #print axioms XWing.xwing_generate
+
+/-- info: rind.aarch64.witness.xwingFromSeed witnesses rind.aarch64.XWing.xwing_from_seed; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     (∃ t, low.aarch64.cpu.HaveSha3.check_fast = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok t,
+ ∃ o, low.aarch64.curve25519_ifma.Curve25519Ifma.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs in
+#check_witness XWing.xwing_from_seed using witness.xwingFromSeed
 
 /-- info: 'rind.aarch64.XWing.xwing_from_seed' depends on axioms: [propext,
  Classical.choice,
@@ -1878,13 +1954,39 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms XWing.xwing_public_key
 
+/-- info: rind.aarch64.witness.xwingKeyBytes witnesses rind.aarch64.XWing.xwing_encapsulation_key_bytes; outside facts: [] -/
+#guard_msgs in
+#check_witness XWing.xwing_encapsulation_key_bytes using witness.xwingKeyBytes
+
 /-- info: 'rind.aarch64.XWing.xwing_encapsulation_key_bytes' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms XWing.xwing_encapsulation_key_bytes
 
+/-- info: rind.aarch64.witness.xwingParseKey witnesses rind.aarch64.XWing.xwing_parse_encapsulation_key; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness XWing.xwing_parse_encapsulation_key using witness.xwingParseKey
+
 /-- info: 'rind.aarch64.XWing.xwing_parse_encapsulation_key' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms XWing.xwing_parse_encapsulation_key
+
+theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
+    (hc : NoCurveIfma) (hf : getrandom.Returns 64#usize) : hypotheses_of% XWing.xwing_encapsulate :=
+  xwingEncapsulateOf (o := none) h h3 hc hc hf
+
+/-- info: rind.aarch64.witness.xwingEncapsulate witnesses rind.aarch64.XWing.xwing_encapsulate; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     (∃ t, low.aarch64.cpu.HaveSha3.check_fast = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok t,
+ low.aarch64.curve25519_ifma.Curve25519Ifma.check = Aeneas.Std.Result.ok none,
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 64#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness XWing.xwing_encapsulate using witness.xwingEncapsulate
 
 /-- info: 'rind.aarch64.XWing.xwing_encapsulate' depends on axioms: [propext,
  Classical.choice,
@@ -1895,6 +1997,10 @@ A change here is a change to the trust base.
  sha3_keccak_f1600_spec] -/
 #guard_msgs in
 #print axioms XWing.xwing_encapsulate
+
+/-- info: rind.aarch64.witness.chachaKey witnesses rind.aarch64.XWing.xwing_parse_ciphertext; outside facts: [] -/
+#guard_msgs in
+#check_witness XWing.xwing_parse_ciphertext using witness.chachaKey
 
 /-- info: 'rind.aarch64.XWing.xwing_parse_ciphertext' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

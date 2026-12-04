@@ -598,7 +598,7 @@ vector past 2^38 - 64 bytes, leaving it as it is. -/
 theorem randomized_nonce_key_seal_append_tag_vec (k : aead.RandomizedNonceKey)
     (aad : Slice U8) (in_out : alloc.vec.Vec U8) (h : Seals in_out.length)
     (hroom : in_out.length + 16 ≤ Usize.max)
-    (rr : core.result.Result Unit getrandom.error.Error) (nonce : Slice U8) (hn : nonce.length = 24)
+    (rr : core.result.Result Unit getrandom.error.Error) (nonce : Slice U8)
     (hfill : getrandom.fill (Std.Array.repeat 24#usize 0#u8).to_slice = ok (rr, nonce)) :
     k.seal_in_place_append_tag VecAsMut VecExtend aad in_out ⦃ r =>
       (rr = .Ok () →
@@ -608,6 +608,7 @@ theorem randomized_nonce_key_seal_append_tag_vec (k : aead.RandomizedNonceKey)
               chacha20poly1305.xseal (bvs k.key.key.val) (bvs nonce.val) (bvs aad.val) (bvs in_out.val)
         else r.1 = .Err .WrongLength ∧ r.2 = in_out) ∧
       (rr ≠ .Ok () → r.1 = .Err .RngFailed ∧ r.2 = in_out) ⦄ := by
+  have hn : nonce.length = 24 := getrandom.fill_length hfill
   unfold aead.RandomizedNonceKey.seal_in_place_append_tag mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill
   generalize Std.Array.repeat 24#usize 0#u8 = A at hfill ⊢
   generalize Std.Array.repeat 16#usize 0#u8 = T

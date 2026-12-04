@@ -13,12 +13,16 @@ Why (maintainer, 2026-11-29, from ["Lies, damned lies, and proofs"](https://less
 - **Where it runs.** The check runs in `admin/prove lean`, as a Lean command beside each `#print axioms` pin, under `#guard_msgs`, printing the theorem's outside facts and its witness's name. It does not run in `admin/ledger`. That script is the fast Python check `sh/dispatch.sh` runs on each PR touching `proofs/`, and walking a theorem's type needs the Lean build. So the check runs nightly in `prove.yml`, which gates releases, not merges, as every other proof does.
 - **Shared witnesses.** One witness may cover all the theorems that share its hypotheses. Where an instance is too slow to evaluate in the kernel, such as an RSA key meeting `PrivKeyInv`, follow `Rind/SpecTest/`'s pattern of an executable twin proven equal to the spec, rather than `native_decide`, which `admin/ledger` already refuses.
 - **Unsatisfiable hypotheses.** Report any hypothesis found unsatisfiable as a bug in the PR, with its own fix quest if fixing it takes more than this PR.
+- **Random draws** (maintainer, 2026-12-03): ✅ model the borrowed output with its input length. Its contents and the error result remain arbitrary (rejected: pin length preservation as an outside contract per theorem).
 
 ## Waiting
 
-- Maintainer: How should a witness obtain the output length of an opaque RNG call? For `x25519_generate`, the current type of `getrandom.fill` allows it to return an empty slice after receiving 32 bytes. Mere return cannot witness the separate 32-byte hypothesis. The same issue applies to the modeled draws of P-256 and P-384.
-  - Model the borrowed output with its input length (Recommended) - pin successful return and derive the length from the model, keeping the bytes and error result arbitrary.
-  - Pin length preservation as an outside contract - keep the current translation and make this additional trust visible beside each affected theorem.
+- Maintainer: Six XMD pins on x86_64 and aarch64 require `System.Platform.numBits = 64`. Lean's kernel exposes only 32 or 64. How should those pins establish the target's width?
+  - Bound XMD input by the modeled usize maximum (Recommended) - prove the contract at either width while retaining the full input domain on 64-bit targets.
+  - Pin the 64-bit platform as an outside fact - add an explicit exception for Lean's platform query to the witness checker on these targets.
+- Maintainer: A witness for randomized-nonce sealing can discharge `Seals` with the pinned dispatch theorem, whose proof uses a VG assembly contract. The API theorem takes `Seals` as a premise and its own axiom list contains only logical axioms. Which trust boundary should the witness have?
+  - Pin the witness's extra dependencies explicitly (Recommended) - allow a previously pinned assembly contract only where the witness records it alongside its outside return facts.
+  - Keep the target theorem's axiom limit - require an independent proof of the selected assembly path before this API pin can use that witness.
 
 ## Related
 

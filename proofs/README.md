@@ -63,6 +63,13 @@ or an axiom in a file its groups do not name. It holds no counts, which would
 go stale whenever another pull request lands first. [The trust base](#trust-base)
 says what each trusted item is.
 
+A `#check_witness` beside a pin checks one simultaneous assignment to the
+theorem's arguments, including its implicit arguments and proofs. The guard
+records the witness and the opaque calls it assumes return. For example,
+`getrandom::fill` and the indexed P-256 and P-384 draws receive a borrowed
+slice. Their modeled results carry that slice's length for every status,
+leaving the bytes and the system error arbitrary.
+
 <!-- admin/ledger: begin -->
 Every Lean file that declares an `axiom`, by the source it restates; no file holds a `sorry`:
 

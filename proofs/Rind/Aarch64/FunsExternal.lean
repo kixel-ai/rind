@@ -19,6 +19,18 @@ portable fallback.
 
 namespace rind.aarch64
 
+/-- What the system source, `getrandom::fill`, writes to the buffer it is
+given on the `i`th draw of one key generation, and whether it failed. Opaque:
+the functional spec leaves the draws out. -/
+opaque mid.p384.PrivateKey.draw :
+    Nat → (s : Slice Std.U8) → Result (getrandom.Draw s.length)
+
+/-- What the system source, `getrandom::fill`, writes to the buffer it is
+given on the `i`th draw of one key generation, and whether it failed. Opaque:
+the functional spec leaves the draws out. -/
+opaque mid.p256.PrivateKey.draw :
+    Nat → (s : Slice Std.U8) → Result (getrandom.Draw s.length)
+
 /-! s2n-bignum's routines, transliterated to inline assembly. -/
 
 opaque low.aarch64.mldsa_decompose_32.mldsa_decompose_32 :

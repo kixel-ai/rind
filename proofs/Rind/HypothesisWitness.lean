@@ -51,24 +51,32 @@ private partial def resultFields (e : Expr) : MetaM (Array Expr) := do
 
 /-- Unfold wrappers so the pin records the actual calls, successful return
 patterns, and connectives. Each existential belongs to a single return. -/
-private partial def outsideFact (p : Expr) (vars : Array Expr := #[]) : MetaM Expr := do
+private partial def outsideFact (p : Expr) (vars indices : Array Expr := #[]) : MetaM Expr := do
   let e ← whnf p
   let fn := e.getAppFn
   let args := e.getAppArgs
-  if e.isAppOfArity ``Exists 2 then
+  if e.isForall && vars.isEmpty && e.bindingDomain!.isConstOf ``Nat then
+    withLocalDeclD e.bindingName! e.bindingDomain! fun i => do
+      let body ← outsideFact (e.bindingBody!.instantiate1 i) #[] (indices.push i)
+      mkForallFVars #[i] body
+  else if e.isAppOfArity ``Exists 2 then
     let pred := args[1]!
     let name := if pred.isLambda then pred.bindingName! else `result
     withLocalDeclD name args[0]! fun x => do
-      let body ← outsideFact (pred.beta #[x]) (vars.push x)
+      let body ← outsideFact (pred.beta #[x]) (vars.push x) indices
       mkAppM ``Exists #[← mkLambdaFVars #[x] body]
-  else if vars.isEmpty && (fn.isConstOf ``And || fn.isConstOf ``Or) then
+  else if vars.isEmpty && indices.isEmpty && (fn.isConstOf ``And || fn.isConstOf ``Or) then
     return mkApp2 fn (← outsideFact args[0]!) (← outsideFact args[1]!)
   else
     let_expr Eq _ lhs rhs := e | throwError "expected an outside return fact at {e}"
-    let some call := lhs.constName? | throwError "expected an opaque external check at {lhs}"
+    let some call := lhs.getAppFn.constName? | throwError "expected an opaque external check at {lhs}"
+    -- A draw may depend on its index, never on an existential return field.
+    let inputs := lhs.getAppArgs
+    unless inputs.all (fun arg => !arg.hasFVar || indices.contains arg) && indices.all inputs.contains do
+      throwError "expected closed inputs or a quantified draw index at {lhs}"
     let some mod ← findModuleOf? call | throwError "unknown module for {call}"
     let .opaqueInfo _ ← getConstInfo call | throwError "{call} is not opaque"
-    unless mod.getPrefix.getPrefix == `Rind && mod.getString! == "FunsExternal" do
+    unless mod == `Rind.FunsExternal || (mod.getPrefix.getPrefix == `Rind && mod.getString! == "FunsExternal") do
       throwError "{call} is outside the architecture's FunsExternal module"
     let_expr Aeneas.Std.Result.ok _ result := rhs | throwError "expected a successful return at {rhs}"
     let fields ← resultFields result

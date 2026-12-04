@@ -1,4 +1,7 @@
 import Rind.HypothesisWitness
+import Rind.Core
+
+open Aeneas Aeneas.Std Result
 
 namespace rind.witness.test
 
@@ -13,6 +16,20 @@ theorem fromFalse (h : False) : hypotheses_of% incompatible := h.elim
 /-- error: expected an outside return fact at False -/
 #guard_msgs in
 #check_witness incompatible using fromFalse
+
+-- The former model admitted this return even for a 32-byte borrow.
+example (r : core.result.Result Unit getrandom.error.Error) :
+    getrandom.fill (Array.repeat 32#usize 0#u8).to_slice ≠ ok (r, (Array.repeat 0#usize 0#u8).to_slice) := by
+  intro h
+  have impossible : (0 : Nat) = 32 := getrandom.fill_length h
+  contradiction
+
+theorem existentialInput (_ : ∃ s : Slice U8, ∃ p, getrandom.fillBorrowed s = ok p) :
+    hypotheses_of% noArguments := trivial
+
+/-- error: expected closed inputs or a quantified draw index at getrandom.fillBorrowed s -/
+#guard_msgs in
+#check_witness noArguments using existentialInput
 
 set_option rind.requireWitness true
 
