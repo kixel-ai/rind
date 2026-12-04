@@ -1053,7 +1053,7 @@ let AES_HW_CBC_DEC_CORE_TAC n tail =
 (* ------------------------------------------------------------------------- *)
 
 (* What differs between the directions: the variable enc and its
-   hypothesis, the fifth argument, which is enc or 0, the blocks the
+   hypothesis, the sixth argument, which is enc or 0, the blocks the
    routine writes, and the block it leaves at ivec. *)
 let aes_hw_cbc_dir enc =
   if enc then

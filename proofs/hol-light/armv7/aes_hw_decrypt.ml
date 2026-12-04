@@ -46,8 +46,10 @@ let AES_HW_DECRYPT_EXEC = AARCH32_MK_EXEC_RULE aes_hw_decrypt_mc;;
 
 (* The block at inp is x, the n + 1 round keys at key are ks, and the rounds
    field at key + 240 is n, which aes_hw_set_decrypt_key writes as 10, 12,
-   or 14; the routine stores the inverse cipher of x at out, which may be
-   inp. *)
+   or 14; the routine stores aesv8_decrypt ks x at out, which may be inp.
+   This holds for any such ks: it is the equivalent inverse cipher only for
+   a schedule aes_hw_set_decrypt_key writes, and no theorem here shows it
+   inverts aesv8_encrypt. *)
 let AES_HW_DECRYPT_CORRECT = prove
  (`!inp out key ks x pc.
      (LENGTH ks = 11 \/ LENGTH ks = 13 \/ LENGTH ks = 15) /\
