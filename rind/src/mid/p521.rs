@@ -325,7 +325,7 @@ impl Point {
     pub(crate) fn public_mul_sum<'a>(
         terms: impl IntoIterator<Item = (&'a Self, &'a Scalar)>,
     ) -> Option<Self> {
-        JacobianPoint::public_sum_passes(terms.into_iter().map(|(p, s)| (p.0, s.0))).map(Self)
+        crate::mid::sum_passes::<JacobianPoint>(terms.into_iter())
     }
 }
 
@@ -564,6 +564,8 @@ impl AffinePoint {
         JacobianPoint::public_batch_as_affine(&multiples)
     }
 }
+
+crate::mid::nist_sum_pass!(JacobianPoint, AffinePoint, 9);
 
 /// A point in Jacobian coordinates, at infinity when z is zero.
 ///

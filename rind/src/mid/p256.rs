@@ -407,7 +407,7 @@ impl Point {
     pub(crate) fn public_mul_sum<'a>(
         terms: impl IntoIterator<Item = (&'a Self, &'a Scalar)>,
     ) -> Option<Self> {
-        JacobianMontPoint::public_sum_passes(terms.into_iter().map(|(p, s)| (p.0, s.0))).map(Self)
+        mid::sum_passes::<JacobianMontPoint>(terms.into_iter())
     }
 }
 
@@ -873,6 +873,8 @@ impl FixedPoint {
         );
     }
 }
+
+crate::mid::nist_sum_pass!(JacobianMontPoint, AffineMontPoint, 4);
 
 #[derive(Clone, Copy, Debug)]
 struct JacobianMontPoint {

@@ -2,6 +2,7 @@ module
 public import Rind.RistrettoSelect
 public import Aeneas
 public import Rind.Xmd.Model
+public import Rind.SumPasses
 public import Rind.X86_64.Types
 public import Rind.X86_64.AesGcmModel
 public import Rind.X86_64.PointSelectModel
@@ -62,6 +63,14 @@ def mid.hash_to_curve.expand_message_xmd {C : Type} (inst : mid.hash_to_curve.Xm
     let dst := bytes.map (@UScalar.mk UScalarTy.U8)
     if h : dst.length ≤ Usize.max then ok (.Ok (), Slice.from dst h) else fail .panic
 
+
+/-- `sum_passes`, through `Rind.SumPasses`'s quoted model of its loop, over the
+caller's iterator and the translated `SumPass` instance. -/
+def mid.sum_passes {S T2 P Sc T Sm : Type _} (SumPassInst : mid.SumPass S P Sc T Sm)
+    (iterInst : core.iter.traits.iterator.Iterator T2 (P × Sc)) (terms : T2) : Result Sm :=
+  rind.publicSum.Ops.sumPasses
+    { next := iterInst.next, term := SumPassInst.term, carry := SumPassInst.carry,
+      pass := SumPassInst.pass } terms
 
 /-! s2n-bignum's routines, transliterated to inline assembly. -/
 

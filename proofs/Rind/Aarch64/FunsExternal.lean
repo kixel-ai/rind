@@ -2,6 +2,7 @@ module
 public import Rind.RistrettoSelect
 public import Aeneas
 public import Rind.Xmd.Model
+public import Rind.SumPasses
 public import Rind.Aarch64.Types
 public import Rind.Aarch64.Neon
 public import Rind.Aarch64.PointSelectModel
@@ -58,6 +59,14 @@ def mid.hash_to_curve.expand_message_xmd {C : Type} (inst : mid.hash_to_curve.Xm
     let dst := bytes.map (@UScalar.mk UScalarTy.U8)
     if h : dst.length ≤ Usize.max then ok (.Ok (), Slice.from dst h) else fail .panic
 
+
+/-- `sum_passes`, through `Rind.SumPasses`'s quoted model of its loop, over the
+caller's iterator and the translated `SumPass` instance. -/
+def mid.sum_passes {S T2 P Sc T Sm : Type _} (SumPassInst : mid.SumPass S P Sc T Sm)
+    (iterInst : core.iter.traits.iterator.Iterator T2 (P × Sc)) (terms : T2) : Result Sm :=
+  rind.publicSum.Ops.sumPasses
+    { next := iterInst.next, term := SumPassInst.term, carry := SumPassInst.carry,
+      pass := SumPassInst.pass } terms
 
 /-! s2n-bignum's routines, transliterated to inline assembly. -/
 
@@ -119,6 +128,9 @@ opaque low.aarch64.sha3_keccak4_f1600.sha3_keccak4_f1600
 opaque low.aarch64.sha3_keccak4_f1600_alt.sha3_keccak4_f1600
   : Array (Array Std.U64 25#usize) 4#usize → Array Std.U64 24#usize →
     Result (Array (Array Std.U64 25#usize) 4#usize)
+
+opaque low.aarch64.bignum_modsub.bignum_modsub :
+  Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Result (Slice Std.U64)
 
 opaque low.aarch64.bignum_add_p521.bignum_add_p521 :
   Array Std.U64 9#usize → Array Std.U64 9#usize → Array Std.U64 9#usize → Result (Array Std.U64 9#usize)

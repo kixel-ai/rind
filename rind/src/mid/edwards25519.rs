@@ -11,8 +11,6 @@
 //! instead runs a port of curve25519-dalek's AVX2 formulas, which nothing
 //! proves.
 
-use alloc::vec::Vec;
-
 use crate::error::Error;
 use crate::low;
 use crate::mid::rng::{RandomSource, SystemRandom};
@@ -262,10 +260,10 @@ impl Point {
         clippy::arithmetic_side_effects,
         reason = "three coordinates of four limbs fit the twelve-limb output"
     )]
-    fn public_msm(base: &Scalar, terms: [(&Self, &Scalar); 2]) -> Self {
+    fn public_msm(base: &[u64; 4], terms: [([u64; 16], [u64; 4]); 2]) -> Self {
         let [(p, s), (q, t)] = terms;
         let mut xyz = [0; 12];
-        low::edwards25519_msm(&mut xyz, &base.0, &[s.0, t.0], &[p.0, q.0]);
+        low::edwards25519_msm(&mut xyz, base, &[s, t], &[p, q]);
         let [x, y, z] = core::array::from_fn(|i| Fe(core::array::from_fn(|j| xyz[i * 4 + j])));
         // (XZ, YZ, Z², XY) represents the same point and restores T without inversion.
         Self::from_coordinates(&x.mul(&z), &y.mul(&z), &z.square(), &x.mul(&y))
@@ -273,50 +271,14 @@ impl Point {
 
     /// Variable-time generator-plus-point sum for public inputs.
     pub(crate) fn public_mul_base_add(&self, g: &Scalar, p: &Scalar) -> Self {
-        Self::public_msm(g, [(self, p), (&Self::IDENTITY, &Scalar([0; 4]))])
+        Self::public_msm(&g.0, [(self.0, p.0), (Self::IDENTITY.0, [0; 4])])
     }
 
     /// Variable-time sum of public point products, or the identity for no terms.
-    ///
-    /// The paired routine measured faster for one or two terms, and shared
-    /// doublings for more. On x86_64 CPUs where `HaveAvx2::check_ed25519_verify`
-    /// picks it, the paired routine is dalek's AVX2 port, which
-    /// `quest/m4/verified/ed25519-avx2-verify.md` plans to prove; the proofs
-    /// cover s2n-bignum's.
     pub(crate) fn public_mul_sum<'a>(
         terms: impl IntoIterator<Item = (&'a Self, &'a Scalar)>,
     ) -> Self {
-        let mut terms = terms.into_iter();
-        let Some(first) = terms.next() else {
-            return Self::IDENTITY;
-        };
-        let zero = Scalar([0; 4]);
-        let Some(second) = terms.next() else {
-            return Self::public_msm(&zero, [first, (&Self::IDENTITY, &zero)]);
-        };
-        let Some(third) = terms.next() else {
-            return Self::public_msm(&zero, [first, second]);
-        };
-        let mut terms = [first, second, third]
-            .into_iter()
-            .chain(terms)
-            .map(|(point, scalar)| (point.0, scalar.0))
-            .peekable();
-        // Passes of at most `SUM_PASS` terms, each carrying the last one's sum
-        // as a term of scalar one, bound the scratch whatever the batch.
-        let size = terms.size_hint().0.min(super::SUM_PASS);
-        let mut pass = Vec::with_capacity(size.saturating_add(1));
-        let mut sum = None;
-        loop {
-            pass.clear();
-            pass.extend(sum.map(|point| (point, [1, 0, 0, 0])));
-            pass.extend(terms.by_ref().take(super::SUM_PASS));
-            let total = low::edwards25519_sum(&pass);
-            if terms.peek().is_none() {
-                return Self(total);
-            }
-            sum = Some(total);
-        }
+        super::sum_passes::<Self>(terms.into_iter())
     }
 
     /// `[scalar]B`, for the curve's base point `B`.
@@ -439,6 +401,40 @@ impl Point {
 fn merge_row(point: &mut [u64; 16], row: &[u64; 16], mask: u64) {
     for (out, word) in point.iter_mut().zip(row) {
         *out |= word & mask;
+    }
+}
+
+/// Each pass carries the last one's sum as a term of scalar one. The paired
+/// routine measured faster for one or two terms, and shared doublings for
+/// more. On x86_64 CPUs where `HaveAvx2::check_ed25519_verify` picks it, the
+/// paired routine is dalek's AVX2 port, which
+/// `quest/m4/verified/ed25519-avx2-verify.md` plans to prove; the proofs cover
+/// s2n-bignum's.
+impl super::SumPass for Point {
+    type Point = Self;
+    type Scalar = Scalar;
+    type Term = ([u64; 16], [u64; 4]);
+    type Sum = Self;
+
+    fn term(point: &Self, scalar: &Scalar) -> Self::Term {
+        (point.0, scalar.0)
+    }
+
+    fn carry(sum: &Self) -> Option<Self::Term> {
+        Some((sum.0, [1, 0, 0, 0]))
+    }
+
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "each index is below the length it matches"
+    )]
+    fn pass(terms: &[Self::Term]) -> Self {
+        match terms.len() {
+            0 => Self::IDENTITY,
+            1 => Self::public_msm(&[0; 4], [terms[0], (Self::IDENTITY.0, [0; 4])]),
+            2 => Self::public_msm(&[0; 4], [terms[0], terms[1]]),
+            _ => Self(low::edwards25519_sum(terms)),
+        }
     }
 }
 
@@ -571,6 +567,8 @@ impl Scalar {
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
+    use alloc::vec::Vec;
+
     use super::*;
 
     fn fe(hex: &str) -> Fe {

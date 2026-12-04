@@ -36,6 +36,10 @@ def core.result.Result.map {T E U F : Type _} (inst : core.ops.function.FnOnce F
 def core.slice.Slice.first {T : Type _} (s : Slice T) : Result (Option T) :=
   Std.Result.ok s.val.head?
 
+/-- `Option::as_ref`, whose reference Aeneas erases. -/
+def core.option.Option.as_ref {T : Type _} (o : Option T) : Result (Option T) :=
+  Std.Result.ok o
+
 /-- `Option<&T>::copied`, of a value Aeneas passes by copy already. -/
 def core.option.OptionShared0T.copied {T : Type _} (_ : core.marker.Copy T) (o : Option T) :
     Result (Option T) :=
@@ -368,3 +372,42 @@ records nothing. -/
 def core.fmt.Formatter.debug_c_like_enum_write_str (fmt : core.fmt.Formatter) (_names : Str)
     (_offset : Std.Usize) : Result (core.result.Result Unit core.fmt.Error × core.fmt.Formatter) :=
   Std.Result.ok (.Ok (), fmt)
+
+/-- `core::array::IntoIter<T, N>`: the elements not yet yielded, in order. -/
+structure core.array.iter.IntoIter (T : Type _) (N : Std.Usize) where
+  rest : List T
+
+/-- `<[T; N] as IntoIterator>::into_iter`: every element, in order. -/
+def Array.Insts.CoreIterTraitsCollectIntoIteratorTIntoIter.into_iter {T : Type _} {N : Std.Usize}
+    (a : Array T N) : Result (core.array.iter.IntoIter T N) :=
+  Std.Result.ok ⟨a.val⟩
+
+/-- `array::IntoIter::next`: the first element not yet yielded, and `None`
+from then on once there is none. -/
+def core.array.iter.IntoIter.Insts.CoreIterTraitsIteratorIterator.next {T : Type _} {N : Std.Usize}
+    (it : core.array.iter.IntoIter T N) : Result (Option T × core.array.iter.IntoIter T N) :=
+  match it.rest with
+  | [] => Std.Result.ok (none, it)
+  | x :: xs => Std.Result.ok (some x, ⟨xs⟩)
+
+/-- `<[T] as PartialEq<[U; N]>>::eq`: the slice compared with the whole
+array, as slices. -/
+def Slice.Insts.CoreCmpPartialEqArray.eq {T U : Type _} {N : Std.Usize}
+    (inst : core.cmp.PartialEq T U) (s : Slice T) (a : Array U N) : Result Bool :=
+  core.slice.cmp.PartialEqSlice.eq inst s a.to_slice
+
+/-- `Iterator::find_map`: `f` on each item in order until it gives `Some`,
+which it returns, or `None` once the items run out. -/
+def core.iter.traits.iterator.Iterator.find_map.default {Self B F Item : Type _}
+    (inst : core.iter.traits.iterator.Iterator Self Item)
+    (fnInst : core.ops.function.FnMut F Item (Option B)) (self : Self) (f : F) :
+    Result (Option B × Self) := do
+  let (o, self) ← inst.next self
+  match o with
+  | none => Std.Result.ok (none, self)
+  | some x =>
+    let (r, f) ← fnInst.call_mut f x
+    match r with
+    | some b => Std.Result.ok (some b, self)
+    | none => core.iter.traits.iterator.Iterator.find_map.default inst fnInst self f
+partial_fixpoint
