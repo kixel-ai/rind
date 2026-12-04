@@ -1075,8 +1075,8 @@ fn shift_in_word_mod(u: &mut [u64], w: u64, d: &[u64], v: u64) {
     // too large: a failing one bounds it by the quotient of the top three
     // words by d's top two, and a passing one shows it above that. D3
     // repeats the test only to skip adding back, which this always does.
-    let (_, over) = ((rem << 64) | u128::from(u0))
-        .overflowing_sub(u128::from(q).wrapping_mul(u128::from(d0)));
+    let (_, over) =
+        ((rem << 64) | u128::from(u0)).overflowing_sub(u128::from(q).wrapping_mul(u128::from(d0)));
     q = q.wrapping_sub(u64::from(over) & u64::from(rem >> 64 == 0));
 
     // (u2, u) -= q * d, then add d back if that went negative.
@@ -1313,13 +1313,22 @@ mod tests {
     #[test]
     fn word_recip() {
         let mut state = 0x243f_6a88_85a3_08d3u64;
-        let edges = [1 << 63, (1 << 63) + 1, u64::MAX, u64::MAX - 1, 0xc000_0000_0000_0000];
-        for a in edges.into_iter().chain(core::iter::repeat_with(|| {
-            state ^= state << 13;
-            state ^= state >> 7;
-            state ^= state << 17;
-            state | 1 << 63
-        }).take(10_000)) {
+        let edges = [
+            1 << 63,
+            (1 << 63) + 1,
+            u64::MAX,
+            u64::MAX - 1,
+            0xc000_0000_0000_0000,
+        ];
+        for a in edges.into_iter().chain(
+            core::iter::repeat_with(|| {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                state | 1 << 63
+            })
+            .take(10_000),
+        ) {
             let want = (u128::MAX / u128::from(a) - (1 << 64)) as u64;
             assert_eq!(low::word_recip(a), want, "{a:#x}");
         }
@@ -1333,9 +1342,27 @@ mod tests {
         const TOP: u64 = 1 << 63;
         const MAX: u64 = u64::MAX;
         for (u, w, d, want, why) in [
-            (vec![0, 0, 1], 0, vec![1, 0, TOP], vec![MAX, MAX, TOP - 1], "added back"),
-            (vec![0, 0, 1], 0, vec![0, MAX, TOP], vec![0, 1, TOP - 1], "refined"),
-            (vec![0, MAX, 0], 0, vec![1, 0, MAX], vec![0, 0, MAX], "carried back"),
+            (
+                vec![0, 0, 1],
+                0,
+                vec![1, 0, TOP],
+                vec![MAX, MAX, TOP - 1],
+                "added back",
+            ),
+            (
+                vec![0, 0, 1],
+                0,
+                vec![0, MAX, TOP],
+                vec![0, 1, TOP - 1],
+                "refined",
+            ),
+            (
+                vec![0, MAX, 0],
+                0,
+                vec![1, 0, MAX],
+                vec![0, 0, MAX],
+                "carried back",
+            ),
             (
                 vec![0xf3be_f760_2099_4439, 0x895d_6d4d_597a_8140],
                 0x827f_9413_51a8_0fcb,
@@ -1351,17 +1378,33 @@ mod tests {
                 "refined, then added back",
             ),
             (
-                vec![0x80e5_caa1_ad91_4adc, 0x0da3_bc5a_9882_b3dc, 0x8702_66c4_4155_d7ef],
+                vec![
+                    0x80e5_caa1_ad91_4adc,
+                    0x0da3_bc5a_9882_b3dc,
+                    0x8702_66c4_4155_d7ef,
+                ],
                 0x6bc1_5385_57e5_4acc,
                 vec![0, 0x2adf_559a_11cb_c288, 0x8702_66c4_4155_d7ef],
-                vec![0x6bc1_5385_57e5_4acc, 0xabc5_203b_bf5d_0d64, 0x69c6_cd84_c80c_c943],
+                vec![
+                    0x6bc1_5385_57e5_4acc,
+                    0xabc5_203b_bf5d_0d64,
+                    0x69c6_cd84_c80c_c943,
+                ],
                 "capped at u2 = d1",
             ),
             (
-                vec![0x713a_7600_51b4_3f2f, 0x38e3_a30e_bf56_7f42, 0xa86b_ef29_8999_18a7],
+                vec![
+                    0x713a_7600_51b4_3f2f,
+                    0x38e3_a30e_bf56_7f42,
+                    0xa86b_ef29_8999_18a7,
+                ],
                 MAX,
                 vec![0xb089_4f5a_fca7_cb5f, MAX, 0xa86b_ef29_8999_18a7],
-                vec![0x6112_9eb5_f94f_96bd, 0xc0b1_26a5_550c_73d0, 0x89bb_8161_d288_b092],
+                vec![
+                    0x6112_9eb5_f94f_96bd,
+                    0xc0b1_26a5_550c_73d0,
+                    0x89bb_8161_d288_b092,
+                ],
                 "capped, then refined",
             ),
         ] {
