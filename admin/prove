@@ -1849,6 +1849,9 @@ check_quote Xmd/Model items rind/src/mid/hash_to_curve.rs 'pub(crate) trait Xmd'
     'pub(crate) fn expand_message_xmd'
 check_quote SumPasses items rind/src/mid/mod.rs 'pub(crate) const SUM_PASS' 'pub(crate) trait SumPass' \
     'pub(crate) fn sum_passes'
+check_quote FrostSort items rind/src/high/frost.rs 'enum SuiteId {' 'fn compare<G: Group>(' \
+    'impl PartialEq for Identifier {' 'impl Ord for Identifier {' '    pub fn identifier(&self) -> Identifier {' \
+    '    fn split(&self)' 'impl<const N: usize> AsRef<[u8]> for Bytes<N> {' 'fn sorted('
 check_quote Portable/Compare items rind/src/low/portable/cpu.rs 'pub(in crate::low) fn ct_compare_bytes(' \
     'pub(in crate::low) fn ct_compare_16('
 check_quote Mcu/Sha256IramModel items rind/src/low/portable/sha256_iram.rs 'struct RoundConstants(' \
@@ -2109,6 +2112,22 @@ assembly=(
     --opaque 'crate::mid::p521::_::public_twin_multiply'
     --opaque 'crate::mid::p521::_::base_multiply'
     --opaque 'crate::mid::p521::_::multiply'
+    # FROST in every suite, from the dealer, keys, nonces, and packages. The
+    # standard library's sort stays opaque; `Rind/FrostSort.lean` models it.
+    --start-from crate::high::frost::deal
+    --start-from crate::high::frost::Identifier::new
+    --start-from crate::high::frost::PublicKey::new
+    --start-from crate::high::frost::PublicKey::verify
+    --start-from crate::high::frost::VssCommitment::new
+    --start-from crate::high::frost::SigningShare::from_scalar
+    --start-from crate::high::frost::SigningNonces::commit
+    --start-from crate::high::frost::SigningNonces::sign
+    --start-from crate::high::frost::Commitments::new
+    --start-from crate::high::frost::SigningPackage::new
+    --start-from crate::high::frost::SigningPackage::aggregate
+    --start-from crate::high::frost::SigningPackage::verify_share
+    --start-from crate::high::frost::SignatureShare::new
+    --opaque crate::high::frost::sorted
     # Aeneas's `Iterator` lacks the adapters the public sums' pass loop takes
     # generically; `Rind/SumPasses.lean` models it through `SumPass`.
     --opaque crate::mid::sum_passes

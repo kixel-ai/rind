@@ -476,3 +476,17 @@ def core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.all {T F :
     if b then core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.all inst it f
     else Std.Result.ok (false, it)
 partial_fixpoint
+
+/-- `slice::Iter::any`: whether `f` holds of some item not yet yielded,
+stopping after the first that does. -/
+def core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any {T F : Type _}
+    (inst : core.ops.function.FnMut F T Bool) (it : core.slice.iter.Iter T) (f : F) :
+    Result (Bool × core.slice.iter.Iter T) := do
+  let (o, it) ← core.slice.iter.IteratorSliceIter.next it
+  match o with
+  | none => Std.Result.ok (false, it)
+  | some x =>
+    let (b, f) ← inst.call_mut f x
+    if b then Std.Result.ok (true, it)
+    else core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any inst it f
+partial_fixpoint

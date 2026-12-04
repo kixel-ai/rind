@@ -445,6 +445,9 @@ pub(crate) struct Scalar(pub(crate) [u64; 4]);
 impl low::Zeroable for Scalar {}
 
 impl Scalar {
+    /// `1`.
+    pub(crate) const ONE: Self = Self([1, 0, 0, 0]);
+
     /// `L`, little-endian.
     const ORDER: [u64; 4] = [
         0x5812631a5cf5d3ed,

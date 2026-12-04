@@ -3,6 +3,7 @@ public import Rind.RistrettoSelect
 public import Aeneas
 public import Rind.Xmd.Model
 public import Rind.SumPasses
+public import Rind.FrostSort
 public import Rind.Aarch64.Types
 public import Rind.Aarch64.Neon
 public import Rind.Aarch64.PointSelectModel
@@ -67,6 +68,30 @@ def mid.sum_passes {S T2 P Sc T Sm : Type _} (SumPassInst : mid.SumPass S P Sc T
   rind.publicSum.Ops.sumPasses
     { next := iterInst.next, term := SumPassInst.term, carry := SumPassInst.carry,
       pass := SumPassInst.pass } terms
+
+/-- Whether a commitment's bytes hold an identifier: `Bytes::as_ref` panics
+past the array, and `Commitments::split` short of the identifier's 32 bytes. -/
+def high.frost.Commitments.holdsIdentifier (c : high.frost.Commitments) : Bool :=
+  32 ≤ c.bytes.len.val ∧ c.bytes.len.val ≤ 98
+
+/-- A commitment's identifier's place in `Identifier`'s order: its suite, then
+the integer it encodes, little-endian on the edwards25519 suites. -/
+def high.frost.Commitments.identifierKey (c : high.frost.Commitments) : Nat :=
+  let bytes := (c.bytes.bytes.val.take 32).map (·.val)
+  match c.suite with
+  | .Ed25519Sha512 => rind.frostSort.littleEndian bytes
+  | .Ristretto255Sha512 => 2 ^ 256 + rind.frostSort.littleEndian bytes
+  | .P256Sha256 => 2 * 2 ^ 256 + rind.frostSort.littleEndian bytes.reverse
+
+/-- `frost::sorted`, through `Rind.FrostSort`'s quoted model. -/
+def high.frost.sorted (commitments : Slice high.frost.Commitments) :
+    Result (core.result.Result (alloc.vec.Vec high.frost.Commitments) error.Error) := do
+  let sorted ← rind.frostSort.sorted high.frost.Commitments.holdsIdentifier
+    high.frost.Commitments.identifierKey commitments.val
+  match sorted with
+  | some l =>
+    if h : l.length ≤ Usize.max then ok (.Ok (alloc.vec.Vec.from l h)) else fail .panic
+  | none => ok (.Err (error.Error.KeyRejected error.KeyFormatError.DuplicateIdentifier))
 
 /-! s2n-bignum's routines, transliterated to inline assembly. -/
 
