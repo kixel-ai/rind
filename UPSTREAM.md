@@ -225,7 +225,7 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 
 - **Breaks:** a trait with an auto trait (`Send`, `Sync`, `Unpin`, `UnwindSafe`, `RefUnwindSafe`) among its supertraits needs that auto trait's built-in impl wherever the translation instantiates it at a concrete type, and Aeneas stops there with ``Unhandled `BuiltinOrAuto` for trait``. ML-KEM's `Params`, `FixedArray`, and `Vector` require all five, so the translation cannot reach `MlKem768`'s `Params` impl or `[Poly; 3]`'s `Vector` impl.
 - **Reproduce:** add `--start-from '{impl crate::mid::mlkem::Params for crate::mid::mlkem::MlKem768}::keygen'` to `admin/prove`'s x86_64 translation.
-- **Workaround:** `admin/prove` starts ML-KEM's construction translation from `DecapKey::keygen_mitigated` on aarch64 and from the generic `DecapKey::decaps_mitigated`, `DecapKey::parse_mitigated`, `EncapKey::parse_mitigated`, and `EncapKey::encaps_mitigated` on both assembly targets. These methods take the `Params` instance as an argument.
+- **Workaround:** `admin/prove` starts ML-KEM's construction translation from the generic `DecapKey::keygen_mitigated`, `DecapKey::decaps_mitigated`, `DecapKey::parse_mitigated`, `EncapKey::parse_mitigated`, and `EncapKey::encaps_mitigated` on both assembly targets. These methods take the `Params` instance as an argument.
 - **Reported:** no.
 - **Goes when:** Aeneas translates built-in auto-trait impls, as unit instances; the proofs may then start from the impls.
 
@@ -244,6 +244,14 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 - **Workaround:** `admin/prove` renames the second to `markerCopyInst1` with `sed`.
 - **Reported:** [AeneasVerif/aeneas#1051](https://github.com/AeneasVerif/aeneas/issues/1051), also reported as [#1245](https://github.com/AeneasVerif/aeneas/issues/1245); the open [#1142](https://github.com/AeneasVerif/aeneas/pull/1142) would fix both.
 - **Goes when:** Aeneas names the clauses apart.
+
+### Aeneas declares a generic impl's parameter at any universe
+
+- **Breaks:** Aeneas declares the type parameter of a generic trait impl, such as `high::asn1`'s `Type` impls for `Option<T>` and `Context<T>`, as `{T : Type _}`, but the impl's `from_bytes`, a trait default whose body binds a `Parser` in `Type`, fixes the universe at 0, and Lean refuses the mismatch.
+- **Reproduce:** `admin/prove lean`'s DER translation without the rewrite fails in `Der/Funs.lean`.
+- **Workaround:** `admin/prove` writes `Type` for `Type _` in the DER translation with `sed`; every type it reaches is in `Type`.
+- **Reported:** no.
+- **Goes when:** Aeneas fixes the universe a trait default's body needs.
 
 ### Lean cannot compile P-384's comb as one literal
 
