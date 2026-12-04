@@ -330,8 +330,8 @@ those inputs, in any worktree, restores in under a second.
   loop branches, the prologue and the pop that reads the saved registers
   and jumps to the caller. For all three routines the public inputs are
   the code, state and message addresses, block count, incoming stack
-  pointer and caller's return address. Two calls agreeing on these inputs
-  have identical traces through return, including the aligned NEON frame
+  pointer and caller's return address. Two calls to the same routine
+  agreeing on these inputs emit identical traces, including the aligned NEON frame
   accesses, the pop's stack read and the final jump destination.
   `Rind/Armv7/Sha256Entry.lean` restates the three about
   `sha256_compress_hw`, `sha256_compress_neon`, and `sha256_compress_nohw`,
