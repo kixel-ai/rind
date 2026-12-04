@@ -16,7 +16,7 @@ Decided 2026-12-04 (maintainer, `/quest-plan`): ✅ run `nanoda_bin` and `con-ro
 
 ## Waiting
 
-- con-ron: The Lean 4.36.0 bundle declines any export that needs a custom axiom. `--trusted` declines too, and `--pins` replaces the built-in `Nat` operation pins. Run `nix develop .#prove --command quest gate bash admin/external-kernel-fixtures` to reproduce the decline (exit 2) after both kernels accept a clean proof and reject `KernelReplayFixture`. The checker needs a supported way to check the types of explicitly permitted custom axioms and the declarations that depend on them in verified mode.
+- con-ron: The Lean 4.36.0 bundle declines any export that needs a custom axiom. `--trusted` declines too, and `--pins` replaces the built-in `Nat` operation pins. Run `nix develop .#prove --command quest gate admin/external-kernel-fixtures` to reproduce the decline (exit 2) after both kernels accept a clean proof and reject `KernelReplayFixture`. The checker needs a verified mode that admits explicitly permitted custom axioms after checking their types, then checks the declarations that depend on them.
 
 ## Related
 
