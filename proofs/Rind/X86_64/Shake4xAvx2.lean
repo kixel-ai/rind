@@ -896,7 +896,7 @@ theorem shake256_spec {P : Usize} (inputs : Std.Array (Std.Array (Slice U8) P) 4
     hrck _ (by decide : 18 < 24), hrck _ (by decide : 19 < 24), hrck _ (by decide : 20 < 24),
     hrck _ (by decide : 21 < 24), hrck _ (by decide : 22 < 24), hrck _ (by decide : 23 < 24),
     ← keccak24_eq]
-  simp only [idx25_0, idx25_1, idx25_2, idx25_3, transpose_make, bind_ok, bind_tc_ok]
+  simp only [idx25_0, idx25_1, idx25_2, idx25_3, transpose_make, bind_ok]
   step as ⟨o0, back0, ho0, hback0⟩
   step as ⟨x0, hx0⟩
   step with store_spec as ⟨y0, hy0⟩

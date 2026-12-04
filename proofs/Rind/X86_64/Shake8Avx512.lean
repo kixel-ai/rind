@@ -409,7 +409,7 @@ theorem shake256_spec {P : Usize} (inputs : Std.Array (Std.Array (Slice U8) P) 8
   step with rounds_spec S0 rc hrc { start := 0#usize, «end» := 24#usize }
     (vecs fun i => keccak 0 (S0 i)) (by decide) (by decide) rfl as ⟨v4, hv4⟩
   subst hv4
-  simp only [idxv_0, idxv_1, idxv_2, idxv_3, transpose_make, bind_ok, bind_tc_ok]
+  simp only [idxv_0, idxv_1, idxv_2, idxv_3, transpose_make, bind_ok]
   step as ⟨o0, back0, ho0, hback0⟩
   step as ⟨x0, hx0⟩
   step as ⟨e0, he0⟩
