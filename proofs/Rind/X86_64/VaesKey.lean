@@ -152,10 +152,11 @@ theorem avx512_new_tables (h : U128) (hw : low.x86_64.cpu.HaveAesHardware)
       low.x86_64.ghash.GhashTableAvx512.new.closure.Insts.CoreOpsFunctionFnOnceTupleLazyVgKey
       zen5 token = ok vg) :
     ∃ t, low.x86_64.ghash.GhashTableAvx512.new h hw token = ok t ∧
-      Avx512Powers (toPoly h.bv) t ∧ TableFor (toPoly h.bv) t.clmul := by
+      Avx512Powers (toPoly h.bv) t ∧ TableFor (toPoly h.bv) t.clmul ∧
+      t.zen5 = zen5 ∧ t.vg = vg := by
   obtain ⟨s, hp, hs⟩ := avx512_powers h token
   obtain ⟨clmul, hc, htable⟩ := clmul_from_powers_spec _ _ _ hw (by decide) hs
-  refine ⟨{ clmul, vaes := VaesKernel.new h (.Avx512 token), vg, zen5, token }, ?_, ⟨s, hp, hs⟩, htable⟩
+  refine ⟨{ clmul, vaes := VaesKernel.new h (.Avx512 token), vg, zen5, token }, ?_, ⟨s, hp, hs⟩, htable, rfl, rfl⟩
   simp only [low.x86_64.ghash.GhashTableAvx512.new, VaesKernel.avx512, bind_ok, hp, hc, hzen, hvg]
 
 /-- The AVX2 constructor supplies the PCLMULQDQ powers and the key layout

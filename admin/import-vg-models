@@ -41,6 +41,10 @@ ROOTS = [
 ] + [
     # The specs whose functions rind's axioms about VG's routines state.
     "VerifiedGarbage.Spec.ChaCha20Poly1305",
+    # The prepared AES-GCM contracts and the interpretation of GHASH as
+    # polynomial multiplication, used to relate VG's spec to Vale's.
+    "VerifiedGarbage.Spec.Gcm.Prepared",
+    "VerifiedGarbage.Proof.Gcm.Poly",
     "VerifiedGarbage.Spec.MlKem",
     "VerifiedGarbage.Spec.Rsa.PrivatePrecompute",
     # FIPS 204, which admin/spec-tests runs and rind's ML-DSA theorems are
@@ -100,6 +104,11 @@ ROOTS = [
 # costs `vg-print` nothing measurable. VG's own port (`7f919263`, its first
 # commit on 4.36) is past REV, so the re-pin onto it deletes this.
 PATCHES = {
+    "VerifiedGarbage.Proof.Gcm.Poly": [
+        (r"  have := congrArg \(coeff · i\) h\n  simp only \[coeff_gp\] at this\n  exact bit_inj this",
+         "  apply bit_inj\n  rw [← coeff_gp, ← coeff_gp, h]"),
+        (r"\A", "-- Modified by rind: admin/import-vg-models rewrites via coeff_gp directly.\n"),
+    ],
     "VerifiedGarbage.Proof.Framework.CodeOnce": [
         (r"withPtrEqDecEq (?=[a-z])", "withPtrEqDecEq (fun _ _ k _ => k ()) (fun _ _ _ _ => rfl) "),
         # Apache-2.0's notice that the file changed.

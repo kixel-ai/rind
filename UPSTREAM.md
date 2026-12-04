@@ -69,6 +69,14 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 - **Reported:** no; verified-garbage requires Rust 1.95, so this is rind's MSRV, not its bug.
 - **Goes when:** rind's MSRV reaches Rust 1.95.
 
+### verified-garbage's polynomial coefficient projection on Lean 4.36
+
+- **Breaks:** at the pinned verified-garbage revision, `Proof/Gcm/Poly.lean` fails to elaborate `congrArg (coeff · i) h` in `gp_ext` with rind's Lean and Mathlib versions.
+- **Reproduce:** import `VerifiedGarbage.Proof.Gcm.Poly` at `0aa40d6c21fd02943fe5b38a5b69b6213d07764d` without rind's import patch and build with `nix develop .#prove`.
+- **Workaround:** `admin/import-vg-models` rewrites the bit equality using `bit_inj` and `coeff_gp` directly, preserving the theorem statement.
+- **Reported:** no.
+- **Goes when:** the pinned module builds with rind's Lean and Mathlib versions.
+
 ### No AddressSanitizer runtime for 32-bit ARM Linux
 
 - **Breaks:** rustc accepts `-Zsanitizer=address` for `armv7-unknown-linux-gnueabihf` since [rust-lang/rust#155571](https://github.com/rust-lang/rust/pull/155571), but no `rust-std` for the target ships the ASan runtime, since bootstrap's `supported_sanitizers` lists none for it, so the link fails on the missing `librustc-nightly_rt.asan.a`.
