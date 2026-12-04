@@ -95,31 +95,70 @@ private theorem pair_ghash (h c x y : BitVec 128) :
   simpa only [tailInputs, List.map_cons, List.map_nil, sumPow_cons, sumPow_nil, List.length_cons,
     List.length_nil, Nat.reduceAdd, add_zero, toPoly_xor] using (sumPow_tailInputs (toPoly h) c [x, y] (by simp))
 
-/-- The last pair adds its GHASH contribution to the products already in
-the three accumulators. One reduction serves the whole sum. -/
-theorem ghash_two_blocks_pending (s : Rind.X86_64.State) (h c x y : BitVec 128)
-    (hx : s.vg.lane .xmm12 0 = c ^^^ x) (hy : s.vg.lane .xmm12 1 = y)
-    (hh₀ : s.vg.lane .xmm2 0 = pw h 2) (hh₁ : s.vg.lane .xmm2 1 = pw h 1) :
+/-- The last vector adds both lane products to the pending GHASH products.
+One reduction serves the whole sum, including when the upper lane is zero. -/
+theorem ghash_vector_pending (s : S) :
     ∃ out,
       execBlock Rind.X86_64.isa (EncUpdate.ghashMulOneVecUnreduced ++ EncUpdate.reduction) s =
         some (out, [.addr 0]) ∧ Keeps s out ∧ out.vg.mem = s.vg.mem ∧
-      toPoly (out.vg.lane .xmm1 0) =
-        toPoly (foldLane (s.vg.lane .xmm5 0) (s.vg.lane .xmm6 0) (s.vg.lane .xmm7 0) ^^^
-          foldLane (s.vg.lane .xmm5 1) (s.vg.lane .xmm6 1) (s.vg.lane .xmm7 1)) +
-        ghashPoly (toPoly h) (toPoly c) [toPoly x, toPoly y] := by
+      out.vg.lane .xmm1 0 =
+        (foldLane (s.vg.lane .xmm5 0) (s.vg.lane .xmm6 0) (s.vg.lane .xmm7 0) ^^^
+          foldLane (s.vg.lane .xmm5 1) (s.vg.lane .xmm6 1) (s.vg.lane .xmm7 1)) ^^^
+        (mulModel (s.vg.lane .xmm12 0) (s.vg.lane .xmm2 0) ^^^
+          mulModel (s.vg.lane .xmm12 1) (s.vg.lane .xmm2 1)) := by
   obtain ⟨acc, he, keep, mem, lanesEq⟩ := mul_one_vec_run s
   obtain ⟨out, he', keep', mem', hr⟩ := reduction_run acc
   refine ⟨out, execBlock_app he he', keep.trans keep', mem'.trans mem, ?_⟩
   obtain ⟨hl₀, hm₀, hh₀'⟩ := lanesEq 0 (by decide)
   obtain ⟨hl₁, hm₁, hh₁'⟩ := lanesEq 1 (by decide)
   rw [hr, ← foldLane_eq, ← foldLane_eq, hl₀, hm₀, hh₀', hl₁, hm₁, hh₁']
-  simp only [hx, hy, hh₀, hh₁, BitVec.xor_assoc (s.vg.lane .xmm6 _), foldLane_xor]
+  simp only [BitVec.xor_assoc (s.vg.lane .xmm6 _), foldLane_xor]
   have product (b p : BitVec 128) :
       foldLane (rind.simd.clmul (lo b) (lo p)) (rind.simd.clmul (hi b) (lo p) ^^^
         rind.simd.clmul (lo b) (hi p)) (rind.simd.clmul (hi b) (hi p)) = mulModel b p := lane_mul b p
   rw [product, product]
-  rw [show ∀ a b c d : BitVec 128, (a ^^^ b) ^^^ (c ^^^ d) = (a ^^^ c) ^^^ (b ^^^ d) by
-      intros; ac_rfl, toPoly_xor, toPoly_xor (mulModel _ _) (mulModel _ _),
+  ac_rfl
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 500000 in
+/-- A one-block tail contributes its ciphertext and the carried hash. -/
+theorem ghash_one_block_pending (s : S) (h c x : Quad32)
+    (hx : s.vg.lane .xmm12 0 = c ^^^ x) (hz : s.vg.lane .xmm12 1 = 0#128)
+    (hh : s.vg.lane .xmm2 0 = pw h 1) :
+    ∃ out,
+      execBlock I (EncUpdate.ghashMulOneVecUnreduced ++ EncUpdate.reduction) s =
+        some (out, [.addr 0]) ∧ Keeps s out ∧ out.vg.mem = s.vg.mem ∧
+      toPoly (out.vg.lane .xmm1 0) =
+        toPoly (foldLane (s.vg.lane .xmm5 0) (s.vg.lane .xmm6 0) (s.vg.lane .xmm7 0) ^^^
+          foldLane (s.vg.lane .xmm5 1) (s.vg.lane .xmm6 1) (s.vg.lane .xmm7 1)) +
+        ghashPoly (toPoly h) (toPoly c) [toPoly x] := by
+  obtain ⟨out, he, hk, hm, hv⟩ := ghash_vector_pending s
+  refine ⟨out, he, hk, hm, ?_⟩
+  have hz' : mulModel 0#128 (s.vg.lane .xmm2 1) = 0#128 := by
+    have left (a : BitVec 64) : rind.simd.clmul 0#64 a = 0#128 :=
+      toPoly_inj (by rw [toPoly_clmul, toPoly_zero', zero_mul, toPoly_zero'])
+    have right : rind.simd.clmul c64 0#64 = 0#128 :=
+      toPoly_inj (by rw [toPoly_clmul, toPoly_zero', mul_zero, toPoly_zero'])
+    simp only [mulModel, show lo 0#128 = 0#64 from rfl, show hi 0#128 = 0#64 from rfl,
+      show swap 0#128 = 0#128 from rfl, BitVec.xor_zero, left, right]
+  rw [hv, hx, hz, hh, hz', BitVec.xor_zero, toPoly_xor,
+    mul_data _ _ _ (small_gPower _ (small_toPoly h) 1) (pw_spec h 1 (by decide)),
+    gPower_one, toPoly_xor c x, ghashPoly_cons, ghashPoly_nil]
+
+/-- The last two blocks advance GHASH from the supplied accumulator, adding
+their contribution to any pending products from the preceding four blocks. -/
+theorem ghash_two_blocks_pending (s : S) (h c x y : Quad32)
+    (hx : s.vg.lane .xmm12 0 = c ^^^ x) (hy : s.vg.lane .xmm12 1 = y)
+    (hh₀ : s.vg.lane .xmm2 0 = pw h 2) (hh₁ : s.vg.lane .xmm2 1 = pw h 1) :
+    ∃ out, execBlock I (EncUpdate.ghashMulOneVecUnreduced ++ EncUpdate.reduction) s =
+        some (out, [.addr 0]) ∧ Keeps s out ∧ out.vg.mem = s.vg.mem ∧
+      toPoly (out.vg.lane .xmm1 0) =
+        toPoly (foldLane (s.vg.lane .xmm5 0) (s.vg.lane .xmm6 0) (s.vg.lane .xmm7 0) ^^^
+          foldLane (s.vg.lane .xmm5 1) (s.vg.lane .xmm6 1) (s.vg.lane .xmm7 1)) +
+        ghashPoly (toPoly h) (toPoly c) [toPoly x, toPoly y] := by
+  obtain ⟨out, he, hk, hm, hv⟩ := ghash_vector_pending s
+  refine ⟨out, he, hk, hm, ?_⟩
+  rw [hv, hx, hy, hh₀, hh₁, toPoly_xor, toPoly_xor (mulModel _ _) (mulModel _ _),
     mul_data _ _ _ (small_gPower _ (small_toPoly h) 2) (pw_spec h 2 (by decide)),
     mul_data _ _ _ (small_gPower _ (small_toPoly h) 1) (pw_spec h 1 (by decide)), pair_ghash]
 

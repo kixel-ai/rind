@@ -12,6 +12,34 @@ private def pairOffset (j : Nat) : Int := 32 * (j : Int)
 private theorem load256 (s : G) (a : Addr) (h : InRegions (s.rd ++ s.wr) a 32) :
     s.load256 a = some (s.mem.readW a 256) := by simp [State.load256, h]
 
+/-- After encryption stores its first eight blocks, the input advances to
+the next batch and the output stays put for the delayed GHASH read. -/
+theorem first_bulk_advance (s : S) :
+    ∃ out, execBlock I (EncUpdate.vaesencLoopFirst4Vecs_1.drop 12) s = some (out, []) ∧
+      out.vg.gpr .rdi = s.vg.gpr .rdi + 128#64 ∧ out.vg.gpr .rdx = s.vg.gpr .rdx - 128#64 ∧
+      (∀ r, r ≠ .rdi → r ≠ .rdx → out.vg.gpr r = s.vg.gpr r) ∧
+      out.vg.mem = s.vg.mem ∧ out.vg.rd = s.vg.rd ∧ out.vg.wr = s.vg.wr ∧
+      out.vg.xmm = s.vg.xmm ∧ out.vg.ymmHi = s.vg.ymmHi ∧
+      out.vg.mxcsr = s.vg.mxcsr ∧ out.lo = s.lo ∧
+      out.vg.cf = some (decide ((s.vg.gpr .rdx - 128#64).toNat < 127)) ∧
+      out.vg.zf = some ((s.vg.gpr .rdx - 128#64) == 127#64) := by
+  refine ⟨?_, ?_, ?_⟩
+  pick_goal 2
+  · run_block [EncUpdate.vaesencLoopFirst4Vecs_1, List.drop_succ_cons, List.drop_zero, readSrc, srcAddrs,
+      execAlu, gpr_setReg, gpr_arithFlags, reduceCtorEq, ite_false, ite_true]
+    rfl
+  · refine ⟨?_, ?_, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_, ?_⟩
+    · change s.vg.gpr .rdi - (-128#64) = s.vg.gpr .rdi + 128#64
+      bv_omega
+    · change s.vg.gpr .rdx + (-128#64) = s.vg.gpr .rdx - 128#64
+      rw [BitVec.sub_eq_add_neg]
+    · intro r h₁ h₂
+      simp only [gpr_setReg, gpr_arithFlags, h₁, h₂, ite_false]
+    · change some (decide ((s.vg.gpr .rdx + (-128#64)).toNat < 127)) = _
+      rw [BitVec.sub_eq_add_neg]
+    · change some (((s.vg.gpr .rdx + (-128#64)) - 127#64) == 0) = _
+      rw [cmp_eq, BitVec.sub_eq_add_neg]
+
 private theorem first_bulk_keys (s : S)
     (h : ∀ j < 4, InRegions (s.vg.rd ++ s.vg.wr) (s.vg.ea (m .rdi (pairOffset j))) 32) :
     ∃ out, execBlock I (EncUpdate.vaesencLoopFirst4Vecs_1.take 4) s =

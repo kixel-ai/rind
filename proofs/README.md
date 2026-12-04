@@ -2194,13 +2194,18 @@ BoringSSL updates' GCTR, GHASH, and counter preservation as hypotheses.
 `Rind/X86_64/AesGcmAvx2Reduce.lean` proves `hash_last_bulk_ghash`, the
 encrypting kernel's final eight-block GHASH step from the supplied
 accumulator. `first_bulk_gctr` in `Rind/X86_64/AesGcmAvx2Cipher.lean` proves
-the eight-block GCTR store of the initial encrypting batch.
+the eight-block GCTR store of the initial encrypting batch, and
+`first_bulk_advance` proves its pointer and remaining-length updates.
 `Rind/X86_64/AesGcmAvx2Rounds.lean` and `AesGcmAvx512Rounds.lean` prove
 both widths' counter and key setup after the stack save, their bulk counter
 batches, and the initial and tail AES schedule loops for all three key sizes.
+`AesGcmAvx2Rounds` also proves the conditional AES-192 and AES-256 bulk
+round prefixes and tail counter setup. `AesGcmAvx2Tail` proves the final
+one- and two-block GCTR stores and their GHASH contribution, including
+products already pending from the four-block tail.
 `Rind/X86_64/AesGcmAvx512Tail.lean` proves the partial-vector masks and
-ciphertext store, ciphertext padding for GHASH, and the vector products
-and reduction shared by the two tails.
+ciphertext store, the masked ciphertext and power loads for GHASH, and the
+vector products and reduction shared by the two tails.
 `Rind/X86_64/VaesUpdateAbi.lean` proves the common stack save and each
 epilogue's accumulator store and stack restore.
 [The VAES quest](/quest/m4/verified/aes-gcm-x86-vaes.md) covers the full

@@ -218,11 +218,12 @@ private theorem vz_set3 (s : G) (r : VReg) (a b c d : Quad32) :
 
 private theorem last_round (s : S) :
     ∃ out, execBlock I [.zv (.bin .vaesenclast r0 r0 r14)] s = some (out, []) ∧
-      Keeps s out ∧ out.k = s.k ∧ out.vg.mem = s.vg.mem ∧ ∀ i < 4,
-        out.vg.vz r0 i = subBytes (shiftRows (s.vg.vz r0 i)) ^^^ s.vg.vz r14 i := by
+      Keeps s out ∧ out.k = s.k ∧ out.vg.mem = s.vg.mem ∧
+      (∀ r ≠ r0, ∀ i, out.vg.vz r i = s.vg.vz r i) ∧
+      ∀ i < 4, out.vg.vz r0 i = subBytes (shiftRows (s.vg.vz r0 i)) ^^^ s.vg.vz r14 i := by
   let op := Rind.X86_64.ZVOp.bin .vaesenclast r0 r0 r14
   refine ⟨{ s with vg := op.exec s.vg }, rfl, ⟨rfl, zvexec_gpr _ _, zvexec_rd _ _, zvexec_wr _ _,
-    zvexec_mxcsr _ _⟩, rfl, zvexec_mem _ _, ?_⟩
+    zvexec_mxcsr _ _⟩, rfl, zvexec_mem _ _, fun r hr i => vz_set_ne _ hr _ _ _ _ i, ?_⟩
   intro i hi
   interval_cases i <;> simp only [op, Rind.X86_64.ZVOp.exec, vz_set0, vz_set1, vz_set2, vz_set3]
   all_goals exact vaes.aesenclast_eq _ _
@@ -232,6 +233,7 @@ private theorem read_xor (s : S) (input : BitVec 512)
     ∃ out, execBlock I [.vmovdqu8LoadZ r1 .k1 (m .rdi 0), .zv (.bin .vpxord r0 r0 r1)] s =
         some (out, [.addr (s.vg.ea (m .rdi 0)), .addr (s.k .k1)]) ∧
       Keeps s out ∧ out.k = s.k ∧ out.vg.mem = s.vg.mem ∧ Rind.X86_64.zval out.vg r1 = input ∧
+      (∀ r ≠ r0, r ≠ r1 → ∀ i, out.vg.vz r i = s.vg.vz r i) ∧
       ∀ i < 4, out.vg.vz r0 i = s.vg.vz r0 i ^^^ input.extractLsb' (128 * i) 128 := by
   let a := { s with vg := Rind.X86_64.setZv s.vg r1 input }
   let op := Rind.X86_64.ZVOp.bin .vpxord r0 r0 r1
@@ -242,9 +244,11 @@ private theorem read_xor (s : S) (input : BitVec 512)
   have preserved (i : Nat) : out.vg.vz r1 i = a.vg.vz r1 i := by
     exact vz_set_ne _ (show r1 ≠ r0 by decide) _ _ _ _ _
   refine ⟨out, execBlock_app (load_masked_run s r1 _ input rd) run, ha.trans hb, rfl,
-    zvexec_mem a.vg op, ?_, ?_⟩
+    zvexec_mem a.vg op, ?_, ?_, ?_⟩
   · simp only [Rind.X86_64.zval, preserved, a, Rind.X86_64.setZv, vz_set0, vz_set1, vz_set2, vz_set3]
     exact rind.x86_64.ofLanes128_lane128 input
+  · intro r h₀ h₁ i
+    simp (disch := reg_ne) only [out, op, a, Rind.X86_64.ZVOp.exec, Rind.X86_64.setZv, vz_set_ne]
   · intro i hi
     interval_cases i <;> simp (disch := reg_ne) only [out, op, a, Rind.X86_64.ZVOp.exec,
       Rind.X86_64.setZv, vz_set0, vz_set1, vz_set2, vz_set3, vz_set_ne, zbin_pxord, eval_pxor]
@@ -282,14 +286,15 @@ theorem partial_cipher (s : S) (n : Nat) (hn : n ≤ 64)
       execBlock I (DecUpdate.vaesencLoopTailPartialvec_1.take 4) s =
         some (out, [.addr src, .addr (s.k .k1), .addr dst, .addr (s.k .k1)]) ∧
       Keeps s out ∧ out.k = s.k ∧ Rind.X86_64.zval out.vg r0 = result ∧ Rind.X86_64.zval out.vg r1 = input ∧
-      out.vg.mem = fun x =>
-        if (x - dst).toNat < n then result.extractLsb' (8 * (x - dst).toNat) 8 else s.vg.mem x := by
+      (out.vg.mem = fun x =>
+        if (x - dst).toNat < n then result.extractLsb' (8 * (x - dst).toNat) 8 else s.vg.mem x) ∧
+      ∀ r ≠ r0, r ≠ r1 → ∀ i < 4, out.vg.vz r i = s.vg.vz r i := by
   intro src dst input lane result
-  obtain ⟨a, enc, ka, amask, amem, alane⟩ := last_round s
+  obtain ⟨a, enc, ka, amask, amem, aframe, alane⟩ := last_round s
   have asrc : a.vg.ea (m .rdi 0) = src := by simp only [State.ea, ka.gpr, src]
   have read : a.vg.loadMasked512B (a.vg.ea (m .rdi 0)) (a.k .k1) = some input := by
     rw [amask, hm, load_partial _ _ n hn (by rw [ka.rd, ka.wr, asrc]; exact hr), asrc, amem]
-  obtain ⟨b, xor, kb, bmask, bmem, source, blane⟩ := read_xor a input read
+  obtain ⟨b, xor, kb, bmask, bmem, source, bframe, blane⟩ := read_xor a input read
   have kab := ka.trans kb
   have bdst : b.vg.ea (m .rsi 0) = dst := by simp only [State.ea, kab.gpr, dst]
   have bout : Rind.X86_64.zval b.vg r0 = result := by
@@ -300,8 +305,13 @@ theorem partial_cipher (s : S) (n : Nat) (hn : n ≤ 64)
   have run := execBlock_app (execBlock_app enc xor) save
   rw [asrc, amask, bdst, bmask, amask] at run
   refine ⟨out, run, run, kab.trans kout, cmask.trans (bmask.trans amask),
-    (vec _).trans bout, (vec _).trans source, ?_⟩
-  rw [mem, bdst, bout, bmem, amem]
+    (vec _).trans bout, (vec _).trans source, ?_, ?_⟩
+  · rw [mem, bdst, bout, bmem, amem]
+  · intro r h₀ h₁ i hi
+    have eq := congrArg (fun v => lane128 v i) (vec r)
+    change lane128 (ofLanes128 (out.vg.vz r)) i = lane128 (ofLanes128 (b.vg.vz r)) i at eq
+    rw [lane128_ofLanes128 _ _ hi, lane128_ofLanes128 _ _ hi] at eq
+    exact eq.trans ((bframe r h₀ h₁ i).trans (aframe r h₀ i))
 
 private abbrev r4 : VReg := .lo .xmm4
 private abbrev r5 : VReg := .lo .xmm5
@@ -310,6 +320,95 @@ private abbrev r30 : VReg := .hi .xmm30
 private abbrev r31 : VReg := .hi .xmm31
 
 private def reduceTail (s : G) (i : Nat) : Quad32 := foldLane (s.vz r4 i) (s.vz r5 i) (s.vz r6 i)
+
+/-- The instructions between the masked output store and the tail products. -/
+def partialHashInputs (ENC : Bool) : List Ins :=
+  if ENC then (EncUpdate.vaesencLoopTailPartialvec_1.drop 4).take 4
+  else (DecUpdate.vaesencLoopTailPartialvec_1.drop 4).take 3
+
+private abbrev r8 : VReg := .lo .xmm8
+private abbrev r10 : VReg := .lo .xmm10
+
+/-- The masked tail reads only the powers for live blocks. The encrypting
+tail masks its ciphertext before hashing, and the decrypting tail reuses
+the already-masked ciphertext load. Both carry the GHASH accumulator in. -/
+theorem partial_hash_inputs (ENC : Bool) (s : S) (n : Nat) (hn : n ≤ 64)
+    (hm : s.k .k2 = bytePrefixMask n)
+    (hr : InRegions (s.vg.rd ++ s.vg.wr) (s.vg.ea (m .r8 0)) n)
+    (hb : ∀ i < 4, s.vg.vz r8 i = 0x000102030405060708090a0b0c0d0e0f#128) :
+    let a := s.vg.ea (m .r8 0)
+    let p := Mem.readW (fun x => if (x - a).toNat < n then s.vg.mem x else 0) a 512
+    let ct := if ENC then Rind.X86_64.zval s.vg r0 &&& Rind.X86_64.byteMask (s.k .k1)
+      else Rind.X86_64.zval s.vg r1
+    ∃ out, execBlock I (partialHashInputs ENC) s = some (out, [.addr a, .addr (s.k .k2)]) ∧
+      Keeps s out ∧ out.vg.mem = s.vg.mem ∧ out.k = s.k ∧
+      (∀ i, reduceTail out.vg i = reduceTail s.vg i ∧ out.vg.vz r31 i = s.vg.vz r31 i) ∧
+      ∀ i < 4, out.vg.vz r0 i = reverseBytesQuad32 (ct.extractLsb' (128 * i) 128) ^^^ s.vg.vz r10 i ∧
+        out.vg.vz r30 i = p.extractLsb' (128 * i) 128 := by
+  intro a p ct
+  let powered : S := { s with vg := Rind.X86_64.setZv s.vg r30 p }
+  let masked : S := { powered with vg := Rind.X86_64.setZv powered.vg r1 ct }
+  let inputs := if ENC then masked else powered
+  let lane := fun i => reverseBytesQuad32 (ct.extractLsb' (128 * i) 128)
+  let shuffled : S := { inputs with vg := inputs.vg.setVz r0 (lane 0) (lane 1) (lane 2) (lane 3) }
+  let term := fun i => lane i ^^^ s.vg.vz r10 i
+  let out : S := { shuffled with vg := shuffled.vg.setVz r0 (term 0) (term 1) (term 2) (term 3) }
+  have load : s.vg.loadMasked512B a (s.k .k2) = some p := by
+    rw [hm, load_partial _ _ _ hn hr]
+  have hread : execBlock I [.vmovdqu8LoadZ r30 .k2 (m .r8 0)] s =
+      some (powered, [.addr a, .addr (s.k .k2)]) := by
+    run_block [show s.vg.ea (m .r8 0) = a from rfl, load]
+    rfl
+  have hmask : execBlock I (if ENC then [.vmovdqu8MovZ r1 r0 .k1] else []) powered =
+      some (inputs, []) := by
+    cases ENC
+    · rfl
+    · simp only [ite_true, inputs, masked, powered, ct]
+      run_block
+      congr 2
+  have lane1 : ∀ i < 4, inputs.vg.vz r1 i = ct.extractLsb' (128 * i) 128 := by
+    intro i hi
+    cases ENC
+    · change (Rind.X86_64.setZv s.vg r30 p).vz r1 i = lane128 (ofLanes128 (s.vg.vz r1)) i
+      simp (disch := reg_ne) only [Rind.X86_64.setZv, vz_set_ne, lane128_ofLanes128 _ _ hi]
+    · interval_cases i <;>
+        simp only [inputs, masked, Rind.X86_64.setZv, ite_true, vz_set0, vz_set1, vz_set2, vz_set3]
+  have keepLane (r : VReg) (h₁ : r ≠ r1) (h₃₀ : r ≠ r30) (i : Nat) :
+      inputs.vg.vz r i = s.vg.vz r i := by
+    cases ENC <;> simp (disch := reg_ne) only [inputs, masked, powered,
+      Rind.X86_64.setZv, vz_set_ne, Bool.false_eq_true, ite_false, ite_true]
+  have hshuf : execBlock I [.zv (.bin .vpshufb r0 r1 r8)] inputs = some (shuffled, []) := by
+    have hb' (i : Nat) (hi : i < 4) : inputs.vg.vz r8 i = 0x000102030405060708090a0b0c0d0e0f#128 :=
+      (keepLane r8 (by decide) (by decide) i).trans (hb i hi)
+    have shuf (x : Quad32) :
+        ZBinOp.vpshufb.sse.eval x 0x000102030405060708090a0b0c0d0e0f#128 = reverseBytesQuad32 x :=
+      vaes.pshufb_bswap x
+    run_block
+    simp only [shuffled, Rind.X86_64.ZVOp.exec, hb' 0 (by decide), hb' 1 (by decide),
+      hb' 2 (by decide), hb' 3 (by decide), shuf, lane1 0 (by decide), lane1 1 (by decide),
+      lane1 2 (by decide), lane1 3 (by decide), lane]
+  have hxor : execBlock I [.zv (.bin .vpxord r0 r0 r10)] shuffled = some (out, []) := by
+    have before (i : Nat) : inputs.vg.vz r10 i = s.vg.vz r10 i := keepLane r10 (by decide) (by decide) i
+    run_block
+    simp (disch := reg_ne) only [out, shuffled, Rind.X86_64.ZVOp.exec, vz_set0, vz_set1, vz_set2,
+      vz_set3, vz_set_ne, zbin_pxord, eval_pxor, before, term]
+  have hcode : partialHashInputs ENC = (([.vmovdqu8LoadZ r30 .k2 (m .r8 0)] ++
+      (if ENC then [.vmovdqu8MovZ r1 r0 .k1] else [])) ++
+      [.zv (.bin .vpshufb r0 r1 r8)]) ++ [.zv (.bin .vpxord r0 r0 r10)] := by
+    cases ENC <;> rfl
+  rw [hcode]
+  refine ⟨out, execBlock_app (execBlock_app (execBlock_app hread hmask) hshuf) hxor, ?_, ?_, ?_, ?_, ?_⟩
+  · cases ENC <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  · cases ENC <;> rfl
+  · cases ENC <;> rfl
+  · intro i
+    cases ENC <;> simp (disch := reg_ne) only [out, shuffled, inputs, masked, powered,
+      Rind.X86_64.setZv, reduceTail, vz_set_ne, Bool.false_eq_true, ite_false, ite_true, and_self]
+  · intro i hi
+    cases ENC <;> interval_cases i <;>
+      simp (disch := reg_ne) only [out, shuffled, inputs, masked, powered, Rind.X86_64.setZv,
+        vz_set_ne, vz_set0, vz_set1, vz_set2, vz_set3, term, lane, Nat.reduceMul,
+        Bool.false_eq_true, ite_false, ite_true, and_self]
 
 private theorem fold_tail_lanes (s : S) (poly : ∀ i < 4, s.vg.vz r31 i = gfv) :
     ∃ out, execBlock I (EncUpdate.reduction.take 6) s = some (out, []) ∧
@@ -391,5 +490,62 @@ theorem accumulate_tail (s : S) : ∃ out,
         simp (disch := reg_ne) only [Rind.X86_64.ZVOp.exec, reduceTail, vz_set0, vz_set1, vz_set2, vz_set3,
           vz_set_ne, pclmul_00, pclmul_01, pclmul_10, pclmul_11, zbin_pxord, eval_pxor, ternlog_96,
           BitVec.xor_assoc, foldLane_xor, mul]
+
+/-- The masked tail finishes one vector, writes just the message prefix,
+and accumulates the GHASH products of the padded ciphertext. -/
+theorem partial_vector (ENC : Bool) (s : S) (n powBytes : Nat)
+    (hn : n ≤ 64) (ht : powBytes ≤ 64)
+    (h₁ : s.k .k1 = bytePrefixMask n) (h₂ : s.k .k2 = bytePrefixMask powBytes)
+    (hr : InRegions (s.vg.rd ++ s.vg.wr) (s.vg.ea (m .rdi 0)) n)
+    (hw : InRegions s.vg.wr (s.vg.ea (m .rsi 0)) n)
+    (hp : InRegions (s.vg.rd ++ s.vg.wr) (s.vg.ea (m .r8 0)) powBytes)
+    (hb : ∀ i < 4, s.vg.vz r8 i = 0x000102030405060708090a0b0c0d0e0f#128) :
+    let src := s.vg.ea (m .rdi 0)
+    let dst := s.vg.ea (m .rsi 0)
+    let tab := s.vg.ea (m .r8 0)
+    let input := Mem.readW (fun x => if (x - src).toNat < n then s.vg.mem x else 0) src 512
+    let lane := fun i =>
+      (subBytes (shiftRows (s.vg.vz r0 i)) ^^^ s.vg.vz r14 i) ^^^ input.extractLsb' (128 * i) 128
+    let result := ofLanes128 lane
+    let mem := fun x => if (x - dst).toNat < n then result.extractLsb' (8 * (x - dst).toNat) 8 else s.vg.mem x
+    let powers := Mem.readW (fun x => if (x - tab).toNat < powBytes then mem x else 0) tab 512
+    let ct := if ENC then result &&& Rind.X86_64.byteMask (bytePrefixMask n) else input
+    ∃ out trace, execBlock I (if ENC then EncUpdate.vaesencLoopTailPartialvec_1
+        else DecUpdate.vaesencLoopTailPartialvec_1) s = some (out, trace) ∧
+      Keeps s out ∧ out.vg.mem = mem ∧ (∀ i < 4, out.vg.vz r31 i = s.vg.vz r31 i) ∧
+      ∀ i < 4, reduceTail out.vg i = reduceTail s.vg i ^^^
+        mulModel (reverseBytesQuad32 (lane128 ct i) ^^^ s.vg.vz r10 i) (lane128 powers i) := by
+  intro src dst tab input lane result mem powers ct
+  obtain ⟨data, enc, dec, kd, km, ciphered, loaded, md, fd⟩ := partial_cipher s n hn h₁ hr hw
+  have addr : data.vg.ea (m .r8 0) = tab := by simp only [State.ea, kd.gpr, tab]
+  have hb' (i : Nat) (hi : i < 4) := (fd r8 (by decide) (by decide) i hi).trans (hb i hi)
+  obtain ⟨terms, ready, kt, mt, _, ft, vt⟩ := partial_hash_inputs ENC data powBytes ht
+    ((congrFun km .k2).trans h₂) (by rwa [kd.rd, kd.wr, addr]) hb'
+  obtain ⟨out, done, ko, mo, fo, vo⟩ := accumulate_tail terms
+  have hrun : execBlock I ((if ENC then EncUpdate.vaesencLoopTailPartialvec_1.take 4
+      else DecUpdate.vaesencLoopTailPartialvec_1.take 4)) s =
+      some (data, [.addr src, .addr (s.k .k1), .addr dst, .addr (s.k .k1)]) := by
+    cases ENC
+    · exact dec
+    · exact enc
+  have blocks : (if ENC then EncUpdate.vaesencLoopTailPartialvec_1
+      else DecUpdate.vaesencLoopTailPartialvec_1) =
+      (if ENC then EncUpdate.vaesencLoopTailPartialvec_1.take 4 else DecUpdate.vaesencLoopTailPartialvec_1.take 4) ++
+      (partialHashInputs ENC ++ tailProducts) := by cases ENC <;> rfl
+  have cteq : (if ENC then Rind.X86_64.zval data.vg r0 &&& Rind.X86_64.byteMask (data.k .k1)
+      else Rind.X86_64.zval data.vg r1) = ct := by
+    rw [ciphered, loaded, congrFun km .k1, h₁]
+    rfl
+  refine ⟨out, _, blocks ▸ execBlock_app hrun (execBlock_app ready done), kd.trans (kt.trans ko),
+    mo.trans (mt.trans md), ?_, ?_⟩
+  · intro i hi
+    exact (fo i).trans ((ft i).2.trans (fd r31 (by decide) (by decide) i hi))
+  · intro i hi
+    have keepProducts : reduceTail data.vg i = reduceTail s.vg i := by
+      simp only [reduceTail, fd r4 (by decide) (by decide) i hi, fd r5 (by decide) (by decide) i hi,
+        fd r6 (by decide) (by decide) i hi]
+    rw [vo i hi, (ft i).1, keepProducts, (vt i hi).1, (vt i hi).2, cteq, addr, md,
+      fd r10 (by decide) (by decide) i hi]
+    rfl
 
 end rind.x86_64.aesgcmavx512asm

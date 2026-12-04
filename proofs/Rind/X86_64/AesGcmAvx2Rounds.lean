@@ -344,4 +344,222 @@ theorem tail_cipher (s : S) (base : Addr) (alg : Algorithm) (ks : List Quad32)
   rw [hl r hreg i hi, hr r hreg i hi, hinit r hreg i hi, ho .xmm10 (by decide) i, hkeyLast i hi]
   rfl
 
+private def bulkRound (d : Int) : List Ins :=
+  .vg (.vbroadcasti128 .xmm2 (m .r11 d)) ::
+    (roundRegs true).map (fun r => v (.vbin .vaesenc .l256 r r .xmm2))
+
+private theorem bulkRound_run (s : S) (d : Int)
+    (h : InRegions (s.vg.rd ++ s.vg.wr) (s.vg.ea (m .r11 d)) 16) :
+    let addr := s.vg.ea (m .r11 d)
+    let key := s.vg.mem.readW addr 128
+    ∃ out, execBlock I (bulkRound d) s = some (out, [.addr addr]) ∧
+      Keeps s out ∧ out.vg.mem = s.vg.mem ∧ out.vg.cf = s.vg.cf ∧ out.vg.zf = s.vg.zf ∧
+      (∀ r ∉ .xmm2 :: roundRegs true, ∀ i, out.vg.lane r i = s.vg.lane r i) ∧
+      ∀ r ∈ roundRegs true, ∀ i < 2,
+        out.vg.lane r i = mixColumns (shiftRows (subBytes (s.vg.lane r i))) ^^^ key := by
+  dsimp only
+  have hl : s.vg.load128 (s.vg.ea (m .r11 d)) = some (s.vg.mem.readW (s.vg.ea (m .r11 d)) 128) :=
+    by simp only [State.load128, h, ite_true]
+  have regs : roundRegs true = [.xmm12, .xmm13, .xmm14, .xmm15] := rfl
+  refine ⟨?_, ?_, ?_⟩
+  pick_goal 2
+  · run_block [bulkRound, roundRegs, v, hl]
+    rfl
+  · refine ⟨by keeps, by simp only [vexec_mem, setV_mem], rfl, rfl, ?_, ?_⟩
+    · intro r hr i
+      simp only [regs, List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
+      obtain ⟨h₂, h₁₂, h₁₃, h₁₄, h₁₅⟩ := hr
+      lanes
+    · intro r hr i hi
+      simp [regs] at hr
+      rcases hr with rfl | rfl | rfl | rfl <;> interval_cases i <;>
+        lanes [vaes.aesenc_eq, shiftRows_subBytes]
+
+/-- The unrolled bulk schedule has two prefixes of two rounds each. The
+first is used by AES-256, and the second by AES-192 and AES-256. -/
+def bulkRoundPrefix (longest : Bool) : List Ins :=
+  if longest then EncUpdate.cryptLoop4x_2 else EncUpdate.aes192
+
+theorem bulk_round_prefix_eq (longest : Bool) :
+    bulkRoundPrefix longest = (if longest then DecUpdate.cryptLoop4x_2 else DecUpdate.aes192) := by
+  cases longest <;> rfl
+
+theorem bulk_round_prefix (longest : Bool) (s : S)
+    (h₁ : InRegions (s.vg.rd ++ s.vg.wr) (s.vg.ea (m .r11 (if longest then -208 else -176))) 16)
+    (h₂ : InRegions (s.vg.rd ++ s.vg.wr) (s.vg.ea (m .r11 (if longest then -192 else -160))) 16) :
+    let a₁ := s.vg.ea (m .r11 (if longest then -208 else -176))
+    let a₂ := s.vg.ea (m .r11 (if longest then -192 else -160))
+    let k₁ := s.vg.mem.readW a₁ 128
+    let k₂ := s.vg.mem.readW a₂ 128
+    ∃ out, execBlock I (bulkRoundPrefix longest) s = some (out, [.addr a₁, .addr a₂]) ∧
+      Keeps s out ∧ out.vg.mem = s.vg.mem ∧ out.vg.cf = s.vg.cf ∧ out.vg.zf = s.vg.zf ∧
+      (∀ r ∉ .xmm2 :: roundRegs true, ∀ i, out.vg.lane r i = s.vg.lane r i) ∧
+      ∀ r ∈ roundRegs true, ∀ i < 2,
+        out.vg.lane r i =
+          mixColumns (shiftRows (subBytes (mixColumns (shiftRows (subBytes (s.vg.lane r i))) ^^^ k₁))) ^^^ k₂ := by
+  dsimp only
+  let d₁ : Int := if longest then -208 else -176
+  let d₂ : Int := if longest then -192 else -160
+  have e : bulkRoundPrefix longest = bulkRound d₁ ++ bulkRound d₂ := by cases longest <;> rfl
+  obtain ⟨a, ha, ka, ma, ca, za, fa, ra⟩ := bulkRound_run s d₁ h₁
+  have ea : a.vg.ea (m .r11 d₂) = s.vg.ea (m .r11 d₂) := by simp only [State.ea, ka.gpr]
+  obtain ⟨out, ho, ko, mo, co, zo, fo, ro⟩ := bulkRound_run a d₂ (by rwa [ka.rd, ka.wr, ea])
+  rw [e]
+  exact ⟨out, by simpa only [ea, List.cons_append, List.nil_append] using execBlock_app ha ho,
+    ka.trans ko, mo.trans ma, co.trans ca, zo.trans za,
+    fun r hr i => (fo r hr i).trans (fa r hr i),
+    fun r hr i hi => by rw [ro r hr i hi, ra r hr i hi, ma, ea]⟩
+
+/-- A nonempty AVX2 remainder selects the four-block tail with carry clear.
+The power pointer skips the descending powers above the remainder's length. -/
+theorem tail_select (s : S) :
+    ∃ out, execBlock I EncUpdate.cryptLoop4xDone_1 s = some (out, []) ∧
+      out.vg.gpr .r8 = s.vg.gpr .r9 + 128 - s.vg.gpr .rdx ∧
+      (∀ r ≠ .r8, out.vg.gpr r = s.vg.gpr r) ∧
+      out.vg.mem = s.vg.mem ∧ out.vg.rd = s.vg.rd ∧ out.vg.wr = s.vg.wr ∧
+      out.lo = s.lo ∧ out.vg.mxcsr = s.vg.mxcsr ∧
+      out.vg.cf = some (decide ((s.vg.gpr .rdx).toNat < 64)) ∧
+      out.vg.zf = some (s.vg.gpr .rdx == 64) ∧
+      (∀ r ∉ [.xmm5, .xmm6, .xmm7], ∀ i, out.vg.lane r i = s.vg.lane r i) ∧
+      ∀ i < 2, out.vg.lane .xmm5 i = 0#128 ∧ out.vg.lane .xmm6 i = 0#128 ∧ out.vg.lane .xmm7 i = 0#128 := by
+  refine ⟨?_, ?_, ?_⟩
+  pick_goal 2
+  · run_block [EncUpdate.cryptLoop4xDone_1, v, m, readSrc, srcAddrs, execAlu, State.ea,
+      show BitVec.ofInt 64 128 = 128#64 from rfl, BitVec.add_zero, reduceCtorEq, ite_false,
+      gpr_setReg, vexec_gpr, gpr_arithFlags]
+    rfl
+  · refine ⟨rfl, ?_, rfl, rfl, rfl, rfl, rfl, rfl, ?_, ?_, ?_⟩
+    · intro r hr
+      simp only [gpr_arithFlags, gpr_setReg, vexec_gpr, hr, ite_false]
+    · exact congrArg some (cmp_eq _ _)
+    · intro r hr i
+      simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
+      obtain ⟨h₅, h₆, h₇⟩ := hr
+      lanes [lane_arithFlags, lane_setReg]
+    · intro i hi
+      interval_cases i <;> lanes [lane_arithFlags, lane_setReg, BitVec.xor_self, and_self,
+        show (0 : Quad32) = 0#128 from rfl]
+
+private def tailCounterPair (d : XReg) : List Ins :=
+  [v (.vbin .vpshufb .l256 d .xmm11 .xmm0), .rip (.vbin .vpaddd .l256 .xmm11 .xmm11) inc2blocksName inc2blocks]
+
+private def tailShuffleState (s : S) (d : XReg) : S :=
+  let vg := s.vg.setV .l256 d
+    (reverseBytesQuad32 (s.vg.lane .xmm11 0)) (reverseBytesQuad32 (s.vg.lane .xmm11 1))
+  { s with vg }
+
+private def tailPairState (s : S) (d : XReg) : S :=
+  let vg := (tailShuffleState s d).vg.setV .l256 .xmm11
+    (inc32 (s.vg.lane .xmm11 0) 2) (inc32 (s.vg.lane .xmm11 1) 2)
+  { s with vg }
+
+private theorem tailCounterPair_run (s : S) (d : XReg) (hd : .xmm11 ≠ d)
+    (hm : ∀ i < 2, s.vg.lane .xmm0 i = counterMask) :
+    execBlock I (tailCounterPair d) s = some (tailPairState s d, [.addr 0]) := by
+  have hstatic : Rind.X86_64.static256 inc2blocks = some ((0#96 ++ 2#32) ++ (0#96 ++ 2#32)) := rfl
+  have hstep0 (x : Quad32) : XBinOp.eval .paddd x (((0#96 ++ 2#32) ++ (0#96 ++ 2#32)).extractLsb' 0 128) =
+      inc32 x 2 := vaes.paddd_inc32 x 2
+  have hstep1 (x : Quad32) : XBinOp.eval .paddd x (((0#96 ++ 2#32) ++ (0#96 ++ 2#32)).extractLsb' 128 128) =
+      inc32 x 2 := vaes.paddd_inc32 x 2
+  run_block [tailCounterPair, v, hstatic]
+  simp only [tailPairState, tailShuffleState, VOp.exec, VBinOp.sse, hm 0 (by decide), hm 1 (by decide), counterMask, vaes.pshufb_bswap,
+    lane_setV_ne _ _ _ _ _ hd, hstep0, hstep1]
+
+private def tailFinish : List Ins :=
+  [v (.vbin .vpxor .l256 .xmm12 .xmm12 .xmm9),
+   v (.vbin .vpxor .l256 .xmm13 .xmm13 .xmm9),
+   .lea .rax (m .rcx 16)]
+
+private def tailFinishState (s : S) : S :=
+  let a := s.vg.setV .l256 .xmm12
+    (s.vg.lane .xmm12 0 ^^^ s.vg.lane .xmm9 0) (s.vg.lane .xmm12 1 ^^^ s.vg.lane .xmm9 1)
+  let b := a.setV .l256 .xmm13
+    (s.vg.lane .xmm13 0 ^^^ s.vg.lane .xmm9 0) (s.vg.lane .xmm13 1 ^^^ s.vg.lane .xmm9 1)
+  { s with vg := b.setReg .rax (s.vg.gpr .rcx + 16#64) }
+
+private theorem tailFinish_run (s : S) : execBlock I tailFinish s = some (tailFinishState s, []) := by
+  run_block [tailFinish, v, m, State.ea, vexec_gpr, setV_gpr,
+    show BitVec.ofInt 64 16 = 16#64 from rfl, BitVec.add_zero, reduceCtorEq, ite_false]
+  lanes [tailFinishState]
+
+private theorem tailShuffle_run (s : S) (d : XReg) (hm : ∀ i < 2, s.vg.lane .xmm0 i = counterMask) :
+    execBlock I [v (.vbin .vpshufb .l256 d .xmm11 .xmm0)] s = some (tailShuffleState s d, []) := by
+  run_block [v]
+  simp only [tailShuffleState, VOp.exec, VBinOp.sse, hm 0 (by decide), hm 1 (by decide),
+    counterMask, vaes.pshufb_bswap]
+
+/-- The assembly blocks that prepare the counters and the key cursor for
+the four-block tail and for the last one to three blocks. -/
+def tailCounterBatch (four : Bool) : List Ins :=
+  if four then EncUpdate.cryptLoop4xDone_2 else EncUpdate.lessthan64bytes
+
+theorem tail_counter_batches (four : Bool) :
+    tailCounterBatch four = (if four then DecUpdate.cryptLoop4xDone_2 else DecUpdate.lessthan64bytes) := by
+  cases four <;> rfl
+
+private def tailPrepared (four : Bool) (s : S) : S :=
+  let a := tailPairState s .xmm12
+  let b := if four then tailPairState a .xmm13 else tailShuffleState a .xmm13
+  tailFinishState b
+
+private theorem tailPrepared_run (four : Bool) (s : S) (hm : ∀ i < 2, s.vg.lane .xmm0 i = counterMask) :
+    execBlock I (tailCounterBatch four) s = some (tailPrepared four s, if four then [.addr 0, .addr 0] else [.addr 0]) := by
+  have hm' (i : Nat) (hi : i < 2) : (tailPairState s .xmm12).vg.lane .xmm0 i = counterMask := by
+    lanes [tailPairState, tailShuffleState, hm i hi]
+  have h1 := tailCounterPair_run s .xmm12 (by decide) hm
+  cases four
+  · have h2 := tailShuffle_run (tailPairState s .xmm12) .xmm13 hm'
+    exact execBlock_app h1 (execBlock_app h2 (tailFinish_run _))
+  · have h2 := tailCounterPair_run (tailPairState s .xmm12) .xmm13 (by decide) hm'
+    exact execBlock_app h1 (execBlock_app h2 (tailFinish_run _))
+
+set_option maxHeartbeats 600000 in
+/-- Both tail entries form four consecutive AES inputs. Only the four-block
+tail saves the following counter pair for another pass. -/
+theorem tail_counter_batch (four : Bool) (s : S) (icb : Quad32) (j : Nat) (key : Quad32)
+    (hm : ∀ i < 2, s.vg.lane .xmm0 i = counterMask)
+    (hc : ∀ i < 2, s.vg.lane .xmm11 i = inc32 icb (j + i))
+    (hk : ∀ i < 2, s.vg.lane .xmm9 i = key) :
+    ∃ out trace, execBlock I (tailCounterBatch four) s = some (out, trace) ∧
+      out.vg.gpr .rax = s.vg.gpr .rcx + 16#64 ∧
+      (∀ r ≠ .rax, out.vg.gpr r = s.vg.gpr r) ∧
+      out.vg.mem = s.vg.mem ∧ out.vg.rd = s.vg.rd ∧ out.vg.wr = s.vg.wr ∧
+      out.vg.mxcsr = s.vg.mxcsr ∧ out.lo = s.lo ∧
+      out.vg.cf = s.vg.cf ∧ out.vg.zf = s.vg.zf ∧
+      (∀ r ∉ [.xmm11, .xmm12, .xmm13], ∀ i, out.vg.lane r i = s.vg.lane r i) ∧
+      (∀ i < 2, out.vg.lane .xmm11 i = inc32 icb (j + (if four then 4 else 2) + i)) ∧
+      (∀ i < 2, out.vg.lane .xmm12 i = reverseBytesQuad32 (inc32 icb (j + i)) ^^^ key ∧
+        out.vg.lane .xmm13 i = reverseBytesQuad32 (inc32 icb (j + 2 + i)) ^^^ key) := by
+  refine ⟨tailPrepared four s, _, tailPrepared_run four s hm, ?_⟩
+  have lane_reg (g : G) (r : Reg) (x : BitVec 64) (v : XReg) (i : Nat) :
+      (g.setReg r x).lane v i = g.lane v i := rfl
+  cases four
+  all_goals
+    refine ⟨?_, ?_, ?_, ?_, ?_, rfl, rfl, rfl, rfl, ?_, ?_, ?_⟩
+    · simp only [tailPrepared, tailFinishState, tailPairState, tailShuffleState, gpr_setReg, setV_gpr,
+        Bool.false_eq_true, ite_false, ite_true]
+    · intro r hr
+      simp only [tailPrepared, tailFinishState, tailPairState, tailShuffleState, gpr_setReg, setV_gpr,
+        hr, Bool.false_eq_true, ite_false, ite_true]
+    · simp only [tailPrepared, tailFinishState, tailPairState, tailShuffleState, mem_setReg, setV_mem,
+        Bool.false_eq_true, ite_false, ite_true]
+    · simp only [tailPrepared, tailFinishState, tailPairState, tailShuffleState, rd_setReg, setV_rd,
+        Bool.false_eq_true, ite_false, ite_true]
+    · simp only [tailPrepared, tailFinishState, tailPairState, tailShuffleState, wr_setReg, setV_wr,
+        Bool.false_eq_true, ite_false, ite_true]
+    · intro r hr i
+      simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
+      obtain ⟨h11, h12, h13⟩ := hr
+      simp (disch := assumption) only [tailPrepared, tailFinishState, tailPairState, tailShuffleState,
+        lane_reg, lane_setV_ne, Bool.false_eq_true, ite_false, ite_true]
+    · intro i hi
+      interval_cases i <;>
+        lanes [tailPrepared, tailFinishState, tailPairState, tailShuffleState, lane_reg, hc 0 (by decide),
+          hc 1 (by decide), Bool.false_eq_true, ite_false, inc32_inc32, Nat.add_assoc, Nat.reduceAdd, Nat.add_zero]
+    · intro i hi
+      interval_cases i <;>
+        lanes [tailPrepared, tailFinishState, tailPairState, tailShuffleState, lane_reg, hc 0 (by decide),
+          hc 1 (by decide), hk 0 (by decide), hk 1 (by decide), Bool.false_eq_true, ite_false,
+          inc32_inc32, Nat.add_assoc, Nat.reduceAdd, Nat.add_zero, and_self, true_and]
+
 end rind.x86_64.aesgcmavx2asm
