@@ -29,8 +29,9 @@
 # Build it as `just check` builds rind's tests, under the same profile and
 # wrapper. Pass the same packages and Cargo targets to every listing to
 # keep Cargo's features and artifacts shared.
-# The inventory includes only rind's tests. `--timings`, which CI passes,
-# goes to the first listing, the one that builds the tests.
+# The inventory includes only rind's tests. When the shared build selects
+# other packages, also check rind's tests with only rind's Cargo features.
+# `--timings`, which CI passes, goes to the first listing.
 
 import argparse, json, pathlib, re, subprocess, sys, tomllib
 
@@ -38,7 +39,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 MAP = pathlib.Path(__file__).with_suffix(".toml")
 LAYERS = ("low", "mid", "high")
 SHARED = "shared"
-NEXTEST = ["cargo", "nextest", "list", "--locked", "--cargo-profile", "test-fast", "--message-format", "json", "--run-ignored", "all"]
+TEST_PROFILE = "test-fast"
+NEXTEST = ["cargo", "nextest", "list", "--locked", "--cargo-profile", TEST_PROFILE, "--message-format", "json", "--run-ignored", "all"]
 
 
 def load():
@@ -256,6 +258,14 @@ def check_command(packages, timings):
         if signature_lines(text) != want:
             errors.append(f"signature_lines finds {sorted(signature_lines(text))}, not {sorted(want)}, in {text!r}")
     built = suites(["--tests", "-E", "package(=rind)", *timings], packages)
+    if packages != ["-p", "rind"]:
+        # Other packages can enable dev-dependency features unavailable to a
+        # scoped `-p rind` run. Type-check that configuration without relinking
+        # the test binaries.
+        subprocess.run(
+            ["cargo", "check", "--locked", "--profile", TEST_PROFILE, "-p", "rind", "--tests"],
+            cwd=ROOT, check=True,
+        )
     present = {suite["binary-name"] for suite in built if suite["kind"] == "test"}
     if not any(suite["kind"] == "lib" for suite in built):
         errors.append("the shared test build omits rind's library tests")
