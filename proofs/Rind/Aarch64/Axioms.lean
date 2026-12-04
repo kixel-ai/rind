@@ -27,6 +27,7 @@ import Rind.Aarch64.MlKemCoding
 import Rind.Aarch64.MlDsaRoutines
 import Rind.Aarch64.MlDsaVerifyFips
 import Rind.Aarch64.MlDsaApi
+import Rind.Aarch64.MlDsaKeygen
 import Rind.Aarch64.MlKemGeneric
 import Rind.Aarch64.MlKemPke
 import Rind.Aarch64.MlKemEncrypt
@@ -105,6 +106,9 @@ wrappers.
 X-Wing's construction rests on X25519's and SHA-3's axioms and the hand
 model in `Rind.Aarch64.XWingModel`; it takes ML-KEM-768's operations as
 contracts, hypotheses no axiom states.
+ML-DSA's key generation rests on SHA-3's axioms and s2n-bignum's ML-DSA
+routines' in `Rind.Aarch64.MlDsaRoutines`, `Mcdt::enter` returning, and
+`IsSet`.
 ML-DSA's verification rests also on SHA-3's axioms, and takes as hypotheses,
 which no axiom states, that `ReuseCache::get_or_build` returns nothing or what
 its builder returns (`Kept`), that `ReuseCache::new`, the entry guard, and
@@ -1981,6 +1985,66 @@ A change here is a change to the trust base.
  MlDsaRoutines.pointwiseAccL7_axiom] -/
 #guard_msgs in
 #print axioms MlDsaRoutines.pointwiseAcc_spec
+
+/-- info: 'rind.aarch64.MlDsaKeygen.keygen_44' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha3_keccak2_f1600_spec,
+ sha3_keccak4_f1600_alt_spec,
+ sha3_keccak4_f1600_spec,
+ sha3_keccak_f1600_alt_spec,
+ sha3_keccak_f1600_spec,
+ MlDsaRoutines.caddq_axiom,
+ MlDsaRoutines.intt_axiom,
+ MlDsaRoutines.ntt_axiom,
+ MlDsaRoutines.pointwiseAccL4_axiom,
+ MlDsaRoutines.pointwiseAccL5_axiom,
+ MlDsaRoutines.pointwiseAccL7_axiom,
+ MlDsaRoutines.rejEta2_axiom,
+ MlDsaRoutines.rejEta4_axiom,
+ MlDsaRoutines.rejUniform_axiom] -/
+#guard_msgs in
+#print axioms MlDsaKeygen.keygen_44
+
+/-- info: 'rind.aarch64.MlDsaKeygen.keygen_65' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha3_keccak2_f1600_spec,
+ sha3_keccak4_f1600_alt_spec,
+ sha3_keccak4_f1600_spec,
+ sha3_keccak_f1600_alt_spec,
+ sha3_keccak_f1600_spec,
+ MlDsaRoutines.caddq_axiom,
+ MlDsaRoutines.intt_axiom,
+ MlDsaRoutines.ntt_axiom,
+ MlDsaRoutines.pointwiseAccL4_axiom,
+ MlDsaRoutines.pointwiseAccL5_axiom,
+ MlDsaRoutines.pointwiseAccL7_axiom,
+ MlDsaRoutines.rejEta2_axiom,
+ MlDsaRoutines.rejEta4_axiom,
+ MlDsaRoutines.rejUniform_axiom] -/
+#guard_msgs in
+#print axioms MlDsaKeygen.keygen_65
+
+/-- info: 'rind.aarch64.MlDsaKeygen.keygen_87' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha3_keccak2_f1600_spec,
+ sha3_keccak4_f1600_alt_spec,
+ sha3_keccak4_f1600_spec,
+ sha3_keccak_f1600_alt_spec,
+ sha3_keccak_f1600_spec,
+ MlDsaRoutines.caddq_axiom,
+ MlDsaRoutines.intt_axiom,
+ MlDsaRoutines.ntt_axiom,
+ MlDsaRoutines.pointwiseAccL4_axiom,
+ MlDsaRoutines.pointwiseAccL5_axiom,
+ MlDsaRoutines.pointwiseAccL7_axiom,
+ MlDsaRoutines.rejEta2_axiom,
+ MlDsaRoutines.rejEta4_axiom,
+ MlDsaRoutines.rejUniform_axiom] -/
+#guard_msgs in
+#print axioms MlDsaKeygen.keygen_87
 
 /-- info: 'rind.aarch64.MlDsaVerifyFips.verify_mu_44' depends on axioms: [propext,
  Classical.choice,

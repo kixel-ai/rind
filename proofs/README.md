@@ -636,8 +636,21 @@ translate a parameter set's `Params` impl, so each theorem takes it as an
 argument that `IsSet` and `IsImpl` describe, a hand model of the `params!`
 macro and of the arrays' `ByteArray` impl, which the file quotes and
 `admin/prove` checks are unchanged; each also takes as hypotheses that
-`ReuseCache::new` and the entry guard return. Key generation and signing on
-aarch64, and all three on x86_64, remain open.
+`ReuseCache::new` and the entry guard return.
+
+`Rind/Aarch64/MlDsaKeygen.lean` proves ML-DSA key generation on aarch64:
+`keygen_44`, `keygen_65`, and `keygen_87` show `mid::mldsa::keygen` writes
+exactly the public and private keys VG's `keyGenInternal` (Algorithm 6)
+returns for the seed `ξ`, for any bounds within which its `ExpandA` and
+`ExpandS` finish, taking `RunsSha3`, `Mcdt::enter` returning, and `IsSet` as
+hypotheses. Beneath them, `keygen_spec` holds for any parameter set whose
+constants meet its hypotheses, over `MlDsaExpandS.lean` `ExpandS` (Algorithm
+33), over `Rind/MlDsaSample.lean`'s closed form of `RejBoundedPoly`;
+`MlDsaKeyPack.lean` `BitPack` of `s₁`, `s₂`, and `t₀`, `SimpleBitPack` of
+`t₁`, and `Power2Round` (Algorithm 35); and `MlDsaComputeT.lean`
+`t = NTT⁻¹(Â ∘ NTT(s₁)) + s₂`. The key pair API above `keygen`
+(`PrivateKey::from_seed`), signing on aarch64, and all three on x86_64,
+remain open.
 A pin that changes the
 ChaCha20 or PBKDF2 specs, or VG's SHAKE128 or SHAKE256, needs no review
 of them: what rests on ChaCha20's is stated over `Rind/Spec.lean`, and

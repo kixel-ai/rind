@@ -297,6 +297,7 @@ structure IsSet {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
   GAMMA1 : P.GAMMA1 = mid.mldsa.Params.GAMMA1.default P
   Z_PACKED : P.Z_PACKED = mid.mldsa.Params.Z_PACKED.default P
   W1_PACKED : P.W1_PACKED = mid.mldsa.Params.W1_PACKED.default P
+  ETA_PACKED : P.ETA_PACKED = mid.mldsa.Params.ETA_PACKED.default P
 
 /-- ML-DSA-44's: `K = 4, L = 4, ETA = 2, TAU = 39, GAMMA1 = 2^17,
 GAMMA2 = (Q - 1) / 88, OMEGA = 80, LAMBDA = 128`. -/
