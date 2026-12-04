@@ -2429,10 +2429,8 @@ find "$PWD/target" -mindepth 1 -maxdepth 1 -name 'prove*' ! -name "prove-${toolc
     ! -name "prove-${toolchain:0:16}-mcu" -exec rm -rf {} +
 export CARGO_TARGET_DIR=$prove_target
 
-# The targets this run translates: every one, or for a scoped run those its
-# modules reach through their imports. No module imports two targets, so a
-# scoped run leaves the others' translations as they are, unread. A module
-# under a target may be absent if this script generates it.
+# A scoped run translates the targets its modules reach through their imports.
+# A module may be absent if this script generates it.
 translated=(X86_64 Aarch64 Armv7 Portable Mcu Der)
 if [[ ${#modules[@]} -gt 0 ]]; then
     found=$(python3 - "${translated[*]}" "${modules[@]}" <<'PY'
@@ -2463,6 +2461,9 @@ while todo:
         ).returncode == 0
         if not generated:
             sys.exit(f"admin/prove: no Lean module {module} in proofs/")
+# A target can reach DER through generated files that are missing or stale.
+if reached:
+    reached.add("Der")
 print(" ".join(t for t in targets if t in reached))
 PY
     )
@@ -3124,8 +3125,8 @@ echo "admin/prove: replaying Lean declarations" >&2
 kernel_replay
 cd ..
 release lake
-# The spec tests compile Mathlib to C to link `spec-server`, so CI runs them
-# in a job of their own: `prove.yml`'s `spec-tests`.
+# The workflow's `spec-server-build` job links the server once. Its
+# `spec-tests` rows run that binary through `SPEC_TESTS_SERVER`.
 if [[ -z $only ]]; then
     spec_tests
 fi
