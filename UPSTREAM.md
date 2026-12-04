@@ -236,13 +236,13 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 - **Reported:** no.
 - **Goes when:** Aeneas names the impl after the function item.
 
-### Aeneas cannot translate `<[T]>::first_chunk`
+### Aeneas cannot translate `<[T]>::first_chunk` passed as a function
 
-- **Breaks:** `<[T]>::first_chunk` returns an array borrowed inside an `Option`, `Option<&[T; N]>`, whose regions Aeneas does not model: it stops with `Unimplemented` building the call's region hierarchy. `mid::mldsa::tr_of`, which the ML-DSA key pair API reaches, borrowed `tr` that way.
+- **Breaks:** passing `<[T]>::first_chunk`, which returns an array borrowed inside an `Option`, as a function, as `.and_then(<[u8]>::first_chunk)` in `mid::mldsa::tr_of` did, stops Aeneas with `Unimplemented` building that signature's region hierarchy (`RegionsHierarchy.ml`). A direct call translates, and `proofs/Rind/Core.lean` models it.
 - **Reproduce:** write `tr_of` back as `sk.get(2 * SEED_LEN..).and_then(<[u8]>::first_chunk)`, returning `&[u8; TR_LEN]`, and run `admin/prove lean`.
 - **Workaround:** `tr_of` copies `tr` into an array it returns, and `mldsa::KeyPair::tr` returns that copy.
 - **Reported:** no.
-- **Goes when:** Aeneas translates a borrow nested in an `Option` that a function returns.
+- **Goes when:** Aeneas translates a borrowing function passed as a value.
 
 ### Aeneas names a generic function alike for shared and mutable borrows
 

@@ -505,7 +505,8 @@ pub(crate) fn tr(pk: &[u8]) -> [u8; TR_LEN] {
 }
 
 /// The `tr` stored in expanded private key `sk`, copied out. See
-/// UPSTREAM.md, "Aeneas cannot translate `<[T]>::first_chunk`".
+/// UPSTREAM.md, "Aeneas cannot translate `<[T]>::first_chunk` passed as a
+/// function".
 #[expect(
     clippy::indexing_slicing,
     reason = "an expanded private key holds tr after rho and K, before SK_S"
