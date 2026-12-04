@@ -12,6 +12,8 @@ Decided 2026-11-30 (maintainer, `/quest-plan` in `kixel-ai/quest`, [kixel-ai/que
 
 - ✅ Detect failed non-PR GitHub runs directly inside `kixel.quest` across every installed repository instead of maintaining per-repo `alert.yml` workflows and `DISCORD_WEBHOOK` secrets (rejected: per-repo `POST /alerts` workflow steps; waiting for `quest.toml` coalesced nightlies).
 
+Decided 2026-12-04 (maintainer, `/quest-run`): ✅ retarget the wait from `quest/m0/alerts/ci-runs.md` and `quest/m0/alerts/visibility.md`, which [kixel-ai/quest#1162](https://github.com/kixel-ai/quest/pull/1162) and [#1158](https://github.com/kixel-ai/quest/pull/1158) replanned away without landing them, to their successors (rejected: leaving the wait on deleted quests). Found 2026-12-04: no successor exists (see Waiting), so the quest awaits the maintainer's choice to delete it.
+
 Implementation notes:
 
 - Before deleting, verify `kixel.quest` covers every alert category `.github/workflows/alert.yml` enforces on `kixel-ai/rind`, and preserves its noise exclusions:
@@ -25,4 +27,7 @@ Tests: `just check` and `just ci` pass with `alert.yml` and `sh/alert.sh` remove
 
 ## Waiting
 
-- kixel-ai/quest: [CI-run alert detection](https://github.com/kixel-ai/quest/blob/main/quest/m0/alerts/ci-runs.md) and [alert visibility and Discord forwarding](https://github.com/kixel-ai/quest/blob/main/quest/m0/alerts/visibility.md) land and are deployed on `kixel.quest` covering all `kixel-ai/rind` non-PR run categories above (`schedule`, `push`, `branch_protection_rule`, `Release`, `Dart release`, `Site deploy`). Check both quest files are deleted from `kixel-ai/quest`'s `main`.
+- Maintainer: no kixel-ai/quest quest delivers CI-run alert detection or alert visibility with Discord forwarding, so what should become of this quest? [kixel-ai/quest#1162](https://github.com/kixel-ai/quest/pull/1162) deleted `quest/m0/alerts/` and `alert-triage`, and its [visibility epic](https://github.com/kixel-ai/quest/blob/main/quest/m0/visibility/README.md) lists "an incident/alert hub" as a non-goal and has no Discord output. The remaining quests only mention alerts in passing, as the per-suite signal of [warm nightly batches](https://github.com/kixel-ai/quest/blob/main/quest/m0/ci/nightly-batch.md) and `__promote__` failures, without a quest that detects failed runs or notifies anyone. Checked against kixel-ai/quest's `main` at 87d9f36 and its open pull requests on 2026-12-04.
+  - Delete this quest (Recommended) - `alert.yml` and `sh/alert.sh` are the only alerting rind has, and nothing is planned to replace them, so retiring them would leave failed scheduled, push, and release runs unnoticed
+  - Ask kixel-ai/quest to plan CI-run alerts - keeps the goal, but waits on a new quest that the maintainer has not scoped, after the pivot cut the alert hub
+  - Retire `alert.yml` anyway - accepts losing the alerts, which the Plan's categories exist to prevent
