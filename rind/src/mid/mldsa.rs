@@ -896,7 +896,10 @@ fn attempt<P: Params>(
         low::mldsa_intt(&mut w0[i].0);
         low::mldsa_caddq(&mut w0[i].0);
         decompose::<P>(&mut w1[i], &mut w0[i]);
-        pack_w1::<P>(&mut w1_packed[i * P::W1_PACKED..(i + 1) * P::W1_PACKED], &w1[i]);
+        pack_w1::<P>(
+            &mut w1_packed[i * P::W1_PACKED..(i + 1) * P::W1_PACKED],
+            &w1[i],
+        );
     }
 
     let mut c_tilde = [0u8; 64];
@@ -1081,7 +1084,10 @@ fn verify_expanded<P: Params>(
         low::mldsa_intt(&mut w1.0);
         low::mldsa_caddq(&mut w1.0);
         use_hint::<P>(&mut w1, &unpack_hints::<P>(hints, i));
-        pack_w1::<P>(&mut w1_packed[i * P::W1_PACKED..(i + 1) * P::W1_PACKED], &w1);
+        pack_w1::<P>(
+            &mut w1_packed[i * P::W1_PACKED..(i + 1) * P::W1_PACKED],
+            &w1,
+        );
     }
 
     let mut c_tilde_prime = [0u8; 64];
@@ -1263,7 +1269,11 @@ fn expand_a<P: Params>(rho: &[u8; SEED_LEN], a: &mut [Poly]) {
         let count = if total - done < 8 { total - done } else { 8 };
         let mut seeds = [[0u8; SEED_LEN + 2]; 8];
         for n in 0..8 {
-            let index = if done + n < total { done + n } else { total - 1 };
+            let index = if done + n < total {
+                done + n
+            } else {
+                total - 1
+            };
             seeds[n][..SEED_LEN].copy_from_slice(rho);
             seeds[n][SEED_LEN] = (index % l) as u8;
             seeds[n][SEED_LEN + 1] = (index / l) as u8;
@@ -1279,7 +1289,8 @@ fn expand_a<P: Params>(rho: &[u8; SEED_LEN], a: &mut [Poly]) {
             let mut block = [[0u8; SHAKE_128_R_BYTES]; 8];
             xof.squeeze(&mut block);
             for n in 0..count {
-                filled[n] = low::mldsa_rej_uniform_vartime(&mut a[done + n].0, filled[n], &block[n]);
+                filled[n] =
+                    low::mldsa_rej_uniform_vartime(&mut a[done + n].0, filled[n], &block[n]);
             }
         }
         for n in 0..count {
@@ -1350,7 +1361,10 @@ fn rej_eta<P: Params>(poly: &mut Poly, offset: usize, buf: &[u8]) -> usize {
 }
 
 /// ExpandMask: the mask `y` for attempt `kappa`, the first nonce.
-#[expect(clippy::indexing_slicing, reason = "n < L <= 7 = MAX_L, within y and each array")]
+#[expect(
+    clippy::indexing_slicing,
+    reason = "n < L <= 7 = MAX_L, within y and each array"
+)]
 fn expand_mask<P: Params>(rho_prime: &[u8; 64], kappa: u16, y: &mut [Poly]) {
     const BYTES: usize = 5 * SHAKE_256_R_BYTES;
     const { assert!(P::L <= MAX_L) };
@@ -1504,7 +1518,8 @@ fn pack_eta2(a: &Poly) -> [u8; 96] {
 fn pack_eta4(a: &Poly) -> [u8; 128] {
     let mut r = [0u8; 128];
     for i in 0..N / 2 {
-        r[i] = 4i32.wrapping_sub(a.0[2 * i]) as u8 | ((4i32.wrapping_sub(a.0[2 * i + 1]) as u8) << 4);
+        r[i] =
+            4i32.wrapping_sub(a.0[2 * i]) as u8 | ((4i32.wrapping_sub(a.0[2 * i + 1]) as u8) << 4);
     }
     r
 }
@@ -1527,7 +1542,11 @@ fn unpack_eta<P: Params>(r: &mut Poly, a: &[u8]) {
 fn unpack_eta2(a: &[u8]) -> Poly {
     let mut r = Poly::ZERO;
     for i in 0..N / 8 {
-        let a = [i32::from(a[3 * i]), i32::from(a[3 * i + 1]), i32::from(a[3 * i + 2])];
+        let a = [
+            i32::from(a[3 * i]),
+            i32::from(a[3 * i + 1]),
+            i32::from(a[3 * i + 2]),
+        ];
         let t = [
             a[0] & 7,
             (a[0] >> 3) & 7,
