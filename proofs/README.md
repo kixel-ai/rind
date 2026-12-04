@@ -2236,7 +2236,9 @@ wrapper contract, including the short open branch where `vale_avx2_select`
 selects Vale.
 `Rind/X86_64/VgAesGcm.lean` composes the prepared verified-garbage
 contracts through the separate-tag AEAD API on the Zen 5 VG branch
-(`aes_gcm_seal_vg`, `aes_gcm_open_separate_tag_vg`).
+(`aes_gcm_seal_vg`, `aes_gcm_open_separate_tag_vg`). The prepared context
+satisfies VG's key contract (`vg_get_key_rounds`), and its AES and GCM specs
+agree with Vale's (`vg.aes_eq`, `vg.encrypt_eq`, `vg.openResult_eq`).
 `Rind/X86_64/VaesCipher.lean` proves the Rust wrapper's continuation from
 whole blocks into the AVX2 partial block, and from the empty input case.
 Its separate-tag seal and open theorems on AVX2 and AVX-512 take the
@@ -2249,6 +2251,8 @@ the eight-block GCTR store of the initial encrypting batch, and
 `Rind/X86_64/AesGcmAvx2Rounds.lean` and `AesGcmAvx512Rounds.lean` prove
 both widths' counter and key setup after the stack save, their bulk counter
 batches, and the initial and tail AES schedule loops for all three key sizes.
+`AesGcmAvx512Rounds.tail_rounds` composes counter preparation and the middle
+AES rounds for the four lanes of either AVX-512 tail path.
 `AesGcmAvx2Rounds` also proves the conditional AES-192 and AES-256 bulk
 round prefixes and tail counter setup. `AesGcmAvx2Tail` proves the stores
 and final GHASH for one, two, or three remaining blocks. It also proves

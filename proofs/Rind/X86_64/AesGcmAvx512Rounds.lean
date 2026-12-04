@@ -10,6 +10,10 @@ namespace rind.x86_64.aesgcmavx512asm
 
 private def counterMask : Quad32 := 0x000102030405060708090a0b0c0d0e0f#128
 
+/-- The counter and round loop leave the stack bound, opmasks, MXCSR, and
+upper-register bank untouched. -/
+def roundFrame (s : S) := (s.lo, s.k, s.vg.mxcsr, s.vg.ymmH, s.vg.zmmHiH)
+
 private def ctrLanes : BitVec 512 := (0#96 ++ 3#32) ++ (0#96 ++ 2#32) ++ (0#96 ++ 1#32) ++ 0#128
 
 private theorem static_mask : Rind.X86_64.static128 bswapMask = some counterMask := rfl
@@ -162,6 +166,45 @@ theorem tail_round_bodies :
     roundBody false = DecUpdate.vaesencLoopTailFullVec ∧ roundBody false = DecUpdate.vaesencLoopTailPartialvec :=
   ⟨rfl, rfl, rfl, rfl⟩
 
+/-- A tail vector starts at the saved counter. The full-vector loop advances
+it by four, while the masked vector leaves it available to finish the call. -/
+theorem tail_counter (full : Bool) (s : S) (icb : Quad32) (j : Nat) (key : Quad32)
+    (hm : ∀ i < 4, s.vg.zlane .xmm8 i = counterMask)
+    (hc : ∀ i < 4, s.vg.zlane .xmm12 i = inc32 icb (j + i))
+    (hd : ∀ i < 4, s.vg.zlane .xmm11 i = 0#96 ++ 4#32)
+    (hk : ∀ i < 4, s.vg.zlane .xmm13 i = key) :
+    ∃ out, execBlock I (if full then EncUpdate.cryptLoop1x else EncUpdate.partialVec.drop 8) s = some (out, []) ∧
+      out.vg.gpr .rax = s.vg.gpr .rcx + 16#64 ∧ (∀ r ≠ .rax, out.vg.gpr r = s.vg.gpr r) ∧
+      out.vg.mem = s.vg.mem ∧ out.vg.rd = s.vg.rd ∧ out.vg.wr = s.vg.wr ∧
+      roundFrame out = roundFrame s ∧
+      (∀ r ∉ [.xmm0, .xmm12], ∀ i, out.vg.zlane r i = s.vg.zlane r i) ∧
+      (∀ i < 4, out.vg.zlane .xmm12 i = inc32 icb (j + (if full then 4 else 0) + i)) ∧
+      ∀ i < 4, out.vg.zlane .xmm0 i = reverseBytesQuad32 (inc32 icb (j + i)) ^^^ key := by
+  have step (x : Quad32) : ZBinOp.vpaddd.sse.eval x (0#96 ++ 4#32) = inc32 x 4 := vaes.paddd_inc32 x 4
+  have xor (x y : Quad32) : ZBinOp.vpxord.sse.eval x y = x ^^^ y := rfl
+  cases full
+  all_goals
+    refine ⟨?_, ?_, ?_⟩
+    pick_goal 2
+    · run_block [EncUpdate.cryptLoop1x, EncUpdate.partialVec, List.drop_succ_cons, List.drop_zero,
+        m, State.ea, zvexec_gpr, Bool.false_eq_true, ite_false, ite_true,
+        show BitVec.ofInt 64 16 = 16#64 from rfl, BitVec.add_zero]
+      rfl
+    · refine ⟨rfl, ?_, rfl, rfl, rfl, rfl, ?_, ?_, ?_⟩
+      · intro r hr
+        simp only [gpr_setReg, zvexec_gpr, hr, ite_false]
+      · intro r hr i
+        simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
+        obtain ⟨h₀, h₁₂⟩ := hr
+        zlanes [zlane_setReg, Rind.X86_64.ZVOp.exec]
+      · intro i hi
+        interval_cases i <;>
+          zlanes [zlane_setReg, Rind.X86_64.ZVOp.exec, hc, hd, step, inc32_inc32, Nat.add_zero,
+            Bool.false_eq_true, ite_false, ite_true]
+      · intro i hi
+        interval_cases i <;>
+          zlanes [zlane_setReg, Rind.X86_64.ZVOp.exec, hc, hm, hk, shuffle_counter, xor]
+
 private theorem ea_rax (s : G) : s.ea (m .rax 0) = s.gpr .rax := by simp [m, State.ea]
 
 private theorem load_round_key (s : G) (hp : InRegions (s.rd ++ s.wr) (s.gpr .rax) 16) :
@@ -176,7 +219,7 @@ private theorem broadcast_round_key (s : S) (hr : InRegions (s.vg.rd ++ s.vg.wr)
 private theorem vector_rounds (bulk : Bool) (s : S) (k : Quad32)
     (hk : ∀ i < 4, s.vg.zlane .xmm9 i = k) :
     ∃ out, execBlock I (vectorRounds bulk) s = some (out, []) ∧
-      Keeps s out ∧ out.vg.mem = s.vg.mem ∧
+      Keeps s out ∧ out.vg.mem = s.vg.mem ∧ roundFrame out = roundFrame s ∧
       (∀ r ∉ roundRegs bulk, ∀ i, out.vg.zlane r i = s.vg.zlane r i) ∧
       ∀ r ∈ roundRegs bulk, ∀ i < 4, out.vg.zlane r i = evalRound (s.vg.zlane r i) k := by
   have roundEq (x k : Quad32) : ZBinOp.vaesenc.sse.eval x k = evalRound x k := by
@@ -188,7 +231,7 @@ private theorem vector_rounds (bulk : Bool) (s : S) (k : Quad32)
       Bool.false_eq_true]
     rfl
   all_goals
-    refine ⟨⟨rfl, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_⟩
+    refine ⟨⟨rfl, ?_, ?_, ?_, ?_⟩, ?_, rfl, ?_, ?_⟩
     · simp only [zvexec_gpr]
     · simp only [zvexec_rd]
     · simp only [zvexec_wr]
@@ -207,14 +250,14 @@ private theorem advance_cursor (s : S) :
     ∃ out, execBlock I stepCursor s = some (out, []) ∧
       out.vg.gpr .rax = s.vg.gpr .rax + 16#64 ∧
       (∀ r ≠ .rax, out.vg.gpr r = s.vg.gpr r) ∧
-      out.vg.mem = s.vg.mem ∧ out.vg.rd = s.vg.rd ∧ out.vg.wr = s.vg.wr ∧
+      out.vg.mem = s.vg.mem ∧ out.vg.rd = s.vg.rd ∧ out.vg.wr = s.vg.wr ∧ roundFrame out = roundFrame s ∧
       I.eval (.vg .ne) out = some (s.vg.gpr .r11 != s.vg.gpr .rax + 16#64) ∧
       ∀ r i, out.vg.zlane r i = s.vg.zlane r i := by
   refine ⟨?_, ?_, ?_⟩
   pick_goal 2
   · run_block [stepCursor, execAlu, readSrc, Option.bind_some, gpr_arithFlags, gpr_setReg]
     rfl
-  · refine ⟨by simp, ?_, rfl, rfl, rfl, ?_, fun _ _ => rfl⟩
+  · refine ⟨by simp, ?_, rfl, rfl, rfl, rfl, ?_, fun _ _ => rfl⟩
     · intro r hr
       simp [gpr_setReg, hr]
     · simp only [Rind.X86_64.eval, VG.X86_64.eval, zf_arithFlags, Option.map_some, cmp_eq, bne,
@@ -225,7 +268,7 @@ private theorem round_step (bulk : Bool) (s : S) (hp : InRegions (s.vg.rd ++ s.v
     ∃ out, execBlock I (roundBody bulk) s = some (out, [.addr (s.vg.gpr .rax)]) ∧
       out.vg.gpr .rax = s.vg.gpr .rax + 16#64 ∧
       (∀ r ≠ .rax, out.vg.gpr r = s.vg.gpr r) ∧
-      out.vg.mem = s.vg.mem ∧ out.vg.rd = s.vg.rd ∧ out.vg.wr = s.vg.wr ∧
+      out.vg.mem = s.vg.mem ∧ out.vg.rd = s.vg.rd ∧ out.vg.wr = s.vg.wr ∧ roundFrame out = roundFrame s ∧
       I.eval (.vg .ne) out = some (s.vg.gpr .r11 != s.vg.gpr .rax + 16#64) ∧
       (∀ r ∉ .xmm9 :: roundRegs bulk, ∀ i, out.vg.zlane r i = s.vg.zlane r i) ∧
       ∀ r ∈ roundRegs bulk, ∀ i < 4,
@@ -233,13 +276,13 @@ private theorem round_step (bulk : Bool) (s : S) (hp : InRegions (s.vg.rd ++ s.v
   let k := s.vg.mem.readW (s.vg.gpr .rax) 128
   let a := { s with vg := s.vg.setZ .xmm9 k k k k }
   have ka : Keeps s a := ⟨rfl, setZ_gpr _ _ _ _ _ _, setZ_rd _ _ _ _ _ _, setZ_wr _ _ _ _ _ _, setZ_mxcsr _ _ _ _ _ _⟩
-  obtain ⟨b, hb, kb, mb, ob, lb⟩ := vector_rounds bulk a k (by
+  obtain ⟨b, hb, kb, mb, fb, ob, lb⟩ := vector_rounds bulk a k (by
     intro i hi; interval_cases i <;> simp only [a, zlane_setZ_0, zlane_setZ_1, zlane_setZ_2, zlane_setZ_3])
-  obtain ⟨out, hc, cax, cg, cm, cr, cw, cc, cl⟩ := advance_cursor b
+  obtain ⟨out, hc, cax, cg, cm, cr, cw, cf, cc, cl⟩ := advance_cursor b
   have kp := ka.trans kb
   have run := execBlock_app (execBlock_app (broadcast_round_key s hp) hb) hc
   rw [List.append_assoc] at run
-  refine ⟨out, run, ?_, ?_, cm.trans mb, cr.trans kp.rd, cw.trans kp.wr, ?_, ?_, ?_⟩
+  refine ⟨out, run, ?_, ?_, cm.trans mb, cr.trans kp.rd, cw.trans kp.wr, cf.trans fb, ?_, ?_, ?_⟩
   · rw [cax, kp.gpr]
   · intro r hr; rw [cg r hr, kp.gpr]
   · rw [cc, kp.gpr]
@@ -264,10 +307,53 @@ theorem round_loop (bulk : Bool) (s : S) (base : Addr) (alg : Algorithm) (ks : L
         (loopTrace (fun j => [.addr (roundAddr base (j + 1))]) 1 0 (nr alg - 2)) out ∧
       out.vg.gpr .rax = roundAddr base (nr alg) ∧
       (∀ r ≠ .rax, out.vg.gpr r = s.vg.gpr r) ∧
-      out.vg.mem = s.vg.mem ∧ out.vg.rd = s.vg.rd ∧ out.vg.wr = s.vg.wr ∧
+      out.vg.mem = s.vg.mem ∧ out.vg.rd = s.vg.rd ∧ out.vg.wr = s.vg.wr ∧ roundFrame out = roundFrame s ∧
       (∀ r ∉ .xmm9 :: roundRegs bulk, ∀ i, out.vg.zlane r i = s.vg.zlane r i) ∧
       ∀ r ∈ roundRegs bulk, ∀ i < 4, out.vg.zlane r i = evalRounds (s.vg.zlane r i) ks (nr alg - 1) :=
-  schedule_loop (fun st => st.vg.zlane) (roundRegs bulk) .xmm9 4 (roundBody bulk) (round_step bulk)
+  schedule_loop (fun st => st.vg.zlane) roundFrame (roundRegs bulk) .xmm9 4 (roundBody bulk) (round_step bulk)
     s base alg ks hfirst hlast hread hkey
+
+/-- Counter preparation and the middle AES rounds of either tail-vector path. -/
+def tailRoundProgram (full : Bool) : Prog I :=
+  .seq (.block (if full then EncUpdate.cryptLoop1x else EncUpdate.partialVec.drop 8))
+    (.loop (.block (roundBody false)) (.vg .ne))
+
+/-- Both tail-vector paths prepare the four AES keystream lanes, ready
+for the final round. Only a full vector advances the saved counter. -/
+theorem tail_rounds (full : Bool) (s : S) (icb : Quad32) (j : Nat) (base : Addr)
+    (alg : Algorithm) (kw : List (BitVec 32))
+    (hbase : s.vg.gpr .rcx = base) (hlast : s.vg.gpr .r11 = roundAddr base (nr alg))
+    (hread : ∀ k, 1 ≤ k → k < nr alg →
+      InRegions (s.vg.rd ++ s.vg.wr) (roundAddr base k) 16)
+    (hkey : ∀ k, 1 ≤ k → k < nr alg → s.vg.mem.readW (roundAddr base k) 128 = (keyToRoundKeys alg kw)[k]!)
+    (hm : ∀ i < 4, s.vg.zlane .xmm8 i = counterMask)
+    (hc : ∀ i < 4, s.vg.zlane .xmm12 i = inc32 icb (j + i))
+    (hd : ∀ i < 4, s.vg.zlane .xmm11 i = 0#96 ++ 4#32)
+    (hk₀ : ∀ i < 4, s.vg.zlane .xmm13 i = (keyToRoundKeys alg kw)[0]!)
+    (hkf : ∀ i < 4, s.vg.zlane .xmm14 i = (keyToRoundKeys alg kw)[nr alg]!) :
+    ∃ out, Exec I (tailRoundProgram full) s
+        (loopTrace (fun k => [.addr (roundAddr base (k + 1))]) 1 0 (nr alg - 2)) out ∧
+      out.vg.gpr .rax = roundAddr base (nr alg) ∧ (∀ r ≠ .rax, out.vg.gpr r = s.vg.gpr r) ∧
+      out.vg.mem = s.vg.mem ∧ out.vg.rd = s.vg.rd ∧ out.vg.wr = s.vg.wr ∧ roundFrame out = roundFrame s ∧
+      (∀ r ∉ [.xmm0, .xmm9, .xmm12], ∀ i, out.vg.zlane r i = s.vg.zlane r i) ∧
+      (∀ i < 4, out.vg.zlane .xmm12 i = inc32 icb (j + (if full then 4 else 0) + i)) ∧
+      ∀ i < 4, subBytes (shiftRows (out.vg.zlane .xmm0 i)) ^^^ out.vg.zlane .xmm14 i =
+        aesEncrypt alg kw (reverseBytesQuad32 (inc32 icb (j + i))) := by
+  obtain ⟨start, run, ax, gp, mem, rd, wr, extra, frame, ctr, first⟩ :=
+    tail_counter full s icb j (keyToRoundKeys alg kw)[0]! hm hc hd hk₀
+  obtain ⟨out, aes, fin, gp', mem', rd', wr', extra', frame', lanes⟩ := round_loop false start base alg
+    (keyToRoundKeys alg kw) (by rw [ax, hbase]; rfl) (by rw [gp .r11 (by decide), hlast])
+    (by rw [rd, wr]; exact hread) (by rw [mem]; exact hkey)
+  refine ⟨out, Exec.seq (Exec.block run) aes, fin, fun r h => (gp' r h).trans (gp r h),
+    mem'.trans mem, rd'.trans rd, wr'.trans wr, extra'.trans extra, ?_, ?_, ?_⟩
+  · intro r h i
+    simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at h
+    obtain ⟨h₀, h₉, h₁₂⟩ := h
+    exact (frame' r (by simp [roundRegs, h₀, h₉]) i).trans (frame r (by simp [h₀, h₁₂]) i)
+  · intro i hi
+    exact (frame' .xmm12 (by decide) i).trans (ctr i hi)
+  · intro i hi
+    rw [lanes .xmm0 (by decide) i hi, first i hi, frame' .xmm14 (by decide) i,
+      frame .xmm14 (by decide) i, hkf i hi, aesEncrypt, evalCipher, shiftRows_subBytes]
 
 end rind.x86_64.aesgcmavx512asm

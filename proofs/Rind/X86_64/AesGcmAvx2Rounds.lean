@@ -225,24 +225,26 @@ private theorem roundAddr_inj (base : Addr) {j k : Nat} (hj : j ≤ 14) (hk : k 
     omega
   · exact fun h => congrArg (roundAddr base) h
 
-private structure RoundInvariant (readLane : S → XReg → Nat → Quad32) (regs : List XReg) (scratch : XReg)
+private structure RoundInvariant (readLane : S → XReg → Nat → Quad32) (frame : S → α) (regs : List XReg) (scratch : XReg)
     (width : Nat) (s₀ : S) (base : Addr) (ks : List Quad32) (j : Nat) (s : S) : Prop where
   cursor : s.vg.gpr .rax = roundAddr base (j + 1)
   gpr : ∀ r ≠ .rax, s.vg.gpr r = s₀.vg.gpr r
   mem : s.vg.mem = s₀.vg.mem
   rd : s.vg.rd = s₀.vg.rd
   wr : s.vg.wr = s₀.vg.wr
+  frame_eq : frame s = frame s₀
   outside : ∀ r ∉ scratch :: regs, ∀ i, readLane s r i = readLane s₀ r i
   lanes : ∀ r ∈ regs, ∀ i < width, readLane s r i = evalRounds (readLane s₀ r i) ks j
 
 /-- A round loop advancing a cursor through the middle keys of the schedule. -/
-theorem schedule_loop (readLane : S → XReg → Nat → Quad32) (regs : List XReg) (scratch : XReg)
+theorem schedule_loop (readLane : S → XReg → Nat → Quad32) (frame : S → α) (regs : List XReg) (scratch : XReg)
     (width : Nat) (body : List Ins)
     (runStep : ∀ st : S, InRegions (st.vg.rd ++ st.vg.wr) (st.vg.gpr .rax) 16 →
       ∃ out, execBlock I body st = some (out, [.addr (st.vg.gpr .rax)]) ∧
         out.vg.gpr .rax = st.vg.gpr .rax + 16#64 ∧
         (∀ r ≠ .rax, out.vg.gpr r = st.vg.gpr r) ∧
         out.vg.mem = st.vg.mem ∧ out.vg.rd = st.vg.rd ∧ out.vg.wr = st.vg.wr ∧
+        frame out = frame st ∧
         I.eval (.vg .ne) out = some (st.vg.gpr .r11 != st.vg.gpr .rax + 16#64) ∧
         (∀ r ∉ scratch :: regs, ∀ i, readLane out r i = readLane st r i) ∧
         ∀ r ∈ regs, ∀ i < width, readLane out r i = evalRound (readLane st r i) (st.vg.mem.readW (st.vg.gpr .rax) 128))
@@ -256,20 +258,22 @@ theorem schedule_loop (readLane : S → XReg → Nat → Quad32) (regs : List XR
       out.vg.gpr .rax = roundAddr base (nr alg) ∧
       (∀ r ≠ .rax, out.vg.gpr r = s.vg.gpr r) ∧
       out.vg.mem = s.vg.mem ∧ out.vg.rd = s.vg.rd ∧ out.vg.wr = s.vg.wr ∧
+      frame out = frame s ∧
       (∀ r ∉ scratch :: regs, ∀ i, readLane out r i = readLane s r i) ∧
       ∀ r ∈ regs, ∀ i < width, readLane out r i = evalRounds (readLane s r i) ks (nr alg - 1) := by
-  let inv := RoundInvariant readLane regs scratch width s base ks
+  let inv := RoundInvariant readLane frame regs scratch width s base ks
   have hmin : 2 ≤ nr alg := by cases alg <;> decide
   have hmax : nr alg ≤ 14 := by cases alg <;> decide
   have step (j : Nat) (st : S) (h : inv j st) (hj : j + 1 < nr alg) :
       ∃ out, Exec I (.block body) st [.addr (roundAddr base (j + 1))] out ∧
         I.eval (.vg .ne) out = some (decide (j + 2 < nr alg)) ∧ inv (j + 1) out := by
-    obtain ⟨out, hx, hp, hg, hm, hr, hw, hc, ho, hl⟩ :=
+    obtain ⟨out, hx, hp, hg, hm, hr, hw, hf, hc, ho, hl⟩ :=
       runStep st (by rw [h.rd, h.wr, h.cursor]; exact hread _ (by omega) hj)
     rw [h.cursor] at hx hp hc
     rw [← roundAddr_succ] at hp hc
     refine ⟨out, Exec.block hx, ?_, hp, fun r hr => (hg r hr).trans (h.gpr r hr),
-      hm.trans h.mem, hr.trans h.rd, hw.trans h.wr, fun r hr i => (ho r hr i).trans (h.outside r hr i), ?_⟩
+      hm.trans h.mem, hr.trans h.rd, hw.trans h.wr, hf.trans h.frame_eq,
+      fun r hr i => (ho r hr i).trans (h.outside r hr i), ?_⟩
     · rw [hc, h.gpr .r11 (by decide), hlast]
       have he := roundAddr_inj base hmax (by omega : j + 1 + 1 ≤ 14)
       by_cases hn : nr alg = j + 1 + 1
@@ -279,13 +283,13 @@ theorem schedule_loop (readLane : S → XReg → Nat → Quad32) (regs : List XR
     · intro r hr i hi
       rw [hl r hr i hi, h.lanes r hr i hi, h.mem, h.cursor, hkey _ (by omega) hj]
       rfl
-  have hstart : inv 0 s := ⟨hfirst, fun _ _ => rfl, rfl, rfl, rfl, fun _ _ _ => rfl, fun _ _ _ _ => rfl⟩
+  have hstart : inv 0 s := ⟨hfirst, fun _ _ => rfl, rfl, rfl, rfl, rfl, fun _ _ _ => rfl, fun _ _ _ _ => rfl⟩
   obtain ⟨out, hx, hf⟩ := loop_ok inv (fun j => j + 1 < nr alg) (fun j => decide (j + 2 < nr alg))
     (fun j => [.addr (roundAddr base (j + 1))]) 1 step (nr alg - 2) 0 s hstart
     (fun i hi => by omega) (fun i hi => by simp; omega) (by simp; omega)
   change inv (0 + 1 * (nr alg - 2 + 1)) out at hf
   rw [show 0 + 1 * (nr alg - 2 + 1) = nr alg - 1 by omega] at hf
-  refine ⟨out, hx, ?_, hf.gpr, hf.mem, hf.rd, hf.wr, hf.outside, hf.lanes⟩
+  refine ⟨out, hx, ?_, hf.gpr, hf.mem, hf.rd, hf.wr, hf.frame_eq, hf.outside, hf.lanes⟩
   rw [hf.cursor, Nat.sub_add_cancel (by omega)]
 
 /-- Each AVX2 schedule loop executes exactly the middle AES rounds for the
@@ -302,9 +306,14 @@ theorem round_loop (four : Bool) (s : S) (base : Addr) (alg : Algorithm) (ks : L
       out.vg.mem = s.vg.mem ∧ out.vg.rd = s.vg.rd ∧ out.vg.wr = s.vg.wr ∧
       (∀ r ∉ .xmm2 :: roundRegs four, ∀ i, out.vg.lane r i = s.vg.lane r i) ∧
       ∀ r ∈ roundRegs four, ∀ i < 2,
-        out.vg.lane r i = evalRounds (s.vg.lane r i) ks (nr alg - 1) :=
-  schedule_loop (fun st => st.vg.lane) (roundRegs four) .xmm2 2 (roundBody four) (round_step four)
-    s base alg ks hfirst hlast hread hkey
+        out.vg.lane r i = evalRounds (s.vg.lane r i) ks (nr alg - 1) := by
+  obtain ⟨out, run, ax, gp, mem, rd, wr, _, outside, lanes⟩ :=
+    schedule_loop (fun st => st.vg.lane) (fun _ => ()) (roundRegs four) .xmm2 2 (roundBody four) (by
+      intro st hr
+      obtain ⟨out, run, ax, gp, mem, rd, wr, cond, outside, lanes⟩ := round_step four st hr
+      exact ⟨out, run, ax, gp, mem, rd, wr, rfl, cond, outside, lanes⟩)
+      s base alg ks hfirst hlast hread hkey
+  exact ⟨out, run, ax, gp, mem, rd, wr, outside, lanes⟩
 
 private theorem tail_final (s : S) :
     ∃ out, execBlock I (EncUpdate.vaesencLoopTail2_1.take 2) s = some (out, []) ∧
