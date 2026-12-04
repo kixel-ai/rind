@@ -8,6 +8,7 @@ use core::marker::PhantomData;
 use super::{digest, hkdf, hmac};
 use crate::error::{Error, KeyFormatError};
 use crate::low::{Entry, Zeroable, ct, ct_equal, zeroise_value};
+use crate::mid::p256::spake2plus::{M, N};
 use crate::mid::p256::{Affine, Scalar};
 use crate::mid::rng::{RandomSource, SystemRandom};
 
@@ -314,10 +315,7 @@ impl ProverSecrets {
             Some(scalar) => scalar,
             None => random_scalar()?,
         };
-        let (m, _) = points()?;
-        // `0 * M` is the identity, so the share is `x * G`. The multiplication
-        // is only called on a scalar in `1..n-1`.
-        let share = publish(mul_or_identity(m, &self.w0, self.w0_zero).add(Affine::mul_base(&x)))?;
+        let share = publish(M.mul(&self.w0).add(Affine::mul_base(&x)))?;
         let state = ProverAwaiting {
             schedule: suite.schedule,
             labels,
@@ -436,11 +434,9 @@ impl VerifierRecord {
             Some(scalar) => scalar,
             None => random_scalar()?,
         };
-        let (m, n) = points()?;
         let peer = Affine::from_uncompressed(prover.as_ref())?;
-        let share_v =
-            publish(mul_or_identity(n, &self.w0, self.w0_zero).add(Affine::mul_base(&y)))?;
-        let diff = peer.add(mul_or_identity(m, &self.w0, self.w0_zero).negate());
+        let share_v = publish(N.mul(&self.w0).add(Affine::mul_base(&y)))?;
+        let diff = peer.add(M.mul(&self.w0).negate());
         // X = w0*M makes the difference the identity. Its affine image is
         // (0, 0), which the scalar multiplication does not accept. Multiply
         // the generator instead, then reject. RFC 9383 allows that abort.
@@ -542,9 +538,8 @@ impl<S> ProverAwaiting<S> {
         verifier: &Share<S>,
         confirm: &Confirm<S>,
     ) -> Result<(Confirm<S>, SharedKey, u64), Error> {
-        let (_, n) = points()?;
         let peer = Affine::from_uncompressed(verifier.as_ref())?;
-        let diff = peer.add(mul_or_identity(n, &self.w0, self.w0_zero).negate());
+        let diff = peer.add(N.mul(&self.w0).negate());
         let identity = diff.identity_mask();
         let base = diff.select(Affine::generator(), identity);
         let z = secret_point(base.mul(&self.x))?;
@@ -1841,20 +1836,14 @@ mod tests {
     }
 
     #[test]
-    fn m_and_n_match_their_compressed_form() {
+    fn rfc9383_points_and_tables() {
         let _entry = Entry::new_public();
-        assert_eq!(
-            Affine::from_compressed(&M_COMPRESSED)
-                .unwrap()
-                .to_uncompressed(),
-            M_UNCOMPRESSED
-        );
-        assert_eq!(
-            Affine::from_compressed(&N_COMPRESSED)
-                .unwrap()
-                .to_uncompressed(),
-            N_UNCOMPRESSED
-        );
+        let m = Affine::from_compressed(&M_COMPRESSED).unwrap();
+        let n = Affine::from_compressed(&N_COMPRESSED).unwrap();
+        assert_eq!(m.to_uncompressed(), M_UNCOMPRESSED);
+        assert_eq!(n.to_uncompressed(), N_UNCOMPRESSED);
+        M.check(m);
+        N.check(n);
     }
 
     fn point_share<S>(mut bytes: [u8; 65]) -> Share<S> {

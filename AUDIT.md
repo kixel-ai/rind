@@ -194,9 +194,10 @@ establishes, and what it does not:
   rind's glue around it, and the oracle checks the routine. On aarch64 rind
   runs its own structured copy of aws-lc's ChaCha20-Poly1305, and on x86_64
   with AVX2 its copies of aws-lc's seal and open, which aws-lc-rs's originals
-  check. On x86_64 with VAES, AES-GCM's long messages run rind's copies of
+  check. On x86_64 with VAES, AES-GCM uses rind's copies of
   BoringSSL's update kernels, the AVX2 ones from 256 bytes without AVX-512
-  and the AVX-512 ones from 2 KB with it, which aws-lc-rs checks.
+  and the AVX-512 ones from 2 KB with it, with selected Zen 5 lengths starting
+  at 256 bytes. aws-lc-rs checks both.
   wasm runs none, since aws-lc does not build
   for it.
 - **Fuzz targets**, weekly for twenty minutes each against aws-lc-rs,
