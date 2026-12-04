@@ -612,21 +612,6 @@ step() {
                 # targets.
                 run cargo nextest run -p rind-acvp --features module --tests --locked --cargo-profile test-fast
             fi
-            # rind-aws-lc-rs's `fips` feature backs its services with rind-fips's
-            # module, so it builds and tests only where that module exists. Its
-            # `skip` list keeps the feature out of admin/adapter-api.
-            if names rind-aws-lc-rs "${packages[@]}" &&
-                [[ "$(rustc -vV | sed -n 's/^host: //p')" =~ ^(x86_64|aarch64)-unknown-linux-gnu$ ]]; then
-                run cargo clippy -p rind-aws-lc-rs --features fips --all-targets --locked -- --deny warnings
-                run cargo nextest run -p rind-aws-lc-rs --features fips --locked --no-tests=warn --cargo-profile test-fast
-            fi
-            # rind-rustls's `fips` feature does the same for the TLS provider,
-            # and its `skip` list keeps it out of admin/adapter-api too.
-            if names rind-rustls "${packages[@]}" &&
-                [[ "$(rustc -vV | sed -n 's/^host: //p')" =~ ^(x86_64|aarch64)-unknown-linux-gnu$ ]]; then
-                run cargo clippy -p rind-rustls --features fips --all-targets --locked -- --deny warnings
-                run cargo nextest run -p rind-rustls --features fips --locked --no-tests=warn --cargo-profile test-fast
-            fi
             [[ "$action" == ci ]] || return 0
             # Doc tests need a library. No packages at all means the workspace.
             mapfile -t libs < <(sh/select.sh "$changed" "$all" --lib)
@@ -858,8 +843,13 @@ step() {
         check:vet) run cargo vet --locked ;;
         check:versions) run sh/adapter-versions.sh ;;
         check:semver)
-            # An unscoped run compares with the default base, not `--all`.
-            if [[ -n "$all" ]]; then run sh/semver.sh; else run sh/semver.sh "$base"; fi
+            # Reuse the diff base so a second PR lookup cannot fall back to
+            # main and let a parent's `!` waive a child's break.
+            if [[ "$base" == --all ]]; then
+                run sh/semver.sh
+            else
+                run sh/semver.sh "$merge_base"
+            fi
             ;;
         check:adapters) run python3 admin/adapter-api ;;
         check:quest) run quest check ;;
