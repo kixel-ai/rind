@@ -98,12 +98,12 @@ private theorem lane_setReg (s : G) (r : Reg) (x : BitVec 64) (v : XReg) (i : Na
 private theorem lane_arithFlags (s : G) (x : BitVec 64) (cf ofl : Bool) (v : XReg) (i : Nat) :
     (arithFlags s x cf ofl).lane v i = s.lane v i := rfl
 
-private theorem cmp_eq (a b : BitVec 64) : (a - b == 0) = (a == b) := by
+theorem cmp_eq (a b : BitVec 64) : (a - b == 0) = (a == b) := by
   apply Bool.eq_iff_iff.mpr
   simp only [beq_iff_eq]
   constructor <;> intro h <;> bv_omega
 
-private theorem shiftRows_subBytes (x : Quad32) :
+theorem shiftRows_subBytes (x : Quad32) :
     subBytes (shiftRows x) = shiftRows (subBytes x) := by
   apply eq_of_byte_eq
   intro i hi
@@ -168,39 +168,47 @@ private theorem roundAddr_inj (base : Addr) {j k : Nat} (hj : j ≤ 14) (hk : k 
     omega
   · exact fun h => congrArg (roundAddr base) h
 
-private structure RoundInvariant (four : Bool) (s₀ : S) (base : Addr) (ks : List Quad32)
-    (j : Nat) (s : S) : Prop where
+private structure RoundInvariant (readLane : S → XReg → Nat → Quad32) (regs : List XReg) (scratch : XReg)
+    (width : Nat) (s₀ : S) (base : Addr) (ks : List Quad32) (j : Nat) (s : S) : Prop where
   cursor : s.vg.gpr .rax = roundAddr base (j + 1)
   gpr : ∀ r ≠ .rax, s.vg.gpr r = s₀.vg.gpr r
   mem : s.vg.mem = s₀.vg.mem
   rd : s.vg.rd = s₀.vg.rd
   wr : s.vg.wr = s₀.vg.wr
-  outside : ∀ r ∉ .xmm2 :: roundRegs four, ∀ i, s.vg.lane r i = s₀.vg.lane r i
-  lanes : ∀ r ∈ roundRegs four, ∀ i < 2, s.vg.lane r i = evalRounds (s₀.vg.lane r i) ks j
+  outside : ∀ r ∉ scratch :: regs, ∀ i, readLane s r i = readLane s₀ r i
+  lanes : ∀ r ∈ regs, ∀ i < width, readLane s r i = evalRounds (readLane s₀ r i) ks j
 
-/-- Each AVX2 schedule loop executes exactly the middle AES rounds for the
-chosen key size on every active lane, without writing memory. -/
-theorem round_loop (four : Bool) (s : S) (base : Addr) (alg : Algorithm) (ks : List Quad32)
+/-- A round loop advancing a cursor through the middle keys of the schedule. -/
+theorem schedule_loop (readLane : S → XReg → Nat → Quad32) (regs : List XReg) (scratch : XReg)
+    (width : Nat) (body : List Ins)
+    (runStep : ∀ st : S, InRegions (st.vg.rd ++ st.vg.wr) (st.vg.gpr .rax) 16 →
+      ∃ out, execBlock I body st = some (out, [.addr (st.vg.gpr .rax)]) ∧
+        out.vg.gpr .rax = st.vg.gpr .rax + 16#64 ∧
+        (∀ r ≠ .rax, out.vg.gpr r = st.vg.gpr r) ∧
+        out.vg.mem = st.vg.mem ∧ out.vg.rd = st.vg.rd ∧ out.vg.wr = st.vg.wr ∧
+        I.eval (.vg .ne) out = some (st.vg.gpr .r11 != st.vg.gpr .rax + 16#64) ∧
+        (∀ r ∉ scratch :: regs, ∀ i, readLane out r i = readLane st r i) ∧
+        ∀ r ∈ regs, ∀ i < width, readLane out r i = evalRound (readLane st r i) (st.vg.mem.readW (st.vg.gpr .rax) 128))
+    (s : S) (base : Addr) (alg : Algorithm) (ks : List Quad32)
     (hfirst : s.vg.gpr .rax = roundAddr base 1) (hlast : s.vg.gpr .r11 = roundAddr base (nr alg))
     (hread : ∀ j, 1 ≤ j → j < nr alg →
       InRegions (s.vg.rd ++ s.vg.wr) (roundAddr base j) 16)
     (hkey : ∀ j, 1 ≤ j → j < nr alg → s.vg.mem.readW (roundAddr base j) 128 = ks[j]!) :
-    ∃ out, Exec I (.loop (.block (roundBody four)) (.vg .ne)) s
+    ∃ out, Exec I (.loop (.block body) (.vg .ne)) s
         (loopTrace (fun j => [.addr (roundAddr base (j + 1))]) 1 0 (nr alg - 2)) out ∧
       out.vg.gpr .rax = roundAddr base (nr alg) ∧
       (∀ r ≠ .rax, out.vg.gpr r = s.vg.gpr r) ∧
       out.vg.mem = s.vg.mem ∧ out.vg.rd = s.vg.rd ∧ out.vg.wr = s.vg.wr ∧
-      (∀ r ∉ .xmm2 :: roundRegs four, ∀ i, out.vg.lane r i = s.vg.lane r i) ∧
-      ∀ r ∈ roundRegs four, ∀ i < 2,
-        out.vg.lane r i = evalRounds (s.vg.lane r i) ks (nr alg - 1) := by
-  let inv := RoundInvariant four s base ks
+      (∀ r ∉ scratch :: regs, ∀ i, readLane out r i = readLane s r i) ∧
+      ∀ r ∈ regs, ∀ i < width, readLane out r i = evalRounds (readLane s r i) ks (nr alg - 1) := by
+  let inv := RoundInvariant readLane regs scratch width s base ks
   have hmin : 2 ≤ nr alg := by cases alg <;> decide
   have hmax : nr alg ≤ 14 := by cases alg <;> decide
   have step (j : Nat) (st : S) (h : inv j st) (hj : j + 1 < nr alg) :
-      ∃ out, Exec I (.block (roundBody four)) st [.addr (roundAddr base (j + 1))] out ∧
+      ∃ out, Exec I (.block body) st [.addr (roundAddr base (j + 1))] out ∧
         I.eval (.vg .ne) out = some (decide (j + 2 < nr alg)) ∧ inv (j + 1) out := by
     obtain ⟨out, hx, hp, hg, hm, hr, hw, hc, ho, hl⟩ :=
-      round_step four st (by rw [h.rd, h.wr, h.cursor]; exact hread _ (by omega) hj)
+      runStep st (by rw [h.rd, h.wr, h.cursor]; exact hread _ (by omega) hj)
     rw [h.cursor] at hx hp hc
     rw [← roundAddr_succ] at hp hc
     refine ⟨out, Exec.block hx, ?_, hp, fun r hr => (hg r hr).trans (h.gpr r hr),
@@ -222,6 +230,24 @@ theorem round_loop (four : Bool) (s : S) (base : Addr) (alg : Algorithm) (ks : L
   rw [show 0 + 1 * (nr alg - 2 + 1) = nr alg - 1 by omega] at hf
   refine ⟨out, hx, ?_, hf.gpr, hf.mem, hf.rd, hf.wr, hf.outside, hf.lanes⟩
   rw [hf.cursor, Nat.sub_add_cancel (by omega)]
+
+/-- Each AVX2 schedule loop executes exactly the middle AES rounds for the
+chosen key size on every active lane, without writing memory. -/
+theorem round_loop (four : Bool) (s : S) (base : Addr) (alg : Algorithm) (ks : List Quad32)
+    (hfirst : s.vg.gpr .rax = roundAddr base 1) (hlast : s.vg.gpr .r11 = roundAddr base (nr alg))
+    (hread : ∀ j, 1 ≤ j → j < nr alg →
+      InRegions (s.vg.rd ++ s.vg.wr) (roundAddr base j) 16)
+    (hkey : ∀ j, 1 ≤ j → j < nr alg → s.vg.mem.readW (roundAddr base j) 128 = ks[j]!) :
+    ∃ out, Exec I (.loop (.block (roundBody four)) (.vg .ne)) s
+        (loopTrace (fun j => [.addr (roundAddr base (j + 1))]) 1 0 (nr alg - 2)) out ∧
+      out.vg.gpr .rax = roundAddr base (nr alg) ∧
+      (∀ r ≠ .rax, out.vg.gpr r = s.vg.gpr r) ∧
+      out.vg.mem = s.vg.mem ∧ out.vg.rd = s.vg.rd ∧ out.vg.wr = s.vg.wr ∧
+      (∀ r ∉ .xmm2 :: roundRegs four, ∀ i, out.vg.lane r i = s.vg.lane r i) ∧
+      ∀ r ∈ roundRegs four, ∀ i < 2,
+        out.vg.lane r i = evalRounds (s.vg.lane r i) ks (nr alg - 1) :=
+  schedule_loop (fun st => st.vg.lane) (roundRegs four) .xmm2 2 (roundBody four) (round_step four)
+    s base alg ks hfirst hlast hread hkey
 
 private theorem tail_final (s : S) :
     ∃ out, execBlock I (EncUpdate.vaesencLoopTail2_1.take 2) s = some (out, []) ∧

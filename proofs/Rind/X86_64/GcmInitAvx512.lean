@@ -105,6 +105,21 @@ variable (g : G)
 @[simp] theorem zexec_mxcsr (o : ZOp) : (o.exec g).mxcsr = g.mxcsr := by
   cases o <;> simp only [ZOp.exec, setZ_mxcsr]
 
+theorem zvexec_gpr (o : Rind.X86_64.ZVOp) : (o.exec g).gpr = g.gpr := by
+  cases o <;> simp only [Rind.X86_64.ZVOp.exec, State.setVz] <;> split <;> rfl
+
+theorem zvexec_mem (o : Rind.X86_64.ZVOp) : (o.exec g).mem = g.mem := by
+  cases o <;> simp only [Rind.X86_64.ZVOp.exec, State.setVz] <;> split <;> rfl
+
+theorem zvexec_rd (o : Rind.X86_64.ZVOp) : (o.exec g).rd = g.rd := by
+  cases o <;> simp only [Rind.X86_64.ZVOp.exec, State.setVz] <;> split <;> rfl
+
+theorem zvexec_wr (o : Rind.X86_64.ZVOp) : (o.exec g).wr = g.wr := by
+  cases o <;> simp only [Rind.X86_64.ZVOp.exec, State.setVz] <;> split <;> rfl
+
+theorem zvexec_mxcsr (o : Rind.X86_64.ZVOp) : (o.exec g).mxcsr = g.mxcsr := by
+  cases o <;> simp only [Rind.X86_64.ZVOp.exec, State.setVz] <;> split <;> rfl
+
 theorem zlane_0 (r : XReg) : g.zlane r 0 = g.lane r 0 := rfl
 theorem zlane_1 (r : XReg) : g.zlane r 1 = g.lane r 1 := rfl
 

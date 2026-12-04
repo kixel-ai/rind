@@ -2171,17 +2171,36 @@ and `_mul_tail`:
   gives the same result, using by-16 from 256 bytes and by-8 below
   (`by8_spec_of`, by-8 over any table whose `Ghash::add` is the Horner rule, `GhashOf`);
 - `tagged_from_avx512_spec`: on those paths, `tagged_from` gives
-  `tagged_from_spec`'s ciphertext and tag.
+  `tagged_from_spec`'s ciphertext and tag;
+- `aes_gcm_encrypt_avx512_fallback` and `aes_gcm_decrypt_avx512_fallback`:
+  when both assembly dispatches decline, the mid-level methods enforce
+  the length limits and use by-8 or by-16. An open clears the buffer when
+  the tag fails authentication.
 
 They take the tier's key powers as hypotheses: `Avx512Powers`, that
 `VaesKernel::powers` gives the key's first 16 powers, and `TableFor` of the
 PCLMULQDQ table `from_powers` builds from them. `Rind/X86_64/VaesKey.lean`
 proves both at construction. On the AVX2 tier,
 `Rind/X86_64/AesGcmClmul.lean` proves the by-8 dispatch and tag below 256
-bytes (`tagged_from_avx2_short_spec`) and characterizes when Vale handles
-a short open (`vale_avx2_select`). [The VAES
-quest](/quest/m4/verified/aes-gcm-x86-vaes.md) covers the remaining kernels
-and the tier's seals and opens.
+bytes (`tagged_from_avx2_short_spec`). `aes_gcm_encrypt_avx2_short` and
+`aes_gcm_decrypt_avx2_short` compose the mid-level methods in that range,
+including the open branch where `vale_avx2_select` selects Vale.
+`Rind/X86_64/VgAesGcm.lean` composes the prepared verified-garbage
+contracts through the separate-tag AEAD API on the Zen 5 VG branch
+(`aes_gcm_seal_vg`, `aes_gcm_open_separate_tag_vg`).
+`Rind/X86_64/AesGcmAvx2Reduce.lean` proves `hash_last_bulk_ghash`, the
+encrypting kernel's final eight-block GHASH step from the supplied
+accumulator. `first_bulk_gctr` in `Rind/X86_64/AesGcmAvx2Cipher.lean` proves
+the eight-block GCTR store of the initial encrypting batch.
+`Rind/X86_64/AesGcmAvx512Rounds.lean` proves the 16-block counter batches
+and the initial and tail AES schedule loops for all three key sizes.
+`Rind/X86_64/AesGcmAvx512Tail.lean` proves the partial-vector masks and
+ciphertext store, ciphertext padding for GHASH, and the vector products
+and reduction shared by the two tails.
+`Rind/X86_64/VaesUpdateAbi.lean` proves the common stack save and each
+epilogue's accumulator store and stack restore.
+[The VAES quest](/quest/m4/verified/aes-gcm-x86-vaes.md) covers the full
+BoringSSL update contracts and their Rust composition.
 `Rind/S2nGcmAe.lean` proves s2n-bignum's SP 800-38D, `common/gcm.ml`, Vale's:
 GCTR from any counter block is `gctr_encrypt_LE`'s blocks (`gctr_eq`), and
 `gcm_ae` and `gcm_ad` with a 96-bit IV and whole blocks are `gcm_encrypt_LE`

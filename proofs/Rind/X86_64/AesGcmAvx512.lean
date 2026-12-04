@@ -1015,4 +1015,55 @@ theorem tagged_from_avx512_spec (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : 
   rw [store_bytes, gctr_block, ← hy, gcmHash_eq hLE aad.val _ g'.current ?_]
   rw [hg', hgh, toPoly_zero, Slice.len_val, Slice.len_val, hc]
 
+/-- VG is skipped when the table has no lazy key or the message is too short. -/
+theorem vg_avx512_none (hk : low.x86_64.aes.HwKey) (t : low.x86_64.ghash.GhashTableAvx512) (len : Usize)
+    (h : t.vg = none ∨ len < low.x86_64.aes_gcm.VG_FROM) :
+    low.x86_64.aes_gcm.vg (.Hw hk) (.Avx512 t) len ⦃ o => o = none ⦄ := by
+  rcases h with h | h
+  · simp [low.x86_64.aes_gcm.vg, h]
+  · cases e : t.vg <;> simp [low.x86_64.aes_gcm.vg, e, not_le_of_gt h]
+
+/-- When both assembly dispatches decline, sealing uses the by-8 or by-16
+intrinsics and obeys the public length limits. -/
+theorem aes_gcm_encrypt_avx512_fallback (he : ∃ e, low.entry.Entry.new_secret = ok e)
+    (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw : List (BitVec 32)) (hkey : HwKeyIs alg kw hk)
+    (t : low.x86_64.ghash.GhashTableAvx512)
+    (ht : Avx512Powers (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t)
+    (htc : TableFor (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t.clmul)
+    (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) (tag : Std.Array U8 16#usize)
+    (hvg : t.vg = none ∨ inout.len < low.x86_64.aes_gcm.VG_FROM)
+    (hroute : low.x86_64.aes_gcm.use_avx512_kernel true hk t.zen5 inout.len = ok false) :
+    mid.aes_gcm.AesGcm.encrypt ⟨.Hw hk, .Avx512 t⟩ nonce aad inout tag ⦃ r =>
+      if 2 ^ 61 ≤ aad.length ∨ 2 ^ 36 - 32 < inout.length then
+        r.1 = .Err .WrongLength ∧ r.2.1 = inout ∧ r.2.2 = tag
+      else
+        r.1 = .Ok () ∧ r.2.1.length = inout.length ∧ (bvs r.2.1.val, bvs r.2.2.val) =
+          gcmEncrypt alg (seqNat32ToSeqNat8LE kw) (bvs nonce.val) (bvs inout.val) (bvs aad.val) ⦄ := by
+  apply aes_gcm_encrypt_tagged he alg kw hk _ nonce aad inout tag (vale_avx512_none true hk t aad inout)
+    (vg_avx512_none hk t inout.len hvg)
+  exact fun hmsg y0 hy => tagged_from_avx512_spec true hk alg kw hkey t ht htc _ y0 hy aad inout hroute hmsg
+
+/-- The by-8 and by-16 fallback open authenticates the ciphertext and clears
+the buffer when authentication fails. -/
+theorem aes_gcm_decrypt_avx512_fallback (he : ∃ e, low.entry.Entry.new_secret = ok e)
+    (hheld : low.entry.Entry.assert_held = ok ())
+    (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw : List (BitVec 32)) (hkey : HwKeyIs alg kw hk)
+    (t : low.x86_64.ghash.GhashTableAvx512)
+    (ht : Avx512Powers (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t)
+    (htc : TableFor (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t.clmul)
+    (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) (tag : Std.Array U8 16#usize)
+    (hvg : t.vg = none ∨ inout.len < low.x86_64.aes_gcm.VG_FROM)
+    (hroute : low.x86_64.aes_gcm.use_avx512_kernel false hk t.zen5 inout.len = ok false) :
+    mid.aes_gcm.AesGcm.decrypt ⟨.Hw hk, .Avx512 t⟩ nonce aad inout tag ⦃ r =>
+      if 2 ^ 61 ≤ aad.length ∨ 2 ^ 36 - 32 < inout.length then
+        r.1 = .Err .WrongLength ∧ r.2 = inout
+      else
+        let out := gcmDecrypt alg (seqNat32ToSeqNat8LE kw) (bvs nonce.val) (bvs inout.val) (bvs aad.val)
+          (bvs tag.val)
+        if out.2 then r.1 = .Ok () ∧ bvs r.2.val = out.1
+        else r.1 = .Err .DecryptFailed ∧ r.2.val = List.replicate inout.length 0#u8 ⦄ := by
+  apply aes_gcm_decrypt_tagged he hheld alg kw hk _ nonce aad inout tag (vale_avx512_none false hk t aad inout)
+    (vg_avx512_none hk t inout.len hvg)
+  exact fun hmsg y0 hy => tagged_from_avx512_spec false hk alg kw hkey t ht htc _ y0 hy aad inout hroute hmsg
+
 end rind.x86_64

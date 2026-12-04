@@ -211,12 +211,6 @@ theorem vg_open_spec (cell : low.x86_64.aes_gcm_vg.LazyVgKey)
   dsimp only at ho ⊢
   split at ho <;> simp_all
 
-private theorem vale_avx512_none (enc : Bool) (hk : low.x86_64.aes.HwKey)
-    (table : low.x86_64.ghash.GhashTableAvx512) (aad inout : Slice U8) :
-    low.x86_64.aes_gcm.vale enc (.Hw hk) (.Avx512 table) aad inout ⦃ o => o = none ⦄ := by
-  unfold low.x86_64.aes_gcm.vale
-  cases hk <;> cases enc <;> step*
-
 /-- A Zen 5 constructor sets up an AES-NI key and a table with a lazy VG
 context. Both are used by the VG branch of the seal and open dispatcher. -/
 theorem aes_gcm_new_vg (h : RunsAesHw) (alg : Algorithm) (key : Slice U8)
