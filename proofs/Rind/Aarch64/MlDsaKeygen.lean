@@ -301,7 +301,8 @@ theorem public_slice_ok {T : Type} (s : Slice T) : low.ct.public_slice s = ok s 
 
 set_option maxHeartbeats 1000000 in
 /-- `keygen` writes FIPS 204's `ML-DSA.KeyGen_internal(ξ)` public and private
-keys, for any bounds within which its `ExpandA` and `ExpandS` finish. Each
+keys over the buffers it takes, for any bounds within which its `ExpandA` and
+`ExpandS` finish. Each
 `omega` first clears all but the facts it needs: the whole context makes some
 take minutes and gigabytes. -/
 theorem keygen_spec (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
@@ -315,7 +316,8 @@ theorem keygen_spec (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hel : expanded.length = K.val * L.val + L.val + K.val + K.val)
     (p : Params) (b : Bounds) (hpk : p.k = K.val) (hpl : p.ℓ = L.val) (hpη : p.η = E.val.toNat)
     (pkS skS : List Byte) (hgen : keyGenInternal p b (bv seed.val) = some (pkS, skS)) :
-    mid.mldsa.keygen P seed pk sk expanded ⦃ r => bv r.1.val = pkS ∧ bv r.2.1.val = skS ⦄ := by
+    mid.mldsa.keygen P seed pk sk expanded ⦃ r =>
+      bv r.1.val = pkS ∧ bv r.2.1.val = skS ∧ r.1.length = pk.length ∧ r.2.1.length = sk.length ⦄ := by
   obtain ⟨Ahat, s1, s2, hA, hS, hpkS, hskS⟩ := keyGenInternal_some p b _ pkS skS hgen
   obtain ⟨hAl, hArow⟩ := expandA_lengths p b _ Ahat hA
   obtain ⟨hs1l, hs2l, hs1b, hs2b⟩ := expandS_facts p b (by omega) _ s1 s2 hS
@@ -659,7 +661,10 @@ theorem keygen_spec (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
       rw [abs_le]
       omega
   step with ntt_all_spec s36 hs36g as ⟨s37, _, _⟩
-  exact ⟨hpkv, hskv⟩
+  refine ⟨hpkv, hskv, ?_, ?_⟩
+  · rw [show (back23 s25).length = (back23 s25).val.length from rfl, hback23, List.length_setSlice!,
+      show (back17 rho2.to_slice).val.length = (back17 rho2.to_slice).length from rfl, hb17l]
+  · rw [hback34, Slice.setSlice!_length, hb30l]
 
 /-- `ETA_PACKED`'s default: `32 · bitlen(2η)` bytes, 96 for `η = 2` and 128
 for `η = 4`. -/
@@ -689,7 +694,8 @@ theorem keygen_set (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hel : expanded.length = K.val * L.val + L.val + K.val + K.val)
     (p : Params) (b : Bounds) (hpk : p.k = K.val) (hpl : p.ℓ = L.val) (hpη : p.η = ETA.val.toNat)
     (pkS skS : List Byte) (hgen : keyGenInternal p b (bv seed.val) = some (pkS, skS)) :
-    mid.mldsa.keygen P seed pk sk expanded ⦃ r => bv r.1.val = pkS ∧ bv r.2.1.val = skS ⦄ := by
+    mid.mldsa.keygen P seed pk sk expanded ⦃ r =>
+      bv r.1.val = pkS ∧ bv r.2.1.val = skS ∧ r.1.length = pk.length ∧ r.2.1.length = sk.length ⦄ := by
   obtain ⟨EP, hEPd, hEPv⟩ := eq_ok_of_spec (eta_packed_default P ETA hP.ETA hEv)
   exact keygen_spec h hmcdt P K L EP ETA hP.K hP.L hP.ETA (hP.ETA_PACKED.trans hEPd) hKv hLv hEv hEPv
     seed pk sk expanded hpkl (by rw [hskl, hEPv]) hel p b hpk hpl hpη pkS skS hgen
@@ -700,7 +706,8 @@ theorem keygen_44 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (seed : Std.Array U8 32#usize) (pk sk : Slice U8) (expanded : Slice Coeffs)
     (hpkl : pk.length = 1312) (hskl : sk.length = 2560) (hel : expanded.length = 28)
     (b : Bounds) (pkS skS : List Byte) (hgen : keyGenInternal mlDsa44 b (bv seed.val) = some (pkS, skS)) :
-    mid.mldsa.keygen P seed pk sk expanded ⦃ r => bv r.1.val = pkS ∧ bv r.2.1.val = skS ⦄ :=
+    mid.mldsa.keygen P seed pk sk expanded ⦃ r =>
+      bv r.1.val = pkS ∧ bv r.2.1.val = skS ∧ r.1.length = pk.length ∧ r.2.1.length = sk.length ⦄ :=
   keygen_set h hmcdt P _ _ _ _ _ _ _ _ hP (by decide) (by decide) (by decide) seed pk sk expanded
     hpkl (by rw [hskl]; decide) hel mlDsa44 b rfl rfl (by decide) pkS skS hgen
 
@@ -710,7 +717,8 @@ theorem keygen_65 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (seed : Std.Array U8 32#usize) (pk sk : Slice U8) (expanded : Slice Coeffs)
     (hpkl : pk.length = 1952) (hskl : sk.length = 4032) (hel : expanded.length = 47)
     (b : Bounds) (pkS skS : List Byte) (hgen : keyGenInternal mlDsa65 b (bv seed.val) = some (pkS, skS)) :
-    mid.mldsa.keygen P seed pk sk expanded ⦃ r => bv r.1.val = pkS ∧ bv r.2.1.val = skS ⦄ :=
+    mid.mldsa.keygen P seed pk sk expanded ⦃ r =>
+      bv r.1.val = pkS ∧ bv r.2.1.val = skS ∧ r.1.length = pk.length ∧ r.2.1.length = sk.length ⦄ :=
   keygen_set h hmcdt P _ _ _ _ _ _ _ _ hP (by decide) (by decide) (by decide) seed pk sk expanded
     hpkl (by rw [hskl]; decide) hel mlDsa65 b rfl rfl (by decide) pkS skS hgen
 
@@ -720,7 +728,8 @@ theorem keygen_87 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (seed : Std.Array U8 32#usize) (pk sk : Slice U8) (expanded : Slice Coeffs)
     (hpkl : pk.length = 2592) (hskl : sk.length = 4896) (hel : expanded.length = 79)
     (b : Bounds) (pkS skS : List Byte) (hgen : keyGenInternal mlDsa87 b (bv seed.val) = some (pkS, skS)) :
-    mid.mldsa.keygen P seed pk sk expanded ⦃ r => bv r.1.val = pkS ∧ bv r.2.1.val = skS ⦄ :=
+    mid.mldsa.keygen P seed pk sk expanded ⦃ r =>
+      bv r.1.val = pkS ∧ bv r.2.1.val = skS ∧ r.1.length = pk.length ∧ r.2.1.length = sk.length ⦄ :=
   keygen_set h hmcdt P _ _ _ _ _ _ _ _ hP (by decide) (by decide) (by decide) seed pk sk expanded
     hpkl (by rw [hskl]; decide) hel mlDsa87 b rfl rfl (by decide) pkS skS hgen
 

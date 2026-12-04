@@ -648,9 +648,19 @@ constants meet its hypotheses, over `MlDsaExpandS.lean` `ExpandS` (Algorithm
 33), over `Rind/MlDsaSample.lean`'s closed form of `RejBoundedPoly`;
 `MlDsaKeyPack.lean` `BitPack` of `s₁`, `s₂`, and `t₀`, `SimpleBitPack` of
 `t₁`, and `Power2Round` (Algorithm 35); and `MlDsaComputeT.lean`
-`t = NTT⁻¹(Â ∘ NTT(s₁)) + s₂`. The key pair API above `keygen`
-(`PrivateKey::from_seed`), signing on aarch64, and all three on x86_64,
-remain open.
+`t = NTT⁻¹(Â ∘ NTT(s₁)) + s₂`.
+
+`Rind/Aarch64/MlDsaKeyPair.lean` proves the key pair API above `keygen`:
+`from_seed_44`, `from_seed_65`, and `from_seed_87` show
+`rind::ml_dsa::KeyPair::from_seed` of a 32-byte seed `ξ` keeps `ξ` and the
+private key `keyGenInternal` returns, and a public key holding its public key
+and `tr = H(pk, 64)`, as `MlDsaApi`'s `verify_*` take it, and refuses a seed of
+another length; `generate_44`, `generate_65`, and `generate_87` show
+`KeyPair::generate` is the same of the 32 bytes the system random source
+draws (`ML-DSA.KeyGen`, Algorithm 1), and refuses a failed draw. Each takes
+`IsKeygen`, the hand model of the `params!` macro's `keygen` that `MlDsaApi`
+quotes, as a hypothesis. Signing on aarch64, and all three operations on
+x86_64, remain open.
 A pin that changes the
 ChaCha20 or PBKDF2 specs, or VG's SHAKE128 or SHAKE256, needs no review
 of them: what rests on ChaCha20's is stated over `Rind/Spec.lean`, and
