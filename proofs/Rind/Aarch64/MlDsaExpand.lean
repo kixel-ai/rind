@@ -525,6 +525,93 @@ theorem block_loop_spec (M : ℕ → List Byte) (done1 count : Usize) (c : ℕ) 
     have := hinv n hn
     rwa [hend, ite_eq_left hn] at this
 
+/-! ## The first 840 bytes per lane -/
+
+/-- The first loop reads each lane's first 840 bytes into its polynomial. -/
+theorem first_loop_spec (M : ℕ → List Byte) (done1 count : Usize) (hcount : count.val ≤ 8)
+    (buf : Std.Array (Std.Array U8 840#usize) 8#usize)
+    (hbuf : ∀ n < count.val, bv (buf.val[n]!).val = rind.spec.shake128 (M n) 840)
+    (a : Slice Coeffs) (ha : done1.val + count.val ≤ a.length) (filled : Std.Array Usize 8#usize) :
+    mid.mldsa.expand_a_loop0_loop1 { start := 0#usize, «end» := count } a done1 buf filled ⦃ r =>
+      r.1.length = a.length ∧
+      (∀ idx, (idx < done1.val ∨ done1.val + count.val ≤ idx) → r.1.val[idx]! = a.val[idx]!) ∧
+      ∀ n < count.val, Lane (M n) 840 (r.1.val[done1.val + n]!) (r.2.val[n]!) ⦄ := by
+  unfold mid.mldsa.expand_a_loop0_loop1
+  have hal : a.val.length = a.length := rfl
+  apply range_loop' (σ := Slice Coeffs × Std.Array Usize 8#usize) count.val
+    (fun t (g : Slice Coeffs × Std.Array Usize 8#usize) => g.1.length = a.length ∧
+      (∀ idx, (idx < done1.val ∨ done1.val + count.val ≤ idx) → g.1.val[idx]! = a.val[idx]!) ∧
+      ∀ n < t, Lane (M n) 840 (g.1.val[done1.val + n]!) (g.2.val[n]!))
+    _ _ _ { start := 0#usize, «end» := count } (a, filled) rfl (by simp)
+    ⟨rfl, fun _ _ => rfl, fun n hn => by simp at hn⟩
+  rintro it ⟨g, f⟩ he' hs' ⟨hgl, hun, hinv⟩
+  unfold mid.mldsa.expand_a_loop0_loop1.body
+  step as ⟨o', it1, ho, he1⟩
+  split_ifs at ho with hlt
+  · obtain ⟨rfl, hst⟩ := ho
+    have hgl' : g.val.length = a.length := hgl
+    have hfl : f.val.length = 8 := f.property
+    step as ⟨i, hi⟩
+    step as ⟨mp, back, hmp, hback⟩
+    step as ⟨a1, ha1⟩
+    simp only [lift, bind_ok]
+    have ha1' : a1 = buf.val[it.start.val]! := by
+      rw [ha1, getElem!_pos buf.val _ (by simp; omega)]
+    have hsl : a1.to_slice.length = 840 := by
+      show a1.to_slice.val.length = 840
+      rw [Std.Array.val_to_slice]; exact a1.property
+    step with rej_uniform_spec [] mp 0#usize a1.to_slice (by rw [hsl]) (by rw [hsl])
+      ⟨by simp, fun k hk => by simp at hk⟩ as ⟨i2, a2, hf2⟩
+    step as ⟨a3, ha3⟩
+    have hacc : acc a1.to_slice.val = accB (rind.spec.shake128 (M it.start.val) 840) := by
+      rw [Std.Array.val_to_slice, ha1', acc, hbuf it.start.val (by omega)]
+    rw [List.nil_append, hacc] at hf2
+    refine ⟨by rw [he1]; exact he', hst, by omega, ?_, ?_, ?_⟩
+    · rw [hback]
+      simp [Slice.length, hgl']
+    · intro idx hidx
+      rw [hback, Slice.set_val_eq, list_set_getElem! _ _ _ (by omega), ite_eq_right (by omega)]
+      exact hun idx hidx
+    · intro n hn
+      rw [hback, Slice.set_val_eq, list_set_getElem! _ _ _ (by omega), ha3, Std.Array.set_val_eq,
+        list_set_getElem! _ _ _ (by omega)]
+      by_cases hnt : it.start.val = n
+      · subst hnt
+        have c2 : i.val = done1.val + it.start.val := hi
+        rw [ite_eq_left c2, ite_eq_left rfl]
+        exact hf2
+      · have c2 : i.val ≠ done1.val + n := by omega
+        rw [ite_eq_right c2, ite_eq_right hnt]
+        exact hinv n (by omega)
+  · obtain ⟨rfl, hst⟩ := ho
+    simp only [WP.spec_ok]
+    have hend : it.start.val = count.val := by omega
+    rw [hend] at hinv
+    exact ⟨hgl, hun, hinv⟩
+
+/-! ## `nttunpack`, the identity on aarch64 -/
+
+theorem unpack_loop_spec (a : Slice Coeffs) (done1 count : Usize) (ha : done1.val + count.val ≤ a.length) :
+    mid.mldsa.expand_a_loop0_loop3 { start := 0#usize, «end» := count } a done1 ⦃ r => r.val = a.val ⦄ := by
+  unfold mid.mldsa.expand_a_loop0_loop3
+  have hal : a.val.length = a.length := rfl
+  apply range_loop' (σ := Slice Coeffs) count.val (fun _ (g : Slice Coeffs) => g.val = a.val)
+    _ _ _ { start := 0#usize, «end» := count } a rfl (by simp) rfl
+  rintro it g he' hs' hg
+  unfold mid.mldsa.expand_a_loop0_loop3.body
+  step as ⟨o', it1, ho, he1⟩
+  split_ifs at ho with hlt
+  · obtain ⟨rfl, hst⟩ := ho
+    have hgl : g.val.length = a.length := by rw [hg]
+    step as ⟨i, hi⟩
+    step as ⟨mp, back, hmp, hback⟩
+    simp only [low.generic.mldsa_poly.mldsa_nttunpack, bind_ok, WP.spec_ok]
+    refine ⟨by rw [he1]; exact he', hst, by omega, ?_⟩
+    rw [hback, Slice.set_val_eq, hmp, List.set_getElem_self, hg]
+  · obtain ⟨rfl, hst⟩ := ho
+    simp only [WP.spec_ok]
+    exact hg
+
 /-! ## Squeezing until every lane is full -/
 
 /-- A lane holding 256 candidates holds `RejNTTPoly`'s coefficients. -/
@@ -621,6 +708,193 @@ theorem fill_loop_spec (h : RunsSha3) (M : ℕ → List Byte) (bound : ℕ) (P :
     refine ⟨m + 1, by rw [ha2l, hal], fun idx hidx => by rw [ha2u idx hidx, hun idx hidx],
       by rw [hx1l, hxl], by rw [show 5 + (m + 1) = 5 + m + 168 / 168 by omega]; exact hx1,
       fun n hn => by rw [show 840 + 168 * (m + 1) = 840 + 168 * m + 168 by ring]; exact ha2 n hn, by omega⟩
+
+/-! ## Batches of up to eight entries -/
+
+/-- The batch loop fills each entry from `done1` on with `RejNTTPoly`'s
+coefficients on its seed, eight lanes of SHAKE128 at a time. -/
+theorem batches_spec (h : RunsSha3) (rho : Std.Array U8 32#usize) (l total : Usize) (hl : 0 < l.val)
+    (htot : total.val ≤ 64) (bound : ℕ) (P : ℕ → List Zq)
+    (hP : ∀ idx < total.val,
+      rejNTTLoop [] (rind.spec.shake128 (seed (bv rho.val) l.val idx) bound) = some (P idx)) :
+    ∀ (a : Slice Coeffs) (done1 : Usize), a.length = total.val → done1.val ≤ total.val →
+      (∀ idx < done1.val, ∀ k < 256, ((a.val[idx]!).val[k]!).val = (((P idx)[k]!).val : ℤ)) →
+      mid.mldsa.expand_a_loop0 rho a l total done1 ⦃ r => r.length = total.val ∧
+        ∀ idx < total.val, ∀ k < 256, ((r.val[idx]!).val[k]!).val = (((P idx)[k]!).val : ℤ) ⦄ := by
+  intro a done1 hal hd hinv
+  unfold mid.mldsa.expand_a_loop0
+  refine loop_ghost (fun n (x : Slice Coeffs × Usize) => n = x.2.val ∧ x.1.length = total.val ∧
+      x.2.val ≤ total.val ∧
+      ∀ idx < x.2.val, ∀ k < 256, ((x.1.val[idx]!).val[k]!).val = (((P idx)[k]!).val : ℤ))
+    _ _ total.val ?_ done1.val (a, done1) ⟨rfl, hal, hd, hinv⟩
+  rintro n ⟨a, done1⟩ ⟨rfl, hal, hd, hinv⟩
+  simp only at hal hd hinv ⊢
+  unfold mid.mldsa.expand_a_loop0.body
+  split_ifs with hlt
+  · step as ⟨i, hi⟩
+    have hcnt : (if i < 8#usize then ok i else ok 8#usize) ⦃ x => x.val = min i.val 8 ⦄ := by
+      split_ifs with h8
+      · simp only [WP.spec_ok]
+        have : i.val < 8 := h8
+        omega
+      · simp only [WP.spec_ok]
+        have : ¬ i.val < 8 := h8
+        scalar_tac
+    apply WP.spec_bind hcnt
+    intro count hcount
+    have hc1 : 1 ≤ count.val ∧ count.val ≤ 8 := by
+      have : done1.val < total.val := hlt
+      omega
+    step with seeds_loop_spec rho l total done1 hl hlt htot { start := 0#usize, «end» := 8#usize } rfl rfl _
+      as ⟨seeds1, hseeds⟩
+    step with core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := count } seeds1.to_slice
+      (by show count.val ≤ seeds1.to_slice.val.length; rw [Std.Array.val_to_slice, seeds1.property]; scalar_tac)
+      as ⟨s, hs, hsl⟩
+    have hsv : ∀ j < count.val, s.val[j]! = seeds1.val[j]! := by
+      intro j hj
+      rw [hs, Std.Array.val_to_slice, List.getElem!_slice _ _ _ _ ⟨by rw [seeds1.property]; scalar_tac, by omega⟩,
+        Nat.zero_add]
+    have hMs : ∀ j < count.val, bv (s.val[j]!).val = seed (bv rho.val) l.val (done1.val + j) := by
+      intro j hj
+      rw [hsv j hj, hseeds j (by omega) (by have : done1.val < total.val := hlt; omega)]
+    step with shake8x_new_spec 168#usize (by decide) (LEN := 34#usize) (by decide) s
+      ⟨by rw [hsl]; exact hc1.1, by rw [hsl]; exact hc1.2⟩ as ⟨xof, hxl, hx⟩
+    step with shake8x_squeeze_spec h (N := 840#usize) (by decide) (by decide) xof _ 0 hx _
+      as ⟨xof1, buf1, hx1l, hx1, hbuf⟩
+    step with first_loop_spec (fun j => bv (s.val[j]!).val) done1 count hc1.2 buf1
+      (fun n hn => by rw [hbuf n (by rw [hxl, hsl]; exact hn)]; rfl) a (by omega) _
+      as ⟨a3, filled1, ha3l, ha3u, ha3⟩
+    step with fill_loop_spec h (fun j => bv (s.val[j]!).val) bound (fun n => P (done1.val + n)) done1 count hc1
+      (fun n hn => by
+        show rejNTTLoop [] (rind.spec.shake128 (bv (s.val[n]!).val) bound) = some (P (done1.val + n))
+        rw [hMs n hn]
+        exact hP _ (by omega))
+      a3 (by omega) 0 a3 xof1 filled1 rfl (fun _ _ => rfl) (by rw [hx1l, hxl, hsl])
+      (by simpa using hx1) (fun n hn => by simpa using ha3 n hn)
+      as ⟨a4, ha4l, ha4u, ha4⟩
+    step with unpack_loop_spec a4 done1 count (by omega) as ⟨a5, ha5⟩
+    step as ⟨done2, hdone2⟩
+    have ha5l : a5.length = total.val := by
+      show a5.val.length = _
+      rw [ha5]
+      show a4.length = _
+      omega
+    refine ⟨ha5l, by omega, fun idx hidx k hk => ?_, by omega⟩
+    rw [ha5]
+    by_cases hlo : idx < done1.val
+    · rw [ha4u idx (Or.inl hlo), ha3u idx (Or.inl hlo)]
+      exact hinv idx hlo k hk
+    · have := ha4 (idx - done1.val) (by omega) k hk
+      rwa [show done1.val + (idx - done1.val) = idx by omega] at this
+  · simp only [WP.spec_ok]
+    have : done1.val = total.val := by
+      have : ¬ done1.val < total.val := hlt
+      omega
+    rw [this] at hinv
+    exact ⟨hal, hinv⟩
+
+/-! ## `ExpandA` -/
+
+/-- An `Option` `mapM` that succeeds gives each element's result. -/
+theorem mapM_some {α β : Type} [Inhabited β] (f : α → Option β) :
+    ∀ (l : List α) (r : List β), l.mapM f = some r →
+      r.length = l.length ∧ ∀ i (hi : i < l.length), f l[i] = some r[i]!
+  | [], r, h => by
+    simp at h
+    subst h
+    simp
+  | x :: l, r, h => by
+    rw [List.mapM_cons] at h
+    cases hy : f x with
+    | none => simp [hy] at h
+    | some y =>
+      cases hys : l.mapM f with
+      | none => simp [hy, hys] at h
+      | some ys =>
+        simp [hy, hys] at h
+        subst h
+        obtain ⟨h1, h2⟩ := mapM_some f l ys hys
+        refine ⟨by simp [h1], fun i hi => ?_⟩
+        cases i with
+        | zero => simpa using hy
+        | succ i => simpa using h2 i (by simpa using hi)
+
+theorem mapM_range_some {β : Type} [Inhabited β] (f : ℕ → Option β) (n : ℕ) (r : List β)
+    (h : (List.range n).mapM f = some r) : r.length = n ∧ ∀ i < n, f i = some r[i]! := by
+  obtain ⟨h1, h2⟩ := mapM_some f _ r h
+  refine ⟨by simpa using h1, fun i hi => ?_⟩
+  have := h2 i (by simpa using hi)
+  rwa [List.getElem_range] at this
+
+/-- `RejNTTPoly`'s coefficients are its loop's. -/
+theorem rejNTTPoly_some (bound : ℕ) (ρ : List Byte) (p : Poly) (h : rejNTTPoly bound ρ = some p) :
+    ∃ A, rejNTTLoop [] (G ρ bound) = some A ∧ ∀ k < 256, p[k]! = A[k]! := by
+  unfold rejNTTPoly at h
+  cases hA : rejNTTLoop [] (G ρ bound) with
+  | none => rw [hA] at h; cases h
+  | some A =>
+    rw [hA] at h
+    simp only [Option.map_some, Option.some.injEq] at h
+    subst h
+    have hlen : 256 ≤ A.length := by
+      rw [rejNTTLoop_eq _ [] (by simp), List.nil_append] at hA
+      by_cases h256 : 256 ≤ (accepted (G ρ bound)).length
+      · simp only [h256, ite_true, Option.some.injEq] at hA
+        subst hA
+        simp; omega
+      · simp only [h256, ite_false, reduceCtorEq] at hA
+    refine ⟨A, rfl, fun k hk => ?_⟩
+    rw [getElem!_pos _ k (by simpa [n] using hk), getElem!_pos A k (by omega)]
+    simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (show k < A.length by omega)]
+
+/-- The seed of entry `idx` is `ExpandA`'s. -/
+theorem seed_eq (rho : List Byte) (L idx : ℕ) :
+    seed rho L idx = rho ++ integerToBytes (idx % L) 1 ++ integerToBytes (idx / L) 1 := by
+  simp [seed, integerToBytes]
+
+/-- `expand_a` writes FIPS 204's `ExpandA`, entry `(i, j)` at index `i ℓ + j`,
+whenever each `RejNTTPoly` finishes within the bound. -/
+theorem expand_a_spec (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (K L : Usize)
+    (hK : P.K = ok K) (hL : P.L = ok L) (hKv : K.val ≤ 8) (hLv : 0 < L.val ∧ L.val ≤ 8)
+    (rho : Std.Array U8 32#usize) (a : Slice Coeffs) (ha : a.length = K.val * L.val)
+    (p : Params) (b : Bounds) (hpk : p.k = K.val) (hpl : p.ℓ = L.val) (Ahat : List (List Poly))
+    (hA : expandA p b (bv rho.val) = some Ahat) :
+    mid.mldsa.expand_a P rho a ⦃ r => r.length = a.length ∧ ∀ i < K.val, ∀ j < L.val, ∀ k < 256,
+      ((r.val[i * L.val + j]!).val[k]!).val = ((((Ahat[i]!)[j]!)[k]!).val : ℤ) ⦄ := by
+  unfold expandA at hA
+  rw [hpk, hpl] at hA
+  have hrow := mapM_range_some _ _ _ hA
+  have hentry : ∀ i < K.val, ∀ j < L.val,
+      rejNTTPoly b.rejNTT (bv rho.val ++ integerToBytes j 1 ++ integerToBytes i 1) = some ((Ahat[i]!)[j]!) :=
+    fun i hi j hj => (mapM_range_some _ _ _ (hrow.2 i hi)).2 j hj
+  set Pf : ℕ → List Zq := fun idx =>
+    (rejNTTLoop [] (rind.spec.shake128 (seed (bv rho.val) L.val idx) b.rejNTT)).getD [] with hPf
+  have hPe : ∀ idx < K.val * L.val,
+      rejNTTLoop [] (rind.spec.shake128 (seed (bv rho.val) L.val idx) b.rejNTT) = some (Pf idx) ∧
+      ∀ k < 256, ((Ahat[idx / L.val]!)[idx % L.val]!)[k]! = (Pf idx)[k]! := by
+    intro idx hidx
+    have hi : idx / L.val < K.val := Nat.div_lt_of_lt_mul (by rw [Nat.mul_comm]; exact hidx)
+    have hj : idx % L.val < L.val := Nat.mod_lt _ hLv.1
+    obtain ⟨A, hA1, hA2⟩ := rejNTTPoly_some _ _ _ (hentry _ hi _ hj)
+    rw [G, rind.spec.vgSha3.shake128_eq_vg, ← seed_eq] at hA1
+    refine ⟨by rw [hPf]; simp only [hA1]; rfl, fun k hk => by rw [hA2 k hk, hPf]; simp only [hA1]; rfl⟩
+  have htot : K.val * L.val ≤ 64 := by
+    have := Nat.mul_le_mul hKv hLv.2
+    omega
+  unfold mid.mldsa.expand_a
+  simp only [hK, hL, bind_ok]
+  step as ⟨total, htotal⟩
+  step with batches_spec h rho L total hLv.1 (by rw [htotal]; exact htot) b.rejNTT Pf
+    (fun idx hidx => (hPe idx (by rw [htotal] at hidx; exact hidx)).1) a 0#usize (by rw [ha, htotal])
+    (by simp) (fun idx hidx => by simp at hidx) as ⟨r, hrl, hr⟩
+  refine ⟨by rw [hrl, htotal, ha], fun i hi j hj k hk => ?_⟩
+  have hidx : i * L.val + j < K.val * L.val := by
+    have : (i + 1) * L.val ≤ K.val * L.val := Nat.mul_le_mul_right _ (by omega)
+    rw [Nat.add_mul, Nat.one_mul] at this
+    omega
+  rw [hr _ (by rw [htotal]; exact hidx) k hk, ← (hPe _ hidx).2 k hk, Nat.add_comm (i * L.val) j,
+    Nat.add_mul_div_right _ _ hLv.1, Nat.add_mul_mod_self_right, Nat.div_eq_of_lt hj, Nat.zero_add,
+    Nat.mod_eq_of_lt hj]
 
 end MlDsaExpand
 
