@@ -58,7 +58,7 @@ Every `UPSTREAM.md` entry, in its order.
 | Some GitHub arm64 runners lack AArch32 | not rerun | no report in actions/runner-images or partner-runner-images; needs drawing such a runner | 3 |
 | Ubuntu's AppArmor denies Intel SDE's sandbox | not a bug | Ubuntu's intended hardening of unprivileged user namespaces | - |
 
-Tiers: 1 is a first batch with a clean reproduction or source reading and a clear upstream-side fix; 2 is worth doing but needs a recheck, a board, or a decision on shape; 3 is a niche tool quirk to skip or batch.
+Tiers are triage, not posting order: 1 has a clean reproduction or source reading and a clear upstream-side fix; 2 is worth doing but needs a recheck, a board, or a decision on shape; 3 is a niche tool quirk to skip or combine.
 
 ## 2. Recommendation by tier
 
@@ -72,9 +72,9 @@ Tiers: 1 is a first batch with a clean reproduction or source reading and a clea
 | BINSEC: stalls building terms | No standalone reproducer yet: the binaries, core dumps, scripts and a stalling ciphertext must be captured and attached first. One input in a hundred may be filed as a known performance limit. |
 | Rust: no ASan runtime for armv7 | Small, but may be answered "sanitizers are unstable, build std yourself"; the target spec change (rust-lang/rust#155571) suggests they mean it to work. |
 
-**Tier 2: hold for a second batch.** Drafts below for Valgrind MXCSR, Valgrind `stc`, the EXIDX comment on KDE 489143, BINSEC decoder coverage, aws-lc's 32-bit ARM override, the blind-rsa-signatures padding fix and the s2n-bignum offer. The rest need a recheck first.
+**Tier 2: post each once it has been rechecked and approved.** Drafts below for Valgrind MXCSR, Valgrind `stc`, the EXIDX comment on KDE 489143, BINSEC decoder coverage and aws-lc's 32-bit ARM override. The rest need a recheck before drafting. The blind-rsa-signatures padding fix and the s2n-bignum offer are fork offers, which wait for [upstream-reports](/quest/m5/upstream-reports.md).
 
-**Tier 3: skip, or batch into one issue per upstream later.**
+**Tier 3: skip, or combine into one issue per upstream.**
 
 ## 3. Reasons not to post at all
 
