@@ -2,17 +2,46 @@
 
 ## Goal
 
-`admin/prove` has HOL Light read the statement of each HOL Light theorem a Lean axiom cites, translates it into a generated Lean axiom about the Rust wrapper, and fails if the committed generated files differ from its output or if it meets a construct it cannot translate. x86_64's four X25519 axioms and `bignum_montmul_p256_spec` move onto it as the pilot: each generated axiom replaces the hand-written one, and the hand-written statement becomes a theorem proven from it that keeps its name and `@[step]`, so no proof using it changes.
+`admin/prove` has HOL Light read the statement of each HOL Light theorem a Lean axiom cites, translates it into a generated Lean axiom about the Rust wrapper, and fails if the committed generated files differ from its output or if it meets a construct it cannot translate soundly. x86_64's four X25519 axioms and `bignum_montmul_p256_spec` move onto it as the pilot: each generated axiom replaces the hand-written one, and the hand-written statement becomes a theorem proven from it that keeps its name and `@[step]`, so no proof using it changes.
 
 ## Plan
 
-- **Reading the statement.** Load the cited proof file from `thirdparty/s2n-bignum` (or `proofs/hol-light/` for rind's own proofs), with `prove` and `time prove` replaced by a stub that admits each goal. HOL Light then parses and type-checks every statement exactly as the real proof does, in seconds rather than the proof's run time, and the generator prints the cited theorem's conclusion fully parenthesized and with types. The stub is safe because the output is only a statement: whether it is proven is still upstream's published proof, or `admin/prove hol-light` for rind's own. The fork's base is the revision the axioms cite, and `admin/regenerate` already checks every unlisted file matches upstream there. The generator fails if a cited file is one of the fork's changed files and the citation doesn't name the fork.
-- **Translating.** An `ensures <arch> pre post frame` theorem becomes one axiom over the wrapper's arguments and result:
-  - A fixed, reviewed list of machine conjuncts drops from `pre`, each with the reason safe Rust or `admin/prove bytes` discharges it. Examples: `bytes_loaded`, the PC, stack pointer and return address, `C_ARGUMENTS`, `nonoverlapping`, and the ABI's alignment. These are the composition rule's preconditions that "hold for every call safe Rust can make".
-  - Value conjuncts such as `bignum_from_memory (x,4) s = n` bind the theorem's variables to the wrapper's arguments. Any other `pre` conjunct becomes a hypothesis.
-  - `post`'s value conjuncts become the result. The frame (`MAYCHANGE`) drops, since Rust's ownership gives it.
-  - A vocabulary table maps each HOL Light constant to its Lean counterpart: `bignum_from_memory (x,k)` to `wordsNat x.val`, `rfcx25519` to the opaque `rfcx25519`, and so on. An unlisted constant or term shape fails the run.
-- **Binding arguments.** Which wrapper argument each `C_ARGUMENTS` position names comes from the wrapper's own `asm!` operands (`in("rdi") res.as_mut_ptr()`), parsed from the Rust, not from a hand table.
-- **Output.** Generated axioms go in `proofs/Rind/<Arch>/Generated/`, one file per source, committed so `admin/prove lean` checks them on any host. The HOL Light step runs in the `hol-light` dev shell beside `admin/prove hol-light` and fails on any diff from the committed files, as `admin/neon-vectors.rs`'s output does.
-- **Tests.** Negative tests show the check fails on each of: a hand-edited generated file, a theorem citing the wrong routine, a constant missing from the table, and a hand-written theorem that no longer follows from its generated axiom.
-- Document the generator, the table, and the dropped-precondition list in [`proofs/README.md`](/proofs/README.md#trust-base)'s trust base, as each is trusted from here on.
+- **Reading the statement.**
+  - For s2n-bignum's theorems, load the cited proof file from `thirdparty/s2n-bignum` with `prove`, `time prove`, and `prove_steps` replaced by a stub that admits each goal. HOL Light then parses and type-checks every statement exactly as the real proof does, in seconds rather than the proof's run time.
+  - For mlkem-native's theorems, do the same from its `proofs/hol_light` tree at the revision `admin/import-mlkem-native` pins, which `admin/upstream mlkem-native` fetches. Check that revision as s2n-bignum's is checked.
+  - For rind's own proofs in `proofs/hol-light/`, print each theorem's conclusion during the real `admin/prove hol-light` run rather than loading the file a second time.
+  - The stub is safe because the output is only a statement: whether it is proven stays with upstream's published proof, or with `admin/prove hol-light` for rind's own.
+  - The fork's base is the revision the axioms cite, and `admin/regenerate` already checks every unlisted file matches upstream there. The generator fails if a cited file is one of the fork's changed files and the citation doesn't name the fork.
+  - The generator prints each cited theorem's conclusion fully parenthesized, with types.
+- **Translating.** A theorem `!vars. A1 /\ ... ==> ensures <arch> pre post frame`, or several such theorems for one wrapper, become one axiom over the wrapper's arguments and result:
+  - **Outer antecedents.** Each antecedent outside `ensures` stays a hypothesis unless a rule below discharges it. An example is `bn_mul_mont_nohw`'s width bounds and Montgomery-inverse condition.
+  - **Dropped machine conjuncts.** These come from a fixed, reviewed list, each with its reason:
+    - the PC, stack pointer, return address, and `C_ARGUMENTS`;
+    - the ABI's alignment;
+    - `bytes_loaded`, only for the builds whose bytes `admin/prove bytes` or `admin/prove lean` checks. Where only some targets' objects are checked, such as GNU/Linux's for the AES-CTR, AES-CBC, and SSSE3 ChaCha20 proofs, the axiom keeps a hypothesis naming that build.
+  - **`nonoverlapping` conjuncts.** One drops only when one side is a `&mut` argument, the routine's code, or its stack, since safe Rust rules out only those overlaps. Two shared `&` inputs may alias, so a conjunct between them stays a hypothesis.
+  - **Value conjuncts.** `bignum_from_memory (x,k) s = n` and the like bind the theorem's variables to the wrapper's arguments. Each read is translated with its exact offset and word count, the whole array only when the extent matches it. `bignum_emontredc_8n`, for example, reads the low and high halves separately.
+  - Any other `pre` conjunct becomes a hypothesis.
+  - **Results.** `post`'s value conjuncts become the result, read the same way.
+  - **Frame.** `MAYCHANGE` drops only after it is checked: every memory it may write must be a `&mut` argument's buffer or the routine's own stack, and every register it may change must be one the ABI or the call's clobber list lets it change. Anything else fails the run.
+  - **Vocabulary.** A table maps each HOL Light constant to its Lean counterpart: `bignum_from_memory (x,k)` to `wordsNat x.val`, `rfcx25519` to the opaque `rfcx25519`, and so on. An unlisted constant or term shape fails the run.
+  - **Several theorems.** One wrapper can rest on several theorems, as `p256_montjmixadd`'s does on upstream's theorem for unequal points and rind's own for the zero-Z result. Its axiom is then the conjunction of their translations, each cited.
+- **Binding arguments.** The generator reads which wrapper argument each `C_ARGUMENTS` position names from the Rust, never from a hand table:
+  - from an inline `asm!` block's operands (`in("rdi") res.as_mut_ptr()`);
+  - from an `asm_call!` or naked function's `extern` signature and the ABI's argument-register order;
+  - from an output register operand, such as `out("xmm2")`, for a result left in a register.
+  - Every call the wrapper can reach needs a theorem. A wrapper that dispatches to two routines, as `ecp_nistz256`'s does, binds each.
+  - The opaque item an axiom is about must be the call alone. A check the wrapper makes in Rust before it, such as `bignum_kmul_16_32`'s length assertion, moves out of the opaque item so Aeneas translates it. Otherwise the generator fails rather than emit an axiom claiming the wrapper returns where it panics.
+- **Output.**
+  - Generated axioms go in `proofs/Rind/<Arch>/Generated/`, one file per source. They are committed, so `admin/prove lean` checks them on any host.
+  - The HOL Light step runs in the `hol-light` dev shell beside `admin/prove hol-light`, and fails on any diff from the committed files, as `admin/neon-vectors.rs`'s output does.
+  - Each PR moving axioms onto the generator also moves the `Axioms.lean` `#guard_msgs` pins to the generated names, and updates `admin/ledger`'s groups and rows, so the ledger passes at every step.
+- **Tests.** Negative tests show the check fails on each of:
+  - a hand-edited generated file;
+  - a theorem citing the wrong routine;
+  - a constant missing from the table;
+  - a dropped `nonoverlapping` between two `&` inputs;
+  - a frame that writes an input;
+  - a hand-written theorem that no longer follows from its generated axiom.
+- Document the generator, the table, and the dropped-conjunct list in [`proofs/README.md`](/proofs/README.md#trust-base)'s trust base, since each is trusted from here on.
+- The arch children add the binding forms and vocabulary their families need. The rules above hold for every child.
