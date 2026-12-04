@@ -421,11 +421,12 @@ those inputs, in any worktree, restores in under a second.
   `armv7/aes_ctr32_spec.ml`. `Rind/Armv7/AesHw.lean` and
   `Rind/Armv7/GhashV8.lean` restate them about the Rust wrappers, and
   `AesHw.lean` proves the cipher and key schedule they state Vale's.
-  `armv7/aes_hw_decrypt.ml` and `armv7/aes_hw_cbc_encrypt.ml` prove the
-  decryption key schedule, block decryption, and CBC against
-  `armv7/aesv8_spec.ml`'s AESD and AESIMC rounds, in the form of FIPS 197's
-  equivalent inverse cipher; no proof yet shows that inverts the cipher, and
-  no Lean theorem restates them
+  `AES_HW_SET_DECRYPT_KEY_SUBROUTINE_CORRECT` in `armv7/aes_hw_set_key.ml`,
+  `armv7/aes_hw_decrypt.ml`, and `armv7/aes_hw_cbc_encrypt.ml` prove the
+  decryption key schedule, block decryption, and CBC, encryption over the
+  cipher above and decryption over `armv7/aesv8_spec.ml`'s AESD and AESIMC
+  rounds, in the form of FIPS 197's equivalent inverse cipher; no proof yet
+  shows those rounds invert the cipher, and no Lean theorem restates these
   (https://github.com/kixel-ai/rind/issues/1465). No proof covers these
   routines' constant time yet
   ([its quest](/quest/m5/verified-armv7/aes-crypto-extension.md)).
@@ -2865,7 +2866,9 @@ Beyond Lean's kernel:
 - That `admin/prove`'s text comparison of aarch64's rejection-sampling table
   with s2n-bignum's reads both correctly.
 - That `Rind/S2nGcm.lean` and `Rind/S2nGcmAe.lean` transliterate the
-  s2n-bignum AES, GHASH, GCM, and key-schedule specs they name.
+  s2n-bignum AES, GHASH, GCM, and key-schedule specs they name, and
+  `Rind/Armv7/AesHw.lean` rind's `armv7/aesv8_spec.ml` and
+  `armv7/aes_ctr32_spec.ml`.
 - That `Rind/Sha2.lean` restates cryptol-specs' SHA-512, its
   `processBlock_Common` as FIPS 180-4's, `Rind/S2nSha256.lean` and
   `Rind/S2nSha512.lean` transliterate s2n-bignum's SHA-256 and SHA-512 specs,

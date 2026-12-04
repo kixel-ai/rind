@@ -244,7 +244,8 @@ restated as a work list:
    AES-GCM, and all of armv7's but its NEON GHASH, its SHA-256 (proven
    correct on every tier, not yet constant-time), its NEON SHA-384/512, its
    AES and GHASH with the crypto extension, whose constant time remains
-   unproven, and BoringSSL's NEON X25519; rind's structured copy of
+   unproven, as does that its decryption's AESD and AESIMC rounds invert the
+   cipher, and BoringSSL's NEON X25519; rind's structured copy of
    aws-lc's aarch64 ChaCha20-Poly1305, read in its four `.s` files rather
    than through the importer; its copies of aws-lc's x86_64 AVX2 seal and
    open, read through `admin/chacha20poly1305-x86/generate`; and its copies of
