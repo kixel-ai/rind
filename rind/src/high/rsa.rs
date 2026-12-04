@@ -157,7 +157,6 @@ impl VerifyingKey {
     /// Loads an RSA public key from its big-endian modulus and exponent,
     /// which may have leading zero bytes, as DER's do when the top bit is set.
     fn from_unsigned(n: &[u8], e: &[u8]) -> Result<Self, Error> {
-        let n = PosInt::from_bytes(n).map_err(|_| KeyFormatError::RsaModulus)?;
         Ok(Self(rsa_pub::RsaPublicKey::new(n, public_exponent(e)?)?))
     }
 
@@ -203,7 +202,7 @@ impl VerifyingKey {
         let _entry = Entry::new_public();
 
         let mut buffer = [0u8; rsa_pub::MAX_PUBLIC_MODULUS_BYTES + 1];
-        let public_modulus = self.0.n.to_bytes_asn1(&mut buffer)?;
+        let public_modulus = self.0.modulus().to_bytes_asn1(&mut buffer)?;
         let public_exponent = self.0.e.to_be_bytes();
 
         let pub_key = pkix::RSAPublicKey {
@@ -294,16 +293,15 @@ impl VerifyingKey {
         if signature.len() != self.0.modulus_len_bytes() {
             return Err(Error::BadSignature);
         }
-        let c = PosInt::from_bytes(signature).map_err(|_| Error::BadSignature)?;
-        let m = self.0.public_op(c).map_err(|_| Error::BadSignature)?;
-
         let mut m_bytes = [0u8; rsa_pub::MAX_PUBLIC_MODULUS_BYTES];
         #[expect(
             clippy::indexing_slicing,
             reason = "a loaded modulus has at most MAX_PUBLIC_MODULUS_BYTES bytes"
         )]
-        let m_bytes = &mut m_bytes[..self.0.modulus_len_bytes()];
-        i2osp(&m, m_bytes)?;
+        let m_bytes = &mut m_bytes[..signature.len()];
+        self.0
+            .public_op_bytes(signature, m_bytes)
+            .map_err(|_| Error::BadSignature)?;
 
         let mut actual_m = [0u8; rsa_pub::MAX_PUBLIC_MODULUS_BYTES];
         #[expect(
@@ -399,11 +397,19 @@ impl VerifyingKey {
         signature: &[u8],
         hash: &[u8],
     ) -> Result<(), Error> {
-        if signature.len() != self.0.modulus_len_bytes() {
+        let k = self.0.modulus_len_bytes();
+        if signature.len() != k {
             return Err(Error::BadSignature);
         }
-        let c = PosInt::from_bytes(signature).map_err(|_| Error::BadSignature)?;
-        let m = self.0.public_op(c).map_err(|_| Error::BadSignature)?;
+        let mut m = [0u8; rsa_pub::MAX_PUBLIC_MODULUS_BYTES];
+        #[expect(
+            clippy::indexing_slicing,
+            reason = "a loaded modulus has at most MAX_PUBLIC_MODULUS_BYTES bytes"
+        )]
+        let m = &mut m[..k];
+        self.0
+            .public_op_bytes(signature, m)
+            .map_err(|_| Error::BadSignature)?;
 
         // RFC 8017 section 8.1.2: EM is only `ceil(emBits / 8)` octets, one
         // fewer than the modulus when its bit length is one more than a
@@ -413,13 +419,18 @@ impl VerifyingKey {
             reason = "a loaded modulus has at least 1017 bits"
         )]
         let em_bits = self.0.modulus_len_bits() - 1;
-        let mut em = [0u8; rsa_pub::MAX_PUBLIC_MODULUS_BYTES];
+        let em_len = em_bits.div_ceil(8);
+        #[expect(clippy::indexing_slicing, reason = "m is k >= 128 bytes")]
+        let top = m[0];
+        if em_len < k && top != 0 {
+            return Err(Error::BadSignature);
+        }
         #[expect(
+            clippy::arithmetic_side_effects,
             clippy::indexing_slicing,
-            reason = "a loaded modulus has at most 8192 bits, so ceil(em_bits / 8) <= em.len()"
+            reason = "em_bits < 8 k, so em_len <= k"
         )]
-        let em = &mut em[..em_bits.div_ceil(8)];
-        i2osp(&m, em).map_err(|_| Error::BadSignature)?;
+        let em = &mut m[k - em_len..];
 
         let s_len = salt.map(|salt| salt.len(em.len(), hash.len()));
         pkcs1::verify_pss_sig::<H>(em, em_bits, hash, s_len)
@@ -474,7 +485,7 @@ impl VerifyingKey {
         let _entry = Entry::new_secret();
         let k = self.0.modulus_len_bytes();
         let blinded = blinded.get_mut(..k).ok_or(Error::WrongLength)?;
-        let n = &self.0.n;
+        let n = &self.0.modulus();
 
         // RFC 8017 section 9.1.1, as `SigningKey::_sign_pss` encodes.
         #[expect(
@@ -553,7 +564,7 @@ impl VerifyingKey {
             return Err(Error::BadSignature);
         }
         let z = RsaInt::from_bytes(blind_signature).map_err(|_| Error::BadSignature)?;
-        if !z.less_than(&self.0.n) {
+        if !z.less_than(&self.0.modulus()) {
             return Err(Error::BadSignature);
         }
 
@@ -1192,9 +1203,11 @@ mod tests {
         let mut cpu = false;
         for key in keys {
             let key = key.unwrap();
-            let n = key.0.public_key().n;
-            cpu |= crate::low::RsaIfma::check(&n, 65537).is_some();
+            let n = key.0.public_key().modulus();
             let k = n.len_bytes();
+            cpu |= crate::low::RsaIfma::check(k, 65537).is_some();
+            let mut n_bytes = vec![0; k];
+            n.to_bytes_fixed(&mut n_bytes);
             let n_1 = n.sub(&PosInt::one());
             let mut inputs = vec![PosInt::zero(), PosInt::one(), n_1];
             for _ in 0..8 {
@@ -1205,7 +1218,7 @@ mod tests {
             for e in [3, 65537, (1 << 33) - 1, 0x1_2345_6789 | 1] {
                 let public = {
                     let _entry = Entry::new_secret();
-                    rsa_pub::RsaPublicKey::new(n.clone(), e).unwrap()
+                    rsa_pub::RsaPublicKey::new(&n_bytes, e).unwrap()
                 };
                 for c in &inputs {
                     let Some([got, want]) = public.public_op_both(c) else {

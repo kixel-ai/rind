@@ -24,8 +24,8 @@ const MAX_WORDS: usize = 128;
 pub(crate) struct Precompute(());
 
 impl Precompute {
-    /// For the modulus of little-endian words `n`.
-    pub(crate) fn check(_n: &[u64]) -> Option<Self> {
+    /// For a modulus of any bit length.
+    pub(crate) fn check(_bits: usize) -> Option<Self> {
         Some(Self(()))
     }
 

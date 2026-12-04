@@ -150,10 +150,11 @@ const MAX_WORDS: usize = 128;
 const MAX_PRIME_WORDS: usize = 32;
 
 impl RsaIfma {
-    /// For a key of modulus `n` and exponent `e`, where VG's routine takes
-    /// its IFMA path: a 2048-, 3072-, or 4096-bit `n` and `e = 65537`.
-    pub(crate) fn check<const N: usize>(n: &low::PosInt<N>, e: u64) -> Option<Self> {
-        if e != 65537 || !matches!(n.len_bytes(), 256 | 384 | 512) {
+    /// For a key of a `k`-byte modulus and exponent `e`, where VG's routine
+    /// takes its IFMA path: a 2048-, 3072-, or 4096-bit modulus and
+    /// `e = 65537`.
+    pub(crate) fn check(k: usize, e: u64) -> Option<Self> {
+        if e != 65537 || !matches!(k, 256 | 384 | 512) {
             return None;
         }
         // Not `map(Self)`, whose translation Lean cannot check.
@@ -551,7 +552,7 @@ mod tests {
         x[k - 1] >>= 1;
         let x = be(&x, 8 * k);
         let mut out = vec![0; 8 * k];
-        let ifma = RsaIfma::check(&ni, 65537).expect("AVX-512 IFMA");
+        let ifma = RsaIfma::check(8 * k, 65537).expect("AVX-512 IFMA");
         let e = [1, 0, 1];
         assert!(ct_sde::traced(|| ifma.public(&mut out, &pre, &e, &x)));
     }

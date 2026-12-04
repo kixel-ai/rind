@@ -312,7 +312,7 @@ pub(crate) use generic::zeroise::{Zeroable, ZeroableRef, zeroise, zeroise_value}
 pub(crate) use mcdt::Mcdt;
 #[cfg(rind_backend = "portable")]
 pub(crate) use portable::poly1305;
-pub(crate) use posint::{ModExp, PosInt, SecretPosInt};
+pub(crate) use posint::{ModExp, PosInt, SecretPosInt, trim_leading_zeroes};
 
 #[cfg(test)]
 #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]

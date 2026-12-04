@@ -926,7 +926,8 @@ fn window_bits(e: &[u64], lsb: usize, width: usize) -> u64 {
     clippy::arithmetic_side_effects,
     reason = "start < bytes.len() before each step, so start <= bytes.len()"
 )]
-fn trim_leading_zeroes(bytes: &[u8]) -> &[u8] {
+/// `bytes` without its leading zero bytes.
+pub(crate) fn trim_leading_zeroes(bytes: &[u8]) -> &[u8] {
     let mut start = 0;
     while start < bytes.len() && bytes[start] == 0x00 {
         start += 1;
