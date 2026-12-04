@@ -230,9 +230,9 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 
 ### Aeneas names a generic function item's impl after its type parameter
 
-- **Breaks:** passing a generic tuple struct's constructor or a generic method as a function, as `.map(Self)` in `high::signature::ml_dsa::PublicKey::new` and `.map(Self::from_parts)` in `KeyPair::generate` did, makes Aeneas name the function item's `FnOnce` impl `P.Insts.CoreOpsFunctionFnOnce…` after the type parameter `P`, so inside any definition generic over `P`, Lean reads the name as field notation on `P` and fails with `Invalid field notation`.
+- **Breaks:** passing a generic tuple struct's constructor or a generic method as a function, as `.map(Self)` in `high::signature::ml_dsa::PublicKey::new`, `.map(Self::from_parts)` in `KeyPair::generate`, and `.map(Signature)` in `KeyPair::sign` did, makes Aeneas name the function item's `FnOnce` impl `P.Insts.CoreOpsFunctionFnOnce…` after the type parameter `P`, so inside any definition generic over `P`, Lean reads the name as field notation on `P` and fails with `Invalid field notation`.
 - **Reproduce:** write `mldsa::PublicKey::from_bytes(bytes).map(Self)` back in `PublicKey::new` and run `admin/prove lean`: `Aarch64/Funs.lean` and `X86_64/Funs.lean` fail.
-- **Workaround:** `PublicKey::new` applies the constructor directly, `Ok(Self(…?))`, and `KeyPair::generate` calls `Self::from_parts` on the value `?` unwraps.
+- **Workaround:** `PublicKey::new` and `KeyPair::sign` apply the constructor directly, `Ok(Self(…?))`, and `KeyPair::generate` calls `Self::from_parts` on the value `?` unwraps.
 - **Reported:** no.
 - **Goes when:** Aeneas names the impl after the function item.
 
@@ -264,7 +264,7 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 
 - **Breaks:** Aeneas names a trait's clauses on the same non-generic trait alike: both of `ZeroablePrimitive`'s `Copy` clauses, which `NonZeroU32::get` brings in, `markerCopyInst`, and all three of ML-DSA's `Params` bounds on its encodings, `type PublicKey: ByteArray` and its siblings, `utilByteArrayInst`. Lean refuses the duplicate fields.
 - **Reproduce:** `admin/prove lean` without the renames fails in `Kdf/Types.lean`, and in `X86_64/Types.lean` and `Aarch64/Types.lean`.
-- **Workaround:** `admin/prove` renames the second `markerCopyInst` to `markerCopyInst1`, and each `utilByteArrayInst` after its type, as `utilByteArrayPublicKeyInst`, with `sed`. The translation still names each ML-DSA bound it reads `utilByteArrayInst`, which `FunsExternal` defines by the array's type, as Rust picks the bound: the translation takes the three types as distinct variables, so each use matches exactly one.
+- **Workaround:** `admin/prove` renames the second `markerCopyInst` to `markerCopyInst1`, and each `utilByteArrayInst` after its type, as `utilByteArrayPublicKeyInst`, with `sed`. The translation still names each ML-DSA bound it reads `utilByteArrayInst`, which `FunsExternal` defines by the array's type, as Rust picks the bound: the translation takes the three types as distinct variables, so each use matches exactly one. Lean must learn an array's type before the translation branches on a value computed after it, or it reports the bound's instance problem stuck, so `mldsa::KeyPair::from_secret_key` builds its public key, and reads `tr` from its private key, before it checks the key.
 - **Reported:** [AeneasVerif/aeneas#1051](https://github.com/AeneasVerif/aeneas/issues/1051), also reported as [#1245](https://github.com/AeneasVerif/aeneas/issues/1245); the open [#1142](https://github.com/AeneasVerif/aeneas/pull/1142) would fix both.
 - **Goes when:** Aeneas names the clauses apart.
 

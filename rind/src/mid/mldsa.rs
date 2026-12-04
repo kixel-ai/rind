@@ -400,16 +400,18 @@ impl<P: Params> KeyPair<P> {
         key.secret_key.as_mut().copy_from_slice(sk);
         low::ct::secret_slice(key.secret_key.as_mut());
         let mut public_key = P::PublicKey::zeroed();
-        match P::public_key_from_secret(
+        let valid = P::public_key_from_secret(
             Internal(()),
             key.secret_key.as_ref(),
             public_key.as_mut(),
             &mut key.expanded,
-        ) {
-            true => {
-                let tr = low::ct::into_public(key.tr());
-                Ok((key, PublicKey::with_tr(public_key, tr)))
-            }
+        );
+        // Built before the check, which costs a refused key a 64-byte copy,
+        // so that Aeneas's translation types both arrays before it branches
+        // (UPSTREAM.md, "Aeneas emits duplicate trait-clause fields").
+        let public_key = PublicKey::with_tr(public_key, low::ct::into_public(key.tr()));
+        match valid {
+            true => Ok((key, public_key)),
             false => Err(KeyFormatError::MlDsaSecretKey.into()),
         }
     }

@@ -251,7 +251,7 @@ impl<P: ParameterSet> KeyPair<P> {
     ///
     /// A `context` over 255 bytes is [`Error::WrongLength`].
     pub fn sign(&self, context: &[u8], message: &[u8]) -> Result<Signature<P>, Error> {
-        self.pair.sign(context, message).map(Signature)
+        Ok(Signature(self.pair.sign(context, message)?))
     }
 
     /// Begins signing a message under `context` that arrives in pieces, as

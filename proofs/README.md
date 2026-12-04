@@ -653,14 +653,38 @@ constants meet its hypotheses, over `MlDsaExpandS.lean` `ExpandS` (Algorithm
 `Rind/Aarch64/MlDsaKeyPair.lean` proves the key pair API above `keygen`:
 `from_seed_44`, `from_seed_65`, and `from_seed_87` show
 `rind::ml_dsa::KeyPair::from_seed` of a 32-byte seed `ξ` keeps `ξ` and the
-private key `keyGenInternal` returns, and a public key holding its public key
-and `tr = H(pk, 64)`, as `MlDsaApi`'s `verify_*` take it, and refuses a seed of
+private key `keyGenInternal` returns, a public key holding its public key
+and `tr = H(pk, 64)`, as `MlDsaApi`'s `verify_*` take it, and the expanded
+polynomials `MlDsaSignApi`'s `sign_*` read (`Holds`), and refuses a seed of
 another length; `generate_44`, `generate_65`, and `generate_87` show
 `KeyPair::generate` is the same of the 32 bytes the system random source
 draws (`ML-DSA.KeyGen`, Algorithm 1), and refuses a failed draw. Each takes
 `IsKeygen`, the hand model of the `params!` macro's `keygen` that `MlDsaApi`
-quotes, as a hypothesis. Signing on aarch64, and all three operations on
-x86_64, remain open.
+quotes, as a hypothesis.
+
+`Rind/Aarch64/MlDsaSignFips.lean` proves ML-DSA signing on aarch64:
+`sign_mu_44`, `sign_mu_65`, and `sign_mu_87` show `mid::mldsa::sign_internal`,
+given `μ` and `rnd`, succeeds and writes exactly the signature VG's `signMu`
+(Algorithm 7 from `μ` on) returns, for a private key whose expanded
+polynomials `keygen` stored (`Holds`: `Â`, and `ŝ₁`, `ŝ₂`, and `t̂₀` in the
+NTT routines' domain), for any bounds within which its `ExpandA`,
+`SampleInBall`, and signing loop finish, the last within `κ`'s 16 bits. As
+for key generation, this says nothing about termination. Beneath them,
+`MlDsaSign.lean` proves one iteration of the signing loop: `w` row by row,
+`Decompose`, `w1Encode`, and `c̃`; `z = y + c s₁` and its norm check;
+`w₀ - c s₂` and its check, which `Rind/MlDsaSigning.lean` shows are
+Algorithm 7's `LowBits(w - c s₂)` and its check; the hints, with
+`HintBitPack` and the `ω` check; and the signature's layout, `sigEncode`.
+`MlDsaMask.lean` proves `ExpandMask` (Algorithm 34) and `MlDsaPackZ.lean`
+`BitPack` of `z`. `Rind/Aarch64/MlDsaSignApi.lean` proves the API above
+them: `sign_44`, `sign_65`, and `sign_87` show `rind::ml_dsa::KeyPair::sign`
+of a key pair `from_seed` or `generate` returned is FIPS 204's hedged
+`ML-DSA.Sign` (Algorithm 2). It refuses a context over 255 bytes, then a
+failed draw of `rnd` from the system random source, and otherwise returns
+`signInternal` of the formatted message and `rnd`. The draw is a hypothesis,
+and `IsSign` is the hand model of the `params!` macro's `sign`. Loading an
+expanded private key on aarch64, and all three operations on x86_64, remain
+open.
 A pin that changes the
 ChaCha20 or PBKDF2 specs, or VG's SHAKE128 or SHAKE256, needs no review
 of them: what rests on ChaCha20's is stated over `Rind/Spec.lean`, and

@@ -2150,8 +2150,9 @@ assembly=(
     --include crate::low::generic::ct_copy::ct_copy
 )
 # ML-DSA's key generation, public key derivation, signing, and verification,
-# and the verification API above them, from a public key's parsing, which
-# hashes it into `tr`, to `mu`, each generic over the parameter set as
+# the verification API above them, from a public key's parsing, which hashes
+# it into `tr`, to `mu`, and the key pair API's generation, signing, and
+# loading of an expanded private key, each generic over the parameter set as
 # ML-KEM's are, down to each target's
 # dispatch in `low::<arch>::mldsa`, whose s2n-bignum routines are opaque, and
 # the portable code it reaches: the rejection samplers' fallbacks for the
@@ -2167,6 +2168,8 @@ mldsa=(
     --start-from crate::high::signature::ml_dsa::PublicKey::verify
     --start-from crate::high::signature::ml_dsa::KeyPair::from_seed
     --start-from crate::high::signature::ml_dsa::KeyPair::generate
+    --start-from crate::high::signature::ml_dsa::KeyPair::sign
+    --start-from crate::mid::mldsa::KeyPair::from_secret_key
     --start-from crate::mid::mldsa::Polys::polys
     --start-from crate::mid::mldsa::Polys::polys_mut
     --include crate::low::generic::mldsa_poly
