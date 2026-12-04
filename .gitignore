@@ -106,6 +106,13 @@ proofs/Rind/Aarch64/ChaCha20Poly1305Api.lean
 proofs/Rind/Aarch64/XWingModel.lean
 proofs/Rind/Aarch64/XWing.lean
 proofs/Rind/Aarch64/KemModel.lean
+proofs/Rind/Aarch64/MlKemPoly.lean
+proofs/Rind/Aarch64/MlKemPke.lean
+proofs/Rind/Aarch64/MlKemEncrypt.lean
+proofs/Rind/Aarch64/MlKemSample.lean
+proofs/Rind/Aarch64/MlKemKeygen.lean
+proofs/Rind/Aarch64/MlKemKem.lean
+proofs/Rind/Aarch64/MlKemDecapKey.lean
 proofs/Rind/Aarch64/GcmKey.lean
 proofs/Rind/Armv7/QuicDispatch.lean
 proofs/Rind/Armv7/Dispatch.lean

@@ -1,22 +1,26 @@
-import Rind.Aarch64.MlKemSample
+import Rind.X86_64.MlKemSample
 open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.mlkem rind.spec.s2n
 
 /-!
-# K-PKE's key generation on aarch64
+# K-PKE's key generation on x86_64
 
 `DecapKey::kpke_keygen` for ML-KEM-768, over `MlKemPoly`'s vector specs,
 `MlKemCbd`'s noise, `MlKemSample`'s matrix, and SHA-3's contexts: it is
 `K-PKE.KeyGen` (`kpke_keygen_fips`), and the encapsulation key it returns
 holds its hash and the decoded form `kpke_encrypt_fips` takes. Like
 `decoded_new_spec`, it assumes `SampleNTT` finishes on each of the matrix's
-inputs (`Halts`), which no proof shows for every input.
+inputs (`Halts`), which no proof shows for every input. It covers the CPUs
+where `kpke_keygen` runs its translated body (`KeygenPlain`): every aarch64
+one, and on x86_64 those where `mlkem_keygen_interleaves` is false. An x86_64
+CPU with AVX2 but not AVX-512 runs `kpke_keygen_interleaved` instead, whose
+`KeygenLane` holds nested borrows Aeneas does not translate.
 -/
 
-namespace rind.aarch64
+namespace rind.x86_64
 
 namespace MlKemKeygen
 
-open MlKemCoding MlKemRoutines MlKemPoly MlKemPke MlKemEncrypt MlKemSample
+open MlKemCoding MlKemLayout MlKemPoly MlKemPke MlKemEncrypt MlKemSample
 open MlKemCbd (cbd2 get2 sample_poly_cbd_spec toVec_toList)
 
 /-! ## `t̂ = Â ∘ ŝ + ê` -/
@@ -64,22 +68,22 @@ theorem mul_add_inner_spec (a row : Poly)
 
 /-- The loop of `Coeffs::mul_add`: row `i` gains the scalar product of the
 matrix's row `i` and `s`, given `s`'s mulcache. -/
-theorem mul_add_loop_spec {Enc : Type}
+theorem mul_add_loop_spec (hv : Simd) {Enc : Type}
     (vec : mid.mlkem.Vector (Std.Array Poly 3#usize) (Std.Array (Std.Array I16 128#usize) 3#usize) Enc)
     (h1 : IsArray vec.FixedArraySelfArrayI16256Inst) (h2 : IsArray vec.FixedArraySelf_MulCacheArrayI16128Inst)
     (mat : mid.mlkem.FixedArray (Std.Array Poly 9#usize) Poly)
     (a : Slice Poly) (ha : a.length = 9) (s : Std.Array Poly 3#usize)
     (sc : Std.Array (Std.Array I16 128#usize) 3#usize) (A : ℕ → ℕ → Polynomial) (S E : ℕ → Polynomial)
-    (hA : ∀ i < 3, ∀ j < 3, Holds (-4096) 4096 256 (a.val[3 * i + j]!).val (A i j))
-    (hs : ∀ j < 3, Congr (s.val[j]!).val (S j)) (hc : ∀ j < 3, CacheHolds (sc.val[j]!).val (S j))
-    (rows0 : Slice Poly) (hl0 : rows0.length = 3) (he0 : VHolds (-23594) 23594 3 rows0.val E)
+    (hA : ∀ i < 3, ∀ j < 3, NHolds (-4096) 4096 (a.val[3 * i + j]!).val (A i j))
+    (hs : ∀ j < 3, NCongr (s.val[j]!).val (S j)) (hc : ∀ j < 3, CacheHolds (sc.val[j]!).val (S j))
+    (rows0 : Slice Poly) (hl0 : rows0.length = 3) (he0 : NVHolds (-23594) 23594 3 rows0.val E)
     (term : mid.mlkem.Coeffs Poly mid.mlkem.Ntt)
     (it : core.ops.range.Range Usize) (hst : it.start.val = 0) (hen : it.end.val = 3) :
     mid.mlkem.CoeffsMNtt.mul_add_loop0 mat vec it (s, ()) (sc, ()) term a 3#usize rows0 ⦃ r =>
-      r.length = 3 ∧ ∀ i < 3, Congr (r.val[i]!).val (dot3 (A i) S + E i) ⦄ := by
+      r.length = 3 ∧ ∀ i < 3, NCongr (r.val[i]!).val (dot3 (A i) S + E i) ⦄ := by
   unfold mid.mlkem.CoeffsMNtt.mul_add_loop0
   apply range_loop' 3 (fun i (x : mid.mlkem.Coeffs Poly mid.mlkem.Ntt × Slice Poly) =>
-      x.2.length = 3 ∧ (∀ j < i, Congr (x.2.val[j]!).val (dot3 (A j) S + E j)) ∧
+      x.2.length = 3 ∧ (∀ j < i, NCongr (x.2.val[j]!).val (dot3 (A j) S + E j)) ∧
         ∀ j, i ≤ j → x.2.val[j]! = rows0.val[j]!) _ _ ?_ it (term, rows0) hen (by omega)
     ⟨hl0, fun j hj => absurd hj (by omega), fun _ _ => rfl⟩
   rintro it ⟨t, rows⟩ he hs' ⟨hl, hdone, hrest⟩
@@ -101,10 +105,10 @@ theorem mul_add_loop_spec {Enc : Type}
       rw [hsl1, List.getElem!_slice _ _ _ _ ⟨by scalar_tac, by scalar_tac⟩]
       congr 1
       scalar_tac
-    step with basemul_spec t0 sl s1 s2 (A it.start.val) S hsl (array_length s1 s hs1)
+    step with basemul_spec hv t0 sl s1 s2 (A it.start.val) S hsl (array_length s1 s hs1)
         (array_length s2 sc hs2) (fun j hj => by rw [hsv j hj]; exact hA _ (by omega) j hj)
         (fun j hj p hp => by rw [hs1]; exact hs j hj p hp) (by rw [hs2]; exact hc) as ⟨a2, ha2⟩
-    step with mlkem_tomont_spec a2 (dot3 (A it.start.val) S) ha2 as ⟨a3, ha3⟩
+    step with poly_tomont_spec hv a2 (dot3 (A it.start.val) S) ha2 as ⟨a3, ha3⟩
     step as ⟨row, back, hrow, hback⟩
     have hrow' : row = rows0.val[it.start.val]! := by
       rw [hrow, ← getElem!_pos, hrest _ le_rfl]
@@ -123,7 +127,7 @@ theorem mul_add_loop_spec {Enc : Type}
       · subst hji
         rw [set_getElem!_self _ _ _ (by omega)]
         intro p hp
-        rw [hrow1 p hp, add_get _ _ _ hp, ← (ha3 p hp).2.2, hrow', ← (he0 _ (by omega) p hp).2.2]
+        rw [hrow1 p hp, add_get _ _ _ (lay_lt p hp), ← (ha3 p hp).2.2, hrow', ← (he0 _ (by omega) p hp).2.2]
         push_cast
         ring
       · rw [set_getElem!_ne _ _ _ _ hji]
@@ -140,20 +144,20 @@ theorem mul_add_loop_spec {Enc : Type}
 /-- `Coeffs::mul_add`: row `i` is the scalar product of the matrix's row `i`
 and `s`, plus `e`'s polynomial `i`, reduced into `[0, q)`, for a matrix of
 coefficients at most `2 ^ 12` in magnitude and `e` an NTT's output. -/
-theorem mul_add_spec {Enc : Type}
+theorem mul_add_spec (hv : Simd) {Enc : Type}
     (vec : mid.mlkem.Vector (Std.Array Poly 3#usize) (Std.Array (Std.Array I16 128#usize) 3#usize) Enc)
     (h1 : IsArray vec.FixedArraySelfArrayI16256Inst) (h2 : IsArray vec.FixedArraySelf_MulCacheArrayI16128Inst)
     (mat : mid.mlkem.FixedArray (Std.Array Poly 9#usize) Poly) (hm : IsArray mat)
     (a : Std.Array Poly 9#usize) (s e : Std.Array Poly 3#usize) (A : ℕ → ℕ → Polynomial)
     (S E : ℕ → Polynomial)
-    (hA : ∀ i < 3, ∀ j < 3, Holds (-4096) 4096 256 (a.val[3 * i + j]!).val (A i j))
-    (hs : ∀ j < 3, Congr (s.val[j]!).val (S j)) (he : VHolds (-23594) 23594 3 e.val E) :
+    (hA : ∀ i < 3, ∀ j < 3, NHolds (-4096) 4096 (a.val[3 * i + j]!).val (A i j))
+    (hs : ∀ j < 3, NCongr (s.val[j]!).val (S j)) (he : NVHolds (-23594) 23594 3 e.val E) :
     mid.mlkem.CoeffsMNtt.mul_add mat vec (a, ()) (s, ()) (e, ()) ⦃ r =>
-      VHolds 0 3328 3 r.1.val (fun i => dot3 (A i) S + E i) ⦄ := by
+      NVHolds 0 3328 3 r.1.val (fun i => dot3 (A i) S + E i) ⦄ := by
   unfold mid.mlkem.CoeffsMNtt.mul_add mid.mlkem.Coeffs.Insts.CoreCloneClone.clone
   simp only [h1.clone, hm.as_ref, h1.as_mut, zero1_eq, bind_ok]
   refine spec_bind_ok (e, ()) _ _ ?_
-  refine WP.spec_bind (mul_cache_spec vec h1 h2 s S hs) ?_
+  refine WP.spec_bind (mul_cache_spec hv vec h1 h2 s S hs) ?_
   rintro ⟨sc, ⟨⟩⟩ hsc
   apply spec_bind_ok
   step as ⟨sl, hsl⟩
@@ -165,10 +169,10 @@ theorem mul_add_spec {Enc : Type}
   rw [hk]
   apply spec_bind_ok
   step as ⟨rows, back, hrv, hrl, hback⟩
-  refine WP.spec_bind (mul_add_loop_spec vec h1 h2 mat sl hal s sc A S E (by rw [hsl]; exact hA) hs hsc rows hrl
+  refine WP.spec_bind (mul_add_loop_spec hv vec h1 h2 mat sl hal s sc A S E (by rw [hsl]; exact hA) hs hsc rows hrl
       (by rw [hrv]; exact he) _ { start := 0#usize, «end» := 3#usize } rfl rfl) ?_
   rintro rows1 ⟨hl1, hq1⟩
-  apply WP.spec_mono (reduce_in_place_spec _ h1 _ (back rows1) (fun i => dot3 (A i) S + E i)
+  apply WP.spec_mono (nreduce_in_place_spec hv _ h1 _ (back rows1) (fun i => dot3 (A i) S + E i)
     (fun i hi => by rw [hback _ hl1]; exact hq1 i hi))
   intro r hr
   exact hr
@@ -396,26 +400,26 @@ theorem matMsg_untransposed (rho : List Byte) (i j : ℕ) (hj : j < 3) :
 /-- `Coeffs::sample` of ML-KEM-768's matrix: polynomial `3i + j` is FIPS 203's
 `SampleNTT(ρ ‖ j ‖ i)`, the matrix's entry in row `i` and column `j`, given
 that `SampleNTT` finishes on each. -/
-theorem sample_spec (h : RunsSha3) (inst : mid.mlkem.FixedArray Mat Poly) (hi : IsArray inst)
+theorem sample_spec (hv : Simd) (h : RunsSha3) (inst : mid.mlkem.FixedArray Mat Poly) (hi : IsArray inst)
     (rho : Std.Array U8 32#usize) (ρ : 𝔹 32) (hρ : bv rho.val = ρ.toList)
     (hH : ∀ i : ℕ, i < 3 → ∀ j : ℕ, j < 3 → Halts (ρ ‖ #v[(j : Byte)] ‖ #v[(i : Byte)]).toList) :
     mid.mlkem.CoeffsMNtt.sample inst rho false ⦃ r =>
       ∀ i : ℕ, i < 3 → ∀ j : ℕ, j < 3 →
-        Holds 0 3328 256 (r.1.val[3 * i + j]!).val (SampleNTT (ρ ‖ #v[(j : Byte)] ‖ #v[(i : Byte)])) ⦄ := by
-  have hmsg (i j : ℕ) (hj : j < 3) :
-      matMsg (bv rho.val) false 3 (3 * i + j) = (ρ ‖ #v[(j : Byte)] ‖ #v[(i : Byte)]).toList := by
-    rw [matMsg_untransposed _ _ _ hj, hρ, vappend_toList, vappend_toList, List.append_assoc]
+        NHolds 0 3328 (r.1.val[3 * i + j]!).val (SampleNTT (ρ ‖ #v[(j : Byte)] ‖ #v[(i : Byte)])) ⦄ := by
+  have hmsg (p : ℕ) :
+      matMsg (bv rho.val) false 3 p = (ρ ‖ #v[((p % 3 : ℕ) : Byte)] ‖ #v[((p / 3 : ℕ) : Byte)]).toList := by
+    have := matMsg_untransposed (bv rho.val) (p / 3) (p % 3) (by omega)
+    rw [show 3 * (p / 3) + p % 3 = p by omega] at this
+    rw [this, hρ, vappend_toList, vappend_toList, List.append_assoc]
     rfl
-  apply WP.spec_mono (coeffs_sample_spec h inst hi rho false (fun p hp => by
-    have := hH (p / 3) (by omega) (p % 3) (by omega)
-    rwa [← hmsg _ _ (by omega), show 3 * (p / 3) + p % 3 = p by omega] at this))
-  intro r hr i hi3 j hj3 c hc
-  have hs := hr (3 * i + j) (by omega) c hc
-  rw [hmsg _ _ hj3] at hs
-  have hlt := sampled_lt _ c hc (hH i hi3 j hj3)
-  refine ⟨by rw [hs]; omega, by rw [hs]; omega, ?_⟩
-  rw [hs, getElem!_pos (SampleNTT _) c hc, sampleNTT_sampled _ (hH i hi3 j hj3) c hc]
-  simp
+  apply WP.spec_mono (coeffs_sample_spec hv h inst hi rho false
+    (fun p => SampleNTT (ρ ‖ #v[((p % 3 : ℕ) : Byte)] ‖ #v[((p / 3 : ℕ) : Byte)]))
+    (fun p hp out hs => sampled_holds _ (hH _ (by omega) _ (by omega)) out (by rw [← hmsg]; exact hs))
+    (fun p hp => by rw [hmsg]; exact hH _ (by omega) _ (by omega)))
+  intro r hr i hi3 j hj3
+  have := hr (3 * i + j) (by omega)
+  dsimp only at this
+  rwa [show (3 * i + j) / 3 = i by omega, show (3 * i + j) % 3 = j by omega] at this
 
 /-! ## `K-PKE.KeyGen` -/
 
@@ -449,7 +453,7 @@ theorem g_input (d : Std.Array U8 32#usize) (x : U8) (hx : x.val = 3) :
 
 /-- `kpke_keygen` writes `ByteEncode_12(t̂) ‖ ρ` as the encapsulation key, with
 its hash and decoded form, and `ByteEncode_12(ŝ)` as the decryption key. -/
-theorem kpke_keygen_spec (h : RunsSha3) {X : Type}
+theorem kpke_keygen_spec (hv : Simd) (_hk : KeygenPlain) (h : RunsSha3) {X : Type}
     (P : mid.mlkem.Params X Vec Mat EkBytes CtBytes DkBytes Cache Enc) (hP : Is768 P) (d : Std.Array U8 32#usize)
     (hH : ∀ i : ℕ, i < 3 → ∀ j : ℕ, j < 3 →
       Halts ((kgG (toVec 32 d.val d.property)).1 ‖ #v[(j : Byte)] ‖ #v[(i : Byte)]).toList) :
@@ -463,6 +467,10 @@ theorem kpke_keygen_spec (h : RunsSha3) {X : Type}
         bv (r.2.val.flatMap (·.val)) = enc3 (kgS (kgG (toVec 32 d.val d.property)).2) ⦄ := by
   unfold mid.mlkem.DecapKey.kpke_keygen
   simp only [hP.K, hP.ETA1, zero_eq _ hP.vec, hP.vec.as_mut, hP.ek.filled, hP.ek.as_mut, hP.enc.as_ref, bind_ok]
+  -- BEGIN x86_64
+  simp only [KeygenPlain] at _hk
+  simp only [↓reduceIte, _hk, bind_ok, Bool.false_eq_true]
+  -- END x86_64
   -- `(ρ, σ) ← G(d ‖ k)`.
   step with sha3ctx_new_spec 72#usize 64#usize (by decide) (by decide) as ⟨g, hg⟩
   step as ⟨s, hs⟩
@@ -497,7 +505,7 @@ theorem kpke_keygen_spec (h : RunsSha3) {X : Type}
     rw [Std.Array.from_val, hsv, hs2v]
     simp [sub, List.take_of_length_le, hg3l]
   -- `Â`.
-  step with sample_spec h P.FixedArraySelf_MatrixArrayI16256Inst hP.mat _ ρ hrho hH as ⟨a_hat, ha_hat⟩
+  step with sample_spec hv h P.FixedArraySelf_MatrixArrayI16256Inst hP.mat _ ρ hrho hH as ⟨a_hat, ha_hat⟩
   obtain ⟨ahat, ⟨⟩⟩ := a_hat
   -- `s` and `e`.
   set sg := Std.Array.from (n := 32#usize) sigma.val hsl' with hsg
@@ -527,17 +535,17 @@ theorem kpke_keygen_spec (h : RunsSha3) {X : Type}
     rw [ite_eq_right (by rw [hl6, hs4l]; scalar_tac), hl6, hs4l, h0, Nat.zero_add] at this
     simpa [show (3#usize).val = 3 from rfl] using this
   -- `ŝ`, `ê`, and `t̂`.
-  refine WP.spec_bind (ntt_spec _ hP.vec (back s6) (cbd2 sg)
+  refine WP.spec_bind (ntt_spec hv _ hP.vec (back s6) (cbd2 sg)
     (fun j hj => Holds.mono (hS j hj) (by norm_num) (by norm_num))) ?_
   rintro ⟨sh, ⟨⟩⟩ hsh
-  refine WP.spec_bind (ntt_spec _ hP.vec (back1 s7) (fun j => cbd2 sg (3 + j))
+  refine WP.spec_bind (ntt_spec hv _ hP.vec (back1 s7) (fun j => cbd2 sg (3 + j))
     (fun j hj => Holds.mono (hE j hj) (by norm_num) (by norm_num))) ?_
   rintro ⟨eh, ⟨⟩⟩ heh
-  refine WP.spec_bind (mul_add_spec P.VectorInst hP.vec hP.cache P.FixedArraySelf_MatrixArrayI16256Inst hP.mat
+  refine WP.spec_bind (mul_add_spec hv P.VectorInst hP.vec hP.cache P.FixedArraySelf_MatrixArrayI16256Inst hP.mat
     ahat sh eh (fun i j => SampleNTT (ρ ‖ #v[(j : Byte)] ‖ #v[(i : Byte)])) (fun j => NTT (cbd2 sg j))
     (fun i => NTT (cbd2 sg (3 + i)))
-    (fun i hi j hj => Holds.mono (ha_hat i hi j hj) (by norm_num) (by norm_num))
-    (fun j hj => Holds.congr (hsh j hj)) heh) ?_
+    (fun i hi j hj => (ha_hat i hi j hj).mono (by norm_num) (by norm_num))
+    (fun j hj => (hsh j hj).ncongr) heh) ?_
   rintro ⟨th, ⟨⟩⟩ hth
   have hT : (fun i : ℕ => dot3 (fun j : ℕ => SampleNTT (ρ ‖ #v[(j : Byte)] ‖ #v[(i : Byte)])) (fun j => NTT (cbd2 sg j)) +
       NTT (cbd2 sg (3 + i))) = kgT ρ σ := by
@@ -553,7 +561,7 @@ theorem kpke_keygen_spec (h : RunsSha3) {X : Type}
   step as ⟨s8, back2, hs8v, hs8l, hback2⟩
   step as ⟨i3, hi3⟩
   step as ⟨tb, rb, sback, hr1, hr2, hr3, hr4, hr5⟩
-  refine WP.spec_bind (to_bytes_spec P.VectorInst hP.vec hP.enc th (kgT ρ σ) hth) ?_
+  refine WP.spec_bind (to_bytes_spec hv P.VectorInst hP.vec hP.enc th (kgT ρ σ) hth) ?_
   intro t6 ht6
   step as ⟨s9, hs9⟩
   have hs9l : s9.length = 3 := array_length s9 t6 hs9
@@ -567,10 +575,10 @@ theorem kpke_keygen_spec (h : RunsSha3) {X : Type}
   step as ⟨rb1, hrb1⟩
   step with transpose_spec P.FixedArraySelf_MatrixArrayI16256Inst hP.mat ahat as ⟨c, hc⟩
   step with encap_key_new_spec h P hP _ _ as ⟨ek, hek1, hek2, hek3, hek4⟩
-  refine WP.spec_bind (reduce_in_place_spec _ hP.vec _ sh (kgS σ) (fun j hj => by
-    rw [← hSv]; exact Holds.congr (hsh j hj))) ?_
+  refine WP.spec_bind (nreduce_in_place_spec hv _ hP.vec _ sh (kgS σ) (fun j hj => by
+    rw [← hSv]; exact (hsh j hj).ncongr)) ?_
   rintro ⟨sh1, ⟨⟩⟩ hsh1
-  refine WP.spec_bind (to_bytes_spec P.VectorInst hP.vec hP.enc sh1 (kgS σ) hsh1) ?_
+  refine WP.spec_bind (to_bytes_spec hv P.VectorInst hP.vec hP.enc sh1 (kgS σ) hsh1) ?_
   intro dk hdk
   apply (WP.spec_ok _).2
   have hbytes : (back2 (sback (tb1, rb1))).val = t6.val.flatMap (·.val) ++ rho.val := by
@@ -672,7 +680,7 @@ structure EkHolds {X : Type} (ek : mid.mlkem.EncapKey X Vec Mat EkBytes CtBytes 
 /-- `kpke_keygen` is FIPS 203's `K-PKE.KeyGen` for ML-KEM-768, and the
 encapsulation key it returns holds its encoding, given that `SampleNTT`
 finishes on each of the matrix's inputs. -/
-theorem kpke_keygen_fips (h : RunsSha3) {X : Type}
+theorem kpke_keygen_fips (hv : Simd) (hk : KeygenPlain) (h : RunsSha3) {X : Type}
     (P : mid.mlkem.Params X Vec Mat EkBytes CtBytes DkBytes Cache Enc) (hP : Is768 P) (d : Std.Array U8 32#usize)
     (hH : ∀ i : ℕ, i < 3 → ∀ j : ℕ, j < 3 →
       Halts ((kgG (toVec 32 d.val d.property)).1 ‖ #v[(j : Byte)] ‖ #v[(i : Byte)]).toList) :
@@ -680,7 +688,7 @@ theorem kpke_keygen_fips (h : RunsSha3) {X : Type}
       toVec 1184 r.1.bytes.val r.1.bytes.property = (K_PKE.KeyGen .ML_KEM_768 (toVec 32 d.val d.property)).1 ∧
         dkPke r.2 = (K_PKE.KeyGen .ML_KEM_768 (toVec 32 d.val d.property)).2 ∧
         EkHolds r.1 (toVec 1184 r.1.bytes.val r.1.bytes.property) ⦄ := by
-  apply WP.spec_mono (kpke_keygen_spec h P hP d hH)
+  apply WP.spec_mono (kpke_keygen_spec hv hk h P hP d hH)
   rintro ⟨ek, dk⟩ ⟨hb, hh, hhs, ⟨D, hD, hDT, hDA⟩, hdk⟩
   obtain ⟨heq1, heq2⟩ := keygen_eq (toVec 32 d.val d.property)
   refine ⟨Vector.toList_inj.mp (by rw [toVec_toList, hb, heq1]), Vector.toList_inj.mp (by
@@ -697,4 +705,4 @@ theorem kpke_keygen_fips (h : RunsSha3) {X : Type}
 
 end MlKemKeygen
 
-end rind.aarch64
+end rind.x86_64

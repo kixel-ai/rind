@@ -1,4 +1,4 @@
-import Rind.Aarch64.MlKemDecapKey
+import Rind.Aarch64.MlKemEncaps
 import Rind.Aarch64.KemModel
 open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.mlkem
 
@@ -6,8 +6,8 @@ open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.mlkem
 # ML-KEM-768's API on aarch64
 
 `high::kem`'s ML-KEM-768 methods, as `Rind.Aarch64.KemModel` models them and
-`impl Params for MlKem768`, over the entry points `Rind.Aarch64.MlKemKem` and
-`Rind.Aarch64.MlKemDecapKey` prove: aarch64 runs rind's arithmetic for key
+`impl Params for MlKem768`, over the entry points `Rind.Aarch64.MlKemKem`,
+`Rind.Aarch64.MlKemDecapKey`, and `Rind.Aarch64.MlKemEncaps` prove: aarch64 runs rind's arithmetic for key
 generation and decapsulation on every CPU, and for parsing and encapsulating
 to a peer's key on a CPU without the SHA-3 instructions (`NoVgEncaps`), where
 pyca/verified-garbage's encapsulation does not run.
@@ -214,7 +214,7 @@ theorem keygen_internal_fips (h3 : RunsSha3) (seed : Std.Array U8 64#usize)
       DkHolds key (KeyGen_internal .ML_KEM_768 (seedD seed) (seedZ seed)).2 ⦄ := by
   unfold mid.mlkem.DecapKey.keygen_internal
   simp only [mid.mlkem.MlKem768.params]
-  apply WP.spec_mono (keygen_mitigated_fips h3 _ base_is768 seed hH)
+  apply WP.spec_mono (keygen_mitigated_fips trivial trivial h3 _ base_is768 (vg_key_pair_none _ base_is768) seed hH)
   rintro key ⟨hek, hdk, hk⟩
   obtain ⟨hdkEk, -⟩ := keygen_dkEk (seedD seed) (seedZ seed)
   exact ⟨hdk, by rw [hdkEk, ← hek]; exact hk⟩
@@ -341,7 +341,7 @@ theorem decapsulate_fips (h : Runs) (h3 : RunsSha3) (k : high.kem.DecapsulationK
   unfold mid.mlkem.DecapKey.decaps
   step with new_secret_spec h
   simp only [mid.mlkem.MlKem768.params]
-  apply WP.spec_mono (decaps_parsed_fips h3 _ base_is768 k.key D hk.check hk.key c)
+  apply WP.spec_mono (decaps_parsed_fips trivial h3 _ base_is768 k.key D hk.check hk.key c)
   intro ss hss
   exact hss.symm
 
@@ -375,7 +375,7 @@ theorem new_fips (h : Runs) (h3 : RunsSha3) (hv : VgEncapsChecks) (bytes : Slice
     simp only [mid.mlkem.MlKem768.params]
     have hdk : toVec 2400 dk.val dk.property = toVec 2400 bytes.val hl :=
       toVec_congr _ _ _ _ _ (Std.Array.make_val _ _ _)
-    step with parse_mitigated_fips h3 _ base_is768 dk (hH dk (Std.Array.make_val _ _ _)) as ⟨r, hr⟩
+    step with parse_mitigated_fips trivial h3 _ base_is768 dk (hH dk (Std.Array.make_val _ _ _)) as ⟨r, hr⟩
     rw [hdk] at hr
     cases r with
     | Err e => exact (WP.spec_ok _).2 hr
@@ -420,7 +420,7 @@ theorem encapsulation_key_new_fips (h : Runs) (h3 : RunsSha3) (hvg : NoVgEncaps)
     simp only [mid.mlkem.MlKem768.params]
     have hek : toVec 1184 ek.val ek.property = toVec 1184 bytes.val hl :=
       toVec_congr _ _ _ _ _ (Std.Array.make_val _ _ _)
-    step with MlKemKem.parse_mitigated_fips h3 hvg _ base_is768 ek (hH ek (Std.Array.make_val _ _ _)) as ⟨r, hr⟩
+    step with MlKemKem.parse_mitigated_fips trivial h3 hvg _ base_is768 ek (hH ek (Std.Array.make_val _ _ _)) as ⟨r, hr⟩
     rw [hek] at hr
     cases r with
     | Err e => exact (WP.spec_ok _).2 hr
@@ -441,7 +441,7 @@ theorem encaps_internal_fips (h3 : RunsSha3) (hvg : NoVgEncaps)
         toVec 1088 r.2.val r.2.property = (Encaps_internal .ML_KEM_768 E (toVec 32 m.val m.property)).2 ⦄ := by
   unfold mid.mlkem.EncapKey.encaps_internal
   simp only [mid.mlkem.MlKem768.params]
-  exact encaps_mitigated_fips h3 hvg _ base_is768 ek E he.bytes
+  exact encaps_mitigated_fips trivial h3 hvg _ base_is768 ek E he.bytes
     (fun D hD => ⟨he.decoded D hD, he.h_ek⟩) hH m
 
 /-- `EncapKey::encaps` to a key holding `E`, on a CPU without the SHA-3

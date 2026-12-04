@@ -1,19 +1,19 @@
-import Rind.Aarch64.MlKemPoly
+import Rind.X86_64.MlKemPoly
 open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.mlkem rind.spec.s2n
 
 /-!
-# K-PKE on aarch64
+# K-PKE on x86_64
 
 `mid::mlkem`'s K-PKE for ML-KEM-768, over `MlKemPoly`'s vector specs. The
 translation takes the set's `Params` impl as a parameter, since Aeneas does
 not translate it: `Is768` states what ML-KEM-768's impl is.
 -/
 
-namespace rind.aarch64
+namespace rind.x86_64
 
 namespace MlKemPke
 
-open MlKemCoding MlKemRoutines MlKemGeneric MlKemPoly
+open MlKemCoding MlKemLayout MlKemPoly
 
 abbrev Vec := Std.Array Poly 3#usize
 abbrev Mat := Std.Array Poly 9#usize
@@ -110,7 +110,7 @@ theorem decompress_vector_loop_spec (bytes : Slice U8) (hb : 960 ≤ bytes.val.l
       apply (WP.spec_ok _).2
       exact ⟨by omega, rfl⟩
 
-theorem kpke_decrypt_spec {X : Type} (P : mid.mlkem.Params X Vec Mat EkBytes CtBytes DkBytes Cache Enc)
+theorem kpke_decrypt_spec (hv : Simd) {X : Type} (P : mid.mlkem.Params X Vec Mat EkBytes CtBytes DkBytes Cache Enc)
     (hP : Is768 P) (key : mid.mlkem.DecapKey X Vec Mat EkBytes CtBytes DkBytes Cache Enc) (c : CtBytes) :
     mid.mlkem.DecapKey.kpke_decrypt P key c ⦃ m =>
       toVec (32 * 1) m.val m.property =
@@ -186,21 +186,21 @@ theorem kpke_decrypt_spec {X : Type} (P : mid.mlkem.Params X Vec Mat EkBytes CtB
     · rw [Std.Array.from_val, hc2v]
   intro a ha
   obtain ⟨a, pda⟩ := a
-  apply WP.spec_bind (from_bytes_spec P.VectorInst hP.vec hP.enc key.dk_pke)
+  apply WP.spec_bind (from_bytes_spec hv P.VectorInst hP.vec hP.enc key.dk_pke)
   intro sh hsh
   obtain ⟨sh, pds⟩ := sh
-  apply WP.spec_bind (ntt_spec _ hP.vec u (decompU c_1.val hc1)
+  apply WP.spec_bind (ntt_spec hv _ hP.vec u (decompU c_1.val hc1)
     (fun j hj => Holds.mono (hu j hj) (by norm_num) (by norm_num)))
   intro uh huh
   obtain ⟨uh, pdu⟩ := uh
-  apply WP.spec_bind (mul_cache_spec P.VectorInst hP.vec hP.cache uh _ (fun j hj => Holds.congr (huh j hj)))
+  apply WP.spec_bind (mul_cache_spec hv P.VectorInst hP.vec hP.cache uh _ (fun j hj => (huh j hj).ncongr))
   intro uc huc
   obtain ⟨uc, pdc⟩ := uc
-  apply WP.spec_bind (dot_and_inverse_ntt_spec P.VectorInst hP.vec hP.cache sh uh uc _ _
-    (fun j hj => Holds.mono (hsh j hj) (by norm_num) (by norm_num)) (fun j hj => Holds.congr (huh j hj)) huc)
+  apply WP.spec_bind (dot_and_inverse_ntt_spec hv P.VectorInst hP.vec hP.cache sh uh uc _ _
+    (fun j hj => (hsh j hj).mono (by norm_num) (by norm_num)) (fun j hj => (huh j hj).ncongr) huc)
   intro t ht
   obtain ⟨t, pdt⟩ := t
-  apply WP.spec_bind (sub_spec a t _ _ (Holds.congr ha) (Holds.congr ht) (fun p hp => by
+  apply WP.spec_bind (sub_spec hv a t _ _ (Holds.congr ha) (Holds.congr ht) (fun p hp => by
     have h1 := ha p hp
     have h2 := ht p hp
     dsimp only at h1 h2
@@ -286,15 +286,15 @@ theorem decrypt_fips (dk : Enc) (c : CtBytes) :
   rfl
 
 /-- `kpke_decrypt` is FIPS 203's `K-PKE.Decrypt` for ML-KEM-768. -/
-theorem kpke_decrypt_fips {X : Type} (P : mid.mlkem.Params X Vec Mat EkBytes CtBytes DkBytes Cache Enc)
+theorem kpke_decrypt_fips (hv : Simd) {X : Type} (P : mid.mlkem.Params X Vec Mat EkBytes CtBytes DkBytes Cache Enc)
     (hP : Is768 P) (key : mid.mlkem.DecapKey X Vec Mat EkBytes CtBytes DkBytes Cache Enc) (c : CtBytes) :
     mid.mlkem.DecapKey.kpke_decrypt P key c ⦃ m =>
       toVec 32 m.val m.property = K_PKE.Decrypt .ML_KEM_768 (dkPke key.dk_pke) (toVec 1088 c.val c.property) ⦄ := by
-  apply WP.spec_mono (kpke_decrypt_spec P hP key c)
+  apply WP.spec_mono (kpke_decrypt_spec hv P hP key c)
   intro m hm
   rw [← decrypt_fips]
   exact hm
 
 end MlKemPke
 
-end rind.aarch64
+end rind.x86_64

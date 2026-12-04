@@ -1805,6 +1805,7 @@ funs_external_items() {
     items rind/src/low/x86_64/sha3_keccak8_f1600.rs 'fn set_row('
     items rind/src/low/generic/zeroise.rs 'pub(crate) fn zeroise<'
     items rind/src/low/x86_64/mlkem.rs 'pub(crate) fn mlkem_rej_uniform_vartime('
+    items rind/src/low/mod.rs 'pub(crate) fn mlkem_keygen_interleaves('
 }
 check_quote X86_64/FunsExternal funs_external_items
 # The source of the curve25519-dalek rind depends on for armv7, and of the
@@ -2550,6 +2551,8 @@ extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" \
     --start-from crate::low::generic::mlkem::mlkem_compress_d10 \
     --start-from crate::low::generic::mlkem::mlkem_compress_d11 \
     --opaque crate::mid::mlkem::sample_ntt::sample_ntt_8x \
+    --start-from crate::mid::mlkem::DecapKey::keygen_mitigated \
+    --opaque 'crate::mid::mlkem::_::kpke_keygen_interleaved' \
     --include crate::low::x86_64::mlkem \
     --opaque crate::low::x86_64::mlkem::mlkem_rej_uniform_vartime
 extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" \
@@ -2794,6 +2797,14 @@ for file in Dispatch QuicDispatch P256Dispatch P256Agree P384Dispatch X25519Byte
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
 vg_hmac_none Aarch64
+# ML-KEM-768's construction is proven once, over the names each target's own
+# `MlKemLayout.lean` gives its routines and their NTT-domain layout; aarch64's
+# copies drop what only x86_64's translation needs, between `-- BEGIN x86_64`
+# and `-- END x86_64`.
+for file in MlKemPoly MlKemPke MlKemEncrypt MlKemSample MlKemKeygen MlKemKem MlKemDecapKey; do
+    sed '/-- BEGIN x86_64/,/-- END x86_64/d; s/X86_64/Aarch64/g; s/x86_64/aarch64/g' \
+        "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
+done
 # Ed25519 verification: aarch64 calls its point routines directly and runs
 # the generic multi-scalar multiplication on every CPU, so its copy names the
 # routines in place of x86_64's BMI2/ADX dispatch and drops the dispatch's

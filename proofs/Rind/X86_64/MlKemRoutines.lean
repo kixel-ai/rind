@@ -158,6 +158,12 @@ https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b47398
 axiom mlkem_reduce_axiom (a : Std.Array I16 256#usize) :
     low.x86_64.mlkem_reduce.mlkem_reduce a ⦃ r => ∀ i < 256, (r.val[i]!).val = (a.val[i]!).val % 3329 ⦄
 
+/-- `MLKEM_TOMONT_SUBROUTINE_CORRECT`,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mlkem_tomont.ml#L310 -/
+axiom mlkem_tomont_axiom (a : Std.Array I16 256#usize) :
+    low.x86_64.mlkem_tomont.mlkem_tomont a ⦃ r => ∀ i < 256,
+      (r.val[i]!).val ≡ tomont3329 (coeff a.val) i [ZMOD 3329] ∧ |(r.val[i]!).val| ≤ 3328 ⦄
+
 /-- `MLKEM_FROMBYTES_SUBROUTINE_CORRECT`: the 384 bytes' 12-bit words, each
 widened, in `unpermute_list`'s order,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mlkem_frombytes.ml#L443 -/
@@ -392,6 +398,20 @@ theorem mlkem_reduce_spec (hv : HasAvx2) (a : Std.Array I16 256#usize) :
   rw [hr p hp, cast_rem]
   exact ⟨Int.emod_nonneg _ (by norm_num), by
     have := Int.emod_lt_of_pos (a.val[p]!).val (by norm_num : (0 : ℤ) < 3329); omega, rfl⟩
+
+/-- `mlkem_tomont` multiplies each coefficient by `2 ^ 16`, modulo `q`. -/
+theorem mlkem_tomont_spec (hv : HasAvx2) (a : Std.Array I16 256#usize) :
+    low.x86_64.mlkem.mlkem_tomont a ⦃ r => ∀ p < 256, -3328 ≤ (r.val[p]!).val ∧ (r.val[p]!).val ≤ 3328 ∧
+      (((r.val[p]!).val : ℤ) : Zq) = 2 ^ 16 * (((a.val[p]!).val : ℤ) : Zq) ⦄ := by
+  obtain ⟨t, ht⟩ := hv
+  unfold low.x86_64.mlkem.mlkem_tomont
+  simp only [ht, bind_ok]
+  apply WP.spec_mono (mlkem_tomont_axiom a)
+  intro r hr p hp
+  obtain ⟨hc, hb⟩ := hr p hp
+  refine ⟨(abs_le.1 hb).1, (abs_le.1 hb).2, ?_⟩
+  rw [cast_of_modEq hc, tomont3329_eq]
+  rfl
 
 /-- `mlkem_unpack` moves a polynomial in FIPS 203's order into the AVX2
 layout. -/
