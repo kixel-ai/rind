@@ -19,11 +19,11 @@ import Rind.Xmd.Rfc
 The executable `admin/spec-tests` drives: it reads one request a line on
 stdin, a spec's name and its inputs, and answers each with the spec's output
 on one line. Byte strings are lowercase hex, `-` for none, and numbers
-decimal. A spec that does not run, or runs too slowly to test on every
-vector, is run through the twin `Rind.SpecTest` proves equal to it, and an opaque constant through the stand-in
-`Rind.SpecTest.Upstream` gives it. An answer the spec does not define, such
-as a point off the curve, is a word saying why; a request this cannot parse
-answers `error`, which fails the driver.
+decimal. `Rind.SpecTest` supplies executable twins proven equal to specs
+that cannot run at vector-test scale. Ed25519 uses the executable group
+operations in `Rind.SpecTest.Upstream`.
+An undefined result, such as a point off the curve, gets a word explaining
+the refusal. A malformed request gets `error`, which fails the driver.
 -/
 
 open Aeneas Aeneas.Std rind.spec

@@ -2931,10 +2931,10 @@ beyond Lean's own.
   `Rind/ValeBytes.lean`, and `Rind/Gf128.lean`: Vale's AES and GF(2^128) specs
   and their lemmas, and `Rind/AesInverse.lean`, FIPS 197's equivalent inverse
   cipher.
-- `Rind/SpecTest/`: the spec tests' executable twins, each proven equal to
-  the spec it runs, `Upstream.lean`'s stand-ins for the opaque constants,
-  and `Server.lean`, the executable `admin/spec-tests` drives, which
-  [the spec tests](#the-spec-tests) describes.
+- `Rind/SpecTest/`: the spec tests' executable twins proven equal to their
+  specs, the executable Ed25519 group operations in `Upstream.lean`, and
+  `Server.lean`, the executable `admin/spec-tests` drives. See
+  [the spec tests](#the-spec-tests).
 - `Rind/X86_64/{Dispatch,QuicDispatch,DigestDispatch,DigestAlgorithm,AeadDispatch,HmacDispatch,GcmKey}.lean`:
   the hand models of the agreement, header-protection, digest, AEAD, and HMAC
   APIs' dispatch, `Rind/X86_64/SignatureBuffer.lean`, of the signature
