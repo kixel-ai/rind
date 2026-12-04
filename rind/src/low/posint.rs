@@ -753,7 +753,7 @@ impl<const N: usize> PosInt<N> {
     #[expect(
         clippy::indexing_slicing,
         clippy::arithmetic_side_effects,
-        reason = "k = m.used <= M and k >= 1 past the early return, so k - 1 indexes m and r; i <= wide = used + 1 <= N + 1 and j - i < wide - i <= k - 1 index r; j + 1 < k indexes r"
+        reason = "k = m.used <= M and k >= 1 past the early return, so k - 1, i < k, and i - 1 for i > 0 index m, d, and r; wide = used + 1 fits as N words fit in memory, and j - i < wide - i <= k - 1 indexes r; j + 1 < k indexes r"
     )]
     pub(crate) fn reduce_even<const M: usize>(&self, m: &PosInt<M>) -> PosInt<M> {
         assert!(M < N);
@@ -772,7 +772,9 @@ impl<const N: usize> PosInt<N> {
         let mut d = PosInt::<M>::zero();
         d.used = k;
         for i in 0..k {
-            d.words[i] = shifted_word(m.as_words(), i, shift);
+            let below = if i > 0 { m.words[i - 1] } else { 0 };
+            let pair = (u128::from(m.words[i]) << 64) | u128::from(below);
+            d.words[i] = ((pair << shift) >> 64) as u64;
         }
         let v = low::word_recip(d.words[k - 1]);
 
@@ -1026,12 +1028,12 @@ fn shifted_word(x: &[u64], i: usize, shift: u32) -> u64 {
 /// `word_recip` of `d`'s top word.
 ///
 /// This is one step of Knuth's algorithm D (TAOCP 4.3.1), as
-/// `mul_word_mod`, but estimating each quotient word from `v` by
-/// multiply-high (Möller and Granlund, "Improved division by invariant
-/// integers", 2011) and correcting it by masks rather than branches. `d`'s
-/// top bit must be set, `u` must be below `d`, and both must be as wide.
-/// Values wrap, though the bounds rule out overflow, since a debug build's
-/// overflow check would branch on them.
+/// `mul_word_mod`, but estimating each quotient word by multiplying by `v`,
+/// the reciprocal Möller and Granlund divide by ("Improved division by
+/// invariant integers", 2011), and correcting it by masks rather than
+/// branches. `d`'s top bit must be set, `u` must be below `d`, and both
+/// must be as wide. Values wrap, though the bounds rule out overflow, since
+/// a debug build's overflow check would branch on them.
 #[expect(
     clippy::indexing_slicing,
     clippy::arithmetic_side_effects,
@@ -1046,13 +1048,13 @@ fn shift_in_word_mod(u: &mut [u64], w: u64, d: &[u64], v: u64) {
         return;
     }
     let (d1, d0) = (d[k - 1], word_below(d, 2));
-    let u2 = u[k - 1];
+    let u2 = word_below(u, 1);
     for j in 1..k {
         let i = k - j;
         u[i] = u[i - 1];
     }
     u[0] = w;
-    let (u1, u0) = (u[k - 1], word_below(u, 2));
+    let (u1, u0) = (word_below(u, 1), word_below(u, 2));
 
     // (2^64 + v) * u2 / 2^64 is at most three below the quotient of (u2, u1)
     // by d1, and below 2^64 as u2 <= d1. Each step adds one while the

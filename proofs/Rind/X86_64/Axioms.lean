@@ -1261,13 +1261,13 @@ change to the trust base.
  bignum_bitsize_spec,
  bignum_cmp_lt_spec,
  bignum_eq_spec,
- bignum_modadd_spec,
  bignum_montifier_spec,
  bignum_montredc_spec,
  bignum_mul_spec,
  bignum_negmodinv_spec,
  bignum_optsub_spec,
- rsa_vg_precompute_spec] -/
+ rsa_vg_precompute_spec,
+ word_recip_spec] -/
 #guard_msgs in
 #print axioms rsa_private_key_new_spec
 

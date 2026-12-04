@@ -964,6 +964,8 @@ opaque high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.load
 opaque low.x86_64.bignum_negmodinv.bignum_negmodinv
   : Slice Std.U64 → Slice Std.U64 → Result (Slice Std.U64)
 
+opaque low.x86_64.word_recip.word_recip : Std.U64 → Result Std.U64
+
 opaque low.x86_64.bignum_montifier.bignum_montifier
   : Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Result ((Slice Std.U64) × (Slice Std.U64))
 
