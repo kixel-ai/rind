@@ -95,7 +95,8 @@ pub(crate) trait SumPass {
 }
 
 /// The sum of each scalar times its point, in passes of at most [`SUM_PASS`]
-/// terms, each carrying the last one's sum.
+/// terms, each carrying the last one's sum. A sum of at most two terms takes
+/// no scratch.
 pub(crate) fn sum_passes<'a, S: SumPass>(
     terms: impl Iterator<Item = (&'a S::Point, &'a S::Scalar)>,
 ) -> S::Sum
@@ -106,18 +107,27 @@ where
     let mut terms = terms
         .map(|(point, scalar)| S::term(point, scalar))
         .peekable();
-    let size = terms.size_hint().0.min(SUM_PASS);
+    let Some(first) = terms.next() else {
+        return S::pass(&[]);
+    };
+    let Some(second) = terms.next() else {
+        return S::pass(&[first]);
+    };
+    if terms.peek().is_none() {
+        return S::pass(&[first, second]);
+    }
+    let size = terms.size_hint().0.saturating_add(2).min(SUM_PASS);
     let mut pass = Vec::with_capacity(size.saturating_add(1));
-    let mut sum = None;
+    pass.extend([first, second]);
+    pass.extend(terms.by_ref().take(SUM_PASS - 2));
     loop {
-        pass.clear();
-        pass.extend(sum.as_ref().and_then(S::carry));
-        pass.extend(terms.by_ref().take(SUM_PASS));
-        let total = S::pass(&pass);
+        let sum = S::pass(&pass);
         if terms.peek().is_none() {
-            return total;
+            return sum;
         }
-        sum = Some(total);
+        pass.clear();
+        pass.extend(S::carry(&sum));
+        pass.extend(terms.by_ref().take(SUM_PASS));
     }
 }
 
