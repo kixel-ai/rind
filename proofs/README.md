@@ -1582,10 +1582,10 @@ models the `Algorithm` statics that hold them, and `Digest`, whose
 SHA3-256, SHA3-384, and SHA3-512, and the generic SHAKE sponges ML-KEM and
 ML-DSA use, from rind's Rust sponge to s2n-bignum's Keccak-f routines, or on
 the portable backend to its own Keccak-f, in `Rind/X86_64/Sha3.lean`, which
-`admin/prove` also writes for aarch64 and the portable backend. The existing
-four-way Keccak proof applies to the permutation used by AVX2 ML-KEM-768
-keygen. Proving how that keygen schedules sponge inputs remains part of the
-[ML-KEM construction quest](/quest/m4/verified/mlkem-construction.md).
+`admin/prove` also writes for aarch64 and the portable backend. The four-way
+Keccak proof covers the permutation AVX2 ML-KEM-768 key generation shares
+across its lanes, and `Rind/X86_64/MlKemKeygenRow.lean` how it schedules the
+lanes' inputs.
 
 - `sha3_family_digest`: `digest`'s bytes are the hash of the message;
 - `sha3_family_context`: a `Context` given the message in any chunks, then
@@ -1659,9 +1659,9 @@ time, as on aarch64, and assumes `RunsSha3`, the entry guard alone.
 
 ML-KEM's polynomial arithmetic, against FIPS 203 as SymCrypt's Lean spec
 (`Rind/SymCrypt/MlKem.lean`, MIT) states it, and of rind's Rust the coding
-below it and, on aarch64, the matrix sampling and ML-KEM-768's K-PKE, its
-key encapsulation, and its decapsulation key parsing; x86_64's construction has
-[its quest](/quest/m4/verified/mlkem-construction.md):
+below it and, on aarch64 and on x86_64 with AVX2, ML-KEM-768's construction
+above it: the matrix sampling, K-PKE, the key encapsulation, the decapsulation
+key parsing, and the API:
 
 - `NTT_get`, `NTTInv_get` (`Rind/MlKem.lean`): Algorithms 9 and 10 compute
   the residues FIPS 203's Equations (4.12) and (4.13) define, and back;
@@ -1845,14 +1845,21 @@ the MXCSR mitigation, all require auto traits whose built-in impls it cannot
 translate. `Rind/X86_64/KemModel.lean`, which `admin/prove` also writes for
 aarch64, models that Rust by hand and quotes it, and `admin/prove` checks the
 quote and that no translated function calls a `Params` method.
-`Rind/Aarch64/MlKemApi.lean` proves the API over it on aarch64:
-`DecapsulationKey::from_seed`, `generate`, and `new` return a key that holds
-the decapsulation key it encodes (`KeyHolds`), `decapsulate` is
-`ML-KEM.Decaps` on it (`decapsulate_fips`), and `EncapsulationKey::new` and
-`encapsulate` are the encapsulation key check and `ML-KEM.Encaps` where
-pyca/verified-garbage's encapsulation does not run. x86_64 has no such
-theorem yet: VG runs its encapsulation always and its key generation and
-decapsulation with AVX-512.
+`Rind/X86_64/MlKemApi.lean`, which `admin/prove` also writes for aarch64,
+proves the API over it on both targets: `DecapsulationKey::from_seed`,
+`generate`, and `new` return a key that holds the decapsulation key it encodes
+(`KeyHolds`), and `decapsulate` is `ML-KEM.Decaps` on it (`decapsulate_fips`),
+with AVX2 on x86_64 (`Simd`). Key generation also assumes
+pyca/verified-garbage's does not run (`NoVgKeyPair`, whose check each target's
+`MlKemLayout` names), as it does on x86_64 with AVX-512 and never does on
+aarch64 (`noVgKeyPair`). The public key such a key holds keeps its bytes and
+hash, and its decoded form only where VG's encapsulation does not run:
+`DecapKey::encapsulation_key` drops it where VG encapsulates, and
+decapsulation reads only the key's own. `Rind/Aarch64/MlKemEncaps.lean` adds
+that `EncapsulationKey::new` and `encapsulate` are the encapsulation key check
+and `ML-KEM.Encaps` on aarch64 without the SHA-3 instructions; x86_64 always
+runs VG's encapsulation, which [its quest](/quest/m4/verified/mlkem-vg.md)
+proves.
 
 `Rind/MlKemCoding.lean` states what they need of the spec, with no Rust:
 `ByteEncode_bit`, `ByteDecode_get`, and `SamplePolyCBD_get` give each bit or
@@ -2628,8 +2635,7 @@ axioms each theorem rests on: none beyond Lean's own.
 Every other operation the portable backend runs has no proof yet, and
 these quests prove its code, whose proofs then run on this translation:
 
-- ML-KEM: [the construction](/quest/m4/verified/mlkem-construction.md) and
-  [the portable arithmetic](/quest/m4/verified/mlkem-portable.md);
+- ML-KEM: [the portable arithmetic](/quest/m4/verified/mlkem-portable.md);
 - ChaCha20-Poly1305:
   [Graviola's Poly1305 and the separate-pass glue](/quest/m5/verified/chacha20-poly1305-portable.md);
 - AES and AES-GCM: rind's `aes_nohw.c` and `gcm_nohw.c` ports, in
@@ -2863,8 +2869,10 @@ beyond Lean's own.
   `Rind/X86_64/MlKemKem.lean`: its key encapsulation, as FIPS 203's internal
   functions; `Rind/X86_64/MlKemDecapKey.lean`: its decapsulation key
   parsing, as FIPS 203's input checks, and decapsulation of a parsed key;
-  `Rind/Aarch64/MlKemEncaps.lean`: aarch64's encapsulation where VG's does
-  not run.
+  `Rind/X86_64/KemModel.lean`: the hand model of `high::kem` and the
+  parameter sets' impls; `Rind/X86_64/MlKemApi.lean`: ML-KEM-768's key
+  generation and decapsulation API; `Rind/Aarch64/MlKemEncaps.lean`:
+  aarch64's encapsulation, entry point and API, where VG's does not run.
 - `Rind/XWing.lean`: draft-connolly-cfrg-xwing-kem, transliterated;
   `Rind/X86_64/XWingModel.lean`: the hand model of X-Wing's keys and
   `impl Algorithm for XWing`; `Rind/X86_64/XWing.lean`, on both targets:

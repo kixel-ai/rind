@@ -11,23 +11,23 @@ Each axiom restates one of the HOL Light theorems about the AVX2 routines
 x86_64's ML-KEM runs, about the opaque Rust function around it, which the
 translated wrapper in `low::x86_64::mlkem` calls once `HaveAvx2::check` finds
 AVX2 (`HasAvx2`): s2n-bignum's, at the revision rind transliterates
-(ff331f43), for the NTTs, the mulcache, base multiplication, reduction, 12-bit
-packing and unpacking, the reordering into the AVX2 layout, and rejection
-sampling, and mlkem-native's, at the revision `admin/import-mlkem-native`
-imports (4d69d6b0), for ciphertext compression. Each theorem's
-preconditions on memory hold for every call from safe Rust but alignment: a
-`&mut` result cannot overlap an input, the routine's code, or its table, and
-the routine's stack lies below the caller's frame. The AVX2 routines' aligned
-loads need each array of coefficients 32-byte aligned, which each Rust
-function asserts, panicking otherwise; `mid::mlkem` and `Q_DATA` keep every
-such array inside a `Coeffs`, which `#[repr(align(32))]` aligns, at offsets
-that are multiples of 32 bytes, so the axioms state the routines' results
-without that panic. Their total correctness
-(`ensures`) gives the `ok`. A theorem whose postcondition assumes the input
-bounds it names is restated with them as hypotheses, which is weaker. The
-restatement, that rind's inline assembly is the object code each proof is
-about, which `admin/prove bytes` checks against s2n-bignum's HOL Light proofs
-for its routines and mlkem-native's for its compression routines, with the
+(ff331f43), for the NTTs, the mulcache, base multiplication, reduction,
+Montgomery conversion, 12-bit packing and unpacking, the reordering into the
+AVX2 layout, and rejection sampling, and mlkem-native's, at the revision
+`admin/import-mlkem-native` imports (4d69d6b0), for ciphertext compression.
+Each theorem's preconditions on memory hold for every call from safe Rust but
+alignment: a `&mut` result cannot overlap an input, the routine's code, or its
+table, and the routine's stack lies below the caller's frame. The AVX2
+routines' aligned loads need each array of coefficients 32-byte aligned, which
+each Rust function asserts, panicking otherwise; `mid::mlkem` and `Q_DATA`
+keep every such array inside a `Coeffs`, which `#[repr(align(32))]` aligns, at
+offsets that are multiples of 32 bytes, so the axioms state the routines'
+results without that panic. Their total correctness (`ensures`) gives the
+`ok`. A theorem whose postcondition assumes the input bounds it names is
+restated with them as hypotheses, which is weaker. The restatement, that
+rind's inline assembly is the object code each proof is about, which
+`admin/prove bytes` checks against s2n-bignum's HOL Light proofs for its
+routines and mlkem-native's for its compression routines, with the
 compression's table statics, that each opaque function passes the arguments
 the theorem names, and the alignment above, are trusted. The constants the
 NTTs and the mulcache take are not: `MlKemTables` holds s2n-bignum's
@@ -39,8 +39,7 @@ s2n-bignum's and the wrapper's text the one `FunsExternal` quotes.
 
 ML-KEM-768, the set the ✓ covers, runs `mlkem_basemul_k3` alone of the base
 multiplications, and compresses to 10 and 4 bits alone, so the axioms leave
-out `_k2`, `_k4`, `_d5`, and `_d11`. Montgomery conversion, which only key
-generation runs, waits for its translation.
+out `_k2`, `_k4`, `_d5`, and `_d11`.
 
 The specs after them state what each wrapper computes in FIPS 203's terms,
 which `mid::mlkem`'s proof builds on. The AVX2 routines keep a polynomial in
@@ -51,13 +50,14 @@ reads back (`avxOrder_layout`). So the forward NTT reads FIPS 203's order and
 writes the layout (`mlkem_ntt_spec`), the inverse NTT reads the layout and
 writes FIPS 203's order (`mlkem_intt_spec`), and the mulcache and the base
 multiplication stay in the layout (`mlkem_mulcache_compute_spec`,
-`mlkem_basemul_k3_spec`); reduction works coefficient by coefficient
-(`mlkem_reduce_spec`); `ByteEncode_12` and `ByteDecode_12` read and write the
-layout (`mlkem_tobytes_spec`, `mlkem_frombytes_spec`); and compression, of a
-polynomial in FIPS 203's order, is `ByteEncode_d(Compress_d(f))`
-(`mlkem_compress_d10_spec`, `mlkem_compress_d4_spec`). The base multiplication
-and the inverse NTT scale by Montgomery's factor `2 ^ 16` in opposite
-directions, so each spec states its input or output times it.
+`mlkem_basemul_k3_spec`); reduction and Montgomery conversion work coefficient
+by coefficient (`mlkem_reduce_spec`, `mlkem_tomont_spec`); `ByteEncode_12` and
+`ByteDecode_12` read and write the layout (`mlkem_tobytes_spec`,
+`mlkem_frombytes_spec`); and compression, of a polynomial in FIPS 203's order,
+is `ByteEncode_d(Compress_d(f))` (`mlkem_compress_d10_spec`,
+`mlkem_compress_d4_spec`). The base multiplication and the inverse NTT scale
+by Montgomery's factor `2 ^ 16` in opposite directions, so each spec states
+its input or output times it.
 -/
 
 namespace rind.x86_64
