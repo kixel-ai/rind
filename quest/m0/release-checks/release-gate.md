@@ -59,4 +59,3 @@ The plan:
 - [speed](/quest/m0/release-checks/speed.md) - what the release checks run, and where
 - [aarch32-pi](/quest/m0/release-checks/aarch32-pi.md) - native Pi runner admission for `stable` queue candidates and direct cuts
 - [previous-majors](/quest/m2/rustcrypto/previous-majors.md) - ports `release-checks.yml` authorization to `rustcrypto-prev`
-- [retire-alert-workflow](/quest/m3/retire-alert-workflow.md) - alerting once `alert.yml` is retired
