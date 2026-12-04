@@ -88,8 +88,9 @@ mod generic {
     // SLH-DSA's one-block SHAKE256 hashes, four or eight at once.
     #[cfg(feature = "slh-dsa")]
     pub(super) mod keccak4x;
-    // Ed25519 verification's multi-scalar multiplication over s2n-bignum's
-    // point routines. x86_64 dispatches it; aarch64 runs this one.
+    // Ed25519 verification's and public sums' multi-scalar multiplication
+    // over s2n-bignum's point routines. x86_64 dispatches verification's;
+    // aarch64 runs this one.
     #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
     pub(crate) mod edwards25519_msm;
     #[cfg(test)]

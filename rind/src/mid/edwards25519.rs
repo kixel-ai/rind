@@ -294,12 +294,26 @@ impl Point {
         let Some(third) = terms.next() else {
             return Self::public_msm(&zero, [first, second]);
         };
-        let terms: Vec<_> = [first, second, third]
+        let mut terms = [first, second, third]
             .into_iter()
             .chain(terms)
             .map(|(point, scalar)| (point.0, scalar.0))
-            .collect();
-        Self(low::edwards25519_sum(&terms))
+            .peekable();
+        // Passes of at most `SUM_PASS` terms, each carrying the last one's sum
+        // as a term of scalar one, bound the scratch whatever the batch.
+        let size = terms.size_hint().0.min(super::SUM_PASS);
+        let mut pass = Vec::with_capacity(size.saturating_add(1));
+        let mut sum = None;
+        loop {
+            pass.clear();
+            pass.extend(sum.map(|point| (point, [1, 0, 0, 0])));
+            pass.extend(terms.by_ref().take(super::SUM_PASS));
+            let total = low::edwards25519_sum(&pass);
+            if terms.peek().is_none() {
+                return Self(total);
+            }
+            sum = Some(total);
+        }
     }
 
     /// `[scalar]B`, for the curve's base point `B`.

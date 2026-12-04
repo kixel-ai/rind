@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
-//! Ed25519 verification's `[b]B + [s0]P0 + [s1]P1` over s2n-bignum's point
-//! routines, for scalars `s0` and `s1` of about 128 bits.
+//! Public multi-scalar multiplication over s2n-bignum's point routines:
+//! `[b]B + [s0]P0 + [s1]P1`, which Ed25519 verification runs with `s0` and
+//! `s1` of about 128 bits and public sums of one or two terms with full-width
+//! ones, and `edwards25519_sum`, any number of products, for scalars below
+//! 2^255.
 //!
-//! Straus's method over width-5 non-adjacent forms of `s0` and `s1`, with
-//! tables of each point's odd multiples, and width-8 forms of `b`'s two
-//! 128-bit halves, with static tables of `B`'s and `[2^128]B`'s, so the
-//! loop runs as many doublings as the longest scalar has bits.
+//! Both are Straus's method over width-5 non-adjacent forms, with tables of
+//! each point's odd multiples. The first also reads width-8 forms of `b`'s two
+//! 128-bit halves, with static tables of `B`'s and `[2^128]B`'s, so its loop
+//! runs as many doublings as the longest scalar has bits.
 //!
 //! Every input is public, so this runs in variable time. Each point
 //! routine is HOL Light-proven in s2n-bignum, and `proofs/`'s

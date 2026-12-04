@@ -1,7 +1,6 @@
 // Written for Graviola by Joe Birr-Pixton, 2024.
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
-use alloc::vec::Vec;
 use core::fmt;
 use core::ops::Range;
 
@@ -408,9 +407,7 @@ impl Point {
     pub(crate) fn public_mul_sum<'a>(
         terms: impl IntoIterator<Item = (&'a Self, &'a Scalar)>,
     ) -> Option<Self> {
-        let terms: Vec<_> = terms.into_iter().map(|(p, s)| (p.0, s.0)).collect();
-        let sum = JacobianMontPoint::public_sum(&terms);
-        (!sum.public_is_infinity()).then(|| Self(sum.as_affine()))
+        JacobianMontPoint::public_sum_passes(terms.into_iter().map(|(p, s)| (p.0, s.0))).map(Self)
     }
 }
 

@@ -62,6 +62,11 @@ pub(super) mod x25519;
 pub(super) mod xchacha20poly1305;
 pub(super) mod xwing;
 
+/// Terms per pass of a public sum. Each pass carries the last one's sum as a
+/// term of scalar one, so a sum's scratch stays bounded whatever the batch,
+/// for a doubling chain more per pass.
+pub(crate) const SUM_PASS: usize = 128;
+
 /// Width-two Straus over public NIST points. At each digit the Jacobian sum
 /// doubles and gains the signed bases for that column. The only odd multiple
 /// needed is the input affine point, so no table needs normalization.
@@ -76,6 +81,28 @@ macro_rules! public_straus {
                 forms.push((*point, digits));
             }
             Self::public_straus(&forms)
+        }
+
+        /// The sum of each scalar times its point, or `None` at infinity, in
+        /// passes of at most [`SUM_PASS`](crate::mid::SUM_PASS) terms.
+        fn public_sum_passes(
+            terms: impl Iterator<Item = ($affine, [u64; $words])>,
+        ) -> Option<$affine> {
+            let one: [u64; $words] = core::array::from_fn(|i| u64::from(i == 0));
+            let mut terms = terms.peekable();
+            let size = terms.size_hint().0.min(crate::mid::SUM_PASS);
+            let mut pass = alloc::vec::Vec::with_capacity(size.saturating_add(1));
+            let mut sum = None;
+            loop {
+                pass.clear();
+                pass.extend(sum.map(|point| (point, one)));
+                pass.extend(terms.by_ref().take(crate::mid::SUM_PASS));
+                let total = Self::public_sum(&pass);
+                sum = (!total.public_is_infinity()).then(|| total.as_affine());
+                if terms.peek().is_none() {
+                    return sum;
+                }
+            }
         }
 
         fn public_straus(terms: &[($affine, [i8; $digits])]) -> Self {
