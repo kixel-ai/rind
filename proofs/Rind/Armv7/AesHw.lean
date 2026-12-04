@@ -30,7 +30,11 @@ Trusted: each restatement, the transliterations, and that each call meets its
 theorem's premises, which every call safe Rust makes does: the key is
 `AES_KEY`'s 244 bytes, 16-byte aligned (`repr(align(16))`), no Rust object
 wraps the address space or overlaps the code, `new` passes `8 * key.len()`
-bits, and a slice on armv7 spans fewer than 2^31 bytes, so `16 * n < 2 ^ 32`.
+bits, a slice on armv7 spans fewer than 2^31 bytes, so `16 * n < 2 ^ 32`, the
+return address is an A32 or T32 `bx` target, the AAPCS keeps sp 4-aligned,
+and the bytes below sp that the routines save registers to (8 for the key
+schedule and 96 for CTR) neither wrap the address space nor overlap the code,
+the call's buffers, or CTR's stack argument at sp.
 No axiom restates `aes_hw_set_decrypt_key`, `aes_hw_decrypt`, or
 `aes_hw_cbc_encrypt`, which AES-GCM does not call. No routine's constant time
 is proven.
@@ -40,7 +44,8 @@ namespace rind.armv7
 
 open low.arm.aesv8_armx (AesHwKey)
 
-/-! ## The instructions, `common/aes.ml` and `arm/proofs/utils/aes.ml` -/
+/-! ## The instructions, from s2n-bignum's `common/aes.ml` and
+`arm/proofs/utils/aes.ml` at rind's pin (ff331f43) -/
 
 /-- `aes_shift_rows`. -/
 def aesShiftRows (op : BitVec 128) : BitVec 128 :=

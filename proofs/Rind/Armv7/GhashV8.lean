@@ -20,9 +20,12 @@ Rust wrapper around the routine, over `Rind.S2nGcm`'s transliterations of
 Trusted: each restatement, and that each call meets its theorem's premises,
 which every call safe Rust makes does: the table is 16-byte aligned
 (`repr(align(16))`) and 256 bytes of its own, no Rust object wraps the address
-space or overlaps the code, `ghash` skips the routine for no blocks, and a
-slice on armv7 spans fewer than 2^31 bytes, so `16 * n < 2 ^ 32`. Neither
-routine's constant time is proven.
+space or overlaps the code, `ghash` skips the routine for no blocks, a
+slice on armv7 spans fewer than 2^31 bytes, so `16 * n < 2 ^ 32`, the return
+address is an A32 or T32 `bx` target, the AAPCS keeps sp 4-aligned, and the
+64 bytes below sp that `gcm_ghash_v8` saves registers to neither wrap the
+address space nor overlap the code, the accumulator, the table, or the input.
+Neither routine's constant time is proven.
 -/
 
 namespace rind.armv7
