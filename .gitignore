@@ -36,6 +36,7 @@ proofs/Rind/Aarch64/NistBytes.lean
 proofs/Rind/Aarch64/NistScalars.lean
 proofs/Rind/Aarch64/NistPoints.lean
 proofs/Rind/Aarch64/NistSuites.lean
+proofs/Rind/Aarch64/NistKeys.lean
 proofs/Rind/Aarch64/RistrettoHash.lean
 proofs/Rind/Aarch64/HalfSize.lean
 proofs/Rind/Aarch64/Ed25519Msm.lean

@@ -1,3 +1,4 @@
+import Rind.X86_64.NistKeys
 import Rind.X86_64.NistSuites
 import Rind.X86_64.NistScalars
 import Rind.X86_64.RistrettoHash
@@ -1596,6 +1597,78 @@ change to the trust base.
 /-- info: 'rind.spec.ristretto255.equal_iff' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms rind.spec.ristretto255.equal_iff
+
+/-- info: 'rind.x86_64.P256.Swu.hash_to_key' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec,
+ bignum_demont_p256_alt_spec,
+ bignum_demont_p256_spec,
+ bignum_eq_spec,
+ bignum_inv_p256_spec,
+ bignum_montmul_p256_alt_spec,
+ bignum_montmul_p256_spec,
+ bignum_montsqr_p256_alt_spec,
+ bignum_montsqr_p256_spec,
+ bignum_mux_spec,
+ bignum_neg_p256_spec,
+ bignum_tomont_p256_alt_spec,
+ bignum_tomont_p256_spec,
+ finish_padded_spec,
+ p256_montjadd_alt_spec,
+ p256_montjadd_spec,
+ p256_montjdouble_alt_spec,
+ p256_montjdouble_spec,
+ sha256_compress_blocks_avx2_spec,
+ sha256_compress_blocks_shaext_spec] -/
+#guard_msgs in
+#print axioms P256.Swu.hash_to_key
+
+/-- info: 'rind.x86_64.P384.Swu.hash_to_key' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p384_spec,
+ bignum_demont_p384_alt_spec,
+ bignum_demont_p384_spec,
+ bignum_eq_spec,
+ bignum_inv_p384_spec,
+ bignum_montmul_p384_alt_spec,
+ bignum_montmul_p384_spec,
+ bignum_montsqr_p384_alt_spec,
+ bignum_montsqr_p384_spec,
+ bignum_mux_spec,
+ bignum_neg_p384_spec,
+ bignum_tomont_p384_alt_spec,
+ bignum_tomont_p384_spec,
+ compress_avx_spec,
+ p384_montjadd_alt_spec,
+ p384_montjadd_spec,
+ p384_montjdouble_alt_spec,
+ p384_montjdouble_spec,
+ sha512_block_data_order_avx2_spec] -/
+#guard_msgs in
+#print axioms P384.Swu.hash_to_key
+
+/-- info: 'rind.x86_64.P521.Swu.hash_to_key' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec,
+ bignum_eq_spec,
+ bignum_inv_p521_spec,
+ bignum_mul_p521_alt_spec,
+ bignum_mul_p521_spec,
+ bignum_mux_spec,
+ bignum_neg_p521_spec,
+ bignum_sqr_p521_alt_spec,
+ bignum_sqr_p521_spec,
+ compress_avx_spec,
+ p521_jadd_alt_spec,
+ p521_jadd_spec,
+ p521_jdouble_alt_spec,
+ p521_jdouble_spec,
+ sha512_block_data_order_avx2_spec] -/
+#guard_msgs in
+#print axioms P521.Swu.hash_to_key
 
 /-- info: 'rind.x86_64.ristretto255_from_bytes' depends on axioms: [propext,
  Classical.choice,

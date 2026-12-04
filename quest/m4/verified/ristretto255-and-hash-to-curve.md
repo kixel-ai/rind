@@ -24,8 +24,9 @@ OPRF group and scalar derivations, including refusal of the identity.
 For P-256, P-384 and P-521 the SHA-2 XMD, field reductions, signed SWU maps
 and complete addition compose to the RFC random-oracle point. The scalar
 wrappers reduce the expansion modulo the three subgroup orders.
-The remaining connections are the NIST public-key conversion and
-variable-base ristretto255 multiplication.
+The three public-key wrappers return the reduced affine coordinates on success,
+refuse a sum at infinity as small-order, and preserve the XMD error for an
+invalid DST. Variable-base ristretto255 multiplication remains.
 
 ## Related
 
