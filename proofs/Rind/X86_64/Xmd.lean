@@ -164,4 +164,187 @@ theorem expand_message_xmd_sha512 (h64 : System.Platform.numBits = 64) (h : Runs
     (by simpa [bv, sha512Xmd, xmdOps] using bound)
   simpa [sha512Xmd, xmdOps, mid.sha2.Sha512Context.BLOCK_SZ] using result
 
+/-- Project the quote-checked expansion back into the borrowed output slice.
+The RFC length bound guarantees the successful output fits in the same slice. -/
+theorem xmd_trait_written {C : Type} (inst : mid.hash_to_curve.Xmd C)
+    (block output : Usize) (hb : inst.BLOCK = ok block) (ho : inst.OUTPUT = ok output)
+    (msg : Slice (Slice U8)) (dst out : Slice U8) (bytes : Bytes)
+    (run : rind.xmd.expandMessageXmd (xmdTraitOps inst block output) (xmdParts msg)
+      (bv dst.val) (bv out.val) = ok (.written bytes)) (len : bytes.length = out.length) :
+    mid.hash_to_curve.expand_message_xmd inst msg dst out ⦃ r => r.1 = .Ok () ∧ bv r.2.val = bytes ⦄ := by
+  have fits : (ofBv bytes).length ≤ Usize.max := by
+    simpa [ofBv, len] using out.property
+  dsimp only [xmdParts, bv] at run
+  dsimp only [ofBv] at fits
+  simp only [mid.hash_to_curve.expand_message_xmd, hb, ho, bind_ok, run, dif_pos fits, WP.spec_ok]
+  exact ⟨trivial, by simpa only [Slice.from_val, ofBv] using bv_ofBv bytes⟩
+
+/-- Rejection preserves the original output slice at the translated trait boundary. -/
+theorem xmd_trait_rejected {C : Type} (inst : mid.hash_to_curve.Xmd C)
+    (block output : Usize) (hb : inst.BLOCK = ok block) (ho : inst.OUTPUT = ok output)
+    (msg : Slice (Slice U8)) (dst out : Slice U8)
+    (run : rind.xmd.expandMessageXmd (xmdTraitOps inst block output) (xmdParts msg)
+      (bv dst.val) (bv out.val) = ok (.wrongLength (bv out.val))) :
+    mid.hash_to_curve.expand_message_xmd inst msg dst out = ok (.Err .WrongLength, out) := by
+  dsimp only [xmdParts, bv] at run
+  simp only [mid.hash_to_curve.expand_message_xmd, hb, ho, bind_ok, run]
+
+
+private theorem sha256_finish_prefix (c : mid.sha2.Sha256Context)
+    (buf : Std.Array U8 64#usize) (d : Std.Array U8 32#usize)
+    (doneHash : mid.sha2.Sha256Context.finish c = ok d) :
+    mid.sha2.Sha256Context.Insts.RindMidHash_to_curveXmd.finish_into c buf ⦃ written => written.val.take 32 = d.val ⦄ := by
+  unfold mid.sha2.Sha256Context.Insts.RindMidHash_to_curveXmd.finish_into
+  have output : mid.sha2.Sha256Context.Insts.RindMidHash_to_curveXmd.OUTPUT = 32#usize := by decide +kernel
+  rw [output]
+  step as ⟨part, restore, hs, hl, back⟩
+  simp only [doneHash, bind_ok, lift]
+  step as ⟨copied, hc⟩
+  rw [back, hc, Array.val_to_slice]
+  have h := take_setSlice! buf.val d.val 0 (by simp)
+  simpa using h
+
+theorem sha256_trait_contract (h64 : System.Platform.numBits = 64)
+    (h : Sha256Blocks) :
+    rind.xmd.Contract (xmdTraitOps mid.sha2.Sha256Context.Insts.RindMidHash_to_curveXmd 64#usize 32#usize)
+      sha256.hash maxInput (fun m c => Sha256Ctx (ofBv m) c) := by
+  let base := sha256XmdContract h64 h
+  refine { digestPos := by decide, digestBound := by decide, blockBound := by decide,
+           smallInput := base.smallInput, digestLength := base.digestLength,
+           new := base.new, update := base.update, finish := ?_ }
+  intro m c hc hm
+  have spec := base.finish m c hc hm
+  cases e : mid.sha2.Sha256Context.finish c with
+  | ret d =>
+    have hd : bv d.val = sha256.hash m := by
+      simpa only [sha256Xmd, xmdOps, e, bind_ok, WP.spec_ok] using spec
+    change (do
+      let w ← mid.sha2.Sha256Context.Insts.RindMidHash_to_curveXmd.finish_into c (Array.repeat 64#usize 0#u8)
+      ok ((w.val.take 32).map (·.bv))) ⦃ out => out = _ ⦄
+    apply WP.spec_bind (sha256_finish_prefix c _ d e)
+    intro w hw
+    simpa only [hw, WP.spec_ok, bv] using hd
+  | vis _ _ | div => simp [sha256Xmd, xmdOps, e] at spec
+
+
+private theorem sha384_finish_prefix (c : mid.sha2.Sha384Context)
+    (buf : Std.Array U8 64#usize) (d : Std.Array U8 48#usize)
+    (doneHash : mid.sha2.Sha384Context.finish c = ok d) :
+    mid.sha2.Sha384Context.Insts.RindMidHash_to_curveXmd.finish_into c buf ⦃ written => written.val.take 48 = d.val ⦄ := by
+  unfold mid.sha2.Sha384Context.Insts.RindMidHash_to_curveXmd.finish_into
+  have output : mid.sha2.Sha384Context.Insts.RindMidHash_to_curveXmd.OUTPUT = 48#usize := by decide +kernel
+  rw [output]
+  step as ⟨part, restore, hs, hl, back⟩
+  simp only [doneHash, bind_ok, lift]
+  step as ⟨copied, hc⟩
+  rw [back, hc, Array.val_to_slice]
+  have h := take_setSlice! buf.val d.val 0 (by simp)
+  simpa using h
+
+theorem sha384_trait_contract (h64 : System.Platform.numBits = 64)
+    (h : RunsSha512) :
+    rind.xmd.Contract (xmdTraitOps mid.sha2.Sha384Context.Insts.RindMidHash_to_curveXmd 128#usize 48#usize)
+      sha384Bytes (2 ^ 64 - 1) (fun m c => Hashed sha384Iv c.inner (ofBv m)) := by
+  let base := sha384XmdContract h64 h
+  refine { digestPos := by decide, digestBound := by decide, blockBound := by decide,
+           smallInput := base.smallInput, digestLength := base.digestLength,
+           new := base.new, update := base.update, finish := ?_ }
+  intro m c hc hm
+  have spec := base.finish m c hc hm
+  cases e : mid.sha2.Sha384Context.finish c with
+  | ret d =>
+    have hd : bv d.val = sha384Bytes m := by
+      simpa only [sha384Xmd, xmdOps, e, bind_ok, WP.spec_ok] using spec
+    change (do
+      let w ← mid.sha2.Sha384Context.Insts.RindMidHash_to_curveXmd.finish_into c (Array.repeat 64#usize 0#u8)
+      ok ((w.val.take 48).map (·.bv))) ⦃ out => out = _ ⦄
+    apply WP.spec_bind (sha384_finish_prefix c _ d e)
+    intro w hw
+    simpa only [hw, WP.spec_ok, bv] using hd
+  | vis _ _ | div => simp [sha384Xmd, xmdOps, e] at spec
+
+
+private theorem sha512_finish_prefix (c : mid.sha2.Sha512Context)
+    (buf : Std.Array U8 64#usize) (d : Std.Array U8 64#usize)
+    (doneHash : mid.sha2.Sha512Context.finish c = ok d) :
+    mid.sha2.Sha512Context.Insts.RindMidHash_to_curveXmd.finish_into c buf ⦃ written => written.val.take 64 = d.val ⦄ := by
+  simp [mid.sha2.Sha512Context.Insts.RindMidHash_to_curveXmd.finish_into, doneHash]
+
+theorem sha512_trait_contract (h64 : System.Platform.numBits = 64)
+    (h : RunsSha512) :
+    rind.xmd.Contract (xmdTraitOps mid.sha2.Sha512Context.Insts.RindMidHash_to_curveXmd 128#usize 64#usize)
+      sha512Bytes (2 ^ 64 - 1) (fun m c => Hashed sha512Iv c (ofBv m)) := by
+  let base := sha512XmdContract h64 h
+  refine { digestPos := by decide, digestBound := by decide, blockBound := by decide,
+           smallInput := base.smallInput, digestLength := base.digestLength,
+           new := base.new, update := base.update, finish := ?_ }
+  intro m c hc hm
+  have spec := base.finish m c hc hm
+  cases e : mid.sha2.Sha512Context.finish c with
+  | ret d =>
+    have hd : bv d.val = sha512Bytes m := by
+      simpa only [sha512Xmd, xmdOps, e, bind_ok, WP.spec_ok] using spec
+    change (do
+      let w ← mid.sha2.Sha512Context.Insts.RindMidHash_to_curveXmd.finish_into c (Array.repeat 64#usize 0#u8)
+      ok ((w.val.take 64).map (·.bv))) ⦃ out => out = _ ⦄
+    apply WP.spec_bind (sha512_finish_prefix c _ d e)
+    intro w hw
+    simpa only [hw, WP.spec_ok, bv] using hd
+  | vis _ _ | div => simp [sha512Xmd, xmdOps, e] at spec
+
+/-- The translated XMD call writes the RFC expansion or preserves the buffer
+and reports WrongLength, including rejection of an empty DST. -/
+theorem expand_trait_spec {C : Type} (inst : mid.hash_to_curve.Xmd C)
+    (B L : Usize) (hb : inst.BLOCK = ok B) (hl : inst.OUTPUT = ok L)
+    {hash : Bytes → Bytes} {maxLen : Nat} {absorbed : Bytes → C → Prop}
+    (h : rind.xmd.Contract (xmdTraitOps inst B L) hash maxLen absorbed)
+    (msg : Slice (Slice U8)) (dst out : Slice U8)
+    (bound : valid out.length L.val dst.length →
+      rind.xmd.HashBounds (xmdTraitOps inst B L) maxLen (xmdParts msg).flatten (bv dst.val)) :
+    mid.hash_to_curve.expand_message_xmd inst msg dst out ⦃ r =>
+      match expand hash B.val L.val (xmdParts msg).flatten (bv dst.val) out.length with
+      | some b => r.1 = .Ok () ∧ r.2.val = ofBv b
+      | none => r = (.Err .WrongLength, out) ⦄ := by
+  have run := rind.xmd.expandEq h (xmdParts msg) (bv dst.val) (bv out.val)
+    (by simpa [bv, xmdTraitOps] using bound)
+  have olen : (bv out.val).length = out.length := List.length_map ..
+  cases he : expand hash B.val L.val (xmdParts msg).flatten (bv dst.val) out.length with
+  | none =>
+    have rejected := xmd_trait_rejected inst B L hb hl msg dst out
+      (by simpa only [rind.xmd.expected, xmdTraitOps, olen, he] using run)
+    rw [rejected]
+    simp
+  | some b =>
+    have written := xmd_trait_written inst B L hb hl msg dst out b
+      (by simpa only [rind.xmd.expected, xmdTraitOps, olen, he] using run)
+      (rind.xmd.expand_length h _ _ _ he)
+    apply WP.spec_mono written
+    intro r hr
+    refine ⟨hr.1, ?_⟩
+    simpa [ofBv, bv, List.map_map, Function.comp_def] using congrArg ofBv hr.2
+
+/-- Reborrowing a fixed array restores all RFC output bytes on success. -/
+theorem expand_array_spec {C : Type} (inst : mid.hash_to_curve.Xmd C)
+    (B L : Usize) (hb : inst.BLOCK = ok B) (hl : inst.OUTPUT = ok L)
+    {hash : Bytes → Bytes} {maxLen : Nat} {absorbed : Bytes → C → Prop}
+    (h : rind.xmd.Contract (xmdTraitOps inst B L) hash maxLen absorbed)
+    (msg : Slice (Slice U8)) (dst : Slice U8) {N : Usize} (buf : Array U8 N)
+    (bound : valid N.val L.val dst.length →
+      rind.xmd.HashBounds (xmdTraitOps inst B L) maxLen (xmdParts msg).flatten (bv dst.val)) :
+    mid.hash_to_curve.expand_message_xmd inst msg dst buf.to_slice ⦃ r =>
+      match expand hash B.val L.val (xmdParts msg).flatten (bv dst.val) N.val with
+      | some b => r.1 = .Ok () ∧ (buf.from_slice r.2).val = ofBv b
+      | none => r.1 = .Err .WrongLength ⦄ := by
+  apply WP.spec_mono (expand_trait_spec inst B L hb hl h msg dst buf.to_slice (by simpa using bound))
+  intro r hr
+  simp only [Array.length_to_slice] at hr
+  cases e : expand hash B.val L.val (xmdParts msg).flatten (bv dst.val) N.val with
+  | none =>
+    rw [e] at hr
+    exact congrArg Prod.fst hr
+  | some b =>
+    rw [e] at hr
+    have len := rind.xmd.expand_length h _ _ _ e
+    exact ⟨hr.1, (Array.from_slice_val _ _ (by simp [hr.2, ofBv, len])).trans hr.2⟩
+
 end rind.x86_64

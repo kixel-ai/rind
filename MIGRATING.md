@@ -145,7 +145,7 @@ protocols with their own integrity protection need. ring has none.
 | `compute_public_key()?` | `public_key()`, which cannot fail |
 | `agree_ephemeral(key, &UnparsedPublicKey::new(alg, peer), err, kdf)` | `key.agree(peer)?`, returning a `SharedSecret` wiped on drop; run a KDF such as `hkdf` on it, as `kdf` did |
 | `agree(&key, peer, err, kdf)` | `key.agree(peer)?`, which borrows the key, so it agrees again |
-| `UnparsedPublicKey::new(alg, point)`, `ParsedPublicKey` of a point | `PublicKey::new(&alg, point)?`, which decompresses a compressed point, then `key.agree(peer.as_ref())`; `agree` alone takes an uncompressed point |
+| `UnparsedPublicKey::new(alg, point)`, `ParsedPublicKey` of a point | `PublicKey::new(&alg, point)?`, which decompresses a compressed or hybrid point, then `key.agree(peer.as_ref())`; `agree` alone takes an uncompressed point |
 | `ParsedPublicKey` of a `SubjectPublicKeyInfo` | `PublicKey::from_spki(&alg, der)?`, which also takes WebCrypto's `id-ecDH` |
 | `ParsedPublicKeyFormat` | none |
 | `PublicKey`'s bytes | `PublicKey`'s bytes: an uncompressed point, or X25519's 32 bytes |
@@ -158,9 +158,11 @@ protocols with their own integrity protection need. ring has none.
 | `AsDer<EcPrivateKeyRfc5915Der>::as_der()`, `PublicKey::as_be_bytes()` | none; an ECDSA key pair's `to_sec1()` |
 | `algorithm()` on each type | none |
 
-`agree` refuses a compressed or DER-encoded peer key, which aws-lc-rs takes;
-`PublicKey::new` and `from_spki` parse them first. Each refuses a hybrid
-point, which aws-lc-rs takes and BoringSSL refuses.
+`agree` refuses a compressed, hybrid, or DER-encoded peer key, which
+aws-lc-rs takes; `PublicKey::new` and `from_spki` parse them first.
+`from_spki` is stricter than aws-lc-rs's `SubjectPublicKeyInfo`: it refuses
+bytes after it and curve parameters written out, and takes WebCrypto's
+`id-ecDH`, which aws-lc-rs refuses.
 X25519 keys load from and encode to PKCS#8 (RFC 8410), which aws-lc-rs's
 agreement keys refuse.
 
@@ -231,10 +233,11 @@ for ECDSA and RSA, and version 2 only with its public key for Ed25519.
 | `EcdsaKeyPair::private_key().as_be_bytes()` (not in ring) | `to_scalar()`, an `ecdsa::Scalar` wiped on drop |
 | `EcdsaKeyPair::sign(rng, m)` | `sign(m)`, which takes no random source and returns an `ecdsa::Signature` |
 
-`ecdsa::PublicKey::new` refuses a compressed point and a
+`ecdsa::PublicKey::new` refuses a compressed or hybrid point and a
 `SubjectPublicKeyInfo`, which aws-lc-rs takes. `from_spki` takes the latter,
-with its point compressed or not, and `agreement::PublicKey::new`
-decompresses a bare point.
+with its point compressed, hybrid, or neither, though not bytes after it or
+curve parameters written out, and `agreement::PublicKey::new` decompresses a
+bare compressed point and rewrites a hybrid one.
 
 A key pair's loaders take its public key uncompressed or compressed, as
 aws-lc-rs does, but refuse a hybrid point, which aws-lc-rs takes; ring, and
