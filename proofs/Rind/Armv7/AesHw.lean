@@ -32,9 +32,9 @@ theorem's premises, which every call safe Rust makes does: the key is
 wraps the address space or overlaps the code, `new` passes `8 * key.len()`
 bits, a slice on armv7 spans fewer than 2^31 bytes, so `16 * n < 2 ^ 32`, the
 return address is an A32 or T32 `bx` target, the AAPCS keeps sp 4-aligned,
-and the bytes below sp that the routines save registers to (8 for the key
-schedule and 96 for CTR) neither wrap the address space nor overlap the code,
-the call's buffers, or CTR's stack argument at sp.
+and the 96 bytes below sp that CTR saves registers to neither wrap the
+address space nor overlap the code, the call's buffers, or its stack argument
+at sp; the key schedule and block cipher save nothing there.
 No axiom restates `aes_hw_set_decrypt_key`, `aes_hw_decrypt`, or
 `aes_hw_cbc_encrypt`, which AES-GCM does not call. No routine's constant time
 is proven.
