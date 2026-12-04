@@ -374,7 +374,10 @@ impl Point {
     ///
     /// Only public encodings are decoded: whether one decodes is public.
     pub(crate) fn from_compressed(bytes: &[u8]) -> Option<Self> {
-        AffineMontPoint::from_x962_compressed(bytes).ok().map(Self)
+        match AffineMontPoint::from_x962_compressed(bytes) {
+            Ok(point) => Some(Self(point)),
+            Err(_) => None,
+        }
     }
 
     /// The X9.62 compressed encoding, in constant time.

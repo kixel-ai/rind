@@ -655,6 +655,9 @@ opaque low.entry.Entry.new_public : Result low.entry.Entry
 /-- Whether an entry guard is held, which a debug build asserts. -/
 opaque low.entry.Entry.assert_held : Result Unit
 
+/-- Whether a secret entry guard is held, which a debug build asserts. -/
+opaque low.entry.Entry.assert_secret_held : Result Unit
+
 opaque low.x86_64.sha512.path : Result low.x86_64.sha512.Path
 
 opaque low.x86_64.cpu.HaveBmi2Adx.check
@@ -1099,6 +1102,28 @@ opaque mid.p521.PrivateKey.new_random
 
 opaque mid.p384.PrivateKey.new_random
   : Result (core.result.Result mid.p384.PrivateKey error.Error)
+
+/-! The NIST scalars drawn from the system's random source through a
+`dyn RandomSource`, which the protocols' theorems take as inputs. -/
+
+opaque mid.p256.Scalar.random : Result (core.result.Result mid.p256.Scalar error.Error)
+
+opaque mid.p384.Scalar.random : Result (core.result.Result mid.p384.Scalar error.Error)
+
+opaque mid.p521.Scalar.random : Result (core.result.Result mid.p521.Scalar error.Error)
+
+/-! P-521's scalar multiplications, which the P-521 proofs cover: by the
+generator through its comb table, by a point through s2n-bignum's
+`p521_jscalarmul`, and the public twin multiplication. -/
+
+opaque mid.p521.JacobianPoint.base_multiply : mid.p521.Scalar → Result mid.p521.JacobianPoint
+
+opaque mid.p521.JacobianPoint.multiply
+  : mid.p521.Scalar → mid.p521.AffinePoint → Result mid.p521.JacobianPoint
+
+opaque mid.p521.JacobianPoint.public_twin_multiply
+  : mid.p521.Scalar → mid.p521.Scalar → Slice (Array mid.p521.AffinePoint 8#usize) →
+    Result mid.p521.JacobianPoint
 
 opaque mid.p521.PrivateKey.public_key_uncompressed
   : mid.p521.PrivateKey → Result (Array Std.U8 133#usize)

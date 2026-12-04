@@ -18,6 +18,14 @@ def core.option.Option.and_then {T U F : Type _}
   | none, _ => ok none
   | some x, f => inst.call_once f x
 
+/-- `Option::ok_or_else`. -/
+def core.option.Option.ok_or_else {T E F : Type _}
+    (inst : core.ops.function.FnOnce F Unit E) : Option T → F → Result (core.result.Result T E)
+  | some x, _ => ok (.Ok x)
+  | none, f => do
+    let e ← inst.call_once f ()
+    ok (.Err e)
+
 /-- `Result::ok`. -/
 def core.result.Result.ok {T E : Type _} :
     core.result.Result T E → Result (Option T)
@@ -242,6 +250,17 @@ def core.slice.Slice.split_first_chunk {T : Type _} (N : Std.Usize) (s : Slice T
       Slice.from (s.val.drop N.val) (by have := s.property; simp; omega)))
   else Std.Result.ok none
 
+/-- `<[T]>::split_at_checked`: the first `mid` elements and the rest, if
+there are that many. -/
+def core.slice.Slice.split_at_checked {T : Type _} (s : Slice T) (mid : Std.Usize) :
+    Result (Option ((Slice T) × (Slice T))) :=
+  if mid.val ≤ s.length then
+    Std.Result.ok (some (Slice.from (s.val.take mid.val)
+        (by have := s.property; simp only [List.length_take]; omega),
+      Slice.from (s.val.drop mid.val)
+        (by have := s.property; simp only [List.length_drop]; omega)))
+  else Std.Result.ok none
+
 /-- `core::slice::from_mut`: the one-element slice, which writes back to it. -/
 def core.slice.raw.from_mut {T : Type _} (x : T) : Result ((Slice T) × (Slice T → T)) :=
   Std.Result.ok (Slice.from [x] (by simp; scalar_tac), fun s => s.val.headD x)
@@ -417,6 +436,11 @@ def core.array.iter.IntoIter.Insts.CoreIterTraitsIteratorIterator.next {T : Type
   | [] => Std.Result.ok (none, it)
   | x :: xs => Std.Result.ok (some x, ⟨xs⟩)
 
+/-- `<&Vec<T> as IntoIterator>::into_iter`: the iterator over its slice. -/
+def SharedAVec.Insts.CoreIterTraitsCollectIntoIteratorSharedATIter.into_iter {T : Type _}
+    (_A : Type _) (v : alloc.vec.Vec T) : Result (core.slice.iter.Iter T) :=
+  core.slice.Slice.iter (alloc.vec.Vec.deref v)
+
 /-- `<[T] as PartialEq<[U; N]>>::eq`: the slice compared with the whole
 array, as slices. -/
 def Slice.Insts.CoreCmpPartialEqArray.eq {T U : Type _} {N : Std.Usize}
@@ -437,4 +461,18 @@ def core.iter.traits.iterator.Iterator.find_map.default {Self B F Item : Type _}
     match r with
     | some b => Std.Result.ok (some b, self)
     | none => core.iter.traits.iterator.Iterator.find_map.default inst fnInst self f
+partial_fixpoint
+
+/-- `slice::Iter::all`: whether `f` holds of every item not yet yielded,
+stopping after the first that fails it. -/
+def core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.all {T F : Type _}
+    (inst : core.ops.function.FnMut F T Bool) (it : core.slice.iter.Iter T) (f : F) :
+    Result (Bool × core.slice.iter.Iter T) := do
+  let (o, it) ← core.slice.iter.IteratorSliceIter.next it
+  match o with
+  | none => Std.Result.ok (true, it)
+  | some x =>
+    let (b, f) ← inst.call_mut f x
+    if b then core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.all inst it f
+    else Std.Result.ok (false, it)
 partial_fixpoint
