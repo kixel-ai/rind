@@ -324,7 +324,14 @@ those inputs, in any worktree, restores in under a second.
   the last sixteen schedule words as SP moves down eight bytes per round.
   The block proof composes all 80 rounds with feed-forward. The outer loop
   advances by 128 bytes per block and restores the caller's registers from
-  the 752-byte frame. The scalar public-trace proof remains open.
+  the 752-byte frame. `SHA512_BLOCK_DATA_ORDER_NOHW_SUBROUTINE_SAFE`, in
+  s2n-bignum's style, proves its trace of loads, stores, and branches from
+  entry to return a function of the code's address, the three arguments,
+  SP, and the return address alone, each access in K512, the blocks, the
+  state, or the 752 bytes below SP, and each store in the last two. Each
+  round's trace is proven once per body and branch and chained 80 times;
+  the low byte of K512's word that ends each loop decides only a
+  predicated `orr`, whose value the proof takes from K512's bytes.
 - `armv7/vpaes_encrypt.ml`: `VPAES_ENCRYPT_FIPS197_SUBROUTINE_CORRECT`,
   rind's proof that aws-lc's `vpaes_encrypt` in `low::arm::vpaes_armv7`,
   which armv7 runs for an AES block without the crypto extension, stores
