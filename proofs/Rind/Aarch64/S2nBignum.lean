@@ -474,6 +474,17 @@ axiom bignum_modinv_spec (z a b w : Slice U64) (ha : a.length = z.length)
         (Nat.Coprime (wordsNat a.val) (wordsNat b.val) → wordsNat b.val % 2 = 1 → wordsNat b.val ≠ 1 →
           wordsNat r.1.val < wordsNat b.val ∧ wordsNat a.val * wordsNat r.1.val % wordsNat b.val = 1) ⦄
 
+/-- `BIGNUM_MODSUB_SUBROUTINE_CORRECT`, whose `rem` is Euclidean, as Lean's
+`Int` `%` is,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_modsub.ml#L261 -/
+@[step]
+axiom bignum_modsub_spec (z x y m : Slice U64) (hx : x.length = z.length)
+    (hy : y.length = z.length) (hm : m.length = z.length)
+    (ha : wordsNat x.val < wordsNat m.val) (hb : wordsNat y.val < wordsNat m.val) :
+    low.aarch64.bignum_modsub.bignum_modsub z x y m ⦃ r =>
+      r.length = z.length ∧
+        (wordsNat r.val : Int) = ((wordsNat x.val : Int) - wordsNat y.val) % wordsNat m.val ⦄
+
 /-- `P256_SCALARMUL_ALT_SUBROUTINE_CORRECT`, whose stack frame is 1248 bytes,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p256_scalarmul_alt.ml#L7459 -/
 @[step]

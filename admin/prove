@@ -1857,6 +1857,11 @@ check_quote RistrettoSelect items rind/src/mid/edwards25519.rs 'fn merge_row('
 check_quote Xmd/Model items rind/src/mid/hash_to_curve.rs 'pub(crate) trait Xmd' 'const MAX_OUTPUT:' \
     'impl Xmd for Sha256Context' 'impl Xmd for Sha384Context' 'impl Xmd for Sha512Context' \
     'pub(crate) fn expand_message_xmd'
+check_quote SumPasses items rind/src/mid/mod.rs 'pub(crate) const SUM_PASS' 'pub(crate) trait SumPass' \
+    'pub(crate) fn sum_passes'
+check_quote FrostSort items rind/src/high/frost.rs 'enum SuiteId {' 'fn compare<G: Group>(' \
+    'impl PartialEq for Identifier {' 'impl Ord for Identifier {' '    pub fn identifier(&self) -> Identifier {' \
+    '    fn split(&self)' 'impl<const N: usize> AsRef<[u8]> for Bytes<N> {' 'fn sorted('
 check_quote Portable/Compare items rind/src/low/portable/cpu.rs 'pub(in crate::low) fn ct_compare_bytes(' \
     'pub(in crate::low) fn ct_compare_16('
 check_quote Mcu/Sha256IramModel items rind/src/low/portable/sha256_iram.rs 'struct RoundConstants(' \
@@ -2087,6 +2092,62 @@ ed25519=(
     --start-from '{impl core::convert::AsRef for crate::high::signature::ed25519::Signature}'
 )
 assembly=(
+    # The ECVRF suites share the proof framing and use distinct scalar decoders.
+    --start-from crate::high::vrf::split_proof
+    --start-from crate::high::vrf::edwards25519_challenge
+    --start-from crate::high::vrf::KeyPair::from_seed
+    --start-from crate::high::vrf::KeyPair::prove
+    --start-from crate::high::vrf::PublicKey::new
+    --start-from crate::high::vrf::PublicKey::verify
+    # OPRF and VOPRF in every suite, from their keys and blinds. P-521's
+    # scalar draw, through a `dyn RandomSource`, stays opaque, and so do its
+    # scalar multiplications, which the P-521 proofs cover.
+    --start-from crate::high::oprf::ServerKey::generate
+    --start-from crate::high::oprf::ServerKey::derive
+    --start-from crate::high::oprf::ServerKey::from_scalar
+    --start-from crate::high::oprf::ServerKey::to_scalar
+    --start-from crate::high::oprf::ServerKey::blind_evaluate
+    --start-from crate::high::oprf::ServerKey::evaluate
+    --start-from crate::high::oprf::Blind::new
+    --start-from crate::high::oprf::Blind::finalize
+    --start-from crate::high::oprf::voprf::ServerKey::generate
+    --start-from crate::high::oprf::voprf::ServerKey::derive
+    --start-from crate::high::oprf::voprf::ServerKey::from_scalar
+    --start-from crate::high::oprf::voprf::ServerKey::blind_evaluate
+    --start-from crate::high::oprf::voprf::ServerKey::evaluate
+    --start-from crate::high::oprf::voprf::PublicKey::new
+    --start-from crate::high::oprf::voprf::Blind::new
+    --start-from crate::high::oprf::voprf::Blind::finalize
+    --start-from crate::high::oprf::voprf::Blind::finalize_batch
+    --opaque 'crate::mid::p521::_::random'
+    --opaque 'crate::mid::p521::_::public_twin_multiply'
+    --opaque 'crate::mid::p521::_::base_multiply'
+    --opaque 'crate::mid::p521::_::multiply'
+    # FROST in every suite, from the dealer, keys, nonces, and packages. The
+    # standard library's sort stays opaque; `Rind/FrostSort.lean` models it.
+    --start-from crate::high::frost::deal
+    --start-from crate::high::frost::Identifier::new
+    --start-from crate::high::frost::PublicKey::new
+    --start-from crate::high::frost::PublicKey::verify
+    --start-from crate::high::frost::VssCommitment::new
+    --start-from crate::high::frost::SigningShare::from_scalar
+    --start-from crate::high::frost::SigningNonces::commit
+    --start-from crate::high::frost::SigningNonces::sign
+    --start-from crate::high::frost::Commitments::new
+    --start-from crate::high::frost::SigningPackage::new
+    --start-from crate::high::frost::SigningPackage::aggregate
+    --start-from crate::high::frost::SigningPackage::verify_share
+    --start-from crate::high::frost::SignatureShare::new
+    --opaque crate::high::frost::sorted
+    # Aeneas's `Iterator` lacks the adapters the public sums' pass loop takes
+    # generically; `Rind/SumPasses.lean` models it through `SumPass`.
+    --opaque crate::mid::sum_passes
+    --start-from crate::mid::p256::Point::public_mul_sum
+    --start-from crate::mid::p384::Point::public_mul_sum
+    --start-from crate::mid::p521::Point::public_mul_sum
+    --start-from crate::mid::edwards25519::Point::public_mul_sum
+    --start-from crate::mid::ristretto255::Element::public_mul_sum
+    --start-from crate::mid::p256::Scalar::from_bytes_below_n
     --start-from crate::mid::p256::hash_to_curve::hash_to_curve
     --start-from crate::mid::p256::hash_to_curve::hash_to_scalar
     --start-from crate::mid::p384::hash_to_curve::hash_to_curve
@@ -2150,9 +2211,9 @@ assembly=(
     --opaque 'crate::mid::p521::_::diffie_hellman'
     --opaque 'crate::mid::p521::_::from_x962_uncompressed'
     --start-from crate::low::generic::edwards25519_msm::edwards25519_sum
-    --start-from crate::mid::p256::JacobianMontPoint::public_sum
-    --start-from crate::mid::p384::JacobianMontPoint::public_sum
-    --start-from crate::mid::p521::JacobianPoint::public_sum
+    --start-from crate::mid::p256::JacobianMontPoint::public_sum_pass
+    --start-from crate::mid::p384::JacobianMontPoint::public_sum_pass
+    --start-from crate::mid::p521::JacobianPoint::public_sum_pass
     --include 'crate::mid::p521::_::BYTES'
     --start-from crate::mid::mlkem::sample_cbd2
     --start-from crate::mid::mlkem::sample_cbd3
@@ -2233,7 +2294,7 @@ to_lean() {
     # x86_64's generator table rows are 512-word literals, and Ed25519's
     # tables of B's odd multiples 1024-word ones, which elaborate past Aeneas's
     # default recursion depth of 2048.
-    aeneas_cached aeneas "$out/${dir,,}.llbc" "$out/lean" -backend lean -split-files -abort-on-error \
+    aeneas_cached aeneas "$out/${dir,,}.llbc" "$out/lean" -backend lean -split-files -abort-on-error -filter-trait-methods \
         -no-progress-bar -max-recdepth 8192 -subdir "Rind/$dir" -namespace "rind.${dir,,}"
     # Aeneas names all three of ML-DSA's `Params` bounds on its encodings
     # `utilByteArrayInst`, which Lean refuses as duplicate fields, so name
@@ -2541,7 +2602,9 @@ extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" \
     --start-from crate::high::ecdsa::SigningKey::public_key_uncompressed \
     --start-from '{impl core::convert::AsRef for crate::high::ecdsa::EncodedPoint}' \
     --start-from crate::high::ecdsa::SigningKey::sign \
-    --opaque crate::high::hmac_drbg \
+    --opaque crate::high::hmac_drbg::HmacDrbg \
+    --opaque 'crate::high::hmac_drbg::_::new' \
+    --opaque '{impl crate::mid::rng::RandomSource for crate::high::hmac_drbg::HmacDrbg<_>}::fill' \
     --start-from crate::high::ecdsa::hash_to_scalar \
     --start-from '{impl crate::high::curve::Curve for crate::high::curve::P256}' \
     --start-from '{impl crate::high::curve::PrivateKey for crate::mid::p256::StaticPrivateKey}' \
@@ -2760,7 +2823,9 @@ extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" "${mldsa[@]}" \
     --start-from crate::high::ecdsa::SigningKey::public_key_uncompressed \
     --start-from '{impl core::convert::AsRef for crate::high::ecdsa::EncodedPoint}' \
     --start-from crate::high::ecdsa::SigningKey::sign \
-    --opaque crate::high::hmac_drbg \
+    --opaque crate::high::hmac_drbg::HmacDrbg \
+    --opaque 'crate::high::hmac_drbg::_::new' \
+    --opaque '{impl crate::mid::rng::RandomSource for crate::high::hmac_drbg::HmacDrbg<_>}::fill' \
     --start-from crate::high::ecdsa::hash_to_scalar \
     --start-from '{impl crate::high::curve::Curve for crate::high::curve::P256}' \
     --start-from '{impl crate::high::curve::PrivateKey for crate::mid::p256::StaticPrivateKey}' \
@@ -2977,7 +3042,7 @@ LEAN
 # P-384's public sums are P-256's proof with the curve renamed: its six-word
 # coordinates and scalars, and its 385 digits.
 sed 's/P-256/P-384/g; s/P256/P384/g; s/p256/p384/g; s/257/385/g; s/ 256 / 384 /
-    s/U64 4#usize/U64 6#usize/g; s/length = 4 /length = 6 /; s/(pairNat /(pairNat6 /g
+    s/U64 4#usize/U64 6#usize/g; s/ArrayU644OptionPoint/ArrayU646OptionPoint/g; s/length = 4 /length = 6 /; s/(pairNat /(pairNat6 /g; s/\<tripleNat\>/tripleNat6/g
     s/^`admin\/prove` writes P-384.s proof, `Rind.X86_64.P384Sum`, from this file by$/`admin\/prove` writes this file from `Rind.X86_64.P256Sum` by renaming the/
     s/^renaming the curve, and each aarch64 copy by renaming the target\.$/curve, and its aarch64 copy by renaming the target./' \
     proofs/Rind/X86_64/P256Sum.lean >proofs/Rind/X86_64/P384Sum.lean
@@ -2985,7 +3050,7 @@ for file in Dispatch QuicDispatch P256Dispatch P256Agree P384Dispatch X25519Byte
     DigestDispatch Sha512Context Sha512 ChaCha20 SignatureBuffer Ed25519 HalfSize \
     Blockwise Sha Hmac HkdfExpand Xmd Kdf/TypesExternal Kdf/FunsExternal \
     CtEqual HmacApi DigestApi Hkdf Pbkdf2 Sha3 AesCipher HkdfAes AesModesApi AesKw P256 EcdsaDispatch Naf P256Ecdsa P256Signature \
-    P256Sum P384Ecdsa P384Signature P384Sum KeyLoad MlKemCoding MlKemCbd MlKemTail AeadDispatch AeadVec ChaCha20Poly1305Api XWingModel XWing KemModel HashToCurve NistBytes NistHash NistScalars NistSuites NistKeys NistPoints Field25519 Ristretto255 RistrettoHash RistrettoRadix RistrettoMul; do
+    P256Sum P384Ecdsa P384Signature P384Sum KeyLoad MlKemCoding MlKemCbd MlKemTail AeadDispatch AeadVec ChaCha20Poly1305Api XWingModel XWing KemModel HashToCurve NistBytes NistHash NistScalars NistSuites NistKeys NistPoints Field25519 Ristretto255 RistrettoHash RistrettoRadix RistrettoMul Vrf OprfGroup OprfP384 OprfP256 VrfP256 FrostGroup FrostApi FrostP256; do
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
 # aarch64 calls the s2n-bignum multiplier directly.
@@ -3024,7 +3089,7 @@ done
 # the generic multi-scalar multiplication on every CPU, so its copy names the
 # routines in place of x86_64's BMI2/ADX dispatch and drops the dispatch's
 # hypothesis, `MsmS2n`, with the theorem that assumes it.
-for file in Ed25519Msm Ed25519Verify; do
+for file in Ed25519Msm Ed25519Verify Ed25519Sum; do
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g
         /-- BEGIN mux/,/-- END mux/d
         s/low\.aarch64\.adx_mux\.edwards25519_\(epadd\|epdouble\|pdouble\) /low.aarch64.edwards25519_\1.edwards25519_\1 /
@@ -3032,6 +3097,17 @@ for file in Ed25519Msm Ed25519Verify; do
         s/Msm\.msm_spec h hmsm /Msm.msm_point_spec h /
         s/ (hmsm : Msm\.MsmS2n)//
         s/ hmsm / /' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
+done
+# Edwards25519 points, ECVRF-EDWARDS25519, ristretto255's OPRF suite, and
+# FROST's ristretto255 and Ed25519 suites: the same renames, plus the
+# decoder's and scalar multiply-add's, and aarch64's multiplication by a
+# scalar, which has no AVX2 path and so no `MulAvx2` hypothesis.
+for file in Edwards25519Point VrfEdwards OprfRistretto FrostRistretto FrostEd25519; do
+    sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g
+        /-- BEGIN mux/,/-- END mux/d
+        s/\(edwards25519_decode\|bignum_madd_n25519\)_mux_spec h /\1_spec /
+        s/ (hmsm : Msm\.MsmS2n)//; s/ (hmul : \(Edwards25519\.\)\?MulAvx2)//
+        s/ hmsm hmul / /g; s/ \(hmsm\|hmul\) / /g; s/ \(hmsm\|hmul\))/)/g; s/ \(hmsm\|hmul\)$//' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
 # aarch64 translates `mid::pbkdf2_vg`, which the other targets leave opaque.
 sed -i '/-- BEGIN vg/,/-- END vg/d' proofs/Rind/Aarch64/Kdf/TypesExternal.lean proofs/Rind/Aarch64/Kdf/FunsExternal.lean

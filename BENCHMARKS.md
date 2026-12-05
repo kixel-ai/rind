@@ -235,13 +235,13 @@ Not timed on `nixos`: full handshake, X25519, every logical CPU, resumed handsha
 | OPRF ristretto255 blind | 41.69 µs | - | - | 38.30 µs | - | - | - | - |
 | OPRF ristretto255 evaluate | 30.17 µs | - | - | 34.96 µs | - | - | - | - |
 | OPRF ristretto255 finalize | 31.83 µs | - | - | 43.45 µs | - | - | - | - |
-| VOPRF P-384 blind | 144.32 µs | - | - | 798.61 µs | - | - | - | - |
-| VOPRF P-384 evaluate | 504.01 µs | - | - | 3.57 ms | - | - | - | - |
-| VOPRF P-384 finalize | 730.27 µs | - | - | 4.79 ms | - | - | - | - |
+| VOPRF P-384 blind | 144.32 µs ✓ | - | - | 798.61 µs | - | - | - | - |
+| VOPRF P-384 evaluate | 504.01 µs ✓ | - | - | 3.57 ms | - | - | - | - |
+| VOPRF P-384 finalize | 730.27 µs ✓ | - | - | 4.79 ms | - | - | - | - |
 | ECVRF edwards25519 prove | 84.32 µs | - | - | 105.52 µs | - | - | - | - |
 | ECVRF edwards25519 verify | 107.09 µs | - | - | 119.77 µs | - | - | - | - |
-| ECVRF P-256 prove | 91.60 µs | - | - | 573.78 µs | - | - | - | - |
-| ECVRF P-256 verify | 128.22 µs | - | - | 743.83 µs | - | - | - | - |
+| ECVRF P-256 prove | 91.60 µs ✓ | - | - | 573.78 µs | - | - | - | - |
+| ECVRF P-256 verify | 128.22 µs ✓ | - | - | 743.83 µs | - | - | - | - |
 | SPAKE2+ P-256 prover share | 43.06 µs | - | - | 437.15 µs | - | - | - | - |
 | SPAKE2+ P-256 verifier share and confirmation | 151.63 µs | - | - | 1.10 ms | - | - | - | - |
 | SPAKE2+ P-256 prover confirmation and key | 107.13 µs | - | - | 656.56 µs | - | - | - | - |
@@ -390,16 +390,16 @@ Not timed on `desktop`: full handshake, X25519, every logical CPU, resumed hands
 | Blind RSA-2048 sign | 349.73 µs | - | - | 1.05 ms | - | - | - | - |
 | Blind RSA-2048 finalize | 8.88 µs | - | - | 34.22 µs | - | - | - | - |
 | Blind RSA-2048 verify | 8.59 µs | - | - | 29.29 µs | - | - | - | - |
-| OPRF ristretto255 blind | 29.83 µs | - | - | 30.95 µs | - | - | - | - |
-| OPRF ristretto255 evaluate | 21.56 µs | - | - | 25.75 µs | - | - | - | - |
-| OPRF ristretto255 finalize | 22.60 µs | - | - | 34.32 µs | - | - | - | - |
-| VOPRF P-384 blind | 104.46 µs | - | - | 399.27 µs | - | - | - | - |
-| VOPRF P-384 evaluate | 354.80 µs | - | - | 1.71 ms | - | - | - | - |
-| VOPRF P-384 finalize | 512.64 µs | - | - | 2.36 ms | - | - | - | - |
-| ECVRF edwards25519 prove | 60.98 µs | - | - | 85.59 µs | - | - | - | - |
-| ECVRF edwards25519 verify | 76.25 µs | - | - | 95.34 µs | - | - | - | - |
-| ECVRF P-256 prove | 66.90 µs | - | - | 266.13 µs | - | - | - | - |
-| ECVRF P-256 verify | 92.91 µs | - | - | 344.44 µs | - | - | - | - |
+| OPRF ristretto255 blind | 29.83 µs ✓ | - | - | 30.95 µs | - | - | - | - |
+| OPRF ristretto255 evaluate | 21.56 µs ✓ | - | - | 25.75 µs | - | - | - | - |
+| OPRF ristretto255 finalize | 22.60 µs ✓ | - | - | 34.32 µs | - | - | - | - |
+| VOPRF P-384 blind | 104.46 µs ✓ | - | - | 399.27 µs | - | - | - | - |
+| VOPRF P-384 evaluate | 354.80 µs ✓ | - | - | 1.71 ms | - | - | - | - |
+| VOPRF P-384 finalize | 512.64 µs ✓ | - | - | 2.36 ms | - | - | - | - |
+| ECVRF edwards25519 prove | 60.98 µs ✓ | - | - | 85.59 µs | - | - | - | - |
+| ECVRF edwards25519 verify | 76.25 µs ✓ | - | - | 95.34 µs | - | - | - | - |
+| ECVRF P-256 prove | 66.90 µs ✓ | - | - | 266.13 µs | - | - | - | - |
+| ECVRF P-256 verify | 92.91 µs ✓ | - | - | 344.44 µs | - | - | - | - |
 | SPAKE2+ P-256 prover share | 31.58 µs | - | - | 196.05 µs | - | - | - | - |
 | SPAKE2+ P-256 verifier share and confirmation | 107.89 µs | - | - | 489.46 µs | - | - | - | - |
 | SPAKE2+ P-256 prover confirmation and key | 76.38 µs | - | - | 293.37 µs | - | - | - | - |
@@ -540,16 +540,16 @@ Not timed on `desktop`: full handshake, X25519, every logical CPU, resumed hands
 | Blind RSA-2048 sign | 629.91 µs | - | - | 1.57 ms | - | - | - | - |
 | Blind RSA-2048 finalize | 16.89 µs | - | - | 50.70 µs | - | - | - | - |
 | Blind RSA-2048 verify | 15.69 µs | - | - | 45.22 µs | - | - | - | - |
-| OPRF ristretto255 blind | 50.24 µs | - | - | 56.98 µs | - | - | - | - |
-| OPRF ristretto255 evaluate | 39.42 µs | - | - | 46.64 µs | - | - | - | - |
-| OPRF ristretto255 finalize | 40.95 µs | - | - | 56.42 µs | - | - | - | - |
-| VOPRF P-384 blind | 172.23 µs | - | - | 537.45 µs | - | - | - | - |
-| VOPRF P-384 evaluate | 620.34 µs | - | - | 2.25 ms | - | - | - | - |
-| VOPRF P-384 finalize | 885.35 µs | - | - | 3.13 ms | - | - | - | - |
-| ECVRF edwards25519 prove | 103.59 µs | - | - | 172.24 µs | - | - | - | - |
-| ECVRF edwards25519 verify | 134.37 µs | - | - | 182.58 µs | - | - | - | - |
-| ECVRF P-256 prove | 119.59 µs | - | - | 341.51 µs | - | - | - | - |
-| ECVRF P-256 verify | 164.78 µs | - | - | 441.54 µs | - | - | - | - |
+| OPRF ristretto255 blind | 50.24 µs ✓ | - | - | 56.98 µs | - | - | - | - |
+| OPRF ristretto255 evaluate | 39.42 µs ✓ | - | - | 46.64 µs | - | - | - | - |
+| OPRF ristretto255 finalize | 40.95 µs ✓ | - | - | 56.42 µs | - | - | - | - |
+| VOPRF P-384 blind | 172.23 µs ✓ | - | - | 537.45 µs | - | - | - | - |
+| VOPRF P-384 evaluate | 620.34 µs ✓ | - | - | 2.25 ms | - | - | - | - |
+| VOPRF P-384 finalize | 885.35 µs ✓ | - | - | 3.13 ms | - | - | - | - |
+| ECVRF edwards25519 prove | 103.59 µs ✓ | - | - | 172.24 µs | - | - | - | - |
+| ECVRF edwards25519 verify | 134.37 µs ✓ | - | - | 182.58 µs | - | - | - | - |
+| ECVRF P-256 prove | 119.59 µs ✓ | - | - | 341.51 µs | - | - | - | - |
+| ECVRF P-256 verify | 164.78 µs ✓ | - | - | 441.54 µs | - | - | - | - |
 | SPAKE2+ P-256 prover share | 58.91 µs | - | - | 257.90 µs | - | - | - | - |
 | SPAKE2+ P-256 verifier share and confirmation | 207.05 µs | - | - | 653.60 µs | - | - | - | - |
 | SPAKE2+ P-256 prover confirmation and key | 147.49 µs | - | - | 374.36 µs | - | - | - | - |
@@ -700,16 +700,16 @@ Not timed on `fedora`: full handshake, X25519, every logical CPU, resumed handsh
 | Blind RSA-2048 sign | 150.86 µs | - | - | 1.28 ms | - | - | - | - |
 | Blind RSA-2048 finalize | 6.12 µs | - | - | 40.87 µs | - | - | - | - |
 | Blind RSA-2048 verify | 5.91 µs | - | - | 35.56 µs | - | - | - | - |
-| OPRF ristretto255 blind | 28.71 µs | - | - | 31.17 µs | - | - | - | - |
-| OPRF ristretto255 evaluate | 20.75 µs | - | - | 25.83 µs | - | - | - | - |
-| OPRF ristretto255 finalize | 21.93 µs | - | - | 33.88 µs | - | - | - | - |
-| VOPRF P-384 blind | 100.68 µs | - | - | 465.31 µs | - | - | - | - |
-| VOPRF P-384 evaluate | 350.73 µs | - | - | 1.99 ms | - | - | - | - |
-| VOPRF P-384 finalize | 503.87 µs | - | - | 2.77 ms | - | - | - | - |
-| ECVRF edwards25519 prove | 58.43 µs | - | - | 83.22 µs | - | - | - | - |
-| ECVRF edwards25519 verify | 73.75 µs | - | - | 93.51 µs | - | - | - | - |
-| ECVRF P-256 prove | 62.71 µs | - | - | 292.84 µs | - | - | - | - |
-| ECVRF P-256 verify | 86.20 µs | - | - | 372.16 µs | - | - | - | - |
+| OPRF ristretto255 blind | 28.71 µs ✓ | - | - | 31.17 µs | - | - | - | - |
+| OPRF ristretto255 evaluate | 20.75 µs ✓ | - | - | 25.83 µs | - | - | - | - |
+| OPRF ristretto255 finalize | 21.93 µs ✓ | - | - | 33.88 µs | - | - | - | - |
+| VOPRF P-384 blind | 100.68 µs ✓ | - | - | 465.31 µs | - | - | - | - |
+| VOPRF P-384 evaluate | 350.73 µs ✓ | - | - | 1.99 ms | - | - | - | - |
+| VOPRF P-384 finalize | 503.87 µs ✓ | - | - | 2.77 ms | - | - | - | - |
+| ECVRF edwards25519 prove | 58.43 µs ✓ | - | - | 83.22 µs | - | - | - | - |
+| ECVRF edwards25519 verify | 73.75 µs ✓ | - | - | 93.51 µs | - | - | - | - |
+| ECVRF P-256 prove | 62.71 µs ✓ | - | - | 292.84 µs | - | - | - | - |
+| ECVRF P-256 verify | 86.20 µs ✓ | - | - | 372.16 µs | - | - | - | - |
 | SPAKE2+ P-256 prover share | 30.20 µs | - | - | 229.51 µs | - | - | - | - |
 | SPAKE2+ P-256 verifier share and confirmation | 103.31 µs | - | - | 573.91 µs | - | - | - | - |
 | SPAKE2+ P-256 prover confirmation and key | 73.89 µs | - | - | 347.58 µs | - | - | - | - |
@@ -862,16 +862,16 @@ Setting DIT around each call, as rind does for a caller holding no `rind::cpu::D
 | Blind RSA-2048 sign | 273.82 µs | - | - | 1.10 ms | - | - | - | - |
 | Blind RSA-2048 finalize | 7.96 µs | - | - | 38.04 µs | - | - | - | - |
 | Blind RSA-2048 verify | 7.18 µs | - | - | 32.20 µs | - | - | - | - |
-| OPRF ristretto255 blind | 27.17 µs | - | - | 38.04 µs | - | - | - | - |
-| OPRF ristretto255 evaluate | 19.17 µs | - | - | 23.43 µs | - | - | - | - |
-| OPRF ristretto255 finalize | 19.98 µs | - | - | 31.41 µs | - | - | - | - |
-| VOPRF P-384 blind | 92.79 µs | - | - | 468.83 µs | - | - | - | - |
-| VOPRF P-384 evaluate | 318.61 µs | - | - | 2.00 ms | - | - | - | - |
-| VOPRF P-384 finalize | 462.60 µs | - | - | 2.77 ms | - | - | - | - |
-| ECVRF edwards25519 prove | 55.32 µs | - | - | 77.44 µs | - | - | - | - |
-| ECVRF edwards25519 verify | 68.58 µs | - | - | 84.43 µs | - | - | - | - |
-| ECVRF P-256 prove | 56.24 µs | - | - | 351.83 µs | - | - | - | - |
-| ECVRF P-256 verify | 76.71 µs | - | - | 476.87 µs | - | - | - | - |
+| OPRF ristretto255 blind | 27.17 µs ✓ | - | - | 38.04 µs | - | - | - | - |
+| OPRF ristretto255 evaluate | 19.17 µs ✓ | - | - | 23.43 µs | - | - | - | - |
+| OPRF ristretto255 finalize | 19.98 µs ✓ | - | - | 31.41 µs | - | - | - | - |
+| VOPRF P-384 blind | 92.79 µs ✓ | - | - | 468.83 µs | - | - | - | - |
+| VOPRF P-384 evaluate | 318.61 µs ✓ | - | - | 2.00 ms | - | - | - | - |
+| VOPRF P-384 finalize | 462.60 µs ✓ | - | - | 2.77 ms | - | - | - | - |
+| ECVRF edwards25519 prove | 55.32 µs ✓ | - | - | 77.44 µs | - | - | - | - |
+| ECVRF edwards25519 verify | 68.58 µs ✓ | - | - | 84.43 µs | - | - | - | - |
+| ECVRF P-256 prove | 56.24 µs ✓ | - | - | 351.83 µs | - | - | - | - |
+| ECVRF P-256 verify | 76.71 µs ✓ | - | - | 476.87 µs | - | - | - | - |
 | SPAKE2+ P-256 prover share | 27.52 µs | - | - | 265.46 µs | - | - | - | - |
 | SPAKE2+ P-256 verifier share and confirmation | 92.14 µs | - | - | 671.86 µs | - | - | - | - |
 | SPAKE2+ P-256 prover confirmation and key | 64.39 µs | - | - | 398.36 µs | - | - | - | - |
@@ -1034,16 +1034,16 @@ Setting DIT around each call, as rind does for a caller holding no `rind::cpu::D
 | Blind RSA-2048 sign | 291.76 µs | - | - | 984.85 µs | - | - | - | - |
 | Blind RSA-2048 finalize | 7.45 µs | - | - | 34.57 µs | - | - | - | - |
 | Blind RSA-2048 verify | 6.72 µs | - | - | 29.46 µs | - | - | - | - |
-| OPRF ristretto255 blind | 24.39 µs | - | - | 38.93 µs | - | - | - | - |
-| OPRF ristretto255 evaluate | 17.01 µs | - | - | 21.64 µs | - | - | - | - |
-| OPRF ristretto255 finalize | 17.78 µs | - | - | 28.78 µs | - | - | - | - |
-| VOPRF P-384 blind | 86.77 µs | - | - | 397.75 µs | - | - | - | - |
-| VOPRF P-384 evaluate | 299.55 µs | - | - | 1.69 ms | - | - | - | - |
-| VOPRF P-384 finalize | 427.00 µs | - | - | 2.34 ms | - | - | - | - |
-| ECVRF edwards25519 prove | 48.99 µs | - | - | 67.81 µs | - | - | - | - |
-| ECVRF edwards25519 verify | 60.90 µs | - | - | 77.41 µs | - | - | - | - |
-| ECVRF P-256 prove | 51.16 µs | - | - | 260.75 µs | - | - | - | - |
-| ECVRF P-256 verify | 69.77 µs | - | - | 334.94 µs | - | - | - | - |
+| OPRF ristretto255 blind | 24.39 µs ✓ | - | - | 38.93 µs | - | - | - | - |
+| OPRF ristretto255 evaluate | 17.01 µs ✓ | - | - | 21.64 µs | - | - | - | - |
+| OPRF ristretto255 finalize | 17.78 µs ✓ | - | - | 28.78 µs | - | - | - | - |
+| VOPRF P-384 blind | 86.77 µs ✓ | - | - | 397.75 µs | - | - | - | - |
+| VOPRF P-384 evaluate | 299.55 µs ✓ | - | - | 1.69 ms | - | - | - | - |
+| VOPRF P-384 finalize | 427.00 µs ✓ | - | - | 2.34 ms | - | - | - | - |
+| ECVRF edwards25519 prove | 48.99 µs ✓ | - | - | 67.81 µs | - | - | - | - |
+| ECVRF edwards25519 verify | 60.90 µs ✓ | - | - | 77.41 µs | - | - | - | - |
+| ECVRF P-256 prove | 51.16 µs ✓ | - | - | 260.75 µs | - | - | - | - |
+| ECVRF P-256 verify | 69.77 µs ✓ | - | - | 334.94 µs | - | - | - | - |
 | SPAKE2+ P-256 prover share | 25.65 µs | - | - | 190.21 µs | - | - | - | - |
 | SPAKE2+ P-256 verifier share and confirmation | 85.08 µs | - | - | 476.22 µs | - | - | - | - |
 | SPAKE2+ P-256 prover confirmation and key | 59.94 µs | - | - | 288.13 µs | - | - | - | - |
@@ -1209,13 +1209,13 @@ graviola isn't timed on `ovh-iad`: it requires ADX, which this CPU lacks.
 | OPRF ristretto255 blind | 82.30 µs | - | - | 74.58 µs | - | - | - |
 | OPRF ristretto255 evaluate | 61.01 µs | - | - | 55.93 µs | - | - | - |
 | OPRF ristretto255 finalize | 62.06 µs | - | - | 75.94 µs | - | - | - |
-| VOPRF P-384 blind | 272.07 µs | - | - | 1.21 ms | - | - | - |
-| VOPRF P-384 evaluate | 976.85 µs | - | - | 5.22 ms | - | - | - |
-| VOPRF P-384 finalize | 1.40 ms | - | - | 7.17 ms | - | - | - |
+| VOPRF P-384 blind | 272.07 µs ✓ | - | - | 1.21 ms | - | - | - |
+| VOPRF P-384 evaluate | 976.85 µs ✓ | - | - | 5.22 ms | - | - | - |
+| VOPRF P-384 finalize | 1.40 ms ✓ | - | - | 7.17 ms | - | - | - |
 | ECVRF edwards25519 prove | 169.32 µs | - | - | 194.13 µs | - | - | - |
 | ECVRF edwards25519 verify | 209.68 µs | - | - | 213.60 µs | - | - | - |
-| ECVRF P-256 prove | 185.72 µs | - | - | 826.83 µs | - | - | - |
-| ECVRF P-256 verify | 245.22 µs | - | - | 982.18 µs | - | - | - |
+| ECVRF P-256 prove | 185.72 µs ✓ | - | - | 826.83 µs | - | - | - |
+| ECVRF P-256 verify | 245.22 µs ✓ | - | - | 982.18 µs | - | - | - |
 | SPAKE2+ P-256 prover share | 87.49 µs | - | - | 583.94 µs | - | - | - |
 | SPAKE2+ P-256 verifier share and confirmation | 313.08 µs | - | - | 1.53 ms | - | - | - |
 | SPAKE2+ P-256 prover confirmation and key | 224.14 µs | - | - | 913.00 µs | - | - | - |
@@ -1371,13 +1371,13 @@ graviola isn't timed on `ovh-sea`: it requires ADX, which this CPU lacks.
 | OPRF ristretto255 blind | 75.39 µs | - | - | 63.88 µs | - | - | - |
 | OPRF ristretto255 evaluate | 57.13 µs | - | - | 53.23 µs | - | - | - |
 | OPRF ristretto255 finalize | 59.61 µs | - | - | 72.27 µs | - | - | - |
-| VOPRF P-384 blind | 255.52 µs | - | - | 1.11 ms | - | - | - |
-| VOPRF P-384 evaluate | 912.40 µs | - | - | 4.81 ms | - | - | - |
-| VOPRF P-384 finalize | 1.34 ms | - | - | 6.72 ms | - | - | - |
+| VOPRF P-384 blind | 255.52 µs ✓ | - | - | 1.11 ms | - | - | - |
+| VOPRF P-384 evaluate | 912.40 µs ✓ | - | - | 4.81 ms | - | - | - |
+| VOPRF P-384 finalize | 1.34 ms ✓ | - | - | 6.72 ms | - | - | - |
 | ECVRF edwards25519 prove | 151.51 µs | - | - | 180.76 µs | - | - | - |
 | ECVRF edwards25519 verify | 195.12 µs | - | - | 196.98 µs | - | - | - |
-| ECVRF P-256 prove | 171.00 µs | - | - | 738.16 µs | - | - | - |
-| ECVRF P-256 verify | 224.23 µs | - | - | 932.72 µs | - | - | - |
+| ECVRF P-256 prove | 171.00 µs ✓ | - | - | 738.16 µs | - | - | - |
+| ECVRF P-256 verify | 224.23 µs ✓ | - | - | 932.72 µs | - | - | - |
 | SPAKE2+ P-256 prover share | 81.88 µs | - | - | 562.87 µs | - | - | - |
 | SPAKE2+ P-256 verifier share and confirmation | 282.54 µs | - | - | 1.41 ms | - | - | - |
 | SPAKE2+ P-256 prover confirmation and key | 203.24 µs | - | - | 868.41 µs | - | - | - |
@@ -1974,6 +1974,19 @@ A ✓ means a published, machine-checked proof shows that all the code computing
 | rind | `chacha20poly1305/*`, `xchacha20poly1305/*` | aarch64 with sve2 | [rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its AEAD API's ChaCha20-Poly1305 and XChaCha20-Poly1305 key setup, seal, and open against RFC 8439 and draft-irtf-cfrg-xchacha-03, for every AAD and message length it takes, HChaCha20 over HACL*'s rounds included, down to pyca/verified-garbage's vg_chacha20_poly1305_seal_sve2 and vg_chacha20_poly1305_open_sve2, which rind runs at every length on CPUs with SVE2, composed with pyca/verified-garbage's Lean proofs of those routines against its model of its own machine code, which rind vendors, whose instructions rind cosimulates against that model, and rind's Lean proof that that project's RFC 8439 spec is its own](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/ChaCha20Poly1305.lean) |
 | rind | `chacha20poly1305/*`, `xchacha20poly1305/*` | x86_64 with avx, avx2, avx512f, avx512vl, avx512ifma without zen4 | [rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its AEAD API's ChaCha20-Poly1305 and XChaCha20-Poly1305 key setup, seal, and open against RFC 8439 and draft-irtf-cfrg-xchacha-03, for every AAD and message length it takes, HChaCha20 over HACL*'s rounds included, down to pyca/verified-garbage's vg_chacha20_poly1305_seal_ifma and vg_chacha20_poly1305_open_ifma, which rind runs at every length on CPUs with AVX-512 IFMA, composed with pyca/verified-garbage's Lean proofs of those routines against its model of its own machine code, which rind vendors, whose instructions rind cosimulates against its ISA models, and rind's Lean proof that that project's RFC 8439 spec is its own](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20Poly1305.lean) |
 | rind | `chacha20poly1305/1350B`, `chacha20poly1305/16KB`, `xchacha20poly1305/1350B`, `xchacha20poly1305/16KB` | x86_64 with avx, avx2, avx512f, avx512vl, avx512ifma, zen4 | [rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its AEAD API's ChaCha20-Poly1305 and XChaCha20-Poly1305 key setup, seal, and open against RFC 8439 and draft-irtf-cfrg-xchacha-03, for every AAD and message length it takes, HChaCha20 over HACL*'s rounds included, down to pyca/verified-garbage's vg_chacha20_poly1305_seal_ifma and vg_chacha20_poly1305_open_ifma, which rind runs on Zen 4 for seals of 800 bytes or more and opens of 512 or more, composed with pyca/verified-garbage's Lean proofs of those routines against its model of its own machine code, which rind vendors, whose instructions rind cosimulates against its ISA models, and rind's Lean proof that that project's RFC 8439 spec is its own](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20Poly1305.lean) |
+| rind | `vrf-edwards25519-prove`, `vrf-edwards25519-verify` | x86_64 with intel, avx, ssse3 without avx2 on Linux | [rind's Lean proof, through Aeneas and hand models of the row merge in its multiplication's table select and of the loop over a sum's passes, which Aeneas cannot translate, of its VRF API's ECVRF-EDWARDS25519-SHA512-TAI proving and verification against RFC 9381, try-and-increment encoding to the curve included, down to s2n-bignum's routines, which rind runs where it multiplies points and sums their multiples without its unproven AVX2 ports, and its SHA-512 down to aws-lc's sha512_block_data_order_avx, which rind runs only on Intel's CPUs without AVX2, composed with s2n-bignum's HOL Light proofs of edwards25519_decode, edwards25519_scalarmulbase, edwards25519_epadd, edwards25519_epdouble, edwards25519_pdouble, bignum_madd_n25519, bignum_mul_p25519, bignum_sqr_p25519, their _alt forms without BMI2 and ADX, bignum_mod_n25519, bignum_neg_p25519, bignum_cmp_lt, and bignum_mux, of s2n-bignum's own object code, which rind transliterates, and aws-lc-verification's SAW proof of that SHA-512 routine](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/VrfEdwards.lean) |
+| rind | `vrf-edwards25519-prove` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3, adx without zen3 on Linux | [rind's Lean proof, through Aeneas and a hand model of the row merge in its multiplication's table select, which Aeneas cannot translate, of its VRF API's ECVRF-EDWARDS25519-SHA512-TAI proving against RFC 9381, try-and-increment encoding to the curve included, down to s2n-bignum's routines, which rind runs where it multiplies points without its unproven AVX2 port, and its SHA-512 down to OpenSSL's sha512_block_data_order_avx2, which rind runs on CPUs with AVX2, BMI1, BMI2, POPCNT, and SSSE3, composed with s2n-bignum's HOL Light proofs of edwards25519_decode, edwards25519_scalarmulbase, edwards25519_epadd, edwards25519_epdouble, edwards25519_pdouble, bignum_madd_n25519, bignum_mul_p25519, bignum_sqr_p25519, their _alt forms without BMI2 and ADX, bignum_mod_n25519, bignum_neg_p25519, bignum_cmp_lt, and bignum_mux, of s2n-bignum's own object code, which rind transliterates, and rind's HOL Light proof of that SHA-512 routine, of the object code rind's build emits, on s2n-bignum's x86 model with the instructions rind adds to it, which rind cosimulates against the CPU, against s2n-bignum's FIPS 180-4 spec from awslabs/s2n-bignum#420, unmerged, which rind pins at 7ef7ba7c and proves FIPS 180-4's](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/VrfEdwards.lean) |
+| rind | `vrf-edwards25519-verify` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3, adx without zen3, coffee_lake_u0 on Linux | [rind's Lean proof, through Aeneas and a hand model of the loop over a sum's passes, which Aeneas cannot translate, of its VRF API's ECVRF-EDWARDS25519-SHA512-TAI verification against RFC 9381, try-and-increment encoding to the curve included, down to s2n-bignum's routines, which rind runs where it multiplies points and sums their multiples without its unproven AVX2 ports, and its SHA-512 down to OpenSSL's sha512_block_data_order_avx2, which rind runs on CPUs with AVX2, BMI1, BMI2, POPCNT, and SSSE3, composed with s2n-bignum's HOL Light proofs of edwards25519_decode, edwards25519_epadd, edwards25519_epdouble, edwards25519_pdouble, bignum_mul_p25519, bignum_sqr_p25519, their _alt forms without BMI2 and ADX, bignum_neg_p25519, and bignum_cmp_lt, of s2n-bignum's own object code, which rind transliterates, and rind's HOL Light proof of that SHA-512 routine, of the object code rind's build emits, on s2n-bignum's x86 model with the instructions rind adds to it, which rind cosimulates against the CPU, against s2n-bignum's FIPS 180-4 spec from awslabs/s2n-bignum#420, unmerged, which rind pins at 7ef7ba7c and proves FIPS 180-4's](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/VrfEdwards.lean) |
+| rind | `vrf-edwards25519-prove`, `vrf-edwards25519-verify` | aarch64 | [rind's Lean proof, through Aeneas and hand models of the row merge in its multiplication's table select and of the loop over a sum's passes, which Aeneas cannot translate, of its VRF API's ECVRF-EDWARDS25519-SHA512-TAI proving and verification against RFC 9381, try-and-increment encoding to the curve included, down to s2n-bignum's routines and its SHA-512 down to pyca/verified-garbage's vg_sha512_compress_sha512, which rind runs with the SHA-512 instructions, and aws-lc's sha512_block_data_order_nohw, which it runs without them, composed with s2n-bignum's HOL Light proofs of edwards25519_decode_alt, edwards25519_scalarmulbase_alt, edwards25519_epadd_alt, edwards25519_epdouble_alt, edwards25519_pdouble_alt, bignum_madd_n25519_alt, bignum_mul_p25519_alt, bignum_sqr_p25519_alt, bignum_mod_n25519, bignum_neg_p25519, bignum_lt, and bignum_mux, of s2n-bignum's own object code, which rind transliterates, and VG's Lean proof of the first SHA-512 routine, of the code VG prints at 7768cb5e, over VG's model of the instructions, which rind cosimulates against the CPU, against VG's FIPS 180-4 spec, which rind proves its own, and aws-lc-verification's NSym proof of the second, with its ArmSpecGap caveat](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/VrfEdwards.lean) |
+| rind | `vrf-p256-prove`, `vrf-p256-verify` | x86_64 with sha, ssse3, sse4.1 on Linux | [rind's Lean proof, through Aeneas and hand models of the generator table's row select, over its models of the AVX2 and SSE2 intrinsics, which rind tests against the CPU, and of the loop over a sum's passes, which Aeneas cannot translate, of its VRF API's ECVRF-P256-SHA256-TAI key derivation from a seed, public key validation, proving, and verification against RFC 9381, try-and-increment encoding to the curve and RFC 6979's nonce, over SP 800-90A's HMAC_DRBG, included, down to s2n-bignum's routines and rind's port of aws-lc's Booth-recoded generator multiplication, its 37-row table proven to hold the multiples of G, and its SHA-256 down to sha256_compress_blocks_shaext and sha256_finish_shaext, which rind runs with the SHA extensions, the finish's padding proven in Lean, composed with s2n-bignum's HOL Light proofs of p256_scalarmul, p256_montjadd, p256_montjdouble, p256_montjmixadd, bignum_tomont_p256, bignum_demont_p256, bignum_montmul_p256, bignum_montsqr_p256, and their _alt forms without BMI2 and ADX, bignum_add_p256, bignum_inv_p256, bignum_neg_p256, bignum_mod_n256_4, bignum_mux, bignum_modadd, bignum_modsub, bignum_montmul, bignum_demont, and bignum_eq, of s2n-bignum's own object code, which rind transliterates, rind's HOL Light proofs of p256_montjmixadd and its _alt form leaving z zero for equal or opposite points, of the object code rind's build emits, and of aws-lc's mixed additions ecp_nistz256_point_add_affine and its BMI2 and ADX form, of the object code rind's Linux build emits, which assume the ABI's 16-byte stack alignment at the call and the 16-byte alignment rind gives their constant table, with the generator's order n proven, every finite point's order n proven, and proving a proof right when proving returns, as RFC 6979's retry has no bound, and rind's HOL Light proofs of those SHA-256 routines, of the object code rind's build emits, on s2n-bignum's x86 model with the instructions awslabs/s2n-bignum#450, unmerged, adds to it at 7ef212f3, which rind cosimulates against the CPU, against s2n-bignum's FIPS 180-4 spec from awslabs/s2n-bignum#415, unmerged, which rind pins at 79120e64 and proves FIPS 180-4's](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/VrfP256.lean) |
+| rind | `vrf-p256-prove`, `vrf-p256-verify` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 without sha on Linux | [rind's Lean proof, through Aeneas and hand models of the generator table's row select, over its models of the AVX2 and SSE2 intrinsics, which rind tests against the CPU, and of the loop over a sum's passes, which Aeneas cannot translate, of its VRF API's ECVRF-P256-SHA256-TAI key derivation from a seed, public key validation, proving, and verification against RFC 9381, try-and-increment encoding to the curve and RFC 6979's nonce, over SP 800-90A's HMAC_DRBG, included, down to s2n-bignum's routines and rind's port of aws-lc's Booth-recoded generator multiplication, its 37-row table proven to hold the multiples of G, and its SHA-256 down to OpenSSL's sha256_block_data_order_avx2, which rind runs on CPUs with AVX2, BMI1, BMI2, POPCNT, and SSSE3 but not the SHA extensions, composed with s2n-bignum's HOL Light proofs of p256_scalarmul, p256_montjadd, p256_montjdouble, p256_montjmixadd, bignum_tomont_p256, bignum_demont_p256, bignum_montmul_p256, bignum_montsqr_p256, and their _alt forms without BMI2 and ADX, bignum_add_p256, bignum_inv_p256, bignum_neg_p256, bignum_mod_n256_4, bignum_mux, bignum_modadd, bignum_modsub, bignum_montmul, bignum_demont, and bignum_eq, of s2n-bignum's own object code, which rind transliterates, rind's HOL Light proofs of p256_montjmixadd and its _alt form leaving z zero for equal or opposite points, of the object code rind's build emits, and of aws-lc's mixed additions ecp_nistz256_point_add_affine and its BMI2 and ADX form, of the object code rind's Linux build emits, which assume the ABI's 16-byte stack alignment at the call and the 16-byte alignment rind gives their constant table, with the generator's order n proven, every finite point's order n proven, and proving a proof right when proving returns, as RFC 6979's retry has no bound, and rind's HOL Light proof of that SHA-256 routine, of the object code rind's Linux build emits, on s2n-bignum's x86 model with the instructions rind adds to it, which rind cosimulates against the CPU, against s2n-bignum's FIPS 180-4 spec from awslabs/s2n-bignum#415, unmerged, which rind pins at 79120e64 and proves FIPS 180-4's](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/VrfP256.lean) |
+| rind | `vrf-p256-prove`, `vrf-p256-verify` | aarch64 with aes, pmull, sha2 | [rind's Lean proof, through Aeneas and a hand model of the loop over a sum's passes, which Aeneas cannot translate, of its VRF API's ECVRF-P256-SHA256-TAI key derivation from a seed, public key validation, proving, and verification against RFC 9381, try-and-increment encoding to the curve and RFC 6979's nonce, over SP 800-90A's HMAC_DRBG, included, down to s2n-bignum's routines and its SHA-256 down to aws-lc's sha256_block_data_order_hw, which rind runs with the crypto extension, composed with s2n-bignum's HOL Light proofs of p256_scalarmulbase_alt, p256_scalarmul_alt, p256_montjadd_alt, p256_montjdouble_alt, p256_montjmixadd_alt, bignum_tomont_p256, bignum_demont_p256, bignum_add_p256, bignum_montmul_p256_alt, bignum_montsqr_p256_alt, bignum_inv_p256, bignum_neg_p256, bignum_mod_n256_4, bignum_mux, bignum_modadd, bignum_modsub, bignum_montmul, and bignum_demont, of s2n-bignum's own object code, which rind transliterates, and rind's HOL Light proofs of bignum_eq and of p256_montjmixadd_alt leaving z zero for equal or opposite points, of the object code rind's build emits, with rind's generator table proven to hold the multiples of G that s2n-bignum's proof assumes, the generator's order n proven, every finite point's order n proven, and proving a proof right when proving returns, as RFC 6979's retry has no bound, and rind's Lean proof of that SHA-256 routine, its leakage contract included, of the object code rind's build emits, on its extension of pyca/verified-garbage's aarch64 model, which rind cosimulates against the CPU, against s2n-bignum's FIPS 180-4 spec from awslabs/s2n-bignum#415, unmerged, which rind pins at 79120e64 and proves FIPS 180-4's](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/VrfP256.lean) |
+| rind | `oprf-ristretto255-blind`, `oprf-ristretto255-evaluate`, `oprf-ristretto255-finalize` | x86_64 with intel, avx, ssse3 without avx2 on Linux | [rind's Lean proof, through Aeneas and a hand model of the row merge in its multiplication's table select, which Aeneas cannot translate, of its OPRF API's ristretto255-SHA512 blinding, of the 64 bytes the system random source draws, blind evaluation, and finalization against RFC 9497, ristretto255's encoding and hash to the group included, down to s2n-bignum's routines, which rind runs where it multiplies points and sums their multiples without its unproven AVX2 ports, and its SHA-512 down to aws-lc's sha512_block_data_order_avx, which rind runs only on Intel's CPUs without AVX2, composed with s2n-bignum's HOL Light proofs of edwards25519_scalarmulbase, edwards25519_epadd, edwards25519_epdouble, edwards25519_pdouble, bignum_madd_n25519, bignum_mul_p25519, bignum_sqr_p25519, bignum_invsqrt_p25519, their _alt forms without BMI2 and ADX, bignum_add_p25519, bignum_sub_p25519, bignum_neg_p25519, bignum_mod_n25519, bignum_modinv, bignum_modsub, bignum_cmp_lt, bignum_mux, and bignum_eq, of s2n-bignum's own object code, which rind transliterates, rind's HOL Light proofs of ct_compare_16 and ct_compare_bytes, of the object code rind's build emits, and aws-lc-verification's SAW proof of that SHA-512 routine](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/OprfRistretto.lean) |
+| rind | `oprf-ristretto255-blind`, `oprf-ristretto255-evaluate`, `oprf-ristretto255-finalize` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3, adx without zen3, coffee_lake_u0 on Linux | [rind's Lean proof, through Aeneas and a hand model of the row merge in its multiplication's table select, which Aeneas cannot translate, of its OPRF API's ristretto255-SHA512 blinding, of the 64 bytes the system random source draws, blind evaluation, and finalization against RFC 9497, ristretto255's encoding and hash to the group included, down to s2n-bignum's routines, which rind runs where it multiplies points and sums their multiples without its unproven AVX2 ports, and its SHA-512 down to OpenSSL's sha512_block_data_order_avx2, which rind runs on CPUs with AVX2, BMI1, BMI2, POPCNT, and SSSE3, composed with s2n-bignum's HOL Light proofs of edwards25519_scalarmulbase, edwards25519_epadd, edwards25519_epdouble, edwards25519_pdouble, bignum_madd_n25519, bignum_mul_p25519, bignum_sqr_p25519, bignum_invsqrt_p25519, their _alt forms without BMI2 and ADX, bignum_add_p25519, bignum_sub_p25519, bignum_neg_p25519, bignum_mod_n25519, bignum_modinv, bignum_modsub, bignum_cmp_lt, bignum_mux, and bignum_eq, of s2n-bignum's own object code, which rind transliterates, rind's HOL Light proofs of ct_compare_16 and ct_compare_bytes, of the object code rind's build emits, and rind's HOL Light proof of that SHA-512 routine, of the object code rind's build emits, on s2n-bignum's x86 model with the instructions rind adds to it, which rind cosimulates against the CPU, against s2n-bignum's FIPS 180-4 spec from awslabs/s2n-bignum#420, unmerged, which rind pins at 7ef7ba7c and proves FIPS 180-4's](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/OprfRistretto.lean) |
+| rind | `oprf-ristretto255-blind`, `oprf-ristretto255-evaluate`, `oprf-ristretto255-finalize` | aarch64 | [rind's Lean proof, through Aeneas and a hand model of the row merge in its multiplication's table select, which Aeneas cannot translate, of its OPRF API's ristretto255-SHA512 blinding, of the 64 bytes the system random source draws, blind evaluation, and finalization against RFC 9497, ristretto255's encoding and hash to the group included, down to s2n-bignum's routines and its SHA-512 down to pyca/verified-garbage's vg_sha512_compress_sha512, which rind runs with the SHA-512 instructions, and aws-lc's sha512_block_data_order_nohw, which it runs without them, composed with s2n-bignum's HOL Light proofs of edwards25519_scalarmulbase_alt, edwards25519_epadd_alt, edwards25519_epdouble_alt, edwards25519_pdouble_alt, bignum_madd_n25519_alt, bignum_mul_p25519_alt, bignum_sqr_p25519_alt, bignum_invsqrt_p25519_alt, bignum_add_p25519, bignum_sub_p25519, bignum_neg_p25519, bignum_mod_n25519, bignum_modinv, bignum_modsub, bignum_lt, and bignum_mux, of s2n-bignum's own object code, which rind transliterates, rind's HOL Light proofs of ct_compare_16, ct_compare_bytes, and bignum_eq, of the object code rind's build emits, and VG's Lean proof of the first SHA-512 routine, of the code VG prints at 7768cb5e, over VG's model of the instructions, which rind cosimulates against the CPU, against VG's FIPS 180-4 spec, which rind proves its own, and aws-lc-verification's NSym proof of the second, with its ArmSpecGap caveat](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/OprfRistretto.lean) |
+| rind | `voprf-p384-blind`, `voprf-p384-evaluate`, `voprf-p384-finalize` | x86_64 with intel, avx, ssse3 without avx2 on Linux | [rind's Lean proof, through Aeneas and hand models of the generator comb's row select, over its models of the AVX2 and SSE2 intrinsics, which rind tests against the CPU, and of the loop over a sum's passes, which Aeneas cannot translate, of its VOPRF API's P384-SHA384 blinding and blind evaluation, of the bytes the system random source draws, and finalization against RFC 9497, the DLEQ proof's generation and verification, SEC 1 compression, and P384_XMD:SHA-384_SSWU_RO_ included, down to s2n-bignum's routines, its own comb for k·G and its tables and its sums of multiples included, and its SHA-512 down to aws-lc's sha512_block_data_order_avx, which rind runs only on Intel's CPUs without AVX2, composed with s2n-bignum's HOL Light proofs of p384_montjscalarmul, p384_montjadd, p384_montjdouble, p384_montjmixadd, bignum_tomont_p384, bignum_demont_p384, bignum_montmul_p384, bignum_montsqr_p384, their _alt forms without BMI2 and ADX, bignum_add_p384, bignum_inv_p384, bignum_neg_p384, bignum_mod_n384_6, bignum_modadd, bignum_modsub, bignum_montmul, bignum_demont, bignum_modinv, bignum_mux, and bignum_eq, of s2n-bignum's own object code, which rind transliterates, with the generator's order n proven by Pratt certificates, and aws-lc-verification's SAW proof of that SHA-512 routine](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/OprfP384.lean) |
+| rind | `voprf-p384-blind`, `voprf-p384-evaluate`, `voprf-p384-finalize` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 on Linux | [rind's Lean proof, through Aeneas and hand models of the generator comb's row select, over its models of the AVX2 and SSE2 intrinsics, which rind tests against the CPU, and of the loop over a sum's passes, which Aeneas cannot translate, of its VOPRF API's P384-SHA384 blinding and blind evaluation, of the bytes the system random source draws, and finalization against RFC 9497, the DLEQ proof's generation and verification, SEC 1 compression, and P384_XMD:SHA-384_SSWU_RO_ included, down to s2n-bignum's routines, its own comb for k·G and its tables and its sums of multiples included, and its SHA-512 down to OpenSSL's sha512_block_data_order_avx2, which rind runs on CPUs with AVX2, BMI1, BMI2, POPCNT, and SSSE3, composed with s2n-bignum's HOL Light proofs of p384_montjscalarmul, p384_montjadd, p384_montjdouble, p384_montjmixadd, bignum_tomont_p384, bignum_demont_p384, bignum_montmul_p384, bignum_montsqr_p384, their _alt forms without BMI2 and ADX, bignum_add_p384, bignum_inv_p384, bignum_neg_p384, bignum_mod_n384_6, bignum_modadd, bignum_modsub, bignum_montmul, bignum_demont, bignum_modinv, bignum_mux, and bignum_eq, of s2n-bignum's own object code, which rind transliterates, with the generator's order n proven by Pratt certificates, and rind's HOL Light proof of that SHA-512 routine, of the object code rind's build emits, on s2n-bignum's x86 model with the instructions rind adds to it, which rind cosimulates against the CPU, against s2n-bignum's FIPS 180-4 spec from awslabs/s2n-bignum#420, unmerged, which rind pins at 7ef7ba7c and proves FIPS 180-4's](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/OprfP384.lean) |
+| rind | `voprf-p384-blind`, `voprf-p384-evaluate`, `voprf-p384-finalize` | aarch64 | [rind's Lean proof, through Aeneas and hand models of the generator comb's row select, over its models of the NEON intrinsics, which rind tests against the CPU, and of the loop over a sum's passes, which Aeneas cannot translate, of its VOPRF API's P384-SHA384 blinding and blind evaluation, of the bytes the system random source draws, and finalization against RFC 9497, the DLEQ proof's generation and verification, SEC 1 compression, and P384_XMD:SHA-384_SSWU_RO_ included, down to s2n-bignum's routines, its own comb for k·G and its tables and its sums of multiples included, and its SHA-512 down to pyca/verified-garbage's vg_sha512_compress_sha512, which rind runs with the SHA-512 instructions, and aws-lc's sha512_block_data_order_nohw, which it runs without them, composed with s2n-bignum's HOL Light proofs of p384_montjscalarmul_alt, p384_montjadd_alt, p384_montjdouble_alt, p384_montjmixadd_alt, bignum_tomont_p384, bignum_demont_p384, bignum_montmul_p384_alt, bignum_montsqr_p384_alt, bignum_add_p384, bignum_inv_p384, bignum_neg_p384, bignum_mod_n384_6, bignum_modadd, bignum_modsub, bignum_montmul, bignum_demont, bignum_modinv, and bignum_mux, of s2n-bignum's own object code, which rind transliterates, rind's HOL Light proof of bignum_eq, of the object code rind's build emits, with the generator's order n proven by Pratt certificates, and VG's Lean proof of the first SHA-512 routine, of the code VG prints at 7768cb5e, over VG's model of the instructions, which rind cosimulates against the CPU, against VG's FIPS 180-4 spec, which rind proves its own, and aws-lc-verification's NSym proof of the second, with its ArmSpecGap caveat](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/OprfP384.lean) |
 | aws-lc-rs | `sha512/*` | x86_64 with intel, avx, ssse3 | [aws-lc-verification's SAW proof of SHA-512 through EVP_Digest, padding included, over sha512_block_data_order_avx, which aws-lc runs only on Intel; of aws-lc c21d40da, whose SHA-512 code 5.12.0 keeps](https://github.com/awslabs/aws-lc-verification/blob/797302470c1703cbb1a3a6fa98daffef0bfd3d80/SAW/proof/SHA512/verify-SHA512-x86.saw) |
 | rind | `sha3-256/*`, `sha3-512/*` | portable | [rind's Lean proof, through Aeneas and hand models of the function-pointer dispatch Aeneas cannot translate, of its digest API's SHA3-256, SHA3-384, and SHA3-512, padding included, down to its portable Keccak-f1600, against FIPS 202 as SymCrypt's Lean spec states it, which rind proves is s2n-bignum's keccak spec, with no CPU dispatch to assume](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha3.lean) |
 | rind | `sha256/*`, `sha512/*`, `hmac-sha256/*`, `hkdf-sha256/*`, `hmac-sha384/*`, `hmac-sha512/*`, `hkdf-sha384/*`, `hkdf-sha512/*` | portable | [rind's Lean proof, through Aeneas and hand models of the function-pointer dispatch and of HKDF-Expand's loop over its info slices, which Aeneas cannot translate, of its digest, HMAC, and HKDF APIs' SHA-256, SHA-384, and SHA-512 against FIPS 180-4, RFC 2104, and RFC 5869, padding and the block functions low::generic::sha256 and low::generic::sha512 (aws-lc's C, ported to Rust) included; on 32-bit microcontrollers, the digest and HMAC APIs over the bodies those run, rind's rolled SHA-512 and ESP-IDF Xtensa's IRAM SHA-256, the latter trusting its asm rotates and block load to compute what their Rust fallbacks do, but not HKDF](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Portable/Sha256Compress.lean) |

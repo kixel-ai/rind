@@ -2,6 +2,8 @@ module
 public import Rind.RistrettoSelect
 public import Aeneas
 public import Rind.Xmd.Model
+public import Rind.SumPasses
+public import Rind.FrostSort
 public import Rind.Aarch64.Types
 public import Rind.Aarch64.Neon
 public import Rind.Aarch64.PointSelectModel
@@ -59,6 +61,38 @@ def mid.hash_to_curve.expand_message_xmd {C : Type} (inst : mid.hash_to_curve.Xm
     let dst := bytes.map (@UScalar.mk UScalarTy.U8)
     if h : dst.length ≤ Usize.max then ok (.Ok (), Slice.from dst h) else fail .panic
 
+
+/-- `sum_passes`, through `Rind.SumPasses`'s quoted model of its loop, over the
+caller's iterator and the translated `SumPass` instance. -/
+def mid.sum_passes {S T2 P Sc T Sm : Type _} (SumPassInst : mid.SumPass S P Sc T Sm)
+    (iterInst : core.iter.traits.iterator.Iterator T2 (P × Sc)) (terms : T2) : Result Sm :=
+  rind.publicSum.Ops.sumPasses
+    { next := iterInst.next, term := SumPassInst.term, carry := SumPassInst.carry,
+      few := SumPassInst.few, pass := SumPassInst.pass } terms
+
+/-- Whether a commitment's bytes hold an identifier: `Bytes::as_ref` panics
+past the array, and `Commitments::split` short of the identifier's 32 bytes. -/
+def high.frost.Commitments.holdsIdentifier (c : high.frost.Commitments) : Bool :=
+  32 ≤ c.bytes.len.val ∧ c.bytes.len.val ≤ 98
+
+/-- A commitment's identifier's place in `Identifier`'s order: its suite, then
+the integer it encodes, little-endian on the edwards25519 suites. -/
+def high.frost.Commitments.identifierKey (c : high.frost.Commitments) : Nat :=
+  let bytes := (c.bytes.bytes.val.take 32).map (·.val)
+  match c.suite with
+  | .Ed25519Sha512 => rind.frostSort.littleEndian bytes
+  | .Ristretto255Sha512 => 2 ^ 256 + rind.frostSort.littleEndian bytes
+  | .P256Sha256 => 2 * 2 ^ 256 + rind.frostSort.littleEndian bytes.reverse
+
+/-- `frost::sorted`, through `Rind.FrostSort`'s quoted model. -/
+def high.frost.sorted (commitments : Slice high.frost.Commitments) :
+    Result (core.result.Result (alloc.vec.Vec high.frost.Commitments) error.Error) := do
+  let sorted ← rind.frostSort.sorted high.frost.Commitments.holdsIdentifier
+    high.frost.Commitments.identifierKey commitments.val
+  match sorted with
+  | some l =>
+    if h : l.length ≤ Usize.max then ok (.Ok (alloc.vec.Vec.from l h)) else fail .panic
+  | none => ok (.Err (error.Error.KeyRejected error.KeyFormatError.DuplicateIdentifier))
 
 /-! s2n-bignum's routines, transliterated to inline assembly. -/
 
@@ -187,6 +221,9 @@ opaque low.aarch64.sha3_keccak4_f1600.sha3_keccak4_f1600
 opaque low.aarch64.sha3_keccak4_f1600_alt.sha3_keccak4_f1600
   : Array (Array Std.U64 25#usize) 4#usize → Array Std.U64 24#usize →
     Result (Array (Array Std.U64 25#usize) 4#usize)
+
+opaque low.aarch64.bignum_modsub.bignum_modsub :
+  Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Result (Slice Std.U64)
 
 opaque low.aarch64.bignum_add_p521.bignum_add_p521 :
   Array Std.U64 9#usize → Array Std.U64 9#usize → Array Std.U64 9#usize → Result (Array Std.U64 9#usize)
@@ -446,6 +483,9 @@ opaque low.entry.Entry.new_public : Result low.entry.Entry
 /-- Whether an entry guard is held, which a debug build asserts. -/
 opaque low.entry.Entry.assert_held : Result Unit
 
+/-- Whether a secret entry guard is held, which a debug build asserts. -/
+opaque low.entry.Entry.assert_secret_held : Result Unit
+
 opaque low.aarch64.cpu.HaveSha3.check : Result (Option low.aarch64.cpu.HaveSha3)
 
 opaque low.aarch64.cpu.HaveSha3.check_fast : Result (Option low.aarch64.cpu.HaveSha3)
@@ -601,6 +641,24 @@ opaque mid.p521.PrivateKey.new_random
 
 opaque mid.p384.PrivateKey.new_random
   : Result (core.result.Result mid.p384.PrivateKey error.Error)
+
+/-! P-521's scalar drawn from the system's random source through a
+`dyn RandomSource`, which its protocols' theorems take as an input. -/
+
+opaque mid.p521.Scalar.random : Result (core.result.Result mid.p521.Scalar error.Error)
+
+/-! P-521's scalar multiplications, which the P-521 proofs cover: by the
+generator through its comb table, by a point through s2n-bignum's
+`p521_jscalarmul`, and the public twin multiplication. -/
+
+opaque mid.p521.JacobianPoint.base_multiply : mid.p521.Scalar → Result mid.p521.JacobianPoint
+
+opaque mid.p521.JacobianPoint.multiply
+  : mid.p521.Scalar → mid.p521.AffinePoint → Result mid.p521.JacobianPoint
+
+opaque mid.p521.JacobianPoint.public_twin_multiply
+  : mid.p521.Scalar → mid.p521.Scalar → Slice (Array mid.p521.AffinePoint 8#usize) →
+    Result mid.p521.JacobianPoint
 
 opaque mid.p521.PrivateKey.public_key_uncompressed
   : mid.p521.PrivateKey → Result (Array Std.U8 133#usize)
