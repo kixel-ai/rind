@@ -445,7 +445,7 @@ trait FreeDecoded {
 
 impl<A: kem::Algorithm> FreeDecoded for kem::DecapsulationKey<A> {
     fn free_decoded(&mut self) {
-        kem::DecapsulationKey::free_decoded(self);
+        Self::free_decoded(self);
     }
 }
 
@@ -496,6 +496,10 @@ pub struct PublicKey {
 }
 
 // As `Decap`; each post-quantum key wipes itself on drop.
+#[expect(
+    clippy::large_enum_variant,
+    reason = "a boxed key would allocate, and `PrivateKey`'s wipe needs the key inline"
+)]
 #[derive(Clone)]
 #[repr(u8)]
 enum Encap {
@@ -643,6 +647,10 @@ impl fmt::Debug for PublicKey {
 #[derive(Clone)]
 pub struct EncapsulatedKey(Enc);
 
+#[expect(
+    clippy::large_enum_variant,
+    reason = "a boxed ciphertext would allocate for every encapsulation"
+)]
 #[derive(Clone)]
 enum Enc {
     Dh(agreement::PublicKey),
@@ -1921,17 +1929,47 @@ mod tests {
 
     /// Wycheproof's HPKE files: X25519's, and C2SP/wycheproof#273's
     /// draft-ietf-hpke-pq-05 ML-KEM files.
-    const WYCHEPROOF: [(&Kem, &str); 4] = [
-        (&DHKEM_X25519_HKDF_SHA256, "x25519"),
-        (&ML_KEM_512, "mlkem512"),
-        (&ML_KEM_768, "mlkem768"),
-        (&ML_KEM_1024, "mlkem1024"),
+    /// Each KEM's encap, decrypt, and sequence files.
+    const WYCHEPROOF: [(&Kem, [&str; 3]); 4] = [
+        (
+            &DHKEM_X25519_HKDF_SHA256,
+            [
+                "hpke_x25519_encap_test.json",
+                "hpke_x25519_decrypt_test.json",
+                "hpke_x25519_sequence_test.json",
+            ],
+        ),
+        (
+            &ML_KEM_512,
+            [
+                "hpke_mlkem512_encap_test.json",
+                "hpke_mlkem512_decrypt_test.json",
+                "hpke_mlkem512_sequence_test.json",
+            ],
+        ),
+        (
+            &ML_KEM_768,
+            [
+                "hpke_mlkem768_encap_test.json",
+                "hpke_mlkem768_decrypt_test.json",
+                "hpke_mlkem768_sequence_test.json",
+            ],
+        ),
+        (
+            &ML_KEM_1024,
+            [
+                "hpke_mlkem1024_encap_test.json",
+                "hpke_mlkem1024_decrypt_test.json",
+                "hpke_mlkem1024_sequence_test.json",
+            ],
+        ),
     ];
 
     #[test]
     fn wycheproof_encap() {
-        for (kem, name) in WYCHEPROOF {
-            for (suite, test) in wycheproof_hpke(&format!("hpke_{name}_encap_test.json")) {
+        for (kem, files) in WYCHEPROOF {
+            let name = files[0];
+            for (suite, test) in wycheproof_hpke(name) {
                 let result = PublicKey::new(kem, &test.pk_rm).and_then(|public_key| {
                     sender_with(suite, &public_key, &test.ikm_e, &test.info)
                 });
@@ -1962,8 +2000,9 @@ mod tests {
 
     #[test]
     fn wycheproof_decrypt() {
-        for (kem, name) in WYCHEPROOF {
-            for (suite, test) in wycheproof_hpke(&format!("hpke_{name}_decrypt_test.json")) {
+        for (kem, files) in WYCHEPROOF {
+            let name = files[1];
+            for (suite, test) in wycheproof_hpke(name) {
                 let private_key = PrivateKey::from_bytes(kem, &test.sk_rm).unwrap();
                 assert_eq!(
                     private_key.public_key().as_ref(),
@@ -1999,8 +2038,9 @@ mod tests {
 
     #[test]
     fn wycheproof_sequence() {
-        for (kem, name) in WYCHEPROOF {
-            for (suite, test) in wycheproof_hpke(&format!("hpke_{name}_sequence_test.json")) {
+        for (kem, files) in WYCHEPROOF {
+            let name = files[2];
+            for (suite, test) in wycheproof_hpke(name) {
                 assert_eq!(test.result, Expected::Valid, "{name} {}", test.id);
                 let private_key = PrivateKey::from_bytes(kem, &test.sk_rm).unwrap();
                 let mut recipient =
