@@ -1,7 +1,9 @@
-import Rind.X86_64.P256KeyCheck
-import Rind.X86_64.Ed25519
-import Rind.X86_64.Hmac
-import Rind.Der.EcdsaSig
+module
+public import Rind.X86_64.P256KeyCheck
+public import Rind.X86_64.Ed25519
+public import Rind.X86_64.Hmac
+public import Rind.Der.EcdsaSig
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 
 /-!
@@ -187,7 +189,7 @@ theorem sec1_is_public_key_spec (s enc : Slice U8) (xy : List U8) (hs : s.val = 
           if b = true then do
               let o2 ← core.slice.Slice.last y
               core.option.Option.is_some_and
-                high.sec1.is_public_key.closure.Insts.CoreOpsFunctionFnOnceTupleShared0U8Bool
+                high.sec1.is_public_key.closure.Insts.CoreOpsFunctionFnOnceTupleShared2U8Bool
                 o2 t
             else ok false) ⦃ b => b = true ↔ t :: rest = four :: xy ∨ t :: rest = c :: x.val ⦄ := by
       intro t ht
@@ -197,7 +199,7 @@ theorem sec1_is_public_key_spec (s enc : Slice U8) (xy : List U8) (hs : s.val = 
       · have hr : rest = x.val := hb.mp ‹_›
         simp only [core.slice.Slice.last, bind_ok, hy, core.option.Option.is_some_and,
           
-          high.sec1.is_public_key.closure.Insts.CoreOpsFunctionFnOnceTupleShared0U8Bool.call_once,
+          high.sec1.is_public_key.closure.Insts.CoreOpsFunctionFnOnceTupleShared2U8Bool.call_once,
           Shared0U8.Insts.CoreOpsBitBitAndU8U8.bitand, lift, WP.spec_ok, hc]
         simp [hr, ht]
       · have hr : rest ≠ x.val := fun h => ‹¬b = true› (hb.mpr h)
@@ -273,7 +275,7 @@ theorem from_scalar_spec (h : Runs) (hvg : RunsP256) (hc : Cached) (sk pk : Slic
     simp only [mid.p256.StaticPrivateKey.Insts.RindHighCurvePrivateKeyScalar.from_bytes,
       mid.p256.StaticPrivateKey.from_bytes]
     step with new_secret_spec h
-    step with from_bytes_spec sk hl as ⟨r, hr⟩
+    step with from_bytes_spec sk as ⟨r, hr⟩
     split_ifs at hr ⊢ with hin
     · obtain ⟨k, rfl, hk⟩ := hr
       simp only [core.result.Result.map, P.Insts.CoreOpsFunctionFnOnceTuplePrivateKeyStaticPrivateKey.call_once,

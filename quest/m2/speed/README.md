@@ -4,7 +4,7 @@
 
 On the tiers rind already runs assembly for, each speedup the 2026-11-12 audit found that the fastest library does not have, or that rind's own structure hides, is taken or measured and refused: Ed25519 verification does about half the doublings, and an ML-DSA key expands once instead of on every call.
 
-Also measure the cost of existing private-key operations and the rind calls that MoQ pays for end to end. Ship improvements that hold up at the caller or record the measured reason to stop.
+The [private-key operation measurements](/benchmarks/private-key-operations.md) cover RSA key generation and SLH-DSA signing. The [end-to-end MoQ profile](https://github.com/kixel-ai/rind/pull/1244) measured packet protection and connection authorization. Ship improvements that hold up at the caller or record the measured reason to stop.
 
 ## Plan
 
@@ -14,13 +14,13 @@ Decided 2026-11-28 (maintainer, /quest-plan): ✅ pair the remaining hot-tier al
 
 Decided 2026-11-12 (maintainer, /quest-audit). None of the three shows as a gap in BENCHMARKS.md: no report host has the cores the first is about, the second is past what aws-lc-rs does, and the report times ML-DSA on no host. The cold tiers' speed was m3's, and has landed; measuring is [the bench epic's](/quest/m2/bench/README.md).
 
-- ✅ Adopt the rule that keeps 512-bit kernels off Intel cores that downclock for them, now and unmeasured (rejected: measure first, which needs an Ice Lake or Tiger Lake host nobody has; no quest).
+- ✅ Measure before keeping 512-bit kernels off Intel cores that downclock for them (decided 2026-11-15, closing [kixel-ai/rind#788](https://github.com/kixel-ai/rind/pull/788#issuecomment-6886973266), replacing this list's adopt-it-unmeasured decision). No host here has such a core, so rind runs its 512-bit kernels there unmeasured, as [PLATFORMS.md](/PLATFORMS.md) says; no quest.
 - ✅ Ed25519 verification with half-size scalars, for single signatures only (rejected: a batch verification API too; neither). Nothing rind serves verifies in batches, and a batch API accepts a different set of signatures unless it is built with care.
 - ML-DSA keys expand once, which needed no decision: it is the same API doing less work.
 
 Considered and left out, so don't raise them again without new evidence:
 
-- An RSA tier on AVX-IFMA, the VEX encoding Arrow Lake, `desktop`'s CPU, has without AVX-512. The evidence on `desktop` points against it, and the way to find out is an A/B with `OPENSSL_ia32cap` on OpenSSL, which has that tier, before any rind code.
+- An RSA tier on AVX-IFMA. On Arrow Lake, disabling it in OpenSSL 3.5.9 made RSA-2048 signing take 1.85–1.86× as long on E-cores and 0.87–0.90× as long on P-cores. A signing thread can run on either type, and OpenSSL's dual CRT kernel improved E-core latency at a P-core cost. Revisit with measurements of a kernel that also holds up on P-cores. [Measurements and dispatch](/benchmarks/arrow-lake-rsa2048-ifma.md)
 - A batch API for Ed25519, as above.
 - RSA key generation on armv7, 1.34 to 1.93 times aws-lc-rs's time in BENCHMARKS.md: nobody generates RSA keys on a 32-bit board often enough to care.
 - wasm's simd128, SVE2, and riscv64's vector crypto: no consumer on any of them, and no host to measure the last two.
