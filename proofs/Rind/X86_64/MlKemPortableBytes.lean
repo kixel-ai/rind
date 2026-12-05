@@ -1,6 +1,6 @@
 import Rind.X86_64.MlKemPortableMul
 
-open Aeneas Aeneas.Std Result Spec.MLKEM rind.spec.mlkem rind.spec.s2n
+open Aeneas Aeneas.Std Result rind.spec Spec.MLKEM rind.spec.mlkem rind.spec.s2n
 
 /-!
 # The portable 12-bit packing and rejection sampling
@@ -9,6 +9,8 @@ open Aeneas Aeneas.Std Result Spec.MLKEM rind.spec.mlkem rind.spec.s2n
 which x86_64 runs without AVX2.
 
 * `mlkem_tobytes_spec`: FIPS 203's `ByteEncode_12`, of coefficients in `[0, q)`.
+* `mlkem_rej_uniform_vartime_spec`: of whole three-byte groups, the first 256
+  12-bit candidates below `q`, as s2n-bignum's routine (`rejOut`).
 -/
 
 namespace rind.x86_64.MlKemPortable
@@ -25,10 +27,6 @@ theorem block_bits (c0 c1 : ℕ) (h0 : c0 < 4096) (h1 : c1 < 4096) (k : ℕ) (hk
     Nat.testBit_eq_false_of_lt (lt_of_lt_of_le h0 (by
       calc 4096 = 2 ^ 12 := rfl
         _ ≤ 2 ^ b := Nat.pow_le_pow_right (by norm_num) hb))
-  have e1 : ∀ b, 12 ≤ b → c1.testBit b = false := fun b hb =>
-    Nat.testBit_eq_false_of_lt (lt_of_lt_of_le h1 (by
-      calc 4096 = 2 ^ 12 := rfl
-        _ ≤ 2 ^ b := Nat.pow_le_pow_right (by norm_num) hb))
   have m256 : ∀ x b, (x % 256).testBit b = (decide (b < 8) && x.testBit b) := fun x b => by
     rw [show (256 : ℕ) = 2 ^ 8 from rfl, Nat.testBit_mod_two_pow]
   have m65536 : ∀ x b, (x % 65536).testBit b = (decide (b < 16) && x.testBit b) := fun x b => by
@@ -40,8 +38,8 @@ theorem block_bits (c0 c1 : ℕ) (h0 : c0 < 4096) (h1 : c1 < 4096) (k : ℕ) (hk
   have u16 : ∀ x b, (x * 16).testBit b = (decide (4 ≤ b) && x.testBit (b - 4)) := fun x b => by
     rw [show (16 : ℕ) = 2 ^ 4 from rfl, Nat.testBit_mul_two_pow]
   interval_cases k <;> simp only [m256, m65536, d256, d16, u16, Nat.testBit_or, Nat.reduceDiv,
-    Nat.reduceMod, Nat.reduceAdd, Nat.reduceSub, Nat.reduceEqDiff, ite_true, ite_false, reduceIte] <;>
-    simp [m256, m65536, d256, d16, u16, Nat.testBit_or, e0, e1, -Nat.testBit_zero]
+    Nat.reduceMod, Nat.reduceAdd, Nat.reduceSub, Nat.reduceEqDiff, ite_true, ite_false] <;>
+    simp [e0, -Nat.testBit_zero]
 
 theorem bytes_set_get (r : Std.Array U8 384#usize) (i : Usize) (v : U8) (p : ℕ) (hi : i.val < 384) :
     (r.set i v).val[p]! = if p = i.val then v else r.val[p]! := by
@@ -141,5 +139,254 @@ theorem mlkem_tobytes_spec (r : Std.Array U8 384#usize) (a : MlkemPoly) (F : Pol
     have := hr' (k / 24) (by omega) (k % 24) (by omega)
     rwa [show 3 * (k / 24) + k % 24 / 8 = k / 8 by omega, show k % 24 % 8 = k % 8 by omega,
       show 2 * (k / 24) + k % 24 / 12 = k / 12 by omega, show k % 24 % 12 = k % 12 by omega] at this
+
+/-! ## Rejection sampling -/
+
+theorem word0_val (b0 b1 : U8) (i4 i5 i6 i7 v0 : I16) (h4 : i4 = UScalar.hcast .I16 b0)
+    (h5 : i5 = UScalar.hcast .I16 b1) (h6 : i6.bv = i5.bv <<< 8) (h7 : i7.bv = i4.bv ||| i6.bv)
+    (hv : v0.bv = i7.bv &&& 4095#16) : v0.val = ((b0.val + 256 * (b1.val % 16) : ℕ) : ℤ) := by
+  have e4 : i4.bv = b0.bv.setWidth 16 := by rw [h4]; exact UScalar.hcast_bv_eq _ _
+  have e5 : i5.bv = b1.bv.setWidth 16 := by rw [h5]; exact UScalar.hcast_bv_eq _ _
+  have hbv : v0.bv = b0.bv.setWidth 16 + 256#16 * (b1.bv.setWidth 16 % 16#16) := by
+    rw [hv, h7, h6, e4, e5]
+    bv_decide
+  have hb0 : b0.val < 256 := b0.hBounds
+  have hb0' : b0.bv.toNat < 256 := b0.bv.isLt
+  have hb1 : b1.val < 256 := b1.hBounds
+  have hb1' : b1.bv.toNat < 256 := b1.bv.isLt
+  have hn : v0.bv.toNat = b0.val + 256 * (b1.val % 16) := by
+    rw [hbv]
+    simp [BitVec.toNat_add, BitVec.toNat_mul, BitVec.toNat_umod, BitVec.toNat_setWidth]
+    omega
+  show v0.bv.toInt = _
+  rw [BitVec.toInt_eq_toNat_of_lt (by rw [hn]; omega), hn]
+
+theorem word1_val (b1 b2 i8 : U8) (i9 i10 i11 i12 v1 : I16) (h8 : i8.bv = b1.bv >>> 4)
+    (h9 : i9 = UScalar.hcast .I16 i8) (h10 : i10 = UScalar.hcast .I16 b2) (h11 : i11.bv = i10.bv <<< 4)
+    (h12 : i12.bv = i9.bv ||| i11.bv) (hv : v1.bv = i12.bv &&& 4095#16) :
+    v1.val = ((b1.val / 16 + 16 * b2.val : ℕ) : ℤ) := by
+  have e9 : i9.bv = (b1.bv >>> 4).setWidth 16 := by rw [h9, ← h8]; exact UScalar.hcast_bv_eq _ _
+  have e10 : i10.bv = b2.bv.setWidth 16 := by rw [h10]; exact UScalar.hcast_bv_eq _ _
+  have hbv : v1.bv = b1.bv.setWidth 16 / 16#16 + 16#16 * b2.bv.setWidth 16 := by
+    rw [hv, h12, h11, e9, e10]
+    bv_decide
+  have hb1 : b1.val < 256 := b1.hBounds
+  have hb1' : b1.bv.toNat < 256 := b1.bv.isLt
+  have hb2 : b2.val < 256 := b2.hBounds
+  have hb2' : b2.bv.toNat < 256 := b2.bv.isLt
+  have hn : v1.bv.toNat = b1.val / 16 + 16 * b2.val := by
+    rw [hbv]
+    simp [BitVec.toNat_add, BitVec.toNat_mul, BitVec.toNat_udiv, BitVec.toNat_setWidth]
+    omega
+  show v1.bv.toInt = _
+  rw [BitVec.toInt_eq_toNat_of_lt (by rw [hn]; omega), hn]
+
+/-- The 12-bit candidates of whole three-byte groups, as
+`mlkem_rej_uniform_vartime` reads them. -/
+def cand : List U8 → List ℕ
+  | b0 :: b1 :: b2 :: rest => (b0.val + 256 * (b1.val % 16)) :: (b1.val / 16 + 16 * b2.val) :: cand rest
+  | _ => []
+
+theorem leNat_cons3' (b0 b1 b2 : U8) (rest : List U8) :
+    leNat (b0 :: b1 :: b2 :: rest) = b0.val + 256 * b1.val + 65536 * b2.val + 16777216 * leNat rest := by
+  simp only [leNat, List.map_cons, Nat.ofDigits_cons]
+  ring
+
+theorem wordsOfNum_add2' (n x : ℕ) :
+    wordsOfNum 12 (n + 2) x = x % 4096 :: x / 4096 % 4096 :: wordsOfNum 12 n (x / 16777216) := by
+  unfold wordsOfNum
+  rw [List.range_succ_eq_map, List.range_succ_eq_map]
+  simp only [List.map_cons, List.map_map, Function.comp_def, List.cons.injEq]
+  refine ⟨by norm_num, by norm_num, List.map_congr_left fun i _ => ?_⟩
+  rw [show 12 * (i + 1 + 1) = 24 + 12 * i by ring, pow_add, ← Nat.div_div_eq_div_mul]
+  norm_num
+
+/-- The 12-bit words of whole three-byte groups are `cand`'s. -/
+theorem words_cand (T : ℕ) : ∀ (l : List U8), l.length = 3 * T → wordsOfNum 12 (2 * T) (leNat l) = cand l := by
+  induction T with
+  | zero =>
+    intro l hl
+    have : l = [] := List.length_eq_zero_iff.mp (by simpa using hl)
+    subst this
+    simp [wordsOfNum, cand]
+  | succ T ih =>
+    intro l hl
+    match l, hl with
+    | b0 :: b1 :: b2 :: rest, hl =>
+      have hr : rest.length = 3 * T := by simp at hl; omega
+      have h0 : b0.val < 256 := b0.hBounds
+      have h1 : b1.val < 256 := b1.hBounds
+      have h2 : b2.val < 256 := b2.hBounds
+      rw [show 2 * (T + 1) = 2 * T + 2 by ring, wordsOfNum_add2', leNat_cons3',
+        show (b0.val + 256 * b1.val + 65536 * b2.val + 16777216 * leNat rest) % 4096 =
+          b0.val + 256 * (b1.val % 16) by omega,
+        show (b0.val + 256 * b1.val + 65536 * b2.val + 16777216 * leNat rest) / 4096 % 4096 =
+          b1.val / 16 + 16 * b2.val by omega,
+        show (b0.val + 256 * b1.val + 65536 * b2.val + 16777216 * leNat rest) / 16777216 = leNat rest by omega,
+        ih rest hr, cand]
+
+theorem cand_take : ∀ (j : ℕ) (l : List U8), 3 * j + 3 ≤ l.length →
+    cand (l.take (3 * j + 3)) = cand (l.take (3 * j)) ++
+      [l[3 * j]!.val + 256 * (l[3 * j + 1]!.val % 16), l[3 * j + 1]!.val / 16 + 16 * l[3 * j + 2]!.val]
+  | 0, b0 :: b1 :: b2 :: rest, _ => by simp [cand]
+  | j + 1, b0 :: b1 :: b2 :: rest, h => by
+    have h' : 3 * j + 3 ≤ rest.length := by simp at h; omega
+    rw [show 3 * (j + 1) + 3 = (3 * j + 3) + 3 by ring, show 3 * (j + 1) = 3 * j + 3 by ring]
+    simp only [List.take_succ_cons, cand, cand_take j rest h', List.cons_append]
+    simp [show 3 * j + 3 + 1 = (3 * j + 1) + 3 by ring, show 3 * j + 3 + 2 = (3 * j + 2) + 3 by ring]
+  | 0, [], h | 0, [_], h | 0, [_, _], h | j + 1, [], h | j + 1, [_], h | j + 1, [_, _], h => by
+    simp at h
+
+theorem cand_append : ∀ (l1 l2 : List U8), l1.length % 3 = 0 → cand (l1 ++ l2) = cand l1 ++ cand l2
+  | [], l2, _ => by simp [cand]
+  | b0 :: b1 :: b2 :: rest, l2, h => by
+    simp only [List.cons_append, cand, cand_append rest l2 (by simp at h; omega)]
+  | [_], _, h | [_, _], _, h => by simp at h
+
+/-- The candidates below `q`. -/
+abbrev below (L : List ℕ) : List ℕ := L.filter (· < 3329)
+
+/-- `r`'s first `ctr` coefficients are `L`'s first, as many as fit. -/
+def Kept (L : List ℕ) (r : MlkemPoly) (ctr : Usize) : Prop :=
+  ctr.val = min 256 L.length ∧ ∀ i < ctr.val, (r.val[i]!).val = ((L[i]! : ℕ) : ℤ)
+
+theorem app_get (L M : List ℕ) (i : ℕ) (h : i < L.length) : (L ++ M)[i]! = L[i]! := by
+  simp [List.getElem!_eq_getElem?_getD, List.getElem?_append_left h]
+
+theorem keep_spec (L : List ℕ) (r : MlkemPoly) (ctr : Usize) (v : I16) (w : ℕ) (hw : v.val = w)
+    (hk : Kept L r ctr) (hlt : ctr.val < 256) :
+    (if v < Q then do
+        let a ← Array.update r ctr v
+        let ctr2 ← ctr + 1#usize
+        ok (a, ctr2)
+      else ok (r, ctr)) ⦃ res => Kept (L ++ if w < 3329 then [w] else []) res.1 res.2 ⦄ := by
+  obtain ⟨hc, hr⟩ := hk
+  have hL : L.length = ctr.val := by omega
+  have hQ : Q.val = 3329 := by rw [Q]; rfl
+  split_ifs with hq hw'
+  · step as ⟨a, ha⟩
+    step as ⟨c2, hc2⟩
+    refine ⟨by simp [hc2]; omega, fun i hi => ?_⟩
+    rw [hc2] at hi
+    rw [ha, array_set_get _ _ _ _ (by omega)]
+    split_ifs with hi'
+    · rw [hi', ← hL]; simp [hw]
+    · rw [app_get _ _ _ (by omega)]; exact hr i (by omega)
+  · exfalso; have : v.val < Q.val := hq; omega
+  · exfalso; have : ¬ v.val < Q.val := hq; omega
+  · simp only [WP.spec_ok, List.append_nil]; exact ⟨hc, hr⟩
+
+theorem keep_full (L M : List ℕ) (r : MlkemPoly) (ctr : Usize) (hk : Kept L r ctr) (h : 256 ≤ ctr.val) :
+    Kept (L ++ M) r ctr := by
+  obtain ⟨hc, hr⟩ := hk
+  refine ⟨by simp; omega, fun i hi => ?_⟩
+  rw [app_get _ _ _ (by omega)]; exact hr i hi
+
+theorem rej_loop_spec (input : Slice U8) (hl : input.length % 3 = 0)
+    (hsz : input.length + 3 ≤ Usize.max) (r : MlkemPoly) (ctr pos : Usize) (j : ℕ)
+    (hp : pos.val = 3 * j) (hj : 3 * j ≤ input.length) (hk : Kept (below (cand (input.val.take (3 * j)))) r ctr) :
+    mlkem_rej_uniform_vartime_loop r input ctr pos ⦃ res =>
+      Kept (below (cand input.val)) res.1 res.2 ⦄ := by
+  have hlen : input.val.length = input.length := rfl
+  have hsplit : ∀ j, 3 * j ≤ input.length → below (cand input.val) =
+      below (cand (input.val.take (3 * j))) ++ below (cand (input.val.drop (3 * j))) := fun j hj => by
+    conv_lhs => rw [← List.take_append_drop (3 * j) input.val]
+    rw [cand_append _ _ (by simp; omega)]
+    simp only [below, List.filter_append]
+  unfold mlkem_rej_uniform_vartime_loop
+  apply loop.spec_decr_nat (fun x => input.length - x.2.2.val)
+    (fun x => ∃ j, x.2.2.val = 3 * j ∧ 3 * j ≤ input.length ∧
+      Kept (below (cand (input.val.take (3 * j)))) x.1 x.2.1)
+  · rintro ⟨r, ctr, pos⟩ ⟨j, hp, hj, hk⟩
+    simp only at hp hk ⊢
+    unfold mlkem_rej_uniform_vartime_loop.body
+    split_ifs with hc
+    · have hc' : ctr.val < 256 := by scalar_tac
+      have hpmax : pos.val + 3 ≤ Usize.max := by omega
+      step as ⟨i, hi⟩
+      split_ifs with hle
+      · have hle' : 3 * j + 3 ≤ input.length := by scalar_tac
+        step as ⟨b0, hb0⟩
+        step as ⟨i2, hi2⟩
+        step as ⟨b1, hb1⟩
+        step as ⟨i3, hi3⟩
+        step as ⟨b2, hb2⟩
+        step as ⟨i4, hi4⟩
+        step as ⟨i5, hi5⟩
+        step as ⟨i6, _, hi6⟩
+        step as ⟨i7, _, hi7⟩
+        step as ⟨v0, _, hv0⟩
+        step as ⟨i8, _, hi8⟩
+        step as ⟨i9, hi9⟩
+        step as ⟨i10, hi10⟩
+        step as ⟨i11, _, hi11⟩
+        step as ⟨i12, _, hi12⟩
+        step as ⟨v1, _, hv1⟩
+        have w0 := word0_val b0 b1 i4 i5 i6 i7 v0 hi4 hi5 hi6 hi7 hv0
+        have w1 := word1_val b1 b2 i8 i9 i10 i11 i12 v1 hi8 hi9 hi10 hi11 hi12 hv1
+        have hb0' : b0 = input.val[3 * j]! := by rw [hb0, ← getElem!_pos, hp]
+        have hb1' : b1 = input.val[3 * j + 1]! := by rw [hb1, ← getElem!_pos, hi2, hp]
+        have hb2' : b2 = input.val[3 * j + 2]! := by rw [hb2, ← getElem!_pos, hi3, hp]
+        have fin : ∀ (r2 : MlkemPoly) (ctr2 : Usize),
+            Kept ((below (cand (input.val.take (3 * j))) ++
+              (if b0.val + 256 * (b1.val % 16) < 3329 then [b0.val + 256 * (b1.val % 16)] else [])) ++
+              (if b1.val / 16 + 16 * b2.val < 3329 then [b1.val / 16 + 16 * b2.val] else [])) r2 ctr2 →
+            Kept (below (cand (input.val.take (3 * (j + 1))))) r2 ctr2 := by
+          intro r2 ctr2 hk2
+          rw [show 3 * (j + 1) = 3 * j + 3 by ring, cand_take j input.val (by omega), ← hb0', ← hb1', ← hb2']
+          convert hk2 using 1
+          simp only [below, List.filter_append, List.filter_cons, List.filter_nil, List.append_assoc]
+          congr 1
+          by_cases h0 : b0.val + 256 * (b1.val % 16) < 3329 <;>
+            by_cases h1 : b1.val / 16 + 16 * b2.val < 3329 <;> simp [h0, h1]
+        step with keep_spec _ r ctr v0 _ w0 hk hc' as ⟨r1, ctr1, hk1⟩
+        split
+        · rename_i hc1
+          step with keep_spec _ r1 ctr1 v1 _ w1 hk1 (by scalar_tac) as ⟨r2, ctr2, hk2⟩
+          exact ⟨⟨j + 1, by rw [hi, hp]; ring, by omega, fin _ _ hk2⟩, by omega⟩
+        · rename_i hc1
+          have : 256 ≤ ctr1.val := by scalar_tac
+          simp only [bind_ok]
+          exact (WP.spec_ok _).2 ⟨⟨j + 1, by rw [hi, hp]; ring, by omega, fin _ _ (keep_full _ _ _ _ hk1 this)⟩,
+            by dsimp only; omega⟩
+      · have hj' : 3 * j = input.length := by
+          have : ¬ (pos.val + 3 ≤ input.length) := by scalar_tac
+          omega
+        simp only [WP.spec_ok]
+        rw [show 3 * j = input.val.length by omega, List.take_length] at hk
+        exact hk
+    · have hc' : 256 ≤ ctr.val := by scalar_tac
+      simp only [WP.spec_ok]
+      rw [hsplit j hj]
+      exact keep_full _ _ _ _ hk hc'
+  · exact ⟨j, hp, hj, hk⟩
+
+/-- `mlkem_rej_uniform_vartime`, of a whole number of three-byte groups,
+returns how many coefficients it kept, the first 256 candidates below `q`,
+and writes them, for an input at least 3 bytes short of `usize::MAX`, past
+which its position would overflow. -/
+theorem mlkem_rej_uniform_vartime_spec (r : MlkemPoly) (input : Slice U8) (hlen : input.length % 3 = 0)
+    (hsz : input.length + 3 ≤ Usize.max) :
+    mlkem_rej_uniform_vartime r input ⦃ res =>
+      res.1.val = (MlKemRoutines.rejOut input.val).length ∧
+        ∀ i < (MlKemRoutines.rejOut input.val).length,
+          (res.2.val[i]!).val = (((MlKemRoutines.rejOut input.val)[i]! : ℕ) : ℤ) ⦄ := by
+  have hl : input.val.length = input.length := rfl
+  have hro : MlKemRoutines.rejOut input.val = (below (cand input.val)).take 256 := by
+    unfold MlKemRoutines.rejOut
+    rw [show 2 * input.val.length / 3 = 2 * (input.val.length / 3) by omega, words_cand _ _ (by omega)]
+  unfold mlkem_rej_uniform_vartime
+  step with rej_loop_spec input hlen hsz r 0#usize 0#usize 0 rfl (by omega) ⟨by simp [cand], by simp⟩
+    as ⟨r1, ctr, hc⟩
+  obtain ⟨hc, hr⟩ := hc
+  step as ⟨c, hcv⟩
+  have hc' : c.val = ctr.val := by
+    rw [hcv, UScalar.cast_val_eq]
+    exact Nat.mod_eq_of_lt (by simp only [UScalarTy.numBits]; omega)
+  rw [hro]
+  refine ⟨by simp [hc', hc], fun i hi => ?_⟩
+  simp only [List.length_take] at hi
+  rw [hr i (by omega)]
+  simp [List.getElem!_eq_getElem?_getD, show i < 256 by omega]
 
 end rind.x86_64.MlKemPortable
