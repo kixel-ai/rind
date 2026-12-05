@@ -4,8 +4,8 @@
 #
 # `check` fails unless the generated part of proofs/README.md's TCB & Axiom
 # Ledger, between its two markers, is the one this renders from the Lean
-# files, and `fix` rewrites it. The ledger lists every Lean file that declares
-# an `axiom`, by the source it restates, and the hand models of Rust Aeneas
+# files, and `fix` rewrites it. The ledger groups Lean axioms by the source
+# they restate, naming each one with a checked upstream quote, and the hand models of Rust Aeneas
 # cannot translate, from the quotes `admin/prove` checks.
 #
 # It holds no counts: they change with most proofs, so a checked count would
@@ -58,21 +58,17 @@ GROUPS = [
         "published proofs; `admin/prove dalek` checks that every definition the restated functions reach in armv7's configuration is the text BAIF's proofs are about, but for one pinned pair that differs only in local names",
     ),
     (
-        r"X86_64/ValeAesGcm\.lean",
-        "Vale's procedures for HACL\\*'s AES-GCM",
-        "published proofs; `admin/prove bytes` checks the object code",
-    ),
-    (
-        r"(X86_64|Aarch64)/AwsLc\.lean",
-        "aws-lc-verification's NSym proof of SHA-384/512 (aarch64) and rind's HOL Light proof of the AVX2 routine (x86_64)",
-        "a published proof and rind's own; `admin/prove bytes` and `admin/prove hol-light` check the object code",
-    ),
-    (
         r"(X86_64/(AesModesLow|CtEqual|RsaMont|ShaBlocks|Sha256Shaext|ChaCha20Cipher)|Aarch64/Sha256Hw|Armv7/(AesHw|ChaCha20Cipher|Curve25519|GhashNeon|GhashV8|Poly1305Asm|Sha256Entry|Sha512Entry))\.lean",
         "rind's own HOL Light proofs of its assembly, and rind's Lean proofs of the SHA-256 crypto-extension routine (aarch64) and `bn_mul4x_mont`, `bn_mulx4x_mont`, `bn_sqrx8x_mont`, and `bn_sqr8x_mont` (x86_64)",
         "rind's proofs, in `proofs/hol-light/`, `Rind/Aarch64/Sha256HwAsm.lean`, `Rind/X86_64/Mul4xProof.lean`, `Rind/X86_64/Mulx4xProof.lean`, `Rind/X86_64/Sqrx8xInternal.lean`, and `Rind/X86_64/Sqr8xInternal.lean`, checked against the bytes rind's build emits",
     ),
 ]
+QUOTED = {
+    "vale": "Vale's procedures for HACL\\*'s AES-GCM",
+    "saw": "aws-lc-verification's SAW proof of SHA-512 (x86_64 AVX)",
+    "nsym": "aws-lc-verification's NSym proof of SHA-512 (aarch64 scalar)",
+}
+OWN = {("X86_64/AwsLc.lean", "sha512_block_data_order_avx2_spec")}
 
 # `native_decide` and its spellings, which trust Lean's compiled code to decide
 # a proposition as the kernel would.
@@ -80,7 +76,7 @@ NATIVE = re.compile(r"\bnative_decide\b|\bdecide(?:\s+\+\w+)*\s+\+native\b|\(\s*
 
 # `axiom` is a keyword, so any use not part of a longer name declares one,
 # whatever precedes it: modifiers, attributes, or `open Foo in`.
-AXIOM = re.compile(r"(?<![\w.'])axiom\s+\S+")
+AXIOM = re.compile(r"(?<![\w.'])axiom\s+([^\s(:]+)")
 SORRY = re.compile(r"\b(?:sorry|admit|sorryAx)\b")
 
 
@@ -174,8 +170,26 @@ def render():
     if natives:
         sys.exit(f"error: native_decide in {', '.join(natives)}; prove it with decide or bv_decide, which the kernel or an LRAT certificate checks")
 
-    unplaced = {f.removeprefix("proofs/Rind/") for f, t in files if AXIOM.search(t)}
+    axioms = {(f.removeprefix("proofs/Rind/"), a) for f, t in files for a in AXIOM.findall(t)}
     rows = []
+    quoted = subprocess.check_output([ROOT / "admin/proof-quotes", "list"], text=True)
+    by_source = {key: [] for key in QUOTED}
+    for row in quoted.splitlines():
+        source, file, name = row.split()
+        if (file, name) not in axioms:
+            sys.exit(f"error: the ledger expects a quoted axiom `{file}:{name}`")
+        axioms.remove((file, name))
+        by_source[source].append(f"`{file.removesuffix('.lean')}::{name}`")
+    for source, what in QUOTED.items():
+        listed = ", ".join(by_source[source])
+        if not listed:
+            sys.exit(f"error: the ledger expects quoted axioms for {what}")
+        rows.append(f"| {what} | {listed} | `admin/prove quotes` checks the statements and wrapper binding. `admin/prove bytes` checks the upstream pins and object code. |")
+    if not OWN <= axioms:
+        sys.exit("error: the ledger expects the AVX2 SHA-512 axiom of rind's own proof")
+    axioms -= OWN
+    rows.append("| rind's HOL Light proof of OpenSSL's AVX2 SHA-512 | `X86_64/AwsLc::sha512_block_data_order_avx2_spec` | `admin/prove hol-light` checks rind's proof against the object code. |")
+    unplaced = {f for f, _ in axioms}
     for pattern, what, status in GROUPS:
         mine = {f for f in unplaced if re.fullmatch(pattern, f)}
         if not mine:
@@ -191,9 +205,9 @@ def render():
         )
 
     lines = [
-        "Every Lean file that declares an `axiom`, by the source it restates; no file holds a `sorry`:",
+        "Lean axioms grouped by source. Each quoted upstream axiom is listed by declaration.",
         "",
-        "| Restates | Files under `proofs/Rind/` | Checked |",
+        "| Restates | Under `proofs/Rind/` | Checked |",
         "|---|---|---|",
         *rows,
     ]

@@ -1,0 +1,58 @@
+#!/usr/bin/env python3
+"""Exercise the upstream quote check with mutations in an isolated fixture."""
+
+from pathlib import Path
+import runpy
+import tempfile
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parent.parent
+CHECK = runpy.run_path(str(ROOT / "admin/proof-quotes"))
+MODULE = Path("proofs/Rind/X86_64/ValeAesGcm.lean")
+WRAPPER = Path("rind/src/low/x86_64/aes_gcm_avx.rs")
+
+
+class QuoteTests(unittest.TestCase):
+    def setUp(self):
+        scratch = ROOT / ".tmp"
+        scratch.mkdir(exist_ok=True)
+        work = self.enterContext(tempfile.TemporaryDirectory(dir=scratch))
+        self.root = Path(work)
+        for path in (MODULE, WRAPPER):
+            target = self.root / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes((ROOT / path).read_bytes())
+        self.check = CHECK["check_vale"]
+        self.symbols = CHECK["proof_symbols"]()
+        self.enterContext(patch.dict(self.check.__globals__, {"ROOT": self.root}))
+
+    def replace(self, file, before, after):
+        path = self.root / file
+        old = path.read_text()
+        self.assertIn(before, old)
+        path.write_text(old.replace(before, after, 1))
+
+    def test_mutated_quote(self):
+        self.replace(MODULE, "procedure Compute_iv_stdcall(", "procedure Changed(")
+        with self.assertRaisesRegex(ValueError, "counter_block_spec: quote differs"):
+            self.check(self.symbols)
+
+    def test_quote_of_another_procedure_in_same_file(self):
+        vale = CHECK["VALE"]
+        quote = CHECK["quote"]
+        _, counter = quote(vale / "Compute_iv_stdcall.vaf")
+        _, encrypt = quote(vale / "Gcm_blocks_stdcall.vaf")
+        # Both are authentic excerpts from Vale.AES.X64.GCMencryptOpt.vaf.
+        self.replace(MODULE, counter, encrypt)
+        with self.assertRaisesRegex(ValueError, "counter_block_spec: quote differs"):
+            self.check(self.symbols)
+
+    def test_dispatch_calls_other_key_size(self):
+        self.replace(WRAPPER, "=> gcm128_encrypt_opt,", "=> gcm256_encrypt_opt,")
+        with self.assertRaisesRegex(ValueError, "gcm128_encrypt_opt_spec's Vale printer binding"):
+            self.check(self.symbols)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -45,6 +45,9 @@ on:
       - .cargo/config.toml
       - proofs/**
       - admin/prove
+      - admin/proof-quotes
+      - admin/import-proof-quotes
+      - admin/import-hacl
       - admin/kernel-replay.lean
       - admin/prove-bytes
       - admin/apple-bytes
