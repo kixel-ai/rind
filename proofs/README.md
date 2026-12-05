@@ -75,17 +75,18 @@ Every Lean file that declares an `axiom`, by the source it restates; no file hol
 | Beneficial AI Foundation's Lean theorems of curve25519-dalek, in its X25519 and Edwards specs that `admin/import-dalek` vendors | `Armv7/Dalek` | published proofs; `admin/prove dalek` checks that every definition the restated functions reach in armv7's configuration is the text BAIF's proofs are about, but for one pinned pair that differs only in local names |
 | Vale's procedures for HACL\*'s AES-GCM | `X86_64/ValeAesGcm` | published proofs; `admin/prove bytes` checks the object code |
 | aws-lc-verification's NSym proof of SHA-384/512 (aarch64) and rind's HOL Light proof of the AVX2 routine (x86_64) | `Aarch64/AwsLc`, `X86_64/AwsLc` | a published proof and rind's own; `admin/prove bytes` and `admin/prove hol-light` check the object code |
-| rind's own HOL Light proofs of its assembly, and rind's Lean proofs of the SHA-256 crypto-extension routine (aarch64) and `bn_mul4x_mont`, `bn_mulx4x_mont`, `bn_sqrx8x_mont`, and `bn_sqr8x_mont` (x86_64) | `Aarch64/Sha256Hw`, `Armv7/AesHw`, `Armv7/Curve25519`, `Armv7/GhashNeon`, `Armv7/GhashV8`, `Armv7/Poly1305Asm`, `Armv7/Sha256Entry`, `Armv7/Sha512Entry`, `X86_64/AesModesLow`, `X86_64/ChaCha20Cipher`, `X86_64/CtEqual`, `X86_64/RsaMont`, `X86_64/Sha256Shaext`, `X86_64/ShaBlocks` | rind's proofs, in `proofs/hol-light/`, `Rind/Aarch64/Sha256HwAsm.lean`, `Rind/X86_64/Mul4xProof.lean`, `Rind/X86_64/Mulx4xProof.lean`, `Rind/X86_64/Sqrx8xInternal.lean`, and `Rind/X86_64/Sqr8xInternal.lean`, checked against the bytes rind's build emits |
+| rind's own HOL Light proofs of its assembly | `Armv7/AesHw`, `Armv7/Curve25519`, `Armv7/GhashNeon`, `Armv7/GhashV8`, `Armv7/Poly1305Asm`, `Armv7/Sha256Entry`, `Armv7/Sha512Entry`, `X86_64/AesModesLow`, `X86_64/ChaCha20Cipher`, `X86_64/CtEqual`, `X86_64/RsaMont`, `X86_64/Sha256Shaext`, `X86_64/ShaBlocks` | rind's proofs in `proofs/hol-light/`, checked against the bytes rind's build emits |
+| rind's Lean proofs of the SHA-256 crypto-extension routine and the RSA 4x multiplication and 8x squaring routines | `Aarch64/Generated/Sha256Hw`, `X86_64/Generated/Mul4x`, `X86_64/Generated/Mulx4x`, `X86_64/Generated/Sqr8x`, `X86_64/Generated/Sqrx8x` | `admin/prove lean` derives the wrapper statements from the checked proofs, checks the wrappers' Rust, and checks the assembly against the bytes rind's build emits |
 
 Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 
-- `Aarch64`: `AesGcmModel`, `ChaCha20NeonModel`, `FunsExternal`, `PointSelectModel`, `Sha256x4Model`, `TypesExternal`
+- `Aarch64`: `AesGcmModel`, `ChaCha20NeonModel`, `FunsExternal`, `PointSelectModel`, `Sha256HwBinding`, `Sha256x4Model`, `TypesExternal`
 - `Armv7`: `FunsExternal`
 - `Der`: `FunsExternal`
 - `Mcu`: `Sha256IramModel`
 - `Portable`: `Compare`
 - `Rind`: `RistrettoSelect`
-- `X86_64`: `AeadDispatch`, `AesGcmModel`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `Sha256x8Model`, `SignatureBuffer`, `TypesExternal`, `XWingModel`
+- `X86_64`: `AeadDispatch`, `AesGcmModel`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `RsaMontBinding`, `Sha256x8Model`, `SignatureBuffer`, `TypesExternal`, `XWingModel`
 - `Xmd`: `Model`
 <!-- admin/ledger: end -->
 
@@ -878,7 +879,7 @@ none, do not.
   prologue and page walk, `Mul4xLoop` and `Mul4xOuter` the passes,
   `Mul4xSub`, `Mul4xTailAsm`, and `Mul4xFinal` the subtraction and the
   constant-time copy.
-  `Rind/X86_64/RsaMont.lean` restates it as `mul4x_spec`.
+  `Rind/X86_64/RsaMont.lean` proves `mul4x_spec` from `mul4x_spec_generated`.
 
 - `Rind/X86_64/Mulx4xProof.lean`: `bn_mulx4x_mont_correct`, the same of
   `low::x86_64::mont::bn_mulx4x_mont`, aws-lc's 4x Montgomery multiplication
@@ -890,7 +891,7 @@ none, do not.
   `Mulx4xLoop` and `Mulx4xPass` the passes, and `Mulx4xTail` and
   `Mulx4xFinal` the subtraction and the constant-time copy, over
   `Mul4xSub`'s selection.
-  `Rind/X86_64/RsaMont.lean` restates it as `mulx4x_spec`.
+  `Rind/X86_64/RsaMont.lean` proves `mulx4x_spec` from `mulx4x_spec_generated`.
 
 - `Rind/X86_64/Sqrx8xInternal.lean`: `bn_sqrx8x_mont_correct`, the same of
   the Montgomery square of `low::x86_64::mont::bn_sqrx8x_mont`, rind's copy
@@ -913,7 +914,7 @@ none, do not.
   `Sqrx8xMontHead`, `Sqrx8xMontTail`, `Sqrx8xMontFinal`, and
   `Sqrx8xMontProof` the routine around the call, its subtraction, and its
   constant-time copy.
-  `Rind/X86_64/RsaMont.lean` restates it as `sqrx8x_spec`.
+  `Rind/X86_64/RsaMont.lean` proves `sqrx8x_spec` from `sqrx8x_spec_generated`.
 
 - `Rind/X86_64/Sqr8xInternal.lean`: `bn_sqr8x_mont_correct`, the same of
   `low::x86_64::mont::bn_sqr8x_mont`, rind's copy of aws-lc's `bn_sqr8x_mont`
@@ -933,7 +934,7 @@ none, do not.
   cross products, `Sqr8xShift*` their doubling and the squares' sum,
   `Sqr8xRed*` the reduction, and `Sqr8xMontTail` and `Sqr8xMontProof` the
   routine around the call.
-  `Rind/X86_64/RsaMont.lean` restates it as `sqr8x_spec`.
+  `Rind/X86_64/RsaMont.lean` proves `sqr8x_spec` from `sqr8x_spec_generated`.
 
 - `Rind/X86_64/PolyHashAdProof.lean`: `poly_hash_ad_internal_correct`, that
   rind's copy of aws-lc's AAD hash `poly_hash_ad_internal`, laid out as
@@ -1561,9 +1562,8 @@ the finish's padding, `padded` and `ended`, gives FIPS 180-4's last blocks.
 `Rind/X86_64/ShaBlocks.lean` restates the one above of OpenSSL's AVX2
 routine as the axiom `sha256_compress_blocks_avx2_spec`.
 On aarch64, `Sha256Blocks` states only that the CPU has the crypto extension
-and rind's checks pass: `Rind/Aarch64/Sha256Hw.lean` restates the Lean proof
-above, in `Rind/Aarch64/Sha256HwAsm.lean`, as the axiom
-`sha256_block_data_order_hw_spec` about its opaque wrapper, and
+and rind's checks pass. `Rind/Aarch64/Sha256Hw.lean` proves
+`sha256_block_data_order_hw_spec` from the generated wrapper axiom, and
 `Rind/S2nSha256.lean` proves s2n-bignum's spec FIPS 180-4's block function.
 `Rind/<Arch>/HashAxioms.lean` checks the axioms each theorem rests on: those
 for SHA-256 on x86_64 and aarch64. Armv7 reuses the SHA-256 padding and
@@ -3069,7 +3069,7 @@ beyond Lean's own.
   X-Wing's construction, given ML-KEM-768's contracts.
 - `Rind/<Arch>/ShaBlocks.lean`: SHA-1 (except on armv7) and SHA-256's block
   functions, SHA-1's padded last blocks, and SHA-256's padded last blocks and
-  finish; `Rind/Aarch64/Sha256Hw.lean`, the axiom for aarch64's routine with
+  finish; `Rind/Aarch64/Sha256Hw.lean`, the wrapper theorem for aarch64's routine with
   the SHA-256 instructions, and `Rind/Aarch64/Sha256HwAsm.lean`, its Lean
   proof; `Rind/X86_64/Sha256Shaext.lean`, the axioms for
   x86_64's routines for the SHA extensions and the proof of the finish's
@@ -3236,8 +3236,15 @@ Beyond Lean's kernel:
   `admin/prove vg` checks against the CPU, and rind's extension of them in
   `verified-garbage/RindIsa/`, its semantics and its encoder, which `admin/prove
   vg` checks the same way and `admin/prove lean` against the bytes rind's
-  build emits, and the restatement of each such theorem as an axiom about the
-  Rust wrapper, under the composition rule.
+  Linux build emits.
+- For the wrapper axioms under `Generated/`, that the quoted Rust call runs
+  the byte-checked program with the binding's ABI and argument and result
+  layout. `Rind/AssemblyAxiom.lean` reads the checked theorem's entry and exit
+  conditions. The binding checks the stack, regions, and preserved registers
+  before dropping machine conditions, then substitutes the arguments and
+  result for the typed memory observations. `admin/prove lean` checks the
+  Rust text and compares the emitted declaration with the committed one on
+  every proof run, including when Lake reused the proof.
 - That rind's inline assembly is s2n-bignum's, aws-lc's, and Vale's object
   code, as for `benchmarks/verified.toml`'s other entries, except where a
   proof in `hol-light/` or a Lean proof above covers the bytes rind's build

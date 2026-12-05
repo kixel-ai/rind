@@ -1,0 +1,131 @@
+import Rind.AssemblyAxiom
+import Rind.Spec
+import Rind.X86_64.FunsExternal
+import Rind.X86_64.Mul4xProof
+import Rind.X86_64.Mulx4xProof
+import Rind.X86_64.Sqr8xInternal
+import Rind.X86_64.Sqrx8xInternal
+
+open Aeneas Aeneas.Std Rind.AssemblyAxiom VG VG.X86_64
+open rind.spec rind.x86_64.asm rind.x86_64.mul4x
+
+namespace rind.x86_64.montBinding
+
+/-!
+`admin/prove` checks which System V calls each wrapper makes and where its
+pointer and width arguments come from. Only `z` is mutable. Its borrow keeps
+it apart from the operands. The routine's own stack and the caller's
+`n0` word are distinct from the live caller buffers. The width and length
+assertions precede the calls. `sqr8x` leaves the third ABI argument unused.
+
+```rust
+fn mul4x(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64], n0: u64, adx: Option<HaveBmi2Adx>) {
+    let k = m.len();
+    assert!(k >= 8 && k.is_multiple_of(4) && z.len() == k && x.len() == k && y.len() == k);
+    let (z, x, y, m) = (z.as_mut_ptr(), x.as_ptr(), y.as_ptr(), m.as_ptr());
+    // SAFETY: `z`, `x`, `y`, and `m` are each `k` words, as each routine
+    // reads and writes for such a `k`, and each reads `n0` as one word. The
+    // token proves the CPU has the BMI2 and ADX `bn_mulx4x_mont` runs.
+    unsafe {
+        match adx {
+            Some(_) => asm_call!(unsafe extern "sysv64" bn_mulx4x_mont(z, x, y, m, &n0, k)),
+            None => asm_call!(unsafe extern "sysv64" bn_mul4x_mont(z, x, y, m, &n0, k)),
+        }
+    };
+}
+
+fn sqr8x(z: &mut [u64], x: &[u64], m: &[u64], n0: u64, adx: Option<HaveBmi2Adx>) {
+    let k = m.len();
+    assert!(k >= 8 && k.is_multiple_of(8) && z.len() == k && x.len() == k);
+    match adx {
+        // SAFETY: `z`, `x`, and `m` are each `k` words, as
+        // `bn_sqrx8x_mont` reads and writes for such a `k`, and it reads
+        // `n0` as one word. It runs `mulx`, `adcx`, and `adox`, which the
+        // token proves the CPU has.
+        Some(_) => unsafe {
+            asm_call!(unsafe extern "sysv64" bn_sqrx8x_mont(z.as_mut_ptr(), x.as_ptr(), 0, m.as_ptr(), &n0, k))
+        },
+        // SAFETY: as above, for `bn_sqr8x_mont`, which runs no `mulx`,
+        // `adcx`, or `adox`.
+        None => unsafe {
+            asm_call!(unsafe extern "sysv64" bn_sqr8x_mont(z.as_mut_ptr(), x.as_ptr(), 0, m.as_ptr(), &n0, k))
+        },
+    };
+}
+
+```
+-/
+
+def mul4xCall (z x y m : Slice U64) (n0 : U64) := low.x86_64.mont.mul4x z x y m n0 none
+
+def mulx4xCall (z x y m : Slice U64) (n0 : U64) (t : low.x86_64.cpu.HaveBmi2Adx) :=
+  low.x86_64.mont.mul4x z x y m n0 (some t)
+
+def sqr8xCall (z x m : Slice U64) (n0 : U64) := low.x86_64.mont.sqr8x z x m n0 none
+
+def sqrx8xCall (z x m : Slice U64) (n0 : U64) (t : low.x86_64.cpu.HaveBmi2Adx) :=
+  low.x86_64.mont.sqr8x z x m n0 (some t)
+
+def mul4xRun (s : S) (t : List Leak) (s' : S) : Prop := Exec I Rind.X86_64.Mul4x.prog s t s'
+def mulx4xRun (s : S) (t : List Leak) (s' : S) : Prop := Exec I Rind.X86_64.Mulx4x.prog s t s'
+def sqr8xRun (s : S) (t : List Leak) (s' : S) : Prop := Exec I Rind.X86_64.Sqr8xMont.prog s t s'
+def sqrx8xRun (s : S) (t : List Leak) (s' : S) : Prop := Exec I Rind.X86_64.Sqrx8xMont.prog s t s'
+
+private def abiBinding (z x m : Slice U64) (n0 : U64) (s s' : S) (r : Slice U64)
+    (y : Option (Slice U64)) (frameLen addressBits : Nat) (strictEnd : Bool) : Binding :=
+  let addr := s.vg.gpr
+  let sp := addr .rsp
+  let k := num s
+  let width := 8 * k
+  let offStack (p : Addr) (len : Nat) :=
+    p.toNat + len ≤ 2 ^ 64 ∧ (p.toNat + len ≤ sp.toNat - frameLen ∨ sp.toNat + 8 ≤ p.toNat)
+  let read (reg : Reg) (len : Nat) : Prop := (⟨addr reg, len⟩ : Region) ∈ s.vg.rd
+  let limbs (mem : Mem) (reg : Reg) := fun i => mem.readW (addr reg + BitVec.ofNat 64 i * 8#64) 64
+  let value (mem : Mem) (reg : Reg) : Nat := val (words mem (addr reg)) k
+  let arg (reg : Reg) (input : Slice U64) : Read :=
+    ⟨Nat, value s.vg.mem reg, val (limbs s.vg.mem reg) k, wordsNat input.val⟩
+  let extraEntry := match y with
+    | none => []
+    | some _ => [read .rdx width, offStack (addr .rdx) width]
+  let extraRead := match y with
+    | none => []
+    | some y => [arg .rdx y]
+  let extraLength := match y with
+    | none => []
+    | some y => [y.length = m.length]
+  { entry := [∃ rest, s.vg.wr = ⟨sp, 8⟩ :: rest ∧ ⟨addr .rdi, width⟩ ∈ rest,
+      read .rsi width, read .rcx width, read .r8 8, s.lo.toNat + frameLen ≤ sp.toNat,
+      sp.toNat + 8 ≤ 2 ^ addressBits, offStack (addr .rsi) width, offStack (addr .rcx) width,
+      offStack (addr .r8) 8, offStack (addr .rdi) width,
+      (addr .rdi).toNat + width ≤ (addr .rcx).toNat ∨ (addr .rcx).toNat + width ≤ (addr .rdi).toNat]
+        ++ extraEntry ++ (if strictEnd then [(addr .rcx).toNat + width < 2 ^ 64] else [])
+    frame := [∀ a, width ≤ (a - addr .rdi).toNat →
+      frameLen ≤ (a - (sp - BitVec.ofNat 64 frameLen)).toNat → s'.vg.mem a = s.vg.mem a,
+      (∀ reg ∈ [.rbx, .rbp, .rsp, .r12, .r13, .r14, .r15], s'.vg.gpr reg = addr reg) ∧
+        s'.vg.mem.readW sp 64 = s.vg.mem.readW sp 64 ∧
+        s'.vg.mxcsr.extractLsb' 6 10 = s.vg.mxcsr.extractLsb' 6 10,
+      s'.vg.gpr .rax = 1, s'.vg.wr = s.vg.wr, s'.vg.rd = s.vg.rd]
+    reads := [⟨Nat, k, (addr .r9).toNat, m.length⟩, arg .rsi x, arg .rcx m,
+      ⟨Nat, value s'.vg.mem .rdi, val (limbs s'.vg.mem .rdi) k, wordsNat r.val⟩,
+      ⟨Nat, (words s.vg.mem (addr .rcx) 0).toNat, (limbs s.vg.mem .rcx 0).toNat,
+        wordsNat m.val % 2 ^ 64⟩,
+      ⟨Nat, (s.vg.mem.readW (addr .r8) 64).toNat, (s.vg.mem.readW (addr .r8) 64).toNat, n0.val⟩]
+        ++ extraRead
+    lengths := [z.length = m.length, x.length = m.length] ++ extraLength
+    resultLengths := [r.length = m.length] }
+
+def mul4xBinding (z x y m : Slice U64) (n0 : U64) (s s' : S) (r : Slice U64) : Binding :=
+  abiBinding z x m n0 s s' r (some y) (8 * num s + 1104) 64 false
+
+def mulx4xBinding (z x y m : Slice U64) (n0 : U64) (_t : low.x86_64.cpu.HaveBmi2Adx)
+    (s s' : S) (r : Slice U64) : Binding :=
+  abiBinding z x m n0 s s' r (some y) (8 * num s + 248) 64 false
+
+def sqr8xBinding (z x m : Slice U64) (n0 : U64) (s s' : S) (r : Slice U64) : Binding :=
+  abiBinding z x m n0 s s' r none (48 * num s + 184) 63 true
+
+def sqrx8xBinding (z x m : Slice U64) (n0 : U64) (_t : low.x86_64.cpu.HaveBmi2Adx)
+    (s s' : S) (r : Slice U64) : Binding :=
+  abiBinding z x m n0 s s' r none (48 * num s + 184) 63 false
+
+end rind.x86_64.montBinding

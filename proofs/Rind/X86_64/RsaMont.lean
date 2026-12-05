@@ -1,3 +1,7 @@
+import Rind.X86_64.Generated.Mul4x
+import Rind.X86_64.Generated.Mulx4x
+import Rind.X86_64.Generated.Sqr8x
+import Rind.X86_64.Generated.Sqrx8x
 import Rind.X86_64.S2nBignum
 import Rind.RsaLemmas
 open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa
@@ -119,6 +123,11 @@ theorem nohw_result (z x y m : Slice U64) (n0 : U64) (hz : z.length = m.length)
   rw [hz] at hrl hr
   exact MontResult.of_inverse hargs hrl hr
 
+private theorem lowWordInverse {n w : Nat} (h : (n * w + 1) % 2 ^ 64 = 0) :
+    ((n % 2 ^ 64) * w + 1) % 2 ^ 64 = 0 := by
+  rw [← h]
+  exact (Nat.mod_modEq n (2 ^ 64)).mul_right w |>.add_right 1
+
 /-! ## aws-lc's `bn_mul4x_mont` -/
 
 /-- `bn_mul4x_mont_correct`, rind's Lean theorem in
@@ -137,14 +146,15 @@ stack holds, as Aeneas's model takes every call's frame to; `x`, `y`, and
 reference to the word `mul4x` passes, in its caller's frame above the
 stack pointer. `admin/prove lean` checks that the theorem's program is the
 Linux build's object; Apple's build assembles its own copy,
-`bn_mul4x_mont.apple.s`, which no check compares. The restatement, and that
-the wrapper passes the pointers and width the theorem names, are trusted. -/
+`bn_mul4x_mont.apple.s`, which no check compares. The binding checks the arguments against the Rust
+call. -/
 @[step]
-axiom mul4x_spec (z x y m : Slice U64) (n0 : U64) (hz : z.length = m.length)
+theorem mul4x_spec (z x y m : Slice U64) (n0 : U64) (hz : z.length = m.length)
     (hx : x.length = m.length) (hy : y.length = m.length) (h8 : 8 ≤ m.length) (h4 : m.length % 4 = 0)
     (hbig : m.length < 2 ^ 32) (hn0 : (wordsNat m.val * n0.val + 1) % 2 ^ 64 = 0)
     (hxm : wordsNat x.val < wordsNat m.val) :
-    low.x86_64.mont.mul4x z x y m n0 none ⦃ r => MontResult x.val y.val m.val r.val ⦄
+    low.x86_64.mont.mul4x z x y m n0 none ⦃ r => MontResult x.val y.val m.val r.val ⦄ :=
+  mul4x_spec_generated z x y m n0 hz hx hy h8 h4 hbig (lowWordInverse hn0) hxm
 
 /-- `bn_mulx4x_mont_correct`, rind's Lean theorem in
 `Rind/X86_64/Mulx4xProof.lean`, which the same build checks: the naked
@@ -160,14 +170,15 @@ Its hypotheses hold for every such call `mul4x` makes, as `mul4x_spec`'s
 do, but that the frame the routine owns is of up to `8k + 248` bytes below
 the stack pointer. `admin/prove lean` checks that the theorem's program is
 the Linux build's object; Apple's build assembles its own copy,
-`bn_mulx4x_mont.apple.s`, which no check compares. The restatement, and that
-the wrapper passes the pointers and width the theorem names, are trusted. -/
+`bn_mulx4x_mont.apple.s`, which no check compares. The binding checks the arguments against the Rust
+call. -/
 @[step]
-axiom mulx4x_spec (z x y m : Slice U64) (n0 : U64) (t : low.x86_64.cpu.HaveBmi2Adx)
+theorem mulx4x_spec (z x y m : Slice U64) (n0 : U64) (t : low.x86_64.cpu.HaveBmi2Adx)
     (hz : z.length = m.length) (hx : x.length = m.length) (hy : y.length = m.length) (h8 : 8 ≤ m.length)
     (h4 : m.length % 4 = 0) (hbig : m.length < 2 ^ 29) (hn0 : (wordsNat m.val * n0.val + 1) % 2 ^ 64 = 0)
     (hxm : wordsNat x.val < wordsNat m.val) :
-    low.x86_64.mont.mul4x z x y m n0 (some t) ⦃ r => MontResult x.val y.val m.val r.val ⦄
+    low.x86_64.mont.mul4x z x y m n0 (some t) ⦃ r => MontResult x.val y.val m.val r.val ⦄ :=
+  mulx4x_spec_generated z x y m n0 t hz hx hy h8 h4 hbig (lowWordInverse hn0) hxm
 
 /-- `mul4x` returns the Montgomery product of its arguments: by
 `mul4x_spec` without BMI2 and ADX and `mulx4x_spec` with them. -/
@@ -198,14 +209,15 @@ do, but that the frame the routine owns is of up to `48k + 184` bytes below
 the stack pointer, and that the stack pointer is below `2^63`, as every
 user-space stack on x86_64 is. `admin/prove lean` checks that the theorems'
 programs are the Linux build's objects; Apple's build assembles the same
-source, which no check compares. The restatement, and that the wrapper
-passes the pointers and width the theorem names, are trusted. -/
+source, which no check compares. The binding checks the arguments against the Rust
+call. -/
 @[step]
-axiom sqrx8x_spec (z x m : Slice U64) (n0 : U64) (t : low.x86_64.cpu.HaveBmi2Adx)
+theorem sqrx8x_spec (z x m : Slice U64) (n0 : U64) (t : low.x86_64.cpu.HaveBmi2Adx)
     (hz : z.length = m.length) (hx : x.length = m.length) (h8 : 8 ≤ m.length)
     (h8m : m.length % 8 = 0) (hbig : m.length < 2 ^ 29) (hn0 : (wordsNat m.val * n0.val + 1) % 2 ^ 64 = 0)
     (hxm : wordsNat x.val < wordsNat m.val) :
-    low.x86_64.mont.sqr8x z x m n0 (some t) ⦃ r => MontResult x.val x.val m.val r.val ⦄
+    low.x86_64.mont.sqr8x z x m n0 (some t) ⦃ r => MontResult x.val x.val m.val r.val ⦄ :=
+  sqrx8x_spec_generated z x m n0 t hz hx h8 h8m hbig (lowWordInverse hn0) hxm
 
 /-- `bn_sqr8x_mont_correct`, rind's Lean theorem in
 `Rind/X86_64/Sqr8xInternal.lean`, which the same build checks: the naked
@@ -220,14 +232,14 @@ bounds, and that `m` ends below the top of the address space, as no Rust
 slice's end is null.
 `admin/prove lean` checks that the theorems' programs are the Linux build's
 objects; Apple's build assembles the same source, which no check compares.
-The restatement, and that the wrapper passes the pointers and width the
-theorem names, are trusted. -/
+The binding checks the arguments against the Rust call. -/
 @[step]
-axiom sqr8x_spec (z x m : Slice U64) (n0 : U64)
+theorem sqr8x_spec (z x m : Slice U64) (n0 : U64)
     (hz : z.length = m.length) (hx : x.length = m.length) (h8 : 8 ≤ m.length)
     (h8m : m.length % 8 = 0) (hbig : m.length < 2 ^ 29) (hn0 : (wordsNat m.val * n0.val + 1) % 2 ^ 64 = 0)
     (hxm : wordsNat x.val < wordsNat m.val) :
-    low.x86_64.mont.sqr8x z x m n0 none ⦃ r => MontResult x.val x.val m.val r.val ⦄
+    low.x86_64.mont.sqr8x z x m n0 none ⦃ r => MontResult x.val x.val m.val r.val ⦄ :=
+  sqr8x_spec_generated z x m n0 hz hx h8 h8m hbig (lowWordInverse hn0) hxm
 
 /-- `sqr8x` returns the Montgomery square of its argument: by `sqrx8x_spec`
 with BMI2 and ADX, and by `sqr8x_spec` without them. -/

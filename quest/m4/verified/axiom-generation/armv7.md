@@ -8,7 +8,7 @@ Every axiom in `proofs/Rind/Armv7/` that cites one of rind's HOL Light proofs in
 
 - **AArch32 vocabulary.** These proofs run on the fork's AArch32 model, so the generator needs AArch32's machine conjuncts (`PC`, `SP`, `LR`, the AAPCS argument registers), plus whatever vocabulary their statements use beyond the 64-bit ones.
 - **`CtEqual`.** `admin/prove` builds armv7's module by renaming x86_64's. Generate armv7's own axioms from armv7's compare theorems, as [aarch64's quest](/quest/m4/verified/axiom-generation/aarch64.md) does.
-- **Later port.** [m5's port](/quest/m5/verified/hol-light-to-lean.md) later moves these proofs to Lean, and their axioms to [the Lean sources generator](/quest/m4/verified/axiom-generation/lean-sources.md). Until then they are HOL Light theorems, and this quest covers them so the epic leaves no hand restatement behind.
+- **Later port.** [m5's port](/quest/m5/verified/hol-light-to-lean.md) later moves these proofs to Lean, and their axioms to [the Lean sources generator](/proofs/README.md#trust-base). Until then they are HOL Light theorems, and this quest covers them so the epic leaves no hand restatement behind.
 
 ## Required
 

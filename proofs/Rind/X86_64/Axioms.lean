@@ -1469,11 +1469,11 @@ change to the trust base.
  bignum_ksqr_16_32_spec,
  bignum_ksqr_32_64_spec,
  bignum_optsub_spec,
- mul4x_spec,
- mulx4x_spec,
+ mul4x_spec_generated,
+ mulx4x_spec_generated,
  nohw_spec,
- sqr8x_spec,
- sqrx8x_spec] -/
+ sqr8x_spec_generated,
+ sqrx8x_spec_generated] -/
 #guard_msgs in
 #print axioms mont_products
 

@@ -1,0 +1,26 @@
+import Rind.Aarch64.Sha256HwBinding
+
+open VG VG.AArch64 Rind.AArch64.Sha256Hw rind.spec
+open rind.aarch64.sha256hw
+
+/-- Weaken the actual postcondition so it additionally permits writes into the shared block slice. -/
+structure LoosePost (s s' : Rind.AArch64.State) : Prop where
+  state : words8 s'.vg.mem (s.vg.gpr .x0) =
+    s2n.hashBlocks (msgs s.vg.mem (s.vg.gpr .x1)) (words8 s.vg.mem (s.vg.gpr .x0)) (s.vg.gpr .x2).toNat
+  mem : ∀ a, ¬ (stateR s).Contains a 1 → ¬ (frameR s).Contains a 1 →
+    ¬ (dataR s).Contains a 1 → s'.vg.mem a = s.vg.mem a
+  abi : VG.AArch64.abiPreserved s.vg s'.vg
+  x29 : s'.x29 = s.x29
+
+theorem looseFrame :
+    (∀ s, Pre s → ∃ t s', Exec Rind.AArch64.isa prog s t s' ∧ LoosePost s s') ∧
+      ConstantTime Rind.AArch64.isa Pre Pub prog ∧ ∃ s, Pre s := by
+  obtain ⟨functional, ct, witness⟩ := sha256_block_data_order_hw_correct
+  refine ⟨?_, ct, witness⟩
+  intro s pre
+  obtain ⟨t, s', run, post⟩ := functional s pre
+  exact ⟨t, s', run, post.state, fun a h₁ h₂ _ => post.mem a h₁ h₂, post.abi, post.x29⟩
+
+#assembly_axiom "../.tmp/prove/assembly-axioms/loose-frame.lean"
+  "Rind.Aarch64.Sha256HwBinding" "rejected"
+  looseFrame rind.aarch64.sha256hw.execution rind.aarch64.sha256hw.wrapperCall rind.aarch64.sha256hw.binding
