@@ -5050,7 +5050,6 @@ dependencies = [
  "libcrux-kem 0.0.10",
  "libcrux-macros 0.0.4",
  "libcrux-p256 0.0.10",
- "libcrux-poly1305 0.0.8",
  "matter-crypto",
  "md-5",
  "ml-dsa",
