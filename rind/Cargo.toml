@@ -122,10 +122,10 @@ libcrux-curve25519 = "0.0.10"
 libcrux-ed25519 = "0.0.11"
 libcrux-p256 = { version = "0.0.10", features = ["expose-hacl"] }
 # HPKE, which aws-lc-rs does not expose either; `hazmat` reads its private keys.
-hpke-rs = { version = "0.8", default-features = false, features = ["hazmat", "rustcrypto", "std"] }
-# draft-ietf-hpke-pq's KEMs, over RustCrypto's `ml-kem` and `x-wing`: hpke-rs
-# derives their keys by an older draft.
-hpke = { version = "0.15", default-features = false, features = ["aes", "alloc", "chacha", "getrandom", "hkdfsha2", "mlkem", "x25519"] }
+# Its libcrux backend runs draft-ietf-hpke-pq's KEMs; `hpke-rs-crypto` names
+# the backend trait.
+hpke-rs = { version = "0.8", default-features = false, features = ["draft-ietf-hpke-pq", "hazmat", "libcrux", "rustcrypto", "std"] }
+hpke-rs-crypto = "0.8"
 # X-Wing, which aws-lc-rs lacks: libcrux's, whose crate follows draft 06, and
 # RustCrypto's. Neither draws the randomness a test fixes, so the tests call
 # their deterministic forms; `x-wing`'s is a public function that its

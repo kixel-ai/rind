@@ -263,6 +263,7 @@ impl Decap {
 impl PrivateKey {
     /// Generates a key for `kem` from the system random source.
     pub fn generate(kem: &'static Kem) -> Result<Self, Error> {
+        let _entry = low::Entry::new_secret();
         let key = match &kem.kind {
             KemKind::Dh(dh) => Decap::Dh(
                 agreement::PrivateKey::generate(dh.agreement)?,
@@ -333,6 +334,7 @@ impl PrivateKey {
     /// unless it is from 1 to n - 1; ML-KEM's 64-byte seed, `d || z`; or
     /// MLKEM768-X25519's 32-byte seed.
     pub fn from_bytes(kem: &'static Kem, bytes: &[u8]) -> Result<Self, Error> {
+        let _entry = low::Entry::new_secret();
         let key = match &kem.kind {
             KemKind::Dh(dh) => Decap::Dh(
                 agreement::PrivateKey::from_scalar(dh.agreement, bytes)?,
@@ -780,11 +782,14 @@ impl Recipient {
     /// Decapsulates `enc` with `private_key` and derives the sender's context
     /// from it for `suite` and `info`, as RFC 9180's `SetupBaseR` does.
     ///
-    /// Fails with [`Error::KeyRejected`] when `enc` is not a public key of
-    /// the key's KEM, or X25519 agreement with it gives all zeroes. Beside
-    /// what [`PublicKey::new`] parses, `enc` may be a compressed or hybrid
-    /// NIST point, as aws-lc-rs takes one, which the key schedule hashes as
-    /// sent.
+    /// For a DHKEM, fails with [`Error::KeyRejected`] when `enc` is not a
+    /// public key of the key's KEM, or X25519 agreement with it gives all
+    /// zeroes. Beside what [`PublicKey::new`] parses, `enc` may be a
+    /// compressed or hybrid NIST point, as aws-lc-rs takes one, which the key
+    /// schedule hashes as sent. For a post-quantum KEM, `enc` is a ciphertext,
+    /// refused only at the wrong length: implicit rejection decapsulates any
+    /// other to an unrelated secret, so a tampered one fails at the first
+    /// [`Self::open_in_place`].
     pub fn new(
         suite: Suite,
         private_key: &PrivateKey,
@@ -1933,9 +1938,8 @@ mod tests {
         tests
     }
 
-    /// Wycheproof's HPKE files: X25519's, and C2SP/wycheproof#273's
-    /// draft-ietf-hpke-pq-05 ML-KEM files.
-    /// Each KEM's encap, decrypt, and sequence files.
+    /// Each KEM's Wycheproof encap, decrypt, and sequence files: X25519's,
+    /// and C2SP/wycheproof#273's draft-ietf-hpke-pq-05 ML-KEM ones.
     const WYCHEPROOF: [(&Kem, [&str; 3]); 4] = [
         (
             &DHKEM_X25519_HKDF_SHA256,
