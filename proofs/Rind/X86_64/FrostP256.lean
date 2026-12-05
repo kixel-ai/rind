@@ -1,4 +1,4 @@
-import Rind.X86_64.FrostGroup
+import Rind.X86_64.FrostApi
 import Rind.X86_64.OprfP256
 open Aeneas Aeneas.Std Result rind.spec rind.spec.frost rind.spec.xmd
 
@@ -470,5 +470,107 @@ noncomputable def lawful (h : Runs) (h64 : System.Platform.numBits = 64) (sha : 
   public_mul_base_add := public_mul_base_add h
   public_mul_sum := public_mul_sum h
   identifier_new := identifier_new h
+
+/-! ## The public API -/
+
+open Frost (PkRep ComRep PackRep Sorted ShareRep NoncesRep SigShareRep VssRep VssOk SigOk AggPost IdRep)
+
+/-- `SigningPackage::new`: the package of section 5.2's signers for the
+group key `P`, sorting their commitments `l` by identifier, the order of
+section 4.3's commitment list. -/
+theorem package_new (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks)
+    (P : suite.E) (pk : high.frost.PublicKey) (hpk : PkRep suite .P256Sha256 P pk)
+    (l : List (Nat × suite.E × suite.E)) (cs : Slice high.frost.Commitments)
+    (hcs : List.Forall₂ (ComRep suite .P256Sha256) l cs.val) (msg : Slice U8) (hm : msg.length ≤ 2 ^ 33) :
+    high.frost.SigningPackage.new pk cs msg ⦃ r =>
+      (l.length = 0 ∨ 65535 < l.length → r = .Err .WrongLength) ∧
+      (0 < l.length → l.length ≤ 65535 → ¬(l.map (·.1)).Nodup →
+        r = .Err (.KeyRejected .DuplicateIdentifier)) ∧
+      (0 < l.length → l.length ≤ 65535 → (l.map (·.1)).Nodup →
+        Sorted suite (l.mergeSort fun a b => decide (a.1 ≤ b.1)) ∧
+        (suite.groupCommitment P (l.mergeSort fun a b => decide (a.1 ≤ b.1)) msg.val = 0 →
+          r = .Err (.KeyRejected high.frost.IDENTITY_ERROR)) ∧
+        (suite.groupCommitment P (l.mergeSort fun a b => decide (a.1 ≤ b.1)) msg.val ≠ 0 →
+          ∃ p, r = .Ok p ∧ PackRep suite .P256Sha256 P (l.mergeSort fun a b => decide (a.1 ≤ b.1)) msg.val p)) ⦄ := by
+  apply Frost.new_spec h (lawful h h64 sha) <;> first | rfl | decide | assumption | exact fun _ => rfl
+
+/-- `SigningNonces::sign`: section 5.2's `sign` with participant `i`'s
+share `sk` and the nonces `d` and `e` it committed to, if the package has at
+least the threshold `t` of signers. -/
+theorem sign (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks) (held : low.entry.Entry.assert_held = ok ())
+    (i sk : Nat) (P : suite.E) (t d e : Nat) (n : high.frost.SigningNonces) (hn : NoncesRep suite .P256Sha256 i sk P d e n)
+    (share : high.frost.SigningShare) (hs : ShareRep suite .P256Sha256 i sk P t share)
+    (l : List (Nat × suite.E × suite.E)) (msg : List U8) (p : high.frost.SigningPackage)
+    (hp : PackRep suite .P256Sha256 P l msg p) (hsort : Sorted suite l) :
+    high.frost.SigningNonces.sign n share p ⦃ r =>
+      (l.length < t → r = .Err .WrongLength) ∧
+      (t ≤ l.length →
+        (i ∉ l.map (·.1) → r = .Err (.KeyRejected .UnknownIdentifier)) ∧
+        (i ∈ l.map (·.1) → (i, d • suite.generator, e • suite.generator) ∉ l →
+          r = .Err (.KeyRejected .MismatchedCommitments)) ∧
+        ((i, d • suite.generator, e • suite.generator) ∈ l →
+          ∃ z s, suite.sign i sk P d e msg l = some z ∧ r = .Ok s ∧ SigShareRep suite .P256Sha256 i z s)) ⦄ := by
+  apply Frost.sign_spec h held (lawful h h64 sha) <;> first | rfl | decide | assumption | exact fun _ => rfl
+
+/-- `SigningPackage::verify_share`: section 5.4's `verify_signature_share`
+of participant `i`'s share `z`, whose public key share the VSS commitment
+`Cs` of the package's group key gives. -/
+theorem verify_share (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks) (P : suite.E) (l : List (Nat × suite.E × suite.E))
+    (msg : List U8) (p : high.frost.SigningPackage) (hp : PackRep suite .P256Sha256 P l msg p) (hsort : Sorted suite l)
+    (i z : Nat) (share : high.frost.SignatureShare) (hs : SigShareRep suite .P256Sha256 i z share)
+    (Cs : List suite.E) (v : high.frost.VssCommitment) (hv : VssRep suite .P256Sha256 Cs v) :
+    high.frost.SigningPackage.verify_share p share v ⦃ r =>
+      (Cs.headD 0 ≠ P → r = .Err (.KeyRejected .MismatchedPublicKey)) ∧
+      (Cs.headD 0 = P →
+        (i ∉ l.map (·.1) → r = .Err (.KeyRejected .UnknownIdentifier)) ∧
+        (∀ c ∈ l, c.1 = i →
+          (suite.publicShare Cs i ≠ 0 ∧ c.2.1 + ((suite.bindingFactors P l msg).lookup i).getD 0 • c.2.2 ≠ 0 ∧
+              suite.verifyShare i (suite.publicShare Cs i) c.2.1 c.2.2 z P l msg → r = .Ok ()) ∧
+          (¬ (suite.publicShare Cs i ≠ 0 ∧ c.2.1 + ((suite.bindingFactors P l msg).lookup i).getD 0 • c.2.2 ≠ 0 ∧
+              suite.verifyShare i (suite.publicShare Cs i) c.2.1 c.2.2 z P l msg) → r = .Err .BadSignature))) ⦄ := by
+  apply Frost.verify_share_spec h (lawful h h64 sha) <;> first | rfl | decide | assumption | exact fun _ => rfl
+
+/-- `SigningPackage::aggregate`: section 5.3's `aggregate` of the shares
+`zs`, `(identifier, z)` pairs, if they name the package's signers. -/
+theorem aggregate (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks) (P : suite.E) (l : List (Nat × suite.E × suite.E))
+    (msg : List U8) (p : high.frost.SigningPackage) (hp : PackRep suite .P256Sha256 P l msg p) (hsort : Sorted suite l)
+    (zs : List (Nat × Nat)) (shares : Slice high.frost.SignatureShare)
+    (hsh : List.Forall₂ (fun iz s => SigShareRep suite .P256Sha256 iz.1 iz.2 s) zs shares.val) :
+    high.frost.SigningPackage.aggregate p shares ⦃ r =>
+      (zs.length ≠ l.length → r = .Err .WrongLength) ∧ (zs.length = l.length → AggPost suite P l msg zs r) ⦄ := by
+  apply Frost.aggregate_spec h (lawful h h64 sha) <;> first | rfl | decide | assumption | exact fun _ => rfl
+
+/-- `PublicKey::verify` on a prime-order suite: Appendix B's
+`prime_order_verify` of the signature's encoding. -/
+theorem verify (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks) (P : suite.E)
+    (pk : high.frost.PublicKey) (hpk : PkRep suite .P256Sha256 P pk) (msg sig : Slice U8) (hm : msg.length ≤ 2 ^ 33) :
+    high.frost.PublicKey.verify pk msg sig ⦃ r =>
+      (SigOk suite msg.val sig.val P → r = .Ok ()) ∧ (¬ SigOk suite msg.val sig.val P → r = .Err .BadSignature) ⦄ := by
+  apply Frost.verify_spec h (lawful h h64 sha) <;> first | rfl | decide | assumption | exact fun _ => rfl
+
+/-- `PublicKey::new`: section 6's `DeserializeElement` of the bytes. -/
+theorem public_key_new (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks) (bytes : Slice U8) :
+    high.frost.PublicKey.new { id := .P256Sha256 } bytes ⦃ r =>
+      (∀ P, suite.deserialize bytes.val = some P → ∃ pk, r = .Ok pk ∧ PkRep suite .P256Sha256 P pk) ∧
+      (suite.deserialize bytes.val = none → ∃ e, r = .Err e) ⦄ := by
+  apply Frost.public_key_new_spec h (lawful h h64 sha) <;> first | rfl | decide | assumption | exact fun _ => rfl
+
+/-- `VssCommitment::new`: the VSS commitment the bytes encode, as Appendix
+C.2's `vss_verify` takes it. -/
+theorem vss_new (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks) (bytes : Slice U8) :
+    high.frost.VssCommitment.new { id := .P256Sha256 } bytes ⦃ r =>
+      (VssOk suite bytes.val → ∃ v Cs, r = .Ok v ∧ VssRep suite .P256Sha256 Cs v ∧ v.bytes.val = bytes.val) ∧
+      (¬ VssOk suite bytes.val → ∃ e, r = .Err e) ⦄ := by
+  apply Frost.vss_new_spec h (lawful h h64 sha) <;> first | rfl | decide | assumption | exact fun _ => rfl
+
+/-- `SigningShare::from_scalar`: participant `i`'s signing share, if the
+scalar passes Appendix C.2's `vss_verify` against the VSS commitment. -/
+theorem from_scalar (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks) (Cs : List suite.E) (v : high.frost.VssCommitment)
+    (hv : VssRep suite .P256Sha256 Cs v) (i : Nat) (id : high.frost.Identifier) (hid : IdRep suite .P256Sha256 i id) (scalar : Slice U8) :
+    high.frost.SigningShare.from_scalar id scalar v ⦃ r =>
+      (∀ sk, suite.deserializeScalar scalar.val = some sk → sk ≠ 0 → suite.vssVerify i sk Cs →
+        ∃ share, r = .Ok share ∧ ShareRep suite .P256Sha256 i sk (Cs.headD 0) Cs.length share) ∧
+      ((¬ ∃ sk, suite.deserializeScalar scalar.val = some sk ∧ sk ≠ 0 ∧ suite.vssVerify i sk Cs) → ∃ e, r = .Err e) ⦄ := by
+  apply Frost.from_scalar_spec h (lawful h h64 sha) <;> first | rfl | decide | assumption | exact fun _ => rfl
 
 end rind.x86_64.FrostP256

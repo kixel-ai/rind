@@ -442,4 +442,155 @@ theorem new_spec (h : Runs) (L : Lawful inst S sid) (hle : S.littleEndian = deci
   cases sid <;> exact WP.spec_mono hw (fun r hr' => ⟨fun h => by omega, fun _ _ h => absurd hn h,
     fun _ _ _ => ⟨sorted_mergeSort l hn, hr'⟩⟩)
 
+/-! ## Keys, VSS commitments and signatures -/
+
+theorem from_slice_self {α : Type} {n : Usize} (a : Std.Array α n) (s : Slice α) (hs : s.val = a.val) :
+    Std.Array.from_slice a s = a :=
+  Std.Array.ext _ _ ((Std.Array.from_slice_val _ _ (by rw [hs]; exact a.property)).trans hs)
+
+/-- `PublicKey::new`: section 6's `DeserializeElement` of the bytes. -/
+theorem public_key_new_spec (h : Runs) (L : Lawful inst S sid) (bytes : Slice U8)
+    (hdisp : (match (generalizing := false) sid with
+      | .Ed25519Sha512 => high.frost.decode_element
+          high.frost.Ed25519.Insts.RindHighFrostGroupScalarPointSha512Context bytes
+      | .Ristretto255Sha512 => high.frost.decode_element
+          high.frost.Ristretto255.Insts.RindHighFrostGroupScalarElementSha512Context bytes
+      | .P256Sha256 => high.frost.decode_element
+          high.frost.P256.Insts.RindHighFrostGroupScalarPointSha256Context bytes) =
+      high.frost.decode_element inst bytes) :
+    high.frost.PublicKey.new { id := sid } bytes ⦃ r =>
+      (∀ P, S.deserialize bytes.val = some P → ∃ pk, r = .Ok pk ∧ PkRep S sid P pk) ∧
+      (S.deserialize bytes.val = none → ∃ e, r = .Err e) ⦄ := by
+  unfold high.frost.PublicKey.new
+  step with new_public_spec h
+  cases sid <;> simp only at hdisp <;> simp only [hdisp] <;>
+  · apply WP.spec_bind (decode_element_spec L bytes)
+    intro r hr
+    by_cases hl : bytes.length = L.elementLen.val
+    · rw [if_pos hl] at hr
+      cases hd : S.deserialize bytes.val with
+      | none =>
+        rw [hd] at hr
+        subst hr
+        simp [core.result.Result.Insts.CoreOpsTry.branch,
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from]
+      | some P =>
+        rw [hd] at hr
+        obtain ⟨b, rfl, hb, hP⟩ := hr
+        simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+        apply (WP.spec_ok _).2
+        exact ⟨fun Q hQ => ⟨_, rfl, rfl, by rw [Option.some.inj hQ.symm]; exact hb,
+          by rw [Option.some.inj hQ.symm]; exact hP⟩, fun h => by simp at h⟩
+    · rw [if_neg hl] at hr
+      subst hr
+      have hn : S.deserialize bytes.val = none := by
+        cases hd : S.deserialize bytes.val with
+        | none => rfl
+        | some P =>
+          have := congrArg List.length (L.deserialize_serialize _ _ hd).1
+          rw [L.serialize_len] at this
+          exact absurd (by simpa [Slice.length] using this.symm) hl
+      simp [core.result.Result.Insts.CoreOpsTry.branch,
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from, hn]
+
+/-- `VssCommitment::new`: the VSS commitment the bytes encode, as Appendix
+C.2's `vss_verify` takes it. -/
+theorem vss_new_spec (h : Runs) (L : Lawful inst S sid) (bytes : Slice U8)
+    (hdisp : (match (generalizing := false) sid with
+      | .Ed25519Sha512 => high.frost.VssCommitment.load
+          high.frost.Ed25519.Insts.RindHighFrostGroupScalarPointSha512Context bytes
+      | .Ristretto255Sha512 => high.frost.VssCommitment.load
+          high.frost.Ristretto255.Insts.RindHighFrostGroupScalarElementSha512Context bytes
+      | .P256Sha256 => high.frost.VssCommitment.load
+          high.frost.P256.Insts.RindHighFrostGroupScalarPointSha256Context bytes) =
+      high.frost.VssCommitment.load inst bytes) :
+    high.frost.VssCommitment.new { id := sid } bytes ⦃ r =>
+      (VssOk S bytes.val → ∃ v Cs, r = .Ok v ∧ VssRep S sid Cs v ∧ v.bytes.val = bytes.val) ∧
+      (¬ VssOk S bytes.val → ∃ e, r = .Err e) ⦄ := by
+  unfold high.frost.VssCommitment.new
+  step with new_public_spec h
+  cases sid <;> simp only at hdisp <;> simp only [hdisp] <;> exact load_spec L bytes
+
+/-- `SigningShare::from_scalar`: participant `i`'s signing share, if the
+scalar passes Appendix C.2's `vss_verify` against the VSS commitment. -/
+theorem from_scalar_spec (h : Runs) (L : Lawful inst S sid) (Cs : List S.E) (v : high.frost.VssCommitment)
+    (hv : VssRep S sid Cs v) (i : Nat) (id : high.frost.Identifier) (hid : IdRep S sid i id) (scalar : Slice U8)
+    (hdisp : ∀ secret, (match (generalizing := false) sid with
+      | .Ed25519Sha512 => high.frost.SigningShare.check
+          high.frost.Ed25519.Insts.RindHighFrostGroupScalarPointSha512Context id secret v
+      | .Ristretto255Sha512 => high.frost.SigningShare.check
+          high.frost.Ristretto255.Insts.RindHighFrostGroupScalarElementSha512Context id secret v
+      | .P256Sha256 => high.frost.SigningShare.check
+          high.frost.P256.Insts.RindHighFrostGroupScalarPointSha256Context id secret v) =
+      high.frost.SigningShare.check inst id secret v) :
+    high.frost.SigningShare.from_scalar id scalar v ⦃ r =>
+      (∀ sk, S.deserializeScalar scalar.val = some sk → sk ≠ 0 → S.vssVerify i sk Cs →
+        ∃ share, r = .Ok share ∧ ShareRep S sid i sk (Cs.headD 0) Cs.length share) ∧
+      ((¬ ∃ sk, S.deserializeScalar scalar.val = some sk ∧ sk ≠ 0 ∧ S.vssVerify i sk Cs) → ∃ e, r = .Err e) ⦄ := by
+  unfold high.frost.SigningShare.from_scalar
+  step with new_secret_spec h
+  simp only [high.frost.Identifier.impl.suite, high.frost.VssCommitment.impl.suite, hid.1, hv.1, suite_id,
+    bind_ok, suite_ne, ne_eq, not_true_eq_false, decide_false, Bool.false_eq_true, ↓reduceIte]
+  step with try_from_shared_spec' 32#usize scalar as ⟨r2, hr2⟩
+  by_cases hl : scalar.length = 32
+  · rw [if_pos hl] at hr2
+    obtain ⟨a, rfl, ha⟩ := hr2
+    step as ⟨s2, back, hs2, hback⟩
+    subst hback
+    simp only [low.ct.secret_slice, bind_ok, from_slice_self a s2 hs2]
+    have hd : S.deserializeScalar scalar.val = S.deserializeScalar a.val := by rw [ha]
+    rw [hd]
+    cases sid <;> simp only at hdisp <;> simp only [hdisp] <;>
+    · step with check_spec L Cs v hv i id hid a as ⟨r, hr⟩
+      by_cases hok : ∃ sk, S.deserializeScalar a.val = some sk ∧ sk ≠ 0 ∧ S.vssVerify i sk Cs
+      · obtain ⟨sk, hsk, hsk0, hvv⟩ := hok
+        have hr' := hr.2 ⟨sk, hsk, hsk0, hvv⟩
+        subst hr'
+        simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, high.frost.VssCommitment.impl.public_key,
+          high.frost.VssCommitment.impl.min_signers]
+        apply (WP.spec_ok _).2
+        refine ⟨fun sk' hsk' _ _ => ?_, fun hn => absurd ⟨sk, hsk, hsk0, hvv⟩ hn⟩
+        rw [hsk] at hsk'
+        cases hsk'
+        exact ⟨_, rfl, rfl, hid, (serialize_of_deserializeScalar hsk).1.symm, (serialize_of_deserializeScalar hsk).2,
+          hv.2.2.2.2.2.2, hv.2.2.2.2.2.1⟩
+      · cases r with
+        | Ok u =>
+          exact absurd (hr.1 (by cases u; rfl)) hok
+        | Err e =>
+          simp [core.result.Result.Insts.CoreOpsTry.branch,
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from]
+          exact fun sk hsk hsk0 hvv => hok ⟨sk, hsk, hsk0, hvv⟩
+  · rw [if_neg hl] at hr2
+    obtain ⟨e, rfl⟩ := hr2
+    have hn : ∀ sk, S.deserializeScalar scalar.val ≠ some sk := by
+      intro sk hsk
+      unfold Suite.deserializeScalar at hsk
+      split_ifs at hsk with hc
+      exact hl (by simpa [Slice.length] using hc.1)
+    simp only [error.Error.Insts.CoreConvertFromKeyFormatError.from, bind_ok]
+    apply (WP.spec_ok _).2
+    exact ⟨fun sk hsk => absurd hsk (hn sk), fun _ => ⟨_, rfl⟩⟩
+
+/-- `PublicKey::verify` on a prime-order suite: Appendix B's
+`prime_order_verify` of the signature's encoding. -/
+theorem verify_spec (h : Runs) (L : Lawful inst S sid) (hne : sid ≠ .Ed25519Sha512) (P : S.E)
+    (pk : high.frost.PublicKey) (hpk : PkRep S sid P pk) (msg sig : Slice U8) (hm : msg.length ≤ 2 ^ 33)
+    (hdisp : (match (generalizing := false) sid with
+      | .Ed25519Sha512 => high.frost.PublicKey.verify_prime_order
+          high.frost.Ed25519.Insts.RindHighFrostGroupScalarPointSha512Context pk msg sig
+      | .Ristretto255Sha512 => high.frost.PublicKey.verify_prime_order
+          high.frost.Ristretto255.Insts.RindHighFrostGroupScalarElementSha512Context pk msg sig
+      | .P256Sha256 => high.frost.PublicKey.verify_prime_order
+          high.frost.P256.Insts.RindHighFrostGroupScalarPointSha256Context pk msg sig) =
+      high.frost.PublicKey.verify_prime_order inst pk msg sig) :
+    high.frost.PublicKey.verify pk msg sig ⦃ r =>
+      (SigOk S msg.val sig.val P → r = .Ok ()) ∧ (¬ SigOk S msg.val sig.val P → r = .Err .BadSignature) ⦄ := by
+  unfold high.frost.PublicKey.verify
+  step with new_public_spec h
+  simp only [high.frost.PublicKey.impl.suite, hpk.1, suite_id, bind_ok]
+  cases sid
+  · exact absurd rfl hne
+  all_goals simp only at hdisp; simp only [hdisp]; exact verify_prime_order_spec L P pk hpk.2.1 hpk.2.2 msg sig hm
+
 end rind.x86_64.Frost
