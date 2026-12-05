@@ -771,6 +771,14 @@ mod tests {
         );
         assert_eq!(HaveSve2::check().is_some(), available!("sve2"));
         assert_eq!(features() & SB != 0, available!("sb"));
+        #[cfg(rind_cpu_disable)]
+        assert_eq!(
+            crate::cpu::routines(),
+            crate::cpu::Routines {
+                sha3: available!("sha3"),
+                keccak_sha3: cfg!(target_vendor = "apple") && available!("sha3"),
+            }
+        );
     }
 
     // CI runs the aarch64 suite on a CPU with the crypto extension, then
@@ -783,6 +791,8 @@ mod tests {
         }
         if let Some(expected) = std::env::var_os("RIND_TEST_ARM_SHA3") {
             assert_eq!(HaveSha3::check().is_some(), expected == "1");
+            #[cfg(rind_cpu_disable)]
+            assert_eq!(crate::cpu::routines().sha3, expected == "1");
         }
         if let Some(expected) = std::env::var_os("RIND_TEST_ARM_WIDE_MUL") {
             assert_eq!(wide_multiplier(), expected == "1");
@@ -1046,6 +1056,7 @@ mod tests {
         if features() & DIT == 0 {
             // Nothing to hold, and nothing to read DIT with.
             drop(crate::cpu::Dit::hold());
+            crate::test::skipped("needs DIT");
             return;
         }
         // SAFETY: this core has DIT. Cleared, so only the guard can set it.

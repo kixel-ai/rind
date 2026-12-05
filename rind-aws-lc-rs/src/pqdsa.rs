@@ -520,9 +520,11 @@ fn parses_as_other_private_key(pkcs8: &[u8]) -> bool {
     match oid {
         // RFC 8410 Ed25519.
         [0x2b, 0x65, 0x70] => rind::ed25519::KeyPair::from_pkcs8(document).is_ok(),
-        // RFC 8410 X25519 uses the regular provider in both builds.
+        // RFC 8410 X25519, which the module leaves out, so with `fips` the
+        // probe parses in rind, where the adapter's X25519 runs too.
         [0x2b, 0x65, 0x6e] => {
-            ::rind::agreement::PrivateKey::from_pkcs8(&::rind::agreement::X25519, document).is_ok()
+            ::rind::agreement::PrivateKey::from_pkcs8(&::rind::agreement::X25519, document)
+                .is_ok()
         }
         // RFC 5480 `id-ecPublicKey`.
         [0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01] => ec_private_key(document),
@@ -568,7 +570,8 @@ fn rsa_pss_private_key(pkcs8: &[u8]) -> bool {
     if !pss_parameters_ok(parts.parameters) {
         return false;
     }
-    rind::rsa::KeyPair::from_pkcs1(parts.private_key).is_ok()
+    // In rind with `fips` too, as in `rsa_private_key`.
+    ::rind::rsa::KeyPair::from_pkcs1(parts.private_key).is_ok()
         || unbacked_rsa_size(parts.private_key)
 }
 
@@ -615,20 +618,21 @@ fn rsa_private_key(pkcs8: &[u8]) -> bool {
     if parts.has_public_key || parts.parameters != [0x05, 0x00] {
         return false;
     }
-    rind::rsa::KeyPair::from_pkcs8(pkcs8).is_ok() || unbacked_rsa_size(parts.private_key)
+    // This asks how aws-lc parses, not what the module approves, so with
+    // `fips` it runs in rind: rind-fips refuses a modulus of an odd number
+    // of bits, which aws-lc parses.
+    ::rind::rsa::KeyPair::from_pkcs8(pkcs8).is_ok() || unbacked_rsa_size(parts.private_key)
 }
 
-/// Whether a two-prime PKCS#1 `RSAPrivateKey` is outside the provider's
-/// signing sizes and still parses in aws-lc: its framing, and
+/// Whether a two-prime PKCS#1 `RSAPrivateKey` is outside the 2048 to 8192
+/// bits rind signs with and still parses in aws-lc: its framing, and
 /// `RSA_check_key`'s relations between its private components, checked in
 /// constant time by [`rsa_check::consistent`]. rind cannot back such a key,
 /// so a consistent one is another algorithm and an inconsistent one does not
 /// parse.
 fn unbacked_rsa_size(pkcs1: &[u8]) -> bool {
     der::rsa_private_key_parts(pkcs1).is_some_and(|parts| {
-        let bits = der::bits(parts.n);
-        let supported = (2048..=8192).contains(&bits) && (!cfg!(feature = "fips") || bits & 1 == 0);
-        !supported && rsa_check::consistent(&parts)
+        !(2048..=8192).contains(&der::bits(parts.n)) && rsa_check::consistent(&parts)
     })
 }
 
