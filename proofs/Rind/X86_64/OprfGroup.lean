@@ -615,6 +615,70 @@ theorem evaluate_spec (L : Lawful inst S) (mode : high.oprf.Mode) (k : Sc) (n : 
   · simp [hlen, core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
 
+/-- `BlindEvaluate(skS, blindedElement)`, of the encoded blinded element. -/
+theorem evaluate_element_spec (L : Lawful inst S) (key : high.oprf.Key G H Sc E) (n : Nat)
+    (hk : L.ScRep n key.k) (blinded : Slice U8) :
+    high.oprf.Key.evaluate_element inst key blinded ⦃ r =>
+      if blinded.length = L.elementLen.val then
+        match S.blindEvaluate n blinded.val with
+        | some Z => ∃ ev, r = .Ok ev ∧ Holds ev (S.serialize Z)
+        | none => ∃ kfe, r = .Err (.KeyRejected kfe)
+      else r = .Err (.KeyRejected .WrongLength) ⦄ := by
+  unfold high.oprf.Key.evaluate_element
+  step with decode_spec L blinded as ⟨r, hr⟩
+  by_cases hl : blinded.length = L.elementLen.val
+  · simp only [hl, ↓reduceIte] at hr ⊢
+    cases hd : S.deserialize blinded.val with
+    | none =>
+      simp only [hd] at hr
+      obtain ⟨kfe, rfl⟩ := hr
+      simp [Suite.blindEvaluate, hd, core.result.Result.Insts.CoreOpsTry.branch,
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+    | some P =>
+      simp only [hd] at hr
+      obtain ⟨e, rfl, he⟩ := hr
+      simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, high.oprf.Key.mul]
+      step with L.mul P e n key.k he hk as ⟨t, ht⟩
+      step with encode_spec L _ t ht as ⟨b, hb⟩
+      simp only [low.ct.into_public, bind_ok, WP.spec_ok, Suite.blindEvaluate, hd, Option.map_some]
+      exact ⟨b, rfl, hb⟩
+  · simp only [hl, ↓reduceIte] at hr ⊢
+    subst hr
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+
+/-- `Finalize(input, blind, evaluatedElement)`, of the encoded evaluated
+element. -/
+theorem finalize_encoded_spec (L : Lawful inst S) (st : high.oprf.ClientState G H Sc E) (input : List U8)
+    (b : Nat) (hb : L.ScRep b st.blind) (hb0 : b ≠ 0) (ha : L.Absorbed (framed input) st.hash)
+    (hin : input.length ≤ 65534) (evaluated : Slice U8) :
+    high.oprf.ClientState.finalize_encoded inst st evaluated ⦃ r =>
+      if evaluated.length = L.elementLen.val then
+        match S.deserialize evaluated.val with
+        | some Z => ∃ o, r = .Ok o ∧ Holds o (S.finalize input b Z)
+        | none => ∃ kfe, r = .Err (.KeyRejected kfe)
+      else r = .Err (.KeyRejected .WrongLength) ⦄ := by
+  unfold high.oprf.ClientState.finalize_encoded
+  step with decode_spec L evaluated as ⟨r, hr⟩
+  by_cases hl : evaluated.length = L.elementLen.val
+  · simp only [hl, ↓reduceIte] at hr ⊢
+    cases hd : S.deserialize evaluated.val with
+    | none =>
+      simp only [hd] at hr
+      obtain ⟨kfe, rfl⟩ := hr
+      simp [core.result.Result.Insts.CoreOpsTry.branch,
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+    | some Z =>
+      simp only [hd] at hr
+      obtain ⟨e, rfl, he⟩ := hr
+      simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+      step with finalize_spec L st input b hb hb0 ha hin Z e he as ⟨o, ho⟩
+      exact ⟨o, rfl, ho⟩
+  · simp only [hl, ↓reduceIte] at hr ⊢
+    subst hr
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+
 end
 
 /-! ## The VOPRF's batches and proofs -/

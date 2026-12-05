@@ -1,0 +1,850 @@
+import Rind.X86_64.OprfGroup
+import Rind.X86_64.RistrettoHash
+import Rind.X86_64.VrfEdwards
+import Rind.OprfSuites
+open Aeneas Aeneas.Std Result rind.spec rind.spec.oprf rind.spec.xmd curve25519 curve25519.Ristretto
+  TwistedEdwardsModel
+
+/-!
+# RFC 9497's ristretto255-SHA512 on x86_64
+
+`high::oprf`'s `Ristretto255` group meets `Rind.X86_64.OprfGroup`'s `Lawful`
+contract against `Rind.OprfSuites`' `ristretto255`, so the generic protocol
+theorems hold of it. An element holds a point of its class in `Msm.Rep`'s
+extended coordinates, and a scalar its number below the order.
+
+`admin/prove` writes the aarch64 copy by renaming the target and dropping the
+AVX2 and multi-scalar multiplication hypotheses, as for `VrfEdwards`.
+-/
+
+namespace rind.x86_64.OprfRistretto
+
+open Msm (Rep)
+
+/-- A dalek point as a point of `edwards25519_group`. -/
+def toG (P : curve25519.edwards.Point) : EdG := ⟨ofDalek P, edOnCurve_ofDalek P⟩
+
+theorem toG_add (P Q : curve25519.edwards.Point) : toG (P + Q) = toG P * toG Q := Subtype.ext (ofDalek_add P Q)
+
+theorem toG_nsmul (n : Nat) (P : curve25519.edwards.Point) : toG (n • P) = toG P ^ n :=
+  Subtype.ext (by rw [EdG.pow_val]; exact ofDalek_nsmul n P)
+
+theorem toG_zero : toG 0 = 1 := by simpa using toG_nsmul 0 basepoint
+
+theorem toG_basepoint : toG basepoint = Msm.gB := Subtype.ext ofDalek_basepoint
+
+/-- An element holds a point of `P`'s class, which is even. -/
+def ERep (P : curve25519.edwards.Point) (e : mid.ristretto255.Element) : Prop :=
+  Even P ∧ ∃ Q, curve25519.edwards.Rel P Q ∧ Rep (toG Q) e.val
+
+/-- A scalar holds its number, below the order. -/
+def SRep (n : Nat) (s : mid.edwards25519.Scalar) : Prop := wordsNat s.val = n ∧ n < n25519
+
+abbrev G := high.oprf.Ristretto255.Insts.RindHighOprfGroupSha512ContextScalarElement
+
+theorem even_nsmul {P : curve25519.edwards.Point} (h : Even P) (n : Nat) : Even (n • P) := by
+  obtain ⟨r, rfl⟩ := h
+  exact ⟨n • r, nsmul_add r r n⟩
+
+theorem even_add {P Q : curve25519.edwards.Point} (hP : Even P) (hQ : Even Q) : Even (P + Q) := by
+  obtain ⟨r, rfl⟩ := hP
+  obtain ⟨s, rfl⟩ := hQ
+  exact ⟨r + s, by abel⟩
+
+/-! ## Bytes -/
+
+theorem leNat_lt (l : List U8) : leNat l < 256 ^ l.length := by
+  have := Edwards25519.leNat_leBytesOf l.length (leNat l)
+  rw [leBytesOf_leNat] at this
+  rw [this]
+  exact Nat.mod_lt _ (by positivity)
+
+theorem leBytesOf_inj {a b : Nat} (ha : a < 256 ^ 32) (hb : b < 256 ^ 32) (h : leBytesOf 32 a = leBytesOf 32 b) :
+    a = b := by
+  have := congrArg leNat h
+  rwa [Edwards25519.leNat_leBytesOf, Edwards25519.leNat_leBytesOf, Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt hb] at this
+
+theorem leBytesOf_of_leNat {l : List U8} {n : Nat} (hl : l.length = 32) (h : leNat l = n) : leBytesOf 32 n = l := by
+  rw [← h, ← hl, leBytesOf_leNat]
+
+theorem n25519_lt : n25519 < 256 ^ 32 := by simp [n25519]
+
+theorem zeros_iff (l : List U8) (hl : l.length = 32) :
+    l = (Std.Array.repeat 32#usize 0#u8).val ↔ leNat l = 0 := by
+  constructor
+  · rintro rfl
+    simp [leNat, Std.Array.repeat, Nat.ofDigits]
+  · intro h
+    rw [← leBytesOf_of_leNat hl h]
+    decide
+
+theorem array_u8_eq_spec {N : Usize} (a b : Std.Array U8 N) :
+    core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 a b ⦃ r => r ↔ a.val = b.val ⦄ := by
+  have he : core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 a b =
+      core.slice.cmp.PartialEqSlice.eq core.cmp.PartialEqU8 a.to_slice b.to_slice := by
+    simp [core.array.equality.PartialEqArray.eq, core.slice.cmp.PartialEqSlice.eq, Array.val_to_slice]
+  rw [he]
+  apply WP.spec_mono (core.slice.cmp.PartialEqSlice.eq_homo_spec _ a.to_slice b.to_slice
+    (fun x y => by simp [liftFun2]))
+  intro r hr
+  rw [hr, Slice.eq_iff, Array.val_to_slice, Array.val_to_slice]
+
+/-! ## Scalars -/
+
+theorem order_val : wordsNat mid.edwards25519.Scalar.ORDER.val = n25519 := by
+  have : mid.edwards25519.Scalar.ORDER = mid.ed25519.ORDER := by
+    unfold mid.edwards25519.Scalar.ORDER mid.ed25519.ORDER; rfl
+  rw [this, wordsNat_ORDER]
+
+theorem zeros_val : wordsNat (Std.Array.repeat 4#usize 0#u64).val = 0 := by
+  simp [wordsNat, Std.Array.repeat, Nat.ofDigits]
+
+theorem is_zero (n : Nat) (s : mid.edwards25519.Scalar) (hs : SRep n s) :
+    G.is_zero s ⦃ b => b = decide (n = 0) ⦄ := by
+  dsimp only [G]
+  unfold high.oprf.Ristretto255.Insts.RindHighOprfGroupSha512ContextScalarElement.is_zero
+    mid.edwards25519.Scalar.is_zero
+  simp only [lift, bind_ok]
+  apply WP.spec_mono (bignum_eq_spec _ _)
+  intro b hb
+  rw [hb, Array.val_to_slice, Array.val_to_slice, zeros_val, hs.1]
+
+theorem neg (n : Nat) (s : mid.edwards25519.Scalar) (hs : SRep n s) :
+    G.neg s ⦃ t => SRep ((n25519 - n) % n25519) t ⦄ := by
+  dsimp only [G]
+  unfold high.oprf.Ristretto255.Insts.RindHighOprfGroupSha512ContextScalarElement.neg
+    mid.edwards25519.Scalar.neg
+  simp only [Array.to_slice_mut, lift, bind_ok]
+  have h2 := hs.2
+  step with bignum_modsub_spec (Std.Array.repeat 4#usize 0#u64).to_slice (Std.Array.repeat 4#usize 0#u64).to_slice
+    s.to_slice mid.edwards25519.Scalar.ORDER.to_slice (by simp) (by simp) (by simp)
+    (by simp only [Array.val_to_slice, zeros_val, order_val]; simp [n25519])
+    (by simp only [Array.val_to_slice, order_val, hs.1]; exact h2) as ⟨r, hl, hr⟩
+  simp only [Array.val_to_slice, zeros_val, order_val, hs.1] at hr
+  refine ⟨?_, Nat.mod_lt _ (by simp [n25519])⟩
+  have hv : (Std.Array.from_slice (Std.Array.repeat 4#usize 0#u64) r).val = r.val := by
+    simp [Std.Array.from_slice, hl]
+  rw [hv]
+  have key : ((0 : Int) - n) % (n25519 : Int) = (((n25519 - n) % n25519 : Nat) : Int) := by
+    rw [Int.natCast_mod, Nat.cast_sub h2.le, show ((n25519 : Int) - n) = (0 - n) + n25519 by ring,
+      Int.add_emod_right]
+  rw [Nat.cast_zero, key] at hr
+  exact_mod_cast hr
+
+theorem mul_add (a b c : Nat) (sa sb sc : mid.edwards25519.Scalar) (ha : SRep a sa) (hb : SRep b sb)
+    (hc : SRep c sc) (h : Runs) :
+    G.mul_add sa sb sc ⦃ t => SRep ((a * b + c) % n25519) t ⦄ := by
+  dsimp only [G]
+  unfold high.oprf.Ristretto255.Insts.RindHighOprfGroupSha512ContextScalarElement.mul_add
+  apply WP.spec_mono (Edwards25519.scalar_mul_add_spec h sa sb sc)
+  intro t ht
+  rw [ha.1, hb.1, hc.1] at ht
+  exact ⟨ht, Nat.mod_lt _ (by simp [n25519])⟩
+
+theorem invert (n : Nat) (s : mid.edwards25519.Scalar) (hs : SRep n s) (hn : n ≠ 0) :
+    G.invert s ⦃ t => SRep (ristretto255.inverse n) t ⦄ := by
+  dsimp only [G]
+  unfold high.oprf.Ristretto255.Insts.RindHighOprfGroupSha512ContextScalarElement.invert
+    mid.edwards25519.Scalar.invert
+  simp only [Array.to_slice_mut, lift, bind_ok]
+  step with bignum_eq_spec as ⟨b, hb⟩
+  simp only [Array.val_to_slice, zeros_val, hs.1, hn, decide_false] at hb
+  subst hb
+  simp only [low.ct.into_public, bind_ok, Bool.false_eq_true, ↓reduceIte]
+  step with bignum_modinv_spec (Std.Array.repeat 4#usize 0#u64).to_slice s.to_slice
+    mid.edwards25519.Scalar.ORDER.to_slice (Std.Array.repeat 12#usize 0#u64).to_slice
+    (by simp) (by simp) (by simp) (by simp) as ⟨r, hl, hr⟩
+  simp only [Array.val_to_slice, order_val, hs.1] at hr
+  have hco : Nat.Coprime n n25519 :=
+    Nat.Coprime.symm ((n25519_prime.coprime_iff_not_dvd).mpr fun hd => hn (Nat.eq_zero_of_dvd_of_lt hd hs.2))
+  obtain ⟨hlt, hmod⟩ := hr hco (by simp [n25519]) (by simp [n25519])
+  obtain ⟨r1, r2⟩ := r
+  simp only at hl hlt hmod
+  simp only [uncurry_apply_pair, bind_ok, core.option.Option.expect, Result.ofOption, WP.spec_ok]
+  have hv : (Std.Array.from_slice (Std.Array.repeat 4#usize 0#u64) r1).val = r1.val := by
+    simp [Std.Array.from_slice, hl]
+  refine ⟨?_, ?_⟩
+  · rw [hv]
+    show wordsNat r1.val = ((n : ZMod n25519)⁻¹).val
+    have hz : (n : ZMod n25519) * (wordsNat r1.val : ZMod n25519) = 1 := by
+      rw [← Nat.cast_mul, ← ZMod.natCast_mod, hmod, Nat.cast_one]
+    have hinv : (n : ZMod n25519)⁻¹ = (wordsNat r1.val : ZMod n25519) := by
+      calc (n : ZMod n25519)⁻¹ = (n : ZMod n25519)⁻¹ * ((n : ZMod n25519) * (wordsNat r1.val : ZMod n25519)) := by
+            rw [hz, mul_one]
+        _ = ((n : ZMod n25519) * (n : ZMod n25519)⁻¹) * (wordsNat r1.val : ZMod n25519) := by ring
+        _ = _ := by rw [ZMod.coe_mul_inv_eq_one n hco, one_mul]
+    rw [hinv, ZMod.val_natCast_of_lt hlt]
+  · show ((n : ZMod n25519)⁻¹).val < n25519
+    exact ZMod.val_lt _
+
+theorem scalar_from_bytes (b : Slice U8) :
+    G.scalar_from_bytes b ⦃ o =>
+      match ristretto255.deserializeScalar b.val with
+      | some n => ∃ s, o = some s ∧ SRep n s
+      | none => o = none ⦄ := by
+  dsimp only [G]
+  unfold high.oprf.Ristretto255.Insts.RindHighOprfGroupSha512ContextScalarElement.scalar_from_bytes
+  step with try_from_shared_spec 32#usize b as ⟨r, hr⟩
+  by_cases hl : b.length = 32
+  · simp only [hl, ↓reduceIte] at hr
+    obtain ⟨a, rfl, ha⟩ := hr
+    simp only [core.result.Result.ok, core.option.Option.Insts.CoreOpsTry_traitTry.branch, bind_ok]
+    apply WP.spec_mono (vrf_edwards_response a)
+    intro o ho
+    have hbl : b.val.length = 32 := hl
+    rw [ha] at ho
+    by_cases hlt : leNat b.val < n25519
+    · simp only [hlt, ↓reduceIte] at ho
+      obtain ⟨s, rfl, hs⟩ := ho
+      simp only [ristretto255, hbl, hlt, and_self, ↓reduceIte]
+      exact ⟨s, rfl, hs, hlt⟩
+    · simp only [hlt, ↓reduceIte] at ho
+      simp [ristretto255, hlt, ho]
+  · simp only [hl, ↓reduceIte] at hr
+    obtain ⟨e, rfl⟩ := hr
+    have hbl : ¬b.val.length = 32 := hl
+    simp [core.result.Result.ok, core.option.Option.Insts.CoreOpsTry_traitTry.branch,
+      core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual, ristretto255, hbl]
+
+theorem scalar_to_bytes (n : Nat) (s : mid.edwards25519.Scalar) (out : Slice U8) (hs : SRep n s)
+    (hl : out.length = 32) :
+    G.scalar_to_bytes s out ⦃ o => o.val = ristretto255.serializeScalar n ⦄ := by
+  dsimp only [G]
+  unfold high.oprf.Ristretto255.Insts.RindHighOprfGroupSha512ContextScalarElement.scalar_to_bytes
+  step with Edwards25519.scalar_to_bytes_spec s as ⟨a, ha⟩
+  simp only [lift, bind_ok]
+  step with core.slice.Slice.copy_from_slice.step_spec _ out a.to_slice (by simp [hl]) as ⟨o, ho⟩
+  rw [ho, Array.val_to_slice]
+  show a.val = leBytesOf 32 n
+  rw [leBytesOf_of_leNat (by simp) (ha.trans hs.1)]
+
+/-! ## Elements -/
+
+/-- The only encoding of the identity's class is zero. -/
+theorem decode_identity {s : Nat} {P : curve25519.edwards.Point} (h : decodeRepNat s = some P) :
+    curve25519.edwards.Rel P 0 ↔ s = 0 := by
+  constructor
+  · intro hr
+    rw [← encodeRepNat_decodeRepNat h, encodeRepNat_rel (even_decodeRepNat h) hr, encodeRepNat_zero]
+  · rintro rfl
+    rw [decodeRepNat_zero, Option.some.injEq] at h
+    subst h
+    exact rel_refl _
+
+/-- An even point is in the identity's class exactly when it encodes to zero. -/
+theorem encode_identity {P : curve25519.edwards.Point} (hP : Even P) :
+    curve25519.edwards.Rel P 0 ↔ encodeRepNat P = 0 := by
+  rw [← encodeRepNat_zero, encodeRepNat_eq_iff hP ⟨0, (add_zero 0).symm⟩]
+
+/-- A point decoded at scale one holds itself. -/
+theorem decoded_rep (P : curve25519.edwards.Point) :
+    Rep (toG P) (Fe25519.pack (Fe25519.repr P.x) (Fe25519.repr P.y) (Fe25519.repr 1)
+      (Fe25519.repr (P.x * P.y))).val :=
+  Edwards25519.affine_rep P (toG P) rfl
+
+/-- `Element::to_bytes`: RFC 9496's encoding of the class. -/
+theorem to_bytes_spec (h : Runs) (held : low.entry.Entry.assert_held = ok ()) (P : curve25519.edwards.Point)
+    (e : mid.ristretto255.Element) (he : ERep P e) :
+    mid.ristretto255.Element.to_bytes e ⦃ b => b.val = ristretto255.serialize P ⦄ := by
+  obtain ⟨hP, Q, hPQ, hQ⟩ := he
+  obtain ⟨z, hz, rfl⟩ := pack_of_exProjective Q e hQ
+  apply WP.spec_mono (ristretto255_to_bytes h held Q (even_of_rel hP hPQ) z hz)
+  intro b hb
+  show b.val = leBytesOf 32 (encodeRepNat P)
+  rw [encodeRepNat_rel hP hPQ, leBytesOf_of_leNat (by simp) hb]
+
+theorem serialize_eq_zeros (P : curve25519.edwards.Point) (hP : Even P) :
+    ristretto255.serialize P = (Std.Array.repeat 32#usize 0#u8).val ↔ curve25519.edwards.Rel P 0 := by
+  show leBytesOf 32 (encodeRepNat P) = _ ↔ _
+  rw [zeros_iff _ (length_leBytesOf 32 _), Edwards25519.leNat_leBytesOf,
+    Nat.mod_eq_of_lt (encodeRepNat_lt_two_pow_256 P), encode_identity hP]
+
+open Classical in
+theorem element_from_bytes (h : Runs) (held : low.entry.Entry.assert_held = ok ()) (b : Slice U8)
+    (hb : b.length = 32) :
+    G.element_from_bytes b ⦃ o =>
+      match ristretto255.deserialize b.val with
+      | some P => ∃ e, o = some e ∧ ERep P e
+      | none => o = none ⦄ := by
+  dsimp only [G]
+  unfold high.oprf.Ristretto255.Insts.RindHighOprfGroupSha512ContextScalarElement.element_from_bytes
+  step with try_from_shared_ok 32#usize b hb as ⟨r, a, hr, ha⟩
+  subst hr
+  simp only [core.result.Result.ok, core.option.Option.Insts.CoreOpsTry_traitTry.branch, bind_ok]
+  step with array_u8_eq_spec as ⟨z, hz⟩
+  have hbl : b.val.length = 32 := hb
+  have hzv : z = true ↔ leNat b.val = 0 := by rw [hz, ha]; exact zeros_iff _ hbl
+  show _ ⦃ o => match (if b.val.length = 32 then (decodeRepNat (leNat b.val)).filter
+    (fun P => decide ¬curve25519.edwards.Rel P 0) else none) with
+      | some P => ∃ e, o = some e ∧ ERep P e
+      | none => o = none ⦄
+  simp only [hbl, ↓reduceIte]
+  by_cases h0 : leNat b.val = 0
+  · simp only [hzv.mpr h0, ↓reduceIte, WP.spec_ok, h0, decodeRepNat_zero, Option.filter_some]
+    simp [rel_refl]
+  · have hzf : z = false := by cases z; rfl; exact absurd (hzv.mp rfl) h0
+    simp only [hzf, Bool.false_eq_true, ↓reduceIte]
+    rw [ristretto255_from_bytes h held a, ha]
+    simp only [WP.spec_ok]
+    cases hd : decodeRepNat (leNat b.val) with
+    | none => simp
+    | some P =>
+      have hn : ¬curve25519.edwards.Rel P 0 := fun hr => h0 ((decode_identity hd).mp hr)
+      simp only [Option.map_some, Option.filter_some, hn, decide_true, ↓reduceIte]
+      exact ⟨_, rfl, even_decodeRepNat hd, P, rel_refl P, decoded_rep P⟩
+
+theorem element_to_bytes (h : Runs) (held : low.entry.Entry.assert_held = ok ()) (P : curve25519.edwards.Point)
+    (e : mid.ristretto255.Element) (out : Slice U8) (he : ERep P e) (hl : out.length = 32) :
+    G.element_to_bytes e out ⦃ o => o.val = ristretto255.serialize P ⦄ := by
+  dsimp only [G]
+  unfold high.oprf.Ristretto255.Insts.RindHighOprfGroupSha512ContextScalarElement.element_to_bytes
+  step with to_bytes_spec h held P e he as ⟨a, ha⟩
+  simp only [lift, bind_ok]
+  step with core.slice.Slice.copy_from_slice.step_spec _ out a.to_slice (by simp [hl]) as ⟨o, ho⟩
+  rw [ho, Array.val_to_slice, ha]
+
+/-- `not_identity`: the element unless its class is the identity's. -/
+theorem not_identity_spec (h : Runs) (held : low.entry.Entry.assert_held = ok ()) (P : curve25519.edwards.Point)
+    (e : mid.ristretto255.Element) (he : ERep P e) :
+    high.oprf.not_identity e ⦃ o =>
+      (curve25519.edwards.Rel P 0 → o = none) ∧ (¬curve25519.edwards.Rel P 0 → o = some e) ⦄ := by
+  unfold high.oprf.not_identity
+  step with to_bytes_spec h held P e he as ⟨a, ha⟩
+  step with Edwards25519.array_u8_ne_spec as ⟨b, hb⟩
+  rw [ha, Ne, serialize_eq_zeros P he.1] at hb
+  by_cases hr : curve25519.edwards.Rel P 0
+  · have : b = false := by cases b; rfl; exact absurd hr (hb.mp rfl)
+    simp [this, core.bool.Bool.then_some, hr]
+  · have : b = true := hb.mpr hr
+    simp [this, core.bool.Bool.then_some, hr]
+
+theorem public_representative (h : Runs) (held : low.entry.Entry.assert_held = ok ()) (P : curve25519.edwards.Point)
+    (e : mid.ristretto255.Element) (enc : Slice U8) (he : ERep P e) (henc : enc.val = ristretto255.serialize P)
+    (hn : ¬curve25519.edwards.Rel P 0) :
+    G.public_representative e enc ⦃ r => ∃ e', r = .Ok e' ∧ ERep P e' ⦄ := by
+  dsimp only [G]
+  unfold high.oprf.Ristretto255.Insts.RindHighOprfGroupSha512ContextScalarElement.public_representative
+  have hl : enc.length = 32 := by
+    show enc.val.length = 32
+    rw [henc]; exact length_leBytesOf 32 _
+  step with try_from_shared_ok 32#usize enc hl as ⟨r, a, hr, ha⟩
+  subst hr
+  simp only
+  step with array_u8_eq_spec as ⟨z, hz⟩
+  have hzf : z = false := by
+    cases z; rfl
+    exact absurd ((serialize_eq_zeros P he.1).mp (henc ▸ ha ▸ hz.mp rfl)) hn
+  simp only [hzf, Bool.false_eq_true, ↓reduceIte]
+  rw [ristretto255_from_bytes h held a, ha, henc]
+  obtain ⟨Q, hQ, hPQ⟩ := decodeRepNat_encodeRepNat he.1
+  have hle : leNat (ristretto255.serialize P) = encodeRepNat P := by
+    show leNat (leBytesOf 32 (encodeRepNat P)) = _
+    rw [Edwards25519.leNat_leBytesOf, Nat.mod_eq_of_lt (encodeRepNat_lt_two_pow_256 P)]
+  simp only [hle, hQ, Option.map_some, bind_ok, WP.spec_ok]
+  exact ⟨_, rfl, he.1, Q, hPQ, decoded_rep Q⟩
+
+theorem mul (h : Runs) (held : low.entry.Entry.assert_held = ok ()) (hmul : Edwards25519.MulAvx2)
+    (P : curve25519.edwards.Point) (e : mid.ristretto255.Element) (n : Nat) (s : mid.edwards25519.Scalar)
+    (he : ERep P e) (hs : SRep n s) :
+    G.mul e s ⦃ e' => ERep (n • P) e' ⦄ := by
+  dsimp only [G]
+  unfold high.oprf.Ristretto255.Insts.RindHighOprfGroupSha512ContextScalarElement.mul
+    mid.ristretto255.Element.mul
+  simp only [held, bind_ok]
+  obtain ⟨hP, Q, hPQ, hQ⟩ := he
+  step with Edwards25519.mul_spec h hmul e s (toG Q) hQ (hs.1 ▸ hs.2) as ⟨r, hr⟩
+  rw [hs.1, ← toG_nsmul] at hr
+  exact ⟨even_nsmul hP n, n • Q, rel_nsmul n hPQ, hr⟩
+
+theorem mul_base (h : Runs) (held : low.entry.Entry.assert_held = ok ()) (n : Nat) (s : mid.edwards25519.Scalar)
+    (hs : SRep n s) :
+    G.mul_base s ⦃ e => ERep (n • basepoint) e ⦄ := by
+  dsimp only [G]
+  unfold high.oprf.Ristretto255.Insts.RindHighOprfGroupSha512ContextScalarElement.mul_base
+  apply WP.spec_mono (ristretto255_mul_base h held s)
+  intro q hq
+  rw [hq, hs.1]
+  exact ⟨even_nsmul even_basepoint n, n • basepoint, rel_refl _, decoded_rep _⟩
+
+theorem public_mul_base_add (h : Runs) (held : low.entry.Entry.assert_held = ok ()) (hmsm : Msm.MsmS2n)
+    (g : Nat) (P : curve25519.edwards.Point) (e : mid.ristretto255.Element) (p : Nat)
+    (sg sp : mid.edwards25519.Scalar) (he : ERep P e) (hg : SRep g sg) (hp : SRep p sp) :
+    G.public_mul_base_add sg e sp ⦃ o =>
+      (curve25519.edwards.Rel (g • basepoint + p • P) 0 → o = none) ∧
+      (¬curve25519.edwards.Rel (g • basepoint + p • P) 0 →
+        ∃ e', o = some e' ∧ ERep (g • basepoint + p • P) e') ⦄ := by
+  dsimp only [G]
+  unfold high.oprf.Ristretto255.Insts.RindHighOprfGroupSha512ContextScalarElement.public_mul_base_add
+    mid.ristretto255.Element.public_mul_base_add
+  obtain ⟨hP, Q, hPQ, hQ⟩ := he
+  step with Edwards25519.public_mul_base_add_spec h hmsm e (toG Q) hQ sg sp as ⟨r, hr⟩
+  rw [hg.1, hp.1, ← toG_basepoint, ← toG_nsmul, ← toG_nsmul, ← toG_add] at hr
+  have he' : ERep (g • basepoint + p • P) r :=
+    ⟨even_add (even_nsmul even_basepoint g) (even_nsmul hP p), _,
+      rel_add (rel_refl _) (rel_nsmul p hPQ), hr⟩
+  apply WP.spec_mono (not_identity_spec h held _ r he')
+  rintro o ⟨h1, h2⟩
+  exact ⟨h1, fun hn => ⟨r, h2 hn, he'⟩⟩
+
+/-! ## Sums -/
+
+theorem foldl_sum (terms : List (curve25519.edwards.Point × Nat)) (a : curve25519.edwards.Point) :
+    terms.foldl (fun M pn => pn.2 • pn.1 + M) a = a + (terms.map fun pn => pn.2 • pn.1).sum := by
+  induction terms generalizing a with
+  | nil => simp
+  | cons x xs ih => rw [List.foldl_cons, ih, List.map_cons, List.sum_cons]; abel
+
+/-- The points the terms' elements hold, whose sum is in the class of the
+terms' sum. -/
+theorem sum_reps (terms : List (curve25519.edwards.Point × Nat)) (xs : List Ed25519Sum.Term)
+    (hF : List.Forall₂ (fun (pn : curve25519.edwards.Point × Nat) (es : Ed25519Sum.Term) =>
+      ERep pn.1 es.1 ∧ SRep pn.2 es.2) terms xs) :
+    ∃ Qs : List curve25519.edwards.Point, Qs.length = xs.length ∧
+      (∀ n < xs.length, Rep (Qs.map toG)[n]! (xs[n]!).1.val) ∧
+      Even (terms.map fun pn => pn.2 • pn.1).sum ∧
+      curve25519.edwards.Rel (terms.map fun pn => pn.2 • pn.1).sum
+        (List.zipWith (fun Q (es : Ed25519Sum.Term) => wordsNat es.2.val • Q) Qs xs).sum ∧
+      Msm.inputs (Qs.map toG) xs =
+        toG (List.zipWith (fun Q (es : Ed25519Sum.Term) => wordsNat es.2.val • Q) Qs xs).sum := by
+  induction hF with
+  | nil =>
+    exact ⟨[], rfl, fun n hn => absurd hn (by simp), ⟨0, by simp⟩, by simpa using rel_refl _,
+      by simp [Msm.inputs, toG_zero]⟩
+  | cons hr _ ih =>
+    rename_i pn es terms xs
+    obtain ⟨Qs, hl, hreps, hev, hrel, hin⟩ := ih
+    obtain ⟨⟨hP, Q, hPQ, hQ⟩, hs1, hs2⟩ := hr
+    refine ⟨Q :: Qs, by simp [hl], ?_, ?_, ?_, ?_⟩
+    · intro n hn
+      cases n with
+      | zero => simpa using hQ
+      | succ n => simpa using hreps n (by simpa using hn)
+    · simp only [List.map_cons, List.sum_cons]
+      exact even_add (even_nsmul hP _) hev
+    · simp only [List.map_cons, List.sum_cons, List.zipWith_cons_cons, hs1]
+      exact rel_add (rel_nsmul _ hPQ) hrel
+    · simp only [Msm.inputs, List.map_cons, List.zipWith_cons_cons, List.prod_cons, List.sum_cons] at hin ⊢
+      rw [toG_add, toG_nsmul, ← hin]
+
+theorem public_mul_sum (h : Runs) (held : low.entry.Entry.assert_held = ok ()) (hmsm : Msm.MsmS2n)
+    {T I : Type} (ii : core.iter.traits.collect.IntoIterator T (mid.ristretto255.Element × mid.edwards25519.Scalar) I)
+    (t : T) (it : I) (hit : ii.into_iter t = ok it) (xs : List (mid.ristretto255.Element × mid.edwards25519.Scalar))
+    (hy : rind.publicSum.Yields ii.iteratorInst.next it xs) (terms : List (curve25519.edwards.Point × Nat))
+    (hF : List.Forall₂ (fun (pn : curve25519.edwards.Point × Nat) (es : mid.ristretto255.Element × mid.edwards25519.Scalar) =>
+      ERep pn.1 es.1 ∧ SRep pn.2 es.2) terms xs) :
+    G.public_mul_sum ii t ⦃ o =>
+      (curve25519.edwards.Rel (terms.foldl (fun M pn => pn.2 • pn.1 + M) 0) 0 → o = none) ∧
+      (¬curve25519.edwards.Rel (terms.foldl (fun M pn => pn.2 • pn.1 + M) 0) 0 →
+        ∃ e, o = some e ∧ ERep (terms.foldl (fun M pn => pn.2 • pn.1 + M) 0) e) ⦄ := by
+  dsimp only [G]
+  unfold high.oprf.Ristretto255.Insts.RindHighOprfGroupSha512ContextScalarElement.public_mul_sum
+  obtain ⟨Qs, hl, hreps, hev, hrel, hin⟩ := sum_reps terms xs hF
+  step with Ed25519Sum.ristretto_mul_sum_spec h hmsm ii t it hit xs hy (Qs.map toG) (by simp [hl]) hreps
+    as ⟨r, hr⟩
+  rw [hin] at hr
+  rw [foldl_sum, zero_add]
+  have he' : ERep (terms.map fun pn => pn.2 • pn.1).sum r := ⟨hev, _, hrel, hr⟩
+  apply WP.spec_mono (not_identity_spec h held _ r he')
+  rintro o ⟨h1, h2⟩
+  exact ⟨h1, fun hn => ⟨r, h2 hn, he'⟩⟩
+
+/-! ## Hashing -/
+
+/-- `expand_message_xmd` to 64 bytes under a DST that is not empty. -/
+theorem xmd_some (msg dst : List U8) (hd0 : dst ≠ []) :
+    ∃ b, expand sha512Bytes 128 64 (bv msg) (bv dst) 64 = some b ∧ xmdSha512 msg dst = ofBv b := by
+  have hv : valid 64 64 (bv dst).length := ⟨by norm_num, by simp [bv, hd0], by decide⟩
+  cases e : expand sha512Bytes 128 64 (bv msg) (bv dst) 64 with
+  | none => simp [expand, hv] at e
+  | some b =>
+    refine ⟨b, rfl, ?_⟩
+    show ((expand sha512Bytes 128 64 (bv msg) (bv dst) 64).getD []).map _ = _
+    rw [e]
+    rfl
+
+theorem hash_bounds (msg dst : List Byte) (hm : msg.length ≤ 2 ^ 20) (hd : dst.length ≤ 48) :
+    rind.xmd.HashBounds (xmdTraitOps mid.sha2.Sha512Context.Insts.RindMidHash_to_curveXmd 128#usize 64#usize)
+      (2 ^ 64 - 1) msg dst := by
+  refine ⟨fun h => absurd h (by omega), ?_⟩
+  simp only [xmdTraitOps]
+  split <;> simp <;> omega
+
+theorem hash_to_group (h : Runs) (held : low.entry.Entry.assert_held = ok ()) (h64 : System.Platform.numBits = 64)
+    (sha : RunsSha512) (msg dst : Slice U8) (hm : msg.length ≤ 65535) (hd0 : 0 < dst.length) (hd : dst.length ≤ 48) :
+    G.hash_to_group msg dst ⦃ r =>
+      (curve25519.edwards.Rel (ristretto255.hashToGroup msg.val dst.val) 0 → r = .Err (.KeyRejected .SmallOrder)) ∧
+      (¬curve25519.edwards.Rel (ristretto255.hashToGroup msg.val dst.val) 0 →
+        ∃ e, r = .Ok e ∧ ERep (ristretto255.hashToGroup msg.val dst.val) e) ⦄ := by
+  dsimp only [G]
+  have hne : dst.val ≠ [] := fun he => by simp [Slice.length, he] at hd0
+  obtain ⟨b, hb, hx⟩ := xmd_some msg.val dst.val hne
+  apply WP.spec_mono (ristretto255_hash_to_group h held h64 sha msg dst
+    (fun _ => hash_bounds _ _ (by simp [bv, Slice.length] at hm ⊢; omega) (by simp [bv, Slice.length] at hd ⊢; omega)))
+  intro r hr
+  rw [hb] at hr
+  show (curve25519.edwards.Rel (fromUniformRepNat (leNat (xmdSha512 msg.val dst.val))) 0 → _) ∧
+    (¬curve25519.edwards.Rel (fromUniformRepNat (leNat (xmdSha512 msg.val dst.val))) 0 →
+      ∃ e, r = .Ok e ∧ ERep (fromUniformRepNat (leNat (xmdSha512 msg.val dst.val))) e)
+  rw [hx]
+  obtain ⟨h1, h2⟩ := hr
+  refine ⟨h1, fun hn => ?_⟩
+  obtain ⟨q, rfl, hq⟩ := h2 hn
+  exact ⟨q, rfl, even_fromUniformRepNat _, _, rel_refl _, hq⟩
+
+theorem hash_to_scalar (h64 : System.Platform.numBits = 64) (sha : RunsSha512) (msg : Slice (Slice U8))
+    (dst : Slice U8) (hm : (msg.val.map (·.val)).flatten.length ≤ 2 ^ 20) (hd0 : 0 < dst.length)
+    (hd : dst.length ≤ 48) :
+    G.hash_to_scalar msg dst ⦃ r =>
+      ∃ s, r = .Ok s ∧ SRep (ristretto255.hashToScalar (msg.val.map (·.val)).flatten dst.val) s ⦄ := by
+  dsimp only [G]
+  have hne : dst.val ≠ [] := fun he => by simp [Slice.length, he] at hd0
+  have hflat : (xmdParts msg).flatten = bv (msg.val.map (·.val)).flatten := by
+    simp only [xmdParts, bv, List.map_flatten, List.map_map]
+    rfl
+  obtain ⟨b, hb, hx⟩ := xmd_some (msg.val.map (·.val)).flatten dst.val hne
+  apply WP.spec_mono (ristretto255_hash_to_scalar h64 sha msg dst
+    (fun _ => hash_bounds _ _ (by rw [hflat, bv, List.length_map]; exact hm) (by simp [bv, Slice.length] at hd ⊢; omega)))
+  intro r hr
+  rw [hflat, hb] at hr
+  obtain ⟨s, rfl, hs⟩ := hr
+  refine ⟨s, rfl, ?_, ?_⟩
+  · show wordsNat s.val = leNat (xmdSha512 _ dst.val) % n25519
+    rw [hx, hs]
+  · exact Nat.mod_lt _ (by simp [n25519])
+
+/-! ## The contract -/
+
+open Classical in
+theorem deserialize_serialize (b : List U8) (P : curve25519.edwards.Point)
+    (hd : ristretto255.deserialize b = some P) :
+    ristretto255.serialize P = b ∧ ¬curve25519.edwards.Rel P 0 := by
+  change (if b.length = 32 then (decodeRepNat (leNat b)).filter
+    (fun P => decide ¬curve25519.edwards.Rel P 0) else none) = some P at hd
+  split_ifs at hd with hl
+  obtain ⟨hdec, hn⟩ := Option.filter_eq_some_iff.mp hd
+  refine ⟨?_, by simpa using hn⟩
+  show leBytesOf 32 (encodeRepNat P) = b
+  rw [encodeRepNat_decodeRepNat hdec, leBytesOf_of_leNat hl rfl]
+
+theorem deserializeScalar_serialize (b : List U8) (n : Nat) (hd : ristretto255.deserializeScalar b = some n) :
+    ristretto255.serializeScalar n = b := by
+  change (if b.length = 32 ∧ leNat b < n25519 then some (leNat b) else none) = some n at hd
+  split_ifs at hd with hl
+  cases hd
+  exact leBytesOf_of_leNat hl.1 rfl
+
+/-- `Ristretto255` meets `Lawful` against ristretto255-SHA512. -/
+noncomputable def lawful (h : Runs) (h64 : System.Platform.numBits = 64) (sha : RunsSha512)
+    (hmsm : Msm.MsmS2n) (hmul : Edwards25519.MulAvx2) : Oprf.Lawful G ristretto255 where
+  Rep := ERep
+  ScRep := SRep
+  nameBytes := high.oprf.Ristretto255.Insts.RindHighOprfGroupSha512ContextScalarElement.NAME
+  name_ok := rfl
+  name_val := by
+    unfold high.oprf.Ristretto255.Insts.RindHighOprfGroupSha512ContextScalarElement.NAME
+    rfl
+  name_len := by
+    unfold high.oprf.Ristretto255.Insts.RindHighOprfGroupSha512ContextScalarElement.NAME
+    simp [Slice.length]
+  elementLen := 32#usize
+  elementLen_ok := by with_unfolding_all rfl
+  elementLen_le := by decide
+  elementLen_pos := by decide
+  zerosAreIdentity := true
+  zeros_ok := by with_unfolding_all rfl
+  scalarLen := 32#usize
+  scalarLen_ok := by with_unfolding_all rfl
+  scalarLen_le := by decide
+  serialize_len := fun P => length_leBytesOf 32 _
+  serializeScalar_len := fun n => length_leBytesOf 32 n
+  deserialize_serialize := deserialize_serialize
+  deserializeScalar_serialize := deserializeScalar_serialize
+  serializeScalar_inj := fun a b ha hb hab => leBytesOf_inj (ha.trans n25519_lt) (hb.trans n25519_lt) hab
+  outputLen := 64#usize
+  output_ok := by with_unfolding_all rfl
+  output_le := by decide
+  hash_len := fun m => by
+    show (sha512 m).length = 64
+    simp [sha512, sha512Words_length sha512Iv rfl]
+  Absorbed := fun m c => Hashed sha512Iv c m
+  new := context_new_spec
+  update := fun m c b hc hl => context_update_spec sha sha512Iv c m b hc (by omega)
+  finish_into := fun m c buf hc _ => by
+    show mid.sha2.Sha512Context.finish c ⦃ out => out.val.take 64 = sha512 m ⦄
+    apply WP.spec_mono (context_finish_spec sha sha512Iv c m hc)
+    intro r hr
+    rw [List.take_of_length_le (by simp), hr]
+    rfl
+  clone := fun c => rfl
+  hash_to_group := fun msg dst hm hd0 hd => hash_to_group h sha.2.1 h64 sha msg dst hm hd0 hd
+  hash_to_scalar := fun msg dst hm hd0 hd => hash_to_scalar h64 sha msg dst hm hd0 hd
+  scRep_lt := fun _ _ hs => hs.2
+  is_zero := is_zero
+  invert := invert
+  neg := neg
+  mul_add := fun a b c sa sb sc ha hb hc => mul_add a b c sa sb sc ha hb hc h
+  scalar_from_bytes := fun b => by
+    apply WP.spec_mono (scalar_from_bytes b)
+    intro o
+    cases ristretto255.deserializeScalar b.val <;> exact id
+  scalar_to_bytes := fun n s out hs hl => scalar_to_bytes n s out hs (by simpa using hl)
+  element_from_bytes := fun b hb => by
+    apply WP.spec_mono (element_from_bytes h sha.2.1 b (by simpa using hb))
+    intro o
+    cases ristretto255.deserialize b.val <;> exact id
+  element_to_bytes := fun P e out he hl => element_to_bytes h sha.2.1 P e out he (by simpa using hl)
+  public_representative := public_representative h sha.2.1
+  mul := mul h sha.2.1 hmul
+  mul_base := mul_base h sha.2.1
+  public_mul_base_add := public_mul_base_add h sha.2.1 hmsm
+  public_mul_sum := public_mul_sum h sha.2.1 hmsm
+
+/-! ## The OPRF's public API in ristretto255-SHA512 -/
+
+/-- A server key holds the private key `n` of ristretto255-SHA512. -/
+def KeyHolds (key : high.oprf.ServerKey) (n : Nat) : Prop :=
+  ∃ k, key = .Ristretto255 k ∧ SRep n k.k
+
+/-- A client's blind holds the scalar `b`, not zero, and has hashed the
+input's length and the input, in ristretto255-SHA512. -/
+def BlindHolds (blind : high.oprf.Blind) (input : List U8) (b : Nat) : Prop :=
+  ∃ cs, blind = .Ristretto255 cs ∧ SRep b cs.blind ∧ b ≠ 0 ∧ Hashed sha512Iv cs.hash (framed input) ∧
+    input.length ≤ 65534
+
+/-- `ServerKey::derive`: `DeriveKeyPair(seed, info)`'s private key. -/
+theorem server_derive (h : Runs) (h64 : System.Platform.numBits = 64) (sha : RunsSha512)
+    (hmsm : Msm.MsmS2n) (hmul : Edwards25519.MulAvx2) (suite : high.oprf.Suite)
+    (hs : suite.id = .Ristretto255Sha512) (seed info : Slice U8) (hseed : seed.length ≤ 2 ^ 19) :
+    high.oprf.ServerKey.derive suite seed info ⦃ r =>
+      if info.length ≤ 65534 then
+        match ristretto255.deriveKeyPair (Oprf.modeByte .Oprf) seed.val info.val with
+        | none => r = .Err (.KeyRejected .ScalarOutOfRange)
+        | some n => ∃ key, r = .Ok key ∧ KeyHolds key n
+      else r = .Err .WrongLength ⦄ := by
+  unfold high.oprf.ServerKey.derive
+  step with new_secret_spec h
+  simp only [hs]
+  step with Oprf.derive_scalar_spec (lawful h h64 sha hmsm hmul) .Oprf seed info hseed as ⟨r, hr⟩
+  by_cases hi : info.length ≤ 65534
+  · simp only [hi, ↓reduceIte] at hr ⊢
+    revert hr
+    cases ristretto255.deriveKeyPair (Oprf.modeByte .Oprf) seed.val info.val with
+    | none =>
+      intro hr
+      subst hr
+      simp [core.result.Result.Insts.CoreOpsTry.branch,
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+    | some n =>
+      rintro ⟨sc, rfl, hk⟩
+      simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, core.convert.IntoFrom.into,
+        high.oprf.KeyInner.Insts.CoreConvertFromKeyRistretto255Sha512ContextScalarElement.from, WP.spec_ok]
+      exact ⟨_, rfl, { k := sc }, rfl, hk⟩
+  · simp only [hi, ↓reduceIte] at hr ⊢
+    subst hr
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+
+/-- `ServerKey::blind_evaluate`: `BlindEvaluate(skS, blindedElement)`. -/
+theorem server_blind_evaluate (h : Runs) (h64 : System.Platform.numBits = 64) (sha : RunsSha512)
+    (hmsm : Msm.MsmS2n) (hmul : Edwards25519.MulAvx2) (key : high.oprf.ServerKey) (n : Nat)
+    (hk : KeyHolds key n) (blinded : Slice U8) :
+    high.oprf.ServerKey.blind_evaluate key blinded ⦃ r =>
+      if blinded.length = 32 then
+        match ristretto255.blindEvaluate n blinded.val with
+        | some Z => ∃ ev, r = .Ok ev ∧ Oprf.Holds ev (ristretto255.serialize Z)
+        | none => ∃ kfe, r = .Err (.KeyRejected kfe)
+      else r = .Err (.KeyRejected .WrongLength) ⦄ := by
+  obtain ⟨k, rfl, hk⟩ := hk
+  unfold high.oprf.ServerKey.blind_evaluate
+  step with new_secret_spec h
+  apply WP.spec_mono (Oprf.evaluate_element_spec (lawful h h64 sha hmsm hmul) k n hk blinded)
+  intro r
+  show (if blinded.length = 32 then _ else _) → _
+  split
+  · cases ristretto255.blindEvaluate n blinded.val <;> exact id
+  · exact id
+
+/-- `ServerKey::evaluate`: `Evaluate(skS, input)`. -/
+theorem server_evaluate (h : Runs) (h64 : System.Platform.numBits = 64) (sha : RunsSha512)
+    (hmsm : Msm.MsmS2n) (hmul : Edwards25519.MulAvx2) (key : high.oprf.ServerKey) (n : Nat)
+    (hk : KeyHolds key n) (input : Slice U8) :
+    high.oprf.ServerKey.evaluate key input ⦃ r =>
+      if input.length ≤ 65534 then
+        match ristretto255.evaluate (Oprf.modeByte .Oprf) n input.val with
+        | some out => ∃ o, r = .Ok o ∧ Oprf.Holds o out
+        | none => r = .Err (.KeyRejected .SmallOrder)
+      else r = .Err .WrongLength ⦄ := by
+  obtain ⟨k, rfl, hk⟩ := hk
+  unfold high.oprf.ServerKey.evaluate high.oprf.Key.evaluate
+  step with new_secret_spec h
+  apply WP.spec_mono (Oprf.evaluate_spec (lawful h h64 sha hmsm hmul) .Oprf k.k n hk input)
+  intro r
+  split
+  · cases ristretto255.evaluate (Oprf.modeByte .Oprf) n input.val <;> exact id
+  · exact id
+
+/-- `Blind::finalize`: `Finalize(input, blind, evaluatedElement)`. -/
+theorem blind_finalize (h : Runs) (h64 : System.Platform.numBits = 64) (sha : RunsSha512)
+    (hmsm : Msm.MsmS2n) (hmul : Edwards25519.MulAvx2) (blind : high.oprf.Blind) (input : List U8) (b : Nat)
+    (hb : BlindHolds blind input b) (evaluated : Slice U8) :
+    high.oprf.Blind.finalize blind evaluated ⦃ r =>
+      if evaluated.length = 32 then
+        match ristretto255.deserialize evaluated.val with
+        | some Z => ∃ o, r = .Ok o ∧ Oprf.Holds o (ristretto255.finalize input b Z)
+        | none => ∃ kfe, r = .Err (.KeyRejected kfe)
+      else r = .Err (.KeyRejected .WrongLength) ⦄ := by
+  obtain ⟨cs, rfl, hsr, hb0, ha, hin⟩ := hb
+  unfold high.oprf.Blind.finalize
+  step with new_secret_spec h
+  apply WP.spec_mono (Oprf.finalize_encoded_spec (lawful h h64 sha hmsm hmul) cs input b hsr hb0 ha hin evaluated)
+  intro r
+  show (if evaluated.length = 32 then _ else _) → _
+  split
+  · cases ristretto255.deserialize evaluated.val <;> exact id
+  · exact id
+
+/-! ## Random scalars -/
+
+theorem range_i32_next (it : core.ops.range.Range I32) (hs : 0 ≤ it.start.val) (he : it.«end».val = 64) :
+    core.iter.range.IteratorRange.next core.iter.range.StepI32 it ⦃ o it' =>
+      (it.start.val < 64 → o.isSome ∧ it'.start.val = it.start.val + 1 ∧ it'.«end» = it.«end») ∧
+      (¬it.start.val < 64 → o = none) ⦄ := by
+  unfold core.iter.range.IteratorRange.next
+  by_cases hlt : it.start.val < 64
+  · have hlt' : it.start.val < it.«end».val := by omega
+    have hmax : it.start.val < I32.max := by rw [I32.max_eq]; omega
+    simp [core.iter.range.StepI32, core.iter.range.IScalarStep, core.iter.range.IScalarStep.forward_checked,
+      core.cmp.impls.PartialOrdI32.lt, hlt', hmax, hlt, I32.ofInt_val_eq]
+  · have hlt' : ¬it.start.val < it.«end».val := by omega
+    simp [core.iter.range.StepI32, core.iter.range.IScalarStep, core.cmp.impls.PartialOrdI32.lt, hlt', hlt]
+
+/-- What `Scalar::random` returns when the system source's 64 bytes are `out`
+and its verdict `r`: the reduction of `out`, or `RngFailed` if the draw
+failed or reduced to zero. -/
+def RandomPost (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8)
+    (res : core.result.Result mid.edwards25519.Scalar error.Error) : Prop :=
+  match r with
+  | .Err _ => res = .Err .RngFailed
+  | .Ok () =>
+    if leNat out.val % n25519 = 0 then res = .Err .RngFailed
+    else ∃ s, res = .Ok s ∧ SRep (leNat out.val % n25519) s
+
+theorem random_loop (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = 64)
+    (hfill : getrandom.fill (Std.Array.repeat 64#usize 0#u8).to_slice = ok (r, out))
+    (it : core.ops.range.Range I32) (h0 : it.start.val = 0) (he : it.«end».val = 64) :
+    mid.edwards25519.Scalar.random_loop it ⦃ res => RandomPost r out res ⦄ := by
+  unfold mid.edwards25519.Scalar.random_loop
+  apply loop.spec_decr_nat (fun x => (64 - x.start.val).toNat)
+    (fun x => 0 ≤ x.start.val ∧ x.start.val ≤ 64 ∧ x.«end».val = 64 ∧
+      (0 < x.start.val → r = .Ok () ∧ leNat out.val % n25519 = 0))
+  · rintro x ⟨hs0, hs64, hend, hz⟩
+    unfold mid.edwards25519.Scalar.random_loop.body
+    step with range_i32_next x hs0 hend as ⟨o, it1, hn1, hn2⟩
+    by_cases hlt : x.start.val < 64
+    · obtain ⟨hsome, hst, hen⟩ := hn1 hlt
+      obtain ⟨i, rfl⟩ := Option.isSome_iff_exists.mp hsome
+      simp only
+      step with Std.Array.to_slice_mut_spec as ⟨sl, back, hsl, hback⟩
+      have hsl0 : sl = (Std.Array.repeat 64#usize 0#u8).to_slice := by
+        apply Slice.ext; rw [hsl]; simp [Std.Array.to_slice]
+      subst hsl0 hback
+      unfold mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill
+      simp only [hfill, bind_ok]
+      rcases r with _ | err
+      · simp only [core.result.Result.map_err, bind_ok, core.result.Result.Insts.CoreOpsTry.branch,
+          low.ct.secret_slice]
+        step with Std.Array.to_slice_mut_spec as ⟨sl, back, hsl, hback⟩
+        subst hback
+        have hv : (Std.Array.from_slice (Std.Array.from_slice (Std.Array.repeat 64#usize 0#u8) out) sl).val =
+            out.val := by
+          rw [Std.Array.from_slice_val _ _ (by rw [hsl]; simp), hsl,
+            Std.Array.from_slice_val _ _ (by simpa using hout)]
+        step with ristretto255_scalar_from_uniform_bytes as ⟨sc, hsc⟩
+        rw [hv] at hsc
+        unfold mid.edwards25519.Scalar.is_zero
+        simp only [lift, bind_ok]
+        step with bignum_eq_spec as ⟨b, hb⟩
+        rw [Array.val_to_slice, Array.val_to_slice, zeros_val, hsc] at hb
+        subst hb
+        simp only [low.ct.into_public, bind_ok]
+        by_cases hzero : leNat out.val % n25519 = 0
+        · simp only [hzero, decide_true, ↓reduceIte, WP.spec_ok]
+          refine ⟨by omega, by omega, by rw [hen]; exact hend, fun _ => trivial, ?_⟩
+          omega
+        · simp only [hzero, decide_false, Bool.false_eq_true, ↓reduceIte, WP.spec_ok, RandomPost]
+          exact ⟨sc, rfl, hsc, Nat.mod_lt _ (by simp [n25519])⟩
+      · simp [core.result.Result.map_err,
+          mid.rng.RandomSourceSystemRandom.fill.closure.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once,
+          core.result.Result.Insts.CoreOpsTry.branch,
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, RandomPost]
+    · rw [hn2 hlt]
+      obtain ⟨hr, hzero⟩ := hz (by omega)
+      subst hr
+      simp [RandomPost, hzero]
+  · exact ⟨by omega, by omega, he, fun h => by omega⟩
+
+/-- `Scalar::random`, for the system source's draw. -/
+theorem scalar_random (h : Runs) (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8)
+    (hout : out.length = 64) (hfill : getrandom.fill (Std.Array.repeat 64#usize 0#u8).to_slice = ok (r, out)) :
+    mid.edwards25519.Scalar.random ⦃ res => RandomPost r out res ⦄ := by
+  unfold mid.edwards25519.Scalar.random
+  step with new_secret_spec h
+  exact random_loop r out hout hfill _ (by simp) (by simp)
+
+/-- `Blind::new`: `Blind(input)` with the scalar the system source's 64 bytes
+reduce to; a failed draw, or one that reduces to zero, is `RngFailed`. -/
+theorem blind_new (h : Runs) (h64 : System.Platform.numBits = 64) (sha : RunsSha512)
+    (hmsm : Msm.MsmS2n) (hmul : Edwards25519.MulAvx2) (suite : high.oprf.Suite)
+    (hs : suite.id = .Ristretto255Sha512) (input : Slice U8)
+    (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = 64)
+    (hfill : getrandom.fill (Std.Array.repeat 64#usize 0#u8).to_slice = ok (r, out)) :
+    high.oprf.Blind.new suite input ⦃ res =>
+      match r with
+      | .Err _ => res = core.result.Result.Err error.Error.RngFailed
+      | .Ok () =>
+        if leNat out.val % n25519 = 0 then res = core.result.Result.Err error.Error.RngFailed
+        else if input.length ≤ 65534 then
+          match ristretto255.blind (Oprf.modeByte .Oprf) input.val (leNat out.val % n25519) with
+          | some P => ∃ blind blinded, res = core.result.Result.Ok (blind, blinded) ∧
+              BlindHolds blind input.val (leNat out.val % n25519) ∧ Oprf.Holds blinded (ristretto255.serialize P)
+          | none => res = core.result.Result.Err (error.Error.KeyRejected .SmallOrder)
+        else res = core.result.Result.Err error.Error.WrongLength ⦄ := by
+  unfold high.oprf.Blind.new
+  step with new_secret_spec h
+  simp only [hs]
+  unfold high.oprf.Ristretto255.Insts.RindHighOprfGroupSha512ContextScalarElement.random_scalar
+  step with scalar_random h r out hout hfill as ⟨res1, hres1⟩
+  rcases r with _ | err
+  · simp only [RandomPost] at hres1 ⊢
+    by_cases hz : leNat out.val % n25519 = 0
+    · rw [ite_eq_left_of_eq_true _ _ (eq_true hz)] at hres1
+      subst hres1
+      simp [hz, core.result.Result.Insts.CoreOpsTry.branch,
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+    · rw [ite_eq_right_of_eq_false _ _ (eq_false hz)] at hres1
+      obtain ⟨sc, rfl, hsc⟩ := hres1
+      simp only [hz, ↓reduceIte, core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+      step with Oprf.blind_spec (lawful h h64 sha hmsm hmul) .Oprf input sc _ hsc as ⟨r1, hr1⟩
+      by_cases hi : input.length ≤ 65534
+      · simp only [hi, ↓reduceIte] at hr1 ⊢
+        revert hr1
+        cases ristretto255.blind (Oprf.modeByte .Oprf) input.val (leNat out.val % n25519) with
+        | none =>
+          intro hr1
+          subst hr1
+          simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+        | some P =>
+          rintro ⟨st, e, enc, rfl, -, henc, hbl, hab⟩
+          simp only [bind_ok,
+            high.oprf.BlindInner.Insts.CoreConvertFromClientStateRistretto255Sha512ContextScalarElement.from]
+          simp only [uncurry_apply_pair, WP.spec_ok]
+          exact ⟨_, enc, rfl, ⟨st, rfl, hbl ▸ hsc, hz, hab, hi⟩, henc⟩
+      · simp only [hi, ↓reduceIte] at hr1 ⊢
+        subst hr1
+        simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+  · simp only [RandomPost] at hres1
+    subst hres1
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+
+end rind.x86_64.OprfRistretto
