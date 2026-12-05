@@ -3257,8 +3257,10 @@ Beyond Lean's kernel:
   conditions. The binding checks the stack, regions, and preserved registers
   before dropping machine conditions, then substitutes the arguments and
   result for the typed memory observations. `admin/prove lean` checks the
-  Rust text and the calls' ABI, symbols, argument origins, and dispatch. The
-  RSA statements take `LinuxBuild`, since `admin/apple-bytes` cannot show
+  Rust text and the calls' ABI, symbols, and dispatch.
+  `admin/assembly-wrapper-bindings` resolves each Rust operand and supplies
+  its ABI register and wrapper argument to the Lean generator. The RSA
+  statements take `LinuxBuild`, since `admin/apple-bytes` cannot show
   those routines' Apple bytes match. The generator compares the emitted
   declarations with the committed ones on every proof run, including when
   Lake reused the proof.

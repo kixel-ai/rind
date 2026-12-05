@@ -23,4 +23,5 @@ theorem looseFrame :
 
 #assembly_axiom "../.tmp/prove/assembly-axioms/loose-frame.lean"
   "Rind.Aarch64.Sha256HwBinding" "rejected"
-  looseFrame rind.aarch64.sha256hw.execution rind.aarch64.sha256hw.wrapperCall rind.aarch64.sha256hw.binding
+  looseFrame rind.aarch64.sha256hw.execution rind.aarch64.sha256hw.wrapperCall
+  (rind.aarch64.sha256hw.binding .x0 .x1 .x2 64)

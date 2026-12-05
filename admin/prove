@@ -3242,7 +3242,7 @@ rind_isa
 # A host that skipped the vectors has no key to save.
 if [[ ${#skipped[@]} -eq 0 ]]; then
     result_shell=prove result_key lean admin/prove admin/kernel-replay.lean admin/simd-vectors.rs admin/avx512-vectors.rs \
-        admin/assembly-wrapper-bindings admin/generate-aarch64-axioms.lean admin/generate-x86_64-axioms.lean admin/test-assembly-axioms.lean \
+        admin/assembly-wrapper-bindings admin/test-assembly-axioms.lean \
         admin/import-dalek admin/dalek-closure proofs "$out/SimdVectors.lean" "$out/rind-isa/got" "$out/dalek.lock"
 fi
 [[ -z $key_only ]] || exit 0
@@ -3260,8 +3260,9 @@ lake_put "../$out/lake-outputs.jsonl"
 # even when Lake reused every proof from its artifact cache.
 rm -rf "../$out/assembly-axioms"
 mkdir -p "../$out/assembly-axioms/"{Aarch64,X86_64}
-lake env lean ../admin/generate-aarch64-axioms.lean
-lake env lean ../admin/generate-x86_64-axioms.lean
+../admin/assembly-wrapper-bindings --emit "../$out/assembly-axioms"
+lake env lean "../$out/assembly-axioms/generate-aarch64-axioms.lean"
+lake env lean "../$out/assembly-axioms/generate-x86_64-axioms.lean"
 # A proof weakened to allow writes to the read-only blocks must be refused.
 if lake env lean ../admin/test-assembly-axioms.lean >"../$out/assembly-axioms/test.log" 2>&1 ||
     ! grep -qF 'error: untranslated machine condition:' "../$out/assembly-axioms/test.log"; then

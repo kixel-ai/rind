@@ -29,17 +29,18 @@ def wrapperCall (c : low.aarch64.cpu.HaveCryptoExt) (state : Std.Array U32 8#usi
 def execution (s : Rind.AArch64.State) (t : List Leak) (s' : Rind.AArch64.State) : Prop :=
   Exec Rind.AArch64.isa Rind.AArch64.Sha256Hw.prog s t s'
 
-def binding (_c : low.aarch64.cpu.HaveCryptoExt) (state : Std.Array U32 8#usize)
+def binding (stateReg blocksReg countReg : Reg) (blockBytes : Nat)
+    (_c : low.aarch64.cpu.HaveCryptoExt) (state : Std.Array U32 8#usize)
     (blocks : Slice U8) (s s' : Rind.AArch64.State) (r : Std.Array U32 8#usize) : Binding :=
-  let h : Region := ⟨s.vg.gpr .x0, 32⟩
-  let input : Region := ⟨s.vg.gpr .x1, 64 * (s.vg.gpr .x2).toNat⟩
+  let h : Region := ⟨s.vg.gpr stateReg, 32⟩
+  let input : Region := ⟨s.vg.gpr blocksReg, blockBytes * (s.vg.gpr countReg).toNat⟩
   let table : Region := ⟨s.vg.syms Rind.AArch64.Sha256Hw.kName, 256⟩
   let stack : Region := ⟨s.vg.sp - 16, 16⟩
   let stateAt (m : Mem) := (List.range 8).map fun j =>
-    m.read (s.vg.gpr .x0 + BitVec.ofNat 64 (4 * j)) 4
-  let blockWord (i j : Nat) := s.vg.gpr .x1 + BitVec.ofNat 64 (64 * i) + BitVec.ofNat 64 (4 * j)
+    m.read (s.vg.gpr stateReg + BitVec.ofNat 64 (4 * j)) 4
+  let blockWord (i j : Nat) := s.vg.gpr blocksReg + BitVec.ofNat 64 (blockBytes * i) + BitVec.ofNat 64 (4 * j)
   let blockAt (i : Nat) :=
-    if i < (s.vg.gpr .x2).toNat then (List.range 16).map fun j =>
+    if i < (s.vg.gpr countReg).toNat then (List.range 16).map fun j =>
       rind.spec.be32 (s.vg.mem (blockWord i j)) (s.vg.mem (blockWord i j + 1))
         (s.vg.mem (blockWord i j + 2)) (s.vg.mem (blockWord i j + 3))
     else []
@@ -52,12 +53,12 @@ def binding (_c : low.aarch64.cpu.HaveCryptoExt) (state : Std.Array U32 8#usize)
         (∀ r ∈ [.v8, .v9, .v10, .v11, .v12, .v13, .v14, .v15],
           (s'.vg.v r).extractLsb' 0 64 = (s.vg.v r).extractLsb' 0 64),
       s'.x29 = s.x29]
-    reads := [⟨Prop, s.vg.gpr .x2 ≠ 0, s.vg.gpr .x2 ≠ 0, blocks.length / 64 ≠ 0⟩,
-      ⟨Nat, (s.vg.gpr .x2).toNat, (s.vg.gpr .x2).toNat, blocks.length / 64⟩,
+    reads := [⟨Prop, s.vg.gpr .x2 ≠ 0, s.vg.gpr countReg ≠ 0, blocks.length / blockBytes ≠ 0⟩,
+      ⟨Nat, (s.vg.gpr .x2).toNat, (s.vg.gpr countReg).toNat, blocks.length / blockBytes⟩,
       ⟨List (BitVec 32), words8 s.vg.mem (s.vg.gpr .x0), stateAt s.vg.mem, state.val.map (·.bv)⟩,
       ⟨List (BitVec 32), words8 s'.vg.mem (s.vg.gpr .x0), stateAt s'.vg.mem, r.val.map (·.bv)⟩,
-      ⟨Nat → List (BitVec 32), inputBlocks s, blockAt, fun i => if i < blocks.length / 64 then
-        rind.spec.words (((blocks.val.map (·.bv)).drop (64 * i)).take 64) else []⟩]
-    premises := [blocks.length % 64 = 0] }
+      ⟨Nat → List (BitVec 32), inputBlocks s, blockAt, fun i => if i < blocks.length / blockBytes then
+        rind.spec.words (((blocks.val.map (·.bv)).drop (blockBytes * i)).take blockBytes) else []⟩]
+    premises := [blocks.length % blockBytes = 0] }
 
 end rind.aarch64.sha256hw

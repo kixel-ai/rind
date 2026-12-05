@@ -96,7 +96,7 @@ private def translate (states : Array Expr) (reads : List (Expr × Expr))
     throwError "machine conditions missing from the proof: {remaining}"
   return result.reverse
 
-private def proposition (source run call binding : Name) : MetaM Expr := do
+private def proposition (source run call : Name) (binding : Expr) : MetaM Expr := do
   let .thmInfo info ← getConstInfo source | throwError "expected a checked theorem, got {source}"
   unless (← collectAxioms source).all (#[``propext, ``Classical.choice, ``Quot.sound].contains ·) do
     throwError "{source} has an axiom beyond Lean's standard three"
@@ -119,7 +119,7 @@ private def proposition (source run call binding : Name) : MetaM Expr := do
           let resultType := (← app result ``Aeneas.Std.Result 1)[0]!
           withLocalDeclD `r resultType fun r => do
             let mapping ← withTransparency .default <| whnf
-              (mkAppN (mkConst binding) (args ++ #[s, s', r]))
+              (mkAppN binding (args ++ #[s, s', r]))
             let #[entry, frame, reads, premises] ← app mapping ``Binding.mk 4
               | throwError "expected a wrapper binding"
             let reads ← (← elems reads).mapM fun read => do
@@ -152,8 +152,11 @@ private def proposition (source run call binding : Name) : MetaM Expr := do
 
 /-- Render the generated declaration. `admin/prove` compares its bytes with
 the checked-in file after the proof build, including after a cache hit. -/
-elab "#assembly_axiom" out:str imports:str declared:str source:ident run:ident call:ident binding:ident : command => do
-  let type ← liftTermElabM <| proposition source.getId run.getId call.getId binding.getId
+elab "#assembly_axiom" out:str imports:str declared:str source:ident run:ident call:ident binding:term : command => do
+  let type ← liftTermElabM do
+    let layout ← Term.elabTerm binding none
+    Term.synthesizeSyntheticMVarsNoPostponing
+    proposition source.getId run.getId call.getId (← instantiateMVars layout)
   unless !type.hasFVar && !type.hasMVar do
     throwError "unbound locals in generated proposition for {source}"
   let rendered ← liftTermElabM <| withOptions
