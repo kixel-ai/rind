@@ -872,8 +872,11 @@ vg() {
     admin/upstream verified-garbage
     admin/import-vg-models --check "$upstream"
     admin/vg-binding "$upstream"
-    # `lake build` alone builds only the default target (vg-cosim).
-    (cd proofs/verified-garbage && lake build vg-cosim vg-print)
+    # `lake build` alone builds only the default target (vg-cosim). `AvxIfma`
+    # holds the proofs that rind's AVX-IFMA re-encoding of VG's X25519 meets
+    # VG's contract from VG's theorem, which `AvxIfma.Axioms` pins to Lean's
+    # standard axioms.
+    (cd proofs/verified-garbage && lake build vg-cosim vg-print AvxIfma)
     local vgprint=proofs/verified-garbage/.lake/build/bin/vg-print
     if [[ ! -x $vgprint ]]; then
         echo "admin/prove: lake build did not produce $vgprint" >&2
@@ -884,6 +887,13 @@ vg() {
     # print that `Prog` as it does, which it does not check).
     "$vgprint" "$arch" >"$dir/progs.txt"
     local progs=(--progs "$dir/progs.txt")
+    # And of the code rind runs with AVX-IFMA, which `admin/vg-bytes` checks
+    # `rind/src/low/x86_64/avx_ifma/` against, and whose VEX `vpmadd52luq`
+    # and `vpmadd52huq` the cosimulation runs.
+    if [[ $arch == x86_64 ]]; then
+        "$vgprint" x86_64-vex >"$dir/vex.txt"
+        progs+=(--vex-progs "$dir/vex.txt")
+    fi
     hold scratch
     build_asm "$arch"
     rind_index "$arch" >/dev/null
