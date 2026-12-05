@@ -1,4 +1,6 @@
-import Rind.Armv7.ChaCha20Poly1305
+module
+public import Rind.Armv7.ChaCha20Poly1305
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 
 /-!
