@@ -1132,4 +1132,174 @@ theorem deal_with_spec (L : Lawful inst S sid) (coeffs : Slice Sc) (ns : List Na
     as ⟨shares, hshares⟩
   exact ⟨hv, hshares⟩
 
+/-! ## Shares and nonces -/
+
+/-- `vss_verify` of the bytes `secret` as participant `i`'s share: they
+encode a nonzero scalar whose public key the commitment gives. -/
+theorem check_spec (L : Lawful inst S sid) (Cs : List S.E) (v : high.frost.VssCommitment)
+    (hv : VssRep S sid Cs v) (i : Nat) (id : high.frost.Identifier) (hid : IdRep S sid i id)
+    (secret : Std.Array U8 32#usize) :
+    high.frost.SigningShare.check inst id secret v ⦃ r =>
+      r = .Ok () ↔ ∃ sk, S.deserializeScalar secret.val = some sk ∧ sk ≠ 0 ∧ S.vssVerify i sk Cs ⦄ := by
+  unfold high.frost.SigningShare.check
+  step with L.scalar_from_bytes secret as ⟨o, ho⟩
+  cases hd : S.deserializeScalar secret.val with
+  | none =>
+    rw [hd] at ho; subst ho
+    simp [error.Error.Insts.CoreConvertFromKeyFormatError.from]
+  | some sk =>
+    rw [hd] at ho; obtain ⟨ssk, rfl, hsk⟩ := ho
+    have hlt := L.scRep_lt _ _ hsk
+    simp only
+    step with L.is_zero sk ssk hsk as ⟨b, hb⟩
+    simp only [low.ct.into_public, bind_ok]
+    by_cases h0 : sk = 0
+    · subst h0
+      simp [hb, error.Error.Insts.CoreConvertFromKeyFormatError.from]
+    · simp only [hb, h0, decide_false, Bool.false_eq_true, ↓reduceIte]
+      step with L.mul_base sk ssk hsk h0 as ⟨t, ht⟩
+      step with L.element_to_bytes _ t ht as ⟨b2, hb2⟩
+      step with public_share_spec L Cs v hv i id hid as ⟨o1, ho1, ho2⟩
+      have hpk : sk • S.generator ≠ 0 := nsmul_ne_zero L L.generator_ne (by rw [Nat.mod_eq_of_lt hlt]; exact h0)
+      by_cases hW : S.publicShare Cs i = 0
+      · rw [ho1 hW]
+        simp only [Suite.vssVerify, hW, error.Error.Insts.CoreConvertFromKeyFormatError.from, bind_ok,
+          WP.spec_ok]
+        simp [hpk]
+      · obtain ⟨w, rfl, hw⟩ := ho2 hW
+        simp only
+        step with L.element_to_bytes _ w hw as ⟨b3, hb3⟩
+        step with padded_eq hb3 hb2 (by rw [L.serialize_len, L.serialize_len]) as ⟨r, hr⟩
+        subst hr
+        have hiff : S.serialize (S.publicShare Cs i) = S.serialize (sk • S.generator) ↔
+            S.vssVerify i sk Cs := by
+          unfold Suite.vssVerify
+          exact ⟨fun h => (serialize_inj L hW hpk h).symm, fun h => by rw [h]⟩
+        by_cases hvv : S.vssVerify i sk Cs
+        · simp [hiff.mpr hvv, hvv, h0]
+        · simp [mt hiff.mp hvv, hvv, error.Error.Insts.CoreConvertFromKeyFormatError.from]
+
+/-- `x` is participant `c.1`'s commitments `(c.2.1, c.2.2)`. -/
+def ComRep (S : Suite) (sid : high.frost.SuiteId) (c : Nat × S.E × S.E) (x : high.frost.Commitments) : Prop :=
+  x.suite = sid ∧ Padded x.bytes (S.serializeScalar c.1 ++ S.serialize c.2.1 ++ S.serialize c.2.2) ∧
+    0 < c.1 ∧ c.1 < S.order ∧ c.2.1 ≠ 0 ∧ c.2.2 ≠ 0
+
+/-- `n` holds the nonces `d` and `e`, nonzero, of the share `sk` of
+participant `i` in the group of key `P`, and their commitments. -/
+def NoncesRep (S : Suite) (sid : high.frost.SuiteId) (i sk : Nat) (P : S.E) (d e : Nat)
+    (n : high.frost.SigningNonces) : Prop :=
+  n.suite = sid ∧ n.share.val = S.serializeScalar sk ∧ PkRep S sid P n.public_key ∧
+    n.«hiding».val = S.serializeScalar d ∧ n.binding.val = S.serializeScalar e ∧ d < S.order ∧ e < S.order ∧
+    ComRep S sid (i, d • S.generator, e • S.generator) n.commitments
+
+theorem commitments_len_spec (L : Lawful inst S sid) :
+    high.frost.commitments_len inst ⦃ n => n.val = 32 + 2 * L.elementLen.val ⦄ := by
+  have hle := L.elementLen_le
+  unfold high.frost.commitments_len
+  simp only [L.elementLen_ok, bind_ok, scalar_len_eq]
+  step as ⟨i1, hi1⟩
+  step as ⟨n, hn⟩
+  omega
+
+theorem empty_val : (Std.Array.empty U8).val = [] := rfl
+
+/-- Section 5.1's `commit` with the nonces' random bytes: `none` when a
+nonce is zero. -/
+theorem commit_with_spec (L : Lawful inst S sid) (i sk : Nat) (P : S.E) (t : Nat)
+    (share : high.frost.SigningShare) (hs : ShareRep S sid i sk P t share)
+    (random : Std.Array (Std.Array U8 32#usize) 2#usize) :
+    high.frost.SigningNonces.commit_with inst share random ⦃ r =>
+      (S.nonceGenerate random.val[0]!.val sk = 0 ∨ S.nonceGenerate random.val[1]!.val sk = 0 → r = .Ok none) ∧
+      (S.nonceGenerate random.val[0]!.val sk ≠ 0 → S.nonceGenerate random.val[1]!.val sk ≠ 0 →
+        ∃ n, r = .Ok (some n) ∧ NoncesRep S sid i sk P (S.nonceGenerate random.val[0]!.val sk)
+          (S.nonceGenerate random.val[1]!.val sk) n) ⦄ := by
+  obtain ⟨-, hid, hsec, -, hpk, -⟩ := hs
+  have hle := L.elementLen_le
+  have hpos := L.elementLen_pos
+  have hrl : random.val.length = 2 := random.property
+  unfold high.frost.SigningNonces.commit_with
+  simp only [lift, bind_ok]
+  step as ⟨a, ha⟩
+  have hflat0 : ((Std.Array.make 4#usize [a.to_slice, share.secret.to_slice, (Std.Array.empty U8).to_slice,
+      (Std.Array.empty U8).to_slice]).val.map (·.val)).flatten = random.val[0]!.val ++ S.serializeScalar sk := by
+    simp [ha, hsec, Array.val_to_slice, empty_val]
+  step with L.hash_to_scalar (Std.Array.make 5#usize [110#u8, 111#u8, 110#u8, 99#u8, 101#u8]).to_slice
+    (Std.Array.make 4#usize [a.to_slice, share.secret.to_slice, (Std.Array.empty U8).to_slice,
+      (Std.Array.empty U8).to_slice])
+    (Or.inr (by simp [nonceTag, Array.val_to_slice]))
+    (by rw [hflat0]; simp [serializeScalar_len]) as ⟨rh, dh, hrh, hdh⟩
+  subst hrh
+  step as ⟨a1, ha1⟩
+  have hflat1 : ((Std.Array.make 4#usize [a1.to_slice, share.secret.to_slice, (Std.Array.empty U8).to_slice,
+      (Std.Array.empty U8).to_slice]).val.map (·.val)).flatten = random.val[1]!.val ++ S.serializeScalar sk := by
+    simp [ha1, hsec, Array.val_to_slice, empty_val]
+  step with L.hash_to_scalar (Std.Array.make 5#usize [110#u8, 111#u8, 110#u8, 99#u8, 101#u8]).to_slice
+    (Std.Array.make 4#usize [a1.to_slice, share.secret.to_slice, (Std.Array.empty U8).to_slice,
+      (Std.Array.empty U8).to_slice])
+    (Or.inr (by simp [nonceTag, Array.val_to_slice]))
+    (by rw [hflat1]; simp [serializeScalar_len]) as ⟨rb, eb, hrb, heb⟩
+  subst hrb
+  have htag : (Std.Array.make 5#usize [110#u8, 111#u8, 110#u8, 99#u8, 101#u8]).to_slice.val = nonceTag := by
+    simp [nonceTag, Array.val_to_slice]
+  rw [hflat0, htag, ← Suite.H3, ← Suite.nonceGenerate] at hdh
+  rw [hflat1, htag, ← Suite.H3, ← Suite.nonceGenerate] at heb
+  generalize S.nonceGenerate random.val[0]!.val sk = d at hdh ⊢
+  generalize S.nonceGenerate random.val[1]!.val sk = e at heb ⊢
+  have hdl := L.scRep_lt _ _ hdh
+  have hel := L.scRep_lt _ _ heb
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+  step with L.is_zero d dh hdh as ⟨b, hb⟩
+  step with L.is_zero e eb heb as ⟨b1, hb1⟩
+  simp only [low.ct.into_public, bind_ok, hb, hb1]
+  by_cases hz : d = 0 ∨ e = 0
+  · have : (decide (d = 0) || decide (e = 0)) = true := by simpa using hz
+    simp only [this, ↓reduceIte, WP.spec_ok]
+    exact ⟨fun _ => trivial, fun hd he => absurd hz (by simp [hd, he])⟩
+  · have hd0 : d ≠ 0 := fun h => hz (Or.inl h)
+    have he0 : e ≠ 0 := fun h => hz (Or.inr h)
+    simp only [hd0, he0, decide_false, Bool.or_self, Bool.false_eq_true, ↓reduceIte]
+    simp only [L.suite_ok, bind_ok]
+    step with commitments_len_spec L as ⟨cl, hcl⟩
+    unfold high.frost.Bytes.zeroed
+    simp only [bind_ok]
+    step with as_mut_spec { bytes := Std.Array.repeat 98#usize 0#u8, len := cl } (by simp; omega)
+      as ⟨s11, back, hs11, hback⟩
+    rw [scalar_len_eq]
+    step with core.slice.Slice.split_at_mut.spec s11 32#usize (by have := hs11; simp [Slice.length] at this ⊢; omega)
+      as ⟨idp, elp, sb, hidl, hell, _, _, hsb⟩
+    step with core.slice.Slice.copy_from_slice.step_spec _ idp share.identifier.bytes.to_slice
+      (by simp [hidl, Slice.length]) as ⟨id1, hid1⟩
+    simp only [L.elementLen_ok, bind_ok]
+    step with core.slice.Slice.split_at_mut.spec elp L.elementLen (by rw [hell, hs11, hcl]; omega)
+      as ⟨hop, bop, sb1, hhol, hbol, _, _, hsb1⟩
+    have hell' : elp.length = 2 * L.elementLen.val := by rw [hell, hs11, hcl]; simp
+    have hbol' : bop.length = L.elementLen.val := by rw [hbol, hell']; omega
+    have hdG := nsmul_ne_zero L L.generator_ne (by rw [Nat.mod_eq_of_lt hdl]; exact hd0)
+    have heG := nsmul_ne_zero L L.generator_ne (by rw [Nat.mod_eq_of_lt hel]; exact he0)
+    step with L.mul_base d dh hdh hd0 as ⟨t, ht⟩
+    step with L.element_to_bytes _ t ht as ⟨b4, hb4⟩
+    step with as_ref_spec b4 _ (padded_holds hb4 (by rw [L.serialize_len]; simp; omega)) as ⟨s13, hs13⟩
+    step with core.slice.Slice.copy_from_slice.step_spec _ hop s13
+      (by simp [Slice.length] at hhol ⊢; rw [hs13, L.serialize_len]; omega) as ⟨ho1, hho1⟩
+    step with L.mul_base e eb heb he0 as ⟨t1, ht1⟩
+    step with L.element_to_bytes _ t1 ht1 as ⟨b6, hb6⟩
+    step with as_ref_spec b6 _ (padded_holds hb6 (by rw [L.serialize_len]; simp; omega)) as ⟨s14, hs14⟩
+    step with core.slice.Slice.copy_from_slice.step_spec _ bop s14
+      (by rw [hbol', Slice.length, hs14, L.serialize_len]) as ⟨bo1, hbo1⟩
+    step with L.scalar_to_bytes d dh hdh as ⟨a2, ha2⟩
+    step with L.scalar_to_bytes e eb heb as ⟨a3, ha3⟩
+    refine ⟨fun h => by simp at h, fun _ _ => ⟨_, rfl, rfl, hsec, hpk, ha2, ha3, hdl, hel, rfl, ?_,
+      hid.2.2.1, hid.2.2.2, hdG, heG⟩⟩
+    have hdl' := L.serialize_len (d • S.generator)
+    have hel' := L.serialize_len (e • S.generator)
+    obtain ⟨hx1, hx1l⟩ := hsb1 ho1 bo1 (by rw [hho1, Slice.length, hs13, hdl'])
+      (by rw [hbo1, Slice.length, hs14, hel', hell']; omega)
+    obtain ⟨hx2, hx2l⟩ := hsb id1 (sb1 (ho1, bo1)) (by rw [hid1]; simp [Slice.length]) (by rw [hx1l, hell])
+    obtain ⟨hb1', hb2'⟩ := hback (sb (id1, sb1 (ho1, bo1))) (by rw [hx2l, hs11])
+    have hlen : (S.serializeScalar i ++ S.serialize (d • S.generator) ++ S.serialize (e • S.generator)).length =
+        cl.val := by simp [serializeScalar_len, hdl', hel', hcl]; omega
+    refine ⟨by rw [hb1', hlen], ?_⟩
+    rw [hb2', hx2, hx1, hid1, hho1, hbo1, Array.val_to_slice, hs13, hs14, hid.2.1, repeat_drop, ← hlen]
+    simp
+
 end rind.x86_64.Frost
