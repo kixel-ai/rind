@@ -50,7 +50,8 @@ words' memory. `AvxIfma.exchange_verified`
 (`proofs/verified-garbage/AvxIfma/Exchange.lean`) proves it from VG's
 theorem of its own code as emitted, cleanup included,
 https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/X25519/X86_64/Scrub.lean#L81
-(`exchangeIfma_scrubbed`'s `verified`). Its return value, whether that is all zero, the wrapper
+(`exchangeIfma_scrubbed`'s `verified`), registered at
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/X25519/X86_64.lean#L29. Its return value, whether that is all zero, the wrapper
 drops. -/
 @[step]
 axiom avx_ifma_x25519_spec (self : Curve25519AvxIfma) (res scalar point : Std.Array U64 4#usize) :
@@ -66,7 +67,9 @@ https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267
 windows in `artifactsFor`,
 https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/Ed25519/X86_64.lean#L88).
 It holds for any key, message,
-and signature. -/
+and signature. The pinned declarations also include
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/Ed25519/X86_64.lean#L35 and
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/Sha512Compress/X86_64.lean#L13. -/
 @[step]
 axiom avx_ifma_ed25519_verify_spec (self : Curve25519AvxIfma) (pk : Std.Array U8 32#usize) (msg : Slice U8)
     (sig : Std.Array U8 64#usize) :
