@@ -1,5 +1,7 @@
-import Rind.X86_64.FrostApi
-import Rind.X86_64.OprfRistretto
+module
+public import Rind.X86_64.FrostApi
+public import Rind.X86_64.OprfRistretto
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.spec.frost curve25519 curve25519.Ristretto TwistedEdwardsModel
 
 /-!

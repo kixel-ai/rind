@@ -1,5 +1,7 @@
-import Rind.X86_64.FrostApi
-import Rind.X86_64.OprfP256
+module
+public import Rind.X86_64.FrostApi
+public import Rind.X86_64.OprfP256
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.spec.frost rind.spec.xmd
 
 /-!

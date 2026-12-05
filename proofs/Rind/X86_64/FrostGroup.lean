@@ -1,6 +1,8 @@
-import Rind.X86_64.OprfGroup
-import Rind.Frost
-import Rind.FrostSort
+module
+public import Rind.X86_64.OprfGroup
+public import Rind.Frost
+public import Rind.FrostSort
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.spec.frost
 open rind.x86_64.Oprf (forall₂_zip_zip extend_u8_spec)
 

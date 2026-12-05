@@ -1,5 +1,7 @@
-import Rind.X86_64.Ed25519Msm
-import Rind.X86_64.Ristretto255
+module
+public import Rind.X86_64.Ed25519Msm
+public import Rind.X86_64.Ristretto255
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.spec curve25519 rind.spec.ristretto255
 
 /-!

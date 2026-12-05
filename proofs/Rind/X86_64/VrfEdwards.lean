@@ -1,7 +1,9 @@
-import Rind.X86_64.Edwards25519Point
-import Rind.X86_64.Vrf
-import Rind.Iter
-import Rind.Ed25519Torsion
+module
+public import Rind.X86_64.Edwards25519Point
+public import Rind.X86_64.Vrf
+public import Rind.Iter
+public import Rind.Ed25519Torsion
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.spec curve25519
 
 /-!

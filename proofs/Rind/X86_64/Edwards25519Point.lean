@@ -1,6 +1,8 @@
-import Rind.X86_64.Ed25519Sum
-import Rind.X86_64.RistrettoMul
-import Rind.Vrf
+module
+public import Rind.X86_64.Ed25519Sum
+public import Rind.X86_64.RistrettoMul
+public import Rind.Vrf
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.spec curve25519
 
 /-!

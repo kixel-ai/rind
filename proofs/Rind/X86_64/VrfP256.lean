@@ -1,9 +1,11 @@
-import Rind.X86_64.OprfP256
-import Rind.X86_64.Hmac
-import Rind.X86_64.Pbkdf2
-import Rind.X86_64.Vrf
-import Rind.Rfc6979
-import Rind.Iter
+module
+public import Rind.X86_64.OprfP256
+public import Rind.X86_64.Hmac
+public import Rind.X86_64.Pbkdf2
+public import Rind.X86_64.Vrf
+public import Rind.Rfc6979
+public import Rind.Iter
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 
 /-!

@@ -1,10 +1,12 @@
-import Rind.X86_64.Funs
-import Rind.Oprf
-import Rind.Core
-import Rind.Bytes
-import Rind.SumPasses
-import Rind.AesKw
-import Rind.Iter
+module
+public import Rind.X86_64.Funs
+public import Rind.Oprf
+public import Rind.Core
+public import Rind.Bytes
+public import Rind.SumPasses
+public import Rind.AesKw
+public import Rind.Iter
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.spec.oprf
 
 /-!

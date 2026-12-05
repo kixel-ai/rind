@@ -1,5 +1,7 @@
-import Rind.Core
-import Rind.SumPasses
+module
+public import Rind.Core
+public import Rind.SumPasses
+@[expose] public section
 open Aeneas Aeneas.Std Result
 
 /-!

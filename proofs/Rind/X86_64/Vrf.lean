@@ -1,6 +1,8 @@
-import Rind.X86_64.Ed25519Msm
-import Rind.X86_64.P256Ecdsa
-import Rind.Core
+module
+public import Rind.X86_64.Ed25519Msm
+public import Rind.X86_64.P256Ecdsa
+public import Rind.Core
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 
 namespace rind.x86_64

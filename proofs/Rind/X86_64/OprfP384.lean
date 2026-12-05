@@ -1,14 +1,16 @@
-import Rind.X86_64.OprfGroup
-import Rind.X86_64.NistSuites
-import Rind.X86_64.NistKeys
-import Rind.X86_64.NistScalars
-import Rind.X86_64.P384Sum
-import Rind.X86_64.P384Ecdsa
-import Rind.X86_64.P384Keygen
-import Rind.X86_64.P384Table
-import Rind.X86_64.OprfRistretto
-import Rind.P384Multiples
-import Mathlib.Tactic.NormNum.LegendreSymbol
+module
+public import Rind.X86_64.OprfGroup
+public import Rind.X86_64.NistSuites
+public import Rind.X86_64.NistKeys
+public import Rind.X86_64.NistScalars
+public import Rind.X86_64.P384Sum
+public import Rind.X86_64.P384Ecdsa
+public import Rind.X86_64.P384Keygen
+public import Rind.X86_64.P384Table
+public import Rind.X86_64.OprfRistretto
+public import Rind.P384Multiples
+public import Mathlib.Tactic.NormNum.LegendreSymbol
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.spec.oprf rind.spec.xmd
 
 /-!

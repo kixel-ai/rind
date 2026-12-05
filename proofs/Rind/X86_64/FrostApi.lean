@@ -1,6 +1,8 @@
-import Rind.X86_64.FrostGroup
-import Rind.X86_64.S2nBignum
-import Rind.X86_64.CtEqual
+module
+public import Rind.X86_64.FrostGroup
+public import Rind.X86_64.S2nBignum
+public import Rind.X86_64.CtEqual
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.spec.frost
 
 /-!

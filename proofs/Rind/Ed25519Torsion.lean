@@ -1,5 +1,7 @@
-import Rind.Ed25519Group
-import Mathlib.GroupTheory.SpecificGroups.Cyclic
+module
+public import Rind.Ed25519Group
+public import Mathlib.GroupTheory.SpecificGroups.Cyclic
+@[expose] public section
 open Aeneas Aeneas.Std rind.spec rind.edwards
 
 /-!

@@ -1,5 +1,7 @@
-import Rind.X86_64.FrostRistretto
-import Rind.X86_64.Ed25519Verify
+module
+public import Rind.X86_64.FrostRistretto
+public import Rind.X86_64.Ed25519Verify
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.spec.frost
 
 /-!
