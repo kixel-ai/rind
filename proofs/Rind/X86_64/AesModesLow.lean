@@ -435,58 +435,10 @@ theorem dec_key_new_mode_spec (h : RunsAesHw) (alg : Algorithm) (key : Slice U8)
     refine ⟨hb, _, rfl, ⟨rfl, ?_⟩, rfl⟩
     rw [hout, x_post, Std.Array.from_val]
 
-/-! ## Whole blocks -/
-
-theorem bvs_toBEBytes32 (x : U32) : bvs (x.bv.toBEBytes.map (@UScalar.mk UScalarTy.U8)) = be32 x.val := by
-  rw [be32_eq]
-  simp only [bvs, List.map_map]
-  simp [BitVec.toBEBytes, BitVec.toLEBytes]
-  and_intros <;> apply BitVec.eq_of_toNat_eq <;>
-    simp [BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow] <;> omega
-
 /-! ## CTR -/
 
 theorem usize_max_lt : Usize.max < 2 ^ 64 := by
   rcases Usize.bounds_eq with h | h <;> rw [h] <;> simp [U32.max_eq, U64.max_eq]
-
-theorem getElem!_bvs (l : List U8) {j : Nat} (hj : j < l.length) : (bvs l)[j]! = (l[j]!).bv := by
-  simp [bvs, hj]
-
-/-- A block whose bytes, read little-endian, are another's XORed with `K`
-holds that block's bytes XORed with `K`'s. -/
-theorem getElem_of_load_xor {o i : Std.Array U8 16#usize} {K : Quad32}
-    (h : loadBytes o.val = loadBytes i.val ^^^ K) {k : Nat} (hk : k < 16) :
-    (o.val[k]!).bv = (i.val[k]!).bv ^^^ (leQuad32ToBytes K)[k]! := by
-  have ho : o.val.length = 16 := o.property
-  have hi : i.val.length = 16 := i.property
-  have := congrArg (byte · k) h
-  simp only [byte_xor, loadBytes, byte_leBytesToQuad32 _ hk] at this
-  rw [leQuad32ToBytes_getElem! _ hk, ← getElem!_bvs _ (by omega), ← getElem!_bvs _ (by omega)]
-  exact this
-
-theorem load_nonce_counter (nonce : Std.Array U8 12#usize) (a : List U8) (c : U32)
-    (ha : a = c.bv.toBEBytes.map (@UScalar.mk UScalarTy.U8)) :
-    loadBytes (nonce.val ++ a) = leBytesToQuad32 (bvs nonce.val ++ be32 c.val) := by
-  rw [loadBytes, List.map_append, ha]
-  show leBytesToQuad32 (bvs nonce.val ++ bvs (List.map UScalar.mk c.bv.toBEBytes)) = _
-  rw [bvs_toBEBytes32]
-
-theorem ivec_eq (nonce : Std.Array U8 12#usize) (x : List U8) (hx : x.length = 4) :
-    ((Std.Array.repeat 16#usize 0#u8).val.setSlice! 0 nonce.val).setSlice! 12 x = nonce.val ++ x := by
-  have hn : nonce.val.length = 12 := nonce.property
-  simp [List.setSlice!, Std.Array.repeat_val, hn, hx, List.take_of_length_le]
-
-theorem ivec_eq2 (n x y : List U8) (hn : n.length = 12) (hx : x.length = 4) (hy : y.length = 4) :
-    (n ++ y).setSlice! 12 x = n ++ x := by
-  simp [List.setSlice!, hn, hx, hy]
-
-theorem buf_eq (t : List U8) (ht : t.length ≤ 16) {m : Nat} (hm : m < t.length) :
-    ((Std.Array.repeat 16#usize 0#u8).val.setSlice! 0 t)[m]! = t[m]! := by
-  rw [List.getElem!_setSlice!_middle _ _ _ _ ⟨by omega, by omega, by simp [Std.Array.repeat_val]; omega⟩]
-  simp
-
-theorem toBEBytes_length (c : U32) : (c.bv.toBEBytes.map (@UScalar.mk UScalarTy.U8)).length = 4 := by
-  simp [BitVec.toBEBytes, BitVec.toLEBytes]
 
 /-- `ctr::blocks` on the AES-NI key XORs byte `j` with byte `j % 16` of the
 cipher of counter block `j / 16`: the nonce, then the count from `counter`,
@@ -515,7 +467,7 @@ theorem ctr_blocks_spec (hk : low.x86_64.aes.HwKey) (hs : HwSchedule (hwRoundKey
   all_goals
     have hivl : (index_mut_back1 s5).val = nonce.val ++ a.val := by
       rw [s3_post2, s5_post, s4_post, s2_post, s1_post, s_post2, Std.Array.val_to_slice,
-        Std.Array.val_to_slice, ivec_eq nonce a.val (by rw [a_post]; exact toBEBytes_length counter)]
+        Std.Array.val_to_slice, nonce_counter_write nonce a.val (by rw [a_post]; exact toBEBytes_length counter)]
     have hiv : loadBytes (index_mut_back1 s5).val = leBytesToQuad32 (bvs nonce.val ++ be32 counter.val) := by
       rw [hivl, load_nonce_counter nonce a.val counter a_post]
     have hnb : blocks.val.length = inout.length / 16 := blocks_post
@@ -570,7 +522,7 @@ theorem ctr_blocks_spec (hk : low.x86_64.aes.HwKey) (hs : HwSchedule (hwRoundKey
     have hiv3 : loadBytes (index_mut_back2 s8).val =
         leBytesToQuad32 (bvs nonce.val ++ be32 counter1.val) := by
       rw [s6_post2, s8_post, s7_post, Std.Array.val_to_slice, hivl,
-        ivec_eq2 _ _ _ hnl (by rw [a1_post]; exact toBEBytes_length counter1)
+        counter_rewrite _ _ _ hnl (by rw [a1_post]; exact toBEBytes_length counter1)
           (by rw [a_post]; exact toBEBytes_length counter),
         load_nonce_counter nonce a1.val counter1 a1_post]
     rw [hiv3, aesCtr32Block_bytes _ (by simp [hnl]) _ _ counter1.hBounds] at hx0
@@ -587,7 +539,7 @@ theorem ctr_blocks_spec (hk : low.x86_64.aes.HwKey) (hs : HwSchedule (hwRoundKey
         rw [List.getElem!_eq_getElem?_getD, List.getElem?_append_right (by rw [length_flatMap16, hnb1]; omega),
           ← List.getElem!_eq_getElem?_getD, length_flatMap16, hnb1, tail1_post, s13_post, hfm,
           List.getElem!_slice _ _ _ _ ⟨by simp; omega, by simp only [Slice.len_val, Slice.length]; omega⟩, Nat.zero_add, Std.Array.val_to_slice,
-          getElem_of_load_xor hx0 (by omega), hbuf, buf_eq _ (by omega) hm, blocks_post2, hjm, hjd,
+          getElem_of_load_xor hx0 (by omega), hbuf, tail_buf_byte _ (by omega) hm, blocks_post2, hjm, hjd,
           show (counter1.val + 0) % 2 ^ 32 = (counter.val + inout.length / 16) % 2 ^ 32 by
             rw [hc1]; omega]
         simp only [List.getElem!_eq_getElem?_getD, List.getElem?_drop,
