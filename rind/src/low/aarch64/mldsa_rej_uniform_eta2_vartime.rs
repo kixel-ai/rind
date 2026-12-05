@@ -1,5 +1,10 @@
 // generated source. do not edit.
-#![allow(non_upper_case_globals, unused_macros, unused_imports)]
+#![allow(
+    non_upper_case_globals,
+    unused_macros,
+    unused_imports,
+    reason = "generated from assembly: constants keep their assembly names, and a routine uses only some of the shared macros"
+)]
 use crate::low::macros::*;
 
 // Copyright (c) The mldsa-native project authors
@@ -38,7 +43,6 @@ use crate::low::macros::*;
 
 // Transliterated from s2n-bignum's arm/mldsa/mldsa_rej_uniform_eta2_VARIABLE_TIME.S.
 /// Rejection sampling with eta=2 for ML-DSA (parameter sets 44/87).
-///
 ///
 /// Extracts up to 256 coefficients in the range [-2, 2] from a buffer of
 /// SHAKE256 output bytes. Each input byte contributes two 4-bit nibbles; a

@@ -1,4 +1,5 @@
 import Rind.X86_64.Hmac
+import Rind.X86_64.VgHmac
 import Rind.X86_64.Sha512
 import Rind.X86_64.CtEqual
 open Aeneas Aeneas.Std Result rind.spec
@@ -6,7 +7,7 @@ open Aeneas Aeneas.Std Result rind.spec
 /-!
 # HMAC's API, `high::hmac`, through the modelled dispatch
 
-`Key::new`, `sign`, `verify`, `Key::tag`, and `Context` compute RFC 2104's
+`Key::new`, `sign`, `verify`, and `Context` compute RFC 2104's
 HMAC over SHA-1, SHA-256, SHA-384, and SHA-512, through the dispatch
 `Rind.X86_64.HmacDispatch` models, down to `Rind.X86_64.Hmac`'s proofs over
 any hash. `KeyOf` says which key a `Key` holds and `StreamOf` what a
@@ -100,24 +101,23 @@ theorem key_new_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (key : Slice U8
   unfold high.hmac.Key.new
   rw [he, bind_ok]
   cases a <;> simp only [high.hmac.Algorithm.key]
-  · exact spec_bind_ok (hmac_key_new_spec (sha1_hashSpec hc) key hk) fun _ h => ⟨rfl, h⟩
-  · exact spec_bind_ok (hmac_key_new_spec (sha256_hashSpec hc) key hk) fun _ h => ⟨rfl, h⟩
-  · exact spec_bind_ok (hmac_key_new_spec (sha384_hashSpec hc) key hk) fun _ h => ⟨rfl, h⟩
-  · exact spec_bind_ok (hmac_key_new_spec (sha512_hashSpec hc) key hk) fun _ h => ⟨rfl, h⟩
+  · exact spec_bind_ok (hmac_key_fallback_spec (sha1_hashSpec hc) key hk rfl) fun _ h => ⟨rfl, h⟩
+  · exact spec_bind_ok (hmac_key_fallback_spec (sha256_hashSpec hc) key hk rfl) fun _ h => ⟨rfl, h⟩
+  · exact spec_bind_ok (key_sha384_spec hc key hk) fun _ h => ⟨rfl, h⟩
+  · exact spec_bind_ok (key_sha512_spec hc key hk) fun _ h => ⟨rfl, h⟩
 
 /-- `Key::algorithm` is the algorithm the key was made with. -/
 theorem key_algorithm_eq {a : high.hmac.Algorithm} {key : List Byte} {k : high.hmac.Key}
     (hk : KeyOf a key k) : high.hmac.Key.algorithm k = ok a := by
   cases k <;> obtain ⟨rfl, -⟩ := hk <;> rfl
 
-/-- `Key::tag` is HMAC of the message. -/
-theorem key_tag_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (key : List Byte)
+/-- `Keyed::sign` is HMAC of the message. -/
+theorem keyed_sign_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (key : List Byte)
     (k : high.hmac.Key) (hk : KeyOf a key k) (m : Slice U8)
     (hm : hmacBlock a + m.length ≤ maxInput) :
-    high.hmac.Key.tag k m ⦃ d =>
+    high.hmac.Keyed.sign k m ⦃ d =>
       outLen d.algorithm = tagLen a ∧ digestBytes d = hmacOf a key (bv m.val) ⦄ := by
   obtain ⟨-, hc⟩ := hr
-  unfold high.hmac.Key.tag
   cases k <;> obtain ⟨rfl, hk⟩ := hk <;> simp only [high.hmac.Keyed.sign]
   · exact hmac_sign_spec (sha1_hashSpec hc) key _ hk m hm
   · exact hmac_sign_spec (sha256_hashSpec hc) key _ hk m hm
@@ -130,16 +130,11 @@ theorem sign_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (key : List Byte)
     (hm : hmacBlock a + m.length ≤ maxInput) :
     high.hmac.sign k m ⦃ d =>
       outLen d.algorithm = tagLen a ∧ digestBytes d = hmacOf a key (bv m.val) ⦄ := by
-  have := key_tag_spec a hr key k hk m hm
+  have := keyed_sign_spec a hr key k hk m hm
   obtain ⟨⟨e, he⟩, -⟩ := hr
   unfold high.hmac.sign
   rw [he, bind_ok]
   exact this
-
-theorem bv_inj (x y : List U8) : bv x = bv y ↔ x = y := by
-  constructor
-  · intro h; rw [← ofBv_bv x, ← ofBv_bv y, h]
-  · intro h; rw [h]
 
 /-- Every hash's routines need the entry guard held, which `ct_equal` checks. -/
 theorem RunsHmac.held {a : high.hmac.Algorithm} (hr : RunsHmac a) :
@@ -148,8 +143,8 @@ theorem RunsHmac.held {a : high.hmac.Algorithm} (hr : RunsHmac a) :
   cases a
   · exact h.held
   · exact h.held
-  · exact h.2.1
-  · exact h.2.1
+  · exact h.held
+  · exact h.held
 
 /-- `verify` accepts exactly HMAC's tag of the message. -/
 theorem verify_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (key : List Byte)
@@ -157,12 +152,11 @@ theorem verify_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (key : List Byte
     (hm : hmacBlock a + m.length ≤ maxInput) :
     high.hmac.verify k m t ⦃ r =>
       r = if bv t.val = hmacOf a key (bv m.val) then .Ok () else .Err .BadSignature ⦄ := by
-  have hs := key_tag_spec a hr key k hk m hm
+  have hs := keyed_sign_spec a hr key k hk m hm
   have hh := hr.held
   obtain ⟨⟨e, he⟩, -⟩ := hr
   unfold high.hmac.verify
   rw [he, bind_ok]
-  unfold high.hmac.Key.tag at hs
   apply WP.spec_bind hs
   rintro d ⟨-, hd⟩
   unfold high.digest.Digest.ct_equal
@@ -177,7 +171,7 @@ theorem verify_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (key : List Byte
   · simp [h, ← this]
   · simp [h, ← this]
 
-/-- `Key::start` and `Context::with_key` begin a tag computation. -/
+/-- `Key::start` begins a tag computation. -/
 theorem key_start_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (key : List Byte)
     (k : high.hmac.Key) (hk : KeyOf a key k) :
     high.hmac.Key.start k ⦃ s => StreamOf a key [] s ⦄ := by
@@ -189,10 +183,13 @@ theorem key_start_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (key : List B
   · exact spec_bind_ok (hmac_start_spec (sha384_hashSpec hc) key _ hk) fun _ h => ⟨rfl, h⟩
   · exact spec_bind_ok (hmac_start_spec (sha512_hashSpec hc) key _ hk) fun _ h => ⟨rfl, h⟩
 
+/-- `Context::with_key` begins a tag computation, under its secret entry. -/
 theorem context_with_key_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (key : List Byte)
     (k : high.hmac.Key) (hk : KeyOf a key k) :
-    high.hmac.Context.with_key k ⦃ s => StreamOf a key [] s ⦄ :=
-  key_start_spec a hr key k hk
+    high.hmac.Context.with_key k ⦃ s => StreamOf a key [] s ⦄ := by
+  obtain ⟨e, he⟩ := hr.1
+  simp only [high.hmac.Context.with_key, he, bind_ok]
+  exact key_start_spec a hr key k hk
 
 /-- `Context::update` gives the computation more of the message. -/
 theorem stream_update_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (key : List Byte)
@@ -229,13 +226,34 @@ theorem stream_finish_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (key : Li
   · exact hmac_finish_spec (sha384_hashSpec hc) key p _ hs hm
   · exact hmac_finish_spec (sha512_hashSpec hc) key p _ hs hm
 
-/-- `Context::sign` is HMAC of what the context was given. -/
+/-- Signing is HMAC of what the computation was given, and restarts it under
+the same key. -/
+theorem stream_sign_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (key : List Byte)
+    (p : List U8) (s : high.hmac.Streaming) (hs : StreamOf a key p s)
+    (hm : hmacBlock a + p.length ≤ maxInput) :
+    high.hmac.Streaming.sign s ⦃ r =>
+      outLen r.1.algorithm = tagLen a ∧ digestBytes r.1 = hmacOf a key (bv p) ∧
+        StreamOf a key [] r.2 ⦄ := by
+  obtain ⟨-, hc⟩ := hr
+  cases s <;> obtain ⟨rfl, hs⟩ := hs <;> simp only [high.hmac.Streaming.sign]
+  · exact spec_bind_ok (hmac_ctx_sign_spec (sha1_hashSpec hc) key p _ hs hm)
+      fun _ h => ⟨h.1, h.2.1, rfl, h.2.2⟩
+  · exact spec_bind_ok (hmac_ctx_sign_spec (sha256_hashSpec hc) key p _ hs hm)
+      fun _ h => ⟨h.1, h.2.1, rfl, h.2.2⟩
+  · exact spec_bind_ok (hmac_ctx_sign_spec (sha384_hashSpec hc) key p _ hs hm)
+      fun _ h => ⟨h.1, h.2.1, rfl, h.2.2⟩
+  · exact spec_bind_ok (hmac_ctx_sign_spec (sha512_hashSpec hc) key p _ hs hm)
+      fun _ h => ⟨h.1, h.2.1, rfl, h.2.2⟩
+
+/-- `Context::sign` is HMAC of what the context was given, and leaves the
+context under the same key with an empty message. -/
 theorem context_sign_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (key : List Byte)
     (p : List U8) (s : high.hmac.Context) (hs : StreamOf a key p s)
     (hm : hmacBlock a + p.length ≤ maxInput) :
-    high.hmac.Context.sign s ⦃ d =>
-      outLen d.algorithm = tagLen a ∧ digestBytes d = hmacOf a key (bv p) ⦄ := by
-  have := stream_finish_spec a hr key p s hs hm
+    high.hmac.Context.sign s ⦃ r =>
+      outLen r.1.algorithm = tagLen a ∧ digestBytes r.1 = hmacOf a key (bv p) ∧
+        StreamOf a key [] r.2 ⦄ := by
+  have := stream_sign_spec a hr key p s hs hm
   obtain ⟨⟨e, he⟩, -⟩ := hr
   unfold high.hmac.Context.sign
   rw [he, bind_ok]

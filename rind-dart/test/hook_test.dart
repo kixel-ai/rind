@@ -20,8 +20,8 @@ final fromSource = PackageUserDefines(
 // stage it, pins prebuilt libraries.
 final released = File('hook/prebuilt.json').existsSync();
 
-/// Every target rind supports, as `os-arch[-iossdk]`.
-const supported = [
+/// Targets with prebuilt libraries, as `os-arch[-iossdk]`.
+const prebuiltTargets = [
   'android-arm64',
   'android-arm',
   'android-x64',
@@ -29,7 +29,6 @@ const supported = [
   'ios-arm64-iphonesimulator',
   'ios-x64-iphonesimulator',
   'macos-arm64',
-  'macos-x64',
   'linux-arm64',
   'linux-arm',
   'linux-x64',
@@ -37,15 +36,19 @@ const supported = [
   'windows-x64',
 ];
 
+// A cold build or a cross build can outlast the default 30 seconds.
+const _coldBuild = Timeout(Duration(minutes: 5));
+
 void main() {
-  // A cold build on a slow runner, such as macos-15-intel, outlasts the
-  // default 30 seconds.
   test('builds from source for the host, listing its sources', () async {
     await testCodeBuildHook(
       mainMethod: hook.main,
       userDefines: fromSource,
       check: (input, output) {
-        expect(output.assets.code.single.file, isNotNull);
+        expect(
+          output.assets.code.single.file,
+          input.outputDirectory.resolve(OS.current.dylibFileName('rind_dart')),
+        );
         expect(
           output.dependencies,
           containsAll([
@@ -59,7 +62,7 @@ void main() {
         );
       },
     );
-  }, timeout: const Timeout(Duration(minutes: 5)));
+  }, timeout: _coldBuild);
 
   test('refuses to download in an unreleased copy', () async {
     await expectLater(
@@ -68,8 +71,25 @@ void main() {
     );
   }, skip: released ? 'this copy is released' : false);
 
+  test('points x86_64 macOS builds to the source build', () async {
+    await expectLater(
+      _testTarget('macos-x64'),
+      throwsA(
+        isA<UnsupportedError>().having(
+          (error) => error.message,
+          'message',
+          allOf(
+            contains('x86_64 macOS'),
+            contains('build_from_source'),
+            contains('rustup target add x86_64-apple-darwin'),
+          ),
+        ),
+      ),
+    );
+  });
+
   // testCodeBuildHook checks each library is for its target's architecture.
-  for (final target in supported) {
+  for (final target in prebuiltTargets) {
     test(
       'downloads the library for $target',
       () => _testTarget(target),
@@ -176,6 +196,7 @@ void main() {
     test(
       'builds from source for $target',
       () => _testTarget(target, userDefines: fromSource),
+      timeout: _coldBuild,
     );
   }
 }

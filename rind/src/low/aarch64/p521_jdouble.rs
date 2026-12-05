@@ -1,5 +1,10 @@
 // generated source. do not edit.
-#![allow(non_upper_case_globals, unused_macros, unused_imports)]
+#![allow(
+    non_upper_case_globals,
+    unused_macros,
+    unused_imports,
+    reason = "generated from assembly: constants keep their assembly names, and a routine uses only some of the shared macros"
+)]
 use crate::low::macros::*;
 
 // Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
@@ -1414,7 +1419,6 @@ macro_rules! cmsub41_p521 {
 
 // Transliterated from s2n-bignum's arm/p521/p521_jdouble_alt.S.
 /// Point doubling on NIST curve P-521 in Jacobian coordinates
-///
 ///
 /// Does p3 := 2 * p1 where all points are regarded as Jacobian triples.
 /// A Jacobian triple (x,y,z) represents affine point (x/z^2,y/z^3).

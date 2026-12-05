@@ -5,10 +5,6 @@
 //! one records the blocks freed while the values that held a secret are
 //! dropped, and checks none still holds it. Inline values are boxed so they
 //! live on the heap too.
-//!
-//! The wipe is opt-in, so these tests build only with the `wipe` feature.
-
-#![cfg(feature = "wipe")]
 
 #[path = "../../rind/tests/freed/mod.rs"]
 mod freed;
@@ -17,7 +13,8 @@ use rind_aws_lc_rs::encoding::{
     AsBigEndian, AsDer, Curve25519SeedBin, EcPrivateKeyBin, EcPrivateKeyRfc5915Der, Pkcs8V1Der,
     Pkcs8V2Der,
 };
-use rind_aws_lc_rs::{agreement, cipher, kem, rsa, signature};
+use rind_aws_lc_rs::signature::KeyPair as _;
+use rind_aws_lc_rs::{agreement, cipher, kem, rsa, signature, tls_prf};
 
 #[global_allocator]
 static ALLOCATOR: freed::Record = freed::Record;
@@ -47,6 +44,20 @@ fn detects_a_leak() {
     let secret: [u8; 32] = distinct(1);
     let copy = secret.to_vec();
     assert_eq!(leaks(&secret, || drop(copy)), 1);
+}
+
+#[test]
+fn tls_prf() {
+    let premaster: [u8; 32] = distinct(11);
+    let secret = tls_prf::Secret::new(&tls_prf::P_SHA256, &premaster).unwrap();
+    let (derived, freed) = freed::freed(|| {
+        secret
+            .derive(b"extended master secret", &[7; 32], 48)
+            .unwrap()
+    });
+    assert!(freed.iter().any(|block| block.as_slice() == [0; 32]));
+    let ((), freed) = freed::freed(|| drop(derived));
+    assert!(freed.iter().any(|block| block.as_slice() == [0; 48]));
 }
 
 /// A decrypting key's PKCS#8 copy, with every algorithm's key cached and the
@@ -150,4 +161,77 @@ fn kem() {
     secret.copy_from_slice(sent.as_ref());
     assert_eq!(received.as_ref(), secret);
     assert_eq!(leaks(&secret, || drop((sent, received))), 0);
+}
+
+/// A decapsulation key's saved bytes, and the key loaded from them.
+#[test]
+fn kem_key_bytes() {
+    let bytes = kem::DecapsulationKey::generate(&kem::ML_KEM_768)
+        .unwrap()
+        .key_bytes()
+        .unwrap();
+    let secret: [u8; NEEDLE_LEN] = bytes.as_ref()[..NEEDLE_LEN].try_into().unwrap();
+    let leaked = leaks(&secret, || {
+        let key = kem::DecapsulationKey::new(&kem::ML_KEM_768, bytes.as_ref()).unwrap();
+        let saved = key.key_bytes().unwrap();
+        assert_eq!(saved.as_ref(), bytes.as_ref());
+        drop((key, saved, bytes));
+    });
+    assert_eq!(leaked, 0);
+}
+
+/// A smaller set's decapsulation key leaves no stale stack bytes on the heap:
+/// held inline in space sized for ML-KEM-1024, its slack would carry what the
+/// stack last held, such as another key's seed, past the key's own wipe.
+#[test]
+fn kem_slack() {
+    let stale: [u8; NEEDLE_LEN] = distinct(7);
+    for alg in [&kem::ML_KEM_512, &kem::ML_KEM_768] {
+        let leaked = leaks(&stale, || {
+            paint_stack(&stale);
+            drop(boxed_decapsulation_key(alg));
+        });
+        assert_eq!(leaked, 0, "{alg:?}");
+    }
+}
+
+/// Fills the stack the next call will use with `stale`, as a secret a
+/// returned function left behind.
+#[inline(never)]
+fn paint_stack(stale: &[u8; NEEDLE_LEN]) {
+    let mut stack = [0u8; 64 * 1024];
+    for chunk in stack.as_chunks_mut::<NEEDLE_LEN>().0 {
+        chunk.copy_from_slice(stale);
+    }
+    core::hint::black_box(&mut stack);
+}
+
+/// A decapsulation key for `alg`, moved to the heap through the stack.
+#[inline(never)]
+fn boxed_decapsulation_key(alg: &'static kem::Algorithm) -> Box<kem::DecapsulationKey> {
+    Box::new(kem::DecapsulationKey::generate(alg).unwrap())
+}
+
+/// An ML-DSA seed and public key, and the PKCS#8 documents holding the seed.
+#[test]
+fn ml_dsa() {
+    let seed: [u8; 32] = distinct(5);
+    let public_key = signature::PqdsaKeyPair::from_seed(&signature::ML_DSA_65_SIGNING, &seed)
+        .unwrap()
+        .public_key()
+        .as_ref()
+        .to_vec();
+    // The public key's bytes past its public seed `rho`.
+    let public_needle = &public_key[32..];
+    for needle in [&seed[..], public_needle] {
+        let leaked = leaks(needle, || {
+            let key =
+                signature::PqdsaKeyPair::from_seed(&signature::ML_DSA_65_SIGNING, &seed).unwrap();
+            let _clone = key.clone();
+            let _public = key.public_key().clone();
+            let _v1 = key.to_pkcs8v1().unwrap();
+            let _der: Pkcs8V1Der<'static> = key.private_key().as_der().unwrap();
+        });
+        assert_eq!(leaked, 0);
+    }
 }

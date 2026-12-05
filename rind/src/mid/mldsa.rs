@@ -11,18 +11,27 @@
 //! Coefficient arithmetic wraps: the bounds rule out overflow, and a debug
 //! build's overflow check would branch on secret values.
 
-// A parameter set's dimensions are associated constants, which stable Rust
-// cannot pass as `as_chunks`'s const argument in generic code.
-#![allow(clippy::chunks_exact_to_as_chunks)]
+// The internal algorithms count indices, rather than zip iterators, return
+// from inside loops, or break to an outer loop, since their proof is about
+// Aeneas's translation, which takes none of these.
+#![allow(
+    clippy::needless_range_loop,
+    reason = "Aeneas translates no iterator adapter"
+)]
 
+use alloc::boxed::Box;
 use core::fmt;
+use core::mem::ManuallyDrop;
 use core::panic::{RefUnwindSafe, UnwindSafe};
 
 use crate::Error;
 use crate::error::KeyFormatError;
 use crate::low::{self, Entry, MldsaPoly as Poly};
 use crate::mid::rng::{RandomSource, SystemRandom};
-use crate::mid::sha3::{SHAKE_128_R_BYTES, SHAKE_256_R_BYTES, Shake128x4, Shake256, Shake256x4};
+use crate::mid::sha3::{
+    SHAKE_128_R_BYTES, SHAKE_256_R_BYTES, Shake128x8, Shake256, Shake256Sponge, Shake256x8,
+};
+use crate::mid::util::ByteArray;
 
 const N: usize = 256;
 const Q: i32 = 8380417;
@@ -31,7 +40,7 @@ const D: u32 = 13;
 /// The length of a key's seed, `xi`.
 pub(crate) const SEED_LEN: usize = 32;
 pub(crate) const TR_LEN: usize = 64;
-const MU_LEN: usize = 64;
+pub(crate) const MU_LEN: usize = 64;
 const RND_LEN: usize = 32;
 const T1_PACKED: usize = 320;
 const T0_PACKED: usize = 416;
@@ -55,7 +64,7 @@ pub enum MlDsa87 {}
 /// the arrays its encodings fill, which stable Rust cannot size from the
 /// constants.
 ///
-/// Its bounds, like [`Array`]'s, let a generic caller rely on the auto
+/// Its bounds, like [`ByteArray`]'s, let a generic caller rely on the auto
 /// traits every key and signature has.
 pub trait Params: fmt::Debug + Send + Sync + Unpin + UnwindSafe + RefUnwindSafe + 'static {
     #[doc(hidden)]
@@ -79,8 +88,10 @@ pub trait Params: fmt::Debug + Send + Sync + Unpin + UnwindSafe + RefUnwindSafe 
     const BETA: i32 = Self::TAU as i32 * Self::ETA;
     #[doc(hidden)]
     const GAMMA1: i32 = 1 << Self::GAMMA1_BITS;
+    // `32 * bitlen(2 * ETA)`. See UPSTREAM.md, "Aeneas types an infallible
+    // trait-default constant as pure".
     #[doc(hidden)]
-    const ETA_PACKED: usize = if Self::ETA == 2 { 96 } else { 128 };
+    const ETA_PACKED: usize = 32 * if Self::ETA == 2 { 3 } else { 4 };
     #[doc(hidden)]
     const Z_PACKED: usize = 32 * (Self::GAMMA1_BITS as usize + 1);
     #[doc(hidden)]
@@ -92,38 +103,52 @@ pub trait Params: fmt::Debug + Send + Sync + Unpin + UnwindSafe + RefUnwindSafe 
 
     /// `pk`, FIPS 204's public key encoding.
     #[doc(hidden)]
-    type PublicKey: Array;
+    type PublicKey: ByteArray;
     /// `sk`, FIPS 204's expanded private key encoding.
     #[doc(hidden)]
-    type SecretKey: Array;
+    type SecretKey: ByteArray;
     /// `sigma`, FIPS 204's signature encoding.
     #[doc(hidden)]
-    type Signature: Array;
-}
+    type Signature: ByteArray;
 
-/// A byte array of a parameter set's length.
-pub trait Array:
-    Clone
-    + fmt::Debug
-    + AsRef<[u8]>
-    + AsMut<[u8]>
-    + Send
-    + Sync
-    + Unpin
-    + UnwindSafe
-    + RefUnwindSafe
-    + 'static
-{
-    /// Every byte zero.
+    // The algorithms at this parameter set. As methods of each set's impl,
+    // they compile in rind, not in each generic caller, so `admin/ct-vartime`
+    // sees them, and the MXCSR mitigation they hold, from what rind exports.
+    // They trust their buffers' lengths, so each takes an `Internal`, which
+    // only rind can make.
     #[doc(hidden)]
-    fn zeroed() -> Self;
+    fn keygen(
+        _: Internal,
+        seed: &[u8; SEED_LEN],
+        pk: &mut [u8],
+        sk: &mut [u8],
+        expanded: &mut Polys,
+    );
+    #[doc(hidden)]
+    fn public_key_from_secret(_: Internal, sk: &[u8], pk: &mut [u8], expanded: &mut Polys) -> bool;
+    #[doc(hidden)]
+    fn sign(
+        _: Internal,
+        sk: &[u8],
+        expanded: &Polys,
+        mu: &[u8; MU_LEN],
+        rnd: &[u8; RND_LEN],
+    ) -> Result<Self::Signature, Error>;
+    #[doc(hidden)]
+    fn verify(
+        _: Internal,
+        key: &VerifyingKey,
+        pk: &[u8],
+        mu: &[u8; MU_LEN],
+        signature: &[u8],
+    ) -> Result<(), Error>;
 }
 
-impl<const LEN: usize> Array for [u8; LEN] {
-    fn zeroed() -> Self {
-        [0; LEN]
-    }
-}
+/// Proof that a call to a [`Params`] method comes from rind: no other crate
+/// can make one, though a generic caller can name the methods.
+#[doc(hidden)]
+#[derive(Clone, Copy)]
+pub struct Internal(());
 
 macro_rules! params {
     ($(
@@ -143,6 +168,55 @@ macro_rules! params {
             type PublicKey = [u8; $pk];
             type SecretKey = [u8; $sk];
             type Signature = [u8; $sig];
+
+            fn keygen(
+                _: Internal,
+                seed: &[u8; SEED_LEN],
+                pk: &mut [u8],
+                sk: &mut [u8],
+                expanded: &mut Polys,
+            ) {
+                keygen::<Self>(seed, pk, sk, expanded.polys_mut())
+            }
+
+            fn public_key_from_secret(
+                _: Internal,
+                sk: &[u8],
+                pk: &mut [u8],
+                expanded: &mut Polys,
+            ) -> bool {
+                public_key_from_secret::<Self>(sk, pk, expanded.polys_mut())
+            }
+
+            fn sign(
+                _: Internal,
+                sk: &[u8],
+                expanded: &Polys,
+                mu: &[u8; MU_LEN],
+                rnd: &[u8; RND_LEN],
+            ) -> Result<Self::Signature, Error> {
+                let mut signature = Self::Signature::zeroed();
+                let mut scratch = Polys::new(const { 2 * $l + 2 * $k });
+                sign_internal::<Self>(
+                    sk,
+                    expanded.polys(),
+                    mu,
+                    rnd,
+                    scratch.polys_mut(),
+                    signature.as_mut(),
+                )?;
+                Ok(signature)
+            }
+
+            fn verify(
+                _: Internal,
+                key: &VerifyingKey,
+                pk: &[u8],
+                mu: &[u8; MU_LEN],
+                signature: &[u8],
+            ) -> Result<(), Error> {
+                verify_internal::<Self>(pk, &key.expanded, mu, signature)
+            }
         }
 
         // FIPS 204's table 2, from table 1.
@@ -166,68 +240,179 @@ params! {
 /// The length of a parameter set's public key encoding, which [`verify`]
 /// requires.
 pub(crate) const fn public_key_len<P: Params>() -> usize {
-    SEED_LEN + P::K * T1_PACKED
+    const { SEED_LEN + P::K * T1_PACKED }
 }
 
 /// The length of a parameter set's expanded private key encoding.
 pub(crate) const fn secret_key_len<P: Params>() -> usize {
-    2 * SEED_LEN + TR_LEN + (P::K + P::L) * P::ETA_PACKED + P::K * T0_PACKED
+    const { 2 * SEED_LEN + TR_LEN + (P::K + P::L) * P::ETA_PACKED + P::K * T0_PACKED }
 }
 
 const fn signature_len<P: Params>() -> usize {
-    P::CTILDE_LEN + P::L * P::Z_PACKED + P::OMEGA + P::K
+    const { P::CTILDE_LEN + P::L * P::Z_PACKED + P::OMEGA + P::K }
 }
 
-/// A key pair: the encodings FIPS 204 defines, and the seed it was generated
-/// from, if known. Signing expands them as it goes, as mldsa-native and
-/// aws-lc do, which keeps the key small.
+/// A key pair: the encodings FIPS 204 defines, the seed it was generated
+/// from, if known, and the expansion every signature reads, which loading
+/// computes once.
 ///
-/// It wipes its whole value on drop under the `wipe` feature.
+/// It wipes its whole value on drop, its expansion included.
 pub(crate) struct KeyPair<P: Params> {
     seed: Option<[u8; SEED_LEN]>,
     secret_key: P::SecretKey,
-    public_key: P::PublicKey,
+    /// `A`, then `s1`, `s2`, and `t0`, all in the NTT domain. The drop
+    /// frees it before wiping the whole value, and `ManuallyDrop` keeps
+    /// drop glue from running after, so the wipe is the last write.
+    expanded: ManuallyDrop<Polys>,
 }
 
+/// The polynomials a key pair's expansion holds: `A`, then `s1`, `s2`, and
+/// `t0`.
+const fn secret_expansion_len<P: Params>() -> usize {
+    const { P::K * P::L + P::L + 2 * P::K }
+}
+
+/// The polynomials a public key's expansion holds: `A`, then `t1 * 2^d`.
+const fn public_expansion_len<P: Params>() -> usize {
+    const { P::K * P::L + P::K }
+}
+
+/// A public key of parameter set `P`: FIPS 204's encoding, and what its
+/// verifications keep, its hash `tr` and, from its second on, its
+/// expansion.
+pub(crate) struct PublicKey<P: Params> {
+    bytes: P::PublicKey,
+    key: VerifyingKey,
+}
+
+impl<P: Params> PublicKey<P> {
+    /// The key encoded as `bytes`, whose hash is `tr`.
+    fn with_tr(bytes: P::PublicKey, tr: [u8; TR_LEN]) -> Self {
+        Self {
+            bytes,
+            key: VerifyingKey::new(tr),
+        }
+    }
+
+    /// Takes `bytes`, which must be `P`'s length, hashing them into `tr`.
+    pub(crate) fn from_bytes(bytes: &[u8]) -> Result<Self, Error> {
+        let mut encoding = P::PublicKey::zeroed();
+        if bytes.len() != encoding.as_ref().len() {
+            return Err(KeyFormatError::WrongLength.into());
+        }
+        encoding.as_mut().copy_from_slice(bytes);
+        Ok(Self::with_tr(encoding, tr(bytes)))
+    }
+
+    /// Begins hashing a message to sign or verify under this key and
+    /// `context`.
+    pub(crate) fn hasher(&self, context: &[u8]) -> Result<MuHasher, Error> {
+        MuHasher::new(&self.key.tr, context)
+    }
+
+    /// Verifies `signature` over the message `hasher` hashed, which
+    /// [`Self::hasher`] began.
+    pub(crate) fn verify_hashed(&self, hasher: &MuHasher, signature: &[u8]) -> Result<(), Error> {
+        self.key
+            .verify_hashed::<P>(self.bytes.as_ref(), hasher, signature)
+    }
+
+    /// Verifies `signature` over `message` and `context`.
+    pub(crate) fn verify(
+        &self,
+        context: &[u8],
+        message: &[u8],
+        signature: &[u8],
+    ) -> Result<(), Error> {
+        self.key
+            .verify::<P>(self.bytes.as_ref(), context, message, signature)
+    }
+
+    /// Frees the expansion its verifications kept, so that wiping its value
+    /// forgets none.
+    pub(crate) fn free_expansion(&mut self) {
+        self.key.expanded = low::ReuseCache::new();
+    }
+}
+
+impl<P: Params> Clone for PublicKey<P> {
+    /// A copy of the encoding, which keeps an expansion of its own.
+    fn clone(&self) -> Self {
+        Self::with_tr(self.bytes.clone(), self.key.tr)
+    }
+}
+
+impl<P: Params> AsRef<[u8]> for PublicKey<P> {
+    fn as_ref(&self) -> &[u8] {
+        self.bytes.as_ref()
+    }
+}
+
+// Bytes, and a kept expansion that all-zero bytes leave unbuilt.
+impl<P: Params> low::Zeroable for PublicKey<P> {}
+
 impl<P: Params> KeyPair<P> {
-    /// Generates a key pair from the system random source.
-    pub(crate) fn generate() -> Result<Self, Error> {
+    /// Generates a key pair from the system random source, and its public
+    /// key.
+    pub(crate) fn generate() -> Result<(Self, PublicKey<P>), Error> {
         let _entry = Entry::new_secret();
         let mut seed = [0u8; SEED_LEN];
         SystemRandom.fill(&mut seed)?;
         Ok(Self::from_seed(&seed))
     }
 
-    /// FIPS 204's `ML-DSA.KeyGen_internal`: the key pair seed `xi` expands to.
-    pub(crate) fn from_seed(seed: &[u8; SEED_LEN]) -> Self {
+    /// FIPS 204's `ML-DSA.KeyGen_internal`: the key pair seed `xi` expands
+    /// to, and its public key.
+    pub(crate) fn from_seed(seed: &[u8; SEED_LEN]) -> (Self, PublicKey<P>) {
         let _entry = Entry::new_secret();
         let seed = low::ct::into_secret(*seed);
         let mut key = Self {
             seed: Some(seed),
             secret_key: P::SecretKey::zeroed(),
-            public_key: P::PublicKey::zeroed(),
+            expanded: ManuallyDrop::new(Polys::new(secret_expansion_len::<P>())),
         };
-        keygen::<P>(&seed, key.public_key.as_mut(), key.secret_key.as_mut());
-        key
+        let mut public_key = P::PublicKey::zeroed();
+        P::keygen(
+            Internal(()),
+            &seed,
+            public_key.as_mut(),
+            key.secret_key.as_mut(),
+            &mut key.expanded,
+        );
+        let tr = low::ct::into_public(key.tr());
+        (key, PublicKey::with_tr(public_key, tr))
     }
 
     /// Loads the expanded private key `sk`, checking it as mldsa-native's
     /// `mld_sign_pk_from_sk` does: its `s1` and `s2` must be in range, and its
-    /// `t0` and `tr` must be those its other parts compute.
-    pub(crate) fn from_secret_key(sk: &[u8]) -> Result<Self, Error> {
+    /// `t0` and `tr` must be those its other parts compute. Returns its
+    /// public key too.
+    pub(crate) fn from_secret_key(sk: &[u8]) -> Result<(Self, PublicKey<P>), Error> {
         let _entry = Entry::new_secret();
+        if sk.len() != secret_key_len::<P>() {
+            return Err(KeyFormatError::WrongLength.into());
+        }
         let mut key = Self {
             seed: None,
             secret_key: P::SecretKey::zeroed(),
-            public_key: P::PublicKey::zeroed(),
+            expanded: ManuallyDrop::new(Polys::new(secret_expansion_len::<P>())),
         };
-        if sk.len() != key.secret_key.as_ref().len() {
-            return Err(KeyFormatError::WrongLength.into());
-        }
         key.secret_key.as_mut().copy_from_slice(sk);
-        low::ct::secret_slice(key.secret_key.as_ref());
-        match public_key_from_secret::<P>(key.secret_key.as_ref(), key.public_key.as_mut()) {
-            true => Ok(key),
+        low::ct::secret_slice(key.secret_key.as_mut());
+        let mut public_key = P::PublicKey::zeroed();
+        let valid = P::public_key_from_secret(
+            Internal(()),
+            key.secret_key.as_ref(),
+            public_key.as_mut(),
+            &mut key.expanded,
+        );
+        // Built before the check, which costs a refused key a 64-byte copy
+        // and, under ctgrind, declassifies its `tr` slot, so that Aeneas's
+        // translation types both arrays before it branches (UPSTREAM.md,
+        // "Aeneas emits duplicate trait-clause fields").
+        let public_key = PublicKey::with_tr(public_key, low::ct::into_public(key.tr()));
+        match valid {
+            true => Ok((key, public_key)),
             false => Err(KeyFormatError::MlDsaSecretKey.into()),
         }
     }
@@ -243,14 +428,9 @@ impl<P: Params> KeyPair<P> {
         &self.secret_key
     }
 
-    /// FIPS 204's public key encoding.
-    pub(crate) fn public_key(&self) -> &P::PublicKey {
-        &self.public_key
-    }
-
     /// `tr`, the public key's hash, which the expanded private key stores.
-    pub(crate) fn tr(&self) -> &[u8; TR_LEN] {
-        tr_of::<P>(self.secret_key.as_ref())
+    pub(crate) fn tr(&self) -> [u8; TR_LEN] {
+        tr_of(self.secret_key.as_ref())
     }
 
     /// Signs `message` under context `context` with fresh randomness: FIPS
@@ -258,32 +438,59 @@ impl<P: Params> KeyPair<P> {
     pub(crate) fn sign(&self, context: &[u8], message: &[u8]) -> Result<P::Signature, Error> {
         let _entry = Entry::new_secret();
         let mu = self.mu(context, message)?;
+        self.sign_mu(&mu)
+    }
+
+    /// Signs the message `hasher` hashed, which this key's public key's
+    /// [`PublicKey::hasher`] began, with fresh randomness.
+    pub(crate) fn sign_hashed(&self, hasher: &MuHasher) -> Result<P::Signature, Error> {
+        let _entry = Entry::new_secret();
+        self.sign_mu(&hasher.finish())
+    }
+
+    /// FIPS 204's hedged `ML-DSA.Sign` from `mu`, with fresh randomness.
+    fn sign_mu(&self, mu: &[u8; MU_LEN]) -> Result<P::Signature, Error> {
         let mut rnd = [0u8; RND_LEN];
         SystemRandom.fill(&mut rnd)?;
-        low::ct::secret_slice(&rnd);
-        sign_internal::<P>(self.secret_key.as_ref(), &mu, &rnd)
+        low::ct::secret_slice(&mut rnd);
+        P::sign(
+            Internal(()),
+            self.secret_key.as_ref(),
+            &self.expanded,
+            mu,
+            &rnd,
+        )
     }
 
     /// `mu`, the message representative this key signs for `message` under
     /// `context`.
     pub(crate) fn mu(&self, context: &[u8], message: &[u8]) -> Result<[u8; MU_LEN], Error> {
-        mu(self.tr(), context, message)
+        mu(&self.tr(), context, message)
     }
 
-    /// FIPS 204's `ML-DSA.Sign_internal`, for tests to fix `rnd` and `mu`.
-    #[cfg(test)]
+    /// FIPS 204's `ML-DSA.Sign_internal`, for tests and the FIPS module's
+    /// self-test to fix `rnd` and `mu`.
+    #[cfg(any(test, rind_fips))]
     pub(crate) fn sign_internal(
         &self,
         mu: &[u8; MU_LEN],
         rnd: &[u8; RND_LEN],
     ) -> Result<P::Signature, Error> {
         let _entry = Entry::new_secret();
-        sign_internal::<P>(self.secret_key.as_ref(), mu, rnd)
+        P::sign(
+            Internal(()),
+            self.secret_key.as_ref(),
+            &self.expanded,
+            mu,
+            rnd,
+        )
     }
 }
 
 impl<P: Params> Drop for KeyPair<P> {
     fn drop(&mut self) {
+        // Free the expansion first: wiping the value forgets where it is.
+        self.expanded.free();
         low::zeroise_value(self);
     }
 }
@@ -294,312 +501,495 @@ impl<P: Params> low::Zeroable for KeyPair<P> {}
 pub(crate) fn tr(pk: &[u8]) -> [u8; TR_LEN] {
     let _entry = Entry::new_public();
     let mut tr = [0u8; TR_LEN];
-    Shake256::new(&[pk]).read(&mut tr);
+    let mut h = Shake256Sponge::new();
+    h.absorb(pk);
+    Shake256::new(&h).read(&mut tr);
     tr
 }
 
-/// The `tr` stored in expanded private key `sk`.
-fn tr_of<P: Params>(sk: &[u8]) -> &[u8; TR_LEN] {
-    sk[2 * SEED_LEN..2 * SEED_LEN + TR_LEN].try_into().unwrap()
+/// The `tr` stored in expanded private key `sk`, copied out. See
+/// UPSTREAM.md, "Aeneas cannot translate `<[T]>::first_chunk` passed as a
+/// function".
+#[expect(
+    clippy::indexing_slicing,
+    reason = "an expanded private key holds tr after rho and K, before SK_S"
+)]
+fn tr_of(sk: &[u8]) -> [u8; TR_LEN] {
+    let mut tr = [0u8; TR_LEN];
+    tr.copy_from_slice(&sk[2 * SEED_LEN..SK_S]);
+    tr
 }
 
 /// `mu = H(tr || 0 || len(context) || context || message)`, pure ML-DSA's
 /// message representative. A context is at most 255 bytes.
 pub(crate) fn mu(tr: &[u8; TR_LEN], context: &[u8], message: &[u8]) -> Result<[u8; MU_LEN], Error> {
-    let context_len = u8::try_from(context.len()).map_err(|_| Error::WrongLength)?;
+    let mut hasher = MuHasher::new(tr, context)?;
+    hasher.update(message);
+    Ok(hasher.finish())
+}
+
+/// Pure ML-DSA's `mu`, hashed as the message arrives, so a message of any
+/// length costs constant memory.
+#[derive(Clone)]
+pub(crate) struct MuHasher(Shake256Sponge);
+
+impl MuHasher {
+    /// Absorbs `tr || 0 || len(context) || context`. A context is at most
+    /// 255 bytes.
+    fn new(tr: &[u8; TR_LEN], context: &[u8]) -> Result<Self, Error> {
+        let context_len = u8::try_from(context.len()).map_err(|_| Error::WrongLength)?;
+        let mut sponge = Shake256Sponge::new();
+        sponge.absorb(tr);
+        sponge.absorb(&[0, context_len]);
+        sponge.absorb(context);
+        Ok(Self(sponge))
+    }
+
+    /// Absorbs the message's next bytes.
+    pub(crate) fn update(&mut self, message: &[u8]) {
+        self.0.absorb(message);
+    }
+
+    fn finish(&self) -> [u8; MU_LEN] {
+        let mut mu = [0u8; MU_LEN];
+        Shake256::new(&self.0).read(&mut mu);
+        mu
+    }
+}
+
+/// `mu = H(tr || M')` for the internal interface's message `M'`, which ACVP
+/// tests as it is.
+#[cfg(any(test, rind_fips))]
+pub(crate) fn mu_internal(tr: &[u8; TR_LEN], message: &[u8]) -> [u8; MU_LEN] {
     let mut mu = [0u8; MU_LEN];
-    Shake256::new(&[tr, &[0, context_len], context, message]).read(&mut mu);
-    Ok(mu)
+    let mut h = Shake256Sponge::new();
+    h.absorb(tr);
+    h.absorb(message);
+    Shake256::new(&h).read(&mut mu);
+    mu
 }
 
-/// Verifies `signature` over `message` and `context` under public key `pk`,
-/// whose hash is `tr`.
-pub(crate) fn verify<P: Params>(
-    pk: &[u8],
-    tr: &[u8; TR_LEN],
-    context: &[u8],
-    message: &[u8],
-    signature: &[u8],
-) -> Result<(), Error> {
-    let _entry = Entry::new_public();
-    let mu = mu(tr, context, message).map_err(|_| Error::BadSignature)?;
-    verify_internal::<P>(pk, &mu, signature)
+/// A public key's hash `tr`, and its expansion, `A`, then `t1 * 2^d`, in
+/// the NTT domain, which its second verification keeps for later ones, so a
+/// key used once never holds it. The key's encoding is its owner's, passed
+/// to each verification.
+#[doc(hidden)]
+pub struct VerifyingKey {
+    tr: [u8; TR_LEN],
+    // Unwiped, as the NIST curves' public caches are: it derives from the
+    // public key alone. `None` until built, so all-zero bytes are a key
+    // that keeps none.
+    expanded: low::ReuseCache<Option<Box<[Poly]>>>,
 }
 
-/// Polynomials on the heap, wiped before they are freed under the `wipe`
-/// feature, as heap scratch derived from a private key must be.
-struct Scratch(Vec<Poly>);
-
-impl Scratch {
-    fn new(polys: usize) -> Self {
-        Self(vec![Poly::ZERO; polys])
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        low::zeroise(&mut self.0);
-    }
-}
-
-/// FIPS 204's `ML-DSA.KeyGen_internal`, writing `pk` and `sk`.
-fn keygen<P: Params>(seed: &[u8; SEED_LEN], pk: &mut [u8], sk: &mut [u8]) {
-    let mut expanded = [0u8; 2 * SEED_LEN + 64];
-    Shake256::new(&[seed, &[P::K as u8, P::L as u8]]).read(&mut expanded);
-    let (rho, rest) = expanded.split_at(SEED_LEN);
-    let (rho_prime, key) = rest.split_at(64);
-    let rho: &[u8; SEED_LEN] = rho.try_into().unwrap();
-    low::ct::public_slice(rho);
-
-    let mut scratch = Scratch::new(P::K * P::L + P::L + P::K);
-    let (a, s) = scratch.0.split_at_mut(P::K * P::L);
-    expand_s::<P>(rho_prime.try_into().unwrap(), s);
-    let (s1, s2) = s.split_at_mut(P::L);
-
-    let layout = SecretKeyLayout::<P>::new();
-    for (s, packed) in s1
-        .iter()
-        .chain(s2.iter())
-        .zip(sk[layout.s1.start..layout.s2.end].chunks_exact_mut(P::ETA_PACKED))
-    {
-        pack_eta::<P>(packed, s);
-    }
-    for s in s1.iter_mut() {
-        low::mldsa_ntt(&mut s.0);
-    }
-
-    pk[..SEED_LEN].copy_from_slice(rho);
-    expand_a::<P>(rho, a);
-    compute_t::<P>(a, s1, s2, &mut pk[SEED_LEN..], &mut sk[layout.t0]);
-    low::ct::public_slice(pk);
-
-    sk[..SEED_LEN].copy_from_slice(rho);
-    sk[SEED_LEN..2 * SEED_LEN].copy_from_slice(key);
-    Shake256::new(&[pk]).read(&mut sk[layout.tr]);
-}
-
-/// Where an expanded private key's parts lie.
-struct SecretKeyLayout<P> {
-    tr: core::ops::Range<usize>,
-    s1: core::ops::Range<usize>,
-    s2: core::ops::Range<usize>,
-    t0: core::ops::Range<usize>,
-    _params: core::marker::PhantomData<P>,
-}
-
-impl<P: Params> SecretKeyLayout<P> {
-    fn new() -> Self {
-        let tr = 2 * SEED_LEN..2 * SEED_LEN + TR_LEN;
-        let s1 = tr.end..tr.end + P::L * P::ETA_PACKED;
-        let s2 = s1.end..s1.end + P::K * P::ETA_PACKED;
-        let t0 = s2.end..s2.end + P::K * T0_PACKED;
+impl VerifyingKey {
+    /// The key whose encoding hashes to `tr`, not yet expanded.
+    pub(crate) fn new(tr: [u8; TR_LEN]) -> Self {
         Self {
             tr,
-            s1,
-            s2,
-            t0,
-            _params: core::marker::PhantomData,
+            expanded: low::ReuseCache::new(),
         }
+    }
+
+    /// Verifies `signature` over `message` and `context` under this key,
+    /// whose encoding is `pk`.
+    pub(crate) fn verify<P: Params>(
+        &self,
+        pk: &[u8],
+        context: &[u8],
+        message: &[u8],
+        signature: &[u8],
+    ) -> Result<(), Error> {
+        let _entry = Entry::new_public();
+        let mu = mu(&self.tr, context, message).map_err(|_| Error::BadSignature)?;
+        P::verify(Internal(()), self, pk, &mu, signature)
+    }
+
+    /// Verifies `signature` over the message `hasher` hashed under this
+    /// key, whose encoding is `pk`.
+    fn verify_hashed<P: Params>(
+        &self,
+        pk: &[u8],
+        hasher: &MuHasher,
+        signature: &[u8],
+    ) -> Result<(), Error> {
+        let _entry = Entry::new_public();
+        P::verify(Internal(()), self, pk, &hasher.finish(), signature)
+    }
+
+    /// FIPS 204's `ML-DSA.Verify_internal`, which ACVP tests: verifies
+    /// `signature` over `mu` under this key, whose encoding is `pk`.
+    #[cfg(any(test, rind_fips))]
+    pub(crate) fn verify_mu<P: Params>(
+        &self,
+        pk: &[u8],
+        mu: &[u8; MU_LEN],
+        signature: &[u8],
+    ) -> Result<(), Error> {
+        let _entry = Entry::new_public();
+        P::verify(Internal(()), self, pk, mu, signature)
+    }
+}
+
+/// Polynomials on the heap, wiped before they are freed, as heap scratch
+/// derived from a private key must be. All-zero bytes are none, so a key
+/// holding them can wipe its whole value.
+#[doc(hidden)]
+pub struct Polys(Option<Box<[Poly]>>);
+
+impl Polys {
+    fn new(polys: usize) -> Self {
+        Self(Some(alloc::vec![Poly::ZERO; polys].into_boxed_slice()))
+    }
+
+    /// The polynomials, none once freed.
+    // A match, not `unwrap_or_default` as `polys_mut` calls: Aeneas gives
+    // both calls one name, though one returns a shared borrow and the other
+    // a mutable one. See UPSTREAM.md, "Aeneas names a generic function alike
+    // for shared and mutable borrows".
+    fn polys(&self) -> &[Poly] {
+        match &self.0 {
+            Some(polys) => polys,
+            None => &[],
+        }
+    }
+
+    /// The polynomials, mutably.
+    fn polys_mut(&mut self) -> &mut [Poly] {
+        self.0.as_deref_mut().unwrap_or_default()
+    }
+
+    /// Wipes and frees the polynomials, leaving none.
+    fn free(&mut self) {
+        if let Some(mut polys) = self.0.take() {
+            low::zeroise(&mut polys);
+        }
+    }
+}
+
+impl Drop for Polys {
+    /// Wipes in place and lets the `Box`'s drop glue free, which only reads
+    /// `self`: writing `None` back could put a non-zero word over a value
+    /// its owner has already wiped.
+    fn drop(&mut self) {
+        if let Some(polys) = self.0.as_deref_mut() {
+            low::zeroise(polys);
+        }
+    }
+}
+
+/// The byte offset of `s1 || s2` in an expanded private key.
+const SK_S: usize = 2 * SEED_LEN + TR_LEN;
+
+/// The byte offset of `t0` in an expanded private key of parameter set `P`.
+const fn sk_t0<P: Params>() -> usize {
+    const { SK_S + (P::L + P::K) * P::ETA_PACKED }
+}
+
+/// The most polynomials in a vector of length `L`, ML-DSA-87's.
+const MAX_L: usize = 7;
+
+/// The most polynomials in a vector of length `K`, ML-DSA-87's.
+const MAX_K: usize = 8;
+
+/// The most bytes of a packed `w1`, ML-DSA-87's `K * W1_PACKED`.
+const MAX_W1_PACKED: usize = MAX_K * 128;
+
+/// FIPS 204's `ML-DSA.KeyGen_internal`, writing `pk` and `sk`, and the key
+/// pair's expansion into `expanded`: `A`, then `s1`, `s2`, and `t0`, all in
+/// the NTT domain.
+#[inline(never)]
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "pk, sk, and expanded are public_key_len bytes, secret_key_len bytes, and secret_expansion_len polynomials, and i < L + K"
+)]
+fn keygen<P: Params>(seed: &[u8; SEED_LEN], pk: &mut [u8], sk: &mut [u8], expanded: &mut [Poly]) {
+    // Its arithmetic runs multiplies Intel's MXCSR mitigation covers.
+    let _mcdt = low::Mcdt::enter();
+    let mut seeds = [0u8; 2 * SEED_LEN + 64];
+    let mut h = Shake256Sponge::new();
+    h.absorb(seed);
+    h.absorb(&[P::K as u8, P::L as u8]);
+    Shake256::new(&h).read(&mut seeds);
+    let mut rho = [0u8; SEED_LEN];
+    rho.copy_from_slice(&seeds[..SEED_LEN]);
+    low::ct::public_slice(&mut rho);
+    let mut rho_prime = [0u8; 64];
+    rho_prime.copy_from_slice(&seeds[SEED_LEN..SEED_LEN + 64]);
+
+    let kl = const { P::K * P::L };
+    expand_s::<P>(&rho_prime, &mut expanded[kl..kl + P::L + P::K]);
+    for i in 0..P::L + P::K {
+        let at = SK_S + i * P::ETA_PACKED;
+        pack_eta::<P>(&mut sk[at..at + P::ETA_PACKED], &expanded[kl + i]);
+    }
+    ntt_all(&mut expanded[kl..kl + P::L]);
+
+    pk[..SEED_LEN].copy_from_slice(&rho);
+    expand_a::<P>(&rho, &mut expanded[..kl]);
+    let (s, t0) = expanded.split_at_mut(kl + P::L + P::K);
+    compute_t::<P>(s, &mut pk[SEED_LEN..], t0, &mut sk[sk_t0::<P>()..]);
+    low::ct::public_slice(pk);
+
+    sk[..SEED_LEN].copy_from_slice(&rho);
+    sk[SEED_LEN..2 * SEED_LEN].copy_from_slice(&seeds[SEED_LEN + 64..]);
+    let mut h = Shake256Sponge::new();
+    h.absorb(pk);
+    Shake256::new(&h).read(&mut sk[2 * SEED_LEN..SK_S]);
+    // `s2` and `t0`.
+    ntt_all(&mut expanded[kl + P::L..]);
+}
+
+/// Moves each of `polys` into the NTT domain.
+#[expect(clippy::indexing_slicing, reason = "i < polys.len()")]
+fn ntt_all(polys: &mut [Poly]) {
+    for i in 0..polys.len() {
+        low::mldsa_ntt(&mut polys[i]);
     }
 }
 
 /// `t = A * s1 + s2`, split into `t1`, packed into `t1_packed`, and `t0`,
-/// packed into `t0_packed`, for `s1` in the NTT domain.
+/// written to `t0` and packed into `t0_packed`, for `polys` holding `A`,
+/// `s1` in the NTT domain, then `s2`.
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "i < K, and polys holds K * L + L + K polynomials, t0 K, t1_packed K * T1_PACKED bytes, and t0_packed K * T0_PACKED"
+)]
 fn compute_t<P: Params>(
-    a: &[Poly],
-    s1_hat: &[Poly],
-    s2: &[Poly],
+    polys: &[Poly],
     t1_packed: &mut [u8],
+    t0: &mut [Poly],
     t0_packed: &mut [u8],
 ) {
-    let mut t = Poly::ZERO;
-    for (((row, s2), t1_packed), t0_packed) in a
-        .chunks_exact(P::L)
-        .zip(s2)
-        .zip(t1_packed.as_chunks_mut::<T1_PACKED>().0)
-        .zip(t0_packed.as_chunks_mut::<T0_PACKED>().0)
-    {
-        low::mldsa_pointwise_acc(&mut t.0, row, s1_hat);
-        low::mldsa_intt(&mut t.0);
-        add(&mut t, s2);
-        low::mldsa_reduce(&mut t.0);
-        low::mldsa_caddq(&mut t.0);
-
-        // Power2Round: t = t1 * 2^d + t0, with -2^(d-1) < t0 <= 2^(d-1).
-        let mut t1 = Poly::ZERO;
-        for (t, t1) in t.0.iter_mut().zip(t1.0.iter_mut()) {
-            *t1 = t.wrapping_add((1 << (D - 1)) - 1) >> D;
-            *t = t.wrapping_sub(*t1 << D);
-        }
-        pack_t1(t1_packed, &t1);
-        pack_t0(t0_packed, &t);
+    let (k, l) = (P::K, P::L);
+    let s1_hat = &polys[k * l..k * l + l];
+    for i in 0..k {
+        let t = &mut t0[i];
+        low::mldsa_pointwise_acc(t, &polys[i * l..(i + 1) * l], s1_hat);
+        low::mldsa_intt(t);
+        add(t, &polys[k * l + l + i]);
+        low::mldsa_reduce(t);
+        low::mldsa_caddq(t);
+        let t1 = power2round(t);
+        t1_packed[i * T1_PACKED..(i + 1) * T1_PACKED].copy_from_slice(&pack_t1(&t1));
+        t0_packed[i * T0_PACKED..(i + 1) * T0_PACKED].copy_from_slice(&pack_t0(t));
     }
 }
 
+/// Power2Round: splits each coefficient `t` of `a`, in `[0, q)`, into
+/// `t1 * 2^d + t0` with `-2^(d-1) < t0 <= 2^(d-1)`, leaving `t0` in `a` and
+/// returning `t1`.
+#[expect(clippy::indexing_slicing, reason = "j < N, a polynomial's length")]
+fn power2round(a: &mut Poly) -> Poly {
+    let mut t1 = Poly::ZERO;
+    for j in 0..N {
+        t1.0[j] = a.0[j].wrapping_add((1 << (D - 1)) - 1) >> D;
+        a.0[j] = a.0[j].wrapping_sub(t1.0[j] << D);
+    }
+    t1
+}
+
 /// mldsa-native's `mld_sign_pk_from_sk`: writes the public key expanded
-/// private key `sk` computes into `pk`, returning whether `sk` is
-/// consistent. Its time does not depend on `sk`.
-fn public_key_from_secret<P: Params>(sk: &[u8], pk: &mut [u8]) -> bool {
-    let layout = SecretKeyLayout::<P>::new();
-    let rho: &[u8; SEED_LEN] = sk[..SEED_LEN].try_into().unwrap();
-    low::ct::public_slice(rho);
+/// private key `sk` computes into `pk`, and the key pair's expansion into
+/// `expanded`, returning whether `sk` is consistent. Its time does not
+/// depend on `sk`.
+#[inline(never)]
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "sk, pk, and expanded are secret_key_len bytes, public_key_len bytes, and secret_expansion_len polynomials, i < L + K, and K * T0_PACKED <= t0_packed.len()"
+)]
+fn public_key_from_secret<P: Params>(sk: &[u8], pk: &mut [u8], expanded: &mut [Poly]) -> bool {
+    // Its arithmetic runs multiplies Intel's MXCSR mitigation covers.
+    let _mcdt = low::Mcdt::enter();
+    let mut rho = [0u8; SEED_LEN];
+    rho.copy_from_slice(&sk[..SEED_LEN]);
+    #[cfg(any(test, feature = "__ctgrind"))]
+    let rho = low::ct::into_public(rho);
 
-    let mut scratch = Scratch::new(P::K * P::L + P::L + P::K);
-    let (a, rest) = scratch.0.split_at_mut(P::K * P::L);
-    let (s1, s2) = rest.split_at_mut(P::L);
+    let kl = const { P::K * P::L };
     let mut out_of_range = 0;
-    for (s, packed) in s1
-        .iter_mut()
-        .chain(s2.iter_mut())
-        .zip(sk[layout.s1.start..layout.s2.end].chunks_exact(P::ETA_PACKED))
-    {
-        unpack_eta::<P>(s, packed);
-        out_of_range |= low::mldsa_chknorm(&s.0, (P::ETA + 1) as u64);
+    for i in 0..P::L + P::K {
+        let at = SK_S + i * P::ETA_PACKED;
+        unpack_eta::<P>(&mut expanded[kl + i], &sk[at..at + P::ETA_PACKED]);
+        out_of_range |= low::mldsa_chknorm(&expanded[kl + i], const { P::ETA + 1 } as u64);
     }
-    for s in s1.iter_mut() {
-        low::mldsa_ntt(&mut s.0);
-    }
+    ntt_all(&mut expanded[kl..kl + P::L]);
 
-    pk[..SEED_LEN].copy_from_slice(rho);
-    expand_a::<P>(rho, a);
-    let mut t0 = vec![0u8; P::K * T0_PACKED];
-    compute_t::<P>(a, s1, s2, &mut pk[SEED_LEN..], &mut t0);
-    let t0_matches = low::ct_equal(&t0, &sk[layout.t0]);
-    low::zeroise(&mut t0);
+    // A consistent `sk` holds the `t0` this recomputes, so the expansion
+    // keeps the recomputed one.
+    pk[..SEED_LEN].copy_from_slice(&rho);
+    expand_a::<P>(&rho, &mut expanded[..kl]);
+    let mut t0_packed = [0u8; MAX_K * T0_PACKED];
+    let t0_len = const { P::K * T0_PACKED };
+    let (s, t0) = expanded.split_at_mut(kl + P::L + P::K);
+    compute_t::<P>(s, &mut pk[SEED_LEN..], t0, &mut t0_packed[..t0_len]);
+    let t0_matches = low::ct_equal(&t0_packed[..t0_len], &sk[sk_t0::<P>()..]);
 
     let mut tr = [0u8; TR_LEN];
-    Shake256::new(&[pk]).read(&mut tr);
-    let tr_matches = low::ct_equal(&tr, &sk[layout.tr]);
+    let mut h = Shake256Sponge::new();
+    h.absorb(pk);
+    Shake256::new(&h).read(&mut tr);
+    let tr_matches = low::ct_equal(&tr, &sk[2 * SEED_LEN..SK_S]);
     low::ct::public_slice(pk);
+    // `s2` and `t0`.
+    ntt_all(&mut expanded[kl + P::L..]);
 
     // `&`, not `&&`, which would branch on each before declassifying.
     low::ct::into_public((out_of_range == 0) & t0_matches & tr_matches)
 }
 
-/// FIPS 204's `ML-DSA.Sign_internal`: signs `mu` with expanded private key
-/// `sk` and randomness `rnd`.
+/// FIPS 204's `ML-DSA.Sign_internal`: signs `mu` into `signature` with
+/// expanded private key `sk`, whose expansion is `expanded`, and randomness
+/// `rnd`, using `scratch`'s `2 * L + 2 * K` polynomials.
+#[inline(never)]
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "sk is secret_key_len bytes, and kappa <= MAX_KAPPA - L fits a u16"
+)]
 fn sign_internal<P: Params>(
     sk: &[u8],
+    expanded: &[Poly],
     mu: &[u8; MU_LEN],
     rnd: &[u8; RND_LEN],
-) -> Result<P::Signature, Error> {
-    let layout = SecretKeyLayout::<P>::new();
-    let rho: &[u8; SEED_LEN] = sk[..SEED_LEN].try_into().unwrap();
-    low::ct::public_slice(rho);
-    let key = &sk[SEED_LEN..2 * SEED_LEN];
-
-    let (k, l) = (P::K, P::L);
-    let mut scratch = Scratch::new(k * l + 3 * l + 4 * k);
-    let (a, rest) = scratch.0.split_at_mut(k * l);
-    let (s1, rest) = rest.split_at_mut(l);
-    let (s2, rest) = rest.split_at_mut(k);
-    let (t0, rest) = rest.split_at_mut(k);
-    let (y, rest) = rest.split_at_mut(l);
-    let (y_hat, rest) = rest.split_at_mut(l);
-    let (w0, w1) = rest.split_at_mut(k);
-
-    for (s, packed) in s1
-        .iter_mut()
-        .chain(s2.iter_mut())
-        .zip(sk[layout.s1.start..layout.s2.end].chunks_exact(P::ETA_PACKED))
-    {
-        unpack_eta::<P>(s, packed);
-        low::mldsa_ntt(&mut s.0);
-    }
-    for (t, packed) in t0.iter_mut().zip(sk[layout.t0].as_chunks::<T0_PACKED>().0) {
-        unpack_t0(t, packed);
-        low::mldsa_ntt(&mut t.0);
-    }
-
+    scratch: &mut [Poly],
+    signature: &mut [u8],
+) -> Result<(), Error> {
+    // Its arithmetic runs multiplies Intel's MXCSR mitigation covers.
+    let _mcdt = low::Mcdt::enter();
     let mut rho_prime = [0u8; 64];
-    Shake256::new(&[key, rnd, mu]).read(&mut rho_prime);
-    expand_a::<P>(rho, a);
-
-    let mut signature = P::Signature::zeroed();
-    let mut w1_packed = [0u8; 8 * 192];
-    let w1_packed = &mut w1_packed[..k * P::W1_PACKED];
-    let mut c_tilde = [0u8; 64];
-    let c_tilde = &mut c_tilde[..P::CTILDE_LEN];
-    let (mut c, mut tmp) = (Poly::ZERO, Poly::ZERO);
-
-    let mut accepted = false;
-    'attempts: for kappa in (0..=MAX_KAPPA - l).step_by(l) {
-        expand_mask::<P>(&rho_prime, kappa as u16, y);
-        y_hat.copy_from_slice(y);
-        for y in y_hat.iter_mut() {
-            low::mldsa_ntt(&mut y.0);
-        }
-
-        // w = A * y, split into high bits w1 and low bits w0.
-        for ((row, w0), w1) in a.chunks_exact(l).zip(w0.iter_mut()).zip(w1.iter_mut()) {
-            low::mldsa_pointwise_acc(&mut w0.0, row, y_hat);
-            low::mldsa_intt(&mut w0.0);
-            low::mldsa_caddq(&mut w0.0);
-            decompose::<P>(w1, w0);
-        }
-        for (w1, packed) in w1.iter().zip(w1_packed.chunks_exact_mut(P::W1_PACKED)) {
-            pack_w1::<P>(packed, w1);
-        }
-
-        Shake256::new(&[mu, w1_packed]).read(c_tilde);
-        low::ct::public_slice(c_tilde);
-        sample_in_ball::<P>(&mut c, c_tilde);
-        low::mldsa_ntt(&mut c.0);
-
-        // z = y + c * s1
-        let z_packed = &mut signature.as_mut()[P::CTILDE_LEN..P::CTILDE_LEN + l * P::Z_PACKED];
-        for ((s1, y), packed) in s1
-            .iter()
-            .zip(y.iter())
-            .zip(z_packed.chunks_exact_mut(P::Z_PACKED))
-        {
-            low::mldsa_pointwise(&mut tmp.0, &c.0, &s1.0);
-            low::mldsa_intt(&mut tmp.0);
-            add(&mut tmp, y);
-            low::mldsa_reduce(&mut tmp.0);
-            if rejected(low::mldsa_chknorm(&tmp.0, (P::GAMMA1 - P::BETA) as u64)) {
-                continue 'attempts;
-            }
-            pack_z::<P>(packed, &tmp);
-        }
-
-        // r0 = w0 - c * s2, then w0 - c * s2 + c * t0 for the hints.
-        for ((s2, t0), w0) in s2.iter().zip(t0.iter()).zip(w0.iter_mut()) {
-            low::mldsa_pointwise(&mut tmp.0, &c.0, &s2.0);
-            low::mldsa_intt(&mut tmp.0);
-            sub(w0, &tmp);
-            low::mldsa_reduce(&mut w0.0);
-            if rejected(low::mldsa_chknorm(&w0.0, (P::GAMMA2 - P::BETA) as u64)) {
-                continue 'attempts;
-            }
-
-            low::mldsa_pointwise(&mut tmp.0, &c.0, &t0.0);
-            low::mldsa_intt(&mut tmp.0);
-            low::mldsa_reduce(&mut tmp.0);
-            if rejected(low::mldsa_chknorm(&tmp.0, P::GAMMA2 as u64)) {
-                continue 'attempts;
-            }
-            add(w0, &tmp);
-        }
-
-        low::ct::public_slice(w0);
-        low::ct::public_slice(w1);
-        if !pack_hints::<P>(signature.as_mut(), w0, w1) {
-            continue 'attempts;
-        }
-
-        signature.as_mut()[..P::CTILDE_LEN].copy_from_slice(c_tilde);
-        low::ct::public_slice(signature.as_ref());
-        accepted = true;
-        break;
-    }
+    let mut h = Shake256Sponge::new();
+    h.absorb(&sk[SEED_LEN..2 * SEED_LEN]);
+    h.absorb(rnd);
+    h.absorb(mu);
+    Shake256::new(&h).read(&mut rho_prime);
 
     // FIPS 204 expects about five attempts at most; this many fail with
     // negligible probability.
+    let mut accepted = false;
+    let mut kappa = 0;
+    while !accepted && kappa <= const { MAX_KAPPA - P::L } {
+        accepted = attempt::<P>(expanded, mu, &rho_prime, kappa as u16, scratch, signature);
+        kappa += P::L;
+    }
     match accepted {
-        true => Ok(signature),
+        true => Ok(()),
         false => Err(Error::Fault),
     }
+}
+
+/// The attempt of signing's rejection-sampling loop whose masks start at
+/// nonce `kappa`: writes the signature and returns true, unless the attempt
+/// is rejected. `scratch` holds `y`, then its NTT, `w0`, and `w1`.
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "i < L or K, expanded holds K * L + L + 2 * K polynomials and scratch 2 * L + 2 * K, signature is signature_len bytes, and w1_packed holds K * W1_PACKED <= MAX_W1_PACKED"
+)]
+fn attempt<P: Params>(
+    expanded: &[Poly],
+    mu: &[u8; MU_LEN],
+    rho_prime: &[u8; 64],
+    kappa: u16,
+    scratch: &mut [Poly],
+    signature: &mut [u8],
+) -> bool {
+    let (k, l) = (P::K, P::L);
+    let kl = k * l;
+    expand_mask::<P>(rho_prime, kappa, &mut scratch[..l]);
+    for i in 0..l {
+        scratch[l + i] = scratch[i];
+        low::mldsa_ntt(&mut scratch[l + i]);
+    }
+    let (y, w) = scratch.split_at_mut(2 * l);
+    let (w0, w1) = w.split_at_mut(k);
+
+    // w = A * y, split into high bits w1 and low bits w0.
+    let mut w1_packed = [0u8; MAX_W1_PACKED];
+    for i in 0..k {
+        low::mldsa_pointwise_acc(&mut w0[i], &expanded[i * l..(i + 1) * l], &y[l..]);
+        low::mldsa_intt(&mut w0[i]);
+        low::mldsa_caddq(&mut w0[i]);
+        decompose::<P>(&mut w1[i], &mut w0[i]);
+        pack_w1::<P>(
+            &mut w1_packed[i * P::W1_PACKED..(i + 1) * P::W1_PACKED],
+            &w1[i],
+        );
+    }
+
+    let mut c_tilde = [0u8; 64];
+    let mut h = Shake256Sponge::new();
+    h.absorb(mu);
+    h.absorb(&w1_packed[..k * P::W1_PACKED]);
+    Shake256::new(&h).read(&mut c_tilde[..P::CTILDE_LEN]);
+    low::ct::public_slice(&mut c_tilde);
+    let mut c = sample_in_ball::<P>(&c_tilde[..P::CTILDE_LEN]);
+    low::mldsa_ntt(&mut c);
+
+    // z = y + c * s1, checked first, as FIPS 204 and mldsa-native order
+    // it: the zero-knowledge argument (Kiltz, Lyubashevsky, and Schaffner
+    // 2017, Lemma 4.3) lets the later checks reveal their results once z
+    // is accepted, but no proof covers revealing them for an attempt
+    // whose z is rejected.
+    let mut tmp = Poly::ZERO;
+    let mut accepted = true;
+    for i in 0..l {
+        low::mldsa_pointwise(&mut tmp, &c, &expanded[kl + i]);
+        low::mldsa_intt(&mut tmp);
+        add(&mut tmp, &y[i]);
+        low::mldsa_reduce(&mut tmp);
+        if rejected(low::mldsa_chknorm(
+            &tmp,
+            const { P::GAMMA1 - P::BETA } as u64,
+        )) {
+            accepted = false;
+            break;
+        }
+        let at = P::CTILDE_LEN + i * P::Z_PACKED;
+        pack_z::<P>(&mut signature[at..at + P::Z_PACKED], &tmp);
+    }
+    if !accepted {
+        return false;
+    }
+
+    // r0 = w0 - c * s2, then w0 - c * s2 + c * t0 for the hints.
+    for i in 0..k {
+        low::mldsa_pointwise(&mut tmp, &c, &expanded[kl + l + i]);
+        low::mldsa_intt(&mut tmp);
+        sub(&mut w0[i], &tmp);
+        low::mldsa_reduce(&mut w0[i]);
+        if rejected(low::mldsa_chknorm(
+            &w0[i],
+            const { P::GAMMA2 - P::BETA } as u64,
+        )) {
+            accepted = false;
+            break;
+        }
+
+        low::mldsa_pointwise(&mut tmp, &c, &expanded[kl + l + k + i]);
+        low::mldsa_intt(&mut tmp);
+        low::mldsa_reduce(&mut tmp);
+        if rejected(low::mldsa_chknorm(&tmp, P::GAMMA2 as u64)) {
+            accepted = false;
+            break;
+        }
+        add(&mut w0[i], &tmp);
+    }
+    if !accepted {
+        return false;
+    }
+
+    low::ct::public_slice(w0);
+    low::ct::public_slice(w1);
+    if !pack_hints::<P>(signature, w0, w1) {
+        return false;
+    }
+    signature[..P::CTILDE_LEN].copy_from_slice(&c_tilde[..P::CTILDE_LEN]);
+    low::ct::public_slice(signature);
+    true
 }
 
 /// Declassifies a rejection test, as FIPS 204's security argument allows.
@@ -608,459 +998,706 @@ fn rejected(check: u64) -> bool {
 }
 
 /// FIPS 204's `ML-DSA.Verify_internal`: verifies `signature` over `mu` under
-/// public key `pk`.
-fn verify_internal<P: Params>(pk: &[u8], mu: &[u8; MU_LEN], signature: &[u8]) -> Result<(), Error> {
+/// public key `pk`, whose expansion `expanded` keeps once built.
+///
+/// A signature refused by its length, its hints' encoding, or its `z`'s
+/// norm is refused before it counts as a use of the key's expansion.
+#[inline(never)]
+#[expect(
+    clippy::indexing_slicing,
+    reason = "pk is public_key_len bytes and signature signature_len, checked first, and a kept expansion holds K * L + K polynomials"
+)]
+fn verify_internal<P: Params>(
+    pk: &[u8],
+    expanded: &low::ReuseCache<Option<Box<[Poly]>>>,
+    mu: &[u8; MU_LEN],
+    signature: &[u8],
+) -> Result<(), Error> {
+    // Its arithmetic runs multiplies Intel's MXCSR mitigation covers.
+    let _mcdt = low::Mcdt::enter();
     if pk.len() != public_key_len::<P>() || signature.len() != signature_len::<P>() {
         return Err(Error::BadSignature);
     }
-    let (k, l) = (P::K, P::L);
-    let (c_tilde, rest) = signature.split_at(P::CTILDE_LEN);
-    let (z_packed, hints) = rest.split_at(l * P::Z_PACKED);
-
-    let mut polys = vec![Poly::ZERO; k * l + l];
-    let (a, z) = polys.split_at_mut(k * l);
-    // Verification slices by index: zipping `chunks_exact` with a run-time
-    // size divides to count the chunks, which `admin/ct-vartime` refuses
-    // wherever the compiler leaves `Zip::new` outlined.
-    for (i, z) in z.iter_mut().enumerate() {
-        unpack_z::<P>(z, &z_packed[i * P::Z_PACKED..(i + 1) * P::Z_PACKED]);
-        if low::mldsa_chknorm(&z.0, (P::GAMMA1 - P::BETA) as u64) != 0 {
-            return Err(Error::BadSignature);
-        }
-        low::mldsa_ntt(&mut z.0);
+    let mut z = [Poly::ZERO; MAX_L];
+    if !unpack_signature_z::<P>(signature, &mut z[..P::L])
+        || !hints_valid::<P>(&signature[const { P::CTILDE_LEN + P::L * P::Z_PACKED }..])
+    {
+        return Err(Error::BadSignature);
     }
 
-    expand_a::<P>(pk[..SEED_LEN].try_into().unwrap(), a);
-    let mut c = Poly::ZERO;
-    sample_in_ball::<P>(&mut c, c_tilde);
-    low::mldsa_ntt(&mut c.0);
+    // A use that keeps nothing expands only `A`, and transforms `t1` a row
+    // at a time, as an unkept `t1 * 2^d` would only cost memory traffic. The
+    // unkept `A` lives in its arm alone, so its drop needs no flag: an
+    // aarch64 build tested a deferred one's unset capacity before its flag,
+    // a branch valgrind flags.
+    let kl = const { P::K * P::L };
+    match expanded.get_or_build(|| Some(expand_public::<P>(pk))) {
+        Some(Some(kept)) => {
+            verify_expanded::<P>(pk, &kept[..kl], Some(&kept[kl..]), mu, signature, &z)
+        }
+        _ => {
+            let mut rho = [0u8; SEED_LEN];
+            rho.copy_from_slice(&pk[..SEED_LEN]);
+            let mut a = alloc::vec![Poly::ZERO; kl];
+            expand_a::<P>(&rho, &mut a);
+            verify_expanded::<P>(pk, &a, None, mu, signature, &z)
+        }
+    }
+}
+
+/// Unpacks `signature`'s `z` into `z`, then into the NTT domain, unless a
+/// coefficient's magnitude reaches `gamma1 - beta`: then it returns false.
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "i < L = z.len(), and signature is signature_len bytes, holding L * Z_PACKED after c_tilde"
+)]
+fn unpack_signature_z<P: Params>(signature: &[u8], z: &mut [Poly]) -> bool {
+    let mut out_of_range = 0;
+    for i in 0..P::L {
+        let at = P::CTILDE_LEN + i * P::Z_PACKED;
+        unpack_z::<P>(&mut z[i], &signature[at..at + P::Z_PACKED]);
+        out_of_range |= low::mldsa_chknorm(&z[i], const { P::GAMMA1 - P::BETA } as u64);
+    }
+    if out_of_range != 0 {
+        return false;
+    }
+    ntt_all(z);
+    true
+}
+
+/// Verification's arithmetic, once `signature`'s encoding is accepted: its
+/// `z` is `z`, in the NTT domain, and `a` is `A`. `kept_t1` is `t1 * 2^d` in
+/// the NTT domain, if kept; otherwise each row unpacks it from `pk`.
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "i < K, a holds K * L polynomials and a kept t1 K, pk is public_key_len bytes, signature signature_len, and w1_packed K * W1_PACKED <= MAX_W1_PACKED"
+)]
+fn verify_expanded<P: Params>(
+    pk: &[u8],
+    a: &[Poly],
+    kept_t1: Option<&[Poly]>,
+    mu: &[u8; MU_LEN],
+    signature: &[u8],
+    z: &[Poly; MAX_L],
+) -> Result<(), Error> {
+    let (k, l) = (P::K, P::L);
+    let hints = &signature[const { P::CTILDE_LEN + P::L * P::Z_PACKED }..];
+    let mut c = sample_in_ball::<P>(&signature[..P::CTILDE_LEN]);
+    low::mldsa_ntt(&mut c);
 
     // w1' = UseHint(h, A * z - c * t1 * 2^d)
-    let mut w1_packed = [0u8; 8 * 192];
-    let w1_packed = &mut w1_packed[..k * P::W1_PACKED];
-    let (mut w1, mut t1, mut h) = (Poly::ZERO, Poly::ZERO, Poly::ZERO);
-    for (i, t1_packed) in pk[SEED_LEN..].as_chunks::<T1_PACKED>().0.iter().enumerate() {
-        let row = &a[i * l..(i + 1) * l];
-        let packed = &mut w1_packed[i * P::W1_PACKED..(i + 1) * P::W1_PACKED];
-        low::mldsa_pointwise_acc(&mut w1.0, row, z);
-        unpack_t1(&mut t1, t1_packed);
-        for t in t1.0.iter_mut() {
-            *t <<= D;
-        }
-        low::mldsa_ntt(&mut t1.0);
-        let t1_hat = t1;
-        low::mldsa_pointwise(&mut t1.0, &t1_hat.0, &c.0);
-        sub(&mut w1, &t1);
-        low::mldsa_reduce(&mut w1.0);
-        low::mldsa_intt(&mut w1.0);
-        low::mldsa_caddq(&mut w1.0);
-        if !unpack_hints::<P>(&mut h, hints, i) {
-            return Err(Error::BadSignature);
-        }
-        use_hint::<P>(&mut w1, &h);
-        pack_w1::<P>(packed, &w1);
+    let mut w1_packed = [0u8; MAX_W1_PACKED];
+    let (mut w1, mut ct1) = (Poly::ZERO, Poly::ZERO);
+    for i in 0..k {
+        low::mldsa_pointwise_acc(&mut w1, &a[i * l..(i + 1) * l], &z[..l]);
+        let t1 = match kept_t1 {
+            Some(kept) => kept[i],
+            None => t1_hat(&pk[SEED_LEN + i * T1_PACKED..SEED_LEN + (i + 1) * T1_PACKED]),
+        };
+        low::mldsa_pointwise(&mut ct1, &t1, &c);
+        sub(&mut w1, &ct1);
+        low::mldsa_reduce(&mut w1);
+        low::mldsa_intt(&mut w1);
+        low::mldsa_caddq(&mut w1);
+        use_hint::<P>(&mut w1, &unpack_hints::<P>(hints, i));
+        pack_w1::<P>(
+            &mut w1_packed[i * P::W1_PACKED..(i + 1) * P::W1_PACKED],
+            &w1,
+        );
     }
 
     let mut c_tilde_prime = [0u8; 64];
-    let c_tilde_prime = &mut c_tilde_prime[..P::CTILDE_LEN];
-    Shake256::new(&[mu, w1_packed]).read(c_tilde_prime);
-    match low::ct_equal(c_tilde, c_tilde_prime) {
+    let mut h = Shake256Sponge::new();
+    h.absorb(mu);
+    h.absorb(&w1_packed[..k * P::W1_PACKED]);
+    Shake256::new(&h).read(&mut c_tilde_prime[..P::CTILDE_LEN]);
+    match low::ct_equal(&signature[..P::CTILDE_LEN], &c_tilde_prime[..P::CTILDE_LEN]) {
         true => Ok(()),
         false => Err(Error::BadSignature),
     }
 }
 
+/// A public key's expansion from its encoding `pk`: `A`, then `t1 * 2^d`,
+/// in the NTT domain.
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "i < K, the expansion holds K * L + K polynomials, and verify_internal checked pk is public_key_len bytes"
+)]
+fn expand_public<P: Params>(pk: &[u8]) -> Box<[Poly]> {
+    let kl = const { P::K * P::L };
+    let mut expanded = alloc::vec![Poly::ZERO; public_expansion_len::<P>()].into_boxed_slice();
+    let mut rho = [0u8; SEED_LEN];
+    rho.copy_from_slice(&pk[..SEED_LEN]);
+    expand_a::<P>(&rho, &mut expanded[..kl]);
+    for i in 0..P::K {
+        expanded[kl + i] = t1_hat(&pk[SEED_LEN + i * T1_PACKED..SEED_LEN + (i + 1) * T1_PACKED]);
+    }
+    expanded
+}
+
+/// `t1 * 2^d` in the NTT domain, from `t1`'s packed encoding.
+#[expect(clippy::indexing_slicing, reason = "j < N, a polynomial's length")]
+fn t1_hat(packed: &[u8]) -> Poly {
+    let mut t1 = unpack_t1(packed);
+    for j in 0..N {
+        t1.0[j] <<= D;
+    }
+    low::mldsa_ntt(&mut t1);
+    t1
+}
+
+#[expect(clippy::indexing_slicing, reason = "j < N, a polynomial's length")]
 fn add(a: &mut Poly, b: &Poly) {
-    for (a, b) in a.0.iter_mut().zip(b.0.iter()) {
-        *a = a.wrapping_add(*b);
+    for j in 0..N {
+        a.0[j] = a.0[j].wrapping_add(b.0[j]);
     }
 }
 
+#[expect(clippy::indexing_slicing, reason = "j < N, a polynomial's length")]
 fn sub(a: &mut Poly, b: &Poly) {
-    for (a, b) in a.0.iter_mut().zip(b.0.iter()) {
-        *a = a.wrapping_sub(*b);
+    for j in 0..N {
+        a.0[j] = a.0[j].wrapping_sub(b.0[j]);
     }
 }
 
 fn decompose<P: Params>(a1: &mut Poly, a0: &mut Poly) {
     match P::GAMMA2 == (Q - 1) / 88 {
-        true => low::mldsa_decompose_88(&mut a1.0, &mut a0.0),
-        false => low::mldsa_decompose_32(&mut a1.0, &mut a0.0),
+        true => low::mldsa_decompose_88(a1, a0),
+        false => low::mldsa_decompose_32(a1, a0),
     }
 }
 
 fn use_hint<P: Params>(a: &mut Poly, h: &Poly) {
     match P::GAMMA2 == (Q - 1) / 88 {
-        true => low::mldsa_poly_use_hint_88(&mut a.0, &h.0),
-        false => low::mldsa_poly_use_hint_32(&mut a.0, &h.0),
+        true => low::mldsa_poly_use_hint_88(a, h),
+        false => low::mldsa_poly_use_hint_32(a, h),
     }
 }
 
-/// Packs the hints that move `w1` to the high bits of `w0 + w1 * 2 * gamma2`,
-/// returning false if there are more than `omega`. Its inputs are public.
+/// Packs the hints that move `w1` to the high bits of `w0 + w1 * 2 * gamma2`
+/// into `signature`, returning false if there are more than `omega`. Its
+/// inputs are public.
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "i < K, j < N, and n < OMEGA at each index write, so every index is within signature's signature_len bytes; n <= K * N fits"
+)]
 fn pack_hints<P: Params>(signature: &mut [u8], w0: &[Poly], w1: &[Poly]) -> bool {
-    let hints = &mut signature[signature_len::<P>() - P::OMEGA - P::K..];
-    hints.fill(0);
+    let at = const { signature_len::<P>() - P::OMEGA - P::K };
+    signature[at..].fill(0);
+    let minus_gamma2 = const { -P::GAMMA2 };
     let mut n = 0;
-    for (k, (w0, w1)) in w0.iter().zip(w1.iter()).enumerate() {
-        for (j, (a0, a1)) in w0.0.iter().zip(w1.0.iter()).enumerate() {
-            let hint = *a0 > P::GAMMA2 || *a0 < -P::GAMMA2 || (*a0 == -P::GAMMA2 && *a1 != 0);
-            if hint {
-                if n == P::OMEGA {
-                    return false;
+    for i in 0..P::K {
+        for j in 0..N {
+            let (a0, a1) = (w0[i].0[j], w1[i].0[j]);
+            if a0 > P::GAMMA2 || a0 < minus_gamma2 || (a0 == minus_gamma2 && a1 != 0) {
+                if n < P::OMEGA {
+                    signature[at + n] = j as u8;
                 }
-                hints[n] = j as u8;
                 n += 1;
             }
         }
-        hints[P::OMEGA + k] = n as u8;
+        signature[at + P::OMEGA + i] = n as u8;
     }
-    true
+    n <= P::OMEGA
 }
 
-/// Unpacks the `i`th polynomial's hints into `h`, returning false for an
-/// encoding FIPS 204's `HintBitUnpack` refuses: counts that fall or pass
-/// `omega`, indices not strictly increasing, or nonzero padding.
-fn unpack_hints<P: Params>(h: &mut Poly, hints: &[u8], i: usize) -> bool {
+/// Whether `hints` is an encoding FIPS 204's `HintBitUnpack` accepts: no
+/// count falls or passes `omega`, each polynomial's indices strictly
+/// increase, and the padding is zero.
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "hints is OMEGA + K bytes and i < K, and old <= new <= OMEGA bound the indices read"
+)]
+fn hints_valid<P: Params>(hints: &[u8]) -> bool {
+    let mut valid = true;
+    let mut old = 0;
+    for i in 0..P::K {
+        let new = usize::from(hints[P::OMEGA + i]);
+        if new < old || new > P::OMEGA {
+            valid = false;
+            break;
+        }
+        for j in old + 1..new {
+            if hints[j - 1] >= hints[j] {
+                valid = false;
+            }
+        }
+        old = new;
+    }
+    if valid {
+        for j in old..P::OMEGA {
+            if hints[j] != 0 {
+                valid = false;
+            }
+        }
+    }
+    valid
+}
+
+/// The `i`th polynomial's hints, from an encoding [`hints_valid`] accepts.
+#[expect(
+    clippy::arithmetic_side_effects,
+    reason = "i < K, so OMEGA + i < OMEGA + K, and the arm that subtracts has i >= 1"
+)]
+#[expect(
+    clippy::indexing_slicing,
+    reason = "hints is OMEGA + K bytes whose counts hints_valid checked never fall or pass OMEGA, and a u8 index is below N = 256"
+)]
+fn unpack_hints<P: Params>(hints: &[u8], i: usize) -> Poly {
     let old = match i {
         0 => 0,
-        _ => hints[P::OMEGA + i - 1] as usize,
+        _ => usize::from(hints[P::OMEGA + i - 1]),
     };
-    let new = hints[P::OMEGA + i] as usize;
-    if new < old || new > P::OMEGA {
-        return false;
+    let mut h = Poly::ZERO;
+    for j in old..usize::from(hints[P::OMEGA + i]) {
+        h.0[usize::from(hints[j])] = 1;
     }
-    h.0 = [0; N];
-    for j in old..new {
-        if j > old && hints[j] <= hints[j - 1] {
-            return false;
+    h
+}
+
+/// Whether each of `filled`'s sampled polynomials has all `N` coefficients.
+#[expect(clippy::indexing_slicing, reason = "n < filled.len()")]
+fn all_filled(filled: &[usize]) -> bool {
+    let mut all = true;
+    for n in 0..filled.len() {
+        if filled[n] < N {
+            all = false;
         }
-        h.0[hints[j] as usize] = 1;
     }
-    i != P::K - 1 || hints[new..P::OMEGA].iter().all(|b| *b == 0)
+    all
 }
 
 /// ExpandA: the matrix `A` in the NTT domain, row by row, in the backend's
 /// coefficient order.
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "done + n < K * L <= 56 = a.len() for n < count, so each index byte fits, and n < 8, each array's length"
+)]
 fn expand_a<P: Params>(rho: &[u8; SEED_LEN], a: &mut [Poly]) {
     const FIRST: usize = 5 * SHAKE_128_R_BYTES;
-    for (batch, polys) in a.chunks_mut(4).enumerate() {
-        let mut seeds = [[0u8; SEED_LEN + 2]; 4];
-        for (n, seed) in seeds.iter_mut().enumerate() {
-            let index = (batch * 4 + n).min(P::K * P::L - 1);
-            seed[..SEED_LEN].copy_from_slice(rho);
-            seed[SEED_LEN] = (index % P::L) as u8;
-            seed[SEED_LEN + 1] = (index / P::L) as u8;
+    let (l, total) = (P::L, const { P::K * P::L });
+    let mut done = 0;
+    while done < total {
+        let count = if total - done < 8 { total - done } else { 8 };
+        let mut seeds = [[0u8; SEED_LEN + 2]; 8];
+        for n in 0..8 {
+            let index = if done + n < total {
+                done + n
+            } else {
+                total - 1
+            };
+            seeds[n][..SEED_LEN].copy_from_slice(rho);
+            seeds[n][SEED_LEN] = (index % l) as u8;
+            seeds[n][SEED_LEN + 1] = (index / l) as u8;
         }
-        let mut xof = Shake128x4::new(&seeds[..polys.len()]);
-        let mut buf = [[0u8; FIRST]; 4];
+        let mut xof = Shake128x8::new(&seeds[..count]);
+        let mut buf = [[0u8; FIRST]; 8];
         xof.squeeze(&mut buf);
-        let mut filled = [0; 4];
-        for ((poly, buf), filled) in polys.iter_mut().zip(&buf).zip(&mut filled) {
-            *filled = low::mldsa_rej_uniform_vartime(&mut poly.0, 0, buf);
+        let mut filled = [0; 8];
+        for n in 0..count {
+            filled[n] = low::mldsa_rej_uniform_vartime(&mut a[done + n], 0, &buf[n]);
         }
-        while filled[..polys.len()].iter().any(|f| *f < N) {
-            let mut block = [[0u8; SHAKE_128_R_BYTES]; 4];
+        while !all_filled(&filled[..count]) {
+            let mut block = [[0u8; SHAKE_128_R_BYTES]; 8];
             xof.squeeze(&mut block);
-            for ((poly, block), filled) in polys.iter_mut().zip(&block).zip(&mut filled) {
-                *filled = low::mldsa_rej_uniform_vartime(&mut poly.0, *filled, block);
+            for n in 0..count {
+                filled[n] = low::mldsa_rej_uniform_vartime(&mut a[done + n], filled[n], &block[n]);
             }
         }
-        for poly in polys {
-            low::mldsa_nttunpack(&mut poly.0);
+        for n in 0..count {
+            low::mldsa_nttunpack(&mut a[done + n]);
         }
+        done += count;
     }
 }
 
 /// ExpandS: the secret vectors `s1` and `s2`, in that order in `s`, from
 /// `rho_prime`.
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "done + n < K + L <= 15 = s.len() for n < count, and n < 8, each array's length"
+)]
 fn expand_s<P: Params>(rho_prime: &[u8; 64], s: &mut [Poly]) {
     // One block for eta = 2 and two for eta = 4 fill a polynomial with
     // overwhelming probability, as mldsa-native's AVX2 and Neon routines
     // expect.
     const BLOCK: usize = SHAKE_256_R_BYTES;
-    let first = if P::ETA == 2 { BLOCK } else { 2 * BLOCK };
-    let sample = |poly: &mut Poly, offset: usize, buf: &[u8]| match P::ETA {
-        2 => low::mldsa_rej_uniform_eta2_vartime(&mut poly.0, offset, buf),
-        _ => low::mldsa_rej_uniform_eta4_vartime(&mut poly.0, offset, buf),
-    };
-
-    for (batch, polys) in s.chunks_mut(4).enumerate() {
-        let mut seeds = [[0u8; 66]; 4];
-        for (n, seed) in seeds.iter_mut().enumerate() {
-            seed[..64].copy_from_slice(rho_prime);
-            seed[64..].copy_from_slice(&((batch * 4 + n) as u16).to_le_bytes());
+    let first = const { if P::ETA == 2 { BLOCK } else { 2 * BLOCK } };
+    let total = const { P::K + P::L };
+    let mut done = 0;
+    while done < total {
+        let count = if total - done < 8 { total - done } else { 8 };
+        let mut seeds = [[0u8; 66]; 8];
+        for n in 0..8 {
+            seeds[n][..64].copy_from_slice(rho_prime);
+            seeds[n][64..].copy_from_slice(&((done + n) as u16).to_le_bytes());
         }
-        let mut xof = Shake256x4::new(&seeds[..polys.len()]);
-        let mut buf = [[0u8; 2 * BLOCK]; 4];
+        let mut xof = Shake256x8::new(&seeds[..count]);
+        let mut buf = [[0u8; 2 * BLOCK]; 8];
         xof.squeeze(&mut buf);
-        let mut filled = [0; 4];
-        for ((poly, buf), filled) in polys.iter_mut().zip(&buf).zip(&mut filled) {
-            *filled = sample(poly, 0, &buf[..first]);
+        let mut filled = [0; 8];
+        for n in 0..count {
+            filled[n] = rej_eta::<P>(&mut s[done + n], 0, &buf[n][..first]);
         }
         // An eta = 2 polynomial continues from the second block squeezed.
-        let mut extra = (P::ETA == 2).then_some(1);
-        while filled[..polys.len()].iter().any(|f| *f < N) {
-            let mut block = [[0u8; BLOCK]; 4];
-            match extra.take() {
-                Some(_) => {
-                    for (block, buf) in block.iter_mut().zip(&buf) {
-                        block.copy_from_slice(&buf[BLOCK..]);
-                    }
+        let mut extra = P::ETA == 2;
+        while !all_filled(&filled[..count]) {
+            let mut block = [[0u8; BLOCK]; 8];
+            if extra {
+                extra = false;
+                for n in 0..8 {
+                    block[n].copy_from_slice(&buf[n][BLOCK..]);
                 }
-                None => xof.squeeze(&mut block),
+            } else {
+                xof.squeeze(&mut block);
             }
-            for ((poly, block), filled) in polys.iter_mut().zip(&block).zip(&mut filled) {
-                if *filled < N {
-                    *filled = sample(poly, *filled, block);
+            for n in 0..count {
+                if filled[n] < N {
+                    filled[n] = rej_eta::<P>(&mut s[done + n], filled[n], &block[n]);
                 }
             }
         }
+        done += count;
+    }
+}
+
+/// Rejection-samples `eta`-bounded coefficients from `buf` into
+/// `poly[offset..]`, returning how many of `poly` are now written.
+fn rej_eta<P: Params>(poly: &mut Poly, offset: usize, buf: &[u8]) -> usize {
+    match P::ETA {
+        2 => low::mldsa_rej_uniform_eta2_vartime(poly, offset, buf),
+        _ => low::mldsa_rej_uniform_eta4_vartime(poly, offset, buf),
     }
 }
 
 /// ExpandMask: the mask `y` for attempt `kappa`, the first nonce.
+#[expect(
+    clippy::indexing_slicing,
+    reason = "n < L <= 7 = MAX_L, within y and each array"
+)]
 fn expand_mask<P: Params>(rho_prime: &[u8; 64], kappa: u16, y: &mut [Poly]) {
     const BYTES: usize = 5 * SHAKE_256_R_BYTES;
-    for (batch, polys) in y.chunks_mut(4).enumerate() {
-        let mut seeds = [[0u8; 66]; 4];
-        for (n, seed) in seeds.iter_mut().enumerate() {
-            seed[..64].copy_from_slice(rho_prime);
-            let nonce = kappa.wrapping_add((batch * 4 + n) as u16);
-            seed[64..].copy_from_slice(&nonce.to_le_bytes());
-        }
-        let mut buf = [[0u8; BYTES]; 4];
-        Shake256x4::new(&seeds[..polys.len()]).squeeze(&mut buf);
-        for (poly, buf) in polys.iter_mut().zip(&buf) {
-            unpack_z::<P>(poly, &buf[..P::Z_PACKED]);
-        }
+    const { assert!(P::L <= MAX_L) };
+    let mut seeds = [[0u8; 66]; 8];
+    for n in 0..8 {
+        seeds[n][..64].copy_from_slice(rho_prime);
+        seeds[n][64..].copy_from_slice(&kappa.wrapping_add(n as u16).to_le_bytes());
+    }
+    let mut buf = [[0u8; BYTES]; 8];
+    Shake256x8::new(&seeds[..P::L]).squeeze(&mut buf);
+    for n in 0..P::L {
+        unpack_z::<P>(&mut y[n], &buf[n][..P::Z_PACKED]);
     }
 }
 
 /// SampleInBall: the challenge `c`, with `tau` coefficients of 1 or -1, from
 /// public `c_tilde`.
-fn sample_in_ball<P: Params>(c: &mut Poly, c_tilde: &[u8]) {
-    let mut xof = Shake256::new(&[c_tilde]);
+#[expect(
+    clippy::indexing_slicing,
+    reason = "j <= i < N, the polynomial's length"
+)]
+#[expect(
+    clippy::arithmetic_side_effects,
+    reason = "signs & 1 is 0 or 1, so 1 - 2 * (signs & 1) is 1 or -1"
+)]
+fn sample_in_ball<P: Params>(c_tilde: &[u8]) -> Poly {
+    let mut h = Shake256Sponge::new();
+    h.absorb(c_tilde);
+    let mut xof = Shake256::new(&h);
     let mut signs = [0u8; 8];
     xof.read(&mut signs);
     let mut signs = u64::from_le_bytes(signs);
-    c.0 = [0; N];
-    for i in N - P::TAU..N {
-        let j = loop {
-            let mut j = [0u8];
+    let mut c = Poly::ZERO;
+    for i in const { N - P::TAU }..N {
+        let mut j = [0u8];
+        xof.read(&mut j);
+        while usize::from(j[0]) > i {
             xof.read(&mut j);
-            if j[0] as usize <= i {
-                break j[0] as usize;
-            }
-        };
+        }
+        let j = usize::from(j[0]);
         c.0[i] = c.0[j];
         c.0[j] = 1 - 2 * (signs & 1) as i32;
         signs >>= 1;
     }
+    c
 }
 
-fn pack_t1(r: &mut [u8; T1_PACKED], a: &Poly) {
-    for (r, a) in r
-        .as_chunks_mut::<5>()
-        .0
-        .iter_mut()
-        .zip(a.0.as_chunks::<4>().0)
-    {
-        r[0] = a[0] as u8;
-        r[1] = ((a[0] >> 8) | (a[1] << 2)) as u8;
-        r[2] = ((a[1] >> 6) | (a[2] << 4)) as u8;
-        r[3] = ((a[2] >> 4) | (a[3] << 6)) as u8;
-        r[4] = (a[3] >> 2) as u8;
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "i < N / 4 = 64, so 5 * i + 4 < T1_PACKED and 4 * i + 3 < N"
+)]
+fn pack_t1(a: &Poly) -> [u8; T1_PACKED] {
+    let mut r = [0u8; T1_PACKED];
+    for i in 0..N / 4 {
+        let a = [a.0[4 * i], a.0[4 * i + 1], a.0[4 * i + 2], a.0[4 * i + 3]];
+        r[5 * i] = a[0] as u8;
+        r[5 * i + 1] = ((a[0] >> 8) | (a[1] << 2)) as u8;
+        r[5 * i + 2] = ((a[1] >> 6) | (a[2] << 4)) as u8;
+        r[5 * i + 3] = ((a[2] >> 4) | (a[3] << 6)) as u8;
+        r[5 * i + 4] = (a[3] >> 2) as u8;
     }
+    r
 }
 
-fn unpack_t1(r: &mut Poly, a: &[u8; T1_PACKED]) {
-    for (r, a) in
-        r.0.as_chunks_mut::<4>()
-            .0
-            .iter_mut()
-            .zip(a.as_chunks::<5>().0)
-    {
-        let a = a.map(i32::from);
-        r[0] = (a[0] | (a[1] << 8)) & 0x3ff;
-        r[1] = ((a[1] >> 2) | (a[2] << 6)) & 0x3ff;
-        r[2] = ((a[2] >> 4) | (a[3] << 4)) & 0x3ff;
-        r[3] = ((a[3] >> 6) | (a[4] << 2)) & 0x3ff;
+/// Unpacks `t1` from the first `T1_PACKED` bytes of `a`.
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "i < N / 4 = 64, so 5 * i + 4 < T1_PACKED <= a.len() and 4 * i + 3 < N"
+)]
+fn unpack_t1(a: &[u8]) -> Poly {
+    let mut r = Poly::ZERO;
+    for i in 0..N / 4 {
+        let a = [
+            i32::from(a[5 * i]),
+            i32::from(a[5 * i + 1]),
+            i32::from(a[5 * i + 2]),
+            i32::from(a[5 * i + 3]),
+            i32::from(a[5 * i + 4]),
+        ];
+        r.0[4 * i] = (a[0] | (a[1] << 8)) & 0x3ff;
+        r.0[4 * i + 1] = ((a[1] >> 2) | (a[2] << 6)) & 0x3ff;
+        r.0[4 * i + 2] = ((a[2] >> 4) | (a[3] << 4)) & 0x3ff;
+        r.0[4 * i + 3] = ((a[3] >> 6) | (a[4] << 2)) & 0x3ff;
     }
+    r
 }
 
-fn pack_t0(r: &mut [u8; T0_PACKED], a: &Poly) {
-    for (r, a) in r
-        .as_chunks_mut::<13>()
-        .0
-        .iter_mut()
-        .zip(a.0.as_chunks::<8>().0)
-    {
-        let t = a.map(|a| (1i32 << (D - 1)).wrapping_sub(a) as u32);
-        r[0] = t[0] as u8;
-        r[1] = ((t[0] >> 8) | (t[1] << 5)) as u8;
-        r[2] = (t[1] >> 3) as u8;
-        r[3] = ((t[1] >> 11) | (t[2] << 2)) as u8;
-        r[4] = ((t[2] >> 6) | (t[3] << 7)) as u8;
-        r[5] = (t[3] >> 1) as u8;
-        r[6] = ((t[3] >> 9) | (t[4] << 4)) as u8;
-        r[7] = (t[4] >> 4) as u8;
-        r[8] = ((t[4] >> 12) | (t[5] << 1)) as u8;
-        r[9] = ((t[5] >> 7) | (t[6] << 6)) as u8;
-        r[10] = (t[6] >> 2) as u8;
-        r[11] = ((t[6] >> 10) | (t[7] << 3)) as u8;
-        r[12] = (t[7] >> 5) as u8;
-    }
-}
-
-fn unpack_t0(r: &mut Poly, a: &[u8; T0_PACKED]) {
-    for (r, a) in
-        r.0.as_chunks_mut::<8>()
-            .0
-            .iter_mut()
-            .zip(a.as_chunks::<13>().0)
-    {
-        let a = a.map(i32::from);
-        r[0] = a[0] | (a[1] << 8);
-        r[1] = (a[1] >> 5) | (a[2] << 3) | (a[3] << 11);
-        r[2] = (a[3] >> 2) | (a[4] << 6);
-        r[3] = (a[4] >> 7) | (a[5] << 1) | (a[6] << 9);
-        r[4] = (a[6] >> 4) | (a[7] << 4) | (a[8] << 12);
-        r[5] = (a[8] >> 1) | (a[9] << 7);
-        r[6] = (a[9] >> 6) | (a[10] << 2) | (a[11] << 10);
-        r[7] = (a[11] >> 3) | (a[12] << 5);
-        for r in r.iter_mut() {
-            *r = (1i32 << (D - 1)).wrapping_sub(*r & 0x1fff);
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "i < N / 8 = 32, so 13 * i + 12 < T0_PACKED and 8 * i + 7 < N"
+)]
+fn pack_t0(a: &Poly) -> [u8; T0_PACKED] {
+    let mut r = [0u8; T0_PACKED];
+    for i in 0..N / 8 {
+        let mut t = [0u32; 8];
+        for j in 0..8 {
+            t[j] = (1i32 << (D - 1)).wrapping_sub(a.0[8 * i + j]) as u32;
         }
+        r[13 * i] = t[0] as u8;
+        r[13 * i + 1] = ((t[0] >> 8) | (t[1] << 5)) as u8;
+        r[13 * i + 2] = (t[1] >> 3) as u8;
+        r[13 * i + 3] = ((t[1] >> 11) | (t[2] << 2)) as u8;
+        r[13 * i + 4] = ((t[2] >> 6) | (t[3] << 7)) as u8;
+        r[13 * i + 5] = (t[3] >> 1) as u8;
+        r[13 * i + 6] = ((t[3] >> 9) | (t[4] << 4)) as u8;
+        r[13 * i + 7] = (t[4] >> 4) as u8;
+        r[13 * i + 8] = ((t[4] >> 12) | (t[5] << 1)) as u8;
+        r[13 * i + 9] = ((t[5] >> 7) | (t[6] << 6)) as u8;
+        r[13 * i + 10] = (t[6] >> 2) as u8;
+        r[13 * i + 11] = ((t[6] >> 10) | (t[7] << 3)) as u8;
+        r[13 * i + 12] = (t[7] >> 5) as u8;
     }
+    r
 }
 
+/// Packs `eta`-bounded `a` into `r`, `ETA_PACKED` bytes.
 fn pack_eta<P: Params>(r: &mut [u8], a: &Poly) {
     match P::ETA {
-        2 => {
-            for (r, a) in r
-                .as_chunks_mut::<3>()
-                .0
-                .iter_mut()
-                .zip(a.0.as_chunks::<8>().0)
-            {
-                let t = a.map(|a| 2i32.wrapping_sub(a) as u8);
-                r[0] = t[0] | (t[1] << 3) | (t[2] << 6);
-                r[1] = (t[2] >> 2) | (t[3] << 1) | (t[4] << 4) | (t[5] << 7);
-                r[2] = (t[5] >> 1) | (t[6] << 2) | (t[7] << 5);
-            }
-        }
-        _ => {
-            for (r, a) in r.iter_mut().zip(a.0.as_chunks::<2>().0) {
-                *r = 4i32.wrapping_sub(a[0]) as u8 | ((4i32.wrapping_sub(a[1]) as u8) << 4);
-            }
-        }
+        2 => r.copy_from_slice(&pack_eta2(a)),
+        _ => r.copy_from_slice(&pack_eta4(a)),
     }
 }
 
-/// Unpacks `eta`-bounded coefficients. An out-of-range field unpacks to a
-/// coefficient outside `[-eta, eta]`, which callers check for.
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "i < N / 8 = 32, so 3 * i + 2 < 96 and 8 * i + 7 < N"
+)]
+fn pack_eta2(a: &Poly) -> [u8; 96] {
+    let mut r = [0u8; 96];
+    for i in 0..N / 8 {
+        let mut t = [0u8; 8];
+        for j in 0..8 {
+            t[j] = 2i32.wrapping_sub(a.0[8 * i + j]) as u8;
+        }
+        r[3 * i] = t[0] | (t[1] << 3) | (t[2] << 6);
+        r[3 * i + 1] = (t[2] >> 2) | (t[3] << 1) | (t[4] << 4) | (t[5] << 7);
+        r[3 * i + 2] = (t[5] >> 1) | (t[6] << 2) | (t[7] << 5);
+    }
+    r
+}
+
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "i < N / 2 = 128, so 2 * i + 1 < N"
+)]
+fn pack_eta4(a: &Poly) -> [u8; 128] {
+    let mut r = [0u8; 128];
+    for i in 0..N / 2 {
+        r[i] =
+            4i32.wrapping_sub(a.0[2 * i]) as u8 | ((4i32.wrapping_sub(a.0[2 * i + 1]) as u8) << 4);
+    }
+    r
+}
+
+/// Unpacks `eta`-bounded coefficients from `ETA_PACKED` bytes. An out-of-range
+/// field unpacks to a coefficient outside `[-eta, eta]`, which callers check
+/// for.
 fn unpack_eta<P: Params>(r: &mut Poly, a: &[u8]) {
-    match P::ETA {
-        2 => {
-            for (r, a) in
-                r.0.as_chunks_mut::<8>()
-                    .0
-                    .iter_mut()
-                    .zip(a.as_chunks::<3>().0)
-            {
-                let a = a.map(i32::from);
-                r[0] = a[0] & 7;
-                r[1] = (a[0] >> 3) & 7;
-                r[2] = ((a[0] >> 6) | (a[1] << 2)) & 7;
-                r[3] = (a[1] >> 1) & 7;
-                r[4] = (a[1] >> 4) & 7;
-                r[5] = ((a[1] >> 7) | (a[2] << 1)) & 7;
-                r[6] = (a[2] >> 2) & 7;
-                r[7] = (a[2] >> 5) & 7;
-                for r in r.iter_mut() {
-                    *r = 2i32.wrapping_sub(*r);
-                }
-            }
-        }
-        _ => {
-            for (r, a) in r.0.as_chunks_mut::<2>().0.iter_mut().zip(a) {
-                r[0] = 4i32.wrapping_sub((*a & 0x0f) as i32);
-                r[1] = 4i32.wrapping_sub((*a >> 4) as i32);
-            }
-        }
-    }
+    *r = match P::ETA {
+        2 => unpack_eta2(a),
+        _ => unpack_eta4(a),
+    };
 }
 
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "i < N / 8 = 32, so 3 * i + 2 < 96 <= a.len() and 8 * i + 7 < N"
+)]
+fn unpack_eta2(a: &[u8]) -> Poly {
+    let mut r = Poly::ZERO;
+    for i in 0..N / 8 {
+        let a = [
+            i32::from(a[3 * i]),
+            i32::from(a[3 * i + 1]),
+            i32::from(a[3 * i + 2]),
+        ];
+        let t = [
+            a[0] & 7,
+            (a[0] >> 3) & 7,
+            ((a[0] >> 6) | (a[1] << 2)) & 7,
+            (a[1] >> 1) & 7,
+            (a[1] >> 4) & 7,
+            ((a[1] >> 7) | (a[2] << 1)) & 7,
+            (a[2] >> 2) & 7,
+            (a[2] >> 5) & 7,
+        ];
+        for j in 0..8 {
+            r.0[8 * i + j] = 2i32.wrapping_sub(t[j]);
+        }
+    }
+    r
+}
+
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "i < N / 2 = 128 <= a.len(), so 2 * i + 1 < N"
+)]
+fn unpack_eta4(a: &[u8]) -> Poly {
+    let mut r = Poly::ZERO;
+    for i in 0..N / 2 {
+        r.0[2 * i] = 4i32.wrapping_sub(i32::from(a[i] & 0x0f));
+        r.0[2 * i + 1] = 4i32.wrapping_sub(i32::from(a[i] >> 4));
+    }
+    r
+}
+
+/// Packs `z`, with coefficients in `(-gamma1, gamma1]`, into `r`,
+/// `Z_PACKED` bytes.
 fn pack_z<P: Params>(r: &mut [u8], a: &Poly) {
     match P::GAMMA1_BITS {
-        17 => {
-            for (r, a) in r
-                .as_chunks_mut::<9>()
-                .0
-                .iter_mut()
-                .zip(a.0.as_chunks::<4>().0)
-            {
-                let t = a.map(|a| P::GAMMA1.wrapping_sub(a) as u32);
-                r[0] = t[0] as u8;
-                r[1] = (t[0] >> 8) as u8;
-                r[2] = ((t[0] >> 16) | (t[1] << 2)) as u8;
-                r[3] = (t[1] >> 6) as u8;
-                r[4] = ((t[1] >> 14) | (t[2] << 4)) as u8;
-                r[5] = (t[2] >> 4) as u8;
-                r[6] = ((t[2] >> 12) | (t[3] << 6)) as u8;
-                r[7] = (t[3] >> 2) as u8;
-                r[8] = (t[3] >> 10) as u8;
-            }
-        }
-        _ => {
-            for (r, a) in r
-                .as_chunks_mut::<5>()
-                .0
-                .iter_mut()
-                .zip(a.0.as_chunks::<2>().0)
-            {
-                let t = a.map(|a| P::GAMMA1.wrapping_sub(a) as u32);
-                r[0] = t[0] as u8;
-                r[1] = (t[0] >> 8) as u8;
-                r[2] = ((t[0] >> 16) | (t[1] << 4)) as u8;
-                r[3] = (t[1] >> 4) as u8;
-                r[4] = (t[1] >> 12) as u8;
-            }
-        }
+        17 => r.copy_from_slice(&pack_z17(a)),
+        _ => r.copy_from_slice(&pack_z19(a)),
     }
+}
+
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "i < N / 4 = 64, so 9 * i + 8 < 576 and 4 * i + 3 < N"
+)]
+fn pack_z17(a: &Poly) -> [u8; 576] {
+    const GAMMA1: i32 = 1 << 17;
+    let mut r = [0u8; 576];
+    for i in 0..N / 4 {
+        let mut t = [0u32; 4];
+        for j in 0..4 {
+            t[j] = GAMMA1.wrapping_sub(a.0[4 * i + j]) as u32;
+        }
+        r[9 * i] = t[0] as u8;
+        r[9 * i + 1] = (t[0] >> 8) as u8;
+        r[9 * i + 2] = ((t[0] >> 16) | (t[1] << 2)) as u8;
+        r[9 * i + 3] = (t[1] >> 6) as u8;
+        r[9 * i + 4] = ((t[1] >> 14) | (t[2] << 4)) as u8;
+        r[9 * i + 5] = (t[2] >> 4) as u8;
+        r[9 * i + 6] = ((t[2] >> 12) | (t[3] << 6)) as u8;
+        r[9 * i + 7] = (t[3] >> 2) as u8;
+        r[9 * i + 8] = (t[3] >> 10) as u8;
+    }
+    r
+}
+
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "i < N / 2 = 128, so 5 * i + 4 < 640 and 2 * i + 1 < N"
+)]
+fn pack_z19(a: &Poly) -> [u8; 640] {
+    const GAMMA1: i32 = 1 << 19;
+    let mut r = [0u8; 640];
+    for i in 0..N / 2 {
+        let t = [
+            GAMMA1.wrapping_sub(a.0[2 * i]) as u32,
+            GAMMA1.wrapping_sub(a.0[2 * i + 1]) as u32,
+        ];
+        r[5 * i] = t[0] as u8;
+        r[5 * i + 1] = (t[0] >> 8) as u8;
+        r[5 * i + 2] = ((t[0] >> 16) | (t[1] << 4)) as u8;
+        r[5 * i + 3] = (t[1] >> 4) as u8;
+        r[5 * i + 4] = (t[1] >> 12) as u8;
+    }
+    r
 }
 
 fn unpack_z<P: Params>(r: &mut Poly, a: &[u8]) {
     match P::GAMMA1_BITS {
-        17 => low::mldsa_polyz_unpack_17(&mut r.0, a.try_into().unwrap()),
-        _ => low::mldsa_polyz_unpack_19(&mut r.0, a.try_into().unwrap()),
+        17 => low::mldsa_polyz_unpack_17(r, a.try_into().expect("a is Z_PACKED bytes")),
+        _ => low::mldsa_polyz_unpack_19(r, a.try_into().expect("a is Z_PACKED bytes")),
     }
 }
 
+/// Packs `w1` into `r`, `W1_PACKED` bytes.
 fn pack_w1<P: Params>(r: &mut [u8], a: &Poly) {
     match P::W1_PACKED {
-        192 => {
-            for (r, a) in r
-                .as_chunks_mut::<3>()
-                .0
-                .iter_mut()
-                .zip(a.0.as_chunks::<4>().0)
-            {
-                r[0] = (a[0] | (a[1] << 6)) as u8;
-                r[1] = ((a[1] >> 2) | (a[2] << 4)) as u8;
-                r[2] = ((a[2] >> 4) | (a[3] << 2)) as u8;
-            }
-        }
-        _ => {
-            for (r, a) in r.iter_mut().zip(a.0.as_chunks::<2>().0) {
-                *r = (a[0] | (a[1] << 4)) as u8;
-            }
-        }
+        192 => r.copy_from_slice(&pack_w1_88(a)),
+        _ => r.copy_from_slice(&pack_w1_32(a)),
     }
+}
+
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "i < N / 4 = 64, so 3 * i + 2 < 192 and 4 * i + 3 < N"
+)]
+fn pack_w1_88(a: &Poly) -> [u8; 192] {
+    let mut r = [0u8; 192];
+    for i in 0..N / 4 {
+        let a = [a.0[4 * i], a.0[4 * i + 1], a.0[4 * i + 2], a.0[4 * i + 3]];
+        r[3 * i] = (a[0] | (a[1] << 6)) as u8;
+        r[3 * i + 1] = ((a[1] >> 2) | (a[2] << 4)) as u8;
+        r[3 * i + 2] = ((a[2] >> 4) | (a[3] << 2)) as u8;
+    }
+    r
+}
+
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "i < N / 2 = 128, so 2 * i + 1 < N"
+)]
+fn pack_w1_32(a: &Poly) -> [u8; 128] {
+    let mut r = [0u8; 128];
+    for i in 0..N / 2 {
+        r[i] = (a.0[2 * i] | (a.0[2 * i + 1] << 4)) as u8;
+    }
+    r
 }
 
 #[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
     use crate::test::{Acvp, Expected, acvp, wycheproof_groups};
@@ -1089,11 +1726,7 @@ mod tests {
             return test.hex("mu").try_into().unwrap();
         }
         match group.str("signatureInterface") {
-            "internal" => {
-                let mut mu = [0u8; MU_LEN];
-                Shake256::new(&[tr, &test.hex("message")]).read(&mut mu);
-                mu
-            }
+            "internal" => mu_internal(tr, &test.hex("message")),
             "external" => mu(tr, &test.hex("context"), &test.hex("message")).unwrap(),
             other => panic!("unexpected interface {other}"),
         }
@@ -1102,9 +1735,9 @@ mod tests {
     #[test]
     fn acvp_key_gen() {
         fn check<P: Params>(test: &serde_json::Value) {
-            let key = KeyPair::<P>::from_seed(&test.hex("seed").try_into().unwrap());
+            let (key, public_key) = KeyPair::<P>::from_seed(&test.hex("seed").try_into().unwrap());
             assert_eq!(
-                key.public_key().as_ref(),
+                public_key.as_ref(),
                 test.hex("pk"),
                 "tcId {}",
                 test.int("tcId")
@@ -1116,8 +1749,8 @@ mod tests {
                 test.int("tcId")
             );
 
-            let loaded = KeyPair::<P>::from_secret_key(&test.hex("sk")).unwrap();
-            assert_eq!(loaded.public_key().as_ref(), test.hex("pk"));
+            let (loaded, public_key) = KeyPair::<P>::from_secret_key(&test.hex("sk")).unwrap();
+            assert_eq!(public_key.as_ref(), test.hex("pk"));
             assert!(loaded.seed().is_none());
         }
         for group in acvp("ML-DSA-keyGen-FIPS204") {
@@ -1130,13 +1763,13 @@ mod tests {
     #[test]
     fn acvp_sig_gen() {
         fn check<P: Params>(group: &serde_json::Value, test: &serde_json::Value) {
-            let key = KeyPair::<P>::from_secret_key(&test.hex("sk")).unwrap();
-            assert_eq!(key.public_key().as_ref(), test.hex("pk"));
+            let (key, public_key) = KeyPair::<P>::from_secret_key(&test.hex("sk")).unwrap();
+            assert_eq!(public_key.as_ref(), test.hex("pk"));
             let rnd = match group.flag("deterministic") {
                 true => [0; RND_LEN],
                 false => test.hex("rnd").try_into().unwrap(),
             };
-            let mu = acvp_mu(group, test, key.tr());
+            let mu = acvp_mu(group, test, &key.tr());
             let signature = key.sign_internal(&mu, &rnd).unwrap();
             assert_eq!(
                 signature.as_ref(),
@@ -1159,7 +1792,8 @@ mod tests {
             let mu = acvp_mu(group, test, &tr(&pk));
             let _entry = Entry::new_public();
             assert_eq!(
-                verify_internal::<P>(&pk, &mu, &test.hex("signature")).is_ok(),
+                verify_internal::<P>(&pk, &low::ReuseCache::new(), &mu, &test.hex("signature"))
+                    .is_ok(),
                 test.flag("testPassed"),
                 "tcId {}: {}",
                 test.int("tcId"),
@@ -1221,15 +1855,15 @@ mod tests {
         }
     }
 
+    /// A key pair and its public key, as the constructors return them.
+    type Loaded<P> = Result<(KeyPair<P>, PublicKey<P>), Error>;
+
     /// Runs a `sign_seed` or `sign_noseed` file: loads each group's key,
     /// checks its public key, and signs each test with its `rnd`, or zeros.
-    fn wycheproof_sign<P: Params>(
-        name: &str,
-        load: fn(&WycheproofGroup) -> Result<KeyPair<P>, Error>,
-    ) {
+    fn wycheproof_sign<P: Params>(name: &str, load: fn(&WycheproofGroup) -> Loaded<P>) {
         for group in wycheproof_groups::<WycheproofGroup>(name) {
-            let key = match load(&group) {
-                Ok(key) => key,
+            let (key, loaded_public_key) = match load(&group) {
+                Ok(loaded) => loaded,
                 Err(_) => {
                     for test in &group.tests {
                         assert_eq!(test.result, Expected::Invalid, "tcId {}", test.id);
@@ -1238,10 +1872,12 @@ mod tests {
                 }
             };
             let public_key = hex::decode(group.public_key.as_ref().unwrap()).unwrap();
-            assert_eq!(key.public_key().as_ref(), public_key);
+            assert_eq!(loaded_public_key.as_ref(), public_key);
             // `tr` is the public key's hash, though a loaded private key's
             // copy is marked secret.
-            let tr = low::ct::into_public(*key.tr());
+            let tr = low::ct::into_public(key.tr());
+            // One expansion for the group, as a loaded public key keeps.
+            let expansion = low::ReuseCache::new();
             for test in &group.tests {
                 let Some(mu) = test.mu(&tr) else {
                     assert_eq!(test.result, Expected::Invalid, "tcId {}", test.id);
@@ -1255,7 +1891,13 @@ mod tests {
                 let signature = key.sign_internal(&mu, &rnd).unwrap();
                 assert_eq!(signature.as_ref(), test.sig, "tcId {}", test.id);
                 let _entry = Entry::new_public();
-                verify_internal::<P>(key.public_key().as_ref(), &mu, signature.as_ref()).unwrap();
+                verify_internal::<P>(
+                    loaded_public_key.as_ref(),
+                    &expansion,
+                    &mu,
+                    signature.as_ref(),
+                )
+                .unwrap();
             }
         }
     }
@@ -1263,14 +1905,25 @@ mod tests {
     fn wycheproof_verify<P: Params>(name: &str) {
         for group in wycheproof_groups::<WycheproofGroup>(name) {
             let pk = &hex::decode(group.public_key.as_ref().unwrap()).unwrap();
+            // One key for the group, so its tests after the second, which
+            // keeps the expansion, verify with the kept one.
+            let key = VerifyingKey::new(tr(pk));
             for test in &group.tests {
-                let result = verify::<P>(pk, &tr(pk), &test.ctx, &test.msg, &test.sig);
+                let result = key.verify::<P>(pk, &test.ctx, &test.msg, &test.sig);
                 assert_eq!(
                     result.is_ok(),
                     test.result == Expected::Valid,
                     "tcId {}",
                     test.id
                 );
+                // The message hashed in pieces verifies as it does whole.
+                let streamed = MuHasher::new(&key.tr, &test.ctx).and_then(|mut hasher| {
+                    for chunk in test.msg.chunks(7) {
+                        hasher.update(chunk);
+                    }
+                    key.verify_hashed::<P>(pk, &hasher, &test.sig)
+                });
+                assert_eq!(streamed.is_ok(), result.is_ok(), "tcId {}", test.id);
             }
         }
     }
@@ -1306,30 +1959,99 @@ mod tests {
         ]);
     }
 
+    /// The heap a loaded key holds, as `MlDsaKeyPair` and `PublicKey`
+    /// document it, in KiB.
+    // ExpandMask from a secret seed, on the eight-way Keccak-f, for
+    // `admin/ct-sde`: valgrind decodes no AVX-512. ML-DSA-65's five
+    // polynomials leave three lanes unused, ML-DSA-87's seven one.
+    #[cfg(rind_backend = "x86_64")]
+    #[test]
+    #[ignore = "admin/ct-sde runs it under Intel SDE"]
+    fn ct_sde_expand_mask() {
+        use crate::low::ct_sde;
+
+        assert!(low::HaveAvx512Vl::check().is_some(), "AVX-512 F and VL");
+        let _entry = Entry::new_secret();
+        let seed = ct_sde::seed().to_le_bytes();
+        let rho_prime = core::array::from_fn(|i| seed[i % seed.len()] ^ i as u8);
+        let mut y = [Poly::ZERO; 7];
+        ct_sde::traced(|| expand_mask::<MlDsa65>(&rho_prime, 0, &mut y[..5]));
+        ct_sde::traced(|| expand_mask::<MlDsa87>(&rho_prime, 7, &mut y));
+    }
+
+    #[test]
+    fn expansion_sizes() {
+        fn kib<P: Params>() -> [usize; 2] {
+            [secret_expansion_len::<P>(), public_expansion_len::<P>()]
+                .map(|polys| polys * size_of::<Poly>() / 1024)
+        }
+        assert_eq!(kib::<MlDsa44>(), [28, 20]);
+        assert_eq!(kib::<MlDsa65>(), [47, 36]);
+        assert_eq!(kib::<MlDsa87>(), [79, 64]);
+    }
+
     #[test]
     fn sign_verify_round_trip() {
         fn check<P: Params>() {
-            let key = KeyPair::<P>::generate().unwrap();
-            let pk = key.public_key().as_ref();
+            let (key, public_key) = KeyPair::<P>::generate().unwrap();
+            let pk = public_key.as_ref();
             let tr = tr(pk);
-            assert_eq!(&tr, key.tr());
+            assert_eq!(tr, key.tr());
             let signature = key.sign(b"context", b"message").unwrap();
-            verify::<P>(pk, &tr, b"context", b"message", signature.as_ref()).unwrap();
-            assert_eq!(
-                verify::<P>(pk, &tr, b"", b"message", signature.as_ref()),
-                Err(Error::BadSignature)
-            );
-            assert_eq!(
-                verify::<P>(pk, &tr, b"context", b"massage", signature.as_ref()),
-                Err(Error::BadSignature)
-            );
+            let verifying = VerifyingKey::new(tr);
+            let verify = |context: &[u8], message: &[u8]| {
+                verifying.verify::<P>(pk, context, message, signature.as_ref())
+            };
+            // The first verification keeps no expansion and the second
+            // keeps its own, both failing; the kept one then verifies.
+            assert_eq!(verify(b"", b"message"), Err(Error::BadSignature));
+            assert_eq!(verify(b"context", b"massage"), Err(Error::BadSignature));
+            assert!(verifying.expanded.get_or_build(|| unreachable!()).is_some());
+            verify(b"context", b"message").unwrap();
+            assert_eq!(verify(b"context", b"massage"), Err(Error::BadSignature));
             assert_eq!(
                 key.sign(&[0; 256], b"message").err(),
                 Some(Error::WrongLength)
             );
+
+            // A message hashed in pieces, across the rate's block bounds,
+            // signs and verifies as it does whole.
+            let message = [0x5a; 3 * SHAKE_256_R_BYTES + 1];
+            let mut hasher = public_key.hasher(b"context").unwrap();
+            for chunk in message.chunks(SHAKE_256_R_BYTES - 1) {
+                hasher.update(chunk);
+            }
+            assert_eq!(hasher.finish(), mu(&tr, b"context", &message).unwrap());
+            let streamed = key.sign_hashed(&hasher).unwrap();
+            verifying
+                .verify::<P>(pk, b"context", &message, streamed.as_ref())
+                .unwrap();
+            public_key
+                .verify_hashed(&hasher, streamed.as_ref())
+                .unwrap();
+            assert_eq!(public_key.hasher(&[0; 256]).err(), Some(Error::WrongLength));
+
+            // A signature refused by its encoding, however often, is no use
+            // of the expansion: `unreachable!` shows the cache still unused.
+            let fresh = VerifyingKey::new(tr);
+            let hints = P::CTILDE_LEN + P::L * P::Z_PACKED;
+            let mut bad_count = signature.clone();
+            bad_count.as_mut()[hints + P::OMEGA] = P::OMEGA as u8 + 1;
+            let mut bad_order = signature.clone();
+            bad_order.as_mut()[hints + 1] = bad_order.as_ref()[hints];
+            bad_order.as_mut()[hints + P::OMEGA] = 2;
+            for bad in [&bad_count, &bad_order, &bad_count] {
+                let result = fresh.verify::<P>(pk, b"context", b"message", bad.as_ref());
+                assert_eq!(result, Err(Error::BadSignature));
+            }
+            assert!(fresh.expanded.get_or_build(|| unreachable!()).is_none());
         }
         check::<MlDsa44>();
         check::<MlDsa65>();
-        check::<MlDsa87>();
+        // ML-DSA-44 and -65 between them take each branch on `ETA`,
+        // `GAMMA1`, and `GAMMA2`, so Miri, which is slow, leaves out -87.
+        if !cfg!(miri) {
+            check::<MlDsa87>();
+        }
     }
 }

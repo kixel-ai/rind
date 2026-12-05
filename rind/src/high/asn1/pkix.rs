@@ -1,7 +1,9 @@
 // Written for Graviola by Joe Birr-Pixton, 2024.
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
-use super::{Encoder, Error, OctetString, Parser, SetOf, Tag, Type};
+#[cfg(feature = "ml-dsa")]
+use super::{Encoder, Error, OctetString, Parser, Tag, Type};
+use super::{Sequence, SetOf};
 
 asn1_struct! {
     RSAPublicKey ::= SEQUENCE {
@@ -71,6 +73,15 @@ asn1_struct! {
     }
 }
 
+// A `SubjectPublicKeyInfo` whose algorithm identifier, such as
+// `id-RSASSA-PSS` with its parameters, has one valid encoding.
+asn1_struct! {
+    FixedAlgorithmPublicKeyInfo ::= SEQUENCE {
+        algorithm         Sequence REF,
+        subjectPublicKey  BIT STRING
+    }
+}
+
 asn1_struct! {
     DigestInfo ::= SEQUENCE {
         digestAlgorithm AlgorithmIdentifier REF,
@@ -95,16 +106,8 @@ mod tests {
     fn parse_public_key() {
         let data = include_bytes!("testdata/rsapublickey-1k.bin");
         let key = RSAPublicKey::parse(&mut Parser::new(data)).unwrap();
-        dbg!(&key);
 
-        dbg!(data.len());
         assert_eq!(key.encoded_len(), data.len());
-
-        let mut buf = [0u8; 256];
-        let encode_len = key.encode(&mut Encoder::new(&mut buf)).unwrap();
-        dbg!(encode_len);
-        println!("{:?}", &buf[..encode_len]);
-        assert_eq!(data, &buf[..encode_len]);
 
         truncation_check::<RSAPublicKey<'_>>(data);
         roundtrip_check::<RSAPublicKey<'_>>(data);
@@ -114,9 +117,7 @@ mod tests {
     fn parse_private_key() {
         let data = include_bytes!("testdata/rsaprivatekey-1k.bin");
         let key = RSAPrivateKey::parse(&mut Parser::new(data)).unwrap();
-        dbg!(&key);
 
-        dbg!(data.len());
         assert_eq!(key.encoded_len(), data.len());
         truncation_check::<RSAPrivateKey<'_>>(data);
         roundtrip_check::<RSAPrivateKey<'_>>(data);
@@ -129,16 +130,12 @@ mod tests {
         roundtrip_check::<OneAsymmetricKey<'_>>(data);
 
         let key = OneAsymmetricKey::parse(&mut Parser::new(data)).unwrap();
-        dbg!(&key);
         assert_eq!(key.version, Pkcs8Version::Pkcs8v1);
         assert_eq!(key.privateKeyAlgorithm.algorithm, oid::id_ecPublicKey);
         assert_eq!(
             key.privateKeyAlgorithm.parameters,
             Some(Any::ObjectId(oid::id_prime256v1.clone()))
         );
-
-        let inner = EcPrivateKey::parse(&mut Parser::new(key.privateKey.octets)).unwrap();
-        dbg!(&inner);
 
         truncation_check::<EcPrivateKey<'_>>(key.privateKey.octets);
         roundtrip_check::<EcPrivateKey<'_>>(key.privateKey.octets);
@@ -151,14 +148,9 @@ mod tests {
         roundtrip_check::<OneAsymmetricKey<'_>>(data);
 
         let key = OneAsymmetricKey::parse(&mut Parser::new(data)).unwrap();
-        dbg!(&key);
         assert_eq!(key.version, Pkcs8Version::Pkcs8v2);
         assert_eq!(key.privateKeyAlgorithm.algorithm, oid::id_ed25519);
         assert_eq!(key.privateKeyAlgorithm.parameters, None,);
-
-        dbg!(key.privateKey.octets);
-        let inner = OctetString::parse(&mut Parser::new(key.privateKey.octets)).unwrap();
-        dbg!(&inner);
 
         truncation_check::<OctetString<'_>>(key.privateKey.octets);
         roundtrip_check::<OctetString<'_>>(key.privateKey.octets);
@@ -177,18 +169,13 @@ mod tests {
         roundtrip_check::<OneAsymmetricKey<'_>>(&data);
 
         let key = OneAsymmetricKey::from_bytes(&data).unwrap();
-        assert!(key.attributes.inner().is_some());
-        assert_eq!(
-            key.publicKey.inner().as_ref().unwrap().as_octets().len(),
-            32
-        );
+        assert!(key.attributes.0.is_some());
+        assert_eq!(key.publicKey.0.as_ref().unwrap().as_octets().len(), 32);
     }
 
     #[test]
     fn parse_sec1_key() {
         let data = include_bytes!("testdata/nistp256-sec1.bin");
-        let key = EcPrivateKey::parse(&mut Parser::new(data)).unwrap();
-        dbg!(&key);
         truncation_check::<EcPrivateKey<'_>>(data);
         roundtrip_check::<EcPrivateKey<'_>>(data);
     }
@@ -200,12 +187,8 @@ mod tests {
         roundtrip_check::<SubjectPublicKeyInfo<'_>>(data);
 
         let key = SubjectPublicKeyInfo::parse(&mut Parser::new(data)).unwrap();
-        dbg!(&key);
         assert_eq!(key.algorithm.algorithm, oid::rsaEncryption);
         assert_eq!(key.algorithm.parameters, Some(Any::Null(Null)));
-
-        let rsa_key = RSAPublicKey::parse(&mut Parser::new(key.subjectPublicKey.octets)).unwrap();
-        dbg!(&rsa_key);
 
         truncation_check::<RSAPublicKey<'_>>(key.subjectPublicKey.octets);
         roundtrip_check::<RSAPublicKey<'_>>(key.subjectPublicKey.octets);
@@ -241,7 +224,6 @@ mod tests {
 
     fn roundtrip_check<'a, T: Type<'a>>(bytes: &'a [u8]) {
         let t = T::from_bytes(bytes).unwrap();
-        dbg!(&t);
         let mut buf = vec![0; bytes.len()];
         let len = t.encode(&mut Encoder::new(&mut buf)).unwrap();
         assert_eq!(&buf, bytes);
@@ -250,6 +232,7 @@ mod tests {
 }
 
 /// RFC 9881's ML-DSA private key: its seed, its expanded key, or both.
+#[cfg(feature = "ml-dsa")]
 #[derive(Clone, Debug)]
 pub(crate) enum MlDsaPrivateKey<'a> {
     /// `seed [0] IMPLICIT OCTET STRING`, the form rind writes.
@@ -260,6 +243,7 @@ pub(crate) enum MlDsaPrivateKey<'a> {
     Both(MlDsaSeedAndKey<'a>),
 }
 
+#[cfg(feature = "ml-dsa")]
 asn1_struct! {
     MlDsaSeedAndKey ::= SEQUENCE {
         seed         OCTET STRING,
@@ -267,10 +251,12 @@ asn1_struct! {
     }
 }
 
+#[cfg(feature = "ml-dsa")]
 impl MlDsaPrivateKey<'_> {
     const SEED: Tag = Tag::context(0, false);
 }
 
+#[cfg(feature = "ml-dsa")]
 impl<'a> Type<'a> for MlDsaPrivateKey<'a> {
     fn parse_with_tag(p: &mut Parser<'a>, _: Tag) -> Result<Self, Error> {
         match p.peek_tag()?.0 {

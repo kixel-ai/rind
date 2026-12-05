@@ -1,62 +1,41 @@
 //! The little DER that ring's API needs rind-ring to read itself: an RSA
-//! public key's fields, an ECDSA PKCS#8 document's public key, and an
-//! Ed25519 PKCS#8 document's structure, whose secret seed it slices out but
-//! never branches on.
+//! public key's fields, a PKCS#8 document's version, an ECDSA PKCS#8
+//! document's public key, and an Ed25519 PKCS#8 document's structure, whose
+//! secret seed it slices out but never branches on.
 
 use crate::error::{self, KeyRejected};
-
-const INTEGER: u8 = 0x02;
-const SEQUENCE: u8 = 0x30;
-
-/// Reads a DER element tagged `tag` and returns its contents, refusing a
-/// length that is not minimally encoded or takes over two bytes.
-fn read<'a>(
-    input: &mut untrusted::Reader<'a>,
-    tag: u8,
-) -> Result<untrusted::Input<'a>, error::Unspecified> {
-    if input.read_byte()? != tag {
-        return Err(error::Unspecified);
-    }
-    let len = match input.read_byte()? {
-        len @ 0..=0x7f => usize::from(len),
-        0x81 => match input.read_byte()? {
-            len @ 0x80..=0xff => usize::from(len),
-            _ => return Err(error::Unspecified),
-        },
-        0x82 => {
-            let high = input.read_byte()?;
-            let low = input.read_byte()?;
-            match u16::from_be_bytes([high, low]) {
-                len @ 0x100..=0xffff => usize::from(len),
-                _ => return Err(error::Unspecified),
-            }
-        }
-        _ => return Err(error::Unspecified),
-    };
-    Ok(input.read_bytes(len)?)
-}
-
-/// Reads a positive INTEGER and returns its magnitude, without the zero byte DER
-/// adds when its top bit is set.
-fn positive_integer<'a>(input: &mut untrusted::Reader<'a>) -> Result<&'a [u8], error::Unspecified> {
-    let value = read(input, INTEGER)?.as_slice_less_safe();
-    match value {
-        [] | [0x80..=0xff, ..] => Err(error::Unspecified),
-        [0, rest @ ..] => match rest {
-            [0x80..=0xff, ..] => Ok(rest),
-            _ => Err(error::Unspecified),
-        },
-        _ => Ok(value),
-    }
-}
+use crate::io::der::Tag::{
+    BitString, ContextSpecific1, ContextSpecificConstructed0, ContextSpecificConstructed1, Integer,
+    OctetString, Sequence,
+};
+use crate::io::der::expect_tag_and_get_value as read;
 
 /// Reads a PKCS#1 `RSAPublicKey`, returning the modulus and the exponent.
+#[cfg(feature = "alloc")]
 pub(crate) fn rsa_public_key(der: &[u8]) -> Result<(&[u8], &[u8]), error::Unspecified> {
     untrusted::Input::from(der).read_all(error::Unspecified, |input| {
-        read(input, SEQUENCE)?.read_all(error::Unspecified, |input| {
-            Ok((positive_integer(input)?, positive_integer(input)?))
+        read(input, Sequence)?.read_all(error::Unspecified, |input| {
+            let n = crate::io::der::positive_integer(input)?;
+            let e = crate::io::der::positive_integer(input)?;
+            Ok((
+                n.big_endian_without_leading_zero(),
+                e.big_endian_without_leading_zero(),
+            ))
         })
     })
+}
+
+/// Refuses a PKCS#8 v2 document, as ring's ECDSA and RSA loaders do, where
+/// rind follows aws-lc-rs in taking one without its public key.
+pub(crate) fn pkcs8_v1_only(der: &[u8]) -> Result<(), KeyRejected> {
+    let mut outer = untrusted::Reader::new(untrusted::Input::from(der));
+    let version = read(&mut outer, Sequence)
+        .and_then(|body| read(&mut untrusted::Reader::new(body), Integer));
+    match version.map(|version| version.as_slice_less_safe()) {
+        Ok([1]) => Err(KeyRejected::version_not_supported()),
+        // rind refuses anything else that is not version 1.
+        _ => Ok(()),
+    }
 }
 
 /// The public key in an ECDSA PKCS#8 document's `ECPrivateKey`, if it has one.
@@ -64,21 +43,16 @@ pub(crate) fn rsa_public_key(der: &[u8]) -> Result<(&[u8], &[u8]), error::Unspec
 /// rind has already checked the document; this only finds the field, and
 /// skips the private key without reading it.
 pub(crate) fn ecdsa_pkcs8_public_key(der: &[u8]) -> Option<&[u8]> {
-    const OCTET_STRING: u8 = 0x04;
-    const BIT_STRING: u8 = 0x03;
-    const PARAMETERS: u8 = 0xa0;
-    const PUBLIC_KEY: u8 = 0xa1;
-
     fn ec_private_key<'a>(
         input: &mut untrusted::Reader<'a>,
     ) -> Result<&'a [u8], error::Unspecified> {
-        read(input, INTEGER)?;
-        read(input, OCTET_STRING)?;
-        if input.peek(PARAMETERS) {
-            read(input, PARAMETERS)?;
+        read(input, Integer)?;
+        read(input, OctetString)?;
+        if input.peek(ContextSpecificConstructed0.into()) {
+            read(input, ContextSpecificConstructed0)?;
         }
-        let bits =
-            read(input, PUBLIC_KEY)?.read_all(error::Unspecified, |bits| read(bits, BIT_STRING))?;
+        let bits = read(input, ContextSpecificConstructed1)?
+            .read_all(error::Unspecified, |bits| read(bits, BitString))?;
         match bits.as_slice_less_safe() {
             [0, public_key @ ..] => Ok(public_key),
             _ => Err(error::Unspecified),
@@ -86,13 +60,13 @@ pub(crate) fn ecdsa_pkcs8_public_key(der: &[u8]) -> Option<&[u8]> {
     }
     untrusted::Input::from(der)
         .read_all(error::Unspecified, |outer| {
-            read(outer, SEQUENCE)?.read_all(error::Unspecified, |input| {
-                read(input, INTEGER)?;
-                read(input, SEQUENCE)?;
-                let key = read(input, OCTET_STRING)?;
+            read(outer, Sequence)?.read_all(error::Unspecified, |input| {
+                read(input, Integer)?;
+                read(input, Sequence)?;
+                let key = read(input, OctetString)?;
                 input.skip_to_end();
                 key.read_all(error::Unspecified, |key| {
-                    read(key, SEQUENCE)?.read_all(error::Unspecified, ec_private_key)
+                    read(key, Sequence)?.read_all(error::Unspecified, ec_private_key)
                 })
             })
         })
@@ -115,20 +89,15 @@ pub(crate) struct Ed25519Pkcs8<'a> {
 /// The seed is only sliced out, never branched on.
 pub(crate) fn ed25519_pkcs8(der: &[u8], v1: bool) -> Result<Ed25519Pkcs8<'_>, KeyRejected> {
     const ALGORITHM: &[u8] = &[0x06, 0x03, 0x2b, 0x65, 0x70];
-    const OCTET_STRING: u8 = 0x04;
-    const BIT_STRING: u8 = 0x03;
-    const ATTRIBUTES: u8 = 0xa0;
-    const PUBLIC_KEY: u8 = 0x81;
-    const LEGACY_PUBLIC_KEY: u8 = 0xa1;
 
     let invalid = |_| KeyRejected::invalid_encoding();
     let mut outer = untrusted::Reader::new(untrusted::Input::from(der));
-    let mut input = untrusted::Reader::new(read(&mut outer, SEQUENCE).map_err(invalid)?);
+    let mut input = untrusted::Reader::new(read(&mut outer, Sequence).map_err(invalid)?);
     if !outer.at_end() {
         return Err(KeyRejected::invalid_encoding());
     }
 
-    let version = match read(&mut input, INTEGER)
+    let version = match read(&mut input, Integer)
         .map_err(invalid)?
         .as_slice_less_safe()
     {
@@ -136,7 +105,7 @@ pub(crate) fn ed25519_pkcs8(der: &[u8], v1: bool) -> Result<Ed25519Pkcs8<'_>, Ke
         [2..=0x7f] => return Err(KeyRejected::version_not_supported()),
         _ => return Err(KeyRejected::invalid_encoding()),
     };
-    if read(&mut input, SEQUENCE)
+    if read(&mut input, Sequence)
         .map_err(invalid)?
         .as_slice_less_safe()
         != ALGORITHM
@@ -147,24 +116,25 @@ pub(crate) fn ed25519_pkcs8(der: &[u8], v1: bool) -> Result<Ed25519Pkcs8<'_>, Ke
         return Err(KeyRejected::version_not_supported());
     }
 
-    let seed = read(&mut input, OCTET_STRING)
-        .and_then(|key| key.read_all(error::Unspecified, |key| read(key, OCTET_STRING)))
+    let seed = read(&mut input, OctetString)
+        .and_then(|key| key.read_all(error::Unspecified, |key| read(key, OctetString)))
         .map_err(invalid)?
         .as_slice_less_safe();
 
-    if input.peek(ATTRIBUTES) {
-        read(&mut input, ATTRIBUTES).map_err(invalid)?;
+    if input.peek(ContextSpecificConstructed0.into()) {
+        read(&mut input, ContextSpecificConstructed0).map_err(invalid)?;
     }
 
     let public_key = match version {
         0 => None,
         _ if input.at_end() => return Err(KeyRejected::public_key_is_missing()),
         _ => {
-            let bits = match input.peek(LEGACY_PUBLIC_KEY) {
-                true => read(&mut input, LEGACY_PUBLIC_KEY).and_then(|bits| {
-                    bits.read_all(error::Unspecified, |bits| read(bits, BIT_STRING))
+            // ring's early `[1] EXPLICIT` form, or the `[1] IMPLICIT` one.
+            let bits = match input.peek(ContextSpecificConstructed1.into()) {
+                true => read(&mut input, ContextSpecificConstructed1).and_then(|bits| {
+                    bits.read_all(error::Unspecified, |bits| read(bits, BitString))
                 }),
-                false => read(&mut input, PUBLIC_KEY),
+                false => read(&mut input, ContextSpecific1),
             };
             match bits.map_err(invalid)?.as_slice_less_safe() {
                 [0, public_key @ ..] => Some(public_key),
@@ -176,4 +146,28 @@ pub(crate) fn ed25519_pkcs8(der: &[u8], v1: bool) -> Result<Ed25519Pkcs8<'_>, Ke
         return Err(KeyRejected::invalid_encoding());
     }
     Ok(Ed25519Pkcs8 { seed, public_key })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ed25519_pkcs8;
+
+    #[test]
+    fn ed25519_pkcs8_refuses_the_versions_ring_refuses() {
+        // Version 2 is in range but not a version ring reads.
+        let oid = tlv(0x06, &[0x2b, 0x65, 0x70]);
+        let seed = tlv(0x04, &tlv(0x04, &[0x11; 32]));
+        let unsupported = tlv(0x30, &[tlv(0x02, &[2]), tlv(0x30, &oid), seed].concat());
+        let Err(error) = ed25519_pkcs8(&unsupported, false) else {
+            panic!("version 2 was accepted");
+        };
+        assert_eq!(error.to_string(), "VersionNotSupported");
+    }
+
+    fn tlv(tag: u8, body: &[u8]) -> Vec<u8> {
+        assert!(body.len() < 128);
+        let mut out = vec![tag, body.len() as u8];
+        out.extend_from_slice(body);
+        out
+    }
 }

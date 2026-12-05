@@ -26,12 +26,20 @@ impl HashBlock {
 
 impl Deref for HashBlock {
     type Target = [u8];
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "len is a block size, 64 or 128 <= buf.len()"
+    )]
     fn deref(&self) -> &Self::Target {
         &self.buf[..self.len]
     }
 }
 
 impl DerefMut for HashBlock {
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "len is a block size, 64 or 128 <= buf.len()"
+    )]
     fn deref_mut(&mut self) -> &mut Self::Target {
         &mut self.buf[..self.len]
     }
@@ -53,6 +61,11 @@ pub(crate) trait Hash {
 
     /// The chaining value before any input.
     fn initial() -> Self::State;
+
+    /// HMAC's inner and outer states, when the backend can compute both together.
+    fn hmac_states(_key: &[u8]) -> Option<(Self::State, Self::State)> {
+        None
+    }
 
     /// Create a new hash context.
     fn new() -> Self::Context;
@@ -89,6 +102,10 @@ pub(crate) trait SignatureHash: Hash {}
 /// an impl on a `mid` type returning [`Digest`] reads as `mid` using `high`.
 pub(crate) trait HashContext: Clone {
     /// Hash the given `bytes`.
+    // `#[inline(always)]` in the block-buffered hashes, down through
+    // `Blockwise::update`, so `digest::Hashing::start` knows the buffer it
+    // just wrote is empty instead of loading back the count it stored, a
+    // load Zen 5 failed to forward.
     fn update(&mut self, bytes: &[u8]);
 
     /// Complete the computation.
@@ -140,10 +157,11 @@ impl Hash for LegacySha1 {
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, Copy)]
 pub(crate) struct Sha1Context(pub(super) sha1::Sha1Context);
 
 impl HashContext for Sha1Context {
+    #[inline(always)]
     fn update(&mut self, bytes: &[u8]) {
         self.0.update(bytes)
     }
@@ -168,7 +186,7 @@ impl HashState for Sha1State {
     }
 
     fn resume(&self) -> Self::Context {
-        Sha1Context(sha1::Sha1Context::resume(self.0.clone()))
+        Sha1Context(sha1::Sha1Context::resume(self.0))
     }
 }
 
@@ -198,10 +216,11 @@ impl Hash for Sha256 {
 
 impl SignatureHash for Sha256 {}
 
-#[derive(Clone)]
+#[derive(Clone, Copy)]
 pub(crate) struct Sha256Context(pub(super) sha2::Sha256Context);
 
 impl HashContext for Sha256Context {
+    #[inline(always)]
     fn update(&mut self, bytes: &[u8]) {
         self.0.update(bytes)
     }
@@ -212,7 +231,7 @@ impl HashContext for Sha256Context {
 }
 
 #[derive(Clone)]
-pub(crate) struct Sha256State(sha2::Sha256State);
+pub(crate) struct Sha256State(pub(super) sha2::Sha256State);
 
 impl HashState for Sha256State {
     type Context = Sha256Context;
@@ -226,7 +245,7 @@ impl HashState for Sha256State {
     }
 
     fn resume(&self) -> Self::Context {
-        Sha256Context(sha2::Sha256Context::resume(self.0.clone()))
+        Sha256Context(sha2::Sha256Context::resume(self.0))
     }
 }
 
@@ -249,6 +268,11 @@ impl Hash for Sha384 {
         Sha384State(sha2::Sha384Context::INITIAL)
     }
 
+    fn hmac_states(key: &[u8]) -> Option<(Self::State, Self::State)> {
+        sha2::Sha512State::hmac_sha384(key)
+            .map(|(inner, outer)| (Sha384State(inner), Sha384State(outer)))
+    }
+
     fn zeroed_block() -> HashBlock {
         HashBlock::new(sha2::Sha512Context::BLOCK_SZ)
     }
@@ -256,10 +280,11 @@ impl Hash for Sha384 {
 
 impl SignatureHash for Sha384 {}
 
-#[derive(Clone)]
+#[derive(Clone, Copy)]
 pub(crate) struct Sha384Context(pub(super) sha2::Sha384Context);
 
 impl HashContext for Sha384Context {
+    #[inline(always)]
     fn update(&mut self, bytes: &[u8]) {
         self.0.update(bytes)
     }
@@ -287,7 +312,7 @@ impl HashState for Sha384State {
     }
 
     fn resume(&self) -> Self::Context {
-        Sha384Context(sha2::Sha384Context::resume(self.0.clone()))
+        Sha384Context(sha2::Sha384Context::resume(self.0))
     }
 }
 
@@ -310,6 +335,11 @@ impl Hash for Sha512 {
         Sha512State(sha2::Sha512State::new())
     }
 
+    fn hmac_states(key: &[u8]) -> Option<(Self::State, Self::State)> {
+        sha2::Sha512State::hmac_sha512(key)
+            .map(|(inner, outer)| (Sha512State(inner), Sha512State(outer)))
+    }
+
     fn zeroed_block() -> HashBlock {
         HashBlock::new(sha2::Sha512Context::BLOCK_SZ)
     }
@@ -317,10 +347,11 @@ impl Hash for Sha512 {
 
 impl SignatureHash for Sha512 {}
 
-#[derive(Clone)]
+#[derive(Clone, Copy)]
 pub(crate) struct Sha512Context(pub(super) sha2::Sha512Context);
 
 impl HashContext for Sha512Context {
+    #[inline(always)]
     fn update(&mut self, bytes: &[u8]) {
         self.0.update(bytes)
     }
@@ -345,6 +376,6 @@ impl HashState for Sha512State {
     }
 
     fn resume(&self) -> Self::Context {
-        Sha512Context(sha2::Sha512Context::resume(self.0.clone()))
+        Sha512Context(sha2::Sha512Context::resume(self.0))
     }
 }

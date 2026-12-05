@@ -27,12 +27,8 @@ def limbsValue (l : Nat → Nat) : Nat := ∑ i ∈ Finset.range 10, l i * 2 ^ l
 /-- The limbs of field element `k`, given each vector's lanes. -/
 def limbsOf (lanes : Nat → Nat → Nat) (k : Nat) : Nat → Nat := fun i => lanes (i / 2) (limbLane k i)
 
-theorem edOnCurve_edB : edOnCurve edB := by
-  unfold edOnCurve
-  decide +kernel
-
 /-- edwards25519's base point `B`, as a point of the group. -/
-def basePoint : Point dF := toPoint edB edOnCurve_edB
+def basePoint : Point dF := toPoint edB edOnCurve_B
 
 theorem ofPoint_basePoint : ofPoint basePoint = edB := ofPoint_toPoint _ _
 

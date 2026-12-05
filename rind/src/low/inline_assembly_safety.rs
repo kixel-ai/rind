@@ -33,11 +33,14 @@
 //!
 //! Rust itself ensures the correct alignment of slices
 //! (eg. `&[u64; 4].as_ptr()` is always correctly aligned according
-//! to the required alignment of `u64`.)  Note that `s2n-bignum`'s
-//! verification does not require alignment, but whether unaligned
-//! accesses are unsound is architecturally defined.  The x86_64 ML-KEM
+//! to the required alignment of `u64`.)  Most of `s2n-bignum`'s
+//! theorems do not require alignment, but whether unaligned accesses are
+//! unsound is architecturally defined.  The x86_64 ML-KEM and ML-DSA
 //! routines load and store their polynomials with `vmovdqa`, which faults
-//! unless the address is 32-byte aligned, so each asserts that alignment.
+//! unless the address is 32-byte aligned, and their theorems assume that
+//! alignment, so each ML-KEM one takes types aligned to 32 bytes
+//! (`MlkemPoly`, `MlkemMulCache`, and `QData`), and each ML-DSA one asserts
+//! it or takes such a type, such as `MldsaPoly`.
 //!
 //! ## Incorrect clobbered registers
 //!
@@ -78,10 +81,9 @@
 //! many CPUs have defined exception behaviour (that kills the
 //! process with the `SIGILL` signal, on some OSes).
 //!
-//! `crate::low::Entry` is responsible for panicking if run on an
-//! unsuitable processor.  This is run before any inline assembly
-//! code, because: `mod low` is non-public, and `mod low` is the only
-//! venue where `unsafe` code may exist in this crate.
+//! A backend requires only the CPU features its target enables at compile
+//! time (`rind/build.rs` picks it), so no processor that runs the binary
+//! lacks one; code using any other feature detects it at runtime first.
 //!
 //! The determination of which CPU features are requirements for this
 //! crate is currently done manually, based on `s2n-bignum`'s documentation.

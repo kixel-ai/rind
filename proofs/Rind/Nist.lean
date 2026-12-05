@@ -1,109 +1,15 @@
 import Rind.Spec
 
 /-!
-# The NIST curves' groups, and P-384
+# NIST curves
 
-HOL Light defines each NIST prime curve's group as `weierstrass_group
-(integer_mod_ring p, ring_neg (integer_mod_ring p) (&3), &b)`: the points of
-y² = x³ - 3x + b over the integers mod p. This transliterates that group law
-once, over the prime `p` and constant `b`, as `Rind.Spec` does for P-256's
-alone, and gives P-384's parameters from HOL Light's `EC/nistp384.ml` at
+P-384's and P-521's parameters on `Rind.Spec`'s group law of the NIST curves,
+from HOL Light's `EC/nistp384.ml` at
 https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/EC/nistp384.ml
+and `EC/nistp521.ml` beside it.
 -/
 
 namespace rind.spec
-
-namespace nist
-
-/-- A point as HOL Light writes one: `none` at infinity, otherwise its affine
-coordinates, the field elements of `integer_mod_ring p`, which are numbers
-below `p`. -/
-abbrev Point := Option (Nat × Nat)
-
-/-- Whether a point is in `weierstrass_curve (integer_mod_ring p, ring_neg
-(integer_mod_ring p) (&3), &b)`, the group's carrier: infinity, or
-coordinates in the field that satisfy y² = x³ - 3x + b, with
-`integer_mod_ring`'s arithmetic mod `p`. -/
-def OnCurve (p b : Nat) : Point → Prop
-  | none => True
-  | some (x, y) => x < p ∧ y < p ∧ y ^ 2 % p = (x ^ 3 + (p - 3) * x + b) % p
-
-instance (p b : Nat) : DecidablePred (OnCurve p b) := fun P =>
-  match P with
-  | none => isTrue trivial
-  | some (x, y) => inferInstanceAs (Decidable (x < p ∧ y < p ∧ _))
-
-/-! The group law, transliterated from HOL Light's definitions. The field's
-operations are `integer_mod_ring`'s on numbers below `p`,
-https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/Library/ringtheory.ml#L16887 -/
-
-/-- `ring_sub (integer_mod_ring p)`: `(a - b) rem p`, which is never
-negative. -/
-def sub (p a b : Nat) : Nat := (a + (p - b % p)) % p
-
-/-- `ring_inv (integer_mod_ring p)`: the number below `p` that `a` times is 1
-mod `p`, if `a` is a field element with one, and otherwise 0,
-https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/Library/ringtheory.ml#L1970 -/
-noncomputable def inv (p a : Nat) : Nat :=
-  haveI := Classical.propDecidable
-  if h : a < p ∧ ∃ x, x < p ∧ a * x % p = 1 then Classical.choose h.2 else 0
-
-/-- `weierstrass_add` on the curve, with `ring_div` as the product with
-`inv`, `ring_of_num` 2 and 3 as themselves, and `a` as `p - 3`. It never reads
-`b`,
-https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/EC/weierstrass.ml#L33 -/
-noncomputable def add (p : Nat) : Point → Point → Point
-  | none, q => q
-  | P, none => P
-  | some (x1, y1), some (x2, y2) =>
-    if x1 = x2 then
-      if y1 = y2 ∧ y1 ≠ 0 then
-        let m := (3 * (x1 ^ 2 % p) % p + (p - 3)) % p * inv p (2 * y1 % p) % p
-        let x3 := sub p (m ^ 2 % p) (2 * x1 % p)
-        let y3 := sub p (m * sub p x1 x3 % p) y1
-        some (x3, y3)
-      else none
-    else
-      let m := sub p y2 y1 * inv p (sub p x2 x1) % p
-      let x3 := sub p (m ^ 2 % p) ((x1 + x2) % p)
-      let y3 := sub p (m * sub p x1 x3 % p) y1
-      some (x3, y3)
-
-/-- `group_pow` on the group, the point `P` multiplied by `n`: `group_pow`'s
-definition, `P` times the multiple below,
-https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/Library/grouptheory.ml#L376 -/
-noncomputable def pow (p : Nat) (P : Point) : Nat → Point
-  | 0 => none
-  | n + 1 => add p P (pow p P n)
-
-/-- `weierstrass_neg` on the curve, which `WEIERSTRASS_GROUP` shows is
-`group_inv`: y negated mod p. -/
-def neg (p : Nat) : Point → Point
-  | none => none
-  | some (x, y) => some (x, (p - y % p) % p)
-
-/-- FIPS 186-5 section 6.4.1's ECDSA signature `(r, s)` on the curve over
-`p` whose generator `G` has order `n`, under private key `d`, with
-per-message secret `k`, of the hash's integer `e`: r is the x-coordinate of
-kG mod n, and s is (e + rd)/k mod n. A rind signature is this for the first
-`k` whose `r` and `s` are both nonzero. -/
-noncomputable def ecdsaSign (p n : Nat) (G : Point) (d k e : Nat) : Option (Nat × Nat) :=
-  match pow p G k with
-  | some (x, _) => some (x % n, (((e + x % n * d : Nat) : ZMod n) * (k : ZMod n)⁻¹).val)
-  | none => none
-
-/-- FIPS 186-5 section 6.4.2's ECDSA verification of `(r, s)` over the hash's
-integer `e` under the public key `Q`, on the curve over `p` whose generator
-`G` has order `n`: r and s are in [1, n), and u₁G + u₂Q, for u₁ = e/s and
-u₂ = r/s mod n, is a finite point whose x-coordinate mod n is r. -/
-def ecdsaVerifies (p n : Nat) (G Q : Point) (e r s : Nat) : Prop :=
-  0 < r ∧ r < n ∧ 0 < s ∧ s < n ∧
-    match add p (pow p G (((e : ZMod n) * (s : ZMod n)⁻¹).val))
-        (pow p Q (((r : ZMod n) * (s : ZMod n)⁻¹).val)) with
-    | some (x, _) => x % n = r
-    | none => False
-
-end nist
 
 /-! ## P-384 -/
 
@@ -135,6 +41,13 @@ noncomputable abbrev p384Pow : nist.Point → Nat → nist.Point := nist.pow p38
 
 /-- `group_inv p384_group`, by `P384_GROUP`. -/
 abbrev p384Neg : nist.Point → nist.Point := nist.neg p384
+
+/-- FIPS 186-5 section 6.4.1's P-384 ECDSA signature. -/
+noncomputable abbrev ecdsaP384Sign : Nat → Nat → Nat → Option (Nat × Nat) := nist.ecdsaSign p384 n384 p384G
+
+/-- FIPS 186-5 section 6.4.2's P-384 ECDSA verification under the public key
+`Q`. -/
+abbrev ecdsaP384Verifies : nist.Point → Nat → Nat → Nat → Prop := nist.ecdsaVerifies p384 n384 p384G
 
 /-! ### s2n-bignum's representations of P-384's points -/
 
@@ -168,16 +81,68 @@ def nist.ofJacobian (p x y z : Nat) : nist.Point :=
 
 /-- `represents2_p384 P (x, y)`: `P` is the finite point whose coordinates
 in Montgomery form (`montgomery_decode`) are `x` and `y`, each below `p384`,
-https://github.com/awslabs/s2n-bignum/blob/b4f17ee743ebc9b53a26c3cd1908f50f0658314f/arm/proofs/p384_montjmixadd_alt.ml#L3736 -/
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p384_montjmixadd_alt.ml#L3740 -/
 def p384Represents2 (P : nist.Point) (xy : Nat × Nat) : Prop :=
   xy.1 < p384 ∧ xy.2 < p384 ∧ some (p384RInv * xy.1 % p384, p384RInv * xy.2 % p384) = P
 
 /-- `represents_p384 P (x, y, z)`: each coordinate is below p, and the
 Jacobian point their Montgomery forms decode to (`montgomery_decode`) is `P`,
-https://github.com/awslabs/s2n-bignum/blob/b4f17ee743ebc9b53a26c3cd1908f50f0658314f/arm/proofs/p384_montjadd_alt.ml#L5051 -/
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p384_montjadd_alt.ml#L5051 -/
 def p384Represents (P : nist.Point) (xyz : Nat × Nat × Nat) : Prop :=
   xyz.1 < p384 ∧ xyz.2.1 < p384 ∧ xyz.2.2 < p384 ∧
     nist.ofJacobian p384 (p384RInv * xyz.1 % p384) (p384RInv * xyz.2.1 % p384)
       (p384RInv * xyz.2.2 % p384) = P
+
+/-! ## P-521 -/
+
+/-- The prime of the P-521 field, 2⁵²¹ - 1, as a literal, which `ZMod p521`'s
+instances reduce without evaluating a power. -/
+def p521 : Nat :=
+  6864797660130609714981900799081393217269435300143305409394463459185543183397656052122559640661454554977296311391480858037121987999716643812574028291115057151
+
+/-- P-521's subgroup order. -/
+def n521 : Nat :=
+  0x1fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa51868783bf2f966b7fcc0148f709a5d03bb5c9b8899c47aebb6fb71e91386409
+
+/-- The constant coefficient of P-521. -/
+def b521 : Nat :=
+  0x51953eb9618e1c9a1f929a21a0b68540eea2da725b99b315f3b8b489918ef109e156193951ec7e937b1652c0bd3bb1bf073573df883d2c34f1ef451fd46b503f00
+
+/-- `G_521`, the generator. -/
+def p521G : nist.Point :=
+  some (0x00c6858e06b70404e9cd9e3ecb662395b4429c648139053fb521f828af606b4d3dbaa14b5e77efe75928fe1dc127a2ffa8de3348b3c1856a429bf97e7e31c2e5bd66,
+    0x011839296a789a3bc0045c8a5fb42c7d1bd998f54449579b446817afbd17273e662c97ee72995ef42640c550b9013fad0761353c7086a272c24088be94769fd16650)
+
+/-- Whether a point is in `group_carrier p521_group`, by `P521_GROUP`. -/
+abbrev p521OnCurve : nist.Point → Prop := nist.OnCurve p521 b521
+
+/-- `group_mul p521_group`, by `P521_GROUP`. -/
+noncomputable abbrev p521Add : nist.Point → nist.Point → nist.Point := nist.add p521
+
+/-- `group_pow p521_group`. -/
+noncomputable abbrev p521Pow : nist.Point → Nat → nist.Point := nist.pow p521
+
+/-- `group_inv p521_group`, by `P521_GROUP`. -/
+abbrev p521Neg : nist.Point → nist.Point := nist.neg p521
+
+/-- FIPS 186-5 section 6.4.1's P-521 ECDSA signature. -/
+noncomputable abbrev ecdsaP521Sign : Nat → Nat → Nat → Option (Nat × Nat) := nist.ecdsaSign p521 n521 p521G
+
+/-- FIPS 186-5 section 6.4.2's P-521 ECDSA verification under the public key
+`Q`. -/
+abbrev ecdsaP521Verifies : nist.Point → Nat → Nat → Nat → Prop := nist.ecdsaVerifies p521 n521 p521G
+
+/-- A finite point in the direct, reduced coordinates of `represents2_p521`. -/
+def p521Affine (P : nist.Point) (xy : List Aeneas.Std.U64) : Prop :=
+  let x := wordsNat (xy.take 9)
+  let y := wordsNat ((xy.drop 9).take 9)
+  x < p521 ∧ y < p521 ∧ some (x, y) = P
+
+/-- HOL Light's `represents_p521` uses ordinary reduced Jacobian coordinates. -/
+def p521Represents (P : nist.Point) (q : List Aeneas.Std.U64) : Prop :=
+  let x := wordsNat (q.take 9)
+  let y := wordsNat ((q.drop 9).take 9)
+  let z := wordsNat ((q.drop 18).take 9)
+  x < p521 ∧ y < p521 ∧ z < p521 ∧ nist.ofJacobian p521 x y z = P
 
 end rind.spec

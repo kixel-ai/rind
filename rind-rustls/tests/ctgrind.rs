@@ -6,6 +6,9 @@
 //! defined before the test checks them. rind itself marks the private keys it
 //! generates or parses, and the ticket key it is given.
 
+// Its aws-lc-rs keys do not build for wasm, nor does valgrind run there.
+#![cfg(not(target_family = "wasm"))]
+
 use crabgrind::memcheck::{self, MemState};
 use crabgrind::valgrind::{self, RunningMode};
 use rustls::crypto::aws_lc_rs;
@@ -106,6 +109,7 @@ fn tls13_key_schedule() {
     }
 }
 
+#[cfg(feature = "tls12")]
 #[test]
 fn tls12_prf() {
     for (suite, reference) in [
@@ -249,6 +253,23 @@ fn quic_protection() {
         public(opened);
         assert_eq!(opened, b"payload", "{label:?}");
 
+        // Multipath QUIC's per-path nonce, on a path other than 0.
+        let mut packet = *b"payload";
+        let tag = send
+            .packet
+            .encrypt_in_place_for_path(3, 7, header, &mut packet)
+            .unwrap();
+        public(&packet);
+        public(tag.as_ref());
+
+        let mut sealed = [&packet[..], tag.as_ref()].concat();
+        let opened = recv
+            .packet
+            .decrypt_in_place_for_path(3, 7, header, &mut sealed)
+            .unwrap();
+        public(opened);
+        assert_eq!(opened, b"payload", "{label:?}");
+
         let sample = [0x11; 16];
         let (mut first, mut packet_number) = (0xc3, [1, 2, 3, 4]);
         send.header
@@ -278,6 +299,9 @@ fn signing() {
         "ecdsa-p384",
         "ecdsa-p521",
         "ed25519",
+        "ml-dsa-44",
+        "ml-dsa-65",
+        "ml-dsa-87",
     ] {
         let path = format!("{}/tests/keys/{slug}/end.key", env!("CARGO_MANIFEST_DIR"));
         let key = PrivateKeyDer::from_pem_file(path).unwrap();
@@ -322,6 +346,7 @@ fn subject_public_key(spki: &[u8]) -> &[u8] {
     &bits[1..]
 }
 
+#[cfg(feature = "std")]
 #[test]
 fn tickets() {
     let ticketer = rind_rustls::Ticketer::new().unwrap();

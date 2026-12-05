@@ -1,11 +1,20 @@
+use alloc::boxed::Box;
+
 use rind::hmac;
 use rustls::crypto;
+use rustls::crypto::tls13::HkdfUsingHmac;
 
 pub struct Hmac(&'static hmac::Algorithm);
 
 pub static SHA256: Hmac = Hmac(&hmac::HMAC_SHA256);
 
 pub static SHA384: Hmac = Hmac(&hmac::HMAC_SHA384);
+
+/// TLS 1.3's HKDF over [`SHA256`].
+pub static HKDF_SHA256: HkdfUsingHmac<'static> = HkdfUsingHmac(&SHA256);
+
+/// TLS 1.3's HKDF over [`SHA384`].
+pub static HKDF_SHA384: HkdfUsingHmac<'static> = HkdfUsingHmac(&SHA384);
 
 impl crypto::hmac::Hmac for Hmac {
     fn with_key(&self, key: &[u8]) -> Box<dyn crypto::hmac::Key> {

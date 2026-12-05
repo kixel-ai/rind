@@ -1,7 +1,7 @@
 //! <h1 align="center">rind-dimpl</h1>
-//! <img width="40%" align="right" src="https://raw.githubusercontent.com/moq-dev/rind/main/admin/logo.png">
+//! <img width="40%" align="right" src="https://raw.githubusercontent.com/kixel-ai/rind/main/admin/logo.png">
 //!
-//! This crate provides a [`CryptoProvider`] for [dimpl](https://github.com/algesten/dimpl), backed by [rind](https://github.com/moq-dev/rind/), a fork of [Graviola](https://github.com/ctz/graviola/).
+//! This crate provides a [`CryptoProvider`] for [dimpl](https://github.com/algesten/dimpl), backed by [rind](https://github.com/kixel-ai/rind/), a fork of [Graviola](https://github.com/ctz/graviola/).
 //!
 //! Build dimpl with `default-features = false`, since its default features compile aws-lc-rs.
 //! Then hand the provider to each config:
@@ -17,11 +17,21 @@
 //!
 //! Or install it for the process with [`CryptoProvider::install_default`].
 
+// Library code never panics by accident: what can fail returns an error, and
+// what cannot states why it holds. Tests may panic (clippy.toml).
+#![warn(
+    clippy::allow_attributes_without_reason,
+    clippy::indexing_slicing,
+    clippy::panic,
+    clippy::unwrap_used
+)]
+#![cfg_attr(not(test), warn(clippy::arithmetic_side_effects))]
 use dimpl::crypto::CryptoProvider;
 
 mod digest;
 mod kx;
 mod sign;
+mod spki;
 mod suite;
 
 /// Returns a dimpl [`CryptoProvider`] backed by rind.

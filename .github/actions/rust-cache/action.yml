@@ -1,0 +1,15 @@
+name: Rust cache
+description: Cache Cargo dependency sources using the Nix dev shell's toolchain and save only on main.
+
+runs:
+  using: composite
+  steps:
+    # Build outputs take several GB per generation and share the repository's
+    # cache quota with proof pass keys. Keep only dependency sources here.
+    - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      with:
+        key: ${{ github.workflow }}
+        cmd-format: nix develop . --command {0}
+        cache-targets: 'false'
+        cache-bin: 'false'
+        save-if: ${{ github.ref == 'refs/heads/main' }}
