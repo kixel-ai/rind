@@ -679,9 +679,6 @@
                   # turns that skip into an error (see sh/dispatch.sh).
                   shellcheck
                   actionlint
-                  # Release receipt fixtures read and write Actions log archives.
-                  zip
-                  unzip
                   # sh/alert.sh reads the workflows.
                   yq-go
                   nixfmt

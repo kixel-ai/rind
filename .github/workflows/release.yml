@@ -1,6 +1,6 @@
 name: Release
 
-# The job writes through the GitHub App token, never GITHUB_TOKEN.
+# Releases use the GitHub App token. Attestations use the scoped Actions token.
 permissions:
   contents: read
 
@@ -32,8 +32,8 @@ on:
         description: Commit of main to release the commits after
         required: false
         default: ""
-      recover:
-        description: Earlier Release run ID whose crate publication receipts to recover
+      attest-only:
+        description: Published crate@version to attest without running a release
         required: false
         default: ""
 
@@ -46,7 +46,7 @@ jobs:
   proofs:
     name: Proofs
     runs-on: ubuntu-latest
-    if: ${{ github.repository_owner == 'kixel-ai' && github.ref == 'refs/heads/main' }}
+    if: ${{ github.repository_owner == 'kixel-ai' && github.ref == 'refs/heads/main' && inputs.attest-only == '' }}
     # GitHub's limit for a hosted job: prove's run may take 30 minutes for its
     # keys and 150 for HOL Light aarch64, after queueing for runners.
     timeout-minutes: 360
@@ -74,7 +74,8 @@ jobs:
     name: Plz
     needs: proofs
     runs-on: ubuntu-latest
-    if: ${{ github.repository_owner == 'kixel-ai' && github.ref == 'refs/heads/main' }}
+    if: ${{ !cancelled() && github.repository_owner == 'kixel-ai' && github.ref == 'refs/heads/main' &&
+      (needs.proofs.result == 'success' || (inputs.attest-only != '' && needs.proofs.result == 'skipped')) }}
     # The environment, which only `main` can deploy to, holds the App key, and
     # crates.io trusts only this workflow in it, so a workflow on another
     # branch can neither read the key nor publish.
@@ -84,17 +85,18 @@ jobs:
       # release-plz exchanges the job's OIDC token for a short-lived crates.io
       # publish token (trusted publishing).
       id-token: write
+      attestations: write
     outputs:
+      completed: ${{ steps.pypi.outputs.completed }}
       pyrind: ${{ steps.pypi.outputs.pyrind }}
       pyrind-commit: ${{ steps.pypi.outputs.pyrind-commit }}
       pyrind-cryptography: ${{ steps.pypi.outputs.pyrind-cryptography }}
-      crate-artifact: ${{ steps.crate-receipt.outputs.artifact }}
-      crate-attempt: ${{ steps.crate-receipt.outputs.attempt }}
 
     steps:
       # A GitHub App token, since the repository does not let GITHUB_TOKEN open
       # pull requests.
       - name: Generate GitHub token
+        if: inputs.attest-only == ''
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
         id: generate-token
         with:
@@ -105,46 +107,70 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-          token: ${{ steps.generate-token.outputs.token }}
+          token: ${{ steps.generate-token.outputs.token || github.token }}
+          persist-credentials: ${{ inputs.attest-only == '' }}
 
       - uses: ./.github/actions/nix
 
       - name: Release
-        run: nix develop --command just release "$BEFORE"
+        id: publish
+        if: inputs.attest-only == ''
+        run: |
+          nix develop --command just release "$BEFORE"
+          echo "completed=true" >>"$GITHUB_OUTPUT"
         env:
           # `main` before this push, so a release PR that landed mid-batch still
           # publishes; a dispatch's `before`, empty by default.
           BEFORE: ${{ github.event.before || inputs.before }}
           GITHUB_TOKEN: ${{ steps.generate-token.outputs.token }}
-          CRATE_PUBLICATIONS: ${{ runner.temp }}/crate-publications-${{ github.run_attempt }}.jsonl
+          CRATE_SUBJECTS: ${{ runner.temp }}/release-crates
 
-      # Save accepted uploads even if a later crate or GitHub Release failed.
-      # An immutable artifact for each attempt lets the retry recover receipts.
-      - name: Save crate publication receipts
-        id: crate-upload
-        if: ${{ !cancelled() }}
-        continue-on-error: true
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: crate-publications-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/crate-publications-${{ github.run_attempt }}.jsonl
-          if-no-files-found: ignore
-
-      # The output authenticates the artifact to downstream jobs. On later
-      # attempts, only this step's server-separated log can recover the ID.
-      - name: Record crate publication artifact
-        id: crate-receipt
-        if: ${{ !cancelled() && steps.crate-upload.outputs.artifact-id != '' }}
-        env:
-          ARTIFACT_ID: ${{ steps.crate-upload.outputs.artifact-id }}
+      # A later publish or GitHub Release can fail after an earlier upload.
+      # Sign the verified archives the publish step staged before it stopped.
+      - name: Describe staged crate builds
+        id: crate-subjects
+        if: ${{ !cancelled() && (steps.publish.outcome == 'success' || steps.publish.outcome == 'failure') }}
         run: |
-          printf 'crate-publications %s %s %s\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$ARTIFACT_ID"
-          printf 'artifact=%s\nattempt=%s\n' "$ARTIFACT_ID" "$GITHUB_RUN_ATTEMPT" >>"$GITHUB_OUTPUT"
+          nix develop --command sh/crate-provenance.sh "$RUNNER_TEMP/release-crates" >"$RUNNER_TEMP/crate-provenance.json"
+          if [[ -s "$RUNNER_TEMP/crate-provenance.json" ]]; then
+            echo "present=true" >>"$GITHUB_OUTPUT"
+          fi
+
+      - name: Attest published crates
+        if: ${{ !cancelled() && steps.crate-subjects.outputs.present == 'true' }}
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/release-crates/*.crate
+          predicate-type: https://slsa.dev/provenance/v1
+          predicate-path: ${{ runner.temp }}/crate-provenance.json
+
+      - name: Verify an already published crate
+        if: inputs.attest-only != ''
+        shell: bash
+        env:
+          CRATE: ${{ inputs.attest-only }}
+          BEFORE: ${{ inputs.before }}
+        run: |
+          if [[ -n "$BEFORE" ]]; then
+            echo "::error::attest-only does not take a release range"
+            exit 1
+          fi
+          nix develop --command sh/attest-existing-crate.sh "$CRATE" \
+            "$RUNNER_TEMP/attest-only" "$RUNNER_TEMP/crate-verification.json"
+
+      - name: Attest the verified registry archive
+        if: inputs.attest-only != ''
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/attest-only/*.crate
+          predicate-type: https://github.com/kixel-ai/rind/attestations/crates-io-archive/v1
+          predicate-path: ${{ runner.temp }}/crate-verification.json
 
       # release-plz tags pyrind's version rather than publishing it, and does
       # not know pyrind-cryptography.
       - name: Find unpublished PyPI releases
         id: pypi
+        if: ${{ !cancelled() && steps.publish.outputs.completed == 'true' }}
         run: |
           for package in pyrind pyrind-cryptography; do
             ref=$(nix develop --command sh/pypi-unpublished.sh "$package")
@@ -158,6 +184,7 @@ jobs:
               echo "pyrind-commit=$commit" >>"$GITHUB_OUTPUT"
             fi
           done
+          echo "completed=true" >>"$GITHUB_OUTPUT"
 
   # release-plz tags rind-openssl and creates its release, without the
   # libraries, which build from the commit the tag names. Its own job, outside
@@ -165,6 +192,7 @@ jobs:
   openssl:
     name: Find an unattached rind-openssl release
     needs: release
+    if: ${{ !cancelled() && needs.release.outputs.completed == 'true' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -190,80 +218,10 @@ jobs:
             echo "commit=$(git rev-parse --verify "refs/tags/$tag^{commit}")" >>"$GITHUB_OUTPUT"
           fi
 
-  # crates.io keeps no provenance, so GitHub holds an attestation for each
-  # .crate a release published, which `gh attestation verify` checks against
-  # the copy cargo downloads, naming the release commit it was built from.
-  # Only the protected publish job identifies a receipts artifact.
-  crates:
-    name: Find released crates
-    needs: release
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      actions: read
-    outputs:
-      crates: ${{ steps.crates.outputs.crates }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Find the released crates
-        id: crates
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BEFORE: ${{ github.event.before || inputs.before }}
-          RECOVER: ${{ inputs.recover }}
-          CRATE_ARTIFACT: ${{ needs.release.outputs.crate-artifact }}
-          CRATE_ATTEMPT: ${{ needs.release.outputs.crate-attempt }}
-        run: |
-          crates=$(sh/fetch-crate-receipts.sh | sh/released-crates.sh)
-          echo "crates=$crates" >>"$GITHUB_OUTPUT"
-
-  crates-attest:
-    name: Attest crates
-    needs: crates
-    if: needs.crates.outputs.crates != '[]'
-    runs-on: ubuntu-latest
-    environment: publish
-    permissions:
-      contents: read
-      id-token: write
-      attestations: write
-    strategy:
-      matrix:
-        release: ${{ fromJSON(needs.crates.outputs.crates) }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Download and verify the released crates
-        env:
-          CRATES: ${{ toJSON(matrix.release.crates) }}
-          COMMIT: ${{ matrix.release.commit }}
-        run: bash sh/download-released-crates.sh "$COMMIT" "$RUNNER_TEMP/crates" <<<"$CRATES"
-
-      - name: Describe the build
-        env:
-          COMMIT: ${{ matrix.release.commit }}
-          BUILD_RUN_ID: ${{ matrix.release.run }}
-          BUILD_RUN_ATTEMPT: ${{ matrix.release.attempt }}
-          BUILD_EVENT_NAME: ${{ matrix.release.event }}
-        run: sh/provenance.sh "$COMMIT" refs/heads/main >"$RUNNER_TEMP/provenance.json"
-
-      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with:
-          subject-path: ${{ runner.temp }}/crates/*.crate
-          predicate-type: https://slsa.dev/provenance/v1
-          predicate-path: ${{ runner.temp }}/provenance.json
-
   pyrind-wheels:
     name: pyrind wheels
     needs: release
-    if: needs.release.outputs.pyrind != ''
+    if: ${{ !cancelled() && needs.release.outputs.completed == 'true' && needs.release.outputs.pyrind != '' }}
     permissions:
       contents: read
     uses: ./.github/workflows/python.yml
@@ -276,6 +234,7 @@ jobs:
   pyrind-publish:
     name: pyrind to PyPI
     needs: [release, pyrind-wheels]
+    if: ${{ !cancelled() && needs.pyrind-wheels.result == 'success' }}
     runs-on: ubuntu-latest
     environment: publish
     permissions:
@@ -322,7 +281,7 @@ jobs:
     needs: [release, pyrind-publish]
     # After pyrind-publish, so a release of both installs the new pyrind
     # below, but also when pyrind-publish is skipped for having nothing to do.
-    if: ${{ !cancelled() && needs.release.result == 'success' && needs.release.outputs.pyrind-cryptography != '' && needs.pyrind-publish.result != 'failure' }}
+    if: ${{ !cancelled() && needs.release.outputs.completed == 'true' && needs.release.outputs.pyrind-cryptography != '' && needs.pyrind-publish.result != 'failure' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read

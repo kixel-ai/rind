@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Record receipts from the actual sender. See UPSTREAM.md, "release-plz does
-# not report the uploaded crate digest".
+# Stage each successful publish for attestation in the same job. See UPSTREAM.md,
+# "release-plz does not report the uploaded crate digest".
 set -euo pipefail
 
 if [[ "${1:-}" != publish ]]; then exec "$CARGO_PUBLISH_BIN" "$@"; fi
@@ -8,40 +8,41 @@ for arg in "$@"; do
     if [[ "$arg" == --dry-run ]]; then exec "$CARGO_PUBLISH_BIN" "$@"; fi
 done
 
-# Cargo 1.98.1 sends its package/tmp-crate file directly. Keep a job-private
-# build directory and clear its staging area before each publish so a stale
-# package can never be mistaken for an upload from this invocation.
-archive_dir="$CARGO_PUBLISH_BUILD_DIR/package/tmp-crate"
-rm -f -- "$archive_dir"/*.crate
-log="$CARGO_PUBLISH_BUILD_DIR/publish.log"
-mkdir -p "$CARGO_PUBLISH_BUILD_DIR"
-status=0
-CARGO_BUILD_BUILD_DIR="$CARGO_PUBLISH_BUILD_DIR" "$CARGO_PUBLISH_BIN" "$@" 2>"$log" || status=$?
-cat "$log" >&2
+# release-plz selects one package and its manifest. Reject other publish
+# targets before invoking Cargo, since their checksums are not on crates.io.
+args=("$@")
+shift
+manifest=''
+name=''
+registry=(--registry crates-io)
+while (($#)); do
+    case "$1" in
+        --manifest-path) manifest=${2:?missing manifest path}; shift ;;
+        --package) name=${2:?missing package name}; shift ;;
+        --registry)
+            [[ "${2:-}" == crates-io ]] || { echo 'error: expected crates.io' >&2; exit 2; }
+            registry=()
+            shift
+            ;;
+        --index | --index=* | --registry=* | --workspace | --all | --allow-dirty)
+            echo "error: unsupported cargo publish argument $1" >&2
+            exit 2
+            ;;
+    esac
+    shift
+done
+: "${manifest:?expected release-plz to select a manifest}" "${name:?expected release-plz to select a package}"
+version=$("$CARGO_PUBLISH_BIN" metadata --format-version 1 --no-deps --locked --manifest-path "$manifest" |
+    jq -er --arg name "$name" '
+        [.packages[] | select(.name == $name and (.publish == null or .publish == ["crates-io"]))] |
+        if length == 1 then .[0].version else empty end')
+commit=$(git rev-parse --verify HEAD)
 
-record_publication() {
-    local archive filename name version digest commit
-    local archives=("$archive_dir"/*.crate)
-    [[ ${#archives[@]} == 1 && -f "${archives[0]}" ]] || return 1
-    archive=${archives[0]}
-    filename=${archive##*/}
-    [[ "$filename" =~ ^([a-zA-Z0-9_-]+)-([0-9]+[.][0-9]+[.][0-9]+[a-zA-Z0-9.+-]*)[.]crate$ ]] || return 1
-    name=${BASH_REMATCH[1]}
-    version=${BASH_REMATCH[2]}
-    # Cargo prints Uploaded only after the registry accepted the upload.
-    # Strip its forced ANSI colors before matching the full status line.
-    local output uploaded
-    output=$(sed -E $'s/\033\\[[0-9;]*m//g; s/^[[:blank:]]*//' "$log") || return 1
-    uploaded="Uploaded $name v$version to registry \`crates-io\`"
-    grep -Fxq "$uploaded" <<<"$output" || return 1
-    digest=$(sha256sum <"$archive") || return 1
-    commit=$(git rev-parse HEAD) || return 1
-    jq -nc --arg commit "$commit" --arg name "$name" --arg version "$version" \
-        --arg sha256 "${digest%% *}" '{$commit,$name,$version,$sha256}' >>"$CRATE_PUBLICATIONS"
-}
-
-shopt -s nullglob
-if ! record_publication && ((status == 0)); then
-    echo "warning: Cargo finished without a usable crates.io publication receipt" >&2
+# Cargo succeeds only after the publish API accepted this immutable version.
+# Its output archive is private, so fetch the exact version and check its
+# canonical archive against the index. A Cargo error bypasses staging.
+"$CARGO_PUBLISH_BIN" "${args[@]}" "${registry[@]}"
+if ! "$(dirname "$0")/crate-subject.sh" "$name@$version" "$CRATE_SUBJECTS" "$commit" >/dev/null; then
+    echo "error: published $name@$version but could not prepare its attestation" >&2
+    exit 1
 fi
-exit "$status"

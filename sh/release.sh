@@ -18,13 +18,13 @@ release-plz release-pr --git-token "$GITHUB_TOKEN"
 
 cargo_wrapper=()
 publish_dir=
-if [[ -n "${CRATE_PUBLICATIONS:-}" ]]; then
+if [[ -n "${CRATE_SUBJECTS:-}" ]]; then
     publish_dir=$(mktemp -d)
     export CARGO_PUBLISH_BIN
     CARGO_PUBLISH_BIN=$(command -v "${CARGO:-cargo}")
-    export CARGO_PUBLISH_BUILD_DIR="$publish_dir/build"
-    # A recovery dispatch may release an older tree without the wrapper.
+    # The publish loop checks out older release commits.
     install -m 755 sh/cargo-publish.sh "$publish_dir/cargo"
+    install -m 755 sh/crate-subject.sh "$publish_dir/crate-subject.sh"
     cargo_wrapper=(env "CARGO=$publish_dir/cargo")
 fi
 

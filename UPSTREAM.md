@@ -352,9 +352,9 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 ### release-plz does not report the uploaded crate digest
 
 - **Breaks:** `release-plz release --output json` reports versions and tags, including git-only releases, with no archive digest or results from a failed partial release.
-- **Workaround:** `sh/cargo-publish.sh` records Cargo's actual upload archive from the pinned Cargo's private staging directory after Cargo confirms the registry accepted it.
+- **Workaround:** `sh/cargo-publish.sh` uses release-plz's `CARGO` setting to stage the canonical archive after a successful publish, checking the exact version against the crates.io index checksum.
 - **Reported:** no.
-- **Goes when:** release-plz exposes a digest receipt for each accepted crates.io upload, even when a later step fails.
+- **Goes when:** release-plz exposes the accepted archive and its digest at each successful publish.
 
 ### acvptool sends ML-DSA's externalMu for the external interface
 

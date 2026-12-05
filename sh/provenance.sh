@@ -27,11 +27,11 @@ jq -n \
     --arg run_sha "${GITHUB_SHA:?}" --arg run_ref "${GITHUB_REF:?}" \
     --arg path "${workflow_ref#"$repository"/}" \
     --arg builder "$server/$workflow_ref" \
-    --arg event "${BUILD_EVENT_NAME:-${GITHUB_EVENT_NAME:?}}" \
+    --arg event "${GITHUB_EVENT_NAME:?}" \
     --arg repository_id "${GITHUB_REPOSITORY_ID:?}" \
     --arg owner_id "${GITHUB_REPOSITORY_OWNER_ID:?}" \
     --arg runner "${RUNNER_ENVIRONMENT:?}" \
-    --arg invocation "$server/$repository/actions/runs/${BUILD_RUN_ID:-${GITHUB_RUN_ID:?}}/attempts/${BUILD_RUN_ATTEMPT:-${GITHUB_RUN_ATTEMPT:?}}" '
+    --arg invocation "$server/$repository/actions/runs/${GITHUB_RUN_ID:?}/attempts/${GITHUB_RUN_ATTEMPT:?}" '
     {
         buildDefinition: {
             buildType: "https://actions.github.io/buildtypes/workflow/v1",
