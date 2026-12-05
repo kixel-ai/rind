@@ -77,6 +77,9 @@ pub trait Algorithm: sealed::Sealed + fmt::Debug + Sized + Plain {
     /// drop can wipe the rest of its value.
     #[doc(hidden)]
     fn free_decoded(_: Internal, key: &mut Self::EncapKey);
+    /// As [`Self::free_decoded`], for a decapsulation key.
+    #[doc(hidden)]
+    fn free_decoded_key(_: Internal, key: &mut Self::DecapKey);
 }
 
 /// An ML-KEM parameter set, [`MlKem512`], [`MlKem768`], or [`MlKem1024`]:
@@ -161,6 +164,10 @@ impl<P: Params> Algorithm for P {
     fn free_decoded(_: Internal, key: &mut Self::EncapKey) {
         key.free_decoded();
     }
+
+    fn free_decoded_key(_: Internal, key: &mut Self::DecapKey) {
+        key.free_decoded();
+    }
 }
 
 // X-Wing: the draft's key generation, encapsulation, and decapsulation over
@@ -212,6 +219,10 @@ impl Algorithm for XWing {
     }
 
     fn free_decoded(_: Internal, key: &mut Self::EncapKey) {
+        key.free_decoded();
+    }
+
+    fn free_decoded_key(_: Internal, key: &mut Self::DecapKey) {
         key.free_decoded();
     }
 }
@@ -323,6 +334,21 @@ impl<A: Algorithm> Drop for DecapsulationKey<A> {
     }
 }
 
+impl<A: Algorithm> DecapsulationKey<A> {
+    /// Wipes and frees what the key holds only decoded, so that a holder
+    /// that wipes the key in place, as `hpke::PrivateKey` does, frees no
+    /// unwiped heap.
+    pub(crate) fn free_decoded(&mut self) {
+        A::free_decoded_key(Internal(()), &mut self.key);
+        self.public.free_decoded();
+    }
+}
+
+// Each algorithm's key is words, bytes, and a decoded form that is `None` once
+// freed, as `EncapsulationKey`'s is, beside a seed slot: all-zero is a key
+// `free_decoded` has run on.
+impl<A: Algorithm> low::Zeroable for DecapsulationKey<A> {}
+
 /// A decapsulation key's seed, wiped on drop: 64 bytes for ML-KEM, `d || z`,
 /// and 32 for X-Wing.
 pub struct Seed<A: Algorithm>(A::Seed);
@@ -396,6 +422,25 @@ impl<A: Algorithm> EncapsulationKey<A> {
     pub fn encapsulate(&self) -> Result<(Ciphertext<A>, SharedSecret<A>), Error> {
         let (secret, ciphertext) = A::encapsulate(Internal(()), &self.key)?;
         Ok((Ciphertext(ciphertext), SharedSecret(secret)))
+    }
+}
+
+impl<A: Algorithm> EncapsulationKey<A> {
+    /// As [`DecapsulationKey::free_decoded`].
+    pub(crate) fn free_decoded(&mut self) {
+        A::free_decoded(Internal(()), &mut self.key);
+    }
+}
+
+#[cfg(test)]
+impl EncapsulationKey<XWing> {
+    /// Encapsulates with the draft's `eseed`, as its test vectors do.
+    pub(crate) fn encapsulate_with(
+        &self,
+        eseed: &[u8; 64],
+    ) -> (Ciphertext<XWing>, SharedSecret<XWing>) {
+        let (secret, ciphertext) = self.key.encaps_internal(eseed);
+        (Ciphertext(ciphertext), SharedSecret(secret))
     }
 }
 
@@ -1127,12 +1172,8 @@ mod tests {
     /// ciphertext.
     fn xwing_encaps(key: &EncapsulationKey<XWing>, eseed: &[u8]) -> (Vec<u8>, Ciphertext<XWing>) {
         // A copy, since encapsulation marks its randomness secret in place.
-        let eseed: [u8; 64] = eseed.try_into().unwrap();
-        let (secret, ciphertext) = key.key.encaps_internal(&eseed);
-        (
-            secret_bytes(&SharedSecret::<XWing>(secret)),
-            Ciphertext(ciphertext),
-        )
+        let (ciphertext, secret) = key.encapsulate_with(&eseed.try_into().unwrap());
+        (secret_bytes(&secret), ciphertext)
     }
 
     /// The bytes of the seed `key` exports.

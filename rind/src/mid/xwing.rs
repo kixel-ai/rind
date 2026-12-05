@@ -127,8 +127,16 @@ impl DecapKey {
 // decoded form goes first, since the whole-value wipe nulls its pointer.
 impl Drop for DecapKey {
     fn drop(&mut self) {
-        self.mlkem.free_decoded();
+        self.free_decoded();
         low::zeroise_value(self);
+    }
+}
+
+impl DecapKey {
+    /// As [`EncapKey::free_decoded`], for a holder that wipes the key in
+    /// place.
+    pub(crate) fn free_decoded(&mut self) {
+        self.mlkem.free_decoded();
     }
 }
 

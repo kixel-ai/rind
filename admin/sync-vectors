@@ -122,6 +122,15 @@ wycheproof_files=(
     testvectors_v1/hpke_x25519_decrypt_test.json
     testvectors_v1/hpke_x25519_encap_test.json
     testvectors_v1/hpke_x25519_sequence_test.json
+    testvectors_v1/hpke_mlkem512_decrypt_test.json
+    testvectors_v1/hpke_mlkem512_encap_test.json
+    testvectors_v1/hpke_mlkem512_sequence_test.json
+    testvectors_v1/hpke_mlkem768_decrypt_test.json
+    testvectors_v1/hpke_mlkem768_encap_test.json
+    testvectors_v1/hpke_mlkem768_sequence_test.json
+    testvectors_v1/hpke_mlkem1024_decrypt_test.json
+    testvectors_v1/hpke_mlkem1024_encap_test.json
+    testvectors_v1/hpke_mlkem1024_sequence_test.json
     testvectors_v1/mldsa_44_sign_noseed_test.json
     testvectors_v1/mldsa_44_sign_seed_test.json
     testvectors_v1/mldsa_44_verify_test.json
