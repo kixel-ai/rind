@@ -553,8 +553,10 @@ artifact_cache() {
     fi
     store=$(<"$dir/url")
     store=${store%/}
-    if [[ $store != http://* && $store != https://* ]]; then
-        echo "admin/prove: $dir/url holds no http(s) URL" >&2
+    # Plain HTTP only to this host, as through a forwarder, since an upload
+    # carries the token and a download is unauthenticated.
+    if [[ $store != https://* && ! $store =~ ^http://(localhost|127(\.[0-9]+){3}|\[::1\])(:[0-9]+)?(/|$) ]]; then
+        echo "admin/prove: $dir/url holds neither an https URL nor an http one on this host" >&2
         exit 1
     fi
     [[ ! -s $dir/token ]] || store_token=$(<"$dir/token")
@@ -611,10 +613,13 @@ cached() {
     if [[ -n $store ]]; then
         # A file, not a pipe, since the store wants a Content-Length; the
         # header through a file descriptor keeps the token out of `ps`.
-        curl -fsS -o /dev/null -T "$entry" -H @<(printf 'Authorization: Bearer %s\n' "$store_token") "$object" || {
-            echo "admin/prove: cannot write $object" >&2
+        # A 3xx passes `curl -f` without storing anything, so only a 2xx does.
+        code=$(curl -sS -o /dev/null -w '%{http_code}' -T "$entry" \
+            -H @<(printf 'Authorization: Bearer %s\n' "$store_token") "$object") || code=
+        if [[ $code != 2?? ]]; then
+            echo "admin/prove: cannot write $object${code:+, HTTP $code}" >&2
             return 1
-        }
+        fi
     fi
 }
 
