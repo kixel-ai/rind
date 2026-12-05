@@ -102,11 +102,11 @@ def rsa():
     return parsed
 
 
-def declaration(folder, arch, stem, module, label, rust_path, source, call, binding):
+def declaration(folder, arch, stem, module, label, rust_path, source, call, output_arg, binding):
     output = json.dumps(str(folder / arch / (stem + ".lean")))
     return f'''#assembly_axiom {output}
   "{module}" "{label}" "{rust_path}"
-  {source} {call}
+  {source} {call} {output_arg}
   ({binding})
 '''
 
@@ -121,7 +121,7 @@ def emit(folder, sha_call, rsa_calls):
     sha_ns = "rind.aarch64.sha256hw"
     sha_driver = declaration(
         folder, "Aarch64", "Sha256Hw", sha_module, f"rind.aarch64.{sha_symbol}_spec_generated",
-        f"rind::low::aarch64::sha256::{sha_symbol}", f"{sha_ns}.{sha_symbol}_correct", f"{sha_ns}.wrapperCall",
+        f"rind::low::aarch64::sha256::{sha_symbol}", f"{sha_ns}.{sha_symbol}_correct", f"{sha_ns}.wrapperCall", "state",
         f"{sha_ns}.binding .{state} .{blocks} .{count} {block_bytes}",
     )
     (folder / "generate-aarch64-axioms.lean").write_text(f"import {sha_module}\n\n{sha_driver}")
@@ -134,14 +134,15 @@ def emit(folder, sha_call, rsa_calls):
         shared = [(reg, arg.removesuffix(".as_ptr()")) for arg, reg in origins.items() if arg.endswith(".as_ptr()")]
         params = " ".join(parameters)
         slices = ", ".join(f"(.{reg}, {var})" for reg, var in shared)
-        roles = ", ".join("." + origins[arg] for arg in ("z.as_mut_ptr()", "m.as_ptr()", "&n0", "m.len()"))
+        [output] = [arg for arg in args if arg.endswith(".as_mut_ptr()")]
+        roles = ", ".join("." + origins[arg] for arg in (output, "m.as_ptr()", "&n0", "m.len()"))
         operand_map = f"fun {params} => ⟨{roles}, [{slices}]⟩"
         source_ns = name + "mont" if name.startswith("sqr") else name
         rsa_drivers.append(declaration(
             folder, "X86_64", name[0].upper() + name[1:], rsa_module,
             f"rind.x86_64.{name}_spec_generated", f"rind::low::x86_64::mont::{symbol}",
             f"rind.x86_64.{source_ns}.{symbol}_correct",
-            f"{rsa_ns}.{name}Call", f"{rsa_ns}.{name}Binding ({operand_map})",
+            f"{rsa_ns}.{name}Call", output.removesuffix(".as_mut_ptr()"), f"{rsa_ns}.{name}Binding ({operand_map})",
         ))
     (folder / "generate-x86_64-axioms.lean").write_text(f"import {rsa_module}\n\n" + "\n".join(rsa_drivers))
 
