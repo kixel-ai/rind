@@ -19,6 +19,7 @@ namespace rind.x86_64
 namespace MlKemTail
 
 open MlKemCoding
+open low.generic.mlkem (MlkemPoly)
 
 /-! ## Filling an output with candidates -/
 
@@ -412,7 +413,7 @@ theorem shake_input_pos (rho : Std.Array U8 32#usize) (transposed : Bool) (k p :
   rfl
 
 /-- `out`'s first `n` polynomials are those `SampleNTT` gives the matrix's. -/
-def MatSampled (rho : List Byte) (transposed : Bool) (k n : ℕ) (out : List (Std.Array I16 256#usize)) : Prop :=
+def MatSampled (rho : List Byte) (transposed : Bool) (k n : ℕ) (out : List MlkemPoly) : Prop :=
   ∀ p < n, Sampled (matMsg rho transposed k p) (out[p]!).val
 
 end MlKemTail

@@ -132,7 +132,7 @@ fn sample_poly_ntt_8x(inputs: &[[u8; 40]; 8], outputs: &mut [Poly; 8]) {
                 let used = tails.used[poly];
                 if used < N {
                     let mut sponge = sha3::SqueezingSponge::new(tails.states[poly]);
-                    tail_case(&mut sponge, &mut outputs[poly][used..]);
+                    tail_case(&mut sponge, &mut outputs[poly].0[used..]);
                 }
             }
         }
@@ -159,25 +159,60 @@ fn sample_poly_ntt_4x(inputs: &[[u8; 40]; 4], outputs: &mut [Poly; 4]) {
     }
 }
 
-/// Sample and unpack one ML-KEM-768 keygen row with a shared Keccak lane.
+/// Sample and unpack row `row` of ML-KEM-768's matrix, sharing its
+/// permutations with keygen's two remaining noise samples of `seed`.
+#[cfg(rind_backend = "x86_64")]
+pub(super) fn keygen_row_noise(
+    rho: &[u8; 32],
+    row: u8,
+    seed: &[u8; 32],
+    noise: &mut [[u8; 128]; 2],
+    output: &mut [Poly; 3],
+) {
+    let mut samples = [[0; sha3::SHAKE_128_R_BYTES * 3]; 3];
+    let mut tails =
+        sha3::shake128_keygen_row_noise(&keygen_inputs(rho, row), seed, noise, &mut samples);
+    keygen_unpack(&samples, &mut tails, output);
+}
+
+/// Sample and unpack row `row` of ML-KEM-768's matrix, sharing its
+/// permutations with `hash` absorbing `blocks` of the public key.
+#[cfg(rind_backend = "x86_64")]
+pub(super) fn keygen_row_hash(
+    rho: &[u8; 32],
+    row: u8,
+    hash: &mut sha3::Sha3_256Context,
+    blocks: &[[u8; sha3::SHAKE_256_R_BYTES]],
+    output: &mut [Poly; 3],
+) {
+    let mut samples = [[0; sha3::SHAKE_128_R_BYTES * 3]; 3];
+    let mut tails =
+        sha3::shake128_keygen_row_hash(&keygen_inputs(rho, row), hash, blocks, &mut samples);
+    keygen_unpack(&samples, &mut tails, output);
+}
+
+/// The SHAKE128 inputs of row `row` of ML-KEM-768's matrix.
+#[cfg(rind_backend = "x86_64")]
+fn keygen_inputs(rho: &[u8; 32], row: u8) -> [[u8; 40]; 3] {
+    [
+        shake_input(rho, false, row, 0),
+        shake_input(rho, false, row, 1),
+        shake_input(rho, false, row, 2),
+    ]
+}
+
+/// Sample each of a keygen row's polynomials from its sponge's first three
+/// blocks, `samples`, and its tail, then unpack it.
 #[cfg(rind_backend = "x86_64")]
 #[expect(
     clippy::indexing_slicing,
     reason = "col is below the length of each three-element array"
 )]
-pub(super) fn keygen_row(
-    rho: &[u8; 32],
-    row: u8,
-    lane: sha3::KeygenLane<'_>,
+fn keygen_unpack(
+    samples: &[[u8; sha3::SHAKE_128_R_BYTES * 3]; 3],
+    tails: &mut [sha3::Shake128SqueezingSponge; 3],
     output: &mut [Poly; 3],
 ) {
-    let inputs = [
-        shake_input(rho, false, row, 0),
-        shake_input(rho, false, row, 1),
-        shake_input(rho, false, row, 2),
-    ];
-    let mut samples = [[0; sha3::SHAKE_128_R_BYTES * 3]; 3];
-    let mut tails = sha3::shake128_keygen_row(&inputs, lane, &mut samples);
     for col in 0..3 {
         sample_from(&samples[col], &mut tails[col], &mut output[col]);
         low::mlkem_unpack(&mut output[col]);
@@ -209,7 +244,7 @@ fn sample_from(
 ) {
     let used = low::mlkem_rej_uniform_vartime(output, samples) as usize;
     if used < N {
-        tail_case(sponge, &mut output[used..]);
+        tail_case(sponge, &mut output.0[used..]);
     }
 }
 
