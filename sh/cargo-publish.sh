@@ -15,10 +15,13 @@ shift
 manifest=''
 name=''
 registry=(--registry crates-io)
+features=()
 while (($#)); do
     case "$1" in
         --manifest-path) manifest=${2:?missing manifest path}; shift ;;
         --package) name=${2:?missing package name}; shift ;;
+        --features) features+=("$1" "${2:?missing feature list}"); shift ;;
+        --all-features | --no-default-features | --features=*) features+=("$1") ;;
         --registry)
             [[ "${2:-}" == crates-io ]] || { echo 'error: expected crates.io' >&2; exit 2; }
             registry=()
@@ -38,11 +41,39 @@ version=$("$CARGO_PUBLISH_BIN" metadata --format-version 1 --no-deps --locked --
         if length == 1 then .[0].version else empty end')
 commit=$(git rev-parse --verify HEAD)
 
-# Cargo succeeds only after the publish API accepted this immutable version.
-# Its output archive is private, so fetch the exact version and check its
-# canonical archive against the index. A Cargo error bypasses staging.
-"$CARGO_PUBLISH_BIN" "${args[@]}" "${registry[@]}"
-if ! "$(dirname "$0")/crate-subject.sh" "$name@$version" "$CRATE_SUBJECTS" "$commit" >/dev/null; then
-    echo "error: published $name@$version but could not prepare its attestation" >&2
-    exit 1
+package="$name-$version"
+mkdir -p "$CRATE_SUBJECTS"
+marker=$(mktemp "$CRATE_SUBJECTS/.missing.XXXXXX")
+printf 'Pending crate attestation for %s@%s\n' "$name" "$version" >"$marker"
+packing=$(mktemp -d "$CRATE_SUBJECTS/.package.XXXXXX")
+trap 'rm -rf -- "$packing"' EXIT
+
+# Use cargo package's public output directory. cargo publish uses the same
+# packaging code for this single package but exposes no supported file path.
+# Keep the diagnostics out of Cargo's output: release-plz checks it for
+# errors even when the command succeeded.
+digest=''
+if CARGO_TARGET_DIR="$packing" "$CARGO_PUBLISH_BIN" package --no-verify \
+    --registry crates-io --manifest-path "$manifest" --package "$name" "${features[@]}" \
+    >>"$marker" 2>&1 &&
+    sha=$(sha256sum <"$packing/package/$package.crate" 2>>"$marker"); then
+    digest=${sha%% *}
+fi
+
+status=0
+"$CARGO_PUBLISH_BIN" "${args[@]}" "${registry[@]}" || status=$?
+if ((status != 0)); then
+    rm -f -- "$marker" || true
+    exit "$status"
+fi
+if [[ -n "$digest" ]] &&
+    "$(dirname "$0")/crate-subject.sh" "$name@$version" "$CRATE_SUBJECTS" "$commit" "$digest" \
+        >>"$marker" 2>&1; then
+    if ! rm -- "$marker" 2>/dev/null; then
+        printf 'warning: could not clear the pending attestation for %s@%s\n' "$name" "$version" >&2
+    fi
+else
+    printf 'warning: published %s@%s but could not prepare its attestation\n' "$name" "$version" >&2
+    # The workflow reports the marker after attesting any other subjects.
+    # Keeping Cargo's success lets release-plz finish this crate's tag.
 fi

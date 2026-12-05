@@ -2,16 +2,17 @@
 # Stage the named archive only after checking the crates.io index checksum.
 set -euo pipefail
 
-usage='usage: sh/crate-subject.sh CRATE@VERSION DIRECTORY [SOURCE_COMMIT]'
+usage='usage: sh/crate-subject.sh CRATE@VERSION DIRECTORY [SOURCE_COMMIT PUBLISHER_DIGEST]'
 selection=${1:?$usage}
 directory=${2:?$usage}
 commit=${3:-}
+publisher=${4:-}
 name=${selection%%@*}
 version=${selection#*@}
-if [[ $# -lt 2 || $# -gt 3 || "$selection" != *@* ||
+if [[ ( $# != 2 && $# != 4 ) || "$selection" != *@* ||
     ! "$name" =~ ^[a-zA-Z0-9][a-zA-Z0-9_-]*$ ||
     ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ||
-    ( -n "$commit" && ! "$commit" =~ ^[0-9a-f]{40}$ ) ]]; then
+    ( $# == 4 && ( ! "$commit" =~ ^[0-9a-f]{40}$ || ! "$publisher" =~ ^[0-9a-f]{64}$ ) ) ]]; then
     echo "$usage" >&2
     exit 2
 fi
@@ -32,6 +33,10 @@ if ! expected=$(curl --disable --proto '=https' --fail --silent --show-error \
         map(select(.name == $name and .vers == $version)) |
         if length == 1 then .[0].cksum | select(test("^[0-9a-f]{64}$")) else empty end'); then
     echo "error: crates.io index has no usable checksum for $selection" >&2
+    exit 1
+fi
+if [[ -n "$publisher" && "$expected" != "$publisher" ]]; then
+    echo "error: crates.io checksum for $selection differs from the publisher's archive" >&2
     exit 1
 fi
 

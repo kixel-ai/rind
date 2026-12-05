@@ -1,12 +1,13 @@
 name: Release
+run-name: ${{ inputs.attest-only != '' && 'Attest existing crate' || 'Release' }}
 
 # Releases use the GitHub App token. Attestations use the scoped Actions token.
 permissions:
   contents: read
 
-# Only one release job can run at a time.
+# Serialize publishers. A verification dispatch must not displace a queued release.
 concurrency:
-  group: release
+  group: ${{ inputs.attest-only != '' && format('attest-only-{0}', github.run_id) || 'release' }}
   cancel-in-progress: false
 
 # release-plz opens a release PR from `main` and publishes once that PR merges
@@ -143,6 +144,18 @@ jobs:
           subject-path: ${{ runner.temp }}/release-crates/*.crate
           predicate-type: https://slsa.dev/provenance/v1
           predicate-path: ${{ runner.temp }}/crate-provenance.json
+
+      - name: Fail on missing crate attestations
+        if: ${{ !cancelled() && (steps.publish.outcome == 'success' || steps.publish.outcome == 'failure') }}
+        shell: bash
+        run: |
+          shopt -s nullglob
+          missing=("$RUNNER_TEMP/release-crates"/.missing.*)
+          if ((${#missing[@]})); then
+            cat -- "${missing[@]}"
+            echo "::error::One or more published crates lack verified attestation subjects"
+            exit 1
+          fi
 
       - name: Verify an already published crate
         if: inputs.attest-only != ''

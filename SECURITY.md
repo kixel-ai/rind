@@ -70,7 +70,8 @@ points scanners here.
   advisories, licenses, and sources.
 - **Provenance.** A release attests, through GitHub's artifact attestations
   (SLSA build provenance signed through Sigstore), the `.crate` files it
-  published to crates.io, pyrind's and pyrind-cryptography's files on PyPI,
+  published to crates.io after checking the registry archive against a
+  publisher-generated digest, pyrind's and pyrind-cryptography's files on PyPI,
   and rind-dart's and rind-openssl's prebuilt libraries on their GitHub
   releases. The first resolved dependency names the commit that started the
   run. A separate dependency, when present, names the artifact's source.

@@ -14,7 +14,7 @@ fi
 export FIXTURE=$2
 workflow="$scripts/../.github/workflows/release.yml"
 cd "$FIXTURE"
-mkdir sh bin registry
+mkdir sh bin registry packaged
 cp "$scripts"/{release,cargo-publish,crate-subject,crate-provenance,provenance,attest-existing-crate}.sh sh/
 git init -q --template=
 git add sh
@@ -41,13 +41,19 @@ archive() {
     jq -nc --arg sha1 "$RELEASE_COMMIT" --argjson dirty "$dirty" '{git: {$sha1, $dirty}}' \
         >"contents/$name-1.0.0/.cargo_vcs_info.json"
     tar -czf "registry/$name-1.0.0.crate" -C contents "$name-1.0.0"
+    cp "registry/$name-1.0.0.crate" packaged/
     digest=$(sha256sum <"registry/$name-1.0.0.crate")
     jq -nc --arg name "$name" --arg cksum "${digest%% *}" '{$name, vers: "1.0.0", $cksum}' >"registry/$name"
 }
-for name in clean manual indexed-late wrong-digest missing; do archive "$name" false; done
+for name in clean manual later-failure indexed-late wrong-digest missing substituted no-package; do archive "$name" false; done
 archive dirty true
 printf 'different bytes\n' >>registry/wrong-digest-1.0.0.crate
 rm registry/missing
+printf 'different bytes with the same source metadata\n' >contents/substituted-1.0.0/changed
+tar -czf registry/substituted-1.0.0.crate -C contents substituted-1.0.0
+sum=$(sha256sum <registry/substituted-1.0.0.crate)
+jq -c --arg digest "${sum%% *}" '.cksum = $digest' registry/substituted >registry/substitution
+mv registry/substitution registry/substituted
 
 cat >bin/cargo <<'SCRIPT'
 #!/usr/bin/env bash
@@ -55,18 +61,39 @@ set -euo pipefail
 [[ "${GITHUB_TOKEN:-synthetic-app}" == synthetic-app && ! -v CARGO_REGISTRY_TOKEN && ! -v ACTIONS_ID_TOKEN_REQUEST_TOKEN ]]
 case "$1" in
     metadata)
-        jq -nc '{packages: [("clean","manual","later-failure","indexed-late","wrong-digest","missing","dirty") |
+        jq -nc '{packages: [("clean","manual","later-failure","indexed-late","wrong-digest","missing","dirty","substituted","no-package") |
             {name: ., version: "1.0.0", publish: null}]}'
         ;;
-    publish)
-        for arg in "$@"; do [[ "$arg" != --dry-run ]] || exit 0; done
-        [[ "${4:-}" == --package && "${6:-}" == --registry && "${7:-}" == crates-io ]]
-        case "$5" in
+    package | publish)
+        command=$1
+        name=''
+        registry=''
+        shift
+        while (($#)); do
+            case "$1" in
+                --dry-run) exit 0 ;;
+                --package) name=$2; shift ;;
+                --registry) registry=$2; shift ;;
+            esac
+            shift
+        done
+        [[ "$registry" == crates-io && -n "$name" ]]
+        if [[ "$command" == package ]]; then
+            if [[ "$name" == no-package ]]; then
+                echo 'error: injected package failure' >&2
+                exit 1
+            fi
+            mkdir -p "$CARGO_TARGET_DIR/package"
+            cp "$FIXTURE/packaged/$name-1.0.0.crate" "$CARGO_TARGET_DIR/package/"
+            exit 0
+        fi
+        case "$name" in
             manual) echo 'error: crate version `1.0.0` is already uploaded' >&2; exit 101 ;;
             later-failure) echo 'error: registry rejected a later publish' >&2; exit 101 ;;
             indexed-late) echo 'error: index check failed after upload' >&2; exit 101 ;;
         esac
-        echo "$5" >>"$FIXTURE/cargo-success"
+        printf 'Uploading %s\n' "$name" >&2
+        echo "$name" >>"$FIXTURE/cargo-success"
         ;;
     *) exit 1 ;;
 esac
@@ -77,22 +104,35 @@ set -euo pipefail
 [[ "$2" == --git-token && "$3" == synthetic-app ]]
 [[ "$1" != release-pr ]] || exit 0
 [[ "$(git rev-parse HEAD)" == "$RELEASE_COMMIT" ]] || exit 0
+cargo_publish() {
+    "$CARGO" publish --color always --manifest-path Cargo.toml --package "$@"
+}
+publish_package() {
+    local name=$1 status=0
+    cargo_publish "$name" 2>"$FIXTURE/cargo-publish.log" || status=$?
+    cat "$FIXTURE/cargo-publish.log" >&2
+    if ((status == 101)) &&
+        grep -Fq 'crate version `1.0.0` is already uploaded' "$FIXTURE/cargo-publish.log"; then
+        return 0
+    fi
+    ((status == 0)) || return "$status"
+    # release-plz inspects stderr in addition to checking Cargo's exit code.
+    if grep -q 'error:' "$FIXTURE/cargo-publish.log"; then return 101; fi
+    grep -q Uploading "$FIXTURE/cargo-publish.log"
+    echo "$name" >>"$FIXTURE/tagged"
+}
 case "$ATTEMPT" in
     noop) ;;
     partial)
-        "$CARGO" publish --manifest-path Cargo.toml --package manual --dry-run
-        "$CARGO" publish --manifest-path Cargo.toml --package clean
-        "$CARGO" publish --manifest-path Cargo.toml --package later-failure
+        cargo_publish manual --dry-run
+        publish_package clean
+        publish_package later-failure
         ;;
-    manual)
-        # release-plz skips a concurrent upload when the registry reports
-        # that this exact version already exists.
-        status=0
-        "$CARGO" publish --manifest-path Cargo.toml --package manual 2>"$FIXTURE/manual-publish.log" || status=$?
-        [[ "$status" == 101 ]]
-        grep -Fq 'crate version `1.0.0` is already uploaded' "$FIXTURE/manual-publish.log"
+    mixed)
+        publish_package clean
+        publish_package wrong-digest
         ;;
-    *) "$CARGO" publish --manifest-path Cargo.toml --package "$ATTEMPT" ;;
+    *) publish_package "$ATTEMPT" ;;
 esac
 SCRIPT
 cat >bin/curl <<'SCRIPT'
@@ -139,11 +179,20 @@ jq -e '
     any(.[]; .id == "publish" and .["continue-on-error"] != true) and
     any(.[]; .name == "Attest published crates" and .["continue-on-error"] != true and
         (.if | contains("steps.crate-subjects.outputs.present") and contains("!cancelled()")) and
-        (.with["subject-path"] == "${{ runner.temp }}/release-crates/*.crate"))
+        (.with["subject-path"] == "${{ runner.temp }}/release-crates/*.crate")) and
+    any(.[]; .name == "Fail on missing crate attestations" and .["continue-on-error"] != true and
+        (.if | contains("steps.publish.outcome") and contains("failure") and contains("!cancelled()")))
 ' <<<"$steps" >/dev/null
 
+yq -r '.["run-name"]' "$workflow" | grep -Fq "Attest existing crate"
+yq -r '.concurrency.group' "$workflow" | grep -Fq "format('attest-only-{0}', github.run_id)"
+site_workflow="$scripts/../.github/workflows/site-deploy.yml"
+yq -r '.jobs.deploy.if' "$site_workflow" |
+    grep -Fq "github.event.workflow_run.display_title != 'Attest existing crate'"
+yq -e '(has("concurrency") | not) and .jobs.deploy.concurrency.group == "site-deploy"' "$site_workflow" >/dev/null
+
 simulate_release() {
-    local publish_status=0 attest_status=0
+    local publish_status=0 attest_status=0 missing_status=0
     mkdir -p "$RUNNER_TEMP"
     : >"$GITHUB_OUTPUT"
     run_step Release || publish_status=$?
@@ -153,8 +202,10 @@ simulate_release() {
         printf '%s\n' "$CRATE_SUBJECTS"/*.crate >"$FIXTURE/signer-input"
         attest_status=${SIGNER_EXIT:-0}
     fi
+    run_step 'Fail on missing crate attestations' || missing_status=$?
     ((publish_status == 0)) || return "$publish_status"
-    return "$attest_status"
+    ((attest_status == 0)) || return "$attest_status"
+    return "$missing_status"
 }
 
 status=0
@@ -171,18 +222,31 @@ jq -e --arg run "$GITHUB_SHA" --arg commit "$RELEASE_COMMIT" '
 jq -e --arg commit "$RELEASE_COMMIT" '.buildDefinition.externalParameters.crateSources ==
     {"clean-1.0.0.crate": $commit}' "$RUNNER_TEMP/crate-provenance.json" >/dev/null
 
-for attempt in noop manual indexed-late wrong-digest missing dirty; do
+for attempt in noop manual indexed-late wrong-digest missing dirty substituted no-package; do
     rm -r -- "$RUNNER_TEMP"
-    rm -f -- signer-input
+    rm -f -- signer-input tagged
     status=0
     ATTEMPT="$attempt" simulate_release 2>"$attempt.log" || status=$?
     case "$attempt" in
-        noop | manual) [[ "$status" == 0 ]] ;;
-        indexed-late) [[ "$status" == 101 ]] ;;
-        *) [[ "$status" == 1 ]]; grep -Fq "could not prepare its attestation" "$attempt.log" ;;
+        noop | manual) [[ "$status" == 0 && ! -e tagged ]] ;;
+        indexed-late) [[ "$status" == 101 && ! -e tagged ]] ;;
+        *)
+            [[ "$status" == 1 && "$(cat tagged)" == "$attempt" ]]
+            grep -qx completed=true "$GITHUB_OUTPUT"
+            grep -Fq "could not prepare its attestation" "$attempt.log"
+            ;;
     esac
     [[ ! -e signer-input && ! -s "$RUNNER_TEMP/crate-provenance.json" ]]
 done
+
+rm -r -- "$RUNNER_TEMP"
+rm -f -- tagged
+status=0
+ATTEMPT=mixed simulate_release >mixed.log 2>&1 || status=$?
+[[ "$status" == 1 && "$(cat tagged)" == $'clean\nwrong-digest' ]]
+[[ "$(cat signer-input)" == "$CRATE_SUBJECTS/clean-1.0.0.crate" ]]
+grep -qx completed=true "$GITHUB_OUTPUT"
+grep -Fq 'lack verified attestation subjects' mixed.log
 
 rm -r -- "$RUNNER_TEMP"
 status=0
