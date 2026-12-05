@@ -301,7 +301,7 @@ Hand-written arithmetic no proof covers, by where it came from:
   integer and NEON ChaCha20 (proven correct
   for rind's in-place calls), its SHA-256 (functional and constant-time
   proofs on every tier), its NEON SHA-384/512, its AES and GHASH with the
-  crypto extension (proven correct, not yet constant-time, with its
+  crypto extension (functional and constant-time proofs, with its
   decryption proven only against AESD and AESIMC rounds that no proof yet
   shows invert the cipher), and BoringSSL's NEON
   X25519. Vectors and fuzzing reach each on its tier; aws-lc-rs, which runs
