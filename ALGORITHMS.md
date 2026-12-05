@@ -935,7 +935,9 @@ inverse, pointwise multiplication, reduction, decomposition, hints, norm
 checks, and unpacking. There [`proofs/`](proofs/README.md) proves the
 construction against FIPS 204 in Lean for all three parameter sets, from
 the API down to those routines: key generation, signing, loading an expanded
-private key, and verification.
+private key, and verification, through the one-shot `KeyPair::sign` and
+`PublicKey::verify`; the streaming `Signer` and `Verifier`, which hash `μ`
+incrementally, are not proven.
 
 x86_64 CPUs without AVX2, armv7, and the portable backend run a Rust port of
 mldsa-native's portable C arithmetic instead. Its NTT walks each layer

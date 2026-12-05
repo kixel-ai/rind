@@ -248,7 +248,9 @@ theorem sign_44 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, lo
 /-! ## What a returned signature is, without termination
 
 The theorems above assume bounds within which every loop finishes. Those below
-assume none: whenever `KeyPair::sign` returns a signature, some bounds make
+assume only that `ExpandA` finishes on the key's `ρ`, which `keyGen_expandA`
+and `from_secret_key_*_returns` supply: whenever `KeyPair::sign` returns a
+signature, some `SampleInBall` and signing-loop bounds make
 `ML-DSA.Sign_internal` return it. -/
 
 /-- `P.sign`, as `p_sign_spec`, whenever it returns a signature: given that

@@ -615,8 +615,9 @@ theorem sign_mu_87 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g,
 /-! ## What a returned signature is, without termination
 
 The theorems above assume bounds within which every loop finishes. Those below
-assume none: whenever rind returns a signature, some bounds make
-`ML-DSA.Sign_internal` return it. -/
+assume one only for `ExpandA`, which key generation and loading supply:
+whenever rind returns a signature, some `SampleInBall` and signing-loop bounds
+make `ML-DSA.Sign_internal` return it. -/
 
 theorem ballLoop_append (τ : ℕ) (hb : Array Bool) : ∀ (l l' : List Byte) (c x : IPoly) (i : ℕ),
     ballLoop τ hb c i l = some x → ballLoop τ hb c i (l ++ l') = some x := by
