@@ -125,7 +125,7 @@ jobs:
   # ARM detection has no variable to deny, so its build fixes its
   # capabilities to NEON alone with `OPENSSL_STATIC_ARMCAP`; on x86_64, what Sandy Bridge lacks: AVX2,
   # BMI1 and BMI2, ADX, the SHA extensions, AVX-512, VAES, and VPCLMULQDQ.
-  # One x86_64 row denies only AVX-512 IFMA, so RSA signing and
+  # One x86_64 row denies only AVX-512 IFMA, so RSA signing, verification and
   # ChaCha20-Poly1305 take the path of CPUs without it, such as Zen 3 and
   # Intel's client cores, whichever CPU the runner draws; an A/B of either
   # reads it. Another denies all of
@@ -188,7 +188,7 @@ jobs:
             # row: a runner may draw a CPU with IFMA, so only this row times
             # the same path every run.
             cpu: no-ifma
-            benches: --bench rsa_priv --bench chacha20poly1305 --bench xchacha20poly1305
+            benches: --bench rsa_priv --bench rsa_pub --bench chacha20poly1305 --bench xchacha20poly1305
           - target: x86_64-unknown-linux-gnu
             runner: ubuntu-24.04
             personality: linux64
