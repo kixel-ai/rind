@@ -1087,7 +1087,10 @@ fn shift_in_word_mod(u: &mut [u64], w: u64, d: &[u64], v: u64) {
     // too large: a failing one bounds it by the quotient of the top three
     // words by d's top two, and a passing one shows it above that. D3
     // repeats the test only to skip adding back, which this always does.
-    let over = borrow_u128((rem << 64) | u128::from(u0), u128::from(q).wrapping_mul(u128::from(d0)));
+    let over = borrow_u128(
+        (rem << 64) | u128::from(u0),
+        u128::from(q).wrapping_mul(u128::from(d0)),
+    );
     q = q.wrapping_sub(over & low::ct::is_zero((rem >> 64) as u64));
 
     // (u2, u) -= q * d, then add d back if that went negative.
