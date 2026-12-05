@@ -23,7 +23,11 @@ and `colV_rows` and `diagV_rows` turn the rows into RFC 8439's rounds.
 The short paths' loops of rounds are proven here: ten double rounds on three
 blocks with SSE4.1 (`upTo128Rounds_loop`), as seal's and open's first 128
 bytes take them, and on four or six with AVX2 (`upTo192Rounds_loop`,
-`upTo320Rounds_loop`), as their first 192 and 320 bytes do.
+`upTo320Rounds_loop`), as their first 192 and 320 bytes do. Each leaves
+`innerBlock^[10]` of every block's state in its rows (`rows_*_iter`), and
+changes no other vector register but the scratch, no general-purpose
+register but `r10`, and no memory (`xmm_upTo128RoundsOut_iter`,
+`vec_*_iter`, `frame_iter`).
 -/
 
 namespace rind.x86_64.chacha20poly1305asm
@@ -602,5 +606,47 @@ theorem vec_upTo320RoundsOut (g : VG.X86_64.State) (r : XReg)
   obtain ⟨h0, h1, h2, h3, h4, h5, h6, h8, h9, h10, h12, h13, h14⟩ := hr
   simp only [upTo320RoundsOut, xmm_decR, ymmHi_decR, xmm_halfOutY, ymmHi_halfOutY, halfX, h0, h1, h2, h3, h4, h5,
     h6, h8, h9, h10, h12, h13, h14, ↓reduceIte, and_self]
+
+section
+variable (g : VG.X86_64.State)
+@[simp] theorem gpr_novec : (novec g).gpr = g.gpr := rfl
+@[simp] theorem mem_novec : (novec g).mem = g.mem := rfl
+@[simp] theorem syms_novec : (novec g).syms = g.syms := rfl
+@[simp] theorem syms_decR (d : Reg) : (decR g d).syms = g.syms := rfl
+end
+
+/-- Rounds that are `dec r10` but for the vector registers, run `j` times,
+change no general-purpose register but `r10`, and no memory or static. -/
+theorem frame_iter {f : VG.X86_64.State → VG.X86_64.State} (hf : ∀ g, novec (f g) = decR (novec g) .r10)
+    (j : Nat) (g : VG.X86_64.State) (r : Reg) (hr : r ≠ .r10) :
+    (f^[j] g).gpr r = g.gpr r ∧ (f^[j] g).mem = g.mem ∧ (f^[j] g).syms = g.syms := by
+  refine ⟨iter_eq_of (fun g => g.gpr r) (fun g => ?_) j g, iter_eq_of (·.mem) (fun g => ?_) j g,
+    iter_eq_of (·.syms) (fun g => ?_) j g⟩
+  · simpa only [gpr_novec, gpr_decR, hr, ↓reduceIte] using congrArg (fun x => x.gpr r) (hf g)
+  · simpa only [mem_novec, mem_decR] using congrArg (·.mem) (hf g)
+  · simpa only [syms_novec, syms_decR] using congrArg (·.syms) (hf g)
+
+/-- The SSE4.1 rounds, run `j` times, change no `xmm` register but the three
+blocks' rows and the scratch. -/
+theorem xmm_upTo128RoundsOut_iter (j : Nat) (g : VG.X86_64.State) (r : XReg)
+    (hr : r ∉ [XReg.xmm0, .xmm1, .xmm2, .xmm3, .xmm4, .xmm5, .xmm6, .xmm8, .xmm9, .xmm10, .xmm12, .xmm13, .xmm14]) :
+    (upTo128RoundsOut^[j] g).xmm r = g.xmm r :=
+  iter_eq_of (fun g => g.xmm r) (fun g => xmm_upTo128RoundsOut g r hr) j g
+
+/-- The AVX2 rounds on four blocks, run `j` times, change no `ymm` register
+but their rows and the scratch. -/
+theorem vec_upTo192RoundsOut_iter (j : Nat) (g : VG.X86_64.State) (r : XReg)
+    (hr : r ∉ [XReg.xmm0, .xmm1, .xmm3, .xmm4, .xmm5, .xmm8, .xmm9, .xmm12, .xmm13]) :
+    (upTo192RoundsOut^[j] g).xmm r = g.xmm r ∧ (upTo192RoundsOut^[j] g).ymmHi r = g.ymmHi r :=
+  ⟨iter_eq_of (fun g => g.xmm r) (fun g => (vec_upTo192RoundsOut g r hr).1) j g,
+    iter_eq_of (fun g => g.ymmHi r) (fun g => (vec_upTo192RoundsOut g r hr).2) j g⟩
+
+/-- The AVX2 rounds on six blocks, run `j` times, change no `ymm` register
+but their rows and the scratch. -/
+theorem vec_upTo320RoundsOut_iter (j : Nat) (g : VG.X86_64.State) (r : XReg)
+    (hr : r ∉ [XReg.xmm0, .xmm1, .xmm2, .xmm3, .xmm4, .xmm5, .xmm6, .xmm8, .xmm9, .xmm10, .xmm12, .xmm13, .xmm14]) :
+    (upTo320RoundsOut^[j] g).xmm r = g.xmm r ∧ (upTo320RoundsOut^[j] g).ymmHi r = g.ymmHi r :=
+  ⟨iter_eq_of (fun g => g.xmm r) (fun g => (vec_upTo320RoundsOut g r hr).1) j g,
+    iter_eq_of (fun g => g.ymmHi r) (fun g => (vec_upTo320RoundsOut g r hr).2) j g⟩
 
 end rind.x86_64.chacha20poly1305asm

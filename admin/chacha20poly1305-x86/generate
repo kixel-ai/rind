@@ -16,9 +16,10 @@ registers, and the multiply-and-reduce, `PolyHashAd.mul` or `polyMulx`. The
 multiplies aws-lc spreads among ChaCha20's rounds stay unnamed. They name
 ChaCha20's rounds the same way, by the registers each takes: the column
 and diagonal rounds of one block, `colSse` and `diagSse`, or of two in a
-`ymm` register's lanes, `colAvx2` and `diagAvx2`. The four-block rounds of
-the main loops, which interleave their blocks an instruction at a time,
-stay unnamed.
+`ymm` register's lanes, `colAvx2` and `diagAvx2`. The rounds of the main
+loops and the AVX2 512-byte tails, which interleave four register groups
+(four blocks with SSE4.1, eight with AVX2) an instruction at a time, stay
+unnamed.
 
 `admin/regenerate` runs it after `admin/import-aws-lc`, and fails if any
 output differs from the committed one. Each tree restates aws-lc's jumps and
@@ -164,6 +165,9 @@ def lean_params(name, header):
     return m.group(1).split(), [t.strip().rstrip(',') for t in m.group(2).split('\n')]
 
 
+# The Lean definitions the programs are written in, which the output copies
+# and the parts below are read from.
+HELPERS = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'helpers.lean')).read()
 # Poly1305's parts that are fixed lists, as the Lean programs name them:
 # the multiply-and-reduce in its two forms, `mul`, as `poly_hash_ad_internal`
 # and the SSE4.1 halves run it, and `mulx`, as the AVX2 halves mostly do; and
@@ -172,11 +176,9 @@ def lean_params(name, header):
 POLY_HASH_AD = open(os.path.join(ROOT, 'proofs/verified-garbage/RindIsa/X86_64/PolyHashAd.lean')).read()
 POLY_PARTS = [
     (lean_list('mul', POLY_HASH_AD), 'PolyHashAd.mul'),
-    (lean_list('polyMulx', open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'helpers.lean')).read()),
-     'polyMulx'),
+    (lean_list('polyMulx', HELPERS), 'polyMulx'),
     (lean_list('addTail', POLY_HASH_AD), 'PolyHashAd.addTail'),
 ]
-HELPERS = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'helpers.lean')).read()
 # ChaCha20's rounds, which take their registers as parameters: each is
 # named where its terms appear with registers in place of the parameters,
 # the same register for each use of one.
@@ -205,7 +207,9 @@ def round_part(terms, i, params, part):
         if not m:
             return None
         env.update(m.groupdict())
-    return [env[p] for p in params]
+    rs = [env[p] for p in params]
+    # The proofs run each part for distinct registers only.
+    return rs if len(set(rs)) == len(rs) else None
 
 
 # How many copies of each part `segments` named, which `main` checks: a part
@@ -876,13 +880,12 @@ def main(asm_dir, lean_path):
     with open(lean_path, 'w') as f:
         f.write(LEAN_HEADER)
         f.write(f'def consts : List (BitVec 64) :=\n  [{rows}]\n\n')
-        f.write(LEAN_HELPERS)
+        f.write(HELPERS)
         f.write('\n'.join(lean_progs))
         f.write('\nend Rind.X86_64.ChaCha20Poly1305\n')
 
 
 LEAN_HEADER = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'header.lean')).read()
-LEAN_HELPERS = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'helpers.lean')).read()
 
 if __name__ == '__main__':
     if len(sys.argv) != 1:

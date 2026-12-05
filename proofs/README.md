@@ -1257,8 +1257,9 @@ none, do not.
   double round wherever the programs run them on blocks one at a time, with
   their registers as parameters: `colSse` and `diagSse` on one block's rows
   in four `xmm` registers, and `colAvx2` and `diagAvx2` on two blocks', one
-  in each 128-bit lane of four `ymm` registers. The main loops' rounds on
-  four blocks, which interleave their blocks and Poly1305 an instruction at
+  in each 128-bit lane of four `ymm` registers. The rounds of the main
+  loops and the AVX2 512-byte tails, which interleave four register groups
+  (four blocks with SSE4.1, eight with AVX2) and Poly1305 an instruction at
   a time, stay unnamed. `ChaCha20Poly1305Lanes` states the quarter round on
   four rows as VG's `paddd`, `pxor`, `pshufb`, `pslld`, and `psrld` compute
   it (`qrV`), the masks and the shift pairs rotating each 32-bit word
@@ -1271,7 +1272,8 @@ none, do not.
   AVX2, as seal and open take their first 128, 192, and 320 bytes
   (`upTo128Rounds_loop`, `upTo192Rounds_loop`, `upTo320Rounds_loop`): each
   leaves `innerBlock^[10]` of every block in its rows (`rows_*_iter`) and
-  changes no other register but `r10` and the scratch. They assume the
+  changes no other vector register but the scratch, no general-purpose
+  register but `r10`, and no memory (`vec_*_iter`, `frame_iter`). They assume the
   constants' `pshufb` masks readable at their addresses (`Masks`,
   `MasksY`), which the whole program's proof will discharge from the static.
 
