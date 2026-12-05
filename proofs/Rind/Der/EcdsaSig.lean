@@ -1,7 +1,9 @@
-import Rind.Der.Funs
-import Rind.Spec
-import Rind.Bytes
-import Mathlib.Data.Nat.Digits.Lemmas
+module
+public import Rind.Der.Funs
+public import Rind.Spec
+public import Rind.Bytes
+public import Mathlib.Data.Nat.Digits.Lemmas
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 
 /-!
@@ -278,7 +280,6 @@ theorem write_tail_spec (out v : Slice U8) (h : v.length ≤ out.length) :
         x.2.val = List.replicate (out.length - v.length) 0#u8 ++ v.val ⦄ := by
   step*
   · simp [core.clone.impls.CloneU8.clone]
-  · simp only [Slice.len_val] at *; omega
   · simp only [Slice.len_val] at *
     have hl : suf.length = v.length := by omega
     subst suf1_post

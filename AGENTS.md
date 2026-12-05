@@ -1,4 +1,4 @@
-rind is a pure-Rust cryptography library for [MoQ](https://github.com/moq-dev/moq), derived from [graviola](https://github.com/ctz/graviola), which it no longer tracks.
+rind is a fast, formally verified cryptography library for [MoQ](https://github.com/moq-dev/moq), derived from [graviola](https://github.com/ctz/graviola), which it no longer tracks.
 This one Rust workspace holds the `rind` library, its `rind-<consumer>` adapter crates, and unpublished support crates such as the `rind-fips` module.
 [ARCHITECTURE.md](ARCHITECTURE.md) covers the `low`/`mid`/`high` layering, [PLATFORMS.md](PLATFORMS.md) the CPU requirements, and [CONTRIBUTING.md](CONTRIBUTING.md) how to run the tests.
 
@@ -18,12 +18,14 @@ This one Rust workspace holds the `rind` library, its `rind-<consumer>` adapter 
   Wipe keyed state and private-key-derived heap scratch before freeing, through `low::zeroise` or `low::zeroise_value`. Wipe nothing else (digest contexts, plaintexts, stack temporaries, other scratch, copies inside a call): safe Rust cannot read them, so it costs speed for nothing. Keep a wipe an imported proven routine builds in, since editing it would void the proof.
 - `rind-fips` also wipes the SSPs that live only inside a call, by zeroing each service's stack and every heap block it frees.
 - Benchmark performance-sensitive changes against aws-lc-rs. A dispatched `bench`, `ctgrind`, or `prove` run names only the targets, jobs, and matrix rows the change reaches in its `benches` or `jobs` input (see `sh/select-jobs.sh`); without one it runs everything.
-- An adapter for a third-party crate lives in its own `rind-<consumer>` crate, so its major bumps never force one in `rind`. It offers exactly the API of the provider its upstream ships, adding nothing; its README lists what rind cannot back. A divergence is a bug, fixed in a patch release.
+- When designing or reviewing a third-party adapter, follow the [adapter rules](.claude/rules/adapters.md).
 
 # Development
 
 PRs target `main`.
 
 Agents may post in the kixel-ai, kixelated, and moq-dev orgs; anywhere else, ask the maintainer first, with no standing approval.
+
+Fork or patch upstreams instead of waiting on them ([CONTRIBUTING.md](CONTRIBUTING.md#upstream)); only adapters wait. Report generic bugs upstream, but never file feature requests or pull requests to unblock rind.
 
 Quests: before any work, run `quest context` and follow it, unless this session already holds its rules.
