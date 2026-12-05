@@ -900,6 +900,184 @@ theorem expand_a_spec (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) {X PK SK Sig
     Nat.add_mul_div_right _ _ hLv.1, Nat.add_mul_mod_self_right, Nat.div_eq_of_lt hj, Nat.zero_add,
     Nat.mod_eq_of_lt hj]
 
+/-! ## What `expand_a` returns, without termination -/
+
+/-- A longer output has at least as many candidates. -/
+theorem accB_mono (M : List Byte) (a b : ℕ) (ha : a % 3 = 0) (hab : a ≤ b) :
+    (accB (rind.spec.shake128 M a)).length ≤ (accB (rind.spec.shake128 M b)).length := by
+  rw [← accB_extend M a b ha hab, List.length_append]
+  omega
+
+/-- If the squeezing loop returns, every lane holds 256 candidates of some
+whole number of 3-byte groups of output. -/
+theorem fill_loop_dspec (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (M : ℕ → List Byte)
+    (done1 count : Usize) (hcount : 1 ≤ count.val ∧ count.val ≤ 8) (len : ℕ) (hlen : done1.val + count.val ≤ len) :
+    ∀ (m : ℕ) (a : Slice Coeffs) (xof : mid.sha3.Shake8x 168#usize) (filled : Std.Array Usize 8#usize),
+      a.length = len → xof.lanes.val = count.val → Squeezing8 xof M (5 + m) →
+      (∀ n < count.val, Lane (M n) (840 + 168 * m) (a.val[done1.val + n]!) (filled.val[n]!)) →
+      mid.mldsa.expand_a_loop0_loop2 a done1 count xof filled ⦃ r => r.length = len ∧ ∃ c, c % 3 = 0 ∧
+        ∀ n < count.val, 256 ≤ (accB (rind.spec.shake128 (M n) c)).length ⦄div := by
+  intro m a xof filled hal hxl hx hl
+  unfold mid.mldsa.expand_a_loop0_loop2
+  refine loop_dspec (fun (x : Slice Coeffs × mid.sha3.Shake8x 168#usize × Std.Array Usize 8#usize) =>
+      ∃ m, x.1.length = len ∧ x.2.1.lanes.val = count.val ∧ Squeezing8 x.2.1 M (5 + m) ∧
+      ∀ n < count.val, Lane (M n) (840 + 168 * m) (x.1.val[done1.val + n]!) (x.2.2.val[n]!)) _ _ ?_
+    (a, xof, filled) ⟨m, hal, hxl, hx, hl⟩
+  rintro ⟨a, xof, filled⟩ ⟨m, hal, hxl, hx, hl⟩
+  simp only at hal hxl hx hl ⊢
+  unfold mid.mldsa.expand_a_loop0_loop2.body
+  simp only [Array.index_SliceIndexRangeToUsizeSlice]
+  step with core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := count } filled.to_slice
+    (by show count.val ≤ filled.to_slice.val.length; rw [Std.Array.val_to_slice, filled.property]; scalar_tac)
+    as ⟨s, hs, hsl⟩
+  have hfl : filled.val.length = 8 := filled.property
+  have hsv : ∀ n < count.val, s.val[n]! = filled.val[n]! := by
+    intro n hn
+    rw [hs, Std.Array.val_to_slice, List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩, Nat.zero_add]
+  step with all_filled_spec s as ⟨b, hb⟩
+  split_ifs with hbt
+  · simp only [WP.dspec_ok]
+    have hall := hb.1 hbt
+    refine ⟨hal, 840 + 168 * m, by omega, fun n hn => ?_⟩
+    have hf : 256 ≤ (filled.val[n]!).val := by
+      rw [← hsv n hn]
+      exact hall n (by rw [hsl]; exact hn)
+    have h1 := (hl n hn).1
+    omega
+  · step with shake8x_squeeze_spec h (N := 168#usize) (by decide) (by decide) xof M (5 + m) hx _ as ⟨xof1, block1, hx1l, hx1, hblk⟩
+    step with block_loop_spec havx M done1 count (840 + 168 * m) (by omega) hcount.2 block1
+      (fun n hn => by
+        rw [hblk n (by omega)]
+        show _ = (sponge 168 shakePad (M n) _).drop _
+        congr 2 <;> ring)
+      a (by omega) filled hl as ⟨a2, filled1, ha2l, ha2u, ha2⟩
+    refine (WP.dspec_ok _).mpr ⟨m + 1, by rw [ha2l, hal], by rw [hx1l, hxl],
+      by rw [show 5 + (m + 1) = 5 + m + 168 / 168 by omega]; exact hx1,
+      fun n hn => by rw [show 840 + 168 * (m + 1) = 840 + 168 * m + 168 by ring]; exact ha2 n hn⟩
+
+/-- If the batch loop returns, each entry's `RejNTTPoly` loop finishes within
+some whole number of 3-byte groups of output. -/
+theorem batches_dspec (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (rho : Std.Array U8 32#usize) (l total : Usize)
+    (hl : 0 < l.val) (htot : total.val ≤ 64) :
+    ∀ (a : Slice Coeffs), a.length = total.val →
+      mid.mldsa.expand_a_loop0 rho a l total 0#usize ⦃ r => r.length = total.val ∧ ∃ B, B % 3 = 0 ∧
+        ∀ idx < total.val, 256 ≤ (accB (rind.spec.shake128 (seed (bv rho.val) l.val idx) B)).length ⦄div := by
+  intro a hal
+  unfold mid.mldsa.expand_a_loop0
+  refine loop_dspec (fun (x : Slice Coeffs × Usize) => x.1.length = total.val ∧ x.2.val ≤ total.val ∧
+      ∃ B, B % 3 = 0 ∧ ∀ idx < x.2.val, 256 ≤ (accB (rind.spec.shake128 (seed (bv rho.val) l.val idx) B)).length)
+    _ _ ?_ (a, 0#usize) ⟨hal, by simp, 0, rfl, fun idx hidx => by simp at hidx⟩
+  rintro ⟨a, done1⟩ ⟨hal, hd, B, hB3, hinv⟩
+  simp only at hal hd hinv ⊢
+  unfold mid.mldsa.expand_a_loop0.body
+  split_ifs with hlt
+  · step as ⟨i, hi⟩
+    have hcnt : (if i < 8#usize then ok i else ok 8#usize) ⦃ x => x.val = min i.val 8 ⦄ := by
+      split_ifs with h8
+      · simp only [WP.spec_ok]
+        have : i.val < 8 := h8
+        omega
+      · simp only [WP.spec_ok]
+        have : ¬ i.val < 8 := h8
+        scalar_tac
+    apply WP.dspec_bind (WP.spec_dspec _ _ _ hcnt)
+    intro count hcount
+    have hc1 : 1 ≤ count.val ∧ count.val ≤ 8 := by
+      have : done1.val < total.val := hlt
+      omega
+    step with seeds_loop_spec rho l total done1 hl hlt htot { start := 0#usize, «end» := 8#usize } rfl rfl _
+      as ⟨seeds1, hseeds⟩
+    step with core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := count } seeds1.to_slice
+      (by show count.val ≤ seeds1.to_slice.val.length; rw [Std.Array.val_to_slice, seeds1.property]; scalar_tac)
+      as ⟨s, hs, hsl⟩
+    have hsv : ∀ j < count.val, s.val[j]! = seeds1.val[j]! := by
+      intro j hj
+      rw [hs, Std.Array.val_to_slice, List.getElem!_slice _ _ _ _ ⟨by rw [seeds1.property]; scalar_tac, by omega⟩,
+        Nat.zero_add]
+    have hMs : ∀ j < count.val, bv (s.val[j]!).val = seed (bv rho.val) l.val (done1.val + j) := by
+      intro j hj
+      rw [hsv j hj, hseeds j (by omega) (by have : done1.val < total.val := hlt; omega)]
+    step with shake8x_new_spec 168#usize (by decide) (LEN := 34#usize) (by decide) s
+      ⟨by rw [hsl]; exact hc1.1, by rw [hsl]; exact hc1.2⟩ as ⟨xof, hxl, hx⟩
+    step with shake8x_squeeze_spec h (N := 840#usize) (by decide) (by decide) xof _ 0 hx _
+      as ⟨xof1, buf1, hx1l, hx1, hbuf⟩
+    step with first_loop_spec havx (fun j => bv (s.val[j]!).val) done1 count hc1.2 buf1
+      (fun n hn => by rw [hbuf n (by rw [hxl, hsl]; exact hn)]; rfl) a (by omega) _
+      as ⟨a3, filled1, ha3l, ha3u, ha3⟩
+    step with fill_loop_dspec havx h (fun j => bv (s.val[j]!).val) done1 count hc1 a3.length (by omega)
+      0 a3 xof1 filled1 rfl (by rw [hx1l, hxl, hsl]) (by simpa using hx1) (fun n hn => by simpa using ha3 n hn)
+      as ⟨a4, ha4l, c, hc3, hfull⟩
+    step with unpack_loop_spec havx a4 done1 count (by omega) as ⟨a5, ha5l, ha5u, ha5⟩
+    step as ⟨done2, hdone2⟩
+    apply (WP.dspec_ok _).mpr
+    dsimp only
+    refine ⟨by rw [ha5l, ha4l, ha3l, hal], by omega, max B c, by omega, fun idx hidx => ?_⟩
+    by_cases hlo : idx < done1.val
+    · exact le_trans (hinv idx hlo) (accB_mono _ _ _ hB3 (le_max_left _ _))
+    · have hf := hfull (idx - done1.val) (by omega)
+      rw [hMs _ (by omega), show done1.val + (idx - done1.val) = idx by omega] at hf
+      exact le_trans hf (accB_mono _ _ _ hc3 (le_max_right _ _))
+  · simp only [WP.dspec_ok]
+    have : done1.val = total.val := by
+      have : ¬ done1.val < total.val := hlt
+      omega
+    rw [this] at hinv
+    exact ⟨hal, B, hB3, hinv⟩
+
+/-- If `expand_a` returns, each entry's `RejNTTPoly` loop finishes within some
+bound on the SHAKE128 output. -/
+theorem expand_a_dspec (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) {X PK SK Sig : Type}
+    (P : mid.mldsa.Params X PK SK Sig) (K L : Usize)
+    (hK : P.K = ok K) (hL : P.L = ok L) (hKv : K.val ≤ 8) (hLv : 0 < L.val ∧ L.val ≤ 8)
+    (rho : Std.Array U8 32#usize) (a : Slice Coeffs) (ha : a.length = K.val * L.val) :
+    mid.mldsa.expand_a P rho a ⦃ r => r.length = a.length ∧ ∃ B, ∀ idx < K.val * L.val,
+      256 ≤ (accB (rind.spec.shake128 (seed (bv rho.val) L.val idx) B)).length ⦄div := by
+  have htot : K.val * L.val ≤ 64 := by
+    have := Nat.mul_le_mul hKv hLv.2
+    omega
+  unfold mid.mldsa.expand_a
+  simp only [hK, hL, bind_ok]
+  step as ⟨total, htotal⟩
+  step with batches_dspec havx h rho L total hLv.1 (by rw [htotal]; exact htot) a (by rw [ha, htotal])
+    as ⟨r, hrl, B, hB3, hr⟩
+  exact ⟨by rw [hrl, htotal, ha], B, fun idx hidx => hr idx (by rw [htotal]; exact hidx)⟩
+
+/-- An `Option` `mapM` of a function defined on every element succeeds. -/
+theorem mapM_isSome {α β : Type} (f : α → Option β) :
+    ∀ (l : List α), (∀ x ∈ l, (f x).isSome) → ∃ r, l.mapM f = some r
+  | [], _ => ⟨[], rfl⟩
+  | x :: l, h => by
+    obtain ⟨y, hy⟩ := Option.isSome_iff_exists.1 (h x List.mem_cons_self)
+    obtain ⟨ys, hys⟩ := mapM_isSome f l (fun z hz => h z (List.mem_cons_of_mem _ hz))
+    exact ⟨y :: ys, by simp [List.mapM_cons, hy, hys]⟩
+
+/-- `ExpandA` finishes within a bound under which each entry's `RejNTTPoly`
+loop sees 256 candidates. -/
+theorem expandA_of_full (p : Params) (b : Bounds) (rho : List Byte) (hl : 0 < p.ℓ)
+    (hf : ∀ idx < p.k * p.ℓ, 256 ≤ (accB (rind.spec.shake128 (seed rho p.ℓ idx) b.rejNTT)).length) :
+    ∃ Ahat, expandA p b rho = some Ahat := by
+  unfold expandA
+  refine mapM_isSome _ _ fun i hi => ?_
+  rw [List.mem_range] at hi
+  have hall : ∀ j ∈ List.range p.ℓ,
+      (rejNTTPoly b.rejNTT (rho ++ integerToBytes j 1 ++ integerToBytes i 1)).isSome := by
+    intro j hj
+    rw [List.mem_range] at hj
+    have hidx : i * p.ℓ + j < p.k * p.ℓ := by
+      have : (i + 1) * p.ℓ ≤ p.k * p.ℓ := Nat.mul_le_mul_right _ (by omega)
+      rw [Nat.add_mul, Nat.one_mul] at this
+      omega
+    have h256 := hf _ hidx
+    rw [seed_eq, Nat.add_comm (i * p.ℓ) j, Nat.add_mul_div_right _ _ hl, Nat.add_mul_mod_self_right,
+      Nat.div_eq_of_lt hj, Nat.zero_add, Nat.mod_eq_of_lt hj] at h256
+    unfold rejNTTPoly
+    rw [G, rind.spec.vgSha3.shake128_eq_vg, rejNTTLoop_eq _ [] (by simp), List.nil_append]
+    simp only [accB, List.length_map, List.append_assoc] at h256
+    simp [List.append_assoc, h256]
+  obtain ⟨r, hr⟩ := mapM_isSome _ _ hall
+  rw [hr]
+  rfl
+
 end MlDsaExpand
 
 end rind.x86_64

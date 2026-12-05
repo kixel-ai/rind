@@ -1423,6 +1423,128 @@ theorem attempt_rust_spec (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) {X PK SK
     exact ⟨hscr w01 hw01l, hsig1l,
       ⟨fun h => absurd h (by simp), fun h => absurd (hacc.mpr h.1) hacct⟩, fun h => absurd h (by simp)⟩
 
+set_option maxHeartbeats 8000000 in
+/-- One attempt does not return when its `SampleInBall` finishes within no
+bound. -/
+theorem attempt_diverges (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
+    (K L ZP CT OM W1P TAU : Usize) (G2 : I32) (bits : U32)
+    (hK : P.K = ok K) (hL : P.L = ok L) (hZ : P.Z_PACKED = ok ZP) (hCT : P.CTILDE_LEN = ok CT)
+    (hW1P : P.W1_PACKED = ok W1P) (hG2 : P.GAMMA2 = ok G2) (hT : P.TAU = ok TAU)
+    (hbits : P.GAMMA1_BITS = ok bits) (γ Bw : ℕ) (hγ : (γ : ℤ) = G2.val)
+    (hγv : (γ = 95232 ∧ W1P.val = 192 ∧ Bw = 43) ∨ (γ = 261888 ∧ W1P.val = 128 ∧ Bw = 15))
+    (hbv : bits.val = 17 ∨ bits.val = 19) (hZP : ZP.val = 32 * (bits.val + 1))
+    (hLv : L.val = 4 ∨ L.val = 5 ∨ L.val = 7) (hKv : K.val ≤ 8) (hKW : K.val * W1P.val ≤ 1024)
+    (hCTv : CT.val ≤ 64) (hTv : TAU.val ≤ 256)
+    (p : Params) (hpl : p.ℓ = L.val) (hpγ1 : p.γ₁ = 2 ^ bits.val)
+    (expanded : Slice Coeffs) (hel : K.val * L.val + L.val + K.val + K.val ≤ expanded.length)
+    (Ahat : List (List Poly)) (hAl : ∀ i < K.val, (Ahat[i]!).length = L.val)
+    (hA : ∀ i < K.val, ∀ m < L.val, ∀ j < 256,
+      ((expanded.val[i * L.val + m]!).val[layout j]!).val = ((((Ahat[i]!)[m]!)[j]!).val : ℤ))
+    (mu rho : Std.Array U8 64#usize) (kappa : U16) (hk : kappa.val + L.val ≤ 2 ^ 16)
+    (scratch : Slice Coeffs) (hsc : scratch.length = 2 * L.val + 2 * K.val)
+    (sig : Slice U8) (hsig : sig.length = CT.val + L.val * ZP.val + OM.val + K.val)
+    (hno : ∀ bound c, sampleInBall TAU.val bound (shake256 (bv mu.val ++
+      w1Bytes γ Bw K.val Ahat (yHatOf (expandMask p (bv rho.val) kappa.val))) CT.val) ≠ some c) :
+    mid.mldsa.attempt P expanded mu rho kappa scratch sig ⦃ _ => False ⦄div := by
+  set yv := expandMask p (bv rho.val) kappa.val with hyv
+  set yHat := yHatOf yv with hyHat
+  have hγ' : γ = 95232 ∨ γ = 261888 := hγv.elim (fun h => Or.inl h.1) (fun h => Or.inr h.1)
+  have hL7 : L.val ≤ 7 := by omega
+  have hscl : scratch.val.length = scratch.length := rfl
+  unfold mid.mldsa.attempt
+  simp only [hK, hL, bind_ok]
+  step as ⟨kl, hkl⟩
+  step as ⟨s, back, hs, hsl, hback⟩
+  have hyl : yv.length = L.val := by rw [hyv]; simp [expandMask, hpl]
+  step with expand_mask_spec havx h P L bits ZP hL ⟨by omega, hL7⟩ hbits hbv hZ hZP rho kappa hk s hsl p hpl hpγ1
+    as ⟨y', hy'l, hy'⟩
+  have hb1 : (back y').val = y'.val ++ scratch.val.drop L.val := by
+    rw [hback, setSlice!_split _ _ _ (by rw [show y'.val.length = y'.length from rfl, hy'l, hscl, hsc]; omega),
+      List.take_zero, List.nil_append, Nat.zero_add, show y'.val.length = y'.length from rfl, hy'l]
+  have hb1l : (back y').length = scratch.length := by
+    rw [show (back y').length = (back y').val.length from rfl, hb1, List.length_append, List.length_drop,
+      show y'.val.length = y'.length from rfl, hy'l, hscl, hsc]
+    omega
+  have hb1get : ∀ m < L.val, (back y').val[m]! = y'.val[m]! := fun m hm => by
+    rw [hb1, append_get_left _ _ _ (by rw [show y'.val.length = y'.length from rfl, hy'l]; exact hm)]
+  have hyb : ∀ m < L.val, ∀ j < 256, |(yv[m]!)[j]!| ≤ 2 ^ bits.val := fun m hm j hj => by
+    rw [hyv, expandMask, list_map_get _ _ _ (by simp [hpl]; exact hm)]
+    rw [getElem!_pos (List.range p.ℓ) m (by simp [hpl]; exact hm), List.getElem_range]
+    have hb := bitUnpack_bound (H (bv rho.val ++ integerToBytes (kappa.val + m) 2)
+      (32 * (1 + bitlen (p.γ₁ - 1)))) (p.γ₁ - 1) p.γ₁ j hj
+    rw [hpγ1] at hb ⊢
+    have hbl : bitlen (2 ^ bits.val - 1 + 2 ^ bits.val) = bits.val + 1 := by
+      rcases hbv with h | h <;> rw [h] <;> decide
+    rw [hbl] at hb
+    have : (2 : ℤ) ^ (bits.val + 1) = 2 * 2 ^ bits.val := by ring
+    rw [abs_le]
+    push_cast at hb
+    constructor <;> omega
+  have hy2 : ∀ m < L.val, ∀ j < 256, (((back y').val[m]!).val[j]!).val = (yv[m]!)[j]! := fun m hm j hj => by
+    rw [hb1get m hm, hy' m hm j hj]
+  have hp19 : (2 : ℤ) ^ bits.val ≤ 2 ^ 19 := pow_le_pow_right₀ (by norm_num) (by omega)
+  step with ntt_y_spec havx L (back y') (by rw [hb1l, hsc]; omega) (fun m hm j hj => by
+      rw [hy2 m hm j hj]; exact le_trans (hyb m hm j hj) (le_trans hp19 (by norm_num))) as
+    ⟨sc2, hsc2l, hsc2lo, hsc2hi⟩
+  step as ⟨i2L, hi2L⟩
+  step with core.slice.Slice.split_at_mut.spec sc2 i2L (by rw [hsc2l, hb1l, hsc, hi2L]; omega)
+    as ⟨y, w, sback, hyl', hwl, hyv', hwv, hsback⟩
+  step with core.slice.Slice.split_at_mut.spec w K (by rw [hwl, hsc2l, hb1l, hsc, hi2L]; omega)
+    as ⟨w0, w1, wback, hw0l, hw1l, hw0v, hw1v, hwback⟩
+  have hyHl : yHat.length = L.val := by simp [hyHat, yHatOf, hyl]
+  have hyHget : ∀ m < L.val, yHat[m]! = ntt (toRq (yv[m]!)) := fun m hm => by
+    rw [hyHat, yHatOf, list_map_get _ _ _ (by rw [hyl]; exact hm)]
+  have hyget : ∀ m < 2 * L.val, y.val[m]! = sc2.val[m]! := fun m hm => by
+    rw [hyv', hi2L, take_get _ _ _ (by omega)]
+  have hyhat : ∀ m < L.val, nttPoly (y.val[L.val + m]!) = yHat[m]! ∧
+      ∀ j < 256, |((y.val[L.val + m]!).val[j]!).val| ≤ 75423752 := fun m hm => by
+    rw [hyget _ (by omega), (hsc2hi m hm).1, hyHget m hm, toPoly_toRq _ _ (hy2 m hm)]
+    exact ⟨rfl, (hsc2hi m hm).2⟩
+  have hylo : ∀ m < L.val, ∀ j < 256, ((y.val[m]!).val[j]!).val = (yv[m]!)[j]! ∧ |(yv[m]!)[j]!| ≤ 2 ^ 19 :=
+    fun m hm j hj => by
+      rw [hyget _ (by omega), hsc2lo m hm, hy2 m hm j hj]
+      exact ⟨rfl, le_trans (hyb m hm j hj) hp19⟩
+  have hwK : w.length = 2 * K.val := by rw [hwl, hsc2l, hb1l, hsc, hi2L]; omega
+  step with w_rows_spec havx P K L W1P G2 γ Bw hW1P hG2 hγ hγv hLv hKv hKW expanded (by omega) Ahat hAl hA
+    y (by rw [hyl', hi2L]) yHat hyHl hyhat w0 w1 hw0l (by rw [hw1l, hwK]; omega) _
+    as ⟨w01, w11, wp1, hw01l, hw11l, hwrow, hwp⟩
+  step with sponge_new_spec 136#usize (by decide) 31#u8 as ⟨sp, hsp⟩
+  simp only [lift, bind_ok]
+  step with sponge_absorb_spec h (by decide) sp [] hsp mu.to_slice as ⟨sp1, hsp1⟩
+  simp only [hW1P, bind_ok]
+  have hUm : 4096 ≤ Usize.max := by scalar_tac
+  have hKWm : K.val * W1P.val ≤ Usize.max := le_trans hKW (by omega)
+  step as ⟨i2, hi2⟩
+  have hwpl : i2.val ≤ wp1.to_slice.length := by rw [hi2]; simp; omega
+  step as ⟨s3, hs3, hs3l⟩
+  step with sponge_absorb_spec h (by decide) sp1 _ hsp1 s3 as ⟨sp2, hsp2⟩
+  step with shake_new_spec (by decide) sp2 _ hsp2 as ⟨xof, hxof⟩
+  simp only [hCT, bind_ok]
+  step as ⟨s5, back5, hs5, hs5l, hback5⟩
+  step with shake_read_spec h (by decide) xof _ 0 hxof s5 as ⟨xof1, s6, hs6l, hs6, hxof1⟩
+  simp only [public_slice_eq, bind_ok, Std.Array.to_slice_mut]
+  have hs6v : s6.val.length = CT.val := by rw [show s6.val.length = s6.length from rfl, hs6l, hs5l]
+  have hb5 : (back5 s6).val.take CT.val = s6.val := by
+    have e := take_setSlice! (Array.repeat 64#usize 0#u8).val s6.val 0 (by simp; omega)
+    rw [Nat.zero_add, hs6v] at e
+    rw [hback5, e]
+    simp
+  have hfs : ((back5 s6).from_slice (back5 s6).to_slice).val = (back5 s6).val := by
+    rw [Std.Array.from_slice_val _ _ (by simp), Std.Array.val_to_slice]
+  have hfsl : CT.val ≤ ((back5 s6).from_slice (back5 s6).to_slice).to_slice.length := by
+    simp; omega
+  step as ⟨s9, hs9, hs9l⟩
+  have hs9v : s9.val = s6.val := by
+    rw [hs9, Std.Array.val_to_slice, hfs, List.slice, List.drop_zero, Nat.sub_zero, hb5]
+  have hct : bv s9.val = shake256 (bv mu.val ++ w1Bytes γ Bw K.val Ahat yHat) CT.val := by
+    have hs3v : bv s3.val = bv (wp1.val.take (K.val * W1P.val)) := by
+      rw [hs3, Std.Array.val_to_slice, List.slice, List.drop_zero, Nat.sub_zero, hi2]
+    rw [hs9v, hs6, List.drop_zero, Nat.zero_add, hs5l, List.nil_append, hs3v, hwp, Std.Array.val_to_slice]
+    rfl
+  refine WP.dspec_bind (sample_in_ball_dspec h P TAU hT hTv s9) fun cr hcr => ?_
+  obtain ⟨bound, c, hc, -⟩ := hcr
+  exact absurd (by rw [← hct]; exact hc) (hno bound c)
+
 end MlDsaSign
 
 end rind.x86_64

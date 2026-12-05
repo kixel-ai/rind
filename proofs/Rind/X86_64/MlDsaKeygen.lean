@@ -782,6 +782,162 @@ theorem keygen_spec (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g
         hfb (K.val + i) (by clear * - hi; omega), hn, hc]
       exact ⟨rfl, hnb⟩
 
+/-- `ML-DSA.KeyGen_internal` finishes within bounds under which its `ExpandA`
+and `ExpandS` do. -/
+theorem keyGenInternal_of (p : Params) (b : Bounds) (ξ : List Byte) (Ahat : List (List Poly))
+    (s1 s2 : List IPoly) (hA : expandA p b ((seedH p ξ).take 32) = some Ahat)
+    (hS : expandS p b (((seedH p ξ).drop 32).take 64) = some (s1, s2)) :
+    ∃ pkS skS, keyGenInternal p b ξ = some (pkS, skS) := by
+  unfold keyGenInternal
+  simp only [seedH] at hA hS
+  simp only [Option.bind_eq_bind, hA, Option.bind_some, hS, Option.pure_def]
+  exact ⟨_, _, rfl⟩
+
+set_option maxHeartbeats 1000000 in
+/-- If `keygen` returns, `ExpandA` and `ExpandS` finish within some bounds:
+when no bounds let `ML-DSA.KeyGen_internal(ξ)` finish, it does not return. -/
+theorem keygen_diverges (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+    {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (K L EP : Usize) (E : I32)
+    (hK : P.K = ok K) (hL : P.L = ok L) (hE : P.ETA = ok E) (hEP : P.ETA_PACKED = ok EP)
+    (hKv : K.val ≤ 8) (hLv : L.val = 4 ∨ L.val = 5 ∨ L.val = 7) (hEv : E.val = 2 ∨ E.val = 4)
+    (hEPv : EP.val = 32 * bitlen (2 * E.val.toNat))
+    (seed : Std.Array U8 32#usize) (pk sk : Slice U8) (expanded : Slice Coeffs)
+    (hpkl : pk.length = 32 + 320 * K.val)
+    (hskl : sk.length = 128 + EP.val * (L.val + K.val) + 416 * K.val)
+    (hel : expanded.length = K.val * L.val + L.val + K.val + K.val)
+    (p : Params) (hpk : p.k = K.val) (hpl : p.ℓ = L.val) (hpη : p.η = E.val.toNat)
+    (hno : ∀ b pkS skS, keyGenInternal p b (bv seed.val) ≠ some (pkS, skS)) :
+    mid.mldsa.keygen P seed pk sk expanded ⦃ _ => False ⦄div := by
+  set Hs := seedH p (bv seed.val) with hHs
+  have hL7 : L.val ≤ 7 := by omega
+  have hL4 : 4 ≤ L.val := by omega
+  have hE4 : E.val ≤ 4 := by omega
+  have hηE : (p.η : ℤ) = E.val := by rw [hpη]; omega
+  have hEP8 : EP.val ≤ 128 := by
+    rw [hEPv]; rcases hEv with h2 | h2 <;> rw [h2] <;> decide
+  have hkls := keygen_loop_spec P (E, EP) hE hEv hEP hEPv
+  clear hLv
+  unfold mid.mldsa.keygen
+  obtain ⟨g, hg⟩ := hmcdt
+  simp only [hg, hK, hL, bind_ok, lift]
+  step with sponge_new_spec 136#usize (by decide) 31#u8 as ⟨sp, hsp⟩
+  step with sponge_absorb_spec h (by decide) sp [] hsp _ as ⟨sp1, hsp1⟩
+  step with sponge_absorb_spec h (by decide) sp1 _ hsp1 _ as ⟨sp2, hsp2⟩
+  step with shake_new_spec (by decide) sp2 _ hsp2 as ⟨xof, hxof⟩
+  simp only [Std.Array.to_slice_mut]
+  step with shake_read_spec h (by decide) xof _ 0 hxof as ⟨xof1, s4, hs4l, hs4, _⟩
+  have hkl : bv (Std.Array.make 2#usize [UScalar.cast .U8 K, UScalar.cast .U8 L] (by simp)).to_slice.val =
+      integerToBytes K.val 1 ++ integerToBytes L.val 1 := by
+    simp [bv, Std.Array.to_slice, Std.Array.make, integerToBytes]
+  have hl128 : (Std.Array.repeat 128#usize 0#u8).to_slice.length = 128 := by
+    simp [Slice.length, Std.Array.to_slice]
+  have hseeds : bv ((Std.Array.repeat 128#usize 0#u8).from_slice s4).val = seedH p (bv seed.val) := by
+    rw [Std.Array.from_slice_val _ _ (by rw [show s4.val.length = s4.length from rfl, hs4l, hl128]; rfl), hs4,
+      hl128, List.drop_zero, Nat.zero_add, seedH, H, vgSha3.shake256_eq_vg, hkl, hpk, hpl, List.nil_append,
+      Std.Array.val_to_slice, ← List.append_assoc]
+    rfl
+  have hsl128 : ((Std.Array.repeat 128#usize 0#u8).from_slice s4).val.length = 128 := by
+    rw [Std.Array.from_slice_val _ _ (by rw [show s4.val.length = s4.length from rfl, hs4l, hl128]; rfl)]
+    rw [show s4.val.length = s4.length from rfl, hs4l, hl128]
+  simp only [mid.mldsa.SEED_LEN]
+  step*
+  subst s7
+  have hr1 : ((Std.Array.repeat 32#usize 0#u8).from_slice s6).val = s6.val :=
+    Std.Array.from_slice_val _ _ s6_post1
+  simp only [public_slice_ok, bind_ok]
+  have hr2 : (((Std.Array.repeat 32#usize 0#u8).from_slice s6).from_slice
+      ((Std.Array.repeat 32#usize 0#u8).from_slice s6).to_slice).val = s6.val := by
+    rw [Std.Array.from_slice_val _ _ (by rw [Std.Array.val_to_slice, hr1]; exact s6_post1),
+      Std.Array.val_to_slice, hr1]
+  have hrho : bv s6.val = Hs.take 32 := by
+    rw [s6_post, List.slice, List.drop_zero, Nat.sub_zero, Std.Array.val_to_slice, bv, List.map_take]
+    exact congrArg (List.take 32) hseeds
+  step as ⟨i4, hi4⟩
+  step as ⟨s11, hs11, hs11l⟩
+  replace hs11l : s11.length = 64 := by rw [hs11l, hi4]
+  step as ⟨s12, hs12⟩
+  subst s12
+  have hrp : bv ((Std.Array.repeat 64#usize 0#u8).from_slice s11).val = (Hs.drop 32).take 64 := by
+    rw [Std.Array.from_slice_val _ _ (by rw [show s11.val.length = s11.length from rfl, hs11l]; rfl),
+      hs11, List.slice, Std.Array.val_to_slice, hi4, bv, List.map_take, List.map_drop]
+    exact congrArg (fun l => (l.drop 32).take (32 + 64 - 32)) hseeds
+  step as ⟨i5, hi5⟩
+  step as ⟨i6, hi6⟩
+  step as ⟨i7, hi7⟩
+  have hKL : K.val * L.val ≤ 56 := Nat.mul_le_mul hKv hL7
+  have hexl : expanded.val.length = expanded.length := rfl
+  step as ⟨s13, back13, hs13, hs13l, hback13⟩
+  replace hs13l : s13.length = L.val + K.val := by rw [hs13l, hi7, hi6]; clear * -; omega
+  by_cases hSx : ∃ bS s1 s2, expandS p bS ((Hs.drop 32).take 64) = some (s1, s2)
+  swap
+  · step with expand_s_dspec havx h P K L E hK hL hE hKv hL7 hEv _ s13 (by rw [hs13l, Nat.add_comm])
+      as ⟨s14, hs14l, BS, hBS⟩
+    obtain ⟨s1, s2, hS⟩ := expandS_of_full p { sign := 0, rejBounded := BS, rejNTT := 0, ball := 0 }
+      ((Hs.drop 32).take 64) fun idx hidx => by
+        have := hBS idx (by rw [hpk, hpl] at hidx; clear * - hidx; omega)
+        rwa [hrp, ← hpη] at this
+    exact absurd ⟨_, s1, s2, hS⟩ hSx
+  obtain ⟨bS, s1, s2, hS⟩ := hSx
+  obtain ⟨hs1l, hs2l, hs1b, hs2b⟩ := expandS_facts p bS (by omega) _ s1 s2 hS
+  step with expand_s_spec havx h P K L E hK hL hE hKv hL7 hEv _ s13 (by rw [hs13l, Nat.add_comm]) p bS hpk hpl
+    hpη s1 s2 (by rw [hrp]; exact hS) as ⟨s14, hs14l, hs14a, hs14b⟩
+  have hs14l' : s14.val.length = L.val + K.val := by
+    rw [show s14.val.length = s14.length from rfl, hs14l, hs13l]
+  step as ⟨i8, hi8⟩
+  have hexp1 : ∀ i < L.val + K.val, (back13 s14).val[i5.val + i]! = s14.val[i]! := by
+    intro i hi
+    rw [hback13, Slice.setSlice!_val, List.getElem!_setSlice!_middle _ _ _ _ ⟨by clear * -; omega,
+      by clear * - hi hs14l'; omega, by clear * - hi hexl hel hi5; omega⟩, Nat.add_sub_cancel_left]
+  have hS' : ∀ i < i8.val, ∀ k < 256, (((back13 s14).val[i5.val + i]!).val[k]!).val =
+      (if i < L.val then s1[i]! else s2[i - L.val]!)[k]! ∧
+      -E.val ≤ (if i < L.val then s1[i]! else s2[i - L.val]!)[k]! ∧
+      (if i < L.val then s1[i]! else s2[i - L.val]!)[k]! ≤ E.val := by
+    intro i hi k hk
+    rw [hexp1 i (by clear * - hi hi8; omega)]
+    by_cases hiL : i < L.val
+    · rw [ite_eq_left hiL, hs14a i hiL k hk]
+      have := hs1b i (by rw [hpl]; exact hiL) k hk
+      exact ⟨rfl, by clear * - this hηE; omega, by clear * - this hηE; omega⟩
+    · obtain ⟨j, rfl⟩ : ∃ j, i = L.val + j := ⟨i - L.val, by clear * - hiL; omega⟩
+      rw [ite_eq_right hiL, Nat.add_sub_cancel_left, hs14b j (by clear * - hi hi8; omega) k hk]
+      have := hs2b j (by clear * - hi hi8 hpk; omega) k hk
+      exact ⟨rfl, by clear * - this hηE; omega, by clear * - this hηE; omega⟩
+  have hb13l : (back13 s14).val.length = expanded.length := by
+    rw [hback13, Slice.setSlice!_val, List.length_setSlice!]
+  step with hkls (back13 s14) i5 i8 _ hS'
+    (by rw [show (back13 s14).length = (back13 s14).val.length from rfl, hb13l]; clear * - hi5 hi8 hel; omega) sk
+    (by show 128 + EP.val * i8.val ≤ sk.length; rw [hskl, hi8]; clear * -; omega) as ⟨sk1, hsk1l, hsk1⟩
+  step as ⟨i9, hi9⟩
+  step as ⟨s15, back15, hs15, hs15l, hback15⟩
+  replace hs15l : s15.length = L.val := by rw [hs15l, hi9]; clear * -; omega
+  have hs15g : ∀ j < L.val, s15.val[j]! = s14.val[j]! := by
+    intro j hj
+    rw [hs15, slice_get _ _ _ _ (by clear * - hj hi9; omega) (by clear * - hb13l hel hi9 hi5; omega),
+      hexp1 j (by clear * - hj; omega)]
+  step with ntt_all_spec havx s15 (fun j hj c hc => by
+      have hj' : j < L.val := by rw [hs15l] at hj; exact hj
+      rw [hs15g j hj', hs14a j hj' c hc]
+      have := hs1b j (by rw [hpl]; exact hj') c hc
+      rw [abs_le]; clear * - this hηE hE4; omega) as ⟨s16, hs16l, hs16⟩
+  have hpkl' : pk.val.length = pk.length := rfl
+  step as ⟨s17, back17, hs17, hs17l, hback17⟩
+  step as ⟨s19, hs19⟩
+  subst s19
+  set rho2 : Std.Array U8 32#usize := ((Std.Array.repeat 32#usize 0#u8).from_slice s6).from_slice
+    ((Std.Array.repeat 32#usize 0#u8).from_slice s6).to_slice with hrho2d
+  have hb15l : (back15 s16).length = expanded.length := by
+    rw [hback15, Slice.setSlice!_length, show (back13 s14).length = (back13 s14).val.length from rfl, hb13l]
+  step with core.slice.index.SliceIndexRangeToUsizeSlice.index_mut.step_spec { «end» := i5 } (back15 s16) (by show i5.val ≤ (back15 s16).length; rw [hb15l, hel, hi5]; clear * -; omega)
+    as ⟨s20, back20, hs20, hs20l, hback20⟩
+  step with expand_a_dspec havx h P K L hK hL hKv ⟨by clear * - hL4; omega, by clear * - hL7; omega⟩ _ s20
+    (by rw [hs20l, hi5]) as ⟨s21, hs21l, BA, hBA⟩
+  obtain ⟨Ahat, hA⟩ := expandA_of_full p { bS with rejNTT := BA } (Hs.take 32) (by rw [hpl]; clear * - hL4; omega)
+    fun idx hidx => by
+      have := hBA idx (by rw [hpk, hpl] at hidx; exact hidx)
+      rwa [hr2, hrho, ← hpl] at this
+  obtain ⟨pkS, skS, hgen⟩ := keyGenInternal_of p { bS with rejNTT := BA } (bv seed.val) Ahat s1 s2 hA hS
+  exact absurd hgen (hno _ pkS skS)
+
 /-- `ETA_PACKED`'s default: `32 · bitlen(2η)` bytes, 96 for `η = 2` and 128
 for `η = 4`. -/
 theorem eta_packed_default {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (E : I32)
@@ -816,6 +972,36 @@ theorem keygen_set (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g,
   obtain ⟨EP, hEPd, hEPv⟩ := eq_ok_of_spec (eta_packed_default P ETA hP.ETA hEv)
   exact keygen_spec havx h hmcdt P K L EP ETA hP.K hP.L hP.ETA (hP.ETA_PACKED.trans hEPd) hKv hLv hEv hEPv
     seed pk sk expanded hpkl (by rw [hskl, hEPv]) hel p b hpk hpl hpη pkS skS hgen
+
+/-- `keygen_diverges` from a parameter set's constants. -/
+theorem keygen_set_diverges (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+    {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
+    (K L TAU OM CT : Usize) (ETA G2 : I32) (bits : U32) (hP : IsSet P K L TAU OM CT ETA G2 bits)
+    (hKv : K.val ≤ 8) (hLv : L.val = 4 ∨ L.val = 5 ∨ L.val = 7) (hEv : ETA.val = 2 ∨ ETA.val = 4)
+    (seed : Std.Array U8 32#usize) (pk sk : Slice U8) (expanded : Slice Coeffs)
+    (hpkl : pk.length = 32 + 320 * K.val)
+    (hskl : sk.length = 128 + 32 * bitlen (2 * ETA.val.toNat) * (L.val + K.val) + 416 * K.val)
+    (hel : expanded.length = K.val * L.val + L.val + K.val + K.val)
+    (p : Params) (hpk : p.k = K.val) (hpl : p.ℓ = L.val) (hpη : p.η = ETA.val.toNat)
+    (hno : ∀ b pkS skS, keyGenInternal p b (bv seed.val) ≠ some (pkS, skS)) :
+    mid.mldsa.keygen P seed pk sk expanded ⦃ _ => False ⦄div := by
+  obtain ⟨EP, hEPd, hEPv⟩ := eq_ok_of_spec (eta_packed_default P ETA hP.ETA hEv)
+  exact keygen_diverges havx h hmcdt P K L EP ETA hP.K hP.L hP.ETA (hP.ETA_PACKED.trans hEPd) hKv hLv hEv hEPv
+    seed pk sk expanded hpkl (by rw [hskl, hEPv]) hel p hpk hpl hpη hno
+
+/-- The `Â` that `keyGenInternal` expands is that of the `ρ` its private key
+starts with. -/
+theorem keyGen_expandA (p : Params) (b : Bounds) (ξ pkS skS : List Byte)
+    (hgen : keyGenInternal p b ξ = some (pkS, skS)) : ∃ Ahat, expandA p b (skS.take 32) = some Ahat := by
+  obtain ⟨Ahat, s1, s2, hA, -, -, hsk⟩ := keyGenInternal_some p b ξ pkS skS hgen
+  have hHl : ((seedH p ξ).take 32).length = 32 := by
+    rw [List.length_take, seedH, H, vgSha3.shake256_eq_vg, MlDsaExpandS.length_shake256]
+    rfl
+  refine ⟨Ahat, ?_⟩
+  rw [hsk, skEncode]
+  simp only [List.append_assoc]
+  rw [List.take_left' hHl]
+  exact hA
 
 /-- ML-DSA-44's `keygen` is FIPS 204's `ML-DSA.KeyGen_internal` (Algorithm 6), and leaves in
 `expanded` what `sign_internal` reads of the private key. -/
