@@ -5,6 +5,11 @@ open Aeneas Aeneas.Std Result rind.spec
 
 namespace rind.x86_64
 
+/-- A one-byte counter's string, `int_to_string(ctr, 1)`. -/
+theorem leBytesOf_one (i : U8) : leBytesOf 1 i.val = [i] := by
+  have := leBytesOf_leNat [i]
+  simpa [leNat] using this
+
 /-- RFC 9381 §5.4.4's byte framing. The decoder accepts exactly `ptLen +
 cLen + qLen` bytes and returns `Gamma`, `c`, and `s` in wire order. Both
 suites use `cLen = 16` and `qLen = 32`. Point and scalar validation follow
@@ -44,6 +49,14 @@ theorem vrf_split_proof (pointLen : Usize) (proof : Slice U8) :
     simp [high.vrf.split_proof, core.slice.Slice.split_first_chunk, Slice.length,
       core.option.Option.Insts.CoreOpsTry_traitTry.branch,
       core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual, hgamma, hlen]
+
+/-- The challenge comparison is the strings' equality. -/
+theorem vrf_challenge_eq (s : Slice U8) (a : Std.Array U8 16#usize) :
+    Slice.Insts.CoreCmpPartialEqArray.eq core.cmp.PartialEqU8 s a ⦃ r => r ↔ s.val = a.val ⦄ := by
+  unfold Slice.Insts.CoreCmpPartialEqArray.eq
+  apply WP.spec_mono (core.slice.cmp.PartialEqSlice.eq_homo_spec _ _ _ (fun x y => by simp [liftFun2]))
+  intro r hr
+  rw [hr, Slice.eq_iff, Array.val_to_slice]
 
 /-- The response decoder accepts exactly the canonical little-endian scalars. -/
 theorem vrf_edwards_response (x : Std.Array U8 32#usize) :

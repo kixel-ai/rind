@@ -51,6 +51,7 @@ proofs/Rind/Aarch64/FrostRistretto.lean
 proofs/Rind/Aarch64/FrostEd25519.lean
 proofs/Rind/Aarch64/OprfP384.lean
 proofs/Rind/Aarch64/OprfP256.lean
+proofs/Rind/Aarch64/VrfP256.lean
 proofs/Rind/Aarch64/FrostGroup.lean
 proofs/Rind/Aarch64/FrostApi.lean
 proofs/Rind/Aarch64/FrostP256.lean

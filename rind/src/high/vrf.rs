@@ -22,7 +22,7 @@ use core::fmt;
 
 use super::ed25519::has_small_order;
 use super::hash::Sha256;
-use super::hmac_drbg::HmacDrbg;
+use super::hmac_drbg;
 use crate::error::{Error, KeyFormatError};
 use crate::low::{self, Entry, ct};
 use crate::mid::edwards25519;
@@ -657,12 +657,11 @@ fn p256_nonce(x: &p256::Scalar, h_string: &[u8]) -> p256::Scalar {
     let h1 = p256::Scalar::from_bytes_reduced(&hash!(Sha256Context, h_string))
         .expect("a 32-byte hash is a scalar's length")
         .as_bytes();
-    let mut drbg = HmacDrbg::<Sha256>::new(&x.as_bytes(), &h1, &[]);
+    let mut drbg = hmac_drbg::State::<Sha256>::instantiate(&x.as_bytes(), &h1, &[]);
     let mut candidate = [0u8; p256::Scalar::BYTES];
     loop {
-        // Each draw regenerates as RFC 6979 3.2 h.3 does; HMAC-DRBG cannot
-        // fail.
-        drbg.fill(&mut candidate).expect("HMAC-DRBG cannot fail");
+        // Each draw regenerates as RFC 6979 3.2 h.3 does.
+        drbg.generate(&mut candidate, &[]);
         if let Ok(k) = p256::Scalar::from_bytes_checked(&candidate) {
             return k;
         }

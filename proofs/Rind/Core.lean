@@ -536,3 +536,12 @@ def core.option.Option.Insts.CoreDefaultDefault.default (T : Type _) : Result (O
 def alloc.vec.Vec.into_boxed_slice {T : Type _} (_A : Type _) (v : alloc.vec.Vec T) :
     Result (Slice T) :=
   ok (alloc.vec.Vec.deref v)
+
+/-- `<&T as AsRef<U>>::as_ref`: `T`'s, since Aeneas erases the reference. -/
+def Shared0T.Insts.CoreConvertAsRef.as_ref {T U : Type _} (inst : core.convert.AsRef T U) (x : T) :
+    Result U :=
+  inst.as_ref x
+
+/-- `<[T] as AsRef<[T]>>::as_ref`: the slice itself. -/
+def Slice.Insts.CoreConvertAsRefSlice.as_ref {T : Type _} (s : Slice T) : Result (Slice T) :=
+  ok s

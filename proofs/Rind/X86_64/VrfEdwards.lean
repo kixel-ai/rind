@@ -50,10 +50,6 @@ theorem edPointToString_inj {P Q : EdPoint} (hP : edOnCurve P) (hQ : edOnCurve Q
   refine ⟨fun h => edEncode_inj hP hQ ?_, fun h => h ▸ rfl⟩
   rw [← leNat_edPointToString, h, leNat_edPointToString]
 
-theorem leBytesOf_one (i : U8) : leBytesOf 1 i.val = [i] := by
-  have := leBytesOf_leNat [i]
-  simpa [leNat] using this
-
 /-- `EDWARDS25519_IDENTITY` is the identity's string. -/
 theorem identity_spec : high.vrf.EDWARDS25519_IDENTITY ⦃ a => a.val = edPointToString (0, 1) ⦄ := by
   unfold high.vrf.EDWARDS25519_IDENTITY
@@ -673,13 +669,6 @@ theorem decodeProof_split (gs cb sb : List U8) (hg : gs.length = 32) (hc : cb.le
     rw [List.append_assoc]; simp [hg, hc]
   simp only [hlen, hd, ht, hm, true_and]
 
-theorem slice_eq_array_spec (s : Slice U8) (a : Std.Array U8 16#usize) :
-    Slice.Insts.CoreCmpPartialEqArray.eq core.cmp.PartialEqU8 s a ⦃ r => r ↔ s.val = a.val ⦄ := by
-  unfold Slice.Insts.CoreCmpPartialEqArray.eq
-  apply WP.spec_mono (core.slice.cmp.PartialEqSlice.eq_homo_spec _ _ _ (fun x y => by simp [liftFun2]))
-  intro r hr
-  rw [hr, Slice.eq_iff, Array.val_to_slice]
-
 open Classical in
 /-- `verify` under a public key that `PublicKey::new` accepted returns RFC
 9381's output exactly when the proof verifies, and `BadSignature` otherwise. -/
@@ -781,7 +770,7 @@ theorem verify_spec (h : Runs) (hs : RunsSha512) (hmsm : Msm.MsmS2n) (key : high
           have hwl : want.val.length = 64 := want.property
           step with core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := 16#usize }
             want.to_slice (by simp [Slice.length, Array.val_to_slice, hwl]) as ⟨w16, hw16, hw16l⟩
-          step with slice_eq_array_spec w16 cb as ⟨beq, hbeq⟩
+          step with vrf_challenge_eq w16 cb as ⟨beq, hbeq⟩
           have hU : (Msm.gB ^ wordsNat sc.val * g⁻¹ ^ wordsNat cs.val).1 =
               edMul (edPow edB (leNat sb.val)) (edNeg (edPow g.1 (leNat cb.val))) := by
             rw [hsc, hcs', inv_pow, EdG.mul_val, EdG.inv_val, EdG.pow_val, EdG.pow_val]
