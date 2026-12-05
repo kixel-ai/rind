@@ -181,7 +181,7 @@ library = "rind"
 operations = ["sha512/*", "hmac-sha384/*", "hmac-sha512/*", "hkdf-sha384/*", "hkdf-sha512/*"]
 arch = "aarch64"
 cpu = ["sha3"]
-proof = "Rind's Lean proof of its SHA-384 and SHA-512 digest, HMAC, and HKDF paths, including padding, composed with pyca/verified-garbage's Lean proof of vg_sha512_compress_sha512, the routine rind runs with the SHA-512 instructions. Rind imports the machine code VG prints at 7768cb5e, cosimulates VG's instruction model against the CPU, and proves its FIPS 180-4 specification agrees with rind's."
+proof = "rind's Lean proof, through Aeneas and hand models of the function-pointer dispatch and of HKDF-Expand's loop over its info slices, of its SHA-384 and SHA-512 digest, HMAC, and HKDF paths, padding included, composed with pyca/verified-garbage's Lean proof of vg_sha512_compress_sha512, which rind runs with the SHA-512 instructions, of the machine code VG prints at 7768cb5e and rind imports, over VG's instruction model, which rind cosimulates against the CPU, against VG's FIPS 180-4 specification, which rind proves its own"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha512.lean"
 
 [[verified]]

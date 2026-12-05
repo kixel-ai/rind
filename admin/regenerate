@@ -16,7 +16,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 upstream=.tmp/upstream
 
-for name in aws-lc boringssl openssl hacl-star verified-garbage mlkem-native s2n-bignum; do
+for name in aws-lc aws-lc-verification boringssl openssl hacl-star verified-garbage mlkem-native s2n-bignum; do
     admin/upstream "$name"
 done
 
@@ -51,6 +51,9 @@ admin/import-boringssl "$upstream/boringssl"
 admin/aes-gcm-x86/generate
 admin/import-openssl "$upstream/openssl"
 admin/import-hacl "$upstream/hacl-star"
+rm -rf proofs/upstream-statements/{hacl-star,aws-lc-verification}
+admin/import-proof-quotes hacl-star "$upstream/hacl-star"
+admin/import-proof-quotes aws-lc-verification "$upstream/aws-lc-verification"
 admin/import-vg "$upstream/verified-garbage"
 admin/import-mlkem-native "$upstream/mlkem-native"
 # Re-encodes the VG routines just imported for AVX-IFMA; the check below then
@@ -64,6 +67,7 @@ admin/p384-precomp
 admin/p521-precomp
 
 generated=(rind/src proofs/verified-garbage/RindIsa/X86_64/ChaCha20Poly1305.lean
+    proofs/upstream-statements/hacl-star proofs/upstream-statements/aws-lc-verification
     proofs/verified-garbage/RindIsa/X86_64/AesGcmAvx2.lean proofs/verified-garbage/RindIsa/X86_64/AesGcmAvx512.lean)
 if [[ -n "$(git status --porcelain -- "${generated[@]}")" ]]; then
     git status --short -- "${generated[@]}" >&2

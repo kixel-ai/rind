@@ -84,6 +84,7 @@ IDENT = (
 )
 AXIOM = re.compile(rf"(?<![{IDENT}])axiom(?![{IDENT}])")
 AXIOM_NAME = re.compile(r"\s*([^\s(:]+)")
+ESCAPED_NAME = re.compile(r"«([0-9a-f]*)»")
 SORRY = re.compile(r"\b(?:sorry|admit|sorryAx)\b")
 
 
@@ -96,7 +97,7 @@ RAW = re.compile(r'r(#*)"')
 
 
 def strip(src):
-    """`src` without Lean's comments, which nest, and string literals."""
+    """Mask comments, string literals, and escaped identifier text."""
     out = []
     i = 0
     n = len(src)
@@ -119,8 +120,11 @@ def strip(src):
             out.append(" ")
         elif src[i] == "«":
             j = src.find("»", i)
+            # Hex preserves the name without leaving keywords or spaces in
+            # the text the declaration and tactic scans read.
+            name = src[i + 1 : j if j >= 0 else n].encode().hex()
+            out.append(f"«{name}»")
             i = n if j < 0 else j + 1
-            out.append("«»")
         elif src[i] == "r" and RAW.match(src, i) and not (out and (out[-1][-1].isalnum() or out[-1][-1] in "_'.")):
             m = RAW.match(src, i)
             end = src.find('"' + m.group(1), m.end())
@@ -139,6 +143,15 @@ def strip(src):
             out.append(src[i])
             i += 1
     return "".join(out)
+
+
+def declaration_name(masked):
+    """Restore escaped components after finding the declaration."""
+    def component(match):
+        name = bytes.fromhex(match[1]).decode()
+        return name if "." not in name and re.fullmatch(rf"[{IDENT}]+", name) else f"«{name}»"
+
+    return ESCAPED_NAME.sub(component, masked)
 
 
 def lean_files():
@@ -183,9 +196,10 @@ def render():
             name = AXIOM_NAME.match(text, keyword.end())
             if not name:
                 sys.exit(f"error: cannot read an axiom declaration in {file}")
-            entry = (file.removeprefix("proofs/Rind/"), name[1])
+            name = declaration_name(name[1])
+            entry = (file.removeprefix("proofs/Rind/"), name)
             if entry in axioms:
-                sys.exit(f"error: duplicate axiom name `{name[1]}` in {file}")
+                sys.exit(f"error: duplicate axiom name `{name}` in {file}")
             axioms.add(entry)
     rows = []
     quoted = subprocess.check_output([ROOT / "admin/proof-quotes", "list"], text=True)

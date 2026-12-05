@@ -96,6 +96,24 @@ class QuoteTests(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertIsNone(ledger["AXIOM"].search(f"def {name} : Bool := false"))
 
+    def test_ledger_distinguishes_escaped_axiom_names(self):
+        ledger = runpy.run_path(str(ROOT / "admin/ledger"))
+        render = ledger["render"]
+        expected = render()
+        files = ledger["lean_files"]()
+        modeled = "proofs/Rind/Aarch64/Sha256Hw.lean"
+        distinct = "axiom «axiom» : True\naxiom «sorry native_decide» : True"
+        duplicate = "\nnamespace Other\naxiom «sorry native_decide» : True\nend Other"
+        for extra in ("", duplicate):
+            masked = ledger["strip"](distinct + extra)
+            changed = [(file, text + "\n" + masked if file == modeled else text) for file, text in files]
+            with self.subTest(duplicate=bool(extra)), patch.dict(render.__globals__, {"lean_files": lambda: changed}):
+                if extra:
+                    with self.assertRaisesRegex(SystemExit, "duplicate axiom name `«sorry native_decide»`"):
+                        render()
+                else:
+                    self.assertEqual(render(), expected)
+
     def test_ledger_rejects_duplicate_short_names(self):
         ledger = runpy.run_path(str(ROOT / "admin/ledger"))
         files = ledger["lean_files"]()
