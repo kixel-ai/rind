@@ -591,8 +591,8 @@ those inputs, in any worktree, restores in under a second.
   proves the same entry-to-return trace contract as the scalar routine,
   including this handoff. Its bounds cover the 256-byte frame, 32 bytes of
   constants, and the caller's four-byte argument slot.
-  `Rind/Armv7/ChaCha20Cipher.lean` restates both correctness theorems and
-  proves dispatch over them.
+  `Rind/Armv7/ChaCha20Cipher.lean` restates both correctness theorems,
+  names both `_SUBROUTINE_SAFE` theorems, and proves dispatch over them.
   It also proves counter advancement and the block-zero call that derives
   the one-time Poly1305 key. Without NEON, Poly1305 is HACL\*'s streaming
   `Hacl_MAC_Poly1305`, which rind copies into `low/portable/mac_poly1305.rs`
@@ -605,7 +605,12 @@ those inputs, in any worktree, restores in under a second.
   8439's AEAD, and carries it through `mid::chacha20poly1305` to the public
   `aead::Key` theorems. Disjoint live ranges for the AAD, in-place buffer,
   and Poly1305 state give the cumulative MAC length bound HACL\*'s 32-bit
-  length counter needs.
+  length counter needs. `Rind/Armv7/XChaCha20Poly1305.lean` proves HACL\*'s
+  HChaCha20 and the subkey against draft-irtf-cfrg-xchacha-03 and carries
+  the same glue through `mid::xchacha20poly1305` to `RandomizedNonceKey`'s
+  seal and open. `Rind/Armv7/ChaCha20Api.lean` proves `cipher::ChaCha20`'s
+  `apply_keystream`, refusing a buffer the 32-bit block counter cannot cover,
+  for a buffer in the 32-bit address space.
 
 The fork adds what these proofs need to s2n-bignum: specs from s2n-bignum
 pull requests not yet merged, rind's own RFC 8439 spec of ChaCha20,
@@ -1669,8 +1674,7 @@ lengths x86_64's refuse with `WrongLength`, so
 `Rind/Armv7/AesGcmApi.lean` and `Rind/Armv7/GcmKey.lean`, which
 `admin/prove` writes from x86_64's, prove the AEAD API's `Key` and
 `aead::gcm::Key` above them, over `Rind/Armv7/AeadDispatch.lean`, x86_64's
-model without `RandomizedNonceKey`, whose XChaCha20-Poly1305 armv7's
-translation leaves out. The tag check rests on
+model. The tag check rests on
 `Rind/Armv7/CtEqual.lean`, which `admin/prove` writes from x86_64's, and its
 restatement of the HOL Light proofs of armv7's compares; `#bv_axioms` in
 `Rind/Armv7/Axioms.lean` admits only those, the crypto extension's, and
