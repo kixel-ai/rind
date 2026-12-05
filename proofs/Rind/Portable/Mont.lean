@@ -205,7 +205,7 @@ theorem mont_sub_borrow_spec (x y b : U64) (hb : b.val ≤ 1) :
   unfold low.generic.limb64.mont.sub_borrow
   step as ⟨diff, b1, hd1⟩
   step as ⟨diff1, b2, hd2⟩
-  simp only [lift, bind_ok, WP.spec_ok]
+  simp only [lift, bind_ok, low.ct.opaque, U64.Insts.RindLowCtOpaque.opaque, low.ct.opaque_u64, WP.spec_ok]
   have hstep := sub_step x.val y.val b.val diff.val diff1.val b1 b2 x.hBounds y.hBounds hb
     (by simpa [u64_size] using hd1) (by simpa [u64_size] using hd2)
   rw [← from_bool_val] at hstep
@@ -218,7 +218,7 @@ theorem bignum_sub_borrow_spec (x y b : U64) (hb : b.val ≤ 1) :
   unfold low.generic.bignum.sub_borrow
   step as ⟨diff, b1, hd1⟩
   step as ⟨diff1, b2, hd2⟩
-  simp only [lift, bind_ok, WP.spec_ok]
+  simp only [lift, bind_ok, low.ct.opaque, U64.Insts.RindLowCtOpaque.opaque, low.ct.opaque_u64, WP.spec_ok]
   have hstep := sub_step x.val y.val b.val diff.val diff1.val b1 b2 x.hBounds y.hBounds hb
     (by simpa [u64_size] using hd1) (by simpa [u64_size] using hd2)
   rw [← from_bool_val] at hstep
