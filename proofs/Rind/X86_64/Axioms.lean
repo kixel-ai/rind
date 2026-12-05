@@ -20,6 +20,7 @@ import Rind.X86_64.AesGcm
 import Rind.X86_64.ChaCha20Poly1305
 import Rind.X86_64.VgChaCha20Poly1305
 import Rind.X86_64.ChaCha20Cipher
+import Rind.X86_64.ChaCha20Poly1305Separate
 import Rind.X86_64.GcmKey
 import Rind.X86_64.HkdfAead
 import Rind.X86_64.Ed25519
@@ -104,8 +105,11 @@ multi-scalar multiplication over s2n-bignum's point routines rather than the
 AVX2 port. ChaCha20-Poly1305's one pass also takes rind's copies of aws-lc's
 seal and open as the hypotheses `RunsSeal` and `RunsOpen`, which no axiom states, whose `OnePass`
 takes them on CPUs without IFMA, and on Zen 4 for short messages, and the AEAD API above it takes the one pass
-as the hypotheses `Seals` and `Opens`. None of these hypotheses states an axiom.
-ChaCha20's
+as the hypotheses `Seals` and `Opens`. The separate-pass theorems
+`seals_separate` and `opens_separate` take `RunsSeparateSeal` and
+`RunsSeparateOpen` respectively, and both take `Poly1305Mac` as a separate
+hypothesis. Both depend on the ChaCha20 cipher's axioms, and open also on
+the constant-time compares. None of these hypotheses states an axiom. ChaCha20's
 `apply_keystream` takes the hypothesis `LinuxBuild`, which no axiom states
 either, where `new` picks no VG routine and finds SSSE3, since rind's HOL Light
 proof of the SSSE3 routine covers the `x86_64-unknown-linux-gnu` build's object,
@@ -728,6 +732,28 @@ change to the trust base.
  vg_chacha20_poly1305_open_ifma_spec] -/
 #guard_msgs in
 #print axioms opens
+
+/-- info: 'rind.x86_64.seals_separate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ chacha20_ctr32_ssse3_4x_spec,
+ vg_chacha20_apply_avx2_spec,
+ vg_chacha20_apply_avx512vl_spec,
+ vg_chacha20_init_spec] -/
+#guard_msgs in
+#print axioms seals_separate
+
+/-- info: 'rind.x86_64.opens_separate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ chacha20_ctr32_ssse3_4x_spec,
+ ct_compare_16_spec,
+ ct_compare_bytes_spec,
+ vg_chacha20_apply_avx2_spec,
+ vg_chacha20_apply_avx512vl_spec,
+ vg_chacha20_init_spec] -/
+#guard_msgs in
+#print axioms opens_separate
 
 /-- info: 'rind.x86_64.aes_new' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
