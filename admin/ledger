@@ -74,10 +74,16 @@ OWN = {("X86_64/AwsLc.lean", "sha512_block_data_order_avx2_spec")}
 # a proposition as the kernel would.
 NATIVE = re.compile(r"\bnative_decide\b|\bdecide(?:\s+\+\w+)*\s+\+native\b|\(\s*native\s*:=\s*true\s*\)")
 
-# `axiom` is a keyword, so any use not part of a longer name declares one,
-# whatever precedes it: modifiers, attributes, or `open Foo in`.
-AXIOM = re.compile(r"(?<![\w.'])axiom\b(?![.'])")
-AXIOM_NAME = re.compile(r"\s+([^\s(:]+)")
+# Lean's isIdRest (Init.Meta.Defs), plus the separator in a qualified name.
+IDENT = (
+    r"A-Za-z0-9_'.!?"
+    r"\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u017f"
+    r"\u0391-\u039f\u03a1-\u03a2\u03a4-\u03a9\u03b1-\u03ba\u03bc-\u03fb"
+    r"\u1d62-\u1d6a\u1f00-\u1ffe\u2080-\u2089\u2090-\u209c\u2100-\u214f\u2c7c"
+    r"\U0001d49c-\U0001d59f"
+)
+AXIOM = re.compile(rf"(?<![{IDENT}])axiom(?![{IDENT}])")
+AXIOM_NAME = re.compile(r"\s*([^\s(:]+)")
 SORRY = re.compile(r"\b(?:sorry|admit|sorryAx)\b")
 
 

@@ -82,11 +82,19 @@ class QuoteTests(unittest.TestCase):
     def test_ledger_detects_unlisted_escaped_axiom(self):
         ledger = runpy.run_path(str(ROOT / "admin/ledger"))
         files = ledger["lean_files"]()
-        escaped = ledger["strip"]('axiom «extra assumption» : True\n')
         render = ledger["render"]
-        with patch.dict(render.__globals__, {"lean_files": lambda: files + [("proofs/Rind/Unexpected.lean", escaped)]}):
-            with self.assertRaisesRegex(SystemExit, r"axioms in a file no group.*Unexpected\.lean"):
-                render()
+        for declaration in ("axiom «extra assumption» : True", "axiom«adjacent assumption» : True"):
+            escaped = ledger["strip"](declaration)
+            with self.subTest(declaration=declaration):
+                with patch.dict(render.__globals__, {"lean_files": lambda: files + [("proofs/Rind/Unexpected.lean", escaped)]}):
+                    with self.assertRaisesRegex(SystemExit, r"axioms in a file no group.*Unexpected\.lean"):
+                        render()
+
+    def test_ledger_ignores_identifiers_containing_axiom(self):
+        ledger = runpy.run_path(str(ROOT / "admin/ledger"))
+        for name in ("axiom?", "axiom!", "axiomₓ", "℘axiom"):
+            with self.subTest(name=name):
+                self.assertIsNone(ledger["AXIOM"].search(f"def {name} : Bool := false"))
 
 
 if __name__ == "__main__":
