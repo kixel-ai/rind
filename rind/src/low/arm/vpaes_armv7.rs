@@ -19,10 +19,11 @@
 //! single-block encryption and in-place CTR32 use the vpaes schedule to compute
 //! the cipher and xor its counter blocks, respectively. All four routines have
 //! secret-independent branch and memory-access traces. `bsaes_ctr32.ml` proves
-//! bsaes's eight-block cipher core, `_bsaes_encrypt8_alt`, against FIPS 197,
-//! but not yet the CTR routine around it. The bsaes routines and decryption
-//! still rely on upstream testing and rind's tests against portable code,
-//! Wycheproof, and aws-lc-rs.
+//! bsaes's in-place CTR32 from eight blocks on, including its stack key
+//! conversion and eight-block cipher, against FIPS 197 and the CTR32 counter
+//! spec, with a secret-independent branch and memory-access trace.
+//! Decryption relies on upstream testing and rind's tests against portable
+//! code, Wycheproof, and aws-lc-rs.
 
 use super::cpu::HaveNeon;
 use crate::low;

@@ -243,9 +243,8 @@ restated as a work list:
    `bn_power5` and `bn_powerx5`, the AVX2 SHA-2, VAES
    AES-GCM, and all of armv7's but its NEON GHASH, its NEON AES's
    `vpaes_set_encrypt_key`, `vpaes_encrypt_key_to_bsaes`, `vpaes_encrypt`,
-   and `vpaes_ctr32_encrypt_blocks` (of bsaes only its eight-block cipher
-   core `_bsaes_encrypt8_alt` is proven; the rest of bsaes and decryption
-   remain unproven),
+   `vpaes_ctr32_encrypt_blocks`, and bsaes's in-place
+   `bsaes_ctr32_encrypt_blocks` from eight blocks on,
    its SHA-256 (functional and constant-time proofs on every tier), its NEON
    SHA-384/512, its AES and GHASH with the crypto extension, whose constant
    time remains unproven, as does that its decryption's AESD and AESIMC
