@@ -23,6 +23,10 @@ namespace rind.x86_64
 /-- The entry guard every operation holds, which changes no value. -/
 opaque low.entry.Entry : Type
 
+/-- The guard that keeps the CPU's data-independent timing mode on, which
+changes no value. -/
+opaque low.mcdt.Mcdt : Type
+
 /-- The token proving the CPU runs pyca/verified-garbage's P-256, which no
 proof here covers. -/
 opaque low.x86_64.p256_vg.P256 : Type
@@ -151,6 +155,10 @@ models it: the key, since `Sealer::expand` builds every one with `C`'s own
 /-- The token proving the CPU has AVX-512 F and VL, with what `HaveAvx2`
 proves: what pyca/verified-garbage's AVX-512 VL ChaCha20 needs. -/
 opaque low.x86_64.cpu.HaveAvx512Vl : Type
+
+/-- The token proving the CPU has AVX-512 F, BW, VL, VBMI, and VBMI2, with
+what `HaveAvx2` proves: what the eight-way ML-KEM sampler needs. -/
+opaque low.x86_64.cpu.HaveAvx512ForMlKem : Type
 
 /-- pyca/verified-garbage's ChaCha20 streaming state, as its routines see it:
 the 768 bytes of memory they keep it in, all that VG's spec reads of it, as

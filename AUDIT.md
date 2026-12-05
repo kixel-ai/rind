@@ -138,16 +138,15 @@ The pins, as `admin/audit` renders them from the files that hold them, so
 | fiat-crypto | 0.3.0 | `Cargo.lock` | the NIST curves' field arithmetic on armv7 and the portable backend |
 | getrandom | 0.4.3 | `Cargo.lock` | the operating system's random source |
 | libc | 0.2.191 | `Cargo.lock` | `getauxval`, for armv7's crypto extension bits |
-| libcrux-hacl-rs | 0.0.7 | `Cargo.lock` | the runtime of the HACL\* ChaCha20 rounds rind copied |
-| libcrux-macros | 0.0.4 | `Cargo.lock` | the same |
-| libcrux-poly1305 | 0.0.8 | `Cargo.lock` | HACL\*'s Poly1305, on 32-bit portable targets |
+| libcrux-hacl-rs | 0.0.7 | `Cargo.lock` | the runtime of the HACL\* ChaCha20 setup and Poly1305 rind copied |
+| libcrux-macros | 0.0.4 | `Cargo.lock` | the loop macro in that ChaCha20 setup |
 <!-- admin/audit pins: end -->
 
 Code taken once, with no importer to rerun, carries no machine-readable pin:
 Graviola, whose aarch64 ChaCha20 and Poly1305 began as cifra's; aws-lc's
 C, which rind ported to Rust by hand; mlkem-native at `d1b2fe78` and mldsa-native at v2.0.0 (`834a90d5`), whose C
 rind ported to Rust; libcrux 0.0.10's bitsliced AES and HACL\*'s ChaCha20
-rounds; curve25519-dalek 5.0.0's AVX2 backend, ported to intrinsics; and the
+rounds; libcrux-poly1305 0.0.8's HACL\* Poly1305; curve25519-dalek 5.0.0's AVX2 backend, ported to intrinsics; and the
 twisted Edwards group law from ref-impl-simulation at `b02b07f8`.
 The recurring [upstream-updates quest](/quest/m2/upstream-updates.md)
 reviews every source for changes since its pin every two weeks, since `cargo deny` sees advisories
@@ -294,9 +293,18 @@ Hand-written arithmetic no proof covers, by where it came from:
 - **aws-lc's, BoringSSL's, and OpenSSL's assembly** that rind runs without a
   ✓, such as RSAZ, the exponentiation's
   `bn_power5` and `bn_powerx5`, the AVX2 and SHA512-instruction SHA-2, VAES AES-GCM, and all of
-  armv7's but its NEON GHASH, its integer and NEON ChaCha20 (proven correct
+  armv7's but its NEON GHASH, its NEON AES's `vpaes_set_encrypt_key`,
+  `vpaes_encrypt_key_to_bsaes`, `vpaes_encrypt`, and
+  `vpaes_ctr32_encrypt_blocks` (of bsaes only its eight-block cipher core
+  `_bsaes_encrypt8_alt` is proven; the rest of bsaes and decryption remain
+  unproven), its
+  integer and NEON ChaCha20 (proven correct
   for rind's in-place calls), its SHA-256 (functional and constant-time
-  proofs on every tier), its NEON SHA-384/512, and BoringSSL's NEON X25519. Vectors and fuzzing reach each on its tier; aws-lc-rs, which runs
+  proofs on every tier), its NEON SHA-384/512, its AES and GHASH with the
+  crypto extension (proven correct, not yet constant-time, with its
+  decryption proven only against AESD and AESIMC rounds that no proof yet
+  shows invert the cipher), and BoringSSL's NEON
+  X25519. Vectors and fuzzing reach each on its tier; aws-lc-rs, which runs
   that code too, checks only the glue, and the independent oracle checks the
   routine. rind's structured copies of aws-lc's aarch64 ChaCha20-Poly1305
   and its x86_64 seal and open are proven constant-time but not correct, and

@@ -45,7 +45,9 @@ contract is `VG.Spec.Hmac.Instance.initAnyKeyContract` of `sha384I`, which
 `init384` proves of the machine code, for a key of any length as
 https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Hmac/AnyKey.lean#L26 (`initPostOut_local`) states it:
 https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/MdHash/X86_64/Sha512Avx512.lean#L33, registered at
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/MdHash/X86_64.lean#L211. -/
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/MdHash/X86_64.lean#L211. The pinned declarations also include
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/HmacSha384/X86_64.lean#L43. The pinned declarations also include
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Pbkdf2/Md/X86_64/ScrubStream.lean#L178. -/
 axiom vg_hmac_sha384_init_avx512_spec (key : Slice U8) :
     low.x86_64.hmac_vg.sha384 key ⦃ r => ∀ inner outer, r = some (inner, outer) →
       inner.val.map (·.bv) = (VG.Spec.Sha512.compressList VG.Spec.Sha512.H0_384
@@ -59,7 +61,9 @@ axiom vg_hmac_sha384_init_avx512_spec (key : Slice U8) :
 is `VG.Spec.Hmac.Instance.initAnyKeyContract`, stated of a key of any length as
 https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Hmac/AnyKey.lean#L26 (`initPostOut_local`), and proven of the machine code at
 https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/MdHash/X86_64/Sha512Avx512.lean#L35, registered at
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/MdHash/X86_64.lean#L217. -/
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/MdHash/X86_64.lean#L217. The pinned declarations also include
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/HmacSha512/X86_64.lean#L43. The pinned declarations also include
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Pbkdf2/Md/X86_64/ScrubStream.lean#L178. -/
 axiom vg_hmac_sha512_init_avx512_spec (key : Slice U8) :
     low.x86_64.hmac_vg.sha512 key ⦃ r => ∀ inner outer, r = some (inner, outer) →
       inner.val.map (·.bv) = (VG.Spec.Sha512.compressList VG.Spec.Sha512.H0_512
