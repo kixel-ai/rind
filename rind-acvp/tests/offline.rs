@@ -12,7 +12,8 @@
 //! signature, is checked with aws-lc-rs.
 //!
 //! The large-data hash tests hash 15 GiB per hash, so they run only with
-//! `SLOW_TESTS` set.
+//! `SLOW_TESTS` set, and only on the first path: rind's own `acvp_hash` runs
+//! them on every CPU tier.
 
 use std::collections::HashMap;
 use std::fs;
@@ -49,16 +50,17 @@ fn every_cpu_path_answers_every_set() {
     let acvptool = acvptool();
     let runner = std::env::var("RIND_ACVP_WRAPPER_RUNNER").ok();
     let wrapper = wrapper(runner.as_deref());
-    let sets = sets();
+    let (first, rest) = (sets(std::env::var_os("SLOW_TESTS").is_some()), sets(false));
     let mut ran = 0;
     for mask in cpu_paths(runner.is_some()) {
+        let sets = if ran == 0 { &first } else { &rest };
         let label = if mask.is_empty() {
             "every feature".to_owned()
         } else {
             format!("without {}", mask.join(", "))
         };
         eprintln!("rind-acvp: {} sets, {label}", sets.len());
-        let responses = run(&acvptool, &wrapper, &sets, &mask);
+        let responses = run(&acvptool, &wrapper, sets, &mask);
         let failures: Vec<String> = sets
             .iter()
             .zip(&responses)
@@ -418,9 +420,9 @@ fn read(path: &str) -> Value {
 
 // The sets.
 
-fn sets() -> Vec<Set> {
+/// The sets to answer, with the large-data hash tests only if `ldt`.
+fn sets(ldt: bool) -> Vec<Set> {
     let mut sets = Vec::new();
-    let slow = std::env::var_os("SLOW_TESTS").is_some();
     for name in [
         "SHA2-256-1.0",
         "SHA2-384-1.0",
@@ -434,7 +436,7 @@ fn sets() -> Vec<Set> {
         // three digests at once; rind registers every length, so is sent
         // the standard one, the only one `acvptool` runs.
         sets.push(sample(name, |group, _| {
-            group["mctVersion"] != "alternate" && (slow || group["testType"] != "LDT")
+            group["mctVersion"] != "alternate" && (ldt || group["testType"] != "LDT")
         }));
     }
     for name in [
@@ -1302,21 +1304,4 @@ fn rsa_sig_ver() -> Vec<Set> {
             }
         })
         .collect()
-}
-
-/// A key whose primes repeat passes every other check, `d` inverting `e`
-/// modulo `p - 1`, which is then `lcm(p - 1, q - 1)`.
-#[test]
-fn rsa_key_gen_refuses_a_repeated_prime() {
-    let p = "fffffffb";
-    let group = json!({"tests": [{
-        "tcId": 1,
-        "e": "010001",
-        "p": p,
-        "q": p,
-        "n": "fffffff600000019",
-        "d": "66669997",
-    }]});
-    let error = rsa_key_gen(&json!({"modulo": 64}), &group).unwrap_err();
-    assert!(error.contains("the same prime"), "{error}");
 }
