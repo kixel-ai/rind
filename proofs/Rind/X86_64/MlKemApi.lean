@@ -1,5 +1,7 @@
-import Rind.X86_64.MlKemDecapKey
-import Rind.X86_64.KemModel
+module
+public import Rind.X86_64.MlKemDecapKey
+public import Rind.X86_64.KemModel
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.mlkem
 
 /-!

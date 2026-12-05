@@ -1,5 +1,8 @@
-import Rind.X86_64.MlKemCoding
-import Rind.X86_64.Sha3
+module
+public import Rind.X86_64.MlKemCoding
+public import Rind.X86_64.Sha3
+import all Aeneas.Std.Core.Fmt -- Unfold Result.unwrap.mut on .Ok in unwrap_mut_spec.
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.mlkem
 
 /-!

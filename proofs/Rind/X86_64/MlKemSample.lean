@@ -1,9 +1,11 @@
-import Rind.X86_64.MlKemEncrypt
-import Rind.X86_64.Sha3
-import Rind.X86_64.MlKemTail
+module
+public import Rind.X86_64.MlKemEncrypt
+public import Rind.X86_64.Sha3
+public import Rind.X86_64.MlKemTail
 -- BEGIN x86_64
-import Rind.X86_64.MlKemSample8x
+public import Rind.X86_64.MlKemSample8x
 -- END x86_64
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.mlkem rind.spec.s2n
 
 /-!
