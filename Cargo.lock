@@ -5241,7 +5241,6 @@ dependencies = [
 name = "rind-fips"
 version = "0.1.0"
 dependencies = [
- "aws-lc-rs",
  "crabgrind 0.4.0",
  "hex",
  "rind",
