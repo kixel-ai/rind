@@ -1,4 +1,4 @@
-import Rind.X86_64.Funs
+import Rind.X86_64.KemModel
 open Aeneas Aeneas.Std Result
 
 /-!
@@ -203,6 +203,20 @@ impl Ciphertext {
     fn mlkem(&self) -> mlkem::Ciphertext<MlKem768> {
         mlkem::Ciphertext::from_slice(&self.bytes[..MLKEM_CIPHERTEXT_LEN])
             .expect("a ciphertext's first 1088 bytes are ML-KEM-768's")
+    }
+}
+
+impl AsRef<[u8]> for Ciphertext {
+    fn as_ref(&self) -> &[u8] {
+        &self.bytes
+    }
+}
+
+pub struct SharedSecret([u8; 32]);
+
+impl AsRef<[u8; 32]> for SharedSecret {
+    fn as_ref(&self) -> &[u8; 32] {
+        &self.0
     }
 }
 
@@ -468,5 +482,24 @@ def high.kem.XWing.encapsulate (key : mid.xwing.EncapKey M) :
 /-- `XWing::parse_ciphertext`. -/
 def high.kem.XWing.parse_ciphertext (bytes : Slice U8) : Result (Option mid.xwing.Ciphertext) :=
   mid.xwing.Ciphertext.from_slice bytes
+
+/-- `impl Algorithm for XWing`, as used by the generic KEM wrappers. -/
+@[reducible] def high.kem.xwing : high.kem.Algorithm where
+  DecapKey := mid.xwing.DecapKey M
+  EncapKey := mid.xwing.EncapKey M
+  Ciphertext := mid.xwing.Ciphertext
+  SharedSecret := mid.xwing.SharedSecret
+  Seed := Std.Array U8 32#usize
+  SeedInst := mid.mlkem.FixedArray.array U8 32#usize
+  ciphertext_as_ref c := ok (Std.Array.to_slice c.bytes)
+  shared_secret_as_ref s := ok s
+  generate := high.kem.XWing.generate M
+  from_seed := high.kem.XWing.from_seed M
+  public_key := high.kem.XWing.public_key M
+  decapsulate := high.kem.XWing.decapsulate M
+  parse_encapsulation_key := high.kem.XWing.parse_encapsulation_key M
+  encapsulation_key_bytes := high.kem.XWing.encapsulation_key_bytes M
+  encapsulate := high.kem.XWing.encapsulate M
+  parse_ciphertext := high.kem.XWing.parse_ciphertext
 
 end rind.x86_64

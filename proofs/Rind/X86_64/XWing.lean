@@ -321,7 +321,8 @@ def FromBytesHolds (EkHolds : M.EncapKey → 𝔹 1184 → Prop) (b : Std.Array 
 exactly the ones whose first 1,184 pass ML-KEM-768's encapsulation key check,
 whatever their last 32, X25519's. -/
 theorem from_bytes_spec (h : Runs) (EkHolds : M.EncapKey → 𝔹 1184 → Prop) (input : Slice U8)
-    (hfb : ∀ b : Std.Array U8 1184#usize, b.val = input.val.take 1184 → FromBytesHolds M EkHolds b) :
+    (hfb : ∀ (_ : input.length = 1216) (b : Std.Array U8 1184#usize),
+      b.val = input.val.take 1184 → FromBytesHolds M EkHolds b) :
     mid.xwing.EncapKey.from_bytes M input ⦃ r =>
       if hl : input.length = 1216 then
         match r with
@@ -339,7 +340,7 @@ theorem from_bytes_spec (h : Runs) (EkHolds : M.EncapKey → 𝔹 1184 → Prop)
     have hm : arr (mid.xwing.copy 1184#usize (Std.Array.make 1216#usize input.val hl) 0 (by decide)) =
         slice (toVec 1216 input.val hl) 0 1184 := by
       rw [copy_arr, hb]; rfl
-    have hf := hfb (mid.xwing.copy 1184#usize (Std.Array.make 1216#usize input.val hl) 0 (by decide))
+    have hf := hfb hl (mid.xwing.copy 1184#usize (Std.Array.make 1216#usize input.val hl) 0 (by decide))
       (by simp [mid.xwing.copy])
     unfold FromBytesHolds at hf
     rw [hm] at hf
@@ -558,7 +559,8 @@ theorem xwing_encapsulation_key_bytes (EkHolds : M.EncapKey → 𝔹 1184 → Pr
 /-- `XWing::parse_encapsulation_key`: 1,216 bytes whose ML-KEM-768 half
 passes FIPS 203's encapsulation key check, any X25519 half. -/
 theorem xwing_parse_encapsulation_key (h : Runs) (EkHolds : M.EncapKey → 𝔹 1184 → Prop) (input : Slice U8)
-    (hfb : ∀ b : Std.Array U8 1184#usize, b.val = input.val.take 1184 → FromBytesHolds M EkHolds b) :
+    (hfb : ∀ (_ : input.length = 1216) (b : Std.Array U8 1184#usize),
+      b.val = input.val.take 1184 → FromBytesHolds M EkHolds b) :
     high.kem.XWing.parse_encapsulation_key M input ⦃ r =>
       if hl : input.length = 1216 then
         match r with
@@ -599,6 +601,140 @@ theorem xwing_decapsulate (h : Runs) (h3 : RunsSha3) (hi : CurveIfmaLadder o)
     high.kem.XWing.decapsulate M key c ⦃ ss =>
       arr (n := 32#usize) ss = decapsulate (cpuX25519 o) (arr c.bytes) sk ⦄ :=
   decaps_spec M h h3 hi DkHolds CtHolds hc hd key sk hk c
+
+/-! ## The generic KEM wrappers with X-Wing
+
+These proofs use the same component contracts and include the cached public
+key that the generic constructor builds. -/
+
+variable (DkHolds : M.DecapKey → 𝔹 1184 → 𝔹 2400 → Prop)
+  (EkHolds : M.EncapKey → 𝔹 1184 → Prop)
+
+/-- The wrapper holds the expanded key, its cached public key, and its seed.
+Seed presence is independent of the seed's bytes. -/
+structure KeyAs (X : ℕ → ℕ → ℕ) (key : high.kem.DecapsulationKey (high.kem.xwing M))
+    (seed : Std.Array U8 32#usize) : Prop where
+  expanded : Expands M X DkHolds key.key (arr seed)
+  cached : EncapsAs M EkHolds key.public.key (publicKey X (arr seed))
+  seed_held : key.seed.held = 1#usize
+  seed_bytes : key.seed.bytes = seed
+
+theorem from_parts_spec (h : Runs) (X : ℕ → ℕ → ℕ) (hp : PublicHolds M DkHolds EkHolds)
+    (key : mid.xwing.DecapKey M) (seed : Std.Array U8 32#usize) (hk : Expands M X DkHolds key (arr seed)) :
+    high.kem.DecapsulationKey.from_parts (high.kem.xwing M) key (some seed) ⦃ k =>
+      KeyAs M DkHolds EkHolds X k seed ⦄ := by
+  unfold high.kem.DecapsulationKey.from_parts
+  step with xwing_public_key M h X DkHolds EkHolds hp key _ hk as ⟨pk, hpk⟩
+  exact ⟨hk, hpk, rfl, rfl⟩
+
+/-- `DecapsulationKey::generate` expands the drawn seed and builds the cached
+public key, or returns the random source's failure. -/
+theorem generate_api (h : Runs) (h3 : RunsSha3) (hi : CurveIfma o)
+    (hp : PublicHolds M DkHolds EkHolds)
+    (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = 32)
+    (hfill : getrandom.fill (Std.Array.repeat 32#usize 0#u8).to_slice = ok (r, out))
+    (hkg : ∀ s : Std.Array U8 64#usize, arr s = slice (expanded (toVec 32 out.val hout)) 0 64 →
+      KeygenHolds M DkHolds s) :
+    high.kem.DecapsulationKey.generate (high.kem.xwing M) ⦃ res =>
+      match r with
+      | .Ok _ => ∃ key seed, res = .Ok key ∧ seed.val = out.val ∧
+          KeyAs M DkHolds EkHolds (cpuX25519 o) key seed
+      | .Err _ => res = .Err .RngFailed ⦄ := by
+  unfold high.kem.DecapsulationKey.generate
+  step with xwing_generate M h h3 hi DkHolds r out hout hfill hkg as ⟨res, hres⟩
+  rcases r with _ | err
+  · obtain ⟨key, seed, rfl, hbytes, hkey⟩ := hres
+    step with from_parts_spec M DkHolds EkHolds h _ hp key seed hkey as ⟨k, hk⟩
+    exact ⟨k, seed, rfl, hbytes, hk⟩
+  · simp [hres]
+
+/-- `DecapsulationKey::from_seed` accepts every 32-byte seed and holds its
+expansion and cached public key. -/
+theorem from_seed_api (h : Runs) (h3 : RunsSha3) (hi : CurveIfma o)
+    (hp : PublicHolds M DkHolds EkHolds) (input : Slice U8)
+    (hkg : ∀ (seed : Std.Array U8 32#usize), seed.val = input.val →
+      ∀ s : Std.Array U8 64#usize, arr s = slice (expanded (arr seed)) 0 64 → KeygenHolds M DkHolds s) :
+    high.kem.DecapsulationKey.from_seed (high.kem.xwing M) input ⦃ res =>
+      if input.length = 32 then ∃ key seed, res = .Ok key ∧ seed.val = input.val ∧
+        KeyAs M DkHolds EkHolds (cpuX25519 o) key seed
+      else res = .Err (.KeyRejected .WrongLength) ⦄ := by
+  unfold high.kem.DecapsulationKey.from_seed
+  by_cases hl : input.length = 32
+  · simp only [mid.mlkem.FixedArray.array, UScalar.ofNatCore_val_eq, hl, ↓reduceDIte, ite_true, bind_ok]
+    let seed := Std.Array.make 32#usize input.val hl
+    have hbytes : seed.val = input.val := Std.Array.make_val _ _ _
+    step with xwing_from_seed M h h3 hi DkHolds seed (hkg seed hbytes) as ⟨key, hk⟩
+    step with from_parts_spec M DkHolds EkHolds h _ hp key seed hk as ⟨k, hp⟩
+    exact ⟨k, seed, rfl, hbytes, hp⟩
+  · simp [mid.mlkem.FixedArray.array, hl, error.Error.Insts.CoreConvertFromKeyFormatError.from]
+
+/-- Seed export returns the exact seed, including an all-zero one. -/
+theorem to_seed_api (h : Runs) (X : ℕ → ℕ → ℕ)
+    (key : high.kem.DecapsulationKey (high.kem.xwing M)) (seed : Std.Array U8 32#usize)
+    (hk : KeyAs M DkHolds EkHolds X key seed) :
+    high.kem.DecapsulationKey.to_seed (high.kem.xwing M) key = ok (some seed) := by
+  obtain ⟨e, he⟩ := h.1
+  simp [high.kem.DecapsulationKey.to_seed, hk.seed_held, hk.seed_bytes, high.kem.xwing,
+    mid.mlkem.FixedArray.array, he]
+
+/-- The public-key accessor returns the cached key's draft bytes. -/
+theorem public_key_api (X : ℕ → ℕ → ℕ)
+    (key : high.kem.DecapsulationKey (high.kem.xwing M)) (seed : Std.Array U8 32#usize)
+    (hk : KeyAs M DkHolds EkHolds X key seed) :
+    (do
+      let pk ← high.kem.DecapsulationKey.public_key (high.kem.xwing M) key
+      high.kem.EncapsulationKey.as_ref (high.kem.xwing M) pk) ⦃ b =>
+        bv b.val = (publicKey X (arr seed)).toList ⦄ := by
+  simpa only [high.kem.DecapsulationKey.public_key, high.kem.EncapsulationKey.as_ref, high.kem.xwing, bind_ok]
+    using xwing_encapsulation_key_bytes M EkHolds key.public.key _ hk.cached
+
+/-- The generic constructor performs X-Wing's exact key length and modulus checks. -/
+theorem encapsulation_key_new (h : Runs) (input : Slice U8)
+    (hfb : ∀ (_ : input.length = 1216) (b : Std.Array U8 1184#usize),
+      b.val = input.val.take 1184 → FromBytesHolds M EkHolds b) :
+    high.kem.EncapsulationKey.new (high.kem.xwing M) input ⦃ r =>
+      if hl : input.length = 1216 then
+        match r with
+        | .Ok ek => Encaps.KeyCheck .ML_KEM_768 (slice (toVec 1216 input.val hl) 0 1184) = true ∧
+            EncapsAs M EkHolds ek.key (toVec 1216 input.val hl)
+        | .Err _ => Encaps.KeyCheck .ML_KEM_768 (slice (toVec 1216 input.val hl) 0 1184) = false
+      else r = .Err (.KeyRejected .WrongLength) ⦄ := by
+  unfold high.kem.EncapsulationKey.new
+  step with xwing_parse_encapsulation_key M h EkHolds input hfb as ⟨r, hr⟩
+  by_cases hl : input.length = 1216
+  · cases r <;> simpa [hl] using hr
+  · simp only [hl, ↓reduceDIte] at hr ⊢
+    simp [hr]
+
+theorem encapsulate_api (h : Runs) (h3 : RunsSha3) (hb : CurveIfma o) (hi : CurveIfmaLadder o)
+    (ek : high.kem.EncapsulationKey (high.kem.xwing M)) (pk : 𝔹 1216) (hek : EncapsAs M EkHolds ek.key pk)
+    (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = 64)
+    (hfill : getrandom.fill (Std.Array.repeat 64#usize 0#u8).to_slice = ok (r, out))
+    (hen : ∀ m : mid.mlkem.Message, arr (n := 32#usize) m = slice (toVec 64 out.val hout) 0 32 →
+      EncapsHolds M EkHolds (slice pk 0 1184) m) :
+    high.kem.EncapsulationKey.encapsulate (high.kem.xwing M) ek ⦃ res =>
+      match r with
+      | .Ok _ => ∃ ct ss, res = .Ok (ct, ss) ∧
+          (arr (n := 32#usize) ss, arr ct.bytes) = encapsulateChecked (cpuX25519 o) pk (toVec 64 out.val hout)
+      | .Err _ => res = .Err .RngFailed ⦄ := by
+  unfold high.kem.EncapsulationKey.encapsulate
+  step with xwing_encapsulate M h h3 hb hi EkHolds ek.key pk hek r out hout hfill hen as ⟨res, hres⟩
+  rcases r with _ | err
+  · obtain ⟨ss, ct, rfl, hss⟩ := hres
+    exact (WP.spec_ok _).2 ⟨ct, ss, rfl, hss⟩
+  · simp [hres]
+
+/-- The public constructor accepts exactly 1,120 bytes and keeps them. -/
+theorem ciphertext_new (s : Slice U8) : high.kem.Ciphertext.new (high.kem.xwing M) s ⦃ r =>
+    if s.length = 1120 then ∃ c, r = .Ok c ∧ c.bytes.val = s.val else r = .Err .WrongLength ⦄ := by
+  unfold high.kem.Ciphertext.new
+  step with xwing_parse_ciphertext s as ⟨r, hr⟩
+  by_cases hl : s.length = 1120
+  · simp only [hl, ↓reduceIte] at hr ⊢
+    obtain ⟨c, rfl, hc⟩ := hr
+    exact (WP.spec_ok _).2 ⟨c, rfl, hc⟩
+  · simp only [hl, ↓reduceIte] at hr ⊢
+    simp [hr]
 
 end XWing
 

@@ -2222,11 +2222,7 @@ FIPS 203's `ML-KEM.KeyGen_internal`), `PublicHolds` (its encapsulation key
 and that key's bytes), `FromBytesHolds` (parsing accepts exactly the keys
 `Encaps.KeyCheck` does), `EncapsHolds` (`ML-KEM.Encaps_internal`), and
 `CiphertextHolds` and `DecapsHolds` (`ML-KEM.Decaps_internal` of every
-1,088-byte ciphertext), which
-[X-Wing on aarch64](/quest/m4/verified/xwing-aarch64.md) discharges from
-`Rind/X86_64/MlKemKem.lean`'s key generation and decapsulation,
-`Rind/Aarch64/MlKemEncaps.lean`'s encapsulation and key parsing, and
-`Rind/X86_64/MlKemApi.lean`'s key accessors. The rest is X25519's as `cpuX25519 o` and the SHA-3 sponge's, under
+1,088-byte ciphertext). The rest is X25519's as `cpuX25519 o` and the SHA-3 sponge's, under
 `Runs`, `RunsSha3`, `CurveIfma o`, and, where a secret is agreed,
 `CurveIfmaLadder o`:
 
@@ -2247,6 +2243,22 @@ and that key's bytes), `FromBytesHolds` (parsing accepts exactly the keys
 - `combiner_spec`: the combiner hashes exactly
   `ss_M ‖ ss_X ‖ ct_X ‖ pk_X ‖ XWingLabel`, with the transmitted `ct_X` and
   `pk_X` bytes.
+
+`Rind/Aarch64/XWingNoSha3.lean` discharges the contracts on aarch64
+without the SHA-3 instructions. The translated VG selector returns no
+encapsulation token when `HaveSha3::check` finds none, so both key parsing
+and encapsulation use the rind arithmetic proved in `MlKemEncaps.lean`.
+The other ML-KEM-768 operations use `MlKemApi.lean` and `MlKemKem.lean`.
+The three axiom-pinned theorems cover the public paths timed by X-Wing's
+benchmarks. Key generation also builds the cached public key. Encapsulation
+exports and reparses the public key, including the ML-KEM modulus check.
+Decapsulation exports and reparses the ciphertext and covers implicit
+rejection and small-order X25519 shares. Key generation and public-key
+parsing inherit the assumption that each of their nine FIPS 203 SampleNTT
+calls finishes. Encapsulation reuses the parsed matrix, and decapsulation
+reuses the loaded key's matrix. Seed import uses the same expansion as key
+generation. Export reads a separate presence flag, so an all-zero seed is
+preserved too. TLS's `X25519MLKEM768` uses its own combiner.
 
 Ed25519 on x86_64 and aarch64, from the signature API's `ed25519::KeyPair`
 and `ed25519::PublicKey` to s2n-bignum's routines and the SHA-512 proof above, in
@@ -3223,7 +3235,9 @@ beyond Lean's own.
 - `Rind/XWing.lean`: draft-connolly-cfrg-xwing-kem, transliterated;
   `Rind/X86_64/XWingModel.lean`: the hand model of X-Wing's keys and
   `impl Algorithm for XWing`; `Rind/X86_64/XWing.lean`, on both targets:
-  X-Wing's construction, given ML-KEM-768's contracts.
+  X-Wing's construction and public KEM wrappers, given ML-KEM-768's
+  contracts; `Rind/Aarch64/XWingNoSha3.lean`: those wrappers instantiated
+  for aarch64 without SHA-3 instructions.
 - `Rind/<Arch>/ShaBlocks.lean`: SHA-1 (except on armv7) and SHA-256's block
   functions, SHA-1's padded last blocks, and SHA-256's padded last blocks and
   finish; `Rind/Aarch64/Sha256Hw.lean`, the axiom for aarch64's routine with
