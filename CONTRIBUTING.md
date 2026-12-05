@@ -95,7 +95,7 @@ Have at least these sections:
 
 For PRs you write, run `just check` before every push and `just ci` before opening a PR, marking it ready, or pushing to a ready PR. CI runs no checks on pull requests. The queue and `just release-check` cover release-plz's release PR.
 
-For Dependabot PRs, inspect the lockfile diff and confirm the PR leaves the review tools and their configuration untouched. Run `sh/cooldown.sh <base>` and `cargo vet --locked` on the PR's head for local review. Run `just ci` only in the merge queue or in a disposable VM or container with a clean home, no tokens, and no SSH agent. Dependency updates can run new build scripts and tests.
+For Dependabot PRs, inspect the lockfile diff and confirm the PR leaves the review tools and their configuration untouched. Run `sh/cooldown.sh <base>` and `cargo vet --locked` on the PR's head for local review. Run `just ci` only in the merge queue or in a disposable VM or container with a clean home, no tokens, and no SSH agent. Dependency updates can run new build scripts and tests. Check the [prebuilt version rules](#releases) before queueing a lockfile update.
 Compare `just ci-select <base>` with `CHECK_QUEUE=1 just ci-select <base>` to see which applicable checks the queue omits. If any are omitted, run `just ci <base>` in the disposable runner before picking the PR.
 
 Never run an outside contributor's PR (its author lacks write access) on your own host: its `justfile`, build scripts, and tests run with your credentials. Its first run is the merge queue's, after the maintainer has read it and picked it. To test trusted code on another platform, such as macOS, run the checks on a host that has it over SSH.
@@ -122,7 +122,9 @@ an issue, pull request, or quest.
 
 # Reviews
 
-A release-plz PR, which only bumps versions and changelogs, needs no review beyond the maintainer's approval to merge it.
+The maintainer reviews the full release batch before approving a release-plz
+PR, including the version of each prebuilt package set by hand. See
+[Releases](#releases).
 
 # Upstream
 

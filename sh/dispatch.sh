@@ -837,6 +837,7 @@ step() {
             ;;
         check:structure) run admin/structure ;;
         check:prebuilt)
+            # The guard compares against the branch base even when --all selects it.
             local prebuilt_base
             prebuilt_base=${merge_base:-$(sh/changed.sh --merge-base)} || return
             run python3 admin/prebuilt-deps "$prebuilt_base"

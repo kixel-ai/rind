@@ -86,8 +86,10 @@ def check(base):
                     needed += " above " + ".".join(map(str, released))
                 print(
                     f"{package}: resolved dependencies changed. Set {package}/Cargo.toml "
-                    f"to {needed}. Use the planned release version, or a patch bump "
-                    "for a dependency fix alone. Run cargo update --workspace.",
+                    f"to {needed}. Use the larger version from an open release PR if one "
+                    "is planned. For a dependency fix alone with no release planned, "
+                    "use the next patch version. See CONTRIBUTING.md#releases. "
+                    "Run cargo update --workspace.",
                     file=sys.stderr,
                 )
                 status = 1
