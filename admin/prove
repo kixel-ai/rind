@@ -1822,11 +1822,13 @@ def dep(of, name):
 dalek = dep(next(i for i, p in packages.items() if p["name"] == "rind"), "curve25519_dalek")
 for pkg in (dep(dalek, "subtle"), dalek):
     print(packages[pkg]["manifest_path"].rsplit("/", 1)[0])')
-armv7_getters() {
+armv7_funs_external_items() {
     items "$subtle_src/src/lib.rs" '    pub fn unwrap_u8(&self)' '    pub fn is_some(&self)'
     items "$dalek_src/src/scalar.rs" '    pub const fn as_bytes(&self)'
+    items rind/src/low/arm/aesv8_armx.rs '    pub(crate) fn cbc_encrypt(' \
+        '    pub(crate) fn cbc_decrypt(' 'unsafe fn cbc('
 }
-check_quote Armv7/FunsExternal armv7_getters
+check_quote Armv7/FunsExternal armv7_funs_external_items
 check_quote Aarch64/PointSelectModel items rind/src/low/aarch64/bignum_point_select.rs \
     'pub(crate) fn bignum_aff_point_select_p384(' 'fn select<' '#[target_feature(enable = "neon")]'
 check_quote X86_64/AeadDispatch items rind/src/aead.rs 'pub struct Algorithm ' 'impl Algorithm {' \
@@ -2245,7 +2247,8 @@ to_lean() {
     cp "$out/lean/Rind/$dir/Funs.lean" "proofs/Rind/$dir/"
 }
 
-# armv7's translation reaches the header-protection API, the ChaCha20 stream
+# armv7's translation reaches the header-protection API, AES block
+# encryption, the backend's AES-CTR and AES-CBC dispatch, the ChaCha20 stream
 # cipher down to its integer and NEON assembly wrappers, and the AES-GCM API, from
 # its `aead::Key` cipher impl down to the bitsliced AES and integer GHASH a
 # CPU with neither NEON nor the crypto extension runs and the wrappers around
@@ -2285,6 +2288,12 @@ extract_armv7() {
         --start-from crate::aead::quic::AlgorithmId \
         --start-from crate::mid::chacha20::ChaCha20::new \
         --start-from crate::mid::aes::Aes::new \
+        --start-from crate::mid::aes::Aes::encrypt_block \
+        --start-from crate::low::arm::aes::AesDecKey::new \
+        --start-from crate::low::arm::aes::AesDecKey::decrypt_block \
+        --start-from crate::low::arm::aes_ctr::apply \
+        --start-from crate::low::arm::aes_cbc::encrypt \
+        --start-from crate::low::arm::aes_cbc::decrypt \
         --start-from crate::error::Error \
         --start-from crate::mid::aes_gcm::AesGcm::new \
         --start-from crate::mid::aes_gcm::AesGcm::encrypt \
@@ -2338,6 +2347,7 @@ extract_armv7() {
         --include crate::mid::p521::SharedSecret \
         --opaque crate::aead::quic::Masker \
         --opaque crate::mid::aes \
+        --include 'crate::mid::aes::_' \
         --include crate::mid::aes::check_gcm_lengths \
         --include crate::mid::aes::check_gcm_iv \
         --include crate::mid::aes::check_counter \
@@ -2346,6 +2356,10 @@ extract_armv7() {
         --include crate::low::generic::chacha20 \
         --include crate::low::generic::ct_equal \
         --include crate::low::generic::blockwise \
+        --include crate::low::generic::ctr \
+        --include crate::low::arm::aes \
+        --include crate::low::arm::aes_ctr \
+        --include crate::low::arm::aes_cbc \
         --include crate::low::arm::sha_armv4::sha256_compress_blocks \
         --include crate::low::arm::sha_armv4::sha256_compress_padded \
         --include crate::low::arm::sha_armv4::sha256_finish \
@@ -2357,6 +2371,7 @@ extract_armv7() {
         --include subtle::CtOption \
         --include '{impl core::convert::From<subtle::CtOption<_>> for core::option::Option<_>}' \
         --include crate::low::portable::aes \
+        --opaque 'crate::low::portable::aes::_::decrypt_block' \
         --include crate::low::portable::aes_nohw \
         --include crate::low::portable::ghash_nohw \
         --include crate::low::arm::curve25519 \
