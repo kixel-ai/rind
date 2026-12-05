@@ -740,9 +740,9 @@ opaque low.aarch64.pbkdf2_vg.Pbkdf2.derive
   : low.aarch64.pbkdf2_vg.Pbkdf2 → Slice Std.U8 → Slice Std.U8 → Std.U32 → Slice Std.U8 →
     Result (Slice Std.U8)
 /-! ChaCha20-Poly1305's one pass: pyca/verified-garbage's SVE2 and NEON
-routines, behind one wrapper each, whose SVE2 contracts
-`Rind.Aarch64.VgChaCha20Poly1305` restates, and aws-lc's NEON routines, which
-no proof covers yet. -/
+routines, behind one wrapper each, whose contracts
+`Rind.Aarch64.VgChaCha20Poly1305` restates, and rind's copy of aws-lc's NEON
+routines, whose Lean proofs `Rind.Aarch64.ChaCha20Poly1305` restates. -/
 
 opaque low.aarch64.cpu.HaveSve2.check : Result (Option low.aarch64.cpu.HaveSve2)
 

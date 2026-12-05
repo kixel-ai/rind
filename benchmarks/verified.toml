@@ -81,16 +81,18 @@
 # aarch64 with SVE2, ChaCha20-Poly1305 and XChaCha20-Poly1305 run
 # pyca/verified-garbage's one pass, whose Lean proofs `proofs/` imports, under glue it proves. Without
 # SVE2, VG's NEON one pass runs at the lengths where it outruns aws-lc's,
-# 1350 bytes and 16 KiB among them, and `proofs/` proves those too, but
-# `kixtop`'s table predates kixel-ai/rind#1023, which moved them to it, so
-# their entry waits on a report that measures VG's code there. Every other
-# rind operation runs unverified code, such as SHA-256's block function on
-# x86_64 without the SHA extensions or AVX2 or on aarch64 without the crypto
-# extension, under padding and HMAC glue that
-# `proofs/` proves, or ChaCha20-Poly1305's one-pass routines, rind's copies
-# of aws-lc's, on aarch64 at the lengths no VG routine runs and on x86_64
-# CPUs without AVX-512 IFMA or on Zen 4 below those lengths, under glue
-# `proofs/` proves.
+# 1350 bytes and 16 KiB among them, and rind's copy of aws-lc's at the rest,
+# which `proofs/` proves in Lean, so every row earns the ✓ on Linux, where
+# that copy's bytes are checked. On macOS the 1350-byte and 16 KiB rows run
+# only VG's code, but `kixtop`'s table predates kixel-ai/rind#1023, which
+# moved them to it, so their entry waits on a report that measures VG's code
+# there.
+# Every other rind operation runs unverified code, such as SHA-256's block
+# function on x86_64 without the SHA extensions or AVX2 or on aarch64
+# without the crypto extension, under padding and HMAC glue that `proofs/`
+# proves, or ChaCha20-Poly1305's one-pass routines, rind's copies of
+# aws-lc's, on x86_64 CPUs without AVX-512 IFMA or on Zen 4 below those
+# lengths, under glue `proofs/` proves.
 #
 # rind's RSA-2048 PKCS#1 v1.5 and PSS verification earn no ✓ yet, though
 # `proofs/` proves their arithmetic against RFC 8017 on x86_64 with BMI2 and
@@ -455,6 +457,18 @@ operations = ["chacha20poly1305/*", "xchacha20poly1305/*"]
 arch = "aarch64"
 cpu = ["sve2"]
 proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its AEAD API's ChaCha20-Poly1305 and XChaCha20-Poly1305 key setup, seal, and open against RFC 8439 and draft-irtf-cfrg-xchacha-03, for every AAD and message length it takes, HChaCha20 over HACL*'s rounds included, down to pyca/verified-garbage's vg_chacha20_poly1305_seal_sve2 and vg_chacha20_poly1305_open_sve2, which rind runs at every length on CPUs with SVE2, composed with pyca/verified-garbage's Lean proofs of those routines against its model of its own machine code, which rind vendors, whose instructions rind cosimulates against that model, and rind's Lean proof that that project's RFC 8439 spec is its own"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/ChaCha20Poly1305.lean"
+
+# Without SVE2, the one pass runs VG's NEON routines at some lengths, 1350
+# bytes and 16 KiB among them, and rind's copy of aws-lc's at the rest, whose
+# bytes only Linux's build is checked to hold.
+[[verified]]
+library = "rind"
+operations = ["chacha20poly1305/*", "xchacha20poly1305/*"]
+arch = "aarch64"
+cpu = ["!sve2"]
+os = "linux"
+proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its AEAD API's ChaCha20-Poly1305 and XChaCha20-Poly1305 key setup, seal, and open against RFC 8439 and draft-irtf-cfrg-xchacha-03, for every AAD and message length it takes, HChaCha20 over HACL*'s rounds included, down to the one pass rind runs on CPUs without SVE2: pyca/verified-garbage's vg_chacha20_poly1305_seal_neon and vg_chacha20_poly1305_open_neon at the lengths they outrun aws-lc's, composed with pyca/verified-garbage's Lean proofs of those routines against its model of its own machine code, which rind vendors, and rind's Lean proof that that project's RFC 8439 spec is its own, and at the rest rind's structured copy of aws-lc's chacha20_poly1305_seal and chacha20_poly1305_open, composed with rind's Lean proofs of that copy against RFC 8439, of the machine code rind's Linux build emits, on that model with the instructions rind adds to it, whose instructions rind cosimulates against the CPU"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/ChaCha20Poly1305.lean"
 
 [[verified]]
