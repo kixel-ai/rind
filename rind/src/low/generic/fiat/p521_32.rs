@@ -160,7 +160,6 @@ pub fn fiat_p521_addcarryx_u28(out1: &mut u32, out2: &mut fiat_p521_u1, arg1: fi
 ///   out2: [0x0 ~> 0x1]
 #[inline]
 pub fn fiat_p521_subborrowx_u28(out1: &mut u32, out2: &mut fiat_p521_u1, arg1: fiat_p521_u1, arg2: u32, arg3: u32) {
-  let (arg1, arg2, arg3) = (opaque(arg1), opaque(arg2), opaque(arg3));
   let x1: i32 = (wrapping_sub(((wrapping_sub((arg2 as i64), (arg1 as i64)) as i32) as i64), (arg3 as i64)) as i32);
   let x2: fiat_p521_i1 = ((x1 >> 28) as fiat_p521_i1);
   let x3: u32 = (((x1 as i64) & (0xfffffff as i64)) as u32);
@@ -205,7 +204,6 @@ pub fn fiat_p521_addcarryx_u27(out1: &mut u32, out2: &mut fiat_p521_u1, arg1: fi
 ///   out2: [0x0 ~> 0x1]
 #[inline]
 pub fn fiat_p521_subborrowx_u27(out1: &mut u32, out2: &mut fiat_p521_u1, arg1: fiat_p521_u1, arg2: u32, arg3: u32) {
-  let (arg1, arg2, arg3) = (opaque(arg1), opaque(arg2), opaque(arg3));
   let x1: i32 = (wrapping_sub(((wrapping_sub((arg2 as i64), (arg1 as i64)) as i32) as i64), (arg3 as i64)) as i32);
   let x2: fiat_p521_i1 = ((x1 >> 27) as fiat_p521_i1);
   let x3: u32 = (((x1 as i64) & (0x7ffffff as i64)) as u32);

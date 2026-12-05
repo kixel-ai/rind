@@ -19,13 +19,14 @@ release), with five mechanical edits:
   secret flag where the target has no conditional move, such as riscv64,
   s390x, and big-endian PowerPC (see UPSTREAM.md, "fiat-crypto's Rust
   selects with no value barrier");
-- each `subborrowx` passes its operands and its borrow out through `opaque`
-  too. Once a field addition is inlined, as P-256's is into hash-to-curve,
-  LLVM otherwise rebuilds its conditional subtraction of the modulus, with
-  the carry out of the addition before it, as a comparison and branches on
-  it on s390x. A barrier on each `addcarryx` carry would also do, but stops
-  x86_64 and aarch64 from chaining the multiplications' additions through
-  the carry flag, costing about 40% of a forced-portable P-256 operation;
+- each `subborrowx` passes its borrow out through `opaque` too. Once a
+  field addition is inlined, as P-256's is into hash-to-curve, LLVM
+  otherwise rebuilds its conditional subtraction of the modulus, with the
+  carry out of the addition before it, as a comparison and branches on it
+  on s390x. A barrier on each `addcarryx` carry as well would stop x86_64
+  and aarch64 chaining the multiplications' additions through the carry
+  flag, at about 40% of a forced-portable P-256 operation, and one on each
+  `subborrowx` operand too would cost about 20%;
 - each `(a + b)`, `(a - b)`, and `(a * b)` becomes `wrapping_add(a, b)`,
   `wrapping_sub(a, b)`, or `wrapping_mul(a, b)` from `crate::low::ct`. fiat
   proves the arithmetic never overflows, but a debug build's overflow check
@@ -57,11 +58,8 @@ SPDX = "MIT OR Apache-2.0 OR BSD-1-Clause"
 
 SELECT = re.compile(r"\(\(x2 & arg3\) \| \(\(!x2\) & arg2\)\)")
 
-# A `subborrowx`: its signature, its body up to the borrow out, its last
-# statement, and the borrow out.
-BORROW = re.compile(r"(pub fn \w+_subborrowx_u\d+\([^)]*\) \{\n)((?:  [^\n]*\n)*?)  \*out2 = ([^\n]*);\n\}")
-
-HIDE_OPERANDS = "  let (arg1, arg2, arg3) = (opaque(arg1), opaque(arg2), opaque(arg3));\n"
+# A `subborrowx` up to its last statement, and the borrow out that sets.
+BORROW = re.compile(r"(pub fn \w+_subborrowx_u\d+\([^)]*\) \{\n(?:  [^\n]*\n)*?)  \*out2 = ([^\n]*);\n\}")
 
 
 def header(path):
@@ -131,7 +129,7 @@ def edit(name, text):
     text, n = re.subn(r"^pub const fn ", "pub fn ", text, flags=re.M)
     if n == 0:
         sys.exit(f"admin/import-fiat: {name} has no `pub const fn`")
-    text, n = BORROW.subn(lambda m: m[1] + HIDE_OPERANDS + m[2] + f"  *out2 = opaque({m[3]});\n}}", text)
+    text, n = BORROW.subn(r"\1  *out2 = opaque(\2);\n}", text)
     if n == 0:
         sys.exit(f"admin/import-fiat: {name} has no `subborrowx`")
     text = text.replace("#[allow(unused)]", "#[allow(dead_code)]")
@@ -176,7 +174,6 @@ def undo(text):
     out.append(text[last:])
     text = "".join(out)
     text = text.replace("((opaque(x2) & arg3) | (opaque((!x2)) & arg2))", "((x2 & arg3) | ((!x2) & arg2))")
-    text = text.replace(HIDE_OPERANDS, "")
     text = re.sub(r"^  \*out2 = opaque\((.*)\);$", r"  *out2 = \1;", text, flags=re.M)
     text = re.sub(r"^pub fn ", "pub const fn ", text, flags=re.M)
     text = text.replace("#[allow(dead_code)]", "#[allow(unused)]")
