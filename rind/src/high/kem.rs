@@ -799,7 +799,7 @@ mod tests {
     /// vector, or in its encapsulation key's, is refused for its modulus.
     #[test]
     fn expanded_key_modulus() {
-        fn check<A: Algorithm>() {
+        fn check<A: Params>() {
             let key = DecapsulationKey::<A>::from_seed(&[7; 64]).unwrap();
             let dk = low::ct::into_public(key.to_bytes()).as_ref().to_vec();
             // `dkPKE` and `ek`'s `t_hat` are each the length of `ek` less
