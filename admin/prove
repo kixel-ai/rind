@@ -1790,7 +1790,6 @@ funs_external_items() {
     items rind/src/low/x86_64/sha3_keccak4x_avx2.rs 'fn shared(' 'fn row(' 'pub(super) fn store('
     items rind/src/low/x86_64/mlkem_sample_poly_ntt_8x.rs 'fn load(' 'fn store(' 'fn store_low('
     items rind/src/low/generic/zeroise.rs 'pub(crate) fn zeroise<'
-    items rind/src/low/x86_64/mlkem.rs 'pub(crate) fn mlkem_rej_uniform_vartime('
     items rind/src/low/mod.rs 'pub(crate) fn mlkem_keygen_interleaves('
     items <(sed -n '/^impl Curve for P256 {/,/^}/p' rind/src/high/curve.rs) '    fn oid() -> asn1::ObjectId {'
     items <(sed -n '/^impl Curve for P384 {/,/^}/p' rind/src/high/curve.rs) '    fn oid() -> asn1::ObjectId {'
@@ -2753,14 +2752,9 @@ extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" \
     --start-from crate::low::generic::mlkem::mlkem_compress_d10 \
     --start-from crate::low::generic::mlkem::mlkem_compress_d11 \
     --start-from crate::mid::mlkem::DecapKey::keygen_mitigated \
-    --include crate::low::generic::mlkem_poly::Q \
-    --include crate::low::generic::mlkem_poly::barrett_reduce \
-    --include crate::low::generic::mlkem_poly::montgomery_reduce \
-    --include crate::low::generic::mlkem_poly::fqmul \
-    --include crate::low::generic::mlkem_poly::mlkem_reduce \
-    --include crate::low::generic::mlkem_poly::mlkem_tomont \
+    --include crate::low::generic::mlkem_poly \
     --include crate::low::x86_64::mlkem \
-    --opaque crate::low::x86_64::mlkem::mlkem_rej_uniform_vartime \
+    --opaque crate::low::x86_64::mlkem::MLKEM_REJ_UNIFORM_TABLE \
     "${mldsa[@]}" \
     --include crate::low::x86_64::mldsa \
     --opaque crate::low::generic::mldsa_poly::mldsa_ntt \
