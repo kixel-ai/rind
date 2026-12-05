@@ -142,7 +142,7 @@ pub fn fiat_p521_addcarryx_u28(out1: &mut u32, out2: &mut fiat_p521_u1, arg1: fi
   let x2: u32 = (x1 & 0xfffffff);
   let x3: fiat_p521_u1 = ((x1 >> 28) as fiat_p521_u1);
   *out1 = x2;
-  *out2 = x3;
+  *out2 = opaque(x3);
 }
 
 /// The function fiat_p521_subborrowx_u28 is a subtraction with borrow.
@@ -164,7 +164,7 @@ pub fn fiat_p521_subborrowx_u28(out1: &mut u32, out2: &mut fiat_p521_u1, arg1: f
   let x2: fiat_p521_i1 = ((x1 >> 28) as fiat_p521_i1);
   let x3: u32 = (((x1 as i64) & (0xfffffff as i64)) as u32);
   *out1 = x3;
-  *out2 = (wrapping_sub((0x0 as fiat_p521_i2), (x2 as fiat_p521_i2)) as fiat_p521_u1);
+  *out2 = opaque((wrapping_sub((0x0 as fiat_p521_i2), (x2 as fiat_p521_i2)) as fiat_p521_u1));
 }
 
 /// The function fiat_p521_addcarryx_u27 is an addition with carry.
@@ -186,7 +186,7 @@ pub fn fiat_p521_addcarryx_u27(out1: &mut u32, out2: &mut fiat_p521_u1, arg1: fi
   let x2: u32 = (x1 & 0x7ffffff);
   let x3: fiat_p521_u1 = ((x1 >> 27) as fiat_p521_u1);
   *out1 = x2;
-  *out2 = x3;
+  *out2 = opaque(x3);
 }
 
 /// The function fiat_p521_subborrowx_u27 is a subtraction with borrow.
@@ -208,7 +208,7 @@ pub fn fiat_p521_subborrowx_u27(out1: &mut u32, out2: &mut fiat_p521_u1, arg1: f
   let x2: fiat_p521_i1 = ((x1 >> 27) as fiat_p521_i1);
   let x3: u32 = (((x1 as i64) & (0x7ffffff as i64)) as u32);
   *out1 = x3;
-  *out2 = (wrapping_sub((0x0 as fiat_p521_i2), (x2 as fiat_p521_i2)) as fiat_p521_u1);
+  *out2 = opaque((wrapping_sub((0x0 as fiat_p521_i2), (x2 as fiat_p521_i2)) as fiat_p521_u1));
 }
 
 /// The function fiat_p521_cmovznz_u32 is a single-word conditional move.

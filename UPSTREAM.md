@@ -410,9 +410,9 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 
 ### fiat-crypto's Rust selects with no value barrier
 
-- **Breaks:** fiat-crypto's printed Rust computes each `cmovznz` mask in the open, and its C printer's `--use-value-barrier` has no Rust counterpart, so LLVM turns the select into a branch on the secret flag where the target has no conditional move: riscv64 without Zicond, s390x before z196, and PowerPC without `isel`. Every NIST curve field operation, and every P-256 and P-384 scalar one, reaches one. As rind's own code, its unwrapped `+`, `-`, and `*` would also branch on secret carries in debug builds.
+- **Breaks:** fiat-crypto's printed Rust computes each `cmovznz` mask in the open, and its C printer's `--use-value-barrier` has no Rust counterpart, so LLVM turns the select into a branch on the secret flag where the target has no conditional move: riscv64 without Zicond, s390x before z196, and PowerPC without `isel`. Every NIST curve field operation, and every P-256 and P-384 scalar one, reaches one. Its `addcarryx` and `subborrowx` carries are open too, and once a chain of them is inlined, as P-256's field addition is into hash-to-curve, LLVM rebuilds it as a multi-limb comparison and branches on it on s390x. As rind's own code, its unwrapped `+`, `-`, and `*` would also branch on secret carries in debug builds.
 - **Reproduce:** `admin/ctgrind unit --target "$RIND_QEMU_TARGET" --release -- hash_to_curve` in kixel-ai/rind#859's `nix develop .#ctgrind-riscv64`, with the `fiat-crypto` 0.3.0 crate in place of `low/generic/fiat/`.
-- **Workaround:** `admin/import-fiat` vendors fiat-crypto's `fiat-rust/src` into `rind/src/low/generic/fiat/`, with each mask behind `low::ct::opaque` and the arithmetic wrapping; `admin/import-fiat --check` undoes the edits to upstream's files.
+- **Workaround:** `admin/import-fiat` vendors fiat-crypto's `fiat-rust/src` into `rind/src/low/generic/fiat/`, with each mask and carry behind `low::ct::opaque` and the arithmetic wrapping; `admin/import-fiat --check` undoes the edits to upstream's files.
 - **Reported:** no.
 - **Goes when:** fiat-crypto's Rust printer emits a value barrier and wrapping arithmetic, and a release carries them.
 

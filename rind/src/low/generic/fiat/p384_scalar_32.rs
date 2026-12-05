@@ -147,7 +147,7 @@ pub fn fiat_p384_scalar_addcarryx_u32(out1: &mut u32, out2: &mut fiat_p384_scala
   let x2: u32 = ((x1 & (0xffffffff as u64)) as u32);
   let x3: fiat_p384_scalar_u1 = ((x1 >> 32) as fiat_p384_scalar_u1);
   *out1 = x2;
-  *out2 = x3;
+  *out2 = opaque(x3);
 }
 
 /// The function fiat_p384_scalar_subborrowx_u32 is a subtraction with borrow.
@@ -169,7 +169,7 @@ pub fn fiat_p384_scalar_subborrowx_u32(out1: &mut u32, out2: &mut fiat_p384_scal
   let x2: fiat_p384_scalar_i1 = ((x1 >> 32) as fiat_p384_scalar_i1);
   let x3: u32 = ((x1 & (0xffffffff as i64)) as u32);
   *out1 = x3;
-  *out2 = (wrapping_sub((0x0 as fiat_p384_scalar_i2), (x2 as fiat_p384_scalar_i2)) as fiat_p384_scalar_u1);
+  *out2 = opaque((wrapping_sub((0x0 as fiat_p384_scalar_i2), (x2 as fiat_p384_scalar_i2)) as fiat_p384_scalar_u1));
 }
 
 /// The function fiat_p384_scalar_mulx_u32 is a multiplication, returning the full double-width result.

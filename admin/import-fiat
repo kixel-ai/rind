@@ -10,7 +10,7 @@ fiat-crypto proves the field arithmetic it prints. The portable backend runs
 its P-256, P-384, and P-521 field modules and the P-256 and P-384 scalar
 ones, on 64-bit limbs and on 32-bit ones. This copies each from
 `fiat-rust/src`, the source of the `fiat-crypto` crate (REV is its 0.3.0
-release), with four mechanical edits:
+release), with five mechanical edits:
 
 - each `cmovznz` passes its mask, and the mask's complement, through
   `crate::low::ct::opaque`, as fiat-crypto's C passes them through
@@ -19,6 +19,10 @@ release), with four mechanical edits:
   secret flag where the target has no conditional move, such as riscv64,
   s390x, and big-endian PowerPC (see UPSTREAM.md, "fiat-crypto's Rust
   selects with no value barrier");
+- each `addcarryx` and `subborrowx` passes its carry out through `opaque`
+  too. Once a chain of them is inlined, as P-256's field addition is into
+  hash-to-curve, LLVM otherwise rebuilds it as a multi-limb comparison and
+  branches on it on s390x;
 - each `(a + b)`, `(a - b)`, and `(a * b)` becomes `wrapping_add(a, b)`,
   `wrapping_sub(a, b)`, or `wrapping_mul(a, b)` from `crate::low::ct`. fiat
   proves the arithmetic never overflows, but a debug build's overflow check
@@ -49,6 +53,9 @@ MODULES = ["p256", "p256_scalar", "p384", "p384_scalar", "p521"]
 SPDX = "MIT OR Apache-2.0 OR BSD-1-Clause"
 
 SELECT = re.compile(r"\(\(x2 & arg3\) \| \(\(!x2\) & arg2\)\)")
+
+# The carry out of an `addcarryx` or `subborrowx`, its last statement.
+CARRY = re.compile(r"(pub fn \w+_(?:addcarryx|subborrowx)_u\d+\([^)]*\) \{\n(?:  [^\n]*\n)*?)  \*out2 = ([^\n]*);\n\}")
 
 
 def header(path):
@@ -118,6 +125,9 @@ def edit(name, text):
     text, n = re.subn(r"^pub const fn ", "pub fn ", text, flags=re.M)
     if n == 0:
         sys.exit(f"admin/import-fiat: {name} has no `pub const fn`")
+    text, n = CARRY.subn(r"\1  *out2 = opaque(\2);\n}", text)
+    if n < 2:
+        sys.exit(f"admin/import-fiat: {name} has {n} carry functions, not at least 2")
     text = text.replace("#[allow(unused)]", "#[allow(dead_code)]")
     anchor = "#![allow(non_camel_case_types)]\n"
     if anchor not in text:
@@ -160,6 +170,7 @@ def undo(text):
     out.append(text[last:])
     text = "".join(out)
     text = text.replace("((opaque(x2) & arg3) | (opaque((!x2)) & arg2))", "((x2 & arg3) | ((!x2) & arg2))")
+    text = re.sub(r"^  \*out2 = opaque\((.*)\);$", r"  *out2 = \1;", text, flags=re.M)
     text = re.sub(r"^pub fn ", "pub const fn ", text, flags=re.M)
     text = text.replace("#[allow(dead_code)]", "#[allow(unused)]")
     text = re.sub(r"\nuse crate::low::ct::\{[^}]*\};\n", "", text, count=1)

@@ -291,38 +291,38 @@ theorem wrap_sub_val {x y S : Nat} (hy : y ≤ x) (hx : x < S) : (x + (S - y)) %
 /-- `sub_borrow`: `x - y - b` as its difference word less `2^64` times its
 borrow, 0 or 1. -/
 theorem posint_sub_borrow_spec (x y b : U64) (hb : b.val ≤ 1) :
-    low.posint.sub_borrow x y b ⦃ r => r.2.val ≤ 1 ∧
-      (x.val : Int) - y.val - b.val = r.1.val - 2 ^ 64 * r.2.val ⦄ := by
+    low.posint.sub_borrow x y b ⦃ d o => o.val ≤ 1 ∧
+      (x.val : Int) - y.val - b.val = d.val - 2 ^ 64 * o.val ⦄ := by
   unfold low.posint.sub_borrow
   step with lift_spec as ⟨diff, b1, h1⟩
   step with lift_spec as ⟨diff1, b2, h2⟩
   step with lift_spec as ⟨i, hi⟩
-  simp only [posint_opaque_eq, WP.spec_ok]
+  simp only [posint_opaque_eq, bind_ok, WP.spec_ok, WP.uncurry'_pair]
+  rw [hi, from_bool_val]
   have ho1 := core.num.U64.overflowing_sub_eq x y
   rw [← h1] at ho1
   have ho2 := core.num.U64.overflowing_sub_eq diff b
   rw [← h2] at ho2
   simp only [UScalar.size, UScalarTy.numBits] at ho1 ho2
   have hword := sub_word x.val y.val b.val diff.val diff1.val b1 b2 (by scalar_tac) (by scalar_tac) hb ho1 ho2
-  rw [hi, from_bool_val]
   exact ⟨by cases (b1 || b2) <;> simp, hword⟩
 
 /-- `add_carry`: `x + y + c` as its sum word plus `2^64` times its carry, 0
 or 1. -/
 theorem posint_add_carry_spec (x y c : U64) (hc : c.val ≤ 1) :
-    low.posint.add_carry x y c ⦃ r => r.2.val ≤ 1 ∧ x.val + y.val + c.val = r.1.val + 2 ^ 64 * r.2.val ⦄ := by
+    low.posint.add_carry x y c ⦃ s o => o.val ≤ 1 ∧ x.val + y.val + c.val = s.val + 2 ^ 64 * o.val ⦄ := by
   unfold low.posint.add_carry
   step with lift_spec as ⟨sum0, c1, h1⟩
   step with lift_spec as ⟨sum1, c2, h2⟩
   step with lift_spec as ⟨i, hi⟩
-  simp only [posint_opaque_eq, WP.spec_ok]
+  simp only [posint_opaque_eq, bind_ok, WP.spec_ok, WP.uncurry'_pair]
+  rw [hi, from_bool_val]
   have ho1 := core.num.U64.overflowing_add_eq x y
   rw [← h1] at ho1
   have ho2 := core.num.U64.overflowing_add_eq sum0 c
   rw [← h2] at ho2
   simp only [UScalar.size, UScalar.max, UScalarTy.numBits] at ho1 ho2
   have hword := add_word x.val y.val c.val sum0.val sum1.val c1 c2 (by scalar_tac) (by scalar_tac) hc ho1 ho2
-  rw [hi, from_bool_val]
   exact ⟨by cases (c1 || c2) <;> simp, hword⟩
 
 /-- `borrow_u128`: 1 if `x < y`, else 0, from the two words' borrows. -/
@@ -333,13 +333,12 @@ theorem posint_borrow_u128_spec (x y : U128) :
   have hyb : y.val < 2 ^ 128 := y.hBounds
   step with lift_spec as ⟨xl, hxl⟩
   step with lift_spec as ⟨yl, hyl⟩
-  step with posint_sub_borrow_spec xl yl 0#u64 (by decide) as ⟨⟨d0, b0⟩, hb0, h0⟩
+  step with posint_sub_borrow_spec xl yl 0#u64 (by decide) as ⟨d0, b0, hb0, h0⟩
   step as ⟨xs, hxs, _⟩
   step with lift_spec as ⟨xh, hxh⟩
   step as ⟨ys, hys, _⟩
   step with lift_spec as ⟨yh, hyh⟩
-  step with posint_sub_borrow_spec xh yh b0 hb0 as ⟨⟨d1, b1⟩, hb1, h1⟩
-  simp only [WP.spec_ok]
+  step with posint_sub_borrow_spec xh yh b0 hb0 as ⟨d1, b1, hb1, h1⟩
   have hxlv : xl.val = x.val % 2 ^ 64 := by rw [hxl, UScalar.cast_val_eq]; rfl
   have hylv : yl.val = y.val % 2 ^ 64 := by rw [hyl, UScalar.cast_val_eq]; rfl
   have hxhv : xh.val = x.val / 2 ^ 64 := by
@@ -352,12 +351,11 @@ theorem posint_borrow_u128_spec (x y : U128) :
     show (y.val >>> 64) % 2 ^ 64 = _
     rw [Nat.shiftRight_eq_div_pow]
     exact Nat.mod_eq_of_lt (by rw [Nat.div_lt_iff_lt_mul (by positivity)]; omega)
-  have hd0 : d0.val < 2 ^ 64 := by scalar_tac
-  have hd1 : d1.val < 2 ^ 64 := by scalar_tac
+  have hd0 : d0.val < 2 ^ 64 := d0.hBounds
+  have hd1 : d1.val < 2 ^ 64 := d1.hBounds
   have hx := Nat.div_add_mod x.val (2 ^ 64)
   have hy := Nat.div_add_mod y.val (2 ^ 64)
-  simp only [show (0#u64 : U64).val = 0 from rfl] at h0
-  rw [hxlv, hylv] at h0
+  simp only [show (0#u64 : U64).val = 0 from rfl, hxlv, hylv] at h0
   rw [hxhv, hyhv] at h1
   split_ifs with h <;> omega
 
@@ -534,7 +532,7 @@ theorem shift_in_word_mod_loop2_spec (s0 d : Slice U64) (q : U64) (k : Usize)
       step with lift_spec as ⟨carry1, hcarry1⟩
       step as ⟨sw, hsw⟩
       step with lift_spec as ⟨lo, hlo⟩
-      step with posint_sub_borrow_spec sw lo b hb as ⟨⟨diff1, borrow1⟩, hb1b, hword⟩
+      step with posint_sub_borrow_spec sw lo b hb as ⟨diff1, borrow1, hb1b, hword⟩
       step as ⟨s1, hs1⟩
       have hi4v : i4.val = q.val * dw.val := by
         rw [hi4, core.num.U128.wrapping_mul_val_eq, hi1, hi3, core.convert.num.FromU128U64.from_val_eq,
@@ -634,7 +632,7 @@ theorem shift_in_word_mod_loop3_spec (u0 d : Slice U64) (keep : U64) (c : Nat)
       step as ⟨x, hx⟩
       step as ⟨y, hy⟩
       step with lift_spec as ⟨i3, hi3⟩
-      step with posint_add_carry_spec x i3 cy hcy as ⟨⟨sum1, carry1⟩, hc1b, hword⟩
+      step with posint_add_carry_spec x i3 cy hcy as ⟨sum1, carry1, hc1b, hword⟩
       step as ⟨s1, hs1⟩
       have hi3v : i3.val = c * y.val := by rw [hi3]; exact hkeep y
       have hx' : x.val = (u0.val[it.start.val]!).val := by
@@ -861,7 +859,7 @@ theorem shift_in_word_mod_spec (u d : Slice U64) (w v : U64) (hk1 : 1 ≤ d.leng
     have hi19v : i19.val = rem1.val / 2 ^ 64 := by rw [hi19, Nat.shiftRight_eq_div_pow]
     have hi19wv : i19w.val = rem1.val / 2 ^ 64 := by
       rw [hi19w, UScalar.cast_val_eq, hi19v]
-      exact Nat.mod_eq_of_lt (by rw [Nat.div_lt_iff_lt_mul (by positivity)]; omega)
+      exact Nat.mod_eq_of_lt (Nat.div_lt_of_lt_mul (lt_of_lt_of_eq hrem1b (by norm_num)))
     have hi20v : i20.val = if rem1.val < 2 ^ 64 then 1 else 0 := by
       rw [hi20, hi19wv]
       by_cases h : rem1.val < 2 ^ 64
@@ -902,12 +900,12 @@ theorem shift_in_word_mod_spec (u d : Slice U64) (w v : U64) (hk1 : 1 ≤ d.leng
     step with shift_in_word_mod_loop2_spec s d q2 d.len hkv hsl' { start := 0#usize, «end» := d.len } s
       0#u64 0#u64 rfl (by show 0 ≤ d.len.val; omega) hsl' (by decide) (fun _ _ _ => rfl) (by simp [wordsNat_nil])
       as ⟨u4, carry, borrow, hu4l, hbw, hsub⟩
-    step with posint_sub_borrow_spec u2 carry borrow hbw as ⟨⟨top, neg⟩, hnegb, hnegv⟩
+    step with posint_sub_borrow_spec u2 carry borrow hbw as ⟨top, neg, hnegb, hnegv⟩
     step with mask_spec neg hnegb as ⟨keep, hkeep⟩
     have hneg : neg.val = 1 ↔ (u2.val < carry.val ∨ (u2.val = carry.val ∧ borrow.val = 1)) := by
-      have : top.val < 2 ^ 64 := by scalar_tac
-      have : u2.val < 2 ^ 64 := by scalar_tac
-      have : carry.val < 2 ^ 64 := by scalar_tac
+      have : top.val < 2 ^ 64 := top.hBounds
+      have : u2.val < 2 ^ 64 := u2.hBounds
+      have : carry.val < 2 ^ 64 := carry.hBounds
       constructor <;> intro h <;> omega
     have hkeep' : ∀ x : U64, (x &&& keep).val = neg.val * x.val := fun x =>
       and_keep x keep _ hkeep hnegb
@@ -2254,7 +2252,9 @@ theorem rsa_private_key_new_spec (hrun : Runs) (h : low.entry.Entry.assert_held 
   step with montifier_words_spec val hvnk as ⟨s1, hs1v⟩
   unfold low.posint.PosInt.as_words
   step as ⟨s2, hs2, hs2l⟩
+  · simpa using hk64
   step as ⟨s3, hs3, hs3l⟩
+  · simpa [hq3u] using hk64
   have hsl : s.length = val.nInt.used.val := by
     rw [Slice.length, hsv, lowWords_length _ hvnk]
   have hs2v : s2.val = lowWords p3 p3.used := by simp [lowWords, hs2]

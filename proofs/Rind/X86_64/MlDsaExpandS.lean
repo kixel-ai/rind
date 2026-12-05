@@ -175,14 +175,15 @@ theorem mldsa_below_eq (t b : U32) (ht : t.val < 2 ^ 31) (hb : b.val < 2 ^ 31) :
   have h := mldsa_below_spec t b ht hb
   generalize low.generic.mldsa_poly.below t b = m at h ⊢
   cases m with
-  | ok r =>
-    simp only [WP.spec_ok] at h
+  | ret r =>
+    have h' := (WP.spec_ok (p := fun r : U32 => r.val = if t.val < b.val then 1 else 0) r).mp h
+    show ok r = _
     congr 1
     apply UScalar.eq_of_val_eq
-    rw [h]
+    rw [h']
     split <;> rfl
-  | fail e => simp [WP.spec] at h
-  | div => simp [WP.spec] at h
+  | vis e k => exact ((WP.spec_vis e k).mp h).elim
+  | div => exact (WP.spec_div.mp h).elim
 
 theorem u32_ite_one_eq_one (c : Prop) [Decidable c] : ((if c then 1#u32 else 0#u32) = 1#u32) = c := by
   by_cases h : c <;> simp [h]
