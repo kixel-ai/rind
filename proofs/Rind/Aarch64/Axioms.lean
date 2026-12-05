@@ -63,12 +63,10 @@ unpacking, and uniform sampling; for the SHA-512 family, for HMAC,
 HKDF, and PBKDF2, which cover SHA-384 and SHA-512, and for Ed25519's hashes,
 aws-lc's scalar routine's in `Rind.Aarch64.AwsLc` and, on the SHA-512
 instructions, pyca/verified-garbage's Lean proof of its block function,
-which `Rind.Aarch64.VgSha512` restates; the restatement in
-`Rind.Aarch64.Sha256Hw` of rind's Lean proof of SHA-256's routine for the
-crypto extension, a trusted axiom: the kernel checks the proof,
-`sha256_block_data_order_hw_correct`, but not the restatement, since Aeneas
-cannot reach the routine through the opaque wrapper, for the theorems over
-every HMAC algorithm; rind's HOL Light proofs of its
+which `Rind.Aarch64.VgSha512` restates; the generated axiom in `Rind.Aarch64.Generated.Sha256Hw`
+for SHA-256 with the crypto extension, which `admin/prove lean` derives from
+`sha256_block_data_order_hw_correct`, for the theorems over every HMAC
+algorithm; rind's HOL Light proofs of its
 constant-time compares in `Rind.Aarch64.CtEqual` for HMAC's and PBKDF2's
 `verify`, key wrap's `unwrap` and `unwrap_padded`, AES-GCM's open, ML-KEM-768's
 decapsulation and decapsulation key parsing, and ML-DSA's verification; for P-256's public
@@ -366,7 +364,7 @@ A change here is a change to the trust base.
 /-- info: 'rind.aarch64.expand_message_xmd_sha256' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- sha256_block_data_order_hw_spec] -/
+ sha256_block_data_order_hw_spec_generated] -/
 #guard_msgs in
 #print axioms expand_message_xmd_sha256
 
@@ -390,7 +388,7 @@ A change here is a change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_nohw_spec,
- sha256_block_data_order_hw_spec,
+ sha256_block_data_order_hw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms key_new_spec
@@ -399,7 +397,7 @@ A change here is a change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_nohw_spec,
- sha256_block_data_order_hw_spec,
+ sha256_block_data_order_hw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms sign_spec
@@ -410,7 +408,7 @@ A change here is a change to the trust base.
  compress_nohw_spec,
  ct_compare_16_spec,
  ct_compare_bytes_spec,
- sha256_block_data_order_hw_spec,
+ sha256_block_data_order_hw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms verify_spec
@@ -419,7 +417,7 @@ A change here is a change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_nohw_spec,
- sha256_block_data_order_hw_spec,
+ sha256_block_data_order_hw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms context_with_key_spec
@@ -428,7 +426,7 @@ A change here is a change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_nohw_spec,
- sha256_block_data_order_hw_spec,
+ sha256_block_data_order_hw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms context_update_spec'
@@ -437,7 +435,7 @@ A change here is a change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_nohw_spec,
- sha256_block_data_order_hw_spec,
+ sha256_block_data_order_hw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms context_sign_spec
@@ -446,7 +444,7 @@ A change here is a change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_nohw_spec,
- sha256_block_data_order_hw_spec,
+ sha256_block_data_order_hw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms kdf.salt_extract_spec
@@ -455,7 +453,7 @@ A change here is a change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_nohw_spec,
- sha256_block_data_order_hw_spec,
+ sha256_block_data_order_hw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms kdf.prk_fill_spec
@@ -464,7 +462,7 @@ A change here is a change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_nohw_spec,
- sha256_block_data_order_hw_spec,
+ sha256_block_data_order_hw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms kdf.hkdf_fill
@@ -473,7 +471,7 @@ A change here is a change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_nohw_spec,
- sha256_block_data_order_hw_spec,
+ sha256_block_data_order_hw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms kdf.prk_new_fill
@@ -482,7 +480,7 @@ A change here is a change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_nohw_spec,
- sha256_block_data_order_hw_spec,
+ sha256_block_data_order_hw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms kdf.aead_key_from_spec
@@ -491,7 +489,7 @@ A change here is a change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_nohw_spec,
- sha256_block_data_order_hw_spec,
+ sha256_block_data_order_hw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms kdf.aead_key_from_chacha20_poly1305_spec
@@ -500,7 +498,7 @@ A change here is a change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_nohw_spec,
- sha256_block_data_order_hw_spec,
+ sha256_block_data_order_hw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms kdf.derive_spec
@@ -511,7 +509,7 @@ A change here is a change to the trust base.
  compress_nohw_spec,
  ct_compare_16_spec,
  ct_compare_bytes_spec,
- sha256_block_data_order_hw_spec,
+ sha256_block_data_order_hw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms kdf.verify_spec
@@ -520,7 +518,7 @@ A change here is a change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_nohw_spec,
- sha256_block_data_order_hw_spec,
+ sha256_block_data_order_hw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms kdf.secret_new_spec
@@ -529,7 +527,7 @@ A change here is a change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_nohw_spec,
- sha256_block_data_order_hw_spec,
+ sha256_block_data_order_hw_spec_generated,
  vg_pbkdf2_hmac_sha1_sha2_spec,
  vg_pbkdf2_hmac_sha256_sha2_spec,
  vg_pbkdf2_hmac_sha384_sha512_spec,
@@ -544,7 +542,7 @@ A change here is a change to the trust base.
  compress_nohw_spec,
  ct_compare_16_spec,
  ct_compare_bytes_spec,
- sha256_block_data_order_hw_spec,
+ sha256_block_data_order_hw_spec_generated,
  vg_pbkdf2_hmac_sha1_sha2_spec,
  vg_pbkdf2_hmac_sha256_sha2_spec,
  vg_pbkdf2_hmac_sha384_sha512_spec,
@@ -704,7 +702,7 @@ A change here is a change to the trust base.
  bignum_montsqr_p256_spec,
  bignum_tomont_p256_spec,
  p256_scalarmulbase_spec,
- sha256_block_data_order_hw_spec,
+ sha256_block_data_order_hw_spec_generated,
  vg_p256_public_key_spec] -/
 #guard_msgs in
 #print axioms p256_ecdsa_sign
@@ -730,7 +728,7 @@ A change here is a change to the trust base.
  p256_montjadd_spec,
  p256_montjdouble_spec,
  p256_montjmixadd_spec,
- sha256_block_data_order_hw_spec,
+ sha256_block_data_order_hw_spec_generated,
  vg_p256_verify_spec] -/
 #guard_msgs in
 #print axioms p256_ecdsa_key_pair_verify
@@ -753,7 +751,7 @@ A change here is a change to the trust base.
  p256_montjadd_spec,
  p256_montjdouble_spec,
  p256_montjmixadd_spec,
- sha256_block_data_order_hw_spec,
+ sha256_block_data_order_hw_spec_generated,
  vg_p256_verify_spec] -/
 #guard_msgs in
 #print axioms p256_ecdsa_public_key_new
@@ -796,7 +794,7 @@ A change here is a change to the trust base.
  p256_montjadd_spec,
  p256_montjdouble_spec,
  p256_montjmixadd_spec,
- sha256_block_data_order_hw_spec,
+ sha256_block_data_order_hw_spec_generated,
  vg_p256_verify_spec] -/
 #guard_msgs in
 #print axioms p256_ecdsa_public_key_new_asn1
@@ -2014,7 +2012,7 @@ A change here is a change to the trust base.
  bignum_tomont_p256_spec,
  p256_montjadd_spec,
  p256_montjdouble_spec,
- sha256_block_data_order_hw_spec] -/
+ sha256_block_data_order_hw_spec_generated] -/
 #guard_msgs in
 #print axioms P256.Swu.hash_to_key
 
@@ -2147,7 +2145,7 @@ A change here is a change to the trust base.
  bignum_tomont_p256_spec,
  p256_montjadd_spec,
  p256_montjdouble_spec,
- sha256_block_data_order_hw_spec] -/
+ sha256_block_data_order_hw_spec_generated] -/
 #guard_msgs in
 #print axioms P256.Swu.hash_to_curve
 
@@ -2157,7 +2155,7 @@ A change here is a change to the trust base.
  bignum_mod_n256_spec,
  bignum_modadd_spec,
  bignum_montmul_spec,
- sha256_block_data_order_hw_spec] -/
+ sha256_block_data_order_hw_spec_generated] -/
 #guard_msgs in
 #print axioms P256.hash_to_scalar
 

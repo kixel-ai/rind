@@ -1225,25 +1225,81 @@ opaque low.x86_64.bignum_copy_row_from_table.bignum_copy_row_from_table
   : Slice Std.U64 → Slice Std.U64 → Std.U64 → Std.U64 → Std.U64 → Result (Slice Std.U64)
 
 /-! aws-lc's Montgomery products, behind their Rust wrappers, which
-`Rind.X86_64.RsaMont` states: `nohw_spec` restates rind's HOL Light proof of
-`bn_mul_mont_nohw`, `mul4x_spec` and `mulx4x_spec` its Lean proofs of
-`bn_mul4x_mont` and `bn_mulx4x_mont`, and `sqrx8x_spec` and `sqr8x_spec`
-its Lean proofs of `bn_sqrx8x_mont` and `bn_sqr8x_mont`. -/
+`Rind.X86_64.RsaMont` proves on `LinuxBuild`. `nohw_spec` restates rind's
+HOL Light proof of `bn_mul_mont_nohw`. The other four calls use wrapper
+axioms generated from rind's Lean proofs. -/
 
 opaque low.x86_64.mont.nohw
   :
   Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Slice Std.U64 →
     Std.U64 → Result (Slice Std.U64)
 
-opaque low.x86_64.mont.mul4x
-  :
-  Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Slice Std.U64 →
-    Std.U64 → Option low.x86_64.cpu.HaveBmi2Adx → Result (Slice Std.U64)
+opaque low.x86_64.mont.mul4x_call (z x y m : Slice Std.U64) (n0 : Std.U64) : Result (Slice Std.U64)
+opaque low.x86_64.mont.mulx4x_call (z x y m : Slice Std.U64) (n0 : Std.U64)
+    (t : low.x86_64.cpu.HaveBmi2Adx) : Result (Slice Std.U64)
+opaque low.x86_64.mont.sqr8x_call (z x m : Slice Std.U64) (n0 : Std.U64) : Result (Slice Std.U64)
+opaque low.x86_64.mont.sqrx8x_call (z x m : Slice Std.U64) (n0 : Std.U64)
+    (t : low.x86_64.cpu.HaveBmi2Adx) : Result (Slice Std.U64)
 
-opaque low.x86_64.mont.sqr8x
-  :
-  Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Std.U64 → Option
-    low.x86_64.cpu.HaveBmi2Adx → Result (Slice Std.U64)
+/-!
+The Rust wrappers check slice lengths and select the assembly by CPU token.
+The definitions below model those checks and that dispatch. The four
+assembly calls are opaque, with arguments checked by
+`admin/assembly-wrapper-bindings`.
+
+```rust
+fn mul4x(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64], n0: u64, adx: Option<HaveBmi2Adx>) {
+    let k = m.len();
+    assert!(k >= 8 && k.is_multiple_of(4) && z.len() == k && x.len() == k && y.len() == k);
+    let (z, x, y, m) = (z.as_mut_ptr(), x.as_ptr(), y.as_ptr(), m.as_ptr());
+    // SAFETY: `z`, `x`, `y`, and `m` are each `k` words, as each routine
+    // reads and writes for such a `k`, and each reads `n0` as one word. The
+    // token proves the CPU has the BMI2 and ADX `bn_mulx4x_mont` runs.
+    unsafe {
+        match adx {
+            Some(_) => asm_call!(unsafe extern "sysv64" bn_mulx4x_mont(z, x, y, m, &n0, k)),
+            None => asm_call!(unsafe extern "sysv64" bn_mul4x_mont(z, x, y, m, &n0, k)),
+        }
+    };
+}
+
+fn sqr8x(z: &mut [u64], x: &[u64], m: &[u64], n0: u64, adx: Option<HaveBmi2Adx>) {
+    let k = m.len();
+    assert!(k >= 8 && k.is_multiple_of(8) && z.len() == k && x.len() == k);
+    match adx {
+        // SAFETY: `z`, `x`, and `m` are each `k` words, as
+        // `bn_sqrx8x_mont` reads and writes for such a `k`, and it reads
+        // `n0` as one word. It runs `mulx`, `adcx`, and `adox`, which the
+        // token proves the CPU has.
+        Some(_) => unsafe {
+            asm_call!(unsafe extern "sysv64" bn_sqrx8x_mont(z.as_mut_ptr(), x.as_ptr(), 0, m.as_ptr(), &n0, k))
+        },
+        // SAFETY: as above, for `bn_sqr8x_mont`, which runs no `mulx`,
+        // `adcx`, or `adox`.
+        None => unsafe {
+            asm_call!(unsafe extern "sysv64" bn_sqr8x_mont(z.as_mut_ptr(), x.as_ptr(), 0, m.as_ptr(), &n0, k))
+        },
+    };
+}
+
+```
+-/
+
+def low.x86_64.mont.mul4x (z x y m : Slice Std.U64) (n0 : Std.U64)
+    (adx : Option low.x86_64.cpu.HaveBmi2Adx) : Result (Slice Std.U64) :=
+  if 8 ≤ m.length ∧ m.length % 4 = 0 ∧ z.length = m.length ∧ x.length = m.length ∧ y.length = m.length then
+    match adx with
+    | none => low.x86_64.mont.mul4x_call z x y m n0
+    | some t => low.x86_64.mont.mulx4x_call z x y m n0 t
+  else fail .panic
+
+def low.x86_64.mont.sqr8x (z x m : Slice Std.U64) (n0 : Std.U64)
+    (adx : Option low.x86_64.cpu.HaveBmi2Adx) : Result (Slice Std.U64) :=
+  if 8 ≤ m.length ∧ m.length % 8 = 0 ∧ z.length = m.length ∧ x.length = m.length then
+    match adx with
+    | none => low.x86_64.mont.sqr8x_call z x m n0
+    | some t => low.x86_64.mont.sqrx8x_call z x m n0 t
+  else fail .panic
 
 /-! aws-lc's `bn_power5` and `bn_powerx5`, which `mont_exp`'s Rust runs at each
 width that is a multiple of eight words, but for 16 and 32 with BMI2 and ADX,

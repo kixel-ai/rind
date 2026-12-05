@@ -1,0 +1,212 @@
+import Aeneas.Std.WP
+import Aeneas.Std.Slice
+import RindIsa.Proven
+import Lean
+
+/-!
+The generator reads a compiled assembly theorem's functional-correctness
+claim and checks that the same program and precondition have a constant-time
+proof and an entry-state witness. A binding identifies the call, the memory
+reads it represents, and the machine conditions justified by the Rust call
+and its ABI. Every condition is accounted for before emitting the wrapper's
+proposition.
+-/
+
+open Lean Meta Elab Command
+
+namespace Rind.AssemblyAxiom
+
+/-- Substitute one typed machine observation with its Rust representation. -/
+structure Read where
+  α : Type
+  machine : α
+  expected : α
+  wrapper : α
+
+/-- Machine conditions discharged by the ABI, along with the observations and
+length conditions that tie an invocation to the wrapper's arguments. -/
+structure Binding where
+  entry : List Prop
+  frame : List Prop
+  reads : List Read
+  premises : List Prop
+
+private def app (e : Expr) (head : Name) (arity : Nat) : MetaM (Array Expr) := do
+  unless e.isAppOfArity head arity do
+    throwError "expected {head}, got {e}"
+  return e.getAppArgs
+
+private partial def elems (l : Expr) : MetaM (List Expr) := do
+  let l ← withTransparency .default <| whnf l
+  if l.isAppOfArity ``List.nil 1 then
+    return []
+  let args ← app l ``List.cons 3
+  return args[1]! :: (← elems args[2]!)
+
+private partial def conjuncts (p : Expr) : MetaM (List Expr) := do
+  let p := p.consumeMData
+  let .const name _ := p.getAppFn | throwError "expected a pre/postcondition structure, got {p}"
+  let some _ := getStructureInfo? (← getEnv) name
+    | throwError "expected a pre/postcondition structure, got {p}"
+  let .inductInfo info ← getConstInfo name | throwError "expected an inductive structure, got {p}"
+  let [ctor] := info.ctors | throwError "expected one constructor for {p}"
+  let ctorType ← instantiateForall (← getConstInfo ctor).type p.getAppArgs
+  forallTelescope ctorType fun fields _ => do
+    let mut leaves := []
+    for field in fields do
+      let prop ← inferType field
+      unless ← isProp prop do
+        throwError "expected a proof field, got {prop}"
+      if (prop.getAppFn.constName?.bind (getStructureInfo? (← getEnv))).isSome then
+        leaves := leaves ++ (← conjuncts prop)
+      else
+        leaves := leaves ++ [prop]
+    return leaves
+
+private def same (lhs rhs : Expr) : MetaM Bool :=
+  withTransparency .all <| withNewMCtxDepth <| isDefEq lhs rhs
+
+private def rewrite (reads : List (Expr × Expr)) (p : Expr) : MetaM Expr :=
+  Meta.transform p (skipConstInApp := true) (pre := fun e => do
+    let e := e.consumeMData
+    for (machine, value) in reads do
+      if e.getAppFn == machine.getAppFn && e.getAppNumArgs == machine.getAppNumArgs &&
+          (← withTransparency .reducible <| withNewMCtxDepth <| isDefEq e machine) then
+        return .done value
+    return .continue)
+
+/-- A machine condition may drop only when the binding accounts for its exact
+proposition. Every other condition must translate without leaving machine state. -/
+private def translate (states : Array Expr) (reads : List (Expr × Expr))
+    (discharged conditions : List Expr) : MetaM (List Expr) := do
+  let mut remaining := discharged
+  let mut result := []
+  for condition in conditions do
+    let mut notDischarged := []
+    let mut found := false
+    for expected in remaining do
+      if !found && (← same expected condition) then
+        found := true
+      else
+        notDischarged := expected :: notDischarged
+    remaining := notDischarged.reverse
+    unless found do
+      let translated ← rewrite reads (← zetaReduce condition)
+      if states.any (fun s => translated.containsFVar s.fvarId!) then
+        throwError "untranslated machine condition: {condition}"
+      result := translated :: result
+  unless remaining.isEmpty do
+    throwError "machine conditions missing from the proof: {remaining}"
+  return result.reverse
+
+/-- Read the same registry as `rind-asm`, keyed by the callee's full Rust path. -/
+private def registeredProgram (path : String) : MetaM (Expr × Expr) := do
+  let mut matching := []
+  for (registry, ctor, arity, isa) in
+      [(``Rind.AArch64.proven, ``Rind.AArch64.Proven.mk, 3, ``Rind.AArch64.isa),
+       (``Rind.X86_64.proven, ``Rind.X86_64.Proven.mk, 4, ``Rind.X86_64.isa)] do
+    for entry in ← elems (mkConst registry) do
+      let fields ← app (← withTransparency .default <| whnf entry) ctor arity
+      if ← same fields[0]! (mkStrLit path) then
+        matching := (mkConst isa, fields[1]!) :: matching
+  match matching with
+  | [program] => return program
+  | [] => throwError "no byte-checked program registered for {path}"
+  | _ => throwError "multiple byte-checked programs registered for {path}"
+
+private def proposition (source call outputName : Name) (path : String) (binding : Expr) : MetaM Expr := do
+  let (isa, program) ← registeredProgram path
+  let .thmInfo info ← getConstInfo source | throwError "expected a checked theorem, got {source}"
+  unless (← collectAxioms source).all (#[``propext, ``Classical.choice, ``Quot.sound].contains ·) do
+    throwError "{source} has an axiom beyond Lean's standard three"
+  let #[functional, supporting] ← app info.type ``And 2
+    | throwError "expected a functional proof for {source}"
+  unless supporting.isAppOfArity ``And 2 do
+    throwError "{source} has no separate constant-time proof and entry-state witness"
+  let #[constantTime, witness] ← app supporting ``And 2
+    | throwError "expected a constant-time proof and entry-state witness for {source}"
+  forallTelescope functional fun preArgs existsTrace => do
+    let #[s, hpre] := preArgs | throwError "expected an entry state and its precondition"
+    let precondition ← mkLambdaFVars #[s] (← inferType hpre)
+    unless ← same witness (← mkAppM ``Exists #[precondition]) do
+      throwError "{source} does not witness its functional precondition"
+    let trace := (← app existsTrace ``Exists 2)[1]!
+    lambdaTelescope trace fun traceArgs existsState => do
+      let #[trace] := traceArgs | throwError "expected the execution trace"
+      let exit := (← app existsState ``Exists 2)[1]!
+      lambdaTelescope exit fun exitArgs happens => do
+        let #[s'] := exitArgs | throwError "expected the exit state"
+        let #[execution, post] ← app happens ``And 2 | throwError "expected execution and postcondition"
+        let expected := mkAppN (mkConst ``VG.Exec) #[isa, program, s, trace, s']
+        unless ← same execution expected do
+          throwError "{source} proves a different machine execution than the byte-checked program for {path}"
+        let #[ctIsa, ctPre, _, ctProgram] ← app constantTime ``VG.ConstantTime 4
+          | throwError "expected a constant-time proof for {source}"
+        unless (← same ctIsa isa) && (← same ctPre precondition) && (← same ctProgram program) do
+          throwError "{source}'s constant-time claim uses a different machine execution or precondition"
+        let pre ← conjuncts (← inferType hpre)
+        let post ← conjuncts post
+        forallTelescope (← getConstInfo call).type fun args result => do
+          let resultType := (← app result ``Aeneas.Std.Result 1)[0]!
+          let some output ← args.findM? (fun arg => do
+            return (← arg.fvarId!.getDecl).userName == outputName)
+            | throwError "missing mutable output {outputName} for {source}"
+          unless ← same (← inferType output) resultType do
+            throwError "mutable output {outputName} has a different type than the result for {source}"
+          withLocalDeclD `r resultType fun r => do
+            let mapping ← withTransparency .default <| whnf
+              (mkAppN binding (args ++ #[s, s', r]))
+            let #[entry, frame, reads, premises] ← app mapping ``Binding.mk 4
+              | throwError "expected a wrapper binding"
+            let reads ← (← elems reads).mapM fun read => do
+              let read ← withTransparency .default <| whnf read
+              let #[_, machine, expected, wrapper] ← app read ``Read.mk 4 | throwError "expected a read binding"
+              unless ← withTransparency .all <| isDefEq machine expected do
+                throwError "machine observation changed: {machine} is not {expected}"
+              return ((← Core.betaReduce (← zetaReduce machine)).consumeMData, ← Core.betaReduce (← zetaReduce wrapper))
+            let pre ← translate #[s, s', r] reads (← elems entry) pre
+            let post ← translate #[s, s'] reads (← elems frame) post
+            let premises ← elems premises
+            -- Arrays carry their length in the result type.
+            let post : List Expr ← if resultType.isAppOf ``Aeneas.Std.Slice then do
+              let length ← mkAppM ``Aeneas.Std.Slice.length #[output]
+              let resultLength ← mkAppM ``Aeneas.Std.Slice.length #[r]
+              pure ((← mkEq resultLength length) :: post)
+            else
+              pure post
+            let conclusion :: rest := post.reverse
+              | throwError "no result condition for {source}"
+            let fullPost ← rest.foldlM (fun q p => mkAppM ``And #[p, q]) conclusion
+            let fullPost ← mkLambdaFVars #[r] fullPost
+            let call ← withTransparency .default <| whnf (mkAppN (mkConst call) args)
+            let goal ← mkAppM ``Aeneas.Std.WP.spec #[call, fullPost]
+            mkForallFVars args (← mkArrowN (premises ++ pre).toArray goal)
+
+/-- Render the generated declaration. `admin/prove` compares its bytes with
+the checked-in file after the proof build, including after a cache hit. -/
+elab "#assembly_axiom" out:str imports:str declared:str path:str source:ident call:ident
+    output:ident binding:term : command => do
+  let type ← liftTermElabM do
+    let layout ← Term.elabTerm binding none
+    Term.synthesizeSyntheticMVarsNoPostponing
+    proposition source.getId call.getId output.getId path.getString (← instantiateMVars layout)
+  unless !type.hasFVar && !type.hasMVar do
+    throwError "unbound locals in generated proposition for {source}"
+  let rendered ← liftTermElabM <| withOptions
+    (fun o => o.setBool `pp.fullNames true |>.setBool `pp.funBinderTypes true
+      |>.setBool `pp.coercions.types true |>.set `pp.width (100 : Nat)) (ppExpr type)
+  -- The pretty printer may omit information that elaboration cannot recover.
+  -- Check the emitted type in the same environment before writing it.
+  liftTermElabM do
+    let .ok parsedSyntax ← pure (Parser.runParserCategory (← getEnv) `term (toString rendered))
+      | throwError "cannot parse the generated proposition for {source}"
+    let parsed ← Term.elabTermEnsuringType parsedSyntax (some (.sort .zero))
+    Term.synthesizeSyntheticMVarsNoPostponing
+    unless ← same type (← instantiateMVars parsed) do
+      throwError "the emitted proposition changed for {source}"
+  liftIO <| IO.FS.writeFile out.getString (
+    "-- Generated by admin/prove from the Lean assembly theorem " ++ source.getId.toString ++ ".\n" ++
+    "import " ++ imports.getString ++ "\n\n" ++
+    "axiom " ++ declared.getString ++ " :\n  " ++ (toString rendered).replace "\n" "\n  " ++ "\n")
+
+end Rind.AssemblyAxiom
