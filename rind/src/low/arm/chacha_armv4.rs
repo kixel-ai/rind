@@ -62,20 +62,38 @@ pub(super) fn chacha20_ctr32(state: &[u32; 16], buffer: &mut [u8], neon: Option<
     if len == 0 {
         return;
     }
-    let ptr = buffer.as_mut_ptr();
-    let key = state[4..12].as_ptr();
-    let counter_nonce = state[12..].as_ptr();
     match neon {
-        // SAFETY: `buffer` is `len` readable and writable bytes, which the
-        // routine allows to alias exactly, and `key` and `counter_nonce` are
-        // 8 and 4 aligned words. The token proves NEON.
-        Some(_) if len >= NEON_MIN_LEN => unsafe {
-            asm_call!(unsafe extern "C" ChaCha20_ctr32_neon(ptr, ptr, len, key, counter_nonce))
-        },
-        // SAFETY: as above; this routine needs only ARMv7.
-        _ => unsafe {
-            asm_call!(unsafe extern "C" ChaCha20_ctr32_nohw(ptr, ptr, len, key, counter_nonce))
-        },
+        // SAFETY: the buffer holds at least `NEON_MIN_LEN` bytes.
+        Some(token) if len >= NEON_MIN_LEN => unsafe { cipher_neon(token, state, buffer) },
+        // SAFETY: the buffer is nonempty.
+        _ => unsafe { cipher_nohw(state, buffer) },
+    }
+}
+
+/// # Safety
+/// `buffer` must be nonempty.
+#[inline]
+unsafe fn cipher_nohw(state: &[u32; 16], buffer: &mut [u8]) {
+    let ptr = buffer.as_mut_ptr();
+    // SAFETY: input and output alias exactly, the buffer is nonempty, and
+    // the final twelve aligned words of the state hold the key and counter/nonce.
+    unsafe {
+        asm_call!(unsafe extern "C" ChaCha20_ctr32_nohw(
+            ptr, ptr, buffer.len(), state[4..12].as_ptr(), state[12..].as_ptr(),
+        ))
+    }
+}
+
+/// # Safety
+/// `buffer` must contain at least `NEON_MIN_LEN` bytes.
+#[inline]
+unsafe fn cipher_neon(_: HaveNeon, state: &[u32; 16], buffer: &mut [u8]) {
+    let ptr = buffer.as_mut_ptr();
+    // SAFETY: as in cipher_nohw, and the token proves NEON.
+    unsafe {
+        asm_call!(unsafe extern "C" ChaCha20_ctr32_neon(
+            ptr, ptr, buffer.len(), state[4..12].as_ptr(), state[12..].as_ptr(),
+        ))
     }
 }
 
@@ -95,12 +113,12 @@ mod tests {
         if HaveNeon::check().is_none() {
             return;
         }
-        let key: [u32; 8] = core::array::from_fn(|i| 0x0101_0101u32.wrapping_mul(i as u32 + 1));
-        let input: Vec<u8> = (0..1100u32)
+        let mut key: [u32; 8] = core::array::from_fn(|i| 0x0101_0101u32.wrapping_mul(i as u32 + 1));
+        let mut input: Vec<u8> = (0..1100u32)
             .map(|i| (i.wrapping_mul(0x9e3779b9) >> 24) as u8)
             .collect();
-        ct::secret_slice(&key);
-        ct::secret_slice(&input);
+        ct::secret_slice(&mut key);
+        ct::secret_slice(&mut input);
         for counter in [0, 1, u32::MAX - 16] {
             let counter_nonce = [counter, 0x4a00_0000, 0x0900_0000, 0x0700_0000];
             for len in (1..=320).chain([511, 512, 513, 1023, 1024, 1025, 1088]) {
@@ -123,8 +141,8 @@ mod tests {
                         counter_nonce.as_ptr(),
                     ));
                 }
-                ct::public_slice(&want);
-                ct::public_slice(&got);
+                ct::public_slice(&mut want);
+                ct::public_slice(&mut got);
                 assert_eq!(got, want, "counter {counter}, {len} bytes");
             }
         }
