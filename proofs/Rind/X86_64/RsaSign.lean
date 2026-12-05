@@ -422,7 +422,9 @@ private theorem i2osp_spec (x : RsaInt) (out : Slice U8) (hu : x.used.val ≤ 12
       have : any = 0#u8 := by rw [UScalar.eq_equiv]; simpa using h0
       simp [this] at hne
     have hnz : ∃ y ∈ excess.val, y ≠ 0#u8 := by
-      by_contra hc; push_neg at hc; exact hne' (hany.mpr hc)
+      by_contra hc
+      push Not at hc
+      exact hne' (hany.mpr hc)
     have hpos := beNat_pos _ hnz
     have hbo : bytes1.length = out.length := by
       have : 0 < excess.val.length := by
