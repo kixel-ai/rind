@@ -1238,82 +1238,71 @@ theorem blind_finalize (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sh
 
 /-! ## Random scalars -/
 
-/-- What `Scalar::random` returns when the system source's first 32 bytes are
-`out` and its verdict `r`: the scalar they encode, if from 1 to n - 1, as
-`Oprf.Drawn` says. -/
-def RandomPost (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8)
-    (res : core.result.Result mid.p256.Scalar error.Error) : Prop :=
-  Oprf.Drawn r (0 < beNat out.val ∧ beNat out.val < n256) (beNat out.val) (fun b => 0 < b ∧ b < n256) (fun b res => ∃ s, res = .Ok s ∧ SRep b s) res
+/-- What `Scalar::random` returns: `RngFailed`, or a scalar from 1 to n - 1. -/
+def RandomPost (res : core.result.Result mid.p256.Scalar error.Error) : Prop :=
+  Oprf.Sampled (fun b => 0 < b ∧ b < n256) (fun b res => ∃ s, res = .Ok s ∧ SRep b s) res
 
-theorem random_loop (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = 32)
-    (hfill : getrandom.fill (Std.Array.repeat 32#usize 0#u8).to_slice = ok (r, out))
-    (it : core.ops.range.Range I32) (h0 : it.start.val = 0) (he : it.«end».val = 64) :
-    mid.p256.Scalar.random_loop it ⦃ res => RandomPost r out res ⦄ := by
-  unfold mid.p256.Scalar.random_loop
-  apply loop.spec_decr_nat (fun x => (64 - x.start.val).toNat)
-    (fun x => 0 ≤ x.start.val ∧ x.start.val ≤ 64 ∧ x.«end».val = 64 ∧
-      (0 < x.start.val → r = .Ok () ∧ ¬(0 < beNat out.val ∧ beNat out.val < n256)))
-  · rintro x ⟨hs0, hs64, hend, hz⟩
-    unfold mid.p256.Scalar.random_loop.body
+/-- `Scalar::random_from`'s loop, from a source whose draws fail only with
+`RngFailed`: each draw is the source's next, so a retry's bytes are fresh. -/
+theorem random_from_loop {T : Type} (inst : mid.rng.RandomSource T)
+    (hd : ∀ rng s, inst.fill rng s ⦃ r => ∀ e, r.1 = .Err e → e = .RngFailed ⦄)
+    (it : core.ops.range.Range I32) (h0 : it.start.val = 0) (he : it.«end».val = 64) (rng : T) :
+    mid.p256.Scalar.random_from_loop inst it rng ⦃ res => RandomPost res.1 ⦄ := by
+  unfold mid.p256.Scalar.random_from_loop
+  apply loop.spec_decr_nat (fun x => (64 - x.1.start.val).toNat)
+    (fun x => 0 ≤ x.1.start.val ∧ x.1.start.val ≤ 64 ∧ x.1.«end».val = 64)
+  · rintro ⟨x, rng⟩ ⟨hs0, hs64, hend⟩
+    dsimp only at hs0 hs64 hend ⊢
+    unfold mid.p256.Scalar.random_from_loop.body
     step with OprfRistretto.range_i32_next x hs0 hend as ⟨o, it1, hn1, hn2⟩
     by_cases hlt : x.start.val < 64
     · obtain ⟨hsome, hst, hen⟩ := hn1 hlt
       obtain ⟨i, rfl⟩ := Option.isSome_iff_exists.mp hsome
       simp only
       step with Std.Array.to_slice_mut_spec as ⟨sl, back, hsl, hback⟩
-      have hsl0 : sl = (Std.Array.repeat 32#usize 0#u8).to_slice := by
-        apply Slice.ext; rw [hsl]; simp [Std.Array.to_slice]
-      subst hsl0 hback
-      unfold mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill
-      simp only [hfill, bind_ok]
-      rcases r with _ | err
-      · simp only [core.result.Result.map_err, bind_ok, core.result.Result.Insts.CoreOpsTry.branch,
-          low.ct.secret_slice]
-        step with Std.Array.to_slice_mut_spec as ⟨sl, back, hsl, hback⟩
-        subst hback
-        have hv : (Std.Array.from_slice (Std.Array.from_slice (Std.Array.repeat 32#usize 0#u8) out) sl).val =
-            out.val := by
-          rw [Std.Array.from_slice_val _ _ (by rw [hsl]; simp), hsl,
-            Std.Array.from_slice_val _ _ (by simpa using hout)]
+      subst hback
+      apply WP.spec_bind (hd rng sl)
+      rintro ⟨r1, rng1, s1⟩ hr1
+      rcases r1 with _ | e
+      · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, low.ct.secret_slice]
+        step with Std.Array.to_slice_mut_spec as ⟨sl2, back2, hsl2, hback2⟩
+        subst hback2
         simp only [lift, bind_ok]
         step with P256.from_bytes_checked_spec _ as ⟨rc, hrc⟩
-        rw [Array.val_to_slice, hv] at hrc
-        by_cases hok : 0 < beNat out.val ∧ beNat out.val < n256
-        · rw [if_pos hok] at hrc
-          obtain ⟨sc, rfl, hsc⟩ := hrc
-          simp only [low.ct.into_secret, bind_ok, WP.spec_ok, RandomPost, Oprf.Drawn, hok, and_self, ↓reduceIte]
-          exact ⟨sc, rfl, hsc, hok.2⟩
-        · rw [if_neg hok] at hrc
-          subst hrc
+        split_ifs at hrc with hok
+        · obtain ⟨sc, rfl, hsc⟩ := hrc
+          simp only [low.ct.into_secret, bind_ok, WP.spec_ok, RandomPost]
+          exact Or.inr ⟨_, hok, sc, rfl, hsc, hok.2⟩
+        · subst hrc
           simp only [WP.spec_ok]
-          refine ⟨by omega, by omega, by rw [hen]; exact hend, fun _ => hok, ?_⟩
+          refine ⟨by omega, by omega, by rw [hen]; exact hend, ?_⟩
           omega
-      · simp [core.result.Result.map_err,
-          mid.rng.RandomSourceSystemRandom.fill.closure.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once,
-          core.result.Result.Insts.CoreOpsTry.branch,
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, RandomPost, Oprf.Drawn]
+      · have he := hr1 e rfl
+        subst he
+        simp [core.result.Result.Insts.CoreOpsTry.branch,
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, RandomPost, Oprf.Sampled]
     · rw [hn2 hlt]
-      obtain ⟨hr, hzero⟩ := hz (by omega)
-      subst hr
-      simp [RandomPost, Oprf.Drawn, hzero]
-  · exact ⟨by omega, by omega, he, fun h => by omega⟩
+      simp [RandomPost, Oprf.Sampled]
+  · dsimp only
+    exact ⟨by omega, by omega, he⟩
 
-/-- `Scalar::random`, for the system source's draw. -/
-theorem scalar_random (h : Runs) (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8)
-    (hout : out.length = 32) (hfill : getrandom.fill (Std.Array.repeat 32#usize 0#u8).to_slice = ok (r, out)) :
-    mid.p256.Scalar.random ⦃ res => RandomPost r out res ⦄ := by
-  unfold mid.p256.Scalar.random
+/-- `Scalar::random`, when the system source returns. -/
+theorem scalar_random (h : Runs) (hfill : ∀ s : Slice U8, ∃ r, getrandom.fill s = ok r) :
+    mid.p256.Scalar.random ⦃ res => RandomPost res ⦄ := by
+  unfold mid.p256.Scalar.random mid.p256.Scalar.random_from
   step with new_secret_spec h
-  exact random_loop r out hout hfill _ (by simp) (by simp)
+  step with random_from_loop mid.rng.SystemRandom.Insts.RindMidRngRandomSource (Oprf.system_random_fill hfill)
+    { start := 0#i32, «end» := 64#i32 } (by simp)
+    (by simp) _ as ⟨res, hres⟩
+  exact hres
 
 /-- `Blind::new`: `Blind(input)` with the scalar the system source draws, as
-`Oprf.Drawn` says. -/
+`Oprf.Sampled` says. -/
 theorem blind_new (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks)
     (suite : high.oprf.Suite) (hs : suite.id = .P256Sha256) (input : Slice U8)
-    (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = 32)
-    (hfill : getrandom.fill (Std.Array.repeat 32#usize 0#u8).to_slice = ok (r, out)) :
+    (hfill : ∀ s : Slice U8, ∃ r, getrandom.fill s = ok r) :
     high.oprf.Blind.new suite input ⦃ res =>
-      Oprf.Drawn r (0 < beNat out.val ∧ beNat out.val < n256) (beNat out.val) (fun b => 0 < b ∧ b < n256) (fun b res =>
+      Oprf.Sampled (fun b => 0 < b ∧ b < n256) (fun b res =>
         if input.length ≤ 65534 then
           match p256Sha256.blind (Oprf.modeByte .Oprf) input.val b with
           | some P => ∃ blind blinded, res = core.result.Result.Ok (blind, blinded) ∧
@@ -1324,9 +1313,9 @@ theorem blind_new (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256B
   step with new_secret_spec h
   simp only [hs]
   unfold high.oprf.P256.Insts.RindHighOprfGroupSha256ContextScalarPoint.random_scalar
-  step with scalar_random h r out hout hfill as ⟨res1, hres1⟩
+  step with scalar_random h hfill as ⟨res1, hres1⟩
   rcases res1 with sc | e
-  · refine Oprf.Drawn.ok_spec (id) hres1 fun b hb hsc => ?_
+  · refine Oprf.Sampled.ok_spec hres1 fun b hb hsc => ?_
     have hz0 : b ≠ 0 := Nat.pos_iff_ne_zero.mp hb.1
     simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
     step with Oprf.blind_spec (lawful h h64 sha) .Oprf input sc _ hsc as ⟨r1, hr1⟩
@@ -1347,11 +1336,11 @@ theorem blind_new (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256B
     · simp only [hi, ↓reduceIte] at hr1 ⊢
       subst hr1
       simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
-  · rw [Oprf.Drawn.err_eq hres1]
+  · rw [Oprf.Sampled.err_eq hres1]
     simp only [core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
       bind_ok, bind_tc_ok, WP.spec_ok]
-    exact Oprf.Drawn.rngFailed hres1
+    exact Or.inl rfl
 
 theorem deriveKeyPair_ne_zero {mode : U8} {seed info : List U8} {n : Nat}
     (h : p256Sha256.deriveKeyPair mode seed info = some n) : n ≠ 0 := by
@@ -1429,13 +1418,12 @@ theorem voprf_server_derive (h : Runs) (h64 : System.Platform.numBits = 64) (sha
 
 /-- VOPRF `ServerKey::blind_evaluate`: `BlindEvaluate` over the batch of
 encoded blinded elements, with the nonce the system source draws, as
-`Oprf.Drawn` says. -/
+`Oprf.Sampled` says. -/
 theorem voprf_server_blind_evaluate (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks)
     (key : high.oprf.voprf.ServerKey) (n : Nat) (hk : VKeyHolds key n) (blinded : Slice U8)
-    (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = 32)
-    (hfill : getrandom.fill (Std.Array.repeat 32#usize 0#u8).to_slice = ok (r, out)) :
+    (hfill : ∀ s : Slice U8, ∃ r, getrandom.fill s = ok r) :
     high.oprf.voprf.ServerKey.blind_evaluate key blinded ⦃ res =>
-      Oprf.Drawn r (0 < beNat out.val ∧ beNat out.val < n256) (beNat out.val) (fun b => 0 < b ∧ b < n256) (fun b res =>
+      Oprf.Sampled (fun b => 0 < b ∧ b < n256) (fun b res =>
         if blinded.length = 0 ∨ blinded.length % 33 ≠ 0 ∨ 65536 < blinded.length / 33 then
           res = core.result.Result.Err error.Error.WrongLength
         else match p256Sha256.blindEvaluateBatch n (n • p256Sha256.generator)
@@ -1449,9 +1437,9 @@ theorem voprf_server_blind_evaluate (h : Runs) (h64 : System.Platform.numBits = 
   simp only [high.oprf.voprf.PublicInner.Insts.RindHighOprfPickPublicP256Sha256ContextScalarPoint.pick,
     core.option.Option.expect, Result.ofOption, bind_ok]
   unfold high.oprf.P256.Insts.RindHighOprfGroupSha256ContextScalarPoint.random_scalar
-  step with scalar_random h r out hout hfill as ⟨res1, hres1⟩
+  step with scalar_random h hfill as ⟨res1, hres1⟩
   rcases res1 with sc | e
-  · refine Oprf.Drawn.ok_spec (id) hres1 fun b hb hsc => ?_
+  · refine Oprf.Sampled.ok_spec hres1 fun b hb hsc => ?_
     have hz0 : b ≠ 0 := Nat.pos_iff_ne_zero.mp hb.1
     simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
     apply WP.spec_mono (Oprf.blind_evaluate_with_spec (lawful h h64 sha) k n hk pub
@@ -1459,11 +1447,11 @@ theorem voprf_server_blind_evaluate (h : Runs) (h64 : System.Platform.numBits = 
     intro res hres
     rw [show (lawful h h64 sha).elementLen.val = 33 by with_unfolding_all rfl] at hres
     exact hres
-  · rw [Oprf.Drawn.err_eq hres1]
+  · rw [Oprf.Sampled.err_eq hres1]
     simp only [core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
       bind_ok, bind_tc_ok, WP.spec_ok]
-    exact Oprf.Drawn.rngFailed hres1
+    exact Or.inl rfl
 
 /-- VOPRF `ServerKey::evaluate`: `Evaluate(skS, input)` in the VOPRF mode. -/
 theorem voprf_server_evaluate (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks)
@@ -1519,13 +1507,12 @@ theorem public_key_new (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sh
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
 
 /-- VOPRF `Blind::new`: `Blind(input)` in the VOPRF mode, with the scalar the
-system source draws, as `Oprf.Drawn` says. -/
+system source draws, as `Oprf.Sampled` says. -/
 theorem voprf_blind_new (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks)
     (suite : high.oprf.Suite) (hs : suite.id = .P256Sha256) (input : Slice U8)
-    (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = 32)
-    (hfill : getrandom.fill (Std.Array.repeat 32#usize 0#u8).to_slice = ok (r, out)) :
+    (hfill : ∀ s : Slice U8, ∃ r, getrandom.fill s = ok r) :
     high.oprf.voprf.Blind.new suite input ⦃ res =>
-      Oprf.Drawn r (0 < beNat out.val ∧ beNat out.val < n256) (beNat out.val) (fun b => 0 < b ∧ b < n256) (fun b res =>
+      Oprf.Sampled (fun b => 0 < b ∧ b < n256) (fun b res =>
         if input.length ≤ 65534 then
           match p256Sha256.blind (Oprf.modeByte .Voprf) input.val b with
           | some P => ∃ blind blinded, res = core.result.Result.Ok (blind, blinded) ∧
@@ -1536,9 +1523,9 @@ theorem voprf_blind_new (h : Runs) (h64 : System.Platform.numBits = 64) (sha : S
   step with new_secret_spec h
   simp only [hs]
   unfold high.oprf.P256.Insts.RindHighOprfGroupSha256ContextScalarPoint.random_scalar
-  step with scalar_random h r out hout hfill as ⟨res1, hres1⟩
+  step with scalar_random h hfill as ⟨res1, hres1⟩
   rcases res1 with sc | e
-  · refine Oprf.Drawn.ok_spec (id) hres1 fun b hb hsc => ?_
+  · refine Oprf.Sampled.ok_spec hres1 fun b hb hsc => ?_
     have hz0 : b ≠ 0 := Nat.pos_iff_ne_zero.mp hb.1
     simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
     step with Oprf.verifiable_state_new_spec (lawful h h64 sha) input sc _ hsc hz0 as ⟨r1, hr1⟩
@@ -1559,11 +1546,11 @@ theorem voprf_blind_new (h : Runs) (h64 : System.Platform.numBits = 64) (sha : S
     · simp only [hi, ↓reduceIte] at hr1 ⊢
       subst hr1
       simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
-  · rw [Oprf.Drawn.err_eq hres1]
+  · rw [Oprf.Sampled.err_eq hres1]
     simp only [core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
       bind_ok, bind_tc_ok, WP.spec_ok]
-    exact Oprf.Drawn.rngFailed hres1
+    exact Or.inl rfl
 
 theorem pick_states (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks)
     {bls : List high.oprf.voprf.Blind}

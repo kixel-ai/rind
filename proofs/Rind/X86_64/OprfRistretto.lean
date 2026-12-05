@@ -751,84 +751,77 @@ theorem range_i32_next (it : core.ops.range.Range I32) (hs : 0 ≤ it.start.val)
   · have hlt' : ¬it.start.val < it.«end».val := by omega
     simp [core.iter.range.StepI32, core.iter.range.IScalarStep, core.cmp.impls.PartialOrdI32.lt, hlt', hlt]
 
-/-- What `Scalar::random` returns when the system source's first 64 bytes are
-`out` and its verdict `r`: their reduction, unless that is zero, as
-`Oprf.Drawn` says. -/
-def RandomPost (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8)
-    (res : core.result.Result mid.edwards25519.Scalar error.Error) : Prop :=
-  Oprf.Drawn r (leNat out.val % n25519 ≠ 0) (leNat out.val % n25519) (fun b => 0 < b ∧ b < n25519) (fun b res => ∃ s, res = .Ok s ∧ SRep b s) res
+/-- What `Scalar::random` returns: `RngFailed`, or a nonzero scalar below L, the reduction of 64 bytes. -/
+def RandomPost (res : core.result.Result mid.edwards25519.Scalar error.Error) : Prop :=
+  Oprf.Sampled (fun b => 0 < b ∧ b < n25519) (fun b res => ∃ s, res = .Ok s ∧ SRep b s) res
 
-theorem random_loop (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = 64)
-    (hfill : getrandom.fill (Std.Array.repeat 64#usize 0#u8).to_slice = ok (r, out))
-    (it : core.ops.range.Range I32) (h0 : it.start.val = 0) (he : it.«end».val = 64) :
-    mid.edwards25519.Scalar.random_loop it ⦃ res => RandomPost r out res ⦄ := by
-  unfold mid.edwards25519.Scalar.random_loop
-  apply loop.spec_decr_nat (fun x => (64 - x.start.val).toNat)
-    (fun x => 0 ≤ x.start.val ∧ x.start.val ≤ 64 ∧ x.«end».val = 64 ∧
-      (0 < x.start.val → r = .Ok () ∧ leNat out.val % n25519 = 0))
-  · rintro x ⟨hs0, hs64, hend, hz⟩
-    unfold mid.edwards25519.Scalar.random_loop.body
+/-- `Scalar::random_from`'s loop, from a source whose draws fail only with
+`RngFailed`: each draw is the source's next, so a retry's bytes are fresh. -/
+theorem random_from_loop {T : Type} (inst : mid.rng.RandomSource T)
+    (hd : ∀ rng s, inst.fill rng s ⦃ r => ∀ e, r.1 = .Err e → e = .RngFailed ⦄)
+    (it : core.ops.range.Range I32) (h0 : it.start.val = 0) (he : it.«end».val = 64) (rng : T) :
+    mid.edwards25519.Scalar.random_from_loop inst it rng ⦃ res => RandomPost res.1 ⦄ := by
+  unfold mid.edwards25519.Scalar.random_from_loop
+  apply loop.spec_decr_nat (fun x => (64 - x.1.start.val).toNat)
+    (fun x => 0 ≤ x.1.start.val ∧ x.1.start.val ≤ 64 ∧ x.1.«end».val = 64)
+  · rintro ⟨x, rng⟩ ⟨hs0, hs64, hend⟩
+    dsimp only at hs0 hs64 hend ⊢
+    unfold mid.edwards25519.Scalar.random_from_loop.body
     step with range_i32_next x hs0 hend as ⟨o, it1, hn1, hn2⟩
     by_cases hlt : x.start.val < 64
     · obtain ⟨hsome, hst, hen⟩ := hn1 hlt
       obtain ⟨i, rfl⟩ := Option.isSome_iff_exists.mp hsome
       simp only
       step with Std.Array.to_slice_mut_spec as ⟨sl, back, hsl, hback⟩
-      have hsl0 : sl = (Std.Array.repeat 64#usize 0#u8).to_slice := by
-        apply Slice.ext; rw [hsl]; simp [Std.Array.to_slice]
-      subst hsl0 hback
-      unfold mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill
-      simp only [hfill, bind_ok]
-      rcases r with _ | err
-      · simp only [core.result.Result.map_err, bind_ok, core.result.Result.Insts.CoreOpsTry.branch,
-          low.ct.secret_slice]
-        step with Std.Array.to_slice_mut_spec as ⟨sl, back, hsl, hback⟩
-        subst hback
-        have hv : (Std.Array.from_slice (Std.Array.from_slice (Std.Array.repeat 64#usize 0#u8) out) sl).val =
-            out.val := by
-          rw [Std.Array.from_slice_val _ _ (by rw [hsl]; simp), hsl,
-            Std.Array.from_slice_val _ _ (by simpa using hout)]
+      subst hback
+      apply WP.spec_bind (hd rng sl)
+      rintro ⟨r1, rng1, s1⟩ hr1
+      rcases r1 with _ | e
+      · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, low.ct.secret_slice]
+        step with Std.Array.to_slice_mut_spec as ⟨sl2, back2, hsl2, hback2⟩
+        subst hback2
         step with ristretto255_scalar_from_uniform_bytes as ⟨sc, hsc⟩
-        rw [hv] at hsc
         unfold mid.edwards25519.Scalar.is_zero
         simp only [lift, bind_ok]
         step with bignum_eq_spec as ⟨b, hb⟩
         rw [Array.val_to_slice, Array.val_to_slice, zeros_val, hsc] at hb
         subst hb
         simp only [low.ct.into_public, bind_ok]
-        by_cases hzero : leNat out.val % n25519 = 0
-        · simp only [hzero, decide_true, ↓reduceIte, WP.spec_ok]
-          refine ⟨by omega, by omega, by rw [hen]; exact hend, fun _ => trivial, ?_⟩
+        split_ifs with hzero
+        · simp only [WP.spec_ok]
+          refine ⟨by omega, by omega, by rw [hen]; exact hend, ?_⟩
           omega
-        · simp only [hzero, decide_false, Bool.false_eq_true, ↓reduceIte, WP.spec_ok]
-          exact Oprf.Drawn.of_acc hzero ⟨sc, rfl, hsc, Nat.mod_lt _ (by simp [n25519])⟩
-      · simp [core.result.Result.map_err,
-          mid.rng.RandomSourceSystemRandom.fill.closure.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once,
-          core.result.Result.Insts.CoreOpsTry.branch,
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, RandomPost, Oprf.Drawn]
+        · simp only [WP.spec_ok, RandomPost]
+          simp only [decide_eq_true_eq] at hzero
+          exact Or.inr ⟨_, ⟨Nat.pos_of_ne_zero hzero, Nat.mod_lt _ (by simp [n25519])⟩, sc, rfl, hsc,
+            Nat.mod_lt _ (by simp [n25519])⟩
+      · have he := hr1 e rfl
+        subst he
+        simp [core.result.Result.Insts.CoreOpsTry.branch,
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, RandomPost, Oprf.Sampled]
     · rw [hn2 hlt]
-      obtain ⟨hr, hzero⟩ := hz (by omega)
-      subst hr
-      simp [RandomPost, Oprf.Drawn, hzero]
-  · exact ⟨by omega, by omega, he, fun h => by omega⟩
+      simp [RandomPost, Oprf.Sampled]
+  · dsimp only
+    exact ⟨by omega, by omega, he⟩
 
-/-- `Scalar::random`, for the system source's draw. -/
-theorem scalar_random (h : Runs) (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8)
-    (hout : out.length = 64) (hfill : getrandom.fill (Std.Array.repeat 64#usize 0#u8).to_slice = ok (r, out)) :
-    mid.edwards25519.Scalar.random ⦃ res => RandomPost r out res ⦄ := by
-  unfold mid.edwards25519.Scalar.random
+/-- `Scalar::random`, when the system source returns. -/
+theorem scalar_random (h : Runs) (hfill : ∀ s : Slice U8, ∃ r, getrandom.fill s = ok r) :
+    mid.edwards25519.Scalar.random ⦃ res => RandomPost res ⦄ := by
+  unfold mid.edwards25519.Scalar.random mid.edwards25519.Scalar.random_from
   step with new_secret_spec h
-  exact random_loop r out hout hfill _ (by simp) (by simp)
+  step with random_from_loop mid.rng.SystemRandom.Insts.RindMidRngRandomSource (Oprf.system_random_fill hfill)
+    { start := 0#i32, «end» := 64#i32 } (by simp)
+    (by simp) _ as ⟨res, hres⟩
+  exact hres
 
 /-- `Blind::new`: `Blind(input)` with the scalar the system source draws, as
-`Oprf.Drawn` says. -/
+`Oprf.Sampled` says. -/
 theorem blind_new (h : Runs) (h64 : System.Platform.numBits = 64) (sha : RunsSha512)
     (hmsm : Msm.MsmS2n) (hmul : Edwards25519.MulAvx2) (suite : high.oprf.Suite)
     (hs : suite.id = .Ristretto255Sha512) (input : Slice U8)
-    (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = 64)
-    (hfill : getrandom.fill (Std.Array.repeat 64#usize 0#u8).to_slice = ok (r, out)) :
+    (hfill : ∀ s : Slice U8, ∃ r, getrandom.fill s = ok r) :
     high.oprf.Blind.new suite input ⦃ res =>
-      Oprf.Drawn r (leNat out.val % n25519 ≠ 0) (leNat out.val % n25519) (fun b => 0 < b ∧ b < n25519) (fun b res =>
+      Oprf.Sampled (fun b => 0 < b ∧ b < n25519) (fun b res =>
         if input.length ≤ 65534 then
           match ristretto255.blind (Oprf.modeByte .Oprf) input.val b with
           | some P => ∃ blind blinded, res = core.result.Result.Ok (blind, blinded) ∧
@@ -839,9 +832,9 @@ theorem blind_new (h : Runs) (h64 : System.Platform.numBits = 64) (sha : RunsSha
   step with new_secret_spec h
   simp only [hs]
   unfold high.oprf.Ristretto255.Insts.RindHighOprfGroupSha512ContextScalarElement.random_scalar
-  step with scalar_random h r out hout hfill as ⟨res1, hres1⟩
+  step with scalar_random h hfill as ⟨res1, hres1⟩
   rcases res1 with sc | e
-  · refine Oprf.Drawn.ok_spec (fun h => ⟨Nat.pos_of_ne_zero h, Nat.mod_lt _ (by decide)⟩) hres1 fun b hb hsc => ?_
+  · refine Oprf.Sampled.ok_spec hres1 fun b hb hsc => ?_
     have hz0 : b ≠ 0 := Nat.pos_iff_ne_zero.mp hb.1
     simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
     step with Oprf.blind_spec (lawful h h64 sha hmsm hmul) .Oprf input sc _ hsc as ⟨r1, hr1⟩
@@ -862,11 +855,11 @@ theorem blind_new (h : Runs) (h64 : System.Platform.numBits = 64) (sha : RunsSha
     · simp only [hi, ↓reduceIte] at hr1 ⊢
       subst hr1
       simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
-  · rw [Oprf.Drawn.err_eq hres1]
+  · rw [Oprf.Sampled.err_eq hres1]
     simp only [core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
       bind_ok, bind_tc_ok, WP.spec_ok]
-    exact Oprf.Drawn.rngFailed hres1
+    exact Or.inl rfl
 
 /-! ## The VOPRF's public API in ristretto255-SHA512 -/
 
@@ -948,14 +941,13 @@ theorem voprf_server_derive (h : Runs) (h64 : System.Platform.numBits = 64) (sha
 
 /-- VOPRF `ServerKey::blind_evaluate`: `BlindEvaluate` over the batch of
 encoded blinded elements, with the nonce the system source draws, as
-`Oprf.Drawn` says. -/
+`Oprf.Sampled` says. -/
 theorem voprf_server_blind_evaluate (h : Runs) (h64 : System.Platform.numBits = 64) (sha : RunsSha512)
     (hmsm : Msm.MsmS2n) (hmul : Edwards25519.MulAvx2) (key : high.oprf.voprf.ServerKey) (n : Nat)
     (hk : VKeyHolds key n) (blinded : Slice U8)
-    (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = 64)
-    (hfill : getrandom.fill (Std.Array.repeat 64#usize 0#u8).to_slice = ok (r, out)) :
+    (hfill : ∀ s : Slice U8, ∃ r, getrandom.fill s = ok r) :
     high.oprf.voprf.ServerKey.blind_evaluate key blinded ⦃ res =>
-      Oprf.Drawn r (leNat out.val % n25519 ≠ 0) (leNat out.val % n25519) (fun b => 0 < b ∧ b < n25519) (fun b res =>
+      Oprf.Sampled (fun b => 0 < b ∧ b < n25519) (fun b res =>
         if blinded.length = 0 ∨ blinded.length % 32 ≠ 0 ∨ 65536 < blinded.length / 32 then
           res = core.result.Result.Err error.Error.WrongLength
         else match ristretto255.blindEvaluateBatch n (n • basepoint)
@@ -969,9 +961,9 @@ theorem voprf_server_blind_evaluate (h : Runs) (h64 : System.Platform.numBits = 
   simp only [high.oprf.voprf.PublicInner.Insts.RindHighOprfPickPublicRistretto255Sha512ContextScalarElement.pick,
     core.option.Option.expect, Result.ofOption, bind_ok]
   unfold high.oprf.Ristretto255.Insts.RindHighOprfGroupSha512ContextScalarElement.random_scalar
-  step with scalar_random h r out hout hfill as ⟨res1, hres1⟩
+  step with scalar_random h hfill as ⟨res1, hres1⟩
   rcases res1 with sc | e
-  · refine Oprf.Drawn.ok_spec (fun h => ⟨Nat.pos_of_ne_zero h, Nat.mod_lt _ (by decide)⟩) hres1 fun b hb hsc => ?_
+  · refine Oprf.Sampled.ok_spec hres1 fun b hb hsc => ?_
     have hz0 : b ≠ 0 := Nat.pos_iff_ne_zero.mp hb.1
     simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
     apply WP.spec_mono (Oprf.blind_evaluate_with_spec (lawful h h64 sha hmsm hmul) k n hk pub (n • basepoint)
@@ -979,11 +971,11 @@ theorem voprf_server_blind_evaluate (h : Runs) (h64 : System.Platform.numBits = 
     intro res hres
     rw [show (lawful h h64 sha hmsm hmul).elementLen.val = 32 by with_unfolding_all rfl] at hres
     exact hres
-  · rw [Oprf.Drawn.err_eq hres1]
+  · rw [Oprf.Sampled.err_eq hres1]
     simp only [core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
       bind_ok, bind_tc_ok, WP.spec_ok]
-    exact Oprf.Drawn.rngFailed hres1
+    exact Or.inl rfl
 
 /-- VOPRF `ServerKey::evaluate`: `Evaluate(skS, input)` in the VOPRF mode. -/
 theorem voprf_server_evaluate (h : Runs) (h64 : System.Platform.numBits = 64) (sha : RunsSha512)
@@ -1039,14 +1031,13 @@ theorem public_key_new (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Ru
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
 
 /-- VOPRF `Blind::new`: `Blind(input)` in the VOPRF mode, with the scalar the
-system source draws, as `Oprf.Drawn` says. -/
+system source draws, as `Oprf.Sampled` says. -/
 theorem voprf_blind_new (h : Runs) (h64 : System.Platform.numBits = 64) (sha : RunsSha512)
     (hmsm : Msm.MsmS2n) (hmul : Edwards25519.MulAvx2) (suite : high.oprf.Suite)
     (hs : suite.id = .Ristretto255Sha512) (input : Slice U8)
-    (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = 64)
-    (hfill : getrandom.fill (Std.Array.repeat 64#usize 0#u8).to_slice = ok (r, out)) :
+    (hfill : ∀ s : Slice U8, ∃ r, getrandom.fill s = ok r) :
     high.oprf.voprf.Blind.new suite input ⦃ res =>
-      Oprf.Drawn r (leNat out.val % n25519 ≠ 0) (leNat out.val % n25519) (fun b => 0 < b ∧ b < n25519) (fun b res =>
+      Oprf.Sampled (fun b => 0 < b ∧ b < n25519) (fun b res =>
         if input.length ≤ 65534 then
           match ristretto255.blind (Oprf.modeByte .Voprf) input.val b with
           | some P => ∃ blind blinded, res = core.result.Result.Ok (blind, blinded) ∧
@@ -1057,9 +1048,9 @@ theorem voprf_blind_new (h : Runs) (h64 : System.Platform.numBits = 64) (sha : R
   step with new_secret_spec h
   simp only [hs]
   unfold high.oprf.Ristretto255.Insts.RindHighOprfGroupSha512ContextScalarElement.random_scalar
-  step with scalar_random h r out hout hfill as ⟨res1, hres1⟩
+  step with scalar_random h hfill as ⟨res1, hres1⟩
   rcases res1 with sc | e
-  · refine Oprf.Drawn.ok_spec (fun h => ⟨Nat.pos_of_ne_zero h, Nat.mod_lt _ (by decide)⟩) hres1 fun b hb hsc => ?_
+  · refine Oprf.Sampled.ok_spec hres1 fun b hb hsc => ?_
     have hz0 : b ≠ 0 := Nat.pos_iff_ne_zero.mp hb.1
     simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
     step with Oprf.verifiable_state_new_spec (lawful h h64 sha hmsm hmul) input sc _ hsc hz0 as ⟨r1, hr1⟩
@@ -1080,11 +1071,11 @@ theorem voprf_blind_new (h : Runs) (h64 : System.Platform.numBits = 64) (sha : R
     · simp only [hi, ↓reduceIte] at hr1 ⊢
       subst hr1
       simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
-  · rw [Oprf.Drawn.err_eq hres1]
+  · rw [Oprf.Sampled.err_eq hres1]
     simp only [core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
       bind_ok, bind_tc_ok, WP.spec_ok]
-    exact Oprf.Drawn.rngFailed hres1
+    exact Or.inl rfl
 
 theorem pick_states (h : Runs) (h64 : System.Platform.numBits = 64) (sha : RunsSha512)
     (hmsm : Msm.MsmS2n) (hmul : Edwards25519.MulAvx2) {bls : List high.oprf.voprf.Blind}

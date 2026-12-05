@@ -114,75 +114,45 @@ structure Lawful {G H Sc E : Type} (inst : high.oprf.Group G H Sc E) (S : Suite)
 
 /-! ## Random draws -/
 
-/-- What a call that draws its scalar from the system source returns, where
-`post b` is what it returns once it holds the scalar `b`: `RngFailed` if the
-first draw fails (`r`), and `post b₀` if that draw encodes the scalar `b₀` and
-the call accepts it (`acc`). Otherwise the call draws again, with fresh bytes
-that the translation's `getrandom`, a function of its buffer alone, cannot
-model, so this claims only `RngFailed` or `post b` for some `b` that `valid`
-accepts. -/
-def Drawn {α : Type} (r : core.result.Result Unit getrandom.error.Error) (acc : Prop) [Decidable acc]
-    (b₀ : Nat) (valid : Nat → Prop) (post : Nat → core.result.Result α error.Error → Prop)
+/-- What a call that draws its scalar from a random source returns, where
+`post b` is what it returns once it holds the scalar `b`: `RngFailed`, or
+`post b` for some `b` that `valid` accepts. Which scalar the source's draws
+give, the functional spec leaves out. -/
+def Sampled {α : Type} (valid : Nat → Prop) (post : Nat → core.result.Result α error.Error → Prop)
     (res : core.result.Result α error.Error) : Prop :=
-  match r with
-  | .Err _ => res = .Err .RngFailed
-  | .Ok () => if acc then post b₀ res else res = .Err .RngFailed ∨ ∃ b, valid b ∧ post b res
+  res = .Err .RngFailed ∨ ∃ b, valid b ∧ post b res
 
-/-- A first draw the call accepts gives `post` of its scalar. -/
-theorem Drawn.of_acc {α : Type} {acc : Prop} [Decidable acc] {b₀ : Nat} {valid : Nat → Prop}
-    {post : Nat → core.result.Result α error.Error → Prop} {res : core.result.Result α error.Error}
-    (ha : acc) (h : post b₀ res) : Drawn (.Ok ()) acc b₀ valid post res := by
-  simp only [Drawn, ha, ↓reduceIte]
-  exact h
-
-/-- A call that continues from a drawn scalar `s` returns what `post` says of
+/-- A call that continues from a sampled scalar `s` returns what `post` says of
 the scalar `s` represents. -/
-theorem Drawn.ok_spec {α β : Type} {r : core.result.Result Unit getrandom.error.Error} {acc : Prop}
-    [Decidable acc] {b₀ : Nat} {valid : Nat → Prop} {Rep : Nat → β → Prop} {s : β}
+theorem Sampled.ok_spec {α β : Type} {valid : Nat → Prop} {Rep : Nat → β → Prop} {s : β}
     {post : Nat → core.result.Result α error.Error → Prop} {m : Std.Result (core.result.Result α error.Error)}
-    (hacc : acc → valid b₀)
-    (h : Drawn r acc b₀ valid (fun b res => ∃ s', res = .Ok s' ∧ Rep b s') (.Ok s))
+    (h : Sampled valid (fun b res => ∃ s', res = .Ok s' ∧ Rep b s') (.Ok s))
     (hm : ∀ b, valid b → Rep b s → m ⦃ res => post b res ⦄) :
-    m ⦃ res => Drawn r acc b₀ valid post res ⦄ := by
-  rcases r with ⟨⟩ | e
-  · by_cases ha : acc
-    · simp only [Drawn, if_pos ha] at h ⊢
-      obtain ⟨s', hs', hrep⟩ := h
-      cases hs'
-      exact hm b₀ (hacc ha) hrep
-    · simp only [Drawn, if_neg ha] at h ⊢
-      rcases h with h | ⟨b, hb, s', hs', hrep⟩
-      · cases h
-      · cases hs'
-        exact WP.spec_mono (hm b hb hrep) fun res hp => Or.inr ⟨b, hb, hp⟩
-  · simp [Drawn] at h
+    m ⦃ res => Sampled valid post res ⦄ := by
+  rcases h with h | ⟨b, hb, s', hs', hrep⟩
+  · cases h
+  · cases hs'
+    exact WP.spec_mono (hm b hb hrep) fun res hp => Or.inr ⟨b, hb, hp⟩
 
-/-- A failed draw is `RngFailed`. -/
-theorem Drawn.err_eq {β : Type} {r : core.result.Result Unit getrandom.error.Error} {acc : Prop}
-    [Decidable acc] {b₀ : Nat} {valid : Nat → Prop} {Rep : Nat → β → Prop} {e : error.Error}
-    (h : Drawn r acc b₀ valid (fun b res => ∃ s', res = .Ok s' ∧ Rep b s') (.Err e)) :
+/-- A failed sample is `RngFailed`. -/
+theorem Sampled.err_eq {β : Type} {valid : Nat → Prop} {Rep : Nat → β → Prop} {e : error.Error}
+    (h : Sampled valid (fun b res => ∃ s', res = .Ok s' ∧ Rep b s') (.Err e)) :
     e = .RngFailed := by
-  rcases r with ⟨⟩ | _
-  · by_cases ha : acc
-    · simp [Drawn, if_pos ha] at h
-    · simp only [Drawn, if_neg ha] at h
-      rcases h with h | ⟨b, -, s', hs', -⟩
-      · cases h; rfl
-      · cases hs'
-  · simp only [Drawn] at h
-    cases h; rfl
+  rcases h with h | ⟨b, -, s', hs', -⟩
+  · cases h; rfl
+  · cases hs'
 
-/-- A call that passes on a failed draw's `RngFailed` returns what `Drawn` allows. -/
-theorem Drawn.rngFailed {α β : Type} {r : core.result.Result Unit getrandom.error.Error} {acc : Prop}
-    [Decidable acc] {b₀ : Nat} {valid : Nat → Prop} {Rep : Nat → β → Prop} {e : error.Error}
-    {post : Nat → core.result.Result α error.Error → Prop}
-    (h : Drawn r acc b₀ valid (fun b res => ∃ s', res = .Ok s' ∧ Rep b s') (.Err e)) :
-    Drawn r acc b₀ valid post (.Err .RngFailed) := by
-  rcases r with ⟨⟩ | _
-  · by_cases ha : acc
-    · simp [Drawn, if_pos ha] at h
-    · simp [Drawn, if_neg ha]
-  · simp [Drawn]
+/-- `SystemRandom`'s draws fail only with `RngFailed`, when the system source,
+`getrandom::fill`, returns. -/
+theorem system_random_fill (hfill : ∀ s : Slice U8, ∃ r, getrandom.fill s = ok r)
+    (rng : mid.rng.SystemRandom) (s : Slice U8) :
+    mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill rng s ⦃ r =>
+      ∀ e, r.1 = .Err e → e = .RngFailed ⦄ := by
+  obtain ⟨⟨r, out⟩, hf⟩ := hfill s
+  unfold mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill
+  rcases r with _ | e <;>
+    simp [hf, core.result.Result.map_err,
+      mid.rng.RandomSourceSystemRandom.fill.closure.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once]
 
 /-! ## Byte buffers -/
 

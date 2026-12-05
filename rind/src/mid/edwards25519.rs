@@ -521,11 +521,18 @@ impl Scalar {
     /// A uniformly random nonzero scalar: 64 bytes from the system's random
     /// source, reduced modulo `L`.
     pub(crate) fn random() -> Result<Self, Error> {
+        Self::random_from(&mut SystemRandom)
+    }
+
+    /// [`Self::random`] from `rng`. Taking the source rather than naming
+    /// `SystemRandom` threads its state through the draws, so the proofs
+    /// cover a retry's fresh bytes.
+    fn random_from(rng: &mut impl RandomSource) -> Result<Self, Error> {
         let _entry = low::Entry::new_secret();
         // Zero has a chance of 2^-252 a draw, so only a broken source fails.
         for _ in 0..64 {
             let mut bytes = [0u8; 64];
-            SystemRandom.fill(&mut bytes)?;
+            rng.fill(&mut bytes)?;
             low::ct::secret_slice(&mut bytes);
             let scalar = Self::from_uniform_bytes(&bytes);
             if !low::ct::into_public(scalar.is_zero()) {
