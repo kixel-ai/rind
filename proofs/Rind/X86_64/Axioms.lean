@@ -2345,6 +2345,17 @@ change to the trust base.
 #guard_msgs in
 #print axioms P521.Swu.hash_to_key
 
+/-- info: 'rind.x86_64.P521.Swu.as_affine_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_inv_p521_spec,
+ bignum_mul_p521_alt_spec,
+ bignum_mul_p521_spec,
+ bignum_sqr_p521_alt_spec,
+ bignum_sqr_p521_spec] -/
+#guard_msgs in
+#print axioms P521.Swu.as_affine_spec
+
 /-- info: 'rind.x86_64.ristretto255_from_bytes' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
