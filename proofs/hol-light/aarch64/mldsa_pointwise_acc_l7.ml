@@ -13,7 +13,7 @@
    upstream's hypothesis that the two inputs do not overlap, which the Rust
    wrapper's two shared borrows do not promise. The routine only reads them,
    and upstream's tactic proves the theorem unchanged without it. See
-   UPSTREAM.md, "s2n-bignum's ML-DSA multiply-accumulate theorems assume
+   UPSTREAM.md, "s2n-bignum's ML-DSA pointwise multiplication theorems assume
    disjoint inputs".
 
    The block is upstream's routine without its final RET, since the Rust
