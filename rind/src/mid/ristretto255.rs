@@ -62,6 +62,10 @@ impl crate::mid::SumPass for Element {
         <Point as crate::mid::SumPass>::carry(&sum.0)
     }
 
+    fn few(terms: &[Self::Term]) -> Self {
+        Self(<Point as crate::mid::SumPass>::few(terms))
+    }
+
     fn pass(terms: &[Self::Term]) -> Self {
         Self(<Point as crate::mid::SumPass>::pass(terms))
     }

@@ -15,13 +15,6 @@
 //! Distributed key generation, which RFC 9591 leaves out, waits for a
 //! consumer, as do the secp256k1 and Ed448 suites.
 
-// `as_chunks` takes no associated constant of a generic group, as clippy's
-// suggestion for `chunks_exact(G::ELEMENT_LEN)` would need.
-#![allow(
-    clippy::chunks_exact_to_as_chunks,
-    reason = "as_chunks takes no associated constant of a generic group"
-)]
-
 use alloc::vec::Vec;
 use core::cmp::Ordering;
 use core::fmt;
@@ -152,7 +145,9 @@ trait Group: 'static {
 
     /// `H1` or `H3`, by its `tag` (`rho` or `nonce`), of the concatenation
     /// of `msg`. A fixed count of parts, with empty ones for padding, as
-    /// Aeneas cannot translate a trait method generic over the count.
+    /// Aeneas cannot translate a trait method generic over the count. `H2`
+    /// goes through [`Self::hash_challenge`], which Ed25519 overrides, so
+    /// `chal` is no tag to pass here.
     fn hash_to_scalar(tag: &[u8], msg: [&[u8]; 4]) -> Result<Self::Scalar, Error>;
 
     /// `H2`, of the concatenation of `msg`.

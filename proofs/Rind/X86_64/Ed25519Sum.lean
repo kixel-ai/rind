@@ -154,13 +154,13 @@ theorem carry_spec (r : mid.edwards25519.Point) (g : Additive EdG) (hr : SumRep 
   refine ⟨[g], List.Forall₂.cons ⟨g.toMul, hr, ?_⟩ List.Forall₂.nil, by simp⟩
   simp [times, wordsNat, Nat.ofDigits, Std.Array.make]
 
-theorem pass_spec (h : Runs) (hmsm : Msm.MsmS2n) (ts : Slice Term) (gs : List (Additive EdG))
+theorem few_spec (h : Runs) (hmsm : Msm.MsmS2n) (ts : Slice Term) (gs : List (Additive EdG))
     (hg : List.Forall₂ TermRep ts.val gs) :
-    mid.edwards25519.Point.Insts.RindMidSumPassPointScalarPairArrayU6416ArrayU644Point.pass ts
+    mid.edwards25519.Point.Insts.RindMidSumPassPointScalarPairArrayU6416ArrayU644Point.few ts
       ⦃ r => SumRep r gs.sum ⦄ := by
   obtain ⟨Ps, hl, hP, rfl⟩ := rind.publicSum.zipWith_of_forall₂ Holds times ts.val gs hg
   rw [sum_times]
-  unfold mid.edwards25519.Point.Insts.RindMidSumPassPointScalarPairArrayU6416ArrayU644Point.pass SumRep
+  unfold mid.edwards25519.Point.Insts.RindMidSumPassPointScalarPairArrayU6416ArrayU644Point.few SumRep
   simp only [Slice.len_val, toMul_ofMul]
   have hlen : ts.length = ts.val.length := rfl
   split
@@ -194,6 +194,17 @@ theorem pass_spec (h : Runs) (hmsm : Msm.MsmS2n) (ts : Slice Term) (gs : List (A
   · step with Msm.sum_spec h ts Ps hl hP as ⟨r, hr⟩
     exact hr
 
+theorem pass_spec (h : Runs) (ts : Slice Term) (gs : List (Additive EdG))
+    (hg : List.Forall₂ TermRep ts.val gs) :
+    mid.edwards25519.Point.Insts.RindMidSumPassPointScalarPairArrayU6416ArrayU644Point.pass ts
+      ⦃ r => SumRep r gs.sum ⦄ := by
+  obtain ⟨Ps, hl, hP, rfl⟩ := rind.publicSum.zipWith_of_forall₂ Holds times ts.val gs hg
+  rw [sum_times]
+  unfold mid.edwards25519.Point.Insts.RindMidSumPassPointScalarPairArrayU6416ArrayU644Point.pass SumRep
+  simp only [toMul_ofMul]
+  step with Msm.sum_spec h ts Ps hl hP as ⟨r, hr⟩
+  exact hr
+
 /-- `Point::public_mul_sum` over the points and scalars its iterator yields:
 each point times its scalar, summed, in extended coordinates, whatever the
 batch, through `sum_passes`'s passes. -/
@@ -210,7 +221,7 @@ theorem public_mul_sum_spec (h : Runs) (hmsm : Msm.MsmS2n) {T1 I : Type}
   rw [← sum_times]
   exact rind.publicSum.Ops.sumPasses_spec _ TermRep TermRep SumRep
     (fun p s g h => by simpa [mid.edwards25519.Point.Insts.RindMidSumPassPointScalarPairArrayU6416ArrayU644Point.term] using h)
-    carry_spec (fun ts gs _ hg => pass_spec h hmsm ts gs hg) it xs _ hy
+    carry_spec (fun ts gs _ hg => few_spec h hmsm ts gs hg) (fun ts gs _ hg => pass_spec h ts gs hg) it xs _ hy
     (rind.publicSum.forall₂_of_zipWith Holds times Ps xs hl hP)
 
 /-- ristretto255's `Element::public_mul_sum`: the same sum, of the Edwards
@@ -235,8 +246,13 @@ theorem ristretto_mul_sum_spec (h : Runs) (hmsm : Msm.MsmS2n) {T1 I : Type}
         using carry_spec r g hr)
     (fun ts gs _ hg => by
       dsimp only
+      unfold mid.ristretto255.Element.Insts.RindMidSumPassElementScalarPairArrayU6416ArrayU644Element.few
+      step with few_spec h hmsm ts gs hg as ⟨r, hr⟩
+      exact hr)
+    (fun ts gs _ hg => by
+      dsimp only
       unfold mid.ristretto255.Element.Insts.RindMidSumPassElementScalarPairArrayU6416ArrayU644Element.pass
-      step with pass_spec h hmsm ts gs hg as ⟨r, hr⟩
+      step with pass_spec h ts gs hg as ⟨r, hr⟩
       exact hr)
     it xs _ hy (rind.publicSum.forall₂_of_zipWith Holds times Ps xs hl hP)
 

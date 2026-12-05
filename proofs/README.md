@@ -1898,11 +1898,13 @@ OPRF's `ServerKey::derive`, `blind_evaluate`, `evaluate`, `Blind::new`, and
 `Blind::finalize`, and the VOPRF's `ServerKey::derive`, `blind_evaluate`,
 `evaluate`, `PublicKey::new`, `Blind::new`, `finalize_batch`, and `finalize`.
 The scalars they draw come from each suite's `random_from`, which takes its
-source as an argument, so its proof threads the source's state through up
-to 64 draws and holds for any source whose fills fail only with
-`RngFailed`. The public theorems assume the system source's
-`getrandom::fill` returns, and `OprfGroup.lean`'s `Sampled` claims
-`RngFailed` or the result for some scalar in range. On x86_64, ristretto255's suite
+source as an argument, so its theorem holds for any source, threading the
+source's state through up to 64 draws: `OprfGroup.lean`'s `FirstDraw` says
+it returns the first draw in range, a failed fill's error, or `RngFailed`
+once 64 draws are refused. The public theorems draw from the system source,
+assuming its `getrandom::fill` returns, and state `Sampled`, which
+`FirstDraw` then implies: `RngFailed` or the result for some scalar in
+range. On x86_64, ristretto255's suite
 takes `MulAvx2` and `MsmS2n`. P521-SHA512 waits on
 [P-521 is proven](/quest/m4/verified/p521.md).
 [RFC 9497](https://www.rfc-editor.org/rfc/rfc9497)

@@ -90,7 +90,12 @@ pub(crate) trait SumPass {
     /// The term of scalar one that carries `sum` into the next pass, if any.
     fn carry(sum: &Self::Sum) -> Option<Self::Term>;
 
-    /// The sum of each term's scalar times its point.
+    /// The sum of each term's scalar times its point, for a whole input of at
+    /// most two terms.
+    fn few(terms: &[Self::Term]) -> Self::Sum;
+
+    /// The sum of each term's scalar times its point, for a pass of a longer
+    /// input.
     fn pass(terms: &[Self::Term]) -> Self::Sum;
 }
 
@@ -108,13 +113,13 @@ where
         .map(|(point, scalar)| S::term(point, scalar))
         .peekable();
     let Some(first) = terms.next() else {
-        return S::pass(&[]);
+        return S::few(&[]);
     };
     let Some(second) = terms.next() else {
-        return S::pass(&[first]);
+        return S::few(&[first]);
     };
     if terms.peek().is_none() {
-        return S::pass(&[first, second]);
+        return S::few(&[first, second]);
     }
     let size = terms.size_hint().0.saturating_add(2).min(SUM_PASS);
     let mut pass = Vec::with_capacity(size.saturating_add(1));
@@ -213,6 +218,10 @@ macro_rules! nist_sum_pass {
                 let mut one = [0; $words];
                 one[0] = 1;
                 Some((point.0, one))
+            }
+
+            fn few(terms: &[Self::Term]) -> Option<Point> {
+                Some(Point(Self::public_sum_pass(terms)?))
             }
 
             fn pass(terms: &[Self::Term]) -> Option<Point> {

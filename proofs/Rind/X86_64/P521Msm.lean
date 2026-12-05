@@ -766,6 +766,16 @@ theorem pass_spec (hr : Runs) (ts : Slice (mid.p521.AffinePoint × Std.Array U64
     simp [core.option.Option.Insts.CoreOpsTry_traitTry.branch, SumRep]
     exact ho
 
+/-- `few`, whose body is `pass`'s. -/
+theorem few_spec (hr : Runs) (ts : Slice (mid.p521.AffinePoint × Std.Array U64 9#usize))
+    (gs : List C) (h : List.Forall₂ TermRep ts.val gs) :
+    mid.p521.JacobianPoint.Insts.RindMidSumPassPointScalarPairAffinePointArrayU649OptionPoint.few ts
+      ⦃ r => SumRep r gs.sum ⦄ := by
+  have := pass_spec hr ts gs h
+  unfold mid.p521.JacobianPoint.Insts.RindMidSumPassPointScalarPairAffinePointArrayU649OptionPoint.pass at this
+  unfold mid.p521.JacobianPoint.Insts.RindMidSumPassPointScalarPairAffinePointArrayU649OptionPoint.few
+  exact this
+
 /-- `Point::public_mul_sum` over the points and scalars its iterator yields:
 each point times its scalar, summed, as an affine point or `None` at
 infinity, whatever the batch, through `sum_passes`'s passes. -/
@@ -782,7 +792,7 @@ theorem public_mul_sum_spec (hr : Runs) {T1 I : Type}
   unfold mid.sum_passes
   exact rind.publicSum.Ops.sumPasses_spec _ TermRep TermRep SumRep
     (fun p s g h => by simpa [mid.p521.JacobianPoint.Insts.RindMidSumPassPointScalarPairAffinePointArrayU649OptionPoint.term] using h)
-    carry_spec (fun ts gs _ h => pass_spec hr ts gs h) it xs _ hy
+    carry_spec (fun ts gs _ h => few_spec hr ts gs h) (fun ts gs _ h => pass_spec hr ts gs h) it xs _ hy
     (rind.publicSum.forall₂_of_zipWith Holds times Xs xs hl (fun n hn => ⟨hX n hn, hs n hn⟩))
 
 end rind.x86_64.P521

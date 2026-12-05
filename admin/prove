@@ -2099,9 +2099,9 @@ assembly=(
     --start-from crate::high::vrf::KeyPair::prove
     --start-from crate::high::vrf::PublicKey::new
     --start-from crate::high::vrf::PublicKey::verify
-    # OPRF and VOPRF in every suite, from their keys and blinds. The NIST
-    # scalars' draws, through a `dyn RandomSource`, stay opaque, and so do
-    # P-521's scalar multiplications, which the P-521 proofs cover.
+    # OPRF and VOPRF in every suite, from their keys and blinds. P-521's
+    # scalar draw, through a `dyn RandomSource`, stays opaque, and so do its
+    # scalar multiplications, which the P-521 proofs cover.
     --start-from crate::high::oprf::ServerKey::generate
     --start-from crate::high::oprf::ServerKey::derive
     --start-from crate::high::oprf::ServerKey::from_scalar

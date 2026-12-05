@@ -363,10 +363,14 @@ fn finalize_batch<G: Group>(
 where
     BlindInner: Pick<VerifiableState<G>>,
 {
+    // Refuse a wrong count before allocating for the batch or paying a
+    // decompression per element.
+    if blinds.len().checked_mul(G::ELEMENT_LEN) != Some(evaluated_elements.len()) {
+        return Err(Error::WrongLength);
+    }
     let mut blinded = Vec::with_capacity(blinds.len());
-    // Grown from the blinds rather than sized by the server's response,
-    // whose length is checked only below.
-    let mut blinded_bytes = Vec::new();
+    // The blinded elements' encodings, as long as the evaluated ones'.
+    let mut blinded_bytes = Vec::with_capacity(evaluated_elements.len());
     for blind in blinds {
         if let Some(state) = blind.0.pick() {
             blinded.push(state.blinded);
@@ -375,10 +379,6 @@ where
     }
     if blinded.len() != blinds.len() {
         return Err(Error::Unsupported);
-    }
-    // Refuse a wrong count before paying a decompression per element.
-    if blinds.len().checked_mul(G::ELEMENT_LEN) != Some(evaluated_elements.len()) {
-        return Err(Error::WrongLength);
     }
     let evaluated = decode_batch::<G>(evaluated_elements)?;
     verify::<G>(

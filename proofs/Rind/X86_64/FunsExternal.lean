@@ -73,7 +73,7 @@ def mid.sum_passes {S T2 P Sc T Sm : Type _} (SumPassInst : mid.SumPass S P Sc T
     (iterInst : core.iter.traits.iterator.Iterator T2 (P × Sc)) (terms : T2) : Result Sm :=
   rind.publicSum.Ops.sumPasses
     { next := iterInst.next, term := SumPassInst.term, carry := SumPassInst.carry,
-      pass := SumPassInst.pass } terms
+      few := SumPassInst.few, pass := SumPassInst.pass } terms
 
 /-- Whether a commitment's bytes hold an identifier: `Bytes::as_ref` panics
 past the array, and `Commitments::split` short of the identifier's 32 bytes. -/

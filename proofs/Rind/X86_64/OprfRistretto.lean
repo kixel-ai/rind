@@ -755,32 +755,58 @@ theorem range_i32_next (it : core.ops.range.Range I32) (hs : 0 ≤ it.start.val)
 def RandomPost (res : core.result.Result mid.edwards25519.Scalar error.Error) : Prop :=
   Oprf.Sampled (fun b => 0 < b ∧ b < n25519) (fun b res => ∃ s, res = .Ok s ∧ SRep b s) res
 
-/-- `Scalar::random_from`'s loop, from a source whose draws fail only with
-`RngFailed`: each draw is the source's next, so a retry's bytes are fresh. -/
+/-- `Scalar::random_from`'s reading of a draw: its buffer's bytes,
+little-endian, modulo L. -/
+def drawNat (out : Slice U8) : Nat := leNat ((Std.Array.repeat 64#usize 0#u8).from_slice out).val % n25519
+
+/-- What `Scalar::random_from` returns with `n` draws left from a source in
+state `rng` whose fill of its zeroed buffer is `draw`: the first draw whose
+bytes, read little-endian, are not a multiple of L, reduced modulo L, as
+`Oprf.FirstDraw` says. -/
+def RandomFrom {T : Type} (draw : T → core.result.Result Unit error.Error × T × Slice U8) (n : Nat)
+    (rng : T) (res : core.result.Result mid.edwards25519.Scalar error.Error) : Prop :=
+  Oprf.FirstDraw draw drawNat (fun b => 0 < b ∧ b < n25519) (fun b res => ∃ s, res = .Ok s ∧ SRep b s)
+    n rng res
+
+/-- `Scalar::random_from`'s loop, from a source whose fill of its zeroed buffer
+is `draw`: each draw is the source's next, so a retry's bytes are fresh. -/
 theorem random_from_loop {T : Type} (inst : mid.rng.RandomSource T)
-    (hd : ∀ rng s, inst.fill rng s ⦃ r => ∀ e, r.1 = .Err e → e = .RngFailed ⦄)
-    (it : core.ops.range.Range I32) (h0 : it.start.val = 0) (he : it.«end».val = 64) (rng : T) :
-    mid.edwards25519.Scalar.random_from_loop inst it rng ⦃ res => RandomPost res.1 ⦄ := by
+    (draw : T → core.result.Result Unit error.Error × T × Slice U8)
+    (hd : ∀ rng, inst.fill rng (Std.Array.repeat 64#usize 0#u8).to_slice = ok (draw rng))
+    (it : core.ops.range.Range I32) (hs0 : 0 ≤ it.start.val) (hs64 : it.start.val ≤ 64)
+    (he : it.«end».val = 64) (rng : T) :
+    mid.edwards25519.Scalar.random_from_loop inst it rng ⦃ res =>
+      RandomFrom draw (64 - it.start.val).toNat rng res.1 ⦄ := by
   unfold mid.edwards25519.Scalar.random_from_loop
   apply loop.spec_decr_nat (fun x => (64 - x.1.start.val).toNat)
-    (fun x => 0 ≤ x.1.start.val ∧ x.1.start.val ≤ 64 ∧ x.1.«end».val = 64)
-  · rintro ⟨x, rng⟩ ⟨hs0, hs64, hend⟩
-    dsimp only at hs0 hs64 hend ⊢
+    (fun x => 0 ≤ x.1.start.val ∧ x.1.start.val ≤ 64 ∧ x.1.«end».val = 64 ∧
+      ∀ res, RandomFrom draw (64 - x.1.start.val).toNat x.2 res →
+        RandomFrom draw (64 - it.start.val).toNat rng res)
+  · rintro ⟨x, rng'⟩ ⟨hs0, hs64, hend, hinv⟩
+    dsimp only at hs0 hs64 hend hinv ⊢
     unfold mid.edwards25519.Scalar.random_from_loop.body
     step with range_i32_next x hs0 hend as ⟨o, it1, hn1, hn2⟩
     by_cases hlt : x.start.val < 64
     · obtain ⟨hsome, hst, hen⟩ := hn1 hlt
       obtain ⟨i, rfl⟩ := Option.isSome_iff_exists.mp hsome
+      obtain ⟨k, hk⟩ : ∃ k, (64 - x.start.val).toNat = k + 1 := ⟨(64 - x.start.val).toNat - 1, by omega⟩
+      rw [hk] at hinv
       simp only
       step with Std.Array.to_slice_mut_spec as ⟨sl, back, hsl, hback⟩
       subst hback
-      apply WP.spec_bind (hd rng sl)
-      rintro ⟨r1, rng1, s1⟩ hr1
+      have hsl' : sl = (Std.Array.repeat 64#usize 0#u8).to_slice :=
+        Slice.ext _ _ (by rw [Array.val_to_slice]; exact hsl)
+      rw [hsl', hd rng', bind_ok]
+      rcases hdr : draw rng' with ⟨r1, rng1, s1⟩
+      simp only [RandomFrom, Oprf.FirstDraw, hdr] at hinv
       rcases r1 with _ | e
-      · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, low.ct.secret_slice]
+      · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, low.ct.secret_slice] at hinv ⊢
         step with Std.Array.to_slice_mut_spec as ⟨sl2, back2, hsl2, hback2⟩
         subst hback2
+        rw [Oprf.from_slice_self _ sl2 hsl2]
         step with ristretto255_scalar_from_uniform_bytes as ⟨sc, hsc⟩
+        change wordsNat sc.val = drawNat s1 at hsc
+        have hlt' : drawNat s1 < n25519 := Nat.mod_lt _ (by simp [n25519])
         unfold mid.edwards25519.Scalar.is_zero
         simp only [lift, bind_ok]
         step with bignum_eq_spec as ⟨b, hb⟩
@@ -788,31 +814,44 @@ theorem random_from_loop {T : Type} (inst : mid.rng.RandomSource T)
         subst hb
         simp only [low.ct.into_public, bind_ok]
         split_ifs with hzero
-        · simp only [WP.spec_ok]
-          refine ⟨by omega, by omega, by rw [hen]; exact hend, ?_⟩
-          omega
-        · simp only [WP.spec_ok, RandomPost]
-          simp only [decide_eq_true_eq] at hzero
-          exact Or.inr ⟨_, ⟨Nat.pos_of_ne_zero hzero, Nat.mod_lt _ (by simp [n25519])⟩, sc, rfl, hsc,
-            Nat.mod_lt _ (by simp [n25519])⟩
-      · have he := hr1 e rfl
-        subst he
-        simp [core.result.Result.Insts.CoreOpsTry.branch,
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, RandomPost, Oprf.Sampled]
+        · simp only [decide_eq_true_eq] at hzero
+          simp only [WP.spec_ok]
+          refine ⟨by omega, by omega, by rw [hen]; exact hend, fun res h => hinv res ?_, by omega⟩
+          rw [ite_eq_right (by omega)]
+          rwa [show (64 - it1.start.val).toNat = k by omega, RandomFrom] at h
+        · simp only [decide_eq_true_eq] at hzero
+          simp only [WP.spec_ok]
+          apply hinv
+          rw [ite_eq_left ⟨Nat.pos_of_ne_zero hzero, hlt'⟩]
+          exact ⟨sc, rfl, hsc, hlt'⟩
+      · simp [core.result.Result.Insts.CoreOpsTry.branch,
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+        exact hinv _ rfl
     · rw [hn2 hlt]
-      simp [RandomPost, Oprf.Sampled]
-  · dsimp only
-    exact ⟨by omega, by omega, he⟩
+      simp only [WP.spec_ok]
+      apply hinv
+      rw [show (64 - x.start.val).toNat = 0 by omega]
+      rfl
+  · exact ⟨hs0, hs64, he, fun res h => h⟩
+
+/-- `Scalar::random_from`, from a source whose fill of its zeroed buffer is
+`draw`. -/
+theorem random_from (h : Runs) {T : Type} (inst : mid.rng.RandomSource T)
+    (draw : T → core.result.Result Unit error.Error × T × Slice U8)
+    (hd : ∀ rng, inst.fill rng (Std.Array.repeat 64#usize 0#u8).to_slice = ok (draw rng)) (rng : T) :
+    mid.edwards25519.Scalar.random_from inst rng ⦃ res => RandomFrom draw 64 rng res.1 ⦄ := by
+  unfold mid.edwards25519.Scalar.random_from
+  step with new_secret_spec h
+  simpa using random_from_loop inst draw hd { start := 0#i32, «end» := 64#i32 } (by simp) (by simp)
+    (by simp) rng
 
 /-- `Scalar::random`, when the system source returns. -/
 theorem scalar_random (h : Runs) (hfill : ∀ s : Slice U8, ∃ r, getrandom.fill s = ok r) :
     mid.edwards25519.Scalar.random ⦃ res => RandomPost res ⦄ := by
-  unfold mid.edwards25519.Scalar.random mid.edwards25519.Scalar.random_from
-  step with new_secret_spec h
-  step with random_from_loop mid.rng.SystemRandom.Insts.RindMidRngRandomSource (Oprf.system_random_fill hfill)
-    { start := 0#i32, «end» := 64#i32 } (by simp)
-    (by simp) _ as ⟨res, hres⟩
-  exact hres
+  obtain ⟨d, hd, herr⟩ := Oprf.system_random_draw hfill (Std.Array.repeat 64#usize 0#u8).to_slice
+  unfold mid.edwards25519.Scalar.random
+  step with random_from h mid.rng.SystemRandom.Insts.RindMidRngRandomSource (fun _ => d) hd () as ⟨res, hres⟩
+  exact Oprf.FirstDraw.sampled (fun _ => herr) 64 () _ hres
 
 /-- `Blind::new`: `Blind(input)` with the scalar the system source draws, as
 `Oprf.Sampled` says. -/

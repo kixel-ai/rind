@@ -402,11 +402,12 @@ fn merge_row(point: &mut [u64; 16], row: &[u64; 16], mask: u64) {
 }
 
 /// Each pass carries the last one's sum as a term of scalar one. The paired
-/// routine measured faster for one or two terms, and shared doublings for
-/// more. On x86_64 CPUs where `HaveAvx2::check_ed25519_verify` picks it, the
-/// paired routine is dalek's AVX2 port, which
-/// `quest/m4/verified/ed25519-avx2-verify.md` plans to prove; the proofs cover
-/// s2n-bignum's.
+/// routine measured faster for an input of one or two terms, and shared
+/// doublings for more, so every pass of a longer input takes them, even a
+/// last pass of the carry and one term. On x86_64 CPUs where
+/// `HaveAvx2::check_ed25519_verify` picks it, the paired routine is dalek's
+/// AVX2 port, which `quest/m4/verified/ed25519-avx2-verify.md` plans to prove;
+/// the proofs cover s2n-bignum's.
 impl super::SumPass for Point {
     type Point = Self;
     type Scalar = Scalar;
@@ -425,13 +426,17 @@ impl super::SumPass for Point {
         clippy::indexing_slicing,
         reason = "each index is below the length it matches"
     )]
-    fn pass(terms: &[Self::Term]) -> Self {
+    fn few(terms: &[Self::Term]) -> Self {
         match terms.len() {
             0 => Self::IDENTITY,
             1 => Self::public_msm(&[0; 4], [terms[0], (Self::IDENTITY.0, [0; 4])]),
             2 => Self::public_msm(&[0; 4], [terms[0], terms[1]]),
             _ => Self(low::edwards25519_sum(terms)),
         }
+    }
+
+    fn pass(terms: &[Self::Term]) -> Self {
+        Self(low::edwards25519_sum(terms))
     }
 }
 

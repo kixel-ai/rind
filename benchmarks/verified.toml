@@ -68,7 +68,9 @@
 # ECVRF-EDWARDS25519-SHA512-TAI, ristretto255's OPRF, and P-384's VOPRF,
 # whose Rust `proofs/` proves against RFC 9381 and RFC 9497 and s2n-bignum's
 # theorems, where their SHA-512 has the ✓ and, on x86_64, where rind
-# multiplies edwards25519 points by s2n-bignum's routines, below. On the portable
+# multiplies edwards25519 points by s2n-bignum's routines, and
+# ECVRF-P256-SHA256-TAI, whose Rust `proofs/` proves against RFC 9381 and
+# s2n-bignum's theorems, where its SHA-256 has the ✓, below. On the portable
 # backend, SHA-256 and the SHA-512 family, with HMAC and HKDF over them, whose
 # Rust `proofs/` proves against FIPS 180-4, block functions included, and
 # ChaCha20 header protection. On AMD's x86_64 CPUs without AVX2, rind runs aws-lc's

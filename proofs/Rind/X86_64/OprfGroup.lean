@@ -122,6 +122,43 @@ def Sampled {α : Type} (valid : Nat → Prop) (post : Nat → core.result.Resul
     (res : core.result.Result α error.Error) : Prop :=
   res = .Err .RngFailed ∨ ∃ b, valid b ∧ post b res
 
+/-- What a sampler returns from a random source in state `rng` with `n` draws
+left, where `draw rng` is the source's fill of the sampler's zeroed buffer:
+the fill's error if one fails first, `RngFailed` if no draw's bytes, read as
+`pick`, are `valid`, and otherwise `post` of the first draw's that are. -/
+def FirstDraw {T α : Type} (draw : T → core.result.Result Unit error.Error × T × Slice U8)
+    (pick : Slice U8 → Nat) (valid : Nat → Prop) [DecidablePred valid]
+    (post : Nat → core.result.Result α error.Error → Prop) :
+    Nat → T → core.result.Result α error.Error → Prop
+  | 0, _, res => res = .Err .RngFailed
+  | n + 1, rng, res =>
+    match draw rng with
+    | (.Err e, _, _) => res = .Err e
+    | (.Ok _, rng1, out) =>
+      if valid (pick out) then post (pick out) res else FirstDraw draw pick valid post n rng1 res
+
+/-- A sampler's first valid draw is a sample, from a source that fails only
+with `RngFailed`. -/
+theorem FirstDraw.sampled {T α : Type} {draw : T → core.result.Result Unit error.Error × T × Slice U8}
+    {pick : Slice U8 → Nat} {valid : Nat → Prop} [DecidablePred valid]
+    {post : Nat → core.result.Result α error.Error → Prop}
+    (hd : ∀ rng e, (draw rng).1 = .Err e → e = .RngFailed) :
+    ∀ n rng res, FirstDraw draw pick valid post n rng res → Sampled valid post res
+  | 0, _, _, h => Or.inl h
+  | n + 1, rng, res, h => by
+    unfold FirstDraw at h
+    rcases hdr : draw rng with ⟨r, rng1, out⟩
+    rw [hdr] at h
+    rcases r with _ | e
+    · dsimp only at h
+      split_ifs at h with hv
+      · exact Or.inr ⟨_, hv, h⟩
+      · exact FirstDraw.sampled hd n rng1 res h
+    · dsimp only at h
+      subst h
+      rw [hd rng e (by rw [hdr])]
+      exact Or.inl rfl
+
 /-- A call that continues from a sampled scalar `s` returns what `post` says of
 the scalar `s` represents. -/
 theorem Sampled.ok_spec {α β : Type} {valid : Nat → Prop} {Rep : Nat → β → Prop} {s : β}
@@ -142,17 +179,26 @@ theorem Sampled.err_eq {β : Type} {valid : Nat → Prop} {Rep : Nat → β → 
   · cases h; rfl
   · cases hs'
 
-/-- `SystemRandom`'s draws fail only with `RngFailed`, when the system source,
-`getrandom::fill`, returns. -/
-theorem system_random_fill (hfill : ∀ s : Slice U8, ∃ r, getrandom.fill s = ok r)
-    (rng : mid.rng.SystemRandom) (s : Slice U8) :
-    mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill rng s ⦃ r =>
-      ∀ e, r.1 = .Err e → e = .RngFailed ⦄ := by
+/-- `SystemRandom`'s fill of `s`, when the system source, `getrandom::fill`,
+returns: the same draw from every state, failing only with `RngFailed`. -/
+theorem system_random_draw (hfill : ∀ s : Slice U8, ∃ r, getrandom.fill s = ok r) (s : Slice U8) :
+    ∃ d, (∀ rng, mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill rng s = ok d) ∧
+      ∀ e, d.1 = .Err e → e = .RngFailed := by
   obtain ⟨⟨r, out⟩, hf⟩ := hfill s
   unfold mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill
-  rcases r with _ | e <;>
-    simp [hf, core.result.Result.map_err,
-      mid.rng.RandomSourceSystemRandom.fill.closure.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once]
+  rcases r with _ | e
+  · exact ⟨(.Ok (), (), out), fun _ => by simp [hf, core.result.Result.map_err], by simp⟩
+  · exact ⟨(.Err .RngFailed, (), out), fun _ => by
+      simp [hf, core.result.Result.map_err,
+        mid.rng.RandomSourceSystemRandom.fill.closure.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once],
+      by simp⟩
+
+/-- An array refilled from a slice holding its own bytes is itself. -/
+theorem from_slice_self {α : Type} {n : Usize} (a : Std.Array α n) (s : Slice α) (h : s.val = a.val) :
+    a.from_slice s = a := by
+  apply Std.Array.ext
+  rw [Std.Array.from_slice_val a s (by rw [h]; exact a.property)]
+  exact h
 
 /-! ## Byte buffers -/
 
@@ -1783,16 +1829,7 @@ theorem finalize_batch_spec (L : Lawful inst S)
       S.finalizeBatch B (reqs.map (·.1)) (reqs.map (·.2)) (chunks L.elementLen.val reqs.length evaluated.val) c s
     else none) = sp
   unfold high.oprf.voprf.finalize_batch
-  simp only [SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter, bind_ok]
-  step with finalize_batch_loop0_spec L pk blinds states hpick (reqs.map (·.2)) hC hcap 0 (by omega)
-    (alloc.vec.Vec.with_capacity E (Slice.len blinds)) (alloc.vec.Vec.new U8)
-    (by simp [alloc.vec.Vec.with_capacity, alloc.vec.Vec.new])
-    (by simp [alloc.vec.Vec.with_capacity, alloc.vec.Vec.new]) as ⟨bl1, bb1, hp1, hp2⟩
-  have hne : (alloc.vec.Vec.len bl1 != Slice.len blinds) = false := by
-    simp only [bne_eq_false_iff_eq]
-    apply UScalar.eq_of_val_eq
-    simp [alloc.vec.Vec.len, Slice.len_val, hp1, hsl]
-  simp only [hne, Bool.false_eq_true, ↓reduceIte, L.elementLen_ok, bind_ok]
+  simp only [L.elementLen_ok, bind_ok]
   have hmul := Usize.checked_mul_bv_spec (Slice.len blinds) L.elementLen
   by_cases hlen : evaluated.length = reqs.length * L.elementLen.val
   · have ho : Usize.checked_mul (Slice.len blinds) L.elementLen = some (Slice.len evaluated) := by
@@ -1814,6 +1851,16 @@ theorem finalize_batch_spec (L : Lawful inst S)
     simp only [bind_tc_ok, not_true_eq_false, decide_false, bind_ok]
     rw [show ∀ {α : Type} (t e : α) (d : Decidable (false = true)), @ite α (false = true) d t e = e from
       fun t e d => @if_neg _ d Bool.false_ne_true _ t e]
+    simp only [SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter, bind_ok]
+    step with finalize_batch_loop0_spec L pk blinds states hpick (reqs.map (·.2)) hC hcap 0 (by omega)
+      (alloc.vec.Vec.with_capacity E (Slice.len blinds)) (alloc.vec.Vec.with_capacity U8 (Slice.len evaluated))
+      (by simp [alloc.vec.Vec.with_capacity, alloc.vec.Vec.new])
+      (by simp [alloc.vec.Vec.with_capacity, alloc.vec.Vec.new]) as ⟨bl1, bb1, hp1, hp2⟩
+    have hne : (alloc.vec.Vec.len bl1 != Slice.len blinds) = false := by
+      simp only [bne_eq_false_iff_eq]
+      apply UScalar.eq_of_val_eq
+      simp [alloc.vec.Vec.len, Slice.len_val, hp1, hsl]
+    simp only [hne, Bool.false_eq_true, ↓reduceIte]
     step with decode_batch_spec L evaluated as ⟨r1, hr1⟩
     have hdiv : evaluated.length / L.elementLen.val = reqs.length := by rw [hlen, Nat.mul_div_cancel _ hn0]
     rw [hdiv] at hr1

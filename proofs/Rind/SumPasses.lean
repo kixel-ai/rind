@@ -40,7 +40,12 @@ pub(crate) trait SumPass {
     /// The term of scalar one that carries `sum` into the next pass, if any.
     fn carry(sum: &Self::Sum) -> Option<Self::Term>;
 
-    /// The sum of each term's scalar times its point.
+    /// The sum of each term's scalar times its point, for a whole input of at
+    /// most two terms.
+    fn few(terms: &[Self::Term]) -> Self::Sum;
+
+    /// The sum of each term's scalar times its point, for a pass of a longer
+    /// input.
     fn pass(terms: &[Self::Term]) -> Self::Sum;
 }
 
@@ -55,13 +60,13 @@ where
         .map(|(point, scalar)| S::term(point, scalar))
         .peekable();
     let Some(first) = terms.next() else {
-        return S::pass(&[]);
+        return S::few(&[]);
     };
     let Some(second) = terms.next() else {
-        return S::pass(&[first]);
+        return S::few(&[first]);
     };
     if terms.peek().is_none() {
-        return S::pass(&[first, second]);
+        return S::few(&[first, second]);
     }
     let size = terms.size_hint().0.saturating_add(2).min(SUM_PASS);
     let mut pass = Vec::with_capacity(size.saturating_add(1));
@@ -89,6 +94,7 @@ structure Ops (I P Sc T S : Type _) where
   next : I → Result (Option (P × Sc) × I)
   term : P → Sc → Result T
   carry : S → Result (Option T)
+  few : Slice T → Result S
   pass : Slice T → Result S
 
 /-- `Peekable<Map<I, _>>`: the term `peek` drew and kept, if any, and the
@@ -158,20 +164,20 @@ def Ops.passes (op : Ops I P Sc T S) (ts : Terms I T) (terms : List T) : Result 
   else fail .panic
 partial_fixpoint
 
-/-- `sum_passes`: at most two terms in one pass, and otherwise a first pass of
+/-- `sum_passes`: `few` for at most two terms, and otherwise a first pass of
 at most `SUM_PASS` terms, then the loop. -/
 def Ops.sumPasses (op : Ops I P Sc T S) (it : I) : Result S := do
   let (o₁, ts) ← op.termsNext { peeked := none, iter := it }
   match o₁ with
-  | none => op.pass (Slice.from [] (by simp))
+  | none => op.few (Slice.from [] (by simp))
   | some a => do
     let (o₂, ts) ← op.termsNext ts
     match o₂ with
-    | none => op.pass (Slice.from [a] (by have := sumPass_le_max; simp [sumPass] at this ⊢; omega))
+    | none => op.few (Slice.from [a] (by have := sumPass_le_max; simp [sumPass] at this ⊢; omega))
     | some b => do
       let (o₃, ts) ← op.peek ts
       match o₃ with
-      | none => op.pass (Slice.from [a, b] (by have := sumPass_le_max; simp [sumPass] at this ⊢; omega))
+      | none => op.few (Slice.from [a, b] (by have := sumPass_le_max; simp [sumPass] at this ⊢; omega))
       | some _ => do
         let (items, ts) ← op.take (sumPass - 2) ts
         op.passes ts ([a, b] ++ items)
@@ -372,6 +378,8 @@ theorem Ops.passes_spec (hterm : ∀ p s g, ItemRep (p, s) g → op.term p s ⦃
 /-- `sum_passes` over the items `it` yields sums what they stand for. -/
 theorem Ops.sumPasses_spec (hterm : ∀ p s g, ItemRep (p, s) g → op.term p s ⦃ t => TermRep t g ⦄)
     (hcarry : ∀ s g, SumRep s g → op.carry s ⦃ c => ∃ gs, List.Forall₂ TermRep c.toList gs ∧ gs.sum = g ⦄)
+    (hfew : ∀ (ts : Slice T) (gs : List G), ts.val.length ≤ 2 →
+      List.Forall₂ TermRep ts.val gs → op.few ts ⦃ r => SumRep r gs.sum ⦄)
     (hpass : ∀ (ts : Slice T) (gs : List G), ts.val.length ≤ sumPass + 1 →
       List.Forall₂ TermRep ts.val gs → op.pass ts ⦃ r => SumRep r gs.sum ⦄)
     (it : I) (xs : List (P × Sc)) (gs : List G) (hy : Yields op.next it xs)
@@ -384,7 +392,7 @@ theorem Ops.sumPasses_spec (hterm : ∀ p s g, ItemRep (p, s) g → op.term p s 
   cases o₁ with
   | none =>
     obtain ⟨rfl, -⟩ := h₁
-    exact hpass _ [] (by simp [sumPass]) (by simp)
+    exact hfew _ [] (by simp) (by simp)
   | some a =>
     obtain ⟨ga, gs₁, rfl, ha, hl₁⟩ := h₁
     apply WP.spec_bind (op.termsNext_spec ItemRep TermRep hterm ts₁ gs₁ hl₁)
@@ -393,7 +401,7 @@ theorem Ops.sumPasses_spec (hterm : ∀ p s g, ItemRep (p, s) g → op.term p s 
     cases o₂ with
     | none =>
       obtain ⟨rfl, -⟩ := h₂
-      simpa using hpass _ [ga] (by simp [sumPass]) (by simpa using ha)
+      simpa using hfew _ [ga] (by simp) (by simpa using ha)
     | some b =>
       obtain ⟨gb, gs₂, rfl, hb, hl₂⟩ := h₂
       apply WP.spec_bind (op.peek_spec ItemRep TermRep hterm ts₂ gs₂ hl₂)
@@ -402,7 +410,7 @@ theorem Ops.sumPasses_spec (hterm : ∀ p s g, ItemRep (p, s) g → op.term p s 
       cases o₃ with
       | none =>
         subst h₃
-        simpa using hpass _ [ga, gb] (by simp [sumPass]) (by simpa using ⟨ha, hb⟩)
+        simpa using hfew _ [ga, gb] (by simp) (by simpa using ⟨ha, hb⟩)
       | some _ =>
         obtain ⟨-, hl₃⟩ := h₃
         apply WP.spec_bind (op.take_spec ItemRep TermRep hterm (sumPass - 2) ts₃ gs₂ hl₃)
