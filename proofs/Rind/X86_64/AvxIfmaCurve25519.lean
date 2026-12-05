@@ -17,7 +17,7 @@ routine runs on, the postcondition of the contract that routine's code meets:
   `exchangeContract` with 120 bytes of stack, from VG's theorem that VG's
   exchange meets it with 24. Its hypothesis is VG's theorem, which
   `Rind.X86_64.VgCurve25519` restates for VG's own code, at the revision
-  `admin/import-vg` pins (0aa40d6c).
+  `admin/import-vg` pins (7768cb5e).
 * Ed25519 verification: the re-encoding names no register VEX cannot and no
   other EVEX instruction, so its code is VG's own `Prog`, `AvxIfma.verify`,
   with each `vpmadd52luq` and `vpmadd52huq` encoded with VEX, and VG's
@@ -48,9 +48,9 @@ open low.x86_64.curve25519_avx_ifma (Curve25519AvxIfma)
 `X25519(k, u)` over `res`, for the scalar `k` and u-coordinate `u` in the
 words' memory. `AvxIfma.exchange_verified`
 (`proofs/verified-garbage/AvxIfma/Exchange.lean`) proves it from VG's
-theorem of its own code,
-https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/X25519/X86_64/Exchange.lean#L98
-(`exchange_ifma`). Its return value, whether that is all zero, the wrapper
+theorem of its own code as emitted, cleanup included,
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/X25519/X86_64/Scrub.lean#L81
+(`exchangeIfma_scrubbed`'s `verified`). Its return value, whether that is all zero, the wrapper
 drops. -/
 @[step]
 axiom avx_ifma_x25519_spec (self : Curve25519AvxIfma) (res scalar point : Std.Array U64 4#usize) :
@@ -61,8 +61,11 @@ axiom avx_ifma_x25519_spec (self : Curve25519AvxIfma) (res scalar point : Std.Ar
 
 /-- The re-encoded `vg_ed25519_verify_avx2_ifma`'s `verifyContract`, VG's
 code with VEX encodings, whose 1 the wrapper returns as `true`,
-https://github.com/pyca/verified-garbage/blob/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Proof/Ed25519/X86_64/VerifyMessage/Verified.lean#L134
-(`verified`, which `verifyWith` registers). It holds for any key, message,
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Ed25519/X86_64/Scrub.lean#L126
+(`verify_scrubbed`'s `verified`, which `verifyWith` registers with the IFMA
+windows in `artifactsFor`,
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/Ed25519/X86_64.lean#L88).
+It holds for any key, message,
 and signature. -/
 @[step]
 axiom avx_ifma_ed25519_verify_spec (self : Curve25519AvxIfma) (pk : Std.Array U8 32#usize) (msg : Slice U8)

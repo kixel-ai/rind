@@ -1259,7 +1259,8 @@ parts, from VG's theorem of its own code:
 - `Progs.lean` writes the code rind runs as `Prog`s of VG's model: the
   ladder's loop with its body re-encoded by the converter's plan
   (`Plan.lean`, which `admin/avx-ifma` writes), in a 96-byte frame that
-  holds the three accumulators VEX cannot name and is zeroed after the loop.
+  saves the registers the three accumulators VEX cannot name displace, and
+  is zeroed after the loop.
   Ed25519 verification needs no renaming, so its `Prog` is VG's.
 - `Check.lean` is a checker over VG's code and the re-encoding, run by the
   kernel's `decide` (`Exchange.lean`'s `chkAll_ok`), whose abstract state
@@ -1327,8 +1328,9 @@ before updating those pins.
 ## What is proven
 
 X25519 on x86_64 and aarch64, from the agreement API's `PrivateKey` to
-s2n-bignum's routines, and on x86_64 CPUs with AVX-512 IFMA to
-pyca/verified-garbage's, in `Rind/X86_64/X25519.lean`, which `admin/prove`
+s2n-bignum's routines, on x86_64 CPUs with AVX-512 IFMA to
+pyca/verified-garbage's, and agreement on those with AVX-IFMA alone to rind's
+re-encoding of VG's ladder, in `Rind/X86_64/X25519.lean`, which `admin/prove`
 also writes for aarch64:
 
 - `x25519_generate`: the key's scalar is the 32 drawn bytes, read
@@ -1344,9 +1346,10 @@ also writes for aarch64:
 
 `cpuX25519 o` is RFC 7748's X25519, clamping and masking included, as the
 code the CPU runs is proven against: HOL Light's `rfcx25519` where the IFMA
-check returns no token (`o = none`, and every aarch64 CPU), and VG's
+check returns no token (`o = none`) and the CPU lacks AVX-IFMA, and on every
+aarch64 CPU, and otherwise VG's
 `VerifiedGarbage.Spec.X25519.x25519` of the 32 little-endian bytes, as
-`Rind/VgCurve25519.lean`'s `vgX25519` reads it, where it returns one.
+`Rind/VgCurve25519.lean`'s `vgX25519` reads it.
 `cpuX25519Base o` is the base-point routine's X25519 of the scalar and 9:
 the same, but that on x86_64 CPUs with AVX-IFMA and not AVX-512 IFMA,
 `cpuX25519 o` is VG's spec too, since their ladder is VG's re-encoded by
