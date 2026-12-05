@@ -53,12 +53,12 @@ reason = "Measured before [kixel-ai/rind#943](https://github.com/kixel-ai/rind/p
 [[gap]]
 operations = ["aes256-gcm/1350B"]
 on = ["fedora"]
-quest = "/quest/m2/speed/zen5-aes-gcm-short-kernel.md"
+reason = "The Zen 5 dispatch brought the 1350-byte AES-256-GCM seal to about 0.9× verified-garbage's time on `fedora` with both 13-byte and 32-byte AAD. The next refresh rechecks the older data. [kixel-ai/rind#1429](https://github.com/kixel-ai/rind/pull/1429)"
 
 [[gap]]
 operations = ["aes*-gcm*/16KB"]
 on = ["fedora"]
-reason = "Measured before [kixel-ai/rind#1139](https://github.com/kixel-ai/rind/pull/1139), which runs pyca/verified-garbage's AVX-512 seal and open on Zen 5 from 6 KB: under rind's API on `fedora` it took 16 KB seals to 0.90 to 0.94 of the time before and opens to 0.88 to 0.94, which brings these rows within 10% of VG's own API by this data's times. The next refresh rechecks them."
+reason = "Measured before [kixel-ai/rind#1139](https://github.com/kixel-ai/rind/pull/1139), which runs pyca/verified-garbage's AVX-512 seal and open on Zen 5 (from 6 KB then, 9 KB since [kixel-ai/rind#1253](https://github.com/kixel-ai/rind/pull/1253)): under rind's API on `fedora` it took 16 KB seals to 0.90 to 0.94 of the time before and opens to 0.88 to 0.94, which brings these rows within 10% of VG's own API by this data's times. The next refresh rechecks them."
 
 [[gap]]
 operations = ["aes*-gcm*/16KB"]
@@ -72,7 +72,7 @@ operations = [
     "rustls-bulk/aes128-gcm", "rustls-bulk/aes256-gcm",
 ]
 on = ["desktop E-cores"]
-reason = "AES-256-GCM at 1350 B takes 1.14 to 1.15× aws-lc-rs's time, and the AES-128/256 seals and opens at 16 KB take 1.23 to 1.36×. The rustls bulk rows, which seal and open full 16 KB records, take 1.22 to 1.25×. Rind uses BoringSSL's VAES kernel, as decided in [kixel-ai/rind#1181](https://github.com/kixel-ai/rind/pull/1181#issuecomment-7255554277) after VG's kernel measured level or slower on Arrow Lake's E-cores. VG's 16 KB API rows here take 1.03 to 1.05× rind's time. The aws-lc-rs lead is specific to desktop's E-cores in this collection. [Compare the kernels on both core types, including full TLS records](https://github.com/kixel-ai/rind/issues/1469)."
+reason = "AES-256-GCM at 1350 B takes 1.14 to 1.15× aws-lc-rs's time, and the AES-128/256 seals and opens at 16 KB take 1.23 to 1.36×. The rustls bulk rows, which seal and open full 16 KB records, take 1.22 to 1.25×. VG's 16 KB API rows here take 1.03 to 1.05× rind's time. The lead comes from aws-lc's 128-bit six-block stitched kernel: under rind's glue it took 0.73 to 0.82× the time of rind's BoringSSL VAES AVX2 kernel on the E-cores but 1.38 to 1.71× on the P-cores, and rind's HACL* Vale kernel of the same design behaved alike. A thread can run on either core type, so rind keeps BoringSSL's kernel. [kixel-ai/rind#1520](https://github.com/kixel-ai/rind/pull/1520)"
 
 [[gap]]
 operations = ["chacha20poly1305/32B"]
@@ -92,12 +92,12 @@ reason = "1.11× pyca/verified-garbage's time on `ovh-iad` (66.2 against 59.5 µ
 [[gap]]
 operations = ["p521-ecdh", "p521-ecdsa-sign", "p521-ecdsa-verify", "p521-ecdsa-verify-der"]
 on = ["desktop E-cores"]
-reason = "Rind takes 1.29× OpenSSL's time for ECDH and 1.22× for DER verification, and 1.32× VG's time for signing and 1.35× for fixed-format verification. The P-core ratios run from 0.77 to 1.01×. Rind uses s2n-bignum's point arithmetic and its own fixed-base comb (ALGORITHMS.md). [Profile fixed-base multiplication, variable-base multiplication, and API costs on both core types](https://github.com/kixel-ai/rind/issues/1468)."
+quest = "/quest/m2/speed/arrow-lake-p521-profile.md"
 
 [[gap]]
 operations = ["rsa2048-pkcs1-sha256-sign", "rsa2048-pss-sha256-sign"]
 on = ["desktop E-cores"]
-reason = "Rind takes 1.41 to 1.42× OpenSSL 3.5.9's time on the E-cores and 0.86 to 0.89× on the P-cores. Both signing modes use the same RSA private operation. [Test whether AVX-IFMA explains OpenSSL's E-core lead](https://github.com/kixel-ai/rind/issues/1470)."
+reason = "Rind takes 1.41 to 1.42× OpenSSL 3.5.9's time on the E-cores and 0.86 to 0.89× on the P-cores. OpenSSL's lead comes from its AVX-IFMA dual CRT path: with AVX-IFMA masked, OpenSSL took about 1.34× rind's time on the E-cores, and on the P-cores the masked build signed 10 to 13% faster than the native one. That P-core cost rules out an AVX-IFMA tier for rind. [kixel-ai/rind#1508](https://github.com/kixel-ai/rind/pull/1508)"
 
 [[gap]]
 operations = ["sha3-256/64B"]
@@ -123,8 +123,3 @@ reason = "Deliberate: these rows time rind without a `rind::cpu::Dit::hold()` gu
 operations = ["aes*-cbc-decrypt/*/32B"]
 on = ["x86_64", "no AVX2", "no AVX"]
 quest = "/quest/m2/speed/amd-cbc-decrypt-32b.md"
-
-[[gap]]
-operations = ["rustls-full-handshake-threads/*"]
-on = ["aarch64", "no crypto"]
-quest = "/quest/m2/bench/aarch64-handshake-threads.md"
