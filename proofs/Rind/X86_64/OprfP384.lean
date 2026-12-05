@@ -1142,16 +1142,12 @@ theorem blind_finalize (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Ru
 
 /-! ## Random scalars -/
 
-/-- What `Scalar::random` returns when the system source's 48 bytes are `out`
-and its verdict `r`: the scalar they encode, or `RngFailed` if the draw failed
-or encodes zero or a number not below n. -/
+/-- What `Scalar::random` returns when the system source's first 48 bytes are
+`out` and its verdict `r`: the scalar they encode, if from 1 to n - 1, as
+`Oprf.Drawn` says. -/
 def RandomPost (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8)
     (res : core.result.Result mid.p384.Scalar error.Error) : Prop :=
-  match r with
-  | .Err _ => res = .Err .RngFailed
-  | .Ok () =>
-    if 0 < beNat out.val ∧ beNat out.val < n384 then ∃ s, res = .Ok s ∧ SRep (beNat out.val) s
-    else res = .Err .RngFailed
+  Oprf.Drawn r (0 < beNat out.val ∧ beNat out.val < n384) (beNat out.val) (fun b => 0 < b ∧ b < n384) (fun b res => ∃ s, res = .Ok s ∧ SRep b s) res
 
 theorem random_loop (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = 48)
     (hfill : getrandom.fill (Std.Array.repeat 48#usize 0#u8).to_slice = ok (r, out))
@@ -1189,7 +1185,7 @@ theorem random_loop (r : core.result.Result Unit getrandom.error.Error) (out : S
         by_cases hok : 0 < beNat out.val ∧ beNat out.val < n384
         · rw [if_pos hok] at hrc
           obtain ⟨sc, rfl, hsc⟩ := hrc
-          simp only [low.ct.into_secret, bind_ok, WP.spec_ok, RandomPost, if_pos hok]
+          simp only [low.ct.into_secret, bind_ok, WP.spec_ok, RandomPost, Oprf.Drawn, hok, and_self, ↓reduceIte]
           exact ⟨sc, rfl, hsc, hok.2⟩
         · rw [if_neg hok] at hrc
           subst hrc
@@ -1199,11 +1195,11 @@ theorem random_loop (r : core.result.Result Unit getrandom.error.Error) (out : S
       · simp [core.result.Result.map_err,
           mid.rng.RandomSourceSystemRandom.fill.closure.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once,
           core.result.Result.Insts.CoreOpsTry.branch,
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, RandomPost]
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, RandomPost, Oprf.Drawn]
     · rw [hn2 hlt]
       obtain ⟨hr, hzero⟩ := hz (by omega)
       subst hr
-      simp [RandomPost, hzero]
+      simp [RandomPost, Oprf.Drawn, hzero]
   · exact ⟨by omega, by omega, he, fun h => by omega⟩
 
 /-- `Scalar::random`, for the system source's draw. -/
@@ -1214,62 +1210,52 @@ theorem scalar_random (h : Runs) (r : core.result.Result Unit getrandom.error.Er
   step with new_secret_spec h
   exact random_loop r out hout hfill _ (by simp) (by simp)
 
-/-- `Blind::new`: `Blind(input)` with the scalar the system source's 48 bytes
-encode; a failed draw, or one outside 1 to n - 1, is `RngFailed`. -/
+/-- `Blind::new`: `Blind(input)` with the scalar the system source draws, as
+`Oprf.Drawn` says. -/
 theorem blind_new (h : Runs) (h64 : System.Platform.numBits = 64) (sha : RunsSha512)
     (suite : high.oprf.Suite) (hs : suite.id = .P384Sha384) (input : Slice U8)
     (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = 48)
     (hfill : getrandom.fill (Std.Array.repeat 48#usize 0#u8).to_slice = ok (r, out)) :
     high.oprf.Blind.new suite input ⦃ res =>
-      match r with
-      | .Err _ => res = core.result.Result.Err error.Error.RngFailed
-      | .Ok () =>
-        if 0 < beNat out.val ∧ beNat out.val < n384 then
-          if input.length ≤ 65534 then
-            match p384Sha384.blind (Oprf.modeByte .Oprf) input.val (beNat out.val) with
-            | some P => ∃ blind blinded, res = core.result.Result.Ok (blind, blinded) ∧
-                BlindHolds blind input.val (beNat out.val) ∧ Oprf.Holds blinded (p384Sha384.serialize P)
-            | none => res = core.result.Result.Err (error.Error.KeyRejected .SmallOrder)
-          else res = core.result.Result.Err error.Error.WrongLength
-        else res = core.result.Result.Err error.Error.RngFailed ⦄ := by
+      Oprf.Drawn r (0 < beNat out.val ∧ beNat out.val < n384) (beNat out.val) (fun b => 0 < b ∧ b < n384) (fun b res =>
+        if input.length ≤ 65534 then
+          match p384Sha384.blind (Oprf.modeByte .Oprf) input.val b with
+          | some P => ∃ blind blinded, res = core.result.Result.Ok (blind, blinded) ∧
+              BlindHolds blind input.val b ∧ Oprf.Holds blinded (p384Sha384.serialize P)
+          | none => res = core.result.Result.Err (error.Error.KeyRejected .SmallOrder)
+        else res = core.result.Result.Err error.Error.WrongLength) res ⦄ := by
   unfold high.oprf.Blind.new
   step with new_secret_spec h
   simp only [hs]
   unfold high.oprf.P384.Insts.RindHighOprfGroupSha384ContextScalarPoint.random_scalar
   step with scalar_random h r out hout hfill as ⟨res1, hres1⟩
-  rcases r with _ | err
-  · simp only [RandomPost] at hres1 ⊢
-    by_cases hz : 0 < beNat out.val ∧ beNat out.val < n384
-    · rw [if_pos hz] at hres1
-      obtain ⟨sc, rfl, hsc⟩ := hres1
-      have hz0 : beNat out.val ≠ 0 := Nat.pos_iff_ne_zero.mp hz.1
-      simp only [hz, and_self, ↓reduceIte, core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-      step with Oprf.blind_spec (lawful h h64 sha) .Oprf input sc _ hsc as ⟨r1, hr1⟩
-      by_cases hi : input.length ≤ 65534
-      · simp only [hi, ↓reduceIte] at hr1 ⊢
-        revert hr1
-        cases p384Sha384.blind (Oprf.modeByte .Oprf) input.val (beNat out.val) with
-        | none =>
-          intro hr1
-          subst hr1
-          simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
-        | some P =>
-          rintro ⟨st, e, enc, rfl, -, henc, hbl, hab⟩
-          simp only [bind_ok,
-            high.oprf.BlindInner.Insts.CoreConvertFromClientStateP384Sha384ContextScalarPoint.from]
-          simp only [uncurry_apply_pair, WP.spec_ok]
-          exact ⟨_, enc, rfl, ⟨st, rfl, hbl ▸ hsc, hz0, hab, hi⟩, henc⟩
-      · simp only [hi, ↓reduceIte] at hr1 ⊢
+  rcases res1 with sc | e
+  · refine Oprf.Drawn.ok_spec (id) hres1 fun b hb hsc => ?_
+    have hz0 : b ≠ 0 := Nat.pos_iff_ne_zero.mp hb.1
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+    step with Oprf.blind_spec (lawful h h64 sha) .Oprf input sc _ hsc as ⟨r1, hr1⟩
+    by_cases hi : input.length ≤ 65534
+    · simp only [hi, ↓reduceIte] at hr1 ⊢
+      revert hr1
+      cases p384Sha384.blind (Oprf.modeByte .Oprf) input.val b with
+      | none =>
+        intro hr1
         subst hr1
         simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
-    · rw [if_neg hz] at hres1
-      subst hres1
-      simp [hz, core.result.Result.Insts.CoreOpsTry.branch,
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
-  · simp only [RandomPost] at hres1
-    subst hres1
-    simp [core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+      | some P =>
+        rintro ⟨st, e, enc, rfl, -, henc, hbl, hab⟩
+        simp only [bind_ok,
+          high.oprf.BlindInner.Insts.CoreConvertFromClientStateP384Sha384ContextScalarPoint.from]
+        simp only [uncurry_apply_pair, WP.spec_ok]
+        exact ⟨_, enc, rfl, ⟨st, rfl, hbl ▸ hsc, hz0, hab, hi⟩, henc⟩
+    · simp only [hi, ↓reduceIte] at hr1 ⊢
+      subst hr1
+      simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+  · rw [Oprf.Drawn.err_eq hres1]
+    simp only [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
+      bind_ok, bind_tc_ok, WP.spec_ok]
+    exact Oprf.Drawn.rngFailed hres1
 
 theorem deriveKeyPair_ne_zero {mode : U8} {seed info : List U8} {n : Nat}
     (h : p384Sha384.deriveKeyPair mode seed info = some n) : n ≠ 0 := by
@@ -1346,25 +1332,21 @@ theorem voprf_server_derive (h : Runs) (h64 : System.Platform.numBits = 64) (sha
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
 
 /-- VOPRF `ServerKey::blind_evaluate`: `BlindEvaluate` over the batch of
-encoded blinded elements, with the nonce the system source's 48 bytes encode;
-a failed draw, or one outside 1 to n - 1, is `RngFailed`. -/
+encoded blinded elements, with the nonce the system source draws, as
+`Oprf.Drawn` says. -/
 theorem voprf_server_blind_evaluate (h : Runs) (h64 : System.Platform.numBits = 64) (sha : RunsSha512)
     (key : high.oprf.voprf.ServerKey) (n : Nat) (hk : VKeyHolds key n) (blinded : Slice U8)
     (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = 48)
     (hfill : getrandom.fill (Std.Array.repeat 48#usize 0#u8).to_slice = ok (r, out)) :
     high.oprf.voprf.ServerKey.blind_evaluate key blinded ⦃ res =>
-      match r with
-      | .Err _ => res = core.result.Result.Err error.Error.RngFailed
-      | .Ok () =>
-        if 0 < beNat out.val ∧ beNat out.val < n384 then
-          if blinded.length = 0 ∨ blinded.length % 49 ≠ 0 ∨ 65536 < blinded.length / 49 then
-            res = core.result.Result.Err error.Error.WrongLength
-          else match p384Sha384.blindEvaluateBatch n (n • p384Sha384.generator)
-              (Oprf.chunks 49 (blinded.length / 49) blinded.val) (beNat out.val) with
-            | some (ev, proof) => ∃ e p, res = core.result.Result.Ok (e, p) ∧ e.val = ev.flatten ∧
-                Oprf.Holds p proof
-            | none => ∃ e, res = core.result.Result.Err e
-        else res = core.result.Result.Err error.Error.RngFailed ⦄ := by
+      Oprf.Drawn r (0 < beNat out.val ∧ beNat out.val < n384) (beNat out.val) (fun b => 0 < b ∧ b < n384) (fun b res =>
+        if blinded.length = 0 ∨ blinded.length % 49 ≠ 0 ∨ 65536 < blinded.length / 49 then
+          res = core.result.Result.Err error.Error.WrongLength
+        else match p384Sha384.blindEvaluateBatch n (n • p384Sha384.generator)
+            (Oprf.chunks 49 (blinded.length / 49) blinded.val) b with
+          | some (ev, proof) => ∃ e p, res = core.result.Result.Ok (e, p) ∧ e.val = ev.flatten ∧
+              Oprf.Holds p proof
+          | none => ∃ e, res = core.result.Result.Err e) res ⦄ := by
   obtain ⟨k, pub, rfl, hk, hn, hpe, hpb⟩ := hk
   unfold high.oprf.voprf.ServerKey.blind_evaluate high.oprf.voprf.Key.blind_evaluate
   step with new_secret_spec h
@@ -1372,25 +1354,20 @@ theorem voprf_server_blind_evaluate (h : Runs) (h64 : System.Platform.numBits = 
     core.option.Option.expect, Result.ofOption, bind_ok]
   unfold high.oprf.P384.Insts.RindHighOprfGroupSha384ContextScalarPoint.random_scalar
   step with scalar_random h r out hout hfill as ⟨res1, hres1⟩
-  rcases r with _ | err
-  · simp only [RandomPost] at hres1 ⊢
-    by_cases hz : 0 < beNat out.val ∧ beNat out.val < n384
-    · rw [if_pos hz] at hres1
-      obtain ⟨sc, rfl, hsc⟩ := hres1
-      simp only [hz, and_self, ↓reduceIte, core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-      apply WP.spec_mono (Oprf.blind_evaluate_with_spec (lawful h h64 sha) k n hk pub
-        (n • p384Sha384.generator) hpb blinded sc _ hsc)
-      intro res hres
-      rw [show (lawful h h64 sha).elementLen.val = 49 by with_unfolding_all rfl] at hres
-      exact hres
-    · rw [if_neg hz] at hres1
-      subst hres1
-      simp [hz, core.result.Result.Insts.CoreOpsTry.branch,
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
-  · simp only [RandomPost] at hres1
-    subst hres1
-    simp [core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+  rcases res1 with sc | e
+  · refine Oprf.Drawn.ok_spec (id) hres1 fun b hb hsc => ?_
+    have hz0 : b ≠ 0 := Nat.pos_iff_ne_zero.mp hb.1
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+    apply WP.spec_mono (Oprf.blind_evaluate_with_spec (lawful h h64 sha) k n hk pub
+      (n • p384Sha384.generator) hpb blinded sc _ hsc)
+    intro res hres
+    rw [show (lawful h h64 sha).elementLen.val = 49 by with_unfolding_all rfl] at hres
+    exact hres
+  · rw [Oprf.Drawn.err_eq hres1]
+    simp only [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
+      bind_ok, bind_tc_ok, WP.spec_ok]
+    exact Oprf.Drawn.rngFailed hres1
 
 /-- VOPRF `ServerKey::evaluate`: `Evaluate(skS, input)` in the VOPRF mode. -/
 theorem voprf_server_evaluate (h : Runs) (h64 : System.Platform.numBits = 64) (sha : RunsSha512)
@@ -1446,62 +1423,51 @@ theorem public_key_new (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Ru
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
 
 /-- VOPRF `Blind::new`: `Blind(input)` in the VOPRF mode, with the scalar the
-system source's 48 bytes encode; a failed draw, or one outside 1 to n - 1, is
-`RngFailed`. -/
+system source draws, as `Oprf.Drawn` says. -/
 theorem voprf_blind_new (h : Runs) (h64 : System.Platform.numBits = 64) (sha : RunsSha512)
     (suite : high.oprf.Suite) (hs : suite.id = .P384Sha384) (input : Slice U8)
     (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = 48)
     (hfill : getrandom.fill (Std.Array.repeat 48#usize 0#u8).to_slice = ok (r, out)) :
     high.oprf.voprf.Blind.new suite input ⦃ res =>
-      match r with
-      | .Err _ => res = core.result.Result.Err error.Error.RngFailed
-      | .Ok () =>
-        if 0 < beNat out.val ∧ beNat out.val < n384 then
-          if input.length ≤ 65534 then
-            match p384Sha384.blind (Oprf.modeByte .Voprf) input.val (beNat out.val) with
-            | some P => ∃ blind blinded, res = core.result.Result.Ok (blind, blinded) ∧
-                VBlindHolds blind input.val (beNat out.val) P ∧ Oprf.Holds blinded (p384Sha384.serialize P)
-            | none => res = core.result.Result.Err (error.Error.KeyRejected .SmallOrder)
-          else res = core.result.Result.Err error.Error.WrongLength
-        else res = core.result.Result.Err error.Error.RngFailed ⦄ := by
+      Oprf.Drawn r (0 < beNat out.val ∧ beNat out.val < n384) (beNat out.val) (fun b => 0 < b ∧ b < n384) (fun b res =>
+        if input.length ≤ 65534 then
+          match p384Sha384.blind (Oprf.modeByte .Voprf) input.val b with
+          | some P => ∃ blind blinded, res = core.result.Result.Ok (blind, blinded) ∧
+              VBlindHolds blind input.val b P ∧ Oprf.Holds blinded (p384Sha384.serialize P)
+          | none => res = core.result.Result.Err (error.Error.KeyRejected .SmallOrder)
+        else res = core.result.Result.Err error.Error.WrongLength) res ⦄ := by
   unfold high.oprf.voprf.Blind.new
   step with new_secret_spec h
   simp only [hs]
   unfold high.oprf.P384.Insts.RindHighOprfGroupSha384ContextScalarPoint.random_scalar
   step with scalar_random h r out hout hfill as ⟨res1, hres1⟩
-  rcases r with _ | err
-  · simp only [RandomPost] at hres1 ⊢
-    by_cases hz : 0 < beNat out.val ∧ beNat out.val < n384
-    · rw [if_pos hz] at hres1
-      obtain ⟨sc, rfl, hsc⟩ := hres1
-      have hz0 : beNat out.val ≠ 0 := Nat.pos_iff_ne_zero.mp hz.1
-      simp only [hz, and_self, ↓reduceIte, core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-      step with Oprf.verifiable_state_new_spec (lawful h h64 sha) input sc _ hsc hz0 as ⟨r1, hr1⟩
-      by_cases hi : input.length ≤ 65534
-      · simp only [hi, ↓reduceIte] at hr1 ⊢
-        revert hr1
-        cases p384Sha384.blind (Oprf.modeByte .Voprf) input.val (beNat out.val) with
-        | none =>
-          intro hr1
-          subst hr1
-          simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
-        | some P =>
-          rintro ⟨vs, enc, rfl, hv, henc⟩
-          simp only [bind_ok, core.convert.IntoFrom.into,
-            high.oprf.voprf.BlindInner.Insts.CoreConvertFromVerifiableStateP384Sha384ContextScalarPoint.from]
-          simp only [uncurry_apply_pair, WP.spec_ok]
-          exact ⟨_, enc, rfl, ⟨vs, rfl, hv⟩, henc⟩
-      · simp only [hi, ↓reduceIte] at hr1 ⊢
+  rcases res1 with sc | e
+  · refine Oprf.Drawn.ok_spec (id) hres1 fun b hb hsc => ?_
+    have hz0 : b ≠ 0 := Nat.pos_iff_ne_zero.mp hb.1
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+    step with Oprf.verifiable_state_new_spec (lawful h h64 sha) input sc _ hsc hz0 as ⟨r1, hr1⟩
+    by_cases hi : input.length ≤ 65534
+    · simp only [hi, ↓reduceIte] at hr1 ⊢
+      revert hr1
+      cases p384Sha384.blind (Oprf.modeByte .Voprf) input.val b with
+      | none =>
+        intro hr1
         subst hr1
         simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
-    · rw [if_neg hz] at hres1
-      subst hres1
-      simp [hz, core.result.Result.Insts.CoreOpsTry.branch,
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
-  · simp only [RandomPost] at hres1
-    subst hres1
-    simp [core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+      | some P =>
+        rintro ⟨vs, enc, rfl, hv, henc⟩
+        simp only [bind_ok, core.convert.IntoFrom.into,
+          high.oprf.voprf.BlindInner.Insts.CoreConvertFromVerifiableStateP384Sha384ContextScalarPoint.from]
+        simp only [uncurry_apply_pair, WP.spec_ok]
+        exact ⟨_, enc, rfl, ⟨vs, rfl, hv⟩, henc⟩
+    · simp only [hi, ↓reduceIte] at hr1 ⊢
+      subst hr1
+      simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+  · rw [Oprf.Drawn.err_eq hres1]
+    simp only [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
+      bind_ok, bind_tc_ok, WP.spec_ok]
+    exact Oprf.Drawn.rngFailed hres1
 
 theorem pick_states (h : Runs) (h64 : System.Platform.numBits = 64) (sha : RunsSha512)
     {bls : List high.oprf.voprf.Blind}

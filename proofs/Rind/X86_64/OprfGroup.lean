@@ -112,6 +112,78 @@ structure Lawful {G H Sc E : Type} (inst : high.oprf.Group G H Sc E) (S : Suite)
         (¬S.isIdentity (terms.foldl (fun M pn => pn.2 • pn.1 + M) 0) →
           ∃ e, o = some e ∧ Rep (terms.foldl (fun M pn => pn.2 • pn.1 + M) 0) e) ⦄
 
+/-! ## Random draws -/
+
+/-- What a call that draws its scalar from the system source returns, where
+`post b` is what it returns once it holds the scalar `b`: `RngFailed` if the
+first draw fails (`r`), and `post b₀` if that draw encodes the scalar `b₀` and
+the call accepts it (`acc`). Otherwise the call draws again, with fresh bytes
+that the translation's `getrandom`, a function of its buffer alone, cannot
+model, so this claims only `RngFailed` or `post b` for some `b` that `valid`
+accepts. -/
+def Drawn {α : Type} (r : core.result.Result Unit getrandom.error.Error) (acc : Prop) [Decidable acc]
+    (b₀ : Nat) (valid : Nat → Prop) (post : Nat → core.result.Result α error.Error → Prop)
+    (res : core.result.Result α error.Error) : Prop :=
+  match r with
+  | .Err _ => res = .Err .RngFailed
+  | .Ok () => if acc then post b₀ res else res = .Err .RngFailed ∨ ∃ b, valid b ∧ post b res
+
+/-- A first draw the call accepts gives `post` of its scalar. -/
+theorem Drawn.of_acc {α : Type} {acc : Prop} [Decidable acc] {b₀ : Nat} {valid : Nat → Prop}
+    {post : Nat → core.result.Result α error.Error → Prop} {res : core.result.Result α error.Error}
+    (ha : acc) (h : post b₀ res) : Drawn (.Ok ()) acc b₀ valid post res := by
+  simp only [Drawn, ha, ↓reduceIte]
+  exact h
+
+/-- A call that continues from a drawn scalar `s` returns what `post` says of
+the scalar `s` represents. -/
+theorem Drawn.ok_spec {α β : Type} {r : core.result.Result Unit getrandom.error.Error} {acc : Prop}
+    [Decidable acc] {b₀ : Nat} {valid : Nat → Prop} {Rep : Nat → β → Prop} {s : β}
+    {post : Nat → core.result.Result α error.Error → Prop} {m : Std.Result (core.result.Result α error.Error)}
+    (hacc : acc → valid b₀)
+    (h : Drawn r acc b₀ valid (fun b res => ∃ s', res = .Ok s' ∧ Rep b s') (.Ok s))
+    (hm : ∀ b, valid b → Rep b s → m ⦃ res => post b res ⦄) :
+    m ⦃ res => Drawn r acc b₀ valid post res ⦄ := by
+  rcases r with ⟨⟩ | e
+  · by_cases ha : acc
+    · simp only [Drawn, if_pos ha] at h ⊢
+      obtain ⟨s', hs', hrep⟩ := h
+      cases hs'
+      exact hm b₀ (hacc ha) hrep
+    · simp only [Drawn, if_neg ha] at h ⊢
+      rcases h with h | ⟨b, hb, s', hs', hrep⟩
+      · cases h
+      · cases hs'
+        exact WP.spec_mono (hm b hb hrep) fun res hp => Or.inr ⟨b, hb, hp⟩
+  · simp [Drawn] at h
+
+/-- A failed draw is `RngFailed`. -/
+theorem Drawn.err_eq {β : Type} {r : core.result.Result Unit getrandom.error.Error} {acc : Prop}
+    [Decidable acc] {b₀ : Nat} {valid : Nat → Prop} {Rep : Nat → β → Prop} {e : error.Error}
+    (h : Drawn r acc b₀ valid (fun b res => ∃ s', res = .Ok s' ∧ Rep b s') (.Err e)) :
+    e = .RngFailed := by
+  rcases r with ⟨⟩ | _
+  · by_cases ha : acc
+    · simp [Drawn, if_pos ha] at h
+    · simp only [Drawn, if_neg ha] at h
+      rcases h with h | ⟨b, -, s', hs', -⟩
+      · cases h; rfl
+      · cases hs'
+  · simp only [Drawn] at h
+    cases h; rfl
+
+/-- A call that passes on a failed draw's `RngFailed` returns what `Drawn` allows. -/
+theorem Drawn.rngFailed {α β : Type} {r : core.result.Result Unit getrandom.error.Error} {acc : Prop}
+    [Decidable acc] {b₀ : Nat} {valid : Nat → Prop} {Rep : Nat → β → Prop} {e : error.Error}
+    {post : Nat → core.result.Result α error.Error → Prop}
+    (h : Drawn r acc b₀ valid (fun b res => ∃ s', res = .Ok s' ∧ Rep b s') (.Err e)) :
+    Drawn r acc b₀ valid post (.Err .RngFailed) := by
+  rcases r with ⟨⟩ | _
+  · by_cases ha : acc
+    · simp [Drawn, if_pos ha] at h
+    · simp [Drawn, if_neg ha]
+  · simp [Drawn]
+
 /-! ## Byte buffers -/
 
 /-- An OPRF byte buffer holds `l`: its first `len` bytes. -/
@@ -1743,7 +1815,7 @@ theorem finalize_batch_spec (L : Lawful inst S)
   unfold high.oprf.voprf.finalize_batch
   simp only [SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter, bind_ok]
   step with finalize_batch_loop0_spec L pk blinds states hpick (reqs.map (·.2)) hC hcap 0 (by omega)
-    (alloc.vec.Vec.with_capacity E (Slice.len blinds)) (alloc.vec.Vec.with_capacity U8 (Slice.len evaluated))
+    (alloc.vec.Vec.with_capacity E (Slice.len blinds)) (alloc.vec.Vec.new U8)
     (by simp [alloc.vec.Vec.with_capacity, alloc.vec.Vec.new])
     (by simp [alloc.vec.Vec.with_capacity, alloc.vec.Vec.new]) as ⟨bl1, bb1, hp1, hp2⟩
   have hne : (alloc.vec.Vec.len bl1 != Slice.len blinds) = false := by

@@ -1898,7 +1898,10 @@ OPRF's `ServerKey::derive`, `blind_evaluate`, `evaluate`, `Blind::new`, and
 `Blind::finalize`, and the VOPRF's `ServerKey::derive`, `blind_evaluate`,
 `evaluate`, `PublicKey::new`, `Blind::new`, `finalize_batch`, and `finalize`.
 The theorems of the functions that draw randomness hold for the bytes the
-translation's `getrandom::fill` returns. On x86_64, ristretto255's suite
+translation's `getrandom::fill` returns, a function of its buffer alone. A
+draw they refuse is drawn again with fresh bytes, which that model cannot
+give, so `OprfGroup.lean`'s `Drawn` then claims only `RngFailed` or the
+result for some scalar they accept. On x86_64, ristretto255's suite
 takes `MulAvx2` and `MsmS2n`. P521-SHA512 waits on
 [P-521 is proven](/quest/m4/verified/p521.md).
 [RFC 9497](https://www.rfc-editor.org/rfc/rfc9497)

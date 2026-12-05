@@ -364,7 +364,9 @@ where
     BlindInner: Pick<VerifiableState<G>>,
 {
     let mut blinded = Vec::with_capacity(blinds.len());
-    let mut blinded_bytes = Vec::with_capacity(evaluated_elements.len());
+    // Grown from the blinds rather than sized by the server's response,
+    // whose length is checked only below.
+    let mut blinded_bytes = Vec::new();
     for blind in blinds {
         if let Some(state) = blind.0.pick() {
             blinded.push(state.blinded);
