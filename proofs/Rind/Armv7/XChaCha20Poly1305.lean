@@ -1,4 +1,5 @@
 import Rind.Armv7.ChaCha20Poly1305
+import Rind.Armv7.AeadVec
 open Aeneas Aeneas.Std Result rind.spec
 
 /-!
@@ -246,6 +247,68 @@ theorem randomized_nonce_key_seal_append_tag (he : ∃ e, low.entry.Entry.new_se
     simp only [core.result.Result.map_err,
       mid.rng.RandomSourceSystemRandom.fill.closure.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once]
     step*
+
+/-- `Vec<u8>`'s `extend` appends the tag to the ciphertext. -/
+theorem vec_extend_tag (ct : Slice U8) (tag : Std.Array U8 16#usize) (n : Nat)
+    (hct : ct.length = n) (hroom : n + 16 ≤ Usize.max) :
+    VecExtend.extend (SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter U8) ⟨ct⟩ tag.to_slice ⦃ out =>
+      out.length = n + 16 ∧ out.val.take n = ct.val ∧ out.val.drop n = tag.val ⦄ := by
+  have hct : ct.val.length = n := hct
+  have htag : tag.to_slice.val = tag.val := by simp [Std.Array.to_slice]
+  have htl : tag.val.length = 16 := by simp
+  rw [vec_extend]
+  unfold alloc.vec.Vec.extend_from_slice
+  have hfit : (⟨ct⟩ : alloc.vec.Vec U8).length + tag.to_slice.length ≤ Usize.max := by
+    change ct.val.length + tag.to_slice.val.length ≤ Usize.max
+    rw [htag, htl, hct]; exact hroom
+  rw [dite_eq_left hfit]
+  apply WP.spec_bind (List.clone_spec fun _ _ => rfl)
+  rintro s' ⟨hs', -⟩
+  have hv : ∀ h, (alloc.vec.Vec.from ((⟨ct⟩ : alloc.vec.Vec U8).val ++ s'.val) h).val = ct.val ++ tag.val := by
+    intro h; rw [alloc.vec.Vec.from_val, hs', htag]; rfl
+  refine (WP.spec_ok _).2 ⟨?_, ?_, ?_⟩
+  · rw [alloc.vec.Vec.length, hv, List.length_append, hct, htl]
+  · rw [hv, List.take_left' hct]
+  · rw [hv, List.drop_left' hct]
+
+/-- Sealing a `Vec<u8>` of at most 2^30 - 16 bytes, when the system's random
+source fills the nonce with `nonce`: the call fails if the source does,
+leaving the vector, and otherwise returns `nonce` and makes the vector the
+ciphertext followed by the tag, draft-irtf-cfrg-xchacha-03's.
+
+The model of `Vec`'s `extend` tracks no capacity, and std's amortized growth
+asks for the larger of twice the capacity and the new length, which panics
+past `isize::MAX`, 2^31 - 1 on armv7. Growth happens only when the capacity
+is below the new length, so at most 2^30 bytes after the append keeps that
+request within 2^31 - 2 bytes whatever the capacity, and `extend` appends as
+the model says. -/
+theorem randomized_nonce_key_seal_append_tag_vec (he : ∃ e, low.entry.Entry.new_secret = ok e)
+    {o : Option low.arm.cpu.HaveNeon} (ho : low.arm.cpu.HaveNeon.check = ok o)
+    (k : aead.RandomizedNonceKey) (aad : Slice U8) (in_out : alloc.vec.Vec U8)
+    (live : JointInputs aad in_out.slice) (hroom : in_out.length + 16 ≤ 2 ^ 30)
+    (rr : core.result.Result Unit getrandom.error.Error) (nonce : Slice U8) (hn : nonce.length = 24)
+    (hfill : getrandom.fill (Std.Array.repeat 24#usize 0#u8).to_slice = ok (rr, nonce)) :
+    k.seal_in_place_append_tag VecAsMut VecExtend aad in_out ⦃ r =>
+      (rr = .Ok () →
+        ∃ n : aead.RandomNonce, r.1 = .Ok n ∧ n.bytes.val = nonce.val ∧ r.2.length = in_out.length + 16 ∧
+          (bvs (r.2.val.take in_out.length), bvs (r.2.val.drop in_out.length)) =
+            chacha20poly1305.xseal (bvs k.key.key.val) (bvs nonce.val) (bvs aad.val) (bvs in_out.val)) ∧
+      (rr ≠ .Ok () → r.1 = .Err .RngFailed ∧ r.2 = in_out) ⦄ := by
+  have hl : in_out.slice.length = in_out.length := rfl
+  have hmax : in_out.length + 16 ≤ Usize.max := by
+    have : 2 ^ 32 - 1 ≤ Usize.max := by
+      rcases System.Platform.numBits_eq with h | h <;>
+        simp [Usize.max, Usize.numBits, h]
+    omega
+  apply randomized_nonce_key_seal_append_tag he ho k aad VecAsMut VecExtend in_out in_out.slice
+    (fun s => ⟨s⟩) (vec_as_mut in_out) live rr nonce hn hfill
+  · intro hrr
+    exact ⟨fun h => absurd h hrr, fun _ => ⟨rfl, rfl⟩⟩
+  · intro n ct tag hrr hnv hlen henc
+    rw [hl] at hlen
+    apply WP.spec_mono (vec_extend_tag ct tag in_out.length hlen hmax)
+    rintro out ⟨hol, hot, hod⟩
+    refine ⟨fun _ => ⟨n, rfl, hnv, hol, by rw [hot, hod]; exact henc⟩, fun hne => absurd hrr hne⟩
 
 /-- Opening the ciphertext followed by its tag under the nonce sealing
 returned: shorter than a tag is refused, and otherwise the call succeeds

@@ -291,5 +291,7 @@ HACL*'s Rust, proven with no axiom. -/
 #bv_axioms chacha20poly1305.randomized_nonce_key_new
 #bv_axioms chacha20poly1305.randomized_nonce_key_seal_append_tag chacha.nohw_spec chacha.neon_spec
   poly1305.square_spec poly1305.addmulmod_spec poly1305.neon2_blocks_spec
+#bv_axioms chacha20poly1305.randomized_nonce_key_seal_append_tag_vec chacha.nohw_spec chacha.neon_spec
+  poly1305.square_spec poly1305.addmulmod_spec poly1305.neon2_blocks_spec
 #bv_axioms chacha20poly1305.randomized_nonce_key_open chacha.nohw_spec chacha.neon_spec poly1305.square_spec
   poly1305.addmulmod_spec poly1305.neon2_blocks_spec ct_compare_16_spec ct_compare_bytes_spec

@@ -608,7 +608,10 @@ those inputs, in any worktree, restores in under a second.
   length counter needs. `Rind/Armv7/XChaCha20Poly1305.lean` proves HACL\*'s
   HChaCha20 and the subkey against draft-irtf-cfrg-xchacha-03 and carries
   the same glue through `mid::xchacha20poly1305` to `RandomizedNonceKey`'s
-  seal and open. `Rind/Armv7/ChaCha20Api.lean` proves `cipher::ChaCha20`'s
+  seal and open. Its `Vec<u8>` seal takes at most 2^30 - 16 bytes: the
+  `Vec` model tracks no capacity, and below that bound std's amortized
+  growth, at most twice the old capacity, stays within armv7's `isize::MAX`
+  whatever the capacity, so `extend` appends as the model says. `Rind/Armv7/ChaCha20Api.lean` proves `cipher::ChaCha20`'s
   `apply_keystream`, refusing a buffer the 32-bit block counter cannot cover,
   for a buffer in the 32-bit address space.
 

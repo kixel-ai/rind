@@ -3108,7 +3108,7 @@ done
 # `Rind/Armv7/Sha512Entry.lean`'s block-function contract, as the portable
 # backend's is.
 for file in QuicDispatch Dispatch P256Dispatch P384Dispatch ChaCha20 CtEqual X25519Bytes X25519 Blockwise DigestAlgorithm \
-    Sha512Context AeadDispatch AesGcmApi GcmKey; do
+    Sha512Context AeadDispatch AeadVec AesGcmApi GcmKey; do
     sed 's/X86_64/Armv7/g; s/x86_64/armv7/g; s/low\.armv7\.cpu/low.arm.cpu/g; s/Rind\.Armv7\.S2nBignum/Rind.Armv7.Curve25519/; s/low\.armv7\.curve25519_ifma\.Curve25519Ifma/low.arm.cpu.HaveNeon/g; s/CurveIfmaLadder/NeonCheck/g; s/CurveIfma/NeonCheck/g; s/Rind\.Armv7\.AwsLc/Rind.Armv7.Sha512Entry/' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Armv7/$file.lean"
 done
@@ -3123,13 +3123,13 @@ sed '/^-- BEGIN other digests$/,/^-- END other digests$/d; s/^  -- armv7: /  /; 
 sed -i '/-- BEGIN xwing/,/-- END xwing/d' proofs/Rind/Armv7/X25519.lean
 # armv7's AES-GCM API and custom-IV key are over `Rind.Armv7.AesGcm`, which
 # proves under x86_64's names what x86_64's `AesGcmAead` and `AesGcmAny` do.
-# The Vec model does not account for 32-bit Vec capacity overflow. Keep the
+# The Vec model does not account for 32-bit Vec capacity overflow, which
+# AES-GCM's `Vec` theorem's `Usize.max` premise does not rule out. Keep the
 # generic seal theorem, which assumes the buffer's extend succeeds.
+# `Rind/Armv7/XChaCha20Poly1305.lean` takes the model with a premise that does.
 sed -i 's/^import Rind\.Armv7\.AesGcmAead$/import Rind.Armv7.AesGcm/
     s/^import Rind\.Armv7\.AeadVec$/import Rind.Armv7.AeadDispatch/
     /-- BEGIN vec seal/,/-- END vec seal/d' proofs/Rind/Armv7/AesGcmApi.lean
-# Remove an old generated copy because Lake builds every Rind module.
-rm -f proofs/Rind/Armv7/AeadVec.lean
 sed -i 's/^import Rind\.Armv7\.AesGcmAny$/import Rind.Armv7.AesGcmApi/' proofs/Rind/Armv7/GcmKey.lean
 if grep -q 'aes_gcm_seal_append_tag_vec' proofs/Rind/Armv7/AesGcmApi.lean ||
     ! grep -qx 'import Rind.Armv7.AesGcm' proofs/Rind/Armv7/AesGcmApi.lean ||

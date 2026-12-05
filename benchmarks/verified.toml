@@ -481,10 +481,17 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20Po
 
 [[verified]]
 library = "rind"
-operations = ["chacha20poly1305/*", "xchacha20poly1305/*"]
+operations = ["chacha20poly1305/*"]
 arch = "armv7"
-proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its AEAD API's ChaCha20-Poly1305 and XChaCha20-Poly1305 key setup, seal, and open against RFC 8439 and draft-irtf-cfrg-xchacha-03, for every AAD and message length that fits beside the Poly1305 state in the 32-bit address space, HACL*'s ChaCha20 state setup and HChaCha20 included, down to aws-lc's ChaCha20_ctr32_nohw and ChaCha20_ctr32_neon and either rind's copy of HACL*'s streaming Poly1305, which rind runs on CPUs without NEON, or aws-lc's NEON Poly1305 routines, which it runs on CPUs with NEON, composed with rind's HOL Light proofs of those assembly routines and of its constant-time tag compare, of the object code rind's build emits, on rind's AArch32 model, which rind cosimulates against qemu-arm. Separate HOL Light proofs establish those routines' secret-independent traces"
+proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its AEAD API's ChaCha20-Poly1305 key setup, seal, and open against RFC 8439, for every AAD and message length that fits beside the Poly1305 state in the 32-bit address space, HACL*'s ChaCha20 state setup included, down to aws-lc's ChaCha20_ctr32_nohw and ChaCha20_ctr32_neon and either rind's copy of HACL*'s streaming Poly1305, which rind runs on CPUs without NEON, or aws-lc's NEON Poly1305 routines, which it runs on CPUs with NEON, composed with rind's HOL Light proofs of those assembly routines and of its constant-time tag compare, of the object code rind's build emits, on rind's AArch32 model, which rind cosimulates against qemu-arm. Separate HOL Light proofs establish those routines' secret-independent traces"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/ChaCha20Poly1305.lean"
+
+[[verified]]
+library = "rind"
+operations = ["xchacha20poly1305/*"]
+arch = "armv7"
+proof = "rind's Lean proof, through Aeneas, of RandomizedNonceKey's XChaCha20-Poly1305 seal into a Vec<u8> of at most 2^30 - 16 bytes, whose tag append rind's model of Vec's extend states, and open, against draft-irtf-cfrg-xchacha-03, HChaCha20 over HACL*'s rounds included, down to the same ChaCha20 and Poly1305 code as ChaCha20-Poly1305's, composed with the same HOL Light proofs. Separate HOL Light proofs establish those routines' secret-independent traces"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/XChaCha20Poly1305.lean"
 
 # aws-lc-rs: SHA-512 on Intel x86_64 alone. On aarch64, NSym's proof of
 # sha512_block_data_order_hw asserts the digest in registers at its loop's
