@@ -1,6 +1,6 @@
 [package]
 name = "rind"
-version = "0.4.0"
+version = "0.5.0"
 edition = "2024"
 repository = "https://github.com/kixel-ai/rind"
 homepage = "https://rind.kixel.ai"
@@ -48,7 +48,6 @@ curve25519-dalek = { version = "5.1", default-features = false, features = ["all
 fiat-crypto = { version = "0.3", default-features = false }
 libcrux-hacl-rs = { version = "0.0.7", features = ["alloc"] }
 libcrux-macros = "0.0.4"
-libcrux-poly1305 = { version = "0.0.8", features = ["expose-hacl"] }
 
 # Reads the AArch32 crypto extension's HWCAP2 bits.
 [target.'cfg(all(target_arch = "arm", target_endian = "little", not(rind_portable), any(target_os = "linux", target_os = "android")))'.dependencies]
