@@ -44,6 +44,7 @@ on:
       - Cargo.lock
       - .cargo/config.toml
       - proofs/**
+      - admin/ledger
       - admin/prove
       - admin/proof-quotes
       - admin/proof-quotes-test

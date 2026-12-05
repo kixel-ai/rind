@@ -183,12 +183,17 @@ def render():
             name = AXIOM_NAME.match(text, keyword.end())
             if not name:
                 sys.exit(f"error: cannot read an axiom declaration in {file}")
-            axioms.add((file.removeprefix("proofs/Rind/"), name[1]))
+            entry = (file.removeprefix("proofs/Rind/"), name[1])
+            if entry in axioms:
+                sys.exit(f"error: duplicate axiom name `{name[1]}` in {file}")
+            axioms.add(entry)
     rows = []
     quoted = subprocess.check_output([ROOT / "admin/proof-quotes", "list"], text=True)
     by_source = {key: [] for key in QUOTED}
     for row in quoted.splitlines():
         source, file, name = row.split()
+        if source not in by_source:
+            sys.exit(f"error: the ledger has no group for quoted axioms from `{source}`")
         if (file, name) not in axioms:
             sys.exit(f"error: the ledger expects a quoted axiom `{file}:{name}`")
         axioms.remove((file, name))
@@ -197,7 +202,7 @@ def render():
         listed = ", ".join(by_source[source])
         if not listed:
             sys.exit(f"error: the ledger expects quoted axioms for {what}")
-        rows.append(f"| {what} | {listed} | `admin/prove quotes` checks the statements and wrapper binding. `admin/prove bytes` checks the upstream pins and object code. |")
+        rows.append(f"| {what} | {listed} | `admin/prove quotes` checks the docstring excerpts and wrapper bindings. `admin/prove bytes` checks the upstream pins and object code. |")
     if not OWN <= axioms:
         sys.exit("error: the ledger expects the AVX2 SHA-512 axiom of rind's own proof")
     axioms -= OWN

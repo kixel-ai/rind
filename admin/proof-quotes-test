@@ -96,6 +96,17 @@ class QuoteTests(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertIsNone(ledger["AXIOM"].search(f"def {name} : Bool := false"))
 
+    def test_ledger_rejects_duplicate_short_names(self):
+        ledger = runpy.run_path(str(ROOT / "admin/ledger"))
+        files = ledger["lean_files"]()
+        render = ledger["render"]
+        declaration = "namespace Other\naxiom compress_nohw_spec : True\nend Other"
+        nsym = "proofs/Rind/Aarch64/AwsLc.lean"
+        changed = [(file, text + "\n" + declaration if file == nsym else text) for file, text in files]
+        with patch.dict(render.__globals__, {"lean_files": lambda: changed}):
+            with self.assertRaisesRegex(SystemExit, r"duplicate axiom name `compress_nohw_spec` in proofs/Rind/Aarch64/AwsLc\.lean"):
+                render()
+
 
 if __name__ == "__main__":
     unittest.main()

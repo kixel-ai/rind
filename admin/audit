@@ -28,6 +28,7 @@ REV = rf'^REV = "{SHA}"$'
 # pins it, and the pattern whose group is the pin there.
 PINS = [
     ("aws-lc", "copied and ported code", "admin/import-aws-lc", REV),
+    ("aws-lc-verification", "SAW and NSym SHA-512 proof excerpts", "admin/import-proof-quotes", REV),
     ("BoringSSL", "copied code", "admin/import-boringssl", REV),
     ("OpenSSL", "copied code", "admin/import-openssl", REV),
     ("HACL\\*", "Vale's x86_64 AES-GCM", "admin/import-hacl", REV),
