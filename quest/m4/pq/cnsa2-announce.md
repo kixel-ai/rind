@@ -13,7 +13,7 @@ Planned with the maintainer on 2026-12-03 (/quest-plan), after NSA advisory PP-2
 - Scope ✅ ML-KEM-1024 and ML-DSA-87 proven end to end (rejected: all of CNSA 2.0 including LMS/XMSS, which only firmware signing needs and rind's consumers don't do; every post-quantum set rind ships, which delays the post; dropping the plan, since the 2026-12-02 m1 plan covers only the KEMs).
 - Speed was already met at planning time. rind led aws-lc-rs on every measured host for ML-KEM-1024 (decapsulation 5–17 µs against 10–42 µs across the report's hosts) and for ML-DSA-65 (signing 56 µs against 99 µs on `nixos`). The report had no ML-DSA-87 rows.
 - TLS ✅ pure ML-KEM-1024, which CNSA 2.0 specifies and rind-rustls already offers as `kx_group::MLKEM1024` (rejected: also requiring [the `SecP384r1MLKEM1024` hybrid](/quest/m2/adoption/rustls-p384-mlkem1024.md), which waits on [rustls#3493](https://github.com/rustls/rustls/pull/3493) and a rustls 0.24 release, and so shouldn't hold the post. Also rejected: offering it upstream). The hybrid quest is tracked on its own in m2.
-- The gap is the proofs. No ML-KEM or ML-DSA operation held the ✓ on any tier. They come from the required quests: [ML-DSA](/quest/m4/verified/ml-dsa.md) proves all three ML-DSA sets on AVX2 and NEON, and [ML-KEM-512 and ML-KEM-1024](/quest/m4/verified/mlkem-512-1024.md) proves ML-KEM-1024 on AVX2, AVX-512 and aarch64 on top of ML-KEM-768's construction proof.
+- The gap is the proofs. No ML-KEM or ML-DSA operation held the ✓ on any tier. They come from ML-DSA's proof quest, which [kixel-ai/rind#1521](https://github.com/kixel-ai/rind/pull/1521) finished, proving all three ML-DSA sets on AVX2 and NEON, and the required [ML-KEM-512 and ML-KEM-1024](/quest/m4/verified/mlkem-512-1024.md) proves ML-KEM-1024 on AVX2, AVX-512 and aarch64 on top of ML-KEM-768's construction proof.
 - When this quest unblocks:
   1. Check that the ✓ rows for `mlkem1024-*` and `mldsa87-*` exist in `benchmarks/verified.toml` on x86_64 and aarch64. Register `mldsa87-keygen`, `mldsa87-sign` and `mldsa87-verify` in `admin/bench-report`, and badge them in `benchmarks/verified.toml`, if the ML-DSA quest has not.
   2. Refresh the report rows for both algorithms on every host, and confirm rind is at least as fast as aws-lc-rs. File any gap as an m2 speed quest; that quest doesn't hold this one unless the maintainer says so.
@@ -22,5 +22,4 @@ Planned with the maintainer on 2026-12-03 (/quest-plan), after NSA advisory PP-2
 
 ## Required
 
-- [ML-DSA-44, ML-DSA-65, and ML-DSA-87 are proven](/quest/m4/verified/ml-dsa.md) - ML-DSA-87's ✓ on x86_64 and aarch64
 - [ML-KEM-512 and ML-KEM-1024 are proven](/quest/m4/verified/mlkem-512-1024.md) - ML-KEM-1024's ✓ on x86_64 and aarch64
