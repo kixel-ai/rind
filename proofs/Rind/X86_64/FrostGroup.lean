@@ -2,7 +2,7 @@ import Rind.X86_64.OprfGroup
 import Rind.Frost
 import Rind.FrostSort
 open Aeneas Aeneas.Std Result rind.spec rind.spec.frost
-open rind.x86_64.Oprf (forall₂_zip_zip)
+open rind.x86_64.Oprf (forall₂_zip_zip extend_u8_spec)
 
 /-!
 # RFC 9591 over any group rind's FROST runs
@@ -372,6 +372,18 @@ theorem nsmul_neg (L : Lawful inst S sid) (c : Nat) (hc : c < S.order) (P : S.E)
   · rw [Nat.mod_eq_of_lt (by omega)]
     apply eq_neg_of_add_eq_zero_left
     rw [← add_nsmul, Nat.sub_add_cancel hc.le, L.order_nsmul]
+
+theorem nsmul_ne_zero (L : Lawful inst S sid) {P : S.E} (hP : P ≠ 0) {n : Nat} (hn : n % S.order ≠ 0) :
+    n • P ≠ 0 := by
+  have := Fact.mk L.order_prime
+  have ho := addOrderOf_eq_prime (L.order_nsmul P) hP
+  intro h
+  rw [← addOrderOf_dvd_iff_nsmul_eq_zero, ho] at h
+  exact hn (Nat.mod_eq_zero_of_dvd h)
+
+theorem nsmul_mod (L : Lawful inst S sid) (n : Nat) (P : S.E) : (n % S.order) • P = n • P := by
+  conv_rhs => rw [← Nat.mod_add_div n S.order]
+  rw [add_nsmul, mul_nsmul, L.order_nsmul, nsmul_zero, add_zero]
 
 theorem element_spec (L : Lawful inst S sid) (P : S.E) (bytes : Slice U8) (hb : bytes.val = S.serialize P)
     (hP : P ≠ 0) :
@@ -903,5 +915,221 @@ theorem load_spec (L : Lawful inst S sid) (bytes : Slice U8) :
     refine ⟨fun ⟨Cs, hb, _⟩ => ?_, fun _ => ⟨_, rfl⟩⟩
     exfalso; apply hm
     rw [Slice.length, hb, flatten_serialize_length L, Nat.mul_mod_left]
+
+/-! ## The trusted dealer -/
+
+/-- `s` is participant `i`'s share `sk` of the group key `P`, of a
+threshold `t`. -/
+def ShareRep (S : Suite) (sid : high.frost.SuiteId) (i sk : Nat) (P : S.E) (t : Nat)
+    (s : high.frost.SigningShare) : Prop :=
+  s.suite = sid ∧ IdRep S sid i s.identifier ∧ s.secret.val = S.serializeScalar sk ∧ sk < S.order ∧
+    PkRep S sid P s.public_key ∧ s.min_signers.val = t
+
+theorem from_u16_spec (L : Lawful inst S sid) (n : U16) (hn : 0 < n.val) :
+    high.frost.Identifier.from_u16 inst n ⦃ id => IdRep S sid n.val id ⦄ := by
+  have h65 : n.val < 65536 := n.hBounds
+  have hlt : n.val < S.order := by have := L.order_gt; omega
+  unfold high.frost.Identifier.from_u16
+  simp only [L.suite_ok, bind_ok]
+  step with scalar_from_u16_spec L n as ⟨t, ht⟩
+  step with L.scalar_to_bytes _ t ht as ⟨a, ha⟩
+  exact ⟨rfl, ha, hn, hlt⟩
+
+/-- The commitment loop's state after the first `k` coefficients. -/
+def CommitInv (S : Suite) (ns : List Nat) (coeffs : Slice Sc) :
+    core.slice.iter.Iter Sc × alloc.vec.Vec U8 → Prop
+  | (it, v) => ∃ k ≤ ns.length, it = ⟨coeffs, k⟩ ∧
+      v.val = ((ns.take k).map fun n => S.serialize (n • S.generator)).flatten
+
+theorem deal_commit_loop_spec (L : Lawful inst S sid) (ns : List Nat) (coeffs : Slice Sc)
+    (hF : List.Forall₂ L.ScRep ns coeffs.val) (hne : ∀ n ∈ ns, n ≠ 0) (hl : ns.length < 2 ^ 16)
+    (it : core.slice.iter.Iter Sc) (v : alloc.vec.Vec U8) (hinv : CommitInv S ns coeffs (it, v)) :
+    high.frost.deal_with_loop0 inst it v ⦃ r =>
+      r.val = ((ns.map (· • S.generator)).map S.serialize).flatten ⦄ := by
+  have hle := L.elementLen_le
+  have hcl : coeffs.val.length = ns.length := hF.length_eq.symm
+  unfold high.frost.deal_with_loop0
+  apply loop.spec_decr_nat (fun st => ns.length - st.1.i) (CommitInv S ns coeffs)
+  · rintro ⟨it, v⟩ ⟨k, hk, rfl, hv⟩
+    unfold high.frost.deal_with_loop0.body
+    simp only
+    by_cases hlt : k < ns.length
+    · rw [rind.slice_next_some _ (by simp only; omega), bind_ok]
+      simp only
+      have hck : L.ScRep ns[k] coeffs.val[k] := hF.get (by omega) (by omega)
+      step with L.mul_base _ _ hck (hne _ (List.getElem_mem hlt)) as ⟨t, ht⟩
+      step with L.element_to_bytes _ t ht as ⟨b, hb⟩
+      simp only [low.ct.into_public, bind_ok]
+      have hsl := L.serialize_len (ns[k] • S.generator)
+      step with as_ref_spec b _ (padded_holds hb (by simp; omega)) as ⟨s1, hs1⟩
+      have hvl : v.val.length = k * L.elementLen.val := by
+        have := flatten_serialize_length L ((ns.take k).map (· • S.generator))
+        simp only [List.map_map, Function.comp_def, List.length_map, List.length_take] at this
+        rw [hv, this, Nat.min_eq_left hk]
+      have hext : v.val.length + s1.val.length ≤ 2 ^ 16 * 33 := by
+        rw [hvl, hs1, hsl]; nlinarith
+      step with extend_u8_spec v s1 (by scalar_tac) as ⟨v1, hv1⟩
+      refine ⟨⟨k + 1, hlt, rfl, ?_⟩, by omega⟩
+      rw [hv1, hv, hs1, show ns.take (k + 1) = ns.take k ++ [ns[k]] by
+        rw [List.take_add_one, List.getElem?_eq_getElem hlt]; rfl,
+        List.map_append, List.flatten_append, List.map_singleton, List.flatten_singleton]
+    · have hkl : k = ns.length := by omega
+      subst hkl
+      rw [rind.slice_next_none _ (by simp only; omega), bind_ok]
+      refine (WP.spec_ok _).2 ?_
+      show v.val = _
+      rw [hv, List.take_length, List.map_map]
+      rfl
+  · exact hinv
+
+/-- The Horner loop's state after the last `ns.length - k` coefficients. -/
+def HornerInv (L : Lawful inst S sid) (ns : List Nat) (coeffs : Slice Sc) (x : Nat) :
+    core.iter.adapters.rev.Rev (core.slice.iter.Iter Sc) × Sc → Prop
+  | (it, secret) => ∃ k ≤ ns.length, it.iter.slice.val = coeffs.val.take k ∧ it.iter.i = 0 ∧
+      L.ScRep (S.polynomialEvaluate x (ns.drop k)) secret
+
+theorem horner_loop_spec (L : Lawful inst S sid) (ns : List Nat) (coeffs : Slice Sc)
+    (hF : List.Forall₂ L.ScRep ns coeffs.val) (x : Nat) (sx : Sc) (hx : L.ScRep x sx)
+    (it : core.iter.adapters.rev.Rev (core.slice.iter.Iter Sc)) (secret : Sc)
+    (hinv : HornerInv L ns coeffs x (it, secret)) :
+    high.frost.deal_with_loop1_loop0 inst it sx secret ⦃ r => L.ScRep (S.polynomialEvaluate x ns) r ⦄ := by
+  have hcl : coeffs.val.length = ns.length := hF.length_eq.symm
+  unfold high.frost.deal_with_loop1_loop0
+  apply loop.spec_decr_nat (fun st => st.1.iter.slice.val.length) (HornerInv L ns coeffs x)
+  · rintro ⟨⟨⟨sl, i⟩⟩, secret⟩ ⟨k, hk, hsl, hi, hs⟩
+    simp only at hsl hi
+    subst hi
+    unfold high.frost.deal_with_loop1_loop0.body
+    simp only
+    simp only [core.iter.adapters.rev.Rev.Insts.CoreIterTraitsIteratorIterator.next,
+      core.slice.iter.IteratorSliceIter.next_back]
+    by_cases hk0 : 0 < k
+    · have hlen : 0 < sl.val.length := by rw [hsl]; simp; omega
+      simp only [hlen, ↓reduceDIte, bind_ok]
+      have hck : L.ScRep ns[k - 1] coeffs.val[k - 1] := hF.get (by omega) (by omega)
+      have hget : sl[sl.val.length - 1]'(by omega) = coeffs.val[k - 1] := by
+        rw [Slice.getElem_Nat_eq _ _ (by omega), List.getElem_of_eq hsl, List.getElem_take]
+        congr 1
+        rw [hsl, List.length_take]; omega
+      rw [hget]
+      step with L.mul_add _ _ _ secret sx _ hs hx hck as ⟨s1, hs1⟩
+      refine ⟨⟨k - 1, by omega, ?_, rfl, ?_⟩, ?_⟩
+      · simp only [Slice.from_val, hsl, List.take_take, List.length_take]; congr 1; omega
+      · rw [show ns.drop (k - 1) = ns[k - 1] :: ns.drop k by rw [List.drop_eq_getElem_cons (by omega)]; congr 2; omega]
+        simpa [Suite.polynomialEvaluate] using hs1
+      · simp [hsl]; omega
+    · have hkz : k = 0 := by omega
+      subst hkz
+      have hlen : ¬ 0 < sl.val.length := by rw [hsl]; simp
+      simp only [hlen, ↓reduceDIte]
+      simpa using hs
+  · exact hinv
+
+/-- The dealer's shares of the identifiers below `k`. -/
+def dealt (S : Suite) (ns : List Nat) (k : Nat) : List (Nat × Nat) :=
+  (List.range k).map fun j => (j + 1, S.polynomialEvaluate (j + 1) ns)
+
+/-- The share loop's state: the shares of the identifiers it has passed. -/
+def DealInv (S : Suite) (sid : high.frost.SuiteId) (ns : List Nat) (P : S.E) (maxS : U16) :
+    core.ops.range.RangeInclusive U16 × alloc.vec.Vec high.frost.SigningShare → Prop
+  | (it, shares) => it.«end» = maxS ∧ 1 ≤ it.start.val ∧ (it.exhausted = false → it.start.val ≤ maxS.val + 1) ∧
+      List.Forall₂ (fun d sh => ShareRep S sid d.1 d.2 P ns.length sh)
+        (dealt S ns ((if it.exhausted then maxS.val + 1 else it.start.val) - 1)) shares.val
+
+theorem deal_share_loop_spec (L : Lawful inst S sid) (ns : List Nat) (coeffs : Slice Sc)
+    (hF : List.Forall₂ L.ScRep ns coeffs.val) (hl : ns.length < 2 ^ 16) (P : S.E) (v : high.frost.VssCommitment)
+    (hv : PkRep S sid P v.public_key) (maxS : U16) (it : core.ops.range.RangeInclusive U16)
+    (shares : alloc.vec.Vec high.frost.SigningShare) (hinv : DealInv S sid ns P maxS (it, shares)) :
+    high.frost.deal_with_loop1 inst it coeffs v shares ⦃ r =>
+      List.Forall₂ (fun d sh => ShareRep S sid d.1 d.2 P ns.length sh) (dealt S ns maxS.val) r.val ⦄ := by
+  have hcl : coeffs.val.length = ns.length := hF.length_eq.symm
+  have hmax : maxS.val < 65536 := maxS.hBounds
+  unfold high.frost.deal_with_loop1
+  apply loop.spec_decr_nat (fun st => if st.1.exhausted then 0 else maxS.val + 1 - st.1.start.val)
+    (DealInv S sid ns P maxS)
+  · rintro ⟨it, shares⟩ ⟨hend, h1, hle, hsh⟩
+    unfold high.frost.deal_with_loop1.body
+    simp only
+    step with core.ops.range.RangeInclusive.Insts.CoreIterTraitsIteratorIterator.next_U16_spec it as ⟨o, it1, ho⟩
+    by_cases hex : it.exhausted = true ∨ it.«end».val < it.start.val
+    · rw [ite_eq_left hex] at ho
+      obtain ⟨rfl, -⟩ := ho
+      simp only [WP.spec_ok]
+      by_cases hexh : it.exhausted = true
+      · simpa [hexh] using hsh
+      · have hne : it.exhausted = false := by simpa using hexh
+        have hx : it.«end».val < it.start.val := by simpa [hexh] using hex
+        have : it.start.val = maxS.val + 1 := by have := hle hne; rw [hend] at hx; omega
+        simpa [hne, this] using hsh
+    · rw [ite_eq_right hex] at ho
+      have hne : it.exhausted = false := by simpa using (not_or.mp hex).1
+      have hse : it.start.val ≤ maxS.val := by rw [← hend]; omega
+      have hit : o = some it.start ∧ it1.«end» = it.«end» ∧ 1 ≤ it1.start.val ∧
+          (it1.exhausted = false → it1.start.val ≤ maxS.val + 1) ∧
+          (if it1.exhausted = true then maxS.val + 1 else it1.start.val) = it.start.val + 1 ∧
+          (if it1.exhausted = true then 0 else maxS.val + 1 - it1.start.val) < maxS.val + 1 - it.start.val := by
+        split at ho
+        · obtain ⟨h1', h2, h3, h4⟩ := ho
+          refine ⟨h1', h3, ?_, ?_, ?_, ?_⟩ <;> simp only [h2, h4, Bool.false_eq_true, ↓reduceIte] <;> omega
+        · obtain ⟨h1', h2, h3, h4⟩ := ho
+          refine ⟨h1', h3, ?_, ?_, ?_, ?_⟩ <;> simp only [h2, h4, ↓reduceIte] <;> rw [h3, hend] at * <;> omega
+      obtain ⟨rfl, hend1, h11, hle1, hidx, hmeas⟩ := hit
+      simp only [hne, Bool.false_eq_true, ↓reduceIte] at hsh
+      step with from_u16_spec L it.start (by omega) as ⟨id, hid⟩
+      unfold high.frost.Identifier.scalar
+      step with scalar_spec L id.bytes it.start.val hid.2.1 hid.2.2.2 as ⟨sx, hx⟩
+      step with scalar_from_u16_spec L 0#u16 as ⟨z, hz⟩
+      simp only [core.slice.Slice.iter, core.iter.traits.iterator.Iterator.rev.trait_default,
+        core.iter.traits.iterator.Iterator.rev.default, bind_ok]
+      step with horner_loop_spec L ns coeffs hF it.start.val sx hx ⟨⟨coeffs, 0⟩⟩ z
+        ⟨ns.length, le_rfl, by simp [hcl], rfl, by simpa [Suite.polynomialEvaluate] using hz⟩ as ⟨sk, hsk⟩
+      simp only [L.suite_ok, bind_ok]
+      step with L.scalar_to_bytes _ sk hsk as ⟨a, ha⟩
+      simp only [high.frost.VssCommitment.impl.public_key, lift, bind_ok]
+      step with alloc.vec.Vec.push_spec shares _ (by
+        have := hsh.length_eq; simp [dealt] at this; scalar_tac) as ⟨shares1, hs1⟩
+      refine ⟨⟨by rw [hend1, hend], h11, hle1, ?_⟩, ?_⟩
+      · rw [hidx, hs1, show it.start.val + 1 - 1 = (it.start.val - 1) + 1 by omega, dealt, List.range_succ,
+          List.map_append]
+        refine List.rel_append hsh (List.Forall₂.cons ?_ List.Forall₂.nil)
+        simp only [show it.start.val - 1 + 1 = it.start.val by omega]
+        refine ⟨rfl, hid, ha, L.scRep_lt _ _ hsk, hv, ?_⟩
+        rw [UScalar.cast_val_eq]; simp [hcl]; omega
+      · simp only [hne, Bool.false_eq_true, ↓reduceIte]; exact hmeas
+  · exact hinv
+
+/-- Appendix C's `trusted_dealer_keygen` with the coefficients `ns`, none
+zero: the VSS commitment and the shares of identifiers 1 to `max_signers`. -/
+theorem deal_with_spec (L : Lawful inst S sid) (coeffs : Slice Sc) (ns : List Nat)
+    (hF : List.Forall₂ L.ScRep ns coeffs.val) (hne : ∀ n ∈ ns, n ≠ 0) (h2 : 2 ≤ ns.length)
+    (h16 : ns.length < 2 ^ 16) (maxS : U16) :
+    high.frost.deal_with inst coeffs maxS ⦃ r =>
+      VssRep S sid (S.deal ns maxS.val).2 r.2 ∧
+      List.Forall₂ (fun d sh => ShareRep S sid d.1 d.2 ((S.deal ns maxS.val).2.headD 0) ns.length sh)
+        (S.deal ns maxS.val).1 r.1.val ⦄ := by
+  have hle := L.elementLen_le
+  have hcl : coeffs.val.length = ns.length := hF.length_eq.symm
+  have hnz : ∀ C ∈ ns.map (· • S.generator), C ≠ 0 := by
+    intro C hC
+    obtain ⟨n, hn, rfl⟩ := List.mem_map.mp hC
+    have hlt : n < S.order := by
+      obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hn
+      exact L.scRep_lt _ _ (hF.get hi (by omega))
+    exact nsmul_ne_zero L L.generator_ne (by rw [Nat.mod_eq_of_lt hlt]; exact hne n hn)
+  unfold high.frost.deal_with
+  simp only [L.elementLen_ok, bind_ok]
+  step as ⟨i2, hi2⟩
+  simp only [SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter, bind_ok]
+  step with deal_commit_loop_spec L ns coeffs hF hne h16 ⟨coeffs, 0⟩ (alloc.vec.Vec.with_capacity U8 i2)
+    ⟨0, by omega, rfl, by simp [alloc.vec.Vec.with_capacity]⟩ as ⟨c1, hc1⟩
+  simp only [lift, bind_ok]
+  step with from_checked_spec L (ns.map (· • S.generator)) c1 hc1 hnz (by simpa using h2) (by simpa using h16)
+    (UScalar.cast .U16 coeffs.len) (by rw [UScalar.cast_val_eq]; simp [hcl]; omega) as ⟨v, hv⟩
+  step with core.ops.range.RangeInclusive.new_spec 1#u16 maxS as ⟨it, hs, he, hx⟩
+  step with deal_share_loop_spec L ns coeffs hF h16 _ v hv.2.2.2.2.2.2 maxS it
+    (alloc.vec.Vec.with_capacity high.frost.SigningShare (core.convert.num.FromUsizeU16.from maxS))
+    ⟨he, by rw [hs]; rfl, fun _ => by rw [hs]; simp, by simp [hx, hs, dealt, alloc.vec.Vec.with_capacity]⟩
+    as ⟨shares, hshares⟩
+  exact ⟨hv, hshares⟩
 
 end rind.x86_64.Frost
