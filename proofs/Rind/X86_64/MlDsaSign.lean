@@ -148,14 +148,14 @@ theorem decompose_spec (havx : MlDsaRoutines.HasAvx2) {X PK SK Sig : Type} (P : 
       have : G2.val = i1.val := by rw [heq]
       omega
     subst hg
-    step with decompose88_spec havx a1 a0 ha as ⟨o1, o2, hout⟩
-    exact fin (o1, o2) hout
+    step with decompose88_spec havx a1 a0 ha as ⟨o, hout⟩
+    exact fin o hout _ _
   · have hg : γ = 261888 := by
       have : G2.val ≠ i1.val := fun e => heq (IScalar.eq_of_val_eq e)
       omega
     subst hg
-    step with decompose32_spec havx a1 a0 ha as ⟨o1, o2, hout⟩
-    exact fin (o1, o2) hout
+    step with decompose32_spec havx a1 a0 ha as ⟨o, hout⟩
+    exact fin o hout _ _
 
 theorem set_get_self {α : Type} (v : Slice α) (i : Usize) (x : α) (h : i.val < (v.set i x).val.length) :
     (v.set i x).val[i.val]'h = x := by

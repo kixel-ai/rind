@@ -312,7 +312,7 @@ theorem unpack_z_spec (havx : MlDsaRoutines.HasAvx2) {X PK SK Sig : Type} (P : m
     split
     · simp only [try_from_ok 576#usize a (by rw [ha]; rfl), bind_ok, core.result.Result.expect]
       step with mldsa_polyz_unpack_17_spec havx r _ as ⟨r', hr'⟩
-      intro i hi
+      rename_i i hi
       rw [hr' i hi]
       simp [h, Std.Array.from_val]
     · rename_i hne
@@ -324,7 +324,7 @@ theorem unpack_z_spec (havx : MlDsaRoutines.HasAvx2) {X PK SK Sig : Type} (P : m
       exact absurd heq (by decide)
     · simp only [try_from_ok 640#usize a (by rw [ha]; rfl), bind_ok, core.result.Result.expect]
       step with mldsa_polyz_unpack_19_spec havx r _ as ⟨r', hr'⟩
-      intro i hi
+      rename_i i hi
       rw [hr' i hi]
       simp [h, Std.Array.from_val]
 

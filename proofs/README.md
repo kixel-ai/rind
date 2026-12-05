@@ -282,6 +282,18 @@ those inputs, in any worktree, restores in under a second.
   table and proves, `MLDSA_POINTWISE_ACC_QDATA`, that they meet the
   theorems' hypothesis on it.
   `Rind/<Arch>/MlDsaRoutines.lean` restates them.
+- `x86_64/mldsa_pointwise.ml`: `MLDSA_POINTWISE_CORRECT`, s2n-bignum's
+  proof that the block in `low::x86_64::mldsa_pointwise::mldsa_pointwise`
+  writes each coefficient of its inputs' pointwise product times `2^-32`
+  mod `q`, within `q - 1` in magnitude, when both inputs' coefficients are
+  within `9q - 1`, without upstream's hypothesis that the two inputs do not
+  overlap, from the block's ENDBR64 through the VZEROUPPER in its RET's
+  place, as for the multiply-accumulates. It assumes each pointer 32-byte
+  aligned and the constant table s2n-bignum's, which its wrapper passes as
+  the static `low::x86_64::mldsa::POINTWISE_QDATA`; the file checks its
+  bytes, which `admin/prove` extracts, and proves, `MLDSA_POINTWISE_QDATA`,
+  that they meet the hypothesis. `Rind/X86_64/MlDsaRoutines.lean` restates
+  it.
 - `armv7/gcm_init_neon.ml` and `armv7/gcm_ghash_neon.ml`:
   `GCM_INIT_NEON_SUBROUTINE_CORRECT` and
   `GCM_GHASH_NEON_SUBROUTINE_CORRECT`, rind's proofs that aws-lc's NEON
@@ -689,9 +701,9 @@ the 4, 5, or 7 rows of each parameter set, writes the rows' summed pointwise
 products times `2^-32` mod `q`, within `q - 1` in magnitude, when the first
 input's coefficients are within `q - 1` and the second's within `9q - 1`,
 from rind's HOL Light theorems of its three
-blocks, which, unlike s2n-bignum's, let the two borrowed inputs overlap.
-The same file restates s2n-bignum's theorems for the NTTs, the pointwise
-product, `caddq`, the norm check, `z`'s unpacking, and the rejection sampling
+blocks, which, unlike s2n-bignum's, let the two borrowed inputs overlap, as
+rind's theorem of x86_64's pointwise product does. The same file restates
+s2n-bignum's theorems for the NTTs, aarch64's pointwise product, `caddq`, the norm check, `z`'s unpacking, and the rejection sampling
 of `ExpandA`'s first 840 bytes and `ExpandS`'s first block, and on x86_64 for
 the reduction and `nttunpack`, whose order the AVX2 NTTs keep, with the
 kernel checking the tables rind passes against s2n-bignum's, x86_64's

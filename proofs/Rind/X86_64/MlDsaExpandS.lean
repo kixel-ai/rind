@@ -293,7 +293,9 @@ theorem rej_eta2_spec (havx : MlDsaRoutines.HasAvx2) (W : List ℤ) (r : Coeffs)
       FilledZ (W ++ etaAccepted 2 (bv buf.val)) res.2 res.1.val ⦄ := by
   have generic := generic_rej_eta_spec 2#u32 (Or.inl rfl) W r offset buf hf
   refine rej_eta2_dispatch havx r offset buf _ (fun h0 _ c r1 hc hr => ?_)
-    (by unfold low.generic.mldsa_poly.mldsa_rej_uniform_eta2_vartime; exact generic)
+    (by
+      unfold low.generic.mldsa_poly.mldsa_rej_uniform_eta2_vartime
+      exact WP.spec_bind generic fun ⟨i, a⟩ h => (WP.spec_ok (i, a)).mpr h)
   have hW := filledZ_zero W r offset hf h0
   subst hW
   exact filledZ_asm rejEta2Out 2 rejEta2Out_eq buf.val c r1 hc hr
@@ -303,7 +305,9 @@ theorem rej_eta4_spec (havx : MlDsaRoutines.HasAvx2) (W : List ℤ) (r : Coeffs)
       FilledZ (W ++ etaAccepted 4 (bv buf.val)) res.2 res.1.val ⦄ := by
   have generic := generic_rej_eta_spec 4#u32 (Or.inr rfl) W r offset buf hf
   refine rej_eta4_dispatch havx r offset buf _ (fun h0 _ c r1 hc hr => ?_)
-    (by unfold low.generic.mldsa_poly.mldsa_rej_uniform_eta4_vartime; exact generic)
+    (by
+      unfold low.generic.mldsa_poly.mldsa_rej_uniform_eta4_vartime
+      exact WP.spec_bind generic fun ⟨i, a⟩ h => (WP.spec_ok (i, a)).mpr h)
   have hW := filledZ_zero W r offset hf h0
   subst hW
   exact filledZ_asm rejEta4Out 4 rejEta4Out_eq buf.val c r1 hc hr
@@ -318,16 +322,16 @@ theorem rej_eta_spec (havx : MlDsaRoutines.HasAvx2) {X PK SK Sig : Type} (P : mi
   unfold mid.mldsa.rej_eta
   rw [hE, bind_ok]
   split
-  · step with rej_eta2_spec havx W r offset buf hf as ⟨c, r1, hr1⟩
-    exact hr1
+  · step with rej_eta2_spec havx W r offset buf hf as ⟨res, hres⟩
+    exact hres
   · rename_i h
     have h4 : E.val = 4 := by
       rcases hEv with h2 | h4
       · exact absurd (IScalar.eq_of_val_eq (by rw [h2]; rfl)) h
       · exact h4
     rw [h4]
-    step with rej_eta4_spec havx W r offset buf hf as ⟨c, r1, hr1⟩
-    exact hr1
+    step with rej_eta4_spec havx W r offset buf hf as ⟨res, hres⟩
+    exact hres
 
 /-! ## Seeds -/
 

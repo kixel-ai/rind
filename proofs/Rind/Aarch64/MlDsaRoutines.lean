@@ -70,8 +70,10 @@ axiom useHint88_axiom (dst a h : Coeffs) (ha : Canonical a) (hh : ∀ i, unsigne
 theorem decompose32_spec (dst a : Coeffs) (ha : Canonical a) :
     low.aarch64.mldsa.mldsa_decompose_32 dst a ⦃ out => ∀ i,
       (((parts out i).1 : Int), (parts out i).2) = decompose 261888 (coeff a ha i) ⦄ := by
-  apply WP.spec_mono (decompose32_axiom dst a ha)
-  intro out hout i
+  unfold low.aarch64.mldsa.mldsa_decompose_32
+  apply WP.spec_bind (decompose32_axiom dst a ha)
+  rintro ⟨o1, o0⟩ hout
+  refine (WP.spec_ok (o1, o0)).mpr fun i => ?_
   rw [hout i]
   exact decompose_eq (coeff a ha i) 261888
 
@@ -79,8 +81,10 @@ theorem decompose32_spec (dst a : Coeffs) (ha : Canonical a) :
 theorem decompose88_spec (dst a : Coeffs) (ha : Canonical a) :
     low.aarch64.mldsa.mldsa_decompose_88 dst a ⦃ out => ∀ i,
       (((parts out i).1 : Int), (parts out i).2) = decompose 95232 (coeff a ha i) ⦄ := by
-  apply WP.spec_mono (decompose88_axiom dst a ha)
-  intro out hout i
+  unfold low.aarch64.mldsa.mldsa_decompose_88
+  apply WP.spec_bind (decompose88_axiom dst a ha)
+  rintro ⟨o1, o0⟩ hout
+  refine (WP.spec_ok (o1, o0)).mpr fun i => ?_
   rw [hout i]
   exact decompose_eq (coeff a ha i) 95232
 
@@ -89,8 +93,11 @@ theorem useHint32_spec (a h : Coeffs) (ha : Canonical a) (b : Fin 256 → Bool)
     (hh : ∀ i, unsigned h i = (b i).toNat) :
     low.aarch64.mldsa.mldsa_poly_use_hint_32 a h ⦃ out => ∀ i : Fin 256,
       (out.val[i.val]!).bv = BitVec.ofInt 32 (useHint 261888 (b i) (coeff a ha i)) ⦄ := by
-  apply WP.spec_mono (useHint32_axiom a a h ha (fun i => by rw [hh]; cases b i <;> decide))
-  intro out hout i
+  unfold low.aarch64.mldsa.mldsa_poly_use_hint_32
+  apply WP.spec_bind (useHint32_axiom a a h ha (fun i => by rw [hh]; cases b i <;> decide))
+  intro out hout
+  simp only [WP.spec_ok]
+  intro i
   rw [hout i, hh i, ← useHint32_eq]
   rfl
 
@@ -99,8 +106,11 @@ theorem useHint88_spec (a h : Coeffs) (ha : Canonical a) (b : Fin 256 → Bool)
     (hh : ∀ i, unsigned h i = (b i).toNat) :
     low.aarch64.mldsa.mldsa_poly_use_hint_88 a h ⦃ out => ∀ i : Fin 256,
       (out.val[i.val]!).bv = BitVec.ofInt 32 (useHint 95232 (b i) (coeff a ha i)) ⦄ := by
-  apply WP.spec_mono (useHint88_axiom a a h ha (fun i => by rw [hh]; cases b i <;> decide))
-  intro out hout i
+  unfold low.aarch64.mldsa.mldsa_poly_use_hint_88
+  apply WP.spec_bind (useHint88_axiom a a h ha (fun i => by rw [hh]; cases b i <;> decide))
+  intro out hout
+  simp only [WP.spec_ok]
+  intro i
   rw [hout i, hh i, ← useHint88_eq]
   rfl
 
@@ -244,21 +254,27 @@ theorem pointwiseAcc_spec (c : Coeffs) (a b : Slice MldsaPoly) (hab : a.length =
   simp only [massert, hlen, ite_true, bind_ok, Slice.len_val]
   rcases hL with h | h | h <;> rw [← hab, h] <;>
     step with rows_spec as ⟨ra, hra⟩ <;> step with rows_spec as ⟨rb, hrb⟩
-  · apply WP.spec_mono (pointwiseAccL4_axiom c ra rb (bounded_of ra a hra (by simp [h]) _ ha)
+  · apply WP.spec_bind (pointwiseAccL4_axiom c ra rb (bounded_of ra a hra (by simp [h]) _ ha)
       (bounded_of rb b hrb (by simp [← hab, h]) _ hb))
-    intro out hout i hi
+    intro out hout
+    simp only [WP.spec_ok]
+    intro i hi
     obtain ⟨hcong, hbound⟩ := hout i hi
     refine ⟨acc_modEq _ _ ?_, hbound⟩
     rwa [holAccL4_eq, sum_words ra rb a b hra hrb i hi] at hcong
-  · apply WP.spec_mono (pointwiseAccL5_axiom c ra rb (bounded_of ra a hra (by simp [h]) _ ha)
+  · apply WP.spec_bind (pointwiseAccL5_axiom c ra rb (bounded_of ra a hra (by simp [h]) _ ha)
       (bounded_of rb b hrb (by simp [← hab, h]) _ hb))
-    intro out hout i hi
+    intro out hout
+    simp only [WP.spec_ok]
+    intro i hi
     obtain ⟨hcong, hbound⟩ := hout i hi
     refine ⟨acc_modEq _ _ ?_, hbound⟩
     rwa [holAccL5_eq, sum_words ra rb a b hra hrb i hi] at hcong
-  · apply WP.spec_mono (pointwiseAccL7_axiom c ra rb (bounded_of ra a hra (by simp [h]) _ ha)
+  · apply WP.spec_bind (pointwiseAccL7_axiom c ra rb (bounded_of ra a hra (by simp [h]) _ ha)
       (bounded_of rb b hrb (by simp [← hab, h]) _ hb))
-    intro out hout i hi
+    intro out hout
+    simp only [WP.spec_ok]
+    intro i hi
     obtain ⟨hcong, hbound⟩ := hout i hi
     refine ⟨acc_modEq _ _ ?_, hbound⟩
     rwa [holAccL7_eq, sum_words ra rb a b hra hrb i hi] at hcong
@@ -474,8 +490,9 @@ theorem mldsa_ntt_spec (a : Coeffs) (hb : ∀ i < 256, |(a.val[i]!).val| ≤ 838
     low.aarch64.mldsa.mldsa_ntt a ⦃ r => nttPoly r = ntt (toPoly a) ∧
       ∀ i < 256, |(r.val[i]!).val| ≤ 75423752 ⦄ := by
   unfold low.aarch64.mldsa.mldsa_ntt
-  apply WP.spec_mono (ntt_axiom a _ _ ntt_zetas_012345_eq ntt_zetas_67_eq hb)
+  apply WP.spec_bind (ntt_axiom a _ _ ntt_zetas_012345_eq ntt_zetas_67_eq hb)
   intro r hr
+  simp only [WP.spec_ok]
   refine ⟨?_, fun i hi => (hr i hi).2⟩
   rw [nttPoly_eq]
   ext i hi
@@ -490,8 +507,9 @@ theorem mldsa_intt_spec (a : Coeffs) (hb : ∀ i < 256, |(a.val[i]!).val| ≤ 83
       (∀ i < 256, (toPoly r)[i]! = (2 : Zq) ^ 32 * (nttInv (nttPoly a))[i]!) ∧
       ∀ i < 256, |(r.val[i]!).val| ≤ 8380416 ⦄ := by
   unfold low.aarch64.mldsa.mldsa_intt
-  apply WP.spec_mono (intt_axiom a _ _ intt_zetas_78_eq intt_zetas_123456_eq hb)
+  apply WP.spec_bind (intt_axiom a _ _ intt_zetas_78_eq intt_zetas_123456_eq hb)
   intro r hr
+  simp only [WP.spec_ok]
   refine ⟨fun i hi => ?_, fun i hi => (hr i hi).2⟩
   rw [nttPoly_eq, toPoly_get r i hi, ofInt_of_modEq (hr i hi).1, armInverseNtt_eq _ i hi]
   rfl
@@ -504,8 +522,9 @@ theorem mldsa_pointwise_spec (c a b : Coeffs) (ha : ∀ i < 256, |(a.val[i]!).va
       (nttPoly r)[i]! * (2 : Zq) ^ 32 = (nttPoly a)[i]! * (nttPoly b)[i]!) ∧
       ∀ i < 256, |(r.val[i]!).val| ≤ 8380416 ⦄ := by
   unfold low.aarch64.mldsa.mldsa_pointwise
-  apply WP.spec_mono (pointwise_axiom c a b ha hb)
+  apply WP.spec_bind (pointwise_axiom c a b ha hb)
   intro r hr
+  simp only [WP.spec_ok]
   refine ⟨fun i hi => ?_, fun i hi => (hr i hi).2⟩
   rw [nttPoly_eq, nttPoly_eq, nttPoly_eq, toPoly_get r i hi, ofInt_of_modEq (hr i hi).1, pointwise_eq,
     mul_assoc, montInv_two_pow_32, mul_one, toPoly_get a i hi, toPoly_get b i hi]
@@ -524,7 +543,7 @@ theorem mldsa_nttunpack_spec (a : Coeffs) :
 theorem mldsa_caddq_spec (a : Coeffs) (hb : ∀ i < 256, |(a.val[i]!).val| < 8380417) :
     low.aarch64.mldsa.mldsa_caddq a ⦃ r => ∀ i < 256, (r.val[i]!).val = (a.val[i]!).val % 8380417 ⦄ := by
   unfold low.aarch64.mldsa.mldsa_caddq
-  exact caddq_axiom a hb
+  exact WP.spec_bind (caddq_axiom a hb) fun r hr => (WP.spec_ok r).mpr hr
 
 /-- `mldsa_chknorm`: 1 if a coefficient's magnitude reaches the bound, else 0. -/
 theorem chknorm_spec (a : Coeffs) (bound : U64) (hbound : bound.val < 2 ^ 31)
@@ -540,14 +559,14 @@ theorem mldsa_polyz_unpack_17_spec (r : Coeffs) (b : Std.Array U8 576#usize) :
     low.aarch64.mldsa.mldsa_polyz_unpack_17 r b ⦃ r' => ∀ i < 256,
       (r'.val[i]!).val = 2 ^ 17 - ((rind.spec.leNat b.val / 2 ^ (18 * i) % 2 ^ 18 : ℕ) : ℤ) ⦄ := by
   unfold low.aarch64.mldsa.mldsa_polyz_unpack_17
-  exact polyzUnpack17_axiom r b _ polyz_unpack_17_indices_eq
+  exact WP.spec_bind (polyzUnpack17_axiom r b _ polyz_unpack_17_indices_eq) fun r hr => (WP.spec_ok r).mpr hr
 
 /-- The 19-bit `z` unpacking, likewise for 20-bit fields. -/
 theorem mldsa_polyz_unpack_19_spec (r : Coeffs) (b : Std.Array U8 640#usize) :
     low.aarch64.mldsa.mldsa_polyz_unpack_19 r b ⦃ r' => ∀ i < 256,
       (r'.val[i]!).val = 2 ^ 19 - ((rind.spec.leNat b.val / 2 ^ (20 * i) % 2 ^ 20 : ℕ) : ℤ) ⦄ := by
   unfold low.aarch64.mldsa.mldsa_polyz_unpack_19
-  exact polyzUnpack19_axiom r b _ polyz_unpack_19_indices_eq
+  exact WP.spec_bind (polyzUnpack19_axiom r b _ polyz_unpack_19_indices_eq) fun r hr => (WP.spec_ok r).mpr hr
 
 /-! ### The reduction, the portable port's on aarch64 -/
 
@@ -570,12 +589,12 @@ private theorem reduce_spec (a : Coeffs) (ha : ∀ i < 256, |(a.val[i]!).val| �
       (r.val[i]!).val ≡ (a.val[i]!).val [ZMOD 8380417] ∧ |(r.val[i]!).val| ≤ 4210686 ⦄ := by
   unfold low.generic.mldsa_poly.mldsa_reduce low.generic.mldsa_poly.mldsa_reduce_loop
   have hal : a.val.length = 256 := a.property
-  simp only [lift, bind_ok]
+  simp only [lift, bind_ok, Std.bind_pure]
   apply MlKemCoding.range_loop' (σ := Coeffs) 256
     (fun t (g : Coeffs) =>
       (∀ i < t, (g.val[i]!).val ≡ (a.val[i]!).val [ZMOD 8380417] ∧ |(g.val[i]!).val| ≤ 4210686) ∧
       ∀ i, t ≤ i → g.val[i]! = a.val[i]!) _ _ _
-    { start := 0#usize, «end» := _ } a (by simp) (by simp)
+    { start := 0#usize, «end» := (Array.to_slice a).len } a (by simp) (by simp)
     ⟨fun i hi => by simp at hi, fun _ _ => rfl⟩
   rintro it g he' hs' ⟨hinv, hrest⟩
   unfold low.generic.mldsa_poly.mldsa_reduce_loop.body

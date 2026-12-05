@@ -181,7 +181,7 @@ theorem rej_loop_spec (W : List ℕ) (buf : Slice U8) (hb : buf.length % 3 = 0) 
     (r : Coeffs) (ctr i : Usize) (hi : i.val ≤ buf.length) (hi3 : i.val % 3 = 0)
     (hf : Filled (W ++ acc (buf.val.take i.val)) r ctr.val) :
     low.generic.mldsa_poly.mldsa_rej_uniform_vartime_loop r buf ctr i ⦃ res =>
-      Filled (W ++ acc buf.val) res.2 res.1.val ⦄ := by
+      Filled (W ++ acc buf.val) res.1 res.2.val ⦄ := by
   have hbl : buf.val.length = buf.length := rfl
   unfold low.generic.mldsa_poly.mldsa_rej_uniform_vartime_loop
   refine loop_ghost (fun n (x : Coeffs × Usize × Usize) => n = x.2.2.val ∧ x.2.2.val ≤ buf.length ∧
@@ -266,8 +266,11 @@ theorem rej_uniform_spec (havx : MlDsaRoutines.HasAvx2) (W : List ℕ) (r : Coef
       Filled (W ++ acc buf.val) res.2 res.1.val ⦄ := by
   have generic : low.generic.mldsa_poly.mldsa_rej_uniform_vartime r offset buf ⦃ res =>
       Filled (W ++ acc buf.val) res.2 res.1.val ⦄ := by
-    apply rej_loop_spec W buf hb hbm r offset 0#usize (by simp) (by simp)
-    simpa [acc, accB, accepted, bv] using hf
+    unfold low.generic.mldsa_poly.mldsa_rej_uniform_vartime
+    apply WP.spec_bind (rej_loop_spec W buf hb hbm r offset 0#usize (by simp) (by simp)
+      (by simpa [acc, accB, accepted, bv] using hf))
+    rintro ⟨a, ctr⟩ h
+    exact (WP.spec_ok (ctr, a)).mpr h
   refine rej_uniform_dispatch havx r offset buf _ (fun h0 h24 c r1 hc hr1 => ?_) generic
   have hW : W = [] := List.length_eq_zero_iff.mp (by have := hf.1; omega)
   subst hW

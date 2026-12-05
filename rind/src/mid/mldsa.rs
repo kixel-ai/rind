@@ -744,7 +744,7 @@ fn keygen<P: Params>(seed: &[u8; SEED_LEN], pk: &mut [u8], sk: &mut [u8], expand
 #[expect(clippy::indexing_slicing, reason = "i < polys.len()")]
 fn ntt_all(polys: &mut [Poly]) {
     for i in 0..polys.len() {
-        low::mldsa_ntt(&mut polys[i].0);
+        low::mldsa_ntt(&mut polys[i]);
     }
 }
 
@@ -766,11 +766,11 @@ fn compute_t<P: Params>(
     let s1_hat = &polys[k * l..k * l + l];
     for i in 0..k {
         let t = &mut t0[i];
-        low::mldsa_pointwise_acc(&mut t.0, &polys[i * l..(i + 1) * l], s1_hat);
-        low::mldsa_intt(&mut t.0);
+        low::mldsa_pointwise_acc(t, &polys[i * l..(i + 1) * l], s1_hat);
+        low::mldsa_intt(t);
         add(t, &polys[k * l + l + i]);
-        low::mldsa_reduce(&mut t.0);
-        low::mldsa_caddq(&mut t.0);
+        low::mldsa_reduce(t);
+        low::mldsa_caddq(t);
         let t1 = power2round(t);
         t1_packed[i * T1_PACKED..(i + 1) * T1_PACKED].copy_from_slice(&pack_t1(&t1));
         t0_packed[i * T0_PACKED..(i + 1) * T0_PACKED].copy_from_slice(&pack_t0(t));
@@ -813,7 +813,7 @@ fn public_key_from_secret<P: Params>(sk: &[u8], pk: &mut [u8], expanded: &mut [P
     for i in 0..P::L + P::K {
         let at = SK_S + i * P::ETA_PACKED;
         unpack_eta::<P>(&mut expanded[kl + i], &sk[at..at + P::ETA_PACKED]);
-        out_of_range |= low::mldsa_chknorm(&expanded[kl + i].0, const { P::ETA + 1 } as u64);
+        out_of_range |= low::mldsa_chknorm(&expanded[kl + i], const { P::ETA + 1 } as u64);
     }
     ntt_all(&mut expanded[kl..kl + P::L]);
 
@@ -901,7 +901,7 @@ fn attempt<P: Params>(
     expand_mask::<P>(rho_prime, kappa, &mut scratch[..l]);
     for i in 0..l {
         scratch[l + i] = scratch[i];
-        low::mldsa_ntt(&mut scratch[l + i].0);
+        low::mldsa_ntt(&mut scratch[l + i]);
     }
     let (y, w) = scratch.split_at_mut(2 * l);
     let (w0, w1) = w.split_at_mut(k);
@@ -909,9 +909,9 @@ fn attempt<P: Params>(
     // w = A * y, split into high bits w1 and low bits w0.
     let mut w1_packed = [0u8; MAX_W1_PACKED];
     for i in 0..k {
-        low::mldsa_pointwise_acc(&mut w0[i].0, &expanded[i * l..(i + 1) * l], &y[l..]);
-        low::mldsa_intt(&mut w0[i].0);
-        low::mldsa_caddq(&mut w0[i].0);
+        low::mldsa_pointwise_acc(&mut w0[i], &expanded[i * l..(i + 1) * l], &y[l..]);
+        low::mldsa_intt(&mut w0[i]);
+        low::mldsa_caddq(&mut w0[i]);
         decompose::<P>(&mut w1[i], &mut w0[i]);
         pack_w1::<P>(
             &mut w1_packed[i * P::W1_PACKED..(i + 1) * P::W1_PACKED],
@@ -926,7 +926,7 @@ fn attempt<P: Params>(
     Shake256::new(&h).read(&mut c_tilde[..P::CTILDE_LEN]);
     low::ct::public_slice(&mut c_tilde);
     let mut c = sample_in_ball::<P>(&c_tilde[..P::CTILDE_LEN]);
-    low::mldsa_ntt(&mut c.0);
+    low::mldsa_ntt(&mut c);
 
     // z = y + c * s1, checked first, as FIPS 204 and mldsa-native order
     // it: the zero-knowledge argument (Kiltz, Lyubashevsky, and Schaffner
@@ -936,12 +936,12 @@ fn attempt<P: Params>(
     let mut tmp = Poly::ZERO;
     let mut accepted = true;
     for i in 0..l {
-        low::mldsa_pointwise(&mut tmp.0, &c.0, &expanded[kl + i].0);
-        low::mldsa_intt(&mut tmp.0);
+        low::mldsa_pointwise(&mut tmp, &c, &expanded[kl + i]);
+        low::mldsa_intt(&mut tmp);
         add(&mut tmp, &y[i]);
-        low::mldsa_reduce(&mut tmp.0);
+        low::mldsa_reduce(&mut tmp);
         if rejected(low::mldsa_chknorm(
-            &tmp.0,
+            &tmp,
             const { P::GAMMA1 - P::BETA } as u64,
         )) {
             accepted = false;
@@ -956,22 +956,22 @@ fn attempt<P: Params>(
 
     // r0 = w0 - c * s2, then w0 - c * s2 + c * t0 for the hints.
     for i in 0..k {
-        low::mldsa_pointwise(&mut tmp.0, &c.0, &expanded[kl + l + i].0);
-        low::mldsa_intt(&mut tmp.0);
+        low::mldsa_pointwise(&mut tmp, &c, &expanded[kl + l + i]);
+        low::mldsa_intt(&mut tmp);
         sub(&mut w0[i], &tmp);
-        low::mldsa_reduce(&mut w0[i].0);
+        low::mldsa_reduce(&mut w0[i]);
         if rejected(low::mldsa_chknorm(
-            &w0[i].0,
+            &w0[i],
             const { P::GAMMA2 - P::BETA } as u64,
         )) {
             accepted = false;
             break;
         }
 
-        low::mldsa_pointwise(&mut tmp.0, &c.0, &expanded[kl + l + k + i].0);
-        low::mldsa_intt(&mut tmp.0);
-        low::mldsa_reduce(&mut tmp.0);
-        if rejected(low::mldsa_chknorm(&tmp.0, P::GAMMA2 as u64)) {
+        low::mldsa_pointwise(&mut tmp, &c, &expanded[kl + l + k + i]);
+        low::mldsa_intt(&mut tmp);
+        low::mldsa_reduce(&mut tmp);
+        if rejected(low::mldsa_chknorm(&tmp, P::GAMMA2 as u64)) {
             accepted = false;
             break;
         }
@@ -1056,7 +1056,7 @@ fn unpack_signature_z<P: Params>(signature: &[u8], z: &mut [Poly]) -> bool {
     for i in 0..P::L {
         let at = P::CTILDE_LEN + i * P::Z_PACKED;
         unpack_z::<P>(&mut z[i], &signature[at..at + P::Z_PACKED]);
-        out_of_range |= low::mldsa_chknorm(&z[i].0, const { P::GAMMA1 - P::BETA } as u64);
+        out_of_range |= low::mldsa_chknorm(&z[i], const { P::GAMMA1 - P::BETA } as u64);
     }
     if out_of_range != 0 {
         return false;
@@ -1084,22 +1084,22 @@ fn verify_expanded<P: Params>(
     let (k, l) = (P::K, P::L);
     let hints = &signature[const { P::CTILDE_LEN + P::L * P::Z_PACKED }..];
     let mut c = sample_in_ball::<P>(&signature[..P::CTILDE_LEN]);
-    low::mldsa_ntt(&mut c.0);
+    low::mldsa_ntt(&mut c);
 
     // w1' = UseHint(h, A * z - c * t1 * 2^d)
     let mut w1_packed = [0u8; MAX_W1_PACKED];
     let (mut w1, mut ct1) = (Poly::ZERO, Poly::ZERO);
     for i in 0..k {
-        low::mldsa_pointwise_acc(&mut w1.0, &a[i * l..(i + 1) * l], &z[..l]);
+        low::mldsa_pointwise_acc(&mut w1, &a[i * l..(i + 1) * l], &z[..l]);
         let t1 = match kept_t1 {
             Some(kept) => kept[i],
             None => t1_hat(&pk[SEED_LEN + i * T1_PACKED..SEED_LEN + (i + 1) * T1_PACKED]),
         };
-        low::mldsa_pointwise(&mut ct1.0, &t1.0, &c.0);
+        low::mldsa_pointwise(&mut ct1, &t1, &c);
         sub(&mut w1, &ct1);
-        low::mldsa_reduce(&mut w1.0);
-        low::mldsa_intt(&mut w1.0);
-        low::mldsa_caddq(&mut w1.0);
+        low::mldsa_reduce(&mut w1);
+        low::mldsa_intt(&mut w1);
+        low::mldsa_caddq(&mut w1);
         use_hint::<P>(&mut w1, &unpack_hints::<P>(hints, i));
         pack_w1::<P>(
             &mut w1_packed[i * P::W1_PACKED..(i + 1) * P::W1_PACKED],
@@ -1144,7 +1144,7 @@ fn t1_hat(packed: &[u8]) -> Poly {
     for j in 0..N {
         t1.0[j] <<= D;
     }
-    low::mldsa_ntt(&mut t1.0);
+    low::mldsa_ntt(&mut t1);
     t1
 }
 
@@ -1164,15 +1164,15 @@ fn sub(a: &mut Poly, b: &Poly) {
 
 fn decompose<P: Params>(a1: &mut Poly, a0: &mut Poly) {
     match P::GAMMA2 == (Q - 1) / 88 {
-        true => low::mldsa_decompose_88(&mut a1.0, &mut a0.0),
-        false => low::mldsa_decompose_32(&mut a1.0, &mut a0.0),
+        true => low::mldsa_decompose_88(a1, a0),
+        false => low::mldsa_decompose_32(a1, a0),
     }
 }
 
 fn use_hint<P: Params>(a: &mut Poly, h: &Poly) {
     match P::GAMMA2 == (Q - 1) / 88 {
-        true => low::mldsa_poly_use_hint_88(&mut a.0, &h.0),
-        false => low::mldsa_poly_use_hint_32(&mut a.0, &h.0),
+        true => low::mldsa_poly_use_hint_88(a, h),
+        false => low::mldsa_poly_use_hint_32(a, h),
     }
 }
 
@@ -1300,18 +1300,17 @@ fn expand_a<P: Params>(rho: &[u8; SEED_LEN], a: &mut [Poly]) {
         xof.squeeze(&mut buf);
         let mut filled = [0; 8];
         for n in 0..count {
-            filled[n] = low::mldsa_rej_uniform_vartime(&mut a[done + n].0, 0, &buf[n]);
+            filled[n] = low::mldsa_rej_uniform_vartime(&mut a[done + n], 0, &buf[n]);
         }
         while !all_filled(&filled[..count]) {
             let mut block = [[0u8; SHAKE_128_R_BYTES]; 8];
             xof.squeeze(&mut block);
             for n in 0..count {
-                filled[n] =
-                    low::mldsa_rej_uniform_vartime(&mut a[done + n].0, filled[n], &block[n]);
+                filled[n] = low::mldsa_rej_uniform_vartime(&mut a[done + n], filled[n], &block[n]);
             }
         }
         for n in 0..count {
-            low::mldsa_nttunpack(&mut a[done + n].0);
+            low::mldsa_nttunpack(&mut a[done + n]);
         }
         done += count;
     }
@@ -1372,8 +1371,8 @@ fn expand_s<P: Params>(rho_prime: &[u8; 64], s: &mut [Poly]) {
 /// `poly[offset..]`, returning how many of `poly` are now written.
 fn rej_eta<P: Params>(poly: &mut Poly, offset: usize, buf: &[u8]) -> usize {
     match P::ETA {
-        2 => low::mldsa_rej_uniform_eta2_vartime(&mut poly.0, offset, buf),
-        _ => low::mldsa_rej_uniform_eta4_vartime(&mut poly.0, offset, buf),
+        2 => low::mldsa_rej_uniform_eta2_vartime(poly, offset, buf),
+        _ => low::mldsa_rej_uniform_eta4_vartime(poly, offset, buf),
     }
 }
 
@@ -1654,8 +1653,8 @@ fn pack_z19(a: &Poly) -> [u8; 640] {
 
 fn unpack_z<P: Params>(r: &mut Poly, a: &[u8]) {
     match P::GAMMA1_BITS {
-        17 => low::mldsa_polyz_unpack_17(&mut r.0, a.try_into().expect("a is Z_PACKED bytes")),
-        _ => low::mldsa_polyz_unpack_19(&mut r.0, a.try_into().expect("a is Z_PACKED bytes")),
+        17 => low::mldsa_polyz_unpack_17(r, a.try_into().expect("a is Z_PACKED bytes")),
+        _ => low::mldsa_polyz_unpack_19(r, a.try_into().expect("a is Z_PACKED bytes")),
     }
 }
 

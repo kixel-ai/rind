@@ -13,17 +13,17 @@ Each axiom restates one of the HOL Light theorems about the AVX2 routines
 x86_64's ML-DSA runs, about the opaque Rust function around it, which the
 translated wrapper in `low::x86_64::mldsa` calls once `HaveAvx2::check` finds
 AVX2 (`HasAvx2`): s2n-bignum's, at the revision rind transliterates
-(ff331f43), and rind's own for the multiply-accumulates (`## Multiply-accumulate`).
+(ff331f43), and rind's own for the pointwise product and the
+multiply-accumulates, whose two inputs may overlap (`## Multiply-accumulate`).
 A `&mut` result cannot overlap an input, the routine's code, or its table, the
 routine's stack lies below the caller's frame, and total correctness
 (`ensures`) gives the `ok`. The routines' aligned loads and stores need each
-array 32-byte aligned: each wrapper asserts it, and every call `mid::mldsa`
-makes passes an `MldsaPoly`'s coefficients, which `#[repr(C, align(32))]`
-aligns, or `QDATA` or `POINTWISE_QDATA`, which `#[repr(align(32))]` aligns. A
-theorem whose postcondition assumes the tables or the input bounds it names is
-restated with them as hypotheses. The restatement, and that rind's inline
-assembly is the object code each proof is about, which `admin/prove bytes`
-checks, are trusted. The tables the wrappers pass are not: `MlDsaTables` holds
+array 32-byte aligned, which the wrappers' types promise: each polynomial is an
+`MldsaPoly`, which `#[repr(C, align(32))]` aligns, and each table a `Coeffs`,
+which `#[repr(align(32))]` aligns. A theorem whose postcondition assumes the
+tables or the input bounds it names is restated with them as hypotheses. The
+restatement, and that rind's inline assembly is the object code each proof is
+about, which `admin/prove bytes` checks, are trusted. The tables the wrappers pass are not: `MlDsaTables` holds
 s2n-bignum's, which `admin/prove` writes from its HOL Light sources, and the
 kernel checks rind's against them (`q_data_eq`, `pointwise_qdata_eq`), the
 rejection table through the loops of the `const fn` that builds it
@@ -340,8 +340,11 @@ axiom intt_axiom (a : Coeffs) (qdata : Std.Array I32 624#usize)
     low.x86_64.mldsa_intt.mldsa_intt a qdata ⦃ r => ∀ i < 256,
       (r.val[i]!).val ≡ inverseNtt (ints a) i [ZMOD 8380417] ∧ |(r.val[i]!).val| ≤ 8380416 ⦄
 
-/-- `MLDSA_POINTWISE_SUBROUTINE_CORRECT`, whose conclusion assumes the table.
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mldsa_pointwise.ml#L426 -/
+/-- `MLDSA_POINTWISE_CORRECT`, whose conclusion assumes the table, rind's own
+proof of the wrapper's `asm!` block, as rind's build emits it, which ends where
+the block does, in `proofs/hol-light/x86_64/mldsa_pointwise.ml` at rind's
+commit. s2n-bignum's excludes overlapping inputs, which two shared borrows may
+be; rind's drops that hypothesis. -/
 axiom pointwise_axiom (c a b : Coeffs) (consts : Std.Array I32 16#usize)
     (hq : consts.val.map (·.val) = pointwiseConsts)
     (ha : ∀ i < 256, |(a.val[i]!).val| ≤ 75423752) (hb : ∀ i < 256, |(b.val[i]!).val| ≤ 75423752) :
