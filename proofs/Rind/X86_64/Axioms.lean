@@ -1,57 +1,61 @@
-import Rind.X86_64.RistrettoMul
-import Rind.X86_64.NistKeys
-import Rind.X86_64.NistSuites
-import Rind.X86_64.NistScalars
-import Rind.X86_64.RistrettoHash
-import Rind.X86_64.Xmd
-import Rind.X86_64.X25519
-import Rind.X86_64.HashToCurve
-import Rind.X86_64.Ristretto255
-import Rind.Ristretto255
-import Rind.X86_64.P256Agree
-import Rind.X86_64.P256
-import Rind.X86_64.P256Base
-import Rind.X86_64.P384
-import Rind.X86_64.P384Keygen
-import Rind.X86_64.Sha512
-import Rind.X86_64.Pbkdf2
-import Rind.X86_64.ChaCha20
-import Rind.X86_64.AesGcm
-import Rind.X86_64.ChaCha20Poly1305
-import Rind.X86_64.VgChaCha20Poly1305
-import Rind.X86_64.ChaCha20Cipher
-import Rind.X86_64.GcmKey
-import Rind.X86_64.HkdfAead
-import Rind.X86_64.Ed25519
-import Rind.X86_64.Ed25519Ifma
-import Rind.X86_64.Ed25519Verify
-import Rind.X86_64.RsaDispatch
-import Rind.X86_64.RsaPrivate
-import Rind.X86_64.RsaPrivKey
-import Rind.X86_64.Sha3
-import Rind.X86_64.AesKw
-import Rind.X86_64.AesModesApi
-import Rind.X86_64.P256Signature
-import Rind.X86_64.P384Signature
-import Rind.X86_64.KeyLoad
-import Rind.X86_64.PointSelect
-import Rind.X86_64.MlKemCoding
-import Rind.X86_64.MlKemGeneric
-import Rind.X86_64.VgMlKem768Ct
-import Rind.X86_64.MlKemCbd
-import Rind.X86_64.MlKemRoutines
-import Rind.X86_64.MlKemApi
-import Rind.X86_64.MlKemSample8x
-import Rind.X86_64.XWing
-import Rind.X86_64.Sha256x8
-import Rind.X86_64.Shake8Avx512
-import Rind.X86_64.MlDsaRoutines
-import Rind.X86_64.MlDsaVerifyFips
-import Rind.X86_64.MlDsaApi
-import Rind.X86_64.MlDsaKeygen
-import Rind.X86_64.MlDsaKeyPair
-import Rind.X86_64.MlDsaSignApi
-import Rind.X86_64.MlDsaLoad
+module
+public import Rind.X86_64.RistrettoMul
+public import Rind.X86_64.NistKeys
+public import Rind.X86_64.NistSuites
+public import Rind.X86_64.NistScalars
+public import Rind.X86_64.RistrettoHash
+public import Rind.X86_64.Xmd
+public import Rind.X86_64.X25519
+public import Rind.X86_64.HashToCurve
+public import Rind.X86_64.Ristretto255
+public import Rind.Ristretto255
+public import Rind.X86_64.P256Agree
+public import Rind.X86_64.P256
+public import Rind.X86_64.P256Base
+public import Rind.X86_64.P384
+public import Rind.X86_64.P384Keygen
+public import Rind.X86_64.Sha512
+public import Rind.X86_64.Pbkdf2
+public import Rind.X86_64.ChaCha20
+public import Rind.X86_64.AesGcm
+public import Rind.X86_64.ChaCha20Poly1305
+public import Rind.X86_64.VgChaCha20Poly1305
+public import Rind.X86_64.ChaCha20Cipher
+public import Rind.X86_64.ChaCha20Poly1305Separate
+public import Rind.X86_64.GcmKey
+public import Rind.X86_64.HkdfAead
+public import Rind.X86_64.Ed25519
+public import Rind.X86_64.Ed25519Ifma
+public import Rind.X86_64.Ed25519Verify
+public import Rind.X86_64.RsaDispatch
+public import Rind.X86_64.RsaPrivate
+public import Rind.X86_64.RsaPrivKey
+public import Rind.X86_64.Sha3
+public import Rind.X86_64.AesKw
+public import Rind.X86_64.AesModesApi
+public import Rind.X86_64.P256Signature
+public import Rind.X86_64.P384Signature
+public import Rind.X86_64.KeyLoad
+public import Rind.X86_64.PointSelect
+public import Rind.X86_64.MlKemCoding
+public import Rind.X86_64.MlKemGeneric
+public import Rind.X86_64.MlKemPortable
+public import Rind.X86_64.VgMlKem768Ct
+public import Rind.X86_64.MlKemCbd
+public import Rind.X86_64.MlKemRoutines
+public import Rind.X86_64.MlKemApi
+public import Rind.X86_64.MlKemSample8x
+public import Rind.X86_64.XWing
+public import Rind.X86_64.Sha256x8
+public import Rind.X86_64.Shake8Avx512
+public import Rind.X86_64.MlDsaRoutines
+public import Rind.X86_64.MlDsaVerifyFips
+public import Rind.X86_64.MlDsaApi
+public import Rind.X86_64.MlDsaKeygen
+public import Rind.X86_64.MlDsaKeyPair
+public import Rind.X86_64.MlDsaSignApi
+public import Rind.X86_64.MlDsaLoad
+@[expose] public section
 open rind.x86_64
 
 /-!
@@ -101,8 +105,11 @@ multi-scalar multiplication over s2n-bignum's point routines rather than the
 AVX2 port. ChaCha20-Poly1305's one pass also takes rind's copies of aws-lc's
 seal and open as the hypotheses `RunsSeal` and `RunsOpen`, which no axiom states, whose `OnePass`
 takes them on CPUs without IFMA, and on Zen 4 for short messages, and the AEAD API above it takes the one pass
-as the hypotheses `Seals` and `Opens`. None of these hypotheses states an axiom.
-ChaCha20's
+as the hypotheses `Seals` and `Opens`. The separate-pass theorems
+`seals_separate` and `opens_separate` take `RunsSeparateSeal` and
+`RunsSeparateOpen` respectively, and both take `Poly1305Mac` as a separate
+hypothesis. Both depend on the ChaCha20 cipher's axioms, and open also on
+the constant-time compares. None of these hypotheses states an axiom. ChaCha20's
 `apply_keystream` takes the hypothesis `LinuxBuild`, which no axiom states
 either, where `new` picks no VG routine and finds SSSE3, since rind's HOL Light
 proof of the SSSE3 routine covers the `x86_64-unknown-linux-gnu` build's object,
@@ -154,14 +161,14 @@ change to the trust base.
 /-- info: 'rind.x86_64.sha256x8.compress_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- rind.x86_64.sha256x8.majority_V._native.bv_decide.ax_1_6✝,
- rind.x86_64.sha256x8.permutehi_V._native.bv_decide.ax_1_5✝,
- rind.x86_64.sha256x8.permutelo_V._native.bv_decide.ax_1_5✝,
- rind.x86_64.sha256x8.shuffle_spec._native.bv_decide.ax_1_5✝,
- rind.x86_64.sha256x8.unpackhi32_V._native.bv_decide.ax_1_6✝,
- rind.x86_64.sha256x8.unpackhi64_V._native.bv_decide.ax_1_6✝,
- rind.x86_64.sha256x8.unpacklo32_V._native.bv_decide.ax_1_6✝,
- rind.x86_64.sha256x8.unpacklo64_V._native.bv_decide.ax_1_6✝] -/
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.majority_V._native.bv_decide.ax_1_6,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutehi_V._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutelo_V._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.shuffle_spec._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpackhi32_V._native.bv_decide.ax_1_6,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpackhi64_V._native.bv_decide.ax_1_6,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpacklo32_V._native.bv_decide.ax_1_6,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpacklo64_V._native.bv_decide.ax_1_6] -/
 #guard_msgs in
 #print axioms rind.x86_64.sha256x8.compress_spec
 
@@ -724,6 +731,28 @@ change to the trust base.
  vg_chacha20_poly1305_open_ifma_spec] -/
 #guard_msgs in
 #print axioms opens
+
+/-- info: 'rind.x86_64.seals_separate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ chacha20_ctr32_ssse3_4x_spec,
+ vg_chacha20_apply_avx2_spec,
+ vg_chacha20_apply_avx512vl_spec,
+ vg_chacha20_init_spec] -/
+#guard_msgs in
+#print axioms seals_separate
+
+/-- info: 'rind.x86_64.opens_separate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ chacha20_ctr32_ssse3_4x_spec,
+ ct_compare_16_spec,
+ ct_compare_bytes_spec,
+ vg_chacha20_apply_avx2_spec,
+ vg_chacha20_apply_avx512vl_spec,
+ vg_chacha20_init_spec] -/
+#guard_msgs in
+#print axioms opens_separate
 
 /-- info: 'rind.x86_64.aes_new' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -1796,6 +1825,14 @@ change to the trust base.
 /-- info: 'rind.x86_64.MlKemGeneric.mlkem_compress_d11_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MlKemGeneric.mlkem_compress_d11_spec
+
+/-- info: 'rind.x86_64.MlKemPortable.mlkem_reduce_fallback_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemPortable.mlkem_reduce_fallback_spec
+
+/-- info: 'rind.x86_64.MlKemPortable.mlkem_tomont_fallback_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemPortable.mlkem_tomont_fallback_spec
 
 /-- info: 'rind.x86_64.vg_mlkem768_keygen_avx512_ct' depends on axioms: [propext,
  Classical.choice,

@@ -126,7 +126,7 @@ them. Builds for `x86_64` macOS are untested.
   Raspberry Pi 1 and Zero), on `arm-linux-androideabi`, which Rust builds for
   ARMv5TE, on `powerpc64le` and big-endian `powerpc64` and `powerpc` Linux,
   and on `x86_64`,
-  where `--cfg rind_portable` forces it. `just gate`, nightly, also compiles the
+  where `--cfg rind_portable` forces it. `just ci --all`, nightly, also compiles the
   library for `wasm32-wasip2` and `wasm32-unknown-unknown` (its `cross`
   module), and every published adapter for both, with rind-rustls's and
   rind-ring's tests for each (`wasm`); `CHECK_MODULES='cross wasm' just ci`

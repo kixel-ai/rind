@@ -123,19 +123,6 @@ mod tests {
     use crate::high::asn1::oid;
 
     #[test]
-    fn round_trip_ed25519_v2() {
-        let bytes = include_bytes!("asn1/testdata/ed25519-p8v2.bin");
-        let k = Key::decode(bytes, &[&oid::id_ed25519], None).unwrap();
-
-        assert_eq!(k.private_key().len(), 34);
-        assert_eq!(k.public_key().unwrap().len(), 32);
-
-        let mut buffer = vec![0; bytes.len()];
-        let buffer = k.encode(&mut buffer).unwrap();
-        assert_eq!(buffer, bytes);
-    }
-
-    #[test]
     fn construct_ed25519() {
         let private_key = &[
             0x04, 0x20, 0xe9, 0x7e, 0x54, 0xef, 0x0c, 0xd2, 0x04, 0x78, 0xd2, 0x9e, 0x1f, 0x0e,
@@ -155,6 +142,10 @@ mod tests {
         let mut buffer = vec![0; bytes.len()];
         let buffer = k.encode(&mut buffer).unwrap();
         assert_eq!(buffer, bytes);
+
+        let decoded = Key::decode(bytes, &[&oid::id_ed25519], None).unwrap();
+        assert_eq!(decoded.private_key(), private_key);
+        assert_eq!(decoded.public_key(), Some(public_key));
     }
 
     /// An Ed25519 PKCS#8 document of `version` whose fields after the

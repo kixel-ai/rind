@@ -23,4 +23,4 @@ Decided 2026-12-04 (maintainer, `/quest-plan`): ✅ vendor VG's transitive Lean 
 ## Related
 
 - [Bridge VG claims directly from checked vendored theorems](/quest/m4/verified/vg-proofs/bridge-from-checked.md) - consumes the vendored checked VG artifacts to retire hand-restated VG axioms
-- [admin/vg-binding and vg-print verify Prog terms, citations, and direct VG roots](/quest/m2/verified-garbage/binding-soundness.md) - tightens the interim binding checks until the bridge replaces them
+- [The interim VG binding checks](/admin/vg-binding) verify printer `Prog` terms, citations, and direct roots until the bridge replaces them.

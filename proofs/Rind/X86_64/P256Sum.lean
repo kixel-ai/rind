@@ -1,5 +1,7 @@
-import Rind.X86_64.P256Ecdsa
-import Rind.P256Group
+module
+public import Rind.X86_64.P256Ecdsa
+public import Rind.P256Group
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 open rind.x86_64.Naf (nafVal nafDigit nafVal_drop naf_spec)
 
