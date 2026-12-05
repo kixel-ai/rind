@@ -1491,9 +1491,9 @@ signing and verification take its `Sha256Blocks` and messages of at most
 `maxInput` bytes. Signing draws nonces until r and s are both
 nonzero, with no bound, so `p256_ecdsa_sign` says what a returned signature
 is, not that one returns. The nonces come from RFC 6979's HMAC-DRBG, hedged
-with 16 bytes from the system source; its update takes a slice of borrowed
-slices, which Aeneas cannot translate, so it is opaque, and the theorems
-assume `Drbg`: it seeds and draws without panicking, and a draw never fails.
+with 16 bytes from the system source. Randomness is outside the functional
+spec, so the `HmacDrbg` wrapper is opaque, and the theorems assume `Drbg`: it
+seeds and draws without panicking, and a draw never fails.
 They also assume `Fills`, that the system source returns, `Held`, that the
 entry guard holds, and `Cached`: a verifying key's lock-free caches of P to
 15P and 17P to 31P, and a signing key's of its encoded public key, whose
@@ -1867,6 +1867,24 @@ operations they call, and `Rind/Iter.lean` the iterator adapters the Rust uses
 (`find_map` over a counter, and an array's `into_iter`). On x86_64, `prove`
 takes `MulAvx2`, the AVX2 multiplication's contract that `RistrettoMul` also
 takes, and `verify` takes Ed25519 verification's `MsmS2n`.
+
+ECVRF-P256-SHA256-TAI is proven end to end on both targets.
+`Rind/X86_64/VrfP256.lean`, which `admin/prove` also writes for aarch64, states
+RFC 9381 section 5 in Mathlib's group of P-256's points, beside
+`OprfP256.lean`, whose group and encoding theorems it builds on. It proves
+`KeyPair::from_seed`, `PublicKey::new` (it accepts exactly the 33-byte strings
+that decompress to a point, which is all section 5.4.5's `ECVRF_validate_key`
+asks of a cofactor-1 curve), encode-to-curve's try-and-increment, `prove` (its
+proof is `ECVRF_prove`'s, and its output `ECVRF_proof_to_hash` of that proof),
+and `verify` (its output is `ECVRF_verify`'s, and it fails exactly where that
+does, refusing a `U` or `V` at infinity, which the suite's 33-byte `point_to_string` cannot encode). The nonce
+is RFC 6979's: `Rind/Rfc6979.lean` states SP 800-90A's HMAC_DRBG over any PRF
+and RFC 6979 section 3.2's candidates, and `hmac_drbg::State`, the key and
+value behind the opaque `HmacDrbg` wrapper ECDSA draws through, computes them.
+`prove` and the nonce are proven correct whenever they return, as RFC 6979's
+retry has no bound.
+[RFC 9381 §5](https://www.rfc-editor.org/rfc/rfc9381#section-5)
+[RFC 6979 §3.2](https://www.rfc-editor.org/rfc/rfc6979#section-3.2)
 
 OPRF and VOPRF are proven over any group meeting `Rind/X86_64/OprfGroup.lean`'s
 `Lawful` contract, against `Rind/Oprf.lean`'s statement of RFC 9497: key

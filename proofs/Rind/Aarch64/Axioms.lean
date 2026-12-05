@@ -19,6 +19,7 @@ import Rind.Aarch64.Ed25519
 import Rind.Aarch64.Ed25519Verify
 import Rind.Aarch64.Vrf
 import Rind.Aarch64.VrfEdwards
+import Rind.Aarch64.VrfP256
 import Rind.Aarch64.OprfRistretto
 import Rind.Aarch64.OprfP384
 import Rind.Aarch64.OprfP256
@@ -245,6 +246,93 @@ A change here is a change to the trust base.
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms Edwards25519.verify_spec
+
+/-- info: 'rind.aarch64.VrfP256.encode_to_curve_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec,
+ bignum_demont_p256_spec,
+ bignum_montmul_p256_spec,
+ bignum_montsqr_p256_spec,
+ bignum_mux_spec,
+ bignum_neg_p256_spec,
+ bignum_tomont_p256_spec,
+ sha256_block_data_order_hw_spec] -/
+#guard_msgs in
+#print axioms VrfP256.encode_to_curve_spec
+
+/-- info: 'rind.aarch64.VrfP256.proof_to_hash_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha256_block_data_order_hw_spec] -/
+#guard_msgs in
+#print axioms VrfP256.proof_to_hash_spec
+
+/-- info: 'rind.aarch64.VrfP256.from_seed_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_demont_p256_spec,
+ bignum_eq_spec,
+ bignum_mod_n256_spec,
+ bignum_tomont_p256_spec,
+ p256_scalarmulbase_spec] -/
+#guard_msgs in
+#print axioms VrfP256.from_seed_spec
+
+/-- info: 'rind.aarch64.VrfP256.public_key_new_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec,
+ bignum_demont_p256_spec,
+ bignum_montmul_p256_spec,
+ bignum_montsqr_p256_spec,
+ bignum_mux_spec,
+ bignum_neg_p256_spec,
+ bignum_tomont_p256_spec] -/
+#guard_msgs in
+#print axioms VrfP256.public_key_new_spec
+
+/-- info: 'rind.aarch64.VrfP256.prove_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec,
+ bignum_demont_p256_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_mod_n256_spec,
+ bignum_modadd_spec,
+ bignum_montmul_p256_spec,
+ bignum_montmul_spec,
+ bignum_montsqr_p256_spec,
+ bignum_mux_spec,
+ bignum_neg_p256_spec,
+ bignum_tomont_p256_spec,
+ p256_scalarmul_spec,
+ p256_scalarmulbase_spec,
+ sha256_block_data_order_hw_spec] -/
+#guard_msgs in
+#print axioms VrfP256.prove_spec
+
+/-- info: 'rind.aarch64.VrfP256.verify_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec,
+ bignum_demont_p256_spec,
+ bignum_eq_spec,
+ bignum_inv_p256_spec,
+ bignum_mod_n256_spec,
+ bignum_modsub_spec,
+ bignum_montmul_p256_spec,
+ bignum_montsqr_p256_spec,
+ bignum_mux_spec,
+ bignum_neg_p256_spec,
+ bignum_tomont_p256_spec,
+ p256_montjadd_spec,
+ p256_montjdouble_spec,
+ p256_montjmixadd_spec,
+ sha256_block_data_order_hw_spec] -/
+#guard_msgs in
+#print axioms VrfP256.verify_spec
 
 /-- info: 'rind.aarch64.OprfRistretto.server_derive' depends on axioms: [propext,
  Classical.choice,
