@@ -36,7 +36,10 @@ namespace rind.x86_64
 `sealContract`, whose ciphertext the wrapper leaves in `inout` and whose tag
 it returns: VG's `ScrubFn.seal_scrubbed`, of `Shared.seal_verified` with its
 stack and registers cleared, at the `ifma` and `avx2` variants
-`Artifacts/ChaCha20Poly1305/X86_64.lean` registers under those names: https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/ChaCha20Poly1305/X86_64/ScrubFn.lean#L275 -/
+`Artifacts/ChaCha20Poly1305/X86_64.lean` registers under those names: https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/ChaCha20Poly1305/X86_64/ScrubFn.lean#L275. The pinned declarations also include
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/ChaCha20Poly1305/X86_64.lean#L24,
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/ChaCha20Xor/X86_64.lean#L17, and
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/ChaCha20Xor/X86_64.lean#L11. -/
 axiom vg_chacha20_poly1305_seal_spec (t : low.x86_64.cpu.HaveVgChaCha20Poly1305)
     (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) :
     low.x86_64.chacha20poly1305.seal_vg t key nonce aad inout ⦃ r =>
@@ -48,7 +51,10 @@ axiom vg_chacha20_poly1305_seal_spec (t : low.x86_64.cpu.HaveVgChaCha20Poly1305)
 plaintext in `inout`, and whose 0 as `false`, leaving zeros: VG's
 `ScrubFn.open_scrubbed`, of `Shared.open_verified` with its stack and
 registers cleared, at the `ifma` and `avx2` variants
-`Artifacts/ChaCha20Poly1305/X86_64.lean` registers under those names: https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/ChaCha20Poly1305/X86_64/ScrubFn.lean#L358 -/
+`Artifacts/ChaCha20Poly1305/X86_64.lean` registers under those names: https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/ChaCha20Poly1305/X86_64/ScrubFn.lean#L358. The pinned declarations also include
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/ChaCha20Poly1305/X86_64.lean#L29,
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/ChaCha20Xor/X86_64.lean#L17, and
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/ChaCha20Xor/X86_64.lean#L11. -/
 axiom vg_chacha20_poly1305_open_spec (t : low.x86_64.cpu.HaveVgChaCha20Poly1305)
     (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8)
     (tag : Std.Array U8 16#usize) :

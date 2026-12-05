@@ -33,8 +33,11 @@ namespace rind.x86_64
 
 /-- `vg_mlkem768_check_ek`'s and `vg_mlkem768_check_ek_avx2`'s
 `checkEkContract`, whose 1 the wrapper returns as `true`:
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/MlKem/X86_64/CheckEk.lean#L209 (`checkEk_verified`) and
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/MlKem/X86_64/CheckEkAvx2.lean#L297 (`checkEkAvx2_verified`). -/
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/MlKem/X86_64/CheckEkScrub.lean#L44 (`checkEk_scrubbed`) and
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/MlKem/X86_64/CheckEkScrub.lean#L56 (`checkEkAvx2_scrubbed`),
+registered at
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/MlKem/X86_64.lean#L20 and
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/MlKem/X86_64.lean#L21 (AVX2). -/
 @[step]
 axiom vg_mlkem768_check_ek_spec (self : low.x86_64.mlkem768_vg.Encaps)
     (ek : Std.Array U8 1184#usize) :
@@ -53,7 +56,14 @@ for any `ek`.
 The wrapper's callers must still check `ek` first, as `Encaps::encaps`
 asks; this axiom neither assumes nor establishes that. A proof of the
 caller discharges it from `check_ek`'s axiom for a key it imports, and from
-the encoding for one it generated. -/
+the encoding for one it generated. The pinned declarations also include
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/MlKem/X86_64.lean#L43 and
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/MlKem/X86_64.lean#L49 and
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/MlKemSample4/X86_64.lean#L11 and
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/MlKemSample4/X86_64.lean#L13 and
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/MlKemSample4/X86_64.lean#L15 and
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/Zeroize/X86_64.lean#L11 and
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/Zeroize/X86_64.lean#L13. -/
 @[step]
 axiom vg_mlkem768_encaps_spec (self : low.x86_64.mlkem768_vg.Encaps)
     (ek : Std.Array U8 1184#usize) (h : Option (Std.Array U8 32#usize))
@@ -65,7 +75,10 @@ axiom vg_mlkem768_encaps_spec (self : low.x86_64.mlkem768_vg.Encaps)
 
 /-- `vg_mlkem768_keygen_avx512`'s `keyGenContract`, of whose `ek` and `dk`
 the wrapper returns `dk`, which holds `ek`:
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/MlKem/X86_64/KemScrub.lean#L89 (`keyGen_scrubbed`). -/
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/MlKem/X86_64/KemScrub.lean#L89 (`keyGen_scrubbed`). The pinned declarations also include
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/MlKem/X86_64.lean#L37 and
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/MlKemSample4/X86_64.lean#L13 and
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/Zeroize/X86_64.lean#L11. -/
 @[step]
 axiom vg_mlkem768_keygen_spec (self : low.x86_64.mlkem768_vg.KeyPair)
     (seed : Std.Array U8 64#usize) :
@@ -76,7 +89,10 @@ axiom vg_mlkem768_keygen_spec (self : low.x86_64.mlkem768_vg.KeyPair)
 /-- `vg_mlkem768_decaps_avx512`'s `decapsContract`, which holds for any
 `dk`: https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/MlKem/X86_64/KemScrub.lean#L173 (`decaps_scrubbed`).
 The wrapper's callers must still pass a `dk` from `keygen`, as VG's API and
-`KeyPair::decaps` ask; this axiom neither assumes nor establishes that. -/
+`KeyPair::decaps` ask; this axiom neither assumes nor establishes that. The pinned declarations also include
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/MlKem/X86_64.lean#L55 and
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/MlKemSample4/X86_64.lean#L13 and
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/Zeroize/X86_64.lean#L11. -/
 @[step]
 axiom vg_mlkem768_decaps_spec (self : low.x86_64.mlkem768_vg.KeyPair)
     (dk : Std.Array U8 2400#usize) (c : Std.Array U8 1088#usize) :

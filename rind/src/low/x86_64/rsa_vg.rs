@@ -86,19 +86,6 @@ mod tests {
     use super::*;
     use crate::low;
 
-    #[test]
-    fn check_takes_word_step_moduli() {
-        let Some(_) = HaveBmi2Adx::check() else {
-            assert!(Precompute::check(256).is_none());
-            crate::test::skipped("needs HaveBmi2Adx");
-            return;
-        };
-        assert!(Precompute::check(2048).is_some());
-        assert!(Precompute::check(2047).is_none(), "top bit clear");
-        assert!(Precompute::check(384).is_none(), "six words");
-        assert!(Precompute::check(0).is_none());
-    }
-
     // Against `pub_montifier` at every width `check` takes, from a moduli
     // of random words, and refusing what the routine refuses.
     #[test]

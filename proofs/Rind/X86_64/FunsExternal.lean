@@ -299,12 +299,14 @@ opaque low.x86_64.aes_gcm_vg.VgKey.open
 opaque low.generic.zeroise.zeroise_value {T : Type} (ZeroableInst : low.generic.zeroise.Zeroable T) :
   T → Result T
 
-/-! ChaCha20-Poly1305's routines: pyca/verified-garbage's AVX-512 IFMA or AVX2
-seal and open, behind one wrapper each, whose contracts
-`Rind.X86_64.VgChaCha20Poly1305` restates; aws-lc's
-one-pass seal and open, behind their Rust wrapper, whose contract
-`Rind.X86_64.ChaCha20Poly1305`'s `OnePass` states as a hypothesis; and the
-separate passes CPUs without SSE4.1 run, which no theorem is about. -/
+/-! `Rind.X86_64.VgChaCha20Poly1305` restates the contracts of
+pyca/verified-garbage's AVX-512 IFMA and AVX2 seal and open, behind one
+wrapper each. `Rind.X86_64.ChaCha20Poly1305` assumes `OnePass` for the
+wrapper around rind's copies of aws-lc's SSE4.1 and AVX2 routines.
+When dispatch selects neither VG nor SSE4.1, the separate passes use the
+translated glue and Graviola's scalar Poly1305.
+`Rind.X86_64.ChaCha20Poly1305Separate` proves the glue from
+`cipher_all_spec` and `cipher_short_spec`, assuming `Poly1305Mac`. -/
 
 opaque low.x86_64.cpu.HaveVgChaCha20Poly1305.check_seal
   : Std.Usize → Result (Option low.x86_64.cpu.HaveVgChaCha20Poly1305)
@@ -326,14 +328,6 @@ opaque low.x86_64.chacha20poly1305.one_pass
   : low.x86_64.cpu.HaveSse41 → Option low.x86_64.cpu.HaveAvx2 → Std.Array Std.U8 32#usize →
     Std.Array Std.U8 12#usize → Slice Std.U8 → Slice Std.U8 → Bool →
     Result ((Std.Array Std.U8 16#usize) × (Slice Std.U8))
-
-opaque low.generic.chacha20poly1305.seal
-  : Std.Array Std.U8 32#usize → Std.Array Std.U8 12#usize → Slice Std.U8 → Slice Std.U8 →
-    Result ((Std.Array Std.U8 16#usize) × (Slice Std.U8))
-
-opaque low.generic.chacha20poly1305.open
-  : Std.Array Std.U8 32#usize → Std.Array Std.U8 12#usize → Slice Std.U8 → Slice Std.U8 →
-    Std.Array Std.U8 16#usize → Result (Bool × (Slice Std.U8))
 
 /-! `cipher::ChaCha20`'s routines: pyca/verified-garbage's, behind one
 wrapper each, whose contracts `Rind.X86_64.VgChaCha20` restates, and aws-lc's

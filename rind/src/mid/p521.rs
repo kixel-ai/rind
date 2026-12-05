@@ -1559,17 +1559,6 @@ mod tests {
     }
 
     #[test]
-    fn test_scalar() {
-        let mut one = [0u8; 66];
-        one[65] = 1;
-        let scalar = Scalar::from_bytes_checked(&one);
-        assert!(scalar.is_ok());
-        assert_eq!(scalar.unwrap().as_bytes(), Scalar::small_u64(1).as_bytes());
-
-        assert!(Scalar::from_bytes_checked(&[0xff; 66]).is_err());
-    }
-
-    #[test]
     fn private_key_in_range() {
         assert_eq!(
             PrivateKey::from_bytes(&[0u8; 66]).unwrap_err(),

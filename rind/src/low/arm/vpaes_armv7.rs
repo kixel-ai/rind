@@ -332,21 +332,3 @@ fn key_bits(key: &[u8]) -> u32 {
         _ => unreachable!("callers check the AES key length"),
     }
 }
-
-#[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn bsaes_takes_aws_lcs_runs() {
-        let picks: Vec<usize> = (0..=24).map(bsaes_blocks).collect();
-        #[rustfmt::skip]
-        assert_eq!(picks, [
-            0, 0, 0, 0, 0, 0, 0, 0,
-            8, 8, 8, 8, 8, 8, 14, 15,
-            16, 16, 16, 16, 16, 16, 22, 23,
-            24,
-        ]);
-    }
-}

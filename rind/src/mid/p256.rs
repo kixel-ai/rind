@@ -604,7 +604,7 @@ impl AffineMontPoint {
         let zero = JacobianMontPoint::zero();
 
         for bit in scalar.bits() {
-            result.add_inplace(&JacobianMontPoint::select(&zero, &j, bit));
+            result = result.add(&JacobianMontPoint::select(&zero, &j, bit));
             j = j.double();
         }
 
@@ -1172,13 +1172,6 @@ impl JacobianMontPoint {
         }
     }
 
-    #[cfg(test)]
-    fn add_inplace(&mut self, p: &Self) {
-        let mut r = Self::infinity();
-        low::p256_montjadd(&mut r.xyz, &self.xyz, &p.xyz);
-        *self = r;
-    }
-
     fn add_inplace_affine(&mut self, p: &AffineMontPoint) {
         let mut r = Self::infinity();
         low::p256_montjmixadd(&mut r.xyz, &self.xyz, &p.xy);
@@ -1507,12 +1500,8 @@ impl Scalar {
 
     /// Iterator of the bits of the element, lowest first
     #[cfg(test)]
-    fn bits(&self) -> Bits<'_> {
-        Bits {
-            scalar: self,
-            word: 0,
-            bit: 0,
-        }
+    fn bits(&self) -> impl Iterator<Item = u8> + '_ {
+        (0..256).map(|i| ((self.0[i / 64] >> (i % 64)) & 1) as u8)
     }
 
     /// The 37 Booth-recoded 7-bit windows of this scalar, lowest first, each
@@ -1597,34 +1586,6 @@ impl Scalar {
         let mut digits = [0; 257];
         low::public_naf::<W>(&self.0, &mut digits);
         digits
-    }
-}
-
-#[cfg(test)]
-struct Bits<'a> {
-    scalar: &'a Scalar,
-    word: usize,
-    bit: usize,
-}
-
-#[cfg(test)]
-impl Iterator for Bits<'_> {
-    type Item = u8;
-
-    fn next(&mut self) -> Option<Self::Item> {
-        if self.word > 3 {
-            return None;
-        }
-
-        let v = (self.scalar.0[self.word] >> self.bit) & 1;
-
-        self.bit += 1;
-        if self.bit == 64 {
-            self.word += 1;
-            self.bit = 0;
-        }
-
-        Some(v as u8)
     }
 }
 
@@ -1742,48 +1703,17 @@ mod tests {
 
     #[test]
     fn generator_on_curve() {
-        println!("{CURVE_GENERATOR:x?}");
         assert!(CURVE_GENERATOR.on_curve());
-        println!("demont {:x?}", CURVE_GENERATOR.as_bytes_uncompressed());
     }
 
-    #[test]
-    fn generate_key_1() {
-        let scalar = Scalar::small_u64(1);
-        let r = CURVE_GENERATOR.slow_multiply(&scalar);
-        assert_eq!(
-            r.as_bytes_uncompressed(),
-            CURVE_GENERATOR.as_bytes_uncompressed()
-        );
-        println!("raw {r:x?}");
-        println!("fmt {:x?}", r.as_bytes_uncompressed());
-    }
-
-    #[test]
-    fn point_double() {
-        let mut p = JacobianMontPoint::from_affine(&CURVE_GENERATOR);
-        println!("p = {p:x?}");
-        p = p.double();
-        println!("p2 = {p:x?}");
-        println!("p2 aff = {:x?}", p.as_affine());
-        println!("enc = {:x?}", p.as_affine().as_bytes_uncompressed());
-    }
-
-    #[test]
-    fn generate_key_2() {
-        let scalar = Scalar::small_u64(2);
-        let r = CURVE_GENERATOR.slow_multiply(&scalar);
-        println!("raw {r:x?}");
-        println!("fmt {:x?}", r.as_bytes_uncompressed());
+    fn n_minus(k: u64) -> Scalar {
+        let mut s = CURVE_ORDER;
+        s[0] -= k;
+        Scalar(s)
     }
 
     #[test]
     fn multiply_matches_double_and_add() {
-        let n_minus = |k: u64| {
-            let mut s = CURVE_ORDER;
-            s[0] -= k;
-            Scalar(s)
-        };
         // Every 6-bit window 32, and every 7-bit window 64, so each Booth
         // digit is a full row's last entry, on aarch64 and x86_64.
         let all_32 = Scalar([0x0820_8208_2082_0820; 4]);
@@ -1874,11 +1804,6 @@ mod tests {
         // multiples, and with P = 2G, P's.
         let odd_multiples = CURVE_GENERATOR.public_odd_multiples();
         let more = AffineMontPoint::public_more_odd_multiples(&odd_multiples);
-        let n_minus = |k: u64| {
-            let mut s = CURVE_ORDER;
-            s[0] -= k;
-            Scalar(s)
-        };
         for (g, p) in [
             (Scalar::small_u64(1), Scalar::small_u64(1)),
             (Scalar::small_u64(3), Scalar::small_u64(3)),
@@ -1923,9 +1848,7 @@ mod tests {
     fn generate_key_known_answer() {
         let bytes = b"\x1F\x55\x45\x23\x08\x50\x8C\x6B\x24\x37\x0F\x22\x1E\xF1\xB3\xF9\x54\x46\xBE\x4F\x8A\x4B\x42\x8A\x5B\x51\xB7\x10\xC2\x68\x4C\x03";
         let private = PrivateKey::from_bytes(bytes).unwrap();
-        println!("priv = {private:x?}");
         let public = private.public_key_uncompressed();
-        println!("pub = {public:x?}");
         const EXPECTED: &[u8; 65] = b"\x04\xcb\x8a\x14\x1c\xd7\xe4\x07\xaf\x69\xa5\x01\x88\xe9\x1c\xe5\x5d\xcc\xfd\x33\x48\xda\xba\x4a\x9c\x46\x64\x33\x2e\x95\x59\xb6\x81\x44\xfc\x1a\x61\xd8\x41\xe4\xdb\x80\x1b\x33\x51\x20\x12\x1d\x0b\xa4\x84\xb3\xc9\x53\xb3\x1d\x35\x1d\x7f\xa2\x13\x97\xd1\x25\x47";
         assert_eq!(&public, EXPECTED);
         PublicKey::from_x962_uncompressed(&public).unwrap();
@@ -1962,29 +1885,8 @@ mod tests {
     }
 
     #[test]
-    fn curve_field_elements_as_mont() {
-        const CURVE_A: FieldElement = FieldElement([
-            0xffff_ffff_ffff_fffc,
-            0x0000_0000_ffff_ffff,
-            0x0000_0000_0000_0000,
-            0xffff_ffff_0000_0001,
-        ]);
-        const CURVE_B: FieldElement = FieldElement([
-            0x3bce_3c3e_27d2_604b,
-            0x651d_06b0_cc53_b0f6,
-            0xb3eb_bd55_7698_86bc,
-            0x5ac6_35d8_aa3a_93e7,
-        ]);
-
-        println!("G.x = {:x?}", CURVE_GENERATOR.x().as_mont());
-        println!("G.y = {:x?}", CURVE_GENERATOR.y().as_mont());
-        println!("a = {:x?}", CURVE_A.as_mont());
-        println!("b = {:x?}", CURVE_B.as_mont());
-        let one = FieldElement([1, 0, 0, 0]);
-        println!("R = {:x?}", one.as_mont());
-        println!("R * R = {:x?}", one.as_mont().as_mont());
-
-        println!("montify n = {:016x?}", Scalar::montifier().0);
+    fn montifier() {
+        assert_eq!(Scalar::montifier().0, CURVE_ORDER_MM);
     }
 
     /// The generator table's rows, which x86_64 wraps to align.

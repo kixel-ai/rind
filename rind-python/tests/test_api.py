@@ -884,8 +884,6 @@ class Rsa(unittest.TestCase):
         key = rsa.DecryptingKey.generate(rsa.OAEP_SHA512, rsa.KeySize.RSA_2048)
         ciphertext = key.public_key().encrypt(b"m", label=b"")
         self.assertEqual(key.decrypt(ciphertext, label=b""), b"m")
-        self.assertEqual(rsa.KeySize.RSA_2048, rsa.KeySize.RSA_2048)
-        self.assertNotEqual(rsa.KeySize.RSA_2048, rsa.KeySize.RSA_3072)
 
 
 class Kem(unittest.TestCase):

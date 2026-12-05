@@ -311,7 +311,7 @@ pub(crate) fn cpu_denied(_id: &str) -> bool {
         reason = "only the x86_64 and aarch64 backends pick kernels by CPU feature"
     )
 )]
-pub(crate) const CPU_DENIABLE: bool = cfg!(all(rind_std, any(debug_assertions, rind_cpu_disable)));
+const CPU_DENIABLE: bool = cfg!(all(rind_std, any(debug_assertions, rind_cpu_disable)));
 
 /// Whether the target enables every CPU feature in `wanted`, in a build that
 /// cannot deny one. Each is then on every CPU the binary runs on, so a check
@@ -325,8 +325,8 @@ pub(crate) const CPU_DENIABLE: bool = cfg!(all(rind_std, any(debug_assertions, r
     )
 )]
 #[inline(always)]
-pub(crate) const fn cpu_enabled(deniable: bool, enabled: u32, wanted: u32) -> bool {
-    !deniable && wanted & !enabled == 0
+pub(crate) const fn cpu_enabled(enabled: u32, wanted: u32) -> bool {
+    !CPU_DENIABLE && wanted & !enabled == 0
 }
 
 // Intel's MXCSR mitigation, where `stmxcsr` exists: x86 and x86_64 with

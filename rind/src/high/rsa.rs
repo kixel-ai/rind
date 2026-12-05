@@ -79,8 +79,7 @@ fn spki_components(bytes: &[u8]) -> Result<(&[u8], &[u8]), Error> {
 /// if either is negative.
 ///
 /// This format is defined in
-/// [RFC8017](https://datatracker.ietf.org/doc/html/rfc8017#appendix-A.1.1)
-/// (and earlier standards, including the original PKCS#1 standard).
+/// [RFC8017](https://datatracker.ietf.org/doc/html/rfc8017#appendix-A.1.1).
 fn pkcs1_components(bytes: &[u8]) -> Result<(&[u8], &[u8]), Error> {
     let decoded: pkix::RSAPublicKey<'_> = asn1::decode_key(bytes)?;
     if decoded.modulus.is_negative() {
@@ -155,8 +154,7 @@ impl VerifyingKey {
     /// Decodes an RSA public verification key from PKCS#1 DER format.
     ///
     /// This format is defined in
-    /// [RFC8017](https://datatracker.ietf.org/doc/html/rfc8017#appendix-A.1.1)
-    /// (and earlier standards, including the original PKCS#1 standard).
+    /// [RFC8017](https://datatracker.ietf.org/doc/html/rfc8017#appendix-A.1.1).
     pub(crate) fn from_pkcs1_der(bytes: &[u8]) -> Result<Self, Error> {
         let _entry = Entry::new_public();
         let (n, e) = pkcs1_components(bytes)?;
@@ -335,8 +333,7 @@ impl VerifyingKey {
     /// [`Error::BadSignature`] is returned if the signature is invalid.
     ///
     /// RSASSA-PSS is described in
-    /// [RFC8017](https://datatracker.ietf.org/doc/html/rfc8017#section-8.1)
-    /// (and earlier standards, including the original PKCS#1 standard).
+    /// [RFC8017](https://datatracker.ietf.org/doc/html/rfc8017#section-8.1).
     pub(crate) fn verify_pss_sha256(
         &self,
         salt: Option<PssSalt>,
@@ -354,10 +351,6 @@ impl VerifyingKey {
     /// using SHA-384 by this function.
     ///
     /// [`Error::BadSignature`] is returned if the signature is invalid.
-    ///
-    /// RSASSA-PSS is described in
-    /// [RFC8017](https://datatracker.ietf.org/doc/html/rfc8017#section-8.1)
-    /// (and earlier standards, including the original PKCS#1 standard).
     pub(crate) fn verify_pss_sha384(
         &self,
         salt: Option<PssSalt>,
@@ -375,10 +368,6 @@ impl VerifyingKey {
     /// using SHA-512 by this function.
     ///
     /// [`Error::BadSignature`] is returned if the signature is invalid.
-    ///
-    /// RSASSA-PSS is described in
-    /// [RFC8017](https://datatracker.ietf.org/doc/html/rfc8017#section-8.1)
-    /// (and earlier standards, including the original PKCS#1 standard).
     pub(crate) fn verify_pss_sha512(
         &self,
         salt: Option<PssSalt>,
@@ -681,8 +670,7 @@ impl SigningKey {
     /// Decodes an RSA signing key from PKCS#1 DER format.
     ///
     /// This format is defined in
-    /// [RFC8017](https://datatracker.ietf.org/doc/html/rfc8017#appendix-A.1.2)
-    /// (and earlier standards, including the original PKCS#1 standard).
+    /// [RFC8017](https://datatracker.ietf.org/doc/html/rfc8017#appendix-A.1.2).
     pub(crate) fn from_pkcs1_der(bytes: &[u8]) -> Result<Self, Error> {
         let _entry = Entry::new_secret();
         let decoded: pkix::RSAPrivateKey<'_> = asn1::decode_key(bytes)?;
@@ -855,8 +843,7 @@ impl SigningKey {
     /// then the written-to slice is returned.
     ///
     /// RSASSA-PKCS1-v1_5 is described in
-    /// [RFC8017](https://datatracker.ietf.org/doc/html/rfc8017#section-8.2)
-    /// (and earlier standards, including the original PKCS#1 standard).
+    /// [RFC8017](https://datatracker.ietf.org/doc/html/rfc8017#section-8.2).
     pub(crate) fn sign_pkcs1_sha256<'a>(
         &self,
         signature: &'a mut [u8],
@@ -872,10 +859,6 @@ impl SigningKey {
     /// The signature is written to the front of `signature`, is
     /// precisely [`Self::modulus_len_bytes()`] in length, and
     /// then the written-to slice is returned.
-    ///
-    /// RSASSA-PKCS1-v1_5 is described in
-    /// [RFC8017](https://datatracker.ietf.org/doc/html/rfc8017#section-8.2)
-    /// (and earlier standards, including the original PKCS#1 standard).
     pub(crate) fn sign_pkcs1_sha384<'a>(
         &self,
         signature: &'a mut [u8],
@@ -891,10 +874,6 @@ impl SigningKey {
     /// The signature is written to the front of `signature`, is
     /// precisely [`Self::modulus_len_bytes()`] in length, and
     /// then the written-to slice is returned.
-    ///
-    /// RSASSA-PKCS1-v1_5 is described in
-    /// [RFC8017](https://datatracker.ietf.org/doc/html/rfc8017#section-8.2)
-    /// (and earlier standards, including the original PKCS#1 standard).
     pub(crate) fn sign_pkcs1_sha512<'a>(
         &self,
         signature: &'a mut [u8],
@@ -913,8 +892,7 @@ impl SigningKey {
     /// then the written-to slice is returned.
     ///
     /// RSASSA-PSS is described in
-    /// [RFC8017](https://datatracker.ietf.org/doc/html/rfc8017#section-8.1)
-    /// (and earlier standards, including the original PKCS#1 standard).
+    /// [RFC8017](https://datatracker.ietf.org/doc/html/rfc8017#section-8.1).
     pub(crate) fn sign_pss_sha256<'a>(
         &self,
         salt: PssSalt,
@@ -931,10 +909,6 @@ impl SigningKey {
     /// The signature is written to the front of `signature`, is
     /// precisely [`Self::modulus_len_bytes()`] in length, and
     /// then the written-to slice is returned.
-    ///
-    /// RSASSA-PSS is described in
-    /// [RFC8017](https://datatracker.ietf.org/doc/html/rfc8017#section-8.1)
-    /// (and earlier standards, including the original PKCS#1 standard).
     pub(crate) fn sign_pss_sha384<'a>(
         &self,
         salt: PssSalt,
@@ -951,10 +925,6 @@ impl SigningKey {
     /// The signature is written to the front of `signature`, is
     /// precisely [`Self::modulus_len_bytes()`] in length, and
     /// then the written-to slice is returned.
-    ///
-    /// RSASSA-PSS is described in
-    /// [RFC8017](https://datatracker.ietf.org/doc/html/rfc8017#section-8.1)
-    /// (and earlier standards, including the original PKCS#1 standard).
     pub(crate) fn sign_pss_sha512<'a>(
         &self,
         salt: PssSalt,
@@ -2068,9 +2038,8 @@ mod tests {
         assert_eq!(trim(&out), s);
     }
 
-    /// rind generated `d` mod (p - 1)(q - 1) before it reduced `d` mod
-    /// lcm(p - 1, q - 1), so a `d` above the lcm still loads, as in
-    /// aws-lc-rs.
+    /// A `d` above lcm(p - 1, q - 1), as other generators reduce it mod
+    /// (p - 1)(q - 1), still loads, as in aws-lc-rs.
     #[test]
     fn loads_d_above_lcm() {
         let key = Pkcs1::decode(include_bytes!("rsa/rsa2048.der"));
