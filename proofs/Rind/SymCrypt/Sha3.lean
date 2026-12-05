@@ -3,7 +3,7 @@ module
 -- c2e575ace0ea4b6b7a4184c1f19b81d1d5b2b5be.
 -- Copyright (c) Microsoft Corporation. MIT License:
 -- https://github.com/microsoft/SymCrypt/blob/c2e575ace0ea4b6b7a4184c1f19b81d1d5b2b5be/LICENSE.txt
--- Changed: module header, type annotations in θ, and visibility of blocks_bound.
+-- Changed: the import path, module header, type annotations in θ, and visibility of blocks_bound.
 public import Rind.SymCrypt.Defs
 @[expose] public section
 

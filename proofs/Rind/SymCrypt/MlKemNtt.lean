@@ -3,7 +3,7 @@ module
 -- c2e575ace0ea4b6b7a4184c1f19b81d1d5b2b5be.
 -- Copyright (c) Microsoft Corporation. MIT License:
 -- https://github.com/microsoft/SymCrypt/blob/c2e575ace0ea4b6b7a4184c1f19b81d1d5b2b5be/LICENSE.txt
--- Changed: the import paths, `Prod` for `MProd`, as Lean now elaborates `do`'s mutable
+-- Changed: module header, the import paths, `Prod` for `MProd`, as Lean now elaborates `do`'s mutable
 -- state, two `simp only [pure_bind]` that no longer make progress removed, and
 -- `size_step_one_const_len` moved here from
 -- `Symcrust/Properties/MLKEM/AeneasExtras.lean`, whose other imports rind lacks.

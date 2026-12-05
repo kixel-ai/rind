@@ -3,7 +3,7 @@ module
 -- c2e575ace0ea4b6b7a4184c1f19b81d1d5b2b5be.
 -- Copyright (c) Microsoft Corporation. MIT License:
 -- https://github.com/microsoft/SymCrypt/blob/c2e575ace0ea4b6b7a4184c1f19b81d1d5b2b5be/LICENSE.txt
--- Changed: nothing.
+-- Changed: module header.
 public import Mathlib.Data.Nat.Bits
 public import Mathlib.Data.Rat.Floor
 @[expose] public section
