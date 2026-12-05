@@ -240,80 +240,100 @@ impl SqueezingSponge4xShake128 {
     }
 }
 
-/// What occupies the fourth Keccak lane alongside a row of the ML-KEM-768 matrix.
+/// Squeeze three blocks per sponge of a row of the ML-KEM-768 matrix,
+/// sharing their first two permutations with keygen's two remaining
+/// SHAKE256 noise samples of `seed`, with nonces 0 and 1, into `samples`.
 #[cfg(rind_backend = "x86_64")]
-pub(crate) enum KeygenLane<'a> {
-    /// The two remaining SHAKE256 noise samples, with nonces 0 and 1.
-    Noise {
-        seed: &'a [u8; 32],
-        samples: &'a mut [[u8; 128]; 2],
-    },
-    /// Absorb up to three complete SHA3-256 blocks into a block-aligned context.
-    Hash {
-        hash: &'a mut Sha3_256Context,
-        blocks: &'a [[u8; SHAKE_256_R_BYTES]],
-    },
+#[allow(
+    clippy::needless_range_loop,
+    reason = "indexed rather than zipped, which Aeneas cannot translate"
+)]
+#[expect(
+    clippy::indexing_slicing,
+    reason = "nonce < 2, the length of samples, and the seed fills the first 32 of the input's 40 bytes"
+)]
+pub(crate) fn shake128_keygen_row_noise(
+    inputs: &[[u8; 40]; 3],
+    seed: &[u8; 32],
+    samples: &mut [[u8; 128]; 2],
+    output: &mut [[u8; SHAKE_128_R_BYTES * 3]; 3],
+) -> [Shake128SqueezingSponge; 3] {
+    let mut states = keygen_row_states(inputs, [0; 25]);
+    for nonce in 0..2 {
+        let mut input = [0; 40];
+        input[..32].copy_from_slice(seed);
+        input[32] = nonce as u8;
+        input[33] = SHAKE_PAD_BYTE;
+        states[3] = padded_block::<SHAKE_256_R_BYTES>(&input);
+        keygen_row_block(&mut states, nonce, output);
+        store_bytes(&states[3], &mut samples[nonce]);
+    }
+    keygen_row_block(&mut states, 2, output);
+    [states[0], states[1], states[2]].map(SqueezingSponge::new)
 }
 
-/// Squeeze three blocks per matrix sponge, sharing its permutations with
-/// keygen's noise or the hash of public-key rows that are already encoded.
+/// Squeeze three blocks per sponge of a row of the ML-KEM-768 matrix,
+/// sharing their permutations with `hash`, which absorbs `blocks`, up to
+/// three complete SHA3-256 blocks, from a block boundary.
+#[cfg(rind_backend = "x86_64")]
+#[expect(
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    reason = "block < 3, and block < blocks.len() where it indexes blocks"
+)]
+pub(crate) fn shake128_keygen_row_hash(
+    inputs: &[[u8; 40]; 3],
+    hash: &mut Sha3_256Context,
+    blocks: &[[u8; SHAKE_256_R_BYTES]],
+    output: &mut [[u8; SHAKE_128_R_BYTES * 3]; 3],
+) -> [Shake128SqueezingSponge; 3] {
+    debug_assert!(hash.sponge.used == 0 && blocks.len() <= 3);
+    let mut states = keygen_row_states(inputs, hash.sponge.s);
+    for block in 0..3 {
+        if block < blocks.len() {
+            add_bytes(&mut states[3], 0, &blocks[block]);
+        }
+        keygen_row_block(&mut states, block, output);
+        if block + 1 == blocks.len() {
+            hash.sponge.s = states[3];
+        }
+    }
+    [states[0], states[1], states[2]].map(SqueezingSponge::new)
+}
+
+/// The three SHAKE128 sponges of a matrix row, absorbed and owing a
+/// Keccak-f, then the fourth lane `lane`.
+#[cfg(rind_backend = "x86_64")]
+fn keygen_row_states(inputs: &[[u8; 40]; 3], lane: [u64; 25]) -> [[u64; 25]; 4] {
+    [
+        padded_block::<SHAKE_128_R_BYTES>(&inputs[0]),
+        padded_block::<SHAKE_128_R_BYTES>(&inputs[1]),
+        padded_block::<SHAKE_128_R_BYTES>(&inputs[2]),
+        lane,
+    ]
+}
+
+/// Permutes the four states, then stores output block `block`, below 3, of
+/// each of the first three.
 #[cfg(rind_backend = "x86_64")]
 #[expect(
     clippy::indexing_slicing,
     clippy::arithmetic_side_effects,
     reason = "block and col are below 3, and each output holds three full SHAKE128 blocks"
 )]
-pub(crate) fn shake128_keygen_row(
-    inputs: &[[u8; 40]; 3],
-    mut lane: KeygenLane<'_>,
+fn keygen_row_block(
+    states: &mut [[u64; 25]; 4],
+    block: usize,
     output: &mut [[u8; SHAKE_128_R_BYTES * 3]; 3],
-) -> [Shake128SqueezingSponge; 3] {
-    let mut states = [
-        padded_block::<SHAKE_128_R_BYTES>(&inputs[0]),
-        padded_block::<SHAKE_128_R_BYTES>(&inputs[1]),
-        padded_block::<SHAKE_128_R_BYTES>(&inputs[2]),
-        match &lane {
-            KeygenLane::Noise { .. } => [0; 25],
-            KeygenLane::Hash { hash, blocks } => {
-                debug_assert!(hash.sponge.used == 0 && blocks.len() <= 3);
-                hash.sponge.s
-            }
-        },
-    ];
-    for block in 0..3 {
-        match &lane {
-            KeygenLane::Noise { seed, .. } if block < 2 => {
-                let mut input = [0; 40];
-                input[..32].copy_from_slice(*seed);
-                input[32] = block as u8;
-                input[33] = SHAKE_PAD_BYTE;
-                states[3] = padded_block::<SHAKE_256_R_BYTES>(&input);
-            }
-            KeygenLane::Hash { blocks, .. } if block < blocks.len() => {
-                add_bytes(&mut states[3], 0, &blocks[block]);
-            }
-            _ => {}
-        }
-        sha3_keccak_nof4_f1600::<4>(&mut states, &RC);
-        let start = block * SHAKE_128_R_BYTES;
-        for col in 0..3 {
-            store_bytes(
-                &states[col],
-                &mut output[col][start..start + SHAKE_128_R_BYTES],
-            );
-        }
-        match &mut lane {
-            KeygenLane::Noise { samples, .. } if block < samples.len() => {
-                store_bytes(&states[3], &mut samples[block]);
-            }
-            KeygenLane::Hash { hash, blocks } if block + 1 == blocks.len() => {
-                hash.sponge.s = states[3];
-            }
-            _ => {}
-        }
+) {
+    sha3_keccak_nof4_f1600::<4>(states, &RC);
+    let start = block * SHAKE_128_R_BYTES;
+    for col in 0..3 {
+        store_bytes(
+            &states[col],
+            &mut output[col][start..start + SHAKE_128_R_BYTES],
+        );
     }
-
-    [states[0], states[1], states[2]].map(SqueezingSponge::new)
 }
 
 /// Up to eight SHAKE instances with rate `R`, each over an input shorter
