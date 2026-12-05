@@ -1638,9 +1638,9 @@ bytes() {
         relocation_data "${found%% *}" "$dir/$arch/$name.bin.relocs" "$dir/$arch/$name.bin.data" "$arch"
     done <"$dir/routines"
     admin/prove-bytes check "$dir"
+    hol_axioms
     admin/apple-bytes check
     release scratch
-    hol_axioms
 }
 # Before the first check, so a missing token fails a run at once, but only
 # for the checks that translate, and `bytes`, whose generated axioms' HOL
