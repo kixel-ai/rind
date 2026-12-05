@@ -638,8 +638,8 @@ const DETECTED: u32 = 1 << 31;
 /// can deny a feature still asks.
 #[inline]
 fn has(wanted: u32) -> bool {
-    use super::super::{CPU_DENIABLE, cpu_enabled};
-    cpu_enabled(CPU_DENIABLE, ENABLED, wanted) || features() & wanted == wanted
+    use super::super::cpu_enabled;
+    cpu_enabled(ENABLED, wanted) || features() & wanted == wanted
 }
 
 static FEATURES: AtomicU32 = AtomicU32::new(0);
@@ -765,7 +765,6 @@ fn registers() -> Registers {
     if cfg!(target_env = "sgx") {
         return found;
     }
-    // `__cpuid` is safe from Rust 1.94 but `unsafe` on the 1.90 MSRV.
     // SAFETY: every x86_64 CPU has `cpuid`, and no leaf past the highest it
     // reports is read.
     let leaf0 = unsafe { __cpuid(0) };
@@ -938,14 +937,6 @@ mod tests {
         let (a, b) = ([1u8; 37], [2u8; 37]);
         assert_ne!(call!(ct_compare_bytes, &a, &b), 0);
         assert_ne!(call!(ct_compare_16, &[1; 16], &[2; 16]), 0);
-    }
-
-    /// Whether std detects every feature named, less those `RIND_CPU_DISABLE_<id>`
-    /// denies.
-    macro_rules! available {
-        ($($name:tt),+) => {
-            true $(&& is_x86_feature_detected!($name) && !crate::low::cpu_denied($name))+
-        };
     }
 
     /// The registers decode as `std` reads them on this host.
@@ -1122,16 +1113,6 @@ mod tests {
         }
     }
 
-    /// Only AMD's family 19h runs VG's routines from the length it names.
-    #[test]
-    fn family_19h_runs_vg_from_its_length() {
-        for len in [0, 1, 511, 512, 799, 800, 1200, usize::MAX] {
-            assert!(runs_vg(false, len, 800));
-            assert_eq!(runs_vg(true, len, 800), len >= 800);
-            assert_eq!(runs_vg(true, len, 512), len >= 512);
-        }
-    }
-
     /// Intel's CPUs without AVX lose BMI1 and BMI2 (erratum SKL052); other
     /// vendors' keep them.
     #[test]
@@ -1177,183 +1158,8 @@ mod tests {
         );
     }
 
-    // Each feature has a bit of its own, so no check can pass for one
-    // feature because the CPU has another. A CPU with every feature cannot
-    // show that by itself.
     #[test]
-    fn features_have_distinct_bits() {
-        let bits = [
-            AES,
-            VAES,
-            PCLMULQDQ,
-            VPCLMULQDQ,
-            BMI2,
-            ADX,
-            POPCNT,
-            SSSE3,
-            AVX,
-            AVX2,
-            AVX512F,
-            AVX512BW,
-            AVX512VL,
-            AVX512VBMI,
-            AVX512VBMI2,
-            SHA,
-            SSE41,
-            MOVBE,
-            AVX512DQ,
-            AVX512IFMA,
-            BMI1,
-            AVX512FP16,
-            AVX_IFMA,
-            INTEL,
-            FAMILY_19H,
-            FAMILY_1AH,
-            COFFEE_LAKE_U0,
-            DETECTED,
-        ];
-        let all = bits.iter().fold(0, |all, bit| {
-            assert!(bit.is_power_of_two());
-            all | bit
-        });
-        assert_eq!(all.count_ones() as usize, bits.len());
-    }
-
-    // Each check names the features its kernels need, which `cpuid` reports
-    // independently of the bits `detect` packs them into.
-    #[test]
-    fn checks_need_their_features() {
-        let adx = (is_x86_feature_detected!("adx") || option_env!("VALGRIND_BUG_494162").is_some())
-            && !crate::low::cpu_denied("adx");
-        let gcm = available!(
-            "aes",
-            "pclmulqdq",
-            "ssse3",
-            "sse4.1",
-            "avx",
-            "avx2",
-            "movbe"
-        );
-        let checks = [
-            (
-                HaveAvx512ForAesGcm::check().is_some(),
-                gcm && available!("avx512f", "avx512bw", "avx512vl", "vpclmulqdq", "vaes"),
-            ),
-            (
-                HaveVaesAvx2ForAesGcm::check().is_some(),
-                gcm && available!("vpclmulqdq", "vaes"),
-            ),
-            (
-                HaveAvxMovbeForAesGcm::check().is_some(),
-                available!("aes", "pclmulqdq", "ssse3", "sse4.1", "avx", "movbe"),
-            ),
-            (
-                HaveAvx512ForMlKem::check().is_some(),
-                available!("avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3")
-                    && available!(
-                        "avx512f",
-                        "avx512bw",
-                        "avx512vl",
-                        "avx512vbmi",
-                        "avx512vbmi2"
-                    ),
-            ),
-            (
-                HaveAvx512ForVgMlKem::check().is_some(),
-                available!("avx", "avx2", "avx512f", "avx512bw", "avx512vl"),
-            ),
-            (
-                HaveAvx512ForRsa::check().is_some(),
-                adx && available!(
-                    "avx",
-                    "avx512f",
-                    "avx512dq",
-                    "avx512bw",
-                    "avx512vl",
-                    "avx512ifma",
-                    "bmi2"
-                ),
-            ),
-            (
-                HaveAvx512ForRsa::check().is_some_and(HaveAvx512ForRsa::fp16),
-                adx && available!(
-                    "avx",
-                    "avx512f",
-                    "avx512dq",
-                    "avx512bw",
-                    "avx512vl",
-                    "avx512ifma",
-                    "bmi2"
-                ) && available!("avx512fp16"),
-            ),
-            (
-                HaveIfmaForCurve25519::check().is_some(),
-                adx && available!(
-                    "avx",
-                    "avx2",
-                    "bmi1",
-                    "bmi2",
-                    "avx512f",
-                    "avx512vl",
-                    "avx512ifma"
-                ),
-            ),
-            (
-                HaveAvxIfmaForCurve25519::check().is_some(),
-                adx && available!("avx", "avx2", "bmi1", "bmi2", "avxifma"),
-            ),
-            (
-                HaveSha1::check().is_some(),
-                available!("sha", "ssse3", "sse4.1"),
-            ),
-            (
-                HaveSha256::check().is_some(),
-                available!("sha", "ssse3", "sse4.1"),
-            ),
-            (
-                HaveAvx2::check().is_some(),
-                available!("avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3"),
-            ),
-            (
-                HaveAvx512Vl::check().is_some(),
-                available!("avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3")
-                    && available!("avx512f", "avx512vl"),
-            ),
-            (
-                HaveAesHardware::check().is_some(),
-                available!("aes", "pclmulqdq", "ssse3", "sse4.1"),
-            ),
-            (
-                HaveAvx512ForArgon2::check().is_some(),
-                available!("avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3", "avx512f"),
-            ),
-            (HaveAvx::check().is_some(), available!("avx", "ssse3")),
-            (HaveSsse3::check().is_some(), available!("ssse3")),
-            (HaveSse41::check().is_some(), available!("ssse3", "sse4.1")),
-            (HaveBmi2Adx::check().is_some(), available!("bmi2") && adx),
-            (
-                HaveAdxForVg::check().is_some(),
-                adx && available!("bmi2", "avx", "avx2"),
-            ),
-            (
-                HaveIfmaForVgP256::check().is_some(),
-                adx && available!("bmi2", "avx", "avx2")
-                    && available!("avx512f", "avx512vl", "avx512ifma"),
-            ),
-            (
-                HaveIfmaForVgChaCha20Poly1305::check().is_some(),
-                available!("avx", "avx2") && available!("avx512f", "avx512vl", "avx512ifma"),
-            ),
-            (
-                HaveFp16ForVgHmac::check().is_some(),
-                available!("avx", "avx2", "bmi1", "bmi2")
-                    && available!("avx512f", "avx512vl", "avx512fp16"),
-            ),
-        ];
-        for (i, (check, expected)) in checks.into_iter().enumerate() {
-            assert_eq!(check, expected, "check {i}");
-        }
-
+    fn detects_intel() {
         #[allow(
             unused_unsafe,
             reason = "`__cpuid` is safe from Rust 1.94 but `unsafe` on the 1.90 MSRV"

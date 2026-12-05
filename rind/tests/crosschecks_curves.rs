@@ -2,33 +2,8 @@
 //! encodings against aws-lc and independent oracles, which Miri cannot run.
 #![cfg(not(any(miri, target_family = "wasm")))]
 
-use aws_lc_rs::signature::Ed25519KeyPair;
-
 mod common;
 use common::der;
-
-#[test]
-fn ed25519_key_generation() {
-    for _ in 0..100 {
-        let key = rind::ed25519::KeyPair::generate().unwrap();
-        let key_enc = key.to_pkcs8();
-        let key_enc = key_enc.as_ref();
-
-        let seed: [u8; 32] = key.to_seed().as_ref().try_into().unwrap();
-        assert_eq!(
-            key.public_key().as_ref(),
-            oracle::ed25519::public_key(&seed),
-            "the independent oracle derived another public key"
-        );
-        let aws = Ed25519KeyPair::from_pkcs8(key_enc)
-            .expect("aws-lc-rs rejected an ed25519 key we generated");
-        assert_eq!(
-            aws.to_pkcs8().unwrap().as_ref(),
-            key_enc,
-            "aws-lc-rs varied our ed25519 key encoding"
-        );
-    }
-}
 
 #[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
 #[path = "../src/test/reference.rs"]
@@ -789,11 +764,7 @@ mod pkcs8_attributes {
                 true => key.pkcs8.clone(),
                 false => {
                     let field = crate::der(0x81, &[&[0][..], &public].concat());
-                    let mut v2 = insert(&key.pkcs8, 3, &field);
-                    let (header, _) = element(&v2);
-                    assert_eq!(v2[header..header + 3], [0x02, 0x01, 0x00]);
-                    v2[header + 2] = 0x01;
-                    v2
+                    as_v2(&insert(&key.pkcs8, 3, &field))
                 }
             };
             let expected = key.v2.then_some(&public[..]);

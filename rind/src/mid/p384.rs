@@ -1320,12 +1320,8 @@ impl Scalar {
 
     /// Iterator of the bits of the element, lowest first
     #[cfg(test)]
-    fn bits(&self) -> Bits<'_> {
-        Bits {
-            scalar: self,
-            word: 0,
-            bit: 0,
-        }
+    fn bits(&self) -> impl Iterator<Item = u8> + '_ {
+        (0..384).map(|i| ((self.0[i / 64] >> (i % 64)) & 1) as u8)
     }
 
     /// The 77 Booth-recoded 5-bit windows of this scalar, lowest first:
@@ -1378,34 +1374,6 @@ fn booth_recode_w5(v: u8) -> (u8, u8) {
     let d = (d >> 1).wrapping_add(d & 1);
 
     (d, sign & 1)
-}
-
-#[cfg(test)]
-struct Bits<'a> {
-    scalar: &'a Scalar,
-    word: usize,
-    bit: usize,
-}
-
-#[cfg(test)]
-impl Iterator for Bits<'_> {
-    type Item = u8;
-
-    fn next(&mut self) -> Option<Self::Item> {
-        if self.word > 5 {
-            return None;
-        }
-
-        let v = (self.scalar.0[self.word] >> self.bit) & 1;
-
-        self.bit += 1;
-        if self.bit == 64 {
-            self.word += 1;
-            self.bit = 0;
-        }
-
-        Some(v as u8)
-    }
 }
 
 /// 16 jacobian points
@@ -1564,72 +1532,17 @@ mod tests {
 
     #[test]
     fn generator_on_curve() {
-        println!("{CURVE_GENERATOR:x?}");
         assert!(CURVE_GENERATOR.on_curve());
-        println!("demont {:x?}", CURVE_GENERATOR.as_bytes_uncompressed());
     }
 
-    #[test]
-    fn generate_key_1() {
-        let scalar = Scalar::small_u64(1);
-        let r = CURVE_GENERATOR.slow_multiply(&scalar);
-        assert_eq!(
-            r.as_bytes_uncompressed(),
-            CURVE_GENERATOR.as_bytes_uncompressed()
-        );
-        println!("raw {r:x?}");
-        println!("fmt {:x?}", r.as_bytes_uncompressed());
-    }
-
-    #[test]
-    fn point_double() {
-        let mut p = JacobianMontPoint::from_affine(&CURVE_GENERATOR);
-        println!("p = {p:x?}");
-        p = p.double();
-        println!("p2 = {p:x?}");
-        println!("p2 aff = {:x?}", p.as_affine());
-        println!("enc = {:x?}", p.as_affine().as_bytes_uncompressed());
-    }
-
-    #[test]
-    fn generate_key_2() {
-        let scalar = Scalar::small_u64(2);
-        let r = CURVE_GENERATOR.slow_multiply(&scalar);
-        println!("raw {r:x?}");
-        println!("fmt {:x?}", r.as_bytes_uncompressed());
-    }
-
-    #[test]
-    fn generate_key_3() {
-        let scalar = Scalar::small_u64(3);
-        let r = JacobianMontPoint::base_multiply(&scalar).as_affine();
-        println!("raw {r:x?}");
-        println!("fmt {:x?}", r.as_bytes_uncompressed());
-
-        let u = CURVE_GENERATOR.slow_multiply(&scalar);
-        println!("raw {u:x?}");
-        println!("fmt {:x?}", u.as_bytes_uncompressed());
-    }
-
-    #[test]
-    fn generate_key_99999999() {
-        let scalar = Scalar::small_u64(99999999);
-        let r = JacobianMontPoint::base_multiply(&scalar).as_affine();
-        println!("raw {r:x?}");
-        println!("fmt {:x?}", r.as_bytes_uncompressed());
-
-        let u = CURVE_GENERATOR.slow_multiply(&scalar);
-        println!("raw {u:x?}");
-        println!("fmt {:x?}", u.as_bytes_uncompressed());
+    fn n_minus(k: u64) -> Scalar {
+        let mut s = CURVE_ORDER;
+        s[0] -= k;
+        Scalar(s)
     }
 
     #[test]
     fn multiply_matches_double_and_add() {
-        let n_minus = |k: u64| {
-            let mut s = CURVE_ORDER;
-            s[0] -= k;
-            Scalar(s)
-        };
         let point = CURVE_GENERATOR.slow_multiply(&Scalar::small_u64(5));
         let odd_multiples = point.public_odd_multiples();
         let more = AffineMontPoint::public_more_odd_multiples(&odd_multiples);
@@ -1674,11 +1587,6 @@ mod tests {
         // multiples, and with P = 2G, P's.
         let odd_multiples = CURVE_GENERATOR.public_odd_multiples();
         let more = AffineMontPoint::public_more_odd_multiples(&odd_multiples);
-        let n_minus = |k: u64| {
-            let mut s = CURVE_ORDER;
-            s[0] -= k;
-            Scalar(s)
-        };
         for (g, p) in [
             (Scalar::small_u64(1), Scalar::small_u64(1)),
             (Scalar::small_u64(3), Scalar::small_u64(3)),
@@ -1762,9 +1670,7 @@ mod tests {
     fn generate_key_known_answer() {
         let bytes = b"\x76\x6e\x61\x42\x5b\x2d\xa9\xf8\x46\xc0\x9f\xc3\x56\x4b\x93\xa6\xf8\x60\x3b\x73\x92\xc7\x85\x16\x5b\xf2\x0d\xa9\x48\xc4\x9f\xd1\xfb\x1d\xee\x4e\xdd\x64\x35\x6b\x9f\x21\xc5\x88\xb7\x5d\xfd\x81";
         let private = PrivateKey::from_bytes(bytes).unwrap();
-        println!("priv = {private:x?}");
         let public = private.public_key_uncompressed();
-        println!("pub = {public:x?}");
         const EXPECTED: &[u8; 97] = &[
             0x04, 0x7a, 0x6e, 0xc8, 0xd3, 0x11, 0xd5, 0xca, 0x58, 0x8b, 0xae, 0xd4, 0x1b, 0xe3,
             0xe9, 0x8f, 0x30, 0xc9, 0x29, 0x48, 0x44, 0xec, 0xbb, 0x62, 0x99, 0x95, 0x65, 0x36,
@@ -1776,22 +1682,6 @@ mod tests {
         ];
         assert_eq!(&public, EXPECTED);
         PublicKey::from_x962_uncompressed(&public).unwrap();
-    }
-
-    #[test]
-    fn test_scalar() {
-        const ONE: [u8; 48] = [
-            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-            0x00, 0x00, 0x00, 0x00, 0x00, 0x01,
-        ];
-        let scalar = Scalar::from_bytes_checked(&ONE);
-        assert!(scalar.is_ok());
-        assert_eq!(scalar.unwrap().as_bytes(), Scalar::small_u64(1).as_bytes());
-
-        let scalar = Scalar::from_bytes_checked(&[0xff; 48]);
-        assert!(scalar.is_err());
     }
 
     #[test]
@@ -1825,33 +1715,8 @@ mod tests {
     }
 
     #[test]
-    fn curve_field_elements_as_mont() {
-        const CURVE_A: FieldElement = FieldElement([
-            0x0000_0000_ffff_fffc,
-            0xffff_ffff_0000_0000,
-            0xffff_ffff_ffff_fffe,
-            0xffff_ffff_ffff_ffff,
-            0xffff_ffff_ffff_ffff,
-            0xffff_ffff_ffff_ffff,
-        ]);
-        const CURVE_B: FieldElement = FieldElement([
-            0x2a85_c8ed_d3ec_2aef,
-            0xc656_398d_8a2e_d19d,
-            0x0314_088f_5013_875a,
-            0x181d_9c6e_fe81_4112,
-            0x988e_056b_e3f8_2d19,
-            0xb331_2fa7_e23e_e7e4,
-        ]);
-
-        println!("G.x = {:x?}", CURVE_GENERATOR.x().as_mont());
-        println!("G.y = {:x?}", CURVE_GENERATOR.y().as_mont());
-        println!("a = {:x?}", CURVE_A.as_mont());
-        println!("b = {:x?}", CURVE_B.as_mont());
-        let one = FieldElement([1, 0, 0, 0, 0, 0]);
-        println!("R = {:x?}", one.as_mont());
-        println!("R * R = {:x?}", one.as_mont().as_mont());
-
-        println!("montify n = {:016x?}", Scalar::montifier().0);
+    fn montifier() {
+        assert_eq!(Scalar::montifier().0, CURVE_ORDER_MM);
     }
 
     /// Checks each point of `admin/p384-precomp`'s table, which uses

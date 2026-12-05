@@ -8,7 +8,7 @@
 //! and message, and verifies under it.
 
 macro_rules! curve {
-    ($module:ident, $curve:ty, $field:ty, $sign:ident, $verify:ident, $ecdh:ident) => {
+    ($module:ident, $curve:ty, $field:ty, $algorithm:ident, $ecdh:ident) => {
         /// ECDSA on this curve.
         pub mod $module {
             /// The module path RustCrypto's curve crate puts its ECDSA types in.
@@ -76,7 +76,7 @@ macro_rules! curve {
                             _ => decode(bytes)?,
                         };
                         ::rind::ecdsa::PublicKey::new(
-                            &::rind::ecdsa::verify::$verify,
+                            &::rind::ecdsa::verify::$algorithm,
                             point.as_ref(),
                         )
                         .map(|key| Self { key })
@@ -197,7 +197,7 @@ macro_rules! curve {
                         )
                         .map_err(|_| Error::new())?;
                         let pair = ::rind::ecdsa::KeyPair::from_scalar_and_public_key(
-                            &::rind::ecdsa::sign::$sign,
+                            &::rind::ecdsa::sign::$algorithm,
                             &padded,
                             private.public_key().as_ref(),
                         )
@@ -301,7 +301,6 @@ curve!(
     ::p256::NistP256,
     ::p256::FieldBytes,
     P256_SHA256_FIXED,
-    P256_SHA256_FIXED,
     ECDH_P256
 );
 #[cfg(feature = "p384")]
@@ -310,7 +309,6 @@ curve!(
     ::p384::NistP384,
     ::p384::FieldBytes,
     P384_SHA384_FIXED,
-    P384_SHA384_FIXED,
     ECDH_P384
 );
 #[cfg(feature = "p521")]
@@ -318,7 +316,6 @@ curve!(
     p521,
     ::p521::NistP521,
     ::p521::FieldBytes,
-    P521_SHA512_FIXED,
     P521_SHA512_FIXED,
     ECDH_P521
 );
