@@ -154,7 +154,12 @@ enum Half {
 /// ARMv7-M's Cortex-M3 ends `umull` early and ARMv8-M Baseline has none,
 /// but their triples take the `arm` backend (`armv7_or_later`), which this
 /// Poly1305 is not part of.
-fn poly1305_half(arch: &str, target: &str, os: &str, enabled: &dyn Fn(&str) -> bool) -> Option<Half> {
+fn poly1305_half(
+    arch: &str,
+    target: &str,
+    os: &str,
+    enabled: &dyn Fn(&str) -> bool,
+) -> Option<Half> {
     match arch {
         "riscv32" if !enabled("m") => Some(Half::Soft),
         "arm" => {

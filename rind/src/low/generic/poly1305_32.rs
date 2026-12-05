@@ -315,7 +315,9 @@ fn add_s_split([w0, w1, w2, w3]: [u32; 4], [s0, s1, s2, s3]: [u32; 4]) -> [u8; 1
     let ([t4, t5, t6, t7], c) = add(w1, s1, c);
     let ([t8, t9, t10, t11], c) = add(w2, s2, c);
     let ([t12, t13, t14, t15], _) = add(w3, s3, c);
-    [t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15]
+    [
+        t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15,
+    ]
 }
 
 /// `word + s + carry` mod 2^32, as bytes, and its carry out. A closure would
@@ -445,7 +447,10 @@ fn reduce_split(h: [u32; 5], r: [u32; 5], s: [u32; 4]) -> [u32; 5] {
 #[inline(always)]
 fn carry(a: u32, b: u32, c: u32) -> (u32, u32) {
     let t = a.wrapping_add(c & MASK);
-    (t & MASK, (t >> 26).wrapping_add(c >> 26).wrapping_add(b << 2))
+    (
+        t & MASK,
+        (t >> 26).wrapping_add(c >> 26).wrapping_add(b << 2),
+    )
 }
 
 /// The sums of the low 28 bits of `h[i] * t[i] / 16` and of their high words,
@@ -534,7 +539,24 @@ fn times5(x: u32) -> u32 {
 /// 16 bytes as four little-endian words.
 #[inline(always)]
 fn le_words(bytes: [u8; 16]) -> [u32; 4] {
-    let [b0, b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, b13, b14, b15] = bytes;
+    let [
+        b0,
+        b1,
+        b2,
+        b3,
+        b4,
+        b5,
+        b6,
+        b7,
+        b8,
+        b9,
+        b10,
+        b11,
+        b12,
+        b13,
+        b14,
+        b15,
+    ] = bytes;
     [
         u32::from_le_bytes([b0, b1, b2, b3]),
         u32::from_le_bytes([b4, b5, b6, b7]),
