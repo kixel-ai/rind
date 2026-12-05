@@ -72,6 +72,11 @@ structure Lawful {G H Sc E : Type} (inst : high.oprf.Group G H Sc E) (S : Suite)
     inst.hash_to_scalar msg dst ⦃ r =>
       ∃ s, r = .Ok s ∧ ScRep (S.hashToScalar (msg.val.map (·.val)).flatten dst.val) s ⦄
   scRep_lt : ∀ n s, ScRep n s → n < S.order
+  /-- The group has prime order: a multiple of a hashed element or of the
+  generator is the identity only for a multiple of the order. -/
+  hashToGroup_nsmul : ∀ n msg dst, ¬S.isIdentity (S.hashToGroup msg dst) → n % S.order ≠ 0 →
+    ¬S.isIdentity (n • S.hashToGroup msg dst)
+  generator_nsmul : ∀ n, n % S.order ≠ 0 → ¬S.isIdentity (n • S.generator)
   is_zero : ∀ n s, ScRep n s → inst.is_zero s ⦃ b => b = decide (n = 0) ⦄
   invert : ∀ n s, ScRep n s → n ≠ 0 → inst.invert s ⦃ t => ScRep (S.inverse n) t ⦄
   neg : ∀ n s, ScRep n s → inst.neg s ⦃ t => ScRep ((S.order - n) % S.order) t ⦄
@@ -1314,6 +1319,541 @@ theorem verify_spec (L : Lawful inst S) (pub : high.oprf.voprf.Public G H Sc E) 
   · have hp2 : ¬ proof.length = 2 * L.scalarLen.val := by omega
     simp [hp1, hp2, core.option.Option.ok_or, core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+
+end
+
+section
+variable {G H Sc E : Type} {inst : high.oprf.Group G H Sc E} {S : Suite}
+
+/-! ## The VOPRF's server and client -/
+
+theorem flatten_chunks (n : Nat) : ∀ k (l : List U8), l.length = k * n → (chunks n k l).flatten = l
+  | 0, l, h => by simp only [Nat.zero_mul, List.length_eq_zero_iff] at h; subst h; rfl
+  | k + 1, l, h => by
+    simp only [chunks, List.flatten_cons]
+    rw [flatten_chunks n k (l.drop n) (by simp only [List.length_drop, h, Nat.succ_mul]; omega),
+      List.take_append_drop]
+
+theorem mapM_serialize (L : Lawful inst S) : ∀ (l : List (List U8)) (Ps : List S.E),
+    l.mapM S.deserialize = some Ps → Ps.map S.serialize = l
+  | [], Ps, h => by simp at h; subst h; rfl
+  | b :: l, Ps, h => by
+    rw [List.mapM_cons] at h
+    rcases hb : S.deserialize b with _ | P
+    · simp [hb] at h
+    · rcases hl : l.mapM S.deserialize with _ | Qs
+      · simp [hb, hl] at h
+      · simp only [hb, hl, Option.bind_eq_bind, Option.bind_some, Option.pure_def, Option.some.injEq] at h
+        subst h
+        rw [List.map_cons, (L.deserialize_serialize b P hb).1, mapM_serialize L l Qs hl]
+
+theorem mapM_length {α β : Type} (f : α → Option β) : ∀ (l : List α) (r : List β),
+    l.mapM f = some r → r.length = l.length
+  | [], r, h => by simp at h; subst h; rfl
+  | a :: l, r, h => by
+    rw [List.mapM_cons] at h
+    rcases hfa : f a with _ | b
+    · simp [hfa] at h
+    · rcases hl : l.mapM f with _ | r'
+      · simp [hfa, hl] at h
+      · simp only [hfa, hl, Option.bind_eq_bind, Option.bind_some, Option.pure_def, Option.some.injEq] at h
+        subst h
+        simp [mapM_length f l r' hl]
+
+theorem extend_u8_spec (v : alloc.vec.Vec U8) (s : Slice U8) (h : v.length + s.length ≤ Usize.max) :
+    alloc.vec.Vec.extend_from_slice core.clone.CloneU8 v s ⦃ v' => v'.val = v.val ++ s.val ⦄ := by
+  unfold alloc.vec.Vec.extend_from_slice
+  rw [dite_eq_left h]
+  apply WP.spec_bind (List.clone_spec (clone := core.clone.Clone.clone core.clone.CloneU8) fun _ _ => rfl)
+  rintro s' ⟨hs', -⟩
+  exact (WP.spec_ok _).2 (by rw [alloc.vec.Vec.from_val, hs'])
+
+theorem bytes_clone_spec {N : Usize} (b : high.oprf.Bytes N) :
+    high.oprf.Bytes.Insts.CoreCloneClone.clone b ⦃ b' => b' = b ⦄ := by
+  unfold high.oprf.Bytes.Insts.CoreCloneClone.clone
+  step with core.array.CloneArray.clone_spec core.clone.CloneU8 b.bytes (fun _ _ => rfl) as ⟨a, ha⟩
+  subst ha
+  simp [lift, core.clone.impls.CloneUsize.clone]
+
+/-- `Public::of`: the public key `n G`, as an element and encoded, for a
+private key `n` other than zero. -/
+theorem public_of_spec (L : Lawful inst S) (k : Sc) (n : Nat) (hk : L.ScRep n k) (hn : n ≠ 0) :
+    high.oprf.voprf.Public.of inst k ⦃ r => ∃ pub, r = .Ok pub ∧ L.Rep (n • S.generator) pub.element ∧
+      Holds pub.bytes (S.serialize (n • S.generator)) ⦄ := by
+  have hid := L.generator_nsmul n (by rw [Nat.mod_eq_of_lt (L.scRep_lt n k hk)]; exact hn)
+  unfold high.oprf.voprf.Public.of
+  step with L.mul_base n k hk as ⟨e, he⟩
+  step with encode_spec L _ e he as ⟨b, hb⟩
+  simp only [low.ct.into_public, bind_ok]
+  step with as_ref_spec b _ hb as ⟨s, hs⟩
+  step with L.public_representative _ e s he hs hid as ⟨r, e', hr, he'⟩
+  subst hr
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, WP.spec_ok]
+  exact ⟨_, rfl, he', hb⟩
+
+/-- `blind_evaluate_with`'s loop: the encodings of the key's multiple of
+each blinded element, appended to those before. -/
+theorem blind_evaluate_with_loop_spec (L : Lawful inst S) (key : high.oprf.Key G H Sc E) (kn : Nat)
+    (hk : L.ScRep kn key.k) (blinded : Slice E) (Cs : List S.E) (hC : List.Forall₂ L.Rep Cs blinded.val)
+    (hcap : blinded.val.length * L.elementLen.val ≤ Usize.max) (i : Nat) (hi : i ≤ blinded.val.length)
+    (encoded : alloc.vec.Vec U8) (he : encoded.val = ((Cs.take i).map fun C => S.serialize (kn • C)).flatten) :
+    high.oprf.voprf.Key.blind_evaluate_with_loop inst ⟨blinded, i⟩ key encoded ⦃ r =>
+      r.1 = key ∧ r.2.val = (Cs.map fun C => S.serialize (kn • C)).flatten ⦄ := by
+  have hCl : Cs.length = blinded.val.length := hC.length_eq
+  unfold high.oprf.voprf.Key.blind_evaluate_with_loop
+  apply loop.spec_decr_nat (fun x => blinded.val.length - x.1.i)
+    (fun x => x.1.slice = blinded ∧ x.1.i ≤ blinded.val.length ∧
+      x.2.val = ((Cs.take x.1.i).map fun C => S.serialize (kn • C)).flatten)
+  · rintro ⟨it, enc⟩ ⟨hsl, hil, henc⟩
+    simp only at hsl hil henc ⊢
+    subst hsl
+    unfold high.oprf.voprf.Key.blind_evaluate_with_loop.body
+    by_cases hlt : it.i < it.slice.val.length
+    · rw [slice_next_some it hlt]
+      simp only [bind_ok]
+      have hrep := (List.forall₂_iff_get.mp hC).2 it.i (by omega) hlt
+      simp only [List.get_eq_getElem] at hrep
+      step with L.mul _ _ kn key.k hrep hk as ⟨e', he'⟩
+      step with encode_spec L _ e' he' as ⟨b, hb⟩
+      simp only [low.ct.into_public, bind_ok]
+      step with as_ref_spec b _ hb as ⟨s, hs⟩
+      have hser : ∀ x ∈ (Cs.take it.i).map (fun C => S.serialize (kn • C)), x.length = L.elementLen.val := by
+        intro x hx
+        obtain ⟨C, -, rfl⟩ := List.mem_map.mp hx
+        exact L.serialize_len _
+      have hencl : enc.val.length = it.i * L.elementLen.val := by
+        rw [henc, flatten_length _ _ hser, List.length_map, List.length_take, Nat.min_eq_left (by omega)]
+      have hsl : s.val.length = L.elementLen.val := by rw [hs, L.serialize_len]
+      have hroom : enc.length + s.length ≤ Usize.max := by
+        have : (it.i + 1) * L.elementLen.val ≤ it.slice.val.length * L.elementLen.val :=
+          Nat.mul_le_mul_right _ (by omega)
+        simp only [alloc.vec.Vec.length, Slice.length, hencl, hsl]
+        rw [Nat.succ_mul] at this
+        omega
+      step with extend_u8_spec enc s hroom as ⟨enc', henc'⟩
+      refine ⟨by omega, ?_, by omega⟩
+      rw [henc', henc, hs, List.take_succ_eq_append_getElem (by omega), List.map_append, List.flatten_append]
+      simp
+    · rw [slice_next_none it (by omega)]
+      simp only [bind_ok, uncurry_apply_pair, WP.spec_ok]
+      refine ⟨trivial, ?_⟩
+      rw [henc, show it.i = Cs.length by omega, List.take_length]
+  · exact ⟨rfl, hi, he⟩
+
+/-- `blind_evaluate_with`: `BlindEvaluate` over the batch of encoded blinded
+elements, with the nonce `rn`. -/
+theorem blind_evaluate_with_spec (L : Lawful inst S) (key : high.oprf.Key G H Sc E) (kn : Nat)
+    (hk : L.ScRep kn key.k) (pub : high.oprf.voprf.Public G H Sc E) (B : S.E)
+    (hB : Holds pub.bytes (S.serialize B)) (bytes : Slice U8) (r : Sc) (rn : Nat) (hr : L.ScRep rn r) :
+    high.oprf.voprf.Key.blind_evaluate_with inst key pub bytes r ⦃ res =>
+      if bytes.length = 0 ∨ bytes.length % L.elementLen.val ≠ 0 ∨
+          65536 < bytes.length / L.elementLen.val then res = .Err .WrongLength
+      else match S.blindEvaluateBatch kn B (chunks L.elementLen.val (bytes.length / L.elementLen.val) bytes.val)
+          rn with
+        | some (ev, proof) => ∃ e p, res = .Ok (e, p) ∧ e.val = ev.flatten ∧ Holds p proof
+        | none => ∃ e, res = .Err e ⦄ := by
+  have hn0 := L.elementLen_pos
+  unfold high.oprf.voprf.Key.blind_evaluate_with
+  step with decode_batch_spec L bytes as ⟨r1, hr1⟩
+  by_cases hbad : bytes.length = 0 ∨ bytes.length % L.elementLen.val ≠ 0 ∨
+      65536 < bytes.length / L.elementLen.val
+  · simp only [if_pos hbad] at hr1 ⊢
+    subst hr1
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+  · simp only [if_neg hbad] at hr1 ⊢
+    simp only [not_or, not_lt, ne_eq, not_not] at hbad
+    obtain ⟨h0, hmod, hcnt⟩ := hbad
+    unfold Suite.blindEvaluateBatch
+    revert hr1
+    rcases hd : (chunks L.elementLen.val (bytes.length / L.elementLen.val) bytes.val).mapM S.deserialize
+      with _ | Cs
+    · rintro ⟨kfe, rfl⟩
+      simp [core.result.Result.Insts.CoreOpsTry.branch,
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+    · rintro ⟨es, rfl, hes⟩
+      have hCl : Cs.length = bytes.length / L.elementLen.val := by
+        rw [← chunks_length L.elementLen.val (bytes.length / L.elementLen.val) bytes.val]
+        exact mapM_length _ _ _ hd
+      have hbl : bytes.length = Cs.length * L.elementLen.val := by
+        rw [hCl]; exact (Nat.div_mul_cancel (Nat.dvd_of_mod_eq_zero hmod)).symm
+      have hbb : bytes.val = (Cs.map S.serialize).flatten := by
+        rw [mapM_serialize L _ _ hd, flatten_chunks _ _ _ (by rw [← hCl]; exact hbl)]
+      have hesl : es.val.length = Cs.length := hes.length_eq.symm
+      simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, Option.bind_some,
+        SharedAVec.Insts.CoreIterTraitsCollectIntoIteratorSharedATIter.into_iter, core.slice.Slice.iter]
+      step with blind_evaluate_with_loop_spec L key kn hk (alloc.vec.Vec.deref es) Cs
+        (by simpa [alloc.vec.Vec.deref] using hes)
+        (by have := bytes.property; simp only [alloc.vec.Vec.deref, Slice.from_val]; rw [hesl]
+            simp only [Slice.length] at hbl; omega)
+        0 (by omega) (alloc.vec.Vec.with_capacity U8 (Slice.len bytes))
+        (by simp [alloc.vec.Vec.with_capacity, alloc.vec.Vec.new]) as ⟨self1, enc1, hp1, hp2⟩
+      subst self1
+      step with prove_spec L key.k kn hk pub B hB (alloc.vec.Vec.deref es) Cs
+        (by simpa [alloc.vec.Vec.deref] using hes) (by omega) bytes
+        (alloc.vec.Vec.deref enc1) hbb (by simpa [alloc.vec.Vec.deref] using hp2) r rn hr as ⟨res, hres1, hres2⟩
+      by_cases hM : S.isIdentity (S.composite (S.compositeWeights (S.serialize B) (Cs.map S.serialize)
+          (Cs.map fun C => S.serialize (kn • C))) Cs)
+      · rw [hres1 hM]
+        simp [hM, core.result.Result.Insts.CoreOpsTry.branch,
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+      · obtain ⟨proof, rfl, hproof⟩ := hres2 hM
+        simp only [hM, ↓reduceIte, core.result.Result.Insts.CoreOpsTry.branch, bind_ok, WP.spec_ok]
+        exact ⟨enc1, proof, rfl, hp2, hproof⟩
+
+/-- A VOPRF client's state holds the blind `b`, not zero, and has hashed the
+input's length and the input; it keeps the blinded element `C` as an element
+and encoded. -/
+def VHolds (L : Lawful inst S) (vs : high.oprf.voprf.VerifiableState G H Sc E) (input : List U8) (b : Nat)
+    (C : S.E) : Prop :=
+  L.ScRep b vs.state.blind ∧ b ≠ 0 ∧ L.Absorbed (framed input) vs.state.hash ∧ input.length ≤ 65534 ∧
+    L.Rep C vs.blinded ∧ Holds vs.encoded (S.serialize C)
+
+/-- `VerifiableState::new`: `Blind(input)` in the VOPRF mode, with the
+blind `b`. -/
+theorem verifiable_state_new_spec (L : Lawful inst S) (input : Slice U8) (blind : Sc) (b : Nat)
+    (hb : L.ScRep b blind) (hb0 : b ≠ 0) :
+    high.oprf.voprf.VerifiableState.new inst input blind ⦃ r =>
+      if input.length ≤ 65534 then
+        match S.blind (modeByte .Voprf) input.val b with
+        | some P => ∃ vs enc, r = .Ok (vs, enc) ∧ VHolds L vs input.val b P ∧ Holds enc (S.serialize P)
+        | none => r = .Err (.KeyRejected .SmallOrder)
+      else r = .Err .WrongLength ⦄ := by
+  unfold high.oprf.voprf.VerifiableState.new
+  step with blind_spec L .Voprf input blind b hb as ⟨r1, hr1⟩
+  by_cases hi : input.length ≤ 65534
+  · simp only [hi, ↓reduceIte] at hr1 ⊢
+    revert hr1
+    unfold Suite.blind
+    by_cases hX : S.isIdentity (S.hashToGroup input.val (S.hashToGroupDst (modeByte .Voprf)))
+    · simp only [hX, ↓reduceIte]
+      intro hr1
+      subst hr1
+      simp [core.result.Result.Insts.CoreOpsTry.branch,
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+    · simp only [hX, ↓reduceIte]
+      rintro ⟨st, e, enc, rfl, he, henc, hbl, hab⟩
+      simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, uncurry_apply_pair]
+      step with as_ref_spec enc _ henc as ⟨s, hs⟩
+      step with L.public_representative _ e s he hs
+        (L.hashToGroup_nsmul b _ _ hX (by rw [Nat.mod_eq_of_lt (L.scRep_lt b blind hb)]; exact hb0))
+        as ⟨r, e', hr, he'⟩
+      subst hr
+      simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+      step with bytes_clone_spec enc as ⟨enc', henc'⟩
+      subst henc'
+      exact ⟨_, enc', rfl, ⟨hbl ▸ hb, hb0, hab, hi, he', henc⟩, henc⟩
+  · simp only [hi, ↓reduceIte] at hr1 ⊢
+    subst hr1
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+
+/-- `finalize_batch`'s first loop: each blind's blinded element and its
+encoding, for blinds all of the suite. -/
+theorem finalize_batch_loop0_spec (L : Lawful inst S)
+    (pk : high.oprf.Pick high.oprf.voprf.BlindInner (high.oprf.voprf.VerifiableState G H Sc E))
+    (blinds : Slice high.oprf.voprf.Blind) (states : List (high.oprf.voprf.VerifiableState G H Sc E))
+    (hpick : List.Forall₂ (fun bl st => pk.pick bl = ok (some st)) blinds.val states) (C : List S.E)
+    (hC : List.Forall₂ (fun st P => L.Rep P st.blinded ∧ Holds st.encoded (S.serialize P)) states C)
+    (hcap : blinds.val.length * L.elementLen.val ≤ Usize.max) (i : Nat) (hi : i ≤ blinds.val.length)
+    (bl : alloc.vec.Vec E) (bb : alloc.vec.Vec U8) (hbl : bl.val = (states.take i).map (·.blinded))
+    (hbb : bb.val = ((C.take i).map S.serialize).flatten) :
+    high.oprf.voprf.finalize_batch_loop0 pk ⟨blinds, i⟩ bl bb ⦃ r =>
+      r.1.val = states.map (·.blinded) ∧ r.2.val = (C.map S.serialize).flatten ⦄ := by
+  have hsl : states.length = blinds.val.length := hpick.length_eq.symm
+  have hCl : C.length = states.length := hC.length_eq.symm
+  unfold high.oprf.voprf.finalize_batch_loop0
+  apply loop.spec_decr_nat (fun x => blinds.val.length - x.1.i)
+    (fun x => x.1.slice = blinds ∧ x.1.i ≤ blinds.val.length ∧
+      x.2.1.val = (states.take x.1.i).map (·.blinded) ∧ x.2.2.val = ((C.take x.1.i).map S.serialize).flatten)
+  · rintro ⟨it, bl1, bb1⟩ ⟨hs, hil, hbl1, hbb1⟩
+    simp only at hs hil hbl1 hbb1 ⊢
+    subst hs
+    unfold high.oprf.voprf.finalize_batch_loop0.body
+    by_cases hlt : it.i < it.slice.val.length
+    · rw [slice_next_some it hlt]
+      simp only [bind_ok, uncurry_apply_pair]
+      have hp := (List.forall₂_iff_get.mp hpick).2 it.i hlt (by omega)
+      have hc := (List.forall₂_iff_get.mp hC).2 it.i (by omega) (by omega)
+      simp only [List.get_eq_getElem] at hp hc
+      rw [hp]
+      simp only [bind_ok]
+      have hser : ∀ x ∈ (C.take it.i).map S.serialize, x.length = L.elementLen.val := by
+        intro x hx
+        obtain ⟨P, -, rfl⟩ := List.mem_map.mp hx
+        exact L.serialize_len _
+      have hbbl : bb1.val.length = it.i * L.elementLen.val := by
+        rw [hbb1, flatten_length _ _ hser, List.length_map, List.length_take, Nat.min_eq_left (by omega)]
+      have hbll : bl1.val.length = it.i := by
+        rw [hbl1, List.length_map, List.length_take, Nat.min_eq_left (by omega)]
+      step with alloc.vec.Vec.push_spec bl1 _ (by have := it.slice.property; omega)
+        as ⟨bl2, hbl2⟩
+      step with as_ref_spec _ _ hc.2 as ⟨s, hs⟩
+      have hroom : bb1.length + s.length ≤ Usize.max := by
+        have : (it.i + 1) * L.elementLen.val ≤ it.slice.val.length * L.elementLen.val :=
+          Nat.mul_le_mul_right _ (by omega)
+        simp only [alloc.vec.Vec.length, Slice.length, hbbl, hs, L.serialize_len]
+        rw [Nat.succ_mul] at this
+        omega
+      step with extend_u8_spec bb1 s hroom as ⟨bb2, hbb2⟩
+      refine ⟨by omega, ?_, ?_, by omega⟩
+      · rw [hbl2, hbl1, List.take_succ_eq_append_getElem (by omega), List.map_append]
+        simp
+      · rw [hbb2, hbb1, hs, List.take_succ_eq_append_getElem (by omega), List.map_append, List.flatten_append]
+        simp
+    · rw [slice_next_none it (by omega)]
+      simp only [bind_ok, uncurry_apply_pair, WP.spec_ok]
+      have hie : it.i = states.length := by omega
+      refine ⟨?_, ?_⟩
+      · rw [hbl1, hie, List.take_length]
+      · rw [hbb1, hie, ← hCl, List.take_length]
+  · exact ⟨rfl, hi, hbl, hbb⟩
+
+/-- `finalize_batch`'s second loop: `Finalize` of each blind with its
+evaluated element. -/
+theorem finalize_batch_loop1_spec (L : Lawful inst S)
+    (pk : high.oprf.Pick high.oprf.voprf.BlindInner (high.oprf.voprf.VerifiableState G H Sc E))
+    (blinds : Slice high.oprf.voprf.Blind) (states : List (high.oprf.voprf.VerifiableState G H Sc E))
+    (hpick : List.Forall₂ (fun bl st => pk.pick bl = ok (some st)) blinds.val states)
+    (reqs : List (List U8 × Nat))
+    (hst : List.Forall₂ (fun st (x : List U8 × Nat) => L.ScRep x.2 st.state.blind ∧ x.2 ≠ 0 ∧
+      L.Absorbed (framed x.1) st.state.hash ∧ x.1.length ≤ 65534) states reqs)
+    (ev : Slice E) (D : List S.E) (hD : List.Forall₂ L.Rep D ev.val) (hDl : D.length = states.length)
+    (i : Nat) (hi : i ≤ states.length) (out : alloc.vec.Vec high.oprf.Output)
+    (hout : List.Forall₂ (fun o l => Holds o l) out.val
+      (((reqs.zip D).map fun x => S.finalize x.1.1 x.1.2 x.2).take i)) :
+    high.oprf.voprf.finalize_batch_loop1 inst pk ⟨⟨blinds, i⟩, ⟨ev, i⟩⟩ out ⦃ r =>
+      List.Forall₂ (fun o l => Holds o l) r.val ((reqs.zip D).map fun x => S.finalize x.1.1 x.1.2 x.2) ⦄ := by
+  have hsl : states.length = blinds.val.length := hpick.length_eq.symm
+  have hrl : reqs.length = states.length := hst.length_eq.symm
+  have hevl : ev.val.length = states.length := by rw [← hD.length_eq, hDl]
+  unfold high.oprf.voprf.finalize_batch_loop1
+  apply loop.spec_decr_nat (fun x => states.length - x.1.fst.i)
+    (fun x => x.1.fst.slice = blinds ∧ x.1.snd.slice = ev ∧ x.1.snd.i = x.1.fst.i ∧ x.1.fst.i ≤ states.length ∧
+      List.Forall₂ (fun o l => Holds o l) x.2.val
+        (((reqs.zip D).map fun x => S.finalize x.1.1 x.1.2 x.2).take x.1.fst.i))
+  · rintro ⟨⟨⟨sa, j⟩, ⟨sb, j'⟩⟩, out1⟩ ⟨h1, h2, h3, hj, hout1⟩
+    simp only at h1 h2 h3 hj hout1 ⊢
+    subst sa sb j'
+    unfold high.oprf.voprf.finalize_batch_loop1.body
+    simp only [core.iter.adapters.zip.Zip.Insts.CoreIterTraitsIteratorIteratorPair.next]
+    by_cases hlt : j < states.length
+    · rw [slice_next_some ⟨blinds, j⟩ (by simp only; omega), bind_ok,
+        slice_next_some ⟨ev, j⟩ (by simp only; omega)]
+      simp only [bind_ok, uncurry_apply_pair]
+      have hp := (List.forall₂_iff_get.mp hpick).2 j (by omega) (by omega)
+      have hs := (List.forall₂_iff_get.mp hst).2 j (by omega) (by omega)
+      have hd := (List.forall₂_iff_get.mp hD).2 j (by omega) (by omega)
+      simp only [List.get_eq_getElem] at hp hs hd
+      rw [hp]
+      simp only [bind_ok]
+      obtain ⟨hb, hb0, ha, hin⟩ := hs
+      step with finalize_spec L _ _ _ hb hb0 ha hin _ _ hd as ⟨o, ho⟩
+      step with alloc.vec.Vec.push_spec out1 o (by
+        have := blinds.property; have := hout1.length_eq
+        simp only [List.length_take, List.length_map, List.length_zip] at this; omega) as ⟨out2, hout2⟩
+      refine ⟨by omega, ?_, by omega⟩
+      rw [hout2, List.take_succ_eq_append_getElem (by simp; omega)]
+      exact List.rel_append hout1 (List.Forall₂.cons (by simpa using ho) List.Forall₂.nil)
+    · rw [slice_next_none ⟨blinds, j⟩ (by simp only; omega), bind_ok]
+      simp only [uncurry_apply_pair, bind_ok, WP.spec_ok]
+      have hje : j = states.length := by omega
+      rw [hje, List.take_of_length_le (by simp; omega)] at hout1
+      exact hout1
+  · exact ⟨rfl, rfl, rfl, hi, hout⟩
+
+/-- `finalize_batch`, for blinds all of the suite, each holding a request's
+input and blind and its blinded element, whose encodings fit in memory:
+`Finalize` over the batch, of the encoded evaluated elements and the encoded
+proof. -/
+theorem finalize_batch_spec (L : Lawful inst S)
+    (pk : high.oprf.Pick high.oprf.voprf.BlindInner (high.oprf.voprf.VerifiableState G H Sc E))
+    (blinds : Slice high.oprf.voprf.Blind) (states : List (high.oprf.voprf.VerifiableState G H Sc E))
+    (hpick : List.Forall₂ (fun bl st => pk.pick bl = ok (some st)) blinds.val states)
+    (reqs : List ((List U8 × Nat) × S.E))
+    (hst : List.Forall₂ (fun st (x : (List U8 × Nat) × S.E) => VHolds L st x.1.1 x.1.2 x.2) states reqs)
+    (hcap : blinds.val.length * L.elementLen.val ≤ Usize.max)
+    (pub : high.oprf.voprf.Public G H Sc E) (B : S.E) (hBe : L.Rep B pub.element)
+    (hB : Holds pub.bytes (S.serialize B)) (evaluated proof : Slice U8) :
+    high.oprf.voprf.finalize_batch inst pk blinds evaluated proof pub ⦃ r =>
+      match (if evaluated.length = reqs.length * L.elementLen.val ∧ reqs.length ≠ 0 ∧ reqs.length ≤ 65536 ∧
+          proof.length = 2 * L.scalarLen.val then
+          (S.deserializeScalar (proof.val.take L.scalarLen.val)).bind fun c =>
+          (S.deserializeScalar (proof.val.drop L.scalarLen.val)).bind fun s =>
+          S.finalizeBatch B (reqs.map (·.1)) (reqs.map (·.2)) (chunks L.elementLen.val reqs.length evaluated.val) c s
+        else none) with
+      | some outs => ∃ v, r = .Ok v ∧ List.Forall₂ (fun o l => Holds o l) v.val outs
+      | none => ∃ e, r = .Err e ⦄ := by
+  have hn0 := L.elementLen_pos
+  have hsl : states.length = blinds.val.length := hpick.length_eq.symm
+  have hrl : reqs.length = states.length := hst.length_eq.symm
+  have hC : List.Forall₂ (fun st P => L.Rep P st.blinded ∧ Holds st.encoded (S.serialize P)) states
+      (reqs.map (·.2)) :=
+    List.forall₂_map_right_iff.mpr (hst.imp fun _ _ h => ⟨h.2.2.2.2.1, h.2.2.2.2.2⟩)
+  have hreq : List.Forall₂ (fun st (x : List U8 × Nat) => L.ScRep x.2 st.state.blind ∧ x.2 ≠ 0 ∧
+      L.Absorbed (framed x.1) st.state.hash ∧ x.1.length ≤ 65534) states (reqs.map (·.1)) :=
+    List.forall₂_map_right_iff.mpr (hst.imp fun _ _ h => ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1⟩)
+  have hCrep : List.Forall₂ L.Rep (reqs.map (·.2)) (states.map (·.blinded)) :=
+    List.forall₂_map_right_iff.mpr (List.forall₂_map_left_iff.mpr (hst.flip.imp fun _ _ h => h.2.2.2.2.1))
+  generalize hsp : (if evaluated.length = reqs.length * L.elementLen.val ∧ reqs.length ≠ 0 ∧
+      reqs.length ≤ 65536 ∧ proof.length = 2 * L.scalarLen.val then
+      (S.deserializeScalar (proof.val.take L.scalarLen.val)).bind fun c =>
+      (S.deserializeScalar (proof.val.drop L.scalarLen.val)).bind fun s =>
+      S.finalizeBatch B (reqs.map (·.1)) (reqs.map (·.2)) (chunks L.elementLen.val reqs.length evaluated.val) c s
+    else none) = sp
+  unfold high.oprf.voprf.finalize_batch
+  simp only [SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter, bind_ok]
+  step with finalize_batch_loop0_spec L pk blinds states hpick (reqs.map (·.2)) hC hcap 0 (by omega)
+    (alloc.vec.Vec.with_capacity E (Slice.len blinds)) (alloc.vec.Vec.with_capacity U8 (Slice.len evaluated))
+    (by simp [alloc.vec.Vec.with_capacity, alloc.vec.Vec.new])
+    (by simp [alloc.vec.Vec.with_capacity, alloc.vec.Vec.new]) as ⟨bl1, bb1, hp1, hp2⟩
+  have hne : (alloc.vec.Vec.len bl1 != Slice.len blinds) = false := by
+    simp only [bne_eq_false_iff_eq]
+    apply UScalar.eq_of_val_eq
+    simp [alloc.vec.Vec.len, Slice.len_val, hp1, hsl]
+  simp only [hne, Bool.false_eq_true, ↓reduceIte, L.elementLen_ok, bind_ok]
+  have hmul := Usize.checked_mul_bv_spec (Slice.len blinds) L.elementLen
+  by_cases hlen : evaluated.length = reqs.length * L.elementLen.val
+  · have ho : Usize.checked_mul (Slice.len blinds) L.elementLen = some (Slice.len evaluated) := by
+      revert hmul
+      rcases Usize.checked_mul (Slice.len blinds) L.elementLen with _ | z
+      · intro h
+        have := evaluated.property
+        simp only [Slice.len_val, Slice.length] at h hlen
+        rw [← hsl, ← hrl] at h
+        omega
+      · rintro ⟨-, hz, -⟩
+        congr 1
+        apply UScalar.eq_of_val_eq
+        simp only [Slice.len_val, Slice.length] at hz hlen ⊢
+        rw [hz, hlen, hrl, hsl]
+    simp only [lift, ho, bind_ok, core.cmp.PartialEq.ne.trait_default, core.cmp.PartialEq.ne.default,
+      core.option.Option.Insts.CoreCmpPartialEqOption.eq, liftFun2, core.cmp.impls.PartialEqUsize.eq,
+      decide_true]
+    simp only [bind_tc_ok, not_true_eq_false, decide_false, bind_ok]
+    rw [show ∀ {α : Type} (t e : α) (d : Decidable (false = true)), @ite α (false = true) d t e = e from
+      fun t e d => @if_neg _ d Bool.false_ne_true _ t e]
+    step with decode_batch_spec L evaluated as ⟨r1, hr1⟩
+    have hdiv : evaluated.length / L.elementLen.val = reqs.length := by rw [hlen, Nat.mul_div_cancel _ hn0]
+    rw [hdiv] at hr1
+    by_cases hbad : reqs.length = 0 ∨ 65536 < reqs.length
+    · have hb' : evaluated.length = 0 ∨ evaluated.length % L.elementLen.val ≠ 0 ∨ 65536 < reqs.length := by
+        rcases hbad with h | h
+        · left; rw [hlen, h, Nat.zero_mul]
+        · right; right; exact h
+      rw [if_pos hb'] at hr1
+      subst hr1
+      have hnc : ¬(evaluated.length = reqs.length * L.elementLen.val ∧ reqs.length ≠ 0 ∧ reqs.length ≤ 65536 ∧
+          proof.length = 2 * L.scalarLen.val) := by omega
+      rw [if_neg hnc] at hsp
+      subst hsp
+      simp [core.result.Result.Insts.CoreOpsTry.branch,
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+    · have hb' : ¬(evaluated.length = 0 ∨ evaluated.length % L.elementLen.val ≠ 0 ∨ 65536 < reqs.length) := by
+        have hpos : 0 < reqs.length * L.elementLen.val := Nat.mul_pos (by omega) hn0
+        rw [hlen, Nat.mul_mod_left]; omega
+      rw [if_neg hb'] at hr1
+      revert hr1
+      rcases hd : (chunks L.elementLen.val reqs.length evaluated.val).mapM S.deserialize with _ | D
+      · rintro ⟨kfe, rfl⟩
+        have hnone : sp = none := by
+          rw [← hsp]
+          split_ifs
+          · simp only [Suite.finalizeBatch, hd, Option.bind_none]
+            cases S.deserializeScalar (proof.val.take L.scalarLen.val) <;>
+              cases S.deserializeScalar (proof.val.drop L.scalarLen.val) <;> rfl
+          · rfl
+        subst hnone
+        simp [core.result.Result.Insts.CoreOpsTry.branch,
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+      · rintro ⟨es, rfl, hes⟩
+        have hDl : D.length = reqs.length := by rw [mapM_length _ _ _ hd, chunks_length]
+        have hDs : D.map S.serialize = chunks L.elementLen.val reqs.length evaluated.val := mapM_serialize L _ _ hd
+        have heb : evaluated.val = (D.map S.serialize).flatten := by
+          rw [hDs, flatten_chunks _ _ _ (by simpa [Slice.length] using hlen)]
+        simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+        step with verify_spec L pub B hBe hB (alloc.vec.Vec.deref bl1) (alloc.vec.Vec.deref es) (reqs.map (·.2)) D
+          (by simpa [alloc.vec.Vec.deref, hp1] using hCrep) (by simpa [alloc.vec.Vec.deref] using hes)
+          (by simp [hDl]) (by simp; omega) (alloc.vec.Vec.deref bb1) evaluated
+          (by simpa [alloc.vec.Vec.deref] using hp2) heb proof as ⟨r2, hr2⟩
+        rw [hDs] at hr2
+        by_cases hp : proof.length = 2 * L.scalarLen.val
+        · rw [if_pos hp] at hr2
+          have hcond : evaluated.length = reqs.length * L.elementLen.val ∧ reqs.length ≠ 0 ∧
+              reqs.length ≤ 65536 ∧ proof.length = 2 * L.scalarLen.val := ⟨hlen, by omega, by omega, hp⟩
+          rw [if_pos hcond] at hsp
+          rcases hc : S.deserializeScalar (proof.val.take L.scalarLen.val) with _ | c
+          · rw [hc] at hsp hr2
+            simp only [Option.bind_none] at hsp hr2
+            subst hsp hr2
+            simp [core.result.Result.Insts.CoreOpsTry.branch,
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+          · rcases hs : S.deserializeScalar (proof.val.drop L.scalarLen.val) with _ | s
+            · rw [hc, hs] at hsp hr2
+              simp only [Option.bind_some, Option.bind_none, Option.map_none] at hsp hr2
+              subst hsp hr2
+              simp [core.result.Result.Insts.CoreOpsTry.branch,
+                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+            · rw [hc, hs] at hsp hr2
+              simp only [Option.bind_some, Option.map_some] at hsp hr2
+              unfold Suite.finalizeBatch at hsp
+              rw [hd, Option.bind_some] at hsp
+              by_cases hV : S.verifyProof B (reqs.map (·.2)) D ((reqs.map (·.2)).map S.serialize)
+                  (chunks L.elementLen.val reqs.length evaluated.val) c s ∧
+                ¬S.isIdentity (S.composite (S.compositeWeights (S.serialize B) ((reqs.map (·.2)).map S.serialize)
+                  (chunks L.elementLen.val reqs.length evaluated.val)) (reqs.map (·.2))) ∧
+                ¬S.isIdentity (S.composite (S.compositeWeights (S.serialize B) ((reqs.map (·.2)).map S.serialize)
+                  (chunks L.elementLen.val reqs.length evaluated.val)) D) ∧
+                ¬S.isIdentity (s • S.generator + c • B) ∧
+                ¬S.isIdentity (s • S.composite (S.compositeWeights (S.serialize B) ((reqs.map (·.2)).map S.serialize)
+                  (chunks L.elementLen.val reqs.length evaluated.val)) (reqs.map (·.2)) +
+                  c • S.composite (S.compositeWeights (S.serialize B) ((reqs.map (·.2)).map S.serialize)
+                  (chunks L.elementLen.val reqs.length evaluated.val)) D)
+              · rw [if_pos hV] at hsp
+                subst hsp
+                rw [hr2.1 hV.1 hV.2.1 hV.2.2.1 hV.2.2.2.1 hV.2.2.2.2]
+                simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, core.slice.Slice.iter,
+                  core.iter.traits.iterator.Iterator.zip.trait_default, core.iter.traits.iterator.Iterator.zip.default,
+                  SharedAVec.Insts.CoreIterTraitsCollectIntoIteratorSharedATIter.into_iter]
+                apply WP.spec_bind (finalize_batch_loop1_spec L pk blinds states hpick (reqs.map (·.1)) hreq
+                  (alloc.vec.Vec.deref es) D (by simpa [alloc.vec.Vec.deref] using hes) (by omega) 0 (by omega)
+                  (alloc.vec.Vec.with_capacity high.oprf.Output (Slice.len blinds))
+                  (by simp [alloc.vec.Vec.with_capacity, alloc.vec.Vec.new]))
+                intro outs houts
+                simp only [WP.spec_ok]
+                exact ⟨outs, rfl, houts⟩
+              · rw [if_neg hV] at hsp
+                subst hsp
+                rw [hr2.2 hV]
+                simp [core.result.Result.Insts.CoreOpsTry.branch,
+                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+        · rw [if_neg hp] at hr2
+          have hnc : ¬(evaluated.length = reqs.length * L.elementLen.val ∧ reqs.length ≠ 0 ∧
+              reqs.length ≤ 65536 ∧ proof.length = 2 * L.scalarLen.val) := fun h => hp h.2.2.2
+          rw [if_neg hnc] at hsp
+          subst hsp hr2
+          simp [core.result.Result.Insts.CoreOpsTry.branch,
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+  · have ho : Usize.checked_mul (Slice.len blinds) L.elementLen ≠ some (Slice.len evaluated) := by
+      intro h
+      rw [h] at hmul
+      obtain ⟨-, hz, -⟩ := hmul
+      simp only [Slice.len_val, Slice.length] at hz hlen
+      rw [← hsl, ← hrl] at hz
+      exact hlen hz
+    have hnc : ¬(evaluated.length = reqs.length * L.elementLen.val ∧ reqs.length ≠ 0 ∧ reqs.length ≤ 65536 ∧
+        proof.length = 2 * L.scalarLen.val) := fun h => hlen h.1
+    rw [if_neg hnc] at hsp
+    subst hsp
+    revert ho
+    rcases Usize.checked_mul (Slice.len blinds) L.elementLen with _ | z
+    · intro _
+      simp [lift, core.cmp.PartialEq.ne.trait_default, core.cmp.PartialEq.ne.default,
+        core.option.Option.Insts.CoreCmpPartialEqOption.eq]
+    · intro hz
+      have hz' : z ≠ Slice.len evaluated := fun h => hz (by rw [h])
+      simp [lift, core.cmp.PartialEq.ne.trait_default, core.cmp.PartialEq.ne.default,
+        core.option.Option.Insts.CoreCmpPartialEqOption.eq, liftFun2, core.cmp.impls.PartialEqUsize.eq, hz']
 
 end
 

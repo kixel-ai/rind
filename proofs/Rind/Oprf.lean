@@ -176,4 +176,35 @@ def Suite.verifyProof (B : S.E) (C D : List S.E) (Cs Ds : List (List U8)) (c s :
   let t3 := s • M + c • Z
   S.challenge Bm (S.serialize M) (S.serialize Z) (S.serialize t2) (S.serialize t3) = c
 
+open Classical in
+/-- Section 3.3.2's `BlindEvaluate`, over a batch as section 2.2.1's
+`GenerateProof` allows, with the nonce `r`, of the encoded blinded elements:
+the encoded evaluated elements and the encoded proof, or `none` if one does
+not decode (`DeserializeError`) or the composite element is the identity,
+which `SerializeElement` refuses. -/
+noncomputable def Suite.blindEvaluateBatch (k : Nat) (B : S.E) (blinded : List (List U8)) (r : Nat) :
+    Option (List (List U8) × List U8) :=
+  (blinded.mapM S.deserialize).bind fun C =>
+    let Cs := C.map S.serialize
+    let Ds := C.map fun Ci => S.serialize (k • Ci)
+    if S.isIdentity (S.composite (S.compositeWeights (S.serialize B) Cs Ds) C) then none
+    else some (Ds, S.serializeScalar (S.generateProof k B C Cs Ds r).1 ++
+      S.serializeScalar (S.generateProof k B C Cs Ds r).2)
+
+open Classical in
+/-- Section 3.3.2's `Finalize` over a batch, for the input and blind of each
+of the client's requests, the blinded elements `C` it sent, the encoded
+evaluated elements `Ds`, and the proof's scalars `c` and `s`: the outputs, or
+`none` unless each evaluated element decodes and `VerifyProof` accepts, with
+`SerializeElement` refusing the identity in each element it encodes. -/
+noncomputable def Suite.finalizeBatch (B : S.E) (reqs : List (List U8 × Nat)) (C : List S.E)
+    (Ds : List (List U8)) (c s : Nat) : Option (List (List U8)) :=
+  (Ds.mapM S.deserialize).bind fun D =>
+    let Cs := C.map S.serialize
+    let w := S.compositeWeights (S.serialize B) Cs Ds
+    if S.verifyProof B C D Cs Ds c s ∧ ¬S.isIdentity (S.composite w C) ∧ ¬S.isIdentity (S.composite w D) ∧
+        ¬S.isIdentity (s • S.generator + c • B) ∧ ¬S.isIdentity (s • S.composite w C + c • S.composite w D)
+    then some ((reqs.zip D).map fun x => S.finalize x.1.1 x.1.2 x.2)
+    else none
+
 end rind.spec.oprf

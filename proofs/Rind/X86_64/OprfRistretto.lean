@@ -533,6 +533,37 @@ theorem deserializeScalar_serialize (b : List U8) (n : Nat) (hd : ristretto255.d
   cases hd
   exact leBytesOf_of_leNat hl.1 rfl
 
+/-! ## Prime order -/
+
+theorem rel_zero_iff (X : curve25519.edwards.Point) : curve25519.edwards.Rel X 0 ↔ 4 • X = 0 := by
+  rw [rel_iff_sub_mem, sub_zero, show (4 : ℤ) = ((4 : ℕ) : ℤ) from rfl, AddSubgroup.torsionBy.nsmul_iff]
+
+/-- In ristretto255's group, of prime order, a multiple of an element other
+than the identity is the identity only for a multiple of the order. -/
+theorem nsmul_not_rel {P : curve25519.edwards.Point} (hP : Even P) (hP0 : ¬curve25519.edwards.Rel P 0)
+    (n : Nat) (hn : n % n25519 ≠ 0) : ¬curve25519.edwards.Rel (n • P) 0 := by
+  rw [rel_zero_iff] at hP0 ⊢
+  intro h
+  apply hP0
+  have hL : (4 * curve25519.L) • P = 0 := (even_iff_four_mul_L_nsmul P).mp hP
+  have hnQ : n • (4 • P) = 0 := by rw [smul_comm]; exact h
+  have hLQ : curve25519.L • (4 • P) = 0 := by rw [smul_smul, mul_comm]; exact hL
+  have hco : Nat.Coprime n curve25519.L := by
+    rw [L_eq, Nat.coprime_comm, Nat.Prime.coprime_iff_not_dvd n25519_prime]
+    exact fun hd => hn (Nat.mod_eq_zero_of_dvd hd)
+  have h1 : addOrderOf (4 • P) ∣ 1 := by
+    rw [← hco.gcd_eq_one]
+    exact Nat.dvd_gcd (addOrderOf_dvd_of_nsmul_eq_zero hnQ) (addOrderOf_dvd_of_nsmul_eq_zero hLQ)
+  exact AddMonoid.addOrderOf_eq_one_iff.mp (Nat.dvd_one.mp h1)
+
+theorem basepoint_not_rel : ¬curve25519.edwards.Rel basepoint 0 := by
+  rw [rel_zero_iff]
+  intro h
+  have hd := addOrderOf_dvd_of_nsmul_eq_zero h
+  rw [addOrderOf_basepoint, L_eq] at hd
+  have := Nat.le_of_dvd (by norm_num) hd
+  simp [n25519] at this
+
 /-- `Ristretto255` meets `Lawful` against ristretto255-SHA512. -/
 noncomputable def lawful (h : Runs) (h64 : System.Platform.numBits = 64) (sha : RunsSha512)
     (hmsm : Msm.MsmS2n) (hmul : Edwards25519.MulAvx2) : Oprf.Lawful G ristretto255 where
@@ -579,6 +610,8 @@ noncomputable def lawful (h : Runs) (h64 : System.Platform.numBits = 64) (sha : 
   hash_to_group := fun msg dst hm hd0 hd => hash_to_group h sha.2.1 h64 sha msg dst hm hd0 hd
   hash_to_scalar := fun msg dst hm hd0 hd => hash_to_scalar h64 sha msg dst hm hd0 hd
   scRep_lt := fun _ _ hs => hs.2
+  hashToGroup_nsmul n _ _ h hn := nsmul_not_rel (even_fromUniformRepNat _) h n hn
+  generator_nsmul n hn := nsmul_not_rel even_basepoint basepoint_not_rel n hn
   is_zero := is_zero
   invert := invert
   neg := neg
@@ -846,5 +879,350 @@ theorem blind_new (h : Runs) (h64 : System.Platform.numBits = 64) (sha : RunsSha
     subst hres1
     simp [core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+
+/-! ## The VOPRF's public API in ristretto255-SHA512 -/
+
+theorem deriveKeyPair_ne_zero {mode : U8} {seed info : List U8} {n : Nat}
+    (h : ristretto255.deriveKeyPair mode seed info = some n) : n ≠ 0 := by
+  unfold Suite.deriveKeyPair at h
+  obtain ⟨c, -, hc⟩ := List.exists_of_findSome?_eq_some h
+  dsimp only at hc
+  split_ifs at hc with h0
+  simp only [Option.some.injEq] at hc
+  rw [← hc]
+  exact h0
+
+/-- A VOPRF server key holds the private key `n`, not zero, and its public
+key `n G`. -/
+def VKeyHolds (key : high.oprf.voprf.ServerKey) (n : Nat) : Prop :=
+  ∃ k pub, key = { key := .Ristretto255 k, «public» := .Ristretto255 pub } ∧ SRep n k.k ∧ n ≠ 0 ∧
+    ERep (n • basepoint) pub.element ∧ Oprf.Holds pub.bytes (ristretto255.serialize (n • basepoint))
+
+/-- A VOPRF public key holds the element `B`. -/
+def PubHolds (pk : high.oprf.voprf.PublicKey) (B : curve25519.edwards.Point) : Prop :=
+  ∃ pub, pk = .Ristretto255 pub ∧ ERep B pub.element ∧ Oprf.Holds pub.bytes (ristretto255.serialize B)
+
+/-- A VOPRF client's blind holds a request's input and blind `b`, not zero,
+and its blinded element `C`. -/
+def VBlindHolds (blind : high.oprf.voprf.Blind) (input : List U8) (b : Nat) (C : curve25519.edwards.Point) :
+    Prop :=
+  ∃ vs, blind = .Ristretto255 vs ∧ SRep b vs.state.blind ∧ b ≠ 0 ∧
+    Hashed sha512Iv vs.state.hash (framed input) ∧ input.length ≤ 65534 ∧ ERep C vs.blinded ∧
+    Oprf.Holds vs.encoded (ristretto255.serialize C)
+
+theorem server_key_new (h : Runs) (h64 : System.Platform.numBits = 64) (sha : RunsSha512)
+    (hmsm : Msm.MsmS2n) (hmul : Edwards25519.MulAvx2)
+    (k : high.oprf.Key high.oprf.Ristretto255 mid.sha2.Sha512Context mid.edwards25519.Scalar
+      mid.ristretto255.Element) (n : Nat) (hk : SRep n k.k) (hn : n ≠ 0) :
+    high.oprf.voprf.ServerKey.new G
+      high.oprf.KeyInner.Insts.CoreConvertFromKeyRistretto255Sha512ContextScalarElement
+      high.oprf.voprf.PublicInner.Insts.CoreConvertFromPublicRistretto255Sha512ContextScalarElement k ⦃ r =>
+      ∃ key, r = .Ok key ∧ VKeyHolds key n ⦄ := by
+  unfold high.oprf.voprf.ServerKey.new
+  step with Oprf.public_of_spec (lawful h h64 sha hmsm hmul) k.k n hk hn as ⟨r, pub, hr, hpe, hpb⟩
+  subst hr
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
+    high.oprf.voprf.PublicInner.Insts.CoreConvertFromPublicRistretto255Sha512ContextScalarElement.from,
+    high.oprf.KeyInner.Insts.CoreConvertFromKeyRistretto255Sha512ContextScalarElement.from, WP.spec_ok]
+  exact ⟨_, rfl, k, pub, rfl, hk, hn, hpe, hpb⟩
+
+/-- VOPRF `ServerKey::derive`: `DeriveKeyPair(seed, info)` in the VOPRF
+mode. -/
+theorem voprf_server_derive (h : Runs) (h64 : System.Platform.numBits = 64) (sha : RunsSha512)
+    (hmsm : Msm.MsmS2n) (hmul : Edwards25519.MulAvx2) (suite : high.oprf.Suite)
+    (hs : suite.id = .Ristretto255Sha512) (seed info : Slice U8) (hseed : seed.length ≤ 2 ^ 19) :
+    high.oprf.voprf.ServerKey.derive suite seed info ⦃ r =>
+      if info.length ≤ 65534 then
+        match ristretto255.deriveKeyPair (Oprf.modeByte .Voprf) seed.val info.val with
+        | none => r = .Err (.KeyRejected .ScalarOutOfRange)
+        | some n => ∃ key, r = .Ok key ∧ VKeyHolds key n
+      else r = .Err .WrongLength ⦄ := by
+  unfold high.oprf.voprf.ServerKey.derive
+  step with new_secret_spec h
+  simp only [hs]
+  step with Oprf.derive_scalar_spec (lawful h h64 sha hmsm hmul) .Voprf seed info hseed as ⟨r, hr⟩
+  by_cases hi : info.length ≤ 65534
+  · simp only [hi, ↓reduceIte] at hr ⊢
+    revert hr
+    rcases hd : ristretto255.deriveKeyPair (Oprf.modeByte .Voprf) seed.val info.val with _ | n
+    · intro hr
+      subst hr
+      simp [core.result.Result.Insts.CoreOpsTry.branch,
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+    · rintro ⟨sc, rfl, hk⟩
+      simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+      exact server_key_new h h64 sha hmsm hmul { k := sc } n hk (deriveKeyPair_ne_zero hd)
+  · simp only [hi, ↓reduceIte] at hr ⊢
+    subst hr
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+
+/-- VOPRF `ServerKey::blind_evaluate`: `BlindEvaluate` over the batch of
+encoded blinded elements, with the nonce the system source's 64 bytes reduce
+to; a failed draw, or one that reduces to zero, is `RngFailed`. -/
+theorem voprf_server_blind_evaluate (h : Runs) (h64 : System.Platform.numBits = 64) (sha : RunsSha512)
+    (hmsm : Msm.MsmS2n) (hmul : Edwards25519.MulAvx2) (key : high.oprf.voprf.ServerKey) (n : Nat)
+    (hk : VKeyHolds key n) (blinded : Slice U8)
+    (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = 64)
+    (hfill : getrandom.fill (Std.Array.repeat 64#usize 0#u8).to_slice = ok (r, out)) :
+    high.oprf.voprf.ServerKey.blind_evaluate key blinded ⦃ res =>
+      match r with
+      | .Err _ => res = core.result.Result.Err error.Error.RngFailed
+      | .Ok () =>
+        if leNat out.val % n25519 = 0 then res = core.result.Result.Err error.Error.RngFailed
+        else if blinded.length = 0 ∨ blinded.length % 32 ≠ 0 ∨ 65536 < blinded.length / 32 then
+          res = core.result.Result.Err error.Error.WrongLength
+        else match ristretto255.blindEvaluateBatch n (n • basepoint)
+            (Oprf.chunks 32 (blinded.length / 32) blinded.val) (leNat out.val % n25519) with
+          | some (ev, proof) => ∃ e p, res = core.result.Result.Ok (e, p) ∧ e.val = ev.flatten ∧
+              Oprf.Holds p proof
+          | none => ∃ e, res = core.result.Result.Err e ⦄ := by
+  obtain ⟨k, pub, rfl, hk, hn, hpe, hpb⟩ := hk
+  unfold high.oprf.voprf.ServerKey.blind_evaluate high.oprf.voprf.Key.blind_evaluate
+  step with new_secret_spec h
+  simp only [high.oprf.voprf.PublicInner.Insts.RindHighOprfPickPublicRistretto255Sha512ContextScalarElement.pick,
+    core.option.Option.expect, Result.ofOption, bind_ok]
+  unfold high.oprf.Ristretto255.Insts.RindHighOprfGroupSha512ContextScalarElement.random_scalar
+  step with scalar_random h r out hout hfill as ⟨res1, hres1⟩
+  rcases r with _ | err
+  · simp only [RandomPost] at hres1 ⊢
+    by_cases hz : leNat out.val % n25519 = 0
+    · rw [ite_eq_left_of_eq_true _ _ (eq_true hz)] at hres1
+      subst hres1
+      simp [hz, core.result.Result.Insts.CoreOpsTry.branch,
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+    · rw [ite_eq_right_of_eq_false _ _ (eq_false hz)] at hres1
+      obtain ⟨sc, rfl, hsc⟩ := hres1
+      simp only [hz, ↓reduceIte, core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+      apply WP.spec_mono (Oprf.blind_evaluate_with_spec (lawful h h64 sha hmsm hmul) k n hk pub (n • basepoint)
+        hpb blinded sc _ hsc)
+      intro res hres
+      rw [show (lawful h h64 sha hmsm hmul).elementLen.val = 32 by with_unfolding_all rfl] at hres
+      exact hres
+  · simp only [RandomPost] at hres1
+    subst hres1
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+
+/-- VOPRF `ServerKey::evaluate`: `Evaluate(skS, input)` in the VOPRF mode. -/
+theorem voprf_server_evaluate (h : Runs) (h64 : System.Platform.numBits = 64) (sha : RunsSha512)
+    (hmsm : Msm.MsmS2n) (hmul : Edwards25519.MulAvx2) (key : high.oprf.voprf.ServerKey) (n : Nat)
+    (hk : VKeyHolds key n) (input : Slice U8) :
+    high.oprf.voprf.ServerKey.evaluate key input ⦃ r =>
+      if input.length ≤ 65534 then
+        match ristretto255.evaluate (Oprf.modeByte .Voprf) n input.val with
+        | some out => ∃ o, r = .Ok o ∧ Oprf.Holds o out
+        | none => r = .Err (.KeyRejected .SmallOrder)
+      else r = .Err .WrongLength ⦄ := by
+  obtain ⟨k, pub, rfl, hk, -, -, -⟩ := hk
+  unfold high.oprf.voprf.ServerKey.evaluate
+  step with new_secret_spec h
+  apply WP.spec_mono (Oprf.evaluate_spec (lawful h h64 sha hmsm hmul) .Voprf k.k n hk input)
+  intro r
+  split
+  · cases ristretto255.evaluate (Oprf.modeByte .Voprf) n input.val <;> exact id
+  · exact id
+
+/-- VOPRF `PublicKey::new`: `DeserializeElement`. -/
+theorem public_key_new (h : Runs) (h64 : System.Platform.numBits = 64) (sha : RunsSha512)
+    (hmsm : Msm.MsmS2n) (hmul : Edwards25519.MulAvx2) (suite : high.oprf.Suite)
+    (hs : suite.id = .Ristretto255Sha512) (bytes : Slice U8) :
+    high.oprf.voprf.PublicKey.new suite bytes ⦃ r =>
+      if bytes.length = 32 then
+        match ristretto255.deserialize bytes.val with
+        | some B => ∃ pk, r = .Ok pk ∧ PubHolds pk B
+        | none => ∃ kfe, r = .Err (.KeyRejected kfe)
+      else r = .Err (.KeyRejected .WrongLength) ⦄ := by
+  unfold high.oprf.voprf.PublicKey.new
+  step with new_public_spec h
+  simp only [hs]
+  step with Oprf.decode_spec (lawful h h64 sha hmsm hmul) bytes as ⟨r1, hr1⟩
+  change (if bytes.length = 32 then _ else _) at hr1
+  by_cases hl : bytes.length = 32
+  · simp only [hl, ↓reduceIte] at hr1 ⊢
+    revert hr1
+    rcases hd : ristretto255.deserialize bytes.val with _ | B
+    · rintro ⟨kfe, rfl⟩
+      simp [core.result.Result.Insts.CoreOpsTry.branch,
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+    · rintro ⟨e, rfl, he⟩
+      simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+      step with Oprf.encode_spec (lawful h h64 sha hmsm hmul) B e he as ⟨b, hb⟩
+      simp only [core.convert.IntoFrom.into,
+        high.oprf.voprf.PublicInner.Insts.CoreConvertFromPublicRistretto255Sha512ContextScalarElement.from,
+        bind_ok, WP.spec_ok]
+      exact ⟨_, rfl, _, rfl, he, hb⟩
+  · simp only [hl, ↓reduceIte] at hr1 ⊢
+    subst hr1
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+
+/-- VOPRF `Blind::new`: `Blind(input)` in the VOPRF mode, with the scalar the
+system source's 64 bytes reduce to; a failed draw, or one that reduces to
+zero, is `RngFailed`. -/
+theorem voprf_blind_new (h : Runs) (h64 : System.Platform.numBits = 64) (sha : RunsSha512)
+    (hmsm : Msm.MsmS2n) (hmul : Edwards25519.MulAvx2) (suite : high.oprf.Suite)
+    (hs : suite.id = .Ristretto255Sha512) (input : Slice U8)
+    (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = 64)
+    (hfill : getrandom.fill (Std.Array.repeat 64#usize 0#u8).to_slice = ok (r, out)) :
+    high.oprf.voprf.Blind.new suite input ⦃ res =>
+      match r with
+      | .Err _ => res = core.result.Result.Err error.Error.RngFailed
+      | .Ok () =>
+        if leNat out.val % n25519 = 0 then res = core.result.Result.Err error.Error.RngFailed
+        else if input.length ≤ 65534 then
+          match ristretto255.blind (Oprf.modeByte .Voprf) input.val (leNat out.val % n25519) with
+          | some P => ∃ blind blinded, res = core.result.Result.Ok (blind, blinded) ∧
+              VBlindHolds blind input.val (leNat out.val % n25519) P ∧ Oprf.Holds blinded (ristretto255.serialize P)
+          | none => res = core.result.Result.Err (error.Error.KeyRejected .SmallOrder)
+        else res = core.result.Result.Err error.Error.WrongLength ⦄ := by
+  unfold high.oprf.voprf.Blind.new
+  step with new_secret_spec h
+  simp only [hs]
+  unfold high.oprf.Ristretto255.Insts.RindHighOprfGroupSha512ContextScalarElement.random_scalar
+  step with scalar_random h r out hout hfill as ⟨res1, hres1⟩
+  rcases r with _ | err
+  · simp only [RandomPost] at hres1 ⊢
+    by_cases hz : leNat out.val % n25519 = 0
+    · rw [ite_eq_left_of_eq_true _ _ (eq_true hz)] at hres1
+      subst hres1
+      simp [hz, core.result.Result.Insts.CoreOpsTry.branch,
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+    · rw [ite_eq_right_of_eq_false _ _ (eq_false hz)] at hres1
+      obtain ⟨sc, rfl, hsc⟩ := hres1
+      simp only [hz, ↓reduceIte, core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+      step with Oprf.verifiable_state_new_spec (lawful h h64 sha hmsm hmul) input sc _ hsc hz as ⟨r1, hr1⟩
+      by_cases hi : input.length ≤ 65534
+      · simp only [hi, ↓reduceIte] at hr1 ⊢
+        revert hr1
+        cases ristretto255.blind (Oprf.modeByte .Voprf) input.val (leNat out.val % n25519) with
+        | none =>
+          intro hr1
+          subst hr1
+          simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+        | some P =>
+          rintro ⟨vs, enc, rfl, hv, henc⟩
+          simp only [bind_ok, core.convert.IntoFrom.into,
+            high.oprf.voprf.BlindInner.Insts.CoreConvertFromVerifiableStateRistretto255Sha512ContextScalarElement.from]
+          simp only [uncurry_apply_pair, WP.spec_ok]
+          exact ⟨_, enc, rfl, ⟨vs, rfl, hv⟩, henc⟩
+      · simp only [hi, ↓reduceIte] at hr1 ⊢
+        subst hr1
+        simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+  · simp only [RandomPost] at hres1
+    subst hres1
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+
+theorem pick_states (h : Runs) (h64 : System.Platform.numBits = 64) (sha : RunsSha512)
+    (hmsm : Msm.MsmS2n) (hmul : Edwards25519.MulAvx2) {bls : List high.oprf.voprf.Blind}
+    {reqs : List ((List U8 × Nat) × curve25519.edwards.Point)}
+    (hb : List.Forall₂ (fun bl (x : (List U8 × Nat) × curve25519.edwards.Point) =>
+      VBlindHolds bl x.1.1 x.1.2 x.2) bls reqs) :
+    ∃ states, List.Forall₂ (fun bl st =>
+        (high.oprf.voprf.BlindInner.Insts.RindHighOprfPickVerifiableStateRistretto255Sha512ContextScalarElement).pick
+          bl = ok (some st)) bls states ∧
+      List.Forall₂ (fun st (x : (List U8 × Nat) × curve25519.edwards.Point) =>
+        Oprf.VHolds (lawful h h64 sha hmsm hmul) st x.1.1 x.1.2 x.2) states reqs := by
+  induction hb with
+  | nil => exact ⟨[], .nil, .nil⟩
+  | cons hx _ ih =>
+    obtain ⟨vs, rfl, hv⟩ := hx
+    obtain ⟨sts, h1, h2⟩ := ih
+    exact ⟨vs :: sts, .cons rfl h1, .cons hv h2⟩
+
+/-- VOPRF `Blind::finalize_batch`: `Finalize` over the batch of the client's
+requests, each its input and blind with the blinded element it sent. -/
+theorem voprf_blind_finalize_batch (h : Runs) (h64 : System.Platform.numBits = 64) (sha : RunsSha512)
+    (hmsm : Msm.MsmS2n) (hmul : Edwards25519.MulAvx2) (blinds : alloc.vec.Vec high.oprf.voprf.Blind)
+    (reqs : List ((List U8 × Nat) × curve25519.edwards.Point))
+    (hb : List.Forall₂ (fun bl (x : (List U8 × Nat) × curve25519.edwards.Point) =>
+      VBlindHolds bl x.1.1 x.1.2 x.2) blinds.val reqs)
+    (hcap : blinds.val.length * 32 ≤ Usize.max) (pk : high.oprf.voprf.PublicKey) (B : curve25519.edwards.Point)
+    (hpk : PubHolds pk B) (evaluated proof : Slice U8) :
+    high.oprf.voprf.Blind.finalize_batch blinds evaluated proof pk ⦃ r =>
+      match (if evaluated.length = reqs.length * 32 ∧ reqs.length ≠ 0 ∧ reqs.length ≤ 65536 ∧
+          proof.length = 64 then
+          (ristretto255.deserializeScalar (proof.val.take 32)).bind fun c =>
+          (ristretto255.deserializeScalar (proof.val.drop 32)).bind fun s =>
+          ristretto255.finalizeBatch B (reqs.map (·.1)) (reqs.map (·.2)) (Oprf.chunks 32 reqs.length evaluated.val)
+            c s
+        else none) with
+      | some outs => ∃ v, r = .Ok v ∧ List.Forall₂ Oprf.Holds v.val outs
+      | none => ∃ e, r = .Err e ⦄ := by
+  obtain ⟨pub, rfl, hpe, hpb⟩ := hpk
+  obtain ⟨states, hpick, hst⟩ := pick_states h h64 sha hmsm hmul hb
+  unfold high.oprf.voprf.Blind.finalize_batch
+  step with new_secret_spec h
+  have hdv : (alloc.vec.Vec.deref blinds).val = blinds.val := by simp [alloc.vec.Vec.deref]
+  rw [← hdv] at hpick hcap
+  apply WP.spec_mono (Oprf.finalize_batch_spec (lawful h h64 sha hmsm hmul) _ (alloc.vec.Vec.deref blinds) states
+    hpick reqs hst hcap pub B hpe hpb evaluated proof)
+  intro r hr
+  rw [show (lawful h h64 sha hmsm hmul).elementLen.val = 32 by with_unfolding_all rfl,
+    show (lawful h h64 sha hmsm hmul).scalarLen.val = 32 by with_unfolding_all rfl] at hr
+  exact hr
+
+/-- VOPRF `Blind::finalize`: `Finalize` of one request, its input and blind
+with the blinded element `C` it sent. -/
+theorem voprf_blind_finalize (h : Runs) (h64 : System.Platform.numBits = 64) (sha : RunsSha512)
+    (hmsm : Msm.MsmS2n) (hmul : Edwards25519.MulAvx2) (blind : high.oprf.voprf.Blind) (input : List U8)
+    (b : Nat) (C : curve25519.edwards.Point) (hb : VBlindHolds blind input b C) (pk : high.oprf.voprf.PublicKey)
+    (B : curve25519.edwards.Point) (hpk : PubHolds pk B) (evaluated proof : Slice U8) :
+    high.oprf.voprf.Blind.finalize blind evaluated proof pk ⦃ r =>
+      match (if evaluated.length = 32 ∧ proof.length = 64 then
+          (ristretto255.deserializeScalar (proof.val.take 32)).bind fun c =>
+          (ristretto255.deserializeScalar (proof.val.drop 32)).bind fun s =>
+          ristretto255.finalizeBatch B [(input, b)] [C] [evaluated.val] c s
+        else none) with
+      | some (out :: _) => ∃ o, r = .Ok o ∧ Oprf.Holds o out
+      | _ => ∃ e, r = .Err e ⦄ := by
+  unfold high.oprf.voprf.Blind.finalize
+  simp only [lift, bind_ok]
+  have hv : (alloc.slice.Slice.into_vec (Std.Array.to_slice
+      (Array.make 1#usize [blind] : Array high.oprf.voprf.Blind 1#usize))).val = [blind] := rfl
+  step with voprf_blind_finalize_batch h h64 sha hmsm hmul _ [((input, b), C)] (by rw [hv]; exact .cons hb .nil)
+    (by rw [hv]; scalar_tac) pk B hpk evaluated proof as ⟨r1, hr1⟩
+  have hcond : (if evaluated.length = [((input, b), C)].length * 32 ∧ [((input, b), C)].length ≠ 0 ∧
+        [((input, b), C)].length ≤ 65536 ∧ proof.length = 64 then
+        (ristretto255.deserializeScalar (proof.val.take 32)).bind fun c =>
+        (ristretto255.deserializeScalar (proof.val.drop 32)).bind fun s =>
+        ristretto255.finalizeBatch B ([((input, b), C)].map (·.1)) ([((input, b), C)].map (·.2))
+          (Oprf.chunks 32 [((input, b), C)].length evaluated.val) c s
+      else none) = (if evaluated.length = 32 ∧ proof.length = 64 then
+        (ristretto255.deserializeScalar (proof.val.take 32)).bind fun c =>
+        (ristretto255.deserializeScalar (proof.val.drop 32)).bind fun s =>
+        ristretto255.finalizeBatch B [(input, b)] [C] [evaluated.val] c s
+      else none) := by
+    by_cases hc : evaluated.length = 32 ∧ proof.length = 64
+    · have hl : evaluated.val.length = 32 := hc.1
+      have hch : Oprf.chunks 32 1 evaluated.val = [evaluated.val.take 32] := rfl
+      rw [List.take_of_length_le hl.le] at hch
+      rw [if_pos ⟨by simpa using hc.1, by simp, by simp, hc.2⟩, if_pos hc]
+      simp only [List.map_cons, List.map_nil, List.length_singleton, hch] <;> rfl
+    · rw [if_neg hc, if_neg (by simpa using hc)]
+  rw [hcond] at hr1
+  generalize (if evaluated.length = 32 ∧ proof.length = 64 then
+      (ristretto255.deserializeScalar (proof.val.take 32)).bind fun c =>
+      (ristretto255.deserializeScalar (proof.val.drop 32)).bind fun s =>
+      ristretto255.finalizeBatch B [(input, b)] [C] [evaluated.val] c s
+    else none) = O at hr1 ⊢
+  rcases O with _ | outs
+  · obtain ⟨e, rfl⟩ := hr1
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+  · obtain ⟨v, rfl, hvo⟩ := hr1
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, core.slice.Slice.first]
+    rcases outs with _ | ⟨out, outs⟩
+    · have hhd : (alloc.vec.Vec.deref v).val.head? = none := by
+        simp [alloc.vec.Vec.deref, List.forall₂_nil_right_iff.mp hvo]
+      simp [hhd, core.option.Option.ok_or, core.result.Result.Insts.CoreOpsTry.branch,
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+    · obtain ⟨o, os, hho, -, hvv⟩ := List.forall₂_cons_right_iff.mp hvo
+      have hhd : (alloc.vec.Vec.deref v).val.head? = some o := by
+        simp [alloc.vec.Vec.deref, hvv]
+      simp only [hhd, core.option.Option.ok_or, bind_ok]
+      step with Oprf.bytes_clone_spec o as ⟨o', ho'⟩
+      exact ⟨o, by rw [ho'], hho⟩
 
 end rind.x86_64.OprfRistretto
