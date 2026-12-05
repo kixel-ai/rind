@@ -55,14 +55,15 @@ set -euo pipefail
 [[ "${GITHUB_TOKEN:-synthetic-app}" == synthetic-app && ! -v CARGO_REGISTRY_TOKEN && ! -v ACTIONS_ID_TOKEN_REQUEST_TOKEN ]]
 case "$1" in
     metadata)
-        jq -nc '{packages: [("clean","manual","indexed-late","wrong-digest","missing","dirty") |
+        jq -nc '{packages: [("clean","manual","later-failure","indexed-late","wrong-digest","missing","dirty") |
             {name: ., version: "1.0.0", publish: null}]}'
         ;;
     publish)
         for arg in "$@"; do [[ "$arg" != --dry-run ]] || exit 0; done
         [[ "${4:-}" == --package && "${6:-}" == --registry && "${7:-}" == crates-io ]]
         case "$5" in
-            manual) echo 'error: crate version is already uploaded' >&2; exit 101 ;;
+            manual) echo 'error: crate version `1.0.0` is already uploaded' >&2; exit 101 ;;
+            later-failure) echo 'error: registry rejected a later publish' >&2; exit 101 ;;
             indexed-late) echo 'error: index check failed after upload' >&2; exit 101 ;;
         esac
         echo "$5" >>"$FIXTURE/cargo-success"
@@ -81,7 +82,15 @@ case "$ATTEMPT" in
     partial)
         "$CARGO" publish --manifest-path Cargo.toml --package manual --dry-run
         "$CARGO" publish --manifest-path Cargo.toml --package clean
-        "$CARGO" publish --manifest-path Cargo.toml --package manual
+        "$CARGO" publish --manifest-path Cargo.toml --package later-failure
+        ;;
+    manual)
+        # release-plz skips a concurrent upload when the registry reports
+        # that this exact version already exists.
+        status=0
+        "$CARGO" publish --manifest-path Cargo.toml --package manual 2>"$FIXTURE/manual-publish.log" || status=$?
+        [[ "$status" == 101 ]]
+        grep -Fq 'crate version `1.0.0` is already uploaded' "$FIXTURE/manual-publish.log"
         ;;
     *) "$CARGO" publish --manifest-path Cargo.toml --package "$ATTEMPT" ;;
 esac
@@ -151,7 +160,7 @@ simulate_release() {
 status=0
 ATTEMPT=partial simulate_release 2>partial.log || status=$?
 [[ "$status" == 101 ]]
-grep -Fq 'crate version is already uploaded' partial.log
+grep -Fq 'registry rejected a later publish' partial.log
 [[ "$(cat signer-input)" == "$CRATE_SUBJECTS/clean-1.0.0.crate" ]]
 [[ "$(cat cargo-success)" == clean ]]
 if grep -qx completed=true "$GITHUB_OUTPUT"; then exit 1; fi
@@ -162,13 +171,13 @@ jq -e --arg run "$GITHUB_SHA" --arg commit "$RELEASE_COMMIT" '
 jq -e --arg commit "$RELEASE_COMMIT" '.buildDefinition.externalParameters.crateSources ==
     {"clean-1.0.0.crate": $commit}' "$RUNNER_TEMP/crate-provenance.json" >/dev/null
 
-for attempt in noop indexed-late wrong-digest missing dirty; do
+for attempt in noop manual indexed-late wrong-digest missing dirty; do
     rm -r -- "$RUNNER_TEMP"
     rm -f -- signer-input
     status=0
     ATTEMPT="$attempt" simulate_release 2>"$attempt.log" || status=$?
     case "$attempt" in
-        noop) [[ "$status" == 0 ]] ;;
+        noop | manual) [[ "$status" == 0 ]] ;;
         indexed-late) [[ "$status" == 101 ]] ;;
         *) [[ "$status" == 1 ]]; grep -Fq "could not prepare its attestation" "$attempt.log" ;;
     esac
