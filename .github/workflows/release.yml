@@ -130,6 +130,31 @@ jobs:
           GITHUB_TOKEN: ${{ steps.generate-token.outputs.token }}
           CRATE_SUBJECTS: ${{ runner.temp }}/release-crates
 
+      # Each verified upload's crate, digest, and commit, kept with the run
+      # before signing, so rerunning this job can sign an upload whose
+      # signing failed or was cancelled.
+      - name: Keep publication records
+        if: ${{ !cancelled() && (steps.publish.outcome == 'success' || steps.publish.outcome == 'failure') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: crate-records-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/release-crates/*.json
+          if-no-files-found: ignore
+
+      # A rerun's release-plz skips what an earlier attempt published, so
+      # fetch the records that attempt kept.
+      - name: Fetch earlier attempts' publication records
+        if: ${{ !cancelled() && github.run_attempt != '1' && (steps.publish.outcome == 'success' || steps.publish.outcome == 'failure') }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: crate-records-*
+          path: ${{ runner.temp }}/crate-records
+          merge-multiple: true
+
+      - name: Recover earlier attempts' uploads
+        if: ${{ !cancelled() && github.run_attempt != '1' && (steps.publish.outcome == 'success' || steps.publish.outcome == 'failure') }}
+        run: nix develop --command sh/crate-recover.sh "$RUNNER_TEMP/crate-records" "$RUNNER_TEMP/release-crates"
+
       # A later publish or GitHub Release can fail after an earlier upload.
       # Sign the verified archives the publish step staged before it stopped.
       - name: Describe staged crate builds
@@ -336,6 +361,10 @@ jobs:
   pyrind-cryptography-publish:
     name: pyrind-cryptography to PyPI
     needs: pyrind-cryptography-build
+    # A failed crate attestation fails `release` after its tags exist, so
+    # every job below it names the one result it needs instead of relying on
+    # the implicit success() over all its ancestors.
+    if: ${{ !cancelled() && needs.pyrind-cryptography-build.result == 'success' }}
     runs-on: ubuntu-latest
     environment: publish
     permissions:
@@ -360,7 +389,7 @@ jobs:
   openssl-libraries:
     name: rind-openssl libraries
     needs: openssl
-    if: needs.openssl.outputs.tag != ''
+    if: ${{ !cancelled() && needs.openssl.result == 'success' && needs.openssl.outputs.tag != '' }}
     permissions:
       contents: read
     uses: ./.github/workflows/openssl-libraries.yml
@@ -376,6 +405,7 @@ jobs:
   openssl-release:
     name: rind-openssl release
     needs: [openssl, openssl-libraries]
+    if: ${{ !cancelled() && needs.openssl-libraries.result == 'success' }}
     runs-on: ubuntu-latest
     environment: publish
     permissions:
