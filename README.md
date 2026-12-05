@@ -28,7 +28,7 @@ are written.
 - 🛡️ **Verified, and more each release.** Machine-checked proofs cover
   AES-GCM, ChaCha20-Poly1305, SHA-2, SHA-3, HMAC, HKDF, X25519, Ed25519,
   P-256, P-384, ML-KEM, and ML-DSA end to end on some or all x86_64 and
-  aarch64 CPUs. rind's [Lean proofs][proofs] compose its Rust with
+  aarch64 CPUs, and for ML-KEM some operations. rind's [Lean proofs][proofs] compose its Rust with
   s2n-bignum's and pyca/verified-garbage's proven assembly, as
   [Verified code][verified] lists.
 - 🦀 **No C toolchain.** rind's assembly lives in Rust source: no C
@@ -68,9 +68,11 @@ OpenSSL's build tools link the system's library.
 
 The table leaves out where the others lead:
 
-- **FIPS 140-3.** aws-lc-rs's `fips` feature builds a
-  [validated AWS-LC module][aws-lc-fips], and OpenSSL has a
-  [validated FIPS provider][openssl-fips]. rind has no FIPS validation.
+- **FIPS 140-3.** aws-lc-rs's `fips` feature builds an AWS-LC-FIPS module:
+  older releases build ones that hold [NIST certificates][aws-lc-fips], and
+  the newest [AWS-LC-FIPS 4.x][aws-lc-rs-fips], which NIST is still
+  reviewing. OpenSSL has a [validated FIPS provider][openssl-fips]. rind has
+  no FIPS validation.
 - **Audits.** ring was in scope of [Cure53's audit of rustls][rustls-audit],
   and NCC Group audited RustCrypto's [aes-gcm][rustcrypto-aes-gcm] and
   [chacha20poly1305][rustcrypto-chacha]. rind has had no third-party audit.
@@ -142,7 +144,8 @@ The linker keeps only the algorithms a program names, except that loading a
 key of any kind (`rind::KeyPair::from_pkcs8`) names every signature
 algorithm. The default features, `ml-dsa` and `slh-dsa`, keep the
 post-quantum ones; with `default-features = false` they are left out and
-their keys refused.
+their keys refused, unless another crate in the build turns them back on, as
+rind-rustls and rind-aws-lc-rs do with `ml-dsa`.
 
 ## Adapters
 
@@ -187,7 +190,9 @@ rind wipes keys, keyed state, and heap scratch derived from a private key on
 drop, as aws-lc-rs does and ring does not. That shortens how long a key no
 longer in use lingers in freed memory, swap, and core dumps; it does not
 protect a key in use from an attacker who can read memory. Stack copies,
-digest contexts, and messages are not wiped.
+digest contexts, and messages are not wiped, except that
+pyca/verified-garbage's ChaCha20-Poly1305 and ML-KEM-768 routines wipe their
+own stack scratch, as their proofs include.
 
 ### Data-independent timing
 
@@ -272,6 +277,7 @@ from other projects keeps its source's license, which [LICENSE] lists.
 [Graviola]: https://github.com/ctz/graviola
 [graviola-logo]: https://github.com/ctz/graviola/blob/main/admin/picture.png
 [aws-lc-rs]: https://github.com/aws/aws-lc-rs
+[aws-lc-rs-fips]: https://github.com/aws/aws-lc-rs/blob/main/aws-lc-rs/README.md#fips
 [aws-lc-fips]: https://github.com/aws/aws-lc/blob/main/crypto/fipsmodule/FIPS.md#validations
 [openssl-fips]: https://openssl-library.org/source/
 [arm-dit]: https://developer.arm.com/documentation/ka005181/1-0/
