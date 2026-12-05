@@ -54,6 +54,29 @@ def core.slice.Slice.split_last {T : Type _} (s : Slice T) : Result (Option (T �
   | some x => Std.Result.ok (some (x, .from s.val.dropLast (by
       have := s.property; simp only [List.length_dropLast]; omega)))
 
+/-- `Option::as_deref_mut`: the contents' `deref_mut` borrow. Its write-back
+keeps the variant, which the borrow cannot change. -/
+def core.option.Option.as_deref_mut {T Target : Type _} (inst : core.ops.deref.DerefMut T Target) :
+    Option T → Result (Option Target × (Option Target → Option T))
+  | none => Std.Result.ok (none, fun _ => none)
+  | some x => do
+    let (y, back) ← inst.deref_mut x
+    Std.Result.ok (some y, fun o => some (match o with | some y' => back y' | none => x))
+
+/-- `<&mut [T]>::default`: the empty slice. -/
+def Mut0Slice.Insts.CoreDefaultDefault.default (T : Type _) : Result (Slice T) :=
+  Std.Result.ok (Slice.new T)
+
+/-- `Option::unwrap_or_default` of a mutable borrow, the one instance the
+translation reaches: the contents, or the default, whose write-back leaves
+`None`. -/
+def core.option.Option.unwrap_or_default {T : Type _} (inst : core.default.Default T) :
+    Option T → Result (T × (T → Option T))
+  | some x => Std.Result.ok (x, fun y => some y)
+  | none => do
+    let d ← inst.default
+    Std.Result.ok (d, fun _ => none)
+
 /-- `Option`'s `?`: continue with the value, or break with `None`. -/
 def core.option.Option.Insts.CoreOpsTry_traitTry.branch {T : Type _} :
     Option T → Result (core.ops.control_flow.ControlFlow (Option Never) T)
@@ -272,6 +295,16 @@ def core.num.Usize.next_multiple_of (a b : Std.Usize) : Result Std.Usize := do
     let d ← b - r
     a + d
 
+/-- `ManuallyDrop<T>`, which only keeps `T`'s drop from running: the value it
+wraps. -/
+abbrev core.mem.manually_drop.ManuallyDrop (T : Type _) : Type _ := T
+
+/-- `<ManuallyDrop<T> as DerefMut>::deref_mut`: the wrapped value, which the
+borrow writes back whole. -/
+def core.mem.manually_drop.ManuallyDrop.Insts.CoreOpsDerefDerefMut.deref_mut {T : Type _} (x : T) :
+    Result (T × (T → T)) :=
+  Std.Result.ok (x, fun y => y)
+
 /-- `ManuallyDrop::new`, which Aeneas translates as the value it wraps. -/
 def core.mem.manually_drop.ManuallyDrop.new {T : Type _} (x : T) : Result T :=
   Std.Result.ok x
@@ -395,3 +428,16 @@ records nothing. -/
 def core.fmt.Formatter.debug_c_like_enum_write_str (fmt : core.fmt.Formatter) (_names : Str)
     (_offset : Std.Usize) : Result (core.result.Result Unit core.fmt.Error × core.fmt.Formatter) :=
   Std.Result.ok (.Ok (), fmt)
+
+/-- `<i32 as From<u8>>::from`: the byte, zero-extended. -/
+def I32.Insts.CoreConvertFromU8.from (x : Std.U8) : Result Std.I32 :=
+  ok ⟨x.bv.setWidth _⟩
+
+/-- `<Option<T> as Default>::default`: `None`. -/
+def core.option.Option.Insts.CoreDefaultDefault.default (T : Type _) : Result (Option T) :=
+  ok none
+
+/-- `Vec::into_boxed_slice`: the vector's elements, as a boxed slice. -/
+def alloc.vec.Vec.into_boxed_slice {T : Type _} (_A : Type _) (v : alloc.vec.Vec T) :
+    Result (Slice T) :=
+  ok (alloc.vec.Vec.deref v)

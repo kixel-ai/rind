@@ -1788,6 +1788,14 @@ sha256x4_items() {
     items rind/src/low/generic/sha256_k.rs 'pub(crate) static K:'
 }
 check_quote Aarch64/Sha256x4Model sha256x4_items
+# ML-DSA's `Params` impls, which `Rind/X86_64/MlDsaApi.lean`'s `IsSet` and
+# `IsImpl` describe, since Aeneas cannot translate them, and the modulus their
+# `GAMMA2`s divide.
+mldsa_params_items() {
+    items rind/src/mid/mldsa.rs 'const Q:' 'macro_rules! params {' 'params! {'
+    items rind/src/mid/util.rs 'impl<const LEN: usize> ByteArray for [u8; LEN] {'
+}
+check_quote X86_64/MlDsaApi mldsa_params_items
 check_quote X86_64/Sha256x8Model items rind/src/low/x86_64/sha256x8.rs \
     'fn compress(' 'fn transpose(' 'const K:'
 check_quote Aarch64/ChaCha20NeonModel items rind/src/low/aarch64/chacha20.rs 'const ROTATE_LEFT_8:' '    fn xor(' \
@@ -2010,6 +2018,8 @@ only_quoted rind/src/aead.rs "$out/AeadDispatch.rs" '= Algorithm \{'
 # `signature::rsa::PublicKey` above it.
 # x86_64's RSA reaches `Digest::ct_equal`, so every target starts from it,
 # for the HMAC model all share.
+# On x86_64, the portable ML-DSA routines a CPU without AVX2 runs are opaque:
+# its theorems take AVX2 as a hypothesis.
 # ML-KEM's construction is translated from its key generation, key parsing,
 # encapsulation, and decapsulation, generic over the parameter set, down to
 # its polynomial routines in `low`, which are opaque. The sets' `Params`
@@ -2193,6 +2203,32 @@ assembly=(
     --include crate::low::generic::ct_copy::ct_select_i16
     --include crate::low::generic::ct_copy::ct_copy
 )
+# ML-DSA's key generation, public key derivation, signing, and verification,
+# the verification API above them, from a public key's parsing, which hashes
+# it into `tr`, to `mu`, and the key pair API's generation, signing, and
+# loading of an expanded private key, each generic over the parameter set as
+# ML-KEM's are, down to each target's
+# dispatch in `low::<arch>::mldsa`, whose s2n-bignum routines are opaque, and
+# the portable code it reaches: the rejection samplers' fallbacks for the
+# buffers the routines do not take, and on aarch64, which has no routine for
+# them, `reduce` and `nttunpack`. The portable multiply-accumulate, which the
+# dispatch reaches for no parameter set, is opaque.
+mldsa=(
+    --start-from crate::mid::mldsa::keygen
+    --start-from crate::mid::mldsa::public_key_from_secret
+    --start-from crate::mid::mldsa::sign_internal
+    --start-from crate::mid::mldsa::verify_internal
+    --start-from crate::high::signature::ml_dsa::PublicKey::new
+    --start-from crate::high::signature::ml_dsa::PublicKey::verify
+    --start-from crate::high::signature::ml_dsa::KeyPair::from_seed
+    --start-from crate::high::signature::ml_dsa::KeyPair::generate
+    --start-from crate::high::signature::ml_dsa::KeyPair::sign
+    --start-from crate::mid::mldsa::KeyPair::from_secret_key
+    --start-from crate::mid::mldsa::Polys::polys
+    --start-from crate::mid::mldsa::Polys::polys_mut
+    --include crate::low::generic::mldsa_poly
+    --opaque crate::low::generic::mldsa_poly::mldsa_pointwise_acc
+)
 # RSA verification, from the key's constructors down to `low::posint`, whose
 # Montgomery products and word routines each target adds.
 rsa=(
@@ -2230,16 +2266,26 @@ to_lean() {
     # default recursion depth of 2048.
     aeneas_cached aeneas "$out/${dir,,}.llbc" "$out/lean" -backend lean -split-files -abort-on-error \
         -no-progress-bar -max-recdepth 8192 -subdir "Rind/$dir" -namespace "rind.${dir,,}"
-    cp "$out/lean/Rind/$dir/Types.lean" "$out/lean/Rind/$dir/Funs.lean" "proofs/Rind/$dir/"
+    # Aeneas names all three of ML-DSA's `Params` bounds on its encodings
+    # `utilByteArrayInst`, which Lean refuses as duplicate fields, so name
+    # each after its type. The translation still reads them by that name,
+    # which `FunsExternal` resolves by the array's type.
+    # See UPSTREAM.md, "Aeneas emits duplicate trait-clause fields".
+    sed 's/^  utilByteArrayInst : mid\.util\.ByteArray Self_\([A-Za-z]*\)$/  utilByteArray\1Inst : mid.util.ByteArray Self_\1/' \
+        "$out/lean/Rind/$dir/Types.lean" >"proofs/Rind/$dir/Types.lean"
+    cp "$out/lean/Rind/$dir/Funs.lean" "proofs/Rind/$dir/"
 }
 
-# armv7's translation reaches the header-protection API, ChaCha20's the one
-# armv7 path that is Rust down to code a proof covers; the AES-GCM API, from
+# armv7's translation reaches the header-protection API, the ChaCha20 stream
+# cipher down to its integer and NEON assembly wrappers, and the AES-GCM API, from
 # its `aead::Key` cipher impl down to the bitsliced AES and integer GHASH a
 # CPU with neither NEON nor the crypto extension runs and the wrappers around
 # aws-lc's crypto-extension AES and GHASH routines, which
-# `Rind/Armv7/AesHw.lean` and `GhashV8.lean` state, with ChaCha20-Poly1305
-# below its cipher impl opaque, since `aead::Key` holds it; the agreement API,
+# `Rind/Armv7/AesHw.lean` and `GhashV8.lean` state, and ChaCha20-Poly1305
+# from its cipher impl through `low::generic::chacha20poly1305` to the same
+# ChaCha20 wrappers, the NEON Poly1305 wrappers around the assembly calls
+# `Rind/Armv7/Poly1305Mac.lean` takes as contracts, and rind's copy of HACL*'s
+# streaming Poly1305 in `low::portable::mac_poly1305`; the agreement API,
 # down to the curve25519-dalek functions X25519 runs on a CPU without NEON,
 # and for the public key on every CPU, and to `low::arm::curve25519::ladder_neon`,
 # the NEON ladder's wrapper, whose HOL Light theorem `Rind/Armv7/Curve25519.lean`
@@ -2258,6 +2304,12 @@ to_lean() {
 # those boundaries.
 extract_armv7() {
     (cd rind && charon cargo --preset=aeneas \
+        --start-from crate::mid::chacha20::ChaCha20::apply_keystream \
+        --include crate::low::arm::chacha20 \
+        --include libcrux_hacl_rs::lowstar::endianness::load32_le \
+        --include crate::low::arm::chacha_armv4 \
+        --opaque crate::low::arm::chacha_armv4::cipher_nohw \
+        --opaque crate::low::arm::chacha_armv4::cipher_neon \
         --start-from '{impl crate::aead::quic::Mask for crate::mid::chacha20::ChaCha20}' \
         --start-from '{impl crate::aead::quic::Mask for crate::mid::aes::Aes}' \
         --start-from crate::aead::quic::HeaderProtectionKey \
@@ -2277,7 +2329,6 @@ extract_armv7() {
         --opaque crate::aead::Algorithm \
         --opaque crate::aead::Sealer \
         --opaque crate::aead::Ops \
-        --opaque crate::mid::chacha20poly1305 \
         --start-from '{impl crate::high::agreement::Agree for crate::high::agreement::X25519Curve}' \
         --start-from '{impl crate::high::agreement::Agree for crate::high::curve::P256}' \
         --start-from '{impl crate::high::agreement::Agree for crate::high::curve::P384}' \
@@ -2345,6 +2396,15 @@ extract_armv7() {
         --start-from crate::low::arm::poly1305_arm::Poly1305Neon::add_bytes \
         --start-from crate::low::arm::poly1305_arm::Poly1305Neon::finish \
         --include crate::low::arm::poly1305_arm \
+        --include crate::low::generic::chacha20poly1305 \
+        --include crate::low::arm::poly1305 \
+        --include crate::low::portable::poly1305 \
+        --include crate::low::portable::mac_poly1305 \
+        --include libcrux_hacl_rs::lowstar::endianness::load64_le \
+        --include libcrux_hacl_rs::lowstar::endianness::store64_le \
+        --include libcrux_hacl_rs::fstar::uint64::eq_mask \
+        --include libcrux_hacl_rs::fstar::uint64::gte_mask \
+        --include libcrux_hacl_rs::streaming_types::error_code \
         --opaque crate::low::arm::poly1305_arm::square \
         --opaque crate::low::arm::poly1305_arm::addmulmod \
         --opaque crate::low::arm::poly1305_arm::neon2_blocks \
@@ -2393,7 +2453,7 @@ extract_kdf() {
     # Aeneas names both of `ZeroablePrimitive`'s `Copy` clauses, which
     # `NonZeroU32::get` brings in, `markerCopyInst`, which Lean refuses as a
     # duplicate field. Nothing reads them, so rename the second.
-    # See UPSTREAM.md, "Aeneas emits a duplicate `markerCopyInst` field".
+    # See UPSTREAM.md, "Aeneas emits duplicate trait-clause fields".
     sed 's/"markerCopyInst", "markerCopyInst"/"markerCopyInst", "markerCopyInst1"/;
         s/^  markerCopyInst : core.marker.Copy Self_NonZeroInner$/  markerCopyInst1 : core.marker.Copy Self_NonZeroInner/' \
         "$out/lean/Rind/$dir/Kdf/Types.lean" >"proofs/Rind/$dir/Kdf/Types.lean"
@@ -2691,16 +2751,25 @@ extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" \
     --start-from crate::low::generic::mlkem::mlkem_compress_d11 \
     --start-from crate::mid::mlkem::DecapKey::keygen_mitigated \
     --include crate::low::x86_64::mlkem \
-    --opaque crate::low::x86_64::mlkem::mlkem_rej_uniform_vartime
-extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" \
+    --opaque crate::low::x86_64::mlkem::mlkem_rej_uniform_vartime \
+    "${mldsa[@]}" \
+    --include crate::low::x86_64::mldsa \
+    --opaque crate::low::generic::mldsa_poly::mldsa_ntt \
+    --opaque crate::low::generic::mldsa_poly::mldsa_intt \
+    --opaque crate::low::generic::mldsa_poly::mldsa_nttunpack \
+    --opaque crate::low::generic::mldsa_poly::mldsa_pointwise \
+    --opaque crate::low::generic::mldsa_poly::mldsa_reduce \
+    --opaque crate::low::generic::mldsa_poly::mldsa_caddq \
+    --opaque crate::low::generic::mldsa_poly::mldsa_chknorm \
+    --opaque crate::low::generic::mldsa_poly::mldsa_decompose_32 \
+    --opaque crate::low::generic::mldsa_poly::mldsa_decompose_88 \
+    --opaque crate::low::generic::mldsa_poly::mldsa_poly_use_hint_32 \
+    --opaque crate::low::generic::mldsa_poly::mldsa_poly_use_hint_88 \
+    --opaque crate::low::generic::mldsa_poly::mldsa_polyz_unpack_17 \
+    --opaque crate::low::generic::mldsa_poly::mldsa_polyz_unpack_19
+extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" "${mldsa[@]}" \
     --include crate::low::aarch64::mldsa \
-    --start-from crate::low::aarch64::mldsa::mldsa_decompose_32 \
-    --start-from crate::low::aarch64::mldsa::mldsa_decompose_88 \
-    --start-from crate::low::aarch64::mldsa::mldsa_poly_use_hint_32 \
-    --start-from crate::low::aarch64::mldsa::mldsa_poly_use_hint_88 \
-    --start-from crate::low::aarch64::mldsa::mldsa_pointwise_acc \
-    --include crate::low::generic::mldsa_poly::MldsaPoly \
-    --include crate::low::generic::mldsa_poly::rows \
+    --opaque crate::low::aarch64::mlkem::MLKEM_REJ_UNIFORM_TABLE \
     --start-from crate::mid::mlkem::DecapKey::keygen_mitigated \
     --include crate::low::aarch64::sha512::sha512_compress_blocks \
     --include crate::low::generic::edwards25519_msm \
@@ -2967,6 +3036,17 @@ for file in MlKemPoly MlKemPke MlKemEncrypt MlKemSample MlKemKeygen MlKemKem MlK
     sed '/-- BEGIN x86_64/,/-- END x86_64/d; s/X86_64/Aarch64/g; s/x86_64/aarch64/g' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
+# ML-DSA's operations are proven once, over the names each target's own
+# `MlDsaRoutines.lean` gives its routines' specs and their NTT-domain order.
+# x86_64's wrappers run s2n-bignum's AVX2 routines where `HasAvx2` holds, a
+# hypothesis aarch64's copies drop, since aarch64 calls its routines directly.
+for file in MlDsaPack MlDsaHints MlDsaBall MlDsaW1 MlDsaExpand MlDsaExpandS MlDsaMask MlDsaVerify \
+    MlDsaVerifyFips MlDsaApi MlDsaPackZ MlDsaKeyPack MlDsaComputeT MlDsaKeygen MlDsaKeyPair MlDsaLoad \
+    MlDsaSign MlDsaSignFips MlDsaSignApi; do
+    sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g
+        s/ (havx : MlDsaRoutines\.HasAvx2)//g
+        s/ havx\b//g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
+done
 # Ed25519 verification: aarch64 calls its point routines directly and runs
 # the generic multi-scalar multiplication on every CPU, so its copy names the
 # routines in place of x86_64's BMI2/ADX dispatch and drops the dispatch's
@@ -3112,6 +3192,48 @@ hol_list() {
     done
     echo "end rind.aarch64.MlKemTables"
 } >proofs/Rind/Aarch64/MlKemTables.lean
+# The tables s2n-bignum's aarch64 ML-DSA theorems assume, likewise:
+# `proofs/Rind/Aarch64/MlDsaRoutines.lean` checks rind's against them.
+{
+    echo "-- Written by admin/prove from thirdparty/s2n-bignum: the tables s2n-bignum's"
+    echo "-- aarch64 ML-DSA theorems assume. Do not edit."
+    echo "namespace rind.aarch64.MlDsaTables"
+    for row in \
+        "arm/proofs/mldsa_ntt ntt_zetas_layer012345 nttZetasLayer012345 Int" \
+        "arm/proofs/mldsa_ntt ntt_zetas_layer67 nttZetasLayer67 Int" \
+        "arm/proofs/mldsa_intt zetas_layer78 zetasLayer78 Int" \
+        "arm/proofs/mldsa_intt zetas_layer123456 zetasLayer123456 Int" \
+        "common/mlkem_mldsa mldsa_polyz_unpack_17_indices polyzUnpack17Indices Nat" \
+        "common/mlkem_mldsa mldsa_polyz_unpack_19_indices polyzUnpack19Indices Nat" \
+        "arm/proofs/mldsa_rej_uniform_VARIABLE_TIME mldsa_rej_uniform_table rejUniformTable Nat"; do
+        read -r file name lean type <<<"$row"
+        echo "/-- \`$name\`, from \`$file.ml\`. -/"
+        echo "def $lean : List $type := [$(hol_list "thirdparty/s2n-bignum/$file.ml" "$name")]"
+    done
+    echo "end rind.aarch64.MlDsaTables"
+} >proofs/Rind/Aarch64/MlDsaTables.lean
+# The tables s2n-bignum's AVX2 ML-DSA theorems assume, likewise:
+# `proofs/Rind/X86_64/MlDsaRoutines.lean` checks rind's against them. The NTTs'
+# theorems each define the same `mldsa_complete_qdata`.
+if [[ $(hol_list thirdparty/s2n-bignum/x86/proofs/mldsa_ntt.ml mldsa_complete_qdata) != \
+    $(hol_list thirdparty/s2n-bignum/x86/proofs/mldsa_intt.ml mldsa_complete_qdata) ]]; then
+    echo "admin/prove: s2n-bignum's AVX2 ML-DSA NTTs define different mldsa_complete_qdata" >&2
+    exit 1
+fi
+{
+    echo "-- Written by admin/prove from thirdparty/s2n-bignum: the tables s2n-bignum's"
+    echo "-- AVX2 ML-DSA theorems assume. Do not edit."
+    echo "namespace rind.x86_64.MlDsaTables"
+    for row in \
+        "x86/proofs/mldsa_ntt mldsa_complete_qdata completeQdata Int" \
+        "common/mlkem_mldsa mldsa_pointwise_consts pointwiseConsts Int" \
+        "x86/proofs/mldsa_rej_uniform_table mldsa_rej_uniform_table rejUniformTable Nat"; do
+        read -r file name lean type <<<"$row"
+        echo "/-- \`$name\`, from \`$file.ml\`. -/"
+        echo "def $lean : List $type := [$(hol_list "thirdparty/s2n-bignum/$file.ml" "$name")]"
+    done
+    echo "end rind.x86_64.MlDsaTables"
+} >proofs/Rind/X86_64/MlDsaTables.lean
 # The constants x86_64's AVX2 NTTs and mulcache assume, which
 # `proofs/Rind/X86_64/MlKemRoutines.lean` checks rind's `Q_DATA` against.
 {
@@ -3144,16 +3266,31 @@ for row in "aarch64 arm" "x86_64 x86"; do
     fi
 done
 
+# ML-DSA's aarch64 eta samplers pass the same table, which their theorems
+# name `mldsa_rej_uniform_eta_table`.
+s2n_rej=$(hol_list thirdparty/s2n-bignum/arm/proofs/mlkem_rej_uniform_VARIABLE_TIME.ml mlkem_rej_uniform_table) || exit 1
+s2n_eta=$(hol_list thirdparty/s2n-bignum/arm/proofs/mldsa_rej_uniform_eta_table.ml mldsa_rej_uniform_eta_table) || exit 1
+if [[ $(tr -d ' ' <<<"$s2n_eta") != $(tr -d ' ' <<<"$s2n_rej") ]]; then
+    echo "admin/prove: s2n-bignum's mldsa_rej_uniform_eta_table is not its mlkem_rej_uniform_table" >&2
+    exit 1
+fi
+
 # `KemModel.lean`'s `MlKem768.params` runs each `_mitigated` function at the
 # record of the impl's constants and types' impls, without its methods, which
 # a Lean record of the impl cannot hold. That is the impl's value only if no
 # translated function calls a `Params` method, as none does: fail if one
 # starts to, names its `Params` instance other than as this checks, or none
-# takes one, so the check cannot pass on a translation that moved.
+# takes one, so the check cannot pass on a translation that moved. It reads
+# only the definitions that take ML-KEM's `Params`, since ML-DSA's has a
+# `keygen` method its key pair calls: each runs from a line in the first
+# column to the next, so a blank line inside one cannot hide its body.
 for dir in X86_64 Aarch64; do
     funs=proofs/Rind/$dir/Funs.lean
     binders=$({ grep -o '(ParamsInst : mid\.mlkem\.Params\b' "$funs" || true; } | wc -l)
-    if [[ $binders -eq 0 ]] || grep -nE 'ParamsInst\.(keygen|decaps|parse|parse_decap_key|encaps)\b' "$funs" ||
+    if [[ $binders -eq 0 ]] ||
+        awk 'function flush() { if (d ~ /mid\.mlkem\.Params/) printf "%s", d; d = "" }
+            /^[^ \t]/ { flush() } { d = d $0 "\n" } END { flush() }' "$funs" |
+        grep -nE 'ParamsInst\.(keygen|decaps|parse|parse_decap_key|encaps)\b' ||
         [[ $(grep -o 'mid\.mlkem\.Params\b' "$funs" | wc -l) -ne $binders ]]; then
         echo "admin/prove: proofs/Rind/$dir/Funs.lean takes no Params instance or may call a Params method, which KemModel.lean assumes no translated function does" >&2
         exit 1
