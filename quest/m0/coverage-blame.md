@@ -23,5 +23,5 @@ Decided 2026-12-05 (maintainer, /quest-run): the nightly attributes each new cov
 
 ## Related
 
-- [Landing a PR costs one short build](/quest/m0/ci-speed/merge-gate-batching.md) - its rule that a post-merge failure files a quest; this is that path for coverage
+- [The thinner merge gate's compute per merged PR is measured](/quest/m0/ci-speed/merge-gate-batching.md) - moved checks off the merge gate to runs after the merge, where a failure only alerts through `alert.yml`; this gives coverage's failures an owner
 - [one-nightly](/quest/m0/nightly-green/one-nightly.md) - moves `coverage` into `nightly.yml`, which changes where the last green run is read
