@@ -215,4 +215,27 @@ mod tests {
             }
         }
     }
+
+    // The VAES routine, for each key size, on a secret key, chaining value,
+    // and data: its sixteen-block loop, its eight-block tail, and three
+    // single blocks.
+    #[test]
+    #[ignore = "admin/ct-sde runs it under Intel SDE"]
+    fn ct_sde_aes_cbc_vaes_avx2() {
+        use crate::low::x86_64::adx_mux::tests::Rng;
+        use crate::low::x86_64::ct_sde;
+        let mut rng = Rng(ct_sde::seed());
+        let token = HaveVaesForAesCbc::check().expect("VAES");
+        let mut bytes = |n: usize| -> Vec<u8> { (0..n).map(|_| rng.next() as u8).collect() };
+        for key_len in [16, 24, 32] {
+            let key = bytes(key_len);
+            let key = ct_sde::traced(|| AesDecKey::new(&key));
+            let AesDecKey::Hw(key) = &key else {
+                panic!("AES-NI");
+            };
+            let iv: [u8; 16] = bytes(16).try_into().unwrap();
+            let mut blocks: Vec<[u8; 16]> = bytes(16 * 27).as_chunks().0.to_vec();
+            ct_sde::traced(|| vaes_decrypt(key, token, &iv, &mut blocks));
+        }
+    }
 }
