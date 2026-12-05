@@ -34,7 +34,9 @@ namespace rind.x86_64
 wrapper leaves in `inout` and whose tag it returns: VG's
 `ScrubFn.seal_scrubbed`, of `Shared.seal_verified` with its stack and
 registers cleared, at the `ifma` variant `Artifacts/ChaCha20Poly1305/X86_64.lean`
-registers as `vg_chacha20_poly1305_seal_ifma`: https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/ChaCha20Poly1305/X86_64/ScrubFn.lean#L275 -/
+registers as `vg_chacha20_poly1305_seal_ifma`: https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/ChaCha20Poly1305/X86_64/ScrubFn.lean#L275. The pinned declarations also include
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/ChaCha20Poly1305/X86_64.lean#L24 and
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/ChaCha20Xor/X86_64.lean#L17. -/
 axiom vg_chacha20_poly1305_seal_ifma_spec (t : low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305)
     (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) :
     low.x86_64.chacha20poly1305.seal_ifma t key nonce aad inout ⦃ r =>
@@ -46,7 +48,9 @@ wrapper returns as `true`, leaving the plaintext in `inout`, and whose 0 as
 `false`, leaving zeros: VG's `ScrubFn.open_scrubbed`, of
 `Shared.open_verified` with its stack and registers cleared, at the `ifma`
 variant `Artifacts/ChaCha20Poly1305/X86_64.lean` registers as
-`vg_chacha20_poly1305_open_ifma`: https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/ChaCha20Poly1305/X86_64/ScrubFn.lean#L358 -/
+`vg_chacha20_poly1305_open_ifma`: https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/ChaCha20Poly1305/X86_64/ScrubFn.lean#L358. The pinned declarations also include
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/ChaCha20Poly1305/X86_64.lean#L29 and
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/ChaCha20Xor/X86_64.lean#L17. -/
 axiom vg_chacha20_poly1305_open_ifma_spec (t : low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305)
     (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8)
     (tag : Std.Array U8 16#usize) :

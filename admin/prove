@@ -841,7 +841,7 @@ cosim() {
 # is about rind's machine code: `admin/import-vg-models --check` that
 # `proofs/verified-garbage` holds VG's models at its REV; `admin/vg-binding`
 # that each routine rind vendors is one an axiom's VG theorem covers or is
-# listed as uncovered;
+# listed as uncovered, and that the leakage axioms use the printed programs;
 # `admin/vg-bytes`
 # that VG's machine code, and each routine rind vendors, is the text VG's
 # proofs are about; and the cosimulation, which runs each distinct
@@ -872,8 +872,8 @@ vg() {
     admin/upstream verified-garbage
     admin/import-vg-models --check "$upstream"
     admin/vg-binding "$upstream"
-    # `lake build` alone builds only the default target (vg-cosim).
-    (cd proofs/verified-garbage && lake build vg-cosim vg-print)
+    admin/test-vg-binding "$upstream"
+    (cd proofs/verified-garbage && lake build vg-cosim)
     local vgprint=proofs/verified-garbage/.lake/build/bin/vg-print
     if [[ ! -x $vgprint ]]; then
         echo "admin/prove: lake build did not produce $vgprint" >&2
@@ -1932,9 +1932,11 @@ only_quoted rind/src/aead.rs "$out/AeadDispatch.rs" '= Algorithm \{'
 # pointer, down to s2n-bignum's routines and the SHA-512 context, with x86_64's
 # multi-scalar multiplication for verification over s2n-bignum's point
 # routines, whose AVX2 port is opaque. On x86_64, ChaCha20-Poly1305 and
-# XChaCha20-Poly1305 from their keys down to the call of rind's copies of
-# aws-lc's one-pass routines, which are opaque, as are the separate passes
-# CPUs without SSE4.1 run, with HChaCha20 over HACL*'s rounds.
+# XChaCha20-Poly1305 from their keys down to the opaque one-pass calls,
+# including rind's copies of aws-lc's one-pass routines, and through the
+# separate passes when dispatch finds neither IFMA nor SSE4.1. The
+# separate-pass glue and Graviola's scalar Poly1305 are translated.
+# HChaCha20 runs over HACL*'s rounds.
 #
 # Aeneas cannot translate function pointers, through which `PrivateKey`
 # reaches each curve's `Agree` impl, `HeaderProtectionKey` each cipher's
@@ -2636,6 +2638,8 @@ extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" \
     --start-from crate::mid::xchacha20poly1305::XChaCha20Poly1305::decrypt \
     --include crate::low::x86_64::chacha20poly1305::seal \
     --include crate::low::x86_64::chacha20poly1305::open \
+    --include crate::low::generic::chacha20poly1305 \
+    --include crate::low::generic::poly1305 \
     --start-from crate::mid::chacha20::ChaCha20::apply_keystream \
     --include crate::low::x86_64::chacha20 \
     --opaque crate::low::x86_64::chacha20::VgState \

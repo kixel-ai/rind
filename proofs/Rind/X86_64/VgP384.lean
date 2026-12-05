@@ -39,10 +39,11 @@ open rind.spec.vgP384
 /-- `vg_ec_p384_public_key`'s and `vg_ec_p384_public_key_adx`'s
 `publicKeyContract`, the routines `MulBase::public_key` calls, without and
 with BMI2 and ADX:
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/EcKey/X86_64/P384/Verified.lean#L294 (`pk_verified`) and
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/EcKey/X86_64/P384/VerifiedAdx.lean#L131 (`pk_verified_adx`),
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/EcKey/X86_64/P384/Verified.lean#L308 (`publicKey_scrubbed`) and
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/EcKey/X86_64/P384/VerifiedAdx.lean#L145 (`publicKeyAdx_scrubbed`),
 registered at
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/EcP384/X86_64.lean#L125 and #L129. -/
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/EcP384/X86_64.lean#L125 and
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/EcP384/X86_64.lean#L129 (ADX). -/
 @[step]
 axiom vg_p384_public_key_spec (self : low.x86_64.p384_vg.MulBase) (d : Std.Array U8 48#usize) :
     low.x86_64.p384_vg.MulBase.public_key self d ⦃ r =>
@@ -52,7 +53,7 @@ axiom vg_p384_public_key_spec (self : low.x86_64.p384_vg.MulBase) (d : Std.Array
 
 /-- `vg_ecdsa_p384_verify_adx`'s `verifyHashContract`, for a 48-byte hash,
 the routine `Verify::ecdsa_verify` calls:
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Ecdsa/Verify/X86_64/P384/JointVerified.lean#L257 (`verifyHash_verified_adx`),
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Ecdsa/Verify/X86_64/P384/JointVerified.lean#L291 (`verifyHashAdx_scrubbed`),
 registered at
 https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/EcdsaP384/X86_64.lean#L120. -/
 @[step]

@@ -63,7 +63,7 @@ reason = "Measured before [kixel-ai/rind#1139](https://github.com/kixel-ai/rind/
 [[gap]]
 operations = ["aes*-gcm*/16KB"]
 on = ["desktop P-cores"]
-quest = "/quest/m2/speed/arrow-lake-vg-aes-gcm.md"
+reason = "Decided in [kixel-ai/rind#1181](https://github.com/kixel-ai/rind/pull/1181#issuecomment-7255554277). The report gap compares public APIs. Under rind's glue at 16 KB, verified-garbage's 256-bit kernel took 0.93 to 0.96 of BoringSSL's seal time and 0.95 to 0.97 of its open time on Arrow Lake P-cores, and 1.00 to 1.04 and 1.02 to 1.05 on E-cores. The shared-host trial found no consistent E-core gain from 10 KB. Alder Lake, Raptor Lake, Meteor Lake, and Lunar Lake were unmeasured. rind keeps BoringSSL's VAES-AVX2 kernel on Intel CPUs with VAES and VPCLMULQDQ but no AVX-512."
 
 [[gap]]
 operations = [
