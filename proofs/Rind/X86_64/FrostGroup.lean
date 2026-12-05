@@ -1666,7 +1666,7 @@ theorem new_with_loop1_spec (L : Lawful inst S sid) (P : S.E) (pk : high.frost.P
         step with L.element_to_bytes _ e he as ⟨gc, hgc⟩
         step with challenge_spec L _ P gc hgc pk hpk.2.1 msg hm as ⟨r1, c, hr1, hc⟩
         subst hr1
-        simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+        simp only [bind_ok]
         step with L.scalar_to_bytes _ c hc as ⟨chb, hchb⟩
         simp only [L.suite_ok, bind_ok, WP.spec_ok]
         refine ⟨fun h => absurd h hR, fun _ => ⟨_, rfl, ?_⟩⟩
@@ -2145,8 +2145,8 @@ theorem sign_with_spec (L : Lawful inst S sid) (i sk : Nat) (P : S.E) (t d e : N
       have hk2 : k.val < p.binding_factors.val.length := by omega
       have hk3 : k.val < (S.bindingFactors P l msg).length := by omega
       have hrho := forall₂_getElem hbf hk3 hk2
-      simp only [Bool.false_eq_true, ↓reduceIte, Slice.getElem?_Usize_eq, Slice.from_val,
-        List.getElem?_eq_getElem hk2, core.option.Option.ok_or, core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+      simp only [Bool.false_eq_true, ↓reduceIte,
+        List.getElem?_eq_getElem hk2, core.option.Option.ok_or, bind_ok]
       step with scalar_spec L _ _ hrho.1 hrho.2 as ⟨rho, hrho'⟩
       step with scalar_spec L _ _ hch hco as ⟨c, hc⟩
       step with lagrange_spec L l p hcs i share.identifier hid as ⟨lam, hlam⟩
@@ -2184,7 +2184,7 @@ theorem sign_with_spec (L : Lawful inst S sid) (i sk : Nat) (P : S.E) (t d e : N
       · simp [ha, hid.2.1]
     · have hb' : b = true := by cases b <;> simp_all
       subst hb'
-      simp only [↓reduceIte, core.convert.IntoFrom.into, error.Error.Insts.CoreConvertFromKeyFormatError.from,
+      simp only [↓reduceIte, error.Error.Insts.CoreConvertFromKeyFormatError.from,
         bind_ok, WP.spec_ok]
       refine ⟨fun h => absurd hmem h, fun _ _ => trivial, fun hin => absurd (sorted_getElem_eq hsort hin hk hki) hmc⟩
   · rw [hr2 hmem]
@@ -2192,5 +2192,315 @@ theorem sign_with_spec (L : Lawful inst S sid) (i sk : Nat) (P : S.E) (t d e : N
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from]
     have hn' : ∀ x y, (i, x, y) ∉ l := fun x y h => hmem (List.mem_map.2 ⟨_, h, rfl⟩)
     exact ⟨fun x y h => absurd h (hn' x y), hn' _ _⟩
+
+/-! ## Aggregation -/
+
+theorem sigShare_byte (i z : Nat) (s : high.frost.SignatureShare) (hs : SigShareRep S sid i z s) :
+    s.bytes.val[0]!.val = S.serializeScalar i ∧ s.bytes.val[1]!.val = S.serializeScalar z := by
+  have hl : s.bytes.val.length = 2 := s.bytes.property
+  have h0 := List.getElem_of_eq hs.2.1 (show 0 < (s.bytes.val.map (·.val)).length by simp [hl])
+  have h1 := List.getElem_of_eq hs.2.1 (show 1 < (s.bytes.val.map (·.val)).length by simp [hl])
+  simp only [List.getElem_map, List.getElem_cons_zero, List.getElem_cons_succ] at h0 h1
+  rw [getElem!_pos s.bytes.val 0 (by omega), getElem!_pos s.bytes.val 1 (by omega)]
+  exact ⟨h0, h1⟩
+
+theorem signatureShare_identifier_spec (i z : Nat) (s : high.frost.SignatureShare) (hs : SigShareRep S sid i z s) :
+    high.frost.SignatureShare.identifier s ⦃ id => IdRep S sid i id ⦄ := by
+  have hb := sigShare_byte i z s hs
+  have hl : s.bytes.val.length = 2 := s.bytes.property
+  unfold high.frost.SignatureShare.identifier
+  step as ⟨a, ha⟩
+  refine ⟨hs.1, ?_, hs.2.2.1, hs.2.2.2.1⟩
+  rw [ha, ← hb.1, getElem!_pos s.bytes.val 0 (by omega)]
+
+theorem signatureShare_z_spec (L : Lawful inst S sid) (i z : Nat) (s : high.frost.SignatureShare)
+    (hs : SigShareRep S sid i z s) :
+    high.frost.SignatureShare.z inst s ⦃ t => L.ScRep z t ⦄ := by
+  have hb := sigShare_byte i z s hs
+  have hl : s.bytes.val.length = 2 := s.bytes.property
+  unfold high.frost.SignatureShare.z
+  step as ⟨a, ha⟩
+  exact scalar_spec L a z (by rw [ha, ← hb.2, getElem!_pos s.bytes.val 1 (by omega)]) hs.2.2.2.2
+
+theorem sorted_nodup {l : List (Nat × S.E × S.E)} (hs : Sorted S l) : (l.map (·.1)).Nodup :=
+  (List.pairwise_map.2 hs).imp Nat.ne_of_lt
+
+/-- What `SigningPackage::aggregate_with` returns for the shares `zs` of
+the participants and their scalars. -/
+def AggPost (S : Suite) (P : S.E) (l : List (Nat × S.E × S.E)) (msg : List U8) (zs : List (Nat × Nat))
+    (r : core.result.Result high.frost.Signature error.Error) : Prop :=
+  ((zs.map (·.1)).Perm (l.map (·.1)) →
+    (S.verify msg (S.groupCommitment P l msg) (S.aggregateZ (zs.map (·.2))) P →
+      ∃ sig : high.frost.Bytes 65#usize, r = .Ok sig ∧
+        Padded sig (S.signature (S.groupCommitment P l msg) (S.aggregateZ (zs.map (·.2))))) ∧
+    (¬ S.verify msg (S.groupCommitment P l msg) (S.aggregateZ (zs.map (·.2))) P → r = .Err .BadSignature)) ∧
+  (¬ (zs.map (·.1)).Perm (l.map (·.1)) → ∃ e, r = .Err e)
+
+/-- The aggregation loop's state after the first `j` shares. -/
+def AggInv (L : Lawful inst S sid) (l : List (Nat × S.E × S.E)) (zs : List (Nat × Nat))
+    (shs : List high.frost.SignatureShare) :
+    core.slice.iter.Iter high.frost.SignatureShare × alloc.vec.Vec Bool × Sc → Prop
+  | (it, seen, z) => it.slice.val = shs ∧ it.i ≤ zs.length ∧
+    seen.val = l.map (fun c => decide (c.1 ∈ (zs.take it.i).map (·.1))) ∧
+    ((zs.take it.i).map (·.1)).Nodup ∧ (∀ x ∈ (zs.take it.i).map (·.1), x ∈ l.map (·.1)) ∧
+    L.ScRep (((zs.take it.i).map (·.2)).sum % S.order) z
+
+theorem not_perm_of_dup {zs : List (Nat × Nat)} {l : List (Nat × S.E × S.E)} (hs : Sorted S l) {j : Nat}
+    (hj : j < zs.length) (hdup : zs[j].1 ∈ (zs.take j).map (·.1)) : ¬ (zs.map (·.1)).Perm (l.map (·.1)) := by
+  intro hp
+  have hnd := hp.nodup_iff.2 (sorted_nodup hs)
+  rw [← List.take_append_drop j zs, List.drop_eq_getElem_cons hj, List.map_append, List.map_cons] at hnd
+  have hsub : List.Sublist [zs[j].1, zs[j].1] ((zs.take j).map (·.1) ++ zs[j].1 :: (zs.drop (j + 1)).map (·.1)) :=
+    List.Sublist.append (List.singleton_sublist.2 hdup) (List.Sublist.cons_cons _ (List.nil_sublist _))
+  exact (List.nodup_iff_sublist.1 hnd) _ hsub
+
+theorem aggregate_loop_spec (L : Lawful inst S sid) (P : S.E) (l : List (Nat × S.E × S.E)) (msg : List U8)
+    (p : high.frost.SigningPackage) (hp : PackRep S sid P l msg p) (hsort : Sorted S l)
+    (zs : List (Nat × Nat)) (shs : List high.frost.SignatureShare)
+    (hsh : List.Forall₂ (fun iz s => SigShareRep S sid iz.1 iz.2 s) zs shs) (hzl : zs.length = l.length)
+    (it : core.slice.iter.Iter high.frost.SignatureShare) (seen : alloc.vec.Vec Bool) (z : Sc)
+    (hinv : AggInv L l zs shs (it, seen, z)) :
+    high.frost.SigningPackage.aggregate_with_loop inst it p seen z ⦃ r => AggPost S P l msg zs r ⦄ := by
+  obtain ⟨hps, hpk, hcs, hbf, hR, hgc, hch, hco⟩ := hp
+  have hlen := hsh.length_eq
+  have hle := L.elementLen_le
+  have hpos := L.elementLen_pos
+  unfold high.frost.SigningPackage.aggregate_with_loop
+  apply loop.spec_decr_nat (fun st => zs.length - st.1.i) (AggInv L l zs shs)
+  · rintro ⟨it, seen, z⟩ ⟨hit, hi, hseen, hnd, hsub, hz⟩
+    simp only
+    unfold high.frost.SigningPackage.aggregate_with_loop.body
+    by_cases hlt : it.i < zs.length
+    · have hlt' : it.i < it.slice.val.length := by rw [hit, ← hlen]; exact hlt
+      rw [rind.slice_next_some it hlt']
+      simp only [bind_ok]
+      have hs : SigShareRep S sid zs[it.i].1 zs[it.i].2 (it.slice.val[it.i]'hlt') := by
+        have := forall₂_getElem hsh hlt (by rw [← hlen]; exact hlt)
+        rwa [← List.getElem_of_eq hit hlt'] at this
+      have hzmem : zs[it.i].1 ∈ zs.map (·.1) := List.mem_map.2 ⟨_, List.getElem_mem hlt, rfl⟩
+      step with signatureShare_identifier_spec _ _ _ hs as ⟨id, hid⟩
+      step with index_spec L l p hcs hsort _ id hid as ⟨r, hr1, hr2⟩
+      by_cases hmem : zs[it.i].1 ∈ l.map (·.1)
+      · obtain ⟨k, hk, rfl, hki⟩ := hr1 hmem
+        simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+        have hkl : k.val < seen.val.length := by rw [hseen]; simpa using hk
+        step as ⟨b, hb⟩
+        have hb' : b = decide (zs[it.i].1 ∈ (zs.take it.i).map (·.1)) := by
+          rw [hb]; simp only [hseen, List.getElem_map, hki]
+        by_cases hdup : zs[it.i].1 ∈ (zs.take it.i).map (·.1)
+        · have hb1 : b = true := by rw [hb']; simpa using hdup
+          simp only [hb1, ↓reduceIte, error.Error.Insts.CoreConvertFromKeyFormatError.from,
+            bind_ok, WP.spec_ok]
+          exact ⟨fun hp => absurd hp (not_perm_of_dup hsort hlt hdup), fun _ => ⟨_, rfl⟩⟩
+        · have hb1 : b = false := by rw [hb']; simpa using hdup
+          simp only [hb1, Bool.false_eq_true, ↓reduceIte]
+          step as ⟨x, back, hx, hback⟩
+          step with signatureShare_z_spec L _ _ _ hs as ⟨t, ht⟩
+          step with add_spec L _ _ z t hz ht as ⟨z1, hz1⟩
+          have htk : (zs.take (it.i + 1)) = zs.take it.i ++ [zs[it.i]] := by
+            rw [List.take_add_one, List.getElem?_eq_getElem hlt, Option.toList_some]
+          refine ⟨⟨hit, by simp only; omega, ?_, ?_, ?_, ?_⟩, by omega⟩
+          · simp only
+            rw [hback, htk]
+            apply List.ext_getElem (by simp [hseen])
+            intro m h1 h2
+            simp only [alloc.vec.Vec.set_val_eq, List.getElem_set, hseen, List.getElem_map, List.map_append,
+              List.map_singleton, List.mem_append, List.mem_singleton]
+            by_cases hm : k.val = m
+            · subst hm; simp [hki]
+            · have hlm : m < l.length := by simpa using h2
+              have hne : l[m].1 ≠ zs[it.i].1 := by
+                rw [← hki]
+                intro h
+                rcases lt_trichotomy m k.val with h' | h' | h'
+                · exact absurd h (Nat.ne_of_lt (List.pairwise_iff_getElem.1 hsort m k.val hlm hk h'))
+                · exact hm h'.symm
+                · exact absurd h (Nat.ne_of_gt (List.pairwise_iff_getElem.1 hsort k.val m hk hlm h'))
+              simp [hm, hne]
+          · simp only
+            rw [htk, List.map_append, List.map_singleton]
+            exact List.nodup_append_comm.1 (List.nodup_cons.2 ⟨hdup, hnd⟩)
+          · simp only
+            rw [htk, List.map_append, List.map_singleton]
+            intro y hy
+            rcases List.mem_append.1 hy with hy | hy
+            · exact hsub y hy
+            · rw [List.mem_singleton.1 hy]; exact hmem
+          · simp only
+            rw [htk, List.map_append, List.map_singleton, List.sum_append, List.sum_singleton, ← Nat.mod_add_mod]
+            exact hz1
+      · rw [hr2 hmem]
+        simp [core.result.Result.Insts.CoreOpsTry.branch,
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
+          AggPost]
+        intro hp
+        exact absurd (hp.mem_iff.1 hzmem) hmem
+    · have hil : it.i = zs.length := by omega
+      rw [rind.slice_next_none it (by rw [hit, ← hlen]; omega)]
+      simp only [bind_ok]
+      rw [hil, List.take_length] at hseen hnd hsub hz
+      have hperm : (zs.map (·.1)).Perm (l.map (·.1)) :=
+        (List.subperm_of_subset hnd hsub).perm_of_length_le (by simp [hzl])
+      have hRl := L.serialize_len (S.groupCommitment P l msg)
+      unfold high.frost.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref
+      step with as_ref_spec p.group_commitment _ (padded_holds hgc (by rw [hRl]; simp; omega)) as ⟨sR, hsR⟩
+      step with element_spec L _ sR hsR hR as ⟨eR, heR⟩
+      step with as_ref_spec p.public_key.bytes _ (padded_holds hpk.2.1 (by rw [L.serialize_len]; simp; omega))
+        as ⟨sP, hsP⟩
+      step with element_spec L P sP hsP hpk.2.2 as ⟨eP, heP⟩
+      step with scalar_spec L p.challenge _ hch hco as ⟨c, hc⟩
+      step with check_equation_spec L _ _ z c hz hc P _ eP eR heP hpk.2.2 heR hR as ⟨r1, hr1a, hr1b⟩
+      by_cases hv : S.verify msg (S.groupCommitment P l msg) (S.aggregateZ (zs.map (·.2))) P
+      · rw [hr1a hv]
+        simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, L.elementLen_ok, scalar_len_eq]
+        step as ⟨i1, hi1⟩
+        unfold high.frost.Bytes.zeroed
+        simp only [bind_ok]
+        step with as_mut_spec { bytes := Std.Array.repeat 65#usize 0#u8, len := i1 } (by simp; omega)
+          as ⟨s2, back, hs2, hback⟩
+        step with core.slice.Slice.split_at_mut.spec s2 L.elementLen (by rw [hs2]; omega)
+          as ⟨rop, zop, sb, hrl, hzl', _, _, hsb⟩
+        step with core.slice.Slice.copy_from_slice.step_spec _ rop sR
+          (by simp only [Slice.length] at hrl ⊢; rw [hrl, hsR, hRl]) as ⟨r2, hr2⟩
+        step with L.scalar_to_bytes _ z hz as ⟨a, ha⟩
+        simp only [lift, bind_ok]
+        step with core.slice.Slice.copy_from_slice.step_spec _ zop a.to_slice
+          (by rw [hzl', hs2]; simp [Slice.length, Array.val_to_slice, ha, serializeScalar_len]; omega) as ⟨z2, hz2⟩
+        unfold AggPost
+        refine ⟨fun _ => ⟨fun _ => ⟨_, rfl, ?_⟩, fun h => absurd hv h⟩, fun h => absurd hperm h⟩
+        obtain ⟨hx, hxl⟩ := hsb r2 z2 (by rw [hr2, Slice.length, hsR, hRl])
+          (by rw [hz2, hs2]; simp [Slice.length, Array.val_to_slice, ha, serializeScalar_len]; omega)
+        obtain ⟨hb1, hb2⟩ := hback (sb (r2, z2)) (by rw [hxl, hs2])
+        have hsl : (S.signature (S.groupCommitment P l msg) (S.aggregateZ (zs.map (·.2)))).length = i1.val := by
+          simp [Suite.signature, hRl, serializeScalar_len, hi1]
+        refine ⟨by rw [hb1, hsl], ?_⟩
+        rw [hb2, hx, hr2, hz2, Array.val_to_slice, hsR, ha, repeat_drop, ← hsl]
+        simp [Suite.signature, Suite.aggregateZ]
+      · rw [hr1b hv]
+        simp [core.result.Result.Insts.CoreOpsTry.branch,
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
+          AggPost, hv, hperm]
+  · exact hinv
+
+/-- `SigningPackage::aggregate_with`: RFC 9591's `aggregate` of one share
+for each participant, verified. -/
+theorem aggregate_with_spec (L : Lawful inst S sid) (P : S.E) (l : List (Nat × S.E × S.E)) (msg : List U8)
+    (p : high.frost.SigningPackage) (hp : PackRep S sid P l msg p) (hsort : Sorted S l)
+    (zs : List (Nat × Nat)) (shares : Slice high.frost.SignatureShare)
+    (hsh : List.Forall₂ (fun iz s => SigShareRep S sid iz.1 iz.2 s) zs shares.val) (hzl : zs.length = l.length) :
+    high.frost.SigningPackage.aggregate_with inst p shares ⦃ r => AggPost S P l msg zs r ⦄ := by
+  have hlen := hsh.length_eq
+  unfold high.frost.SigningPackage.aggregate_with
+  step as ⟨seen, hseen, _⟩
+  step with scalar_from_u16_spec L 0#u16 as ⟨z0, hz0⟩
+  simp only [SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter, bind_ok]
+  refine aggregate_loop_spec L P l msg p hp hsort zs shares.val hsh hzl _ seen z0
+    ⟨rfl, by simp, ?_, by simp, by simp, by simpa using hz0⟩
+  rw [hseen]
+  simp [← hlen, hzl]
+
+/-! ## Share verification -/
+
+/-- `SigningPackage::verify_share_with`: RFC 9591's `verify_signature_share`
+of the participant `i`, refusing an identity public key share or
+commitment share. -/
+theorem verify_share_with_spec (L : Lawful inst S sid) (P : S.E) (l : List (Nat × S.E × S.E)) (msg : List U8)
+    (p : high.frost.SigningPackage) (hp : PackRep S sid P l msg p) (hsort : Sorted S l)
+    (i z : Nat) (share : high.frost.SignatureShare) (hs : SigShareRep S sid i z share)
+    (Cs : List S.E) (v : high.frost.VssCommitment) (hv : VssRep S sid Cs v) :
+    high.frost.SigningPackage.verify_share_with inst p share v ⦃ r =>
+      (i ∉ l.map (·.1) → r = .Err (.KeyRejected .UnknownIdentifier)) ∧
+      (∀ c ∈ l, c.1 = i →
+        (S.publicShare Cs i ≠ 0 ∧ c.2.1 + ((S.bindingFactors P l msg).lookup i).getD 0 • c.2.2 ≠ 0 ∧
+            S.verifyShare i (S.publicShare Cs i) c.2.1 c.2.2 z P l msg → r = .Ok ()) ∧
+        (¬ (S.publicShare Cs i ≠ 0 ∧ c.2.1 + ((S.bindingFactors P l msg).lookup i).getD 0 • c.2.2 ≠ 0 ∧
+            S.verifyShare i (S.publicShare Cs i) c.2.1 c.2.2 z P l msg) → r = .Err .BadSignature)) ⦄ := by
+  obtain ⟨-, hpk, hcs, hbf, hR, hgc, hch, hco⟩ := hp
+  have hlen := hcs.length_eq
+  have hbl : (S.bindingFactors P l msg).length = l.length := by simp [Suite.bindingFactors]
+  have hbl' := hbf.length_eq
+  unfold high.frost.SigningPackage.verify_share_with
+  step with signatureShare_identifier_spec _ _ _ hs as ⟨id, hid⟩
+  step with index_spec L l p hcs hsort i id hid as ⟨r, hr1, hr2⟩
+  by_cases hmem : i ∈ l.map (·.1)
+  · obtain ⟨k, hk, rfl, hki⟩ := hr1 hmem
+    have hk' : k.val < p.commitments.val.length := by omega
+    have hk2 : k.val < p.binding_factors.val.length := by omega
+    have hk3 : k.val < (S.bindingFactors P l msg).length := by omega
+    have hck : ComRep S sid l[k.val] (p.commitments.val[k.val]) := forall₂_getElem hcs hk hk'
+    have hrho := forall₂_getElem hbf hk3 hk2
+    have huniq : ∀ c ∈ l, c.1 = i → c = l[k.val] := fun c hc hci =>
+      (sorted_getElem_eq hsort hc hk (hki.trans hci.symm)).symm
+    have hlk : ((S.bindingFactors P l msg).lookup i).getD 0 = ((S.bindingFactors P l msg)[k.val]).2 := by
+      rw [← hki]
+      simp only [Suite.bindingFactors, List.getElem_map]
+      rw [lookup_sorted _ hsort hk]
+      rfl
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+    step with public_share_spec L Cs v hv i id hid as ⟨o, ho1, ho2⟩
+    by_cases hPK : S.publicShare Cs i = 0
+    · rw [ho1 hPK]
+      simp [core.option.Option.ok_or,
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from, hPK,
+        hmem]
+    · obtain ⟨ePK, rfl, hePK⟩ := ho2 hPK
+      simp only [core.option.Option.ok_or, bind_ok,
+        alloc.vec.Vec.deref, core.slice.Slice.get, core.slice.index.Usize.get, Slice.getElem?_Usize_eq,
+        Slice.from_val, List.getElem?_eq_getElem hk']
+      step with commitments_elements_spec L _ _ hck as ⟨a, D, F, ha, hD, hF⟩
+      subst ha
+      step as ⟨D', hD'⟩
+      step as ⟨F', hF'⟩
+      simp [Std.Array.make] at hD' hF'
+      subst D' F'
+      simp only [List.getElem?_eq_getElem hk2]
+      step with scalar_from_u16_spec L 1#u16 as ⟨one, hone⟩
+      step with scalar_spec L _ _ hrho.1 hrho.2 as ⟨rho, hrho'⟩
+      have hnz := hck.2.2.2.2
+      step with L.public_mul_sum (Array.Insts.CoreIterTraitsCollectIntoIteratorTIntoIter (E × Sc) 2#usize)
+        (Std.Array.make 2#usize [(D, one), (F, rho)] (by simp)) _ (rind.array_into_iter _) _ (rind.yields_array _)
+        [(l[k.val].2.1, 1), (l[k.val].2.2, ((S.bindingFactors P l msg)[k.val]).2)]
+        (by exact List.Forall₂.cons ⟨hD, by simpa using hone⟩ (List.Forall₂.cons ⟨hF, hrho'⟩ List.Forall₂.nil))
+        (by
+          intro pn hpn
+          simp only [List.mem_cons, List.not_mem_nil, or_false] at hpn
+          rcases hpn with h | h <;> rw [h]
+          · exact hnz.1
+          · exact hnz.2) as ⟨o3, ho3a, ho3b⟩
+      have hfold : [(l[k.val].2.1, 1), (l[k.val].2.2, ((S.bindingFactors P l msg)[k.val]).2)].foldl
+          (fun M (pn : S.E × Nat) => pn.2 • pn.1 + M) 0 =
+          l[k.val].2.1 + ((S.bindingFactors P l msg)[k.val]).2 • l[k.val].2.2 := by
+        simp only [List.foldl_cons, List.foldl_nil, one_smul, add_zero]; abel
+      rw [hfold] at ho3a ho3b
+      by_cases hC : l[k.val].2.1 + ((S.bindingFactors P l msg)[k.val]).2 • l[k.val].2.2 = 0
+      · rw [ho3a hC]
+        simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+          core.convert.FromSame.from, hmem]
+        intro a D' F' hc hai _ hne
+        have h := huniq (a, D', F') hc hai
+        have h1 : D' = l[k.val].2.1 := by rw [← h]
+        have h2 : F' = l[k.val].2.2 := by rw [← h]
+        rw [h1, h2, hlk] at hne
+        exact absurd hC hne
+      · obtain ⟨eC, rfl, heC⟩ := ho3b hC
+        simp only [bind_ok]
+        step with commitments_identifier_spec L _ _ hck as ⟨id2, hid2, _⟩
+        step with scalar_spec L _ _ hch hco as ⟨c, hc⟩
+        step with lagrange_spec L l p hcs _ id2 hid2 as ⟨lam, hlam⟩
+        step with mul_spec L _ _ c lam hc hlam as ⟨c', hc'⟩
+        step with signatureShare_z_spec L _ _ _ hs as ⟨t2, ht2⟩
+        apply WP.spec_mono (check_equation_spec L _ _ t2 c' ht2 hc' _ _ ePK eC hePK hPK heC hC)
+        rintro r ⟨hra, hrb⟩
+        refine ⟨fun h => absurd hmem h, fun c' hc hci => ?_⟩
+        rw [huniq c' hc hci, hlk]
+        rw [hki] at hra hrb
+        unfold Suite.verifyShare
+        rw [hlk]
+        exact ⟨fun _ _ h => hra h, fun h => hrb (fun h' => h ⟨hPK, hC, h'⟩)⟩
+  · rw [hr2 hmem]
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from]
+    intro a D' F' hc hai
+    exact absurd (List.mem_map.2 ⟨(a, D', F'), hc, hai⟩) hmem
 
 end rind.x86_64.Frost
