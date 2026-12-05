@@ -23,5 +23,24 @@ theorem looseFrame :
 
 #assembly_axiom "../.tmp/prove/assembly-axioms/loose-frame.lean"
   "Rind.Aarch64.Sha256HwBinding" "rejected"
-  looseFrame rind.aarch64.sha256hw.execution rind.aarch64.sha256hw.wrapperCall
+  "rind::low::aarch64::sha256::sha256_block_data_order_hw"
+  looseFrame rind.aarch64.sha256hw.wrapperCall state
+  (rind.aarch64.sha256hw.binding .x0 .x1 .x2 64)
+
+#assembly_axiom "../.tmp/prove/assembly-axioms/missing-byte-registration.lean"
+  "Rind.Aarch64.Sha256HwBinding" "rejected"
+  "rind::low::aarch64::sha256::unregistered"
+  sha256_block_data_order_hw_correct rind.aarch64.sha256hw.wrapperCall state
+  (rind.aarch64.sha256hw.binding .x0 .x1 .x2 64)
+
+#assembly_axiom "../.tmp/prove/assembly-axioms/wrong-byte-program.lean"
+  "Rind.Aarch64.Sha256HwBinding" "rejected"
+  "rind::low::aarch64::ghash_neon_armv8::gcm_ghash_neon"
+  sha256_block_data_order_hw_correct rind.aarch64.sha256hw.wrapperCall state
+  (rind.aarch64.sha256hw.binding .x0 .x1 .x2 64)
+
+#assembly_axiom "../.tmp/prove/assembly-axioms/wrong-output.lean"
+  "Rind.Aarch64.Sha256HwBinding" "rejected"
+  "rind::low::aarch64::sha256::sha256_block_data_order_hw"
+  sha256_block_data_order_hw_correct rind.aarch64.sha256hw.wrapperCall blocks
   (rind.aarch64.sha256hw.binding .x0 .x1 .x2 64)

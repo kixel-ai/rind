@@ -1,5 +1,6 @@
 import Aeneas.Std.WP
 import Aeneas.Std.Slice
+import RindIsa.Proven
 import Lean
 
 /-!
@@ -96,7 +97,23 @@ private def translate (states : Array Expr) (reads : List (Expr × Expr))
     throwError "machine conditions missing from the proof: {remaining}"
   return result.reverse
 
-private def proposition (source run call : Name) (binding : Expr) : MetaM Expr := do
+/-- Read the same registry as `rind-asm`, keyed by the callee's full Rust path. -/
+private def registeredProgram (path : String) : MetaM (Expr × Expr) := do
+  let mut matching := []
+  for (registry, ctor, arity, isa) in
+      [(``Rind.AArch64.proven, ``Rind.AArch64.Proven.mk, 3, ``Rind.AArch64.isa),
+       (``Rind.X86_64.proven, ``Rind.X86_64.Proven.mk, 4, ``Rind.X86_64.isa)] do
+    for entry in ← elems (mkConst registry) do
+      let fields ← app (← withTransparency .default <| whnf entry) ctor arity
+      if ← same fields[0]! (mkStrLit path) then
+        matching := (mkConst isa, fields[1]!) :: matching
+  match matching with
+  | [program] => return program
+  | [] => throwError "no byte-checked program registered for {path}"
+  | _ => throwError "multiple byte-checked programs registered for {path}"
+
+private def proposition (source call outputName : Name) (path : String) (binding : Expr) : MetaM Expr := do
+  let (isa, program) ← registeredProgram path
   let .thmInfo info ← getConstInfo source | throwError "expected a checked theorem, got {source}"
   unless (← collectAxioms source).all (#[``propext, ``Classical.choice, ``Quot.sound].contains ·) do
     throwError "{source} has an axiom beyond Lean's standard three"
@@ -110,13 +127,18 @@ private def proposition (source run call : Name) (binding : Expr) : MetaM Expr :
       lambdaTelescope exit fun exitArgs happens => do
         let #[s'] := exitArgs | throwError "expected the exit state"
         let #[execution, post] ← app happens ``And 2 | throwError "expected execution and postcondition"
-        let expected := mkAppN (mkConst run) #[s, trace, s']
-        unless ← withTransparency .all <| isDefEq execution expected do
-          throwError "{source} proves a different machine execution than {run}"
+        let expected := mkAppN (mkConst ``VG.Exec) #[isa, program, s, trace, s']
+        unless ← same execution expected do
+          throwError "{source} proves a different machine execution than the byte-checked program for {path}"
         let pre ← conjuncts (← inferType hpre)
         let post ← conjuncts post
         forallTelescope (← getConstInfo call).type fun args result => do
           let resultType := (← app result ``Aeneas.Std.Result 1)[0]!
+          let some output ← args.findM? (fun arg => do
+            return (← arg.fvarId!.getDecl).userName == outputName)
+            | throwError "missing mutable output {outputName} for {source}"
+          unless ← same (← inferType output) resultType do
+            throwError "mutable output {outputName} has a different type than the result for {source}"
           withLocalDeclD `r resultType fun r => do
             let mapping ← withTransparency .default <| whnf
               (mkAppN binding (args ++ #[s, s', r]))
@@ -131,12 +153,8 @@ private def proposition (source run call : Name) (binding : Expr) : MetaM Expr :
             let pre ← translate #[s, s', r] reads (← elems entry) pre
             let post ← translate #[s, s'] reads (← elems frame) post
             let premises ← elems premises
-            -- The Rust binding checker requires the output slice to be the
-            -- first argument. Arrays carry their length in the result type.
+            -- Arrays carry their length in the result type.
             let post : List Expr ← if resultType.isAppOf ``Aeneas.Std.Slice then do
-              let some output := args[0]? | throwError "missing mutable output for {source}"
-              unless ← same (← inferType output) resultType do
-                throwError "mutable output has a different type than the result for {source}"
               let length ← mkAppM ``Aeneas.Std.Slice.length #[output]
               let resultLength ← mkAppM ``Aeneas.Std.Slice.length #[r]
               pure ((← mkEq resultLength length) :: post)
@@ -152,11 +170,12 @@ private def proposition (source run call : Name) (binding : Expr) : MetaM Expr :
 
 /-- Render the generated declaration. `admin/prove` compares its bytes with
 the checked-in file after the proof build, including after a cache hit. -/
-elab "#assembly_axiom" out:str imports:str declared:str source:ident run:ident call:ident binding:term : command => do
+elab "#assembly_axiom" out:str imports:str declared:str path:str source:ident call:ident
+    output:ident binding:term : command => do
   let type ← liftTermElabM do
     let layout ← Term.elabTerm binding none
     Term.synthesizeSyntheticMVarsNoPostponing
-    proposition source.getId run.getId call.getId (← instantiateMVars layout)
+    proposition source.getId call.getId output.getId path.getString (← instantiateMVars layout)
   unless !type.hasFVar && !type.hasMVar do
     throwError "unbound locals in generated proposition for {source}"
   let rendered ← liftTermElabM <| withOptions
