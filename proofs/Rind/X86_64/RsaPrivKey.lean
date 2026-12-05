@@ -1,5 +1,6 @@
 import Rind.X86_64.RsaPrivate
 import Rind.X86_64.RsaKey
+import Rind.X86_64.CtEqual
 open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa
 
 /-!
@@ -236,10 +237,14 @@ theorem nonzero_top (x : BitVec 64) (hx : x.toNat ≠ 0) : (x ||| -x).toNat >>> 
   rw [Nat.shiftRight_eq_div_pow]
   omega
 
+/-- The value barrier `low::ct::opaque` on a word, the identity. -/
+theorem posint_opaque_eq (x : U64) : low.ct.opaque U64.Insts.RindLowCtOpaque x = ok x := by
+  simp [low.ct.opaque, U64.Insts.RindLowCtOpaque.opaque, low.ct.opaque_u64]
+
 theorem nonzero_spec (x : U64) :
     low.posint.nonzero x ⦃ r => r.val = if x.val = 0 then 0 else 1 ⦄ := by
   unfold low.posint.nonzero core.num.U64.wrapping_neg
-  simp only [lift, bind_ok]
+  simp only [lift, bind_ok, posint_opaque_eq]
   step as ⟨r, hr⟩
   rw [hr]
   split
@@ -253,8 +258,8 @@ theorem nonzero_spec (x : U64) :
 
 theorem mask_spec (bit : U64) (hb : bit.val ≤ 1) :
     low.posint.mask bit ⦃ r => r.val = if bit.val = 0 then 0 else 2 ^ 64 - 1 ⦄ := by
-  unfold low.posint.mask core.hint.black_box
-  simp only [lift, bind_ok, WP.spec_ok]
+  unfold low.posint.mask
+  simp only [lift, bind_ok, posint_opaque_eq, WP.spec_ok]
   rcases (show bit.val = 0 ∨ bit.val = 1 by omega) with h | h <;>
     simp [core.num.U64.wrapping_sub_val_eq, size_u64, h]
 
@@ -282,6 +287,79 @@ theorem from_bool_val (b : Bool) : (core.convert.num.FromU64Bool.from b).val = b
 /-- A subtraction modulo `S` that does not wrap. -/
 theorem wrap_sub_val {x y S : Nat} (hy : y ≤ x) (hx : x < S) : (x + (S - y)) % S = x - y := by
   rw [show x + (S - y) = (x - y) + S by omega, Nat.add_mod_right, Nat.mod_eq_of_lt (by omega)]
+
+/-- `sub_borrow`: `x - y - b` as its difference word less `2^64` times its
+borrow, 0 or 1. -/
+theorem posint_sub_borrow_spec (x y b : U64) (hb : b.val ≤ 1) :
+    low.posint.sub_borrow x y b ⦃ r => r.2.val ≤ 1 ∧
+      (x.val : Int) - y.val - b.val = r.1.val - 2 ^ 64 * r.2.val ⦄ := by
+  unfold low.posint.sub_borrow
+  step with lift_spec as ⟨diff, b1, h1⟩
+  step with lift_spec as ⟨diff1, b2, h2⟩
+  step with lift_spec as ⟨i, hi⟩
+  simp only [posint_opaque_eq, WP.spec_ok]
+  have ho1 := core.num.U64.overflowing_sub_eq x y
+  rw [← h1] at ho1
+  have ho2 := core.num.U64.overflowing_sub_eq diff b
+  rw [← h2] at ho2
+  simp only [UScalar.size, UScalarTy.numBits] at ho1 ho2
+  have hword := sub_word x.val y.val b.val diff.val diff1.val b1 b2 (by scalar_tac) (by scalar_tac) hb ho1 ho2
+  rw [hi, from_bool_val]
+  exact ⟨by cases (b1 || b2) <;> simp, hword⟩
+
+/-- `add_carry`: `x + y + c` as its sum word plus `2^64` times its carry, 0
+or 1. -/
+theorem posint_add_carry_spec (x y c : U64) (hc : c.val ≤ 1) :
+    low.posint.add_carry x y c ⦃ r => r.2.val ≤ 1 ∧ x.val + y.val + c.val = r.1.val + 2 ^ 64 * r.2.val ⦄ := by
+  unfold low.posint.add_carry
+  step with lift_spec as ⟨sum0, c1, h1⟩
+  step with lift_spec as ⟨sum1, c2, h2⟩
+  step with lift_spec as ⟨i, hi⟩
+  simp only [posint_opaque_eq, WP.spec_ok]
+  have ho1 := core.num.U64.overflowing_add_eq x y
+  rw [← h1] at ho1
+  have ho2 := core.num.U64.overflowing_add_eq sum0 c
+  rw [← h2] at ho2
+  simp only [UScalar.size, UScalar.max, UScalarTy.numBits] at ho1 ho2
+  have hword := add_word x.val y.val c.val sum0.val sum1.val c1 c2 (by scalar_tac) (by scalar_tac) hc ho1 ho2
+  rw [hi, from_bool_val]
+  exact ⟨by cases (c1 || c2) <;> simp, hword⟩
+
+/-- `borrow_u128`: 1 if `x < y`, else 0, from the two words' borrows. -/
+theorem posint_borrow_u128_spec (x y : U128) :
+    low.posint.borrow_u128 x y ⦃ r => r.val = if x.val < y.val then 1 else 0 ⦄ := by
+  unfold low.posint.borrow_u128
+  have hxb : x.val < 2 ^ 128 := x.hBounds
+  have hyb : y.val < 2 ^ 128 := y.hBounds
+  step with lift_spec as ⟨xl, hxl⟩
+  step with lift_spec as ⟨yl, hyl⟩
+  step with posint_sub_borrow_spec xl yl 0#u64 (by decide) as ⟨⟨d0, b0⟩, hb0, h0⟩
+  step as ⟨xs, hxs, _⟩
+  step with lift_spec as ⟨xh, hxh⟩
+  step as ⟨ys, hys, _⟩
+  step with lift_spec as ⟨yh, hyh⟩
+  step with posint_sub_borrow_spec xh yh b0 hb0 as ⟨⟨d1, b1⟩, hb1, h1⟩
+  simp only [WP.spec_ok]
+  have hxlv : xl.val = x.val % 2 ^ 64 := by rw [hxl, UScalar.cast_val_eq]; rfl
+  have hylv : yl.val = y.val % 2 ^ 64 := by rw [hyl, UScalar.cast_val_eq]; rfl
+  have hxhv : xh.val = x.val / 2 ^ 64 := by
+    rw [hxh, UScalar.cast_val_eq, hxs]
+    show (x.val >>> 64) % 2 ^ 64 = _
+    rw [Nat.shiftRight_eq_div_pow]
+    exact Nat.mod_eq_of_lt (by rw [Nat.div_lt_iff_lt_mul (by positivity)]; omega)
+  have hyhv : yh.val = y.val / 2 ^ 64 := by
+    rw [hyh, UScalar.cast_val_eq, hys]
+    show (y.val >>> 64) % 2 ^ 64 = _
+    rw [Nat.shiftRight_eq_div_pow]
+    exact Nat.mod_eq_of_lt (by rw [Nat.div_lt_iff_lt_mul (by positivity)]; omega)
+  have hd0 : d0.val < 2 ^ 64 := by scalar_tac
+  have hd1 : d1.val < 2 ^ 64 := by scalar_tac
+  have hx := Nat.div_add_mod x.val (2 ^ 64)
+  have hy := Nat.div_add_mod y.val (2 ^ 64)
+  simp only [show (0#u64 : U64).val = 0 from rfl] at h0
+  rw [hxlv, hylv] at h0
+  rw [hxhv, hyhv] at h1
+  split_ifs with h <;> omega
 
 /-- A step of a `Range<i32>`. -/
 theorem next_i32_spec (r : core.ops.range.Range I32) :
@@ -330,24 +408,17 @@ theorem shift_in_word_mod_loop1_spec (d1 : U64) (num : Nat) (hd1 : 0 < d1.val)
     split_ifs at hop with hlt
     · obtain ⟨rfl, hst⟩ := hop
       step with lift_spec as ⟨i, hi⟩
-      step with lift_spec as ⟨x, below, hbelow⟩
+      step with posint_borrow_u128_spec as ⟨bw, hbw⟩
       step with lift_spec as ⟨i1, hi1⟩
       step with lift_spec as ⟨i2, hi2⟩
       step with nonzero_spec as ⟨i3, hi3⟩
       step with lift_spec as ⟨up, hup⟩
       step with lift_spec as ⟨q1, hq1⟩
       have hiv : i.val = d1.val := by rw [hi, core.convert.num.FromU128U64.from_val_eq]
-      have hb := core.num.U128.overflowing_sub_eq r' i
-      rw [← hbelow] at hb
-      have hbv : below = decide (r'.val < d1.val) := by
-        rw [← hiv]
-        dsimp only at hb
-        split_ifs at hb with h
-        · rw [hb.2]; simp [h]
-        · rw [hb.2]; simp [h]
+      rw [hiv] at hbw
       have hi1v : i1.val = if r'.val < d1.val then 0 else 1 := by
-        rw [hi1, from_bool_val, hbv]
-        by_cases h : r'.val < d1.val <;> simp [h]
+        rw [hi1, UScalar.val_xor, hbw]
+        by_cases h : r'.val < d1.val <;> simp only [h, ↓reduceIte] <;> decide
       have hi2v : i2.val = 2 ^ 64 - 1 - q'.val := by rw [hi2, not_val]
       have hupv : up.val = if ¬r'.val < d1.val ∧ q'.val ≠ 2 ^ 64 - 1 then 1 else 0 := by
         rw [hup, and_bits i1 i3 (by rw [hi1v]; split <;> omega) (by rw [hi3]; split <;> omega), hi1v, hi3, hi2v]
@@ -463,15 +534,8 @@ theorem shift_in_word_mod_loop2_spec (s0 d : Slice U64) (q : U64) (k : Usize)
       step with lift_spec as ⟨carry1, hcarry1⟩
       step as ⟨sw, hsw⟩
       step with lift_spec as ⟨lo, hlo⟩
-      step with lift_spec as ⟨diff, b1, h1⟩
-      step with lift_spec as ⟨diff1, b2, h2⟩
+      step with posint_sub_borrow_spec sw lo b hb as ⟨⟨diff1, borrow1⟩, hb1b, hword⟩
       step as ⟨s1, hs1⟩
-      step with lift_spec as ⟨borrow1, hborrow1⟩
-      have ho1 := core.num.U64.overflowing_sub_eq sw lo
-      rw [← h1] at ho1
-      have ho2 := core.num.U64.overflowing_sub_eq diff b
-      rw [← h2] at ho2
-      simp only [UScalar.size, UScalarTy.numBits] at ho1 ho2
       have hi4v : i4.val = q.val * dw.val := by
         rw [hi4, core.num.U128.wrapping_mul_val_eq, hi1, hi3, core.convert.num.FromU128U64.from_val_eq,
           core.convert.num.FromU128U64.from_val_eq]
@@ -482,9 +546,7 @@ theorem shift_in_word_mod_loop2_spec (s0 d : Slice U64) (q : U64) (k : Usize)
         simp only [UScalar.size, UScalarTy.numBits]
         exact Nat.mod_eq_of_lt (by omega)
       have hlov : lo.val = product.val % 2 ^ 64 := by rw [hlo, UScalar.cast_val_eq]; rfl
-      rw [hlov] at ho1
-      have hword := sub_word sw.val (product.val % 2 ^ 64) b.val diff.val diff1.val b1 b2 (by scalar_tac)
-        (Nat.mod_lt _ (by positivity)) hb ho1 ho2
+      rw [hlov] at hword
       have hc1 : carry1.val = product.val / 2 ^ 64 := by
         rw [hcarry1, UScalar.cast_val_eq, hi6]
         show (product.val >>> 64) % 2 ^ 64 = _
@@ -492,7 +554,6 @@ theorem shift_in_word_mod_loop2_spec (s0 d : Slice U64) (q : U64) (k : Usize)
         apply Nat.mod_eq_of_lt
         rw [Nat.div_lt_iff_lt_mul (by positivity)]
         omega
-      have hb1v : borrow1.val = (b1 || b2).toNat := by rw [hborrow1, from_bool_val]
       have hsw' : sw.val = (s0.val[it.start.val]!).val := by
         rw [hsw, ← getElem!_pos, hv _ (le_refl _) (by omega)]
       have hdw' : dw.val = (d.val[it.start.val]!).val := by rw [hdw, ← getElem!_pos]
@@ -510,7 +571,7 @@ theorem shift_in_word_mod_loop2_spec (s0 d : Slice U64) (q : U64) (k : Usize)
         rw [hst, wordsNat_take_succ _ _ (by omega), wordsNat_take_succ _ _ (by omega),
           wordsNat_take_succ _ _ (by rw [hs1v, List.length_set]; omega), hs1v,
           List.take_set_of_le (le_refl _), getElem!_set_of_lt _ _ _ _ (by omega), ite_eq_left rfl,
-          ← hsw', ← hdw', hc1, hb1v, hpv]
+          ← hsw', ← hdw', hc1, hpv]
         have hdm := Nat.div_add_mod product.val (2 ^ 64)
         rw [hpv] at hdm
         have hX : (2 : Int) ^ (64 * (it.start.val + 1)) = 2 ^ (64 * it.start.val) * 2 ^ 64 := by
@@ -522,7 +583,7 @@ theorem shift_in_word_mod_loop2_spec (s0 d : Slice U64) (q : U64) (k : Usize)
             = q.val * dw.val + c.val := by exact_mod_cast hdm
         push_cast at hdmI hword
         linear_combination hid + 2 ^ (64 * it.start.val) * hword + 2 ^ (64 * it.start.val) * hdmI
-      refine ⟨by rw [hend1, he], by omega, hs1l, by rw [hb1v]; cases (b1 || b2) <;> simp, hhi1, hid1, by omega⟩
+      refine ⟨by rw [hend1, he], by omega, hs1l, hb1b, hhi1, hid1, by omega⟩
   · exact ⟨hend, hik, hul, hbw, hhi, hinv⟩
 
 /-- `shift_in_word_mod`'s last loop adds `c·d` back to `u0`, for `keep`
@@ -573,22 +634,12 @@ theorem shift_in_word_mod_loop3_spec (u0 d : Slice U64) (keep : U64) (c : Nat)
       step as ⟨x, hx⟩
       step as ⟨y, hy⟩
       step with lift_spec as ⟨i3, hi3⟩
-      step with lift_spec as ⟨sum0, c1, h1⟩
-      step with lift_spec as ⟨sum1, c2, h2⟩
+      step with posint_add_carry_spec x i3 cy hcy as ⟨⟨sum1, carry1⟩, hc1b, hword⟩
       step as ⟨s1, hs1⟩
-      step with lift_spec as ⟨carry1, hcarry1⟩
-      have ho1 := core.num.U64.overflowing_add_eq x i3
-      rw [← h1] at ho1
-      have ho2 := core.num.U64.overflowing_add_eq sum0 cy
-      rw [← h2] at ho2
-      simp only [UScalar.size, UScalar.max, UScalarTy.numBits] at ho1 ho2
-      have hword := add_word x.val i3.val cy.val sum0.val sum1.val c1 c2 (by scalar_tac) (by scalar_tac)
-        hcy ho1 ho2
       have hi3v : i3.val = c * y.val := by rw [hi3]; exact hkeep y
       have hx' : x.val = (u0.val[it.start.val]!).val := by
         rw [hx, ← getElem!_pos, hv _ (le_refl _) (by omega)]
       have hy' : y.val = (d.val[it.start.val]!).val := by rw [hy, ← getElem!_pos]
-      have hc1v : carry1.val = (c1 || c2).toNat := by rw [hcarry1, from_bool_val]
       have hs1v : s1.val = v.val.set it.start.val sum1 := by rw [hs1, Slice.set_val_eq]
       have hs1l : s1.length = d.length := by
         show s1.val.length = _; rw [hs1v, List.length_set]; exact hvl
@@ -601,11 +652,11 @@ theorem shift_in_word_mod_loop3_spec (u0 d : Slice U64) (keep : U64) (c : Nat)
         rw [hst, wordsNat_take_succ s1.val _ (by rw [hs1v, List.length_set]; omega),
           wordsNat_take_succ u0.val _ (by omega), wordsNat_take_succ d.val _ (by omega), hs1v,
           List.take_set_of_le (le_refl _), getElem!_set_of_lt _ _ _ _ (by omega), ite_eq_left rfl,
-          ← hx', ← hy', hc1v, Nat.mul_succ, pow_add]
+          ← hx', ← hy', Nat.mul_succ, pow_add]
         rw [hi3v] at hword
         zify at hid hword ⊢
         linear_combination hid - 2 ^ (64 * it.start.val) * hword
-      refine ⟨by rw [hend1, he], by omega, hs1l, by rw [hc1v]; cases (c1 || c2) <;> simp, hhi1, hid1, by omega⟩
+      refine ⟨by rw [hend1, he], by omega, hs1l, hc1b, hhi1, hid1, by omega⟩
   · exact ⟨hend, hik, hul, hc, hhi, hinv⟩
 
 /-- A value times `2^64` is its top two words over the rest, the second
@@ -800,45 +851,39 @@ theorem shift_in_word_mod_spec (u d : Slice U64) (w v : U64) (hk1 : 1 ≤ d.leng
     step with lift_spec as ⟨i15, hi15⟩
     step with lift_spec as ⟨i16, hi16⟩
     step with lift_spec as ⟨i17, hi17⟩
-    step with lift_spec as ⟨x, ovf, hovf⟩
-    step with lift_spec as ⟨i18, hi18⟩
+    step with posint_borrow_u128_spec as ⟨i18, hi18⟩
     step as ⟨i19, hi19, _⟩
-    step with lift_spec as ⟨i20, hi20⟩
+    step with lift_spec as ⟨i19w, hi19w⟩
+    step with is_zero_spec as ⟨i20, hi20⟩
     step with lift_spec as ⟨i21, hi21⟩
     step with lift_spec as ⟨q2, hq2⟩
     have hrem1b : rem1.val < 2 ^ 128 := rem1.hBounds
     have hi19v : i19.val = rem1.val / 2 ^ 64 := by rw [hi19, Nat.shiftRight_eq_div_pow]
+    have hi19wv : i19w.val = rem1.val / 2 ^ 64 := by
+      rw [hi19w, UScalar.cast_val_eq, hi19v]
+      exact Nat.mod_eq_of_lt (by rw [Nat.div_lt_iff_lt_mul (by positivity)]; omega)
     have hi20v : i20.val = if rem1.val < 2 ^ 64 then 1 else 0 := by
-      rw [hi20, from_bool_val]
+      rw [hi20, hi19wv]
       by_cases h : rem1.val < 2 ^ 64
-      · have : i19 = 0#u128 := UScalar.eq_of_val_eq (by rw [hi19v, Nat.div_eq_of_lt h]; rfl)
-        rw [ite_eq_left h]; simp [this]
-      · have : i19 ≠ 0#u128 := by
-          intro h0
-          have : i19.val = 0 := by rw [h0]; rfl
-          rw [hi19v] at this
-          exact h ((Nat.div_eq_zero_iff_lt (by positivity)).mp this)
-        rw [ite_eq_right h]; simp [this]
+      · rw [ite_eq_left (Nat.div_eq_of_lt h), ite_eq_left h]
+      · rw [ite_eq_right (fun h0 => h ((Nat.div_eq_zero_iff_lt (by positivity)).mp h0)), ite_eq_right h]
     have hi17v : i17.val = q1.val * d0.val := by
       rw [hi17, core.num.U128.wrapping_mul_val_eq, hi15, hi16, core.convert.num.FromU128U64.from_val_eq,
         core.convert.num.FromU128U64.from_val_eq]
       simp only [UScalar.size, UScalarTy.numBits]
       exact Nat.mod_eq_of_lt (by rw [hsz]; exact Nat.mul_lt_mul'' q1.hBounds hd0b)
     have hi21v : i21.val = if rem1.val < 2 ^ 64 ∧ rem1.val * 2 ^ 64 + u0.val < q1.val * d0.val then 1 else 0 := by
-      have hi18b : i18.val ≤ 1 := by rw [hi18, from_bool_val]; cases ovf <;> simp
+      have hi18b : i18.val ≤ 1 := by rw [hi18]; split <;> omega
       rw [hi21, and_bits i18 i20 hi18b (by rw [hi20v]; split <;> omega), hi20v]
       by_cases h : rem1.val < 2 ^ 64
       · have hi14v : i14.val = rem1.val * 2 ^ 64 + u0.val := by
           rw [hi14, UScalar.val_or, hi12, hi13, core.convert.num.FromU128U64.from_val_eq]
           simp only [U128.size, U128.numBits]
           exact pair_val _ _ h hu0b
-        have ho := core.num.U128.overflowing_sub_eq i14 i17
-        rw [← hovf, hi14v, hi17v] at ho
-        dsimp only at ho
-        rw [hi18, from_bool_val, ite_eq_left h, mul_one]
-        split_ifs at ho with h'
-        · rw [ho.2, ite_eq_left ⟨h, h'⟩]; rfl
-        · rw [ho.2, ite_eq_right (fun hc => h' hc.2)]; rfl
+        rw [hi18, hi14v, hi17v, ite_eq_left h, mul_one]
+        by_cases h' : rem1.val * 2 ^ 64 + u0.val < q1.val * d0.val
+        · rw [ite_eq_left h', ite_eq_left ⟨h, h'⟩]
+        · rw [ite_eq_right h', ite_eq_right (fun hc => h' hc.2)]
       · rw [ite_eq_right h, mul_zero, ite_eq_right (fun hc => h hc.1)]
     have hq2v : q2.val = if rem1.val < 2 ^ 64 ∧ rem1.val * 2 ^ 64 + u0.val < q1.val * d0.val then q1.val - 1
         else q1.val := by
@@ -857,22 +902,17 @@ theorem shift_in_word_mod_spec (u d : Slice U64) (w v : U64) (hk1 : 1 ≤ d.leng
     step with shift_in_word_mod_loop2_spec s d q2 d.len hkv hsl' { start := 0#usize, «end» := d.len } s
       0#u64 0#u64 rfl (by show 0 ≤ d.len.val; omega) hsl' (by decide) (fun _ _ _ => rfl) (by simp [wordsNat_nil])
       as ⟨u4, carry, borrow, hu4l, hbw, hsub⟩
-    step with lift_spec as ⟨top, b1, htop⟩
-    step with lift_spec as ⟨y, b2, hb2⟩
-    step with lift_spec as ⟨i22, hi22⟩
-    have hi22v : i22.val = (b1 || b2).toNat := by rw [hi22, from_bool_val]
-    step with mask_spec i22 (by rw [hi22v]; cases (b1 || b2) <;> simp) as ⟨keep, hkeep⟩
-    have hneg : (b1 || b2) = true ↔ (u2.val < carry.val ∨ (u2.val = carry.val ∧ borrow.val = 1)) := by
-      have ho1 := core.num.U64.overflowing_sub_eq u2 carry
-      rw [← htop] at ho1
-      have ho2 := core.num.U64.overflowing_sub_eq top borrow
-      rw [← hb2] at ho2
-      dsimp only at ho1 ho2
-      split_ifs at ho1 with h1 <;> split_ifs at ho2 with h2 <;> rw [ho1.2, ho2.2] <;> simp <;> omega
-    have hkeep' : ∀ x : U64, (x &&& keep).val = (b1 || b2).toNat * x.val := fun x =>
-      and_keep x keep _ (by rw [hkeep, hi22v]) (by cases (b1 || b2) <;> simp)
+    step with posint_sub_borrow_spec u2 carry borrow hbw as ⟨⟨top, neg⟩, hnegb, hnegv⟩
+    step with mask_spec neg hnegb as ⟨keep, hkeep⟩
+    have hneg : neg.val = 1 ↔ (u2.val < carry.val ∨ (u2.val = carry.val ∧ borrow.val = 1)) := by
+      have : top.val < 2 ^ 64 := by scalar_tac
+      have : u2.val < 2 ^ 64 := by scalar_tac
+      have : carry.val < 2 ^ 64 := by scalar_tac
+      constructor <;> intro h <;> omega
+    have hkeep' : ∀ x : U64, (x &&& keep).val = neg.val * x.val := fun x =>
+      and_keep x keep _ hkeep hnegb
     have hu4L : u4.length = u4.val.length := rfl
-    step with shift_in_word_mod_loop3_spec u4 d keep (b1 || b2).toNat hkeep' d.len hkv hu4l
+    step with shift_in_word_mod_loop3_spec u4 d keep neg.val hkeep' d.len hkv hu4l
       { start := 0#usize, «end» := d.len } u4 0#u64 rfl (by show 0 ≤ d.len.val; omega) hu4l (by decide)
       (fun _ _ _ => rfl) (by simp [wordsNat_nil]) as ⟨r, hrl, hrv⟩
     refine ⟨hrl, ?_⟩
@@ -888,14 +928,12 @@ theorem shift_in_word_mod_spec (u d : Slice U64) (w v : U64) (hk1 : 1 ≤ d.leng
     rw [hrv]
     by_cases hc : u2.val < carry.val ∨ (u2.val = carry.val ∧ borrow.val = 1)
     · obtain ⟨hKle, hres⟩ := hms.2 hc
-      rw [show (b1 || b2) = true from hneg.mpr hc]
-      simp only [Bool.toNat_true, one_mul]
+      rw [hneg.mpr hc, one_mul]
       rw [← hres, Nat.mod_eq_sub_mod hKle, Nat.mod_eq_of_lt (by omega)]
-    · rw [show (b1 || b2) = false from by
-        cases h : (b1 || b2)
-        · rfl
-        · exact absurd (hneg.mp h) hc]
-      simp only [Bool.toNat_false, zero_mul, Nat.add_zero]
+    · rw [show neg.val = 0 from by
+        rcases (show neg.val = 0 ∨ neg.val = 1 by omega) with h | h
+        · exact h
+        · exact absurd (hneg.mp h) hc, zero_mul, Nat.add_zero]
       rw [Nat.mod_eq_of_lt hlow]
       exact hms.1 hc
 

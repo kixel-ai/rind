@@ -665,19 +665,19 @@ fn sub_limbs_masked(x: &mut [Limb], y: &[Limb], keep: Limb) {
 }
 
 /// `x - y - borrow`, where `borrow` is 0 or 1, and its borrow out, 0 or 1,
-/// which the caller hides once the chain ends, before it selects with it.
+/// hidden.
 ///
-/// On a 64-bit target the borrow comes from `overflowing_sub`'s flags, which
-/// LLVM keeps branch-free inside the chain (ctgrind checks riscv64, s390x,
-/// and powerpc64). It turns a flag it sees reach a select into a branch
-/// where the CPU has no conditional move, as on powerpc64, hence the
-/// caller's barrier.
+/// On a 64-bit target the borrow comes from `overflowing_sub`'s flags, hidden
+/// at each step: where LLVM sees a whole chain of flags, it can rebuild it as
+/// a comparison of the limbs and branch on that where the CPU has no
+/// conditional move, as it does on powerpc64 and s390x once P-256's `reduce`
+/// is inlined into hash-to-curve. The barrier costs no instruction.
 #[cfg(target_pointer_width = "64")]
 #[inline(always)]
 pub(super) fn sub_borrow(x: Limb, y: Limb, borrow: Limb) -> (Limb, Limb) {
     let (diff, b1) = x.overflowing_sub(y);
     let (diff, b2) = diff.overflowing_sub(borrow);
-    (diff, Limb::from(b1 | b2))
+    (diff, ct::opaque(Limb::from(b1 | b2)))
 }
 
 /// `x - y - borrow`, where `borrow` is 0 or 1, and its borrow out, from the

@@ -281,17 +281,16 @@ pub(super) fn nonzero(x: u64) -> u64 {
 /// `x + y + carry`, where `carry` is 0 or 1, and its carry out, 0 or 1.
 ///
 /// On a 64-bit target a word is one register, and the carry comes from
-/// `overflowing_add`'s flags, which LLVM keeps branch-free inside the chain
-/// (ctgrind checks riscv64, s390x, and powerpc64); each chain hides the carry
-/// it returns, since LLVM can turn a flag it sees reach a select into a
-/// branch where the CPU has no conditional move, as on powerpc64. Taking it
-/// from top bits there too would cost a word five more instructions.
+/// `overflowing_add`'s flags, hidden at each step, as `mont::sub_borrow`
+/// hides its borrows: LLVM can rebuild a chain of flags as a comparison and
+/// branch on it where the CPU has no conditional move. Taking it from top
+/// bits there too would cost a word five more instructions.
 #[cfg(target_pointer_width = "64")]
 #[inline(always)]
 fn add_carry(x: u64, y: u64, carry: u64) -> (u64, u64) {
     let (sum, c1) = x.overflowing_add(y);
     let (sum, c2) = sum.overflowing_add(carry);
-    (sum, u64::from(c1 | c2))
+    (sum, opaque(u64::from(c1 | c2)))
 }
 
 /// `x - y - borrow`, where `borrow` is 0 or 1, and its borrow out, 0 or 1, as
@@ -301,7 +300,7 @@ fn add_carry(x: u64, y: u64, carry: u64) -> (u64, u64) {
 fn sub_borrow(x: u64, y: u64, borrow: u64) -> (u64, u64) {
     let (diff, b1) = x.overflowing_sub(y);
     let (diff, b2) = diff.overflowing_sub(borrow);
-    (diff, u64::from(b1 | b2))
+    (diff, opaque(u64::from(b1 | b2)))
 }
 
 /// `x + y + carry`, where `carry` is 0 or 1, and its carry out, from the top

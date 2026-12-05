@@ -30,6 +30,11 @@ value itself, as `core.hint.black_box` is. -/
 def low.ct.opaque_u64 (x : Std.U64) : Result Std.U64 :=
   ok x
 
+/-- `low::ct::opaque_u32`, `opaque_u64`'s barrier on a 32-bit word: the
+identity. -/
+def low.ct.opaque_u32 (x : Std.U32) : Result Std.U32 :=
+  ok x
+
 -- Aeneas supplies the conversion functions but omits these two trait records.
 def core.convert.FromU64Bool : Aeneas.Std.core.convert.From U64 Bool :=
   ⟨fun b => ok (Aeneas.Std.core.convert.num.FromU64Bool.from b)⟩

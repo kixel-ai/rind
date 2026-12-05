@@ -1105,9 +1105,8 @@ fn shift_in_word_mod(u: &mut [u64], w: u64, d: &[u64], v: u64) {
         u[i] = diff;
         borrow = b;
     }
-    let (top, b1) = sub_borrow(u2, carry, 0);
-    let (_, b2) = sub_borrow(top, borrow, 0);
-    let keep = mask(low::ct::opaque(b1 | b2));
+    let (_, negative) = sub_borrow(u2, carry, borrow);
+    let keep = mask(negative);
     let mut carry = 0u64;
     for i in 0..k {
         let (sum, c) = add_carry(u[i], d[i] & keep, carry);
@@ -1128,31 +1127,28 @@ fn mask(bit: u64) -> u64 {
     low::ct::opaque(0u64.wrapping_sub(bit))
 }
 
-/// 1 if `x < y`, else 0, hidden. A 64-bit target takes it from
-/// `overflowing_sub`'s flag, which LLVM keeps branch-free until it reaches a
-/// select, which the barrier stops. A 32-bit one takes it from the top bits
-/// of the operands and the difference (Hacker's Delight 2-13): there the
-/// flag is a comparison across registers, which 32-bit PowerPC branches on.
-#[cfg(target_pointer_width = "64")]
+/// 1 if `x < y`, else 0, hidden, as the borrow of a two-word subtraction:
+/// a `u128` comparison spans two registers, which LLVM lowers with a branch
+/// where the CPU has no conditional move, as on riscv64, s390x, and
+/// powerpc64.
 fn borrow_u128(x: u128, y: u128) -> u64 {
-    let (_, below) = x.overflowing_sub(y);
-    low::ct::opaque(u64::from(below))
-}
-
-/// 1 if `x < y`, else 0, hidden, as the 64-bit `borrow_u128` describes.
-#[cfg(not(target_pointer_width = "64"))]
-fn borrow_u128(x: u128, y: u128) -> u64 {
-    let diff = x.wrapping_sub(y);
-    low::ct::opaque((((!x & y) | (!(x ^ y) & diff)) >> 127) as u64)
+    let (_, borrow) = sub_borrow(x as u64, y as u64, 0);
+    let (_, borrow) = sub_borrow((x >> 64) as u64, (y >> 64) as u64, borrow);
+    borrow
 }
 
 /// `x - y - borrow`, where `borrow` is 0 or 1, and its borrow out, 0 or 1,
-/// as `borrow_u128` takes its borrow.
+/// hidden. A 64-bit target takes it from `overflowing_sub`'s flags, hidden
+/// at each step, since LLVM can rebuild a chain of flags as a comparison and
+/// branch on it where the CPU has no conditional move. A 32-bit one takes
+/// it from the top bits of the operands and the difference (Hacker's Delight
+/// 2-13): there a flag is a comparison across registers, which 32-bit
+/// PowerPC branches on.
 #[cfg(target_pointer_width = "64")]
 fn sub_borrow(x: u64, y: u64, borrow: u64) -> (u64, u64) {
     let (diff, b1) = x.overflowing_sub(y);
     let (diff, b2) = diff.overflowing_sub(borrow);
-    (diff, u64::from(b1 | b2))
+    (diff, low::ct::opaque(u64::from(b1 | b2)))
 }
 
 /// `x - y - borrow`, where `borrow` is 0 or 1, and its borrow out, hidden.
@@ -1168,7 +1164,7 @@ fn sub_borrow(x: u64, y: u64, borrow: u64) -> (u64, u64) {
 fn add_carry(x: u64, y: u64, carry: u64) -> (u64, u64) {
     let (sum, c1) = x.overflowing_add(y);
     let (sum, c2) = sum.overflowing_add(carry);
-    (sum, u64::from(c1 | c2))
+    (sum, low::ct::opaque(u64::from(c1 | c2)))
 }
 
 /// `x + y + carry`, where `carry` is 0 or 1, and its carry out, hidden.

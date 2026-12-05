@@ -2385,8 +2385,6 @@ extract_armv7() {
         --include crate::low::portable::mac_poly1305 \
         --include libcrux_hacl_rs::lowstar::endianness::load64_le \
         --include libcrux_hacl_rs::lowstar::endianness::store64_le \
-        --include libcrux_hacl_rs::fstar::uint64::eq_mask \
-        --include libcrux_hacl_rs::fstar::uint64::gte_mask \
         --include libcrux_hacl_rs::streaming_types::error_code \
         --opaque crate::low::arm::poly1305_arm::square \
         --opaque crate::low::arm::poly1305_arm::addmulmod \
