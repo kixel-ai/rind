@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
-/// rind's cryptography for Dart and Flutter, through FFI to the pure-Rust
+/// rind's cryptography for Dart and Flutter, through FFI to the C-free
 /// rind library.
 ///
 /// Signatures and RSA-OAEP are in `package:rind/ecdsa.dart`,
