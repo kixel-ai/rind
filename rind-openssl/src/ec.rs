@@ -204,8 +204,8 @@ impl Curve {
 ///
 /// # Safety
 ///
-/// `value` holds no live field that needs its destructor, and every field of
-/// it is valid with all bits zero.
+/// `value` holds no live field that needs its destructor, and no field of it
+/// is read or dropped as a typed value after the wipe.
 pub(crate) unsafe fn wipe<T>(value: &mut T) {
     let bytes = (value as *mut T).cast::<u8>();
     for i in 0..size_of::<T>() {

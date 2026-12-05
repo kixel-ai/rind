@@ -14,7 +14,7 @@
 # CHECK_FAIL_FAST=1 stops every lane at the first failed module, for the merge
 # queue, which ejects a failing group either way and gains nothing from the
 # rest.
-# `--query` prints the selection before CI installs its toolchain and caches.
+# `--query` prints the selected modules without running them.
 set -euo pipefail
 
 usage="usage: sh/dispatch.sh check|fix|ci [BASE|--all] [--query]"

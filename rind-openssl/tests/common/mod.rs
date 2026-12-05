@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 //! What the provider and ctgrind tests share: loading rind with the README's
-//! configuration, and telling whether the linked OpenSSL can use its ML-DSA.
+//! configuration, telling whether the linked OpenSSL can use its ML-DSA, and
+//! the contexts, keys, PEM round trip, and TLS 1.3 handshake they drive.
 //!
 //! The tests link rind's provider into the test binary and register it with
 //! OpenSSL as a built-in, so they always check the build under test, with its

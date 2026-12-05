@@ -64,8 +64,8 @@ pub(crate) struct Public {
 
 impl Drop for Public {
     fn drop(&mut self) {
-        // SAFETY: the verifier is dropped once, here, and no field is read
-        // after.
+        // SAFETY: the verifier is dropped once, here, and the wipe only writes
+        // `self`'s own bytes, which nothing reads after.
         unsafe {
             ManuallyDrop::drop(&mut self.verifier);
             crate::ec::wipe(self);

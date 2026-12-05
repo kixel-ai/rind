@@ -22,7 +22,7 @@ check $BASE="":
 ci $BASE="":
     CI_STRICT=1 sh/dispatch.sh ci "$BASE"
 
-# Report what CI selects before installing the dev shell or build caches.
+# Report the modules CI selects, without running them.
 ci-select $BASE="":
     sh/dispatch.sh ci "$BASE" --query
 
