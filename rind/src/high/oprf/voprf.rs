@@ -315,9 +315,10 @@ impl Blind {
     /// batched `Finalize`.
     ///
     /// `blinds` and the elements of `evaluated_elements` are in the order
-    /// the blinded elements went to the server. A batch whose length does
-    /// not match `blinds` is refused with [`Error::WrongLength`]; otherwise
-    /// as [`Self::finalize`].
+    /// the blinded elements went to the server. Blinds of another suite than
+    /// `public_key`'s are refused first, with [`Error::Unsupported`], then a
+    /// batch whose length does not match `blinds`, with
+    /// [`Error::WrongLength`]; otherwise as [`Self::finalize`].
     pub fn finalize_batch(
         blinds: Vec<Self>,
         evaluated_elements: &[u8],
