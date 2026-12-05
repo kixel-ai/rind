@@ -1,6 +1,8 @@
-import Rind.X86_64.MlKemTail
-import Rind.X86_64.Keccak8Avx512
-import Rind.X86_64.MlKemCbd
+module
+public import Rind.X86_64.MlKemTail
+public import Rind.X86_64.Keccak8Avx512
+public import Rind.X86_64.MlKemCbd
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.mlkem rind.simd
 
 /-!

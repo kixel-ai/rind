@@ -1,15 +1,17 @@
-import Rind.Armv7.ChaCha20
-import Rind.Armv7.ChaCha20Cipher
-import Rind.Armv7.ChaCha20Poly1305Api
-import Rind.Armv7.ChaCha20Poly1305
-import Rind.Armv7.HaclPoly1305Buffer
-import Rind.Armv7.X25519
-import Rind.Armv7.Ed25519
-import Rind.Armv7.AesNohwKey
-import Rind.Armv7.GcmKey
-import Rind.Armv7.GhashNeon
-import Rind.Armv7.DigestApi
-import Rind.Armv7.Poly1305Mac
+module
+public import Rind.Armv7.ChaCha20
+public import Rind.Armv7.ChaCha20Cipher
+public import Rind.Armv7.ChaCha20Poly1305Api
+public import Rind.Armv7.ChaCha20Poly1305
+public import Rind.Armv7.HaclPoly1305Buffer
+public import Rind.Armv7.X25519
+public import Rind.Armv7.Ed25519
+public import Rind.Armv7.AesNohwKey
+public import Rind.Armv7.GcmKey
+public import Rind.Armv7.GhashNeon
+public import Rind.Armv7.DigestApi
+public import Rind.Armv7.Poly1305Mac
+@[expose] public section
 open rind.armv7
 
 /-!
