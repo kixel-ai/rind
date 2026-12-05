@@ -419,8 +419,8 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 ### HACL\*'s Poly1305 finish selects with no value barrier
 
 - **Breaks:** libcrux-poly1305's `poly1305_finish` reduces the tag with krmllib's `eq_mask` and `gte_mask`, which LLVM reads as comparisons and turns into branches on the tag on s390x and 32-bit PowerPC.
-- **Reproduce:** `admin/ctgrind unit --target "$RIND_QEMU_TARGET" --release -- poly1305` in kixel-ai/rind#859's `nix develop .#ctgrind-s390x`, with libcrux-poly1305 0.0.7 in place of `low/portable/hacl_poly1305.rs`.
-- **Workaround:** `rind/src/low/portable/hacl_poly1305.rs` is libcrux-poly1305 0.0.7's `mac_poly1305.rs` with those two masks hidden behind `low::ct::opaque`.
+- **Reproduce:** `admin/ctgrind unit --target "$RIND_QEMU_TARGET" --release -- poly1305` in kixel-ai/rind#859's `nix develop .#ctgrind-s390x`, with `poly1305_finish` in `low/portable/mac_poly1305.rs` calling libcrux-hacl-rs's `fstar::uint64::eq_mask` and `gte_mask` again.
+- **Workaround:** `poly1305_finish` in `rind/src/low/portable/mac_poly1305.rs`, rind's copy of libcrux-poly1305 0.0.8's, takes its masks from copies of those two helpers at the end of that file, with their values hidden behind `low::ct::opaque`.
 - **Reported:** no.
 - **Goes when:** libcrux-poly1305 or libcrux-hacl-rs hides the masks behind a value barrier, and a release carries it. libcrux-hacl-rs 0.0.7 marks both helpers `#[inline(never)]` for this reason, which rests on LLVM's inlining and interprocedural choices rather than hiding the values.
 

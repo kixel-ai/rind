@@ -597,7 +597,9 @@ those inputs, in any worktree, restores in under a second.
   It also proves counter advancement and the block-zero call that derives
   the one-time Poly1305 key. Without NEON, Poly1305 is HACL\*'s streaming
   `Hacl_MAC_Poly1305`, which rind copies into `low/portable/mac_poly1305.rs`
-  so that Aeneas translates it. `Rind/Armv7/HaclPoly1305Buffer.lean` proves
+  so that Aeneas translates it, with its finish's `eq_mask` and `gte_mask`
+  copied there too, behind the `low::ct::opaque` barrier the proofs model as
+  the identity. `Rind/Armv7/HaclPoly1305Buffer.lean` proves
   the arithmetic of its pending bytes and RFC 8439's accumulator over whole
   blocks, `Rind/Armv7/HaclPoly1305Block.lean` its block init, update, and finish,
   and `Rind/Armv7/HaclPoly1305.lean` the translated `reset`, `update`, and
