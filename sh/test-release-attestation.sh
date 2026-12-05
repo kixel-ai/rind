@@ -44,8 +44,22 @@ archive() {
     cp "registry/$name-1.0.0.crate" packaged/
     digest=$(sha256sum <"registry/$name-1.0.0.crate")
     jq -nc --arg name "$name" --arg cksum "${digest%% *}" '{$name, vers: "1.0.0", $cksum}' >"registry/$name"
+    mkdir -p registry/api
+    jq -nc --arg repository "$GITHUB_REPOSITORY" --arg sha "$GITHUB_SHA" \
+        '{version: {trustpub_data: {provider: "github", $repository, run_id: "99", $sha}}}' >"registry/api/$name"
 }
-for name in clean manual later-failure indexed-late wrong-digest missing substituted no-package; do archive "$name" false; done
+for name in clean manual later-failure indexed-late wrong-digest missing substituted no-package hand early foreign; do
+    archive "$name" false
+done
+# Uploaded by hand, which crates.io records without trusted publishing.
+jq -c '.version.trustpub_data = null' registry/api/hand >registry/api/hand.new
+mv registry/api/hand.new registry/api/hand
+# Uploaded by trusted publishing from another repository.
+jq -c '.version.trustpub_data.repository = "other/repo"' registry/api/foreign >registry/api/foreign.new
+mv registry/api/foreign.new registry/api/foreign
+# Uploaded by a run that started before the archive's commit.
+jq -c --arg sha "$BEFORE" '.version.trustpub_data.sha = $sha' registry/api/early >registry/api/early.new
+mv registry/api/early.new registry/api/early
 archive dirty true
 # Packaged from a commit that never reached main.
 side=$(git -c user.name=Test -c user.email=test@example.com commit-tree -p "$BEFORE" -m 'Side branch' "$BEFORE^{tree}")
@@ -64,7 +78,7 @@ set -euo pipefail
 [[ "${GITHUB_TOKEN:-synthetic-app}" == synthetic-app && ! -v CARGO_REGISTRY_TOKEN && ! -v ACTIONS_ID_TOKEN_REQUEST_TOKEN ]]
 case "$1" in
     metadata)
-        jq -nc '{packages: [("clean","manual","later-failure","indexed-late","wrong-digest","missing","dirty","substituted","no-package","off-main") |
+        jq -nc '{packages: [("clean","manual","later-failure","indexed-late","wrong-digest","missing","dirty","substituted","no-package","off-main","hand","early","foreign") |
             {name: ., version: "1.0.0", publish: null}]}'
         ;;
     package | publish)
@@ -149,6 +163,11 @@ cat >bin/curl <<'SCRIPT'
 set -euo pipefail
 [[ "${GITHUB_TOKEN:-synthetic-app}" == synthetic-app && ! -v GH_TOKEN && ! -v ACTIONS_RUNTIME_TOKEN ]]
 case "${*: -1}" in
+    https://crates.io/api/v1/crates/*)
+        [[ "${*: -3:1}" == --user-agent ]]
+        name=${!#%/*}
+        cat "$FIXTURE/registry/api/${name##*/}"
+        ;;
     https://index.crates.io/*)
         cat "$FIXTURE/registry/$(basename "${!#}")"
         ;;
@@ -284,10 +303,12 @@ run_step 'Describe staged crate builds'
 jq -e --arg commit "$RELEASE_COMMIT" '.buildDefinition.externalParameters.crateSources ==
     {"indexed-late-1.0.0.crate": $commit}' "$RUNNER_TEMP/crate-provenance.json" >/dev/null
 [[ "$(git worktree list | wc -l)" == 1 ]]
-# A hand-packed archive, one built from a dirty tree or off main, a digest the
-# index disagrees with, a crate outside the workspace, and a release range are
-# refused, and nothing is staged.
-for crate in substituted dirty off-main wrong-digest unknown; do
+# A hand-packed archive, a byte-identical hand upload, one another
+# repository published, an upload by a run
+# that predates the archive's commit, one built from a dirty tree or off main,
+# a digest the index disagrees with, a crate outside the workspace, and a
+# release range are refused, and nothing is staged.
+for crate in substituted hand foreign early dirty off-main wrong-digest unknown; do
     rm -rf -- "$RUNNER_TEMP"
     rm -f -- rebuilt-at
     if CRATE=$crate@1.0.0 run_step 'Rebuild a published crate' 2>"rebuild-$crate.log"; then exit 1; fi
@@ -296,5 +317,8 @@ done
 grep -Fq 'does not reproduce the crates.io archive' rebuild-substituted.log
 grep -Fq 'dirty, or mismatched VCS metadata' rebuild-dirty.log
 grep -Fq 'which is not on main' rebuild-off-main.log
+grep -Fq "does not record that fixture/repo's workflow published" rebuild-hand.log
+grep -Fq "is not in the publishing run's commit" rebuild-early.log
+grep -Fq "does not record that fixture/repo's workflow published" rebuild-foreign.log
 [[ ! -e rebuilt-at && "$(git worktree list | wc -l)" == 1 ]]
 if BEFORE=abc run_step 'Rebuild a published crate' >/dev/null; then exit 1; fi
