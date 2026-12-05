@@ -5,8 +5,8 @@
 # `check` fails unless the generated part of proofs/README.md's TCB & Axiom
 # Ledger, between its two markers, is the one this renders from the Lean
 # files, and `fix` rewrites it. The ledger groups Lean axioms by the source
-# they restate, naming each one with a checked upstream quote, and the hand models of Rust Aeneas
-# cannot translate, from the quotes `admin/prove` checks.
+# they restate, naming each one with a checked upstream quote. It also lists
+# the hand models of Rust Aeneas cannot translate from the quotes `admin/prove` checks.
 #
 # It holds no counts: they change with most proofs, so a checked count would
 # go stale whenever another pull request lands first, as AUDIT-SCOPE.md's
@@ -76,7 +76,8 @@ NATIVE = re.compile(r"\bnative_decide\b|\bdecide(?:\s+\+\w+)*\s+\+native\b|\(\s*
 
 # `axiom` is a keyword, so any use not part of a longer name declares one,
 # whatever precedes it: modifiers, attributes, or `open Foo in`.
-AXIOM = re.compile(r"(?<![\w.'])axiom\s+([^\s(:]+)")
+AXIOM = re.compile(r"(?<![\w.'])axiom\b(?![.'])")
+AXIOM_NAME = re.compile(r"\s+([^\s(:]+)")
 SORRY = re.compile(r"\b(?:sorry|admit|sorryAx)\b")
 
 
@@ -113,7 +114,7 @@ def strip(src):
         elif src[i] == "«":
             j = src.find("»", i)
             i = n if j < 0 else j + 1
-            out.append(" ")
+            out.append("«»")
         elif src[i] == "r" and RAW.match(src, i) and not (out and (out[-1][-1].isalnum() or out[-1][-1] in "_'.")):
             m = RAW.match(src, i)
             end = src.find('"' + m.group(1), m.end())
@@ -170,7 +171,13 @@ def render():
     if natives:
         sys.exit(f"error: native_decide in {', '.join(natives)}; prove it with decide or bv_decide, which the kernel or an LRAT certificate checks")
 
-    axioms = {(f.removeprefix("proofs/Rind/"), a) for f, t in files for a in AXIOM.findall(t)}
+    axioms = set()
+    for file, text in files:
+        for keyword in AXIOM.finditer(text):
+            name = AXIOM_NAME.match(text, keyword.end())
+            if not name:
+                sys.exit(f"error: cannot read an axiom declaration in {file}")
+            axioms.add((file.removeprefix("proofs/Rind/"), name[1]))
     rows = []
     quoted = subprocess.check_output([ROOT / "admin/proof-quotes", "list"], text=True)
     by_source = {key: [] for key in QUOTED}
@@ -248,4 +255,5 @@ def main():
             sys.exit("usage: admin/ledger check | fix")
 
 
-main()
+if __name__ == "__main__":
+    main()

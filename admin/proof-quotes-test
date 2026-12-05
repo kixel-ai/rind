@@ -53,6 +53,41 @@ class QuoteTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "gcm128_encrypt_opt_spec's Vale printer binding"):
             self.check(self.symbols)
 
+    def test_excerpt_declares_another_procedure(self):
+        vale = CHECK["VALE"]
+        wrong = self.root / "wrong-vale-excerpts"
+        wrong.mkdir()
+        for file in vale.iterdir():
+            (wrong / file.name).write_bytes(file.read_bytes())
+        # Use another authentic declaration from the same source file,
+        # under the file name of the expected declaration.
+        other = (vale / "Compute_iv_stdcall.vaf").read_bytes()
+        (wrong / "Gcm_blocks_stdcall.vaf").write_bytes(other)
+        with patch.dict(self.check.__globals__, {"VALE": wrong}):
+            with self.assertRaisesRegex(ValueError, "does not declare the printer's procedure Gcm_blocks_stdcall"):
+                self.check(self.symbols)
+
+    def test_x86_uses_assumption_setting(self):
+        aws = CHECK["AWS"]
+        wrong = self.root / "wrong-saw-settings"
+        wrong.mkdir()
+        for file in CHECK["SAW_X86_QUOTES"]:
+            (wrong / file).write_bytes((aws / file).read_bytes())
+        (wrong / "do-prove.saw").write_text("let do_prove = false;\n")
+        check = CHECK["check_saw_x86"]
+        with patch.dict(check.__globals__, {"AWS": wrong}):
+            with self.assertRaisesRegex(ValueError, "do-prove.saw's SAW verification setting"):
+                check()
+
+    def test_ledger_detects_unlisted_escaped_axiom(self):
+        ledger = runpy.run_path(str(ROOT / "admin/ledger"))
+        files = ledger["lean_files"]()
+        escaped = ledger["strip"]('axiom «extra assumption» : True\n')
+        render = ledger["render"]
+        with patch.dict(render.__globals__, {"lean_files": lambda: files + [("proofs/Rind/Unexpected.lean", escaped)]}):
+            with self.assertRaisesRegex(SystemExit, r"axioms in a file no group.*Unexpected\.lean"):
+                render()
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -19,6 +19,14 @@ SHA_QUOTES = (
     "SHA512-common-verify.saw",
     "asm-helpers.saw",
 )
+SAW_X86_QUOTES = (
+    "verify-SHA512-x86.saw",
+    "x86_64-sandybridge+.saw",
+    "SHA512-include.saw",
+    "SHA512-common-include.saw",
+    "asm-switch.saw",
+    "do-prove.saw",
+)
 NSYM_QUOTES = (
     "sha512-initial-state.ml",
     "sha512-precondition.ml",
@@ -144,10 +152,30 @@ def check_vale(symbols):
             rf'{vale_path}codegen_success_{procedure} win{alg}\), {nargs}, false\);\n',
             main, f"{name}'s Vale printer binding", re.M,
         )[0]
-        check_axiom(VALE_MODULE, name, call, [*source_quotes(VALE, [f"{procedure}.vaf"]), ("ocaml", binding)])
+        statement = quote(VALE / f"{procedure}.vaf")
+        if not statement[1].startswith(f"procedure {procedure}("):
+            raise ValueError(f"{name}: the Vale excerpt does not declare the printer's procedure {procedure}")
+        check_axiom(VALE_MODULE, name, call, [statement, ("ocaml", binding)])
+
+
+def check_saw_x86():
+    # Follow the x86 SHA-512 entrypoint through the common script, its
+    # architecture switch, and the shared flag controlling proof vs assumption.
+    settings = (
+        r'^include "x86_64-sandybridge\+\.saw";\ninclude "SHA512\.saw";$',
+        r'^let ARCH = "X86_64";$',
+        r'^include "SHA512-common\.saw";$',
+        r'^include "\.\./common/asm_helpers\.saw";$',
+        r'^include "\.\./common/helpers\.saw";\n(?s:.*?)'
+        r'^let asm_switch = if eval_bool \{\{ARCH@@\[0\.\.2\] == "X86"\}\} then true else false;$',
+        r'^let do_prove = true;$',
+    )
+    for file, setting in zip(SAW_X86_QUOTES, settings, strict=True):
+        unique(setting, (AWS / file).read_text(), f"{file}'s SAW verification setting", re.M)
 
 
 def check_sha(symbols):
+    check_saw_x86()
     routine, proof_call, ops = ((AWS / file).read_text() for file in SHA_QUOTES[1:])
     spec = "sha512_block_data_order_array_spec"
     unique(rf"^let {spec} = do \{{", (AWS / SHA_QUOTES[0]).read_text(), "SAW spec")
@@ -158,8 +186,11 @@ def check_sha(symbols):
     )
     unique(rf'^sha512_block_data_order_array_ov <- llvm_verify_or_assume_fixpoint_asm m "[^"]+" func\n'
            rf'(?s:.*?)^  {spec}$', proof_call, "SAW routine/spec binding", re.M)
-    unique(r'\bthen llvm_verify_fixpoint_x86 m bin func globals pathsat loop spec tactic\n'
-           r'(?s:.*?)^  else crucible_llvm_unsafe_assume_spec m func spec;', ops, "SAW verify/assume binding", re.M)
+    unique(r'^let llvm_verify_or_assume_fixpoint_asm m bin func globals pathsat loop spec tactic =\n'
+           r'if asm_switch\n  then if do_prove\n'
+           r'       then llvm_verify_fixpoint_x86 m bin func globals pathsat loop spec tactic\n'
+           r'       else crucible_llvm_unsafe_assume_spec m func spec\n'
+           r'  else crucible_llvm_unsafe_assume_spec m func spec;$', ops, "SAW verify/assume binding", re.M)
     for arch, wrapper, args, obj, proved in (
         ("x86_64", "compress_avx", "t state blocks", "sha512-x86_64.o", choices[1]),
         ("aarch64", "compress_nohw", "state blocks", "sha512-armv8.o", choices[2]),
@@ -168,7 +199,7 @@ def check_sha(symbols):
         symbol = proof_symbol(symbols, arch, f"rind::low::{arch}::sha512::{rust}", obj)
         if symbol != proved:
             raise ValueError(f"{arch} {wrapper} calls {symbol}, but the SAW binding selects {proved}")
-        entries = SHA_QUOTES
+        entries = SHA_QUOTES + SAW_X86_QUOTES
         if arch == "aarch64":
             program = (AWS / "sha512-program.ml").read_text()
             unique(
@@ -180,7 +211,7 @@ def check_sha(symbols):
             )
             init = (AWS / "sha512-program-init.ml").read_text()
             unique(r"^ +~program:Sha512_program\.sha512_block_data_order_bytes$", init, "NSym program binding", re.M)
-            entries += NSYM_QUOTES
+            entries = SHA_QUOTES + NSYM_QUOTES
         check_axiom(SHA_MODULES[arch], f"{wrapper}_spec", f"low.{arch}.sha512.{wrapper} {args}", source_quotes(AWS, entries))
 
 

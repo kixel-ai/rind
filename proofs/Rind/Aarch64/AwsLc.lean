@@ -18,10 +18,11 @@ the block loop, `processBlocks_rec`, recurses from the last block where
 cryptol-specs' `processBlocks` loops from the first (ArmSpecGap), which
 `compress` restates as the first; and its block function,
 `processBlock_Common_rec`, is `processBlock_Common` by `SHA512rec.icry`'s
-`:prove processBlock_Common_equiv`. The spec's preconditions hold for every
-call `compress_nohw`'s safety contract allows: `state` and `blocks` are
-distinct allocations, and `blocks` is a whole number of blocks, at least one
-and, as a slice, fewer than 2^57.
+`:prove processBlock_Common_equiv`. The wrapper's safety contract supplies
+distinct allocations and a whole number of blocks, at least one and, as a
+slice, fewer than 2^57. NSym models both pointers as 8-byte aligned. The
+`u64` state has that alignment and the wrapper accepts an unaligned byte
+slice, so this axiom also trusts the same result for unaligned input.
 
 The restatement, and that rind's naked function is aws-lc's object code with
 the wrapper passing the pointers and block count the spec names, are trusted.
@@ -37,6 +38,7 @@ Neoverse N1. NSym proves its recursive SHA-512 postcondition of that
 symbol with the state initialization and preconditions below. Its
 memory model assumes 8-byte alignment. The Rust wrapper accepts unaligned
 input as well, and the restatement trusts the same result for it.
+[SAW specification](https://github.com/awslabs/aws-lc-verification/blob/797302470c1703cbb1a3a6fa98daffef0bfd3d80/SAW/proof/SHA512/SHA512-common-specs.saw#L101) and [NSym postcondition](https://github.com/awslabs/aws-lc-verification/blob/797302470c1703cbb1a3a6fa98daffef0bfd3d80/NSym/proof/proofs/SHA512/sha512_block_data_order_unbounded.ml#L191).
 
 ```saw
 let sha512_block_data_order_array_spec = do {

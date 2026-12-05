@@ -48,6 +48,7 @@ namespace rind.x86_64
 /-- SAW's unbounded SHA-512 specification and its binding to
 `sha512_block_data_order_avx` on x86_64. The resulting state is
 Cryptol's `processBlocks state data 0 num`, which `compress` restates.
+[SAW specification](https://github.com/awslabs/aws-lc-verification/blob/797302470c1703cbb1a3a6fa98daffef0bfd3d80/SAW/proof/SHA512/SHA512-common-specs.saw#L101) and [verification call](https://github.com/awslabs/aws-lc-verification/blob/797302470c1703cbb1a3a6fa98daffef0bfd3d80/SAW/proof/SHA512/SHA512-common.saw#L61).
 
 ```saw
 let sha512_block_data_order_array_spec = do {
@@ -110,6 +111,42 @@ if asm_switch
        then llvm_verify_fixpoint_x86 m bin func globals pathsat loop spec tactic
        else crucible_llvm_unsafe_assume_spec m func spec
   else crucible_llvm_unsafe_assume_spec m func spec;
+```
+
+```saw
+include "SHA512-defines.saw";
+include "x86_64-sandybridge+.saw";
+include "SHA512.saw";
+```
+
+```saw
+// Name of the OPENSSL machine cap variable
+let cap_sym = "OPENSSL_ia32cap_P";
+// Set machine cap value
+let {{ machine_cap = [0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff] : [4][32] }};
+// Set the architecture variable for controlling proof settings
+let ARCH = "X86_64";
+```
+
+```saw
+include "SHA512-common.saw";
+```
+
+```saw
+include "../common/asm_helpers.saw";
+```
+
+```saw
+include "../common/helpers.saw";
+
+// ARCH is either "X86_64":[6] or "AARCH64":[7], note they are of different types
+// We will get a type error if we directly compare ARCH with "X86_64"
+// when ARCH is set to be "AARCH64".
+let asm_switch = if eval_bool {{ARCH@@[0..2] == "X86"}} then true else false;
+```
+
+```saw
+let do_prove = true;
 ```
 -/
 @[step]
