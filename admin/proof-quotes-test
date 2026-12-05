@@ -98,32 +98,23 @@ class QuoteTests(unittest.TestCase):
 
     def test_ledger_distinguishes_escaped_axiom_names(self):
         ledger = runpy.run_path(str(ROOT / "admin/ledger"))
-        render = ledger["render"]
-        expected = render()
-        files = ledger["lean_files"]()
-        modeled = "proofs/Rind/Aarch64/Sha256Hw.lean"
+        file = "proofs/Rind/Aarch64/Sha256Hw.lean"
         distinct = "axiom «axiom» : True\naxiom «sorry native_decide» : True"
         duplicate = "\nnamespace Other\naxiom «sorry native_decide» : True\nend Other"
-        for extra in ("", duplicate):
-            masked = ledger["strip"](distinct + extra)
-            changed = [(file, text + "\n" + masked if file == modeled else text) for file, text in files]
-            with self.subTest(duplicate=bool(extra)), patch.dict(render.__globals__, {"lean_files": lambda: changed}):
-                if extra:
-                    with self.assertRaisesRegex(SystemExit, "duplicate axiom name `«sorry native_decide»`"):
-                        render()
-                else:
-                    self.assertEqual(render(), expected)
+        masked = ledger["strip"](distinct)
+        self.assertIsNone(ledger["SORRY"].search(masked))
+        self.assertIsNone(ledger["NATIVE"].search(masked))
+        self.assertEqual(ledger["axiom_names"](file, masked), {"axiom", "«sorry native_decide»"})
+        with self.assertRaisesRegex(SystemExit, "duplicate axiom name `«sorry native_decide»`"):
+            ledger["axiom_names"](file, ledger["strip"](distinct + duplicate))
 
     def test_ledger_rejects_duplicate_short_names(self):
         ledger = runpy.run_path(str(ROOT / "admin/ledger"))
-        files = ledger["lean_files"]()
-        render = ledger["render"]
-        declaration = "namespace Other\naxiom compress_nohw_spec : True\nend Other"
         nsym = "proofs/Rind/Aarch64/AwsLc.lean"
-        changed = [(file, text + "\n" + declaration if file == nsym else text) for file, text in files]
-        with patch.dict(render.__globals__, {"lean_files": lambda: changed}):
-            with self.assertRaisesRegex(SystemExit, r"duplicate axiom name `compress_nohw_spec` in proofs/Rind/Aarch64/AwsLc\.lean"):
-                render()
+        original = "namespace rind.aarch64\naxiom compress_nohw_spec : True\nend rind.aarch64"
+        other = "\nnamespace Other\naxiom compress_nohw_spec : True\nend Other"
+        with self.assertRaisesRegex(SystemExit, r"duplicate axiom name `compress_nohw_spec` in proofs/Rind/Aarch64/AwsLc\.lean"):
+            ledger["axiom_names"](nsym, ledger["strip"](original + other))
 
 
 if __name__ == "__main__":

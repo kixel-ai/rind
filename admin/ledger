@@ -181,6 +181,20 @@ def hand_models():
     return by_dir
 
 
+def axiom_names(file, text):
+    """Axiom names in one masked file."""
+    names = set()
+    for keyword in AXIOM.finditer(text):
+        match = AXIOM_NAME.match(text, keyword.end())
+        if not match:
+            sys.exit(f"error: cannot read an axiom declaration in {file}")
+        name = declaration_name(match[1])
+        if name in names:
+            sys.exit(f"error: duplicate axiom name `{name}` in {file}")
+        names.add(name)
+    return names
+
+
 def render():
     files = lean_files()
     sorries = [f for f, t in files if SORRY.search(t)]
@@ -190,17 +204,11 @@ def render():
     if natives:
         sys.exit(f"error: native_decide in {', '.join(natives)}; prove it with decide or bv_decide, which the kernel or an LRAT certificate checks")
 
-    axioms = set()
-    for file, text in files:
-        for keyword in AXIOM.finditer(text):
-            name = AXIOM_NAME.match(text, keyword.end())
-            if not name:
-                sys.exit(f"error: cannot read an axiom declaration in {file}")
-            name = declaration_name(name[1])
-            entry = (file.removeprefix("proofs/Rind/"), name)
-            if entry in axioms:
-                sys.exit(f"error: duplicate axiom name `{name}` in {file}")
-            axioms.add(entry)
+    axioms = {
+        (file.removeprefix("proofs/Rind/"), name)
+        for file, text in files
+        for name in axiom_names(file, text)
+    }
     rows = []
     quoted = subprocess.check_output([ROOT / "admin/proof-quotes", "list"], text=True)
     by_source = {key: [] for key in QUOTED}
