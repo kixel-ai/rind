@@ -182,7 +182,8 @@ mod tests {
             let model = NohwKey::new(&key);
             let iv: [u8; 16] = bytes(16, seed + 7).try_into().unwrap();
             for blocks in [
-                0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 15, 16, 17, 23, 24, 25, 31, 32, 33, 40, 47, 48, 75, 257,
+                0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 15, 16, 17, 23, 24, 25, 31, 32, 33, 40, 47, 48, 75,
+                257,
             ] {
                 let what = format!("{key_len}-byte key, {blocks} blocks");
                 let msg: Vec<[u8; 16]> = bytes(16 * blocks, blocks as u32).as_chunks().0.to_vec();
