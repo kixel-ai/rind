@@ -78,6 +78,8 @@ def rsa():
         quote = wrapper(quotes, name)
         expect(name, wrapper(source, name), quote)
         signature, _, body = compact(quote).partition("){")
+        y_parameter = "y:&[u64]," if has_y else ""
+        expect(name, signature, f"fn{name}(z:&mut[u64],x:&[u64],{y_parameter}m:&[u64],n0:u64,adx:Option<HaveBmi2Adx>")
         parameters = re.findall(r"([a-z]+):&\[u64\]", signature)
         width_let, _, body = body.partition(";")
         expect(name, width_let, "letk=m.len()")
