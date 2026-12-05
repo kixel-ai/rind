@@ -445,6 +445,11 @@ def core.convert.FromU8Bool : Aeneas.Std.core.convert.From U8 Bool :=
 def I32.Insts.CoreConvertFromU8.from (x : Std.U8) : Result Std.I32 :=
   ok ⟨x.bv.setWidth _⟩
 
+/-- `u8::try_from(usize)`, used to validate ML-DSA's context length. -/
+def U8.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from (i : Usize) :
+    Result (core.result.Result U8 core.num.error.TryFromIntError) :=
+  core.num.tryFromUScalar .U8 i
+
 /-- `<Option<T> as Default>::default`: `None`. -/
 def core.option.Option.Insts.CoreDefaultDefault.default (T : Type _) : Result (Option T) :=
   ok none

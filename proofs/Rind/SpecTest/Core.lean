@@ -257,6 +257,10 @@ def answer (hex : List (BitVec 8) → String)
     encode u8n (core.convert.FromU8Bool.«from» bit)
   | "I32.Insts.CoreConvertFromU8.from" =>
     encode (fun u => toString u.val) (I32.Insts.CoreConvertFromU8.from y8)
+  | "U8.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from" =>
+    encode (fun
+      | .Ok u => u8n u
+      | .Err _ => "none") (U8.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from sy)
   | "core.option.Option.Insts.CoreDefaultDefault.default" =>
     encode (optional u8n) (core.option.Option.Insts.CoreDefaultDefault.default U8)
   | "alloc.vec.Vec.into_boxed_slice" =>

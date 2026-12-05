@@ -6,6 +6,8 @@
 //! on any disagreement. `admin/prove spec-tests` runs it.
 //!
 //! Usage: `spec-tests <spec-server> <vectors dir> <seed> <random cases per test> [full]`
+//! Use `admin/prove spec-tests` to build the niche Rust oracle for the core
+//! section, or set `SPEC_TESTS_NICHE_CLONE` to the compiled oracle for standalone runs.
 //!
 //! `SPEC_TESTS_GROUP=<group>` runs only the sections of one of `GROUPS`, which
 //! `prove.yml` runs as the rows of its `spec-tests` job, each on its own
@@ -461,6 +463,9 @@ fn main() -> ExitCode {
     if !(5..=6).contains(&args.len()) || (args.len() == 6 && args[5] != "full") {
         eprintln!(
             "usage: spec-tests <spec-server> <vectors dir> <seed> <random cases per test> [full]"
+        );
+        eprintln!(
+            "the core section requires SPEC_TESTS_NICHE_CLONE; admin/prove spec-tests sets it"
         );
         return ExitCode::from(2);
     }

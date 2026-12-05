@@ -412,6 +412,10 @@ const MODELS: &[Model] = &[
         number(i32::from(i.y as u8))
     }),
     (
+        "U8.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from",
+        |i| opt(u8::try_from(i.y as usize).ok(), number),
+    ),
+    (
         "core.option.Option.Insts.CoreDefaultDefault.default",
         |_| opt(Option::<u8>::default(), number),
     ),
