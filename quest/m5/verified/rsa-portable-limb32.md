@@ -2,7 +2,7 @@
 
 ## Goal
 
-RSA-2048 PKCS#1 v1.5 and PSS verification on the portable backend keep their ✓ on 32-bit targets too, wasm32 without `wide-arithmetic` and 32-bit microcontrollers, which run `low::generic::mont` over `low::generic::limb32`: `benchmarks/verified.toml`'s portable rows drop their "on 64-bit limbs" restriction.
+RSA-2048 PKCS#1 v1.5 and PSS verification on the portable backend earn the ✓ on 32-bit targets too, wasm32 without `wide-arithmetic` and 32-bit microcontrollers, which run `low::generic::mont` over `low::generic::limb32`: `benchmarks/verified.toml`'s portable rows drop their "on 64-bit limbs" restriction.
 
 ## Plan
 
@@ -11,6 +11,10 @@ Found by [the portable backend's RSA verification](https://github.com/kixel-ai/r
 - Translation: a second portable pass under `--cfg rind_limb="32"`, as CI's 32-bit-limb check builds, with the RSA proofs `admin/prove` writes from x86_64's copied to it as to the 64-bit pass.
 - Proof: `Rind/Portable/Mont.lean`'s lemmas over a limb width of either 32 or 64 bits rather than `U64`, and `limb32`'s `join` and `limbs`, which split the 64-bit words `PosInt` holds into limbs and back.
 - Report: the two rows' proofs name both widths.
+
+## Required
+
+- [RSA SPKI and PKCS#8 key loading are proven](/quest/m4/verified/der-keys-and-ecdsa-signatures.md) - restores the portable RSA verify rows, which wait on its proof of `to_pkcs1_der`
 
 ## Related
 
