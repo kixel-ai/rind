@@ -1,5 +1,5 @@
-import Rind.X86_64.Funs
-open Aeneas Aeneas.Std Result
+import Rind.X86_64.MlKem.Funs
+open Aeneas Aeneas.Std Result rind.x86_64.mlkem
 
 /-!
 # The KEM API and ML-KEM's parameter sets, modelled by hand

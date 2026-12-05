@@ -5,7 +5,10 @@
 # with Charon and Aeneas, into `proofs/Rind/<Arch>/{Types,Funs}.lean`.
 #
 # Each target's translation is its own namespace, but they share global names,
-# so no Lean module imports both. DER signatures' decoding, the same Rust on
+# so no Lean module imports both. A family of algorithms a target translates
+# on its own, as `extract_family` below describes, is a namespace under the
+# target's, so an edit to it rebuilds only its own proofs.
+# DER signatures' decoding, the same Rust on
 # every target, is translated once, into `proofs/Rind/Der/`, which each
 # target's links. The aarch64 hand models and its X25519,
 # SHA-512, ChaCha20, Ed25519, SHA-1, SHA-256, HMAC, digest, HKDF, XMD, PBKDF2,
@@ -486,8 +489,10 @@ stable_name() {
 # descriptor, which holds it already rather than waiting on itself. `scratch`
 # guards what every run and session rewrites: the asm build and its symbol
 # index. `hol-light` and `cosim` guard their own directories under `$out` for
-# a whole run. `lake` guards `proofs/.lake/build` from a build to the last
-# command that reads it. Everything else a run writes is its own.
+# a whole run. `lean` guards its translation directories and generated
+# Lean sources through the build. `lake` guards `proofs/.lake/build` from
+# a build to the last command that reads it. Everything else a run writes
+# is its own.
 declare -A held
 hold() {
     local fd
@@ -1625,6 +1630,10 @@ if [[ -n $only && $only != lean ]]; then
     exit 0
 fi
 
+# Parallel workers inherit this lock. If only the parent receives a hard
+# kill, a retry in this checkout still waits for their last writes.
+hold lean
+
 # Each hand model quotes the Rust it models. Fail if that Rust has changed, so
 # the model is reviewed with every change to it: print the first item each line
 # starts, from that line to the closing one at its indentation, or to the `;`
@@ -1641,6 +1650,7 @@ items() {
 }
 check_quote() {
     local path=$1 model=${1#*/}
+    mkdir -p "$(dirname "$out/$model.rs")"
     shift
     sed -n '/^```rust$/,/^```$/{//!p}' "proofs/Rind/$path.lean" >"$out/$model.rs"
     diff -u --label "$model.lean" --label rind/src "$out/$model.rs" <("$@")
@@ -1749,7 +1759,7 @@ kem_items() {
 check_quote X86_64/KemModel kem_items
 check_quote X86_64/TypesExternal items rind/src/low/x86_64/chacha20.rs 'struct VgState('
 check_quote Aarch64/TypesExternal items rind/src/low/aarch64/chacha20.rs 'struct VgState('
-check_quote Aarch64/FunsExternal items rind/src/low/aarch64/mlkem.rs 'pub(crate) fn mlkem_rej_uniform_vartime('
+check_quote Aarch64/MlKem/AssemblyExternal items rind/src/low/aarch64/mlkem.rs 'pub(crate) fn mlkem_rej_uniform_vartime('
 sha256x4_items() {
     items rind/src/low/aarch64/sha256x8.rs 'const WIDTH:' 'fn block('
     items rind/src/low/generic/sha256_k.rs 'pub(crate) static K:'
@@ -1790,12 +1800,15 @@ funs_external_items() {
     items rind/src/low/x86_64/sha3_keccak4x_avx2.rs 'fn shared(' 'fn row(' 'pub(super) fn store('
     items rind/src/low/x86_64/mlkem_sample_poly_ntt_8x.rs 'fn load(' 'fn store(' 'fn store_low('
     items rind/src/low/generic/zeroise.rs 'pub(crate) fn zeroise<'
-    items rind/src/low/x86_64/mlkem.rs 'pub(crate) fn mlkem_rej_uniform_vartime('
-    items rind/src/low/mod.rs 'pub(crate) fn mlkem_keygen_interleaves('
     items <(sed -n '/^impl Curve for P256 {/,/^}/p' rind/src/high/curve.rs) '    fn oid() -> asn1::ObjectId {'
     items <(sed -n '/^impl Curve for P384 {/,/^}/p' rind/src/high/curve.rs) '    fn oid() -> asn1::ObjectId {'
 }
 check_quote X86_64/FunsExternal funs_external_items
+mlkem_assembly_items() {
+    items rind/src/low/x86_64/mlkem.rs 'pub(crate) fn mlkem_rej_uniform_vartime('
+    items rind/src/low/mod.rs 'pub(crate) fn mlkem_keygen_interleaves('
+}
+check_quote X86_64/MlKem/AssemblyExternal mlkem_assembly_items
 check_quote X86_64/MlKemRoutines items rind/src/low/x86_64/mlkem_compress.rs \
     'pub(crate) fn mlkem_compress_d4(' 'pub(crate) fn mlkem_compress_d10('
 # `asn1::Any` and the types it holds, whose derived `PartialEq`s
@@ -1989,9 +2002,11 @@ only_quoted rind/src/aead.rs "$out/AeadDispatch.rs" '= Algorithm \{'
 # for the HMAC model all share.
 # On x86_64, the portable ML-DSA routines a CPU without AVX2 runs are opaque:
 # its theorems take AVX2 as a hypothesis.
-# ML-KEM's construction is translated from its key generation, key parsing,
+# ML-KEM's construction is translated, in a family of its own on each
+# assembly target (`mlkem` below), from its key generation, key parsing,
 # encapsulation, and decapsulation, generic over the parameter set, down to
-# its polynomial routines in `low`, which are opaque. The sets' `Params`
+# its polynomial routines in `low`, which are opaque, over the SHA-3 sponge,
+# which the target's translation keeps. The sets' `Params`
 # impls are not translated, so the translation takes a set's impl as a
 # parameter: see UPSTREAM.md, "Aeneas cannot translate an auto trait's
 # built-in impl"; `KemModel.lean` models the impls, with `high::kem` above
@@ -2154,6 +2169,16 @@ assembly=(
     --start-from crate::mid::p384::JacobianMontPoint::public_sum
     --start-from crate::mid::p521::JacobianPoint::public_sum
     --include 'crate::mid::p521::_::BYTES'
+    --start-from crate::mid::xwing::combiner
+    --start-from crate::mid::xwing::Ciphertext::from_slice
+    --start-from crate::mid::x25519::PrivateKey::from_array
+    --start-from crate::mid::x25519::PrivateKey::diffie_hellman_unchecked
+    --start-from crate::mid::x25519::PublicKey::from_array
+)
+# ML-KEM, each target's family of its own: see `extract_family`.
+mlkem=(
+    --include crate::mid::mlkem
+    --start-from crate::mid::mlkem::DecapKey::keygen_mitigated
     --start-from crate::mid::mlkem::sample_cbd2
     --start-from crate::mid::mlkem::sample_cbd3
     --start-from crate::mid::mlkem::decompress
@@ -2164,11 +2189,6 @@ assembly=(
     --start-from crate::mid::mlkem::DecapKey::parse_mitigated
     --start-from crate::mid::mlkem::EncapKey::parse_mitigated
     --start-from crate::mid::mlkem::EncapKey::encaps_mitigated
-    --start-from crate::mid::xwing::combiner
-    --start-from crate::mid::xwing::Ciphertext::from_slice
-    --start-from crate::mid::x25519::PrivateKey::from_array
-    --start-from crate::mid::x25519::PrivateKey::diffie_hellman_unchecked
-    --start-from crate::mid::x25519::PublicKey::from_array
     --include crate::low::generic::ct_copy::ct_select_i16
     --include crate::low::generic::ct_copy::ct_copy
 )
@@ -2224,25 +2244,178 @@ extract() {
     (cd rind && charon cargo --preset=aeneas "$@" \
         --dest-file "$PWD/../$out/${dir,,}.llbc" \
         -- -p rind --lib --target "$(triple "$arch")")
-    to_lean "$dir"
+    to_lean "${dir,,}" "Rind/$dir" "rind.${dir,,}"
 }
 
-# Translates `$out/<dir, lowercased>.llbc` into `proofs/Rind/<dir>/{Types,Funs}.lean`.
+# Translates `$out/<name>.llbc` into `proofs/<subdir>/{Types,Funs}.lean`, in
+# the namespace `$3`.
 to_lean() {
-    local dir=$1
-    # x86_64's generator table rows are 512-word literals, and Ed25519's
-    # tables of B's odd multiples 1024-word ones, which elaborate past Aeneas's
-    # default recursion depth of 2048.
-    aeneas_cached aeneas "$out/${dir,,}.llbc" "$out/lean" -backend lean -split-files -abort-on-error \
-        -no-progress-bar -max-recdepth 8192 -subdir "Rind/$dir" -namespace "rind.${dir,,}"
+    local name=$1 subdir=$2 lean="$out/lean-$1"
+    aeneas_lean "$@"
+    mkdir -p "proofs/$subdir"
     # Aeneas names all three of ML-DSA's `Params` bounds on its encodings
     # `utilByteArrayInst`, which Lean refuses as duplicate fields, so name
     # each after its type. The translation still reads them by that name,
     # which `FunsExternal` resolves by the array's type.
     # See UPSTREAM.md, "Aeneas emits duplicate trait-clause fields".
     sed 's/^  utilByteArrayInst : mid\.util\.ByteArray Self_\([A-Za-z]*\)$/  utilByteArray\1Inst : mid.util.ByteArray Self_\1/' \
-        "$out/lean/Rind/$dir/Types.lean" >"proofs/Rind/$dir/Types.lean"
-    cp "$out/lean/Rind/$dir/Funs.lean" "proofs/Rind/$dir/"
+        "$lean/$subdir/Types.lean" >"$lean/Types.normalized.lean"
+    install_lean "$lean/Types.normalized.lean" "proofs/$subdir/Types.lean"
+    install_lean "$lean/$subdir/Funs.lean" "proofs/$subdir/Funs.lean"
+}
+
+# Translates `$out/<name>.llbc` into `$out/lean-<name>/<subdir>/`, a
+# directory of its own, so translations can run at once.
+aeneas_lean() {
+    local name=$1 subdir=$2 namespace=$3
+    # x86_64's generator table rows are 512-word literals, and Ed25519's
+    # tables of B's odd multiples 1024-word ones, which elaborate past Aeneas's
+    # default recursion depth of 2048.
+    aeneas_cached aeneas "$out/$name.llbc" "$out/lean-$name" -backend lean -split-files -abort-on-error \
+        -no-progress-bar -max-recdepth 8192 -subdir "$subdir" -namespace "$namespace"
+}
+
+# Copies the file `$1` to `$2` unless `$2` already holds the same bytes, so an
+# unchanged translation keeps its timestamp and Lake has nothing to rehash.
+install_lean() {
+    cmp -s "$1" "$2" || cp "$1" "$2"
+}
+
+# One family of algorithms of `arch`'s Rust, `$3`, translated on its own, so
+# an edit to the family changes no other translation, and Lake rebuilds only
+# the proofs that import it; `family_lean` installs it. As `extract_kdf`'s, its
+# namespace is under the target's, `rind.<dir>.<family>`, whose names it
+# reaches for the rind it leaves opaque: all of it but what the options after
+# `$3` include, and the error types, whose constructors it builds.
+# `proofs/Rind/<dir>/<Family>/{Types,Funs}External.lean` define what the
+# target's translation does not.
+extract_family() {
+    local arch=$1 dir=$2 family=$3
+    shift 3
+    (cd rind && charon cargo --preset=aeneas --opaque crate --include crate::error "$@" \
+        --dest-file "$PWD/../$out/${dir,,}-${family,,}.llbc" \
+        -- -p rind --lib --target "$(triple "$arch")")
+    aeneas_lean "${dir,,}-${family,,}" "Rind/$dir/$family" "rind.${dir,,}.${family,,}"
+}
+
+# Installs `extract_family`'s translation of the family `$2` of the target
+# `$1`, once the target's own is in `proofs/`, into
+# `proofs/Rind/<dir>/<Family>/{Types,Funs}.lean`, without each declaration the
+# target's translation makes too: the error types and their conversions,
+# whose global names, such as their `@[discriminant]` instances, two sibling
+# translations would otherwise both take. The family reads the same
+# definition from the namespace above its own, and Lean checks each use
+# there. Shared declarations must match after stripping their doc comments
+# and the explicit slice inequality default proved in `MlKem/FunsExternal`.
+family_lean() {
+    local dir=$1 family=$2 lean file
+    lean=$out/lean-${dir,,}-${family,,}/Rind/$dir/$family
+    python3 - "$lean" "proofs/Rind/$dir" <<'EOF'
+import re, sys
+family, target = sys.argv[1:]
+decl = re.compile(
+    r'(?:@\[[^\n]*\]\n)*(?:(?:noncomputable|private|protected|partial) )*'
+    r'(?:def|impl_def|structure|inductive|class|abbrev|opaque|axiom|instance|theorem) (\S+)'
+)
+slice_eq = 'Slice.Insts.CoreCmpPartialEqSlice'
+slice_ne = (f'\n  ne := core.cmp.PartialEq.ne.trait_default ({slice_eq}\n'
+            '    cmpPartialEqInst)\n}')
+
+def without_doc(block):
+    return re.sub(r'^/--.*?-/\n', '', block, flags=re.S)
+
+def comparable(block, name):
+    code = without_doc(block)
+    # See UPSTREAM.md, "Aeneas emits slice inequality only when reached".
+    if name == slice_eq and code.endswith(slice_ne):
+        prefix = code.removesuffix(slice_ne).replace(f'impl_def {slice_eq}', f'def {slice_eq}', 1)
+        return prefix + '\n}'
+    return code
+
+def declared(block):
+    m = decl.match(without_doc(block))
+    return m and m.group(1)
+for file in ('Types', 'Funs'):
+    known = {}
+    for block in open(f'{target}/{file}.lean').read().split('\n\n'):
+        if name := declared(block):
+            known[name] = comparable(block, name)
+    kept = []
+    for block in open(f'{family}/{file}.lean').read().split('\n\n'):
+        name = declared(block)
+        if name in known:
+            if comparable(block, name) != known[name]:
+                sys.exit(f'admin/prove: {family}/{file}.lean translates {name} otherwise than {target}/{file}.lean')
+            continue
+        kept.append(block)
+    open(f'{family}/{file}.lean', 'w').write('\n\n'.join(kept))
+EOF
+    mkdir -p "proofs/Rind/$dir/$family"
+    for file in Types Funs; do
+        install_lean "$lean/$file.lean" "proofs/Rind/$dir/$family/$file.lean"
+    done
+}
+
+# Runs a translation, its command and arguments, in the background, so
+# Aeneas, which takes most of a translation's time, runs for every target at
+# once. Charon's builds that share a target directory still take turns, on
+# Cargo's lock. `translated` waits for them all and fails if any did.
+translations_running=()
+stop_translation() {
+    local pid=$1 child
+    # Stop the parent before looking for children so it cannot start another
+    # command. Resume a stopped process after giving it a pending TERM.
+    kill -STOP "$pid" 2>/dev/null || return 0
+    while read -r child; do
+        stop_translation "$child"
+    done < <(ps -Ao pid=,ppid= | awk -v parent="$pid" '$2 == parent { print $1 }')
+    kill -TERM "$pid" 2>/dev/null || true
+    kill -CONT "$pid" 2>/dev/null || true
+}
+cancel_translations() {
+    local pid
+    local -a pids
+    mapfile -t pids < <(jobs -p)
+    for pid in "${pids[@]}"; do
+        stop_translation "$pid"
+    done
+    for pid in "${pids[@]}"; do
+        wait "$pid" || true
+    done
+}
+# Keep workers in the caller's process group so a group kill also reaches
+# every translation. The traps cover signals sent to this script alone.
+trap 'cancel_translations' EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 131' QUIT
+trap 'exit 143' TERM
+translating() {
+    local arg name=
+    for arg; do
+        [[ $arg != --* ]] || break
+        name+=${name:+ }$arg
+    done
+    (
+        # When the whole group gets TERM or HUP, let this shell wait for its
+        # foreground command so the parent can still find any stopped child.
+        trap 'exit 129' HUP
+        trap 'exit 143' TERM
+        "$@"
+    ) </dev/null &
+    translations_running+=("$! $name")
+}
+translated() {
+    local job failed=()
+    for job in "${translations_running[@]}"; do
+        wait "${job%% *}" || failed+=("${job#* }")
+    done
+    translations_running=()
+    trap - EXIT HUP INT QUIT TERM
+    if [[ ${#failed[@]} -gt 0 ]]; then
+        printf 'admin/prove: translating %s failed\n' "${failed[@]}" >&2
+        return 1
+    fi
 }
 
 # armv7's translation reaches the header-protection API, the ChaCha20 stream
@@ -2381,7 +2554,7 @@ extract_armv7() {
         --include crate::low::portable::bignum_eq \
         --dest-file "$PWD/../$out/armv7.llbc" \
         -- -p rind --lib --target armv7-unknown-linux-gnueabihf)
-    to_lean Armv7
+    to_lean armv7 Rind/Armv7 rind.armv7
 }
 
 # HKDF and PBKDF2, in a second translation above the HMAC API, whose dispatch
@@ -2416,7 +2589,8 @@ extract_kdf() {
         "$@" \
         --dest-file "$PWD/../$out/${dir,,}-kdf.llbc" \
         -- -p rind --lib --target "$arch-unknown-linux-gnu")
-    aeneas_cached aeneas "$out/${dir,,}-kdf.llbc" "$out/lean" -backend lean -split-files -abort-on-error \
+    local lean=$out/lean-${dir,,}-kdf
+    aeneas_cached aeneas "$out/${dir,,}-kdf.llbc" "$lean" -backend lean -split-files -abort-on-error \
         -no-progress-bar -subdir "Rind/$dir/Kdf" -namespace "rind.${dir,,}.kdf"
     mkdir -p "proofs/Rind/$dir/Kdf"
     # Aeneas names both of `ZeroablePrimitive`'s `Copy` clauses, which
@@ -2425,9 +2599,11 @@ extract_kdf() {
     # See UPSTREAM.md, "Aeneas emits duplicate trait-clause fields".
     sed 's/"markerCopyInst", "markerCopyInst"/"markerCopyInst", "markerCopyInst1"/;
         s/^  markerCopyInst : core.marker.Copy Self_NonZeroInner$/  markerCopyInst1 : core.marker.Copy Self_NonZeroInner/' \
-        "$out/lean/Rind/$dir/Kdf/Types.lean" >"proofs/Rind/$dir/Kdf/Types.lean"
+        "$lean/Rind/$dir/Kdf/Types.lean" >"$lean/Types.lean"
     sed 's/^  markerCopyInst := core.num.niche_types.NonZeroU32Inner.Insts.CoreMarkerCopy$/  markerCopyInst1 := core.num.niche_types.NonZeroU32Inner.Insts.CoreMarkerCopy/' \
-        "$out/lean/Rind/$dir/Kdf/Funs.lean" >"proofs/Rind/$dir/Kdf/Funs.lean"
+        "$lean/Rind/$dir/Kdf/Funs.lean" >"$lean/Funs.lean"
+    install_lean "$lean/Types.lean" "proofs/Rind/$dir/Kdf/Types.lean"
+    install_lean "$lean/Funs.lean" "proofs/Rind/$dir/Kdf/Funs.lean"
 }
 
 # DER decoding, in a translation of its own that every target's links: DER
@@ -2472,16 +2648,17 @@ extract_der() {
         --opaque 'crate::high::asn1::pkix::_::fmt' \
         --dest-file "$PWD/../$out/der.llbc" \
         -- -p rind --lib --target x86_64-unknown-linux-gnu)
-    aeneas_cached aeneas "$out/der.llbc" "$out/lean" -backend lean -split-files -abort-on-error \
+    local lean=$out/lean-der file
+    aeneas_cached aeneas "$out/der.llbc" "$lean" -backend lean -split-files -abort-on-error \
         -no-progress-bar -subdir Rind/Der -namespace rind.der
     # Aeneas declares `Option<T>`'s and `Context<T>`'s `Type` impls over a
     # `T` of any universe, which their `from_bytes`, a trait default whose
     # body binds a `Parser`, cannot take; every type here is in `Type`. See
     # UPSTREAM.md, "Aeneas declares a generic impl's parameter at any
     # universe". Only binders, `{T : Type _}` and `(T : Type _)`, change.
-    local file
     for file in Types Funs; do
-        sed 's/\([({][A-Za-z_]* : Type\) _\([)}]\)/\1\2/g' "$out/lean/Rind/Der/$file.lean" >"proofs/Rind/Der/$file.lean"
+        sed 's/\([({][A-Za-z_]* : Type\) _\([)}]\)/\1\2/g' "$lean/Rind/Der/$file.lean" >"$lean/$file.lean"
+        install_lean "$lean/$file.lean" "proofs/Rind/Der/$file.lean"
     done
 }
 
@@ -2510,7 +2687,7 @@ export CARGO_TARGET_DIR=$prove_target
 # The AVX2 compression model calls the translated arithmetic helpers.
 # Extract them separately so FunsExternal can import the compression model
 # without a cycle through the callers in X86_64/Funs.
-extract x86_64 Sha256x8Ops \
+translating extract x86_64 Sha256x8Ops \
     --start-from crate::low::x86_64::sha256x8::add \
     --start-from crate::low::x86_64::sha256x8::big_sigma0 \
     --start-from crate::low::x86_64::sha256x8::big_sigma1 \
@@ -2519,7 +2696,9 @@ extract x86_64 Sha256x8Ops \
     --start-from crate::low::x86_64::sha256x8::ch \
     --start-from crate::low::x86_64::sha256x8::maj
 
-extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" \
+translating extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" \
+    --start-from crate::mid::sha3::shake128_keygen_row_noise \
+    --start-from crate::mid::sha3::shake128_keygen_row_hash \
     --include crate::low::x86_64::sha512::sha512_compress_blocks \
     --include crate::low::x86_64::sha256::sha256_finish_shaext \
     --include crate::low::x86_64::sha256::Padded \
@@ -2620,10 +2799,6 @@ extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" \
     --opaque crate::low::x86_64::sha3_keccak4x_avx2::row \
     --opaque crate::low::x86_64::sha3_keccak4x_avx2::store \
     --include crate::low::generic::keccak8 \
-    --include crate::low::x86_64::mlkem_sample_poly_ntt_8x \
-    --opaque crate::low::x86_64::mlkem_sample_poly_ntt_8x::load \
-    --opaque crate::low::x86_64::mlkem_sample_poly_ntt_8x::store \
-    --opaque crate::low::x86_64::mlkem_sample_poly_ntt_8x::store_low \
     --start-from '{impl crate::aead::Cipher for crate::mid::aes_gcm::AesGcm}' \
     --start-from crate::mid::aes_gcm::AesGcm::encrypt_any \
     --start-from crate::mid::aes_gcm::AesGcm::decrypt_any \
@@ -2715,14 +2890,6 @@ extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" \
     --start-from crate::low::x86_64::mlkem768_vg::Encaps::encaps \
     --start-from crate::low::x86_64::mlkem768_vg::KeyPair::keygen \
     --start-from crate::low::x86_64::mlkem768_vg::KeyPair::decaps \
-    --include crate::low::generic::mlkem \
-    --start-from crate::low::generic::mlkem::mlkem_compress_d4 \
-    --start-from crate::low::generic::mlkem::mlkem_compress_d5 \
-    --start-from crate::low::generic::mlkem::mlkem_compress_d10 \
-    --start-from crate::low::generic::mlkem::mlkem_compress_d11 \
-    --start-from crate::mid::mlkem::DecapKey::keygen_mitigated \
-    --include crate::low::x86_64::mlkem \
-    --opaque crate::low::x86_64::mlkem::mlkem_rej_uniform_vartime \
     "${mldsa[@]}" \
     --include crate::low::x86_64::mldsa \
     --opaque crate::low::generic::mldsa_poly::mldsa_ntt \
@@ -2738,10 +2905,9 @@ extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" \
     --opaque crate::low::generic::mldsa_poly::mldsa_poly_use_hint_88 \
     --opaque crate::low::generic::mldsa_poly::mldsa_polyz_unpack_17 \
     --opaque crate::low::generic::mldsa_poly::mldsa_polyz_unpack_19
-extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" "${mldsa[@]}" \
+translating extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" "${mldsa[@]}" \
     --include crate::low::aarch64::mldsa \
     --opaque crate::low::aarch64::mlkem::MLKEM_REJ_UNIFORM_TABLE \
-    --start-from crate::mid::mlkem::DecapKey::keygen_mitigated \
     --include crate::low::aarch64::sha512::sha512_compress_blocks \
     --include crate::low::generic::edwards25519_msm \
     --start-from crate::mid::p256::PrivateKey::from_bytes \
@@ -2778,6 +2944,8 @@ extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" "${mldsa[@]}" \
     --opaque 'crate::mid::p256::_::generate' \
     --opaque 'crate::mid::p256::_::new_random' \
     --opaque crate::low::aarch64::p384_vg \
+    --start-from crate::low::aarch64::mlkem768_vg::Encaps::check_ek \
+    --start-from crate::low::aarch64::mlkem768_vg::Encaps::encaps \
     --include crate::low::aarch64::sha1::sha1_compress_padded \
     --include crate::low::aarch64::sha3_keccak_f1600_mux \
     --include crate::low::aarch64::sha3_keccak4_f1600_mux \
@@ -2797,16 +2965,6 @@ extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" "${mldsa[@]}" \
     --start-from crate::low::aarch64::aes_cbc::encrypt \
     --start-from crate::low::aarch64::aes_cbc::decrypt \
     --opaque crate::low::aarch64::aes_cbc::aese_chained \
-    --include crate::low::generic::mlkem \
-    --start-from crate::low::generic::mlkem::mlkem_frombytes \
-    --include crate::low::aarch64::mlkem \
-    --opaque crate::low::aarch64::mlkem::mlkem_compress_d4 \
-    --opaque crate::low::aarch64::mlkem::mlkem_compress_d5 \
-    --opaque crate::low::aarch64::mlkem::mlkem_compress_d10 \
-    --opaque crate::low::aarch64::mlkem::mlkem_compress_d11 \
-    --opaque crate::low::aarch64::mlkem::mlkem_rej_uniform_vartime \
-    --start-from crate::low::aarch64::mlkem768_vg::Encaps::check_ek \
-    --start-from crate::low::aarch64::mlkem768_vg::Encaps::encaps \
     --include crate::low::aarch64::pbkdf2_vg \
     --start-from crate::low::aarch64::pbkdf2_vg::Pbkdf2::sha1 \
     --start-from crate::low::aarch64::pbkdf2_vg::Pbkdf2::sha256 \
@@ -2855,16 +3013,38 @@ extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" "${mldsa[@]}" \
     --include crate::low::aarch64::aes_gcm \
     --opaque crate::low::aarch64::aes_gcm::short \
     --opaque crate::low::aarch64::aes_gcm::stitched
+translating extract_family x86_64 X86_64 MlKem "${mlkem[@]}" \
+    --include crate::low::generic::mlkem \
+    --start-from crate::low::generic::mlkem::mlkem_compress_d4 \
+    --start-from crate::low::generic::mlkem::mlkem_compress_d5 \
+    --start-from crate::low::generic::mlkem::mlkem_compress_d10 \
+    --start-from crate::low::generic::mlkem::mlkem_compress_d11 \
+    --include crate::low::x86_64::mlkem \
+    --opaque crate::low::x86_64::mlkem::mlkem_rej_uniform_vartime \
+    --include crate::low::x86_64::mlkem_sample_poly_ntt_8x \
+    --include crate::low::x86_64::sha3_keccak8_f1600::RC \
+    --opaque crate::low::x86_64::mlkem_sample_poly_ntt_8x::load \
+    --opaque crate::low::x86_64::mlkem_sample_poly_ntt_8x::store \
+    --opaque crate::low::x86_64::mlkem_sample_poly_ntt_8x::store_low
+translating extract_family aarch64 Aarch64 MlKem "${mlkem[@]}" \
+    --include crate::low::generic::mlkem \
+    --start-from crate::low::generic::mlkem::mlkem_frombytes \
+    --include crate::low::aarch64::mlkem \
+    --opaque crate::low::aarch64::mlkem::mlkem_compress_d4 \
+    --opaque crate::low::aarch64::mlkem::mlkem_compress_d5 \
+    --opaque crate::low::aarch64::mlkem::mlkem_compress_d10 \
+    --opaque crate::low::aarch64::mlkem::mlkem_compress_d11 \
+    --opaque crate::low::aarch64::mlkem::mlkem_rej_uniform_vartime
 
-extract_der
+translating extract_der
 # The AEAD key's conversion from HKDF's output, which the portable backend,
 # having no AEAD model, leaves out.
 aead_key_from=(--start-from '{impl core::convert::From for crate::aead::Key}')
-extract_kdf x86_64 X86_64 "${aead_key_from[@]}"
-extract_kdf aarch64 Aarch64 "${aead_key_from[@]}" --include crate::mid::pbkdf2_vg \
+translating extract_kdf x86_64 X86_64 "${aead_key_from[@]}"
+translating extract_kdf aarch64 Aarch64 "${aead_key_from[@]}" --include crate::mid::pbkdf2_vg \
     --include 'crate::mid::sha1::_::BLOCK_SZ' --include 'crate::mid::sha1::_::OUTPUT_SZ' \
     --include 'crate::mid::sha2::_::BLOCK_SZ' --include 'crate::mid::sha2::_::OUTPUT_SZ'
-extract_armv7
+translating extract_armv7
 
 # The portable backend, which builds only under the cfg CI's portable jobs
 # build with, here on x86_64: the hashes, down to the SHA-2 block functions in
@@ -2877,7 +3057,7 @@ extract_armv7
 # through their curves, are start points of their own here.
 portable_cfg='--cfg rind_portable --cfg curve25519_dalek_backend="serial"'
 portable_target=$prove_target-portable
-CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg extract x86_64 Portable "${hashes[@]}" --include crate::low::portable::sha \
+CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract x86_64 Portable "${hashes[@]}" --include crate::low::portable::sha \
     --include crate::low::generic::sha256 --include crate::low::generic::sha256_k \
     --include crate::low::generic::sha512 \
     --start-from crate::error::Error --start-from crate::low::ct::into_public \
@@ -2894,7 +3074,7 @@ CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg extract x86_64 Portabl
     --include crate::low::generic::limb64::join \
     --include crate::low::generic::limb64::limbs \
     --include crate::low::generic::limb64::mont
-CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg extract_kdf x86_64 Portable
+CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract_kdf x86_64 Portable
 
 # The portable backend on 32-bit microcontrollers, `target_os = "espidf"` or
 # `"none"`, whose SHA-2 differs from the other targets': SHA-384/512 is the
@@ -2907,7 +3087,7 @@ CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg extract_kdf x86_64 Por
 # pointer cursors it leaves opaque. The hashes alone: no other operation
 # differs here.
 mcu_cfg='--cfg rind_portable --cfg rind_sha256_iram --cfg getrandom_backend="custom"'
-CARGO_TARGET_DIR=$prove_target-mcu RUSTFLAGS=$mcu_cfg extract armv7a-none-eabi Mcu "${hashes[@]}" \
+CARGO_TARGET_DIR=$prove_target-mcu RUSTFLAGS=$mcu_cfg translating extract armv7a-none-eabi Mcu "${hashes[@]}" \
     --include crate::low::portable::sha \
     --opaque crate::low::portable::sha::iram::RoundConstants \
     --opaque crate::low::portable::sha::iram::Window \
@@ -2923,8 +3103,11 @@ CARGO_TARGET_DIR=$prove_target-mcu RUSTFLAGS=$mcu_cfg extract armv7a-none-eabi M
     --include crate::low::generic::sha512_rolled \
     --opaque crate::mid::sha3 \
     --start-from crate::error::Error --start-from crate::low::ct::into_public
+translated
+family_lean X86_64 MlKem
+family_lean Aarch64 MlKem
 
-mkdir -p proofs/Rind/Aarch64/Kdf
+mkdir -p proofs/Rind/Aarch64/Kdf proofs/Rind/Aarch64/MlKem
 # P-256's generator multiplication and its table differ per target, so each
 # target has its own `P256Base` stating it, and `P256KeyCheck` for the key
 # check x86_64 shortcuts; key generation and ECDSA above them are shared.
@@ -2981,7 +3164,7 @@ for file in Dispatch QuicDispatch P256Dispatch P256Agree P384Dispatch X25519Byte
     DigestDispatch Sha512Context Sha512 ChaCha20 SignatureBuffer Ed25519 HalfSize \
     Blockwise Sha Hmac HkdfExpand Xmd Kdf/TypesExternal Kdf/FunsExternal \
     CtEqual HmacApi DigestApi Hkdf Pbkdf2 Sha3 AesCipher HkdfAes AesModesApi AesKw P256 EcdsaDispatch Naf P256Ecdsa P256Signature \
-    P256Sum P384Ecdsa P384Signature P384Sum KeyLoad MlKemCoding MlKemCbd MlKemTail AeadDispatch AeadVec ChaCha20Poly1305Api XWingModel XWing KemModel HashToCurve NistBytes NistHash NistScalars NistSuites NistKeys NistPoints Field25519 Ristretto255 RistrettoHash RistrettoRadix RistrettoMul; do
+    P256Sum P384Ecdsa P384Signature P384Sum KeyLoad MlKemCoding MlKemCbd MlKemTail MlKem/TypesExternal MlKem/FunsExternal AeadDispatch AeadVec ChaCha20Poly1305Api XWingModel XWing KemModel HashToCurve NistBytes NistHash NistScalars NistSuites NistKeys NistPoints Field25519 Ristretto255 RistrettoHash RistrettoRadix RistrettoMul; do
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
 # aarch64 calls the s2n-bignum multiplier directly.
@@ -3254,14 +3437,14 @@ fi
 # `keygen` method its key pair calls: each runs from a line in the first
 # column to the next, so a blank line inside one cannot hide its body.
 for dir in X86_64 Aarch64; do
-    funs=proofs/Rind/$dir/Funs.lean
+    funs=proofs/Rind/$dir/MlKem/Funs.lean
     binders=$({ grep -o '(ParamsInst : mid\.mlkem\.Params\b' "$funs" || true; } | wc -l)
     if [[ $binders -eq 0 ]] ||
         awk 'function flush() { if (d ~ /mid\.mlkem\.Params/) printf "%s", d; d = "" }
             /^[^ \t]/ { flush() } { d = d $0 "\n" } END { flush() }' "$funs" |
         grep -nE 'ParamsInst\.(keygen|decaps|parse|parse_decap_key|encaps)\b' ||
         [[ $(grep -o 'mid\.mlkem\.Params\b' "$funs" | wc -l) -ne $binders ]]; then
-        echo "admin/prove: proofs/Rind/$dir/Funs.lean takes no Params instance or may call a Params method, which KemModel.lean assumes no translated function does" >&2
+        echo "admin/prove: $funs takes no Params instance or may call a Params method, which KemModel.lean assumes no translated function does" >&2
         exit 1
     fi
 done

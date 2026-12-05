@@ -2,7 +2,7 @@ import Rind.X86_64.MlKemSample
 -- BEGIN x86_64
 import Rind.X86_64.MlKemKeygenRow
 -- END x86_64
-open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.mlkem rind.spec.s2n
+open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.mlkem rind.spec.s2n rind.x86_64.mlkem
 
 /-!
 # K-PKE's key generation on x86_64

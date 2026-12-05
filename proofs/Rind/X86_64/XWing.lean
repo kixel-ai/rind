@@ -3,7 +3,7 @@ import Rind.X86_64.X25519
 import Rind.X86_64.Ed25519
 import Rind.X86_64.MlKemCbd
 import Rind.XWing
-open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.xwing
+open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.xwing rind.x86_64.mlkem
 open scoped Spec.Notations
 
 /-!

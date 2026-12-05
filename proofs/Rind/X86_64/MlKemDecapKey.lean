@@ -1,5 +1,5 @@
 import Rind.X86_64.MlKemKem
-open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.mlkem
+open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.mlkem rind.x86_64.mlkem
 
 /-!
 # ML-KEM-768's decapsulation key parsing on x86_64

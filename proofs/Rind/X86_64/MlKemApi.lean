@@ -1,6 +1,6 @@
 import Rind.X86_64.MlKemDecapKey
 import Rind.X86_64.KemModel
-open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.mlkem
+open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.mlkem rind.x86_64.mlkem
 
 /-!
 # ML-KEM-768's key generation and decapsulation API on x86_64
