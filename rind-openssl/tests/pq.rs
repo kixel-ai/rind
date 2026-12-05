@@ -1313,6 +1313,48 @@ fn ml_dsa_refuses_a_repeated_parameter() {
     }
 }
 
+/// A repeated `ikme` is refused in either operation, as OpenSSL 3.6's
+/// default provider refuses it, so a second one cannot be ignored for the
+/// first.
+#[test]
+fn ml_kem_refuses_a_repeated_ikme() {
+    let ctx = Context::new();
+    let key = ctx.generate(c"ML-KEM-768", None, None);
+    let (mut first, mut second) = ([1u8; 32], [2u8; 32]);
+    let params = unsafe {
+        [
+            OSSL_PARAM_construct_octet_string(c"ikme".as_ptr(), first.as_mut_ptr().cast(), 32),
+            OSSL_PARAM_construct_octet_string(c"ikme".as_ptr(), second.as_mut_ptr().cast(), 32),
+            OSSL_PARAM_construct_end(),
+        ]
+    };
+    for propq in [RIND].into_iter().chain(openssl_3_6().then_some(DEFAULT)) {
+        unsafe {
+            let pctx = non_null(EVP_PKEY_CTX_new_from_pkey(ctx.0, key.0, propq.as_ptr()));
+            assert_ne!(
+                EVP_PKEY_encapsulate_init(pctx, params.as_ptr()),
+                1,
+                "{propq:?}"
+            );
+            ERR_clear_error();
+            check(EVP_PKEY_encapsulate_init(pctx, null()));
+            assert_ne!(
+                EVP_PKEY_CTX_set_params(pctx, params.as_ptr()),
+                1,
+                "{propq:?}"
+            );
+            ERR_clear_error();
+            assert_ne!(
+                EVP_PKEY_decapsulate_init(pctx, params.as_ptr()),
+                1,
+                "{propq:?}"
+            );
+            ERR_clear_error();
+            EVP_PKEY_CTX_free(pctx);
+        }
+    }
+}
+
 /// OpenSSL 3.4's calls that sign and verify a message given in pieces, which
 /// the binary looks up as it runs, as it links against any OpenSSL 3.
 struct Streaming {

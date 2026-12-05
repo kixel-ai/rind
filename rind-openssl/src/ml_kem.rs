@@ -234,6 +234,10 @@ impl<A: Set> Encapsulation<A> {
 
     /// Sets the next encapsulation's message. Decapsulation ignores it.
     fn set_params(&mut self, params: Params<'_>) -> Result<(), Failure> {
+        // OpenSSL 3.6 refuses a repeated parameter in either operation.
+        if params.repeats(c"ikme") {
+            return Err(Failure::invalid("ikme is repeated"));
+        }
         if self.decapsulating {
             return Ok(());
         }
