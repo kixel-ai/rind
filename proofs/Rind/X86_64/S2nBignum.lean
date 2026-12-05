@@ -836,6 +836,15 @@ https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b47398
 axiom bignum_bitsize_spec (x : Slice U64) :
     low.x86_64.bignum_bitsize.bignum_bitsize x ⦃ r => r.val = (wordsNat x.val).size ⦄
 
+/-- `WORD_RECIP_SUBROUTINE_CORRECT`, whose `&2 pow 64 + &(val(C_RETURN s)) < &2 pow 128 / &(val a)`
+and `&2 pow 128 / &(val a) <= &2 pow 64 + &(val(C_RETURN s)) + &1` are over the reals, so are these
+products, for `a`'s top bit set,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/word_recip.ml#L725 -/
+@[step]
+axiom word_recip_spec (a : U64) (ha : 2 ^ 63 ≤ a.val) :
+    low.x86_64.word_recip.word_recip a ⦃ r =>
+      (2 ^ 64 + r.val) * a.val < 2 ^ 128 ∧ 2 ^ 128 ≤ (2 ^ 64 + r.val + 1) * a.val ⦄
+
 /-- `BIGNUM_NEGMODINV_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_negmodinv.ml#L673 -/
 @[step]

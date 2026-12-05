@@ -2686,7 +2686,7 @@ Below the API, `Rind/X86_64/RsaKey.lean` proves key loading
 (`from_components_spec`): components with no leading zero byte, an odd
 modulus of 1017 to 8192 bits, and an odd exponent from 3 to below 2^33 load,
 and a loaded key holds them, with an odd modulus of 1017 to 8192 bits, an
-odd exponent of at least 3, R^2 mod N, and `mont_neg_inverse`'s
+odd exponent of at least 3, R^2 mod N, and s2n-bignum's `bignum_negmodinv`'s
 -N^-1 mod 2^64. R^2 mod N is `pub_montifier`'s, or, for a modulus of a
 multiple of four words whose top bit is set on a CPU with BMI2 and ADX,
 pyca/verified-garbage's `vg_rsa_public_precompute_adx`'s, through the axiom
@@ -2695,7 +2695,8 @@ pyca/verified-garbage's `vg_rsa_public_precompute_adx`'s, through the axiom
 `Rind/X86_64/RsaIfma.lean` the public operation (`public_op_spec`), which
 runs pyca/verified-garbage's AVX-512 IFMA routine for the exponent 65537 and
 2048-, 3072-, and 4096-bit moduli on a CPU with it, through the axiom
-`Rind/X86_64/VgRsa.lean` restates from that project's Lean proof,
+`Rind/X86_64/VgRsa.lean` restates from that project's Lean proof, and its
+form on bytes that verification calls (`public_op_bytes_spec`),
 `Rind/X86_64/RsaBytes.lean` the conversions between
 bytes and words, and `Rind/X86_64/{RsaVerify,RsaPss}.lean`
 EMSA-PKCS1-v1_5's encoding check and EMSA-PSS-VERIFY. The PKCS#1 encoding a
@@ -2780,8 +2781,10 @@ signature API's `rsa::KeyPair` to the private operation, in
   routines at 16 and 32 words.
 
 Below the API, `Rind/X86_64/RsaSign.lean` proves `SigningKey`'s loading
-(`from_unsigned_priv_spec`, over `from_secret_bytes`) and signing:
-EMSA-PKCS1-v1_5's encoding, which verification's proof covers, and
+(`from_unsigned_priv_spec`, over `from_secret_bytes` and `PrivKeyLoaded`)
+and signing. `PubKeyInv` equates the reconstructed modulus's bit length
+with the stored bit length that determines the PSS encoding width. Signing
+uses the PKCS#1 v1.5 encoding proof shared with verification and proves
 EMSA-PSS-ENCODE (`encode_pss_sig_spec`), over any hash meeting `HashSpec` and
 any random source whose draws return, with the salt it drew, which the
 functional spec leaves out. The signing theorems assume `Runs`,
