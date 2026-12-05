@@ -28,6 +28,7 @@ slow-timeout = { period = "120s", terminate-after = 60 }
 [[profile.default.overrides]]
 filter = '''
 test(/::digest::tests::acvp_sha256$/)
+| test(/^wycheproof_ecdh_matches_aws_lc$/)
 | test(/::digest::tests::acvp_sha384$/)
 | test(/::digest::tests::acvp_sha512$/)
 | test(/::digest::tests::acvp_sha512_256$/)
