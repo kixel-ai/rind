@@ -38,7 +38,11 @@
 //! on a 64-bit target given `--cfg rind_limb="32"`, so ctgrind's 32-bit limb
 //! run checks it on x86_64. `--cfg rind_poly1305_32` forces it on another
 //! portable target, so `admin/ct-vartime` can scan a core that has not been
-//! timed; it is for testing, and refused on another backend.
+//! timed; it is for testing, and refused on another backend. A core joins
+//! the timed list only once `admin/ct-vartime` also scans its own target:
+//! `thumbv6m` and `riscv32i` stand in as `armv7` and `riscv32imac` rows
+//! until rind builds without atomic compare-and-swap
+//! (https://github.com/kixel-ai/rind/issues/1578).
 //!
 //! Where that Poly1305's 32x32->64-bit multiply ends early, is missing, or is
 //! a library call, it sets `rind_mul16`, so each limb product is built from
