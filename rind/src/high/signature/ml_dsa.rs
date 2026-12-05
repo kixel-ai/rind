@@ -62,7 +62,9 @@ impl<P: ParameterSet> PublicKey<P> {
     /// Parses FIPS 204's encoding of a public key: any bytes of the
     /// parameter set's length are one.
     pub fn new(bytes: &[u8]) -> Result<Self, Error> {
-        mldsa::PublicKey::from_bytes(bytes).map(Self)
+        // Not `.map(Self)`: see UPSTREAM.md, "Aeneas names a generic function
+        // item's impl after its type parameter".
+        Ok(Self(mldsa::PublicKey::from_bytes(bytes)?))
     }
 
     /// Parses a public key from its `SubjectPublicKeyInfo` DER, which names
@@ -150,7 +152,10 @@ impl<P: ParameterSet> KeyPair<P> {
 
     /// Generates a key pair from the system random source.
     pub fn generate() -> Result<Self, Error> {
-        mldsa::KeyPair::generate().map(Self::from_parts)
+        // Not `.map(Self::from_parts)`: see UPSTREAM.md, "Aeneas names a
+        // generic function item's impl after its type parameter".
+        let parts = mldsa::KeyPair::generate()?;
+        Ok(Self::from_parts(parts))
     }
 
     /// Expands a 32-byte seed, FIPS 204's `xi`, into its key pair.
@@ -184,8 +189,7 @@ impl<P: ParameterSet> KeyPair<P> {
     pub fn from_pkcs8(der: &[u8]) -> Result<Self, Error> {
         let _entry = low::Entry::new_secret();
         let p8 = pkcs8::Key::decode(der, &[P::ALGORITHM.oid], None)?;
-        let private_key =
-            pkix::MlDsaPrivateKey::from_bytes(p8.private_key()).map_err(KeyFormatError::Asn1)?;
+        let private_key: pkix::MlDsaPrivateKey<'_> = asn1::decode_key(p8.private_key())?;
         let key = match private_key {
             pkix::MlDsaPrivateKey::Seed(seed) => Self::from_seed(seed.as_octets())?,
             pkix::MlDsaPrivateKey::ExpandedKey(key) => {
@@ -246,7 +250,7 @@ impl<P: ParameterSet> KeyPair<P> {
     ///
     /// A `context` over 255 bytes is [`Error::WrongLength`].
     pub fn sign(&self, context: &[u8], message: &[u8]) -> Result<Signature<P>, Error> {
-        self.pair.sign(context, message).map(Signature)
+        Ok(Signature(self.pair.sign(context, message)?))
     }
 
     /// Begins signing a message under `context` that arrives in pieces, as
@@ -313,7 +317,7 @@ impl<P: ParameterSet> Signer<'_, P> {
     /// Signs the message given, with fresh randomness from the system random
     /// source.
     pub fn sign(self) -> Result<Signature<P>, Error> {
-        self.key.pair.sign_hashed(&self.hasher).map(Signature)
+        Ok(Signature(self.key.pair.sign_hashed(&self.hasher)?))
     }
 }
 

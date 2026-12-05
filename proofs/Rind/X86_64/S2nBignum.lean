@@ -836,6 +836,15 @@ https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b47398
 axiom bignum_bitsize_spec (x : Slice U64) :
     low.x86_64.bignum_bitsize.bignum_bitsize x ⦃ r => r.val = (wordsNat x.val).size ⦄
 
+/-- `WORD_RECIP_SUBROUTINE_CORRECT`, whose `&2 pow 64 + &(val(C_RETURN s)) < &2 pow 128 / &(val a)`
+and `&2 pow 128 / &(val a) <= &2 pow 64 + &(val(C_RETURN s)) + &1` are over the reals, so are these
+products, for `a`'s top bit set,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/word_recip.ml#L725 -/
+@[step]
+axiom word_recip_spec (a : U64) (ha : 2 ^ 63 ≤ a.val) :
+    low.x86_64.word_recip.word_recip a ⦃ r =>
+      (2 ^ 64 + r.val) * a.val < 2 ^ 128 ∧ 2 ^ 128 ≤ (2 ^ 64 + r.val + 1) * a.val ⦄
+
 /-- `BIGNUM_NEGMODINV_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_negmodinv.ml#L673 -/
 @[step]
@@ -1301,5 +1310,31 @@ theorem p384_montjmixadd_mux_spec (h : Runs) (p3 p1 : Std.Array U64 18#usize) (p
   unfold low.x86_64.adx_mux.p384_montjmixadd
   rw [ht]
   cases t <;> step* <;> apply r_post <;> assumption
+
+/-- `P521_JMIXADD_SUBROUTINE_CORRECT`,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/p521_jmixadd.ml#L7452 -/
+@[step]
+axiom p521_jmixadd_spec (z : Std.Array U64 27#usize) (x : Std.Array U64 27#usize) (y : Std.Array U64 18#usize) :
+    low.x86_64.p521_jmixadd.p521_jmixadd z x y ⦃ r =>
+      ∀ P Q, p521Represents P x.val → p521Affine Q y.val → P ≠ Q →
+        p521Represents (nist.add p521 P Q) r.val ⦄
+
+/-- `P521_JMIXADD_ALT_SUBROUTINE_CORRECT`,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/p521_jmixadd_alt.ml#L7919 -/
+@[step]
+axiom p521_jmixadd_alt_spec (z : Std.Array U64 27#usize) (x : Std.Array U64 27#usize) (y : Std.Array U64 18#usize) :
+    low.x86_64.p521_jmixadd_alt.p521_jmixadd_alt z x y ⦃ r =>
+      ∀ P Q, p521Represents P x.val → p521Affine Q y.val → P ≠ Q →
+        p521Represents (nist.add p521 P Q) r.val ⦄
+
+@[step]
+theorem p521_jmixadd_mux_spec (h : Runs) (z : Std.Array U64 27#usize) (x : Std.Array U64 27#usize) (y : Std.Array U64 18#usize) :
+    low.x86_64.adx_mux.p521_jmixadd z x y ⦃ r =>
+      ∀ P Q, p521Represents P x.val → p521Affine Q y.val → P ≠ Q →
+        p521Represents (nist.add p521 P Q) r.val ⦄ := by
+  obtain ⟨-, -, ⟨t, ht⟩, -⟩ := h
+  unfold low.x86_64.adx_mux.p521_jmixadd
+  rw [ht]
+  cases t <;> step*
 
 end rind.x86_64

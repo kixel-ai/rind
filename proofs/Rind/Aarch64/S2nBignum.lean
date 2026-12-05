@@ -736,4 +736,12 @@ theorem new_public_spec (h : Runs) : low.entry.Entry.new_public ⦃ _ => True �
   obtain ⟨-, ⟨e, he⟩⟩ := h
   simp [he]
 
+/-- `P521_JMIXADD_ALT_SUBROUTINE_CORRECT`,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p521_jmixadd_alt.ml#L4838 -/
+@[step]
+axiom p521_jmixadd_spec (z : Std.Array U64 27#usize) (x : Std.Array U64 27#usize) (y : Std.Array U64 18#usize) :
+    low.aarch64.p521_jmixadd.p521_jmixadd z x y ⦃ r =>
+      ∀ P Q, p521Represents P x.val → p521Affine Q y.val → P ≠ Q →
+        p521Represents (nist.add p521 P Q) r.val ⦄
+
 end rind.aarch64
