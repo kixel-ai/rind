@@ -179,7 +179,7 @@ mod tests {
     fn generator_table_is_vgs() {
         let rind = &crate::mid::p256::precomp::CURVE_GENERATOR_PRECOMP;
         let words = rind.0.iter().flatten().flat_map(|word| word.to_le_bytes());
-        let vg = &vg::vg_p256_comb::VG_P256_COMB;
+        let vg = &vg::vg_p256_comb_table::VG_P256_COMB;
         assert!(words.eq(vg.0));
         assert_eq!(align_of_val(rind), align_of_val(vg));
         assert_eq!(size_of_val(rind), size_of_val(vg));

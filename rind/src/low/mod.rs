@@ -88,8 +88,9 @@ mod generic {
     // SLH-DSA's one-block SHAKE256 hashes, four or eight at once.
     #[cfg(feature = "slh-dsa")]
     pub(super) mod keccak4x;
-    // Ed25519 verification's multi-scalar multiplication over s2n-bignum's
-    // point routines. x86_64 dispatches it; aarch64 runs this one.
+    // Ed25519 verification's and public sums' multi-scalar multiplication
+    // over s2n-bignum's point routines. x86_64 dispatches verification's;
+    // aarch64 runs this one.
     #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
     pub(crate) mod edwards25519_msm;
     #[cfg(test)]
@@ -352,6 +353,8 @@ pub(crate) use generic::blockwise::{Blockwise, UpdateBlocks, pad, sha256_digest,
 pub(crate) use generic::chacha20::{chacha20_block, hchacha20};
 pub(crate) use generic::ct_copy::{ct_copy, ct_select_i16};
 pub(crate) use generic::ct_equal::ct_equal;
+#[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
+pub(crate) use generic::edwards25519_msm::edwards25519_sum;
 #[cfg(test)]
 #[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
 pub(crate) use generic::ghash::gcm_model;
@@ -373,7 +376,7 @@ pub(crate) use generic::zeroise::{Zeroable, ZeroableRef, zeroise, zeroise_value}
 pub(crate) use mcdt::Mcdt;
 #[cfg(rind_backend = "portable")]
 pub(crate) use portable::poly1305;
-pub(crate) use posint::{ModExp, PosInt, SecretPosInt};
+pub(crate) use posint::{ModExp, PosInt, SecretPosInt, trim_leading_zeroes};
 
 #[cfg(test)]
 #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
@@ -400,6 +403,7 @@ mod guard_pages;
 
 #[cfg(feature = "ml-dsa")]
 pub(crate) use generic::mldsa_poly::MldsaPoly;
+pub(crate) use generic::mlkem::{MlkemMulCache, MlkemPoly};
 
 // The portable backend, which armv7 builds on, and what both run alike.
 #[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
@@ -418,7 +422,7 @@ pub(crate) use generic::mldsa_poly::{
 pub(crate) use generic::{
     bignum::{
         bignum_add, bignum_bitsize, bignum_cmp_lt, bignum_copy_row_from_table, bignum_ctz,
-        bignum_digitsize, bignum_modsub, bignum_negmodinv, bignum_optsub,
+        bignum_digitsize, bignum_modsub, bignum_negmodinv, bignum_optsub, word_recip,
     },
     chacha20poly1305,
     limbs::mont::{bignum_montifier, bignum_montredc, bignum_mul},
@@ -540,6 +544,7 @@ cfg_if::cfg_if! {
         pub(crate) use x86_64::bignum_neg_p521::bignum_neg_p521;
         pub(crate) use x86_64::bignum_negmodinv::bignum_negmodinv;
         pub(crate) use x86_64::bignum_optsub::bignum_optsub;
+        pub(crate) use x86_64::word_recip::word_recip;
         pub(crate) use x86_64::adx_mux::bignum_sqr_p25519;
         pub(crate) use x86_64::adx_mux::bignum_sqr_p521;
         pub(crate) use x86_64::bignum_sub_p25519::bignum_sub_p25519;
@@ -635,8 +640,6 @@ cfg_if::cfg_if! {
         #[cfg(test)]
         pub(crate) use aarch64::ct_qemu;
         pub(crate) use aarch64::aes_gcm;
-        #[cfg(test)]
-        pub(crate) use aarch64::ghash_neon_armv8;
         pub(crate) use aarch64::bignum_add::bignum_add;
         pub(crate) use aarch64::bignum_add_p25519::bignum_add_p25519;
         pub(crate) use aarch64::bignum_add_p256::bignum_add_p256;
@@ -682,6 +685,7 @@ cfg_if::cfg_if! {
         pub(crate) use aarch64::bignum_neg_p521::bignum_neg_p521;
         pub(crate) use aarch64::bignum_negmodinv::bignum_negmodinv;
         pub(crate) use aarch64::bignum_optsub::bignum_optsub;
+        pub(crate) use aarch64::word_recip::word_recip;
         pub(crate) use aarch64::wide_mux::bignum_sqr_p25519;
         pub(crate) use aarch64::bignum_sqr_p521::bignum_sqr_p521;
         pub(crate) use aarch64::bignum_sub_p25519::bignum_sub_p25519;

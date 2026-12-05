@@ -31,6 +31,27 @@ fn mark<T: ?Sized>(value: &T, state: MemState) {
     }
 }
 
+#[test]
+fn tls_prf_extended_master_secret() {
+    for algorithm in [&tls_prf::P_SHA256, &tls_prf::P_SHA384, &tls_prf::P_SHA512] {
+        // The premaster exceeds every HMAC block size, and the output spans multiple tags.
+        let premaster = [0x42; 200];
+        let derive = |premaster: &[u8]| {
+            tls_prf::Secret::new(algorithm, premaster)
+                .unwrap()
+                .derive(b"extended master secret", &[7; 32], 48)
+                .unwrap()
+                .derive_with_seed_concatination(b"key expansion", &[1; 32], &[2; 32], 200)
+                .unwrap()
+        };
+        let expected = derive(&premaster);
+        secret(&premaster);
+        let actual = derive(&premaster);
+        public(actual.as_ref());
+        assert_eq!(actual.as_ref(), expected.as_ref(), "{algorithm:?}");
+    }
+}
+
 struct Len(usize);
 
 impl hkdf::KeyType for Len {

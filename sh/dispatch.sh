@@ -877,8 +877,13 @@ step() {
         check:vet) run cargo vet --locked ;;
         check:versions) run sh/adapter-versions.sh ;;
         check:semver)
-            # An unscoped run compares with the default base, not `--all`.
-            if [[ -n "$all" ]]; then run sh/semver.sh; else run sh/semver.sh "$base"; fi
+            # Reuse the diff base so a second PR lookup cannot fall back to
+            # main and let a parent's `!` waive a child's break.
+            if [[ "$base" == --all ]]; then
+                run sh/semver.sh
+            else
+                run sh/semver.sh "$merge_base"
+            fi
             ;;
         check:adapters) run python3 admin/adapter-api ;;
         check:quest) run quest check ;;

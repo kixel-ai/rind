@@ -350,6 +350,53 @@ macro_rules! ec_crosschecks {
                     )
                     .unwrap();
                     prop_assert_eq!(ours_secret.as_ref(), &theirs_secret[..]);
+
+                    // A hybrid point, which aws-lc-rs takes for ECDH and
+                    // ECDSA alike, and refuses with the other `y` parity.
+                    // rind takes it for ECDH, and for ECDSA inside a
+                    // `SubjectPublicKeyInfo`, but not as a bare ECDSA key.
+                    let parity = point[point.len() - 1] & 1;
+                    let hybrid = [&[0x06 | parity][..], &point[1..]].concat();
+                    let other_y = [&[0x07 ^ parity][..], &point[1..]].concat();
+                    let signature = theirs.sign(&SystemRandom::new(), b"message").unwrap();
+                    let curve = crate::der(0x06, &hex::decode($oid).unwrap());
+                    let spki = |key: &[u8]| crate::der(0x30, &[
+                        &crate::der(0x30, &[
+                            &crate::der(0x06, &hex::decode("2a8648ce3d0201").unwrap())[..],
+                            &curve,
+                        ].concat())[..],
+                        &crate::der(0x03, &[&[0][..], key].concat()),
+                    ].concat());
+                    for (encoded, takes) in [(&hybrid, true), (&other_y, false)] {
+                        let parsed = rind::agreement::PublicKey::new(ecdh, encoded);
+                        prop_assert_eq!(parsed.is_ok(), takes);
+                        let theirs_secret = agreement::agree(
+                            &agreeing,
+                            agreement::UnparsedPublicKey::new(&$ecdh, encoded),
+                            (),
+                            |secret| Ok(secret.to_vec()),
+                        );
+                        prop_assert_eq!(theirs_secret.is_ok(), takes);
+                        if let (Ok(parsed), Ok(theirs_secret)) = (parsed, theirs_secret) {
+                            prop_assert_eq!(parsed.as_ref(), point);
+                            let ours_secret = ours_agreeing.agree(parsed.as_ref()).unwrap();
+                            prop_assert_eq!(ours_secret.as_ref(), &theirs_secret[..]);
+                        }
+                        prop_assert!(ecdsa::PublicKey::new(&verify::$ours_asn1, encoded).is_err());
+                        let ours_key =
+                            ecdsa::PublicKey::from_spki(&verify::$ours_asn1, &spki(encoded));
+                        prop_assert_eq!(ours_key.is_ok(), takes);
+                        if let Ok(key) = ours_key {
+                            prop_assert_eq!(key.as_ref(), point);
+                            prop_assert!(key.verify(b"message", signature.as_ref()).is_ok());
+                        }
+                        prop_assert_eq!(
+                            UnparsedPublicKey::new(&$asn1, encoded)
+                                .verify(b"message", signature.as_ref())
+                                .is_ok(),
+                            takes
+                        );
+                    }
                 }
 
                 /// A key pair's public key loads compressed, as aws-lc-rs
