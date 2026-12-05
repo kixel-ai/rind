@@ -1,5 +1,5 @@
 {
-  description = "rind - C-free cryptography for MoQ";
+  description = "rind - fast, formally verified cryptography for MoQ";
 
   inputs = {
     # quest's nixpkgs, so every repository's dev shell gets the same C compiler and mbx

@@ -78,7 +78,7 @@ infrastructure, funded by donors, rustls among them.
 - Asks for: no formal application process is published; it links maintainers
   with funders and points to donate@abetterinternet.org for upcoming
   initiatives.
-- Cite: rind as a C-free backend for rustls ([rind-rustls](rind-rustls/README.md)),
+- Cite: rind as a backend for rustls ([rind-rustls](rind-rustls/README.md)),
   which Prossimo already supports.
 - Open: whether to write to them at all, or to start through
   rustls's maintainers; and what initiative, if any, rind would be.

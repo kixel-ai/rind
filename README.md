@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <strong>Cryptography slop. Fast, formally verified, and C-free.</strong><br>
+  <strong>Cryptography slop. Fast and formally verified.</strong><br>
   A drop-in for ring and aws-lc-rs, and a rustls provider.
 </p>
 
