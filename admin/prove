@@ -1679,6 +1679,7 @@ check_quote() {
 }
 check_quote Aarch64/Sha256HwBinding items rind/src/low/aarch64/sha256.rs 'unsafe fn compress_hw('
 check_quote X86_64/RsaMontBinding items rind/src/low/x86_64/mont.rs 'fn mul4x(' 'fn sqr8x('
+admin/assembly-wrapper-bindings
 items rind/src/high/agreement.rs 'pub struct Algorithm ' 'pub static X25519:' \
     'pub static ECDH_P256:' 'pub static ECDH_P384:' 'pub static ECDH_P521:' 'pub struct PrivateKey {' \
     'impl PrivateKey {' 'struct Keyed<' 'struct Ops<' 'impl<K: Agree> Keyed<K> {' >"$out/agreement.rs"
@@ -3224,7 +3225,7 @@ rind_isa
 # A host that skipped the vectors has no key to save.
 if [[ ${#skipped[@]} -eq 0 ]]; then
     result_shell=prove result_key lean admin/prove admin/kernel-replay.lean admin/simd-vectors.rs admin/avx512-vectors.rs \
-        admin/generate-aarch64-axioms.lean admin/generate-x86_64-axioms.lean admin/test-assembly-axioms.lean \
+        admin/assembly-wrapper-bindings admin/generate-aarch64-axioms.lean admin/generate-x86_64-axioms.lean admin/test-assembly-axioms.lean \
         admin/import-dalek admin/dalek-closure proofs "$out/SimdVectors.lean" "$out/rind-isa/got" "$out/dalek.lock"
 fi
 [[ -z $key_only ]] || exit 0
@@ -3240,6 +3241,7 @@ lake_build ${RIND_PROVE_CACHE_HOST:+-o "../$out/lake-outputs.jsonl"}
 lake_put "../$out/lake-outputs.jsonl"
 # The generation reads the proofs the build just checked. Compare the output
 # even when Lake reused every proof from its artifact cache.
+rm -rf "../$out/assembly-axioms"
 mkdir -p "../$out/assembly-axioms/"{Aarch64,X86_64}
 lake env lean ../admin/generate-aarch64-axioms.lean
 lake env lean ../admin/generate-x86_64-axioms.lean

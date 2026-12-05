@@ -3243,8 +3243,11 @@ Beyond Lean's kernel:
   conditions. The binding checks the stack, regions, and preserved registers
   before dropping machine conditions, then substitutes the arguments and
   result for the typed memory observations. `admin/prove lean` checks the
-  Rust text and compares the emitted declaration with the committed one on
-  every proof run, including when Lake reused the proof.
+  Rust text and the calls' ABI, symbols, argument origins, and dispatch. The
+  RSA statements take `LinuxBuild`, since `admin/apple-bytes` cannot show
+  those routines' Apple bytes match. The generator compares the emitted
+  declarations with the committed ones on every proof run, including when
+  Lake reused the proof.
 - That rind's inline assembly is s2n-bignum's, aws-lc's, and Vale's object
   code, as for `benchmarks/verified.toml`'s other entries, except where a
   proof in `hol-light/` or a Lean proof above covers the bytes rind's build

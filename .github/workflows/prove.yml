@@ -45,6 +45,8 @@ on:
       - .cargo/config.toml
       - proofs/**
       - admin/prove
+      - 'admin/*-axioms.lean'
+      - admin/assembly-wrapper-bindings
       - admin/kernel-replay.lean
       - admin/prove-bytes
       - admin/apple-bytes

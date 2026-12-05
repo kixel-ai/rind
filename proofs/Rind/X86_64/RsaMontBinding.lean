@@ -1,6 +1,7 @@
 import Rind.AssemblyAxiom
 import Rind.Spec
 import Rind.X86_64.FunsExternal
+import Rind.X86_64.LinuxBuild
 import Rind.X86_64.Mul4xProof
 import Rind.X86_64.Mulx4xProof
 import Rind.X86_64.Sqr8xInternal
@@ -56,15 +57,15 @@ fn sqr8x(z: &mut [u64], x: &[u64], m: &[u64], n0: u64, adx: Option<HaveBmi2Adx>)
 ```
 -/
 
-def mul4xCall (z x y m : Slice U64) (n0 : U64) := low.x86_64.mont.mul4x z x y m n0 none
+def mul4xCall (z x y m : Slice U64) (n0 : U64) := low.x86_64.mont.mul4x_call z x y m n0
 
 def mulx4xCall (z x y m : Slice U64) (n0 : U64) (t : low.x86_64.cpu.HaveBmi2Adx) :=
-  low.x86_64.mont.mul4x z x y m n0 (some t)
+  low.x86_64.mont.mulx4x_call z x y m n0 t
 
-def sqr8xCall (z x m : Slice U64) (n0 : U64) := low.x86_64.mont.sqr8x z x m n0 none
+def sqr8xCall (z x m : Slice U64) (n0 : U64) := low.x86_64.mont.sqr8x_call z x m n0
 
 def sqrx8xCall (z x m : Slice U64) (n0 : U64) (t : low.x86_64.cpu.HaveBmi2Adx) :=
-  low.x86_64.mont.sqr8x z x m n0 (some t)
+  low.x86_64.mont.sqrx8x_call z x m n0 t
 
 def mul4xRun (s : S) (t : List Leak) (s' : S) : Prop := Exec I Rind.X86_64.Mul4x.prog s t s'
 def mulx4xRun (s : S) (t : List Leak) (s' : S) : Prop := Exec I Rind.X86_64.Mulx4x.prog s t s'
@@ -111,8 +112,7 @@ private def abiBinding (z x m : Slice U64) (n0 : U64) (s s' : S) (r : Slice U64)
         wordsNat m.val % 2 ^ 64⟩,
       ⟨Nat, (s.vg.mem.readW (addr .r8) 64).toNat, (s.vg.mem.readW (addr .r8) 64).toNat, n0.val⟩]
         ++ extraRead
-    lengths := [z.length = m.length, x.length = m.length] ++ extraLength
-    resultLengths := [r.length = m.length] }
+    premises := [LinuxBuild, z.length = m.length, x.length = m.length] ++ extraLength }
 
 def mul4xBinding (z x y m : Slice U64) (n0 : U64) (s s' : S) (r : Slice U64) : Binding :=
   abiBinding z x m n0 s s' r (some y) (8 * num s + 1104) 64 false

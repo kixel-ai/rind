@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""Check the Rust calling conventions used by the generated Lean bindings."""
+
+from pathlib import Path
+import re
+import sys
+
+
+# Only the call syntax used by these wrappers is supported. Finding a new
+# control-flow shape or argument expression requires modeling it explicitly.
+CALL = re.compile(r'asm_call!\(unsafeextern"(\w+)"(\w+)\(([^\n]+?)\)\)(?=[,};])')
+
+
+def compact(text):
+    return re.sub(r"\s+", "", re.sub(r"//[^\n]*", "", text))
+
+
+def wrapper(path, name):
+    src = Path(path).read_text()
+    matches = re.findall(rf"^(?:unsafe )?fn {name}\([^\n]*\) \{{\n.*?^\}}", src, re.M | re.S)
+    if len(matches) != 1:
+        raise ValueError(f"{path}: expected exactly one wrapper {name}")
+    return compact(matches[0])
+
+
+def calls(body, aliases):
+    """Read the C ABI, symbol, and argument origins in source order."""
+    found = []
+
+    def capture(match):
+        abi, symbol, args = match.groups()
+        found.append((abi, symbol, tuple(aliases.get(arg, arg) for arg in args.split(","))))
+        return "CALL"
+
+    return CALL.sub(capture, body), found
+
+
+def expect(name, rust, model):
+    if rust != model:
+        raise ValueError(f"{name}: unsupported Rust wrapper binding\n  Rust  {rust}\n  Model {model}")
+
+
+def sha():
+    name = "compress_hw"
+    src = wrapper("rind/src/low/aarch64/sha256.rs", name)
+    body, invocations = calls(src, {})
+    expect(name, body, "unsafefncompress_hw(_:HaveCryptoExt,state:&mut[u32;8],blocks:&[u8]){unsafe{CALL}}")
+    expect(name, invocations, [("C", "sha256_block_data_order_hw", ("state", "blocks.as_ptr()", "blocks.len()/64"))])
+
+
+def rsa():
+    for name, width, has_y in [("mul4x", 4, True), ("sqr8x", 8, False)]:
+        src = wrapper("rind/src/low/x86_64/mont.rs", name)
+        aliases = {"k": "m.len()"}
+        # Resolve pointer locals from the tuple assignment. It is absent in
+        # sqr8x, which passes the pointer expressions directly.
+        tuple_let = re.search(r"let\(([a-z,]+)\)=\(([^;]+)\);", src)
+        expect(name, tuple_let is not None, has_y)
+        if tuple_let:
+            names, values = (x.split(",") for x in tuple_let.groups())
+            expect(name, names, ["z", "x", "y", "m"])
+            aliases.update(zip(names, values, strict=True))
+            src = src[:tuple_let.start()] + src[tuple_let.end():]
+        body, invocations = calls(src, aliases)
+        y_arg = "y:&[u64]," if has_y else ""
+        y_len = "&&y.len()==k" if has_y else ""
+        dispatch = "unsafe{matchadx{Some(_)=>CALL,None=>CALL,}};" if has_y else "matchadx{Some(_)=>unsafe{CALL},None=>unsafe{CALL},};"
+        expect(name, body, (f"fn{name}(z:&mut[u64],x:&[u64],{y_arg}m:&[u64],n0:u64,adx:Option<HaveBmi2Adx>)"
+                            f"{{letk=m.len();assert!(k>=8&&k.is_multiple_of({width})&&z.len()==k&&x.len()==k{y_len});{dispatch}}}"))
+        z, x, y, m, n0, k = "z.as_mut_ptr()", "x.as_ptr()", "y.as_ptr()" if has_y else "0", "m.as_ptr()", "&n0", "m.len()"
+        adx = "mulx4x" if has_y else "sqrx8x"
+        expect(name, invocations, [("sysv64", f"bn_{fn}_mont", (z, x, y, m, n0, k)) for fn in (adx, name)])
+
+
+try:
+    sha()
+    rsa()
+except ValueError as error:
+    sys.exit(f"admin/assembly-wrapper-bindings: {error}")

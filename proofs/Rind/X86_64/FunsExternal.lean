@@ -1238,15 +1238,30 @@ opaque low.x86_64.mont.nohw
   Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Slice Std.U64 →
     Std.U64 → Result (Slice Std.U64)
 
-opaque low.x86_64.mont.mul4x
-  :
-  Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Slice Std.U64 →
-    Std.U64 → Option low.x86_64.cpu.HaveBmi2Adx → Result (Slice Std.U64)
+-- The four assembly calls alone are opaque. The Rust wrapper binding check
+-- accounts for their arguments, assertions, and CPU dispatch.
+opaque low.x86_64.mont.mul4x_call (z x y m : Slice Std.U64) (n0 : Std.U64) : Result (Slice Std.U64)
+opaque low.x86_64.mont.mulx4x_call (z x y m : Slice Std.U64) (n0 : Std.U64)
+    (t : low.x86_64.cpu.HaveBmi2Adx) : Result (Slice Std.U64)
+opaque low.x86_64.mont.sqr8x_call (z x m : Slice Std.U64) (n0 : Std.U64) : Result (Slice Std.U64)
+opaque low.x86_64.mont.sqrx8x_call (z x m : Slice Std.U64) (n0 : Std.U64)
+    (t : low.x86_64.cpu.HaveBmi2Adx) : Result (Slice Std.U64)
 
-opaque low.x86_64.mont.sqr8x
-  :
-  Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Std.U64 → Option
-    low.x86_64.cpu.HaveBmi2Adx → Result (Slice Std.U64)
+def low.x86_64.mont.mul4x (z x y m : Slice Std.U64) (n0 : Std.U64)
+    (adx : Option low.x86_64.cpu.HaveBmi2Adx) : Result (Slice Std.U64) :=
+  if 8 ≤ m.length ∧ m.length % 4 = 0 ∧ z.length = m.length ∧ x.length = m.length ∧ y.length = m.length then
+    match adx with
+    | none => low.x86_64.mont.mul4x_call z x y m n0
+    | some t => low.x86_64.mont.mulx4x_call z x y m n0 t
+  else fail .panic
+
+def low.x86_64.mont.sqr8x (z x m : Slice Std.U64) (n0 : Std.U64)
+    (adx : Option low.x86_64.cpu.HaveBmi2Adx) : Result (Slice Std.U64) :=
+  if 8 ≤ m.length ∧ m.length % 8 = 0 ∧ z.length = m.length ∧ x.length = m.length then
+    match adx with
+    | none => low.x86_64.mont.sqr8x_call z x m n0
+    | some t => low.x86_64.mont.sqrx8x_call z x m n0 t
+  else fail .panic
 
 /-! aws-lc's `bn_power5` and `bn_powerx5`, which `mont_exp`'s Rust runs at each
 width that is a multiple of eight words, but for 16 and 32 with BMI2 and ADX,

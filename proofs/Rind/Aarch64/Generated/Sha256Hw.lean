@@ -11,7 +11,9 @@ axiom rind.aarch64.sha256_block_data_order_hw_spec_generated :
           List.map (fun (x : Aeneas.Std.U32) => x.bv) (↑r : List Aeneas.Std.U32) =
             rind.spec.s2n.hashBlocks
               (fun (i : ℕ) =>
-                rind.spec.words
-                  (List.take 64
-                    (List.drop (64 * i) (List.map (fun (x : Aeneas.Std.U8) => x.bv) (↑blocks : List Aeneas.Std.U8)))))
+                if i < blocks.length / 64 then
+                  rind.spec.words
+                    (List.take 64
+                      (List.drop (64 * i) (List.map (fun (x : Aeneas.Std.U8) => x.bv) (↑blocks : List Aeneas.Std.U8))))
+                else [])
               (List.map (fun (x : Aeneas.Std.U32) => x.bv) (↑state : List Aeneas.Std.U32)) (blocks.length / 64)

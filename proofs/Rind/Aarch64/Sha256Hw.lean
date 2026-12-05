@@ -15,9 +15,9 @@ rind's extension of pyca/verified-garbage's AArch64 model, computes
 s2n-bignum's `sha256_hash_blocks`, whose generated axiom describes the Rust
 wrapper `compress_hw`. `admin/prove lean` checks that the program
 the theorem is about is the object code rind's Linux release build emits,
-its instructions, relocations, and the `K256` table they read; Apple's build
-assembles its own copy of the routine, `sha256_block_data_order_hw.apple.s`,
-which no check compares. `admin/prove vg` cosimulates each distinct
+its instructions, relocations, and the `K256` table they read.
+`admin/apple-bytes` checks that the Apple build matches. `admin/prove vg`
+cosimulates each distinct
 instruction and branch condition against the CPU, or qemu where the CPU lacks
 the extension, but for the `adrp` and `add` the linker fills and the final
 `ret`, as it does VG's.
@@ -45,7 +45,8 @@ theorem sha256_block_data_order_hw_spec (c : low.aarch64.cpu.HaveCryptoExt)
     low.aarch64.sha256.compress_hw c state blocks ⦃ r =>
       words r.val = s2n.hashBlocks (fun i => rind.spec.words (((bv blocks.val).drop (64 * i)).take 64))
         (words state.val) (blocks.length / 64) ⦄ :=
-  sha256_block_data_order_hw_spec_generated c state blocks hm (by omega)
+  WP.spec_mono (sha256_block_data_order_hw_spec_generated c state blocks hm (by omega)) fun _ hr =>
+    hr.trans (sha256hw.hashBlocks_congr _ (by intro i hi; simp [hi, bv]))
 
 /-- The dispatch, on a CPU with the crypto extension, compresses every whole
 block, and returns the state for none. -/

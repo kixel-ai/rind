@@ -6,7 +6,7 @@ open rind.aarch64.sha256hw
 /-- Weaken the actual postcondition so it additionally permits writes into the shared block slice. -/
 structure LoosePost (s s' : Rind.AArch64.State) : Prop where
   state : words8 s'.vg.mem (s.vg.gpr .x0) =
-    s2n.hashBlocks (msgs s.vg.mem (s.vg.gpr .x1)) (words8 s.vg.mem (s.vg.gpr .x0)) (s.vg.gpr .x2).toNat
+    s2n.hashBlocks (inputBlocks s) (words8 s.vg.mem (s.vg.gpr .x0)) (s.vg.gpr .x2).toNat
   mem : ∀ a, ¬ (stateR s).Contains a 1 → ¬ (frameR s).Contains a 1 →
     ¬ (dataR s).Contains a 1 → s'.vg.mem a = s.vg.mem a
   abi : VG.AArch64.abiPreserved s.vg s'.vg

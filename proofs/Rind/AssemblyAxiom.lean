@@ -1,4 +1,5 @@
 import Aeneas.Std.WP
+import Aeneas.Std.Slice
 import Lean
 
 /-!
@@ -25,8 +26,7 @@ structure Binding where
   entry : List Prop
   frame : List Prop
   reads : List Read
-  lengths : List Prop
-  resultLengths : List Prop
+  premises : List Prop
 
 private def app (e : Expr) (head : Name) (arity : Nat) : MetaM (Array Expr) := do
   unless e.isAppOfArity head arity do
@@ -120,7 +120,7 @@ private def proposition (source run call binding : Name) : MetaM Expr := do
           withLocalDeclD `r resultType fun r => do
             let mapping ← withTransparency .default <| whnf
               (mkAppN (mkConst binding) (args ++ #[s, s', r]))
-            let #[entry, frame, reads, lengths, resultLengths] ← app mapping ``Binding.mk 5
+            let #[entry, frame, reads, premises] ← app mapping ``Binding.mk 4
               | throwError "expected a wrapper binding"
             let reads ← (← elems reads).mapM fun read => do
               let read ← withTransparency .default <| whnf read
@@ -130,15 +130,25 @@ private def proposition (source run call binding : Name) : MetaM Expr := do
               return ((← Core.betaReduce (← zetaReduce machine)).consumeMData, ← Core.betaReduce (← zetaReduce wrapper))
             let pre ← translate #[s, s', r] reads (← elems entry) pre
             let post ← translate #[s, s'] reads (← elems frame) post
-            let lengths ← elems lengths
-            let resultLengths ← elems resultLengths
-            let conclusion :: rest := (resultLengths ++ post).reverse
+            let premises ← elems premises
+            -- The Rust binding checker requires the output slice to be the
+            -- first argument. Arrays carry their length in the result type.
+            let post : List Expr ← if resultType.isAppOf ``Aeneas.Std.Slice then do
+              let some output := args[0]? | throwError "missing mutable output for {source}"
+              unless ← same (← inferType output) resultType do
+                throwError "mutable output has a different type than the result for {source}"
+              let length ← mkAppM ``Aeneas.Std.Slice.length #[output]
+              let resultLength ← mkAppM ``Aeneas.Std.Slice.length #[r]
+              pure ((← mkEq resultLength length) :: post)
+            else
+              pure post
+            let conclusion :: rest := post.reverse
               | throwError "no result condition for {source}"
             let fullPost ← rest.foldlM (fun q p => mkAppM ``And #[p, q]) conclusion
             let fullPost ← mkLambdaFVars #[r] fullPost
             let call ← withTransparency .default <| whnf (mkAppN (mkConst call) args)
             let goal ← mkAppM ``Aeneas.Std.WP.spec #[call, fullPost]
-            mkForallFVars args (← mkArrowN (lengths ++ pre).toArray goal)
+            mkForallFVars args (← mkArrowN (premises ++ pre).toArray goal)
 
 /-- Render the generated declaration. `admin/prove` compares its bytes with
 the checked-in file after the proof build, including after a cache hit. -/

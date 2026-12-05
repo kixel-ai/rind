@@ -37,10 +37,15 @@ def binding (_c : low.aarch64.cpu.HaveCryptoExt) (state : Std.Array U32 8#usize)
   let stack : Region := ⟨s.vg.sp - 16, 16⟩
   let stateAt (m : Mem) := (List.range 8).map fun j =>
     m.read (s.vg.gpr .x0 + BitVec.ofNat 64 (4 * j)) 4
-  let blockAt (i : Nat) := (List.range 16).map fun j =>
-    be s.vg.mem (s.vg.gpr .x1 + BitVec.ofNat 64 (64 * i) + BitVec.ofNat 64 (4 * j))
+  let blockWord (i j : Nat) := s.vg.gpr .x1 + BitVec.ofNat 64 (64 * i) + BitVec.ofNat 64 (4 * j)
+  let blockAt (i : Nat) :=
+    if i < (s.vg.gpr .x2).toNat then (List.range 16).map fun j =>
+      rind.spec.be32 (s.vg.mem (blockWord i j)) (s.vg.mem (blockWord i j + 1))
+        (s.vg.mem (blockWord i j + 2)) (s.vg.mem (blockWord i j + 3))
+    else []
   { entry := [s.vg.sp.toNat % 16 = 0, s.vg.rd = [input, table], s.vg.wr = [h, stack],
-      ∀ a ∈ [h, input, table], a.Disjoint stack, TableAt s.vg.mem (s.vg.syms Rind.AArch64.Sha256Hw.kName)]
+      ∀ a ∈ [h, input, table], a.Disjoint stack,
+      ∀ j < 64, s.vg.mem.read (table.base + BitVec.ofNat 64 (4 * j)) 4 = rind.spec.s2n.constants[j]!]
     frame := [∀ a, ¬ h.Contains a 1 → ¬ stack.Contains a 1 → s'.vg.mem a = s.vg.mem a,
       (∀ r ∈ [.x19, .x20, .x21, .x22, .x23, .x24, .x25, .x26, .x27, .x28, .x30],
         s'.vg.gpr r = s.vg.gpr r) ∧ s'.vg.sp = s.vg.sp ∧
@@ -51,8 +56,8 @@ def binding (_c : low.aarch64.cpu.HaveCryptoExt) (state : Std.Array U32 8#usize)
       ⟨Nat, (s.vg.gpr .x2).toNat, (s.vg.gpr .x2).toNat, blocks.length / 64⟩,
       ⟨List (BitVec 32), words8 s.vg.mem (s.vg.gpr .x0), stateAt s.vg.mem, state.val.map (·.bv)⟩,
       ⟨List (BitVec 32), words8 s'.vg.mem (s.vg.gpr .x0), stateAt s'.vg.mem, r.val.map (·.bv)⟩,
-      ⟨Nat → List (BitVec 32), msgs s.vg.mem (s.vg.gpr .x1), blockAt, fun i => rind.spec.words (((blocks.val.map (·.bv)).drop (64 * i)).take 64)⟩]
-    lengths := [blocks.length % 64 = 0]
-    resultLengths := [] }
+      ⟨Nat → List (BitVec 32), inputBlocks s, blockAt, fun i => if i < blocks.length / 64 then
+        rind.spec.words (((blocks.val.map (·.bv)).drop (64 * i)).take 64) else []⟩]
+    premises := [blocks.length % 64 = 0] }
 
 end rind.aarch64.sha256hw
