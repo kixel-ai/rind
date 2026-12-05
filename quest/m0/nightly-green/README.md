@@ -2,7 +2,7 @@
 
 ## Goal
 
-Every suite that rind's scheduled batches run on `main` passes, so a red suite means a new break, not a known one. Batches are signal, and each red suite alerts on its own; releases gate on their own candidates' release checks ([release-checks](/quest/m0/release-checks/README.md)), not on batches. There is no quarantine list, so each failure below is fixed or its job deliberately removed. Once every child and requirement lands, this epic's own PR shows seven consecutive days in which every suite run that completed on `main` passed, listing each workflow's (or, once [one-nightly](/quest/m0/nightly-green/one-nightly.md) lands, each suite's) runs and conclusions. It counts only runs that tested something: the batch step's self-cancelled skips and pending runs a newer tick replaced are listed apart and are neither passes nor failures, while a job cancelled by its time limit counts as a failure. It files a quest for any new red run instead of closing over it.
+Every suite that rind's scheduled batches run on `main` passes, so a red suite means a new break, not a known one. Batches are signal, and each red suite alerts on its own through `alert.yml`, which stays rind's alerting; releases gate on their own candidates' release checks ([release-checks](/quest/m0/release-checks/README.md)), not on batches. There is no quarantine list, so each failure below is fixed or its job deliberately removed. Once every child and requirement lands, this epic's own PR shows seven consecutive days in which every suite run that completed on `main` passed, listing each workflow's (or, once [one-nightly](/quest/m0/nightly-green/one-nightly.md) lands, each suite's) runs and conclusions. It counts only runs that tested something: the batch step's self-cancelled skips and pending runs a newer tick replaced are listed apart and are neither passes nor failures, while a job cancelled by its time limit counts as a failure. It files a quest for any new red run instead of closing over it.
 
 Non-goals: making the suites faster beyond what fitting their time limits needs, and changing what any suite checks.
 
@@ -34,4 +34,3 @@ Still red, on causes this epic's quests and requirements own:
 
 - [release-checks](/quest/m0/release-checks/README.md) - what gates releases now
 - [merge-gate-batching](/quest/m0/ci-speed/merge-gate-batching.md) - moves checks off the merge queue into the batched runs this epic keeps green
-- [retire-alert-workflow](/quest/m3/retire-alert-workflow.md) - the alerting that reports a red scheduled run

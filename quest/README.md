@@ -18,4 +18,4 @@ checks, measurements, and proof groundwork that keep rind correct and fast.
 m3 holds work deferred by priority or waiting on the outside world. m4 holds
 long-term work: C deployments, the other post-quantum and
 protocol building blocks, and a proof of every hot path. m5 holds the cold tiers'
-proofs and the parked FIPS 140-3 module.
+proofs, the parked FIPS 140-3 module, and offering rind's changes upstream.

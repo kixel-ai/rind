@@ -29,8 +29,9 @@ that each other is VG's.
 open VG
 
 /-- The assembly file's lines of a function's printed lines
-(`Rust.assembly`): a comment line, the text of an instruction the printer
-emits as its machine code, stands for its directive after it. -/
+(`Rust.assembly`): an instruction the printer emits as its machine code is
+its text, either a `Line.code` or a comment line standing for the directive
+after it. -/
 def asmLines (call : String) : List Line → Bool → List String
   | [], _ => []
   | l :: ls, after =>
@@ -43,13 +44,14 @@ def asmLines (call : String) : List Line → Bool → List String
         else s :: asmLines call ls false
       | .call n => (call ++ " {" ++ n ++ "}") :: asmLines call ls false
       | .sym s _ n => (s ++ "{" ++ n ++ "}") :: asmLines call ls false
+      | .code asm _ => asm :: asmLines call ls false
 
 /-- Prints each routine of `routines` and each function it calls, as the
 module doc describes: `false` if two calls name one function with different
 text. -/
-def printRoutines {M : ISA} [Emitter M] (routines : List (String × Prog M))
+def printRoutines {M : ISA} (E : Emitter M) (routines : List (String × Prog M))
     (mark : String → String := id) : IO Bool := do
-  let P := (inferInstance : Emitter M).printer
+  let P := E.printer
   let mut seen : List (String × List String) := []
   let mut ok := true
   for (name, code) in routines ++ routines.flatMap fun (_, c) => c.calls do
@@ -93,9 +95,9 @@ def markVex (l : String) : String :=
   if l.startsWith "vpmadd52luq " || l.startsWith "vpmadd52huq " then "{vex} " ++ l else l
 
 def main (args : List String) : IO UInt32 := do
-  let ok ← if args == ["aarch64"] then printRoutines aarch64Routines
-    else if args == ["x86_64"] then printRoutines x86_64Routines
-    else if args == ["x86_64-vex"] then printRoutines vexRoutines markVex
+  let ok ← if args == ["aarch64"] then printRoutines AArch64.emitter aarch64Routines
+    else if args == ["x86_64"] then printRoutines X86_64.emitter x86_64Routines
+    else if args == ["x86_64-vex"] then printRoutines X86_64.emitter vexRoutines markVex
     else do
       IO.eprintln "usage: vg-print aarch64 | x86_64 | x86_64-vex"
       return 2

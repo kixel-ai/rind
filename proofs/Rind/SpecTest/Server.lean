@@ -131,6 +131,7 @@ structure Curve where
 def curveOf : String → Except String Curve
   | "p256" => pure ⟨p256, n256, b256, p256G, 32, sha256.hash⟩
   | "p384" => pure ⟨p384, n384, b384, p384G, 48, sha384B⟩
+  | "p521" => pure ⟨p521, n521, b521, p521G, 66, sha512B⟩
   | c => throw s!"no curve {c}"
 
 def point (C : Curve) : nist.Point → String

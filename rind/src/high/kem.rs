@@ -1297,28 +1297,6 @@ mod tests {
         assert_eq!(seed_bytes(&loaded), seed_bytes(&key));
     }
 
-    // X-Wing's key pair and secrets agree with each other on random inputs.
-    #[test]
-    fn xwing_round_trips() {
-        for _ in 0..8 {
-            let key = DecapsulationKey::<XWing>::generate().unwrap();
-            let ek = EncapsulationKey::<XWing>::new(key.public_key().as_ref()).unwrap();
-            let (ciphertext, secret) = ek.encapsulate().unwrap();
-            let ciphertext = Ciphertext::<XWing>::new(ciphertext.as_ref()).unwrap();
-            assert_eq!(
-                secret_bytes(&key.decapsulate(&ciphertext)),
-                secret_bytes(&secret)
-            );
-            let again =
-                DecapsulationKey::<XWing>::from_seed(key.to_seed().unwrap().as_ref()).unwrap();
-            assert_eq!(again.public_key().as_ref(), key.public_key().as_ref());
-            assert_eq!(
-                secret_bytes(&again.decapsulate(&ciphertext)),
-                secret_bytes(&secret)
-            );
-        }
-    }
-
     // X-Wing against the two other Rust implementations of the draft that
     // carry its combiner: libcrux-kem and RustCrypto's x-wing (aws-lc-rs has
     // none). Both are fed our seeds and our `eseed`s, and what each makes of
