@@ -20,9 +20,8 @@
     # instructions under the Valgrind its own nixpkgs pins, and times the
     # native rows and the benchmark report's hosts. Bumping the rev can move
     # every count, and a new Valgrind starts new series: keep its nixpkgs, not
-    # ours. rind-bench/Cargo.toml pins its `swole` harness: move both together,
-    # and check admin/bench-report's SWOLE_BENCH_FLAGS still match its bench.rs.
-    swole.url = "github:kixel-ai/swole/b031d30e870b4925e5dd44deece539e0ebad8f75";
+    # ours. rind-bench/Cargo.toml pins its `swole` harness: move both together.
+    swole.url = "github:kixel-ai/swole/04f558c5993a41acf7db80c3e149ef6598a5683c";
   };
 
   outputs =
@@ -605,6 +604,8 @@
             pkgs.mkShell (
               args
               // {
+                # `nix develop` sets $out inside the checkout, where these shells install nothing.
+                NIX_NO_SELF_RPATH = "1";
                 shellHook = dev-cargo-path + (args.shellHook or "");
               }
             );
