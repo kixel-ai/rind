@@ -1992,8 +1992,8 @@ under the target's, so an edit to it rebuilds only the proofs below, which
 `open` that namespace, and not every proof of the target. That pass leaves
 the rest of rind opaque, and reaches the target's translation for it, as the
 HKDF and PBKDF2 pass does. It translates the error types, whose constructors it
-builds, too, but `admin/prove` drops each declaration the target's translation
-makes word for word, so both read the target's; and
+builds, too. `admin/prove` drops the shared declarations after checking
+that they match without doc comments and the proved slice inequality default.
 `Rind/X86_64/MlKem/FunsExternal.lean` gives SHAKE's padding byte, which the
 target reads as a value, as the computation this pass calls.
 `MlKem/AssemblyExternal.lean` keeps each target's opaque polynomial routines

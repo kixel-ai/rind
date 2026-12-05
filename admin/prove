@@ -489,9 +489,10 @@ stable_name() {
 # descriptor, which holds it already rather than waiting on itself. `scratch`
 # guards what every run and session rewrites: the asm build and its symbol
 # index. `hol-light` and `cosim` guard their own directories under `$out` for
-# a whole run. `lake` guards `proofs/.lake/build`, which `lake_get` may
-# remove, from a build to the last command that reads it. Everything else a
-# run writes is its own.
+# a whole run. `lean` guards its translation directories and generated
+# Lean sources through the build. `lake` guards `proofs/.lake/build`, which
+# `lake_get` may remove, from a build to the last command that reads it.
+# Everything else a run writes is its own.
 declare -A held
 hold() {
     local fd
@@ -1660,6 +1661,10 @@ if [[ -n $only && $only != lean ]]; then
     exit 0
 fi
 
+# Parallel workers inherit this lock. If only the parent receives a hard
+# kill, a retry in this checkout still waits for their last writes.
+hold lean
+
 # Each hand model quotes the Rust it models. Fail if that Rust has changed, so
 # the model is reviewed with every change to it: print the first item each line
 # starts, from that line to the closing one at its indentation, or to the `;`
@@ -2385,42 +2390,57 @@ EOF
 # once. Charon's builds that share a target directory still take turns, on
 # Cargo's lock. `translated` waits for them all and fails if any did.
 translations_running=()
+stop_translation() {
+    local pid=$1 child
+    # Stop the parent before looking for children so it cannot start another
+    # command. Resume a stopped process after giving it a pending TERM.
+    kill -STOP "$pid" 2>/dev/null || return 0
+    while read -r child; do
+        stop_translation "$child"
+    done < <(ps -Ao pid=,ppid= | awk -v parent="$pid" '$2 == parent { print $1 }')
+    kill -TERM "$pid" 2>/dev/null || true
+    kill -CONT "$pid" 2>/dev/null || true
+}
 cancel_translations() {
     local pid
     local -a pids
     mapfile -t pids < <(jobs -p)
     for pid in "${pids[@]}"; do
-        kill -TERM -- "-$pid" 2>/dev/null || true
-        # A stopped translation must resume to receive its pending TERM.
-        kill -CONT -- "-$pid" 2>/dev/null || true
+        stop_translation "$pid"
     done
     for pid in "${pids[@]}"; do
-        wait -f "$pid" || true
+        wait "$pid" || true
     done
 }
-# Give each translation a process group, including its Cargo, Charon and
-# Aeneas children, so cancellation reaches the entire translation.
+# Keep workers in the caller's process group so a group kill also reaches
+# every translation. The traps cover signals sent to this script alone.
 trap 'cancel_translations' EXIT
+trap 'exit 129' HUP
 trap 'exit 130' INT
+trap 'exit 131' QUIT
 trap 'exit 143' TERM
-set -m
 translating() {
     local arg name=
     for arg; do
         [[ $arg != --* ]] || break
         name+=${name:+ }$arg
     done
-    "$@" &
+    (
+        # When the whole group gets TERM or HUP, let this shell wait for its
+        # foreground command so the parent can still find any stopped child.
+        trap 'exit 129' HUP
+        trap 'exit 143' TERM
+        "$@"
+    ) </dev/null &
     translations_running+=("$! $name")
 }
 translated() {
     local job failed=()
     for job in "${translations_running[@]}"; do
-        wait -f "${job%% *}" || failed+=("${job#* }")
+        wait "${job%% *}" || failed+=("${job#* }")
     done
     translations_running=()
-    trap - EXIT INT TERM
-    set +m
+    trap - EXIT HUP INT QUIT TERM
     if [[ ${#failed[@]} -gt 0 ]]; then
         printf 'admin/prove: translating %s failed\n' "${failed[@]}" >&2
         return 1

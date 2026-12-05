@@ -255,6 +255,7 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 - **Breaks:** the target translation emits a slice `PartialEq` dictionary with the default `ne` field omitted, while the ML-KEM family reaches the field and emits it explicitly using `impl_def`.
 - **Reproduce:** compare `Slice.Insts.CoreCmpPartialEqSlice` in the target and ML-KEM outputs of `admin/prove lean` before the family is installed.
 - **Workaround:** the installer checks the exact explicit default and compares the rest of the declaration against the target's. `MlKem/FunsExternal.lean` proves the target's field reduces to that default on both targets.
+- **Reported:** no.
 - **Goes when:** Aeneas always emits the same dictionary.
 
 ### Aeneas names a generic function item's impl after its type parameter
