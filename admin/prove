@@ -3352,13 +3352,16 @@ mkdir -p "../$out/assembly-axioms/"{Aarch64,X86_64}
 ../admin/assembly-wrapper-bindings --emit "../$out/assembly-axioms"
 lake env lean "../$out/assembly-axioms/generate-aarch64-axioms.lean"
 lake env lean "../$out/assembly-axioms/generate-x86_64-axioms.lean"
-# Reject a weakened write frame, missing or mismatched byte registration,
-# and an input of the wrong type named as the mutable output.
+# Reject widened frames, unmatched byte registration, and wrong outputs.
+# The source theorem must also cover leakage and witness its entry state.
 if lake env lean ../admin/test-assembly-axioms.lean >"../$out/assembly-axioms/test.log" 2>&1 ||
     ! grep -qF 'error: untranslated machine condition:' "../$out/assembly-axioms/test.log" ||
     ! grep -qF 'no byte-checked program registered for' "../$out/assembly-axioms/test.log" ||
     ! grep -qF 'proves a different machine execution than the byte-checked program for' "../$out/assembly-axioms/test.log" ||
-    ! grep -qF 'mutable output blocks has a different type' "../$out/assembly-axioms/test.log"; then
+    ! grep -qF 'mutable output blocks has a different type' "../$out/assembly-axioms/test.log" ||
+    ! grep -qF 'has no separate constant-time proof and entry-state witness' "../$out/assembly-axioms/test.log" ||
+    ! grep -qF 'does not witness its functional precondition' "../$out/assembly-axioms/test.log" ||
+    ! grep -qF 'constant-time claim uses a different machine execution or precondition' "../$out/assembly-axioms/test.log"; then
     cat "../$out/assembly-axioms/test.log" >&2
     echo "admin/prove: generator did not reject all unsupported assembly proofs" >&2
     exit 1

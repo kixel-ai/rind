@@ -205,7 +205,8 @@ those inputs, in any worktree, restores in under a second.
   has no relocations, so its object is its section alone.
   `Rind/X86_64/RsaMont.lean` restates it as the axiom `nohw_spec`, about the
   Rust wrapper `low::x86_64::mont::nohw`, for widths below `2^32`, which the
-  routine's `mov r9d, r9d` needs.
+  routine's `mov r9d, r9d` needs. Its `LinuxBuild` premise identifies the
+  byte-checked `x86_64-unknown-linux-gnu` build.
 - `x86_64/sha256_compress_blocks_shaext.ml` and
   `x86_64/sha256_finish_shaext.ml`: `SHA256_COMPRESS_BLOCKS_SHAEXT_CORRECT`
   and `SHA256_FINISH_SHAEXT_CORRECT`, rind's proofs that the blocks in
@@ -2906,8 +2907,8 @@ where aws-lc's dual RSAZ does not run (`NoRsazPair`), given `MontProducts` at
 the primes' width. `private_op_rsa2048_spec` discharges the products, by
 s2n-bignum's Karatsuba routines at 16 and 32 words, and the dual RSAZ for
 RSA-2048; RSA-4096's fault check's products at its 64-word modulus follow
-from `mont_products`, which no theorem joins to
-`private_op_spec` yet. `Rind/X86_64/RsaExp.lean` proves
+from `mont_products` when `LinuxBuild` holds. Composing those products
+with `private_op_spec` remains open. `Rind/X86_64/RsaExp.lean` proves
 `mont_exp`'s fixed-window exponentiation on that path, and
 `Rind/X86_64/RsaGather.lean` its table gather on both paths `HaveAvx2::check`
 picks, over `Rind/X86_64/GatherModel.lean`'s hand model of the AVX2 one.

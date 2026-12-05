@@ -74,30 +74,40 @@ def rsa():
     parsed = []
     source = (ROOT / RSA_RUST).read_text()
     quotes = "\n".join(re.findall(r"^```rust\n(.*?)^```$", (ROOT / RSA_MODEL).read_text(), re.M | re.S))
-    for name, has_y in [("mul4x", True), ("sqr8x", False)]:
+    for name, width, has_y in [("mul4x", 4, True), ("sqr8x", 8, False)]:
         quote = wrapper(quotes, name)
         expect(name, wrapper(source, name), quote)
-        src = compact(quote)
-        aliases = {"k": "m.len()"}
-        # Resolve pointer locals from the tuple assignment. It is absent in
-        # sqr8x, which passes the pointer expressions directly.
-        tuple_let = re.search(r"let\(([a-z,]+)\)=\(([^;]+)\);", src)
+        signature, _, body = compact(quote).partition("){")
+        parameters = re.findall(r"([a-z]+):&\[u64\]", signature)
+        width_let, _, body = body.partition(";")
+        expect(name, width_let, "letk=m.len()")
+        aliases = {"k": width_let.removeprefix("letk=")}
+
+        assertion, _, body = body.partition(";")
+        y_len = "&&y.len()==k" if has_y else ""
+        expect(name, assertion, f"assert!(k>=8&&k.is_multiple_of({width})&&z.len()==k&&x.len()==k{y_len})")
+
+        # Only mul4x binds the four pointer locals before dispatch.
+        tuple_let = re.match(r"let\(([a-z,]+)\)=\(([^;]+)\);", body)
         expect(name, tuple_let is not None, has_y)
         if tuple_let:
             names, values = (x.split(",") for x in tuple_let.groups())
             expect(name, names, ["z", "x", "y", "m"])
             aliases.update(zip(names, values, strict=True))
-            src = src[:tuple_let.start()] + src[tuple_let.end():]
-        _, invocations = calls(src, aliases)
+            body = body[tuple_let.end():]
+
+        dispatch, invocations = calls(body, aliases)
+        expected_dispatch = (
+            "unsafe{matchadx{Some(_)=>CALL,None=>CALL,}};}"
+            if has_y else "matchadx{Some(_)=>unsafe{CALL},None=>unsafe{CALL},};}"
+        )
+        expect(name, dispatch, expected_dispatch)
         z, x, y, m, n0, k = "z.as_mut_ptr()", "x.as_ptr()", "y.as_ptr()" if has_y else "0", "m.as_ptr()", "&n0", "m.len()"
         adx = "mulx4x" if has_y else "sqrx8x"
         expect(name, invocations, [("sysv64", f"bn_{fn}_mont", (z, x, y, m, n0, k)) for fn in (adx, name)])
         third = "bp:*constu64" if has_y else "_unused:u64"
         for abi, symbol, _ in invocations:
             check_callee(source, symbol, abi, f"rp:*mutu64,ap:*constu64,{third},np:*constu64,n0:*constu64,num:usize", "i32")
-
-        signature = src.split("){", 1)[0]
-        parameters = re.findall(r"([a-z]+):&\[u64\]", signature)
         parsed.extend((symbol, operands, parameters) for _, symbol, operands in invocations)
     return parsed
 
