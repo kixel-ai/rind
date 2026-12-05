@@ -15,10 +15,20 @@ reads become a count of set blocks per lane and a function from lane and
 column to contents. Each assertion fails the model as it panics the Rust, so
 a traversal that succeeds met every assertion `compress`, `block`, and `push`
 make. The compression G and the seed hash H' never panic, and their values
-are opaque: no theorem here depends on a block's contents. `admin/prove`
-checks this quote against the source.
+are opaque: no theorem here depends on a block's contents. The quote opens
+with `argon2id`'s allocation and its call of `Geometry::fill`, which
+`traversal_spec` assumes: one lane per cost lane, each of the geometry's
+length. `admin/prove` checks this quote against the source.
 
 ```rust
+    let lanes = cost.lanes as usize;
+
+    let geometry = Geometry::new(cost);
+
+    let mut memory = Memory::new(lanes, geometry.lane_len)?;
+
+    geometry.fill(Argon2Kernel::new(), &mut memory, &h0);
+
 impl Argon2Kernel {
     /// G(`x`, `y`).
     pub(crate) fn g(self, x: &Argon2Block, y: &Argon2Block) -> Argon2Block {

@@ -586,8 +586,8 @@ theorem fill_spec (geometry : mid.argon2.Geometry) (hv : Valid geometry)
   refine holds_congr hfilled fun other _ => ?_
   simp [initialized, Nat.ne_of_gt hpasses, hv.lane_len]
 
-/-- RFC 9106's limits on a cost, which `Params::new` checks: one pass, one
-lane, fewer than 2^24 lanes, and 8 KiB per lane. -/
+/-- RFC 9106's limits on a cost, which `Params::new` checks: at least one
+pass and one lane, fewer than 2^24 lanes, and at least 8 KiB per lane. -/
 def Legal (params : high.argon2.Params) : Prop :=
   0 < params.passes.val ∧ 0 < params.lanes.val ∧ params.lanes.val < 2 ^ 24 ∧
     8 * params.lanes.val ≤ params.memory_kib.val

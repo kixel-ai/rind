@@ -1854,6 +1854,8 @@ check_quote X86_64/HmacDispatch items rind/src/high/hmac.rs 'pub struct Algorith
     'struct TagOps<' 'impl<H: HmacHash> Clone for Tagging<H> {' 'impl<H: HmacHash> Tagging<H> {'
 check_quote X86_64/HkdfExpand items rind/src/high/hkdf.rs '    fn expand_into('
 argon2_items() {
+    items rind/src/mid/argon2.rs '    let lanes = cost.lanes as usize;' '    let geometry = Geometry::new(cost);' \
+        '    let mut memory = Memory::new(' '    geometry.fill('
     items rind/src/low/generic/argon2.rs 'impl Argon2Kernel {' 'pub(crate) struct Argon2Memory {' \
         '    pub(crate) fn new(lanes:' '    pub(crate) fn push(' '    pub(crate) fn block(' \
         '    pub(crate) fn compress('
@@ -2497,8 +2499,18 @@ extract_der() {
 # proof, over `Rind/Argon2/FunsExternal.lean`'s models of the memory, the
 # compression kernel, and the seed hash. Each target names its kernel type
 # after its own module, so both translations call it `low.Argon2Kernel`, as
-# `crate::low` does, and must then agree token for token, since Aeneas wraps
-# the renamed lines differently.
+# `crate::low` does. Aeneas then wraps a renamed binder list differently, so
+# `argon2_canonical` joins each `def`'s header up to its `:=`, where Lean's
+# layout means nothing, and the translations must agree byte for byte after
+# that, every body's layout included.
+argon2_canonical() {
+    awk 'h || /^def / {
+            h = 1; buf = buf " " $0
+            if (index($0, ":=")) { gsub(/[[:space:]]+/, " ", buf); print buf; buf = ""; h = 0 }
+            next
+        }
+        { print }' "$1"
+}
 extract_argon2() {
     local arch dest file
     for arch in x86_64 aarch64; do
@@ -2529,8 +2541,8 @@ extract_argon2() {
         done
     done
     for file in Types Funs; do
-        diff -u <(tr -s '[:space:]' '\n' <"$out/argon2-x86_64-$file.lean") \
-            <(tr -s '[:space:]' '\n' <"$out/argon2-aarch64-$file.lean")
+        diff -u <(argon2_canonical "$out/argon2-x86_64-$file.lean") \
+            <(argon2_canonical "$out/argon2-aarch64-$file.lean")
         cp "$out/argon2-x86_64-$file.lean" "proofs/Rind/Argon2/$file.lean"
     done
 }

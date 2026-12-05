@@ -1839,7 +1839,8 @@ from axioms restating the HOL Light proofs of the `asm!` compares below it.
 Argon2id's reference selection and memory traversal on x86_64 and aarch64
 are in `Rind/Argon2/`. `admin/prove` checks that both targets give the same
 extraction of the cost constructor, index arithmetic, and `Geometry::fill`,
-once each target's kernel type takes the one name `low.Argon2Kernel`.
+byte for byte but for the wrapping of `def` headers, once each target's
+kernel type takes the one name `low.Argon2Kernel`.
 `Indexing.lean` proves the rounded lane geometry, the reciprocal lane
 reduction for every 32-bit word, and the reference column for the rank in
 RFC 9106 §3.4.2. `Caller.lean` proves that the extracted selection returns
@@ -1851,7 +1852,8 @@ lane and the reciprocal that wraps to zero for one lane.
 `FunsExternal.lean` models the memory wrapper, whose `MaybeUninit`
 reservations and raw-pointer reads Aeneas cannot translate, as a count of
 set blocks per lane, with each assertion failing the model as it panics the
-Rust; `admin/prove` checks its quote. The compression kernel and the seed
+Rust; `admin/prove` checks its quote, which also holds `argon2id`'s
+allocation and its call of `Geometry::fill`. The compression kernel and the seed
 hash never panic there, and their values are opaque. `Traversal.lean`
 proves, by induction over the translated seed loop and the pass, slice,
 lane, and segment-index loops, that the memory's counters equal those
