@@ -84,6 +84,72 @@ theorem find_map_u8_spec {F A B : Type} (fnInst : core.ops.function.FnMut F U8 (
         have := ih r' (by simp [hexh]; omega)
         simpa [hexh, hlt] using this
 
+/-- `slice::Iter::all`, with a closure that keeps its state and returns `p`
+of each item, returns whether `p` holds of every item the iterator has yet to
+yield. -/
+theorem slice_iter_all {T F : Type} (inst : core.ops.function.FnMut F T Bool) (f : F) (p : T → Bool)
+    (hf : ∀ x, inst.call_mut f x = ok (p x, f)) (it : core.slice.iter.Iter T) :
+    core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.all inst it f
+      ⦃ b _ => b = (it.slice.val.drop it.i).all p ⦄ := by
+  generalize hn : it.slice.val.length - it.i = n
+  induction n generalizing it with
+  | zero =>
+    rw [core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.all]
+    have hi : ¬ it.i < it.slice.len.val := by simp [Slice.len_val]; omega
+    have hnext : core.slice.iter.IteratorSliceIter.next it = ok (none, it) := by
+      unfold core.slice.iter.IteratorSliceIter.next; rw [dif_neg hi]
+    rw [hnext, bind_ok, List.drop_eq_nil_of_le (by omega)]
+    simp
+  | succ n ih =>
+    rw [core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.all]
+    have hi : it.i < it.slice.len.val := by simp [Slice.len_val]; omega
+    have hlt : it.i < it.slice.val.length := by simp [Slice.len_val] at hi; omega
+    have hnext : core.slice.iter.IteratorSliceIter.next it =
+        ok (some (it.slice.val[it.i]'hlt), { it with i := it.i + 1 }) := by
+      unfold core.slice.iter.IteratorSliceIter.next; rw [dif_pos hi]; rfl
+    rw [hnext, bind_ok]
+    simp only [hf, bind_ok]
+    rw [List.drop_eq_getElem_cons hlt, List.all_cons]
+    by_cases hp : p (it.slice.val[it.i]'hlt) = true
+    · simpa [hp] using ih { it with i := it.i + 1 } (by simp only; omega)
+    · simp [hp]
+
+theorem slice_next_none {T : Type _} (it : core.slice.iter.Iter T) (h : it.slice.val.length ≤ it.i) :
+    core.slice.iter.IteratorSliceIter.next it = ok (none, it) := by
+  unfold core.slice.iter.IteratorSliceIter.next
+  rw [dif_neg (by simp [Slice.len_val]; omega)]
+
+theorem slice_next_some {T : Type _} (it : core.slice.iter.Iter T) (h : it.i < it.slice.val.length) :
+    core.slice.iter.IteratorSliceIter.next it = ok (some (it.slice.val[it.i]'h), { it with i := it.i + 1 }) := by
+  unfold core.slice.iter.IteratorSliceIter.next
+  rw [dif_pos (by simp [Slice.len_val]; omega)]; rfl
+
+/-- Zipping the iterators of two slices of one length yields their pairs in
+order. -/
+theorem yields_zip_slice {A B : Type} (a : Slice A) (b : Slice B) (h : a.val.length = b.val.length) (i : Nat) :
+    publicSum.Yields (core.iter.adapters.zip.Zip.Insts.CoreIterTraitsIteratorIteratorPair.next
+        (core.iter.traits.iterator.IteratorSliceIter A) (core.iter.traits.iterator.IteratorSliceIter B))
+      ⟨⟨a, i⟩, ⟨b, i⟩⟩ ((a.val.drop i).zip (b.val.drop i)) := by
+  generalize hn : a.val.length - i = n
+  induction n generalizing i with
+  | zero =>
+    rw [List.drop_eq_nil_of_le (by omega : a.val.length ≤ i), List.zip_nil_left]
+    apply publicSum.Yields.nil
+    simp only [core.iter.adapters.zip.Zip.Insts.CoreIterTraitsIteratorIteratorPair.next,
+      core.iter.traits.iterator.IteratorSliceIter]
+    rw [slice_next_none ⟨a, i⟩ (by simp only; omega), bind_ok]
+    rfl
+  | succ n ih =>
+    have ha : i < a.val.length := by omega
+    have hb : i < b.val.length := by omega
+    rw [List.drop_eq_getElem_cons ha, List.drop_eq_getElem_cons hb, List.zip_cons_cons]
+    apply publicSum.Yields.cons _ (ih (i + 1) (by omega))
+    simp only [core.iter.adapters.zip.Zip.Insts.CoreIterTraitsIteratorIteratorPair.next,
+      core.iter.traits.iterator.IteratorSliceIter]
+    rw [slice_next_some ⟨a, i⟩ ha, bind_ok, slice_next_some ⟨b, i⟩ hb]
+    simp only [bind_ok]
+    rfl
+
 /-- An array's iterator starts at its first element. -/
 theorem array_into_iter {T : Type _} {N : Usize} (a : Array T N) :
     Array.Insts.CoreIterTraitsCollectIntoIteratorTIntoIter.into_iter a = ok ⟨a.val⟩ := rfl
