@@ -702,6 +702,23 @@ s2n-bignum's P521 point addition requires points that are not at infinity,
 equal, or opposite, so the comb keeps to that, selecting around the cases
 it reaches.
 
+On Arrow Lake's E-cores (Skymont) rind's P-521 takes 2.3 to 2.8 times its
+P-core time, against 1.2 for all of OpenSSL's and 1.8 for
+verified-garbage's fixed-base and verification paths. verified-garbage's
+variable-base ECDH folds with `shld` and is as slow as rind's there. The cause
+is `shrd r64, r64, imm8`, which folds every product modulo p_521 (88 sites in
+the BMI2 field multiply and square and the point routines). Skymont runs it
+from microcode, at about 15 cycles each against 1 on a P-core, so it takes 25
+to 27 percent of P-521's time there. Replacing it with `shr`, `shl`, and `or`
+through a free register, which voids the routines' HOL Light proofs, took
+0.73 to 0.75 of the time on E-cores and 1.003 to 1.016 on P-cores
+([kixel-ai/rind#1507](https://github.com/kixel-ai/rind/pull/1507)). The
+`_alt` routines, which use `mul` and `adc` without ADX, have the same fold:
+with ADX denied, rind took 1.02 to 1.06 of the ADX routines' time on E-cores
+and 1.16 to 1.24 on P-cores, so they offer no dispatch win. The `shrd`-free
+fold is proposed upstream, with its proof, in
+[awslabs/s2n-bignum#527](https://github.com/awslabs/s2n-bignum/issues/527).
+
 ECDSA verification computes `u1 G + u2 Q` in one chain of doublings, as
 aws-lc does, adding terms from width-5 non-adjacent forms of the public
 scalars: `u2`'s over the public key's odd multiples, computed when the key is
