@@ -1913,7 +1913,9 @@ that decompress to a point, which is all section 5.4.5's `ECVRF_validate_key`
 asks of a cofactor-1 curve), encode-to-curve's try-and-increment, `prove` (its
 proof is `ECVRF_prove`'s, and its output `ECVRF_proof_to_hash` of that proof),
 and `verify` (its output is `ECVRF_verify`'s, and it fails exactly where that
-does, refusing a `U` or `V` at infinity, which the suite's 33-byte `point_to_string` cannot encode). The nonce
+does, except that it also refuses a `U` or `V` at infinity, which SEC 1's
+`point_to_string` encodes in one byte rather than the suite's 33; an honest
+proof's `U` and `V` are never infinity, as its nonce is nonzero). The nonce
 is RFC 6979's: `Rind/Rfc6979.lean` states SP 800-90A's HMAC_DRBG over any PRF
 and RFC 6979 section 3.2's candidates, and `hmac_drbg::State`, the key and
 value behind the opaque `HmacDrbg` wrapper ECDSA draws through, computes them.
@@ -1960,7 +1962,8 @@ group of P-256's points and edwards25519's subgroup of order L, so each
 suite's `SigningPackage::new`, `SigningNonces::sign`,
 `SigningPackage::verify_share`, `SigningPackage::aggregate`,
 `PublicKey::new`, `VssCommitment::new`, `SigningShare::from_scalar`, and
-`PublicKey::verify` are proven, with the dealer and nonce commitment
+`PublicKey::verify` are proven, `aggregate` over shares that signing returns,
+since `SignatureShare::new`, which decodes a peer's, is not yet, with the dealer and nonce commitment
 (`deal_with`, `commit_with`) that `deal` and `SigningNonces::commit` run on
 the randomness they draw. Ed25519-SHA512's `PublicKey::verify` is RFC 8032's
 verification, by which section 6.1 has this suite's signatures verified, on
@@ -3426,13 +3429,15 @@ beyond Lean's own.
   public point products.
 - `Rind/X86_64/Ed25519Sum.lean`, on both targets: that Edwards25519's and
   ristretto255's `public_mul_sum` return each point times its scalar, summed,
-  in extended coordinates, over any iterator's terms, through `sum_passes`'s
+  in extended coordinates, over the terms of any iterator that yields them and
+  then `None` without changing state (`Yields`), through `sum_passes`'s
   passes of `public_msm` and `edwards25519_sum`.
 - `Rind/X86_64/P256Sum.lean`, `Rind/X86_64/P384Sum.lean`, which `admin/prove`
   writes from it, and `Rind/X86_64/P521Msm.lean`, on both targets: that each
   NIST curve's `public_sum` returns each point times its scalar, summed, in
   Mathlib's group of the curve's points, and `public_mul_sum_spec` that
-  `public_mul_sum` does so over any iterator's terms through `sum_passes`'s
+  `public_mul_sum` does so over the terms of any iterator meeting `Yields`,
+  through `sum_passes`'s
   passes, each returning the sum in affine coordinates or `None` at infinity.
   P-521's file also proves its point operations over s2n-bignum's routines.
 - `Rind/X86_64/P256Dispatch.lean`, `Rind/X86_64/P256Agree.lean`, and

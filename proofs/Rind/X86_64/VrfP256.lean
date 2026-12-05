@@ -100,8 +100,10 @@ open Classical in
 `pi` decoded to `Gamma`, `c`, and `s`, under the public key's point `Y` with
 `H` its encode-to-curve point: `ECVRF_proof_to_hash(pi)` if the challenge of
 `U = s*B - c*Y` and `V = s*H - c*Gamma` is `c`, and otherwise `none`. A `U` or
-`V` at infinity is refused: SEC 1 encodes it in one byte, so it has no
-`ptLen`-byte string to hash. -/
+`V` at infinity is refused, as rind's verifier refuses it, where the RFC would
+hash SEC 1's one-byte encoding of it: this departs from the RFC only on proofs
+no honest prover makes, since an honest proof's `U` and `V` are its nonce times
+`B` and `H`. -/
 noncomputable def vrfCheck (pi : List U8) (Y H Gamma : C) (c s : Nat) : Option (List U8) :=
   let U := s • gen - c • Y
   let V := s • H - c • Gamma

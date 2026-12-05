@@ -1130,9 +1130,9 @@ opaque mid.p384.PrivateKey.new_random
 
 opaque mid.p521.Scalar.random : Result (core.result.Result mid.p521.Scalar error.Error)
 
-/-! P-521's scalar multiplications, which the P-521 proofs cover: by the
-generator through its comb table, by a point through s2n-bignum's
-`p521_jscalarmul`, and the public twin multiplication. -/
+/-! P-521's scalar multiplications, which stay opaque until the P-521 proofs
+cover them: by the generator through its comb table, by a point through
+s2n-bignum's `p521_jscalarmul`, and the public twin multiplication. -/
 
 opaque mid.p521.JacobianPoint.base_multiply : mid.p521.Scalar → Result mid.p521.JacobianPoint
 

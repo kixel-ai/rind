@@ -151,7 +151,9 @@ theorem verify_share_spec (h : Runs) (L : Lawful inst S sid) (P : S.E) (l : List
     exact ⟨fun _ => by first | trivial | rfl, fun h => absurd h hP⟩
 
 /-- `SigningPackage::aggregate`: section 5.3's `aggregate` of the shares
-`zs`, `(identifier, z)` pairs, if they name the package's signers. -/
+`zs`, `(identifier, z)` pairs, if they name the package's signers. Each share
+is taken as `SigShareRep`, which `sign_spec` gives a share it returns;
+`SignatureShare::new`, which decodes a peer's, is not yet proven to. -/
 theorem aggregate_spec (h : Runs) (L : Lawful inst S sid) (P : S.E) (l : List (Nat × S.E × S.E))
     (msg : List U8) (p : high.frost.SigningPackage) (hp : PackRep S sid P l msg p) (hsort : Sorted S l)
     (zs : List (Nat × Nat)) (shares : Slice high.frost.SignatureShare)
@@ -215,7 +217,9 @@ theorem ne_of_eq {A : Type} (pe : core.cmp.PartialEq A A) (a b : A) (Q : Prop)
 
 /-- `SigningNonces::sign`: section 5.2's `sign` with participant `i`'s
 share `sk` and the nonces `d` and `e` it committed to, if the package has at
-least the threshold `t` of signers. -/
+least the threshold `t` of signers. The nonces and the share hold the same
+`sk`; nonces drawn for another share, which `sign` refuses as
+`MismatchedCommitments`, are outside this theorem. -/
 theorem sign_spec (h : Runs) (held : low.entry.Entry.assert_held = ok ()) (L : Lawful inst S sid)
     (i sk : Nat) (P : S.E) (t d e : Nat) (n : high.frost.SigningNonces) (hn : NoncesRep S sid i sk P d e n)
     (share : high.frost.SigningShare) (hs : ShareRep S sid i sk P t share)
