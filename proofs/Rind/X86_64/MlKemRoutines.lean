@@ -1,7 +1,9 @@
-import Rind.X86_64.MlKemCoding
-import Rind.X86_64.MlKemTables
-import Rind.S2nMlKem
-import Rind.MlKemPacking
+module
+public import Rind.X86_64.MlKemCoding
+public import Rind.X86_64.MlKemTables
+public import Rind.S2nMlKem
+public import Rind.MlKemPacking
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.mlkem rind.spec.s2n
 
 /-!

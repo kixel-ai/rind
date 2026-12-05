@@ -1,6 +1,8 @@
-import Rind.Armv7.Curve25519
-import Rind.Armv7.Sha512Context
-import Rind.DalekEdwards
+module
+public import Rind.Armv7.Curve25519
+public import Rind.Armv7.Sha512Context
+public import Rind.DalekEdwards
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 
 /-!
@@ -812,7 +814,7 @@ theorem mid_sign_spec (hs : RunsSha512) (sk : mid.ed25519.SigningKey) (seed : Li
   have hsl : s5.bytes.val = leBytesOf 32 (Array.asNat 8 s5.bytes) := by
     have := leBytesOf_leNat s5.bytes.val
     rw [ha4l] at this
-    exact this.symm
+    simpa only [asNat_eq_leNat] using this.symm
   rw [hsig, hsl, hS, hR]
   simp only [ed25519Sign]
 
@@ -878,7 +880,7 @@ theorem high_generate_spec (h : Runs) (hs : RunsSha512) (r : core.result.Result 
     (out : Slice U8) (hout : out.length = 32)
     (hfill : getrandom.fill (Array.repeat 32#usize 0#u8).to_slice = ok (r, out)) :
     high.ed25519.Ed25519SigningKey.generate ⦃ key =>
-      match r with
+      match (generalizing := false) r with
       | .Ok _ => ∃ k, key = core.result.Result.Ok k ∧ SeedKey k out.val
       | .Err _ => key = core.result.Result.Err error.Error.RngFailed ⦄ := by
   unfold high.ed25519.Ed25519SigningKey.generate mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill
@@ -901,7 +903,7 @@ theorem ed25519_generate (h : Runs) (hs : RunsSha512) (r : core.result.Result Un
     (out : Slice U8) (hout : out.length = 32)
     (hfill : getrandom.fill (Array.repeat 32#usize 0#u8).to_slice = ok (r, out)) :
     high.signature.ed25519.KeyPair.generate ⦃ kp =>
-      match r with
+      match (generalizing := false) r with
       | .Ok _ => ∃ k, kp = core.result.Result.Ok k ∧ KeyPairOf k out.val
       | .Err _ => kp = core.result.Result.Err error.Error.RngFailed ⦄ := by
   unfold high.signature.ed25519.KeyPair.generate
