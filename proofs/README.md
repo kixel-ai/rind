@@ -73,7 +73,7 @@ Lean axioms grouped by source. Each quoted upstream axiom is listed by declarati
 | aws-lc-verification's SAW proof of SHA-512 (x86_64 AVX) | `X86_64/AwsLc::compress_avx_spec` | `admin/prove quotes` checks the statements and wrapper binding. `admin/prove bytes` checks the upstream pins and object code. |
 | aws-lc-verification's NSym proof of SHA-512 (aarch64 scalar) | `Aarch64/AwsLc::compress_nohw_spec` | `admin/prove quotes` checks the statements and wrapper binding. `admin/prove bytes` checks the upstream pins and object code. |
 | rind's HOL Light proof of OpenSSL's AVX2 SHA-512 | `X86_64/AwsLc::sha512_block_data_order_avx2_spec` | `admin/prove hol-light` checks rind's proof against the object code. |
-| s2n-bignum's HOL Light theorems of its assembly, and rind's own of code it runs | `Aarch64/MlDsaRoutines`, `Aarch64/S2nBignum`, `Aarch64/S2nInvSqrt`, `X86_64/S2nBignum`, `X86_64/S2nInvSqrt` | published proofs, and rind's in `proofs/hol-light/`, which `admin/prove hol-light` checks; `admin/prove bytes` checks rind's build emits the code they are about |
+| s2n-bignum's HOL Light theorems of its assembly, and rind's own of code it runs | `Aarch64/MlDsaRoutines`, `Aarch64/S2nBignum`, `Aarch64/S2nInvSqrt`, `X86_64/MlDsaRoutines`, `X86_64/S2nBignum`, `X86_64/S2nInvSqrt` | published proofs, and rind's in `proofs/hol-light/`, which `admin/prove hol-light` checks; `admin/prove bytes` checks rind's build emits the code they are about |
 | s2n-bignum's HOL Light theorems of its ML-KEM routines, and mlkem-native's of its compression routines | `Aarch64/MlKemRoutines`, `X86_64/MlKemRoutines` | published proofs; `admin/prove bytes` checks rind's build emits the code they are about, and `admin/prove` that the tables rind passes are s2n-bignum's |
 | pyca/verified-garbage's Lean theorems of its assembly | `Aarch64/VgAesGcm`, `Aarch64/VgChaCha20`, `Aarch64/VgChaCha20Poly1305`, `Aarch64/VgChaCha20Poly1305Ct`, `Aarch64/VgMlKem`, `Aarch64/VgP256`, `Aarch64/VgP384`, `Aarch64/VgPbkdf2`, `Aarch64/VgSha512`, `X86_64/VgChaCha20`, `X86_64/VgChaCha20Poly1305`, `X86_64/VgCurve25519`, `X86_64/VgHmac`, `X86_64/VgMlKem`, `X86_64/VgMlKem768Ct`, `X86_64/VgP256`, `X86_64/VgP384`, `X86_64/VgRsa` | published proofs; `admin/vg-binding` checks each axiom cites the theorem of its routine, and `admin/vg-bytes` that rind runs that routine's bytes |
 | Beneficial AI Foundation's Lean theorems of curve25519-dalek, in its X25519 and Edwards specs that `admin/import-dalek` vendors | `Armv7/Dalek` | published proofs; `admin/prove dalek` checks that every definition the restated functions reach in armv7's configuration is the text BAIF's proofs are about, but for one pinned pair that differs only in local names |
@@ -87,7 +87,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Mcu`: `Sha256IramModel`
 - `Portable`: `Compare`
 - `Rind`: `RistrettoSelect`
-- `X86_64`: `AeadDispatch`, `AesGcmModel`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `Sha256x8Model`, `SignatureBuffer`, `TypesExternal`, `XWingModel`
+- `X86_64`: `AeadDispatch`, `AesGcmModel`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `Sha256x8Model`, `SignatureBuffer`, `TypesExternal`, `XWingModel`
 - `Xmd`: `Model`
 <!-- admin/ledger: end -->
 
@@ -283,8 +283,19 @@ those inputs, in any worktree, restores in under a second.
   `x86_64/mldsa_pointwise_acc_qdata.ml` checks them against s2n-bignum's
   table and proves, `MLDSA_POINTWISE_ACC_QDATA`, that they meet the
   theorems' hypothesis on it.
-  `Rind/Aarch64/MlDsaRoutines.lean` restates the aarch64 ones; no Lean
-  theorem restates the x86_64 ones yet.
+  `Rind/<Arch>/MlDsaRoutines.lean` restates them.
+- `x86_64/mldsa_pointwise.ml`: `MLDSA_POINTWISE_CORRECT`, s2n-bignum's
+  proof that the block in `low::x86_64::mldsa_pointwise::mldsa_pointwise`
+  writes each coefficient of its inputs' pointwise product times `2^-32`
+  mod `q`, within `q - 1` in magnitude, when both inputs' coefficients are
+  within `9q - 1`, without upstream's hypothesis that the two inputs do not
+  overlap, from the block's ENDBR64 through the VZEROUPPER in its RET's
+  place, as for the multiply-accumulates. It assumes each pointer 32-byte
+  aligned and the constant table s2n-bignum's, which its wrapper passes as
+  the static `low::x86_64::mldsa::POINTWISE_QDATA`; the file checks its
+  bytes, which `admin/prove` extracts, and proves, `MLDSA_POINTWISE_QDATA`,
+  that they meet the hypothesis. `Rind/X86_64/MlDsaRoutines.lean` restates
+  it.
 - `armv7/gcm_init_neon.ml` and `armv7/gcm_ghash_neon.ml`:
   `GCM_INIT_NEON_SUBROUTINE_CORRECT` and
   `GCM_GHASH_NEON_SUBROUTINE_CORRECT`, rind's proofs that aws-lc's NEON
@@ -697,17 +708,149 @@ SHAKE256 it imports are `Rind/Sha3.lean`'s sponge.
 For ML-DSA-44, ML-DSA-65, and ML-DSA-87, `Rind/MlDsaRounding.lean` proves
 that the coefficient functions in s2n-bignum's AVX2 and NEON postconditions
 for decomposition and hint use agree with VG's Algorithms 36 and 40.
-`Rind/Aarch64/MlDsaRoutines.lean` composes these results with the extracted
-NEON wrappers, including the copy before in-place hint use. The scalar
+`Rind/<Arch>/MlDsaRoutines.lean` composes these results with the extracted
+NEON and AVX2 wrappers, including aarch64's copy before in-place hint use. The scalar
 lemmas also cover the integer rounding formula in key generation (Algorithm
 35) and the endpoint tests for making a hint in signing (Algorithm 39).
-`pointwiseAcc_spec` there proves the NEON multiply-accumulate dispatch, for
+`pointwiseAcc_spec` there proves each multiply-accumulate dispatch, for
 the 4, 5, or 7 rows of each parameter set, writes the rows' summed pointwise
 products times `2^-32` mod `q`, within `q - 1` in magnitude, when the first
 input's coefficients are within `q - 1` and the second's within `9q - 1`,
 from rind's HOL Light theorems of its three
-blocks, which, unlike s2n-bignum's, let the two borrowed inputs overlap.
-The construction proofs remain open.
+blocks, which, unlike s2n-bignum's, let the two borrowed inputs overlap, as
+rind's theorem of x86_64's pointwise product does. The same file restates
+s2n-bignum's theorems for the NTTs, aarch64's pointwise product, `caddq`, the norm check, `z`'s unpacking, and the rejection sampling
+of `ExpandA`'s first 840 bytes and `ExpandS`'s first block, and on x86_64 for
+the reduction and `nttunpack`, whose order the AVX2 NTTs keep, with the
+kernel checking the tables rind passes against s2n-bignum's, x86_64's
+rejection table through the `const fn` that builds it; `Rind/S2nMlDsa.lean`
+transliterates their postconditions and bridges the NTTs' to FIPS 204's
+Algorithms 41 and 42, which `Rind/MlDsaNtt.lean` puts in closed form.
+Each operation's proof is written once, in the `Rind/X86_64/MlDsa*.lean`
+files below, over the names both targets' `MlDsaRoutines.lean` give their
+routines' specs and their NTT-domain order (`layout`, `nttPoly`), and
+`admin/prove` writes aarch64's copy of each, dropping x86_64's hypothesis
+`HasAvx2`, that the CPU has AVX2, so that each wrapper runs s2n-bignum's
+routine.
+
+`Rind/X86_64/MlDsaVerifyFips.lean` proves ML-DSA verification on each target
+for each parameter set: `verify_mu_44`, `verify_mu_65`, and `verify_mu_87`
+show `mid::mldsa::verify_internal`, given `μ`, accepts exactly when the public
+key and signature have their encoded lengths and VG's `verifyMu` (Algorithm
+8 from `μ` on) returns `some true`; `verify_internal_44`, `_65`, and `_87`
+state the same against `verifyInternal`, for `μ` computed from the public
+key and the formatted message. Each holds for any bounds within which VG's
+`ExpandA` and `SampleInBall` finish, since rind's rejection loops read
+SHAKE's unbounded output, and takes as hypotheses that the CPU runs the
+SHA-3 routines (`RunsSha3`), that `ReuseCache::get_or_build` returns nothing
+or what its builder returns (`Kept`), and that `Mcdt::enter`, which sets the
+MXCSR mitigation on x86_64 and does nothing on aarch64, returns. Beneath
+them, for any parameter set whose constants meet their hypotheses,
+`Rind/X86_64/MlDsaVerify.lean` proves
+`verify_internal`, `verify_expanded`, and `expand_public`;
+`MlDsaExpand.lean` `ExpandA` (Algorithm 32), over `Rind/MlDsaSample.lean`'s
+closed form of `RejNTTPoly`; `MlDsaPack.lean` `pkDecode`'s `t1` and
+`sigDecode`'s `z`, over `Rind/MlDsaCoding.lean`'s bitwise packings;
+`MlDsaHints.lean` `HintBitUnpack`, over `Rind/MlDsaHints.lean`'s closed form;
+`MlDsaW1.lean` `UseHint` and `w1Encode`; and `MlDsaBall.lean`
+`SampleInBall`.
+
+`Rind/X86_64/MlDsaApi.lean` proves the signature API above them:
+`verify_44`, `verify_65`, and `verify_87` show `rind::ml_dsa::PublicKey::verify`
+of a key holding its bytes and `tr = H(pk, 64)`, which `new_spec` shows
+`PublicKey::new` returns for an encoding of the parameter set's length, is
+FIPS 204's `ML-DSA.Verify` (Algorithm 3): it accepts exactly when the
+context has at most 255 bytes (`formatMessage`), the signature its length,
+and `verifyInternal` of the formatted message accepts. Aeneas cannot
+translate a parameter set's `Params` impl, so each theorem takes it as an
+argument that `IsSet` and `IsImpl` describe, a hand model of the `params!`
+macro and of the arrays' `ByteArray` impl, which the file quotes and
+`admin/prove` checks are unchanged; each also takes as hypotheses that
+`ReuseCache::new` and the entry guard return.
+
+`Rind/X86_64/MlDsaKeygen.lean` proves ML-DSA key generation:
+`keygen_44`, `keygen_65`, and `keygen_87` show `mid::mldsa::keygen` writes
+exactly the public and private keys VG's `keyGenInternal` (Algorithm 6)
+returns for the seed `ξ`, for any bounds within which its `ExpandA` and
+`ExpandS` finish, taking `RunsSha3`, `Mcdt::enter` returning, and `IsSet` as
+hypotheses. Beneath them, `keygen_spec` holds for any parameter set whose
+constants meet its hypotheses, over `MlDsaExpandS.lean` `ExpandS` (Algorithm
+33), over `Rind/MlDsaSample.lean`'s closed form of `RejBoundedPoly`;
+`MlDsaKeyPack.lean` `BitPack` of `s₁`, `s₂`, and `t₀`, `SimpleBitPack` of
+`t₁`, and `Power2Round` (Algorithm 35); and `MlDsaComputeT.lean`
+`t = NTT⁻¹(Â ∘ NTT(s₁)) + s₂`.
+
+`Rind/X86_64/MlDsaKeyPair.lean` proves the key pair API above `keygen`:
+`from_seed_44`, `from_seed_65`, and `from_seed_87` show
+`rind::ml_dsa::KeyPair::from_seed` of a 32-byte seed `ξ` keeps `ξ` and the
+private key `keyGenInternal` returns, a public key holding its public key
+and `tr = H(pk, 64)`, as `MlDsaApi`'s `verify_*` take it, and the expanded
+polynomials `MlDsaSignApi`'s `sign_*` read (`Holds`), and refuses a seed of
+another length; `generate_44`, `generate_65`, and `generate_87` show
+`KeyPair::generate` is the same of the 32 bytes the system random source
+draws (`ML-DSA.KeyGen`, Algorithm 1), and refuses a failed draw. Each takes
+`IsKeygen`, the hand model of the `params!` macro's `keygen` that `MlDsaApi`
+quotes, as a hypothesis. `from_seed_44_returns` through `generate_87_returns`
+assume no bounds: whenever `from_seed` or `generate` returns a key pair, some
+bounds make `keyGenInternal` return its keys, so rind returns no key pair that
+FIPS 204's unbounded loops would not. They rest on `keygen_diverges`: `keygen`
+does not return when no bounds let `ExpandA` and `ExpandS` finish, from each
+sampler's own such lemma, proved by fixpoint induction (`dspec_induction`).
+
+`Rind/X86_64/MlDsaSignFips.lean` proves ML-DSA signing:
+`sign_mu_44`, `sign_mu_65`, and `sign_mu_87` show `mid::mldsa::sign_internal`,
+given `μ` and `rnd`, succeeds and writes exactly the signature VG's `signMu`
+(Algorithm 7 from `μ` on) returns, for a private key whose expanded
+polynomials `keygen` stored (`Holds`: `Â`, and `ŝ₁`, `ŝ₂`, and `t̂₀` in the
+NTT routines' domain), for any bounds within which its `ExpandA`,
+`SampleInBall`, and signing loop finish, the last within `κ`'s 16 bits. As
+for key generation, this says nothing about termination.
+`sign_mu_44_returns` through `sign_mu_87_returns` assume bounds only for
+`ExpandA`: whenever `sign_internal` returns `Ok`, some bounds with the same
+`ExpandA` bound make `signMu` return its signature. An attempt whose
+`SampleInBall` finishes within no bound does not return (`attempt_diverges`),
+and `SampleInBall` returns the same within any larger bound, so one bound
+serves every attempt the loop ran. Beneath them,
+`MlDsaSign.lean` proves one iteration of the signing loop: `w` row by row,
+`Decompose`, `w1Encode`, and `c̃`; `z = y + c s₁` and its norm check;
+`w₀ - c s₂` and its check, which `Rind/MlDsaSigning.lean` shows are
+Algorithm 7's `LowBits(w - c s₂)` and its check; the hints, with
+`HintBitPack` and the `ω` check; and the signature's layout, `sigEncode`.
+`MlDsaMask.lean` proves `ExpandMask` (Algorithm 34) and `MlDsaPackZ.lean`
+`BitPack` of `z`. `Rind/X86_64/MlDsaSignApi.lean` proves the API above
+them: `sign_44`, `sign_65`, and `sign_87` show `rind::ml_dsa::KeyPair::sign`
+of a key pair holding what `sign_internal` reads of its private key (`Signs`),
+as `from_seed`, `generate`, and loading an expanded private key leave it, is
+FIPS 204's hedged `ML-DSA.Sign` (Algorithm 2). It refuses a context over 255
+bytes, then a failed draw of `rnd` from the system random source, and
+otherwise returns `signInternal` of the formatted message and `rnd`. The draw
+is a hypothesis, and `IsSign` is the hand model of the `params!` macro's
+`sign`. `sign_44_returns`, `sign_65_returns`, and `sign_87_returns` show that
+whenever `KeyPair::sign` returns a signature, the draw succeeded, the context
+formats to `M′`, and some bounds make `signInternal` of `M′` and `rnd` return
+it, for a key pair whose `ExpandA` finishes within the bounds it holds `Signs`
+for, as one from `from_seed` or `generate` does (`keyGen_expandA`), and one
+`from_secret_key` loads (`from_secret_key_*_returns`).
+
+`Rind/X86_64/MlDsaLoad.lean` proves loading an expanded private key:
+`from_secret_key_44`, `from_secret_key_65`, and `from_secret_key_87`
+show `mid::mldsa::KeyPair::from_secret_key` refuses a key of the wrong length
+and one that fails mldsa-native's `mld_sign_pk_from_sk` checks (`SkValid`:
+`skDecode`'s `s₁` and `s₂` within `η`, and its `t₀` and `tr` those
+`t = NTT⁻¹(Â ∘ NTT(s₁)) + s₂` and the public key `pkEncode(ρ, t₁)` give),
+and otherwise keeps it with the expanded polynomials `Holds` describes,
+which `sign_*` take, and returns that public key, for any bounds within
+which `ExpandA(ρ)` finishes. `from_secret_key_44_returns` through
+`from_secret_key_87_returns` assume no bounds: whenever `from_secret_key`
+returns, it refused a key of the wrong length or some bounds within which
+`ExpandA(ρ)` finishes give what it returned, as `public_key_from_secret` does
+not return when none do (`public_key_from_secret_diverges`). `keyGen_loads`
+shows every private key `keyGenInternal` writes passes the checks and gives
+back its public key.
+Beneath them, `public_key_from_secret_spec` holds for any parameter set whose
+constants meet its hypotheses, over `unpack_eta_spec`, `BitUnpack(·, η, η)`
+(Algorithm 19). `IsLoad` is the hand model of the `params!` macro's
+`public_key_from_secret`.
 A pin that changes the
 ChaCha20 or PBKDF2 specs, or VG's SHAKE128 or SHAKE256, needs no review
 of them: what rests on ChaCha20's is stated over `Rind/Spec.lean`, and

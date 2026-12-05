@@ -250,21 +250,61 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 - **Reported:** no.
 - **Goes when:** Aeneas translates built-in auto-trait impls, as unit instances; the proofs may then start from the impls.
 
+### Aeneas names a generic function item's impl after its type parameter
+
+- **Breaks:** passing a generic tuple struct's constructor or a generic method as a function, as `.map(Self)` in `high::signature::ml_dsa::PublicKey::new`, `.map(Self::from_parts)` in `KeyPair::generate`, and `.map(Signature)` in `KeyPair::sign` did, makes Aeneas name the function item's `FnOnce` impl `P.Insts.CoreOpsFunctionFnOnce…` after the type parameter `P`, so inside any definition generic over `P`, Lean reads the name as field notation on `P` and fails with `Invalid field notation`.
+- **Reproduce:** write `mldsa::PublicKey::from_bytes(bytes).map(Self)` back in `PublicKey::new` and run `admin/prove lean`: `Aarch64/Funs.lean` and `X86_64/Funs.lean` fail.
+- **Workaround:** `PublicKey::new` and `KeyPair::sign` apply the constructor directly, `Ok(Self(…?))`, and `KeyPair::generate` calls `Self::from_parts` on the value `?` unwraps.
+- **Reported:** no.
+- **Goes when:** Aeneas names the impl after the function item.
+
+### Aeneas cannot translate `<[T]>::first_chunk` passed as a function
+
+- **Breaks:** passing `<[T]>::first_chunk`, which returns an array borrowed inside an `Option`, as a function, as `.and_then(<[u8]>::first_chunk)` in `mid::mldsa::tr_of` did, stops Aeneas with `Unimplemented` building that signature's region hierarchy (`RegionsHierarchy.ml`). A direct call translates, and `proofs/Rind/Core.lean` models it.
+- **Reproduce:** write `tr_of` back as `sk.get(2 * SEED_LEN..).and_then(<[u8]>::first_chunk)`, returning `&[u8; TR_LEN]`, and run `admin/prove lean`.
+- **Workaround:** `tr_of` copies `tr` into an array it returns, and `mldsa::KeyPair::tr` returns that copy.
+- **Reported:** no.
+- **Goes when:** Aeneas translates a borrowing function passed as a value.
+
+### Aeneas names a generic function alike for shared and mutable borrows
+
+- **Breaks:** Aeneas gives a generic standard-library function one Lean name for every type it is called at, but a call that returns a mutable borrow takes a write-back that one returning a shared borrow lacks, so no one model types both. `mid::mldsa::Polys::polys` called `Option::unwrap_or_default` on an `Option<&[Poly]>` and `Polys::polys_mut` on an `Option<&mut [Poly]>`, and Lean rejects one or the other.
+- **Reproduce:** write `self.0.as_deref().unwrap_or_default()` back in `Polys::polys` and run `admin/prove lean`: `Aarch64/Funs.lean` and `X86_64/Funs.lean` fail.
+- **Workaround:** `Polys::polys` matches on the `Option`, and `proofs/Rind/Core.lean` models `unwrap_or_default` of a mutable borrow alone.
+- **Reported:** no.
+- **Goes when:** Aeneas names a function's shared and mutable instances apart.
+
 ### Aeneas's Lean resolves a Rust item named `Array` to itself
 
 - **Breaks:** Aeneas writes Lean's `Array` unqualified, so inside the namespace of a Rust item named `Array`, such as ML-KEM's trait was in `mid::mlkem`, every array type in that module's declarations names the trait instead, and Lean rejects them.
 - **Reproduce:** rename `mid::mlkem::FixedArray` back to `Array` and run `admin/prove lean`: `Rind/X86_64/Types.lean` fails with `Application type mismatch` at `mid.mlkem.Vector`.
-- **Workaround:** the trait is named `FixedArray`. It is private to rind, so the name costs no API.
+- **Workaround:** the trait is named `FixedArray`, and `mid::util`'s byte arrays' trait, which ML-DSA's `Params` brings into the translation, `ByteArray`. Neither is nameable outside rind, so the names cost no API.
 - **Reported:** no.
 - **Goes when:** Aeneas qualifies the names it emits, as `Aeneas.Std.Array`.
 
-### Aeneas emits a duplicate `markerCopyInst` field
+### Aeneas emits duplicate trait-clause fields
 
-- **Breaks:** Aeneas names both of `ZeroablePrimitive`'s `Copy` clauses, which `NonZeroU32::get` brings in, `markerCopyInst`, and Lean refuses the duplicate field.
-- **Reproduce:** `admin/prove lean`'s KDF translation without the rename fails in `Kdf/Types.lean`.
-- **Workaround:** `admin/prove` renames the second to `markerCopyInst1` with `sed`.
+- **Breaks:** Aeneas names a trait's clauses on the same non-generic trait alike: both of `ZeroablePrimitive`'s `Copy` clauses, which `NonZeroU32::get` brings in, `markerCopyInst`, and all three of ML-DSA's `Params` bounds on its encodings, `type PublicKey: ByteArray` and its siblings, `utilByteArrayInst`. Lean refuses the duplicate fields.
+- **Reproduce:** `admin/prove lean` without the renames fails in `Kdf/Types.lean`, and in `X86_64/Types.lean` and `Aarch64/Types.lean`.
+- **Workaround:** `admin/prove` renames the second `markerCopyInst` to `markerCopyInst1`, and each `utilByteArrayInst` after its type, as `utilByteArrayPublicKeyInst`, with `sed`. The translation still names each ML-DSA bound it reads `utilByteArrayInst`, which `FunsExternal` defines by the array's type, as Rust picks the bound: the translation takes the three types as distinct variables, so each use matches exactly one. Lean must learn an array's type before the translation branches on a value computed after it, or it reports the bound's instance problem stuck, so `mldsa::KeyPair::from_secret_key` builds its public key, and reads `tr` from its private key, before it checks the key.
 - **Reported:** [AeneasVerif/aeneas#1051](https://github.com/AeneasVerif/aeneas/issues/1051), also reported as [#1245](https://github.com/AeneasVerif/aeneas/issues/1245); the open [#1142](https://github.com/AeneasVerif/aeneas/pull/1142) would fix both.
 - **Goes when:** Aeneas names the clauses apart.
+
+### Aeneas types a comparison by its use
+
+- **Breaks:** Aeneas writes a comparison as Lean's `Prop`, which Lean turns into a `Bool` where the argument it fills is one; passed to a generic function, such as `low::ct::into_public`, it stays a `Prop`, and Lean cannot branch on the result: ``failed to synthesize `Decidable b` ``.
+- **Reproduce:** write `low::ct::into_public(lo < bound)` in `low::generic::mldsa_poly::rej_eta` and run `admin/prove lean`: `Aarch64/Funs.lean` fails.
+- **Workaround:** `rej_eta` compares in `below`, which returns a `bool`.
+- **Reported:** no.
+- **Goes when:** Aeneas writes comparisons as `decide`.
+
+### Aeneas types an infallible trait-default constant as pure
+
+- **Breaks:** Aeneas gives a trait's default constant whose body cannot fail a pure type, but writes its body, which reads the trait's other constants, as a `do` block, which Lean refuses: ``invalid `do` notation``. ML-DSA's `Params::ETA_PACKED`, as `if Self::ETA == 2 { 96 } else { 128 }`, was one.
+- **Reproduce:** restore that body and run `admin/prove lean`: `Aarch64/Funs.lean` fails at `Params.ETA_PACKED.default`.
+- **Workaround:** `ETA_PACKED` multiplies, which can overflow, so Aeneas types it as fallible.
+- **Reported:** no.
+- **Goes when:** Aeneas types such a constant as `Result`, or writes its body without `do`.
 
 ### Aeneas declares a generic impl's parameter at any universe
 
@@ -305,12 +345,12 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 - **Reported:** no; [leanprover/lean4#16811](https://github.com/leanprover/lean4/issues/16811), `.olean` bytes that depend on the checkout's path, may be this, unconfirmed.
 - **Goes when:** Lean writes the same `.olean` for the same inputs, or Lake hashes an importer over its imports' inputs.
 
-### s2n-bignum's ML-DSA multiply-accumulate theorems assume disjoint inputs
+### s2n-bignum's ML-DSA pointwise multiplication theorems assume disjoint inputs
 
-- **Breaks:** s2n-bignum's `MLDSA_POINTWISE_ACC_L4_CORRECT`, `MLDSA_POINTWISE_ACC_L5_CORRECT`, and `MLDSA_POINTWISE_ACC_L7_CORRECT`, on x86_64 and aarch64, and every theorem built on them, assume the two input rows do not overlap. The Rust wrappers borrow both as shared references, which may alias, so under [the composition rule](/quest/m4/verified/README.md#composition-rule) rind's Lean axioms cannot restate them. The routines only read both inputs.
-- **Workaround:** `proofs/hol-light/x86_64/` and `proofs/hol-light/aarch64/` hold rind's own `mldsa_pointwise_acc_l4.ml`, `mldsa_pointwise_acc_l5.ml`, and `mldsa_pointwise_acc_l7.ml`, upstream's correctness proofs without that hypothesis, on rind's bytes, which `admin/prove hol-light` checks; upstream's tactic proves them unchanged but for the two steps x86_64's blocks add. The `_SAFE` theorems ALGORITHMS.md cites for the routines' constant time keep the hypothesis, which ALGORITHMS.md notes.
+- **Breaks:** s2n-bignum's `MLDSA_POINTWISE_ACC_L4_CORRECT`, `MLDSA_POINTWISE_ACC_L5_CORRECT`, and `MLDSA_POINTWISE_ACC_L7_CORRECT`, on x86_64 and aarch64, x86_64's `MLDSA_POINTWISE_CORRECT`, and every theorem built on them, assume the two input rows or polynomials do not overlap. The Rust wrappers borrow both as shared references, which may alias, so under [the composition rule](/quest/m4/verified/README.md#composition-rule) rind's Lean axioms cannot restate them. The routines only read both inputs.
+- **Workaround:** `proofs/hol-light/x86_64/` and `proofs/hol-light/aarch64/` hold rind's own `mldsa_pointwise_acc_l4.ml`, `mldsa_pointwise_acc_l5.ml`, and `mldsa_pointwise_acc_l7.ml`, and `proofs/hol-light/x86_64/` its own `mldsa_pointwise.ml`, upstream's correctness proofs without that hypothesis, on rind's bytes, which `admin/prove hol-light` checks; upstream's tactic proves them unchanged but for the two steps x86_64's blocks add. The `_SAFE` theorems ALGORITHMS.md cites for the routines' constant time keep the hypothesis, which ALGORITHMS.md notes.
 - **Reported:** no; the maintainer chose not to post a patch ([kixel-ai/rind#1449](https://github.com/kixel-ai/rind/pull/1449)).
-- **Goes when:** s2n-bignum drops the hypothesis and the fork's base moves past it, so the axioms can restate upstream's theorems, as they do the other routines', the six proofs leave each target's HOL Light job, and ALGORITHMS.md's note goes.
+- **Goes when:** s2n-bignum drops the hypothesis and the fork's base moves past it, so the axioms can restate upstream's theorems, as they do the other routines', the seven proofs leave each target's HOL Light job, and ALGORITHMS.md's note goes.
 
 ## Emulators
 

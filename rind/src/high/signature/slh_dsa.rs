@@ -17,7 +17,7 @@ use crate::mid::slhdsa::{
     SlhDsaSha2_256f, SlhDsaSha2_256s, SlhDsaShake128f, SlhDsaShake128s, SlhDsaShake192f,
     SlhDsaShake192s, SlhDsaShake256f, SlhDsaShake256s,
 };
-use crate::mid::util::Array;
+use crate::mid::util::ByteArray;
 
 /// Pure SLH-DSA's message prefix with the empty context, as X.509 signs:
 /// `0 || len(context)`.

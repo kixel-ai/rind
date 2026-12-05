@@ -241,6 +241,7 @@ def main():
                 sys.exit("error: proofs/README.md's TCB & Axiom Ledger is stale; run `admin/ledger fix`")
             if f"]({LINK})" not in AUDIT.read_text():
                 sys.exit(f"error: AUDIT.md does not link {LINK}")
+            subprocess.run([ROOT / "admin/prove", "quotes"], check=True)
         case ["fix"]:
             PAGE.write_text(replace(PAGE.read_text(), render()))
         case _:
