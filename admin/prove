@@ -2251,9 +2251,9 @@ to_lean() {
 # its `aead::Key` cipher impl down to the bitsliced AES and integer GHASH a
 # CPU with neither NEON nor the crypto extension runs and the wrappers around
 # aws-lc's crypto-extension AES and GHASH routines, which
-# `Rind/Armv7/AesHw.lean` and `GhashV8.lean` state, and ChaCha20-Poly1305
-# and XChaCha20-Poly1305, from their cipher impl and `mid::xchacha20poly1305`,
-# through HACL*'s HChaCha20 and `low::generic::chacha20poly1305` to the same
+# `Rind/Armv7/AesHw.lean` and `GhashV8.lean` state, and ChaCha20-Poly1305,
+# from its cipher impl, and XChaCha20-Poly1305, from `mid::xchacha20poly1305`
+# and HACL*'s HChaCha20, through `low::generic::chacha20poly1305` to the same
 # ChaCha20 wrappers, the NEON Poly1305 wrappers around the assembly calls
 # `Rind/Armv7/Poly1305Mac.lean` takes as contracts, and rind's copy of HACL*'s
 # streaming Poly1305 in `low::portable::mac_poly1305`; the agreement API,
