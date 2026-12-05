@@ -2591,8 +2591,7 @@ and `aes_gcm_clone_spec` takes that its clone keeps the invariant
 (`VgCellClones`), facts about opaque functions no axiom pin shows.
 `Rind/Aarch64/VgAesGcmCt.lean` restates VG's constant-time theorems of the
 three routines, which no theorem about rind's wrappers uses yet;
-`admin/ctgrind`'s suppression for VG's open, limited to calls through rind's
-wrapper, hides every secret-dependent branch report inside it, and
+`admin/ctgrind`'s suppression for VG's open hides every secret-dependent branch report inside it, and
 `ct_qemu_aes_gcm_vg` compares its traces under different secrets for each
 authentication outcome. `composed`, rind's AES-CTR and
 then GHASH over each 128-byte chunk, which AES-192 ran there before and runs
