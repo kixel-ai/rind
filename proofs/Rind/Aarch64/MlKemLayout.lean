@@ -30,10 +30,6 @@ def NoVgKeyPair : Prop := low.generic.mlkem768_vg.KeyPair.check = ok none
 
 theorem noVgKeyPair : NoVgKeyPair := rfl
 
-/-- The ranks whose matrix `sample_ntt` samples four polynomials at a time,
-which its proof covers: every rank, since aarch64 has no eight-way sampler. -/
-def SampleRank (k : ℕ) : Prop := k = 2 ∨ k = 3 ∨ k = 4
-
 /-- The NTT-domain coefficient memory slot `p` holds: FIPS 203's own order. -/
 def lay (p : ℕ) : ℕ := p
 

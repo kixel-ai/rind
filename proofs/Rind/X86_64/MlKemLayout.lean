@@ -28,10 +28,10 @@ def Simd : Prop := HasAvx2
 their CPU check finds no token. -/
 def NoVgKeyPair : Prop := low.x86_64.mlkem768_vg.KeyPair.check = ok none
 
-/-- The ranks whose matrix `sample_ntt` samples four polynomials at a time,
-which its proof covers: ML-KEM-1024's rank 4 runs the eight-way sampler
-here, which `Rind.X86_64.MlKemSample8x` proves. -/
-def SampleRank (k : ℕ) : Prop := k = 2 ∨ k = 3
+/-- The CPU probe for AVX-512 answers, as `sample_ntt` asks it for a rank-4
+matrix: the eight-way sampler runs where it finds the features, and the
+four-way one on each half where it does not. -/
+def Probes8x (k : ℕ) : Prop := k = 4 → ∃ o, low.x86_64.cpu.HaveAvx512ForMlKem.check = ok o
 
 /-- The NTT-domain coefficient memory slot `p` holds, in the AVX2 layout: a
 map from slots to FIPS 203's indices, not the reverse. -/
