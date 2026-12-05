@@ -51,10 +51,9 @@
 # do. `lean` given Lean modules, such as `admin/prove lean
 # Rind.X86_64.AesGcm`, builds only those and what they import, translating
 # the targets selected by their architecture and running their translation
-# checks. It skips the whole-run checks, such as the intrinsic vectors,
-# `rind_isa`, and `dalek`, computes no key, and saves no Lake outputs:
-# a fast loop for editing a proof, never a
-# pass of `lean`. `session` checks
+# checks. Copy guards run only for their selected architectures. Scoped
+# builds skip Rust quotation checks, intrinsic vectors, `rind_isa`, and
+# `dalek`. They compute no key and save no Lake outputs. `session` checks
 # nothing: it starts a HOL Light session for developing the proofs of `arch`,
 # `x86_64`, `aarch64`, or `armv7`, which `session` below describes. Run it in the flake's
 # `prove` dev shell: `nix develop .#prove --command admin/prove`, or for the

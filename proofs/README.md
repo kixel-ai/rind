@@ -17,8 +17,9 @@ push to main that changes rind's source or these files. A failure gates no
 merge; it alerts, and a release publishes only once these proofs passed on
 the code it releases. While editing a proof, `admin/prove lean
 Rind.X86_64.AesGcm` (any Lean modules) builds only those modules and what they
-import. It runs the translation checks for their architecture namespaces.
-Use bare `admin/prove lean` for the full suite and its CI key.
+import. It runs the translation and copy checks for the selected architectures.
+Use bare `admin/prove lean` for the full suite, including Rust quotation checks
+and fresh kernel replay.
 
 `lakefile.toml` turns on Lake's artifact cache, which lives in the Lean
 toolchain's directory under `~/.elan` and every checkout of a user shares, so

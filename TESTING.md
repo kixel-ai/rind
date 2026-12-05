@@ -475,10 +475,11 @@ not run on macOS.
 
 On any host, `admin/prove lean Rind.X86_64.AesGcm` (any Lean modules) builds
 only those modules and what they import. It regenerates and checks the
-translations selected by the modules' architecture namespaces. Standalone
-models such as `Rind.Aarch64.NeonVectors` need no translation. A bare
-`admin/prove lean` runs the whole proof suite, including fresh kernel replay,
-and computes the key CI uses.
+translations selected by the modules' architecture namespaces.
+`Rind.X86_64.Simd`, `Rind.Aarch64.Neon`, and `Rind.Aarch64.NeonVectors`
+select no translations. Copy guards run only for selected architectures.
+Use bare `admin/prove lean` for Rust quotation checks, fresh kernel replay,
+and the rest of the proof suite.
 
 ## Scheduled workflows
 
