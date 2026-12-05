@@ -40,13 +40,3 @@ On 2026-12-03, direct Lean 4.35.0 builds with compiled imports and profiling dis
 | `Sqrx8xSetup` | 8.46 |
 | `Sqrx8xShiftBlocks` | 29.27 |
 | `Sqrx8xTriChunks` | 15.44 |
-
-## Waiting
-
-- Maintainer: How should the remaining proof optimization be sequenced with the [Lean module conversion](https://github.com/kixel-ai/rind/pull/1503)? Loading the imports alone for `Sqrx8xSetup` took 4.35 CPU seconds in one control, against 4.23 seconds for the entire file. The conversion changes these imports and also touches the portable Montgomery proofs.
-  - Optimize on the converted modules (Recommended) - keep the full-file targets and current baselines, then profile the remaining symbolic execution and portable proofs with the new imports.
-  - Restructure the proofs on the current import graph - pursue the same targets immediately and reconcile the overlapping changes with the conversion.
-
-## Related
-
-- [Every Lean file in rind's proofs is a module](/quest/m2/lean-modules.md) - the other lever on the same build

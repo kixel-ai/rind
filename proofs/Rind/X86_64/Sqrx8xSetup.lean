@@ -1,4 +1,6 @@
-import Rind.X86_64.Sqrx8xOuter
+module
+public import Rind.X86_64.Sqrx8xOuter
+@[expose] public section
 
 /-! # bn_sqrx8x_internal's setup
 

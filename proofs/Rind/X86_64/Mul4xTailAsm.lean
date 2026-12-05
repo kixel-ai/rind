@@ -1,4 +1,6 @@
-import Rind.X86_64.Mul4xRun
+module
+public import Rind.X86_64.Mul4xRun
+@[expose] public section
 
 /-! # bn_mul4x_mont's last blocks
 
