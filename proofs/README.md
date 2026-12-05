@@ -1252,6 +1252,29 @@ none, do not.
   no memory. `Rind/Poly1305Limbs.lean`'s `reduce_block` is that step as
   numbers, which the x86_64 and aarch64 proofs share.
 
+- `Rind/X86_64/ChaCha20Poly1305Lanes.lean` and `ChaCha20Poly1305Rounds.lean`:
+  the second part, ChaCha20's rounds. `generate` names the halves of a
+  double round wherever the programs run them on blocks one at a time, with
+  their registers as parameters: `colSse` and `diagSse` on one block's rows
+  in four `xmm` registers, and `colAvx2` and `diagAvx2` on two blocks', one
+  in each 128-bit lane of four `ymm` registers. The main loops' rounds on
+  four blocks, which interleave their blocks and Poly1305 an instruction at
+  a time, stay unnamed. `ChaCha20Poly1305Lanes` states the quarter round on
+  four rows as VG's `paddd`, `pxor`, `pshufb`, `pslld`, and `psrld` compute
+  it (`qrV`), the masks and the shift pairs rotating each 32-bit word
+  (`rotV`), and proves that a half then the rows turned by `palignr`
+  (`colV`, `diagV`) is RFC 8439's column or diagonal round (`colV_rows`,
+  `diagV_rows`). `ChaCha20Poly1305Rounds` runs each half once on VG's model,
+  for any five distinct registers (`colSse_eq` to `diagAvx2_eq`), so a block
+  of rounds runs by rewriting with them, and proves the short paths' loops,
+  ten double rounds on three blocks with SSE4.1 and on four or six with
+  AVX2, as seal and open take their first 128, 192, and 320 bytes
+  (`upTo128Rounds_loop`, `upTo192Rounds_loop`, `upTo320Rounds_loop`): each
+  leaves `innerBlock^[10]` of every block in its rows (`rows_*_iter`) and
+  changes no other register but `r10` and the scratch. They assume the
+  constants' `pshufb` masks readable at their addresses (`Masks`,
+  `MasksY`), which the whole program's proof will discharge from the static.
+
 ## curve25519-dalek's proofs
 
 [Beneficial AI Foundation](https://github.com/Beneficial-AI-Foundation/curve25519-dalek-fork)
