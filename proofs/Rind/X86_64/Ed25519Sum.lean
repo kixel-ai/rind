@@ -7,10 +7,11 @@ open Aeneas Aeneas.Std Result rind.spec curve25519 rind.spec.ristretto255
 
 `public_mul_sum_spec` proves that `mid::edwards25519`'s `Point::public_mul_sum`
 returns each point times its scalar, summed, whatever the batch, through
-`mid::sum_passes`'s passes, which `Rind.SumPasses` models: a pass of one or
-two terms runs the paired multiplication, `public_msm`, which
-`Msm.msm_spec` covers, and a longer one the shared-doubling sum, which
-`Msm.sum_spec` covers. `ristretto_mul_sum_spec` proves the same of
+`mid::sum_passes`'s passes, which `Rind.SumPasses` models: a whole input of
+one or two terms runs the paired multiplication, `public_msm`, which
+`Msm.msm_spec` covers, and every pass of a longer one, even a last pass of
+the carry and one term, the shared-doubling sum, which `Msm.sum_spec`
+covers. `ristretto_mul_sum_spec` proves the same of
 ristretto255's `Element::public_mul_sum`, whose elements are Edwards points.
 
 `admin/prove` writes the aarch64 copy by renaming the target and dropping

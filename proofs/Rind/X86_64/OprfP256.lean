@@ -1245,12 +1245,12 @@ def RandomPost (res : core.result.Result mid.p256.Scalar error.Error) : Prop :=
 /-- `Scalar::random_from`'s reading of a draw: its buffer's bytes, big-endian. -/
 def drawNat (out : Slice U8) : Nat := beNat ((Std.Array.repeat 32#usize 0#u8).from_slice out).val
 
-/-- What `Scalar::random_from` returns with `n` draws left from a source in
+/-- What `Scalar::random_from` returns with `k` draws left from a source in
 state `rng` whose fill of its zeroed buffer is `draw`: the first draw whose
 bytes, read big-endian, are from 1 to n - 1, as `Oprf.FirstDraw` says. -/
-def RandomFrom {T : Type} (draw : T → core.result.Result Unit error.Error × T × Slice U8) (n : Nat)
+def RandomFrom {T : Type} (draw : T → core.result.Result Unit error.Error × T × Slice U8) (k : Nat)
     (rng : T) (res : core.result.Result mid.p256.Scalar error.Error) : Prop :=
-  Oprf.FirstDraw draw drawNat (fun b => 0 < b ∧ b < n256) (fun b res => ∃ s, res = .Ok s ∧ SRep b s) n rng res
+  Oprf.FirstDraw draw drawNat (fun b => 0 < b ∧ b < n256) (fun b res => ∃ s, res = .Ok s ∧ SRep b s) k rng res
 
 /-- `Scalar::random_from`'s loop, from a source whose fill of its zeroed buffer
 is `draw`: each draw is the source's next, so a retry's bytes are fresh. -/

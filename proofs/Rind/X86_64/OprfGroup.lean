@@ -1674,6 +1674,35 @@ theorem verifiable_state_new_spec (L : Lawful inst S) (input : Slice U8) (blind 
     simp [core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
 
+/-- `of_suite`, for blinds all of the suite. -/
+theorem of_suite_spec
+    (pk : high.oprf.Pick high.oprf.voprf.BlindInner (high.oprf.voprf.VerifiableState G H Sc E))
+    (blinds : Slice high.oprf.voprf.Blind) (states : List (high.oprf.voprf.VerifiableState G H Sc E))
+    (hpick : List.Forall₂ (fun bl st => pk.pick bl = ok (some st)) blinds.val states) :
+    high.oprf.voprf.of_suite inst pk blinds ⦃ b => b = true ⦄ := by
+  unfold high.oprf.voprf.of_suite
+  simp only [SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter, bind_ok]
+  unfold high.oprf.voprf.of_suite_loop
+  apply loop.spec_decr_nat (fun it => blinds.val.length - it.i)
+    (fun it => it.slice = blinds ∧ it.i ≤ blinds.val.length)
+  · rintro it ⟨hs, hil⟩
+    subst hs
+    unfold high.oprf.voprf.of_suite_loop.body
+    by_cases hlt : it.i < it.slice.val.length
+    · rw [slice_next_some it hlt]
+      simp only [bind_ok]
+      have hp := (List.forall₂_iff_get.mp hpick).2 it.i hlt (by have := hpick.length_eq; omega)
+      simp only [List.get_eq_getElem] at hp
+      simp only [uncurry_apply_pair]
+      rw [hp]
+      have hsi : it.i < states.length := by have := hpick.length_eq; omega
+      have hn : core.option.Option.is_none (some states[it.i]) = false := rfl
+      simp only [bind_ok, hn, Bool.false_eq_true, ↓reduceIte, WP.spec_ok]
+      exact ⟨⟨trivial, by omega⟩, by omega⟩
+    · rw [slice_next_none it (by omega)]
+      simp
+  · exact ⟨rfl, Nat.zero_le _⟩
+
 /-- `finalize_batch`'s first loop: each blind's blinded element and its
 encoding, for blinds all of the suite. -/
 theorem finalize_batch_loop0_spec (L : Lawful inst S)
@@ -1829,7 +1858,24 @@ theorem finalize_batch_spec (L : Lawful inst S)
       S.finalizeBatch B (reqs.map (·.1)) (reqs.map (·.2)) (chunks L.elementLen.val reqs.length evaluated.val) c s
     else none) = sp
   unfold high.oprf.voprf.finalize_batch
-  simp only [L.elementLen_ok, bind_ok]
+  step with of_suite_spec pk blinds states hpick as ⟨b, hb⟩
+  subst hb
+  simp only [↓reduceIte]
+  unfold high.oprf.voprf.MAX_BATCH
+  step as ⟨mb, hmb⟩
+  · rcases System.Platform.numBits_eq with h | h <;> simp [h]
+  have hmbv : mb.val = 65536 := by
+    rw [hmb, Usize.size_def, Usize.numBits_def]
+    rcases System.Platform.numBits_eq with h | h <;> simp [h]
+  by_cases hmax : 65536 < blinds.val.length
+  · have hnc : ¬(evaluated.length = reqs.length * L.elementLen.val ∧ reqs.length ≠ 0 ∧ reqs.length ≤ 65536 ∧
+        proof.length = 2 * L.scalarLen.val) := fun h => by omega
+    rw [ite_eq_right hnc] at hsp
+    subst hsp
+    have hgt : Slice.len blinds > mb := by scalar_tac
+    simp [hgt]
+  have hle : ¬(Slice.len blinds > mb) := by scalar_tac
+  simp only [hle, ↓reduceIte, L.elementLen_ok, bind_ok]
   have hmul := Usize.checked_mul_bv_spec (Slice.len blinds) L.elementLen
   by_cases hlen : evaluated.length = reqs.length * L.elementLen.val
   · have ho : Usize.checked_mul (Slice.len blinds) L.elementLen = some (Slice.len evaluated) := by
@@ -1856,11 +1902,6 @@ theorem finalize_batch_spec (L : Lawful inst S)
       (alloc.vec.Vec.with_capacity E (Slice.len blinds)) (alloc.vec.Vec.with_capacity U8 (Slice.len evaluated))
       (by simp [alloc.vec.Vec.with_capacity, alloc.vec.Vec.new])
       (by simp [alloc.vec.Vec.with_capacity, alloc.vec.Vec.new]) as ⟨bl1, bb1, hp1, hp2⟩
-    have hne : (alloc.vec.Vec.len bl1 != Slice.len blinds) = false := by
-      simp only [bne_eq_false_iff_eq]
-      apply UScalar.eq_of_val_eq
-      simp [alloc.vec.Vec.len, Slice.len_val, hp1, hsl]
-    simp only [hne, Bool.false_eq_true, ↓reduceIte]
     step with decode_batch_spec L evaluated as ⟨r1, hr1⟩
     have hdiv : evaluated.length / L.elementLen.val = reqs.length := by rw [hlen, Nat.mul_div_cancel _ hn0]
     rw [hdiv] at hr1

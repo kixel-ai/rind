@@ -353,6 +353,19 @@ impl<G: Group> VerifiableState<G> {
     }
 }
 
+/// Whether every blind is of `G`'s suite.
+fn of_suite<G: Group>(blinds: &[Blind]) -> bool
+where
+    BlindInner: Pick<VerifiableState<G>>,
+{
+    for blind in blinds {
+        if blind.0.pick().is_none() {
+            return false;
+        }
+    }
+    true
+}
+
 /// The batched `Finalize`, for blinds of `public`'s suite.
 fn finalize_batch<G: Group>(
     blinds: &[Blind],
@@ -363,9 +376,15 @@ fn finalize_batch<G: Group>(
 where
     BlindInner: Pick<VerifiableState<G>>,
 {
-    // Refuse a wrong count before allocating for the batch or paying a
+    // Refuse blinds of another suite, then a batch too long or a response of
+    // the wrong length, before allocating for the batch or paying a
     // decompression per element.
-    if blinds.len().checked_mul(G::ELEMENT_LEN) != Some(evaluated_elements.len()) {
+    if !of_suite::<G>(blinds) {
+        return Err(Error::Unsupported);
+    }
+    if blinds.len() > MAX_BATCH
+        || blinds.len().checked_mul(G::ELEMENT_LEN) != Some(evaluated_elements.len())
+    {
         return Err(Error::WrongLength);
     }
     let mut blinded = Vec::with_capacity(blinds.len());
@@ -376,9 +395,6 @@ where
             blinded.push(state.blinded);
             blinded_bytes.extend_from_slice(state.encoded.as_ref());
         }
-    }
-    if blinded.len() != blinds.len() {
-        return Err(Error::Unsupported);
     }
     let evaluated = decode_batch::<G>(evaluated_elements)?;
     verify::<G>(

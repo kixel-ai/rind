@@ -759,14 +759,14 @@ def RandomPost (res : core.result.Result mid.edwards25519.Scalar error.Error) : 
 little-endian, modulo L. -/
 def drawNat (out : Slice U8) : Nat := leNat ((Std.Array.repeat 64#usize 0#u8).from_slice out).val % n25519
 
-/-- What `Scalar::random_from` returns with `n` draws left from a source in
+/-- What `Scalar::random_from` returns with `k` draws left from a source in
 state `rng` whose fill of its zeroed buffer is `draw`: the first draw whose
 bytes, read little-endian, are not a multiple of L, reduced modulo L, as
 `Oprf.FirstDraw` says. -/
-def RandomFrom {T : Type} (draw : T → core.result.Result Unit error.Error × T × Slice U8) (n : Nat)
+def RandomFrom {T : Type} (draw : T → core.result.Result Unit error.Error × T × Slice U8) (k : Nat)
     (rng : T) (res : core.result.Result mid.edwards25519.Scalar error.Error) : Prop :=
   Oprf.FirstDraw draw drawNat (fun b => 0 < b ∧ b < n25519) (fun b res => ∃ s, res = .Ok s ∧ SRep b s)
-    n rng res
+    k rng res
 
 /-- `Scalar::random_from`'s loop, from a source whose fill of its zeroed buffer
 is `draw`: each draw is the source's next, so a retry's bytes are fresh. -/
