@@ -32,6 +32,30 @@
 //! same selection, with the module's Rust in place of its Xtensa `asm!`; it
 //! is for proofs, not for shipping.
 //!
+//! It sets `rind_poly1305_32` where the portable backend's Poly1305 runs
+//! 26-bit limbs in `u32`s (`low::generic::poly1305_32`): on each 32-bit core
+//! a board has timed it faster than HACL*'s there, the ESP32-S3 so far, and
+//! on a 64-bit target given `--cfg rind_limb="32"`, so ctgrind's 32-bit limb
+//! run checks it on x86_64. `--cfg rind_poly1305_32` forces it on another
+//! portable target, so `admin/ct-vartime` can scan a core that has not been
+//! timed; it is for testing, and refused on another backend.
+//!
+//! Where that Poly1305's 32x32->64-bit multiply ends early, is missing, or is
+//! a library call, it sets `rind_mul16`, so each limb product is built from
+//! 16-bit halves (`low::generic::mul16`): on `thumbv6m`, which has no
+//! `umull`, each half is one 32-bit `mul`, which its cores do in fixed time.
+//! ARMv4T and ARMv5TE end that `mul` early too, so `rind_mul16_top` also sets
+//! bit 31 of each half and the early-out takes its long path; so does a
+//! 32-bit ARM target whose triple names no version this script knows, such
+//! as a custom specification's, since the core behind it is unknown. On
+//! 32-bit RISC-V without the M extension or Zmmul, `rind_mul16_soft` builds
+//! each half with shifts and adds instead of a `__mulsi3` call. A RISC-V
+//! target with Zmmul but not `m` counts as having no multiplier, since
+//! stable `cfg(target_feature)` hides Zmmul (UPSTREAM.md, "Build scripts
+//! cannot see Zmmul or ARMv4T and ARMv5TE"): slower, never variable-time.
+//! `--cfg rind_mul16` forces the halves, so CI scans them on armv7; the top
+//! and soft cfgs follow the target even then.
+//!
 //! And it sets `rind_std` where the target has an operating system and
 //! `std`, the only places rind may use `std`: every target but those for
 //! bare metal (`target_os = "none"`), UEFI, and Linux without a libc, such
@@ -48,6 +72,10 @@ fn main() {
     println!(r#"cargo::rustc-check-cfg=cfg(rind_limb, values("32", "64"))"#);
     println!("cargo::rustc-check-cfg=cfg(rind_std)");
     println!("cargo::rustc-check-cfg=cfg(rind_sha256_iram)");
+    println!("cargo::rustc-check-cfg=cfg(rind_poly1305_32)");
+    println!("cargo::rustc-check-cfg=cfg(rind_mul16)");
+    println!("cargo::rustc-check-cfg=cfg(rind_mul16_top)");
+    println!("cargo::rustc-check-cfg=cfg(rind_mul16_soft)");
 
     let os = env::var("CARGO_CFG_TARGET_OS").expect("cargo sets the target os");
     let libc = env::var("CARGO_CFG_TARGET_ENV").is_ok_and(|e| !e.is_empty());
@@ -80,6 +108,83 @@ fn main() {
     if env::var_os("CARGO_CFG_RIND_LIMB").is_none() {
         let limb = if wide { 64 } else { 32 };
         println!(r#"cargo::rustc-cfg=rind_limb="{limb}""#);
+    }
+
+    let target = env::var("TARGET").expect("cargo sets the target");
+    let forced_poly1305_32 = env::var_os("CARGO_CFG_RIND_POLY1305_32").is_some();
+    assert!(
+        !forced_poly1305_32 || backend == "portable",
+        "--cfg rind_poly1305_32 is for the portable backend, not {backend}"
+    );
+    let width = env::var("CARGO_CFG_TARGET_POINTER_WIDTH").unwrap_or_default();
+    let limb32_forced = width == "64" && env::var("CARGO_CFG_RIND_LIMB").is_ok_and(|l| l == "32");
+    let timed = target.starts_with("xtensa-esp32s3-");
+    if backend == "portable" && !forced_poly1305_32 && (timed || limb32_forced) {
+        println!("cargo::rustc-cfg=rind_poly1305_32");
+    }
+
+    let half = poly1305_half(&arch, &target, &os, &enabled);
+    if half.is_some() && env::var_os("CARGO_CFG_RIND_MUL16").is_none() {
+        println!("cargo::rustc-cfg=rind_mul16");
+    }
+    if half == Some(Half::Top) {
+        println!("cargo::rustc-cfg=rind_mul16_top");
+    }
+    if half == Some(Half::Soft) {
+        println!("cargo::rustc-cfg=rind_mul16_soft");
+    }
+}
+
+/// How the 26-bit Poly1305 multiplies a 16-bit half, where it must not use a
+/// 32x32->64-bit product.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Half {
+    /// One 32-bit `mul`, which takes the same time for every operand.
+    Plain,
+    /// That `mul` with bit 31 set on both operands, so ARMv4T's and XScale's
+    /// early-out takes its long path.
+    Top,
+    /// Sixteen shifts and adds: the target has no multiply instruction.
+    Soft,
+}
+
+/// Which half the target needs, or none where a 32x32->64-bit product is one
+/// instruction that takes the same time for every operand.
+///
+/// ARMv7-M's Cortex-M3 ends `umull` early and ARMv8-M Baseline has none,
+/// but their triples take the `arm` backend (`armv7_or_later`), which this
+/// Poly1305 is not part of.
+fn poly1305_half(arch: &str, target: &str, os: &str, enabled: &dyn Fn(&str) -> bool) -> Option<Half> {
+    match arch {
+        "riscv32" if !enabled("m") && !enabled("zmmul") => Some(Half::Soft),
+        "arm" => {
+            let name = target.split('-').next().unwrap_or_default();
+            let version = name
+                .strip_prefix("arm")
+                .or_else(|| name.strip_prefix("thumb"))
+                .map(|v| v.strip_prefix("eb").unwrap_or(v))
+                .unwrap_or_default();
+            match version {
+                "v6m" => Some(Half::Plain),
+                "v4t" | "v5te" => Some(Half::Top),
+                // `arm-linux-androideabi` is ARMv5TE, and Rust's other
+                // unversioned 32-bit ARM triples are Linux's, for ARMv6.
+                "" if os == "android" => Some(Half::Top),
+                "" if os == "linux" => None,
+                // A later version takes the same time for every operand.
+                // ARMv6's ARM1176 does (PLATFORMS.md).
+                v if v.strip_prefix('v').is_some_and(|v| {
+                    v.bytes().next().is_some_and(|d| (b'6'..=b'9').contains(&d))
+                }) =>
+                {
+                    None
+                }
+                // Anything else, such as a custom specification's file name,
+                // could be an ARMv4T or ARMv5TE core.
+                _ => Some(Half::Top),
+            }
+        }
+        _ => None,
     }
 }
 
