@@ -1016,6 +1016,22 @@ class AnyHost(unittest.TestCase):
             with open(sizes) as f:
                 self.assertEqual(json.load(f), size_data)
 
+    def test_import_rejects_case_variants_of_report_metadata(self):
+        for stem in ("Binary-Size", "TIERS"):
+            with self.subTest(stem=stem):
+                with tempfile.TemporaryDirectory() as src, tempfile.TemporaryDirectory() as dst:
+                    canonical = os.path.join(dst, f"{stem.lower()}.json")
+                    metadata = b'{"schema":1}\n'
+                    with open(canonical, "wb") as f:
+                        f.write(metadata)
+                    with open(os.path.join(src, f"{stem}.json"), "w") as f:
+                        json.dump(laptop(stem), f)
+                    with mock.patch.object(br, "DATA_DIR", dst), self.assertRaisesRegex(SystemExit, "is reserved"):
+                        br.import_hosts(src)
+                    self.assertEqual(os.listdir(dst), [f"{stem.lower()}.json"])
+                    with open(canonical, "rb") as f:
+                        self.assertEqual(f.read(), metadata)
+
     def test_published_data_still_loads_in_report_order(self):
         self.assertEqual(
             list(br.load_hosts(br.DATA_DIR)),

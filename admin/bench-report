@@ -1214,8 +1214,8 @@ REPORT_DATA_STEMS = {"binary-size", "tiers"}
 
 
 def reserved_host_names():
-    """Nightly tier names and the report's files that hold no host result."""
-    return set(dict(TIERS).values()) | REPORT_DATA_STEMS
+    """Lowercase names reserved for nightly tiers and report metadata."""
+    return {label.lower() for _, label in TIERS} | REPORT_DATA_STEMS
 
 
 def check_host_name(name):
@@ -1223,7 +1223,7 @@ def check_host_name(name):
     and `-`, and not a reserved name."""
     if not isinstance(name, str):
         fail(f"host name {name!r} is not a filesystem-safe name of letters, digits, '.', '_' and '-'")
-    if name in reserved_host_names():
+    if name.lower() in reserved_host_names():
         fail(f"host name {name!r} is reserved; pass a different --host")
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,80}", name):
         fail(f"host name {name!r} is not a filesystem-safe name of letters, digits, '.', '_' and '-'")
