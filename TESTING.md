@@ -474,9 +474,11 @@ it computes no cache key. The HOL Light proofs, `vg`, and the cosimulation are
 not run on macOS.
 
 On any host, `admin/prove lean Rind.X86_64.AesGcm` (any Lean modules) builds
-only those modules and what they import, translating only the targets they
-reach, for a fast loop while editing a proof. It runs none of `lean`'s other
-checks and computes no key, so a bare `admin/prove lean` still decides.
+only those modules and what they import. It regenerates and checks the
+translations selected by the modules' architecture namespaces. Standalone
+models such as `Rind.Aarch64.NeonVectors` need no translation. A bare
+`admin/prove lean` runs the whole proof suite, including fresh kernel replay,
+and computes the key CI uses.
 
 ## Scheduled workflows
 

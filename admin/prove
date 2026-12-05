@@ -50,9 +50,10 @@
 # hands a `spec-tests` run in place of linking its own, as the nightly's rows
 # do. `lean` given Lean modules, such as `admin/prove lean
 # Rind.X86_64.AesGcm`, builds only those and what they import, translating
-# only the targets they reach and checking none of the rest of `lean`'s
-# checks, the intrinsic vectors, `rind_isa`, and `dalek`, so it computes no
-# key and saves no Lake outputs: a fast loop for editing a proof, never a
+# the targets selected by their architecture and running their translation
+# checks. It skips the whole-run checks, such as the intrinsic vectors,
+# `rind_isa`, and `dalek`, computes no key, and saves no Lake outputs:
+# a fast loop for editing a proof, never a
 # pass of `lean`. `session` checks
 # nothing: it starts a HOL Light session for developing the proofs of `arch`,
 # `x86_64`, `aarch64`, or `armv7`, which `session` below describes. Run it in the flake's
@@ -1162,8 +1163,8 @@ lean_deps() {
     local status=0
     lake build --no-build --no-cache Mathlib Aeneas || status=$?
     if ((status == 3)); then
-        lake clean
-        lake exe cache get
+        lake clean || return $?
+        lake exe cache get || return $?
         lake_build Mathlib Aeneas
     elif ((status != 0)); then
         return "$status"
@@ -1305,6 +1306,16 @@ PY
     LEAN_NUM_THREADS=${LEAN_NUM_THREADS:-4} lake env lean --run ../admin/kernel-replay.lean "${modules[@]}"
 }
 
+# Takes Lake's lock so the caller can use the executable until it releases it.
+spec_server_build() {
+    hold lake
+    (
+        cd proofs
+        lean_deps || exit $?
+        lake_build spec-server
+    )
+}
+
 # Tests the Lean specs the proofs trust, as `admin/spec-tests` describes:
 # Builds them as `proofs/`'s `spec-server` or takes `SPEC_TESTS_SERVER`'s
 # binary. The driver compares the specs with rind on published vectors in
@@ -1316,8 +1327,7 @@ spec_tests() {
     local random=${SPEC_TESTS_RANDOM:-8} seed=${SPEC_TESTS_SEED:-1} full=() server=$spec_server
     [[ -z ${SPEC_TESTS_FULL:-} ]] || full=(full)
     if [[ -z $server ]]; then
-        hold lake
-        (cd proofs && lake_build spec-server)
+        spec_server_build
         server=proofs/.lake/build/bin/spec-server
     fi
     CARGO_TARGET_DIR=$PWD/target cargo run --release --locked -q -p spec-tests -- \
@@ -1692,19 +1702,11 @@ if [[ $only == session ]]; then
     session "$session_arch" "$session_file"
 fi
 if [[ $only == spec-tests ]]; then
-    if [[ -z $spec_server ]]; then
-        hold lake
-        (cd proofs && lean_deps)
-    fi
     spec_tests
 fi
 if [[ $only == spec-server ]]; then
-    hold lake
-    (
-        cd proofs
-        lean_deps
-        lake_build spec-server
-    )
+    spec_server_build
+    release lake
 fi
 if [[ -n $only && $only != lean ]]; then
     exit 0
@@ -2538,50 +2540,46 @@ find "$PWD/target" -mindepth 1 -maxdepth 1 -name 'prove*' ! -name "prove-${toolc
     ! -name "prove-${toolchain:0:16}-mcu" -exec rm -rf {} +
 export CARGO_TARGET_DIR=$prove_target
 
-# A scoped run translates the targets its modules reach through their imports.
-# A module may be absent if this script generates it.
+# The architecture namespaces select translation families, including their
+# cross-namespace dependencies even on a checkout without generated sources.
+# The handwritten SIMD and NEON models and the NEON vectors use no translation.
 translated=(Sha256x8Ops X86_64 Aarch64 Armv7 Portable Mcu Der)
 if [[ ${#modules[@]} -gt 0 ]]; then
-    found=$(python3 - "${translated[*]}" "${modules[@]}" <<'PY'
-import os, re, subprocess, sys
-targets = sys.argv[1].split()
-dirs = {"Rind": "proofs", "ForHumans": "proofs/curve25519-dalek", "Proofs": "proofs/curve25519-dalek"}
-imports = re.compile(r"^\s*(?:public\s+)?(?:meta\s+)?import\s+(?:all\s+)?(\S+)", re.M)
-reached, seen, todo = set(), set(), list(sys.argv[2:])
-asked = set(todo)
-while todo:
-    module = todo.pop()
-    if module in seen:
-        continue
-    seen.add(module)
-    parts = module.split(".")
-    target = parts[0] == "Rind" and len(parts) > 2 and parts[1] in targets
-    # The SHA-256 helper imports this handwritten SIMD model, not the
-    # architecture translation. Still walk its imports like any other module.
-    if target and module != "Rind.X86_64.Simd":
-        reached.add(parts[1])
-    path = os.path.join(dirs.get(parts[0], ""), *parts) + ".lean"
-    if parts[0] in dirs and os.path.isfile(path):
-        with open(path) as f:
-            todo += imports.findall(f.read())
-    elif module in asked and parts[0] in dirs:
-        # The generated Rind modules are ignored in the checkout. Let Lake
-        # check external package namespaces and resolve generated modules.
-        generated = target and subprocess.run(
-            ["git", "check-ignore", "--quiet", "--", path], check=False
-        ).returncode == 0
-        if not generated:
-            sys.exit(f"admin/prove: no Lean module {module} in proofs/")
-# Generated target modules can hide these imports on a cold checkout, or
-# leave them out of a stale checkout. The AVX2 SHA-256 helper has no DER inputs.
-if "X86_64" in reached:
-    reached.add("Sha256x8Ops")
-if reached - {"Sha256x8Ops"}:
-    reached.add("Der")
-print(" ".join(t for t in targets if t in reached))
-PY
-    )
-    read -ra translated <<<"$found"
+    wanted=()
+    for module in "${modules[@]}"; do
+        case "$module" in
+            Rind.*)
+                path="proofs/${module//./\/}.lean"
+                if [[ ! -f $path ]] && ! git check-ignore --quiet -- "$path"; then
+                    echo "admin/prove: no Lean module $module in proofs/" >&2
+                    exit 1
+                fi
+                ;;
+            ForHumans.* | Proofs.*)
+                if [[ ! -f "proofs/curve25519-dalek/${module//./\/}.lean" ]]; then
+                    echo "admin/prove: no Lean module $module in proofs/" >&2
+                    exit 1
+                fi
+                ;;
+        esac
+        case "$module" in
+            Rind.X86_64.Simd | Rind.Aarch64.Neon | Rind.Aarch64.NeonVectors) ;;
+            Rind.X86_64.*) wanted+=(Sha256x8Ops X86_64 Der) ;;
+            Rind.Aarch64.*) wanted+=(Aarch64 Der) ;;
+            Rind.Portable.*) wanted+=(Portable Der) ;;
+            Rind.Armv7.*) wanted+=(Armv7) ;;
+            Rind.Mcu.*) wanted+=(Mcu) ;;
+            Rind.Der.*) wanted+=(Der) ;;
+            Rind.Sha256x8Ops.*) wanted+=(Sha256x8Ops) ;;
+        esac
+    done
+    selected=()
+    for target in "${translated[@]}"; do
+        if [[ " ${wanted[*]} " == *" $target "* ]]; then
+            selected+=("$target")
+        fi
+    done
+    translated=("${selected[@]}")
     echo "admin/prove: building ${modules[*]}, translating ${translated[*]:-nothing}" >&2
 fi
 translates() {
@@ -3097,7 +3095,7 @@ sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g
     s/^theorem gcm_key_new (h : RunsAesGcm) (algorithm : cipher.Algorithm) (alg : Algorithm)$/theorem gcm_key_new (algorithm : cipher.Algorithm) (alg : Algorithm) (h : RunsAesGcm alg)/
     s/(aes_gcm_new h alg A hAlg key)/(aes_gcm_new alg h A hAlg key)/' \
     proofs/Rind/X86_64/GcmKey.lean >proofs/Rind/Aarch64/GcmKey.lean
-if [[ ${#modules[@]} -eq 0 ]]; then
+if translates Aarch64; then
     if ! grep -qF '(h : RunsAesGcm alg)' proofs/Rind/Aarch64/GcmKey.lean ||
         ! grep -qF '(aes_gcm_new alg h A hAlg key)' proofs/Rind/Aarch64/GcmKey.lean; then
         echo "admin/prove: proofs/Rind/X86_64/GcmKey.lean no longer has the lines aarch64's copy rewrites" >&2
@@ -3110,11 +3108,13 @@ sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g
     s/(h : RunsAesGcm)/(h : RunsAesGcm alg)/
     s/(rind\.aarch64\.aes_gcm_new h alg /(rind.aarch64.aes_gcm_new alg h /' \
     proofs/Rind/X86_64/HkdfAead.lean >proofs/Rind/Aarch64/HkdfAead.lean
-if [[ $(grep -cF '(h : RunsAesGcm alg)' proofs/Rind/Aarch64/HkdfAead.lean) != 2 ]] ||
-    ! grep -qx 'import Rind.Aarch64.AesGcmAead' proofs/Rind/Aarch64/HkdfAead.lean ||
-    ! grep -qF '(rind.aarch64.aes_gcm_new alg h ' proofs/Rind/Aarch64/HkdfAead.lean; then
-    echo "admin/prove: proofs/Rind/X86_64/HkdfAead.lean no longer has the lines aarch64's copy rewrites" >&2
-    exit 1
+if translates Aarch64; then
+    if [[ $(grep -cF '(h : RunsAesGcm alg)' proofs/Rind/Aarch64/HkdfAead.lean) != 2 ]] ||
+        ! grep -qx 'import Rind.Aarch64.AesGcmAead' proofs/Rind/Aarch64/HkdfAead.lean ||
+        ! grep -qF '(rind.aarch64.aes_gcm_new alg h ' proofs/Rind/Aarch64/HkdfAead.lean; then
+        echo "admin/prove: proofs/Rind/X86_64/HkdfAead.lean no longer has the lines aarch64's copy rewrites" >&2
+        exit 1
+    fi
 fi
 # The portable backend's hash, HMAC, KDF, and header-protection proofs are the
 # x86_64 ones with the target renamed, over its own block functions' contracts
@@ -3180,7 +3180,7 @@ sed -i 's/^import Rind\.Armv7\.AesGcmAead$/import Rind.Armv7.AesGcm/
 # Remove an old generated copy because Lake builds every Rind module.
 rm -f proofs/Rind/Armv7/AeadVec.lean
 sed -i 's/^import Rind\.Armv7\.AesGcmAny$/import Rind.Armv7.AesGcmApi/' proofs/Rind/Armv7/GcmKey.lean
-if [[ ${#modules[@]} -eq 0 ]]; then
+if translates Armv7; then
     if grep -q 'xchacha' proofs/Rind/Armv7/AeadDispatch.lean ||
         grep -q 'aes_gcm_seal_append_tag_vec' proofs/Rind/Armv7/AesGcmApi.lean ||
         ! grep -qx 'import Rind.Armv7.AesGcm' proofs/Rind/Armv7/AesGcmApi.lean ||

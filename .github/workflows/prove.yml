@@ -363,8 +363,9 @@ jobs:
 
   # Links `spec-server` once for the spec tests' rows below, which each take
   # it as an artifact. Linking compiles every Mathlib module it imports to C,
-  # 17 to 27 minutes on the runners measured, which Mathlib's cache does not
-  # save. Each row used to link its own copy, nine times a run. A dispatch
+  # which Mathlib's cache does not save. Fetching dependencies and linking
+  # took 17 to 27 minutes on the runners measured. Each row used to link its
+  # own copy, nine times a run. A dispatch
   # naming `spec-tests` runs this too, since the rows need it.
   spec-server-build:
     needs: select
@@ -401,8 +402,8 @@ jobs:
   # `mldsa.a` for ML-DSA-87 and `mldsa.b` for ML-DSA-65 and ML-DSA-44, with
   # about 7 minutes of tests per group. SLH-DSA has two groups of three `f`
   # and three `s` sets, with 16 to 17 minutes of tests per group. The slowest
-  # row took 50 minutes including the link. The 60-minute limit leaves room
-  # for slower runners. The driver prints each section's time.
+  # old row took 50 minutes including its own link. The rows keep their
+  # 60-minute limit for slower runners. The driver prints each section's time.
   spec-tests:
     needs: [select, spec-server-build]
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'spec-tests')) && github.event_name != 'push' && needs.spec-server-build.result == 'success' }}
