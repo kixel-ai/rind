@@ -265,7 +265,7 @@ module quest '^(quest/|flake\.lock$)' \
 # when the release check dispatches it, and every job of a workflow that takes
 # `jobs` must honor it. The release check also runs the Release workflow's
 # attestation steps against fixtures, so the scripts they call select it.
-module gh '^(\.github/|sh/(alert|attest-existing-crate|cargo-publish|crate-provenance|crate-recover|crate-subject|pins|provenance|release|release-check|select-jobs|test-release-attestation)\.sh$)' \
+module gh '^(\.github/|sh/(alert|attest-existing-crate|cargo-publish|crate-provenance|crate-subject|pins|provenance|release|release-check|select-jobs|test-release-attestation)\.sh$)' \
     tools='actionlint yq jq' check
 # The tool versions CI installs by hand agree with themselves, and just's with
 # the nixpkgs flake.lock locks (sh/tool-pins.sh); a flake.lock bump that moves
