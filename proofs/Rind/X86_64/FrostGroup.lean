@@ -26,6 +26,14 @@ and a copy leave it. -/
 def Padded {N : Usize} (b : high.frost.Bytes N) (l : List U8) : Prop :=
   b.len.val = l.length ∧ b.bytes.val = l ++ List.replicate (N.val - l.length) 0#u8
 
+/-- `pk` is the group public key `P`. -/
+def PkRep (S : Suite) (sid : high.frost.SuiteId) (P : S.E) (pk : high.frost.PublicKey) : Prop :=
+  pk.suite = sid ∧ Padded pk.bytes (S.serialize P) ∧ P ≠ 0
+
+/-- `id` is the identifier `i`, from 1 to the order less one. -/
+def IdRep (S : Suite) (sid : high.frost.SuiteId) (i : Nat) (id : high.frost.Identifier) : Prop :=
+  id.suite = sid ∧ id.bytes.val = S.serializeScalar i ∧ 0 < i ∧ i < S.order
+
 /-- What FROST needs of the group implementation `inst` of the suite `sid`
 against the suite `S`. -/
 structure Lawful {G Sc E H : Type} (inst : high.frost.Group G Sc E H) (S : Suite)
@@ -101,6 +109,10 @@ structure Lawful {G Sc E H : Type} (inst : high.frost.Group G Sc E H) (S : Suite
         (terms.foldl (fun M pn => pn.2 • pn.1 + M) 0 = 0 → o = none) ∧
         (terms.foldl (fun M pn => pn.2 • pn.1 + M) 0 ≠ 0 →
           ∃ e, o = some e ∧ Rep (terms.foldl (fun M pn => pn.2 • pn.1 + M) 0) e) ⦄
+  /-- `Identifier::new` on the suite: a nonzero scalar's encoding. -/
+  identifier_new : ∀ b : Slice U8, high.frost.Identifier.new { id := sid } b ⦃ r =>
+    (∀ i, S.deserializeScalar b.val = some i → i ≠ 0 → ∃ id, r = .Ok id ∧ IdRep S sid i id) ∧
+    ((∀ i, S.deserializeScalar b.val = some i → i = 0) → ∃ e, r = .Err e) ⦄
 
 /-! ## Byte buffers -/
 
@@ -623,14 +635,6 @@ theorem verify_prime_order_spec (L : Lawful inst S sid) (P : S.E) (pk : high.fro
     simp [Slice.length] at hl1; omega
 
 /-! ## Keys and the VSS commitment -/
-
-/-- `pk` is the group public key `P`. -/
-def PkRep (S : Suite) (sid : high.frost.SuiteId) (P : S.E) (pk : high.frost.PublicKey) : Prop :=
-  pk.suite = sid ∧ Padded pk.bytes (S.serialize P) ∧ P ≠ 0
-
-/-- `id` is the identifier `i`, from 1 to the order less one. -/
-def IdRep (S : Suite) (sid : high.frost.SuiteId) (i : Nat) (id : high.frost.Identifier) : Prop :=
-  id.suite = sid ∧ id.bytes.val = S.serializeScalar i ∧ 0 < i ∧ i < S.order
 
 /-- `v` is the VSS commitment `Cs`: 2 to `2^16 - 1` elements, none the
 identity, the first the group public key. -/
@@ -1301,5 +1305,409 @@ theorem commit_with_spec (L : Lawful inst S sid) (i sk : Nat) (P : S.E) (t : Nat
     refine ⟨by rw [hb1', hlen], ?_⟩
     rw [hb2', hx2, hx1, hid1, hho1, hbo1, Array.val_to_slice, hs13, hs14, hid.2.1, repeat_drop, ← hlen]
     simp
+
+/-! ## Commitments -/
+
+/-- A participant's commitments' encoding. -/
+def comBytes (S : Suite) (c : Nat × S.E × S.E) : List U8 :=
+  S.serializeScalar c.1 ++ S.serialize c.2.1 ++ S.serialize c.2.2
+
+/-- Bytes that encode a participant's commitments: a nonzero identifier and
+two elements, neither the identity. -/
+def ComOk (S : Suite) (b : List U8) : Prop :=
+  ∃ c : Nat × S.E × S.E, b = comBytes S c ∧ 0 < c.1 ∧ c.1 < S.order ∧ c.2.1 ≠ 0 ∧ c.2.2 ≠ 0
+
+theorem comBytes_parts (L : Lawful inst S sid) (c : Nat × S.E × S.E) :
+    (comBytes S c).length = 32 + 2 * L.elementLen.val ∧ (comBytes S c).take 32 = S.serializeScalar c.1 ∧
+    ((comBytes S c).drop 32).take L.elementLen.val = S.serialize c.2.1 ∧
+    ((comBytes S c).drop 32).drop L.elementLen.val = S.serialize c.2.2 := by
+  have h1 := serializeScalar_len S c.1
+  have h2 := L.serialize_len c.2.1
+  have h3 := L.serialize_len c.2.2
+  unfold comBytes
+  refine ⟨by simp [h1, h2, h3]; omega, ?_, ?_, ?_⟩
+  · rw [List.append_assoc, ← h1, List.take_left]
+  · rw [List.append_assoc, ← h1, List.drop_left, ← h2, List.take_left]
+  · rw [List.append_assoc, ← h1, List.drop_left, ← h2, List.drop_left]
+
+/-- `Commitments::check`: a nonzero identifier and two elements, neither
+the identity. -/
+theorem commitments_check_spec (L : Lawful inst S sid) (bytes : Slice U8) :
+    high.frost.Commitments.check inst bytes ⦃ r =>
+      (ComOk S bytes.val → r = .Ok ()) ∧ (¬ ComOk S bytes.val → ∃ e, r = .Err e) ⦄ := by
+  have hle := L.elementLen_le
+  have hpos := L.elementLen_pos
+  unfold high.frost.Commitments.check
+  step with commitments_len_spec L as ⟨cl, hcl⟩
+  by_cases hl : bytes.length = 32 + 2 * L.elementLen.val
+  · have hne : (bytes.len != cl) = false := by
+      simp only [bne_eq_false_iff_eq]; exact UScalar.eq_of_val_eq (by rw [Slice.len_val, hl, hcl])
+    simp only [hne, Bool.false_eq_true, ↓reduceIte, scalar_len_eq]
+    step with core.slice.Slice.split_at.spec bytes 32#usize (by simp only [Slice.length] at hl ⊢; simp; omega) as ⟨idb, elb, hidl, hell, hidv, helv⟩
+    simp only [L.suite_ok, bind_ok]
+    step with L.identifier_new idb as ⟨r, hr1, hr2⟩
+    rw [hidv] at hr1 hr2
+    by_cases hid : ∃ i, S.deserializeScalar (bytes.val.take 32) = some i ∧ i ≠ 0
+    · obtain ⟨i, hdi, hi0⟩ := hid
+      obtain ⟨id, rfl, hidr⟩ := hr1 i hdi hi0
+      simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, L.elementLen_ok]
+      step with core.slice.Slice.split_at.spec elb L.elementLen (by rw [hell]; simp at hl ⊢; omega)
+        as ⟨hb, bb, hhl, hbl, hhv, hbv⟩
+      step with decode_element_spec L hb as ⟨r1, hr1'⟩
+      rw [ite_eq_left hhl, hhv, helv] at hr1'
+      cases hd1 : S.deserialize ((bytes.val.drop 32).take L.elementLen.val) with
+      | none =>
+        rw [hd1] at hr1'; subst hr1'
+        simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from]
+        rintro ⟨c, hc, -, -, hc1, -⟩
+        rw [hc, (comBytes_parts L c).2.2.1, L.deserialize_of_ne _ hc1] at hd1; cases hd1
+      | some P1 =>
+        rw [hd1] at hr1'; obtain ⟨b1, rfl, -, hP1⟩ := hr1'
+        simp only [bind_ok]
+        step with decode_element_spec L bb as ⟨r2, hr2'⟩
+        rw [ite_eq_left (by rw [hbl, hell]; simp at hl ⊢; omega), hbv, helv] at hr2'
+        cases hd2 : S.deserialize ((bytes.val.drop 32).drop L.elementLen.val) with
+        | none =>
+          rw [hd2] at hr2'; subst hr2'
+          simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from]
+          rintro ⟨c, hc, -, -, -, hc2⟩
+          rw [hc, (comBytes_parts L c).2.2.2, L.deserialize_of_ne _ hc2] at hd2; cases hd2
+        | some P2 =>
+          rw [hd2] at hr2'; obtain ⟨b2, rfl, -, hP2⟩ := hr2'
+          simp
+          refine ⟨(i, P1, P2), ?_, hidr.2.2.1, hidr.2.2.2, hP1, hP2⟩
+          obtain ⟨hs1, -⟩ := L.deserialize_serialize _ _ hd1
+          obtain ⟨hs2, -⟩ := L.deserialize_serialize _ _ hd2
+          obtain ⟨hs0, -⟩ := serialize_of_deserializeScalar hdi
+          unfold comBytes; dsimp only
+          rw [hs0, hs1, hs2, List.append_assoc, List.take_append_drop, List.take_append_drop]
+    · simp only [not_exists, not_and, not_not] at hid
+      obtain ⟨e, rfl⟩ := hr2 hid
+      simp [core.result.Result.Insts.CoreOpsTry.branch,
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from]
+      rintro ⟨c, hc, hc0, hco, -⟩
+      have := hid c.1 (by rw [hc, (comBytes_parts L c).2.1]; exact deserialize_serializeScalar S _ hco L.order_le)
+      omega
+  · have hne : (bytes.len != cl) = true := by
+      simp only [bne_iff_ne, ne_eq]; intro h; apply hl; rw [← Slice.len_val, h, hcl]
+    simp only [hne, ↓reduceIte, error.Error.Insts.CoreConvertFromKeyFormatError.from, bind_ok, WP.spec_ok]
+    refine ⟨fun ⟨c, hc, _⟩ => ?_, fun _ => ⟨_, rfl⟩⟩
+    exact absurd (by rw [Slice.length, hc]; exact (comBytes_parts L c).1) hl
+
+theorem comRep_padded (L : Lawful inst S sid) {c : Nat × S.E × S.E} {x : high.frost.Commitments}
+    (hx : ComRep S sid c x) : Holds x.bytes (comBytes S c) :=
+  padded_holds hx.2.1 (by rw [(comBytes_parts L c).1]; have := L.elementLen_le; simp; omega)
+
+theorem commitments_split_spec (L : Lawful inst S sid) (c : Nat × S.E × S.E) (x : high.frost.Commitments)
+    (hx : ComRep S sid c x) :
+    high.frost.Commitments.split x ⦃ a s => a.val = S.serializeScalar c.1 ∧
+      s.val = S.serialize c.2.1 ++ S.serialize c.2.2 ⦄ := by
+  have hp := comBytes_parts L c
+  unfold high.frost.Commitments.split
+  step with as_ref_spec x.bytes _ (comRep_padded L hx) as ⟨s, hs⟩
+  unfold core.slice.Slice.split_first_chunk
+  rw [dite_eq_left (by simp only [Slice.length, hs, hp.1]; simp)]
+  simp only [bind_ok, core.option.Option.expect, ofOption, WP.spec_ok, hs]
+  refine ⟨by simpa using hp.2.1, ?_⟩
+  simp only [Slice.from_val, show (32#usize).val = 32 from rfl]
+  rw [← List.take_append_drop L.elementLen.val (List.drop 32 (comBytes S c)), hp.2.2.1, hp.2.2.2]
+
+theorem commitments_identifier_spec (L : Lawful inst S sid) (c : Nat × S.E × S.E) (x : high.frost.Commitments)
+    (hx : ComRep S sid c x) :
+    high.frost.Commitments.identifier x ⦃ id => IdRep S sid c.1 id ∧ id.bytes.val = S.serializeScalar c.1 ⦄ := by
+  unfold high.frost.Commitments.identifier
+  step with commitments_split_spec L c x hx as ⟨a, s, ha, _⟩
+  exact ⟨⟨hx.1, ha, hx.2.2.1, hx.2.2.2.1⟩, ha⟩
+
+theorem commitments_elements_spec (L : Lawful inst S sid) (c : Nat × S.E × S.E) (x : high.frost.Commitments)
+    (hx : ComRep S sid c x) :
+    high.frost.Commitments.elements inst x ⦃ a =>
+      ∃ D F, a = Std.Array.make 2#usize [D, F] ∧ L.Rep c.2.1 D ∧ L.Rep c.2.2 F ⦄ := by
+  have h1 := L.serialize_len c.2.1
+  unfold high.frost.Commitments.elements
+  step with commitments_split_spec L c x hx as ⟨a, s, _, hs⟩
+  simp only [L.elementLen_ok, bind_ok]
+  step with core.slice.Slice.split_at.spec s L.elementLen (by simp [Slice.length, hs, h1])
+    as ⟨hb, bb, _, _, hhv, hbv⟩
+  step with element_spec L c.2.1 hb (by rw [hhv, hs, ← h1, List.take_left]) hx.2.2.2.2.1 as ⟨t, ht⟩
+  step with element_spec L c.2.2 bb (by rw [hbv, hs, ← h1, List.drop_left]) hx.2.2.2.2.2 as ⟨t1, ht1⟩
+  exact ⟨t, t1, rfl, ht, ht1⟩
+
+/-! ## Signing packages -/
+
+/-- A signing package of the group key `P`, the commitment list `l`, and the
+message `msg`, whose group commitment is not the identity. -/
+def PackRep (S : Suite) (sid : high.frost.SuiteId) (P : S.E) (l : List (Nat × S.E × S.E)) (msg : List U8)
+    (p : high.frost.SigningPackage) : Prop :=
+  p.suite = sid ∧ PkRep S sid P p.public_key ∧ List.Forall₂ (ComRep S sid) l p.commitments.val ∧
+    List.Forall₂ (fun (b : Nat × Nat) (a : Std.Array U8 32#usize) => a.val = S.serializeScalar b.2 ∧ b.2 < S.order)
+      (S.bindingFactors P l msg) p.binding_factors.val ∧
+    S.groupCommitment P l msg ≠ 0 ∧ Padded p.group_commitment (S.serialize (S.groupCommitment P l msg)) ∧
+    p.challenge.val = S.serializeScalar (S.challenge (S.groupCommitment P l msg) P msg) ∧
+    S.challenge (S.groupCommitment P l msg) P msg < S.order
+
+theorem forall₂_getElem {α β : Type _} {R : α → β → Prop} {l : List α} {m : List β} (h : List.Forall₂ R l m)
+    {i : Nat} (h1 : i < l.length) (h2 : i < m.length) : R l[i] m[i] := by
+  simpa using h.get h1 h2
+
+theorem comRep_ne {S : Suite} {sid : high.frost.SuiteId} : ∀ {l : List (Nat × S.E × S.E)}
+    {xs : List high.frost.Commitments}, List.Forall₂ (ComRep S sid) l xs → ∀ c ∈ l, c.2.1 ≠ 0 ∧ c.2.2 ≠ 0
+  | _, _, .nil => by simp
+  | _, _, .cons h t => by
+    intro c hc
+    rcases List.mem_cons.1 hc with rfl | hc
+    · exact ⟨h.2.2.2.2.1, h.2.2.2.2.2⟩
+    · exact comRep_ne t c hc
+
+theorem encodeCommitments_take_succ (S : Suite) (l : List (Nat × S.E × S.E)) (j : Nat) (hj : j < l.length) :
+    S.encodeCommitments (l.take (j + 1)) = S.encodeCommitments (l.take j) ++ comBytes S l[j] := by
+  rw [List.take_add_one, List.getElem?_eq_getElem hj, Option.toList_some, Suite.encodeCommitments,
+    Suite.encodeCommitments, List.flatMap_append, List.flatMap_cons, List.flatMap_nil, List.append_nil]
+  rfl
+
+theorem encodeCommitments_length (L : Lawful inst S sid) (l : List (Nat × S.E × S.E)) :
+    (S.encodeCommitments l).length = l.length * (32 + 2 * L.elementLen.val) := by
+  induction l with
+  | nil => simp [Suite.encodeCommitments]
+  | cons c l ih =>
+    have h := (comBytes_parts L c).1
+    unfold comBytes at h
+    simp only [Suite.encodeCommitments, List.flatMap_cons, List.length_append, List.length_cons] at ih h ⊢
+    rw [ih, h]; ring
+
+theorem length_flatMap_two {α β : Type _} (f : α → List β) (hf : ∀ x, (f x).length = 2) (xs : List α) :
+    (xs.flatMap f).length = 2 * xs.length := by
+  induction xs with
+  | nil => simp
+  | cons x xs ih => simp only [List.flatMap_cons, List.length_append, ih, hf, List.length_cons]; ring
+
+theorem pack_sum (S : Suite) (xs : List ((Nat × S.E × S.E) × (Nat × Nat))) :
+    ((xs.flatMap fun x => [x.1.2.1, x.1.2.2]).zip (xs.flatMap fun x => [1, x.2.2])).foldl
+      (fun M pn => pn.2 • pn.1 + M) 0 = (xs.map fun x => x.1.2.1 + x.2.2 • x.1.2.2).sum := by
+  rw [foldl_sum (fun pn : S.E × Nat => pn.2 • pn.1), zero_add]
+  induction xs with
+  | nil => simp
+  | cons x xs ih =>
+    simp only [List.flatMap_cons, List.cons_append, List.nil_append, List.zip_cons_cons, List.map_cons,
+      List.sum_cons, one_smul, ih]
+    abel
+
+/-- The commitment hash loop: `H5`'s input after the context and tag. -/
+theorem new_with_loop0_spec (L : Lawful inst S sid) (l : List (Nat × S.E × S.E))
+    (cs : List high.frost.Commitments) (hcs : List.Forall₂ (ComRep S sid) l cs) (m : List U8)
+    (hm : m.length + (S.encodeCommitments l).length ≤ 2 ^ 34)
+    (it : core.slice.iter.Iter high.frost.Commitments) (hit : it.slice.val = cs) (hi : it.i ≤ l.length)
+    (h : H) (ha : L.Absorbed (m ++ S.encodeCommitments (l.take it.i)) h) :
+    high.frost.SigningPackage.new_with_loop0 inst it h ⦃ h' => L.Absorbed (m ++ S.encodeCommitments l) h' ⦄ := by
+  have hlen := hcs.length_eq
+  unfold high.frost.SigningPackage.new_with_loop0
+  apply loop.spec_decr_nat (fun st => l.length - st.1.i)
+    (fun st => st.1.slice.val = cs ∧ st.1.i ≤ l.length ∧ L.Absorbed (m ++ S.encodeCommitments (l.take st.1.i)) st.2)
+  · rintro ⟨it, h⟩ ⟨hit, hi, ha⟩
+    dsimp only at hit hi ha ⊢
+    unfold high.frost.SigningPackage.new_with_loop0.body
+    by_cases hlt : it.i < l.length
+    · have hlt' : it.i < it.slice.val.length := by rw [hit, ← hlen]; exact hlt
+      rw [rind.slice_next_some it hlt']
+      simp only [bind_ok]
+      have hc : ComRep S sid l[it.i] (it.slice.val[it.i]'hlt') := by
+        have := forall₂_getElem hcs hlt (by rw [← hlen]; exact hlt)
+        rwa [← List.getElem_of_eq hit hlt'] at this
+      unfold high.frost.Commitments.Insts.CoreConvertAsRefSliceU8.as_ref
+      step with as_ref_spec _ _ (comRep_padded L hc) as ⟨s, hs⟩
+      have hp := encodeCommitments_take_succ S l it.i hlt
+      have hpl : (S.encodeCommitments (l.take (it.i + 1))).length ≤ (S.encodeCommitments l).length := by
+        rw [encodeCommitments_length L, encodeCommitments_length L]
+        exact Nat.mul_le_mul_right _ (by simp)
+      step with L.update _ h s ha (by
+        rw [hp, List.length_append, ← hs] at hpl; simp only [List.length_append] at hpl ⊢
+        simp only [Slice.length]; omega) as ⟨h1, ha1⟩
+      refine ⟨hit, by omega, ?_, by omega⟩
+      rw [hp, ← List.append_assoc, ← hs]; exact ha1
+    · rw [rind.slice_next_none it (by rw [hit, ← hlen]; omega)]
+      have : it.i = l.length := by omega
+      rw [this, List.take_length] at ha
+      simp only [bind_ok]
+      refine (WP.spec_ok _).2 ?_
+      exact ha
+  · exact ⟨hit, hi, ha⟩
+
+/-- The packing loop's state after the first `j` commitments. -/
+def PackInv (L : Lawful inst S sid) (P : S.E) (l : List (Nat × S.E × S.E)) (msg : List U8)
+    (cs : List high.frost.Commitments) :
+    core.slice.iter.Iter high.frost.Commitments × alloc.vec.Vec (Std.Array U8 32#usize) ×
+      alloc.vec.Vec E × alloc.vec.Vec Sc → Prop
+  | (it, bfs, pts, scs) => it.slice.val = cs ∧ it.i ≤ l.length ∧
+    List.Forall₂ (fun (b : Nat × Nat) (a : Std.Array U8 32#usize) => a.val = S.serializeScalar b.2 ∧ b.2 < S.order)
+      ((S.bindingFactors P l msg).take it.i) bfs.val ∧
+    List.Forall₂ L.Rep (((l.zip (S.bindingFactors P l msg)).take it.i).flatMap fun x => [x.1.2.1, x.1.2.2])
+      pts.val ∧
+    List.Forall₂ L.ScRep (((l.zip (S.bindingFactors P l msg)).take it.i).flatMap fun x => [1, x.2.2]) scs.val
+
+theorem new_with_loop1_spec (L : Lawful inst S sid) (P : S.E) (pk : high.frost.PublicKey) (hpk : PkRep S sid P pk)
+    (l : List (Nat × S.E × S.E)) (cv : alloc.vec.Vec high.frost.Commitments)
+    (hcs : List.Forall₂ (ComRep S sid) l cv.val) (hn : l.length < 2 ^ 16)
+    (msg : Slice U8) (hm : msg.length ≤ 2 ^ 33)
+    (mh ch : high.frost.Bytes 64#usize) (hmh : Padded mh (S.H4 msg.val))
+    (hch : Padded ch (S.H5 (S.encodeCommitments l)))
+    (it : core.slice.iter.Iter high.frost.Commitments) (bfs : alloc.vec.Vec (Std.Array U8 32#usize))
+    (pts : alloc.vec.Vec E) (scs : alloc.vec.Vec Sc) (hinv : PackInv L P l msg.val cv.val (it, bfs, pts, scs)) :
+    high.frost.SigningPackage.new_with_loop1 inst it pk cv msg mh ch bfs pts scs ⦃ r =>
+      (S.groupCommitment P l msg.val = 0 → r = .Err (.KeyRejected high.frost.IDENTITY_ERROR)) ∧
+      (S.groupCommitment P l msg.val ≠ 0 → ∃ p, r = .Ok p ∧ PackRep S sid P l msg.val p) ⦄ := by
+  have hlen := hcs.length_eq
+  have hol := L.output_le
+  have hle := L.elementLen_le
+  have hH4 : (S.H4 msg.val).length = L.outputLen.val := L.hash_len _
+  have hH5 : (S.H5 (S.encodeCommitments l)).length = L.outputLen.val := L.hash_len _
+  have hPl := L.serialize_len P
+  have hbl : (S.bindingFactors P l msg.val).length = l.length := by simp [Suite.bindingFactors]
+  have hzl : (l.zip (S.bindingFactors P l msg.val)).length = l.length := by simp [hbl]
+  unfold high.frost.SigningPackage.new_with_loop1
+  apply loop.spec_decr_nat (fun st => l.length - st.1.i) (PackInv L P l msg.val cv.val)
+  · rintro ⟨it, bfs, pts, scs⟩ ⟨hit, hi, hbf, hpts, hscs⟩
+    simp only
+    unfold high.frost.SigningPackage.new_with_loop1.body
+    by_cases hlt : it.i < l.length
+    · have hlt' : it.i < it.slice.val.length := by rw [hit, ← hlen]; exact hlt
+      rw [rind.slice_next_some it hlt']
+      simp only [bind_ok, lift]
+      have hc : ComRep S sid l[it.i] (it.slice.val[it.i]'hlt') := by
+        have := forall₂_getElem hcs hlt (by rw [← hlen]; exact hlt)
+        rwa [← List.getElem_of_eq hit hlt'] at this
+      unfold high.frost.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref
+      step with as_ref_spec pk.bytes _ (padded_holds hpk.2.1 (by simp; omega)) as ⟨s1, hs1⟩
+      step with as_ref_spec mh _ (padded_holds hmh (by rw [hH4]; simpa using hol)) as ⟨s2, hs2⟩
+      step with as_ref_spec ch _ (padded_holds hch (by rw [hH5]; simpa using hol)) as ⟨s3, hs3⟩
+      step with commitments_identifier_spec L _ _ hc as ⟨id, hid, hidb⟩
+      unfold high.frost.Identifier.Insts.CoreConvertAsRefSliceU8.as_ref
+      simp only [bind_ok]
+      step with L.hash_to_scalar (Array.to_slice (Std.Array.make 3#usize [114#u8, 104#u8, 111#u8]))
+        (Std.Array.make 4#usize [s1, s2, s3, id.bytes.to_slice]) (Or.inl rfl)
+        (by simp [hs1, hs2, hs3, hidb, Array.val_to_slice, serializeScalar_len, hH4, hH5, hPl]; omega)
+        as ⟨r, rho, hr, hrho⟩
+      subst hr
+      simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+      have hbfi : (S.bindingFactors P l msg.val)[it.i]'(by rw [hbl]; exact hlt) =
+          (l[it.i].1, S.hashToScalar (Array.to_slice (Std.Array.make 3#usize [114#u8, 104#u8, 111#u8])).val
+            ((Std.Array.make 4#usize [s1, s2, s3, id.bytes.to_slice]).val.map (·.val)).flatten) := by
+        simp [Suite.bindingFactors, Suite.H1, hs1, hs2, hs3, hidb, Array.val_to_slice, rhoTag]
+      step with commitments_elements_spec L _ _ hc as ⟨a, D, F, ha, hD, hF⟩
+      subst ha
+      step as ⟨D', hD'⟩
+      step as ⟨F', hF'⟩
+      simp [Std.Array.make] at hD' hF'
+      subst D' F'
+      have hptl : pts.val.length = 2 * it.i := by
+        rw [← hpts.length_eq, length_flatMap_two _ (fun _ => rfl)]; simp [hzl]; omega
+      have hscl : scs.val.length = 2 * it.i := by
+        rw [← hscs.length_eq, length_flatMap_two _ (fun _ => rfl)]; simp [hzl]; omega
+      have hbfl : bfs.val.length = it.i := by rw [← hbf.length_eq]; simp [hbl]; omega
+      step with alloc.vec.Vec.push_spec pts D (by rw [hptl]; scalar_tac) as ⟨pts1, hp1⟩
+      step with scalar_from_u16_spec L 1#u16 as ⟨one, hone⟩
+      step with alloc.vec.Vec.push_spec scs one (by rw [hscl]; scalar_tac) as ⟨scs1, hsc1⟩
+      step with L.scalar_to_bytes _ rho hrho as ⟨a1, ha1⟩
+      step with alloc.vec.Vec.push_spec bfs a1 (by rw [hbfl]; scalar_tac) as ⟨bfs1, hb1⟩
+      step with alloc.vec.Vec.push_spec pts1 F (by rw [hp1]; simp [hptl]; scalar_tac) as ⟨pts2, hp2⟩
+      step with alloc.vec.Vec.push_spec scs1 rho (by rw [hsc1]; simp [hscl]; scalar_tac) as ⟨scs2, hsc2⟩
+      have hzi : (l.zip (S.bindingFactors P l msg.val))[it.i]'(by rw [hzl]; exact hlt) =
+          (l[it.i], (S.bindingFactors P l msg.val)[it.i]'(by rw [hbl]; exact hlt)) := by
+        simp
+      refine ⟨⟨hit, by simp only; omega, ?_, ?_, ?_⟩, by omega⟩
+      · simp only
+        rw [hb1]
+        refine forall₂_take_succ hbf (by rw [hbl]; exact hlt) ?_
+        rw [hbfi]; exact ⟨ha1, L.scRep_lt _ _ hrho⟩
+      · simp only
+        rw [hp2, hp1, List.take_add_one, List.getElem?_eq_getElem (by rw [hzl]; exact hlt), hzi]
+        simp only [Option.toList_some, List.flatMap_append, List.flatMap_singleton, List.append_assoc]
+        exact List.rel_append hpts (by simp [hD, hF])
+      · simp only
+        rw [hsc2, hsc1, List.take_add_one, List.getElem?_eq_getElem (by rw [hzl]; exact hlt), hzi]
+        simp only [Option.toList_some, List.flatMap_append, List.flatMap_singleton, List.append_assoc]
+        refine List.rel_append hscs ?_
+        rw [hbfi]
+        exact List.Forall₂.cons (by simpa using hone) (List.Forall₂.cons hrho List.Forall₂.nil)
+    · have hil : it.i = l.length := by omega
+      rw [rind.slice_next_none it (by rw [hit, ← hlen]; omega)]
+      simp only [bind_ok, alloc.vec.Vec.deref, core.slice.Slice.iter, core.iter.traits.iterator.Iterator.zip.trait_default,
+        core.iter.traits.iterator.Iterator.zip.default, SharedAVec.Insts.CoreIterTraitsCollectIntoIteratorSharedATIter.into_iter]
+      rw [hil, List.take_of_length_le (by rw [hbl])] at hbf
+      rw [hil, List.take_of_length_le (by rw [hzl])] at hpts hscs
+      have hlen2 : pts.val.length = scs.val.length := by
+        rw [← hpts.length_eq, ← hscs.length_eq, length_flatMap_two _ (fun _ => rfl),
+          length_flatMap_two _ (fun _ => rfl)]
+      have hy : publicSum.Yields (core.iter.adapters.zip.Zip.Insts.CoreIterTraitsIteratorIteratorPair.next
+          (core.iter.traits.iterator.IteratorSliceIter E) (core.iter.traits.iterator.IteratorSliceIter Sc))
+          ⟨⟨Slice.from pts.val pts.property, 0⟩, ⟨Slice.from scs.val scs.property, 0⟩⟩
+          (pts.val.zip scs.val) := by
+        simpa using rind.yields_zip_slice (Slice.from pts.val pts.property)
+          (Slice.from scs.val scs.property) (by simpa using hlen2) 0
+      have hnz := comRep_ne hcs
+      step with L.public_mul_sum (core.iter.traits.collect.IntoIterator.Blanket
+        (core.iter.adapters.zip.Zip.Insts.CoreIterTraitsIteratorIteratorPair
+          (core.iter.traits.iterator.IteratorSliceIter E) (core.iter.traits.iterator.IteratorSliceIter Sc)))
+        _ _ rfl _ hy _ (forall₂_zip_zip hpts hscs) (by
+          intro pn hpn
+          obtain ⟨x, hx, hpx⟩ := List.mem_flatMap.1 (List.of_mem_zip hpn).1
+          have := hnz x.1 (List.of_mem_zip hx).1
+          simp only [List.mem_cons, List.not_mem_nil, or_false] at hpx
+          rcases hpx with h | h <;> rw [h] <;> simp [this]) as ⟨o, ho1, ho2⟩
+      rw [pack_sum] at ho1 ho2
+      change S.groupCommitment P l msg.val = 0 → _ at ho1
+      change S.groupCommitment P l msg.val ≠ 0 → _ at ho2
+      by_cases hR : S.groupCommitment P l msg.val = 0
+      · rw [ho1 hR]
+        simp [hR, core.option.Option.ok_or, core.result.Result.Insts.CoreOpsTry.branch,
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+          error.Error.Insts.CoreConvertFromKeyFormatError.from]
+      · obtain ⟨e, rfl, he⟩ := ho2 hR
+        simp only [core.option.Option.ok_or, core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+        step with L.element_to_bytes _ e he as ⟨gc, hgc⟩
+        step with challenge_spec L _ P gc hgc pk hpk.2.1 msg hm as ⟨r1, c, hr1, hc⟩
+        subst hr1
+        simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+        step with L.scalar_to_bytes _ c hc as ⟨chb, hchb⟩
+        simp only [L.suite_ok, bind_ok, WP.spec_ok]
+        refine ⟨fun h => absurd h hR, fun _ => ⟨_, rfl, ?_⟩⟩
+        exact ⟨rfl, hpk, hcs, hbf, hR, hgc, hchb, L.scRep_lt _ _ hc⟩
+  · exact hinv
+
+/-- `SigningPackage::new_with`: the binding factors, group commitment, and
+challenge of the commitment list `l` and the message. -/
+theorem new_with_spec (L : Lawful inst S sid) (P : S.E) (pk : high.frost.PublicKey) (hpk : PkRep S sid P pk)
+    (l : List (Nat × S.E × S.E)) (cv : alloc.vec.Vec high.frost.Commitments)
+    (hcs : List.Forall₂ (ComRep S sid) l cv.val) (hn : l.length < 2 ^ 16)
+    (msg : Slice U8) (hm : msg.length ≤ 2 ^ 33) :
+    high.frost.SigningPackage.new_with inst pk cv msg ⦃ r =>
+      (S.groupCommitment P l msg.val = 0 → r = .Err (.KeyRejected high.frost.IDENTITY_ERROR)) ∧
+      (S.groupCommitment P l msg.val ≠ 0 → ∃ p, r = .Ok p ∧ PackRep S sid P l msg.val p) ⦄ := by
+  have hlen := hcs.length_eq
+  have hcl := L.context_len
+  have hcv := L.context_val
+  have hel := encodeCommitments_length L l
+  have hle := L.elementLen_le
+  have hct : S.contextString.length ≤ 32 := by rw [← hcv]; exact hcl
+  have hel2 : (S.encodeCommitments l).length ≤ 2 ^ 16 * 98 := by
+    rw [hel]; exact Nat.mul_le_mul (by omega) (by omega)
+  unfold high.frost.SigningPackage.new_with
+  simp only [lift, bind_ok]
+  step with hasher_spec L (Array.to_slice (Std.Array.make 3#usize [109#u8, 115#u8, 103#u8])) (by simp)
+    as ⟨h0, ha0⟩
+  step with L.update _ h0 msg ha0 (by simp [Array.val_to_slice, Slice.length] at hm ⊢; omega) as ⟨h1, ha1⟩
+  step with digest_spec L h1 _ ha1 (by simp [Array.val_to_slice, Slice.length] at hm ⊢; omega) as ⟨mh, hmh⟩
+  step with hasher_spec L (Array.to_slice (Std.Array.make 3#usize [99#u8, 111#u8, 109#u8])) (by simp)
+    as ⟨h2, ha2⟩
+  simp only [SharedAVec.Insts.CoreIterTraitsCollectIntoIteratorSharedATIter.into_iter, alloc.vec.Vec.deref,
+    core.slice.Slice.iter, bind_ok]
+  step with new_with_loop0_spec L l cv.val hcs (S.contextString ++ comTag)
+    (by simp [comTag]; omega) ⟨Slice.from cv.val cv.property, 0⟩ (by simp) (by simp) h2
+    (by simpa [Suite.encodeCommitments, comTag, Array.val_to_slice] using ha2) as ⟨h3, ha3⟩
+  step with digest_spec L h3 _ ha3 (by simp [comTag]; omega) as ⟨ch, hch⟩
+  step as ⟨i2, hi2⟩
+  step as ⟨i4, hi4⟩
+  exact new_with_loop1_spec L P pk hpk l cv hcs hn msg hm mh ch hmh hch _ _ _ _
+    ⟨by simp, by simp, by simp [alloc.vec.Vec.with_capacity], by simp [alloc.vec.Vec.with_capacity],
+      by simp [alloc.vec.Vec.with_capacity]⟩
 
 end rind.x86_64.Frost
