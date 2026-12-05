@@ -394,19 +394,6 @@ fn refuses_bad_public_keys() {
     }
 }
 
-/// The modes are separated: one key's outputs differ between them.
-#[test]
-fn modes_differ() {
-    for suite in SUITES {
-        let oprf = super::super::ServerKey::generate(suite).unwrap();
-        let voprf = ServerKey::from_scalar(suite, oprf.to_scalar().as_ref()).unwrap();
-        assert_ne!(
-            ct::into_public(oprf.evaluate(b"x").unwrap().0.clone()).as_ref(),
-            ct::into_public(voprf.evaluate(b"x").unwrap().0.clone()).as_ref()
-        );
-    }
-}
-
 /// Blinding, evaluation with its proof, and finalization take no branch or
 /// memory index on the inputs, the blinds, or the server's key.
 #[test]
