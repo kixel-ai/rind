@@ -841,7 +841,7 @@ cosim() {
 # is about rind's machine code: `admin/import-vg-models --check` that
 # `proofs/verified-garbage` holds VG's models at its REV; `admin/vg-binding`
 # that each routine rind vendors is one an axiom's VG theorem covers or is
-# listed as uncovered;
+# listed as uncovered, and that the leakage axioms use the printed programs;
 # `admin/vg-bytes`
 # that VG's machine code, and each routine rind vendors, is the text VG's
 # proofs are about; and the cosimulation, which runs each distinct
@@ -872,6 +872,7 @@ vg() {
     admin/upstream verified-garbage
     admin/import-vg-models --check "$upstream"
     admin/vg-binding "$upstream"
+    admin/test-vg-binding "$upstream"
     # `lake build` alone builds only the default target (vg-cosim). `AvxIfma`
     # holds the proofs that rind's AVX-IFMA re-encoding of VG's X25519 meets
     # VG's contract from VG's theorem, which `AvxIfma.Axioms` pins to Lean's
@@ -1863,6 +1864,15 @@ check_quote X86_64/HmacDispatch items rind/src/high/hmac.rs 'pub struct Algorith
     'impl<H: HmacHash> Clone for Keying<H> {' 'impl<H: HmacHash> Keying<H> {' 'struct Tagging<' \
     'struct TagOps<' 'impl<H: HmacHash> Clone for Tagging<H> {' 'impl<H: HmacHash> Tagging<H> {'
 check_quote X86_64/HkdfExpand items rind/src/high/hkdf.rs '    fn expand_into('
+argon2_items() {
+    items rind/src/mid/argon2.rs 'const SYNC_POINTS:' '    let lanes = cost.lanes as usize;' \
+        '    let geometry = Geometry::new(cost);' '    let mut memory = Memory::new(' \
+        '    for lane in 0..cost.lanes {' '    for pass in 0..cost.passes {' '    fn fill_segment('
+    items rind/src/low/generic/argon2.rs 'pub(crate) struct Argon2Memory {' \
+        '    pub(crate) fn new(lanes:' '    pub(crate) fn push(' '    pub(crate) fn block(' \
+        '    pub(crate) fn compress('
+}
+check_quote Argon2/Memory argon2_items
 check_quote RistrettoSelect items rind/src/mid/edwards25519.rs 'fn merge_row('
 check_quote Xmd/Model items rind/src/mid/hash_to_curve.rs 'pub(crate) trait Xmd' 'const MAX_OUTPUT:' \
     'impl Xmd for Sha256Context' 'impl Xmd for Sha384Context' 'impl Xmd for Sha512Context' \
@@ -2001,8 +2011,9 @@ only_quoted rind/src/aead.rs "$out/AeadDispatch.rs" '= Algorithm \{'
 # its theorems take AVX2 as a hypothesis.
 # ML-KEM's construction is translated from its key generation, key parsing,
 # encapsulation, and decapsulation, generic over the parameter set, down to
-# its polynomial routines in `low`, which are opaque. The sets' `Params`
-# impls are not translated, so the translation takes a set's impl as a
+# its polynomial wrappers in `low`. The assembly routines are opaque.
+# The x86_64 pass translates the portable reduction and Montgomery conversion
+# routines. The translation takes a set's `Params` impl as a
 # parameter: see UPSTREAM.md, "Aeneas cannot translate an auto trait's
 # built-in impl"; `KemModel.lean` models the impls, with `high::kem` above
 # them. Both assembly targets translate from key generation, x86_64's AVX2
@@ -2495,6 +2506,28 @@ extract_der() {
     done
 }
 
+# Argon2id's parameter validation and pure indexing have one proof. First
+# check both 64-bit targets give the same Lean translation.
+extract_argon2() {
+    local arch dest file
+    for arch in x86_64 aarch64; do
+        dest="$out/argon2-$arch"
+        (cd rind && charon cargo --preset=aeneas \
+            --start-from crate::high::argon2::Params::new \
+            --start-from crate::high::argon2::Params::cost \
+            --start-from crate::mid::argon2::Geometry::new \
+            --start-from crate::mid::argon2::Geometry::reference \
+            --dest-file "$PWD/../$dest.llbc" \
+            -- -p rind --lib --target "$(triple "$arch")")
+        aeneas_cached aeneas "$dest.llbc" "$dest" -backend lean -split-files -abort-on-error \
+            -no-progress-bar -subdir Rind/Argon2 -namespace rind.argon2
+    done
+    for file in Types.lean Funs.lean; do
+        diff -u "$out/argon2-x86_64/Rind/Argon2/$file" "$out/argon2-aarch64/Rind/Argon2/$file"
+        cp "$out/argon2-x86_64/Rind/Argon2/$file" proofs/Rind/Argon2/
+    done
+}
+
 # Charon's builds take target directories of their own, the portable
 # translation's apart from x86_64's: Cargo can reuse a build script's output
 # across builds whose cfgs differ, such as `just ci`'s portable cross builds,
@@ -2731,6 +2764,12 @@ extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" \
     --start-from crate::low::generic::mlkem::mlkem_compress_d10 \
     --start-from crate::low::generic::mlkem::mlkem_compress_d11 \
     --start-from crate::mid::mlkem::DecapKey::keygen_mitigated \
+    --include crate::low::generic::mlkem_poly::Q \
+    --include crate::low::generic::mlkem_poly::barrett_reduce \
+    --include crate::low::generic::mlkem_poly::montgomery_reduce \
+    --include crate::low::generic::mlkem_poly::fqmul \
+    --include crate::low::generic::mlkem_poly::mlkem_reduce \
+    --include crate::low::generic::mlkem_poly::mlkem_tomont \
     --include crate::low::x86_64::mlkem \
     --opaque crate::low::x86_64::mlkem::mlkem_rej_uniform_vartime \
     "${mldsa[@]}" \
@@ -2792,6 +2831,10 @@ extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" "${mldsa[@]}" \
     --include crate::low::aarch64::sha3_keccak_f1600_mux \
     --include crate::low::aarch64::sha3_keccak4_f1600_mux \
     --include crate::low::aarch64::sha3_keccak_nof4_f1600 \
+    --start-from crate::low::aarch64::mont::mont_mul \
+    --start-from crate::low::aarch64::mont::mont_sqr \
+    --include crate::low::aarch64::mont::mont_mul \
+    --include crate::low::aarch64::mont::mont_sqr \
     --include crate::low::generic::keccak8 \
     --include crate::low::aarch64::sha256 \
     --opaque crate::low::aarch64::sha256::compress_hw \
@@ -2867,6 +2910,7 @@ extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" "${mldsa[@]}" \
     --opaque crate::low::aarch64::aes_gcm::stitched
 
 extract_der
+extract_argon2
 # The AEAD key's conversion from HKDF's output, which the portable backend,
 # having no AEAD model, leaves out.
 aead_key_from=(--start-from '{impl core::convert::From for crate::aead::Key}')

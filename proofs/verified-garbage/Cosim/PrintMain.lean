@@ -1,6 +1,7 @@
 import Cosim.Progs
 import Cosim.ProgsX86_64
 import AvxIfma.Progs
+import Lean
 import VerifiedGarbage.TCB.AArch64.Print
 import VerifiedGarbage.TCB.X86_64.Print
 
@@ -24,6 +25,10 @@ code rind runs with AVX-IFMA, each `vpmadd52luq` and `vpmadd52huq` marked
 well as its EVEX one (`TCB/X86_64/Avx.lean`). `admin/vg-bytes` checks each
 function of `rind/src/low/x86_64/avx_ifma/` is the text printed of it, and
 that each other is VG's.
+
+`vg-print bindings <module> ...` reads the compiled registrations and leakage
+axioms without unfolding their `Prog` constants. `admin/vg-binding` compares
+the constants by routine name.
 -/
 
 open VG
@@ -94,11 +99,51 @@ def vexRoutines : List (String × Prog X86_64.isa) :=
 def markVex (l : String) : String :=
   if l.startsWith "vpmadd52luq " || l.startsWith "vpmadd52huq " then "{vex} " ++ l else l
 
+open Lean in
+/-- Read the literal `(symbol, Prog constant)` pairs from the same compiled
+definition that `printRoutines` uses. Reject computed or anonymous entries. -/
+private partial def routineConstants (list : Expr) : Option (List (String × Name)) := do
+  let head := list.getAppFn
+  if head.isConstOf ``List.nil then return []
+  guard (head.isConstOf ``List.cons)
+  let #[_, pair, tail] := list.getAppArgs | none
+  guard (pair.getAppFn.isConstOf ``Prod.mk)
+  let #[_, _, .lit (.strVal symbol), .const prog _] := pair.getAppArgs | none
+  return (symbol, prog) :: (← routineConstants tail)
+
+open Lean in
+private def printBindings (modules : List String) : IO Unit := do
+  initSearchPath (← findSysroot)
+  let files := modules.map String.toName
+  let imports := (`Cosim.PrintMain :: files).map fun m =>
+    { module := m, importAll := true : Import }
+  let env ← importModules imports.toArray {} (loadExts := false)
+  for (arch, name) in [("aarch64", ``aarch64Routines), ("x86_64", ``x86_64Routines)] do
+    let some (.defnInfo decl) := env.find? name
+      | throw <| IO.userError s!"vg-print: no compiled definition of {name}"
+    let some bindings := routineConstants decl.value
+      | throw <| IO.userError s!"vg-print: {name} must register literal symbol and Prog pairs"
+    for (symbol, prog) in bindings do
+      IO.println s!"registration\t{arch}\t{symbol}\t{prog}"
+  for (name, info) in env.constants.toList do
+    let .axiomInfo decl := info | continue
+    let some idx := env.getModuleIdxFor? name | continue
+    let file := env.header.moduleNames[idx.toNat]!
+    unless files.contains file do continue
+    let ty := decl.type
+    let error := IO.userError s!"vg-print: {file}'s {name} must assert ConstantTime of a Prog constant"
+    unless ty.getAppFn.isConstOf ``VG.ConstantTime do throw error
+    let #[_, _, _, .const prog _] := ty.getAppArgs | throw error
+    IO.println s!"axiom\t{file}\t{(privateToUserName name).getString!}\t{prog}"
+
 def main (args : List String) : IO UInt32 := do
+  if let "bindings" :: modules := args then
+    printBindings modules
+    return 0
   let ok ← if args == ["aarch64"] then printRoutines AArch64.emitter aarch64Routines
     else if args == ["x86_64"] then printRoutines X86_64.emitter x86_64Routines
     else if args == ["x86_64-vex"] then printRoutines X86_64.emitter vexRoutines markVex
     else do
-      IO.eprintln "usage: vg-print aarch64 | x86_64 | x86_64-vex"
+      IO.eprintln "usage: vg-print aarch64 | x86_64 | x86_64-vex | bindings <module> ..."
       return 2
   return if ok then 0 else 1
