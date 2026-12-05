@@ -1131,12 +1131,8 @@ opaque mid.p521.PrivateKey.new_random
 opaque mid.p384.PrivateKey.new_random
   : Result (core.result.Result mid.p384.PrivateKey error.Error)
 
-/-! The NIST scalars drawn from the system's random source through a
-`dyn RandomSource`, which the protocols' theorems take as inputs. -/
-
-opaque mid.p256.Scalar.random : Result (core.result.Result mid.p256.Scalar error.Error)
-
-opaque mid.p384.Scalar.random : Result (core.result.Result mid.p384.Scalar error.Error)
+/-! P-521's scalar drawn from the system's random source through a
+`dyn RandomSource`, which its protocols' theorems take as an input. -/
 
 opaque mid.p521.Scalar.random : Result (core.result.Result mid.p521.Scalar error.Error)
 

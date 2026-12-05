@@ -674,6 +674,33 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms OprfP384.blind_finalize
 
+/-- info: 'rind.aarch64.OprfP384.blind_new' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p384_spec,
+ bignum_demont_p384_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p384_spec,
+ bignum_mod_n384_spec,
+ bignum_modadd_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_montmul_p384_spec,
+ bignum_montmul_spec,
+ bignum_montsqr_p384_spec,
+ bignum_mux_spec,
+ bignum_neg_p384_spec,
+ bignum_tomont_p384_spec,
+ compress_nohw_spec,
+ p384_montjadd_spec,
+ p384_montjdouble_spec,
+ p384_montjmixadd_spec,
+ p384_montjscalarmul_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms OprfP384.blind_new
+
 /-- info: 'rind.aarch64.OprfP384.voprf_server_derive' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -700,6 +727,33 @@ A change here is a change to the trust base.
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms OprfP384.voprf_server_derive
+
+/-- info: 'rind.aarch64.OprfP384.voprf_server_blind_evaluate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p384_spec,
+ bignum_demont_p384_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p384_spec,
+ bignum_mod_n384_spec,
+ bignum_modadd_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_montmul_p384_spec,
+ bignum_montmul_spec,
+ bignum_montsqr_p384_spec,
+ bignum_mux_spec,
+ bignum_neg_p384_spec,
+ bignum_tomont_p384_spec,
+ compress_nohw_spec,
+ p384_montjadd_spec,
+ p384_montjdouble_spec,
+ p384_montjmixadd_spec,
+ p384_montjscalarmul_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms OprfP384.voprf_server_blind_evaluate
 
 /-- info: 'rind.aarch64.OprfP384.voprf_server_evaluate' depends on axioms: [propext,
  Classical.choice,
@@ -754,6 +808,33 @@ A change here is a change to the trust base.
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms OprfP384.public_key_new
+
+/-- info: 'rind.aarch64.OprfP384.voprf_blind_new' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p384_spec,
+ bignum_demont_p384_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p384_spec,
+ bignum_mod_n384_spec,
+ bignum_modadd_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_montmul_p384_spec,
+ bignum_montmul_spec,
+ bignum_montsqr_p384_spec,
+ bignum_mux_spec,
+ bignum_neg_p384_spec,
+ bignum_tomont_p384_spec,
+ compress_nohw_spec,
+ p384_montjadd_spec,
+ p384_montjdouble_spec,
+ p384_montjmixadd_spec,
+ p384_montjscalarmul_spec,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms OprfP384.voprf_blind_new
 
 /-- info: 'rind.aarch64.OprfP384.voprf_blind_finalize_batch' depends on axioms: [propext,
  Classical.choice,

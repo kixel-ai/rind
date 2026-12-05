@@ -1376,8 +1376,21 @@ impl Scalar {
 
     /// A uniformly random scalar from 1 to n - 1, from the system's random
     /// source.
+    ///
+    /// This is `PrivateKey::generate(&mut SystemRandom)`, written out because
+    /// Aeneas cannot translate its `dyn RandomSource`.
     pub(crate) fn random() -> Result<Self, Error> {
-        PrivateKey::generate(&mut SystemRandom).map(|key| key.scalar)
+        let _entry = low::Entry::new_secret();
+        for _ in 0..64 {
+            let mut r = [0u8; Self::BYTES];
+            SystemRandom.fill(&mut r)?;
+            low::ct::secret_slice(&mut r);
+            if let Ok(scalar) = Self::from_bytes_checked(&r) {
+                return Ok(low::ct::into_secret(scalar));
+            }
+        }
+
+        Err(Error::RngFailed)
     }
 
     fn into_range_check(self) -> Result<Self, Error> {

@@ -2149,8 +2149,6 @@ assembly=(
     --start-from crate::high::oprf::voprf::Blind::new
     --start-from crate::high::oprf::voprf::Blind::finalize
     --start-from crate::high::oprf::voprf::Blind::finalize_batch
-    --opaque 'crate::mid::p256::_::random'
-    --opaque 'crate::mid::p384::_::random'
     --opaque 'crate::mid::p521::_::random'
     --opaque 'crate::mid::p521::_::public_twin_multiply'
     --opaque 'crate::mid::p521::_::base_multiply'
