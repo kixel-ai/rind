@@ -75,7 +75,7 @@ Every Lean file that declares an `axiom`, by the source it restates; no file hol
 | Beneficial AI Foundation's Lean theorems of curve25519-dalek, in its X25519 and Edwards specs that `admin/import-dalek` vendors | `Armv7/Dalek` | published proofs; `admin/prove dalek` checks that every definition the restated functions reach in armv7's configuration is the text BAIF's proofs are about, but for one pinned pair that differs only in local names |
 | Vale's procedures for HACL\*'s AES-GCM | `X86_64/ValeAesGcm` | published proofs; `admin/prove bytes` checks the object code |
 | aws-lc-verification's NSym proof of SHA-384/512 (aarch64) and rind's HOL Light proof of the AVX2 routine (x86_64) | `Aarch64/AwsLc`, `X86_64/AwsLc` | a published proof and rind's own; `admin/prove bytes` and `admin/prove hol-light` check the object code |
-| rind's own HOL Light proofs of its assembly | `Armv7/AesHw`, `Armv7/Curve25519`, `Armv7/GhashNeon`, `Armv7/GhashV8`, `Armv7/Poly1305Asm`, `Armv7/Sha256Entry`, `Armv7/Sha512Entry`, `X86_64/AesModesLow`, `X86_64/ChaCha20Cipher`, `X86_64/CtEqual`, `X86_64/RsaMont`, `X86_64/Sha256Shaext`, `X86_64/ShaBlocks` | rind's proofs in `proofs/hol-light/`, checked against the bytes rind's build emits |
+| rind's own HOL Light proofs of its assembly | `Armv7/AesHw`, `Armv7/ChaCha20Cipher`, `Armv7/Curve25519`, `Armv7/GhashNeon`, `Armv7/GhashV8`, `Armv7/Poly1305Asm`, `Armv7/Sha256Entry`, `Armv7/Sha512Entry`, `X86_64/AesModesLow`, `X86_64/ChaCha20Cipher`, `X86_64/CtEqual`, `X86_64/RsaMont`, `X86_64/Sha256Shaext`, `X86_64/ShaBlocks` | rind's proofs in `proofs/hol-light/`, checked against the bytes rind's build emits |
 | rind's Lean proofs of the SHA-256 crypto-extension routine and the RSA 4x multiplication and 8x squaring routines | `Aarch64/Generated/Sha256Hw`, `X86_64/Generated/Mul4x`, `X86_64/Generated/Mulx4x`, `X86_64/Generated/Sqr8x`, `X86_64/Generated/Sqrx8x` | `admin/prove lean` derives the wrapper statements from the checked proofs, checks the wrappers' Rust, and checks the assembly against the bytes rind's build emits |
 
 Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
@@ -574,7 +574,21 @@ those inputs, in any worktree, restores in under a second.
   proves the same entry-to-return trace contract as the scalar routine,
   including this handoff. Its bounds cover the 256-byte frame, 32 bytes of
   constants, and the caller's four-byte argument slot.
-  Lean composition of both routine contracts through the Rust wrapper is pending.
+  `Rind/Armv7/ChaCha20Cipher.lean` restates both correctness theorems and
+  proves dispatch over them.
+  It also proves counter advancement and the block-zero call that derives
+  the one-time Poly1305 key. Without NEON, Poly1305 is HACL\*'s streaming
+  `Hacl_MAC_Poly1305`, which rind copies into `low/portable/mac_poly1305.rs`
+  so that Aeneas translates it. `Rind/Armv7/HaclPoly1305Buffer.lean` proves
+  the arithmetic of its pending bytes and RFC 8439's accumulator over whole
+  blocks, `Rind/Armv7/HaclPoly1305Block.lean` its block init, update, and finish,
+  and `Rind/Armv7/HaclPoly1305.lean` the translated `reset`, `update`, and
+  `digest` against RFC 8439's tag. `Rind/Armv7/ChaCha20Poly1305.lean` proves
+  HACL\*'s `chacha20_init`, composes ChaCha20 with either Poly1305 into RFC
+  8439's AEAD, and carries it through `mid::chacha20poly1305` to the public
+  `aead::Key` theorems. Disjoint live ranges for the AAD, in-place buffer,
+  and Poly1305 state give the cumulative MAC length bound HACL\*'s 32-bit
+  length counter needs.
 
 The fork adds what these proofs need to s2n-bignum: specs from s2n-bignum
 pull requests not yet merged, rind's own RFC 8439 spec of ChaCha20,
