@@ -20,7 +20,7 @@ permissions:
 jobs:
   deploy:
     name: Deploy
-    # An attest-only dispatch checks existing bytes and publishes no versions.
+    # An attest-only dispatch rebuilds an existing crate and publishes no versions.
     if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.event != 'workflow_dispatch' ||
       github.event.workflow_run.display_title != 'Attest existing crate' }}
     # Only jobs that actually deploy enter the queue. Each builds current main.

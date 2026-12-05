@@ -38,7 +38,7 @@ on:
         required: false
         default: ""
       attest-only:
-        description: Published crate@version to attest without running a release
+        description: Published crate@version to rebuild and attest without running a release
         required: false
         default: ""
 
@@ -130,11 +130,29 @@ jobs:
           GITHUB_TOKEN: ${{ steps.generate-token.outputs.token }}
           CRATE_SUBJECTS: ${{ runner.temp }}/release-crates
 
+      # For an upload whose signing failed: a dispatch naming crate@version
+      # rebuilds it from the commit on main its archive names and stages the
+      # crates.io archive for the same signing only if the rebuild matches it.
+      - name: Rebuild a published crate
+        id: rebuild
+        if: inputs.attest-only != ''
+        shell: bash
+        env:
+          CRATE: ${{ inputs.attest-only }}
+          BEFORE: ${{ inputs.before }}
+        run: |
+          if [[ -n "$BEFORE" ]]; then
+            echo "::error::attest-only does not take a release range"
+            exit 1
+          fi
+          nix develop --command sh/attest-existing-crate.sh "$CRATE" "$RUNNER_TEMP/release-crates"
+
       # A later publish or GitHub Release can fail after an earlier upload.
-      # Sign the verified archives the publish step staged before it stopped.
+      # Sign the verified archives the publish step staged before it stopped,
+      # or the one a rebuild reproduced.
       - name: Describe staged crate builds
         id: crate-subjects
-        if: ${{ !cancelled() && (steps.publish.outcome == 'success' || steps.publish.outcome == 'failure') }}
+        if: ${{ !cancelled() && (steps.publish.outcome == 'success' || steps.publish.outcome == 'failure' || steps.rebuild.outcome == 'success') }}
         run: |
           nix develop --command sh/crate-provenance.sh "$RUNNER_TEMP/release-crates" >"$RUNNER_TEMP/crate-provenance.json"
           if [[ -s "$RUNNER_TEMP/crate-provenance.json" ]]; then
@@ -160,28 +178,6 @@ jobs:
             echo "::error::One or more published crates lack verified attestation subjects"
             exit 1
           fi
-
-      - name: Verify an already published crate
-        if: inputs.attest-only != ''
-        shell: bash
-        env:
-          CRATE: ${{ inputs.attest-only }}
-          BEFORE: ${{ inputs.before }}
-        run: |
-          if [[ -n "$BEFORE" ]]; then
-            echo "::error::attest-only does not take a release range"
-            exit 1
-          fi
-          nix develop --command sh/attest-existing-crate.sh "$CRATE" \
-            "$RUNNER_TEMP/attest-only" "$RUNNER_TEMP/crate-verification.json"
-
-      - name: Attest the verified registry archive
-        if: inputs.attest-only != ''
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with:
-          subject-path: ${{ runner.temp }}/attest-only/*.crate
-          predicate-type: https://github.com/kixel-ai/rind/attestations/crates-io-archive/v1
-          predicate-path: ${{ runner.temp }}/crate-verification.json
 
       # release-plz tags pyrind's version rather than publishing it, and does
       # not know pyrind-cryptography.

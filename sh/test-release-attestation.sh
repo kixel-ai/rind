@@ -36,9 +36,9 @@ export RUNNER_TEMP="$FIXTURE/run" GITHUB_OUTPUT="$FIXTURE/output"
 export CRATE_SUBJECTS="$RUNNER_TEMP/release-crates"
 
 archive() {
-    local name=$1 dirty=$2 digest
+    local name=$1 dirty=$2 sha1=${3:-$RELEASE_COMMIT} digest
     mkdir -p "contents/$name-1.0.0"
-    jq -nc --arg sha1 "$RELEASE_COMMIT" --argjson dirty "$dirty" '{git: {$sha1, $dirty}}' \
+    jq -nc --arg sha1 "$sha1" --argjson dirty "$dirty" '{git: {$sha1, $dirty}}' \
         >"contents/$name-1.0.0/.cargo_vcs_info.json"
     tar -czf "registry/$name-1.0.0.crate" -C contents "$name-1.0.0"
     cp "registry/$name-1.0.0.crate" packaged/
@@ -47,6 +47,9 @@ archive() {
 }
 for name in clean manual later-failure indexed-late wrong-digest missing substituted no-package; do archive "$name" false; done
 archive dirty true
+# Packaged from a commit that never reached main.
+side=$(git -c user.name=Test -c user.email=test@example.com commit-tree -p "$BEFORE" -m 'Side branch' "$BEFORE^{tree}")
+archive off-main false "$side"
 printf 'different bytes\n' >>registry/wrong-digest-1.0.0.crate
 rm registry/missing
 printf 'different bytes with the same source metadata\n' >contents/substituted-1.0.0/changed
@@ -61,18 +64,20 @@ set -euo pipefail
 [[ "${GITHUB_TOKEN:-synthetic-app}" == synthetic-app && ! -v CARGO_REGISTRY_TOKEN && ! -v ACTIONS_ID_TOKEN_REQUEST_TOKEN ]]
 case "$1" in
     metadata)
-        jq -nc '{packages: [("clean","manual","later-failure","indexed-late","wrong-digest","missing","dirty","substituted","no-package") |
+        jq -nc '{packages: [("clean","manual","later-failure","indexed-late","wrong-digest","missing","dirty","substituted","no-package","off-main") |
             {name: ., version: "1.0.0", publish: null}]}'
         ;;
     package | publish)
         command=$1
         name=''
+        manifest=''
         registry=''
         shift
         while (($#)); do
             case "$1" in
                 --dry-run) exit 0 ;;
                 --package) name=$2; shift ;;
+                --manifest-path) manifest=$2; shift ;;
                 --registry) registry=$2; shift ;;
             esac
             shift
@@ -84,6 +89,10 @@ case "$1" in
                 exit 1
             fi
             mkdir -p "$CARGO_TARGET_DIR/package"
+            # A rebuild packs from a checkout of the archive's commit.
+            if [[ "$manifest" != Cargo.toml ]]; then
+                git -C "$(dirname "$manifest")" rev-parse HEAD >"$FIXTURE/rebuilt-at"
+            fi
             cp "$FIXTURE/packaged/$name-1.0.0.crate" "$CARGO_TARGET_DIR/package/"
             exit 0
         fi
@@ -181,7 +190,11 @@ jq -e '
         (.if | contains("steps.crate-subjects.outputs.present") and contains("!cancelled()")) and
         (.with["subject-path"] == "${{ runner.temp }}/release-crates/*.crate")) and
     any(.[]; .name == "Fail on missing crate attestations" and .["continue-on-error"] != true and
-        (.if | contains("steps.publish.outcome") and contains("failure") and contains("!cancelled()")))
+        (.if | contains("steps.publish.outcome") and contains("failure") and contains("!cancelled()"))) and
+    any(.[]; .id == "crate-subjects" and (.if | contains("steps.rebuild.outcome == \u0027success\u0027"))) and
+    ([.[].name] | index("Rebuild a published crate") < index("Describe staged crate builds")) and
+    all(.[]; .uses == null or (.uses | startswith("actions/attest@") | not) or
+        .with["predicate-type"] == null or .with["predicate-type"] == "https://slsa.dev/provenance/v1")
 ' <<<"$steps" >/dev/null
 # A failed crate attestation fails `release`, so no later job may wait on the
 # implicit success() of every ancestor.
@@ -258,18 +271,30 @@ ATTEMPT=clean SIGNER_EXIT=1 simulate_release || status=$?
 [[ "$status" == 1 && -f signer-input ]]
 grep -qx completed=true "$GITHUB_OUTPUT"
 
-# The recovery path checks the immutable registry digest and describes the
-# current verification attempt, even when the earlier upload exited nonzero.
+# A dispatch rebuilds a crate whose upload went unsigned and signs the registry
+# archive with the same provenance only when the rebuild reproduces it.
 export CRATE=indexed-late@1.0.0 BEFORE=
 unset GITHUB_TOKEN
 rm -f cargo-success
-run_step 'Verify an already published crate'
-[[ ! -e cargo-success ]]
-cmp registry/indexed-late-1.0.0.crate "$RUNNER_TEMP/attest-only/indexed-late-1.0.0.crate"
-jq -e --arg run 'https://github.com/fixture/repo/actions/runs/100/attempts/2' \
-    --arg sha "$(jq -r .cksum registry/indexed-late)" '
-    . == {crate: "indexed-late@1.0.0", registry: "https://crates.io",
-        digest: {sha256: $sha}, verificationRun: $run}' "$RUNNER_TEMP/crate-verification.json" >/dev/null
-if CRATE=wrong-digest@1.0.0 run_step 'Verify an already published crate' 2>/dev/null; then exit 1; fi
-if CRATE=unknown@1.0.0 run_step 'Verify an already published crate' 2>/dev/null; then exit 1; fi
-if BEFORE=abc run_step 'Verify an already published crate' >/dev/null; then exit 1; fi
+rm -rf -- "$RUNNER_TEMP"
+run_step 'Rebuild a published crate'
+[[ ! -e cargo-success && "$(cat rebuilt-at)" == "$RELEASE_COMMIT" ]]
+cmp registry/indexed-late-1.0.0.crate "$CRATE_SUBJECTS/indexed-late-1.0.0.crate"
+run_step 'Describe staged crate builds'
+jq -e --arg commit "$RELEASE_COMMIT" '.buildDefinition.externalParameters.crateSources ==
+    {"indexed-late-1.0.0.crate": $commit}' "$RUNNER_TEMP/crate-provenance.json" >/dev/null
+[[ "$(git worktree list | wc -l)" == 1 ]]
+# A hand-packed archive, one built from a dirty tree or off main, a digest the
+# index disagrees with, a crate outside the workspace, and a release range are
+# refused, and nothing is staged.
+for crate in substituted dirty off-main wrong-digest unknown; do
+    rm -rf -- "$RUNNER_TEMP"
+    rm -f -- rebuilt-at
+    if CRATE=$crate@1.0.0 run_step 'Rebuild a published crate' 2>"rebuild-$crate.log"; then exit 1; fi
+    [[ ! -e "$CRATE_SUBJECTS/$crate-1.0.0.crate" ]]
+done
+grep -Fq 'does not reproduce the crates.io archive' rebuild-substituted.log
+grep -Fq 'dirty, or mismatched VCS metadata' rebuild-dirty.log
+grep -Fq 'which is not on main' rebuild-off-main.log
+[[ ! -e rebuilt-at && "$(git worktree list | wc -l)" == 1 ]]
+if BEFORE=abc run_step 'Rebuild a published crate' >/dev/null; then exit 1; fi

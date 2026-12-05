@@ -83,10 +83,10 @@ points scanners here.
   run. A separate dependency, when present, names the artifact's source.
   For crates, the predicate also maps archive names to source commits in `buildDefinition.externalParameters.crateSources`.
   Check build provenance with `gh attestation verify <file> --repo kixel-ai/rind`.
-  Cargo keeps downloads under `~/.cargo/registry/cache/`. An attest-only run
-  records registry checksum verification under the distinct predicate
-  `https://github.com/kixel-ai/rind/attestations/crates-io-archive/v1`, which
-  can be passed to `gh attestation verify --predicate-type`.
+  Cargo keeps downloads under `~/.cargo/registry/cache/`. A crate whose
+  signing failed after its upload is signed later only by a run that rebuilds
+  it from its commit on main and reproduces the crates.io archive byte for
+  byte; a crate published by hand is signed only if it is that reproduction.
 - **Reproducible builds.** Each build of rind-dart's and rind-openssl's
   prebuilt libraries and pyrind's wheels, nightly and for a release, runs
   twice from a clean target directory, and a release stops unless both match
