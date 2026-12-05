@@ -20,7 +20,7 @@ Decided 2026-11-12 (maintainer, /quest-audit). None of the three shows as a gap 
 
 Considered and left out, so don't raise them again without new evidence:
 
-- An RSA tier on AVX-IFMA, the VEX encoding Arrow Lake, `desktop`'s CPU, has without AVX-512. The evidence on `desktop` points against it, and the way to find out is an A/B with `OPENSSL_ia32cap` on OpenSSL, which has that tier, before any rind code.
+- An RSA tier on AVX-IFMA. On Arrow Lake, disabling it in OpenSSL 3.5.9 made RSA-2048 signing take 1.85–1.86× as long on E-cores and 0.87–0.90× as long on P-cores. A signing thread can run on either type, and OpenSSL's dual CRT kernel improved E-core latency at a P-core cost. Revisit with measurements of a kernel that also holds up on P-cores. [Measurements and dispatch](/benchmarks/arrow-lake-rsa2048-ifma.md)
 - A batch API for Ed25519, as above.
 - RSA key generation on armv7, 1.34 to 1.93 times aws-lc-rs's time in BENCHMARKS.md: nobody generates RSA keys on a 32-bit board often enough to care.
 - SVE2 and riscv64's vector crypto: no consumer on either, and no host to measure them. wasm's simd128 was here too until the owner, on 2026-11-28, asked for it for portable AES ([its quest](/quest/m2/speed/portable-aes-vectors/wasm-simd128.md)).
