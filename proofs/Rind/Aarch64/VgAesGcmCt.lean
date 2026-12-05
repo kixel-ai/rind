@@ -35,7 +35,9 @@ open VG VG.Spec.Gcm
 /-- `vg_aes_gcm_seal_with_powers_aes` is constant time under `sealWithPowersContract`:
 https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/AesGcm/AArch64/GhashImpls.lean#L1862
 (`sealWithPowers_scrubbed`, its `verified` field's second conjunct, at the `aes` variant), registered at
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/AesGcm/AArch64.lean#L106 -/
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/AesGcm/AArch64.lean#L106
+at the `aes` variant,
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/AesGcm/AArch64.lean#L12 -/
 axiom vg_aes_gcm_seal_with_powers_aes_ct :
     ConstantTime AArch64.isa (sealWithPowersContract AArch64.abi 800).pre
       (sealWithPowersContract AArch64.abi 800).pub Cosim.Progs.aesGcmSealWithPowers
@@ -44,7 +46,9 @@ axiom vg_aes_gcm_seal_with_powers_aes_ct :
 whose public data include whether authentication succeeded (`openWithPowersLeak`):
 https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/AesGcm/AArch64/GhashImpls.lean#L1872
 (`openWithPowers_scrubbed`, as above), registered at
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/AesGcm/AArch64.lean#L110 -/
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/AesGcm/AArch64.lean#L110
+at the `aes` variant,
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/AesGcm/AArch64.lean#L12 -/
 axiom vg_aes_gcm_open_with_powers_aes_ct :
     ConstantTime AArch64.isa (openWithPowersContract AArch64.abi 800).pre
       (openWithPowersContract AArch64.abi 800).pub Cosim.Progs.aesGcmOpenWithPowers
