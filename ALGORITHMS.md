@@ -1238,7 +1238,10 @@ SHA3 denied, and 0.85-0.95x aws-lc-rs's AES-192-GCM from 1200 bytes. The check
 for them costs every key size 1 to 4 ns on messages up to 128 bytes,
 measuring 1.01-1.10x of before there; AES-128 and AES-256 keys never run
 them.
-aws-lc's routines are not verified. Valgrind hides SHA3 from
+`proofs/Rind/Aarch64/AesGcm8x192MainLoop.lean` proves the functional
+correctness of both eight-way main loops on rind's AArch64 model, and
+`AesGcm8x192Loop.lean` proves their constant time. The rest of each kernel
+still awaits proof. Valgrind hides SHA3 from
 `admin/ctgrind`, so `admin/ct-qemu` checks them, and the eight-way kernels,
 under qemu-aarch64.
 AES-NI and ARMv8 expand an AES-192 key six words per vector step, with the
