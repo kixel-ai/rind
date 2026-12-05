@@ -43,7 +43,7 @@ and the lemmas Mathlib and Aeneas prove:
 | Transliterated specs: FIPS 180-4, RFCs, s2n-bignum's, Vale's, SymCrypt's, and VG's FIPS 204 | each is the standard it names | [`admin/spec-tests`](#the-spec-tests) runs each on published vectors and random inputs |
 | Contracts of routines rind adds to VG's, `verified-garbage/RindIsa/Spec/` | each states what a caller of the routine relies on, as VG's `Spec/` does | review; `RindIsa/Spec/Cbc.lean`'s decryption contract is VG's `aesDecryptContract` but for the key schedule it reads, which its `#guard`s check against the schedules rind's AES-NI decryption keys hold |
 | Intrinsic models, `Rind/X86_64/Simd.lean` and `Rind/Aarch64/Neon.lean` | each computes what its instruction does | `admin/simd-vectors.rs`, `admin/neon-vectors.rs`, and `admin/avx512-vectors.rs` run it on hardware |
-| Imported theorems restated as axioms, below | an upstream proof is about the Rust wrapper's arguments and result | each docstring cites the theorem at the pinned revision, [the composition rule](/quest/m4/verified/README.md#composition-rule) bounds what it says, and for VG's, `admin/vg-binding` |
+| Imported theorems restated as axioms, below | an upstream proof is about the Rust wrapper's arguments and result | each docstring cites the pinned theorem, [the composition rule](/quest/m4/verified/README.md#composition-rule) bounds the restatement, and `admin/prove quotes` checks the Vale, SAW, and NSym docstring excerpts and wrapper bindings. `admin/vg-binding` checks the VG theorem and routine binding |
 | Assembly's object code | rind's build emits the instructions a proof is about, assembler and linker included | `admin/prove bytes`, `admin/prove lean`, and `admin/vg-bytes` compare the bytes |
 | Instruction models: HOL Light's kernel, s2n-bignum's x86 and Arm models, VG's Lean models, rind's extensions | each instruction does what the CPU does | `admin/prove cosim` and `admin/prove vg` run each on the CPU, under Intel SDE, or under qemu |
 | Lean's compiler, where the constructs below appear | compiled code agrees with the kernel's | none |
@@ -59,22 +59,24 @@ Lean's compiler, trusted beyond the kernel wherever one of these appears:
 
 Which axioms each top-level theorem rests on, through every definition it
 uses, `Rind/<Arch>/Axioms.lean` pins, so growing it fails the build. `admin/ledger`
-lists every file that declares one, and fails CI on a `sorry`, a `native_decide`,
-or an axiom in a file its groups do not name. It holds no counts, which would
+groups them by source and names each with a checked upstream quote. It fails CI
+on a `sorry`, a `native_decide`, or an axiom its groups do not cover. It holds no counts, which would
 go stale whenever another pull request lands first. [The trust base](#trust-base)
 says what each trusted item is.
 
 <!-- admin/ledger: begin -->
-Every Lean file that declares an `axiom`, by the source it restates; no file holds a `sorry`:
+Lean axioms grouped by source. Each quoted upstream axiom is listed by declaration.
 
-| Restates | Files under `proofs/Rind/` | Checked |
+| Restates | Under `proofs/Rind/` | Checked |
 |---|---|---|
+| Vale's procedures for HACL\*'s AES-GCM | `X86_64/ValeAesGcm::counter_block_spec`, `X86_64/ValeAesGcm::gcm128_encrypt_opt_spec`, `X86_64/ValeAesGcm::gcm256_encrypt_opt_spec`, `X86_64/ValeAesGcm::gcm128_decrypt_opt_spec`, `X86_64/ValeAesGcm::gcm256_decrypt_opt_spec` | `admin/prove quotes` checks the docstring excerpts and wrapper bindings. `admin/prove bytes` checks the upstream pins and object code. |
+| aws-lc-verification's SAW proof of SHA-512 (x86_64 AVX) | `X86_64/AwsLc::compress_avx_spec` | `admin/prove quotes` checks the docstring excerpts and wrapper bindings. `admin/prove bytes` checks the upstream pins and object code. |
+| aws-lc-verification's NSym proof of SHA-512 (aarch64 scalar) | `Aarch64/AwsLc::compress_nohw_spec` | `admin/prove quotes` checks the docstring excerpts and wrapper bindings. `admin/prove bytes` checks the upstream pins and object code. |
+| rind's HOL Light proof of OpenSSL's AVX2 SHA-512 | `X86_64/AwsLc::sha512_block_data_order_avx2_spec` | `admin/prove hol-light` checks rind's proof against the object code. |
 | s2n-bignum's HOL Light theorems of its assembly, and rind's own of code it runs | `Aarch64/MlDsaRoutines`, `Aarch64/S2nBignum`, `Aarch64/S2nInvSqrt`, `X86_64/MlDsaRoutines`, `X86_64/S2nBignum`, `X86_64/S2nInvSqrt` | published proofs, and rind's in `proofs/hol-light/`, which `admin/prove hol-light` checks; `admin/prove bytes` checks rind's build emits the code they are about |
 | s2n-bignum's HOL Light theorems of its ML-KEM routines, and mlkem-native's of its compression routines | `Aarch64/MlKemRoutines`, `X86_64/MlKemRoutines` | published proofs; `admin/prove bytes` checks rind's build emits the code they are about, and `admin/prove` that the tables rind passes are s2n-bignum's |
 | pyca/verified-garbage's Lean theorems of its assembly | `Aarch64/VgAesGcm`, `Aarch64/VgChaCha20`, `Aarch64/VgChaCha20Poly1305`, `Aarch64/VgChaCha20Poly1305Ct`, `Aarch64/VgMlKem`, `Aarch64/VgP256`, `Aarch64/VgP384`, `Aarch64/VgPbkdf2`, `Aarch64/VgSha512`, `X86_64/VgChaCha20`, `X86_64/VgChaCha20Poly1305`, `X86_64/VgCurve25519`, `X86_64/VgHmac`, `X86_64/VgMlKem`, `X86_64/VgMlKem768Ct`, `X86_64/VgP256`, `X86_64/VgP384`, `X86_64/VgRsa` | published proofs; `admin/vg-binding` checks each axiom cites the theorem of its routine, and `admin/vg-bytes` that rind runs that routine's bytes |
 | Beneficial AI Foundation's Lean theorems of curve25519-dalek, in its X25519 and Edwards specs that `admin/import-dalek` vendors | `Armv7/Dalek` | published proofs; `admin/prove dalek` checks that every definition the restated functions reach in armv7's configuration is the text BAIF's proofs are about, but for one pinned pair that differs only in local names |
-| Vale's procedures for HACL\*'s AES-GCM | `X86_64/ValeAesGcm` | published proofs; `admin/prove bytes` checks the object code |
-| aws-lc-verification's NSym proof of SHA-384/512 (aarch64) and rind's HOL Light proof of the AVX2 routine (x86_64) | `Aarch64/AwsLc`, `X86_64/AwsLc` | a published proof and rind's own; `admin/prove bytes` and `admin/prove hol-light` check the object code |
 | rind's own HOL Light proofs of its assembly, and rind's Lean proofs of the SHA-256 crypto-extension routine (aarch64) and `bn_mul4x_mont`, `bn_mulx4x_mont`, `bn_sqrx8x_mont`, and `bn_sqr8x_mont` (x86_64) | `Aarch64/Sha256Hw`, `Armv7/AesHw`, `Armv7/ChaCha20Cipher`, `Armv7/Curve25519`, `Armv7/GhashNeon`, `Armv7/GhashV8`, `Armv7/Poly1305Asm`, `Armv7/Sha256Entry`, `Armv7/Sha512Entry`, `X86_64/AesModesLow`, `X86_64/ChaCha20Cipher`, `X86_64/CtEqual`, `X86_64/RsaMont`, `X86_64/Sha256Shaext`, `X86_64/ShaBlocks` | rind's proofs, in `proofs/hol-light/`, `Rind/Aarch64/Sha256HwAsm.lean`, `Rind/X86_64/Mul4xProof.lean`, `Rind/X86_64/Mulx4xProof.lean`, `Rind/X86_64/Sqrx8xInternal.lean`, and `Rind/X86_64/Sqr8xInternal.lean`, checked against the bytes rind's build emits |
 
 Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
@@ -1882,11 +1884,14 @@ with AVX but without the feature set below, or OpenSSL's AVX2 routine, on a
 CPU with AVX2, BMI1, BMI2, POPCNT, and SSSE3,
 whose proof is rind's HOL Light proof above,
 which `Rind/X86_64/AwsLc.lean` restates as the axiom
-`sha512_block_data_order_avx2_spec`; on aarch64 only that rind's checks pass,
-as both routines there have proofs: aws-lc-verification's of aws-lc's
-scalar routine, and pyca/verified-garbage's Lean proof of its routine for
-the SHA-512 instructions, which `Rind/Aarch64/VgSha512.lean` restates as the
-axiom `vg_sha512_compress_sha512_spec`. For the HOL Light proof,
+`sha512_block_data_order_avx2_spec`. On aarch64, pyca/verified-garbage's
+Lean proof covers its routine for the SHA-512 instructions, which
+`Rind/Aarch64/VgSha512.lean` restates as `vg_sha512_compress_sha512_spec`.
+For the scalar Linux routine, NSym assumes eight-byte-aligned state and
+input. The Rust wrapper accepts arbitrarily aligned byte slices, so the
+Lean composition trusts the scalar result on unaligned input as well.
+[Alignment follow-up](https://github.com/kixel-ai/rind/issues/1559).
+For the HOL Light proof,
 `Rind/S2nSha512.lean` proves s2n-bignum's spec `Rind/Sha2.lean`'s, and for
 VG's, `Rind/VgPbkdf2.lean` proves VG's spec `Rind/Sha2.lean`'s. The
 digest API reaches each hash through function pointers too, which
@@ -3079,6 +3084,7 @@ beyond Lean's own.
 - `Rind/<Arch>/S2nBignum.lean`, `Rind/<Arch>/AwsLc.lean`, and
   `Rind/X86_64/ValeAesGcm.lean`: s2n-bignum's, aws-lc-verification's, and
   Vale's theorems, restated as axioms about the routines' Rust wrappers.
+  The AWS and Vale docstrings quote [pinned upstream excerpts](upstream-statements/README.md).
 - `Rind/X86_64/Simd.lean`: models of the x86_64 intrinsics rind's AES,
   AES-GCM setup, partial blocks, by-8 and by-16 kernels, point select,
   two-block ChaCha20 kernel, multi-way Keccak kernels, and eight-way ML-KEM
@@ -3337,7 +3343,8 @@ Beyond Lean's kernel:
 - The restatement of each s2n-bignum, mlkem-native, and aws-lc-verification
   theorem, and of each of rind's own HOL Light theorems, as an axiom, under the composition rule in the
   [verification epic](/quest/m4/verified/README.md#composition-rule), and on aarch64 the
-  caveats aws-lc-verification lists for its NSym proof. It lets a
+  caveats of aws-lc-verification's NSym proof, including the alignment
+  assumption in `Rind/Aarch64/AwsLc.lean`. The rule lets a
   group-membership fact a proof must decide be its defining equation, so
   `group_carrier p256_group` is the curve equation that HOL Light's
   [`P256_GROUP`](https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/EC/nistp256.ml#L82)

@@ -8,9 +8,9 @@
 //! VG proves its routine in Lean, over its own model of the instructions,
 //! which `admin/prove vg` cosimulates, against its contract
 //! `compressAArch64`. aws-lc-verification's NSym proof covers the scalar
-//! routine as aws-lc builds it for Linux, and `admin/prove-bytes` checks
-//! that rind's Linux build matches; that comparison excludes the Apple
-//! variant.
+//! Linux routine with eight-byte-aligned state and input.
+//! `admin/prove-bytes` checks rind's Linux bytes. The scalar wrapper also
+//! accepts input with arbitrary alignment.
 
 use core::mem::MaybeUninit;
 
