@@ -3118,11 +3118,11 @@ for file in Ed25519Msm Ed25519Verify Ed25519Sum; do
         s/ (hmsm : Msm\.MsmS2n)//
         s/ hmsm / /' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
-# Edwards25519 points, ECVRF-EDWARDS25519, and ristretto255's OPRF suite: the
-# same renames, plus the decoder's and scalar multiply-add's, and aarch64's
-# multiplication by a scalar, which has no AVX2 path and so no `MulAvx2`
-# hypothesis.
-for file in Edwards25519Point VrfEdwards OprfRistretto FrostRistretto; do
+# Edwards25519 points, ECVRF-EDWARDS25519, ristretto255's OPRF suite, and
+# FROST's ristretto255 and Ed25519 suites: the same renames, plus the
+# decoder's and scalar multiply-add's, and aarch64's multiplication by a
+# scalar, which has no AVX2 path and so no `MulAvx2` hypothesis.
+for file in Edwards25519Point VrfEdwards OprfRistretto FrostRistretto FrostEd25519; do
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g
         /-- BEGIN mux/,/-- END mux/d
         s/\(edwards25519_decode\|bignum_madd_n25519\)_mux_spec h /\1_spec /

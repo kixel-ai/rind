@@ -31,6 +31,7 @@ import Rind.X86_64.OprfRistretto
 import Rind.X86_64.OprfP384
 import Rind.X86_64.OprfP256
 import Rind.X86_64.FrostP256
+import Rind.X86_64.FrostEd25519
 import Rind.X86_64.FrostRistretto
 import Rind.X86_64.RsaDispatch
 import Rind.X86_64.RsaPrivate
@@ -108,7 +109,9 @@ Ed25519 verification and ECVRF-EDWARDS25519 verification take the hypothesis
 point routines rather than the AVX2 port, and ECVRF-EDWARDS25519 proving takes
 `MulAvx2`, that the AVX2 multiplication by a scalar multiplies every point.
 ristretto255-SHA512's OPRF and VOPRF take both, since its group contract
-bundles every group operation.
+bundles every group operation, and so does FROST(Ed25519, SHA-512), whose
+element decoding multiplies by a scalar to check the subgroup;
+FROST(ristretto255, SHA-512) takes `MsmS2n`.
 ChaCha20-Poly1305's one pass also takes rind's copies of aws-lc's
 seal and open as the hypotheses `RunsSeal` and `RunsOpen`, which no axiom states, whose `OnePass`
 takes them on CPUs without IFMA, and on Zen 4 for short messages, and the AEAD API above it takes the one pass
@@ -2125,6 +2128,249 @@ change to the trust base.
  sha512_block_data_order_avx2_spec] -/
 #guard_msgs in
 #print axioms FrostRistretto.from_scalar
+
+/-- info: 'rind.x86_64.FrostEd25519.package_new' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_cmp_lt_spec,
+ bignum_eq_spec,
+ bignum_madd_n25519_alt_spec,
+ bignum_madd_n25519_spec,
+ bignum_mod_n25519_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_mul_p25519_alt_spec,
+ bignum_mul_p25519_spec,
+ bignum_mux_spec,
+ bignum_neg_p25519_spec,
+ bignum_sqr_p25519_alt_spec,
+ bignum_sqr_p25519_spec,
+ compress_avx_spec,
+ edwards25519_decode_alt_spec,
+ edwards25519_decode_spec,
+ edwards25519_epadd_alt_spec,
+ edwards25519_epadd_spec,
+ edwards25519_epdouble_alt_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_alt_spec,
+ edwards25519_pdouble_spec,
+ edwards25519_scalarmulbase_alt_spec,
+ edwards25519_scalarmulbase_spec,
+ sha512_block_data_order_avx2_spec] -/
+#guard_msgs in
+#print axioms FrostEd25519.package_new
+
+/-- info: 'rind.x86_64.FrostEd25519.sign' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_cmp_lt_spec,
+ bignum_eq_spec,
+ bignum_madd_n25519_alt_spec,
+ bignum_madd_n25519_spec,
+ bignum_mod_n25519_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_mul_p25519_alt_spec,
+ bignum_mul_p25519_spec,
+ bignum_mux_spec,
+ bignum_neg_p25519_spec,
+ bignum_sqr_p25519_alt_spec,
+ bignum_sqr_p25519_spec,
+ compress_avx_spec,
+ ct_compare_16_spec,
+ ct_compare_bytes_spec,
+ edwards25519_decode_alt_spec,
+ edwards25519_decode_spec,
+ edwards25519_epadd_alt_spec,
+ edwards25519_epadd_spec,
+ edwards25519_epdouble_alt_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_alt_spec,
+ edwards25519_pdouble_spec,
+ edwards25519_scalarmulbase_alt_spec,
+ edwards25519_scalarmulbase_spec,
+ sha512_block_data_order_avx2_spec] -/
+#guard_msgs in
+#print axioms FrostEd25519.sign
+
+/-- info: 'rind.x86_64.FrostEd25519.verify_share' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_cmp_lt_spec,
+ bignum_eq_spec,
+ bignum_madd_n25519_alt_spec,
+ bignum_madd_n25519_spec,
+ bignum_mod_n25519_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_mul_p25519_alt_spec,
+ bignum_mul_p25519_spec,
+ bignum_mux_spec,
+ bignum_neg_p25519_spec,
+ bignum_sqr_p25519_alt_spec,
+ bignum_sqr_p25519_spec,
+ compress_avx_spec,
+ edwards25519_decode_alt_spec,
+ edwards25519_decode_spec,
+ edwards25519_epadd_alt_spec,
+ edwards25519_epadd_spec,
+ edwards25519_epdouble_alt_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_alt_spec,
+ edwards25519_pdouble_spec,
+ edwards25519_scalarmulbase_alt_spec,
+ edwards25519_scalarmulbase_spec,
+ sha512_block_data_order_avx2_spec] -/
+#guard_msgs in
+#print axioms FrostEd25519.verify_share
+
+/-- info: 'rind.x86_64.FrostEd25519.aggregate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_cmp_lt_spec,
+ bignum_eq_spec,
+ bignum_madd_n25519_alt_spec,
+ bignum_madd_n25519_spec,
+ bignum_mod_n25519_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_mul_p25519_alt_spec,
+ bignum_mul_p25519_spec,
+ bignum_mux_spec,
+ bignum_neg_p25519_spec,
+ bignum_sqr_p25519_alt_spec,
+ bignum_sqr_p25519_spec,
+ compress_avx_spec,
+ edwards25519_decode_alt_spec,
+ edwards25519_decode_spec,
+ edwards25519_epadd_alt_spec,
+ edwards25519_epadd_spec,
+ edwards25519_epdouble_alt_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_alt_spec,
+ edwards25519_pdouble_spec,
+ edwards25519_scalarmulbase_alt_spec,
+ edwards25519_scalarmulbase_spec,
+ sha512_block_data_order_avx2_spec] -/
+#guard_msgs in
+#print axioms FrostEd25519.aggregate
+
+/-- info: 'rind.x86_64.FrostEd25519.verify' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_cmp_lt_spec,
+ bignum_eq_spec,
+ bignum_madd_n25519_alt_spec,
+ bignum_madd_n25519_spec,
+ bignum_mod_n25519_spec,
+ bignum_mul_p25519_alt_spec,
+ bignum_mul_p25519_spec,
+ bignum_neg_p25519_spec,
+ compress_avx_spec,
+ edwards25519_decode_alt_spec,
+ edwards25519_decode_spec,
+ edwards25519_epadd_alt_spec,
+ edwards25519_epadd_spec,
+ edwards25519_epdouble_alt_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_alt_spec,
+ edwards25519_pdouble_spec,
+ sha512_block_data_order_avx2_spec] -/
+#guard_msgs in
+#print axioms FrostEd25519.verify
+
+/-- info: 'rind.x86_64.FrostEd25519.public_key_new' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_cmp_lt_spec,
+ bignum_eq_spec,
+ bignum_madd_n25519_alt_spec,
+ bignum_madd_n25519_spec,
+ bignum_mod_n25519_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_mul_p25519_alt_spec,
+ bignum_mul_p25519_spec,
+ bignum_mux_spec,
+ bignum_neg_p25519_spec,
+ bignum_sqr_p25519_alt_spec,
+ bignum_sqr_p25519_spec,
+ compress_avx_spec,
+ edwards25519_decode_alt_spec,
+ edwards25519_decode_spec,
+ edwards25519_epadd_alt_spec,
+ edwards25519_epadd_spec,
+ edwards25519_epdouble_alt_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_alt_spec,
+ edwards25519_pdouble_spec,
+ edwards25519_scalarmulbase_alt_spec,
+ edwards25519_scalarmulbase_spec,
+ sha512_block_data_order_avx2_spec] -/
+#guard_msgs in
+#print axioms FrostEd25519.public_key_new
+
+/-- info: 'rind.x86_64.FrostEd25519.vss_new' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_cmp_lt_spec,
+ bignum_eq_spec,
+ bignum_madd_n25519_alt_spec,
+ bignum_madd_n25519_spec,
+ bignum_mod_n25519_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_mul_p25519_alt_spec,
+ bignum_mul_p25519_spec,
+ bignum_mux_spec,
+ bignum_neg_p25519_spec,
+ bignum_sqr_p25519_alt_spec,
+ bignum_sqr_p25519_spec,
+ compress_avx_spec,
+ edwards25519_decode_alt_spec,
+ edwards25519_decode_spec,
+ edwards25519_epadd_alt_spec,
+ edwards25519_epadd_spec,
+ edwards25519_epdouble_alt_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_alt_spec,
+ edwards25519_pdouble_spec,
+ edwards25519_scalarmulbase_alt_spec,
+ edwards25519_scalarmulbase_spec,
+ sha512_block_data_order_avx2_spec] -/
+#guard_msgs in
+#print axioms FrostEd25519.vss_new
+
+/-- info: 'rind.x86_64.FrostEd25519.from_scalar' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_cmp_lt_spec,
+ bignum_eq_spec,
+ bignum_madd_n25519_alt_spec,
+ bignum_madd_n25519_spec,
+ bignum_mod_n25519_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_mul_p25519_alt_spec,
+ bignum_mul_p25519_spec,
+ bignum_mux_spec,
+ bignum_neg_p25519_spec,
+ bignum_sqr_p25519_alt_spec,
+ bignum_sqr_p25519_spec,
+ compress_avx_spec,
+ edwards25519_decode_alt_spec,
+ edwards25519_decode_spec,
+ edwards25519_epadd_alt_spec,
+ edwards25519_epadd_spec,
+ edwards25519_epdouble_alt_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_alt_spec,
+ edwards25519_pdouble_spec,
+ edwards25519_scalarmulbase_alt_spec,
+ edwards25519_scalarmulbase_spec,
+ sha512_block_data_order_avx2_spec] -/
+#guard_msgs in
+#print axioms FrostEd25519.from_scalar
 
 /-- info: 'rind.x86_64.sha256x8.compress_spec' depends on axioms: [propext,
  Classical.choice,
