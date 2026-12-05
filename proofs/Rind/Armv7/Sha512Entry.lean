@@ -30,7 +30,9 @@ The state is 8-byte aligned, AAPCS aligns SP to 4 bytes, and `.align 5`
 aligns K512 to 32 bytes. The return address comes from an A32 or T32 call.
 A nonempty input contains at least one whole block, and the slice length
 fits in `isize` on armv7. The HOL Light statements prove the resulting
-state. The scalar public-trace proof remains open.
+state. `SHA512_BLOCK_DATA_ORDER_NOHW_SUBROUTINE_SAFE` also proves the integer
+routine's trace depends only on public values; the axioms here restate
+functional correctness alone, and the NEON routine's trace is unproven.
 -/
 
 namespace rind.armv7

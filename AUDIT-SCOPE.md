@@ -246,8 +246,9 @@ restated as a work list:
    and `vpaes_ctr32_encrypt_blocks` (of bsaes only its eight-block cipher
    core `_bsaes_encrypt8_alt` is proven; the rest of bsaes and decryption
    remain unproven),
-   its SHA-256 (functional and constant-time proofs on every tier), its NEON
-   SHA-384/512, its AES and GHASH with the crypto extension, whose constant
+   its SHA-256 (functional and constant-time proofs on every tier), its
+   SHA-384/512 (functional proofs on every tier, and a constant-time proof of
+   the integer routine), its AES and GHASH with the crypto extension, whose constant
    time remains unproven, as does that its decryption's AESD and AESIMC
    rounds invert the cipher, and BoringSSL's NEON X25519; rind's structured
    copy of
