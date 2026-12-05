@@ -82,6 +82,8 @@ fn test_rind_chacha(
 /// A key and the buffer it seals in place each call: the same buffer, so a
 /// call times the cipher alone, without an allocation or a copy of the
 /// input. Its room for rind's appended tag keeps sealing from reallocating.
+/// A `Vec`, which rind appends to, so unlike a `common::Buf` it starts wherever
+/// the allocator puts it.
 struct Seal<K> {
     key: K,
     aad: &'static [u8],

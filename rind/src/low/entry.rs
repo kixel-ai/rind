@@ -11,6 +11,12 @@ std::thread_local! {
     static HELD: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
 }
 
+#[cfg(all(test, debug_assertions))]
+std::thread_local! {
+    // Count secret entries independently of the integration-test entry check.
+    static SECRET_HELD: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
+}
+
 /// One of these should be made at library entry points: every `pub` function.
 ///
 /// Trivial conversions, accessors (ie, functions which do no actual computation)
@@ -36,6 +42,10 @@ impl Entry {
     #[must_use]
     pub(crate) fn new_public() -> Self {
         #[cfg(all(debug_assertions, not(test), rind_std))]
+        #[expect(
+            clippy::arithmetic_side_effects,
+            reason = "one count per live Entry, which the stack bounds far below usize::MAX"
+        )]
         HELD.set(HELD.get() + 1);
 
         Self {
@@ -56,7 +66,13 @@ impl Entry {
     #[must_use]
     pub(crate) fn new_secret() -> Self {
         let cpu_state = enter_cpu_state();
+        #[cfg(all(test, debug_assertions))]
+        SECRET_HELD.set(SECRET_HELD.get() + 1);
         #[cfg(all(debug_assertions, not(test), rind_std))]
+        #[expect(
+            clippy::arithmetic_side_effects,
+            reason = "one count per live Entry, which the stack bounds far below usize::MAX"
+        )]
         HELD.set(HELD.get() + 1);
 
         Self {
@@ -78,14 +94,47 @@ impl Entry {
         #[cfg(all(debug_assertions, not(test), rind_std))]
         assert!(HELD.get() > 0, "computing outside an `Entry`");
     }
+
+    /// In debug test builds, checks that a secret entry spans the copy.
+    #[inline]
+    #[track_caller]
+    pub(crate) fn assert_secret_held() {
+        #[cfg(all(test, debug_assertions))]
+        assert!(SECRET_HELD.get() > 0, "copying outside a secret entry");
+    }
 }
 
 impl Drop for Entry {
     fn drop(&mut self) {
         #[cfg(all(debug_assertions, not(test), rind_std))]
+        #[expect(
+            clippy::arithmetic_side_effects,
+            reason = "this Entry's constructor counted it, so the count is at least one"
+        )]
         HELD.set(HELD.get() - 1);
         if self.secret {
+            #[cfg(all(test, debug_assertions))]
+            SECRET_HELD.set(SECRET_HELD.get() - 1);
             leave_cpu_state(self.cpu_state);
         }
+    }
+}
+
+#[cfg(all(test, debug_assertions))]
+mod tests {
+    use super::Entry;
+
+    #[test]
+    fn public_entry_does_not_cover_secret_copies() {
+        let _public = Entry::new_public();
+        {
+            let _outer = Entry::new_secret();
+            {
+                let _inner = Entry::new_secret();
+                Entry::assert_secret_held();
+            }
+            Entry::assert_secret_held();
+        }
+        assert!(std::panic::catch_unwind(Entry::assert_secret_held).is_err());
     }
 }

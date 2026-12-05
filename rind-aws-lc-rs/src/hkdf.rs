@@ -53,12 +53,16 @@ impl KeyType for Algorithm {
 }
 
 /// A salt, keyed once and reused for every secret it extracts from.
-pub struct Salt(hmac::Key);
+pub struct Salt {
+    key: hmac::Key,
+}
 
 impl Salt {
     /// Keys `algorithm` with `value`; an empty `value` is RFC 5869's absent salt.
     pub fn new(algorithm: Algorithm, value: &[u8]) -> Self {
-        Self(hmac::Key::new(algorithm.0, value))
+        Self {
+            key: hmac::Key::new(algorithm.0, value),
+        }
     }
 
     /// RFC 5869's absent salt, as [`Salt::new`] with an empty value.
@@ -68,27 +72,33 @@ impl Salt {
 
     /// Extracts a pseudorandom key from `secret` (HKDF-Extract).
     pub fn extract(&self, secret: &[u8]) -> Prk {
-        let prk = hmac::sign(&self.0, secret);
+        let prk = hmac::sign(&self.key, secret);
         Prk::with_mode(self.algorithm(), prk.as_ref(), true)
     }
 
     /// The algorithm this salt was made for.
     pub fn algorithm(&self) -> Algorithm {
-        Algorithm(self.0.algorithm())
+        Algorithm(self.key.algorithm())
     }
 }
 
 impl fmt::Debug for Salt {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("hkdf::Salt")
-            .field("algorithm", &self.0.algorithm())
+            .field("algorithm", &self.key.algorithm())
             .finish()
     }
 }
 
 impl From<Okm<'_, Algorithm>> for Salt {
     fn from(okm: Okm<'_, Algorithm>) -> Self {
-        Self(hmac::Key::from(okm.into_hmac()))
+        let algorithm = *okm.len();
+        let mut buffer = [0u8; digest::MAX_OUTPUT_LEN];
+        let value = buffer
+            .get_mut(..algorithm.len())
+            .expect("every output_len is at most MAX_OUTPUT_LEN");
+        okm.fill_exact(value);
+        Self::new(algorithm, value)
     }
 }
 
@@ -131,7 +141,12 @@ impl Prk {
         len: L,
     ) -> Result<Okm<'a, L>, error::Unspecified> {
         let len_cached = len.len();
-        if len_cached > 255 * self.algorithm.len() {
+        if self
+            .algorithm
+            .len()
+            .checked_mul(255)
+            .is_none_or(|max| len_cached > max)
+        {
             return Err(error::Unspecified);
         }
         Ok(Okm {
@@ -165,8 +180,10 @@ impl fmt::Debug for Prk {
 impl From<Okm<'_, Algorithm>> for Prk {
     fn from(okm: Okm<'_, Algorithm>) -> Self {
         let algorithm = *okm.len();
-        let mut key = [0u8; digest::MAX_OUTPUT_LEN];
-        let key = &mut key[..algorithm.len()];
+        let mut buffer = [0u8; digest::MAX_OUTPUT_LEN];
+        let key = buffer
+            .get_mut(..algorithm.len())
+            .expect("every output_len is at most MAX_OUTPUT_LEN");
         okm.fill_exact(key);
         Self::new_less_safe(algorithm, key)
     }
@@ -207,16 +224,5 @@ impl<L: KeyType> Okm<'_, L> {
     pub(crate) fn fill_exact(self, out: &mut [u8]) {
         self.fill(out)
             .expect("`expand` held the length to 255 hash outputs");
-    }
-}
-
-impl<'a> Okm<'a, Algorithm> {
-    fn into_hmac(self) -> Okm<'a, hmac::Algorithm> {
-        Okm {
-            prk: self.prk,
-            info: self.info,
-            len: self.len.0,
-            len_cached: self.len_cached,
-        }
     }
 }

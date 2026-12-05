@@ -1,12 +1,12 @@
 mod common;
 
-use common::{Dit, HASH_SIZES, Size};
+use common::{Buf, Dit, HASH_SIZES, Size};
 
-fn input(size: Size) -> Vec<u8> {
+fn input(size: Size) -> Buf {
     size.zeros()
 }
 
-fn rind_input(size: Size) -> Dit<Vec<u8>> {
+fn rind_input(size: Size) -> Dit<Buf> {
     Dit::hold(size.zeros())
 }
 
@@ -34,7 +34,7 @@ macro_rules! rows {
         }
 
         #[bench(args = HASH_SIZES, setup = rind_input)]
-        fn rind(input: &Dit<Vec<u8>>) -> rind::digest::Digest {
+        fn rind(input: &Dit<Buf>) -> rind::digest::Digest {
             let mut ctx = rind::digest::Context::new(&rind::digest::$alg);
             ctx.update(input);
             ctx.finish()
@@ -42,7 +42,7 @@ macro_rules! rows {
 
         /// The message, after checking OpenSSL's digest of it matches rind's.
         #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-        fn openssl_input(size: Size) -> Vec<u8> {
+        fn openssl_input(size: Size) -> Buf {
             let input = size.zeros();
             assert_eq!(
                 openssl(&input).as_ref(),
@@ -59,7 +59,7 @@ macro_rules! rows {
 
         /// The message, after checking verified-garbage's digest of it
         /// matches rind's.
-        fn vg_input(size: Size) -> Vec<u8> {
+        fn vg_input(size: Size) -> Buf {
             let input = size.zeros();
             assert_eq!(
                 verified_garbage(&input).as_ref(),

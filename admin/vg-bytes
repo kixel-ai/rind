@@ -493,8 +493,13 @@ def groups(arch, lines, insns):
             # A static's address, which the linker writes (x86-64 `lea`
             # RIP-relative, aarch64 `adrp` and `add`).
             kind = "sym"
-        elif arch == "x86_64" and (mnemonic.startswith("kmov") or mnemonic == "vpcmpuw"):
+        elif arch == "x86_64" and (mnemonic.startswith("kmov") or mnemonic in ("vpcmpuw", "vpcmpuq")):
+            # The mask's move and the instruction it masks or fills, and
+            # the clearing of k1 after them, which VG's model prints as one
+            # instruction (`evMaskAddQ`, `evCmpUq`).
             n = 2
+            if i + n < len(lines) and lines[i + n] == "kxorw k1, k1, k1":
+                n += 1
         elif mnemonic in ("push", "pop") and arch == "x86_64":
             while i + n < len(lines) and lines[i + n].split()[0] == mnemonic and \
                     (mnemonic == "push" or lines[i + n] == t):
@@ -615,10 +620,15 @@ def main():
     # cosimulation runs, so an encoding of the same instruction that differs
     # from VG's, which may need another CPU feature, fails here. A routine
     # is VG's by its name, wherever rind puts it; any function of a `vg`
-    # module must be one, so a routine an older pin had fails here.
+    # module must be one, so a routine an older pin had fails here. The
+    # functions of `avx_ifma` keep VG's names but are VEX re-encodings of
+    # VG's EVEX code, which `admin/avx-ifma/generate` makes, so they are not
+    # compared byte for byte.
+    def vendored_here(path, name):
+        return "::avx_ifma::" not in path and (name in text or "::vg::" in path)
+
     vendored_by_obj = [
-        disassemble(a.arch, obj, lambda path, name: name in text or "::vg::" in path,
-                    qualify=True, shared=SHARED[a.arch])
+        disassemble(a.arch, obj, vendored_here, qualify=True, shared=SHARED[a.arch])
         for obj in a.rind]
     checked = {name for v in vendored_by_obj for name in v}
     for vendored in vendored_by_obj:
