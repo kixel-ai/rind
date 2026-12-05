@@ -543,6 +543,33 @@ noncomputable def lawful (h : Runs) (sha : RunsSha512) (hmsm : Msm.MsmS2n) (hmul
 
 open Frost (PkRep ComRep PackRep Sorted ShareRep NoncesRep SigShareRep VssRep VssOk SigOk AggPost IdRep)
 
+/-- Appendix C's `trusted_dealer_keygen` with the polynomial's coefficients
+`ns`, none zero, the group's signing key first, which `deal` draws from the
+system source: the VSS commitment and the shares of identifiers 1 to
+`max_signers`. -/
+theorem deal_with (h : Runs) (sha : RunsSha512) (hmsm : Msm.MsmS2n) (hmul : Edwards25519.MulAvx2) (coeffs : Slice mid.edwards25519.Scalar) (ns : List Nat)
+    (hF : List.Forall₂ SRep ns coeffs.val) (hne : ∀ n ∈ ns, n ≠ 0) (h2 : 2 ≤ ns.length)
+    (h16 : ns.length < 2 ^ 16) (maxS : U16) :
+    high.frost.deal_with FG coeffs maxS ⦃ r =>
+      VssRep suite .Ed25519Sha512 (suite.deal ns maxS.val).2 r.2 ∧
+      List.Forall₂ (fun d sh => ShareRep suite .Ed25519Sha512 d.1 d.2 ((suite.deal ns maxS.val).2.headD 0) ns.length sh)
+        (suite.deal ns maxS.val).1 r.1.val ⦄ :=
+  Frost.deal_with_spec (lawful h sha hmsm hmul) coeffs ns hF hne h2 h16 maxS
+
+/-- Section 5.1's `commit` by participant `i` with share `sk` and the
+nonces' random bytes, which `SigningNonces::commit` draws from the system
+source: `none` when a nonce is zero. -/
+theorem commit_with (h : Runs) (sha : RunsSha512) (hmsm : Msm.MsmS2n) (hmul : Edwards25519.MulAvx2)
+    (i sk : Nat) (P : suite.E) (t : Nat) (share : high.frost.SigningShare) (hs : ShareRep suite .Ed25519Sha512 i sk P t share)
+    (random : Std.Array (Std.Array U8 32#usize) 2#usize) :
+    high.frost.SigningNonces.commit_with FG share random ⦃ r =>
+      (suite.nonceGenerate random.val[0]!.val sk = 0 ∨ suite.nonceGenerate random.val[1]!.val sk = 0 →
+        r = .Ok none) ∧
+      (suite.nonceGenerate random.val[0]!.val sk ≠ 0 → suite.nonceGenerate random.val[1]!.val sk ≠ 0 →
+        ∃ n, r = .Ok (some n) ∧ NoncesRep suite .Ed25519Sha512 i sk P (suite.nonceGenerate random.val[0]!.val sk)
+          (suite.nonceGenerate random.val[1]!.val sk) n) ⦄ :=
+  Frost.commit_with_spec (lawful h sha hmsm hmul) i sk P t share hs random
+
 /-- `SigningPackage::new`: the package of section 5.2's signers for the
 group key `P`, sorting their commitments `l` by identifier, the order of
 section 4.3's commitment list. -/
