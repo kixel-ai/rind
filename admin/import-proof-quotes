@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Import the pinned excerpts that the Vale, SAW, and NSym axioms quote.
 
-Usage: admin/import-proof-quotes [--check] <hacl-star|aws-lc-verification> [<upstream clone>]
+Usage: admin/import-proof-quotes [--check] [--output-dir <directory>] <hacl-star|aws-lc-verification> [<upstream clone>]
 
 The clone is required to import or to compare against the original Git
 objects. Without a clone, --check verifies the recorded revision and SHA-256
@@ -102,13 +102,14 @@ def from_upstream(name, pin, clone):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true")
+    parser.add_argument("--output-dir", type=Path, default=DEST)
     parser.add_argument("name", choices=EXCERPTS)
     parser.add_argument("clone", nargs="?")
     args = parser.parse_args()
     if not args.check and not args.clone:
         parser.error("importing requires an upstream clone")
     pin = revision(args.name)
-    dest = DEST / args.name
+    dest = args.output_dir / args.name
     pins = dest / "SHA256SUMS"
     if args.clone:
         files = from_upstream(args.name, pin, args.clone)
