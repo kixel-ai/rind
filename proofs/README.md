@@ -2067,6 +2067,13 @@ packing and unpacking read and write it, which is FIPS 203's `ByteEncode_12`
 and `ByteDecode_12` because s2n-bignum's reordering is the same permutation
 (`avxUnorder_eq`).
 
+`Rind/X86_64/MlKemPortable.lean` proves the Rust Barrett and Montgomery
+reductions and multiplication by a bounded factor over FIPS 203's field.
+It proves that the two polynomial loops reduce every coefficient to
+`[0, q)` or convert it into Montgomery form, respectively, and that
+x86_64 dispatches to these loops when the AVX2 check returns no token.
+These are routine-level proofs for the x86_64 fallback.
+
 `Rind/<Arch>/MlKemLayout.lean` gives both targets' routines one set of names:
 `Simd`, what the CPU needs (`HasAvx2` on x86_64, nothing on aarch64); `lay`,
 where a coefficient in the NTT domain sits (`avx2Layout`, or FIPS 203's own

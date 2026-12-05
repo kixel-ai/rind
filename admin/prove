@@ -1991,8 +1991,9 @@ only_quoted rind/src/aead.rs "$out/AeadDispatch.rs" '= Algorithm \{'
 # its theorems take AVX2 as a hypothesis.
 # ML-KEM's construction is translated from its key generation, key parsing,
 # encapsulation, and decapsulation, generic over the parameter set, down to
-# its polynomial routines in `low`, which are opaque. The sets' `Params`
-# impls are not translated, so the translation takes a set's impl as a
+# its polynomial wrappers in `low`. The assembly routines are opaque.
+# The x86_64 pass translates the portable reduction and Montgomery conversion
+# routines. The translation takes a set's `Params` impl as a
 # parameter: see UPSTREAM.md, "Aeneas cannot translate an auto trait's
 # built-in impl"; `KemModel.lean` models the impls, with `high::kem` above
 # them. Both assembly targets translate from key generation, x86_64's AVX2
@@ -2721,6 +2722,12 @@ extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" \
     --start-from crate::low::generic::mlkem::mlkem_compress_d10 \
     --start-from crate::low::generic::mlkem::mlkem_compress_d11 \
     --start-from crate::mid::mlkem::DecapKey::keygen_mitigated \
+    --include crate::low::generic::mlkem_poly::Q \
+    --include crate::low::generic::mlkem_poly::barrett_reduce \
+    --include crate::low::generic::mlkem_poly::montgomery_reduce \
+    --include crate::low::generic::mlkem_poly::fqmul \
+    --include crate::low::generic::mlkem_poly::mlkem_reduce \
+    --include crate::low::generic::mlkem_poly::mlkem_tomont \
     --include crate::low::x86_64::mlkem \
     --opaque crate::low::x86_64::mlkem::mlkem_rej_uniform_vartime \
     "${mldsa[@]}" \
