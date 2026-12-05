@@ -63,10 +63,6 @@ passes it between dalek's functions, and `Rind.Armv7.Dalek` states what they
 do to the point it represents. -/
 opaque curve25519_dalek.edwards.EdwardsPoint : Type
 
-/-- ChaCha20-Poly1305's key, which `aead::Key` holds and whose armv7 code no
-proof covers yet. -/
-opaque mid.chacha20poly1305.ChaCha20Poly1305 : Type
-
 /-- A `&'static T` that a wiped value may hold, as `Rind.Armv7.Dispatch` models it:
 the `T`, since only the drop that wipes it leaves it `None`. -/
 @[reducible] def low.generic.zeroise.ZeroableRef (T : Type) : Type := T

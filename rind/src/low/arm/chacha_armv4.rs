@@ -62,20 +62,38 @@ pub(super) fn chacha20_ctr32(state: &[u32; 16], buffer: &mut [u8], neon: Option<
     if len == 0 {
         return;
     }
-    let ptr = buffer.as_mut_ptr();
-    let key = state[4..12].as_ptr();
-    let counter_nonce = state[12..].as_ptr();
     match neon {
-        // SAFETY: `buffer` is `len` readable and writable bytes, which the
-        // routine allows to alias exactly, and `key` and `counter_nonce` are
-        // 8 and 4 aligned words. The token proves NEON.
-        Some(_) if len >= NEON_MIN_LEN => unsafe {
-            asm_call!(unsafe extern "C" ChaCha20_ctr32_neon(ptr, ptr, len, key, counter_nonce))
-        },
-        // SAFETY: as above; this routine needs only ARMv7.
-        _ => unsafe {
-            asm_call!(unsafe extern "C" ChaCha20_ctr32_nohw(ptr, ptr, len, key, counter_nonce))
-        },
+        // SAFETY: the buffer holds at least `NEON_MIN_LEN` bytes.
+        Some(token) if len >= NEON_MIN_LEN => unsafe { cipher_neon(token, state, buffer) },
+        // SAFETY: the buffer is nonempty.
+        _ => unsafe { cipher_nohw(state, buffer) },
+    }
+}
+
+/// # Safety
+/// `buffer` must be nonempty.
+#[inline]
+unsafe fn cipher_nohw(state: &[u32; 16], buffer: &mut [u8]) {
+    let ptr = buffer.as_mut_ptr();
+    // SAFETY: input and output alias exactly, the buffer is nonempty, and
+    // the final twelve aligned words of the state hold the key and counter/nonce.
+    unsafe {
+        asm_call!(unsafe extern "C" ChaCha20_ctr32_nohw(
+            ptr, ptr, buffer.len(), state[4..12].as_ptr(), state[12..].as_ptr(),
+        ))
+    }
+}
+
+/// # Safety
+/// `buffer` must contain at least `NEON_MIN_LEN` bytes.
+#[inline]
+unsafe fn cipher_neon(_: HaveNeon, state: &[u32; 16], buffer: &mut [u8]) {
+    let ptr = buffer.as_mut_ptr();
+    // SAFETY: as in cipher_nohw, and the token proves NEON.
+    unsafe {
+        asm_call!(unsafe extern "C" ChaCha20_ctr32_neon(
+            ptr, ptr, buffer.len(), state[4..12].as_ptr(), state[12..].as_ptr(),
+        ))
     }
 }
 

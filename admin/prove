@@ -2232,13 +2232,16 @@ to_lean() {
     cp "$out/lean/Rind/$dir/Types.lean" "$out/lean/Rind/$dir/Funs.lean" "proofs/Rind/$dir/"
 }
 
-# armv7's translation reaches the header-protection API, ChaCha20's the one
-# armv7 path that is Rust down to code a proof covers; the AES-GCM API, from
+# armv7's translation reaches the header-protection API, the ChaCha20 stream
+# cipher down to its integer and NEON assembly wrappers, and the AES-GCM API, from
 # its `aead::Key` cipher impl down to the bitsliced AES and integer GHASH a
 # CPU with neither NEON nor the crypto extension runs and the wrappers around
 # aws-lc's crypto-extension AES and GHASH routines, which
-# `Rind/Armv7/AesHw.lean` and `GhashV8.lean` state, with ChaCha20-Poly1305
-# below its cipher impl opaque, since `aead::Key` holds it; the agreement API,
+# `Rind/Armv7/AesHw.lean` and `GhashV8.lean` state, and ChaCha20-Poly1305
+# from its cipher impl through `low::generic::chacha20poly1305` to the same
+# ChaCha20 wrappers, the NEON Poly1305 wrappers around the assembly calls
+# `Rind/Armv7/Poly1305Mac.lean` takes as contracts, and rind's copy of HACL*'s
+# streaming Poly1305 in `low::portable::mac_poly1305`; the agreement API,
 # down to the curve25519-dalek functions X25519 runs on a CPU without NEON,
 # and for the public key on every CPU, and to `low::arm::curve25519::ladder_neon`,
 # the NEON ladder's wrapper, whose HOL Light theorem `Rind/Armv7/Curve25519.lean`
@@ -2257,6 +2260,12 @@ to_lean() {
 # those boundaries.
 extract_armv7() {
     (cd rind && charon cargo --preset=aeneas \
+        --start-from crate::mid::chacha20::ChaCha20::apply_keystream \
+        --include crate::low::arm::chacha20 \
+        --include libcrux_hacl_rs::lowstar::endianness::load32_le \
+        --include crate::low::arm::chacha_armv4 \
+        --opaque crate::low::arm::chacha_armv4::cipher_nohw \
+        --opaque crate::low::arm::chacha_armv4::cipher_neon \
         --start-from '{impl crate::aead::quic::Mask for crate::mid::chacha20::ChaCha20}' \
         --start-from '{impl crate::aead::quic::Mask for crate::mid::aes::Aes}' \
         --start-from crate::aead::quic::HeaderProtectionKey \
@@ -2276,7 +2285,6 @@ extract_armv7() {
         --opaque crate::aead::Algorithm \
         --opaque crate::aead::Sealer \
         --opaque crate::aead::Ops \
-        --opaque crate::mid::chacha20poly1305 \
         --start-from '{impl crate::high::agreement::Agree for crate::high::agreement::X25519Curve}' \
         --start-from '{impl crate::high::agreement::Agree for crate::high::curve::P256}' \
         --start-from '{impl crate::high::agreement::Agree for crate::high::curve::P384}' \
@@ -2344,6 +2352,15 @@ extract_armv7() {
         --start-from crate::low::arm::poly1305_arm::Poly1305Neon::add_bytes \
         --start-from crate::low::arm::poly1305_arm::Poly1305Neon::finish \
         --include crate::low::arm::poly1305_arm \
+        --include crate::low::generic::chacha20poly1305 \
+        --include crate::low::arm::poly1305 \
+        --include crate::low::portable::poly1305 \
+        --include crate::low::portable::mac_poly1305 \
+        --include libcrux_hacl_rs::lowstar::endianness::load64_le \
+        --include libcrux_hacl_rs::lowstar::endianness::store64_le \
+        --include libcrux_hacl_rs::fstar::uint64::eq_mask \
+        --include libcrux_hacl_rs::fstar::uint64::gte_mask \
+        --include libcrux_hacl_rs::streaming_types::error_code \
         --opaque crate::low::arm::poly1305_arm::square \
         --opaque crate::low::arm::poly1305_arm::addmulmod \
         --opaque crate::low::arm::poly1305_arm::neon2_blocks \
