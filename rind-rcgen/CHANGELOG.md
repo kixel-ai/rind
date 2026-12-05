@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.6](https://github.com/kixel-ai/rind/compare/rind-rcgen-v0.14.5...rind-rcgen-v0.14.6) - 2026-12-05
+
+### Other
+
+- updated the following local packages: rind
+
 ## [0.14.5](https://github.com/kixel-ai/rind/compare/rind-rcgen-v0.14.4...rind-rcgen-v0.14.5) - 2026-12-04
 
 ### Fixed

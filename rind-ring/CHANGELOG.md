@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.6](https://github.com/kixel-ai/rind/compare/rind-ring-v0.17.5...rind-ring-v0.17.6) - 2026-12-05
+
+### Other
+
+- cut redundant tests, duplicated test scaffolding, and unread CI machinery ([#1552](https://github.com/kixel-ai/rind/pull/1552))
+
 ## [0.17.5](https://github.com/kixel-ai/rind/compare/rind-ring-v0.17.4...rind-ring-v0.17.5) - 2026-12-04
 
 ### Added

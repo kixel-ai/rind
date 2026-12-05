@@ -1,6 +1,6 @@
 [package]
 name = "rind-signature"
-version = "3.0.0"
+version = "3.0.1"
 edition = "2024"
 repository = "https://github.com/kixel-ai/rind"
 homepage = "https://rind.kixel.ai"
@@ -23,7 +23,7 @@ ml-dsa = ["dep:ml-dsa", "rind/ml-dsa"]
 rsa = ["dep:rsa", "dep:rind-digest", "dep:zeroize"]
 
 [dependencies]
-rind = { version = "0.5.0", path = "../rind", default-features = false }
+rind = { version = "0.5.1", path = "../rind", default-features = false }
 signature = { version = "3.0.0", default-features = false }
 ed25519 = { version = "3", default-features = false, optional = true }
 ecdsa = { version = "0.17", default-features = false, features = ["der"], optional = true }
@@ -36,7 +36,7 @@ ml-dsa = { version = "0.1.2", default-features = false, features = ["rand_core"]
 crypto-common = { version = "0.2.2", default-features = false, features = ["rand_core"], optional = true }
 rsa = { version = "0.10", default-features = false, features = ["encoding", "pkcs1v15"], optional = true }
 # RSA's key types are generic over a hash, which this crate names with rind-digest's.
-rind-digest = { version = "0.11.0", path = "../rind-digest", default-features = false, optional = true }
+rind-digest = { version = "0.11.1", path = "../rind-digest", default-features = false, optional = true }
 # Wipes the private integers an `rsa` key is read into rind through.
 zeroize = { version = "1", default-features = false, features = ["alloc"], optional = true }
 

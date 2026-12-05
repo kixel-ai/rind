@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.1](https://github.com/kixel-ai/rind/compare/rind-python-v0.2.0...rind-python-v0.2.1) - 2026-12-05
+
+### Fixed
+
+- *(release)* require prebuilt bumps for dependency lock updates ([#1498](https://github.com/kixel-ai/rind/pull/1498))
+
+### Other
+
+- cut redundant tests, duplicated test scaffolding, and unread CI machinery ([#1552](https://github.com/kixel-ai/rind/pull/1552))
+- *(armv7)* compose ChaCha20-Poly1305 seal and open proofs ([#1451](https://github.com/kixel-ai/rind/pull/1451))
+
 ## [0.2.0](https://github.com/kixel-ai/rind/compare/rind-python-v0.1.3...rind-python-v0.2.0) - 2026-12-04
 
 x86_64 macOS wheels no longer ship and CI no longer tests Intel Macs. To install pyrind on an Intel Mac, build the source distribution with a Rust toolchain.
