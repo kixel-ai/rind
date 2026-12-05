@@ -8,6 +8,8 @@ Main's nightly `coverage` run passes. Each file that fell below the baseline has
 
 Planned with the maintainer on 2026-11-27 (`/quest-run`, found by [kixel-ai/rind#1137](https://github.com/kixel-ai/rind/pull/1137)).
 
+Decided 2026-12-05 (maintainer, /quest-run): land [kixel-ai/rind#1168](https://github.com/kixel-ai/rind/pull/1168) now, keeping this quest parked for the full five-tier recompute once the armv7 X-Wing zeroing fix lands. Rejected: holding #1168 in draft until then; recomputing from four tiers and dropping armv7 from the gate.
+
 [kixel-ai/rind#1168](https://github.com/kixel-ai/rind/pull/1168) fixed the 2026-11-26 failure's causes. It added tests for the reachable `kem.rs`, `mlkem.rs`, and `buffer.rs` gaps, made `low::ct`'s release-build markers and `force_avx512_for_vg_mlkem` `coverage(off)`, and dropped `modulus_bits`'s stale allowlist entry. What remains:
 
 - Since 2026-11-29, the armv7 `measure` row has failed `zeroing::mlkem`, so the `gate` job has been skipped every night and regressions have piled up unseen. On [run 47456597661](https://github.com/kixel-ai/rind/actions/runs/47456597661) (main at 31d85abc5, 2026-12-05), the four tiers that measured fail the gate on 42 files. Some of those may only be code that the missing armv7 tier covers. Examples: `high/signature/ml_dsa.rs` 22 regions against 1, `high/pkcs1.rs` 19 against 3, `mid/xwing.rs` 7 against 0, `rind-aws-lc-rs/src/spki.rs` 17 against 0, and `low/ct.rs` 4 copies. The last of these should go once #1168's `coverage(off)` lands.
