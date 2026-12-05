@@ -96,9 +96,9 @@ structure Lawful {G H Sc E : Type} (inst : high.oprf.Group G H Sc E) (S : Suite)
     inst.element_to_bytes e out ⦃ o => o.val = S.serialize P ⦄
   public_representative : ∀ P e (enc : Slice U8), Rep P e → enc.val = S.serialize P →
     ¬S.isIdentity P → inst.public_representative e enc ⦃ r => ∃ e', r = .Ok e' ∧ Rep P e' ⦄
-  mul : ∀ P e n s, Rep P e → ScRep n s → inst.mul e s ⦃ e' => Rep (n • P) e' ⦄
+  mul : ∀ P e n s, Rep P e → ¬S.isIdentity P → ScRep n s → inst.mul e s ⦃ e' => Rep (n • P) e' ⦄
   mul_base : ∀ n s, ScRep n s → inst.mul_base s ⦃ e => Rep (n • S.generator) e ⦄
-  public_mul_base_add : ∀ g P e p sg sp, Rep P e → ScRep g sg → ScRep p sp →
+  public_mul_base_add : ∀ g P e p sg sp, Rep P e → ¬S.isIdentity P → ScRep g sg → ScRep p sp →
     inst.public_mul_base_add sg e sp ⦃ o =>
       (S.isIdentity (g • S.generator + p • P) → o = none) ∧
       (¬S.isIdentity (g • S.generator + p • P) → ∃ e', o = some e' ∧ Rep (g • S.generator + p • P) e') ⦄
@@ -106,6 +106,7 @@ structure Lawful {G H Sc E : Type} (inst : high.oprf.Group G H Sc E) (S : Suite)
     ii.into_iter t = ok it → ∀ xs, rind.publicSum.Yields ii.iteratorInst.next it xs →
     ∀ terms : List (S.E × Nat),
       List.Forall₂ (fun (pn : S.E × Nat) (es : E × Sc) => Rep pn.1 es.1 ∧ ScRep pn.2 es.2) terms xs →
+      (∀ pn ∈ terms, ¬S.isIdentity pn.1) →
       inst.public_mul_sum ii t ⦃ o =>
         (S.isIdentity (terms.foldl (fun M pn => pn.2 • pn.1 + M) 0) → o = none) ∧
         (¬S.isIdentity (terms.foldl (fun M pn => pn.2 • pn.1 + M) 0) →
@@ -537,7 +538,7 @@ theorem blind_spec (L : Lawful inst S) (mode : high.oprf.Mode) (input : Slice U8
     · obtain ⟨e, he1, he⟩ := hr2 hid
       rw [he1]
       simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-      step with L.mul _ e b blind he hb as ⟨bl, hbl⟩
+      step with L.mul _ e b blind he hid hb as ⟨bl, hbl⟩
       step with encode_spec L _ bl hbl as ⟨enc, henc⟩
       simp only [low.ct.into_public, bind_ok]
       have hnew := L.new
@@ -555,12 +556,12 @@ theorem blind_spec (L : Lawful inst S) (mode : high.oprf.Mode) (input : Slice U8
 /-- `Finalize(input, blind, evaluatedElement)`, from the state `Blind` left. -/
 theorem finalize_spec (L : Lawful inst S) (st : high.oprf.ClientState G H Sc E) (input : List U8) (b : Nat)
     (hb : L.ScRep b st.blind) (hb0 : b ≠ 0) (ha : L.Absorbed (framed input) st.hash)
-    (hin : input.length ≤ 65534) (P : S.E) (e : E) (he : L.Rep P e) :
+    (hin : input.length ≤ 65534) (P : S.E) (e : E) (he : L.Rep P e) (hP : ¬S.isIdentity P) :
     high.oprf.ClientState.finalize inst st e ⦃ out => Holds out (S.finalize input b P) ⦄ := by
   have hle := L.elementLen_le
   unfold high.oprf.ClientState.finalize
   step with L.invert b st.blind hb hb0 as ⟨t, ht⟩
-  step with L.mul P e _ t he ht as ⟨u, hu⟩
+  step with L.mul P e _ t he hP ht as ⟨u, hu⟩
   simp only [L.clone, bind_ok]
   step with encode_spec L _ u hu as ⟨eb, heb⟩
   step with as_ref_spec _ _ heb as ⟨s, hs⟩
@@ -601,7 +602,7 @@ theorem evaluate_spec (L : Lawful inst S) (mode : high.oprf.Mode) (k : Sc) (n : 
     · obtain ⟨e, he1, he⟩ := hr2 hid
       rw [he1]
       simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-      step with L.mul _ e n k he hk as ⟨iss, hiss⟩
+      step with L.mul _ e n k he hid hk as ⟨iss, hiss⟩
       step with encode_spec L _ iss hiss as ⟨enc, henc⟩
       have hnew := L.new
       step with hnew as ⟨h0, h0a⟩
@@ -643,7 +644,7 @@ theorem evaluate_element_spec (L : Lawful inst S) (key : high.oprf.Key G H Sc E)
       simp only [hd] at hr
       obtain ⟨e, rfl, he⟩ := hr
       simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, high.oprf.Key.mul]
-      step with L.mul P e n key.k he hk as ⟨t, ht⟩
+      step with L.mul P e n key.k he (L.deserialize_serialize _ _ hd).2 hk as ⟨t, ht⟩
       step with encode_spec L _ t ht as ⟨b, hb⟩
       simp only [low.ct.into_public, bind_ok, WP.spec_ok, Suite.blindEvaluate, hd, Option.map_some]
       exact ⟨b, rfl, hb⟩
@@ -677,7 +678,7 @@ theorem finalize_encoded_spec (L : Lawful inst S) (st : high.oprf.ClientState G 
       simp only [hd] at hr
       obtain ⟨e, rfl, he⟩ := hr
       simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-      step with finalize_spec L st input b hb hb0 ha hin Z e he as ⟨o, ho⟩
+      step with finalize_spec L st input b hb hb0 ha hin Z e he (L.deserialize_serialize _ _ hd).2 as ⟨o, ho⟩
       exact ⟨o, rfl, ho⟩
   · simp only [hl, ↓reduceIte] at hr ⊢
     subst hr
@@ -854,6 +855,19 @@ theorem flatten_length (n : Nat) : ∀ xs : List (List U8), (∀ x ∈ xs, x.len
     simp only [List.flatten_cons, List.length_append, List.length_cons,
       flatten_length n xs (fun y hy => h y (by simp [hy])), h x (by simp)]
     ring
+
+theorem zip_nid {S : Suite} {Cs : List S.E} {ws : List Nat} (h : ∀ C ∈ Cs, ¬S.isIdentity C) :
+    ∀ pn ∈ Cs.zip ws, ¬S.isIdentity pn.1 := fun pn hpn => h _ (List.of_mem_zip hpn).1
+
+theorem forall_of_forall₂_left {α β : Type _} {R : α → β → Prop} {P : α → Prop} {a : List α} {b : List β}
+    (h : List.Forall₂ R a b) (hp : ∀ x y, R x y → P x) : ∀ x ∈ a, P x := by
+  induction h with
+  | nil => simp
+  | cons hxy _ ih =>
+    intro x hx
+    rcases List.mem_cons.mp hx with rfl | hx
+    · exact hp _ _ hxy
+    · exact ih x hx
 
 theorem forall₂_zip_zip {α β γ δ : Type _} {R : α → β → Prop} {P : γ → δ → Prop} :
     ∀ {a b c d}, List.Forall₂ R a b → List.Forall₂ P c d →
@@ -1088,6 +1102,7 @@ the nonce `r`: `[c, s]` encoded, unless `M` is the identity. -/
 theorem prove_spec (L : Lawful inst S) (k : Sc) (kn : Nat) (hk : L.ScRep kn k)
     (pub : high.oprf.voprf.Public G H Sc E) (B : S.E) (hB : Holds pub.bytes (S.serialize B))
     (blinded : Slice E) (Cs : List S.E) (hC : List.Forall₂ L.Rep Cs blinded.val)
+    (hCid : ∀ C ∈ Cs, ¬S.isIdentity C)
     (hcount : Cs.length ≤ 65536) (blindedBytes evaluatedBytes : Slice U8)
     (hbb : blindedBytes.val = (Cs.map S.serialize).flatten)
     (heb : evaluatedBytes.val = (Cs.map fun C => S.serialize (kn • C)).flatten)
@@ -1129,7 +1144,7 @@ theorem prove_spec (L : Lawful inst S) (k : Sc) (kn : Nat) (hk : L.ScRep kn k)
   step with L.public_mul_sum (core.iter.traits.collect.IntoIterator.Blanket
     (core.iter.adapters.zip.Zip.Insts.CoreIterTraitsIteratorIteratorPair
       (core.iter.traits.iterator.IteratorSliceIter E) (core.iter.traits.iterator.IteratorSliceIter Sc)))
-    _ _ rfl _ hy _ (forall₂_zip_zip hC hF) as ⟨o, ho1, ho2⟩
+    _ _ rfl _ hy _ (forall₂_zip_zip hC hF) (zip_nid hCid) as ⟨o, ho1, ho2⟩
   rw [← composite_eq] at ho1 ho2
   by_cases hid : S.isIdentity (S.composite (S.compositeWeights (S.serialize B) (Cs.map S.serialize)
       (Cs.map fun C => S.serialize (kn • C))) Cs)
@@ -1139,9 +1154,9 @@ theorem prove_spec (L : Lawful inst S) (k : Sc) (kn : Nat) (hk : L.ScRep kn k)
       error.Error.Insts.CoreConvertFromKeyFormatError.from, hid]
   · obtain ⟨m, rfl, hm⟩ := ho2 hid
     simp only [core.option.Option.ok_or, bind_ok]
-    step with L.mul _ m kn k hm hk as ⟨z1, hz1⟩
+    step with L.mul _ m kn k hm hid hk as ⟨z1, hz1⟩
     step with L.mul_base rn r hr as ⟨t2, ht2⟩
-    step with L.mul _ m rn r hm hr as ⟨t3, ht3⟩
+    step with L.mul _ m rn r hm hid hr as ⟨t3, ht3⟩
     step with challenge_spec L pub (S.serialize B) hB (L.serialize_len B) _ _ _ _ m z1 t2 t3 hm hz1 ht2 ht3
       as ⟨r3, c, hr3, hc⟩
     subst hr3
@@ -1171,9 +1186,10 @@ evaluated elements `Ds`, with their encodings, of the encoded proof:
 whether it verifies, refusing a proof where `M`, `Z`, `t2`, or `t3` is the
 identity, and one whose scalars do not decode. -/
 theorem verify_spec (L : Lawful inst S) (pub : high.oprf.voprf.Public G H Sc E) (B : S.E)
-    (hBe : L.Rep B pub.element) (hB : Holds pub.bytes (S.serialize B))
+    (hBe : L.Rep B pub.element) (hB : Holds pub.bytes (S.serialize B)) (hB0 : ¬S.isIdentity B)
     (blinded evaluated : Slice E) (Cs Ds : List S.E) (hC : List.Forall₂ L.Rep Cs blinded.val)
-    (hD : List.Forall₂ L.Rep Ds evaluated.val) (hl : Cs.length = Ds.length) (hcount : Cs.length ≤ 65536)
+    (hD : List.Forall₂ L.Rep Ds evaluated.val) (hCid : ∀ C ∈ Cs, ¬S.isIdentity C)
+    (hDid : ∀ D ∈ Ds, ¬S.isIdentity D) (hl : Cs.length = Ds.length) (hcount : Cs.length ≤ 65536)
     (blindedBytes evaluatedBytes : Slice U8)
     (hbb : blindedBytes.val = (Cs.map S.serialize).flatten)
     (heb : evaluatedBytes.val = (Ds.map S.serialize).flatten) (proof : Slice U8) :
@@ -1251,7 +1267,7 @@ theorem verify_spec (L : Lawful inst S) (pub : high.oprf.voprf.Public G H Sc E) 
           step with L.public_mul_sum (core.iter.traits.collect.IntoIterator.Blanket
             (core.iter.adapters.zip.Zip.Insts.CoreIterTraitsIteratorIteratorPair
               (core.iter.traits.iterator.IteratorSliceIter E) (core.iter.traits.iterator.IteratorSliceIter Sc)))
-            _ _ rfl _ hy1 _ (forall₂_zip_zip hC hF) as ⟨o3, ho3a, ho3b⟩
+            _ _ rfl _ hy1 _ (forall₂_zip_zip hC hF) (zip_nid hCid) as ⟨o3, ho3a, ho3b⟩
           rw [← composite_eq] at ho3a ho3b
           by_cases hM : S.isIdentity (S.composite (S.compositeWeights (S.serialize B) (Cs.map S.serialize)
               (Ds.map S.serialize)) Cs)
@@ -1265,14 +1281,14 @@ theorem verify_spec (L : Lawful inst S) (pub : high.oprf.voprf.Public G H Sc E) 
             step with L.public_mul_sum (core.iter.traits.collect.IntoIterator.Blanket
               (core.iter.adapters.zip.Zip.Insts.CoreIterTraitsIteratorIteratorPair
                 (core.iter.traits.iterator.IteratorSliceIter E) (core.iter.traits.iterator.IteratorSliceIter Sc)))
-              _ _ rfl _ hy2 _ (forall₂_zip_zip hD hF) as ⟨o4, ho4a, ho4b⟩
+              _ _ rfl _ hy2 _ (forall₂_zip_zip hD hF) (zip_nid hDid) as ⟨o4, ho4a, ho4b⟩
             rw [← composite_eq] at ho4a ho4b
             by_cases hZ : S.isIdentity (S.composite (S.compositeWeights (S.serialize B) (Cs.map S.serialize)
                 (Ds.map S.serialize)) Ds)
             · rw [ho4a hZ]; simp [hM, hZ, core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
             · obtain ⟨z, rfl, hz⟩ := ho4b hZ
               simp only [bind_ok]
-              step with L.public_mul_base_add sn B pub.element c ss cs hBe hss hcs as ⟨o5, ho5a, ho5b⟩
+              step with L.public_mul_base_add sn B pub.element c ss cs hBe hB0 hss hcs as ⟨o5, ho5a, ho5b⟩
               by_cases hT2 : S.isIdentity (sn • S.generator + c • B)
               · rw [ho5a hT2]; simp [hM, hZ, hT2, core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
               · obtain ⟨t2, rfl, ht2⟩ := ho5b hT2
@@ -1282,6 +1298,12 @@ theorem verify_spec (L : Lawful inst S) (pub : high.oprf.voprf.Public G H Sc E) 
                   [(S.composite (S.compositeWeights (S.serialize B) (Cs.map S.serialize) (Ds.map S.serialize)) Cs, sn),
                    (S.composite (S.compositeWeights (S.serialize B) (Cs.map S.serialize) (Ds.map S.serialize)) Ds, c)]
                   (by exact List.Forall₂.cons ⟨hm, hss⟩ (List.Forall₂.cons ⟨hz, hcs⟩ List.Forall₂.nil))
+                  (by
+                    intro pn hpn
+                    simp only [List.mem_cons, List.not_mem_nil, or_false] at hpn
+                    rcases hpn with rfl | rfl
+                    · exact hM
+                    · exact hZ)
                   as ⟨o6, ho6a, ho6b⟩
                 simp only [List.foldl_cons, List.foldl_nil, add_zero] at ho6a ho6b
                 rw [add_comm] at ho6a ho6b
@@ -1347,6 +1369,22 @@ theorem mapM_serialize (L : Lawful inst S) : ∀ (l : List (List U8)) (Ps : List
         subst h
         rw [List.map_cons, (L.deserialize_serialize b P hb).1, mapM_serialize L l Qs hl]
 
+theorem mapM_nid (L : Lawful inst S) : ∀ (l : List (List U8)) (Ps : List S.E),
+    l.mapM S.deserialize = some Ps → ∀ P ∈ Ps, ¬S.isIdentity P
+  | [], Ps, h => by simp at h; subst h; simp
+  | b :: l, Ps, h => by
+    rw [List.mapM_cons] at h
+    rcases hb : S.deserialize b with _ | P
+    · simp [hb] at h
+    · rcases hl : l.mapM S.deserialize with _ | Qs
+      · simp [hb, hl] at h
+      · simp only [hb, hl, Option.bind_eq_bind, Option.bind_some, Option.pure_def, Option.some.injEq] at h
+        subst h
+        intro Q hQ
+        rcases List.mem_cons.mp hQ with rfl | hQ
+        · exact (L.deserialize_serialize b Q hb).2
+        · exact mapM_nid L l Qs hl Q hQ
+
 theorem mapM_length {α β : Type} (f : α → Option β) : ∀ (l : List α) (r : List β),
     l.mapM f = some r → r.length = l.length
   | [], r, h => by simp at h; subst h; rfl
@@ -1395,6 +1433,7 @@ theorem public_of_spec (L : Lawful inst S) (k : Sc) (n : Nat) (hk : L.ScRep n k)
 each blinded element, appended to those before. -/
 theorem blind_evaluate_with_loop_spec (L : Lawful inst S) (key : high.oprf.Key G H Sc E) (kn : Nat)
     (hk : L.ScRep kn key.k) (blinded : Slice E) (Cs : List S.E) (hC : List.Forall₂ L.Rep Cs blinded.val)
+    (hCid : ∀ C ∈ Cs, ¬S.isIdentity C)
     (hcap : blinded.val.length * L.elementLen.val ≤ Usize.max) (i : Nat) (hi : i ≤ blinded.val.length)
     (encoded : alloc.vec.Vec U8) (he : encoded.val = ((Cs.take i).map fun C => S.serialize (kn • C)).flatten) :
     high.oprf.voprf.Key.blind_evaluate_with_loop inst ⟨blinded, i⟩ key encoded ⦃ r =>
@@ -1413,7 +1452,7 @@ theorem blind_evaluate_with_loop_spec (L : Lawful inst S) (key : high.oprf.Key G
       simp only [bind_ok]
       have hrep := (List.forall₂_iff_get.mp hC).2 it.i (by omega) hlt
       simp only [List.get_eq_getElem] at hrep
-      step with L.mul _ _ kn key.k hrep hk as ⟨e', he'⟩
+      step with L.mul _ _ kn key.k hrep (hCid _ (List.getElem_mem ..)) hk as ⟨e', he'⟩
       step with encode_spec L _ e' he' as ⟨b, hb⟩
       simp only [low.ct.into_public, bind_ok]
       step with as_ref_spec b _ hb as ⟨s, hs⟩
@@ -1483,14 +1522,14 @@ theorem blind_evaluate_with_spec (L : Lawful inst S) (key : high.oprf.Key G H Sc
       simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, Option.bind_some,
         SharedAVec.Insts.CoreIterTraitsCollectIntoIteratorSharedATIter.into_iter, core.slice.Slice.iter]
       step with blind_evaluate_with_loop_spec L key kn hk (alloc.vec.Vec.deref es) Cs
-        (by simpa [alloc.vec.Vec.deref] using hes)
+        (by simpa [alloc.vec.Vec.deref] using hes) (mapM_nid L _ _ hd)
         (by have := bytes.property; simp only [alloc.vec.Vec.deref, Slice.from_val]; rw [hesl]
             simp only [Slice.length] at hbl; omega)
         0 (by omega) (alloc.vec.Vec.with_capacity U8 (Slice.len bytes))
         (by simp [alloc.vec.Vec.with_capacity, alloc.vec.Vec.new]) as ⟨self1, enc1, hp1, hp2⟩
       subst self1
       step with prove_spec L key.k kn hk pub B hB (alloc.vec.Vec.deref es) Cs
-        (by simpa [alloc.vec.Vec.deref] using hes) (by omega) bytes
+        (by simpa [alloc.vec.Vec.deref] using hes) (mapM_nid L _ _ hd) (by omega) bytes
         (alloc.vec.Vec.deref enc1) hbb (by simpa [alloc.vec.Vec.deref] using hp2) r rn hr as ⟨res, hres1, hres2⟩
       by_cases hM : S.isIdentity (S.composite (S.compositeWeights (S.serialize B) (Cs.map S.serialize)
           (Cs.map fun C => S.serialize (kn • C))) Cs)
@@ -1507,7 +1546,7 @@ and encoded. -/
 def VHolds (L : Lawful inst S) (vs : high.oprf.voprf.VerifiableState G H Sc E) (input : List U8) (b : Nat)
     (C : S.E) : Prop :=
   L.ScRep b vs.state.blind ∧ b ≠ 0 ∧ L.Absorbed (framed input) vs.state.hash ∧ input.length ≤ 65534 ∧
-    L.Rep C vs.blinded ∧ Holds vs.encoded (S.serialize C)
+    L.Rep C vs.blinded ∧ Holds vs.encoded (S.serialize C) ∧ ¬S.isIdentity C
 
 /-- `VerifiableState::new`: `Blind(input)` in the VOPRF mode, with the
 blind `b`. -/
@@ -1535,14 +1574,13 @@ theorem verifiable_state_new_spec (L : Lawful inst S) (input : Slice U8) (blind 
       rintro ⟨st, e, enc, rfl, he, henc, hbl, hab⟩
       simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, uncurry_apply_pair]
       step with as_ref_spec enc _ henc as ⟨s, hs⟩
-      step with L.public_representative _ e s he hs
-        (L.hashToGroup_nsmul b _ _ hX (by rw [Nat.mod_eq_of_lt (L.scRep_lt b blind hb)]; exact hb0))
-        as ⟨r, e', hr, he'⟩
+      have hnid := L.hashToGroup_nsmul b _ _ hX (by rw [Nat.mod_eq_of_lt (L.scRep_lt b blind hb)]; exact hb0)
+      step with L.public_representative _ e s he hs hnid as ⟨r, e', hr, he'⟩
       subst hr
       simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
       step with bytes_clone_spec enc as ⟨enc', henc'⟩
       subst henc'
-      exact ⟨_, enc', rfl, ⟨hbl ▸ hb, hb0, hab, hi, he', henc⟩, henc⟩
+      exact ⟨_, enc', rfl, ⟨hbl ▸ hb, hb0, hab, hi, he', henc, hnid⟩, henc⟩
   · simp only [hi, ↓reduceIte] at hr1 ⊢
     subst hr1
     simp [core.result.Result.Insts.CoreOpsTry.branch,
@@ -1618,7 +1656,8 @@ theorem finalize_batch_loop1_spec (L : Lawful inst S)
     (reqs : List (List U8 × Nat))
     (hst : List.Forall₂ (fun st (x : List U8 × Nat) => L.ScRep x.2 st.state.blind ∧ x.2 ≠ 0 ∧
       L.Absorbed (framed x.1) st.state.hash ∧ x.1.length ≤ 65534) states reqs)
-    (ev : Slice E) (D : List S.E) (hD : List.Forall₂ L.Rep D ev.val) (hDl : D.length = states.length)
+    (ev : Slice E) (D : List S.E) (hD : List.Forall₂ L.Rep D ev.val) (hDid : ∀ d ∈ D, ¬S.isIdentity d)
+    (hDl : D.length = states.length)
     (i : Nat) (hi : i ≤ states.length) (out : alloc.vec.Vec high.oprf.Output)
     (hout : List.Forall₂ (fun o l => Holds o l) out.val
       (((reqs.zip D).map fun x => S.finalize x.1.1 x.1.2 x.2).take i)) :
@@ -1648,7 +1687,7 @@ theorem finalize_batch_loop1_spec (L : Lawful inst S)
       rw [hp]
       simp only [bind_ok]
       obtain ⟨hb, hb0, ha, hin⟩ := hs
-      step with finalize_spec L _ _ _ hb hb0 ha hin _ _ hd as ⟨o, ho⟩
+      step with finalize_spec L _ _ _ hb hb0 ha hin _ _ hd (hDid _ (List.getElem_mem ..)) as ⟨o, ho⟩
       step with alloc.vec.Vec.push_spec out1 o (by
         have := blinds.property; have := hout1.length_eq
         simp only [List.length_take, List.length_map, List.length_zip] at this; omega) as ⟨out2, hout2⟩
@@ -1674,7 +1713,7 @@ theorem finalize_batch_spec (L : Lawful inst S)
     (hst : List.Forall₂ (fun st (x : (List U8 × Nat) × S.E) => VHolds L st x.1.1 x.1.2 x.2) states reqs)
     (hcap : blinds.val.length * L.elementLen.val ≤ Usize.max)
     (pub : high.oprf.voprf.Public G H Sc E) (B : S.E) (hBe : L.Rep B pub.element)
-    (hB : Holds pub.bytes (S.serialize B)) (evaluated proof : Slice U8) :
+    (hB : Holds pub.bytes (S.serialize B)) (hB0 : ¬S.isIdentity B) (evaluated proof : Slice U8) :
     high.oprf.voprf.finalize_batch inst pk blinds evaluated proof pub ⦃ r =>
       match (if evaluated.length = reqs.length * L.elementLen.val ∧ reqs.length ≠ 0 ∧ reqs.length ≤ 65536 ∧
           proof.length = 2 * L.scalarLen.val then
@@ -1689,7 +1728,7 @@ theorem finalize_batch_spec (L : Lawful inst S)
   have hrl : reqs.length = states.length := hst.length_eq.symm
   have hC : List.Forall₂ (fun st P => L.Rep P st.blinded ∧ Holds st.encoded (S.serialize P)) states
       (reqs.map (·.2)) :=
-    List.forall₂_map_right_iff.mpr (hst.imp fun _ _ h => ⟨h.2.2.2.2.1, h.2.2.2.2.2⟩)
+    List.forall₂_map_right_iff.mpr (hst.imp fun _ _ h => ⟨h.2.2.2.2.1, h.2.2.2.2.2.1⟩)
   have hreq : List.Forall₂ (fun st (x : List U8 × Nat) => L.ScRep x.2 st.state.blind ∧ x.2 ≠ 0 ∧
       L.Absorbed (framed x.1) st.state.hash ∧ x.1.length ≤ 65534) states (reqs.map (·.1)) :=
     List.forall₂_map_right_iff.mpr (hst.imp fun _ _ h => ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1⟩)
@@ -1772,9 +1811,13 @@ theorem finalize_batch_spec (L : Lawful inst S)
         have heb : evaluated.val = (D.map S.serialize).flatten := by
           rw [hDs, flatten_chunks _ _ _ (by simpa [Slice.length] using hlen)]
         simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-        step with verify_spec L pub B hBe hB (alloc.vec.Vec.deref bl1) (alloc.vec.Vec.deref es) (reqs.map (·.2)) D
-          (by simpa [alloc.vec.Vec.deref, hp1] using hCrep) (by simpa [alloc.vec.Vec.deref] using hes)
-          (by simp [hDl]) (by simp; omega) (alloc.vec.Vec.deref bb1) evaluated
+        step with verify_spec L pub B hBe hB hB0 (alloc.vec.Vec.deref bl1) (alloc.vec.Vec.deref es) (reqs.map (·.2))
+          D (by simpa [alloc.vec.Vec.deref, hp1] using hCrep) (by simpa [alloc.vec.Vec.deref] using hes)
+          (by
+            intro C hC
+            obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hC
+            exact forall_of_forall₂_left hst.flip (fun x st h => h.2.2.2.2.2.2) x hx)
+          (mapM_nid L _ _ hd) (by simp [hDl]) (by simp; omega) (alloc.vec.Vec.deref bb1) evaluated
           (by simpa [alloc.vec.Vec.deref] using hp2) heb proof as ⟨r2, hr2⟩
         rw [hDs] at hr2
         by_cases hp : proof.length = 2 * L.scalarLen.val
@@ -1816,7 +1859,8 @@ theorem finalize_batch_spec (L : Lawful inst S)
                   core.iter.traits.iterator.Iterator.zip.trait_default, core.iter.traits.iterator.Iterator.zip.default,
                   SharedAVec.Insts.CoreIterTraitsCollectIntoIteratorSharedATIter.into_iter]
                 apply WP.spec_bind (finalize_batch_loop1_spec L pk blinds states hpick (reqs.map (·.1)) hreq
-                  (alloc.vec.Vec.deref es) D (by simpa [alloc.vec.Vec.deref] using hes) (by omega) 0 (by omega)
+                  (alloc.vec.Vec.deref es) D (by simpa [alloc.vec.Vec.deref] using hes) (mapM_nid L _ _ hd) (by omega)
+                  0 (by omega)
                   (alloc.vec.Vec.with_capacity high.oprf.Output (Slice.len blinds))
                   (by simp [alloc.vec.Vec.with_capacity, alloc.vec.Vec.new]))
                 intro outs houts

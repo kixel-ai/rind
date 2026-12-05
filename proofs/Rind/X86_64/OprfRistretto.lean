@@ -627,10 +627,10 @@ noncomputable def lawful (h : Runs) (h64 : System.Platform.numBits = 64) (sha : 
     cases ristretto255.deserialize b.val <;> exact id
   element_to_bytes := fun P e out he hl => element_to_bytes h sha.2.1 P e out he (by simpa using hl)
   public_representative := public_representative h sha.2.1
-  mul := mul h sha.2.1 hmul
+  mul := fun P e n s he _ hs => mul h sha.2.1 hmul P e n s he hs
   mul_base := mul_base h sha.2.1
-  public_mul_base_add := public_mul_base_add h sha.2.1 hmsm
-  public_mul_sum := public_mul_sum h sha.2.1 hmsm
+  public_mul_base_add := fun g P e p sg sp he _ hg hp => public_mul_base_add h sha.2.1 hmsm g P e p sg sp he hg hp
+  public_mul_sum := fun ii t it hit xs hy terms hF _ => public_mul_sum h sha.2.1 hmsm ii t it hit xs hy terms hF
 
 /-! ## The OPRF's public API in ristretto255-SHA512 -/
 
@@ -898,17 +898,18 @@ def VKeyHolds (key : high.oprf.voprf.ServerKey) (n : Nat) : Prop :=
   ∃ k pub, key = { key := .Ristretto255 k, «public» := .Ristretto255 pub } ∧ SRep n k.k ∧ n ≠ 0 ∧
     ERep (n • basepoint) pub.element ∧ Oprf.Holds pub.bytes (ristretto255.serialize (n • basepoint))
 
-/-- A VOPRF public key holds the element `B`. -/
+/-- A VOPRF public key holds the element `B`, not the identity. -/
 def PubHolds (pk : high.oprf.voprf.PublicKey) (B : curve25519.edwards.Point) : Prop :=
-  ∃ pub, pk = .Ristretto255 pub ∧ ERep B pub.element ∧ Oprf.Holds pub.bytes (ristretto255.serialize B)
+  ∃ pub, pk = .Ristretto255 pub ∧ ERep B pub.element ∧ Oprf.Holds pub.bytes (ristretto255.serialize B) ∧
+    ¬curve25519.edwards.Rel B 0
 
 /-- A VOPRF client's blind holds a request's input and blind `b`, not zero,
-and its blinded element `C`. -/
+and its blinded element `C`, not the identity. -/
 def VBlindHolds (blind : high.oprf.voprf.Blind) (input : List U8) (b : Nat) (C : curve25519.edwards.Point) :
     Prop :=
   ∃ vs, blind = .Ristretto255 vs ∧ SRep b vs.state.blind ∧ b ≠ 0 ∧
     Hashed sha512Iv vs.state.hash (framed input) ∧ input.length ≤ 65534 ∧ ERep C vs.blinded ∧
-    Oprf.Holds vs.encoded (ristretto255.serialize C)
+    Oprf.Holds vs.encoded (ristretto255.serialize C) ∧ ¬curve25519.edwards.Rel C 0
 
 theorem server_key_new (h : Runs) (h64 : System.Platform.numBits = 64) (sha : RunsSha512)
     (hmsm : Msm.MsmS2n) (hmul : Edwards25519.MulAvx2)
@@ -1051,7 +1052,7 @@ theorem public_key_new (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Ru
       simp only [core.convert.IntoFrom.into,
         high.oprf.voprf.PublicInner.Insts.CoreConvertFromPublicRistretto255Sha512ContextScalarElement.from,
         bind_ok, WP.spec_ok]
-      exact ⟨_, rfl, _, rfl, he, hb⟩
+      exact ⟨_, rfl, _, rfl, he, hb, (deserialize_serialize _ _ hd).2⟩
   · simp only [hl, ↓reduceIte] at hr1 ⊢
     subst hr1
     simp [core.result.Result.Insts.CoreOpsTry.branch,
@@ -1150,14 +1151,14 @@ theorem voprf_blind_finalize_batch (h : Runs) (h64 : System.Platform.numBits = 6
         else none) with
       | some outs => ∃ v, r = .Ok v ∧ List.Forall₂ Oprf.Holds v.val outs
       | none => ∃ e, r = .Err e ⦄ := by
-  obtain ⟨pub, rfl, hpe, hpb⟩ := hpk
+  obtain ⟨pub, rfl, hpe, hpb, hB0⟩ := hpk
   obtain ⟨states, hpick, hst⟩ := pick_states h h64 sha hmsm hmul hb
   unfold high.oprf.voprf.Blind.finalize_batch
   step with new_secret_spec h
   have hdv : (alloc.vec.Vec.deref blinds).val = blinds.val := by simp [alloc.vec.Vec.deref]
   rw [← hdv] at hpick hcap
   apply WP.spec_mono (Oprf.finalize_batch_spec (lawful h h64 sha hmsm hmul) _ (alloc.vec.Vec.deref blinds) states
-    hpick reqs hst hcap pub B hpe hpb evaluated proof)
+    hpick reqs hst hcap pub B hpe hpb hB0 evaluated proof)
   intro r hr
   rw [show (lawful h h64 sha hmsm hmul).elementLen.val = 32 by with_unfolding_all rfl,
     show (lawful h h64 sha hmsm hmul).scalarLen.val = 32 by with_unfolding_all rfl] at hr
