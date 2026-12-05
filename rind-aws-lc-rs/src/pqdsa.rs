@@ -523,8 +523,7 @@ fn parses_as_other_private_key(pkcs8: &[u8]) -> bool {
         // RFC 8410 X25519, which the module leaves out, so with `fips` the
         // probe parses in rind, where the adapter's X25519 runs too.
         [0x2b, 0x65, 0x6e] => {
-            ::rind::agreement::PrivateKey::from_pkcs8(&::rind::agreement::X25519, document)
-                .is_ok()
+            ::rind::agreement::PrivateKey::from_pkcs8(&::rind::agreement::X25519, document).is_ok()
         }
         // RFC 5480 `id-ecPublicKey`.
         [0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01] => ec_private_key(document),
@@ -753,7 +752,7 @@ fn padded_ec_scalar(pkcs8: &[u8]) -> Option<Wiped<Vec<u8>>> {
         return None;
     }
     // Every buffer that holds the scalar is wiped on drop and never grows.
-    let zeros = alloc::vec![0u8; field - scalar.len()];
+    let zeros = alloc::vec![0u8; field.checked_sub(scalar.len())?];
     let tail = rest.get(scalar_enc.len()..)?;
     let padded = der::secret_tlv(0x04, &[&zeros, scalar])?;
     let sec1 = der::secret_tlv(0x30, &[version, &padded, tail])?;
@@ -829,7 +828,7 @@ fn explicit_field(body: &[u8], tag: u8) -> Option<(&[u8], &[u8])> {
     }
     let enc = der::leading_element(body)?;
     let (_, inner) = der::first_element(body)?;
-    Some((inner, &body[enc.len()..]))
+    Some((inner, body.get(enc.len()..)?))
 }
 
 fn one_way_hash(explicit: &[u8]) -> bool {
@@ -858,8 +857,10 @@ fn one_way_hash(explicit: &[u8]) -> bool {
             | [0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x02]
             | [0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x03]
     );
-    let rest = &ident[oid_enc.len()..];
-    known && (rest.is_empty() || rest == [0x05, 0x00])
+    known
+        && ident
+            .get(oid_enc.len()..)
+            .is_some_and(|rest| rest.is_empty() || rest == [0x05, 0x00])
 }
 
 /// MGF1 with a hash `decode_mask_gen` accepts. The OID is
@@ -881,7 +882,7 @@ fn mgf1(explicit: &[u8]) -> bool {
         return false;
     };
     oid == [0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x08]
-        && one_way_hash(&body[oid_enc.len()..])
+        && body.get(oid_enc.len()..).is_some_and(one_way_hash)
 }
 
 fn nonnegative_int(body: &[u8]) -> bool {
@@ -903,7 +904,7 @@ fn der_int_value(body: &[u8]) -> Option<u64> {
         [0, next, ..] => *next >= 0x80,
         _ => true,
     };
-    if !minimal || bytes[0] >= 0x80 || bytes.len() > 8 {
+    if !minimal || *bytes.first()? >= 0x80 || bytes.len() > 8 {
         return None;
     }
     let mut value = 0u64;
