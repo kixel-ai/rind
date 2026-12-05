@@ -22,10 +22,6 @@ check $BASE="":
 ci $BASE="":
     CI_STRICT=1 sh/dispatch.sh ci "$BASE"
 
-# Run every CI module over every crate, as check.yml does nightly.
-gate:
-    just ci --all
-
 # Report what CI selects before installing the dev shell or build caches.
 ci-select $BASE="":
     sh/dispatch.sh ci "$BASE" --query
@@ -63,11 +59,6 @@ miri TARGET="x86_64-unknown-linux-gnu":
 # Run openmls's own test suite on rind-openmls, passing ARGS to cargo nextest run.
 openmls *ARGS:
     nix develop --command sh/openmls.sh {{ARGS}}
-
-# Check dependencies against deny.toml's advisories, licenses, and sources, and supply-chain/'s audits.
-audit:
-    cargo deny check
-    cargo vet --locked
 
 # Dispatch every scheduled workflow on the release PR (default: the open one), wait, and record the result on its head.
 release-check *ARGS:
