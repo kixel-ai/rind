@@ -134,8 +134,8 @@ def Suite.challenge (R pk : S.E) (msg : List U8) : Nat :=
 and `L` without repeats. -/
 def Suite.interpolatingValue (L : List Nat) (x : Nat) : Nat :=
   let others := L.filter (· ≠ x)
-  ((others.map fun xj => (xj : ZMod S.order)).prod *
-    ((others.map fun xj => (xj : ZMod S.order) - x).prod)⁻¹).val
+  ((others.map fun xj : Nat => (xj : ZMod S.order)).prod *
+    ((others.map fun xj : Nat => (xj : ZMod S.order) - x).prod)⁻¹).val
 
 /-- Section 5.2's `sign(identifier, sk_i, group_public_key, nonce_i, msg,
 commitment_list)`: the signature share, or `none` if `identifier` has no

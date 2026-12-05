@@ -1710,4 +1710,336 @@ theorem new_with_spec (L : Lawful inst S sid) (P : S.E) (pk : high.frost.PublicK
     ⟨by simp, by simp, by simp [alloc.vec.Vec.with_capacity], by simp [alloc.vec.Vec.with_capacity],
       by simp [alloc.vec.Vec.with_capacity]⟩
 
+/-! ## Identifier order -/
+
+/-- An encoded scalar's bytes, the most significant first, as `compare` reads them. -/
+def msb (S : Suite) (l : List U8) : List U8 := if S.littleEndian then l.reverse else l
+
+theorem msb_length (S : Suite) (l : List U8) : (msb S l).length = l.length := by
+  unfold msb; split <;> simp
+
+theorem msb_serializeScalar (S : Suite) (m : Nat) : msb S (S.serializeScalar m) = (leBytesOf 32 m).reverse := by
+  unfold msb Suite.serializeScalar; by_cases h : S.littleEndian <;> simp [h]
+
+theorem beNat_msb (m : Nat) (hm : m < 2 ^ 256) : beNat (leBytesOf 32 m).reverse = m := by
+  rw [beNat, List.reverse_reverse, leNat_leBytesOf', Nat.mod_eq_of_lt (by norm_num; omega)]
+
+theorem beNat_lt_of_lex {p xs ys : List U8} {x y : U8} (hl : xs.length = ys.length) (hxy : x.val < y.val) :
+    beNat (p ++ x :: xs) < beNat (p ++ y :: ys) := by
+  have hx : beNat [x] = x.val := by simp [beNat, leNat]
+  have hy : beNat [y] = y.val := by simp [beNat, leNat]
+  have h1 : beNat (x :: xs) < beNat (y :: ys) := by
+    rw [← List.singleton_append, ← List.singleton_append (x := y), beNat_append, beNat_append, hx, hy, hl]
+    have := beNat_lt xs
+    rw [hl] at this
+    calc x.val * 256 ^ ys.length + beNat xs < (x.val + 1) * 256 ^ ys.length := by rw [add_mul, one_mul]; omega
+      _ ≤ y.val * 256 ^ ys.length := Nat.mul_le_mul_right _ hxy
+      _ ≤ _ := Nat.le_add_right _ _
+  rw [beNat_append, beNat_append]
+  simp only [List.length_cons, hl]
+  omega
+
+theorem msb_bytes_spec {α : Type} (L : Lawful inst S sid) (a b : Std.Array U8 32#usize) (i : Usize)
+    (hi : i.val < 32) (k : U8 → U8 → Result α) (Q : α → Prop)
+    (hk : ∀ x y, x = (msb S a.val)[i.val]'(by rw [msb_length]; simpa using hi) →
+      y = (msb S b.val)[i.val]'(by rw [msb_length]; simpa using hi) → k x y ⦃ Q ⦄) :
+    (do
+      let b1 ← inst.LITTLE_ENDIAN
+      let j ← if b1 then do let i1 ← high.frost.SCALAR_LEN - 1#usize; i1 - i else ok i
+      let x ← Array.index_usize a j
+      let y ← Array.index_usize b j
+      k x y) ⦃ Q ⦄ := by
+  simp only [L.little_ok, bind_ok]
+  by_cases hle : S.littleEndian
+  · simp only [hle, ↓reduceIte, scalar_len_eq]
+    step as ⟨i1, hi1⟩
+    step as ⟨j, hj⟩
+    step as ⟨x, hx⟩
+    step as ⟨y, hy⟩
+    apply hk
+    · rw [hx]; simp only [msb, hle, ↓reduceIte, List.getElem_reverse]; congr 1; simp; omega
+    · rw [hy]; simp only [msb, hle, ↓reduceIte, List.getElem_reverse]; congr 1; simp; omega
+  · simp only [hle, Bool.false_eq_true, ↓reduceIte, bind_ok]
+    step as ⟨x, hx⟩
+    step as ⟨y, hy⟩
+    apply hk
+    · rw [hx]; simp only [msb, hle, Bool.false_eq_true, ↓reduceIte]
+    · rw [hy]; simp only [msb, hle, Bool.false_eq_true, ↓reduceIte]
+
+/-- `compare` orders encoded scalars as the numbers. -/
+theorem compare_spec (L : Lawful inst S sid) (a b : Std.Array U8 32#usize) (m n : Nat)
+    (ha : a.val = S.serializeScalar m) (hb : b.val = S.serializeScalar n) (hm : m < 2 ^ 256) (hn : n < 2 ^ 256) :
+    high.frost.compare inst a b ⦃ o => o = compare m n ⦄ := by
+  have hA := msb_serializeScalar S m
+  have hB := msb_serializeScalar S n
+  rw [← ha] at hA; rw [← hb] at hB
+  have hAl : (msb S a.val).length = 32 := by rw [msb_length]; simp
+  have hBl : (msb S b.val).length = 32 := by rw [msb_length]; simp
+  have hmA : beNat (msb S a.val) = m := by rw [hA, beNat_msb m hm]
+  have hmB : beNat (msb S b.val) = n := by rw [hB, beNat_msb n hn]
+  unfold high.frost.compare high.frost.compare_loop
+  apply loop.spec_decr_nat (fun r => 32 - r.start.val)
+    (fun r => r.end = high.frost.SCALAR_LEN ∧ r.start.val ≤ 32 ∧
+      (msb S a.val).take r.start.val = (msb S b.val).take r.start.val)
+  · rintro r ⟨hre, hrs, htake⟩
+    unfold high.frost.compare_loop.body
+    by_cases hlt : r.start.val < 32
+    · step with core.iter.range.IteratorRange.next_Usize_some_spec r (by rw [hre, scalar_len_eq]; simpa using hlt)
+        as ⟨o, r1, ho, hr1s, hr1e⟩
+      subst ho
+      simp only
+      apply msb_bytes_spec L a b r.start hlt
+      intro x y hx hy
+      by_cases hxy : x = y
+      · subst hxy
+        simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, WP.spec_ok]
+        refine ⟨hr1e.trans hre, by omega, ?_, by omega⟩
+        rw [hr1s, List.take_add_one, List.take_add_one,
+          List.getElem?_eq_getElem (show r.start.val < (msb S a.val).length by omega),
+          List.getElem?_eq_getElem (show r.start.val < (msb S b.val).length by omega), ← hx, ← hy, htake]
+      · have hsA : msb S a.val = (msb S a.val).take r.start.val ++ x :: (msb S a.val).drop (r.start.val + 1) := by
+          rw [hx, ← List.drop_eq_getElem_cons, List.take_append_drop]
+        have hsB : msb S b.val = (msb S a.val).take r.start.val ++ y :: (msb S b.val).drop (r.start.val + 1) := by
+          rw [htake, hy, ← List.drop_eq_getElem_cons, List.take_append_drop]
+        have hdl : ((msb S a.val).drop (r.start.val + 1)).length = ((msb S b.val).drop (r.start.val + 1)).length := by
+          simp [hAl, hBl]
+        have hne : (x != y) = true := by simpa using hxy
+        simp only [hne, ↓reduceIte]
+        by_cases hlt' : x < y
+        · simp only [hlt', ↓reduceIte, WP.spec_ok]
+          have := beNat_lt_of_lex (p := (msb S a.val).take r.start.val) hdl hlt'
+          rw [← hsA, ← hsB, hmA, hmB] at this
+          exact (Nat.compare_eq_lt.2 this).symm
+        · simp only [hlt', ↓reduceIte, WP.spec_ok]
+          have hyx : y.val < x.val := by
+            have h1 : ¬ x.val < y.val := hlt'
+            have h2 : x.val ≠ y.val := fun h => hxy (UScalar.eq_of_val_eq h)
+            omega
+          have := beNat_lt_of_lex (p := (msb S a.val).take r.start.val) hdl.symm hyx
+          rw [← hsA, ← hsB, hmA, hmB] at this
+          exact (Nat.compare_eq_gt.2 this).symm
+    · step with core.iter.range.IteratorRange.next_Usize_none_spec r (by rw [hre, scalar_len_eq]; simp; omega)
+        as ⟨o, r1, ho, hr1⟩
+      subst ho
+      simp only [WP.spec_ok]
+      have h32 : r.start.val = 32 := by omega
+      rw [h32, List.take_of_length_le (by omega), List.take_of_length_le (by omega)] at htake
+      have hmn : m = n := by rw [← hmA, ← hmB, htake]
+      subst hmn
+      exact (Nat.compare_eq_eq.2 rfl).symm
+  · exact ⟨rfl, by simp, by simp⟩
+
+/-- Commitments in strictly increasing identifier order, as `SigningPackage::new` sorts them. -/
+def Sorted (S : Suite) (l : List (Nat × S.E × S.E)) : Prop := l.Pairwise fun a b => a.1 < b.1
+
+/-- `SigningPackage::index`, a binary search: the place of the identifier
+`i` in the sorted commitment list. -/
+theorem index_spec (L : Lawful inst S sid) (l : List (Nat × S.E × S.E)) (p : high.frost.SigningPackage)
+    (hcs : List.Forall₂ (ComRep S sid) l p.commitments.val) (hs : Sorted S l)
+    (i : Nat) (id : high.frost.Identifier) (hid : IdRep S sid i id) :
+    high.frost.SigningPackage.index inst p id ⦃ r =>
+      (i ∈ l.map (·.1) → ∃ k : Usize, ∃ hk : k.val < l.length, r = .Ok k ∧ l[k.val].1 = i) ∧
+      (i ∉ l.map (·.1) → r = .Err (.KeyRejected .UnknownIdentifier)) ⦄ := by
+  have hlen := hcs.length_eq
+  have ho := L.order_le
+  have hio := hid.2.2.2
+  have hsg : ∀ a b (ha : a < l.length) (hb : b < l.length), a < b → l[a].1 < l[b].1 :=
+    fun a b ha hb hab => List.pairwise_iff_getElem.1 hs a b ha hb hab
+  unfold high.frost.SigningPackage.index high.frost.SigningPackage.index_loop
+  apply loop.spec_decr_nat (fun st => st.2.val - st.1.val)
+    (fun st => st.1.val ≤ st.2.val ∧ st.2.val ≤ l.length ∧
+      (∀ k (hk : k < l.length), k < st.1.val → l[k].1 < i) ∧ (∀ k (hk : k < l.length), st.2.val ≤ k → i < l[k].1))
+  · rintro ⟨lo, hi⟩ ⟨hlh, hhl, hlo, hhi⟩
+    simp only at hlh hhl hlo hhi ⊢
+    unfold high.frost.SigningPackage.index_loop.body
+    by_cases hlt : lo.val < hi.val
+    · have hlt' : lo < hi := hlt
+      simp only [hlt', ↓reduceIte]
+      step as ⟨d, hd⟩
+      step as ⟨h2, hh2⟩
+      step as ⟨mid, hmid⟩
+      have hml : mid.val < l.length := by omega
+      have hml' : mid.val < p.commitments.val.length := by rw [← hlen]; exact hml
+      step as ⟨c, hc⟩
+      have hcr : ComRep S sid l[mid.val] c := by
+        have := forall₂_getElem hcs hml hml'
+        rw [hc]; simpa using this
+      step with commitments_identifier_spec L _ c hcr as ⟨id2, hid2, hid2b⟩
+      step with compare_spec L id2.bytes id.bytes l[mid.val].1 i hid2b hid.2.1 (by have := hcr.2.2.2.1; omega)
+        (by omega) as ⟨o, ho'⟩
+      subst ho'
+      cases hcmp : compare l[mid.val].1 i
+      · have hmi := Nat.compare_eq_lt.1 hcmp
+        simp only
+        step as ⟨lo1, hlo1⟩
+        refine ⟨by omega, hhl, ?_, hhi, by omega⟩
+        intro k hk hk'
+        rcases (show k < mid.val ∨ k = mid.val by omega) with h | h
+        · exact lt_trans (hsg _ _ hk hml h) hmi
+        · subst h; exact hmi
+      · have hmi := Nat.compare_eq_eq.1 hcmp
+        simp only [WP.spec_ok]
+        refine ⟨fun _ => ⟨mid, hml, rfl, hmi⟩, fun h => absurd (List.mem_map.2 ⟨l[mid.val], List.getElem_mem hml, hmi⟩) h⟩
+      · have hmi := Nat.compare_eq_gt.1 hcmp
+        simp only [WP.spec_ok]
+        refine ⟨by omega, by omega, hlo, ?_, by omega⟩
+        intro k hk hk'
+        rcases (show mid.val < k ∨ k = mid.val by omega) with h | h
+        · exact lt_trans hmi (hsg _ _ hml hk h)
+        · subst h; exact hmi
+    · have hlt' : ¬ lo < hi := hlt
+      simp only [hlt', ↓reduceIte, core.convert.IntoFrom.into, error.Error.Insts.CoreConvertFromKeyFormatError.from,
+        bind_ok, WP.spec_ok]
+      refine ⟨fun hm => ?_, fun _ => trivial⟩
+      obtain ⟨c, hc, hci⟩ := List.mem_map.1 hm
+      obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hc
+      rcases (show k < lo.val ∨ hi.val ≤ k by omega) with h | h
+      · exact absurd hci (Nat.ne_of_lt (hlo k hk h))
+      · exact absurd hci (Nat.ne_of_gt (hhi k hk h))
+  · refine ⟨by simp, by simp [hlen], by simp, ?_⟩
+    intro k hk h; simp at h; omega
+
+/-! ## Interpolating values -/
+
+theorem identifier_eq_spec (i j : Nat) (a b : high.frost.Identifier)
+    (ha : IdRep S sid i a) (hb : IdRep S sid j b) (ho : S.order ≤ 2 ^ 256) :
+    high.frost.Identifier.Insts.CoreCmpPartialEqIdentifier.eq a b ⦃ r => r = decide (i = j) ⦄ := by
+  unfold high.frost.Identifier.Insts.CoreCmpPartialEqIdentifier.eq high.frost.SuiteId.Insts.CoreCmpPartialEqSuiteId.eq
+  rw [ha.1, hb.1]
+  simp only [bind_ok, decide_true, ↓reduceIte]
+  apply WP.spec_mono (array_u8_eq_spec a.bytes b.bytes)
+  intro r hr
+  rw [ha.2.1, hb.2.1] at hr
+  have hinj : S.serializeScalar i = S.serializeScalar j ↔ i = j := by
+    refine ⟨fun h => ?_, fun h => h ▸ rfl⟩
+    have := congrArg S.scalarNum h
+    rwa [scalarNum_serialize, scalarNum_serialize, Nat.mod_eq_of_lt (by have := ha.2.2.2; omega),
+      Nat.mod_eq_of_lt (by have := hb.2.2.2; omega)] at this
+  rw [hinj] at hr
+  cases r <;> simp_all
+
+theorem zmod_mul_cast (S : Suite) [NeZero S.order] (A : ZMod S.order) (x : Nat) (hx : x < S.order) :
+    (A * (x : ZMod S.order)).val = A.val * x % S.order := by
+  rw [ZMod.val_mul, ZMod.val_natCast, Nat.mod_eq_of_lt hx]
+
+theorem zmod_sub_cast (S : Suite) [NeZero S.order] (x i : Nat) (hx : x < S.order) (hi : i < S.order) :
+    ((x : ZMod S.order) - i).val = (x + (S.order - i) % S.order) % S.order := by
+  rw [sub_eq_add_neg, ZMod.val_add, ZMod.neg_val', ZMod.val_natCast, ZMod.val_natCast, Nat.mod_eq_of_lt hx,
+    Nat.mod_eq_of_lt hi]
+
+/-- The interpolation loop's state after the first `k` commitments. -/
+def LagInv (L : Lawful inst S sid) (l : List (Nat × S.E × S.E)) (i : Nat) (cs : List high.frost.Commitments) :
+    core.slice.iter.Iter high.frost.Commitments × Sc × Sc → Prop
+  | (it, num, den) => it.slice.val = cs ∧ it.i ≤ l.length ∧
+    L.ScRep ((((l.take it.i).map (·.1)).filter (· ≠ i)).map fun xj : Nat => (xj : ZMod S.order)).prod.val num ∧
+    L.ScRep ((((l.take it.i).map (·.1)).filter (· ≠ i)).map fun xj : Nat => (xj : ZMod S.order) - i).prod.val den
+
+theorem lagrange_loop_spec (L : Lawful inst S sid) (l : List (Nat × S.E × S.E)) (cs : List high.frost.Commitments)
+    (hcs : List.Forall₂ (ComRep S sid) l cs) (i : Nat) (id : high.frost.Identifier) (hid : IdRep S sid i id)
+    (xi : Sc) (hxi : L.ScRep i xi) (it : core.slice.iter.Iter high.frost.Commitments) (num den : Sc)
+    (hinv : LagInv L l i cs (it, num, den)) :
+    high.frost.SigningPackage.lagrange_loop inst it id xi num den ⦃ r =>
+      L.ScRep (((l.map (·.1)).filter (· ≠ i)).map fun xj : Nat => (xj : ZMod S.order)).prod.val r.1 ∧
+      L.ScRep (((l.map (·.1)).filter (· ≠ i)).map fun xj : Nat => (xj : ZMod S.order) - i).prod.val r.2 ⦄ := by
+  have hlen := hcs.length_eq
+  have hgt := L.order_gt
+  have hio := hid.2.2.2
+  have : NeZero S.order := ⟨by omega⟩
+  unfold high.frost.SigningPackage.lagrange_loop
+  apply loop.spec_decr_nat (fun st => l.length - st.1.i) (LagInv L l i cs)
+  · rintro ⟨it, num, den⟩ ⟨hit, hi, hnum, hden⟩
+    simp only
+    unfold high.frost.SigningPackage.lagrange_loop.body
+    by_cases hlt : it.i < l.length
+    · have hlt' : it.i < it.slice.val.length := by rw [hit, ← hlen]; exact hlt
+      rw [rind.slice_next_some it hlt']
+      simp only [bind_ok]
+      have hc : ComRep S sid l[it.i] (it.slice.val[it.i]'hlt') := by
+        have := forall₂_getElem hcs hlt (by rw [← hlen]; exact hlt)
+        rwa [← List.getElem_of_eq hit hlt'] at this
+      have hxo := hc.2.2.2.1
+      step with commitments_identifier_spec L _ _ hc as ⟨xj, hxj, hxjb⟩
+      simp only [core.cmp.PartialEq.ne.trait_default, core.cmp.PartialEq.ne.default]
+      apply WP.spec_bind (Pₘ := fun b : Bool => b = !decide (l[it.i].1 = i))
+      · apply WP.spec_bind (identifier_eq_spec l[it.i].1 i xj id hxj hid L.order_le)
+        intro b hb; subst hb; simp
+      intro b hb
+      subst hb
+      have htk : (l.take (it.i + 1)).map (·.1) = (l.take it.i).map (·.1) ++ [l[it.i].1] := by
+        rw [List.take_add_one, List.getElem?_eq_getElem hlt, Option.toList_some, List.map_append, List.map_singleton]
+      by_cases hki : l[it.i].1 = i
+      · simp only [hki, decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte, WP.spec_ok]
+        refine ⟨⟨hit, by simp only; omega, ?_, ?_⟩, by omega⟩
+        · simp only
+          rw [htk, List.filter_append, List.filter_singleton]
+          simp only [hki, ne_eq, not_true_eq_false, decide_false, Bool.cond_false, List.append_nil]
+          exact hnum
+        · simp only
+          rw [htk, List.filter_append, List.filter_singleton]
+          simp only [hki, ne_eq, not_true_eq_false, decide_false, Bool.cond_false, List.append_nil]
+          exact hden
+      · simp only [hki, decide_false, Bool.not_false, ↓reduceIte]
+        unfold high.frost.Identifier.scalar
+        step with scalar_spec L xj.bytes l[it.i].1 hxjb hxo as ⟨x1, hx1⟩
+        step with mul_spec L _ _ num x1 hnum hx1 as ⟨n1, hn1⟩
+        step with L.neg i xi hxi as ⟨t, ht⟩
+        step with add_spec L _ _ x1 t hx1 ht as ⟨t1, ht1⟩
+        step with mul_spec L _ _ den t1 hden ht1 as ⟨d1, hd1⟩
+        refine ⟨⟨hit, by simp only; omega, ?_, ?_⟩, by omega⟩
+        · simp only; rw [htk, List.filter_append]
+          simp only [hki, List.filter_singleton, ne_eq, not_false_eq_true, decide_true, Bool.cond_true, List.map_append,
+            List.map_singleton, List.prod_append, List.prod_singleton]
+          rw [zmod_mul_cast S _ _ hxo]; exact hn1
+        · simp only; rw [htk, List.filter_append]
+          simp only [hki, List.filter_singleton, ne_eq, not_false_eq_true, decide_true, Bool.cond_true, List.map_append,
+            List.map_singleton, List.prod_append, List.prod_singleton]
+          rw [ZMod.val_mul, zmod_sub_cast S _ _ hxo hio]; exact hd1
+    · rw [rind.slice_next_none it (by rw [hit, ← hlen]; omega)]
+      simp only [bind_ok]
+      refine (WP.spec_ok _).2 ?_
+      have hil : it.i = l.length := by omega
+      rw [hil, List.take_length] at hnum hden
+      exact ⟨hnum, hden⟩
+  · exact hinv
+
+/-- `SigningPackage::lagrange`: the participant's interpolating value over
+the package's identifiers. -/
+theorem lagrange_spec (L : Lawful inst S sid) (l : List (Nat × S.E × S.E)) (p : high.frost.SigningPackage)
+    (hcs : List.Forall₂ (ComRep S sid) l p.commitments.val) (i : Nat) (id : high.frost.Identifier)
+    (hid : IdRep S sid i id) :
+    high.frost.SigningPackage.lagrange inst p id ⦃ s => L.ScRep (S.interpolatingValue (l.map (·.1)) i) s ⦄ := by
+  have hgt := L.order_gt
+  have hio := hid.2.2.2
+  have : NeZero S.order := ⟨by omega⟩
+  have : Fact S.order.Prime := ⟨L.order_prime⟩
+  unfold high.frost.SigningPackage.lagrange high.frost.Identifier.scalar
+  step with scalar_spec L id.bytes i hid.2.1 hio as ⟨xi, hxi⟩
+  step with scalar_from_u16_spec L 1#u16 as ⟨one, hone⟩
+  simp only [SharedAVec.Insts.CoreIterTraitsCollectIntoIteratorSharedATIter.into_iter, alloc.vec.Vec.deref,
+    core.slice.Slice.iter, bind_ok]
+  have hone' : L.ScRep (1 : ZMod S.order).val one := by
+    rw [ZMod.val_one'' (by omega)]; simpa using hone
+  step with lagrange_loop_spec L l p.commitments.val hcs i id hid xi hxi
+    ⟨Slice.from p.commitments.val p.commitments.property, 0⟩ one one
+    ⟨by simp, by simp, by simpa using hone', by simpa using hone'⟩ as ⟨num, den, hnum, hden⟩
+  have hden0 : ((((l.map (·.1)).filter (· ≠ i)).map fun xj : Nat => (xj : ZMod S.order) - i).prod) ≠ 0 := by
+    apply List.prod_ne_zero
+    intro h0
+    obtain ⟨xj, hxj, h⟩ := List.mem_map.1 h0
+    obtain ⟨hxl, hne⟩ := List.mem_filter.1 hxj
+    obtain ⟨c, hc, rfl⟩ := List.mem_map.1 hxl
+    have hco : c.1 < S.order := by
+      obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hc
+      exact (forall₂_getElem hcs hk (by rw [← hcs.length_eq]; exact hk)).2.2.2.1
+    apply of_decide_eq_true hne
+    have := sub_eq_zero.1 h
+    rw [ZMod.natCast_eq_natCast_iff', Nat.mod_eq_of_lt hco, Nat.mod_eq_of_lt hio] at this
+    exact this
+  step with L.invert _ den hden (by rwa [ne_eq, ZMod.val_eq_zero]) as ⟨t, ht⟩
+  step with mul_spec L _ _ num t hnum ht as ⟨r, hr⟩
+  unfold Suite.interpolatingValue
+  rw [ZMod.val_mul]
+  rw [ZMod.natCast_zmod_val] at hr
+  exact hr
+
 end rind.x86_64.Frost
