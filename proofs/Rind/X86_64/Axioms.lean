@@ -1773,15 +1773,11 @@ change to the trust base.
 #guard_msgs in
 #print axioms MlKemGeneric.mlkem_compress_d11_spec
 
-/-- info: 'rind.x86_64.MlKemPortable.mlkem_reduce_fallback_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound] -/
+/-- info: 'rind.x86_64.MlKemPortable.mlkem_reduce_fallback_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MlKemPortable.mlkem_reduce_fallback_spec
 
-/-- info: 'rind.x86_64.MlKemPortable.mlkem_tomont_fallback_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound] -/
+/-- info: 'rind.x86_64.MlKemPortable.mlkem_tomont_fallback_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MlKemPortable.mlkem_tomont_fallback_spec
 
