@@ -311,8 +311,8 @@ impl OpenMlsCrypto for RustCrypto {
         if hybrid_enc(&config, enc) {
             return Err(CryptoError::ReceiverSetupError);
         }
-        let sk_r = hpke::PrivateKey::from_bytes(kem, sk_r)
-            .map_err(|_| CryptoError::ReceiverSetupError)?;
+        let sk_r =
+            hpke::PrivateKey::from_bytes(kem, sk_r).map_err(|_| CryptoError::ReceiverSetupError)?;
         let mut secret = exporter_buffer(&config, exporter_length)?;
         match suite {
             Some(suite) => hpke::Recipient::new(suite, &sk_r, enc, info)
