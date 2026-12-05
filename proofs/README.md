@@ -1840,7 +1840,8 @@ checks the model's Rust quotes against the traversal and memory wrapper.
 modeled prefixes and distinct from the destination, given the geometry
 bounds and an arbitrary address word. The remaining proof connects the
 validated cost to those bounds and the Rust wrapper's `set` counters to the
-modeled prefixes. [Argon2id indexing quest](../quest/m4/verified/argon2id-indexing.md)
+modeled prefixes, as planned in the [Argon2id indexing quest](/quest/m4/verified/argon2id-indexing.md).
+
 `mid::argon2::tests::reference_area_matches_rfc9106` checks the Rust selection
 against independently enumerated reference areas and simulates the prefix
 lengths on small legal matrices. The Argon2id known-answer tests exercise the
@@ -3083,6 +3084,12 @@ beyond Lean's own.
 - `Rind/Der/`: the translation of DER signatures' and key containers'
   decoding, which every target's links, what it leaves opaque, and its
   proofs, `EcdsaSig.lean`, `Oid.lean`, and `Keys.lean`.
+- `Rind/Argon2/`: the shared x86_64 and aarch64 translation in the generated
+  `{Types,Funs}.lean`, the trusted RFC reference-area spec in `Spec.lean`,
+  and the memory-prefix model and its lemmas in `Memory.lean`.
+  `Indexing.lean` proves the extracted arithmetic, `Caller.lean` connects
+  selection to the modeled compression preconditions, and `Axioms.lean`
+  checks their axiom dependencies.
 - `Rind/<Arch>/S2nBignum.lean`, `Rind/<Arch>/AwsLc.lean`, and
   `Rind/X86_64/ValeAesGcm.lean`: s2n-bignum's, aws-lc-verification's, and
   Vale's theorems, restated as axioms about the routines' Rust wrappers.
