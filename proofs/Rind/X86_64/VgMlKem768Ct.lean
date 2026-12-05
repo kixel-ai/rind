@@ -50,7 +50,10 @@ open VG VG.Spec.MlKem
 /-- `vg_mlkem768_keygen_avx512` is constant time under `keyGenContract`:
 https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/MlKem/X86_64/KemScrub.lean#L89
 (`keyGen_scrubbed`, the `verified` the registration in `Artifacts/MlKem/X86_64.lean`
-binds to that code, at the variant's implementations). -/
+binds to that code, at the variant's implementations). The pinned declarations also include
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/MlKem/X86_64.lean#L37 and
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/MlKemSample4/X86_64.lean#L13 and
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/Zeroize/X86_64.lean#L11. -/
 axiom vg_mlkem768_keygen_avx512_ct :
     ConstantTime X86_64.isa (keyGenContract X86_64.abi 56).pre (keyGenContract X86_64.abi 56).pub
       Cosim.ProgsX86_64.keygenAvx512
@@ -58,7 +61,10 @@ axiom vg_mlkem768_keygen_avx512_ct :
 /-- `vg_mlkem768_encaps_h_avx512` is constant time under `encapsHContract`:
 https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/MlKem/X86_64/KemScrub.lean#L117
 (`encapsH_scrubbed`, the `verified` the registration in `Artifacts/MlKem/X86_64.lean`
-binds to that code, at the variant's implementations). -/
+binds to that code, at the variant's implementations). The pinned declarations also include
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/MlKem/X86_64.lean#L43 and
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/MlKemSample4/X86_64.lean#L13 and
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/Zeroize/X86_64.lean#L11. -/
 axiom vg_mlkem768_encaps_h_avx512_ct :
     ConstantTime X86_64.isa (encapsHContract X86_64.abi 56).pre (encapsHContract X86_64.abi 56).pub
       Cosim.ProgsX86_64.encapsHAvx512
@@ -66,7 +72,10 @@ axiom vg_mlkem768_encaps_h_avx512_ct :
 /-- `vg_mlkem768_encaps_avx512` is constant time under `encapsContract`:
 https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/MlKem/X86_64/KemScrub.lean#L145
 (`encaps_scrubbed`, the `verified` the registration in `Artifacts/MlKem/X86_64.lean`
-binds to that code, at the variant's implementations). -/
+binds to that code, at the variant's implementations). The pinned declarations also include
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/MlKem/X86_64.lean#L49 and
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/MlKemSample4/X86_64.lean#L13 and
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/Zeroize/X86_64.lean#L11. -/
 axiom vg_mlkem768_encaps_avx512_ct :
     ConstantTime X86_64.isa (encapsContract X86_64.abi 56).pre (encapsContract X86_64.abi 56).pub
       Cosim.ProgsX86_64.encapsAvx512
@@ -74,7 +83,10 @@ axiom vg_mlkem768_encaps_avx512_ct :
 /-- `vg_mlkem768_decaps_avx512` is constant time under `decapsContract`:
 https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/MlKem/X86_64/KemScrub.lean#L173
 (`decaps_scrubbed`, the `verified` the registration in `Artifacts/MlKem/X86_64.lean`
-binds to that code, at the variant's implementations). -/
+binds to that code, at the variant's implementations). The pinned declarations also include
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/MlKem/X86_64.lean#L55 and
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/MlKemSample4/X86_64.lean#L13 and
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/Zeroize/X86_64.lean#L11. -/
 axiom vg_mlkem768_decaps_avx512_ct :
     ConstantTime X86_64.isa (decapsContract X86_64.abi 56).pre (decapsContract X86_64.abi 56).pub
       Cosim.ProgsX86_64.decapsAvx512
@@ -82,7 +94,10 @@ axiom vg_mlkem768_decaps_avx512_ct :
 /-- `vg_mlkem768_encaps_h_avx2` is constant time under `encapsHContract`:
 https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/MlKem/X86_64/KemScrub.lean#L117
 (`encapsH_scrubbed`, the `verified` the registration in `Artifacts/MlKem/X86_64.lean`
-binds to that code, at the variant's implementations). -/
+binds to that code, at the variant's implementations). The pinned declarations also include
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/MlKem/X86_64.lean#L43 and
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/MlKemSample4/X86_64.lean#L11 and
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/Zeroize/X86_64.lean#L11. -/
 axiom vg_mlkem768_encaps_h_avx2_ct :
     ConstantTime X86_64.isa (encapsHContract X86_64.abi 56).pre (encapsHContract X86_64.abi 56).pub
       Cosim.ProgsX86_64.encapsHAvx2
@@ -90,7 +105,10 @@ axiom vg_mlkem768_encaps_h_avx2_ct :
 /-- `vg_mlkem768_encaps_avx2` is constant time under `encapsContract`:
 https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/MlKem/X86_64/KemScrub.lean#L145
 (`encaps_scrubbed`, the `verified` the registration in `Artifacts/MlKem/X86_64.lean`
-binds to that code, at the variant's implementations). -/
+binds to that code, at the variant's implementations). The pinned declarations also include
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/MlKem/X86_64.lean#L49 and
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/MlKemSample4/X86_64.lean#L11 and
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/Zeroize/X86_64.lean#L11. -/
 axiom vg_mlkem768_encaps_avx2_ct :
     ConstantTime X86_64.isa (encapsContract X86_64.abi 56).pre (encapsContract X86_64.abi 56).pub
       Cosim.ProgsX86_64.encapsAvx2
@@ -98,7 +116,10 @@ axiom vg_mlkem768_encaps_avx2_ct :
 /-- `vg_mlkem768_encaps_h_avx` is constant time under `encapsHContract`:
 https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/MlKem/X86_64/KemScrub.lean#L117
 (`encapsH_scrubbed`, the `verified` the registration in `Artifacts/MlKem/X86_64.lean`
-binds to that code, at the variant's implementations). -/
+binds to that code, at the variant's implementations). The pinned declarations also include
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/MlKem/X86_64.lean#L43 and
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/MlKemSample4/X86_64.lean#L15 and
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/Zeroize/X86_64.lean#L11. -/
 axiom vg_mlkem768_encaps_h_avx_ct :
     ConstantTime X86_64.isa (encapsHContract X86_64.abi 56).pre (encapsHContract X86_64.abi 56).pub
       Cosim.ProgsX86_64.encapsHAvx
@@ -106,7 +127,10 @@ axiom vg_mlkem768_encaps_h_avx_ct :
 /-- `vg_mlkem768_encaps_avx` is constant time under `encapsContract`:
 https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/MlKem/X86_64/KemScrub.lean#L145
 (`encaps_scrubbed`, the `verified` the registration in `Artifacts/MlKem/X86_64.lean`
-binds to that code, at the variant's implementations). -/
+binds to that code, at the variant's implementations). The pinned declarations also include
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/MlKem/X86_64.lean#L49 and
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/MlKemSample4/X86_64.lean#L15 and
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/Zeroize/X86_64.lean#L11. -/
 axiom vg_mlkem768_encaps_avx_ct :
     ConstantTime X86_64.isa (encapsContract X86_64.abi 56).pre (encapsContract X86_64.abi 56).pub
       Cosim.ProgsX86_64.encapsAvx
@@ -114,7 +138,10 @@ axiom vg_mlkem768_encaps_avx_ct :
 /-- `vg_mlkem768_encaps_h` is constant time under `encapsHContract`:
 https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/MlKem/X86_64/KemScrub.lean#L117
 (`encapsH_scrubbed`, the `verified` the registration in `Artifacts/MlKem/X86_64.lean`
-binds to that code, at the variant's implementations). -/
+binds to that code, at the variant's implementations). The pinned declarations also include
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/MlKem/X86_64.lean#L43 and
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/MlKemSample4/X86_64.lean#L15 and
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/Zeroize/X86_64.lean#L13. -/
 axiom vg_mlkem768_encaps_h_ct :
     ConstantTime X86_64.isa (encapsHContract X86_64.abi 56).pre (encapsHContract X86_64.abi 56).pub
       Cosim.ProgsX86_64.encapsHBase
@@ -122,7 +149,10 @@ axiom vg_mlkem768_encaps_h_ct :
 /-- `vg_mlkem768_encaps` is constant time under `encapsContract`:
 https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/MlKem/X86_64/KemScrub.lean#L145
 (`encaps_scrubbed`, the `verified` the registration in `Artifacts/MlKem/X86_64.lean`
-binds to that code, at the variant's implementations). -/
+binds to that code, at the variant's implementations). The pinned declarations also include
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/MlKem/X86_64.lean#L49 and
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/MlKemSample4/X86_64.lean#L15 and
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/Zeroize/X86_64.lean#L13. -/
 axiom vg_mlkem768_encaps_ct :
     ConstantTime X86_64.isa (encapsContract X86_64.abi 56).pre (encapsContract X86_64.abi 56).pub
       Cosim.ProgsX86_64.encapsBase
