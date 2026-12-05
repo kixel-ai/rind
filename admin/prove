@@ -2694,6 +2694,9 @@ extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" \
     --opaque crate::low::x86_64::aes_cbc::hw_encrypt \
     --opaque crate::low::x86_64::aes_cbc::hw_decrypt \
     --opaque crate::low::x86_64::aes_cbc::hw_cbc \
+    --opaque crate::low::x86_64::aes_cbc::vaes_decrypt \
+    --opaque crate::low::x86_64::aes_cbc::aes_cbc_decrypt_vaes \
+    --opaque crate::low::x86_64::aes::HwDecKey::schedule \
     --opaque crate::low::x86_64::aes_cbc::aes_hw_cbc_encrypt \
     --opaque crate::low::x86_64::aes::HwKey::round_keys_512 \
     --opaque crate::low::x86_64::aes::RoundKeys512 \

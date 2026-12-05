@@ -240,6 +240,17 @@ impl HaveVaesForVgAesCtr {
     }
 }
 
+/// Proof that the CPU has AVX, AES-NI, AVX2, and VAES, which rind's AES-CBC
+/// decryption on 256-bit vectors needs.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct HaveVaesForAesCbc(());
+
+impl HaveVaesForAesCbc {
+    pub(crate) fn check() -> Option<Self> {
+        has(AVX | AES | AVX2 | VAES).then_some(Self(()))
+    }
+}
+
 /// Proof that the CPU has AVX and MOVBE, with AES-NI and PCLMULQDQ, which
 /// Vale's AES-GCM uses.
 #[derive(Clone, Copy, Debug)]

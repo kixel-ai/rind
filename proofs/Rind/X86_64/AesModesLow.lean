@@ -102,6 +102,13 @@ pyca/verified-garbage's VAES routine, which `low::x86_64::aes_ctr` runs from
 four blocks and no proof here covers yet. The check reads no input. -/
 abbrev RunsAwsLcCtr : Prop := low.x86_64.cpu.HaveVaesForVgAesCtr.check = ok none
 
+/-- rind runs aws-lc's AES-NI CBC decryption, whose theorem
+`hw_cbc_decrypt_spec` restates, on every message: its CPU-feature check finds
+no VAES for rind's VAES routine, which `low::x86_64::aes_cbc::decrypt` runs
+from sixteen blocks and whose constant time alone `Rind.X86_64.AesCbcVaesAsm`
+proves. The check reads no input. -/
+abbrev RunsAwsLcCbc : Prop := low.x86_64.cpu.HaveVaesForAesCbc.check = ok none
+
 /-! ## The routines, restated -/
 
 /-- `aes_hw_ctr32_encrypt_blocks`' theorem, which
@@ -642,13 +649,13 @@ theorem aes_cbc_encrypt_spec (alg : Algorithm) (key : List (BitVec 8)) (k : low.
 key, from `iv`. -/
 theorem aes_cbc_decrypt_spec (alg : Algorithm) (key : List (BitVec 8)) (k : low.x86_64.aes.AesDecKey)
     (hk : ModeDecKeyIs alg key k) (iv : Std.Array U8 16#usize) (blocks : Slice (Std.Array U8 16#usize))
-    (hn : 16 * blocks.length ≤ Usize.max) (hbuild : AesModesBuild) :
+    (hn : 16 * blocks.length ≤ Usize.max) (hbuild : AesModesBuild) (hcbc : RunsAwsLcCbc) :
     low.x86_64.aes_cbc.decrypt k iv blocks ⦃ r =>
       r.val.flatMap (fun b => bvs b.val) =
         cbcDecrypt alg key (bvs iv.val) (blocks.val.flatMap fun b => bvs b.val) ⦄ := by
   obtain ⟨-, hw, rfl, hwk, hr⟩ := hk
   obtain ⟨hs, hd⟩ := hw_dec_key_schedule hwk hr
-  simp only [low.x86_64.aes_cbc.decrypt]
+  simp only [low.x86_64.aes_cbc.decrypt, hcbc, bind_ok, ite_self]
   apply WP.spec_mono (hw_cbc_decrypt_spec hw iv blocks hs hbuild (by have := usize_max_lt; omega))
   rintro r ⟨hl, h⟩
   have e : ∀ l : List (Std.Array U8 16#usize), l.flatMap (fun b => bvs b.val) = bvs (l.flatMap (·.val)) :=

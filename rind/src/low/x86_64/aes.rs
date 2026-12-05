@@ -144,6 +144,18 @@ pub(crate) enum HwDecKey {
 }
 
 impl HwDecKey {
+    /// The equivalent inverse cipher's key schedule in the first
+    /// `16 * (rounds + 1)` of these 240 bytes, and the number of rounds, 10,
+    /// 12, or 14.
+    pub(crate) fn schedule(&self) -> (*const [u8; 240], usize) {
+        let rounds = match self {
+            Self::Aes128(_) => 10,
+            Self::Aes192(_) => 12,
+            Self::Aes256(_) => 14,
+        };
+        (self.as_aes_key().cast(), rounds)
+    }
+
     /// This key as BoringSSL's `AES_KEY`, for its CBC decryption.
     pub(crate) fn as_aes_key(&self) -> *const u8 {
         match self {

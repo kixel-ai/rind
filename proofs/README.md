@@ -1161,6 +1161,14 @@ none, do not.
   program, which the kernel computes. That they compute GCM's update is not
   yet proven.
 
+- `Rind/X86_64/AesCbcVaesAsm.lean`: `constant_time`, that rind's AES-CBC
+  decryption on VAES, `RindIsa/X86_64/AesCbcVaes.lean`'s `prog`, which
+  `admin/aes-cbc-vaes` writes to `low::x86_64::aes_cbc::aes_cbc_decrypt_vaes`
+  as bytes, takes the same branches and addresses for any two states that
+  agree on its six arguments and the stack pointer, whatever the key
+  schedule, chaining value, and data: `check` accepts the program. That it
+  meets `Rind.Spec.Cbc.aesDecryptInvContract` is not yet proven.
+
 - `Rind/X86_64/AesGcmAvx512Asm.lean`: the same of rind's copies of
   BoringSSL's AVX-512 update kernels, `RindIsa/X86_64/AesGcmAvx512.lean`'s
   `encUpdate` and `decUpdate`, which mask their last partial vector's load
