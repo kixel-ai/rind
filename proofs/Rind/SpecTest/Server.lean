@@ -1,6 +1,7 @@
 module
 public import Rind.S2nSha256
 public import Rind.SpecTest.S2nSha512
+public import Rind.SpecTest.Sha2
 public import Rind.Sha3
 public import Rind.SpecTest.MlKem
 public import Rind.SpecTest.XWing
@@ -74,9 +75,9 @@ def sha512B (m : List Byte) : List Byte := ofU8 (sha512 (toU8 m))
 /-- A hash by name, and its block length. -/
 def hashOf : String → Except String ((List Byte → List Byte) × Nat × Nat)
   | "sha1" => pure (sha1.hash, 64, 20)
-  | "sha256" => pure (sha256.hash, 64, 32)
-  | "sha384" => pure (sha384B, 128, 48)
-  | "sha512" => pure (sha512B, 128, 64)
+  | "sha256" => pure (sha256.hashC, 64, 32)
+  | "sha384" => pure (ofU8 ∘ sha384C ∘ toU8, 128, 48)
+  | "sha512" => pure (ofU8 ∘ sha512C ∘ toU8, 128, 64)
   | h => throw s!"no hash {h}"
 
 /-- SHA-256 over s2n-bignum's block function: FIPS 180-4's padding, its
@@ -132,6 +133,7 @@ structure Curve where
 def curveOf : String → Except String Curve
   | "p256" => pure ⟨p256, n256, b256, p256G, 32, sha256.hash⟩
   | "p384" => pure ⟨p384, n384, b384, p384G, 48, sha384B⟩
+  | "p521" => pure ⟨p521, n521, b521, p521G, 66, sha512B⟩
   | c => throw s!"no curve {c}"
 
 def point (C : Curve) : nist.Point → String

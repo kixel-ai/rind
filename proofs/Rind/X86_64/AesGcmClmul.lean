@@ -1,4 +1,5 @@
 module
+public import Rind.Slice
 public import Rind.X86_64.AesGcmBy8
 public import Rind.X86_64.CtEqual
 @[expose] public section
@@ -323,6 +324,8 @@ theorem aes_gcm_encrypt_by8 (he : ∃ e, low.entry.Entry.new_secret = ok e) (alg
     subst_vars
     apply WP.spec_bind (tagged_seal_spec hk alg kw hhk t ht gh hgt nonce aad inout (by omega))
     rintro ⟨tg, out⟩ ⟨hl', h⟩
+    simp only [low.ct.public_slice, Array.to_slice_mut, uncurry_apply_pair,
+      Array.from_slice_self, bind_ok, lift]
     step*
 
 /-- `AesGcm::decrypt` on a by8 table where `open` declines Vale's routine:

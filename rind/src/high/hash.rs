@@ -231,7 +231,7 @@ impl HashContext for Sha256Context {
 }
 
 #[derive(Clone)]
-pub(crate) struct Sha256State(sha2::Sha256State);
+pub(crate) struct Sha256State(pub(super) sha2::Sha256State);
 
 impl HashState for Sha256State {
     type Context = Sha256Context;
