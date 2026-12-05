@@ -359,7 +359,7 @@ let MLDSA_POINTWISE_CORRECT = prove
      CONV_TAC INT_REDUCE_CONV];
    ALL_TAC] THEN
 
-  (* Execute all 543 instructions with SIMD simplification *)
+  (* Execute all 545 instructions, ENDBR64 through VZEROUPPER, with SIMD simplification *)
   MAP_EVERY (fun n -> X86_STEPS_TAC MLDSA_POINTWISE_EXEC [n] THEN
                       SIMD_SIMPLIFY_TAC[mldsa_pointwise_montred])
         (1--545) THEN

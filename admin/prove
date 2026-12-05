@@ -1788,9 +1788,10 @@ sha256x4_items() {
 }
 check_quote Aarch64/Sha256x4Model sha256x4_items
 # ML-DSA's `Params` impls, which `Rind/X86_64/MlDsaApi.lean`'s `IsSet` and
-# `IsImpl` describe, since Aeneas cannot translate them.
+# `IsImpl` describe, since Aeneas cannot translate them, and the modulus their
+# `GAMMA2`s divide.
 mldsa_params_items() {
-    items rind/src/mid/mldsa.rs 'macro_rules! params {' 'params! {'
+    items rind/src/mid/mldsa.rs 'const Q:' 'macro_rules! params {' 'params! {'
     items rind/src/mid/util.rs 'impl<const LEN: usize> ByteArray for [u8; LEN] {'
 }
 check_quote X86_64/MlDsaApi mldsa_params_items
@@ -3261,12 +3262,14 @@ fi
 # starts to, names its `Params` instance other than as this checks, or none
 # takes one, so the check cannot pass on a translation that moved. It reads
 # only the definitions that take ML-KEM's `Params`, since ML-DSA's has a
-# `keygen` method its key pair calls.
+# `keygen` method its key pair calls: each runs from a line in the first
+# column to the next, so a blank line inside one cannot hide its body.
 for dir in X86_64 Aarch64; do
     funs=proofs/Rind/$dir/Funs.lean
     binders=$({ grep -o '(ParamsInst : mid\.mlkem\.Params\b' "$funs" || true; } | wc -l)
     if [[ $binders -eq 0 ]] ||
-        awk 'BEGIN { RS = "" } /mid\.mlkem\.Params/' "$funs" |
+        awk 'function flush() { if (d ~ /mid\.mlkem\.Params/) printf "%s", d; d = "" }
+            /^[^ \t]/ { flush() } { d = d $0 "\n" } END { flush() }' "$funs" |
         grep -nE 'ParamsInst\.(keygen|decaps|parse|parse_decap_key|encaps)\b' ||
         [[ $(grep -o 'mid\.mlkem\.Params\b' "$funs" | wc -l) -ne $binders ]]; then
         echo "admin/prove: proofs/Rind/$dir/Funs.lean takes no Params instance or may call a Params method, which KemModel.lean assumes no translated function does" >&2

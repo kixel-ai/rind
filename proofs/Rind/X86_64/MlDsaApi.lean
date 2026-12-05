@@ -13,10 +13,12 @@ Aeneas cannot translate a parameter set's `Params` impl (UPSTREAM.md, "Aeneas
 cannot translate an auto trait's built-in impl"), so each theorem takes it
 as an argument that `IsSet` and `IsImpl` describe: the constants, its public
 key's `ByteArray` impl, an array's, and its `verify`, `verify_internal`'s.
-`admin/prove` checks the macro that writes the impls, and the arrays'
-`ByteArray` impl, are still these:
+`admin/prove` checks the modulus their `GAMMA2`s divide, the macro that
+writes the impls, and the arrays' `ByteArray` impl are still these:
 
 ```rust
+const Q: i32 = 8380417;
+
 macro_rules! params {
     ($(
         $set:ident: K = $k:literal, L = $l:literal, ETA = $eta:literal, TAU = $tau:literal,

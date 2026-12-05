@@ -774,7 +774,12 @@ another length; `generate_44`, `generate_65`, and `generate_87` show
 `KeyPair::generate` is the same of the 32 bytes the system random source
 draws (`ML-DSA.KeyGen`, Algorithm 1), and refuses a failed draw. Each takes
 `IsKeygen`, the hand model of the `params!` macro's `keygen` that `MlDsaApi`
-quotes, as a hypothesis.
+quotes, as a hypothesis. `from_seed_44_returns` through `generate_87_returns`
+assume no bounds: whenever `from_seed` or `generate` returns a key pair, some
+bounds make `keyGenInternal` return its keys, so rind returns no key pair that
+FIPS 204's unbounded loops would not. They rest on `keygen_diverges`: `keygen`
+does not return when no bounds let `ExpandA` and `ExpandS` finish, from each
+sampler's own such lemma, proved by fixpoint induction (`dspec_induction`).
 
 `Rind/X86_64/MlDsaSignFips.lean` proves ML-DSA signing:
 `sign_mu_44`, `sign_mu_65`, and `sign_mu_87` show `mid::mldsa::sign_internal`,
@@ -783,7 +788,13 @@ given `μ` and `rnd`, succeeds and writes exactly the signature VG's `signMu`
 polynomials `keygen` stored (`Holds`: `Â`, and `ŝ₁`, `ŝ₂`, and `t̂₀` in the
 NTT routines' domain), for any bounds within which its `ExpandA`,
 `SampleInBall`, and signing loop finish, the last within `κ`'s 16 bits. As
-for key generation, this says nothing about termination. Beneath them,
+for key generation, this says nothing about termination.
+`sign_mu_44_returns` through `sign_mu_87_returns` assume bounds only for
+`ExpandA`: whenever `sign_internal` returns `Ok`, some bounds with the same
+`ExpandA` bound make `signMu` return its signature. An attempt whose
+`SampleInBall` finishes within no bound does not return (`attempt_diverges`),
+and `SampleInBall` returns the same within any larger bound, so one bound
+serves every attempt the loop ran. Beneath them,
 `MlDsaSign.lean` proves one iteration of the signing loop: `w` row by row,
 `Decompose`, `w1Encode`, and `c̃`; `z = y + c s₁` and its norm check;
 `w₀ - c s₂` and its check, which `Rind/MlDsaSigning.lean` shows are
@@ -798,7 +809,11 @@ FIPS 204's hedged `ML-DSA.Sign` (Algorithm 2). It refuses a context over 255
 bytes, then a failed draw of `rnd` from the system random source, and
 otherwise returns `signInternal` of the formatted message and `rnd`. The draw
 is a hypothesis, and `IsSign` is the hand model of the `params!` macro's
-`sign`.
+`sign`. `sign_44_returns`, `sign_65_returns`, and `sign_87_returns` show that
+whenever `KeyPair::sign` returns a signature, the draw succeeded, the context
+formats to `M′`, and some bounds make `signInternal` of `M′` and `rnd` return
+it, for a key pair whose `ExpandA` finishes within the bounds it holds `Signs`
+for, as one from `from_seed` or `generate` does (`keyGen_expandA`).
 
 `Rind/X86_64/MlDsaLoad.lean` proves loading an expanded private key:
 `from_secret_key_44`, `from_secret_key_65`, and `from_secret_key_87`

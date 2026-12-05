@@ -317,7 +317,7 @@ impl<P: ParameterSet> Signer<'_, P> {
     /// Signs the message given, with fresh randomness from the system random
     /// source.
     pub fn sign(self) -> Result<Signature<P>, Error> {
-        self.key.pair.sign_hashed(&self.hasher).map(Signature)
+        Ok(Signature(self.key.pair.sign_hashed(&self.hasher)?))
     }
 }
 

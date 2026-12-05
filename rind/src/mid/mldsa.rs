@@ -406,9 +406,10 @@ impl<P: Params> KeyPair<P> {
             public_key.as_mut(),
             &mut key.expanded,
         );
-        // Built before the check, which costs a refused key a 64-byte copy,
-        // so that Aeneas's translation types both arrays before it branches
-        // (UPSTREAM.md, "Aeneas emits duplicate trait-clause fields").
+        // Built before the check, which costs a refused key a 64-byte copy
+        // and, under ctgrind, declassifies its `tr` slot, so that Aeneas's
+        // translation types both arrays before it branches (UPSTREAM.md,
+        // "Aeneas emits duplicate trait-clause fields").
         let public_key = PublicKey::with_tr(public_key, low::ct::into_public(key.tr()));
         match valid {
             true => Ok((key, public_key)),
