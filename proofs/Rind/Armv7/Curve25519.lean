@@ -25,7 +25,9 @@ safe Rust makes does: the three buffers are 32 bytes each, do not wrap the
 address space, and are clear of the code, the return address is an A32 or
 T32 `bx` target, the AAPCS keeps sp 4-aligned, and the 832 bytes below sp
 that the routine's frame may use neither wrap the address space nor overlap
-the code or the buffers. The ladder's constant time is not proven.
+the code or the buffers. HOL Light's separate
+`X25519_NEON_SUBROUTINE_SAFE` proves the ladder's secret-independent
+branch and memory-access trace on the AArch32 model.
 -/
 
 namespace rind.armv7

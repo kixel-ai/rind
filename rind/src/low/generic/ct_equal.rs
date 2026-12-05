@@ -53,11 +53,10 @@ mod tests {
 
     fn equiv(a: &[u8], b: &[u8]) {
         let want = a == b;
-        ct::secret_slice(a);
-        ct::secret_slice(b);
-        assert_eq!(u64::from(want), ct::into_public(ct_equal_word(a, b)));
-        assert_eq!(want, ct_equal(a, b));
-        ct::public_slice(a);
-        ct::public_slice(b);
+        let (mut a, mut b) = (a.to_vec(), b.to_vec());
+        ct::secret_slice(&mut a);
+        ct::secret_slice(&mut b);
+        assert_eq!(u64::from(want), ct::into_public(ct_equal_word(&a, &b)));
+        assert_eq!(want, ct_equal(&a, &b));
     }
 }

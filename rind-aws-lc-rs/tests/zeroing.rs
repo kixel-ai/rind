@@ -14,7 +14,7 @@ use rind_aws_lc_rs::encoding::{
     Pkcs8V2Der,
 };
 use rind_aws_lc_rs::signature::KeyPair as _;
-use rind_aws_lc_rs::{agreement, cipher, kem, rsa, signature};
+use rind_aws_lc_rs::{agreement, cipher, kem, rsa, signature, tls_prf};
 
 #[global_allocator]
 static ALLOCATOR: freed::Record = freed::Record;
@@ -44,6 +44,20 @@ fn detects_a_leak() {
     let secret: [u8; 32] = distinct(1);
     let copy = secret.to_vec();
     assert_eq!(leaks(&secret, || drop(copy)), 1);
+}
+
+#[test]
+fn tls_prf() {
+    let premaster: [u8; 32] = distinct(11);
+    let secret = tls_prf::Secret::new(&tls_prf::P_SHA256, &premaster).unwrap();
+    let (derived, freed) = freed::freed(|| {
+        secret
+            .derive(b"extended master secret", &[7; 32], 48)
+            .unwrap()
+    });
+    assert!(freed.iter().any(|block| block.as_slice() == [0; 32]));
+    let ((), freed) = freed::freed(|| drop(derived));
+    assert!(freed.iter().any(|block| block.as_slice() == [0; 48]));
 }
 
 /// A decrypting key's PKCS#8 copy, with every algorithm's key cached and the
@@ -150,8 +164,6 @@ fn kem() {
 }
 
 /// A decapsulation key's saved bytes, and the key loaded from them.
-// With `fips` the module saves and loads no decapsulation key.
-#[cfg(not(feature = "fips"))]
 #[test]
 fn kem_key_bytes() {
     let bytes = kem::DecapsulationKey::generate(&kem::ML_KEM_768)

@@ -245,9 +245,9 @@ impl PrivateKey {
     /// `Decap` (RFC 9180 section 4.1): the shared secret `enc` encapsulates.
     fn decapsulate(&self, enc: &[u8]) -> Result<SharedSecret, Error> {
         let kem = self.kem();
-        // RFC 9180 serializes a point uncompressed, but a compressed one is
-        // taken too, as aws-lc-rs takes it; `kem_context` hashes `enc` as
-        // sent.
+        // RFC 9180 serializes a point uncompressed, but a compressed or hybrid
+        // one is taken too, as aws-lc-rs takes it; `kem_context` hashes `enc`
+        // as sent.
         let peer = agreement::PublicKey::new(kem.agreement, enc)?;
         let dh = self.key.agree(peer.as_ref())?;
         Ok(SharedSecret::new(
@@ -291,6 +291,12 @@ impl PublicKey {
     pub fn new(kem: &'static Kem, bytes: &[u8]) -> Result<Self, Error> {
         if bytes.len() != kem.public_len {
             return Err(KeyFormatError::WrongLength.into());
+        }
+        // `agreement::PublicKey` takes a hybrid point and keeps it
+        // uncompressed, but RFC 9180 defines only the uncompressed one, and
+        // the key schedule hashes a key as serialized.
+        if kem.public_len != 32 && matches!(bytes.first(), Some(0x06 | 0x07)) {
+            return Err(KeyFormatError::PointEncoding.into());
         }
         Ok(Self {
             kem: low::ZeroableRef::new(kem),
@@ -448,8 +454,9 @@ impl Recipient {
     ///
     /// Fails with [`Error::KeyRejected`] when `enc` is not a public key of
     /// the key's KEM, or X25519 agreement with it gives all zeroes. Beside
-    /// what [`PublicKey::new`] parses, `enc` may be a compressed NIST point,
-    /// as aws-lc-rs takes one, which the key schedule hashes as sent.
+    /// what [`PublicKey::new`] parses, `enc` may be a compressed or hybrid
+    /// NIST point, as aws-lc-rs takes one, which the key schedule hashes as
+    /// sent.
     pub fn new(
         suite: Suite,
         private_key: &PrivateKey,
@@ -870,8 +877,8 @@ mod tests {
 
     /// Bytes derived from a secret, released for comparing.
     fn public(bytes: &[u8]) -> Vec<u8> {
-        let bytes = bytes.to_vec();
-        low::ct::public_slice(&bytes);
+        let mut bytes = bytes.to_vec();
+        low::ct::public_slice(&mut bytes);
         bytes
     }
 
@@ -896,6 +903,7 @@ mod tests {
         info: &[u8],
     ) -> Result<(EncapsulatedKey, Sender), Error> {
         let ephemeral = PrivateKey::derive(public_key.kem(), ikm_e)?;
+        let _entry = low::Entry::new_secret();
         let (enc, secret) = public_key.encapsulate(&ephemeral.key)?;
         Ok((enc, Sender::schedule(suite, &secret, info)))
     }
@@ -979,9 +987,13 @@ mod tests {
             let Some(aead) = aead(v.aead_id) else {
                 assert_eq!(v.aead_id, EXPORT_ONLY);
                 let ephemeral = PrivateKey::derive(kem, &v.ikm_e).unwrap();
-                let (enc, secret) = public_key.encapsulate(&ephemeral.key).unwrap();
+                let (enc, exporter) = {
+                    let _entry = low::Entry::new_secret();
+                    let (enc, secret) = public_key.encapsulate(&ephemeral.key).unwrap();
+                    (enc, Exporter::schedule(kdf, &secret, &v.info))
+                };
                 assert_eq!(enc.as_ref(), v.enc);
-                exports(&|c, out| Exporter::schedule(kdf, &secret, &v.info).export(c, out));
+                exports(&|c, out| exporter.export(c, out));
                 let recipient = Exporter::recipient(kdf, &loaded, &v.enc, &v.info).unwrap();
                 exports(&|c, out| recipient.export(c, out));
                 continue;
@@ -1220,16 +1232,22 @@ mod tests {
 
             let public_key = PublicKey::new(kem, &h(v.pk_rm)).unwrap();
             let ephemeral = PrivateKey::derive(kem, &ikm_e).unwrap();
-            let (sent, secret) = public_key.encapsulate(&ephemeral.key).unwrap();
+            let (sent, secret, received) = {
+                let _entry = low::Entry::new_secret();
+                let (sent, secret) = public_key.encapsulate(&ephemeral.key).unwrap();
+                (sent, secret, loaded.decapsulate(&enc).unwrap())
+            };
             assert_eq!(sent.as_ref(), enc, "{}", v.name);
             assert_eq!(public(secret.as_ref()), h(v.shared_secret), "{}", v.name);
-            let received = loaded.decapsulate(&enc).unwrap();
             assert_eq!(public(received.as_ref()), h(v.shared_secret), "{}", v.name);
             let Some(base_nonce) = v.base_nonce else {
                 continue;
             };
 
-            let mut sender = Sender::schedule(suite, &secret, &info);
+            let mut sender = {
+                let _entry = low::Entry::new_secret();
+                Sender::schedule(suite, &secret, &info)
+            };
             assert_eq!(
                 public(&sender.sealing.base_nonce),
                 h(base_nonce),
@@ -1266,7 +1284,10 @@ mod tests {
         assert_eq!(kem.id, DHKEM_P256_HKDF_SHA256.id);
         let ikm = hex::decode(v.ikm_r).unwrap();
         let labels = Labels::kem(kem);
-        let dkp_prk = labels.extract_prk(b"", b"dkp_prk", &ikm);
+        let dkp_prk = {
+            let _entry = low::Entry::new_secret();
+            labels.extract_prk(b"", b"dkp_prk", &ikm)
+        };
         let mut candidate = [0u8; 32];
         for (counter, wanted, in_range) in [
             (
@@ -1550,8 +1571,11 @@ mod tests {
             let ephemeral = PrivateKey::generate(kem).unwrap();
             let enc = compressed(ephemeral.public_key().as_ref());
             let dh = ephemeral.key.agree(pk_rm.as_ref()).unwrap();
-            let secret = SharedSecret::new(kem, dh.as_ref(), &enc, pk_rm.as_ref());
-            let mut sender = Sender::schedule(suite, &secret, b"info");
+            let mut sender = {
+                let _entry = low::Entry::new_secret();
+                let secret = SharedSecret::new(kem, dh.as_ref(), &enc, pk_rm.as_ref());
+                Sender::schedule(suite, &secret, b"info")
+            };
             let mut sealed = b"message".to_vec();
             sender.seal_in_place_append_tag(b"", &mut sealed).unwrap();
 
@@ -1765,10 +1789,10 @@ mod tests {
         // Under `admin/ctgrind`, nothing may branch on or index by `ikm` but
         // whether a NIST curve's candidate is in range, which is public.
         for kem in KEMS {
-            let ikm = [0x5a; 66];
+            let mut ikm = [0x5a; 66];
             let wanted = PrivateKey::derive(kem, &ikm).unwrap().public_key().clone();
 
-            low::ct::secret_slice(&ikm);
+            low::ct::secret_slice(&mut ikm);
             let key = PrivateKey::derive(kem, &ikm).unwrap();
             let scalar = public(key.to_scalar().as_ref());
             assert_eq!(key.public_key().as_ref(), wanted.as_ref());
