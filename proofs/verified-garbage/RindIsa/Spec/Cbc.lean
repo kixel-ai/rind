@@ -1,5 +1,6 @@
 module
 public import VerifiedGarbage.Spec.Cbc.Contract
+meta import VerifiedGarbage.Spec.Aes
 @[expose] public section
 
 /-!

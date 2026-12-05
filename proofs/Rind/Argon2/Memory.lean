@@ -479,7 +479,7 @@ private theorem seedPrefixes_eq {lanes other : Nat} (hother : other < lanes) :
 
 /-- The prefix state after the pass, slice, lane and index ranges in order.
 Seeding pushes twice per lane. Only first-pass writes extend a prefix. -/
-def fillPrefixes (lanes segment passes : Nat) : Nat → Nat :=
+@[no_expose] def fillPrefixes (lanes segment passes : Nat) : Nat → Nat :=
   visit (fun pass => visitPass lanes segment pass) 0 passes (seedPrefixes lanes)
 
 private theorem fillPrefixes_invariant {lanes segment passes : Nat} (hsegment : 2 ≤ segment) :
@@ -502,7 +502,7 @@ theorem fillPrefixes_full {lanes segment passes : Nat} (hsegment : 2 ≤ segment
 
 /-- Run every range only up to the current loop position. This is the state
 before the current compression in the quoted traversal. -/
-def prefixesBefore (lanes segment pass slice lane index : Nat) : Nat → Nat :=
+@[no_expose] def prefixesBefore (lanes segment pass slice lane index : Nat) : Nat → Nat :=
   let afterPasses := fillPrefixes lanes segment pass
   let afterSlices := visit (fun sl => visitSlice lanes segment pass sl) 0 slice afterPasses
   let afterLanes := visit (fun k => visitSegment segment pass slice k) 0 lane afterSlices

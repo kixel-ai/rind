@@ -161,14 +161,14 @@ change to the trust base.
 /-- info: 'rind.x86_64.sha256x8.compress_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- rind.x86_64.sha256x8.majority_V._native.bv_decide.ax_1_6✝,
- rind.x86_64.sha256x8.permutehi_V._native.bv_decide.ax_1_5✝,
- rind.x86_64.sha256x8.permutelo_V._native.bv_decide.ax_1_5✝,
- rind.x86_64.sha256x8.shuffle_spec._native.bv_decide.ax_1_5✝,
- rind.x86_64.sha256x8.unpackhi32_V._native.bv_decide.ax_1_6✝,
- rind.x86_64.sha256x8.unpackhi64_V._native.bv_decide.ax_1_6✝,
- rind.x86_64.sha256x8.unpacklo32_V._native.bv_decide.ax_1_6✝,
- rind.x86_64.sha256x8.unpacklo64_V._native.bv_decide.ax_1_6✝] -/
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.majority_V._native.bv_decide.ax_1_6,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutehi_V._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutelo_V._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.shuffle_spec._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpackhi32_V._native.bv_decide.ax_1_6,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpackhi64_V._native.bv_decide.ax_1_6,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpacklo32_V._native.bv_decide.ax_1_6,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpacklo64_V._native.bv_decide.ax_1_6] -/
 #guard_msgs in
 #print axioms rind.x86_64.sha256x8.compress_spec
 

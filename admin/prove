@@ -3211,8 +3211,10 @@ hol_list() {
 # The tables s2n-bignum's aarch64 ML-DSA theorems assume, likewise:
 # `proofs/Rind/Aarch64/MlDsaRoutines.lean` checks rind's against them.
 {
+    echo "module"
     echo "-- Written by admin/prove from thirdparty/s2n-bignum: the tables s2n-bignum's"
     echo "-- aarch64 ML-DSA theorems assume. Do not edit."
+    echo "@[expose] public section"
     echo "namespace rind.aarch64.MlDsaTables"
     for row in \
         "arm/proofs/mldsa_ntt ntt_zetas_layer012345 nttZetasLayer012345 Int" \
@@ -3237,8 +3239,10 @@ if [[ $(hol_list thirdparty/s2n-bignum/x86/proofs/mldsa_ntt.ml mldsa_complete_qd
     exit 1
 fi
 {
+    echo "module"
     echo "-- Written by admin/prove from thirdparty/s2n-bignum: the tables s2n-bignum's"
     echo "-- AVX2 ML-DSA theorems assume. Do not edit."
+    echo "@[expose] public section"
     echo "namespace rind.x86_64.MlDsaTables"
     for row in \
         "x86/proofs/mldsa_ntt mldsa_complete_qdata completeQdata Int" \
@@ -3253,8 +3257,10 @@ fi
 # The constants x86_64's AVX2 NTTs and mulcache assume, which
 # `proofs/Rind/X86_64/MlKemRoutines.lean` checks rind's `Q_DATA` against.
 {
+    echo "module"
     echo "-- Written by admin/prove from thirdparty/s2n-bignum/x86/proofs: the table"
     echo "-- s2n-bignum's AVX2 ML-KEM theorems assume. Do not edit."
+    echo "@[expose] public section"
     echo "namespace rind.x86_64.MlKemTables"
     echo "/-- \`qdata_full\`, from \`x86/proofs/mlkem_ntt.ml\`. -/"
     echo "def qdataFull : List Int := [$(hol_list thirdparty/s2n-bignum/x86/proofs/mlkem_ntt.ml qdata_full)]"

@@ -1,5 +1,6 @@
 module
 public import Rind.Der.Oid
+import all Aeneas.Std.Core.Cmp -- Unfold PartialEq.ne.default in opt_any_ne_spec.
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 
