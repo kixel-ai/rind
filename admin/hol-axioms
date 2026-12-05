@@ -884,12 +884,14 @@ def generate(stmts, m=None):
             axioms.append(ax)
             checks += [v for v in ax.checks if v not in checks]
         out = [
+            "module",
             HEADER,
             "-- Do not edit: `admin/prove bytes` regenerates it and fails on any difference.",
             "",
-            f"import Rind.{lean_dir}.Funs",
-            *([f"import Rind.{lean_dir}.LinuxBuild"] if any(a.linux for a in axioms) else []),
-            "import Rind.Spec",
+            f"public import Rind.{lean_dir}.Funs",
+            *([f"public import Rind.{lean_dir}.LinuxBuild"] if any(a.linux for a in axioms) else []),
+            "public import Rind.Spec",
+            "@[expose] public section",
             "open Aeneas Aeneas.Std",
             "",
             f"namespace rind.{arch}",
@@ -922,8 +924,9 @@ def committed():
         for name in sorted(os.listdir(gen)):
             path = os.path.join(gen, name)
             with open(path) as f:
-                if f.readline().rstrip("\n") == HEADER:
-                    out[f"{arch_dir}/Generated/{name}"] = open(path).read()
+                text = f.read()
+            if text.split("\n", 2)[:2] == ["module", HEADER]:
+                out[f"{arch_dir}/Generated/{name}"] = text
     return out
 
 
