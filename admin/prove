@@ -1717,7 +1717,7 @@ xwing_items() {
     items rind/src/high/kem.rs 'impl Algorithm for XWing {'
 }
 check_quote X86_64/XWingModel xwing_items
-# The KEM API, ML-KEM-768's parameter set, and the key methods that call a
+# The KEM API, ML-KEM's parameter sets, and the key methods that call a
 # `Params` method, which `KemModel.lean` models.
 kem_items() {
     items rind/src/high/kem.rs 'pub trait Algorithm:' 'pub trait MlKem:' 'impl<P: Params> Algorithm for P {' \
@@ -1730,9 +1730,11 @@ kem_items() {
         'pub struct Ciphertext<A: Algorithm>(' 'impl<A: Algorithm> Ciphertext<A> {' \
         'impl<A: Algorithm> AsRef<[u8]> for Ciphertext<A> {' 'pub struct SharedSecret<A: Algorithm>(' \
         'impl<A: Algorithm> AsRef<[u8]> for SharedSecret<A> {'
-    items rind/src/mid/mlkem.rs 'pub trait Params:' 'macro_rules! algorithms {' 'impl Params for MlKem768 {' \
+    items rind/src/mid/mlkem.rs 'pub trait Params:' 'macro_rules! algorithms {' 'impl Params for MlKem512 {' \
+        'impl Params for MlKem768 {' 'impl Params for MlKem1024 {' \
         'pub trait FixedArray<T>:' 'impl<T, const L: usize> FixedArray<T> for [T; L]' \
-        'pub trait Vector: FixedArray<Poly> {' 'impl Vector for [Poly; 3] {' \
+        'pub trait Vector: FixedArray<Poly> {' 'impl Vector for [Poly; 2] {' 'impl Vector for [Poly; 3] {' \
+        'impl Vector for [Poly; 4] {' \
         '    pub(crate) fn generate() -> Result<(Self, [u8; 64]), Error> {' \
         '    pub(crate) fn from_seed(seed: &[u8; 64]) -> Self {' \
         '    pub(crate) fn decaps(&self, c: &Ciphertext<P>) -> SharedSecret {' \
@@ -3249,7 +3251,7 @@ if [[ $(tr -d ' ' <<<"$s2n_eta") != $(tr -d ' ' <<<"$s2n_rej") ]]; then
     exit 1
 fi
 
-# `KemModel.lean`'s `MlKem768.params` runs each `_mitigated` function at the
+# `KemModel.lean`'s `params` of each set runs each `_mitigated` function at the
 # record of the impl's constants and types' impls, without its methods, which
 # a Lean record of the impl cannot hold. That is the impl's value only if no
 # translated function calls a `Params` method, as none does: fail if one
