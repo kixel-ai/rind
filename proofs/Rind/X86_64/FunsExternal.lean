@@ -1351,12 +1351,6 @@ opaque low.generic.mlkem_poly.mlkem_basemul_k4
   : low.generic.mlkem.MlkemPoly → Array low.generic.mlkem.MlkemPoly 4#usize →
     Array low.generic.mlkem.MlkemPoly 4#usize → Array low.generic.mlkem.MlkemMulCache 4#usize → Result low.generic.mlkem.MlkemPoly
 
-opaque low.generic.mlkem_poly.mlkem_reduce
-  : low.generic.mlkem.MlkemPoly → Result low.generic.mlkem.MlkemPoly
-
-opaque low.generic.mlkem_poly.mlkem_tomont
-  : low.generic.mlkem.MlkemPoly → Result low.generic.mlkem.MlkemPoly
-
 opaque low.generic.mlkem_poly.mlkem_tobytes
   : Array Std.U8 384#usize → low.generic.mlkem.MlkemPoly → Result (Array Std.U8 384#usize)
 

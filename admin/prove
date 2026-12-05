@@ -2689,6 +2689,12 @@ extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" \
     --start-from crate::low::generic::mlkem::mlkem_compress_d10 \
     --start-from crate::low::generic::mlkem::mlkem_compress_d11 \
     --start-from crate::mid::mlkem::DecapKey::keygen_mitigated \
+    --include crate::low::generic::mlkem_poly::Q \
+    --include crate::low::generic::mlkem_poly::barrett_reduce \
+    --include crate::low::generic::mlkem_poly::montgomery_reduce \
+    --include crate::low::generic::mlkem_poly::fqmul \
+    --include crate::low::generic::mlkem_poly::mlkem_reduce \
+    --include crate::low::generic::mlkem_poly::mlkem_tomont \
     --include crate::low::x86_64::mlkem \
     --opaque crate::low::x86_64::mlkem::mlkem_rej_uniform_vartime
 extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" \
