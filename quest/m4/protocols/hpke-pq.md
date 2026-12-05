@@ -8,8 +8,14 @@ rind's `hpke` module offers the post-quantum KEMs registered for HPKE that `rind
 
 Planned in the quest audit of 2026-11-09, which found these KEMs without an owner: HPKE ([kixel-ai/rind#585](https://github.com/kixel-ai/rind/pull/585)) left them to the post-quantum epic, whose X-Wing (in `rind::kem` now) and ML-KEM work stops at `rind::kem`.
 
-- These KEMs are not Diffie-Hellman: `Encap` and `Decap` are the KEM's own, and `DeriveKeyPair` takes the KEM's seed, as draft-ietf-hpke-pq defines it. That makes this quest the consumer ML-KEM's decapsulation key import and export waited for; add the seed form here, and nothing wider. X-Wing's seed import, `DecapsulationKey::<XWing>::from_seed` and `to_seed`, landed with it in `rind::kem`.
+- Use the existing ML-KEM and X-Wing seed import/export in `rind::kem`. Draft -05 derives the seed from IKM with SHAKE256's labeled derivation, using the KEM suite ID and 64 bytes for ML-KEM or 32 for X-Wing. Encap and Decap use the underlying KEM directly. The Appendix A KEM-field tests cover all four; HPKE setup, encryption, and export still need their vector checks.
 - MLKEM768-P256 and MLKEM1024-P384 (`0x0050`, `0x0051`) join in [their own quest](/quest/m4/pq/cfrg-hybrids.md), which waits on the CFRG draft.
 - [IANA's registry](https://www.iana.org/assignments/hpke/hpke.xhtml) lists all four code points today, against draft-connolly-cfrg-hpke-mlkem-04 and draft-connolly-cfrg-xwing-kem-06. draft-ietf-hpke-pq, which takes them over, is at -05 and not yet an RFC: reread it when this starts, and build what it then says.
 - rind-rustls gains nothing: rustls's aws-lc-rs provider ships no post-quantum HPKE suite (rustls 0.23.46, `src/crypto/aws_lc_rs/hpke.rs:25`), and an adapter offers exactly its upstream's API. rind-openmls then takes openmls_rust_crypto's `draft-ietf-mls-pq-ciphersuites` feature, offering each MLS post-quantum ciphersuite of that provider whose KEM this adds (rind has ML-DSA already), and its README drops the feature from what rind cannot back.
 - Test against Wycheproof's `hpke_mlkem512_*`, `hpke_mlkem768_*`, and `hpke_mlkem1024_*` files (encap, decrypt, and sequence, added by [C2SP/wycheproof#273](https://github.com/C2SP/wycheproof/pull/273)) and draft-ietf-hpke-pq's Appendix A vectors; differentially against [rozbb/rust-hpke](https://github.com/rozbb/rust-hpke), whose `src/kem` has `mlkem.rs` and `xwing.rs`, or `hpke-rs`, whichever has released them (aws-lc-rs exposes no HPKE); and ctgrind on `DeriveKeyPair` and decapsulation.
+
+## Waiting
+
+- Maintainer: How should HPKE callers import and export serialized private keys now that PQ keys serialize as seeds and DH keys as scalars?
+  - Rename `PrivateKey::{from_scalar,to_scalar}` to `{from_bytes,to_bytes}` and return a wiping HPKE-owned byte buffer (Recommended) - one API covers every KEM; migrate the rustls and OpenMLS adapters in this PR.
+  - Preserve the existing DH key type and add a separate PQ key type with seed methods - existing callers keep their API, but HPKE setup must accept both types.

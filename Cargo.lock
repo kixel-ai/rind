@@ -5042,6 +5042,7 @@ dependencies = [
  "hex",
  "hkdf 0.13.0",
  "hmac 0.13.0",
+ "hpke",
  "hpke-rs 0.8.1",
  "libc",
  "libcrux-curve25519 0.0.10",
