@@ -247,9 +247,12 @@ FRAME = 32 * nslots if spills else 0
 # stack pointer depends on secrets. A converted routine that spills, or calls one
 # that does, zeroes that frame after the loop and then frees it, because rind's
 # simulation proof (proofs/verified-garbage/AvxIfma) needs both machines' stacks
-# equal once the frame is gone; but rind does not prove `Target.noResidue` of the
-# re-encoding, so the contract says so instead of inheriting VG's guarantee. `frames_<name>` is the routine's own frame plus every converted
-# callee's, transitively; admin/avx-ifma/generate's first pass writes them all.
+# equal once the frame is gone. AGENTS.md's clause keeping a proven routine's wipes
+# covers this one, until quest/m4/verified/x25519-ifma-spill-wipe.md extends the
+# proof to drop it. rind does not prove
+# `Target.noResidue` of the re-encoding, so the contract says so instead of
+# inheriting VG's guarantee. `frames_<name>` is the routine's own frame plus every
+# converted callee's, transitively; admin/avx-ifma/generate's first pass writes them all.
 def frames(k):
     f = pathlib.Path(f"frames_{k}")
     return int(f.read_text()) if f.exists() else 0

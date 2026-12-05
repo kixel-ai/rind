@@ -50,8 +50,7 @@ def x25519 : Prog isa := x25519Of adx ladder
 /-- `vg_x25519_exchange_ifma` as rind runs it, whose contract is
 `Spec.X25519.exchangeContract X86_64.abi 120`. -/
 def exchange : Prog isa :=
-  Cosim.ProgsX86_64.scrubbed (Spec.X25519.exchangeSig.retBits VG.X86_64.abi.ptrBits) 24
-    (Impl.Xdh.X86_64.exchange "vg_x25519_ifma" x25519 32) .avx
+  Impl.Scrub.X86_64.scrubAll .avx 32 24 (Impl.Xdh.X86_64.exchange "vg_x25519_ifma" x25519 32)
 
 /-- `vg_ed25519_verify_avx2_ifma` as rind runs it: VG's. -/
 def verify : Prog isa := Cosim.ProgsX86_64.verifyAvx2Ifma

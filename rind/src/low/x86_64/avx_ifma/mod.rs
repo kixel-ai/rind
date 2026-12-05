@@ -10,8 +10,12 @@
 //! renames each live range onto a ymm register dead throughout it, or keeps it
 //! in that register while a 96-byte stack frame around the ladder's loop (not
 //! the red zone, which Windows lacks) saves what it displaces, and zeroes the
-//! frame after the loop. No other instruction, branch, or memory access
-//! changes, but for the exchange routine's closing wipe of zmm16 to zmm31,
+//! frame after the loop, since the proof below needs both machines' stacks
+//! equal once the frame is freed. AGENTS.md's clause keeping a proven
+//! routine's wipes covers this one, until
+//! `quest/m4/verified/x25519-ifma-spill-wipe.md` extends the proof to drop
+//! it. No other instruction, branch, or memory access changes, but for the
+//! exchange routine's closing wipe of zmm16 to zmm31,
 //! which it drops, since nothing writes them. The frame only moves the
 //! stack down by its size, which each routine's stated stack bound counts.
 //!
