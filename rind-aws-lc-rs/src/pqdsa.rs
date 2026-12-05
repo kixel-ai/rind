@@ -523,8 +523,7 @@ fn parses_as_other_private_key(pkcs8: &[u8]) -> bool {
         // RFC 8410 X25519, which the module leaves out, so with `fips` the
         // probe parses in rind, where the adapter's X25519 runs too.
         [0x2b, 0x65, 0x6e] => {
-            ::rind::agreement::PrivateKey::from_pkcs8(&::rind::agreement::X25519, document)
-                .is_ok()
+            ::rind::agreement::PrivateKey::from_pkcs8(&::rind::agreement::X25519, document).is_ok()
         }
         // RFC 5480 `id-ecPublicKey`.
         [0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01] => ec_private_key(document),
