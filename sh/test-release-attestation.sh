@@ -149,8 +149,9 @@ simulate_release() {
 }
 
 status=0
-ATTEMPT=partial simulate_release || status=$?
+ATTEMPT=partial simulate_release 2>partial.log || status=$?
 [[ "$status" == 101 ]]
+grep -Fq 'crate version is already uploaded' partial.log
 [[ "$(cat signer-input)" == "$CRATE_SUBJECTS/clean-1.0.0.crate" ]]
 [[ "$(cat cargo-success)" == clean ]]
 if grep -qx completed=true "$GITHUB_OUTPUT"; then exit 1; fi
