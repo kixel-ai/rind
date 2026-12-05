@@ -1,5 +1,6 @@
 name: Release
-run-name: ${{ inputs.attest-only != '' && 'Attest existing crate' || 'Release' }}
+# Whitespace lets GitHub use the normal event title for release alerts.
+run-name: ${{ inputs.attest-only != '' && 'Attest existing crate' || ' ' }}
 
 # Releases use the GitHub App token. Attestations use the scoped Actions token.
 permissions:
