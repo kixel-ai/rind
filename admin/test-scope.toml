@@ -37,7 +37,7 @@ p521 = ['[\w-]*[pn]521[\w-]*', 'ecdsa', 'curve', 'sec1', 'agreement']
 curve25519 = ['[\w-]*25519[\w-]*', 'ristretto255\w*', 'half_size', 'agreement']
 rsa = [
     'rsa[\w-]*', 'vg_rsa\w*', 'blind_rsa', 'oaep', 'pkcs1', 'posint', 'mont', 'mont_exp', 'x86_64-mont5', 'armv4-mont',
-    'bn_\w+', 'sqrx?8x_\w+', 'bignum_(kmul|ksqr|emontredc)\w*', 'extract_multiplier\w*',
+    'bn_\w+', 'sqrx?8x_\w+', 'bignum_(kmul|ksqr|emontredc)\w*', 'extract_multiplier\w*', 'word_recip',
 ]
 mlkem = [
     'mlkem[\w-]*', 'vg_mlkem\w*', 'vg_keccak\w*', 'kem', 'sha3', 'keccak8',
@@ -72,7 +72,6 @@ vrf = ['vrf']
 "high::kem::tests::xwing_refuses_malformed" = ["curve25519", "sha3"]
 "high::kem::tests::xwing_decapsulates_small_order_shares" = ["curve25519", "sha3"]
 "high::kem::tests::xwing_stays_secret" = ["curve25519", "sha3"]
-"high::kem::tests::xwing_round_trips" = ["curve25519", "sha3"]
 "high::kem::tests::xwing_crosscheck::xwing_matches_libcrux_and_rustcrypto" = ["curve25519", "sha3"]
 "high::kem::tests::xwing_crosscheck::xwing_interoperates" = ["curve25519", "sha3"]
 "high::kem::tests::xwing_crosscheck::xwing_matches_on_altered_ciphertexts" = ["curve25519", "sha3"]
@@ -122,7 +121,6 @@ hmac = ["hash", "sha3"]
 "ecdh_scalars::x25519_pkcs8" = ["curve25519"]
 "ecdsa_digest::" = ["p256", "p384", "p521"]
 "ed25519::" = ["curve25519"]
-ed25519_key_generation = ["curve25519"]
 "p256::" = ["p256"]
 "p384::" = ["p384"]
 "p521::" = ["p521"]
@@ -200,7 +198,6 @@ frost = ["frost", "curve25519", "p256"]
 hpke = ["hpke", "aes", "chacha", "hash", "curve25519", "p256", "p384", "p521"]
 ml_dsa = ["mldsa"]
 ml_dsa_expanded = ["mldsa"]
-ml_dsa_expanded_fixtures = ["mldsa"]
 mlkem = ["mlkem"]
 oprf = ["oprf", "curve25519", "p256", "p384", "p521"]
 pbkdf2 = ["hash"]

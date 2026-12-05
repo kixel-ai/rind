@@ -204,9 +204,9 @@ impl Curve {
 ///
 /// # Safety
 ///
-/// `value` holds no live field that needs its destructor, and every field of
-/// it is valid with all bits zero.
-unsafe fn wipe<T>(value: &mut T) {
+/// `value` holds no live field that needs its destructor, and no field of it
+/// is read or dropped as a typed value after the wipe.
+pub(crate) unsafe fn wipe<T>(value: &mut T) {
     let bytes = (value as *mut T).cast::<u8>();
     for i in 0..size_of::<T>() {
         // SAFETY: `bytes` is `value`'s own memory.
@@ -598,7 +598,7 @@ unsafe extern "C" fn new(provctx: *mut c_void) -> *mut c_void {
     KeyData::boxed(provider, None, Held::Empty, false)
 }
 
-unsafe extern "C" fn free(keydata: *mut c_void) {
+pub(crate) unsafe extern "C" fn free(keydata: *mut c_void) {
     // SAFETY: OpenSSL frees a key object it holds, which no one uses after.
     if unsafe { KeyData::from_ptr(keydata) }.is_some() {
         // SAFETY: as above; `new`, `generate`, or `dup` boxed it.
@@ -1339,13 +1339,6 @@ pub(crate) fn test_key(curve: Curve) -> *mut c_void {
         Held::Key(Arc::new(key)),
         false,
     )
-}
-
-/// Frees a key object [`test_key`] made.
-#[cfg(test)]
-pub(crate) fn free_test_key(key: *mut c_void) {
-    // SAFETY: `test_key` made it, and this is its last use.
-    unsafe { free(key) };
 }
 
 #[cfg(test)]
