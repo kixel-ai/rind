@@ -3423,8 +3423,8 @@ Beyond Lean's kernel:
   AArch64 SHA-256, the byte checks compare the GNU/Linux build and the
   Apple assembly. On other non-Apple AArch64 targets, the contract relies
   on the shared Linux assembly and AAPCS64 convention. The proof run
-  compares both generated directories against the committed ones, including
-  when Lake reused the proof.
+  compares both generated directories against the committed files owned by
+  the Lean assembly generator, including when Lake reused the proof.
 - That rind's inline assembly is s2n-bignum's, aws-lc's, and Vale's object
   code, as for `benchmarks/verified.toml`'s other entries, except where a
   proof in `hol-light/` or a Lean proof above covers the bytes rind's build
