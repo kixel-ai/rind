@@ -139,7 +139,7 @@ pub static ML_KEM_1024: Kem = Kem {
     kind: KemKind::MlKem1024,
 };
 
-/// MLKEM768-X25519, which is X-Wing (draft-ietf-hpke-pq section 4).
+/// MLKEM768-X25519, which is [`XWing`](crate::kem::XWing) (draft-ietf-hpke-pq section 4).
 pub static MLKEM768_X25519: Kem = Kem {
     id: 0x647a,
     name: "MLKEM768-X25519",
