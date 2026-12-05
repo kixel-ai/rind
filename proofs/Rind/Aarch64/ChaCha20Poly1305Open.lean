@@ -409,9 +409,8 @@ theorem open_ok (s : S) (h : Pre s) : ∃ t s', Exec I openProg s t s' ∧ OpenP
       exact ⟨_, s0, Exec.iteF (by rw [hle, decide_eq_false hc]) e, r⟩
   obtain ⟨t₂, s0, e₂, r, j, inv⟩ := hT
   obtain ⟨t₃, s', e₃, post⟩ := open_tail s s0 h r j inv
-  refine ⟨_, s', ?_, post⟩
   rw [openProg_eq, openNamed_eq]
-  exact Exec.seq e₁ (Exec.seq e₂ e₃)
+  exact ⟨_, s', Exec.seq e₁ (Exec.seq e₂ e₃), post⟩
 
 theorem open_constant_time' : ConstantTime Rind.AArch64.isa Pre Pub openProg :=
   fun s₁ s₂ t₁ t₂ s₁' s₂' _ _ hp e₁ e₂ => open_constant_time s₁ s₂ t₁ t₂ s₁' s₂' trivial trivial hp e₁ e₂

@@ -1,4 +1,6 @@
 import Rind.Aarch64.ChaCha20Poly1305SealLoop
+import Rind.Aarch64.ChaCha20Poly1305Asm
+import VerifiedGarbage.TCB.AArch64.Target
 
 open VG VG.AArch64 rind.aarch64.asm rind.spec.poly1305 Rind.AArch64.ChaCha20Poly1305 rind.spec
 open VG.Spec.Poly1305 (bytesAt)
@@ -104,7 +106,7 @@ and the frame is unchanged; and the registers AAPCS64 makes the callee save,
 the stack pointer and the return address in `x30` among them, are as they
 were, with `x29`. -/
 structure SealPost (s s' : S) : Prop where
-  seal : (bytesAt s'.vg.mem (s.vg.gpr .x0) (s.vg.gpr .x2).toNat, bytesAt s'.vg.mem (s.vg.gpr .x5) 16) =
+  ct : (bytesAt s'.vg.mem (s.vg.gpr .x0) (s.vg.gpr .x2).toNat, bytesAt s'.vg.mem (s.vg.gpr .x5) 16) =
     chacha20poly1305.seal (keyIn s) (nonceIn s) (aadIn s) (msgIn s)
   mem : ∀ a, ¬ (bufR s).Contains a 1 → ¬ (tagR s).Contains a 1 → ¬ (frameR s).Contains a 1 →
     s'.vg.mem a = s.vg.mem a
@@ -219,8 +221,9 @@ structure Ready (s s0 : S) : Prop where
 theorem bytesAt_write16 (m : Mem) (a : Addr) (v : BitVec 128) : bytesAt (m.write a 16 v) a 16 = v.toLEBytes := by
   have h := memOut_write (M := m) (Mb := m) (buf := a) (out := []) (fun x => by simp) 0 16 rfl v (by norm_num)
   rw [List.nil_append, add_ofNat_zero] at h
-  have := h.bytes 0 16 (by rw [toLEBytes_length']) (by rw [toLEBytes_length']; norm_num)
-  rw [add_ofNat_zero, List.drop_zero, List.take_of_length_le (by rw [toLEBytes_length'])] at this
+  have hl : v.toLEBytes.length = 16 := by simp [BitVec.toLEBytes_length]
+  have := h.bytes 0 16 (by rw [hl]) (by rw [hl]; norm_num)
+  rw [add_ofNat_zero, List.drop_zero, List.take_of_length_le (by rw [hl])] at this
   exact this
 
 theorem low_setWidth (x : BitVec 128) : ((x.setWidth 64).setWidth 128).extractLsb' 0 64 = x.extractLsb' 0 64 := by
@@ -241,7 +244,7 @@ theorem Pre.xOf_eq {s : S} (h : Pre s) : xOf s = stateOf (keyIn s) 0 (nonceIn s)
 
 /-- The input, as the routine sees it. -/
 theorem Pre.msg {s : S} (h : Pre s) : (tcOf s).msg = msgIn s :=
-  bytesAt_agree (h.agree (r := bufR s) (by simp) (by simp [bufR, Region.Contains]))
+  bytesAt_agree (h.agree (r := bufR s) (by simp) (by simp [bufR, tcOf, Region.Contains]))
 
 /-- The output the tails leave is RFC 8439's ChaCha20 of the input from block 1. -/
 theorem Pre.out {s : S} (h : Pre s) : (tcOf s).out = chacha20.encrypt (keyIn s) 1 (nonceIn s) (msgIn s) := by
@@ -300,8 +303,8 @@ theorem finished (s s0 s' : S) (h : Pre s) (hy : Ready s s0) (x : List (BitVec 8
     rw [hm', ← this]
     exact bytesAt_agree fun k hk => write_other _ _ _ _ _ (by rw [hy.x5]; exact dBD k hk)
   · rw [hm', hy.x5, bytesAt_write16, hmac, hy.v31, hy.v27, hs, ha, ← hr, aadIn, bytesAt_length, hxl]
-  · rw [hm', hy.x5, write_other _ _ _ _ _ (not_contains ht : 16 ≤ (a - s.vg.gpr .x5).toNat),
-      hMb a (not_contains hb), h.mb hf]
+  · have hta : 16 ≤ (a - s.vg.gpr .x5).toNat := not_contains ht
+    rw [hm', hy.x5, write_other _ _ _ _ _ hta, hMb a (not_contains hb), h.mb hf]
   · rw [d.gpr r (by revert r hr; decide), hy.gpr r hr]
   · rw [d.sp, hy.sp, BitVec.sub_add_cancel]
   · obtain ⟨j, hj, rfl⟩ : ∃ j < 8, frameRegs[j]! = r := by
@@ -346,7 +349,7 @@ theorem tc_ok (s s₇ : S) (h : Pre s) (k15 : s₇.vg.gpr .x15 = 1#64) (k16 : s�
     (k17 : s₇.vg.gpr .x17 = r1Of s) (wr : s₇.vg.wr = s.vg.wr) : (tcOf s).Ok s₇ :=
   ⟨k15, k16, k17, lo_lt _, hi_lt _, h.len,
     by show (s.vg.gpr .x2).toNat ≤ (ksOf (xOf s) (nOf s)).length
-       rw [length_ksOf _ (dataState_length _ _ : (xOf s).length = 16), nOf]; omega,
+       rw [length_ksOf (xOf s) (dataState_length _ _), nOf]; omega,
     padBlocks_lt _ _ _ _ le_rfl (by unfold p; norm_num),
     fun _ => by rw [wr, h.wr]; exact ⟨bufR s, by simp, by simp [bufR, tcOf, Region.Contains]⟩⟩
 
@@ -575,9 +578,8 @@ theorem seal_ok (s : S) (h : Pre s) : ∃ t s', Exec I sealProg s t s' ∧ SealP
       exact ⟨_, s0, Exec.iteF (by rw [hle, decide_eq_false hc]) e, r⟩
   obtain ⟨t₂, s0, e₂, r, j, inv⟩ := hT
   obtain ⟨t₃, s', e₃, post⟩ := seal_tail s s0 h r j inv
-  refine ⟨_, s', ?_, post⟩
   rw [sealProg_eq, sealNamed_eq]
-  exact Exec.seq e₁ (Exec.seq e₂ e₃)
+  exact ⟨_, s', Exec.seq e₁ (Exec.seq e₂ e₃), post⟩
 
 /-! ## The precondition holds of some state -/
 
@@ -587,7 +589,7 @@ def constsMem (k : Addr) : Mem := fun a =>
 
 theorem constsAt_constsMem (k : Addr) : ConstsAt (constsMem k) k := by
   unfold ConstsAt
-  have hc : (consts.flatMap BitVec.toLEBytes).length = 64 := by rw [length_flatMap_toLEBytes]; rfl
+  have hc : (consts.flatMap BitVec.toLEBytes).length = 64 := by rw [vg.length_flatMap_toLEBytes]; rfl
   apply List.ext_getElem (by rw [bytesAt_length, hc])
   intro i h1 h2
   rw [bytesAt_length] at h1

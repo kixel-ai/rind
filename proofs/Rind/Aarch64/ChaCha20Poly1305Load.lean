@@ -218,9 +218,15 @@ theorem lens_toNat (v : BitVec 128) (a b : BitVec 64) :
     (setLane (setLane v 64 0 a) 64 1 b).toNat = a.toNat + 2 ^ 64 * b.toNat := by
   rw [← halves_toNat]
   have e0 : (setLane (setLane v 64 0 a) 64 1 b).extractLsb' 0 64 = a := by
-    simp only [setLane, Nat.reduceMul]; bv_decide
+    apply BitVec.eq_of_getLsbD_eq; intro i hi
+    simp only [setLane, Nat.reduceMul, BitVec.getLsbD_extractLsb', BitVec.getLsbD_or, BitVec.getLsbD_and,
+      BitVec.getLsbD_not, BitVec.getLsbD_shiftLeft, BitVec.getLsbD_setWidth, BitVec.getLsbD_allOnes]
+    simp [hi, show i < 128 by omega]
   have e1 : (setLane (setLane v 64 0 a) 64 1 b).extractLsb' 64 64 = b := by
-    simp only [setLane, Nat.reduceMul]; bv_decide
+    apply BitVec.eq_of_getLsbD_eq; intro i hi
+    simp only [setLane, Nat.reduceMul, BitVec.getLsbD_extractLsb', BitVec.getLsbD_or, BitVec.getLsbD_and,
+      BitVec.getLsbD_not, BitVec.getLsbD_shiftLeft, BitVec.getLsbD_setWidth, BitVec.getLsbD_allOnes]
+    simp [hi, show i < 128 by omega, show 64 + i < 128 by omega, show ¬ (64 + i < 64) by omega]
   rw [e0, e1]
 
 set_option maxRecDepth 8000 in

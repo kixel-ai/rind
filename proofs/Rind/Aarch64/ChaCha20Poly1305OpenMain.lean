@@ -51,7 +51,6 @@ def OQ (l : LCtx) (sR : S) (s : S) : Prop :=
 theorem align_ok (s : S) (k : Nat) : execBlock I [.vg (.align k)] s = some (s, []) := by
   rw [execBlock_acc]
   a64_run [and_self]
-  all_goals rfl
 
 /-- The main loop's head: the five blocks' states, and the counts of their rounds. -/
 def openHead : List Ins := openHeadA ++ (blocksLeft ++ (minCount ++ [.vg (.align 5)]))
@@ -264,7 +263,7 @@ theorem openMain_ok (l : LCtx) (sR : S) (ok : l.Ok sR) (k : Nat) (s : S) (inv : 
   have sub256 : BitVec.ofNat 64 (l.c.len - (64 * (5 * k + 2) + 64)) - 64#64 =
       BitVec.ofNat 64 (l.c.len - (64 * (5 * k + 3) + 64)) := by
     rw [ofNat_sub _ _ (by omega) (by omega)]
-    congr 1; omega
+    congr 1
   obtain ⟨s₁₁, x₁₁, a2₁₁, fl₁₁, q0, q5, q10, q15, m₁₁, f₁₁⟩ := post256_ok s₁₀
     (by rw [f₁₀.gpr _ (by decide), a2₉, sub256, BitVec.toNat_ofNat]; omega)
   rw [f₁₀.gpr _ (by decide), a2₉, sub256] at a2₁₁ fl₁₁
@@ -314,14 +313,16 @@ theorem openMain_ok (l : LCtx) (sR : S) (ok : l.Ok sR) (k : Nat) (s : S) (inv : 
       (Exec.iteF (by rw [hlt₁₁, decide_eq_false c5]) (Exec.block e5)))))))), Or.inl ⟨?_, ?_, ?_, ?_, ?_, by omega,
     ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩⟩
   · show some (CondCode.holds s₁₃.vg .ge) = _
-    rw [(fl₁₁.move (sf₁₂.trans sf₁₃)).ge, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega),
-      decide_eq_true (by omega)]
+    have fl := fl₁₁.move (sf₁₂.trans sf₁₃)
+    have h64 : 64 ≤ (BitVec.ofNat 64 (l.c.len - (64 * (5 * k + 3) + 64))).toNat := by
+      rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]; omega
+    rw [fl.ge, decide_eq_true h64]
   · rw [f₁₃.gpr _ (by decide), a0₁₂, show 320 * (k + 1) = 64 * (5 * k + 4) + 64 by ring]
   · rw [f₁₃.gpr _ (by decide), a1₁₂, show 320 * (k + 1) = 64 * (5 * k + 4) + 64 by ring]
   · rw [a2₁₃, f₁₂.gpr _ (by decide), a2₁₁, ofNat_sub _ _ (by omega) (by omega)]
-    congr 1; omega
+    exact congrArg (BitVec.ofNat 64) (by omega)
   · rw [G₁₃.gpr _ (by decide), G₁₁.gpr _ (by decide), G₉.gpr _ (by decide), h3₄, hq20]
-    congr 2; omega
+    congr 2
   · rw [G₁₃.gpr _ (by decide), G₁₁.gpr _ (by decide), e5₉]
   · rw [show 320 * (k + 1) = j + 16 * min q 20 by omega]
     exact (hh₉.frame G₁₁ (by decide) (by decide) (by decide)).frame G₁₃ (by decide) (by decide) (by decide)
@@ -352,6 +353,7 @@ theorem openTails_ok (l : LCtx) (sR : S) (ok : l.Ok sR) (k : Nat) (s : S) (inv :
     (hr : l.c.len < 320 * k + 192) (hfl : SubFlags s.vg (s.vg.gpr .x2) 192) :
     ∃ t s', Exec I openTails s t s' ∧ I.eval (.flags .ge) s' = some false ∧ OQ l sR s' := by
   have hl := ok.tc.len
+  have hle := inv.le
   have tn : (s.vg.gpr .x2).toNat = l.c.len - 320 * k := by rw [inv.x2, BitVec.toNat_ofNat]; omega
   by_cases h0 : l.c.len - 320 * k = 0
   · -- nothing left

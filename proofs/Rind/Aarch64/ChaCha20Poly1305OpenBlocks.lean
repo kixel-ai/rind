@@ -158,7 +158,7 @@ theorem nonzero4 (s : S) (n : Nat) (hn : n < 2 ^ 64) (h4 : s.vg.gpr .x4 = BitVec
     I.eval (.vg (.nonzero .x .x4)) s = some (decide (n ≠ 0)) := by
   show some (s.vg.read .x .x4 != 0) = _
   rw [read_x, h4, bne, ofNat_eq_zero _ hn]
-  cases decide (n = 0) <;> simp_all
+  by_cases h : n = 0 <;> simp [h]
 
 theorem zero4 (s : S) (n : Nat) (hn : n < 2 ^ 64) (h4 : s.vg.gpr .x4 = BitVec.ofNat 64 n) :
     I.eval (.vg (.zero .x .x4)) s = some (decide (n = 0)) := by

@@ -234,19 +234,12 @@ theorem otk_drop (y : List chacha20.Word) (hy : y.length = 16) :
   rw [row_toLEBytes y hy 1 (by omega), List.drop_take]
 
 theorem lo_lt (v : BitVec 128) : ((v &&& clampW).extractLsb' 0 64).toNat < 2 ^ 60 := by
-  have : ((v &&& clampW).extractLsb' 0 64) &&& ~~~(BitVec.ofNat 64 (2 ^ 60 - 1)) = 0 := by
-    simp only [clampW, ofVWords]; bv_decide
-  have h := BitVec.toNat_and ((v &&& clampW).extractLsb' 0 64) (BitVec.ofNat 64 (2 ^ 60 - 1))
-  have e : (v &&& clampW).extractLsb' 0 64 = (v &&& clampW).extractLsb' 0 64 &&& BitVec.ofNat 64 (2 ^ 60 - 1) := by
-    simp only [clampW, ofVWords]; bv_decide
-  rw [e, BitVec.toNat_and, BitVec.toNat_ofNat]
-  exact lt_of_le_of_lt (Nat.and_le_right) (by norm_num)
+  rw [BitVec.extractLsb'_toNat, BitVec.toNat_and, clampW_toNat, Nat.shiftRight_zero, Nat.and_mod_two_pow]
+  exact lt_of_le_of_lt Nat.and_le_right (by norm_num)
 
 theorem hi_lt (v : BitVec 128) : ((v &&& clampW).extractLsb' 64 64).toNat < 2 ^ 60 := by
-  have e : (v &&& clampW).extractLsb' 64 64 = (v &&& clampW).extractLsb' 64 64 &&& BitVec.ofNat 64 (2 ^ 60 - 1) := by
-    simp only [clampW, ofVWords]; bv_decide
-  rw [e, BitVec.toNat_and, BitVec.toNat_ofNat]
-  exact lt_of_le_of_lt (Nat.and_le_right) (by norm_num)
+  rw [BitVec.extractLsb'_toNat, BitVec.toNat_and, clampW_toNat, Nat.shiftRight_eq_div_pow]
+  exact lt_of_le_of_lt (Nat.mod_le _ _) (lt_of_le_of_lt (Nat.div_le_div_right Nat.and_le_right) (by norm_num))
 
 /-- `r`, as `final128_ok` and `finalInit_ok` leave it in `x16` and `x17`: RFC 8439's clamp of the one-time key's first half. -/
 theorem otk_r (y : List chacha20.Word) (hy : y.length = 16) :

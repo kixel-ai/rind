@@ -28,15 +28,18 @@ local notation "W" => ofVWords
 /-! ## Loops that run a known number of times -/
 
 /-- A loop whose body runs `n ≥ 1` times, its condition holding after each but the last. -/
-theorem count_loop {body : Prog I} {c : Rind.AArch64.Cond} (Inv : Nat → S → Prop) (n : Nat) (hn : 1 ≤ n)
-    (hstep : ∀ k s, Inv k s → k < n → ∃ t s', Exec I body s t s' ∧
-      I.eval c s' = some (decide (k + 1 < n)) ∧ Inv (k + 1) s') (s : S) (h0 : Inv 0 s) :
-    ∃ t s', Exec I (.loop body c) s t s' ∧ Inv n s' := by
-  refine loop_until (fun k s => Inv k s ∧ k < n) (Inv n) n (fun k s hI => ?_) 0 s ⟨h0, hn⟩
-  obtain ⟨t, s', x, hc, hI'⟩ := hstep k s hI.1 hI.2
-  by_cases h : k + 1 < n
-  · exact ⟨t, s', x, Or.inl ⟨by rw [hc, decide_eq_true h], hI.2, hI', h⟩⟩
-  · exact ⟨t, s', x, Or.inr ⟨by rw [hc, decide_eq_false h], by rwa [show n = k + 1 by omega]⟩⟩
+theorem count_loop {body : Prog I} {c : Rind.AArch64.Cond} (Inv : Nat → S → Prop) {Q : S → Prop} (n : Nat)
+    (hn : 1 ≤ n) (hstep : ∀ k s, Inv k s → k < n → ∃ t s', Exec I body s t s' ∧
+      I.eval c s' = some (decide (k + 1 < n)) ∧ Inv (k + 1) s') (s : S) (h0 : Inv 0 s)
+    (hQ : ∀ s, Inv n s → Q s) :
+    ∃ t s', Exec I (.loop body c) s t s' ∧ Q s' := by
+  obtain ⟨t, s', e, hI⟩ : ∃ t s', Exec I (.loop body c) s t s' ∧ Inv n s' := by
+    refine loop_until (fun k s => Inv k s ∧ k < n) (Inv n) n (fun k s hI => ?_) 0 s ⟨h0, hn⟩
+    obtain ⟨t, s', x, hc, hI'⟩ := hstep k s hI.1 hI.2
+    by_cases h : k + 1 < n
+    · exact ⟨t, s', x, Or.inl ⟨by rw [hc, decide_eq_true h], hI.2, hI', h⟩⟩
+    · exact ⟨t, s', x, Or.inr ⟨by rw [hc, decide_eq_false h], by rwa [show n = k + 1 by omega]⟩⟩
+  exact ⟨t, s', e, hQ s' hI⟩
 
 /-! ## Rounds and hashes on any blocks -/
 
@@ -93,6 +96,7 @@ theorem roundsGt_ok {c : Tc} {y : List (BitVec 8)} {lo hi : Nat} {P : Nat → S 
       TS c y lo hi P (d + a) h s' ∧ s'.vg.mem = s.vg.mem ∧ Frame s s' vs [.x6] := by
   refine count_loop (fun k s' => TS c y lo hi P (d + k) h s' ∧ (s'.vg.gpr .x6).toInt = a - k ∧
     s'.vg.mem = s.vg.mem ∧ Frame s s' vs [.x6]) a ha ?_ s ⟨inv, by rw [h6]; simp, rfl, Frame.refl _ _ _⟩
+    (fun _ ⟨i, _, m, f⟩ => ⟨i, m, f⟩)
   intro k s₁ ⟨inv₁, h6₁, m₁, f₁⟩ hk
   obtain ⟨s₂, x₂, inv₂, m₂, f₂⟩ := ts_round hb inv₁
   have e6 : s₂.vg.gpr .x6 = s₁.vg.gpr .x6 := f₂.gpr _ (by simp)
@@ -116,7 +120,7 @@ theorem roundsGe_ok {c : Tc} {y : List (BitVec 8)} {lo hi : Nat} {P : Nat → S 
       TS c y lo hi P (d + (z + 1)) h s' ∧ s'.vg.mem = s.vg.mem ∧ Frame s s' vs [.x6] := by
   refine count_loop (fun k s' => TS c y lo hi P (d + k) h s' ∧ (s'.vg.gpr .x6).toInt = z - k ∧
     s'.vg.mem = s.vg.mem ∧ Frame s s' vs [.x6]) (z + 1) (by omega) ?_ s
-    ⟨inv, by rw [h6]; simp, rfl, Frame.refl _ _ _⟩
+    ⟨inv, by rw [h6]; simp, rfl, Frame.refl _ _ _⟩ (fun _ ⟨i, _, m, f⟩ => ⟨i, m, f⟩)
   intro k s₁ ⟨inv₁, h6₁, m₁, f₁⟩ hk
   obtain ⟨s₂, x₂, inv₂, m₂, f₂⟩ := ts_round hb inv₁
   have e6 : s₂.vg.gpr .x6 = s₁.vg.gpr .x6 := f₂.gpr _ (by simp)
@@ -142,7 +146,7 @@ theorem hashRounds_ok {c : Tc} {s0 : S} (ok : c.Ok s0) {y : List (BitVec 8)} {lo
       Frame s s' vs (.x3 :: .x4 :: polyRegs) := by
   refine count_loop (fun k s' => TS c y lo hi P (d + k) (h + 16 * k) s' ∧
     s'.vg.gpr .x4 = BitVec.ofNat 64 (n - k) ∧ s'.vg.mem = s.vg.mem ∧ Frame s s' vs (.x3 :: .x4 :: polyRegs)) n hn
-    ?_ s ⟨inv, by rw [h4], rfl, Frame.refl _ _ _⟩
+    ?_ s ⟨inv, by rw [h4, Nat.sub_zero], rfl, Frame.refl _ _ _⟩ (fun _ ⟨i, _, m, f⟩ => ⟨i, m, f⟩)
   intro k s₁ ⟨inv₁, h4₁, m₁, f₁⟩ hk
   obtain ⟨s₂, x₂, h4₂, m₂, v₂, f₂⟩ := dec4_ok s₁ (n - k) (by omega) (by omega) h4₁
   have inv₂ := inv₁.keep hP f₂ v₂ m₂ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
@@ -151,6 +155,7 @@ theorem hashRounds_ok {c : Tc} {s0 : S} (ok : c.Ok s0) {y : List (BitVec 8)} {lo
   obtain ⟨s₄, x₄, inv₄, m₄, f₄⟩ := ts_round hb inv₃
   have e4 : s₄.vg.gpr .x4 = BitVec.ofNat 64 (n - (k + 1)) := by
     rw [f₄.gpr _ (by simp), f₃.gpr _ (by decide), h4₂, Nat.sub_sub]
+  rw [List.append_assoc]
   refine ⟨_, s₄, Exec.block (execBlock_append_of x₂ (execBlock_append_of x₃ x₄)), ?_, ?_, e4,
     by rw [m₄, m₃, m₂, m₁], ?_⟩
   · rw [nonzero4 s₄ (n - (k + 1)) (by omega) e4]
@@ -170,7 +175,7 @@ theorem polyRoundsGt_ok {c : Tc} {s0 : S} (ok : c.Ok s0) {y : List (BitVec 8)} {
       Frame s s' vs (.x3 :: .x7 :: polyRegs) := by
   refine count_loop (fun k s' => TS c y lo hi P (d + k) (h + 16 * k) s' ∧
     (s'.vg.gpr .x7).toInt = n - k ∧ s'.vg.mem = s.vg.mem ∧ Frame s s' vs (.x3 :: .x7 :: polyRegs)) n hn
-    ?_ s ⟨inv, by rw [h7]; simp, rfl, Frame.refl _ _ _⟩
+    ?_ s ⟨inv, by rw [h7]; simp, rfl, Frame.refl _ _ _⟩ (fun _ ⟨i, _, m, f⟩ => ⟨i, m, f⟩)
   intro k s₁ ⟨inv₁, h7₁, m₁, f₁⟩ hk
   obtain ⟨t₂, s₂, x₂, inv₂, m₂, f₂⟩ := ts_poly ok hP inv₁ (by omega)
   obtain ⟨s₃, x₃, inv₃, m₃, f₃⟩ := ts_round hb inv₂
@@ -178,6 +183,7 @@ theorem polyRoundsGt_ok {c : Tc} {s0 : S} (ok : c.Ok s0) {y : List (BitVec 8)} {
   obtain ⟨s₄, x₄, i₄, fl₄, m₄, v₄, f₄⟩ := subsImm_ok s₃ .x7 .x7 1 (by norm_num)
     (by rw [e7, h7₁]; constructor <;> omega)
   rw [e7, h7₁] at i₄ fl₄
+  rw [List.append_assoc]
   refine ⟨_, s₄, Exec.block (execBlock_append_of x₂ (execBlock_append_of x₃ x₄)), ?_, ?_, ?_,
     by rw [m₄, m₃, m₂, m₁], ?_⟩
   · show some (CondCode.holds s₄.vg .gt) = _
@@ -197,7 +203,7 @@ theorem hashLoop_ok {c : Tc} {s0 : S} (ok : c.Ok s0) {y : List (BitVec 8)} {lo h
       TS c y lo hi P d (h + 16 * n) s' ∧ s'.vg.mem = s.vg.mem ∧ Frame s s' [] (.x3 :: .x4 :: polyRegs) := by
   refine count_loop (fun k s' => TS c y lo hi P d (h + 16 * k) s' ∧
     s'.vg.gpr .x4 = BitVec.ofNat 64 (n - k) ∧ s'.vg.mem = s.vg.mem ∧ Frame s s' [] (.x3 :: .x4 :: polyRegs)) n hn
-    ?_ s ⟨inv, by rw [h4], rfl, Frame.refl _ _ _⟩
+    ?_ s ⟨inv, by rw [h4, Nat.sub_zero], rfl, Frame.refl _ _ _⟩ (fun _ ⟨i, _, m, f⟩ => ⟨i, m, f⟩)
   intro k s₁ ⟨inv₁, h4₁, m₁, f₁⟩ hk
   obtain ⟨t₂, s₂, x₂, inv₂, m₂, f₂⟩ := ts_poly ok hP inv₁ (by omega)
   obtain ⟨s₃, x₃, h4₃, m₃, v₃, f₃⟩ := dec4_ok s₂ (n - k) (by omega) (by omega)
@@ -221,7 +227,7 @@ theorem openNest_ok (c : Tc) (s0 : S) (ok : c.Ok s0) (y : List (BitVec 8)) (lo h
       Frame s s' roundV (.x3 :: .x7 :: polyRegs) := by
   refine count_loop (fun k s' => RS c y lo hi x m (d + k) (h + 32 * k) s' ∧
     (s'.vg.gpr .x7).toInt = n - k ∧ s'.vg.mem = s.vg.mem ∧ Frame s s' roundV (.x3 :: .x7 :: polyRegs)) n hn
-    ?_ s ⟨inv, by rw [h7]; simp, rfl, Frame.refl _ _ _⟩
+    ?_ s ⟨inv, by rw [h7]; simp, rfl, Frame.refl _ _ _⟩ (fun _ ⟨i, _, m, f⟩ => ⟨i, m, f⟩)
   intro k s₁ ⟨inv₁, h7₁, m₁, f₁⟩ hk
   obtain ⟨t₂, s₂, x₂, inv₂, m₂, f₂⟩ := poly_rs c s0 ok y lo hi x m _ _ s₁ inv₁ (by omega)
   obtain ⟨t₃, s₃, x₃, inv₃, m₃, f₃⟩ := mix_rs c s0 ok y lo hi x hx m _ _ s₂ inv₂ (by omega)
@@ -310,6 +316,7 @@ theorem tail64_ok (l : LCtx) (sR : S) (ok : l.Ok sR) (b : Nat) (s : S) (ti : TIn
   have hx := ok.hx
   have hl := ok.tc.len
   have hN := ok.N
+  have hlt := ti.lt
   set q := (l.c.len - 64 * b) / 16 with hq
   have hq4 : q ≤ 4 := by omega
   obtain ⟨s₁, x₁, A₁, v23₁, x6₁, m₁, f₁⟩ := t64Init_ok s l.x hx ti.rows (b + 1) ti.v25
@@ -370,7 +377,7 @@ the last of them, and the first block's 64 bytes stored. -/
 def tail128 : Prog I :=
   seqs [.block t128Init, .loop (.block (doubleRound2 ++ [.subsImm .x6 .x6 1])) (.flags .gt),
     .loop (.block ([.vg (.subImm .x .x4 .x4 1)] ++ polyBlock ++ doubleRound2)) (.vg (.nonzero .x .x4)),
-    .block (t128Add ++ xs64 (vr 1) (vr 6) (vr 11) (vr 16) ++ [.vg (.subImm .x .x2 .x2 64)])]
+    .block (t128Add ++ (xs64 (vr 1) (vr 6) (vr 11) (vr 16) ++ [.vg (.subImm .x .x2 .x2 64)]))]
 
 set_option maxHeartbeats 1000000 in
 theorem tail128_ok (l : LCtx) (sR : S) (ok : l.Ok sR) (b : Nat) (s : S) (ti : TIn l sR b s)
@@ -380,6 +387,7 @@ theorem tail128_ok (l : LCtx) (sR : S) (ok : l.Ok sR) (b : Nat) (s : S) (ti : TI
   have hl := ok.tc.len
   have hN := ok.N
   have hkl := ok.tc.ks
+  have hlt := ti.lt
   set q := (l.c.len - 64 * b) / 16 with hq
   have hq4 : 4 ≤ q ∧ q ≤ 8 := by omega
   obtain ⟨s₁, x₁, A₁, B₁, v22₁, v23₁, x6₁, m₁, f₁⟩ := t128Init_ok s l.x hx ti.rows (b + 1) ti.v25 ti.keys.x15
@@ -438,7 +446,7 @@ theorem tail128_ok (l : LCtx) (sR : S) (ok : l.Ok sR) (b : Nat) (s : S) (ti : TI
   · rw [f₆.gpr _ (by decide), a0₅, show 64 * (b + 1) = 64 * b + 64 by ring]
   · rw [f₆.gpr _ (by decide), a1₅, show 64 * (b + 1) = 64 * b + 64 by ring]
   · rw [a2₆, f₅.gpr _ (by decide), g₄ _ (by simp), ti.x2, ofNat_sub _ _ (by omega) (by omega)]
-    congr 1; omega
+    congr 1
   · rw [show 16 * (l.c.len / 16) = 64 * b + 16 * q by omega]
     exact ((ts₃.hashed.frame f₄ (by decide) (by decide) (by decide)).frame f₅ (by decide) (by decide)
       (by decide)).frame f₆ (by decide) (by decide) (by decide)
@@ -446,14 +454,14 @@ theorem tail128_ok (l : LCtx) (sR : S) (ok : l.Ok sR) (b : Nat) (s : S) (ti : TI
 /-- The 192-byte tail: three blocks, ten double rounds with all but at most one of the input's last whole
 blocks hashed between them, the rest hashed after, and the first two blocks' 128 bytes stored. -/
 def tail192 : Prog I :=
-  seqs [.block (t192V ++ minCount ++ [.vg (.sub .x .x4 .x4 .x7)]),
+  seqs [.block (t192V ++ (minCount ++ [.vg (.sub .x .x4 .x4 .x7)])),
     .loop (.block (polyBlock ++ doubleRound3 ++ [.subsImm .x7 .x7 1])) (.flags .gt),
     .block [.subsImm .x6 .x6 1],
     .ite (.flags .lt) (.block []) (.loop (.block (doubleRound3 ++ [.subsImm .x6 .x6 1])) (.flags .ge)),
     .ite (.vg (.zero .x .x4)) (.block [])
       (.loop (.block (polyBlock ++ [.vg (.subImm .x .x4 .x4 1)])) (.vg (.nonzero .x .x4))),
-    .block (t192Add ++ xs64 (vr 1) (vr 6) (vr 11) (vr 16) ++ xs64 (vr 2) (vr 7) (vr 12) (vr 17) ++
-      [.vg (.subImm .x .x2 .x2 128)])]
+    .block (t192Add ++ (xs64 (vr 1) (vr 6) (vr 11) (vr 16) ++ (xs64 (vr 2) (vr 7) (vr 12) (vr 17) ++
+      [.vg (.subImm .x .x2 .x2 128)])))]
 
 theorem sub47_ok (s : S) (a b : Nat) (hb : b ≤ a) (ha : a < 2 ^ 64) (h4 : s.vg.gpr .x4 = BitVec.ofNat 64 a)
     (h7 : s.vg.gpr .x7 = BitVec.ofNat 64 b) :
@@ -474,6 +482,7 @@ theorem tail192_ok (l : LCtx) (sR : S) (ok : l.Ok sR) (b : Nat) (s : S) (ti : TI
   have hl := ok.tc.len
   have hN := ok.N
   have hkl := ok.tc.ks
+  have hlt := ti.lt
   set q := (l.c.len - 64 * b) / 16 with hq
   have hq8 : 8 ≤ q ∧ q ≤ 11 := by omega
   -- the blocks, and the counts
@@ -562,7 +571,9 @@ theorem tail192_ok (l : LCtx) (sR : S) (ok : l.Ok sR) (b : Nat) (s : S) (ti : TI
   have F₈ : Frame s s₈ loopV loopG := F₇.trans (f₈.mono (by decide) (by decide))
   have g₈ : ∀ r ∈ [Reg.x0, .x1, .x2, .x5], s₈.vg.gpr r = s.vg.gpr r := fun r hr => by
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
-    rcases hr with rfl | rfl | rfl | rfl <;> rw [f₈.gpr _ (by decide), F₇.gpr _ (by decide)]
+    rcases hr with rfl | rfl | rfl | rfl <;>
+      rw [f₈.gpr _ (by decide), f₇.gpr _ (by decide), f₆.gpr _ (by decide), f₅.gpr _ (by decide),
+        f₄.gpr _ (by decide), F₃.gpr _ (by decide)]
   -- the first two blocks' 128 bytes
   obtain ⟨s₉, t₉, x₉, m₉, a0₉, a1₉, -, f₉⟩ := xs64_ok l.c l.x hx l.N ok.ks hkl hl s₈ 1 b (by norm_num)
     (by omega) (by omega) (by rw [g₈ _ (by simp), ti.x0]) (by rw [g₈ _ (by simp), ti.x1])
@@ -590,7 +601,7 @@ theorem tail192_ok (l : LCtx) (sR : S) (ok : l.Ok sR) (b : Nat) (s : S) (ti : TI
   · rw [f₁₁.gpr _ (by decide), a0₁₀, show 64 * (b + 2) = 64 * (b + 1) + 64 by ring]
   · rw [f₁₁.gpr _ (by decide), a1₁₀, show 64 * (b + 2) = 64 * (b + 1) + 64 by ring]
   · rw [a2₁₁, f₁₀.gpr _ (by decide), f₉.gpr _ (by decide), g₈ _ (by simp), ti.x2, ofNat_sub _ _ (by omega) (by omega)]
-    congr 1; omega
+    congr 1
   · rw [show 16 * (l.c.len / 16) = 64 * b + 16 * q by omega]
     exact (((ts₇.hashed.frame f₈ (by decide) (by decide) (by decide)).frame f₉ (by decide) (by decide)
       (by decide)).frame f₁₀ (by decide) (by decide) (by decide)).frame f₁₁ (by decide) (by decide) (by decide)

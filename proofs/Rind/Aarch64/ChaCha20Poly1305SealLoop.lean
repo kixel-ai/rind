@@ -383,7 +383,7 @@ theorem sealIter_ok (l : LCtx) (sR : S) (ok : l.Ok sR) (k : Nat) (s : S) (inv : 
     · rw [f₅.gpr _ (by decide), a1₄, show 64 * (4 + 5 * k + 5) = 256 + 320 * (k + 1) by ring]
     · rw [c2, f₄.gpr _ (by decide), f₃.gpr _ (by decide), e2, show (320#64 : BitVec 64) = BitVec.ofNat 64 320 from rfl,
         ofNat_sub _ _ (by omega) (by omega)]
-      congr 1; omega
+      congr 1
     · rw [f₅.gpr _ (by decide), f₄.gpr _ (by decide), f₃.gpr _ (by decide), h3₂, sh_succ]
     · rw [f₅.gpr _ (by decide), f₄.gpr _ (by decide), e5₃]
     · rw [c6, a6_succ]
@@ -457,7 +457,8 @@ theorem sealMain_ok (l : LCtx) (sR : S) (ok : l.Ok sR) (s : S) (sp : SP l sR s) 
     rwa [hks]
   · -- the first 256 bytes, then the main loop
     obtain ⟨s₂, t₂, x₂, m₂, a0₂, a1₂, -, f₂⟩ := xsN_ok l.c l.x hx l.N hks hkl hl 4 0 0 s₁ (by norm_num)
-      (by omega) (by omega) e0₁ e1₁ (by rw [fr₁.wr]; exact ok.tc.buf (by omega)) mm₁ ks₁
+      (by omega) (by omega) e0₁ e1₁ (by rw [fr₁.wr]; exact ok.tc.buf (by omega)) mm₁
+      (fun k hk => by simpa only [Nat.zero_add] using ks₁ k hk)
     obtain ⟨s₃, x₃, c2, c6, c7, m₃, f₃⟩ := count256_ok s₂
     have inv : SM l sR 0 s₃ := by
       refine ⟨?_, ?_, ?_, by omega, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
