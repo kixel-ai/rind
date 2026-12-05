@@ -1,4 +1,6 @@
-import Rind.X86_64.Ed25519Ifma
+module
+public import Rind.X86_64.Ed25519Ifma
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 
 /-!

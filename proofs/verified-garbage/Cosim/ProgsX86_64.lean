@@ -1,15 +1,17 @@
-import VerifiedGarbage.Impl.MlKem.X86_64.Fn
-import VerifiedGarbage.Impl.Zeroize.X86_64
-import VerifiedGarbage.Spec.MlKem.Contract
-import VerifiedGarbage.Spec.MlKem.EncapsH
-import VerifiedGarbage.TCB.X86_64.Target
-import VerifiedGarbage.Impl.Xdh.X86_64
-import VerifiedGarbage.Impl.X25519.X86_64.Ifma
-import VerifiedGarbage.Impl.Ed25519.X86_64.VerifyMessage
-import VerifiedGarbage.Impl.Ed25519.X86_64.VerifyIfma
-import VerifiedGarbage.Impl.Ed25519.X86_64.BaseOdd
-import VerifiedGarbage.Spec.X25519.Contract
-import VerifiedGarbage.Spec.Ed25519.Contract
+module
+public import VerifiedGarbage.Impl.MlKem.X86_64.Fn
+public import VerifiedGarbage.Impl.Zeroize.X86_64
+public import VerifiedGarbage.Spec.MlKem.Contract
+public import VerifiedGarbage.Spec.MlKem.EncapsH
+public import VerifiedGarbage.TCB.X86_64.Target
+public import VerifiedGarbage.Impl.Xdh.X86_64
+public import VerifiedGarbage.Impl.X25519.X86_64.Ifma
+public import VerifiedGarbage.Impl.Ed25519.X86_64.VerifyMessage
+public import VerifiedGarbage.Impl.Ed25519.X86_64.VerifyIfma
+public import VerifiedGarbage.Impl.Ed25519.X86_64.BaseOdd
+public import VerifiedGarbage.Spec.X25519.Contract
+public import VerifiedGarbage.Spec.Ed25519.Contract
+@[expose] public section
 
 /-!
 # The code of VG's x86_64 routines that rind states leakage axioms about

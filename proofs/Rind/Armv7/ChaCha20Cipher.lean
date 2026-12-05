@@ -1,11 +1,13 @@
-import Rind.Armv7.Funs
-import Rind.VgChaCha20Glue
+module
+public import Rind.Armv7.Funs
+public import Rind.VgChaCha20Glue
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 
 namespace rind.armv7
 namespace chacha
 
-private abbrev State := Std.Array U32 16#usize
+abbrev State := Std.Array U32 16#usize
 
 /-- The key bytes that the state's words 4 to 11 hold. -/
 def key (st : Std.Array U32 16#usize) := vg.wordBytes ((st.val.drop 4).take 8)
@@ -95,7 +97,7 @@ theorem cipher_spec (st : low.arm.chacha20.ChaCha20) (buf : Slice U8) (hl : buf.
   simp_all [List.map_set, core.num.U32.wrapping_add_bv_eq, UScalar.cast_bv_eq]
   rw [← BitVec.ofNat_toNat, UScalar.bv_toNat, hblocks]
 
-private abbrev keyBuffer := (Array.repeat 32#usize 0#u8).to_slice
+abbrev keyBuffer := (Array.repeat 32#usize 0#u8).to_slice
 
 /-- The first call in the separate-pass AEAD produces the RFC 8439 one-time
 key and leaves the cipher at counter one for the message. -/

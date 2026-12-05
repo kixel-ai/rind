@@ -1,5 +1,7 @@
-import Rind.SpecTest.MlKem
-import Rind.XWing
+module
+public import Rind.SpecTest.MlKem
+public import Rind.XWing
+@[expose] public section
 
 /-!
 # X-Wing, over ML-KEM's twins
