@@ -37,7 +37,7 @@ namespace rind.aarch64
 open rind.spec.vgP256
 
 /-- `vg_ec_p256_public_key`'s `publicKeyContract`:
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Ecdsa/AArch64/BoothVerified.lean#L59 (`booth_pk_verified`),
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Ecdsa/AArch64/BoothVerified.lean#L68 (`booth_pk_scrubbed`),
 registered at
 https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/EcP256/AArch64.lean#L29. -/
 @[step]
@@ -48,7 +48,7 @@ axiom vg_p256_public_key_spec (self : low.aarch64.p256_vg.P256) (d : Std.Array U
       | _ => r = none ⦄
 
 /-- `vg_ecdh_p256`'s `exchangeContract`:
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/P256/EcdhJac/Verified.lean#L305 (`verified`),
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/P256/EcdhJac/Verified.lean#L322 (`exchange_scrubbed`),
 registered at
 https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/EcdhP256/AArch64.lean#L19. -/
 @[step]
@@ -60,7 +60,7 @@ axiom vg_p256_ecdh_spec (self : low.aarch64.p256_vg.P256) (d : Std.Array U8 32#u
       | none => r = none ⦄
 
 /-- `vg_ecdsa_p256_verify`'s `verifyHashContract`, for a 32-byte hash:
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Ecdsa/Verify/AArch64/AllocatedVerified.lean#L2504 (`allocatedVerifyHash_verified`),
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Ecdsa/Verify/AArch64/AllocatedVerified.lean#L2519 (`allocatedVerifyHash_scrubbed`),
 registered at
 https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/EcdsaP256/AArch64.lean#L149. -/
 @[step]

@@ -216,6 +216,22 @@ mod tests {
         fn ecdsa(signing: &'static ecdsa::SigningAlgorithm, der: &[u8]) -> Result<Vec<u8>, Error> {
             ecdsa::KeyPair::from_pkcs8(signing, der).map(|k| k.public_key().as_ref().to_vec())
         }
+        macro_rules! pq {
+            ($module:ident, $param:ident) => {
+                (
+                    $module::KeyPair::<$param>::generate()
+                        .unwrap()
+                        .to_pkcs8()
+                        .as_ref()
+                        .to_vec(),
+                    stringify!($param),
+                    |der| {
+                        $module::KeyPair::<$param>::from_pkcs8(der)
+                            .map(|k| k.public_key().as_ref().to_vec())
+                    },
+                )
+            };
+        }
         vec![
             (
                 include_bytes!("../ecdsa/secp256r1.pkcs8.der").to_vec(),
@@ -242,66 +258,11 @@ mod tests {
                 "Rsa",
                 |der| rsa::KeyPair::from_pkcs8(der).map(|k| k.public_key().as_ref().to_vec()),
             ),
-            (
-                ml_dsa::KeyPair::<MlDsa44>::generate()
-                    .unwrap()
-                    .to_pkcs8()
-                    .as_ref()
-                    .to_vec(),
-                "MlDsa44",
-                |der| {
-                    ml_dsa::KeyPair::<MlDsa44>::from_pkcs8(der)
-                        .map(|k| k.public_key().as_ref().to_vec())
-                },
-            ),
-            (
-                ml_dsa::KeyPair::<MlDsa65>::generate()
-                    .unwrap()
-                    .to_pkcs8()
-                    .as_ref()
-                    .to_vec(),
-                "MlDsa65",
-                |der| {
-                    ml_dsa::KeyPair::<MlDsa65>::from_pkcs8(der)
-                        .map(|k| k.public_key().as_ref().to_vec())
-                },
-            ),
-            (
-                ml_dsa::KeyPair::<MlDsa87>::generate()
-                    .unwrap()
-                    .to_pkcs8()
-                    .as_ref()
-                    .to_vec(),
-                "MlDsa87",
-                |der| {
-                    ml_dsa::KeyPair::<MlDsa87>::from_pkcs8(der)
-                        .map(|k| k.public_key().as_ref().to_vec())
-                },
-            ),
-            (
-                slh_dsa::KeyPair::<SlhDsaSha2_128f>::generate()
-                    .unwrap()
-                    .to_pkcs8()
-                    .as_ref()
-                    .to_vec(),
-                "SlhDsaSha2_128f",
-                |der| {
-                    slh_dsa::KeyPair::<SlhDsaSha2_128f>::from_pkcs8(der)
-                        .map(|k| k.public_key().as_ref().to_vec())
-                },
-            ),
-            (
-                slh_dsa::KeyPair::<SlhDsaShake128f>::generate()
-                    .unwrap()
-                    .to_pkcs8()
-                    .as_ref()
-                    .to_vec(),
-                "SlhDsaShake128f",
-                |der| {
-                    slh_dsa::KeyPair::<SlhDsaShake128f>::from_pkcs8(der)
-                        .map(|k| k.public_key().as_ref().to_vec())
-                },
-            ),
+            pq!(ml_dsa, MlDsa44),
+            pq!(ml_dsa, MlDsa65),
+            pq!(ml_dsa, MlDsa87),
+            pq!(slh_dsa, SlhDsaSha2_128f),
+            pq!(slh_dsa, SlhDsaShake128f),
         ]
     }
 
