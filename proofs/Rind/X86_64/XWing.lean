@@ -1,8 +1,10 @@
-import Rind.X86_64.XWingModel
-import Rind.X86_64.X25519
-import Rind.X86_64.Ed25519
-import Rind.X86_64.MlKemCbd
-import Rind.XWing
+module
+public import Rind.X86_64.XWingModel
+public import Rind.X86_64.X25519
+public import Rind.X86_64.Ed25519
+public import Rind.X86_64.MlKemCbd
+public import Rind.XWing
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.xwing
 open scoped Spec.Notations
 
@@ -244,7 +246,7 @@ theorem generate_spec (h : Runs) (h3 : RunsSha3) (hi : CurveIfma o)
     (hkg : ∀ s : Std.Array U8 64#usize, arr s = slice (expanded (toVec 32 out.val hout)) 0 64 →
       KeygenHolds M DkHolds s) :
     mid.xwing.DecapKey.generate M ⦃ res =>
-      match r with
+      match (generalizing := false) r with
       | .Ok _ => ∃ key seed, res = .Ok (key, seed) ∧ seed.val = out.val ∧
           Expands M (cpuX25519 o) DkHolds key (arr seed)
       | .Err _ => res = .Err .RngFailed ⦄ := by
@@ -436,7 +438,7 @@ theorem encaps_spec (h : Runs) (h3 : RunsSha3) (hb : CurveIfma o) (hi : CurveIfm
     (hen : ∀ m : mid.mlkem.Message, arr (n := 32#usize) m = slice (toVec 64 out.val hout) 0 32 →
       EncapsHolds M EkHolds (slice pk 0 1184) m) :
     mid.xwing.EncapKey.encaps M ek ⦃ res =>
-      match r with
+      match (generalizing := false) r with
       | .Ok _ => ∃ ss ct, res = .Ok (ss, ct) ∧
           (arr (n := 32#usize) ss, arr ct.bytes) = encapsulateChecked (cpuX25519 o) pk (toVec 64 out.val hout)
       | .Err _ => res = .Err .RngFailed ⦄ := by
@@ -527,7 +529,7 @@ theorem xwing_generate (h : Runs) (h3 : RunsSha3) (hi : CurveIfma o)
     (hkg : ∀ s : Std.Array U8 64#usize, arr s = slice (expanded (toVec 32 out.val hout)) 0 64 →
       KeygenHolds M DkHolds s) :
     high.kem.XWing.generate M ⦃ res =>
-      match r with
+      match (generalizing := false) r with
       | .Ok _ => ∃ key seed, res = .Ok (key, seed) ∧ seed.val = out.val ∧
           Expands M (cpuX25519 o) DkHolds key (arr seed)
       | .Err _ => res = .Err .RngFailed ⦄ :=
@@ -578,7 +580,7 @@ theorem xwing_encapsulate (h : Runs) (h3 : RunsSha3) (hb : CurveIfma o) (hi : Cu
     (hen : ∀ m : mid.mlkem.Message, arr (n := 32#usize) m = slice (toVec 64 out.val hout) 0 32 →
       EncapsHolds M EkHolds (slice pk 0 1184) m) :
     high.kem.XWing.encapsulate M ek ⦃ res =>
-      match r with
+      match (generalizing := false) r with
       | .Ok _ => ∃ ss ct, res = .Ok (ss, ct) ∧
           (arr (n := 32#usize) ss, arr ct.bytes) = encapsulateChecked (cpuX25519 o) pk (toVec 64 out.val hout)
       | .Err _ => res = .Err .RngFailed ⦄ :=
