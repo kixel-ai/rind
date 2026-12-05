@@ -1868,6 +1868,46 @@ operations they call, and `Rind/Iter.lean` the iterator adapters the Rust uses
 takes `MulAvx2`, the AVX2 multiplication's contract that `RistrettoMul` also
 takes, and `verify` takes Ed25519 verification's `MsmS2n`.
 
+OPRF and VOPRF are proven over any group meeting `Rind/X86_64/OprfGroup.lean`'s
+`Lawful` contract, against `Rind/Oprf.lean`'s statement of RFC 9497: key
+derivation, blinding, evaluation, finalization, batch decoding, composite
+weights, and the DLEQ proof's generation and verification.
+`Rind/X86_64/OprfRistretto.lean`, `OprfP256.lean`, and `OprfP384.lean`, which
+`admin/prove` also writes for aarch64, show that ristretto255-SHA512,
+P256-SHA256, and P384-SHA384 meet the contract, the NIST suites in Mathlib's
+groups of the curves' points, so their public APIs are proven end to end: the
+OPRF's `ServerKey::derive`, `blind_evaluate`, `evaluate`, `Blind::new`, and
+`Blind::finalize`, and the VOPRF's `ServerKey::derive`, `blind_evaluate`,
+`evaluate`, `PublicKey::new`, `Blind::new`, `finalize_batch`, and `finalize`.
+The theorems of the functions that draw randomness hold for the bytes the
+translation's `getrandom::fill` returns. On x86_64, ristretto255's suite
+takes `MulAvx2` and `MsmS2n`. P521-SHA512 waits on
+[P-521 is proven](/quest/m4/verified/p521.md).
+[RFC 9497](https://www.rfc-editor.org/rfc/rfc9497)
+
+FROST is proven over any group meeting `Rind/X86_64/FrostGroup.lean`'s `Lawful`
+contract, against `Rind/Frost.lean`'s statement of RFC 9591, which takes the
+dealer's coefficients and the nonces' random bytes as arguments: Appendix C's
+trusted dealer and VSS verification, section 5.1's commitment, the binding
+factors and group commitment of sections 4.4 and 4.5, section 5.2's signing,
+section 5.3's aggregation, section 5.4's share verification, and Appendix B's
+verification. `Rind/X86_64/FrostApi.lean` proves the public API over the
+contract, with `Rind/FrostSort.lean`'s model of the sort of a signing
+package's commitments. `Rind/X86_64/FrostP256.lean`, `FrostRistretto.lean`, and
+`FrostEd25519.lean`, which `admin/prove` also writes for aarch64, show that
+P256-SHA256, ristretto255-SHA512, and Ed25519-SHA512 meet it, in Mathlib's
+group of P-256's points and edwards25519's subgroup of order L, so each
+suite's `SigningPackage::new`, `SigningNonces::sign`,
+`SigningPackage::verify_share`, `SigningPackage::aggregate`,
+`PublicKey::new`, `VssCommitment::new`, `SigningShare::from_scalar`, and
+`PublicKey::verify` are proven, with the dealer and nonce commitment
+(`deal_with`, `commit_with`) that `deal` and `SigningNonces::commit` run on
+the randomness they draw. Ed25519-SHA512's `PublicKey::verify` is RFC 8032's
+verification, by which section 6.1 has this suite's signatures verified, on
+CPUs without AVX-512 IFMA or AVX-IFMA (`NoCurveIfma`, `NoAvxIfma`). On x86_64,
+the ristretto255 suite takes `MsmS2n`, and the Ed25519 suite also `MulAvx2`.
+[RFC 9591](https://www.rfc-editor.org/rfc/rfc9591)
+
 `PrivateKey` reaches each curve's `Agree` impl through function pointers
 (`Algorithm`'s `generate` and `load`, and `Keyed`'s `Ops`), and `HeaderProtectionKey` each
 cipher's `Mask` impl (`Algorithm`'s `new` and `Masker`'s `mask`), which Aeneas
