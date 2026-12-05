@@ -634,7 +634,8 @@ for this CPU's target:
   out, and an encoding that differs but disassembles the same is reported;
   each static a vendored routine reaches, through its relocations and those of
   the statics it reaches, has VG's size, bytes, and relocations;
-- that the text of each `Prog` the leakage axioms are about (aarch64's
+- that each compiled leakage axiom uses the `Prog` constant registered in
+  `vg-print` for its routine, and that the text of each `Prog` (aarch64's
   ChaCha20-Poly1305 in `Cosim/Progs.lean`, x86_64's ML-KEM-768 in
   `Cosim/ProgsX86_64.lean`), and of each function it calls, which `vg-print`
   prints, is VG's assembly for it: `admin/vg-bytes --progs` compares them, so
@@ -858,15 +859,19 @@ change their proofs cannot absorb fails the Lean build. A
 pin that changes the others, VG's SHA3-256 and SHA3-512 among them, which its
 FIPS 203 spec hashes with, shows the change in its diff, against which that
 re-pin must review the adaptation, for a change to the spec, and the axioms,
-for one to the contracts. Every re-pin also moves the axioms' links to VG's theorems.
-`admin/vg-bytes` checks the code, not which theorem covers it, so
-`admin/vg-binding` does, from rind's side, in `admin/prove vg`: each axiom
-names the routines it covers, each of which VG's text has, and the contract
-VG's generated documentation gives each, which the files the axiom links
-state; each link is at the pinned revision, lands on a theorem, definition, or
-registration, and none of VG's files holds a `sorry` or an `axiom`; and every
-routine rind vendors is one an axiom covers, through the calls in VG's text, or
-one its `UNCOVERED` table lists with the quest that proves it. VG emits each
+for one to the contracts. Every re-pin also updates the axioms' links to VG's
+theorems and checks the corresponding declarations in `admin/vg-citations.toml`.
+In `admin/prove vg`, `admin/vg-binding` checks which theorem covers each
+routine `admin/vg-bytes` checks. Each axiom names the contract VG's generated
+documentation gives its routine and links to a file naming that contract.
+It also cites the pinned declarations listed in `admin/vg-citations.toml`,
+including the artifact's registration and verified proof, and the variant
+selection when VG shares an artifact across routines. Axioms for VG's internal routines
+cite their proofs directly.
+Every root in `admin/import-vg` needs its own binding or an explicit `UNCOVERED`
+entry. Routines called only by other VG routines can be covered through the
+calls in VG's text. The checker also scans VG's Lean source for `sorry` and
+`axiom`. VG emits each
 routine from an artifact whose `Verified` proof its emitter checks rests on
 Lean's standard axioms, so a routine's theorem is its artifact's, and the
 axiom's docstring is where rind says which. What this does not check is that
