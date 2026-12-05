@@ -211,8 +211,10 @@ jobs:
 
   # x86_64's proofs took 6652 s on an AMD Ryzen 9 9950X shared with other
   # work, 4112 s of them in the three ML-DSA multiply-accumulate blocks. The
-  # rest took 2540 s there and 3363 s and 4541 s on GitHub's runners, so at
-  # up to 1.8 times as long the job can run about 215 minutes with the build.
+  # rest took 2540 s there and 3363 s and 4541 s on GitHub's runners. The
+  # ML-DSA pointwise product, added since, took 392 s alone on that machine,
+  # so at up to 1.8 times as long the job can run about 230 minutes with the
+  # build.
   hol-light-x86_64:
     needs: [select, keys]
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'hol-light-x86_64')) && needs.keys.outputs.hit-hol-light-x86_64 != 'true' }}

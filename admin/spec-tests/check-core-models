@@ -13,9 +13,10 @@ PROOFS = ROOT / "proofs"
 ENDIAN = "Rind.CoreLittleEndian"
 ENDIAN_MODELS = {"core.num.U64.to_ne_bytes", "core.num.U64.from_ne_bytes", "core.num.U64.to_be"}
 # The formatter is opaque in Aeneas, so this model only returns the same
-# unobservable token with success. The two NonZero items only alias types.
+# unobservable token with success. The remaining items only alias types.
 NON_EXECUTABLE = {
     "core.fmt.Formatter.debug_c_like_enum_write_str",
+    "core.mem.manually_drop.ManuallyDrop",
     "core.num.niche_types.NonZeroU32Inner",
     "core.num.nonzero.NonZero",
 }

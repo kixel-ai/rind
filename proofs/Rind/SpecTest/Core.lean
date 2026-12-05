@@ -84,6 +84,7 @@ def answer (hex : List (BitVec 8) → String)
   let a ← asSlice aBytes
   let b ← asSlice bBytes
   let bytes := fun (l : List U8) => hex (l.map (·.bv))
+  let optionalBytes := optional (fun (s : Slice U8) => bytes s.val)
   let split := fun (head, tail) => pair (number ((head : U8).val)) (bytes (Slice.val tail))
   let u8n := fun (v : U8) => number v.val
   let sx : Usize := ⟨BitVec.ofNat _ x⟩
@@ -119,6 +120,20 @@ def answer (hex : List (BitVec 8) → String)
     encode (optional u8n) (core.option.OptionShared0T.copied copy aBytes.head?)
   | "core.slice.Slice.split_first" => encode (optional split) (core.slice.Slice.split_first a)
   | "core.slice.Slice.split_last" => encode (optional split) (core.slice.Slice.split_last a)
+  | "core.option.Option.as_deref_mut" =>
+    let value := if bit then some v else none
+    encode (fun (view, put) => pair (optionalBytes view)
+      (optional (fun (result : alloc.vec.Vec U8) => bytes result.val)
+        (put (view.map changedSlice))))
+      (core.option.Option.as_deref_mut core.ops.deref.DerefMutVec value)
+  | "Mut0Slice.Insts.CoreDefaultDefault.default" =>
+    encode (fun s => bytes s.val) (Mut0Slice.Insts.CoreDefaultDefault.default U8)
+  | "core.option.Option.unwrap_or_default" =>
+    let default : core.default.Default (Slice U8) :=
+      ⟨Mut0Slice.Insts.CoreDefaultDefault.default U8⟩
+    let value := if bit then some a else none
+    encode (fun (view, put) => pair (bytes view.val) (optionalBytes (put (changedSlice view))))
+      (core.option.Option.unwrap_or_default default value)
   | "core.option.Option.Insts.CoreOpsTry_traitTry.branch" =>
     encode (fun
       | .Continue v => u8n v
@@ -192,6 +207,9 @@ def answer (hex : List (BitVec 8) → String)
     encode (fun u => number u.val) (core.mem.manually_drop.ManuallyDrop.new x64)
   | "core.mem.manually_drop.ManuallyDrop.Insts.CoreOpsDerefDeref.deref" =>
     encode (fun u => number u.val) (core.mem.manually_drop.ManuallyDrop.Insts.CoreOpsDerefDeref.deref x64)
+  | "core.mem.manually_drop.ManuallyDrop.Insts.CoreOpsDerefDerefMut.deref_mut" =>
+    encode (fun (view, put) => pair (u8n view) (u8n (put (changed view))))
+      (core.mem.manually_drop.ManuallyDrop.Insts.CoreOpsDerefDerefMut.deref_mut (byte x))
   | "core.slice.Slice.last" => encode (optional u8n) (core.slice.Slice.last a)
   | "Shared0U64.Insts.CoreOpsBitShrUsizeU64.shr" =>
     encode (fun u => number u.val) (Shared0U64.Insts.CoreOpsBitShrUsizeU64.shr x64 sy)
@@ -237,6 +255,18 @@ def answer (hex : List (BitVec 8) → String)
     encode (fun u => number u.val) (core.convert.FromU64Bool.«from» bit)
   | "core.convert.FromU8Bool" =>
     encode u8n (core.convert.FromU8Bool.«from» bit)
+  | "I32.Insts.CoreConvertFromU8.from" =>
+    encode (fun u => toString u.val) (I32.Insts.CoreConvertFromU8.from y8)
+  | "core.option.Option.Insts.CoreDefaultDefault.default" =>
+    encode (optional u8n) (core.option.Option.Insts.CoreDefaultDefault.default U8)
+  | "alloc.vec.Vec.into_boxed_slice" =>
+    encode (fun s => bytes s.val) (alloc.vec.Vec.into_boxed_slice Unit v)
+  | "core.num.U32.wrapping_div" =>
+    encode (fun u => number u.val) (core.num.U32.wrapping_div x32 y32)
+  | "core.num.U32.wrapping_rem" =>
+    encode (fun u => number u.val) (core.num.U32.wrapping_rem x32 y32)
+  | "core.num.U64.wrapping_rem" =>
+    encode (fun u => number u.val) (core.num.U64.wrapping_rem x64 y64)
   | _ => .error s!"unknown core model {op}"
 
 end rind.spec.coreModel

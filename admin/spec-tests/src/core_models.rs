@@ -3,7 +3,7 @@ use std::cell::Cell;
 use std::hint::black_box;
 use std::mem::ManuallyDrop;
 use std::num::NonZeroU32;
-use std::ops::{BitAnd, Shr};
+use std::ops::{BitAnd, DerefMut, Shr};
 
 use crate::From::{Rind, Vector};
 use crate::{Run, Server, hex};
@@ -223,6 +223,25 @@ const MODELS: &[Model] = &[
     ("core.slice.Slice.split_last", |i| {
         opt(i.a.split_last(), split)
     }),
+    ("core.option.Option.as_deref_mut", |i| {
+        let mut value = (i.x & 1 == 1).then(|| i.a.clone());
+        let before = opt(value.as_deref_mut(), |view| {
+            let before = hex(view);
+            mutate(view);
+            before
+        });
+        pair(before, opt(value.as_deref(), hex))
+    }),
+    ("Mut0Slice.Insts.CoreDefaultDefault.default", |_| {
+        hex(<&mut [u8]>::default())
+    }),
+    ("core.option.Option.unwrap_or_default", |i| {
+        let mut value = (i.x & 1 == 1).then(|| i.a.clone());
+        let view = value.as_deref_mut().unwrap_or_default();
+        let before = hex(view);
+        mutate(view);
+        pair(before, opt(value.as_deref(), hex))
+    }),
     (
         "core.option.Option.Insts.CoreOpsTry_traitTry.branch",
         branch,
@@ -325,6 +344,16 @@ const MODELS: &[Model] = &[
         "core.mem.manually_drop.ManuallyDrop.Insts.CoreOpsDerefDeref.deref",
         |i| number(*ManuallyDrop::new(i.x)),
     ),
+    (
+        "core.mem.manually_drop.ManuallyDrop.Insts.CoreOpsDerefDerefMut.deref_mut",
+        |i| {
+            let mut value = ManuallyDrop::new(i.x as u8);
+            let view = DerefMut::deref_mut(&mut value);
+            let before = *view;
+            *view = mutated(*view);
+            pair(number(before), number(ManuallyDrop::into_inner(value)))
+        },
+    ),
     ("core.slice.Slice.last", |i| opt(i.a.last(), number)),
     ("Shared0U64.Insts.CoreOpsBitShrUsizeU64.shr", |i| {
         number(<&u64>::shr(&i.x, i.y as usize))
@@ -378,6 +407,25 @@ const MODELS: &[Model] = &[
     }),
     ("core.convert.FromU8Bool", |i| {
         number(u8::from(i.x & 1 == 1))
+    }),
+    ("I32.Insts.CoreConvertFromU8.from", |i| {
+        number(i32::from(i.y as u8))
+    }),
+    (
+        "core.option.Option.Insts.CoreDefaultDefault.default",
+        |_| opt(Option::<u8>::default(), number),
+    ),
+    ("alloc.vec.Vec.into_boxed_slice", |i| {
+        hex(&i.a.clone().into_boxed_slice())
+    }),
+    ("core.num.U32.wrapping_div", |i| {
+        number((i.x as u32).wrapping_div(i.y as u32))
+    }),
+    ("core.num.U32.wrapping_rem", |i| {
+        number((i.x as u32).wrapping_rem(i.y as u32))
+    }),
+    ("core.num.U64.wrapping_rem", |i| {
+        number(i.x.wrapping_rem(i.y))
     }),
 ];
 
