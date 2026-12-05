@@ -6,10 +6,13 @@ run-name: ${{ inputs.attest-only != '' && 'Attest existing crate' || ' ' }}
 permissions:
   contents: read
 
-# Serialize publishers. A verification dispatch must not displace a queued release.
+# Serialize publishers. Later pushes queue rather than replace a pending run,
+# so no push cancels a release and alert.yml can post every cancellation. A
+# verification dispatch takes a group of its own so it never displaces a
+# queued release.
 concurrency:
   group: ${{ inputs.attest-only != '' && format('attest-only-{0}', github.run_id) || 'release' }}
-  cancel-in-progress: false
+  queue: max
 
 # release-plz opens a release PR from `main` and publishes once that PR merges
 # (release_always = false in .release-plz.toml), so an ordinary merge never
