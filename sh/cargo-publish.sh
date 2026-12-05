@@ -68,7 +68,11 @@ if ((status != 0)); then
 fi
 if [[ -n "$digest" ]] &&
     "$(dirname "$0")/crate-subject.sh" "$name@$version" "$CRATE_SUBJECTS" "$commit" "$digest" \
-        >>"$marker" 2>&1; then
+        >>"$marker" 2>&1 &&
+    # The workflow keeps this record as a run artifact before signing, so a
+    # rerun of the job can still sign an upload whose signing failed.
+    jq -n --arg crate "$name@$version" --arg digest "$digest" --arg commit "$commit" \
+        '{$crate, $digest, $commit}' >"$CRATE_SUBJECTS/$package.json" 2>>"$marker"; then
     if ! rm -- "$marker" 2>/dev/null; then
         printf 'warning: could not clear the pending attestation for %s@%s\n' "$name" "$version" >&2
     fi

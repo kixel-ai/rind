@@ -15,7 +15,7 @@ export FIXTURE=$2
 workflow="$scripts/../.github/workflows/release.yml"
 cd "$FIXTURE"
 mkdir sh bin registry packaged
-cp "$scripts"/{release,cargo-publish,crate-subject,crate-provenance,provenance,attest-existing-crate}.sh sh/
+cp "$scripts"/{release,cargo-publish,crate-subject,crate-recover,crate-provenance,provenance,attest-existing-crate}.sh sh/
 git init -q --template=
 git add sh
 git -c user.name=Test -c user.email=test@example.com commit -qm 'Release base' --no-gpg-sign
@@ -181,8 +181,21 @@ jq -e '
         (.if | contains("steps.crate-subjects.outputs.present") and contains("!cancelled()")) and
         (.with["subject-path"] == "${{ runner.temp }}/release-crates/*.crate")) and
     any(.[]; .name == "Fail on missing crate attestations" and .["continue-on-error"] != true and
-        (.if | contains("steps.publish.outcome") and contains("failure") and contains("!cancelled()")))
+        (.if | contains("steps.publish.outcome") and contains("failure") and contains("!cancelled()"))) and
+    ([.[].name] | index("Keep publication records") < index("Attest published crates") and
+        index("Recover earlier attempts\u0027 uploads") < index("Describe staged crate builds")) and
+    any(.[]; .name == "Keep publication records" and
+        (.if | contains("steps.publish.outcome") and contains("failure") and contains("!cancelled()")) and
+        .with.name == "crate-records-${{ github.run_attempt }}" and
+        .with.path == "${{ runner.temp }}/release-crates/*.json") and
+    any(.[]; .name == "Fetch earlier attempts\u0027 publication records" and
+        (.if | contains("github.run_attempt != \u00271\u0027") and contains("!cancelled()")) and
+        .with.pattern == "crate-records-*" and .with.path == "${{ runner.temp }}/crate-records")
 ' <<<"$steps" >/dev/null
+# A failed crate attestation fails `release`, so no later job may wait on the
+# implicit success() of every ancestor.
+yq -o=json '.jobs | to_entries | map(select(.value.needs != null))' "$workflow" |
+    jq -e 'all(.[]; .value.if | type == "string" and contains("!cancelled()"))' >/dev/null
 
 yq -r '.["run-name"]' "$workflow" | grep -Fq "Attest existing crate"
 yq -r '.concurrency.group' "$workflow" | grep -Fq "format('attest-only-{0}', github.run_id)"
@@ -197,6 +210,11 @@ simulate_release() {
     : >"$GITHUB_OUTPUT"
     run_step Release || publish_status=$?
     [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]] || return
+    if [[ -n "${RECORDS:-}" ]]; then
+        mkdir -p "$RUNNER_TEMP/crate-records"
+        cp -- "$RECORDS"/*.json "$RUNNER_TEMP/crate-records/"
+        run_step "Recover earlier attempts' uploads" || return
+    fi
     run_step 'Describe staged crate builds' || return
     if grep -qx present=true "$GITHUB_OUTPUT"; then
         printf '%s\n' "$CRATE_SUBJECTS"/*.crate >"$FIXTURE/signer-input"
@@ -253,6 +271,30 @@ status=0
 ATTEMPT=clean SIGNER_EXIT=1 simulate_release || status=$?
 [[ "$status" == 1 && -f signer-input ]]
 grep -qx completed=true "$GITHUB_OUTPUT"
+
+# A rerun signs what an earlier attempt recorded but failed to sign, after
+# checking the registry archive again, and fails on a record that disagrees.
+mkdir kept
+cp -- "$CRATE_SUBJECTS/clean-1.0.0.json" kept/
+jq -e --arg commit "$RELEASE_COMMIT" --arg digest "$(jq -r .cksum registry/clean)" '
+    . == {crate: "clean@1.0.0", $digest, $commit}' kept/clean-1.0.0.json >/dev/null
+jq -c '.crate = "manual@1.0.0"' kept/clean-1.0.0.json >kept/forged.json
+jq -c --arg digest "$(jq -r .cksum registry/dirty)" '.crate = "dirty@1.0.0" | .digest = $digest' \
+    kept/clean-1.0.0.json >kept/dirty.json
+rm -r -- "$RUNNER_TEMP"
+rm -f -- signer-input tagged
+status=0
+ATTEMPT=manual RECORDS=kept GITHUB_RUN_ATTEMPT=3 simulate_release >rerun.log 2>&1 || status=$?
+[[ "$status" == 1 && ! -e tagged ]]
+[[ "$(cat signer-input)" == "$CRATE_SUBJECTS/clean-1.0.0.crate" ]]
+cmp registry/clean-1.0.0.crate "$CRATE_SUBJECTS/clean-1.0.0.crate"
+grep -Fq 'differs from the publisher' rerun.log
+grep -Fq 'dirty, or mismatched VCS metadata' rerun.log
+rm kept/forged.json kept/dirty.json
+rm -r -- "$RUNNER_TEMP"
+rm -f -- signer-input
+ATTEMPT=manual RECORDS=kept GITHUB_RUN_ATTEMPT=3 simulate_release
+[[ "$(cat signer-input)" == "$CRATE_SUBJECTS/clean-1.0.0.crate" ]]
 
 # The recovery path checks the immutable registry digest and describes the
 # current verification attempt, even when the earlier upload exited nonzero.
