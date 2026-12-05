@@ -38,7 +38,7 @@ and the lemmas Mathlib and Aeneas prove:
 | Trusted | For | What checks it |
 |---|---|---|
 | Elaborators and tactics, Lean's, Mathlib's, Aeneas's, and `proofs/`'s own, which run arbitrary code | each declaration they add passed the kernel, since `#print axioms` and `Axioms.lean` read the environment they built | `admin/prove lean` replays the declarations of `Rind` and of the vendored dalek and VG modules it imports through a fresh kernel (`admin/kernel-replay.lean`), after checking the replay rejects `KernelReplayFixture.lean`'s theorem that skipped the kernel. The kernel checks each safe definition and theorem, and only the type of each axiom, which the `Axioms.lean` pins bound, `bv_decide`'s included; like `leanchecker`, it skips `unsafe` and `partial` definitions, which the kernel lets no safe declaration use. Mathlib's, Aeneas's, and other upstream modules are their CI's |
-| Charon and Aeneas, with Aeneas's models of `core` and `Rind/Core.lean`'s | the Lean translation computes what the Rust does; drops are ignored | upstream's tests only |
+| Charon and Aeneas, with Aeneas's models of `core` and rind's in `Rind/Core.lean` and `Rind/CoreLittleEndian.lean` | the Lean translation computes what the Rust does; drops are ignored | upstream's tests and [differential tests against checked Rust](../admin/spec-tests) for rind's executable models |
 | Hand models of Rust Aeneas cannot translate, below | each computes what the Rust it quotes does | `admin/prove` fails when a quote no longer matches the source; [the hand-model quest](/quest/m4/verified/aeneas-fn-pointers.md) retires them |
 | Transliterated specs: FIPS 180-4, RFCs, s2n-bignum's, Vale's, SymCrypt's, and VG's FIPS 204 | each is the standard it names | [`admin/spec-tests`](#the-spec-tests) runs each on published vectors and random inputs |
 | Contracts of routines rind adds to VG's, `verified-garbage/RindIsa/Spec/` | each states what a caller of the routine relies on, as VG's `Spec/` does | review; `RindIsa/Spec/Cbc.lean`'s decryption contract is VG's `aesDecryptContract` but for the key schedule it reads, which its `#guard`s check against the schedules rind's AES-NI decryption keys hold |
@@ -3070,9 +3070,9 @@ beyond Lean's own.
   [curve25519-dalek's proofs](#curve25519-daleks-proofs) describes.
 - `Rind/<Arch>/{Types,Funs}.lean`: Aeneas's translation, which `admin/prove`
   writes and git ignores.
-- `Rind/<Arch>/{Types,Funs}External.lean` and `Rind/Core.lean`: what the
-  translation leaves opaque, and models of the few standard-library items
-  Aeneas's library lacks.
+- `Rind/<Arch>/{Types,Funs}External.lean`, `Rind/Core.lean`, and
+  `Rind/CoreLittleEndian.lean`: what the translation leaves opaque and the
+  models of standard-library items Aeneas's library lacks.
 - `Rind/Der/`: the translation of DER signatures' and key containers'
   decoding, which every target's links, what it leaves opaque, and its
   proofs, `EcdsaSig.lean`, `Oid.lean`, and `Keys.lean`.
@@ -3323,7 +3323,7 @@ beyond Lean's own.
 Beyond Lean's kernel:
 
 - Charon and Aeneas's translation, and Aeneas's models of `core`, with
-  `Rind/Core.lean`'s.
+  the models in `Rind/Core.lean` and `Rind/CoreLittleEndian.lean`.
 - That each hand model computes what the Rust it quotes does. They add no
   axiom.
 - That each Xtensa `asm!` block in `low/portable/sha256_iram.rs`, two
