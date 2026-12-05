@@ -20,6 +20,9 @@ Split from the fork's copy of `quest/m2/upstream-reports.md` by the kixel-ai/rin
   - rind-signature, no inherent `SigningKey::verify` (`rind-signature/src/ed25519.rs`, near line 268): ed25519-dalek 3.0.0 has an inherent `SigningKey::verify` (`src/signing.rs:337`), so `key.verify(msg, sig)` compiles there without importing `Verifier`, but the adapter offers only the trait method. Fix: add an inherent forwarding method, tested from a scope without the trait import.
   - rind-signature, multipart `concat()` (`rind-signature/src/ecdsa.rs`, lines 133, 150, 272, and 285): multipart signing and verification `concat()` every part into one buffer, which allocates a second copy of the message (a large image verified from slices can exhaust memory) and panics on a 32-bit target when repeated references describe more than `usize::MAX` bytes, where RustCrypto hashes the parts in sequence. The Ed25519, RSA, and ML-DSA adapters make the same copy. Fix: feed each part into the digest and use rind's digest operations (`sign_digest`, `verify_digest`) for fixed-width and DER ECDSA, with streaming paths that keep each other adapter's signature semantics.
 
+  - Found 2026-12-05 by the a4516363 sync's review (steelhead99x/rind#409), in files byte-identical to kixel-ai/rind a4516363.
+  - rind-aws-lc-rs, unbounded SPKI copies (`rind-aws-lc-rs/src/spki.rs`, near line 19): the parser accepts a valid SPKI followed by any number of trailing bytes, and the agreement and ECDSA `ParsedPublicKey` constructors copy the whole input with an infallible allocation, so a refused allocation aborts. Fix: reserve the copy fallibly and return `KeyRejected` when the allocation fails.
+
 ## Waiting
 
 - Maintainer: post each finding above to kixel-ai/rind (or approve drafts), and link each bullet to its issue. Recheck each against kixel-ai/rind's current `main` first, since a later sync may already carry the fix.
