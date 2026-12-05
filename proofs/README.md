@@ -1696,6 +1696,21 @@ challenge decodes to its little-endian integer. `admin/prove` checks these
 theorems against the x86_64 and aarch64 translations.
 [RFC 9381 §5.4.4](https://www.rfc-editor.org/rfc/rfc9381#section-5.4.4)
 
+ECVRF-EDWARDS25519-SHA512-TAI is proven end to end on both targets, against
+`Rind/Vrf.lean`'s statement of RFC 9381 section 5 in `Rind.Ed25519`'s group.
+`Rind/X86_64/VrfEdwards.lean`, which `admin/prove` also writes for aarch64,
+proves `KeyPair::from_seed`, `PublicKey::new` (it accepts exactly the keys
+section 5.4.5's `ECVRF_validate_key` does, through `Rind/Ed25519Torsion.lean`'s
+proof that libsodium's small-order list is the 8-torsion), encode-to-curve's
+try-and-increment, `prove` (its proof is `ECVRF_prove`'s, and its output
+`ECVRF_proof_to_hash` of that proof), and `verify` (its output is
+`ECVRF_verify`'s, and it fails exactly where that does).
+`Rind/X86_64/Edwards25519Point.lean` proves the `mid::edwards25519` point
+operations they call, and `Rind/Iter.lean` the iterator adapters the Rust uses
+(`find_map` over a counter, and an array's `into_iter`). On x86_64, `prove`
+takes `MulAvx2`, the AVX2 multiplication's contract that `RistrettoMul` also
+takes, and `verify` takes Ed25519 verification's `MsmS2n`.
+
 `PrivateKey` reaches each curve's `Agree` impl through function pointers
 (`Algorithm`'s `generate` and `load`, and `Keyed`'s `Ops`), and `HeaderProtectionKey` each
 cipher's `Mask` impl (`Algorithm`'s `new` and `Masker`'s `mask`), which Aeneas

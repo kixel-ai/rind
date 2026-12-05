@@ -45,6 +45,8 @@ proofs/Rind/Aarch64/Ed25519Msm.lean
 proofs/Rind/Aarch64/Ed25519Verify.lean
 proofs/Rind/Aarch64/Ed25519Sum.lean
 proofs/Rind/Aarch64/Vrf.lean
+proofs/Rind/Aarch64/Edwards25519Point.lean
+proofs/Rind/Aarch64/VrfEdwards.lean
 proofs/Rind/Aarch64/HmacDispatch.lean
 proofs/Rind/Aarch64/VgHmac.lean
 proofs/Rind/Aarch64/HkdfExpand.lean

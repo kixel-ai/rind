@@ -56,30 +56,29 @@ theorem fe_at (l : List U64) (o : Nat) (h : o + 4 ≤ l.length) (hlt : wordsNat 
   rw [take_four l o h] at hlt
   exact fe_words _ _ _ _ hlt
 
-/-- `public_msm` with a zero base scalar: `[s]P + [t]Q`, in extended
-coordinates, from the paired routine's projective ones. -/
-theorem public_msm_spec (h : Runs) (hmsm : Msm.MsmS2n) (p q : Std.Array U64 16#usize)
+/-- `public_msm`: `[base]B + [s]P + [t]Q`, in extended coordinates, from the
+paired routine's projective ones. -/
+theorem public_msm_base_spec (h : Runs) (hmsm : Msm.MsmS2n) (base : Std.Array U64 4#usize)
+    (p q : Std.Array U64 16#usize)
     (s t : Std.Array U64 4#usize) (P Q : EdG) (hp : Rep P p.val) (hq : Rep Q q.val) :
-    mid.edwards25519.Point.public_msm (Std.Array.repeat 4#usize 0#u64)
+    mid.edwards25519.Point.public_msm base
       (Std.Array.make 2#usize [(p, s), (q, t)]) ⦃ r =>
-        Rep (P ^ wordsNat s.val * Q ^ wordsNat t.val) r.val ⦄ := by
+        Rep (Msm.gB ^ wordsNat base.val * P ^ wordsNat s.val * Q ^ wordsNat t.val) r.val ⦄ := by
   unfold mid.edwards25519.Point.public_msm
   have i0 : (Std.Array.make 2#usize [(p, s), (q, t)]).index_usize 0#usize = ok (p, s) := by rfl
   have i1 : (Std.Array.make 2#usize [(p, s), (q, t)]).index_usize 1#usize = ok (q, t) := by rfl
   simp only [i0, i1, bind_ok, uncurry_apply_pair]
-  apply WP.spec_bind (Msm.msm_spec h hmsm (Std.Array.repeat 12#usize 0#u64) (Std.Array.repeat 4#usize 0#u64)
+  apply WP.spec_bind (Msm.msm_spec h hmsm (Std.Array.repeat 12#usize 0#u64) base
     (Std.Array.make 2#usize [s, t]) (Std.Array.make 2#usize [p, q]) P.1 Q.1 P.2 Q.2
     (by simpa [Msm.Rep] using hp) (by simpa [Msm.Rep] using hq))
   intro xyz hxyz
   simp (disch := simp) only [index_ok xyz, bind_ok]
-  set G : EdG := P ^ wordsNat s.val * Q ^ wordsNat t.val
-  have hG : edMul (edMul (edPow edB (wordsNat (Std.Array.repeat 4#usize 0#u64).val))
+  set G : EdG := Msm.gB ^ wordsNat base.val * P ^ wordsNat s.val * Q ^ wordsNat t.val
+  have hG : edMul (edMul (edPow edB (wordsNat base.val))
       (edPow P.1 (wordsNat (Std.Array.make 2#usize [s, t]).val[0]!.val)))
       (edPow Q.1 (wordsNat (Std.Array.make 2#usize [s, t]).val[1]!.val)) = G.1 := by
-    have h0 : wordsNat (Std.Array.repeat 4#usize 0#u64).val = 0 := by
-      simp [wordsNat, Nat.ofDigits]
-    have hB : edPow edB 0 = (Msm.gB ^ 0).1 := by rw [Msm.pow_val']; rfl
-    rw [h0, hB, ← Msm.pow_val', ← Msm.pow_val', ← EdG.mul_val, ← EdG.mul_val]
+    have hB : edPow edB (wordsNat base.val) = (Msm.gB ^ wordsNat base.val).1 := by rw [Msm.pow_val']; rfl
+    rw [hB, ← Msm.pow_val', ← Msm.pow_val', ← EdG.mul_val, ← EdG.mul_val]
     simp [G, Std.Array.make]
   rw [hG] at hxyz
   obtain ⟨D, hD⟩ := exists_ofDalek G.2
@@ -104,6 +103,18 @@ theorem public_msm_spec (h : Runs) (hmsm : Msm.MsmS2n) (p q : Std.Array U64 16#u
   have a3 : coord xyz.val 0 * coord xyz.val 4 = D.x * D.y * coord xyz.val 8 ^ 2 := by rw [hx, hy]; ring
   rw [a1, a2, a3]
   exact this
+
+/-- `public_msm` with a zero base scalar: `[s]P + [t]Q`. -/
+theorem public_msm_spec (h : Runs) (hmsm : Msm.MsmS2n) (p q : Std.Array U64 16#usize)
+    (s t : Std.Array U64 4#usize) (P Q : EdG) (hp : Rep P p.val) (hq : Rep Q q.val) :
+    mid.edwards25519.Point.public_msm (Std.Array.repeat 4#usize 0#u64)
+      (Std.Array.make 2#usize [(p, s), (q, t)]) ⦃ r =>
+        Rep (P ^ wordsNat s.val * Q ^ wordsNat t.val) r.val ⦄ := by
+  have h0 : wordsNat (Std.Array.repeat 4#usize 0#u64).val = 0 := by
+    simp [wordsNat, Nat.ofDigits]
+  have hm := public_msm_base_spec h hmsm (Std.Array.repeat 4#usize 0#u64) p q s t P Q hp hq
+  rw [h0, pow_zero, one_mul] at hm
+  exact hm
 
 /-- `Point::IDENTITY`, the neutral point in extended coordinates. -/
 theorem identity_rep : Rep 1 mid.edwards25519.Point.IDENTITY.val := by

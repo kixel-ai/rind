@@ -26,6 +26,7 @@ import Rind.X86_64.Ed25519
 import Rind.X86_64.Ed25519Ifma
 import Rind.X86_64.Ed25519Verify
 import Rind.X86_64.Vrf
+import Rind.X86_64.VrfEdwards
 import Rind.X86_64.RsaDispatch
 import Rind.X86_64.RsaPrivate
 import Rind.X86_64.RsaPrivKey
@@ -83,9 +84,10 @@ and XChaCha20-Poly1305's one pass on AVX-512 IFMA in
 routines (which no theorem about rind's wrappers uses), in
 `Rind.X86_64.VgMlKem768Ct`. Eight-way SHA-256 compression uses the
 `bv_decide` compiled-checker axioms pinned below.
-Ed25519 verification takes the hypothesis `MsmS2n`, that the CPU runs its
-multi-scalar multiplication over s2n-bignum's point routines rather than the
-AVX2 port. ChaCha20-Poly1305's one pass also takes rind's copies of aws-lc's
+Ed25519 verification and ECVRF-EDWARDS25519 verification take the hypothesis
+`MsmS2n`, that the CPU runs its multi-scalar multiplication over s2n-bignum's
+point routines rather than the AVX2 port, and ECVRF-EDWARDS25519 proving takes
+`MulAvx2`, that the AVX2 multiplication by a scalar multiplies every point. ChaCha20-Poly1305's one pass also takes rind's copies of aws-lc's
 seal and open as the hypotheses `RunsSeal` and `RunsOpen`, which no axiom states, whose `OnePass`
 takes them on CPUs without IFMA, and on Zen 4 for short messages, and the AEAD API above it takes the one pass
 as the hypotheses `Seals` and `Opens`. None of these hypotheses states an axiom.
@@ -142,6 +144,118 @@ change to the trust base.
  bignum_mod_n256_spec] -/
 #guard_msgs in
 #print axioms vrf_p256_response
+
+/-- info: 'rind.x86_64.Edwards25519.encode_to_curve_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_mul_p25519_alt_spec,
+ bignum_mul_p25519_spec,
+ bignum_sqr_p25519_alt_spec,
+ bignum_sqr_p25519_spec,
+ compress_avx_spec,
+ edwards25519_decode_alt_spec,
+ edwards25519_decode_spec,
+ edwards25519_epdouble_alt_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_alt_spec,
+ edwards25519_pdouble_spec,
+ sha512_block_data_order_avx2_spec] -/
+#guard_msgs in
+#print axioms Edwards25519.encode_to_curve_spec
+
+/-- info: 'rind.x86_64.Edwards25519.proof_to_hash_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_mul_p25519_alt_spec,
+ bignum_mul_p25519_spec,
+ bignum_sqr_p25519_alt_spec,
+ bignum_sqr_p25519_spec,
+ compress_avx_spec,
+ edwards25519_epdouble_alt_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_alt_spec,
+ edwards25519_pdouble_spec,
+ sha512_block_data_order_avx2_spec] -/
+#guard_msgs in
+#print axioms Edwards25519.proof_to_hash_spec
+
+/-- info: 'rind.x86_64.Edwards25519.from_seed_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_mod_n25519_spec,
+ bignum_mul_p25519_alt_spec,
+ bignum_mul_p25519_spec,
+ bignum_sqr_p25519_alt_spec,
+ bignum_sqr_p25519_spec,
+ compress_avx_spec,
+ edwards25519_decode_alt_spec,
+ edwards25519_decode_spec,
+ edwards25519_scalarmulbase_alt_spec,
+ edwards25519_scalarmulbase_spec,
+ sha512_block_data_order_avx2_spec] -/
+#guard_msgs in
+#print axioms Edwards25519.from_seed_spec
+
+/-- info: 'rind.x86_64.Edwards25519.public_key_new_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_eq_spec,
+ bignum_mul_p25519_alt_spec,
+ bignum_mul_p25519_spec,
+ edwards25519_decode_alt_spec,
+ edwards25519_decode_spec] -/
+#guard_msgs in
+#print axioms Edwards25519.public_key_new_spec
+
+/-- info: 'rind.x86_64.Edwards25519.prove_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_cmp_lt_spec,
+ bignum_madd_n25519_alt_spec,
+ bignum_madd_n25519_spec,
+ bignum_mod_n25519_spec,
+ bignum_mul_p25519_alt_spec,
+ bignum_mul_p25519_spec,
+ bignum_mux_spec,
+ bignum_neg_p25519_spec,
+ bignum_sqr_p25519_alt_spec,
+ bignum_sqr_p25519_spec,
+ compress_avx_spec,
+ edwards25519_decode_alt_spec,
+ edwards25519_decode_spec,
+ edwards25519_epadd_alt_spec,
+ edwards25519_epadd_spec,
+ edwards25519_epdouble_alt_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_alt_spec,
+ edwards25519_pdouble_spec,
+ edwards25519_scalarmulbase_alt_spec,
+ edwards25519_scalarmulbase_spec,
+ sha512_block_data_order_avx2_spec] -/
+#guard_msgs in
+#print axioms Edwards25519.prove_spec
+
+/-- info: 'rind.x86_64.Edwards25519.verify_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_cmp_lt_spec,
+ bignum_mul_p25519_alt_spec,
+ bignum_mul_p25519_spec,
+ bignum_neg_p25519_spec,
+ bignum_sqr_p25519_alt_spec,
+ bignum_sqr_p25519_spec,
+ compress_avx_spec,
+ edwards25519_decode_alt_spec,
+ edwards25519_decode_spec,
+ edwards25519_epadd_alt_spec,
+ edwards25519_epadd_spec,
+ edwards25519_epdouble_alt_spec,
+ edwards25519_epdouble_spec,
+ edwards25519_pdouble_alt_spec,
+ edwards25519_pdouble_spec,
+ sha512_block_data_order_avx2_spec] -/
+#guard_msgs in
+#print axioms Edwards25519.verify_spec
 
 /-- info: 'rind.x86_64.sha256x8.compress_spec' depends on axioms: [propext,
  Classical.choice,
