@@ -17,6 +17,11 @@ Why (maintainer, 2026-11-29, from ["Lies, damned lies, and proofs"](https://less
 
 - **XMD lengths** (maintainer, 2026-12-04) ✅ Cap each hash's length limit at the modeled `Usize.max`. The 64-bit input limit is preserved (rejected: pin the platform width as an outside fact).
 - **Witness axioms** (maintainer, 2026-12-04) ✅ Pin extra dependencies beside the witness. Randomized-nonce sealing uses the existing IFMA contract on x86_64 and the NEON and SVE2 contracts on aarch64 (rejected: require an independent proof of the assembly).
+- **armv7 SHA-256** (maintainer, 2026-12-04) ✅ Bound each slice's length in armv7's model instead of `Sha256Blocks.wordSize`. This is the assembly's length limit, and the cumulative FIPS 180-4 length across updates is kept (rejected: a global message cap).
+- **Dependent opaque calls** (maintainer, 2026-12-04) ✅ Keep the checker's rule against an existential result used as a later call input, and prove the concrete return paths, specializing hardware selector premises to the token dispatch selects (rejected: relaxing the rule).
+- **ECDSA caches** (maintainer, 2026-12-04) ✅ Prove a source-checked cache model whose invariant ties each cached value to its owning key and builder, covering both a ready cache and a missing value on aarch64 P-384 (rejected: pinning cache contracts as witness axioms).
+- **System RNG** (maintainer, 2026-12-04) ✅ Assume only the draws the code makes: the zeroed 16-byte signing hedge and the indexed 32- and 48-byte key-generation draws, with returned bytes and the inner error arbitrary (rejected: keeping `Fills` by extending the checker).
+- **HMAC-DRBG** (maintainer, 2026-12-04) ✅ Model initialization and the counter transition, scope successful draws to reachable states below the `2^48` reseed limit, and require a retry bound before claiming panic-free signing (rejected: keeping the four signing pins excepted).
 
 ## Related
 

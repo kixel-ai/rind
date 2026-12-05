@@ -173,7 +173,7 @@ says how to run them. The ones an auditor will want:
 | What | Command | Notes |
 |---|---|---|
 | Unit tests, vectors, differential tests | `nix develop --command cargo nextest run --workspace` | Wycheproof, CAVP, ACVP, CCTV, and RFC vectors, and aws-lc-rs as a differential oracle. `SLOW_TESTS=1` adds the large sets. |
-| CI's whole gate | `nix develop --command just gate` | CI's gate over every crate, with the lints, structure, license, adapter-API, and constant-time scans among them. `just ci` and `just check` pick checks from the branch's diff, so on a clean checkout of a tag they can skip the ones a source change would trigger. |
+| CI's whole gate | `nix develop --command just ci --all` | CI's gate over every crate, with the lints, structure, license, adapter-API, and constant-time scans among them. `just ci` and `just check` pick checks from the branch's diff, so on a clean checkout of a tag they can skip the ones a source change would trigger. |
 | Constant time under valgrind | `nix develop .#ctgrind --command admin/ctgrind` | Weekly in CI. Sees only the paths the tests take. |
 | Constant time, symbolically | `nix develop .#binsec --command admin/ct-binsec` | Checks each `ct_binsec_...` region for every secret. |
 | Constant time under SDE and qemu | `nix develop .#sde --command admin/ct-sde`; `nix develop .#ct-qemu --command admin/ct-qemu` | The AVX-512, VAES, SHA extension, and armv7 crypto paths valgrind cannot run. |
@@ -243,9 +243,14 @@ restated as a work list:
    `bn_power5` and `bn_powerx5`, the AVX2 SHA-2, VAES
    AES-GCM, and all of armv7's but its NEON GHASH, its NEON AES's
    `vpaes_set_encrypt_key`, `vpaes_encrypt_key_to_bsaes`, `vpaes_encrypt`,
-   and `vpaes_ctr32_encrypt_blocks` (bsaes and decryption remain unproven),
+   and `vpaes_ctr32_encrypt_blocks` (of bsaes only its eight-block cipher
+   core `_bsaes_encrypt8_alt` is proven; the rest of bsaes and decryption
+   remain unproven),
    its SHA-256 (functional and constant-time proofs on every tier), its NEON
-   SHA-384/512, and BoringSSL's NEON X25519; rind's structured copy of
+   SHA-384/512, its AES and GHASH with the crypto extension, whose constant
+   time remains unproven, as does that its decryption's AESD and AESIMC
+   rounds invert the cipher, and BoringSSL's NEON X25519; rind's structured
+   copy of
    aws-lc's aarch64 ChaCha20-Poly1305, read in its four `.s` files rather
    than through the importer; its copies of aws-lc's x86_64 AVX2 and SSE4.1
    seal and open, read through `admin/chacha20poly1305-x86/generate`; and its copies of

@@ -80,6 +80,14 @@ opaque low.arm.sha_armv4.compress_neon
 opaque low.arm.sha_armv4.compress_nohw
   : Array Std.U64 8#usize → Slice Std.U8 → Result (Array Std.U64 8#usize)
 
+/-! The in-place integer and NEON assembly calls in `chacha-armv4`. -/
+
+opaque low.arm.chacha_armv4.cipher_nohw
+  : Array U32 16#usize → Slice U8 → Result (Slice U8)
+
+opaque low.arm.chacha_armv4.cipher_neon
+  : low.arm.cpu.HaveNeon → Array U32 16#usize → Slice U8 → Result (Slice U8)
+
 /-- `ZeroableRef::new`, as `Rind.Armv7.Dispatch` models a `ZeroableRef`: its
 value. -/
 def low.generic.zeroise.ZeroableRef.new {T : Type} (value : T) :
@@ -271,26 +279,24 @@ opaque mid.p521.PublicKey.from_x962_uncompressed
 opaque mid.p521.PrivateKey.diffie_hellman
   : mid.p521.PrivateKey → mid.p521.PublicKey → Result (core.result.Result mid.p521.SharedSecret error.Error)
 
-/-! ChaCha20-Poly1305, which `aead::Key` holds and whose armv7 code no proof
-covers yet. -/
+/-- `u32::wrapping_div`, `u32::wrapping_rem`, and `u64::wrapping_rem`, which
+only HACL*'s Poly1305 calls: unsigned division cannot wrap, so they are `/`
+and `%`, which fail on a zero divisor, where Rust panics. -/
+def core.num.U32.wrapping_div (x y : Std.U32) : Result Std.U32 := x / y
 
-opaque mid.chacha20poly1305.ChaCha20Poly1305.Insts.CoreCloneClone.clone
-  : mid.chacha20poly1305.ChaCha20Poly1305 → Result mid.chacha20poly1305.ChaCha20Poly1305
+def core.num.U32.wrapping_rem (x y : Std.U32) : Result Std.U32 := x % y
 
-opaque mid.chacha20poly1305.ChaCha20Poly1305.new
-  : Array Std.U8 32#usize → Result mid.chacha20poly1305.ChaCha20Poly1305
+def core.num.U64.wrapping_rem (x y : Std.U64) : Result Std.U64 := x % y
 
-opaque mid.chacha20poly1305.ChaCha20Poly1305.encrypt
-  : mid.chacha20poly1305.ChaCha20Poly1305 → Array Std.U8 12#usize → Slice Std.U8 → Slice Std.U8 →
-    Array Std.U8 16#usize →
-    Result ((core.result.Result Unit error.Error) × (Slice Std.U8) × (Array Std.U8 16#usize))
-
-opaque mid.chacha20poly1305.ChaCha20Poly1305.decrypt
-  : mid.chacha20poly1305.ChaCha20Poly1305 → Array Std.U8 12#usize → Slice Std.U8 → Slice Std.U8 →
-    Array Std.U8 16#usize → Result ((core.result.Result Unit error.Error) × (Slice Std.U8))
+/-- `TryFromIntError`'s `Debug`, which only the message of a panic
+`Hacl::add_bytes` never takes reads. -/
+opaque core.num.error.TryFromIntError.Insts.CoreFmtDebug.fmt :
+    core.num.error.TryFromIntError → core.fmt.Formatter →
+      Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
 
 /-! The CPU feature checks. `Rind.Armv7.AesGcm`'s theorems take each one's
-answer as a hypothesis: no feature, on the CPUs they are about. -/
+answer as a hypothesis: the crypto extension, or no feature, on the CPUs
+they are about. -/
 
 opaque low.arm.cpu.HaveCryptoExt.check : Result (Option low.arm.cpu.HaveCryptoExt)
 
@@ -304,8 +310,9 @@ opaque low.arm.cpu.ct_compare_16
 
 opaque low.arm.cpu.ct_compare_bytes : Slice Std.U8 → Slice Std.U8 → Result Std.U8
 
-/-! aws-lc's AES and GHASH assembly for the crypto extension, and its AES
-for NEON, which no proof covers. -/
+/-! aws-lc's AES and GHASH assembly for the crypto extension, whose HOL Light
+proofs `Rind.Armv7.AesHw` and `Rind.Armv7.GhashV8` restate, and its AES for
+NEON, whose HOL Light proofs no Lean file restates yet. -/
 
 opaque low.arm.aesv8_armx.AesHwKey.Insts.CoreCloneClone.clone
   : low.arm.aesv8_armx.AesHwKey → Result low.arm.aesv8_armx.AesHwKey

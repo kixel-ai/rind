@@ -27,8 +27,7 @@ fn others() -> [CryptoProvider; 1] {
 }
 
 /// Every cipher suite and group rind-rustls supports, which these interop tests
-/// drive: under `fips` the default provider leaves out ChaCha20-Poly1305 and
-/// X25519, which peers such as ring offer first.
+/// drive.
 fn all_provider() -> CryptoProvider {
     CryptoProvider {
         cipher_suites: rind_rustls::ALL_CIPHER_SUITES.to_vec(),
@@ -87,8 +86,6 @@ fn per_path_packets() {
         let Some(ours) = suite.tls13() else {
             continue;
         };
-        // Under `fips` the module seals the AES-GCM suites, and only path 0.
-        let only_path_0 = ours.quic.unwrap().fips();
         for other in others() {
             let theirs = other
                 .cipher_suites
@@ -96,22 +93,20 @@ fn per_path_packets() {
                 .find(|theirs| theirs.suite() == suite.suite())
                 .and_then(SupportedCipherSuite::tls13)
                 .unwrap();
+            let key = |suite: &'static rustls::Tls13CipherSuite| {
+                let keys = quic::Keys::initial(
+                    Version::V1,
+                    suite,
+                    suite.quic.unwrap(),
+                    b"per-path dcid",
+                    Side::Client,
+                );
+                keys.local.packet
+            };
+            let (here, there) = (key(ours), key(theirs));
             for path_id in PATH_IDS {
                 for packet_number in PACKET_NUMBERS {
                     let context = format!("{:?} path {path_id} pn {packet_number}", suite.suite());
-                    // A fresh key each time, since the module refuses a
-                    // packet number below one it sealed.
-                    let key = |suite: &'static rustls::Tls13CipherSuite| {
-                        let keys = quic::Keys::initial(
-                            Version::V1,
-                            suite,
-                            suite.quic.unwrap(),
-                            b"per-path dcid",
-                            Side::Client,
-                        );
-                        keys.local.packet
-                    };
-                    let (here, there) = (key(ours), key(theirs));
 
                     let mut expected = payload.to_vec();
                     let tag = there
@@ -129,30 +124,15 @@ fn per_path_packets() {
                     }
 
                     let mut sealed = payload.to_vec();
-                    match here.encrypt_in_place_for_path(
-                        path_id,
-                        packet_number,
-                        header,
-                        &mut sealed,
-                    ) {
-                        Ok(tag) => {
-                            sealed.extend_from_slice(tag.as_ref());
-                            assert_eq!(sealed, expected, "{context}");
-                            let plain = there
-                                .decrypt_in_place_for_path(
-                                    path_id,
-                                    packet_number,
-                                    header,
-                                    &mut sealed,
-                                )
-                                .unwrap();
-                            assert_eq!(plain, payload, "{context}");
-                        }
-                        Err(error) => {
-                            assert!(only_path_0 && path_id != 0, "{context}: {error:?}");
-                            assert_eq!(error, rustls::Error::EncryptError, "{context}");
-                        }
-                    }
+                    let tag = here
+                        .encrypt_in_place_for_path(path_id, packet_number, header, &mut sealed)
+                        .unwrap();
+                    sealed.extend_from_slice(tag.as_ref());
+                    assert_eq!(sealed, expected, "{context}");
+                    let plain = there
+                        .decrypt_in_place_for_path(path_id, packet_number, header, &mut sealed)
+                        .unwrap();
+                    assert_eq!(plain, payload, "{context}");
 
                     let open = |path_id, packet_number| {
                         let mut sealed = expected.clone();

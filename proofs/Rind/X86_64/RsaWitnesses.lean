@@ -17,9 +17,13 @@ private def limbs (capacity used : Usize) (value : Nat) : low.posint.PosInt capa
   ⟨Array.make capacity (List.ofFn fun i : Fin capacity.val =>
     U64.ofNatCore ((value / 2 ^ (64 * i.val)) % 2 ^ 64) (Nat.mod_lt _ (by decide))) (by simp), used⟩
 
+private def words (n value : Nat) : List U64 :=
+  List.ofFn fun i : Fin n => U64.ofNatCore ((value / 2 ^ (64 * i.val)) % 2 ^ 64) (Nat.mod_lt _ (by decide))
+
+/-- The block holds the modulus's 32 words, then `R² mod n`'s. -/
 private def publicKey : mid.rsa_pub.RsaPublicKey :=
-  ⟨limbs 128#usize 32#usize modulus, 3#u64,
-    limbs 128#usize 32#usize (2 ^ 4096 % modulus), 6148914691236517205#u64⟩
+  ⟨Array.make 256#usize (words 32 modulus ++ words 32 (2 ^ 4096 % modulus) ++ List.replicate 192 0#u64)
+    (by simp [words]), 2048#usize, 3#u64, 6148914691236517205#u64⟩
 
 private theorem loaded : KeyLoaded publicKey modulus 3 := by
   unfold KeyLoaded PubKeyInv
@@ -87,7 +91,7 @@ theorem rsa2048Private (ha : ∃ o, low.x86_64.cpu.HaveAvx2.check = ok o)
     (hd : ∃ t, low.x86_64.cpu.HaveBmi2Adx.check = ok (some t)) (hi : IfmaCheckReturns) :
     hypotheses_of% private_op_rsa2048_spec := by
   obtain ⟨t, ht⟩ := hd
-  exact ⟨ha, t, ht, hi, privateKey, privateKeyInv, rfl, rfl, limbs 128#usize 0#usize 0,
+  exact ⟨ha, t, ht, hi, privateKey, privateKeyInv, rfl, by decide +kernel, limbs 128#usize 0#usize 0,
     by decide, by decide +kernel, trivial⟩
 
 set_option exponentiation.threshold 4096 in
@@ -99,15 +103,13 @@ theorem rsaPrivateNew (h : Runs) (held : low.entry.Entry.assert_held = ok ())
     simp [hn] at ht
   obtain ⟨o, ho⟩ := h.2.2.1
   refine ⟨h, held, ⟨none, hn⟩, hfp16, privateKey.p, privateKey.q, privateKey.dp, privateKey.dq,
-    privateKey.iqmp, privateKey.d, publicKey.n, 3#u64, by decide, by decide, by decide, by decide,
-    by decide, by decide, by decide, ?_, ?_, ?_, ?_, ?_, Or.inr ?_, ?_, trivial⟩
+    privateKey.iqmp, privateKey.d, limbs 128#usize 32#usize modulus, 3#u64, by decide, by decide,
+    by decide, by decide, by decide, by decide, by decide, ?_, ?_, ?_, ?_, ?_, mont_products o ho, trivial⟩
   · unfold PrivKey.Clean; decide +kernel
   · unfold PrivKey.Clean; decide +kernel
   · unfold PrivKey.Clean; decide +kernel
   · unfold PrivKey.Clean; decide +kernel
   · unfold PrivKey.Clean; decide +kernel
-  · decide +kernel
-  · exact mont_products o ho
 -- END x86_64
 
 -- portable: private def signatureKey : high.signature.rsa.PublicKey :=

@@ -1734,10 +1734,10 @@ theorem ecdsa_verify_spec (h : Runs) (hvg : RunsP256) (hc : VerifyCached) {H Ctx
       simpa [Slice.length] using hlen
     simp only [hne, Bool.false_eq_true, ↓reduceIte, hlen, true_and]
     have hsl : sig.val.length = 64 := hlen
-    step as ⟨sr, hsr, hsrl⟩
+    step as ⟨sr, hsr, _⟩
     have hsrv : sr.val = sig.val.take 32 := by rw [hsr]; simp [List.slice]
     unfold mid.p256.Scalar.Insts.RindHighCurveScalar.from_bytes_checked
-    step with from_bytes_checked_spec sr hsrl as ⟨rr, hrr⟩
+    step with from_bytes_checked_spec sr as ⟨rr, hrr⟩
     rw [hsrv] at hrr
     simp only [core.result.Result.map_err, core.result.Result.Insts.CoreOpsTry.branch,
       
@@ -1749,9 +1749,9 @@ theorem ecdsa_verify_spec (h : Runs) (hvg : RunsP256) (hc : VerifyCached) {H Ctx
     · rw [ite_eq_left hra] at hrr
       obtain ⟨scr, rfl, hscr⟩ := hrr
       simp only [bind_ok]
-      step as ⟨ss, hss, hssl⟩
+      step as ⟨ss, hss, _⟩
       have hssv : ss.val = sig.val.drop 32 := by simp [hss]
-      step with from_bytes_checked_spec ss (by rw [hssl]; simp only [Slice.length]; omega) as ⟨rs, hrs⟩
+      step with from_bytes_checked_spec ss as ⟨rs, hrs⟩
       rw [hssv] at hrs
       by_cases hsa : 0 < beNat (sig.val.drop 32) ∧ beNat (sig.val.drop 32) < n256
       · rw [ite_eq_left hsa] at hrs
@@ -1891,8 +1891,7 @@ theorem generate_from_loop_spec {T : Type} (inst : mid.rng.RandomSource T) (hd :
     apply WP.spec_bind (hd rng _)
     rintro ⟨r1, rng1, s1⟩ hr1
     rcases r1 with _ | e
-    · have hl : ((Array.repeat 32#usize 0#u8).from_slice s1).to_slice.length = 32 := by simp [Slice.length]
-      step with from_bytes_spec _ hl as ⟨p, hp⟩
+    · step with from_bytes_spec _ as ⟨p, hp⟩
       split_ifs at hp with hin
       · obtain ⟨k, rfl, hk⟩ := hp
         show (ok (core.result.Result.Ok k, rng1) : Result _) ⦃ res => Keygen res.1 ⦄

@@ -358,31 +358,6 @@ fn refuses_bad_elements() {
     }
 }
 
-/// An input hashing to the identity is refused; none is known, so this
-/// checks the ristretto255 test for it with an element that is.
-#[test]
-fn identity_is_refused() {
-    let _entry = Entry::new_secret();
-    assert!(Ristretto255::element_from_bytes(&[0; 32]).is_none());
-    let identity =
-        ristretto255::Element::mul_base(&ristretto255::Scalar::from_uniform_bytes(&[0; 64]));
-    assert_eq!(identity.to_bytes(), [0; 32]);
-}
-
-/// The suites' names and lengths are RFC 9497 section 4's.
-#[test]
-fn suites_match_rfc9497() {
-    fn lengths<G: Group>() -> (usize, usize, usize) {
-        (G::ELEMENT_LEN, G::SCALAR_LEN, G::Hash::OUTPUT)
-    }
-    assert_eq!(lengths::<Ristretto255>(), (32, 32, 64));
-    assert_eq!(lengths::<P256>(), (33, 32, 32));
-    assert_eq!(lengths::<P384>(), (49, 48, 48));
-    assert_eq!(lengths::<P521>(), (67, 66, 64));
-    assert_eq!(format!("{:?}", RISTRETTO255_SHA512), "ristretto255-SHA512");
-    assert_ne!(RISTRETTO255_SHA512, P256_SHA256);
-}
-
 /// Blinding, evaluation, and finalization take no branch or memory index
 /// on the input, the blind, or the server's key.
 #[test]

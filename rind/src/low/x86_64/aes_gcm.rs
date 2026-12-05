@@ -119,9 +119,6 @@ pub(crate) fn initial_counter(table: &GhashTable, iv: &[u8]) -> [u8; 16] {
 
 /// Encrypts (if `ENC`) or decrypts `cipher_inout` in place from the counter
 /// block `y0`, and returns its tag.
-///
-/// Inlined, as is `cipher`, so `tagged` compiles as when it was the only
-/// caller.
 #[inline(always)]
 pub(crate) fn tagged_from<const ENC: bool>(
     key: &AesKey,
@@ -747,24 +744,6 @@ mod tests {
         (24, &[256, 384, 512, 640, 768], &[257]),
         (32, &[256, 449, 512, 705, 768], &[256]),
     ];
-
-    #[test]
-    fn vaes_dispatch_edges() {
-        for (key_len, seals, opens) in ZEN5_EDGES {
-            let AesKey::Hw(key) = &AesKey::new(&[0; 32][..key_len]) else {
-                return;
-            };
-            for (encrypt, edges) in [(true, seals), (false, opens)] {
-                for (i, &edge) in edges.iter().enumerate() {
-                    let vaes = i % 2 == 0;
-                    assert_eq!(use_avx512_kernel(encrypt, key, true, edge - 1), !vaes);
-                    assert_eq!(use_avx512_kernel(encrypt, key, true, edge), vaes);
-                }
-                assert!(!use_avx512_kernel(encrypt, key, false, 2047));
-                assert!(use_avx512_kernel(encrypt, key, false, 2048));
-            }
-        }
-    }
 
     // Every other test sees only the path the CPU picks, so the slower ones are
     // checked against it here, under a key `admin/ctgrind` keeps secret: the

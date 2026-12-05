@@ -1,8 +1,9 @@
 import Rind.HypothesisWitness
 import Rind.Aarch64.MlKemDecapKey
+import Rind.Aarch64.MlKemEncaps
 
 open Aeneas Aeneas.Std Result Spec Spec.MLKEM rind.spec.mlkem
-open rind.aarch64.MlKemCoding rind.aarch64.MlKemPoly rind.aarch64.MlKemRoutines
+open rind.aarch64.MlKemCoding rind.aarch64.MlKemPoly rind.aarch64.MlKemRoutines rind.aarch64.MlKemLayout
 namespace rind.aarch64.witness
 
 private abbrev zeroCoeffs := Array.repeat 256#usize 0#i16
@@ -23,14 +24,30 @@ theorem mlkemCompress4 : hypotheses_of% mlkem_compress_d4_spec :=
 theorem mlkemCompress10 : hypotheses_of% mlkem_compress_d10_spec :=
   ⟨Array.repeat 320#usize 0#u8, zeroCoeffs, 0, holdsZero, trivial⟩
 
-private theorem montZero : Mont zeroCoeffs.val 0 := by
-  intro i hi
-  have h := (holdsZero i hi).2.2
-  rw [zeroCoeff i hi] at h ⊢
-  simpa using h
+private theorem zeroAt (k : Nat) : (0 : Polynomial)[k]! = 0 := by
+  change (Vector.replicate 256 (0 : Zq))[k]! = 0
+  by_cases hk : k < 256
+  · simp [getElem!_pos, hk]
+  · simp [getElem!_neg, hk]
+    rfl
 
 theorem mlkemToMont : hypotheses_of% mlkem_tomont_spec :=
-  ⟨zeroCoeffs, 0, montZero, trivial⟩
+  ⟨zeroCoeffs, 0, fun i hi => by rw [zeroCoeff i hi, zeroAt]; simp, trivial⟩
+
+private theorem congrZero : Congr zeroCoeffs.val 0 := by
+  intro i hi
+  rw [zeroCoeff i hi, zeroAt]
+  simp
+
+private theorem nmontZero : NMont zeroCoeffs.val 0 := by
+  intro i hi
+  rw [zeroCoeff i hi, zeroAt]
+  simp
+
+private theorem nholdsZero : NHolds 0 3328 zeroCoeffs.val 0 := by
+  intro i hi
+  rw [zeroCoeff i hi, zeroAt]
+  simp
 
 theorem mlkemAdd : hypotheses_of% add1_spec :=
   ⟨zeroCoeffs, zeroCoeffs, fun i hi => by rw [zeroCoeff i hi]; decide, trivial⟩
@@ -58,16 +75,16 @@ private theorem zeroPoly (i : Nat) (hi : i < 3) : polys.val[i]! = zeroCoeffs := 
   rw [Array.repeat_val, List.getElem!_replicate _ (show i < (3#usize).val from hi)]
 
 theorem mlkemReduce : hypotheses_of% reduce_in_place_spec :=
-  ⟨3#usize, Unit, fixedArray _ _, fixedArrayIs _ _, ⟨⟩, polys, fun _ => 0,
-    fun i hi => by rw [zeroPoly i hi]; exact fun j hj => (holdsZero j hj).2.2, trivial⟩
+  ⟨trivial, 3#usize, Unit, fixedArray _ _, fixedArrayIs _ _, ⟨⟩, polys, fun _ => 0,
+    fun i hi => by rw [zeroPoly i hi]; exact congrZero, trivial⟩
 
 theorem mlkemInverseNtt : hypotheses_of% inverse_ntt_spec :=
-  ⟨3#usize, _, _, vector, fixedArrayIs _ _, polys, fun _ => 0,
-    fun i hi => by rw [zeroPoly i hi]; exact montZero, trivial⟩
+  ⟨trivial, 3#usize, _, _, vector, fixedArrayIs _ _, polys, fun _ => 0,
+    fun i hi => by rw [zeroPoly i hi]; exact nmontZero, trivial⟩
 
 theorem mlkemToBytes : hypotheses_of% to_bytes_spec :=
-  ⟨3#usize, _, vector, fixedArrayIs _ _, fixedArrayIs _ _, polys, fun _ => 0,
-    fun i hi => by rw [zeroPoly i hi]; exact holdsZero, trivial⟩
+  ⟨trivial, 3#usize, _, vector, fixedArrayIs _ _, fixedArrayIs _ _, polys, fun _ => 0,
+    fun i hi => by rw [zeroPoly i hi]; exact nholdsZero, trivial⟩
 
 open MlKemPke
 
@@ -81,7 +98,7 @@ private def params : mid.mlkem.Params Unit Vec Mat EkBytes CtBytes DkBytes Cache
   corepanicunwind_safeUnwindSafeInst := ⟨⟩
   corepanicunwind_safeRefUnwindSafeInst := ⟨⟩
   VectorInst := vector
-  FixedArraySelf_MatrixArrayI16256Inst := fixedArray _ _
+  FixedArraySelf_MatrixMlkemPolyInst := fixedArray _ _
   FixedArraySelf_EncapKeyBytesU8Inst := fixedArray _ _
   FixedArraySelf_CiphertextBytesU8Inst := fixedArray _ _
   FixedArraySelf_DecapKeyBytesU8Inst := fixedArray _ _
@@ -100,7 +117,7 @@ private abbrev ctBytes := Array.repeat 1088#usize 0#u8
 private abbrev bytes32 := Array.repeat 32#usize 0#u8
 
 theorem mlkemDecrypt : hypotheses_of% kpke_decrypt_fips :=
-  ⟨Unit, params, paramsAre768,
+  ⟨trivial, Unit, params, paramsAre768,
     ⟨⟨ekBytes, bytes32, false, none⟩, Array.repeat 3#usize (Array.repeat 384#usize 0#u8), bytes32⟩,
     ctBytes, trivial⟩
 
@@ -172,35 +189,36 @@ private theorem zeroSeedHalts : ∀ i : ℕ, i < 3 → ∀ j : ℕ, j < 3 →
   interval_cases i <;> interval_cases j <;> exact ⟨168, by decide +kernel⟩
 
 theorem mlkemDecoded (h : RunsSha3) : hypotheses_of% decoded_new_spec :=
-  ⟨h, Unit, params, paramsAre768, ekBytes, zeroMatrixHalts, trivial⟩
+  ⟨trivial, h, Unit, params, paramsAre768, ekBytes, zeroMatrixHalts, trivial⟩
 
 theorem mlkemParse (h : RunsSha3) (hv : NoVgEncaps) : hypotheses_of% MlKemKem.parse_mitigated_fips :=
-  ⟨h, hv, Unit, params, paramsAre768, ekBytes, zeroMatrixHalts, trivial⟩
+  ⟨trivial, h, hv, Unit, params, paramsAre768, ekBytes, zeroMatrixHalts, trivial⟩
 
 theorem mlkemDecapLoad (h : RunsSha3) : hypotheses_of% from_bytes_mitigated_fips :=
-  ⟨h, Unit, params, paramsAre768, dkZero, zeroDecapHalts, trivial⟩
+  ⟨trivial, h, Unit, params, paramsAre768, dkZero, zeroDecapHalts, trivial⟩
 
 theorem mlkemDecapParse (h : RunsSha3) : hypotheses_of% MlKemDecapKey.parse_mitigated_fips :=
-  ⟨h, Unit, params, paramsAre768, dkZero, zeroDecapHalts, trivial⟩
+  ⟨trivial, h, Unit, params, paramsAre768, dkZero, zeroDecapHalts, trivial⟩
 
 theorem mlkemKpkeKeygen (h : RunsSha3) : hypotheses_of% kpke_keygen_fips :=
-  ⟨h, Unit, params, paramsAre768, bytes32, zeroSeedHalts, trivial⟩
+  ⟨trivial, h, Unit, params, paramsAre768, bytes32, zeroSeedHalts, trivial⟩
 
 theorem mlkemKeygen (h : RunsSha3) : hypotheses_of% keygen_mitigated_fips :=
-  ⟨h, Unit, params, paramsAre768, seed, zeroSeedHalts, trivial⟩
+  ⟨trivial, h, Unit, params, paramsAre768,
+    by simp [mid.mlkem.vg_key_pair, params, low.generic.mlkem768_vg.KeyPair.check], seed, zeroSeedHalts, trivial⟩
 
 theorem mlkemEncap (h : RunsSha3) (hv : NoVgEncaps) : hypotheses_of% encaps_mitigated_fips := by
   let ek : mid.mlkem.EncapKey Unit Vec Mat EkBytes CtBytes DkBytes Cache Enc := ⟨ekBytes, bytes32, false, none⟩
-  exact ⟨h, hv, Unit, params, paramsAre768, ek, ekVec, rfl, (fun _ hd => by cases hd),
+  exact ⟨trivial, h, hv, Unit, params, paramsAre768, ek, ekVec, rfl, (fun _ hd => by cases hd),
     (fun _ => zeroMatrixHalts), bytes32, trivial⟩
 
 private theorem decodedZero (h : RunsSha3) : ∃ d : mid.mlkem.Decoded Unit Vec Mat EkBytes CtBytes DkBytes Cache Enc,
     EkDecoded d ekVec :=
-  WP.spec_exists (decoded_new_spec h params paramsAre768 ekBytes zeroMatrixHalts)
+  WP.spec_exists (decoded_new_spec trivial h params paramsAre768 ekBytes zeroMatrixHalts)
 
 theorem mlkemEncrypt (h : RunsSha3) : hypotheses_of% kpke_encrypt_fips := by
   obtain ⟨d, hd⟩ := decodedZero h
-  exact ⟨h, Unit, params, paramsAre768, d, ekVec, hd, bytes32, bytes32, trivial⟩
+  exact ⟨trivial, h, Unit, params, paramsAre768, d, ekVec, hd, bytes32, bytes32, trivial⟩
 
 private abbrev decapKey (d : mid.mlkem.Decoded Unit Vec Mat EkBytes CtBytes DkBytes Cache Enc) :
     mid.mlkem.DecapKey Unit Vec Mat EkBytes CtBytes DkBytes Cache Enc :=
@@ -208,7 +226,7 @@ private abbrev decapKey (d : mid.mlkem.Decoded Unit Vec Mat EkBytes CtBytes DkBy
 
 theorem mlkemDecapsRind (h : RunsSha3) : hypotheses_of% decaps_rind_fips := by
   obtain ⟨d, hd⟩ := decodedZero h
-  exact ⟨h, Unit, params, paramsAre768, decapKey d, d, rfl, hd, ctBytes, trivial⟩
+  exact ⟨trivial, h, Unit, params, paramsAre768, decapKey d, d, rfl, hd, ctBytes, trivial⟩
 
 theorem mlkemDecaps (h : RunsSha3) : hypotheses_of% decaps_mitigated_fips :=
   mlkemDecapsRind h
@@ -220,7 +238,7 @@ theorem mlkemEncapsRind (h : RunsSha3) : hypotheses_of% encaps_rind_fips := by
     apply h_eq
     rw [MlKemCbd.toVec_toList]
     exact hash
-  exact ⟨h, Unit, params, paramsAre768, ek, ekVec, hh, d, hd, bytes32, trivial⟩
+  exact ⟨trivial, h, Unit, params, paramsAre768, ek, ekVec, hh, d, hd, bytes32, trivial⟩
 
 theorem mlkemDecapsParsed (h : RunsSha3) : hypotheses_of% decaps_parsed_fips := by
   obtain ⟨d, hd⟩ := decodedZero h
@@ -245,7 +263,7 @@ theorem mlkemDecapsParsed (h : RunsSha3) : hypotheses_of% decaps_parsed_fips := 
     apply h_eq
     rw [hE, MlKemCbd.toVec_toList, he]
     exact hash
-  refine ⟨h, Unit, params, paramsAre768, key, D, (decapsKeyCheck_iff D).2 ?_,
+  refine ⟨trivial, h, Unit, params, paramsAre768, key, D, (decapsKeyCheck_iff D).2 ?_,
     ⟨rfl, hE.symm, hh, hashed, d, decoded, ?_⟩, ctBytes, trivial⟩
   · rw [hH, hh]
   · rw [hE, he]

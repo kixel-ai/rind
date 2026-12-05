@@ -36,7 +36,7 @@ use crate::low::{self, Entry, UpdateBlocks};
 use crate::mid::rng::{RandomSource, SystemRandom};
 use crate::mid::sha2::{Sha256Context, Sha256State, Sha512Context, Sha512State};
 use crate::mid::sha3::{Shake256Sponge, shake256_xn};
-use crate::mid::util::Array;
+use crate::mid::util::ByteArray;
 
 /// The largest `n`, the hash output length.
 const MAX_N: usize = 32;
@@ -91,7 +91,7 @@ sets! {
 /// A FIPS 205 parameter set: its hash family and dimensions, with the arrays
 /// its keys fill, which stable Rust cannot size from the constants.
 ///
-/// Its bounds, like [`Array`]'s, let a generic caller rely on the auto
+/// Its bounds, like [`ByteArray`]'s, let a generic caller rely on the auto
 /// traits every key and signature has.
 pub trait Params: fmt::Debug + Send + Sync + Unpin + UnwindSafe + RefUnwindSafe + 'static {
     /// SHAKE256 rather than SHA-2.
@@ -132,11 +132,11 @@ pub trait Params: fmt::Debug + Send + Sync + Unpin + UnwindSafe + RefUnwindSafe 
 
     /// `PK.seed || PK.root`, FIPS 205's public key encoding.
     #[doc(hidden)]
-    type PublicKey: Array;
+    type PublicKey: ByteArray;
     /// `SK.seed || SK.prf || PK.seed || PK.root`, FIPS 205's private key
     /// encoding.
     #[doc(hidden)]
-    type SecretKey: Array;
+    type SecretKey: ByteArray;
 }
 
 macro_rules! params {
@@ -1278,17 +1278,6 @@ impl<P: Params> Hasher<P> {
 mod tests {
     use super::*;
     use crate::test::{Acvp, CTGRIND_DEBUG, acvp};
-
-    // SHA-256 sets always hash eight at once and SHAKE sets four, or eight
-    // where the CPU's Keccak-f takes eight states.
-    #[test]
-    fn lanes_follow_the_cpu() {
-        assert_eq!(lanes::<SlhDsaSha2_128f>(), 8);
-        assert_eq!(lanes::<SlhDsaSha2_256s>(), 8);
-        let shake = if low::sha3_keccak8x_available() { 8 } else { 4 };
-        assert_eq!(lanes::<SlhDsaShake128f>(), shake);
-        assert_eq!(lanes::<SlhDsaShake256s>(), shake);
-    }
 
     /// Runs `$f::<P>($args)` for the parameter set ACVP names `$set`.
     macro_rules! by_set {

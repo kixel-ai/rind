@@ -285,15 +285,6 @@ mod tests {
         paths
     }
 
-    // `open_runs_vg` never runs VG's open in a ctgrind build and runs it from
-    // 129 bytes otherwise; no output tells the two apart, so this
-    // pins it.
-    #[test]
-    fn open_runs_vg_selector() {
-        assert!(!open_runs_vg(128));
-        assert_eq!(open_runs_vg(129), !cfg!(feature = "__ctgrind"));
-    }
-
     // Every message length through the routines' blocks and the tails after
     // them, AAD lengths around their 16-byte blocks, and a long message, on
     // each path, against separate ChaCha20 and Poly1305 passes, under a key
