@@ -199,15 +199,20 @@ fn sub_masked(x: &mut [u64], y: &[u64], keep: u64) -> u64 {
 /// The bits `w` takes, 64 less its leading zeros: one more than the highest
 /// set bit's index. `leading_zeros` branches where the CPU counts none: on
 /// zero on riscv64 without Zbb, and on 32-bit PowerPC on whether the high
-/// half is zero. A bit at a time, rather than smearing the top bit down and
-/// counting ones, since Aeneas translates no `count_ones`.
-#[expect(clippy::arithmetic_side_effects, reason = "j < 64, so j + 1 fits")]
+/// half is zero. A binary search instead, keeping the high half of what is
+/// left wherever it is nonzero, so that 0 or 1 is left after the last
+/// halving; not smearing the top bit down and counting ones, since Aeneas
+/// translates no `count_ones`.
 fn word_bits(w: u64) -> u64 {
+    let mut left = w;
     let mut bits = 0;
-    for j in 0..64 {
-        bits = select((w >> j) & 1, j + 1, bits);
+    for half in [32, 16, 8, 4, 2, 1] {
+        let high = nonzero(left >> half);
+        // Each half is a distinct power of two, so or-ing them adds them.
+        bits |= half & mask(high);
+        left = select(high, left >> half, left);
     }
-    bits
+    bits.wrapping_add(left)
 }
 
 /// `w`'s trailing zeros, 64 for zero, without `trailing_zeros`, which
@@ -452,6 +457,20 @@ pub(super) mod tests {
             // and arm backends is this function.
             let want = (u128::MAX / u128::from(a) - (1 << 64)) as u64;
             prop_assert_eq!(into_public(word_recip(into_secret(a))), want);
+        }
+    }
+
+    /// Every word one bit long, from the lowest to the highest, with each
+    /// set of bits below its top one that tests the search's halves.
+    #[test]
+    fn word_bits_is_64_less_leading_zeros() {
+        assert_eq!(word_bits(0), 0);
+        for top in 0..64 {
+            let bit = 1u64 << top;
+            for below in [0, 1, bit >> 1, bit - 1, 0x5555_5555_5555_5555 & (bit - 1)] {
+                let w = bit | below;
+                assert_eq!(word_bits(w), u64::from(64 - w.leading_zeros()), "{w:#x}");
+            }
         }
     }
 
