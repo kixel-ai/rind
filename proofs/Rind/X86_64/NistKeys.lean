@@ -1,5 +1,7 @@
-import Rind.X86_64.NistSuites
-import Rind.X86_64.NistScalars
+module
+public import Rind.X86_64.NistSuites
+public import Rind.X86_64.NistScalars
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.spec.xmd
 
 set_option exponentiation.threshold 576

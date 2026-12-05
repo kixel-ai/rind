@@ -1,5 +1,7 @@
-import Rind.Aarch64.MlKemRoutines
-import Rind.Aarch64.MlKemGeneric
+module
+public import Rind.Aarch64.MlKemRoutines
+public import Rind.Aarch64.MlKemGeneric
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.mlkem rind.spec.s2n
 
 /-!

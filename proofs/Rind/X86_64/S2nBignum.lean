@@ -1,10 +1,12 @@
-import Rind.X86_64.Funs
-import Rind.X86_64.VgCurve25519
-import Rind.Spec
-import Rind.Ed25519
-import Mathlib.Data.Nat.Size
-import Rind.Keccak
-import Rind.Nist
+module
+public import Rind.X86_64.Funs
+public import Rind.X86_64.VgCurve25519
+public import Rind.Spec
+public import Rind.Ed25519
+public import Mathlib.Data.Nat.Size
+public import Rind.Keccak
+public import Rind.Nist
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 
 /-!

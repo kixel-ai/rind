@@ -1330,8 +1330,8 @@ behind wrappers that pass their tables themselves; without it,
 `low::generic::mlkem_poly`, a port of mlkem-native's portable C, and for
 12-bit unpacking and compression `low::generic::mlkem`'s Rust, whose
 unpacking `Rind/Aarch64/MlKemGeneric.lean` proves on aarch64; its
-reordering is a no-op, since that path keeps the natural order. No proof
-covers the path without AVX2. -/
+reordering is a no-op in natural order. `Rind.X86_64.MlKemPortable` proves
+the x86_64 fallback's reduction and Montgomery conversion wrappers. -/
 
 opaque low.x86_64.mlkem_ntt.mlkem_ntt
   : low.generic.mlkem.MlkemPoly → low.x86_64.mlkem.QData → Result low.generic.mlkem.MlkemPoly
@@ -1402,12 +1402,6 @@ opaque low.generic.mlkem_poly.mlkem_basemul_k3
 opaque low.generic.mlkem_poly.mlkem_basemul_k4
   : low.generic.mlkem.MlkemPoly → Array low.generic.mlkem.MlkemPoly 4#usize →
     Array low.generic.mlkem.MlkemPoly 4#usize → Array low.generic.mlkem.MlkemMulCache 4#usize → Result low.generic.mlkem.MlkemPoly
-
-opaque low.generic.mlkem_poly.mlkem_reduce
-  : low.generic.mlkem.MlkemPoly → Result low.generic.mlkem.MlkemPoly
-
-opaque low.generic.mlkem_poly.mlkem_tomont
-  : low.generic.mlkem.MlkemPoly → Result low.generic.mlkem.MlkemPoly
 
 opaque low.generic.mlkem_poly.mlkem_tobytes
   : Array Std.U8 384#usize → low.generic.mlkem.MlkemPoly → Result (Array Std.U8 384#usize)

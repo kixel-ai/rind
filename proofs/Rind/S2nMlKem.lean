@@ -1,4 +1,6 @@
-import Rind.MlKem
+module
+public import Rind.MlKem
+@[expose] public section
 
 /-!
 # s2n-bignum's ML-KEM specs

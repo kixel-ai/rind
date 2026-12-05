@@ -1,8 +1,10 @@
-import VerifiedGarbage.Impl.MlKem.X86_64.Fn
-import VerifiedGarbage.Impl.Zeroize.X86_64
-import VerifiedGarbage.Spec.MlKem.Contract
-import VerifiedGarbage.Spec.MlKem.EncapsH
-import VerifiedGarbage.TCB.X86_64.Target
+module
+public import VerifiedGarbage.Impl.MlKem.X86_64.Fn
+public import VerifiedGarbage.Impl.Zeroize.X86_64
+public import VerifiedGarbage.Spec.MlKem.Contract
+public import VerifiedGarbage.Spec.MlKem.EncapsH
+public import VerifiedGarbage.TCB.X86_64.Target
+@[expose] public section
 
 /-!
 # The code of VG's x86_64 routines that rind states leakage axioms about
