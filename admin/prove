@@ -3352,12 +3352,13 @@ mkdir -p "../$out/assembly-axioms/"{Aarch64,X86_64}
 ../admin/assembly-wrapper-bindings --emit "../$out/assembly-axioms"
 lake env lean "../$out/assembly-axioms/generate-aarch64-axioms.lean"
 lake env lean "../$out/assembly-axioms/generate-x86_64-axioms.lean"
-# A weakened write frame, a missing byte-checked routine, and a proof of a
-# different routine must all be refused.
+# Reject a weakened write frame, missing or mismatched byte registration,
+# and an input of the wrong type named as the mutable output.
 if lake env lean ../admin/test-assembly-axioms.lean >"../$out/assembly-axioms/test.log" 2>&1 ||
     ! grep -qF 'error: untranslated machine condition:' "../$out/assembly-axioms/test.log" ||
     ! grep -qF 'no byte-checked program registered for' "../$out/assembly-axioms/test.log" ||
-    ! grep -qF 'proves a different machine execution than the byte-checked program for' "../$out/assembly-axioms/test.log"; then
+    ! grep -qF 'proves a different machine execution than the byte-checked program for' "../$out/assembly-axioms/test.log" ||
+    ! grep -qF 'mutable output blocks has a different type' "../$out/assembly-axioms/test.log"; then
     cat "../$out/assembly-axioms/test.log" >&2
     echo "admin/prove: generator did not reject all unsupported assembly proofs" >&2
     exit 1
