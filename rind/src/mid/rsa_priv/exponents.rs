@@ -319,9 +319,20 @@ fn shift_right_1(x: &mut [u64], keep: u64) {
     }
 }
 
-/// `x - y - borrow` and its borrow, for a `borrow` of zero or one, with the
-/// borrow taken from the operands' top bits (Hacker's Delight 2-13) and
-/// hidden: LLVM compiles an overflow flag to a branch on 32-bit PowerPC.
+/// `x - y - borrow` and its borrow, for a `borrow` of zero or one, hidden.
+/// A 64-bit target takes the borrow from `overflowing_sub`'s flags, as
+/// `low::posint`'s `sub_borrow` does.
+#[cfg(target_pointer_width = "64")]
+fn sub_borrow(x: u64, y: u64, borrow: u64) -> (u64, u64) {
+    let (diff, b1) = x.overflowing_sub(y);
+    let (diff, b2) = diff.overflowing_sub(borrow);
+    (diff, ct::opaque(u64::from(b1 | b2)))
+}
+
+/// `x - y - borrow` and its borrow, hidden, with the borrow taken from the
+/// operands' top bits (Hacker's Delight 2-13): LLVM compiles an overflow
+/// flag to a branch on 32-bit PowerPC.
+#[cfg(not(target_pointer_width = "64"))]
 fn sub_borrow(x: u64, y: u64, borrow: u64) -> (u64, u64) {
     let diff = x.wrapping_sub(y).wrapping_sub(borrow);
     (diff, ct::opaque(((!x & y) | (!(x ^ y) & diff)) >> 63))
