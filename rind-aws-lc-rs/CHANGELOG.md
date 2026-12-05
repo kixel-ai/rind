@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.5](https://github.com/kixel-ai/rind/compare/rind-aws-lc-rs-v1.0.4...rind-aws-lc-rs-v1.0.5) - 2026-12-05
+
+### Other
+
+- cut redundant tests, duplicated test scaffolding, and unread CI machinery ([#1552](https://github.com/kixel-ai/rind/pull/1552))
+
 ## [1.0.4](https://github.com/kixel-ai/rind/compare/rind-aws-lc-rs-v1.0.3...rind-aws-lc-rs-v1.0.4) - 2026-12-04
 
 ### Added
