@@ -1,0 +1,907 @@
+import Rind.X86_64.OprfGroup
+import Rind.Frost
+import Rind.FrostSort
+open Aeneas Aeneas.Std Result rind.spec rind.spec.frost
+open rind.x86_64.Oprf (forall₂_zip_zip)
+
+/-!
+# RFC 9591 over any group rind's FROST runs
+
+`Lawful inst S sid` is what FROST needs of the `high::frost::Group`
+implementation `inst` of the suite `sid`: its constants, and each
+operation's contract against the suite `S`, with `Rep` relating `S`'s
+elements to the implementation's and `ScRep` its scalars. The theorems here
+prove the generic protocol code against `Rind.Frost` from those contracts
+alone, so each suite's proof is its instance's.
+-/
+
+namespace rind.x86_64.Frost
+
+/-- A FROST byte buffer holds `l`: its first `len` bytes. -/
+def Holds {N : Usize} (b : high.frost.Bytes N) (l : List U8) : Prop :=
+  b.len.val ≤ N.val ∧ b.bytes.val.take b.len.val = l ∧ l.length = b.len.val
+
+/-- A FROST byte buffer holds `l` and zeros after it, as `Bytes::zeroed`
+and a copy leave it. -/
+def Padded {N : Usize} (b : high.frost.Bytes N) (l : List U8) : Prop :=
+  b.len.val = l.length ∧ b.bytes.val = l ++ List.replicate (N.val - l.length) 0#u8
+
+/-- What FROST needs of the group implementation `inst` of the suite `sid`
+against the suite `S`. -/
+structure Lawful {G Sc E H : Type} (inst : high.frost.Group G Sc E H) (S : Suite)
+    (sid : high.frost.SuiteId) where
+  /-- An implementation element represents a suite element. -/
+  Rep : S.E → E → Prop
+  /-- An implementation scalar represents a number below the order. -/
+  ScRep : Nat → Sc → Prop
+  context : Slice U8
+  context_ok : inst.CONTEXT = ok context
+  context_val : context.val = S.contextString
+  context_len : context.length ≤ 32
+  elementLen : Usize
+  elementLen_ok : inst.ELEMENT_LEN = ok elementLen
+  elementLen_le : elementLen.val ≤ 33
+  elementLen_pos : 0 < elementLen.val
+  little_ok : inst.LITTLE_ENDIAN = ok S.littleEndian
+  suite_ok : inst.suite = ok { id := sid }
+  order_gt : 2 ^ 16 < S.order
+  order_le : S.order ≤ 2 ^ 256
+  order_prime : S.order.Prime
+  order_nsmul : ∀ P : S.E, S.order • P = 0
+  generator_ne : S.generator ≠ 0
+  serialize_len : ∀ P, (S.serialize P).length = elementLen.val
+  deserialize_serialize : ∀ b P, S.deserialize b = some P → S.serialize P = b ∧ P ≠ 0
+  deserialize_of_ne : ∀ P, P ≠ 0 → S.deserialize (S.serialize P) = some P
+  outputLen : Usize
+  output_ok : inst.midhash_to_curveXmdInst.OUTPUT = ok outputLen
+  output_le : outputLen.val ≤ 64
+  hash_len : ∀ m, (S.hash m).length = outputLen.val
+  /-- A hash context has absorbed the bytes. -/
+  Absorbed : List U8 → H → Prop
+  new : inst.midhash_to_curveXmdInst.new ⦃ c => Absorbed [] c ⦄
+  update : ∀ m c (b : Slice U8), Absorbed m c → m.length + b.length ≤ 2 ^ 34 →
+    inst.midhash_to_curveXmdInst.update c b ⦃ c' => Absorbed (m ++ b.val) c' ⦄
+  finish_into : ∀ m c (buf : Std.Array U8 64#usize), Absorbed m c → m.length ≤ 2 ^ 34 →
+    inst.midhash_to_curveXmdInst.finish_into c buf ⦃ out => out.val.take outputLen.val = S.hash m ⦄
+  hash_to_scalar : ∀ (tag : Slice U8) (msg : Std.Array (Slice U8) 4#usize),
+    (tag.val = rhoTag ∨ tag.val = nonceTag) → (msg.val.map (·.val)).flatten.length ≤ 2 ^ 34 →
+    inst.hash_to_scalar tag msg ⦃ r =>
+      ∃ s, r = .Ok s ∧ ScRep (S.hashToScalar tag.val (msg.val.map (·.val)).flatten) s ⦄
+  hash_challenge : ∀ msg : Std.Array (Slice U8) 3#usize, (msg.val.map (·.val)).flatten.length ≤ 2 ^ 34 →
+    inst.hash_challenge msg ⦃ r => ∃ s, r = .Ok s ∧ ScRep (S.H2 (msg.val.map (·.val)).flatten) s ⦄
+  scRep_lt : ∀ n s, ScRep n s → n < S.order
+  is_zero : ∀ n s, ScRep n s → inst.is_zero s ⦃ b => b = decide (n = 0) ⦄
+  invert : ∀ n s, ScRep n s → n ≠ 0 → inst.invert s ⦃ t => ScRep ((n : ZMod S.order)⁻¹).val t ⦄
+  neg : ∀ n s, ScRep n s → inst.neg s ⦃ t => ScRep ((S.order - n) % S.order) t ⦄
+  mul_add : ∀ a b c sa sb sc, ScRep a sa → ScRep b sb → ScRep c sc →
+    inst.mul_add sa sb sc ⦃ t => ScRep ((a * b + c) % S.order) t ⦄
+  scalar_from_bytes : ∀ b : Std.Array U8 32#usize, inst.scalar_from_bytes b ⦃ o =>
+    match S.deserializeScalar b.val with
+    | some n => ∃ s, o = some s ∧ ScRep n s
+    | none => o = none ⦄
+  scalar_to_bytes : ∀ n s, ScRep n s → inst.scalar_to_bytes s ⦃ a => a.val = S.serializeScalar n ⦄
+  element_from_bytes : ∀ b : Slice U8, b.length = elementLen.val → inst.element_from_bytes b ⦃ o =>
+    match S.deserialize b.val with
+    | some P => ∃ e, o = some e ∧ Rep P e
+    | none => o = none ⦄
+  element_from_checked : ∀ P (b : Slice U8), b.val = S.serialize P → P ≠ 0 →
+    inst.element_from_checked b ⦃ o => ∃ e, o = some e ∧ Rep P e ⦄
+  element_to_bytes : ∀ P e, Rep P e → inst.element_to_bytes e ⦃ b => Padded b (S.serialize P) ⦄
+  mul_base : ∀ n s, ScRep n s → n ≠ 0 → inst.mul_base s ⦃ e => Rep (n • S.generator) e ⦄
+  public_mul_base_add : ∀ g P e p sg sp, Rep P e → P ≠ 0 → ScRep g sg → ScRep p sp →
+    inst.public_mul_base_add sg e sp ⦃ o =>
+      (g • S.generator + p • P = 0 → o = none) ∧
+      (g • S.generator + p • P ≠ 0 → ∃ e', o = some e' ∧ Rep (g • S.generator + p • P) e') ⦄
+  public_mul_sum : ∀ {T I : Type} (ii : core.iter.traits.collect.IntoIterator T (E × Sc) I) (t : T) (it : I),
+    ii.into_iter t = ok it → ∀ xs, rind.publicSum.Yields ii.iteratorInst.next it xs →
+    ∀ terms : List (S.E × Nat),
+      List.Forall₂ (fun (pn : S.E × Nat) (es : E × Sc) => Rep pn.1 es.1 ∧ ScRep pn.2 es.2) terms xs →
+      (∀ pn ∈ terms, pn.1 ≠ 0) →
+      inst.public_mul_sum ii t ⦃ o =>
+        (terms.foldl (fun M pn => pn.2 • pn.1 + M) 0 = 0 → o = none) ∧
+        (terms.foldl (fun M pn => pn.2 • pn.1 + M) 0 ≠ 0 →
+          ∃ e, o = some e ∧ Rep (terms.foldl (fun M pn => pn.2 • pn.1 + M) 0) e) ⦄
+
+/-! ## Byte buffers -/
+
+theorem repeat_drop (N : Usize) (k : Nat) :
+    (Std.Array.repeat N 0#u8).val.drop k = List.replicate (N.val - k) 0#u8 := by
+  rw [Array.repeat_val, List.drop_replicate]
+
+theorem padded_holds {N : Usize} {b : high.frost.Bytes N} {l : List U8} (h : Padded b l)
+    (hl : l.length ≤ N.val) : Holds b l := by
+  obtain ⟨h1, h2⟩ := h
+  refine ⟨by omega, ?_, h1.symm⟩
+  rw [h2, h1, List.take_left]
+
+theorem as_ref_spec {N : Usize} (b : high.frost.Bytes N) (l : List U8) (hb : Holds b l) :
+    high.frost.Bytes.Insts.CoreConvertAsRefSliceU8.as_ref b ⦃ s => s.val = l ⦄ := by
+  obtain ⟨hle, htake, hlen⟩ := hb
+  unfold high.frost.Bytes.Insts.CoreConvertAsRefSliceU8.as_ref
+  step as ⟨s, hs⟩
+  rw [hs, ← htake]
+  simp [List.slice, Array.val_to_slice]
+
+theorem as_mut_spec {N : Usize} (b : high.frost.Bytes N) (hb : b.len.val ≤ N.val) :
+    high.frost.Bytes.as_mut b ⦃ s back => s.length = b.len.val ∧
+      ∀ s' : Slice U8, s'.length = b.len.val →
+        (back s').len = b.len ∧ (back s').bytes.val = s'.val ++ b.bytes.val.drop b.len.val ⦄ := by
+  have hN := b.bytes.property
+  unfold high.frost.Bytes.as_mut
+  step as ⟨s, back, hs, hsl, hback⟩
+  refine ⟨hsl, fun s' hs' => ?_⟩
+  simp only [Slice.length] at hs'
+  simp only [hback]
+  rw [setSlice!_zero _ _ (by omega), hs']
+
+/-- A buffer of `len` zeros with `src` copied in. -/
+theorem zeroed_copy_padded {α : Type} (N : Usize) (src : Slice U8) (hl : src.length ≤ N.val)
+    (f : high.frost.Bytes N → α) :
+    (do
+      let out ← high.frost.Bytes.zeroed N src.len
+      let (s, back) ← high.frost.Bytes.as_mut out
+      let s1 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s src
+      ok (f (back s1))) ⦃ x => ∃ b, x = f b ∧ Padded b src.val ⦄ := by
+  unfold high.frost.Bytes.zeroed
+  simp only [bind_ok]
+  step with as_mut_spec { bytes := Std.Array.repeat N 0#u8, len := src.len }
+    (by simpa [Slice.len] using hl) as ⟨s, back, hs, hback⟩
+  have hss : s.length = src.length := by simp only [Slice.length] at hs ⊢; simp [hs, Slice.len]
+  step with core.slice.Slice.copy_from_slice.step_spec _ s src hss as ⟨s1, hs1⟩
+  rw [hs1]
+  obtain ⟨h1, h2⟩ := hback src (by simp [Slice.length, Slice.len])
+  refine ⟨_, rfl, by rw [h1]; simp [Slice.len], ?_⟩
+  rw [h2]
+  simp [Array.repeat, Slice.len]
+
+theorem array_u8_eq_spec {N : Usize} (a b : Std.Array U8 N) :
+    core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 a b ⦃ r => r ↔ a.val = b.val ⦄ := by
+  have he : core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 a b =
+      core.slice.cmp.PartialEqSlice.eq core.cmp.PartialEqU8 a.to_slice b.to_slice := by
+    simp [core.array.equality.PartialEqArray.eq, core.slice.cmp.PartialEqSlice.eq, Array.val_to_slice]
+  rw [he]
+  apply WP.spec_mono (core.slice.cmp.PartialEqSlice.eq_homo_spec _ a.to_slice b.to_slice
+    (fun x y => by simp [liftFun2]))
+  intro r hr
+  rw [hr, Slice.eq_iff, Array.val_to_slice, Array.val_to_slice]
+
+theorem padded_eq {N : Usize} {a b : high.frost.Bytes N} {l m : List U8} (ha : Padded a l) (hb : Padded b m)
+    (hlm : l.length = m.length) :
+    high.frost.Bytes.Insts.CoreCmpPartialEqBytes.eq a b ⦃ r => r = decide (l = m) ⦄ := by
+  obtain ⟨ha1, ha2⟩ := ha
+  obtain ⟨hb1, hb2⟩ := hb
+  unfold high.frost.Bytes.Insts.CoreCmpPartialEqBytes.eq
+  step with array_u8_eq_spec a.bytes b.bytes as ⟨r, hr⟩
+  have hab : a.bytes.val = b.bytes.val ↔ l = m := by
+    rw [ha2, hb2, hlm]
+    constructor
+    · exact List.append_cancel_right
+    · intro h; rw [h]
+  have hlen : a.len = b.len ↔ True := by
+    simp only [iff_true]
+    exact UScalar.eq_of_val_eq (by rw [ha1, hb1, hlm])
+  by_cases h : l = m
+  · have : r = true := by simpa [hab.mpr h] using hr
+    simp [this, h, hlen]
+  · have : r = false := by simpa [mt hab.mp h] using hr
+    simp [this, h]
+
+/-! ## Scalars -/
+
+theorem leBytesOf_succ' (k n : Nat) :
+    leBytesOf (k + 1) n = @UScalar.mk UScalarTy.U8 (BitVec.ofNat 8 n) :: leBytesOf k (n / 256) := by
+  simp only [leBytesOf, List.range_succ_eq_map, List.map_cons, List.map_map]
+  refine congrArg₂ _ (by simp) (List.map_congr_left fun i _ => ?_)
+  simp only [Function.comp, Nat.pow_succ, Nat.div_div_eq_div_mul, Nat.mul_comm]
+
+theorem leNat_leBytesOf' : ∀ k n : Nat, leNat (leBytesOf k n) = n % 256 ^ k
+  | 0, n => by simp [leBytesOf, leNat, Nat.mod_one]
+  | k + 1, n => by
+    rw [leBytesOf_succ']
+    simp only [leNat, List.map_cons, Nat.ofDigits_cons]
+    rw [show Nat.ofDigits 256 ((leBytesOf k (n / 256)).map (·.val)) = leNat (leBytesOf k (n / 256)) from rfl,
+      leNat_leBytesOf' k, pow_succ', Nat.mod_mul]
+    simp [UScalar.val, BitVec.toNat_ofNat]
+
+@[simp]
+theorem length_leBytesOf' (k n : Nat) : (leBytesOf k n).length = k := by
+  simp [leBytesOf]
+
+theorem leBytesOf_leNat' : ∀ b : List U8, leBytesOf b.length (leNat b) = b
+  | [] => rfl
+  | x :: xs => by
+    have h : leNat (x :: xs) = x.val + 256 * leNat xs := by simp [leNat, Nat.ofDigits_cons]
+    have hx : x.val < 256 := x.hBounds
+    rw [List.length_cons, leBytesOf_succ', h, show (x.val + 256 * leNat xs) / 256 = leNat xs by omega,
+      leBytesOf_leNat' xs]
+    congr 1
+    cases x with
+    | mk bv =>
+      congr 1
+      apply BitVec.eq_of_toNat_eq
+      simp only [BitVec.toNat_ofNat] at hx ⊢
+      simp only [UScalar.val] at hx ⊢
+      omega
+
+theorem leBytesOf_zero (k : Nat) : leBytesOf k 0 = List.replicate k 0#u8 := by
+  induction k with
+  | zero => rfl
+  | succ k ih => rw [leBytesOf_succ', Nat.zero_div, ih]; rfl
+
+/-- A number below `2^16` in 32 little-endian bytes. -/
+theorem leBytesOf_small (v : Nat) (hv : v < 65536) :
+    leBytesOf 32 v = leBytesOf 2 v ++ List.replicate 30 0#u8 := by
+  rw [leBytesOf_succ' 31 v, leBytesOf_succ' 30 (v / 256), leBytesOf_succ' 1 v, leBytesOf_succ' 0 (v / 256),
+    show v / 256 / 256 = 0 by omega, leBytesOf_zero]
+  rfl
+
+theorem le16 (n : U16) : (n.bv.toLEBytes.map (@UScalar.mk UScalarTy.U8)) = leBytesOf 2 n.val := by
+  have hc : n.bv.toNat = n.val := UScalar.bv_toNat n
+  rw [BitVec.toLEBytes, BitVec.toLEBytes, BitVec.toLEBytes, leBytesOf_succ', leBytesOf_succ']
+  rw [ite_eq_left (by decide : (16:Nat) > 0), ite_eq_left (by decide : (16:Nat) - 8 > 0),
+    ite_eq_right (by decide : ¬ ((16:Nat) - 8 - 8 > 0))]
+  simp only [List.map_cons, List.map_nil]
+  refine List.cons_eq_cons.mpr ⟨?_, List.cons_eq_cons.mpr ⟨?_, ?_⟩⟩
+  · congr 1
+  · congr 1
+    apply BitVec.eq_of_toNat_eq
+    show (BitVec.setWidth 8 (BitVec.setWidth (16 - 8) (n.bv >>> 8))).toNat =
+      (BitVec.ofNat 8 (n.val / 256)).toNat
+    rw [BitVec.toNat_setWidth, BitVec.toNat_setWidth, BitVec.toNat_ushiftRight, hc, BitVec.toNat_ofNat]
+    have := n.hBounds
+    simp only [Nat.shiftRight_eq_div_pow]
+    omega
+  · rfl
+
+theorem be16' (n : U16) : (n.bv.toBEBytes.map (@UScalar.mk UScalarTy.U8)) = (leBytesOf 2 n.val).reverse := by
+  rw [rind.vale.toBEBytes_eq 2 rfl, UScalar.bv_toNat]
+  generalize n.val = v
+  simp [leBytesOf, List.range_succ]
+
+variable {G Sc E H : Type} {inst : high.frost.Group G Sc E H} {S : Suite} {sid : high.frost.SuiteId}
+
+theorem scalar_len_eq : high.frost.SCALAR_LEN = 32#usize := by unfold high.frost.SCALAR_LEN; rfl
+
+theorem serializeScalar_len (S : Suite) (n : Nat) : (S.serializeScalar n).length = 32 := by
+  unfold Suite.serializeScalar; split <;> simp [leBytesOf]
+
+theorem scalarNum_serialize (S : Suite) (n : Nat) : S.scalarNum (S.serializeScalar n) = n % 2 ^ 256 := by
+  unfold Suite.scalarNum Suite.serializeScalar
+  by_cases h : S.littleEndian <;> simp [h, beNat, leNat_leBytesOf']
+
+theorem deserialize_serializeScalar (S : Suite) (n : Nat) (hn : n < S.order) (ho : S.order ≤ 2 ^ 256) :
+    S.deserializeScalar (S.serializeScalar n) = some n := by
+  unfold Suite.deserializeScalar
+  rw [scalarNum_serialize, Nat.mod_eq_of_lt (by omega), serializeScalar_len]
+  simp [hn]
+
+theorem serializeScalar_scalarNum (S : Suite) {b : List U8} (hb : b.length = 32) :
+    S.serializeScalar (S.scalarNum b) = b := by
+  unfold Suite.serializeScalar Suite.scalarNum
+  by_cases h : S.littleEndian
+  · simp only [h, ↓reduceIte]; rw [← hb, leBytesOf_leNat']
+  · simp only [h, Bool.false_eq_true, ↓reduceIte]
+    rw [beNat, ← hb, ← List.length_reverse, leBytesOf_leNat', List.reverse_reverse]
+
+theorem serialize_of_deserializeScalar {S : Suite} {b : List U8} {z : Nat} (h : S.deserializeScalar b = some z) :
+    S.serializeScalar z = b ∧ z < S.order := by
+  unfold Suite.deserializeScalar at h
+  split at h
+  · rename_i hc; cases h; exact ⟨serializeScalar_scalarNum S hc.1, hc.2⟩
+  · cases h
+
+/-- Bytes a scalar was checked from decode again. -/
+theorem from_bytes_expect (L : Lawful inst S sid) (a : Std.Array U8 32#usize) (n : Nat)
+    (ha : a.val = S.serializeScalar n) (hn : n < S.order) (msg : Str) :
+    (do let o ← inst.scalar_from_bytes a; core.option.Option.expect o msg) ⦃ s => L.ScRep n s ⦄ := by
+  have hd := deserialize_serializeScalar S n hn L.order_le
+  apply WP.spec_bind (L.scalar_from_bytes a)
+  intro o ho
+  rw [ha, hd] at ho
+  obtain ⟨s, rfl, hs⟩ := ho
+  simpa [core.option.Option.expect] using hs
+
+theorem scalar_spec (L : Lawful inst S sid) (a : Std.Array U8 32#usize) (n : Nat)
+    (ha : a.val = S.serializeScalar n) (hn : n < S.order) :
+    high.frost.scalar inst a ⦃ s => L.ScRep n s ⦄ :=
+  from_bytes_expect L a n ha hn _
+
+theorem scalar_from_u16_spec (L : Lawful inst S sid) (n : U16) :
+    high.frost.scalar_from_u16 inst n ⦃ s => L.ScRep n.val s ⦄ := by
+  have hn : n.val < 65536 := n.hBounds
+  have ho := L.order_gt
+  unfold high.frost.scalar_from_u16
+  simp only [L.little_ok, bind_ok, lift]
+  split
+  · rename_i hle
+    step with Array.index_mut_SliceIndexRangeToUsizeSlice (Std.Array.repeat 32#usize 0#u8) { «end» := 2#usize }
+      (by simp) as ⟨p, hs, hsl, hback⟩
+    obtain ⟨s, back⟩ := p
+    simp only at hs hsl hback ⊢
+    have hb := core.num.U16.to_le_bytes.step_spec n
+    simp only [lift, WP.spec_ok] at hb
+    step with core.slice.Slice.copy_from_slice.step_spec _ s (core.num.U16.to_le_bytes n).to_slice
+      (by simp [hsl, Slice.length]) as ⟨s2, hs2⟩
+    apply from_bytes_expect L _ n.val _ (by omega)
+    rw [hback, hs2, Array.val_to_slice, hb, le16, Suite.serializeScalar, ite_eq_left hle, leBytesOf_small _ hn]
+    simp [Array.repeat, List.setSlice!]
+  · rename_i hle
+    rw [scalar_len_eq]
+    step as ⟨i, hi⟩
+    step with index_mut_from_spec (Std.Array.repeat 32#usize 0#u8) i (by simp at hi ⊢; omega)
+      as ⟨p, hsl, hback⟩
+    obtain ⟨s, back⟩ := p
+    simp only at hsl hback ⊢
+    have hb := core.num.U16.to_be_bytes.step_spec n
+    simp only [lift, WP.spec_ok] at hb
+    have hi' : i.val = 30 := by simp at hi; omega
+    step with core.slice.Slice.copy_from_slice.step_spec _ s (core.num.U16.to_be_bytes n).to_slice
+      (by simp [hsl, Slice.length, hi']) as ⟨s2, hs2⟩
+    apply from_bytes_expect L _ n.val _ (by omega)
+    rw [hback s2 (by simp [Slice.length] at hs2 ⊢; simp [hs2, hi']), hs2, Array.val_to_slice, hb, be16',
+      Suite.serializeScalar, ite_eq_right hle, leBytesOf_small _ hn, hi']
+    simp [Array.repeat]
+
+theorem add_spec (L : Lawful inst S sid) (a b : Nat) (sa sb : Sc) (ha : L.ScRep a sa) (hb : L.ScRep b sb) :
+    high.frost.add inst sa sb ⦃ t => L.ScRep ((a + b) % S.order) t ⦄ := by
+  unfold high.frost.add
+  step with scalar_from_u16_spec L 1#u16 as ⟨t, ht⟩
+  step with L.mul_add a 1 b sa t sb ha ht hb as ⟨r, hr⟩
+  simpa using hr
+
+theorem mul_spec (L : Lawful inst S sid) (a b : Nat) (sa sb : Sc) (ha : L.ScRep a sa) (hb : L.ScRep b sb) :
+    high.frost.mul inst sa sb ⦃ t => L.ScRep (a * b % S.order) t ⦄ := by
+  unfold high.frost.mul
+  step with scalar_from_u16_spec L 0#u16 as ⟨t, ht⟩
+  step with L.mul_add a b 0 sa sb t ha hb ht as ⟨r, hr⟩
+  simpa using hr
+
+/-! ## Elements -/
+
+theorem serialize_inj (L : Lawful inst S sid) {P Q : S.E} (hP : P ≠ 0) (hQ : Q ≠ 0)
+    (h : S.serialize P = S.serialize Q) : P = Q := by
+  have h1 := L.deserialize_of_ne P hP
+  rw [h, L.deserialize_of_ne Q hQ] at h1
+  exact (Option.some.inj h1).symm
+
+/-- `(order - c) % order` multiplies as `-c`. -/
+theorem nsmul_neg (L : Lawful inst S sid) (c : Nat) (hc : c < S.order) (P : S.E) :
+    ((S.order - c) % S.order) • P = -(c • P) := by
+  rcases Nat.eq_zero_or_pos c with rfl | hc0
+  · simp
+  · rw [Nat.mod_eq_of_lt (by omega)]
+    apply eq_neg_of_add_eq_zero_left
+    rw [← add_nsmul, Nat.sub_add_cancel hc.le, L.order_nsmul]
+
+theorem element_spec (L : Lawful inst S sid) (P : S.E) (bytes : Slice U8) (hb : bytes.val = S.serialize P)
+    (hP : P ≠ 0) :
+    high.frost.element inst bytes ⦃ e => L.Rep P e ⦄ := by
+  unfold high.frost.element
+  step with L.element_from_checked P bytes hb hP as ⟨o, e, ho, he⟩
+  subst ho
+  simpa [core.option.Option.expect] using he
+
+/-- `DeserializeElement`, refusing a wrong length, into a buffer of the
+encoding. -/
+theorem decode_element_spec (L : Lawful inst S sid) (bytes : Slice U8) :
+    high.frost.decode_element inst bytes ⦃ r =>
+      if bytes.length = L.elementLen.val then
+        match S.deserialize bytes.val with
+        | some P => ∃ b, r = .Ok b ∧ Padded b (S.serialize P) ∧ P ≠ 0
+        | none => r = .Err (.KeyRejected .NotOnCurve)
+      else r = .Err (.KeyRejected .WrongLength) ⦄ := by
+  have hle := L.elementLen_le
+  unfold high.frost.decode_element
+  simp only [L.elementLen_ok, bind_ok]
+  by_cases hl : bytes.length = L.elementLen.val
+  · have hne : (bytes.len != L.elementLen) = false := by
+      simp only [bne_eq_false_iff_eq]; exact UScalar.eq_of_val_eq (by simpa [Slice.len_val] using hl)
+    simp only [hne, Bool.false_eq_true, ↓reduceIte, hl]
+    step with L.element_from_bytes bytes hl as ⟨o, ho⟩
+    cases hd : S.deserialize bytes.val with
+    | some P =>
+      rw [hd] at ho; obtain ⟨e, rfl, he⟩ := ho
+      obtain ⟨hs, hP⟩ := L.deserialize_serialize _ _ hd
+      simp only
+      have hz := zeroed_copy_padded 33#usize bytes (by have := hl; simp [Slice.length] at this ⊢; omega)
+        (core.result.Result.Ok : high.frost.Bytes 33#usize → core.result.Result (high.frost.Bytes 33#usize) error.Error)
+      apply WP.spec_mono hz
+      rintro x ⟨b, rfl, hb⟩
+      exact ⟨b, rfl, by rw [hs]; exact hb, hP⟩
+    | none =>
+      rw [hd] at ho; subst ho
+      simp [error.Error.Insts.CoreConvertFromKeyFormatError.from]
+  · have hne : (bytes.len != L.elementLen) = true := by
+      simp only [bne_iff_ne, ne_eq]; intro h; apply hl; rw [← Slice.len_val, h]
+    simp [hne, hl, core.convert.IntoFrom.into, error.Error.Insts.CoreConvertFromKeyFormatError.from]
+
+/-! ## Hashes -/
+
+theorem hasher_spec (L : Lawful inst S sid) (tag : Slice U8) (ht : tag.length ≤ 3) :
+    high.frost.hasher inst tag ⦃ h => L.Absorbed (S.contextString ++ tag.val) h ⦄ := by
+  have hc := L.context_len
+  unfold high.frost.hasher
+  step with (Lawful.new L) as ⟨h0, h0a⟩
+  simp only [L.context_ok, bind_ok]
+  step with L.update [] h0 L.context h0a (by simp only [Slice.length, List.length_nil] at hc ⊢; omega)
+    as ⟨h1, h1a⟩
+  step with L.update _ h1 tag h1a (by simp only [Slice.length, List.nil_append] at hc ht ⊢; omega)
+    as ⟨h2, h2a⟩
+  simpa [L.context_val] using h2a
+
+theorem digest_spec (L : Lawful inst S sid) (h : H) (m : List U8) (ha : L.Absorbed m h) (hm : m.length ≤ 2 ^ 34) :
+    high.frost.digest inst h ⦃ d => Padded d (S.hash m) ⦄ := by
+  have hol := L.output_le
+  have hhl := L.hash_len m
+  unfold high.frost.digest
+  step with L.finish_into m h _ ha hm as ⟨out1, ho⟩
+  simp only [L.output_ok, bind_ok]
+  unfold high.frost.Bytes.zeroed
+  simp only [bind_ok]
+  step with as_mut_spec { bytes := Std.Array.repeat 64#usize 0#u8, len := L.outputLen } (by simp; omega)
+    as ⟨s, back, hs, hback⟩
+  step as ⟨s1, hs1, hs1l⟩
+  step with core.slice.Slice.copy_from_slice.step_spec _ s s1 (by rw [hs, hs1l]) as ⟨s2, hs2⟩
+  rw [hs2]
+  have hv : s1.val = S.hash m := by
+    rw [hs1, ← ho]; simp [List.slice, Array.val_to_slice]
+  obtain ⟨h1, h2⟩ := hback s1 (by rw [hs1l])
+  refine ⟨by rw [h1, hhl], ?_⟩
+  rw [h2, hv, hhl, show (Std.Array.repeat 64#usize 0#u8).val = List.replicate 64 0#u8 from rfl,
+    List.drop_replicate]
+  rfl
+
+/-- `H2(R || PK || message)`. -/
+theorem challenge_spec (L : Lawful inst S sid) (R P : S.E) (gc : high.frost.Bytes 33#usize)
+    (hgc : Padded gc (S.serialize R)) (pk : high.frost.PublicKey) (hpk : Padded pk.bytes (S.serialize P))
+    (msg : Slice U8) (hm : msg.length ≤ 2 ^ 33) :
+    high.frost.challenge inst gc pk msg ⦃ r => ∃ c, r = .Ok c ∧ L.ScRep (S.challenge R P msg.val) c ⦄ := by
+  have hle := L.elementLen_le
+  have hR := L.serialize_len R
+  have hP := L.serialize_len P
+  unfold high.frost.challenge high.frost.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref
+  step with as_ref_spec gc _ (padded_holds hgc (by simp; omega)) as ⟨s, hs⟩
+  step with as_ref_spec pk.bytes _ (padded_holds hpk (by simp; omega)) as ⟨s1, hs1⟩
+  step with L.hash_challenge (Std.Array.make 3#usize [s, s1, msg])
+    (by simp [hs, hs1, Slice.length] at hm ⊢; omega) as ⟨r, c, hr, hc⟩
+  refine ⟨c, hr, ?_⟩
+  simpa [hs, hs1, Suite.challenge] using hc
+
+/-- `z * G - c * public == r`. -/
+theorem check_equation_spec (L : Lawful inst S sid) (z c : Nat) (sz sc : Sc) (hz : L.ScRep z sz)
+    (hc : L.ScRep c sc) (P R : S.E) (eP eR : E) (hP : L.Rep P eP) (hP0 : P ≠ 0) (hR : L.Rep R eR)
+    (hR0 : R ≠ 0) :
+    high.frost.check_equation inst sz eP sc eR ⦃ r =>
+      (z • S.generator = R + c • P → r = .Ok ()) ∧ (z • S.generator ≠ R + c • P → r = .Err .BadSignature) ⦄ := by
+  have hco := L.scRep_lt c sc hc
+  unfold high.frost.check_equation
+  step with L.neg c sc hc as ⟨t, ht⟩
+  step with L.public_mul_base_add z P eP _ sz t hP hP0 hz ht as ⟨o, ho1, ho2⟩
+  rw [nsmul_neg L c hco] at ho1 ho2
+  have hiff : z • S.generator = R + c • P ↔ z • S.generator + -(c • P) = R := by
+    constructor
+    · intro h; rw [h]; abel
+    · intro h; rw [← h]; abel
+  by_cases h0 : z • S.generator + -(c • P) = 0
+  · rw [ho1 h0]
+    have : ¬ z • S.generator = R + c • P := by rw [hiff, h0]; exact fun h => hR0 h.symm
+    simp [this, core.option.Option.ok_or, core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+  · obtain ⟨e', rfl, he'⟩ := ho2 h0
+    simp only [core.option.Option.ok_or, core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+    step with L.element_to_bytes _ e' he' as ⟨b, hb⟩
+    step with L.element_to_bytes R eR hR as ⟨b1, hb1⟩
+    step with padded_eq hb hb1 (by rw [L.serialize_len, L.serialize_len]) as ⟨r, hr⟩
+    subst hr
+    have hd : S.serialize (z • S.generator + -(c • P)) = S.serialize R ↔ z • S.generator = R + c • P := by
+      rw [hiff]
+      exact ⟨serialize_inj L h0 hR0, fun h => by rw [h]⟩
+    by_cases he : z • S.generator = R + c • P
+    · simp [he]
+    · simp [he, mt hd.mp he]
+
+/-! ## Verification -/
+
+/-- `<&[T; N]>::try_from(&[T])`. -/
+theorem try_from_shared_spec' {T : Type} (N : Usize) (s : Slice T) :
+    core.array.TryFromSharedArraySlice.try_from N s ⦃ r =>
+      if s.length = N.val then ∃ a, r = .Ok a ∧ a.val = s.val else ∃ e, r = .Err e ⦄ := by
+  unfold core.array.TryFromSharedArraySlice.try_from
+  have hl : s.len = N ↔ s.length = N.val := by
+    rw [← Slice.len_val]
+    exact ⟨fun h => by rw [h], fun h => UScalar.eq_of_val_eq h⟩
+  by_cases h : s.len = N
+  · simp [h, hl.mp h]
+  · simp [h, mt hl.mpr h]
+
+/-- The bytes of a signature `(R, z)` that verifies `msg` under `P`. -/
+def SigOk (S : Suite) (msg sig : List U8) (P : S.E) : Prop :=
+  ∃ R z, sig = S.signature R z ∧ R ≠ 0 ∧ z < S.order ∧ S.verify msg R z P
+
+theorem sigOk_decode (L : Lawful inst S sid) {msg sig : List U8} {P : S.E} (h : SigOk S msg sig P) :
+    ∃ R z, sig.length = L.elementLen.val + 32 ∧ S.deserialize (sig.take L.elementLen.val) = some R ∧
+      S.deserializeScalar (sig.drop L.elementLen.val) = some z ∧ S.verify msg R z P := by
+  obtain ⟨R, z, rfl, hR, hz, hv⟩ := h
+  have hl := L.serialize_len R
+  refine ⟨R, z, by simp [Suite.signature, hl, serializeScalar_len], ?_, ?_, hv⟩
+  · rw [Suite.signature, ← hl, List.take_left]; exact L.deserialize_of_ne R hR
+  · rw [Suite.signature, ← hl, List.drop_left]; exact deserialize_serializeScalar S z hz L.order_le
+
+theorem deserializeScalar_lt {S : Suite} {b : List U8} {z : Nat} (h : S.deserializeScalar b = some z) :
+    z < S.order := by
+  unfold Suite.deserializeScalar at h
+  split at h
+  · rename_i hc; cases h; exact hc.2
+  · cases h
+
+/-- Appendix B's `prime_order_verify` of a signature's bytes. -/
+theorem verify_prime_order_spec (L : Lawful inst S sid) (P : S.E) (pk : high.frost.PublicKey)
+    (hpk : Padded pk.bytes (S.serialize P)) (hP : P ≠ 0) (msg sig : Slice U8) (hm : msg.length ≤ 2 ^ 33) :
+    high.frost.PublicKey.verify_prime_order inst pk msg sig ⦃ r =>
+      (SigOk S msg.val sig.val P → r = .Ok ()) ∧ (¬ SigOk S msg.val sig.val P → r = .Err .BadSignature) ⦄ := by
+  have hle := L.elementLen_le
+  have hPl := L.serialize_len P
+  unfold high.frost.PublicKey.verify_prime_order
+  simp only [L.elementLen_ok, bind_ok, core.slice.Slice.split_at_checked]
+  by_cases hl1 : L.elementLen.val ≤ sig.length
+  · simp only [hl1, ↓reduceIte, core.option.Option.ok_or, bind_ok, core.result.Result.Insts.CoreOpsTry.branch]
+    step with try_from_shared_spec' 32#usize _ as ⟨r2, hr2⟩
+    by_cases hl2 : sig.length = L.elementLen.val + 32
+    · rw [ite_eq_left (by simp [Slice.length] at hl2 ⊢; omega)] at hr2
+      obtain ⟨a, rfl, ha⟩ := hr2
+      simp only [core.result.Result.map_err, bind_ok]
+      step with L.element_from_bytes (Slice.from (sig.val.take L.elementLen.val)
+        (by have := sig.property; simp only [List.length_take]; omega)) (by simp [Slice.length] at hl1 ⊢; omega)
+        as ⟨o1, ho1⟩
+      simp only [Slice.from_val] at ho1 ha
+      cases hd : S.deserialize (sig.val.take L.elementLen.val) with
+      | none =>
+        rw [hd] at ho1; subst ho1
+        simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+        intro h
+        obtain ⟨R, z, _, hR, _⟩ := sigOk_decode L h
+        rw [hd] at hR; cases hR
+      | some R =>
+        rw [hd] at ho1; obtain ⟨e, rfl, he⟩ := ho1
+        obtain ⟨hRs, hR0⟩ := L.deserialize_serialize _ _ hd
+        simp only [bind_ok]
+        step with L.scalar_from_bytes a as ⟨o2, ho2⟩
+        rw [ha] at ho2
+        cases hdz : S.deserializeScalar (sig.val.drop L.elementLen.val) with
+        | none =>
+          rw [hdz] at ho2; subst ho2
+          simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+          intro h
+          obtain ⟨R, z, _, _, hz, _⟩ := sigOk_decode L h
+          rw [hdz] at hz; cases hz
+        | some z =>
+          rw [hdz] at ho2; obtain ⟨sz, rfl, hsz⟩ := ho2
+          simp only [bind_ok]
+          step with L.element_to_bytes R e he as ⟨b, hb⟩
+          step with challenge_spec L R P b hb pk hpk msg hm as ⟨r6, c, hr6, hc⟩
+          subst hr6
+          simp only [bind_ok]
+          unfold high.frost.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref
+          step with as_ref_spec pk.bytes _ (padded_holds hpk (by simp; omega)) as ⟨s, hs⟩
+          step with element_spec L P s hs hP as ⟨t, ht⟩
+          step with check_equation_spec L z _ sz c hsz hc P R t e ht hP he hR0 as ⟨r, hr1, hr2⟩
+          have hiff : SigOk S msg.val sig.val P ↔ z • S.generator = R + S.challenge R P msg.val • P := by
+            constructor
+            · intro h
+              obtain ⟨R', z', _, hR', hz', hv⟩ := sigOk_decode L h
+              rw [hd] at hR'; rw [hdz] at hz'
+              cases hR'; cases hz'
+              exact hv
+            · intro h
+              refine ⟨R, z, ?_, hR0, deserializeScalar_lt hdz, h⟩
+              have hzs := (serialize_of_deserializeScalar hdz).1
+              rw [Suite.signature, hRs, hzs, List.take_append_drop]
+          exact ⟨fun h => hr1 (hiff.mp h), fun h => hr2 (mt hiff.mpr h)⟩
+    · rw [ite_eq_right (by simp [Slice.length] at hl2 ⊢; omega)] at hr2
+      obtain ⟨err, rfl⟩ := hr2
+      simp [core.result.Result.map_err, high.frost.PublicKey.verify_prime_order.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromSliceErrorError.call_once,
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+      intro h
+      obtain ⟨R, z, hl, _⟩ := sigOk_decode L h
+      exact absurd hl hl2
+  · simp only [hl1, ↓reduceIte, core.option.Option.ok_or, bind_ok]
+    simp [core.result.Result.Insts.CoreOpsTry.branch, core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+    intro h
+    obtain ⟨R, z, hl, _⟩ := sigOk_decode L h
+    simp [Slice.length] at hl1; omega
+
+/-! ## Keys and the VSS commitment -/
+
+/-- `pk` is the group public key `P`. -/
+def PkRep (S : Suite) (sid : high.frost.SuiteId) (P : S.E) (pk : high.frost.PublicKey) : Prop :=
+  pk.suite = sid ∧ Padded pk.bytes (S.serialize P) ∧ P ≠ 0
+
+/-- `id` is the identifier `i`, from 1 to the order less one. -/
+def IdRep (S : Suite) (sid : high.frost.SuiteId) (i : Nat) (id : high.frost.Identifier) : Prop :=
+  id.suite = sid ∧ id.bytes.val = S.serializeScalar i ∧ 0 < i ∧ i < S.order
+
+/-- `v` is the VSS commitment `Cs`: 2 to `2^16 - 1` elements, none the
+identity, the first the group public key. -/
+def VssRep (S : Suite) (sid : high.frost.SuiteId) (Cs : List S.E) (v : high.frost.VssCommitment) : Prop :=
+  v.suite = sid ∧ v.bytes.val = (Cs.map S.serialize).flatten ∧ (∀ C ∈ Cs, C ≠ 0) ∧
+    2 ≤ Cs.length ∧ Cs.length < 2 ^ 16 ∧ v.min_signers.val = Cs.length ∧ PkRep S sid (Cs.headD 0) v.public_key
+
+theorem flatten_serialize_length (L : Lawful inst S sid) (Cs : List S.E) :
+    (Cs.map S.serialize).flatten.length = Cs.length * L.elementLen.val := by
+  induction Cs with
+  | nil => simp
+  | cons C Cs ih => simp [L.serialize_len, Nat.succ_mul] at ih ⊢; omega
+
+theorem from_checked_spec (L : Lawful inst S sid) (Cs : List S.E) (bytes : alloc.vec.Vec U8)
+    (hb : bytes.val = (Cs.map S.serialize).flatten) (hCs : ∀ C ∈ Cs, C ≠ 0) (hl : 2 ≤ Cs.length)
+    (hl2 : Cs.length < 2 ^ 16) (m : U16) (hm : m.val = Cs.length) :
+    high.frost.VssCommitment.from_checked inst bytes m ⦃ v => VssRep S sid Cs v ⦄ := by
+  have hle := L.elementLen_le
+  obtain ⟨C0, Cr, rfl⟩ : ∃ C0 Cr, Cs = C0 :: Cr := ⟨Cs.head (by rintro rfl; simp at hl), Cs.tail, by simp⟩
+  have hC0 := L.serialize_len C0
+  have hbl : L.elementLen.val ≤ (alloc.vec.Vec.deref bytes).length := by
+    simp [alloc.vec.Vec.deref, Slice.length, hb, hC0]
+  unfold high.frost.VssCommitment.from_checked high.frost.Bytes.zeroed
+  simp only [L.elementLen_ok, bind_ok, core.slice.Slice.split_at_checked, hbl, ↓reduceIte,
+    core.option.Option.expect, ofOption]
+  step with as_mut_spec { bytes := Std.Array.repeat 33#usize 0#u8, len := L.elementLen } (by simp; omega)
+    as ⟨s1, back, hs1, hback⟩
+  have htake : (bytes.val.take L.elementLen.val) = S.serialize C0 := by
+    rw [hb, List.map_cons, List.flatten_cons, ← hC0, List.take_left]
+  step with core.slice.Slice.copy_from_slice.step_spec _ s1
+    (Slice.from ((alloc.vec.Vec.deref bytes).val.take L.elementLen.val)
+      (by have := (alloc.vec.Vec.deref bytes).property; simp only [List.length_take]; omega))
+    (by simp [hs1, Slice.length] at hbl ⊢; omega) as ⟨s2, hs2⟩
+  simp only [L.suite_ok, bind_ok, WP.spec_ok]
+  obtain ⟨h1, h2⟩ := hback s2 (by rw [hs2]; simp [Slice.length] at hbl ⊢; omega)
+  simp only [VssRep, PkRep, List.headD_cons]
+  refine ⟨trivial, hb, hCs, hl, hl2, hm, trivial, ⟨by rw [h1, hC0], ?_⟩, hCs C0 (by simp)⟩
+  rw [h2, hs2]
+  simp only [Slice.from_val, alloc.vec.Vec.deref]
+  rw [htake, hC0, repeat_drop]
+
+theorem forall₂_take_succ {α β : Type _} {R : α → β → Prop} {l : List α} {xs : List β} {j : Nat}
+    (h : List.Forall₂ R (l.take j) xs) (hj : j < l.length) {y : β} (hy : R l[j] y) :
+    List.Forall₂ R (l.take (j + 1)) (xs ++ [y]) := by
+  rw [List.take_add_one, List.getElem?_eq_getElem hj]
+  exact List.rel_append h (by simpa using hy)
+
+theorem foldl_sum {α A : Type _} [AddCommMonoid A] (f : α → A) : ∀ (l : List α) (M : A),
+    l.foldl (fun M pn => f pn + M) M = M + (l.map f).sum
+  | [], M => by simp
+  | x :: xs, M => by
+    rw [List.foldl_cons, foldl_sum f xs, List.map_cons, List.sum_cons]
+    abel
+
+/-- The powers `x^j` of the public share's sum. -/
+def powers (S : Suite) (x n : Nat) : List Nat := (List.range n).map fun j => x ^ j % S.order
+
+theorem publicShare_eq (S : Suite) (Cs : List S.E) (x : Nat) :
+    (Cs.zip (powers S x Cs.length)).foldl (fun M pn => pn.2 • pn.1 + M) 0 = S.publicShare Cs x := by
+  have hm : (Cs.zip (powers S x Cs.length)).map (fun pn => (pn.2 • pn.1 : S.E)) =
+      Cs.mapIdx fun j C => (x ^ j % S.order) • C := by
+    apply List.ext_getElem (by simp [powers])
+    intro j h1 h2
+    simp [powers]
+  rw [foldl_sum (fun pn : S.E × Nat => pn.2 • pn.1), hm, zero_add, Suite.publicShare]
+
+theorem flatten_drop (S : Suite) (Cs : List S.E) (j : Nat) (hj : j < Cs.length) :
+    ((Cs.drop j).map S.serialize).flatten =
+      S.serialize Cs[j] ++ ((Cs.drop (j + 1)).map S.serialize).flatten := by
+  rw [List.drop_eq_getElem_cons hj, List.map_cons, List.flatten_cons]
+
+/-- The public share loop's state after the first `j` coefficients. -/
+def ShareInv (L : Lawful inst S sid) (Cs : List S.E) (x : Nat) :
+    Sc × alloc.vec.Vec E × alloc.vec.Vec Sc × Slice U8 → Prop
+  | (power, points, pows, rest) => ∃ j ≤ Cs.length, rest.val = ((Cs.drop j).map S.serialize).flatten ∧
+      L.ScRep (x ^ j % S.order) power ∧ List.Forall₂ L.Rep (Cs.take j) points.val ∧
+      List.Forall₂ L.ScRep (powers S x j) pows.val
+
+theorem public_share_loop_spec (L : Lawful inst S sid) (Cs : List S.E) (hCs : ∀ C ∈ Cs, C ≠ 0)
+    (hl : Cs.length < 2 ^ 16) (x : Nat) (sx : Sc) (hx : L.ScRep x sx)
+    (power : Sc) (points : alloc.vec.Vec E) (pows : alloc.vec.Vec Sc) (rest : Slice U8)
+    (hinv : ShareInv L Cs x (power, points, pows, rest)) :
+    high.frost.VssCommitment.public_share_loop inst sx power points pows rest ⦃ r =>
+      List.Forall₂ L.Rep Cs r.1.val ∧ List.Forall₂ L.ScRep (powers S x Cs.length) r.2.val ⦄ := by
+  have hn0 := L.elementLen_pos
+  unfold high.frost.VssCommitment.public_share_loop
+  apply loop.spec_decr_nat (fun st => st.2.2.2.length) (ShareInv L Cs x)
+  · rintro ⟨power, points, pows, rest⟩ ⟨j, hj, hrest, hp, hpts, hpws⟩
+    unfold high.frost.VssCommitment.public_share_loop.body
+    simp only [L.elementLen_ok, bind_ok, core.slice.Slice.split_at_checked]
+    by_cases hlt : j < Cs.length
+    · have hrj := flatten_drop S Cs j hlt
+      have hsl := L.serialize_len Cs[j]
+      have hrl : L.elementLen.val ≤ rest.length := by
+        simp only [Slice.length, hrest, hrj, List.length_append, hsl]; omega
+      simp only [hrl, ↓reduceIte]
+      step with mul_spec L _ _ power sx hp hx as ⟨next, hnext⟩
+      have hcoef : (Slice.from (rest.val.take L.elementLen.val)
+          (by have := rest.property; simp only [List.length_take]; omega)).val = S.serialize Cs[j] := by
+        simp only [Slice.from_val, hrest, hrj, ← hsl, List.take_left]
+      step with element_spec L Cs[j] _ hcoef (hCs _ (List.getElem_mem hlt)) as ⟨t, ht⟩
+      have hptl : points.val.length = j := by rw [← hpts.length_eq]; simp; omega
+      have hpwl : pows.val.length = j := by rw [← hpws.length_eq]; simp [powers]
+      step with alloc.vec.Vec.push_spec points t (by rw [hptl]; scalar_tac) as ⟨points1, hp1⟩
+      step with alloc.vec.Vec.push_spec pows power (by rw [hpwl]; scalar_tac) as ⟨pows1, hpw1⟩
+      refine ⟨⟨j + 1, hlt, ?_, ?_, ?_, ?_⟩, ?_⟩
+      · simp only [Slice.from_val, hrest, hrj, ← hsl, List.drop_left]
+      · rw [Nat.mod_mul_mod, ← pow_succ] at hnext; exact hnext
+      · rw [hp1]; exact forall₂_take_succ hpts hlt ht
+      · rw [hpw1, powers, List.range_succ, List.map_append]; exact List.rel_append hpws (by simpa using hp)
+      · simp only [Slice.length, Slice.from_val, List.length_drop] at hrl ⊢; omega
+    · have hjl : j = Cs.length := by omega
+      subst hjl
+      have hrl : ¬ L.elementLen.val ≤ rest.length := by
+        simp only [Slice.length, hrest, List.drop_length, List.map_nil, List.flatten_nil, List.length_nil]; omega
+      simp only [hrl, ↓reduceIte, bind_ok, WP.spec_ok]
+      rw [List.take_length] at hpts
+      exact ⟨hpts, hpws⟩
+  · exact hinv
+
+/-- `S_i'`, the public key share of `identifier` that the commitment gives,
+or `None` at the identity. -/
+theorem public_share_spec (L : Lawful inst S sid) (Cs : List S.E) (v : high.frost.VssCommitment)
+    (hv : VssRep S sid Cs v) (i : Nat) (id : high.frost.Identifier) (hid : IdRep S sid i id) :
+    high.frost.VssCommitment.public_share inst v id ⦃ o =>
+      (S.publicShare Cs i = 0 → o = none) ∧
+      (S.publicShare Cs i ≠ 0 → ∃ e, o = some e ∧ L.Rep (S.publicShare Cs i) e) ⦄ := by
+  obtain ⟨-, hb, hCs, hl, hl2, hm, -⟩ := hv
+  obtain ⟨-, hidb, -, hio⟩ := hid
+  unfold high.frost.VssCommitment.public_share high.frost.Identifier.scalar
+  step with scalar_spec L id.bytes i hidb hio as ⟨sx, hx⟩
+  step with scalar_from_u16_spec L 1#u16 as ⟨power, hp⟩
+  simp only [lift, bind_ok, alloc.vec.Vec.deref]
+  step with public_share_loop_spec L Cs hCs hl2 i sx hx power
+    (alloc.vec.Vec.with_capacity E (core.convert.num.FromUsizeU16.from v.min_signers))
+    (alloc.vec.Vec.with_capacity Sc (core.convert.num.FromUsizeU16.from v.min_signers))
+    (Slice.from v.bytes.val v.bytes.property)
+    ⟨0, by omega, by simp [hb], by simpa [Nat.mod_eq_of_lt (show 1 < S.order by have := L.order_gt; omega)] using hp,
+      by simp [alloc.vec.Vec.with_capacity], by simp [powers, alloc.vec.Vec.with_capacity]⟩ as ⟨points1, pows1, hpts, hpws⟩
+  simp only [core.slice.Slice.iter, core.iter.traits.iterator.Iterator.zip.trait_default,
+    core.iter.traits.iterator.Iterator.zip.default,
+    SharedAVec.Insts.CoreIterTraitsCollectIntoIteratorSharedATIter.into_iter, alloc.vec.Vec.deref, bind_ok]
+  have hlen : points1.val.length = pows1.val.length := by
+    rw [← hpts.length_eq, ← hpws.length_eq]; simp [powers]
+  have hy : publicSum.Yields (core.iter.adapters.zip.Zip.Insts.CoreIterTraitsIteratorIteratorPair.next
+      (core.iter.traits.iterator.IteratorSliceIter E) (core.iter.traits.iterator.IteratorSliceIter Sc))
+      ⟨⟨Slice.from points1.val points1.property, 0⟩, ⟨Slice.from pows1.val pows1.property, 0⟩⟩
+      (points1.val.zip pows1.val) := by
+    simpa using rind.yields_zip_slice (Slice.from points1.val points1.property)
+      (Slice.from pows1.val pows1.property) (by simpa using hlen) 0
+  step with L.public_mul_sum (core.iter.traits.collect.IntoIterator.Blanket
+    (core.iter.adapters.zip.Zip.Insts.CoreIterTraitsIteratorIteratorPair
+      (core.iter.traits.iterator.IteratorSliceIter E) (core.iter.traits.iterator.IteratorSliceIter Sc)))
+    _ _ rfl _ hy (Cs.zip (powers S i Cs.length)) (forall₂_zip_zip hpts hpws)
+    (fun pn hpn => hCs _ (List.of_mem_zip hpn).1) as ⟨o, ho1, ho2⟩
+  rw [publicShare_eq] at ho1 ho2
+  exact ⟨ho1, ho2⟩
+
+theorem contains_usize (lo hi x : Usize) :
+    core.ops.range.RangeInclusive.contains core.cmp.PartialOrdUsize core.cmp.PartialOrdUsize
+      core.cmp.PartialOrdUsize ⟨lo, hi, false⟩ x = ok (decide (lo.val ≤ x.val ∧ x.val ≤ hi.val)) := by
+  by_cases h1 : lo.val ≤ x.val <;>
+    simp [core.ops.range.RangeInclusive.contains, core.cmp.impls.PartialOrdUsize.le, h1]
+
+/-- The `k`th of a concatenation of encodings. -/
+theorem chunk_flatten (L : Lawful inst S sid) : ∀ (Cs : List S.E) (k : Nat) (_ : k < Cs.length),
+    ((Cs.map S.serialize).flatten.drop (k * L.elementLen.val)).take L.elementLen.val = S.serialize Cs[k]
+  | [], _, h => by simp at h
+  | C :: Cs, 0, _ => by simp [← L.serialize_len C]
+  | C :: Cs, k + 1, h => by
+    have hC := L.serialize_len C
+    rw [List.map_cons, List.flatten_cons, Nat.succ_mul, Nat.add_comm, ← List.drop_drop, ← hC, List.drop_left, hC,
+      chunk_flatten L Cs k (by simp at h; omega)]
+    rfl
+
+/-- Bytes that encode a VSS commitment: 2 to `2^16 - 1` elements, none the
+identity. -/
+def VssOk (S : Suite) (bytes : List U8) : Prop :=
+  ∃ Cs : List S.E, bytes = (Cs.map S.serialize).flatten ∧ (∀ C ∈ Cs, C ≠ 0) ∧ 2 ≤ Cs.length ∧ Cs.length < 2 ^ 16
+
+/-- The load loop's state after the first `k` coefficients. -/
+def LoadInv (L : Lawful inst S sid) (bytes : Slice U8) (count : Nat) (rest : Slice U8) : Prop :=
+  ∃ k ≤ count, rest.val = bytes.val.drop (k * L.elementLen.val) ∧ ∃ Ps : List S.E, Ps.length = k ∧
+    (∀ P ∈ Ps, P ≠ 0) ∧ bytes.val.take (k * L.elementLen.val) = (Ps.map S.serialize).flatten
+
+theorem vssOk_length (L : Lawful inst S sid) {bytes : List U8} {count : Nat}
+    (hc : bytes.length = count * L.elementLen.val) {Cs : List S.E} (hb : bytes = (Cs.map S.serialize).flatten) :
+    Cs.length = count := by
+  have hn0 := L.elementLen_pos
+  rw [hb, flatten_serialize_length L] at hc
+  exact Nat.eq_of_mul_eq_mul_right hn0 hc
+
+theorem load_loop_spec (L : Lawful inst S sid) (bytes : Slice U8) (count : Usize)
+    (hc : bytes.length = count.val * L.elementLen.val) (h2 : 2 ≤ count.val) (h16 : count.val < 2 ^ 16)
+    (rest : Slice U8) (hinv : LoadInv L bytes count.val rest) :
+    high.frost.VssCommitment.load_loop inst L.elementLen bytes count rest ⦃ r =>
+      (VssOk S bytes.val → ∃ v Cs, r = .Ok v ∧ VssRep S sid Cs v ∧ v.bytes.val = bytes.val) ∧
+      (¬ VssOk S bytes.val → ∃ e, r = .Err e) ⦄ := by
+  have hn0 := L.elementLen_pos
+  unfold high.frost.VssCommitment.load_loop
+  apply loop.spec_decr_nat (fun rest => rest.length) (LoadInv L bytes count.val)
+  · rintro rest ⟨k, hk, hrest, Ps, hPl, hPs, hPb⟩
+    unfold high.frost.VssCommitment.load_loop.body
+    simp only [core.slice.Slice.split_at_checked]
+    by_cases hlt : k < count.val
+    · have hrl : L.elementLen.val ≤ rest.length := by
+        simp only [Slice.length, hrest, List.length_drop] at hc ⊢
+        rw [hc, show count.val * L.elementLen.val - k * L.elementLen.val = (count.val - k) * L.elementLen.val by
+          rw [Nat.sub_mul]]
+        exact Nat.le_mul_of_pos_left _ (by omega)
+      simp only [hrl, ↓reduceIte, bind_ok]
+      step with decode_element_spec L _ as ⟨r, hr⟩
+      have hel : (Slice.from (rest.val.take L.elementLen.val)
+          (by have := rest.property; simp only [List.length_take]; omega)).length = L.elementLen.val := by
+        simp [Slice.length]; omega
+      rw [ite_eq_left hel] at hr
+      simp only [Slice.from_val, hrest] at hr
+      cases hd : S.deserialize ((bytes.val.drop (k * L.elementLen.val)).take L.elementLen.val) with
+      | some P =>
+        rw [hd] at hr; obtain ⟨b, rfl, -, hP0⟩ := hr
+        obtain ⟨hs, -⟩ := L.deserialize_serialize _ _ hd
+        simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, WP.spec_ok]
+        refine ⟨⟨k + 1, hlt, ?_, Ps ++ [P], by simp [hPl], ?_, ?_⟩, ?_⟩
+        · simp only [Slice.from_val, hrest, List.drop_drop]; congr 1; ring
+        · intro Q hQ; rcases List.mem_append.mp hQ with h | h
+          · exact hPs Q h
+          · simp at h; rw [h]; exact hP0
+        · rw [Nat.succ_mul, List.take_add, hPb, List.map_append, List.flatten_append, ← hs]; simp
+        · simp only [Slice.length, Slice.from_val, List.length_drop] at hrl ⊢; omega
+      | none =>
+        rw [hd] at hr; subst hr
+        simp [core.result.Result.Insts.CoreOpsTry.branch,
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+        rintro ⟨Cs, hb, hCs, -, -⟩
+        have hCl := vssOk_length L hc hb
+        rw [hb, chunk_flatten L Cs k (by omega), L.deserialize_of_ne _ (hCs _ (List.getElem_mem _))] at hd
+        cases hd
+    · have hkc : k = count.val := by omega
+      subst hkc
+      have hrl : ¬ L.elementLen.val ≤ rest.length := by
+        simp only [Slice.length, hrest, List.length_drop] at hc ⊢; omega
+      have hbP : bytes.val = (Ps.map S.serialize).flatten := by
+        rw [← hPb, List.take_of_length_le (by simp only [Slice.length] at hc; omega)]
+      simp only [hrl, ↓reduceIte, bind_ok]
+      step with alloc.slice.Slice.to_vec_spec core.clone.CloneU8 bytes (fun x _ => rfl) as ⟨v, hv⟩
+      simp only [lift, bind_ok]
+      step with from_checked_spec L Ps v (by rw [show v.val = v.slice.val from rfl, ← hv]; exact hbP) hPs (by omega) (by omega)
+        (UScalar.cast .U16 count) (by rw [UScalar.cast_val_eq]; simp; omega) as ⟨vc, hvc⟩
+      have hok : VssOk S bytes.val := ⟨Ps, hbP, hPs, by omega, by omega⟩
+      refine ⟨fun _ => ⟨vc, Ps, rfl, hvc, ?_⟩, fun h => absurd hok h⟩
+      rw [hvc.2.1, hbP]
+  · exact hinv
+
+/-- `VssCommitment::new` on the group: 2 to `2^16 - 1` elements, none the
+identity. -/
+theorem load_spec (L : Lawful inst S sid) (bytes : Slice U8) :
+    high.frost.VssCommitment.load inst bytes ⦃ r =>
+      (VssOk S bytes.val → ∃ v Cs, r = .Ok v ∧ VssRep S sid Cs v ∧ v.bytes.val = bytes.val) ∧
+      (¬ VssOk S bytes.val → ∃ e, r = .Err e) ⦄ := by
+  have hn0 := L.elementLen_pos
+  unfold high.frost.VssCommitment.load
+  simp only [L.elementLen_ok, bind_ok]
+  step as ⟨count, hcount⟩
+  simp only [core.num.Usize.is_multiple_of, UScalar.is_multiple_of, bind_ok, Slice.len_val]
+  by_cases hm : bytes.length % L.elementLen.val = 0
+  · have hc : bytes.length = count.val * L.elementLen.val := by
+      rw [hcount, Slice.len_val, Nat.div_mul_cancel (Nat.dvd_of_mod_eq_zero hm)]
+    have hmax : core.convert.num.FromUsizeU16.from core.num.U16.MAX = 65535#usize :=
+      UScalar.eq_of_val_eq (by rw [core.convert.num.FromUsizeU16.from_val_eq]; rfl)
+    simp only [hm, beq_self_eq_true, ↓reduceIte, lift, hmax, bind_ok, core.ops.range.RangeInclusive.new,
+      contains_usize]
+    by_cases hr : 2 ≤ count.val ∧ count.val ≤ 65535
+    · simp only [show (2#usize).val = 2 from rfl, show (65535#usize).val = 65535 from rfl, hr]
+      exact load_loop_spec L bytes count hc hr.1 (by omega) bytes ⟨0, by omega, by simp, [], rfl, by simp, by simp⟩
+    · simp only [show (2#usize).val = 2 from rfl, show (65535#usize).val = 65535 from rfl, hr, decide_false,
+        Bool.false_eq_true, ↓reduceIte, WP.spec_ok]
+      refine ⟨fun ⟨Cs, hb, _, h1, h2⟩ => ?_, fun _ => ⟨_, rfl⟩⟩
+      have := vssOk_length L hc hb
+      omega
+  · have hm' : (bytes.length % L.elementLen.val == 0) = false := by simpa using hm
+    simp only [hm', Bool.false_eq_true, ↓reduceIte, WP.spec_ok]
+    refine ⟨fun ⟨Cs, hb, _⟩ => ?_, fun _ => ⟨_, rfl⟩⟩
+    exfalso; apply hm
+    rw [Slice.length, hb, flatten_serialize_length L, Nat.mul_mod_left]
+
+end rind.x86_64.Frost
