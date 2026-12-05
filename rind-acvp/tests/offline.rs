@@ -12,8 +12,7 @@
 //! signature, is checked with aws-lc-rs.
 //!
 //! The large-data hash tests hash 15 GiB per hash, so they run only with
-//! `SLOW_TESTS` set, and only on the first path: rind's own `acvp_hash` runs
-//! them on every CPU tier.
+//! `SLOW_TESTS` set.
 
 use std::collections::HashMap;
 use std::fs;
@@ -50,17 +49,16 @@ fn every_cpu_path_answers_every_set() {
     let acvptool = acvptool();
     let runner = std::env::var("RIND_ACVP_WRAPPER_RUNNER").ok();
     let wrapper = wrapper(runner.as_deref());
-    let (first, rest) = (sets(std::env::var_os("SLOW_TESTS").is_some()), sets(false));
+    let sets = sets();
     let mut ran = 0;
     for mask in cpu_paths(runner.is_some()) {
-        let sets = if ran == 0 { &first } else { &rest };
         let label = if mask.is_empty() {
             "every feature".to_owned()
         } else {
             format!("without {}", mask.join(", "))
         };
         eprintln!("rind-acvp: {} sets, {label}", sets.len());
-        let responses = run(&acvptool, &wrapper, sets, &mask);
+        let responses = run(&acvptool, &wrapper, &sets, &mask);
         let failures: Vec<String> = sets
             .iter()
             .zip(&responses)
@@ -420,9 +418,9 @@ fn read(path: &str) -> Value {
 
 // The sets.
 
-/// The sets to answer, with the large-data hash tests only if `ldt`.
-fn sets(ldt: bool) -> Vec<Set> {
+fn sets() -> Vec<Set> {
     let mut sets = Vec::new();
+    let slow = std::env::var_os("SLOW_TESTS").is_some();
     for name in [
         "SHA2-256-1.0",
         "SHA2-384-1.0",
@@ -436,7 +434,7 @@ fn sets(ldt: bool) -> Vec<Set> {
         // three digests at once; rind registers every length, so is sent
         // the standard one, the only one `acvptool` runs.
         sets.push(sample(name, |group, _| {
-            group["mctVersion"] != "alternate" && (ldt || group["testType"] != "LDT")
+            group["mctVersion"] != "alternate" && (slow || group["testType"] != "LDT")
         }));
     }
     for name in [
