@@ -1631,6 +1631,12 @@ bytes() {
     admin/apple-bytes check
     release scratch
 }
+# `vg` and the Lean proofs import VG's generated P-256 tables. `key lean`
+# needs them too, so its proof input hash includes the same files as the build.
+case $only in
+    '' | lean | vg) admin/import-vg-models --tables ;;
+esac
+
 if [[ -z $only || $only == bytes ]]; then
     bytes
 fi
