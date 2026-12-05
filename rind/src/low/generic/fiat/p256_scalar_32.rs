@@ -147,7 +147,7 @@ pub fn fiat_p256_scalar_addcarryx_u32(out1: &mut u32, out2: &mut fiat_p256_scala
   let x2: u32 = ((x1 & (0xffffffff as u64)) as u32);
   let x3: fiat_p256_scalar_u1 = ((x1 >> 32) as fiat_p256_scalar_u1);
   *out1 = x2;
-  *out2 = opaque(x3);
+  *out2 = x3;
 }
 
 /// The function fiat_p256_scalar_subborrowx_u32 is a subtraction with borrow.
@@ -165,6 +165,7 @@ pub fn fiat_p256_scalar_addcarryx_u32(out1: &mut u32, out2: &mut fiat_p256_scala
 ///   out2: [0x0 ~> 0x1]
 #[inline]
 pub fn fiat_p256_scalar_subborrowx_u32(out1: &mut u32, out2: &mut fiat_p256_scalar_u1, arg1: fiat_p256_scalar_u1, arg2: u32, arg3: u32) {
+  let (arg1, arg2, arg3) = (opaque(arg1), opaque(arg2), opaque(arg3));
   let x1: i64 = wrapping_sub(wrapping_sub((arg2 as i64), (arg1 as i64)), (arg3 as i64));
   let x2: fiat_p256_scalar_i1 = ((x1 >> 32) as fiat_p256_scalar_i1);
   let x3: u32 = ((x1 & (0xffffffff as i64)) as u32);
