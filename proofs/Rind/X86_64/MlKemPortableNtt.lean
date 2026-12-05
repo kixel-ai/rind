@@ -292,4 +292,250 @@ theorem mlkem_ntt_spec (a : MlkemPoly) (F : Polynomial) (h : Holds (-8191) 8191 
   obtain ⟨hb, hv⟩ := hr p hp
   exact ⟨(abs_le.mp hb).1, (abs_le.mp hb).2, hv⟩
 
+/-! ## An inverse layer -/
+
+/-- What an inverse layer from root index `k` writes at `p`, by `invNttLayer_get0`. -/
+def invCf (G : Polynomial) (k len p : ℕ) : Zq :=
+  if p % (2 * len) < len then G[p]! + G[p + len]!
+  else ζ ^ bitRev 7 (k - p / (2 * len)) * (G[p]! - G[p - len]!)
+
+/-- Partway through an inverse layer over `r0`, whose values are `s` times
+`G`'s: as `FwdInv`, each coefficient below `q` in magnitude. -/
+def InvInv (r0 : MlkemPoly) (s : Zq) (G : Polynomial) (k len b j : ℕ) (r : MlkemPoly) : Prop :=
+  ∀ p < 256, (p < j ∨ (b + len ≤ p ∧ p < j + len) → Rep 3328 (r.val[p]!) (s * invCf G k len p)) ∧
+    (¬ (p < j ∨ (b + len ≤ p ∧ p < j + len)) → r.val[p]! = r0.val[p]!)
+
+theorem barrett_bound {a r : I16} (h : -1664 ≤ r.val ∧ r.val ≤ 1664 ∧ (r.val : Zq) = (a.val : Zq)) :
+    |r.val| ≤ 3328 ∧ (r.val : Zq) = (a.val : Zq) :=
+  ⟨abs_le.mpr ⟨by omega, by omega⟩, h.2.2⟩
+
+/-- One block's inverse butterflies, from `j0` to the block's middle. -/
+theorem intt_inner_spec (r0 : MlkemPoly) (s : Zq) (G : Polynomial)
+    (h0 : ∀ p < 256, Rep 3328 (r0.val[p]!) (s * G[p]!)) (k len c : ℕ) (hlen : 0 < len)
+    (hs : 2 * len * c + 2 * len ≤ 256) (hck : c ≤ k) (hk : k < 128)
+    (zeta : I16) (hz : zeta = ZETAS.val[k - c]!) (lenu : Usize) (hl : lenu.val = len)
+    (iter : core.ops.range.Range Usize) (r : MlkemPoly)
+    (he : iter.end.val = 2 * len * c + len) (hj : 2 * len * c ≤ iter.start.val) (hj' : iter.start.val ≤ 2 * len * c + len)
+    (hinv : InvInv r0 s G k len (2 * len * c) iter.start.val r) :
+    mlkem_intt_loop1_loop0_loop0 iter r lenu zeta ⦃ r' =>
+      InvInv r0 s G k len (2 * len * c) (2 * len * c + len) r' ⦄ := by
+  have hzb : |zeta.val| ≤ 1659 := by rw [hz]; exact zetas_bound _ (by omega)
+  unfold mlkem_intt_loop1_loop0_loop0
+  apply range_loop' (2 * len * c + len) (fun j r => 2 * len * c ≤ j ∧ InvInv r0 s G k len (2 * len * c) j r)
+    (fun r' => InvInv r0 s G k len (2 * len * c) (2 * len * c + len) r') _ _ iter r he hj' ⟨hj, hinv⟩
+  intro it r he hle ⟨hsj, hinv⟩
+  unfold mlkem_intt_loop1_loop0_loop0.body
+  step as ⟨o', it1, ho, he1⟩
+  split_ifs at ho with hlt
+  · obtain ⟨rfl, hst⟩ := ho
+    simp only
+    set j := it.start.val with hjdef
+    step as ⟨lo0, hlo0⟩
+    step as ⟨i, hi⟩
+    have hiv : i.val = j + len := by rw [hi, hl]
+    step as ⟨hi0, hhi0⟩
+    step as ⟨w, hw⟩
+    step with barrett_reduce_spec as ⟨u, hu1, hu2, hu3⟩
+    step as ⟨a1, ha1⟩
+    step as ⟨hi1, hhi1⟩
+    step as ⟨d, hd⟩
+    step with fqmul_spec' as ⟨v, hv1, hv2⟩
+    step as ⟨a2, ha2⟩
+    have hhi : hi0 = r0.val[j + len]! := by
+      rw [hhi0, ← (hinv (j + len) (by omega)).2 (by omega), ← hiv]
+      exact (getElem!_pos _ _ _).symm
+    have hlo : lo0 = r0.val[j]! := by
+      rw [hlo0, ← (hinv j (by omega)).2 (by omega)]
+      exact (getElem!_pos _ _ _).symm
+    have hhi1' : hi1 = hi0 := by
+      rw [hhi1, ← getElem!_pos, ha1, array_set_get _ _ _ _ (by omega), if_neg (by omega), hhi0]
+      exact getElem!_pos _ _ _
+    obtain ⟨hhb, hhv⟩ := h0 (j + len) (by omega)
+    obtain ⟨hlb, hlv⟩ := h0 j (by omega)
+    rw [← hhi] at hhb hhv
+    rw [← hlo] at hlb hlv
+    have hhb' := abs_le.mp hhb
+    have hlb' := abs_le.mp hlb
+    have hwv : w.val = lo0.val + hi0.val := by
+      rw [hw, core.num.I16.wrapping_add_val_eq]
+      exact bmod16_eq (by omega) (by omega)
+    have hdv : d.val = hi0.val - lo0.val := by
+      rw [hd, hhi1', core.num.I16.wrapping_sub_val_eq]
+      exact bmod16_eq (by omega) (by omega)
+    have hprod : |d.val * zeta.val| ≤ 6656 * 1659 := by
+      rw [abs_mul]; exact mul_le_mul (abs_le.mpr ⟨by omega, by omega⟩) hzb (abs_nonneg _) (by norm_num)
+    have hp' := abs_le.mp hprod
+    have hv' := abs_le.mp hv1
+    have hvz : (v.val : Zq) = (d.val : Zq) * ζ ^ bitRev 7 (k - c) := fqmul_zeta (by omega) hz hv2
+    obtain ⟨hmod, hdiv⟩ := block_mod len c (j - 2 * len * c) (by omega)
+    obtain ⟨hmod', hdiv'⟩ := block_mod len c (j - 2 * len * c + len) (by omega)
+    rw [show j - 2 * len * c + 2 * len * c = j by omega] at hmod hdiv
+    rw [show j - 2 * len * c + len + 2 * len * c = j + len by omega] at hmod' hdiv'
+    refine ⟨by rw [he1]; exact he, hst, by omega, by omega, fun p hp => ?_⟩
+    rw [hst]
+    have hget : a2.val[p]! = if p = j + len then v else if p = j then u else r.val[p]! := by
+      rw [ha2, array_set_get _ _ _ _ (by omega), ha1, array_set_get _ _ _ _ (by omega), hiv]
+    by_cases hpl : p = j + len
+    · subst hpl
+      rw [hget, if_pos rfl]
+      refine ⟨fun _ => ⟨abs_le.mpr ⟨by omega, by omega⟩, ?_⟩, fun h => absurd (Or.inr ⟨by omega, by omega⟩) h⟩
+      rw [hvz, hdv, invCf, hmod', if_neg (by omega), hdiv', Nat.add_sub_cancel]
+      push_cast
+      rw [hlv, hhv]
+      ring
+    · by_cases hpj : p = j
+      · subst hpj
+        rw [hget, if_neg hpl, if_pos rfl]
+        refine ⟨fun _ => ⟨abs_le.mpr ⟨by omega, by omega⟩, ?_⟩, fun h => absurd (Or.inl (by omega)) h⟩
+        rw [hu3, hwv, invCf, hmod, if_pos (by omega)]
+        push_cast
+        rw [hlv, hhv]
+        ring
+      · rw [hget, if_neg hpl, if_neg hpj]
+        obtain ⟨h1, h2⟩ := hinv p hp
+        exact ⟨fun h => h1 (by omega), fun h => h2 (by omega)⟩
+  · obtain ⟨rfl, hst⟩ := ho
+    simp only [WP.spec_ok]
+    have : it.start.val = 2 * len * c + len := by omega
+    rw [this] at hinv
+    exact hinv
+
+theorem invCf_eq (G : Polynomial) (k len p m : ℕ) (hlen : 0 < len) (hp : p < 256) (hm : 2 * len * m = 256) :
+    invCf G k len p = (invNttLayer G k len 0 hlen)[p]! := by
+  rw [invNttLayer_get0 len p hlen hp m hm, invCf]
+
+/-- One inverse layer: its blocks' butterflies, from root index `k` down. -/
+theorem intt_layer_spec (r0 : MlkemPoly) (s : Zq) (G : Polynomial)
+    (h0 : ∀ p < 256, Rep 3328 (r0.val[p]!) (s * G[p]!)) (k len m : ℕ) (hlen : 0 < len) (hm : 2 * len * m = 256)
+    (hk : m ≤ k) (hk' : k < 128) (ku lenu : Usize) (hku : ku.val = k) (hl : lenu.val = len) :
+    mlkem_intt_loop1_loop0 r0 ku lenu 0#usize ⦃ res =>
+      res.2.val = k - m ∧ ∀ p < 256, Rep 3328 (res.1.val[p]!) (s * (invNttLayer G k len 0 hlen)[p]!) ⦄ := by
+  unfold mlkem_intt_loop1_loop0
+  apply loop.spec_decr_nat (fun x => 256 - x.2.2.val)
+    (fun x => ∃ c, x.2.2.val = 2 * len * c ∧ c ≤ m ∧ x.2.1.val = k - c ∧
+      InvInv r0 s G k len (2 * len * c) (2 * len * c) x.1)
+  · rintro ⟨r, kc, start⟩ ⟨c, hst, hcm, hkc, hinv⟩
+    simp only at hst hkc hinv ⊢
+    unfold mlkem_intt_loop1_loop0.body
+    split_ifs with hlt
+    · have hlt' : start.val < 256 := by scalar_tac
+      have hc : c < m := Nat.lt_of_mul_lt_mul_left (a := 2 * len) (by rw [hm, ← hst]; exact hlt')
+      have hs2 : 2 * len * c + 2 * len ≤ 256 := by
+        have : 2 * len * (c + 1) ≤ 2 * len * m := Nat.mul_le_mul_left _ (by omega)
+        rw [Nat.mul_add] at this; omega
+      step as ⟨zeta, hzeta⟩
+      step as ⟨k1, hk1⟩
+      step as ⟨e, he⟩
+      step with intt_inner_spec r0 s G h0 k len c hlen hs2 (by omega) hk' zeta
+        (by rw [hzeta, ← hkc]; exact (getElem!_pos _ _ _).symm) lenu hl { start := start, «end» := e } r
+        (by simp only; rw [he, hst, hl]) (by simp only; omega) (by simp only; omega)
+        (by simp only; rw [hst]; exact hinv) as ⟨r1, hr1⟩
+      step as ⟨w, hw⟩
+      step as ⟨start1, hstart1⟩
+      refine ⟨⟨c + 1, by rw [hstart1, hw, hst, hl]; ring, by omega, by rw [hk1, hkc]; omega, ?_⟩, ?_⟩
+      · intro p hp
+        obtain ⟨h1, h2⟩ := hr1 p hp
+        rw [show 2 * len * (c + 1) = 2 * len * c + 2 * len by ring]
+        exact ⟨fun h => h1 (by omega), fun h => h2 (by omega)⟩
+      · rw [hstart1, hw, hl]; omega
+    · simp only [WP.spec_ok]
+      have hcm' : c = m := by
+        by_contra hc
+        have : 2 * len * (c + 1) ≤ 2 * len * m := Nat.mul_le_mul_left _ (by omega)
+        rw [Nat.mul_add] at this; simp at hlt; omega
+      subst hcm'
+      refine ⟨hkc, fun p hp => ?_⟩
+      rw [← invCf_eq G k len p c hlen hp hm]
+      exact (hinv p hp).1 (by omega)
+  · exact ⟨0, by simp, by omega, by rw [hku]; rfl, fun p hp => ⟨fun h => by omega, fun _ => rfl⟩⟩
+
+/-! ## The inverse NTT -/
+
+/-- The first `l` of the inverse NTT's layers. -/
+def invNttUpTo : ℕ → Polynomial → Polynomial
+  | 0, f => f
+  | l + 1, f => invNttLayer (invNttUpTo l f) (2 ^ (7 - l) - 1) (2 ^ (l + 1)) 0 (Nat.two_pow_pos _)
+
+theorem invNttUpTo_seven (f : Polynomial) : invNttUpTo 7 f = invNtt f := rfl
+
+theorem intt_loop_spec (s : Zq) (G : Polynomial) (r : MlkemPoly) (ku lenu : Usize) (l : ℕ) (hl : l ≤ 7)
+    (hk : ku.val = 2 ^ (7 - l) - 1) (hlen : lenu.val = 2 ^ (l + 1))
+    (h : ∀ p < 256, Rep 3328 (r.val[p]!) (s * (invNttUpTo l G)[p]!)) :
+    mlkem_intt_loop1 r ku lenu ⦃ r' => ∀ p < 256, Rep 3328 (r'.val[p]!) (s * (invNtt G)[p]!) ⦄ := by
+  unfold mlkem_intt_loop1
+  apply loop.spec_decr_nat (fun x => 256 - x.2.2.val)
+    (fun x => ∃ l ≤ 7, x.2.1.val = 2 ^ (7 - l) - 1 ∧ x.2.2.val = 2 ^ (l + 1) ∧
+      ∀ p < 256, Rep 3328 (x.1.val[p]!) (s * (invNttUpTo l G)[p]!))
+  · rintro ⟨r, ku, lenu⟩ ⟨l, hl, hk, hlen, h⟩
+    simp only at hk hlen h ⊢
+    unfold mlkem_intt_loop1.body
+    split_ifs with hle
+    · have hl7 : l < 7 := by
+        by_contra hl7
+        have : l = 7 := by omega
+        subst this; simp at hlen; scalar_tac
+      step with intt_layer_spec r s (invNttUpTo l G) h (2 ^ (7 - l) - 1) (2 ^ (l + 1)) (2 ^ (6 - l))
+        (Nat.two_pow_pos _) (by interval_cases l <;> decide) (by interval_cases l <;> decide)
+        (by interval_cases l <;> decide) ku lenu hk hlen as ⟨r1, k1, hk1, hr1⟩
+      step as ⟨len1, hlen1⟩
+      · rcases System.Platform.numBits_eq with h | h <;> simp [h]
+      have hlen1' : len1.val = 2 ^ (l + 2) := by
+        rw [hlen1, hlen, Nat.shiftLeft_eq, Nat.mod_eq_of_lt]
+        · ring
+        · have : 2 ^ (l + 1) * 2 ^ 1 ≤ 256 := by interval_cases l <;> decide
+          scalar_tac
+      refine ⟨⟨l + 1, by omega, by rw [hk1]; interval_cases l <;> decide, hlen1', hr1⟩, ?_⟩
+      rw [hlen1', hlen]; interval_cases l <;> decide
+    · have : l = 7 := by
+        by_contra hl7
+        have : 2 ^ (l + 1) ≤ 128 := by
+          calc 2 ^ (l + 1) ≤ 2 ^ 7 := Nat.pow_le_pow_right (by norm_num) (by omega)
+            _ = 128 := rfl
+        scalar_tac
+      subst this
+      simp only [WP.spec_ok]
+      intro p hp
+      rw [← invNttUpTo_seven]
+      exact h p hp
+  · exact ⟨l, hl, hk, hlen, h⟩
+
+/-- `2 ^ 32 / 128`, the inverse NTT's first factor, scaled by `2 ^ -16`. -/
+theorem intt_F_scale (x : Zq) : x * 1441 = 65536 * (3303 * (2 ^ 16 * x)) := by
+  have : (1441 : Zq) = 65536 * 3303 * 2 ^ 16 := by decide
+  rw [this]
+  ring
+
+open Aeneas.Std.core.slice in
+/-- `mlkem_intt` is FIPS 203's `NTTInv` of `G`, of coefficients `G` times `2 ^ -16`. -/
+theorem mlkem_intt_spec (a : MlkemPoly) (G : Polynomial)
+    (h : ∀ p < 256, (2 : Zq) ^ 16 * ((a.val[p]!).val : Zq) = G[p]!) :
+    mlkem_intt a ⦃ r => Holds (-3328) 3328 256 r.val (NTTInv G) ⦄ := by
+  have hF : |mlkem_intt.F.val| ≤ 1664 := by rw [mlkem_intt.F]; decide
+  unfold mlkem_intt mlkem_intt_loop0
+  simp only [lift, Array.to_slice_mut, core.slice.Slice.iter_mut, bind_ok]
+  apply WP.spec_bind (iter.IterMut.loop_updateBody.spec (fun x => fqmul x mlkem_intt.F)
+    (fun _ x y => -3328 ≤ y.val ∧ y.val ≤ 3328 ∧ (65536 : Zq) * (y.val : Zq) = (x.val : Zq) * (mlkem_intt.F.val : Zq))
+    mlkem_intt_loop0.body ⟨Array.to_slice a, 0⟩ rfl (fun j _ => fqmul_spec _ _ hF))
+  intro res ⟨hlen, hres⟩
+  have hr : res.slice.val.length = 256 := by simpa [Slice.length] using hlen
+  have hpre : ∀ p < 256, Rep 3328 ((Array.from_slice a res.slice).val[p]!) (3303 * (invNttUpTo 0 G)[p]!) := by
+    intro p hp
+    rw [Array.from_slice_val a res.slice (by simpa using hr)]
+    have := hres p (by simpa [Slice.length] using hp)
+    obtain ⟨h1, h2, h3⟩ := this
+    have hFv : mlkem_intt.F.val = 1441 := by rw [mlkem_intt.F]; decide
+    simp only [Std.Array.val_to_slice, hFv] at h3
+    refine ⟨abs_le.mpr ⟨h1, h2⟩, ?_⟩
+    apply unit_65536.mul_left_cancel
+    rw [h3, invNttUpTo, ← h p hp]
+    push_cast
+    rw [intt_F_scale, show (65536 : Zq) = 2285 by decide, show (2 : Zq) ^ 16 = 2285 by decide]
+  apply WP.spec_bind (intt_loop_spec 3303 G _ 127#usize 2#usize 0 (by omega) rfl rfl hpre)
+  intro r hr
+  simp only [WP.spec_ok]
+  intro p hp
+  obtain ⟨hb, hv⟩ := hr p hp
+  refine ⟨(abs_le.mp hb).1, (abs_le.mp hb).2, ?_⟩
+  rw [hv, invNtt_eq_ntt_inv, Polynomial.getElem!_mul, mul_comm]
+
 end rind.x86_64.MlKemPortable
