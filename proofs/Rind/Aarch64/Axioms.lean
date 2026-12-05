@@ -2637,6 +2637,69 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms MlDsaLoad.from_secret_key_87
 
+/-- info: 'rind.aarch64.MlDsaLoad.from_secret_key_44_returns' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec,
+ ct_compare_bytes_spec,
+ sha3_keccak2_f1600_spec,
+ sha3_keccak4_f1600_alt_spec,
+ sha3_keccak4_f1600_spec,
+ sha3_keccak_f1600_alt_spec,
+ sha3_keccak_f1600_spec,
+ MlDsaRoutines.caddq_axiom,
+ MlDsaRoutines.chknorm_axiom,
+ MlDsaRoutines.intt_axiom,
+ MlDsaRoutines.ntt_axiom,
+ MlDsaRoutines.pointwiseAccL4_axiom,
+ MlDsaRoutines.pointwiseAccL5_axiom,
+ MlDsaRoutines.pointwiseAccL7_axiom,
+ MlDsaRoutines.rejUniform_axiom] -/
+#guard_msgs in
+#print axioms MlDsaLoad.from_secret_key_44_returns
+
+/-- info: 'rind.aarch64.MlDsaLoad.from_secret_key_65_returns' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec,
+ ct_compare_bytes_spec,
+ sha3_keccak2_f1600_spec,
+ sha3_keccak4_f1600_alt_spec,
+ sha3_keccak4_f1600_spec,
+ sha3_keccak_f1600_alt_spec,
+ sha3_keccak_f1600_spec,
+ MlDsaRoutines.caddq_axiom,
+ MlDsaRoutines.chknorm_axiom,
+ MlDsaRoutines.intt_axiom,
+ MlDsaRoutines.ntt_axiom,
+ MlDsaRoutines.pointwiseAccL4_axiom,
+ MlDsaRoutines.pointwiseAccL5_axiom,
+ MlDsaRoutines.pointwiseAccL7_axiom,
+ MlDsaRoutines.rejUniform_axiom] -/
+#guard_msgs in
+#print axioms MlDsaLoad.from_secret_key_65_returns
+
+/-- info: 'rind.aarch64.MlDsaLoad.from_secret_key_87_returns' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec,
+ ct_compare_bytes_spec,
+ sha3_keccak2_f1600_spec,
+ sha3_keccak4_f1600_alt_spec,
+ sha3_keccak4_f1600_spec,
+ sha3_keccak_f1600_alt_spec,
+ sha3_keccak_f1600_spec,
+ MlDsaRoutines.caddq_axiom,
+ MlDsaRoutines.chknorm_axiom,
+ MlDsaRoutines.intt_axiom,
+ MlDsaRoutines.ntt_axiom,
+ MlDsaRoutines.pointwiseAccL4_axiom,
+ MlDsaRoutines.pointwiseAccL5_axiom,
+ MlDsaRoutines.pointwiseAccL7_axiom,
+ MlDsaRoutines.rejUniform_axiom] -/
+#guard_msgs in
+#print axioms MlDsaLoad.from_secret_key_87_returns
+
 /-- info: 'rind.aarch64.MlDsaLoad.keyGen_loads' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MlDsaLoad.keyGen_loads

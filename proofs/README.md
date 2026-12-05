@@ -813,7 +813,8 @@ is a hypothesis, and `IsSign` is the hand model of the `params!` macro's
 whenever `KeyPair::sign` returns a signature, the draw succeeded, the context
 formats to `M′`, and some bounds make `signInternal` of `M′` and `rnd` return
 it, for a key pair whose `ExpandA` finishes within the bounds it holds `Signs`
-for, as one from `from_seed` or `generate` does (`keyGen_expandA`).
+for, as one from `from_seed` or `generate` does (`keyGen_expandA`), and one
+`from_secret_key` loads (`from_secret_key_*_returns`).
 
 `Rind/X86_64/MlDsaLoad.lean` proves loading an expanded private key:
 `from_secret_key_44`, `from_secret_key_65`, and `from_secret_key_87`
@@ -823,8 +824,13 @@ and one that fails mldsa-native's `mld_sign_pk_from_sk` checks (`SkValid`:
 `t = NTT⁻¹(Â ∘ NTT(s₁)) + s₂` and the public key `pkEncode(ρ, t₁)` give),
 and otherwise keeps it with the expanded polynomials `Holds` describes,
 which `sign_*` take, and returns that public key, for any bounds within
-which `ExpandA(ρ)` finishes. `keyGen_loads` shows every private key
-`keyGenInternal` writes passes the checks and gives back its public key.
+which `ExpandA(ρ)` finishes. `from_secret_key_44_returns` through
+`from_secret_key_87_returns` assume no bounds: whenever `from_secret_key`
+returns, it refused a key of the wrong length or some bounds within which
+`ExpandA(ρ)` finishes give what it returned, as `public_key_from_secret` does
+not return when none do (`public_key_from_secret_diverges`). `keyGen_loads`
+shows every private key `keyGenInternal` writes passes the checks and gives
+back its public key.
 Beneath them, `public_key_from_secret_spec` holds for any parameter set whose
 constants meet its hypotheses, over `unpack_eta_spec`, `BitUnpack(·, η, η)`
 (Algorithm 19). `IsLoad` is the hand model of the `params!` macro's
