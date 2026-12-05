@@ -47,6 +47,7 @@ proofs/Rind/Aarch64/Ed25519Sum.lean
 proofs/Rind/Aarch64/Vrf.lean
 proofs/Rind/Aarch64/OprfGroup.lean
 proofs/Rind/Aarch64/OprfRistretto.lean
+proofs/Rind/Aarch64/FrostRistretto.lean
 proofs/Rind/Aarch64/OprfP384.lean
 proofs/Rind/Aarch64/OprfP256.lean
 proofs/Rind/Aarch64/FrostGroup.lean

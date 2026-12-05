@@ -3122,7 +3122,7 @@ done
 # same renames, plus the decoder's and scalar multiply-add's, and aarch64's
 # multiplication by a scalar, which has no AVX2 path and so no `MulAvx2`
 # hypothesis.
-for file in Edwards25519Point VrfEdwards OprfRistretto; do
+for file in Edwards25519Point VrfEdwards OprfRistretto FrostRistretto; do
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g
         /-- BEGIN mux/,/-- END mux/d
         s/\(edwards25519_decode\|bignum_madd_n25519\)_mux_spec h /\1_spec /
