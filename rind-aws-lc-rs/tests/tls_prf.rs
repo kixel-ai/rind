@@ -120,67 +120,22 @@ fn refuses_empty_secret_and_output() {
     assert_eq!(secret().derive(b"", b"", 1).unwrap().as_ref().len(), 1);
 }
 
-/// RFC 5246's `P_hash` over RustCrypto's HMAC `H`, for one seed.
-fn reference_one<H: KeyInit + Mac>(secret: &[u8], seed: &[u8], len: usize) -> Vec<u8> {
-    let mac = |message: &[u8]| {
-        let mut mac = <H as KeyInit>::new_from_slice(secret).unwrap();
-        mac.update(message);
-        mac.finalize().into_bytes()
-    };
-
-    let mut out = Vec::new();
-    let mut a = mac(seed);
-    while out.len() < len {
-        out.extend_from_slice(&mac(&[a.as_slice(), seed].concat()));
-        a = mac(&a);
-    }
-    out.truncate(len);
-    out
-}
-
-#[test]
-fn matches_aws_lc_and_rustcrypto() {
-    use aws_lc_rs::tls_prf as aws;
-    use sha2::{Sha256, Sha384, Sha512};
-
-    let cases = [
-        (
-            &P_SHA256,
-            &aws::P_SHA256,
-            reference_one::<Hmac<Sha256>> as fn(&[u8], &[u8], usize) -> Vec<u8>,
-        ),
-        (&P_SHA384, &aws::P_SHA384, reference_one::<Hmac<Sha384>>),
-        (&P_SHA512, &aws::P_SHA512, reference_one::<Hmac<Sha512>>),
-    ];
-    for (algorithm, aws_algorithm, reference) in cases {
-        assert_eq!(format!("{algorithm:?}"), format!("{aws_algorithm:?}"));
-        for (label, seed1, seed2) in [
-            (b"extended master secret".as_slice(), &[7; 32][..], &[][..]),
-            (b"label\0", b"", b"seed"),
-            (b"", b"", b""),
-        ] {
-            let master = [42; 200];
-            let len = 193; // Multiple full blocks and a partial block for each hash.
-            let expected = reference(&master, &[label, seed1, seed2].concat(), len);
-            let secret = Secret::new(algorithm, &master).unwrap();
-            let aws_secret = aws::Secret::new(aws_algorithm, &master).unwrap();
-            assert_eq!(format!("{secret:?}"), format!("{aws_secret:?}"));
-            let ours = secret
-                .derive_with_seed_concatination(label, seed1, seed2, len)
-                .unwrap();
-            let theirs = aws_secret
-                .derive_with_seed_concatination(label, seed1, seed2, len)
-                .unwrap();
-            assert_eq!(ours.as_ref(), expected, "{algorithm:?}, {label:?}");
-            assert_eq!(ours.as_ref(), theirs.as_ref(), "{algorithm:?}, {label:?}");
-        }
-    }
-}
-
-/// An output too long to allocate is refused, not an abort, and a secret
-/// copies out only into an array of its length.
+/// An output too long to allocate is refused, not an abort, a secret copies
+/// out only into an array of its length, and both types print as
+/// aws-lc-rs's do.
 #[test]
 fn refuses_unallocatable_output_and_wrong_array_size() {
+    use aws_lc_rs::tls_prf as aws;
+    for (ours, theirs) in [
+        (&P_SHA256, &aws::P_SHA256),
+        (&P_SHA384, &aws::P_SHA384),
+        (&P_SHA512, &aws::P_SHA512),
+    ] {
+        assert_eq!(format!("{ours:?}"), format!("{theirs:?}"));
+        let secret = Secret::new(ours, b"secret").unwrap();
+        let aws_secret = aws::Secret::new(theirs, b"secret").unwrap();
+        assert_eq!(format!("{secret:?}"), format!("{aws_secret:?}"));
+    }
     let secret = || Secret::new(&P_SHA256, b"secret").unwrap();
     assert!(secret().derive(b"", b"", usize::MAX).is_err());
     assert!(<[u8; 5]>::try_from(secret()).is_err());

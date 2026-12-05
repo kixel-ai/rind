@@ -759,6 +759,7 @@ mod tests {
     fn vaes_dispatch_edges() {
         for (key_len, seals, opens) in ZEN5_EDGES {
             let AesKey::Hw(key) = &AesKey::new(&[0; 32][..key_len]) else {
+                crate::test::skipped("needs AES hardware");
                 return;
             };
             for (encrypt, edges) in [(true, seals), (false, opens)] {

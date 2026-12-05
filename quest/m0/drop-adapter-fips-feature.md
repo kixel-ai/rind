@@ -8,6 +8,9 @@ Non-goal: deleting the standalone `rind-fips` crate or `rind-acvp` (tracked unde
 
 ## Plan
 
+In this fork (steelhead99x/rind): kixel-ai/rind did this in [#1477](https://github.com/kixel-ai/rind/pull/1477), and the fork's a4516363 sync reverted it inside the merge, keeping both adapters' `fips` and the `release = false` entries, on the owner's standing instruction for syncs (2026-12-05). The steps below are upstream's; this quest stays to record that choice and waits on the owner.
+
+
 Because `rind-fips` has `publish = false`, declaring `rind-fips = { version = "0.1.0", path = "../rind-fips", optional = true }` in `rind-rustls/Cargo.toml` and `rind-aws-lc-rs/Cargo.toml` prevents crates.io from accepting either adapter even for default features, forcing `.release-plz.toml` to set `release = false` on both. Those same `fips` features also caused `sh/dispatch.sh` to build and test both adapters with `--features fips` on Linux during scoped local `just check` runs ([kixel-ai/rind#1402](https://github.com/kixel-ai/rind/issues/1402)).
 
 Decided 2026-12-02 (maintainer, `/quest-import`, settling [kixel-ai/rind#1333](https://github.com/kixel-ai/rind/issues/1333) and reversing the 2026-11-29 hold in [rustls-signatures](/quest/m5/fips/rustls-signatures.md)): ✅ drop the `fips` feature and `rind-fips` dependency from `rind-rustls` and `rind-aws-lc-rs` on `main` and re-enable crates.io publishing via `release-plz`, parking `quest/m5/fips/` until a consumer needs or funds FIPS 140-3 validation (git history preserves the adapter `fips` wiring if FIPS resumes; rejected: keeping the 2026-11-29 hold until `rind-fips` publishes; extracting separate unpublished `rind-rustls-fips` / `rind-aws-lc-rs-fips` crates on `main`, which duplicates ~200 `cfg(feature = "fips")` sites and keeps CI/maintenance cost; maintaining a drifting `fips` branch; publishing an unvalidated `rind-fips` 0.1.0; stripping `rind-fips` in a custom publish script).
@@ -17,6 +20,12 @@ Decided 2026-12-02 (maintainer, `/quest-import`, settling [kixel-ai/rind#1333](h
 - Delete `release = false` for `rind-rustls` and `rind-aws-lc-rs` from `.release-plz.toml` so `release-plz` includes both adapters again.
 - Remove the two Linux adapter `--features fips` blocks from `sh/dispatch.sh` (lines 604 to 618) and any corresponding workflow steps in `.github/workflows/` that build `rind-rustls` or `rind-aws-lc-rs` with `--features fips`, leaving `rind-fips` / `rind-acvp` intact behind their existing explicit path filters.
 - Verify `cargo publish --dry-run -p rind-rustls`, `cargo publish --dry-run -p rind-aws-lc-rs`, `admin/adapter-api`, and `just ci` pass on Linux, and confirm a scoped `just check` on a private edit in `rind/src/mid/` runs no adapter FIPS builds.
+
+## Waiting
+
+- Maintainer: keep the adapters' `fips` in the fork, against upstream's #1477, or follow upstream and drop it at the next sync?
+  - Keep it (Recommended) - the standing instruction; each sync re-applies the revert of #1477, and both adapters stay unreleased from the fork
+  - Follow upstream - take #1477 at the next sync and delete this quest
 
 ## Related
 
