@@ -39,8 +39,9 @@
 //! run checks it on x86_64. `--cfg rind_poly1305_32` forces it on another
 //! portable target, so `admin/ct-vartime` can scan a core that has not been
 //! timed; it is for testing, and refused on another backend. A core joins
-//! the timed list only once `admin/ct-vartime` also scans its own target:
-//! `thumbv6m` and `riscv32i` stand in as `armv7` and `riscv32imac` rows
+//! the timed list only once a scan covers its own target, as
+//! `admin/esp32s3-poly1305` does the ESP32-S3's: `admin/ct-vartime` scans
+//! `thumbv6m`'s and `riscv32i`'s code as `armv7` and `riscv32imac` rows
 //! until rind builds without atomic compare-and-swap
 //! (https://github.com/kixel-ai/rind/issues/1578).
 //!

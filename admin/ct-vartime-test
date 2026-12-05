@@ -189,6 +189,21 @@ class Mul16(unittest.TestCase):
         assert branches("andi a2, a1, 1\nsw a2, 8(sp)\nli a3, 0\nsw a3, 8(sp)\nlw a2, 8(sp)\nbnez a2, 0x8") == []
         assert branches("andi a2, a1, 1\nsw a2, 8(sp)\nsw a3, 0(a0)\nlw a2, 8(sp)\nbnez a2, 0x8") == ["bnez a2, 0x8"]
         assert branches("andi a2, a1, 1\nsw a2, 8(sp)\nlw a2, 12(sp)\nbnez a2, 0x8") == []
+        # A byte reload from inside a secret word is secret; a public byte
+        # stored over another byte of it clears only that byte.
+        assert branches("andi a2, a1, 1\nsw a2, 8(sp)\nsb zero, 8(sp)\nlbu a2, 11(sp)\nbnez a2, 0x8") == ["bnez a2, 0x8"]
+        assert branches("andi a2, a1, 1\nsw a2, 8(sp)\nli a3, 0\nsw a3, 8(sp)\nlbu a2, 11(sp)\nbnez a2, 0x8") == []
+
+    def test_arm_parts(self):
+        """A mnemonic ending in what reads as a condition keeps its name."""
+        assert cv.arm_parts("muls r0, r1, r2")[:2] == ("mul", "")
+        assert cv.arm_parts("mulls r0, r1, r2")[:2] == ("mul", "ls")
+        assert cv.arm_parts("mls r0, r1, r2, r3")[:2] == ("mls", "")
+        assert cv.arm_parts("umlal r4, r5, r1, r2")[:2] == ("umlal", "")
+        assert cv.arm_parts("teq r0, r1")[:2] == ("teq", "")
+        assert cv.arm_parts("movs r0, r1")[:2] == ("mov", "")
+        assert cv.arm_parts("bls 0x20")[:2] == ("b", "ls")
+        assert cv.arm_parts("bicne r0, r0, r1")[:2] == ("bic", "ne")
 
 
 if __name__ == "__main__":

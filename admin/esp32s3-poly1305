@@ -153,6 +153,19 @@ def target_of(text):
         return None
 
 
+def stack_bytes(mnemonic, ops):
+    """The `sp` bytes a load or store at `a1 + imm` covers, as keys no
+    register name matches, or None for any other address."""
+    if len(ops) < 3 or ops[1] != SP:
+        return None
+    try:
+        offset = int(ops[2], 0)
+    except ValueError:
+        return None
+    width = 1 if mnemonic in ("l8ui", "s8i") else 2 if mnemonic in ("l16ui", "l16si", "s16i") else 4
+    return {"sp+{}".format(offset + n) for n in range(width)}
+
+
 def secret_branches(insns):
     """Conditional branches whose condition may depend on a value loaded from
     memory other than the stack, or computed from one, followed through
@@ -188,20 +201,19 @@ def secret_branches(insns):
         if mnemonic in BRANCH1 or mnemonic in BRANCH2 or mnemonic in ("j", "j.n", "entry"):
             return taint
         if mnemonic in STORES:
-            # A store to a stack slot carries its value's taint there; a
-            # store elsewhere changes no register or slot the scan reads.
-            if len(ops) >= 3 and ops[1] == SP:
-                slot = "sp+" + ops[2]
-                taint.discard(slot)
+            # A store to the stack carries its value's taint to each byte it
+            # writes; a store elsewhere changes no register or byte the scan
+            # reads.
+            written = stack_bytes(mnemonic, ops)
+            if written is not None:
+                taint.difference_update(written)
                 if ops[0] in taint:
-                    taint.add(slot)
+                    taint.update(written)
             return taint
         if mnemonic in LOADS:
             taint.discard(ops[0])
-            if len(ops) >= 3 and ops[1] == SP:
-                if "sp+" + ops[2] in taint:
-                    taint.add(ops[0])
-            else:
+            read = stack_bytes(mnemonic, ops)
+            if read is None or not taint.isdisjoint(read):
                 taint.add(ops[0])
             return taint
         if mnemonic in ("l32r", "movi", "movi.n", "const16"):
@@ -386,6 +398,17 @@ def self_test():
         f: beqz a9, 12
         12: retw.n
     """)) == []
+    # A byte reload from inside a secret word stays secret, and a public
+    # byte stored over one byte clears only that byte.
+    assert secret_branches(fixture("""
+        0: l32i a8, a2, 0
+        3: s32i a8, a1, 16
+        6: movi a9, 0
+        9: s8i a9, a1, 16
+        c: l8ui a10, a1, 19
+        f: beqz a10, 12
+        12: retw.n
+    """)) == ["f: beqz a10, 12"]
     # A conditional move keeps its destination's old, secret value.
     assert secret_branches(fixture("""
         0: l32i a8, a2, 0

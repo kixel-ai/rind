@@ -158,8 +158,9 @@ for the 26-bit ones the ESP32-S3 runs, which they also check against HACL*'s whe
 builds; `low::generic::poly1305_32::finish_carries_far` takes every carry of the 26-bit limbs' final
 reduction, and `low::generic::poly1305_32::through_split` reruns those tests through Xtensa's sums in
 `u32` halves, which `split_matches_wide` and `add_s_split_matches_wide` compare with the `u64` ones. The
-AEAD vectors check the other Poly1305 implementations, and ctgrind's 32-bit limb run, where
-`--cfg rind_limb="32"` selects the 26-bit Poly1305 on x86_64, runs them through it too.
+AEAD vectors check the other Poly1305 implementations. ctgrind's 32-bit limb run, where
+`--cfg rind_limb="32"` selects the 26-bit Poly1305 on x86_64, runs only library tests, so of those
+it runs HPKE's Wycheproof vectors, whose ChaCha20-Poly1305 suites seal and open through it.
 
 CCTV's ML-KEM tests read `ML-KEM/{intermediate,unluckysample,strcmp,modulus}/`.
 The first two use draft keys to check encapsulation and decapsulation, not

@@ -873,22 +873,34 @@ RV_ONE_REG = {"beqz", "bnez", "bgez", "bltz", "blez", "bgtz", "c.beqz", "c.bnez"
 RV_REG = re.compile(r"^(?:a[0-7]|t[0-6]|s(?:[0-9]|1[01])|ra|gp|tp|fp|x(?:[1-9]|[12][0-9]|3[01]))$")
 
 
+# The ARM mnemonics the multiply proof reads, with or without `s`.
+ARM_KNOWN = {
+    "mul", "mla", "mls", "umull", "smull", "umlal", "smlal", "umaal", "orr",
+    "mov", "add", "sub", "and", "eor", "bic", "lsl", "lsr", "asr", "ror", "rsb",
+    "teq", "tst", "cmp", "cmn",
+}
+
+
+def arm_unflagged(mnem):
+    """`mnem` without the `s` that sets flags."""
+    return mnem[:-1] if mnem.endswith("s") and mnem[:-1] in ARM_KNOWN else mnem
+
+
 def arm_parts(text):
     """The base mnemonic, condition, operand list, and raw operands."""
     piece = text.split(None, 1)
     mnem = piece[0]
     ops = piece[1] if len(piece) > 1 else ""
     cond = ""
-    for code in sorted(ARM_CONDS, key=len, reverse=True):
-        if mnem.endswith(code) and len(mnem) > len(code):
-            cond = code
-            mnem = mnem[: -len(code)]
-            break
-    if mnem.endswith("s") and mnem[:-1] in {
-        "mul", "mla", "mls", "orr", "mov", "add", "sub", "and", "eor", "bic",
-        "lsl", "lsr", "asr", "ror", "rsb",
-    }:
-        mnem = mnem[:-1]
+    # `muls`, `umlal`, `teq`, and the like end in what reads as a condition,
+    # so a mnemonic this scan knows keeps its whole name.
+    if arm_unflagged(mnem) not in ARM_KNOWN:
+        for code in sorted(ARM_CONDS, key=len, reverse=True):
+            if mnem.endswith(code) and len(mnem) > len(code):
+                cond = code
+                mnem = mnem[: -len(code)]
+                break
+    mnem = arm_unflagged(mnem)
     operands = [op.strip() for op in ops.split(",")] if ops else []
     return mnem, cond, operands, ops
 
@@ -1254,11 +1266,17 @@ RV_STORE = {"sb", "sh", "sw", "sd", "fsw", "c.sw", "c.swsp"}
 RV_LOAD = {"lb", "lbu", "lh", "lhu", "lw", "c.lw", "c.lwsp"}
 
 
-def rv_stack_slot(ops):
-    """The `sp`-relative slot `imm(sp)` names, as a key no register name
+RV_WIDTH = {"sb": 1, "lb": 1, "lbu": 1, "sh": 2, "lh": 2, "lhu": 2, "sd": 8}
+
+
+def rv_stack_bytes(mnem, ops):
+    """The `sp` bytes the access `imm(sp)` covers, as keys no register name
     matches, or None for any other address."""
     m = re.fullmatch(r"(-?(?:0x)?[0-9a-f]+)\(sp\)", ops[1]) if len(ops) >= 2 else None
-    return "sp+{}".format(int(m[1], 0)) if m else None
+    if not m:
+        return None
+    offset = int(m[1], 0)
+    return {"sp+{}".format(offset + n) for n in range(RV_WIDTH.get(mnem, 4))}
 
 
 def secret_branches(insns):
@@ -1315,17 +1333,17 @@ def secret_branches(insns):
             # A secret bit spilled to the stack stays secret in its slot, and
             # a public value stored over it clears it. A store through any
             # other base may alias a slot, so it clears nothing.
-            slot = rv_stack_slot(ops)
-            if slot is not None:
+            written = rv_stack_bytes(mnem, ops)
+            if written is not None:
                 if rd in bits:
-                    bits.add(slot)
+                    bits.update(written)
                 else:
-                    bits.discard(slot)
+                    bits.difference_update(written)
             return bits
         if RV_BRANCH.fullmatch(mnem) or mnem in {"j", "jr", "ret"}:
             return bits
         bits.discard(rd)
-        if mnem in RV_LOAD and rv_stack_slot(ops) in bits:
+        if mnem in RV_LOAD and not bits.isdisjoint(rv_stack_bytes(mnem, ops) or ()):
             bits.add(rd)
         elif mnem in {"mv", "c.mv"} and len(ops) >= 2 and ops[1] in bits:
             bits.add(rd)
