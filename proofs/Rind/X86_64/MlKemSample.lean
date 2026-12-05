@@ -407,7 +407,7 @@ theorem samples8x_fallback (hv : Simd) (h : RunsSha3)
   step as ⟨s1, hs1v, hs1l⟩
   have hs1l' : s1.length = (4#usize).val := by rw [hs1l]; simp [hil]
   rw [MlKemCbd.try_from_eq 4#usize s1 hs1l']
-  simp only [core.result.Result.unwrap, bind_ok]
+  simp only [bind_ok]
   step as ⟨s2, back, hs2v, hs2l, hback⟩
   step with try_from_mut_spec 4#usize s2 hs2l as ⟨r2, tback, hr2, htback⟩
   subst hr2
@@ -418,7 +418,7 @@ theorem samples8x_fallback (hv : Simd) (h : RunsSha3)
       refine ⟨(hin j (by omega)).1, ?_⟩
       rw [Std.Array.from_val, hsv]
       simp only [Std.Array.val_to_slice]
-      rw [List.getElem!_slice _ _ _ _ ⟨by simp <;> omega, by simp <;> omega⟩, Nat.zero_add]
+      rw [List.getElem!_slice _ _ _ _ ⟨by simp, by simp; omega⟩, Nat.zero_add]
       exact (hin j (by omega)).2) _ as ⟨a3, ha3⟩
   step as ⟨s4, back1, hs4v, hs4l, hback1⟩
   step with try_from_mut_spec 4#usize s4 (by rw [hs4l]; simp)
@@ -435,7 +435,6 @@ theorem samples8x_fallback (hv : Simd) (h : RunsSha3)
       rw [show (List.drop 4 inputs.val)[j]! = inputs.val[4 + j]! by
         simp [List.getElem!_eq_getElem?_getD, List.getElem?_drop]]
       exact (hin (4 + j) (by omega)).2) _ as ⟨a5, ha5⟩
-  try simp only [WP.spec_ok]
   intro p hp
   have ha3l : a3.val.length = 4 := a3.property
   have ha5l : a5.val.length = 4 := a5.property

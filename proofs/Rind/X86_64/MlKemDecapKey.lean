@@ -252,7 +252,7 @@ theorem decode_spec (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8x : Probes
   have hzv : z.val = sub dk.val (768 * k ps + 64) 32 := by
     rw [h6v, h4v, h2v, hs, hi3v, hi1v]
     simp only [sub, List.drop_drop]
-    rw [List.take_of_length_le (by simp <;> omega)]
+    rw [List.take_of_length_le (by simp)]
     congr 1
     omega
   have hpv : ((back (fback s3)).val.flatMap (·.val)) = sub dk.val 0 (384 * k ps) := by

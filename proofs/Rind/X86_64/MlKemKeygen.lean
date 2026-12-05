@@ -524,7 +524,7 @@ theorem flatMap_eq_range {α β : Type} [Inhabited α] (l : List α) (f : α →
     l.flatMap f = (List.range l.length).flatMap fun j => f l[j]! := by
   induction l with
   | nil => rfl
-  | cons a l ih => simp [List.range_succ_eq_map, List.flatMap_map, ih, Function.comp_def]
+  | cons a l ih => simp [List.range_succ_eq_map, List.flatMap_map, ih]
 
 theorem flatMap_range_congr {β : Type} (n : ℕ) (f g : ℕ → List β) (h : ∀ j < n, f j = g j) :
     (List.range n).flatMap f = (List.range n).flatMap g := by
@@ -644,7 +644,6 @@ theorem kpke_keygen_interleaved_spec (hv : Simd) (h : RunsSha3) {X : Type}
       (fun j => NTT (cbd2 sigma j)) + NTT (cbd2 sigma (3 + i)) = kgT .ML_KEM_768 ρ σ i := by
     unfold kgT kgS
     simp only [hcbd]
-    all_goals rfl
   have hSv : (fun j : ℕ => NTT (cbd2 sigma j)) = kgS .ML_KEM_768 σ := by
     funext j
     unfold kgS

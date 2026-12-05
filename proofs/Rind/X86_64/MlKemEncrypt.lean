@@ -108,8 +108,7 @@ theorem mul_and_inverse_ntt_spec (hv : Simd) (ps : ParameterSet) {Enc : Type}
       hrl' { start := 0#usize, «end» := kU ps } rfl (kU_val ps) as ⟨rows1, hl1, hq1⟩
   apply WP.spec_mono (inverse_ntt_spec hv vec h1 (back rows1) (fun i => dot (k ps) (A i) Y)
     (fun i hi => by rw [hback _ (by rw [hl1, kU_val])]; exact hq1 i (by rw [← kU_val]; exact hi)))
-  intro r hr
-  intro i hi
+  intro r hr i hi
   exact hr i (by rw [kU_val]; exact hi)
 
 /-! ## Vector sums -/
