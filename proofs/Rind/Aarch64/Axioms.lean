@@ -22,6 +22,7 @@ import Rind.Aarch64.VrfEdwards
 import Rind.Aarch64.OprfRistretto
 import Rind.Aarch64.OprfP384
 import Rind.Aarch64.OprfP256
+import Rind.Aarch64.FrostP256
 import Rind.Aarch64.Sha3
 import Rind.Aarch64.P256Signature
 import Rind.Aarch64.P384Signature
@@ -1214,6 +1215,216 @@ A change here is a change to the trust base.
  sha256_block_data_order_hw_spec] -/
 #guard_msgs in
 #print axioms OprfP256.voprf_blind_finalize
+
+/-- info: 'rind.aarch64.FrostP256.package_new' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec,
+ bignum_demont_p256_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p256_spec,
+ bignum_mod_n256_spec,
+ bignum_modadd_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_montmul_p256_spec,
+ bignum_montmul_spec,
+ bignum_montsqr_p256_spec,
+ bignum_mux_spec,
+ bignum_neg_p256_spec,
+ bignum_tomont_p256_spec,
+ p256_montjadd_spec,
+ p256_montjdouble_spec,
+ p256_montjmixadd_spec,
+ p256_scalarmulbase_spec,
+ sha256_block_data_order_hw_spec] -/
+#guard_msgs in
+#print axioms FrostP256.package_new
+
+/-- info: 'rind.aarch64.FrostP256.sign' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec,
+ bignum_demont_p256_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p256_spec,
+ bignum_mod_n256_spec,
+ bignum_modadd_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_montmul_p256_spec,
+ bignum_montmul_spec,
+ bignum_montsqr_p256_spec,
+ bignum_mux_spec,
+ bignum_neg_p256_spec,
+ bignum_tomont_p256_spec,
+ ct_compare_16_spec,
+ ct_compare_bytes_spec,
+ p256_montjadd_spec,
+ p256_montjdouble_spec,
+ p256_montjmixadd_spec,
+ p256_scalarmulbase_spec,
+ sha256_block_data_order_hw_spec] -/
+#guard_msgs in
+#print axioms FrostP256.sign
+
+/-- info: 'rind.aarch64.FrostP256.verify_share' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec,
+ bignum_demont_p256_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p256_spec,
+ bignum_mod_n256_spec,
+ bignum_modadd_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_montmul_p256_spec,
+ bignum_montmul_spec,
+ bignum_montsqr_p256_spec,
+ bignum_mux_spec,
+ bignum_neg_p256_spec,
+ bignum_tomont_p256_spec,
+ p256_montjadd_spec,
+ p256_montjdouble_spec,
+ p256_montjmixadd_spec,
+ p256_scalarmulbase_spec,
+ sha256_block_data_order_hw_spec] -/
+#guard_msgs in
+#print axioms FrostP256.verify_share
+
+/-- info: 'rind.aarch64.FrostP256.aggregate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec,
+ bignum_demont_p256_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p256_spec,
+ bignum_mod_n256_spec,
+ bignum_modadd_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_montmul_p256_spec,
+ bignum_montmul_spec,
+ bignum_montsqr_p256_spec,
+ bignum_mux_spec,
+ bignum_neg_p256_spec,
+ bignum_tomont_p256_spec,
+ p256_montjadd_spec,
+ p256_montjdouble_spec,
+ p256_montjmixadd_spec,
+ p256_scalarmulbase_spec,
+ sha256_block_data_order_hw_spec] -/
+#guard_msgs in
+#print axioms FrostP256.aggregate
+
+/-- info: 'rind.aarch64.FrostP256.verify' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec,
+ bignum_demont_p256_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p256_spec,
+ bignum_mod_n256_spec,
+ bignum_modadd_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_montmul_p256_spec,
+ bignum_montmul_spec,
+ bignum_montsqr_p256_spec,
+ bignum_mux_spec,
+ bignum_neg_p256_spec,
+ bignum_tomont_p256_spec,
+ p256_montjadd_spec,
+ p256_montjdouble_spec,
+ p256_montjmixadd_spec,
+ p256_scalarmulbase_spec,
+ sha256_block_data_order_hw_spec] -/
+#guard_msgs in
+#print axioms FrostP256.verify
+
+/-- info: 'rind.aarch64.FrostP256.public_key_new' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec,
+ bignum_demont_p256_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p256_spec,
+ bignum_mod_n256_spec,
+ bignum_modadd_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_montmul_p256_spec,
+ bignum_montmul_spec,
+ bignum_montsqr_p256_spec,
+ bignum_mux_spec,
+ bignum_neg_p256_spec,
+ bignum_tomont_p256_spec,
+ p256_montjadd_spec,
+ p256_montjdouble_spec,
+ p256_montjmixadd_spec,
+ p256_scalarmulbase_spec,
+ sha256_block_data_order_hw_spec] -/
+#guard_msgs in
+#print axioms FrostP256.public_key_new
+
+/-- info: 'rind.aarch64.FrostP256.vss_new' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec,
+ bignum_demont_p256_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p256_spec,
+ bignum_mod_n256_spec,
+ bignum_modadd_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_montmul_p256_spec,
+ bignum_montmul_spec,
+ bignum_montsqr_p256_spec,
+ bignum_mux_spec,
+ bignum_neg_p256_spec,
+ bignum_tomont_p256_spec,
+ p256_montjadd_spec,
+ p256_montjdouble_spec,
+ p256_montjmixadd_spec,
+ p256_scalarmulbase_spec,
+ sha256_block_data_order_hw_spec] -/
+#guard_msgs in
+#print axioms FrostP256.vss_new
+
+/-- info: 'rind.aarch64.FrostP256.from_scalar' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec,
+ bignum_demont_p256_spec,
+ bignum_demont_spec,
+ bignum_eq_spec,
+ bignum_inv_p256_spec,
+ bignum_mod_n256_spec,
+ bignum_modadd_spec,
+ bignum_modinv_spec,
+ bignum_modsub_spec,
+ bignum_montmul_p256_spec,
+ bignum_montmul_spec,
+ bignum_montsqr_p256_spec,
+ bignum_mux_spec,
+ bignum_neg_p256_spec,
+ bignum_tomont_p256_spec,
+ p256_montjadd_spec,
+ p256_montjdouble_spec,
+ p256_montjmixadd_spec,
+ p256_scalarmulbase_spec,
+ sha256_block_data_order_hw_spec] -/
+#guard_msgs in
+#print axioms FrostP256.from_scalar
 
 /-- info: 'rind.aarch64.sha256x4.block_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
