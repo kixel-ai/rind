@@ -1797,7 +1797,8 @@ funs_external_items() {
 }
 check_quote X86_64/FunsExternal funs_external_items
 check_quote X86_64/MlKemRoutines items rind/src/low/x86_64/mlkem_compress.rs \
-    'pub(crate) fn mlkem_compress_d4(' 'pub(crate) fn mlkem_compress_d10('
+    'pub(crate) fn mlkem_compress_d4(' 'pub(crate) fn mlkem_compress_d5(' 'pub(crate) fn mlkem_compress_d10(' \
+    'pub(crate) fn mlkem_compress_d11('
 # `asn1::Any` and the types it holds, whose derived `PartialEq`s
 # `Der/FunsExternal.lean` models, each with the derive above it.
 der_any_items() {
