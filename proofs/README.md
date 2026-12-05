@@ -81,7 +81,7 @@ Every Lean file that declares an `axiom`, by the source it restates; no file hol
 Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 
 - `Aarch64`: `AesGcmModel`, `ChaCha20NeonModel`, `FunsExternal`, `PointSelectModel`, `Sha256x4Model`, `TypesExternal`
-- `Argon2`: `Memory`
+- `Argon2`: `FunsExternal`
 - `Armv7`: `FunsExternal`
 - `Der`: `FunsExternal`
 - `Mcu`: `Sha256IramModel`
@@ -1836,23 +1836,32 @@ included, and the SHA-384 and SHA-512 cases use only SHA-512's.
 which `Rind/X86_64/CtEqual.lean` proves returns whether its inputs are equal,
 from axioms restating the HOL Light proofs of the `asm!` compares below it.
 
-Argon2id's reference selection on x86_64 and aarch64 is in
-`Rind/Argon2/`. `admin/prove` checks that both targets give the same
-extraction of the cost constructor and index arithmetic. `Indexing.lean`
-proves the rounded lane geometry, the reciprocal lane reduction for every
-32-bit word, and the reference column for the rank in RFC 9106 §3.4.2.
-`Caller.lean` proves that the extracted selection returns the RFC's lane
-and column for an arbitrary 64-bit address word. The proofs cover the
-forced first-slice lane and the reciprocal that wraps to zero for one lane.
+Argon2id's reference selection and memory traversal on x86_64 and aarch64
+are in `Rind/Argon2/`. `admin/prove` checks that both targets give the same
+extraction of the cost constructor, index arithmetic, and `Geometry::fill`,
+once each target's kernel type takes the one name `low.Argon2Kernel`.
+`Indexing.lean` proves the rounded lane geometry, the reciprocal lane
+reduction for every 32-bit word, and the reference column for the rank in
+RFC 9106 §3.4.2. `Caller.lean` proves that the extracted selection returns
+the RFC's lane and column for an arbitrary 64-bit address word, and that
+both reads then lie inside the initialized prefixes `Memory.lean` defines
+and differ from the destination. The proofs cover the forced first-slice
+lane and the reciprocal that wraps to zero for one lane.
 
-`Memory.lean` models the initialized prefix lengths through seeding and the
-four loops over passes, slices, lanes, and segment indexes. `admin/prove`
-checks the model's Rust quotes against the traversal and memory wrapper.
-`traversal_compressReady` proves that both read indexes are inside their
-modeled prefixes and distinct from the destination, given the geometry
-bounds and an arbitrary address word. The remaining proof connects the
-validated cost to those bounds and the Rust wrapper's `set` counters to the
-modeled prefixes, as planned in the [Argon2id indexing quest](/quest/m4/verified/argon2id-indexing.md).
+`FunsExternal.lean` models the memory wrapper, whose `MaybeUninit`
+reservations and raw-pointer reads Aeneas cannot translate, as a count of
+set blocks per lane, with each assertion failing the model as it panics the
+Rust; `admin/prove` checks its quote. The compression kernel and the seed
+hash never panic there, and their values are opaque. `Traversal.lean`
+proves, by induction over the translated seed loop and the pass, slice,
+lane, and segment-index loops, that the memory's counters equal those
+prefixes before every compression, so every `Argon2Memory::compress`,
+`block`, and `push` the traversal makes meets its assertions: both inputs
+of each compression are set and neither is its destination.
+`traversal_spec` starts from every cost `Params::new` accepts, which
+`params_new_legal` and `recommended_legal` show covers both recommended
+costs, and from the zero counters `Argon2Memory::new` returns, and ends with
+every block of every lane set.
 
 `mid::argon2::tests::reference_area_matches_rfc9106` checks the Rust selection
 against independently enumerated reference areas and simulates the prefix
@@ -3118,11 +3127,13 @@ beyond Lean's own.
   decoding, which every target's links, what it leaves opaque, and its
   proofs, `EcdsaSig.lean`, `Oid.lean`, and `Keys.lean`.
 - `Rind/Argon2/`: the shared x86_64 and aarch64 translation in the generated
-  `{Types,Funs}.lean`, the trusted RFC reference-area spec in `Spec.lean`,
-  and the memory-prefix model and its lemmas in `Memory.lean`.
-  `Indexing.lean` proves the extracted arithmetic, `Caller.lean` connects
-  selection to the modeled compression preconditions, and `Axioms.lean`
-  checks their axiom dependencies.
+  `{Types,Funs}.lean`, the hand models of the memory wrapper, kernel, and
+  seed hash in `{Types,Funs}External.lean`, the trusted RFC reference-area
+  spec in `Spec.lean`, and the initialized prefixes and their lemmas in
+  `Memory.lean`. `Indexing.lean` proves the extracted arithmetic,
+  `Caller.lean` connects selection to the compression preconditions,
+  `Traversal.lean` runs the translated traversal against the memory model,
+  and `Axioms.lean` checks their axiom dependencies.
 - `Rind/<Arch>/S2nBignum.lean`, `Rind/<Arch>/AwsLc.lean`, and
   `Rind/X86_64/ValeAesGcm.lean`: s2n-bignum's, aws-lc-verification's, and
   Vale's theorems, restated as axioms about the routines' Rust wrappers.
