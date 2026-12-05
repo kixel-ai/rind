@@ -335,6 +335,14 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/MlKemEnca
 
 [[verified]]
 library = "rind"
+operations = ["xwing-keygen", "xwing-encaps", "xwing-decaps"]
+arch = "aarch64"
+cpu = ["!sha3"]
+proof = "rind's Lean proof of the public X-Wing KEM API against draft-connolly-cfrg-xwing-kem. It covers key generation with the cached public key, encapsulation with public-key parsing, and decapsulation with ciphertext parsing and implicit rejection. It composes the AArch64 X25519, SHAKE256, SHA3-256, and ML-KEM-768 proofs on the path selected without SHA-3 instructions. It assumes FIPS 203 SampleNTT finishes on each matrix input during key generation and public-key parsing."
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/XWingNoSha3.lean"
+
+[[verified]]
+library = "rind"
 operations = ["quic-header-protection/chacha20"]
 arch = "x86_64"
 proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, which assumes each key's mask is its own cipher's, the only one rind builds, of its header-protection API's ChaCha20 against RFC 9001 and RFC 8439, HACL*'s rounds included"

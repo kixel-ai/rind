@@ -27,6 +27,9 @@ open scoped Spec.Notations
 SHA-3 instructions it needs, so its check finds no token. -/
 def NoVgEncaps : Prop := low.aarch64.mlkem768_vg.Encaps.check = ok none
 
+theorem noVgEncaps_of_noSha3 (h : low.aarch64.cpu.HaveSha3.check = ok none) : NoVgEncaps := by
+  simp [NoVgEncaps, low.aarch64.mlkem768_vg.Encaps.check, h, core.option.Option.map]
+
 theorem vg_encaps_none (hvg : NoVgEncaps) {X : Type}
     (P : mid.mlkem.Params X Vec Mat EkBytes CtBytes DkBytes Cache Enc) (hP : Is768 P) :
     mid.mlkem.vg_encaps P = ok none := by

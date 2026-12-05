@@ -67,10 +67,6 @@ opaque low.aarch64.aes_gcm_vg.VgKey : Type
 opaque low.aarch64.ghash_neon_armv8.NeonTable : Type
 opaque low.aarch64.vpaes_armv8.VpaesDecKey : Type
 
-/-- The token proving pyca/verified-garbage's ML-KEM-768 encapsulation runs
-here: the CPU has the SHA-3 instructions. -/
-opaque low.aarch64.mlkem768_vg.Encaps : Type
-
 /-- The token proving pyca/verified-garbage's ML-KEM-768 key generation and
 decapsulation run here, which they never do on aarch64: an empty enum. -/
 @[reducible] def low.generic.mlkem768_vg.KeyPair : Type := Empty
