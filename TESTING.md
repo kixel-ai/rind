@@ -153,8 +153,13 @@ x86_64, for affine inputs supported by rind's routine. The modular ones run
 each unproven Montgomery and RSAZ routine of the backend that takes the
 modulus's width, not only the one the CPU picks; beside them, each routine's
 unit tests compare it with proven or portable arithmetic on values built from
-edge-case limbs, in its own radix. Poly1305's standalone test runs on x86_64, aarch64, and the 64-bit
-portable backend; the AEAD vectors check the other Poly1305 implementations.
+edge-case limbs, in its own radix. Poly1305's standalone tests run on every backend, for the 64-bit limbs and
+for the 26-bit ones the ESP32-S3 runs, which they also check against HACL*'s where the portable backend
+builds; `low::generic::poly1305_32::finish_carries_far` takes every carry of the 26-bit limbs' final
+reduction, and `low::generic::poly1305_32::through_split` reruns those tests through Xtensa's sums in
+`u32` halves, which `split_matches_wide` and `add_s_split_matches_wide` compare with the `u64` ones. The
+AEAD vectors check the other Poly1305 implementations, and ctgrind's 32-bit limb run, where
+`--cfg rind_limb="32"` selects the 26-bit Poly1305 on x86_64, runs them through it too.
 
 CCTV's ML-KEM tests read `ML-KEM/{intermediate,unluckysample,strcmp,modulus}/`.
 The first two use draft keys to check encapsulation and decapsulation, not
@@ -263,7 +268,7 @@ secret names a zeroing test, or says why it has none.
 | Primitive | Exports | Vectors | Fuzz target | Differential test | Independent oracle | Constant time | Zeroing |
 |---|---|---|---|---|---|---|---|
 | AES-GCM | `aead::{Algorithm, Key, Nonce, Tag, AES_128_GCM, AES_192_GCM, AES_256_GCM}`, `aead::gcm::{Iv, Key, Tag, TagLength}` | `aes_gcm_test`, `aes_gmac_test`, `cavp/gcm`, `aws_lc::aead`, `aws_lc::cipher`, `aws_lc::gcm`, ACVP: `aead::gcm::acvp` | `fuzz::aead`, with any IV and tag length | `crosschecks_symmetric::aead::aes_gcm`, `crosschecks_symmetric::aead::aes_gcm_every_length`, `crosschecks_symmetric::aead::aes_gcm_any_iv` | RustCrypto's `aes-gcm`; any IV and tag length: SP 800-38D's construction over RustCrypto's `aes`, `ghash`, and `ctr` | ctgrind: `low::x86_64::aes_gcm::paths_match`, `low::x86_64::aes_gcm::counter_wraps`, `low::aarch64::aes_gcm::kernels_match_composed`, armv7 and portable keys `mid::portable::aes_gcm::new`; SDE: `low::x86_64::aes_gcm::ct_sde_aes128_gcm`, `low::x86_64::aes_gcm::ct_sde_aes192_gcm`, `low::x86_64::aes_gcm::ct_sde_aes256_gcm`, `low::x86_64::aes_gcm::ct_sde_aes_gcm_vaes_avx2`; qemu: `mid::portable::aes_gcm::ct_qemu_aes_gcm`; BINSEC: `test::binsec::ct_binsec_aes_gcm`, with a Lean-proven leakage contract for the aarch64 NEON GHASH call | `zeroing::aead` |
-| ChaCha20-Poly1305 | `aead::{Algorithm, Key, Nonce, Tag, CHACHA20_POLY1305}` | `chacha20_poly1305_test`, `aws_lc::aead`, standalone Poly1305: `low::generic::poly1305::aws_lc` | `fuzz::aead` | `crosschecks_symmetric::aead::chacha20_poly1305` | RustCrypto's `chacha20poly1305` | ctgrind: the key `mid::chacha20poly1305::new`, `low::x86_64::chacha20poly1305::paths_match`, `low::aarch64::chacha20poly1305::matches_separate_passes`, `low::arm::chacha_armv4::neon_matches_nohw`, `low::arm::poly1305::neon_matches_portable`; Lean: the leakage of VG's SVE2 seal and open on aarch64, axioms in proofs/Rind/Aarch64/VgChaCha20Poly1305Ct.lean restating pyca/verified-garbage's Fn.sealWhole and Fn.openZero at 7768cb5e (the routines alone, not rind's Rust around them); SDE: `low::x86_64::chacha20poly1305::ct_sde_chacha20poly1305`; qemu, which stays for that wrapper: `low::aarch64::chacha20poly1305::ct_qemu_chacha20poly1305`; BINSEC: `test::binsec::ct_binsec_chacha20_poly1305` | `zeroing::aead` |
+| ChaCha20-Poly1305 | `aead::{Algorithm, Key, Nonce, Tag, CHACHA20_POLY1305}` | `chacha20_poly1305_test`, `aws_lc::aead`, standalone Poly1305: `low::generic::poly1305::aws_lc`, `low::generic::poly1305_32::aws_lc`, `low::generic::poly1305_32::rfc8439`, `low::generic::poly1305_32::finish_carries_far` | `fuzz::aead` | `crosschecks_symmetric::aead::chacha20_poly1305` | RustCrypto's `chacha20poly1305` | ctgrind: the key `mid::chacha20poly1305::new`, `low::x86_64::chacha20poly1305::paths_match`, `low::aarch64::chacha20poly1305::matches_separate_passes`, `low::arm::chacha_armv4::neon_matches_nohw`, `low::arm::poly1305::neon_matches_portable`, `low::generic::poly1305_32::matches_hacl_and_generic`, `low::generic::mul16::matches_the_wide_product`; Lean: the leakage of VG's SVE2 seal and open on aarch64, axioms in proofs/Rind/Aarch64/VgChaCha20Poly1305Ct.lean restating pyca/verified-garbage's Fn.sealWhole and Fn.openZero at 7768cb5e (the routines alone, not rind's Rust around them); SDE: `low::x86_64::chacha20poly1305::ct_sde_chacha20poly1305`; qemu, which stays for that wrapper: `low::aarch64::chacha20poly1305::ct_qemu_chacha20poly1305`; BINSEC: `test::binsec::ct_binsec_chacha20_poly1305` | `zeroing::aead` |
 | XChaCha20-Poly1305 | `aead::{RandomizedNonceKey, RandomNonce}` | `xchacha20_poly1305_test`, draft-irtf-cfrg-xchacha: `mid::xchacha20poly1305::test_vector`, `aws_lc::aead` | `fuzz::xchacha` | `crosschecks_symmetric::aead::xchacha20_poly1305` | RustCrypto's `chacha20poly1305` | ctgrind: the key `mid::xchacha20poly1305::new`, the rolled 32-bit body `low::generic::chacha20::rolled_hchacha_matches_rounds`; BINSEC: `test::binsec::ct_binsec_xchacha20_poly1305` | `zeroing::aead` |
 | QUIC header protection | `aead::quic::{Algorithm, AES_128, AES_256, CHACHA20, HeaderProtectionKey, SAMPLE_LEN}` | RFC 9001: `aead::quic::rfc9001` | `fuzz::cipher` | `crosschecks_symmetric::cipher::quic_header_protection_mask` | RFC 9001's masks over RustCrypto's `aes` and `chacha20` | ctgrind: AES's key, as below, and ChaCha20's `mid::chacha20::new`; qemu: `mid::aes::ct_qemu_aes`; BINSEC: `test::binsec::ct_binsec_quic_header_protection` | `zeroing::aead` |
 | AES block | `cipher::{Aes, Algorithm, AES_128, AES_192, AES_256}` | `aws_lc::aes`, `aws_lc::cipher`, ACVP: `mid::aes::acvp_ecb` | `fuzz::cipher` | `crosschecks_symmetric::cipher::aes_block` | RustCrypto's `aes` | ctgrind: `mid::aes::expand_key`, `mid::aes::encrypt_block`; qemu: `mid::aes::ct_qemu_aes`; BINSEC: `test::binsec::ct_binsec_aes` | `zeroing::cipher` |
@@ -453,6 +458,21 @@ not list as taking only public operands. On the x86_64 backend it also fails
 on a multiply Intel's MXCSR configuration dependent timing affects that any
 function rind exports reaches on a path that has not entered `rind::low::Mcdt`,
 Intel's mitigation, or has left it.
+Its `+mul16`, `+soft`, and `+branch` rows scan the 26-bit Poly1305
+(`--cfg rind_poly1305_32`) where build.rs builds its products from 16-bit
+halves, on armv7, ARMv5TE, and 32-bit RISC-V, for a long multiply, a
+multiply routine, a `mul` without bit 31 set on ARMv5TE, and a branch on a
+masked bit on RISC-V. Those cores run HACL*'s Poly1305 until a board times
+this one; ctgrind runs `poly1305_32`'s tests on the widening multiply and
+does not pass `rind_mul16`, so these rows are the scan of that path.
+`admin/esp32s3-poly1305` is the ESP32-S3's row, which runs the 26-bit
+Poly1305, since rustc's LLVM cannot disassemble Xtensa: with the esp
+toolchain it builds rind at opt-level 3, s, and z, and fails on a division,
+floating-point arithmetic, or a call to a multiply, division, or
+floating-point routine in `Poly1305::blocks`, `finish`, and
+`poly1305_32::tag`, on any branch in `tag`, and on a branch in `blocks` on a
+value loaded from memory other than the stack, such as the carry of a
+`u64` add, which LLVM emits there as a branch.
 The weekly `ctgrind` workflow's `profile` job reruns the valgrind suites and
 BINSEC on x86_64 as consumers often build rind: with thin LTO, and at
 `opt-level = "z"` with fat LTO and one codegen unit, where LLVM divides by a
@@ -477,7 +497,7 @@ not run on macOS.
 
 The heavy suites run weekly on GitHub's hosted runners: `fuzz`, `ctgrind`,
 and `bench` on Saturday, `miri`, `x86-cpu`, `timing`, and the
-ESP32-S3 SHA-256 layout check on Sunday (UTC),
+ESP32-S3 SHA-256 layout and Poly1305 checks on Sunday (UTC),
 each hours from the others, as their `cron:` lines set, so no two fill the
 organization's 60 concurrent hosted jobs together, and off the hour, which
 GitHub delays most. `build`, `sanitizers`, `coverage`, `lints`, `prove`,

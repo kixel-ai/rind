@@ -28,7 +28,9 @@
 //! it can finish early (PLATFORMS.md).
 //!
 //! Xtensa sums in `u32` halves (`reduce_split`, `add_s_split`), since LLVM
-//! adds two `u64`s there with a branch on the carry. Every other target sums
+//! adds two `u64`s there with a branch on the carry (UPSTREAM.md, "The esp
+//! LLVM adds two `u64`s on Xtensa with a branch on the carry"), which
+//! `admin/esp32s3-poly1305` checks for. Every other target sums
 //! in `u64`s (`reduce_wide`, `add_s_wide`); host tests run both and check that
 //! they agree.
 
@@ -89,8 +91,7 @@ impl Poly1305 {
         self.bw.add_trailing(remainder);
     }
 
-    /// The tag. Never inlined, so `admin/ct-vartime` can see that the only
-    /// product here is five times a carry, not a widening multiply.
+    /// The tag: the padded last block, then `tag`.
     #[inline(never)]
     #[expect(
         clippy::indexing_slicing,
@@ -106,69 +107,7 @@ impl Poly1305 {
         if tail.is_some() {
             self.blocks(&[block], 0);
         }
-
-        let [mut h0, mut h1, mut h2, mut h3, mut h4] = self.h;
-
-        // Carry fully: each limb below 2^26, and h4's carry folded into h0
-        // as 5, since 2^130 = 5 (mod p), as poly1305-donna-32 does. One pass
-        // is enough. `blocks` leaves h0, h2, h3 and h4 under 2^26 and h1
-        // under 2^26 + 2^6, so h1's carry is 0 or 1, and h4 carries only if
-        // h1 did, leaving h1 under 2^6. h0 then exceeds 2^26 - 1 only by
-        // that carry's 5, so its carry is 0 or 1, and 1 only when h1 is
-        // under 2^6, so adding it leaves h1 under 2^26. `finish_carries_far`
-        // takes every carry here.
-        let mut c;
-        c = h1 >> 26;
-        h1 &= MASK;
-        h2 = h2.wrapping_add(c);
-        c = h2 >> 26;
-        h2 &= MASK;
-        h3 = h3.wrapping_add(c);
-        c = h3 >> 26;
-        h3 &= MASK;
-        h4 = h4.wrapping_add(c);
-        c = h4 >> 26;
-        h4 &= MASK;
-        h0 = h0.wrapping_add(times5(c));
-        c = h0 >> 26;
-        h0 &= MASK;
-        h1 = h1.wrapping_add(c);
-        debug_assert!(ct::into_public(h0 | h1 | h2 | h3 | h4) < 1 << 26);
-
-        // g = h + 5 - 2^130, which is h - p, and is not negative exactly
-        // when h >= p. Its sign is the top bit of g4, so the mask picks g
-        // then and h otherwise. `hide` keeps the compiler from turning that
-        // select into a branch on h, which RISC-V, with no cmov, would emit.
-        let mut g0 = h0.wrapping_add(5);
-        c = g0 >> 26;
-        g0 &= MASK;
-        let mut g1 = h1.wrapping_add(c);
-        c = g1 >> 26;
-        g1 &= MASK;
-        let mut g2 = h2.wrapping_add(c);
-        c = g2 >> 26;
-        g2 &= MASK;
-        let mut g3 = h3.wrapping_add(c);
-        c = g3 >> 26;
-        g3 &= MASK;
-        let g4 = h4.wrapping_add(c).wrapping_sub(1 << 26);
-
-        let use_g = hide((g4 >> 31).wrapping_sub(1));
-        let use_h = !use_g;
-        h0 = (h0 & use_h) | (g0 & use_g);
-        h1 = (h1 & use_h) | (g1 & use_g);
-        h2 = (h2 & use_h) | (g2 & use_g);
-        h3 = (h3 & use_h) | (g3 & use_g);
-        h4 = (h4 & use_h) | (g4 & use_g);
-
-        // Repack the low 128 bits into 32-bit words, and add s mod 2^128.
-        let words = [
-            h0 | (h1 << 26),
-            (h1 >> 6) | (h2 << 20),
-            (h2 >> 12) | (h3 << 14),
-            (h3 >> 18) | (h4 << 8),
-        ];
-        add_s(words, self.s)
+        tag(&self.h, &self.s)
     }
 
     /// h = (h + block) * r for each block, where `hibit` is 2^24 in the top
@@ -192,8 +131,13 @@ impl Poly1305 {
         #[cfg(not(any(target_arch = "xtensa", test)))]
         let words: Option<&[u32]> = None;
         if let Some(words) = words {
-            for w in words.as_chunks::<4>().0 {
-                st.block(w.map(u32::from_le));
+            for &[w0, w1, w2, w3] in words.as_chunks::<4>().0 {
+                st.block([
+                    u32::from_le(w0),
+                    u32::from_le(w1),
+                    u32::from_le(w2),
+                    u32::from_le(w3),
+                ]);
             }
         } else {
             for b in blocks {
@@ -222,7 +166,7 @@ impl Blocks {
         Self {
             h: p.h,
             r: p.r,
-            s: [r1, r2, r3, r4].map(times5),
+            s: [times5(r1), times5(r2), times5(r3), times5(r4)],
             hibit,
         }
     }
@@ -253,6 +197,77 @@ impl Blocks {
 
         self.h = [h0, h1, h2, h3, h4];
     }
+}
+
+/// `h` fully reduced mod p, plus `s` mod 2^128, as the tag's bytes. Apart
+/// from `finish`, whose only branch is on the public length of the last
+/// block, and never inlined, so `admin/ct-vartime` and
+/// `admin/esp32s3-poly1305` find it by name: it holds no branch at all, and
+/// its only product is five times a carry, not a widening multiply.
+#[inline(never)]
+fn tag(h: &[u32; 5], s: &[u32; 4]) -> [u8; 16] {
+    let [mut h0, mut h1, mut h2, mut h3, mut h4] = *h;
+
+    // Carry fully: each limb below 2^26, and h4's carry folded into h0
+    // as 5, since 2^130 = 5 (mod p), as poly1305-donna-32 does. One pass
+    // is enough. `blocks` leaves h0, h2, h3 and h4 under 2^26 and h1
+    // under 2^26 + 2^6, so h1's carry is 0 or 1, and h4 carries only if
+    // h1 did, leaving h1 under 2^6. h0 then exceeds 2^26 - 1 only by
+    // that carry's 5, so its carry is 0 or 1, and 1 only when h1 is
+    // under 2^6, so adding it leaves h1 under 2^26. `finish_carries_far`
+    // takes every carry here.
+    let mut c;
+    c = h1 >> 26;
+    h1 &= MASK;
+    h2 = h2.wrapping_add(c);
+    c = h2 >> 26;
+    h2 &= MASK;
+    h3 = h3.wrapping_add(c);
+    c = h3 >> 26;
+    h3 &= MASK;
+    h4 = h4.wrapping_add(c);
+    c = h4 >> 26;
+    h4 &= MASK;
+    h0 = h0.wrapping_add(times5(c));
+    c = h0 >> 26;
+    h0 &= MASK;
+    h1 = h1.wrapping_add(c);
+    debug_assert!(ct::into_public(h0 | h1 | h2 | h3 | h4) < 1 << 26);
+
+    // g = h + 5 - 2^130, which is h - p, and is not negative exactly
+    // when h >= p. Its sign is the top bit of g4, so the mask picks g
+    // then and h otherwise. `hide` keeps the compiler from turning that
+    // select into a branch on h, which RISC-V, with no cmov, would emit.
+    let mut g0 = h0.wrapping_add(5);
+    c = g0 >> 26;
+    g0 &= MASK;
+    let mut g1 = h1.wrapping_add(c);
+    c = g1 >> 26;
+    g1 &= MASK;
+    let mut g2 = h2.wrapping_add(c);
+    c = g2 >> 26;
+    g2 &= MASK;
+    let mut g3 = h3.wrapping_add(c);
+    c = g3 >> 26;
+    g3 &= MASK;
+    let g4 = h4.wrapping_add(c).wrapping_sub(1 << 26);
+
+    let use_g = hide((g4 >> 31).wrapping_sub(1));
+    let use_h = !use_g;
+    h0 = (h0 & use_h) | (g0 & use_g);
+    h1 = (h1 & use_h) | (g1 & use_g);
+    h2 = (h2 & use_h) | (g2 & use_g);
+    h3 = (h3 & use_h) | (g3 & use_g);
+    h4 = (h4 & use_h) | (g4 & use_g);
+
+    // Repack the low 128 bits into 32-bit words, and add s mod 2^128.
+    let words = [
+        h0 | (h1 << 26),
+        (h1 >> 6) | (h2 << 20),
+        (h2 >> 12) | (h3 << 14),
+        (h3 >> 18) | (h4 << 8),
+    ];
+    add_s(words, *s)
 }
 
 /// `words` plus `s` mod 2^128, as the tag's bytes. Xtensa takes `add_s_split`,
@@ -293,16 +308,24 @@ fn add_s_wide(words: [u32; 4], s: [u32; 4]) -> [u8; 16] {
 /// add is a branch on its carry on Xtensa.
 #[cfg(any(target_arch = "xtensa", test))]
 #[inline(always)]
-fn add_s_split(words: [u32; 4], s: [u32; 4]) -> [u8; 16] {
-    let mut tag = [0u8; 16];
-    let mut carry = 0u32;
-    for ((out, word), s) in tag.as_chunks_mut::<4>().0.iter_mut().zip(words).zip(s) {
-        let lo = (word & 0xffff).wrapping_add(s & 0xffff).wrapping_add(carry);
-        let hi = (word >> 16).wrapping_add(s >> 16).wrapping_add(lo >> 16);
-        *out = ((lo & 0xffff) | (hi << 16)).to_le_bytes();
-        carry = hi >> 16;
-    }
-    tag
+fn add_s_split([w0, w1, w2, w3]: [u32; 4], [s0, s1, s2, s3]: [u32; 4]) -> [u8; 16] {
+    // Written out for each word, as a loop at opt-level s is a call to the
+    // iterator and a branch per word.
+    let ([t0, t1, t2, t3], c) = add(w0, s0, 0);
+    let ([t4, t5, t6, t7], c) = add(w1, s1, c);
+    let ([t8, t9, t10, t11], c) = add(w2, s2, c);
+    let ([t12, t13, t14, t15], _) = add(w3, s3, c);
+    [t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15]
+}
+
+/// `word + s + carry` mod 2^32, as bytes, and its carry out. A closure would
+/// be a call at opt-level z.
+#[cfg(any(target_arch = "xtensa", test))]
+#[inline(always)]
+fn add(word: u32, s: u32, carry: u32) -> ([u8; 4], u32) {
+    let lo = (word & 0xffff).wrapping_add(s & 0xffff).wrapping_add(carry);
+    let hi = (word >> 16).wrapping_add(s >> 16).wrapping_add(lo >> 16);
+    (((lo & 0xffff) | (hi << 16)).to_le_bytes(), hi >> 16)
 }
 
 /// h * r partially reduced: the limbs of `h` times `r`, with the products at
@@ -396,37 +419,58 @@ fn reduce_wide(
 fn reduce_split(h: [u32; 5], r: [u32; 5], s: [u32; 4]) -> [u32; 5] {
     let [r0, r1, r2, r3, r4] = r;
     let [s1, s2, s3, s4] = s;
-    let h = h.map(|h| h << 4);
-    // (low 28 bits of the product, the product shifted down 28 bits), summed.
-    let split = |terms: [u32; 5]| {
-        let (mut a, mut b) = (0u32, 0u32);
-        for (h, r) in h.into_iter().zip(terms) {
-            a = a.wrapping_add(h.wrapping_mul(r) >> 4);
-            b = b.wrapping_add(mulhi(h, r));
-        }
-        (a, b)
-    };
-    let d = [
-        split([r0, s4, s3, s2, s1]),
-        split([r1, r0, s4, s3, s2]),
-        split([r2, r1, r0, s4, s3]),
-        split([r3, r2, r1, r0, s4]),
-        split([r4, r3, r2, r1, r0]),
-    ];
-    let mut out = [0u32; 5];
-    let mut c = 0u32;
-    for (out, (a, b)) in out.iter_mut().zip(d) {
-        let t = a.wrapping_add(c & MASK);
-        *out = t & MASK;
-        c = (t >> 26).wrapping_add(c >> 26).wrapping_add(b << 2);
-    }
+    let [h0, h1, h2, h3, h4] = h;
+    let h = [h0 << 4, h1 << 4, h2 << 4, h3 << 4, h4 << 4];
+    // Written out, with no loop or array map, which opt-level s and z leave
+    // as calls and branches.
+    let (a0, b0) = split(h, [r0, s4, s3, s2, s1]);
+    let (a1, b1) = split(h, [r1, r0, s4, s3, s2]);
+    let (a2, b2) = split(h, [r2, r1, r0, s4, s3]);
+    let (a3, b3) = split(h, [r3, r2, r1, r0, s4]);
+    let (a4, b4) = split(h, [r4, r3, r2, r1, r0]);
+    let (o0, c) = carry(a0, b0, 0);
+    let (o1, c) = carry(a1, b1, c);
+    let (o2, c) = carry(a2, b2, c);
+    let (o3, c) = carry(a3, b3, c);
+    let (o4, c) = carry(a4, b4, c);
     // h4's carry folds into h0 as 5, as 2^130 = 5 (mod p); h0 is under 2^26
     // and 5 * c under 2^32.
-    out[0] = out[0].wrapping_add(times5(c));
-    let c = out[0] >> 26;
-    out[0] &= MASK;
-    out[1] = out[1].wrapping_add(c);
-    out
+    let o0 = o0.wrapping_add(times5(c));
+    [o0 & MASK, o1.wrapping_add(o0 >> 26), o2, o3, o4]
+}
+
+/// A limb of `a + 2^28 * b` plus the carry in `c`, and its carry out: see
+/// `reduce_split`.
+#[cfg(any(target_arch = "xtensa", test))]
+#[inline(always)]
+fn carry(a: u32, b: u32, c: u32) -> (u32, u32) {
+    let t = a.wrapping_add(c & MASK);
+    (t & MASK, (t >> 26).wrapping_add(c >> 26).wrapping_add(b << 2))
+}
+
+/// The sums of the low 28 bits of `h[i] * t[i] / 16` and of their high words,
+/// `h` already shifted up four bits, for `reduce_split`.
+#[cfg(any(target_arch = "xtensa", test))]
+#[inline(always)]
+fn split([h0, h1, h2, h3, h4]: [u32; 5], [t0, t1, t2, t3, t4]: [u32; 5]) -> (u32, u32) {
+    let a = mullo(h0, t0)
+        .wrapping_add(mullo(h1, t1))
+        .wrapping_add(mullo(h2, t2))
+        .wrapping_add(mullo(h3, t3))
+        .wrapping_add(mullo(h4, t4));
+    let b = mulhi(h0, t0)
+        .wrapping_add(mulhi(h1, t1))
+        .wrapping_add(mulhi(h2, t2))
+        .wrapping_add(mulhi(h3, t3))
+        .wrapping_add(mulhi(h4, t4));
+    (a, b)
+}
+
+/// The low word of `a * b` shifted down four bits, `mull` on Xtensa.
+#[cfg(any(target_arch = "xtensa", test))]
+#[inline(always)]
+fn mullo(a: u32, b: u32) -> u32 {
+    a.wrapping_mul(b) >> 4
 }
 
 /// The high word of `a * b`, `muluh` on Xtensa.
@@ -490,8 +534,13 @@ fn times5(x: u32) -> u32 {
 /// 16 bytes as four little-endian words.
 #[inline(always)]
 fn le_words(bytes: [u8; 16]) -> [u32; 4] {
-    let x = u128::from_le_bytes(bytes);
-    [x as u32, (x >> 32) as u32, (x >> 64) as u32, (x >> 96) as u32]
+    let [b0, b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, b13, b14, b15] = bytes;
+    [
+        u32::from_le_bytes([b0, b1, b2, b3]),
+        u32::from_le_bytes([b4, b5, b6, b7]),
+        u32::from_le_bytes([b8, b9, b10, b11]),
+        u32::from_le_bytes([b12, b13, b14, b15]),
+    ]
 }
 
 /// 128 bits, as four little-endian words, in five 26-bit limbs, the top one

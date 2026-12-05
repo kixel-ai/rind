@@ -156,7 +156,7 @@ enum Half {
 /// Poly1305 is not part of.
 fn poly1305_half(arch: &str, target: &str, os: &str, enabled: &dyn Fn(&str) -> bool) -> Option<Half> {
     match arch {
-        "riscv32" if !enabled("m") && !enabled("zmmul") => Some(Half::Soft),
+        "riscv32" if !enabled("m") => Some(Half::Soft),
         "arm" => {
             let name = target.split('-').next().unwrap_or_default();
             let version = name

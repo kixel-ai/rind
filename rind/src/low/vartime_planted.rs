@@ -74,6 +74,30 @@ fn planted_secret_branch(mut secret: u32, addend: u32) -> u32 {
     secret
 }
 
+/// A branch on a bit of a secret loaded from memory, which
+/// `admin/esp32s3-poly1305` must reject on Xtensa.
+#[cfg(target_arch = "xtensa")]
+#[inline(never)]
+fn planted_xtensa_branch(secret: &u32, addend: u32) -> u32 {
+    let out: u32;
+    // SAFETY: the instructions read `*secret`, a valid `u32`, and write
+    // only `out`.
+    unsafe {
+        core::arch::asm!(
+            "l32i {out}, {secret}, 0",
+            "extui {out}, {out}, 0, 1",
+            "beqz {out}, 2f",
+            "mov {out}, {addend}",
+            "2:",
+            out = out(reg) out,
+            secret = in(reg) secret,
+            addend = in(reg) addend,
+            options(nostack, readonly),
+        );
+    }
+    out
+}
+
 // Nothing calls them, so these keep them in rind's rlib.
 #[used]
 static DIVISION: fn(u64, u64) -> u64 = planted_division;
@@ -90,6 +114,9 @@ static MULTIPLY_BY_FIVE: fn(u32) -> u32 = planted_multiply_by_five;
 #[cfg(target_arch = "riscv32")]
 #[used]
 static SECRET_BRANCH: fn(u32, u32) -> u32 = planted_secret_branch;
+#[cfg(target_arch = "xtensa")]
+#[used]
+static XTENSA_BRANCH: fn(&u32, u32) -> u32 = planted_xtensa_branch;
 
 #[cfg(rind_backend = "x86_64")]
 use core::arch::x86_64::{
