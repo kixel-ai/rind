@@ -7,7 +7,7 @@ set_option linter.unusedVariables false
 /-!
 # The separate ChaCha20 and Poly1305 passes on x86_64
 
-CPUs with neither `HaveIfmaForVgChaCha20Poly1305` nor `HaveSse41` run
+CPUs with neither `HaveVgChaCha20Poly1305` nor `HaveSse41` run
 `low::generic::chacha20poly1305`, which ciphers with `ChaCha20::cipher` and
 authenticates with Graviola's scalar Poly1305. `cipher_short_spec` records the
 block counter the 32-byte Poly1305 key leaves, and `cipher_all_spec` covers
@@ -408,7 +408,7 @@ def RunsSeparateSeal (len : Nat) : Prop :=
     (¬ (va.isSome ∨ vb.isSome) → vs.isSome → LinuxBuild) ∧
     low.x86_64.cpu.HaveSse41.check = ok none ∧
     (∀ l : Usize, l.val = len →
-      low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_seal l = ok none)
+      low.x86_64.cpu.HaveVgChaCha20Poly1305.check_seal l = ok none)
 
 /-- As `RunsSeparateSeal`, for an open, which also reads `assert_held` to
 compare tags. -/
@@ -424,7 +424,7 @@ def RunsSeparateOpen (len : Nat) : Prop :=
     (¬ (va.isSome ∨ vb.isSome) → vs.isSome → LinuxBuild) ∧
     low.x86_64.cpu.HaveSse41.check = ok none ∧
     (∀ l : Usize, l.val = len →
-      low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_open l = ok none)
+      low.x86_64.cpu.HaveVgChaCha20Poly1305.check_open l = ok none)
 
 theorem separate_seal_spec
     (hu : ∃ s, low.x86_64.chacha20.VgState.uninit = ok s)
