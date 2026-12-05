@@ -541,7 +541,7 @@ rooted_hash() {
 translations=${XDG_CACHE_HOME:-$HOME/.cache}/rind/translations
 mkdir -p "$translations"
 find "$translations" -type f -mtime +14 -delete
-store='' store_token=''
+store='' store_token='' store_curl=()
 
 # Reads the artifact cache's URL and token into `store` and `store_token`, on
 # every run, so a host's change takes effect without a restart.
@@ -559,6 +559,8 @@ artifact_cache() {
         echo "admin/prove: $dir/url holds neither an https URL nor an http one on this host" >&2
         exit 1
     fi
+    # Nor through a proxy, which would carry it off this host.
+    [[ $store == https://* ]] || store_curl=(--noproxy '*')
     [[ ! -s $dir/token ]] || store_token=$(<"$dir/token")
     if [[ -z $store_token ]]; then
         echo "admin/prove: $dir/url names an artifact cache, but $dir/token holds no token to write to it" >&2
@@ -582,7 +584,7 @@ cached() {
         archive=$entry
     elif [[ -n $store ]]; then
         # The store refuses objects over 1 GiB, so a longer body is not one.
-        code=$(curl -sS --max-filesize 1G -o "$tmp" -w '%{http_code}' "$object") || code=
+        code=$(curl "${store_curl[@]}" -sS --max-filesize 1G -o "$tmp" -w '%{http_code}' "$object") || code=
         case $code in
         200) archive=$tmp ;;
         404) rm -f "$tmp" || return ;;
@@ -614,7 +616,7 @@ cached() {
         # A file, not a pipe, since the store wants a Content-Length; the
         # header through a file descriptor keeps the token out of `ps`.
         # A 3xx passes `curl -f` without storing anything, so only a 2xx does.
-        code=$(curl -sS -o /dev/null -w '%{http_code}' -T "$entry" \
+        code=$(curl "${store_curl[@]}" -sS -o /dev/null -w '%{http_code}' -T "$entry" \
             -H @<(printf 'Authorization: Bearer %s\n' "$store_token") "$object") || code=
         if [[ $code != 2?? ]]; then
             echo "admin/prove: cannot write $object${code:+, HTTP $code}" >&2
