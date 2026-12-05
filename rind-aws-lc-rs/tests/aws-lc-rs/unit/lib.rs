@@ -15,7 +15,8 @@ fn test_init() {
 
 #[test]
 fn test_fips() {
-    assert!({ aws_lc_rs::try_fips_mode().is_err() });
+    // rind-aws-lc-rs: rind has no validated FIPS module, so FIPS mode is off.
+    assert!(aws_lc_rs::try_fips_mode().is_err());
     // Re-enable with fixed test after upstream has merged RAGDOLL
     //assert!({ aws_lc_rs::try_fips_cpu_jitter_entropy().is_ok() });
 }

@@ -137,12 +137,13 @@ impl HaveSha3 {
         has(SHA3).then_some(Self(()))
     }
 
-    /// The token where Keccak-f runs on the SHA3 instructions: only on Apple
-    /// targets, whose cores run them on every SIMD unit. Other cores, such as
-    /// Neoverse N2, run them on fewer, so scalar Keccak-f measured twice as
-    /// fast there; mlkem-native and verified-garbage choose the same way, by
+    /// The token where Keccak-f and Argon2 run on the SHA3 instructions: only
+    /// on Apple targets, whose cores run them on every SIMD unit. Other cores,
+    /// such as Neoverse N2, run them on fewer, so scalar Keccak-f measured
+    /// twice as fast there, and Argon2's plain NEON fill 1.10x and 1.19x its
+    /// SHA3 one; mlkem-native and verified-garbage choose the same way, by
     /// target, so Linux on Apple's cores runs scalar code too.
-    pub(crate) fn check_keccak() -> Option<Self> {
+    pub(crate) fn check_fast() -> Option<Self> {
         if cfg!(target_vendor = "apple") {
             Self::check()
         } else {
@@ -194,9 +195,8 @@ const ENABLED: u8 = (if cfg!(all(target_feature = "aes", target_feature = "sha2"
 /// table-free AES. A build that can deny a feature still asks.
 #[inline]
 fn has(wanted: u8) -> bool {
-    use super::super::{CPU_DENIABLE, cpu_enabled};
-    cpu_enabled(CPU_DENIABLE, u32::from(ENABLED), u32::from(wanted))
-        || features() & wanted == wanted
+    use super::super::cpu_enabled;
+    cpu_enabled(u32::from(ENABLED), u32::from(wanted)) || features() & wanted == wanted
 }
 
 static FEATURES: AtomicU8 = AtomicU8::new(0);
@@ -412,7 +412,7 @@ mod tests {
         );
         assert_eq!(HaveSha3::check().is_some(), available!("sha3"));
         assert_eq!(
-            HaveSha3::check_keccak().is_some(),
+            HaveSha3::check_fast().is_some(),
             cfg!(target_vendor = "apple") && available!("sha3")
         );
         assert_eq!(HaveSve2::check().is_some(), available!("sve2"));
