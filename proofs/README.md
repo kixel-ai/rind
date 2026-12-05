@@ -43,7 +43,7 @@ and the lemmas Mathlib and Aeneas prove:
 | Transliterated specs: FIPS 180-4, RFCs, s2n-bignum's, Vale's, SymCrypt's, and VG's FIPS 204 | each is the standard it names | [`admin/spec-tests`](#the-spec-tests) runs each on published vectors and random inputs |
 | Contracts of routines rind adds to VG's, `verified-garbage/RindIsa/Spec/` | each states what a caller of the routine relies on, as VG's `Spec/` does | review; `RindIsa/Spec/Cbc.lean`'s decryption contract is VG's `aesDecryptContract` but for the key schedule it reads, which its `#guard`s check against the schedules rind's AES-NI decryption keys hold |
 | Intrinsic models, `Rind/X86_64/Simd.lean` and `Rind/Aarch64/Neon.lean` | each computes what its instruction does | `admin/simd-vectors.rs`, `admin/neon-vectors.rs`, and `admin/avx512-vectors.rs` run it on hardware |
-| Imported theorems restated as axioms, below | an upstream proof is about the Rust wrapper's arguments and result | each docstring cites the theorem at the pinned revision, [the composition rule](/quest/m4/verified/README.md#composition-rule) bounds what it says, and for VG's, `admin/vg-binding` |
+| Imported theorems restated as axioms, below | an upstream proof is about the Rust wrapper's arguments and result | each docstring cites the theorem at the pinned revision, [the composition rule](/quest/m4/verified/README.md#composition-rule) bounds what it says, and for VG's, `admin/vg-binding`; those under `Generated/` that `admin/hol-axioms` writes, [its rules](#generated-axioms) generate from the theorem's statement, and `admin/prove bytes` fails on any difference |
 | Assembly's object code | rind's build emits the instructions a proof is about, assembler and linker included | `admin/prove bytes`, `admin/prove lean`, and `admin/vg-bytes` compare the bytes |
 | Instruction models: HOL Light's kernel, s2n-bignum's x86 and Arm models, VG's Lean models, rind's extensions | each instruction does what the CPU does | `admin/prove cosim` and `admin/prove vg` run each on the CPU, under Intel SDE, or under qemu |
 | Lean's compiler, where the constructs below appear | compiled code agrees with the kernel's | none |
@@ -69,6 +69,7 @@ Every Lean file that declares an `axiom`, by the source it restates; no file hol
 
 | Restates | Files under `proofs/Rind/` | Checked |
 |---|---|---|
+| s2n-bignum's HOL Light theorems of its assembly, generated from their statements | `X86_64/Generated/S2nBignum` | published proofs; `admin/prove bytes` regenerates each axiom from its theorem's statement with `admin/hol-axioms`, whose vocabulary, dropped conjuncts, and frame check are trusted, fails on any difference, and checks rind's build emits the code they are about |
 | s2n-bignum's HOL Light theorems of its assembly, and rind's own of code it runs | `Aarch64/MlDsaRoutines`, `Aarch64/S2nBignum`, `Aarch64/S2nInvSqrt`, `X86_64/MlDsaRoutines`, `X86_64/S2nBignum`, `X86_64/S2nInvSqrt` | published proofs, and rind's in `proofs/hol-light/`, which `admin/prove hol-light` checks; `admin/prove bytes` checks rind's build emits the code they are about |
 | s2n-bignum's HOL Light theorems of its ML-KEM routines, and mlkem-native's of its compression routines | `Aarch64/MlKemRoutines`, `X86_64/MlKemRoutines` | published proofs; `admin/prove bytes` checks rind's build emits the code they are about, and `admin/prove` that the tables rind passes are s2n-bignum's |
 | pyca/verified-garbage's Lean theorems of its assembly | `Aarch64/VgAesGcm`, `Aarch64/VgChaCha20`, `Aarch64/VgChaCha20Poly1305`, `Aarch64/VgChaCha20Poly1305Ct`, `Aarch64/VgMlKem`, `Aarch64/VgP256`, `Aarch64/VgP384`, `Aarch64/VgPbkdf2`, `Aarch64/VgSha512`, `X86_64/VgChaCha20`, `X86_64/VgChaCha20Poly1305`, `X86_64/VgCurve25519`, `X86_64/VgHmac`, `X86_64/VgMlKem`, `X86_64/VgMlKem768Ct`, `X86_64/VgP256`, `X86_64/VgP384`, `X86_64/VgRsa` | published proofs; `admin/vg-binding` checks each axiom cites the theorem of its routine, and `admin/vg-bytes` that rind runs that routine's bytes |
@@ -3414,6 +3415,12 @@ Beyond Lean's kernel:
   evaluates while proofs keep the two opaque. All are tested on hardware,
   none under an emulator; `admin/prove` fails on a `core.core_arch` model it
   does not test.
+- For the axioms `admin/hol-axioms` generates, in
+  `Rind/X86_64/Generated/S2nBignum.lean`, in place of each restatement,
+  [its rules](#generated-axioms): that loading the cited proof file with
+  `prove` admitting each goal prints the statement upstream's proof proves,
+  the vocabulary in `admin/hol-axioms.toml`, the conjuncts its `DROPPED`
+  list drops, the binding it reads from the Rust, and its frame check.
 - For the Lean proofs of rind's assembly, VG's models, which
   `admin/prove vg` checks against the CPU, and rind's extension of them in
   `verified-garbage/RindIsa/`, its semantics and its encoder, which `admin/prove
@@ -3436,6 +3443,76 @@ Beyond Lean's kernel:
 - The translation ignores drops, which here wipe keys and keyed state and
   restore CPU state, and computes nothing an output
   depends on.
+
+### Generated axioms
+
+`admin/hol-axioms` generates the axioms `admin/hol-axioms.toml` lists from
+the statements of the HOL Light theorems they cite, so a restatement cannot
+say more than its theorem. `admin/prove bytes` runs it, in the `hol-light`
+dev shell, and fails if a committed file under `Rind/<Arch>/Generated/` with
+its header differs from its output. The hand-written statement each replaces
+stays a theorem, under its old name and `@[step]`, proven from the generated
+axiom, so a hand-written statement stronger than its theorem fails to build,
+as `admin/test-hol-axioms.lean` checks. What it trusts:
+
+- **Reading the statement.** HOL Light loads s2n-bignum's base and then each
+  cited proof file, with `admin/hol-axioms.ml`'s `prove` admitting each goal,
+  so it parses and type-checks every statement as the real proof does,
+  without the proof's run time, and prints each cited theorem's conclusion as
+  JSON, fully parenthesized and typed, with the frame's ABI abbreviations
+  rewritten to their definitions. Whether the statement is proven stays with
+  upstream's published proof. Each object a proof file asserts its bytes
+  against is assembled from the fork's source, so `define_assert_from_elf`
+  checks the bytes as in s2n-bignum's own build. A cited file must be the one
+  `admin/prove-bytes` checks the wrapper's block against, unchanged from
+  upstream at the fork's base, as `admin/regenerate` checks, unless the
+  citation names the fork. The statements are cached under a key that hashes
+  the printing program with every file it loads, the fork, and the dev shell;
+  the comparison runs on a cache hit too.
+- **Dropped machine conjuncts.** `DROPPED` in `admin/hol-axioms` lists each
+  with its reason: the entry and return address, the stack pointer, the
+  return address's slot, `C_ARGUMENTS`, the routine's bytes and its constant
+  table's (which `admin/prove bytes` checks in the Linux build and
+  `admin/apple-bytes` in Apple's; the axiom takes `LinuxBuild` for a routine
+  `admin/apple-bytes` lists as unchecked), and a table's RIP-relative reach,
+  which the linker guarantees.
+- **`nonoverlapping`.** Each range resolves to an allocation, an offset, and
+  a length; a range naming an argument must lie inside it. A conjunct drops
+  only between distinct allocations one of which is a `&mut` argument, the
+  routine's code, or its stack, or the constant table against anything but a
+  `&` argument, or between disjoint parts of one allocation. Two `&`
+  arguments may alias, and Lean has no hypothesis for it, so the run fails.
+- **Values and results.** `bignum_from_memory (p,k) s = v` binds `v` to the
+  `k` words at its offset in the argument `p` names, which they must lie
+  inside; in the postcondition, of the result for the `&mut` argument. Every
+  other antecedent and precondition conjunct becomes a hypothesis, and every
+  other postcondition conjunct the result.
+- **Vocabulary.** `admin/hol-axioms.toml` maps each HOL Light constant, at its
+  type, or closed term to Lean, each with why the two mean the same. A
+  constant defined as a numeral, such as `p_256`, is checked equal in Lean,
+  and `inverse_mod p_256 (2 EXP 256)` is checked to be the inverse of
+  `2 ^ 256` below `p256`. An unlisted constant or term shape fails the run.
+- **Binding.** The generator reads the wrapper from the Rust: an
+  `#[inline(never)]` function whose body is one `asm!` block without a `ret`,
+  passing each `C_ARGUMENTS` position's argument by `as_ptr` or `as_mut_ptr`
+  in its System V register. Anything else fails.
+- **Frame.** Each memory range the frame lets change must be the `&mut`
+  argument's or below the stack pointer, where `asm!` without `nostack` may
+  write. Each register it lets change must be one the block declares as an
+  output, or one the block is shown to keep: `RSP`, which the stripped
+  `ret`'s pop would have moved back, flags unless the block says it preserves
+  them, and any register neither the core theorem's frame nor the prologue
+  and epilogue around its range write. HOL Light decodes those, and each
+  must be a `push` or `pop` of a register, `sub` or `add` of a constant to
+  `rsp`, or the final `ret` the block strips. The core theorem's own
+  antecedents must hold of every run, as above, its stack range lying inside
+  the block's own. A subroutine theorem's frame lets every vector register
+  change, which only this evidence excludes for a block declaring none.
+
+`admin/test-hol-axioms` checks the generator fails on a theorem citing the
+wrong routine, a constant missing from the vocabulary, a `nonoverlapping`
+between two `&` inputs, a frame writing an input or a register the block does
+not declare, and a hand-edited generated file.
 
 ### The spec tests
 

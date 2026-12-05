@@ -1,4 +1,5 @@
 import Rind.X86_64.Funs
+import Rind.X86_64.Generated.S2nBignum
 import Rind.X86_64.VgCurve25519
 import Rind.Spec
 import Rind.Ed25519
@@ -12,7 +13,10 @@ open Aeneas Aeneas.Std Result rind.spec
 
 Each axiom restates one of s2n-bignum's HOL Light theorems, at the revision
 rind transliterates (ff331f43), about the opaque Rust wrapper
-`admin/parse-asm` generates around that routine. The theorem's preconditions
+`admin/parse-asm` generates around that routine. Where `admin/hol-axioms`
+generates that axiom from the theorem's statement instead, in
+`Rind.X86_64.Generated.S2nBignum`, the statement here is a theorem proven
+from it under the same name. The theorem's preconditions
 hold for every call from safe Rust: the `&mut` result cannot overlap an input
 or the routine's code, and the routine's stack lies below the caller's
 frame. Its total correctness (`ensures`) gives the `ok`.
@@ -28,33 +32,37 @@ with the wrapper passing the arguments the theorem names, are trusted.
 
 namespace rind.x86_64
 
-/-- `CURVE25519_X25519_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/curve25519_x25519.ml#L8305 -/
+/-- `CURVE25519_X25519_SUBROUTINE_CORRECT`, from `curve25519_x25519_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom curve25519_x25519_spec (res scalar point : Std.Array U64 4#usize) :
+theorem curve25519_x25519_spec (res scalar point : Std.Array U64 4#usize) :
     low.x86_64.curve25519_x25519.curve25519_x25519 res scalar point ⦃ r =>
-      wordsNat r.val = rfcx25519 (wordsNat scalar.val) (wordsNat point.val) ⦄
+      wordsNat r.val = rfcx25519 (wordsNat scalar.val) (wordsNat point.val) ⦄ :=
+  curve25519_x25519_spec_generated res scalar point
 
-/-- `CURVE25519_X25519_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/curve25519_x25519_alt.ml#L8524 -/
+/-- `CURVE25519_X25519_ALT_SUBROUTINE_CORRECT`, from `curve25519_x25519_alt_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom curve25519_x25519_alt_spec (res scalar point : Std.Array U64 4#usize) :
+theorem curve25519_x25519_alt_spec (res scalar point : Std.Array U64 4#usize) :
     low.x86_64.curve25519_x25519_alt.curve25519_x25519_alt res scalar point ⦃ r =>
-      wordsNat r.val = rfcx25519 (wordsNat scalar.val) (wordsNat point.val) ⦄
+      wordsNat r.val = rfcx25519 (wordsNat scalar.val) (wordsNat point.val) ⦄ :=
+  curve25519_x25519_alt_spec_generated res scalar point
 
-/-- `CURVE25519_X25519BASE_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/curve25519_x25519base.ml#L5099 -/
+/-- `CURVE25519_X25519BASE_SUBROUTINE_CORRECT`, from `curve25519_x25519base_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom curve25519_x25519base_spec (res scalar : Std.Array U64 4#usize) :
+theorem curve25519_x25519base_spec (res scalar : Std.Array U64 4#usize) :
     low.x86_64.curve25519_x25519base.curve25519_x25519base res scalar ⦃ r =>
-      wordsNat r.val = rfcx25519 (wordsNat scalar.val) 9 ⦄
+      wordsNat r.val = rfcx25519 (wordsNat scalar.val) 9 ⦄ :=
+  curve25519_x25519base_spec_generated res scalar
 
-/-- `CURVE25519_X25519BASE_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/curve25519_x25519base_alt.ml#L5197 -/
+/-- `CURVE25519_X25519BASE_ALT_SUBROUTINE_CORRECT`, from `curve25519_x25519base_alt_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom curve25519_x25519base_alt_spec (res scalar : Std.Array U64 4#usize) :
+theorem curve25519_x25519base_alt_spec (res scalar : Std.Array U64 4#usize) :
     low.x86_64.curve25519_x25519base_alt.curve25519_x25519base_alt res scalar ⦃ r =>
-      wordsNat r.val = rfcx25519 (wordsNat scalar.val) 9 ⦄
+      wordsNat r.val = rfcx25519 (wordsNat scalar.val) 9 ⦄ :=
+  curve25519_x25519base_alt_spec_generated res scalar
 
 /-- `BIGNUM_EQ_SUBROUTINE_CORRECT`, whose 1 or 0 the wrapper returns as
 `true` or `false`,
@@ -382,13 +390,14 @@ axiom bignum_add_p256_spec (z x y : Std.Array U64 4#usize) :
       wordsNat x.val < p256 → wordsNat y.val < p256 →
         wordsNat r.val = (wordsNat x.val + wordsNat y.val) % p256 ⦄
 
-/-- `BIGNUM_MONTMUL_P256_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_montmul_p256.ml#L344 -/
+/-- `BIGNUM_MONTMUL_P256_SUBROUTINE_CORRECT`, from `bignum_montmul_p256_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom bignum_montmul_p256_spec (z x y : Std.Array U64 4#usize) :
+theorem bignum_montmul_p256_spec (z x y : Std.Array U64 4#usize) :
     low.x86_64.bignum_montmul_p256.bignum_montmul_p256 z x y ⦃ r =>
       wordsNat x.val * wordsNat y.val ≤ 2 ^ 256 * p256 →
-        wordsNat r.val = p256RInv * wordsNat x.val * wordsNat y.val % p256 ⦄
+        wordsNat r.val = p256RInv * wordsNat x.val * wordsNat y.val % p256 ⦄ := by
+  simpa only [Nat.mul_assoc] using bignum_montmul_p256_spec_generated z x y
 
 /-- `BIGNUM_MONTMUL_P256_ALT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_montmul_p256_alt.ml#L336 -/
