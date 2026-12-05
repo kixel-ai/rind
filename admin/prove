@@ -2011,8 +2011,9 @@ only_quoted rind/src/aead.rs "$out/AeadDispatch.rs" '= Algorithm \{'
 # for the HMAC model all share.
 # ML-KEM's construction is translated from its key generation, key parsing,
 # encapsulation, and decapsulation, generic over the parameter set, down to
-# its polynomial routines in `low`, which are opaque. The sets' `Params`
-# impls are not translated, so the translation takes a set's impl as a
+# its polynomial wrappers in `low`. The assembly routines are opaque.
+# The x86_64 pass translates the portable reduction and Montgomery conversion
+# routines. The translation takes a set's `Params` impl as a
 # parameter: see UPSTREAM.md, "Aeneas cannot translate an auto trait's
 # built-in impl"; `KemModel.lean` models the impls, with `high::kem` above
 # them. Both assembly targets translate from key generation, x86_64's AVX2
