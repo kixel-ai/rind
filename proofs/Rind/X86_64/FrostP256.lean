@@ -1,0 +1,474 @@
+import Rind.X86_64.FrostGroup
+import Rind.X86_64.OprfP256
+open Aeneas Aeneas.Std Result rind.spec rind.spec.frost rind.spec.xmd
+
+/-!
+# RFC 9591's FROST(P-256, SHA-256) on x86_64
+
+`high::frost`'s `P256` group meets `Rind.X86_64.FrostGroup`'s `Lawful`
+contract against `suite`, RFC 9591 section 6.4's FROST(P-256, SHA-256) over
+Mathlib's group of the curve's points, so the generic protocol theorems hold
+of it. Elements and scalars are held as in `Rind.X86_64.OprfP256`.
+
+`admin/prove` writes the aarch64 copy by renaming the target.
+-/
+
+namespace rind.x86_64.FrostP256
+
+open P256 OprfP256
+
+abbrev FG := high.frost.P256.Insts.RindHighFrostGroupScalarPointSha256Context
+
+/-- `"FROST-P256-SHA256-v1"`. -/
+def contextString : List U8 := [70#u8, 82#u8, 79#u8, 83#u8, 84#u8, 45#u8, 80#u8, 50#u8, 53#u8, 54#u8,
+  45#u8, 83#u8, 72#u8, 65#u8, 50#u8, 53#u8, 54#u8, 45#u8, 118#u8, 49#u8]
+
+/-- `"chal"`. -/
+def chalTag : List U8 := [99#u8, 104#u8, 97#u8, 108#u8]
+
+/-- RFC 9591 section 6.4's FROST(P-256, SHA-256): `H1`, `H2`, and `H3` are
+RFC 9380's `hash_to_field` with `expand_message_xmd` over SHA-256 to 48
+bytes, under the context string and the hash's tag. -/
+noncomputable def suite : Suite where
+  E := C
+  contextString := contextString
+  order := n256
+  generator := toM p256G
+  serialize P := compress ((nist.fromM P).getD (0, 0))
+  deserialize := decompress
+  littleEndian := false
+  hash := sha256U8
+  hashToScalar tag m := beNat (xmdSha256 m (contextString ++ tag) 48) % n256
+  H2 m := beNat (xmdSha256 m (contextString ++ chalTag) 48) % n256
+
+theorem order_nsmul (X : C) : n256 • X = 0 := by
+  by_cases hX : X = 0
+  · rw [hX, nsmul_zero]
+  · rw [← addOrderOf_C hX]
+    exact addOrderOf_nsmul_eq_zero X
+
+/-- A point other than zero decompresses from its compression. -/
+theorem decompress_compress (X : C) (hX : X ≠ 0) :
+    decompress (compress ((nist.fromM X).getD (0, 0))) = some X := by
+  have hon := nist.onCurve_fromM X
+  rcases hf : nist.fromM X with _ | ⟨x, y⟩
+  · exact absurd (nist.eq_zero_of_fromM hf) hX
+  rw [hf] at hon
+  obtain ⟨hx, hy, hc⟩ := hon
+  have hY : (y : ZMod p256) ^ 2 = (x : ZMod p256) ^ 3 - 3 * x + b256 := by
+    have h := (ZMod.natCast_eq_natCast_iff' _ _ p256).2 hc
+    push_cast [Nat.cast_sub (by decide : 3 ≤ p256)] at h
+    rw [ZMod.natCast_self] at h
+    linear_combination h
+  have hxs : beNat (leBytesOf 32 x).reverse = x := by
+    rw [beNat_leBytesOf]; exact Nat.mod_eq_of_lt (lt_trans hx p256_lt)
+  have htag : (oprf.byte (2 + y % 2)).val = 2 + y % 2 := by
+    have : 2 + y % 2 < 256 := by omega
+    simp [oprf.byte, UScalar.val, Nat.mod_eq_of_lt this]
+  have hroot : (((y : ZMod p256) ^ 2) ^ ((p256 + 1) / 4)) ^ 2 = (y : ZMod p256) ^ 2 := by
+    by_cases hy0 : (y : ZMod p256) = 0
+    · have hk : (p256 + 1) / 4 ≠ 0 := by decide
+      rw [hy0]; simp [hk]
+    · rw [← pow_mul, ← pow_mul, show 2 * ((p256 + 1) / 4 * 2) = (p256 - 1) + 2 by decide, pow_add,
+        ZMod.pow_card_sub_one_eq_one hy0, one_mul]
+  simp only [Option.getD_some, OprfP256.compress]
+  simp only [decompress]
+  rw [if_pos ⟨by simp [length_leBytesOf], by omega, by rw [hxs]; exact hx⟩]
+  simp only [hxs]
+  rw [← hY, if_pos hroot]
+  generalize hr : ((y : ZMod p256) ^ 2) ^ ((p256 + 1) / 4) = r at hroot
+  have hpar : (if r.val % 2 = (oprf.byte (2 + y % 2)).val % 2 then r else -r).val = y := by
+    rw [htag, show (2 + y % 2) % 2 = y % 2 by omega]
+    generalize hys : (if r.val % 2 = y % 2 then r else -r) = ys
+    have hsq : ys ^ 2 = (y : ZMod p256) ^ 2 := by
+      rw [← hys]; split_ifs <;> simp only [neg_sq, hroot]
+    have hpar : ys.val % 2 = y % 2 := by
+      rw [← hys]
+      split_ifs with hp
+      · exact hp
+      · by_cases hr0 : r = 0
+        · subst hr0
+          exfalso
+          have hy0 : (y : ZMod p256) = 0 := by
+            have h2 : (y : ZMod p256) ^ 2 = 0 := by rw [← hroot]; ring
+            exact pow_eq_zero_iff (n := 2) (by norm_num) |>.1 h2
+          have hy' := Nat.eq_zero_of_dvd_of_lt ((ZMod.natCast_eq_zero_iff y p256).1 hy0) hy
+          simp [hy'] at hp
+        · rw [ZMod.neg_val, if_neg hr0]
+          have := ZMod.val_lt r
+          have hodd : p256 % 2 = 1 := by decide
+          omega
+    rcases sq_eq_sq_iff_eq_or_eq_neg.1 hsq with h | h
+    · rw [h, val_cast_lt hy]
+    · by_cases hy0 : (y : ZMod p256) = 0
+      · rw [h, hy0, neg_zero, ZMod.val_zero]
+        rw [hy0] at h
+        have := (ZMod.natCast_eq_zero_iff y p256).1 hy0
+        exact (Nat.eq_zero_of_dvd_of_lt this hy).symm
+      · rw [h, ZMod.neg_val, if_neg hy0, val_cast_lt hy] at hpar
+        have hodd : p256 % 2 = 1 := by decide
+        omega
+  rw [hpar, val_cast_lt hx, ← hf, toM_fromM]
+
+/-! ## Scalars -/
+
+theorem is_zero (n : Nat) (s : mid.p256.Scalar) (hs : SRep n s) :
+    FG.is_zero s ⦃ b => b = decide (n = 0) ⦄ := by
+  have h := OprfP256.is_zero n s hs
+  dsimp only [FG, OprfP256.G] at h ⊢
+  unfold high.oprf.P256.Insts.RindHighOprfGroupSha256ContextScalarPoint.is_zero at h
+  unfold high.frost.P256.Insts.RindHighFrostGroupScalarPointSha256Context.is_zero
+  exact h
+
+theorem invert (n : Nat) (s : mid.p256.Scalar) (hs : SRep n s) (hn : n ≠ 0) :
+    FG.invert s ⦃ t => SRep ((n : ZMod suite.order)⁻¹).val t ⦄ := by
+  have h := OprfP256.invert n s hs hn
+  dsimp only [FG, OprfP256.G] at h ⊢
+  unfold high.oprf.P256.Insts.RindHighOprfGroupSha256ContextScalarPoint.invert at h
+  unfold high.frost.P256.Insts.RindHighFrostGroupScalarPointSha256Context.invert
+  exact h
+
+theorem neg (n : Nat) (s : mid.p256.Scalar) (hs : SRep n s) :
+    FG.neg s ⦃ t => SRep ((suite.order - n) % suite.order) t ⦄ := by
+  have h := OprfP256.neg n s hs
+  dsimp only [FG, OprfP256.G] at h ⊢
+  unfold high.oprf.P256.Insts.RindHighOprfGroupSha256ContextScalarPoint.neg at h
+  unfold high.frost.P256.Insts.RindHighFrostGroupScalarPointSha256Context.neg
+  exact h
+
+theorem mul_add (h : Runs) (a b c : Nat) (sa sb sc : mid.p256.Scalar) (ha : SRep a sa) (hb : SRep b sb)
+    (hc : SRep c sc) : FG.mul_add sa sb sc ⦃ t => SRep ((a * b + c) % suite.order) t ⦄ := by
+  have h := OprfP256.mul_add h a b c sa sb sc ha hb hc
+  dsimp only [FG, OprfP256.G] at h ⊢
+  unfold high.oprf.P256.Insts.RindHighOprfGroupSha256ContextScalarPoint.mul_add at h
+  unfold high.frost.P256.Insts.RindHighFrostGroupScalarPointSha256Context.mul_add
+  exact h
+
+theorem scalar_from_bytes (b : Std.Array U8 32#usize) :
+    FG.scalar_from_bytes b ⦃ o =>
+      match suite.deserializeScalar b.val with
+      | some n => ∃ s, o = some s ∧ SRep n s
+      | none => o = none ⦄ := by
+  dsimp only [FG]
+  unfold high.frost.P256.Insts.RindHighFrostGroupScalarPointSha256Context.scalar_from_bytes
+  apply WP.spec_mono (from_bytes_below_n b)
+  intro o ho
+  have hl : b.val.length = 32 := b.property
+  have hd : suite.deserializeScalar b.val = if beNat b.val < n256 then some (beNat b.val) else none := by
+    simp [Suite.deserializeScalar, Suite.scalarNum, suite, hl]
+  rw [hd]
+  by_cases hlt : beNat b.val < n256
+  · simp only [hlt, ↓reduceIte] at ho ⊢
+    obtain ⟨s, rfl, hs⟩ := ho
+    exact ⟨s, rfl, hs, hlt⟩
+  · simpa [hlt] using ho
+
+theorem scalar_to_bytes (n : Nat) (s : mid.p256.Scalar) (hs : SRep n s) :
+    FG.scalar_to_bytes s ⦃ a => a.val = suite.serializeScalar n ⦄ := by
+  dsimp only [FG]
+  unfold high.frost.P256.Insts.RindHighFrostGroupScalarPointSha256Context.scalar_to_bytes
+    mid.p256.Scalar.as_bytes
+  apply WP.spec_mono (u64x4_to_be_spec s)
+  intro a ha
+  have hal : a.val.length = 32 := a.property
+  simp only [Suite.serializeScalar, suite, Bool.false_eq_true, ↓reduceIte]
+  rw [← hs.1]
+  change a.val = (leBytesOf 32 (wordsNat s.val)).reverse
+  rw [← ha, leBytesOf_beNat hal]
+
+/-! ## Elements -/
+
+theorem elementLen_ok : FG.ELEMENT_LEN = ok 33#usize := by
+  have h := OprfP256.elementLen_ok
+  dsimp only [FG, OprfP256.G] at h ⊢
+  unfold high.oprf.P256.Insts.RindHighOprfGroupSha256ContextScalarPoint.ELEMENT_LEN at h
+  unfold high.frost.P256.Insts.RindHighFrostGroupScalarPointSha256Context.ELEMENT_LEN
+  exact h
+
+theorem serialize_len (X : C) : (suite.serialize X).length = 33 := by
+  simp [suite, OprfP256.compress, length_leBytesOf]
+
+theorem element_to_bytes (h : Runs) (X : C) (e : mid.p256.Point) (he : ERep X e) :
+    FG.element_to_bytes e ⦃ b => Frost.Padded b (suite.serialize X) ⦄ := by
+  dsimp only [FG]
+  unfold high.frost.P256.Insts.RindHighFrostGroupScalarPointSha256Context.element_to_bytes
+  rw [show high.frost.P256.Insts.RindHighFrostGroupScalarPointSha256Context.ELEMENT_LEN = ok 33#usize
+    from elementLen_ok]
+  unfold high.frost.Bytes.zeroed
+  simp only [bind_ok]
+  step with Frost.as_mut_spec { bytes := Std.Array.repeat 33#usize 0#u8, len := 33#usize } (by simp)
+    as ⟨s, back, hs, hback⟩
+  step with to_compressed h X e he as ⟨a, ha⟩
+  simp only [lift, bind_ok]
+  have hal : a.val.length = 33 := a.property
+  step with core.slice.Slice.copy_from_slice.step_spec _ s a.to_slice (by simp [hs, Slice.length, hal])
+    as ⟨o, ho⟩
+  have hol : o.length = 33 := by simp [Slice.length, ho, hal]
+  obtain ⟨h1, h2⟩ := hback o (by simpa using hol)
+  refine ⟨by rw [h1]; simpa using (serialize_len X).symm, ?_⟩
+  rw [h2, ho, Array.val_to_slice, ha, serialize_len]
+  simp [suite, Array.repeat]
+
+theorem element_from_bytes (h : Runs) (b : Slice U8) (hb : b.length = 33) :
+    FG.element_from_bytes b ⦃ o =>
+      match suite.deserialize b.val with
+      | some P => ∃ e, o = some e ∧ ERep P e
+      | none => o = none ⦄ := by
+  dsimp only [FG]
+  unfold high.frost.P256.Insts.RindHighFrostGroupScalarPointSha256Context.element_from_bytes
+  exact from_compressed h b hb
+
+theorem element_from_checked (h : Runs) (X : C) (b : Slice U8) (hb : b.val = suite.serialize X) (hX : X ≠ 0) :
+    FG.element_from_checked b ⦃ o => ∃ e, o = some e ∧ ERep X e ⦄ := by
+  dsimp only [FG]
+  have hl : b.length = 33 := by simp [Slice.length, hb, serialize_len]
+  apply WP.spec_mono (element_from_bytes h b hl)
+  intro o ho
+  have hd : suite.deserialize b.val = some X := by
+    rw [hb]; exact decompress_compress X hX
+  rw [hd] at ho
+  exact ho
+
+theorem mul_base (h : Runs) (n : Nat) (s : mid.p256.Scalar) (hs : SRep n s) :
+    FG.mul_base s ⦃ e => ERep (n • gen) e ⦄ := by
+  have h' := OprfP256.mul_base h n s hs
+  dsimp only [FG, OprfP256.G] at h' ⊢
+  unfold high.oprf.P256.Insts.RindHighOprfGroupSha256ContextScalarPoint.mul_base at h'
+  unfold high.frost.P256.Insts.RindHighFrostGroupScalarPointSha256Context.mul_base
+  exact h'
+
+theorem public_mul_base_add (h : Runs) (g : Nat) (X : C) (e : mid.p256.Point) (p : Nat)
+    (sg sp : mid.p256.Scalar) (he : ERep X e) (hX : X ≠ 0) (hg : SRep g sg) (hp : SRep p sp) :
+    FG.public_mul_base_add sg e sp ⦃ o =>
+      (g • gen + p • X = 0 → o = none) ∧
+      (g • gen + p • X ≠ 0 → ∃ e', o = some e' ∧ ERep (g • gen + p • X) e') ⦄ := by
+  have h' := OprfP256.public_mul_base_add h g X e p sg sp he hX hg hp
+  dsimp only [FG, OprfP256.G] at h' ⊢
+  unfold high.oprf.P256.Insts.RindHighOprfGroupSha256ContextScalarPoint.public_mul_base_add at h'
+  unfold high.frost.P256.Insts.RindHighFrostGroupScalarPointSha256Context.public_mul_base_add
+  exact h'
+
+theorem public_mul_sum (h : Runs) {T I : Type}
+    (ii : core.iter.traits.collect.IntoIterator T (mid.p256.Point × mid.p256.Scalar) I) (t : T) (it : I)
+    (hit : ii.into_iter t = ok it) (xs : List (mid.p256.Point × mid.p256.Scalar))
+    (hy : rind.publicSum.Yields ii.iteratorInst.next it xs) (terms : List (C × Nat))
+    (hF : List.Forall₂ (fun (pn : C × Nat) (es : mid.p256.Point × mid.p256.Scalar) =>
+      ERep pn.1 es.1 ∧ SRep pn.2 es.2) terms xs) (hnz : ∀ pn ∈ terms, pn.1 ≠ 0) :
+    FG.public_mul_sum ii t ⦃ o =>
+      (terms.foldl (fun M pn => pn.2 • pn.1 + M) 0 = 0 → o = none) ∧
+      (terms.foldl (fun M pn => pn.2 • pn.1 + M) 0 ≠ 0 →
+        ∃ e, o = some e ∧ ERep (terms.foldl (fun M pn => pn.2 • pn.1 + M) 0) e) ⦄ := by
+  have h' := OprfP256.public_mul_sum h ii t it hit xs hy terms hF hnz
+  dsimp only [FG, OprfP256.G] at h' ⊢
+  unfold high.oprf.P256.Insts.RindHighOprfGroupSha256ContextScalarPoint.public_mul_sum at h'
+  unfold high.frost.P256.Insts.RindHighFrostGroupScalarPointSha256Context.public_mul_sum
+  exact h'
+
+/-! ## Hashing -/
+
+theorem context_val : high.frost.P256.Insts.RindHighFrostGroupScalarPointSha256Context.CONTEXT.val =
+    contextString := by
+  unfold high.frost.P256.Insts.RindHighFrostGroupScalarPointSha256Context.CONTEXT
+  rfl
+
+theorem hash_bounds (msg dst : List Byte) (hm : msg.length ≤ 2 ^ 34) (hd : dst.length ≤ 48) :
+    rind.xmd.HashBounds (xmdTraitOps mid.sha2.Sha256Context.Insts.RindMidHash_to_curveXmd 64#usize 32#usize)
+      maxInput msg dst := by
+  refine ⟨fun h => absurd h (by omega), ?_⟩
+  simp only [xmdTraitOps, maxInput, U64.max_eq]
+  split <;> simp <;> omega
+
+/-- `hash_to_scalar` hashes to a field element under the context string and
+the tag. -/
+theorem hash_to_scalar_tag (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks)
+    (tag : Slice U8) (htl : tag.length ≤ 12) (msg : Std.Array (Slice U8) 4#usize)
+    (hm : (msg.val.map (·.val)).flatten.length ≤ 2 ^ 34) :
+    FG.hash_to_scalar tag msg ⦃ r => ∃ s, r = .Ok s ∧
+      SRep (beNat (xmdSha256 (msg.val.map (·.val)).flatten (contextString ++ tag.val) 48) % n256) s ⦄ := by
+  have hc := context_val
+  have hcl : high.frost.P256.Insts.RindHighFrostGroupScalarPointSha256Context.CONTEXT.length = 20 := by
+    simp [Slice.length, hc, contextString]
+  dsimp only [FG]
+  unfold high.frost.P256.Insts.RindHighFrostGroupScalarPointSha256Context.hash_to_scalar
+  simp only [bind_ok]
+  step as ⟨len, hlen⟩
+  step with Array.index_mut_SliceIndexRangeToUsizeSlice (Std.Array.repeat 32#usize 0#u8)
+    { «end» := high.frost.P256.Insts.RindHighFrostGroupScalarPointSha256Context.CONTEXT.len }
+    (by simp [Slice.len, hcl]) as ⟨s, back, hs, hsl, hback⟩
+  step with core.slice.Slice.copy_from_slice.step_spec _ s
+    high.frost.P256.Insts.RindHighFrostGroupScalarPointSha256Context.CONTEXT
+    (by simp [Slice.len] at hsl; simp [hsl, Slice.length]) as ⟨s1, hs1⟩
+  have hcn : high.frost.P256.Insts.RindHighFrostGroupScalarPointSha256Context.CONTEXT.len.val = 20 := by
+    simpa [Slice.len, Slice.length] using hcl
+  have htn : tag.len.val = tag.length := by simp [Slice.len, Slice.length]
+  rw [hcn, htn] at hlen
+  step with Array.index_mut_SliceIndexRangeUsizeSlice.step (back s1)
+    { start := high.frost.P256.Insts.RindHighFrostGroupScalarPointSha256Context.CONTEXT.len, «end» := len }
+    (by simp only [UScalar.le_equiv]; omega) (by simp only [UScalar.le_equiv]; simp; omega)
+    as ⟨s2, back2, hs2, hs2l, hback2⟩
+  step with core.slice.Slice.copy_from_slice.step_spec _ s2 tag
+    (by simp only [hcn] at hs2l; rw [hs2l]; omega) as ⟨s3, hs3⟩
+  simp only [lift, bind_ok]
+  step with core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := len } (back2 s3).to_slice
+    (by simp only [UScalar.le_equiv]; simp; omega) as ⟨s5, hs5, hs5l⟩
+  have hdst : s5.val = contextString ++ tag.val := by
+    rw [hs5, Array.val_to_slice, hback2, hs3, hback, hs1, hc, hcn, hlen, Array.repeat_val]
+    have htl' : tag.val.length ≤ 12 := htl
+    have hmin : min tag.val.length 12 = tag.val.length := by omega
+    simp only [List.setSlice!, List.slice, contextString, List.length_replicate, List.length_append,
+      List.length_take, List.length_drop, List.length_cons, List.length_nil, List.take_zero, List.nil_append,
+      List.drop_zero]
+    simp [hmin, Slice.length]
+  have hne : s5.val ≠ [] := by rw [hdst]; simp [contextString]
+  have hflat : (xmdParts msg.to_slice).flatten = bv (msg.val.map (·.val)).flatten := by
+    simp only [xmdParts, bv, List.map_flatten, List.map_map, Array.val_to_slice]
+    rfl
+  obtain ⟨b, hb, hx⟩ := xmd_some (msg.val.map (·.val)).flatten s5.val 48 hne (.inr rfl)
+  apply WP.spec_mono (P256.hash_to_scalar h h64 sha msg.to_slice s5
+    (fun _ => hash_bounds _ _ (by rw [hflat, bv, List.length_map]; exact hm)
+      (by simp [bv, Slice.length] at hs5l ⊢; omega)))
+  intro r hr
+  rw [hflat, hb] at hr
+  obtain ⟨s, rfl, hs⟩ := hr
+  refine ⟨s, rfl, ?_, Nat.mod_lt _ n256_pos⟩
+  rw [hs, ← hx, hdst]
+
+theorem hash_challenge (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks)
+    (msg : Std.Array (Slice U8) 3#usize) (hm : (msg.val.map (·.val)).flatten.length ≤ 2 ^ 34) :
+    FG.hash_challenge msg ⦃ r => ∃ s, r = .Ok s ∧ SRep (suite.H2 (msg.val.map (·.val)).flatten) s ⦄ := by
+  dsimp only [FG]
+  obtain ⟨a, b, c, habc⟩ := List.length_eq_three.1 (show msg.val.length = 3 from msg.property)
+  step as ⟨r0, hr0⟩
+  step as ⟨r1, hr1⟩
+  step as ⟨r2, hr2⟩
+  simp [habc] at hr0 hr1 hr2
+  subst r0 r1 r2
+  rw [habc] at hm ⊢
+  simp only [lift, bind_ok]
+  apply WP.spec_mono (hash_to_scalar_tag h h64 sha
+    (Array.to_slice (Std.Array.make 4#usize [99#u8, 104#u8, 97#u8, 108#u8])) (by simp [Slice.length])
+    (Std.Array.make 4#usize [a, b, c, Array.to_slice (Std.Array.empty U8)]) (by simpa using hm))
+  intro r hr
+  obtain ⟨s, rfl, hs⟩ := hr
+  refine ⟨s, rfl, ?_⟩
+  simpa [suite, chalTag, Std.Array.make, Array.val_to_slice, Frost.empty_val] using hs
+
+/-! ## The contract -/
+
+theorem identifier_new (h : Runs) (b : Slice U8) :
+    high.frost.Identifier.new { id := .P256Sha256 } b ⦃ r =>
+      (∀ i, suite.deserializeScalar b.val = some i → i ≠ 0 →
+        ∃ id, r = .Ok id ∧ Frost.IdRep suite .P256Sha256 i id) ∧
+      ((∀ i, suite.deserializeScalar b.val = some i → i = 0) → ∃ e, r = .Err e) ⦄ := by
+  unfold high.frost.Identifier.new
+  step with new_public_spec h
+  step with Frost.try_from_shared_spec' 32#usize b as ⟨r, hr⟩
+  by_cases hl : b.length = 32
+  · simp only [hl, ↓reduceIte] at hr
+    obtain ⟨a, rfl, ha⟩ := hr
+    simp only
+    step with scalar_from_bytes a as ⟨o, ho⟩
+    rw [ha] at ho
+    cases hds : suite.deserializeScalar b.val with
+    | none =>
+      rw [hds] at ho
+      subst ho
+      simp [error.Error.Insts.CoreConvertFromKeyFormatError.from, core.result.Result.Insts.CoreOpsTry.branch,
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from]
+    | some n =>
+      rw [hds] at ho
+      obtain ⟨s, rfl, hs⟩ := ho
+      obtain ⟨hser, hlt⟩ := Frost.serialize_of_deserializeScalar hds
+      simp only
+      step with is_zero n s hs as ⟨z, hz⟩
+      subst hz
+      by_cases hn : n = 0
+      · simp [hn, error.Error.Insts.CoreConvertFromKeyFormatError.from,
+          core.result.Result.Insts.CoreOpsTry.branch,
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from]
+      · simp only [hn, decide_false, Bool.false_eq_true, ↓reduceIte, bind_ok,
+          core.result.Result.Insts.CoreOpsTry.branch, WP.spec_ok]
+        refine ⟨fun i hi _ => ?_, fun hz => absurd (hz n rfl) hn⟩
+        cases hi
+        exact ⟨_, rfl, rfl, by rw [ha, hser], Nat.pos_of_ne_zero hn, hlt⟩
+  · simp only [hl, ↓reduceIte] at hr
+    obtain ⟨e, rfl⟩ := hr
+    have hds : suite.deserializeScalar b.val = none := by
+      simp [Suite.deserializeScalar, show ¬b.val.length = 32 from hl]
+    simp [hds, core.convert.IntoFrom.into, error.Error.Insts.CoreConvertFromKeyFormatError.from]
+
+theorem order_gt : 2 ^ 16 < n256 := by simp [n256]
+
+noncomputable def lawful (h : Runs) (h64 : System.Platform.numBits = 64) (sha : Sha256Blocks) :
+    Frost.Lawful FG suite .P256Sha256 where
+  Rep := ERep
+  ScRep := SRep
+  context := high.frost.P256.Insts.RindHighFrostGroupScalarPointSha256Context.CONTEXT
+  context_ok := rfl
+  context_val := context_val
+  context_len := by simp [Slice.length, context_val, contextString]
+  elementLen := 33#usize
+  elementLen_ok := elementLen_ok
+  elementLen_le := by decide
+  elementLen_pos := by decide
+  little_ok := by with_unfolding_all rfl
+  suite_ok := by with_unfolding_all rfl
+  order_gt := order_gt
+  order_le := by simp [suite, n256]
+  order_prime := prime_n256
+  order_nsmul := order_nsmul
+  generator_ne := generator_ne
+  serialize_len := serialize_len
+  deserialize_serialize := fun b P hd => deserialize_serialize b P hd
+  deserialize_of_ne := decompress_compress
+  outputLen := 32#usize
+  output_ok := by with_unfolding_all rfl
+  output_le := by decide
+  hash_len := fun m => by
+    show (sha256U8 m).length = 32
+    simp [sha256U8, ofBv, sha256_hash_length]
+  Absorbed := fun m c => Sha256Ctx m c
+  new := by
+    show mid.sha2.Sha256Context.new ⦃ c => Sha256Ctx [] c ⦄
+    unfold mid.sha2.Sha256Context.new
+    step with sha256_new_spec as ⟨s, hs⟩
+    exact sha256_resume_spec [] s hs
+  update := fun m c b hc hl => by
+    show mid.sha2.Sha256Context.update c b ⦃ c' => Sha256Ctx (m ++ b.val) c' ⦄
+    exact sha256_ctx_update_spec sha m c b hc (by unfold maxInput; scalar_tac)
+  finish_into := fun m c buf hc hl => by
+    have hs := sha256_ctx_finish_spec sha m c hc (by unfold maxInput; scalar_tac)
+    cases e : mid.sha2.Sha256Context.finish c with
+    | ret d =>
+      rw [e, WP.spec_ok] at hs
+      apply WP.spec_mono (finish_prefix c buf d e)
+      intro w hw
+      show List.take 32 w.val = sha256U8 m
+      rw [hw, sha256U8, ← hs, ofBv_bv]
+    | vis _ _ | div => simp [e] at hs
+  hash_to_scalar := fun tag msg htag hm =>
+    hash_to_scalar_tag h h64 sha tag
+      (by rcases htag with ht | ht <;> simp [Slice.length, ht, rhoTag, nonceTag]) msg hm
+  hash_challenge := fun msg hm => hash_challenge h h64 sha msg hm
+  scRep_lt := fun _ _ hs => hs.2
+  is_zero := is_zero
+  invert := invert
+  neg := neg
+  mul_add := mul_add h
+  scalar_from_bytes := fun b => by
+    apply WP.spec_mono (scalar_from_bytes b)
+    intro o
+    cases suite.deserializeScalar b.val <;> exact id
+  scalar_to_bytes := scalar_to_bytes
+  element_from_bytes := fun b hb => by
+    apply WP.spec_mono (element_from_bytes h b (by simpa using hb))
+    intro o
+    cases suite.deserialize b.val <;> exact id
+  element_from_checked := element_from_checked h
+  element_to_bytes := element_to_bytes h
+  mul_base := fun n s hs _ => mul_base h n s hs
+  public_mul_base_add := public_mul_base_add h
+  public_mul_sum := public_mul_sum h
+  identifier_new := identifier_new h
+
+end rind.x86_64.FrostP256
