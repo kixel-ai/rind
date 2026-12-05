@@ -875,12 +875,13 @@ theorem high_seed_from_bytes_spec (h : Runs) (hs : RunsSha512) (seed : Slice U8)
         core.convert.IntoFrom.into, error.Error.Insts.CoreConvertFromKeyFormatError.from]
 
 theorem high_generate_spec (h : Runs) (hs : RunsSha512) (r : core.result.Result Unit getrandom.error.Error)
-    (out : Slice U8) (hout : out.length = 32)
+    (out : Slice U8)
     (hfill : getrandom.fill (Array.repeat 32#usize 0#u8).to_slice = ok (r, out)) :
     high.ed25519.Ed25519SigningKey.generate ⦃ key =>
       match r with
       | .Ok _ => ∃ k, key = core.result.Result.Ok k ∧ SeedKey k out.val
       | .Err _ => key = core.result.Result.Err error.Error.RngFailed ⦄ := by
+  have hout : out.length = 32 := getrandom.fill_length hfill
   unfold high.ed25519.Ed25519SigningKey.generate mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill
   rcases r with _ | e <;> simp only [Array.to_slice_mut, lift] <;> step with new_secret_spec h <;> rw [hfill]
   · simp only [core.result.Result.map_err, core.result.Result.Insts.CoreOpsTry.branch]
@@ -898,14 +899,14 @@ theorem high_generate_spec (h : Runs) (hs : RunsSha512) (r : core.result.Result 
 /-- A generated key pair's private key is the 32 bytes the random source drew,
 and a failed draw is refused. The draw itself is outside the functional spec. -/
 theorem ed25519_generate (h : Runs) (hs : RunsSha512) (r : core.result.Result Unit getrandom.error.Error)
-    (out : Slice U8) (hout : out.length = 32)
+    (out : Slice U8)
     (hfill : getrandom.fill (Array.repeat 32#usize 0#u8).to_slice = ok (r, out)) :
     high.signature.ed25519.KeyPair.generate ⦃ kp =>
       match r with
       | .Ok _ => ∃ k, kp = core.result.Result.Ok k ∧ KeyPairOf k out.val
       | .Err _ => kp = core.result.Result.Err error.Error.RngFailed ⦄ := by
   unfold high.signature.ed25519.KeyPair.generate
-  step with high_generate_spec h hs r out hout hfill as ⟨key, hkey⟩
+  step with high_generate_spec h hs r out hfill as ⟨key, hkey⟩
   rcases r with _ | _ <;> simp only at hkey ⊢
   · obtain ⟨k, rfl, hk⟩ := hkey
     simp only [core.result.Result.Insts.CoreOpsTry.branch]

@@ -1,0 +1,131 @@
+import Lean
+import Aeneas.Std.Primitives
+
+open Lean Meta Elab
+
+namespace rind.witness
+
+private initialize checked : EnvExtension NameSet ← registerEnvExtension (pure {})
+
+register_option rind.requireWitness : Bool := {
+  defValue := false
+  descr := "require a checked hypothesis witness before each theorem's axiom pin in this module"
+}
+
+@[command_elab Lean.Parser.Command.printAxioms]
+private def checkAxiomPin : Command.CommandElab := fun stx => do
+  if rind.requireWitness.get (← getOptions) then
+    let `(#print axioms $id) := stx | throwUnsupportedSyntax
+    let decl ← Command.liftCoreM <| realizeGlobalConstNoOverloadWithInfo id
+    let env ← getEnv
+    -- A direct axiom pin records the assumption itself.
+    unless (env.find? decl).any (·.isAxiom) || (checked.getState env).contains decl do
+      throwErrorAt id "missing hypothesis witness for {decl}"
+  Command.elabPrintAxioms stx
+
+/-- Existentially bind every premise, including binders following a local
+`let` in the theorem's statement. -/
+private partial def existentialTelescope (type : Expr) : MetaM Expr := do
+  forallTelescope type fun args result => do
+    let tail ← match result with
+    | .letE _ _ value body _ => existentialTelescope (body.instantiate1 value)
+    | _ => pure (mkConst ``True)
+    args.foldrM (init := tail) fun arg body => do
+      mkAppM ``Exists #[← mkLambdaFVars #[arg] body]
+
+private def hypotheses (id : Syntax) : TermElabM Expr := do
+  let decl ← realizeGlobalConstNoOverloadWithInfo id
+  let thm ← getConstInfo decl
+  unless thm.isTheorem do throwErrorAt id "expected a theorem"
+  existentialTelescope thm.type
+
+/-- The proposition that all of this theorem's arguments have a joint instance. -/
+elab "hypotheses_of% " id:ident : term => hypotheses id
+
+/-- Shared witness for a theorem with no arguments. -/
+theorem noArguments : True := trivial
+
+/-- Only constructor patterns and the result's existentially bound fields may
+select a return value. In particular a hidden empty type cannot be quantified
+just to make the outside fact false. -/
+private partial def resultFields (e : Expr) : MetaM (Array Expr) := do
+  let e ← whnf e
+  if e.isFVar then return #[e]
+  let some ctor := e.getAppFn.constName? | throwError "expected a return constructor at {e}"
+  let .ctorInfo info ← getConstInfo ctor | throwError "expected a return constructor at {e}"
+  let args := e.getAppArgs
+  unless args.size == info.numParams + info.numFields do throwError "unsaturated constructor {e}"
+  return (← (args.extract info.numParams args.size).mapM resultFields).flatten
+
+/-- Unfold wrappers so the pin records the actual calls, successful return
+patterns, and connectives. Each existential belongs to a single return. -/
+private partial def outsideFact (p : Expr) (vars indices : Array Expr := #[]) : MetaM Expr := do
+  let e ← whnf p
+  let fn := e.getAppFn
+  let args := e.getAppArgs
+  if e.isForall && vars.isEmpty && e.bindingDomain!.isConstOf ``Nat then
+    withLocalDeclD e.bindingName! e.bindingDomain! fun i => do
+      let body ← outsideFact (e.bindingBody!.instantiate1 i) #[] (indices.push i)
+      mkForallFVars #[i] body
+  else if e.isAppOfArity ``Exists 2 then
+    let pred := args[1]!
+    let name := if pred.isLambda then pred.bindingName! else `result
+    withLocalDeclD name args[0]! fun x => do
+      let body ← outsideFact (pred.beta #[x]) (vars.push x) indices
+      mkAppM ``Exists #[← mkLambdaFVars #[x] body]
+  else if vars.isEmpty && indices.isEmpty && (fn.isConstOf ``And || fn.isConstOf ``Or) then
+    return mkApp2 fn (← outsideFact args[0]!) (← outsideFact args[1]!)
+  else
+    let_expr Eq _ lhs rhs := e | throwError "expected an outside return fact at {e}"
+    let some call := lhs.getAppFn.constName? | throwError "expected an opaque external check at {lhs}"
+    -- A draw may depend on its index, never on an existential return field.
+    let inputs := lhs.getAppArgs
+    unless inputs.all (fun arg => !arg.hasFVar || indices.contains arg) && indices.all inputs.contains do
+      throwError "expected closed inputs or a quantified draw index at {lhs}"
+    let some mod ← findModuleOf? call | throwError "unknown module for {call}"
+    let .opaqueInfo _ ← getConstInfo call | throwError "{call} is not opaque"
+    unless mod == `Rind.FunsExternal || (mod.getPrefix.getPrefix == `Rind && mod.getString! == "FunsExternal") do
+      throwError "{call} is outside the architecture's FunsExternal module"
+    let_expr Aeneas.Std.Result.ok _ result := rhs | throwError "expected a successful return at {rhs}"
+    let fields ← resultFields result
+    unless fields.size == vars.size && vars.all fields.contains do
+      throwError "expected a return pattern binding exactly its existential fields at {e}"
+    return e
+
+declare_syntax_cat witness_axioms
+syntax " with " "[" ident,* "]" : witness_axioms
+
+/-- Check a named proof against the pinned theorem's actual binders. Any axiom
+beyond the theorem's pins and Lean's logic must be listed explicitly. -/
+elab "#check_witness " id:ident " using " proofId:ident extras:(witness_axioms)? :
+    command => Command.liftTermElabM do
+  let goal ← hypotheses id
+  let thm ← realizeGlobalConstNoOverloadWithInfo id
+  let proof ← realizeGlobalConstNoOverloadWithInfo proofId
+  let decl ← getConstInfo proof
+  unless decl.isTheorem do throwErrorAt proofId "expected a witness theorem"
+  let facts ← forallTelescope decl.type fun args result => do
+    unless ← isDefEq result goal do throwErrorAt proofId "witness does not establish the hypotheses of {thm}"
+    args.mapM fun arg => do
+      let ty ← inferType arg
+      unless ← isProp ty do throwErrorAt proofId "witness takes a data argument of type {ty}"
+      outsideFact ty
+  let allowed := (← collectAxioms thm) ++ #[``propext, ``Classical.choice, ``Quot.sound]
+  let extra := (← collectAxioms proof).filter (!allowed.contains ·)
+  let pinned ← match extras with
+    | some stx =>
+      let `(witness_axioms| with [$ids:ident,*]) := stx | throwUnsupportedSyntax
+      ids.getElems.mapM fun id => do
+        let name ← realizeGlobalConstNoOverloadWithInfo id
+        pure name
+    | none => pure #[]
+  for ax in extra do
+    unless pinned.contains ax do throwErrorAt proofId "witness adds axiom {ax}"
+  for ax in pinned do
+    unless extra.contains ax do throwErrorAt proofId "witness has no additional dependency on {ax}"
+  unless pinned.size == extra.size do throwErrorAt proofId "duplicate witness axiom pin"
+  modifyEnv fun env => checked.modifyState env (·.insert thm)
+  let dependencies := if extra.isEmpty then m!"" else m!"; additional axioms: {extra.toList}"
+  logInfo m!"{proof} witnesses {thm}; outside facts: {facts.toList}{dependencies}"
+
+end rind.witness

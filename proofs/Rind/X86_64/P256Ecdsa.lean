@@ -1434,6 +1434,10 @@ end P256
 as every caller holds one; release builds compile it out. -/
 def Held : Prop := low.entry.Entry.assert_held = ok ()
 
+/-- The point cache can be allocated before the first verification. -/
+abbrev CacheNew : Prop :=
+  ∃ c, low.generic.reuse_cache.ReuseCache.new (core.default.DefaultArray 8#usize mid.p256.AffineMontPoint.Insts.CoreDefaultDefault) = ok c
+
 /-- A verifying key's caches of P, ..., 15P and 17P, ..., 31P, and a signing
 key's cache of its encoded public key, whose atomics Aeneas cannot translate:
 `ReuseCache::new` returns a cache, each cache holds only what its build
@@ -1444,8 +1448,7 @@ clone, which copies a built value, returns. `get_or_build_now` on a signing
 key's cache returns, whatever its build, if that build does: x86_64's key
 check stores an encoding it has checked, `Rind.X86_64.P256KeyCheck`. -/
 structure Cached : Prop where
-  new : ∃ c, low.generic.reuse_cache.ReuseCache.new
-      (core.default.DefaultArray 8#usize mid.p256.AffineMontPoint.Insts.CoreDefaultDefault) = ok c
+  new : CacheNew
   get_or_build_now : ∀ (key : mid.p256.VerifyingKey) (P : Std.Array mid.p256.AffineMontPoint 8#usize → Prop),
     mid.p256.AffineMontPoint.public_odd_multiples key.point ⦃ P ⦄ →
     low.generic.reuse_cache.ReuseCache.get_or_build_now
@@ -1528,9 +1531,13 @@ theorem vg_verify_spec (h : Runs) (vg : low.x86_64.p256_vg.P256) (point : mid.p2
       simpa using mt hiff.mp hv
     simp [this, hv]
 
+/-- The cache contract for the selected verification path. -/
+abbrev VerifyCached : Prop :=
+  low.x86_64.p256_vg.P256.check = ok none → Cached
+
 /-- The ECDSA verification a key's raw check computes, for `r`, `s`, and
 `e` the signature's scalars and the hash's. -/
-theorem raw_verify_spec (_hr : Runs) (hvg : RunsP256) (hc : Cached) (key : mid.p256.VerifyingKey)
+theorem raw_verify_spec (_hr : Runs) (hvg : RunsP256) (hcache : VerifyCached) (key : mid.p256.VerifyingKey)
     (Q : P256Point) (hQ : p256OnCurve Q) (hQo : P256OrderOf Q) (hpt : p256Represents2 Q (pairNat key.point.xy.val))
     (r s e : mid.p256.Scalar) (hr0 : 0 < scNat r) (hr : scNat r < n256) (hs0 : 0 < scNat s)
     (hs : scNat s < n256) (he : scNat e < n256) :
@@ -1544,6 +1551,7 @@ theorem raw_verify_spec (_hr : Runs) (hvg : RunsP256) (hc : Cached) (key : mid.p
   rcases t with _ | vg
   swap
   · exact vg_verify_spec _hr vg key.point Q hQ hpt r s e
+  have hc := hcache ht
   simp only
   have hlt : ∀ x, x % n256 < n256 := fun x => Nat.mod_lt _ n256_pos
   step with scalar_inv_spec s hs0 hs as ⟨si, hsi, hssi⟩
@@ -1636,7 +1644,7 @@ def x962Outcome {α : Type} (bytes : List U8) (good : α → Prop) (r : core.res
 def VKey (Q : P256Point) (key : mid.p256.VerifyingKey) : Prop :=
   p256OnCurve Q ∧ Q ≠ none ∧ p256Represents2 Q (pairNat key.point.xy.val)
 
-theorem vk_from_x962_spec (h : Runs) (hheld : Held) (hc : Cached) (bytes : Slice U8) :
+theorem vk_from_x962_spec (h : Runs) (hheld : Held) (hc : CacheNew) (bytes : Slice U8) :
     mid.p256.VerifyingKey.from_x962_uncompressed bytes ⦃ r =>
       x962Outcome bytes.val (VKey (some (x962Coords bytes.val))) r ⦄ := by
   unfold mid.p256.VerifyingKey.from_x962_uncompressed
@@ -1654,7 +1662,7 @@ theorem vk_from_x962_spec (h : Runs) (hheld : Held) (hc : Cached) (bytes : Slice
       · by_cases hon : p256OnCurve (some (x962Coords bytes.val)) <;> simp only [hon, ↓reduceIte] at hr ⊢
         · obtain ⟨pk, rfl, hpk⟩ := hr
           simp only
-          obtain ⟨c, hcv⟩ := hc.new
+          obtain ⟨c, hcv⟩ := hc
           rw [hcv]
           simp only [bind_ok, WP.spec_ok]
           exact ⟨_, rfl, hon, by simp, hpk⟩
@@ -1708,7 +1716,7 @@ theorem hash_to_scalar_spec (dg : Slice U8) (hdg : 32 ≤ dg.length) :
   rw [hh32] at he
   exact ⟨e, rfl, he⟩
 
-theorem ecdsa_verify_spec (h : Runs) (hvg : RunsP256) (hc : Cached) {H Ctx St : Type}
+theorem ecdsa_verify_spec (h : Runs) (hvg : RunsP256) (hc : VerifyCached) {H Ctx St : Type}
     (hinst : high.hash.SignatureHash H Ctx St)
     (key : high.ecdsa.VerifyingKey high.curve.P256 mid.p256.StaticPrivateKey mid.p256.VerifyingKey mid.p256.Scalar)
     (Q : P256Point) (hk : VKey Q key.public_key) (hQo : P256OrderOf Q) (msg sig dg : Slice U8)
@@ -1783,7 +1791,7 @@ theorem ecdsa_verify_spec (h : Runs) (hvg : RunsP256) (hc : Cached) {H Ctx St : 
     simp only [hne, ↓reduceIte, WP.spec_ok, hlen, false_and, not_false_eq_true, true_and, or_true]
 
 /-- `ecdsa::VerifyingKey::from_x962_uncompressed` at P-256. -/
-theorem ecdsa_vk_from_x962_spec (h : Runs) (hheld : Held) (hc : Cached) (bytes : Slice U8) :
+theorem ecdsa_vk_from_x962_spec (h : Runs) (hheld : Held) (hc : CacheNew) (bytes : Slice U8) :
     high.ecdsa.VerifyingKey.from_x962_uncompressed P256C bytes ⦃ r =>
       x962Outcome bytes.val (fun key => VKey (some (x962Coords bytes.val)) key.public_key) r ⦄ := by
   unfold high.ecdsa.VerifyingKey.from_x962_uncompressed

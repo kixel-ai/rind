@@ -8,30 +8,30 @@ namespace rind.x86_64
 private abbrev Suite := mid.sha2.Sha512Context.Insts.RindMidHash_to_curveXmd
 
 set_option maxHeartbeats 1000000 in
-private theorem expand64 (h64 : System.Platform.numBits = 64) (sha : RunsSha512)
+private theorem expand64 (sha : RunsSha512)
     (msg : Slice (Slice U8)) (dst : Slice U8)
     (bound : valid 64 64 dst.length → rind.xmd.HashBounds
-      (xmdTraitOps Suite 128#usize 64#usize) (2 ^ 64 - 1) (xmdParts msg).flatten (bv dst.val)) :
+      (xmdTraitOps Suite 128#usize 64#usize) xmdSha512Limit (xmdParts msg).flatten (bv dst.val)) :
     let buf := Array.repeat 64#usize 0#u8
     mid.hash_to_curve.expand_message_xmd Suite msg dst buf.to_slice ⦃ r =>
       match expand sha512Bytes 128 64 (xmdParts msg).flatten (bv dst.val) 64 with
       | some b => r.1 = .Ok () ∧ (buf.from_slice r.2).val = ofBv b
       | none => r.1 = .Err .WrongLength ⦄ :=
-  expand_array_spec Suite 128#usize 64#usize (by with_unfolding_all rfl) (by with_unfolding_all rfl) (sha512_trait_contract h64 sha) msg dst (Array.repeat 64#usize 0#u8) bound
+  expand_array_spec Suite 128#usize 64#usize (by with_unfolding_all rfl) (by with_unfolding_all rfl) (sha512_trait_contract sha) msg dst (Array.repeat 64#usize 0#u8) bound
 
 /-- The ristretto255-SHA512 HashToScalar caller reduces the expansion
 little-endian modulo the scalar order, including zero. -/
-theorem ristretto255_hash_to_scalar (h64 : System.Platform.numBits = 64) (sha : RunsSha512)
+theorem ristretto255_hash_to_scalar (sha : RunsSha512)
     (msg : Slice (Slice U8)) (dst : Slice U8)
     (bound : valid 64 64 dst.length → rind.xmd.HashBounds
-      (xmdTraitOps Suite 128#usize 64#usize) (2^64-1) (xmdParts msg).flatten (bv dst.val)) :
+      (xmdTraitOps Suite 128#usize 64#usize) xmdSha512Limit (xmdParts msg).flatten (bv dst.val)) :
     high.oprf.Ristretto255.Insts.RindHighOprfGroupSha512ContextScalarElement.hash_to_scalar msg dst
       ⦃ r => match expand sha512Bytes 128 64 (xmdParts msg).flatten (bv dst.val) 64 with
              | none => r = .Err .WrongLength
              | some b => ∃ s, r = .Ok s ∧ wordsNat s.val = leNat (ofBv b) % n25519 ⦄ := by
   unfold high.oprf.Ristretto255.Insts.RindHighOprfGroupSha512ContextScalarElement.hash_to_scalar
   simp only [Array.to_slice_mut, lift, bind_ok]
-  step with expand64 h64 sha msg dst bound as ⟨r, written, post⟩
+  step with expand64 sha msg dst bound as ⟨r, written, post⟩
   cases e : expand sha512Bytes 128 64 (xmdParts msg).flatten (bv dst.val) 64 with
   | none =>
     rw [e] at post
@@ -49,9 +49,9 @@ open Classical in
 /-- The ristretto255-SHA512 HashToGroup caller rejects invalid XMD inputs
 and the identity class, and otherwise returns the RFC 9496 derivation. -/
 theorem ristretto255_hash_to_group (h : Runs) (held : low.entry.Entry.assert_held = ok ())
-    (h64 : System.Platform.numBits = 64) (sha : RunsSha512) (msg dst : Slice U8)
+    (sha : RunsSha512) (msg dst : Slice U8)
     (bound : valid 64 64 dst.length → rind.xmd.HashBounds
-      (xmdTraitOps Suite 128#usize 64#usize) (2^64-1) (bv msg.val) (bv dst.val)) :
+      (xmdTraitOps Suite 128#usize 64#usize) xmdSha512Limit (bv msg.val) (bv dst.val)) :
     high.oprf.Ristretto255.Insts.RindHighOprfGroupSha512ContextScalarElement.hash_to_group msg dst
       ⦃ r => match expand sha512Bytes 128 64 (bv msg.val) (bv dst.val) 64 with
              | none => r = .Err .WrongLength
@@ -64,7 +64,7 @@ theorem ristretto255_hash_to_group (h : Runs) (held : low.entry.Entry.assert_hel
   have flat : (xmdParts parts).flatten = bv msg.val := by simp [parts, xmdParts, Array.make]
   unfold high.oprf.Ristretto255.Insts.RindHighOprfGroupSha512ContextScalarElement.hash_to_group
   simp only [Array.to_slice_mut, lift, bind_ok]
-  step with expand64 h64 sha parts dst (by simpa only [flat] using bound) as ⟨r, written, post⟩
+  step with expand64 sha parts dst (by simpa only [flat] using bound) as ⟨r, written, post⟩
   rw [flat] at post
   cases e : expand sha512Bytes 128 64 (bv msg.val) (bv dst.val) 64 with
   | none =>

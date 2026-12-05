@@ -81,11 +81,11 @@ theorem random_oracle {C H : Type} {p : Nat} [Fact p.Prime]
 
 
 /-- The P-256 random-oracle suite, including the invalid-DST branch. -/
-theorem P256.Swu.hash_to_curve (h : Runs) (h64 : System.Platform.numBits = 64)
+theorem P256.Swu.hash_to_curve (h : Runs)
     (sha : Sha256Blocks) (msg dst : Slice U8)
     (bound : valid 96 32 dst.length → rind.xmd.HashBounds
       (xmdTraitOps mid.sha2.Sha256Context.Insts.RindMidHash_to_curveXmd 64#usize 32#usize)
-      maxInput (bv msg.val) (bv dst.val)) :
+      xmdSha256Limit (bv msg.val) (bv dst.val)) :
     mid.hash_to_curve.hash_to_curve mid.p256.FieldElement.Insts.RindMidHash_to_curveCurve
       mid.sha2.Sha256Context.Insts.RindMidHash_to_curveXmd msg dst ⦃ r =>
       match expand sha256.hash 64 32 (bv msg.val) (bv dst.val) 96 with
@@ -95,15 +95,15 @@ theorem P256.Swu.hash_to_curve (h : Runs) (h64 : System.Platform.numBits = 64)
           (rfcMap (p := p256) (-3) b256 (-10) (beNat ((ofBv bytes).drop 48)))) ⦄ :=
   random_oracle mid.p256.FieldElement.Insts.RindMidHash_to_curveCurve
     mid.sha2.Sha256Context.Insts.RindMidHash_to_curveXmd 64#usize 32#usize 48#usize (by with_unfolding_all rfl) (by with_unfolding_all rfl) (by with_unfolding_all rfl) (by decide)
-    _ _ (sha256_trait_contract h64 sha) P256.Swu.repr (-3) b256 (-10) (P256.Swu.from_wide h)
+    _ _ (sha256_trait_contract sha) P256.Swu.repr (-3) b256 (-10) (P256.Swu.from_wide h)
     (P256.Swu.map_affine h) (P256.Swu.sum h) msg dst bound
 
 /-- The P-384 random-oracle suite, including the invalid-DST branch. -/
-theorem P384.Swu.hash_to_curve (h : Runs) (h64 : System.Platform.numBits = 64)
+theorem P384.Swu.hash_to_curve (h : Runs)
     (sha : RunsSha512) (msg dst : Slice U8)
     (bound : valid 144 48 dst.length → rind.xmd.HashBounds
       (xmdTraitOps mid.sha2.Sha384Context.Insts.RindMidHash_to_curveXmd 128#usize 48#usize)
-      (2^64-1) (bv msg.val) (bv dst.val)) :
+      xmdSha512Limit (bv msg.val) (bv dst.val)) :
     mid.hash_to_curve.hash_to_curve mid.p384.FieldElement.Insts.RindMidHash_to_curveCurve
       mid.sha2.Sha384Context.Insts.RindMidHash_to_curveXmd msg dst ⦃ r =>
       match expand sha384Bytes 128 48 (bv msg.val) (bv dst.val) 144 with
@@ -113,15 +113,15 @@ theorem P384.Swu.hash_to_curve (h : Runs) (h64 : System.Platform.numBits = 64)
           (rfcMap (p := p384) (-3) b384 (-12) (beNat ((ofBv bytes).drop 72)))) ⦄ :=
   random_oracle mid.p384.FieldElement.Insts.RindMidHash_to_curveCurve
     mid.sha2.Sha384Context.Insts.RindMidHash_to_curveXmd 128#usize 48#usize 72#usize (by with_unfolding_all rfl) (by with_unfolding_all rfl) (by with_unfolding_all rfl) (by decide)
-    _ _ (sha384_trait_contract h64 sha) P384.Swu.repr (-3) b384 (-12) (P384.Swu.from_wide h)
+    _ _ (sha384_trait_contract sha) P384.Swu.repr (-3) b384 (-12) (P384.Swu.from_wide h)
     (P384.Swu.map_affine h) (P384.Swu.sum h) msg dst bound
 
 /-- The P-521 random-oracle suite, including the invalid-DST branch. -/
-theorem P521.Swu.hash_to_curve (h : Runs) (h64 : System.Platform.numBits = 64)
+theorem P521.Swu.hash_to_curve (h : Runs)
     (sha : RunsSha512) (msg dst : Slice U8)
     (bound : valid 196 64 dst.length → rind.xmd.HashBounds
       (xmdTraitOps mid.sha2.Sha512Context.Insts.RindMidHash_to_curveXmd 128#usize 64#usize)
-      (2^64-1) (bv msg.val) (bv dst.val)) :
+      xmdSha512Limit (bv msg.val) (bv dst.val)) :
     mid.hash_to_curve.hash_to_curve mid.p521.FieldElement.Insts.RindMidHash_to_curveCurve
       mid.sha2.Sha512Context.Insts.RindMidHash_to_curveXmd msg dst ⦃ r =>
       match expand sha512Bytes 128 64 (bv msg.val) (bv dst.val) 196 with
@@ -131,7 +131,7 @@ theorem P521.Swu.hash_to_curve (h : Runs) (h64 : System.Platform.numBits = 64)
           (rfcMap (p := p521) (-3) b521 (-4) (beNat ((ofBv bytes).drop 98)))) ⦄ :=
   random_oracle mid.p521.FieldElement.Insts.RindMidHash_to_curveCurve
     mid.sha2.Sha512Context.Insts.RindMidHash_to_curveXmd 128#usize 64#usize 98#usize (by with_unfolding_all rfl) (by with_unfolding_all rfl) (by with_unfolding_all rfl) (by decide)
-    _ _ (sha512_trait_contract h64 sha) P521.Swu.repr (-3) b521 (-4) (P521.Swu.from_wide h)
+    _ _ (sha512_trait_contract sha) P521.Swu.repr (-3) b521 (-4) (P521.Swu.from_wide h)
     (P521.Swu.map_affine h) (P521.Swu.sum h) msg dst bound
 
 end rind.x86_64

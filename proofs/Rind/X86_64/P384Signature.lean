@@ -365,7 +365,7 @@ theorem load_tail_spec (h : Runs) (hvg : RunsP384) (hheld : Held) (hc : P384.Cac
   step with P256.encoded_point_as_ref_spec ep (by rw [hl]; decide) as ⟨sl, hsl⟩
   rw [hl] at hsl
   unfold high.signature.ecdsa.EcdsaVerifier.parse_p384_sha384_fixed
-  step with ecdsa_vk_from_x962_spec h hheld hc sl as ⟨vr, hvr⟩
+  step with ecdsa_vk_from_x962_spec h hheld hc.new sl as ⟨vr, hvr⟩
   obtain ⟨hl97, h4, hq⟩ := id hpk
   obtain ⟨x, y, hxy, hon⟩ := p384_g_mult d hd0 hd
   rw [hq] at hxy
@@ -507,7 +507,7 @@ theorem p384_ecdsa_key_pair_public_key (kp : high.signature.ecdsa.KeyPair) (d : 
 
 /-- Verification with a P-384 key pair's public key: ECDSA's verification
 of `msg`'s SHA-384 under its scalar times the generator. -/
-theorem p384_ecdsa_key_pair_verify (h : Runs) (hvg : RunsP384) (hc : P384.Cached)
+theorem p384_ecdsa_key_pair_verify (h : Runs) (hvg : RunsP384) (hc : P384.VerifyCached)
     (hsha : RunsSha512) (kp : high.signature.ecdsa.KeyPair) (d : Nat) (hkp : EcdsaKeyPairOf384 kp d)
     (msg sig : Slice U8) (hm : msg.length ≤ maxInput) :
     (do
@@ -527,7 +527,8 @@ theorem p384_ecdsa_key_pair_verify (h : Runs) (hvg : RunsP384) (hc : P384.Cached
 /-- A P-384 public key parsed from its encoding: refused unless it is an
 X9.62 uncompressed point on the curve, and otherwise its verification is
 ECDSA's of a message's SHA-384 under that point. -/
-theorem p384_ecdsa_public_key_new (h : Runs) (hvg : RunsP384) (hheld : Held) (hc : P384.Cached)
+theorem p384_ecdsa_public_key_new (h : Runs) (hvg : RunsP384) (hheld : Held)
+    (hnew : P384.CacheNew) (hc : P384.VerifyCached)
     (hsha : RunsSha512) (bytes : Slice U8) :
     high.signature.ecdsa.PublicKey.new high.signature.ecdsa.verify.P384_SHA384_FIXED bytes ⦃ r =>
       P384.x962Outcome bytes.val (fun pk => ∀ (msg sig : Slice U8), msg.length ≤ maxInput →
@@ -536,7 +537,7 @@ theorem p384_ecdsa_public_key_new (h : Runs) (hvg : RunsP384) (hheld : Held) (hc
   unfold high.signature.ecdsa.PublicKey.new high.signature.ecdsa.verify.P384_SHA384_FIXED
     high.signature.ecdsa.parse_ecdsa_p384_sha384_fixed high.signature.ecdsa.EcdsaVerifier.parse_p384_sha384_fixed
   simp only
-  step with ecdsa_vk_from_x962_spec h hheld hc bytes as ⟨r, hr⟩
+  step with ecdsa_vk_from_x962_spec h hheld hnew bytes as ⟨r, hr⟩
   unfold P384.x962Outcome at hr ⊢
   rcases hb : bytes.val.head? with _ | b0
   · simp only [hb] at hr ⊢; subst hr; simp
@@ -569,7 +570,7 @@ theorem verifies_lt {Q : nist.Point} {e r s : Nat} (h : ecdsaP384Verifies Q e r 
 
 /-- `verify_asn1`'s outcome under the key `Q`, for the message's digest `dg`:
 `ecdsaDerVerdict384` of the integer `verify` takes from it. -/
-theorem ecdsa_verify_asn1_spec (h : Runs) (hvg : RunsP384) (hc : Cached) {H Ctx St : Type}
+theorem ecdsa_verify_asn1_spec (h : Runs) (hvg : RunsP384) (hc : VerifyCached) {H Ctx St : Type}
     (hinst : high.hash.SignatureHash H Ctx St) (key : P384VerifyingKey)
     (Q : nist.Point) (hk : VKey Q key.public_key) (hQo : P384OrderOf Q) (msg sig dg : Slice U8)
     (d : high.digest.Digest) (hd : hinst.HashInst.hash msg = ok d)
@@ -612,7 +613,8 @@ end P384
 unless it is an X9.62 uncompressed point on the curve, and otherwise its
 verification is ECDSA's of a message's SHA-384 under that point, of the r and
 s a DER signature encodes. -/
-theorem p384_ecdsa_public_key_new_asn1 (h : Runs) (hvg : RunsP384) (hheld : Held) (hc : P384.Cached)
+theorem p384_ecdsa_public_key_new_asn1 (h : Runs) (hvg : RunsP384) (hheld : Held)
+    (hnew : P384.CacheNew) (hc : P384.VerifyCached)
     (hsha : RunsSha512) (bytes : Slice U8) :
     high.signature.ecdsa.PublicKey.new high.signature.ecdsa.verify.P384_SHA384_ASN1 bytes ⦃ r =>
       P384.x962Outcome bytes.val (fun pk => ∀ (msg sig : Slice U8), msg.length ≤ maxInput →
@@ -621,7 +623,7 @@ theorem p384_ecdsa_public_key_new_asn1 (h : Runs) (hvg : RunsP384) (hheld : Held
   unfold high.signature.ecdsa.PublicKey.new high.signature.ecdsa.verify.P384_SHA384_ASN1
     high.signature.ecdsa.parse_ecdsa_p384_sha384_asn1 high.signature.ecdsa.EcdsaVerifier.parse_p384_sha384_asn1
   simp only
-  step with P384.ecdsa_vk_from_x962_spec h hheld hc bytes as ⟨r, hr⟩
+  step with P384.ecdsa_vk_from_x962_spec h hheld hnew bytes as ⟨r, hr⟩
   unfold P384.x962Outcome at hr ⊢
   rcases hb : bytes.val.head? with _ | b0
   · simp only [hb] at hr ⊢; subst hr; simp

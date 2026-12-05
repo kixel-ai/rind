@@ -811,12 +811,13 @@ theorem high_seed_from_bytes_spec (h : Runs) (hs : RunsSha512) (hi : NoCurveIfma
 
 theorem high_generate_of (h : Runs) (P : mid.ed25519.SigningKey → List U8 → Prop) (hfs : FromSeed P)
     (r : core.result.Result Unit getrandom.error.Error)
-    (out : Slice U8) (hout : out.length = 32)
+    (out : Slice U8)
     (hfill : getrandom.fill (Array.repeat 32#usize 0#u8).to_slice = ok (r, out)) :
     high.ed25519.Ed25519SigningKey.generate ⦃ key =>
       match r with
       | .Ok _ => ∃ k, key = core.result.Result.Ok k ∧ P k out.val
       | .Err _ => key = core.result.Result.Err error.Error.RngFailed ⦄ := by
+  have hout : out.length = 32 := getrandom.fill_length hfill
   unfold high.ed25519.Ed25519SigningKey.generate mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill
   rcases r with _ | e <;> simp only [Array.to_slice_mut, lift] <;> step with new_secret_spec h <;> rw [hfill]
   · simp only [core.result.Result.map_err, core.result.Result.Insts.CoreOpsTry.branch]
@@ -837,14 +838,14 @@ theorem ed25519_generate_of (h : Runs) (P : mid.ed25519.SigningKey → List U8 �
     (hc : ∀ k seed, P k seed →
       mid.ed25519.Path.Insts.CoreCloneClone.clone k.verifying_key.path ⦃ p => p = k.verifying_key.path ⦄)
     (r : core.result.Result Unit getrandom.error.Error)
-    (out : Slice U8) (hout : out.length = 32)
+    (out : Slice U8)
     (hfill : getrandom.fill (Array.repeat 32#usize 0#u8).to_slice = ok (r, out)) :
     high.signature.ed25519.KeyPair.generate ⦃ kp =>
       match r with
       | .Ok _ => ∃ k, kp = core.result.Result.Ok k ∧ P k.key out.val ∧ k.«public» = k.key.verifying_key
       | .Err _ => kp = core.result.Result.Err error.Error.RngFailed ⦄ := by
   unfold high.signature.ed25519.KeyPair.generate
-  step with high_generate_of h P hfs r out hout hfill as ⟨key, hkey⟩
+  step with high_generate_of h P hfs r out hfill as ⟨key, hkey⟩
   rcases r with _ | _ <;> simp only at hkey ⊢
   · obtain ⟨k, rfl, hk⟩ := hkey
     simp only [core.result.Result.Insts.CoreOpsTry.branch]
@@ -857,13 +858,13 @@ theorem ed25519_generate_of (h : Runs) (P : mid.ed25519.SigningKey → List U8 �
 /-- A generated key pair's private key is the 32 bytes the random source drew,
 and a failed draw is refused. The draw itself is outside the functional spec. -/
 theorem ed25519_generate (h : Runs) (hs : RunsSha512) (hi : NoCurveIfma) (r : core.result.Result Unit getrandom.error.Error)
-    (out : Slice U8) (hout : out.length = 32)
+    (out : Slice U8)
     (hfill : getrandom.fill (Array.repeat 32#usize 0#u8).to_slice = ok (r, out)) :
     high.signature.ed25519.KeyPair.generate ⦃ kp =>
       match r with
       | .Ok _ => ∃ k, kp = core.result.Result.Ok k ∧ KeyPairOf k out.val
       | .Err _ => kp = core.result.Result.Err error.Error.RngFailed ⦄ :=
-  ed25519_generate_of h SeedKey (from_seed_spec h hs hi) (fun _ _ hk => hk.clone) r out hout hfill
+  ed25519_generate_of h SeedKey (from_seed_spec h hs hi) (fun _ _ hk => hk.clone) r out hfill
 
 /-- `ed25519_from_seed_and_public_key` for keys that `FromSeed P` makes,
 whose path's clone gives it back, and whose public key's bytes are `pk` just

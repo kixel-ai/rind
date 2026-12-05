@@ -1,0 +1,54 @@
+import Rind.HypothesisWitness
+import Rind.Core
+
+open Aeneas Aeneas.Std Result
+
+namespace rind.witness.test
+
+theorem incompatible {n : Nat} (_ : n = 0) (_ : n = 1) : False := by omega
+
+example : ¬ (hypotheses_of% incompatible) := by
+  rintro ⟨n, h₀, h₁, _⟩
+  omega
+
+theorem letBound (n : Nat) :
+    let next := n + 1
+    next = 0 → False := by
+  dsimp only
+  omega
+
+example : ¬ (hypotheses_of% letBound) := by
+  rintro ⟨n, h, _⟩
+  omega
+
+theorem fromFalse (h : False) : hypotheses_of% incompatible := h.elim
+
+/-- error: expected an outside return fact at False -/
+#guard_msgs in
+#check_witness incompatible using fromFalse
+
+-- The former model admitted this return even for a 32-byte borrow.
+example (r : core.result.Result Unit getrandom.error.Error) :
+    getrandom.fill (Array.repeat 32#usize 0#u8).to_slice ≠ ok (r, (Array.repeat 0#usize 0#u8).to_slice) := by
+  intro h
+  have impossible : (0 : Nat) = 32 := getrandom.fill_length h
+  contradiction
+
+theorem existentialInput (_ : ∃ s : Slice U8, ∃ p, getrandom.fillBorrowed s = ok p) :
+    hypotheses_of% noArguments := trivial
+
+/-- error: expected closed inputs or a quantified draw index at getrandom.fillBorrowed s -/
+#guard_msgs in
+#check_witness noArguments using existentialInput
+
+/-- error: witness has no additional dependency on propext -/
+#guard_msgs in
+#check_witness noArguments using noArguments with [propext]
+
+set_option rind.requireWitness true
+
+/-- error: missing hypothesis witness for rind.witness.test.incompatible -/
+#guard_msgs in
+#print axioms incompatible
+
+end rind.witness.test

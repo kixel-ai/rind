@@ -24,6 +24,18 @@ as a hypothesis. `Rind.Aarch64.RsaMont` states the Linux contract for
 
 namespace rind.aarch64
 
+/-- What the system source, `getrandom::fill`, writes to the buffer it is
+given on the `i`th draw of one key generation, and whether it failed. Opaque:
+the functional spec leaves the draws out. -/
+opaque mid.p384.PrivateKey.draw :
+    Nat → (s : Slice Std.U8) → Result (getrandom.Draw s.length)
+
+/-- What the system source, `getrandom::fill`, writes to the buffer it is
+given on the `i`th draw of one key generation, and whether it failed. Opaque:
+the functional spec leaves the draws out. -/
+opaque mid.p256.PrivateKey.draw :
+    Nat → (s : Slice Std.U8) → Result (getrandom.Draw s.length)
+
 -- Aeneas supplies the conversion functions but omits these two trait records.
 def core.convert.FromU64Bool : Aeneas.Std.core.convert.From U64 Bool :=
   ⟨fun b => ok (Aeneas.Std.core.convert.num.FromU64Bool.from b)⟩
