@@ -125,7 +125,7 @@ impl Param {
 
     /// A parameter that gives `size` bytes of `data`, which OpenSSL reads and
     /// never writes through the `*mut` its struct declares.
-    const fn value(
+    pub(crate) const fn value(
         key: &'static CStr,
         data_type: c_uint,
         data: *const c_void,
@@ -169,6 +169,7 @@ pub(crate) const REAL: c_uint = 3;
 pub(crate) const UTF8_STRING: c_uint = 4;
 pub(crate) const OCTET_STRING: c_uint = 5;
 pub(crate) const UTF8_PTR: c_uint = 6;
+pub(crate) const OCTET_PTR: c_uint = 7;
 
 // Operations.
 pub(crate) const OP_KEYMGMT: c_int = 10;
@@ -185,6 +186,8 @@ pub(crate) const SELECT_DOMAIN_PARAMETERS: c_int = 0x04;
 pub(crate) const CORE_GET_PARAMS: c_int = 2;
 pub(crate) const CORE_NEW_ERROR: c_int = 5;
 pub(crate) const CORE_VSET_ERROR: c_int = 7;
+pub(crate) const CRYPTO_SECURE_MALLOC: c_int = 26;
+pub(crate) const CRYPTO_SECURE_CLEAR_FREE: c_int = 29;
 
 // The provider's functions.
 pub(crate) const PROVIDER_TEARDOWN: c_int = 1024;
@@ -273,6 +276,10 @@ pub(crate) type CoreNewError = unsafe extern "C" fn(*const CoreHandle);
 /// in a register (32-bit Arm).
 pub(crate) type CoreVsetError =
     unsafe extern "C" fn(*const CoreHandle, u32, *const c_char, *mut c_void);
+pub(crate) type CryptoSecureMalloc =
+    unsafe extern "C" fn(usize, *const c_char, c_int) -> *mut c_void;
+pub(crate) type CryptoSecureClearFree =
+    unsafe extern "C" fn(*mut c_void, usize, *const c_char, c_int);
 
 pub(crate) type ProviderTeardown = unsafe extern "C" fn(*mut c_void);
 pub(crate) type ProviderGettableParams = unsafe extern "C" fn(*mut c_void) -> *const Param;
@@ -373,3 +380,24 @@ pub(crate) type KemEncapsulate =
     unsafe extern "C" fn(*mut c_void, *mut u8, *mut usize, *mut u8, *mut usize) -> c_int;
 pub(crate) type KemDecapsulate =
     unsafe extern "C" fn(*mut c_void, *mut u8, *mut usize, *const u8, usize) -> c_int;
+
+/// The bytes at `data`, which may be null when there are none.
+///
+/// # Safety
+///
+/// `data` is valid for `len` bytes, unless `len` is 0.
+pub(crate) unsafe fn bytes<'a>(data: *const u8, len: usize) -> Option<&'a [u8]> {
+    match (data.is_null(), len) {
+        (_, 0) => Some(&[]),
+        (true, _) => None,
+        // SAFETY: per the caller.
+        (false, _) => Some(unsafe { core::slice::from_raw_parts(data, len) }),
+    }
+}
+
+/// The key type a signature takes, as `EVP_SIGNATURE_get0_key_types`
+/// answers it, null-terminated.
+pub(crate) struct KeyTypes(pub(crate) [*const c_char; 2]);
+
+// SAFETY: it points only at a static C string, and no one writes it.
+unsafe impl Sync for KeyTypes {}

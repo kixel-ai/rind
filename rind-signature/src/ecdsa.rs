@@ -8,7 +8,7 @@
 //! and message, and verifies under it.
 
 macro_rules! curve {
-    ($module:ident, $curve:ty, $field:ty, $sign:ident, $verify:ident, $ecdh:ident) => {
+    ($module:ident, $curve:ty, $field:ty, $algorithm:ident, $ecdh:ident) => {
         /// ECDSA on this curve.
         pub mod $module {
             /// The module path RustCrypto's curve crate puts its ECDSA types in.
@@ -34,18 +34,49 @@ macro_rules! curve {
                 }
 
                 impl VerifyingKey {
-                    /// A public key from its SEC1 encoding, compressed or not, refused
-                    /// as rind refuses one that is not a point on the curve.
+                    /// A public key from its SEC1 encoding, uncompressed, compressed,
+                    /// or compact, refused as rind refuses one that is not a point
+                    /// on the curve.
                     ///
                     /// rind's ECDSA key takes only the uncompressed point, so a
                     /// compressed one is decompressed by rind's key agreement public
-                    /// key on the same curve, which checks it is on the curve.
+                    /// key on the same curve, which checks it is on the curve. A
+                    /// compact one, `0x05 || x`, which `sec1` parses and RustCrypto's
+                    /// curves load, is the point at x whose y is the smaller of its
+                    /// two roots.
                     pub fn from_sec1_bytes(bytes: &[u8]) -> Result<Self, Error> {
-                        let point =
+                        // RustCrypto refuses a hybrid point, which rind's
+                        // key agreement public key takes.
+                        if matches!(bytes.first(), Some(0x06 | 0x07)) {
+                            return Err(Error::new());
+                        }
+                        let decode = |bytes: &[u8]| {
                             ::rind::agreement::PublicKey::new(&::rind::agreement::$ecdh, bytes)
-                                .map_err(|_| Error::new())?;
+                                .map_err(|_| Error::new())
+                        };
+                        let point = match bytes {
+                            [0x05, x @ ..] => {
+                                if x.len() != core::mem::size_of::<$field>() {
+                                    return Err(Error::new());
+                                }
+                                let root = |tag: u8| {
+                                    let bytes: Box<[u8]> =
+                                        core::iter::once(tag).chain(x.iter().copied()).collect();
+                                    decode(&bytes)
+                                };
+                                // Both are `0x04 || x || y` with the same x, so the
+                                // smaller encoding has the smaller y.
+                                let (even, odd) = (root(0x02)?, root(0x03)?);
+                                if even.as_ref() <= odd.as_ref() {
+                                    even
+                                } else {
+                                    odd
+                                }
+                            }
+                            _ => decode(bytes)?,
+                        };
                         ::rind::ecdsa::PublicKey::new(
-                            &::rind::ecdsa::verify::$verify,
+                            &::rind::ecdsa::verify::$algorithm,
                             point.as_ref(),
                         )
                         .map(|key| Self { key })
@@ -166,7 +197,7 @@ macro_rules! curve {
                         )
                         .map_err(|_| Error::new())?;
                         let pair = ::rind::ecdsa::KeyPair::from_scalar_and_public_key(
-                            &::rind::ecdsa::sign::$sign,
+                            &::rind::ecdsa::sign::$algorithm,
                             &padded,
                             private.public_key().as_ref(),
                         )
@@ -270,7 +301,6 @@ curve!(
     ::p256::NistP256,
     ::p256::FieldBytes,
     P256_SHA256_FIXED,
-    P256_SHA256_FIXED,
     ECDH_P256
 );
 #[cfg(feature = "p384")]
@@ -279,7 +309,6 @@ curve!(
     ::p384::NistP384,
     ::p384::FieldBytes,
     P384_SHA384_FIXED,
-    P384_SHA384_FIXED,
     ECDH_P384
 );
 #[cfg(feature = "p521")]
@@ -287,7 +316,6 @@ curve!(
     p521,
     ::p521::NistP521,
     ::p521::FieldBytes,
-    P521_SHA512_FIXED,
     P521_SHA512_FIXED,
     ECDH_P521
 );

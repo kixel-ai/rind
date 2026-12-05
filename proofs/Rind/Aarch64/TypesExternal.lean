@@ -22,6 +22,10 @@ namespace rind.aarch64
 /-- The entry guard every operation holds, which changes no value. -/
 opaque low.entry.Entry : Type
 
+/-- The guard that keeps the CPU's data-independent timing mode on, which
+changes no value. -/
+opaque low.mcdt.Mcdt : Type
+
 /-- The token proving the CPU runs pyca/verified-garbage's P-256, which no
 proof here covers. -/
 opaque low.aarch64.p256_vg.P256 : Type
@@ -57,6 +61,11 @@ opaque high.hmac_drbg.HmacDrbg (H : Type _) (Clause0_Context : Type _) (Clause0_
 
 /-- The NEON AES keys aarch64 CPUs without the crypto extension run. -/
 opaque low.aarch64.vpaes_armv8.VpaesKey : Type
+
+/-- pyca/verified-garbage's AES-192-GCM key context, which a key makes on its
+first long message on a core without SHA-3, and the cell that holds it. -/
+opaque low.aarch64.aes_gcm_vg.LazyVgKey : Type
+opaque low.aarch64.aes_gcm_vg.VgKey : Type
 
 /-- aws-lc's NEON GHASH table, which aarch64 CPUs without the crypto extension run. -/
 opaque low.aarch64.ghash_neon_armv8.NeonTable : Type

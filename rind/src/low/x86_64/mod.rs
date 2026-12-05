@@ -113,6 +113,7 @@ pub(crate) mod ghash;
 #[path = "../generic/ghash_nohw.rs"]
 pub(crate) mod ghash_nohw;
 pub(crate) mod ghash_ssse3_x86_64;
+pub(crate) mod hmac_vg;
 #[cfg(feature = "ml-dsa")]
 pub(crate) mod mldsa;
 #[cfg(feature = "ml-dsa")]
@@ -218,3 +219,4 @@ pub(crate) mod sha512;
 mod sha_tail;
 pub(crate) mod vg;
 pub(crate) mod vpaes_x86_64;
+pub(crate) mod word_recip;
