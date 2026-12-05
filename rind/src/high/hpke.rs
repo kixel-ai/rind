@@ -6,6 +6,7 @@
 //! [RFC 9180]: https://www.rfc-editor.org/rfc/rfc9180.html
 //! [draft-ietf-hpke-pq]: https://datatracker.ietf.org/doc/draft-ietf-hpke-pq/
 
+use alloc::boxed::Box;
 use core::fmt;
 
 use super::agreement;
@@ -228,17 +229,36 @@ pub struct PrivateKey {
 }
 
 // `repr(u8)` puts `Dh` at tag zero, and an agreement key is valid all zero,
-// so all-bits-zero is a valid value, which `PrivateKey`'s drop leaves.
+// so all-bits-zero is a valid value, which `PrivateKey`'s drop leaves. A
+// post-quantum key is boxed, so a DHKEM's key stays small, and wipes itself
+// when freed.
+#[expect(
+    clippy::large_enum_variant,
+    reason = "a DHKEM's key stays inline, which boxing would allocate for"
+)]
 #[repr(u8)]
 enum Decap {
     Dh(agreement::PrivateKey, low::ZeroableRef<DhKem>),
-    MlKem512(kem::DecapsulationKey<MlKem512>),
-    MlKem768(kem::DecapsulationKey<MlKem768>),
-    MlKem1024(kem::DecapsulationKey<MlKem1024>),
-    XWing(kem::DecapsulationKey<XWing>),
+    MlKem512(low::ZeroableBox<kem::DecapsulationKey<MlKem512>>),
+    MlKem768(low::ZeroableBox<kem::DecapsulationKey<MlKem768>>),
+    MlKem1024(low::ZeroableBox<kem::DecapsulationKey<MlKem1024>>),
+    XWing(low::ZeroableBox<kem::DecapsulationKey<XWing>>),
 }
 
 impl low::Zeroable for Decap {}
+
+impl Decap {
+    /// Frees a post-quantum key, which wipes itself.
+    fn free(&mut self) {
+        match self {
+            Self::Dh(..) => {}
+            Self::MlKem512(key) => key.free(),
+            Self::MlKem768(key) => key.free(),
+            Self::MlKem1024(key) => key.free(),
+            Self::XWing(key) => key.free(),
+        }
+    }
+}
 
 impl PrivateKey {
     /// Generates a key for `kem` from the system random source.
@@ -248,10 +268,18 @@ impl PrivateKey {
                 agreement::PrivateKey::generate(dh.agreement)?,
                 low::ZeroableRef::new(dh),
             ),
-            KemKind::MlKem512 => Decap::MlKem512(kem::DecapsulationKey::generate()?),
-            KemKind::MlKem768 => Decap::MlKem768(kem::DecapsulationKey::generate()?),
-            KemKind::MlKem1024 => Decap::MlKem1024(kem::DecapsulationKey::generate()?),
-            KemKind::XWing => Decap::XWing(kem::DecapsulationKey::generate()?),
+            KemKind::MlKem512 => {
+                Decap::MlKem512(low::ZeroableBox::new(kem::DecapsulationKey::generate()?))
+            }
+            KemKind::MlKem768 => {
+                Decap::MlKem768(low::ZeroableBox::new(kem::DecapsulationKey::generate()?))
+            }
+            KemKind::MlKem1024 => {
+                Decap::MlKem1024(low::ZeroableBox::new(kem::DecapsulationKey::generate()?))
+            }
+            KemKind::XWing => {
+                Decap::XWing(low::ZeroableBox::new(kem::DecapsulationKey::generate()?))
+            }
         };
         Ok(Self::new(kem, key))
     }
@@ -310,10 +338,18 @@ impl PrivateKey {
                 agreement::PrivateKey::from_scalar(dh.agreement, bytes)?,
                 low::ZeroableRef::new(dh),
             ),
-            KemKind::MlKem512 => Decap::MlKem512(kem::DecapsulationKey::from_seed(bytes)?),
-            KemKind::MlKem768 => Decap::MlKem768(kem::DecapsulationKey::from_seed(bytes)?),
-            KemKind::MlKem1024 => Decap::MlKem1024(kem::DecapsulationKey::from_seed(bytes)?),
-            KemKind::XWing => Decap::XWing(kem::DecapsulationKey::from_seed(bytes)?),
+            KemKind::MlKem512 => Decap::MlKem512(low::ZeroableBox::new(
+                kem::DecapsulationKey::from_seed(bytes)?,
+            )),
+            KemKind::MlKem768 => Decap::MlKem768(low::ZeroableBox::new(
+                kem::DecapsulationKey::from_seed(bytes)?,
+            )),
+            KemKind::MlKem1024 => Decap::MlKem1024(low::ZeroableBox::new(
+                kem::DecapsulationKey::from_seed(bytes)?,
+            )),
+            KemKind::XWing => Decap::XWing(low::ZeroableBox::new(
+                kem::DecapsulationKey::from_seed(bytes)?,
+            )),
         };
         Ok(Self::new(kem, key))
     }
@@ -332,10 +368,10 @@ impl PrivateKey {
         }
         match &self.key {
             Decap::Dh(key, _) => PrivateKeyBytes::new(key.to_scalar().as_ref()),
-            Decap::MlKem512(key) => seed(key),
-            Decap::MlKem768(key) => seed(key),
-            Decap::MlKem1024(key) => seed(key),
-            Decap::XWing(key) => seed(key),
+            Decap::MlKem512(key) => seed(key.get()),
+            Decap::MlKem768(key) => seed(key.get()),
+            Decap::MlKem1024(key) => seed(key.get()),
+            Decap::XWing(key) => seed(key.get()),
         }
     }
 
@@ -352,10 +388,18 @@ impl PrivateKey {
     fn new(kem: &'static Kem, key: Decap) -> Self {
         let key_bytes = match &key {
             Decap::Dh(key, dh) => Encap::Dh(key.public_key().clone(), *dh),
-            Decap::MlKem512(key) => Encap::MlKem512(key.public_key().clone()),
-            Decap::MlKem768(key) => Encap::MlKem768(key.public_key().clone()),
-            Decap::MlKem1024(key) => Encap::MlKem1024(key.public_key().clone()),
-            Decap::XWing(key) => Encap::XWing(key.public_key().clone()),
+            Decap::MlKem512(key) => {
+                Encap::MlKem512(low::ZeroableBox::new(key.get().public_key().clone()))
+            }
+            Decap::MlKem768(key) => {
+                Encap::MlKem768(low::ZeroableBox::new(key.get().public_key().clone()))
+            }
+            Decap::MlKem1024(key) => {
+                Encap::MlKem1024(low::ZeroableBox::new(key.get().public_key().clone()))
+            }
+            Decap::XWing(key) => {
+                Encap::XWing(low::ZeroableBox::new(key.get().public_key().clone()))
+            }
         };
         let public = PublicKey {
             kem: low::ZeroableRef::new(kem),
@@ -383,10 +427,10 @@ impl PrivateKey {
                     key.public_key().as_ref(),
                 ))
             }
-            Decap::MlKem512(key) => decapsulate(kem, key, enc),
-            Decap::MlKem768(key) => decapsulate(kem, key, enc),
-            Decap::MlKem1024(key) => decapsulate(kem, key, enc),
-            Decap::XWing(key) => decapsulate(kem, key, enc),
+            Decap::MlKem512(key) => decapsulate(kem, key.get(), enc),
+            Decap::MlKem768(key) => decapsulate(kem, key.get(), enc),
+            Decap::MlKem1024(key) => decapsulate(kem, key.get(), enc),
+            Decap::XWing(key) => decapsulate(kem, key.get(), enc),
         }
     }
 }
@@ -413,39 +457,12 @@ impl low::Zeroable for PrivateKey {}
 
 impl Drop for PrivateKey {
     fn drop(&mut self) {
-        // The post-quantum keys hold decoded forms on the heap, which are
-        // wiped and freed first. The KEM is not secret, but a key type wipes
-        // its whole value; what is left is the zero `Dh` variant, whose drop
-        // wipes nothing more.
-        if let Some(key) = self.key.post_quantum() {
-            key.free_decoded();
-        }
-        self.public.key.free_decoded();
+        // A boxed post-quantum key wipes itself as it is freed. The KEM is not
+        // secret, but a key type wipes its whole value, leaving the zero `Dh`
+        // variant, whose drop wipes it again.
+        self.key.free();
+        self.public.key.free();
         low::zeroise_value(self);
-    }
-}
-
-impl Decap {
-    /// The post-quantum key, as one that frees its decoded form.
-    fn post_quantum(&mut self) -> Option<&mut dyn FreeDecoded> {
-        match self {
-            Self::Dh(..) => None,
-            Self::MlKem512(key) => Some(key),
-            Self::MlKem768(key) => Some(key),
-            Self::MlKem1024(key) => Some(key),
-            Self::XWing(key) => Some(key),
-        }
-    }
-}
-
-/// A key that holds a decoded form on the heap.
-trait FreeDecoded {
-    fn free_decoded(&mut self);
-}
-
-impl<A: kem::Algorithm> FreeDecoded for kem::DecapsulationKey<A> {
-    fn free_decoded(&mut self) {
-        Self::free_decoded(self);
     }
 }
 
@@ -495,32 +512,28 @@ pub struct PublicKey {
     key: Encap,
 }
 
-// As `Decap`; each post-quantum key wipes itself on drop.
-#[expect(
-    clippy::large_enum_variant,
-    reason = "a boxed key would allocate, and `PrivateKey`'s wipe needs the key inline"
-)]
+// As `Decap`.
 #[derive(Clone)]
 #[repr(u8)]
 enum Encap {
     Dh(agreement::PublicKey, low::ZeroableRef<DhKem>),
-    MlKem512(kem::EncapsulationKey<MlKem512>),
-    MlKem768(kem::EncapsulationKey<MlKem768>),
-    MlKem1024(kem::EncapsulationKey<MlKem1024>),
-    XWing(kem::EncapsulationKey<XWing>),
+    MlKem512(low::ZeroableBox<kem::EncapsulationKey<MlKem512>>),
+    MlKem768(low::ZeroableBox<kem::EncapsulationKey<MlKem768>>),
+    MlKem1024(low::ZeroableBox<kem::EncapsulationKey<MlKem1024>>),
+    XWing(low::ZeroableBox<kem::EncapsulationKey<XWing>>),
 }
 
 impl low::Zeroable for Encap {}
 
 impl Encap {
-    /// As [`kem::EncapsulationKey::free_decoded`], for a post-quantum key.
-    fn free_decoded(&mut self) {
+    /// As [`Decap::free`].
+    fn free(&mut self) {
         match self {
             Self::Dh(..) => {}
-            Self::MlKem512(key) => key.free_decoded(),
-            Self::MlKem768(key) => key.free_decoded(),
-            Self::MlKem1024(key) => key.free_decoded(),
-            Self::XWing(key) => key.free_decoded(),
+            Self::MlKem512(key) => key.free(),
+            Self::MlKem768(key) => key.free(),
+            Self::MlKem1024(key) => key.free(),
+            Self::XWing(key) => key.free(),
         }
     }
 }
@@ -548,10 +561,18 @@ impl PublicKey {
                     low::ZeroableRef::new(dh),
                 )
             }
-            KemKind::MlKem512 => Encap::MlKem512(kem::EncapsulationKey::new(bytes)?),
-            KemKind::MlKem768 => Encap::MlKem768(kem::EncapsulationKey::new(bytes)?),
-            KemKind::MlKem1024 => Encap::MlKem1024(kem::EncapsulationKey::new(bytes)?),
-            KemKind::XWing => Encap::XWing(kem::EncapsulationKey::new(bytes)?),
+            KemKind::MlKem512 => {
+                Encap::MlKem512(low::ZeroableBox::new(kem::EncapsulationKey::new(bytes)?))
+            }
+            KemKind::MlKem768 => {
+                Encap::MlKem768(low::ZeroableBox::new(kem::EncapsulationKey::new(bytes)?))
+            }
+            KemKind::MlKem1024 => {
+                Encap::MlKem1024(low::ZeroableBox::new(kem::EncapsulationKey::new(bytes)?))
+            }
+            KemKind::XWing => {
+                Encap::XWing(low::ZeroableBox::new(kem::EncapsulationKey::new(bytes)?))
+            }
         };
         Ok(Self {
             kem: low::ZeroableRef::new(kem),
@@ -589,47 +610,35 @@ impl PublicKey {
                 let ephemeral = agreement::PrivateKey::generate(dh.agreement)?;
                 return self.encapsulate_dh(peer, dh, &ephemeral);
             }
-            Encap::MlKem512(key) => {
-                let (ciphertext, secret) = key.encapsulate()?;
-                (
-                    Enc::MlKem512(ciphertext),
-                    SharedSecret::kem(kem, secret.as_ref()),
-                )
-            }
-            Encap::MlKem768(key) => {
-                let (ciphertext, secret) = key.encapsulate()?;
-                (
-                    Enc::MlKem768(ciphertext),
-                    SharedSecret::kem(kem, secret.as_ref()),
-                )
-            }
-            Encap::MlKem1024(key) => {
-                let (ciphertext, secret) = key.encapsulate()?;
-                (
-                    Enc::MlKem1024(ciphertext),
-                    SharedSecret::kem(kem, secret.as_ref()),
-                )
-            }
-            Encap::XWing(key) => {
-                let (ciphertext, secret) = key.encapsulate()?;
-                (
-                    Enc::XWing(ciphertext),
-                    SharedSecret::kem(kem, secret.as_ref()),
-                )
-            }
+            Encap::MlKem512(key) => encapsulate(kem, key.get())?,
+            Encap::MlKem768(key) => encapsulate(kem, key.get())?,
+            Encap::MlKem1024(key) => encapsulate(kem, key.get())?,
+            Encap::XWing(key) => encapsulate(kem, key.get())?,
         };
         Ok((EncapsulatedKey(enc), secret))
     }
+}
+
+/// A post-quantum KEM's `Encap`, whose shared secret is HPKE's.
+fn encapsulate<A: kem::Algorithm>(
+    kem: &'static Kem,
+    key: &kem::EncapsulationKey<A>,
+) -> Result<(Enc, SharedSecret), Error> {
+    let (ciphertext, secret) = key.encapsulate()?;
+    Ok((
+        Enc::kem(ciphertext.as_ref()),
+        SharedSecret::kem(kem, secret.as_ref()),
+    ))
 }
 
 impl AsRef<[u8]> for PublicKey {
     fn as_ref(&self) -> &[u8] {
         match &self.key {
             Encap::Dh(key, _) => key.as_ref(),
-            Encap::MlKem512(key) => key.as_ref(),
-            Encap::MlKem768(key) => key.as_ref(),
-            Encap::MlKem1024(key) => key.as_ref(),
-            Encap::XWing(key) => key.as_ref(),
+            Encap::MlKem512(key) => key.get().as_ref(),
+            Encap::MlKem768(key) => key.get().as_ref(),
+            Encap::MlKem1024(key) => key.get().as_ref(),
+            Encap::XWing(key) => key.get().as_ref(),
         }
     }
 }
@@ -647,27 +656,25 @@ impl fmt::Debug for PublicKey {
 #[derive(Clone)]
 pub struct EncapsulatedKey(Enc);
 
-#[expect(
-    clippy::large_enum_variant,
-    reason = "a boxed ciphertext would allocate for every encapsulation"
-)]
+/// A DHKEM's ephemeral public key, or a post-quantum KEM's ciphertext, boxed
+/// so a DHKEM's stays small.
 #[derive(Clone)]
 enum Enc {
     Dh(agreement::PublicKey),
-    MlKem512(kem::Ciphertext<MlKem512>),
-    MlKem768(kem::Ciphertext<MlKem768>),
-    MlKem1024(kem::Ciphertext<MlKem1024>),
-    XWing(kem::Ciphertext<XWing>),
+    Kem(Box<[u8]>),
+}
+
+impl Enc {
+    fn kem(ciphertext: &[u8]) -> Self {
+        Self::Kem(ciphertext.into())
+    }
 }
 
 impl AsRef<[u8]> for EncapsulatedKey {
     fn as_ref(&self) -> &[u8] {
         match &self.0 {
             Enc::Dh(key) => key.as_ref(),
-            Enc::MlKem512(ciphertext) => ciphertext.as_ref(),
-            Enc::MlKem768(ciphertext) => ciphertext.as_ref(),
-            Enc::MlKem1024(ciphertext) => ciphertext.as_ref(),
-            Enc::XWing(ciphertext) => ciphertext.as_ref(),
+            Enc::Kem(ciphertext) => ciphertext,
         }
     }
 }
@@ -1309,12 +1316,11 @@ mod tests {
             kem: &'static Kem,
             key: &kem::EncapsulationKey<A>,
             m: &[u8],
-            wrap: fn(kem::Ciphertext<A>) -> Enc,
         ) -> Result<(EncapsulatedKey, SharedSecret), Error> {
             let mut m: [u8; 32] = m.try_into().map_err(|_| Error::WrongLength)?;
             let (ciphertext, secret) = kem::Message::from_random_bytes(&mut m).encapsulate(key);
             Ok((
-                EncapsulatedKey(wrap(ciphertext)),
+                EncapsulatedKey(Enc::kem(ciphertext.as_ref())),
                 SharedSecret::kem(kem, secret.as_ref()),
             ))
         }
@@ -1329,14 +1335,14 @@ mod tests {
             Encap::Dh(peer, dh) => {
                 public_key.encapsulate_dh(peer, dh.get(), dh_key(ephemeral.as_ref().unwrap()))
             }
-            Encap::MlKem512(key) => message(kem, key, ikm_e, Enc::MlKem512),
-            Encap::MlKem768(key) => message(kem, key, ikm_e, Enc::MlKem768),
-            Encap::MlKem1024(key) => message(kem, key, ikm_e, Enc::MlKem1024),
+            Encap::MlKem512(key) => message(kem, key.get(), ikm_e),
+            Encap::MlKem768(key) => message(kem, key.get(), ikm_e),
+            Encap::MlKem1024(key) => message(kem, key.get(), ikm_e),
             Encap::XWing(key) => {
                 let eseed = ikm_e.try_into().map_err(|_| Error::WrongLength)?;
-                let (ciphertext, secret) = key.encapsulate_with(&eseed);
+                let (ciphertext, secret) = key.get().encapsulate_with(&eseed);
                 Ok((
-                    EncapsulatedKey(Enc::XWing(ciphertext)),
+                    EncapsulatedKey(Enc::kem(ciphertext.as_ref())),
                     SharedSecret::kem(kem, secret.as_ref()),
                 ))
             }

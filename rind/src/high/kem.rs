@@ -77,9 +77,6 @@ pub trait Algorithm: sealed::Sealed + fmt::Debug + Sized + Plain {
     /// drop can wipe the rest of its value.
     #[doc(hidden)]
     fn free_decoded(_: Internal, key: &mut Self::EncapKey);
-    /// As [`Self::free_decoded`], for a decapsulation key.
-    #[doc(hidden)]
-    fn free_decoded_key(_: Internal, key: &mut Self::DecapKey);
 }
 
 /// An ML-KEM parameter set, [`MlKem512`], [`MlKem768`], or [`MlKem1024`]:
@@ -164,10 +161,6 @@ impl<P: Params> Algorithm for P {
     fn free_decoded(_: Internal, key: &mut Self::EncapKey) {
         key.free_decoded();
     }
-
-    fn free_decoded_key(_: Internal, key: &mut Self::DecapKey) {
-        key.free_decoded();
-    }
 }
 
 // X-Wing: the draft's key generation, encapsulation, and decapsulation over
@@ -219,10 +212,6 @@ impl Algorithm for XWing {
     }
 
     fn free_decoded(_: Internal, key: &mut Self::EncapKey) {
-        key.free_decoded();
-    }
-
-    fn free_decoded_key(_: Internal, key: &mut Self::DecapKey) {
         key.free_decoded();
     }
 }
@@ -334,21 +323,6 @@ impl<A: Algorithm> Drop for DecapsulationKey<A> {
     }
 }
 
-impl<A: Algorithm> DecapsulationKey<A> {
-    /// Wipes and frees what the key holds only decoded, so that a holder
-    /// that wipes the key in place, as `hpke::PrivateKey` does, frees no
-    /// unwiped heap.
-    pub(crate) fn free_decoded(&mut self) {
-        A::free_decoded_key(Internal(()), &mut self.key);
-        self.public.free_decoded();
-    }
-}
-
-// Each algorithm's key is words, bytes, and a decoded form that is `None` once
-// freed, as `EncapsulationKey`'s is, beside a seed slot: all-zero is a key
-// `free_decoded` has run on.
-impl<A: Algorithm> low::Zeroable for DecapsulationKey<A> {}
-
 /// A decapsulation key's seed, wiped on drop: 64 bytes for ML-KEM, `d || z`,
 /// and 32 for X-Wing.
 pub struct Seed<A: Algorithm>(A::Seed);
@@ -422,13 +396,6 @@ impl<A: Algorithm> EncapsulationKey<A> {
     pub fn encapsulate(&self) -> Result<(Ciphertext<A>, SharedSecret<A>), Error> {
         let (secret, ciphertext) = A::encapsulate(Internal(()), &self.key)?;
         Ok((Ciphertext(ciphertext), SharedSecret(secret)))
-    }
-}
-
-impl<A: Algorithm> EncapsulationKey<A> {
-    /// As [`DecapsulationKey::free_decoded`].
-    pub(crate) fn free_decoded(&mut self) {
-        A::free_decoded(Internal(()), &mut self.key);
     }
 }
 
