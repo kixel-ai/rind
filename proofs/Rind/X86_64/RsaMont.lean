@@ -14,14 +14,14 @@ and the modulus's width. With BMI2 and ADX at 16 and 32 words they run
 s2n-bignum's Karatsuba routines and 8n reduction, which `karatsuba_products`
 proves from s2n-bignum's theorems. From eight words at a multiple of four
 they run aws-lc's `bn_mul4x_mont`, or with BMI2 and ADX its
-`bn_mulx4x_mont`, whose Lean proofs `mul4x_spec` and `mulx4x_spec` restate,
-and squaring at a multiple of eight, with BMI2 and ADX rind's copy of its
-`bn_sqr8x_mont` over `bn_sqrx8x_internal`, whose Lean proof `sqrx8x_spec`
-restates, and without them rind's copy over `bn_sqr8x_internal`, whose Lean
-proof `sqr8x_spec` restates. Every other width runs aws-lc's
-`bn_mul_mont_nohw`, whose HOL Light proof `nohw_spec` restates, so
-`mont_products` proves every width on every CPU for the byte-checked Linux build. `MontArgs` bounds every
-width below `2^29` words, the most `bn_mulx4x_mont` takes.
+`bn_mulx4x_mont`. Squaring at a multiple of eight runs rind's copy of
+`bn_sqr8x_mont`, with `bn_sqrx8x_internal` when BMI2 and ADX are present
+and `bn_sqr8x_internal` otherwise. The specs of these four wrappers use
+axioms generated from rind's Lean proofs. Every other width runs aws-lc's
+`bn_mul_mont_nohw`, whose HOL Light proof `nohw_spec` restates.
+`mont_products` proves every width on every CPU for the byte-checked Linux
+build. `MontArgs` bounds every width below `2^29` words, the most
+`bn_mulx4x_mont` takes.
 
 rind's HOL Light proof `BN_MUL_MONT_NOHW_SUBROUTINE_CORRECT`, in
 `proofs/hol-light/x86_64/bn_mul_mont_nohw.ml` at rind's commit, is of the
@@ -67,9 +67,9 @@ def MontProducts (k : Nat) : Prop :=
 from two words and fewer than `2^32`, with `n0` the `-m⁻¹ mod 2^64` of `m`,
 and `x·y ≤ 2^(64k)·m`, the result is `x·y/2^(64k)` modulo `m`: every `i`
 with `2^(64k)·i ≡ 1 (mod m)` gives `i·x·y mod m`,
-`proofs/hol-light/x86_64/bn_mul_mont_nohw.ml`. -/
+`proofs/hol-light/x86_64/bn_mul_mont_nohw.ml` on the byte-checked Linux build. -/
 @[step]
-axiom nohw_spec (z x y m : Slice U64) (n0 : U64) (hx : x.length = z.length)
+axiom nohw_spec (z x y m : Slice U64) (n0 : U64) (hlinux : LinuxBuild) (hx : x.length = z.length)
     (hy : y.length = z.length) (hm : m.length = z.length) (hk : 2 ≤ z.length)
     (hbig : z.length < 2 ^ 32) (hn0 : (wordsNat m.val * n0.val + 1) % 2 ^ 64 = 0) :
     low.x86_64.mont.nohw z x y m n0 ⦃ r =>
@@ -110,14 +110,14 @@ theorem MontResult.of_inverse {x y m r : List U64} {n0 : U64} (hargs : MontArgs 
     _ ≡ 1 * (wordsNat x * wordsNat y) [MOD wordsNat m] := Nat.ModEq.mul_right _ h1
     _ = wordsNat x * wordsNat y := one_mul _
 
-/-- `bn_mul_mont_nohw` returns the Montgomery product of its arguments. -/
-theorem nohw_result (z x y m : Slice U64) (n0 : U64) (hz : z.length = m.length)
+/-- `bn_mul_mont_nohw` returns the Montgomery product of its arguments on the byte-checked Linux build. -/
+theorem nohw_result (z x y m : Slice U64) (n0 : U64) (hlinux : LinuxBuild) (hz : z.length = m.length)
     (hargs : MontArgs x.val y.val m.val n0) :
     low.x86_64.mont.nohw z x y m n0 ⦃ r => MontResult x.val y.val m.val r.val ⦄ := by
   obtain ⟨hx, hy, hk2, hk32, -, hn0, -⟩ := id hargs
   have hm : m.length = z.length := hz.symm
   have hzl : z.length = m.val.length := hz
-  apply WP.spec_mono (nohw_spec z x y m n0 (by simp only [Slice.length] at *; omega)
+  apply WP.spec_mono (nohw_spec z x y m n0 hlinux (by simp only [Slice.length] at *; omega)
     (by simp only [Slice.length] at *; omega) hm (by omega) (by omega) hn0)
   rintro r ⟨hrl, hr⟩
   rw [hz] at hrl hr
@@ -365,7 +365,7 @@ set_option hygiene false in
 macro_rules
   | `(tactic| mont_awslc) => `(tactic| first
     | exact mul4x_result _ _ _ _ _ _ hlinux hz (by scalar_tac) (of_multiple hlen ‹_› ‹_›) hargs
-    | exact nohw_result _ _ _ _ _ hz hargs
+    | exact nohw_result _ _ _ _ _ hlinux hz hargs
     | (split <;> mont_awslc)
     | (step with core.num.Usize.is_multiple_of.spec; mont_awslc)
     | (exfalso; scalar_tac))
@@ -375,7 +375,7 @@ macro_rules
   | `(tactic| mont_awslc_sqr) => `(tactic| first
     | exact sqr8x_result _ _ _ _ _ hlinux hz (by scalar_tac) (of_multiple hlen ‹_› ‹_›) hargs
     | exact mul4x_result _ _ _ _ _ _ hlinux hz (by scalar_tac) (of_multiple hlen ‹_› ‹_›) hargs
-    | exact nohw_result _ _ _ _ _ hz hargs
+    | exact nohw_result _ _ _ _ _ hlinux hz hargs
     | (split <;> mont_awslc_sqr)
     | (step with core.num.Usize.is_multiple_of.spec; mont_awslc_sqr)
     | (exfalso; scalar_tac))
@@ -441,8 +441,8 @@ theorem karatsuba_products {k : Nat} (o : Option low.x86_64.cpu.HaveBmi2Adx)
       exact karatsuba_sqr_spec z x m n0 (by omega) (by omega) hargs
 
 /-- rind's Montgomery products at width `k` return their results for every
-call whose arguments meet `MontArgs`, at every width, whichever `o` the CPU
-check returns. -/
+call whose arguments meet `MontArgs` on the byte-checked Linux build, at
+every width, whichever `o` the CPU check returns. -/
 theorem mont_products {k : Nat} (o : Option low.x86_64.cpu.HaveBmi2Adx)
     (hcheck : low.x86_64.cpu.HaveBmi2Adx.check = ok o) (hlinux : LinuxBuild) : MontProducts k :=
   ⟨fun z x y m n0 hm hz hargs => mont_mul_spec z x y m n0 o hcheck hlinux (by rw [hm, hz]) hargs,

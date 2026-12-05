@@ -26,9 +26,6 @@ unsafe fn compress_hw(_: HaveCryptoExt, state: &mut [u32; 8], blocks: &[u8]) {
 def wrapperCall (c : low.aarch64.cpu.HaveCryptoExt) (state : Std.Array U32 8#usize)
     (blocks : Slice U8) := low.aarch64.sha256.compress_hw c state blocks
 
-def execution (s : Rind.AArch64.State) (t : List Leak) (s' : Rind.AArch64.State) : Prop :=
-  Exec Rind.AArch64.isa Rind.AArch64.Sha256Hw.prog s t s'
-
 def binding (stateReg blocksReg countReg : Reg) (blockBytes : Nat)
     (_c : low.aarch64.cpu.HaveCryptoExt) (state : Std.Array U32 8#usize)
     (blocks : Slice U8) (s s' : Rind.AArch64.State) (r : Std.Array U32 8#usize) : Binding :=

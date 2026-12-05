@@ -18,43 +18,6 @@ pointer and width arguments come from. Only `z` is mutable. Its borrow keeps
 it apart from the operands. The routine's own stack and the caller's
 `n0` word are distinct from the live caller buffers. The width and length
 assertions precede the calls. `sqr8x` leaves the third ABI argument unused.
-
-```rust
-fn mul4x(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64], n0: u64, adx: Option<HaveBmi2Adx>) {
-    let k = m.len();
-    assert!(k >= 8 && k.is_multiple_of(4) && z.len() == k && x.len() == k && y.len() == k);
-    let (z, x, y, m) = (z.as_mut_ptr(), x.as_ptr(), y.as_ptr(), m.as_ptr());
-    // SAFETY: `z`, `x`, `y`, and `m` are each `k` words, as each routine
-    // reads and writes for such a `k`, and each reads `n0` as one word. The
-    // token proves the CPU has the BMI2 and ADX `bn_mulx4x_mont` runs.
-    unsafe {
-        match adx {
-            Some(_) => asm_call!(unsafe extern "sysv64" bn_mulx4x_mont(z, x, y, m, &n0, k)),
-            None => asm_call!(unsafe extern "sysv64" bn_mul4x_mont(z, x, y, m, &n0, k)),
-        }
-    };
-}
-
-fn sqr8x(z: &mut [u64], x: &[u64], m: &[u64], n0: u64, adx: Option<HaveBmi2Adx>) {
-    let k = m.len();
-    assert!(k >= 8 && k.is_multiple_of(8) && z.len() == k && x.len() == k);
-    match adx {
-        // SAFETY: `z`, `x`, and `m` are each `k` words, as
-        // `bn_sqrx8x_mont` reads and writes for such a `k`, and it reads
-        // `n0` as one word. It runs `mulx`, `adcx`, and `adox`, which the
-        // token proves the CPU has.
-        Some(_) => unsafe {
-            asm_call!(unsafe extern "sysv64" bn_sqrx8x_mont(z.as_mut_ptr(), x.as_ptr(), 0, m.as_ptr(), &n0, k))
-        },
-        // SAFETY: as above, for `bn_sqr8x_mont`, which runs no `mulx`,
-        // `adcx`, or `adox`.
-        None => unsafe {
-            asm_call!(unsafe extern "sysv64" bn_sqr8x_mont(z.as_mut_ptr(), x.as_ptr(), 0, m.as_ptr(), &n0, k))
-        },
-    };
-}
-
-```
 -/
 
 def mul4xCall (z x y m : Slice U64) (n0 : U64) := low.x86_64.mont.mul4x_call z x y m n0
@@ -66,11 +29,6 @@ def sqr8xCall (z x m : Slice U64) (n0 : U64) := low.x86_64.mont.sqr8x_call z x m
 
 def sqrx8xCall (z x m : Slice U64) (n0 : U64) (t : low.x86_64.cpu.HaveBmi2Adx) :=
   low.x86_64.mont.sqrx8x_call z x m n0 t
-
-def mul4xRun (s : S) (t : List Leak) (s' : S) : Prop := Exec I Rind.X86_64.Mul4x.prog s t s'
-def mulx4xRun (s : S) (t : List Leak) (s' : S) : Prop := Exec I Rind.X86_64.Mulx4x.prog s t s'
-def sqr8xRun (s : S) (t : List Leak) (s' : S) : Prop := Exec I Rind.X86_64.Sqr8xMont.prog s t s'
-def sqrx8xRun (s : S) (t : List Leak) (s' : S) : Prop := Exec I Rind.X86_64.Sqrx8xMont.prog s t s'
 
 /-- SysV operand registers and their caller slices, extracted from the Rust call. -/
 structure Operands where

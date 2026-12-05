@@ -2877,18 +2877,16 @@ theorem `Runs`, `Sha256Blocks`, messages of at most `maxInput` bytes, and
 `MontProducts k`, that `low::x86_64::mont`'s products
 return their results at the modulus's width of k words, and
 `IfmaCheckReturns`, that the CPU check for AVX-512 IFMA returns.
-`Rind/X86_64/RsaMont.lean`'s `mont_products` proves it at 16 and 32 words
-with BMI2 and ADX, from s2n-bignum's theorems; on any CPU at a width that is
-not a multiple of eight, from `nohw_spec`, which restates rind's HOL Light
-proof of `bn_mul_mont_nohw` below, of the Linux build's object, so not of the
-macOS one, whose bytes `admin/apple-bytes` finds differ, and from eight
-words at a multiple of four from `mul4x_spec` and `mulx4x_spec`, which restate
-`Mul4xProof.lean`'s and `Mulx4xProof.lean`'s theorems above, and squaring at
-a multiple of eight with BMI2 and ADX from `sqrx8x_spec`, which restates
-`Sqrx8xInternal.lean`'s, and without them from `sqr8x_spec`, which restates
-`Sqr8xInternal.lean`'s, at the other multiples of eight, all below `2^29`
-words, the most `bn_mulx4x_mont` and `bn_sqrx8x_mont` take, which
-`MontArgs` bounds.
+`Rind/X86_64/RsaMont.lean`'s `karatsuba_products` proves it at 16 and 32
+words with BMI2 and ADX from s2n-bignum's theorems. With `LinuxBuild`,
+`mont_products` covers every CPU and width under `MontArgs`. The fallback
+`nohw_spec` restates rind's HOL Light proof of `bn_mul_mont_nohw`. The
+four- and eight-way specs use wrapper axioms generated from the Lean
+theorems in `Mul4xProof.lean`, `Mulx4xProof.lean`, `Sqrx8xInternal.lean`,
+and `Sqr8xInternal.lean`. Both the HOL Light and generated contracts
+cover the Linux objects, since the macOS objects differ.
+`MontArgs` bounds all widths below `2^29` words, the most
+`bn_mulx4x_mont` and `bn_sqrx8x_mont` take.
 `PublicKey::verify` reaches each algorithm's verification through a function
 pointer, and every loader encodes the key through `Buffer::write`, which
 `Rind/X86_64/RsaDispatch.lean` models for these two algorithms. On aarch64 the products are aws-lc's, so these proofs are not
@@ -3413,16 +3411,19 @@ Beyond Lean's kernel:
 - For the wrapper axioms under `Generated/`, that the quoted Rust call runs
   the byte-checked program with the binding's ABI and argument and result
   layout. `Rind/AssemblyAxiom.lean` reads the checked theorem's entry and exit
-  conditions. The binding checks the stack, regions, and preserved registers
-  before dropping machine conditions, then substitutes the arguments and
-  result for the typed memory observations. `admin/prove lean` checks the
-  Rust text and the calls' ABI, symbols, and dispatch.
+  conditions and matches them against the binding before substituting the
+  arguments and result for the typed memory observations. The binding
+  assumes Rust's borrow and ABI give the required separation, stack, and
+  regions at entry. `admin/prove lean` checks the Rust quotes and the
+  calls' ABI and symbols against the callees' signatures.
   `admin/assembly-wrapper-bindings` resolves each Rust operand and supplies
   its ABI register and wrapper argument to the Lean generator. The RSA
-  statements take `LinuxBuild`, since `admin/apple-bytes` cannot show
-  those routines' Apple bytes match. The generator compares the emitted
-  declarations with the committed ones on every proof run, including when
-  Lake reused the proof.
+  statements take `LinuxBuild`, since their Apple bytes differ. For
+  AArch64 SHA-256, the byte checks compare the GNU/Linux build and the
+  Apple assembly. On other non-Apple AArch64 targets, the contract relies
+  on the shared Linux assembly and AAPCS64 convention. The proof run
+  compares both generated directories against the committed ones, including
+  when Lake reused the proof.
 - That rind's inline assembly is s2n-bignum's, aws-lc's, and Vale's object
   code, as for `benchmarks/verified.toml`'s other entries, except where a
   proof in `hol-light/` or a Lean proof above covers the bytes rind's build

@@ -11,6 +11,9 @@ import sys
 ROOT = Path(__file__).resolve().parent.parent
 AAPCS64 = ("x0", "x1", "x2", "x3", "x4", "x5", "x6", "x7")
 SYSV64 = ("rdi", "rsi", "rdx", "rcx", "r8", "r9")
+SHA_RUST = "rind/src/low/aarch64/sha256.rs"
+RSA_RUST = "rind/src/low/x86_64/mont.rs"
+RSA_MODEL = "proofs/Rind/X86_64/FunsExternal.lean"
 
 
 # Only the call syntax used by these wrappers is supported. Finding a new
@@ -22,12 +25,21 @@ def compact(text):
     return re.sub(r"\s+", "", re.sub(r"//[^\n]*", "", text))
 
 
-def wrapper(path, name):
-    src = (ROOT / path).read_text()
-    matches = re.findall(rf"^(?:unsafe )?fn {name}\([^\n]*\) \{{\n.*?^\}}", src, re.M | re.S)
+def wrapper(source, name):
+    matches = re.findall(rf"^(?:unsafe )?fn {name}\([^\n]*\) \{{\n.*?^\}}", source, re.M | re.S)
     if len(matches) != 1:
-        raise ValueError(f"{path}: expected exactly one wrapper {name}")
-    return compact(matches[0])
+        raise ValueError(f"expected exactly one wrapper {name}")
+    return matches[0]
+
+
+def check_callee(source, symbol, abi, parameters, result=""):
+    """Pin the naked function's ABI and parameter order as well as its callers."""
+    signatures = re.findall(
+        rf'^unsafe extern "([^"]+)" fn {symbol}\(([^)]*)\)\s*(?:->\s*([^{{]+))?\{{',
+        source, re.M,
+    )
+    actual = [(a, compact(p).rstrip(","), compact(r)) for a, p, r in signatures]
+    expect(symbol, actual, [(abi, parameters, result)])
 
 
 def calls(body, aliases):
@@ -49,17 +61,23 @@ def expect(name, rust, model):
 
 def sha():
     name = "compress_hw"
-    src = wrapper("rind/src/low/aarch64/sha256.rs", name)
+    source = (ROOT / SHA_RUST).read_text()
+    src = compact(wrapper(source, name))
     body, invocations = calls(src, {})
     expect(name, body, "unsafefncompress_hw(_:HaveCryptoExt,state:&mut[u32;8],blocks:&[u8]){unsafe{CALL}}")
     expect(name, invocations, [("C", "sha256_block_data_order_hw", ("state", "blocks.as_ptr()", "blocks.len()/64"))])
+    check_callee(source, "sha256_block_data_order_hw", "C", "state:*mut[u32;8],data:*constu8,blocks:usize")
     return invocations[0]
 
 
 def rsa():
     parsed = []
-    for name, width, has_y in [("mul4x", 4, True), ("sqr8x", 8, False)]:
-        src = wrapper("rind/src/low/x86_64/mont.rs", name)
+    source = (ROOT / RSA_RUST).read_text()
+    quotes = "\n".join(re.findall(r"^```rust\n(.*?)^```$", (ROOT / RSA_MODEL).read_text(), re.M | re.S))
+    for name, has_y in [("mul4x", True), ("sqr8x", False)]:
+        quote = wrapper(quotes, name)
+        expect(name, wrapper(source, name), quote)
+        src = compact(quote)
         aliases = {"k": "m.len()"}
         # Resolve pointer locals from the tuple assignment. It is absent in
         # sqr8x, which passes the pointer expressions directly.
@@ -70,15 +88,13 @@ def rsa():
             expect(name, names, ["z", "x", "y", "m"])
             aliases.update(zip(names, values, strict=True))
             src = src[:tuple_let.start()] + src[tuple_let.end():]
-        body, invocations = calls(src, aliases)
-        y_arg = "y:&[u64]," if has_y else ""
-        y_len = "&&y.len()==k" if has_y else ""
-        dispatch = "unsafe{matchadx{Some(_)=>CALL,None=>CALL,}};" if has_y else "matchadx{Some(_)=>unsafe{CALL},None=>unsafe{CALL},};"
-        expect(name, body, (f"fn{name}(z:&mut[u64],x:&[u64],{y_arg}m:&[u64],n0:u64,adx:Option<HaveBmi2Adx>)"
-                            f"{{letk=m.len();assert!(k>=8&&k.is_multiple_of({width})&&z.len()==k&&x.len()==k{y_len});{dispatch}}}"))
+        _, invocations = calls(src, aliases)
         z, x, y, m, n0, k = "z.as_mut_ptr()", "x.as_ptr()", "y.as_ptr()" if has_y else "0", "m.as_ptr()", "&n0", "m.len()"
         adx = "mulx4x" if has_y else "sqrx8x"
         expect(name, invocations, [("sysv64", f"bn_{fn}_mont", (z, x, y, m, n0, k)) for fn in (adx, name)])
+        third = "bp:*constu64" if has_y else "_unused:u64"
+        for abi, symbol, _ in invocations:
+            check_callee(source, symbol, abi, f"rp:*mutu64,ap:*constu64,{third},np:*constu64,n0:*constu64,num:usize", "i32")
 
         signature = src.split("){", 1)[0]
         parameters = re.findall(r"([a-z]+):&\[u64\]", signature)
@@ -86,12 +102,11 @@ def rsa():
     return parsed
 
 
-def declaration(folder, arch, stem, module, label, source, run, call, binding):
+def declaration(folder, arch, stem, module, label, rust_path, source, call, binding):
     output = json.dumps(str(folder / arch / (stem + ".lean")))
     return f'''#assembly_axiom {output}
-  "{module}" "{label}"
-  {source}
-  {run} {call}
+  "{module}" "{label}" "{rust_path}"
+  {source} {call}
   ({binding})
 '''
 
@@ -106,7 +121,7 @@ def emit(folder, sha_call, rsa_calls):
     sha_ns = "rind.aarch64.sha256hw"
     sha_driver = declaration(
         folder, "Aarch64", "Sha256Hw", sha_module, f"rind.aarch64.{sha_symbol}_spec_generated",
-        f"{sha_ns}.{sha_symbol}_correct", f"{sha_ns}.execution", f"{sha_ns}.wrapperCall",
+        f"rind::low::aarch64::sha256::{sha_symbol}", f"{sha_ns}.{sha_symbol}_correct", f"{sha_ns}.wrapperCall",
         f"{sha_ns}.binding .{state} .{blocks} .{count} {block_bytes}",
     )
     (folder / "generate-aarch64-axioms.lean").write_text(f"import {sha_module}\n\n{sha_driver}")
@@ -124,8 +139,9 @@ def emit(folder, sha_call, rsa_calls):
         source_ns = name + "mont" if name.startswith("sqr") else name
         rsa_drivers.append(declaration(
             folder, "X86_64", name[0].upper() + name[1:], rsa_module,
-            f"rind.x86_64.{name}_spec_generated", f"rind.x86_64.{source_ns}.{symbol}_correct",
-            f"{rsa_ns}.{name}Run", f"{rsa_ns}.{name}Call", f"{rsa_ns}.{name}Binding ({operand_map})",
+            f"rind.x86_64.{name}_spec_generated", f"rind::low::x86_64::mont::{symbol}",
+            f"rind.x86_64.{source_ns}.{symbol}_correct",
+            f"{rsa_ns}.{name}Call", f"{rsa_ns}.{name}Binding ({operand_map})",
         ))
     (folder / "generate-x86_64-axioms.lean").write_text(f"import {rsa_module}\n\n" + "\n".join(rsa_drivers))
 
