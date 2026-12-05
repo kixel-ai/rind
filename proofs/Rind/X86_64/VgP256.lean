@@ -38,7 +38,7 @@ open rind.spec.vgP256
 
 /-- `vg_ec_p256_public_key_adx`'s `publicKeyContract`, the routine
 `P256::public_key` calls on a CPU whose `check_public_key` passed:
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/EcKey/X86_64/VerifiedAdx.lean#L93 (`pk_verified_adx`),
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/EcKey/X86_64/VerifiedAdx.lean#L107 (`publicKeyAdx_scrubbed`),
 registered at
 https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/EcP256/X86_64.lean#L129. -/
 @[step]
@@ -51,10 +51,11 @@ axiom vg_p256_public_key_spec (self : low.x86_64.p256_vg.P256) (d : Std.Array U8
 /-- `vg_ecdh_p256_adx`'s and `vg_ecdh_p256_ifma`'s `exchangeContract`, the
 routines `P256::ecdh` calls on a CPU whose `check` passed, without and with
 AVX-512 IFMA:
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Ecdh/X86_64/VerifiedAdx.lean#L95 (`ecdh_verified_adx`) and
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Ecdh/X86_64/VerifiedIfma.lean#L219 (`ecdh_verified_ifma`),
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Ecdh/X86_64/VerifiedAdx.lean#L109 (`exchangeAdx_scrubbed`) and
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Ecdh/X86_64/VerifiedIfma.lean#L233 (`exchangeIfma_scrubbed`),
 registered at
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/EcdhP256/X86_64.lean#L103 and #L94. -/
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/EcdhP256/X86_64.lean#L103 (ADX) and
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/EcdhP256/X86_64.lean#L94 (IFMA). -/
 @[step]
 axiom vg_p256_ecdh_spec (self : low.x86_64.p256_vg.P256) (d : Std.Array U8 32#usize)
     (peer : Std.Array U8 65#usize) :
@@ -66,10 +67,11 @@ axiom vg_p256_ecdh_spec (self : low.x86_64.p256_vg.P256) (d : Std.Array U8 32#us
 /-- `vg_ecdsa_p256_verify_adx`'s and `vg_ecdsa_p256_verify_ifma`'s
 `verifyHashContract`, for a 32-byte hash, the routines `P256::verify` calls
 on a CPU whose `check` passed, without and with AVX-512 IFMA:
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Ecdsa/Verify/X86_64/JointVerified.lean#L154 (`verifyHash_verified_adx`) and
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Ecdsa/Verify/X86_64/JointIfmaVerified.lean#L899 (`verifyHash_verified_ifma`),
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Ecdsa/Verify/X86_64/JointVerified.lean#L188 (`verifyHashAdx_scrubbed`) and
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Ecdsa/Verify/X86_64/JointIfmaVerified.lean#L914 (`verifyHashIfma_scrubbed`),
 registered at
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/EcdsaP256/X86_64.lean#L141 and #L132. -/
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/EcdsaP256/X86_64.lean#L141 (ADX) and
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/EcdsaP256/X86_64.lean#L132 (IFMA). -/
 @[step]
 axiom vg_p256_verify_spec (self : low.x86_64.p256_vg.P256) (pub : Std.Array U8 65#usize)
     (e : Std.Array U8 32#usize) (sig : Std.Array U8 64#usize) :

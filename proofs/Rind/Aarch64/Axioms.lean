@@ -68,6 +68,7 @@ import Rind.Aarch64.HkdfAead
 import Rind.Aarch64.ChaCha20Poly1305
 import Rind.Aarch64.VgChaCha20Poly1305
 import Rind.Aarch64.ChaCha20Neon
+import Rind.Aarch64.RsaMont
 import Rind.Aarch64.VgChaCha20Poly1305Ct
 import Rind.Aarch64.VgAesGcm
 import Rind.Aarch64.XWingWitnesses
@@ -153,6 +154,11 @@ pyca/verified-garbage's theorems for its routines in `Rind.Aarch64.VgChaCha20`.
 transmutes in `Rind.Aarch64.ChaCha20NeonModel`, which nothing runs.
 Four-way SHA-256 compression also uses those intrinsic models and the
 quote-checked block model in `Rind.Aarch64.Sha256x4Model`.
+RSA's Montgomery products rest on the axiom in `Rind.Aarch64.RsaMont` that
+restates rind's HOL Light proof of aws-lc's `bn_mul_mont`. The axiom and the
+derived theorems take `LinuxBuild` as a hypothesis. The axiom is over slices
+and trusts that Linux user-space addresses leave room for the 4x path's
+`x + 32` and `m + 32` additions. The `rsa-aarch64-end-to-end` quest tracks macOS.
 A change here is a change to the trust base.
 -/
 
@@ -4611,3 +4617,18 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  sha3_keccak_f1600_spec] -/
 #guard_msgs in
 #print axioms XWing.xwing_decapsulate
+
+/-- info: 'rind.aarch64.mont_mul_spec' depends on axioms: [propext, Classical.choice, Quot.sound, mul_mont_spec] -/
+#guard_msgs in
+set_option rind.requireWitness false in
+#print axioms mont_mul_spec
+
+/-- info: 'rind.aarch64.mont_sqr_spec' depends on axioms: [propext, Classical.choice, Quot.sound, mul_mont_spec] -/
+#guard_msgs in
+set_option rind.requireWitness false in
+#print axioms mont_sqr_spec
+
+/-- info: 'rind.aarch64.mont_products' depends on axioms: [propext, Classical.choice, Quot.sound, mul_mont_spec] -/
+#guard_msgs in
+set_option rind.requireWitness false in
+#print axioms mont_products
