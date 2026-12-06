@@ -936,6 +936,12 @@ let GHASHV8_TAIL_ZF = prove
     SUBGOAL_THEN `(16 * n - 32 * K) MOD 2 EXP 32 = 16 * n - 32 * K` SUBST1_TAC THENL
      [MATCH_MP_TAC MOD_LT THEN ASM_ARITH_TAC; ASM_ARITH_TAC]]);;
 
+(* An odd count is not 2, which ARITH_RULE cannot see. *)
+let GHASHV8_ODD_NE2 = prove
+ (`!n k. n = 2 * k + 1 ==> ~(16 * n = 32)`,
+  REPEAT GEN_TAC THEN DISCH_THEN SUBST1_TAC THEN
+  STRUCT_CASES_TAC(SPEC `k:num` num_CASES) THEN ARITH_TAC);;
+
 (* From entry to return, through the VPUSH of D8-D15 into the 64 bytes
    below SP and the VPOP: the trace is a function of the addresses, the
    block count, SP, pc, and the return address, and every access lands
@@ -980,39 +986,62 @@ let GCM_GHASH_V8_SAFE = REWRITE_RULE[RIGHT_IMP_EXISTS_THM; SKOLEM_THM] (prove
     ENSURES_INIT_TAC "s0" THEN GHASHV8_TRACE_STEPS_TAC (1--41) THEN finish;
     ALL_TAC] THEN
   SUBGOAL_THEN `2 <= n` ASSUME_TAC THENL [GHASHV8_ARITH_TAC; ALL_TAC] THEN
+  SUBGOAL_THEN `aarch32_nowrap (word_add inp (word 16):int32) 16` ASSUME_TAC THENL
+   [MATCH_MP_TAC AARCH32_NOWRAP_OFFSET THEN EXISTS_TAC `16 * n` THEN
+    ASM_REWRITE_TAC[] THEN GHASHV8_ARITH_TAC; ALL_TAC] THEN
   SUBGOAL_THEN `n = 2 * n DIV 2 \/ n = 2 * n DIV 2 + 1` ASSUME_TAC THENL
    [MP_TAC(SPECL [`n:num`; `2`] DIVISION) THEN CONV_TAC NUM_REDUCE_CONV THEN ARITH_TAC;
     ALL_TAC] THEN
   MP_TAC(SPECL [`n:num`; `n DIV 2`; `inp:int32`; `pc:num`] GHASHV8_LOOP_SAFE) THEN
   ASM_REWRITE_TAC[] THEN DISCH_THEN(LABEL_TAC "loop") THEN
-  SAFE_META_EXISTS_TAC allowed_vars_e THEN GEN_TAC THEN
-  ENSURES_INIT_TAC "s0" THEN
-  GHASHV8_TRACE_STEPS_TAC (1--3) THEN
-  MP_TAC(SPEC `16 * n` GHASHV8_SUBS_FLAGS) THEN
-  ANTS_TAC THENL
-   [GHASHV8_ARITH_TAC; DISCH_THEN(fun th -> RULE_ASSUM_TAC(REWRITE_RULE[th]))] THEN
-  GHASHV8_SPLIT_TAC `32 <= 16 * n` THEN GHASHV8_SPLIT_TAC `16 * n = 32` THEN
-  GHASHV8_DECIDE_FLAGS_TAC `s3:aarch32state` THEN
-  GHASHV8_TRACE_STEPS_TAC (4--10) THEN
-  REPLACE_READ_TAC `R12` `if 2 < n then word 16 else word 0:int32` GHASHV8_FIX_TAC THEN
-  GHASHV8_TRACE_STEPS_TAC (11--12) THEN
-  REPLACE_READ_TAC `R2` `word_add inp (word(16 * MIN 1 (n - 1))):int32`
-   (SUBGOAL_THEN `MIN 1 (n - 1) = 1` SUBST1_TAC THENL
-     [REWRITE_TAC[MIN] THEN COND_CASES_TAC THEN GHASHV8_ARITH_TAC;
-      REWRITE_TAC[MULT_CLAUSES]]) THEN
-  GHASHV8_TRACE_STEPS_TAC (13--18) THEN
-  REPLACE_READ_TAC `R2` `word_add inp (word(16 * MIN 2 (n - 1))):int32`
-   (MATCH_MP_TAC GHASHV8_ADDR THEN GHASHV8_ARITH_TAC) THEN
-  GHASHV8_TRACE_STEPS_TAC (19--25) THEN
-  REMOVE_THEN "loop" (MP_TAC o SPEC `read events s25`) THEN
-  ASM_REWRITE_TAC[SOME_FLAGS; fst GCM_GHASH_V8_EXEC] THEN
-  AARCH32_BIGSTEP_TAC GCM_GHASH_V8_EXEC "s26" THEN
-  GHASHV8_TRACE_STEPS_TAC (27--29) THEN
   MP_TAC(SPECL [`n:num`; `n DIV 2`] GHASHV8_TAIL_ZF) THEN
-  ASM_REWRITE_TAC[] THEN DISCH_THEN(fun th -> RULE_ASSUM_TAC(REWRITE_RULE[th])) THEN
+  ASM_REWRITE_TAC[] THEN DISCH_TAC THEN
+  (* Each case's trace is its own, so the splits on n come before the
+     witness; the case's equation for n is consumed, as a rewrite it loops. *)
+  let zf = `val(word_add (word_sub (word(16 * n)) (word(32 * (n DIV 2 + 1))))
+                         (word 32):int32) = 0` in
+  let body z last =
+    SAFE_META_EXISTS_TAC allowed_vars_e THEN GEN_TAC THEN
+    ENSURES_INIT_TAC "s0" THEN
+    GHASHV8_TRACE_STEPS_TAC (1--3) THEN
+    MP_TAC(SPEC `16 * n` GHASHV8_SUBS_FLAGS) THEN
+    ANTS_TAC THENL
+     [GHASHV8_ARITH_TAC; DISCH_THEN(fun th -> RULE_ASSUM_TAC(REWRITE_RULE[th]))] THEN
+    GHASHV8_SPLIT_TAC `32 <= 16 * n` THEN
+    GHASHV8_DECIDE_FLAGS_TAC `s3:aarch32state` THEN
+    GHASHV8_TRACE_STEPS_TAC (4--10) THEN
+    REPLACE_READ_TAC `R12` `if 2 < n then word 16 else word 0:int32` GHASHV8_FIX_TAC THEN
+    GHASHV8_TRACE_STEPS_TAC (11--18) THEN
+    REPLACE_READ_TAC `R2` `word_add inp (word(16 * MIN 2 (n - 1))):int32`
+     (MP_TAC(SPECL [`inp:int32`; `n:num`; `1`; `2`] GHASHV8_ADDR) THEN
+      ANTS_TAC THENL [GHASHV8_ARITH_TAC; ALL_TAC] THEN
+      SUBGOAL_THEN `MIN 1 (n - 1) = 1` SUBST1_TAC THENL
+       [REWRITE_TAC[MIN] THEN COND_CASES_TAC THEN GHASHV8_ARITH_TAC; ALL_TAC] THEN
+      REWRITE_TAC[MULT_CLAUSES] THEN DISCH_THEN(fun th -> REWRITE_TAC[th])) THEN
+    GHASHV8_TRACE_STEPS_TAC (19--25) THEN
+    REMOVE_THEN "loop" (MP_TAC o SPEC `read events s25`) THEN
+    ASM_REWRITE_TAC[SOME_FLAGS; fst GCM_GHASH_V8_EXEC] THEN
+    AARCH32_BIGSTEP_TAC GCM_GHASH_V8_EXEC "s26" THEN
+    GHASHV8_TRACE_STEPS_TAC (27--29) THEN
+    (* ZF from z, or, with 16 * n = 32, which rewrote the loop's R3, from z
+       with 32 for 16 * n. *)
+    FIRST_ASSUM(fun th -> if concl th <> z then NO_TAC else
+      RULE_ASSUM_TAC(REWRITE_RULE[th]) THEN
+      TRY(FIRST_ASSUM(fun eq -> if concl eq <> `16 * n = 32` then NO_TAC else
+            RULE_ASSUM_TAC(REWRITE_RULE[REWRITE_RULE[eq] th])))) THEN
+    GHASHV8_TRACE_STEPS_TAC (30--last) THEN finish in
   FIRST_X_ASSUM(DISJ_CASES_TAC o check (is_disj o concl)) THENL
-   [RULE_ASSUM_TAC(REWRITE_RULE[EQT_INTRO(ASSUME `n = 2 * n DIV 2`)]) THEN
-    GHASHV8_TRACE_STEPS_TAC (30--36) THEN finish;
-    RULE_ASSUM_TAC(REWRITE_RULE[MATCH_MP (ARITH_RULE `n = 2 * k + 1 ==> ~(n = 2 * k)`)
-                                  (ASSUME `n = 2 * n DIV 2 + 1`)]) THEN
-    GHASHV8_TRACE_STEPS_TAC (30--55) THEN finish]));;
+   [FIRST_X_ASSUM(fun th ->
+      if concl th <> `n = 2 * n DIV 2` then NO_TAC else
+      RULE_ASSUM_TAC(REWRITE_RULE[EQT_INTRO th])) THEN
+    (* As (16 * n = 32) <=> T, so the SUBS's step leaves R3 as the loop
+       expects it rather than rewriting 16 * n. *)
+    ASM_CASES_TAC `16 * n = 32` THEN
+    RULE_ASSUM_TAC(fun th -> if concl th = `16 * n = 32` then EQT_INTRO th else th) THEN
+    body zf 36;
+    FIRST_X_ASSUM(fun th ->
+      if concl th <> `n = 2 * n DIV 2 + 1` then NO_TAC else
+      ASSUME_TAC(MATCH_MP GHASHV8_ODD_NE2 th) THEN
+      RULE_ASSUM_TAC(REWRITE_RULE
+        [MATCH_MP (ARITH_RULE `n = 2 * k + 1 ==> ~(n = 2 * k)`) th])) THEN
+    body (mk_neg zf) 55]));;

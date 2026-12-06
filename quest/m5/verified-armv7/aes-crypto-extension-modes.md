@@ -17,7 +17,7 @@ Follow-up from [kixel-ai/rind#1294](https://github.com/kixel-ai/rind/pull/1294),
 
 ## Related
 
-- [aes-crypto-extension](/quest/m5/verified-armv7/aes-crypto-extension.md) - the routines' `_SAFE` trace theorems, to restate here once landed
+- [Crypto-extension traces](https://github.com/kixel-ai/rind/pull/1564) - proved the routines' `_SAFE` trace theorems; restate the decrypt-key, decrypt, and CBC ones in the module docs here
 - [neon-aes](/quest/m5/verified-armv7/neon-aes.md) - covers the NEON tier's AES block, CTR, and CBC modes
 
 ## Closes

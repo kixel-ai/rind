@@ -922,8 +922,7 @@ let AES_HW_CTR32_LOOP_SAFE = REWRITE_RULE[RIGHT_IMP_EXISTS_THM; SKOLEM_THM] (pro
                     GSYM APPEND_ASSOC; WORD_ADD_ADD_WORD; WORD_SUB_SUB_WORD;
                     ARITH_RULE `48 * i + 48 = 48 * (i + 1) /\
                                 (3 * i + 3) + 3 = 3 * (i + 1) + 3`] THEN
-    REWRITE_TAC[MEMACCESS_INBOUNDS_CONS; MEMACCESS_INBOUNDS_APPEND] THEN
-    ASM_REWRITE_TAC[] THEN DISCHARGE_CONCRETE_MEMACCESS_INBOUNDS_TAC;
+    AARCH32_LOOP_MEMACCESS_TAC;
 
     ENSURES_INIT_TAC "s0" THEN ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[]]));;
 
@@ -993,7 +992,8 @@ let AES_HW_CTR32_CORE_SAFE = REWRITE_RULE[RIGHT_IMP_EXISTS_THM; SKOLEM_THM] (pro
                      [nt; r; a; `key:int32`; `pc:num`] in
     REPEAT DISCH_TAC THEN ASM_CASES_TAC `nb <= 2` THENL
      [(* Two blocks or fewer: the tail does them all. *)
-      ASM_CASES_TAC `nb = 2` THEN tail `nb:num` `buf:int32` THEN head THEN
+      ASM_CASES_TAC `nb = 2` THEN
+      (tail `nb:num` `buf:int32` THEN head THEN
       ((FIRST_X_ASSUM(fun th ->
           if concl th <> `nb = 2` then NO_TAC else
           AARCH32_CMP_FLAGS_TAC
@@ -1004,7 +1004,7 @@ let AES_HW_CTR32_CORE_SAFE = REWRITE_RULE[RIGHT_IMP_EXISTS_THM; SKOLEM_THM] (pro
          MP (ARITH_RULE `nb <= 2 /\ ~(nb = 2) ==> ~(2 <= nb)`)
             (CONJ (ASSUME `nb <= 2`) (ASSUME `~(nb = 2)`))]) THEN
       AES_HW_CTR32_TRACE_STEPS_TAC (9--23) THEN
-      bigstep "f_events_callee_tail" "s23" "s24" THEN finish;
+      bigstep "f_events_callee_tail" "s23" "s24" THEN finish);
 
       (* Otherwise m passes, then the tail for what's left, if any. *)
       SUBGOAL_THEN `0 < m` ASSUME_TAC THENL [ASM_ARITH_TAC; ALL_TAC] THEN
@@ -1040,7 +1040,7 @@ let AES_HW_CTR32_CORE_SAFE = REWRITE_RULE[RIGHT_IMP_EXISTS_THM; SKOLEM_THM] (pro
           (list_mk_comb(`memaccess_inbounds:aarch32_uarch_event list->(int32#num)list->(int32#num)list->bool`,
              [list_mk_comb(mk_var("f_events_callee_tail",tailty),
                 [nt; `nb - 3 * m`; `word_add buf (word (48 * m)):int32`; `key:int32`; `pc:num`]);
-              `[buf,16 * nb; key,244]`; `[buf,16 * nb]`])) THEN
+              `[buf:int32,16 * nb; key:int32,244]`; `[buf:int32,16 * nb]`])) THEN
         finish]])));;
 
 (* From entry to return: the prologue's MOV of SP to R12, which addresses
