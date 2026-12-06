@@ -298,7 +298,8 @@ Hand-written arithmetic no proof covers, by where it came from:
   `vpaes_ctr32_encrypt_blocks`, and bsaes's in-place
   `bsaes_ctr32_encrypt_blocks` from eight blocks on, its
   integer and NEON ChaCha20 (proven correct
-  for rind's in-place calls), its SHA-256 (functional and constant-time
+  and constant-time for rind's in-place calls), its NEON Poly1305 (proven
+  correct and constant-time), its SHA-256 (functional and constant-time
   proofs on every tier), its NEON SHA-384/512, its AES and GHASH with the
   crypto extension (proven correct, not yet constant-time, with its
   decryption proven only against AESD and AESIMC rounds that no proof yet
