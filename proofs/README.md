@@ -1987,7 +1987,8 @@ into a zeroed buffer and keying it, in `Rind/X86_64/Hkdf.lean`,
   the `4 * nk` bytes of HKDF-Expand, under `RunsAesGcm`, through
   `aead_key_new_spec` over `aes_gcm_new`; aarch64's `RunsAesGcm` takes the
   key's algorithm and holds for AES-192 only on cores without SHA3, since
-  cores with it run aws-lc's unproven eight-way kernels;
+  cores with it run aws-lc's eight-way kernels, of which only the main loops
+  are proven;
 - `aead_key_from_chacha20_poly1305_spec`: a ChaCha20-Poly1305 key holds the
   32 bytes of HKDF-Expand, through `aead_key_new_chacha20_poly1305_spec` over
   `chacha20_poly1305_new`;
@@ -2905,8 +2906,9 @@ blocks' address plus their length with 2^63, as their theorems require, which
 the hand model leaves opaque as `KernelBuffersLow`; a pointer tag that sets
 bit 63, as Android's heap tags do, runs the four-way kernels, so the proofs
 cover either branch. AES-192 past the
-short path runs aws-lc's eight-way kernels on cores with SHA3, which nothing
-proves, and otherwise pyca/verified-garbage's (VG's)
+short path runs aws-lc's eight-way kernels on cores with SHA3, whose main
+loops `Rind/Aarch64/AesGcm8x192Loop.lean` and `AesGcm8x192MainLoop.lean`
+prove but whose entry, prepretail, and tails nothing proves yet, and otherwise pyca/verified-garbage's (VG's)
 `vg_aes_gcm_{seal,open}_with_powers_aes` behind `seal` and `open`, whose
 contracts `Rind/Aarch64/VgAesGcm.lean` restates as three axioms in Vale's
 `gcm_encrypt_LE` and `gcm_decrypt_LE` (`seal_spec`, `open_spec` in

@@ -107,7 +107,9 @@ set_option maxRecDepth 200000 in
 the keystream of counters `c` to `c + 7` land in `v8`–`v15` and at `x2`,
 `v19` takes the GHASH of the eight blocks `v8`–`v15` held, the counter
 blocks move eight on, `x0` and `x2` step past the blocks, the flags are
-`cmp x0, x5`'s, and nothing else changes. -/
+`cmp x0, x5`'s, memory changes only in the eight blocks at `x2`, and
+the other general registers, the stack pointer, and `v31` keep their values;
+the other vector registers are scratch. -/
 theorem encLoop_ok (s : S) (nonce : BitVec 96) (c : Nat) (k : Nat → BitVec 128) (H : BitVec 128)
     (pre : LoopPre s nonce c k H) :
     ∃ s' t, execBlock I AesGcm8x192.encLoop s = some (s', t) ∧

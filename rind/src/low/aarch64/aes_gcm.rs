@@ -494,9 +494,11 @@ fn stitched<const ENC: bool>(
 /// ciphertext into `xi`, the running GHASH in `Ghash::state`'s byte order,
 /// and advances `ivec` past them. `bits` is a whole number of blocks.
 ///
-/// The aws-lc assembly is not formally verified: its correctness rests on
-/// its use and testing in OpenSSL and aws-lc, and on rind's tests of it
-/// against vpaes and NEON GHASH, Wycheproof, and aws-lc-rs.
+/// The main loops of the aws-lc assembly are proven in Lean
+/// (`proofs/Rind/Aarch64/AesGcm8x192MainLoop.lean`); the rest of it is not
+/// formally verified: its correctness rests on its use and testing in OpenSSL
+/// and aws-lc, and on rind's tests of it against vpaes and NEON GHASH,
+/// Wycheproof, and aws-lc-rs.
 macro_rules! gcm_8x {
     ($name:ident) => {
         #[unsafe(naked)]

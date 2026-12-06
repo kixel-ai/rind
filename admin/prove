@@ -1266,7 +1266,9 @@ spec_tests() {
 # writes, or on x86_64 the function's own section, and the statics
 # `rind_static` writes, and fails unless the two are the same. Each aarch64
 # loop rind proves ahead of its function (`provenLoops`), including its
-# closing branch, must be words in a row of that function's. Every
+# closing branch, must be words in a row of that function's, which must have
+# no relocations, since a relocated word's immediate is zero until link
+# time. Every
 # relocation must reach a static the program names: on aarch64 the start of
 # the one read-only section `asm_function` keeps, and on x86_64 a read-only
 # section of the function's object, with the addend the program gives,
@@ -1355,7 +1357,10 @@ rind_isa() {
             asm_function aarch64 "$a" "$dir/$n.o"
             "$tools/llvm-objcopy" -O binary --only-section=.text "$dir/$n.o" "$dir/$n.text"
             words=$(od -An -v -tx4 -w4 "$dir/$n.text" | tr -d ' ' | paste -sd, -)
-            if [[ ,$words, == *,$b,* ]]; then echo "loop $a $b"; else echo "loop $a absent"; fi
+            # A relocated word holds a zero immediate until link time, so a
+            # loop only counts as matched in a function with no relocations.
+            if [[ -n $(relocations "$dir/$n.o" .text) ]]; then echo "loop $a relocated"
+            elif [[ ,$words, == *,$b,* ]]; then echo "loop $a $b"; else echo "loop $a absent"; fi
             ;;
         esac
     done <"$dir/want" >"$dir/got"
