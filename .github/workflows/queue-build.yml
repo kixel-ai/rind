@@ -27,8 +27,10 @@ jobs:
     name: Build
     # On a pull request queue-pr.yml's call reports this job's context as
     # skipped, without a runner, which satisfies the requirement there; only
-    # a merge group builds.
-    if: github.event_name == 'merge_group'
+    # a merge group builds. GitHub's allowlist matches this called workflow,
+    # not its caller, and the `public` group is shared, so a sibling
+    # repository's merge group calling it must get no runner either.
+    if: github.repository == 'kixel-ai/rind' && github.event_name == 'merge_group'
     # Labels alone, as kodecs' queue names its runners: with `group: public`
     # the job never reached the group's idle runners.
     runs-on: [self-hosted, public]
