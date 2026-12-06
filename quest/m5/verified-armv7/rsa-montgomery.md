@@ -15,4 +15,4 @@ Both ARMv7 Montgomery engines meet the contracts used by the RSA proofs, includi
 ## Related
 
 - [The portable backend's 32-bit-limb RSA verification](/quest/m5/verified/rsa-portable-limb32.md) shares the Montgomery contract and limb representation.
-- [SHA-1](/quest/m5/verified-armv7/sha1.md), [SHA-256](/quest/m5/verified-armv7/sha256.md), and [scalar SHA-512](/quest/m5/verified-armv7/sha512-scalar.md) supply the hash coverage needed to record the corresponding RSA API paths.
+- [SHA-1](/quest/m5/verified-armv7/sha1.md) supplies the hash coverage still needed to record the RSA API paths that use it; SHA-256 and scalar SHA-512 already have theirs.
