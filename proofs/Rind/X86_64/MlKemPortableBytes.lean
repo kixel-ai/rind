@@ -19,7 +19,7 @@ open low.generic.mlkem_poly MlKemCoding
 open low.generic.mlkem (MlkemPoly)
 
 /-- Two 12-bit words' bits are three bytes' bits, as `mlkem_tobytes` packs them. -/
-theorem block_bits (c0 c1 : ℕ) (h0 : c0 < 4096) (h1 : c1 < 4096) (k : ℕ) (hk : k < 24) :
+theorem block_bits (c0 c1 : ℕ) (h0 : c0 < 4096) (k : ℕ) (hk : k < 24) :
     (if k / 8 = 0 then c0 % 256 else if k / 8 = 1 then (c0 / 256 ||| c1 * 16 % 65536) % 256
       else c1 / 16 % 256).testBit (k % 8) =
     (if k / 12 = 0 then c0 else c1).testBit (k % 12) := by
@@ -79,7 +79,6 @@ theorem tobytes_loop_spec (a : MlkemPoly) (ha : ∀ p < 256, 0 ≤ (a.val[p]!).v
     obtain ⟨c0, hc0⟩ : ∃ c, i2.val.toNat = c := ⟨_, rfl⟩
     obtain ⟨c1, hc1⟩ : ∃ c, i4.val.toNat = c := ⟨_, rfl⟩
     have hc0b : c0 < 4096 := by omega
-    have hc1b : c1 < 4096 := by omega
     have vt0 : t0.val = c0 := by
       rw [t0_post, IScalar.hcast_val_eq, Int.emod_eq_of_lt h0l (by simp only [UScalarTy.numBits]; omega), hc0]
     have vt1 : t1.val = c1 := by
@@ -112,7 +111,7 @@ theorem tobytes_loop_spec (a : MlkemPoly) (ha : ∀ p < 256, 0 ≤ (a.val[p]!).v
       have hR : (a'.val[2 * i + k / 12]!).val.toNat = if k / 12 = 0 then c0 else c1 := by
         rcases (by omega : k / 12 = 0 ∨ k / 12 = 1) with h | h <;> simp [h, ← e2, ← e4, hc0, hc1]
       rw [hL, hR]
-      exact block_bits c0 c1 hc0b hc1b k hk
+      exact block_bits c0 c1 hc0b k hk
   · obtain ⟨rfl, hst⟩ := ho
     simp only [WP.spec_ok]
     intro q hq
@@ -142,22 +141,47 @@ theorem mlkem_tobytes_spec (r : Std.Array U8 384#usize) (a : MlkemPoly) (F : Pol
 
 /-! ## Rejection sampling -/
 
+/-- The first 12-bit candidate of a three-byte group, as the Rust's masks and
+shifts compute it, bit by bit. -/
+theorem word0_bits (x y : BitVec 8) :
+    ((x.setWidth 16 ||| y.setWidth 16 <<< 8) &&& 4095#16).toNat = x.toNat + 256 * (y.toNat % 16) := by
+  apply Nat.eq_of_testBit_eq
+  intro i
+  rw [BitVec.testBit_toNat, show x.toNat + 256 * (y.toNat % 16) = 2 ^ 8 * (y.toNat % 2 ^ 4) + x.toNat by ring_nf,
+    Nat.testBit_two_pow_mul_add _ x.isLt, Nat.testBit_mod_two_pow]
+  by_cases hi : i < 16
+  · interval_cases i <;> simp [BitVec.testBit_toNat, -Nat.testBit_zero]
+  · have h1 : ¬ i < 8 := by omega
+    have h2 : ¬ i - 8 < 4 := by omega
+    simp [hi, h1, h2]
+
+/-- The second 12-bit candidate of a three-byte group, bit by bit. -/
+theorem word1_bits (y z : BitVec 8) :
+    (((y >>> 4).setWidth 16 ||| z.setWidth 16 <<< 4) &&& 4095#16).toNat = y.toNat / 16 + 16 * z.toNat := by
+  apply Nat.eq_of_testBit_eq
+  intro i
+  have hy : y.toNat / 16 < 2 ^ 4 := by have := y.isLt; omega
+  rw [BitVec.testBit_toNat, show y.toNat / 16 + 16 * z.toNat = 2 ^ 4 * z.toNat + y.toNat / 16 by ring,
+    Nat.testBit_two_pow_mul_add _ hy, show y.toNat / 16 = y.toNat / 2 ^ 4 from rfl, Nat.testBit_div_two_pow]
+  by_cases hi : i < 16
+  · interval_cases i <;> simp [BitVec.testBit_toNat, -Nat.testBit_zero]
+  · have h1 : ¬ i < 4 := by omega
+    have h2 : z.toNat.testBit (i - 4) = false :=
+      Nat.testBit_eq_false_of_lt (lt_of_lt_of_le z.isLt (Nat.pow_le_pow_right (by norm_num) (by omega)))
+    simp [hi, h1, h2]
+    intro h
+    omega
+
 theorem word0_val (b0 b1 : U8) (i4 i5 i6 i7 v0 : I16) (h4 : i4 = UScalar.hcast .I16 b0)
     (h5 : i5 = UScalar.hcast .I16 b1) (h6 : i6.bv = i5.bv <<< 8) (h7 : i7.bv = i4.bv ||| i6.bv)
     (hv : v0.bv = i7.bv &&& 4095#16) : v0.val = ((b0.val + 256 * (b1.val % 16) : ℕ) : ℤ) := by
   have e4 : i4.bv = b0.bv.setWidth 16 := by rw [h4]; exact UScalar.hcast_bv_eq _ _
   have e5 : i5.bv = b1.bv.setWidth 16 := by rw [h5]; exact UScalar.hcast_bv_eq _ _
-  have hbv : v0.bv = b0.bv.setWidth 16 + 256#16 * (b1.bv.setWidth 16 % 16#16) := by
-    rw [hv, h7, h6, e4, e5]
-    bv_decide
   have hb0 : b0.val < 256 := b0.hBounds
-  have hb0' : b0.bv.toNat < 256 := b0.bv.isLt
   have hb1 : b1.val < 256 := b1.hBounds
-  have hb1' : b1.bv.toNat < 256 := b1.bv.isLt
   have hn : v0.bv.toNat = b0.val + 256 * (b1.val % 16) := by
-    rw [hbv]
-    simp [BitVec.toNat_add, BitVec.toNat_mul, BitVec.toNat_umod, BitVec.toNat_setWidth]
-    omega
+    rw [hv, h7, h6, e4, e5]
+    exact word0_bits b0.bv b1.bv
   show v0.bv.toInt = _
   rw [BitVec.toInt_eq_toNat_of_lt (by rw [hn]; omega), hn]
 
@@ -167,17 +191,11 @@ theorem word1_val (b1 b2 i8 : U8) (i9 i10 i11 i12 v1 : I16) (h8 : i8.bv = b1.bv 
     v1.val = ((b1.val / 16 + 16 * b2.val : ℕ) : ℤ) := by
   have e9 : i9.bv = (b1.bv >>> 4).setWidth 16 := by rw [h9, ← h8]; exact UScalar.hcast_bv_eq _ _
   have e10 : i10.bv = b2.bv.setWidth 16 := by rw [h10]; exact UScalar.hcast_bv_eq _ _
-  have hbv : v1.bv = b1.bv.setWidth 16 / 16#16 + 16#16 * b2.bv.setWidth 16 := by
-    rw [hv, h12, h11, e9, e10]
-    bv_decide
   have hb1 : b1.val < 256 := b1.hBounds
-  have hb1' : b1.bv.toNat < 256 := b1.bv.isLt
   have hb2 : b2.val < 256 := b2.hBounds
-  have hb2' : b2.bv.toNat < 256 := b2.bv.isLt
   have hn : v1.bv.toNat = b1.val / 16 + 16 * b2.val := by
-    rw [hbv]
-    simp [BitVec.toNat_add, BitVec.toNat_mul, BitVec.toNat_udiv, BitVec.toNat_setWidth]
-    omega
+    rw [hv, h12, h11, e9, e10]
+    exact word1_bits b1.bv b2.bv
   show v1.bv.toInt = _
   rw [BitVec.toInt_eq_toNat_of_lt (by rw [hn]; omega), hn]
 
