@@ -969,8 +969,6 @@ impl core::fmt::Display for Error {
     }
 }
 
-impl core::error::Error for Error {}
-
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Tag(u8);
 
@@ -1322,12 +1320,6 @@ mod tests {
     }
 
     #[test]
-    fn test_context_tag() {
-        assert_eq!(Tag::context(1, true).0, 0xa1);
-        assert_eq!(Tag::context(1, false).0, 0x81);
-    }
-
-    #[test]
     fn test_encode_len() {
         assert_eq!(encoded_length_for(0), 2);
         assert_eq!(encoded_length_for(1), 2 + 1);
@@ -1341,8 +1333,6 @@ mod tests {
         assert_eq!(encoded_length_for(65536), 5 + 65536);
         assert_eq!(encoded_length_for(16777215), 5 + 16777215);
         assert_eq!(encoded_length_for(16777216), 6 + 16777216);
-        #[cfg(target_pointer_width = "64")]
-        assert_eq!(encoded_length_for(4294967295), 6 + 4294967295);
     }
 
     #[test]

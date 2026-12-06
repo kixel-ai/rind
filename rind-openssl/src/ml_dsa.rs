@@ -28,7 +28,7 @@ use crate::ffi::{
     SIGNATURE_VERIFY, SIGNATURE_VERIFY_MESSAGE_FINAL, SIGNATURE_VERIFY_MESSAGE_INIT,
     SIGNATURE_VERIFY_MESSAGE_UPDATE, SignatureDigestInit, SignatureInit, SignatureNewctx,
     SignatureSign, SignatureSignFinal, SignatureUpdate, SignatureVerify,
-    SignatureVerifyMessageFinal, UNSIGNED_INTEGER, entry,
+    SignatureVerifyMessageFinal, UNSIGNED_INTEGER, bytes, entry,
 };
 use crate::params::{Params, ParamsMut};
 use crate::pq_keymgmt::{self, Key, KeyData, Scheme, Secret};
@@ -690,20 +690,6 @@ fn set_params(params: Params<'_>, options: &mut Options) -> Result<(), Failure> 
         }
     }
     Ok(())
-}
-
-/// The bytes at `data`, which may be null when there are none.
-///
-/// # Safety
-///
-/// `data` is valid for `len` bytes, unless `len` is 0.
-unsafe fn bytes<'a>(data: *const u8, len: usize) -> Option<&'a [u8]> {
-    match (data.is_null(), len) {
-        (_, 0) => Some(&[]),
-        (true, _) => None,
-        // SAFETY: per the caller.
-        (false, _) => Some(unsafe { slice::from_raw_parts(data, len) }),
-    }
 }
 
 unsafe extern "C" fn newctx<P: Set>(provctx: *mut c_void, _propq: *const c_char) -> *mut c_void {

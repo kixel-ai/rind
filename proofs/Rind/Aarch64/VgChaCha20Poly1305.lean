@@ -1,5 +1,7 @@
-import Rind.Aarch64.AesKey
-import Rind.VgChaCha20Poly1305
+module
+public import Rind.Aarch64.AesKey
+public import Rind.VgChaCha20Poly1305
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 
 /-!
@@ -31,7 +33,10 @@ namespace rind.aarch64
 wrapper leaves in `inout` and whose tag it returns: https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/ChaCha20Poly1305/AArch64/Scrub.lean#L99
 (`Fn.sealWhole`, `seal_framed` with the clearing of its stack and registers,
 at the SVE2 variant `Artifacts/ChaCha20Poly1305/AArch64.lean`
-registers as `vg_chacha20_poly1305_seal_sve2`). -/
+registers as `vg_chacha20_poly1305_seal_sve2`). The pinned declarations also include
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/ChaCha20Poly1305/AArch64.lean#L19 and
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/ChaCha20Poly1305/AArch64/Verified.lean#L2785 and
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/ChaCha20Xor/AArch64.lean#L15. -/
 axiom vg_chacha20_poly1305_seal_sve2_spec (t : low.aarch64.cpu.HaveSve2)
     (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) :
     low.aarch64.chacha20poly1305.seal_sve2 t key nonce aad inout ⦃ r =>
@@ -43,7 +48,10 @@ wrapper returns as `true`, leaving the plaintext in `inout`, and whose 0 as
 `false`, leaving zeros: https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/ChaCha20Poly1305/AArch64/Scrub.lean#L107
 (`Fn.openZero`, `open_framed` with the clearing of its stack and registers,
 at the SVE2 variant `Artifacts/ChaCha20Poly1305/AArch64.lean`
-registers as `vg_chacha20_poly1305_open_sve2`). -/
+registers as `vg_chacha20_poly1305_open_sve2`). The pinned declarations also include
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/ChaCha20Poly1305/AArch64.lean#L23 and
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/ChaCha20Poly1305/AArch64/Verified.lean#L2802 and
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/ChaCha20Xor/AArch64.lean#L15. -/
 axiom vg_chacha20_poly1305_open_sve2_spec (t : low.aarch64.cpu.HaveSve2)
     (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8)
     (tag : Std.Array U8 16#usize) :
@@ -58,7 +66,9 @@ wrapper leaves in `inout` and whose tag it returns: https://github.com/pyca/veri
 (`Fn.sealWhole`, `seal_framed` with the clearing of its stack and registers,
 at the NEON variant `Artifacts/ChaCha20Poly1305/AArch64.lean`
 registers as `vg_chacha20_poly1305_seal_neon`:
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/ChaCha20Poly1305/AArch64.lean#L19). -/
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/ChaCha20Poly1305/AArch64.lean#L19). The pinned declarations also include
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/ChaCha20Poly1305/AArch64/Verified.lean#L2785 and
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/ChaCha20Xor/AArch64.lean#L11. -/
 axiom vg_chacha20_poly1305_seal_neon_spec
     (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) :
     low.aarch64.chacha20poly1305.seal_neon key nonce aad inout ⦃ r =>
@@ -71,7 +81,9 @@ wrapper returns as `true`, leaving the plaintext in `inout`, and whose 0 as
 (`Fn.openZero`, `open_framed` with the clearing of its stack and registers,
 at the NEON variant `Artifacts/ChaCha20Poly1305/AArch64.lean`
 registers as `vg_chacha20_poly1305_open_neon`:
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/ChaCha20Poly1305/AArch64.lean#L23). -/
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/ChaCha20Poly1305/AArch64.lean#L23). The pinned declarations also include
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/ChaCha20Poly1305/AArch64/Verified.lean#L2802 and
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/ChaCha20Xor/AArch64.lean#L11. -/
 axiom vg_chacha20_poly1305_open_neon_spec
     (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8)
     (tag : Std.Array U8 16#usize) :

@@ -2,7 +2,7 @@
 
 # Usage: admin/test-scope args CHANGED_FILE MERGE_BASE
 #        admin/test-scope units CARGO_ARGS...
-#        admin/test-scope check [--timings] [--workspace | -p PACKAGE ...]
+#        admin/test-scope check [--workspace | -p PACKAGE ...]
 #
 # Scopes `just check`'s rind tests to the primitive families a diff touches,
 # by the map in admin/test-scope.toml.
@@ -31,7 +31,6 @@
 # keep Cargo's features and artifacts shared.
 # The inventory includes only rind's tests. When the shared build selects
 # other packages, also check rind's tests with only rind's Cargo features.
-# `--timings`, which CI passes, goes to the first listing.
 
 import argparse, json, pathlib, re, subprocess, sys, tomllib
 
@@ -251,13 +250,13 @@ SIGNATURES = [
 ]
 
 
-def check_command(packages, timings):
+def check_command(packages):
     families, units, tests = load()
     errors = []
     for text, want in SIGNATURES:
         if signature_lines(text) != want:
             errors.append(f"signature_lines finds {sorted(signature_lines(text))}, not {sorted(want)}, in {text!r}")
-    built = suites(["--tests", "-E", "package(=rind)", *timings], packages)
+    built = suites(["--tests", "-E", "package(=rind)"], packages)
     if packages != ["-p", "rind"]:
         # Other packages can enable dev-dependency features unavailable to a
         # scoped `-p rind` run. Type-check that configuration without relinking
@@ -344,14 +343,13 @@ def main():
             selection = parser.add_mutually_exclusive_group()
             selection.add_argument("--workspace", action="store_true")
             selection.add_argument("-p", "--package", action="append")
-            parser.add_argument("--timings", action="store_true")
             args = parser.parse_args(cargo_args)
             packages = ["--workspace"] if args.workspace else [
                 arg for name in (args.package or ["rind"]) for arg in ("-p", name)
             ]
-            check_command(packages, ["--timings"] if args.timings else [])
+            check_command(packages)
         case _:
-            sys.exit("usage: admin/test-scope args CHANGED_FILE MERGE_BASE | units CARGO_ARGS... | check [OPTIONS]")
+            sys.exit("usage: admin/test-scope args CHANGED_FILE MERGE_BASE | units CARGO_ARGS... | check [--workspace | -p PACKAGE ...]")
 
 
 if __name__ == "__main__":

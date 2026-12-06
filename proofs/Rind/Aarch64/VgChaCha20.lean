@@ -1,5 +1,7 @@
-import Rind.Aarch64.ChaCha20
-import Rind.VgChaCha20Glue
+module
+public import Rind.Aarch64.ChaCha20
+public import Rind.VgChaCha20Glue
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 open VG.Spec.ChaCha20 (bytesAt keyAt leftAt restAt keystreamOf wordLE)
 
@@ -58,7 +60,7 @@ its own, which no call changes. -/
 
 /-- VG's `vg_chacha20_init` on aarch64 meets `VG.Spec.ChaCha20.initContract`
 ([`Stream.init_scrubbed`](https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/ChaCha20/AArch64/Stream/Init.lean#L352),
-which [`Artifacts/ChaCha20/AArch64.lean`](https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/ChaCha20/AArch64.lean)
+which [`Artifacts/ChaCha20/AArch64.lean`](https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/ChaCha20/AArch64.lean#L18)
 registers as the code VG emits for `initApi`): the state holds the key and
 the whole keystream for the counter and nonce. -/
 @[step]
@@ -70,13 +72,14 @@ axiom vg_chacha20_init_spec (st : VgState) (key : Std.Array U32 8#usize) (counte
 
 /-- VG's `vg_chacha20_apply_neon` on aarch64 meets
 `VG.Spec.ChaCha20.applyContract`
-([`Stream.apply_verified`](https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/ChaCha20/AArch64/Stream/ApplyCT.lean#L330)
+([`Fn.apply`](https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/ChaCha20/AArch64/Stream/Scrub.lean#L81)
 at its `neon` variant, which
-[`Artifacts/ChaCha20/AArch64.lean`](https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/ChaCha20/AArch64.lean)
+[`Artifacts/ChaCha20/AArch64.lean`](https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/ChaCha20/AArch64.lean#L27)
 registers as the code VG emits for `applyApi` with the suffix `neon`): if at
 least the data's length of keystream is left, it XORs the next bytes of it
 into the data, keeps the rest, and returns 1; otherwise it returns 0 and
-changes neither. -/
+changes neither. The pinned declarations also include
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/ChaCha20Xor/AArch64.lean#L11. -/
 @[step]
 axiom vg_chacha20_apply_neon_spec (st : VgState) (data : Slice U8) :
     VgState.apply_neon st data ⦃ r st' data' =>
@@ -92,7 +95,8 @@ axiom vg_chacha20_apply_neon_spec (st : VgState) (data : Slice U8) :
 
 /-- VG's `vg_chacha20_apply_sve2` on aarch64 meets
 `VG.Spec.ChaCha20.applyContract`, as `vg_chacha20_apply_neon_spec` states,
-at `Stream.apply_verified`'s `sve2` variant. -/
+at `Fn.apply`'s `sve2` variant. The pinned declarations also include
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/ChaCha20Xor/AArch64.lean#L15. -/
 @[step]
 axiom vg_chacha20_apply_sve2_spec (st : VgState) (t : low.aarch64.cpu.HaveSve2) (data : Slice U8) :
     VgState.apply_sve2 st t data ⦃ r st' data' =>
