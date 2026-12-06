@@ -69,12 +69,6 @@ theorem gsum_split (g : Nat → Nat) (m n : Nat) :
 theorem val_split (f : Nat → BitVec 64) (m n : Nat) :
     val f (m + n) = val f m + 2 ^ (64 * m) * val (fun i => f (m + i)) n := gsum_split _ m n
 
-/-- Words `i` of `p` and `j` of `q`, neither wrapping, are apart if one ends before the other starts. -/
-theorem apart_wa (p q : Addr) (i j : Nat) (hp : p.toNat + 8 * i + 8 ≤ 2 ^ 64) (hq : q.toNat + 8 * j + 8 ≤ 2 ^ 64)
-    (h : p.toNat + 8 * i + 8 ≤ q.toNat + 8 * j ∨ q.toNat + 8 * j + 8 ≤ p.toNat + 8 * i) :
-    Apart (p + BitVec.ofNat 64 i * 8#64) (q + BitVec.ofNat 64 j * 8#64) :=
-  apart_indexed p q i j hp hq h
-
 set_option hygiene false in
 /-- Discharges the side conditions of a block's run. -/
 macro "sqrx_disch" : tactic => `(tactic| no_recover first
@@ -88,7 +82,7 @@ macro "sqrx_disch" : tactic => `(tactic| no_recover first
       | (refine inR rF ?_; simp only; clear_state; bv_omega)
       | (refine inR rA ?_; simp only; clear_state; bv_omega)
       | (refine inR rN ?_; simp only; clear_state; bv_omega)
-      | (apply apart_wa <;> omega)
+      | (apply apart_indexed <;> omega)
       | (unfold Apart; clear_state; constructor <;> bv_omega)
       | omega)
 
