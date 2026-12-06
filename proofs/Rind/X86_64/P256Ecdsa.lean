@@ -1989,8 +1989,8 @@ theorem encode_spec (k : mid.p256.StaticPrivateKey) (out : Slice U8) (hl : 32 �
 
 end P256
 
-/-- The HMAC-DRBG an ECDSA signature draws its nonces from, which the
-translation leaves opaque, since its update takes a slice of borrowed slices:
+/-- The HMAC-DRBG an ECDSA signature draws its nonces from, whose wrapper the
+translation leaves opaque, since the functional spec leaves randomness out:
 it is seeded, and draws, without panicking, and a draw never fails. A draw
 asserts that its reseed counter, one more than the draws it has made, is below
 2⁴⁸. -/

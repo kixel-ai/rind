@@ -801,7 +801,8 @@ Verifying a DLEQ proof handles public data only: ristretto255's still
 multiplies in constant time, as with ECVRF on edwards25519, and the NIST
 curves' compute `s G + c Y` as ECDSA verification does, and their other
 sums from constant-time products. The suites' vectors and the `voprf` crate
-cover the composition; nothing in it is proven.
+cover the composition, and [`proofs/`](proofs/README.md) proves it against
+RFC 9497 on x86_64 and aarch64 for every suite but P521-SHA512.
 
 FROST (RFC 9591) is rind's as well, over the same code: edwards25519's and
 ristretto255's constant-time multiplications, or curve25519-dalek's on armv7
@@ -812,7 +813,9 @@ group commitment, and verifying a share or a signature handle public data:
 edwards25519's and ristretto255's still multiply in constant time, and P-256
 computes its sums as ECDSA verification does. A FROST(Ed25519, SHA-512)
 signature verifies through rind's Ed25519. The suites' vectors and the Zcash
-Foundation's `frost-*` crates cover the composition; nothing in it is proven.
+Foundation's `frost-*` crates cover the composition, and
+[`proofs/`](proofs/README.md) proves it against RFC 9591 on x86_64 and
+aarch64 for all three suites.
 
 OPAQUE (RFC 9807) is rind's too, over the OPRF above in its base mode and
 the same groups' constant-time multiplications for its 3DH key exchange,
