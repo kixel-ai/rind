@@ -100,8 +100,8 @@ pub(crate) trait SumPass {
 }
 
 /// The sum of each scalar times its point, in passes of at most [`SUM_PASS`]
-/// terms, each carrying the last one's sum. A sum of at most two terms takes
-/// no scratch.
+/// terms, each carrying the last one's sum. A sum of at most two terms
+/// allocates no pass buffer.
 pub(crate) fn sum_passes<'a, S: SumPass>(
     terms: impl Iterator<Item = (&'a S::Point, &'a S::Scalar)>,
 ) -> S::Sum

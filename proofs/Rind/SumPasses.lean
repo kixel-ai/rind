@@ -14,7 +14,7 @@ target's `FunsExternal` instantiates the model with the translated
 `SumPass` instance and the caller's iterator, so each group's proof reaches
 its translated `term`, `carry`, and `pass`.
 
-A sum of at most two terms takes no scratch. `size_hint` and
+A sum of at most two terms allocates no pass buffer. `size_hint` and
 `with_capacity` only size the scratch, so the model leaves them out, and the
 `extend`s after `clear` build each pass's terms afresh.
 `extend` draws from `take` until it has `SUM_PASS` terms or the iterator runs
