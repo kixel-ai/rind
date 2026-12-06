@@ -1,112 +1,147 @@
 module
 public import Rind.X86_64.Funs
 public import Rind.SlhDsa
+import Rind.Bytes
 @[expose] public section
 
-/-!
-# SLH-DSA's addresses on x86_64
+/-! SLH-DSA addresses follow FIPS 205, table 1 and figures 2 and 18. -/
 
-`mid::slhdsa::Address` holds FIPS 205's 32-byte address `ADRS` (figure 2).
-`set_layer`, `set_keypair`, `set_chain`, `set_tree_height`, `set_hash`, and
-`set_tree_index` each write the word table 1's member function of that name
-does. `set_type` writes the type word's low byte alone, the only one a type
-below 256 sets, and leaves the words below it for the caller to set, where
-`setTypeAndClear` clears them.
--/
+open Aeneas Aeneas.Std Result
 
-open Aeneas Aeneas.Std Result rind.spec.slhdsa
+namespace rind.x86_64.SlhDsaAddress
 
-namespace rind.x86_64
+open mid.slhdsa rind.spec.slhdsa
 
-namespace SlhDsaAddress
-
-/-- An address's bytes, FIPS 205's `ADRS`. -/
-def bytes (a : mid.slhdsa.Address) : List Byte := a.val.map (·.bv)
-
-theorem bytes_length (a : mid.slhdsa.Address) : (bytes a).length = 32 := by
-  simp [bytes]
-
-theorem toLEBytes_succ {w : ℕ} (b : BitVec (w + 8)) :
-    b.toLEBytes = b.setWidth 8 :: ((b >>> 8).setWidth w).toLEBytes := by
-  rw [BitVec.toLEBytes.eq_1, ite_eq_left (show w + 8 > 0 by omega)]
-  rfl
-
-theorem toLEBytes_zero (b : BitVec 0) : b.toLEBytes = [] := by
-  rw [BitVec.toLEBytes.eq_1, ite_eq_right (show ¬ 0 > 0 by omega)]
-
-/-- `u32::to_be_bytes` writes FIPS 205's `toByte(x, 4)`. -/
-theorem toBEBytes_eq_toByte (x : U32) : x.bv.toBEBytes = toByte x.val 4 := by
-  have hx : x.val = x.bv.toNat := rfl
-  rw [hx]
-  generalize x.bv = b
-  have hb := b.isLt
-  rw [BitVec.toBEBytes, toLEBytes_succ, toLEBytes_succ, toLEBytes_succ, toLEBytes_succ,
-    toLEBytes_zero]
-  simp only [toByte, List.range_succ, List.range_zero, List.reverse_cons, List.reverse_nil,
-    List.nil_append, List.cons_append, List.map_cons, List.map_nil, List.cons.injEq, and_true]
-  refine ⟨?_, ?_, ?_, ?_⟩ <;> apply BitVec.eq_of_toNat_eq <;>
-    simp only [BitVec.toNat_setWidth, BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow,
-      BitVec.toNat_ofNat] at hb ⊢ <;> omega
-
-/-- Writing a word's big-endian bytes from `off` puts them there. -/
-theorem setSlice_bytes (a : mid.slhdsa.Address) (off : Nat) (w : List U8) (hw : w.length = 4)
-    (hoff : off + 4 ≤ 32) :
-    (a.val.setSlice! off w).map (·.bv) = put (bytes a) off (w.map (·.bv)) := by
-  have ha : a.val.length = 32 := by simp
-  simp only [List.setSlice!, put, bytes, List.map_append, List.map_take, List.map_drop,
-    List.length_map, hw, ha, show min 4 (32 - off) = 4 by omega, List.take_of_length_le (l := w)
-      (by omega : w.length ≤ 4)]
-
-/-- The shape of each word setter's translation: `self[off..off + 4]` takes
-`x.to_be_bytes()`. -/
-theorem set_word_spec (a : mid.slhdsa.Address) (x : U32) (off : Usize) (hoff : off.val + 4 ≤ 32)
-    (e : Usize) (he : e.val = off.val + 4) :
-    (do
-      let (s, index_mut_back) ←
-        core.array.Array.index_mut (core.ops.index.IndexMutSlice
-          (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) a { start := off, «end» := e }
-      let b ← lift (core.num.U32.to_be_bytes x)
-      let s1 ← lift (Array.to_slice b)
-      let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
-      ok (index_mut_back s2)) ⦃ a' => bytes a' = put (bytes a) off.val (toByte x.val 4) ⦄ := by
-  step with Array.index_mut_SliceIndexRangeUsizeSlice.step a { start := off, «end» := e }
-    (by scalar_tac) (by scalar_tac) as ⟨s, back, hs, hsl, hback⟩
-  step with core.num.U32.to_be_bytes.step_spec x as ⟨b, hb⟩
-  rw [show lift b.to_slice = ok b.to_slice from rfl, bind_ok]
-  step with core.slice.Slice.copy_from_slice.step_spec _ s b.to_slice
-    (by simp [hsl, he]) as ⟨s2, hs2⟩
-  subst hs2
-  have hbl : b.val.length = 4 := by simp
-  have hts : b.to_slice.val = b.val := Array.val_to_slice b
-  rw [bytes, hback, hts, setSlice_bytes a off.val b.val hbl hoff, hb, List.map_map]
-  congr 1
-  rw [← toBEBytes_eq_toByte]
+private theorem toByte_toBEBytes (m : Nat) (x : BitVec (8 * m)) :
+    toByte x.toNat m = x.toBEBytes := by
+  rw [rind.spec.toBEBytes_eq m rfl]
+  unfold toByte
+  apply List.ext_getElem (by simp)
+  intro i h₁ h₂
   simp
 
-theorem set_layer_spec (a : mid.slhdsa.Address) (l : U32) :
-    mid.slhdsa.Address.set_layer a l ⦃ a' => bytes a' = setLayerAddress (bytes a) l.val ⦄ :=
-  set_word_spec a l 0#usize (by simp) 4#usize (by simp)
+/-- The address bytes seen by FIPS 205. -/
+def bytes (addr : Address) : List Byte := addr.val.map (·.bv)
 
-theorem set_keypair_spec (a : mid.slhdsa.Address) (i : U32) :
-    mid.slhdsa.Address.set_keypair a i ⦃ a' => bytes a' = setKeyPairAddress (bytes a) i.val ⦄ :=
-  set_word_spec a i 20#usize (by simp) 24#usize (by simp)
+theorem bytes_length (addr : Address) : (bytes addr).length = 32 := by
+  simp [bytes]
 
-theorem set_chain_spec (a : mid.slhdsa.Address) (i : U32) :
-    mid.slhdsa.Address.set_chain a i ⦃ a' => bytes a' = setChainAddress (bytes a) i.val ⦄ :=
-  set_word_spec a i 24#usize (by simp) 28#usize (by simp)
+/-- The setter writes the type byte. Its callers supply the lower fields. -/
+theorem set_type_spec (addr : Address) (kind : U8) :
+    addr.set_type kind ⦃ out => bytes out = (bytes addr).set 19 kind.bv ⦄ := by
+  unfold Address.set_type
+  have h : addr.val.length = 32 := addr.property
+  step*
+  simp [bytes, a_post]
 
-theorem set_tree_height_spec (a : mid.slhdsa.Address) (z : U32) :
-    mid.slhdsa.Address.set_tree_height a z ⦃ a' => bytes a' = setTreeHeight (bytes a) z.val ⦄ :=
-  set_chain_spec a z
+/-- A newly allocated address has the requested type and all other bytes zero. -/
+theorem new_spec (kind : U8) :
+    Address.new kind ⦃ out => bytes out = setTypeAndClear adrs0 kind.val ⦄ := by
+  unfold Address.new
+  step with set_type_spec
+  rw [out_post]
+  have hk : kind.val < 256 := kind.hBounds
+  have hb : BitVec.ofNat 8 kind.val = kind.bv := by simp
+  simp [bytes, adrs0, setTypeAndClear, put, toByte, List.range_succ, hb,
+    Nat.div_eq_of_lt (show kind.val < 16777216 by omega),
+    Nat.div_eq_of_lt (show kind.val < 65536 by omega), Nat.div_eq_of_lt hk]
 
-theorem set_hash_spec (a : mid.slhdsa.Address) (i : U32) :
-    mid.slhdsa.Address.set_hash a i ⦃ a' => bytes a' = setHashAddress (bytes a) i.val ⦄ :=
-  set_word_spec a i 28#usize (by simp) 32#usize (by simp)
+/-- SHA-2 hashes encode an address using FIPS 205's 22-byte compression. -/
+theorem compressed_spec (addr : Address) :
+    addr.compressed ⦃ out => out.val.map (·.bv) = compress (bytes addr) ⦄ := by
+  unfold Address.compressed
+  have h : addr.val.length = 32 := addr.property
+  step*
+  simp_all [Slice.length, bytes]
+  rw [compress, getElem!_pos _ 3 (by simp [addr.property]), getElem!_pos _ 19 (by simp [addr.property])]
+  simp [List.setSlice!, List.slice, List.take_append, List.take_of_length_le, addr.property]
 
-theorem set_tree_index_spec (a : mid.slhdsa.Address) (i : U32) :
-    mid.slhdsa.Address.set_tree_index a i ⦃ a' => bytes a' = setTreeIndex (bytes a) i.val ⦄ :=
-  set_hash_spec a i
+/-- The layer setter writes all four big-endian bytes. -/
+theorem set_layer_spec (addr : Address) (layer : U32) :
+    addr.set_layer layer ⦃ out => bytes out = setLayerAddress (bytes addr) layer.val ⦄ := by
+  unfold Address.set_layer
+  have h : addr.val.length = 32 := addr.property
+  have hbe : toByte layer.val 4 = layer.bv.toBEBytes := toByte_toBEBytes 4 layer.bv
+  step*
+  simp_all [Slice.length, bytes, setLayerAddress, put, List.setSlice!, List.take_of_length_le]
 
-end SlhDsaAddress
+/-- The upper four bytes of a 64-bit tree index's 12-byte encoding are zero. -/
+private theorem toByte_tree (tree : U64) : toByte tree.val 12 = toByte 0 4 ++ toByte tree.val 8 := by
+  have ht : tree.val < 2 ^ 64 := tree.hBounds
+  have hz (k : Nat) (hk : tree.val < k) : BitVec.ofNat 8 (tree.val / k) = 0 := by
+    rw [Nat.div_eq_of_lt hk]
+    rfl
+  simp [toByte, List.range_succ]
+  exact ⟨hz _ (by omega), hz _ (by omega), hz _ (by omega), hz _ (by omega)⟩
 
-end rind.x86_64
+/-- The tree setter matches FIPS 205 when its reserved upper bytes are zero. -/
+theorem set_tree_spec (addr : Address) (tree : U64) (hz : ((bytes addr).drop 4).take 4 = toByte 0 4) :
+    addr.set_tree tree ⦃ out => bytes out = setTreeAddress (bytes addr) tree.val ⦄ := by
+  have hprefix : (bytes addr).take 8 = (bytes addr).take 4 ++ toByte 0 4 := by
+    have hs := List.take_append_drop 4 ((bytes addr).take 8)
+    simpa [List.take_take, List.drop_take, hz] using hs.symm
+  unfold Address.set_tree
+  have h : addr.val.length = 32 := addr.property
+  have hbe : toByte tree.val 8 = tree.bv.toBEBytes := toByte_toBEBytes 8 tree.bv
+  step*
+  simp_all [Slice.length, bytes, setTreeAddress, put, List.setSlice!, toByte_tree,
+    show toByte 0 4 = [0, 0, 0, 0] by rfl, List.take_of_length_le, List.append_assoc]
+
+/-- The key-pair setter writes all four big-endian bytes. -/
+theorem set_keypair_spec (addr : Address) (keypair : U32) :
+    addr.set_keypair keypair ⦃ out => bytes out = setKeyPairAddress (bytes addr) keypair.val ⦄ := by
+  unfold Address.set_keypair
+  have h : addr.val.length = 32 := addr.property
+  have hbe : toByte keypair.val 4 = keypair.bv.toBEBytes := toByte_toBEBytes 4 keypair.bv
+  step*
+  simp_all [Slice.length, bytes, setKeyPairAddress, put, List.setSlice!, List.take_of_length_le]
+
+/-- Copying the subtree preserves the type and the three lower fields. -/
+theorem copy_subtree_spec (addr src : Address) :
+    addr.copy_subtree src ⦃ out => bytes out = (bytes src).take 16 ++ (bytes addr).drop 16 ⦄ := by
+  unfold Address.copy_subtree
+  have ha : addr.val.length = 32 := addr.property
+  have hs : src.val.length = 32 := src.property
+  step*
+  simp_all [Slice.length, bytes, List.setSlice!]
+
+/-- Copying the key pair also replaces the layer and tree, preserving the other fields. -/
+theorem copy_keypair_spec (addr src : Address) :
+    addr.copy_keypair src ⦃ out => bytes out =
+      put ((bytes src).take 16 ++ (bytes addr).drop 16) 20 (((bytes src).drop 20).take 4) ⦄ := by
+  unfold Address.copy_keypair
+  have ha : addr.val.length = 32 := addr.property
+  have hs : src.val.length = 32 := src.property
+  step with copy_subtree_spec
+  step*
+  simp_all [Slice.length, bytes, List.setSlice!, List.slice, put]
+
+/-- The chain setter writes all four big-endian bytes. -/
+theorem set_chain_spec (addr : Address) (chain : U32) :
+    addr.set_chain chain ⦃ out => bytes out = setChainAddress (bytes addr) chain.val ⦄ := by
+  unfold Address.set_chain
+  have h : addr.val.length = 32 := addr.property
+  have hbe : toByte chain.val 4 = chain.bv.toBEBytes := toByte_toBEBytes 4 chain.bv
+  step*
+  simp_all [Slice.length, bytes, setChainAddress, put, List.setSlice!, List.take_of_length_le]
+
+/-- The tree height uses the chain setter's field. -/
+theorem set_tree_height_spec (addr : Address) (height : U32) :
+    addr.set_tree_height height ⦃ out => bytes out = setTreeHeight (bytes addr) height.val ⦄ :=
+  set_chain_spec addr height
+
+/-- The hash setter writes all four big-endian bytes. -/
+theorem set_hash_spec (addr : Address) (hash : U32) :
+    addr.set_hash hash ⦃ out => bytes out = setHashAddress (bytes addr) hash.val ⦄ := by
+  unfold Address.set_hash
+  have h : addr.val.length = 32 := addr.property
+  have hbe : toByte hash.val 4 = hash.bv.toBEBytes := toByte_toBEBytes 4 hash.bv
+  step*
+  simp_all [Slice.length, bytes, setHashAddress, put, List.setSlice!, List.take_of_length_le]
+
+/-- The tree index uses the hash setter's field. -/
+theorem set_tree_index_spec (addr : Address) (index : U32) :
+    addr.set_tree_index index ⦃ out => bytes out = setTreeIndex (bytes addr) index.val ⦄ :=
+  set_hash_spec addr index
+
+end rind.x86_64.SlhDsaAddress
