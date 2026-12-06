@@ -1868,14 +1868,14 @@ check_quote X86_64/HmacDispatch items rind/src/high/hmac.rs 'pub struct Algorith
     'struct TagOps<' 'impl<H: HmacHash> Clone for Tagging<H> {' 'impl<H: HmacHash> Tagging<H> {'
 check_quote X86_64/HkdfExpand items rind/src/high/hkdf.rs '    fn expand_into('
 argon2_items() {
-    items rind/src/mid/argon2.rs 'const SYNC_POINTS:' '    let lanes = cost.lanes as usize;' \
-        '    let geometry = Geometry::new(cost);' '    let mut memory = Memory::new(' \
-        '    for lane in 0..cost.lanes {' '    for pass in 0..cost.passes {' '    fn fill_segment('
-    items rind/src/low/generic/argon2.rs 'pub(crate) struct Argon2Memory {' \
+    items rind/src/mid/argon2.rs '    let lanes = cost.lanes as usize;' '    let geometry = Geometry::new(cost);' \
+        '    let mut memory = Memory::new(' '    geometry.fill('
+    items rind/src/low/generic/argon2.rs 'impl Argon2Kernel {' 'pub(crate) struct Argon2Memory {' \
         '    pub(crate) fn new(lanes:' '    pub(crate) fn push(' '    pub(crate) fn block(' \
         '    pub(crate) fn compress('
+    items rind/src/mid/argon2.rs 'fn seed_block('
 }
-check_quote Argon2/Memory argon2_items
+check_quote Argon2/FunsExternal argon2_items
 check_quote RistrettoSelect items rind/src/mid/edwards25519.rs 'fn merge_row('
 check_quote Xmd/Model items rind/src/mid/hash_to_curve.rs 'pub(crate) trait Xmd' 'const MAX_OUTPUT:' \
     'impl Xmd for Sha256Context' 'impl Xmd for Sha384Context' 'impl Xmd for Sha512Context' \
@@ -2513,8 +2513,29 @@ extract_der() {
     done
 }
 
-# Argon2id's parameter validation and pure indexing have one proof. First
-# check both 64-bit targets give the same Lean translation.
+# Argon2id's parameter validation, indexing, and memory traversal have one
+# proof, over `Rind/Argon2/FunsExternal.lean`'s models of the memory, the
+# compression kernel, and the seed hash. Each target names its kernel type
+# after its own module, so both translations call it `low.Argon2Kernel`, as
+# `crate::low` does. Aeneas then wraps a renamed binder list differently, so
+# `argon2_canonical` joins each `def`'s header up to its `:=`, where Lean's
+# layout means nothing, and the translations must agree byte for byte after
+# that, every body's layout included. A header that never reaches its `:=`
+# fails rather than dropping the rest of the file from the comparison.
+argon2_canonical() {
+    awk 'h || /^def / {
+            h = 1; buf = buf " " $0
+            if (index($0, ":=")) { gsub(/[[:space:]]+/, " ", buf); print buf; buf = ""; h = 0 }
+            next
+        }
+        { print }
+        END {
+            if (h) {
+                print "admin/prove: " FILENAME " has a def header with no :=" > "/dev/stderr"
+                exit 1
+            }
+        }' "$1"
+}
 extract_argon2() {
     local arch dest file
     for arch in x86_64 aarch64; do
@@ -2524,14 +2545,34 @@ extract_argon2() {
             --start-from crate::high::argon2::Params::cost \
             --start-from crate::mid::argon2::Geometry::new \
             --start-from crate::mid::argon2::Geometry::reference \
+            --start-from crate::mid::argon2::Geometry::fill \
+            --start-from crate::high::argon2::Params::FIRST_RECOMMENDED \
+            --start-from crate::high::argon2::Params::SECOND_RECOMMENDED \
+            --opaque "crate::low::$arch::argon2::_" \
+            --opaque crate::low::generic::argon2::Argon2Memory \
+            --opaque 'crate::low::generic::argon2::_::new' \
+            --opaque 'crate::low::generic::argon2::_::push' \
+            --opaque 'crate::low::generic::argon2::_::block' \
+            --opaque 'crate::low::generic::argon2::_::compress' \
+            --opaque 'crate::low::generic::argon2::_::g' \
+            --opaque crate::mid::argon2::seed_block \
             --dest-file "$PWD/../$dest.llbc" \
             -- -p rind --lib --target "$(triple "$arch")")
         aeneas_cached aeneas "$dest.llbc" "$dest" -backend lean -split-files -abort-on-error \
             -no-progress-bar -subdir Rind/Argon2 -namespace rind.argon2
+        for file in Types Funs; do
+            sed "s/low\.$arch\.argon2\.Argon2Kernel/low.Argon2Kernel/g" "$dest/Rind/Argon2/$file.lean" \
+                >"$dest-$file.lean"
+        done
     done
-    for file in Types.lean Funs.lean; do
-        diff -u "$out/argon2-x86_64/Rind/Argon2/$file" "$out/argon2-aarch64/Rind/Argon2/$file"
-        cp "$out/argon2-x86_64/Rind/Argon2/$file" proofs/Rind/Argon2/
+    for file in Types Funs; do
+        # Into files first, since `set -e` ignores a process substitution's
+        # failure and two empty outputs would compare equal.
+        for arch in x86_64 aarch64; do
+            argon2_canonical "$out/argon2-$arch-$file.lean" >"$out/argon2-$arch-$file.canonical"
+        done
+        diff -u "$out/argon2-x86_64-$file.canonical" "$out/argon2-aarch64-$file.canonical"
+        cp "$out/argon2-x86_64-$file.lean" "proofs/Rind/Argon2/$file.lean"
     done
 }
 
