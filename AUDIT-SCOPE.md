@@ -247,9 +247,9 @@ restated as a work list:
    remain unproven),
    its SHA-256 (functional and constant-time proofs on every tier), its
    SHA-384/512 (functional proofs on every tier, and a constant-time proof of
-   the integer routine), its AES and GHASH with the crypto extension, whose constant
-   time remains unproven, as does that its decryption's AESD and AESIMC
-   rounds invert the cipher, and BoringSSL's NEON X25519; Apple's build of
+   the integer routine), its AES and GHASH with the crypto extension (functional and
+   constant-time proofs, though no proof yet shows its decryption's AESD
+   and AESIMC rounds invert the cipher), and BoringSSL's NEON X25519; Apple's build of
    rind's structured copy of aws-lc's aarch64 ChaCha20-Poly1305, the
    `.apple.s` files, whose bytes differ from the Linux build's the Lean
    proofs cover; its copies of aws-lc's x86_64 AVX2 and SSE4.1

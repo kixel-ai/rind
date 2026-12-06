@@ -544,9 +544,16 @@ those inputs, in any worktree, restores in under a second.
   cipher above and decryption over `armv7/aesv8_spec.ml`'s AESD and AESIMC
   rounds, in the form of FIPS 197's equivalent inverse cipher; no proof yet
   shows those rounds invert the cipher, and no Lean theorem restates these
-  (https://github.com/kixel-ai/rind/issues/1465). No proof covers these
-  routines' constant time yet
-  ([its quest](/quest/m5/verified-armv7/aes-crypto-extension.md)).
+  (https://github.com/kixel-ai/rind/issues/1465). `AES_HW_SET_ENCRYPT_KEY_SAFE`,
+  `AES_HW_SET_DECRYPT_KEY_SAFE`, `AES_HW_ENCRYPT_SAFE`, `AES_HW_DECRYPT_SAFE`,
+  `AES_HW_CTR32_ENCRYPT_BLOCKS_SAFE`, `AES_HW_CBC_ENCRYPT_SAFE`,
+  `GCM_INIT_V8_SAFE`, and `GCM_GHASH_V8_SAFE` prove that the addresses, key
+  length or round count, block count, CBC's direction, incoming stack pointer,
+  and return address determine each routine's trace through return, and that
+  every access stays in its buffers, key schedule, IV, table, stack
+  arguments, and frame, or, for the key setup, the code's round constants.
+  Each loop's trace is `ENUMERATEL` of its iterations' traces, each a
+  function of the iteration's addresses and of whether it is the last.
 - `x86_64/ecp_nistz256_point_add_affine.ml` and
   `x86_64/ecp_nistz256_point_add_affinex.ml`:
   `ECP_NISTZ256_POINT_ADD_AFFINE_SUBROUTINE_CORRECT` and
@@ -1758,10 +1765,8 @@ restatement of the HOL Light proofs of armv7's compares; `#bv_axioms` in
 `Rind/Armv7/Axioms.lean` admits only those, the crypto extension's, and
 `bv_decide`'s. The ✓ waits for the NEON tier, whose `AesGcm::new` and `Parts`
 remain to prove, since both armv7 benchmark rows have NEON and an armv7 entry
-in `benchmarks/verified.toml` names no CPU features, and for the crypto
-extension's routines' constant time:
-[armv7's NEON AES and GHASH](/quest/m5/verified-armv7/neon-aes.md) and
-[the crypto extension's `_SAFE` traces](/quest/m5/verified-armv7/aes-crypto-extension.md).
+in `benchmarks/verified.toml` names no CPU features:
+[armv7's NEON AES and GHASH](/quest/m5/verified-armv7/neon-aes.md).
 
 Theorems that run an entry guard assume `Runs`: rind's CPU-feature checks
 pass, which no input affects. `Rind/<Arch>/P256Table.lean` proves that each
