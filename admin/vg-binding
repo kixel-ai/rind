@@ -64,7 +64,7 @@ UNCOVERED = {
         ]
     },
     "aarch64": {
-        "vg_rsa_public_precompute": "rind's aarch64 RSA is not proven yet; [its quest](/quest/m4/verified/rsa-aarch64-mont-import.md) restates VG's",
+        "vg_rsa_public_precompute": "rind's [aarch64 RSA proof](/quest/m4/verified/rsa-aarch64-end-to-end.md) is pending",
     },
 }
 

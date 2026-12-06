@@ -1,8 +1,10 @@
-import Rind.Armv7.AesInverseTables
-import Rind.Armv7.FunsExternal
-import Rind.Aes
-import Rind.S2nGcmAe
-import Rind.Bytes
+module
+public import Rind.Armv7.AesInverseTables
+public import Rind.Armv7.FunsExternal
+public import Rind.Aes
+public import Rind.S2nGcmAe
+public import Rind.Bytes
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.vale rind.simd rind.s2n
 
 /-!

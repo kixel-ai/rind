@@ -1,5 +1,7 @@
-import Rind.Aarch64.Taint
-import RindIsa.AArch64.ChaCha20Poly1305
+module
+public import Rind.Aarch64.Taint
+public import RindIsa.AArch64.ChaCha20Poly1305
+@[expose] public section
 
 open VG VG.AArch64 Rind.AArch64.ChaCha20Poly1305 rind.aarch64.taint
 

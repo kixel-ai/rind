@@ -1855,6 +1855,15 @@ check_quote X86_64/HmacDispatch items rind/src/high/hmac.rs 'pub struct Algorith
     'impl<H: HmacHash> Clone for Keying<H> {' 'impl<H: HmacHash> Keying<H> {' 'struct Tagging<' \
     'struct TagOps<' 'impl<H: HmacHash> Clone for Tagging<H> {' 'impl<H: HmacHash> Tagging<H> {'
 check_quote X86_64/HkdfExpand items rind/src/high/hkdf.rs '    fn expand_into('
+argon2_items() {
+    items rind/src/mid/argon2.rs 'const SYNC_POINTS:' '    let lanes = cost.lanes as usize;' \
+        '    let geometry = Geometry::new(cost);' '    let mut memory = Memory::new(' \
+        '    for lane in 0..cost.lanes {' '    for pass in 0..cost.passes {' '    fn fill_segment('
+    items rind/src/low/generic/argon2.rs 'pub(crate) struct Argon2Memory {' \
+        '    pub(crate) fn new(lanes:' '    pub(crate) fn push(' '    pub(crate) fn block(' \
+        '    pub(crate) fn compress('
+}
+check_quote Argon2/Memory argon2_items
 check_quote RistrettoSelect items rind/src/mid/edwards25519.rs 'fn merge_row('
 check_quote Xmd/Model items rind/src/mid/hash_to_curve.rs 'pub(crate) trait Xmd' 'const MAX_OUTPUT:' \
     'impl Xmd for Sha256Context' 'impl Xmd for Sha384Context' 'impl Xmd for Sha512Context' \
@@ -1993,8 +2002,9 @@ only_quoted rind/src/aead.rs "$out/AeadDispatch.rs" '= Algorithm \{'
 # its theorems take AVX2 as a hypothesis.
 # ML-KEM's construction is translated from its key generation, key parsing,
 # encapsulation, and decapsulation, generic over the parameter set, down to
-# its polynomial routines in `low`, which are opaque. The sets' `Params`
-# impls are not translated, so the translation takes a set's impl as a
+# its polynomial wrappers in `low`. The assembly routines are opaque.
+# The x86_64 pass translates the portable reduction and Montgomery conversion
+# routines. The translation takes a set's `Params` impl as a
 # parameter: see UPSTREAM.md, "Aeneas cannot translate an auto trait's
 # built-in impl"; `KemModel.lean` models the impls, with `high::kem` above
 # them. Both assembly targets translate from key generation, x86_64's AVX2
@@ -2500,6 +2510,28 @@ extract_der() {
     done
 }
 
+# Argon2id's parameter validation and pure indexing have one proof. First
+# check both 64-bit targets give the same Lean translation.
+extract_argon2() {
+    local arch dest file
+    for arch in x86_64 aarch64; do
+        dest="$out/argon2-$arch"
+        (cd rind && charon cargo --preset=aeneas \
+            --start-from crate::high::argon2::Params::new \
+            --start-from crate::high::argon2::Params::cost \
+            --start-from crate::mid::argon2::Geometry::new \
+            --start-from crate::mid::argon2::Geometry::reference \
+            --dest-file "$PWD/../$dest.llbc" \
+            -- -p rind --lib --target "$(triple "$arch")")
+        aeneas_cached aeneas "$dest.llbc" "$dest" -backend lean -split-files -abort-on-error \
+            -no-progress-bar -subdir Rind/Argon2 -namespace rind.argon2
+    done
+    for file in Types.lean Funs.lean; do
+        diff -u "$out/argon2-x86_64/Rind/Argon2/$file" "$out/argon2-aarch64/Rind/Argon2/$file"
+        cp "$out/argon2-x86_64/Rind/Argon2/$file" proofs/Rind/Argon2/
+    done
+}
+
 # Charon's builds take target directories of their own, the portable
 # translation's apart from x86_64's: Cargo can reuse a build script's output
 # across builds whose cfgs differ, such as `just ci`'s portable cross builds,
@@ -2736,6 +2768,12 @@ extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" \
     --start-from crate::low::generic::mlkem::mlkem_compress_d10 \
     --start-from crate::low::generic::mlkem::mlkem_compress_d11 \
     --start-from crate::mid::mlkem::DecapKey::keygen_mitigated \
+    --include crate::low::generic::mlkem_poly::Q \
+    --include crate::low::generic::mlkem_poly::barrett_reduce \
+    --include crate::low::generic::mlkem_poly::montgomery_reduce \
+    --include crate::low::generic::mlkem_poly::fqmul \
+    --include crate::low::generic::mlkem_poly::mlkem_reduce \
+    --include crate::low::generic::mlkem_poly::mlkem_tomont \
     --include crate::low::x86_64::mlkem \
     --opaque crate::low::x86_64::mlkem::mlkem_rej_uniform_vartime \
     "${mldsa[@]}" \
@@ -2797,6 +2835,10 @@ extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" "${mldsa[@]}" \
     --include crate::low::aarch64::sha3_keccak_f1600_mux \
     --include crate::low::aarch64::sha3_keccak4_f1600_mux \
     --include crate::low::aarch64::sha3_keccak_nof4_f1600 \
+    --start-from crate::low::aarch64::mont::mont_mul \
+    --start-from crate::low::aarch64::mont::mont_sqr \
+    --include crate::low::aarch64::mont::mont_mul \
+    --include crate::low::aarch64::mont::mont_sqr \
     --include crate::low::generic::keccak8 \
     --include crate::low::aarch64::sha256 \
     --opaque crate::low::aarch64::sha256::compress_hw \
@@ -2872,6 +2914,7 @@ extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" "${mldsa[@]}" \
     --opaque crate::low::aarch64::aes_gcm::stitched
 
 extract_der
+extract_argon2
 # The AEAD key's conversion from HKDF's output, which the portable backend,
 # having no AEAD model, leaves out.
 aead_key_from=(--start-from '{impl core::convert::From for crate::aead::Key}')
@@ -2953,8 +2996,10 @@ vg_hmac_none() {
     sed -e "s/X86_64/$dir/g; s/x86_64/${dir,,}/g" \
         proofs/Rind/X86_64/HmacDispatch.lean >"proofs/Rind/$dir/HmacDispatch.lean"
     cat >"proofs/Rind/$dir/VgHmac.lean" <<LEAN
-import Rind.$dir.Hmac
-import Rind.$dir.Sha512
+module
+public import Rind.$dir.Hmac
+public import Rind.$dir.Sha512
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 
 /-!
@@ -3060,12 +3105,12 @@ if ! grep -qF '(h : RunsAesGcm alg)' proofs/Rind/Aarch64/GcmKey.lean ||
 fi
 # So does `HkdfAead`, whose AES-GCM proofs are over aarch64's `AesGcmAead`.
 sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g
-    s/^import Rind\.Aarch64\.AesGcmApi$/import Rind.Aarch64.AesGcmAead/
+    s/^public import Rind\.Aarch64\.AesGcmApi$/public import Rind.Aarch64.AesGcmAead/
     s/(h : RunsAesGcm)/(h : RunsAesGcm alg)/
     s/(rind\.aarch64\.aes_gcm_new h alg /(rind.aarch64.aes_gcm_new alg h /' \
     proofs/Rind/X86_64/HkdfAead.lean >proofs/Rind/Aarch64/HkdfAead.lean
 if [[ $(grep -cF '(h : RunsAesGcm alg)' proofs/Rind/Aarch64/HkdfAead.lean) != 2 ]] ||
-    ! grep -qx 'import Rind.Aarch64.AesGcmAead' proofs/Rind/Aarch64/HkdfAead.lean ||
+    ! grep -qx 'public import Rind.Aarch64.AesGcmAead' proofs/Rind/Aarch64/HkdfAead.lean ||
     ! grep -qF '(rind.aarch64.aes_gcm_new alg h ' proofs/Rind/Aarch64/HkdfAead.lean; then
     echo "admin/prove: proofs/Rind/X86_64/HkdfAead.lean no longer has the lines aarch64's copy rewrites" >&2
     exit 1
@@ -3128,17 +3173,17 @@ sed -i '/-- BEGIN xwing/,/-- END xwing/d' proofs/Rind/Armv7/X25519.lean
 sed -i '/-- BEGIN xchacha/,/-- END xchacha/d' proofs/Rind/Armv7/AeadDispatch.lean
 # The Vec model does not account for 32-bit Vec capacity overflow. Keep the
 # generic seal theorem, which assumes the buffer's extend succeeds.
-sed -i 's/^import Rind\.Armv7\.AesGcmAead$/import Rind.Armv7.AesGcm/
-    s/^import Rind\.Armv7\.AeadVec$/import Rind.Armv7.AeadDispatch/
+sed -i 's/^public import Rind\.Armv7\.AesGcmAead$/public import Rind.Armv7.AesGcm/
+    s/^public import Rind\.Armv7\.AeadVec$/public import Rind.Armv7.AeadDispatch/
     /-- BEGIN vec seal/,/-- END vec seal/d' proofs/Rind/Armv7/AesGcmApi.lean
 # Remove an old generated copy because Lake builds every Rind module.
 rm -f proofs/Rind/Armv7/AeadVec.lean
-sed -i 's/^import Rind\.Armv7\.AesGcmAny$/import Rind.Armv7.AesGcmApi/' proofs/Rind/Armv7/GcmKey.lean
+sed -i 's/^public import Rind\.Armv7\.AesGcmAny$/public import Rind.Armv7.AesGcmApi/' proofs/Rind/Armv7/GcmKey.lean
 if grep -q 'xchacha' proofs/Rind/Armv7/AeadDispatch.lean ||
     grep -q 'aes_gcm_seal_append_tag_vec' proofs/Rind/Armv7/AesGcmApi.lean ||
-    ! grep -qx 'import Rind.Armv7.AesGcm' proofs/Rind/Armv7/AesGcmApi.lean ||
-    ! grep -qx 'import Rind.Armv7.AeadDispatch' proofs/Rind/Armv7/AesGcmApi.lean ||
-    ! grep -qx 'import Rind.Armv7.AesGcmApi' proofs/Rind/Armv7/GcmKey.lean; then
+    ! grep -qx 'public import Rind.Armv7.AesGcm' proofs/Rind/Armv7/AesGcmApi.lean ||
+    ! grep -qx 'public import Rind.Armv7.AeadDispatch' proofs/Rind/Armv7/AesGcmApi.lean ||
+    ! grep -qx 'public import Rind.Armv7.AesGcmApi' proofs/Rind/Armv7/GcmKey.lean; then
     echo "admin/prove: proofs/Rind/X86_64/{AeadDispatch,AesGcmApi,GcmKey}.lean no longer have the lines armv7's copies rewrite" >&2
     exit 1
 fi
@@ -3160,8 +3205,10 @@ hol_list() {
 # sources, so that no hand copy of them is trusted:
 # `proofs/Rind/Aarch64/MlKemRoutines.lean` checks rind's against them.
 {
+    echo "module"
     echo "-- Written by admin/prove from thirdparty/s2n-bignum/arm/proofs: the tables"
     echo "-- s2n-bignum's ML-KEM theorems assume. Do not edit."
+    echo "@[expose] public section"
     echo "namespace rind.aarch64.MlKemTables"
     for row in \
         "mlkem_ntt ntt_zetas_layer01234 nttZetasLayer01234 Int" \
@@ -3179,8 +3226,10 @@ hol_list() {
 # The tables s2n-bignum's aarch64 ML-DSA theorems assume, likewise:
 # `proofs/Rind/Aarch64/MlDsaRoutines.lean` checks rind's against them.
 {
+    echo "module"
     echo "-- Written by admin/prove from thirdparty/s2n-bignum: the tables s2n-bignum's"
     echo "-- aarch64 ML-DSA theorems assume. Do not edit."
+    echo "@[expose] public section"
     echo "namespace rind.aarch64.MlDsaTables"
     for row in \
         "arm/proofs/mldsa_ntt ntt_zetas_layer012345 nttZetasLayer012345 Int" \
@@ -3205,8 +3254,10 @@ if [[ $(hol_list thirdparty/s2n-bignum/x86/proofs/mldsa_ntt.ml mldsa_complete_qd
     exit 1
 fi
 {
+    echo "module"
     echo "-- Written by admin/prove from thirdparty/s2n-bignum: the tables s2n-bignum's"
     echo "-- AVX2 ML-DSA theorems assume. Do not edit."
+    echo "@[expose] public section"
     echo "namespace rind.x86_64.MlDsaTables"
     for row in \
         "x86/proofs/mldsa_ntt mldsa_complete_qdata completeQdata Int" \
@@ -3221,8 +3272,10 @@ fi
 # The constants x86_64's AVX2 NTTs and mulcache assume, which
 # `proofs/Rind/X86_64/MlKemRoutines.lean` checks rind's `Q_DATA` against.
 {
+    echo "module"
     echo "-- Written by admin/prove from thirdparty/s2n-bignum/x86/proofs: the table"
     echo "-- s2n-bignum's AVX2 ML-KEM theorems assume. Do not edit."
+    echo "@[expose] public section"
     echo "namespace rind.x86_64.MlKemTables"
     echo "/-- \`qdata_full\`, from \`x86/proofs/mlkem_ntt.ml\`. -/"
     echo "def qdataFull : List Int := [$(hol_list thirdparty/s2n-bignum/x86/proofs/mlkem_ntt.ml qdata_full)]"

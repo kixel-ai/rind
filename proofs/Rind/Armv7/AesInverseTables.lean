@@ -1,8 +1,10 @@
+module
 -- Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 -- SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
-import Rind.Aes
-import Rind.S2nGcm
+public import Rind.Aes
+public import Rind.S2nGcm
+@[expose] public section
 open rind.vale rind.s2n
 
 /-!

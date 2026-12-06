@@ -1,7 +1,9 @@
-import Rind.X86_64.AesCipher
-import Rind.X86_64.LinuxBuild
-import Rind.AesModesBytes
-import Rind.Bytes
+module
+public import Rind.X86_64.AesCipher
+public import Rind.X86_64.LinuxBuild
+public import Rind.AesModesBytes
+public import Rind.Bytes
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.vale rind.simd rind.modes
 
 /-!

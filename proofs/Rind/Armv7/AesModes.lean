@@ -1,8 +1,10 @@
-import Rind.Armv7.AesHw
-import Rind.Armv7.Dispatch
-import Rind.AesKw
-import Rind.AesModesBytes
-import Rind.Slice
+module
+public import Rind.Armv7.AesHw
+public import Rind.Armv7.Dispatch
+public import Rind.AesKw
+public import Rind.AesModesBytes
+public import Rind.Slice
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.vale rind.simd rind.modes
 
 /-!
