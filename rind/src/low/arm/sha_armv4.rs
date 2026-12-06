@@ -64,18 +64,53 @@ pub(crate) fn sha1_compress_blocks(state: &mut [u32; 5], blocks: &[u8]) {
     if blocks.is_empty() {
         return;
     }
-    let (data, num) = (blocks.as_ptr(), blocks.len() / 64);
-    if HaveCryptoExt::check().is_some() {
-        // SAFETY: `blocks` is `num` readable blocks, and the token proves the
-        // CPU has the SHA-1 instructions.
-        unsafe { asm_call!(unsafe extern "C" sha1_block_data_order_hw(state, data, num)) }
-    } else if HaveNeon::check().is_some() {
-        // SAFETY: `blocks` is `num` readable blocks, and the token proves the
-        // CPU has NEON.
-        unsafe { asm_call!(unsafe extern "C" sha1_block_data_order_neon(state, data, num)) }
+    if let Some(token) = HaveCryptoExt::check() {
+        // SAFETY: `blocks` is a whole number of blocks, at least one.
+        unsafe { sha1_compress_hw(token, state, blocks) }
+    } else if let Some(token) = HaveNeon::check() {
+        // SAFETY: As above.
+        unsafe { sha1_compress_neon(token, state, blocks) }
     } else {
-        // SAFETY: `blocks` is `num` readable blocks.
-        unsafe { asm_call!(unsafe extern "C" sha1_block_data_order_nohw(state, data, num)) }
+        // SAFETY: As above.
+        unsafe { sha1_compress_nohw(state, blocks) }
+    }
+}
+
+/// Compresses whole SHA-1 blocks with the crypto extension.
+///
+/// # Safety
+/// `blocks` must be a whole number of blocks, at least one.
+#[inline]
+unsafe fn sha1_compress_hw(_: HaveCryptoExt, state: &mut [u32; 5], blocks: &[u8]) {
+    // SAFETY: `blocks` is `len / 64` readable blocks, at least one, and the
+    // token proves the CPU has the SHA-1 instructions.
+    unsafe {
+        asm_call!(unsafe extern "C" sha1_block_data_order_hw(state, blocks.as_ptr(), blocks.len() / 64))
+    }
+}
+
+/// As [`sha1_compress_hw`], with the NEON routine.
+///
+/// # Safety
+/// `blocks` must be a whole number of blocks, at least one.
+#[inline]
+unsafe fn sha1_compress_neon(_: HaveNeon, state: &mut [u32; 5], blocks: &[u8]) {
+    // SAFETY: `blocks` is `len / 64` readable blocks, at least one, and the
+    // token proves the CPU has NEON.
+    unsafe {
+        asm_call!(unsafe extern "C" sha1_block_data_order_neon(state, blocks.as_ptr(), blocks.len() / 64))
+    }
+}
+
+/// As [`sha1_compress_hw`], with the integer routine.
+///
+/// # Safety
+/// `blocks` must be a whole number of blocks, at least one.
+#[inline]
+unsafe fn sha1_compress_nohw(state: &mut [u32; 5], blocks: &[u8]) {
+    // SAFETY: `blocks` is `len / 64` readable blocks, at least one.
+    unsafe {
+        asm_call!(unsafe extern "C" sha1_block_data_order_nohw(state, blocks.as_ptr(), blocks.len() / 64))
     }
 }
 
