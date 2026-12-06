@@ -761,6 +761,9 @@ class Axiom:
             if (a := app(c, "C_ARGUMENTS", 2)) is not None:
                 self.arguments(a[0], cenv)
             elif (x := read_of(c, "RSP")) is not None:
+                if x[0] != "V" or x not in vs or x in bound:
+                    self.fail(f"the core theorem's stack pointer `{show(c)}` is not a variable it binds")
+                bound.add(x)
                 cenv["stackpointer"] = x
             elif read_of(c, "RIP") is not None:
                 pass
