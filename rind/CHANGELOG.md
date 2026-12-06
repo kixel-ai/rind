@@ -7,6 +7,46 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0](https://github.com/kixel-ai/rind/compare/rind-v0.5.0...rind-v0.6.0) - 2026-12-06
+
+### Added
+
+- *(hpke)* [**breaking**] HPKE's post-quantum KEMs ([#1442](https://github.com/kixel-ai/rind/pull/1442))
+
+### Fixed
+
+- *(test)* run the secret-entry panic test only where panics unwind ([#1602](https://github.com/kixel-ai/rind/pull/1602))
+- *(kem)* wipe X-Wing decapsulation keys' trailing padding on 32-bit targets ([#1601](https://github.com/kixel-ai/rind/pull/1601))
+
+### Other
+
+- ECVRF, OPRF/VOPRF, and FROST are proven ([#1533](https://github.com/kixel-ai/rind/pull/1533))
+- *(slhdsa)* shape mid::slhdsa for Aeneas and translate it ([#1615](https://github.com/kixel-ai/rind/pull/1615))
+- x86_64 VAES AES-CTR and AES-CBC decrypt via pyca/verified-garbage ([#1439](https://github.com/kixel-ai/rind/pull/1439))
+- ML-KEM-512 and ML-KEM-1024 are proven ([#1569](https://github.com/kixel-ai/rind/pull/1569))
+- aws-lc's ChaCha20-Poly1305 seal and open are proven on aarch64 ([#1562](https://github.com/kixel-ai/rind/pull/1562))
+- *(slh-dsa)* run each parameter set's ACVP signing as its own test ([#1609](https://github.com/kixel-ai/rind/pull/1609))
+- armv7's crypto-extension AES and GHASH routines are constant-time ([#1564](https://github.com/kixel-ai/rind/pull/1564))
+- *(armv7)* verify scalar SHA-512 and Rust dispatch ([#1453](https://github.com/kixel-ai/rind/pull/1453))
+- X25519 and Ed25519 verification on AVX-IFMA without AVX-512 are proven ([#1305](https://github.com/kixel-ai/rind/pull/1305))
+- armv7's ChaCha20, ChaCha20-Poly1305, and XChaCha20-Poly1305 are proven ([#1570](https://github.com/kixel-ai/rind/pull/1570))
+- state rind's goal, simplify the README, and correct stale claims ([#1585](https://github.com/kixel-ai/rind/pull/1585))
+- The nightly coverage gate passes, and stops failing on drift alone ([#1168](https://github.com/kixel-ai/rind/pull/1168))
+- rind-digest, rind-aead, and rind-signature are on crates.io ([#1302](https://github.com/kixel-ai/rind/pull/1302))
+- Argon2id selects exactly the reference blocks RFC 9106 allows ([#1518](https://github.com/kixel-ai/rind/pull/1518))
+- armv7's x25519_NEON has a secret-independent trace proof ([#1517](https://github.com/kixel-ai/rind/pull/1517))
+- *(bench)* report desktop's efficiency-core gaps ([#1413](https://github.com/kixel-ai/rind/pull/1413))
+- cut redundant tests, duplicated test scaffolding, and unread CI machinery ([#1552](https://github.com/kixel-ai/rind/pull/1552))
+- ML-DSA-44, ML-DSA-65, and ML-DSA-87 are proven ([#1521](https://github.com/kixel-ai/rind/pull/1521))
+- *(armv7)* compose ChaCha20-Poly1305 seal and open proofs ([#1451](https://github.com/kixel-ai/rind/pull/1451))
+- Constant-time RSA private-key loading and one-shot IFMA verify glue ([#1437](https://github.com/kixel-ai/rind/pull/1437))
+- ML-KEM-768's construction is proven ([#1299](https://github.com/kixel-ai/rind/pull/1299))
+- ML-KEM-1024's eight-way AVX-512 sampler is proven ([#1194](https://github.com/kixel-ai/rind/pull/1194))
+- armv7's crypto-extension AES and GHASH are proven ([#1294](https://github.com/kixel-ai/rind/pull/1294))
+- PKCS#8, SEC 1, PKCS#1, and SPKI key loading are proven ([#1357](https://github.com/kixel-ai/rind/pull/1357))
+- Prove the public SHA-256 digest dispatch on armv7 ([#1535](https://github.com/kixel-ai/rind/pull/1535))
+- bsaes's eight-block cipher is proven on armv7 ([#1537](https://github.com/kixel-ai/rind/pull/1537))
+
 ## [0.5.0](https://github.com/kixel-ai/rind/compare/rind-v0.4.0...rind-v0.5.0) - 2026-12-04
 
 x86_64 macOS builds are no longer tested. CI tests macOS on Apple silicon.

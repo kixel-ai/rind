@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.24.0](https://github.com/kixel-ai/rind/compare/rind-rustls-v0.23.5...rind-rustls-v0.24.0) - 2026-12-06
+
+### Added
+
+- *(hpke)* [**breaking**] HPKE's post-quantum KEMs ([#1442](https://github.com/kixel-ai/rind/pull/1442))
+
+### Fixed
+
+- *(rind-rustls)* import SignatureScheme only where wasm builds use it ([#1600](https://github.com/kixel-ai/rind/pull/1600))
+
+### Other
+
+- cut redundant tests, duplicated test scaffolding, and unread CI machinery ([#1552](https://github.com/kixel-ai/rind/pull/1552))
+
 ## [0.23.5](https://github.com/kixel-ai/rind/compare/rind-rustls-v0.23.4...rind-rustls-v0.23.5) - 2026-12-04
 
 ### Added

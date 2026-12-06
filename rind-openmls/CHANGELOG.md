@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0](https://github.com/kixel-ai/rind/compare/rind-openmls-v0.6.1...rind-openmls-v0.7.0) - 2026-12-06
+
+### Added
+
+- *(hpke)* [**breaking**] HPKE's post-quantum KEMs ([#1442](https://github.com/kixel-ai/rind/pull/1442))
+
 ## [0.6.1](https://github.com/kixel-ai/rind/compare/rind-openmls-v0.6.0...rind-openmls-v0.6.1) - 2026-12-04
 
 ### Added

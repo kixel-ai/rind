@@ -5012,7 +5012,7 @@ dependencies = [
 
 [[package]]
 name = "rind"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "aes 0.9.4",
  "aes-gcm 0.11.1",
@@ -5100,7 +5100,7 @@ dependencies = [
 
 [[package]]
 name = "rind-aead"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "aead 0.6.1",
  "aes-gcm 0.11.1",
@@ -5111,7 +5111,7 @@ dependencies = [
 
 [[package]]
 name = "rind-aws-lc-rs"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "aws-lc-rs",
  "crabgrind 0.4.0",
@@ -5211,7 +5211,7 @@ dependencies = [
 
 [[package]]
 name = "rind-digest"
-version = "0.11.0"
+version = "0.11.1"
 dependencies = [
  "crabgrind 0.4.0",
  "digest 0.11.3",
@@ -5223,7 +5223,7 @@ dependencies = [
 
 [[package]]
 name = "rind-dimpl"
-version = "0.9.5"
+version = "0.9.6"
 dependencies = [
  "aws-lc-rs",
  "crabgrind 0.4.0",
@@ -5330,7 +5330,7 @@ dependencies = [
 
 [[package]]
 name = "rind-jsonwebtoken"
-version = "12.0.1"
+version = "12.0.2"
 dependencies = [
  "aws-lc-rs",
  "crabgrind 0.4.0",
@@ -5354,7 +5354,7 @@ dependencies = [
 
 [[package]]
 name = "rind-object-store"
-version = "0.14.5"
+version = "0.14.6"
 dependencies = [
  "async-trait",
  "aws-lc-rs",
@@ -5368,7 +5368,7 @@ dependencies = [
 
 [[package]]
 name = "rind-openmls"
-version = "0.6.1"
+version = "0.7.0"
 dependencies = [
  "crabgrind 0.4.0",
  "openmls",
@@ -5382,7 +5382,7 @@ dependencies = [
 
 [[package]]
 name = "rind-openssl"
-version = "3.0.0"
+version = "4.0.0"
 dependencies = [
  "crabgrind 0.4.0",
  "openssl-sys",
@@ -5393,7 +5393,7 @@ dependencies = [
 
 [[package]]
 name = "rind-python"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "pyo3",
  "rind",
@@ -5402,7 +5402,7 @@ dependencies = [
 
 [[package]]
 name = "rind-rand-core"
-version = "0.10.2"
+version = "0.10.3"
 dependencies = [
  "p256 0.14.0",
  "rand_core 0.10.1",
@@ -5411,7 +5411,7 @@ dependencies = [
 
 [[package]]
 name = "rind-rcgen"
-version = "0.14.5"
+version = "0.14.6"
 dependencies = [
  "base64ct",
  "crabgrind 0.4.0",
@@ -5426,7 +5426,7 @@ dependencies = [
 
 [[package]]
 name = "rind-ring"
-version = "0.17.5"
+version = "0.17.6"
 dependencies = [
  "aws-lc-rs",
  "crabgrind 0.4.0",
@@ -5443,7 +5443,7 @@ dependencies = [
 
 [[package]]
 name = "rind-rustls"
-version = "0.23.5"
+version = "0.24.0"
 dependencies = [
  "crabgrind 0.4.0",
  "env_logger",
@@ -5464,7 +5464,7 @@ dependencies = [
 
 [[package]]
 name = "rind-signature"
-version = "3.0.0"
+version = "3.0.1"
 dependencies = [
  "crabgrind 0.4.0",
  "crypto-common 0.2.2",
@@ -5485,7 +5485,7 @@ dependencies = [
 
 [[package]]
 name = "rind-str0m"
-version = "0.26.0"
+version = "0.26.1"
 dependencies = [
  "crabgrind 0.4.0",
  "dimpl",
