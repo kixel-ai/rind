@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
-//! Poly1305 on HACL*'s verified streaming `Hacl_MAC_Poly1305`, as
-//! libcrux-poly1305 ships it, on 32-bit targets, as armv7 runs it without
-//! NEON. Its 26-bit limbs take 32-bit multiplies, and it takes at most
-//! `u32::MAX` bytes, which a 32-bit address space cannot exceed. 64-bit
+//! Poly1305 on HACL*'s verified streaming `Hacl_MAC_Poly1305`, rind's copy
+//! in `mac_poly1305`, on 32-bit targets, as armv7 runs it without NEON. Its
+//! 26-bit limbs take 32-bit multiplies, and it takes at most `u32::MAX`
+//! bytes, which a 32-bit address space cannot exceed. 64-bit
 //! targets run rind's 64-bit limbs in `generic::poly1305` instead, as x86_64
 //! does without SSE4.1, since AEAD messages there can be longer.
 
@@ -11,9 +11,9 @@
 pub(crate) use Hacl as Poly1305;
 #[cfg(any(target_pointer_width = "32", test))]
 use libcrux_hacl_rs::streaming_types::error_code;
-#[cfg(any(target_pointer_width = "32", test))]
-use libcrux_poly1305::hacl::mac_poly1305::{self, state_t};
 
+#[cfg(any(target_pointer_width = "32", test))]
+use super::mac_poly1305::{self, state_t};
 #[cfg(all(rind_backend = "portable", target_pointer_width = "64"))]
 pub(crate) use crate::low::generic::poly1305::Poly1305;
 
@@ -40,7 +40,10 @@ impl Hacl {
         // most 46 bytes of padding and lengths.
         let len = u32::try_from(bytes.len()).expect("Poly1305 input fits 32 bits");
         let result = mac_poly1305::update(&mut self.0, bytes, len);
-        assert!(result == error_code::Success, "Poly1305 input fits 32 bits");
+        assert!(
+            matches!(result, error_code::Success),
+            "Poly1305 input fits 32 bits"
+        );
     }
 
     pub(crate) fn finish(self) -> [u8; 16] {
@@ -69,9 +72,9 @@ mod tests {
         let msg: Vec<u8> = (0..1100u32)
             .map(|i| (i.wrapping_mul(0x9e3779b9) >> 24) as u8)
             .collect();
-        for (key, msg) in [(key, msg), ([0xff; 32], vec![0xff; 1100])] {
-            ct::secret_slice(&key);
-            ct::secret_slice(&msg);
+        for (mut key, mut msg) in [(key, msg), ([0xff; 32], vec![0xff; 1100])] {
+            ct::secret_slice(&mut key);
+            ct::secret_slice(&mut msg);
             for len in (0..=200).chain([255, 256, 257, 1023, 1024, 1025, 1100]) {
                 let msg = &msg[..len];
                 let mut want = Poly1305::new(&key);

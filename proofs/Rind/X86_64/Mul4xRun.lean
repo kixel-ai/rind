@@ -1,5 +1,7 @@
-import RindIsa.X86_64.Mul4x
-import Rind.X86_64.Mul4xModel
+module
+public import RindIsa.X86_64.Mul4x
+public import Rind.X86_64.Mul4xModel
+@[expose] public section
 
 /-! # Running bn_mul4x_mont's blocks
 

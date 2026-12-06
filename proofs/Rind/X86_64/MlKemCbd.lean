@@ -1,5 +1,8 @@
-import Rind.X86_64.MlKemCoding
-import Rind.X86_64.Sha3
+module
+public import Rind.X86_64.MlKemCoding
+public import Rind.X86_64.Sha3
+import all Aeneas.Std.Core.Fmt -- Unfold Result.unwrap.mut on .Ok in unwrap_mut_spec.
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.mlkem
 
 /-!
@@ -20,8 +23,9 @@ namespace rind.x86_64
 namespace MlKemCbd
 
 open MlKemCoding
+open low.generic.mlkem (MlkemPoly)
 
-abbrev Poly := Std.Array I16 256#usize
+abbrev Poly := MlkemPoly
 
 /-- FIPS 203's `SamplePolyCBD_2(PRF_2(σ, N))`. -/
 def cbd2 (sigma : Std.Array U8 32#usize) (N : ℕ) : Polynomial :=

@@ -17,7 +17,7 @@ Decided 2026-12-01 by the maintainer (the cross-repo release model, [kixel-ai/qu
 - ✅ Keep slow signal-only work out of the release checks: miri, mutants, fuzz, coverage's measurement, benches, the AVX-512 and other SDE tiers (`x86-cpu`), the long proofs, and long measurements. `prove` runs in them only through Quest's task cache, so unchanged proofs are cache hits.
 - ✅ No emulation in the release checks. armv6, armv7 and Android's arm, armv7 and aarch64 test binaries move to a Raspberry Pi 5 `public-aarch32` class ([aarch32-pi](/quest/m0/release-checks/aarch32-pi.md)). s390x, the big-endian leg, moves to IBM's free actionspz runners ([s390x-ibm](/quest/m0/release-checks/s390x-ibm.md)). The powerpc, powerpc64, riscv64, riscv64-musl and loongarch64 qemu legs leave the release checks for batch or weekly signal, since s390x covers big-endian and i686 and armv7 cover 32-bit.
 - ✅ `i686-windows` runs on the self-hosted Windows class with `mbx` caching (kixel-ai/dotfiles' `quest/m0/runner-classes/windows.md`), or is cut to a fast subset.
-- ✅ x86_64 macOS leaves CI ([drop-x86-macos](/quest/m0/release-checks/drop-x86-macos.md)).
+- ✅ x86_64 macOS leaves CI.
 
 Measured job times: median and maximum minutes over successful scheduled runs on `main`, 2026-11-24 to 2026-12-01, from `gh api .../actions/runs/<id>/jobs`. These are today's runners, all GitHub-hosted. Each leg's plan:
 
@@ -53,7 +53,8 @@ Measured job times: median and maximum minutes over successful scheduled runs on
 | `wasm` (build) | ubuntu-latest | 13 / 19 | wasmtime and Node, not CPU emulation | `public` |
 | `portable` (build) | ubuntu-latest | 12 / 18 | no | `public` |
 | `android (x86_64-linux-android)` (build) | ubuntu-latest | 10 to 11 / 11 | `cross` image | native on `public` x86_64 |
-| `dart-android`, `dart` rows (build) | various | 1 to 8 | no | `public` or hosted per OS; `dart (macos-15-intel)` dropped |
+| `dart-android` (build) | ubuntu-latest | 1 to 8 | Android emulator, its armv7 APK under ARM translation | signal until a native replacement exists |
+| `dart` rows (build) | various | 1 to 8 | no | `public` or hosted per OS; `dart (macos-15-intel)` dropped |
 | `tsan` (sanitizers) | ubuntu-latest | 6 / 7 | no | `public` |
 | `openmls` (build) | ubuntu-latest | 6 / 7 | no | interop, signal |
 | `python` wheels and sdist | various | 2 to 6 / 10 | armv7 wheel's tests under qemu-user | `public`; the armv7 wheel's test on `public-aarch32`; `x86_64-apple-darwin` dropped |
@@ -72,7 +73,7 @@ Today the release checks' critical path is `i686-windows` at about two hours. Af
 
 ## Waiting
 
-- kixel-ai/dotfiles: the self-hosted Windows class takes rind's release-candidate legs ([quest/m0/runner-classes/windows.md](https://github.com/kixel-ai/dotfiles/blob/main/quest/m0/runner-classes/windows.md)), and its group admits `release-checks.yml` on rind's release-candidate ref; check that `windows.md` is deleted from dotfiles' `main` and that a dispatched `runs-on: [self-hosted, public-windows]` job on that ref starts.
+- kixel-ai/dotfiles: the self-hosted Windows class takes rind's release-candidate legs ([quest/m0/runner-classes/windows.md](https://github.com/kixel-ai/dotfiles/blob/main/quest/m0/runner-classes/windows.md)), and its group admits `release-checks.yml` (at `@main`, `@stable`, and `@rustcrypto-prev`) on `stable`'s merge queue (`quest-queue/stable/`), `rustcrypto-prev`'s queue, and authorized `workflow_dispatch` runs on `main`, `stable`, or `rustcrypto-prev` for an authorized SHA; check that `windows.md` is deleted from dotfiles' `main` and that a `runs-on: [self-hosted, public-windows]` job starts via an authorized `workflow_dispatch` on `main` or `stable` (or a `stable` queue-triggered run).
 
 ## Required
 
@@ -82,5 +83,4 @@ Today the release checks' critical path is `i686-windows` at about two hours. Af
 
 - [aarch32-pi](/quest/m0/release-checks/aarch32-pi.md) - the armv6, armv7 and Android ARM legs' native runner
 - [s390x-ibm](/quest/m0/release-checks/s390x-ibm.md) - the big-endian leg's native runner
-- [drop-x86-macos](/quest/m0/release-checks/drop-x86-macos.md) - removes the x86_64 macOS legs from the table
 - [queue-warm-target](/quest/m0/queue-warm-target.md) - `mbx` in the queue's builds
