@@ -29,7 +29,9 @@ contract allows: the routine may read `blocks` and the table and read and
 write `state` and the 16 bytes below the stack pointer it saves its frame to, which
 overlap none of the others; `blocks` is a whole number of blocks, at least
 one and, as a slice, fewer than 2^64; and the ABI keeps the stack pointer
-16-byte aligned. The binding checks those arguments against the Rust call.
+16-byte aligned. `admin/prove` checks the registers and slices the binding
+names against the Rust call; the binding assumes the regions, alignment, and
+table contents, which Rust's borrows, the ABI, and the byte check supply.
 
 `S2nSha256` proves s2n-bignum's spec FIPS 180-4's, as `Rind.HashSpec` states
 it, so the dispatch meets `Compresses` wherever the CPU has the extension.

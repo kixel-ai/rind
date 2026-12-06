@@ -39,6 +39,14 @@ theorem unrelatedConstantTime :
     fun _ _ _ _ _ _ impossible => impossible.elim,
     sha256_block_data_order_hw_correct.2.2⟩
 
+/-- A public relation no pair of states meets makes any program constant time. -/
+theorem vacuousPublic :
+    (∀ s, Pre s → ∃ t s', Exec Rind.AArch64.isa prog s t s' ∧ Post s s') ∧
+      ConstantTime Rind.AArch64.isa Pre (fun _ _ => False) prog ∧ ∃ s, Pre s :=
+  ⟨sha256_block_data_order_hw_correct.1,
+    fun _ _ _ _ _ _ _ _ impossible => impossible.elim,
+    sha256_block_data_order_hw_correct.2.2⟩
+
 #assembly_axiom "../.tmp/prove/assembly-axioms/loose-frame.lean"
   "Rind.Aarch64.Sha256HwBinding" "rejected"
   "rind::low::aarch64::sha256::sha256_block_data_order_hw"
@@ -79,4 +87,10 @@ theorem unrelatedConstantTime :
   "Rind.Aarch64.Sha256HwBinding" "rejected"
   "rind::low::aarch64::sha256::sha256_block_data_order_hw"
   unrelatedConstantTime rind.aarch64.sha256hw.wrapperCall state
+  (rind.aarch64.sha256hw.binding .x0 .x1 .x2 64)
+
+#assembly_axiom "../.tmp/prove/assembly-axioms/vacuous-public.lean"
+  "Rind.Aarch64.Sha256HwBinding" "rejected"
+  "rind::low::aarch64::sha256::sha256_block_data_order_hw"
+  vacuousPublic rind.aarch64.sha256hw.wrapperCall state
   (rind.aarch64.sha256hw.binding .x0 .x1 .x2 64)

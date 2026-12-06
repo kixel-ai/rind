@@ -19,12 +19,14 @@ The rind functions the x86_64 translation leaves opaque, beside those
 `Rind.X86_64.GatherModel` and `Rind.X86_64.Sha256x8Model` model, and the
 eight-way Keccak-f's `set_row`, SLH-DSA's four-way SHAKE256's pointer
 operations, and the eight-way ML-KEM sampler's `load`, `store`, and
-`store_low`, which this file models by hand, quoting their Rust. No proof
+`store_low`, and the RSA wrappers `mont.mul4x` and `mont.sqr8x` around the
+opaque assembly calls, which this file models by hand, quoting their Rust. No proof
 assumes anything about them beyond what
 `Rind.X86_64.S2nBignum`, `Rind.X86_64.AwsLc`, `Rind.X86_64.ValeAesGcm`,
 `Rind.X86_64.VgRsa`, `Rind.X86_64.VgChaCha20`, and `Rind.X86_64.RsaMont`'s
 `nohw_spec` state for s2n-bignum's, aws-lc's, Vale's, and
-pyca/verified-garbage's routines, what
+pyca/verified-garbage's routines, what the axioms in `Rind.X86_64.Generated`
+state for the RSA calls, what
 `Rind.X86_64.CtEqual` states for the constant-time compares, and what each theorem
 takes as a hypothesis.
 -/

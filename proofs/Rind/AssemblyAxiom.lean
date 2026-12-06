@@ -25,13 +25,22 @@ structure Read where
   expected : α
   wrapper : α
 
+/-- One part of the entry state that the constant-time claim may treat as public. -/
+structure Public where
+  α : Type
+  observe : α
+
 /-- Machine conditions discharged by the ABI, along with the observations and
-length conditions that tie an invocation to the wrapper's arguments. -/
+length conditions that tie an invocation to the wrapper's arguments. `pub`
+lists, in order, the parts of the entry state the constant-time theorem's
+public relation must equate, and nothing else: the wrapper's pointers, widths,
+stack pointer, and static addresses, never the values behind them. -/
 structure Binding where
   entry : List Prop
   frame : List Prop
   reads : List Read
   premises : List Prop
+  pub : List Public
 
 private meta def app (e : Expr) (head : Name) (arity : Nat) : MetaM (Array Expr) := do
   unless e.isAppOfArity head arity do
@@ -101,6 +110,21 @@ private meta def translate (states : Array Expr) (reads : List (Expr × Expr))
     throwError "machine conditions missing from the proof: {remaining}"
   return result.reverse
 
+/-- The public relation a binding names: each listed observation of the entry
+state `s` is equal in both states. -/
+private meta def publicRelation (s : Expr) (observations : List Expr) : MetaM Expr := do
+  let stateType ← inferType s
+  withLocalDeclD `s₂ stateType fun s₂ => do
+    let mut equalities := #[]
+    for observation in observations do
+      if observation.hasAnyFVar (· != s.fvarId!) then
+        throwError "public observation {observation} depends on more than the entry state"
+      equalities := equalities.push (← mkEq observation (observation.replaceFVar s s₂))
+    let body ← match equalities.back? with
+      | none => pure (mkConst ``True)
+      | some last => equalities.pop.foldrM (fun p q => mkAppM ``And #[p, q]) last
+    mkLambdaFVars #[s, s₂] body
+
 /-- Read the same registry as `rind-asm`, keyed by the callee's full Rust path. -/
 private meta def registeredProgram (path : String) : MetaM (Expr × Expr) := do
   let mut matching := []
@@ -142,7 +166,7 @@ private meta def proposition (source call outputName : Name) (path : String) (bi
         let expected := mkAppN (mkConst ``VG.Exec) #[isa, program, s, trace, s']
         unless ← same execution expected do
           throwError "{source} proves a different machine execution than the byte-checked program for {path}"
-        let #[ctIsa, ctPre, _, ctProgram] ← app constantTime ``VG.ConstantTime 4
+        let #[ctIsa, ctPre, ctPub, ctProgram] ← app constantTime ``VG.ConstantTime 4
           | throwError "expected a constant-time proof for {source}"
         unless (← same ctIsa isa) && (← same ctPre precondition) && (← same ctProgram program) do
           throwError "{source}'s constant-time claim uses a different machine execution or precondition"
@@ -158,8 +182,18 @@ private meta def proposition (source call outputName : Name) (path : String) (bi
           withLocalDeclD `r resultType fun r => do
             let mapping ← withTransparency .default <| whnf
               (mkAppN binding (args ++ #[s, s', r]))
-            let #[entry, frame, reads, premises] ← app mapping ``Binding.mk 4
+            let #[entry, frame, reads, premises, pub] ← app mapping ``Binding.mk 5
               | throwError "expected a wrapper binding"
+            let observations ← (← elems pub).mapM fun observation => do
+              let observation ← withTransparency .default <| whnf observation
+              let #[_, value] ← app observation ``Public.mk 2 | throwError "expected a public observation"
+              -- Registers come from operand records over the wrapper's
+              -- arguments. Reduce them to the entry state alone.
+              withTransparency .default <| Meta.reduce (← zetaReduce value)
+            -- A relation that equates less, or more, than the binding's
+            -- observations would weaken the constant-time claim.
+            unless ← same ctPub (← publicRelation s observations) do
+              throwError "{source}'s constant-time claim uses a different public relation than the binding"
             let reads ← (← elems reads).mapM fun read => do
               let read ← withTransparency .default <| whnf read
               let #[_, machine, expected, wrapper] ← app read ``Read.mk 4 | throwError "expected a read binding"
