@@ -1,7 +1,9 @@
-import VerifiedGarbage.Impl.AesGcm.AArch64.Fn
-import VerifiedGarbage.Impl.ChaCha20Poly1305.AArch64.SealGather
-import VerifiedGarbage.Impl.Gcm.AArch64.Fn
-import VerifiedGarbage.TCB.AArch64.Target
+module
+public import VerifiedGarbage.Impl.AesGcm.AArch64.Fn
+public import VerifiedGarbage.Impl.ChaCha20Poly1305.AArch64.SealGather
+public import VerifiedGarbage.Impl.Gcm.AArch64.Fn
+public import VerifiedGarbage.TCB.AArch64.Target
+@[expose] public section
 
 /-!
 # The code of VG's routines that rind states leakage axioms about
@@ -21,13 +23,13 @@ open VG VG.Impl
 `GcmImpl.calls` builds it: the AESE counter mode, its out-of-place form, the
 AESE key expansion, and the PMULL `vg_ghash_aes`, without the interleaved
 loops. -/
-private def aesGcmCalls : AesGcm.AArch64.Calls :=
+def aesGcmCalls : AesGcm.AArch64.Calls :=
   ⟨Aes.AArch64.Ctr32.aese, Aes.AArch64.Ctr32.aeseTo,
    ⟨"vg_aes_expand_key_scratch_aes", Aes.AArch64.Aese.expandKey⟩,
    ⟨"vg_ghash_aes", Gcm.AArch64.Pmull.ghash⟩, true, false, "_aes"⟩
 
 /-- `GhashWithImpl.aes`'s code, the `vg_ghash_with_powers` the variant calls. -/
-private def ghashWithPowers : AesGcm.AArch64.Fn :=
+def ghashWithPowers : AesGcm.AArch64.Fn :=
   ⟨"vg_ghash_with_powers_aes", Gcm.AArch64.Pmull.ghashW⟩
 
 /-- `Artifacts/AesGcm/AArch64.lean`'s `withPowersArtifacts` seal at the `aes`

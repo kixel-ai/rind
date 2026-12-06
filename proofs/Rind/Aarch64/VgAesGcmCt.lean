@@ -1,6 +1,8 @@
-import Cosim.Progs
-import VerifiedGarbage.Spec.Gcm.Powers8
-import VerifiedGarbage.TCB.AArch64.Target
+module
+public import Cosim.Progs
+public import VerifiedGarbage.Spec.Gcm.Powers8
+public import VerifiedGarbage.TCB.AArch64.Target
+@[expose] public section
 
 /-!
 # The leakage of VG's AES-GCM on aarch64 cores without SHA-3

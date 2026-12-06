@@ -1,5 +1,7 @@
+module
 -- SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
-import Rind.Argon2.Caller
+public import Rind.Argon2.Caller
+@[expose] public section
 
 /-! The Argon2id index and prefix theorems use only Lean's standard axioms. -/
 
