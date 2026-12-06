@@ -15,9 +15,12 @@ runs without AVX2, keep a polynomial in the NTT domain in FIPS 203's order.
 * `mlkem_mulcache_compute_spec`: entry `i` of the mulcache is coefficient
   `2 * i + 1` times the root `MultiplyNTTs` multiplies pair `i` by
   (`CacheHolds`).
-* `mlkem_basemul_k3_spec`: the scalar product of three pairs, `MultiplyNTTs`
-  summed, times `2 ^ -16`, each first factor's coefficients at most `2 ^ 12`
-  in magnitude and each second factor's mulcache beside it.
+* `mlkem_basemul_k2_spec`, `mlkem_basemul_k3_spec`, `mlkem_basemul_k4_spec`:
+  the scalar product of two, three, or four pairs, `MultiplyNTTs` summed,
+  times `2 ^ -16`, each first factor's coefficients at most `2 ^ 12` in
+  magnitude and each second factor's mulcache beside it. One loop runs all
+  three (`basemul_loop_spec`): each of its two sums, of at most eight
+  products below `2 ^ 27` in magnitude, stays inside `i32`.
 -/
 
 namespace rind.x86_64.MlKemPortable
@@ -133,26 +136,26 @@ theorem term_bound (x y : I16) (hx : |x.val| ≤ 4096) : |x.val * y.val| ≤ 134
   rw [abs_mul]
   exact mul_le_mul hx (abs_le.mpr ⟨hy.1, by omega⟩) (abs_nonneg _) (by norm_num)
 
-theorem basemul_inner_spec {K : Usize} (hK : K.val ≤ 3) (a b : Std.Array MlkemPoly K)
+theorem basemul_inner_spec {K : Usize} (hK : K.val ≤ 4) (a b : Std.Array MlkemPoly K)
     (bt : Std.Array MlkemMulCache K) (ha : ∀ k < K.val, ∀ p < 256, |((a.val[k]!).val[p]!).val| ≤ 4096)
     (iu : Usize) (i : ℕ) (hi : iu.val = i) (hi128 : i < 128)
     (iter : core.ops.range.Range Usize) (t0 t1 : I32) (he : iter.end = K) (hs : iter.start.val = 0)
     (h0 : t0.val = 0) (h1 : t1.val = 0) :
     basemul_loop0_loop0 iter a b bt iu t0 t1 ⦃ res =>
-      |res.1.val| ≤ 805306368 ∧ |res.2.val| ≤ 805306368 ∧
+      |res.1.val| ≤ 1073741824 ∧ |res.2.val| ≤ 1073741824 ∧
       res.1.val = ∑ k ∈ Finset.range K.val, termE a b bt i k ∧
         res.2.val = ∑ k ∈ Finset.range K.val, termO a b i k ⦄ := by
   unfold basemul_loop0_loop0
-  apply range_loop' K.val (fun k (s : I32 × I32) => k ≤ 3 ∧
+  apply range_loop' K.val (fun k (s : I32 × I32) => k ≤ 4 ∧
       |s.1.val| ≤ (k : ℤ) * 268435456 ∧ |s.2.val| ≤ (k : ℤ) * 268435456 ∧
       s.1.val = ∑ k' ∈ Finset.range k, termE a b bt i k' ∧ s.2.val = ∑ k' ∈ Finset.range k, termO a b i k')
-    (fun res => |res.1.val| ≤ 805306368 ∧ |res.2.val| ≤ 805306368 ∧
+    (fun res => |res.1.val| ≤ 1073741824 ∧ |res.2.val| ≤ 1073741824 ∧
         res.1.val = ∑ k ∈ Finset.range K.val, termE a b bt i k ∧
         res.2.val = ∑ k ∈ Finset.range K.val, termO a b i k)
     (fun (iter1, t01, t11) => basemul_loop0_loop0.body a b bt iu iter1 t01 t11) ?_
     iter (t0, t1) (by rw [he]) (by omega)
     ⟨by omega, by rw [hs]; simp [h0], by rw [hs]; simp [h1], by rw [hs]; simpa using h0, by rw [hs]; simpa using h1⟩
-  rintro it ⟨u0, u1⟩ he' hle ⟨hk3, hb0, hb1, hu0, hu1⟩
+  rintro it ⟨u0, u1⟩ he' hle ⟨hk4, hb0, hb1, hu0, hu1⟩
   simp only at hu0 hu1 hb0 hb1
   unfold basemul_loop0_loop0.body
   step as ⟨o', it1, ho, he1⟩
@@ -184,7 +187,7 @@ theorem basemul_inner_spec {K : Usize} (hK : K.val ≤ 3) (a b : Std.Array Mlkem
     have m4 := abs_le.mp (term_bound i4 i5 hA1)
     have hb0' := abs_le.mp hb0
     have hb1' := abs_le.mp hb1
-    have hk2 : (k : ℤ) ≤ 2 := by omega
+    have hk3 : (k : ℤ) ≤ 3 := by omega
     have v10 : i10.val = i4.val * i8.val := by
       rw [i10_post, core.num.I32.wrapping_mul_val_eq, va1, vc]; exact bmod32_eq (by omega) (by omega)
     have v12 : i12.val = i2.val * i5.val := by
@@ -214,30 +217,26 @@ theorem basemul_inner_spec {K : Usize} (hK : K.val ≤ 3) (a b : Std.Array Mlkem
     simp only [WP.spec_ok]
     have : it.start.val = K.val := by omega
     rw [this] at hu0 hu1 hb0 hb1
-    have hK' : (K.val : ℤ) ≤ 3 := by omega
+    have hK' : (K.val : ℤ) ≤ 4 := by omega
     exact ⟨le_trans hb0 (by nlinarith), le_trans hb1 (by nlinarith), hu0, hu1⟩
 
-/-- Three polynomials' NTT products, summed. -/
-def sum3 (X Y : ℕ → Polynomial) : Polynomial :=
-  MultiplyNTTs (X 0) (Y 0) + MultiplyNTTs (X 1) (Y 1) + MultiplyNTTs (X 2) (Y 2)
+/-- Coefficient `p` of the first `K` pairs' NTT products, summed. -/
+def sumAt (K : ℕ) (X Y : ℕ → Polynomial) (p : ℕ) : Zq :=
+  ∑ k ∈ Finset.range K, (MultiplyNTTs (X k) (Y k))[p]!
 
-theorem sum3_get (X Y : ℕ → Polynomial) (p : ℕ) (hp : p < 256) :
-    (sum3 X Y)[p]! = (MultiplyNTTs (X 0) (Y 0))[p]! + (MultiplyNTTs (X 1) (Y 1))[p]! +
-      (MultiplyNTTs (X 2) (Y 2))[p]! := by
-  rw [sum3, MlKemRoutines.add_get _ _ _ hp, MlKemRoutines.add_get _ _ _ hp]
-
-theorem basemul_loop_spec (a b : Std.Array MlkemPoly 3#usize) (bt : Std.Array MlkemMulCache 3#usize)
-    (X Y : ℕ → Polynomial) (ha : ∀ k < 3, ∀ p < 256, |((a.val[k]!).val[p]!).val| ≤ 4096)
-    (hX : ∀ k < 3, ∀ p < 256, ((((a.val[k]!).val[p]!).val : ℤ) : Zq) = (X k)[p]!)
-    (hY : ∀ k < 3, ∀ p < 256, ((((b.val[k]!).val[p]!).val : ℤ) : Zq) = (Y k)[p]!)
-    (hT : ∀ k < 3, CacheHolds (bt.val[k]!).val (Y k))
+theorem basemul_loop_spec {K : Usize} (hK : K.val ≤ 4) (a b : Std.Array MlkemPoly K)
+    (bt : Std.Array MlkemMulCache K)
+    (X Y : ℕ → Polynomial) (ha : ∀ k < K.val, ∀ p < 256, |((a.val[k]!).val[p]!).val| ≤ 4096)
+    (hX : ∀ k < K.val, ∀ p < 256, ((((a.val[k]!).val[p]!).val : ℤ) : Zq) = (X k)[p]!)
+    (hY : ∀ k < K.val, ∀ p < 256, ((((b.val[k]!).val[p]!).val : ℤ) : Zq) = (Y k)[p]!)
+    (hT : ∀ k < K.val, CacheHolds (bt.val[k]!).val (Y k))
     (iter : core.ops.range.Range Usize) (r : MlkemPoly) (he : iter.end.val = 128) (hs : iter.start.val = 0) :
     basemul_loop0 iter r a b bt ⦃ r' =>
-      ∀ p < 256, (2 : Zq) ^ 16 * (((r'.val[p]!).val : ℤ) : Zq) = (sum3 X Y)[p]! ⦄ := by
+      ∀ p < 256, (2 : Zq) ^ 16 * (((r'.val[p]!).val : ℤ) : Zq) = sumAt K.val X Y p ⦄ := by
   unfold basemul_loop0
   apply range_loop' 128 (fun i (r : MlkemPoly) =>
-      ∀ q < 2 * i, (2 : Zq) ^ 16 * (((r.val[q]!).val : ℤ) : Zq) = (sum3 X Y)[q]!)
-    (fun r' => ∀ p < 256, (2 : Zq) ^ 16 * (((r'.val[p]!).val : ℤ) : Zq) = (sum3 X Y)[p]!)
+      ∀ q < 2 * i, (2 : Zq) ^ 16 * (((r.val[q]!).val : ℤ) : Zq) = sumAt K.val X Y q)
+    (fun r' => ∀ p < 256, (2 : Zq) ^ 16 * (((r'.val[p]!).val : ℤ) : Zq) = sumAt K.val X Y p)
     (fun (iter1, r1) => basemul_loop0.body a b bt iter1 r1) ?_
     iter r he (by omega) (by rw [hs]; intro q hq; omega)
   intro it r he hle hinv
@@ -247,8 +246,8 @@ theorem basemul_loop_spec (a b : Std.Array MlkemPoly 3#usize) (bt : Std.Array Ml
   · obtain ⟨rfl, hst⟩ := ho
     simp only
     set i := it.start.val with hidef
-    step with basemul_inner_spec (K := 3#usize) (by simp) a b bt ha it.start i rfl (by omega)
-      { start := 0#usize, «end» := 3#usize } 0#i32 0#i32 rfl (by simp) (by simp) (by simp)
+    step with basemul_inner_spec (K := K) hK a b bt ha it.start i rfl (by omega)
+      { start := 0#usize, «end» := K } 0#i32 0#i32 rfl (by simp) (by simp) (by simp)
       as ⟨t0, t1, hb0, hb1, ht0, ht1⟩
     step with montgomery_reduce_spec' t0 (le_trans hb0 (by norm_num)) as ⟨m0, _, hm0⟩
     step as ⟨i2, hi2⟩
@@ -258,29 +257,25 @@ theorem basemul_loop_spec (a b : Std.Array MlkemPoly 3#usize) (bt : Std.Array Ml
     step as ⟨a2, ha2⟩
     have h16 : (2 : Zq) ^ 16 = 65536 := by decide
     rw [← hidef] at ht0 ht1
-    have hXe := fun k hk => hX k hk (2 * i) (by omega)
-    have hXo := fun k hk => hX k hk (2 * i + 1) (by omega)
-    have hYe := fun k hk => hY k hk (2 * i) (by omega)
-    have hYo := fun k hk => hY k hk (2 * i + 1) (by omega)
-    have hTi := fun k hk => hT k hk i (by omega)
-    have hE : (2 : Zq) ^ 16 * ((m0.val : ℤ) : Zq) = (sum3 X Y)[2 * i]! := by
-      rw [h16, hm0, ht0, sum3_get _ _ _ (by omega), multiplyNTTs_even _ _ i (by omega),
-        multiplyNTTs_even _ _ i (by omega), multiplyNTTs_even _ _ i (by omega)]
-      simp only [Finset.sum_range_succ, Finset.sum_range_zero, termE]
+    have hE : (2 : Zq) ^ 16 * ((m0.val : ℤ) : Zq) = sumAt K.val X Y (2 * i) := by
+      rw [h16, hm0, ht0, sumAt]
       push_cast
-      simp only [hXe 0 (by omega), hXe 1 (by omega), hXe 2 (by omega), hXo 0 (by omega), hXo 1 (by omega),
-        hXo 2 (by omega), hYe 0 (by omega), hYe 1 (by omega), hYe 2 (by omega), hTi 0 (by omega),
-        hTi 1 (by omega), hTi 2 (by omega)]
-      ring
-    have hO : (2 : Zq) ^ 16 * ((m1.val : ℤ) : Zq) = (sum3 X Y)[2 * i + 1]! := by
-      rw [h16, hm1, ht1, sum3_get _ _ _ (by omega), multiplyNTTs_odd _ _ i (by omega),
-        multiplyNTTs_odd _ _ i (by omega), multiplyNTTs_odd _ _ i (by omega)]
-      simp only [Finset.sum_range_succ, Finset.sum_range_zero, termO]
+      refine Finset.sum_congr rfl fun k hk => ?_
+      have hk' := Finset.mem_range.mp hk
+      rw [multiplyNTTs_even _ _ i (by omega), termE]
       push_cast
-      simp only [hXe 0 (by omega), hXe 1 (by omega), hXe 2 (by omega), hXo 0 (by omega), hXo 1 (by omega),
-        hXo 2 (by omega), hYe 0 (by omega), hYe 1 (by omega), hYe 2 (by omega), hYo 0 (by omega),
-        hYo 1 (by omega), hYo 2 (by omega)]
+      simp only [hX k hk' (2 * i) (by omega), hX k hk' (2 * i + 1) (by omega), hY k hk' (2 * i) (by omega),
+        hT k hk' i (by omega)]
       ring
+    have hO : (2 : Zq) ^ 16 * ((m1.val : ℤ) : Zq) = sumAt K.val X Y (2 * i + 1) := by
+      rw [h16, hm1, ht1, sumAt]
+      push_cast
+      refine Finset.sum_congr rfl fun k hk => ?_
+      have hk' := Finset.mem_range.mp hk
+      rw [multiplyNTTs_odd _ _ i (by omega), termO]
+      push_cast
+      simp only [hX k hk' (2 * i) (by omega), hX k hk' (2 * i + 1) (by omega), hY k hk' (2 * i) (by omega),
+        hY k hk' (2 * i + 1) (by omega)]
     refine ⟨by rw [he1]; exact he, hst, by omega, fun q hq => ?_⟩
     rw [hst] at hq
     have hget : a2.val[q]! = if q = 2 * i + 1 then m1 else if q = 2 * i then m0 else r.val[q]! := by
@@ -295,19 +290,51 @@ theorem basemul_loop_spec (a b : Std.Array MlkemPoly 3#usize) (bt : Std.Array Ml
     intro q hq
     exact hinv q (by omega)
 
-/-- `mlkem_basemul_k3` is the scalar product of three pairs of polynomials in
+/-- `mlkem_basemul_k2` is the scalar product of two pairs of polynomials in
 FIPS 203's order, `MultiplyNTTs` summed, times `2 ^ -16`: each first factor's
 coefficients at most `2 ^ 12` in magnitude, and each second factor's mulcache
 beside it. -/
+theorem mlkem_basemul_k2_spec (r : MlkemPoly) (a b : Std.Array MlkemPoly 2#usize)
+    (bt : Std.Array MlkemMulCache 2#usize)
+    (X Y : ℕ → Polynomial) (ha : ∀ k < 2, ∀ p < 256, |((a.val[k]!).val[p]!).val| ≤ 4096)
+    (hX : ∀ k < 2, ∀ p < 256, ((((a.val[k]!).val[p]!).val : ℤ) : Zq) = (X k)[p]!)
+    (hY : ∀ k < 2, ∀ p < 256, ((((b.val[k]!).val[p]!).val : ℤ) : Zq) = (Y k)[p]!)
+    (hT : ∀ k < 2, CacheHolds (bt.val[k]!).val (Y k)) :
+    mlkem_basemul_k2 r a b bt ⦃ r' => ∀ p < 256, (2 : Zq) ^ 16 * (((r'.val[p]!).val : ℤ) : Zq) =
+      (MultiplyNTTs (X 0) (Y 0) + MultiplyNTTs (X 1) (Y 1))[p]! ⦄ := by
+  unfold mlkem_basemul_k2 basemul
+  refine WP.spec_mono (basemul_loop_spec (by simp) a b bt X Y ha hX hY hT _ r rfl rfl) fun r' hr p hp => ?_
+  rw [hr p hp, MlKemRoutines.add_get _ _ _ hp]
+  simp [sumAt, Finset.sum_range_succ]
+
+/-- `mlkem_basemul_k3`, of three pairs, as `mlkem_basemul_k2_spec` states. -/
 theorem mlkem_basemul_k3_spec (r : MlkemPoly) (a b : Std.Array MlkemPoly 3#usize)
     (bt : Std.Array MlkemMulCache 3#usize)
     (X Y : ℕ → Polynomial) (ha : ∀ k < 3, ∀ p < 256, |((a.val[k]!).val[p]!).val| ≤ 4096)
     (hX : ∀ k < 3, ∀ p < 256, ((((a.val[k]!).val[p]!).val : ℤ) : Zq) = (X k)[p]!)
     (hY : ∀ k < 3, ∀ p < 256, ((((b.val[k]!).val[p]!).val : ℤ) : Zq) = (Y k)[p]!)
     (hT : ∀ k < 3, CacheHolds (bt.val[k]!).val (Y k)) :
-    mlkem_basemul_k3 r a b bt ⦃ r' =>
-      ∀ p < 256, (2 : Zq) ^ 16 * (((r'.val[p]!).val : ℤ) : Zq) = (sum3 X Y)[p]! ⦄ := by
+    mlkem_basemul_k3 r a b bt ⦃ r' => ∀ p < 256, (2 : Zq) ^ 16 * (((r'.val[p]!).val : ℤ) : Zq) =
+      (MultiplyNTTs (X 0) (Y 0) + MultiplyNTTs (X 1) (Y 1) + MultiplyNTTs (X 2) (Y 2))[p]! ⦄ := by
   unfold mlkem_basemul_k3 basemul
-  exact basemul_loop_spec a b bt X Y ha hX hY hT _ r rfl rfl
+  refine WP.spec_mono (basemul_loop_spec (by simp) a b bt X Y ha hX hY hT _ r rfl rfl) fun r' hr p hp => ?_
+  rw [hr p hp, MlKemRoutines.add_get _ _ _ hp, MlKemRoutines.add_get _ _ _ hp]
+  simp [sumAt, Finset.sum_range_succ]
+
+/-- `mlkem_basemul_k4`, of four pairs, as `mlkem_basemul_k2_spec` states. -/
+theorem mlkem_basemul_k4_spec (r : MlkemPoly) (a b : Std.Array MlkemPoly 4#usize)
+    (bt : Std.Array MlkemMulCache 4#usize)
+    (X Y : ℕ → Polynomial) (ha : ∀ k < 4, ∀ p < 256, |((a.val[k]!).val[p]!).val| ≤ 4096)
+    (hX : ∀ k < 4, ∀ p < 256, ((((a.val[k]!).val[p]!).val : ℤ) : Zq) = (X k)[p]!)
+    (hY : ∀ k < 4, ∀ p < 256, ((((b.val[k]!).val[p]!).val : ℤ) : Zq) = (Y k)[p]!)
+    (hT : ∀ k < 4, CacheHolds (bt.val[k]!).val (Y k)) :
+    mlkem_basemul_k4 r a b bt ⦃ r' => ∀ p < 256, (2 : Zq) ^ 16 * (((r'.val[p]!).val : ℤ) : Zq) =
+      (MultiplyNTTs (X 0) (Y 0) + MultiplyNTTs (X 1) (Y 1) + MultiplyNTTs (X 2) (Y 2) +
+        MultiplyNTTs (X 3) (Y 3))[p]! ⦄ := by
+  unfold mlkem_basemul_k4 basemul
+  refine WP.spec_mono (basemul_loop_spec (by simp) a b bt X Y ha hX hY hT _ r rfl rfl) fun r' hr p hp => ?_
+  rw [hr p hp, MlKemRoutines.add_get _ _ _ hp, MlKemRoutines.add_get _ _ _ hp,
+    MlKemRoutines.add_get _ _ _ hp]
+  simp [sumAt, Finset.sum_range_succ]
 
 end rind.x86_64.MlKemPortable
