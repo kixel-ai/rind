@@ -1,6 +1,6 @@
 [package]
 name = "rind-rustls"
-version = "0.23.5"
+version = "0.24.0"
 edition = "2024"
 repository = "https://github.com/kixel-ai/rind"
 homepage = "https://rind.kixel.ai"
@@ -18,7 +18,7 @@ features = ["aws_lc_rs"]
 skip = { fips = "builds AWS-LC's FIPS module; rind has no validated FIPS module" }
 
 [dependencies]
-rind = { version = "0.5.0", path = "../rind", default-features = false, features = ["ml-dsa"] }
+rind = { version = "0.6.0", path = "../rind", default-features = false, features = ["ml-dsa"] }
 # 0.23.33 adds multipath QUIC's per-path packet protection.
 rustls = { version = "0.23.33", default-features = false }
 

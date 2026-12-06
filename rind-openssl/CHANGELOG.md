@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.0.0](https://github.com/kixel-ai/rind/compare/rind-openssl-v3.0.0...rind-openssl-v4.0.0) - 2026-12-06
+
+### Added
+
+- *(hpke)* [**breaking**] HPKE's post-quantum KEMs ([#1442](https://github.com/kixel-ai/rind/pull/1442))
+
+### Fixed
+
+- *(openssl)* honor ML-KEM encapsulation ikme ([#1408](https://github.com/kixel-ai/rind/pull/1408))
+
+### Other
+
+- cut redundant tests, duplicated test scaffolding, and unread CI machinery ([#1552](https://github.com/kixel-ai/rind/pull/1552))
+
 ## [3.0.0](https://github.com/kixel-ai/rind/releases/tag/rind-openssl-v3.0.0) - 2026-12-04
 
 ### Added
