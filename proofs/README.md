@@ -1961,7 +1961,9 @@ proof is `ECVRF_prove`'s, and its output `ECVRF_proof_to_hash` of that proof),
 and `verify` (its output is `ECVRF_verify`'s, and it fails exactly where that
 does, except that it also refuses a `U` or `V` at infinity, which SEC 1's
 `point_to_string` encodes in one byte rather than the suite's 33; an honest
-proof's `U` and `V` are never infinity, as its nonce is nonzero). The nonce
+proof's `U` and `V` are never infinity, as its nonce is nonzero, so
+`benchmarks/verified.toml` gives only `prove` the ✓ until
+[#1613](https://github.com/kixel-ai/rind/issues/1613) hashes that encoding). The nonce
 is RFC 6979's: `Rind/Rfc6979.lean` states SP 800-90A's HMAC_DRBG over any PRF
 and RFC 6979 section 3.2's candidates, and `hmac_drbg::State`, the key and
 value behind the opaque `HmacDrbg` wrapper ECDSA draws through, computes them.

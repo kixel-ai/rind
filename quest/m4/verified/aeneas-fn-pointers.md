@@ -28,12 +28,12 @@ The models, each quoting the Rust it models, which `admin/prove`'s `check_quote`
   - the `Held` hypothesis (`P256Ecdsa.lean:1435`) and the `new_secret` half of each `Runs` hypothesis: the entry guard's thread-local `Cell` (`rind/src/low/entry.rs:8`).
 - Iterator adapters Aeneas's library has no model of: `proofs/Rind/SumPasses.lean` models `sum_passes` (`rind/src/mid/mod.rs:105`), the pass loop of every public multi-scalar sum, whose `map`, `peekable`, `size_hint`, `by_ref`, and `take` it calls on a generic iterator.
 - The standard library's sort: `proofs/Rind/FrostSort.lean` models FROST's `sorted` (`rind/src/high/frost.rs:1440`).
+- Opaque by `admin/prove`'s choice, not a limitation: the `Drbg` hypothesis (`proofs/Rind/X86_64/P256Ecdsa.lean:1995`), which the ECDSA theorems take that `HmacDrbg` seeds and draws without panicking. Its key and value are now `hmac_drbg::State`, whose instantiation and update translate and are proven for ECVRF P-256's nonce; the step left is to translate `HmacDrbg::new` and its `RandomSource::fill` over `State` (`rind/src/high/hmac_drbg.rs`), prove them, and delete the hypothesis.
 - Standard-library items Aeneas's library has no model of: `proofs/Rind/Core.lean`'s `core` and `alloc` items, modelled after the standard library. These retire as Aeneas's library gains each.
 
 Not this quest's, and they stay:
 
 - `proofs/Rind/X86_64/Simd.lean`: `core::arch` intrinsics are LLVM builtins with no Rust to translate. `admin/prove` tests its models against the CPU instead.
-- `Drbg` (`proofs/Rind/X86_64/P256Ecdsa.lean:1995`): the functional spec leaves randomness out, so `admin/prove` leaves `HmacDrbg`, its `new`, and its `fill` opaque, while its `State`'s instantiation and update translate, and the ECDSA theorems assume the wrapper seeds and draws without panicking.
 - `Fills` (`P256Ecdsa.lean:2124`), that the system random source returns, and the dispatch half of `Runs`, `RunsSha512`, `RunsValeAesGcm`, `RunsHmac`, and `RunsDigest`, which CPU the code is on: facts about the machine, not Rust.
 - `ShaBlocks`, retired by its own quest.
 
