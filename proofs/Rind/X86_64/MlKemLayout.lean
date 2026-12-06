@@ -1,6 +1,8 @@
-import Rind.X86_64.MlKemRoutines
-import Rind.X86_64.MlKemGeneric
-import Rind.X86_64.MlKemPortableBytes
+module
+public import Rind.X86_64.MlKemRoutines
+public import Rind.X86_64.MlKemGeneric
+public import Rind.X86_64.MlKemPortableBytes
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.mlkem rind.spec.s2n
 
 /-!

@@ -287,6 +287,7 @@ std::thread_local! {
 /// in a test `admin/ct-binsec` runs: it sets `RIND_CT_BINSEC` and stubs VG's
 /// AVX-512 routines, so none runs on a CPU without AVX-512 F, BW, and VL.
 #[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
 pub(crate) fn force_avx512_for_vg_mlkem() {
     assert!(
         std::env::var_os("RIND_CT_BINSEC").is_some(),

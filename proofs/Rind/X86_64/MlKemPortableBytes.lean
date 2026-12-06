@@ -1,4 +1,6 @@
-import Rind.X86_64.MlKemPortableMul
+module
+public import Rind.X86_64.MlKemPortableMul
+@[expose] public section
 
 open Aeneas Aeneas.Std Result rind.spec Spec.MLKEM rind.spec.mlkem rind.spec.s2n
 

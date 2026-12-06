@@ -1,6 +1,8 @@
-import Rind.X86_64.MlKemPortable
-import Rind.X86_64.MlKemCoding
-import Rind.MlKem
+module
+public import Rind.X86_64.MlKemPortable
+public import Rind.X86_64.MlKemCoding
+public import Rind.MlKem
+@[expose] public section
 
 open Aeneas Aeneas.Std Result Spec.MLKEM Symcrust.Properties.MLKEM.Ntt rind.spec.mlkem
 
