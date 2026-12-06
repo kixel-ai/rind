@@ -3573,8 +3573,12 @@ as `admin/test-hol-axioms.lean` checks. What it trusts:
   checks the bytes as in s2n-bignum's own build. A cited file must be the one
   `admin/prove-bytes` checks the wrapper's block against, unchanged from
   upstream at the fork's base, as `admin/prove bytes` checks of the whole
-  fork before it runs, comparing it with upstream's tree; a file the fork
-  changes fails the run. The statements are cached under a key that hashes
+  fork before it runs, comparing it with upstream's tree; a cited proof file
+  or routine source the fork changes fails the run. The definitions and
+  decoder the statements load are the fork's: its `x86/proofs/x86.ml`,
+  `decode.ml`, and `instruction.ml`, which `RIND.md` lists as changed only
+  to add instructions, so the ABI frame lists the frame check expands and the
+  decoding of each prologue and epilogue instruction are trusted as theirs. The statements are cached under a key that hashes
   the printing program with every file it loads, the fork, and the dev shell;
   the comparison runs on a cache hit too.
 - **Dropped machine conjuncts.** `DROPPED` in `admin/hol-axioms` lists each
@@ -3588,7 +3592,8 @@ as `admin/test-hol-axioms.lean` checks. What it trusts:
   `_constant`; the code may depend only on its own address and that table's,
   and the reach is measured from the routine's code.
 - **`nonoverlapping`.** Each range resolves to an allocation, an offset, and
-  a length; a range naming an argument must lie inside it, and no range may
+  a length (for the code, its own `LENGTH`); a range naming an argument must
+  lie inside it, and no range may
   reach 2^63 bytes from its allocation's base, so no two offsets name one
   address by wrapping around the 64-bit address space. A conjunct drops
   only between distinct allocations one of which is a `&mut` argument, the
@@ -3599,7 +3604,8 @@ as `admin/test-hol-axioms.lean` checks. What it trusts:
   `k` words at its offset in the argument `p` names, which they must lie
   inside; in the postcondition, of the result for the `&mut` argument. Every
   other antecedent and precondition conjunct becomes a hypothesis, and every
-  other postcondition conjunct the result.
+  other postcondition conjunct the result. The postcondition must set RIP to
+  the return address and pop it.
 - **Vocabulary.** `admin/hol-axioms.toml` maps each HOL Light constant, at its
   type, or closed term to Lean, each with why the two mean the same. A
   constant defined as a numeral, such as `p_256`, is checked equal in Lean,
@@ -3608,8 +3614,9 @@ as `admin/test-hol-axioms.lean` checks. What it trusts:
 - **Binding.** The generator reads the wrapper from the Rust: an
   `#[inline(never)]` function whose body is one `asm!` block without a `ret`,
   passing each `C_ARGUMENTS` position's argument by `as_ptr` or `as_mut_ptr`
-  in its System V register. A variable in two positions with different
-  arguments fails, as does anything else.
+  in its System V register, with every output operand's destination `_`.
+  A variable bound in two roles (entry, stack pointer, return address,
+  argument, table, or value) fails, as does anything else.
 - **Frame.** Each memory range the frame lets change must be the `&mut`
   argument's or below the stack pointer, where `asm!` without `nostack` may
   write. Each register it lets change must be one the block declares as an
@@ -3623,8 +3630,7 @@ as `admin/test-hol-axioms.lean` checks. What it trusts:
   antecedents must hold of every run, as above, its stack range lying inside
   the block's own, placed by the prologue's depth, whose `sub` and `add`
   immediates are signed, and its precondition may only bind its variables,
-  none of them an argument's, the code's, or a table's address, and name its
-  arguments, stack pointer, entry, and bytes. Its entry and exit must be
+  each in one role, and name its arguments, stack pointer, entry, and bytes. Its entry and exit must be
   `word pc` or `word (pc + n)` of the code's address, at the offsets HOL
   Light split the prologue and epilogue at. A subroutine theorem's frame lets every vector register
   change, which only this evidence excludes for a block declaring none.
@@ -3632,8 +3638,8 @@ as `admin/test-hol-axioms.lean` checks. What it trusts:
 `admin/test-hol-axioms` checks the generator fails on a theorem citing the
 wrong routine, a constant missing from the vocabulary, a `nonoverlapping`
 between two `&` inputs, a frame writing an input or a register the block does
-not declare, one variable for two arguments, a core theorem whose
-precondition fixes its code's address or whose range is not where the
+not declare, one variable for two arguments or for the return address and
+the result pointer, a core theorem whose precondition fixes its code's address or whose range is not where the
 prologue and epilogue were split, and a hand-edited generated file.
 
 ### The spec tests

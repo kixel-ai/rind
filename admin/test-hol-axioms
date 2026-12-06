@@ -104,6 +104,16 @@ def one_pointer(stmts):
     stmts[("theorem", "CURVE25519_X25519_SUBROUTINE_CORRECT")] = replace(th, regs[2], regs[1])
 
 
+def returns_to_result(stmts):
+    """`res` for `returnaddress` throughout, so the theorem covers only runs
+    whose return address is the result pointer."""
+    th = x25519(stmts)
+    slot = find(th, lambda t: (a := ha.app(t, "=", 2)) is not None and ha.app(a[0], "read", 2) is not None and
+                ha.app(ha.app(a[0], "read", 2)[0], ":>", 2) is not None and a[1][0] == "V" and a[1][1] == "returnaddress")
+    res = ha.app(range_of(th, "res"), ",", 2)[0]
+    stmts[("theorem", "CURVE25519_X25519_SUBROUTINE_CORRECT")] = replace(th, ha.app(slot, "=", 2)[1], res)
+
+
 def moved_split(stmts):
     """Instructions outside the core theorem split a byte after its entry."""
     stmts[("outside", "bignum_montmul_p256")]["start"] += 1
@@ -150,12 +160,17 @@ CASES = [
     (
         "a core theorem precondition that fixes the code's address",
         lambda s, m: core_fixes_code(s),
-        "fixes an argument, code address, or table address",
+        "binds `pc` in two roles",
     ),
     (
         "one theorem variable for two pointer arguments",
         lambda s, m: one_pointer(s),
         "names both scalar and point",
+    ),
+    (
+        "a return address that is the result pointer",
+        lambda s, m: returns_to_result(s),
+        "binds `res` in two roles",
     ),
     (
         "a prologue split elsewhere than the core theorem's entry",

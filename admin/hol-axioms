@@ -272,6 +272,9 @@ class Wrapper:
                 reg = register(reg)
                 if kind != "in":
                     self.written.add(reg)
+                    # A register written back into the Rust would be a result the axiom does not state.
+                    if not re.fullmatch(r"_" if kind in ("out", "lateout") else r".*=>\s*_", rest.strip(), re.S):
+                        raise Untranslatable(f"{path}'s operand `{item}` writes a register back into the Rust")
                 if kind in ("in", "inout", "inlateout"):
                     self.inputs[reg] = re.sub(r"\s*=>.*", "", rest, flags=re.S).strip()
             elif o := re.fullmatch(r"options\((.*)\)", item, re.S):
@@ -446,8 +449,9 @@ class Axiom:
         want = f"{ARCH[arch][1]}/proofs/{self.routine}.ml"
         if file != want:
             raise Untranslatable(f"cites {file}, but `admin/prove bytes` checks {self.wrapper.path} against {want}")
-        if file in changed:
-            raise Untranslatable(f"cites {file}, which rind's fork changes, and the generator cites only upstream's files")
+        for f in (file, self.asm):
+            if f in changed:
+                raise Untranslatable(f"cites {file}, but rind's fork changes {f}, and the generator cites only upstream's files")
         self.url = f"https://github.com/awslabs/s2n-bignum/blob/{base}/{file}"
         self.linux = (arch, self.routine) in unchecked
         th = stmts.get(("theorem", entry["theorem"]))
@@ -473,6 +477,7 @@ class Axiom:
                 prev = m.group(1)
             elif re.match(r"^pub\(crate\) (?:unsafe )?fn %s\b" % re.escape(self.wrapper.name), line):
                 if prev:
+                    self.asm = prev + ".S"
                     return os.path.basename(prev)
                 break
             elif re.match(r"^pub\(crate\) (?:unsafe )?fn ", line):
@@ -520,8 +525,12 @@ class Axiom:
         if a is None:
             self.fail(f"not a range: {show(t)}")
         alloc, off = self.resolve(a[0], env)
-        n = None if app(a[1], "LENGTH", 1) is not None and alloc == "code" else numeral(a[1])
-        if n is None and alloc != "code":
+        if alloc == "code" and (l := app(a[1], "LENGTH", 1)) is not None:
+            head = strip_comb(l[0])[0]
+            if head[0] != "C" or head[1] not in (f"{self.routine}_mc", f"{self.routine}_tmc"):
+                self.fail(f"the code range {show(t)} is not the routine's own length")
+            n = None
+        elif (n := numeral(a[1])) is None:
             self.fail(f"no constant length in {show(t)}")
         if alloc in self.wrapper.args and (off < 0 or off + n > self.size(alloc)):
             self.fail(f"the range {show(t)} reaches outside {alloc}")
@@ -540,12 +549,12 @@ class Axiom:
     def disjoint(self, x, y):
         """Whether the ranges `x` and `y` cannot overlap on any call: distinct
         allocations, one of them a `&mut` argument, the routine's code, or its
-        stack (or the table, against anything but a `&` argument, which could
-        point into it), or disjoint parts of one."""
+        stack (so not the table against a `&` argument, which could point into
+        it), or disjoint parts of one."""
         (a, ao, an), (b, bo, bn) = x, y
         if a != b:
             kinds = {self.kind(a), self.kind(b)}
-            return bool(kinds & {"mut", "code", "stack"}) or kinds == {"table"} or "ref" not in kinds
+            return bool(kinds & {"mut", "code", "stack"})
         if an is None or bn is None:
             return False
         return ao + an <= bo or bo + bn <= ao
@@ -680,17 +689,19 @@ class Axiom:
         self.code_args(code, env)
         if "returnaddress" not in env:
             self.fail("the precondition reads no return address: the theorem is not a subroutine's")
+        self.distinct([env["pc"], env["stackpointer"], env["returnaddress"], *env["args"], *env["tables"], *env["values"]], "")
         lean_hyps = ["rind.x86_64.LinuxBuild"] if self.linux else []
         for c in ant:
             for d in expand_all(c):
                 if not self.nonoverlapping(d, env, "") and not self.riprel(d, env):
                     lean_hyps.append(self.to_lean(d, env))
         lean_hyps += [self.to_lean(c, env, pre[1]) for c in hyps]
-        results, ret = [], False
+        results, ret, rip = [], False, False
         for c in conjuncts(post[2]):
             if (x := read_of(c, "RIP")) is not None:
                 if x != env["returnaddress"]:
                     self.fail(f"`{show(c)}`: the routine ends elsewhere than its return address")
+                rip = True
             elif (x := read_of(c, "RSP")) is not None:
                 a = app(x, "word_add", 2)
                 if not a or a[0] != env["stackpointer"] or app(a[1], "word", 1) != [("N", 8)]:
@@ -698,11 +709,22 @@ class Axiom:
                 ret = True
             else:
                 results.append(self.to_lean(c, env, post[1], True))
-        if not ret:
-            self.fail("the postcondition does not pop the return address")
+        if not ret or not rip:
+            self.fail("the postcondition does not return: it pops no return address or sets no RIP to it")
         self.check_frame(frame, env, core, outside)
         self.hyps = lean_hyps
         self.results = results or ["True"]
+
+    def distinct(self, roles, what):
+        """Fails if one variable takes two of the roles the precondition
+        binds (entry, stack pointer, return address, argument, table, or
+        value), which would make it a condition the block's runs need not
+        meet."""
+        seen = set()
+        for v in roles:
+            if v in seen:
+                self.fail(f"{what}precondition binds `{show(v)}` in two roles, which the block's runs need not meet")
+            seen.add(v)
 
     def arguments(self, t, env):
         regs = hol_list(t)
@@ -791,8 +813,7 @@ class Axiom:
                 self.fail(f"the core theorem's precondition `{show(c)}` may not hold of every run")
         if "pc" not in cenv:
             self.fail(f"the core theorem loads no {self.routine}_tmc")
-        if bound & (set(cenv["args"]) | cenv["tables"] | {cenv["pc"]}):
-            self.fail("the core theorem fixes an argument, code address, or table address by a read, which the block need not meet")
+        self.distinct([cenv["pc"], *cenv["args"], *cenv["tables"], *bound], "the core theorem's ")
         if (self.rip(pre, cenv), self.rip(post, cenv)) != (outside["start"], outside["stop"]):
             self.fail("the instructions outside the core theorem's range were split elsewhere than its entry and exit")
         self.code_args(code, cenv)
@@ -918,8 +939,9 @@ def changed_files():
     """The files rind's fork changes, from its RIND.md, and the base."""
     text = open(os.path.join(S2N, "RIND.md")).read()
     base = re.search(r"^Base: `([0-9a-f]{40})`", text, re.M).group(1)
-    section = text.split("## Changed files", 1)[1]
-    return set(re.findall(r"^- `([^`]+)`:", section, re.M)), base
+    # As `fork_unchanged` in `admin/prove` reads it, which checks the list.
+    section = re.split(r"^## ", text.split("\n## Changed files\n", 1)[1], maxsplit=1, flags=re.M)[0]
+    return set(re.findall(r"^- `([^`]*)`", section, re.M)), base
 
 
 def manifest():
