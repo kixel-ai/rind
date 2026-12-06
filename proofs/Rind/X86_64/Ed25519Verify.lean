@@ -1,7 +1,9 @@
-import Rind.X86_64.Ed25519
-import Rind.X86_64.Ed25519Msm
-import Rind.X86_64.HalfSize
-import Rind.Ed25519Group
+module
+public import Rind.X86_64.Ed25519
+public import Rind.X86_64.Ed25519Msm
+public import Rind.X86_64.HalfSize
+public import Rind.Ed25519Group
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 
 /-!
@@ -21,9 +23,9 @@ namespace rind.x86_64
 -- BEGIN mux
 /-! On x86_64 the multiplication is `low::x86_64::adx_mux::edwards25519_msm`,
 which runs it over s2n-bignum's point routines where
-`HaveAvx2::check_edwards25519` finds none, `MsmS2n`: the CPU lacks AVX2, or
-has ADX and is not Zen 3. The rest run its AVX2 port, which
-`quest/m4/verified/ed25519-avx2-verify.md` proves. `admin/prove` writes the
+`HaveAvx2::check_ed25519_verify` finds none (`MsmS2n`). The other CPUs
+run its AVX2 port, whose proof is tracked in
+`quest/m4/verified/ed25519-avx2-verify.md`. `admin/prove` writes the
 aarch64 proof from this file by renaming the target and dropping `MsmS2n`,
 since aarch64 runs the multiplication on every CPU. -/
 -- END mux

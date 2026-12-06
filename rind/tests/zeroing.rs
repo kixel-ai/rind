@@ -369,6 +369,7 @@ fn mlkem() {
     use rind::kem::*;
     fn check<A: Algorithm>() {
         let key = DecapsulationKey::<A>::generate().unwrap();
+        check_zeroed_on_drop(Box::pin(key.public_key().clone()));
         let (ciphertext, secret) = key.public_key().encapsulate().unwrap();
         check_zeroed_on_drop(Box::pin(secret));
         let decapsulated = DecapsulationKey::<A>::generate()
@@ -411,6 +412,10 @@ fn hpke() {
         &DHKEM_P256_HKDF_SHA256,
         &DHKEM_P384_HKDF_SHA384,
         &DHKEM_P521_HKDF_SHA512,
+        &ML_KEM_512,
+        &ML_KEM_768,
+        &ML_KEM_1024,
+        &MLKEM768_X25519,
     ] {
         let key = PrivateKey::generate(kem).unwrap();
         // Each AEAD keys the sealing contexts differently.
@@ -443,6 +448,7 @@ fn hpke() {
             ));
         }
         check_zeroed_on_drop(Box::pin(PrivateKey::derive(kem, b"ikm").unwrap()));
+        check_zeroed_on_drop(Box::pin(key.to_bytes()));
         check_zeroed_on_drop(Box::pin(key));
     }
 }

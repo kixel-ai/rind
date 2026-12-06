@@ -4,14 +4,17 @@
 //! size. Every answer must match rind's own API, which the `sign`, `verify`,
 //! and `kx` targets compare with aws-lc-rs, and every error must reach the
 //! core as a known reason and a format with no conversions to read.
+//! [`pq`] drives ML-KEM's and ML-DSA's tables the same way.
 
 #![no_main]
 
+mod openssl_pq;
 use std::ffi::{CStr, CString, c_char, c_int, c_uint, c_void};
 use std::ptr::{null, null_mut};
 use std::sync::OnceLock;
 
 use libfuzzer_sys::{arbitrary, arbitrary::Arbitrary, fuzz_target};
+use openssl_pq as pq;
 use rind::agreement::{ECDH_P256, ECDH_P384, ECDH_P521, PrivateKey, X25519};
 use rind::ecdsa;
 use rind::ed25519::{KeyPair, PublicKey};
@@ -165,6 +168,7 @@ fuzz_target!(|input: Input| {
             encoded,
             size,
         } => ec_derive(provider, curve, &scalar, &peer, peer_scalar, encoded, size),
+        Input::Pq(input) => pq::run(provider, input),
     }
 });
 
@@ -251,6 +255,8 @@ enum Input {
         encoded: bool,
         size: u8,
     },
+    /// ML-KEM's and ML-DSA's key management, KEM, and signatures.
+    Pq(pq::Input),
 }
 
 #[derive(Arbitrary, Debug, Clone, Copy)]
@@ -329,6 +335,45 @@ enum Name {
     CofactorMode,
     KdfType,
     Other(Vec<u8>),
+    Seed,
+    Ikme,
+    Signature,
+    Deterministic,
+    TestEntropy,
+    Mu,
+    MessageEncoding,
+}
+
+impl Name {
+    /// The key a parameter of this name has.
+    fn key(&self) -> CString {
+        match self {
+            Self::Pub => c"pub".to_owned(),
+            Self::Priv => c"priv".to_owned(),
+            Self::EncodedPubKey => c"encoded-pub-key".to_owned(),
+            Self::Group => c"group".to_owned(),
+            Self::Properties => c"properties".to_owned(),
+            Self::DhkemIkm => c"dhkem-ikm".to_owned(),
+            Self::Instance => c"instance".to_owned(),
+            Self::ContextString => c"context-string".to_owned(),
+            Self::Encoding => c"encoding".to_owned(),
+            Self::PointFormat => c"point-format".to_owned(),
+            Self::Digest => c"digest".to_owned(),
+            Self::NonceType => c"nonce-type".to_owned(),
+            Self::CofactorMode => c"ecdh-cofactor-mode".to_owned(),
+            Self::KdfType => c"kdf-type".to_owned(),
+            Self::Other(key) => {
+                CString::new(key.iter().copied().filter(|&b| b != 0).collect::<Vec<_>>()).unwrap()
+            }
+            Self::Seed => c"seed".to_owned(),
+            Self::Ikme => c"ikme".to_owned(),
+            Self::Signature => c"signature".to_owned(),
+            Self::Deterministic => c"deterministic".to_owned(),
+            Self::TestEntropy => c"test-entropy".to_owned(),
+            Self::Mu => c"mu".to_owned(),
+            Self::MessageEncoding => c"message-encoding".to_owned(),
+        }
+    }
 }
 
 #[derive(Arbitrary, Debug)]
@@ -344,6 +389,9 @@ enum Value {
     /// A parameter with no data, as `OSSL_PARAM_construct_*` makes from a
     /// null pointer.
     Empty(u8),
+    /// An `OCTET_PTR` parameter, whose data holds a pointer to the bytes, or
+    /// a null pointer.
+    OctetPtr(Option<Vec<u8>>),
 }
 
 impl Arg {
@@ -374,6 +422,7 @@ const INTEGER: c_uint = 1;
 const UNSIGNED_INTEGER: c_uint = 2;
 const UTF8_STRING: c_uint = 4;
 const OCTET_STRING: c_uint = 5;
+const OCTET_PTR: c_uint = 7;
 
 #[repr(C)]
 struct Dispatch {
@@ -412,34 +461,18 @@ struct Params {
     params: Vec<Param>,
     _keys: Vec<CString>,
     _data: Vec<Vec<u64>>,
+    /// What `OCTET_PTR` parameters point to.
+    _pointed: Vec<Vec<u8>>,
 }
 
 impl Params {
     fn new(args: &[Arg]) -> Self {
         let mut keys = Vec::new();
         let mut data = Vec::new();
+        let mut pointed = Vec::new();
         let mut params = Vec::new();
         for arg in args {
-            let key = match &arg.key {
-                Name::Pub => c"pub".to_owned(),
-                Name::Priv => c"priv".to_owned(),
-                Name::EncodedPubKey => c"encoded-pub-key".to_owned(),
-                Name::Group => c"group".to_owned(),
-                Name::Properties => c"properties".to_owned(),
-                Name::DhkemIkm => c"dhkem-ikm".to_owned(),
-                Name::Instance => c"instance".to_owned(),
-                Name::ContextString => c"context-string".to_owned(),
-                Name::Encoding => c"encoding".to_owned(),
-                Name::PointFormat => c"point-format".to_owned(),
-                Name::Digest => c"digest".to_owned(),
-                Name::NonceType => c"nonce-type".to_owned(),
-                Name::CofactorMode => c"ecdh-cofactor-mode".to_owned(),
-                Name::KdfType => c"kdf-type".to_owned(),
-                Name::Other(key) => {
-                    CString::new(key.iter().copied().filter(|&b| b != 0).collect::<Vec<_>>())
-                        .unwrap()
-                }
-            };
+            let key = arg.key.key();
             // Integer data is aligned for its type, as OpenSSL's is.
             let (data_type, bytes): (c_uint, Vec<u8>) = match &arg.value {
                 Value::Octets(bytes) => (OCTET_STRING, bytes.clone()),
@@ -455,8 +488,9 @@ impl Params {
                     (UNSIGNED_INTEGER, native)
                 }
                 Value::Empty(data_type) => (c_uint::from(*data_type % 8), Vec::new()),
+                Value::OctetPtr(_) => (OCTET_PTR, Vec::new()),
             };
-            let mut words = vec![0u64; bytes.len().div_ceil(8)];
+            let mut words = vec![0u64; bytes.len().div_ceil(8).max(1)];
             // SAFETY: the words hold at least as many bytes.
             unsafe {
                 core::ptr::copy_nonoverlapping(
@@ -465,6 +499,15 @@ impl Params {
                     bytes.len(),
                 )
             };
+            let mut data_size = bytes.len();
+            if let Value::OctetPtr(target) = &arg.value {
+                let target = target.clone();
+                data_size = target.as_ref().map_or(0, Vec::len);
+                let ptr = target.as_ref().map_or(null(), |bytes| bytes.as_ptr());
+                // SAFETY: a word holds a pointer, and is aligned for one.
+                unsafe { words.as_mut_ptr().cast::<*const u8>().write(ptr) };
+                pointed.extend(target);
+            }
             let empty = matches!(arg.value, Value::Empty(_));
             params.push(Param {
                 key: key.as_ptr(),
@@ -474,7 +517,7 @@ impl Params {
                 } else {
                     words.as_mut_ptr().cast()
                 },
-                data_size: bytes.len(),
+                data_size,
                 return_size: usize::MAX,
             });
             keys.push(key);
@@ -485,6 +528,7 @@ impl Params {
             params,
             _keys: keys,
             _data: data,
+            _pointed: pointed,
         }
     }
 
@@ -545,10 +589,13 @@ const CORE_GET_PARAMS: c_int = 2;
 const UTF8_PTR: c_uint = 6;
 const CORE_NEW_ERROR: c_int = 5;
 const CORE_VSET_ERROR: c_int = 7;
+const CRYPTO_SECURE_MALLOC: c_int = 26;
+const CRYPTO_SECURE_CLEAR_FREE: c_int = 29;
 const QUERY_OPERATION: c_int = 1027;
 const OP_KEYMGMT: c_int = 10;
 const OP_KEYEXCH: c_int = 11;
 const OP_SIGNATURE: c_int = 12;
+const OP_KEM: c_int = 14;
 
 const PRIVATE_KEY: c_int = 1;
 const PUBLIC_KEY: c_int = 2;
@@ -581,6 +628,8 @@ const DIGEST_VERIFY: c_int = 15;
 const SIGNATURE_FREECTX: c_int = 16;
 
 type QueryOperation = unsafe extern "C" fn(*mut c_void, c_int, *mut c_int) -> *const Algorithm;
+type SecureMalloc = unsafe extern "C" fn(usize, *const c_char, c_int) -> *mut c_void;
+type SecureClearFree = unsafe extern "C" fn(*mut c_void, usize, *const c_char, c_int);
 type New = unsafe extern "C" fn(*mut c_void) -> *mut c_void;
 type Free = unsafe extern "C" fn(*mut c_void);
 type GenInit = unsafe extern "C" fn(*mut c_void, c_int, *const Param) -> *mut c_void;
@@ -633,6 +682,12 @@ struct Provider {
     ec_keymgmt: Keymgmt,
     ec_keyexch: *const Dispatch,
     ec_signature: *const Dispatch,
+    /// ML-KEM-512, -768, and -1024's, then ML-DSA-44, -65, and -87's.
+    pq_keymgmt: [Keymgmt; 6],
+    /// ML-KEM-512, -768, and -1024's.
+    kem: [*const Dispatch; 3],
+    /// ML-DSA-44, -65, and -87's.
+    pq_signature: [*const Dispatch; 3],
 }
 
 // SAFETY: the provider serves every thread, and the fuzzer runs one.
@@ -645,6 +700,28 @@ struct Keymgmt {
     provctx: *mut c_void,
     table: *const Dispatch,
     ed25519: bool,
+}
+
+// Model OpenSSL with its secure heap disabled. The provider still needs the
+// core's allocator pair for the export callback's temporary buffers.
+unsafe extern "C" fn secure_malloc(len: usize, _: *const c_char, _: c_int) -> *mut c_void {
+    let layout = std::alloc::Layout::array::<u8>(len).unwrap();
+    assert_ne!(len, 0);
+    // SAFETY: layout has nonzero size.
+    unsafe { std::alloc::alloc(layout).cast() }
+}
+
+unsafe extern "C" fn secure_clear_free(ptr: *mut c_void, len: usize, _: *const c_char, _: c_int) {
+    let layout = std::alloc::Layout::array::<u8>(len).unwrap();
+    let bytes = ptr.cast::<u8>();
+    // SAFETY: the provider returns a live allocation from secure_malloc
+    // with its original length.
+    unsafe {
+        for offset in 0..len {
+            bytes.add(offset).write_volatile(0);
+        }
+        std::alloc::dealloc(bytes, layout);
+    }
 }
 
 fn provider() -> &'static Provider {
@@ -679,6 +756,22 @@ fn provider() -> &'static Provider {
                         unsafe extern "C" fn(*const c_void, u32, *const c_char, *mut c_void),
                         unsafe extern "C" fn(),
                     >(vset_error)
+                }),
+            },
+            Dispatch {
+                id: CRYPTO_SECURE_MALLOC,
+                // SAFETY: as above.
+                function: Some(unsafe {
+                    core::mem::transmute::<SecureMalloc, unsafe extern "C" fn()>(secure_malloc)
+                }),
+            },
+            Dispatch {
+                id: CRYPTO_SECURE_CLEAR_FREE,
+                // SAFETY: as above.
+                function: Some(unsafe {
+                    core::mem::transmute::<SecureClearFree, unsafe extern "C" fn()>(
+                        secure_clear_free,
+                    )
                 }),
             },
             Dispatch {
@@ -747,6 +840,13 @@ fn provider() -> &'static Provider {
             },
             ec_keyexch: find(OP_KEYEXCH, "ECDH"),
             ec_signature: find(OP_SIGNATURE, "ECDSA"),
+            pq_keymgmt: pq::NAMES.map(|name| Keymgmt {
+                provctx,
+                table: find(OP_KEYMGMT, name),
+                ed25519: false,
+            }),
+            kem: [0, 1, 2].map(|at| find(OP_KEM, pq::NAMES[at])),
+            pq_signature: [3, 4, 5].map(|at| find(OP_SIGNATURE, pq::NAMES[at])),
         }
     })
 }
@@ -1391,14 +1491,17 @@ fn ec_derive(
             let expected = PrivateKey::from_scalar(curve.agreement(), &scalar)
                 .unwrap()
                 .agree(&peer);
-            if let (true, Ok(expected)) = (ok, &expected) {
-                assert_eq!(&secret[..len], expected.as_ref());
+            if ok {
+                assert_eq!(len, secret.len().min(curve.len()));
+                if let Ok(expected) = &expected {
+                    assert_eq!(&secret[..len], &expected.as_ref()[..len]);
+                }
             }
-            // The provider also takes the compressed points OpenSSL does,
+            // The provider also takes the compressed and hybrid points OpenSSL does,
             // which rind's one-shot `agree` refuses, so only an uncompressed
             // peer must be refused alike.
-            if secret.len() >= curve.len() && peer.first() == Some(&4) {
-                assert_eq!(ok, expected.is_ok());
+            if secret.is_empty() || peer.first() == Some(&4) {
+                assert_eq!(ok, !secret.is_empty() && expected.is_ok());
             }
         }
         free(ctx);

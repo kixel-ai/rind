@@ -1,13 +1,13 @@
 [package]
 name = "rind"
-version = "0.4.0"
+version = "0.5.0"
 edition = "2024"
 repository = "https://github.com/kixel-ai/rind"
 homepage = "https://rind.kixel.ai"
 license = "(Apache-2.0 OR ISC OR MIT-0) AND (Apache-2.0 OR ISC OR MIT) AND Apache-2.0 AND ISC AND BSD-3-Clause AND MIT"
 readme = "README.md"
-description = "Fast pure-Rust cryptography, partly formally verified"
-keywords = ["crypto", "tls", "quic", "post-quantum", "pure-rust"]
+description = "Fast, formally verified cryptography"
+keywords = ["crypto", "tls", "quic", "post-quantum", "verified"]
 categories = ["network-programming", "cryptography"]
 rust-version.workspace = true
 
@@ -48,7 +48,6 @@ curve25519-dalek = { version = "5.1", default-features = false, features = ["all
 fiat-crypto = { version = "0.3", default-features = false }
 libcrux-hacl-rs = { version = "0.0.7", features = ["alloc"] }
 libcrux-macros = "0.0.4"
-libcrux-poly1305 = { version = "0.0.8", features = ["expose-hacl"] }
 
 # Reads the AArch32 crypto extension's HWCAP2 bits.
 [target.'cfg(all(target_arch = "arm", target_endian = "little", not(rind_portable), any(target_os = "linux", target_os = "android")))'.dependencies]
@@ -123,7 +122,10 @@ libcrux-curve25519 = "0.0.10"
 libcrux-ed25519 = "0.0.11"
 libcrux-p256 = { version = "0.0.10", features = ["expose-hacl"] }
 # HPKE, which aws-lc-rs does not expose either; `hazmat` reads its private keys.
-hpke-rs = { version = "0.8", default-features = false, features = ["hazmat", "rustcrypto", "std"] }
+# Its libcrux backend runs draft-ietf-hpke-pq's KEMs; `hpke-rs-crypto` names
+# the backend trait.
+hpke-rs = { version = "0.8", default-features = false, features = ["draft-ietf-hpke-pq", "hazmat", "libcrux", "rustcrypto", "std"] }
+hpke-rs-crypto = "0.8"
 # X-Wing, which aws-lc-rs lacks: libcrux's, whose crate follows draft 06, and
 # RustCrypto's. Neither draws the randomness a test fixes, so the tests call
 # their deterministic forms; `x-wing`'s is a public function that its
@@ -140,6 +142,13 @@ matter-crypto = { version = "0.5.1", default-features = false, features = ["test
 # generator that `rs-matter-crypto`'s RustCrypto backend draws on.
 rs-matter-sc = { version = "0.5.1", default-features = false }
 rs-matter-crypto = { version = "0.5.1", default-features = false, features = ["rustcrypto"] }
+# Only for their features, as rs-matter-sc's own tests take them: `os` turns
+# on embassy-time's std time driver and critical-section's std implementation,
+# which rs-matter's Embassy dependencies call through unmangled symbols, and
+# `generic-queue-64` gives that driver a timer queue without the Embassy
+# executor. Without them, linking rind's unit tests fails on those symbols.
+rs-matter-utils = { version = "0.5.1", default-features = false, features = ["os"] }
+embassy-time-queue-utils = { version = "0.3.2", default-features = false, features = ["generic-queue-64"] }
 rand_core = { version = "0.10", default-features = false }
 # RSA blind signatures, which aws-lc-rs does not offer. rind's fork, by path:
 # UPSTREAM.md's Forks, "blind-rsa-signatures".
