@@ -13,11 +13,11 @@ through the dispatch `Rind.X86_64.Dispatch` models, in terms of `cpuX25519 o`,
 RFC 7748's X25519 as the routines the CPU runs state it, for the result `o`
 of the IFMA check, `CurveIfma o`: HOL Light's `rfcx25519` for s2n-bignum's,
 and on x86_64 CPUs with AVX-512 IFMA, VG's spec, `vgX25519`, for
-pyca/verified-garbage's. The public key is `cpuX25519Base o`, the same
-routines' X25519 of the base point. Agreement, whose ladder x86_64 CPUs with
-AVX-IFMA alone run unproven, assumes `CurveIfmaLadder o`, which rules them
-out; key generation and loading, whose base-point routines they run proven,
-do not. `admin/prove` writes the aarch64 proof from this file by renaming the
+pyca/verified-garbage's, and on x86_64 CPUs with AVX-IFMA alone VG's spec too,
+for rind's re-encoding of VG's ladder. The public key is `cpuX25519Base o`,
+the base-point routine's X25519 of the base point, which on those CPUs is
+s2n-bignum's. Agreement assumes `CurveIfmaLadder o`, which adds the AVX-IFMA
+check's result where `o` is `none`; key generation and loading do not. `admin/prove` writes the aarch64 proof from this file by renaming the
 target, and the armv7 one, whose hypothesis on the CPU is
 `Rind.Armv7.Curve25519`'s, that `o` is the NEON check's result: there the
 shared secret's `cpuX25519 o` is curve25519-dalek's X25519 as Beneficial AI
