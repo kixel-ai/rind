@@ -284,9 +284,9 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 
 ### Aeneas emits duplicate trait-clause fields
 
-- **Breaks:** Aeneas names a trait's clauses on the same non-generic trait alike: both of `ZeroablePrimitive`'s `Copy` clauses, which `NonZeroU32::get` brings in, `markerCopyInst`, and all three of ML-DSA's `Params` bounds on its encodings, `type PublicKey: ByteArray` and its siblings, `utilByteArrayInst`. Lean refuses the duplicate fields.
+- **Breaks:** Aeneas names a trait's clauses on the same non-generic trait alike: both of `ZeroablePrimitive`'s `Copy` clauses, which `NonZeroU32::get` brings in, `markerCopyInst`, and all three of ML-DSA's `Params` bounds on its encodings, `type PublicKey: ByteArray` and its siblings, and both of SLH-DSA's, `utilByteArrayInst`. Lean refuses the duplicate fields.
 - **Reproduce:** `admin/prove lean` without the renames fails in `Kdf/Types.lean`, and in `X86_64/Types.lean` and `Aarch64/Types.lean`.
-- **Workaround:** `admin/prove` renames the second `markerCopyInst` to `markerCopyInst1`, and each `utilByteArrayInst` after its type, as `utilByteArrayPublicKeyInst`, with `sed`. The translation still names each ML-DSA bound it reads `utilByteArrayInst`, which `FunsExternal` defines by the array's type, as Rust picks the bound: the translation takes the three types as distinct variables, so each use matches exactly one. Lean must learn an array's type before the translation branches on a value computed after it, or it reports the bound's instance problem stuck, so `mldsa::KeyPair::from_secret_key` builds its public key, and reads `tr` from its private key, before it checks the key.
+- **Workaround:** `admin/prove` renames the second `markerCopyInst` to `markerCopyInst1`, and each `utilByteArrayInst` after its type, as `utilByteArrayPublicKeyInst`, with `sed`. The translation still names each ML-DSA and SLH-DSA bound it reads `utilByteArrayInst`, which `FunsExternal` defines by the array's type (`mid.mldsa.Params.ByteArrayOf` and `mid.slhdsa.Params.ByteArrayOf`), as Rust picks the bound: the translation takes the types as distinct variables, so each use matches exactly one. Lean must learn an array's type before the translation branches on a value computed after it, or it reports the bound's instance problem stuck, so `mldsa::KeyPair::from_secret_key` builds its public key, and reads `tr` from its private key, before it checks the key.
 - **Reported:** [AeneasVerif/aeneas#1051](https://github.com/AeneasVerif/aeneas/issues/1051), also reported as [#1245](https://github.com/AeneasVerif/aeneas/issues/1245); the open [#1142](https://github.com/AeneasVerif/aeneas/pull/1142) would fix both.
 - **Goes when:** Aeneas names the clauses apart.
 
@@ -336,14 +336,6 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 - **Workaround:** `admin/prove` restores Mathlib and Aeneas from Lake's artifact cache with `lake build --no-build --no-cache` and falls back to Mathlib's cache and Aeneas's archive only when that misses, then puts both in Lake's cache for the next checkout.
 - **Reported:** no.
 - **Goes when:** Mathlib's cache and Lake's release archives unpack through Lake's artifact cache, or Reservoir serves Mathlib's outputs.
-
-### Lean's `.olean` differs between builds of the same inputs
-
-- **Breaks:** two builds of a module whose inputs Lake hashes the same can write `.olean` files that differ, and Lake hashes an importer's inputs over its imports' `.olean` files. So a host that built a module itself matches none of the importers another host's Lake outputs hold for it, and builds them again.
-- **Reproduce:** build `proofs/` at one commit on two Linux hosts, each without the other's outputs: the same input hash's `outputs/rind/<hash>.json` in each Lake cache names the same `.ilean`, `.c`, and `.ir`, but another `.olean`.
-- **Workaround:** `admin/prove`'s `lake_get` drops this host's mappings for a shared entry's inputs before unstaging it, and the checkout's build, so both take that entry's outputs over their own.
-- **Reported:** no; [leanprover/lean4#16811](https://github.com/leanprover/lean4/issues/16811), `.olean` bytes that depend on the checkout's path, may be this, unconfirmed.
-- **Goes when:** Lean writes the same `.olean` for the same inputs, or Lake hashes an importer over its imports' inputs.
 
 ### s2n-bignum's ML-DSA pointwise multiplication theorems assume disjoint inputs
 
@@ -424,6 +416,14 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 - **Reported:** no.
 - **Goes when:** on Linux and macOS, with nixpkgs' Lean matching `proofs/lean-toolchain`, `lake exe cache get` downloads and unpacks Mathlib's cache in a fresh checkout with an empty `MATHLIB_CACHE_DIR`. Then `lake build Mathlib` reuses those outputs.
 
+### Bun.WebView leaves calls pending
+
+- **Breaks:** Bun.WebView can leave browser calls pending after Chromium's renderer crashes or while the renderer's main thread stops responding. Both cases reproduce on Bun 1.4.5.
+- **Reproduce:** run the crash and busy-renderer probes in [oven-sh/bun#50015](https://github.com/oven-sh/bun/issues/50015).
+- **Workaround:** `site/scripts/browser.ts` races WebView calls against a 45 s deadline and Chromium's `Inspector.targetCrashed` event, then exits after a stall.
+- **Reported:** [oven-sh/bun#50015](https://github.com/oven-sh/bun/issues/50015) for renderer crashes and [oven-sh/bun#46146](https://github.com/oven-sh/bun/issues/46146#issuecomment-7405051288) for busy renderers.
+- **Goes when:** Bun settles pending calls after a renderer crash and bounds waits on unresponsive renderers. The site check keeps its per-step deadline.
+
 ## CI tools
 
 ### acvptool sends ML-DSA's externalMu for the external interface
@@ -440,6 +440,14 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 - **Workaround:** REVIEW.md has a Dependabot PR's reviewer run `sh/cooldown.sh`, which lists each release its `Cargo.lock` gains that is younger than the cooldown.
 - **Reported:** [dependabot/dependabot-core#16428](https://github.com/dependabot/dependabot-core/issues/16428), for `[workspace.dependencies]`; no, for the crates a release newly needs.
 - **Goes when:** Dependabot holds its whole lockfile update to the cooldown.
+
+### release-plz misses lockfile-only library updates
+
+- **Breaks** when release-plz 0.4.3 keeps a tagged `git_only` library at its current version after a lockfile-only change to a resolved production dependency. The Python wheels and OpenSSL prebuilt libraries then stay on the old dependency. [Maintainer review](https://github.com/kixel-ai/rind/pull/1498#issuecomment-7390976591)
+- **Reproduce** by running release-plz's update on a tagged `git_only`, `publish = false` library whose resolved normal dependency changed only in `Cargo.lock`.
+- **Workaround.** `admin/prebuilt-deps`, run by `sh/dispatch.sh`, requires an unreleased stable version when the normal or build dependency tree changes.
+- **Reported:** no.
+- **Goes when** the pinned release-plz proposes releases for lockfile-only production dependency changes in both `rind-python` and `rind-openssl`. Keep the Dart portion while Dart uses manual tags.
 
 ## CI runner images
 
