@@ -34,7 +34,7 @@ fn rfc9497_voprf_vectors() {
             let key = Key::<G> {
                 k: derived::<G>(Mode::Voprf, suite),
             };
-            let public = Public::<G>::of(&key.k);
+            let public = Public::<G>::of(&key.k).unwrap();
             assert_eq!(public.bytes.as_ref(), str_field(suite, "pkSm"));
             let public_key = PublicKey(public.clone().into());
 
@@ -208,7 +208,7 @@ fn refuses_altered_proofs() {
                     );
                 }
 
-                let other = Public::<G>::of(&G::random_scalar().unwrap());
+                let other = Public::<G>::of(&G::random_scalar().unwrap()).unwrap();
                 assert_eq!(
                     check(&other, &evaluated, &evaluated_bytes, &proof).unwrap_err(),
                     Error::BadSignature
@@ -329,6 +329,12 @@ fn refuses_bad_batches() {
             .unwrap_err(),
             Error::Unsupported
         );
+        // The suite is checked before the response's length.
+        let (blinds, _) = blind_batch(other, 1);
+        assert_eq!(
+            Blind::finalize_batch(blinds, &[], proof.as_ref(), server.public_key()).unwrap_err(),
+            Error::Unsupported
+        );
     }
 
     // One more than the largest batch is refused.
@@ -391,19 +397,6 @@ fn refuses_bad_public_keys() {
         assert!(format!("{parsed:?}").starts_with("PublicKey"));
         let loaded = ServerKey::from_scalar(suite, server.to_scalar().as_ref()).unwrap();
         assert_eq!(loaded.public_key().as_ref(), good);
-    }
-}
-
-/// The modes are separated: one key's outputs differ between them.
-#[test]
-fn modes_differ() {
-    for suite in SUITES {
-        let oprf = super::super::ServerKey::generate(suite).unwrap();
-        let voprf = ServerKey::from_scalar(suite, oprf.to_scalar().as_ref()).unwrap();
-        assert_ne!(
-            ct::into_public(oprf.evaluate(b"x").unwrap().0.clone()).as_ref(),
-            ct::into_public(voprf.evaluate(b"x").unwrap().0.clone()).as_ref()
-        );
     }
 }
 

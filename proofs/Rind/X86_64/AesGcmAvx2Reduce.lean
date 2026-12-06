@@ -1,6 +1,8 @@
-import Rind.X86_64.GcmInitAvx2
-import Rind.X86_64.VaesRound
-import RindIsa.X86_64.AesGcmAvx2
+module
+public import Rind.X86_64.GcmInitAvx2
+public import Rind.X86_64.VaesRound
+public import RindIsa.X86_64.AesGcmAvx2
+@[expose] public section
 
 open VG VG.X86_64 rind.x86_64.gcm_init_avx2 rind.x86_64.asm rind.simd rind.vale
 open Rind.X86_64.AesGcmAvx2
@@ -188,7 +190,7 @@ theorem ghash_two_blocks_run (s : Rind.X86_64.State) (h c x y : BitVec 128)
 def pairLane (s : G) (r : Reg) (d : Int) (i : Nat) : Quad32 :=
   (s.mem.readW (s.ea (m r d)) 256).extractLsb' (128 * i) 128
 
-private def reduceFour (x p : Nat → Quad32) : Quad32 :=
+def reduceFour (x p : Nat → Quad32) : Quad32 :=
   reduceAll ((List.range 4).map fun j => (x j, p j))
 
 private theorem reduceFour_eq (x p : Nat → Quad32) :
@@ -198,14 +200,14 @@ private theorem reduceFour_eq (x p : Nat → Quad32) :
 
 private theorem xor_zero_quad (x : Quad32) : x ^^^ 0 = x := BitVec.xor_zero
 
-private def bulkOffset (j : Nat) : Int := 32 * (j : Int)
+def bulkOffset (j : Nat) : Int := 32 * (j : Int)
 
-private def bulkInput (s : G) (i j : Nat) : Quad32 :=
+def bulkInput (s : G) (i j : Nat) : Quad32 :=
   reverseBytesQuad32 (pairLane s .rsi (bulkOffset j) i) ^^^ (if j = 0 then s.lane .xmm1 i else 0)
 
-private def bulkPower (s : G) (i j : Nat) : Quad32 := pairLane s .r9 (bulkOffset j) i
+def bulkPower (s : G) (i j : Nat) : Quad32 := pairLane s .r9 (bulkOffset j) i
 
-private def bulkMore (d : Int) (r : XReg) (sel : BitVec 8) : List Ins :=
+def bulkMore (d : Int) (r : XReg) (sel : BitVec 8) : List Ins :=
   [.vg (.vmovdquLoad .l256 .xmm3 (m .rsi d)),
    v (.vbin .vpshufb .l256 .xmm3 .xmm3 .xmm0),
    .vg (.vmovdquLoad .l256 .xmm4 (m .r9 d)),
@@ -218,10 +220,10 @@ private def bulkMore (d : Int) (r : XReg) (sel : BitVec 8) : List Ins :=
    v (.vpclmulqdq .l256 .xmm2 .xmm2 r sel),
    v (.vbin .vpxor .l256 .xmm6 .xmm6 .xmm2)]
 
-private def bulkTerms (s : G) (i : Nat) : Quad32 × Quad32 × Quad32 :=
+def bulkTerms (s : G) (i : Nat) : Quad32 × Quad32 × Quad32 :=
   (s.lane .xmm5 i, s.lane .xmm6 i, s.lane .xmm1 i)
 
-private structure BulkFrame (s out : S) : Prop where
+structure BulkFrame (s out : S) : Prop where
   keeps : Keeps s out
   mem : out.vg.mem = s.vg.mem
   mask : ∀ i, out.vg.lane .xmm0 i = s.vg.lane .xmm0 i
@@ -289,7 +291,7 @@ private theorem bulk_more (s : S) (d : Int) (r : XReg) (b : Bool)
           hk 1 (by decide), pairLane] <;>
         congr 1 <;> ac_rfl
 
-private def bulkMiddle (s : G) (i : Nat) : Quad32 :=
+def bulkMiddle (s : G) (i : Nat) : Quad32 :=
   let (l, m, h) := bulkTerms s i
   m ^^^ l ^^^ h ^^^ swap l ^^^ rind.simd.clmul c64 (lo l)
 

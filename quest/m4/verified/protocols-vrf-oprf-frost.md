@@ -14,10 +14,9 @@ Decided 2026-11-28 (maintainer, `/quest-plan`): ✅ group ECVRF, OPRF/VOPRF, and
   - Translate `high/oprf/` via Aeneas and prove `DeriveKeyPair`, `Blind`, `Evaluate`, `Finalize`, and VOPRF single/batch DLEQ `GenerateProof` and `VerifyProof` against RFC 9497 across all four suites (`ristretto255`, P-256, P-384, P-521).
 - **FROST (`rind/src/high/frost.rs` and `high/frost/`)**:
   - Translate `high/frost/` via Aeneas and prove trusted dealer splitting, VSS share verification, binding factor computation, group commitment, round-2 signature share generation, share verification, aggregation, and group signature verification against RFC 9591 for `ED25519-SHA512`, `RISTRETTO255-SHA512`, and `P256-SHA256`.
-- Compose with `/quest/m2/speed/public-msm-protocols.md`'s Lean MSM proofs where public verification uses Straus/Pippenger.
+- Compose public verification with the variable-time sums ([kixel-ai/rind#1440](https://github.com/kixel-ai/rind/pull/1440)). The NIST curves' `public_sum_pass_spec` theorems cover the affine result or infinity from one pass. Model the loop that builds and combines those passes, `mid::sum_passes`, by hand in Lean, quoted against the Rust, since Aeneas's `Iterator` lacks the adapters it keeps, and compose Edwards25519 and ristretto255's size dispatch with the paired and shared-doubling proofs in `Ed25519Msm`.
 - Pin top-level theorems in `proofs/Rind/{X86_64,Aarch64}/Axioms.lean`, document all three protocols in `proofs/README.md`, and add `benchmarks/verified.toml` entries for the existing ECVRF and OPRF/VOPRF `admin/bench-report` `OPERATIONS` rows (only adding FROST `verified.toml` entries if FROST benchmarks and `OPERATIONS` rows are registered first).
 
 ## Related
 
-- [Variable-time multi-scalar multiplication for VOPRF, ECVRF, and FROST](/quest/m2/speed/public-msm-protocols.md) - supplies the proven variable-time MSM paths for public verification
 - [P-521 is proven](/quest/m4/verified/p521.md) - extends OPRF/VOPRF `✓` to `P521-SHA512`

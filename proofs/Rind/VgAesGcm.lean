@@ -1,10 +1,12 @@
-import Rind.GcmSpec
-import Rind.AesKw
-import Rind.AesModesBytes
-import Rind.AesSbox
-import Rind.S2nGcmAe
-import VerifiedGarbage.Proof.Gcm.Poly
-import VerifiedGarbage.Spec.Gcm.Contract
+module
+public import Rind.GcmSpec
+public import Rind.AesKw
+public import Rind.AesModesBytes
+public import Rind.AesSbox
+public import Rind.S2nGcmAe
+public import VerifiedGarbage.Proof.Gcm.Poly
+public import VerifiedGarbage.Spec.Gcm.Contract
+@[expose] public section
 
 /-!
 # verified-garbage and Vale AES-GCM
@@ -254,7 +256,7 @@ private theorem sbox_eq (b : BitVec 8) : VG.Spec.Aes.sbox b = sbox b := by
   have he := List.all_eq_true.mp sboxes_agree b.toNat (List.mem_range.mpr b.isLt)
   simpa only [BitVec.ofNat_toNat, BitVec.setWidth_eq, beq_iff_eq, sbox_eq_tree] using he
 
-private def state (x : Quad32) : VG.Spec.Aes.State := Vector.ofFn fun i => byte x i
+def state (x : Quad32) : VG.Spec.Aes.State := Vector.ofFn fun i => byte x i
 
 private theorem state_get (x : Quad32) {i : Nat} (hi : i < 16) : (state x).getD i 0 = byte x i := by
   simp [state, Vector.getD, hi]
@@ -345,7 +347,7 @@ theorem aesWith_eq (alg : Algorithm) (ks : List Quad32) (x : Quad32) (hk : ks.le
 
 /-! ## FIPS 197 key expansion -/
 
-private def wordBytes (w : BitVec 32) : List (BitVec 8) :=
+def wordBytes (w : BitVec 32) : List (BitVec 8) :=
   [wbyte w 0, wbyte w 1, wbyte w 2, wbyte w 3]
 
 private theorem wordBytes_xor (a b : BitVec 32) :

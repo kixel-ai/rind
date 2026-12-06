@@ -1,7 +1,9 @@
-import Rind.X86_64.GcmInitAvx2
-import Rind.X86_64.VaesRound
-import Rind.GcmSpec
-import RindIsa.X86_64.AesGcmAvx2
+module
+public import Rind.X86_64.GcmInitAvx2
+public import Rind.X86_64.VaesRound
+public import Rind.GcmSpec
+public import RindIsa.X86_64.AesGcmAvx2
+@[expose] public section
 
 open VG VG.X86_64 rind.x86_64.asm rind.x86_64.gcm_init_avx2 rind.vale
 open Rind.X86_64.AesGcmAvx2
@@ -225,7 +227,7 @@ private theorem roundAddr_inj (base : Addr) {j k : Nat} (hj : j ≤ 14) (hk : k 
     omega
   · exact fun h => congrArg (roundAddr base) h
 
-private structure RoundInvariant (readLane : S → XReg → Nat → Quad32) (frame : S → α) (regs : List XReg) (scratch : XReg)
+structure RoundInvariant (readLane : S → XReg → Nat → Quad32) (frame : S → α) (regs : List XReg) (scratch : XReg)
     (width : Nat) (s₀ : S) (base : Addr) (ks : List Quad32) (j : Nat) (s : S) : Prop where
   cursor : s.vg.gpr .rax = roundAddr base (j + 1)
   gpr : ∀ r ≠ .rax, s.vg.gpr r = s₀.vg.gpr r
@@ -353,7 +355,7 @@ theorem tail_cipher (s : S) (base : Addr) (alg : Algorithm) (ks : List Quad32)
   rw [hl r hreg i hi, hr r hreg i hi, hinit r hreg i hi, ho .xmm10 (by decide) i, hkeyLast i hi]
   rfl
 
-private def bulkRound (d : Int) : List Ins :=
+def bulkRound (d : Int) : List Ins :=
   .vg (.vbroadcasti128 .xmm2 (m .r11 d)) ::
     (roundRegs true).map (fun r => v (.vbin .vaesenc .l256 r r .xmm2))
 
@@ -449,15 +451,15 @@ theorem tail_select (s : S) :
       interval_cases i <;> lanes [lane_arithFlags, lane_setReg, BitVec.xor_self, and_self,
         show (0 : Quad32) = 0#128 from rfl]
 
-private def tailCounterPair (d : XReg) : List Ins :=
+def tailCounterPair (d : XReg) : List Ins :=
   [v (.vbin .vpshufb .l256 d .xmm11 .xmm0), .rip (.vbin .vpaddd .l256 .xmm11 .xmm11) inc2blocksName inc2blocks]
 
-private def tailShuffleState (s : S) (d : XReg) : S :=
+def tailShuffleState (s : S) (d : XReg) : S :=
   let vg := s.vg.setV .l256 d
     (reverseBytesQuad32 (s.vg.lane .xmm11 0)) (reverseBytesQuad32 (s.vg.lane .xmm11 1))
   { s with vg }
 
-private def tailPairState (s : S) (d : XReg) : S :=
+def tailPairState (s : S) (d : XReg) : S :=
   let vg := (tailShuffleState s d).vg.setV .l256 .xmm11
     (inc32 (s.vg.lane .xmm11 0) 2) (inc32 (s.vg.lane .xmm11 1) 2)
   { s with vg }
@@ -474,12 +476,12 @@ private theorem tailCounterPair_run (s : S) (d : XReg) (hd : .xmm11 ≠ d)
   simp only [tailPairState, tailShuffleState, VOp.exec, VBinOp.sse, hm 0 (by decide), hm 1 (by decide), counterMask, vaes.pshufb_bswap,
     lane_setV_ne _ _ _ _ _ hd, hstep0, hstep1]
 
-private def tailFinish : List Ins :=
+def tailFinish : List Ins :=
   [v (.vbin .vpxor .l256 .xmm12 .xmm12 .xmm9),
    v (.vbin .vpxor .l256 .xmm13 .xmm13 .xmm9),
    .lea .rax (m .rcx 16)]
 
-private def tailFinishState (s : S) : S :=
+def tailFinishState (s : S) : S :=
   let a := s.vg.setV .l256 .xmm12
     (s.vg.lane .xmm12 0 ^^^ s.vg.lane .xmm9 0) (s.vg.lane .xmm12 1 ^^^ s.vg.lane .xmm9 1)
   let b := a.setV .l256 .xmm13
@@ -506,7 +508,7 @@ theorem tail_counter_batches (four : Bool) :
     tailCounterBatch four = (if four then DecUpdate.cryptLoop4xDone_2 else DecUpdate.lessthan64bytes) := by
   cases four <;> rfl
 
-private def tailPrepared (four : Bool) (s : S) : S :=
+def tailPrepared (four : Bool) (s : S) : S :=
   let a := tailPairState s .xmm12
   let b := if four then tailPairState a .xmm13 else tailShuffleState a .xmm13
   tailFinishState b

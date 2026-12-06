@@ -1,9 +1,11 @@
-import Rind.X86_64.GcmInitAvx512
-import Rind.X86_64.AesGcmAvx2Reduce
-import Rind.X86_64.GhashAvx512
-import Rind.X86_64.VaesRound
-import RindIsa.X86_64.AesGcmAvx512
-import VerifiedGarbage.Proof.Framework.Mem
+module
+public import Rind.X86_64.GcmInitAvx512
+public import Rind.X86_64.AesGcmAvx2Reduce
+public import Rind.X86_64.GhashAvx512
+public import Rind.X86_64.VaesRound
+public import RindIsa.X86_64.AesGcmAvx512
+public import VerifiedGarbage.Proof.Framework.Mem
+@[expose] public section
 
 open VG VG.X86_64 rind.x86_64.asm rind.x86_64.gcm_init_avx2 rind.x86_64.gcm_init_avx512
 open Rind.X86_64.AesGcmAvx512
@@ -174,9 +176,9 @@ theorem partial_ciphertext_padding (v : BitVec 512) (n : Nat) (hn : n ≤ 64) (i
   rw [BitVec.getLsbD_and, byteMask_bit _ _ hi, prefix_mask_bit hn]
   split <;> simp_all
 
-private abbrev r0 : VReg := .lo .xmm0
-private abbrev r1 : VReg := .lo .xmm1
-private abbrev r14 : VReg := .lo .xmm14
+abbrev r0 : VReg := .lo .xmm0
+abbrev r1 : VReg := .lo .xmm1
+abbrev r14 : VReg := .lo .xmm14
 
 private theorem load_masked_run (s : S) (r : VReg) (m : MemOp) (input : BitVec 512)
     (h : s.vg.loadMasked512B (s.vg.ea m) (s.k .k1) = some input) :
@@ -313,21 +315,21 @@ theorem partial_cipher (s : S) (n : Nat) (hn : n ≤ 64)
     rw [lane128_ofLanes128 _ _ hi, lane128_ofLanes128 _ _ hi] at eq
     exact eq.trans ((bframe r h₀ h₁ i).trans (aframe r h₀ i))
 
-private abbrev r4 : VReg := .lo .xmm4
-private abbrev r5 : VReg := .lo .xmm5
-private abbrev r6 : VReg := .lo .xmm6
-private abbrev r30 : VReg := .hi .xmm30
-private abbrev r31 : VReg := .hi .xmm31
+abbrev r4 : VReg := .lo .xmm4
+abbrev r5 : VReg := .lo .xmm5
+abbrev r6 : VReg := .lo .xmm6
+abbrev r30 : VReg := .hi .xmm30
+abbrev r31 : VReg := .hi .xmm31
 
-private def reduceTail (s : G) (i : Nat) : Quad32 := foldLane (s.vz r4 i) (s.vz r5 i) (s.vz r6 i)
+def reduceTail (s : G) (i : Nat) : Quad32 := foldLane (s.vz r4 i) (s.vz r5 i) (s.vz r6 i)
 
 /-- The instructions between the masked output store and the tail products. -/
 def partialHashInputs (ENC : Bool) : List Ins :=
   if ENC then (EncUpdate.vaesencLoopTailPartialvec_1.drop 4).take 4
   else (DecUpdate.vaesencLoopTailPartialvec_1.drop 4).take 3
 
-private abbrev r8 : VReg := .lo .xmm8
-private abbrev r10 : VReg := .lo .xmm10
+abbrev r8 : VReg := .lo .xmm8
+abbrev r10 : VReg := .lo .xmm10
 
 /-- The masked tail reads only the powers for live blocks. The encrypting
 tail masks its ciphertext before hashing, and the decrypting tail reuses

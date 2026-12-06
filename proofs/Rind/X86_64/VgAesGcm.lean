@@ -1,8 +1,10 @@
-import Rind.X86_64.AesGcmAvx512
-import Rind.X86_64.AesKw
-import Rind.X86_64.VaesKey
-import Rind.VgAesGcm
-import VerifiedGarbage.Spec.Gcm.Prepared
+module
+public import Rind.X86_64.AesGcmAvx512
+public import Rind.X86_64.AesKw
+public import Rind.X86_64.VaesKey
+public import Rind.VgAesGcm
+public import VerifiedGarbage.Spec.Gcm.Prepared
+@[expose] public section
 
 open Aeneas Aeneas.Std Result rind.vale rind.simd
 open VG.Spec.Gcm (KeyRounds PreparedRepr)

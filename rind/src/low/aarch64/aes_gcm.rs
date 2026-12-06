@@ -52,10 +52,10 @@ pub(crate) fn open(
 /// Whether `key` is an AES-192 one on the AES instructions, the only kind
 /// [`vg`] may take, and the message may be past a short path's blocks. The
 /// length goes first: it is the one compare a short message of any key takes,
-/// so it keeps `seal` and `open` as they were before this branch, to a tail
-/// call into [`tagged`]; the short messages of AES-128 and AES-256 keys, which
-/// QUIC seals most, measured 2 to 3 ns slower once `seal` and `open` held
-/// VG's call themselves. `vg` makes the exact test.
+/// so `seal` and `open` stay a tail call into [`tagged`]; the short messages
+/// of AES-128 and AES-256 keys, which QUIC seals most, measured 2 to 3 ns
+/// slower once `seal` and `open` held VG's call themselves. `vg` makes the
+/// exact test.
 #[inline(always)]
 fn long_aes192(key: &AesKey, aad_len: usize, len: usize) -> bool {
     // Each of `aad` and the message rounds up to a block, so more than
@@ -160,9 +160,6 @@ fn lengths(aad: usize, msg: usize) -> [u8; 16] {
 
 /// Encrypts (if `ENC`) or decrypts `cipher_inout` in place from the counter
 /// block `y0`, and returns its tag.
-///
-/// Inlined, as is `cipher`, so `tagged` compiles as when it was the only
-/// caller.
 #[expect(
     clippy::arithmetic_side_effects,
     reason = "callers cap aad below 2^61 and the message at 2^36 - 32 bytes, so their block counts sum far below \

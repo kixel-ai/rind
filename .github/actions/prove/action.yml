@@ -33,7 +33,7 @@ runs:
         LOOKED_UP: ${{ inputs.key }}
       run: |
         if [[ $CHECK == lean ]]; then
-          python3 .github/actions/prove/measure-lean.py nix develop .#prove --command admin/prove lean
+          nix develop .#prove --command admin/prove lean
         else
           nix develop .#hol-light --command admin/prove $CHECK
         fi

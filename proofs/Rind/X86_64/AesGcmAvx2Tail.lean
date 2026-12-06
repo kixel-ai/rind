@@ -1,6 +1,8 @@
-import Rind.X86_64.AesGcmAvx2Reduce
-import Rind.X86_64.AesGcmAvx2Rounds
-import Rind.X86_64.Mul4xRun
+module
+public import Rind.X86_64.AesGcmAvx2Reduce
+public import Rind.X86_64.AesGcmAvx2Rounds
+public import Rind.X86_64.Mul4xRun
+@[expose] public section
 
 open VG VG.X86_64 rind.x86_64.asm rind.x86_64.gcm_init_avx2 rind.vale
 open rind.x86_64.mul4x (load128_of store128_of)
@@ -265,17 +267,17 @@ theorem last_two_blocks (ENC : Bool) (s : S) (h : Quad32)
     exact execBlock_app ha he
   · simpa only [hf .xmm5 (by decide), hf .xmm6 (by decide), hf .xmm7 (by decide)] using hg
 
-private def tailIo (four : Bool) : List Ins :=
+def tailIo (four : Bool) : List Ins :=
   if four then (EncUpdate.vaesencLoopTail1_1.drop 2).take 6 else EncUpdate.xorThreeBlocks.take 6
 
 def tailWidth (four : Bool) : Nat := if four then 32 else 16
 
-private def tailInput (four : Bool) (s : G) (j i : Nat) : Quad32 :=
+def tailInput (four : Bool) (s : G) (j i : Nat) : Quad32 :=
   if j = 0 then pairLane s .rdi 0 i
   else if four then pairLane s .rdi 32 i
   else if i = 0 then s.mem.readW (s.ea (m .rdi 32)) 128 else 0
 
-private def tailOutput (four : Bool) (s : G) (j i : Nat) : Quad32 :=
+def tailOutput (four : Bool) (s : G) (j i : Nat) : Quad32 :=
   if j = 0 then s.lane .xmm12 i ^^^ tailInput four s j i
   else if four = true ∨ i = 0 then s.lane .xmm13 i ^^^ tailInput four s j i else 0
 
@@ -376,36 +378,36 @@ private theorem tail_io (four : Bool) (s : S)
   · simp only [out, dest, mem_setMem', M, am, ea, ymm_lane, xmm_lane, (vals 0 (by decide)).2.2.1,
       (vals 1 (by decide)).2.2.1, (vals 0 (by decide)).2.2.2, (vals 1 (by decide)).2.2.2, tailMemory]
 
-private def tailHash (four ENC : Bool) : List Ins :=
+def tailHash (four ENC : Bool) : List Ins :=
   if four then
     if ENC then (EncUpdate.vaesencLoopTail1_1.drop 8).take 18
     else (DecUpdate.vaesencLoopTail1_1.drop 8).take 18
   else
     if ENC then EncUpdate.xorThreeBlocks.drop 6 else DecUpdate.xorThreeBlocks.drop 6
 
-private def tailPower (four : Bool) (s : G) (j i : Nat) : Quad32 :=
+def tailPower (four : Bool) (s : G) (j i : Nat) : Quad32 :=
   if j = 0 then pairLane s .r8 0 i
   else if four then pairLane s .r8 32 i
   else if i = 0 then s.mem.readW (s.ea (m .r8 32)) 128 else 0
 
-private def tailTerms (four : Bool) (s : G) (i : Nat) : Quad32 × Quad32 × Quad32 :=
+def tailTerms (four : Bool) (s : G) (i : Nat) : Quad32 × Quad32 × Quad32 :=
   if four then (0#128, 0#128, 0#128) else (s.lane .xmm5 i, s.lane .xmm6 i, s.lane .xmm7 i)
 
-private def addSchoolbook (t : Quad32 × Quad32 × Quad32) (x h : Quad32) :
+def addSchoolbook (t : Quad32 × Quad32 × Quad32) (x h : Quad32) :
     Quad32 × Quad32 × Quad32 :=
   (t.1 ^^^ rind.simd.clmul (lo x) (lo h),
     t.2.1 ^^^ (rind.simd.clmul (hi x) (lo h) ^^^ rind.simd.clmul (lo x) (hi h)),
     t.2.2 ^^^ rind.simd.clmul (hi x) (hi h))
 
-private def newTailTerms (four : Bool) (t : Quad32 × Quad32 × Quad32) (i : Nat)
+def newTailTerms (four : Bool) (t : Quad32 × Quad32 × Quad32) (i : Nat)
     (x₀ h₀ x₁ h₁ : Quad32) : Quad32 × Quad32 × Quad32 :=
   let t := if four then addSchoolbook t x₀ h₀ else t
   if four ∨ i = 0 then addSchoolbook t x₁ h₁ else t
 
-private def firstHashData (ENC : Bool) (s : G) (i : Nat) : Quad32 :=
+def firstHashData (ENC : Bool) (s : G) (i : Nat) : Quad32 :=
   reverseBytesQuad32 (s.lane (if ENC then .xmm12 else .xmm2) i) ^^^ s.lane .xmm1 i
 
-private def secondHashData (four ENC : Bool) (s : G) (i : Nat) : Quad32 :=
+def secondHashData (four ENC : Bool) (s : G) (i : Nat) : Quad32 :=
   if four ∨ i = 0 then reverseBytesQuad32 (s.lane (if ENC then .xmm13 else .xmm3) i) else 0
 
 set_option maxHeartbeats 800000 in
@@ -493,7 +495,7 @@ private theorem tail_products (four ENC : Bool) (s : S) :
         obtain ⟨h₄, h₅, h₆, h₇⟩ := hr
         lanes
 
-private def tailBatch (four ENC : Bool) : List Ins :=
+def tailBatch (four ENC : Bool) : List Ins :=
   if four then
     if ENC then (EncUpdate.vaesencLoopTail1_1.drop 2).take 24
     else (DecUpdate.vaesencLoopTail1_1.drop 2).take 24
@@ -604,7 +606,7 @@ private theorem tail_batch (four ENC : Bool) (s : S)
       tauto
     exact (outside r h₂ i).trans ((bf r h₁ i).trans (af r h₁ i))
 
-private def foldTerms (t : Quad32 × Quad32 × Quad32) : Quad32 :=
+def foldTerms (t : Quad32 × Quad32 × Quad32) : Quad32 :=
   foldLane t.1 t.2.1 t.2.2
 
 /-- The two lanes' pending GHASH products, viewed after field reduction. -/

@@ -1,13 +1,15 @@
-import Rind.X86_64.AesGcmAvx2Rounds
-import Rind.X86_64.AesGcmAvx2Reduce
+module
+public import Rind.X86_64.AesGcmAvx2Rounds
+public import Rind.X86_64.AesGcmAvx2Reduce
+@[expose] public section
 
 open VG VG.X86_64 rind.x86_64.asm rind.x86_64.gcm_init_avx2 rind.vale
 open Rind.X86_64.AesGcmAvx2
 
 namespace rind.x86_64.aesgcmavx2asm
 
-private def lastKeyRegs : List XReg := [.xmm2, .xmm3, .xmm5, .xmm6]
-private def pairOffset (j : Nat) : Int := 32 * (j : Int)
+def lastKeyRegs : List XReg := [.xmm2, .xmm3, .xmm5, .xmm6]
+def pairOffset (j : Nat) : Int := 32 * (j : Int)
 
 private theorem load256 (s : G) (a : Addr) (h : InRegions (s.rd ++ s.wr) a 32) :
     s.load256 a = some (s.mem.readW a 256) := by simp [State.load256, h]
@@ -86,7 +88,7 @@ private theorem first_bulk_last_round (s : S) :
       lanes [roundRegs, lastKeyRegs, List.cons_append, List.nil_append, List.getElem!_cons_zero,
         List.getElem!_cons_succ, vaes.aesenclast_eq]
 
-private def outputPairs (s : G) : Mem :=
+def outputPairs (s : G) : Mem :=
   (List.range 4).foldl (fun mem j => mem.writeW (s.ea (m .rsi (pairOffset j))) (s.ymm (roundRegs true)[j]!)) s.mem
 
 private theorem first_bulk_stores (s : S)

@@ -1,4 +1,6 @@
-import Rind.X86_64.AesGcmAvx512Rounds
+module
+public import Rind.X86_64.AesGcmAvx512Rounds
+@[expose] public section
 
 open VG VG.X86_64 rind.x86_64.asm rind.x86_64.gcm_init_avx2 rind.x86_64.gcm_init_avx512 rind.vale
 open Rind.X86_64.AesGcmAvx512
@@ -6,8 +8,8 @@ open rind.x86_64.aesgcmavx2asm (roundAddr shiftRows_subBytes)
 
 namespace rind.x86_64.aesgcmavx512asm
 
-private def vectorOffset (j : Nat) : Int := 64 * (j : Int)
-private def cipherRegs : List XReg := [.xmm4, .xmm5, .xmm6, .xmm7]
+def vectorOffset (j : Nat) : Int := 64 * (j : Int)
+def cipherRegs : List XReg := [.xmm4, .xmm5, .xmm6, .xmm7]
 
 private theorem load512 (s : G) (a : Addr) (h : InRegions (s.rd ++ s.wr) a 64) :
     s.load512 a = some (s.mem.readW a 512) := by simp [State.load512, h]
@@ -67,7 +69,7 @@ private theorem first_bulk_last_round (s : S) :
         zlanes [Rind.X86_64.ZVOp.exec, cipherRegs, regs, List.getElem!_cons_zero,
           List.getElem!_cons_succ] <;> exact vaes.aesenclast_eq _ _
 
-private def outputVectors (g : G) : Mem :=
+def outputVectors (g : G) : Mem :=
   (List.range 4).foldl (fun mem j => mem.writeW (g.ea (m .rsi (vectorOffset j))) (g.zmm cipherRegs[j]!)) g.mem
 
 private theorem first_bulk_stores (s : S)

@@ -1,6 +1,8 @@
-import Rind.X86_64.ChaCha20Poly1305Api
-import Rind.X86_64.CtEqual
-import Rind.X86_64.VgChaCha20Poly1305
+module
+public import Rind.X86_64.ChaCha20Poly1305Api
+public import Rind.X86_64.CtEqual
+public import Rind.X86_64.VgChaCha20Poly1305
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 
 /-!
@@ -18,10 +20,13 @@ and an open of fewer than 512. CPUs that fail the check and pass
 `HaveSse41`'s run rind's structured copies of aws-lc's one-pass seal and
 open, its AVX2 half or its SSE4.1 one, which the theorems take as the
 hypothesis `OnePass`: that they compute RFC 8439's ciphertext and tag.
-`Rind.X86_64.ChaCha20Poly1305Asm` proves the copies constant-time, but no
-proof covers what any of them computes yet, so on those CPUs no theorem here
-earns the ✓. CPUs that
-fail both run the separate passes, which no theorem here covers yet.
+`Rind.X86_64.ChaCha20Poly1305Asm` proves the copies constant-time, and
+`Rind.X86_64.ChaCha20Poly1305Poly` proves their Poly1305 block step. The
+one-pass composition still takes `OnePass`. CPUs that fail both feature
+checks run the separate passes. `Rind.X86_64.ChaCha20Poly1305Separate`
+proves those from `cipher_short_spec`, `cipher_all_spec`, and
+`Poly1305Mac`, the hypothesis for Graviola's Poly1305. This file does
+not import it because `VgChaCha20` already imports this one.
 -/
 
 namespace rind.x86_64

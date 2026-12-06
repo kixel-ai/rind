@@ -1,6 +1,8 @@
-import Rind.X86_64.GcmInitAvx512
-import Rind.X86_64.AesGcmAvx2Rounds
-import RindIsa.X86_64.AesGcmAvx512
+module
+public import Rind.X86_64.GcmInitAvx512
+public import Rind.X86_64.AesGcmAvx2Rounds
+public import RindIsa.X86_64.AesGcmAvx512
+@[expose] public section
 
 open VG VG.X86_64 rind.x86_64.asm rind.x86_64.gcm_init_avx2 rind.x86_64.gcm_init_avx512 rind.vale
 open Rind.X86_64.AesGcmAvx512
@@ -8,13 +10,13 @@ open rind.x86_64.aesgcmavx2asm (roundAddr schedule_loop cmp_eq shiftRows_subByte
 
 namespace rind.x86_64.aesgcmavx512asm
 
-private def counterMask : Quad32 := 0x000102030405060708090a0b0c0d0e0f#128
+def counterMask : Quad32 := 0x000102030405060708090a0b0c0d0e0f#128
 
 /-- The counter and round loop leave the stack bound, opmasks, MXCSR, and
 upper-register bank untouched. -/
 def roundFrame (s : S) := (s.lo, s.k, s.vg.mxcsr, s.vg.ymmH, s.vg.zmmHiH)
 
-private def ctrLanes : BitVec 512 := (0#96 ++ 3#32) ++ (0#96 ++ 2#32) ++ (0#96 ++ 1#32) ++ 0#128
+def ctrLanes : BitVec 512 := (0#96 ++ 3#32) ++ (0#96 ++ 2#32) ++ (0#96 ++ 1#32) ++ 0#128
 
 private theorem static_mask : Rind.X86_64.static128 bswapMask = some counterMask := rfl
 private theorem static_poly : Rind.X86_64.static128 gfpoly = some gfv := rfl
@@ -112,7 +114,7 @@ theorem bulk_counter_batches :
     counterBatch = (EncUpdate.begin_1.drop 4).take 12 ∧
     counterBatch = (DecUpdate.cryptLoop4x.drop 4).take 12 := ⟨rfl, rfl⟩
 
-private def counterRegs : List XReg := [.xmm0, .xmm1, .xmm2, .xmm3]
+def counterRegs : List XReg := [.xmm0, .xmm1, .xmm2, .xmm3]
 
 /-- The four counter vectors hold consecutive GCTR blocks after their first
 key XOR. The saved vector advances by 16 blocks. -/
@@ -150,10 +152,10 @@ theorem bulk_counter_batch (s : S) (icb : Quad32) (j : Nat) (key : Quad32)
 /-- The vector round registers for the initial batch or one tail vector. -/
 def roundRegs (bulk : Bool) : List XReg := if bulk then counterRegs else [.xmm0]
 
-private def vectorRounds (bulk : Bool) : List Ins :=
+def vectorRounds (bulk : Bool) : List Ins :=
   (roundRegs bulk).map (fun r => .zv (.bin .vaesenc (.lo r) (.lo r) (.lo .xmm9)))
 
-private def stepCursor : List Ins := [.vg (.alu .add .rax (.imm 16)), .vg (.alu .cmp .r11 (.reg .rax))]
+def stepCursor : List Ins := [.vg (.alu .add .rax (.imm 16)), .vg (.alu .cmp .r11 (.reg .rax))]
 
 /-- The broadcast, lane rounds, and cursor update shared by the schedule loops. -/
 def roundBody (bulk : Bool) : List Ins :=

@@ -40,7 +40,7 @@ impl Kind for X25519 {
             }
             Some(ikm) => {
                 let derived = hpke::PrivateKey::derive(&hpke::DHKEM_X25519_HKDF_SHA256, ikm)?;
-                scalar.copy_from_slice(derived.to_scalar().as_ref());
+                scalar.copy_from_slice(derived.to_bytes().as_ref());
             }
             None => rind::rand::fill(&mut scalar[..])?,
         }

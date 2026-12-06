@@ -1,6 +1,8 @@
-import Rind.AesSbox
-import Rind.GhashSpec
-import VerifiedGarbage.TCB.X86_64.Avx512
+module
+public import Rind.AesSbox
+public import Rind.GhashSpec
+public import VerifiedGarbage.TCB.X86_64.Avx512
+@[expose] public section
 
 /-!
 # The x86_64 AES instruction model and Vale's AES rounds

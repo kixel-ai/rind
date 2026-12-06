@@ -1,8 +1,10 @@
-import Rind.X86_64.GcmInitAvx2
-import Rind.X86_64.Mul4xRun
-import Rind.X86_64.VaesRound
-import RindIsa.X86_64.AesGcmAvx2
-import RindIsa.X86_64.AesGcmAvx512
+module
+public import Rind.X86_64.GcmInitAvx2
+public import Rind.X86_64.Mul4xRun
+public import Rind.X86_64.VaesRound
+public import RindIsa.X86_64.AesGcmAvx2
+public import RindIsa.X86_64.AesGcmAvx512
+@[expose] public section
 
 open VG VG.X86_64 rind.x86_64.asm rind.x86_64.gcm_init_avx2 rind.vale
 open rind.x86_64.mul4x (store128_of)
@@ -47,7 +49,7 @@ theorem save_r12 (s : S) (n : Nat) (tail : List Region)
   run_block [hmove, hstore, reduceCtorEq, ite_false, Option.bind_some]
   rfl
 
-private def finish (acc mask : XReg) : List Ins :=
+def finish (acc mask : XReg) : List Ins :=
   [.vg (.vop (.vbin .vpshufb .l128 acc acc mask)),
    .vg (.vmovdquStore .l128 { base := .r12 } acc),
    .vg (.vop .vzeroupper), .pop .r12]
