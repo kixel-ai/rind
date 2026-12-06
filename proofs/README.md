@@ -1125,7 +1125,7 @@ none, do not.
   routine around the call.
   `Rind/X86_64/RsaMont.lean` restates it as `sqr8x_spec`.
 
-- `Rind/X86_64/Powerx5Proof.lean`: `bn_powerx5_correct_of`, that
+- `Rind/X86_64/Powerx5Proof.lean`: `bn_powerx5_correct`, that
   `low::x86_64::mont_exp::bn_powerx5`, rind's structured copy of aws-lc's
   (`RindIsa/X86_64/Powerx5.lean`), which `mont_exp` runs given BMI1, BMI2,
   and ADX, run from a state its `Pre` holds of, leaves the `k` words at `rp`
@@ -1133,10 +1133,16 @@ none, do not.
   a width that is a multiple of eight from eight and below `2^29`, a frame
   of `40k + 760` bytes, and a stack pointer below `2^63`, keeps what the
   System V ABI requires, and has a trace of its pointers, width, stack
-  pointer, and the static's address alone, not of `power`. It takes its
+  pointer, and the static's address alone, not of `power`. Its
   multiplication `bn_mulx4x_internal` (`RindIsa/X86_64/Mulx4xInternal.lean`)
-  to meet the contract `Mulx4xInternalSpec` states, which no proof covers
-  yet. Its five squares call the proven `bn_sqrx8x_internal` and
+  meets the contract `Mulx4xInternalSpec` states (`Mulx4xiProof`,
+  `internal_correct`): it gathers the table's entry `power` by masks, so its
+  trace does not depend on it, and writes the Montgomery product of `a` and
+  that entry, `V` or `V - n` for the passes' result `V`. `Mulx4xiGather`
+  proves the masks select the entry, `Mulx4xiAsm`, `Mulx4xiMul`, and
+  `Mulx4xiTail` the blocks, `Mulx4xiModel` the internal passes' word
+  arithmetic, `Mulx4xiPass` the passes on `bn_mulx4x_mont`'s invariants, and
+  `Mulx4xiArith` the final subtraction. Its five squares call the proven `bn_sqrx8x_internal` and
   `bn_postx4x_internal` (`Postx4xProof`, `bn_postx4x_internal_correct`, which
   subtracts the modulus from the square where it carried, by BMI1's
   `andn`). `Powerx5Head` proves the prologue, frame, and page walk,

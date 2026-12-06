@@ -34,8 +34,8 @@ theorem ofNat_add_add (n a b : Nat) (_h : b < 2 ^ 63) :
   rw [BitVec.ofNat_add_ofNat, Nat.add_assoc]
 
 /-- The arrays a block reaches: `k` words of `a`, `b`, and `n`, which it may read, and the frame's `k + 9`
-words at `fp`, its seven slots, a gap, and `t`'s `k + 1` words, which it may write; the frame overlaps none of
-the others, and none wraps. -/
+words at `fp`, its seven slots, a gap, and `t`'s `k + 1` words, which it may write, within a writable region;
+the frame overlaps none of the others, and none wraps. -/
 structure Arr (s : S) (k : Nat) (ap bp np fp : Addr) : Prop where
   k29 : k < 2 ^ 29
   hap : ap.toNat + 8 * k ≤ 2 ^ 64
@@ -48,7 +48,7 @@ structure Arr (s : S) (k : Nat) (ap bp np fp : Addr) : Prop where
   rA : ⟨ap, 8 * k⟩ ∈ s.vg.rd ++ s.vg.wr
   rB : ⟨bp, 8 * k⟩ ∈ s.vg.rd ++ s.vg.wr
   rN : ⟨np, 8 * k⟩ ∈ s.vg.rd ++ s.vg.wr
-  rF : ∃ L, 8 * (k + 9) ≤ L ∧ ⟨fp, L⟩ ∈ s.vg.wr
+  rF : ∃ b L, ⟨b, L⟩ ∈ s.vg.wr ∧ b.toNat ≤ fp.toNat ∧ fp.toNat + 8 * (k + 9) ≤ b.toNat + L
 
 set_option hygiene false in
 /-- Discharges the side conditions of a block's run. -/
@@ -129,7 +129,7 @@ theorem first_ok (s : S) (j k c : Nat) (ap bp np fp b q cA cN : BitVec 64) (cf :
       s'.vg.mem = (((s.vg.mem.writeW (wa fp (j + 8)) F.w0).writeW (wa fp (j + 9)) F.w1).writeW
         (wa fp (j + 10)) F.w2).writeW (wa fp (j + 11)) F.w3 ∧
       Frame s s' [.rax, .rdx, .rdi, .rsi, .rcx, .rbx, .r10, .r11, .r12, .r13, .r14, .r15] := by
-  obtain ⟨hk, hap, hbp, hnp, hfp, sepA, sepB, sepN, rA, rB, rN, LF, hLF, rF⟩ := ar
+  obtain ⟨hk, hap, hbp, hnp, hfp, sepA, sepB, sepN, rA, rB, rN, bF, LF, rF, hbF, hLF⟩ := ar
   intro F
   mulx_block [Rind.X86_64.Mulx4x.first, hrsi, hrcx, hrbx, hr9, hr8, hrdx, hrbp, hr14, hr15, hrdi, hcf, hof, hA, hN]
 
@@ -158,7 +158,7 @@ theorem inner_ok (s : S) (j k c : Nat) (ap bp np fp b q cA cN : BitVec 64) (cf :
       s'.vg.mem = (((s.vg.mem.writeW (wa fp (j + 8)) F.w0).writeW (wa fp (j + 9)) F.w1).writeW
         (wa fp (j + 10)) F.w2).writeW (wa fp (j + 11)) F.w3 ∧
       Frame s s' [.rax, .rdx, .rdi, .rsi, .rcx, .rbx, .r10, .r11, .r12, .r13, .r14, .r15] := by
-  obtain ⟨hk, hap, hbp, hnp, hfp, sepA, sepB, sepN, rA, rB, rN, LF, hLF, rF⟩ := ar
+  obtain ⟨hk, hap, hbp, hnp, hfp, sepA, sepB, sepN, rA, rB, rN, bF, LF, rF, hbF, hLF⟩ := ar
   intro F
   mulx_block [Rind.X86_64.Mulx4x.inner, hrsi, hrcx, hrbx, hr9, hr8, hrdx, hrbp, hr14, hr15, hrdi, hcf, hof, hA, hN,
     hT]
@@ -191,7 +191,7 @@ theorem body0_ok (s : S) (k c : Nat) (ap bp np fp n0' : BitVec 64) (a bw n : Nat
       s'.vg.mem = (((s.vg.mem.writeW (wa fp 1) (wa bp 1)).writeW (wa fp 8) F.w1).writeW (wa fp 9) F.w2).writeW
         (wa fp 10) F.w3 ∧
       Frame s s' allButSp := by
-  obtain ⟨hk', hap, hbp, hnp, hfp, sepA, sepB, sepN, rA, rB, rN, LF, hLF, rF⟩ := ar
+  obtain ⟨hk', hap, hbp, hnp, hfp, sepA, sepB, sepN, rA, rB, rN, bF, LF, rF, hbF, hLF⟩ := ar
   intro q F
   mulx_block [Rind.X86_64.Mulx4x.body0, hrsi, hrdx, hrcx, hrsp, hA, hN, hA0, hN0, hB0, h3, h6]
 
@@ -222,7 +222,7 @@ theorem outerHead_ok (s : S) (k i c : Nat) (ap bp np fp n0' V : BitVec 64) (a bw
       s'.vg.mem = ((((s.vg.mem.writeW (wa fp (k + 8)) V).writeW (wa fp 1) (wa bp (i + 1))).writeW (wa fp 8) F.w1).writeW
         (wa fp 9) F.w2).writeW (wa fp 10) F.w3 ∧
       Frame s s' allButSp := by
-  obtain ⟨hk', hap, hbp, hnp, hfp, sepA, sepB, sepN, rA, rB, rN, LF, hLF, rF⟩ := ar
+  obtain ⟨hk', hap, hbp, hnp, hfp, sepA, sepB, sepN, rA, rB, rN, bF, LF, rF, hbF, hLF⟩ := ar
   intro q F
   mulx_block [Rind.X86_64.Mulx4x.outerHead, hrdi, hrsi, hrcx, hrax, hrbx, hr15, hrsp, hA, hN, hB, hA0, hN0, hT, h3,
     h6, ofNat_add_pos]
@@ -242,7 +242,7 @@ theorem firstTail_ok (s : S) (k : Nat) (ap bp np fp cA cN X0 X1 : BitVec 64) (cf
       s'.vg.gpr .r15 = 0 - (BitVec.ofBool (topF cA cN cf).2).setWidth 64 ∧
       s'.vg.mem = s.vg.mem.writeW (wa fp (k + 7)) (topF cA cN cf).1 ∧
       Frame s s' [.rax, .rdi, .r14, .r15] := by
-  obtain ⟨hk', hap, hbp, hnp, hfp, sepA, sepB, sepN, rA, rB, rN, LF, hLF, rF⟩ := ar
+  obtain ⟨hk', hap, hbp, hnp, hfp, sepA, sepB, sepN, rA, rB, rN, bF, LF, rF, hbF, hLF⟩ := ar
   mulx_block [Rind.X86_64.Mulx4x.firstTail, hrsp, hrbx, hrbp, hr14, hr15, hcf, h0, h1]
 
 def outerTailTrace (fp : Addr) (k : Nat) : List Leak :=
@@ -260,7 +260,7 @@ theorem outerTail_ok (s : S) (k : Nat) (ap bp np fp cA cN T X0 X1 X2 : BitVec 64
       s'.vg.gpr .r15 = 0 - (BitVec.ofBool (topT cA cN T cf).2).setWidth 64 ∧ s'.vg.zf = some (X1 - X2 == 0) ∧
       s'.vg.mem = s.vg.mem.writeW (wa fp (k + 7)) (topT cA cN T cf).1 ∧
       Frame s s' [.rax, .rdi, .rbp, .r14, .r15] := by
-  obtain ⟨hk', hap, hbp, hnp, hfp, sepA, sepB, sepN, rA, rB, rN, LF, hLF, rF⟩ := ar
+  obtain ⟨hk', hap, hbp, hnp, hfp, sepA, sepB, sepN, rA, rB, rN, bF, LF, rF, hbF, hLF⟩ := ar
   mulx_block [Rind.X86_64.Mulx4x.outerTail, hrsp, hrbx, hrbp, hr14, hr15, hcf, h0, h1, h2, hT]
 
 end rind.x86_64.mulx4x

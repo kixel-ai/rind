@@ -34,12 +34,12 @@
 //!   for a multiple of eight, so it can't be carried alone.
 //!
 //! `bn_powerx5` is rind's structured copy of aws-lc's, which
-//! `proofs/Rind/X86_64/Powerx5Proof.lean` proves given a contract for its
-//! multiplication `bn_mulx4x_internal`: its squares run the proven
-//! `bn_sqrx8x_internal` and `bn_postx4x_internal`. `bn_mulx4x_internal` and
-//! `bn_power5`'s own multiplications, reductions, and gathers are not
-//! formally verified yet: their correctness rests on their use in OpenSSL
-//! and aws-lc, and on rind's tests of them against
+//! `proofs/Rind/X86_64/Powerx5Proof.lean` proves, with its multiplication
+//! `bn_mulx4x_internal` (`Mulx4xiProof.lean`): its squares run the proven
+//! `bn_sqrx8x_internal` and `bn_postx4x_internal`. `bn_power5`'s own
+//! multiplications, reductions, and gathers are not formally verified yet:
+//! their correctness rests on their use in OpenSSL and aws-lc, and on rind's
+//! tests of them against
 //! s2n-bignum's `bignum_montmul`, Wycheproof, and aws-lc-rs. rind's AVX2
 //! gather returns the row it picks by `gather_avx2_spec` in
 //! `proofs/Rind/X86_64/RsaGather.lean`, over a hand model of its intrinsics,

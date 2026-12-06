@@ -1,6 +1,7 @@
 module
 public import Rind.X86_64.Powerx5Square
 public import Rind.X86_64.Mulx4xInternalSpec
+public import Rind.X86_64.Mulx4xiProof
 @[expose] public section
 
 open VG VG.X86_64 rind.x86_64.asm rind.x86_64.mul4x rind.x86_64.mulx4x rind.x86_64.sqrx8xmont
@@ -8,7 +9,7 @@ open VG VG.X86_64 rind.x86_64.asm rind.x86_64.mul4x rind.x86_64.mulx4x rind.x86_
 set_option linter.unusedSimpArgs false
 
 /-!
-# rind's `bn_powerx5`, proven given `bn_mulx4x_internal`
+# rind's `bn_powerx5`, proven
 
 `correct`: the routine `RindIsa/X86_64/Powerx5.lean` gives as `prog`, which `admin/prove lean` checks is the
 machine code of rind's naked function `low::x86_64::mont_exp::bn_powerx5` as rind's Linux release build emits it,
@@ -19,9 +20,9 @@ the callee save, the stack pointer among them, and the return address are as the
 addresses and branches is a function of the arguments, the stack pointer, and the static's address alone
 (`ConstantTime`, with `Pub`), not of `power`.
 
-It squares five times by the proven `bn_sqrx8x_internal` and `bn_postx4x_internal` (`Powerx5Square`), and takes
-`bn_mulx4x_internal` to meet its contract (`mulx4xi.Internal`) for the multiplication. Every theorem rests only on
-Lean's three axioms.
+It squares five times by the proven `bn_sqrx8x_internal` and `bn_postx4x_internal` (`Powerx5Square`), and
+multiplies by `bn_mulx4x_internal`, through its contract (`mulx4xi.Internal`), which `Mulx4xiProof` proves. Every
+theorem rests only on Lean's three axioms.
 -/
 
 namespace rind.x86_64.powerx5
@@ -513,3 +514,18 @@ end rind.x86_64.powerx5
 /-- info: 'rind.x86_64.powerx5.bn_powerx5_correct_of' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms rind.x86_64.powerx5.bn_powerx5_correct_of
+
+namespace rind.x86_64.powerx5
+
+/-- The routine raises `ap` to the 32nd and multiplies by the table's entry `power`, in Montgomery form, keeping what
+the System V ABI requires; and its trace depends only on its arguments, the stack pointer, and the static's address. -/
+theorem bn_powerx5_correct :
+    (∀ s, Pre s → ∃ t s', Exec I Rind.X86_64.Powerx5.prog s t s' ∧ Post s s') ∧
+      ConstantTime I Pre Pub Rind.X86_64.Powerx5.prog :=
+  bn_powerx5_correct_of mulx4xi.mT mulx4xi.internal_correct
+
+end rind.x86_64.powerx5
+
+/-- info: 'rind.x86_64.powerx5.bn_powerx5_correct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.x86_64.powerx5.bn_powerx5_correct

@@ -229,7 +229,7 @@ theorem correct (s : S) (h : Pre s) : ∃ s', Exec I Rind.X86_64.Mulx4x.prog s (
     ⟨k29, oA.1, oB.1, oN.1, by omega, sepX _ _ oA.2, sepX _ _ oB.2, sepX _ _ oN.2,
       by rw [rd2]; exact List.mem_append_left _ rA, by rw [rd2]; exact List.mem_append_left _ rB,
       by rw [rd2]; exact List.mem_append_left _ rN,
-      ⟨sp0.toNat + 8 - fp.toNat, by omega, by rw [h_wr]; exact List.mem_cons_self⟩⟩
+      ⟨fp, sp0.toNat + 8 - fp.toNat, by rw [h_wr]; exact List.mem_cons_self, le_refl _, by omega⟩⟩
   -- The frame's slots.
   obtain ⟨s₃, hx3, hmem3, hF3⟩ := setup_ok s₂ k ap bp np fp rp sp0 n0' k8 ar2 h_sp
     ((g2 .rdx (by decide)).trans hrdx) h_9 h_8 ((g2 .rdi (by decide)).trans hrdi) h_ax

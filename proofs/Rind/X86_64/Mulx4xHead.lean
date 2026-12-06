@@ -400,7 +400,7 @@ theorem setup_ok (s : S) (k : Nat) (ap bp np fp rp sp0 n0' : Addr) (hk8 : 8 ≤ 
         (wa bp k)).writeW (wa fp 3) n0').writeW (wa fp 4) rp).writeW (wa fp 5) sp0).writeW
         (wa fp 6) (BitVec.ofNat 64 (8 * k / 32) - 1) ∧
       Frame s s' [.r9, .r10] := by
-  obtain ⟨hk, hap, hbp, hnp, hfp, sepA, sepB, sepN, rA, rB, rN, LF, hLF, rF⟩ := ar
+  obtain ⟨hk, hap, hbp, hnp, hfp, sepA, sepB, sepN, rA, rB, rN, bF, LF, rF, hbF, hLF⟩ := ar
   have h8k : 8 * k < 2 ^ 64 := by omega
   mulx_block [Rind.X86_64.Mulx4x.setup, hrsp, hrdx, hr9, hr8, hrdi, hrax, execShift, ofNat_shr (8 * k) 5 h8k,
     signExtend_one', mul_ofNat_one, Nat.reduceLeDiff, and_self, Nat.reducePow, mul8_div8]
