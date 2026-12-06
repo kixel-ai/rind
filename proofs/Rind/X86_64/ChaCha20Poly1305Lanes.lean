@@ -1,7 +1,9 @@
-import Rind.Spec
-import VerifiedGarbage.TCB.X86_64.Sse
-import Mathlib.Tactic
-import Std.Tactic.BVDecide
+module
+public import Rind.Spec
+public import VerifiedGarbage.TCB.X86_64.Sse
+public import Mathlib.Tactic
+public import Std.Tactic.BVDecide
+@[expose] public section
 
 open VG VG.X86_64 rind.spec
 

@@ -1,6 +1,8 @@
-import Rind.X86_64.ChaCha20Poly1305Lanes
-import Rind.X86_64.Asm
-import RindIsa.X86_64.ChaCha20Poly1305
+module
+public import Rind.X86_64.ChaCha20Poly1305Lanes
+public import Rind.X86_64.Asm
+public import RindIsa.X86_64.ChaCha20Poly1305
+@[expose] public section
 
 open VG VG.X86_64 rind.x86_64.asm rind.spec
 open Rind.X86_64.ChaCha20Poly1305 (constsName k colSse diagSse colAvx2 diagAvx2)

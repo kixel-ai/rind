@@ -299,8 +299,10 @@ Hand-written arithmetic no proof covers, by where it came from:
   `_bsaes_encrypt8_alt` is proven; the rest of bsaes and decryption remain
   unproven), its
   integer and NEON ChaCha20 (proven correct
-  for rind's in-place calls), its SHA-256 (functional and constant-time
-  proofs on every tier), its NEON SHA-384/512, its AES and GHASH with the
+  and constant-time for rind's in-place calls), its NEON Poly1305 (proven
+  correct and constant-time), its SHA-256 (functional and constant-time
+  proofs on every tier), its SHA-384/512 (functional proofs on every tier,
+  and a constant-time proof of the integer routine), its AES and GHASH with the
   crypto extension (proven correct, not yet constant-time, with its
   decryption proven only against AESD and AESIMC rounds that no proof yet
   shows invert the cipher), and BoringSSL's NEON
@@ -314,10 +316,8 @@ Hand-written arithmetic no proof covers, by where it came from:
   ML-KEM, and RSA, wherever ALGORITHMS.md names it. Vectors, differential
   tests independent of it, and fuzzing reach each.
 - **rind's own**, which ALGORITHMS.md marks ⚡, such as its parts of P-384 and
-  P-521, x86_64 SHA-256, the portable RSA multiplication but its Montgomery
-  products on 64-bit limbs, and armv7 Ed25519, whose Lean proof holds only
-  on CPUs with NEON, since a CPU without it hashes with aws-lc's unproven
-  integer 32-bit ARM SHA-384/512, and so earns no ✓. Vectors, independent differential tests, and fuzzing reach each,
+  P-521, x86_64 SHA-256, and the portable RSA multiplication but its Montgomery
+  products on 64-bit limbs. Vectors, independent differential tests, and fuzzing reach each,
   and each Montgomery routine's unit tests compare it with proven or
   portable arithmetic on edge-case limbs, as
   [TESTING.md](TESTING.md#vector-suites) describes.
@@ -333,8 +333,8 @@ Hand-written arithmetic no proof covers, by where it came from:
   X25519, with BoringSSL's NEON ladder, which rind's HOL Light proof covers,
   earns its ✓. Beneficial AI Foundation's Lean proofs, which `proofs/`
   restates as axioms, cover the functions armv7's X25519 and Ed25519 call,
-  but Ed25519 earns no ✓ yet: its proof covers only CPUs with NEON, since a
-  CPU without it hashes with aws-lc's unproven integer 32-bit ARM SHA-512. Nothing
+  and Ed25519's proof covers every armv7 CPU, though it earns no ✓ until
+  `benchmarks/verified.toml` gives it armv7's rows. Nothing
   checks that the portable backend's 64-bit build is the code those proofs
   are about. On both, ristretto255's differential test compares dalek with
   itself, so beside RFC 9496's and RFC 9497's vectors only the textbook

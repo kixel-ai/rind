@@ -1,7 +1,9 @@
-import Rind.X86_64.MlKemSample
+module
+public import Rind.X86_64.MlKemSample
 -- BEGIN x86_64
-import Rind.X86_64.MlKemKeygenRow
+public import Rind.X86_64.MlKemKeygenRow
 -- END x86_64
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.mlkem rind.spec.s2n
 
 /-!
