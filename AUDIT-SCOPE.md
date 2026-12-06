@@ -173,7 +173,7 @@ says how to run them. The ones an auditor will want:
 | What | Command | Notes |
 |---|---|---|
 | Unit tests, vectors, differential tests | `nix develop --command cargo nextest run --workspace` | Wycheproof, CAVP, ACVP, CCTV, and RFC vectors, and aws-lc-rs as a differential oracle. `SLOW_TESTS=1` adds the large sets. |
-| CI's whole gate | `nix develop --command just gate` | CI's gate over every crate, with the lints, structure, license, adapter-API, and constant-time scans among them. `just ci` and `just check` pick checks from the branch's diff, so on a clean checkout of a tag they can skip the ones a source change would trigger. |
+| CI's whole gate | `nix develop --command just ci --all` | CI's gate over every crate, with the lints, structure, license, adapter-API, and constant-time scans among them. `just ci` and `just check` pick checks from the branch's diff, so on a clean checkout of a tag they can skip the ones a source change would trigger. |
 | Constant time under valgrind | `nix develop .#ctgrind --command admin/ctgrind` | Weekly in CI. Sees only the paths the tests take. |
 | Constant time, symbolically | `nix develop .#binsec --command admin/ct-binsec` | Checks each `ct_binsec_...` region for every secret. |
 | Constant time under SDE and qemu | `nix develop .#sde --command admin/ct-sde`; `nix develop .#ct-qemu --command admin/ct-qemu` | The AVX-512, VAES, SHA extension, and armv7 crypto paths valgrind cannot run. |
@@ -233,9 +233,8 @@ In this order, which is [AUDIT.md's "Where the checks are thinnest"](AUDIT.md#wh
 restated as a work list:
 
 1. rind's own hand-written arithmetic with no proof, the ⚡ and "rind" cells of
-   ALGORITHMS.md, such as parts of P-384 and P-521, x86_64 SHA-256, the
-   portable RSA multiplication but its Montgomery products on 64-bit limbs,
-   and armv7 Ed25519.
+   ALGORITHMS.md, such as parts of P-384 and P-521, x86_64 SHA-256, and the
+   portable RSA multiplication but its Montgomery products on 64-bit limbs.
 2. Code ported by hand from C or from another Rust backend: aws-lc's
    constant-time SSE2 AES and integer GHASH, and curve25519-dalek's AVX2
    backend, ported to intrinsics.
@@ -243,24 +242,28 @@ restated as a work list:
    `bn_power5` and `bn_powerx5`, the AVX2 SHA-2, VAES
    AES-GCM, and all of armv7's but its NEON GHASH, its NEON AES's
    `vpaes_set_encrypt_key`, `vpaes_encrypt_key_to_bsaes`, `vpaes_encrypt`,
-   and `vpaes_ctr32_encrypt_blocks` (of bsaes only its eight-block cipher
-   core `_bsaes_encrypt8_alt` is proven; the rest of bsaes and decryption
-   remain unproven),
-   its SHA-256 (functional and constant-time proofs on every tier), its NEON
-   SHA-384/512, its AES and GHASH with the crypto extension, whose constant
-   time remains unproven, as does that its decryption's AESD and AESIMC
-   rounds invert the cipher, and BoringSSL's NEON X25519; rind's structured
-   copy of
-   aws-lc's aarch64 ChaCha20-Poly1305, read in its four `.s` files rather
-   than through the importer; its copies of aws-lc's x86_64 AVX2 and SSE4.1
+   `vpaes_ctr32_encrypt_blocks`, and bsaes's in-place
+   `bsaes_ctr32_encrypt_blocks` from eight blocks on,
+   its SHA-256 (functional and constant-time proofs on every tier), its
+   SHA-384/512 (functional proofs on every tier, and a constant-time proof of
+   the integer routine), its AES and GHASH with the crypto extension (functional and
+   constant-time proofs, though no proof yet shows its decryption's AESD
+   and AESIMC rounds invert the cipher), and BoringSSL's NEON X25519; Apple's build of
+   rind's structured copy of aws-lc's aarch64 ChaCha20-Poly1305, the
+   `.apple.s` files, whose bytes differ from the Linux build's the Lean
+   proofs cover; its copies of aws-lc's x86_64 AVX2 and SSE4.1
    seal and open, read through `admin/chacha20poly1305-x86/generate`; and its copies of
    BoringSSL's AVX2 and AVX-512 AES-GCM update kernels, read through
-   `admin/aes-gcm-x86/generate`. Lean proves the copies constant-time but not
-   that they compute the AEAD or GCM.
+   `admin/aes-gcm-x86/generate`. Lean proves the x86_64 copies constant-time
+   but not that they compute the AEAD or GCM.
 4. The Lean trust base: for each restated axiom, that it is the upstream
    theorem at the pinned revision with the preconditions rind's call sites
    meet; for each hand model, that it is what the Rust it quotes does; for
-   each transliterated spec, that it is the standard.
+   each transliterated spec, that it is the standard; and for
+   `seal_aws_lc_spec` and `open_aws_lc_spec`, which restate rind's own Lean
+   proofs of its aarch64 ChaCha20-Poly1305 copy, `seal_correct` and
+   `open_correct`, that they state those theorems and that the wrappers meet
+   their precondition, `Pre`.
 5. `high`'s parsers and the `rind-rustls` boundary, as hostile-input code.
 6. CPU dispatch, `Mcdt`, and DIT: the code that decides which of the above runs
    and in what mode.

@@ -1,6 +1,8 @@
-import Cosim.ProgsX86_64
-import VerifiedGarbage.Spec.Ecdh.P256
-import VerifiedGarbage.TCB.X86_64.Target
+module
+public import Cosim.ProgsX86_64
+public import VerifiedGarbage.Spec.Ecdh.P256
+public import VerifiedGarbage.TCB.X86_64.Target
+@[expose] public section
 
 /-!
 # The leakage of VG's P-256 ECDH with AVX-512 IFMA on x86_64
