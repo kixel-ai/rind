@@ -2343,11 +2343,18 @@ let SHA1_QUAD_HALVES = prove
                 sha1_quad a b (word 0) (word 0))`,
   REWRITE_TAC[sha1_quad] THEN CONV_TAC WORD_BLAST);;
 
+(* Both of XOR's zero laws. `common/polyval_ghash.ml`, which the GHASH
+   proofs load before this one, rebinds HOL Light's WORD_XOR_0 to the right
+   law alone. *)
+let SHA1_XOR_0 = prove
+ (`(!x:int32. word_xor (word 0) x = x) /\ (!x:int32. word_xor x (word 0) = x)`,
+  CONJ_TAC THEN CONV_TAC WORD_BLAST);;
+
 let SHA1_NEON_LANE_CONV =
   let rules = CONJUNCTS SHA1_QUAD_EXT @ [SHA1_QUAD_XOR] @ SHA1_HW_LANES @
               CONJUNCTS SHA1_QUAD_HALVES @
               [SHA1_HW_REVERSE; GSYM sha1_quad] @ CONJUNCTS SHA1_NEON_ROL @
-              CONJUNCTS WORD_XOR_0 @ SHA1_NEON_SCHEDULE in
+              CONJUNCTS SHA1_XOR_0 @ SHA1_NEON_SCHEDULE in
   REWRITE_CONV[SHA1_QUAD_ZERO] THENC
   TOP_DEPTH_CONV(FIRST_CONV[GEN_REWRITE_CONV I rules; WORD_SIMPLE_SUBWORD_CONV;
                             WORD_RED_CONV]) THENC
