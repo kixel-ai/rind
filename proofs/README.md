@@ -1292,13 +1292,19 @@ parts, from VG's theorem of its own code:
   ladder's loop with its body re-encoded by the converter's plan
   (`Plan.lean`, which `admin/avx-ifma` writes), in a 96-byte frame that
   saves the registers the three accumulators VEX cannot name displace, and
-  is zeroed after the loop.
+  that nothing zeroes once it is freed.
   Ed25519 verification needs no renaming, so its `Prog` is VG's.
 - `Check.lean` is a checker over VG's code and the re-encoding, run by the
   kernel's `decide` (`Exchange.lean`'s `chkAll_ok`), whose abstract state
-  says where each of VG's vector registers lives in the re-encoding; `Sim.lean`
+  says where each of VG's vector registers lives in the re-encoding, and
+  which bytes of the freed frame still hold the re-encoding's saves; `Sim.lean`
   proves that code it accepts simulates VG's, step for step, with a trace
-  determined by VG's (`TR.det`).
+  determined by VG's (`TR.det`). After the loop no instruction reads those
+  bytes: VG's model faults on any access outside the regions it tracks, which
+  the checker keeps clear of them, the inversion's call writes its return
+  address over the frame's top 8 bytes, and every later frame, such as the
+  closing scrub's, lies above the rest. So the two runs end alike but for
+  the vector registers and those bytes, which the contract does not read.
 - `Exchange.lean`'s `exchange_verified` composes them: from VG's `Verified`
   of its exchange with 24 bytes of stack, the re-encoded exchange meets the
   same contract with 120. `Axioms.lean` pins it to Lean's standard axioms.
