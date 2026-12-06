@@ -10,6 +10,63 @@ from its WOTS+ signature when computing the next XMSS root. -/
 
 namespace rind.spec.slhdsa
 
+/-- The high and low base-16 digits of one byte. -/
+@[expose] def nibbles (b : Byte) : List Nat := [b.toNat / 16, b.toNat % 16]
+
+private theorem base2b_nibbles_go (xs : List Byte) (n start total : Nat)
+    (hn : start + n ≤ xs.length) :
+    base2b.go xs 4 (2 * n) start 0 total =
+      ((xs.drop start).take n).flatMap nibbles := by
+  induction n generalizing start total with
+  | zero => simp [base2b.go]
+  | succ n ih =>
+    have hx : start < xs.length := by omega
+    have hd : (xs.drop start).take 1 = [xs[start]] := by
+      rw [List.drop_eq_getElem_cons hx]; rfl
+    have hrep : 1 - (xs.length - start) = 0 := by omega
+    rw [show 2 * (n + 1) = (2 * n + 1) + 1 by omega, base2b.go]
+    let t := ((xs.drop start).take 1 ++ List.replicate (1 - (xs.length - start)) 0).foldl
+      (fun t (b : Byte) => 256 * t + b.toNat) total
+    change t / 16 % 16 :: base2b.go xs 4 (2 * n + 1) (start + 1) 4 t = _
+    have ht : t = 256 * total + xs[start].toNat := by
+      simp only [t, hd, hrep, List.replicate_zero, List.append_nil, List.foldl_cons, List.foldl_nil]
+    rw [ht, base2b.go]
+    simp only [show ¬4 < 4 by omega, ite_false, Nat.mul_zero, Nat.add_zero, Nat.sub_self, Nat.zero_sub,
+      List.take_zero, List.replicate_zero, List.nil_append, List.foldl_nil, pow_zero, Nat.div_one]
+    change (256 * total + xs[start].toNat) / 16 % 16 ::
+      (256 * total + xs[start].toNat) % 16 ::
+      base2b.go xs 4 (2 * n) (start + 1) 0 (256 * total + xs[start].toNat) = _
+    rw [ih _ _ (by omega), List.drop_eq_getElem_cons hx, List.take_succ_cons, List.flatMap_cons]
+    simp only [nibbles, List.cons_append, List.nil_append, List.cons.injEq, and_true]
+    have hb := xs[start].isLt
+    omega
+
+private theorem base2b_nibbles (xs : List Byte) (n : Nat) (hn : n ≤ xs.length) :
+    base2b xs 4 (2 * n) = (xs.take n).flatMap nibbles := by
+  simpa [base2b] using base2b_nibbles_go xs n 0 0 (by simpa using hn)
+
+private theorem checksum_digits (c : Nat) :
+    base2b (toByte (c <<< 4) 2) 4 3 = [c / 256 % 16, c / 16 % 16, c % 16] := by
+  simp [base2b, base2b.go, toByte, List.range_succ, Nat.shiftLeft_eq]
+  omega
+
+/-- All three digest widths in FIPS 205 table 2 use a three-digit checksum. -/
+theorem checksum_width (P : Params) (hn : P.n = 16 ∨ P.n = 24 ∨ P.n = 32) : P.len2 = 3 := by
+  rcases hn with h | h | h <;> unfold Params.len2 Params.len1 <;> rw [h] <;> decide
+
+/-- WOTS+ appends the three checksum digits for each FIPS 205 parameter set. -/
+theorem wotsMsg_nibbles (P : Params) (M : List Byte) (hn : P.n ≤ M.length) (hlen : P.len2 = 3) :
+    wotsMsg P M =
+      let digits := (M.take P.n).flatMap nibbles
+      let checksum := digits.foldl (fun c digit => c + (15 - digit)) 0
+      digits ++ [checksum / 256 % 16, checksum / 16 % 16, checksum % 16] := by
+  have hlen1 : P.len1 = 2 * P.n := by simp [Params.len1, Params.lgw]; omega
+  unfold wotsMsg
+  rw [hlen1, hlen]
+  simp only [Params.lgw, Params.w, Nat.reduceMul, Nat.reducePow, Nat.reduceSub, Nat.reduceMod, Nat.reduceAdd,
+    Nat.reduceDiv]
+  rw [base2b_nibbles _ _ hn, checksum_digits]
+
 private theorem length_F (P : Params) (hn : P.n ≤ 32) (pkSeed ADRS M : List Byte) :
     (F P pkSeed ADRS M).length = P.n := by
   cases h : P.family with

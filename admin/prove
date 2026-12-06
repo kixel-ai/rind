@@ -3110,7 +3110,7 @@ for file in MlDsaPack MlDsaHints MlDsaBall MlDsaW1 MlDsaExpand MlDsaExpandS MlDs
         s/ havx\b//g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
 # SLH-DSA's proofs read no target-specific name, so aarch64's are copies.
-for file in SlhDsaAddress; do
+for file in SlhDsaAddress SlhDsaDigits; do
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
 # Ed25519 verification: aarch64 calls its point routines directly and runs
