@@ -11,7 +11,8 @@
 //! with logic alone, so neither indexes memory by the key or data. Each key
 //! holds its vpaes schedule and that schedule converted to the plain one bsaes
 //! reads, converted once at setup rather than per call, as aws-lc's CTR does.
-//! The HOL Light proofs in `proofs/hol-light/armv7/` cover four vpaes routines.
+//! The HOL Light proofs in `proofs/hol-light/armv7/` cover four vpaes routines
+//! and bsaes's in-place CTR32 entry point.
 //! `vpaes_set_encrypt_key.ml` proves that encryption key setup writes the FIPS
 //! 197 schedule in vpaes form for 128-, 192-, and 256-bit keys, and
 //! `vpaes_encrypt_key_to_bsaes.ml` that the conversion turns it into the plain

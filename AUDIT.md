@@ -294,7 +294,7 @@ Hand-written arithmetic no proof covers, by where it came from:
   ✓, such as RSAZ, the exponentiation's
   `bn_power5` and `bn_powerx5`, the AVX2 and SHA512-instruction SHA-2, VAES AES-GCM, and all of
   armv7's but its NEON GHASH, its NEON AES's `vpaes_set_encrypt_key`,
-  `vpaes_encrypt_key_to_bsaes`, `vpaes_encrypt`, and
+  `vpaes_encrypt_key_to_bsaes`, `vpaes_encrypt`,
   `vpaes_ctr32_encrypt_blocks`, and bsaes's in-place
   `bsaes_ctr32_encrypt_blocks` from eight blocks on, its
   integer and NEON ChaCha20 (proven correct
