@@ -308,9 +308,13 @@ Hand-written arithmetic no proof covers, by where it came from:
   shows invert the cipher), and BoringSSL's NEON
   X25519. Vectors and fuzzing reach each on its tier; aws-lc-rs, which runs
   that code too, checks only the glue, and the independent oracle checks the
-  routine. rind's structured copies of aws-lc's aarch64 ChaCha20-Poly1305
-  and its x86_64 seal and open are proven constant-time but not correct, and
-  aws-lc-rs's originals check them; so are its copies of BoringSSL's AVX2
+  routine. rind's structured copy of aws-lc's aarch64 ChaCha20-Poly1305 is
+  proven correct and constant-time for the Linux build's bytes, through the
+  trusted restatements `seal_aws_lc_spec` and `open_aws_lc_spec`, whose claim
+  that the wrappers meet the proofs' `Pre` is the point to read; Apple's
+  build of it, which `admin/apple-bytes` finds differs, has no proof. Its
+  copies of aws-lc's x86_64 seal and open are proven constant-time but not
+  correct, and aws-lc-rs's originals check them; so are its copies of BoringSSL's AVX2
   and AVX-512 AES-GCM update kernels, which aws-lc-rs checks.
 - **Graviola's** code under AES, GHASH, SHA-256, HMAC, P-256, P-384,
   ML-KEM, and RSA, wherever ALGORITHMS.md names it. Vectors, differential
