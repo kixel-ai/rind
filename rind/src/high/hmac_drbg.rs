@@ -325,21 +325,23 @@ mod tests {
         );
     }
 
+    /// Two 48-byte draws of signing's generator, so the second runs the
+    /// first's deferred update.
+    fn nonces<H: Hash>(key: &[u8]) -> [u8; 96] {
+        let mut nonces = Rfc6979::<H>::new(key, &[0xa5; 48], b"");
+        let mut out = [0u8; 96];
+        let (first, second) = out.split_at_mut(48);
+        nonces.fill(first).unwrap();
+        nonces.fill(second).unwrap();
+        out
+    }
+
     #[test]
     fn rfc6979_secret_key() {
-        // Two draws, so the second runs the first's deferred update.
-        fn draw(key: &[u8; 48]) -> [u8; 96] {
-            let mut nonces = Rfc6979::<Sha384>::new(key, &[0xa5; 48], b"");
-            let mut out = [0u8; 96];
-            let (first, second) = out.split_at_mut(48);
-            nonces.fill(first).unwrap();
-            nonces.fill(second).unwrap();
-            out
-        }
         let mut key = [0x5a; 48];
-        let wanted = draw(&key);
+        let wanted = nonces::<Sha384>(&key);
         crate::low::ct::secret_slice(&mut key);
-        assert_eq!(crate::low::ct::into_public(draw(&key)), wanted);
+        assert_eq!(crate::low::ct::into_public(nonces::<Sha384>(&key)), wanted);
     }
 
     #[cfg(rind_backend = "x86_64")]
@@ -358,6 +360,8 @@ mod tests {
             (
                 draw::<Sha384>(entropy, reseed),
                 draw::<Sha512>(entropy, reseed),
+                nonces::<Sha384>(entropy),
+                nonces::<Sha512>(entropy),
             )
         });
     }
@@ -405,7 +409,7 @@ mod tests {
         let h1 =
             b"\x01\x79\x5E\xDF\x0D\x54\xDB\x76\x0F\x15\x6D\x0D\xAC\x04\xC0\x32\x2B\x3A\x20\x42\x24";
 
-        let mut ctx = HmacDrbg::<Sha256>::new(x, h1, &[]);
+        let mut ctx = Rfc6979::<Sha256>::new(x, h1, &[]);
         let mut t1 = [0u8; 32];
         ctx.fill(&mut t1).unwrap();
         assert_eq!(&t1, b"\x93\x05\xA4\x6D\xE7\xFF\x8E\xB1\x07\x19\x4D\xEB\xD3\xFD\x48\xAA\x20\xD5\xE7\x65\x6C\xBE\x0E\xA6\x9D\x2A\x8D\x4E\x7C\x67\x31\x4A");
