@@ -72,7 +72,7 @@ verified-garbage's routines re-encoded for it ✓.
 | P-256 ECDH, ECDSA | verified-garbage ✓ + s2n-bignum ✓ + aws-lc + Graviola ⚡ | s2n-bignum ✓ + aws-lc + Graviola ⚡ |  |  |  |
 | P-384 ECDH, ECDSA | s2n-bignum ✓ + rind ⚡ + Graviola ⚡ + verified-garbage ✓ |  |  |  |  |
 | P-521 ECDH, ECDSA | s2n-bignum ✓ + rind ⚡ |  |  |  |  |
-| ML-KEM-512, ML-KEM-1024 | s2n-bignum ✓ + mlkem-native ✓ + Graviola ⚡ | mlkem-native ⚡ + s2n-bignum ✓ |  |  |  |
+| ML-KEM-512, ML-KEM-1024 | s2n-bignum ✓ + mlkem-native ✓ + Graviola ✓ | mlkem-native ⚡ + s2n-bignum ✓ |  |  |  |
 | ML-KEM-768 | verified-garbage | mlkem-native ⚡ + s2n-bignum ✓ + verified-garbage |  |  |  |
 | X-Wing, over the rows it builds on | rind |  |  |  |  |
 | ML-DSA-44, ML-DSA-65, ML-DSA-87 | s2n-bignum ✓ + mldsa-native ✓ | mldsa-native ⚡ + s2n-bignum ✓ |  |  |  |
@@ -176,7 +176,7 @@ with portable Rust in place of the assembly armv7 runs regardless.
 | P-256 ECDH, ECDSA | verified-garbage ✓ + s2n-bignum ✓ + Graviola |  | fiat-crypto ✓ + rind ⚡ + Graviola ⚡ | fiat-crypto ✓ + rind + Graviola ⚡ |
 | P-384 ECDH, ECDSA | s2n-bignum ✓ + rind ⚡ + Graviola ⚡ + verified-garbage ✓ |  | fiat-crypto ✓ + rind ⚡ | fiat-crypto ✓ + rind |
 | P-521 ECDH, ECDSA | s2n-bignum ✓ + rind ⚡ |  | fiat-crypto ✓ + rind ⚡ |  |
-| ML-KEM-512, ML-KEM-1024 | s2n-bignum ✓ + mlkem-native ✓ + Graviola ⚡ |  | mlkem-native ⚡ + OpenSSL ⚡ + Graviola ⚡ | mlkem-native ⚡ + rind + Graviola ⚡ |
+| ML-KEM-512, ML-KEM-1024 | s2n-bignum ✓ + mlkem-native ✓ + Graviola ✓ |  | mlkem-native ⚡ + OpenSSL ⚡ + Graviola ⚡ | mlkem-native ⚡ + rind + Graviola ⚡ |
 | ML-KEM-768 | s2n-bignum ✓ + mlkem-native ✓ + Graviola ✓ + verified-garbage | s2n-bignum ✓ + mlkem-native ✓ + Graviola ✓ | mlkem-native ⚡ + OpenSSL ⚡ + Graviola ⚡ | mlkem-native ⚡ + rind + Graviola ⚡ |
 | X-Wing, over the rows it builds on | rind |  |  |  |
 | ML-DSA-44, ML-DSA-65, ML-DSA-87 | s2n-bignum ✓ + mldsa-native ✓ |  | mldsa-native ⚡ + OpenSSL ⚡ | mldsa-native ⚡ + rind |
@@ -253,7 +253,7 @@ tests use [Wycheproof]'s vectors.
 
 | Source | How rind uses it | License | What is verified |
 |---|---|---|---|
-| [Graviola] | copied: rind began as a copy of it, and rind-rustls of its rustls-graviola; its aarch64 ChaCha20 and its Poly1305 began as [cifra], CC0-1.0; the ESP-IDF Xtensa SHA-256 window and round constants follow its portable SHA-256 | Apache-2.0 OR ISC OR MIT-0 | rind's own Lean proofs cover its ChaCha20 kernels, x86_64's two-block AVX2 kernel and aarch64's four-block NEON code, through Aeneas over rind's models of the intrinsics they call, which `admin/prove` tests against the CPU, and aarch64's one-block code in general-purpose registers, from cifra: each computes RFC 8439's keystream for its blocks and XORs it into the buffer. They also cover ML-KEM-768's FIPS 203 construction, from rind's KEM API down to the polynomial routines and SHA-3, where rind's arithmetic runs it: key generation and decapsulation on aarch64 and on x86_64 with AVX2 but without AVX-512, and encapsulation on aarch64 without the SHA-3 instructions, given that `SampleNTT` finishes on each matrix's inputs, which no proof shows for every input. The AVX-512 eight-way ML-KEM-1024 sampler also has a Lean proof over the sampler and SHA-3 dispatch hypotheses and termination of `SampleNTT`. Nothing else of it is verified. |
+| [Graviola] | copied: rind began as a copy of it, and rind-rustls of its rustls-graviola; its aarch64 ChaCha20 and its Poly1305 began as [cifra], CC0-1.0; the ESP-IDF Xtensa SHA-256 window and round constants follow its portable SHA-256 | Apache-2.0 OR ISC OR MIT-0 | rind's own Lean proofs cover its ChaCha20 kernels, x86_64's two-block AVX2 kernel and aarch64's four-block NEON code, through Aeneas over rind's models of the intrinsics they call, which `admin/prove` tests against the CPU, and aarch64's one-block code in general-purpose registers, from cifra: each computes RFC 8439's keystream for its blocks and XORs it into the buffer. They also cover ML-KEM's FIPS 203 construction, from rind's KEM API down to the polynomial routines and SHA-3, where rind's arithmetic runs it: every operation of ML-KEM-512 and ML-KEM-1024 on aarch64 and on x86_64 with AVX2, ML-KEM-1024's AVX-512 eight-way matrix sampler included, and ML-KEM-768's key generation and decapsulation on aarch64 and on x86_64 with AVX2 but without AVX-512, and its encapsulation on aarch64 without the SHA-3 instructions, given that `SampleNTT` finishes on each matrix's inputs, which no proof shows for every input. Nothing else of it is verified. |
 | rind | its own code | Apache-2.0 OR ISC OR MIT-0 | [`proofs/`](proofs/README.md) proves its rolled SHA-384/512 block function for 32-bit microcontrollers and its ESP-IDF Xtensa SHA-256 against FIPS 180-4 in Lean, the latter through the Rust its `asm!` rotates and block load stand in for, whose instructions it trusts |
 | [Argon2's reference] | ported: its AVX-512F, AVX2, and SSSE3 BlaMka rounds, `blamka-round-opt.h`, to Rust intrinsics, for Argon2id on x86_64 CPUs with each | CC0-1.0 OR Apache-2.0, taken under CC0-1.0 | nothing |
 | [libsodium] | ported: its NEON Argon2 fill, `blamka-round-neon.h` and `argon2-fill-block-neon.c`, a port of the reference's SSSE3 rounds, to Rust intrinsics, for Argon2id on aarch64 | ISC; the fill's C CC0-1.0, as the reference's | nothing |
@@ -833,11 +833,13 @@ s2n-bignum (contributed by the mlkem-native developers), with a base
 multiplication routine for each rank: 2, 3, and 4 for ML-KEM-512, ML-KEM-768,
 and ML-KEM-1024. The surrounding FIPS-203 construction (key generation,
 encapsulation and decapsulation) is written in Rust, generic over the
-parameter set, and [`proofs/`](proofs/README.md) proves it for ML-KEM-768
-against FIPS 203 in Lean, from the API down to those routines, on the paths
-rind's arithmetic runs: key generation and decapsulation on aarch64 and on
-x86_64 with AVX2 but without AVX-512, and encapsulation on aarch64 without the
-SHA-3 instructions. Ciphertext compression at each width (4, 5, 10, and 11
+parameter set, and [`proofs/`](proofs/README.md) proves it for ML-KEM-512,
+ML-KEM-768, and ML-KEM-1024 against FIPS 203 in Lean, from the API down to
+those routines, on the paths rind's arithmetic runs: every operation of
+ML-KEM-512 and ML-KEM-1024 on aarch64 and on x86_64 with AVX2, ML-KEM-1024's
+eight-way AVX-512 matrix sampling included, and ML-KEM-768's key generation
+and decapsulation on aarch64 and on x86_64 with AVX2 but without AVX-512, and
+its encapsulation on aarch64 without the SHA-3 instructions. Ciphertext compression at each width (4, 5, 10, and 11
 bits) runs mlkem-native's AVX2 assembly with AVX2, and its verified NEON
 assembly on aarch64, which on Apple's M5 took 78 ns a polynomial against the
 Rust's 284 ns. Decompression, and ML-KEM-512's centered binomial sampling with
