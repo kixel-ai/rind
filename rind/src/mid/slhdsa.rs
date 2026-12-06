@@ -1364,8 +1364,11 @@ mod tests {
         }
     }
 
-    #[test]
-    fn acvp_sig_gen() {
+    /// Checks ACVP's sigGen groups for the parameter set ACVP names `set`.
+    /// Each set is its own test in the `acvp_sig_gen` module, so nextest
+    /// runs the sets in parallel and bounds each apart: an s set signs for
+    /// minutes in a debug build.
+    fn acvp_sig_gen(set: &str) {
         fn check<P: Params>(group: &serde_json::Value, test: &serde_json::Value) {
             let key = KeyPair::<P>::from_secret_key(&test.hex("sk")).unwrap();
             assert_eq!(key.public_key(), test.hex("pk"));
@@ -1379,13 +1382,41 @@ mod tests {
                 test.int("tcId")
             );
         }
+        let mut ran = false;
         for group in acvp("SLH-DSA-sigGen-FIPS205") {
-            if !runs(&group) {
+            if group.str("parameterSet") != set || !runs(&group) {
                 continue;
             }
+            ran = true;
             for test in group.tests().iter().take(per_group()) {
-                by_set!(group.str("parameterSet"), check(&group, test));
+                by_set!(set, check(&group, test));
             }
+        }
+        assert!(ran || CTGRIND_DEBUG, "no sigGen group for {set}");
+    }
+
+    mod acvp_sig_gen {
+        macro_rules! sets {
+            ($($name:ident: $set:literal,)*) => {$(
+                #[test]
+                fn $name() {
+                    super::acvp_sig_gen($set);
+                }
+            )*};
+        }
+        sets! {
+            sha2_128s: "SLH-DSA-SHA2-128s",
+            sha2_128f: "SLH-DSA-SHA2-128f",
+            sha2_192s: "SLH-DSA-SHA2-192s",
+            sha2_192f: "SLH-DSA-SHA2-192f",
+            sha2_256s: "SLH-DSA-SHA2-256s",
+            sha2_256f: "SLH-DSA-SHA2-256f",
+            shake_128s: "SLH-DSA-SHAKE-128s",
+            shake_128f: "SLH-DSA-SHAKE-128f",
+            shake_192s: "SLH-DSA-SHAKE-192s",
+            shake_192f: "SLH-DSA-SHAKE-192f",
+            shake_256s: "SLH-DSA-SHAKE-256s",
+            shake_256f: "SLH-DSA-SHAKE-256f",
         }
     }
 
