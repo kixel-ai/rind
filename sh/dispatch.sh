@@ -182,8 +182,9 @@ module deny '(^|/)Cargo\.(toml|lock)$|^deny\.toml$' \
 module vet '(^|/)Cargo\.(toml|lock)$|^supply-chain/' \
     tools='cargo-vet' check
 # proofs/README.md's TCB & Axiom Ledger counts the axioms the Lean files
-# declare, and fails on a `sorry` or an axiom its groups do not name.
-module ledger '^(proofs/(README\.md|.*\.lean)$|AUDIT\.md$|admin/(ledger|prove)$)' \
+# declare, and fails on a `sorry` or an axiom its groups do not name. Check the
+# proof trees' module headers here too, without running Lake.
+module ledger '^(proofs/(README\.md|.*\.lean)$|AUDIT\.md$|admin/(ledger|lean-modules(-test)?|prove)$)' \
     tools='python3 git' check fix
 # An adapter's manifest holds both its version and its upstream requirement.
 module versions '^(rind-[^/]+/Cargo\.toml$|sh/adapter-versions\.sh$)' \
@@ -825,7 +826,11 @@ step() {
         check:testing) run python3 admin/testing ;;
         check:audit) run python3 admin/audit check ;;
         fix:audit) run python3 admin/audit fix ;;
-        check:ledger) run python3 admin/ledger check ;;
+        check:ledger)
+            run python3 admin/lean-modules
+            run python3 admin/lean-modules-test
+            run python3 admin/ledger check
+            ;;
         fix:ledger) run python3 admin/ledger fix ;;
         check:compat)
             run python3 admin/x86-cpu markdown-table >"$logs/compat.md"
