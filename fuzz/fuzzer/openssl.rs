@@ -9,13 +9,12 @@
 #![no_main]
 
 mod openssl_pq;
-use openssl_pq as pq;
-
 use std::ffi::{CStr, CString, c_char, c_int, c_uint, c_void};
 use std::ptr::{null, null_mut};
 use std::sync::OnceLock;
 
 use libfuzzer_sys::{arbitrary, arbitrary::Arbitrary, fuzz_target};
+use openssl_pq as pq;
 use rind::agreement::{ECDH_P256, ECDH_P384, ECDH_P521, PrivateKey, X25519};
 use rind::ecdsa;
 use rind::ed25519::{KeyPair, PublicKey};
