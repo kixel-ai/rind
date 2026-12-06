@@ -776,10 +776,13 @@ impl<const N: usize> PosInt<N> {
         // The portable backend's targets may count leading zeros with
         // branches, as riscv64 without Zbb and 32-bit PowerPC do, so it takes
         // the bit length from `bignum_bitsize`, which branches on nothing.
+        // A word's length is at most 64, but the subtraction wraps anyway,
+        // since a debug build's overflow check would branch on it before it
+        // is public.
         #[cfg(not(rind_backend = "portable"))]
         let zeros = m.words[k - 1].leading_zeros();
         #[cfg(rind_backend = "portable")]
-        let zeros = 64 - low::bignum_bitsize(&m.words[k - 1..k]) as u32;
+        let zeros = 64u32.wrapping_sub(low::bignum_bitsize(&m.words[k - 1..k]) as u32);
         let shift = low::ct::into_public(zeros);
         let mut d = PosInt::<M>::zero();
         d.used = k;
