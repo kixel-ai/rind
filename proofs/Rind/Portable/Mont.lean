@@ -977,7 +977,7 @@ theorem mul_add2_spec (x y : Slice U64) (u v : U64) (c : U128) (hc : c.val < 2 ^
   rw [hxrL] at hxr1
   simp only [Slice.length] at hxs1
   rw [hxsL] at hxs1
-  rw [show 64 * x.length = 64 * (4 * (x.length / 4)) + 64 * (x.length - 4 * (x.length / 4)) by omega, pow_add]
+  rw [show 64 * x.length = 64 * (4 * (x.length / 4)) + 64 * (x.length - 4 * (x.length / 4)) by clear * -; omega, pow_add]
   zify at hxs1 hxr1 ⊢
   linear_combination hxs1 + (2 ^ (64 * (4 * (x.length / 4))) : Int) * hxr1
 
@@ -1298,7 +1298,7 @@ theorem redc_loop1_spec (m : Slice U64) (n0 : U64) (k p : Usize) (T : Nat) (hk :
       -- The step clears limb `i`.
       have hclear : wordsNat w1.val % 2 ^ 64 = 0 := by
         have h1 : wordsNat w1.val % 2 ^ 64 = (wordsNat w.val + u.val * wordsNat m.val) % 2 ^ 64 := by
-          rw [← hw1', show 64 * k.val = 64 + 64 * (k.val - 1) by omega, pow_add, mul_assoc,
+          rw [← hw1', show 64 * k.val = 64 + 64 * (k.val - 1) by clear * - hk1; omega, pow_add, mul_assoc,
             Nat.add_mul_mod_self_left]
         have hw0 : w.val[0]! = ti := by
           rw [hw, List.getElem!_slice _ _ _ _ ⟨by omega, by omega⟩, hti, ← getElem!_pos]; simp
@@ -2133,14 +2133,14 @@ theorem mul_limbs_spec (n : Nat) : ∀ (z x y scratch : Slice U64), x.length = n
       step as ⟨i5, hi5⟩
       step as ⟨sw, back1, hsw, hswl, hback1⟩
       step as ⟨xi, hxi⟩
-      step with mul_add_spec sw y xi (by rw [hswl, hi5, hi4, hi3, hlen, hy]; omega) as ⟨c, s1, hs1l, hc, hs1⟩
+      step with mul_add_spec sw y xi (by rw [hswl, hi5, hi4, hi3, hlen, hy]; clear * - hodd'; omega) as ⟨c, s1, hs1l, hc, hs1⟩
       step as ⟨i8, hi8⟩
       simp only [lift, bind_ok]
       step as ⟨z5, hz5⟩
       have hi3v : i3.val = n - 1 := by rw [hi3, hlen]
       have hi5v : i5.val = 2 * n - 1 := by rw [hi5, hi4, hlen]
       have hi8v : i8.val = 2 * n - 1 := by rw [hi8, hi4, hlen]
-      have hswL : sw.length = n := by rw [hswl, hi5v, hi3v]; omega
+      have hswL : sw.length = n := by rw [hswl, hi5v, hi3v]; clear * - hodd'; omega
       have hs1L : s1.val.length = n := by rw [show s1.val.length = s1.length from rfl, hs1l, hswL]
       have hz4 : (back1 s1).val = z3.val.setSlice! (n - 1) s1.val := by rw [hback1, Slice.setSlice!_val, hi3v]
       have hz5v : z5.val = (z3.val.setSlice! (n - 1) s1.val).set (2 * n - 1) (UScalar.cast .U64 c) := by
@@ -2202,13 +2202,14 @@ theorem mul_limbs_spec (n : Nat) : ∀ (z x y scratch : Slice U64), x.length = n
       as ⟨z01, rest4, hz01l, hrest4l, hz01⟩
     have hx1n : x1.length = n - h.val := by rw [hx1l, hx]
     have hy1n : y1.length = n - h.val := by rw [hy1l, hy]
-    have hz2n : z2.length = 2 * (n - h.val) := by rw [hz2l, hzz, hi1]; omega
+    have hz2n : z2.length = 2 * (n - h.val) := by rw [hz2l, hzz, hi1]; clear * -; omega
     have hr4 : mulNeed (n - h.val) ≤ rest4.length := by
-      have h1 := mulNeed_mono h.val (n - h.val) (by omega)
-      have h2 : mulNeed h.val ≤ rest4.length := by omega
+      have h1 := mulNeed_mono h.val (n - h.val) (by clear * - hh; omega)
+      have h2 : mulNeed h.val ≤ rest4.length := by
+        clear * - hs hneed hrestl hrest1l hrest2l hrest3l hrest4l hi1; omega
       exact le_trans h1 h2
-    have hm4 : 4 * (n - h.val) ≤ Usize.max := by omega
-    step with ih (n - h.val) (by omega) z2 x1 y1 rest4 hx1n hy1n hz2n hr4 hm4
+    have hm4 : 4 * (n - h.val) ≤ Usize.max := by clear * - hmax; omega
+    step with ih (n - h.val) (by clear * - hh hn'; omega) z2 x1 y1 rest4 hx1n hy1n hz2n hr4 hm4
       as ⟨z21, rest5, hz21l, hrest5l, hz21⟩
     obtain ⟨hz3v, hz3l⟩ := hsmb3 z01 z21 (by omega) (by omega)
     -- The halves' values.
@@ -2699,13 +2700,14 @@ theorem sqr_limbs_spec (n : Nat) : ∀ (z x scratch : Slice U64), x.length = n �
       (by clear * - hs hneed hrestl hrest1l hrest2l hi1; omega) hcap
       as ⟨z01, rest3, hz01l, hrest3l, hz01⟩
     have hx1n : x1.length = n - h.val := by rw [hx1l, hx]
-    have hz2n : z2.length = 2 * (n - h.val) := by rw [hz2l, hzz, hi1]; omega
+    have hz2n : z2.length = 2 * (n - h.val) := by rw [hz2l, hzz, hi1]; clear * -; omega
     have hr3 : sqrNeed (n - h.val) ≤ rest3.length := by
-      have h1 := sqrNeed_mono h.val (n - h.val) (by omega)
-      have h2 : sqrNeed h.val ≤ rest3.length := by omega
+      have h1 := sqrNeed_mono h.val (n - h.val) (by clear * - hh; omega)
+      have h2 : sqrNeed h.val ≤ rest3.length := by
+        clear * - hs hneed hrestl hrest1l hrest2l hrest3l hi1; omega
       exact le_trans h1 h2
-    have hm4 : 4 * (n - h.val) ≤ Usize.max := by omega
-    step with ih (n - h.val) (by omega) z2 x1 rest3 hx1n hz2n hr3 hm4
+    have hm4 : 4 * (n - h.val) ≤ Usize.max := by clear * - hmax; omega
+    step with ih (n - h.val) (by clear * - hh hn'; omega) z2 x1 rest3 hx1n hz2n hr3 hm4
       as ⟨z21, rest4, hz21l, hrest4l, hz21⟩
     obtain ⟨hz3v, hz3l⟩ := hsmb2 z01 z21 (by omega) (by omega)
     have hX : wordsNat x.val = wordsNat x0.val + 2 ^ (64 * h.val) * wordsNat x1.val := by
@@ -2862,7 +2864,7 @@ theorem mont_mul_limbs_loop_spec (x y m : Slice U64) (n0 : U64) (n : Usize) (hn 
         rw [Nat.mod_eq_of_lt (by omega)]
       have hshv : sh.val = sum.val / 2 ^ 64 := by rw [hsh]; simp [Nat.shiftRight_eq_div_pow]
       have ht1v : (back s1).val = s1.val ++ w.val.drop k := by
-        rw [hback, setSlice_eq _ _ _ (by omega)]; simp [hs1L]
+        rw [hback, setSlice_eq _ _ _ (by clear * - hs1L hwL hk; omega)]; simp [hs1L]
       have ht3v : t3.val = ((s1.val ++ w.val.drop k).set k (UScalar.cast .U64 sum)).set (k + 1)
           (UScalar.cast .U64 sh) := by
         rw [ht3, ht2]; simp [hi7, hnv, ht1v]
