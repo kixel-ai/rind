@@ -745,3 +745,99 @@ let NOHW_OUTER_TAIL = prove
    [REWRITE_TAC[GSYM EXP_ADD] THEN AP_TERM_TAC THEN ASM_ARITH_TAC; ALL_TAC] THEN
   NOHW_GEN_VALS_TAC THEN REPEAT GEN_TAC THEN
   REWRITE_TAC[GSYM REAL_OF_NUM_CLAUSES] THEN CONV_TAC REAL_RING));;
+
+let NOHW_PURE_PRE = prove
+ (`!(step:A->A->bool) P Q C p.
+     (!s. P s ==> p) /\ (p ==> ensures step P Q C) ==> ensures step P Q C`,
+  REPEAT GEN_TAC THEN ASM_CASES_TAC `p:bool` THEN ASM_REWRITE_TAC[] THEN
+  REWRITE_TAC[ensures] THEN MESON_TAC[]);;
+
+let NOHW_ENSURES_WEAKEN = prove
+ (`!(step:A->A->bool) P Q C P' Q' C'.
+     ensures step P' Q' C'
+     ==> (!s. P s ==> P' s) /\ (!s. Q' s ==> Q s) /\ C' subsumed C
+         ==> ensures step P Q C`,
+  REPEAT GEN_TAC THEN DISCH_TAC THEN STRIP_TAC THEN
+  MATCH_MP_TAC ENSURES_FRAME_SUBSUMED THEN EXISTS_TAC `C':A->A->bool` THEN
+  ASM_REWRITE_TAC[] THEN
+  MATCH_MP_TAC ENSURES_POSTCONDITION_THM THEN EXISTS_TAC `Q':A->bool` THEN
+  ASM_REWRITE_TAC[] THEN
+  MATCH_MP_TAC ENSURES_PRECONDITION_THM THEN EXISTS_TAC `P':A->bool` THEN
+  ASM_REWRITE_TAC[]);;
+
+
+(* One pass of the outer loop, 0xb8 back to 0xb8, or on to 0x160 after the
+   last: the prelude, the inner loop over words 1 to k - 1, and the tail. *)
+let NOHW_OUTER_BODY = prove
+ (`!k ap bp np rp tp a b n w i pc.
+   1 <= i /\ i < k /\ 4 * k + 60 <= 2 EXP 32 /\
+   (n * val(w:int32) + 1 == 0) (mod (2 EXP 32)) /\
+   aarch32_nowrap ap (4 * k) /\ aarch32_nowrap bp (4 * k) /\
+   aarch32_nowrap np (4 * k) /\ aarch32_nowrap tp (4 * k + 60) /\
+   ALL (nonoverlapping (tp,4 * k + 60)) [word pc,0x1d8; ap,4 * k; bp,4 * k; np,4 * k]
+   ==> ensures aarch32
+    (\s. aligned_bytes_loaded s (word pc) bn_mul_mont_nohw_mc /\
+         read PC s = word(pc + 0xb8) /\
+         nohw_out_inv k ap bp np rp tp a b n w i s)
+    (\s. aligned_bytes_loaded s (word pc) bn_mul_mont_nohw_mc /\
+         read PC s = word(if i + 1 < k then pc + 0xb8 else pc + 0x160) /\
+         nohw_out_inv k ap bp np rp tp a b n w (i + 1) s)
+    (MAYCHANGE [PC; R1; R2; R3; R4; R5; R6; R7; R8; R10; R11; R12; LR] ,,
+     MAYCHANGE SOME_FLAGS ,, MAYCHANGE [events] ,,
+     MAYCHANGE [memory :> bytes(tp,4 * k + 4);
+                memory :> bytes(word_add tp (word(4 * (k - 1) + 52)),4)])`,
+  (REPEAT GEN_TAC THEN STRIP_TAC THEN
+  GHOST_INTRO_TAC `t:num` `read (memory :> bytes(tp,4 * (k + 1)))` THEN
+  MATCH_MP_TAC NOHW_PURE_PRE THEN
+  EXISTS_TAC `t < 2 EXP (32 * (k + 1)) /\
+              ?Q. Q < 2 EXP (32 * i) /\
+                  2 EXP (32 * i) * t = b MOD 2 EXP (32 * i) * a + Q * n` THEN
+  CONJ_TAC THENL
+   [GEN_TAC THEN REWRITE_TAC[nohw_out_inv] THEN STRIP_TAC THEN CONJ_TAC THENL
+     [FIRST_X_ASSUM(MATCH_ACCEPT_TAC o MATCH_MP NOHW_BYTES_BOUND o check (fun th ->
+        can (term_match [] `read (memory :> bytes(tp,4 * (k + 1))) s = t`) (concl th)));
+      ASM_MESON_TAC[]];
+    DISCH_THEN(CONJUNCTS_THEN2 ASSUME_TAC (X_CHOOSE_THEN `Q:num` STRIP_ASSUME_TAC))]) THEN
+  (REWRITE_TAC[SOME_FLAGS] THEN ENSURES_WHILE_AUP2_TAC `1` `k:num` `pc + 0xf4` `pc + 0x12c`
+   `\j (s:aarch32state). nohw_in_inv k ap bp np rp tp a b n w i t (read R8 s) j s`) THEN
+  (REPEAT CONJ_TAC THENL
+   [ASM_ARITH_TAC;
+    MP_TAC(SPECL [`k:num`; `ap:int32`; `bp:int32`; `np:int32`; `rp:int32`; `tp:int32`;
+                  `a:num`; `b:num`; `n:num`; `w:int32`; `i:num`; `t:num`; `pc:num`]
+           NOHW_OUTER_PRELUDE) THEN
+    ANTS_TAC THENL [ASM_REWRITE_TAC[]; ALL_TAC] THEN
+    DISCH_THEN(MATCH_MP_TAC o MATCH_MP NOHW_ENSURES_WEAKEN) THEN
+    REPEAT CONJ_TAC THENL
+     [REWRITE_TAC[]; REWRITE_TAC[]; REWRITE_TAC[SOME_FLAGS] THEN SUBSUMED_MAYCHANGE_TAC];
+    X_GEN_TAC `j:num` THEN STRIP_TAC THEN
+    GHOST_INTRO_TAC `q:int32` `read R8` THEN
+    MP_TAC(SPECL [`k:num`; `ap:int32`; `bp:int32`; `np:int32`; `rp:int32`; `tp:int32`;
+                  `a:num`; `b:num`; `n:num`; `w:int32`; `i:num`; `t:num`; `q:int32`;
+                  `j:num`; `pc:num`] NOHW_INNER_BODY) THEN
+    ANTS_TAC THENL [ASM_REWRITE_TAC[]; ALL_TAC] THEN
+    DISCH_THEN(MATCH_MP_TAC o MATCH_MP NOHW_ENSURES_WEAKEN) THEN
+    REPEAT CONJ_TAC THENL
+     [REWRITE_TAC[] THEN MESON_TAC[];
+      GEN_TAC THEN REWRITE_TAC[nohw_in_inv] THEN STRIP_TAC THEN ASM_REWRITE_TAC[];
+      REWRITE_TAC[SOME_FLAGS] THEN SUBSUMED_MAYCHANGE_TAC];
+    GHOST_INTRO_TAC `q:int32` `read R8` THEN
+    MP_TAC(SPECL [`k:num`; `ap:int32`; `bp:int32`; `np:int32`; `rp:int32`; `tp:int32`;
+                  `a:num`; `b:num`; `n:num`; `w:int32`; `i:num`; `t:num`; `q:int32`;
+                  `pc:num`] NOHW_OUTER_TAIL) THEN
+    ANTS_TAC THENL [ASM_REWRITE_TAC[]; ALL_TAC] THEN
+    DISCH_THEN(MATCH_MP_TAC o MATCH_MP NOHW_ENSURES_WEAKEN) THEN
+    REPEAT CONJ_TAC THENL
+     [REWRITE_TAC[] THEN MESON_TAC[];
+      GEN_TAC THEN REWRITE_TAC[nohw_out_inv; ADD_SUB] THEN STRIP_TAC THEN
+      ASM_REWRITE_TAC[] THEN
+      EXISTS_TAC `Q + 2 EXP (32 * i) * val(q:int32)` THEN CONJ_TAC THENL
+       [REWRITE_TAC[ARITH_RULE `32 * (i + 1) = 32 * i + 32`; EXP_ADD] THEN
+        MATCH_MP_TAC NOHW_DIGIT_BOUND THEN ASM_REWRITE_TAC[VAL_BOUND_32];
+        REWRITE_TAC[NOHW_MOD_STEP] THEN
+        REWRITE_TAC[ARITH_RULE `32 * (i + 1) = 32 * i + 32`; EXP_ADD] THEN
+        FIRST_X_ASSUM(MP_TAC o check (fun th ->
+          can (term_match [] `2 EXP 32 * read (memory :> bytes(tp,4 * (k + 1))) s = x`)
+              (concl th))) THEN
+        UNDISCH_TAC `2 EXP (32 * i) * t = b MOD 2 EXP (32 * i) * a + Q * n` THEN
+        REWRITE_TAC[GSYM REAL_OF_NUM_CLAUSES] THEN CONV_TAC REAL_RING];
+      REWRITE_TAC[SOME_FLAGS] THEN SUBSUMED_MAYCHANGE_TAC]]));;
