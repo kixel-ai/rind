@@ -17,7 +17,7 @@ Split from [neon-aes](/quest/m5/verified-armv7/neon-aes.md) after [kixel-ai/rind
 
 ## Related
 
-- [aes-crypto-extension](/quest/m5/verified-armv7/aes-crypto-extension.md) - the crypto-extension tier also required before marking armv7 AES-GCM in `verified.toml`
+- [Crypto-extension traces](https://github.com/kixel-ai/rind/pull/1564) - proved the crypto-extension tier's traces, also required before marking armv7 AES-GCM in `verified.toml`
 
 ## Closes
 
