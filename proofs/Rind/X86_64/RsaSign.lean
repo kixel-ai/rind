@@ -160,12 +160,13 @@ namespace rind.x86_64
 abbrev keyN (key : mid.rsa_priv.RsaPrivateKey) : Nat := wordsNat (lowWords key.public.nInt key.public.nInt.used)
 
 /-- What signing returns for the encoded message `EM` with `key`: RSASP1 of
-`EM`'s representative by the CRT, as the modulus's `k` octets, unless
-`private_op`'s fault check finds that raised to `e` modulo `n` it is not that
-representative. -/
+`EM`'s representative by the CRT, as the modulus's `k` octets, which
+`private_op`'s fault check found raised to `e` modulo `n` is that
+representative, or `Fault` where it is not. -/
 def SignedAs (key : mid.rsa_priv.RsaPrivateKey) (EM : List U8) :
     core.result.Result (Slice U8) error.Error → Prop
-  | .Ok s => i2osp (keyRsasp1 key (beNat EM)) (octetLen (keyN key)) = some (bv s.val)
+  | .Ok s => i2osp (keyRsasp1 key (beNat EM)) (octetLen (keyN key)) = some (bv s.val) ∧
+      keyRsasp1 key (beNat EM) ^ key.public.e.val % keyN key = beNat EM
   | .Err e => e = .Fault ∧ keyRsasp1 key (beNat EM) ^ key.public.e.val % keyN key ≠ beNat EM
 
 private theorem get_mut_prefix_spec (s : Slice U8) (n : Usize) (hn : n.val ≤ s.length) :
@@ -565,6 +566,7 @@ theorem sign_pkcs1_core_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t
       subst hr2
       refine ⟨m2.val, hEM, ?_, fun s' h => by injection h with h; subst h; exact ⟨hsig'l, hsig'v⟩⟩
       simp only [SignedAs]
+      refine ⟨?_, by rw [hcv] at hchk; exact hchk⟩
       rw [← hcv, ← hsv, ← hsb, ← hsl, i2osp_beNat]
 
 /-- RSASSA-PKCS1-V1_5-SIGN with SHA-256: `sign_pkcs1_sha256` signs the
@@ -970,6 +972,7 @@ theorem sign_pss_core_spec (hs : HashSpec inst H B L max Abs CAbs) (hnew : inst.
         refine Or.inr ⟨salt', hsl'', em2.val, henc', ?_,
           fun s' h => by injection h with h; subst h; exact ⟨hsig'l, hsig'v⟩⟩
         simp only [SignedAs]
+        refine ⟨?_, by rw [hcv] at hchk; exact hchk⟩
         rw [← hcv, ← hsv, ← hsb, ← hsl, i2osp_beNat]
     · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,

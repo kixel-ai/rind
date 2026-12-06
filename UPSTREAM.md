@@ -290,6 +290,14 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 - **Reported:** [AeneasVerif/aeneas#1051](https://github.com/AeneasVerif/aeneas/issues/1051), also reported as [#1245](https://github.com/AeneasVerif/aeneas/issues/1245); the open [#1142](https://github.com/AeneasVerif/aeneas/pull/1142) would fix both.
 - **Goes when:** Aeneas names the clauses apart.
 
+### Aeneas crashes on a checked mutable split
+
+- **Breaks:** the pinned Aeneas crashes translating `rsa::pkcs1::encode_pss_sig` for x86_64 when the encoder splits its output with `split_at_mut_checked`, as main's encoder did, so the RSA-PSS signing proof could not be written against it.
+- **Reproduce:** write `encode_pss_sig`'s ranges back as `split_at_mut_checked` and run `admin/prove lean`: the x86_64 translation stops inside `encode_pss_sig`.
+- **Workaround:** `encode_pss_sig` and `to_signature` take each range with `get_mut` and `checked_sub`, matching on the result, which refuse exactly where the split did.
+- **Reported:** no.
+- **Goes when:** Aeneas translates `split_at_mut_checked`.
+
 ### Aeneas types a comparison by its use
 
 - **Breaks:** Aeneas writes a comparison as Lean's `Prop`, which Lean turns into a `Bool` where the argument it fills is one; passed to a generic function, such as `low::ct::into_public`, it stays a `Prop`, and Lean cannot branch on the result: ``failed to synthesize `Decidable b` ``.

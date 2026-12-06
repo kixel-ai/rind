@@ -95,8 +95,8 @@ pub(crate) static DIGESTINFO_SHA512: &[u8] = &[
 ///
 /// A salt too long for `emLen` is refused as the key's size.
 ///
-/// The checked ranges use `get_mut` with explicit matches, which Aeneas
-/// translates for the signing proof.
+/// The checked ranges use `get_mut` with explicit matches, as UPSTREAM.md's
+/// "Aeneas crashes on a checked mutable split" describes.
 pub(crate) fn encode_pss_sig<H: Hash>(
     out: &mut [u8],
     em_bits: usize,

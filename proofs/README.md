@@ -3226,9 +3226,10 @@ signature API's `rsa::KeyPair` to the private operation, in
   pair's `sign` with `sign::PKCS1_SHA256` returns RSASSA-PKCS1-V1_5-SIGN with
   SHA-256's `DigestInfo`, and with `sign::PSS_SHA256` RSASSA-PSS-SIGN with
   MGF1-SHA-256 and a 32-byte salt the system random source drew, both with
-  RSASP1 by the CRT, or refuses with `Fault` where the private operation's
-  fault check does, which two primes rule out, or, for PSS, with `RngFailed`
-  where the draw fails;
+  RSASP1 by the CRT, whose result raised to `e` modulo `n` the private
+  operation's fault check found to be the encoded message's representative,
+  or refuses with `Fault` where that check fails, which two primes rule out,
+  or, for PSS, with `RngFailed` where the draw fails;
 - `rsa2048_pkcs1_sha256_sign_spec`, `rsa2048_pss_sha256_sign_spec`,
   `rsa2048_key_pair_from_pkcs1_spec`: the same for RSA-2048 with primes of
   1024 bits on a CPU with BMI2 and ADX, its products s2n-bignum's Karatsuba

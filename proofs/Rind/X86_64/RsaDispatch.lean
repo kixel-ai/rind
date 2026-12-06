@@ -956,9 +956,10 @@ theorem rsa_key_pair_from_pkcs8_spec (h : Runs) (hheld : low.entry.Entry.assert_
 /-- `KeyPair::sign(&sign::PKCS1_SHA256, ..)` with a key pair holding `(n, e,
 d, p, q, dP, dQ, qInv)`: RSASSA-PKCS1-V1_5-SIGN with SHA-256 and RSASP1 by
 the CRT, over Montgomery products at the modulus's width and, where rind's
-CRT runs, the primes'. It refuses only with `Fault`, where RSASP1's result
-raised to `e` modulo `n` is not the encoded message's representative, which
-two primes rule out. -/
+CRT runs, the primes', whose result raised to `e` modulo `n` the fault check
+found to be the encoded message's representative. It refuses only with
+`Fault`, where RSASP1's result raised to `e` modulo `n` is not that
+representative, which two primes rule out. -/
 theorem rsa_pkcs1_sha256_sign_spec (h : Runs) (hb : Sha256Blocks)
     (t : low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok (some t))
     (hifma : IfmaCheckReturns) (kp : high.signature.rsa.KeyPair) (N E D P Q DP DQ QINV : Nat)
@@ -967,7 +968,9 @@ theorem rsa_pkcs1_sha256_sign_spec (h : Runs) (hb : Sha256Blocks)
       (keyWords P Q = 16 ∨ keyWords P Q = 32) ∧ NoRsazPair (keyWords P Q))
     (message : Slice U8) (hm : message.length ≤ maxInput) :
     high.signature.rsa.KeyPair.sign kp high.signature.rsa.sign.PKCS1_SHA256 message ⦃ r =>
-      (∀ sig, r = .Ok sig → high.signature.rsa.Signature.Insts.CoreConvertAsRefSliceU8.as_ref sig ⦃ b =>
+      (∀ sig, r = .Ok sig → (∃ EM, emsaPkcs1v15Encode sha256.hash digestInfoSha256 (bv message.val)
+          (octetLen N) = some EM ∧ rsasp1Crt P Q DP DQ QINV (os2ip EM) ^ E % N = os2ip EM) ∧
+        high.signature.rsa.Signature.Insts.CoreConvertAsRefSliceU8.as_ref sig ⦃ b =>
         rsassaPkcs1v15Sign N P Q DP DQ QINV sha256.hash digestInfoSha256 (bv message.val) = some (bv b.val) ⦄) ∧
       ∀ e, r = .Err e → e = .Fault ∧ ∃ EM, emsaPkcs1v15Encode sha256.hash digestInfoSha256 (bv message.val)
         (octetLen N) = some EM ∧ rsasp1Crt P Q DP DQ QINV (os2ip EM) ^ E % N ≠ os2ip EM ⦄ := by
@@ -990,9 +993,13 @@ theorem rsa_pkcs1_sha256_sign_spec (h : Runs) (hb : Sha256Blocks)
   rintro r ⟨hok, herr⟩
   refine ⟨fun sig hsig => ?_, fun e he => ?_⟩
   · obtain ⟨s, ⟨EM, hEM, hSA⟩, has⟩ := hok sig hsig
+    simp only [SignedAs] at hSA
+    obtain ⟨hSA, hchk⟩ := hSA
+    refine ⟨⟨bv EM, by rw [← hkN]; exact hEM, ?_⟩, ?_⟩
+    · rw [os2ip_bv, ← hkey, ← hkN, ← hE]
+      exact hchk
     apply WP.spec_mono has
     intro b hb
-    simp only [SignedAs] at hSA
     unfold rsassaPkcs1v15Sign
     rw [← hkN, hEM, Option.bind_some, os2ip_bv, ← hkey, hb]
     exact hSA
@@ -1007,9 +1014,10 @@ theorem rsa_pkcs1_sha256_sign_spec (h : Runs) (hb : Sha256Blocks)
 p, q, dP, dQ, qInv)`: RSASSA-PSS-SIGN with SHA-256, MGF1 with SHA-256, a
 32-byte salt the system random source drew, and RSASP1 by the CRT, over
 Montgomery products at the modulus's width and, where rind's CRT runs, the
-primes'. It refuses only a failed draw, with `RngFailed`, and with `Fault`
-where RSASP1's result raised to `e` modulo `n` is not the encoded message's
-representative, which two primes rule out. -/
+primes', whose result raised to `e` modulo `n` the fault check found to be
+the encoded message's representative. It refuses only a failed draw, with
+`RngFailed`, and with `Fault` where RSASP1's result raised to `e` modulo `n`
+is not that representative, which two primes rule out. -/
 theorem rsa_pss_sha256_sign_spec (h : Runs) (hb : Sha256Blocks) (hfill : Fills)
     (t : low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok (some t))
     (hifma : IfmaCheckReturns) (kp : high.signature.rsa.KeyPair) (N E D P Q DP DQ QINV : Nat)
@@ -1019,6 +1027,8 @@ theorem rsa_pss_sha256_sign_spec (h : Runs) (hb : Sha256Blocks) (hfill : Fills)
     (message : Slice U8) (hm : message.length ≤ maxInput) :
     high.signature.rsa.KeyPair.sign kp high.signature.rsa.sign.PSS_SHA256 message ⦃ r =>
       (∀ sig, r = .Ok sig → ∃ salt : List U8, salt.length = 32 ∧
+        (∃ EM, emsaPssEncode sha256.hash 32 (bv message.val) (bv salt) (N.size - 1) = some EM ∧
+          rsasp1Crt P Q DP DQ QINV (os2ip EM) ^ E % N = os2ip EM) ∧
         high.signature.rsa.Signature.Insts.CoreConvertAsRefSliceU8.as_ref sig ⦃ b =>
           rsassaPssSign N P Q DP DQ QINV sha256.hash 32 (bv message.val) (bv salt) = some (bv b.val) ⦄) ∧
       ∀ e, r = .Err e → e = .RngFailed ∨ e = .Fault ∧ ∃ salt : List U8, salt.length = 32 ∧
@@ -1051,10 +1061,13 @@ theorem rsa_pss_sha256_sign_spec (h : Runs) (hb : Sha256Blocks) (hfill : Fills)
   · obtain ⟨s, hPs, has⟩ := hok sig hsig
     rcases hPs with ⟨e, he, -⟩ | ⟨salt, hsl, EM, hEM, hSA⟩
     · cases he
-    refine ⟨salt, hsl, ?_⟩
+    simp only [SignedAs] at hSA
+    obtain ⟨hSA, hchk⟩ := hSA
+    refine ⟨salt, hsl, ⟨bv EM, by rw [← hkN]; exact hEM, ?_⟩, ?_⟩
+    · rw [os2ip_bv, ← hkey, ← hkN, ← hE]
+      exact hchk
     apply WP.spec_mono has
     intro b hb
-    simp only [SignedAs] at hSA
     unfold rsassaPssSign
     rw [← hkN, hEM, Option.bind_some, os2ip_bv, ← hkey, hb]
     exact hSA
@@ -1085,7 +1098,9 @@ theorem rsa2048_pkcs1_sha256_sign_spec (h : Runs) (hb : Sha256Blocks)
     (hkp : RsaKeyPairOf kp N E D P Q DP DQ QINV) (hN : N.size = 2048) (hP : P.size ≤ 1024) (hQ : Q.size ≤ 1024)
     (message : Slice U8) (hm : message.length ≤ maxInput) :
     high.signature.rsa.KeyPair.sign kp high.signature.rsa.sign.PKCS1_SHA256 message ⦃ r =>
-      (∀ sig, r = .Ok sig → high.signature.rsa.Signature.Insts.CoreConvertAsRefSliceU8.as_ref sig ⦃ b =>
+      (∀ sig, r = .Ok sig → (∃ EM, emsaPkcs1v15Encode sha256.hash digestInfoSha256 (bv message.val)
+          (octetLen N) = some EM ∧ rsasp1Crt P Q DP DQ QINV (os2ip EM) ^ E % N = os2ip EM) ∧
+        high.signature.rsa.Signature.Insts.CoreConvertAsRefSliceU8.as_ref sig ⦃ b =>
         rsassaPkcs1v15Sign N P Q DP DQ QINV sha256.hash digestInfoSha256 (bv message.val) = some (bv b.val) ⦄) ∧
       ∀ e, r = .Err e → e = .Fault ∧ ∃ EM, emsaPkcs1v15Encode sha256.hash digestInfoSha256 (bv message.val)
         (octetLen N) = some EM ∧ rsasp1Crt P Q DP DQ QINV (os2ip EM) ^ E % N ≠ os2ip EM ⦄ := by
@@ -1105,6 +1120,8 @@ theorem rsa2048_pss_sha256_sign_spec (h : Runs) (hb : Sha256Blocks) (hfill : Fil
     (message : Slice U8) (hm : message.length ≤ maxInput) :
     high.signature.rsa.KeyPair.sign kp high.signature.rsa.sign.PSS_SHA256 message ⦃ r =>
       (∀ sig, r = .Ok sig → ∃ salt : List U8, salt.length = 32 ∧
+        (∃ EM, emsaPssEncode sha256.hash 32 (bv message.val) (bv salt) (N.size - 1) = some EM ∧
+          rsasp1Crt P Q DP DQ QINV (os2ip EM) ^ E % N = os2ip EM) ∧
         high.signature.rsa.Signature.Insts.CoreConvertAsRefSliceU8.as_ref sig ⦃ b =>
           rsassaPssSign N P Q DP DQ QINV sha256.hash 32 (bv message.val) (bv salt) = some (bv b.val) ⦄) ∧
       ∀ e, r = .Err e → e = .RngFailed ∨ e = .Fault ∧ ∃ salt : List U8, salt.length = 32 ∧
