@@ -490,8 +490,9 @@ not run on macOS.
 On any host, `admin/prove lean Rind.X86_64.AesGcm` (any Lean modules) builds
 only those modules and what they import. It regenerates and checks the
 translations selected by the modules' architecture namespaces.
-`Rind.X86_64.Simd`, `Rind.Aarch64.Neon`, and `Rind.Aarch64.NeonVectors`
-select no translations. Copy guards run only for selected architectures.
+A module whose imports reach only committed `Rind` modules, such as
+`Rind.X86_64.Simd` or the assembly proofs over `RindIsa`, selects none.
+Copy guards run only for selected architectures.
 Use bare `admin/prove lean` for Rust quotation checks, fresh kernel replay,
 and the rest of the proof suite.
 
