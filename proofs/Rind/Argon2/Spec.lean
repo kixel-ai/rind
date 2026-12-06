@@ -1,5 +1,7 @@
+module
 -- SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
-import Mathlib.Tactic.IntervalCases
+public import Mathlib.Tactic.IntervalCases
+@[expose] public section
 
 namespace Rind.Argon2
 

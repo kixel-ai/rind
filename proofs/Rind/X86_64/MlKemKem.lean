@@ -1,6 +1,8 @@
-import Rind.Slice
-import Rind.X86_64.MlKemKeygen
-import Rind.X86_64.CtEqual
+module
+public import Rind.Slice
+public import Rind.X86_64.MlKemKeygen
+public import Rind.X86_64.CtEqual
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.mlkem rind.spec.s2n
 
 /-!

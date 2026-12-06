@@ -412,9 +412,12 @@ and with thread races; the functions and copies each tier runs there are the
 same from run to run, so they still count. Its log lists each
 unrun function and gap as `path:line`, each tier's log carries llvm-cov's
 table, and its `coverage.baseline` artifact holds the run's counts, to
-commit when tests cover more. A test module's functions don't count, and
-functions only constant evaluation runs, such as a table builder behind a
-`const`, are marked `coverage(off)` with a comment saying so.
+commit when tests cover more. A test module's functions don't count. Three
+kinds of function are marked `coverage(off)`, each with a comment saying why:
+those only constant evaluation runs, such as a table builder behind a
+`const`; no-op markers, such as `low::ct`'s release-build ones, whose copies
+track their callers rather than any missing test; and `cfg(test)` helpers
+outside a test module.
 
 ## Running the tools
 
@@ -483,8 +486,8 @@ organization's 60 concurrent hosted jobs together, and off the hour, which
 GitHub delays most. `build`, `sanitizers`, `coverage`, `lints`, `prove`,
 `python`, `dart-libraries`, `openssl-libraries`, and `regenerate` run daily, and `Check` runs
 `just ci --all` on main's head daily as the backstop for the local `just ci`'s
-and the merge queue's diff-scoped gate, and the one run of the modules that gate
-leaves out. OpenSSF `Scorecard` scores main on Monday and whenever branch
+and the merge queue's diff-scoped gate, and the one run of the modules and the
+rest of `rs` (past its tests) that the merge queue leaves out. OpenSSF `Scorecard` scores main on Monday and whenever branch
 protection changes, and runs only on main. `prove` also runs each push to main that reaches it,
 checking the bytes, and the HOL Light and Lean proofs and the cosimulation
 that main has not passed on the same inputs; a release waits for that run to

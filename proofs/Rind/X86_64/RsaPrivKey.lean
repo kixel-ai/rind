@@ -1,6 +1,8 @@
-import Rind.X86_64.RsaPrivate
-import Rind.X86_64.RsaKey
-import Rind.X86_64.CtEqual
+module
+public import Rind.X86_64.RsaPrivate
+public import Rind.X86_64.RsaKey
+public import Rind.X86_64.CtEqual
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa
 
 /-!

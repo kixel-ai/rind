@@ -17,7 +17,3 @@ Tried on `Mul4xAsm.lean` alone, run beside an unchanged copy under the same load
 - `simp only [bitvec_to_nat]` on the goal alone instead of `bv_omega`'s `at *`: 111 s against 115 s wall, within noise.
 
 Next: find which calls are slow with `set_option trace.profiler true` and `trace.omega` on one block lemma, such as `first_ok`, and whether they are failed alternatives, the `Apart` goals, or the block tactic's final `omega`. Then pick the region from the address's base syntactically, or state the facts a goal needs as `have`s so `omega` sees fewer atoms.
-
-## Related
-
-- [Every Lean file in rind's proofs is a module](/quest/m2/lean-modules.md) - the other lever on the same build

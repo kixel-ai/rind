@@ -1,15 +1,19 @@
-import Rind.Armv7.ChaCha20
-import Rind.Armv7.ChaCha20Cipher
-import Rind.Armv7.ChaCha20Poly1305Api
-import Rind.Armv7.ChaCha20Poly1305
-import Rind.Armv7.HaclPoly1305Buffer
-import Rind.Armv7.X25519
-import Rind.Armv7.Ed25519
-import Rind.Armv7.AesNohwKey
-import Rind.Armv7.GcmKey
-import Rind.Armv7.GhashNeon
-import Rind.Armv7.DigestApi
-import Rind.Armv7.Poly1305Mac
+module
+public import Rind.Armv7.ChaCha20
+public import Rind.Armv7.ChaCha20Api
+public import Rind.Armv7.ChaCha20Cipher
+public import Rind.Armv7.ChaCha20Poly1305Api
+public import Rind.Armv7.ChaCha20Poly1305
+public import Rind.Armv7.XChaCha20Poly1305
+public import Rind.Armv7.HaclPoly1305Buffer
+public import Rind.Armv7.X25519
+public import Rind.Armv7.Ed25519
+public import Rind.Armv7.AesNohwKey
+public import Rind.Armv7.GcmKey
+public import Rind.Armv7.GhashNeon
+public import Rind.Armv7.DigestApi
+public import Rind.Armv7.Poly1305Mac
+@[expose] public section
 open rind.armv7
 
 /-!
@@ -280,3 +284,16 @@ the constant-time compares'. -/
   poly1305.addmulmod_spec poly1305.neon2_blocks_spec ct_compare_16_spec ct_compare_bytes_spec
 #bv_axioms chacha20poly1305.chacha20_poly1305_open chacha.nohw_spec chacha.neon_spec poly1305.square_spec poly1305.addmulmod_spec
   poly1305.neon2_blocks_spec ct_compare_16_spec ct_compare_bytes_spec
+
+/-! `cipher::ChaCha20` rests on the two ChaCha20 contracts alone, and
+XChaCha20-Poly1305's theorems on what ChaCha20-Poly1305's do: HChaCha20 is
+HACL*'s Rust, proven with no axiom. -/
+#bv_axioms chacha.apply_keystream_spec chacha.nohw_spec chacha.neon_spec
+#bv_axioms chacha.hchacha20_spec
+#bv_axioms chacha20poly1305.randomized_nonce_key_new
+#bv_axioms chacha20poly1305.randomized_nonce_key_seal_append_tag chacha.nohw_spec chacha.neon_spec
+  poly1305.square_spec poly1305.addmulmod_spec poly1305.neon2_blocks_spec
+#bv_axioms chacha20poly1305.randomized_nonce_key_seal_append_tag_vec chacha.nohw_spec chacha.neon_spec
+  poly1305.square_spec poly1305.addmulmod_spec poly1305.neon2_blocks_spec
+#bv_axioms chacha20poly1305.randomized_nonce_key_open chacha.nohw_spec chacha.neon_spec poly1305.square_spec
+  poly1305.addmulmod_spec poly1305.neon2_blocks_spec ct_compare_16_spec ct_compare_bytes_spec
