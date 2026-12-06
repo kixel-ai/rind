@@ -164,7 +164,7 @@ Each crate's README shows its setup.
 | [rind-rcgen][] | certificates through [rcgen](https://github.com/rustls/rcgen) |
 | [rind-rand-core][] | rind's random source as a [rand_core](https://github.com/rust-random/rand) RNG |
 | [rind-digest][], [rind-aead][], [rind-signature][] | [RustCrypto](https://github.com/RustCrypto)'s `digest`, `aead`, and `signature` traits |
-| [rind-kem][] | RustCrypto's `kem` traits for ML-KEM (not yet published) |
+| [rind-kem][] | RustCrypto's `kem` traits for ML-KEM |
 | [rind-openssl][] | an OpenSSL 3 provider for X25519, Ed25519, ML-KEM, and ML-DSA, and optionally ECDSA and ECDH (built from source) |
 | [rind-dart][], [rind_cryptography][] | Dart and Flutter, with rind's API or the `cryptography` package's |
 | [rind-python][], [pyrind-cryptography][] | Python, with rind's API or pyca/cryptography's `hazmat` API |
