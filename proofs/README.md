@@ -478,12 +478,23 @@ those inputs, in any worktree, restores in under a second.
   `NeonKey::new` runs once at setup turns round keys in `vpaes_schedule`
   form into `bsaes_schedule` form and stores the round count plus one.
   `bsaes_schedule` and `bsaes_round_key`, in `armv7/bsaes_schedule.ml`,
-  are the plain layout `_bsaes_key_convert` reads, so the bsaes proofs
-  will state their key in it. `VPAES_ENCRYPT_KEY_TO_BSAES_SUBROUTINE_CORRECT`
+  are the plain layout `_bsaes_key_convert` reads and the bsaes proofs
+  take. `VPAES_ENCRYPT_KEY_TO_BSAES_SUBROUTINE_CORRECT`
   states the same for any source keys, and
   `VPAES_ENCRYPT_KEY_TO_BSAES_SAFE` proves that the round count and
   public addresses determine the trace and all memory accesses stay in
   bounds.
+- `BSAES_CTR32_SUBROUTINE_CORRECT` in `armv7/bsaes_ctr32.ml` proves that
+  aws-lc's `bsaes_ctr32_encrypt_blocks` xors each block in place with FIPS
+  197's cipher of its `aes_ctr32_block` counter, from eight blocks on,
+  with round keys in `bsaes_schedule` form for AES-128, AES-192, or AES-256.
+  The routine converts the keys into its stack frame, encrypts batches of
+  eight counter blocks, and writes only the remaining blocks in a short
+  tail. The ABI proof covers entry through return and restores the
+  caller's saved registers. `BSAES_CTR32_ENCRYPT_BLOCKS_SAFE` proves that
+  the whole call's branch and memory-access trace depends only on the
+  public addresses, block count, and round count, and every access stays
+  within the declared regions.
 - `BSAES_ENCRYPT8_CORE_CORRECT` in `armv7/bsaes_ctr32.ml` proves that aws-lc's
   `_bsaes_encrypt8_alt`, the bitsliced cipher `bsaes_ctr32_encrypt_blocks`
   in `low::arm::vpaes_armv7` runs on each eight counter blocks, returns
@@ -499,8 +510,8 @@ those inputs, in any worktree, restores in under a second.
   bit, and each round's byte orders against FIPS 197's rounds lane by lane.
   `admin/prove` extracts the code from `_bsaes_decrypt8` through
   `bsaes_ctr32_encrypt_blocks`, since `bsaes_cbc_encrypt` between them
-  calls `_bsaes_decrypt8`. `_bsaes_key_convert`, the CTR routine around
-  the two, and its trace remain open.
+  calls `_bsaes_decrypt8`. `BSAES_KEY_CONVERT_CORRECT` proves the
+  conversion from `bsaes_schedule` to that frame.
 - `armv7/x25519_neon.ml`: `X25519_NEON_SUBROUTINE_CORRECT`, rind's proof
   that BoringSSL's `x25519_NEON` in `low::arm::curve25519`, SUPERCOP's
   `neon2` Montgomery ladder, which armv7 runs for X25519's shared secret
