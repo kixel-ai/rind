@@ -643,12 +643,6 @@ opaque low.x86_64.edwards25519_msm_avx2.edwards25519_mul :
   Array Std.U64 16#usize → Array Std.I8 64#usize → Array Std.U64 16#usize →
     low.x86_64.cpu.HaveAvx2 → Result (Array Std.U64 16#usize)
 
-opaque low.x86_64.edwards25519_msm_avx2.edwards25519_msm
-  :
-  Array Std.U64 12#usize → Array Std.U64 4#usize → Array (Array Std.U64
-    4#usize) 2#usize → Array (Array Std.U64 16#usize) 2#usize →
-    low.x86_64.cpu.HaveAvx2 → Result (Array Std.U64 12#usize)
-
 /-! The wipe, which writes zeros over a slice through raw pointers, which Aeneas
 cannot translate, so this models it: it returns, leaving the zeros `wiped`
 stands for. `admin/prove` fails unless this quote is still that Rust:
@@ -1827,6 +1821,36 @@ opaque low.x86_64.p521_jmixadd.p521_jmixadd :
 
 opaque low.x86_64.p521_jmixadd_alt.p521_jmixadd_alt :
   Array Std.U64 27#usize → Array Std.U64 27#usize → Array Std.U64 18#usize → Result (Array Std.U64 27#usize)
+
+/-! Ed25519's AVX2 multiplication's reinterpretations of eight 32-bit lanes as
+a vector and back, `core::mem::transmute`s Aeneas cannot translate. `admin/prove`
+fails unless this quote is still that Rust:
+
+```rust
+const fn v(x: [u32; 8]) -> __m256i {
+    // SAFETY: both are 32 bytes, and every bit pattern is a valid __m256i
+    unsafe { core::mem::transmute(x) }
+}
+
+fn lanes(x: __m256i) -> [u32; 8] {
+    // SAFETY: both are 32 bytes, and every bit pattern is a valid [u32; 8]
+    unsafe { core::mem::transmute(x) }
+}
+
+```
+
+x86_64 is little-endian, so the array's first element is the vector's lowest
+lane. -/
+
+/-- `v`: the vector whose 32-bit lanes these are. -/
+def low.x86_64.edwards25519_msm_avx2.v (x : Array Std.U32 8#usize) :
+    Result core.core_arch.x86.__m256i :=
+  ok (rind.simd.ofLanes32x8 fun i => (x.val[i]!).bv)
+
+/-- `lanes`: the vector's 32-bit lanes. -/
+def low.x86_64.edwards25519_msm_avx2.lanes (x : core.core_arch.x86.__m256i) :
+    Result (Array Std.U32 8#usize) :=
+  ok (Array.make 8#usize ((List.range 8).map fun i => ⟨rind.simd.lane32x8 x i⟩) (by simp))
 
 /-! SLH-DSA's multi-lane hashing: which kernel runs, the eight-way SHA-256
 entry point, and the multi-way SHAKE256 glue, whose function-pointer

@@ -2552,7 +2552,10 @@ assumes `Runs` and `RunsSha512`, and each with a message bounds it at
 2^64 - 64 bytes. On x86_64 the two that verify also assume `MsmS2n`, that the
 CPU runs the multi-scalar multiplication over s2n-bignum's point routines
 (`HaveAvx2::check_ed25519_verify` finds none). The AVX2 port is the one
-`quest/m4/verified/ed25519-avx2-verify.md` plans to prove. aarch64 runs the
+`quest/m4/verified/ed25519-avx2-verify.md` plans to prove. `admin/prove`
+translates it, and of it `Rind/Ed25519Points.lean` proves its point formulas
+over the field and `Rind/X86_64/Ed25519Avx2Table.lean` its static tables;
+its field arithmetic over the lanes and its loop remain. aarch64 runs the
 multiplication over s2n-bignum's routines on every CPU, so its copy drops the hypothesis. `Rind/X86_64/Ed25519Msm.lean`
 proves that multiplication, `low::generic::edwards25519_msm`, computes
 `[b]B + [s0]P0 + [s1]P1` over the contracts of s2n-bignum's
@@ -3360,8 +3363,8 @@ beyond Lean's own.
   Vale's theorems, restated as axioms about the routines' Rust wrappers.
 - `Rind/X86_64/Simd.lean`: models of the x86_64 intrinsics rind's AES,
   AES-GCM setup, partial blocks, by-8 and by-16 kernels, point select,
-  two-block ChaCha20 kernel, multi-way Keccak kernels, and eight-way ML-KEM
-  sampler call;
+  two-block ChaCha20 kernel, multi-way Keccak kernels, eight-way ML-KEM
+  sampler, and Ed25519 AVX2 multiplication call;
   `Rind/X86_64/AesGcmModel.lean`: a hand model, over those intrinsics, of its
   PCLMULQDQ GHASH, by-8 AES-GCM, and AVX-512 by-16 AES-GCM, whose raw
   pointers, `transmute` constants, `as_chunks`, and zipped iterators Aeneas
@@ -3561,7 +3564,11 @@ beyond Lean's own.
   are that group's addition and multiples, that `L` is prime, by a Pratt
   certificate, the group's orders, and `half_size_iff`, the half-size check's
   argument;
-  `Rind/X86_64/HalfSize.lean`, on both targets: `mid::half_size::split`.
+  `Rind/X86_64/HalfSize.lean`, on both targets: `mid::half_size::split`;
+  `Rind/Ed25519Points.lean` and `Rind/Ed25519Limbs.lean`: extended and cached
+  coordinates with curve25519-dalek's doubling and addition, and the limbs of
+  its AVX2 backend's field elements; `Rind/X86_64/Ed25519Avx2Table.lean`: the
+  AVX2 port's tables of `B`'s and `[2^128]B`'s odd multiples.
 - `Rind/X86_64/Naf.lean`, on both targets: that `low::generic::naf::public_naf`
   writes a scalar's width-2, width-5, width-6, or width-8 non-adjacent form,
   for any number of words, which P-256's and P-384's ECDSA verification, the

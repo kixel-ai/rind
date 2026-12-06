@@ -1807,6 +1807,7 @@ funs_external_items() {
     items rind/src/low/mod.rs 'pub(crate) fn mlkem_keygen_interleaves('
     items <(sed -n '/^impl Curve for P256 {/,/^}/p' rind/src/high/curve.rs) '    fn oid() -> asn1::ObjectId {'
     items <(sed -n '/^impl Curve for P384 {/,/^}/p' rind/src/high/curve.rs) '    fn oid() -> asn1::ObjectId {'
+    items rind/src/low/x86_64/edwards25519_msm_avx2.rs 'const fn v(' 'fn lanes('
 }
 check_quote X86_64/FunsExternal funs_external_items
 check_quote X86_64/MlKemRoutines items rind/src/low/x86_64/mlkem_compress.rs \
@@ -1959,7 +1960,11 @@ only_quoted rind/src/aead.rs "$out/AeadDispatch.rs" '= Algorithm \{'
 # `high::signature::ed25519`'s key pair and public key, which call no function
 # pointer, down to s2n-bignum's routines and the SHA-512 context, with x86_64's
 # multi-scalar multiplication for verification over s2n-bignum's point
-# routines, whose AVX2 port is opaque. On x86_64, ChaCha20-Poly1305 and
+# routines, and its port of curve25519-dalek's AVX2 backend, Rust over AVX2
+# intrinsics that `proofs/Rind/X86_64/Simd.lean` models, but for the
+# `transmute`s between a vector and its lanes, which are opaque and which
+# `FunsExternal.lean` models, and the constant-time `edwards25519_mul`, which
+# is opaque. On x86_64, ChaCha20-Poly1305 and
 # XChaCha20-Poly1305 from their keys down to the opaque one-pass calls,
 # including rind's copies of aws-lc's one-pass routines, and through the
 # separate passes when dispatch finds neither IFMA nor SSE4.1. The
@@ -2724,6 +2729,12 @@ extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" \
     --include crate::low::x86_64::adx_mux::edwards25519_msm \
     --include crate::low::x86_64::adx_mux::edwards25519_mul_avx2 \
     --include crate::low::x86_64::adx_mux::edwards25519_mul \
+    --include crate::low::x86_64::edwards25519_msm_avx2 \
+    --opaque crate::low::x86_64::edwards25519_msm_avx2::v \
+    --opaque crate::low::x86_64::edwards25519_msm_avx2::lanes \
+    --opaque crate::low::x86_64::edwards25519_msm_avx2::edwards25519_mul \
+    --opaque crate::low::x86_64::edwards25519_msm_avx2::mul \
+    --opaque crate::low::x86_64::edwards25519_msm_avx2::select \
     --include crate::low::x86_64::adx_mux::edwards25519_epadd \
     --include crate::low::x86_64::adx_mux::edwards25519_epdouble \
     --include crate::low::x86_64::adx_mux::edwards25519_pdouble \
