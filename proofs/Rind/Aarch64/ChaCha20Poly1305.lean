@@ -29,8 +29,9 @@ build emits them, and that the static `CHACHA20_CONSTS` begins with the
 constants they read, run in rind's extension of pyca/verified-garbage's
 AArch64 model, whose instructions `admin/prove vg` cosimulates against the
 CPU. Apple's build assembles its own copies, the `.apple.s` bodies, whose
-bytes `admin/apple-bytes` cannot show are Linux's, so the ✓ these earn is
-Linux's.
+bytes `admin/apple-bytes` cannot show are Linux's, so on macOS the ✓ rests
+on `seals_sve2`, `opens_sve2`, `seals_neon`, and `opens_neon`, which take
+no axiom about the copy.
 
 The theorems' precondition, `Pre`, holds for every call the wrappers make:
 they pass `inout` as both the input and the output, and a `Data` block on
@@ -164,5 +165,44 @@ theorem opens {s : Option low.aarch64.cpu.HaveSve2} (h : RunsChaCha20Poly1305 s)
     · exact chacha20_poly1305_open_aws_lc_spec hh hs key nonce aad inout tag hv hl
   · exact WP.spec_mono (chacha20_poly1305_open_sve2_spec t hs key nonce aad inout tag)
       (opens_of_vg key nonce aad inout tag _ rfl)
+
+/-! ## Where VG's routines alone run
+
+The one pass runs only VG's routines, whose Apple bytes `admin/apple-bytes`
+checks, on a CPU with SVE2 and, without it, at the lengths `SealsNeon` and
+`OpensNeon` name, so these theorems, which take no axiom about rind's copy of
+aws-lc's routines, give the ✓ on macOS too. -/
+
+/-- On a CPU with SVE2, the one pass seals every message as RFC 8439 does. -/
+theorem seals_sve2 {t : low.aarch64.cpu.HaveSve2} (h : RunsChaCha20Poly1305 (some t)) (len : Nat) :
+    Seals len := by
+  obtain ⟨he, -, hs⟩ := h
+  refine ⟨he, fun key nonce aad inout hlen _ => ?_⟩
+  exact chacha20_poly1305_seal_sve2_spec t hs key nonce aad inout
+
+/-- On a CPU with SVE2, the one pass opens every message as RFC 8439 does. -/
+theorem opens_sve2 {t : low.aarch64.cpu.HaveSve2} (h : RunsChaCha20Poly1305 (some t)) (len : Nat) :
+    Opens len := by
+  obtain ⟨he, -, hs⟩ := h
+  refine ⟨he, fun key nonce aad inout tag hlen _ => ?_⟩
+  exact WP.spec_mono (chacha20_poly1305_open_sve2_spec t hs key nonce aad inout tag)
+    (opens_of_vg key nonce aad inout tag _ rfl)
+
+/-- On a CPU without SVE2, the one pass seals a message of a length
+`SealsNeon` names, 1350 bytes and 16 KiB among them, as RFC 8439 does. -/
+theorem seals_neon (h : RunsChaCha20Poly1305 none) (len : Nat) (hv : SealsNeon len) : Seals len := by
+  obtain ⟨he, -, hs⟩ := h
+  refine ⟨he, fun key nonce aad inout hlen _ => ?_⟩
+  subst hlen
+  exact chacha20_poly1305_seal_neon_spec hs key nonce aad inout hv
+
+/-- On a CPU without SVE2, the one pass opens a message of a length
+`OpensNeon` names, 1350 bytes and 16 KiB among them, as RFC 8439 does. -/
+theorem opens_neon (h : RunsChaCha20Poly1305 none) (len : Nat) (hv : OpensNeon len) : Opens len := by
+  obtain ⟨he, -, hs⟩ := h
+  refine ⟨he, fun key nonce aad inout tag hlen _ => ?_⟩
+  subst hlen
+  exact WP.spec_mono (chacha20_poly1305_open_neon_spec hs key nonce aad inout tag hv)
+    (opens_of_vg key nonce aad inout tag _ rfl)
 
 end rind.aarch64

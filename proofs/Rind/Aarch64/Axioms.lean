@@ -1878,6 +1878,34 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms opens
 
+/-- info: 'rind.aarch64.seals_sve2' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ vg_chacha20_poly1305_seal_sve2_spec] -/
+#guard_msgs in
+#print axioms seals_sve2
+
+/-- info: 'rind.aarch64.opens_sve2' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ vg_chacha20_poly1305_open_sve2_spec] -/
+#guard_msgs in
+#print axioms opens_sve2
+
+/-- info: 'rind.aarch64.seals_neon' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ vg_chacha20_poly1305_seal_neon_spec] -/
+#guard_msgs in
+#print axioms seals_neon
+
+/-- info: 'rind.aarch64.opens_neon' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ vg_chacha20_poly1305_open_neon_spec] -/
+#guard_msgs in
+#print axioms opens_neon
+
 /-- info: 'rind.aarch64.chacha20_poly1305_new' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms chacha20_poly1305_new
