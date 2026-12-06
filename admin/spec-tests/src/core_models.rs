@@ -193,6 +193,47 @@ fn extend(i: &Case) -> String {
     hex(&v)
 }
 
+fn drain<T>(mut next: impl FnMut() -> Option<T>, show: impl Fn(T) -> String, n: usize) -> String {
+    // Include next() calls after exhaustion.
+    (0..n)
+        .map(|_| opt(next(), &show))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+// A stateful predicate that panics once its state reaches 255, so the
+// models must propagate a panic from any call.
+fn step(state: &mut u8, x: u8) -> u8 {
+    assert_ne!(*state, u8::MAX);
+    let out = x.wrapping_add(*state);
+    *state += 1;
+    out
+}
+
+fn find_map(i: &Case) -> String {
+    let mut state = i.y as u8;
+    let mut it = i.a.iter();
+    let found = it.find_map(|&x| {
+        let out = step(&mut state, x);
+        (out % 3 == 0).then_some(out)
+    });
+    pair(opt(found, number), hex(it.as_slice()))
+}
+
+fn all(i: &Case) -> String {
+    let mut state = i.y as u8;
+    let mut it = i.a.iter();
+    let result = it.all(|&x| step(&mut state, x) < 200);
+    pair(flag(result), hex(it.as_slice()))
+}
+
+fn any(i: &Case) -> String {
+    let mut state = i.y as u8;
+    let mut it = i.a.iter();
+    let result = it.any(|&x| step(&mut state, x) >= 200);
+    pair(flag(result), hex(it.as_slice()))
+}
+
 type Model = (&'static str, fn(&Case) -> String);
 
 const MODELS: &[Model] = &[
@@ -430,6 +471,70 @@ const MODELS: &[Model] = &[
     }),
     ("core.num.U64.wrapping_rem", |i| {
         number(i.x.wrapping_rem(i.y))
+    }),
+    ("core.option.Option.ok_or_else", |i| {
+        let result = i.a.first().copied().ok_or_else(|| {
+            let y = i.y as u8;
+            assert_ne!(y, u8::MAX);
+            y
+        });
+        match result {
+            Ok(x) => pair("1".into(), number(x)),
+            Err(x) => pair("0".into(), number(x)),
+        }
+    }),
+    ("core.option.Option.as_ref", |i| {
+        opt(i.a.first().copied().as_ref(), number)
+    }),
+    ("core.slice.Slice.split_at_checked", |i| {
+        opt(i.a.split_at_checked(i.y as usize), |(head, tail)| {
+            pair(hex(head), hex(tail))
+        })
+    }),
+    (
+        "Array.Insts.CoreIterTraitsCollectIntoIteratorTIntoIter.into_iter",
+        |i| {
+            let mut it = IntoIterator::into_iter(i.array::<2>());
+            drain(|| it.next(), number, 4)
+        },
+    ),
+    (
+        "core.array.iter.IntoIter.Insts.CoreIterTraitsIteratorIterator.next",
+        |i| {
+            let mut it = i.array::<4>().into_iter();
+            drain(|| it.next(), number, 6)
+        },
+    ),
+    (
+        "SharedAVec.Insts.CoreIterTraitsCollectIntoIteratorSharedATIter.into_iter",
+        |i| {
+            let mut it = IntoIterator::into_iter(&i.a);
+            drain(|| it.next(), number, i.a.len() + 2)
+        },
+    ),
+    ("Slice.Insts.CoreCmpPartialEqArray.eq", |i| {
+        flag(<[u8] as PartialEq<[u8; 2]>>::eq(
+            i.a.as_slice(),
+            &i.array::<2>(),
+        ))
+    }),
+    (
+        "core.iter.traits.iterator.Iterator.find_map.default",
+        find_map,
+    ),
+    (
+        "core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.all",
+        all,
+    ),
+    (
+        "core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any",
+        any,
+    ),
+    ("Shared0T.Insts.CoreConvertAsRef.as_ref", |i| {
+        hex(<&[u8] as AsRef<[u8]>>::as_ref(&i.a.as_slice()))
+    }),
+    ("Slice.Insts.CoreConvertAsRefSlice.as_ref", |i| {
+        hex(<[u8] as AsRef<[u8]>>::as_ref(i.a.as_slice()))
     }),
 ];
 

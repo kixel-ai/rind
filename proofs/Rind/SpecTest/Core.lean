@@ -1,5 +1,7 @@
-import Rind.Core
-import Rind.CoreLittleEndian
+module
+public import Rind.Core
+public import Rind.CoreLittleEndian
+@[expose] public section
 
 /-! The core-model requests instantiate generic models with bytes and
 observe mutable operations both before mutation and after writeback. -/
@@ -74,6 +76,25 @@ private def renderResult {T E : Type} (showOk : T → String) (showErr : E → S
     core.result.Result T E → String
   | .Ok x => pair "1" (showOk x)
   | .Err x => pair "0" (showErr x)
+
+/-- A stateful closure mirroring the Rust oracle's `step`: it panics once its
+state reaches 255, and otherwise maps `x` to `x + state` and bumps the state. -/
+private def stepFn {B : Type} (out : U8 → B) : core.ops.function.FnMut U8 U8 B where
+  FnOnceInst := ⟨fun state x =>
+    if state.val == 255 then .fail .panic else .ok (out (byte (x.val + state.val)))⟩
+  call_mut := fun state x =>
+    if state.val == 255 then .fail .panic
+    else .ok (out (byte (x.val + state.val)), byte (state.val + 1))
+
+private def drain {S T : Type} (next : S → Std.Result (Option T × S)) (render : T → String)
+    (n : Nat) (s : S) : Std.Result String := do
+  let (items, _) ← (List.range n).foldlM (fun (items, s) _ => do
+    let (head, s) ← next s
+    pure (optional render head :: items, s)) ([], s)
+  pure (String.intercalate " " items.reverse)
+
+private def remaining (bytes : List U8 → String) (it : core.slice.iter.Iter U8) : String :=
+  bytes (it.slice.val.drop it.i)
 
 private def renderAsMut (bytes : List U8 → String)
     (views : Slice U8 × (Slice U8 → alloc.vec.Vec U8)) : String :=
@@ -271,6 +292,57 @@ def answer (hex : List (BitVec 8) → String)
     encode (fun u => number u.val) (core.num.U32.wrapping_rem x32 y32)
   | "core.num.U64.wrapping_rem" =>
     encode (fun u => number u.val) (core.num.U64.wrapping_rem x64 y64)
+  | "core.option.Option.ok_or_else" =>
+    let f : core.ops.function.FnOnce U8 Unit U8 :=
+      ⟨fun y _ => if y.val == 255 then .fail .panic else .ok y⟩
+    encode (renderResult u8n u8n) (core.option.Option.ok_or_else f aBytes.head? y8)
+  | "core.option.Option.as_ref" =>
+    encode (optional u8n) (core.option.Option.as_ref aBytes.head?)
+  | "core.slice.Slice.split_at_checked" =>
+    encode (optional (fun (l, r) => pair (bytes l.val) (bytes r.val)))
+      (core.slice.Slice.split_at_checked a sy)
+  | "Array.Insts.CoreIterTraitsCollectIntoIteratorTIntoIter.into_iter" =>
+    encode id (do
+      let it ← Array.Insts.CoreIterTraitsCollectIntoIteratorTIntoIter.into_iter
+        (array 2#usize bBytes)
+      drain core.array.iter.IntoIter.Insts.CoreIterTraitsIteratorIterator.next u8n 4 it)
+  | "core.array.iter.IntoIter.Insts.CoreIterTraitsIteratorIterator.next" =>
+    encode id (do
+      let it ← Array.Insts.CoreIterTraitsCollectIntoIteratorTIntoIter.into_iter
+        (array 4#usize bBytes)
+      drain core.array.iter.IntoIter.Insts.CoreIterTraitsIteratorIterator.next u8n 6 it)
+  | "SharedAVec.Insts.CoreIterTraitsCollectIntoIteratorSharedATIter.into_iter" =>
+    encode id (do
+      let it ← SharedAVec.Insts.CoreIterTraitsCollectIntoIteratorSharedATIter.into_iter Unit v
+      drain core.slice.iter.IteratorSliceIter.next u8n (aBytes.length + 2) it)
+  | "Slice.Insts.CoreCmpPartialEqArray.eq" =>
+    encode flag (Slice.Insts.CoreCmpPartialEqArray.eq core.cmp.PartialEqU8 a
+      (array 2#usize bBytes))
+  | "core.iter.traits.iterator.Iterator.find_map.default" =>
+    let f := stepFn fun (o : U8) => if o.val % 3 == 0 then some o else none
+    encode (fun (r, it) => pair (optional u8n r) (remaining bytes it))
+      (do
+        let it ← core.slice.Slice.iter a
+        core.iter.traits.iterator.Iterator.find_map.default
+          (core.iter.traits.iterator.IteratorSliceIter U8) f it y8)
+  | "core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.all" =>
+    encode (fun (r, it) => pair (flag r) (remaining bytes it))
+      (do
+        let it ← core.slice.Slice.iter a
+        core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.all
+          (stepFn fun (o : U8) => decide (o.val < 200)) it y8)
+  | "core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any" =>
+    encode (fun (r, it) => pair (flag r) (remaining bytes it))
+      (do
+        let it ← core.slice.Slice.iter a
+        core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any
+          (stepFn fun (o : U8) => decide (200 ≤ o.val)) it y8)
+  | "Shared0T.Insts.CoreConvertAsRef.as_ref" =>
+    let inner : core.convert.AsRef (Slice U8) (Slice U8) :=
+      ⟨Slice.Insts.CoreConvertAsRefSlice.as_ref⟩
+    encode (fun s => bytes s.val) (Shared0T.Insts.CoreConvertAsRef.as_ref inner a)
+  | "Slice.Insts.CoreConvertAsRefSlice.as_ref" =>
+    encode (fun s => bytes s.val) (Slice.Insts.CoreConvertAsRefSlice.as_ref a)
   | _ => .error s!"unknown core model {op}"
 
 end rind.spec.coreModel
