@@ -1179,3 +1179,128 @@ let NOHW_FIRST_PASS = prove
     REPEAT CONJ_TAC THENL
      [REWRITE_TAC[] THEN MESON_TAC[]; REWRITE_TAC[];
       REWRITE_TAC[SOME_FLAGS] THEN SUBSUMED_MAYCHANGE_TAC]]));;
+
+
+(* ------------------------------------------------------------------------- *)
+(* The final reduction, 0x160 to 0x1c8: subtracts m from the accumulator t   *)
+(* into z, then keeps t where that borrowed, wiping t as it goes.            *)
+(* ------------------------------------------------------------------------- *)
+
+(* At word j of the subtraction: z's low j words are t - m's, less the
+   borrow out of them, which the carry flag holds inverted. *)
+let nohw_sub_inv = new_definition
+ `nohw_sub_inv (k:num) (np:int32) (rp:int32) (tp:int32) (n:num) (t:num) (j:num) s <=>
+    read R0 s = word_add tp (word(4 * k)) /\
+    read R2 s = word_add rp (word(4 * j)) /\
+    read R3 s = word_add np (word(4 * j)) /\
+    read R4 s = word_add tp (word(4 * j)) /\
+    read R5 s = word(4 * k) /\ read SP s = tp /\
+    read LR s = word(t DIV 2 EXP (32 * k)) /\
+    read (memory :> bytes(np,4 * k)) s = n /\
+    read (memory :> bytes(tp,4 * (k + 1))) s = t /\
+    read (memory :> bytes(rp,4 * j)) s + n MOD 2 EXP (32 * j) =
+    t MOD 2 EXP (32 * j) + 2 EXP (32 * j) * bitval(~read CF s)`;;
+
+(* The carry an SBC leaves, as an inequality: no borrow. *)
+let NOHW_SBC_CF = prove
+ (`!(x:int32) m b.
+     (&(val x) - (&(val(word m:int32)) + &b):int = &(val(word_sub x (word(m + b))))) <=>
+     val(word m:int32) + b <= val x`,
+  REPEAT GEN_TAC THEN EQ_TAC THENL
+   [DISCH_THEN(MP_TAC o MATCH_MP (INT_ARITH `a - b:int = c ==> &0 <= c ==> b <= a`)) THEN
+    REWRITE_TAC[INT_POS; INT_OF_NUM_ADD; INT_OF_NUM_LE];
+    DISCH_TAC THEN
+    SUBGOAL_THEN `word(m + b):int32 = word(val(word m:int32) + b)` SUBST1_TAC THENL
+     [REWRITE_TAC[WORD_ADD; WORD_VAL]; ALL_TAC] THEN
+    SUBGOAL_THEN `val(word(val(word m:int32) + b):int32) = val(word m:int32) + b`
+    ASSUME_TAC THENL
+     [MATCH_MP_TAC VAL_WORD_EQ THEN REWRITE_TAC[DIMINDEX_32] THEN
+      MP_TAC(ISPEC `x:int32` VAL_BOUND_32) THEN ASM_ARITH_TAC;
+      ALL_TAC] THEN
+    ASM_REWRITE_TAC[VAL_WORD_SUB_CASES] THEN
+    ASM_SIMP_TAC[GSYM INT_OF_NUM_SUB; INT_OF_NUM_ADD]]);;
+
+(* An SBC's result: x - m - b, plus 2^32 on a borrow. *)
+let NOHW_SBC = prove
+ (`!(x:int32) m b.
+     b <= 1
+     ==> val(word_sub x (word_add (word m) (word b))) + val(word m:int32) + b =
+         val x + 2 EXP 32 * bitval(~(val(word m:int32) + b <= val x))`,
+  REPEAT STRIP_TAC THEN
+  SUBGOAL_THEN `word_add (word m) (word b):int32 = word(val(word m:int32) + b)`
+  SUBST1_TAC THENL [REWRITE_TAC[WORD_ADD; WORD_VAL]; ALL_TAC] THEN
+  MP_TAC(ISPEC `x:int32` VAL_BOUND_32) THEN MP_TAC(ISPEC `word m:int32` VAL_BOUND_32) THEN
+  SPEC_TAC(`val(word m:int32)`,`y:num`) THEN GEN_TAC THEN REPEAT DISCH_TAC THEN
+  REWRITE_TAC[VAL_WORD_SUB_CASES; VAL_WORD; DIMINDEX_32; bitval] THEN
+  ASM_CASES_TAC `y + b < 2 EXP 32` THENL
+   [ASM_SIMP_TAC[MOD_LT] THEN REPEAT COND_CASES_TAC THEN ASM_ARITH_TAC;
+    SUBGOAL_THEN `y + b = 2 EXP 32` SUBST1_TAC THENL [ASM_ARITH_TAC; ALL_TAC] THEN
+    CONV_TAC NUM_REDUCE_CONV THEN REPEAT COND_CASES_TAC THEN ASM_ARITH_TAC]);;
+
+(* TEQ of two offsets from one pointer: equal iff the offsets are. *)
+let NOHW_TEQ_EQ = prove
+ (`!(x:int32) a b.
+     a < 2 EXP 32 /\ b < 2 EXP 32
+     ==> (val(word_xor (word_add x (word a)) (word_add x (word b))) = 0 <=> a = b)`,
+  REPEAT STRIP_TAC THEN
+  REWRITE_TAC[VAL_EQ_0; WORD_XOR_EQ_0;
+              WORD_RULE `!x y z:int32. word_add x y = word_add x z <=> y = z`] THEN
+  GEN_REWRITE_TAC LAND_CONV [GSYM VAL_EQ] THEN
+  ASM_SIMP_TAC[VAL_WORD_EQ; DIMINDEX_32]);;
+
+(* One word of the subtraction, ending at its head again or past its BNE. *)
+let NOHW_SUB_BODY = prove
+ (`!k np rp tp n t j pc.
+   j < k /\ 4 * k + 60 <= 2 EXP 32 /\
+   aarch32_nowrap np (4 * k) /\ aarch32_nowrap rp (4 * k) /\
+   aarch32_nowrap tp (4 * k + 60) /\
+   ALL (nonoverlapping (tp,4 * k + 60)) [word pc,0x1d8; np,4 * k; rp,4 * k] /\
+   nonoverlapping (rp,4 * k) (np,4 * k) /\ nonoverlapping (rp,4 * k) (word pc,0x1d8)
+   ==> ensures aarch32
+    (\s. aligned_bytes_loaded s (word pc) bn_mul_mont_nohw_mc /\
+         read PC s = word(pc + 0x180) /\
+         nohw_sub_inv k np rp tp n t j s)
+    (\s. aligned_bytes_loaded s (word pc) bn_mul_mont_nohw_mc /\
+         read PC s = word(if j + 1 < k then pc + 0x180 else pc + 0x198) /\
+         nohw_sub_inv k np rp tp n t (j + 1) s)
+    (MAYCHANGE [PC; R2; R3; R4; R6; R7] ,,
+     MAYCHANGE SOME_FLAGS ,, MAYCHANGE [events] ,,
+     MAYCHANGE [memory :> bytes(rp,4 * k)])`,
+  (REPEAT GEN_TAC THEN REWRITE_TAC[ALL; SOME_FLAGS; nohw_sub_inv] THEN STRIP_TAC THEN
+  MAP_EVERY (fun t -> SUBGOAL_THEN t ASSUME_TAC THENL [NOHW_NOWRAP_TAC; ALL_TAC])
+   [`aarch32_nowrap (word_add np (word(4 * j))) 4`;
+    `aarch32_nowrap (word_add rp (word(4 * j))) 4`;
+    `aarch32_nowrap (word_add tp (word(4 * j))) 4`] THEN
+  GHOST_INTRO_TAC `lo:num` `read (memory :> bytes(rp,4 * j))` THEN
+  GHOST_INTRO_TAC `cf:bool` `read CF` THEN
+  ENSURES_INIT_TAC "s0" THEN
+  MP_TAC(SPECL [`tp:int32`; `k + 1`; `j:num`; `s0:aarch32state`; `t:num`] MONT32_LOAD) THEN
+  MP_TAC(SPECL [`np:int32`; `k:num`; `j:num`; `s0:aarch32state`; `n:num`] MONT32_LOAD) THEN
+  REPEAT(ANTS_TAC THENL [ASM_REWRITE_TAC[] THEN ASM_ARITH_TAC; DISCH_TAC]) THEN
+  AARCH32_STEPS_TAC BN_MUL_MONT_NOHW_EXEC (1--5) THEN
+  RULE_ASSUM_TAC(REWRITE_RULE[NOHW_SBC_CF; NOHW_WORD_ADD_ASSOC]) THEN
+  FIRST_X_ASSUM(MP_TAC o check (fun th -> can (term_match [] `read ZF s <=> x`) (concl th))) THEN
+  W(fun (asl,w) -> let t = rand(lhand w) in
+     MP_TAC(PART_MATCH (lhand o rand) NOHW_TEQ_EQ t)) THEN
+  ANTS_TAC THENL [ASM_ARITH_TAC; DISCH_THEN SUBST1_TAC] THEN
+  SUBGOAL_THEN `4 * j + 4 = 4 * k <=> j + 1 = k` SUBST1_TAC THENL
+   [ASM_ARITH_TAC; DISCH_TAC] THEN
+  AARCH32_STEPS_TAC BN_MUL_MONT_NOHW_EXEC [6] THEN
+  ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN
+  ASM_SIMP_TAC[ARITH_RULE `j < k ==> (j + 1 < k <=> ~(j + 1 = k))`] THEN
+  REPEAT CONJ_TAC THENL
+   [COND_CASES_TAC THEN REWRITE_TAC[];
+    REWRITE_TAC[NOHW_WORD_ADD_ASSOC] THEN AP_TERM_TAC THEN AP_TERM_TAC THEN ARITH_TAC;
+    REWRITE_TAC[NOHW_WORD_ADD_ASSOC] THEN AP_TERM_TAC THEN AP_TERM_TAC THEN ARITH_TAC;
+    REWRITE_TAC[NOHW_WORD_ADD_ASSOC] THEN AP_TERM_TAC THEN AP_TERM_TAC THEN ARITH_TAC;
+    ALL_TAC]) THEN
+  (REWRITE_TAC[NOHW_BYTES_SNOC] THEN ASM_REWRITE_TAC[] THEN
+  MP_TAC(SPECL [`word(t DIV 2 EXP (32 * j)):int32`; `n DIV 2 EXP (32 * j)`;
+                `bitval(~cf)`] NOHW_SBC) THEN
+  REWRITE_TAC[BITVAL_BOUND] THEN
+  FIRST_X_ASSUM(MP_TAC o check (fun th -> free_in `lo:num` (concl th) &&
+     free_in `cf:bool` (concl th))) THEN
+  REWRITE_TAC[NOHW_MOD_STEP] THEN
+  REWRITE_TAC[ARITH_RULE `32 * (j + 1) = 32 * j + 32`; EXP_ADD] THEN
+  NOHW_GEN_VALS_TAC THEN REPEAT GEN_TAC THEN
+  REWRITE_TAC[GSYM REAL_OF_NUM_CLAUSES] THEN CONV_TAC REAL_RING));;
