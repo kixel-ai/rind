@@ -1,0 +1,195 @@
+#!/usr/bin/env python3
+"""Checks that `admin/hol-axioms` fails on each way a generated axiom could
+say more than its theorem.
+
+Usage: admin/test-hol-axioms <statements.json>
+
+`admin/prove bytes` runs it on the statements `admin/hol-axioms` translates,
+each case a copy of them, of the manifest, or of the Rust binding with one
+change, which must make the generator fail with the message given, or, for an
+edit to a generated file, the comparison. `admin/test-hol-axioms.lean`, which
+`admin/prove lean` runs, checks the last case the quest names: a hand-written
+statement stronger than its generated axiom does not follow from it.
+"""
+
+import copy
+import importlib.machinery
+import importlib.util
+import os
+import sys
+import tempfile
+
+sys.dont_write_bytecode = True
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+loader = importlib.machinery.SourceFileLoader("hol_axioms", os.path.join(ROOT, "admin", "hol-axioms"))
+spec = importlib.util.spec_from_loader("hol_axioms", loader)
+ha = importlib.util.module_from_spec(spec)
+loader.exec_module(ha)
+
+
+def find(t, pred):
+    """The first subterm of `t` that `pred` holds of."""
+    if pred(t):
+        return t
+    if t[0] in ("A", "L"):
+        return find(t[1], pred) or find(t[2], pred)
+    return None
+
+
+def replace(t, old, new):
+    if t == old:
+        return new
+    if t[0] in ("A", "L"):
+        return (t[0], replace(t[1], old, new), replace(t[2], old, new))
+    return t
+
+
+def range_of(th, name):
+    """The range `(name,n)` somewhere in `th`."""
+    return find(th, lambda t: (a := ha.app(t, ",", 2)) is not None and a[0][0] == "V" and a[0][1] == name)
+
+
+def x25519(stmts):
+    return stmts[("theorem", "CURVE25519_X25519_SUBROUTINE_CORRECT")]
+
+
+def two_refs(stmts):
+    """An antecedent that `scalar` and `point`, both `&` inputs, do not
+    overlap, which the generator must not drop."""
+    th = x25519(stmts)
+    old = find(th, lambda t: ha.app(t, "nonoverlapping", 2) is not None)
+    nonoverlapping = ha.strip_comb(old)[0]
+    new = ("A", ("A", nonoverlapping, range_of(th, "scalar")), range_of(th, "point"))
+    imp = find(th, lambda t: ha.app(t, "==>", 2) is not None)
+    conj = find(th, lambda t: ha.is_const(t, "/\\"))
+    a = ha.app(imp, "==>", 2)
+    stmts[("theorem", "CURVE25519_X25519_SUBROUTINE_CORRECT")] = replace(
+        th, imp, ("A", ("A", ha.strip_comb(imp)[0], ("A", ("A", conj, new), a[0])), a[1]))
+
+
+def writes_input(stmts):
+    """A frame that lets the routine write `scalar`, a `&` input."""
+    th = x25519(stmts)
+    res = find(th, lambda t: (a := ha.app(t, "bytes", 1)) is not None and (p := ha.app(a[0], ",", 2)) is not None and p[0] == ("V", "res", p[0][2]))
+    scalar = replace(res, range_of(res, "res"), range_of(th, "scalar"))
+    stmts[("theorem", "CURVE25519_X25519_SUBROUTINE_CORRECT")] = replace(th, res, scalar)
+
+
+def core_condition(stmts):
+    """A core theorem whose precondition reads `x` a second time, a condition
+    its runs need not meet."""
+    key = ("theorem", "BIGNUM_MONTMUL_P256_CORRECT")
+    th = stmts[key]
+    read = find(th, lambda t: (a := ha.app(t, "=", 2)) is not None and ha.app(a[0], "bignum_from_memory", 2) is not None)
+    conj = find(th, lambda t: ha.is_const(t, "/\\"))
+    stmts[key] = replace(th, read, ("A", ("A", conj, read), read))
+
+
+def frees_register():
+    """A block that no longer declares RCX, which the routine writes."""
+    init = ha.Wrapper.__init__
+
+    def patched(self, *args):
+        init(self, *args)
+        self.written.discard("RCX")
+
+    ha.Wrapper.__init__ = patched
+    return init
+
+
+CASES = [
+    (
+        "a theorem citing the wrong routine",
+        lambda s, m: m["axiom"][4].update(file="x86/proofs/bignum_montmul_p256_alt.ml", theorem="BIGNUM_MONTMUL_P256_ALT_SUBROUTINE_CORRECT"),
+        "but `admin/prove bytes` checks",
+    ),
+    (
+        "a theorem from another routine's file",
+        lambda s, m: m["axiom"][0].update(theorem="CURVE25519_X25519_ALT_SUBROUTINE_CORRECT"),
+        "defines no theorem CURVE25519_X25519_ALT_SUBROUTINE_CORRECT",
+    ),
+    (
+        "a constant missing from the table",
+        lambda s, m: m.update(vocab=[v for v in m["vocab"] if v.get("hol") != "rfcx25519"]),
+        "the constant rfcx25519 : num#num->num is not in",
+    ),
+    (
+        "a dropped nonoverlapping between two & inputs",
+        lambda s, m: two_refs(s),
+        "scalar and point may overlap",
+    ),
+    (
+        "a core theorem precondition the block's runs need not meet",
+        lambda s, m: core_condition(s),
+        "may not hold of every run",
+    ),
+    (
+        "a frame that writes an input",
+        lambda s, m: writes_input(s),
+        "which is not a `&mut` argument's",
+    ),
+]
+
+
+def main():
+    if len(sys.argv) != 2:
+        sys.exit(__doc__.split("\n\n")[1])
+    stmts = ha.statements(sys.argv[1])
+    base = ha.manifest()
+    failed = False
+    for what, mutate, want in CASES:
+        s, m = copy.deepcopy(stmts), copy.deepcopy(base)
+        mutate(s, m)
+        failed |= expect_failure(what, s, m, want)
+    init = frees_register()
+    try:
+        failed |= expect_failure("a block that does not declare a register its routine writes", stmts, base, "may change RCX")
+    finally:
+        ha.Wrapper.__init__ = init
+    # A statement after the `asm!` block is not read as its operands.
+    try:
+        ha.split_top('"nop", in("rdi") z.as_mut_ptr()); z.fill(0')
+        print("admin/test-hol-axioms: a statement after the asm! block passed as its operands", file=sys.stderr)
+        failed = True
+    except ha.Untranslatable:
+        pass
+    # An edit to an axiom in a committed generated file fails the comparison
+    # `check` makes, which reads the files back through `committed()`.
+    files = ha.generate(stmts, base)
+    root = ha.ROOT
+    for rel, text in files.items():
+        edited = text.replace("p256RInv * ", "p256 * ", 1)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "proofs", "Rind", rel)
+            os.makedirs(os.path.dirname(path))
+            with open(path, "w") as f:
+                f.write(edited)
+            ha.ROOT = tmp
+            try:
+                found = ha.differences(files, ha.committed())
+            finally:
+                ha.ROOT = root
+        if edited == text or found == []:
+            print(f"admin/test-hol-axioms: an edited {rel} passed the comparison", file=sys.stderr)
+            failed = True
+    if ha.differences(files, ha.committed()):
+        print("admin/test-hol-axioms: the committed generated files fail the comparison", file=sys.stderr)
+        failed = True
+    if failed:
+        sys.exit(1)
+
+
+def expect_failure(what, stmts, m, want):
+    try:
+        ha.generate(stmts, m)
+    except ha.Untranslatable as e:
+        if want in str(e):
+            return False
+        print(f"admin/test-hol-axioms: {what} failed, but with: {e}", file=sys.stderr)
+        return True
+    print(f"admin/test-hol-axioms: {what} passed the generator", file=sys.stderr)
+    return True
+
+
+main()
