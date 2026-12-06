@@ -114,6 +114,14 @@ def returns_to_result(stmts):
     stmts[("theorem", "CURVE25519_X25519_SUBROUTINE_CORRECT")] = replace(th, ha.app(slot, "=", 2)[1], res)
 
 
+def long_code(stmts):
+    """A code range of 4 GiB, which could reach a `&mut` argument."""
+    th = x25519(stmts)
+    code = find(th, lambda t: (a := ha.app(t, ",", 2)) is not None and ha.app(a[0], "word", 1) is not None and
+                ha.app(a[0], "word", 1)[0][0] == "V" and ha.app(a[0], "word", 1)[0][1] == "pc")
+    stmts[("theorem", "CURVE25519_X25519_SUBROUTINE_CORRECT")] = replace(th, code, ("A", code[1], ("N", 1 << 32)))
+
+
 def moved_split(stmts):
     """Instructions outside the core theorem split a byte after its entry."""
     stmts[("outside", "bignum_montmul_p256")]["start"] += 1
@@ -171,6 +179,11 @@ CASES = [
         "a return address that is the result pointer",
         lambda s, m: returns_to_result(s),
         "binds `res` in two roles",
+    ),
+    (
+        "a code range longer than the routine",
+        lambda s, m: long_code(s),
+        "reaches outside the routine's",
     ),
     (
         "a prologue split elsewhere than the core theorem's entry",

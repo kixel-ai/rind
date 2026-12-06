@@ -3592,8 +3592,12 @@ as `admin/test-hol-axioms.lean` checks. What it trusts:
   `_constant`; the code may depend only on its own address and that table's,
   and the reach is measured from the routine's code.
 - **`nonoverlapping`.** Each range resolves to an allocation, an offset, and
-  a length (for the code, its own `LENGTH`); a range naming an argument must
-  lie inside it, and no range may
+  a length; a range naming an argument must lie inside it, and the code's,
+  its own `LENGTH` or a number, must end within the bytes the proof asserts
+  or the wrapper's restores after the block, at least 2 bytes for each
+  callee-saved register the block writes (upstream's
+  `curve25519_x25519base_alt` theorems state 4 bytes more than the code).
+  No range may
   reach 2^63 bytes from its allocation's base, so no two offsets name one
   address by wrapping around the 64-bit address space. A conjunct drops
   only between distinct allocations one of which is a `&mut` argument, the

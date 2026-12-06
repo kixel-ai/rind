@@ -433,7 +433,7 @@ FLAGS = {"CF", "PF", "AF", "ZF", "SF", "OF"}
 
 
 class Axiom:
-    def __init__(self, entry, stmts, vocab, arch, unchecked, changed, base):
+    def __init__(self, entry, stmts, vocab, arch, unchecked, changed, base, prove_bytes):
         self.entry = entry
         self.name = entry["name"]
         self.arch = arch
@@ -453,6 +453,15 @@ class Axiom:
             if f in changed:
                 raise Untranslatable(f"cites {file}, but rind's fork changes {f}, and the generator cites only upstream's files")
         self.url = f"https://github.com/awslabs/s2n-bignum/blob/{base}/{file}"
+        # The bytes the proof asserts, which `admin/prove bytes` checks the
+        # block is, and those of the trimmed code, without the ENDBR64.
+        insns = prove_bytes.proven(arch, self.asm[: -len(".S")])
+        self.mc = sum(len(i.data) for i in insns)
+        self.tmc = self.mc - (4 if insns and insns[0].data == [0xF3, 0x0F, 0x1E, 0xFA] else 0)
+        # A code range may also reach into the wrapper's code after the block:
+        # it must restore each callee-saved register the block writes, in
+        # at least 2 bytes, before its own `ret`.
+        self.restores = 2 * len(self.wrapper.written & {"RBX", "RBP", "R12", "R13", "R14", "R15"})
         self.linux = (arch, self.routine) in unchecked
         th = stmts.get(("theorem", entry["theorem"]))
         if th is None:
@@ -532,6 +541,8 @@ class Axiom:
             n = None
         elif (n := numeral(a[1])) is None:
             self.fail(f"no constant length in {show(t)}")
+        if alloc == "code" and (off < 0 or off + (n or 0) > env["code"] + self.restores):
+            self.fail(f"the code range {show(t)} reaches outside the routine's {env['code']} bytes and its wrapper's restores")
         if alloc in self.wrapper.args and (off < 0 or off + n > self.size(alloc)):
             self.fail(f"the range {show(t)} reaches outside {alloc}")
         if alloc == "stack" and off + n > 8:
@@ -650,7 +661,7 @@ class Axiom:
 
     def translate(self, th, core, outside):
         vs, ant, pre, post, frame = ensures(th)
-        env = {"args": {}, "values": {}, "tables": set()}
+        env = {"args": {}, "values": {}, "tables": set(), "code": self.mc}
         rest = []
         for c in conjuncts(pre[2]):
             if (x := read_of(c, "RIP")) is not None:
@@ -786,7 +797,7 @@ class Axiom:
         stack lies in the block's own."""
         vs, ant, pre, post, frame = ensures(core)
         depth, outer = self.outside(outside)
-        cenv = {"args": {}, "values": {}, "tables": set(), "depth": -depth}
+        cenv = {"args": {}, "values": {}, "tables": set(), "depth": -depth, "code": self.tmc}
         bound = set()
         for c in conjuncts(pre[2]):
             if (a := app(c, "C_ARGUMENTS", 2)) is not None:
@@ -939,7 +950,10 @@ def changed_files():
     """The files rind's fork changes, from its RIND.md, and the base."""
     text = open(os.path.join(S2N, "RIND.md")).read()
     base = re.search(r"^Base: `([0-9a-f]{40})`", text, re.M).group(1)
-    # As `fork_unchanged` in `admin/prove` reads it, which checks the list.
+    # As `fork_unchanged` in `admin/prove` reads it, which checks the list:
+    # its sed range would read a second such section, which this would not.
+    if len(re.findall(r"^## Changed files$", text, re.M)) != 1:
+        raise Untranslatable("thirdparty/s2n-bignum/RIND.md has no single `## Changed files` section")
     section = re.split(r"^## ", text.split("\n## Changed files\n", 1)[1], maxsplit=1, flags=re.M)[0]
     return set(re.findall(r"^- `([^`]*)`", section, re.M)), base
 
@@ -969,13 +983,14 @@ def generate(stmts, m=None):
     """Each generated file's path under `proofs/Rind/` and its text."""
     m = m or manifest()
     unchecked = load(os.path.join(ROOT, "admin", "apple-bytes"), "apple_bytes").UNCHECKED
+    prove_bytes = load(os.path.join(ROOT, "admin", "prove-bytes"), "prove_bytes")
     changed, base = changed_files()
     files = {}
     for arch, (lean_dir, _) in ARCH.items():
         axioms, checks = [], []
         for entry in m["axiom"]:
             try:
-                ax = Axiom(entry, stmts, m["vocab"], arch, unchecked, changed, base)
+                ax = Axiom(entry, stmts, m["vocab"], arch, unchecked, changed, base, prove_bytes)
                 ax.lean = ax.render()
             except Untranslatable as e:
                 raise Untranslatable(f"{entry['name']}: {e}")
