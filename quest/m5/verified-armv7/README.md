@@ -6,7 +6,7 @@ Every operation rind exports earns the ✓ on 32-bit Arm, with and without NEON 
 
 ## Plan
 
-Finish scalar SHA-512's loop and subroutine proof first to unblock Ed25519 without NEON. Prove the remaining assembly families on the AArch32 model and the Rust paths through Aeneas, then compose their contracts through to each public API. Add an armv7 cell only once the proof covers every CPU tier the cell represents.
+Prove the remaining assembly families on the AArch32 model and the Rust paths through Aeneas, then compose their contracts through to each public API. Add an armv7 cell only once the proof covers every CPU tier the cell represents.
 
 ### AArch32 assembly proofs
 

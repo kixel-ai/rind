@@ -236,7 +236,7 @@ theorem from_parts_spec (h : Runs) (ps : ParameterSet) (hv : VgEncapsChecks ps) 
     (D : 𝔹 (768 * k ps + 96)) (hk : DkHolds ps key D) (seed : Option (Std.Array U8 64#usize)) :
     high.kem.DecapsulationKey.from_parts (alg ps) key seed ⦃ sk =>
       sk.key = key ∧ EkHas ps sk.public.key (dkEk ps D) ∧
-        sk.seed.held = (if seed.isSome then 1#usize else 0#usize) ∧ ∀ s, seed = some s → sk.seed.bytes = s ⦄ := by
+        sk.seed.held = (if seed.isSome then 1#u64 else 0#u64) ∧ ∀ s, seed = some s → sk.seed.bytes = s ⦄ := by
   unfold high.kem.DecapsulationKey.from_parts
   rw [alg_public_key]
   step with encapsulation_key_has h ps hv (params ps) (params_set ps) key (dkEk ps D) (EkHolds.has hk.ek)
@@ -305,7 +305,7 @@ theorem from_seed_fips (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet
     (hH : ∀ s : Std.Array U8 64#usize, s.val = seed.val → ∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
       Halts ((kgG ps (seedD s)).1 ‖ #v[(j : Byte)] ‖ #v[(i : Byte)]).toList) :
     high.kem.DecapsulationKey.from_seed (alg ps) seed ⦃ r =>
-      if seed.length = 64 then ∃ sk, r = .Ok sk ∧ sk.seed.bytes.val = seed.val ∧ sk.seed.held = 1#usize ∧
+      if seed.length = 64 then ∃ sk, r = .Ok sk ∧ sk.seed.bytes.val = seed.val ∧ sk.seed.held = 1#u64 ∧
           KeyHolds ps sk (KeyGen_internal ps (seedD sk.seed.bytes) (seedZ sk.seed.bytes)).2 ∧
           toVec _ sk.public.key.bytes.val (ek_length ps sk.public.key.bytes) =
             (KeyGen_internal ps (seedD sk.seed.bytes) (seedZ sk.seed.bytes)).1
@@ -374,7 +374,7 @@ theorem generate_fips (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet)
       Halts ((kgG ps (seedD s)).1 ‖ #v[(j : Byte)] ‖ #v[(i : Byte)]).toList) :
     high.kem.DecapsulationKey.generate (alg ps) ⦃ res =>
       match r with
-      | .Ok _ => ∃ sk, res = core.result.Result.Ok sk ∧ sk.seed.bytes.val = out.val ∧ sk.seed.held = 1#usize ∧
+      | .Ok _ => ∃ sk, res = core.result.Result.Ok sk ∧ sk.seed.bytes.val = out.val ∧ sk.seed.held = 1#u64 ∧
           KeyHolds ps sk (KeyGen_internal ps (seedD sk.seed.bytes) (seedZ sk.seed.bytes)).2 ∧
           toVec _ sk.public.key.bytes.val (ek_length ps sk.public.key.bytes) =
             (KeyGen_internal ps (seedD sk.seed.bytes) (seedZ sk.seed.bytes)).1
@@ -400,7 +400,7 @@ theorem generate_fips (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet)
 one. -/
 theorem to_seed_spec (h : Runs) (ps : ParameterSet) (sk : high.kem.DecapsulationKey (alg ps)) :
     high.kem.DecapsulationKey.to_seed (alg ps) sk ⦃ o =>
-      o = if sk.seed.held = 0#usize then none else some sk.seed.bytes ⦄ := by
+      o = if sk.seed.held = 0#u64 then none else some sk.seed.bytes ⦄ := by
   unfold high.kem.DecapsulationKey.to_seed
   split
   · simp_all
@@ -447,7 +447,7 @@ theorem new_fips (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet) (h8x
       if hl : bytes.length = 768 * k ps + 96 then
         match r with
         | .Ok sk => Accepted ps (toVec _ bytes.val hl) ∧ KeyHolds ps sk (toVec _ bytes.val hl) ∧
-            sk.seed.held = 0#usize
+            sk.seed.held = 0#u64
         | .Err _ => ¬ Accepted ps (toVec _ bytes.val hl)
       else r = .Err (.KeyRejected .WrongLength) ⦄ := by
   unfold high.kem.DecapsulationKey.new
