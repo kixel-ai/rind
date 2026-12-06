@@ -19,7 +19,7 @@
 # does armv7, its header-protection model
 # and ChaCha20 proof.
 #
-# Usage: admin/prove [bytes | hol-light [<arch>] | cosim | vg | dalek | lean | spec-tests | session <arch> [<file>] | key <check>]
+# Usage: admin/prove [bytes | hol-light [<arch>] | cosim | vg | dalek | lean | quotes | spec-tests | session <arch> [<file>] | key <check>]
 #
 # An argument checks only those proofs, `bytes` only that the assembly rind
 # imports is the object code its upstream's proofs checked, declares
@@ -63,7 +63,7 @@
 # passes.
 set -euo pipefail
 
-usage="usage: admin/prove [bytes | hol-light [x86_64 | aarch64 | armv7] | cosim | vg | dalek | lean | spec-tests | session <x86_64 | aarch64 | armv7> [<file>] | key <hol-light <x86_64 | aarch64 | armv7> | cosim | lean>]"
+usage="usage: admin/prove [bytes | hol-light [x86_64 | aarch64 | armv7] | cosim | vg | dalek | lean | quotes | spec-tests | session <x86_64 | aarch64 | armv7> [<file>] | key <hol-light <x86_64 | aarch64 | armv7> | cosim | lean>]"
 key_only=
 if [[ ${1:-} == key ]]; then
     if [[ ! (($# -eq 3 && $2 == hol-light && $3 != '') || ($# -eq 2 && ($2 == cosim || $2 == lean))) ]]; then
@@ -77,7 +77,7 @@ if [[ ${1:-} == key ]]; then
     exec 3>&1 1>&2
 fi
 case "${1:-}" in
-'' | bytes | cosim | vg | dalek | lean) only=${1:-} ;;
+'' | bytes | cosim | vg | dalek | lean | quotes) only=${1:-} ;;
 spec-tests)
     # Its settings come from the environment, as `spec_tests` says.
     if [[ $# -gt 1 ]]; then
@@ -108,6 +108,16 @@ session)
     ;;
 esac
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
+# The Lean and key checks verify the quotes without fetching upstream.
+# The bytes check also compares their source excerpts to the Git objects.
+if [[ -z $only || $only == lean || $only == quotes ]]; then
+    admin/import-proof-quotes --check hacl-star
+    admin/import-proof-quotes --check aws-lc-verification
+    admin/proof-quotes check
+fi
+if [[ $only == quotes ]]; then
+    exit 0
+fi
 # What this host cannot run of `lean`'s checks, which the run names at its end
 # and fails for, so a partial run never passes as the whole one. On macOS that
 # is the intrinsic vectors, which run x86_64's instructions on this CPU. Decided
@@ -1566,6 +1576,9 @@ bytes() {
     local hacl aws_lc
     hacl=.tmp/upstream/hacl-star aws_lc=.tmp/upstream/aws-lc@$(admin/prove-bytes aws-lc-revision)
     admin/upstream hacl-star
+    admin/upstream aws-lc-verification
+    admin/import-proof-quotes --check hacl-star "$hacl"
+    admin/import-proof-quotes --check aws-lc-verification .tmp/upstream/aws-lc-verification
     admin/upstream aws-lc "${aws_lc#*@}"
     admin/upstream mlkem-native
     # `-L` keeps the local symbols that size aws-lc's tables.
@@ -1653,8 +1666,7 @@ items() {
 check_quote() {
     local path=$1 model=${1#*/}
     shift
-    sed -n '/^```rust$/,/^```$/{//!p}' "proofs/Rind/$path.lean" >"$out/$model.rs"
-    diff -u --label "$model.lean" --label rind/src "$out/$model.rs" <("$@")
+    "$@" | admin/proof-quotes rust "proofs/Rind/$path.lean" "$out/$model.rs"
 }
 check_quote Aarch64/Sha256HwBinding items rind/src/low/aarch64/sha256.rs 'unsafe fn compress_hw('
 admin/assembly-wrapper-bindings
