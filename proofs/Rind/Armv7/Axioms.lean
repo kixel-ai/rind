@@ -22,7 +22,7 @@ Ed25519's rest on `Rind.Armv7.Dalek`'s restatements of Beneficial AI
 Foundation's theorems about the curve25519-dalek functions they call,
 X25519's agreement on `Rind.Armv7.Curve25519`'s restatement of the HOL Light
 proof of BoringSSL's NEON ladder too, and Ed25519's on
-`Rind.Armv7.Sha512Entry`'s of aws-lc's NEON SHA-512 routine. The SHA-256
+`Rind.Armv7.Sha512Entry`'s of aws-lc's integer and NEON SHA-512 routines. The SHA-256
 dispatch rests on `Rind.Armv7.Sha256Entry`'s restatements of
 `SHA256_BLOCK_DATA_ORDER_HW_SUBROUTINE_CORRECT`, `_NEON_`, and `_NOHW_`.
 The public digest proofs use the same restatements. The AES and GHASH
@@ -126,7 +126,8 @@ axioms are below. A change here is a change to the trust base.
  dalek_compress_spec,
  dalek_from_bytes_mod_order_spec,
  dalek_mul_base_spec,
- sha512_block_data_order_neon_spec] -/
+ sha512_block_data_order_neon_spec,
+ sha512_block_data_order_nohw_spec] -/
 #guard_msgs in
 #print axioms ed25519_generate
 
@@ -136,7 +137,8 @@ axioms are below. A change here is a change to the trust base.
  dalek_compress_spec,
  dalek_from_bytes_mod_order_spec,
  dalek_mul_base_spec,
- sha512_block_data_order_neon_spec] -/
+ sha512_block_data_order_neon_spec,
+ sha512_block_data_order_nohw_spec] -/
 #guard_msgs in
 #print axioms ed25519_from_seed_and_public_key
 
@@ -148,7 +150,8 @@ axioms are below. A change here is a change to the trust base.
  dalek_mul_base_spec,
  dalek_scalar_add_spec,
  dalek_scalar_mul_spec,
- sha512_block_data_order_neon_spec] -/
+ sha512_block_data_order_neon_spec,
+ sha512_block_data_order_nohw_spec] -/
 #guard_msgs in
 #print axioms ed25519_sign
 
@@ -164,7 +167,8 @@ axioms are below. A change here is a change to the trust base.
  dalek_from_canonical_bytes_spec,
  dalek_neg_spec,
  dalek_vartime_double_scalar_mul_basepoint_spec,
- sha512_block_data_order_neon_spec] -/
+ sha512_block_data_order_neon_spec,
+ sha512_block_data_order_nohw_spec] -/
 #guard_msgs in
 #print axioms ed25519_key_pair_verify
 
@@ -177,7 +181,8 @@ axioms are below. A change here is a change to the trust base.
  dalek_from_canonical_bytes_spec,
  dalek_neg_spec,
  dalek_vartime_double_scalar_mul_basepoint_spec,
- sha512_block_data_order_neon_spec] -/
+ sha512_block_data_order_neon_spec,
+ sha512_block_data_order_nohw_spec] -/
 #guard_msgs in
 #print axioms ed25519_public_key_new
 
