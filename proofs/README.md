@@ -3574,7 +3574,9 @@ as `admin/test-hol-axioms.lean` checks. What it trusts:
   `admin/prove-bytes` checks the wrapper's block against, unchanged from
   upstream at the fork's base, as `admin/prove bytes` checks of the whole
   fork before it runs, comparing it with upstream's tree; a cited proof file
-  or routine source the fork changes fails the run. The definitions and
+  or routine source the fork changes fails the run, and so does a
+  `RIND.md` bullet that names no file in backticks on its first line, which is
+  all `fork_unchanged` reads of it. The definitions and
   decoder the statements load are the fork's: its `x86/proofs/x86.ml`,
   `decode.ml`, and `instruction.ml`, which `RIND.md` lists as changed only
   to add instructions, so the ABI frame lists the frame check expands and the
@@ -3593,7 +3595,8 @@ as `admin/test-hol-axioms.lean` checks. What it trusts:
   and the reach is measured from the routine's code.
 - **`nonoverlapping`.** Each range resolves to an allocation, an offset, and
   a length; a range naming an argument must lie inside it, and the code's,
-  its own `LENGTH` or a number, must end within the bytes the proof asserts
+  a number or its own `LENGTH` (`_mc` in the main theorem, `_tmc` in the
+  core), measured from wherever it starts, must end within the bytes the proof asserts
   or the wrapper's restores after the block, at least 2 bytes for each
   callee-saved register the block writes (upstream's
   `curve25519_x25519base_alt` theorems state 4 bytes more than the code).
@@ -3620,7 +3623,8 @@ as `admin/test-hol-axioms.lean` checks. What it trusts:
   passing each `C_ARGUMENTS` position's argument by `as_ptr` or `as_mut_ptr`
   in its System V register, with every output operand's destination `_`.
   A variable bound in two roles (entry, stack pointer, return address,
-  argument, table, or value) fails, as does anything else.
+  argument, table, or value) fails, as does a second read of RIP or RSP, and
+  anything else.
 - **Frame.** Each memory range the frame lets change must be the `&mut`
   argument's or below the stack pointer, where `asm!` without `nostack` may
   write. Each register it lets change must be one the block declares as an
@@ -3634,7 +3638,8 @@ as `admin/test-hol-axioms.lean` checks. What it trusts:
   antecedents must hold of every run, as above, its stack range lying inside
   the block's own, placed by the prologue's depth, whose `sub` and `add`
   immediates are signed, and its precondition may only bind its variables,
-  each in one role, and name its arguments, stack pointer, entry, and bytes. Its entry and exit must be
+  each in one role, and name its arguments, stack pointer, entry, and bytes,
+  reading RSP and loading its `_tmc` once. Its entry and exit must be
   `word pc` or `word (pc + n)` of the code's address, at the offsets HOL
   Light split the prologue and epilogue at. A subroutine theorem's frame lets every vector register
   change, which only this evidence excludes for a block declaring none.

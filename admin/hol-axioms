@@ -526,29 +526,29 @@ class Axiom:
         return n * (8 if elem == "u64" else 1)
 
     def range(self, t, env):
-        """`(p,n)` as an allocation, offset, and length (None for the
-        routine's code, `LENGTH mc`), checked to lie inside the argument it
-        names, or for the stack, below the stack pointer but for the return
-        address's 8 bytes."""
+        """`(p,n)` as an allocation, offset, and length, checked to lie inside
+        the argument it names, the routine's code and its wrapper's restores,
+        or for the stack, below the stack pointer but for the return address's
+        8 bytes. The length may be the code's own, `LENGTH <routine>_mc` in the
+        main theorem and `LENGTH <routine>_tmc` in the core one."""
         a = app(t, ",", 2)
         if a is None:
             self.fail(f"not a range: {show(t)}")
         alloc, off = self.resolve(a[0], env)
         if alloc == "code" and (l := app(a[1], "LENGTH", 1)) is not None:
-            head = strip_comb(l[0])[0]
-            if head[0] != "C" or head[1] not in (f"{self.routine}_mc", f"{self.routine}_tmc"):
-                self.fail(f"the code range {show(t)} is not the routine's own length")
-            n = None
+            name, n = env["code"]
+            if not is_const(strip_comb(l[0])[0], f"{self.routine}{name}"):
+                self.fail(f"the code range {show(t)} is not the length of {self.routine}{name}")
         elif (n := numeral(a[1])) is None:
             self.fail(f"no constant length in {show(t)}")
-        if alloc == "code" and (off < 0 or off + (n or 0) > env["code"] + self.restores):
-            self.fail(f"the code range {show(t)} reaches outside the routine's {env['code']} bytes and its wrapper's restores")
+        if alloc == "code" and (off < 0 or off + n > env["code"][1] + self.restores):
+            self.fail(f"the code range {show(t)} reaches outside the routine's {env['code'][1]} bytes and its wrapper's restores")
         if alloc in self.wrapper.args and (off < 0 or off + n > self.size(alloc)):
             self.fail(f"the range {show(t)} reaches outside {alloc}")
         if alloc == "stack" and off + n > 8:
             self.fail(f"the stack range {show(t)} reaches above the return address")
         # Within 2^64 of each other, disjoint offsets are disjoint addresses.
-        if off < -(1 << 63) or off + (n or 0) > 1 << 63:
+        if off < -(1 << 63) or off + n > 1 << 63:
             self.fail(f"the range {show(t)} may wrap around the 64-bit address space")
         return alloc, off, n
 
@@ -566,8 +566,6 @@ class Axiom:
         if a != b:
             kinds = {self.kind(a), self.kind(b)}
             return bool(kinds & {"mut", "code", "stack"})
-        if an is None or bn is None:
-            return False
         return ao + an <= bo or bo + bn <= ao
 
     def nonoverlapping(self, c, env, what):
@@ -661,17 +659,21 @@ class Axiom:
 
     def translate(self, th, core, outside):
         vs, ant, pre, post, frame = ensures(th)
-        env = {"args": {}, "values": {}, "tables": set(), "code": self.mc}
+        env = {"args": {}, "values": {}, "tables": set(), "code": ("_mc", self.mc)}
         rest = []
         for c in conjuncts(pre[2]):
             if (x := read_of(c, "RIP")) is not None:
                 w = app(x, "word", 1)
                 if w is None or w[0][0] != "V":
                     self.fail(f"the entry `{show(c)}` is not `word pc`")
+                if "pc" in env:
+                    self.fail(f"the precondition reads RIP twice: `{show(c)}`")
                 env["pc"] = w[0]
             elif (x := read_of(c, "RSP")) is not None:
                 if x[0] != "V":
                     self.fail(f"the stack pointer `{show(c)}` is not a variable")
+                if "stackpointer" in env:
+                    self.fail(f"the precondition reads RSP twice: `{show(c)}`")
                 env["stackpointer"] = x
             elif (a := app(c, "C_ARGUMENTS", 2)) is not None:
                 self.arguments(a[0], env)
@@ -797,7 +799,7 @@ class Axiom:
         stack lies in the block's own."""
         vs, ant, pre, post, frame = ensures(core)
         depth, outer = self.outside(outside)
-        cenv = {"args": {}, "values": {}, "tables": set(), "depth": -depth, "code": self.tmc}
+        cenv = {"args": {}, "values": {}, "tables": set(), "depth": -depth, "code": ("_tmc", self.tmc)}
         bound = set()
         for c in conjuncts(pre[2]):
             if (a := app(c, "C_ARGUMENTS", 2)) is not None:
@@ -805,6 +807,8 @@ class Axiom:
             elif (x := read_of(c, "RSP")) is not None:
                 if x[0] != "V" or x not in vs or x in bound:
                     self.fail(f"the core theorem's stack pointer `{show(c)}` is not a variable it binds")
+                if "stackpointer" in cenv:
+                    self.fail(f"the core theorem's precondition reads RSP twice: `{show(c)}`")
                 bound.add(x)
                 cenv["stackpointer"] = x
             elif read_of(c, "RIP") is not None:
@@ -814,6 +818,8 @@ class Axiom:
                 bound.add(a[1])
             elif (l := loaded(c)) is not None:
                 if l[1] == f"{self.routine}_tmc":
+                    if "pc" in cenv:
+                        self.fail(f"the core theorem loads {self.routine}_tmc twice: `{show(c)}`")
                     cenv["pc"] = l[0]
                     code = loaded_args(c)
                 elif l[1] == f"{self.routine}_constant_data" and len(self.wrapper.syms) == 1:
@@ -946,16 +952,26 @@ def line_of(file, name):
     raise Untranslatable(f"{file} defines no theorem {name}")
 
 
-def changed_files():
+def changed_files(text=None):
     """The files rind's fork changes, from its RIND.md, and the base."""
-    text = open(os.path.join(S2N, "RIND.md")).read()
+    if text is None:
+        text = open(os.path.join(S2N, "RIND.md")).read()
     base = re.search(r"^Base: `([0-9a-f]{40})`", text, re.M).group(1)
     # As `fork_unchanged` in `admin/prove` reads it, which checks the list:
     # its sed range would read a second such section, which this would not.
     if len(re.findall(r"^## Changed files$", text, re.M)) != 1:
         raise Untranslatable("thirdparty/s2n-bignum/RIND.md has no single `## Changed files` section")
     section = re.split(r"^## ", text.split("\n## Changed files\n", 1)[1], maxsplit=1, flags=re.M)[0]
-    return set(re.findall(r"^- `([^`]*)`", section, re.M)), base
+    # Each bullet names its file on its first line, which is all the sed
+    # reads, so one missing its closing backtick fails rather than hiding the
+    # next bullet from this reading.
+    files = set()
+    for line in section.splitlines():
+        if line.startswith("- "):
+            if (f := re.match(r"- `([^`]+)`", line)) is None:
+                raise Untranslatable(f"thirdparty/s2n-bignum/RIND.md's bullet `{line}` names no file in backticks")
+            files.add(f.group(1))
+    return files, base
 
 
 def manifest():

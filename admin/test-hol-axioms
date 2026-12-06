@@ -122,6 +122,33 @@ def long_code(stmts):
     stmts[("theorem", "CURVE25519_X25519_SUBROUTINE_CORRECT")] = replace(th, code, ("A", code[1], ("N", 1 << 32)))
 
 
+def code_length(stmts):
+    """A code range `(word (pc + 4096), LENGTH mc)`, which reaches 4096 bytes
+    past the routine's code."""
+    th = x25519(stmts)
+    code = find(th, lambda t: (a := ha.app(t, ",", 2)) is not None and ha.app(a[0], "word", 1) is not None and
+                ha.app(a[0], "word", 1)[0][0] == "V" and ha.app(a[0], "word", 1)[0][1] == "pc")
+    start = ha.app(code, ",", 2)[0]
+    mc = ha.app(find(th, lambda t: ha.app(t, "bytes_loaded", 3) is not None), "bytes_loaded", 3)[2]
+    word = ha.strip_comb(start)[0]
+    moved = ("A", ("A", ("C", "word_add", None), start), ("A", word, ("N", 4096)))
+    length = ("A", ("C", "LENGTH", None), mc)
+    stmts[("theorem", "CURVE25519_X25519_SUBROUTINE_CORRECT")] = replace(th, code, ("A", ("A", ha.strip_comb(code)[0], moved), length))
+
+
+def read_twice(key, pred):
+    """The first precondition conjunct of `key`'s theorem that `pred` holds
+    of, stated twice."""
+
+    def mutate(stmts):
+        th = stmts[key]
+        c = find(th, pred)
+        conj = find(th, lambda t: ha.is_const(t, "/\\"))
+        stmts[key] = replace(th, c, ("A", ("A", conj, c), c))
+
+    return mutate
+
+
 def moved_split(stmts):
     """Instructions outside the core theorem split a byte after its entry."""
     stmts[("outside", "bignum_montmul_p256")]["start"] += 1
@@ -186,6 +213,26 @@ CASES = [
         "reaches outside the routine's",
     ),
     (
+        "a code range of the routine's length past its start",
+        lambda s, m: code_length(s),
+        "reaches outside the routine's",
+    ),
+    (
+        "a precondition reading RSP twice",
+        lambda s, m: read_twice(("theorem", "CURVE25519_X25519_SUBROUTINE_CORRECT"), lambda t: ha.read_of(t, "RSP") is not None)(s),
+        "reads RSP twice",
+    ),
+    (
+        "a precondition reading RIP twice",
+        lambda s, m: read_twice(("theorem", "CURVE25519_X25519_SUBROUTINE_CORRECT"), lambda t: ha.read_of(t, "RIP") is not None)(s),
+        "reads RIP twice",
+    ),
+    (
+        "a core theorem loading its code twice",
+        lambda s, m: read_twice(("theorem", "BIGNUM_MONTMUL_P256_CORRECT"), lambda t: ha.app(t, "bytes_loaded", 3) is not None)(s),
+        "loads bignum_montmul_p256_tmc twice",
+    ),
+    (
         "a prologue split elsewhere than the core theorem's entry",
         lambda s, m: moved_split(s),
         "split elsewhere than its entry and exit",
@@ -217,6 +264,13 @@ def main():
     try:
         ha.split_top('"nop", in("rdi") z.as_mut_ptr()); z.fill(0')
         print("admin/test-hol-axioms: a statement after the asm! block passed as its operands", file=sys.stderr)
+        failed = True
+    except ha.Untranslatable:
+        pass
+    # A bullet missing its closing backtick would otherwise hide the next.
+    try:
+        ha.changed_files("Base: `%s`\n\n## Changed files\n\n- `a.ml: one.\n- `b.ml`: two.\n" % ("0" * 40))
+        print("admin/test-hol-axioms: a RIND.md bullet missing its closing backtick passed", file=sys.stderr)
         failed = True
     except ha.Untranslatable:
         pass
