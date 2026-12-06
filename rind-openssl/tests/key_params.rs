@@ -149,21 +149,20 @@ fn imports_octet_pointers() {
             });
         }
         params.push(unsafe { OSSL_PARAM_construct_end() });
-        let selection = EVP_PKEY_KEYPAIR;
         for provider in [DEFAULT, RIND] {
             let loaded = ctx
-                .import(algorithm, provider, selection, &mut params)
+                .import(algorithm, provider, EVP_PKEY_KEYPAIR, &mut params)
                 .unwrap_or_else(|| {
                     panic!("{algorithm:?} {provider:?} refused {field:?} by pointer")
                 });
             loaded.assert_provider(provider);
-            let exported = loaded.export(selection);
+            let exported = loaded.export(EVP_PKEY_KEYPAIR);
             assert_eq!(exported.bytes(field), expected.bytes(field));
             assert_eq!(exported.bytes(c"pub"), expected.bytes(c"pub"));
         }
         params[0].data_size -= 1;
         assert!(
-            ctx.import(algorithm, RIND, selection, &mut params)
+            ctx.import(algorithm, RIND, EVP_PKEY_KEYPAIR, &mut params)
                 .is_none()
         );
         unsafe { ERR_clear_error() };

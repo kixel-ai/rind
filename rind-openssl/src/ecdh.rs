@@ -120,7 +120,12 @@ impl Exchange {
                 _ => return Err(Failure::invalid("ecdh-cofactor-mode is -1, 0, or 1")),
             }
         }
-        // None of the X9.63 key derivation's parameters has a use here.
+        // None of the X9.63 key derivation's parameters has a use here. A
+        // repeated `kdf-type` is refused, so an empty one cannot hide a
+        // request for a derivation behind it.
+        if params.repeats(c"kdf-type") {
+            return Err(Failure::invalid("kdf-type is given twice"));
+        }
         if let Some(kdf) = params.find(c"kdf-type") {
             match kdf.utf8() {
                 None => return Err(Failure::invalid("kdf-type must be a UTF-8 string")),

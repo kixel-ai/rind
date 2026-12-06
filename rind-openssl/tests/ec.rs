@@ -514,7 +514,21 @@ fn ecdh_refuses_an_unreadable_kdf_type() {
             OSSL_PARAM_construct_end(),
         ]
     };
-    for propq in [RIND, DEFAULT] {
+    // An empty `kdf-type` cannot hide a requested derivation behind it.
+    let (mut empty, mut x963) = (*b"\0", *b"X963KDF\0");
+    let repeated = unsafe {
+        [
+            OSSL_PARAM_construct_utf8_string(c"kdf-type".as_ptr(), empty.as_mut_ptr().cast(), 0),
+            OSSL_PARAM_construct_utf8_string(c"kdf-type".as_ptr(), x963.as_mut_ptr().cast(), 0),
+            OSSL_PARAM_construct_end(),
+        ]
+    };
+    for (propq, params) in [
+        (RIND, &params[..]),
+        (DEFAULT, &params[..]),
+        // OpenSSL 3.6's default provider refuses it too; 3.5's reads the first.
+        (RIND, &repeated[..]),
+    ] {
         unsafe {
             let pctx = non_null(EVP_PKEY_CTX_new_from_pkey(ctx.0, key.0, propq.as_ptr()));
             assert_eq!(EVP_PKEY_derive_init(pctx), 1);
