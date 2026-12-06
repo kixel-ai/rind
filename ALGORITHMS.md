@@ -1074,7 +1074,7 @@ Without SSSE3 too, both run aws-lc's integer routines, as aws-lc does: 2.2x
 (SHA256) and 1.25x (SHA1) faster than the pure Rust ones, and 1.3-1.5x
 faster than HACL*'s SHA256.
 aarch64 without the crypto extension runs aws-lc's
-scalar SHA1 and SHA256 assembly. On 32-bit Arm, SHA1 and SHA256 run aws-lc's
+scalar SHA1 and SHA256 assembly. On armv7, SHA1 and SHA256 run aws-lc's
 crypto-extension routines where available, its NEON routines on CPUs with
 NEON alone, and its integer routines on other CPUs.
 

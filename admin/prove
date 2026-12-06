@@ -3185,7 +3185,7 @@ done
 # armv7 translates the SHA-1 and SHA-256 Hash impls and their contexts.
 sed 's/X86_64/Armv7/g; s/x86_64/armv7/g' \
     proofs/Rind/X86_64/Sha.lean >proofs/Rind/Armv7/Sha.lean
-# Keep the shared digest dispatch model's SHA-256 paths and fail outside them.
+# Keep the shared digest dispatch model's SHA-1 and SHA-256 paths and fail outside them.
 sed '/^-- BEGIN other digests$/,/^-- END other digests$/d; s/^  -- armv7: /  /; s/X86_64/Armv7/g; s/x86_64/armv7/g' \
     proofs/Rind/X86_64/DigestDispatch.lean >proofs/Rind/Armv7/DigestDispatch.lean
 # armv7 proves no X-Wing, and its translation does not reach X-Wing's X25519

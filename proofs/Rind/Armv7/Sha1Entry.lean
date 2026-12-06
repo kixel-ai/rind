@@ -27,8 +27,8 @@ The call sets LR to an A32 or Thumb return address. The crypto extension's,
 NEON, and integer routines keep a frame in the 64, 120, and 360 bytes below
 the stack pointer, which the AAPCS keeps 4-byte aligned; those bytes lie in
 the stack, so they do not wrap or overlap the code, the state, or the
-message. The NEON routine's aligned loads of its constants need the code
-16-byte aligned, which the source's `.align 5` before the routine gives. For
+message. The NEON theorem takes the code's base, `sha1_block_data_order_nohw`,
+16-byte aligned, which the source's `.align 5` before that routine gives. For
 each routine HOL Light also proves that the code, state and message
 addresses, block count, incoming stack pointer and caller's return address
 determine its trace through return.

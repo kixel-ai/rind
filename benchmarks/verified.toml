@@ -44,7 +44,7 @@
 # proofs check the ELF object, not the Mach-O one, as do those of x86_64's
 # AVX2 SHA-256 and AVX and AVX2 SHA-512 routines, under SHA-512 and Ed25519,
 # and of AES-GCM's routines with AVX and MOVBE), P-384 ECDH and ECDSA,
-# SHA-256 on armv7, SHA-256, HMAC-SHA256, and HKDF-SHA256 on aarch64 with
+# SHA-1 and SHA-256 on armv7, SHA-256, HMAC-SHA256, and HKDF-SHA256 on aarch64 with
 # the crypto extension and on x86_64 with the SHA extensions or AVX2, SHA3-256
 # and SHA3-512, whose Rust sponge `proofs/` proves against SymCrypt's Lean
 # FIPS 202 spec and s2n-bignum's Keccak-f theorems, SHA-512 and Ed25519 on
@@ -291,6 +291,13 @@ library = "rind"
 operations = ["sha256/*", "sha256-updates/*"]
 arch = "armv7"
 proof = "rind's Lean proof of the public SHA-256 digest context against FIPS 180-4, through Aeneas and a hand model of function-pointer dispatch checked against the Rust source, for any partition into updates, with padding and context reset, composed with rind's HOL Light functional proofs of aws-lc's integer, NEON, and crypto-extension SHA-256 routines in the object code rind's build emits. Separate HOL Light proofs establish those routines' secret-independent traces"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/DigestApi.lean"
+
+[[verified]]
+library = "rind"
+operations = ["sha1/*"]
+arch = "armv7"
+proof = "rind's Lean proof of the public SHA-1 digest context against FIPS 180-4, through Aeneas and a hand model of function-pointer dispatch checked against the Rust source, for any partition into updates, with padding and context reset, composed with rind's HOL Light functional proofs of aws-lc's integer, NEON, and crypto-extension SHA-1 routines in the object code rind's build emits, against rind's FIPS 180-4 spec, which rind's Lean proof shows is its own. Separate HOL Light proofs establish those routines' secret-independent traces"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/DigestApi.lean"
 
 [[verified]]
