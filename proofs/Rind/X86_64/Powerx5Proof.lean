@@ -517,12 +517,46 @@ end rind.x86_64.powerx5
 
 namespace rind.x86_64.powerx5
 
+/-! ## The precondition holds of some state -/
+
+/-- Memory holding the modulus 1 at `0x204000`, `n0 = -1` at `0x205000`, and the increments at `0x206000`, and
+zeros elsewhere, so `power` is 0. -/
+def witnessMem : Mem := fun x =>
+  if x = 0x204000#64 then 1 else if (x - 0x205000#64).toNat < 8 then 0xFF
+  else if (x - 0x206000#64).toNat < 32 then
+    let d := (x - 0x206000#64).toNat
+    (Rind.X86_64.Mulx4xInternal.incWords.getD (d / 8) 0 >>> (8 * (d % 8))).setWidth 8
+  else 0
+
+/-- A state the precondition holds of, as `power5` calls the routine: eight words, `rp` at `0x200000`, `ap`, the
+table, `np`, `n0`, and the increments after it, the stack pointer at `0x100000`. -/
+def witness : S where
+  vg := { gpr := fun r => if r = .rdi then 0x200000#64 else if r = .rsi then 0x201000#64
+            else if r = .rdx then 0x202000#64 else if r = .rcx then 0x204000#64 else if r = .r8 then 0x205000#64
+            else if r = .r9 then 8#64 else if r = .rsp then 0x100000#64 else 0,
+          cf := none, zf := none, sf := none, of := none,
+          mem := witnessMem,
+          syms := fun _ => 0x206000#64,
+          rd := [⟨0x201000#64, 64⟩, ⟨0x202000#64, 2048⟩, ⟨0x204000#64, 64⟩, ⟨0x205000#64, 8⟩,
+            ⟨0x100008#64, 8⟩, ⟨0x206000#64, 32⟩],
+          wr := [⟨0x100000#64, 8⟩, ⟨0x200000#64, 64⟩] }
+  lo := 0
+
+set_option exponentiation.threshold 512 in
+set_option maxRecDepth 8192 in
+theorem pre_witness : Pre witness := by
+  have hk : width witness = 8 := by decide
+  refine ⟨?_, ?_, ?_, ⟨[⟨0x200000#64, 64⟩], rfl, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> (try simp only [hk, OffFrame, frameLen]) <;> decide
+
 /-- The routine raises `ap` to the 32nd and multiplies by the table's entry `power`, in Montgomery form, keeping what
-the System V ABI requires; and its trace depends only on its arguments, the stack pointer, and the static's address. -/
+the System V ABI requires; its trace depends only on its arguments, the stack pointer, and the static's address;
+and some state meets its precondition. -/
 theorem bn_powerx5_correct :
     (∀ s, Pre s → ∃ t s', Exec I Rind.X86_64.Powerx5.prog s t s' ∧ Post s s') ∧
-      ConstantTime I Pre Pub Rind.X86_64.Powerx5.prog :=
-  bn_powerx5_correct_of mulx4xi.mT mulx4xi.internal_correct
+      ConstantTime I Pre Pub Rind.X86_64.Powerx5.prog ∧ ∃ s, Pre s :=
+  let ⟨c, t⟩ := bn_powerx5_correct_of mulx4xi.mT mulx4xi.internal_correct
+  ⟨c, t, _, pre_witness⟩
 
 end rind.x86_64.powerx5
 
