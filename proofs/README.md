@@ -59,7 +59,8 @@ Lean's compiler, trusted beyond the kernel wherever one of these appears:
 
 Which axioms each top-level theorem rests on, through every definition it
 uses, `Rind/<Arch>/Axioms.lean` pins, so growing it fails the build. `admin/ledger`
-groups them by source and names each with a checked upstream quote. It fails CI
+groups them by source, by file, and names by declaration the seven Vale, SAW,
+and NSym axioms whose upstream quotes `admin/prove quotes` checks. It fails CI
 on a `sorry`, a `native_decide`, or an axiom its groups do not cover. It holds no counts, which would
 go stale whenever another pull request lands first. [The trust base](#trust-base)
 says what each trusted item is.
@@ -1962,8 +1963,10 @@ The theorems over an HMAC algorithm assume `RunsHmac`: `Sha1Blocks` for SHA-1,
 checks their axioms.
 `benchmarks/verified.toml` gives HMAC-SHA384, HMAC-SHA512, HKDF-SHA384, and
 HKDF-SHA512 the ✓ on exactly the CPUs and operating systems where it gives
-SHA-512 its own, which are where `RunsSha512` holds, as defined with SHA-512's
-theorems below. Their theorems are the generic ones over every HMAC algorithm,
+SHA-512 its own. That is narrower than where `RunsSha512`, defined with
+SHA-512's theorems below, holds: on aarch64 without the SHA-512 instructions
+it holds through aws-lc-verification's NSym proof, whose alignment assumption
+withdraws the ✓ there. Their theorems are the generic ones over every HMAC algorithm,
 where SHA-384 and SHA-512 select `RunsSha512`, so `Rind/<Arch>/Axioms.lean`'s
 `#print axioms` lists the axioms of every hash's routines at once, SHA-256's
 included, and the SHA-384 and SHA-512 cases use only SHA-512's.

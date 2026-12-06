@@ -101,14 +101,61 @@ def proof_symbol(symbols, arch, path, obj):
     return symbols[arch, path, obj]
 
 
+def comment_depths(text):
+    """The nesting depth of Lean comments at each offset, by the rules
+    `admin/ledger` masks them with: `--` to the end of the line, nested
+    `/- -/` blocks, and string literals, whose text opens no comment."""
+    depth = [0] * (len(text) + 1)
+    level = 0
+    i, n = 0, len(text)
+    while i < n:
+        if level == 0 and text.startswith("--", i):
+            j = text.find("\n", i)
+            j = n if j < 0 else j
+            depth[i:j] = [1] * (j - i)
+            i = j
+        elif text.startswith("/-", i):
+            depth[i] = depth[i + 1] = level
+            level += 1
+            i += 2
+        elif level and text.startswith("-/", i):
+            level -= 1
+            depth[i] = depth[i + 1] = level + 1
+            i += 2
+        elif level == 0 and text[i] == '"':
+            j = i + 1
+            while j < n and text[j] != '"':
+                j += 2 if text[j] == "\\" else 1
+            depth[i:j + 1] = [1] * (min(j + 1, n) - i)
+            i = j + 1
+        else:
+            depth[i] = level
+            i += 1
+    return depth
+
+
 def check_axiom(module, name, call, quotes):
     path = ROOT / f"proofs/Rind/{module}.lean"
-    doc = unique(
-        rf"/--((?:(?!-/).)*?)-/\s*@\[step\]\s*axiom {name}\b(.*?)(?=^\S|\Z)",
-        path.read_text(), f"{module}.{name}", re.M | re.S,
-    )
+    text = path.read_text()
+    depth = comment_depths(text)
+    # Only the live declaration counts: one whose `axiom` keyword is code,
+    # whose docstring opens at the top level, and which is the file's only
+    # live axiom of that name.
+    live = [m.start() for m in re.finditer(rf"(?<![\w'.])axiom\s+{re.escape(name)}(?![\w'])", text) if depth[m.start()] == 0]
+    if len(live) != 1:
+        raise ValueError(f"{module}.{name}: expected one live axiom, found {len(live)}")
+    docs = [
+        m for m in re.finditer(
+            rf"/--((?:(?!-/).)*?)-/\s*@\[step\]\s*(?P<keyword>axiom) {re.escape(name)}\b(.*?)(?=^\S|\Z)",
+            text, re.M | re.S,
+        )
+        if depth[m.start()] == 0 and m.start("keyword") == live[0]
+    ]
+    if len(docs) != 1:
+        raise ValueError(f"{module}.{name}: expected the live axiom's docstring, found {len(docs)}")
+    doc = docs[0]
     # The wrapper and (for Vale) its mode and key are part of the binding.
-    unique(rf"^    {re.escape(call)} ⦃", doc[2], f"{module}.{name}'s Lean wrapper", re.M)
+    unique(rf"^    {re.escape(call)} ⦃", doc[3], f"{module}.{name}'s Lean wrapper", re.M)
     check_quote(f"{module}.{name}", fences(doc[1]), quotes)
 
 

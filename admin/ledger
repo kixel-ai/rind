@@ -5,7 +5,8 @@
 # `check` fails unless the generated part of proofs/README.md's TCB & Axiom
 # Ledger, between its two markers, is the one this renders from the Lean
 # files, and `fix` rewrites it. The ledger groups Lean axioms by the source
-# they restate, naming each one with a checked upstream quote. It also lists
+# they restate, by file, but names by declaration the seven Vale, SAW, and
+# NSym axioms whose upstream quotes `admin/prove quotes` checks. It also lists
 # the hand models of Rust Aeneas cannot translate from the quotes `admin/prove` checks.
 #
 # It holds no counts: they change with most proofs, so a checked count would
