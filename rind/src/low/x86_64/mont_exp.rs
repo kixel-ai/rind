@@ -36,11 +36,12 @@
 //! `bn_powerx5` is rind's structured copy of aws-lc's, which
 //! `proofs/Rind/X86_64/Powerx5Proof.lean` proves, with its multiplication
 //! `bn_mulx4x_internal` (`Mulx4xiProof.lean`): its squares run the proven
-//! `bn_sqrx8x_internal` and `bn_postx4x_internal`. `bn_power5`'s own
-//! multiplications, reductions, and gathers are not formally verified yet:
-//! their correctness rests on their use in OpenSSL and aws-lc, and on rind's
-//! tests of them against
-//! s2n-bignum's `bignum_montmul`, Wycheproof, and aws-lc-rs. rind's AVX2
+//! `bn_sqrx8x_internal` and `bn_postx4x_internal`. `bn_power5` is likewise
+//! rind's structured copy of aws-lc's, squaring through the proven
+//! `bn_sqr8x_internal`, with its own `bn_post4x_internal` and
+//! `bn_mul4x_internal`, which `proofs/` models but does not prove yet: their
+//! correctness rests on their use in OpenSSL and aws-lc, and on rind's tests
+//! of them against s2n-bignum's `bignum_montmul`, Wycheproof, and aws-lc-rs. rind's AVX2
 //! gather returns the row it picks by `gather_avx2_spec` in
 //! `proofs/Rind/X86_64/RsaGather.lean`, over a hand model of its intrinsics,
 //! and is tested against `bignum_copy_row_from_table`. `bn_power5`'s
@@ -290,8 +291,9 @@ struct Inc([u32; 8]);
 
 static INC: Inc = Inc(include!("aws_lc/x86_64-mont5.inc.rs"));
 
-// `bn_power5` takes the System V ABI on every OS, since its text is aws-lc's
-// ELF and Mach-O flavors, which read their arguments from its registers.
+/// The exponentiation's step without BMI1, BMI2, or ADX: rind's structured
+/// copy of aws-lc's `bn_power5`, which calls rind's copies of the routines
+/// aws-lc's carries, and which `proofs/` models.
 #[unsafe(naked)]
 unsafe extern "sysv64" fn bn_power5(
     rp: *mut u64,
@@ -302,20 +304,70 @@ unsafe extern "sysv64" fn bn_power5(
     num: i32,
     power: i32,
 ) {
+    // aws-lc's alignment and CFI frame, as `bn_powerx5`'s.
     #[cfg(not(target_vendor = "apple"))]
     core::arch::naked_asm!(
-        include_str!("aws_lc/bn_power5.linux.s"),
-        inc = sym INC,
+        ".align 32",
+        ".cfi_startproc",
+        include_str!("power5.s"),
+        ".cfi_endproc",
         bn_sqr8x_internal = sym super::mont::bn_sqr8x_internal,
-        options(att_syntax)
+        bn_post4x_internal = sym bn_post4x_internal,
+        bn_mul4x_internal = sym bn_mul4x_internal,
+        options(att_syntax),
     );
     #[cfg(target_vendor = "apple")]
     core::arch::naked_asm!(
-        include_str!("aws_lc/bn_power5.apple.s"),
-        inc = sym INC,
+        ".cfi_startproc",
+        include_str!("power5.s"),
+        ".cfi_endproc",
         bn_sqr8x_internal = sym super::mont::bn_sqr8x_internal,
-        options(att_syntax)
+        bn_post4x_internal = sym bn_post4x_internal,
+        bn_mul4x_internal = sym bn_mul4x_internal,
+        options(att_syntax),
     );
+}
+
+/// `bn_power5`'s multiplication by the table entry it gathers, which takes
+/// its arguments in the registers and frame that routine sets up, so only
+/// it calls this: `bn_mulx4x_internal` without BMI2 and ADX. rind's
+/// structured copy of aws-lc's `mul4x_internal`, which `proofs/` models.
+#[unsafe(naked)]
+unsafe extern "sysv64" fn bn_mul4x_internal() {
+    // As `bn_mulx4x_internal`'s.
+    #[cfg(not(target_vendor = "apple"))]
+    core::arch::naked_asm!(
+        ".align 32",
+        ".cfi_startproc",
+        ".cfi_def_cfa rsp, 8",
+        include_str!("mul4x_internal.s"),
+        ".cfi_endproc",
+        inc = sym INC,
+        options(att_syntax),
+    );
+    #[cfg(target_vendor = "apple")]
+    core::arch::naked_asm!(include_str!("mul4x_internal.s"), inc = sym INC, options(att_syntax));
+}
+
+/// `bn_power5`'s step after each `bn_sqr8x_internal`, which takes its
+/// arguments in the registers and frame that routine leaves, so only
+/// `bn_power5` calls this: `bn_postx4x_internal` without BMI1. rind's
+/// structured copy of aws-lc's `__bn_post4x_internal`, which `proofs/`
+/// models.
+#[unsafe(naked)]
+unsafe extern "sysv64" fn bn_post4x_internal() {
+    // As `bn_postx4x_internal`'s.
+    #[cfg(not(target_vendor = "apple"))]
+    core::arch::naked_asm!(
+        ".align 32",
+        ".cfi_startproc",
+        ".cfi_def_cfa rsp, 8",
+        include_str!("post4x_internal.s"),
+        ".cfi_endproc",
+        options(att_syntax),
+    );
+    #[cfg(target_vendor = "apple")]
+    core::arch::naked_asm!(include_str!("post4x_internal.s"), options(att_syntax));
 }
 
 /// `bn_power5` by `mulx`, `adcx`, and `adox`, and BMI1's `andn`: rind's

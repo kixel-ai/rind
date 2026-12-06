@@ -10,7 +10,7 @@ instructions VG's own code uses, and keeps the stack pointer to VG's nested
 frames of under a page. aws-lc's Montgomery routines make their own frame:
 they push the callee-saved registers, move `rsp` down past their scratch
 space by `lea`, a page at a time with a probing load at each, and restore
-`rsp` from a saved copy in one `lea`. They also use `neg`, `dec`, `ja`,
+`rsp` from a saved copy in one `lea`. They also use `neg`, `not`, `dec`, `ja`, a 32-bit `lea`,
 aligned `movdqa` to and from memory, `movd` from memory, `imul` of a
 memory operand, encodings
 of VG's `mov` and `mulx` longer than VG's encoder emits, which aws-lc writes
@@ -253,10 +253,15 @@ inductive Instr
   | aluRsp (op : AluOp) (v : BitVec 32)
   /-- `lea r64, m` (`REX.W 8D /r`), `d` not `rsp` -/
   | lea (d : Reg) (m : MemOp)
+  /-- `lea r32, m` (`8D /r`), `d` not `rsp`: the address's low 32 bits,
+  zero-extended -/
+  | lea32 (d : Reg) (m : MemOp)
   /-- `lea rsp, m` (`REX.W 8D /r`): moves the stack pointer -/
   | leaRsp (m : MemOp)
   /-- `neg r64` (`REX.W F7 /3`) -/
   | neg (d : Reg)
+  /-- `not r64` (`REX.W F7 /2`) -/
+  | not (d : Reg)
   /-- `dec r64` (`REX.W FF /1`) -/
   | dec (d : Reg)
   /-- `inc r64` (`REX.W FF /0`) -/
@@ -407,10 +412,15 @@ def zbinWith (g : VG.X86_64.State) (op : ZBinOp) (d a : XReg) (v : BitVec 512) :
 * "LEA" (`REX.W 8D /r`): `DEST := EffectiveAddress(SRC)`, modulo 2⁶⁴; no
   flags are affected and no memory is accessed. Into `rsp`, through
   `moveSp`. RIP-relative (`leaSym`), the static's address plus the
-  displacement.
+  displacement. With a 32-bit operand and 64-bit addresses (`lea32`), "IF
+  OperandSize = 32 and AddressSize = 64 THEN temp := EffectiveAddress(SRC);
+  DEST := temp[0:31]", which a 32-bit destination zero-extends (Vol. 1,
+  3.4.1.1: "32-bit operands generate a 32-bit result, zero-extended to a
+  64-bit result in the destination general-purpose register").
 * "NEG": `IF DEST = 0 THEN CF := 0; ELSE CF := 1; FI; DEST := [– (DEST)]`;
   "The OF, SF, ZF, AF, and PF flags are set according to the result": those
   of the subtraction `0 - DEST`.
+* "NOT": `DEST := NOT DEST`; "None" of the flags are affected.
 * "DEC": `DEST := DEST – 1`; "The CF flag is not affected. The OF, SF, ZF,
   AF, and PF flags are set according to the result": those of the
   subtraction `DEST - 1`.
@@ -555,12 +565,14 @@ def exec : Instr → State → Option State
         moveSp { s with vg := s.vg.setFlags g.cf g.of g.zf g.sf } (g.gpr .rsp)
     else none
   | .lea d m, s => if d = .rsp then none else some { s with vg := s.vg.setReg d (s.vg.ea m) }
+  | .lea32 d m, s => if d = .rsp then none else some { s with vg := s.vg.setReg d (BitVec.setWidth 64 (BitVec.setWidth 32 (s.vg.ea m))) }
   | .leaSym d m, s => if d = .rsp then none else some { s with vg := s.vg.setReg d ((Mem.sym m).ea s.vg) }
   | .leaRsp m, s => moveSp s (s.vg.ea m)
   | .neg d, s =>
     let a := s.vg.gpr d
     let r := 0 - a
     some { s with vg := (arithFlags s.vg r (a ≠ 0) (subOverflow 0 a r)).setReg d r }
+  | .not d, s => some { s with vg := s.vg.setReg d (~~~(s.vg.gpr d)) }
   | .dec d, s =>
     let a := s.vg.gpr d
     let r := a - 1
@@ -691,7 +703,8 @@ def addrs : Instr → State → List Addr
   | .xload _ _ m, s | .vmovdqaLoad _ _ m, s => [m.ea s.vg]
   | .vbinSym _ _ _ _ m, s => [(Mem.sym m).ea s.vg]
   | .rip .., _ => [0]
-  | .aluRsp .., _ | .lea .., _ | .leaSym .., _ | .leaRsp _, _ | .neg _, _ | .dec _, _ | .inc _, _
+  | .aluRsp .., _ | .lea .., _ | .lea32 .., _ | .leaSym .., _ | .leaRsp _, _ | .neg _, _ | .not _, _ | .dec _, _
+  | .inc _, _
   | .cmov .., _ | .sar .., _ | .shrd .., _ | .movPad .., _ | .pextrq .., _ | .align _, _ | .jmpAlign _, _
   | .vpxordY .., _ | .vshufi64x2 .., _ | .dec32 _, _ | .zv _, _ | .vmovdqu8MovZ .., _ | .kmovq .., _
   | .bzhi .., _ | .vpxordX .., _ => []
@@ -879,7 +892,7 @@ def Cond.cc : Cond → Nat
 
 /-- The bytes of an instruction at byte offset `o`: VG's encoding of its own
 (`Instr.encode`); `push` `50+rd` and `pop` `58+rd`, with `REX.B` for
-`r8`–`r15`; `aluRsp` as VG's `alu` into `rsp`; `lea`, `neg`, `dec`, `inc`,
+`r8`–`r15`; `aluRsp` as VG's `alu` into `rsp`; `lea`, `neg`, `not`, `dec`, `inc`,
 `cmov`, `shrd`, `movdqa`, `movd`, `vmovdqa`, `vpshufd`, `pinsrb`, `pextrb`,
 `pextrq`, `imul`, `vpxord`, `vshufi64x2`, `vmovdqu8`, and the 32-bit `dec`
 as their docs give, in VG's encoder's forms (`Enc.evex`, a store's 8-bit
@@ -918,8 +931,10 @@ def Instr.encode (o : Nat) : Instr → Option (List Nat)
   | .pextrb m r i => (Enc.ib i).bind fun b => Enc.sse 1 3 0x14 (Enc.xreg r) (.mem m) b
   | .pextrq d r i => (Enc.ib i).bind fun b => Enc.sse 1 3 0x16 (Enc.xreg r) (.reg (Enc.reg d)) b (w := true)
   | .lea d m => Enc.legacy [] true [0x8D] (Enc.reg d) (Enc.RM.mem m)
+  | .lea32 d m => Enc.legacy [] false [0x8D] (Enc.reg d) (Enc.RM.mem m)
   | .leaRsp m => Enc.legacy [] true [0x8D] (Enc.reg .rsp) (Enc.RM.mem m)
   | .neg d => Enc.legacy [] true [0xF7] 3 (Enc.RM.reg (Enc.reg d))
+  | .not d => Enc.legacy [] true [0xF7] 2 (Enc.RM.reg (Enc.reg d))
   | .dec d => Enc.legacy [] true [0xFF] 1 (Enc.RM.reg (Enc.reg d))
   | .inc d => Enc.legacy [] true [0xFF] 0 (Enc.RM.reg (Enc.reg d))
   | .sar d n => if n < 256 then Enc.legacy [] true [0xC1] 7 (Enc.RM.reg (Enc.reg d)) [n] else none

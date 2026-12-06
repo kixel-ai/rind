@@ -1035,8 +1035,8 @@ the `adrp` and `add` the linker fills and the final `ret`, as VG's are not.
 
 `verified-garbage/RindIsa/X86_64.lean` extends VG's x86_64 model the same
 way: its state is VG's with `lo`, the lowest address the stack may reach, and
-it adds the push, `lea`, `neg`, `dec`, `shrd`, aligned 128-bit load and
-store, and `ja` aws-lc's code uses, and the rest of what aws-lc's AVX2
+it adds the push, `lea` (and its 32-bit form), `neg`, `not`, `dec`, `shrd`,
+aligned 128-bit load and store, and `ja` aws-lc's code uses, and the rest of what aws-lc's AVX2
 ChaCha20-Poly1305 seal uses (pop, `add` and `sub` of `rsp`, `inc`, `cmov` on
 its own conditions, the signed branches and `jbe`, SSE4.1's byte insert and
 extract and `pextrq`, legacy SSE instructions with an aligned memory
@@ -1151,8 +1151,8 @@ none, do not.
   a width that is a multiple of eight from eight and below `2^29`, a frame
   of `40k + 760` bytes, and a stack pointer below `2^63`, keeps what the
   System V ABI requires, and has a trace of its pointers, width, stack
-  pointer, and the static's address alone, not of `power`. Its
-  multiplication `bn_mulx4x_internal` (`RindIsa/X86_64/Mulx4xInternal.lean`)
+  pointer, and the static's address alone, not of `power`; and some state
+  meets `Pre`. Its multiplication `bn_mulx4x_internal` (`RindIsa/X86_64/Mulx4xInternal.lean`)
   meets the contract `Mulx4xInternalSpec` states (`Mulx4xiProof`,
   `internal_correct`): it gathers the table's entry `power` by masks, so its
   trace does not depend on it, and writes the Montgomery product of `a` and
@@ -1165,6 +1165,11 @@ none, do not.
   subtracts the modulus from the square where it carried, by BMI1's
   `andn`). `Powerx5Head` proves the prologue, frame, and page walk,
   `Powerx5Tail` the blocks around the calls, and `Powerx5Square` each square.
+  `low::x86_64::mont_exp::bn_power5`, which `mont_exp` runs otherwise, is
+  likewise rind's structured copy of aws-lc's (`RindIsa/X86_64/Power5.lean`),
+  calling the proven `bn_sqr8x_internal` and its own `bn_post4x_internal` and
+  `bn_mul4x_internal` (`Post4x.lean`, `Mul4xInternal.lean`), whose bytes
+  `admin/prove lean` checks, but nothing proves it yet.
 
 - `Rind/X86_64/PolyHashAdProof.lean`: `poly_hash_ad_internal_correct`, that
   rind's copy of aws-lc's AAD hash `poly_hash_ad_internal`, laid out as

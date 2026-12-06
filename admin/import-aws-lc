@@ -395,24 +395,17 @@ IMPORTS_64 = [
         "tables": [],
         "routines": ["bn_mul_mont_nohw", "bn_mul4x_mont", "bn_mulx4x_mont"],
     },
-    # And the exponentiation's without BMI2 and ADX: five squarings and a
-    # multiplication by a gathered table entry in one call, for a multiple of
-    # eight words, carrying the multiplication and the reduction it jumps
-    # into. The define drops the branch to the `mulx`, `adcx`, and `adox`
-    # form, `bn_powerx5`, which rind runs as its own structured copy,
-    # `rind/src/low/x86_64/powerx5.s`, with `mulx4x_internal.s` and
-    # `postx4x_internal.s`.
+    # And the exponentiation's gather increments, which rind's structured
+    # copies of `bn_power5` and `bn_powerx5` (`rind/src/low/x86_64/power5.s`
+    # and `powerx5.s`), with their multiplications and postprocessing, load.
     {
         "arch": "x86_64",
         "source": "x86_64-mont5.S",
         "tag": "mont5",
         "perlasm": "crypto/fipsmodule/bn/asm/x86_64-mont5.pl",
         "copyright": "Copyright 2011-2016 The OpenSSL Project Authors. All Rights Reserved.",
-        "cpp": ["-DMY_ASSEMBLER_IS_TOO_OLD_FOR_ADX_AVX2"],
         "tables": ["inc"],
-        "routines": ["bn_power5"],
-        "carries": {"bn_power5": ["mul4x_internal", "__bn_post4x_internal"]},
-        "aliases": {"__bn_sqr8x_internal": "bn_sqr8x_internal"},
+        "routines": [],
     },
     # RSAZ, the exponentiation aws-lc runs for 1024-bit moduli with AVX2 but
     # without ADX. `scatter_permd` runs on through `gather_permd` and `inc`,

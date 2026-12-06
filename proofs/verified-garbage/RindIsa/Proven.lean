@@ -10,7 +10,9 @@ public import RindIsa.X86_64.Mul4x
 public import RindIsa.X86_64.GcmInitAvx2
 public import RindIsa.X86_64.GcmInitAvx512
 public import RindIsa.X86_64.Mulx4x
+public import RindIsa.X86_64.Post4x
 public import RindIsa.X86_64.Postx4x
+public import RindIsa.X86_64.Power5
 public import RindIsa.X86_64.Powerx5
 public import RindIsa.X86_64.Sqrx8x
 public import RindIsa.X86_64.Sqrx8xMont
@@ -105,6 +107,11 @@ def proven : List Proven :=
      statics := [] },
    { path := "rind::low::x86_64::mont_exp::bn_mulx4x_internal", prog := Mulx4xInternal.prog, ret := repRet,
      statics := [(Mulx4xInternal.incName, "rind::low::x86_64::mont_exp::INC", Mulx4xInternal.incWords)] },
-   { path := "rind::low::x86_64::mont_exp::bn_powerx5", prog := Powerx5.prog, ret := repRet, statics := [] }]
+   { path := "rind::low::x86_64::mont_exp::bn_powerx5", prog := Powerx5.prog, ret := repRet, statics := [] },
+   { path := "rind::low::x86_64::mont_exp::bn_post4x_internal", prog := Post4x.prog, ret := repRet,
+     statics := [] },
+   { path := "rind::low::x86_64::mont_exp::bn_mul4x_internal", prog := Mul4xInternal.prog, ret := repRet,
+     statics := [(Mulx4xInternal.incName, "rind::low::x86_64::mont_exp::INC", Mulx4xInternal.incWords)] },
+   { path := "rind::low::x86_64::mont_exp::bn_power5", prog := Power5.prog, ret := repRet, statics := [] }]
 
 end Rind.X86_64
