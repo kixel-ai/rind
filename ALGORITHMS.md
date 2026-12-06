@@ -154,7 +154,7 @@ with portable Rust in place of the assembly armv7 runs regardless.
 | AES-KW, AES-KWP, AES-CBC | Graviola + rind | aws-lc + rind |  | aws-lc + rind |
 | ChaCha20 | verified-garbage ✓ + Graviola ✓ |  | aws-lc + HACL* ✓ | HACL* ✓ |
 | ChaCha20 (header protection) | HACL* ✓ + rind |  |  |  |
-| ChaCha20-Poly1305, XChaCha20-Poly1305 | verified-garbage ✓ + HACL* ✓ | verified-garbage ✓ + aws-lc ⚡ + HACL* ✓ |  | HACL* ✓ + Graviola |
+| ChaCha20-Poly1305, XChaCha20-Poly1305 | verified-garbage ✓ + HACL* ✓ | verified-garbage ✓ + aws-lc ⚡ + HACL* ✓ |  | HACL* ✓ + Graviola, except the ESP32-S3, where rind's Poly1305 ⚡ runs |
 | MD5 | rind |  |  |  |
 | SHA-1 | rind | aws-lc |  | rind |
 | SHA-256 | aws-lc ⚡ | aws-lc | aws-lc ✓ | aws-lc ✓, except ESP-IDF Xtensa, where rind's 16-round body ✓ runs from IRAM |
@@ -218,7 +218,15 @@ with portable Rust in place of the assembly armv7 runs regardless.
   aws-lc, and `admin/esp32s3-sha256-layout` checks the linked placement.
 - portable: ChaCha20-Poly1305's Poly1305 is Graviola's on 64-bit targets
   and HACL*'s ✓ on 32-bit ones, whose streaming state counts its input in a
-  32-bit length that a 64-bit AEAD can overflow. SHA-3's, ML-KEM's, and
+  32-bit length that a 64-bit AEAD can overflow, but on the ESP32-S3. There
+  it is rind's, poly1305-donna-32's five 26-bit limbs in `u32`s, so each limb
+  product is one `mull` and `muluh`, where HACL*'s keeps its 26-bit limbs in
+  `u64`s, which a 32-bit core multiplies and adds in pieces: on an ESP32-S3,
+  steelhead99x measured it at 0.47 to 0.57 of HACL*'s time for Poly1305 from
+  64 B to 16 KB, and ChaCha20-Poly1305 seal at 0.54 to 0.73 from 32 B to
+  16 KB. Nothing proves it; its tests check it against HACL*'s and Graviola's.
+  Other 32-bit cores switch only once a board times it faster there.
+  SHA-3's, ML-KEM's, and
   ML-DSA's Keccak-f is rind's, s2n-bignum's Keccak spec in Rust, which
   [`proofs/`](proofs/README.md) proves is FIPS 202's KECCAK-f[1600]; it
   measured as fast as RustCrypto's and libcrux-sha3's, which nothing proves.

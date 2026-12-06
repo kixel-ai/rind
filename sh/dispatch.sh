@@ -143,7 +143,7 @@ module msrv '^(rind[^/]*/(src/|build\.rs$|Cargo\.toml$)|rind[^/]*/([^/]+/)+(src/
 # Variable-time instructions in rind's release builds, which a change to its
 # code, dependencies, toolchain, or the scan itself can bring. A change under
 # one backend's low/ directory scans only that backend's targets.
-module vartime '^(rind/(src/|Cargo\.toml$|build\.rs$)|Cargo\.(toml|lock)$|flake\.(nix|lock)$|admin/ct-vartime)' \
+module vartime '^(rind/(src/|Cargo\.toml$|build\.rs$)|Cargo\.(toml|lock)$|flake\.(nix|lock)$|admin/(ct-vartime|esp32s3-poly1305))' \
     tools='nix'
 # rind-dart's Dart package, whose build hook compiles the crate into a target
 # directory of its own.
@@ -794,9 +794,14 @@ step() {
                     i686-unknown-linux-gnu arm-unknown-linux-gnueabihf loongarch64-unknown-linux-gnu
                     powerpc-unknown-linux-gnu powerpc64-unknown-linux-gnu powerpc64le-unknown-linux-gnu
                     riscv64gc-unknown-linux-gnu s390x-unknown-linux-gnu
+                    armv7-unknown-linux-gnueabihf+mul16 armv5te-unknown-linux-gnueabi+mul16
+                    riscv32imac-unknown-none-elf+soft riscv32imac-unknown-none-elf+branch
                 )
             fi
             run nix develop .#ct-vartime --command admin/ct-vartime-test
+            # The ESP32-S3's scan needs the esp toolchain, which its weekly
+            # workflow installs; its branch proof needs only Python.
+            run nix develop .#ct-vartime --command admin/esp32s3-poly1305 --self-test
             run nix develop .#ct-vartime --command admin/ct-vartime "${targets[@]}"
             ;;
         check:structure) run admin/structure ;;

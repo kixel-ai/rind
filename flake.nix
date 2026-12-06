@@ -903,6 +903,8 @@
                     "aarch64-unknown-linux-gnu"
                     "armv7-unknown-linux-gnueabihf"
                     "arm-unknown-linux-gnueabihf"
+                    "armv5te-unknown-linux-gnueabi"
+                    "riscv32imac-unknown-none-elf"
                     "i686-unknown-linux-gnu"
                     "loongarch64-unknown-linux-gnu"
                     "powerpc-unknown-linux-gnu"

@@ -1,26 +1,38 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
-//! Poly1305 on HACL*'s verified streaming `Hacl_MAC_Poly1305`, rind's copy
-//! in `mac_poly1305`, on 32-bit targets, as armv7 runs it without NEON. Its
-//! 26-bit limbs take 32-bit multiplies, and it takes at most `u32::MAX`
-//! bytes, which a 32-bit address space cannot exceed. 64-bit
-//! targets run rind's 64-bit limbs in `generic::poly1305` instead, as x86_64
-//! does without SSE4.1, since AEAD messages there can be longer.
+//! The portable backend's Poly1305. On the 32-bit cores build.rs selects it
+//! for (`rind_poly1305_32`), rind's 26-bit limbs in `u32`s in
+//! `generic::poly1305_32`. On other 32-bit targets, as on armv7 without
+//! NEON, HACL*'s verified streaming `Hacl_MAC_Poly1305`, rind's copy in
+//! `mac_poly1305`, whose 26-bit limbs live in `u64`s and which takes at most
+//! `u32::MAX` bytes, which a 32-bit address space cannot exceed. 64-bit
+//! targets run rind's 64-bit limbs in `generic::poly1305`, as x86_64 does
+//! without SSE4.1, since AEAD messages there can be longer.
 
-#[cfg(all(rind_backend = "portable", target_pointer_width = "32"))]
+#[cfg(all(
+    rind_backend = "portable",
+    target_pointer_width = "32",
+    not(rind_poly1305_32)
+))]
 pub(crate) use Hacl as Poly1305;
-#[cfg(any(target_pointer_width = "32", test))]
+#[cfg(any(all(target_pointer_width = "32", not(rind_poly1305_32)), test))]
 use libcrux_hacl_rs::streaming_types::error_code;
 
-#[cfg(any(target_pointer_width = "32", test))]
+#[cfg(any(all(target_pointer_width = "32", not(rind_poly1305_32)), test))]
 use super::mac_poly1305::{self, state_t};
-#[cfg(all(rind_backend = "portable", target_pointer_width = "64"))]
+#[cfg(all(
+    rind_backend = "portable",
+    target_pointer_width = "64",
+    not(rind_poly1305_32)
+))]
 pub(crate) use crate::low::generic::poly1305::Poly1305;
+#[cfg(rind_poly1305_32)]
+pub(crate) use crate::low::generic::poly1305_32::Poly1305;
 
-#[cfg(any(target_pointer_width = "32", test))]
+#[cfg(any(all(target_pointer_width = "32", not(rind_poly1305_32)), test))]
 pub(crate) struct Hacl([state_t; 1]);
 
-#[cfg(any(target_pointer_width = "32", test))]
+#[cfg(any(all(target_pointer_width = "32", not(rind_poly1305_32)), test))]
 impl Hacl {
     pub(crate) fn new(key: &[u8; 32]) -> Self {
         let mut state = [state_t {
@@ -60,8 +72,8 @@ mod tests {
     use super::*;
     use crate::low::ct;
 
-    // 32-bit targets run HACL*'s Poly1305 and 64-bit ones rind's, so each is
-    // checked against the other here: every length up to 200 bytes, plus
+    // HACL*'s Poly1305 against the one this backend selected: 64-bit limbs,
+    // or the 26-bit ones under `rind_limb = "32"`. Every length up to 200 bytes, plus
     // some longer, each fed whole and in ragged pieces, and all-ones blocks
     // and key, which push the accumulator to its largest values before the
     // final reduction. The key and message are secret, so under
