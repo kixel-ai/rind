@@ -1,9 +1,6 @@
 // Written for Graviola by Joe Birr-Pixton, 2024.
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
-// Once const generics is completed this should be able to be
-// done better that way.
-
 // 32-bit ARM swaps out the curves that use some of these.
 #![cfg_attr(
     any(rind_backend = "arm", rind_backend = "portable"),

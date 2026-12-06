@@ -1,4 +1,6 @@
-import Rind.X86_64.KemModel
+module
+public import Rind.X86_64.KemModel
+@[expose] public section
 open Aeneas Aeneas.Std Result
 
 /-!

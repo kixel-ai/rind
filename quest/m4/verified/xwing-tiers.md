@@ -14,4 +14,3 @@ The three X-Wing rows for key generation, encapsulation, and decapsulation earn 
 
 - [ML-KEM-768 on VG](/quest/m4/verified/mlkem-vg.md) - discharges the VG dispatch and fallback on the tiers that run it
 - [Portable ML-KEM arithmetic](/quest/m4/verified/mlkem-portable.md) - discharges the x86_64 fallback without AVX2
-- [AVX-IFMA curve25519](/quest/m4/verified/avx-ifma-curve25519.md) - covers the peer-share ladder where x86_64 runs that variant
