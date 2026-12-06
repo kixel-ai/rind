@@ -86,6 +86,29 @@ def core_condition(stmts):
     stmts[key] = replace(th, read, ("A", ("A", conj, read), read))
 
 
+def core_fixes_code(stmts):
+    """A core theorem whose precondition reads a number into its code's
+    address, which fixes where the block runs."""
+    key = ("theorem", "BIGNUM_MONTMUL_P256_CORRECT")
+    th = stmts[key]
+    read = find(th, lambda t: (a := ha.app(t, "=", 2)) is not None and ha.app(a[0], "bignum_from_memory", 2) is not None)
+    pc = ha.app(find(th, lambda t: ha.app(t, "bytes_loaded", 3) is not None), "bytes_loaded", 3)[1][2]
+    stmts[key] = replace(th, ha.app(read, "=", 2)[1], pc)
+
+
+def one_pointer(stmts):
+    """`scalar` for `point` throughout, so `C_ARGUMENTS [res; scalar; scalar]`
+    needs the block to pass one pointer twice."""
+    th = x25519(stmts)
+    regs = ha.hol_list(ha.app(find(th, lambda t: ha.app(t, "C_ARGUMENTS", 2) is not None), "C_ARGUMENTS", 2)[0])
+    stmts[("theorem", "CURVE25519_X25519_SUBROUTINE_CORRECT")] = replace(th, regs[2], regs[1])
+
+
+def moved_split(stmts):
+    """Instructions outside the core theorem split a byte after its entry."""
+    stmts[("outside", "bignum_montmul_p256")]["start"] += 1
+
+
 def frees_register():
     """A block that no longer declares RCX, which the routine writes."""
     init = ha.Wrapper.__init__
@@ -125,6 +148,21 @@ CASES = [
         "may not hold of every run",
     ),
     (
+        "a core theorem precondition that fixes the code's address",
+        lambda s, m: core_fixes_code(s),
+        "fixes an argument, code address, or table address",
+    ),
+    (
+        "one theorem variable for two pointer arguments",
+        lambda s, m: one_pointer(s),
+        "names both scalar and point",
+    ),
+    (
+        "a prologue split elsewhere than the core theorem's entry",
+        lambda s, m: moved_split(s),
+        "split elsewhere than its entry and exit",
+    ),
+    (
         "a frame that writes an input",
         lambda s, m: writes_input(s),
         "which is not a `&mut` argument's",
@@ -154,6 +192,13 @@ def main():
         failed = True
     except ha.Untranslatable:
         pass
+    # `add rsp, -8` moves the stack pointer up 8 bytes, not 248.
+    def imm(op, n):
+        return ("A", ("C", op, None), ("A", ("C", "word", None), ("N", n)))
+
+    if (ha.immediate(imm("Imm8", 248)), ha.immediate(imm("Imm8", 8)), ha.immediate(imm("Imm32", 2**32 - 16))) != (-8, 8, -16):
+        print("admin/test-hol-axioms: an immediate is read without its sign", file=sys.stderr)
+        failed = True
     # An edit to an axiom in a committed generated file fails the comparison
     # `check` makes, which reads the files back through `committed()`.
     files = ha.generate(stmts, base)
@@ -163,6 +208,8 @@ def main():
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "proofs", "Rind", rel)
             os.makedirs(os.path.dirname(path))
+            # Another generator's directory, which `committed()` skips.
+            os.makedirs(os.path.join(os.path.dirname(path), "Other"))
             with open(path, "w") as f:
                 f.write(edited)
             ha.ROOT = tmp

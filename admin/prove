@@ -1018,15 +1018,13 @@ dalek_translate() {
             -dest "$dir/lean" -subdir Curve25519Dalek "$dir/curve25519_dalek.llbc"
 }
 
-# Checks that rind's fork of elliptic-curve, which BAIF's specs state X25519
-# over and `proofs/lakefile.toml` takes by path, is upstream's tree at the base
-# its RIND.md names but for the files RIND.md lists as changed, comparing the
-# files Git tracks, so BAIF's
-# theorems are about its definitions; sets `ec_base` to that base.
-elliptic_curve_fork() {
-    local fork=proofs/elliptic-curve upstream=.tmp/upstream/elliptic-curve changed listed
-    ec_base=$(sed -n 's/^Base: `\([0-9a-f]\{40\}\)`$/\1/p' "$fork/RIND.md")
-    admin/upstream elliptic-curve
+# Checks that rind's fork in `$1` of the upstream `$2` (as `admin/upstream`
+# names it) is upstream's tree at the base its RIND.md names but for the files
+# RIND.md lists as changed, comparing the files Git tracks, so the theorems
+# rind takes from it are about upstream's definitions.
+fork_unchanged() {
+    local fork=$1 name=$2 upstream=.tmp/upstream/$2 changed listed
+    admin/upstream "$name" || return
     changed=$({
         git ls-files -- "$fork" | sed "s|^$fork/||" | grep -vx RIND.md
         git -C "$upstream" ls-files
@@ -1035,7 +1033,7 @@ elliptic_curve_fork() {
     done)
     listed=$(sed -n '/^## Changed files$/,/^## /s/^- `\([^`]*\)`.*/\1/p' "$fork/RIND.md" | LC_ALL=C sort)
     if ! diff -u --label "$fork/RIND.md" --label "changed from upstream" <(echo "$listed") <(echo "$changed") >&2; then
-        echo "admin/prove: $fork/RIND.md lists other files than those that differ from elliptic-curve at $ec_base" >&2
+        echo "admin/prove: $fork/RIND.md lists other files than those that differ from $name at its base" >&2
         return 1
     fi
 }
@@ -1069,7 +1067,10 @@ dalek() {
         diff -u --label reviewed --label found <(printf '%s\n' "$reviewed") <(printf '%s\n' "$hashes") >&2 || :
         return 1
     fi
-    elliptic_curve_fork
+    # BAIF's specs state X25519 over the fork, which `proofs/lakefile.toml`
+    # takes by path.
+    fork_unchanged proofs/elliptic-curve elliptic-curve
+    ec_base=$(sed -n 's/^Base: `\([0-9a-f]\{40\}\)`$/\1/p' proofs/elliptic-curve/RIND.md)
     if [[ $(python3 -c 'import json, sys; print(next(p["rev"] for p in json.load(open(sys.argv[1]))["packages"] if p["name"] == "EllipticCurve"))' "$lean/lake-manifest.json") != "$ec_base" ]]; then
         echo "admin/prove: BAIF's lake-manifest.json pins another elliptic-curve than proofs/elliptic-curve/RIND.md's base, $ec_base" >&2
         return 1
@@ -1562,6 +1563,9 @@ routine_layout() {
 # cache hit too, so an edit to a generated file alone still fails.
 hol_axioms() {
     local dir=$out/hol-axioms root=$PWD system key
+    # The generator cites upstream's proof files, so the fork may change only
+    # those its RIND.md lists, which the generator refuses to cite.
+    fork_unchanged thirdparty/s2n-bignum s2n-bignum || return
     rm -rf "$dir"
     mkdir -p "$dir/generated"
     cp admin/hol-axioms.ml "$dir/generated/"

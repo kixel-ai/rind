@@ -37,7 +37,7 @@ vocabulary lacks, a binding form, or a frame the wrapper does not declare.
   to preserve: one the subroutine theorem keeps, or one neither the core
   theorem's frame nor the prologue and epilogue around its range write.
 - `C_ARGUMENTS` binds each argument to the operand the block passes in that
-  register, read from the Rust.
+  register, read from the Rust; one variable for two arguments fails.
 """
 
 import importlib.machinery
@@ -436,6 +436,10 @@ class Axiom:
         self.arch = arch
         self.vocab = vocab
         self.wrapper = Wrapper(arch, entry["wrapper"])
+        # The result's binder, which no argument's name may capture.
+        self.result = "r"
+        while self.result in self.wrapper.args:
+            self.result += "'"
         self.checks = []
         self.routine = self.source()
         file = entry["file"]
@@ -523,6 +527,9 @@ class Axiom:
             self.fail(f"the range {show(t)} reaches outside {alloc}")
         if alloc == "stack" and off + n > 8:
             self.fail(f"the stack range {show(t)} reaches above the return address")
+        # Within 2^64 of each other, disjoint offsets are disjoint addresses.
+        if off < -(1 << 63) or off + (n or 0) > 1 << 63:
+            self.fail(f"the range {show(t)} may wrap around the 64-bit address space")
         return alloc, off, n
 
     def kind(self, alloc):
@@ -581,7 +588,7 @@ class Axiom:
         mode, elem, n = self.wrapper.args[alloc]
         if elem != "u64" or off % 8 or off < 0 or off // 8 + k > n:
             self.fail(f"the read {show(t)} is not of whole words inside {alloc}")
-        name = "r" if result and mode == "mut" else alloc
+        name = self.result if result and mode == "mut" else alloc
         if off == 0 and k == n:
             return f"(rind.spec.wordsNat {name}.val)"
         return f"(rind.spec.wordsNat (({name}.val.drop {off // 8}).take {k}))"
@@ -704,7 +711,9 @@ class Axiom:
         for v, reg in zip(regs, ARGUMENTS):
             if v[0] != "V":
                 self.fail(f"the argument `{show(v)}` is not a variable")
-            env["args"][v] = self.wrapper.argument(reg)
+            name = self.wrapper.argument(reg)
+            if env["args"].setdefault(v, name) != name:
+                self.fail(f"`{show(v)}` names both {env['args'][v]} and {name}, which the block need not make equal")
 
     # The frame.
 
@@ -782,8 +791,10 @@ class Axiom:
                 self.fail(f"the core theorem's precondition `{show(c)}` may not hold of every run")
         if "pc" not in cenv:
             self.fail(f"the core theorem loads no {self.routine}_tmc")
-        if bound & set(cenv["args"]):
-            self.fail("the core theorem binds an argument a second time, which the block need not meet")
+        if bound & (set(cenv["args"]) | cenv["tables"] | {cenv["pc"]}):
+            self.fail("the core theorem fixes an argument, code address, or table address by a read, which the block need not meet")
+        if (self.rip(pre, cenv), self.rip(post, cenv)) != (outside["start"], outside["stop"]):
+            self.fail("the instructions outside the core theorem's range were split elsewhere than its entry and exit")
         self.code_args(code, cenv)
         for c in ant:
             for d in expand_all(c):
@@ -791,6 +802,18 @@ class Axiom:
                     self.fail(f"the core theorem's antecedent `{show(d)}` may not hold")
         regs, _ = self.frame(frame)
         return (regs - FLAGS - {"events"}) | outer
+
+    def rip(self, cond, env):
+        """The offset `n` of the one conjunct `read RIP s = word (pc + n)`,
+        or 0 for `word pc`, of the core theorem's `cond`."""
+        rips = [x for c in conjuncts(cond[2]) if (x := read_of(c, "RIP")) is not None]
+        w = app(rips[0], "word", 1) if len(rips) == 1 else None
+        if w and w[0] == env["pc"]:
+            return 0
+        a = w and app(w[0], "+", 2)
+        if not a or a[0] != env["pc"] or numeral(a[1]) is None:
+            self.fail("the core theorem's range is not `word pc` or `word (pc + n)` from its code's address")
+        return numeral(a[1])
 
     def outside(self, outside):
         """How far the prologue moves the stack pointer down, and the
@@ -808,10 +831,9 @@ class Axiom:
             elif name == "POP" and len(args) == 1 and gpr(args[0]) and part == "epilogue":
                 out.add(gpr(args[0]))
             elif name in ("SUB", "ADD") and len(args) == 2 and gpr(args[0]) == "RSP" and \
-                    (k := app(args[1], "Imm32", 1) or app(args[1], "Imm8", 1)) and \
-                    (w := app(k[0], "word", 1)) and numeral(w[0]) is not None:
+                    (n := immediate(args[1])) is not None:
                 if part == "prologue":
-                    depth += numeral(w[0]) if name == "SUB" else -numeral(w[0])
+                    depth += n if name == "SUB" else -n
             elif name == "RET" and not args and i == len(insns) - 1:
                 continue
             else:
@@ -843,12 +865,26 @@ class Axiom:
         lines = ["/-- " + ", ".join(cites) + f".\nIts bytes are those of {builds}. -/"]
         lines.append(f"axiom {self.name} " + " ".join(f"({' '.join(n)} : {ty})" for n, ty in binders) + " :")
         lines += [f"    {strip_parens(h)} →" for h in self.hyps]
-        lines.append(f"    {w.lean} {' '.join(w.order)} ⦃ r =>")
+        lines.append(f"    {w.lean} {' '.join(w.order)} ⦃ {self.result} =>")
         if len(self.results) == 1:
             lines.append(f"      {strip_parens(self.results[0])} ⦄")
         else:
             lines.append("      " + " ∧\n      ".join(self.results) + " ⦄")
         return "\n".join(lines)
+
+
+def immediate(x):
+    """The value of `Imm8 (word n)` or `Imm32 (word n)`, which the instruction
+    sign-extends, or None."""
+    for op, bits in (("Imm8", 8), ("Imm32", 32)):
+        if (k := app(x, op, 1)) is None:
+            continue
+        w = app(k[0], "word", 1)
+        n = numeral(w[0]) if w else None
+        if n is None or n >> bits:
+            return None
+        return n - (1 << bits) if n >> (bits - 1) else n
+    return None
 
 
 def result_type(t):
@@ -963,6 +999,8 @@ def committed():
             continue
         for name in sorted(os.listdir(gen)):
             path = os.path.join(gen, name)
+            if not os.path.isfile(path):
+                continue
             with open(path) as f:
                 text = f.read()
             if text.split("\n", 2)[:2] == ["module", HEADER]:
@@ -1017,12 +1055,14 @@ def main():
                 files = generate(statements(stmts))
             except Untranslatable as e:
                 sys.exit(f"admin/hol-axioms: {e}")
+            # Read first, so an `out` that is `proofs/Rind` cannot erase a difference.
+            old = committed()
             for rel, text in files.items():
                 path = os.path.join(out, rel)
                 os.makedirs(os.path.dirname(path), exist_ok=True)
                 with open(path, "w") as f:
                     f.write(text)
-            bad = differences(files, committed())
+            bad = differences(files, old)
             for msg in bad:
                 print(f"admin/hol-axioms: {msg}; {out} holds the output, and `admin/hol-axioms fix {stmts}` writes it", file=sys.stderr)
             sys.exit(1 if bad else 0)
