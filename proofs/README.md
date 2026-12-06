@@ -1988,7 +1988,9 @@ it returns the first draw in range, a failed fill's error, or `RngFailed`
 once 64 draws are refused. The public theorems draw from the system source,
 assuming its `getrandom::fill` returns, and state `Sampled`, which
 `FirstDraw` then implies: `RngFailed` or the result for some scalar in
-range. On x86_64, ristretto255's suite
+range. The translation's system source gives the same draw from every state,
+so those theorems cannot show a refused draw followed by one in range;
+`random_from`'s theorem covers that for any source. On x86_64, ristretto255's suite
 takes `MulAvx2` and `MsmS2n`. P521-SHA512 waits on
 [P-521 is proven](/quest/m4/verified/p521.md).
 [RFC 9497](https://www.rfc-editor.org/rfc/rfc9497)
@@ -2008,8 +2010,10 @@ group of P-256's points and edwards25519's subgroup of order L, so each
 suite's `SigningPackage::new`, `SigningNonces::sign`,
 `SigningPackage::verify_share`, `SigningPackage::aggregate`,
 `PublicKey::new`, `VssCommitment::new`, `SigningShare::from_scalar`, and
-`PublicKey::verify` are proven, `aggregate` over shares that signing returns,
-since `SignatureShare::new`, which decodes a peer's, is not yet, with the dealer and nonce commitment
+`PublicKey::verify` are proven, `aggregate` over shares that signing returns
+and `SigningPackage::new` over commitments in `ComRep`'s form, which
+`commit_with` returns beside the nonces, since `SignatureShare::new` and
+`Commitments::new`, which decode a peer's, are not yet, with the dealer and nonce commitment
 (`deal_with`, `commit_with`) that `deal` and `SigningNonces::commit` run on
 the randomness they draw. Ed25519-SHA512's `PublicKey::verify` is RFC 8032's
 verification, by which section 6.1 has this suite's signatures verified, on

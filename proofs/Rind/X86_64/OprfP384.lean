@@ -1230,7 +1230,10 @@ theorem random_from (h : Runs) {T : Type} (inst : mid.rng.RandomSource T)
   simpa using random_from_loop inst draw hd { start := 0#i32, «end» := 64#i32 } (by simp) (by simp)
     (by simp) rng
 
-/-- `Scalar::random`, when the system source returns. -/
+/-- `Scalar::random`, when the system source returns. The translation's
+source gives the same draw from every state (`Oprf.system_random_draw`), so
+this theorem says nothing of a refused first draw followed by one in range;
+`random_from`'s theorem, over any source, covers that. -/
 theorem scalar_random (h : Runs) (hfill : ∀ s : Slice U8, ∃ r, getrandom.fill s = ok r) :
     mid.p384.Scalar.random ⦃ res => RandomPost res ⦄ := by
   obtain ⟨d, hd, herr⟩ := Oprf.system_random_draw hfill (Std.Array.repeat 48#usize 0#u8).to_slice
