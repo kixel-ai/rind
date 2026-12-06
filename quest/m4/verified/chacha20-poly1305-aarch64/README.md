@@ -12,3 +12,7 @@ ChaCha20-Poly1305 and XChaCha20-Poly1305 earn the ✓ on every aarch64 CPU, with
 - `cipher::ChaCha20` from 128 bytes with SVE2, and without it from 192 to 256 bytes and from 448, runs VG's routines ([kixel-ai/rind#882](https://github.com/kixel-ai/rind/pull/882)), which `proofs/Rind/Aarch64/VgChaCha20.lean` proves from axioms restating VG's theorems; done in [kixel-ai/rind#1247](https://github.com/kixel-ai/rind/pull/1247): `proofs/Rind/Aarch64/ChaCha20Neon.lean` proves rind's NEON code at the other lengths, `Neon`, so `chacha20_apply_keystream` holds at every length.
 - Split (agent's call on kixel-ai/rind#1077 with the maintainer away, as the x86_64 epic split on 2026-11-11): one child per remaining proof; both are done.
 - Upstream: offering this work to awslabs/s2n-bignum belongs to [upstream-reports](/quest/m5/upstream-reports.md), parked in m5; this quest offers nothing upstream, and reports a bug it finds as [CONTRIBUTING.md](/CONTRIBUTING.md#upstream) says (maintainer, 2026-12-04, [kixel-ai/rind#1516](https://github.com/kixel-ai/rind/pull/1516)).
+
+## Closes
+
+- [#1594](https://github.com/kixel-ai/rind/issues/1594)
