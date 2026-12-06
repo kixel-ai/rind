@@ -2539,7 +2539,10 @@ theorems of aws-lc's `aes_hw_ctr32_encrypt_blocks` and `aes_hw_cbc_encrypt`,
 in `hol-light/x86_64/aes_hw_ctr32_encrypt_blocks.ml` and
 `hol-light/x86_64/aes_hw_cbc_encrypt.ml`. Those are of the Linux build's
 objects, so the theorems that run a mode take `AesModesBuild`, which is
-`LinuxBuild` on x86_64 and `True` on aarch64.
+`LinuxBuild` on x86_64 and `True` on aarch64. On x86_64 the CTR theorems also
+take `RunsAwsLcCtr`, and the CBC decryption ones `RunsAwsLcCbc`: that the CPU
+check finds no VAES, so they cover only CPUs that run aws-lc's routines. With
+VAES, CTR from four blocks and CBC decryption from sixteen run unproven code.
 
 AES key wrap on both targets, from `key_wrap::AesKek` to the block cipher and
 its inverse, in `Rind/<Arch>/AesKw.lean`, against `Rind/AesKw.lean`'s SP 800-38F
