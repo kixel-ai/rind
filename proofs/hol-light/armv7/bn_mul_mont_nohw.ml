@@ -1304,3 +1304,63 @@ let NOHW_SUB_BODY = prove
   REWRITE_TAC[ARITH_RULE `32 * (j + 1) = 32 * j + 32`; EXP_ADD] THEN
   NOHW_GEN_VALS_TAC THEN REPEAT GEN_TAC THEN
   REWRITE_TAC[GSYM REAL_OF_NUM_CLAUSES] THEN CONV_TAC REAL_RING));;
+
+
+(* At word j of the selection: z's low j words are kept, the difference d's
+   where it did not borrow and t's low words tl where it did, and the rest
+   of d and tl are still to come. *)
+let nohw_copy_inv = new_definition
+ `nohw_copy_inv (k:num) (rp:int32) (tp:int32) (tl:num) (d:num) (c:bool) (j:num) s <=>
+    read R0 s = word_add tp (word(4 * k)) /\
+    read R2 s = word_add rp (word(4 * j)) /\
+    read R4 s = word_add tp (word(4 * j)) /\
+    read SP s = tp /\ (read CF s <=> c) /\
+    read (memory :> bytes(rp,4 * j)) s = (if c then d else tl) MOD 2 EXP (32 * j) /\
+    read (memory :> bytes(word_add rp (word(4 * j)),4 * (k - j))) s =
+      d DIV 2 EXP (32 * j) /\
+    read (memory :> bytes(word_add tp (word(4 * j)),4 * (k - j))) s =
+      tl DIV 2 EXP (32 * j)`;;
+
+(* One word of the selection, which also wipes t's word. *)
+let NOHW_COPY_BODY = prove
+ (`!k rp tp tl d c j pc.
+   j < k /\ 4 * k + 60 <= 2 EXP 32 /\
+   aarch32_nowrap rp (4 * k) /\ aarch32_nowrap tp (4 * k + 60) /\
+   ALL (nonoverlapping (tp,4 * k + 60)) [word pc,0x1d8; rp,4 * k] /\
+   nonoverlapping (rp,4 * k) (word pc,0x1d8)
+   ==> ensures aarch32
+    (\s. aligned_bytes_loaded s (word pc) bn_mul_mont_nohw_mc /\
+         read PC s = word(pc + 0x1a4) /\
+         nohw_copy_inv k rp tp tl d c j s)
+    (\s. aligned_bytes_loaded s (word pc) bn_mul_mont_nohw_mc /\
+         read PC s = word(if j + 1 < k then pc + 0x1a4 else pc + 0x1c0) /\
+         nohw_copy_inv k rp tp tl d c (j + 1) s)
+    (MAYCHANGE [PC; R2; R4; R5; R7] ,,
+     MAYCHANGE SOME_FLAGS ,, MAYCHANGE [events] ,,
+     MAYCHANGE [memory :> bytes(rp,4 * k); memory :> bytes(tp,4 * k + 4)])`,
+  (REPEAT GEN_TAC THEN REWRITE_TAC[ALL; SOME_FLAGS; nohw_copy_inv] THEN STRIP_TAC THEN
+  MAP_EVERY (fun t -> SUBGOAL_THEN t ASSUME_TAC THENL [NOHW_NOWRAP_TAC; ALL_TAC])
+   [`aarch32_nowrap (word_add rp (word(4 * j))) 4`;
+    `aarch32_nowrap (word_add tp (word(4 * j))) 4`] THEN
+  ASM_CASES_TAC `c:bool` THEN ASM_REWRITE_TAC[]) THEN
+  (GHOST_INTRO_TAC `lo:num` `read (memory :> bytes(rp,4 * j))` THEN
+  SUBGOAL_THEN `k - j = (k - (j + 1)) + 1` SUBST1_TAC THENL [ASM_ARITH_TAC; ALL_TAC] THEN
+  ENSURES_INIT_TAC "s0" THEN
+  REPEAT(FIRST_X_ASSUM(MP_TAC o MATCH_MP NOHW_BYTES_HEAD o check (fun th ->
+     can (term_match [] `read (memory :> bytes(word_add p (word(4 * j)),4 * (m + 1))) s = v`)
+         (concl th)))) THEN
+  REWRITE_TAC[NOHW_WORD_ADD_ASSOC; NOHW_DIV_STEP] THEN REPEAT STRIP_TAC THEN
+  AARCH32_STEPS_TAC BN_MUL_MONT_NOHW_EXEC (1--6)) THEN
+  (FIRST_X_ASSUM(MP_TAC o check (fun th -> can (term_match [] `read ZF s <=> x`) (concl th))) THEN
+  REWRITE_TAC[NOHW_WORD_ADD_ASSOC] THEN
+  W(fun (asl,w) -> let t = rand(lhand w) in
+     MP_TAC(PART_MATCH (lhand o rand) NOHW_TEQ_EQ t)) THEN
+  ANTS_TAC THENL [ASM_ARITH_TAC; DISCH_THEN SUBST1_TAC] THEN
+  SUBGOAL_THEN `4 * j + 4 = 4 * k <=> j + 1 = k` SUBST1_TAC THENL
+   [ASM_ARITH_TAC; DISCH_TAC] THEN
+  AARCH32_STEPS_TAC BN_MUL_MONT_NOHW_EXEC [7] THEN
+  ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN
+  ASM_SIMP_TAC[ARITH_RULE `j < k ==> (j + 1 < k <=> ~(j + 1 = k))`] THEN
+  REWRITE_TAC[NOHW_BYTES_SNOC; NOHW_MOD_STEP] THEN
+  REWRITE_TAC[ARITH_RULE `4 * (j + 1) = 4 * j + 4`; NOHW_WORD_ADD_ASSOC] THEN
+  ASM_REWRITE_TAC[] THEN COND_CASES_TAC THEN REWRITE_TAC[]));;
