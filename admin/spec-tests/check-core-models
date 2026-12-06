@@ -23,10 +23,11 @@ NON_EXECUTABLE = {
 
 IDENT = r"(?:[\w']+|«[^»]+»)(?:\.(?:[\w']+|«[^»]+»))*"
 DECL = re.compile(rf"(?<![\w.])(?:def|abbrev)\s+({IDENT})")
-# Charon also names implementations after the receiver, such as U8.Insts.
-SCALAR_IMPL = re.compile(
-    r"^(?:(?:Shared|Mut)\d+)?(?:[UI](?:8|16|32|64|128|size)|Bool|Char|Str|Unit)\.Insts\.Core"
-)
+# Charon also names implementations of core traits after the receiver, such
+# as U8.Insts, Shared0Slice.Insts, or Mut1A.Insts. A rind type's receiver keeps
+# its crate path, such as high.<...>.Insts, so any unqualified receiver of a
+# core trait implementation is a standard-library model.
+CORE_IMPL = re.compile(r"^(?:[\w']+|«[^»]+»)\.Insts\.Core")
 # Suppress strings and both kinds of comments, including nested doc comments,
 # before scanning declarations. A quoted Lean identifier remains a token.
 LEX = re.compile(r'«[^»]+»|--[^\n]*|/-|"(?:[^"\\]|\\.)*"')
@@ -77,7 +78,7 @@ def coverage():
         code = lean_code(ROOT / path)
         local = [
             name for name in DECL.findall(code)
-            if (name.startswith(("core.", "alloc.")) or SCALAR_IMPL.match(name))
+            if (name.startswith(("core.", "alloc.")) or CORE_IMPL.match(name))
             and not name.startswith("core.core_arch.")
         ]
         if local or re.search(rf"\bnamespace\s+({IDENT}\.)?(core|alloc)(?:\.|\s|$)", code):
