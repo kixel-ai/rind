@@ -532,10 +532,10 @@ those inputs, in any worktree, restores in under a second.
   `armv7/aes_hw_decrypt.ml`, and `armv7/aes_hw_cbc_encrypt.ml` prove the
   decryption key schedule, block decryption, and CBC, encryption over the
   cipher above and decryption over `armv7/aesv8_spec.ml`'s AESD and AESIMC
-  rounds, in the form of FIPS 197's equivalent inverse cipher; no proof yet
-  shows those rounds invert the cipher, and no Lean theorem restates these
-  (https://github.com/kixel-ai/rind/issues/1465). No proof covers these
-  routines' constant time yet
+  rounds. `AesHw.lean` restates those contracts and proves the decryption
+  schedule and rounds equal FIPS 197's equivalent inverse cipher. CBC's
+  next-IV writeback updates a local copy that the wrapper discards.
+  The constant-time proofs are tracked separately
   ([its quest](/quest/m5/verified-armv7/aes-crypto-extension.md)).
 - `x86_64/ecp_nistz256_point_add_affine.ml` and
   `x86_64/ecp_nistz256_point_add_affinex.ml`:
@@ -1629,7 +1629,18 @@ backend, from `HeaderProtectionKey` to HACL*'s rounds, in
 HACL*'s rounds are Rust, so they are translated and proven with the rest, and
 no axiom stands in for HACL*'s proof of them. `chacha20_mask` assumes only
 `RunsChaCha20`, that the entry guard admits it, which each target's `Runs`
-implies. armv7's translation also reaches the AES-GCM API, below.
+implies.
+
+On armv7 with the crypto extension, `Rind/Armv7/AesModes.lean` proves
+`mid::aes::Aes` key expansion and block encryption against FIPS 197, and
+AES QUIC header protection against the first five bytes of the encrypted
+sample. It proves that `low::arm::aes_ctr::apply` increments the low 32
+bits in big-endian order, including wrap and a partial final block, and
+that `low::arm::aes_cbc` encrypts and decrypts whole blocks in place using
+SP 800-38A's chaining. The CBC decryption schedule comes from
+`AesHwDecKey::new`. The constructor theorems use the relevant CPU and
+entry-guard outcomes, and the CBC theorems require the buffer's byte
+length to fit in the target's 32-bit address space.
 
 The bitsliced AES armv7 runs with neither NEON nor the crypto extension,
 `low/generic/aes_nohw.rs` in 32-bit words, is proven from the key to the
