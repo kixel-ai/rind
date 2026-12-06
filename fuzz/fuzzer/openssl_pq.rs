@@ -792,12 +792,9 @@ fn forms(
     // What the forms hold, by what each derives, since seeds can share a
     // public key, as ML-KEM seeds differing only in `z` do. `None` is a key
     // that fails each use; an edited form alone gives no expectation.
-    let derived = |of: &Option<(Vec<u8>, Option<Vec<u8>>)>| -> Option<Option<Vec<u8>>> {
-        let (bytes, seed) = of.as_ref()?;
-        Some(seed.as_ref().map(|_| bytes.clone()))
-    };
     let public_bytes = public.as_ref().map(|(bytes, _)| bytes.clone());
-    // The private key's seed, which its other forms must be of.
+    // The seed every other form must agree with: the seed form's own, or
+    // the one an unedited expanded form is of.
     let private_seed = match (&seed, &expanded) {
         (Some((seed, _)), _) => Some(Some(seed.clone())),
         (None, Some((_, seed))) => Some(seed.clone()),
@@ -805,7 +802,9 @@ fn forms(
     };
     let expected = match (public_only, private_seed) {
         (false, Some(Some(of))) => {
-            let agrees = derived(&expanded).is_none_or(|bytes| bytes == Some(set.expanded_of(&of)))
+            let agrees = expanded
+                .as_ref()
+                .is_none_or(|(bytes, _)| bytes == &set.expanded_of(&of))
                 && public_bytes
                     .as_ref()
                     .is_none_or(|bytes| bytes == &set.public_of(&of));
@@ -813,7 +812,10 @@ fn forms(
         }
         // An edited expanded key, which rind may still take.
         (false, Some(None)) => None,
-        _ => derived(&public).flatten().map(Some),
+        // A public key alone, unless edited.
+        _ => public
+            .as_ref()
+            .and_then(|(bytes, seed)| seed.as_ref().map(|_| Some(bytes.clone()))),
     };
     match expected {
         Some(expected) => assert_eq!(held, expected),
@@ -992,16 +994,13 @@ fn encapsulate(provider: &Provider, input: Encapsulation) {
             ok,
             nulls & 7 == 0 && out.len() >= lens.output && secret.len() >= 32
         );
-        let mut given = None;
+        // What the message gives, whether or not this call wrote it.
+        let given = message.map(|message| kem!(kem, kem_encapsulate_with(&public, &message)));
         if ok {
             assert_eq!((out_len, secret_len), (lens.output, 32));
             let (out, secret) = (&out[..out_len], &secret[..32]);
-            match message {
-                Some(message) => {
-                    let expected = kem!(kem, kem_encapsulate_with(&public, &message));
-                    assert_eq!((out, secret), (&expected.0[..], &expected.1[..]));
-                    given = Some(out.to_vec());
-                }
+            match &given {
+                Some(expected) => assert_eq!((out, secret), (&expected.0[..], &expected.1[..])),
                 None => assert_eq!(
                     kem!(kem, kem_decapsulate(&seed, out)).as_deref(),
                     Some(secret)
@@ -1027,7 +1026,7 @@ fn encapsulate(provider: &Provider, input: Encapsulation) {
                 Some(&secret[..])
             );
             // The message was used once.
-            assert_ne!(given.as_deref(), Some(&out[..]));
+            assert_ne!(given.map(|given| given.0).as_deref(), Some(&out[..]));
         }
         free(ctx);
     }
