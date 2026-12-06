@@ -13,7 +13,7 @@ Decided 2026-12-05 (maintainer, /quest-run): land [kixel-ai/rind#1168](https://g
 [kixel-ai/rind#1168](https://github.com/kixel-ai/rind/pull/1168) fixed the 2026-11-26 failure's causes. It added tests for the reachable `kem.rs`, `mlkem.rs`, and `buffer.rs` gaps, made `low::ct`'s release-build markers and `force_avx512_for_vg_mlkem` `coverage(off)`, and dropped `modulus_bits`'s stale allowlist entry. What remains:
 
 - Since 2026-11-29, the armv7 `measure` row has failed `zeroing::mlkem`, so the `gate` job has been skipped every night and regressions have piled up unseen. On [run 47456597661](https://github.com/kixel-ai/rind/actions/runs/47456597661) (main at 31d85abc5, 2026-12-05), the four tiers that measured fail the gate on 42 files. Some of those may only be code that the missing armv7 tier covers. Examples: `high/signature/ml_dsa.rs` 22 regions against 1, `high/pkcs1.rs` 19 against 3, `mid/xwing.rs` 7 against 0, `rind-aws-lc-rs/src/spki.rs` 17 against 0, and `low/ct.rs` 4 copies. The last of these should go once #1168's `coverage(off)` lands.
-- Once [xwing-32bit-zeroing](/quest/m0/nightly-green/xwing-32bit-zeroing.md) lets armv7 measure again, take the first five-tier run's artifacts. Run `admin/coverage-gate check` on them and treat each failing file as #1168 did:
+- Once [kixel-ai/rind#PRNUM](https://github.com/kixel-ai/rind/pull/PRNUM) lets armv7 measure again, take the first five-tier run's artifacts. Run `admin/coverage-gate check` on them and treat each failing file as #1168 did:
   - find the PR behind it, and list it under `## Caused by`;
   - add tests where the uncovered code is reachable;
   - raise a file's uncovered counts only for code no test can reach;
@@ -22,7 +22,7 @@ Decided 2026-12-05 (maintainer, /quest-run): land [kixel-ai/rind#1168](https://g
 
 ## Parked
 
-- until [xwing-32bit-zeroing](/quest/m0/nightly-green/xwing-32bit-zeroing.md) lands and armv7 measures again - the gate can't run without the armv7 tier. It isn't listed under `## Required`, because the [nightly-green](/quest/m0/nightly-green/README.md) epic already requires this quest.
+- until a `coverage` run on `main` that includes [kixel-ai/rind#PRNUM](https://github.com/kixel-ai/rind/pull/PRNUM) measures armv7 - the gate can't run without the armv7 tier. It isn't listed under `## Required`, because the [nightly-green](/quest/m0/nightly-green/README.md) epic already requires this quest.
 
 ## Related
 
