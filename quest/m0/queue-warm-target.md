@@ -2,7 +2,7 @@
 
 ## Goal
 
-Each merge group's `just ci` on the `rind-queue` runner reuses the compiled work of the groups before it instead of rebuilding from an empty `target/`, from a store whose size the host already bounds. The runner's writes per job fall measurably, and a group's result never depends on files a previous group left in the checkout.
+Each merge group's `just ci` on the `public` pool's runners reuses the compiled work of the groups before it instead of rebuilding from an empty `target/`, from a store whose size the host already bounds. The runner's writes per job fall measurably, and a group's result never depends on files a previous group left in the checkout.
 
 ## Plan
 
