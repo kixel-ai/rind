@@ -1365,10 +1365,10 @@ mod tests {
     }
 
     /// Checks ACVP's sigGen groups for the parameter set ACVP names `set`.
-    /// Each set is its own test in `acvp_sig_gen`, so nextest runs the sets
-    /// in parallel and bounds each apart: an s set signs for minutes in a
-    /// debug build.
-    fn sig_gen(set: &str) {
+    /// Each set is its own test in the `acvp_sig_gen` module, so nextest
+    /// runs the sets in parallel and bounds each apart: an s set signs for
+    /// minutes in a debug build.
+    fn acvp_sig_gen(set: &str) {
         fn check<P: Params>(group: &serde_json::Value, test: &serde_json::Value) {
             let key = KeyPair::<P>::from_secret_key(&test.hex("sk")).unwrap();
             assert_eq!(key.public_key(), test.hex("pk"));
@@ -1400,7 +1400,7 @@ mod tests {
             ($($name:ident: $set:literal,)*) => {$(
                 #[test]
                 fn $name() {
-                    super::sig_gen($set);
+                    super::acvp_sig_gen($set);
                 }
             )*};
         }
