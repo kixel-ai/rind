@@ -2225,9 +2225,9 @@ time, as on aarch64, and assumes `RunsSha3`, the entry guard alone.
 
 ML-KEM's polynomial arithmetic, against FIPS 203 as SymCrypt's Lean spec
 (`Rind/SymCrypt/MlKem.lean`, MIT) states it, and of rind's Rust the coding
-below it and, on aarch64 and on x86_64 with AVX2, the construction above it
-for ML-KEM-512, ML-KEM-768, and ML-KEM-1024: the matrix sampling, K-PKE, the
-key encapsulation, the decapsulation key parsing, and the API, with
+below it and, on aarch64 and on x86_64 with AVX2 or without, the construction
+above it for ML-KEM-512, ML-KEM-768, and ML-KEM-1024: the matrix sampling,
+K-PKE, the key encapsulation, the decapsulation key parsing, and the API, with
 ML-KEM-1024's eight-way matrix sampling on x86_64 with AVX-512 VBMI and VBMI2:
 
 - `NTT_get`, `NTTInv_get` (`Rind/MlKem.lean`): Algorithms 9 and 10 compute
@@ -2266,7 +2266,8 @@ on no axiom:
 
 `Rind/X86_64/MlKemGeneric.lean` proves that `low::generic::mlkem::compress`
 writes FIPS 203's `ByteEncode_D(Compress_D(f))` for `D = 4, 5, 10, 11` and
-coefficients in `[0, q)`. The x86_64 extraction covers the Rust shared by
+coefficients in `[0, q)`, and, as aarch64's below, that `mlkem_frombytes`
+writes each raw 12-bit field. The x86_64 extraction covers the Rust shared by
 x86_64 without AVX2, armv7, and the portable backend.
 
 On aarch64, where s2n-bignum has no routine for it, rind runs
@@ -2299,8 +2300,8 @@ and each axiom is about the AVX2 routine a wrapper calls: s2n-bignum's NTT,
 inverse NTT, mulcache, base multiplication for ranks 2, 3, and 4, reduction,
 12-bit packing and unpacking, and reordering, and mlkem-native's compression
 to 4, 5, 10, and 11 bits.
-The rejection sampler's dispatching wrapper is the exception: it stays opaque
-and quote-checked, and its axiom is about the wrapper under `HasAvx2`. The kernel checks rind's `Q_DATA` against s2n-bignum's
+The rejection sampler's axiom is about s2n-bignum's routine called with its
+table, which stays opaque. The kernel checks rind's `Q_DATA` against s2n-bignum's
 `qdata_full`, which `admin/prove` writes into `X86_64/MlKemTables`, and
 `admin/prove` checks the rejection table's text as on aarch64. Each routine
 takes its arrays as `MlkemPoly`, `MlkemMulCache`, or `QData`, whose types
@@ -2312,16 +2313,26 @@ packing and unpacking read and write it, which is FIPS 203's `ByteEncode_12`
 and `ByteDecode_12` because s2n-bignum's reordering is the same permutation
 (`avxUnorder_eq`).
 
-`Rind/X86_64/MlKemPortable.lean` proves the Rust Barrett and Montgomery
-reductions and multiplication by a bounded factor over FIPS 203's field.
-It proves that the two polynomial loops reduce every coefficient to
-`[0, q)` or convert it into Montgomery form, respectively, and that
-x86_64 dispatches to these loops when the AVX2 check returns no token.
-These are routine-level proofs for the x86_64 fallback.
+`Rind/X86_64/MlKemPortable*.lean` prove, on no axiom, the Rust port of
+mlkem-native's portable C arithmetic in `low::generic::mlkem_poly`, which
+x86_64 runs when the AVX2 check returns no token, as armv7 and the portable
+backend do, keeping FIPS 203's coefficient order: the Barrett and Montgomery
+reductions and scaled field multiplication over FIPS 203's field, the
+polynomial reduction and Montgomery conversion, `mlkem_ntt_spec` (FIPS 203's
+`NTT`, each coefficient within 22327 of 0, inside s2n-bignum's 23594, by a
+bound that grows each layer), `mlkem_intt_spec` (its `NTTInv` of coefficients
+times 2^-16), `mlkem_mulcache_compute_spec`, `mlkem_basemul_k2_spec`,
+`mlkem_basemul_k3_spec`, and `mlkem_basemul_k4_spec` (two, three, or four
+`MultiplyNTTs` summed, times 2^-16, through one loop whose `i32` sums of at
+most eight products stay below 2^30), `mlkem_tobytes_spec` (`ByteEncode_12`),
+and `mlkem_rej_uniform_vartime_spec`, which keeps the candidates s2n-bignum's
+routine keeps (`rejOut`). The loops are counted rather than zipped or
+chunked, which Aeneas's translation takes; they measured as fast.
 
 `Rind/<Arch>/MlKemLayout.lean` gives both targets' routines one set of names:
-`Simd`, what the CPU needs (`HasAvx2` on x86_64, nothing on aarch64); `lay`,
-where a coefficient in the NTT domain sits (`avx2Layout`, or FIPS 203's own
+`Simd`, what the CPU needs (on x86_64 that the AVX2 check returns, with AVX2
+or without, and nothing on aarch64); `lay`, where a coefficient in the NTT
+domain sits (`avx2Layout` on x86_64 with AVX2, and otherwise FIPS 203's own
 order); `NHolds` and its kin, the specs in that order; and a `poly_*_spec` per
 routine. So the construction's proofs above it are written once, in
 `Rind/X86_64/`, and `admin/prove` writes aarch64's copies, dropping the lines
@@ -2356,7 +2367,7 @@ axioms. `kpke_encrypt_spec` states the ciphertext from rind's side, and
 `decoded_new_spec` (`Rind/X86_64/MlKemSample.lean`): on both targets,
 `Decoded::new` of an encapsulation key decodes `t̂` and samples the
 transposed matrix as `DecodedHolds` states, so `kpke_encrypt_fips` holds of
-the key's bytes, on the same axioms and s2n-bignum's rejection sampling's,
+the key's bytes, on the same axioms and, with AVX2 or on aarch64, s2n-bignum's rejection sampling's,
 given that FIPS 203's `SampleNTT` finishes on each of the matrix's `k²` inputs
 (`Halts`), which no proof shows for every input. `sample_ntt_spec`
 covers `sample_ntt` for every rank: on x86_64 a rank-4 matrix runs the
@@ -2388,14 +2399,15 @@ models and `Rind/X86_64/FunsExternal.lean`'s hand models of its load and
 stores, then hands back each tail's state, from which `tail_case` fills the
 rest. Without the CPU features it falls back to four at a time, over
 s2n-bignum's AVX2 rejection sampling, whose HOL Light theorem
-`Rind/X86_64/MlKemRoutines.lean` restates, and `samples8x_any`
+`Rind/X86_64/MlKemRoutines.lean` restates, or without AVX2 the proved
+portable Rust sampler, and `samples8x_any`
 (`Rind/X86_64/MlKemSample.lean`) composes the two.
 
 `kpke_keygen_fips` (`Rind/X86_64/MlKemKeygen.lean`): on both targets,
 `DecapKey::kpke_keygen` is FIPS 203's `K-PKE.KeyGen` (Algorithm 13) for
 each parameter set, and the encapsulation key it returns holds its bytes,
 their hash, and the decoded form `kpke_encrypt_fips` takes (`EkHolds`), on
-the routines' and SHA-3's axioms and s2n-bignum's rejection sampling's, given
+the routines' and SHA-3's axioms and, with AVX2 or on aarch64, s2n-bignum's rejection sampling's, given
 `Halts` for the matrix's inputs. `mul_add_spec` and `transpose_spec` state
 `Coeffs::mul_add` and `Coeffs::transpose`, and `keygen_eq` unrolls the spec's
 loops to the same terms. On x86_64 it covers both of `kpke_keygen`'s bodies
@@ -2450,7 +2462,7 @@ quote and that no translated function calls a `Params` method.
 proves the API over it on both targets, for each set's impl (`params ps`):
 `DecapsulationKey::from_seed`, `generate`, and `new` return a key that holds
 the decapsulation key it encodes (`KeyHolds`), and `decapsulate` is
-`ML-KEM.Decaps` on it (`decapsulate_fips`), with AVX2 on x86_64 (`Simd`). Key
+`ML-KEM.Decaps` on it (`decapsulate_fips`), where x86_64's AVX2 check returns (`Simd`). Key
 generation also assumes pyca/verified-garbage's does not run
 (`NoVgKeyPairFor`: outside ML-KEM-768, or where `NoVgKeyPair`, whose check
 each target's `MlKemLayout` names, holds), as it does on x86_64 with AVX-512
@@ -3263,7 +3275,9 @@ axioms each theorem rests on: none beyond Lean's own.
 Every other operation the portable backend runs has no proof yet, and
 these quests prove its code, whose proofs then run on this translation:
 
-- ML-KEM: [the portable arithmetic](/quest/m4/verified/mlkem-portable.md);
+- ML-KEM: the construction over the arithmetic, which `Rind/X86_64/MlKemPortable*.lean`
+  prove on x86_64's translation. [ARMv7's ML-KEM-768](/quest/m5/verified-armv7/mlkem768.md)
+  composes it for armv7, and no quest yet composes it for the portable backend;
 - ChaCha20-Poly1305:
   [Graviola's Poly1305 and the separate-pass glue](/quest/m5/verified/chacha20-poly1305-portable.md).
   On x86_64 the glue is `Rind/X86_64/ChaCha20Poly1305Separate.lean`: ChaCha20

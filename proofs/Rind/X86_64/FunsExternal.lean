@@ -1345,13 +1345,11 @@ opaque low.posint.PosInt.mod_exp_pair_rsaz {N : Std.Usize}
 /-! ML-KEM's polynomial routines, which the translated wrappers in
 `low::x86_64::mlkem` call after checking the CPU: with AVX2, s2n-bignum's
 routines, whose contracts `Rind.X86_64.MlKemRoutines` states, the NTTs and
-mulcache taking the wrappers' `Q_DATA`, and mlkem-native's AVX2 compression,
-behind wrappers that pass their tables themselves; without it,
-`low::generic::mlkem_poly`, a port of mlkem-native's portable C, and for
-12-bit unpacking and compression `low::generic::mlkem`'s Rust, whose
-unpacking `Rind/Aarch64/MlKemGeneric.lean` proves on aarch64; its
-reordering is a no-op in natural order. `Rind.X86_64.MlKemPortable` proves
-the x86_64 fallback's reduction and Montgomery conversion wrappers. -/
+mulcache taking the wrappers' `Q_DATA` and the rejection sampler the opaque
+table below, and mlkem-native's AVX2 compression, behind wrappers that pass
+their tables themselves. Without AVX2 they call `low::generic::mlkem_poly` and
+`low::generic::mlkem`, which the translation holds and
+`Rind.X86_64.MlKemPortable` proves. -/
 
 opaque low.x86_64.mlkem_ntt.mlkem_ntt
   : low.generic.mlkem.MlkemPoly → low.x86_64.mlkem.QData → Result low.generic.mlkem.MlkemPoly
@@ -1402,51 +1400,13 @@ opaque low.x86_64.mlkem_compress.mlkem_compress_d10
 opaque low.x86_64.mlkem_compress.mlkem_compress_d11
   : Array Std.U8 352#usize → low.generic.mlkem.MlkemPoly → Result (Array Std.U8 352#usize)
 
-opaque low.generic.mlkem_poly.mlkem_ntt
-  : low.generic.mlkem.MlkemPoly → Result low.generic.mlkem.MlkemPoly
+/-- ML-KEM's rejection sampler's table, too long a literal for Lean to
+elaborate: `admin/prove` checks its text is s2n-bignum's. -/
+opaque low.x86_64.mlkem.MLKEM_REJ_UNIFORM_TABLE : Result (Array I8 4096#usize)
 
-opaque low.generic.mlkem_poly.mlkem_intt
-  : low.generic.mlkem.MlkemPoly → Result low.generic.mlkem.MlkemPoly
-
-opaque low.generic.mlkem_poly.mlkem_mulcache_compute
-  : low.generic.mlkem.MlkemMulCache → low.generic.mlkem.MlkemPoly → Result low.generic.mlkem.MlkemMulCache
-
-opaque low.generic.mlkem_poly.mlkem_basemul_k2
-  : low.generic.mlkem.MlkemPoly → Array low.generic.mlkem.MlkemPoly 2#usize →
-    Array low.generic.mlkem.MlkemPoly 2#usize → Array low.generic.mlkem.MlkemMulCache 2#usize → Result low.generic.mlkem.MlkemPoly
-
-opaque low.generic.mlkem_poly.mlkem_basemul_k3
-  : low.generic.mlkem.MlkemPoly → Array low.generic.mlkem.MlkemPoly 3#usize →
-    Array low.generic.mlkem.MlkemPoly 3#usize → Array low.generic.mlkem.MlkemMulCache 3#usize → Result low.generic.mlkem.MlkemPoly
-
-opaque low.generic.mlkem_poly.mlkem_basemul_k4
-  : low.generic.mlkem.MlkemPoly → Array low.generic.mlkem.MlkemPoly 4#usize →
-    Array low.generic.mlkem.MlkemPoly 4#usize → Array low.generic.mlkem.MlkemMulCache 4#usize → Result low.generic.mlkem.MlkemPoly
-
-opaque low.generic.mlkem_poly.mlkem_tobytes
-  : Array Std.U8 384#usize → low.generic.mlkem.MlkemPoly → Result (Array Std.U8 384#usize)
-
-/-- The rejection sampler's wrapper, whose 4096-byte table is too long a
-literal for Lean to elaborate, so the translation leaves it opaque.
-`admin/prove` checks the table is s2n-bignum's, and that the wrapper is this
-one, which passes it with AVX2:
-
-```rust
-pub(crate) fn mlkem_rej_uniform_vartime(r: &mut MlkemPoly, input: &[u8]) -> u64 {
-    match HaveAvx2::check() {
-        Some(_) => super::mlkem_rej_uniform_vartime::mlkem_rej_uniform_vartime(
-            r,
-            input,
-            &MLKEM_REJ_UNIFORM_TABLE,
-        ),
-        None => portable::mlkem_rej_uniform_vartime(r, input),
-    }
-}
-
-```
--/
-opaque low.x86_64.mlkem.mlkem_rej_uniform_vartime
-  : low.generic.mlkem.MlkemPoly → Slice Std.U8 → Result (Std.U64 × low.generic.mlkem.MlkemPoly)
+opaque low.x86_64.mlkem_rej_uniform_vartime.mlkem_rej_uniform_vartime
+  : low.generic.mlkem.MlkemPoly → Slice Std.U8 → Array I8 4096#usize →
+    Result (Std.U64 × low.generic.mlkem.MlkemPoly)
 
 /-- Whether ML-KEM-768's key generation interleaves its matrix sampling with
 its noise and public-key hash, a check of the CPU that reads no input,
