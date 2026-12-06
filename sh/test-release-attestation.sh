@@ -33,7 +33,7 @@ export GITHUB_REF=refs/heads/main GITHUB_WORKFLOW_REF=fixture/repo/.github/workf
 export GITHUB_REPOSITORY_ID=11 GITHUB_REPOSITORY_OWNER_ID=21 GITHUB_EVENT_NAME=workflow_dispatch
 export GITHUB_RUN_ID=100 GITHUB_RUN_ATTEMPT=2 RUNNER_ENVIRONMENT=github-hosted
 export RUNNER_TEMP="$FIXTURE/run" GITHUB_OUTPUT="$FIXTURE/output"
-export CRATE_SUBJECTS="$RUNNER_TEMP/release-crates"
+export CRATE_SUBJECTS="$RUNNER_TEMP/release-crates" CRATE_INDEX_DELAY=0
 
 archive() {
     local name=$1 dirty=$2 digest
@@ -141,10 +141,17 @@ set -euo pipefail
 [[ "${GITHUB_TOKEN:-synthetic-app}" == synthetic-app && ! -v GH_TOKEN && ! -v ACTIONS_RUNTIME_TOKEN ]]
 case "${*: -1}" in
     https://index.crates.io/*)
-        cat "$FIXTURE/registry/$(basename "${!#}")"
+        [[ " $* " == *" --max-time "* ]]
+        entry="$FIXTURE/registry/$(basename "${!#}")"
+        # An index that lags the upload serves no entry for its first polls.
+        if [[ -s "$entry.lag" ]]; then
+            lag=$(<"$entry.lag")
+            if ((lag > 0)); then echo $((lag - 1)) >"$entry.lag"; exit 22; fi
+        fi
+        cat "$entry"
         ;;
     https://static.crates.io/crates/*)
-        [[ "${*: -3:1}" == --output ]]
+        [[ "${*: -3:1}" == --output && " $* " == *" --max-time "* ]]
         cp "$FIXTURE/registry/$(basename "${!#}")" "${*: -2:1}"
         ;;
     *) exit 2 ;;
@@ -251,6 +258,15 @@ ATTEMPT=mixed simulate_release >mixed.log 2>&1 || status=$?
 [[ "$(cat signer-input)" == "$CRATE_SUBJECTS/clean-1.0.0.crate" ]]
 grep -qx completed=true "$GITHUB_OUTPUT"
 grep -Fq 'lack verified attestation subjects' mixed.log
+
+# Cargo can exit 0 before the index shows the upload. The publisher polls
+# the index for a bounded time instead of leaving the crate unattested.
+rm -r -- "$RUNNER_TEMP"
+rm -f -- signer-input
+echo 2 >registry/clean.lag
+ATTEMPT=clean simulate_release
+[[ "$(cat registry/clean.lag)" == 0 && "$(cat signer-input)" == "$CRATE_SUBJECTS/clean-1.0.0.crate" ]]
+rm registry/clean.lag
 
 rm -r -- "$RUNNER_TEMP"
 status=0

@@ -27,11 +27,25 @@ package="$name-$version"
 mkdir -p "$directory"
 pending=$(mktemp "$directory/.download.XXXXXX")
 trap 'rm -f -- "$pending"' EXIT
-if ! expected=$(curl --disable --proto '=https' --fail --silent --show-error \
-        --header 'Cache-Control: no-cache' "https://index.crates.io/$index" |
-    jq -ers --arg name "$name" --arg version "$version" '
-        map(select(.name == $name and .vers == $version)) |
-        if length == 1 then .[0].cksum | select(test("^[0-9a-f]{64}$")) else empty end'); then
+# Cargo stops waiting for the index after publish.timeout yet still exits 0,
+# so poll it for a bounded time before reporting a missing checksum. Every
+# request is bounded, so a stalled registry fails this crate loudly rather
+# than holding release-plz until the job times out.
+attempts=${CRATE_INDEX_ATTEMPTS:-30}
+delay=${CRATE_INDEX_DELAY:-10}
+expected=''
+for ((attempt = 1; attempt <= attempts; attempt++)); do
+    if expected=$(curl --disable --proto '=https' --fail --silent --show-error --max-time 30 \
+            --header 'Cache-Control: no-cache' "https://index.crates.io/$index" |
+        jq -ers --arg name "$name" --arg version "$version" '
+            map(select(.name == $name and .vers == $version)) |
+            if length == 1 then .[0].cksum | select(test("^[0-9a-f]{64}$")) else empty end'); then
+        break
+    fi
+    expected=''
+    if ((attempt < attempts)); then sleep "$delay"; fi
+done
+if [[ -z "$expected" ]]; then
     echo "error: crates.io index has no usable checksum for $selection" >&2
     exit 1
 fi
@@ -40,7 +54,7 @@ if [[ -n "$publisher" && "$expected" != "$publisher" ]]; then
     exit 1
 fi
 
-curl --disable --proto '=https' --fail --silent --show-error \
+curl --disable --proto '=https' --fail --silent --show-error --max-time 300 \
     --output "$pending" "https://static.crates.io/crates/$name/$package.crate"
 actual=$(sha256sum <"$pending")
 if [[ "${actual%% *}" != "$expected" ]]; then
