@@ -2517,14 +2517,21 @@ extract_der() {
 # `crate::low` does. Aeneas then wraps a renamed binder list differently, so
 # `argon2_canonical` joins each `def`'s header up to its `:=`, where Lean's
 # layout means nothing, and the translations must agree byte for byte after
-# that, every body's layout included.
+# that, every body's layout included. A header that never reaches its `:=`
+# fails rather than dropping the rest of the file from the comparison.
 argon2_canonical() {
     awk 'h || /^def / {
             h = 1; buf = buf " " $0
             if (index($0, ":=")) { gsub(/[[:space:]]+/, " ", buf); print buf; buf = ""; h = 0 }
             next
         }
-        { print }' "$1"
+        { print }
+        END {
+            if (h) {
+                print "admin/prove: " FILENAME " has a def header with no :=" > "/dev/stderr"
+                exit 1
+            }
+        }' "$1"
 }
 extract_argon2() {
     local arch dest file
@@ -2556,8 +2563,12 @@ extract_argon2() {
         done
     done
     for file in Types Funs; do
-        diff -u <(argon2_canonical "$out/argon2-x86_64-$file.lean") \
-            <(argon2_canonical "$out/argon2-aarch64-$file.lean")
+        # Into files first, since `set -e` ignores a process substitution's
+        # failure and two empty outputs would compare equal.
+        for arch in x86_64 aarch64; do
+            argon2_canonical "$out/argon2-$arch-$file.lean" >"$out/argon2-$arch-$file.canonical"
+        done
+        diff -u "$out/argon2-x86_64-$file.canonical" "$out/argon2-aarch64-$file.canonical"
         cp "$out/argon2-x86_64-$file.lean" "proofs/Rind/Argon2/$file.lean"
     done
 }
