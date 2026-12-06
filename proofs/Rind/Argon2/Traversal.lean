@@ -1,5 +1,7 @@
+module
 -- SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
-import Rind.Argon2.Caller
+public import Rind.Argon2.Caller
+@[expose] public section
 open Aeneas Aeneas.Std Result
 
 namespace Rind.Argon2

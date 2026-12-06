@@ -1,5 +1,7 @@
+module
 -- SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
-import Rind.Argon2.Traversal
+public import Rind.Argon2.Traversal
+@[expose] public section
 
 /-! The Argon2id index, prefix, and traversal theorems use only Lean's standard axioms. -/
 

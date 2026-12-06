@@ -1,5 +1,7 @@
+module
 -- SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
-import Rind.Argon2.Spec
+public import Rind.Argon2.Spec
+@[expose] public section
 
 /-!
 # Argon2 initialized prefixes

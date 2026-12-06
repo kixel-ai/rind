@@ -1,5 +1,5 @@
--- SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 module
+-- SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 public import Aeneas
 public import Rind.Argon2.Types
 @[expose] public section

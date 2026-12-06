@@ -873,7 +873,11 @@ vg() {
     admin/import-vg-models --check "$upstream"
     admin/vg-binding "$upstream"
     admin/test-vg-binding "$upstream"
-    (cd proofs/verified-garbage && lake build vg-cosim)
+    # `lake build` alone builds only the default target (vg-cosim). `AvxIfma`
+    # holds the proofs that rind's AVX-IFMA re-encoding of VG's X25519 meets
+    # VG's contract from VG's theorem, which `AvxIfma.Axioms` pins to Lean's
+    # standard axioms.
+    (cd proofs/verified-garbage && lake build vg-cosim vg-print AvxIfma)
     local vgprint=proofs/verified-garbage/.lake/build/bin/vg-print
     if [[ ! -x $vgprint ]]; then
         echo "admin/prove: lake build did not produce $vgprint" >&2
@@ -884,6 +888,13 @@ vg() {
     # print that `Prog` as it does, which it does not check).
     "$vgprint" "$arch" >"$dir/progs.txt"
     local progs=(--progs "$dir/progs.txt")
+    # And of the code rind runs with AVX-IFMA, which `admin/vg-bytes` checks
+    # `rind/src/low/x86_64/avx_ifma/` against, and whose VEX `vpmadd52luq`
+    # and `vpmadd52huq` the cosimulation runs.
+    if [[ $arch == x86_64 ]]; then
+        "$vgprint" x86_64-vex >"$dir/vex.txt"
+        progs+=(--vex-progs "$dir/vex.txt")
+    fi
     hold scratch
     build_asm "$arch"
     rind_index "$arch" >/dev/null
@@ -2260,8 +2271,9 @@ to_lean() {
 # its `aead::Key` cipher impl down to the bitsliced AES and integer GHASH a
 # CPU with neither NEON nor the crypto extension runs and the wrappers around
 # aws-lc's crypto-extension AES and GHASH routines, which
-# `Rind/Armv7/AesHw.lean` and `GhashV8.lean` state, and ChaCha20-Poly1305
-# from its cipher impl through `low::generic::chacha20poly1305` to the same
+# `Rind/Armv7/AesHw.lean` and `GhashV8.lean` state, and ChaCha20-Poly1305,
+# from its cipher impl, and XChaCha20-Poly1305, from `mid::xchacha20poly1305`
+# and HACL*'s HChaCha20, through `low::generic::chacha20poly1305` to the same
 # ChaCha20 wrappers, the NEON Poly1305 wrappers around the assembly calls
 # `Rind/Armv7/Poly1305Mac.lean` takes as contracts, and rind's copy of HACL*'s
 # streaming Poly1305 in `low::portable::mac_poly1305`; the agreement API,
@@ -2303,6 +2315,9 @@ extract_armv7() {
         --start-from crate::mid::aes_gcm::AesGcm::decrypt_any \
         --start-from '{impl crate::aead::Cipher for crate::mid::aes_gcm::AesGcm}' \
         --start-from '{impl crate::aead::Cipher for crate::mid::chacha20poly1305::ChaCha20Poly1305}' \
+        --start-from crate::mid::xchacha20poly1305::XChaCha20Poly1305::new \
+        --start-from crate::mid::xchacha20poly1305::XChaCha20Poly1305::encrypt \
+        --start-from crate::mid::xchacha20poly1305::XChaCha20Poly1305::decrypt \
         --start-from crate::aead::Key \
         --start-from crate::aead::AlgorithmId \
         --opaque crate::aead::Algorithm \
@@ -3011,8 +3026,10 @@ vg_hmac_none() {
     sed -e "s/X86_64/$dir/g; s/x86_64/${dir,,}/g" \
         proofs/Rind/X86_64/HmacDispatch.lean >"proofs/Rind/$dir/HmacDispatch.lean"
     cat >"proofs/Rind/$dir/VgHmac.lean" <<LEAN
-import Rind.$dir.Hmac
-import Rind.$dir.Sha512
+module
+public import Rind.$dir.Hmac
+public import Rind.$dir.Sha512
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 
 /-!
@@ -3118,12 +3135,12 @@ if ! grep -qF '(h : RunsAesGcm alg)' proofs/Rind/Aarch64/GcmKey.lean ||
 fi
 # So does `HkdfAead`, whose AES-GCM proofs are over aarch64's `AesGcmAead`.
 sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g
-    s/^import Rind\.Aarch64\.AesGcmApi$/import Rind.Aarch64.AesGcmAead/
+    s/^public import Rind\.Aarch64\.AesGcmApi$/public import Rind.Aarch64.AesGcmAead/
     s/(h : RunsAesGcm)/(h : RunsAesGcm alg)/
     s/(rind\.aarch64\.aes_gcm_new h alg /(rind.aarch64.aes_gcm_new alg h /' \
     proofs/Rind/X86_64/HkdfAead.lean >proofs/Rind/Aarch64/HkdfAead.lean
 if [[ $(grep -cF '(h : RunsAesGcm alg)' proofs/Rind/Aarch64/HkdfAead.lean) != 2 ]] ||
-    ! grep -qx 'import Rind.Aarch64.AesGcmAead' proofs/Rind/Aarch64/HkdfAead.lean ||
+    ! grep -qx 'public import Rind.Aarch64.AesGcmAead' proofs/Rind/Aarch64/HkdfAead.lean ||
     ! grep -qF '(rind.aarch64.aes_gcm_new alg h ' proofs/Rind/Aarch64/HkdfAead.lean; then
     echo "admin/prove: proofs/Rind/X86_64/HkdfAead.lean no longer has the lines aarch64's copy rewrites" >&2
     exit 1
@@ -3166,7 +3183,7 @@ done
 # `Rind/Armv7/Sha512Entry.lean`'s block-function contract, as the portable
 # backend's is.
 for file in QuicDispatch Dispatch P256Dispatch P384Dispatch ChaCha20 CtEqual X25519Bytes X25519 Blockwise DigestAlgorithm \
-    Sha512Context AeadDispatch AesGcmApi GcmKey; do
+    Sha512Context AeadDispatch AeadVec AesGcmApi GcmKey; do
     sed 's/X86_64/Armv7/g; s/x86_64/armv7/g; s/low\.armv7\.cpu/low.arm.cpu/g; s/Rind\.Armv7\.S2nBignum/Rind.Armv7.Curve25519/; s/low\.armv7\.curve25519_ifma\.Curve25519Ifma/low.arm.cpu.HaveNeon/g; s/CurveIfmaLadder/NeonCheck/g; s/CurveIfma/NeonCheck/g; s/Rind\.Armv7\.AwsLc/Rind.Armv7.Sha512Entry/' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Armv7/$file.lean"
 done
@@ -3179,25 +3196,21 @@ sed '/^-- BEGIN other digests$/,/^-- END other digests$/d; s/^  -- armv7: /  /; 
 # armv7 proves no X-Wing, and its translation does not reach X-Wing's X25519
 # key wrappers, so its X25519 copy leaves out their theorems.
 sed -i '/-- BEGIN xwing/,/-- END xwing/d' proofs/Rind/Armv7/X25519.lean
-# armv7's AEAD model leaves out `RandomizedNonceKey`, whose XChaCha20-Poly1305
-# its translation does not reach. Its AES-GCM API and custom-IV key are over
-# `Rind.Armv7.AesGcm`, which proves under x86_64's names what x86_64's
-# `AesGcmAead` and `AesGcmAny` do.
-sed -i '/-- BEGIN xchacha/,/-- END xchacha/d' proofs/Rind/Armv7/AeadDispatch.lean
-# The Vec model does not account for 32-bit Vec capacity overflow. Keep the
+# armv7's AES-GCM API and custom-IV key are over `Rind.Armv7.AesGcm`, which
+# proves under x86_64's names what x86_64's `AesGcmAead` and `AesGcmAny` do.
+# The Vec model does not account for 32-bit Vec capacity overflow, which
+# AES-GCM's `Vec` theorem's `Usize.max` premise does not rule out. Keep the
 # generic seal theorem, which assumes the buffer's extend succeeds.
-sed -i 's/^import Rind\.Armv7\.AesGcmAead$/import Rind.Armv7.AesGcm/
-    s/^import Rind\.Armv7\.AeadVec$/import Rind.Armv7.AeadDispatch/
+# `Rind/Armv7/XChaCha20Poly1305.lean` takes the model with a premise that does.
+sed -i 's/^public import Rind\.Armv7\.AesGcmAead$/public import Rind.Armv7.AesGcm/
+    s/^public import Rind\.Armv7\.AeadVec$/public import Rind.Armv7.AeadDispatch/
     /-- BEGIN vec seal/,/-- END vec seal/d' proofs/Rind/Armv7/AesGcmApi.lean
-# Remove an old generated copy because Lake builds every Rind module.
-rm -f proofs/Rind/Armv7/AeadVec.lean
-sed -i 's/^import Rind\.Armv7\.AesGcmAny$/import Rind.Armv7.AesGcmApi/' proofs/Rind/Armv7/GcmKey.lean
-if grep -q 'xchacha' proofs/Rind/Armv7/AeadDispatch.lean ||
-    grep -q 'aes_gcm_seal_append_tag_vec' proofs/Rind/Armv7/AesGcmApi.lean ||
-    ! grep -qx 'import Rind.Armv7.AesGcm' proofs/Rind/Armv7/AesGcmApi.lean ||
-    ! grep -qx 'import Rind.Armv7.AeadDispatch' proofs/Rind/Armv7/AesGcmApi.lean ||
-    ! grep -qx 'import Rind.Armv7.AesGcmApi' proofs/Rind/Armv7/GcmKey.lean; then
-    echo "admin/prove: proofs/Rind/X86_64/{AeadDispatch,AesGcmApi,GcmKey}.lean no longer have the lines armv7's copies rewrite" >&2
+sed -i 's/^public import Rind\.Armv7\.AesGcmAny$/public import Rind.Armv7.AesGcmApi/' proofs/Rind/Armv7/GcmKey.lean
+if grep -q 'aes_gcm_seal_append_tag_vec' proofs/Rind/Armv7/AesGcmApi.lean ||
+    ! grep -qx 'public import Rind.Armv7.AesGcm' proofs/Rind/Armv7/AesGcmApi.lean ||
+    ! grep -qx 'public import Rind.Armv7.AeadDispatch' proofs/Rind/Armv7/AesGcmApi.lean ||
+    ! grep -qx 'public import Rind.Armv7.AesGcmApi' proofs/Rind/Armv7/GcmKey.lean; then
+    echo "admin/prove: proofs/Rind/X86_64/{AesGcmApi,GcmKey}.lean no longer have the lines armv7's copies rewrite" >&2
     exit 1
 fi
 
@@ -3218,8 +3231,10 @@ hol_list() {
 # sources, so that no hand copy of them is trusted:
 # `proofs/Rind/Aarch64/MlKemRoutines.lean` checks rind's against them.
 {
+    echo "module"
     echo "-- Written by admin/prove from thirdparty/s2n-bignum/arm/proofs: the tables"
     echo "-- s2n-bignum's ML-KEM theorems assume. Do not edit."
+    echo "@[expose] public section"
     echo "namespace rind.aarch64.MlKemTables"
     for row in \
         "mlkem_ntt ntt_zetas_layer01234 nttZetasLayer01234 Int" \
@@ -3237,8 +3252,10 @@ hol_list() {
 # The tables s2n-bignum's aarch64 ML-DSA theorems assume, likewise:
 # `proofs/Rind/Aarch64/MlDsaRoutines.lean` checks rind's against them.
 {
+    echo "module"
     echo "-- Written by admin/prove from thirdparty/s2n-bignum: the tables s2n-bignum's"
     echo "-- aarch64 ML-DSA theorems assume. Do not edit."
+    echo "@[expose] public section"
     echo "namespace rind.aarch64.MlDsaTables"
     for row in \
         "arm/proofs/mldsa_ntt ntt_zetas_layer012345 nttZetasLayer012345 Int" \
@@ -3263,8 +3280,10 @@ if [[ $(hol_list thirdparty/s2n-bignum/x86/proofs/mldsa_ntt.ml mldsa_complete_qd
     exit 1
 fi
 {
+    echo "module"
     echo "-- Written by admin/prove from thirdparty/s2n-bignum: the tables s2n-bignum's"
     echo "-- AVX2 ML-DSA theorems assume. Do not edit."
+    echo "@[expose] public section"
     echo "namespace rind.x86_64.MlDsaTables"
     for row in \
         "x86/proofs/mldsa_ntt mldsa_complete_qdata completeQdata Int" \
@@ -3279,8 +3298,10 @@ fi
 # The constants x86_64's AVX2 NTTs and mulcache assume, which
 # `proofs/Rind/X86_64/MlKemRoutines.lean` checks rind's `Q_DATA` against.
 {
+    echo "module"
     echo "-- Written by admin/prove from thirdparty/s2n-bignum/x86/proofs: the table"
     echo "-- s2n-bignum's AVX2 ML-KEM theorems assume. Do not edit."
+    echo "@[expose] public section"
     echo "namespace rind.x86_64.MlKemTables"
     echo "/-- \`qdata_full\`, from \`x86/proofs/mlkem_ntt.ml\`. -/"
     echo "def qdataFull : List Int := [$(hol_list thirdparty/s2n-bignum/x86/proofs/mlkem_ntt.ml qdata_full)]"
