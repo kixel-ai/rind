@@ -330,7 +330,18 @@ imported or generated from any parameters on each curve, signatures and
 verifications with any digest name, parameters, and buffer size, and
 exchanges with a peer of any bytes. The provider takes the compressed and hybrid points
 OpenSSL does, which rind's one-shot `agree` refuses, so only uncompressed
-peers must be refused alike.
+peers must be refused alike. The same target drives each ML-KEM and ML-DSA
+parameter set's key management, KEM, and signature tables: keys imported
+from any parameters, and from seed, expanded, and public forms that agree,
+disagree, or are edited, which must hold the forms' key or fail each use;
+generation from a `seed`; encapsulation with `ikme` at lengths around 32,
+given as the operation begins or later, repeated, and consumed once;
+decapsulation of any bytes; and signing and verification whole, as
+`EVP_DigestSign` does, and in pieces, on duplicated contexts, with
+`context-string` at lengths around 255 and the parameters rind refuses
+(`deterministic`, `test-entropy`, `mu`, `message-encoding`). Each output is
+checked with rind's `kem` and `ml_dsa` API, and an expanded ML-DSA key comes
+from RustCrypto's `ml-dsa`.
 
 rind-openssl's integration tests (`tests/ec.rs`) run the provider under
 OpenSSL itself, differentially against the default provider on each curve,
