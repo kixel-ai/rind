@@ -28,6 +28,11 @@ coefficients both read:
 
 A VG polynomial is a `Vector (Fin 3329) 256` and SymCrypt's a
 `Vector (ZMod 3329) 256`, the same type, whose arithmetic is the same.
+
+At ML-KEM-768 it composes them into the algorithms: where VG's K-PKE and
+internal algorithms finish, they compute SymCrypt's `K_PKE.KeyGen`,
+`K_PKE.Encrypt`, `K_PKE.Decrypt`, `KeyGen_internal`, `Encaps_internal`, and
+`Decaps_internal` (`kpkeKeyGen_eq` through `decapsInternal_eq`).
 -/
 
 namespace rind.spec.vgMlKem
@@ -988,5 +993,138 @@ theorem kpkeEncrypt_eq (iters : ℕ) (ek : 𝔹 (384 * k .ML_KEM_768 + 32)) (m r
   simp only [Nat.reduceEqDiff, ↓reduceIte, mat, cbd, Nat.reduceAdd, append_eq]
   simp only [Nat.cast_ofNat, Nat.cast_zero, Nat.cast_one, zero_add, BitVec.reduceAdd]
   rfl
+
+/-- A ciphertext at ML-KEM-768. -/
+abbrev Ct768 := 𝔹 (32 * (dᵤ .ML_KEM_768 * k .ML_KEM_768 + dᵥ .ML_KEM_768))
+
+theorem uEntry_768 (c : Ct768) (i : ℕ) (hi : i < 3) :
+    VG.Spec.MlKem.decodeDecompress 10 (((c.toList.take (32 * 10 * 3)).drop (32 * 10 * i)).take (32 * 10)) =
+      vg (PolyVector.Decompress (k := k .ML_KEM_768) (dᵤ .ML_KEM_768)
+        (PolyVector.ByteDecode (k := k .ML_KEM_768) (dᵤ .ML_KEM_768)
+          (slice c 0 (32 * dᵤ .ML_KEM_768 * k .ML_KEM_768) (by decide))))[i] := by
+  have hL : ((c.toList.take (32 * 10 * 3)).drop (32 * 10 * i)).take (32 * 10) =
+      (slice (slice c 0 (32 * dᵤ .ML_KEM_768 * k .ML_KEM_768) (by decide)) (32 * 10 * i) (32 * 10) (by
+        show 32 * 10 * i + 32 * 10 ≤ 32 * 10 * 3; omega)).toList := by
+    rw [slice_toList, slice_toList, List.drop_zero]
+  rw [hL, decodeDecompress_eq 10 (by omega)]
+  simp only [PolyVector.Decompress, PolyVector.ByteDecode, Vector.getElem_map, Vector.getElem_ofFn]
+  rfl
+
+theorem vEntry_768 (c : Ct768) :
+    VG.Spec.MlKem.decodeDecompress 4 ((c.toList.drop (32 * 10 * 3)).take (32 * 4)) =
+      vg (Polynomial.Decompress (dᵥ .ML_KEM_768)
+        (ByteDecode (slice c (32 * dᵤ .ML_KEM_768 * k .ML_KEM_768) (32 * dᵥ .ML_KEM_768) (by decide)))) := by
+  have hL : (c.toList.drop (32 * 10 * 3)).take (32 * 4) =
+      (slice c (32 * dᵤ .ML_KEM_768 * k .ML_KEM_768) (32 * dᵥ .ML_KEM_768) (by decide)).toList := by
+    rw [slice_toList]
+  rw [hL]
+  exact decodeDecompress_eq 4 (by omega) _
+
+theorem sEntry_768 (dk : 𝔹 (384 * k .ML_KEM_768)) (i : ℕ) (hi : i < 3) :
+    VG.Spec.MlKem.decode12 ((dk.toList.drop (384 * i)).take 384) =
+      vg (PolyVector.ByteDecode (k := k .ML_KEM_768) 12 (dk.cast (by decide)))[i] := by
+  have hL : (dk.toList.drop (384 * i)).take 384 =
+      (slice (dk.cast (by decide) : 𝔹 (32 * 12 * k .ML_KEM_768)) (32 * 12 * i) (32 * 12) (by
+        show 32 * 12 * i + 32 * 12 ≤ 32 * 12 * 3; omega)).toList := by
+    rw [slice_toList, cast_toList]
+  rw [hL, decode12_eq]
+  simp only [PolyVector.ByteDecode, Vector.getElem_ofFn]
+  rfl
+
+/-- `K-PKE.Decrypt` at ML-KEM-768. -/
+theorem kpkeDecrypt_eq (dk : 𝔹 (384 * k .ML_KEM_768)) (c : Ct768) :
+    VG.Spec.MlKem.kpkeDecrypt VG.Spec.MlKem.mlKem768 dk.toList c.toList =
+      (K_PKE.Decrypt .ML_KEM_768 dk c).toList := by
+  unfold VG.Spec.MlKem.kpkeDecrypt VG.Spec.MlKem.decodeVec
+  simp only [VG.Spec.MlKem.mlKem768]
+  rw [show List.range 3 = [0, 1, 2] from rfl]
+  simp only [List.map_cons, List.map_nil]
+  rw [uEntry_768 c 0 (by omega), uEntry_768 c 1 (by omega), uEntry_768 c 2 (by omega), vEntry_768 c,
+    sEntry_768 dk 0 (by omega), sEntry_768 dk 1 (by omega), sEntry_768 dk 2 (by omega)]
+  simp only [List.map_cons, List.map_nil, ntt_vg, dot_768, nttInv_vg, sub_vg, compressEncode_vg 1 (by omega)]
+  unfold K_PKE.Decrypt
+  simp only [cast_toList, innerProductNTT_768]
+  simp (disch := decide) only [ntt_getElem]
+
+/-- `ML-KEM.KeyGen_internal` at ML-KEM-768. -/
+theorem keyGenInternal_eq (iters : ℕ) (d z : 𝔹 32) (ek dk : List Byte)
+    (h : VG.Spec.MlKem.keyGenInternal VG.Spec.MlKem.mlKem768 iters d.toList z.toList = some (ek, dk)) :
+    (KeyGen_internal .ML_KEM_768 d z).1.toList = ek ∧ (KeyGen_internal .ML_KEM_768 d z).2.toList = dk := by
+  unfold VG.Spec.MlKem.keyGenInternal at h
+  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq,
+    Prod.mk.injEq] at h
+  obtain ⟨⟨ekP, dkP⟩, hk, h⟩ := h
+  simp only [Option.some.injEq, Prod.mk.injEq] at h
+  obtain ⟨rfl, rfl⟩ := h
+  obtain ⟨h1, h2⟩ := kpkeKeyGen_eq iters d ekP dkP hk
+  subst h1 h2
+  unfold KeyGen_internal
+  simp only [cast_toList, append_toList, H_eq]
+  and_intros <;> first | trivial | rfl
+
+/-- `ML-KEM.Encaps_internal` at ML-KEM-768. -/
+theorem encapsInternal_eq (iters : ℕ) (ek : 𝔹 (384 * k .ML_KEM_768 + 32)) (m : 𝔹 32) (K c : List Byte)
+    (h : VG.Spec.MlKem.encapsInternal VG.Spec.MlKem.mlKem768 iters ek.toList m.toList = some (K, c)) :
+    (Encaps_internal .ML_KEM_768 ek m).1.toList = K ∧ (Encaps_internal .ML_KEM_768 ek m).2.toList = c := by
+  unfold VG.Spec.MlKem.encapsInternal at h
+  have e : VG.Spec.MlKem.G (m.toList ++ VG.Spec.MlKem.H ek.toList) =
+      ((G (m ‖ H ek)).1.toList, (G (m ‖ H ek)).2.toList) := by
+    rw [H_eq, ← append_toList]; exact G_eq _
+  simp only [e, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq,
+    Prod.mk.injEq] at h
+  obtain ⟨c', hc, rfl, rfl⟩ := h
+  exact ⟨rfl, kpkeEncrypt_eq iters ek m _ c' hc⟩
+
+/-- `ML-KEM.Decaps_internal` at ML-KEM-768, its `let`s and pattern inlined. -/
+theorem decapsInternal_val (dk : 𝔹 (768 * k .ML_KEM_768 + 96)) (c : Ct768) :
+    Decaps_internal .ML_KEM_768 dk c =
+      if c ≠ K_PKE.Encrypt .ML_KEM_768 (slice dk (384 * k .ML_KEM_768) (384 * k .ML_KEM_768 + 32) (by decide))
+          (K_PKE.Decrypt .ML_KEM_768 (slice dk 0 (384 * k .ML_KEM_768) (by decide)) c)
+          (G (K_PKE.Decrypt .ML_KEM_768 (slice dk 0 (384 * k .ML_KEM_768) (by decide)) c ‖
+            slice dk (768 * k .ML_KEM_768 + 32) 32 (by decide))).2
+      then J (slice dk (768 * k .ML_KEM_768 + 64) 32 (by decide) ‖ c)
+      else (G (K_PKE.Decrypt .ML_KEM_768 (slice dk 0 (384 * k .ML_KEM_768) (by decide)) c ‖
+            slice dk (768 * k .ML_KEM_768 + 32) 32 (by decide))).1 := rfl
+
+/-- `ML-KEM.Decaps_internal` at ML-KEM-768. -/
+theorem decapsInternal_eq (iters : ℕ) (dk : 𝔹 (768 * k .ML_KEM_768 + 96)) (c : Ct768) (K : List Byte)
+    (h : VG.Spec.MlKem.decapsInternal VG.Spec.MlKem.mlKem768 iters dk.toList c.toList = some K) :
+    (Decaps_internal .ML_KEM_768 dk c).toList = K := by
+  unfold VG.Spec.MlKem.decapsInternal at h
+  have e1 : dk.toList.take (384 * VG.Spec.MlKem.mlKem768.k) = (slice dk 0 (384 * k .ML_KEM_768) (by decide)).toList := by
+    rw [slice_toList, List.drop_zero]; rfl
+  have e2 : (dk.toList.drop (384 * VG.Spec.MlKem.mlKem768.k)).take (384 * VG.Spec.MlKem.mlKem768.k + 32) =
+      (slice dk (384 * k .ML_KEM_768) (384 * k .ML_KEM_768 + 32) (by decide)).toList := by
+    rw [slice_toList]; rfl
+  have e3 : (dk.toList.drop (768 * VG.Spec.MlKem.mlKem768.k + 32)).take 32 =
+      (slice dk (768 * k .ML_KEM_768 + 32) 32 (by decide)).toList := by
+    rw [slice_toList]; rfl
+  have e4 : (dk.toList.drop (768 * VG.Spec.MlKem.mlKem768.k + 64)).take 32 =
+      (slice dk (768 * k .ML_KEM_768 + 64) 32 (by decide)).toList := by
+    rw [slice_toList]; rfl
+  simp only [e1, e2, e3, e4] at h
+  have eG : VG.Spec.MlKem.G (VG.Spec.MlKem.kpkeDecrypt VG.Spec.MlKem.mlKem768
+        (slice dk 0 (384 * k .ML_KEM_768) (by decide)).toList c.toList ++
+        (slice dk (768 * k .ML_KEM_768 + 32) 32 (by decide)).toList) =
+      ((G (K_PKE.Decrypt .ML_KEM_768 (slice dk 0 (384 * k .ML_KEM_768) (by decide)) c ‖
+          slice dk (768 * k .ML_KEM_768 + 32) 32 (by decide))).1.toList,
+        (G (K_PKE.Decrypt .ML_KEM_768 (slice dk 0 (384 * k .ML_KEM_768) (by decide)) c ‖
+          slice dk (768 * k .ML_KEM_768 + 32) 32 (by decide))).2.toList) := by
+    rw [kpkeDecrypt_eq, ← append_toList]; exact G_eq _
+  have eJ : VG.Spec.MlKem.J ((slice dk (768 * k .ML_KEM_768 + 64) 32 (by decide)).toList ++ c.toList) =
+      (J (slice dk (768 * k .ML_KEM_768 + 64) 32 (by decide) ‖ c)).toList := by
+    rw [← append_toList]; exact J_eq _
+  simp only [eG, eJ] at h
+  simp only [kpkeDecrypt_eq, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+    Option.some.injEq] at h
+  obtain ⟨c', hc, rfl⟩ := h
+  have hE := kpkeEncrypt_eq iters _ _ _ c' hc
+  subst hE
+  rw [decapsInternal_val]
+  split_ifs with h1 h2 h2
+  · rfl
+  · exact absurd (Vector.toList_inj.mp (not_not.mp h2)) h1
+  · exact absurd (congrArg Vector.toList (not_not.mp h1)) h2
+  · rfl
 
 end rind.spec.vgMlKem
