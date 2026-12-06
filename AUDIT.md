@@ -328,8 +328,8 @@ Hand-written arithmetic no proof covers, by where it came from:
   constant-time SSE2 AES and integer GHASH.
   `low::generic::mldsa_poly::backend_matches_port` checks the ML-DSA port
   against the AVX2 and Neon routines.
-- **curve25519-dalek's serial backend**, Ed25519 and ristretto255 on armv7
-  and the portable backend, and X25519 on the portable backend; armv7's
+- **curve25519-dalek's serial backend**, ristretto255 on armv7 and the
+  portable backend, and X25519 and Ed25519 on the portable backend; armv7's
   X25519, with BoringSSL's NEON ladder, which rind's HOL Light proof covers,
   earns its ✓. Beneficial AI Foundation's Lean proofs, which `proofs/`
   restates as axioms, cover the functions armv7's X25519 and Ed25519 call,

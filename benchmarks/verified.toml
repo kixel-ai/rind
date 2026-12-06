@@ -44,8 +44,9 @@
 # proofs check the ELF object, not the Mach-O one, as do those of x86_64's
 # AVX2 SHA-256 and AVX and AVX2 SHA-512 routines, under SHA-512 and Ed25519,
 # and of AES-GCM's routines with AVX and MOVBE), P-384 ECDH and ECDSA,
-# SHA-256 and Ed25519 on armv7, SHA-256, HMAC-SHA256, and HKDF-SHA256 on aarch64 with
-# the crypto extension and on x86_64 with the SHA extensions or AVX2, SHA3-256
+# SHA-256 and Ed25519 on armv7, SHA-256, HMAC-SHA256, and HKDF-SHA256 on
+# aarch64 with the crypto extension and on x86_64 with the SHA extensions or
+# AVX2, SHA3-256
 # and SHA3-512, whose Rust sponge `proofs/` proves against SymCrypt's Lean
 # FIPS 202 spec and s2n-bignum's Keccak-f theorems, SHA-512 and Ed25519 on
 # aarch64, and SHA-512 and Ed25519 where x86_64's SHA-512 block routine has
