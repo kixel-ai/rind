@@ -40,7 +40,7 @@ structure Operands where
   width : Reg
   shared : List (Reg × Slice U64)
 
-private def abiBinding (z m : Slice U64) (n0 : U64) (s s' : S) (r : Slice U64)
+def abiBinding (z m : Slice U64) (n0 : U64) (s s' : S) (r : Slice U64)
     (operands : Operands) (frameLen addressBits : Nat) (strictEnd : Bool) : Binding :=
   let addr := s.vg.gpr
   let sp := addr .rsp
