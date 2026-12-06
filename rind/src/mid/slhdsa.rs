@@ -1461,7 +1461,9 @@ impl<P: Params> Hasher<P> {
                 [pk_seed, &addrs[7].0, &inputs[7][..len]],
             ];
             shake256_xn(parts.split_at(lanes).0, out);
-        } else if len <= 2 * MAX_N {
+        } else if const { S <= 2 * MAX_N } {
+            // `S` bounds `len`, and branching on it at compile time builds
+            // only the copy of `sha2_lanes` each width runs.
             self.sha2_lanes::<{ 22 + 2 * MAX_N }, S>(inputs, len, lanes, addrs, out);
         } else {
             self.sha2_lanes::<{ 22 + MAX_LEN * MAX_N }, S>(inputs, len, lanes, addrs, out);
