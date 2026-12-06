@@ -1,4 +1,6 @@
-import Rind.X86_64.Sqrx8xTriChunks
+module
+public import Rind.X86_64.Sqrx8xTriChunks
+@[expose] public section
 
 /-! # bn_sqrx8x_internal's `tri`
 
@@ -24,7 +26,7 @@ theorem prod_le (x y : BitVec 64) : x.toNat * y.toNat ≤ (2 ^ 64 - 1) * (2 ^ 64
 
 open Lean Meta Elab Tactic in
 /-- The words `x.toNat` and products `x.toNat * y.toNat` of words in `e`. -/
-partial def wordTerms (e : Expr) (acc : Array Expr) : Array Expr :=
+meta partial def wordTerms (e : Expr) (acc : Array Expr) : Array Expr :=
   let isWord (e : Expr) := e.isAppOfArity ``BitVec.toNat 2
   let acc := if isWord e || (e.isAppOfArity ``HMul.hMul 6 && isWord e.appFn!.appArg! && isWord e.appArg!) then
     if acc.contains e then acc else acc.push e else acc
