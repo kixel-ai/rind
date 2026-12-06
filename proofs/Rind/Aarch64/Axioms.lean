@@ -1,56 +1,59 @@
-import Rind.Aarch64.RistrettoMul
-import Rind.Aarch64.NistKeys
-import Rind.Aarch64.NistSuites
-import Rind.Aarch64.NistScalars
-import Rind.Aarch64.RistrettoHash
-import Rind.Aarch64.Xmd
-import Rind.Aarch64.X25519
-import Rind.Aarch64.HashToCurve
-import Rind.Aarch64.Ristretto255
-import Rind.Ristretto255
-import Rind.Aarch64.P384
-import Rind.Aarch64.P384Keygen
-import Rind.Aarch64.Sha512
-import Rind.Aarch64.Pbkdf2
-import Rind.Aarch64.Pbkdf2Vg
-import Rind.Aarch64.P256
-import Rind.Aarch64.ChaCha20
-import Rind.Aarch64.Ed25519
-import Rind.Aarch64.Ed25519Verify
-import Rind.Aarch64.Sha3
-import Rind.Aarch64.P256Signature
-import Rind.Aarch64.P384Signature
-import Rind.Aarch64.KeyLoad
-import Rind.Aarch64.AesModesLow
-import Rind.Aarch64.AesKw
-import Rind.Aarch64.AesModesApi
-import Rind.Aarch64.MlKemCoding
-import Rind.Aarch64.MlDsaRoutines
-import Rind.Aarch64.MlDsaVerifyFips
-import Rind.Aarch64.MlDsaApi
-import Rind.Aarch64.MlDsaKeygen
-import Rind.Aarch64.MlDsaKeyPair
-import Rind.Aarch64.MlDsaSignApi
-import Rind.Aarch64.MlDsaLoad
-import Rind.Aarch64.MlKemGeneric
-import Rind.Aarch64.MlKemPke
-import Rind.Aarch64.MlKemEncrypt
-import Rind.Aarch64.MlKemSample
-import Rind.Aarch64.MlKemKem
-import Rind.Aarch64.MlKemDecapKey
-import Rind.Aarch64.MlKemEncaps
-import Rind.Aarch64.GhashPmull
-import Rind.Aarch64.AesGcm
-import Rind.Aarch64.AesGcmLong
-import Rind.Aarch64.GcmKey
-import Rind.Aarch64.HkdfAead
-import Rind.Aarch64.ChaCha20Poly1305
-import Rind.Aarch64.VgChaCha20Poly1305
-import Rind.Aarch64.ChaCha20Neon
-import Rind.Aarch64.VgChaCha20Poly1305Ct
-import Rind.Aarch64.VgAesGcm
-import Rind.Aarch64.XWing
-import Rind.Aarch64.Sha256x4
+module
+public import Rind.Aarch64.RistrettoMul
+public import Rind.Aarch64.NistKeys
+public import Rind.Aarch64.NistSuites
+public import Rind.Aarch64.NistScalars
+public import Rind.Aarch64.RistrettoHash
+public import Rind.Aarch64.Xmd
+public import Rind.Aarch64.X25519
+public import Rind.Aarch64.HashToCurve
+public import Rind.Aarch64.Ristretto255
+public import Rind.Ristretto255
+public import Rind.Aarch64.P384
+public import Rind.Aarch64.P384Keygen
+public import Rind.Aarch64.Sha512
+public import Rind.Aarch64.Pbkdf2
+public import Rind.Aarch64.Pbkdf2Vg
+public import Rind.Aarch64.P256
+public import Rind.Aarch64.ChaCha20
+public import Rind.Aarch64.Ed25519
+public import Rind.Aarch64.Ed25519Verify
+public import Rind.Aarch64.Sha3
+public import Rind.Aarch64.P256Signature
+public import Rind.Aarch64.P384Signature
+public import Rind.Aarch64.KeyLoad
+public import Rind.Aarch64.AesModesLow
+public import Rind.Aarch64.AesKw
+public import Rind.Aarch64.AesModesApi
+public import Rind.Aarch64.MlKemCoding
+public import Rind.Aarch64.MlDsaRoutines
+public import Rind.Aarch64.MlDsaVerifyFips
+public import Rind.Aarch64.MlDsaApi
+public import Rind.Aarch64.MlDsaKeygen
+public import Rind.Aarch64.MlDsaKeyPair
+public import Rind.Aarch64.MlDsaSignApi
+public import Rind.Aarch64.MlDsaLoad
+public import Rind.Aarch64.MlKemGeneric
+public import Rind.Aarch64.MlKemPke
+public import Rind.Aarch64.MlKemEncrypt
+public import Rind.Aarch64.MlKemSample
+public import Rind.Aarch64.MlKemKem
+public import Rind.Aarch64.MlKemDecapKey
+public import Rind.Aarch64.MlKemApi
+public import Rind.Aarch64.GhashPmull
+public import Rind.Aarch64.AesGcm
+public import Rind.Aarch64.AesGcmLong
+public import Rind.Aarch64.GcmKey
+public import Rind.Aarch64.HkdfAead
+public import Rind.Aarch64.ChaCha20Poly1305
+public import Rind.Aarch64.VgChaCha20Poly1305
+public import Rind.Aarch64.ChaCha20Neon
+public import Rind.Aarch64.RsaMont
+public import Rind.Aarch64.VgChaCha20Poly1305Ct
+public import Rind.Aarch64.VgAesGcm
+public import Rind.Aarch64.XWing
+public import Rind.Aarch64.Sha256x4
+@[expose] public section
 open rind.aarch64
 
 /-!
@@ -101,10 +104,14 @@ rest on no axiom; its noise sampling, `sample_poly_cbd`, rests on SHAKE256's.
 ChaCha20-Poly1305's one pass on pyca/verified-garbage's SVE2 and NEON
 routines rests on the axioms restating its theorems for them in
 `Rind.Aarch64.VgChaCha20Poly1305`, and its open on rind's HOL Light proofs
-of its constant-time compares where aws-lc's runs; at the lengths aws-lc's
-routines run, it also takes their contract as the hypothesis `AwsLc`, which
-no axiom states. The AEAD API above it rests on none, taking the one pass as
-the hypotheses `Seals` and `Opens`.
+of its constant-time compares where aws-lc's runs; at the lengths rind's
+copy of aws-lc's routines runs, it rests on the restatement in
+`Rind.Aarch64.ChaCha20Poly1305` of rind's Lean proofs of that copy, a
+trusted axiom each for seal and open, which take `LinuxBuild` since the
+proofs are of the Linux build's bytes: the kernel checks the proofs,
+`seal_correct` and `open_correct`, but not the restatement, since Aeneas
+cannot reach the routines through their opaque wrappers. The AEAD API above
+it rests on none, taking the one pass as the hypotheses `Seals` and `Opens`.
 Its two axioms that VG's SVE2 routines are constant time under their contracts,
 in `Rind.Aarch64.VgChaCha20Poly1305Ct`, are used by no theorem about rind's
 wrappers.
@@ -132,6 +139,11 @@ pyca/verified-garbage's theorems for its routines in `Rind.Aarch64.VgChaCha20`.
 transmutes in `Rind.Aarch64.ChaCha20NeonModel`, which nothing runs.
 Four-way SHA-256 compression also uses those intrinsic models and the
 quote-checked block model in `Rind.Aarch64.Sha256x4Model`.
+RSA's Montgomery products rest on the axiom in `Rind.Aarch64.RsaMont` that
+restates rind's HOL Light proof of aws-lc's `bn_mul_mont`. The axiom and the
+derived theorems take `LinuxBuild` as a hypothesis. The axiom is over slices
+and trusts that Linux user-space addresses leave room for the 4x path's
+`x + 32` and `m + 32` additions. The `rsa-aarch64-end-to-end` quest tracks macOS.
 A change here is a change to the trust base.
 -/
 
@@ -1173,7 +1185,9 @@ A change here is a change to the trust base.
 /-- info: 'rind.aarch64.MlKemPke.kpke_decrypt_fips' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ MlKemRoutines.mlkem_basemul_k2_axiom,
  MlKemRoutines.mlkem_basemul_k3_axiom,
+ MlKemRoutines.mlkem_basemul_k4_axiom,
  MlKemRoutines.mlkem_intt_axiom,
  MlKemRoutines.mlkem_mulcache_compute_axiom,
  MlKemRoutines.mlkem_ntt_axiom,
@@ -1200,9 +1214,13 @@ A change here is a change to the trust base.
  sha3_keccak4_f1600_spec,
  sha3_keccak_f1600_alt_spec,
  sha3_keccak_f1600_spec,
+ MlKemRoutines.mlkem_basemul_k2_axiom,
  MlKemRoutines.mlkem_basemul_k3_axiom,
+ MlKemRoutines.mlkem_basemul_k4_axiom,
  MlKemRoutines.mlkem_compress_d10_axiom,
+ MlKemRoutines.mlkem_compress_d11_axiom,
  MlKemRoutines.mlkem_compress_d4_axiom,
+ MlKemRoutines.mlkem_compress_d5_axiom,
  MlKemRoutines.mlkem_intt_axiom,
  MlKemRoutines.mlkem_mulcache_compute_axiom,
  MlKemRoutines.mlkem_ntt_axiom,
@@ -1231,7 +1249,9 @@ A change here is a change to the trust base.
  sha3_keccak4_f1600_spec,
  sha3_keccak_f1600_alt_spec,
  sha3_keccak_f1600_spec,
+ MlKemRoutines.mlkem_basemul_k2_axiom,
  MlKemRoutines.mlkem_basemul_k3_axiom,
+ MlKemRoutines.mlkem_basemul_k4_axiom,
  MlKemRoutines.mlkem_mulcache_compute_axiom,
  MlKemRoutines.mlkem_ntt_axiom,
  MlKemRoutines.mlkem_reduce_axiom,
@@ -1249,9 +1269,13 @@ A change here is a change to the trust base.
  sha3_keccak4_f1600_spec,
  sha3_keccak_f1600_alt_spec,
  sha3_keccak_f1600_spec,
+ MlKemRoutines.mlkem_basemul_k2_axiom,
  MlKemRoutines.mlkem_basemul_k3_axiom,
+ MlKemRoutines.mlkem_basemul_k4_axiom,
  MlKemRoutines.mlkem_compress_d10_axiom,
+ MlKemRoutines.mlkem_compress_d11_axiom,
  MlKemRoutines.mlkem_compress_d4_axiom,
+ MlKemRoutines.mlkem_compress_d5_axiom,
  MlKemRoutines.mlkem_intt_axiom,
  MlKemRoutines.mlkem_mulcache_compute_axiom,
  MlKemRoutines.mlkem_ntt_axiom,
@@ -1269,9 +1293,13 @@ A change here is a change to the trust base.
  sha3_keccak4_f1600_spec,
  sha3_keccak_f1600_alt_spec,
  sha3_keccak_f1600_spec,
+ MlKemRoutines.mlkem_basemul_k2_axiom,
  MlKemRoutines.mlkem_basemul_k3_axiom,
+ MlKemRoutines.mlkem_basemul_k4_axiom,
  MlKemRoutines.mlkem_compress_d10_axiom,
+ MlKemRoutines.mlkem_compress_d11_axiom,
  MlKemRoutines.mlkem_compress_d4_axiom,
+ MlKemRoutines.mlkem_compress_d5_axiom,
  MlKemRoutines.mlkem_intt_axiom,
  MlKemRoutines.mlkem_mulcache_compute_axiom,
  MlKemRoutines.mlkem_ntt_axiom,
@@ -1287,7 +1315,9 @@ A change here is a change to the trust base.
  sha3_keccak4_f1600_spec,
  sha3_keccak_f1600_alt_spec,
  sha3_keccak_f1600_spec,
+ MlKemRoutines.mlkem_basemul_k2_axiom,
  MlKemRoutines.mlkem_basemul_k3_axiom,
+ MlKemRoutines.mlkem_basemul_k4_axiom,
  MlKemRoutines.mlkem_mulcache_compute_axiom,
  MlKemRoutines.mlkem_ntt_axiom,
  MlKemRoutines.mlkem_reduce_axiom,
@@ -1307,9 +1337,13 @@ A change here is a change to the trust base.
  sha3_keccak4_f1600_spec,
  sha3_keccak_f1600_alt_spec,
  sha3_keccak_f1600_spec,
+ MlKemRoutines.mlkem_basemul_k2_axiom,
  MlKemRoutines.mlkem_basemul_k3_axiom,
+ MlKemRoutines.mlkem_basemul_k4_axiom,
  MlKemRoutines.mlkem_compress_d10_axiom,
+ MlKemRoutines.mlkem_compress_d11_axiom,
  MlKemRoutines.mlkem_compress_d4_axiom,
+ MlKemRoutines.mlkem_compress_d5_axiom,
  MlKemRoutines.mlkem_intt_axiom,
  MlKemRoutines.mlkem_mulcache_compute_axiom,
  MlKemRoutines.mlkem_ntt_axiom,
@@ -1325,9 +1359,13 @@ A change here is a change to the trust base.
  sha3_keccak4_f1600_spec,
  sha3_keccak_f1600_alt_spec,
  sha3_keccak_f1600_spec,
+ MlKemRoutines.mlkem_basemul_k2_axiom,
  MlKemRoutines.mlkem_basemul_k3_axiom,
+ MlKemRoutines.mlkem_basemul_k4_axiom,
  MlKemRoutines.mlkem_compress_d10_axiom,
+ MlKemRoutines.mlkem_compress_d11_axiom,
  MlKemRoutines.mlkem_compress_d4_axiom,
+ MlKemRoutines.mlkem_compress_d5_axiom,
  MlKemRoutines.mlkem_intt_axiom,
  MlKemRoutines.mlkem_mulcache_compute_axiom,
  MlKemRoutines.mlkem_ntt_axiom,
@@ -1389,9 +1427,13 @@ A change here is a change to the trust base.
  sha3_keccak4_f1600_spec,
  sha3_keccak_f1600_alt_spec,
  sha3_keccak_f1600_spec,
+ MlKemRoutines.mlkem_basemul_k2_axiom,
  MlKemRoutines.mlkem_basemul_k3_axiom,
+ MlKemRoutines.mlkem_basemul_k4_axiom,
  MlKemRoutines.mlkem_compress_d10_axiom,
+ MlKemRoutines.mlkem_compress_d11_axiom,
  MlKemRoutines.mlkem_compress_d4_axiom,
+ MlKemRoutines.mlkem_compress_d5_axiom,
  MlKemRoutines.mlkem_intt_axiom,
  MlKemRoutines.mlkem_mulcache_compute_axiom,
  MlKemRoutines.mlkem_ntt_axiom,
@@ -1411,7 +1453,9 @@ A change here is a change to the trust base.
  sha3_keccak4_f1600_spec,
  sha3_keccak_f1600_alt_spec,
  sha3_keccak_f1600_spec,
+ MlKemRoutines.mlkem_basemul_k2_axiom,
  MlKemRoutines.mlkem_basemul_k3_axiom,
+ MlKemRoutines.mlkem_basemul_k4_axiom,
  MlKemRoutines.mlkem_mulcache_compute_axiom,
  MlKemRoutines.mlkem_ntt_axiom,
  MlKemRoutines.mlkem_reduce_axiom,
@@ -1429,7 +1473,9 @@ A change here is a change to the trust base.
  sha3_keccak4_f1600_spec,
  sha3_keccak_f1600_alt_spec,
  sha3_keccak_f1600_spec,
+ MlKemRoutines.mlkem_basemul_k2_axiom,
  MlKemRoutines.mlkem_basemul_k3_axiom,
+ MlKemRoutines.mlkem_basemul_k4_axiom,
  MlKemRoutines.mlkem_mulcache_compute_axiom,
  MlKemRoutines.mlkem_ntt_axiom,
  MlKemRoutines.mlkem_reduce_axiom,
@@ -1449,9 +1495,13 @@ A change here is a change to the trust base.
  sha3_keccak4_f1600_spec,
  sha3_keccak_f1600_alt_spec,
  sha3_keccak_f1600_spec,
+ MlKemRoutines.mlkem_basemul_k2_axiom,
  MlKemRoutines.mlkem_basemul_k3_axiom,
+ MlKemRoutines.mlkem_basemul_k4_axiom,
  MlKemRoutines.mlkem_compress_d10_axiom,
+ MlKemRoutines.mlkem_compress_d11_axiom,
  MlKemRoutines.mlkem_compress_d4_axiom,
+ MlKemRoutines.mlkem_compress_d5_axiom,
  MlKemRoutines.mlkem_intt_axiom,
  MlKemRoutines.mlkem_mulcache_compute_axiom,
  MlKemRoutines.mlkem_ntt_axiom,
@@ -1497,9 +1547,13 @@ A change here is a change to the trust base.
  sha3_keccak4_f1600_spec,
  sha3_keccak_f1600_alt_spec,
  sha3_keccak_f1600_spec,
+ MlKemRoutines.mlkem_basemul_k2_axiom,
  MlKemRoutines.mlkem_basemul_k3_axiom,
+ MlKemRoutines.mlkem_basemul_k4_axiom,
  MlKemRoutines.mlkem_compress_d10_axiom,
+ MlKemRoutines.mlkem_compress_d11_axiom,
  MlKemRoutines.mlkem_compress_d4_axiom,
+ MlKemRoutines.mlkem_compress_d5_axiom,
  MlKemRoutines.mlkem_intt_axiom,
  MlKemRoutines.mlkem_mulcache_compute_axiom,
  MlKemRoutines.mlkem_ntt_axiom,
@@ -1516,9 +1570,13 @@ A change here is a change to the trust base.
  sha3_keccak4_f1600_spec,
  sha3_keccak_f1600_alt_spec,
  sha3_keccak_f1600_spec,
+ MlKemRoutines.mlkem_basemul_k2_axiom,
  MlKemRoutines.mlkem_basemul_k3_axiom,
+ MlKemRoutines.mlkem_basemul_k4_axiom,
  MlKemRoutines.mlkem_compress_d10_axiom,
+ MlKemRoutines.mlkem_compress_d11_axiom,
  MlKemRoutines.mlkem_compress_d4_axiom,
+ MlKemRoutines.mlkem_compress_d5_axiom,
  MlKemRoutines.mlkem_intt_axiom,
  MlKemRoutines.mlkem_mulcache_compute_axiom,
  MlKemRoutines.mlkem_ntt_axiom,
@@ -1526,10 +1584,6 @@ A change here is a change to the trust base.
  MlKemRoutines.mlkem_rej_uniform_vartime_axiom] -/
 #guard_msgs in
 #print axioms MlKemApi.message_encapsulate_fips
-
-/-- info: 'rind.aarch64.MlKemDecapKey.encapsulation_key_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms MlKemDecapKey.encapsulation_key_spec
 
 /-- info: 'rind.aarch64.MlKemPoly.to_bytes_spec' depends on axioms: [propext,
  Classical.choice,
@@ -1839,9 +1893,26 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms chacha20_poly1305_open_neon_spec
 
+/-- info: 'rind.aarch64.chacha20_poly1305_seal_aws_lc_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ seal_aws_lc_spec] -/
+#guard_msgs in
+#print axioms chacha20_poly1305_seal_aws_lc_spec
+
+/-- info: 'rind.aarch64.chacha20_poly1305_open_aws_lc_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec,
+ ct_compare_bytes_spec,
+ open_aws_lc_spec] -/
+#guard_msgs in
+#print axioms chacha20_poly1305_open_aws_lc_spec
+
 /-- info: 'rind.aarch64.seals' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ seal_aws_lc_spec,
  vg_chacha20_poly1305_seal_neon_spec,
  vg_chacha20_poly1305_seal_sve2_spec] -/
 #guard_msgs in
@@ -1852,6 +1923,7 @@ A change here is a change to the trust base.
  Quot.sound,
  ct_compare_16_spec,
  ct_compare_bytes_spec,
+ open_aws_lc_spec,
  vg_chacha20_poly1305_open_neon_spec,
  vg_chacha20_poly1305_open_sve2_spec] -/
 #guard_msgs in
@@ -1860,7 +1932,6 @@ A change here is a change to the trust base.
 /-- info: 'rind.aarch64.seals_sve2' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- vg_chacha20_poly1305_seal_neon_spec,
  vg_chacha20_poly1305_seal_sve2_spec] -/
 #guard_msgs in
 #print axioms seals_sve2
@@ -1868,9 +1939,6 @@ A change here is a change to the trust base.
 /-- info: 'rind.aarch64.opens_sve2' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
- vg_chacha20_poly1305_open_neon_spec,
  vg_chacha20_poly1305_open_sve2_spec] -/
 #guard_msgs in
 #print axioms opens_sve2
@@ -1878,18 +1946,14 @@ A change here is a change to the trust base.
 /-- info: 'rind.aarch64.seals_neon' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- vg_chacha20_poly1305_seal_neon_spec,
- vg_chacha20_poly1305_seal_sve2_spec] -/
+ vg_chacha20_poly1305_seal_neon_spec] -/
 #guard_msgs in
 #print axioms seals_neon
 
 /-- info: 'rind.aarch64.opens_neon' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
- vg_chacha20_poly1305_open_neon_spec,
- vg_chacha20_poly1305_open_sve2_spec] -/
+ vg_chacha20_poly1305_open_neon_spec] -/
 #guard_msgs in
 #print axioms opens_neon
 
@@ -3290,3 +3354,15 @@ A change here is a change to the trust base.
  sha3_keccak_f1600_spec] -/
 #guard_msgs in
 #print axioms XWing.xwing_decapsulate
+
+/-- info: 'rind.aarch64.mont_mul_spec' depends on axioms: [propext, Classical.choice, Quot.sound, mul_mont_spec] -/
+#guard_msgs in
+#print axioms mont_mul_spec
+
+/-- info: 'rind.aarch64.mont_sqr_spec' depends on axioms: [propext, Classical.choice, Quot.sound, mul_mont_spec] -/
+#guard_msgs in
+#print axioms mont_sqr_spec
+
+/-- info: 'rind.aarch64.mont_products' depends on axioms: [propext, Classical.choice, Quot.sound, mul_mont_spec] -/
+#guard_msgs in
+#print axioms mont_products

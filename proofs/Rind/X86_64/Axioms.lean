@@ -1,58 +1,62 @@
-import Rind.X86_64.RistrettoMul
-import Rind.X86_64.NistKeys
-import Rind.X86_64.NistSuites
-import Rind.X86_64.NistScalars
-import Rind.X86_64.RistrettoHash
-import Rind.X86_64.Xmd
-import Rind.X86_64.X25519
-import Rind.X86_64.HashToCurve
-import Rind.X86_64.Ristretto255
-import Rind.Ristretto255
-import Rind.X86_64.P256Agree
-import Rind.X86_64.P256
-import Rind.X86_64.P256Base
-import Rind.X86_64.P384
-import Rind.X86_64.P384Keygen
-import Rind.X86_64.Sha512
-import Rind.X86_64.Pbkdf2
-import Rind.X86_64.ChaCha20
-import Rind.X86_64.AesGcm
-import Rind.X86_64.ChaCha20Poly1305
-import Rind.X86_64.VgChaCha20Poly1305
-import Rind.X86_64.ChaCha20Cipher
-import Rind.X86_64.ChaCha20Poly1305Separate
-import Rind.X86_64.GcmKey
-import Rind.X86_64.HkdfAead
-import Rind.X86_64.Ed25519
-import Rind.X86_64.Ed25519Ifma
-import Rind.X86_64.Ed25519Verify
-import Rind.X86_64.RsaDispatch
-import Rind.X86_64.RsaPrivate
-import Rind.X86_64.RsaPrivKey
-import Rind.X86_64.Sha3
-import Rind.X86_64.AesKw
-import Rind.X86_64.AesModesApi
-import Rind.X86_64.P256Signature
-import Rind.X86_64.P384Signature
-import Rind.X86_64.KeyLoad
-import Rind.X86_64.PointSelect
-import Rind.X86_64.MlKemCoding
-import Rind.X86_64.MlKemGeneric
-import Rind.X86_64.VgMlKem768Ct
-import Rind.X86_64.MlKemCbd
-import Rind.X86_64.MlKemRoutines
-import Rind.X86_64.MlKemApi
-import Rind.X86_64.MlKemSample8x
-import Rind.X86_64.XWing
-import Rind.X86_64.Sha256x8
-import Rind.X86_64.Shake8Avx512
-import Rind.X86_64.MlDsaRoutines
-import Rind.X86_64.MlDsaVerifyFips
-import Rind.X86_64.MlDsaApi
-import Rind.X86_64.MlDsaKeygen
-import Rind.X86_64.MlDsaKeyPair
-import Rind.X86_64.MlDsaSignApi
-import Rind.X86_64.MlDsaLoad
+module
+public import Rind.X86_64.RistrettoMul
+public import Rind.X86_64.NistKeys
+public import Rind.X86_64.NistSuites
+public import Rind.X86_64.NistScalars
+public import Rind.X86_64.RistrettoHash
+public import Rind.X86_64.Xmd
+public import Rind.X86_64.X25519
+public import Rind.X86_64.HashToCurve
+public import Rind.X86_64.Ristretto255
+public import Rind.Ristretto255
+public import Rind.X86_64.P256Agree
+public import Rind.X86_64.P256
+public import Rind.X86_64.P256Base
+public import Rind.X86_64.P384
+public import Rind.X86_64.P384Keygen
+public import Rind.X86_64.Sha512
+public import Rind.X86_64.Pbkdf2
+public import Rind.X86_64.ChaCha20
+public import Rind.X86_64.AesGcm
+public import Rind.X86_64.ChaCha20Poly1305
+public import Rind.X86_64.VgChaCha20Poly1305
+public import Rind.X86_64.ChaCha20Cipher
+public import Rind.X86_64.ChaCha20Poly1305Separate
+public import Rind.X86_64.GcmKey
+public import Rind.X86_64.HkdfAead
+public import Rind.X86_64.Ed25519
+public import Rind.X86_64.Ed25519Ifma
+public import Rind.X86_64.Ed25519AvxIfma
+public import Rind.X86_64.Ed25519Verify
+public import Rind.X86_64.RsaDispatch
+public import Rind.X86_64.RsaPrivate
+public import Rind.X86_64.RsaPrivKey
+public import Rind.X86_64.Sha3
+public import Rind.X86_64.AesKw
+public import Rind.X86_64.AesModesApi
+public import Rind.X86_64.P256Signature
+public import Rind.X86_64.P384Signature
+public import Rind.X86_64.KeyLoad
+public import Rind.X86_64.PointSelect
+public import Rind.X86_64.MlKemCoding
+public import Rind.X86_64.MlKemGeneric
+public import Rind.X86_64.MlKemPortable
+public import Rind.X86_64.VgMlKem768Ct
+public import Rind.X86_64.MlKemCbd
+public import Rind.X86_64.MlKemRoutines
+public import Rind.X86_64.MlKemApi
+public import Rind.X86_64.MlKemSample8x
+public import Rind.X86_64.XWing
+public import Rind.X86_64.Sha256x8
+public import Rind.X86_64.Shake8Avx512
+public import Rind.X86_64.MlDsaRoutines
+public import Rind.X86_64.MlDsaVerifyFips
+public import Rind.X86_64.MlDsaApi
+public import Rind.X86_64.MlDsaKeygen
+public import Rind.X86_64.MlDsaKeyPair
+public import Rind.X86_64.MlDsaSignApi
+public import Rind.X86_64.MlDsaLoad
+@[expose] public section
 open rind.x86_64
 
 /-!
@@ -83,7 +87,9 @@ pyca/verified-garbage's Lean proof of its routine, which
 `Rind.X86_64.VgRsa` restates; pyca/verified-garbage's for ChaCha20's
 `apply_keystream` in `Rind.X86_64.VgChaCha20`, with rind's HOL Light proof of
 aws-lc's SSSE3 routine in `Rind.X86_64.ChaCha20Cipher`, for X25519 and Ed25519 on
-AVX-512 IFMA in `Rind.X86_64.VgCurve25519`, and for P-256's public key, ECDH,
+AVX-512 IFMA in `Rind.X86_64.VgCurve25519`, and with AVX-IFMA alone, for
+X25519's ladder and Ed25519 verification of a loaded key, rind's re-encoding
+of those in `Rind.X86_64.AvxIfmaCurve25519`, and for P-256's public key, ECDH,
 and ECDSA verification in `Rind.X86_64.VgP256`, and for P-384's `d·G`,
 which key generation and each ECDSA signature's nonce point take, and its
 ECDSA verification, in `Rind.X86_64.VgP384`, and for ChaCha20-Poly1305's
@@ -158,14 +164,14 @@ change to the trust base.
 /-- info: 'rind.x86_64.sha256x8.compress_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- rind.x86_64.sha256x8.majority_V._native.bv_decide.ax_1_6✝,
- rind.x86_64.sha256x8.permutehi_V._native.bv_decide.ax_1_5✝,
- rind.x86_64.sha256x8.permutelo_V._native.bv_decide.ax_1_5✝,
- rind.x86_64.sha256x8.shuffle_spec._native.bv_decide.ax_1_5✝,
- rind.x86_64.sha256x8.unpackhi32_V._native.bv_decide.ax_1_6✝,
- rind.x86_64.sha256x8.unpackhi64_V._native.bv_decide.ax_1_6✝,
- rind.x86_64.sha256x8.unpacklo32_V._native.bv_decide.ax_1_6✝,
- rind.x86_64.sha256x8.unpacklo64_V._native.bv_decide.ax_1_6✝] -/
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.majority_V._native.bv_decide.ax_1_6,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutehi_V._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutelo_V._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.shuffle_spec._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpackhi32_V._native.bv_decide.ax_1_6,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpackhi64_V._native.bv_decide.ax_1_6,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpacklo32_V._native.bv_decide.ax_1_6,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpacklo64_V._native.bv_decide.ax_1_6] -/
 #guard_msgs in
 #print axioms rind.x86_64.sha256x8.compress_spec
 
@@ -194,6 +200,7 @@ change to the trust base.
 /-- info: 'rind.x86_64.x25519_agree' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ avx_ifma_x25519_spec,
  bignum_eq_spec,
  curve25519_x25519_alt_spec,
  curve25519_x25519_spec,
@@ -983,6 +990,16 @@ change to the trust base.
  vg_ed25519_verify_spec] -/
 #guard_msgs in
 #print axioms ed25519_public_key_new_ifma
+
+/-- info: 'rind.x86_64.ed25519_public_key_new_avx_ifma' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ avx_ifma_ed25519_verify_spec,
+ bignum_eq_spec,
+ edwards25519_decode_alt_spec,
+ edwards25519_decode_spec] -/
+#guard_msgs in
+#print axioms ed25519_public_key_new_avx_ifma
 
 /-- info: 'rind.x86_64.p256_ecdsa_generate' depends on axioms: [propext,
  Classical.choice,
@@ -1823,6 +1840,14 @@ change to the trust base.
 #guard_msgs in
 #print axioms MlKemGeneric.mlkem_compress_d11_spec
 
+/-- info: 'rind.x86_64.MlKemPortable.mlkem_reduce_fallback_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemPortable.mlkem_reduce_fallback_spec
+
+/-- info: 'rind.x86_64.MlKemPortable.mlkem_tomont_fallback_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlKemPortable.mlkem_tomont_fallback_spec
+
 /-- info: 'rind.x86_64.vg_mlkem768_keygen_avx512_ct' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -1981,7 +2006,9 @@ change to the trust base.
 /-- info: 'rind.x86_64.MlKemPke.kpke_decrypt_fips' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ MlKemRoutines.mlkem_basemul_k2_axiom,
  MlKemRoutines.mlkem_basemul_k3_axiom,
+ MlKemRoutines.mlkem_basemul_k4_axiom,
  MlKemRoutines.mlkem_frombytes_axiom,
  MlKemRoutines.mlkem_intt_axiom,
  MlKemRoutines.mlkem_mulcache_compute_axiom,
@@ -1995,9 +2022,13 @@ change to the trust base.
  Quot.sound,
  sha3_keccak4_f1600_alt_spec,
  sha3_keccak_f1600_spec,
+ MlKemRoutines.mlkem_basemul_k2_axiom,
  MlKemRoutines.mlkem_basemul_k3_axiom,
+ MlKemRoutines.mlkem_basemul_k4_axiom,
  MlKemRoutines.mlkem_compress_d10_axiom,
+ MlKemRoutines.mlkem_compress_d11_axiom,
  MlKemRoutines.mlkem_compress_d4_axiom,
+ MlKemRoutines.mlkem_compress_d5_axiom,
  MlKemRoutines.mlkem_intt_axiom,
  MlKemRoutines.mlkem_mulcache_compute_axiom,
  MlKemRoutines.mlkem_ntt_axiom,
@@ -2022,7 +2053,9 @@ change to the trust base.
  Quot.sound,
  sha3_keccak4_f1600_alt_spec,
  sha3_keccak_f1600_spec,
+ MlKemRoutines.mlkem_basemul_k2_axiom,
  MlKemRoutines.mlkem_basemul_k3_axiom,
+ MlKemRoutines.mlkem_basemul_k4_axiom,
  MlKemRoutines.mlkem_mulcache_compute_axiom,
  MlKemRoutines.mlkem_ntt_axiom,
  MlKemRoutines.mlkem_reduce_axiom,
@@ -2038,9 +2071,13 @@ change to the trust base.
  Quot.sound,
  sha3_keccak4_f1600_alt_spec,
  sha3_keccak_f1600_spec,
+ MlKemRoutines.mlkem_basemul_k2_axiom,
  MlKemRoutines.mlkem_basemul_k3_axiom,
+ MlKemRoutines.mlkem_basemul_k4_axiom,
  MlKemRoutines.mlkem_compress_d10_axiom,
+ MlKemRoutines.mlkem_compress_d11_axiom,
  MlKemRoutines.mlkem_compress_d4_axiom,
+ MlKemRoutines.mlkem_compress_d5_axiom,
  MlKemRoutines.mlkem_intt_axiom,
  MlKemRoutines.mlkem_mulcache_compute_axiom,
  MlKemRoutines.mlkem_ntt_axiom,
@@ -2055,9 +2092,13 @@ change to the trust base.
  ct_compare_bytes_spec,
  sha3_keccak4_f1600_alt_spec,
  sha3_keccak_f1600_spec,
+ MlKemRoutines.mlkem_basemul_k2_axiom,
  MlKemRoutines.mlkem_basemul_k3_axiom,
+ MlKemRoutines.mlkem_basemul_k4_axiom,
  MlKemRoutines.mlkem_compress_d10_axiom,
+ MlKemRoutines.mlkem_compress_d11_axiom,
  MlKemRoutines.mlkem_compress_d4_axiom,
+ MlKemRoutines.mlkem_compress_d5_axiom,
  MlKemRoutines.mlkem_frombytes_axiom,
  MlKemRoutines.mlkem_intt_axiom,
  MlKemRoutines.mlkem_mulcache_compute_axiom,
@@ -2071,7 +2112,9 @@ change to the trust base.
  Quot.sound,
  sha3_keccak4_f1600_alt_spec,
  sha3_keccak_f1600_spec,
+ MlKemRoutines.mlkem_basemul_k2_axiom,
  MlKemRoutines.mlkem_basemul_k3_axiom,
+ MlKemRoutines.mlkem_basemul_k4_axiom,
  MlKemRoutines.mlkem_mulcache_compute_axiom,
  MlKemRoutines.mlkem_ntt_axiom,
  MlKemRoutines.mlkem_reduce_axiom,
@@ -2089,9 +2132,13 @@ change to the trust base.
  ct_compare_bytes_spec,
  sha3_keccak4_f1600_alt_spec,
  sha3_keccak_f1600_spec,
+ MlKemRoutines.mlkem_basemul_k2_axiom,
  MlKemRoutines.mlkem_basemul_k3_axiom,
+ MlKemRoutines.mlkem_basemul_k4_axiom,
  MlKemRoutines.mlkem_compress_d10_axiom,
+ MlKemRoutines.mlkem_compress_d11_axiom,
  MlKemRoutines.mlkem_compress_d4_axiom,
+ MlKemRoutines.mlkem_compress_d5_axiom,
  MlKemRoutines.mlkem_frombytes_axiom,
  MlKemRoutines.mlkem_intt_axiom,
  MlKemRoutines.mlkem_mulcache_compute_axiom,
@@ -2099,6 +2146,41 @@ change to the trust base.
  MlKemRoutines.mlkem_reduce_axiom] -/
 #guard_msgs in
 #print axioms MlKemKem.decaps_mitigated_fips
+
+/-- info: 'rind.x86_64.MlKemKem.encaps_mitigated_fips' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha3_keccak4_f1600_alt_spec,
+ sha3_keccak_f1600_spec,
+ MlKemRoutines.mlkem_basemul_k2_axiom,
+ MlKemRoutines.mlkem_basemul_k3_axiom,
+ MlKemRoutines.mlkem_basemul_k4_axiom,
+ MlKemRoutines.mlkem_compress_d10_axiom,
+ MlKemRoutines.mlkem_compress_d11_axiom,
+ MlKemRoutines.mlkem_compress_d4_axiom,
+ MlKemRoutines.mlkem_compress_d5_axiom,
+ MlKemRoutines.mlkem_frombytes_axiom,
+ MlKemRoutines.mlkem_intt_axiom,
+ MlKemRoutines.mlkem_mulcache_compute_axiom,
+ MlKemRoutines.mlkem_ntt_axiom,
+ MlKemRoutines.mlkem_reduce_axiom,
+ MlKemRoutines.mlkem_rej_uniform_vartime_axiom,
+ MlKemRoutines.mlkem_unpack_axiom] -/
+#guard_msgs in
+#print axioms MlKemKem.encaps_mitigated_fips
+
+/-- info: 'rind.x86_64.MlKemKem.parse_mitigated_fips' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha3_keccak4_f1600_alt_spec,
+ sha3_keccak_f1600_spec,
+ MlKemRoutines.mlkem_frombytes_axiom,
+ MlKemRoutines.mlkem_reduce_axiom,
+ MlKemRoutines.mlkem_rej_uniform_vartime_axiom,
+ MlKemRoutines.mlkem_tobytes_axiom,
+ MlKemRoutines.mlkem_unpack_axiom] -/
+#guard_msgs in
+#print axioms MlKemKem.parse_mitigated_fips
 
 /-- info: 'rind.x86_64.MlKemDecapKey.from_bytes_mitigated_fips' depends on axioms: [propext,
  Classical.choice,
@@ -2134,9 +2216,13 @@ change to the trust base.
  ct_compare_bytes_spec,
  sha3_keccak4_f1600_alt_spec,
  sha3_keccak_f1600_spec,
+ MlKemRoutines.mlkem_basemul_k2_axiom,
  MlKemRoutines.mlkem_basemul_k3_axiom,
+ MlKemRoutines.mlkem_basemul_k4_axiom,
  MlKemRoutines.mlkem_compress_d10_axiom,
+ MlKemRoutines.mlkem_compress_d11_axiom,
  MlKemRoutines.mlkem_compress_d4_axiom,
+ MlKemRoutines.mlkem_compress_d5_axiom,
  MlKemRoutines.mlkem_frombytes_axiom,
  MlKemRoutines.mlkem_intt_axiom,
  MlKemRoutines.mlkem_mulcache_compute_axiom,
@@ -2154,7 +2240,9 @@ change to the trust base.
  Quot.sound,
  sha3_keccak4_f1600_alt_spec,
  sha3_keccak_f1600_spec,
+ MlKemRoutines.mlkem_basemul_k2_axiom,
  MlKemRoutines.mlkem_basemul_k3_axiom,
+ MlKemRoutines.mlkem_basemul_k4_axiom,
  MlKemRoutines.mlkem_mulcache_compute_axiom,
  MlKemRoutines.mlkem_ntt_axiom,
  MlKemRoutines.mlkem_reduce_axiom,
@@ -2170,7 +2258,9 @@ change to the trust base.
  Quot.sound,
  sha3_keccak4_f1600_alt_spec,
  sha3_keccak_f1600_spec,
+ MlKemRoutines.mlkem_basemul_k2_axiom,
  MlKemRoutines.mlkem_basemul_k3_axiom,
+ MlKemRoutines.mlkem_basemul_k4_axiom,
  MlKemRoutines.mlkem_mulcache_compute_axiom,
  MlKemRoutines.mlkem_ntt_axiom,
  MlKemRoutines.mlkem_reduce_axiom,
@@ -2188,9 +2278,13 @@ change to the trust base.
  ct_compare_bytes_spec,
  sha3_keccak4_f1600_alt_spec,
  sha3_keccak_f1600_spec,
+ MlKemRoutines.mlkem_basemul_k2_axiom,
  MlKemRoutines.mlkem_basemul_k3_axiom,
+ MlKemRoutines.mlkem_basemul_k4_axiom,
  MlKemRoutines.mlkem_compress_d10_axiom,
+ MlKemRoutines.mlkem_compress_d11_axiom,
  MlKemRoutines.mlkem_compress_d4_axiom,
+ MlKemRoutines.mlkem_compress_d5_axiom,
  MlKemRoutines.mlkem_frombytes_axiom,
  MlKemRoutines.mlkem_intt_axiom,
  MlKemRoutines.mlkem_mulcache_compute_axiom,
@@ -2213,6 +2307,63 @@ change to the trust base.
  MlKemRoutines.mlkem_unpack_axiom] -/
 #guard_msgs in
 #print axioms MlKemApi.new_fips
+
+/-- info: 'rind.x86_64.MlKemApi.encapsulation_key_new_fips' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha3_keccak4_f1600_alt_spec,
+ sha3_keccak_f1600_spec,
+ MlKemRoutines.mlkem_frombytes_axiom,
+ MlKemRoutines.mlkem_reduce_axiom,
+ MlKemRoutines.mlkem_rej_uniform_vartime_axiom,
+ MlKemRoutines.mlkem_tobytes_axiom,
+ MlKemRoutines.mlkem_unpack_axiom] -/
+#guard_msgs in
+#print axioms MlKemApi.encapsulation_key_new_fips
+
+/-- info: 'rind.x86_64.MlKemApi.encapsulate_fips' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha3_keccak4_f1600_alt_spec,
+ sha3_keccak_f1600_spec,
+ MlKemRoutines.mlkem_basemul_k2_axiom,
+ MlKemRoutines.mlkem_basemul_k3_axiom,
+ MlKemRoutines.mlkem_basemul_k4_axiom,
+ MlKemRoutines.mlkem_compress_d10_axiom,
+ MlKemRoutines.mlkem_compress_d11_axiom,
+ MlKemRoutines.mlkem_compress_d4_axiom,
+ MlKemRoutines.mlkem_compress_d5_axiom,
+ MlKemRoutines.mlkem_frombytes_axiom,
+ MlKemRoutines.mlkem_intt_axiom,
+ MlKemRoutines.mlkem_mulcache_compute_axiom,
+ MlKemRoutines.mlkem_ntt_axiom,
+ MlKemRoutines.mlkem_reduce_axiom,
+ MlKemRoutines.mlkem_rej_uniform_vartime_axiom,
+ MlKemRoutines.mlkem_unpack_axiom] -/
+#guard_msgs in
+#print axioms MlKemApi.encapsulate_fips
+
+/-- info: 'rind.x86_64.MlKemApi.message_encapsulate_fips' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha3_keccak4_f1600_alt_spec,
+ sha3_keccak_f1600_spec,
+ MlKemRoutines.mlkem_basemul_k2_axiom,
+ MlKemRoutines.mlkem_basemul_k3_axiom,
+ MlKemRoutines.mlkem_basemul_k4_axiom,
+ MlKemRoutines.mlkem_compress_d10_axiom,
+ MlKemRoutines.mlkem_compress_d11_axiom,
+ MlKemRoutines.mlkem_compress_d4_axiom,
+ MlKemRoutines.mlkem_compress_d5_axiom,
+ MlKemRoutines.mlkem_frombytes_axiom,
+ MlKemRoutines.mlkem_intt_axiom,
+ MlKemRoutines.mlkem_mulcache_compute_axiom,
+ MlKemRoutines.mlkem_ntt_axiom,
+ MlKemRoutines.mlkem_reduce_axiom,
+ MlKemRoutines.mlkem_rej_uniform_vartime_axiom,
+ MlKemRoutines.mlkem_unpack_axiom] -/
+#guard_msgs in
+#print axioms MlKemApi.message_encapsulate_fips
 
 /-- info: 'rind.x86_64.MlKemSample8x.sample_ntt_fips' depends on axioms: [propext,
  Classical.choice,
@@ -2607,6 +2758,7 @@ change to the trust base.
 /-- info: 'rind.x86_64.XWing.xwing_encapsulate' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ avx_ifma_x25519_spec,
  curve25519_x25519_alt_spec,
  curve25519_x25519_spec,
  curve25519_x25519base_alt_spec,
@@ -2624,6 +2776,7 @@ change to the trust base.
 /-- info: 'rind.x86_64.XWing.xwing_decapsulate' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ avx_ifma_x25519_spec,
  curve25519_x25519_alt_spec,
  curve25519_x25519_spec,
  sha3_keccak_f1600_spec,

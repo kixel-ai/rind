@@ -228,9 +228,10 @@ pub struct DecapsulationKey<A: Algorithm> {
 /// is none.
 struct SeedSlot<A: Algorithm> {
     bytes: A::Seed,
-    /// Whether `bytes` holds a seed: a word rather than a `bool`, so the
-    /// key has no padding beside it, which no wipe would reach.
-    held: usize,
+    /// Whether `bytes` holds a seed: a `u64` rather than a `bool` or a
+    /// word, so the key has no padding (asserted below), even on 32-bit
+    /// targets where a `u64` aligns to eight bytes.
+    held: u64,
 }
 
 impl<A: Algorithm> low::Zeroable for SeedSlot<A> {}
@@ -441,6 +442,22 @@ const _: () = {
         )*};
     }
     small!(MlKem512, MlKem768, MlKem1024, XWing);
+};
+
+// Each field's drop wipes it, so a decapsulation key must hold no padding
+// between or after its fields, which no wipe would reach.
+const _: () = {
+    macro_rules! unpadded {
+        ($($a:ty),*) => {$(
+            assert!(
+                size_of::<DecapsulationKey<$a>>()
+                    == size_of::<<$a as Algorithm>::DecapKey>()
+                        + size_of::<EncapsulationKey<$a>>()
+                        + size_of::<SeedSlot<$a>>()
+            );
+        )*};
+    }
+    unpadded!(MlKem512, MlKem768, MlKem1024, XWing);
 };
 
 /// The 32 secret random bytes one encapsulation turns into its shared
@@ -773,6 +790,12 @@ mod tests {
                 // Generation never makes a seed of another length.
                 if test.seed.len() != 64 {
                     assert_eq!(test.result, Expected::Invalid, "{}", test.id);
+                    assert_eq!(
+                        DecapsulationKey::<A>::from_seed(&test.seed).err(),
+                        Some(KeyFormatError::WrongLength.into()),
+                        "{}",
+                        test.id
+                    );
                     continue;
                 }
 
@@ -784,6 +807,32 @@ mod tests {
                     (Expected::Invalid, Err(Error::WrongLength)) => {}
                     _ => panic!("{}: expected {:?} got {:?}", test.id, test.result, result),
                 }
+            }
+        }
+        each_set!(check);
+    }
+
+    /// An expanded key with a coefficient of q or more in its secret
+    /// vector, or in its encapsulation key's, is refused for its modulus.
+    #[test]
+    fn expanded_key_modulus() {
+        fn check<A: Params>() {
+            let key = DecapsulationKey::<A>::from_seed(&[7; 64]).unwrap();
+            let dk = low::ct::into_public(key.to_bytes()).as_ref().to_vec();
+            // `dkPKE` and `ek`'s `t_hat` are each the length of `ek` less
+            // its 32-byte `rho`.
+            let vector = key.public_key().as_ref().len() - 32;
+            for start in [0, vector] {
+                let mut bad = dk.clone();
+                // The first coefficient becomes 4095.
+                bad[start] = 0xff;
+                bad[start + 1] |= 0x0f;
+                assert_eq!(
+                    DecapsulationKey::<A>::new(&bad).err(),
+                    Some(KeyFormatError::MlKemModulus.into()),
+                    "{} at {start}",
+                    A::NAME
+                );
             }
         }
         each_set!(check);
