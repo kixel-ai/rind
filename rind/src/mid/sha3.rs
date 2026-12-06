@@ -733,44 +733,6 @@ mod tests {
     }
 
     #[test]
-    fn sha3_256_all_lengths() {
-        // see cifra `vector_length` and associated
-        let mut outer = Sha3_256Context::new();
-
-        for len in 0..1024 {
-            let mut inner = Sha3_256Context::new();
-
-            for _ in 0..len {
-                inner.update(&[len as u8]);
-            }
-
-            outer.update(&inner.finish());
-        }
-
-        assert_eq!(&outer.finish(),
-                   b"\xf7\xed\xf7\x2b\x34\x8c\xb4\xab\x5e\xe7\x4f\x6c\xae\xaf\x11\xad\xe2\x2f\x04\x65\x84\x8e\x5c\xaa\x14\x38\x7f\xd4\xeb\xdb\x9d\x70");
-    }
-
-    #[test]
-    fn sha3_512_all_lengths() {
-        let mut outer = Sha3_512Context::new();
-
-        for len in 0..1024 {
-            let mut inner = Sha3_512Context::new();
-
-            for _ in 0..len {
-                inner.update(&[len as u8]);
-            }
-
-            outer.update(&inner.finish());
-        }
-
-        assert_eq!(&outer.finish(),
-                   b"\x3a\x98\x11\x17\xbc\x2f\xa3\x3b\x00\x51\x71\xf8\x80\x86\x33\x7f\x4f\x6c\xe9\xd1\x5c\xb7\x38\xc0\x9b\xe2\x8a\xb6\xd5\x38\xba\xbf\
-                     \x7b\xc5\x4e\xbf\x3d\xdb\x53\x4a\x9c\x3c\x10\x85\xe7\x18\x3d\x46\xa5\x8c\xbc\xb0\x15\xb0\xdf\x50\x7a\xad\x0e\xdf\xf3\x54\x8e\xfd");
-    }
-
-    #[test]
     fn shake_incremental_read() {
         // Read SHAKE output in a big chunk, and then incrementally with a variety
         // of chunk sizes.

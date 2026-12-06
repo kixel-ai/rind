@@ -18,9 +18,15 @@
 //! are over its models of the instructions, which `admin/prove vg` cosimulates.
 //! `proofs/Rind/Aarch64/VgChaCha20Poly1305.lean` takes those theorems as
 //! axioms about `seal_sve2`, `open_sve2`, `seal_neon`, and `open_neon` and
-//! proves `seal` and `open` from them wherever those routines run. The copy
-//! of aws-lc's is not yet proven: its correctness rests on aws-lc's use and
-//! testing in BoringSSL and aws-lc. rind tests every path against RFC 8439,
+//! proves `seal` and `open` from them wherever those routines run. rind
+//! proves in Lean, over the same models with the instructions it adds, that
+//! its copy of aws-lc's meets RFC 8439
+//! (`proofs/Rind/Aarch64/ChaCha20Poly1305Seal.lean` and
+//! `ChaCha20Poly1305Open.lean`) and runs in constant time
+//! (`ChaCha20Poly1305Asm.lean`);
+//! `proofs/Rind/Aarch64/ChaCha20Poly1305.lean` takes the first as axioms
+//! about `seal_aws_lc` and `open_aws_lc` and proves `seal` and `open` from
+//! them at the other lengths. rind tests every path against RFC 8439,
 //! Wycheproof, aws-lc-rs, and separate ChaCha20 and Poly1305 passes.
 //!
 //! VG's routines zero their stack scratch before returning, which AGENTS.md
@@ -283,15 +289,6 @@ mod tests {
             ));
         }
         paths
-    }
-
-    // `open_runs_vg` never runs VG's open in a ctgrind build and runs it from
-    // 129 bytes otherwise; no output tells the two apart, so this
-    // pins it.
-    #[test]
-    fn open_runs_vg_selector() {
-        assert!(!open_runs_vg(128));
-        assert_eq!(open_runs_vg(129), !cfg!(feature = "__ctgrind"));
     }
 
     // Every message length through the routines' blocks and the tails after

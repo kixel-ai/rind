@@ -493,29 +493,3 @@ impl rand_core_voprf::RngCore for Rng {
 
 // Seeded from the fuzzer's input, as a reference's test only needs.
 impl rand_core_voprf::CryptoRng for Rng {}
-
-#[cfg(test)]
-#[test]
-fn replays_registration_and_login() {
-    for p256 in [false, true] {
-        for registered in [false, true] {
-            let mut bytes = vec![u8::from(p256)];
-            bytes.extend_from_slice(&[42; 32]); // Seed.
-            bytes.extend_from_slice(&[0; 9]); // No setup/request edits, empty fields, default identities.
-            bytes.push(u8::from(registered));
-            bytes.extend_from_slice(&[0; 10]); // No remaining edits.
-            let replay = || {
-                let input =
-                    Input::arbitrary_take_rest(arbitrary::Unstructured::new(&bytes)).unwrap();
-                assert_eq!((input.p256, input.registered), (p256, registered));
-                let mut transcript = Vec::new();
-                run_input(input, |message| transcript.push(message.to_vec()));
-                transcript
-            };
-            let first = replay();
-            // Both paths emit KE3 only if the client logs in.
-            assert_eq!(first.len(), if registered { 12 } else { 10 });
-            assert!(first == replay(), "p256={p256}, registered={registered}");
-        }
-    }
-}

@@ -258,7 +258,7 @@ pub(crate) fn cpu_denied(_id: &str) -> bool {
         reason = "only the x86_64 and aarch64 backends pick kernels by CPU feature"
     )
 )]
-pub(crate) const CPU_DENIABLE: bool = cfg!(all(rind_std, any(debug_assertions, rind_cpu_disable)));
+const CPU_DENIABLE: bool = cfg!(all(rind_std, any(debug_assertions, rind_cpu_disable)));
 
 /// Whether the target enables every CPU feature in `wanted`, in a build that
 /// cannot deny one. Each is then on every CPU the binary runs on, so a check
@@ -272,8 +272,8 @@ pub(crate) const CPU_DENIABLE: bool = cfg!(all(rind_std, any(debug_assertions, r
     )
 )]
 #[inline(always)]
-pub(crate) const fn cpu_enabled(deniable: bool, enabled: u32, wanted: u32) -> bool {
-    !deniable && wanted & !enabled == 0
+pub(crate) const fn cpu_enabled(enabled: u32, wanted: u32) -> bool {
+    !CPU_DENIABLE && wanted & !enabled == 0
 }
 
 // Intel's MXCSR mitigation, where the instructions it covers exist: on x86
@@ -311,7 +311,7 @@ pub(crate) use generic::naf::public_naf;
 #[cfg(any(rind_backend = "x86_64", all(rind_backend = "aarch64", test)))]
 pub(crate) use generic::poly1305;
 pub(crate) use generic::reuse_cache::ReuseCache;
-pub(crate) use generic::zeroise::{Zeroable, ZeroableRef, zeroise, zeroise_value};
+pub(crate) use generic::zeroise::{Zeroable, ZeroableBox, ZeroableRef, zeroise, zeroise_value};
 pub(crate) use mcdt::Mcdt;
 #[cfg(rind_backend = "portable")]
 pub(crate) use portable::poly1305;
