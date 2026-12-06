@@ -550,9 +550,10 @@ those inputs, in any worktree, restores in under a second.
   `GCM_INIT_V8_SAFE`, and `GCM_GHASH_V8_SAFE` prove that the addresses, key
   length or round count, block count, CBC's direction, incoming stack pointer,
   and return address determine each routine's trace through return, and that
-  every access stays in its buffers, key schedule, stack arguments, and frame.
+  every access stays in its buffers, key schedule, IV, table, stack
+  arguments, and frame, or, for the key setup, the code's round constants.
   Each loop's trace is `ENUMERATEL` of its iterations' traces, each a
-  function of the iteration's addresses.
+  function of the iteration's addresses and of whether it is the last.
 - `x86_64/ecp_nistz256_point_add_affine.ml` and
   `x86_64/ecp_nistz256_point_add_affinex.ml`:
   `ECP_NISTZ256_POINT_ADD_AFFINE_SUBROUTINE_CORRECT` and

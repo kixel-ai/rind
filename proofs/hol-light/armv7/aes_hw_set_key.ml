@@ -731,7 +731,8 @@ let AES_HW_SET_ENCRYPT_KEY_SAFE = REWRITE_RULE[RIGHT_IMP_EXISTS_THM; SKOLEM_THM]
 
 (* aes_hw_set_decrypt_key: its push of R4 and LR into the 8 bytes below
    SP, its call of aes_hw_set_encrypt_key, its swap of the round keys end
-   for end, nk / 2 + 2 pairs and the middle one, and its pop. The trace is
+   for end (the first and last before the loop, nk / 2 + 2 pairs in it,
+   then the middle key), and its pop. The trace is
    a function of the addresses, the key length, SP, pc, and the return
    address. *)
 let AES_HW_SET_DECRYPT_KEY_SAFE = REWRITE_RULE[RIGHT_IMP_EXISTS_THM; SKOLEM_THM] (prove
