@@ -113,10 +113,14 @@ rest on no axiom; its noise sampling, `sample_poly_cbd`, rests on SHAKE256's.
 ChaCha20-Poly1305's one pass on pyca/verified-garbage's SVE2 and NEON
 routines rests on the axioms restating its theorems for them in
 `Rind.Aarch64.VgChaCha20Poly1305`, and its open on rind's HOL Light proofs
-of its constant-time compares where aws-lc's runs; at the lengths aws-lc's
-routines run, it also takes their contract as the hypothesis `AwsLc`, which
-no axiom states. The AEAD API above it rests on none, taking the one pass as
-the hypotheses `Seals` and `Opens`.
+of its constant-time compares where aws-lc's runs; at the lengths rind's
+copy of aws-lc's routines runs, it rests on the restatement in
+`Rind.Aarch64.ChaCha20Poly1305` of rind's Lean proofs of that copy, a
+trusted axiom each for seal and open, which take `LinuxBuild` since the
+proofs are of the Linux build's bytes: the kernel checks the proofs,
+`seal_correct` and `open_correct`, but not the restatement, since Aeneas
+cannot reach the routines through their opaque wrappers. The AEAD API above
+it rests on none, taking the one pass as the hypotheses `Seals` and `Opens`.
 Its two axioms that VG's SVE2 routines are constant time under their contracts,
 in `Rind.Aarch64.VgChaCha20Poly1305Ct`, are used by no theorem about rind's
 wrappers.
@@ -3759,9 +3763,26 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms chacha20_poly1305_open_neon_spec
 
+/-- info: 'rind.aarch64.chacha20_poly1305_seal_aws_lc_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ seal_aws_lc_spec] -/
+#guard_msgs in
+#print axioms chacha20_poly1305_seal_aws_lc_spec
+
+/-- info: 'rind.aarch64.chacha20_poly1305_open_aws_lc_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec,
+ ct_compare_bytes_spec,
+ open_aws_lc_spec] -/
+#guard_msgs in
+#print axioms chacha20_poly1305_open_aws_lc_spec
+
 /-- info: 'rind.aarch64.seals' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ seal_aws_lc_spec,
  vg_chacha20_poly1305_seal_neon_spec,
  vg_chacha20_poly1305_seal_sve2_spec] -/
 #guard_msgs in
@@ -3772,6 +3793,7 @@ A change here is a change to the trust base.
  Quot.sound,
  ct_compare_16_spec,
  ct_compare_bytes_spec,
+ open_aws_lc_spec,
  vg_chacha20_poly1305_open_neon_spec,
  vg_chacha20_poly1305_open_sve2_spec] -/
 #guard_msgs in
@@ -3780,7 +3802,6 @@ A change here is a change to the trust base.
 /-- info: 'rind.aarch64.seals_sve2' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- vg_chacha20_poly1305_seal_neon_spec,
  vg_chacha20_poly1305_seal_sve2_spec] -/
 #guard_msgs in
 #print axioms seals_sve2
@@ -3788,9 +3809,6 @@ A change here is a change to the trust base.
 /-- info: 'rind.aarch64.opens_sve2' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
- vg_chacha20_poly1305_open_neon_spec,
  vg_chacha20_poly1305_open_sve2_spec] -/
 #guard_msgs in
 #print axioms opens_sve2
@@ -3798,18 +3816,14 @@ A change here is a change to the trust base.
 /-- info: 'rind.aarch64.seals_neon' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- vg_chacha20_poly1305_seal_neon_spec,
- vg_chacha20_poly1305_seal_sve2_spec] -/
+ vg_chacha20_poly1305_seal_neon_spec] -/
 #guard_msgs in
 #print axioms seals_neon
 
 /-- info: 'rind.aarch64.opens_neon' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_spec,
- ct_compare_bytes_spec,
- vg_chacha20_poly1305_open_neon_spec,
- vg_chacha20_poly1305_open_sve2_spec] -/
+ vg_chacha20_poly1305_open_neon_spec] -/
 #guard_msgs in
 #print axioms opens_neon
 
