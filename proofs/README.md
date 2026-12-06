@@ -3639,7 +3639,7 @@ as `admin/test-hol-axioms.lean` checks. What it trusts:
   the block's own, placed by the prologue's depth, whose `sub` and `add`
   immediates are signed, and its precondition may only bind its variables,
   each in one role, and name its arguments, stack pointer, entry, and bytes,
-  reading RSP and loading its `_tmc` once. Its entry and exit must be
+  reading RSP at most once and loading its `_tmc` exactly once. Its entry and exit must be
   `word pc` or `word (pc + n)` of the code's address, at the offsets HOL
   Light split the prologue and epilogue at. A subroutine theorem's frame lets every vector register
   change, which only this evidence excludes for a block declaring none.
