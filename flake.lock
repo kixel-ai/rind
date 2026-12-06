@@ -144,11 +144,11 @@
     "quest-pinned_2": {
       "flake": false,
       "locked": {
-        "lastModified": 1795840975,
-        "narHash": "sha256-wTFrHEBy+vErfFGDlgcbVbdMJzi3yo7bBB6Fan2IN70=",
+        "lastModified": 1796255314,
+        "narHash": "sha256-nMGgjKyktt03aDvZ4LZfl0WVpIJhmsdMeIBP/DS51ZA=",
         "owner": "kixel-ai",
         "repo": "quest",
-        "rev": "bfbed11d2157375acc5c2768149ddf2d313660e3",
+        "rev": "f473824f28e97ae68fe2de7b1bb53b1a9946ce66",
         "type": "github"
       },
       "original": {
@@ -170,11 +170,11 @@
         "treefmt-nix": "treefmt-nix_2"
       },
       "locked": {
-        "lastModified": 1795853080,
-        "narHash": "sha256-BtOr3Wv2/Ku86UeV4iUgtcKLELPUERtVoX/CoYvs5cE=",
+        "lastModified": 1796276032,
+        "narHash": "sha256-FzZgc1ZXF61D2Mtcb/jqt9AXSfzvFo4/pHeHG/09D0A=",
         "owner": "kixel-ai",
         "repo": "quest",
-        "rev": "55f254d49d4873a89472b4750e5a1bed9baac53c",
+        "rev": "3890054b6065a9cd46759f9d46f082ac220df992",
         "type": "github"
       },
       "original": {
@@ -223,11 +223,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1795082704,
-        "narHash": "sha256-YK+6Nl8oR2Fhh3YO3DhBNCN7TmIGWw3tLhk25kfiWw4=",
+        "lastModified": 1795604585,
+        "narHash": "sha256-rsB/BPQf+Q9p7O7WhqtmG64b3F175ly7swafxWS1etM=",
         "owner": "oxalica",
         "repo": "rust-overlay",
-        "rev": "85d4adbbd952fcaf89fed3cb4ba540a4770d6e64",
+        "rev": "67021b279bfffe654a0201ede805748a255ae5a7",
         "type": "github"
       },
       "original": {
@@ -248,17 +248,17 @@
         "rust-overlay": "rust-overlay_2"
       },
       "locked": {
-        "lastModified": 1795887694,
-        "narHash": "sha256-qVE+CnoUalyc0RxYOO/4hwKYoNrc3FgOXB4k8HqCLsk=",
+        "lastModified": 1796315996,
+        "narHash": "sha256-0VYImfexWGYG6fp1XDfdZ5Tuu5sezOA0ffd8eHH7yoQ=",
         "owner": "kixel-ai",
         "repo": "swole",
-        "rev": "b031d30e870b4925e5dd44deece539e0ebad8f75",
+        "rev": "04f558c5993a41acf7db80c3e149ef6598a5683c",
         "type": "github"
       },
       "original": {
         "owner": "kixel-ai",
         "repo": "swole",
-        "rev": "b031d30e870b4925e5dd44deece539e0ebad8f75",
+        "rev": "04f558c5993a41acf7db80c3e149ef6598a5683c",
         "type": "github"
       }
     },
