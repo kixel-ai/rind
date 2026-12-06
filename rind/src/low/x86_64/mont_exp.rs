@@ -33,8 +33,10 @@
 //!   17 and 20 words, and its `bn_mul_mont_gather5` jumps into its routine
 //!   for a multiple of eight, so it can't be carried alone.
 //!
-//! `bn_power5`'s and `bn_powerx5`'s own multiplications, reductions, and
-//! gathers are not formally verified: their correctness rests on
+//! `bn_powerx5`'s postprocessing after each square is rind's
+//! `bn_postx4x_internal`, which `proofs/Rind/X86_64/Postx4xProof.lean`
+//! proves. `bn_power5`'s and `bn_powerx5`'s own multiplications, reductions,
+//! and gathers are not formally verified yet: their correctness rests on
 //! their use in OpenSSL and aws-lc, and on rind's tests of them against
 //! s2n-bignum's `bignum_montmul`, Wycheproof, and aws-lc-rs. rind's AVX2
 //! gather returns the row it picks by `gather_avx2_spec` in
@@ -318,8 +320,30 @@ mont5_routine!(
 mont5_routine!(
     bn_powerx5(rp: *mut u64, ap: *const u64, table: *const u64, np: *const u64, n0: *const u64, num: i32, power: i32),
     inc = INC,
-    bn_sqrx8x_internal = super::mont::bn_sqrx8x_internal
+    bn_sqrx8x_internal = super::mont::bn_sqrx8x_internal,
+    bn_postx4x_internal = bn_postx4x_internal
 );
+
+/// `bn_powerx5`'s step after each `bn_sqrx8x_internal`, which takes its
+/// arguments in the registers and frame that routine leaves, so only
+/// `bn_powerx5` calls this: it subtracts the modulus from the square's upper
+/// half where the reduction carried, into `rp`, by BMI1's `andn`. rind's
+/// structured copy of aws-lc's, which `proofs/` proves.
+#[unsafe(naked)]
+unsafe extern "sysv64" fn bn_postx4x_internal() {
+    // As `bn_sqrx8x_internal`'s in `mont`.
+    #[cfg(not(target_vendor = "apple"))]
+    core::arch::naked_asm!(
+        ".align 32",
+        ".cfi_startproc",
+        ".cfi_def_cfa rsp, 8",
+        include_str!("postx4x_internal.s"),
+        ".cfi_endproc",
+        options(att_syntax),
+    );
+    #[cfg(target_vendor = "apple")]
+    core::arch::naked_asm!(include_str!("postx4x_internal.s"), options(att_syntax));
+}
 
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]

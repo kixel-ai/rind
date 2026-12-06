@@ -97,15 +97,15 @@
 
 	movdqu	%xmm0,48(%rsp,%r9,2)
 	call	{bn_sqrx8x_internal}
-	call	.Lmont5___bn_postx4x_internal
+	call	{bn_postx4x_internal}
 	call	{bn_sqrx8x_internal}
-	call	.Lmont5___bn_postx4x_internal
+	call	{bn_postx4x_internal}
 	call	{bn_sqrx8x_internal}
-	call	.Lmont5___bn_postx4x_internal
+	call	{bn_postx4x_internal}
 	call	{bn_sqrx8x_internal}
-	call	.Lmont5___bn_postx4x_internal
+	call	{bn_postx4x_internal}
 	call	{bn_sqrx8x_internal}
-	call	.Lmont5___bn_postx4x_internal
+	call	{bn_postx4x_internal}
 
 	movq	%r10,%r9
 	movq	%rsi,%rdi
