@@ -140,7 +140,11 @@ fn add_base_digit(q: Extended, table: &[[[u32; 8]; 5]; 64], digit: i8) -> Extend
         return q;
     }
     let entry = Cached::load(&table[usize::from(digit.unsigned_abs() / 2)]);
-    if digit > 0 { q.add(&entry) } else { q.add(&entry.neg()) }
+    if digit > 0 {
+        q.add(&entry)
+    } else {
+        q.add(&entry.neg())
+    }
 }
 
 /// Computes `res := [scalar]P` in constant time, from the scalar's signed
