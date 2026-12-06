@@ -2052,8 +2052,10 @@ proof's `U` and `V` are never infinity, as its nonce is nonzero, so
 `benchmarks/verified.toml` gives only `prove` the ✓ until
 [#1613](https://github.com/kixel-ai/rind/issues/1613) hashes that encoding). The nonce
 is RFC 6979's: `Rind/Rfc6979.lean` states SP 800-90A's HMAC_DRBG over any PRF
-and RFC 6979 section 3.2's candidates, and `hmac_drbg::State`, the key and
-value behind the opaque `Rfc6979` wrapper ECDSA draws through, computes them.
+and RFC 6979 section 3.2's candidates. `hmac_drbg::State` holds the key and
+value. ECVRF's `State::generate` computes the candidates; ECDSA's opaque
+`Rfc6979` wrapper reorders that loop, deferring the closing update to the next
+draw.
 `prove` and the nonce are proven correct whenever they return, as RFC 6979's
 retry has no bound.
 [RFC 9381 §5](https://www.rfc-editor.org/rfc/rfc9381#section-5)

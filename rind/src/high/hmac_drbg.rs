@@ -30,7 +30,6 @@ impl<H: Hash> HmacDrbg<H> {
     }
 
     /// SP 800-90A section 10.1.2.4's reseed.
-    #[cfg(any(test, rind_fips))]
     pub(crate) fn reseed(&mut self, entropy_input: &[u8], additional_input: &[u8]) {
         // 1. seed_material = entropy_input || additional_input.
         // 2. (Key, V) = HMAC_DRBG_Update (seed_material, Key, V).
@@ -52,7 +51,6 @@ impl<H: Hash> HmacDrbg<H> {
     }
 
     /// Wipes K and V, the secret state.
-    #[cfg(any(test, rind_fips))]
     pub(crate) fn zeroise(&mut self) {
         zeroise(self.state.k.as_mut());
         zeroise(self.state.v.as_mut());
