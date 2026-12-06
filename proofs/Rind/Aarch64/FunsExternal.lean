@@ -155,6 +155,26 @@ abbrev mid.mldsa.Params.utilByteArrayInst {Self PK SK Sig T : Type _}
     (self : mid.mldsa.Params Self PK SK Sig) : mid.util.ByteArray T :=
   b.get self
 
+/-- Which of SLH-DSA's `Params` bounds on its two arrays is the one on `T`. -/
+class mid.slhdsa.Params.ByteArrayOf (Self PK SK T : Type _) where
+  /-- The bound on `T`. -/
+  get : mid.slhdsa.Params Self PK SK → mid.util.ByteArray T
+
+/-- The public key's bound. -/
+instance mid.slhdsa.Params.ByteArrayOf.publicKey {Self PK SK : Type _} :
+    mid.slhdsa.Params.ByteArrayOf Self PK SK PK := ⟨(·.utilByteArrayPublicKeyInst)⟩
+
+/-- The private key's bound. -/
+instance mid.slhdsa.Params.ByteArrayOf.secretKey {Self PK SK : Type _} :
+    mid.slhdsa.Params.ByteArrayOf Self PK SK SK := ⟨(·.utilByteArraySecretKeyInst)⟩
+
+/-- SLH-DSA's `Params` bound on the array of type `T`, resolved by type as
+ML-DSA's `mid.mldsa.Params.utilByteArrayInst` is. -/
+abbrev mid.slhdsa.Params.utilByteArrayInst {Self PK SK T : Type _}
+    [b : mid.slhdsa.Params.ByteArrayOf Self PK SK T]
+    (self : mid.slhdsa.Params Self PK SK) : mid.util.ByteArray T :=
+  b.get self
+
 /-- ML-KEM's sampler's table, too long a literal for Lean to elaborate, which
 ML-DSA's bounded samplers also take: `admin/prove` checks its text is
 s2n-bignum's. -/
@@ -753,9 +773,9 @@ opaque low.aarch64.pbkdf2_vg.Pbkdf2.derive
   : low.aarch64.pbkdf2_vg.Pbkdf2 → Slice Std.U8 → Slice Std.U8 → Std.U32 → Slice Std.U8 →
     Result (Slice Std.U8)
 /-! ChaCha20-Poly1305's one pass: pyca/verified-garbage's SVE2 and NEON
-routines, behind one wrapper each, whose SVE2 contracts
-`Rind.Aarch64.VgChaCha20Poly1305` restates, and aws-lc's NEON routines, which
-no proof covers yet. -/
+routines, behind one wrapper each, whose contracts
+`Rind.Aarch64.VgChaCha20Poly1305` restates, and rind's copy of aws-lc's NEON
+routines, whose Lean proofs `Rind.Aarch64.ChaCha20Poly1305` restates. -/
 
 opaque low.aarch64.cpu.HaveSve2.check : Result (Option low.aarch64.cpu.HaveSve2)
 
@@ -1037,5 +1057,19 @@ def high.curve.P384.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.o
 
 opaque low.aarch64.p521_jmixadd.p521_jmixadd :
   Array Std.U64 27#usize → Array Std.U64 27#usize → Array Std.U64 18#usize → Result (Array Std.U64 27#usize)
+
+/-! SLH-DSA's multi-lane hashing: which kernel runs, the eight-way SHA-256
+entry point, and the multi-way SHAKE256 glue, whose function-pointer
+dispatch Aeneas cannot translate. No proof assumes anything about them yet. -/
+
+opaque low.generic.keccak4x.sha3_keccak8x_available : Result Bool
+
+opaque low.aarch64.sha256x8.sha256_finish_x8 :
+  Array Std.U32 8#usize → Slice (Slice Std.U8) → Array Std.U8 8#usize →
+    Result (Array (Array Std.U8 32#usize) 8#usize)
+
+opaque mid.sha3.shake256_xn {OUT : Std.Usize} {P : Std.Usize} :
+  Slice (Array (Slice Std.U8) P) → Slice (Array Std.U8 OUT) →
+    Result (Slice (Array Std.U8 OUT))
 
 end rind.aarch64

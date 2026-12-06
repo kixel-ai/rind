@@ -18,6 +18,6 @@ stays secure if 256-bit elliptic curves fall, as
 (maintainer, 2026-12-02). Quests a claim holds cannot move, and an m1 quest
 cannot require an m4 one, so these stay in m4 until their blockers merge
 ([kixel-ai/rind#1475](https://github.com/kixel-ai/rind/issues/1475)):
-`m4/protocols/hpke-pq` and then `m4/pq/cfrg-hybrids`; `m4/verified/`'s
-`xwing-aarch64`, `mlkem-portable`, `mlkem-vg`, `mlkem-512-1024`, and
+`m4/pq/cfrg-hybrids`; `m4/verified/`'s
+`xwing-aarch64`, `mlkem-portable`, `mlkem-vg`, and
 `xwing-tiers`. Each moves once nothing it requires remains in m4.

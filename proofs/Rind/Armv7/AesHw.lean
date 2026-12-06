@@ -38,8 +38,11 @@ and the 96 bytes below sp that CTR saves registers to neither wrap the
 address space nor overlap the code, the call's buffers, or its stack argument
 at sp; the key schedule and block cipher save nothing there.
 No axiom restates `aes_hw_set_decrypt_key`, `aes_hw_decrypt`, or
-`aes_hw_cbc_encrypt`, which AES-GCM does not call. No routine's constant time
-is proven.
+`aes_hw_cbc_encrypt`, which AES-GCM does not call. For each routine HOL Light
+also proves that the code, key and buffer addresses, key length or round
+count, block count, incoming stack pointer and caller's return address
+determine its trace through return (`AES_HW_SET_ENCRYPT_KEY_SAFE`,
+`AES_HW_ENCRYPT_SAFE`, `AES_HW_CTR32_ENCRYPT_BLOCKS_SAFE`).
 -/
 
 namespace rind.armv7
