@@ -261,8 +261,24 @@ theorem mulSmallF_spec {x : Vecs} (a b c d : Std.I32) {bx : Nat → Nat → Nat}
   · simp only [valOf]
     rw [val10_congr (e k hk), val10_reduce64N, val10_mul, Nat.cast_mul]
 
+/-! ## An `Fe4`'s vectors -/
+
+/-- The five vectors of an `Fe4`, the rest zero, as each translated
+operation returns them. -/
+def trunc (v : Vecs) : Vecs := fun j => if j < 5 then v j else 0
+
+theorem limb_trunc (v : Vecs) {k i : Nat} (hi : i < 10) : limb (trunc v) k i = limb v k i := by
+  simp [limb, trunc, show i / 2 < 5 by omega]
+
+theorem Bnd.trunc {v : Vecs} {b : Nat → Nat → Nat} (h : Bnd v b) : Bnd (trunc v) b :=
+  fun k hk i hi => by rw [limb_trunc v hi]; exact h k hk i hi
+
+@[simp] theorem valOf_trunc (v : Vecs) (k : Nat) : valOf (trunc v) k = valOf v k := by
+  simp only [valOf]
+  rw [val10_congr fun i hi => limb_trunc v hi]
+
 /-- `Fe4::neg`: `16p` less each limb, carried once by `reduce`. -/
-def negF (x : Vecs) : Vecs := reduceF fun j => sub32 (pTimes 16 j) (x j)
+def negF (x : Vecs) : Vecs := trunc (reduceF (trunc fun j => sub32 (pTimes 16 j) (x j)))
 
 theorem reduceN_le (x : Nat → Nat) (hx : ∀ i < 10, x i < 2 ^ 32) : ∀ i < 10, reduceN x i ≤ R i := by
   have h0 := hx 0 (by omega); have h1 := hx 1 (by omega); have h2 := hx 2 (by omega)
@@ -277,8 +293,9 @@ theorem reduceN_le (x : Nat → Nat) (hx : ∀ i < 10, x i < 2 ^ 32) : ∀ i < 1
 theorem negF_spec {x : Vecs} {b : Nat → Nat → Nat} (hx : Bnd x b)
     (h : ∀ k < 4, ∀ i < 10, b k i ≤ 16 * pLimb i) :
     Bnd (negF x) (fun _ i => R i) ∧ ∀ k < 4, valOf (negF x) k = -valOf x k := by
-  have e1 : ∀ k < 4, ∀ i < 10, limb (fun j => sub32 (pTimes 16 j) (x j)) k i = 16 * pLimb i - limb x k i :=
-    fun k hk i hi => by
+  have e1 : ∀ k < 4, ∀ i < 10, limb (trunc fun j => sub32 (pTimes 16 j) (x j)) k i =
+      16 * pLimb i - limb x k i := fun k hk i hi => by
+    rw [limb_trunc _ hi]
     simp only [limb]
     rw [L32_sub32 _ _ (limbLane_lt hk i), L32_pTimes (limbLane_lt hk i) (by norm_num), limbLane_div hk,
       show 2 * (i / 2) + i % 2 = i by omega]
@@ -292,7 +309,7 @@ theorem negF_spec {x : Vecs} {b : Nat → Nat → Nat} (hx : Bnd x b)
     omega
   have e : ∀ k < 4, ∀ i < 10, limb (negF x) k i =
       reduceN (fun i => 16 * pLimb i - limb x k i) i := fun k hk i hi => by
-    rw [negF, limb_reduceF _ hk hi]
+    rw [negF, limb_trunc _ hi, limb_reduceF _ hk hi]
     simp only [reduceN]
     split_ifs with h0
     · subst h0; rw [e1 k hk 0 (by omega), e1 k hk 9 (by omega)]
@@ -311,7 +328,8 @@ theorem negF_spec {x : Vecs} {b : Nat → Nat → Nat} (hx : Bnd x b)
 /-! ## `diff_sum` -/
 
 /-- `Fe4::diff_sum`: `(B - A, B + A, D - C, D + C)`. -/
-def diffSumF (x : Vecs) : Vecs := addF (shuffleF (ctl BADC) x) (blendF 85#i32 x (negLazyF x))
+def diffSumF (x : Vecs) : Vecs :=
+  trunc (addF (trunc (shuffleF (ctl BADC) x)) (trunc (blendF 85#i32 x (trunc (negLazyF x)))))
 
 theorem diffSumF_spec {x : Vecs} (hx : Bnd x (fun _ i => R i)) :
     Bnd (diffSumF x) (fun _ i => 3 * R i) ∧
@@ -319,10 +337,10 @@ theorem diffSumF_spec {x : Vecs} (hx : Bnd x (fun _ i => R i)) :
       valOf (diffSumF x) 2 = valOf x 3 - valOf x 2 ∧ valOf (diffSumF x) 3 = valOf x 3 + valOf x 2 := by
   obtain ⟨hb1, hv1⟩ := shuffleF_spec mv_BADC (by decide) hx
   obtain ⟨hb2, hv2⟩ := negLazyF_spec hx (fun _ _ i _ => R_le_two_pLimb i)
-  obtain ⟨hb3, hv3⟩ := blendF_spec 85#i32 [true, false, true, false] bl_A_C hx hb2
-  obtain ⟨hb4, hv4⟩ := addF_spec hb1 hb3 (by decide +kernel)
-  refine ⟨hb4.mono (by decide +kernel), ?_⟩
-  simp (disch := decide) only [diffSumF, hv4, hv1, hv3, hv2, List.getElem!_cons_zero,
+  obtain ⟨hb3, hv3⟩ := blendF_spec 85#i32 [true, false, true, false] bl_A_C hx hb2.trunc
+  obtain ⟨hb4, hv4⟩ := addF_spec hb1.trunc hb3.trunc (by decide +kernel)
+  refine ⟨hb4.trunc.mono (by decide +kernel), ?_⟩
+  simp (disch := decide) only [diffSumF, valOf_trunc, hv4, hv1, hv3, hv2, List.getElem!_cons_zero,
     List.getElem!_cons_succ, Bool.false_eq_true, ↓reduceIte]
   refine ⟨?_, ?_, ?_, ?_⟩ <;> ring
 
@@ -330,39 +348,39 @@ theorem diffSumF_spec {x : Vecs} (hx : Bnd x (fun _ i => R i)) :
 
 /-- `Cached::neg`. -/
 def cnegF (x : Vecs) : Vecs :=
-  blendF 160#i32 (shuffleF (ctl BACD) x) (negLazyF (shuffleF (ctl BACD) x))
+  trunc (blendF 160#i32 (trunc (shuffleF (ctl BACD) x)) (trunc (negLazyF (trunc (shuffleF (ctl BACD) x)))))
 
 theorem cnegF_spec {x : Vecs} (hx : Bnd x (fun _ i => 2 * pLimb i)) :
     Bnd (cnegF x) (fun _ i => 2 * pLimb i) ∧
       ∀ {P : Point dF}, IsCached P (valOf x 0) (valOf x 1) (valOf x 2) (valOf x 3) →
         IsCached (-P) (valOf (cnegF x) 0) (valOf (cnegF x) 1) (valOf (cnegF x) 2) (valOf (cnegF x) 3) := by
   obtain ⟨hb1, hv1⟩ := shuffleF_spec mv_BACD (by decide) hx
-  obtain ⟨hb2, hv2⟩ := negLazyF_spec hb1 (fun _ _ _ _ => le_refl _)
-  obtain ⟨hb3, hv3⟩ := blendF_spec 160#i32 [false, false, false, true] bl_D hb1 hb2
-  refine ⟨hb3.mono (fun k _ i _ => by split_ifs <;> exact le_refl _), fun hP => ?_⟩
-  simp (disch := decide) only [cnegF, hv3, hv2, hv1, List.getElem!_cons_zero,
+  obtain ⟨hb2, hv2⟩ := negLazyF_spec hb1.trunc (fun _ _ _ _ => le_refl _)
+  obtain ⟨hb3, hv3⟩ := blendF_spec 160#i32 [false, false, false, true] bl_D hb1.trunc hb2.trunc
+  refine ⟨hb3.trunc.mono (fun k _ i _ => by split_ifs <;> exact le_refl _), fun hP => ?_⟩
+  simp (disch := decide) only [cnegF, valOf_trunc, hv3, hv2, hv1, List.getElem!_cons_zero,
     List.getElem!_cons_succ, Bool.false_eq_true, ↓reduceIte]
   exact hP.neg
-
-/-- `Extended::double`. -/
-def doubleF (x : Vecs) : Vecs :=
-  let t0 := shuffleF (ctl ABAB) x
-  let t1 := shuffleF (ctl BADC) t0
-  let t0 := blendF 160#i32 x (addF t0 t1)
-  let t1 := squareF t0
-  let s1 := shuffleF (ctl AAAA) t1
-  let s2 := shuffleF (ctl BBBB) t1
-  let t0 := blendF 80#i32 zeroF (addF t1 t1)
-  let t0 := blendF 160#i32 t0 t1
-  let t0 := addF t0 s1
-  let t0 := addF t0 (blendF 165#i32 zeroF s2)
-  let t0 := addF t0 (blendF 90#i32 zeroF (negLazyF s2))
-  mulF (shuffleF (ctl CACA) t0) (shuffleF (ctl DBBD) t0)
 
 theorem bnd_zeroF : Bnd zeroF (fun _ _ => 0) := fun k _ i _ => by rw [limb_zeroF]
 
 theorem valOf_zeroF (k : Nat) : valOf zeroF k = 0 := by
   simp [valOf, limb_zeroF, val10]
+
+/-- `Extended::double`. -/
+def doubleF (x : Vecs) : Vecs :=
+  let t0 := trunc (shuffleF (ctl ABAB) x)
+  let t1 := trunc (shuffleF (ctl BADC) t0)
+  let t0 := trunc (blendF 160#i32 x (trunc (addF t0 t1)))
+  let t1 := trunc (squareF t0)
+  let s1 := trunc (shuffleF (ctl AAAA) t1)
+  let s2 := trunc (shuffleF (ctl BBBB) t1)
+  let t0 := trunc (blendF 80#i32 zeroF (trunc (addF t1 t1)))
+  let t0 := trunc (blendF 160#i32 t0 t1)
+  let t0 := trunc (addF t0 s1)
+  let t0 := trunc (addF t0 (trunc (blendF 165#i32 zeroF s2)))
+  let t0 := trunc (addF t0 (trunc (blendF 90#i32 zeroF (trunc (negLazyF s2)))))
+  trunc (mulF (trunc (shuffleF (ctl CACA) t0)) (trunc (shuffleF (ctl DBBD) t0)))
 
 theorem doubleF_spec {x : Vecs} (hx : Bnd x (fun _ i => R i)) :
     Bnd (doubleF x) (fun _ i => R i) ∧
@@ -370,38 +388,39 @@ theorem doubleF_spec {x : Vecs} (hx : Bnd x (fun _ i => R i)) :
         IsExtended (P + P) (valOf (doubleF x) 0) (valOf (doubleF x) 1) (valOf (doubleF x) 2)
           (valOf (doubleF x) 3) := by
   obtain ⟨hb1, hv1⟩ := shuffleF_spec mv_ABAB (by decide) hx
-  obtain ⟨hb2, hv2⟩ := shuffleF_spec mv_BADC (by decide) hb1
-  obtain ⟨hb3, hv3⟩ := addF_spec hb1 hb2 (by decide +kernel)
-  obtain ⟨hb4, hv4⟩ := blendF_spec 160#i32 [false, false, false, true] bl_D hx hb3
-  obtain ⟨hb5, hv5⟩ := squareF_spec hb4 (by decide +kernel) (by decide +kernel) (by decide +kernel)
-  obtain ⟨hb6, hv6⟩ := shuffleF_spec mv_AAAA (by decide) hb5
-  obtain ⟨hb7, hv7⟩ := shuffleF_spec mv_BBBB (by decide) hb5
-  obtain ⟨hb8, hv8⟩ := addF_spec hb5 hb5 (by decide +kernel)
-  obtain ⟨hb9, hv9⟩ := blendF_spec 80#i32 [false, false, true, false] bl_C bnd_zeroF hb8
-  obtain ⟨hb10, hv10⟩ := blendF_spec 160#i32 [false, false, false, true] bl_D hb9 hb5
-  obtain ⟨hb11, hv11⟩ := addF_spec hb10 hb6 (by decide +kernel)
-  obtain ⟨hb12, hv12⟩ := blendF_spec 165#i32 [true, false, false, true] bl_AD bnd_zeroF hb7
-  obtain ⟨hb13, hv13⟩ := addF_spec hb11 hb12 (by decide +kernel)
-  obtain ⟨hb14, hv14⟩ := negLazyF_spec hb7 (fun _ _ i _ => R_le_two_pLimb i)
-  obtain ⟨hb15, hv15⟩ := blendF_spec 90#i32 [false, true, true, false] bl_BC bnd_zeroF hb14
-  obtain ⟨hb16, hv16⟩ := addF_spec hb13 hb15 (by decide +kernel)
-  obtain ⟨hb17, hv17⟩ := shuffleF_spec mv_CACA (by decide) hb16
-  obtain ⟨hb18, hv18⟩ := shuffleF_spec mv_DBBD (by decide) hb16
-  obtain ⟨hb19, hv19⟩ := mulF_spec hb17 hb18 (by decide +kernel) (by decide +kernel) (by decide +kernel)
-  refine ⟨hb19, fun hP => ?_⟩
+  obtain ⟨hb2, hv2⟩ := shuffleF_spec mv_BADC (by decide) hb1.trunc
+  obtain ⟨hb3, hv3⟩ := addF_spec hb1.trunc hb2.trunc (by decide +kernel)
+  obtain ⟨hb4, hv4⟩ := blendF_spec 160#i32 [false, false, false, true] bl_D hx hb3.trunc
+  obtain ⟨hb5, hv5⟩ := squareF_spec hb4.trunc (by decide +kernel) (by decide +kernel) (by decide +kernel)
+  obtain ⟨hb6, hv6⟩ := shuffleF_spec mv_AAAA (by decide) hb5.trunc
+  obtain ⟨hb7, hv7⟩ := shuffleF_spec mv_BBBB (by decide) hb5.trunc
+  obtain ⟨hb8, hv8⟩ := addF_spec hb5.trunc hb5.trunc (by decide +kernel)
+  obtain ⟨hb9, hv9⟩ := blendF_spec 80#i32 [false, false, true, false] bl_C bnd_zeroF hb8.trunc
+  obtain ⟨hb10, hv10⟩ := blendF_spec 160#i32 [false, false, false, true] bl_D hb9.trunc hb5.trunc
+  obtain ⟨hb11, hv11⟩ := addF_spec hb10.trunc hb6.trunc (by decide +kernel)
+  obtain ⟨hb12, hv12⟩ := blendF_spec 165#i32 [true, false, false, true] bl_AD bnd_zeroF hb7.trunc
+  obtain ⟨hb13, hv13⟩ := addF_spec hb11.trunc hb12.trunc (by decide +kernel)
+  obtain ⟨hb14, hv14⟩ := negLazyF_spec hb7.trunc (fun _ _ i _ => R_le_two_pLimb i)
+  obtain ⟨hb15, hv15⟩ := blendF_spec 90#i32 [false, true, true, false] bl_BC bnd_zeroF hb14.trunc
+  obtain ⟨hb16, hv16⟩ := addF_spec hb13.trunc hb15.trunc (by decide +kernel)
+  obtain ⟨hb17, hv17⟩ := shuffleF_spec mv_CACA (by decide) hb16.trunc
+  obtain ⟨hb18, hv18⟩ := shuffleF_spec mv_DBBD (by decide) hb16.trunc
+  obtain ⟨hb19, hv19⟩ := mulF_spec hb17.trunc hb18.trunc (by decide +kernel) (by decide +kernel)
+    (by decide +kernel)
+  refine ⟨hb19.trunc, fun hP => ?_⟩
   have h := hP.double
   simp only at h
-  simp (disch := decide) only [doubleF, hv19, hv18, hv17, hv16, hv15, hv14, hv13, hv12, hv11, hv10, hv9,
-    hv8, hv7, hv6, hv5, hv4, hv3, hv2, hv1, valOf_zeroF, List.getElem!_cons_zero, List.getElem!_cons_succ,
-    Bool.false_eq_true, ↓reduceIte, Nat.reduceEqDiff]
+  simp (disch := decide) only [doubleF, valOf_trunc, hv19, hv18, hv17, hv16, hv15, hv14, hv13, hv12, hv11,
+    hv10, hv9, hv8, hv7, hv6, hv5, hv4, hv3, hv2, hv1, valOf_zeroF, List.getElem!_cons_zero,
+    List.getElem!_cons_succ, Bool.false_eq_true, ↓reduceIte, Nat.reduceEqDiff]
   convert h using 1 <;> ring
 
 /-- `Extended::add`. -/
 def addPF (x c : Vecs) : Vecs :=
-  let t := blendF 15#i32 x (diffSumF x)
-  let t := mulF t c
-  let t := diffSumF (shuffleF (ctl ABDC) t)
-  mulF (shuffleF (ctl ADDA) t) (shuffleF (ctl CBCB) t)
+  let t := trunc (blendF 15#i32 x (diffSumF x))
+  let t := trunc (mulF t c)
+  let t := diffSumF (trunc (shuffleF (ctl ABDC) t))
+  trunc (mulF (trunc (shuffleF (ctl ADDA) t)) (trunc (shuffleF (ctl CBCB) t)))
 
 theorem addPF_spec {x c : Vecs} (hx : Bnd x (fun _ i => R i)) (hc : Bnd c (fun _ i => 2 * pLimb i)) :
     Bnd (addPF x c) (fun _ i => R i) ∧
@@ -411,27 +430,28 @@ theorem addPF_spec {x c : Vecs} (hx : Bnd x (fun _ i => R i)) (hc : Bnd c (fun _
           (valOf (addPF x c) 3) := by
   obtain ⟨hb1, hv1⟩ := diffSumF_spec hx
   obtain ⟨hb2, hv2⟩ := blendF_spec 15#i32 [true, true, false, false] bl_AB hx hb1
-  obtain ⟨hb3, hv3⟩ := mulF_spec hb2 hc (by decide +kernel) (by decide +kernel) (by decide +kernel)
-  obtain ⟨hb4, hv4⟩ := shuffleF_spec mv_ABDC (by decide) hb3
-  obtain ⟨hb5, hv5⟩ := diffSumF_spec hb4
+  obtain ⟨hb3, hv3⟩ := mulF_spec hb2.trunc hc (by decide +kernel) (by decide +kernel) (by decide +kernel)
+  obtain ⟨hb4, hv4⟩ := shuffleF_spec mv_ABDC (by decide) hb3.trunc
+  obtain ⟨hb5, hv5⟩ := diffSumF_spec hb4.trunc
   obtain ⟨hb6, hv6⟩ := shuffleF_spec mv_ADDA (by decide) hb5
   obtain ⟨hb7, hv7⟩ := shuffleF_spec mv_CBCB (by decide) hb5
-  obtain ⟨hb8, hv8⟩ := mulF_spec hb6 hb7 (by decide +kernel) (by decide +kernel) (by decide +kernel)
-  refine ⟨hb8, fun hP hQ => ?_⟩
+  obtain ⟨hb8, hv8⟩ := mulF_spec hb6.trunc hb7.trunc (by decide +kernel) (by decide +kernel)
+    (by decide +kernel)
+  refine ⟨hb8.trunc, fun hP hQ => ?_⟩
   have h := hP.add hQ
   simp only at h
   obtain ⟨e0, e1, e2, e3⟩ := hv1
   obtain ⟨f0, f1, f2, f3⟩ := hv5
-  simp (disch := decide) only [addPF, hv8, hv7, hv6, f0, f1, f2, f3, hv4, hv3, hv2, e0, e1,
+  simp (disch := decide) only [addPF, valOf_trunc, hv8, hv7, hv6, f0, f1, f2, f3, hv4, hv3, hv2, e0, e1,
     List.getElem!_cons_zero, List.getElem!_cons_succ, Bool.false_eq_true, ↓reduceIte]
   convert h using 1
   ring
 
 /-- `Cached::from`. -/
 def fromF (x : Vecs) : Vecs :=
-  let t := blendF 15#i32 x (diffSumF x)
-  let t := mulSmallF t 121666#i32 121666#i32 243332#i32 243330#i32
-  blendF 160#i32 t (negF t)
+  let t := trunc (blendF 15#i32 x (diffSumF x))
+  let t := trunc (mulSmallF t 121666#i32 121666#i32 243332#i32 243330#i32)
+  trunc (blendF 160#i32 t (negF t))
 
 theorem fromF_spec {x : Vecs} (hx : Bnd x (fun _ i => R i)) :
     Bnd (fromF x) (fun _ i => 2 * pLimb i) ∧
@@ -439,14 +459,14 @@ theorem fromF_spec {x : Vecs} (hx : Bnd x (fun _ i => R i)) :
         IsCached P (valOf (fromF x) 0) (valOf (fromF x) 1) (valOf (fromF x) 2) (valOf (fromF x) 3) := by
   obtain ⟨hb1, hv1⟩ := diffSumF_spec hx
   obtain ⟨hb2, hv2⟩ := blendF_spec 15#i32 [true, true, false, false] bl_AB hx hb1
-  obtain ⟨hb3, hv3⟩ := mulSmallF_spec 121666#i32 121666#i32 243332#i32 243330#i32 hb2
+  obtain ⟨hb3, hv3⟩ := mulSmallF_spec 121666#i32 121666#i32 243332#i32 243330#i32 hb2.trunc
     (by decide +kernel)
-  obtain ⟨hb4, hv4⟩ := negF_spec hb3 (fun _ _ i _ => le_trans (R_le_two_pLimb i) (by omega))
-  obtain ⟨hb5, hv5⟩ := blendF_spec 160#i32 [false, false, false, true] bl_D hb3 hb4
-  refine ⟨hb5.mono (fun k _ i _ => by have := R_le_two_pLimb i; split_ifs <;> omega), fun hP => ?_⟩
+  obtain ⟨hb4, hv4⟩ := negF_spec hb3.trunc (fun _ _ i _ => le_trans (R_le_two_pLimb i) (by omega))
+  obtain ⟨hb5, hv5⟩ := blendF_spec 160#i32 [false, false, false, true] bl_D hb3.trunc hb4
+  refine ⟨hb5.trunc.mono (fun k _ i _ => by have := R_le_two_pLimb i; split_ifs <;> omega), fun hP => ?_⟩
   have h := hP.cached
   obtain ⟨e0, e1, e2, e3⟩ := hv1
-  simp (disch := decide) only [fromF, hv5, hv4, hv3, hv2, e0, e1, List.getElem!_cons_zero,
+  simp (disch := decide) only [fromF, valOf_trunc, hv5, hv4, hv3, hv2, e0, e1, List.getElem!_cons_zero,
     List.getElem!_cons_succ, Bool.false_eq_true, ↓reduceIte, i121666, i243332, i243330]
   convert h using 1 <;> push_cast <;> ring
 
