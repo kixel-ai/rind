@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # The Mac mini's aarch64 merge-queue runner, for queue-build.yml's
 # `Build aarch64 Linux` job. It runs in a tart VM, as an unprivileged guest
-# user behind a guest firewall that admits only the internet, so a group's
-# code reaches neither the host's account, which holds the maintainer's
-# credentials, nor the host, its LAN, or the tailnet. Run as that account:
-# tart needs no root, and a LaunchAgent keeps the VM running. macOS runs at
+# user behind a guest firewall that admits only the internet over IPv4, so a
+# group's code reaches neither the host's account, which holds the
+# maintainer's credentials, nor the host, its LAN, or the tailnet. Run as that
+# account, with sudo: a LaunchDaemon runs the VM as the account, so it starts
+# at boot without a GUI login, which FileVault rules out (FileVault still
+# needs the disk unlocked, at the login window or over SSH). macOS runs at
 # most two macOS VMs at once; the host's other runner (kixel-release-macos)
 # holds one.
 #
@@ -12,16 +14,18 @@
 #   admin/mac-mini-runners register   register the runner in kixel-ai's
 #                                     rind-queue runner group, reading a
 #                                     registration token on stdin
-#   admin/mac-mini-runners services   install the runner's service and the
-#                                     VM's LaunchAgent from this script,
-#                                     restarting either if it changed
+#   admin/mac-mini-runners services   install the guest firewall, the
+#                                     runner's service, and the VM's
+#                                     LaunchDaemon from this script,
+#                                     restarting the service or VM if it
+#                                     changed
 #   admin/mac-mini-runners ssh [CMD]  a shell in the VM
 #
 # setup is idempotent: it starts a provisioned VM and leaves it alone. To
-# rebuild it, unload its LaunchAgent, whose KeepAlive restarts the VM and
+# rebuild it, unload its LaunchDaemon, whose KeepAlive restarts the VM and
 # whose running VM tart refuses to delete, then delete it, run setup, and
 # register:
-#   launchctl bootout gui/$(id -u)/dev.kixelated.rind-queue-linux
+#   sudo launchctl bootout system/dev.kixelated.rind-queue-linux
 #   tart delete rind-queue-linux
 #
 # register skips a runner already configured, and leaves a running service
@@ -63,7 +67,7 @@ runner_package=linux-arm64
 runner_sha256=670adb2f268fe21dcbb58b3db0e0aa9d5b3bddfe2c651481336e561ff86de945
 
 # tart (unfree, FSL) from the nixpkgs revision flake.lock pins, behind a GC
-# root in $state, so the LaunchAgents' path outlives garbage collection.
+# root in $state, so the LaunchDaemon's path outlives garbage collection.
 tart_tool() {
     local rev
     # The root's nixpkgs follows quest's, so it is quest's node's input.
@@ -81,12 +85,13 @@ ssh_vm() {
         -o LogLevel=ERROR -o ConnectTimeout=10 -o ServerAliveInterval=10 -o BatchMode=yes "admin@$ip" "$@"
 }
 
-# Runs the VM under a LaunchAgent, which restarts it if it exits. $1 is 1 to
-# reload a loaded agent whose plist changed (explicit maintenance in services),
-# or 0 to leave a loaded agent running so setup never kills a job in flight.
+# Runs the VM under a LaunchDaemon as this account, which restarts it if it
+# exits. $1 is 1 to reload a loaded daemon whose plist changed (explicit
+# maintenance in services), or 0 to leave a loaded daemon running so setup
+# never kills a job in flight.
 start() {
-    local upgrade=${1:-0} plist new tmp loaded=0
-    plist=$HOME/Library/LaunchAgents/$label.plist
+    local upgrade=${1:-0} plist=/Library/LaunchDaemons/$label.plist new tmp loaded=0
+    # launchd gives a daemon no HOME, where tart finds its VMs.
     new=$(
         cat <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -94,6 +99,9 @@ start() {
 <plist version="1.0">
 <dict>
   <key>Label</key><string>$label</string>
+  <key>UserName</key><string>$(id -un)</string>
+  <key>EnvironmentVariables</key>
+  <dict><key>HOME</key><string>$HOME</string></dict>
   <key>ProgramArguments</key>
   <array><string>$tart</string><string>run</string><string>--no-graphics</string><string>--no-audio</string><string>$name</string></array>
   <key>RunAtLoad</key><true/>
@@ -104,7 +112,7 @@ start() {
 </plist>
 EOF
     )
-    if launchctl print "gui/$(id -u)/$label" >/dev/null 2>&1; then
+    if launchctl print "system/$label" >/dev/null 2>&1; then
         loaded=1
     fi
     if [[ "$loaded" = 1 && "$upgrade" = 0 ]]; then
@@ -113,33 +121,34 @@ EOF
     if [[ "$loaded" = 1 && -e "$plist" && "$(<"$plist")" == "$new" ]]; then
         return
     fi
-    mkdir -p "${plist%/*}"
-    tmp=$(mktemp "${plist}.XXXXXX")
-    if ! { printf '%s\n' "$new" >"$tmp" && chmod 644 "$tmp"; }; then
+    tmp=$(mktemp "$state/daemon.XXXXXX")
+    if ! printf '%s\n' "$new" >"$tmp"; then
         rm -f "$tmp"
         return 1
     fi
     if [[ "$loaded" = 1 ]]; then
         local tries=0
-        launchctl bootout "gui/$(id -u)/$label" || true
-        while launchctl print "gui/$(id -u)/$label" >/dev/null 2>&1; do
+        sudo launchctl bootout "system/$label" || true
+        while launchctl print "system/$label" >/dev/null 2>&1; do
             tries=$((tries + 1))
             [[ $tries -le 1200 ]] || {
                 rm -f "$tmp"
-                echo "error: launchd still holds gui/$(id -u)/$label 120s after bootout" >&2
+                echo "error: launchd still holds system/$label 120s after bootout" >&2
                 return 1
             }
             sleep 0.1
         done
     fi
-    if ! mv "$tmp" "$plist"; then
+    # launchd loads only a root-owned daemon plist.
+    if ! sudo install -o root -g wheel -m 644 "$tmp" "$plist"; then
         rm -f "$tmp"
         if [[ "$loaded" = 1 && -e "$plist" ]]; then
-            launchctl bootstrap "gui/$(id -u)" "$plist" || true
+            sudo launchctl bootstrap system "$plist" || true
         fi
         return 1
     fi
-    launchctl bootstrap "gui/$(id -u)" "$plist"
+    rm -f "$tmp"
+    sudo launchctl bootstrap system "$plist"
 }
 
 # Waits for the VM's SSH, installing the key with the image's password,
@@ -161,20 +170,21 @@ wait_ssh() {
     return 1
 }
 
-# The scripts setup and register run in the guest, as admin with passwordless
-# sudo: provision; register with $token and $name set; service with $upgrade
-# set.
+# The scripts setup, register, and services run in the guest, as admin with
+# passwordless sudo: firewall; provision; register with $token and $name set;
+# service with $upgrade set.
 guest_script() {
     case $1 in
-        provision)
+        # Only globally routable IPv4 addresses, DHCP, and DNS to the host's
+        # resolver on tart's network, as the x86_64 runner's egress rules allow
+        # on its host; the runner user cannot change them. tart's NAT gives the
+        # guest a ULA and an IPv6 route through the host, which would reach the
+        # host's and LAN's IPv6 addresses, so IPv6 gets only link-local DNS and
+        # ICMPv6. nft loads the file in one transaction, so a reload of
+        # changed rules never leaves a running job unfiltered.
+        firewall)
             cat <<'GUEST'
 set -euo pipefail
-echo "admin:$(openssl rand -hex 32)" | sudo chpasswd
-printf 'PasswordAuthentication no\nKbdInteractiveAuthentication no\n' | sudo tee /etc/ssh/sshd_config.d/10-key-only.conf >/dev/null
-sudo systemctl reload ssh
-# Only globally routable addresses, DHCP, and DNS to the host's resolver on
-# tart's network, as the x86_64 runner's egress rules allow on its host; the
-# runner user cannot change them.
 gw=$(ip -4 route show default | awk '{ print $3; exit }')
 [ -n "$gw" ] || { echo "error: the guest has no default gateway" >&2; exit 1; }
 sudo tee /etc/nftables.conf >/dev/null <<EOF
@@ -193,12 +203,20 @@ table inet rind-queue {
         udp dport 67 accept
         meta l4proto icmpv6 accept
         ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/4, 240.0.0.0/4 } reject
-        ip6 daddr != 2000::/3 reject
+        meta nfproto ipv6 reject
     }
 }
 EOF
-sudo systemctl enable nftables.service
-sudo systemctl restart nftables.service
+sudo systemctl enable --quiet nftables.service
+sudo systemctl reload-or-restart nftables.service
+GUEST
+            ;;
+        provision)
+            cat <<'GUEST'
+set -euo pipefail
+echo "admin:$(openssl rand -hex 32)" | sudo chpasswd
+printf 'PasswordAuthentication no\nKbdInteractiveAuthentication no\n' | sudo tee /etc/ssh/sshd_config.d/10-key-only.conf >/dev/null
+sudo systemctl reload ssh
 id runner >/dev/null 2>&1 || sudo useradd --create-home --shell /bin/bash runner
 # quest gate runs each command in a scope under the runner's systemd manager.
 sudo loginctl enable-linger runner
@@ -266,9 +284,9 @@ put() {
     fi
     rm -f "$tmp"
 }
-# A restart of nftables, which only a re-provision does, must not leave builds
-# running without rules: the runner only Wants it, and its stop no longer
-# flushes them, so the rules stay loaded until the next start replaces them.
+# A restart of nftables must not leave builds running without rules: the
+# runner only Wants it, and its stop no longer flushes them, so the rules stay
+# loaded until the next start replaces them.
 put /etc/systemd/system/nftables.service.d/keep-rules.conf <<EOF
 [Service]
 ExecStop=
@@ -334,7 +352,7 @@ setup() {
     start
     wait_ssh
     if [[ ! -e "$marker" ]]; then
-        guest_script provision |
+        { guest_script firewall; guest_script provision; } |
             ssh_vm "PACKAGE=$runner_package VERSION=$runner_version SHA256=$runner_sha256 bash -s"
         touch "$marker"
     fi
@@ -369,12 +387,13 @@ register() {
     install_service 0
 }
 
-# Installs the registered runner's service and the VM's LaunchAgent from this
-# script.
+# Installs the guest firewall, the registered runner's service, and the VM's
+# LaunchDaemon from this script.
 services() {
     tart_tool
     provisioned
     wait_ssh
+    guest_script firewall | ssh_vm bash -s
     install_service 1
     start 1
 }

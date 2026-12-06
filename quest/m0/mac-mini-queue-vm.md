@@ -6,12 +6,15 @@
 
 ## Plan
 
-Found by the re-review of [kixel-ai/rind#1022](https://github.com/kixel-ai/rind/pull/1022) in [kixel-ai/rind#1309](https://github.com/kixel-ai/rind/pull/1309). (The macOS VM from that review is already gone per [kixel-ai/rind#1150](https://github.com/kixel-ai/rind/pull/1150).)
+Found by the re-review of [kixel-ai/rind#1022](https://github.com/kixel-ai/rind/pull/1022) in [kixel-ai/rind#1309](https://github.com/kixel-ai/rind/pull/1309).
 
 Decided 2026-12-01 (maintainer, `/quest-import`): ✅ if tart's NAT gives the guest IPv6, reject all IPv6 egress except link-local DNS and ICMPv6 (rejected: rejecting only the LAN's delegated prefix and host addresses).
 
-- IPv6: check inside the guest whether tart's NAT gives the VM IPv6 (`ip -6 addr`, `curl -6`). If it does, tighten `admin/mac-mini-runners`' guest nftables `output` chain (currently only `ip6 daddr != 2000::/3 reject`, which allows global LAN/host IPv6) to reject all IPv6 egress except link-local DNS and ICMPv6, and verify the runner still works end-to-end.
-- Boot without GUI login: `admin/mac-mini-runners` currently installs a LaunchAgent in `gui/$(id -u)`, which exists only after a GUI login and fails `launchctl bootstrap gui/...` over SSH. Check whether the Mac mini auto-logs in (FileVault prevents it); if not, switch to a LaunchDaemon with `UserName` (or `user/$(id -u)` if supported for tart VMs) and verify the VM comes up after a reboot with no GUI login.
+Implemented and deployed on the Mac mini in [kixel-ai/rind#1478](https://github.com/kixel-ai/rind/pull/1478): the guest firewall rejects all IPv6 egress but link-local DNS and ICMPv6, and the VM runs under a `system` LaunchDaemon with `UserName`. What remains is the reboot check below; delete this quest once it passes.
+
+## Waiting
+
+- Maintainer (action): reboot the Mac mini (`sudo fdesetup authrestart` skips the FileVault prompt once; a plain reboot needs the disk unlocked at the login window or over SSH) and do not log in to the GUI; then over SSH `launchctl print system/dev.kixelated.rind-queue-linux | grep state` shows `running` and `gh api orgs/kixel-ai/actions/runners --jq '.runners[] | select(.name=="mini-rind-queue-linux") | .status'` shows `online`
 
 ## Hosts
 
