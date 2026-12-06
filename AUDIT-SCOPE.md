@@ -233,9 +233,8 @@ In this order, which is [AUDIT.md's "Where the checks are thinnest"](AUDIT.md#wh
 restated as a work list:
 
 1. rind's own hand-written arithmetic with no proof, the ⚡ and "rind" cells of
-   ALGORITHMS.md, such as parts of P-384 and P-521, x86_64 SHA-256, the
-   portable RSA multiplication but its Montgomery products on 64-bit limbs,
-   and armv7 Ed25519.
+   ALGORITHMS.md, such as parts of P-384 and P-521, x86_64 SHA-256, and the
+   portable RSA multiplication but its Montgomery products on 64-bit limbs.
 2. Code ported by hand from C or from another Rust backend: aws-lc's
    constant-time SSE2 AES and integer GHASH, and curve25519-dalek's AVX2
    backend, ported to intrinsics.
@@ -246,8 +245,9 @@ restated as a work list:
    and `vpaes_ctr32_encrypt_blocks` (of bsaes only its eight-block cipher
    core `_bsaes_encrypt8_alt` is proven; the rest of bsaes and decryption
    remain unproven),
-   its SHA-256 (functional and constant-time proofs on every tier), its NEON
-   SHA-384/512, its AES and GHASH with the crypto extension, whose constant
+   its SHA-256 (functional and constant-time proofs on every tier), its
+   SHA-384/512 (functional proofs on every tier, and a constant-time proof of
+   the integer routine), its AES and GHASH with the crypto extension, whose constant
    time remains unproven, as does that its decryption's AESD and AESIMC
    rounds invert the cipher, and BoringSSL's NEON X25519; rind's structured
    copy of
