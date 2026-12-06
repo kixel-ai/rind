@@ -2575,8 +2575,10 @@ negation, with `FunsExternal.lean` modelling its `transmute`s `v` and `lanes`
 by hand; `Rind/X86_64/Ed25519Avx2Lanes.lean` proves every translated field
 and point operation computes its model, so the translated doubling, addition,
 `Cached::from`, and `Cached::neg` keep their bounds and compute the double,
-sum, cached point, and negation; `Cached::load`, the loop, and its wrapper
-remain. aarch64 runs the
+sum, cached point, and negation; and `Rind/X86_64/Ed25519Avx2Loop.lean` its
+table reads, digit additions, odd-multiple tables, and loop, so `msm` returns
+the sum's projective coordinates given `Fe4::new`'s and `Fe4::split`'s limb
+specs, which remain with the wrapper. aarch64 runs the
 multiplication over s2n-bignum's routines on every CPU, so its copy drops the hypothesis. `Rind/X86_64/Ed25519Msm.lean`
 proves that multiplication, `low::generic::edwards25519_msm`, computes
 `[b]B + [s0]P0 + [s1]P1` over the contracts of s2n-bignum's
@@ -3595,7 +3597,8 @@ beyond Lean's own.
   and `Rind/X86_64/Ed25519Avx2Lanes.lean`: the AVX2 port's intrinsics lane by
   lane, models of its field operations and their limbs, models of its point
   operations with their bounds and results, and the translated field and
-  point operations, which compute their models.
+  point operations, which compute their models; `Rind/X86_64/Ed25519Avx2Loop.lean`:
+  its table reads, digit additions, odd-multiple tables, loop, and `msm`.
 - `Rind/X86_64/Naf.lean`, on both targets: that `low::generic::naf::public_naf`
   writes a scalar's width-2, width-5, width-6, or width-8 non-adjacent form,
   for any number of words, which P-256's and P-384's ECDSA verification, the
