@@ -140,9 +140,10 @@ pub struct DecapsulationKey<A: Algorithm> {
 
 struct SeedSlot<A: Algorithm> {
     bytes: A::Seed,
-    /// Whether `bytes` holds a seed: a word rather than a `bool`, so the
-    /// key has no padding beside it, which no wipe would reach.
-    held: usize,
+    /// Whether `bytes` holds a seed: a `u64` rather than a `bool` or a
+    /// word, so the key has no padding (asserted below), even on 32-bit
+    /// targets where a `u64` aligns to eight bytes.
+    held: u64,
 }
 
 impl<A: Algorithm> DecapsulationKey<A> {
@@ -791,7 +792,7 @@ variable (A : high.kem.Algorithm)
 /-- `SeedSlot<A>`. -/
 structure high.kem.SeedSlot where
   bytes : A.Seed
-  held : Usize
+  held : U64
 
 /-- `EncapsulationKey<A>`. -/
 structure high.kem.EncapsulationKey where
@@ -819,7 +820,7 @@ def high.kem.DecapsulationKey.from_parts (key : A.DecapKey) (seed : Option A.See
   let bytes ← match seed with
     | some s => ok s
     | none => A.SeedInst.filled 0#u8
-  ok { «public» := { key := pk }, key, seed := { held := if seed.isSome then 1#usize else 0#usize, bytes } }
+  ok { «public» := { key := pk }, key, seed := { held := if seed.isSome then 1#u64 else 0#u64, bytes } }
 
 /-- `DecapsulationKey::generate`. -/
 def high.kem.DecapsulationKey.generate :
@@ -847,7 +848,7 @@ def high.kem.DecapsulationKey.from_seed (seed : Slice U8) :
 /-- `DecapsulationKey::to_seed`. -/
 def high.kem.DecapsulationKey.to_seed (self : high.kem.DecapsulationKey A) :
     Result (Option (high.kem.Seed A)) :=
-  if self.seed.held = 0#usize then ok none
+  if self.seed.held = 0#u64 then ok none
   else do
     let _ ← low.entry.Entry.new_secret
     let s ← A.SeedInst.corecloneCloneInst.clone self.seed.bytes
