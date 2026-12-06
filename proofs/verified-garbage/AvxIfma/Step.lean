@@ -53,18 +53,16 @@ theorem Rel.slot_in (h : Rel F A s t) (hm : A.mode = .frame) {j : Nat} (hj : j <
   simp only [e, BitVec.toNat_ofNat]
   simp [planFrame] at hj ⊢; omega
 
-theorem Fof_frame (hm : A.mode = .frame) : Fof F A.mode = F := by simp [hm, Fof]
+theorem Fof_frame (hm : A.mode = .frame) : Fof F A = F := by simp [hm, Fof]
 
 /-- After a general-purpose instruction. -/
 theorem Rel.ofOut {t₁ : State} (h : Rel F A s t)
-    (o : Out (Fof F A.mode) (δof A.mode) (Wof F A.mode) s s₁ t t₁) : Rel F A s₁ t₁ where
+    (o : Out (Fof F A) (δof A.mode) (Wof F A.mode) s s₁ t t₁) : Rel F A s₁ t₁ where
   srel := o.rel
   mxcsr := by rw [o.tS.mxcsr, o.sS.mxcsr]; exact h.mxcsr
   syms := by rw [o.tS.syms, o.sS.syms]; exact h.syms
   floc hm := by rw [o.sR]; exact h.floc hm
-  fmem hm x hx := by
-    have hF : Fof F A.mode = F := by cases e : A.mode <;> simp_all [Fof]
-    rw [o.sF x (by rw [hF]; exact hx), o.tS.unknowns]; exact h.fmem hm x hx
+  stack hm := by rw [o.sR]; exact h.stack hm
   unk hm n := by rw [o.sS.unknowns, o.tS.unknowns]; exact h.unk hm n
   unkPost hm := by rw [o.sS.unknowns, o.tS.unknowns]; exact h.unkPost hm
   regsLen := h.regsLen
@@ -172,16 +170,17 @@ theorem stepScalar_sound (hst : stepScalar A i j = some A') (h : Rel F A s t)
 
 /-- The vector registers change, with what `A'` says of them. -/
 theorem Rel.vec {B : Abs} {t₁ : State} (h : Rel F A s t) (hs : VecOnly s s₁) (ht : VecOnly t t₁)
-    (hm : B.mode = A.mode) (hrl : B.regs.length = 16) (hsl : B.slots.length = A.slots.length)
+    (hm : B.mode = A.mode) (hdl : B.dlen = A.dlen) (htop : B.top = A.top) (hrl : B.regs.length = 16)
+    (hsl : B.slots.length = A.slots.length)
     (hreg : ∀ p v, B.reg p = some v → t₁.ymm p = v.get s₁)
     (hslot : ∀ k v, B.slot k = some v → A.slot k = some v ∧ v.get s₁ = v.get s) :
     Rel F B s₁ t₁ := by
-  obtain ⟨⟨g, rs, cf, zf, sf, of, rd, wr, mem, sep⟩, mx, sy, floc, fmem, unk, unkP, rl, sl, vr, vs⟩ := h
+  obtain ⟨⟨g, rs, cf, zf, sf, of, rd, wr, mem, sep⟩, mx, sy, floc, stk, unk, unkP, rl, sl, vr, vs⟩ := h
   refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  all_goals try simp only [hm, hs.gpr, hs.cf, hs.zf, hs.sf, hs.of, hs.mem, hs.rd, hs.wr,
+  all_goals try simp only [Fof, hm, hdl, htop, hs.gpr, hs.cf, hs.zf, hs.sf, hs.of, hs.mem, hs.rd, hs.wr,
     hs.unknowns, hs.mxcsr, hs.syms, ht.gpr, ht.cf, ht.zf, ht.sf, ht.of, ht.mem, ht.rd, ht.wr,
     ht.unknowns, ht.mxcsr, ht.syms, hrl, hsl]
-  all_goals first | assumption | skip
+  all_goals first | (simp only [Fof] at mem sep; assumption) | assumption | skip
   · intro k v hv i hi
     obtain ⟨ha, hg⟩ := hslot k v hv
     rw [hg]; exact vs k v ha i hi
@@ -297,7 +296,7 @@ theorem stepMem_sound (hst : stepMem A i j = some A') (h : Rel F A s t) (hs : ex
     subst hs
     refine ⟨_, rfl, ?_, by first | rfl | trivial, rfl⟩
     refine h.vec ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl (by simp [h.regsLen]) (by simp)
+      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl rfl rfl (by simp [h.regsLen]) (by simp)
       ?_ ?_
     · intro q w hw
       simp only [Abs.reg] at hw
@@ -398,11 +397,11 @@ theorem vexOnly_sound (hst : vexOnly A j = some A') (h : Rel F A s t) :
       simp only [exec, State.store256, vexAddrs, addrs]
       rw [if_pos ⟨F, by rw [hwr]; exact List.mem_cons_self .., hin⟩]
       refine ⟨_, rfl, ?_, by rw [slot_ea hk t, (slotOf_some hk).2.2.1, hbase]⟩
-      obtain ⟨⟨g, rs, cf, zf, sf, of, rd, wr, mem, sep⟩, mx, sy, floc, fmem, unk, unkP, rl, sl, vr, vs⟩ := h
-      have hF : Fof F A.mode = F := Fof_frame hm
-      refine ⟨⟨g, rs, cf, zf, sf, of, rd, wr, fun x hx => ?_, sep⟩, mx, sy, floc, fmem, unk, unkP, rl,
+      obtain ⟨⟨g, rs, cf, zf, sf, of, rd, wr, mem, sep⟩, mx, sy, floc, stk, unk, unkP, rl, sl, vr, vs⟩ := h
+      have hF : Fof F A = F := Fof_frame hm
+      refine ⟨⟨g, rs, cf, zf, sf, of, rd, wr, fun x hx => ?_, sep⟩, mx, sy, floc, stk, unk, unkP, rl,
         by simp only [Abs.setSlot_slots_length, Abs.setSlot_mode]; exact sl, vr, ?_⟩
-      · simp only [Abs.setSlot_mode, hF] at hx ⊢
+      · simp only [Abs.setSlot_mode, Fof_setSlot, hF] at hx ⊢
         simp only [Mem.writeW, write_apply]
         split
         · next hlt => exact absurd (contains_of_written hin hlt) hx
@@ -418,7 +417,7 @@ theorem vexOnly_sound (hst : vexOnly A j = some A') (h : Rel F A s t) :
           dsimp only
           rw [hea, this, vr p w hw]
         · next e =>
-          obtain ⟨-, hk'⟩ := Rel.slot_lt ⟨⟨g, rs, cf, zf, sf, of, rd, wr, mem, sep⟩, mx, sy, floc, fmem,
+          obtain ⟨-, hk'⟩ := Rel.slot_lt ⟨⟨g, rs, cf, zf, sf, of, rd, wr, mem, sep⟩, mx, sy, floc, stk,
             unk, unkP, rl, sl, vr, vs⟩ hw
           dsimp only
           simp only [Mem.writeW, write_apply]

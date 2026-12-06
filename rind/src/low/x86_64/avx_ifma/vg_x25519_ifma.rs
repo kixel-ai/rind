@@ -1459,10 +1459,6 @@ vmovdqu 32(%rsp), %ymm0
 .byte 0x48,0x85,0xdb
 .Lx25519_ifma_f8e:
 jne .Lx25519_ifma_3e5
-vpxor %xmm5, %xmm5, %xmm5
-vmovdqu %ymm5, 0(%rsp)
-vmovdqu %ymm5, 32(%rsp)
-vmovdqu %ymm5, 64(%rsp)
 lea 96(%rsp), %rsp
 .Lx25519_ifma_f94:
 .byte 0xc5,0x7e,0x6f,0x97,0x80,0x06,0x00,0x00
