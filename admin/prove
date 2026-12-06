@@ -2456,10 +2456,21 @@ EOF
 }
 
 # Runs a translation, its command and arguments, in the background, so
-# Aeneas, which takes most of a translation's time, runs for every target at
-# once. Charon's builds that share a target directory still take turns, on
-# Cargo's lock. `translated` waits for them all and fails if any did.
+# Aeneas, which takes most of a translation's time, runs for several targets
+# at once. Charon's builds that share a target directory still take turns, on
+# Cargo's lock. At most `RIND_PROVE_TRANSLATIONS` run at once, by default one
+# per 4 GiB of the host's memory and no more than its CPUs, so a 16 GB CI
+# runner runs three. `translated` waits for them all and fails if any did.
 translations_running=()
+translations_failed=()
+declare -A translations_reaped=()
+translation_slots=${RIND_PROVE_TRANSLATIONS:-$(
+    if [[ -r /proc/meminfo ]]; then
+        awk '/^MemTotal:/ { print $2 * 1024; exit }' /proc/meminfo
+    else
+        sysctl -n hw.memsize
+    fi | awk -v cpus="$(nproc)" '{ n = int($1 / 2 ^ 32); print (n > cpus ? cpus : n < 1 ? 1 : n) }'
+)}
 stop_translation() {
     local pid=$1 child
     # Stop the parent before looking for children so it cannot start another
@@ -2474,6 +2485,9 @@ stop_translation() {
 cancel_translations() {
     local pid
     local -a pids
+    # A second signal during cleanup must not exit between a worker's STOP
+    # and CONT, which would leave it stopped and holding the `lean` lock.
+    trap '' HUP INT QUIT TERM
     mapfile -t pids < <(jobs -p)
     for pid in "${pids[@]}"; do
         stop_translation "$pid"
@@ -2489,11 +2503,25 @@ trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 131' QUIT
 trap 'exit 143' TERM
+# Waits for any one running translation, and records it if it failed.
+reap_translation() {
+    local pid= status=0 job
+    wait -n -p pid || status=$?
+    [[ -n $pid ]] || return 0
+    translations_reaped[$pid]=1
+    [[ $status -ne 0 ]] || return 0
+    for job in "${translations_running[@]}"; do
+        [[ ${job%% *} != "$pid" ]] || translations_failed+=("${job#* }")
+    done
+}
 translating() {
     local arg name=
     for arg; do
         [[ $arg != --* ]] || break
         name+=${name:+ }$arg
+    done
+    while [[ $(jobs -rp | wc -l) -ge $translation_slots ]]; do
+        reap_translation
     done
     (
         # When the whole group gets TERM or HUP, let this shell wait for its
@@ -2505,11 +2533,12 @@ translating() {
     translations_running+=("$! $name")
 }
 translated() {
-    local job failed=()
+    local job failed=("${translations_failed[@]}")
     for job in "${translations_running[@]}"; do
+        [[ -z ${translations_reaped[${job%% *}]:-} ]] || continue
         wait "${job%% *}" || failed+=("${job#* }")
     done
-    translations_running=()
+    translations_running=() translations_failed=() translations_reaped=()
     trap - EXIT HUP INT QUIT TERM
     if [[ ${#failed[@]} -gt 0 ]]; then
         printf 'admin/prove: translating %s failed\n' "${failed[@]}" >&2
