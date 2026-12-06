@@ -28,7 +28,6 @@ open VG VG.X86_64
 /-- What a `Val` stands for in the original's state. -/
 def Val.get (s : State) : Val → BitVec 256
   | .reg r => s.vy r
-  | .zero => 0
 
 /-- The memory the two machines may disagree on. -/
 def Fof (F : Region) (A : Abs) : Region :=
@@ -167,7 +166,6 @@ theorem Rel.vgWrite {F : Region} {A : Abs} {s s₁ t : State} (h : Rel F A s t) 
   have get : ∀ w : Val, w ≠ .reg d → w.get s₁ = w.get s := by
     intro w hw; cases w with
     | reg r => exact hd r fun e => hw (e ▸ rfl)
-    | zero => rfl
   obtain ⟨⟨g, rs, cf, zf, sf, of, rd, wr, mem, sep⟩, mx, sy, floc, stk, unk, unkP, rl, sl, vr, vs⟩ := h
   refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   all_goals try simp only [Abs.kill_mode, Abs.kill_dlen, Abs.kill_top, Fof_kill, hv.gpr, hv.cf, hv.zf, hv.sf, hv.of, hv.mem, hv.rd, hv.wr,

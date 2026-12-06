@@ -7,12 +7,12 @@ import AvxIfma.Plan
 `chkCode c A c'` walks VG's code `c` and the code rind runs, `c'`, together,
 and tracks, in `A` (`Abs`), what each vector register of `c'`'s machine, and
 each 32-byte slot of the frame `c'` adds around the ladder's loop, holds of
-`c`'s: a vector register of `c`'s (`Val.reg`), or zero (`Val.zero`). Each
+`c`'s: a vector register of `c`'s (`Val.reg`). Each
 instruction of `c` either has its counterpart in `c'` (`step`), which
 computes the same from the counterpart's registers, or is one of the
 vector-only instructions `c` runs alone (`vgOnly`), such as the wipe of
-`zmm16`–`zmm31`; `c'` may add its own saves, restores and zeroing between
-them (`vexOnly`). `AvxIfma.Sim` proves that a run of `c` gives a run of `c'`
+`zmm16`–`zmm31`; `c'` may add its own saves and restores between them
+(`vexOnly`). `AvxIfma.Sim` proves that a run of `c` gives a run of `c'`
 that ends with the same registers, flags, and memory, but for the vector
 registers and the bytes of the released frame no instruction has written
 since, whose leakage is `c`'s with the addresses of the slots `c'` adds.
@@ -33,10 +33,9 @@ def xidx : XReg → Nat
   | .xmm12 => 12 | .xmm13 => 13 | .xmm14 => 14 | .xmm15 => 15
 
 /-- What a location of the re-encoded code's machine holds of the original's
-state: the 256 bits of one of its vector registers, or zero. -/
+state: the 256 bits of one of its vector registers. -/
 inductive Val
   | reg (r : VReg)
-  | zero
   deriving DecidableEq, Repr
 
 /-- Where the two runs are: before the ladder's loop, where the re-encoded
@@ -248,13 +247,12 @@ def stepMem (A : Abs) : Instr → Instr → Option Abs
     else none
   | .vop .vzeroupper, .vop .vzeroupper =>
     -- Bits 255:128 of `ymm0`–`ymm15` are zeroed on both machines: a
-    -- register holding one of them, or zero, still does, and one holding
+    -- register holding one of them still does, and one holding
     -- one of `ymm16`–`ymm31` no longer does; a slot holding one of
     -- `ymm0`–`ymm15` no longer does.
     some { A with
       regs := A.regs.map fun v => match v with
         | some (.reg (.lo r)) => some (.reg (.lo r))
-        | some .zero => some .zero
         | _ => none
       slots := A.slots.map fun v => match v with
         | some (.reg (.lo _)) => none
@@ -272,7 +270,7 @@ def step (A : Abs) (i j : Instr) : Option Abs :=
   (stepVec A i j).orElse fun _ => (stepMem A i j).orElse fun _ => stepScalar A i j
 
 /-- An instruction of the re-encoded code alone: a save to a slot of the
-frame, a restore from one, or the zeroing of a register. -/
+frame, or a restore from one. -/
 def vexOnly (A : Abs) : Instr → Option Abs
   | .vmovdquStore .l256 m p =>
     match A.mode, slotOf m with
@@ -282,7 +280,6 @@ def vexOnly (A : Abs) : Instr → Option Abs
     match A.mode, slotOf m with
     | .frame, some k => some (A.setReg p (A.slot k))
     | _, _ => none
-  | .vop (.vbin .vpxor _ p a b) => if a == p && b == p then some (A.setReg p (some .zero)) else none
   | _ => none
 
 /-- A vector instruction of the original alone, which writes only one

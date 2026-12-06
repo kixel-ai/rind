@@ -632,7 +632,7 @@ except that VG's X25519 ladder holds three
 accumulators in ymm16 to ymm18, which VEX cannot name, so each live range of
 one moves onto a ymm register dead throughout it, or else stays in one while
 a 96-byte stack frame around the ladder's loop saves what it displaces, which
-the loop's exit zeroes. They are not VG's bytes, but rind's Lean proof shows
+nothing wipes once it is freed, as AGENTS.md asks of stack temporaries. They are not VG's bytes, but rind's Lean proof shows
 the re-encoded X25519 meets VG's contract from VG's proof, and Ed25519
 verification is VG's code with VEX encodings, so both carry the ✓
 (`proofs/README.md`, "The AVX-IFMA re-encoding"). VG's

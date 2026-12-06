@@ -93,8 +93,6 @@ def frameOf (t : State) : Region := ⟨t.gpr .rsp - 112, planFrame⟩
 def vgState (t : State) : State :=
   { t with unknowns := fun n => if n = 0 then t.unknowns 0 else t.unknowns (n + planFrame / 4) }
 
-theorem vgState_mem (t : State) : (vgState t).mem = t.mem := rfl
-
 /-- The frame lies in the 120 bytes below the stack pointer. -/
 theorem frame_below {t : State} {x : Addr} (h : (frameOf t).Contains x 1) :
     Region.Contains ⟨t.gpr .rsp - BitVec.ofNat 64 120, 120⟩ x 1 := by
@@ -114,15 +112,6 @@ theorem stack_frame {t : State} {n : Nat} (hpre : (exchangeContract VG.X86_64.ab
 theorem vgState_gpr (t : State) : (vgState t).gpr = t.gpr := rfl
 theorem vgState_rd (t : State) : (vgState t).rd = t.rd := rfl
 theorem vgState_wr (t : State) : (vgState t).wr = t.wr := rfl
-
-theorem writeW_congr {m m' : Mem} {a x : Addr} {w : Nat} {v : BitVec w} (h : m x = m' x) :
-    m.writeW a v x = m'.writeW a v x := by
-  simp only [Mem.writeW, write_apply, h]
-
-theorem writeW_out {m : Mem} {a x : Addr} {w : Nat} {v : BitVec w} (h : ¬ (x - a).toNat < w / 8) :
-    m.writeW a v x = m x := by
-  simp only [Mem.writeW, write_apply]
-  rw [if_neg h]
 
 /-- The state after the exchange's push. -/
 def pushed (s : State) : State :=
@@ -297,7 +286,7 @@ theorem exchange_sim {t : State} (hpre : (exchangeContract VG.X86_64.abi 120).pr
       show [d2.gpr .rsp] = _
       rw [(hR2.post_srel hm₁).1]
     have hq : isa.addrs (.pop .rdx 1) p2' = isa.addrs (.pop .rdx 1) p2 := by
-      simp [isa, addrs, hgp]
+      simp [addrs, hgp]
     refine ⟨List.map Leak.addr (isa.addrs (.push [.rdi]) (vgState t)),
       .addr ((pushed (vgState t)).gpr .rsp - 8), lx, .addr (c2.gpr .rsp),
       List.map Leak.addr (isa.addrs (.pop .rdx 1) p2), _, lx', _, ?_, ?_,
