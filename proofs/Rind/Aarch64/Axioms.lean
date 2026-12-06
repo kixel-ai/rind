@@ -107,7 +107,8 @@ routines rests on the axioms restating its theorems for them in
 of its constant-time compares where aws-lc's runs; at the lengths rind's
 copy of aws-lc's routines runs, it rests on the restatement in
 `Rind.Aarch64.ChaCha20Poly1305` of rind's Lean proofs of that copy, a
-trusted axiom each for seal and open: the kernel checks the proofs,
+trusted axiom each for seal and open, which take `LinuxBuild` since the
+proofs are of the Linux build's bytes: the kernel checks the proofs,
 `seal_correct` and `open_correct`, but not the restatement, since Aeneas
 cannot reach the routines through their opaque wrappers. The AEAD API above
 it rests on none, taking the one pass as the hypotheses `Seals` and `Opens`.

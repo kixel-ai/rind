@@ -2831,7 +2831,9 @@ wrappers, and from them `chacha20_poly1305_seal_aws_lc_spec` and
 `chacha20_poly1305_open_aws_lc_spec` prove the one pass there, the open
 comparing the tag in constant time. `seals` and `opens` are `Seals` and
 `Opens` at every length, assuming `RunsChaCha20Poly1305`: the entry guard
-admits the call and the SVE2 check returns. `seals_sve2` and `opens_sve2`
+admits the call and the SVE2 check returns; and where the copy runs, the
+axioms and they take `LinuxBuild` (`Rind/Aarch64/LinuxBuild.lean`), that the
+build is the Linux one whose bytes `admin/prove` checks. `seals_sve2` and `opens_sve2`
 (where the check finds SVE2), and `seals_neon` and `opens_neon` (at
 `SealsNeon`'s and `OpensNeon`'s lengths where it finds none), prove the same
 from VG's axioms alone, with no axiom about the copy, whose Apple bytes

@@ -2,7 +2,7 @@ module
 public import Rind.Aarch64.VgChaCha20Poly1305
 public import Rind.Aarch64.ChaCha20Poly1305Api
 public import Rind.Aarch64.CtEqual
-public import Rind.Aarch64.ChaCha20Poly1305Open
+public import Rind.Aarch64.LinuxBuild
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 
@@ -20,8 +20,8 @@ aws-lc's NEON routines at the rest.
 The axioms `seal_aws_lc_spec` and `open_aws_lc_spec` restate rind's Lean
 theorems `rind.aarch64.chacha20poly1305asm.seal_correct` and `open_correct`,
 in `Rind/Aarch64/ChaCha20Poly1305Seal.lean` and
-`Rind/Aarch64/ChaCha20Poly1305Open.lean`, which this file imports so the same
-build checks them, as axioms about the Rust wrappers `seal_aws_lc` and
+`Rind/Aarch64/ChaCha20Poly1305Open.lean`, which the same build checks, as it
+builds every `Rind` module, as axioms about the Rust wrappers `seal_aws_lc` and
 `open_aws_lc` around that copy: the kernel checks the proofs, but not the
 restatement, since Aeneas cannot reach the routines through the opaque
 wrappers. The theorems are of `sealProg` and `openProg`, which
@@ -31,9 +31,10 @@ build emits them, and that the static `CHACHA20_CONSTS` begins with the
 constants they read, run in rind's extension of pyca/verified-garbage's
 AArch64 model, whose instructions `admin/prove vg` cosimulates against the
 CPU. Apple's build assembles its own copies, the `.apple.s` bodies, whose
-bytes `admin/apple-bytes` cannot show are Linux's, so on macOS the ✓ rests
-on `seals_sve2`, `opens_sve2`, `seals_neon`, and `opens_neon`, which take
-no axiom about the copy.
+bytes `admin/apple-bytes` cannot show are Linux's, so the axioms, and `seals`
+and `opens` where the copy runs, take `LinuxBuild`; on macOS the ✓ rests on
+`seals_sve2`, `opens_sve2`, `seals_neon`, and `opens_neon`, which take no
+axiom about the copy.
 
 The theorems' precondition, `Pre`, holds for every call the wrappers make:
 they pass `inout` as both the input and the output, and a `Data` block on
@@ -56,7 +57,7 @@ namespace rind.aarch64
 ciphertext and the data block's first 16 bytes its tag over the AAD and
 it, under the data block's key and nonce. -/
 axiom seal_aws_lc_spec (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize)
-    (aad inout : Slice U8) (hl : inout.length < 2 ^ 62) :
+    (aad inout : Slice U8) (hlinux : LinuxBuild) (hl : inout.length < 2 ^ 62) :
     low.aarch64.chacha20poly1305.seal_aws_lc key nonce aad inout ⦃ r =>
       r.2.length = inout.length ∧
       (bvs r.2.val, bvs r.1.val) =
@@ -67,7 +68,7 @@ axiom seal_aws_lc_spec (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#us
 plaintext and the data block's first 16 bytes the tag over the AAD and the
 ciphertext it was given, under the data block's key and nonce. -/
 axiom open_aws_lc_spec (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize)
-    (aad inout : Slice U8) (hl : inout.length < 2 ^ 62) :
+    (aad inout : Slice U8) (hlinux : LinuxBuild) (hl : inout.length < 2 ^ 62) :
     low.aarch64.chacha20poly1305.open_aws_lc key nonce aad inout ⦃ r =>
       r.2.length = inout.length ∧
       bvs r.2.val = chacha20.encrypt (bvs key.val) 1 (bvs nonce.val) (bvs inout.val) ∧
@@ -82,7 +83,7 @@ def RunsChaCha20Poly1305 (s : Option low.aarch64.cpu.HaveSve2) : Prop :=
 
 /-! ## aws-lc's routines, at the lengths VG's do not run -/
 
-theorem chacha20_poly1305_seal_aws_lc_spec (h : low.aarch64.cpu.HaveSve2.check = ok none)
+theorem chacha20_poly1305_seal_aws_lc_spec (h : low.aarch64.cpu.HaveSve2.check = ok none) (hlinux : LinuxBuild)
     (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8)
     (hv : ¬ SealsNeon inout.length) (hl : inout.length ≤ 2 ^ 38 - 64) :
     low.aarch64.chacha20poly1305.seal key nonce aad inout ⦃ r =>
@@ -92,12 +93,12 @@ theorem chacha20_poly1305_seal_aws_lc_spec (h : low.aarch64.cpu.HaveSve2.check =
   unfold low.aarch64.chacha20poly1305.seal
   simp only [h, bind_ok, seal_runs_vg_eq, Slice.len_val, decide_eq_false hv, Bool.false_eq_true,
     ↓reduceIte]
-  exact seal_aws_lc_spec key nonce aad inout (lt_of_le_of_lt hl (by norm_num))
+  exact seal_aws_lc_spec key nonce aad inout hlinux (lt_of_le_of_lt hl (by norm_num))
 
 /-- aws-lc's open returns the tag, which rind compares with `tag` in
 constant time. -/
 theorem chacha20_poly1305_open_aws_lc_spec (hh : low.entry.Entry.assert_held = ok ())
-    (h : low.aarch64.cpu.HaveSve2.check = ok none)
+    (h : low.aarch64.cpu.HaveSve2.check = ok none) (hlinux : LinuxBuild)
     (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8)
     (tag : Std.Array U8 16#usize) (hv : ¬ OpensNeon inout.length) (hl : inout.length ≤ 2 ^ 38 - 64) :
     low.aarch64.chacha20poly1305.open key nonce aad inout tag ⦃ r =>
@@ -107,7 +108,7 @@ theorem chacha20_poly1305_open_aws_lc_spec (hh : low.entry.Entry.assert_held = o
   unfold low.aarch64.chacha20poly1305.open
   simp only [h, bind_ok, open_runs_vg_eq, Slice.len_val, decide_eq_false hv, Bool.false_eq_true,
     ↓reduceIte]
-  apply WP.spec_bind (open_aws_lc_spec key nonce aad inout (lt_of_le_of_lt hl (by norm_num)))
+  apply WP.spec_bind (open_aws_lc_spec key nonce aad inout hlinux (lt_of_le_of_lt hl (by norm_num)))
   rintro ⟨actual, pt⟩ ⟨hlen, hpt, hmac⟩
   simp only [lift, bind_ok]
   apply WP.spec_bind (ct_equal_spec hh _ _)
@@ -142,21 +143,23 @@ theorem opens_of_vg (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize
   rw [hlen, ho]
   split <;> simp [chacha20poly1305.open, spec.vg.length_encrypt _ _ _ _ hk hn, Slice.length]
 
-/-- The one pass seals `len` bytes as RFC 8439 does, on every CPU. -/
-theorem seals {s : Option low.aarch64.cpu.HaveSve2} (h : RunsChaCha20Poly1305 s) (len : Nat) :
-    Seals len := by
+/-- The one pass seals `len` bytes as RFC 8439 does, on every CPU, where
+rind's copy of aws-lc's routines runs in the Linux build. -/
+theorem seals {s : Option low.aarch64.cpu.HaveSve2} (h : RunsChaCha20Poly1305 s) (len : Nat)
+    (hlinux : s = none → ¬ SealsNeon len → LinuxBuild) : Seals len := by
   obtain ⟨he, -, hs⟩ := h
   refine ⟨he, fun key nonce aad inout hlen hl => ?_⟩
   subst hlen
   rcases s with _ | t
   · by_cases hv : SealsNeon inout.length
     · exact chacha20_poly1305_seal_neon_spec hs key nonce aad inout hv
-    · exact chacha20_poly1305_seal_aws_lc_spec hs key nonce aad inout hv hl
+    · exact chacha20_poly1305_seal_aws_lc_spec hs (hlinux rfl hv) key nonce aad inout hv hl
   · exact chacha20_poly1305_seal_sve2_spec t hs key nonce aad inout
 
-/-- The one pass opens `len` bytes as RFC 8439 does, on every CPU. -/
-theorem opens {s : Option low.aarch64.cpu.HaveSve2} (h : RunsChaCha20Poly1305 s) (len : Nat) :
-    Opens len := by
+/-- The one pass opens `len` bytes as RFC 8439 does, on every CPU, where
+rind's copy of aws-lc's routines runs in the Linux build. -/
+theorem opens {s : Option low.aarch64.cpu.HaveSve2} (h : RunsChaCha20Poly1305 s) (len : Nat)
+    (hlinux : s = none → ¬ OpensNeon len → LinuxBuild) : Opens len := by
   obtain ⟨he, hh, hs⟩ := h
   refine ⟨he, fun key nonce aad inout tag hlen hl => ?_⟩
   subst hlen
@@ -164,7 +167,7 @@ theorem opens {s : Option low.aarch64.cpu.HaveSve2} (h : RunsChaCha20Poly1305 s)
   · by_cases hv : OpensNeon inout.length
     · exact WP.spec_mono (chacha20_poly1305_open_neon_spec hs key nonce aad inout tag hv)
         (opens_of_vg key nonce aad inout tag _ rfl)
-    · exact chacha20_poly1305_open_aws_lc_spec hh hs key nonce aad inout tag hv hl
+    · exact chacha20_poly1305_open_aws_lc_spec hh hs (hlinux rfl hv) key nonce aad inout tag hv hl
   · exact WP.spec_mono (chacha20_poly1305_open_sve2_spec t hs key nonce aad inout tag)
       (opens_of_vg key nonce aad inout tag _ rfl)
 
