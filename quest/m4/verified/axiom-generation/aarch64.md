@@ -6,7 +6,7 @@ Every axiom in `proofs/Rind/Aarch64/` that cites a HOL Light theorem is generate
 
 - s2n-bignum's (`S2nBignum`, about 56);
 - s2n-bignum's and mlkem-native's ML-KEM routines (`MlKemRoutines`, 10);
-- the ML-DSA routines (`MlDsaRoutines`, 7);
+- the ML-DSA routines (`MlDsaRoutines`, 17);
 - rind's own in `proofs/hol-light/aarch64/`, `ct_compare_bytes` and `ct_compare_16` included.
 
 ## Plan
