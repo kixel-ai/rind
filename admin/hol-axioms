@@ -782,6 +782,8 @@ class Axiom:
                 self.fail(f"the core theorem's precondition `{show(c)}` may not hold of every run")
         if "pc" not in cenv:
             self.fail(f"the core theorem loads no {self.routine}_tmc")
+        if bound & set(cenv["args"]):
+            self.fail("the core theorem binds an argument a second time, which the block need not meet")
         self.code_args(code, cenv)
         for c in ant:
             for d in expand_all(c):
