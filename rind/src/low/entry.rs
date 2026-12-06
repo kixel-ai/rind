@@ -120,7 +120,8 @@ impl Drop for Entry {
     }
 }
 
-#[cfg(all(test, debug_assertions))]
+// The test catches a panic, which a `panic = "abort"` target such as wasm cannot.
+#[cfg(all(test, debug_assertions, panic = "unwind"))]
 mod tests {
     use super::Entry;
 

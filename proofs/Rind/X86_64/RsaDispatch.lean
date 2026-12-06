@@ -1,6 +1,8 @@
-import Rind.X86_64.SignatureBuffer
-import Rind.X86_64.RsaKey
-import Rind.Der.Keys
+module
+public import Rind.X86_64.SignatureBuffer
+public import Rind.X86_64.RsaKey
+public import Rind.Der.Keys
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa
 
 /-!
@@ -475,10 +477,10 @@ theorem public_key_verify_spec (pk : high.signature.rsa.PublicKey)
     high.signature.rsa.PublicKey.verify pk algorithm message signature ⦃ r =>
       if N.size < algorithm.min_bits.val then r = .Err (.KeyRejected .RsaModulus) else P r ⦄ := by
   obtain ⟨hinv, hN, -, -⟩ := hk
+  have hbits : pk.key.bits.val = N.size := by rw [← hN]; exact hinv.2.2.2.2.2.2.2.2.2.2
   unfold high.signature.rsa.PublicKey.verify high.rsa.VerifyingKey.modulus_len_bits
     mid.rsa_pub.RsaPublicKey.modulus_len_bits
-  step with len_bits_spec pk.key.n hinv.2.1 as ⟨bits, hbits⟩
-  rw [hN] at hbits
+  simp only [bind_ok]
   split
   · rename_i hlt
     have hlt' : N.size < algorithm.min_bits.val := by rw [← hbits]; exact hlt

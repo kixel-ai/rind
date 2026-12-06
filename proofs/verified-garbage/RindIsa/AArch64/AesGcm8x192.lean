@@ -1,4 +1,6 @@
-import RindIsa.AArch64
+module
+public import RindIsa.AArch64
+@[expose] public section
 
 /-!
 # The main loops of aws-lc's eight-way AES-192-GCM kernels

@@ -1,6 +1,8 @@
-import Cosim.Progs
-import VerifiedGarbage.Spec.ChaCha20Poly1305.Contract
-import VerifiedGarbage.TCB.AArch64.Target
+module
+public import Cosim.Progs
+public import VerifiedGarbage.Spec.ChaCha20Poly1305.Contract
+public import VerifiedGarbage.TCB.AArch64.Target
+@[expose] public section
 
 /-!
 # The leakage of VG's SVE2 ChaCha20-Poly1305 on aarch64
@@ -40,7 +42,10 @@ open VG VG.Spec.ChaCha20Poly1305
 
 /-- `vg_chacha20_poly1305_seal_sve2` is constant time under `sealContract`:
 https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/ChaCha20Poly1305/AArch64/Scrub.lean#L99
-(`Fn.sealWhole`, its `verified` field's second conjunct, at the SVE2 variant). -/
+(`Fn.sealWhole`, its `verified` field's second conjunct, at the SVE2 variant). The pinned declarations also include
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/ChaCha20Poly1305/AArch64.lean#L19 and
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/ChaCha20Poly1305/AArch64/Verified.lean#L2785 and
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/ChaCha20Xor/AArch64.lean#L15. -/
 axiom vg_chacha20_poly1305_seal_sve2_ct :
     ConstantTime AArch64.isa (sealContract AArch64.abi 1280).pre (sealContract AArch64.abi 1280).pub
       Cosim.Progs.chacha20Poly1305SealSve2
@@ -48,7 +53,10 @@ axiom vg_chacha20_poly1305_seal_sve2_ct :
 /-- `vg_chacha20_poly1305_open_sve2` is constant time under `openZeroContract`,
 whose public data include whether it returns 1 (`openLeak`):
 https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/ChaCha20Poly1305/AArch64/Scrub.lean#L107
-(`Fn.openZero`, its `verified` field's second conjunct, at the SVE2 variant). -/
+(`Fn.openZero`, its `verified` field's second conjunct, at the SVE2 variant). The pinned declarations also include
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/ChaCha20Poly1305/AArch64.lean#L23 and
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/ChaCha20Poly1305/AArch64/Verified.lean#L2802 and
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/ChaCha20Xor/AArch64.lean#L15. -/
 axiom vg_chacha20_poly1305_open_sve2_ct :
     ConstantTime AArch64.isa (openZeroContract AArch64.abi 1312).pre (openZeroContract AArch64.abi 1312).pub
       Cosim.Progs.chacha20Poly1305OpenSve2

@@ -1,6 +1,8 @@
-import RindIsa.AArch64
-import Rind.S2nGcm
-import Mathlib.Tactic.IntervalCases
+module
+public import RindIsa.AArch64
+public import Rind.S2nGcm
+public import Mathlib.Tactic.IntervalCases
+@[expose] public section
 
 open VG VG.AArch64 VG.VectorCrypto rind.vale rind.simd rind.s2n
 

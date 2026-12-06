@@ -1,7 +1,9 @@
-import RindIsa.AArch64.AesGcm8x192
-import Rind.Aarch64.Asm
-import Rind.Aarch64.AesGcm8x192Ops
-import Rind.Aarch64.Taint
+module
+public import RindIsa.AArch64.AesGcm8x192
+public import Rind.Aarch64.Asm
+public import Rind.Aarch64.AesGcm8x192Ops
+public import Rind.Aarch64.Taint
+@[expose] public section
 
 open VG VG.AArch64 VG.VectorCrypto Rind.AArch64 rind.aarch64.asm rind.vale rind.simd rind.s2n
 

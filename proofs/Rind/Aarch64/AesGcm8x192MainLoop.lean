@@ -1,4 +1,6 @@
-import Rind.Aarch64.AesGcm8x192Loop
+module
+public import Rind.Aarch64.AesGcm8x192Loop
+@[expose] public section
 
 open VG VG.AArch64 VG.VectorCrypto Rind.AArch64 rind.aarch64.asm rind.vale rind.simd rind.s2n
 
