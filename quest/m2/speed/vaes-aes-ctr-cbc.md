@@ -1,8 +1,8 @@
-# [M] x86_64 VAES AES-CTR and AES-CBC decrypt via pyca/verified-garbage
+# [M] Prove x86_64 VAES AES-CTR and AES-CBC decryption
 
 ## Goal
 
-`aes{128,192,256}-ctr` and `aes{128,192,256}-cbc-decrypt` close their 1.80-2.04x gap at 16 KB (and 1.03-1.29x at 1200-1350 B) on x86_64 CPUs with VAES by running `pyca/verified-garbage`'s VAES kernels under rind's pre-expanded round-key schedule, and earn the `✓` on VAES tiers by composing VG's Lean proofs into `AesModesApi.lean`.
+On x86_64 CPUs with VAES, `aes{128,192,256}-ctr` and `aes{128,192,256}-cbc-decrypt` already run 256-bit VAES kernels marked ⚡. They earn the ✓ once rind composes VG's Lean CTR proofs, and a proof of rind's own CBC decryption program, into `AesModesApi.lean`.
 
 ## Plan
 

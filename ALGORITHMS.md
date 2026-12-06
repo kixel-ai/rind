@@ -1144,9 +1144,12 @@ AES-GCM and AES-CTR measured 0.82-0.92x aws-lc's time; libcrux's portable
 AES-GCM measured 3-7x slower. With AES-NI and PCLMULQDQ, AES-CTR runs aws-lc's
 `aes_hw_ctr32_encrypt_blocks`, 1.1-2x faster than rind's by-8 intrinsics at
 every length, with or without AVX. With AVX2 and VAES, from four blocks it
-runs [verified-garbage]'s `vg_aes_ctr_vaes` on rind's round keys instead,
+runs [verified-garbage]'s `vg_aes_ctr_vaes` ⚡ on rind's round keys instead,
 which took 0.51-0.59x aws-lc's routine's time from 1200 bytes to 16 KB on
 Arrow Lake; under four blocks aws-lc's, with less to set up, is faster.
+verified-garbage proves that routine meets its CTR contract in constant time,
+but rind does not yet import that theorem or prove its Rust around it, which
+splits each call where the 32-bit counter wraps.
 AES-CBC decryption with AVX2 and VAES, from sixteen blocks, runs rind's own
 routine ⚡, verified-garbage's `vg_aes_cbc_decrypt_unwiped_vaes` changed to
 read the equivalent inverse cipher's schedule rind's AES-NI decryption keys
