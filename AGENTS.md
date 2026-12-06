@@ -1,4 +1,4 @@
-rind is a pure-Rust cryptography library for [MoQ](https://github.com/moq-dev/moq), derived from [graviola](https://github.com/ctz/graviola), which it no longer tracks.
+rind is a fast, formally verified cryptography library for [MoQ](https://github.com/moq-dev/moq), derived from [graviola](https://github.com/ctz/graviola), which it no longer tracks.
 This one Rust workspace holds the `rind` library, its `rind-<consumer>` adapter crates, and unpublished support crates such as the `rind-fips` module.
 [ARCHITECTURE.md](ARCHITECTURE.md) covers the `low`/`mid`/`high` layering, [PLATFORMS.md](PLATFORMS.md) the CPU requirements, and [CONTRIBUTING.md](CONTRIBUTING.md) how to run the tests.
 
@@ -25,5 +25,7 @@ This one Rust workspace holds the `rind` library, its `rind-<consumer>` adapter 
 PRs target `main`.
 
 Agents may post in the kixel-ai, kixelated, and moq-dev orgs; anywhere else, ask the maintainer first, with no standing approval.
+
+Fork or patch upstreams instead of waiting on them ([CONTRIBUTING.md](CONTRIBUTING.md#upstream)); only adapters wait. Report generic bugs upstream, but never file feature requests or pull requests to unblock rind.
 
 Quests: before any work, run `quest context` and follow it, unless this session already holds its rules.

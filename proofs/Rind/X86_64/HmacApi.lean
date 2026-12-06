@@ -1,13 +1,15 @@
-import Rind.X86_64.Hmac
-import Rind.X86_64.VgHmac
-import Rind.X86_64.Sha512
-import Rind.X86_64.CtEqual
+module
+public import Rind.X86_64.Hmac
+public import Rind.X86_64.VgHmac
+public import Rind.X86_64.Sha512
+public import Rind.X86_64.CtEqual
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 
 /-!
 # HMAC's API, `high::hmac`, through the modelled dispatch
 
-`Key::new`, `sign`, `verify`, `Key::tag`, and `Context` compute RFC 2104's
+`Key::new`, `sign`, `verify`, and `Context` compute RFC 2104's
 HMAC over SHA-1, SHA-256, SHA-384, and SHA-512, through the dispatch
 `Rind.X86_64.HmacDispatch` models, down to `Rind.X86_64.Hmac`'s proofs over
 any hash. `KeyOf` says which key a `Key` holds and `StreamOf` what a
@@ -111,14 +113,13 @@ theorem key_algorithm_eq {a : high.hmac.Algorithm} {key : List Byte} {k : high.h
     (hk : KeyOf a key k) : high.hmac.Key.algorithm k = ok a := by
   cases k <;> obtain ⟨rfl, -⟩ := hk <;> rfl
 
-/-- `Key::tag` is HMAC of the message. -/
-theorem key_tag_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (key : List Byte)
+/-- `Keyed::sign` is HMAC of the message. -/
+theorem keyed_sign_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (key : List Byte)
     (k : high.hmac.Key) (hk : KeyOf a key k) (m : Slice U8)
     (hm : hmacBlock a + m.length ≤ maxInput) :
-    high.hmac.Key.tag k m ⦃ d =>
+    high.hmac.Keyed.sign k m ⦃ d =>
       outLen d.algorithm = tagLen a ∧ digestBytes d = hmacOf a key (bv m.val) ⦄ := by
   obtain ⟨-, hc⟩ := hr
-  unfold high.hmac.Key.tag
   cases k <;> obtain ⟨rfl, hk⟩ := hk <;> simp only [high.hmac.Keyed.sign]
   · exact hmac_sign_spec (sha1_hashSpec hc) key _ hk m hm
   · exact hmac_sign_spec (sha256_hashSpec hc) key _ hk m hm
@@ -131,7 +132,7 @@ theorem sign_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (key : List Byte)
     (hm : hmacBlock a + m.length ≤ maxInput) :
     high.hmac.sign k m ⦃ d =>
       outLen d.algorithm = tagLen a ∧ digestBytes d = hmacOf a key (bv m.val) ⦄ := by
-  have := key_tag_spec a hr key k hk m hm
+  have := keyed_sign_spec a hr key k hk m hm
   obtain ⟨⟨e, he⟩, -⟩ := hr
   unfold high.hmac.sign
   rw [he, bind_ok]
@@ -153,12 +154,11 @@ theorem verify_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (key : List Byte
     (hm : hmacBlock a + m.length ≤ maxInput) :
     high.hmac.verify k m t ⦃ r =>
       r = if bv t.val = hmacOf a key (bv m.val) then .Ok () else .Err .BadSignature ⦄ := by
-  have hs := key_tag_spec a hr key k hk m hm
+  have hs := keyed_sign_spec a hr key k hk m hm
   have hh := hr.held
   obtain ⟨⟨e, he⟩, -⟩ := hr
   unfold high.hmac.verify
   rw [he, bind_ok]
-  unfold high.hmac.Key.tag at hs
   apply WP.spec_bind hs
   rintro d ⟨-, hd⟩
   unfold high.digest.Digest.ct_equal

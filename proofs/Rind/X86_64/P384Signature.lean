@@ -1,6 +1,8 @@
-import Rind.X86_64.P384KeyCheck
-import Rind.X86_64.P256Signature
-import Rind.X86_64.Sha512
+module
+public import Rind.X86_64.P384KeyCheck
+public import Rind.X86_64.P256Signature
+public import Rind.X86_64.Sha512
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 
 /-!
@@ -249,7 +251,7 @@ theorem from_scalar_spec (h : Runs) (hvg : RunsP384) (hc : P384.Cached) (sk pk :
     simp only [mid.p384.StaticPrivateKey.Insts.RindHighCurvePrivateKeyScalar.from_bytes,
       mid.p384.StaticPrivateKey.from_bytes]
     step with new_secret_spec h
-    step with from_bytes_spec sk hl as ⟨r, hr⟩
+    step with from_bytes_spec sk as ⟨r, hr⟩
     split_ifs at hr ⊢ with hin
     · obtain ⟨k, rfl, hk⟩ := hr
       simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
