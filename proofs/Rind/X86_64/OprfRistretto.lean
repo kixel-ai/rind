@@ -3,6 +3,7 @@ public import Rind.X86_64.OprfGroup
 public import Rind.X86_64.RistrettoHash
 public import Rind.X86_64.VrfEdwards
 public import Rind.OprfSuites
+public import Proofs.Curve25519.Ristretto.Even
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.spec.oprf rind.spec.xmd curve25519 curve25519.Ristretto
   TwistedEdwardsModel
