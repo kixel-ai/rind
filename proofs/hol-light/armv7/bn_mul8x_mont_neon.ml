@@ -2239,9 +2239,6 @@ let neon_k8_neat0 s =
      `word_subword (x:int128) (0,64):int64 = neon_carry y`) ::
   map (fun j -> mk_eq(qr (5 + j), neon_k8_inst0 (neon_k8_col j))) (1--7);;
 
-(* The frame's base: 128 bytes below SP, rounded down to 64. *)
-let neon_k8_tp = `word_and (word_sub sp (word 128)) (word 4294967232):int32`;;
-
 (* The first pass, 0x01c to 0x0d0: loads a, n, n0 and b's first word, carves
    out the frame, and multiplies by b's first word into zero columns. *)
 let NEON_K8_FIRST = prove
