@@ -84,13 +84,32 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Aarch64`: `AesGcmModel`, `ChaCha20NeonModel`, `FunsExternal`, `PointSelectModel`, `Sha256x4Model`, `TypesExternal`
 - `Argon2`: `Memory`
 - `Armv7`: `FunsExternal`
-- `Der`: `FunsExternal`
 - `Mcu`: `Sha256IramModel`
 - `Portable`: `Compare`
 - `Rind`: `RistrettoSelect`
 - `X86_64`: `AeadDispatch`, `AesGcmModel`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `Sha256x8Model`, `SignatureBuffer`, `TypesExternal`, `XWingModel`
 - `Xmd`: `Model`
 <!-- admin/ledger: end -->
+
+The hand models [the hand-model quest](/quest/m4/verified/aeneas-fn-pointers.md)
+retires stay until Aeneas translates the Rust they quote: the dispatch models,
+`Dispatch`, `QuicDispatch`, `DigestDispatch`, `DigestAlgorithm`,
+`HmacDispatch`, `AeadDispatch`, `RsaDispatch`, `EcdsaDispatch`, and
+`P256Dispatch`, on function pointers and calls through `&dyn`
+([AeneasVerif/aeneas#1500](https://github.com/AeneasVerif/aeneas/issues/1500));
+`DigestAlgorithm`'s `Digest` also on `'static` borrows
+([#727](https://github.com/AeneasVerif/aeneas/issues/727)); `HkdfExpand` and
+the ECDSA theorems' `Drbg` hypothesis on a slice of borrowed slices
+([#1186](https://github.com/AeneasVerif/aeneas/issues/1186));
+`SignatureBuffer` on a closure that returns a borrow of its argument, which no
+issue reports; `AesGcmModel`, `Portable`'s `Compare`, and `X86_64`'s
+`FunsExternal` on raw pointers, whose model is merged only into a side branch
+([#1428](https://github.com/AeneasVerif/aeneas/pull/1428)), `transmute`, and
+zipped iterators ([#1053](https://github.com/AeneasVerif/aeneas/issues/1053));
+the `Cached` and `Held` hypotheses on atomics and `Cell`, which Aeneas models
+as pure ([#1525](https://github.com/AeneasVerif/aeneas/issues/1525)); and
+`Rind/Core.lean` on the standard-library items Aeneas's library has no model
+of.
 
 ## HOL Light proofs
 
