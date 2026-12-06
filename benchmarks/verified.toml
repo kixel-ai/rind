@@ -490,7 +490,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/ChaCha20Pol
 library = "rind"
 operations = ["xchacha20poly1305/*"]
 arch = "armv7"
-proof = "rind's Lean proof, through Aeneas, of RandomizedNonceKey's XChaCha20-Poly1305 seal into a Vec<u8> of at most 2^30 - 16 bytes, whose tag append rind's model of Vec's extend states, and open, against draft-irtf-cfrg-xchacha-03, HChaCha20 over HACL*'s rounds included, down to the same ChaCha20 and Poly1305 code as ChaCha20-Poly1305's, composed with the same HOL Light proofs. Separate HOL Light proofs establish those routines' secret-independent traces"
+proof = "rind's Lean proof, through Aeneas and a hand model of RandomizedNonceKey's seal and open bodies, of its XChaCha20-Poly1305 seal into a Vec<u8> of at most 2^30 - 16 bytes, whose tag append rind's model of Vec's extend states, and open, against draft-irtf-cfrg-xchacha-03, HChaCha20 over HACL*'s rounds included, down to the same ChaCha20 and Poly1305 code as ChaCha20-Poly1305's, composed with the same HOL Light proofs. Separate HOL Light proofs establish those routines' secret-independent traces"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/XChaCha20Poly1305.lean"
 
 # aws-lc-rs: SHA-512 on Intel x86_64 alone. On aarch64, NSym's proof of

@@ -592,8 +592,9 @@ those inputs, in any worktree, restores in under a second.
   proves the same entry-to-return trace contract as the scalar routine,
   including this handoff. Its bounds cover the 256-byte frame, 32 bytes of
   constants, and the caller's four-byte argument slot.
-  `Rind/Armv7/ChaCha20Cipher.lean` restates both correctness theorems,
-  names both `_SUBROUTINE_SAFE` theorems, and proves dispatch over them.
+  `Rind/Armv7/ChaCha20Cipher.lean` restates both correctness theorems and
+  proves the dispatch's result over them; its module doc names both
+  `_SUBROUTINE_SAFE` theorems, which HOL Light checks on their own.
   It also proves counter advancement and the block-zero call that derives
   the one-time Poly1305 key. Without NEON, Poly1305 is HACL\*'s streaming
   `Hacl_MAC_Poly1305`, which rind copies into `low/portable/mac_poly1305.rs`
@@ -612,7 +613,8 @@ those inputs, in any worktree, restores in under a second.
   seal and open. Its `Vec<u8>` seal takes at most 2^30 - 16 bytes: the
   `Vec` model tracks no capacity, and below that bound std's amortized
   growth, at most twice the old capacity, stays within armv7's `isize::MAX`
-  whatever the capacity, so `extend` appends as the model says. `Rind/Armv7/ChaCha20Api.lean` proves `cipher::ChaCha20`'s
+  whatever the capacity, so `extend` appends as the model says.
+  `Rind/Armv7/ChaCha20Api.lean` proves `cipher::ChaCha20`'s
   `apply_keystream`, refusing a buffer the 32-bit block counter cannot cover,
   for a buffer in the 32-bit address space.
 
