@@ -1050,6 +1050,31 @@ mod tests {
     use super::*;
 
     #[test]
+    fn same_any_is_derived_eq() {
+        let values = [
+            None,
+            Some(Any::Null(Null)),
+            Some(Any::Integer(Integer {
+                twos_complement: &[1],
+            })),
+            Some(Any::Integer(Integer {
+                twos_complement: &[2],
+            })),
+            Some(Any::OctetString(OctetString { octets: &[1] })),
+            Some(Any::OctetString(OctetString { octets: &[2] })),
+            Some(Any::BitString(BitString { octets: &[1] })),
+            Some(Any::BitString(BitString { octets: &[2] })),
+            Some(Any::ObjectId(oid::id_sha256.clone())),
+            Some(Any::ObjectId(oid::id_prime256v1.clone())),
+        ];
+        for a in &values {
+            for b in &values {
+                assert_eq!(same_any(a.clone(), b.clone()), (a.clone(), a == b));
+            }
+        }
+    }
+
+    #[test]
     fn test_integer_encoding() {
         check_integer_from_magnitude(&[0u8; 16], &[0x02, 0x01, 0x00]);
         check_integer_from_positive_magnitude(&[0u8; 16], &[0x02, 0x01, 0x00]);

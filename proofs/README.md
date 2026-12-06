@@ -94,15 +94,15 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 The hand models [the hand-model quest](/quest/m4/verified/aeneas-fn-pointers.md)
 retires stay until Aeneas translates the Rust they quote: the dispatch models,
 `Dispatch`, `QuicDispatch`, `DigestDispatch`, `DigestAlgorithm`,
-`HmacDispatch`, `AeadDispatch`, `RsaDispatch`, `EcdsaDispatch`, and
-`P256Dispatch`, on function pointers and calls through `&dyn`
+`HmacDispatch`, `AeadDispatch`, `RsaDispatch`, `EcdsaDispatch`,
+`P256Dispatch`, and `P384Dispatch`, on function pointers and calls through `&dyn`
 ([AeneasVerif/aeneas#1500](https://github.com/AeneasVerif/aeneas/issues/1500));
 `DigestAlgorithm`'s `Digest` also on `'static` borrows
 ([#727](https://github.com/AeneasVerif/aeneas/issues/727)); `HkdfExpand` and
 the ECDSA theorems' `Drbg` hypothesis on a slice of borrowed slices
 ([#1186](https://github.com/AeneasVerif/aeneas/issues/1186));
 `SignatureBuffer` on a closure that returns a borrow of its argument, which no
-issue reports; `AesGcmModel`, `Portable`'s `Compare`, and `X86_64`'s
+issue reports; `X86_64`'s `AesGcmModel`, `Portable`'s `Compare`, and `X86_64`'s
 `FunsExternal` on raw pointers, whose model is merged only into a side branch
 ([#1428](https://github.com/AeneasVerif/aeneas/pull/1428)), `transmute`, and
 zipped iterators ([#1053](https://github.com/AeneasVerif/aeneas/issues/1053));
