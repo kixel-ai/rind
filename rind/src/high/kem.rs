@@ -228,9 +228,10 @@ pub struct DecapsulationKey<A: Algorithm> {
 /// is none.
 struct SeedSlot<A: Algorithm> {
     bytes: A::Seed,
-    /// Whether `bytes` holds a seed: a word rather than a `bool`, so the
-    /// key has no padding beside it, which no wipe would reach.
-    held: usize,
+    /// Whether `bytes` holds a seed: a `u64` rather than a `bool` or a
+    /// word, so the key has no padding (asserted below), even on 32-bit
+    /// targets where a `u64` aligns to eight bytes.
+    held: u64,
 }
 
 impl<A: Algorithm> low::Zeroable for SeedSlot<A> {}
@@ -453,6 +454,22 @@ const _: () = {
         )*};
     }
     small!(MlKem512, MlKem768, MlKem1024, XWing);
+};
+
+// Each field's drop wipes it, so a decapsulation key must hold no padding
+// between or after its fields, which no wipe would reach.
+const _: () = {
+    macro_rules! unpadded {
+        ($($a:ty),*) => {$(
+            assert!(
+                size_of::<DecapsulationKey<$a>>()
+                    == size_of::<<$a as Algorithm>::DecapKey>()
+                        + size_of::<EncapsulationKey<$a>>()
+                        + size_of::<SeedSlot<$a>>()
+            );
+        )*};
+    }
+    unpadded!(MlKem512, MlKem768, MlKem1024, XWing);
 };
 
 /// The 32 secret random bytes one encapsulation turns into its shared

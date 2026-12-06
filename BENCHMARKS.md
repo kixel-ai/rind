@@ -193,12 +193,12 @@ Not timed on `nixos`: full handshake, X25519, every logical CPU, resumed handsha
 | ML-KEM-768 key generation | 9.15 µs ✓ | 10.32 µs | - | 65.46 µs | 9.76 µs | 19.49 µs | 28.62 µs | 7.16 µs |
 | ML-KEM-768 encapsulate | 6.56 µs | 10.30 µs | - | 75.78 µs | 11.60 µs | 17.00 µs | 30.10 µs | 6.48 µs |
 | ML-KEM-768 decapsulate | 6.54 µs ✓ | 12.34 µs | - | 98.53 µs | 7.98 µs | 17.77 µs | 25.30 µs | 6.85 µs |
-| ML-KEM-1024 key generation | 13.06 µs | 14.17 µs | - | - | - | 25.85 µs | - | - |
-| ML-KEM-1024 encapsulate | 12.87 µs | 14.65 µs | - | - | - | 23.25 µs | - | - |
-| ML-KEM-1024 decapsulate | 8.60 µs | 17.84 µs | - | - | - | 24.84 µs | - | - |
-| ML-KEM-512 key generation | 5.44 µs | 6.10 µs | - | - | - | 13.97 µs | - | - |
-| ML-KEM-512 encapsulate | 5.82 µs | 6.67 µs | - | - | - | 12.18 µs | - | - |
-| ML-KEM-512 decapsulate | 5.22 µs | 8.26 µs | - | - | - | 12.95 µs | - | - |
+| ML-KEM-1024 key generation | 13.06 µs ✓ | 14.17 µs | - | - | - | 25.85 µs | - | - |
+| ML-KEM-1024 encapsulate | 12.87 µs ✓ | 14.65 µs | - | - | - | 23.25 µs | - | - |
+| ML-KEM-1024 decapsulate | 8.60 µs ✓ | 17.84 µs | - | - | - | 24.84 µs | - | - |
+| ML-KEM-512 key generation | 5.44 µs ✓ | 6.10 µs | - | - | - | 13.97 µs | - | - |
+| ML-KEM-512 encapsulate | 5.82 µs ✓ | 6.67 µs | - | - | - | 12.18 µs | - | - |
+| ML-KEM-512 decapsulate | 5.22 µs ✓ | 8.26 µs | - | - | - | 12.95 µs | - | - |
 | X-Wing key generation | - | - | - | - | - | - | - | - |
 | X-Wing encapsulate | - | - | - | - | - | - | - | - |
 | X-Wing decapsulate | - | - | - | - | - | - | - | - |
@@ -351,12 +351,12 @@ Not timed on `desktop`: full handshake, X25519, every logical CPU, resumed hands
 | ML-KEM-768 key generation | 5.97 µs ✓ | 8.42 µs | - | 40.88 µs | 7.52 µs | 15.13 µs | 20.27 µs | 4.91 µs |
 | ML-KEM-768 encapsulate | 4.50 µs | 8.78 µs | - | 42.27 µs | 9.17 µs | 13.22 µs | 19.11 µs | 4.46 µs |
 | ML-KEM-768 decapsulate | 4.62 µs ✓ | 9.29 µs | - | 54.77 µs | 6.71 µs | 13.70 µs | 16.24 µs | 4.78 µs |
-| ML-KEM-1024 key generation | 9.78 µs | 11.34 µs | - | - | - | 19.91 µs | - | - |
-| ML-KEM-1024 encapsulate | 9.72 µs | 11.92 µs | - | - | - | 17.79 µs | - | - |
-| ML-KEM-1024 decapsulate | 6.09 µs | 12.76 µs | - | - | - | 19.00 µs | - | - |
-| ML-KEM-512 key generation | 4.01 µs | 5.84 µs | - | - | - | 11.58 µs | - | - |
-| ML-KEM-512 encapsulate | 4.36 µs | 6.29 µs | - | - | - | 9.91 µs | - | - |
-| ML-KEM-512 decapsulate | 3.76 µs | 5.99 µs | - | - | - | 10.16 µs | - | - |
+| ML-KEM-1024 key generation | 9.78 µs ✓ | 11.34 µs | - | - | - | 19.91 µs | - | - |
+| ML-KEM-1024 encapsulate | 9.72 µs ✓ | 11.92 µs | - | - | - | 17.79 µs | - | - |
+| ML-KEM-1024 decapsulate | 6.09 µs ✓ | 12.76 µs | - | - | - | 19.00 µs | - | - |
+| ML-KEM-512 key generation | 4.01 µs ✓ | 5.84 µs | - | - | - | 11.58 µs | - | - |
+| ML-KEM-512 encapsulate | 4.36 µs ✓ | 6.29 µs | - | - | - | 9.91 µs | - | - |
+| ML-KEM-512 decapsulate | 3.76 µs ✓ | 5.99 µs | - | - | - | 10.16 µs | - | - |
 | X-Wing key generation | 10.18 µs | - | - | 50.05 µs | - | 37.22 µs | - | - |
 | X-Wing encapsulate | 21.41 µs | - | - | 78.13 µs | - | 57.23 µs | - | - |
 | X-Wing decapsulate | 17.24 µs | - | - | 129.14 µs | - | 72.69 µs | - | - |
@@ -501,12 +501,12 @@ Not timed on `desktop`: full handshake, X25519, every logical CPU, resumed hands
 | ML-KEM-768 key generation | 9.25 µs ✓ | 11.51 µs | - | 44.13 µs | 9.64 µs | 14.89 µs | 25.37 µs | 9.25 µs |
 | ML-KEM-768 encapsulate | 9.24 µs | 11.79 µs | - | 46.99 µs | 10.47 µs | 14.97 µs | 24.67 µs | 9.12 µs |
 | ML-KEM-768 decapsulate | 6.50 µs ✓ | 12.95 µs | - | 60.21 µs | 6.32 µs | 16.17 µs | 21.60 µs | 9.81 µs |
-| ML-KEM-1024 key generation | 14.91 µs | 16.39 µs | - | - | - | 20.41 µs | - | - |
-| ML-KEM-1024 encapsulate | 14.96 µs | 16.90 µs | - | - | - | 21.34 µs | - | - |
-| ML-KEM-1024 decapsulate | 8.56 µs | 18.14 µs | - | - | - | 22.72 µs | - | - |
-| ML-KEM-512 key generation | 5.95 µs | 7.50 µs | - | - | - | 11.10 µs | - | - |
-| ML-KEM-512 encapsulate | 6.51 µs | 7.94 µs | - | - | - | 10.80 µs | - | - |
-| ML-KEM-512 decapsulate | 5.49 µs | 7.92 µs | - | - | - | 11.93 µs | - | - |
+| ML-KEM-1024 key generation | 14.91 µs ✓ | 16.39 µs | - | - | - | 20.41 µs | - | - |
+| ML-KEM-1024 encapsulate | 14.96 µs ✓ | 16.90 µs | - | - | - | 21.34 µs | - | - |
+| ML-KEM-1024 decapsulate | 8.56 µs ✓ | 18.14 µs | - | - | - | 22.72 µs | - | - |
+| ML-KEM-512 key generation | 5.95 µs ✓ | 7.50 µs | - | - | - | 11.10 µs | - | - |
+| ML-KEM-512 encapsulate | 6.51 µs ✓ | 7.94 µs | - | - | - | 10.80 µs | - | - |
+| ML-KEM-512 decapsulate | 5.49 µs ✓ | 7.92 µs | - | - | - | 11.93 µs | - | - |
 | X-Wing key generation | 17.05 µs | - | - | 64.77 µs | - | 68.32 µs | - | - |
 | X-Wing encapsulate | 35.22 µs | - | - | 135.96 µs | - | 119.11 µs | - | - |
 | X-Wing decapsulate | 24.88 µs | - | - | 191.38 µs | - | 136.65 µs | - | - |
@@ -661,12 +661,12 @@ Not timed on `fedora`: full handshake, X25519, every logical CPU, resumed handsh
 | ML-KEM-768 key generation | 5.02 µs | 10.80 µs | - | 43.58 µs | 4.93 µs | 14.24 µs | 22.95 µs | 4.90 µs |
 | ML-KEM-768 encapsulate | 4.29 µs | 11.52 µs | - | 45.51 µs | 5.19 µs | 12.70 µs | 22.57 µs | 4.55 µs |
 | ML-KEM-768 decapsulate | 5.06 µs | 12.93 µs | - | 58.94 µs | 4.44 µs | 12.92 µs | 19.01 µs | 4.71 µs |
-| ML-KEM-1024 key generation | 7.10 µs | 15.75 µs | - | - | - | 19.55 µs | - | - |
-| ML-KEM-1024 encapsulate | 6.98 µs | 16.20 µs | - | - | - | 16.64 µs | - | - |
-| ML-KEM-1024 decapsulate | 5.95 µs | 18.86 µs | - | - | - | 18.15 µs | - | - |
-| ML-KEM-512 key generation | 3.80 µs | 5.89 µs | - | - | - | 10.84 µs | - | - |
-| ML-KEM-512 encapsulate | 3.84 µs | 6.51 µs | - | - | - | 9.14 µs | - | - |
-| ML-KEM-512 decapsulate | 3.56 µs | 7.84 µs | - | - | - | 9.59 µs | - | - |
+| ML-KEM-1024 key generation | 7.10 µs ✓ | 15.75 µs | - | - | - | 19.55 µs | - | - |
+| ML-KEM-1024 encapsulate | 6.98 µs ✓ | 16.20 µs | - | - | - | 16.64 µs | - | - |
+| ML-KEM-1024 decapsulate | 5.95 µs ✓ | 18.86 µs | - | - | - | 18.15 µs | - | - |
+| ML-KEM-512 key generation | 3.80 µs ✓ | 5.89 µs | - | - | - | 10.84 µs | - | - |
+| ML-KEM-512 encapsulate | 3.84 µs ✓ | 6.51 µs | - | - | - | 9.14 µs | - | - |
+| ML-KEM-512 decapsulate | 3.56 µs ✓ | 7.84 µs | - | - | - | 9.59 µs | - | - |
 | X-Wing key generation | - | - | - | - | - | - | - | - |
 | X-Wing encapsulate | - | - | - | - | - | - | - | - |
 | X-Wing decapsulate | - | - | - | - | - | - | - | - |
@@ -775,11 +775,11 @@ Setting DIT around each call, as rind does for a caller holding no `rind::cpu::D
 | AES-256-GCM open, 1350 B | 191 ns ✓ | 217 ns | 251 ns | 267 ns | 264 ns | 668 ns | 225 ns | 260 ns |
 | AES-256-GCM open, 16 KB | 1.81 µs ✓ | 1.83 µs | 2.24 µs | 2.87 µs | 2.18 µs | 7.38 µs | 1.92 µs | 1.96 µs |
 | ChaCha20-Poly1305 seal, 32 B | 154 ns | 162 ns | 148 ns | 368 ns | 197 ns | 170 ns ✓ | 219 ns | 196 ns |
-| ChaCha20-Poly1305 seal, 1350 B | 720 ns | 769 ns | 749 ns | 1.81 µs | 1.24 µs | 1.97 µs ✓ | 845 ns | 753 ns |
-| ChaCha20-Poly1305 seal, 16 KB | 5.48 µs | 7.64 µs | 7.58 µs | 15.38 µs | 12.73 µs | 22.03 µs ✓ | 7.48 µs | 5.52 µs |
+| ChaCha20-Poly1305 seal, 1350 B | 720 ns ✓ | 769 ns | 749 ns | 1.81 µs | 1.24 µs | 1.97 µs ✓ | 845 ns | 753 ns |
+| ChaCha20-Poly1305 seal, 16 KB | 5.48 µs ✓ | 7.64 µs | 7.58 µs | 15.38 µs | 12.73 µs | 22.03 µs ✓ | 7.48 µs | 5.52 µs |
 | XChaCha20-Poly1305 seal, 32 B | 692 ns | 864 ns | - | 1.07 µs | 922 ns | 912 ns | - | - |
-| XChaCha20-Poly1305 seal, 1350 B | 1.26 µs | 1.50 µs | - | 2.49 µs | 1.95 µs | 2.74 µs | - | - |
-| XChaCha20-Poly1305 seal, 16 KB | 6.06 µs | 8.30 µs | - | 15.84 µs | 13.38 µs | 23.00 µs | - | - |
+| XChaCha20-Poly1305 seal, 1350 B | 1.26 µs ✓ | 1.50 µs | - | 2.49 µs | 1.95 µs | 2.74 µs | - | - |
+| XChaCha20-Poly1305 seal, 16 KB | 6.06 µs ✓ | 8.30 µs | - | 15.84 µs | 13.38 µs | 23.00 µs | - | - |
 | AES-128 header protection | 3 ns ✓ | 3 ns | 3 ns | - | - | - | - | 36 ns |
 | AES-256 header protection | 3 ns ✓ | 3 ns | 4 ns | - | - | - | - | 38 ns |
 | ChaCha20 header protection | 59 ns ✓ | 73 ns | 68 ns | - | - | - | - | 111 ns |
@@ -823,12 +823,12 @@ Setting DIT around each call, as rind does for a caller holding no `rind::cpu::D
 | ML-KEM-768 key generation | 6.39 µs ✓ | 7.47 µs | - | 26.92 µs | 6.14 µs | 11.96 µs | 25.08 µs | 5.21 µs |
 | ML-KEM-768 encapsulate | 4.80 µs | 8.04 µs | - | 27.71 µs | 6.42 µs | 9.53 µs | 23.78 µs | 4.99 µs |
 | ML-KEM-768 decapsulate | 4.17 µs ✓ | 7.69 µs | - | 33.95 µs | 4.03 µs | 9.68 µs | 24.38 µs | 5.21 µs |
-| ML-KEM-1024 key generation | 9.78 µs | 9.98 µs | - | - | - | 17.96 µs | - | - |
-| ML-KEM-1024 encapsulate | 9.27 µs | 10.69 µs | - | - | - | 13.63 µs | - | - |
-| ML-KEM-1024 decapsulate | 5.46 µs | 11.17 µs | - | - | - | 13.94 µs | - | - |
-| ML-KEM-512 key generation | 4.17 µs | 5.10 µs | - | - | - | 6.21 µs | - | - |
-| ML-KEM-512 encapsulate | 4.15 µs | 5.69 µs | - | - | - | 5.39 µs | - | - |
-| ML-KEM-512 decapsulate | 3.18 µs | 4.95 µs | - | - | - | 5.34 µs | - | - |
+| ML-KEM-1024 key generation | 9.78 µs ✓ | 9.98 µs | - | - | - | 17.96 µs | - | - |
+| ML-KEM-1024 encapsulate | 9.27 µs ✓ | 10.69 µs | - | - | - | 13.63 µs | - | - |
+| ML-KEM-1024 decapsulate | 5.46 µs ✓ | 11.17 µs | - | - | - | 13.94 µs | - | - |
+| ML-KEM-512 key generation | 4.17 µs ✓ | 5.10 µs | - | - | - | 6.21 µs | - | - |
+| ML-KEM-512 encapsulate | 4.15 µs ✓ | 5.69 µs | - | - | - | 5.39 µs | - | - |
+| ML-KEM-512 decapsulate | 3.18 µs ✓ | 4.95 µs | - | - | - | 5.34 µs | - | - |
 | X-Wing key generation | - | - | - | - | - | - | - | - |
 | X-Wing encapsulate | - | - | - | - | - | - | - | - |
 | X-Wing decapsulate | - | - | - | - | - | - | - | - |
@@ -890,7 +890,7 @@ Setting DIT around each call, as rind does for a caller holding no `rind::cpu::D
 | AES-128-GCM seal, 32 B, DIT set per call | 52 ns ✓ | - | - | - | - | - | - | - |
 | AES-128-GCM seal, 1350 B, DIT set per call | 203 ns ✓ | - | - | - | - | - | - | - |
 | ChaCha20-Poly1305 seal, 32 B, DIT set per call | 187 ns | - | - | - | - | - | - | - |
-| ChaCha20-Poly1305 seal, 1350 B, DIT set per call | 750 ns | - | - | - | - | - | - | - |
+| ChaCha20-Poly1305 seal, 1350 B, DIT set per call | 750 ns ✓ | - | - | - | - | - | - | - |
 | X25519, DIT set per call | 16.56 µs ✓ | - | - | - | - | - | - | - |
 | Ed25519 sign, DIT set per call | 3.91 µs ✓ | - | - | - | - | - | - | - |
 | Ed25519 verify, DIT set per call | 16.60 µs ✓ | - | - | - | - | - | - | - |
@@ -947,11 +947,11 @@ Setting DIT around each call, as rind does for a caller holding no `rind::cpu::D
 | AES-256-GCM open, 1350 B | 177 ns ✓ | 198 ns | 233 ns | 237 ns | 246 ns | 644 ns | 232 ns | 247 ns |
 | AES-256-GCM open, 16 KB | 1.68 µs ✓ | 1.71 µs | 2.05 µs | 2.58 µs | 2.06 µs | 7.09 µs | 2.06 µs | 1.82 µs |
 | ChaCha20-Poly1305 seal, 32 B | 151 ns | 161 ns | 149 ns | 371 ns | 185 ns | 166 ns ✓ | 207 ns | 190 ns |
-| ChaCha20-Poly1305 seal, 1350 B | 669 ns | 733 ns | 718 ns | 1.73 µs | 1.22 µs | 1.88 µs ✓ | 787 ns | 699 ns |
-| ChaCha20-Poly1305 seal, 16 KB | 5.14 µs | 7.27 µs | 7.25 µs | 14.09 µs | 12.62 µs | 20.99 µs ✓ | 7.00 µs | 5.18 µs |
+| ChaCha20-Poly1305 seal, 1350 B | 669 ns ✓ | 733 ns | 718 ns | 1.73 µs | 1.22 µs | 1.88 µs ✓ | 787 ns | 699 ns |
+| ChaCha20-Poly1305 seal, 16 KB | 5.14 µs ✓ | 7.27 µs | 7.25 µs | 14.09 µs | 12.62 µs | 20.99 µs ✓ | 7.00 µs | 5.18 µs |
 | XChaCha20-Poly1305 seal, 32 B | 887 ns | 1.08 µs | - | 1.25 µs | 1.12 µs | 1.09 µs | - | - |
-| XChaCha20-Poly1305 seal, 1350 B | 1.41 µs | 1.69 µs | - | 2.69 µs | 2.17 µs | 2.83 µs | - | - |
-| XChaCha20-Poly1305 seal, 16 KB | 5.87 µs | 8.20 µs | - | 15.48 µs | 13.53 µs | 21.86 µs | - | - |
+| XChaCha20-Poly1305 seal, 1350 B | 1.41 µs ✓ | 1.69 µs | - | 2.69 µs | 2.17 µs | 2.83 µs | - | - |
+| XChaCha20-Poly1305 seal, 16 KB | 5.87 µs ✓ | 8.20 µs | - | 15.48 µs | 13.53 µs | 21.86 µs | - | - |
 | AES-128 header protection | 4 ns ✓ | 3 ns | 4 ns | - | - | - | - | 36 ns |
 | AES-256 header protection | 4 ns ✓ | 4 ns | 4 ns | - | - | - | - | 37 ns |
 | ChaCha20 header protection | 58 ns ✓ | 70 ns | 67 ns | - | - | - | - | 103 ns |
@@ -995,12 +995,12 @@ Setting DIT around each call, as rind does for a caller holding no `rind::cpu::D
 | ML-KEM-768 key generation | 6.38 µs ✓ | 7.54 µs | - | 25.52 µs | 5.99 µs | 11.72 µs | 16.52 µs | 5.10 µs |
 | ML-KEM-768 encapsulate | 4.68 µs | 7.99 µs | - | 26.47 µs | 6.20 µs | 9.11 µs | 16.45 µs | 4.85 µs |
 | ML-KEM-768 decapsulate | 3.88 µs ✓ | 7.13 µs | - | 32.05 µs | 3.83 µs | 9.04 µs | 13.47 µs | 4.36 µs |
-| ML-KEM-1024 key generation | 9.47 µs | 9.98 µs | - | - | - | 17.56 µs | - | - |
-| ML-KEM-1024 encapsulate | 9.36 µs | 10.56 µs | - | - | - | 12.83 µs | - | - |
-| ML-KEM-1024 decapsulate | 5.11 µs | 10.23 µs | - | - | - | 12.97 µs | - | - |
-| ML-KEM-512 key generation | 4.09 µs | 5.29 µs | - | - | - | 6.29 µs | - | - |
-| ML-KEM-512 encapsulate | 4.13 µs | 5.80 µs | - | - | - | 5.23 µs | - | - |
-| ML-KEM-512 decapsulate | 2.94 µs | 4.59 µs | - | - | - | 4.99 µs | - | - |
+| ML-KEM-1024 key generation | 9.47 µs ✓ | 9.98 µs | - | - | - | 17.56 µs | - | - |
+| ML-KEM-1024 encapsulate | 9.36 µs ✓ | 10.56 µs | - | - | - | 12.83 µs | - | - |
+| ML-KEM-1024 decapsulate | 5.11 µs ✓ | 10.23 µs | - | - | - | 12.97 µs | - | - |
+| ML-KEM-512 key generation | 4.09 µs ✓ | 5.29 µs | - | - | - | 6.29 µs | - | - |
+| ML-KEM-512 encapsulate | 4.13 µs ✓ | 5.80 µs | - | - | - | 5.23 µs | - | - |
+| ML-KEM-512 decapsulate | 2.94 µs ✓ | 4.59 µs | - | - | - | 4.99 µs | - | - |
 | X-Wing key generation | - | - | - | - | - | - | - | - |
 | X-Wing encapsulate | - | - | - | - | - | - | - | - |
 | X-Wing decapsulate | - | - | - | - | - | - | - | - |
@@ -1062,7 +1062,7 @@ Setting DIT around each call, as rind does for a caller holding no `rind::cpu::D
 | AES-128-GCM seal, 32 B, DIT set per call | 54 ns ✓ | - | - | - | - | - | - | - |
 | AES-128-GCM seal, 1350 B, DIT set per call | 194 ns ✓ | - | - | - | - | - | - | - |
 | ChaCha20-Poly1305 seal, 32 B, DIT set per call | 193 ns | - | - | - | - | - | - | - |
-| ChaCha20-Poly1305 seal, 1350 B, DIT set per call | 705 ns | - | - | - | - | - | - | - |
+| ChaCha20-Poly1305 seal, 1350 B, DIT set per call | 705 ns ✓ | - | - | - | - | - | - | - |
 | X25519, DIT set per call | 15.58 µs ✓ | - | - | - | - | - | - | - |
 | Ed25519 sign, DIT set per call | 3.64 µs ✓ | - | - | - | - | - | - | - |
 | Ed25519 verify, DIT set per call | 14.82 µs ✓ | - | - | - | - | - | - | - |
@@ -1167,12 +1167,12 @@ graviola isn't timed on `ovh-iad`: it requires ADX, which this CPU lacks.
 | ML-KEM-768 key generation | 19.14 µs ✓ | 24.41 µs | - | 97.70 µs | 34.84 µs | 63.07 µs | 15.59 µs |
 | ML-KEM-768 encapsulate | 14.72 µs | 24.62 µs | - | 106.95 µs | 33.78 µs | 70.80 µs | 14.18 µs |
 | ML-KEM-768 decapsulate | 13.09 µs ✓ | 29.72 µs | - | 139.65 µs | 34.30 µs | 50.11 µs | 15.65 µs |
-| ML-KEM-1024 key generation | 26.53 µs | 34.43 µs | - | - | 46.88 µs | - | - |
-| ML-KEM-1024 encapsulate | 27.34 µs | 37.13 µs | - | - | 45.41 µs | - | - |
-| ML-KEM-1024 decapsulate | 17.33 µs | 41.94 µs | - | - | 48.67 µs | - | - |
-| ML-KEM-512 key generation | 11.17 µs | 14.69 µs | - | - | 25.92 µs | - | - |
-| ML-KEM-512 encapsulate | 12.43 µs | 15.18 µs | - | - | 24.10 µs | - | - |
-| ML-KEM-512 decapsulate | 10.76 µs | 17.98 µs | - | - | 24.78 µs | - | - |
+| ML-KEM-1024 key generation | 26.53 µs ✓ | 34.43 µs | - | - | 46.88 µs | - | - |
+| ML-KEM-1024 encapsulate | 27.34 µs ✓ | 37.13 µs | - | - | 45.41 µs | - | - |
+| ML-KEM-1024 decapsulate | 17.33 µs ✓ | 41.94 µs | - | - | 48.67 µs | - | - |
+| ML-KEM-512 key generation | 11.17 µs ✓ | 14.69 µs | - | - | 25.92 µs | - | - |
+| ML-KEM-512 encapsulate | 12.43 µs ✓ | 15.18 µs | - | - | 24.10 µs | - | - |
+| ML-KEM-512 decapsulate | 10.76 µs ✓ | 17.98 µs | - | - | 24.78 µs | - | - |
 | X-Wing key generation | - | - | - | - | - | - | - |
 | X-Wing encapsulate | - | - | - | - | - | - | - |
 | X-Wing decapsulate | - | - | - | - | - | - | - |
@@ -1329,12 +1329,12 @@ graviola isn't timed on `ovh-sea`: it requires ADX, which this CPU lacks.
 | ML-KEM-768 key generation | 18.02 µs ✓ | 23.34 µs | - | 92.86 µs | 33.52 µs | 62.77 µs | 15.02 µs |
 | ML-KEM-768 encapsulate | 13.71 µs | 23.54 µs | - | 101.68 µs | 31.50 µs | 62.62 µs | 13.43 µs |
 | ML-KEM-768 decapsulate | 12.49 µs ✓ | 27.53 µs | - | 127.66 µs | 33.07 µs | 48.16 µs | 14.52 µs |
-| ML-KEM-1024 key generation | 25.62 µs | 32.78 µs | - | - | 45.66 µs | - | - |
-| ML-KEM-1024 encapsulate | 25.20 µs | 34.30 µs | - | - | 43.75 µs | - | - |
-| ML-KEM-1024 decapsulate | 16.43 µs | 39.23 µs | - | - | 47.01 µs | - | - |
-| ML-KEM-512 key generation | 10.86 µs | 13.96 µs | - | - | 25.10 µs | - | - |
-| ML-KEM-512 encapsulate | 11.70 µs | 15.21 µs | - | - | 22.75 µs | - | - |
-| ML-KEM-512 decapsulate | 9.95 µs | 17.39 µs | - | - | 24.11 µs | - | - |
+| ML-KEM-1024 key generation | 25.62 µs ✓ | 32.78 µs | - | - | 45.66 µs | - | - |
+| ML-KEM-1024 encapsulate | 25.20 µs ✓ | 34.30 µs | - | - | 43.75 µs | - | - |
+| ML-KEM-1024 decapsulate | 16.43 µs ✓ | 39.23 µs | - | - | 47.01 µs | - | - |
+| ML-KEM-512 key generation | 10.86 µs ✓ | 13.96 µs | - | - | 25.10 µs | - | - |
+| ML-KEM-512 encapsulate | 11.70 µs ✓ | 15.21 µs | - | - | 22.75 µs | - | - |
+| ML-KEM-512 decapsulate | 9.95 µs ✓ | 17.39 µs | - | - | 24.11 µs | - | - |
 | X-Wing key generation | - | - | - | - | - | - | - |
 | X-Wing encapsulate | - | - | - | - | - | - | - |
 | X-Wing decapsulate | - | - | - | - | - | - | - |
@@ -1961,7 +1961,9 @@ A ✓ means a published, machine-checked proof shows that all the code computing
 | rind | `mldsa44-sign`, `mldsa65-sign`, `mldsa87-sign` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 | [rind's Lean proof, through Aeneas and a hand model of the parameter sets' Params impls, which Aeneas cannot translate, quote-checked against the macro that writes them, of its signature API's ML-DSA-44, ML-DSA-65, and ML-DSA-87 hedged signing, of a key pair from a seed or the system random source, context formatting and μ included, of the 32 bytes the system random source draws, down to s2n-bignum's AVX2 ML-DSA routines, which rind runs on CPUs with AVX2, and its Keccak-f routines, or on CPUs with AVX-512 F and VL rind's eight-way Keccak-f, whose Lean proof is over its models of the AVX-512 intrinsics, which rind tests against the CPU, against pyca/verified-garbage's FIPS 204 spec, for any bounds within which its ExpandA, SampleInBall, and rejection loop finish, the last within κ's 16 bits, and of every signature it returns, for some such bounds, composed with s2n-bignum's HOL Light proofs of mldsa_ntt, mldsa_intt, mldsa_reduce, mldsa_caddq, mldsa_chknorm, mldsa_decompose_32, mldsa_decompose_88, mldsa_polyz_unpack_17, mldsa_polyz_unpack_19, sha3_keccak_f1600, and sha3_keccak4_f1600_alt, of s2n-bignum's own object code, which rind transliterates, and rind's HOL Light proofs of mldsa_pointwise, mldsa_pointwise_acc_l4, mldsa_pointwise_acc_l5, and mldsa_pointwise_acc_l7, of the object code rind's build emits](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlDsaSignApi.lean) |
 | rind | `mlkem768-keygen`, `mlkem768-decaps` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 without avx512bw | [rind's Lean proof, through Aeneas and a hand model of the KEM API and ML-KEM-768's parameter set, whose auto traits Aeneas cannot translate, of its KEM API's ML-KEM-768 key generation, from the system random source or a seed, and decapsulation, implicit rejection included, against FIPS 203 as SymCrypt's Lean spec states it, given that FIPS 203's SampleNTT finishes on each of the matrix's nine inputs, which no proof shows for every input, down to s2n-bignum's and mlkem-native's AVX2 routines and the SHA-3 sponge, which rind runs on CPUs with AVX2 where pyca/verified-garbage's key generation, which takes AVX-512 F, BW, and VL, does not, composed with s2n-bignum's HOL Light proofs of mlkem_ntt, mlkem_intt, mlkem_mulcache_compute, mlkem_basemul_k3, mlkem_reduce, mlkem_tomont, mlkem_frombytes, mlkem_tobytes, mlkem_unpack, mlkem_rej_uniform_VARIABLE_TIME, sha3_keccak_f1600, and sha3_keccak4_f1600_alt, of s2n-bignum's own object code, which rind transliterates, mlkem-native's HOL Light proofs of its 4- and 10-bit compression, of its own object code, which rind imports, and rind's HOL Light proofs of ct_compare_16 and ct_compare_bytes, of the object code rind's build emits](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) |
 | rind | `mlkem768-keygen`, `mlkem768-decaps` | aarch64 | [rind's Lean proof, through Aeneas and a hand model of the KEM API and ML-KEM-768's parameter set, whose auto traits Aeneas cannot translate, of its KEM API's ML-KEM-768 key generation, from the system random source or a seed, and decapsulation, implicit rejection included, against FIPS 203 as SymCrypt's Lean spec states it, given that FIPS 203's SampleNTT finishes on each of the matrix's nine inputs, which no proof shows for every input, down to s2n-bignum's routines, mlkem-native's NEON compression, and the SHA-3 sponge, composed with s2n-bignum's HOL Light proofs of mlkem_ntt, mlkem_intt, mlkem_mulcache_compute, mlkem_basemul_k3, mlkem_reduce, mlkem_tomont, mlkem_tobytes, mlkem_rej_uniform_VARIABLE_TIME, sha3_keccak_f1600, sha3_keccak_f1600_alt, sha3_keccak2_f1600, sha3_keccak4_f1600, and sha3_keccak4_f1600_alt, of s2n-bignum's own object code, which rind transliterates, mlkem-native's HOL Light proofs of its 4- and 10-bit compression, of its own object code, which rind imports, and rind's HOL Light proofs of ct_compare_16 and ct_compare_bytes, of the object code rind's build emits](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) |
-| rind | `mlkem768-encaps` | aarch64 without sha3 | [rind's Lean proof, through Aeneas and a hand model of the KEM API and ML-KEM-768's parameter set, whose auto traits Aeneas cannot translate, of its KEM API's ML-KEM-768 encapsulation key parsing, FIPS 203's modulus check included, and encapsulation, from the system random source, against FIPS 203 as SymCrypt's Lean spec states it, given that FIPS 203's SampleNTT finishes on each of the matrix's nine inputs, which no proof shows for every input, down to s2n-bignum's routines, mlkem-native's NEON compression, and the SHA-3 sponge, which rind runs on CPUs without the SHA-3 instructions, where pyca/verified-garbage's encapsulation does not, composed with s2n-bignum's HOL Light proofs of mlkem_ntt, mlkem_intt, mlkem_mulcache_compute, mlkem_basemul_k3, mlkem_reduce, mlkem_tobytes, mlkem_rej_uniform_VARIABLE_TIME, sha3_keccak_f1600, sha3_keccak_f1600_alt, sha3_keccak2_f1600, sha3_keccak4_f1600, and sha3_keccak4_f1600_alt, of s2n-bignum's own object code, which rind transliterates, and mlkem-native's HOL Light proofs of its 4- and 10-bit compression, of its own object code, which rind imports](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/MlKemEncaps.lean) |
+| rind | `mlkem768-encaps` | aarch64 without sha3 | [rind's Lean proof, through Aeneas and a hand model of the KEM API and ML-KEM-768's parameter set, whose auto traits Aeneas cannot translate, of its KEM API's ML-KEM-768 encapsulation key parsing, FIPS 203's modulus check included, and encapsulation, from the system random source, against FIPS 203 as SymCrypt's Lean spec states it, given that FIPS 203's SampleNTT finishes on each of the matrix's nine inputs, which no proof shows for every input, down to s2n-bignum's routines, mlkem-native's NEON compression, and the SHA-3 sponge, which rind runs on CPUs without the SHA-3 instructions, where pyca/verified-garbage's encapsulation does not, composed with s2n-bignum's HOL Light proofs of mlkem_ntt, mlkem_intt, mlkem_mulcache_compute, mlkem_basemul_k3, mlkem_reduce, mlkem_tobytes, mlkem_rej_uniform_VARIABLE_TIME, sha3_keccak_f1600, sha3_keccak_f1600_alt, sha3_keccak2_f1600, sha3_keccak4_f1600, and sha3_keccak4_f1600_alt, of s2n-bignum's own object code, which rind transliterates, and mlkem-native's HOL Light proofs of its 4- and 10-bit compression, of its own object code, which rind imports](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) |
+| rind | `mlkem512-keygen`, `mlkem512-encaps`, `mlkem512-decaps`, `mlkem1024-keygen`, `mlkem1024-encaps`, `mlkem1024-decaps` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 | [rind's Lean proof, through Aeneas and a hand model of the KEM API and the parameter sets' Params impls, whose auto traits Aeneas cannot translate, of its KEM API's ML-KEM-512 and ML-KEM-1024 key generation, from the system random source or a seed, encapsulation key parsing, FIPS 203's modulus check included, encapsulation, from the system random source, and decapsulation, implicit rejection included, against FIPS 203 as SymCrypt's Lean spec states it, given that FIPS 203's SampleNTT finishes on each of the matrix's inputs, which no proof shows for every input, down to s2n-bignum's and mlkem-native's AVX2 routines and the SHA-3 sponge, which rind runs on CPUs with AVX2, pyca/verified-garbage's covering only ML-KEM-768, over s2n-bignum's Keccak-f routines or, on CPUs with AVX-512 F and VL, rind's eight-way Keccak-f, and for ML-KEM-1024's matrix on CPUs with AVX-512 F, BW, VL, VBMI, and VBMI2 rind's eight-way sampler, whose Lean proofs are over its models of the AVX-512 intrinsics, which rind tests against the CPU, composed with s2n-bignum's HOL Light proofs of mlkem_ntt, mlkem_intt, mlkem_mulcache_compute, mlkem_basemul_k2, mlkem_basemul_k4, mlkem_reduce, mlkem_tomont, mlkem_frombytes, mlkem_tobytes, mlkem_unpack, mlkem_rej_uniform_VARIABLE_TIME, sha3_keccak_f1600, and sha3_keccak4_f1600_alt, of s2n-bignum's own object code, which rind transliterates, mlkem-native's HOL Light proofs of its 4-, 5-, 10-, and 11-bit compression, of its own object code, which rind imports, and rind's HOL Light proofs of ct_compare_16 and ct_compare_bytes, of the object code rind's build emits](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) |
+| rind | `mlkem512-keygen`, `mlkem512-encaps`, `mlkem512-decaps`, `mlkem1024-keygen`, `mlkem1024-encaps`, `mlkem1024-decaps` | aarch64 | [rind's Lean proof, through Aeneas and a hand model of the KEM API and the parameter sets' Params impls, whose auto traits Aeneas cannot translate, of its KEM API's ML-KEM-512 and ML-KEM-1024 key generation, from the system random source or a seed, encapsulation key parsing, FIPS 203's modulus check included, encapsulation, from the system random source, and decapsulation, implicit rejection included, against FIPS 203 as SymCrypt's Lean spec states it, given that FIPS 203's SampleNTT finishes on each of the matrix's inputs, which no proof shows for every input, down to s2n-bignum's routines, mlkem-native's NEON compression, and the SHA-3 sponge, pyca/verified-garbage's covering only ML-KEM-768, composed with s2n-bignum's HOL Light proofs of mlkem_ntt, mlkem_intt, mlkem_mulcache_compute, mlkem_basemul_k2, mlkem_basemul_k4, mlkem_reduce, mlkem_tomont, mlkem_tobytes, mlkem_rej_uniform_VARIABLE_TIME, sha3_keccak_f1600, sha3_keccak_f1600_alt, sha3_keccak2_f1600, sha3_keccak4_f1600, and sha3_keccak4_f1600_alt, of s2n-bignum's own object code, which rind transliterates, mlkem-native's HOL Light proofs of its 4-, 5-, 10-, and 11-bit compression, of its own object code, which rind imports, and rind's HOL Light proofs of ct_compare_16 and ct_compare_bytes, of the object code rind's build emits](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) |
 | rind | `quic-header-protection/chacha20` | x86_64 | [rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, which assumes each key's mask is its own cipher's, the only one rind builds, of its header-protection API's ChaCha20 against RFC 9001 and RFC 8439, HACL*'s rounds included](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20.lean) |
 | rind | `quic-header-protection/chacha20` | aarch64 | [rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, which assumes each key's mask is its own cipher's, the only one rind builds, of its header-protection API's ChaCha20 against RFC 9001 and RFC 8439, HACL*'s rounds included](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20.lean) |
 | rind | `quic-header-protection/chacha20` | armv7 | [rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, which assumes each key's mask is its own cipher's, the only one rind builds, of its header-protection API's ChaCha20 against RFC 9001 and RFC 8439, HACL*'s rounds included](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20.lean) |
@@ -1971,6 +1973,8 @@ A ✓ means a published, machine-checked proof shows that all the code computing
 | rind | `aes128-gcm/*`, `aes128-gcm-open/*`, `aes256-gcm/*`, `aes256-gcm-open/*` | x86_64 with aes, pclmulqdq, ssse3, sse4.1 without avx | [rind's Lean proof, through Aeneas and hand models of the function-pointer dispatch, of the by-8 AES-GCM and PCLMULQDQ GHASH Aeneas cannot translate, and of the SIMD intrinsics as Intel's manual defines them, of its AEAD API's AES-GCM key setup, seal, and open, for every AAD and message length it takes, down to its by-8 AES-CTR and PCLMULQDQ GHASH, against Vale's gcm_encrypt_LE and gcm_decrypt_LE without their bound of 2^32 bytes, composed with rind's HOL Light proofs of its constant-time tag compare](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmApi.lean) |
 | rind | `aes128-gcm/*`, `aes128-gcm-open/*`, `aes256-gcm/*`, `aes256-gcm-open/*` | aarch64 with aes, pmull, sha2 | [rind's Lean proof, through Aeneas and hand models of the function-pointer dispatch, the NEON transmutes, the one-pass short path, and the kernel dispatch Aeneas cannot translate, and of the NEON intrinsics as Arm's manual defines them, tested on an aarch64 CPU, of its AEAD API's AES-GCM key setup, seal, and open, for every AAD and message length it takes, down to its PMULL GHASH, its one-pass AES-GCM for short messages, and s2n-bignum's aes128_gcm_enc, aes128_gcm_dec, aes256_gcm_enc, and aes256_gcm_dec for the whole blocks of longer ones, and on cores with SHA3 their _alt forms, which rind runs only when the blocks' address plus their length is below 2^63, as their proofs require, against Vale's gcm_encrypt_LE and gcm_decrypt_LE, composed with s2n-bignum's HOL Light proofs of those kernels at ff331f43 and with rind's HOL Light proofs of its constant-time tag compare](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/AesGcmAead.lean) |
 | rind | `chacha20poly1305/*`, `xchacha20poly1305/*` | aarch64 with sve2 | [rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its AEAD API's ChaCha20-Poly1305 and XChaCha20-Poly1305 key setup, seal, and open against RFC 8439 and draft-irtf-cfrg-xchacha-03, for every AAD and message length it takes, HChaCha20 over HACL*'s rounds included, down to pyca/verified-garbage's vg_chacha20_poly1305_seal_sve2 and vg_chacha20_poly1305_open_sve2, which rind runs at every length on CPUs with SVE2, composed with pyca/verified-garbage's Lean proofs of those routines against its model of its own machine code, which rind vendors, whose instructions rind cosimulates against that model, and rind's Lean proof that that project's RFC 8439 spec is its own](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/ChaCha20Poly1305.lean) |
+| rind | `chacha20poly1305/1350B`, `chacha20poly1305/16KB`, `xchacha20poly1305/1350B`, `xchacha20poly1305/16KB` | aarch64 without sve2 | [rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its AEAD API's ChaCha20-Poly1305 and XChaCha20-Poly1305 key setup, seal, and open against RFC 8439 and draft-irtf-cfrg-xchacha-03, HChaCha20 over HACL*'s rounds included, down to pyca/verified-garbage's vg_chacha20_poly1305_seal_neon and vg_chacha20_poly1305_open_neon, which rind runs at these lengths on CPUs without SVE2, composed with pyca/verified-garbage's Lean proofs of those routines against its model of its own machine code, which rind vendors, whose instructions rind cosimulates against that model, and rind's Lean proof that that project's RFC 8439 spec is its own](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/ChaCha20Poly1305.lean) |
+| rind | `chacha20poly1305/*`, `xchacha20poly1305/*` | aarch64 without sve2 on Linux | [rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its AEAD API's ChaCha20-Poly1305 and XChaCha20-Poly1305 key setup, seal, and open against RFC 8439 and draft-irtf-cfrg-xchacha-03, for every AAD and message length it takes, HChaCha20 over HACL*'s rounds included, down to the one pass rind runs on CPUs without SVE2: pyca/verified-garbage's vg_chacha20_poly1305_seal_neon and vg_chacha20_poly1305_open_neon at the lengths they outrun aws-lc's, composed with pyca/verified-garbage's Lean proofs of those routines against its model of its own machine code, which rind vendors, and rind's Lean proof that that project's RFC 8439 spec is its own, and at the rest rind's structured copy of aws-lc's chacha20_poly1305_seal and chacha20_poly1305_open, composed with rind's Lean proofs of that copy against RFC 8439, of the machine code rind's Linux build emits, on that model with the instructions rind adds to it, whose instructions rind cosimulates against the CPU, and with rind's HOL Light proofs of its constant-time tag compare](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/ChaCha20Poly1305.lean) |
 | rind | `chacha20poly1305/*`, `xchacha20poly1305/*` | x86_64 with avx, avx2, avx512f, avx512vl, avx512ifma without zen4 | [rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its AEAD API's ChaCha20-Poly1305 and XChaCha20-Poly1305 key setup, seal, and open against RFC 8439 and draft-irtf-cfrg-xchacha-03, for every AAD and message length it takes, HChaCha20 over HACL*'s rounds included, down to pyca/verified-garbage's vg_chacha20_poly1305_seal_ifma and vg_chacha20_poly1305_open_ifma, which rind runs at every length on CPUs with AVX-512 IFMA, composed with pyca/verified-garbage's Lean proofs of those routines against its model of its own machine code, which rind vendors, whose instructions rind cosimulates against its ISA models, and rind's Lean proof that that project's RFC 8439 spec is its own](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20Poly1305.lean) |
 | rind | `chacha20poly1305/1350B`, `chacha20poly1305/16KB`, `xchacha20poly1305/1350B`, `xchacha20poly1305/16KB` | x86_64 with avx, avx2, avx512f, avx512vl, avx512ifma, zen4 | [rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its AEAD API's ChaCha20-Poly1305 and XChaCha20-Poly1305 key setup, seal, and open against RFC 8439 and draft-irtf-cfrg-xchacha-03, for every AAD and message length it takes, HChaCha20 over HACL*'s rounds included, down to pyca/verified-garbage's vg_chacha20_poly1305_seal_ifma and vg_chacha20_poly1305_open_ifma, which rind runs on Zen 4 for seals of 800 bytes or more and opens of 512 or more, composed with pyca/verified-garbage's Lean proofs of those routines against its model of its own machine code, which rind vendors, whose instructions rind cosimulates against its ISA models, and rind's Lean proof that that project's RFC 8439 spec is its own](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20Poly1305.lean) |
 | rind | `chacha20poly1305/*` | armv7 | [rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its AEAD API's ChaCha20-Poly1305 key setup, seal, and open against RFC 8439, for every AAD and message length that fits beside the Poly1305 state in the 32-bit address space, HACL*'s ChaCha20 state setup included, down to aws-lc's ChaCha20_ctr32_nohw and ChaCha20_ctr32_neon and either rind's copy of HACL*'s streaming Poly1305, which rind runs on CPUs without NEON, or aws-lc's NEON Poly1305 routines, which it runs on CPUs with NEON, composed with rind's HOL Light proofs of those assembly routines and of its constant-time tag compare, of the object code rind's build emits, on rind's AArch32 model, which rind cosimulates against qemu-arm. Separate HOL Light proofs establish those routines' secret-independent traces](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/ChaCha20Poly1305.lean) |
