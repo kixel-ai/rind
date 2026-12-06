@@ -4,7 +4,7 @@ use core::fmt;
 
 use crate::Error;
 use crate::cipher::{self, Aes, ChaCha20};
-use crate::low::{Zeroable, ZeroableRef, zeroise_value};
+use crate::low::{Zeroable, zeroise_value};
 
 /// The length of a header-protection sample, in bytes, for every algorithm.
 pub const SAMPLE_LEN: usize = 16;
@@ -99,7 +99,7 @@ impl fmt::Debug for HeaderProtectionKey {
 /// matching on [`Key`] then names no cipher's code.
 struct Masker<C: Mask> {
     key: C,
-    mask: ZeroableRef<MaskFn<C>>,
+    mask: Option<MaskFn<C>>,
 }
 
 type MaskFn<C> = fn(&C, &[u8; SAMPLE_LEN]) -> [u8; 5];
@@ -108,12 +108,20 @@ impl<C: Mask> Masker<C> {
     fn new(key: C) -> Self {
         Self {
             key,
-            mask: ZeroableRef::new(const { &(C::mask as MaskFn<C>) }),
+            mask: Some(C::mask),
         }
     }
 
     fn mask(&self, sample: &[u8; SAMPLE_LEN]) -> [u8; 5] {
-        (self.mask.get())(&self.key, sample)
+        // Both targets can be tail-called, so the hot dispatch needs no frame.
+        (self.mask.unwrap_or(Self::wiped))(&self.key, sample)
+    }
+
+    #[cold]
+    #[inline(never)]
+    #[expect(clippy::panic, reason = "new sets the mask and only drop clears it")]
+    fn wiped(_: &C, _: &[u8; SAMPLE_LEN]) -> [u8; 5] {
+        panic!("wiped only on drop")
     }
 }
 
@@ -135,8 +143,8 @@ impl Mask for ChaCha20 {
 }
 
 // All-zero is the `Aes` variant with an all-zero key and a `None`
-// `ZeroableRef`, which `Zeroable` requires to be valid: every other field is a
-// plain integer or vector.
+// function pointer, which `Zeroable` requires to be valid: every other field
+// is a plain integer or vector.
 //
 // Boxing the AES key schedule would allocate for every key to save space only
 // on ChaCha20 keys; the 32-bit arm schedule is small, so the lint is allowed
