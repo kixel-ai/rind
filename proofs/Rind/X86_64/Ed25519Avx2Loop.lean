@@ -18,7 +18,9 @@ runtime table, or a width-8 digit's from a static one, adds `[digit]Q`.
 `odd_multiples_spec` proves the runtime tables hold `P, 3P, ..., 15P`, given
 `Fe4::new`'s point, and `msm_loop_spec` that the loop keeps `q` holding the
 sum `accP` the forms' digits from `i` up name, so it ends at the sum of all
-four.
+four. `msm_spec` proves `msm` returns reduced projective coordinates of
+`[b]B + [s0]P0 + [s1]P1`, given `Fe4::new`'s and `Fe4::split`'s limb specs
+(`NewSpec`, `SplitSpec`) and `Mcdt::enter` returning.
 -/
 
 namespace rind.x86_64.Avx2Lanes
@@ -354,5 +356,133 @@ theorem val10_limbs (n : Nat) (h : n < 2 ^ 255) :
   simp only [val10, limbOffset, limbWidth]
   norm_num at e ⊢
   omega
+
+/-! ## `msm` -/
+
+theorem accP_top (nafs : Std.Array (Std.Array I8 257#usize) 4#usize) (B0 B1 P0 P1 : Point dF) (t : Nat)
+    (h : ∀ k < 4, ∀ j, t ≤ j → j < 257 → (nafs.val[k]!.val[j]!).val = 0) : accP nafs B0 B1 P0 P1 t = 0 := by
+  have hl : ∀ k : ℕ, (nafs.val[k]! : Std.Array I8 257#usize).val.length = 257 :=
+    fun k => (nafs.val[k]! : Std.Array I8 257#usize).property
+  have z : ∀ k < 4, nafVal ((nafs.val[k]!).val.drop t) = 0 := by
+    intro k hk
+    apply Msm.nafVal_eq_zero
+    intro x hx
+    obtain ⟨m, hm, rfl⟩ := List.getElem_of_mem hx
+    rw [List.getElem_drop, ← getElem!_pos]
+    simp only [List.length_drop, hl] at hm
+    exact h k hk _ (by omega) (by omega)
+  rw [accP, z 0 (by omega), z 1 (by omega), z 2 (by omega), z 3 (by omega)]
+  simp
+
+theorem identity_ext : EXTENDED_IDENTITY ⦃ a => Ext a 0 ⦄ := by
+  unfold EXTENDED_IDENTITY
+  simp only [v, bind_ok, WP.spec_ok]
+  generalize hA : (Std.Array.make 5#usize _ _ : Std.Array (BitVec 256) 5#usize) = A
+  have hlimb : ∀ k < 4, ∀ i < 10, limb (vecs A) k i = if i = 0 ∧ (k = 1 ∨ k = 2) then 1 else 0 := by
+    subst hA; decide +kernel
+  have hv : ∀ k < 4, valOf (vecs A) k = if k = 1 ∨ k = 2 then 1 else 0 := by
+    intro k hk
+    simp only [valOf]
+    rw [val10_congr (z' := fun i => if i = 0 ∧ (k = 1 ∨ k = 2) then 1 else 0) (hlimb k hk)]
+    rcases (by omega : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3) with rfl | rfl | rfl | rfl <;> simp [val10]
+  refine ⟨fun k hk i hi => ?_, ?_⟩
+  · rw [hlimb k hk i hi]; have := Nat.two_pow_pos (limbWidth i); simp only [R]; split_ifs <;> omega
+  · rw [hv 0 (by omega), hv 1 (by omega), hv 2 (by omega), hv 3 (by omega)]
+    simpa using isExtended_zero
+
+/-- Four coordinates' words, each below `2^255`, extended coordinates of `P`. -/
+def Coords (x : Std.Array (Std.Array U64 4#usize) 4#usize) (P : Point dF) : Prop :=
+  (∀ k < 4, wordsNat (x.val[k]!).val < 2 ^ 255) ∧
+    IsExtended P (wordsNat (x.val[0]!).val) (wordsNat (x.val[1]!).val) (wordsNat (x.val[2]!).val)
+      (wordsNat (x.val[3]!).val)
+
+/-- `Fe4::new`'s limbs, as `new_spec` proves them. -/
+def NewSpec : Prop := ∀ x : Std.Array (Std.Array U64 4#usize) 4#usize, Fe4.new x ⦃ r =>
+  ∀ k < 4, ∀ i < 10, limb (vecs r) k i = wordsNat (x.val[k]!).val / 2 ^ limbOffset i % 2 ^ limbWidth i ⦄
+
+/-- `Fe4::split`'s words, as `split_spec` proves them. -/
+def SplitSpec : Prop := ∀ x : Fe4, Fe4.split x ⦃ r =>
+  ∀ k < 4, wordsNat (r.val[k]!).val = val10 (limb (vecs x) k) % p25519 ⦄
+
+theorem new_ext (hn : NewSpec) (x : Std.Array (Std.Array U64 4#usize) 4#usize) (P : Point dF) (hx : Coords x P) :
+    Fe4.new x ⦃ f => Ext f P ⦄ := by
+  apply WP.spec_mono (hn x)
+  intro r hr
+  have hv : ∀ k < 4, valOf (vecs r) k = (wordsNat (x.val[k]!).val : Fp) := by
+    intro k hk
+    simp only [valOf]
+    rw [val10_congr (hr k hk), val10_limbs _ (hx.1 k hk)]
+  refine ⟨fun k hk i hi => ?_, ?_⟩
+  · rw [hr k hk i hi]
+    have := Nat.mod_lt (wordsNat (x.val[k]!).val / 2 ^ limbOffset i) (Nat.two_pow_pos (limbWidth i))
+    simp only [R]; omega
+  · rw [hv 0 (by omega), hv 1 (by omega), hv 2 (by omega), hv 3 (by omega)]
+    exact hx.2
+
+/-- Three words' coordinates, each reduced, projective coordinates of `Q`. -/
+def ProjWords (r : Std.Array (Std.Array U64 4#usize) 3#usize) (Q : Point dF) : Prop :=
+  (∀ k < 3, wordsNat (r.val[k]!).val < p25519) ∧ (wordsNat (r.val[2]!).val : Fp) ≠ 0 ∧
+    (wordsNat (r.val[0]!).val : Fp) = wordsNat (r.val[2]!).val * Q.1.1 ∧
+    (wordsNat (r.val[1]!).val : Fp) = wordsNat (r.val[2]!).val * Q.1.2
+
+theorem projWords_make (w : Std.Array (Std.Array U64 4#usize) 4#usize) (Q : Point dF) (h0 : 0 < w.val.length)
+    (h1 : 1 < w.val.length) (h2 : 2 < w.val.length) (hl : [w.val[0], w.val[1], w.val[2]].length = (3#usize).val)
+    (hlt : ∀ k < 4, wordsNat (w.val[k]!).val < p25519) (hz : (wordsNat (w.val[2]!).val : Fp) ≠ 0)
+    (hx : (wordsNat (w.val[0]!).val : Fp) = wordsNat (w.val[2]!).val * Q.1.1)
+    (hy : (wordsNat (w.val[1]!).val : Fp) = wordsNat (w.val[2]!).val * Q.1.2) :
+    ProjWords (Std.Array.make 3#usize [w.val[0], w.val[1], w.val[2]] hl) Q := by
+  have e : (Std.Array.make 3#usize [w.val[0], w.val[1], w.val[2]] hl).val = [w.val[0]!, w.val[1]!, w.val[2]!] := by
+    rw [Std.Array.make_val, getElem!_pos w.val 0 h0, getElem!_pos w.val 1 h1, getElem!_pos w.val 2 h2]
+  unfold ProjWords
+  rw [e]
+  refine ⟨fun k hk => ?_, hz, hx, hy⟩
+  rcases (by omega : k = 0 ∨ k = 1 ∨ k = 2) with rfl | rfl | rfl
+  · exact hlt 0 (by omega)
+  · exact hlt 1 (by omega)
+  · exact hlt 2 (by omega)
+
+theorem msm_spec (hn : NewSpec) (hs : SplitSpec) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+    (base : Std.Array U64 4#usize) (scalars : Std.Array (Std.Array U64 4#usize) 2#usize)
+    (points : Std.Array (Std.Array (Std.Array U64 4#usize) 4#usize) 2#usize) (P0 P1 : Point dF)
+    (h0 : Coords (points.val[0]!) P0) (h1 : Coords (points.val[1]!) P1) :
+    msm base scalars points ⦃ r => ProjWords r
+      ((wordsNat (base.val.take 2) : Int) • basePoint +
+        (wordsNat (base.val.drop 2) : Int) • ((2 ^ 128 : Nat) • basePoint) +
+        (wordsNat (scalars.val[0]!).val : Int) • P0 + (wordsNat (scalars.val[1]!).val : Int) • P1) ⦄ := by
+  have hpl : points.val.length = 2 := points.property
+  obtain ⟨g, hg⟩ := hmcdt
+  unfold msm
+  rw [hg, bind_ok]
+  apply WP.spec_bind (Msm.non_adjacent_forms_spec base scalars)
+  rintro nafs ⟨hd, hv0, hv1, hv2, hv3⟩
+  step as ⟨a, ha⟩
+  rw [← getElem!_pos] at ha
+  subst ha
+  apply WP.spec_bind (odd_multiples_spec _ P0 (new_ext hn _ P0 h0)); intro table0 ht0
+  step as ⟨a1, ha1⟩
+  rw [← getElem!_pos] at ha1
+  subst ha1
+  apply WP.spec_bind (odd_multiples_spec _ P1 (new_ext hn _ P1 h1)); intro table1 ht1
+  apply WP.spec_bind identity_ext; intro a2 ha2
+  apply WP.spec_bind (Msm.top_spec nafs); rintro t ⟨ht, htz⟩
+  rw [← accP_top nafs basePoint ((2 ^ 128 : Nat) • basePoint) P0 P1 t.val htz] at ha2
+  apply WP.spec_bind (msm_loop_spec nafs table0 table1 P0 P1 hd ht0 ht1 a2 t ht ha2); intro q hq
+  apply WP.spec_bind (hs q); intro w hw
+  step*
+  have hwl : w.val.length = 4 := w.property
+  have hQ : accP nafs basePoint ((2 ^ 128 : Nat) • basePoint) P0 P1 0 =
+      (wordsNat (base.val.take 2) : Int) • basePoint +
+        (wordsNat (base.val.drop 2) : Int) • ((2 ^ 128 : Nat) • basePoint) +
+        (wordsNat (scalars.val[0]!).val : Int) • P0 + (wordsNat (scalars.val[1]!).val : Int) • P1 := by
+    simp only [accP, List.drop_zero, hv0, hv1, hv2, hv3]
+  rw [hQ] at hq
+  obtain ⟨hz, hx, hy, -⟩ := hq.2
+  have hwv : ∀ k < 4, (wordsNat (w.val[k]!).val : Fp) = valOf (vecs q) k := by
+    intro k hk; rw [hw k hk, valOf, ZMod.natCast_mod]
+  have hlt : ∀ k < 4, wordsNat (w.val[k]!).val < p25519 := by
+    intro k hk; rw [hw k hk]; exact Nat.mod_lt _ (by unfold p25519; norm_num)
+  subst_vars
+  exact projWords_make w _ (by omega) (by omega) (by omega) _ hlt (by rw [hwv 2 (by omega)]; exact hz)
+    (by rw [hwv 0 (by omega), hwv 2 (by omega)]; exact hx) (by rw [hwv 1 (by omega), hwv 2 (by omega)]; exact hy)
 
 end rind.x86_64.Avx2Lanes
