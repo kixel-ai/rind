@@ -135,14 +135,12 @@ fn add_digit(q: Extended, table: &[Cached; 8], digit: i8) -> Extended {
 )]
 #[target_feature(enable = "avx,avx2")]
 fn add_base_digit(q: Extended, table: &[[[u32; 8]; 5]; 64], digit: i8) -> Extended {
-    let entry = Cached::load(&table[usize::from(digit.unsigned_abs() / 2)]);
-    if digit > 0 {
-        q.add(&entry)
-    } else if digit < 0 {
-        q.add(&entry.neg())
-    } else {
-        q
+    // Most digits are zero: skip the table before reading it.
+    if digit == 0 {
+        return q;
     }
+    let entry = Cached::load(&table[usize::from(digit.unsigned_abs() / 2)]);
+    if digit > 0 { q.add(&entry) } else { q.add(&entry.neg()) }
 }
 
 /// Computes `res := [scalar]P` in constant time, from the scalar's signed
@@ -353,7 +351,7 @@ const BADC: [i32; 8] = [1, 0, 3, 2, 5, 4, 7, 6];
 const BACD: [i32; 8] = [1, 0, 3, 2, 4, 5, 6, 7];
 const ABDC: [i32; 8] = [0, 1, 2, 3, 5, 4, 7, 6];
 
-/// Reinterprets eight 32-bit lanes as a vector, in a constant.
+/// Reinterprets eight 32-bit lanes as a vector.
 const fn v(x: [u32; 8]) -> __m256i {
     // SAFETY: both are 32 bytes, and every bit pattern is a valid __m256i
     unsafe { core::mem::transmute(x) }
