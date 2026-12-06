@@ -1,5 +1,7 @@
-import Rind.X86_64.Simd
-import Rind.Ed25519Avx2Arith
+module
+public import Rind.X86_64.Simd
+public import Rind.Ed25519Avx2Arith
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.simd
 
 /-!

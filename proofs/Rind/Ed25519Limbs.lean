@@ -1,4 +1,6 @@
-import Rind.Ed25519Points
+module
+public import Rind.Ed25519Points
+@[expose] public section
 open rind.edwards
 
 /-!

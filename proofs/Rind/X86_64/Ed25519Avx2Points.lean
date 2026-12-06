@@ -1,15 +1,18 @@
-import Rind.X86_64.Ed25519Avx2Field
+module
+public import Rind.X86_64.Ed25519Avx2Field
+@[expose] public section
 open Aeneas Aeneas.Std rind.simd rind.spec rind.spec.Avx2 rind.edwards
 
 /-!
-# The AVX2 multiplication's point operations
+# The AVX2 multiplication's point operations: shuffles and blends
 
-`low::x86_64::edwards25519_msm_avx2`'s `Extended::double` and `add`,
-`Cached::from` and `neg`, modelled through `Rind.X86_64.Ed25519Avx2Field`'s
-field operations: each keeps every limb within `R`, the bound `reduce64`
-leaves, or for a negated cached point's lane D, within twice it, and computes
-dalek's formulas, which `Rind/Ed25519Points.lean` proves give the group's
-double, sum, and negation.
+The shuffle controls and blend masks that
+`low::x86_64::edwards25519_msm_avx2`'s `Extended::double` and `add`, and
+`Cached::from` and `neg`, apply, with the lanes each moves or picks, over
+`Rind.X86_64.Ed25519Avx2Field`'s models. That those operations keep every
+limb within `R` and compute dalek's formulas, which `Rind/Ed25519Points.lean`
+proves give the group's double, sum, and negation, is not yet proven:
+`quest/m4/verified/ed25519-avx2-verify.md` lists it under what remains.
 -/
 
 namespace rind.x86_64

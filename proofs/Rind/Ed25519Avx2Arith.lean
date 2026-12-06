@@ -1,4 +1,6 @@
-import Rind.Ed25519Limbs
+module
+public import Rind.Ed25519Limbs
+@[expose] public section
 open rind.edwards
 
 /-!

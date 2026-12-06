@@ -1,4 +1,6 @@
-import Rind.Ed25519Group
+module
+public import Rind.Ed25519Group
+@[expose] public section
 open rind.edwards
 
 /-!

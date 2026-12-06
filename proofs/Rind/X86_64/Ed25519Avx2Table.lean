@@ -1,5 +1,7 @@
-import Rind.X86_64.Ed25519Msm
-import Rind.Ed25519Limbs
+module
+public import Rind.X86_64.Ed25519Msm
+public import Rind.Ed25519Limbs
+@[expose] public section
 open Aeneas Aeneas.Std rind.spec rind.edwards
 
 /-!
