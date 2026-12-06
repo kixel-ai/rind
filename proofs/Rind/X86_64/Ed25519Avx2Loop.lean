@@ -15,6 +15,10 @@ name a vector holding extended or cached coordinates of a point within the
 bounds the point operations accept, and `add_digit_spec` and
 `add_base_digit_spec` prove that adding a width-5 digit's multiple from a
 runtime table, or a width-8 digit's from a static one, adds `[digit]Q`.
+`odd_multiples_spec` proves the runtime tables hold `P, 3P, ..., 15P`, given
+`Fe4::new`'s point, and `msm_loop_spec` that the loop keeps `q` holding the
+sum `accP` the forms' digits from `i` up name, so it ends at the sum of all
+four.
 -/
 
 namespace rind.x86_64.Avx2Lanes
@@ -180,5 +184,175 @@ theorem add_base_digit_spec (q : Extended) (T : Table) (digit : I8) (P Q : Point
       apply WP.spec_mono (add_cach_spec q c P _ hq hc')
       intro r hr
       rwa [← natCast_zsmul, ← neg_zsmul, show -((digit.val.natAbs : ℕ) : ℤ) = digit.val by omega] at hr
+
+/-! ## Tables of odd multiples and the loop -/
+
+theorem from_cach_spec (q : Fe4) (P : Point dF) (hq : Ext q P) : Cached.from q ⦃ r => Cach r P ⦄ :=
+  WP.spec_mono (from_spec q hq.1) fun _ hr => ⟨hr.1, hr.2 hq.2⟩
+
+theorem double_ext_spec (q : Fe4) (P : Point dF) (hq : Ext q P) : Extended.double q ⦃ r => Ext r (P + P) ⦄ :=
+  WP.spec_mono (double_spec q hq.1) fun _ hr => ⟨hr.1, hr.2 hq.2⟩
+
+theorem odd_smul_succ (P : Point dF) (k : Nat) : P + P + (2 * k + 1) • P = (2 * (k + 1) + 1) • P := by
+  rw [show 2 * (k + 1) + 1 = 2 + (2 * k + 1) by ring, add_nsmul P 2 (2 * k + 1), two_nsmul]
+
+theorem odd_multiples_loop_spec (p2 : Extended) (P : Point dF) (hp2 : Ext p2 (P + P))
+    (it : core.ops.range.Range Usize) (table : Std.Array Cached 8#usize) (hle : it.start.val ≤ 7)
+    (hend : it.end.val = 7) (ht : ∀ i ≤ it.start.val, Cach (table.val[i]!) ((2 * i + 1) • P)) :
+    odd_multiples_loop it p2 table ⦃ t => ∀ i < 8, Cach (t.val[i]!) ((2 * i + 1) • P) ⦄ := by
+  unfold odd_multiples_loop
+  apply loop.spec_decr_nat (fun x => x.1.end.val - x.1.start.val)
+    (fun y => y.1.start.val ≤ 7 ∧ y.1.end.val = 7 ∧
+      ∀ i ≤ y.1.start.val, Cach (y.2.val[i]!) ((2 * i + 1) • P))
+  · rintro ⟨it1, cur⟩ ⟨h1, h2, h4⟩
+    simp only at h1 h2 h4 ⊢
+    have hl : cur.val.length = 8 := cur.property
+    unfold odd_multiples_loop.body
+    by_cases hlt : it1.start.val < it1.end.val
+    · step with core.iter.range.IteratorRange.next_Usize_some_spec as ⟨o, it', ho, hst, hen⟩
+      subst ho
+      step as ⟨c, hc⟩
+      have hcc : Cach c ((2 * it1.start.val + 1) • P) := by
+        rw [hc, ← getElem!_pos]; exact h4 _ (le_refl _)
+      apply WP.spec_bind (add_cach_spec p2 c _ _ hp2 hcc); intro e he
+      apply WP.spec_bind (from_cach_spec e _ he); intro c1 hc1
+      step as ⟨i1, hi1⟩
+      step as ⟨a, ha⟩
+      refine ⟨by omega, by rw [hen]; exact h2, ?_, by rw [hen]; omega⟩
+      intro i hi
+      rw [ha, Std.Array.set_val_eq]
+      by_cases e1 : i = i1.val
+      · subst e1
+        have hs : (cur.val.set i1.val c1)[i1.val]! = c1 := by
+          simp [hl, show i1.val < 8 by omega]
+        rw [hs, hi1, ← odd_smul_succ]
+        exact hc1
+      · have hs : (cur.val.set i1.val c1)[i]! = cur.val[i]! := by
+          simp [getElem!_def, Ne.symm e1]
+        rw [hs]
+        exact h4 i (by omega)
+    · step with core.iter.range.IteratorRange.next_Usize_none_spec as ⟨o, it', ho', hit⟩
+      subst ho'
+      simp only [WP.spec_ok]
+      intro i hi
+      exact h4 i (by omega)
+  · exact ⟨hle, hend, ht⟩
+
+theorem odd_multiples_spec (point : Std.Array (Std.Array U64 4#usize) 4#usize) (P : Point dF)
+    (hnew : Fe4.new point ⦃ f => Ext f P ⦄) :
+    odd_multiples point ⦃ t => ∀ i < 8, Cach (t.val[i]!) ((2 * i + 1) • P) ⦄ := by
+  unfold odd_multiples
+  apply WP.spec_bind hnew; intro f hf
+  apply WP.spec_bind (double_ext_spec f P hf); intro p2 hp2
+  apply WP.spec_bind (from_cach_spec f P hf); intro c hc
+  apply odd_multiples_loop_spec p2 P hp2 _ _ (by simp) (by simp)
+  intro i hi
+  have : i = 0 := by simpa using hi
+  subst this
+  simpa [Std.Array.repeat_val] using hc
+
+/-- The sum the forms' digits from `i` up name, over the points. -/
+noncomputable def accP (nafs : Std.Array (Std.Array I8 257#usize) 4#usize) (B0 B1 P0 P1 : Point dF) (i : Nat) :
+    Point dF :=
+  nafVal ((nafs.val[0]!).val.drop i) • B0 + nafVal ((nafs.val[1]!).val.drop i) • B1 +
+    nafVal ((nafs.val[2]!).val.drop i) • P0 + nafVal ((nafs.val[3]!).val.drop i) • P1
+
+theorem accP_step (nafs : Std.Array (Std.Array I8 257#usize) 4#usize) (B0 B1 P0 P1 : Point dF) (i : Nat)
+    (hi : i < 257) :
+    accP nafs B0 B1 P0 P1 i = accP nafs B0 B1 P0 P1 (i + 1) + accP nafs B0 B1 P0 P1 (i + 1) +
+      (nafs.val[0]!.val[i]!).val • B0 + (nafs.val[1]!.val[i]!).val • B1 +
+      (nafs.val[2]!.val[i]!).val • P0 + (nafs.val[3]!.val[i]!).val • P1 := by
+  have hl : ∀ k : ℕ, (nafs.val[k]! : Std.Array I8 257#usize).val.length = 257 :=
+    fun k => (nafs.val[k]! : Std.Array I8 257#usize).property
+  simp only [accP]
+  rw [Naf.nafVal_drop _ i (by rw [hl]; exact hi), Naf.nafVal_drop _ i (by rw [hl]; exact hi),
+    Naf.nafVal_drop _ i (by rw [hl]; exact hi), Naf.nafVal_drop _ i (by rw [hl]; exact hi)]
+  simp only [add_smul, mul_smul, two_smul]
+  abel
+
+/-- The static tables' entries, as `add_base_digit_spec` reads them. -/
+theorem base_table_hyp : ∀ j < 64, (∀ k < 4, ∀ i < 10,
+      limbsOf (lanesOf BASE_ODD_MULTIPLES j) k i < 2 ^ limbWidth i) ∧
+      IsCached ((2 * j + 1) • basePoint) (value BASE_ODD_MULTIPLES j 0) (value BASE_ODD_MULTIPLES j 1)
+        (value BASE_ODD_MULTIPLES j 2) (value BASE_ODD_MULTIPLES j 3) :=
+  fun j hj => base_odd_multiples_spec j hj
+
+theorem base128_table_hyp : ∀ j < 64, (∀ k < 4, ∀ i < 10,
+      limbsOf (lanesOf BASE128_ODD_MULTIPLES j) k i < 2 ^ limbWidth i) ∧
+      IsCached ((2 * j + 1) • ((2 ^ 128 : Nat) • basePoint)) (value BASE128_ODD_MULTIPLES j 0)
+        (value BASE128_ODD_MULTIPLES j 1) (value BASE128_ODD_MULTIPLES j 2) (value BASE128_ODD_MULTIPLES j 3) := by
+  intro j hj
+  rw [smul_smul, mul_comm]
+  exact base128_odd_multiples_spec j hj
+
+theorem msm_loop_spec (nafs : Std.Array (Std.Array I8 257#usize) 4#usize) (table0 table1 : Std.Array Cached 8#usize)
+    (P0 P1 : Point dF)
+    (hd : ∀ k < 4, ∀ j < 257, nafDigit (if k < 2 then 128 else 16) (nafs.val[k]!.val[j]!).val)
+    (ht0 : ∀ i < 8, Cach (table0.val[i]!) ((2 * i + 1) • P0))
+    (ht1 : ∀ i < 8, Cach (table1.val[i]!) ((2 * i + 1) • P1))
+    (q : Extended) (i : Usize) (hi : i.val ≤ 257)
+    (hq : Ext q (accP nafs basePoint ((2 ^ 128 : Nat) • basePoint) P0 P1 i.val)) :
+    msm_loop nafs table0 table1 q i ⦃ r => Ext r (accP nafs basePoint ((2 ^ 128 : Nat) • basePoint) P0 P1 0) ⦄ := by
+  unfold msm_loop
+  have hnl : nafs.val.length = 4 := nafs.property
+  have hl : ∀ k : ℕ, (nafs.val[k]! : Std.Array I8 257#usize).val.length = 257 :=
+    fun k => (nafs.val[k]! : Std.Array I8 257#usize).property
+  apply loop.spec_decr_nat (fun x => x.2.val)
+    (fun y => y.2.val ≤ 257 ∧ Ext y.1 (accP nafs basePoint ((2 ^ 128 : Nat) • basePoint) P0 P1 y.2.val))
+  · rintro ⟨q1, i1⟩ ⟨h1, h2⟩
+    simp only at h1 h2 ⊢
+    unfold msm_loop.body
+    split
+    · rename_i hpos
+      have hpos' : 0 < i1.val := by simpa using hpos
+      step as ⟨j, hj⟩
+      rw [show i1.val = j.val + 1 by omega] at h2
+      apply WP.spec_bind (double_ext_spec q1 _ h2); intro qa hqa
+      step as ⟨a, ha⟩
+      step as ⟨d0, hd0⟩
+      have e0 : d0 = nafs.val[0]!.val[j.val]! := by rw [hd0, ← getElem!_pos, ha, ← getElem!_pos]
+      apply WP.spec_bind (add_base_digit_spec qa _ d0 _ basePoint hqa base_table_hyp
+        (by rw [e0]; exact hd 0 (by omega) j.val (by omega))); intro qb hqb
+      step as ⟨a1, ha1⟩
+      step as ⟨d1, hd1⟩
+      have e1 : d1 = nafs.val[1]!.val[j.val]! := by rw [hd1, ← getElem!_pos, ha1, ← getElem!_pos]
+      apply WP.spec_bind (add_base_digit_spec qb _ d1 _ _ hqb base128_table_hyp
+        (by rw [e1]; exact hd 1 (by omega) j.val (by omega))); intro qc hqc
+      step as ⟨a2, ha2⟩
+      step as ⟨d2, hd2⟩
+      have e2 : d2 = nafs.val[2]!.val[j.val]! := by rw [hd2, ← getElem!_pos, ha2, ← getElem!_pos]
+      apply WP.spec_bind (add_digit_spec qc table0 d2 _ P0 hqc ht0
+        (by rw [e2]; exact hd 2 (by omega) j.val (by omega))); intro qd hqd
+      step as ⟨a3, ha3⟩
+      step as ⟨d3, hd3⟩
+      have e3 : d3 = nafs.val[3]!.val[j.val]! := by rw [hd3, ← getElem!_pos, ha3, ← getElem!_pos]
+      apply WP.spec_bind (add_digit_spec qd table1 d3 _ P1 hqd ht1
+        (by rw [e3]; exact hd 3 (by omega) j.val (by omega))); intro qe hqe
+      simp only [WP.spec_ok]
+      refine ⟨by omega, ?_, by omega⟩
+      rw [accP_step _ _ _ _ _ j.val (by omega)]
+      rw [e0, e1, e2, e3] at hqe
+      exact hqe
+    · rename_i hz
+      simp only [WP.spec_ok]
+      have : i1.val = 0 := by
+        have := fun h' => hz ((UScalar.lt_equiv _ _).mpr (by simpa using h'))
+        simp at this; omega
+      rw [this] at h2
+      exact h2
+  · exact ⟨hi, hq⟩
+
+theorem val10_limbs (n : Nat) (h : n < 2 ^ 255) :
+    val10 (fun i => n / 2 ^ limbOffset i % 2 ^ limbWidth i) = n := by
+  have st : ∀ o w, n % 2 ^ (o + w) = n % 2 ^ o + 2 ^ o * (n / 2 ^ o % 2 ^ w) := by
+    intro o w; rw [pow_add, Nat.mod_mul]
+  have e := (Nat.mod_eq_of_lt h).symm
+  rw [show 255 = 230 + 25 from rfl, st, show 230 = 204 + 26 from rfl, st, show 204 = 179 + 25 from rfl, st,
+    show 179 = 153 + 26 from rfl, st, show 153 = 128 + 25 from rfl, st, show 128 = 102 + 26 from rfl, st,
+    show 102 = 77 + 25 from rfl, st, show 77 = 51 + 26 from rfl, st, show 51 = 26 + 25 from rfl, st,
+    show 26 = 0 + 26 from rfl, st] at e
+  simp only [val10, limbOffset, limbWidth]
+  norm_num at e ⊢
+  omega
 
 end rind.x86_64.Avx2Lanes
