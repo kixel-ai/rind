@@ -10,7 +10,7 @@ Non-goals: giving `coverage.yml` write permissions or auto-attributing runner CP
 
 Decided 2026-12-05 (maintainer, `/quest-run`, [kixel-ai/rind#1168](https://github.com/kixel-ai/rind/pull/1168#issuecomment-7444560144)): ✅ the nightly attributes each new coverage gap to candidate PRs from history and marks any gap with no confirmed cause *unattributed* (never drift); quest tooling with write access files follow-ups and comments on confirmed PRs, while `coverage.yml` stays read-only and uploads its report as an artifact (rejected: report only with nobody filing/commenting; no attribution, leaving manual bisection).
 
-- Add `admin/coverage-gate blame`, taking the failing run's tier files, the last passing gate's tier files, and that run's commit. Diff uncovered spans by function and offset within the function (so moved lines still match) and list candidate commits in `<last green>..<failing>`:
+- Add `admin/coverage-gate blame`, taking the failing run's tier files, the last passing gate's tier files, and that run's commit. Use the source diff (`git diff` hunk line mapping between `<last green>` and `<failing>`) to map unchanged spans across revisions (so inserting lines or comments inside a function does not shift an already-uncovered branch into a false new gap) and handle edited spans separately, listing candidate commits in `<last green>..<failing>`:
   - commits touching the uncovered span (`git blame` over the range);
   - commits touching callers or tests reaching that code (`git log -G '<function name>'`, crate `tests/`, and the file's own test module);
   - for a stale `admin/coverage.allow` entry, commits changing the function or its callers.

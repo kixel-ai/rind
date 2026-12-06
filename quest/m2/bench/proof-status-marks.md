@@ -15,7 +15,7 @@ Decided 2026-12-05 (maintainer, `/quest-run`, [kixel-ai/rind#1549](https://githu
 - **`benchmarks/verified.toml`:** Add an explicit `status` (`full` / `assumed` / `partial`, defaulting to `full` or required per entry) and explanatory `note` / `assumption` metadata for non-`full` entries so every `?` and `◐` row records why it is not `✓`. Audit existing rows (including aarch64 `!sha3` SHA-512/HMAC/HKDF/Ed25519/VRF/OPRF affected by [kixel-ai/rind#1559](https://github.com/kixel-ai/rind/issues/1559) and any rows with stated assumptions or routine-only proofs across rind and competitors).
 - **`admin/bench-report`:** Update cell rendering, legend text ("What a ✓ means", around line 2380), `benchmarks/report.json`, `BENCHMARKS.md`, `README.md`, and generated SVGs with accessible labels for each glyph.
 - **Website (`site/src/lib/verified.ts`, `site/src/pages/verified.astro`):** Render all four states with matching legend, tooltips/notes, and accessible labels; run site checks.
-- **Docs (`quest/m4/verified/README.md:43`):** Update the rule that kept `✓` when an assumption is stated so assumption-backed rows take `?` instead.
+- **Docs (`quest/m4/verified/README.md:43,55`):** Quote the 2026-12-05 maintainer decision on [kixel-ai/rind#1549](https://github.com/kixel-ai/rind/pull/1549#issuecomment-7443861284) (`Rejected: keeping the ✓ with the assumption stated, per quest/m4/verified/README.md:43`) overriding line 43 so that both stated assumptions and composition-rule preconditions that callers do not discharge (`README.md:55`, such as `#1559`) take `?` rather than `✓`.
 
 ## Closes
 
