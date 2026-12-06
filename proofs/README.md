@@ -351,14 +351,25 @@ those inputs, in any worktree, restores in under a second.
   consumed-byte subtraction in `blocks` included. `Rind/Armv7/Axioms.lean`
   checks its dependencies on the squaring, in-place add-multiply and
   `neon2_blocks` contracts, which state only the assembly calls.
-- `armv7/sha1_armv4.ml` proves that `sha1_block_data_order_hw` stores the
-  FIPS 180-4 compression of one or more blocks from an arbitrary chaining
-  state. `SHA1_BLOCK_DATA_ORDER_HW_SUBROUTINE_CORRECT` covers the crypto
+- `armv7/sha1_armv4.ml` proves that each of aws-lc's three routines,
+  `sha1_block_data_order_hw`, `_neon`, and `_nohw`, stores the FIPS 180-4
+  compression of one or more blocks from an arbitrary chaining state.
+  `SHA1_BLOCK_DATA_ORDER_HW_SUBROUTINE_CORRECT` covers the crypto
   extension's routine from entry through return to an A32 or T32 caller,
-  including its 64-byte stack frame. The shared specification,
-  `sha1_spec.ml`, checks the padded `abc` block against its known digest.
-  The proof reads the four round constants from the same release object as
-  the instruction bytes.
+  including its 64-byte stack frame.
+  `SHA1_BLOCK_DATA_ORDER_NEON_SUBROUTINE_CORRECT` and
+  `SHA1_BLOCK_DATA_ORDER_NOHW_SUBROUTINE_CORRECT` cover the NEON and
+  integer routines from entry through return, over the message as one
+  memory region, with the 120 and 360 bytes below the stack pointer that
+  their frames use. The NEON routine aligns its frame down to 16 bytes, so
+  its proof names the frame by an offset of at most 16 from the region's
+  base. Its last block reloads that block's words, which the proof steps
+  through. For each routine a `_TRACE` theorem also proves that the code,
+  state and message addresses, block count, incoming stack pointer and
+  return address determine its trace through return. The shared
+  specification, `sha1_spec.ml`, checks the padded `abc` block against its
+  known digest. The proof reads the four round constants from the same
+  release object as the instruction bytes.
 - `armv7/sha256_armv4.ml`: `SHA256_BLOCK_DATA_ORDER_HW_SUBROUTINE_CORRECT`,
   rind's proof that aws-lc's `sha256_block_data_order_hw` in
   `low::arm::sha_armv4`, which armv7 runs where the CPU has the crypto
@@ -3305,6 +3316,8 @@ beyond Lean's own.
   x86_64's routines for the SHA extensions and the proof of the finish's
   padding; and `Rind/S2nSha256.lean`, s2n-bignum's SHA-256
   spec, transliterated, and its proof that it is `Rind/HashSpec.lean`'s;
+  `Rind/HolSha1.lean`, the same of rind's HOL Light SHA-1 spec,
+  `sha1_spec.ml`, which armv7's SHA-1 proofs state;
   `Rind/S2nChaCha20Poly1305.lean`, rind's HOL Light ChaCha20-Poly1305 spec,
   transliterated, and its proof that it is `Rind/Spec.lean`'s.
 - `admin/prove` copies the other `Rind/X86_64/` models and proofs to

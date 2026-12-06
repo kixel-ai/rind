@@ -2216,6 +2216,568 @@ let SHA1_BLOCK_DATA_ORDER_NOHW_SUBROUTINE_TRACE = prove
 let SHA1_BLOCK_DATA_ORDER_NOHW_SUBROUTINE_CORRECT = sha1_forget_trace SHA1_BLOCK_DATA_ORDER_NOHW_SUBROUTINE_TRACE;;
 
 (* ------------------------------------------------------------------------- *)
+(* The NEON routine, sha1_block_data_order_neon.                             *)
+(* ------------------------------------------------------------------------- *)
+
+(* The NEON routine keeps the working variables' true values in R3-R7 and
+   computes choice, parity and majority in these forms. *)
+let SHA1_NEON_BITS = prove
+ (`(!b c d:int32. word_xor (word_and c b) (word_and d (word_not b)) = sha_choose b c d) /\
+   (!b c d:int32. word_xor (word_xor b d) c = word_xor b (word_xor c d)) /\
+   (!x b c d:int32. word_add (word_add x (word_and c d)) (word_and (word_xor c d) b) =
+                    word_add x (sha_maj b c d))`,
+  REWRITE_TAC[sha_choose; sha_maj] THEN REPEAT CONJ_TAC THEN TRY(CONV_TAC WORD_BLAST) THEN
+  REPEAT GEN_TAC THEN REWRITE_TAC[GSYM WORD_ADD_ASSOC] THEN AP_TERM_TAC THEN
+  MP_TAC(ISPECL [`word_and c d:int32`; `word_and (word_xor c d) b:int32`] WORD_ADD_OR) THEN
+  ANTS_TAC THENL [CONV_TAC WORD_BLAST; DISCH_THEN SUBST1_TAC] THEN CONV_TAC WORD_BLAST);;
+
+let sha1_beta_all tm = rhs(concl(DEPTH_CONV BETA_CONV tm));;
+
+let sha1_neon_step t =
+  let s = sha1_rounds_at t in
+  let reg k = rhs(concl(SHA1_STATE_WORD t k)) in
+  let a,b,c,d,e = reg 0,reg 1,reg 2,reg 3,reg 4 in
+  let at v = mk_comb(v,mk_small_numeral t) in
+  let k = rhs(concl((REWRITE_CONV[sha1_k] THENC NUM_REDUCE_CONV) (at `sha1_k`))) in
+  let w = at `sha1_msg_schedule m` in
+  let f = if t < 20 then `sha_choose:int32->int32->int32->int32`
+          else if 40 <= t && t < 60 then `sha_maj:int32->int32->int32->int32`
+          else `\x y z:int32. word_xor x (word_xor y z)` in
+  let fv = sha1_beta_all (list_mk_comb(f,[b;c;d])) in
+  let expr = vsubst [a,`a:int32`;e,`e:int32`;k,`k:int32`;w,`w:int32`;fv,`f:int32`]
+    `word_add (word_add (word_add e (word_add w k)) (word_ror a 27)) f:int32` in
+  let goal = mk_eq(expr, sha1_word_at 0 (sha1_rounds_at (t+1))) in
+  let step = CONV_RULE(LAND_CONV(RAND_CONV NUM_ADD_CONV))
+    (INST [mk_small_numeral t,`t:num`] (CONJUNCT2 sha1_compress_rounds)) in
+  prove(goal,
+    REWRITE_TAC[step; sha1_working_step; sha1_f; sha1_k] THEN
+    CONV_TAC(DEPTH_CONV EL_CONV) THEN CONV_TAC NUM_REDUCE_CONV THEN
+    REWRITE_TAC(map (SHA1_STATE_WORD t) (0--4)) THEN
+    REWRITE_TAC[SHA1_NOHW_BITS] THEN CONV_TAC WORD_RULE);;
+
+let SHA1_NEON_ROUNDS = map sha1_neon_step (0--79);;
+
+(* Its feed-forward adds the incoming state second. *)
+let SHA1_NEON_FEED =
+  map (fun k ->
+    let x = rhs(concl(SHA1_STATE_WORD 80 k)) in
+    let eq = mk_eq(mk_binop `word_add:int32->int32->int32` x (sha1_word_at k `h:int32 list`),
+                   sha1_word_at k `sha1_block m h`) in
+    prove(eq,REWRITE_TAC[sha1_block] THEN CONV_TAC(TOP_DEPTH_CONV let_CONV) THEN
+      CONV_TAC(DEPTH_CONV EL_CONV) THEN REWRITE_TAC[SHA1_STATE_WORD 80 k])) (0--4);;
+
+(* The schedule's lane operations: VEXT's windows, lanewise XOR, and the
+   rotate VADD and VSRI build. *)
+let SHA1_QUAD_ZERO = prove
+ (`word 0:int128 = sha1_quad (word 0) (word 0) (word 0) (word 0)`,
+  REWRITE_TAC[sha1_quad] THEN CONV_TAC WORD_BLAST);;
+let SHA1_QUAD_EXT = prove
+ (`(!a b c d e f g h:int32.
+      word_subword (word_join (sha1_quad e f g h) (sha1_quad a b c d):256 word) (32,128) =
+      sha1_quad b c d e) /\
+   (!a b c d e f g h:int32.
+      word_subword (word_join (sha1_quad e f g h) (sha1_quad a b c d):256 word) (64,128) =
+      sha1_quad c d e f)`,
+  REWRITE_TAC[sha1_quad] THEN CONV_TAC WORD_BLAST);;
+let SHA1_QUAD_XOR = prove
+ (`!a b c d a' b' c' d':int32.
+      word_xor (sha1_quad a b c d) (sha1_quad a' b' c' d') =
+      sha1_quad (word_xor a a') (word_xor b b') (word_xor c c') (word_xor d d')`,
+  REWRITE_TAC[sha1_quad] THEN CONV_TAC WORD_BLAST);;
+let SHA1_NEON_ROL = prove
+ (`(!x:int32. word_or (word_ushr x 31) (word_and (word_add x x) (word 4294967294)) =
+              word_rol x 1) /\
+   (!x t:int32. word_xor (word_xor x (word_ushr t 30)) (word_shl t 2) =
+                word_xor x (word_rol (word_rol t 1) 1)) /\
+   (!x:int32. word_or (word_shl x 2) (word_and (word_ushr x 30) (word 3)) = word_rol x 2)`,
+  REPEAT CONJ_TAC THENL
+   [GEN_TAC THEN REWRITE_TAC[WORD_RULE `word_add x x:int32 = word_shl x 1`] THEN CONV_TAC WORD_BLAST;
+    CONV_TAC WORD_BLAST; CONV_TAC WORD_BLAST]);;
+
+(* Words 16 through 79 as the lanes compute them: the first three lanes
+   rotate their XOR, and the last adds the rotate of the first lane's new
+   word, which it needs before it exists. *)
+let SHA1_SCHEDULE_32 = prove
+ (`!a b c d e f g h i j:int32.
+     word_rol (word_xor (word_rol (word_xor a (word_xor b (word_xor c d))) 1)
+              (word_xor (word_rol (word_xor b (word_xor e (word_xor f g))) 1)
+              (word_xor (word_rol (word_xor c (word_xor f (word_xor h i))) 1)
+                        (word_rol (word_xor d (word_xor g (word_xor i j))) 1)))) 1 =
+     word_rol (word_xor a (word_xor (word_xor j e) h)) 2`,
+  let rol_xor = CONJ (WORD_BLAST `!x y:int32. word_rol (word_xor x y) 1 =
+                                              word_xor (word_rol x 1) (word_rol y 1)`)
+                     (WORD_BLAST `!x y:int32. word_rol (word_xor x y) 2 =
+                                              word_xor (word_rol x 2) (word_rol y 2)`)
+  and rol_rol = WORD_BLAST `!x:int32. word_rol (word_rol x 1) 1 = word_rol x 2` in
+  REWRITE_TAC[rol_xor; rol_rol] THEN
+  REWRITE_TAC[WORD_EQ_BITS_ALT; BIT_WORD_XOR] THEN
+  REPEAT GEN_TAC THEN DISCH_TAC THEN CONV_TAC TAUT);;
+
+let SHA1_NEON_SCHEDULE =
+  let w t = mk_comb(`sha1_msg_schedule m`,mk_small_numeral t) in
+  let unfold t = CONV_RULE(RAND_CONV(DEPTH_CONV NUM_RED_CONV THENC REWRITE_CONV[]))
+                   (REWR_CONV sha1_msg_schedule (w t)) in
+  let rule t tm = prove(tm, CONV_TAC(RAND_CONV(REWR_CONV sha1_msg_schedule)) THEN
+    CONV_TAC(DEPTH_CONV NUM_RED_CONV) THEN REWRITE_TAC[] THEN CONV_TAC WORD_BLAST) in
+  (* From 32 on, the routine uses W[t] = ROL(W[t-6] ^ W[t-16] ^ W[t-28] ^
+     W[t-32], 2), which unfolding the recurrence twice gives. *)
+  let rule32 t =
+    let gen = SPECL (map (fun k -> w(t-k)) [6;11;17;19;16;22;24;28;30;32]) SHA1_SCHEDULE_32 in
+    let unf = (REWR_CONV(unfold t) THENC
+               ONCE_REWRITE_CONV(map unfold [t-3; t-8; t-14; t-16])) (w t) in
+    SYM(TRANS unf gen) in
+  flat(map (fun t ->
+    let s = [w(t-3),`a:int32`; w(t-8),`b:int32`; w(t-14),`c:int32`; w(t-16),`d:int32`] in
+    [rule t (mk_eq(vsubst s `word_rol (word_xor (word_xor a b) (word_xor c d)) 1:int32`, w t));
+     rule t (mk_eq(vsubst s `word_xor (word_rol (word_xor b (word_xor c d)) 1)
+                                        (word_rol a 1):int32`, w t))] @
+    (if t >= 32 then [rule32 t] else [])) (16--79));;
+
+(* A vector value as quads of named words. *)
+let SHA1_QUAD_HALVES = prove
+ (`(!a b c d:int32. word_subword (sha1_quad a b c d) (0,64):int64 = word_join b a) /\
+   (!a b c d:int32. word_subword (sha1_quad a b c d) (64,64):int64 = word_join d c) /\
+   (!c d:int32. word_join (word_join d c:int64) (word 0:int64):int128 =
+                sha1_quad (word 0) (word 0) c d) /\
+   (!a b:int32. word_join (word 0:int64) (word_join b a:int64):int128 =
+                sha1_quad a b (word 0) (word 0))`,
+  REWRITE_TAC[sha1_quad] THEN CONV_TAC WORD_BLAST);;
+
+let SHA1_NEON_LANE_CONV =
+  let rules = CONJUNCTS SHA1_QUAD_EXT @ [SHA1_QUAD_XOR] @ SHA1_HW_LANES @
+              CONJUNCTS SHA1_QUAD_HALVES @
+              [SHA1_HW_REVERSE; GSYM sha1_quad] @ CONJUNCTS SHA1_NEON_ROL @
+              CONJUNCTS WORD_XOR_0 @ SHA1_NEON_SCHEDULE in
+  REWRITE_CONV[SHA1_QUAD_ZERO] THENC
+  TOP_DEPTH_CONV(FIRST_CONV[GEN_REWRITE_CONV I rules; WORD_SIMPLE_SUBWORD_CONV;
+                            WORD_RED_CONV]) THENC
+  REWRITE_CONV[GSYM SHA1_QUAD_ZERO];;
+
+let sha1_is_vec_fact th =
+  try (match lhs(concl th) with
+         Comb(Comb(Const("read",_),Const(n,_)),_) -> n.[0] = 'Q'
+       | Comb(Comb(Const("read",_),Comb(Comb(Const(":>",_),_),Comb(Const("bytes64",_),_))),_) -> true
+       | _ -> false)
+  with Failure _ -> false;;
+
+let SHA1_NEON_Q_TAC =
+  RULE_ASSUM_TAC(fun th -> if sha1_is_vec_fact th then
+    CONV_RULE(RAND_CONV SHA1_NEON_LANE_CONV) th else th);;
+
+(* A doubleword VST1 stores to the frame at sp as its two words. *)
+let SHA1_NEON_SPLIT64 = prove
+ (`!(a:int32) (s:aarch32state) (x1:int32) (x0:int32).
+     read (memory :> bytes64 a) s = word_join x1 x0
+     ==> read (memory :> bytes32 a) s = x0 /\
+         read (memory :> bytes32 (word_add a (word 4))) s = x1`,
+  REPEAT GEN_TAC THEN
+  REWRITE_TAC[CONJUNCT1(CONJUNCT2(CONJUNCT2 READ_MEMORY_BYTESIZED_SPLIT))] THEN
+  DISCH_THEN(fun th -> MP_TAC(AP_TERM `\x:int64. word_subword x (0,32):int32` th) THEN
+                       MP_TAC(AP_TERM `\x:int64. word_subword x (32,32):int32` th)) THEN
+  CONV_TAC(DEPTH_CONV BETA_CONV) THEN
+  CONV_TAC(ONCE_DEPTH_CONV WORD_SIMPLE_SUBWORD_CONV) THEN
+  REWRITE_TAC[WORD_BLAST `!x:int32. word_subword x (0,32):int32 = x`] THEN SIMP_TAC[]);;
+
+let sha1_ptr_conv =
+  let sub = WORD_RULE `!x:int32 n. word_sub x (word n) = word_add x (word_neg (word n))` in
+  REWRITE_CONV[sub] THENC DEPTH_CONV WORD_RED_CONV THENC
+  REWRITE_CONV[WORD_ADD_ASSOC_CONSTS] THENC DEPTH_CONV(NUM_ADD_CONV ORELSEC WORD_RED_CONV)
+  THENC REWRITE_CONV[WORD_ADD_0];;
+
+let sha1_is_frame64 th =
+  try (match lhs(concl th) with
+         Comb(Comb(Const("read",_),Comb(Comb(Const(":>",_),_),Comb(Const("bytes64",_),a))),_) ->
+           free_in `sp:int32` a
+       | _ -> false)
+  with Failure _ -> false;;
+
+let SHA1_NEON_SPLIT_TAC =
+  REPEAT(FIRST_X_ASSUM(fun th ->
+    if sha1_is_frame64 th then
+      MAP_EVERY (ASSUME_TAC o
+                 CONV_RULE(LAND_CONV(RATOR_CONV(RAND_CONV(RAND_CONV(RAND_CONV sha1_ptr_conv))))))
+        (CONJUNCTS(MATCH_MP SHA1_NEON_SPLIT64 th))
+    else failwith "SHA1_NEON_SPLIT_TAC"));;
+
+(* R8 walks the four round constants and steps back to the first. *)
+let SHA1_NEON_K_PTR = prove
+ (`word_sub (word (pc + 1296)) (word 16):int32 = word (pc + 1280)`,
+  REWRITE_TAC[ARITH_RULE `pc + 1296 = (pc + 1280) + 16`; GSYM WORD_ADD] THEN
+  CONV_TAC WORD_RULE);;
+
+let SHA1_NEON_REG_TAC =
+  let rules = SHA1_NEON_ROUNDS @ SHA1_NEON_FEED @ [last(CONJUNCTS SHA1_NOHW_BITS)] in
+  let k_conv = REWRITE_CONV[SHA1_NEON_K_PTR; GSYM WORD_ADD; GSYM ADD_ASSOC] THENC
+               NUM_REDUCE_CONV in
+  let norm = REWRITE_CONV(CONJUNCTS SHA1_NEON_BITS) THENC
+             TOP_DEPTH_CONV(GEN_REWRITE_CONV I rules) THENC sha1_ptr_conv in
+  let regs = ["R0";"R1";"R2";"R3";"R4";"R5";"R6";"R7";"R9";"R10";"R11";"R12";"SP";"LR"] in
+  RULE_ASSUM_TAC(fun th -> match concl th with
+    | Comb(Comb(Const("=",_),Comb(Comb(Const("read",_),Const(n,_)),_)),_) ->
+        if mem n regs then CONV_RULE(RAND_CONV norm) th
+        else if n = "R8" then CONV_RULE(RAND_CONV k_conv) th else th
+    | _ -> th);;
+
+let SHA1_NEON_STEP_TAC n =
+  AARCH32_STEPS_TAC SHA1_ARMV4_EXEC [n] THEN SHA1_NEON_REG_TAC THEN
+  SHA1_NEON_Q_TAC THEN SHA1_NEON_SPLIT_TAC;;
+
+(* The loop's state at its head: the hash so far in R3-R7 and the state,
+   the block's words in Q0-Q3, and its first twelve words plus their round
+   constant in the frame. *)
+let sha1_neon_kw blk t =
+  Printf.sprintf "word_add (EL %d (%s)) (word 1518500249)" t blk;;
+
+let sha1_neon_frame blk =
+  String.concat " /\\ " (map (fun t ->
+    Printf.sprintf "read (memory :> bytes32 (%s)) s = %s"
+      (if t = 0 then "sp" else Printf.sprintf "word_add sp (word %d)" (4 * t))
+      (sha1_neon_kw blk t)) (0--11));;
+
+let sha1_neon_quads blk =
+  String.concat " /\\ " (map (fun k ->
+    Printf.sprintf "read Q%d s = sha1_quad (EL %d (%s)) (EL %d (%s)) (EL %d (%s)) (EL %d (%s))"
+      k (4*k) blk (4*k+1) blk (4*k+2) blk (4*k+3) blk) (0--3));;
+
+let sha1_neon_common ix =
+  let h = "sha1_hash_blocks m hh (" ^ ix ^ ")" in
+  "read R0 s = state /\\ read R2 s = word_add data (word (64 * n)) /\\ read LR s = osp /\\ " ^
+  "read (memory :> bytes(data,64 * n)) s = D /\\ " ^
+  sha1_nohw_words "state" h ^ " /\\ " ^ sha1_nohw_regs h;;
+
+let sha1_neon_next ix =
+  let blk = "(m:num->int32 list) (" ^ ix ^ ")" in
+  Printf.sprintf
+   "read SP s = sp /\\ read R1 s = word_add data (word (64 * ((%s) + 1))) /\\
+    read R12 s = word_add sp (word 48) /\\ read R8 s = word (pc + 1284) /\\
+    read Q14 s = word 120307984533734248163305686770175343001 /\\ read Q15 s = word 0 /\\
+    read R9 s = %s /\\ %s /\\ %s"
+   ix (sha1_neon_kw blk 0) (sha1_neon_quads blk) (sha1_neon_frame blk);;
+
+let sha1_neon_hyps =
+ "64 * n < 2 EXP 32 /\\ aligned 16 (word pc:int32) /\\
+   aarch32_nowrap (word pc:int32) 0x13f4 /\\ aarch32_nowrap data (64 * n) /\\
+   aarch32_nowrap state 20 /\\ aligned 4 state /\\
+   aarch32_nowrap sp 64 /\\ aligned 16 sp /\\ aligned 4 osp /\\ aarch32_nowrap osp 40 /\\
+   nonoverlapping (word pc,0x13f4) (state,20) /\\
+   nonoverlapping (word pc,0x13f4) (sp,64) /\\
+   nonoverlapping (sp,64) (state,20) /\\
+   nonoverlapping (data,64 * n) (sp,64) /\\
+   nonoverlapping (data,64 * n) (state,20) /\\
+   sha1_armv4_input D n m";;
+
+(* One block, from the loop's head at 0x56c to its branch at 0x120c: the
+   state compresses block i, and unless it was the last, the next block is
+   loaded; after the last, SP is restored. *)
+let SHA1_NEON_BLOCK_GOAL = parse_term (Printf.sprintf
+ "!pc sp state data n D m hh i osp.
+   i < n /\\ %s
+   ==> ensures aarch32
+    (\\s. aligned_bytes_loaded s (word pc) sha1_armv4_mc /\\
+         read PC s = word (pc + 0x56c) /\\ %s /\\ %s)
+    (\\s. aligned_bytes_loaded s (word pc) sha1_armv4_mc /\\
+         read PC s = word (pc + 0x120c) /\\
+         (%s /\\ (if i + 1 = n then read SP s = osp else %s)) /\\
+         (read ZF s <=> i + 1 = n))
+    (MAYCHANGE [PC; SP; R1; R3; R4; R5; R6; R7; R8; R9; R10; R11; R12] ,,
+     MAYCHANGE [Q0; Q1; Q2; Q3; Q8; Q9; Q10; Q11; Q12; Q13; Q14; Q15] ,,
+     MAYCHANGE SOME_FLAGS ,,
+     MAYCHANGE [memory :> bytes(sp,64); memory :> bytes(state,20)] ,,
+     MAYCHANGE [events])"
+  sha1_neon_hyps (sha1_neon_common "i") (sha1_neon_next "i")
+  (sha1_neon_common "i + 1") (sha1_neon_next "i + 1"));;
+
+(* Names the block's words as the schedule's first and reads the round
+   constants. *)
+let SHA1_NEON_FIRST =
+  map (fun t -> GSYM(CONV_RULE(RAND_CONV(DEPTH_CONV NUM_RED_CONV THENC REWRITE_CONV[]))
+      (REWR_CONV sha1_msg_schedule (mk_comb(`sha1_msg_schedule w`,mk_small_numeral t)))))
+    (0--15);;
+
+let SHA1_NEON_BLOCK_SETUP_TAC =
+  REWRITE_TAC[SOME_FLAGS; fst SHA1_ARMV4_EXEC] THEN
+  REPEAT GEN_TAC THEN STRIP_TAC THEN
+  REWRITE_TAC[CONJUNCT2 sha1_hash_blocks] THEN
+  MAP_EVERY (fun (v,c) -> GHOST_INTRO_TAC v c)
+   [`q8:int128`,`read Q8`; `q9:int128`,`read Q9`; `q10:int128`,`read Q10`;
+    `q11:int128`,`read Q11`; `q12:int128`,`read Q12`; `q13:int128`,`read Q13`] THEN
+  ENSURES_INIT_TAC "s0" THEN
+  ABBREV_TAC `h = sha1_hash_blocks m hh i` THEN
+  ABBREV_TAC `w = (m:num->int32 list) i` THEN
+  RULE_ASSUM_TAC(fun th -> if free_in `w:int32 list` (concl th) &&
+                              not (free_in `h:int32 list` (concl th))
+                           then REWRITE_RULE SHA1_NEON_FIRST th else th) THEN
+  MAP_EVERY (fun j -> MP_TAC(SPECL [`pc:num`;`s0:aarch32state`]
+               (REWRITE_RULE[GSYM WORD_ADD] (SHA1_READ_RULE (1280+4*j))))) (0--3) THEN
+  ASM_REWRITE_TAC[] THEN REPEAT STRIP_TAC;;
+
+(* TEQ of the next block's address and the end. *)
+let SHA1_NEON_XOR_LAST = prove
+ (`!data i n. i < n /\ 64 * n < 2 EXP 32
+     ==> (val (word_xor (word_add data (word (64 * (i + 1))))
+                        (word_add data (word (64 * n))):int32) = 0 <=> i + 1 = n)`,
+  REPEAT STRIP_TAC THEN
+  REWRITE_TAC[LEFT_ADD_DISTRIB; MULT_CLAUSES; WORD_ADD; WORD_ADD_ASSOC] THEN
+  ASM_SIMP_TAC[REWRITE_RULE[WORD_ADD_ASSOC] SHA1_NOHW_LAST]);;
+
+let SHA1_NEON_NEXT_PTR = prove
+ (`!data k. word_add (word_add data (word (64 * k))) (word 64):int32 =
+            word_add data (word (64 * (k + 1)))`,
+  REWRITE_TAC[LEFT_ADD_DISTRIB; MULT_CLAUSES; WORD_ADD; WORD_ADD_ASSOC]);;
+
+let sha1_is_zf th = can (term_match [] `read ZF s <=> b`) (concl th);;
+
+(* Block j's message as the doublewords VLD1 reads. *)
+let SHA1_NEON_MESSAGE_TAC s j =
+  MP_TAC(SPECL [s; `data:int32`; `n:num`; `D:num`; `m:num->int32 list`; j]
+               SHA1_BLOCK_FROM_INPUT) THEN
+  ASM_REWRITE_TAC[sha1_hw_message] THEN
+  DISCH_THEN(fun th -> MAP_EVERY (fun k ->
+    ASSUME_TAC(REWRITE_RULE[WORD_ADD_0]
+      (CONV_RULE(DEPTH_CONV NUM_RED_CONV) (MP (SPEC (mk_small_numeral k) th)
+         (EQT_ELIM(NUM_REDUCE_CONV(mk_binop `(<):num->num->bool`
+            (mk_small_numeral k) `8`))))))) (0--7));;
+
+(* After the last block, the routine reloads it, harmlessly. *)
+let SHA1_NEON_LAST_TAC s =
+  FIRST_X_ASSUM(MP_TAC o check sha1_is_zf) THEN
+  REWRITE_TAC[ASSUME `i + 1 = n`] THEN DISCH_TAC THEN
+  REWRITE_TAC[ASSUME `i + 1 = n`] THEN
+  SUBGOAL_THEN `aarch32_nowrap (word_add data (word (64 * i)):int32) 64` ASSUME_TAC THENL
+   [MATCH_MP_TAC AARCH32_NOWRAP_OFFSET THEN EXISTS_TAC `64 * n` THEN
+    ASM_REWRITE_TAC[] THEN ASM_ARITH_TAC; ALL_TAC] THEN
+  SHA1_NEON_MESSAGE_TAC s `i:num` THEN
+  RULE_ASSUM_TAC(REWRITE_RULE[GSYM SHA1_NEON_NEXT_PTR]) THEN
+  ABBREV_TAC `blk0 = word_add data (word (64 * i)):int32` THEN
+  FIRST_X_ASSUM(ASSUME_TAC o EQT_INTRO o check (fun th -> concl th = mk_comb(`read ZF`,s)));;
+
+(* Otherwise it loads the next. *)
+let SHA1_NEON_MORE_TAC s =
+  FIRST_X_ASSUM(ASSUME_TAC o EQF_INTRO o REWRITE_RULE[ASSUME `~(i + 1 = n)`] o
+                check sha1_is_zf) THEN
+  REWRITE_TAC[ASSUME `~(i + 1 = n)`] THEN
+  SUBGOAL_THEN `i + 1 < n` ASSUME_TAC THENL
+   [MP_TAC(CONJ (ASSUME `i < n`) (ASSUME `~(i + 1 = n)`)) THEN ARITH_TAC; ALL_TAC] THEN
+  SUBGOAL_THEN `aarch32_nowrap (word_add data (word (64 * (i + 1))):int32) 64` ASSUME_TAC THENL
+   [MATCH_MP_TAC AARCH32_NOWRAP_OFFSET THEN EXISTS_TAC `64 * n` THEN
+    ASM_REWRITE_TAC[] THEN ASM_ARITH_TAC; ALL_TAC] THEN
+  SHA1_NEON_MESSAGE_TAC s `i + 1` THEN
+  ABBREV_TAC `blk1 = word_add data (word (64 * (i + 1))):int32`;;
+
+(* The block's 808 instructions: 80 rounds, which schedule the next words
+   as they go and load the next block in the last sixteen, then the
+   feed-forward. *)
+let SHA1_NEON_BLOCK_TRACE = new_specification ["sha1_neon_block_events"] (prove
+ (sha1_trace_goal
+   `f (pc:num) (sp:int32) (state:int32) (data:int32) (n:num) (i:num) (osp:int32)
+      :aarch32_uarch_event list`
+   SHA1_NEON_BLOCK_GOAL,
+  CONCRETIZE_F_EVENTS_TAC
+   `\(pc:num) (sp:int32) (state:int32) (data:int32) (n:num) (i:num) (osp:int32).
+      if i + 1 = n then f_ev_last pc sp state data n i osp
+      else f_ev_more pc sp state data n i osp :aarch32_uarch_event list` THEN
+  REPEAT META_EXISTS_TAC THEN SHA1_NEON_BLOCK_SETUP_TAC THEN
+  MAP_EVERY SHA1_NEON_STEP_TAC (1--673) THEN
+  FIRST_X_ASSUM(ASSUME_TAC o
+    REWRITE_RULE[MP (SPECL [`data:int32`;`i:num`;`n:num`] SHA1_NEON_XOR_LAST)
+                    (CONJ (ASSUME `i < n`) (ASSUME `64 * n < 2 EXP 32`))] o
+    check sha1_is_zf) THEN
+  ASM_CASES_TAC `i + 1 = n` THENL
+   [SHA1_NEON_LAST_TAC `s673:aarch32state`; SHA1_NEON_MORE_TAC `s673:aarch32state`] THEN
+  MAP_EVERY SHA1_NEON_STEP_TAC (674--808) THEN
+  ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN
+  TRY(EXPAND_TAC "blk1" THEN REWRITE_TAC[SHA1_NEON_NEXT_PTR]) THEN
+  TRY(EXPAND_TAC "blk0") THEN SHA1_TRACE_WITNESS_TAC));;
+
+let SHA1_NEON_BLOCK = sha1_forget_trace SHA1_NEON_BLOCK_TRACE;;
+
+(* From the loop's head, after the prologue, to its exit. *)
+let SHA1_NEON_CORE_GOAL =
+  let hn = "sha1_hash_blocks m " ^ sha1_init_list ^ " n" in
+  parse_term (Printf.sprintf
+ "!pc sp state data n D m h0 h1 h2 h3 h4 osp.
+   0 < n /\\ %s
+   ==> ensures aarch32
+    (\\s. aligned_bytes_loaded s (word pc) sha1_armv4_mc /\\
+         read PC s = word (pc + 0x56c) /\\
+         read R0 s = state /\\ read R2 s = word_add data (word (64 * n)) /\\
+         read LR s = osp /\\ read (memory :> bytes(data,64 * n)) s = D /\\ %s /\\
+         read R3 s = h0 /\\ read R4 s = h1 /\\ read R5 s = h2 /\\
+         read R6 s = h3 /\\ read R7 s = h4 /\\ %s)
+    (\\s. read PC s = word (pc + 0x1210) /\\ read SP s = osp /\\ %s)
+    (MAYCHANGE [PC; SP; R1; R3; R4; R5; R6; R7; R8; R9; R10; R11; R12] ,,
+     MAYCHANGE [Q0; Q1; Q2; Q3; Q8; Q9; Q10; Q11; Q12; Q13; Q14; Q15] ,,
+     MAYCHANGE SOME_FLAGS ,,
+     MAYCHANGE [memory :> bytes(sp,64); memory :> bytes(state,20)] ,,
+     MAYCHANGE [events])"
+  sha1_neon_hyps (sha1_plain_words "state")
+  (sha1_neon_next "0")
+  (sha1_nohw_words "state" hn));;
+
+let SHA1_NEON_INV =
+  vsubst [parse_term ("(" ^ sha1_init_list ^ "):int32 list"),`hh:int32 list`]
+   (parse_term (Printf.sprintf
+     "\\i s. (%s /\\ (if i = n then read SP s = osp else %s)) /\\ (read ZF s <=> i = n)"
+     (sha1_neon_common "i") (sha1_neon_next "i")));;
+
+let sha1_neon_loop_events =
+ `sha1_armv4_loop_events (pc + 0x56c) (pc + 0x120c) (pc + 0x1210)
+    (\j. sha1_neon_block_events pc sp state data n j osp) n`;;
+
+let SHA1_NEON_CORE_TRACE = prove
+ (sha1_trace_goal (mk_comb(sha1_neon_loop_events,`n:num`)) SHA1_NEON_CORE_GOAL,
+  REWRITE_TAC[SOME_FLAGS; fst SHA1_ARMV4_EXEC; GSYM CONJ_ASSOC] THEN
+  REPEAT GEN_TAC THEN STRIP_TAC THEN
+  ENSURES_WHILE_UP2_TAC `n:num` `pc + 0x56c` `pc + 0x1210`
+    (sha1_trace_inv SHA1_NEON_INV (mk_comb(sha1_neon_loop_events,`i:num`))) THEN
+  ASM_REWRITE_TAC[] THEN REPEAT CONJ_TAC THENL
+   [ASM_ARITH_TAC;
+    ENSURES_INIT_TAC "s0" THEN ENSURES_FINAL_STATE_TAC THEN
+    REWRITE_TAC[MATCH_MP (ARITH_RULE `0 < n ==> (0 = n <=> F)`) (ASSUME `0 < n`)] THEN
+    REWRITE_TAC[CONJUNCT1 sha1_hash_blocks; sha1_armv4_loop_events; APPEND] THEN
+    CONV_TAC(DEPTH_CONV EL_CONV) THEN ASM_REWRITE_TAC[];
+    ALL_TAC;
+    ENSURES_INIT_TAC "s0" THEN ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[]] THEN
+  X_GEN_TAC `i:num` THEN STRIP_TAC THEN
+  REWRITE_TAC[MATCH_MP LT_IMP_NE (ASSUME `i < n`)] THEN
+  SHA1_BLOCK_THEN_BRANCH_TAC
+   (SPECL [`pc:num`; `sp:int32`; `state:int32`; `data:int32`; `n:num`; `D:num`;
+           `m:num->int32 list`; parse_term ("(" ^ sha1_init_list ^ "):int32 list");
+           `i:num`; `osp:int32`;
+           list_mk_icomb "APPEND" [mk_comb(sha1_neon_loop_events,`i:num`);
+                                  `e:aarch32_uarch_event list`]] SHA1_NEON_BLOCK_TRACE));;
+
+let SHA1_NEON_CORE = sha1_forget_trace SHA1_NEON_CORE_TRACE;;
+
+(* BIC's rounding down to 16 subtracts the low four bits. *)
+let SHA1_NEON_ALIGN_DOWN = prove
+ (`!y:int32. word_and y (word 4294967280) = word_sub y (word_and y (word 15)) /\
+             val(word_and y (word 15)) <= 15 /\
+             aligned 16 (word_and y (word 4294967280))`,
+  GEN_TAC THEN REPEAT CONJ_TAC THENL
+   [MATCH_MP_TAC(prove(`!a b y:int32. word_add a b = y ==> a = word_sub y b`,
+                       REPEAT STRIP_TAC THEN FIRST_X_ASSUM(SUBST1_TAC o SYM) THEN
+                       CONV_TAC WORD_RULE)) THEN
+    MP_TAC(ISPECL [`word_and y (word 4294967280):int32`; `word_and y (word 15):int32`]
+                  WORD_ADD_OR) THEN
+    ANTS_TAC THENL [CONV_TAC WORD_BLAST; DISCH_THEN SUBST1_TAC] THEN
+    CONV_TAC WORD_BLAST;
+    MP_TAC(ISPECL [`y:int32`; `word 15:int32`] (CONJUNCT2 VAL_WORD_AND_LE)) THEN
+    REWRITE_TAC[VAL_WORD; DIMINDEX_32] THEN CONV_TAC NUM_REDUCE_CONV;
+    REWRITE_TAC[aligned; DIMINDEX_32; DIVIDES_MOD] THEN CONV_TAC NUM_REDUCE_CONV THEN
+    MP_TAC(ISPECL [`word_and y (word 4294967280):int32`; `4`] VAL_WORD_AND_MASK_WORD) THEN
+    CONV_TAC NUM_REDUCE_CONV THEN DISCH_THEN(SUBST1_TAC o SYM) THEN
+    REWRITE_TAC[VAL_EQ_0] THEN CONV_TAC WORD_BLAST]);;
+
+(* The frame's base, from the base of the 120 bytes below the stack pointer:
+   up to 16 bytes above it, and aligned to 16. *)
+let SHA1_NEON_FRAME_BASE = prove
+ (`!sp:int32. ?d. word_and (word_add sp (word 16)) (word 4294967280) = word_add sp (word d) /\
+                  d <= 16 /\ aligned 16 (word_add sp (word d))`,
+  GEN_TAC THEN
+  MP_TAC(SPEC `word_add sp (word 16):int32` SHA1_NEON_ALIGN_DOWN) THEN
+  ABBREV_TAC `b = word_and (word_add sp (word 16)) (word 15):int32` THEN
+  STRIP_TAC THEN EXISTS_TAC `16 - val(b:int32)` THEN
+  SUBGOAL_THEN `word_add (sp:int32) (word (16 - val(b:int32))) =
+                word_and (word_add sp (word 16)) (word 4294967280)` SUBST1_TAC THENL
+   [ASM_SIMP_TAC[WORD_SUB; ARITH_RULE `x <= 15 ==> x <= 16`; WORD_VAL] THEN
+    CONV_TAC WORD_RULE;
+    ASM_REWRITE_TAC[] THEN ASM_ARITH_TAC]);;
+
+(* From the routine's entry to its return. The prologue pushes R4-R12 and
+   LR into the 40 bytes below SP, puts the 64-byte frame below them at an
+   address aligned to 16, which can leave up to 15 bytes between, and loads
+   the first block; the epilogue restores SP and pops, the return address
+   into PC. The proof names the 120 bytes below SP by their base. *)
+let SHA1_BLOCK_DATA_ORDER_NEON_GOAL =
+  let hn = "sha1_hash_blocks m " ^ sha1_init_list ^ " n" in
+  parse_term (Printf.sprintf
+ "!state data n D m h0 h1 h2 h3 h4 pc stackpointer returnaddress.
+   0 < n /\\ 64 * n < 2 EXP 32 /\\ aligned 16 (word pc:int32) /\\
+   aarch32_nowrap (word pc:int32) 0x13f4 /\\ aarch32_nowrap data (64 * n) /\\
+   aarch32_nowrap state 20 /\\ aligned 4 state /\\
+   nonoverlapping (word pc,0x13f4) (state,20) /\\
+   nonoverlapping (data,64 * n) (state,20) /\\
+   sha1_armv4_input D n m /\\
+   aarch32_bx_target returnaddress /\\ aligned 4 stackpointer /\\
+   aarch32_nowrap (word_sub stackpointer (word 120)) 120 /\\
+   nonoverlapping (word_sub stackpointer (word 120),120) (word pc,0x13f4) /\\
+   nonoverlapping (word_sub stackpointer (word 120),120) (state,20) /\\
+   nonoverlapping (word_sub stackpointer (word 120),120) (data,64 * n)
+   ==> ensures aarch32
+    (\\s. aligned_bytes_loaded s (word pc) sha1_armv4_mc /\\
+         read PC s = word (pc + 0x510) /\\
+         read SP s = stackpointer /\\ read LR s = returnaddress /\\
+         C_ARGUMENTS [state; data; word n] s /\\
+         read (memory :> bytes(data,64 * n)) s = D /\\ %s)
+    (\\s. read PC s = returnaddress /\\ %s)
+    (MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI ,,
+     MAYCHANGE [memory :> bytes(state,20);
+                memory :> bytes(word_sub stackpointer (word 120),120)])"
+  (sha1_plain_words "state") (sha1_nohw_words "state" hn));;
+
+(* The pop observes the saved registers, and its jump the return address. *)
+let SHA1_BLOCK_DATA_ORDER_NEON_SUBROUTINE_TRACE = new_specification ["sha1_neon_events"] (prove
+ (sha1_trace_goal
+   `f (pc:num) (state:int32) (data:int32) (n:num) (word_sub stackpointer (word 120):int32)
+      (returnaddress:int32):aarch32_uarch_event list`
+   SHA1_BLOCK_DATA_ORDER_NEON_GOAL,
+  META_EXISTS_TAC THEN
+  REWRITE_TAC[C_ARGUMENTS; SOME_FLAGS; MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI;
+              fst SHA1_ARMV4_EXEC] THEN
+  REPEAT GEN_TAC THEN
+  SPEC_TAC(`returnaddress:int32`,`returnaddress:int32`) THEN
+  SPEC_TAC(`stackpointer:int32`,`stackpointer:int32`) THEN
+  WORD_FORALL_OFFSET_TAC 120 THEN X_GEN_TAC `stk:int32` THEN
+  X_GEN_TAC `returnaddress:int32` THEN STRIP_TAC THEN
+  X_CHOOSE_THEN `d:num` STRIP_ASSUME_TAC (SPEC `stk:int32` SHA1_NEON_FRAME_BASE) THEN
+  SUBGOAL_THEN `aarch32_nowrap (word_add stk (word d):int32) 64 /\
+                nonoverlapping (word pc,0x13f4) (word_add stk (word d):int32,64) /\
+                nonoverlapping (word_add stk (word d):int32,64) (state,20) /\
+                nonoverlapping (data,64 * n) (word_add stk (word d):int32,64) /\
+                nonoverlapping (word_add stk (word d):int32,64) (word_add stk (word 80),40) /\
+                aarch32_nowrap (word_add stk (word 80):int32) 40 /\
+                aligned 4 (word_add stk (word 80):int32)`
+  STRIP_ASSUME_TAC THENL
+   [REPEAT CONJ_TAC THENL
+     [MP_TAC(SPECL [`stk:int32`; `120`; `d:num`; `64`] AARCH32_NOWRAP_OFFSET) THEN
+      ASM_REWRITE_TAC[] THEN DISCH_THEN MATCH_MP_TAC THEN ASM_ARITH_TAC;
+      NONOVERLAPPING_TAC; NONOVERLAPPING_TAC; NONOVERLAPPING_TAC; NONOVERLAPPING_TAC;
+      MP_TAC(SPECL [`stk:int32`; `120`; `80`; `40`] AARCH32_NOWRAP_OFFSET) THEN
+      ASM_REWRITE_TAC[] THEN DISCH_THEN MATCH_MP_TAC THEN ARITH_TAC;
+      ALIGNED_WORD_TAC];
+    ALL_TAC] THEN
+  ENSURES_EXISTING_PRESERVED_TAC `SP` THEN
+  MAP_EVERY (fun c -> ENSURES_PRESERVED_TAC ("init_" ^ fst(dest_const c)) c)
+    [`R4`; `R5`; `R6`; `R7`; `R8`; `R9`; `R10`; `R11`] THEN
+  ENSURES_INIT_TAC "s0" THEN
+  SHA1_NEON_MESSAGE_TAC `s0:aarch32state` `0` THEN
+  MAP_EVERY (fun j -> MP_TAC(SPECL [`pc:num`;`s0:aarch32state`]
+               (REWRITE_RULE[GSYM WORD_ADD] (SHA1_READ_RULE (1280+4*j))))) (0--3) THEN
+  ASM_REWRITE_TAC[] THEN REPEAT STRIP_TAC THEN
+  MAP_EVERY SHA1_NEON_STEP_TAC (1--8) THEN
+  RULE_ASSUM_TAC(REWRITE_RULE[SHA1_NOHW_SHL6]) THEN
+  ABBREV_TAC `sp = word_add stk (word d):int32` THEN
+  MAP_EVERY SHA1_NEON_STEP_TAC (9--23) THEN
+  MP_TAC(REWRITE_RULE[ARITH_RULE `64 * (0 + 1) = 64`]
+          (SPECL [`pc:num`; `sp:int32`; `state:int32`; `data:int32`; `n:num`; `D:num`;
+                  `m:num->int32 list`; `h0:int32`; `h1:int32`; `h2:int32`; `h3:int32`;
+                  `h4:int32`; `word_add stk (word 80):int32`;
+                  `read events (s23:aarch32state)`] SHA1_NEON_CORE_TRACE)) THEN
+  ASM_REWRITE_TAC[] THEN DISCH_THEN(MP_TAC o REWRITE_RULE[SOME_FLAGS]) THEN
+  AARCH32_BIGSTEP_TAC SHA1_ARMV4_EXEC "s24" THEN
+  AARCH32_STEPS_TAC SHA1_ARMV4_EXEC [25] THEN
+  UNDISCH_THEN `word_add stk (word d):int32 = sp` (SUBST_ALL_TAC o SYM) THEN
+  ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN
+  UNDISCH_THEN `word_and (word_add stk (word 16)) (word 4294967280):int32 = word_add stk (word d)`
+    (SUBST1_TAC o SYM) THEN
+  REWRITE_TAC[WORD_RULE `word_sub (word_add stk (word 120)) (word 120):int32 = stk`] THEN
+  SHA1_TRACE_WITNESS_TAC));;
+
+let SHA1_BLOCK_DATA_ORDER_NEON_SUBROUTINE_CORRECT =
+  sha1_forget_trace SHA1_BLOCK_DATA_ORDER_NEON_SUBROUTINE_TRACE;;
+
+(* ------------------------------------------------------------------------- *)
 (* The crypto extension routine's trace.                                     *)
 (* ------------------------------------------------------------------------- *)
 
