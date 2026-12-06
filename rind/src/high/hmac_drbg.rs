@@ -11,13 +11,14 @@ use crate::Error;
 use crate::low::zeroise;
 use crate::mid::rng::RandomSource;
 
-/// SP 800-90A's HMAC_DRBG: RFC 6979's ECDSA nonces, and the FIPS module's
-/// random generator.
+/// SP 800-90A's HMAC_DRBG: the FIPS module's random generator.
+#[cfg(any(test, rind_fips))]
 pub(crate) struct HmacDrbg<H: Hash> {
     state: State<H>,
     reseed_counter: u64,
 }
 
+#[cfg(any(test, rind_fips))]
 impl<H: Hash> HmacDrbg<H> {
     /// SP 800-90A section 10.1.2.3's instantiate.
     pub(crate) fn new(entropy_input: &[u8], nonce: &[u8], personalization_string: &[u8]) -> Self {
@@ -74,7 +75,7 @@ impl<H: Hash> State<H> {
     /// SP 800-90A section 10.1.2.3's instantiate, steps 1 to 4, with
     /// `seed_material = entropy_input || nonce || personalization_string`.
     ///
-    /// Named apart from [`HmacDrbg::new`], which `admin/prove` keeps opaque
+    /// Named apart from [`Rfc6979::new`], which `admin/prove` keeps opaque
     /// by its name, since Charon's patterns cannot tell two impls' `new` apart.
     pub(crate) fn instantiate(
         entropy_input: &[u8],
@@ -158,6 +159,66 @@ impl<H: Hash> State<H> {
     }
 }
 
+/// RFC 6979 section 3.2's generator as ECDSA signing draws its nonces: the
+/// output of [`State::generate`] with no additional input, but with each
+/// draw's closing update (SP 800-90A section 10.1.2.5 step 6), which signing
+/// almost never needs, run at the start of the next draw, under the key that
+/// draw's blocks share.
+pub(crate) struct Rfc6979<H: Hash> {
+    state: State<H>,
+    drawn: bool,
+}
+
+impl<H: Hash> Rfc6979<H> {
+    /// [`State::instantiate`].
+    pub(crate) fn new(entropy_input: &[u8], nonce: &[u8], personalization_string: &[u8]) -> Self {
+        Self {
+            state: State::instantiate(entropy_input, nonce, personalization_string),
+            drawn: false,
+        }
+    }
+}
+
+impl<H: Hash> RandomSource for Rfc6979<H> {
+    #[expect(
+        clippy::arithmetic_side_effects,
+        clippy::indexing_slicing,
+        reason = "filled < out.len(), and each block takes at most hashlen = v.len() bytes of out"
+    )]
+    fn fill(&mut self, out: &mut [u8]) -> Result<(), Error> {
+        let state = &mut self.state;
+        let key = match self.drawn {
+            // The last draw's update with no provided data:
+            // K = HMAC (K, V || 0x00), then V = HMAC (K, V).
+            true => {
+                let mut ctx = HmacKey::<H>::with_key(state.k.as_ref()).start();
+                ctx.update(state.v.as_ref());
+                ctx.update([0]);
+                state.k = ctx.finish();
+                let key = HmacKey::<H>::with_key(state.k.as_ref());
+                state.v = key.sign(state.v.as_ref());
+                key
+            }
+            false => HmacKey::<H>::with_key(state.k.as_ref()),
+        };
+
+        // Steps 3 to 5, as in [`State::generate`].
+        let hashlen = state.v.as_ref().len();
+        let mut filled = 0;
+        while filled < out.len() {
+            // V = HMAC (Key, V).
+            state.v = key.sign(state.v.as_ref());
+            let left = out.len() - filled;
+            let take = if left < hashlen { left } else { hashlen };
+            out[filled..filled + take].copy_from_slice(&state.v.as_ref()[..take]);
+            filled += take;
+        }
+        self.drawn = true;
+        Ok(())
+    }
+}
+
+#[cfg(any(test, rind_fips))]
 impl<H: Hash> RandomSource for HmacDrbg<H> {
     fn fill(&mut self, out: &mut [u8]) -> Result<(), Error> {
         // 1. If reseed_counter > reseed_interval, then
@@ -264,6 +325,23 @@ mod tests {
         );
     }
 
+    #[test]
+    fn rfc6979_secret_key() {
+        // Two draws, so the second runs the first's deferred update.
+        fn draw(key: &[u8; 48]) -> [u8; 96] {
+            let mut nonces = Rfc6979::<Sha384>::new(key, &[0xa5; 48], b"");
+            let mut out = [0u8; 96];
+            let (first, second) = out.split_at_mut(48);
+            nonces.fill(first).unwrap();
+            nonces.fill(second).unwrap();
+            out
+        }
+        let mut key = [0x5a; 48];
+        let wanted = draw(&key);
+        crate::low::ct::secret_slice(&mut key);
+        assert_eq!(crate::low::ct::into_public(draw(&key)), wanted);
+    }
+
     #[cfg(rind_backend = "x86_64")]
     #[test]
     #[ignore = "admin/ct-sde runs it under Intel SDE"]
@@ -296,6 +374,28 @@ mod tests {
             .chain(drbg.state.v.as_ref())
             .all(|&b| b == 0);
         assert!(wiped);
+    }
+
+    /// Signing's generator draws what HmacDrbg does, block by block and
+    /// draw by draw, for outputs shorter than, as long as, and longer than a
+    /// block.
+    #[test]
+    fn rfc6979_matches_hmac_drbg() {
+        fn check<H: Hash>() {
+            for len in [1, 20, 32, 48, 64, 66, 100] {
+                let mut drbg = HmacDrbg::<H>::new(&[1; 32], &[2; 48], b"extra");
+                let mut nonces = Rfc6979::<H>::new(&[1; 32], &[2; 48], b"extra");
+                for _ in 0..4 {
+                    let (mut want, mut got) = (vec![0; len], vec![0; len]);
+                    drbg.fill(&mut want).unwrap();
+                    nonces.fill(&mut got).unwrap();
+                    assert_eq!(got, want, "{len}");
+                }
+            }
+        }
+        check::<Sha256>();
+        check::<Sha384>();
+        check::<Sha512>();
     }
 
     #[test]
