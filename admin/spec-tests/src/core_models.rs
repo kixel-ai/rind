@@ -215,7 +215,7 @@ fn find_map(i: &Case) -> String {
     let mut it = i.a.iter();
     let found = it.find_map(|&x| {
         let out = step(&mut state, x);
-        (out % 3 == 0).then_some(out)
+        out.is_multiple_of(3).then_some(out)
     });
     pair(opt(found, number), hex(it.as_slice()))
 }
