@@ -18,7 +18,7 @@ tables against the FIPS 197 inverse S-box and field multiplications.
 namespace rind.armv7
 
 /-- `GF2_inv` in s2n-bignum's `common/aes.ml`. -/
-private def gf2Inv : List (BitVec 128) :=
+def gf2Inv : List (BitVec 128) :=
   [0x7d0c2155631469e126d677ba7e042b17#128, 0x619953833cbbebc8b0f52aae4d3be0a0#128,
    0xef9cc9939f7ae52d0d4ab519a97f5160#128, 0x5fec8027591012b131c7078833a8dd1f#128,
    0xf45acd78fec0db9a2079d2c64b3e56fc#128, 0x1bbe18aa0e62b76f89c5291d711af147#128,
@@ -29,7 +29,7 @@ private def gf2Inv : List (BitVec 128) :=
    0xcbe9dec444438e3487ff2f9b8239e37c#128, 0xfbd7f3819ea340bf38a53630d56a0952#128]
 
 /-- `FFmul_09` in s2n-bignum's `common/aes.ml`. -/
-private def ffmulTable09 : List (BitVec 128) :=
+def ffmulTable09 : List (BitVec 128) :=
   [0x464f545d626b70790e071c152a233831#128, 0xd6dfc4cdf2fbe0e99e978c85bab3a8a1#128,
    0x7d746f6659504b42353c272e1118030a#128, 0xede4fff6c9c0dbd2a5acb7be8188939a#128,
    0x3039222b141d060f78716a635c554e47#128, 0xa0a9b2bb848d969fe8e1faf3ccc5ded7#128,
@@ -40,7 +40,7 @@ private def ffmulTable09 : List (BitVec 128) :=
    0xe7eef5fcc3cad1d8afa6bdb48b829990#128, 0x777e656c535a41483f362d241b120900#128]
 
 /-- `FFmul_0B` in s2n-bignum's `common/aes.ml`. -/
-private def ffmulTable0B : List (BitVec 128) :=
+def ffmulTable0B : List (BitVec 128) :=
   [0xa3a8b5be8f849992fbf0ede6d7dcc1ca#128, 0x1318050e3f3429224b405d56676c717a#128,
    0xd8d3cec5f4ffe2e9808b969daca7bab1#128, 0x68637e75444f5259303b262d1c170a01#128,
    0x555e434879726f640d061b10212a373c#128, 0xe5eef3f8c9c2dfd4bdb6aba0919a878c#128,
@@ -51,7 +51,7 @@ private def ffmulTable0B : List (BitVec 128) :=
    0xd9d2cfc4f5fee3e8818a979cada6bbb0#128, 0x69627f74454e5358313a272c1d160b00#128]
 
 /-- `FFmul_0D` in s2n-bignum's `common/aes.ml`. -/
-private def ffmulTable0D : List (BitVec 128) :=
+def ffmulTable0D : List (BitVec 128) :=
   [0x979a8d80a3aeb9b4fff2e5e8cbc6d1dc#128, 0x474a5d50737e69642f2235381b16010c#128,
    0x2c21363b1815020f44495e53707d6a67#128, 0xfcf1e6ebc8c5d2df94998e83a0adbab7#128,
    0xfaf7e0edcec3d4d9929f8885a6abbcb1#128, 0x2a27303d1e130409424f5855767b6c61#128,
@@ -62,7 +62,7 @@ private def ffmulTable0D : List (BitVec 128) :=
    0x9b96818cafa2b5b8f3fee9e4c7caddd0#128, 0x4b46515c7f726568232e3934171a0d00#128]
 
 /-- `FFmul_0E` in s2n-bignum's `common/aes.ml`. -/
-private def ffmulTable0E : List (BitVec 128) :=
+def ffmulTable0E : List (BitVec 128) :=
   [0x8d83919fb5bba9a7fdf3e1efc5cbd9d7#128, 0x6d63717f555b49471d13010f252b3937#128,
    0x56584a446e60727c26283a341e10020c#128, 0xb6b8aaa48e80929cc6c8dad4fef0e2ec#128,
    0x202e3c321816040a505e4c426866747a#128, 0xc0cedcd2f8f6e4eab0beaca28886949a#128,
@@ -73,16 +73,16 @@ private def ffmulTable0E : List (BitVec 128) :=
    0xbab4a6a8828c9e90cac4d6d8f2fceee0#128, 0x5a544648626c7e702a243638121c0e00#128]
 
 /-- `aes_inv_shift_rows`. -/
-private def aesInvShiftRows (op : BitVec 128) : BitVec 128 :=
+def aesInvShiftRows (op : BitVec 128) : BitVec 128 :=
   wordJoinList16x8 ([24, 48, 72, 96, 120, 16, 40, 64, 88, 112, 8, 32, 56, 80, 104, 0].map fun p => op.extractLsb' p 8)
 
-private def ffmul09 := ffmul (wordJoinList16x128 ffmulTable09)
-private def ffmul0B := ffmul (wordJoinList16x128 ffmulTable0B)
-private def ffmul0D := ffmul (wordJoinList16x128 ffmulTable0D)
-private def ffmul0E := ffmul (wordJoinList16x128 ffmulTable0E)
+def ffmul09 := ffmul (wordJoinList16x128 ffmulTable09)
+def ffmul0B := ffmul (wordJoinList16x128 ffmulTable0B)
+def ffmul0D := ffmul (wordJoinList16x128 ffmulTable0D)
+def ffmul0E := ffmul (wordJoinList16x128 ffmulTable0E)
 
 /-- `aes_inv_mix_word`. -/
-private def aesInvMixWord (op : BitVec 128) (a b c d : Nat) : BitVec 8 :=
+def aesInvMixWord (op : BitVec 128) (a b c d : Nat) : BitVec 8 :=
   ffmul0E (op.extractLsb' a 8) ^^^ (ffmul0B (op.extractLsb' b 8) ^^^
     (ffmul0D (op.extractLsb' c 8) ^^^ ffmul09 (op.extractLsb' d 8)))
 

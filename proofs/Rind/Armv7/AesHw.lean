@@ -51,6 +51,9 @@ namespace rind.armv7
 
 open low.arm.aesv8_armx (AesHwKey AesHwDecKey)
 
+/-- Bytes as the specs take them. -/
+abbrev bvs (l : List U8) : List (BitVec 8) := l.map (·.bv)
+
 /-! ## The instructions, from s2n-bignum's `common/aes.ml` and
 `arm/proofs/utils/aes.ml` at rind's pin (ff331f43) -/
 

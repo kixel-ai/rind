@@ -19,8 +19,6 @@ namespace rind.armv7
 
 open low.arm.aes (AesKey AesDecKey)
 
-private abbrev bvs (l : List U8) : List (BitVec 8) := l.map (·.bv)
-
 /-- The expanded key is the crypto extension's schedule for these key bytes. -/
 def ModeKeyIs (alg : Algorithm) (key : List (BitVec 8)) (k : AesKey) : Prop :=
   ∃ hw, k = .Hw hw ∧ hwRoundKeys hw = keyToRoundKeys alg (seqNat8ToSeqNat32LE key)
