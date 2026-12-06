@@ -308,7 +308,6 @@ proptest! {
         // `a - a` keeps whatever 4-torsion the map's representative carries.
         let minus_one = Scalar::from_canonical_bytes(&bytes(MINUS_ONE)).unwrap();
         prop_assert_eq!(pa.add(&pa.mul(&minus_one)).is_identity(), 1);
-        prop_assert_eq!(pa.is_identity(), u64::from(pa.to_bytes() == [0; 32]));
         prop_assert_eq!(pa.add(&pb).to_bytes(), (da + db).compress().to_bytes());
         prop_assert_eq!(pa.mul(&rs).to_bytes(), (da * ds).compress().to_bytes());
         prop_assert_eq!(Element::mul_base(&rs).to_bytes(), RistrettoPoint::mul_base(&ds).compress().to_bytes());

@@ -85,9 +85,10 @@ theorem ristretto255_hash_to_group (h : Runs) (held : low.entry.Entry.assert_hel
     rw [← eq] at isId
     simp only [isId, low.ct.into_public, lift, bind_ok]
     by_cases id : edwards.Rel P 0
-    · simp [high.oprf.IDENTITY_ERROR, error.Error.Insts.CoreConvertFromKeyFormatError.from,
+    · rw [if_pos id, if_pos rfl]
+      simp [high.oprf.IDENTITY_ERROR, error.Error.Insts.CoreConvertFromKeyFormatError.from,
         P, id, WP.spec_ok] at *
-    · simp only [id, if_false, WP.spec_ok]
+    · rw [if_neg id, if_neg (show ¬(0#u64 = 1#u64) by decide), WP.spec_ok]
       exact ⟨fun hid => (id hid).elim, fun _ => ⟨q, rfl, hq⟩⟩
 
 end rind.x86_64
