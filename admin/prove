@@ -2986,8 +2986,10 @@ vg_hmac_none() {
     sed -e "s/X86_64/$dir/g; s/x86_64/${dir,,}/g" \
         proofs/Rind/X86_64/HmacDispatch.lean >"proofs/Rind/$dir/HmacDispatch.lean"
     cat >"proofs/Rind/$dir/VgHmac.lean" <<LEAN
-import Rind.$dir.Hmac
-import Rind.$dir.Sha512
+module
+public import Rind.$dir.Hmac
+public import Rind.$dir.Sha512
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 
 /-!
@@ -3093,12 +3095,12 @@ if ! grep -qF '(h : RunsAesGcm alg)' proofs/Rind/Aarch64/GcmKey.lean ||
 fi
 # So does `HkdfAead`, whose AES-GCM proofs are over aarch64's `AesGcmAead`.
 sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g
-    s/^import Rind\.Aarch64\.AesGcmApi$/import Rind.Aarch64.AesGcmAead/
+    s/^public import Rind\.Aarch64\.AesGcmApi$/public import Rind.Aarch64.AesGcmAead/
     s/(h : RunsAesGcm)/(h : RunsAesGcm alg)/
     s/(rind\.aarch64\.aes_gcm_new h alg /(rind.aarch64.aes_gcm_new alg h /' \
     proofs/Rind/X86_64/HkdfAead.lean >proofs/Rind/Aarch64/HkdfAead.lean
 if [[ $(grep -cF '(h : RunsAesGcm alg)' proofs/Rind/Aarch64/HkdfAead.lean) != 2 ]] ||
-    ! grep -qx 'import Rind.Aarch64.AesGcmAead' proofs/Rind/Aarch64/HkdfAead.lean ||
+    ! grep -qx 'public import Rind.Aarch64.AesGcmAead' proofs/Rind/Aarch64/HkdfAead.lean ||
     ! grep -qF '(rind.aarch64.aes_gcm_new alg h ' proofs/Rind/Aarch64/HkdfAead.lean; then
     echo "admin/prove: proofs/Rind/X86_64/HkdfAead.lean no longer has the lines aarch64's copy rewrites" >&2
     exit 1
@@ -3161,17 +3163,17 @@ sed -i '/-- BEGIN xwing/,/-- END xwing/d' proofs/Rind/Armv7/X25519.lean
 sed -i '/-- BEGIN xchacha/,/-- END xchacha/d' proofs/Rind/Armv7/AeadDispatch.lean
 # The Vec model does not account for 32-bit Vec capacity overflow. Keep the
 # generic seal theorem, which assumes the buffer's extend succeeds.
-sed -i 's/^import Rind\.Armv7\.AesGcmAead$/import Rind.Armv7.AesGcm/
-    s/^import Rind\.Armv7\.AeadVec$/import Rind.Armv7.AeadDispatch/
+sed -i 's/^public import Rind\.Armv7\.AesGcmAead$/public import Rind.Armv7.AesGcm/
+    s/^public import Rind\.Armv7\.AeadVec$/public import Rind.Armv7.AeadDispatch/
     /-- BEGIN vec seal/,/-- END vec seal/d' proofs/Rind/Armv7/AesGcmApi.lean
 # Remove an old generated copy because Lake builds every Rind module.
 rm -f proofs/Rind/Armv7/AeadVec.lean
-sed -i 's/^import Rind\.Armv7\.AesGcmAny$/import Rind.Armv7.AesGcmApi/' proofs/Rind/Armv7/GcmKey.lean
+sed -i 's/^public import Rind\.Armv7\.AesGcmAny$/public import Rind.Armv7.AesGcmApi/' proofs/Rind/Armv7/GcmKey.lean
 if grep -q 'xchacha' proofs/Rind/Armv7/AeadDispatch.lean ||
     grep -q 'aes_gcm_seal_append_tag_vec' proofs/Rind/Armv7/AesGcmApi.lean ||
-    ! grep -qx 'import Rind.Armv7.AesGcm' proofs/Rind/Armv7/AesGcmApi.lean ||
-    ! grep -qx 'import Rind.Armv7.AeadDispatch' proofs/Rind/Armv7/AesGcmApi.lean ||
-    ! grep -qx 'import Rind.Armv7.AesGcmApi' proofs/Rind/Armv7/GcmKey.lean; then
+    ! grep -qx 'public import Rind.Armv7.AesGcm' proofs/Rind/Armv7/AesGcmApi.lean ||
+    ! grep -qx 'public import Rind.Armv7.AeadDispatch' proofs/Rind/Armv7/AesGcmApi.lean ||
+    ! grep -qx 'public import Rind.Armv7.AesGcmApi' proofs/Rind/Armv7/GcmKey.lean; then
     echo "admin/prove: proofs/Rind/X86_64/{AeadDispatch,AesGcmApi,GcmKey}.lean no longer have the lines armv7's copies rewrite" >&2
     exit 1
 fi
@@ -3193,8 +3195,10 @@ hol_list() {
 # sources, so that no hand copy of them is trusted:
 # `proofs/Rind/Aarch64/MlKemRoutines.lean` checks rind's against them.
 {
+    echo "module"
     echo "-- Written by admin/prove from thirdparty/s2n-bignum/arm/proofs: the tables"
     echo "-- s2n-bignum's ML-KEM theorems assume. Do not edit."
+    echo "@[expose] public section"
     echo "namespace rind.aarch64.MlKemTables"
     for row in \
         "mlkem_ntt ntt_zetas_layer01234 nttZetasLayer01234 Int" \
@@ -3212,8 +3216,10 @@ hol_list() {
 # The tables s2n-bignum's aarch64 ML-DSA theorems assume, likewise:
 # `proofs/Rind/Aarch64/MlDsaRoutines.lean` checks rind's against them.
 {
+    echo "module"
     echo "-- Written by admin/prove from thirdparty/s2n-bignum: the tables s2n-bignum's"
     echo "-- aarch64 ML-DSA theorems assume. Do not edit."
+    echo "@[expose] public section"
     echo "namespace rind.aarch64.MlDsaTables"
     for row in \
         "arm/proofs/mldsa_ntt ntt_zetas_layer012345 nttZetasLayer012345 Int" \
@@ -3238,8 +3244,10 @@ if [[ $(hol_list thirdparty/s2n-bignum/x86/proofs/mldsa_ntt.ml mldsa_complete_qd
     exit 1
 fi
 {
+    echo "module"
     echo "-- Written by admin/prove from thirdparty/s2n-bignum: the tables s2n-bignum's"
     echo "-- AVX2 ML-DSA theorems assume. Do not edit."
+    echo "@[expose] public section"
     echo "namespace rind.x86_64.MlDsaTables"
     for row in \
         "x86/proofs/mldsa_ntt mldsa_complete_qdata completeQdata Int" \
@@ -3254,8 +3262,10 @@ fi
 # The constants x86_64's AVX2 NTTs and mulcache assume, which
 # `proofs/Rind/X86_64/MlKemRoutines.lean` checks rind's `Q_DATA` against.
 {
+    echo "module"
     echo "-- Written by admin/prove from thirdparty/s2n-bignum/x86/proofs: the table"
     echo "-- s2n-bignum's AVX2 ML-KEM theorems assume. Do not edit."
+    echo "@[expose] public section"
     echo "namespace rind.x86_64.MlKemTables"
     echo "/-- \`qdata_full\`, from \`x86/proofs/mlkem_ntt.ml\`. -/"
     echo "def qdataFull : List Int := [$(hol_list thirdparty/s2n-bignum/x86/proofs/mlkem_ntt.ml qdata_full)]"

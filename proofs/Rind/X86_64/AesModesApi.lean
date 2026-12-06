@@ -1,5 +1,9 @@
-import Rind.X86_64.AesModesLow
-import Rind.AesModesBytes
+module
+public import Rind.X86_64.AesModesLow
+public import Rind.AesModesBytes
+import all Aeneas.Std.Alloc.Vec.IntoIter -- Unfold iterToList for the CBC buffer.
+import all Aeneas.Std.Scalar.SaturatingOps -- Reduce the subtraction in the CTR counter bound.
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.vale rind.simd rind.modes
 
 /-!

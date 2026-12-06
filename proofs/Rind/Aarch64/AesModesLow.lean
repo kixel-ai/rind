@@ -1,7 +1,9 @@
-import Rind.Aarch64.AesCipher
-import Rind.Aarch64.Sha3
-import Rind.AesModes
-import Rind.ValeBytes
+module
+public import Rind.Aarch64.AesCipher
+public import Rind.Aarch64.Sha3
+public import Rind.AesModes
+public import Rind.ValeBytes
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.vale rind.simd
 
 /-!
