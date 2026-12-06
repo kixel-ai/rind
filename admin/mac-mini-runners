@@ -195,17 +195,19 @@ flush ruleset
 table inet rind-queue {
     chain output {
         type filter hook output priority 0; policy accept;
-        ct state established,related accept
         # sshd's replies, including to the session that loads these rules,
         # which conntrack did not see start. Only root binds port 22.
         tcp sport 22 accept
         oifname "lo" accept
-        ip daddr $gw meta l4proto { tcp, udp } th dport 53 accept
+        # IPv6 is settled before conntrack and the IPv4 rules, so a reload
+        # also cuts IPv6 connections opened under older rules.
         ip6 daddr fe80::/10 meta l4proto { tcp, udp } th dport 53 accept
-        udp dport 67 accept
         meta l4proto icmpv6 accept
-        ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/4, 240.0.0.0/4 } reject
         meta nfproto ipv6 reject
+        ct state established,related accept
+        ip daddr $gw meta l4proto { tcp, udp } th dport 53 accept
+        udp dport 67 accept
+        ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/4, 240.0.0.0/4 } reject
     }
 }
 EOF
