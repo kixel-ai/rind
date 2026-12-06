@@ -113,7 +113,9 @@ jobs:
           JOBS: ${{ inputs.jobs }}
 
   # Checks the bytes, which nothing caches, on every run: a release relies on
-  # them as on the proofs (sh/release-proved.sh). On a push to main it also
+  # them as on the proofs (sh/release-proved.sh). That includes regenerating
+  # the HOL Light-generated Lean axioms, whose statement program a hosted
+  # runner, having no artifact cache, compiles and runs cold each time. On a push to main it also
   # computes the key of each cached HOL Light check, looking each up without
   # downloading anything. The jobs below skip a check whose key main saved.
   # The Lean proofs and the cosimulation compute their own key in their job:
@@ -123,7 +125,7 @@ jobs:
     needs: select
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'keys')) }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 120
     outputs:
       hol-light-aarch64: ${{ steps.keys.outputs.hol-light-aarch64 }}
       hol-light-x86_64: ${{ steps.keys.outputs.hol-light-x86_64 }}
