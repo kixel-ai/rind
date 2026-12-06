@@ -1923,9 +1923,22 @@ let SHA1_FORGET_TRACE = prove
   MATCH_MP_TAC (REWRITE_RULE[RIGHT_IMP_FORALL_THM] EVENTUALLY_MONO) THEN
   SIMP_TAC[]);;
 
-let SHA1_TRACE_WITNESS_TAC =
-  CONV_TAC (LAND_CONV CONS_TO_APPEND_CONV) THEN
-  AP_THM_TAC THEN AP_TERM_TAC THEN UNIFY_F_EVENTS_TAC;;
+(* Splits the events a proof reaches, CONS and APPEND around the initial
+   history e, as one list before e, which the witness then unifies with. *)
+let sha1_events_split e tm =
+  let rec before t =
+    if t = e then mk_list([],hd(snd(dest_type(type_of e)))) else
+    match strip_comb t with
+    | Const("CONS",_),[h;t'] -> mk_icomb(mk_icomb(`CONS:A->A list->A list`,h),before t')
+    | Const("APPEND",_),[a;t'] -> list_mk_icomb "APPEND" [a;before t']
+    | _ -> failwith "sha1_events_split" in
+  prove(mk_eq(tm,list_mk_icomb "APPEND" [before tm;e]),
+        REWRITE_TAC[APPEND; GSYM APPEND_ASSOC]);;
+
+let SHA1_TRACE_WITNESS_TAC : tactic = fun (asl,w as gl) ->
+  let e = rand(rand w) in
+  (CONV_TAC(LAND_CONV(sha1_events_split e)) THEN
+   AP_THM_TAC THEN AP_TERM_TAC THEN UNIFY_F_EVENTS_TAC) gl;;
 
 let sha1_forget_trace th =
   let xs,_ = strip_forall(concl th) in
@@ -2134,7 +2147,7 @@ let SHA1_NOHW_CORE = sha1_forget_trace SHA1_NOHW_CORE_TRACE;;
    LR into the 40 bytes below SP, and the rounds' frame takes the 320 below
    those; the epilogue pops the return address into PC. The proof names the
    frame by its base, the stack pointer less 360. *)
-let SHA1_NOHW_SUBROUTINE_D_GOAL =
+let SHA1_BLOCK_DATA_ORDER_NOHW_GOAL =
   let hn = "sha1_hash_blocks m " ^ sha1_init_list ^ " n" in
   parse_term (Printf.sprintf
  "!state data n D m h0 h1 h2 h3 h4 pc stackpointer returnaddress.
@@ -2171,8 +2184,8 @@ let sha1_nohw_trace =
      (CONS (EventLoad (word_sub stackpointer (word 40),40))
        (APPEND loop [EventLoad (state,20); EventStore (word_sub stackpointer (word 40),40)]))`;;
 
-let SHA1_NOHW_SUBROUTINE_D_TRACE = prove
- (sha1_trace_goal sha1_nohw_trace SHA1_NOHW_SUBROUTINE_D_GOAL,
+let SHA1_BLOCK_DATA_ORDER_NOHW_SUBROUTINE_TRACE = prove
+ (sha1_trace_goal sha1_nohw_trace SHA1_BLOCK_DATA_ORDER_NOHW_GOAL,
   REWRITE_TAC[C_ARGUMENTS; SOME_FLAGS; MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI;
               fst SHA1_ARMV4_EXEC] THEN
   REPEAT GEN_TAC THEN
@@ -2200,4 +2213,158 @@ let SHA1_NOHW_SUBROUTINE_D_TRACE = prove
   AARCH32_STEPS_TAC SHA1_ARMV4_EXEC [5] THEN
   ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[APPEND; GSYM APPEND_ASSOC]);;
 
-let SHA1_NOHW_SUBROUTINE_D = sha1_forget_trace SHA1_NOHW_SUBROUTINE_D_TRACE;;
+let SHA1_BLOCK_DATA_ORDER_NOHW_SUBROUTINE_CORRECT = sha1_forget_trace SHA1_BLOCK_DATA_ORDER_NOHW_SUBROUTINE_TRACE;;
+
+(* ------------------------------------------------------------------------- *)
+(* The crypto extension routine's trace.                                     *)
+(* ------------------------------------------------------------------------- *)
+
+(* The vector registers' values never reach a branch or an address, so the
+   trace proof drops their equations as it steps. *)
+let sha1_is_q_fact th =
+  match concl th with
+  | Comb(Comb(Const("=",_),Comb(Comb(Const("read",_),Const(n,_)),_)),_) ->
+      String.length n > 1 && n.[0] = 'Q'
+  | _ -> false;;
+
+(* One block, from the loop's head at 0x1248 to its branch at 0x13e0. *)
+let SHA1_HW_BLOCK_TRACE = new_specification ["sha1_hw_block_events"] (prove
+ (sha1_trace_goal `f (pc:num) (data:int32) (i:num):aarch32_uarch_event list`
+   `!pc data n i.
+     i < n /\ 64 * n < 2 EXP 32 /\ aarch32_nowrap data (64 * n)
+     ==> ensures aarch32
+       (\s. aligned_bytes_loaded s (word pc) sha1_armv4_mc /\
+            read PC s = word (pc + 0x1248) /\
+            read R1 s = word_add data (word (64 * i)) /\ read R2 s = word (n - i))
+       (\s. aligned_bytes_loaded s (word pc) sha1_armv4_mc /\
+            read PC s = word (pc + 0x13e0) /\
+            (read R1 s = word_add data (word (64 * (i + 1))) /\
+             read R2 s = word (n - (i + 1))) /\
+            (read ZF s <=> i + 1 = n))
+       (MAYCHANGE [PC; R1; R2] ,, MAYCHANGE [Q0; Q1; Q2; Q3; Q4; Q5; Q6; Q7; Q12; Q13; Q14] ,,
+        MAYCHANGE SOME_FLAGS ,, MAYCHANGE [events])`,
+  META_EXISTS_TAC THEN REWRITE_TAC[SOME_FLAGS; fst SHA1_ARMV4_EXEC] THEN
+  REPEAT GEN_TAC THEN STRIP_TAC THEN
+  SUBGOAL_THEN `aarch32_nowrap (word_add data (word (64 * i)):int32) 64` ASSUME_TAC THENL
+   [MATCH_MP_TAC AARCH32_NOWRAP_OFFSET THEN EXISTS_TAC `64 * n` THEN
+    ASM_REWRITE_TAC[] THEN ASM_ARITH_TAC; ALL_TAC] THEN
+  MP_TAC(SPEC `n - i:num` SHA1_HW_COUNTER) THEN
+  ANTS_TAC THENL [ASM_ARITH_TAC; ALL_TAC] THEN
+  DISCH_THEN(fun th -> let a,b = CONJ_PAIR th in
+    ASSUME_TAC a THEN ASSUME_TAC(REWRITE_RULE[a] b)) THEN
+  ASM_SIMP_TAC[ARITH_RULE `i < n ==> (i + 1 = n <=> n - i = 1)`;
+               ARITH_RULE `n - (i + 1) = n - i - 1`;
+               WORD_RULE `word_add data (word (64 * (i + 1))):int32 =
+                          word_add (word_add data (word (64 * i))) (word 64)`] THEN
+  ABBREV_TAC `blk = word_add data (word (64 * i)):int32` THEN
+  ENSURES_INIT_TAC "s0" THEN
+  MAP_EVERY (fun j -> AARCH32_STEPS_TAC SHA1_ARMV4_EXEC [j] THEN
+                      DISCARD_ASSUMPTIONS_TAC sha1_is_q_fact) (1--102) THEN
+  ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN
+  EXPAND_TAC "blk" THEN SHA1_TRACE_WITNESS_TAC));;
+
+let sha1_hw_loop_events =
+ `sha1_armv4_loop_events (pc + 0x1248) (pc + 0x13e0) (pc + 0x13e4)
+    (sha1_hw_block_events pc data) n`;;
+
+(* Every block of the loop. *)
+let SHA1_HW_LOOP_TRACE = prove
+ (sha1_trace_goal (mk_comb(sha1_hw_loop_events,`n:num`))
+   `!pc data n.
+     0 < n /\ 64 * n < 2 EXP 32 /\ aarch32_nowrap data (64 * n)
+     ==> ensures aarch32
+       (\s. aligned_bytes_loaded s (word pc) sha1_armv4_mc /\
+            read PC s = word (pc + 0x1248) /\
+            read R1 s = data /\ read R2 s = word n)
+       (\s. read PC s = word (pc + 0x13e4))
+       (MAYCHANGE [PC; R1; R2] ,, MAYCHANGE [Q0; Q1; Q2; Q3; Q4; Q5; Q6; Q7; Q12; Q13; Q14] ,,
+        MAYCHANGE SOME_FLAGS ,, MAYCHANGE [events])`,
+  REWRITE_TAC[SOME_FLAGS; fst SHA1_ARMV4_EXEC; GSYM CONJ_ASSOC] THEN
+  REPEAT GEN_TAC THEN STRIP_TAC THEN
+  ENSURES_WHILE_UP2_TAC `n:num` `pc + 0x1248` `pc + 0x13e4`
+    (sha1_trace_inv
+      `\i s. (read R1 s = word_add data (word (64 * i)) /\ read R2 s = word (n - i)) /\
+             (read ZF s <=> i = n)`
+      (mk_comb(sha1_hw_loop_events,`i:num`))) THEN
+  ASM_REWRITE_TAC[] THEN REPEAT CONJ_TAC THENL
+   [ASM_ARITH_TAC;
+    ENSURES_INIT_TAC "s0" THEN ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN
+    REWRITE_TAC[MULT_CLAUSES; WORD_ADD_0; SUB_0; sha1_armv4_loop_events; APPEND];
+    ALL_TAC;
+    ENSURES_INIT_TAC "s0" THEN ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[]] THEN
+  X_GEN_TAC `i:num` THEN STRIP_TAC THEN
+  SHA1_BLOCK_THEN_BRANCH_TAC
+   (SPECL [`pc:num`; `data:int32`; `n:num`; `i:num`;
+           list_mk_icomb "APPEND" [mk_comb(sha1_hw_loop_events,`i:num`);
+                                  `e:aarch32_uarch_event list`]]
+          SHA1_HW_BLOCK_TRACE));;
+
+(* From the instruction after VPUSH through the state's store. *)
+let SHA1_HW_CORE_TRACE = new_specification ["sha1_hw_core_events"] (prove
+ (sha1_trace_goal `f (pc:num) (state:int32) (data:int32) (n:num):aarch32_uarch_event list`
+   `!pc state data n.
+     0 < n /\ 64 * n < 2 EXP 32 /\ aligned 4 (word pc:int32) /\
+     aarch32_nowrap (word pc) 0x13f4 /\ aarch32_nowrap state 20 /\
+     aarch32_nowrap data (64 * n) /\ nonoverlapping (word pc,0x13f4) (state,20)
+     ==> ensures aarch32
+       (\s. aligned_bytes_loaded s (word pc) sha1_armv4_mc /\
+            read PC s = word (pc + 0x1224) /\ C_ARGUMENTS [state; data; word n] s)
+       (\s. read PC s = word (pc + 0x13ec))
+       (MAYCHANGE [PC; R0; R1; R2; R3] ,,
+        MAYCHANGE [Q0; Q1; Q2; Q3; Q4; Q5; Q6; Q7; Q8; Q9; Q10; Q11; Q12; Q13; Q14] ,,
+        MAYCHANGE SOME_FLAGS ,, MAYCHANGE [memory :> bytes(state,20)] ,,
+        MAYCHANGE [events])`,
+  META_EXISTS_TAC THEN
+  REWRITE_TAC[C_ARGUMENTS; SOME_FLAGS; fst SHA1_ARMV4_EXEC; NONOVERLAPPING_CLAUSES] THEN
+  REPEAT GEN_TAC THEN STRIP_TAC THEN ENSURES_INIT_TAC "s0" THEN
+  MAP_EVERY (fun j -> AARCH32_STEPS_TAC SHA1_ARMV4_EXEC [j] THEN
+                      DISCARD_ASSUMPTIONS_TAC sha1_is_q_fact) (1--9) THEN
+  MP_TAC(SPECL [`pc:num`; `data:int32`; `n:num`; `read events (s9:aarch32state)`]
+               SHA1_HW_LOOP_TRACE) THEN
+  ASM_REWRITE_TAC[SOME_FLAGS] THEN
+  AARCH32_BIGSTEP_TAC SHA1_ARMV4_EXEC "s10" THEN
+  AARCH32_STEPS_TAC SHA1_ARMV4_EXEC [11; 12] THEN
+  ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN
+  SHA1_TRACE_WITNESS_TAC));;
+
+(* VPUSH and VPOP observe the 64 bytes below SP, and BX LR, the routine's
+   last event, the caller's return address. *)
+let SHA1_BLOCK_DATA_ORDER_HW_SUBROUTINE_TRACE = new_specification ["sha1_hw_events"] (prove
+ (sha1_trace_goal
+   `f (pc:num) (state:int32) (data:int32) (n:num) (word_sub stackpointer (word 64):int32)
+      (returnaddress:int32):aarch32_uarch_event list`
+   `!pc state data n stackpointer returnaddress.
+     0 < n /\ 64 * n < 2 EXP 32 /\ aligned 4 (word pc:int32) /\
+     aarch32_nowrap (word pc) 0x13f4 /\ aarch32_nowrap state 20 /\
+     aarch32_nowrap data (64 * n) /\ nonoverlapping (word pc,0x13f4) (state,20) /\
+     aarch32_bx_target returnaddress /\
+     aligned 4 stackpointer /\ aarch32_nowrap (word_sub stackpointer (word 64)) 64 /\
+     ALL (nonoverlapping (word_sub stackpointer (word 64),64))
+         [word pc,0x13f4; state,20; data,64 * n]
+     ==> ensures aarch32
+       (\s. aligned_bytes_loaded s (word pc) sha1_armv4_mc /\
+            read PC s = word (pc + 0x1220) /\ read SP s = stackpointer /\
+            read LR s = returnaddress /\ C_ARGUMENTS [state; data; word n] s)
+       (\s. read PC s = returnaddress)
+       (MAYCHANGE [PC; SP; R0; R1; R2; R3] ,,
+        MAYCHANGE [Q0; Q1; Q2; Q3; Q4; Q5; Q6; Q7; Q8; Q9; Q10; Q11; Q12; Q13; Q14] ,,
+        MAYCHANGE SOME_FLAGS ,,
+        MAYCHANGE [memory :> bytes(state,20);
+                   memory :> bytes(word_sub stackpointer (word 64),64)] ,,
+        MAYCHANGE [events])`,
+  META_EXISTS_TAC THEN
+  REWRITE_TAC[C_ARGUMENTS; SOME_FLAGS; fst SHA1_ARMV4_EXEC; ALL; NONOVERLAPPING_CLAUSES] THEN
+  REPEAT GEN_TAC THEN
+  SPEC_TAC(`returnaddress:int32`,`returnaddress:int32`) THEN
+  SPEC_TAC(`stackpointer:int32`,`stackpointer:int32`) THEN
+  WORD_FORALL_OFFSET_TAC 64 THEN X_GEN_TAC `sp:int32` THEN
+  X_GEN_TAC `returnaddress:int32` THEN STRIP_TAC THEN ENSURES_INIT_TAC "s0" THEN
+  AARCH32_STEPS_TAC SHA1_ARMV4_EXEC [1] THEN
+  MP_TAC(SPECL [`pc:num`; `state:int32`; `data:int32`; `n:num`;
+                `read events (s1:aarch32state)`] SHA1_HW_CORE_TRACE) THEN
+  ASM_REWRITE_TAC[C_ARGUMENTS; SOME_FLAGS] THEN
+  AARCH32_BIGSTEP_TAC SHA1_ARMV4_EXEC "s2" THEN
+  AARCH32_STEPS_TAC SHA1_ARMV4_EXEC [3; 4] THEN
+  ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN
+  REWRITE_TAC[WORD_RULE `word_sub (word_add sp (word 64)) (word 64):int32 = sp`] THEN
+  SHA1_TRACE_WITNESS_TAC));;
