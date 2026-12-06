@@ -11,7 +11,8 @@ frames of under a page. aws-lc's Montgomery routines make their own frame:
 they push the callee-saved registers, move `rsp` down past their scratch
 space by `lea`, a page at a time with a probing load at each, and restore
 `rsp` from a saved copy in one `lea`. They also use `neg`, `dec`, `ja`,
-aligned `movdqa` to and from memory, `imul` of a memory operand, encodings
+aligned `movdqa` to and from memory, `movd` from memory, `imul` of a
+memory operand, encodings
 of VG's `mov` and `mulx` longer than VG's encoder emits, which aws-lc writes
 as bytes, and padding the assembler lays out; aws-lc's Poly1305 also uses
 `shrd`. aws-lc's ChaCha20-Poly1305 seal and open also pop the registers they
@@ -274,6 +275,8 @@ inductive Instr
   | movdqaLoad (d : XReg) (m : MemOp)
   /-- `movdqa XMMWORD PTR m, xmm` (`66 0F 7F /r`) -/
   | movdqaStore (m : MemOp) (s : XReg)
+  /-- `movd xmm, DWORD PTR m` (`66 0F 6E /r`) -/
+  | movdLoad (d : XReg) (m : MemOp)
   /-- One of VG's legacy SSE instructions with its source the 16 bytes at
   `m` (`movdqa`, `paddd`, `pand`, `pxor`, `pshufb`, …), in VG's encoding
   with a memory operand -/
@@ -436,6 +439,9 @@ def zbinWith (g : VG.X86_64.State) (op : ZBinOp) (d a : XReg) (v : BitVec 512) :
   general-protection exception (#GP) will be generated": so it faults
   unless the address is a multiple of 16. The legacy SSE form leaves bits
   511:128 of the register unchanged (`setXmm`).
+* "MOVD" (`66 0F 6E /r`, `MOVD xmm, r/m32`) from memory: `DEST[31:0] :=
+  SRC; DEST[127:32] := 0`, bits 511:128 unchanged (`setXmm`), the doubleword
+  at the address, with no alignment required.
 * VG's legacy SSE instructions with a memory source (`xload`): as the
   register form, with the source the 16 bytes at the address; "the
   operand must be aligned on a 16-byte boundary or a general-protection
@@ -584,6 +590,7 @@ def exec : Instr → State → Option State
   | .movdqaStore m r, s =>
     let a := s.vg.ea m
     if a.toNat % 16 = 0 then (s.vg.store128 a (s.vg.xmm r)).map fun g => { s with vg := g } else none
+  | .movdLoad d m, s => (s.vg.load32 (s.vg.ea m)).map fun v => { s with vg := s.vg.setXmm d (v.setWidth 128) }
   | .xload op d m, s =>
     let a := m.ea s.vg
     if a.toNat % 16 = 0 then (s.vg.load128 a).map fun v => { s with vg := s.vg.setXmm d (op.eval (s.vg.xmm d) v) }
@@ -667,7 +674,7 @@ def exec : Instr → State → Option State
   | .vpxordX d a b, s => (VG.X86_64.exec (.vop (.vbin .vpxor .l128 d a b)) s.vg).map fun g => { s with vg := g }
 
 /-- The addresses an instruction accesses: VG's for its own, and for the
-others the quadword a push stores or a pop loads, the bytes a `movdqa`,
+others the quadword a push stores or a pop loads, the bytes a `movdqa`, `movd`,
 `vmovdqa`, `vmovdqu8`, `vpshufd`, `pinsrb`, or `pextrb` moves, the memory operand an
 `imul`, a `mulx`, or an SSE, AVX, or AVX-512 instruction reads, or the byte a
 `prefetcht0` names, each at its start, as
@@ -677,7 +684,7 @@ def addrs : Instr → State → List Addr
   | .vg i, s => VG.X86_64.addrs i s.vg
   | .push _, s => [s.vg.gpr .rsp - 8]
   | .pop _, s => [s.vg.gpr .rsp]
-  | .movdqaLoad _ m, s | .movdqaStore m _, s | .vpshufdLoad _ m _, s | .imulMem _ m, s
+  | .movdqaLoad _ m, s | .movdqaStore m _, s | .movdLoad _ m, s | .vpshufdLoad _ m _, s | .imulMem _ m, s
   | .mulxD32 _ _ m, s | .vmovdqaStore _ m _, s | .pinsrb _ m _, s | .pextrb m _ _, s
   | .vmovdqu8Store m _, s | .prefetcht0 m, s | .zbinLoad _ _ _ m, s | .vmovdqu8Load _ m, s => [s.vg.ea m]
   | .vmovdqu8LoadZ _ k m, s | .vmovdqu8StoreK m k _, s => [s.vg.ea m, s.k k]
@@ -873,7 +880,7 @@ def Cond.cc : Cond → Nat
 /-- The bytes of an instruction at byte offset `o`: VG's encoding of its own
 (`Instr.encode`); `push` `50+rd` and `pop` `58+rd`, with `REX.B` for
 `r8`–`r15`; `aluRsp` as VG's `alu` into `rsp`; `lea`, `neg`, `dec`, `inc`,
-`cmov`, `shrd`, `movdqa`, `vmovdqa`, `vpshufd`, `pinsrb`, `pextrb`,
+`cmov`, `shrd`, `movdqa`, `movd`, `vmovdqa`, `vpshufd`, `pinsrb`, `pextrb`,
 `pextrq`, `imul`, `vpxord`, `vshufi64x2`, `vmovdqu8`, and the 32-bit `dec`
 as their docs give, in VG's encoder's forms (`Enc.evex`, a store's 8-bit
 displacement scaled by 64), and `xload` and `vbinSym` as VG's
@@ -919,6 +926,7 @@ def Instr.encode (o : Nat) : Instr → Option (List Nat)
   | .shrd d r n => if n < 256 then Enc.legacy [] true [0x0F, 0xAC] (Enc.reg r) (Enc.RM.reg (Enc.reg d)) [n] else none
   | .movdqaLoad d m => Enc.sse 1 1 0x6F (Enc.xreg d) (Enc.RM.mem m)
   | .movdqaStore m r => Enc.sse 1 1 0x7F (Enc.xreg r) (Enc.RM.mem m)
+  | .movdLoad d m => Enc.sse 1 1 0x6E (Enc.xreg d) (Enc.RM.mem m)
   | .vpshufdLoad d m n => Enc.vex 1 1 false 0 0 0x70 (Enc.xreg d) (Enc.RM.mem m) [n.toNat]
   | .rip (.vbin op l d a) .. =>
     let (pp, map, c, _) := op.opc

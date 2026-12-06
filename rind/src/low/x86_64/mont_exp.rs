@@ -33,11 +33,13 @@
 //!   17 and 20 words, and its `bn_mul_mont_gather5` jumps into its routine
 //!   for a multiple of eight, so it can't be carried alone.
 //!
-//! `bn_powerx5`'s postprocessing after each square is rind's
-//! `bn_postx4x_internal`, which `proofs/Rind/X86_64/Postx4xProof.lean`
-//! proves. `bn_power5`'s and `bn_powerx5`'s own multiplications, reductions,
-//! and gathers are not formally verified yet: their correctness rests on
-//! their use in OpenSSL and aws-lc, and on rind's tests of them against
+//! `bn_powerx5` is rind's structured copy of aws-lc's, which
+//! `proofs/Rind/X86_64/Powerx5Proof.lean` proves given a contract for its
+//! multiplication `bn_mulx4x_internal`: its squares run the proven
+//! `bn_sqrx8x_internal` and `bn_postx4x_internal`. `bn_mulx4x_internal` and
+//! `bn_power5`'s own multiplications, reductions, and gathers are not
+//! formally verified yet: their correctness rests on their use in OpenSSL
+//! and aws-lc, and on rind's tests of them against
 //! s2n-bignum's `bignum_montmul`, Wycheproof, and aws-lc-rs. rind's AVX2
 //! gather returns the row it picks by `gather_avx2_spec` in
 //! `proofs/Rind/X86_64/RsaGather.lean`, over a hand model of its intrinsics,
@@ -288,41 +290,93 @@ struct Inc([u32; 8]);
 
 static INC: Inc = Inc(include!("aws_lc/x86_64-mont5.inc.rs"));
 
-// The routines take the System V ABI on every OS, since their text is
-// aws-lc's ELF and Mach-O flavors, which read their arguments from its
-// registers.
-
-macro_rules! mont5_routine {
-    ($name:ident ($($arg:ident: $ty:ty),*) $(, $operand:ident = $sym:path)*) => {
-        #[unsafe(naked)]
-        unsafe extern "sysv64" fn $name($($arg: $ty),*) {
-            #[cfg(not(target_vendor = "apple"))]
-            core::arch::naked_asm!(
-                include_str!(concat!("aws_lc/", stringify!($name), ".linux.s")),
-                $($operand = sym $sym,)*
-                options(att_syntax)
-            );
-            #[cfg(target_vendor = "apple")]
-            core::arch::naked_asm!(
-                include_str!(concat!("aws_lc/", stringify!($name), ".apple.s")),
-                $($operand = sym $sym,)*
-                options(att_syntax)
-            );
-        }
-    };
+// `bn_power5` takes the System V ABI on every OS, since its text is aws-lc's
+// ELF and Mach-O flavors, which read their arguments from its registers.
+#[unsafe(naked)]
+unsafe extern "sysv64" fn bn_power5(
+    rp: *mut u64,
+    ap: *const u64,
+    table: *const u64,
+    np: *const u64,
+    n0: *const u64,
+    num: i32,
+    power: i32,
+) {
+    #[cfg(not(target_vendor = "apple"))]
+    core::arch::naked_asm!(
+        include_str!("aws_lc/bn_power5.linux.s"),
+        inc = sym INC,
+        bn_sqr8x_internal = sym super::mont::bn_sqr8x_internal,
+        options(att_syntax)
+    );
+    #[cfg(target_vendor = "apple")]
+    core::arch::naked_asm!(
+        include_str!("aws_lc/bn_power5.apple.s"),
+        inc = sym INC,
+        bn_sqr8x_internal = sym super::mont::bn_sqr8x_internal,
+        options(att_syntax)
+    );
 }
 
-mont5_routine!(
-    bn_power5(rp: *mut u64, ap: *const u64, table: *const u64, np: *const u64, n0: *const u64, num: i32, power: i32),
-    inc = INC,
-    bn_sqr8x_internal = super::mont::bn_sqr8x_internal
-);
-mont5_routine!(
-    bn_powerx5(rp: *mut u64, ap: *const u64, table: *const u64, np: *const u64, n0: *const u64, num: i32, power: i32),
-    inc = INC,
-    bn_sqrx8x_internal = super::mont::bn_sqrx8x_internal,
-    bn_postx4x_internal = bn_postx4x_internal
-);
+/// `bn_power5` by `mulx`, `adcx`, and `adox`, and BMI1's `andn`: rind's
+/// structured copy of aws-lc's, which calls rind's copies of the routines
+/// aws-lc's carries, and which `proofs/` models.
+#[unsafe(naked)]
+unsafe extern "sysv64" fn bn_powerx5(
+    rp: *mut u64,
+    ap: *const u64,
+    table: *const u64,
+    np: *const u64,
+    n0: *const u64,
+    num: i32,
+    power: i32,
+) {
+    // aws-lc's alignment and CFI frame, as `bn_sqrx8x_mont`'s in `mont`.
+    #[cfg(not(target_vendor = "apple"))]
+    core::arch::naked_asm!(
+        ".align 32",
+        ".cfi_startproc",
+        include_str!("powerx5.s"),
+        ".cfi_endproc",
+        bn_sqrx8x_internal = sym super::mont::bn_sqrx8x_internal,
+        bn_postx4x_internal = sym bn_postx4x_internal,
+        bn_mulx4x_internal = sym bn_mulx4x_internal,
+        options(att_syntax),
+    );
+    #[cfg(target_vendor = "apple")]
+    core::arch::naked_asm!(
+        ".cfi_startproc",
+        include_str!("powerx5.s"),
+        ".cfi_endproc",
+        bn_sqrx8x_internal = sym super::mont::bn_sqrx8x_internal,
+        bn_postx4x_internal = sym bn_postx4x_internal,
+        bn_mulx4x_internal = sym bn_mulx4x_internal,
+        options(att_syntax),
+    );
+}
+
+/// `bn_powerx5`'s multiplication by the table entry it gathers, which takes
+/// its arguments in the registers and frame that routine sets up, so only
+/// it calls this: the almost Montgomery product of `rp` and the gathered
+/// entry, its top reduced once by the modulus where it carried or its top
+/// word exceeds the modulus's, into `rp`. rind's structured copy of aws-lc's
+/// `mulx4x_internal`, which `proofs/` models.
+#[unsafe(naked)]
+unsafe extern "sysv64" fn bn_mulx4x_internal() {
+    // As `bn_sqrx8x_internal`'s in `mont`.
+    #[cfg(not(target_vendor = "apple"))]
+    core::arch::naked_asm!(
+        ".align 32",
+        ".cfi_startproc",
+        ".cfi_def_cfa rsp, 8",
+        include_str!("mulx4x_internal.s"),
+        ".cfi_endproc",
+        inc = sym INC,
+        options(att_syntax),
+    );
+    #[cfg(target_vendor = "apple")]
+    core::arch::naked_asm!(include_str!("mulx4x_internal.s"), inc = sym INC, options(att_syntax));
+}
 
 /// `bn_powerx5`'s step after each `bn_sqrx8x_internal`, which takes its
 /// arguments in the registers and frame that routine leaves, so only

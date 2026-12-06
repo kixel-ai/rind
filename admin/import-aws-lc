@@ -45,9 +45,7 @@ body under a local label, within the routine's CFI frame, which restarts
 there from the routine's entry state. An import's `cpp` defines
 drop branches rind never takes. Its `aliases` name the
 routine an entry label calls, where that label shares the routine's own,
-which another import may hold. Its `redirects` send a routine's calls of a
-routine it carries to rind's `owned` copy, while jumps into the carried text
-stay. Its `inserts` add an instruction before the
+which another import may hold. Its `inserts` add an instruction before the
 first that names a symbol, its `replaces` swap one instruction for another,
 and its `drops` delete every line spelled as given: deliberate changes to
 aws-lc's code, each saying why. Its `dispatches` drop
@@ -397,43 +395,13 @@ IMPORTS_64 = [
         "tables": [],
         "routines": ["bn_mul_mont_nohw", "bn_mul4x_mont", "bn_mulx4x_mont"],
     },
-    # And the exponentiation's: five squarings and a multiplication by a
-    # gathered table entry in one call, for a multiple of eight words, where
-    # each routine carries the multiplication and the reduction it jumps
-    # into. The `mulx`, `adcx`, and `adox` one is its own entry, which the
-    # define below drops, along with the check of aws-lc's
-    # `OPENSSL_ia32cap_P` that picks it, as rind picks it by its own.
-    {
-        "arch": "x86_64",
-        "source": "x86_64-mont5.S",
-        "tag": "mont5",
-        "perlasm": "crypto/fipsmodule/bn/asm/x86_64-mont5.pl",
-        "copyright": "Copyright 2011-2016 The OpenSSL Project Authors. All Rights Reserved.",
-        "tables": ["inc"],
-        "routines": ["bn_powerx5"],
-        # rind's structured copies, which `proofs/Rind/X86_64/Sqr8xInternal.lean`
-        # and `Sqrx8xInternal.lean` prove, in `rind/src/low/x86_64/sqr8x_internal.s`
-        # and `sqrx8x_internal.s`.
-        "owned": ["bn_sqr8x_internal", "bn_sqrx8x_internal", "bn_postx4x_internal"],
-        "inner": [
-            "__bn_sqrx8x_internal",
-            "__bn_sqrx8x_reduction",
-        ],
-        "carries": {"bn_powerx5": ["mulx4x_internal", "__bn_postx4x_internal"]},
-        "aliases": {"__bn_sqrx8x_internal": "bn_sqrx8x_internal"},
-        # Its five squares' postprocessing runs rind's structured copy,
-        # `rind/src/low/x86_64/postx4x_internal.s`, which
-        # `proofs/verified-garbage/RindIsa/X86_64/Postx4x.lean` models;
-        # `mulx4x_internal` still jumps into aws-lc's carried loop.
-        "redirects": {"bn_powerx5": {"__bn_postx4x_internal": "bn_postx4x_internal"}},
-        # `bn_sqrx8x_internal` loads the two scratch words after the 2n-word
-        # product, which `bn_powerx5` never writes. They reach only the
-        # overflow flag before it is cleared, so results and timing do not
-        # depend on them, but memcheck carries them into every result and
-        # fails `admin/ctgrind`; rind's copy zeroes them first, as rind's
-        # `bn_sqrx8x_mont` does.
-        "inserts": {"bn_powerx5": [("call", "__bn_sqrx8x_internal", "movdqu\t%xmm0,48(%rsp,%r9,2)")]},
-    },
+    # And the exponentiation's without BMI2 and ADX: five squarings and a
+    # multiplication by a gathered table entry in one call, for a multiple of
+    # eight words, carrying the multiplication and the reduction it jumps
+    # into. The define drops the branch to the `mulx`, `adcx`, and `adox`
+    # form, `bn_powerx5`, which rind runs as its own structured copy,
+    # `rind/src/low/x86_64/powerx5.s`, with `mulx4x_internal.s` and
+    # `postx4x_internal.s`.
     {
         "arch": "x86_64",
         "source": "x86_64-mont5.S",
@@ -1050,12 +1018,6 @@ def import_64(aws_lc):
                 if labels or carried or joins:
                     local_re = words(labels + carried + joins)
                     text = [local_re.sub(lambda m: local + m[1], line) for line in text]
-                for other, own in spec.get("redirects", {}).get(name, {}).items():
-                    at = [i for i, old in enumerate(text) if old.split() == ["call", local + other]]
-                    if not at:
-                        sys.exit(f"{name}: expected call {other}")
-                    for i in at:
-                        text[i] = "\tcall\t" + own
                 directives = [line.split()[:1] for line in text]
                 if label[:-1] in inner and [".cfi_endproc"] in directives and [".cfi_startproc"] not in directives:
                     text = [".cfi_startproc"] + text

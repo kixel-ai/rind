@@ -257,6 +257,7 @@ structure Inv (s₀ s : S) (k : Nat) (np tp rp : Addr) (T n : Nat → BitVec 64)
   hN : ∀ i < k, s.vg.mem.readW (wa np i) 64 = n i
   keeps : ∀ y, 8 * k ≤ (y - rp).toNat → s.vg.mem y = s₀.vg.mem y
   frame : Frame s₀ s [.rax, .rcx, .rdx, .rsi, .rdi, .rbp, .r8, .r9, .r10, .r12, .r13, .r14, .r15]
+  r10 : s.vg.gpr .r10 = BitVec.ofNat 64 (2 ^ 64 - 8 * k)
 
 theorem keeps_write (M : Mem) (rp y : Addr) (k i : Nat) (v : BitVec 64) (hi : i < k)
     (hy : 8 * k ≤ (y - rp).toNat) : M.writeW (wa rp i) v y = M y := by
@@ -387,13 +388,14 @@ structure Pre (s : S) (k : Nat) (np tp rp : Addr) (T n : Nat → BitVec 64) (c :
   n0 : n 0 ≠ 0
 
 /-- The routine's result: `rp`'s `k` words are `t + c·(2^(64k) - n)` modulo `2^(64k)`; `rsi` is `rp` and `r9`
-`8k`, as the next square takes them; memory is as it was outside `rp`; and the rest of the state but the
-registers it names and the flags is as it was. -/
+`8k`, as the next square takes them, and `r10` `-8k`, which `bn_powerx5` passes its multiplication; memory is as
+it was outside `rp`; and the rest of the state but the registers it names and the flags is as it was. -/
 structure Post (s s' : S) (k : Nat) (np tp rp : Addr) (T n : Nat → BitVec 64) (c : Bool) : Prop where
   out : val (fun i => s'.vg.mem.readW (wa rp i) 64) k =
     (val T k + c.toNat * (2 ^ (64 * k) - val n k)) % 2 ^ (64 * k)
   rsi : s'.vg.gpr .rsi = rp
   r9 : s'.vg.gpr .r9 = BitVec.ofNat 64 (8 * k)
+  r10 : s'.vg.gpr .r10 = BitVec.ofNat 64 (2 ^ 64 - 8 * k)
   keeps : ∀ y, 8 * k ≤ (y - rp).toNat → s'.vg.mem y = s.vg.mem y
   frame : Frame s s' [.rax, .rcx, .rdx, .rsi, .rdi, .rbp, .r8, .r9, .r10, .r12, .r13, .r14, .r15]
 
@@ -452,7 +454,8 @@ theorem pass_ok (s₀ s : S) (k j : Nat) (np tp rp : Addr) (T n : Nat → BitVec
     refine ⟨(hF₁.gpr _ (by simp)).trans hI.rbp, (hF₁.gpr _ (by simp)).trans hI.rdi,
       (hF₁.gpr _ (by simp)).trans hI.rdx, (hF₁.gpr _ (by simp)).trans hI.rcx, (hF₁.gpr _ (by simp)).trans hI.rax,
       (hF₁.gpr _ (by simp)).trans hI.r9, (hF₁.gpr _ (by simp)).trans hI.rsi, ⟨c, (hF₁.gpr _ (by simp)).trans hr8, by rw [hM₁]; exact hsum⟩, by rw [hM₁]; exact hI.hT,
-      by rw [hM₁]; exact hI.hN, by rw [hM₁]; exact hI.keeps, hI.frame.trans (hF₁.mono ?_)⟩
+      by rw [hM₁]; exact hI.hN, by rw [hM₁]; exact hI.keeps, hI.frame.trans (hF₁.mono ?_),
+      (hF₁.gpr _ (by simp)).trans hI.r10⟩
     intro r hr; simp only [List.mem_cons, List.not_mem_nil, or_false] at hr ⊢
     rcases hr with rfl | rfl | rfl | rfl <;> simp
   have hn : ∀ i < 4, s.vg.mem.readW (wa np (j + i)) 64 = nw n (j + i) := fun i hi => by
@@ -465,7 +468,7 @@ theorem pass_ok (s₀ s : S) (k j : Nat) (np tp rp : Addr) (T n : Nat → BitVec
   · simp only [Rind.X86_64.isa, Rind.X86_64.eval, VG.X86_64.eval, hzf, Option.map_some,
       rcx_zero k j hk hjk hj hk4]
   · refine ⟨hbp, hdi, hdx, ?_, (hF'.gpr .rax (by simp)).trans hI₁.rax, (hF'.gpr .r9 (by simp)).trans hI₁.r9,
-      (hF'.gpr .rsi (by simp)).trans hI₁.rsi, hsum', hT', hN', hkeep, hF⟩
+      (hF'.gpr .rsi (by simp)).trans hI₁.rsi, hsum', hT', hN', hkeep, hF, (hF'.gpr .r10 (by simp)).trans hI₁.r10⟩
     rw [hcx, rcx_succ k j]
 
 set_option maxHeartbeats 4000000 in
@@ -481,7 +484,7 @@ theorem bn_postx4x_internal_correct (s : S) (k : Nat) (np tp rp : Addr) (T n : N
   have hI₀ : Inv s s₁ k np tp rp T n (neg c) 0 := by
     refine ⟨by rw [hbp, wa_zero], by rw [(hF₁.gpr .rdi (by simp)), h.rdi, wa_zero], by rw [hdx, wa_zero],
       by rw [hcx]; simp, hax, hr9, hsi, ⟨false, hr8, by simp [val, gsum]⟩, by rw [hM₁]; exact h.hT,
-      by rw [hM₁]; exact h.hN, fun y _ => by rw [hM₁], hF₁.mono ?_⟩
+      by rw [hM₁]; exact h.hN, fun y _ => by rw [hM₁], hF₁.mono ?_, hr10⟩
     intro r hr; simp only [List.mem_cons, List.not_mem_nil, or_false] at hr ⊢
     rcases hr with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp
   obtain ⟨s₂, hx₂, hzf₂, hcx₂, hkeep₂, hT₂, hN₂, hsum₂, hbp₂, hdi₂, hdx₂, hB₂, hF₂⟩ :=
@@ -490,7 +493,8 @@ theorem bn_postx4x_internal_correct (s : S) (k : Nat) (np tp rp : Addr) (T n : N
       (by rw [h14, hn 2 (by omega)]; simp [nw]) (by rw [h15, hn 3 (by omega)]; simp [nw]) hcx
   have hI₂ : Inv s s₂ k np tp rp T n (neg c) 4 :=
     ⟨hbp₂, hdi₂, hdx₂, by rw [hcx₂]; simpa using rcx_succ k 0, (hB₂.gpr .rax (by simp)).trans hax,
-      (hB₂.gpr .r9 (by simp)).trans hr9, (hB₂.gpr .rsi (by simp)).trans hsi, hsum₂, hT₂, hN₂, hkeep₂, hF₂⟩
+      (hB₂.gpr .r9 (by simp)).trans hr9, (hB₂.gpr .rsi (by simp)).trans hsi, hsum₂, hT₂, hN₂, hkeep₂, hF₂,
+      (hB₂.gpr .r10 (by simp)).trans hr10⟩
   have hk4 : k % 4 = 0 := by omega
   obtain ⟨s₃, hx₃, hI₃⟩ := loop_ok (fun j s' => Inv s s' k np tp rp T n (neg c) j)
     (fun j => j + 4 ≤ k ∧ 4 ≤ j ∧ j % 4 = 0) (fun j => !decide (j + 4 = k)) (passTrace np tp rp) 4
@@ -510,7 +514,8 @@ theorem bn_postx4x_internal_correct (s : S) (k : Nat) (np tp rp : Addr) (T n : N
   · obtain ⟨c', -, hsum⟩ := hI₃.sum
     have hnm := val_nm n k (by omega) h.n0 c
     have hlt := val_lt (fun i => s₃.vg.mem.readW (wa rp i) 64) k
-    refine ⟨?_, (hF₄.gpr .rsi (by simp)).trans hI₃.rsi, hr9₄, fun y hy => by rw [hM₄]; exact hI₃.keeps y hy,
+    refine ⟨?_, (hF₄.gpr .rsi (by simp)).trans hI₃.rsi, hr9₄, (hF₄.gpr .r10 (by simp)).trans hI₃.r10,
+      fun y hy => by rw [hM₄]; exact hI₃.keeps y hy,
       hI₃.frame.trans (hF₄.mono ?_)⟩
     · rw [hM₄, ← hnm, ← hsum, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hlt]
     · intro r hr; simp only [List.mem_cons, List.not_mem_nil, or_false] at hr ⊢; simp [hr]

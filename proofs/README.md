@@ -1105,6 +1105,23 @@ none, do not.
   routine around the call.
   `Rind/X86_64/RsaMont.lean` restates it as `sqr8x_spec`.
 
+- `Rind/X86_64/Powerx5Proof.lean`: `bn_powerx5_correct_of`, that
+  `low::x86_64::mont_exp::bn_powerx5`, rind's structured copy of aws-lc's
+  (`RindIsa/X86_64/Powerx5.lean`), which `mont_exp` runs given BMI1, BMI2,
+  and ADX, run from a state its `Pre` holds of, leaves the `k` words at `rp`
+  with `rp·2^(64k·32) ≡ a^32·b (mod n)`, `b` the table's entry `power`, for
+  a width that is a multiple of eight from eight and below `2^29`, a frame
+  of `40k + 760` bytes, and a stack pointer below `2^63`, keeps what the
+  System V ABI requires, and has a trace of its pointers, width, stack
+  pointer, and the static's address alone, not of `power`. It takes its
+  multiplication `bn_mulx4x_internal` (`RindIsa/X86_64/Mulx4xInternal.lean`)
+  to meet the contract `Mulx4xInternalSpec` states, which no proof covers
+  yet. Its five squares call the proven `bn_sqrx8x_internal` and
+  `bn_postx4x_internal` (`Postx4xProof`, `bn_postx4x_internal_correct`, which
+  subtracts the modulus from the square where it carried, by BMI1's
+  `andn`). `Powerx5Head` proves the prologue, frame, and page walk,
+  `Powerx5Tail` the blocks around the calls, and `Powerx5Square` each square.
+
 - `Rind/X86_64/PolyHashAdProof.lean`: `poly_hash_ad_internal_correct`, that
   rind's copy of aws-lc's AAD hash `poly_hash_ad_internal`, laid out as
   structured code (`RindIsa/X86_64/PolyHashAd.lean`), which each of rind's
