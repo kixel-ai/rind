@@ -1,6 +1,8 @@
-import Rind.Aarch64.VgChaCha20Poly1305
-import Rind.Aarch64.ChaCha20Poly1305Api
-import Rind.Aarch64.CtEqual
+module
+public import Rind.Aarch64.VgChaCha20Poly1305
+public import Rind.Aarch64.ChaCha20Poly1305Api
+public import Rind.Aarch64.CtEqual
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 
 /-!

@@ -1,4 +1,6 @@
-import Rind.Aarch64.MlKemApi
+module
+public import Rind.Aarch64.MlKemApi
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.mlkem rind.spec.s2n
 
 /-!
@@ -216,7 +218,7 @@ theorem encaps_fips (h : Runs) (h3 : RunsSha3) (hvg : NoVgEncaps)
     (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = 32)
     (hfill : getrandom.fill (Std.Array.repeat 32#usize 0#u8).to_slice = ok (r, out)) :
     mid.mlkem.EncapKey.encaps params ek ⦃ res =>
-      match r with
+      match (generalizing := false) r with
       | .Ok _ => ∃ ss c, res = core.result.Result.Ok (ss, c) ∧
           toVec 32 ss.val ss.property = (Encaps_internal .ML_KEM_768 E (toVec 32 out.val hout)).1 ∧
           toVec 1088 c.val c.property = (Encaps_internal .ML_KEM_768 E (toVec 32 out.val hout)).2
@@ -251,7 +253,7 @@ theorem encapsulate_fips (h : Runs) (h3 : RunsSha3) (hvg : NoVgEncaps) (ek : hig
     (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = 32)
     (hfill : getrandom.fill (Std.Array.repeat 32#usize 0#u8).to_slice = ok (r, out)) :
     high.kem.EncapsulationKey.encapsulate alg ek ⦃ res =>
-      match r with
+      match (generalizing := false) r with
       | .Ok _ => ∃ (c : high.kem.Ciphertext alg) (ss : high.kem.SharedSecret alg),
           res = core.result.Result.Ok (c, ss) ∧
           toVec 32 ss.val ss.property = (Encaps_internal .ML_KEM_768 E (toVec 32 out.val hout)).1 ∧
