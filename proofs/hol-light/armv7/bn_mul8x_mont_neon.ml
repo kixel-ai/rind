@@ -1793,3 +1793,652 @@ let NEON_TAIL_8N = prove
      FIRST_X_ASSUM(SUBST_ALL_TAC o SYM o check (fun th -> concl th = `8 * m = k`)) THEN
      ASM_REWRITE_TAC[ADD_CLAUSES] THEN
      AP_TERM_TAC THEN AP_TERM_TAC THEN ARITH_TAC]]]);;
+
+(* ------------------------------------------------------------------------- *)
+(* The k = 8 path, 0x01c to 0x18c: all eight columns stay in q6-q13, one pass  *)
+(* of b's words at a time.                                                     *)
+(* ------------------------------------------------------------------------- *)
+
+(* Both lanes of a column below b. *)
+let neon_lt = new_definition
+ `neon_lt b (q:int128) <=>
+  val(word_subword q (0,64):int64) < b /\ val(word_subword q (64,64):int64) < b`;;
+
+(* One VMLAL.U32 pair: q plus u's low and high halfwords times y, in its
+   two lanes. *)
+let neon_mla = new_definition
+ `neon_mla (q:int128) (u:int32) (y:int32) =
+  (word_join
+   (word_add (word_subword q (64,64):int64)
+     (word_mul (word_zx (word_join (word 0:int16) (word_subword u (16,16):int16):int32))
+               (word_zx y)))
+   (word_add (word_subword q (0,64):int64)
+     (word_mul (word_zx (word_join (word 0:int16) (word_subword u (0,16):int16):int32))
+               (word_zx y))):int128)`;;
+
+(* The incoming carry added to a column's low lane. *)
+let neon_addc = new_definition
+ `neon_addc (q:int128) (c:int64) =
+  (word_join (word_subword q (64,64):int64) (word_add (word_subword q (0,64):int64) c):int128)`;;
+
+(* The quotient word: the column's low word times -1/n mod 2^32. *)
+let neon_m = new_definition
+ `neon_m (q:int128) (w:int32) =
+  word_mul (word_subword (word_add (word_shl (word_subword q (64,64):int64) 16)
+                                   (word_subword q (0,64):int64)) (0,32):int32) w`;;
+
+(* The carry out of a column 2^32 divides: ((l >> 16) + h) >> 16. *)
+let neon_carry = new_definition
+ `neon_carry (q:int128) =
+  word_ushr (word_add (word_ushr (word_subword q (0,64):int64) 16) (word_subword q (64,64))) 16`;;
+
+(* A smashed multiplier's halfwords. *)
+let NEON_HALF = prove
+ (`!u:int32.
+     val(word_join (word 0:int16) (word_subword u (0,16):int16):int32) = val u MOD 2 EXP 16 /\
+     val(word_join (word 0:int16) (word_subword u (16,16):int16):int32) = val u DIV 2 EXP 16`,
+  GEN_TAC THEN
+  REWRITE_TAC[VAL_WORD_JOIN; VAL_WORD_SUBWORD; VAL_WORD_0; DIMINDEX_16; DIMINDEX_32] THEN
+  CONV_TAC NUM_REDUCE_CONV THEN REWRITE_TAC[DIV_1; MULT_CLAUSES; ADD_CLAUSES; MOD_MOD_REFL] THEN
+  MP_TAC(ISPEC `u:int32` VAL_BOUND) THEN REWRITE_TAC[DIMINDEX_32] THEN CONV_TAC NUM_REDUCE_CONV THEN
+  DISCH_TAC THEN
+  SUBGOAL_THEN `val(u:int32) DIV 65536 < 65536` ASSUME_TAC THENL
+   [SIMP_TAC[RDIV_LT_EQ; ARITH_EQ] THEN ASM_ARITH_TAC; ALL_TAC] THEN
+  ASM_SIMP_TAC[MOD_LT; ARITH_RULE `x < 65536 ==> x < 4294967296`] THEN
+  MATCH_MP_TAC MOD_LT THEN MP_TAC(SPECL [`val(u:int32)`; `65536`] MOD_LT_EQ) THEN ARITH_TAC);;
+
+(* One lane of a VMLAL.U32 by a halfword, without overflow. *)
+let NEON_LANE = prove
+ (`!(x:int64) (u:int32) (y:int32) b.
+     val x < b /\ b + 2 EXP 48 <= 2 EXP 64 /\ val u < 2 EXP 16
+     ==> val(word_add x (word_mul (word_zx u) (word_zx y))) = val x + val u * val y /\
+         val x + val u * val y < b + 2 EXP 48`,
+  REPEAT GEN_TAC THEN STRIP_TAC THEN
+  SUBGOAL_THEN `val(u:int32) * val(y:int32) < 2 EXP 48` ASSUME_TAC THENL
+   [SUBGOAL_THEN `val(u:int32) * val(y:int32) < 2 EXP 16 * 2 EXP 32` MP_TAC THENL
+     [MATCH_MP_TAC LT_MULT2 THEN ASM_REWRITE_TAC[] THEN
+      MP_TAC(ISPEC `y:int32` VAL_BOUND) THEN REWRITE_TAC[DIMINDEX_32];
+      REWRITE_TAC[GSYM EXP_ADD] THEN CONV_TAC NUM_REDUCE_CONV];
+    ALL_TAC] THEN
+  REWRITE_TAC[VAL_WORD_ADD; DIMINDEX_64] THEN
+  SUBGOAL_THEN `val(word_mul (word_zx (u:int32)) (word_zx (y:int32)):int64) = val u * val y`
+  SUBST1_TAC THENL
+   [SIMP_TAC[VAL_WORD_MUL; VAL_WORD_ZX; DIMINDEX_32; DIMINDEX_64; ARITH] THEN
+    MATCH_MP_TAC MOD_LT THEN ASM_ARITH_TAC;
+    ALL_TAC] THEN
+  CONJ_TAC THENL [MATCH_MP_TAC MOD_LT; ALL_TAC] THEN ASM_ARITH_TAC);;
+
+let NEON_MLA = prove
+ (`!b q u y. neon_lt b q /\ b + 2 EXP 48 <= 2 EXP 64
+     ==> neon_lt (b + 2 EXP 48) (neon_mla q u y) /\
+         neon_col(neon_mla q u y) = neon_col q + val u * val y`,
+  REWRITE_TAC[neon_lt; neon_col; neon_mla] THEN REPEAT GEN_TAC THEN STRIP_TAC THEN
+  CONV_TAC(TOP_DEPTH_CONV WORD_SIMPLE_SUBWORD_CONV) THEN
+  SUBGOAL_THEN `val(u:int32) MOD 2 EXP 16 < 2 EXP 16 /\ val u DIV 2 EXP 16 < 2 EXP 16`
+  STRIP_ASSUME_TAC THENL
+   [REWRITE_TAC[MOD_LT_EQ; EXP_EQ_0; ARITH_EQ] THEN SIMP_TAC[RDIV_LT_EQ; EXP_EQ_0; ARITH_EQ] THEN
+    MP_TAC(ISPEC `u:int32` VAL_BOUND) THEN REWRITE_TAC[DIMINDEX_32] THEN ARITH_TAC;
+    ALL_TAC] THEN
+  MP_TAC(SPECL [`word_subword (q:int128) (0,64):int64`;
+                `word_join (word 0:int16) (word_subword (u:int32) (0,16):int16):int32`;
+                `y:int32`; `b:num`] NEON_LANE) THEN
+  MP_TAC(SPECL [`word_subword (q:int128) (64,64):int64`;
+                `word_join (word 0:int16) (word_subword (u:int32) (16,16):int16):int32`;
+                `y:int32`; `b:num`] NEON_LANE) THEN
+  ASM_REWRITE_TAC[NEON_HALF] THEN
+  REPEAT(DISCH_THEN(CONJUNCTS_THEN2 SUBST1_TAC ASSUME_TAC)) THEN ASM_REWRITE_TAC[] THEN
+  MP_TAC(SPECL [`val(u:int32)`; `2 EXP 16`] (CONJUNCT2 DIVISION_SIMP)) THEN
+  SPEC_TAC(`val(u:int32) DIV 2 EXP 16`,`hh:num`) THEN
+  SPEC_TAC(`val(u:int32) MOD 2 EXP 16`,`ll:num`) THEN
+  SPEC_TAC(`val(u:int32)`,`uu:num`) THEN REPEAT GEN_TAC THEN
+  DISCH_THEN(SUBST1_TAC o SYM) THEN CONV_TAC NUM_RING);;
+
+let NEON_ADDC = prove
+ (`!b q c. neon_lt b q /\ b + 2 EXP 48 <= 2 EXP 64 /\ val(c:int64) < 2 EXP 48
+     ==> neon_lt (b + 2 EXP 48) (neon_addc q c) /\
+         neon_col(neon_addc q c) = neon_col q + val c`,
+  REWRITE_TAC[neon_lt; neon_col; neon_addc] THEN REPEAT GEN_TAC THEN STRIP_TAC THEN
+  CONV_TAC(TOP_DEPTH_CONV WORD_SIMPLE_SUBWORD_CONV) THEN
+  SUBGOAL_THEN `val(word_add (word_subword (q:int128) (0,64):int64) c) =
+                val(word_subword q (0,64):int64) + val c` SUBST1_TAC THENL
+   [REWRITE_TAC[VAL_WORD_ADD; DIMINDEX_64] THEN MATCH_MP_TAC MOD_LT THEN ASM_ARITH_TAC;
+    ASM_ARITH_TAC]);;
+
+(* The carry is exact: 2^32 divides the column. *)
+let NEON_CARRY = prove
+ (`!q. neon_lt (2 EXP 63) q /\ 2 EXP 32 divides neon_col q
+       ==> val(neon_carry q) = neon_col q DIV 2 EXP 32`,
+  REWRITE_TAC[neon_lt; neon_col; neon_carry] THEN GEN_TAC THEN
+  SPEC_TAC(`word_subword (q:int128) (64,64):int64`,`h:int64`) THEN
+  SPEC_TAC(`word_subword (q:int128) (0,64):int64`,`l:int64`) THEN
+  REPEAT GEN_TAC THEN REWRITE_TAC[divides] THEN
+  DISCH_THEN(CONJUNCTS_THEN2 STRIP_ASSUME_TAC (X_CHOOSE_TAC `d:num`)) THEN
+  REWRITE_TAC[VAL_WORD_USHR] THEN
+  SUBGOAL_THEN `val(word_add (word_ushr l 16) h:int64) = val l DIV 2 EXP 16 + val h`
+  SUBST1_TAC THENL
+   [REWRITE_TAC[VAL_WORD_ADD; VAL_WORD_USHR; DIMINDEX_64] THEN MATCH_MP_TAC MOD_LT THEN
+    MP_TAC(SPECL [`val(l:int64)`; `2 EXP 16`] DIV_LE) THEN ASM_ARITH_TAC;
+    ALL_TAC] THEN
+  SUBGOAL_THEN `val(h:int64) <= 2 EXP 16 * d` ASSUME_TAC THENL [ASM_ARITH_TAC; ALL_TAC] THEN
+  SUBGOAL_THEN `val(l:int64) = 2 EXP 16 * (2 EXP 16 * d - val(h:int64))` SUBST1_TAC THENL
+   [ASM_ARITH_TAC; ALL_TAC] THEN
+  SIMP_TAC[DIV_MULT; EXP_EQ_0; ARITH_EQ] THEN ASM_SIMP_TAC[SUB_ADD] THEN
+  REWRITE_TAC[LEFT_SUB_DISTRIB; MULT_ASSOC; GSYM EXP_ADD; ARITH_RULE `16 + 16 = 32`] THEN
+  SUBGOAL_THEN `2 EXP 16 * val(h:int64) <= 2 EXP 32 * d` ASSUME_TAC THENL
+   [REWRITE_TAC[ARITH_RULE `2 EXP 32 = 2 EXP 16 * 2 EXP 16`; GSYM MULT_ASSOC] THEN
+    ASM_REWRITE_TAC[LE_MULT_LCANCEL];
+    ALL_TAC] THEN
+  ASM_SIMP_TAC[SUB_ADD] THEN
+  SIMP_TAC[DIV_MULT; EXP_EQ_0; ARITH_EQ]);;
+
+let NEON_MOD64_32 = prove
+ (`!x a b. x MOD 2 EXP 64 MOD 2 EXP 32 = x MOD 2 EXP 32 /\
+           (a MOD 2 EXP 64 + b) MOD 2 EXP 32 = (a + b) MOD 2 EXP 32`,
+  SUBGOAL_THEN `!x. x MOD 2 EXP 64 MOD 2 EXP 32 = x MOD 2 EXP 32` ASSUME_TAC THENL
+   [REWRITE_TAC[ARITH_RULE `2 EXP 64 = 2 EXP 32 * 2 EXP 32`; MOD_MOD]; ALL_TAC] THEN
+  ASM_REWRITE_TAC[] THEN REPEAT GEN_TAC THEN
+  ONCE_REWRITE_TAC[GSYM MOD_ADD_MOD] THEN ASM_REWRITE_TAC[]);;
+
+(* The quotient word cancels the column's low word. *)
+let NEON_M = prove
+ (`!q w n y. (n * val(w:int32) + 1 == 0) (mod (2 EXP 32)) /\ val(y:int32) = n MOD 2 EXP 32
+     ==> 2 EXP 32 divides neon_col q + val(neon_m q w) * val y`,
+  REWRITE_TAC[neon_col; neon_m] THEN REPEAT GEN_TAC THEN STRIP_TAC THEN
+  SPEC_TAC(`word_subword (q:int128) (64,64):int64`,`h:int64`) THEN
+  SPEC_TAC(`word_subword (q:int128) (0,64):int64`,`l:int64`) THEN REPEAT GEN_TAC THEN
+  MP_TAC(SPECL [`n:num`; `w:int32`;
+    `word_subword (word_add (word_shl (h:int64) 16) l) (0,32):int32`] NOHW_CANCEL) THEN
+  ANTS_TAC THENL [ASM_REWRITE_TAC[]; ALL_TAC] THEN
+  SUBGOAL_THEN `val(word n:int32) = val(y:int32)` SUBST1_TAC THENL
+   [ASM_REWRITE_TAC[VAL_WORD; DIMINDEX_32]; ALL_TAC] THEN
+  SUBGOAL_THEN `val(word_subword (word_add (word_shl (h:int64) 16) l) (0,32):int32) =
+                (val l + 2 EXP 16 * val h) MOD 2 EXP 32` SUBST1_TAC THENL
+   [REWRITE_TAC[VAL_WORD_SUBWORD; VAL_WORD_ADD; VAL_WORD_SHL; DIMINDEX_32; DIMINDEX_64] THEN
+    REWRITE_TAC[EXP; DIV_1; ARITH_RULE `MIN 32 32 = 32`] THEN
+    REWRITE_TAC[NEON_MOD64_32] THEN AP_THM_TAC THEN AP_TERM_TAC THEN ARITH_TAC;
+    ALL_TAC] THEN
+  CONV_TAC MOD_DOWN_CONV THEN REWRITE_TAC[DIVIDES_MOD] THEN
+  MATCH_MP_TAC EQ_IMP THEN AP_THM_TAC THEN AP_TERM_TAC THEN AP_THM_TAC THEN AP_TERM_TAC THEN
+  CONV_TAC NUM_RING);;
+
+(* A Q register's four words. *)
+let NEON_VAL128_WORDS = prove
+ (`!q:int128.
+     val q = val(word_subword q (0,32):int32) + 2 EXP 32 * val(word_subword q (32,32):int32) +
+             2 EXP 64 * val(word_subword q (64,32):int32) +
+             2 EXP 96 * val(word_subword q (96,32):int32)`,
+  GEN_TAC THEN
+  SUBGOAL_THEN `!j. val(word_subword (q:int128) (32 * j,32):int32) =
+                    val(word(val q DIV 2 EXP (32 * j)):int32)` MP_TAC THENL
+   [REWRITE_TAC[VAL_WORD_SUBWORD; VAL_WORD; DIMINDEX_32; ARITH_RULE `MIN 32 32 = 32`];
+    ALL_TAC] THEN
+  DISCH_THEN(fun th -> MP_TAC(map (fun j -> CONV_RULE(DEPTH_CONV NUM_MULT_CONV)
+    (SPEC (mk_small_numeral j) th)) (0--3) |> end_itlist CONJ)) THEN
+  REWRITE_TAC[MULT_CLAUSES] THEN STRIP_TAC THEN ASM_REWRITE_TAC[] THEN
+  MP_TAC(GEN `j:num` (SPECL [`val(q:int128)`; `j:num`] NOHW_MOD_STEP)) THEN DISCH_TAC THEN
+  MAP_EVERY (fun j -> FIRST_ASSUM(MP_TAC o
+      CONV_RULE(DEPTH_CONV(NUM_ADD_CONV ORELSEC NUM_MULT_CONV)) o
+      SPEC (mk_small_numeral j))) (0--3) THEN
+  REWRITE_TAC[EXP; MOD_1; MULT_CLAUSES; ADD_CLAUSES] THEN
+  SUBGOAL_THEN `val(q:int128) MOD 2 EXP 128 = val q` SUBST1_TAC THENL
+   [MATCH_MP_TAC MOD_LT THEN REWRITE_TAC[GSYM DIMINDEX_128; VAL_BOUND]; ALL_TAC] THEN
+  REWRITE_TAC[GSYM EXP] THEN ARITH_TAC);;
+
+let NEON_LT_MONO = prove
+ (`!b b' q. neon_lt b q /\ b <= b' ==> neon_lt b' q`,
+  REWRITE_TAC[neon_lt] THEN ARITH_TAC);;
+
+let NEON_WORD0 = prove
+ (`!q:int128 n. val q + 2 EXP 128 * n = m ==> val(word_subword q (0,32):int32) = m MOD 2 EXP 32`,
+  REPEAT GEN_TAC THEN DISCH_THEN(SUBST1_TAC o SYM) THEN
+  GEN_REWRITE_TAC (RAND_CONV o LAND_CONV o LAND_CONV) [NEON_VAL128_WORDS] THEN
+  REWRITE_TAC[ARITH_RULE
+   `(a + 2 EXP 32 * b + 2 EXP 64 * c + 2 EXP 96 * d) + 2 EXP 128 * e =
+    (b + 2 EXP 32 * c + 2 EXP 64 * d + 2 EXP 96 * e) * 2 EXP 32 + a`] THEN
+  REWRITE_TAC[MOD_MULT_ADD] THEN CONV_TAC SYM_CONV THEN MATCH_MP_TAC MOD_LT THEN
+  REWRITE_TAC[GSYM DIMINDEX_32; VAL_BOUND]);;
+
+(* The terms of one k = 8 iteration: a's and n's words as the lanes of
+   qa0, qa1, qn0 and qn1, the old columns q0-q7, the carry c and b's word b. *)
+let neon_k8_aw j = if j < 4 then
+    subst [mk_small_numeral(32 * j),`p:num`] `word_subword (qa0:int128) (p,32):int32`
+  else subst [mk_small_numeral(32 * (j - 4)),`p:num`] `word_subword (qa1:int128) (p,32):int32`;;
+let neon_k8_nw j = if j < 4 then
+    subst [mk_small_numeral(32 * j),`p:num`] `word_subword (qn0:int128) (p,32):int32`
+  else subst [mk_small_numeral(32 * (j - 4)),`p:num`] `word_subword (qn1:int128) (p,32):int32`;;
+let neon_k8_q j = mk_var("q" ^ string_of_int j, `:int128`);;
+let neon_k8_x0 = subst [neon_k8_aw 0,`a0:int32`]
+  `neon_mla (neon_addc (q0:int128) (c:int64)) (b:int32) a0`;;
+let neon_k8_m = subst [neon_k8_x0,`x:int128`] `neon_m x (w:int32)`;;
+let neon_k8_col j =
+  if j = 0 then subst [neon_k8_x0,`x:int128`; neon_k8_m,`m:int32`; neon_k8_nw 0,`y:int32`]
+                  `neon_mla x m y`
+  else subst [neon_k8_q j,`q:int128`; neon_k8_aw j,`a:int32`; neon_k8_m,`m:int32`;
+              neon_k8_nw j,`y:int32`] `neon_mla (neon_mla q (b:int32) a) m y`;;
+let neon_k8_sum f = end_itlist (fun x y -> mk_binop `(+):num->num->num` x y)
+  (map (fun j -> let t = f j in if j = 0 then t else
+     mk_binop `( * ):num->num->num` (mk_binop `EXP` `2` (mk_small_numeral(32 * j))) t) (0--7));;
+
+let NEON_K8_ITER_GOAL =
+  let lts = list_mk_conj(map (fun j -> mk_comb(`neon_lt B`, neon_k8_q j)) (0--7)) in
+  let lts' = list_mk_conj(map (fun j -> mk_comb(`neon_lt (B + 2 EXP 50)`, neon_k8_col j)) (1--7)) in
+  let newsum = mk_binop `(+):num->num->num`
+     (subst [neon_k8_col 0,`x:int128`] `val(neon_carry x)`)
+     (end_itlist (fun x y -> mk_binop `(+):num->num->num` x y)
+       (map (fun j -> let t = mk_comb(`neon_col`, neon_k8_col (j + 1)) in if j = 0 then t else
+          mk_binop `( * ):num->num->num` (mk_binop `EXP` `2` (mk_small_numeral(32 * j))) t)
+        (0--6))) in
+  let oldsum = neon_k8_sum (fun j -> mk_comb(`neon_col`, neon_k8_q j)) in
+  list_mk_forall([`B:num`; `c:int64`] @ map neon_k8_q (0--7) @
+                 [`b:int32`; `qa0:int128`; `qa1:int128`; `qn0:int128`; `qn1:int128`; `w:int32`; `n:num`],
+   mk_imp(list_mk_conj [lts; `val(c:int64) < 2 EXP 48`; `B + 2 EXP 50 <= 2 EXP 63`;
+                        `(n * val(w:int32) + 1 == 0) (mod (2 EXP 32))`;
+                        `val(qn0:int128) + 2 EXP 128 * val(qn1:int128) = n`],
+          mk_conj(lts', mk_eq(mk_binop `( * ):num->num->num` `2 EXP 32` newsum,
+            list_mk_binop `(+):num->num->num`
+             [`val(c:int64)`; oldsum;
+              `val(b:int32) * (val(qa0:int128) + 2 EXP 128 * val(qa1:int128))`;
+              subst [neon_k8_m,`m:int32`] `val(m:int32) * n`]))));;
+
+(* One iteration's arithmetic: the new carry and columns 1-7, shifted down a
+   word, hold the old ones plus b a and m n, over 2^32. *)
+let NEON_K8_ITER = prove
+ (NEON_K8_ITER_GOAL,
+  REPEAT GEN_TAC THEN STRIP_TAC THEN
+  SUBGOAL_THEN `val(word_subword (qn0:int128) (0,32):int32) = n MOD 2 EXP 32` ASSUME_TAC THENL
+   [MATCH_MP_TAC NEON_WORD0 THEN EXISTS_TAC `val(qn1:int128)` THEN ASM_REWRITE_TAC[];
+    ALL_TAC] THEN
+  MP_TAC(SPECL [`B:num`; `q0:int128`; `c:int64`] NEON_ADDC) THEN
+  ANTS_TAC THENL [ASM_REWRITE_TAC[] THEN ASM_ARITH_TAC; STRIP_TAC] THEN
+  MP_TAC(SPECL [`B + 2 EXP 48`; `neon_addc q0 c`; `b:int32`; neon_k8_aw 0] NEON_MLA) THEN
+  ANTS_TAC THENL [ASM_REWRITE_TAC[] THEN ASM_ARITH_TAC; STRIP_TAC] THEN
+  ABBREV_TAC (mk_eq(`x0:int128`, neon_k8_x0)) THEN
+  ABBREV_TAC `m = neon_m x0 w` THEN
+  MP_TAC(SPECL [`(B + 2 EXP 48) + 2 EXP 48`; `x0:int128`; `m:int32`; neon_k8_nw 0] NEON_MLA) THEN
+  ANTS_TAC THENL [ASM_REWRITE_TAC[] THEN ASM_ARITH_TAC; STRIP_TAC] THEN
+  MP_TAC(SPECL [`x0:int128`; `w:int32`; `n:num`; neon_k8_nw 0] NEON_M) THEN
+  ASM_REWRITE_TAC[] THEN DISCH_TAC THEN
+  MP_TAC(SPEC (subst [neon_k8_nw 0,`y:int32`] `neon_mla x0 m y`) NEON_CARRY) THEN
+  ANTS_TAC THENL
+   [ASM_REWRITE_TAC[] THEN MATCH_MP_TAC NEON_LT_MONO THEN
+    EXISTS_TAC `((B + 2 EXP 48) + 2 EXP 48) + 2 EXP 48` THEN ASM_REWRITE_TAC[] THEN
+    ASM_ARITH_TAC;
+    DISCH_THEN SUBST1_TAC] THEN
+  MAP_EVERY (fun j ->
+    MP_TAC(SPECL [`B:num`; neon_k8_q j; `b:int32`; neon_k8_aw j] NEON_MLA) THEN
+    ANTS_TAC THENL [ASM_REWRITE_TAC[] THEN ASM_ARITH_TAC; STRIP_TAC] THEN
+    MP_TAC(SPECL [`B + 2 EXP 48`; subst [neon_k8_q j,`q:int128`; neon_k8_aw j,`a:int32`]
+                    `neon_mla q b a`; `m:int32`; neon_k8_nw j] NEON_MLA) THEN
+    ANTS_TAC THENL [ASM_REWRITE_TAC[] THEN ASM_ARITH_TAC; STRIP_TAC]) (1--7) THEN
+  CONJ_TAC THENL
+   [REPEAT CONJ_TAC THEN MATCH_MP_TAC NEON_LT_MONO THEN
+    EXISTS_TAC `(B + 2 EXP 48) + 2 EXP 48` THEN ASM_REWRITE_TAC[] THEN ASM_ARITH_TAC;
+    ALL_TAC] THEN
+  ASM_REWRITE_TAC[] THEN
+  FIRST_X_ASSUM(MP_TAC o check (fun th ->
+    can (term_match [] `2 EXP 32 divides x`) (concl th))) THEN
+  REWRITE_TAC[divides] THEN DISCH_THEN(X_CHOOSE_THEN `d:num` MP_TAC) THEN
+  DISCH_THEN(fun th -> SUBST1_TAC th THEN MP_TAC th) THEN
+  SIMP_TAC[DIV_MULT; EXP_EQ_0; ARITH_EQ] THEN
+  REWRITE_TAC[GSYM(ASSUME `val(word_subword (qn0:int128) (0,32):int32) = n MOD 2 EXP 32`)] THEN
+  UNDISCH_TAC `val(qn0:int128) + 2 EXP 128 * val(qn1:int128) = n` THEN
+  DISCH_THEN(SUBST1_TAC o SYM) THEN
+  MAP_EVERY (fun q -> GEN_REWRITE_TAC (RAND_CONV o DEPTH_CONV) [SPEC q NEON_VAL128_WORDS])
+    [`qa0:int128`; `qa1:int128`; `qn0:int128`; `qn1:int128`] THEN
+  CONV_TAC NUM_RING);;
+
+let NEON_COL_0 = prove
+ (`neon_col(word 0) = 0 /\ !b. 0 < b ==> neon_lt b (word 0)`,
+  REWRITE_TAC[neon_col; neon_lt; WORD_SUBWORD_0; VAL_WORD_0] THEN ARITH_TAC);;
+
+let NEON_CARRY_BOUND = prove
+ (`!q. val(neon_carry q) < 2 EXP 48`,
+  REWRITE_TAC[neon_carry; NEON_USHR16_BOUND]);;
+
+(* The Montgomery invariant's step from word i of b to word i + 1. *)
+let NEON_K8_INV_STEP = prove
+ (`!i b a n q t t' (bw:int32) (m:int32).
+     q < 2 EXP (32 * i) /\ 2 EXP (32 * i) * t = b MOD 2 EXP (32 * i) * a + q * n /\
+     2 EXP 32 * t' = t + val bw * a + val m * n /\ bw = word(b DIV 2 EXP (32 * i))
+     ==> ?q'. q' < 2 EXP (32 * (i + 1)) /\
+              2 EXP (32 * (i + 1)) * t' = b MOD 2 EXP (32 * (i + 1)) * a + q' * n`,
+  REPEAT GEN_TAC THEN STRIP_TAC THEN EXISTS_TAC `q + 2 EXP (32 * i) * val(m:int32)` THEN
+  CONJ_TAC THENL
+   [MP_TAC(ISPEC `m:int32` VAL_BOUND) THEN REWRITE_TAC[DIMINDEX_32] THEN DISCH_TAC THEN
+    SUBGOAL_THEN `2 EXP (32 * i) * val(m:int32) <= 2 EXP (32 * i) * (2 EXP 32 - 1)` MP_TAC THENL
+     [REWRITE_TAC[LE_MULT_LCANCEL] THEN ASM_ARITH_TAC; ALL_TAC] THEN
+    REWRITE_TAC[LEFT_ADD_DISTRIB; MULT_CLAUSES; EXP_ADD; LEFT_SUB_DISTRIB] THEN
+    UNDISCH_TAC `q < 2 EXP (32 * i)` THEN
+    SPEC_TAC(`2 EXP (32 * i)`,`e:num`) THEN REPEAT STRIP_TAC THEN
+    SUBGOAL_THEN `e <= e * 2 EXP 32` MP_TAC THENL
+     [REWRITE_TAC[ARITH_RULE `e <= e * x <=> e * 1 <= e * x`; LE_MULT_LCANCEL] THEN ARITH_TAC;
+      ASM_ARITH_TAC];
+    ALL_TAC] THEN
+  REWRITE_TAC[NOHW_MOD_STEP; LEFT_ADD_DISTRIB; MULT_CLAUSES; EXP_ADD] THEN
+  FIRST_X_ASSUM(SUBST1_TAC o SYM) THEN
+  UNDISCH_TAC `2 EXP 32 * t' = t + val(bw:int32) * a + val(m:int32) * n` THEN
+  UNDISCH_TAC `2 EXP (32 * i) * t = b MOD 2 EXP (32 * i) * a + q * n` THEN
+  CONV_TAC NUM_RING);;
+
+(* After i words of b: R2 points at word i, R9 counts the rest, q0-q3 hold a
+   and n, d30's low word -1/n mod 2^32, each column's lanes are below
+   2^50 (i + 1), and the carry and columns hold t with
+   2^(32i) t = (b mod 2^(32i)) a + q n for some q below 2^(32i). *)
+let neon_k8_inv = new_definition
+ `neon_k8_inv (bp:int32) (b:num) (qa0:int128) (qa1:int128) (qn0:int128) (qn1:int128)
+              (w:int32) (a:num) (n:num) (i:num) s <=>
+    read R2 s = word_add bp (word(4 * i)) /\ read R9 s = word(8 - i) /\
+    read Q0 s = qa0 /\ read Q1 s = qa1 /\ read Q2 s = qn0 /\ read Q3 s = qn1 /\
+    word_subword (read Q15 s) (0,32) = w /\
+    read (memory :> bytes(bp,4 * 8)) s = b /\
+    val(word_subword (read Q5 s) (0,64):int64) < 2 EXP 48 /\
+    neon_lt (2 EXP 50 * (i + 1)) (read Q6 s) /\ neon_lt (2 EXP 50 * (i + 1)) (read Q7 s) /\
+    neon_lt (2 EXP 50 * (i + 1)) (read Q8 s) /\ neon_lt (2 EXP 50 * (i + 1)) (read Q9 s) /\
+    neon_lt (2 EXP 50 * (i + 1)) (read Q10 s) /\ neon_lt (2 EXP 50 * (i + 1)) (read Q11 s) /\
+    neon_lt (2 EXP 50 * (i + 1)) (read Q12 s) /\ neon_lt (2 EXP 50 * (i + 1)) (read Q13 s) /\
+    ?q. q < 2 EXP (32 * i) /\
+        2 EXP (32 * i) *
+        (val(word_subword (read Q5 s) (0,64):int64) +
+         neon_col(read Q6 s) + 2 EXP 32 * neon_col(read Q7 s) +
+         2 EXP 64 * neon_col(read Q8 s) + 2 EXP 96 * neon_col(read Q9 s) +
+         2 EXP 128 * neon_col(read Q10 s) + 2 EXP 160 * neon_col(read Q11 s) +
+         2 EXP 192 * neon_col(read Q12 s) + 2 EXP 224 * neon_col(read Q13 s)) =
+        b MOD 2 EXP (32 * i) * a + q * n`;;
+
+let NEON_K8_BODY_GOAL = `!bp b qa0 qa1 qn0 qn1 w a n i pc.
+   1 <= i /\ i < 8 /\ aligned 4 bp /\
+   val qa0 + 2 EXP 128 * val qa1 = a /\ val qn0 + 2 EXP 128 * val qn1 = n /\
+   (n * val w + 1 == 0) (mod (2 EXP 32))
+   ==> ensures aarch32
+    (\s. aligned_bytes_loaded s (word pc) bn_mul8x_mont_neon_mc /\
+         read PC s = word(pc + 0x0d0) /\ neon_k8_inv bp b qa0 qa1 qn0 qn1 w a n i s)
+    (\s. aligned_bytes_loaded s (word pc) bn_mul8x_mont_neon_mc /\
+         read PC s = word(if i + 1 < 8 then pc + 0x0d0 else pc + 0x16c) /\
+         neon_k8_inv bp b qa0 qa1 qn0 qn1 w a n (i + 1) s)
+    (MAYCHANGE [PC; R2; R9] ,, MAYCHANGE [NF; ZF; CF; VF] ,,
+     MAYCHANGE [Q4; Q5; Q6; Q7; Q8; Q9; Q10; Q11; Q12; Q13; Q14] ,, MAYCHANGE [events])`;;
+
+(* The stepper's terms for the iteration's results, as the k = 8 iteration's
+   terms. *)
+let neon_k8_inst t = subst [`word_subword (qc:int128) (0,64):int64`,`c:int64`; `bw:int32`,`b:int32`] t;;
+let NEON_K8_NEAT_TAC : tactic =
+  ASM_REWRITE_TAC[neon_mla; neon_m; neon_addc; neon_carry] THEN
+  CONV_TAC(TOP_DEPTH_CONV WORD_SIMPLE_SUBWORD_CONV) THEN REWRITE_TAC[];;
+let neon_k8_neat s =
+  let st = mk_var(s,`:aarch32state`) in
+  let qr j = mk_comb(mk_comb(`read:(aarch32state,int128)component->aarch32state->int128`,
+                       mk_const("Q" ^ string_of_int j,[])), st) in
+  (subst [qr 5,`x:int128`; neon_k8_inst (neon_k8_col 0),`y:int128`]
+     `word_subword (x:int128) (0,64):int64 = neon_carry y`) ::
+  map (fun j -> mk_eq(qr (5 + j), neon_k8_inst (neon_k8_col j))) (1--7) @
+  [mk_eq(qr 13, `word 0:int128`)];;
+
+let neon_k8_t = `val(word_subword (qc:int128) (0,64):int64) +
+         neon_col q0 + 2 EXP 32 * neon_col q1 +
+         2 EXP 64 * neon_col q2 + 2 EXP 96 * neon_col q3 +
+         2 EXP 128 * neon_col q4 + 2 EXP 160 * neon_col q5 +
+         2 EXP 192 * neon_col q6 + 2 EXP 224 * neon_col q7`;;
+
+(* One word of b, 0x0d0 back to 0x0d0, or on to 0x16c after the last. *)
+let NEON_K8_BODY = prove
+ (NEON_K8_BODY_GOAL,
+  REWRITE_TAC[neon_k8_inv] THEN REPEAT GEN_TAC THEN STRIP_TAC THEN
+  SUBGOAL_THEN `aligned 4 (word_add bp (word(4 * i)):int32)` ASSUME_TAC THENL
+   [MATCH_MP_TAC NEON_ALIGNED_ADD THEN ASM_REWRITE_TAC[] THEN NEON_DIVIDES_TAC; ALL_TAC] THEN
+  GHOST_INTRO_TAC `qz4:int128` `read Q4` THEN GHOST_INTRO_TAC `qz14:int128` `read Q14` THEN
+  GHOST_INTRO_TAC `qz15:int128` `read Q15` THEN GHOST_INTRO_TAC `qc:int128` `read Q5` THEN
+  MAP_EVERY (fun (r,v) -> GHOST_INTRO_TAC v r)
+   (zip [`read Q6`; `read Q7`; `read Q8`; `read Q9`; `read Q10`; `read Q11`; `read Q12`;
+         `read Q13`] (map neon_k8_q (0--7))) THEN
+  ABBREV_TAC `bw:int32 = word(b DIV 2 EXP (32 * i))` THEN
+  ENSURES_INIT_TAC "s0" THEN
+  MP_TAC(SPECL [`bp:int32`; `8`; `i:num`; `s0:aarch32state`; `b:num`] MONT32_LOAD) THEN
+  ASM_REWRITE_TAC[] THEN DISCH_TAC THEN
+  MAP_EVERY (fun n -> AARCH32_STEPS_TAC BN_MUL8X_MONT_NEON_EXEC [n] THEN
+     RULE_ASSUM_TAC(CONV_RULE(TOP_DEPTH_CONV WORD_SIMPLE_SUBWORD_CONV))) (1--39) THEN
+  ENSURES_FINAL_STATE_TAC THEN
+  MAP_EVERY (fun t -> SUBGOAL_THEN t SUBST1_TAC THENL [NEON_K8_NEAT_TAC; ALL_TAC])
+    (neon_k8_neat "s39") THEN
+  MP_TAC(SPECL ([`2 EXP 50 * (i + 1)`; `word_subword (qc:int128) (0,64):int64`] @
+     map neon_k8_q (0--7) @
+     [`bw:int32`; `qa0:int128`; `qa1:int128`; `qn0:int128`; `qn1:int128`; `w:int32`; `n:num`])
+     NEON_K8_ITER) THEN
+  ANTS_TAC THENL [ASM_REWRITE_TAC[] THEN ASM_ARITH_TAC; STRIP_TAC] THEN
+  FIRST_X_ASSUM(X_CHOOSE_THEN `q:num` STRIP_ASSUME_TAC o check (is_exists o concl)) THEN
+  ASM_REWRITE_TAC[NEON_CARRY_BOUND; NEON_COL_0; MULT_CLAUSES; ADD_CLAUSES] THEN
+  REWRITE_TAC[ARITH_RULE `2 EXP 50 * ((i + 1) + 1) = 2 EXP 50 * (i + 1) + 2 EXP 50`] THEN
+  ASM_SIMP_TAC[NEON_COL_0; ARITH_RULE `0 < x + 2 EXP 50`] THEN
+  SUBGOAL_THEN `word_sub (word (8 - i)) (word 1):int32 = word(8 - (i + 1))` SUBST1_TAC THENL
+   [ASM_SIMP_TAC[WORD_SUB_WORD_LE; ARITH_RULE `i < 8 ==> 1 <= 8 - i`] THEN
+    AP_TERM_TAC THEN ARITH_TAC;
+    ALL_TAC] THEN
+  REWRITE_TAC[VAL_WORD; DIMINDEX_32] THEN
+  ASM_SIMP_TAC[MOD_LT; ARITH_RULE `8 - (i + 1) < 2 EXP 32`;
+               ARITH_RULE `i < 8 ==> (8 - (i + 1) = 0 <=> ~(i + 1 < 8))`] THEN
+  CONJ_TAC THENL [COND_CASES_TAC THEN REWRITE_TAC[]; ALL_TAC] THEN
+  CONJ_TAC THENL
+   [REWRITE_TAC[NOHW_WORD_ADD_ASSOC] THEN AP_TERM_TAC THEN AP_TERM_TAC THEN ARITH_TAC;
+    ALL_TAC] THEN
+  MATCH_MP_TAC NEON_K8_INV_STEP THEN
+  MAP_EVERY EXISTS_TAC [`q:num`; neon_k8_t; `bw:int32`; neon_k8_inst neon_k8_m] THEN
+  ASM_REWRITE_TAC[] THEN ARITH_TAC);;
+
+(* The 64-bit halves of a Q register, joined. *)
+let NEON_JOIN_HALVES = prove
+ (`!q:int128. word_join (word_subword q (64,64):int64) (word_subword q (0,64):int64) = q`,
+  CONV_TAC WORD_BLAST);;
+
+(* The first pass's terms: the k = 8 iteration's with zero columns and carry. *)
+let neon_k8_inst0 t = subst ([`word 0:int64`,`c:int64`; `bw:int32`,`b:int32`] @
+  map (fun j -> `word 0:int128`, neon_k8_q j) (0--7)) t;;
+let neon_k8_neat0 s =
+  let st = mk_var(s,`:aarch32state`) in
+  let qr j = mk_comb(mk_comb(`read:(aarch32state,int128)component->aarch32state->int128`,
+                       mk_const("Q" ^ string_of_int j,[])), st) in
+  (subst [qr 5,`x:int128`; neon_k8_inst0 (neon_k8_col 0),`y:int128`]
+     `word_subword (x:int128) (0,64):int64 = neon_carry y`) ::
+  map (fun j -> mk_eq(qr (5 + j), neon_k8_inst0 (neon_k8_col j))) (1--7);;
+
+(* The frame's base: 128 bytes below SP, rounded down to 64. *)
+let neon_k8_tp = `word_and (word_sub sp (word 128)) (word 4294967232):int32`;;
+
+(* The first pass, 0x01c to 0x0d0: loads a, n, n0 and b's first word, carves
+   out the frame, and multiplies by b's first word into zero columns. *)
+let NEON_K8_FIRST = prove
+ (`!ap bp np n0p sp b qa0 qa1 qn0 qn1 w a n pc.
+   aligned 4 ap /\ aligned 4 bp /\ aligned 4 np /\ aligned 4 n0p /\
+   aarch32_nowrap ap 32 /\ aarch32_nowrap np 32 /\
+   val qa0 + 2 EXP 128 * val qa1 = a /\ val qn0 + 2 EXP 128 * val qn1 = n /\
+   (n * val w + 1 == 0) (mod (2 EXP 32))
+   ==> ensures aarch32
+    (\s. aligned_bytes_loaded s (word pc) bn_mul8x_mont_neon_mc /\
+         read PC s = word(pc + 0x01c) /\
+         read R1 s = ap /\ read R2 s = bp /\ read R3 s = np /\ read R4 s = n0p /\
+         read R5 s = word 8 /\ read SP s = sp /\
+         read (memory :> bytes128 ap) s = qa0 /\
+         read (memory :> bytes128 (word_add ap (word 16))) s = qa1 /\
+         read (memory :> bytes128 np) s = qn0 /\
+         read (memory :> bytes128 (word_add np (word 16))) s = qn1 /\
+         read (memory :> bytes32 n0p) s = w /\ read (memory :> bytes(bp,4 * 8)) s = b)
+    (\s. aligned_bytes_loaded s (word pc) bn_mul8x_mont_neon_mc /\
+         read PC s = word(pc + 0x0d0) /\
+         read R1 s = word_add ap (word 32) /\ read R3 s = word_add np (word 32) /\
+         read R5 s = word 8 /\
+         read SP s = word_and (word_sub sp (word 128)) (word 4294967232) /\
+         neon_k8_inv bp b qa0 qa1 qn0 qn1 w a n 1 s)
+    (MAYCHANGE [PC; R1; R2; R3; R7; R9; SP] ,,
+     MAYCHANGE [Q0; Q1; Q2; Q3; Q4; Q5; Q6; Q7; Q8; Q9; Q10; Q11; Q12; Q13; Q14; Q15] ,,
+     MAYCHANGE [events])`,
+  REWRITE_TAC[neon_k8_inv] THEN REPEAT GEN_TAC THEN STRIP_TAC THEN
+  GHOST_INTRO_TAC `qz4:int128` `read Q4` THEN GHOST_INTRO_TAC `qz14:int128` `read Q14` THEN
+  GHOST_INTRO_TAC `qz15:int128` `read Q15` THEN
+  ABBREV_TAC `bw:int32 = word b` THEN
+  ENSURES_INIT_TAC "s0" THEN
+  SUBGOAL_THEN `read (memory :> bytes32 bp) s0 = bw` ASSUME_TAC THENL
+   [MP_TAC(SPECL [`bp:int32`; `8`; `0`; `s0:aarch32state`; `b:num`] MONT32_LOAD) THEN
+    ASM_REWRITE_TAC[MULT_CLAUSES; WORD_ADD_0; EXP; DIV_1; ARITH_RULE `0 < 8`];
+    ALL_TAC] THEN
+  REPEAT(FIRST_X_ASSUM(STRIP_ASSUME_TAC o CONV_RULE(DEPTH_CONV NUM_ADD_CONV) o
+    REWRITE_RULE[NOHW_WORD_ADD_ASSOC] o MATCH_MP READ_BYTES128_HALVES o check (fun th ->
+    can (term_match [] `read (memory :> bytes128 a) s = x`) (concl th)))) THEN
+  MAP_EVERY (fun n -> AARCH32_STEPS_TAC BN_MUL8X_MONT_NEON_EXEC [n] THEN
+     RULE_ASSUM_TAC(REWRITE_RULE[NEON_JOIN_HALVES] o
+                    CONV_RULE(TOP_DEPTH_CONV WORD_SIMPLE_SUBWORD_CONV))) (1--44) THEN
+  ENSURES_FINAL_STATE_TAC THEN
+  MAP_EVERY (fun t -> SUBGOAL_THEN t SUBST1_TAC THENL
+     [ASM_REWRITE_TAC[neon_mla; neon_m; neon_addc; neon_carry] THEN
+      CONV_TAC(TOP_DEPTH_CONV WORD_SIMPLE_SUBWORD_CONV) THEN
+      REWRITE_TAC[WORD_SUBWORD_0; WORD_ADD_0]; ALL_TAC])
+    (neon_k8_neat0 "s44") THEN
+  MP_TAC(SPECL ([`2 EXP 50`; `word 0:int64`] @ map (K `word 0:int128`) (0--7) @
+     [`bw:int32`; `qa0:int128`; `qa1:int128`; `qn0:int128`; `qn1:int128`; `w:int32`; `n:num`])
+     NEON_K8_ITER) THEN
+  ASM_SIMP_TAC[NEON_COL_0; VAL_WORD_0;
+               ARITH_RULE `0 < 2 EXP 48 /\ 0 < 2 EXP 50 /\ 2 EXP 50 + 2 EXP 50 <= 2 EXP 63`;
+               MULT_CLAUSES; ADD_CLAUSES] THEN STRIP_TAC THEN
+  ASM_REWRITE_TAC[NEON_CARRY_BOUND; NEON_COL_0; MULT_CLAUSES; ADD_CLAUSES;
+                  ARITH_RULE `2 EXP 50 * (1 + 1) = 2 EXP 50 + 2 EXP 50 /\ 8 - 1 = 7`] THEN
+  CONV_TAC(TOP_DEPTH_CONV WORD_SIMPLE_SUBWORD_CONV) THEN REWRITE_TAC[] THEN
+  SIMP_TAC[NEON_COL_0; ARITH_RULE `0 < 2 EXP 50 + 2 EXP 50`] THEN
+  EXISTS_TAC (mk_comb(`val:int32->num`, neon_k8_inst0 neon_k8_m)) THEN
+  REWRITE_TAC[GSYM DIMINDEX_32; VAL_BOUND] THEN
+  FIRST_X_ASSUM(SUBST1_TAC o SYM o check (fun th -> concl th = `word b:int32 = bw`)) THEN
+  REWRITE_TAC[VAL_WORD; DIMINDEX_32]);;
+
+(* The rest of b's words, 0x0d0 to 0x16c. *)
+let NEON_K8_LOOP = prove
+ (`!bp b qa0 qa1 qn0 qn1 w a n pc.
+   aligned 4 bp /\
+   val qa0 + 2 EXP 128 * val qa1 = a /\ val qn0 + 2 EXP 128 * val qn1 = n /\
+   (n * val w + 1 == 0) (mod (2 EXP 32))
+   ==> ensures aarch32
+    (\s. aligned_bytes_loaded s (word pc) bn_mul8x_mont_neon_mc /\
+         read PC s = word(pc + 0x0d0) /\ neon_k8_inv bp b qa0 qa1 qn0 qn1 w a n 1 s)
+    (\s. aligned_bytes_loaded s (word pc) bn_mul8x_mont_neon_mc /\
+         read PC s = word(pc + 0x16c) /\ neon_k8_inv bp b qa0 qa1 qn0 qn1 w a n 8 s)
+    (MAYCHANGE [PC; R2; R9] ,, MAYCHANGE [NF; ZF; CF; VF] ,,
+     MAYCHANGE [Q4; Q5; Q6; Q7; Q8; Q9; Q10; Q11; Q12; Q13; Q14] ,, MAYCHANGE [events])`,
+  REPEAT STRIP_TAC THEN
+  ENSURES_WHILE_AUP2_TAC `1` `8` `pc + 0x0d0` `pc + 0x16c`
+   `\i (s:aarch32state). neon_k8_inv bp b qa0 qa1 qn0 qn1 w a n i s` THEN
+  REPEAT CONJ_TAC THENL
+   [ARITH_TAC;
+    ENSURES_INIT_TAC "s0" THEN ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[];
+    X_GEN_TAC `i:num` THEN STRIP_TAC THEN
+    MP_TAC(SPECL [`bp:int32`; `b:num`; `qa0:int128`; `qa1:int128`; `qn0:int128`;
+                  `qn1:int128`; `w:int32`; `a:num`; `n:num`; `i:num`; `pc:num`]
+      NEON_K8_BODY) THEN
+    ANTS_TAC THENL [ASM_REWRITE_TAC[] THEN ASM_ARITH_TAC; ALL_TAC] THEN
+    DISCH_THEN(MATCH_MP_TAC o MATCH_MP NOHW_ENSURES_WEAKEN) THEN
+    REPEAT CONJ_TAC THENL [REWRITE_TAC[]; REWRITE_TAC[]; SUBSUMED_MAYCHANGE_TAC];
+    ENSURES_INIT_TAC "s0" THEN ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[]]);;
+
+(* The pure facts of the k = 8 invariant after all eight words, for the
+   ghost columns q0-q7 and carry qc. *)
+let neon_k8_pure = `val(word_subword (qc:int128) (0,64):int64) < 2 EXP 48 /\
+   neon_lt (2 EXP 50 * (8 + 1)) q0 /\ neon_lt (2 EXP 50 * (8 + 1)) q1 /\
+   neon_lt (2 EXP 50 * (8 + 1)) q2 /\ neon_lt (2 EXP 50 * (8 + 1)) q3 /\
+   neon_lt (2 EXP 50 * (8 + 1)) q4 /\ neon_lt (2 EXP 50 * (8 + 1)) q5 /\
+   neon_lt (2 EXP 50 * (8 + 1)) q6 /\ neon_lt (2 EXP 50 * (8 + 1)) q7 /\
+   ?q. q < 2 EXP (32 * 8) /\
+       2 EXP (32 * 8) *
+       (val(word_subword qc (0,64):int64) +
+        neon_col q0 + 2 EXP 32 * neon_col q1 + 2 EXP 64 * neon_col q2 +
+        2 EXP 96 * neon_col q3 + 2 EXP 128 * neon_col q4 + 2 EXP 160 * neon_col q5 +
+        2 EXP 192 * neon_col q6 + 2 EXP 224 * neon_col q7) =
+       b MOD 2 EXP (32 * 8) * a + q * n`;;
+
+(* A column below 2^53 is one the tail can take. *)
+let NEON_COLB_K8 = prove
+ (`!q. neon_lt (2 EXP 50 * (8 + 1)) q ==> neon_colb q`,
+  REWRITE_TAC[neon_lt; neon_colb] THEN ARITH_TAC);;
+
+(* The k = 8 tail, 0x16c to 0x9f8: folds the carry into column 0, then
+   resolves the columns' carries into the frame's low 32 bytes and d10. *)
+let NEON_K8_TAIL = prove
+ (`!tp bp b qa0 qa1 qn0 qn1 w a n pc.
+   aligned 32 tp /\ aarch32_nowrap tp 128 /\ nonoverlapping (tp,128) (word pc,0xab4)
+   ==> ensures aarch32
+    (\s. aligned_bytes_loaded s (word pc) bn_mul8x_mont_neon_mc /\
+         read PC s = word(pc + 0x16c) /\ read SP s = tp /\ read R5 s = word 8 /\
+         neon_k8_inv bp b qa0 qa1 qn0 qn1 w a n 8 s)
+    (\s. aligned_bytes_loaded s (word pc) bn_mul8x_mont_neon_mc /\
+         read PC s = word(pc + 0x9f8) /\ read SP s = tp /\ read R5 s = word 8 /\
+         read R7 s = word_add tp (word 32) /\
+         val(word_subword (read Q5 s) (0,64):int64) < 2 EXP 48 /\
+         ?q. q < 2 EXP (32 * 8) /\
+             2 EXP (32 * 8) *
+             (read (memory :> bytes(tp,32)) s +
+              2 EXP 256 * val(word_subword (read Q5 s) (0,64):int64)) =
+             b MOD 2 EXP (32 * 8) * a + q * n)
+    (MAYCHANGE [PC; R6; R7; R8] ,, MAYCHANGE [NF; ZF; CF; VF] ,,
+     MAYCHANGE [Q5; Q6; Q7; Q8; Q9; Q10; Q11; Q12; Q13] ,, MAYCHANGE [events] ,,
+     MAYCHANGE [memory :> bytes(tp,32)])`,
+  REWRITE_TAC[neon_k8_inv] THEN REPEAT GEN_TAC THEN STRIP_TAC THEN
+  GHOST_INTRO_TAC `qc:int128` `read Q5` THEN
+  MAP_EVERY (fun (r,v) -> GHOST_INTRO_TAC v r)
+   (zip [`read Q6`; `read Q7`; `read Q8`; `read Q9`; `read Q10`; `read Q11`; `read Q12`;
+         `read Q13`] (map neon_k8_q (0--7))) THEN
+  GHOST_INTRO_TAC `z0:int128` `read (memory :> bytes128 (word_add tp (word 96)))` THEN
+  GHOST_INTRO_TAC `z1:int128` `read (memory :> bytes128 (word_add tp (word 112)))` THEN
+  MATCH_MP_TAC NOHW_PURE_PRE THEN EXISTS_TAC neon_k8_pure THEN CONJ_TAC THENL
+   [GEN_TAC THEN BETA_TAC THEN STRIP_TAC THEN ASM_REWRITE_TAC[] THEN
+    EXISTS_TAC `q:num` THEN ASM_REWRITE_TAC[];
+    STRIP_TAC] THEN
+  ABBREV_TAC `l:int64 = word_add (word_subword (q0:int128) (0,64)) (word_subword (qc:int128) (0,64))` THEN
+  ABBREV_TAC `h:int64 = word_add (word_subword (q0:int128) (64,64)) (word_ushr l 16)` THEN
+  ENSURES_SEQUENCE_TAC `pc + 0x940`
+   `\s. read SP s = tp /\ read R5 s = word 8 /\ read R6 s = word_add tp (word 96) /\
+        read R7 s = tp /\ read R8 s = word 8 /\
+        word_subword (read Q6 s) (0,32) =
+          (word_join (word_subword (h:int64) (0,16):int16)
+                     (word_subword (l:int64) (0,16):int16):int32) /\
+        word_subword (read Q5 s) (0,64) = word_ushr h 16 /\
+        read Q7 s = q1 /\ read Q8 s = q2 /\ read Q9 s = q3 /\ read Q10 s = q4 /\
+        read Q11 s = q5 /\ read Q12 s = q6 /\ read Q13 s = q7 /\
+        read (memory :> bytes128 (word_add tp (word 96))) s = z0 /\
+        read (memory :> bytes128 (word_add tp (word 112))) s = z1` THEN
+  CONJ_TAC THENL
+   [ENSURES_INIT_TAC "s0" THEN
+    MAP_EVERY (fun n -> AARCH32_STEPS_TAC BN_MUL8X_MONT_NEON_EXEC [n] THEN
+       RULE_ASSUM_TAC(CONV_RULE(TOP_DEPTH_CONV WORD_SIMPLE_SUBWORD_CONV))) (1--9) THEN
+    ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN
+    CONV_TAC(TOP_DEPTH_CONV WORD_SIMPLE_SUBWORD_CONV) THEN REWRITE_TAC[];
+    ALL_TAC] THEN
+  SUBGOAL_THEN `aligned 32 (word_add tp (word 96):int32)` ASSUME_TAC THENL
+   [MATCH_MP_TAC NEON_ALIGNED_ADD THEN ASM_REWRITE_TAC[] THEN CONV_TAC NUMBER_RULE; ALL_TAC] THEN
+  MP_TAC(SPECL [`word_add tp (word 96):int32`; `tp:int32`; `8`;
+     `word_join (word_subword (h:int64) (0,16):int16) (word_subword (l:int64) (0,16):int16):int32`;
+     `word_ushr (h:int64) 16`; `q1:int128`; `q2:int128`; `q3:int128`; `q4:int128`;
+     `q5:int128`; `q6:int128`; `q7:int128`; `z0:int128`; `z1:int128`; `pc:num`]
+     NEON_TAIL_BLOCK) THEN
+  ANTS_TAC THENL
+   [ASM_SIMP_TAC[NEON_COLB_K8; NEON_USHR16_BOUND; ARITH_RULE `8 <= 8 /\ 8 < 2 EXP 32`] THEN
+    REPEAT CONJ_TAC THEN TRY(ASM_REWRITE_TAC[] THEN NO_TAC) THENL
+     [MP_TAC(ISPECL [`4`; `32`; `tp:int32`] ALIGNED_WORD_WEAKEN) THEN
+      CONV_TAC(ONCE_DEPTH_CONV DIVIDES_CONV) THEN ASM_REWRITE_TAC[];
+      NOHW_NOWRAP_TAC;
+      MP_TAC(SPECL [`tp:int32`; `128`; `0`; `32`] AARCH32_NOWRAP_OFFSET) THEN
+      REWRITE_TAC[WORD_ADD_0] THEN DISCH_THEN MATCH_MP_TAC THEN ASM_REWRITE_TAC[] THEN
+      ARITH_TAC;
+      NONOVERLAPPING_TAC;
+      NONOVERLAPPING_TAC];
+    ALL_TAC] THEN
+  NEON_SUBLEMMA_TAC THENL
+   [REWRITE_TAC[NOHW_WORD_ADD_ASSOC] THEN CONV_TAC(DEPTH_CONV NUM_ADD_CONV) THEN
+    ASM_REWRITE_TAC[];
+    ASM_REWRITE_TAC[ARITH_RULE `~(8 < 8) /\ 8 - 8 = 0`] THEN
+    EXISTS_TAC `q:num` THEN ASM_REWRITE_TAC[] THEN
+    MP_TAC(SPECL [`word_subword (q0:int128) (0,64):int64`; `word_subword (q0:int128) (64,64):int64`;
+                  `word_subword (qc:int128) (0,64):int64`] NEON_COL) THEN
+    ANTS_TAC THENL
+     [ASM_REWRITE_TAC[] THEN
+      FIRST_X_ASSUM(MP_TAC o check (fun th -> concl th = `neon_lt (2 EXP 50 * (8 + 1)) q0`)) THEN
+      REWRITE_TAC[neon_lt] THEN ARITH_TAC;
+      ALL_TAC] THEN
+    ASM_REWRITE_TAC[] THEN
+    FIRST_X_ASSUM(MP_TAC o check (fun th ->
+      can (term_match [] `read (memory :> bytes(a,32)) s + 2 EXP 256 * x = y`) (concl th))) THEN
+    FIRST_X_ASSUM(MP_TAC o check (fun th ->
+      can (term_match [] `2 EXP (32 * 8) * x = y`) (concl th))) THEN
+    REWRITE_TAC[neon_col] THEN ARITH_TAC]);;
