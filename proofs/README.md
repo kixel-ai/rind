@@ -2266,7 +2266,7 @@ axioms. `kpke_encrypt_spec` states the ciphertext from rind's side, and
 `decoded_new_spec` (`Rind/X86_64/MlKemSample.lean`): on both targets,
 `Decoded::new` of an encapsulation key decodes `t̂` and samples the
 transposed matrix as `DecodedHolds` states, so `kpke_encrypt_fips` holds of
-the key's bytes, on the same axioms and s2n-bignum's rejection sampling's,
+the key's bytes, on the same axioms and, with AVX2 or on aarch64, s2n-bignum's rejection sampling's,
 given that FIPS 203's `SampleNTT` finishes on each of the matrix's `k²` inputs
 (`Halts`), which no proof shows for every input. `sample_ntt_spec`
 covers `sample_ntt` for every rank: on x86_64 a rank-4 matrix runs the
@@ -2298,14 +2298,15 @@ models and `Rind/X86_64/FunsExternal.lean`'s hand models of its load and
 stores, then hands back each tail's state, from which `tail_case` fills the
 rest. Without the CPU features it falls back to four at a time, over
 s2n-bignum's AVX2 rejection sampling, whose HOL Light theorem
-`Rind/X86_64/MlKemRoutines.lean` restates, and `samples8x_any`
+`Rind/X86_64/MlKemRoutines.lean` restates, or without AVX2 the proved
+portable Rust sampler, and `samples8x_any`
 (`Rind/X86_64/MlKemSample.lean`) composes the two.
 
 `kpke_keygen_fips` (`Rind/X86_64/MlKemKeygen.lean`): on both targets,
 `DecapKey::kpke_keygen` is FIPS 203's `K-PKE.KeyGen` (Algorithm 13) for
 each parameter set, and the encapsulation key it returns holds its bytes,
 their hash, and the decoded form `kpke_encrypt_fips` takes (`EkHolds`), on
-the routines' and SHA-3's axioms and s2n-bignum's rejection sampling's, given
+the routines' and SHA-3's axioms and, with AVX2 or on aarch64, s2n-bignum's rejection sampling's, given
 `Halts` for the matrix's inputs. `mul_add_spec` and `transpose_spec` state
 `Coeffs::mul_add` and `Coeffs::transpose`, and `keygen_eq` unrolls the spec's
 loops to the same terms. On x86_64 it covers both of `kpke_keygen`'s bodies
@@ -3174,8 +3175,8 @@ Every other operation the portable backend runs has no proof yet, and
 these quests prove its code, whose proofs then run on this translation:
 
 - ML-KEM: the construction over the arithmetic, which `Rind/X86_64/MlKemPortable*.lean`
-  prove on x86_64's translation, and which [ARMv7's ML-KEM-768](/quest/m5/verified-armv7/mlkem768.md)
-  composes for armv7;
+  prove on x86_64's translation. [ARMv7's ML-KEM-768](/quest/m5/verified-armv7/mlkem768.md)
+  composes it for armv7, and no quest yet composes it for the portable backend;
 - ChaCha20-Poly1305:
   [Graviola's Poly1305 and the separate-pass glue](/quest/m5/verified/chacha20-poly1305-portable.md).
   On x86_64 the glue is `Rind/X86_64/ChaCha20Poly1305Separate.lean`: ChaCha20

@@ -3291,8 +3291,9 @@ fi
     echo "end rind.x86_64.MlKemTables"
 } >proofs/Rind/X86_64/MlKemTables.lean
 # The rejection sampler's 4096-byte table is too long a literal for Lean to
-# elaborate, so the translation leaves its wrapper opaque, and this checks the
-# table it passes is s2n-bignum's, each -1 the byte 255.
+# elaborate, so the translation leaves the table opaque on x86_64, and
+# aarch64's wrapper, and this checks the table is s2n-bignum's, each -1 the
+# byte 255.
 rej_table() {
     awk '/MLKEM_REJ_UNIFORM_TABLE: \[i8; 4096\] = \[/ { on = 1; next } on && /^\];/ { exit }
         on { sub(/\/\/.*/, ""); printf "%s", $0 }' "$1" |

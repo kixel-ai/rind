@@ -35,9 +35,9 @@ changes from its quote below. The constants the NTTs and the mulcache take are
 not: `MlKemTables` holds s2n-bignum's `qdata_full`, which `admin/prove` writes
 from its HOL Light sources, and the kernel checks rind's `Q_DATA` against it
 (`q_data_eq`). The rejection sampler's 4096-byte table is too long a literal
-for Lean to elaborate: its wrapper stays opaque, and `admin/prove` checks the
-table's text is s2n-bignum's and the wrapper's text the one `FunsExternal`
-quotes.
+for Lean to elaborate: the table and the assembly routine stay opaque, while
+the dispatching wrapper is translated, and `admin/prove` checks the table's
+text is s2n-bignum's. aarch64's wrapper stays opaque.
 
 ML-KEM-512 runs `mlkem_basemul_k2` and ML-KEM-1024 `mlkem_basemul_k4`, beside
 ML-KEM-768's `mlkem_basemul_k3`; ML-KEM-512 and ML-KEM-768 compress to 10 and 4
