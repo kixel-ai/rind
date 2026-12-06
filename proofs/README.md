@@ -2132,7 +2132,7 @@ arrays.
 writes for aarch64): `mid::mlkem::sample_poly_cbd` with η of 2 or 3 writes
 FIPS 203's `SamplePolyCBD_η(PRF_η(σ, N))` into each polynomial it fills, `N`
 counting up from its first, each coefficient in `[-η, η]`, hashing up to four
-inputs at once through `shake256_batch_spec` for η = 2 and eight through
+inputs at once, through `shake256_batch_spec` for η = 2 and the eight-lane
 `shake8x_squeeze_spec` for η = 3, so it rests on SHA-3's axioms.
 
 `kpke_encrypt_fips` (`Rind/X86_64/MlKemEncrypt.lean`): on both targets,
