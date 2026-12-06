@@ -2,7 +2,7 @@
 
 ## Goal
 
-rind offers every NIST post-quantum standard, without waiting for a consumer: ML-KEM-512 and ML-KEM-1024 beside today's ML-KEM-768, ML-DSA-44/65/87, SLH-DSA, and FN-DSA and HQC once NIST finalizes them. The hybrid KEMs that TLS, HPKE, and MLS deploy (X-Wing, and P-256 and P-384 with ML-KEM) moved to [m1](/quest/m1/README.md) (maintainer, 2026-12-02); `cfrg-hybrids` stays here until [HPKE's post-quantum KEMs](/quest/m4/protocols/hpke-pq.md) merges.
+rind offers every NIST post-quantum standard, without waiting for a consumer: ML-KEM-512 and ML-KEM-1024 beside today's ML-KEM-768, ML-DSA-44/65/87, SLH-DSA, and FN-DSA and HQC once NIST finalizes them. The hybrid KEMs that TLS, HPKE, and MLS deploy (X-Wing, and P-256 and P-384 with ML-KEM) moved to [m1](/quest/m1/README.md) (maintainer, 2026-12-02); `cfrg-hybrids` stays here until [kixel-ai/rind#1475](https://github.com/kixel-ai/rind/issues/1475) moves it.
 
 ## Plan
 

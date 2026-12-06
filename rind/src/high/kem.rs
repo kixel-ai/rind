@@ -400,6 +400,18 @@ impl<A: Algorithm> EncapsulationKey<A> {
     }
 }
 
+#[cfg(test)]
+impl EncapsulationKey<XWing> {
+    /// Encapsulates with the draft's `eseed`, as its test vectors do.
+    pub(crate) fn encapsulate_with(
+        &self,
+        eseed: &[u8; 64],
+    ) -> (Ciphertext<XWing>, SharedSecret<XWing>) {
+        let (secret, ciphertext) = self.key.encaps_internal(eseed);
+        (Ciphertext(ciphertext), SharedSecret(secret))
+    }
+}
+
 impl<A: Algorithm> Clone for EncapsulationKey<A> {
     fn clone(&self) -> Self {
         Self {
@@ -1155,9 +1167,8 @@ mod tests {
         ss: Vec<u8>,
     }
 
-    // draft-ietf-hpke-pq's MLKEM768-X25519 vectors: the KEM's part of each.
-    // `ikmR` goes through the draft's `DeriveKeyPair` to `skRm`, which HPKE's
-    // quest implements; `ikmE` is the encapsulation's `eseed`.
+    // The KEM fields in draft-ietf-hpke-pq's Appendix A.
+    // `skRm` is the derived seed and `ikmE` is the encapsulation randomness.
     #[derive(Deserialize)]
     struct HpkePqVector {
         kem_id: u16,
@@ -1177,16 +1188,12 @@ mod tests {
     /// ciphertext.
     fn xwing_encaps(key: &EncapsulationKey<XWing>, eseed: &[u8]) -> (Vec<u8>, Ciphertext<XWing>) {
         // A copy, since encapsulation marks its randomness secret in place.
-        let eseed: [u8; 64] = eseed.try_into().unwrap();
-        let (secret, ciphertext) = key.key.encaps_internal(&eseed);
-        (
-            secret_bytes(&SharedSecret::<XWing>(secret)),
-            Ciphertext(ciphertext),
-        )
+        let (ciphertext, secret) = key.encapsulate_with(&eseed.try_into().unwrap());
+        (secret_bytes(&secret), ciphertext)
     }
 
     /// The bytes of the seed `key` exports.
-    fn seed_bytes(key: &DecapsulationKey<XWing>) -> Vec<u8> {
+    fn seed_bytes<A: Algorithm>(key: &DecapsulationKey<A>) -> Vec<u8> {
         let mut bytes = key.to_seed().unwrap().as_ref().to_vec();
         low::ct::public_slice(&mut bytes);
         bytes
@@ -1221,28 +1228,38 @@ mod tests {
         }
     }
 
-    // draft-ietf-hpke-pq-05's two vectors for KEM 0x647A: the recipient's key
-    // from `skRm`, the encapsulation of `ikmE` to it, and decapsulating `enc`.
     #[test]
-    fn xwing_hpke_pq_vectors() {
-        let file = std::io::BufReader::new(thirdparty("hpke-pq/test-vectors.json"));
-        let mut count = 0;
-        for vector in serde_json::Deserializer::from_reader(file).into_iter::<HpkePqVector>() {
-            let v = vector.unwrap();
-            assert_eq!(v.kem_id, 0x647a);
-            count += 1;
-
-            let key = DecapsulationKey::<XWing>::from_seed(&v.sk_rm).unwrap();
+    fn hpke_pq_kem_vectors() {
+        fn check<A: Algorithm>(
+            v: &HpkePqVector,
+            encapsulate: impl FnOnce(&EncapsulationKey<A>, &[u8]) -> (Vec<u8>, Ciphertext<A>),
+        ) {
+            let key = DecapsulationKey::<A>::from_seed(&v.sk_rm).unwrap();
             assert_eq!(key.public_key().as_ref(), v.pk_rm);
             assert_eq!(seed_bytes(&key), v.sk_rm);
 
-            let ek = EncapsulationKey::<XWing>::new(&v.pk_rm).unwrap();
-            let (secret, ciphertext) = xwing_encaps(&ek, &v.ikm_e);
+            let ek = EncapsulationKey::<A>::new(&v.pk_rm).unwrap();
+            let (secret, ciphertext) = encapsulate(&ek, &v.ikm_e);
             assert_eq!(ciphertext.as_ref(), v.enc);
             assert_eq!(secret, v.shared_secret);
             assert_eq!(decapsulate(&key, &v.enc).unwrap(), v.shared_secret);
         }
-        assert_eq!(count, 2);
+
+        let file = std::io::BufReader::new(thirdparty("hpke-pq/test-vectors.json"));
+        let mut ids = Vec::new();
+        for vector in serde_json::Deserializer::from_reader(file).into_iter::<HpkePqVector>() {
+            let v = vector.unwrap();
+            match v.kem_id {
+                0x0040 => check::<MlKem512>(&v, encaps),
+                0x0041 => check::<MlKem768>(&v, encaps),
+                0x0042 => check::<MlKem1024>(&v, encaps),
+                0x647a => check::<XWing>(&v, xwing_encaps),
+                id => panic!("unexpected KEM {id:#06x}"),
+            }
+            ids.push(v.kem_id);
+        }
+        ids.sort_unstable();
+        assert_eq!(ids, [0x0040, 0x0041, 0x0042, 0x0042, 0x647a, 0x647a]);
     }
 
     // What X-Wing refuses: a key, ciphertext, or seed of the wrong length,
