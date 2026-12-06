@@ -76,10 +76,12 @@ Every Lean file that declares an `axiom`, by the source it restates; no file hol
 | Vale's procedures for HACL\*'s AES-GCM | `X86_64/ValeAesGcm` | published proofs; `admin/prove bytes` checks the object code |
 | aws-lc-verification's NSym proof of SHA-384/512 (aarch64) and rind's HOL Light proof of the AVX2 routine (x86_64) | `Aarch64/AwsLc`, `X86_64/AwsLc` | a published proof and rind's own; `admin/prove bytes` and `admin/prove hol-light` check the object code |
 | rind's own HOL Light proofs of its assembly, and rind's Lean proofs of the SHA-256 crypto-extension routine and its copy of aws-lc's NEON ChaCha20-Poly1305 seal and open (aarch64) and `bn_mul4x_mont`, `bn_mulx4x_mont`, `bn_sqrx8x_mont`, and `bn_sqr8x_mont` (x86_64) | `Aarch64/ChaCha20Poly1305`, `Aarch64/Sha256Hw`, `Armv7/AesHw`, `Armv7/ChaCha20Cipher`, `Armv7/Curve25519`, `Armv7/GhashNeon`, `Armv7/GhashV8`, `Armv7/Poly1305Asm`, `Armv7/Sha256Entry`, `Armv7/Sha512Entry`, `X86_64/AesModesLow`, `X86_64/ChaCha20Cipher`, `X86_64/CtEqual`, `X86_64/RsaMont`, `X86_64/Sha256Shaext`, `X86_64/ShaBlocks` | rind's proofs, in `proofs/hol-light/`, `Rind/Aarch64/Sha256HwAsm.lean`, `Rind/Aarch64/ChaCha20Poly1305Seal.lean`, `Rind/Aarch64/ChaCha20Poly1305Open.lean`, `Rind/X86_64/Mul4xProof.lean`, `Rind/X86_64/Mulx4xProof.lean`, `Rind/X86_64/Sqrx8xInternal.lean`, and `Rind/X86_64/Sqr8xInternal.lean`, checked against the bytes rind's build emits |
+| rind's combined HOL Light theorem for the aarch64 Montgomery product | `Aarch64/RsaMont` | `BN_MUL_MONT_SUBROUTINE_CORRECT` in `proofs/hol-light/aarch64/bn_mul_mont.ml`; `admin/prove hol-light aarch64` checks the Linux object code and the address bounds are trusted in Lean |
 
 Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 
 - `Aarch64`: `AesGcmModel`, `ChaCha20NeonModel`, `FunsExternal`, `PointSelectModel`, `Sha256x4Model`, `TypesExternal`
+- `Argon2`: `Memory`
 - `Armv7`: `FunsExternal`
 - `Der`: `FunsExternal`
 - `Mcu`: `Sha256IramModel`
@@ -191,8 +193,11 @@ those inputs, in any worktree, restores in under a second.
   `BN_MUL_MONT_MUL4X_SUBROUTINE_CORRECT` for a multiple of four, through
   `__bn_mul4x_mont` in `8k + 160` bytes, except a multiple of eight with
   `x = y`; and `BN_MUL_MONT_SQR8X_SUBROUTINE_CORRECT` for that case, the
-  squarings `__bn_sqr8x_mont` runs in `16k + 128` bytes. No axiom in `Rind/`
-  restates any of them yet. The function has no relocations.
+  squarings `__bn_sqr8x_mont` runs in `16k + 128` bytes.
+  `Rind/Aarch64/RsaMont.lean` restates the joined theorem as an axiom on the
+  wrapper `low::aarch64::mont::mul_mont` and proves rind's `mont_mul` and
+  `mont_sqr` return their products under `LinuxBuild` for inputs in `MontArgs`.
+  The function has no relocations.
 - `x86_64/bn_mul_mont_nohw.ml`: `BN_MUL_MONT_NOHW_SUBROUTINE_CORRECT`, rind's
   proof that the naked function `low::x86_64::mont::bn_mul_mont_nohw`,
   aws-lc's word-serial Montgomery multiplication, writes the Montgomery
@@ -503,8 +508,11 @@ those inputs, in any worktree, restores in under a second.
   steps. The routine aligns its frame down to 32, so the theorem takes the
   832 bytes below sp, of which it uses at most 828. It covers the routine
   from entry to return for a caller in A32 or T32, so every armv7 target,
-  and `Rind/Armv7/Curve25519.lean` restates it about `ladder_neon`. Its
-  constant time is not proven.
+  and `Rind/Armv7/Curve25519.lean` restates it about `ladder_neon`.
+  `X25519_NEON_SUBROUTINE_SAFE` proves that the three buffer addresses,
+  code location, caller's SP, and return address determine the branch
+  and memory-access trace. The routine reads only the scalar, point,
+  and frame, and writes only the output and frame.
 - `armv7/aes_hw_set_key.ml`, `armv7/aes_hw_encrypt.ml`,
   `armv7/aes_hw_ctr32_encrypt_blocks.ml`, `armv7/gcm_init_v8.ml`, and
   `armv7/gcm_ghash_v8.ml`: rind's proofs that aws-lc's `aesv8-armx` and
@@ -585,7 +593,8 @@ those inputs, in any worktree, restores in under a second.
   including this handoff. Its bounds cover the 256-byte frame, 32 bytes of
   constants, and the caller's four-byte argument slot.
   `Rind/Armv7/ChaCha20Cipher.lean` restates both correctness theorems and
-  proves dispatch over them.
+  proves the dispatch's result over them; its module doc names both
+  `_SUBROUTINE_SAFE` theorems, which HOL Light checks on their own.
   It also proves counter advancement and the block-zero call that derives
   the one-time Poly1305 key. Without NEON, Poly1305 is HACL\*'s streaming
   `Hacl_MAC_Poly1305`, which rind copies into `low/portable/mac_poly1305.rs`
@@ -598,7 +607,16 @@ those inputs, in any worktree, restores in under a second.
   8439's AEAD, and carries it through `mid::chacha20poly1305` to the public
   `aead::Key` theorems. Disjoint live ranges for the AAD, in-place buffer,
   and Poly1305 state give the cumulative MAC length bound HACL\*'s 32-bit
-  length counter needs.
+  length counter needs. `Rind/Armv7/XChaCha20Poly1305.lean` proves HACL\*'s
+  HChaCha20 and the subkey against draft-irtf-cfrg-xchacha-03 and carries
+  the same glue through `mid::xchacha20poly1305` to `RandomizedNonceKey`'s
+  seal and open. Its `Vec<u8>` seal takes at most 2^30 - 16 bytes: the
+  `Vec` model tracks no capacity, and below that bound std's amortized
+  growth, at most twice the old capacity, stays within armv7's `isize::MAX`
+  whatever the capacity, so `extend` appends as the model says.
+  `Rind/Armv7/ChaCha20Api.lean` proves `cipher::ChaCha20`'s
+  `apply_keystream`, refusing a buffer the 32-bit block counter cannot cover,
+  for a buffer in the 32-bit address space.
 
 The fork adds what these proofs need to s2n-bignum: specs from s2n-bignum
 pull requests not yet merged, rind's own RFC 8439 spec of ChaCha20,
@@ -1688,8 +1706,7 @@ lengths x86_64's refuse with `WrongLength`, so
 `Rind/Armv7/AesGcmApi.lean` and `Rind/Armv7/GcmKey.lean`, which
 `admin/prove` writes from x86_64's, prove the AEAD API's `Key` and
 `aead::gcm::Key` above them, over `Rind/Armv7/AeadDispatch.lean`, x86_64's
-model without `RandomizedNonceKey`, whose XChaCha20-Poly1305 armv7's
-translation leaves out. The tag check rests on
+model. The tag check rests on
 `Rind/Armv7/CtEqual.lean`, which `admin/prove` writes from x86_64's, and its
 restatement of the HOL Light proofs of armv7's compares; `#bv_axioms` in
 `Rind/Armv7/Axioms.lean` admits only those, the crypto extension's, and
@@ -1853,6 +1870,29 @@ included, and the SHA-384 and SHA-512 cases use only SHA-512's.
 `hmac::verify` and `Secret::verify` compare through `low::generic::ct_equal`,
 which `Rind/X86_64/CtEqual.lean` proves returns whether its inputs are equal,
 from axioms restating the HOL Light proofs of the `asm!` compares below it.
+
+Argon2id's reference selection on x86_64 and aarch64 is in
+`Rind/Argon2/`. `admin/prove` checks that both targets give the same
+extraction of the cost constructor and index arithmetic. `Indexing.lean`
+proves the rounded lane geometry, the reciprocal lane reduction for every
+32-bit word, and the reference column for the rank in RFC 9106 §3.4.2.
+`Caller.lean` proves that the extracted selection returns the RFC's lane
+and column for an arbitrary 64-bit address word. The proofs cover the
+forced first-slice lane and the reciprocal that wraps to zero for one lane.
+
+`Memory.lean` models the initialized prefix lengths through seeding and the
+four loops over passes, slices, lanes, and segment indexes. `admin/prove`
+checks the model's Rust quotes against the traversal and memory wrapper.
+`traversal_compressReady` proves that both read indexes are inside their
+modeled prefixes and distinct from the destination, given the geometry
+bounds and an arbitrary address word. The remaining proof connects the
+validated cost to those bounds and the Rust wrapper's `set` counters to the
+modeled prefixes, as planned in the [Argon2id indexing quest](/quest/m4/verified/argon2id-indexing.md).
+
+`mid::argon2::tests::reference_area_matches_rfc9106` checks the Rust selection
+against independently enumerated reference areas and simulates the prefix
+lengths on small legal matrices. The Argon2id known-answer tests exercise the
+Rust traversal and memory wrapper together.
 
 `Rind/Xmd/Model.lean` quotes the shared hash-to-curve expansion and its
 three SHA-2 implementations. `Rind/Xmd/Refinement.lean` proves that the
@@ -2085,6 +2125,13 @@ domain in their own order, so the specs state it in the layout `avx2Layout`
 packing and unpacking read and write it, which is FIPS 203's `ByteEncode_12`
 and `ByteDecode_12` because s2n-bignum's reordering is the same permutation
 (`avxUnorder_eq`).
+
+`Rind/X86_64/MlKemPortable.lean` proves the Rust Barrett and Montgomery
+reductions and multiplication by a bounded factor over FIPS 203's field.
+It proves that the two polynomial loops reduce every coefficient to
+`[0, q)` or convert it into Montgomery form, respectively, and that
+x86_64 dispatches to these loops when the AVX2 check returns no token.
+These are routine-level proofs for the x86_64 fallback.
 
 `Rind/<Arch>/MlKemLayout.lean` gives both targets' routines one set of names:
 `Simd`, what the CPU needs (`HasAvx2` on x86_64, nothing on aarch64); `lay`,
@@ -2784,7 +2831,11 @@ wrappers, and from them `chacha20_poly1305_seal_aws_lc_spec` and
 `chacha20_poly1305_open_aws_lc_spec` prove the one pass there, the open
 comparing the tag in constant time. `seals` and `opens` are `Seals` and
 `Opens` at every length, assuming `RunsChaCha20Poly1305`: the entry guard
-admits the call and the SVE2 check returns.
+admits the call and the SVE2 check returns. `seals_sve2` and `opens_sve2`
+(where the check finds SVE2), and `seals_neon` and `opens_neon` (at
+`SealsNeon`'s and `OpensNeon`'s lengths where it finds none), prove the same
+from VG's axioms alone, with no axiom about the copy, whose Apple bytes
+`admin/apple-bytes` cannot check, so the ✓ on macOS rests on them.
 
 ChaCha20 on x86_64, at every length, from `cipher::ChaCha20` down to
 pyca/verified-garbage's AVX2 and AVX-512 VL routines, rind's two-block AVX2
@@ -2913,8 +2964,11 @@ words, the most `bn_mulx4x_mont` and `bn_sqrx8x_mont` take, which
 `MontArgs` bounds.
 `PublicKey::verify` reaches each algorithm's verification through a function
 pointer, and every loader encodes the key through `Buffer::write`, which
-`Rind/X86_64/RsaDispatch.lean` models for these two algorithms. On aarch64 the products are aws-lc's, so these proofs are not
-copied there yet.
+`Rind/X86_64/RsaDispatch.lean` models for these two algorithms. On aarch64
+Linux, `Rind/Aarch64/RsaMont.lean`'s `mont_products` proves the Montgomery
+products for `MontArgs`'s inputs from the axiom restating
+`BN_MUL_MONT_SUBROUTINE_CORRECT`. The aarch64 end-to-end RSA proofs remain
+tracked by the `rsa-aarch64-end-to-end` quest.
 
 RSA's private operation on x86_64, in `Rind/X86_64/RsaPrivate.lean`:
 `private_op_spec` proves that `RsaPrivateKey::private_op` refuses with
@@ -3098,6 +3152,12 @@ beyond Lean's own.
 - `Rind/Der/`: the translation of DER signatures' and key containers'
   decoding, which every target's links, what it leaves opaque, and its
   proofs, `EcdsaSig.lean`, `Oid.lean`, and `Keys.lean`.
+- `Rind/Argon2/`: the shared x86_64 and aarch64 translation in the generated
+  `{Types,Funs}.lean`, the trusted RFC reference-area spec in `Spec.lean`,
+  and the memory-prefix model and its lemmas in `Memory.lean`.
+  `Indexing.lean` proves the extracted arithmetic, `Caller.lean` connects
+  selection to the modeled compression preconditions, and `Axioms.lean`
+  checks their axiom dependencies.
 - `Rind/<Arch>/S2nBignum.lean`, `Rind/<Arch>/AwsLc.lean`, and
   `Rind/X86_64/ValeAesGcm.lean`: s2n-bignum's, aws-lc-verification's, and
   Vale's theorems, restated as axioms about the routines' Rust wrappers.
@@ -3212,6 +3272,8 @@ beyond Lean's own.
   `Rind/X86_64/RsaDispatch.lean`, the hand model of the signature API's RSA
   public keys and its theorems, and `Rind/X86_64/{RsaGather,RsaExp,RsaPrivate}.lean`:
   the private operation's proof.
+- `Rind/Aarch64/RsaMont.lean`: the Montgomery product axiom and the Linux
+  wrapper proofs derived from it.
 - `Rind/SymCrypt/{Defs,Sha3}.lean`: SymCrypt's Lean FIPS 202 spec, vendored;
   `Rind/Keccak.lean`: s2n-bignum's Keccak spec, transliterated, and its proof
   that it is SymCrypt's; `Rind/Sha3.lean`: the sponge over bytes, and its

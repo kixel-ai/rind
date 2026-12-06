@@ -1,5 +1,7 @@
-import Rind.Aarch64.ChaCha20Poly1305OpenTail
-import Rind.VgChaCha20
+module
+public import Rind.Aarch64.ChaCha20Poly1305OpenTail
+public import Rind.VgChaCha20
+@[expose] public section
 
 open VG VG.AArch64 rind.aarch64.asm rind.spec.poly1305 Rind.AArch64.ChaCha20Poly1305 rind.spec
 open VG.Spec.Poly1305 (bytesAt)

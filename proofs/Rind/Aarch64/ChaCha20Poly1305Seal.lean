@@ -1,6 +1,8 @@
-import Rind.Aarch64.ChaCha20Poly1305SealLoop
-import Rind.Aarch64.ChaCha20Poly1305Asm
-import VerifiedGarbage.TCB.AArch64.Target
+module
+public import Rind.Aarch64.ChaCha20Poly1305SealLoop
+public import Rind.Aarch64.ChaCha20Poly1305Asm
+public import VerifiedGarbage.TCB.AArch64.Target
+@[expose] public section
 
 open VG VG.AArch64 rind.aarch64.asm rind.spec.poly1305 Rind.AArch64.ChaCha20Poly1305 rind.spec
 open VG.Spec.Poly1305 (bytesAt)
