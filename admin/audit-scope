@@ -82,6 +82,7 @@ GEN = re.compile(r"generated source|[Gg]enerated by `?admin/")
 # `admin/prove lean` holds them to the Lean programs instead.
 HAND_ASM = (
     "rind/src/low/aarch64/chacha20poly1305/",
+    "rind/src/low/x86_64/aes_cbc_vaes.s",
     "rind/src/low/x86_64/poly_hash_ad.s",
     "rind/src/low/x86_64/sqr8x_internal.s",
     "rind/src/low/x86_64/sqr8x_mont.s",
