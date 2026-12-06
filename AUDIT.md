@@ -303,7 +303,7 @@ Hand-written arithmetic no proof covers, by where it came from:
   correct and constant-time), its SHA-256 (functional and constant-time
   proofs on every tier), its SHA-384/512 (functional proofs on every tier,
   and a constant-time proof of the integer routine), its AES and GHASH with the
-  crypto extension (proven correct, not yet constant-time, with its
+  crypto extension (proven correct and constant-time, with its
   decryption proven only against AESD and AESIMC rounds that no proof yet
   shows invert the cipher), and BoringSSL's NEON
   X25519. Vectors and fuzzing reach each on its tier; aws-lc-rs, which runs
