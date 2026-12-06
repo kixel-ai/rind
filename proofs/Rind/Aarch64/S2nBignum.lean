@@ -708,9 +708,10 @@ def NoCurveIfma : Prop := CurveIfma none
 s2n-bignum's routines and rind's glue, as on x86_64 where `NoAvxIfma` holds. -/
 def NoAvxIfma : Prop := low.aarch64.curve25519_avx_ifma.Curve25519AvxIfma.check = ok none
 
-/-- `CurveIfma o` alone: x86_64's X25519 agreement also assumes `NoAvxIfma`
-where `o` is `none`, but every aarch64 CPU runs s2n-bignum's ladder whatever
-either check returns, so aarch64's agreement needs nothing about AVX-IFMA. -/
+/-- `CurveIfma o` alone: x86_64's X25519 agreement also reads the AVX-IFMA
+check where `o` is `none`, but every aarch64 CPU runs s2n-bignum's ladder
+whatever either check returns, so aarch64's agreement needs nothing about
+AVX-IFMA. -/
 def CurveIfmaLadder (o : Option low.aarch64.curve25519_ifma.Curve25519Ifma) : Prop :=
   CurveIfma o
 
