@@ -1884,11 +1884,13 @@ The AVX2 model calls Aeneas's translation of the Rust arithmetic helpers.
 `Rind/<Arch>/Axioms.lean` pins each theorem's axioms.
 Padding and the callers that select and group lanes belong to
 the [SLH-DSA construction proof](/quest/m4/verified/slh-dsa/construction.md).
+`admin/prove` already translates `mid::slhdsa` on x86_64 and aarch64. Until
+their glue is proven, the translation leaves `mid::sha3::shake256_xn`, each
+target's `sha256_finish_x8`, and the eight-way Keccak probe opaque.
 `Rind/X86_64/SlhDsaAddress.lean`, which `admin/prove` copies to aarch64,
-starts it: `mid::slhdsa::Address`'s word setters write the fields FIPS 205's
-table 1 names, as `Rind/SlhDsa.lean` states them. Until their glue is proven,
-the translation leaves `mid::sha3::shake256_xn` and each target's
-`sha256_finish_x8` opaque.
+proves `mid::slhdsa::Address`'s setters and SHA-2 address compression against
+FIPS 205. `Rind/SlhDsaWots.lean` proves that the FIPS 205 WOTS+ signature
+reconstructs the public key TreeHash computes while signing.
 
 The APIs above them, on x86_64 and aarch64, over SHA-1 and SHA-256 and, where
 they take an HMAC algorithm, SHA-384 and SHA-512, against RFC 2104, RFC 5869,
