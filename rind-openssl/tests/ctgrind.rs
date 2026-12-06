@@ -578,12 +578,7 @@ fn ed25519() {
         EVP_MD_CTX_free(md);
     }
     // Two keys from the same secret seed match.
-    let again = from_data(
-        ctx,
-        c"ED25519",
-        &mut [(c"priv", &mut seed)],
-        Octets::Pointer,
-    );
+    let again = from_data(ctx, c"ED25519", &mut [(c"priv", &mut seed)], Octets::Inline);
     assert_eq!(unsafe { EVP_PKEY_eq(key, again) }, 1);
     export(key);
     let back = raw_private(key);
