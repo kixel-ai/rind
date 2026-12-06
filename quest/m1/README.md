@@ -15,9 +15,8 @@ m1 also holds the agent hosts' smaller costs that slow every proof task
 m1 also holds the post-quantum hybrid KEMs and their proofs, so key exchange
 stays secure if 256-bit elliptic curves fall, as
 [the NSA's advisory](https://words.filippo.io/nsa-advisory/) suggests they may
-(maintainer, 2026-12-02). Quests a claim holds cannot move, and an m1 quest
-cannot require an m4 one, so these stay in m4 until their blockers merge
-([kixel-ai/rind#1475](https://github.com/kixel-ai/rind/issues/1475)):
-`m4/pq/cfrg-hybrids`; `m4/verified/`'s
-`xwing-aarch64`, `mlkem-portable`, `mlkem-vg`, and
-`xwing-tiers`. Each moves once nothing it requires remains in m4.
+(maintainer, 2026-12-02). `cfrg-hybrids` and `cnsa2-announce` have moved here.
+Quests a claim holds cannot move, and an m1 quest cannot require an m4 one, so
+`m4/verified/`'s `xwing-tiers` stays in m4 until its three claimed blockers
+(`xwing-aarch64`, `mlkem-portable`, `mlkem-vg`) merge
+([move-pq-hybrids-to-m1](/quest/m1/move-pq-hybrids-to-m1.md)).
