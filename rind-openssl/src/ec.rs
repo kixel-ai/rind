@@ -254,7 +254,7 @@ impl Private {
             Curve::P521 => &hpke::DHKEM_P521_HKDF_SHA512,
         };
         let derived = hpke::PrivateKey::derive(kem, ikm)?;
-        Ok(Self::from_scalar(curve, derived.to_scalar().as_ref())?)
+        Ok(Self::from_scalar(curve, derived.to_bytes().as_ref())?)
     }
 
     fn generate(curve: Curve) -> Result<Self, rind::Error> {
