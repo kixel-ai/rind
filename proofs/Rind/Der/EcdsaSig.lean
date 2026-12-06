@@ -187,7 +187,10 @@ theorem minimum_magnitude_check_spec (c : Slice U8) :
       by_cases ha : a = 255#u8
       · simp [hw, ha, low.ct.into_public, low.ct.is_zero, minimalInt, hb, lift]
       · have ha' : a.val ≠ 255 := fun h => ha (UScalar.eq_of_val_eq (by simp [h]))
-        simp [hw, low.ct.into_public, low.ct.is_zero, minimalInt, hb, lift, ha']
+        have hx : a.val ^^^ 255 ≠ 0 := fun h => ha' (by
+          have := congrArg (· ^^^ 255) h
+          simpa [Nat.xor_assoc, Nat.xor_self, Nat.xor_zero, Nat.zero_xor] using this)
+        simp [hw, low.ct.into_public, low.ct.is_zero, minimalInt, hb, lift, ha', hx]
 
 /-- `Integer::parse`: an INTEGER whose contents are minimal. -/
 def readInt (l : List U8) : Option (List U8 × List U8) :=
