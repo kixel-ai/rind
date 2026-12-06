@@ -27,24 +27,6 @@ git_only = true
 name = "rind-openssl"
 git_only = true
 
-# Trusted publishing cannot create a crate. The maintainer publishes each
-# first version by hand and then removes its entry.
-[[package]]
-name = "rind-digest"
-release = false
-
-[[package]]
-name = "rind-aead"
-release = false
-
-[[package]]
-name = "rind-kem"
-release = false
-
-[[package]]
-name = "rind-signature"
-release = false
-
 # Corrections to a release's notes live here, on `main`, never as commits on
 # the release PR's branch: release-plz closes and reopens a PR that carries a
 # commit of its own, so each merge to `main` would drop them. Everything below
