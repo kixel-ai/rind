@@ -2,6 +2,7 @@ module
 public import Rind.X86_64.Ed25519Sum
 public import Rind.X86_64.RistrettoMul
 public import Rind.Vrf
+import all ForHumans.Specs.Constants -- Reduce curve25519.p in pow_sub_two and one_repr.
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec curve25519
 

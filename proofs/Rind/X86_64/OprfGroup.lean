@@ -6,6 +6,7 @@ public import Rind.Bytes
 public import Rind.SumPasses
 public import Rind.AesKw
 public import Rind.Iter
+import all Aeneas.Std.Core.Cmp -- Unfold PartialEq.ne.default in finalize_batch_spec and its helper.
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.spec.oprf
 

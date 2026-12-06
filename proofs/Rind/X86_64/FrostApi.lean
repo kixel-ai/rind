@@ -2,6 +2,7 @@ module
 public import Rind.X86_64.FrostGroup
 public import Rind.X86_64.S2nBignum
 public import Rind.X86_64.CtEqual
+import all Aeneas.Std.Core.Cmp -- Unfold PartialEq.ne.default in the suite and key comparisons and ne_of_eq.
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.spec.frost
 
