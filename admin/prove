@@ -2242,6 +2242,19 @@ rsa=(
     --opaque 'crate::high::rsa::_::to_pkcs1_der'
     --include crate::low::posint
 )
+# SLH-DSA's key generation, signing, and verification, generic over the
+# parameter set as ML-DSA's are, down to the single-state SHA-2 and SHAKE
+# sponges and the eight-way SHA-256 dispatch in `low`. The multi-way SHAKE
+# glue, `mid::sha3::shake256_xn`, picks a kernel through a function pointer,
+# which Aeneas cannot translate, so it is opaque.
+slhdsa=(
+    --start-from crate::mid::slhdsa::verify
+    --start-from crate::mid::slhdsa::KeyPair::from_seeds
+    --start-from crate::mid::slhdsa::KeyPair::from_secret_key
+    --start-from crate::mid::slhdsa::KeyPair::public_key
+    --start-from crate::mid::slhdsa::KeyPair::sign_internal
+    --opaque crate::mid::sha3::shake256_xn
+)
 extract() {
     local arch=$1 dir=$2
     shift 2
@@ -2259,9 +2272,9 @@ to_lean() {
     # default recursion depth of 2048.
     aeneas_cached aeneas "$out/${dir,,}.llbc" "$out/lean" -backend lean -split-files -abort-on-error \
         -no-progress-bar -max-recdepth 8192 -subdir "Rind/$dir" -namespace "rind.${dir,,}"
-    # Aeneas names all three of ML-DSA's `Params` bounds on its encodings
-    # `utilByteArrayInst`, which Lean refuses as duplicate fields, so name
-    # each after its type. The translation still reads them by that name,
+    # Aeneas names all three of ML-DSA's `Params` bounds on its encodings,
+    # and both of SLH-DSA's, `utilByteArrayInst`, which Lean refuses as
+    # duplicate fields, so name each after its type. The translation still reads them by that name,
     # which `FunsExternal` resolves by the array's type.
     # See UPSTREAM.md, "Aeneas emits duplicate trait-clause fields".
     sed 's/^  utilByteArrayInst : mid\.util\.ByteArray Self_\([A-Za-z]*\)$/  utilByteArray\1Inst : mid.util.ByteArray Self_\1/' \
@@ -2784,7 +2797,7 @@ extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" \
     --include crate::low::generic::mlkem_poly::mlkem_tomont \
     --include crate::low::x86_64::mlkem \
     --opaque crate::low::x86_64::mlkem::mlkem_rej_uniform_vartime \
-    "${mldsa[@]}" \
+    "${mldsa[@]}" "${slhdsa[@]}" \
     --include crate::low::x86_64::mldsa \
     --opaque crate::low::generic::mldsa_poly::mldsa_ntt \
     --opaque crate::low::generic::mldsa_poly::mldsa_intt \
@@ -2799,7 +2812,7 @@ extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" \
     --opaque crate::low::generic::mldsa_poly::mldsa_poly_use_hint_88 \
     --opaque crate::low::generic::mldsa_poly::mldsa_polyz_unpack_17 \
     --opaque crate::low::generic::mldsa_poly::mldsa_polyz_unpack_19
-extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" "${mldsa[@]}" \
+extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" "${mldsa[@]}" "${slhdsa[@]}" \
     --include crate::low::aarch64::mldsa \
     --opaque crate::low::aarch64::mlkem::MLKEM_REJ_UNIFORM_TABLE \
     --start-from crate::mid::mlkem::DecapKey::keygen_mitigated \
@@ -3094,6 +3107,10 @@ for file in MlDsaPack MlDsaHints MlDsaBall MlDsaW1 MlDsaExpand MlDsaExpandS MlDs
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g
         s/ (havx : MlDsaRoutines\.HasAvx2)//g
         s/ havx\b//g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
+done
+# SLH-DSA's proofs read no target-specific name, so aarch64's are copies.
+for file in SlhDsaAddress; do
+    sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
 # Ed25519 verification: aarch64 calls its point routines directly and runs
 # the generic multi-scalar multiplication on every CPU, so its copy names the
