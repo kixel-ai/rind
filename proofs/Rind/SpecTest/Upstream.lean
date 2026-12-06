@@ -1,5 +1,7 @@
-import Rind.Ed25519
-import Rind.SpecTest.Nist
+module
+public import Rind.Ed25519
+public import Rind.SpecTest.Nist
+@[expose] public section
 
 /-!
 # Executable Ed25519 group operations

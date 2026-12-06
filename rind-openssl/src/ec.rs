@@ -152,14 +152,20 @@ impl Curve {
     }
 
     /// The longest DER signature, which `max-size` reports as OpenSSL's
-    /// `ECDSA_size` does.
+    /// `ECDSA_size` does (`tests/ec.rs` compares them).
     #[expect(
         clippy::arithmetic_side_effects,
         reason = "scalar_len is at most P-521's 66 bytes"
     )]
     pub(crate) fn max_signature_len(self) -> usize {
-        // A `SEQUENCE` of two `INTEGER`s, each with a sign byte.
-        let content = 2 * (2 + self.scalar_len() + 1);
+        // A `SEQUENCE` of two `INTEGER`s below the order, each with a sign
+        // byte unless the order's top byte leaves its high bit clear, as
+        // P-521's 0x01 does.
+        let sign = match self {
+            Self::P256 | Self::P384 => 1,
+            Self::P521 => 0,
+        };
+        let content = 2 * (2 + self.scalar_len() + sign);
         let header = if content < 128 { 2 } else { 3 };
         header + content
     }
@@ -204,9 +210,9 @@ impl Curve {
 ///
 /// # Safety
 ///
-/// `value` holds no live field that needs its destructor, and every field of
-/// it is valid with all bits zero.
-unsafe fn wipe<T>(value: &mut T) {
+/// `value` holds no live field that needs its destructor, and no field of it
+/// is read or dropped as a typed value after the wipe.
+pub(crate) unsafe fn wipe<T>(value: &mut T) {
     let bytes = (value as *mut T).cast::<u8>();
     for i in 0..size_of::<T>() {
         // SAFETY: `bytes` is `value`'s own memory.
@@ -254,7 +260,7 @@ impl Private {
             Curve::P521 => &hpke::DHKEM_P521_HKDF_SHA512,
         };
         let derived = hpke::PrivateKey::derive(kem, ikm)?;
-        Ok(Self::from_scalar(curve, derived.to_scalar().as_ref())?)
+        Ok(Self::from_scalar(curve, derived.to_bytes().as_ref())?)
     }
 
     fn generate(curve: Curve) -> Result<Self, rind::Error> {
@@ -598,7 +604,7 @@ unsafe extern "C" fn new(provctx: *mut c_void) -> *mut c_void {
     KeyData::boxed(provider, None, Held::Empty, false)
 }
 
-unsafe extern "C" fn free(keydata: *mut c_void) {
+pub(crate) unsafe extern "C" fn free(keydata: *mut c_void) {
     // SAFETY: OpenSSL frees a key object it holds, which no one uses after.
     if unsafe { KeyData::from_ptr(keydata) }.is_some() {
         // SAFETY: as above; `new`, `generate`, or `dup` boxed it.
@@ -862,7 +868,7 @@ fn load(
         .find(c"pub")
         .map(|param| {
             param
-                .key_octets()
+                .octets()
                 .ok_or_else(|| Failure::invalid("pub must be an octet string"))
         })
         .transpose()?;
@@ -870,45 +876,26 @@ fn load(
         0 => None,
         _ => params
             .find(c"priv")
-            .map(|param| {
-                // The scalar, big-endian and padded to the curve's length,
-                // which wipes itself. Whether a value is too long for the
-                // curve is told without branching on its bytes, which are
-                // secret.
-                let value = param
-                    .unsigned_be()
-                    .ok_or_else(|| Failure::invalid("priv must be an unsigned integer"))?;
-                let len = curve.scalar_len();
-                let mut scalar = Zeroizing::new(vec![0u8; len]);
-                if value.len() >= len {
-                    #[expect(clippy::arithmetic_side_effects, reason = "value.len() >= len")]
-                    let (excess, tail) = value.split_at(value.len() - len);
-                    // Whether any excess byte is set: folded into one byte
-                    // behind an optimization barrier, which a compiler cannot
-                    // turn into a loop that stops at the first set byte, and
-                    // checked by `verify`, which declassifies only the answer.
-                    let folded = excess
-                        .iter()
-                        .fold(0u8, |all, &byte| core::hint::black_box(all | byte));
-                    if rind::constant_time::verify(&[folded], &[0]).is_err() {
-                        return Err(Failure::invalid("priv is longer than the curve's order"));
+            .map(|param| -> Result<Private, Loading> {
+                // The scalar, big-endian and padded to the curve's length.
+                let mut scalar = [0u8; 66];
+                #[expect(
+                    clippy::indexing_slicing,
+                    reason = "scalar_len is at most P-521's 66 bytes"
+                )]
+                let scalar = &mut scalar[..curve.scalar_len()];
+                match param.unsigned_be(scalar) {
+                    None => Err(Failure::invalid("priv must be an unsigned integer").into()),
+                    Some(false) => {
+                        Err(Failure::invalid("priv is longer than the curve's order").into())
                     }
-                    scalar.copy_from_slice(tail);
-                } else {
-                    #[expect(
-                        clippy::arithmetic_side_effects,
-                        clippy::indexing_slicing,
-                        reason = "value.len() < len = scalar.len()"
-                    )]
-                    scalar[len - value.len()..].copy_from_slice(&value);
+                    Some(true) => Ok(Private::from_scalar(curve, scalar)?),
                 }
-                Ok(scalar)
             })
             .transpose()?,
     };
     let key = match (private, public) {
-        (Some(scalar), public) => {
-            let private = Private::from_scalar(curve, &scalar)?;
+        (Some(private), public) => {
             if let Some(public) = public {
                 // The same point, whichever way it is encoded. One rind
                 // refuses, such as the point at infinity, is no point of the
@@ -1133,7 +1120,7 @@ unsafe extern "C" fn set_params(keydata: *mut c_void, params: *const Param) -> c
                 return Err(Failure::invalid("the key already has a private key"));
             }
             let encoded = param
-                .key_octets()
+                .octets()
                 .ok_or_else(|| Failure::invalid("encoded-pub-key must be an octet string"))?;
             let public = Public::new(curve, encoded)?;
             data.held = Held::Key(Arc::new(Key {
@@ -1341,13 +1328,6 @@ pub(crate) fn test_key(curve: Curve) -> *mut c_void {
     )
 }
 
-/// Frees a key object [`test_key`] made.
-#[cfg(test)]
-pub(crate) fn free_test_key(key: *mut c_void) {
-    // SAFETY: `test_key` made it, and this is its last use.
-    unsafe { free(key) };
-}
-
 #[cfg(test)]
 mod tests {
     use std::alloc::{Layout, dealloc};
@@ -1418,14 +1398,6 @@ mod tests {
         for name in [&b"secp256k1"[..], b"brainpoolP256r1", b"", b"p-256"] {
             assert_eq!(Curve::from_name(name), None);
         }
-    }
-
-    #[test]
-    fn sizes_are_what_openssl_reports() {
-        assert_eq!(
-            [Curve::P256, Curve::P384, Curve::P521].map(Curve::max_signature_len),
-            [72, 104, 141]
-        );
     }
 
     #[test]

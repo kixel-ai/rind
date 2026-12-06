@@ -1,6 +1,8 @@
-import Rind.X86_64.S2nBignum
-import Rind.X86_64.Dispatch
-import Rind.X86_64.X25519Bytes
+module
+public import Rind.X86_64.S2nBignum
+public import Rind.X86_64.Dispatch
+public import Rind.X86_64.X25519Bytes
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 
 /-!
@@ -164,7 +166,7 @@ theorem random_spec (h : Runs) (r : core.result.Result Unit getrandom.error.Erro
     (out : Slice U8) (hout : out.length = 32)
     (hfill : getrandom.fill (Array.repeat 32#usize 0#u8).to_slice = ok (r, out)) :
     high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey.random ⦃ key =>
-      match r with
+      match (generalizing := false) r with
       | .Ok _ => ∃ k, key = core.result.Result.Ok k ∧ wordsNat k.val = leNat out.val
       | .Err _ => key = core.result.Result.Err error.Error.RngFailed ⦄ := by
   unfold high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey.random mid.x25519.PrivateKey.new_random
@@ -227,7 +229,7 @@ theorem x25519_generate (h : Runs) (hi : CurveIfma o) (r : core.result.Result Un
     (out : Slice U8) (hout : out.length = 32)
     (hfill : getrandom.fill (Array.repeat 32#usize 0#u8).to_slice = ok (r, out)) :
     high.agreement.PrivateKey.generate high.agreement.X25519 ⦃ key =>
-      match r with
+      match (generalizing := false) r with
       | .Ok _ => ∃ key', key = core.result.Result.Ok key' ∧ x25519Key o (leNat out.val) key'
       | .Err _ => key = core.result.Result.Err error.Error.RngFailed ⦄ := by
   unfold high.agreement.PrivateKey.generate high.agreement.X25519 high.agreement.Algorithm.generate
