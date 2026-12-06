@@ -1127,4 +1127,37 @@ theorem decapsInternal_eq (iters : ℕ) (dk : 𝔹 (768 * k .ML_KEM_768 + 96)) (
   · exact absurd (congrArg Vector.toList (not_not.mp h1)) h2
   · rfl
 
+/-! ## The encapsulation key check (§7.2) -/
+
+/-- `Encaps.KeyCheck`'s body, for every parameter set: unfolding it at
+ML-KEM-768's lengths makes the kernel recurse too deep. -/
+theorem keyCheck_def (p : ParameterSet) (E : 𝔹 (384 * k p + 32)) :
+    Encaps.KeyCheck p E = decide (PolyVector.ByteEncode 12 (PolyVector.ByteDecode (k := k p) 12
+      (slice E 0 (384 * k p) (by omega)) (by omega)) (by omega) = (slice E 0 (384 * k p) (by omega)).cast (by
+        cases p <;> rfl)) := rfl
+
+/-- The modulus check, as the bytes it compares. -/
+theorem keyCheck_iff (p : ParameterSet) (E : 𝔹 (384 * k p + 32)) :
+    Encaps.KeyCheck p E = true ↔
+      (PolyVector.ByteEncode 12 (PolyVector.ByteDecode (k := k p) 12 (slice E 0 (384 * k p) (by omega)) (by omega))
+        (by omega)).toList = (slice E 0 (384 * k p) (by omega)).toList := by
+  rw [keyCheck_def, decide_eq_true_iff, ← Vector.toList_inj, Vector.toList_cast]
+
+/-- The encapsulation key check at ML-KEM-768: VG's type and modulus check
+on `ek`'s bytes is SymCrypt's modulus check, the type check holding of every
+`ek` of `384 k + 32` bytes. -/
+theorem ekCheck_eq (ek : 𝔹 (384 * k .ML_KEM_768 + 32)) :
+    VG.Spec.MlKem.ekCheck VG.Spec.MlKem.mlKem768 ek.toList = Encaps.KeyCheck .ML_KEM_768 ek := by
+  have hlen : ek.toList.length = VG.Spec.MlKem.mlKem768.ekLen := by
+    simp only [Vector.length_toList]; rfl
+  have ht : ek.toList.take (384 * 3) = (slice ek 0 (384 * k .ML_KEM_768) (by decide)).toList := by
+    rw [slice_toList, List.drop_zero]
+  unfold VG.Spec.MlKem.ekCheck
+  simp only [hlen, decide_true, Bool.true_and]
+  change (VG.Spec.MlKem.encodeVec (VG.Spec.MlKem.decodeVec 3 (ek.toList.take (384 * 3))) ==
+    ek.toList.take (384 * 3)) = _
+  rw [decodeVec_768, encodeVec_768, ht,
+    ← encode12_3 (PolyVector.ByteDecode (k := k .ML_KEM_768) 12 (slice ek 0 (384 * k .ML_KEM_768) (by decide))
+      (by omega)), Bool.eq_iff_iff, beq_iff_eq, keyCheck_iff]
+
 end rind.spec.vgMlKem
