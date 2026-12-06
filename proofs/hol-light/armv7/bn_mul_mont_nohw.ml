@@ -1624,3 +1624,177 @@ let NOHW_CORE = prove
            NOHW_MONT_ARITH) THEN
     ANTS_TAC THENL [ASM_REWRITE_TAC[] THEN ASM_ARITH_TAC; ASM_MESON_TAC[]];
     REWRITE_TAC[SOME_FLAGS] THEN SUBSUMED_MAYCHANGE_TAC]);;
+
+(* The frame's facts for its fixed-offset top, which the pushes and pops use,
+   and its scratch area, which the core uses. *)
+let NOHW_NONOVERLAPPING_TOP = prove
+ (`!(stk:int32) m l x len.
+     nonoverlapping (word_sub stk (word m),m + l) (x,len)
+     ==> nonoverlapping (stk,l) (x,len)`,
+  REWRITE_TAC[nonoverlapping] THEN REPEAT GEN_TAC THEN
+  MATCH_MP_TAC(MESON[NONOVERLAPPING_MODULO_SUBREGIONS; CONTAINED_MODULO_REFL; LE_REFL]
+   `contained_modulo n (a',l') (a,l)
+    ==> nonoverlapping_modulo n (a,l) (b,k) ==> nonoverlapping_modulo n (a',l') (b,k)`) THEN
+  REWRITE_TAC[contained_modulo] THEN X_GEN_TAC `i:num` THEN DISCH_TAC THEN
+  EXISTS_TAC `m + i:num` THEN CONJ_TAC THENL [ASM_ARITH_TAC; ALL_TAC] THEN
+  REWRITE_TAC[CONG] THEN
+  MP_TAC(WORD_RULE `word_add (word_sub (stk:int32) (word m)) (word(m + i)) =
+                    word_add stk (word i)`) THEN
+  DISCH_THEN(MP_TAC o AP_TERM `val:int32->num`) THEN
+  REWRITE_TAC[VAL_WORD_ADD; VAL_WORD; DIMINDEX_32] THEN CONV_TAC MOD_DOWN_CONV THEN
+  SIMP_TAC[]);;
+
+let NOHW_NOWRAP_TOP = prove
+ (`!(stk:int32) m l.
+     aarch32_nowrap (word_sub stk (word m)) (m + l) /\ m + l <= 2 EXP 32
+     ==> aarch32_nowrap stk l`,
+  REPEAT GEN_TAC THEN REWRITE_TAC[aarch32_nowrap] THEN STRIP_TAC THEN
+  SUBGOAL_THEN `val(stk:int32) = val(word_add (word_sub stk (word m)) (word m):int32)`
+  SUBST1_TAC THENL [AP_TERM_TAC THEN CONV_TAC WORD_RULE; ALL_TAC] THEN
+  REWRITE_TAC[VAL_WORD_ADD; VAL_WORD; DIMINDEX_32] THEN CONV_TAC MOD_DOWN_CONV THEN
+  MP_TAC(SPECL [`val(word_sub stk (word m):int32) + m`; `2 EXP 32`] MOD_LE) THEN
+  ASM_ARITH_TAC);;
+
+let NOHW_NONOVERLAPPING_PREFIX = prove
+ (`!(a:int32) m l x len.
+     nonoverlapping (a,m + l) (x,len) ==> nonoverlapping (a,m) (x,len)`,
+  REWRITE_TAC[nonoverlapping] THEN REPEAT GEN_TAC THEN DISCH_TAC THEN
+  MATCH_MP_TAC NONOVERLAPPING_MODULO_SUBREGIONS THEN
+  MAP_EVERY EXISTS_TAC [`val(a:int32)`; `m + l:num`; `val(x:int32)`; `len:num`] THEN
+  ASM_REWRITE_TAC[CONTAINED_MODULO_REFL; LE_REFL; LE_ADD]);;
+
+let NOHW_NONOVERLAPPING_ADJ = prove
+ (`!(x:int32) m l.
+     m + l <= 2 EXP 32 ==> nonoverlapping (word_sub x (word m),m) (x,l)`,
+  REPEAT STRIP_TAC THEN
+  REWRITE_TAC[nonoverlapping; nonoverlapping_modulo; DIMINDEX_32; NOT_EXISTS_THM] THEN
+  SUBGOAL_THEN `val(x:int32) = (val(word_sub x (word m):int32) + m) MOD 2 EXP 32`
+  SUBST1_TAC THENL
+   [SUBGOAL_THEN `val(x:int32) = val(word_add (word_sub x (word m)) (word m):int32)`
+    SUBST1_TAC THENL [AP_TERM_TAC THEN CONV_TAC WORD_RULE; ALL_TAC] THEN
+    REWRITE_TAC[VAL_WORD_ADD; VAL_WORD; DIMINDEX_32] THEN CONV_TAC MOD_DOWN_CONV THEN
+    REFL_TAC;
+    ALL_TAC] THEN
+  SPEC_TAC(`val(word_sub x (word m):int32)`,`v:num`) THEN
+  REPEAT GEN_TAC THEN REWRITE_TAC[TAUT `~(a /\ b /\ c) <=> a /\ b ==> ~c`] THEN
+  STRIP_TAC THEN REWRITE_TAC[CONG] THEN CONV_TAC MOD_DOWN_CONV THEN
+  SUBGOAL_THEN `(v + m) + j = (v + i) + ((m + j) - i)` SUBST1_TAC THENL
+   [ASM_ARITH_TAC; ALL_TAC] THEN
+  REWRITE_TAC[GSYM CONG; NUMBER_RULE `(a == a + d) (mod n) <=> n divides d`] THEN
+  DISCH_THEN(MP_TAC o MATCH_MP DIVIDES_LE) THEN ASM_ARITH_TAC);;
+
+(* The core's postcondition, without the loaded-code fact the big step
+   reestablishes itself. *)
+let NOHW_ENSURES_POST_DROP = prove
+ (`!(step:A->A->bool) P A Q C h.
+     (h ==> ensures step P (\s. A s /\ Q s) C) ==> (h ==> ensures step P Q C)`,
+  REPEAT STRIP_TAC THEN FIRST_X_ASSUM(MP_TAC o C MP (ASSUME `h:bool`)) THEN
+  DISCH_THEN(MATCH_MP_TAC o MATCH_MP NOHW_ENSURES_WEAKEN) THEN
+  SIMP_TAC[SUBSUMED_REFL]);;
+
+(* The whole subroutine for k >= 2, the only sizes rind passes: the prologue
+   saves R0, R2 and R4-R12 and LR below the caller's stack pointer, reads n0p
+   and k from its two stack arguments, and builds the 4k + 4 byte scratch
+   area below them; the epilogue pops the saved registers and returns 1. *)
+let BN_MUL_MONT_NOHW_SUBROUTINE_CORRECT = prove
+ (`!rp ap bp np n0p k a b n w pc stackpointer returnaddress.
+     2 <= k /\ 4 * k + 60 <= 2 EXP 32 /\
+     (n * val(w:int32) + 1 == 0) (mod (2 EXP 32)) /\
+     aarch32_nowrap ap (4 * k) /\ aarch32_nowrap bp (4 * k) /\
+     aarch32_nowrap np (4 * k) /\ aarch32_nowrap rp (4 * k) /\
+     aarch32_nowrap n0p 4 /\
+     aarch32_nowrap (word_sub stackpointer (word(4 * k + 52))) (4 * k + 60) /\
+     aarch32_bx_target returnaddress /\ aligned 4 stackpointer /\
+     ALL (nonoverlapping (word_sub stackpointer (word(4 * k + 52)),4 * k + 60))
+         [word pc,0x1d8; ap,4 * k; bp,4 * k; np,4 * k; rp,4 * k; n0p,4] /\
+     nonoverlapping (rp,4 * k) (np,4 * k) /\ nonoverlapping (rp,4 * k) (word pc,0x1d8)
+     ==> ensures aarch32
+          (\s. aligned_bytes_loaded s (word pc) bn_mul_mont_nohw_mc /\
+               read PC s = word pc /\ read SP s = stackpointer /\
+               read LR s = returnaddress /\
+               C_ARGUMENTS [rp; ap; bp; np] s /\
+               read (memory :> bytes32 stackpointer) s = n0p /\
+               read (memory :> bytes32 (word_add stackpointer (word 4))) s = word k /\
+               read (memory :> bytes(ap,4 * k)) s = a /\
+               read (memory :> bytes(bp,4 * k)) s = b /\
+               read (memory :> bytes(np,4 * k)) s = n /\
+               read (memory :> bytes32 n0p) s = w)
+          (\s. read PC s = returnaddress /\ C_RETURN s = word 1 /\
+               (a * b <= 2 EXP (32 * k) * n
+                ==> read (memory :> bytes(rp,4 * k)) s =
+                    (inverse_mod n (2 EXP (32 * k)) * a * b) MOD n))
+          (MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI ,,
+           MAYCHANGE [memory :> bytes(rp,4 * k);
+                      memory :> bytes(word_sub stackpointer (word(4 * k + 52)),4 * k + 4);
+                      memory :> bytes(word_sub stackpointer (word 48),56)])`,
+  REWRITE_TAC[ALL; C_ARGUMENTS; C_RETURN; MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI;
+              SOME_FLAGS] THEN
+  REPEAT GEN_TAC THEN SPEC_TAC(`stackpointer:int32`,`stackpointer:int32`) THEN
+  WORD_FORALL_OFFSET_TAC 48 THEN X_GEN_TAC `stk:int32` THEN
+  REWRITE_TAC[WORD_RULE `word_sub (word_add stk (word 48)) (word 48):int32 = stk`] THEN
+  SUBGOAL_THEN `word_sub (word_add stk (word 48)) (word(4 * k + 52)):int32 =
+                word_sub stk (word(4 * k + 4))` SUBST1_TAC THENL
+   [REWRITE_TAC[ARITH_RULE `4 * k + 52 = (4 * k + 4) + 48`; GSYM WORD_ADD] THEN
+    CONV_TAC WORD_RULE;
+    ALL_TAC] THEN
+  STRIP_TAC THEN
+  RULE_ASSUM_TAC(CONV_RULE(ONCE_DEPTH_CONV NORMALIZE_ALIGNED_WORD_CONV)) THEN
+  SUBGOAL_THEN `ALL (nonoverlapping (stk:int32,56))
+                    [word pc,0x1d8; ap,4 * k; bp,4 * k; np,4 * k; rp,4 * k; n0p,4]`
+  MP_TAC THENL
+   [REWRITE_TAC[ALL] THEN REPEAT CONJ_TAC THEN MATCH_MP_TAC NOHW_NONOVERLAPPING_TOP THEN
+    EXISTS_TAC `4 * k + 4` THEN
+    ASM_REWRITE_TAC[ARITH_RULE `(4 * k + 4) + 56 = 4 * k + 60`];
+    REWRITE_TAC[ALL] THEN STRIP_TAC] THEN
+  SUBGOAL_THEN `aarch32_nowrap (stk:int32) 56` ASSUME_TAC THENL
+   [MATCH_MP_TAC NOHW_NOWRAP_TOP THEN EXISTS_TAC `4 * k + 4` THEN
+    ASM_REWRITE_TAC[ARITH_RULE `(4 * k + 4) + 56 = 4 * k + 60`];
+    ALL_TAC] THEN
+  SUBGOAL_THEN `nonoverlapping (word_sub stk (word(4 * k + 4)):int32,4 * k + 4) (word pc,472) /\
+                nonoverlapping (word_sub stk (word(4 * k + 4)):int32,4 * k + 4) (stk,56)`
+  STRIP_ASSUME_TAC THENL
+   [CONJ_TAC THENL
+     [MATCH_MP_TAC NOHW_NONOVERLAPPING_PREFIX THEN EXISTS_TAC `56` THEN
+      ASM_REWRITE_TAC[ARITH_RULE `(4 * k + 4) + 56 = 4 * k + 60`];
+      MATCH_MP_TAC NOHW_NONOVERLAPPING_ADJ THEN ASM_ARITH_TAC];
+    ALL_TAC] THEN
+  ENSURES_EXISTING_PRESERVED_TAC `SP` THEN
+  MAP_EVERY (fun c -> ENSURES_PRESERVED_TAC ("init_" ^ fst(dest_const c)) c)
+    [`R4`; `R5`; `R6`; `R7`; `R8`; `R9`; `R10`; `R11`] THEN
+  ENSURES_INIT_TAC "s0" THEN
+  AARCH32_STEPS_TAC BN_MUL_MONT_NOHW_EXEC (1--4) THEN
+  SUBGOAL_THEN `~read NF s4 /\ ~read VF s4` MP_TAC THENL
+   [ASM_REWRITE_TAC[] THEN
+    SUBGOAL_THEN `word_sub (word k) (word 2):int32 = word(k - 2)` SUBST1_TAC THENL
+     [ASM_MESON_TAC[WORD_SUB]; ALL_TAC] THEN
+    SUBGOAL_THEN `ival(word k:int32) = &k /\ ival(word(k - 2):int32) = &(k - 2)`
+     (fun th -> REWRITE_TAC[th]) THENL
+     [CONJ_TAC THEN
+      (MATCH_MP_TAC(MESON[IVAL_EQ_VAL]
+       `val(x:int32) < 2 EXP (dimindex(:32) - 1) /\ val x = m ==> ival x = &m`) THEN
+      REWRITE_TAC[DIMINDEX_32; VAL_WORD] THEN CONV_TAC NUM_REDUCE_CONV THEN
+      SUBGOAL_THEN `k MOD 4294967296 = k /\ (k - 2) MOD 4294967296 = k - 2`
+       (fun th -> REWRITE_TAC[th]) THENL
+       [CONJ_TAC THEN MATCH_MP_TAC MOD_LT THEN ASM_ARITH_TAC; ASM_ARITH_TAC]);
+      ASM_SIMP_TAC[GSYM INT_OF_NUM_SUB] THEN UNDISCH_TAC `2 <= k` THEN
+      REWRITE_TAC[GSYM INT_OF_NUM_LE] THEN INT_ARITH_TAC];
+    ALL_TAC] THEN
+  REPEAT(FIRST_X_ASSUM(K ALL_TAC o check (fun th -> let t = concl th in
+    is_eq t && (lhs t = `read NF s4` || lhs t = `read VF s4`)))) THEN
+  STRIP_TAC THEN
+  AARCH32_STEPS_TAC BN_MUL_MONT_NOHW_EXEC (5--8) THEN
+  MP_TAC(MATCH_MP NOHW_ENSURES_POST_DROP (SPECL
+   [`k:num`; `ap:int32`; `bp:int32`; `np:int32`; `rp:int32`;
+    `word_sub stk (word(4 * k + 4)):int32`; `n0p:int32`;
+    `a:num`; `b:num`; `n:num`; `w:int32`; `pc:num`] NOHW_CORE)) THEN
+  ANTS_TAC THENL [ASM_REWRITE_TAC[ALL]; ALL_TAC] THEN
+  SUBGOAL_THEN `4 * (k - 1) + 48 = (4 * k + 4) + 40 /\ 4 * (k - 1) + 52 = (4 * k + 4) + 44 /\
+                4 * (k - 1) + 56 = (4 * k + 4) + 48 /\ 4 * (k - 1) + 60 = (4 * k + 4) + 52`
+   (fun th -> REWRITE_TAC[th]) THENL [ASM_ARITH_TAC; ALL_TAC] THEN
+  REWRITE_TAC[WORD_RULE `word_add (word_sub (x:int32) (word m)) (word(m + d)) =
+                         word_add x (word d)`;
+              WORD_RULE `word_add (word_sub (x:int32) (word m)) (word m) = x`;
+              SOME_FLAGS] THEN
+  AARCH32_BIGSTEP_TAC BN_MUL_MONT_NOHW_EXEC "s9" THEN
+  AARCH32_STEPS_TAC BN_MUL_MONT_NOHW_EXEC (10--13) THEN
+  ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[]);;
