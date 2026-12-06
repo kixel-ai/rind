@@ -133,6 +133,7 @@ structure OInv (s₀ s : S) (k : Nat) (np fp n0 : Addr) (n : Nat → BitVec 64) 
   rax0 : p = 0 → s.vg.gpr .rax = 0
   late : 0 < p → s.vg.gpr .rcx = BitVec.ofNat 64 (2 ^ 64 - 8 * k) ∧ s.vg.gpr .r8 = wa fp (p + k + 7)
   mem : ∃ g, Mems s₀.vg.mem s.vg.mem k np fp n g ∧ g 1 = wa np (k - 8) ∧ g 2 = wa fp (2 * k + 7) ∧ g 5 = n0 ∧
+    g (2 * k + 7) = 0 ∧ g (2 * k + 1 + 7) = 0 ∧
     (p + 8 ≤ k → s.vg.gpr .rdx = g (p + 7)) ∧
     ∃ Q, Q < 2 ^ (64 * p) ∧
       2 ^ (64 * p) * (val (fun i => g (p + 7 + i)) (2 * k - p) + 2 ^ (64 * k) * (s.vg.gpr .rax).toNat) =
@@ -188,7 +189,7 @@ theorem oinv_step (s₀ s : S) (k p : Nat) (ap np fp n0 : Addr) (n : Nat → Bit
       I.eval (.vg .b) s' = some (decide (p + 8 < k)) ∧ OInv s₀ s' k np fp n0 n A (p + 8) := by
   have hb := ar₀
   obtain ⟨hk', hap, hnp, hfp, sepA, sepN, -, -, -, -, -⟩ := hb
-  obtain ⟨hF, hdi, hbp, hbx, hax0, -, g, hM, hg1, hg2, hg5, hdx, Q, hQ, hv⟩ := hI
+  obtain ⟨hF, hdi, hbp, hbx, hax0, -, g, hM, hg1, hg2, hg5, hz0, hz1, hdx, Q, hQ, hv⟩ := hI
   have ar := ar₀.frame hF
   have hsp : s.vg.gpr .rsp = fp := (hF.gpr .rsp (by simp)).trans hrsp
   obtain ⟨sh, sr, se, xh, xr, xe, hFe, edi, ebp, eax, ecf, ge, hMe, hge, hge4, hve⟩ :=
@@ -240,7 +241,7 @@ theorem oinv_step (s₀ s : S) (k p : Nat) (ap np fp n0 : Addr) (n : Nat → Bit
   refine ⟨s', Exec.seq (Exec.block (M := I) (is := [Rind.X86_64.Instr.align 32]) (s := s) (s' := s) (t := []) rfl)
     (Exec.seq xh (Exec.seq xr (Exec.seq xe (Exec.seq xT (Exec.block xN))))), ?_,
     ((hF.trans hFe).trans hF2).trans nF.toRL, ?_, nbp, ?_, fun h => absurd h (by omega), fun _ => ⟨?_, ?_⟩,
-    upd8 g₂ (p + k + 7) A2, hM', ?_, ?_, ?_, ?_, Q + 2 ^ (64 * p) * val (fun i => ge (7 + i)) 8, ?_, ?_⟩
+    upd8 g₂ (p + k + 7) A2, hM', ?_, ?_, ?_, ?_, ?_, ?_, Q + 2 ^ (64 * p) * val (fun i => ge (7 + i)) 8, ?_, ?_⟩
   · simp only [Rind.X86_64.isa, Rind.X86_64.eval, VG.X86_64.eval, ncf]
     rw [hg₂ 2 (by omega) (by omega), hge 2 (by omega) (by omega), hg2, wa_toNat hfp (by omega),
       wa_toNat hfp (by omega)]
@@ -252,6 +253,8 @@ theorem oinv_step (s₀ s : S) (k p : Nat) (ap np fp n0 : Addr) (n : Nat → Bit
   · rw [hgg 1 (by omega) (by omega) (by omega), hg1]
   · rw [hgg 2 (by omega) (by omega) (by omega), hg2]
   · rw [hgg 5 (by omega) (by omega) (by omega), hg5]
+  · rw [hgg _ (by omega) (by omega) (by omega), hz0]
+  · rw [hgg _ (by omega) (by omega) (by omega), hz1]
   · intro h16
     rw [ndx, upd8_out _ _ _ (by omega)]; exact congrArg g₂ (by omega)
   · rw [show 64 * (p + 8) = 64 * p + 512 by ring, pow_add]
@@ -346,7 +349,7 @@ theorem red_ok (s : S) (k : Nat) (ap np fp : Addr) (a n : Nat → BitVec 64) (n0
   set g₀ : Nat → BitVec 64 := fun i => s.vg.mem.readW (wa fp i) 64 with hg₀
   have hI0 : OInv s s k np fp n0 n A 0 := by
     refine ⟨Frame.refl _ _, by simpa using h.rdi, h.rbp, h.rbx, fun _ => h.rax, fun h0 => absurd h0 (by omega),
-      g₀, ⟨fun _ _ => rfl, ctx.hN, Keeps.refl _ _ _⟩, h.s1, h.s2, ctx.s5, fun _ => h.rdx, 0, by simp, ?_⟩
+      g₀, ⟨fun _ _ => rfl, ctx.hN, Keeps.refl _ _ _⟩, h.s1, h.s2, ctx.s5, h.t2k, h.t2k1, fun _ => h.rdx, 0, by simp, ?_⟩
     rw [h.rax, ← h.val]
     simp only [Nat.mul_zero, BitVec.toNat_zero, Nat.add_zero, pow_zero, Nat.one_mul, Nat.zero_mul, Nat.sub_zero]
     exact val_eq fun i _ => by simp only [hg₀, tw]; exact congrArg (fun j => s.vg.mem.readW (wa fp j) 64) (by omega)
@@ -356,12 +359,13 @@ theorem red_ok (s : S) (k : Nat) (ap np fp : Addr) (a n : Nat → BitVec 64) (n0
     (fun p s' hI hp => oinv_step s s' k p ap np fp n0 n A hk hk8 hp ctx.ar h.rsp ctx.x2 ctx.x3 ctx.n0 hI)
     (k / 8 - 1) 0 s hI0 (fun i hi => by omega) (fun i hi => by simp; omega) (by simp; omega)
   rw [show 0 + 8 * (k / 8 - 1 + 1) = k by omega] at hI
-  obtain ⟨hF, -, hbp, -, -, hlate, g, hM, -, -, -, -, Q, hQ, hv⟩ := hI
+  obtain ⟨hF, hdi, hbp, -, -, hlate, g, hM, -, -, -, hz0, hz1, -, Q, hQ, hv⟩ := hI
   obtain ⟨hcx, h8⟩ := hlate (by omega)
   rw [show 2 * k - k = k by omega] at hv
   have hV : val (fun i => tw s'.vg.mem fp (k + i)) k = val (fun i => g (k + 7 + i)) k :=
     val_eq fun i _ => by rw [tw, show k + i + 7 = k + 7 + i by omega]; exact hM.fw _ (by omega)
-  refine ⟨s', hx, ⟨Q, hQ, ?_⟩, ?_, hcx, by rw [h8, show k + k + 7 = 2 * k + 7 by omega], hbp, hM.keeps, hF⟩
+  refine ⟨s', hx, ⟨Q, hQ, ?_⟩, ?_, hcx, by rw [h8, show k + k + 7 = 2 * k + 7 by omega], hdi, hbp,
+    (hM.fw _ (by omega)).trans hz0, (hM.fw _ (by omega)).trans hz1, hM.keeps, hF⟩
   · rw [hV]; rw [← hv]; ring
   · -- `rax` is a bit, as `A + Q·n < 2·2^(128k)`
     have hA : A < 2 ^ (64 * k) * 2 ^ (64 * k) := by

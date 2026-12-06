@@ -18,7 +18,9 @@
 //!   `bn_sqr8x_mont`, `bn_sqrx8x_mont`, `bn_mul4x_mont`, and `bn_mulx4x_mont`,
 //!   though it squares through the same proven `bn_sqr8x_internal` and
 //!   `bn_sqrx8x_internal`. It saved 7-8% on Zen 3 without ADX or AVX2, and
-//!   0.2-2% with them on Zen 5.
+//!   0.2-2% with them on Zen 5. Its `bn_powerx5` form runs only where the
+//!   CPU has BMI1 as well as BMI2 and ADX, since its postprocessing masks
+//!   with BMI1's `andn`; elsewhere `bn_power5` does.
 //! - Otherwise: s2n-bignum's verified products, Karatsuba at 16 and 32 words
 //!   with BMI2 and ADX, by rind's `mont_sqr` and `mont_mul`. `bn_powerx5`
 //!   trailed Karatsuba by 13% at 16 words on Zen 5 and 1% at 32 on an
@@ -31,8 +33,10 @@
 //!   17 and 20 words, and its `bn_mul_mont_gather5` jumps into its routine
 //!   for a multiple of eight, so it can't be carried alone.
 //!
-//! `bn_power5`'s and `bn_powerx5`'s own multiplications, reductions, and
-//! gathers are not formally verified: their correctness rests on
+//! `bn_powerx5`'s postprocessing after each square is rind's
+//! `bn_postx4x_internal`, which `proofs/Rind/X86_64/Postx4xProof.lean`
+//! proves. `bn_power5`'s and `bn_powerx5`'s own multiplications, reductions,
+//! and gathers are not formally verified yet: their correctness rests on
 //! their use in OpenSSL and aws-lc, and on rind's tests of them against
 //! s2n-bignum's `bignum_montmul`, Wycheproof, and aws-lc-rs. rind's AVX2
 //! gather returns the row it picks by `gather_avx2_spec` in
@@ -46,7 +50,7 @@ use alloc::vec::Vec;
 use core::arch::x86_64::*;
 
 use super::bignum_copy_row_from_table::bignum_copy_row_from_table;
-use super::cpu::{HaveAvx2, HaveBmi2Adx};
+use super::cpu::{HaveAvx2, HaveBmi1Bmi2Adx, HaveBmi2Adx};
 use super::mont::{mont_mul, mont_sqr};
 use crate::low;
 
@@ -252,7 +256,8 @@ fn bits(e: &[u64], lsb: usize, width: usize) -> u64 {
 
 /// Squares `z` five times and multiplies it by power `i % 32` of `table`,
 /// each product almost Montgomery modulo `m`, for a multiple of eight words,
-/// by `mulx`, `adcx`, and `adox` given the proof of BMI2 and ADX.
+/// by `bn_powerx5` given the proof of BMI2 and ADX where the CPU also has
+/// BMI1, and by `bn_power5` otherwise.
 fn power5(z: &mut [u64], table: &[Row], m: &[u64], n0: u64, i: u64, adx: Option<HaveBmi2Adx>) {
     let k = m.len();
     assert!(k.is_multiple_of(8) && z.len() == k && table.len() == k);
@@ -265,10 +270,10 @@ fn power5(z: &mut [u64], table: &[Row], m: &[u64], n0: u64, i: u64, adx: Option<
     // each routine reads and writes for such a `k`, and it takes `z` as both
     // input and output, as aws-lc calls it. `table` is `k` rows of 32 words,
     // 64-byte aligned, which it reads whatever `i` is, and it reads `n0` as
-    // one word. The token proves the CPU has the BMI2 and ADX
+    // one word. The token proves the CPU has the BMI1, BMI2, and ADX
     // `bn_powerx5` runs.
     unsafe {
-        match adx {
+        match adx.and(HaveBmi1Bmi2Adx::check()) {
             Some(_) => {
                 asm_call!(unsafe extern "sysv64" bn_powerx5(z, z, table, m, &n0, k as i32, i))
             }
@@ -315,8 +320,30 @@ mont5_routine!(
 mont5_routine!(
     bn_powerx5(rp: *mut u64, ap: *const u64, table: *const u64, np: *const u64, n0: *const u64, num: i32, power: i32),
     inc = INC,
-    bn_sqrx8x_internal = super::mont::bn_sqrx8x_internal
+    bn_sqrx8x_internal = super::mont::bn_sqrx8x_internal,
+    bn_postx4x_internal = bn_postx4x_internal
 );
+
+/// `bn_powerx5`'s step after each `bn_sqrx8x_internal`, which takes its
+/// arguments in the registers and frame that routine leaves, so only
+/// `bn_powerx5` calls this: it subtracts the modulus from the square's upper
+/// half where the reduction carried, into `rp`, by BMI1's `andn`. rind's
+/// structured copy of aws-lc's, which `proofs/` proves.
+#[unsafe(naked)]
+unsafe extern "sysv64" fn bn_postx4x_internal() {
+    // As `bn_sqrx8x_internal`'s in `mont`.
+    #[cfg(not(target_vendor = "apple"))]
+    core::arch::naked_asm!(
+        ".align 32",
+        ".cfi_startproc",
+        ".cfi_def_cfa rsp, 8",
+        include_str!("postx4x_internal.s"),
+        ".cfi_endproc",
+        options(att_syntax),
+    );
+    #[cfg(target_vendor = "apple")]
+    core::arch::naked_asm!(include_str!("postx4x_internal.s"), options(att_syntax));
+}
 
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]

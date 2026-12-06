@@ -9,6 +9,7 @@ public import RindIsa.X86_64.Mul4x
 public import RindIsa.X86_64.GcmInitAvx2
 public import RindIsa.X86_64.GcmInitAvx512
 public import RindIsa.X86_64.Mulx4x
+public import RindIsa.X86_64.Postx4x
 public import RindIsa.X86_64.Sqrx8x
 public import RindIsa.X86_64.Sqrx8xMont
 public import RindIsa.X86_64.Sqr8x
@@ -95,6 +96,8 @@ def proven : List Proven :=
    { path := "rind::low::x86_64::mont::bn_sqrx8x_internal", prog := Sqrx8x.prog, ret := repRet, statics := [] },
    { path := "rind::low::x86_64::mont::bn_sqrx8x_mont", prog := Sqrx8xMont.prog, ret := repRet, statics := [] },
    { path := "rind::low::x86_64::mont::bn_sqr8x_internal", prog := Sqr8x.prog, ret := repRet, statics := [] },
-   { path := "rind::low::x86_64::mont::bn_sqr8x_mont", prog := Sqr8xMont.prog, ret := repRet, statics := [] }]
+   { path := "rind::low::x86_64::mont::bn_sqr8x_mont", prog := Sqr8xMont.prog, ret := repRet, statics := [] },
+   { path := "rind::low::x86_64::mont_exp::bn_postx4x_internal", prog := Postx4x.prog, ret := repRet,
+     statics := [] }]
 
 end Rind.X86_64
