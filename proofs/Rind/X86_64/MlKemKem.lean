@@ -15,8 +15,9 @@ and `decaps_rind` are the Fujisaki-Okamoto transform (`encaps_rind_fips`,
 `decaps_rind_fips`), and the `_mitigated` entry points each `Params` method
 calls reach them where rind's arithmetic runs: key generation where
 pyca/verified-garbage's does not run (`vg_key_pair` finds none, as it always
-does outside ML-KEM-768), and
-decapsulation for a key that holds its decoded form. Each theorem that samples
+does outside ML-KEM-768), decapsulation for a key that holds its decoded
+form, and encapsulation and the encapsulation key check where VG's
+encapsulation does not run (`NoVgEncaps`). Each theorem that samples
 a matrix assumes `SampleNTT` finishes on its inputs (`Halts`), which no proof
 shows for every input.
 -/

@@ -72,7 +72,7 @@ verified-garbage's routines re-encoded for it ⚡.
 | P-256 ECDH, ECDSA | verified-garbage ✓ + s2n-bignum ✓ + aws-lc + Graviola ⚡ | s2n-bignum ✓ + aws-lc + Graviola ⚡ |  |  |  |
 | P-384 ECDH, ECDSA | s2n-bignum ✓ + rind ⚡ + Graviola ⚡ + verified-garbage ✓ |  |  |  |  |
 | P-521 ECDH, ECDSA | s2n-bignum ✓ + rind ⚡ |  |  |  |  |
-| ML-KEM-512, ML-KEM-1024 | s2n-bignum ✓ + mlkem-native ✓ + Graviola ⚡ | mlkem-native ⚡ + s2n-bignum ✓ |  |  |  |
+| ML-KEM-512, ML-KEM-1024 | s2n-bignum ✓ + mlkem-native ✓ + Graviola ✓ | mlkem-native ⚡ + s2n-bignum ✓ |  |  |  |
 | ML-KEM-768 | verified-garbage | mlkem-native ⚡ + s2n-bignum ✓ + verified-garbage |  |  |  |
 | X-Wing, over the rows it builds on | rind |  |  |  |  |
 | ML-DSA-44, ML-DSA-65, ML-DSA-87 | s2n-bignum ✓ + mldsa-native ✓ | mldsa-native ⚡ + s2n-bignum ✓ |  |  |  |
@@ -176,7 +176,7 @@ with portable Rust in place of the assembly armv7 runs regardless.
 | P-256 ECDH, ECDSA | verified-garbage ✓ + s2n-bignum ✓ + Graviola |  | fiat-crypto ✓ + rind ⚡ + Graviola ⚡ | fiat-crypto ✓ + rind + Graviola ⚡ |
 | P-384 ECDH, ECDSA | s2n-bignum ✓ + rind ⚡ + Graviola ⚡ + verified-garbage ✓ |  | fiat-crypto ✓ + rind ⚡ | fiat-crypto ✓ + rind |
 | P-521 ECDH, ECDSA | s2n-bignum ✓ + rind ⚡ |  | fiat-crypto ✓ + rind ⚡ |  |
-| ML-KEM-512, ML-KEM-1024 | s2n-bignum ✓ + mlkem-native ✓ + Graviola ⚡ |  | mlkem-native ⚡ + OpenSSL ⚡ + Graviola ⚡ | mlkem-native ⚡ + rind + Graviola ⚡ |
+| ML-KEM-512, ML-KEM-1024 | s2n-bignum ✓ + mlkem-native ✓ + Graviola ✓ |  | mlkem-native ⚡ + OpenSSL ⚡ + Graviola ⚡ | mlkem-native ⚡ + rind + Graviola ⚡ |
 | ML-KEM-768 | s2n-bignum ✓ + mlkem-native ✓ + Graviola ✓ + verified-garbage | s2n-bignum ✓ + mlkem-native ✓ + Graviola ✓ | mlkem-native ⚡ + OpenSSL ⚡ + Graviola ⚡ | mlkem-native ⚡ + rind + Graviola ⚡ |
 | X-Wing, over the rows it builds on | rind |  |  |  |
 | ML-DSA-44, ML-DSA-65, ML-DSA-87 | s2n-bignum ✓ + mldsa-native ✓ |  | mldsa-native ⚡ + OpenSSL ⚡ | mldsa-native ⚡ + rind |
@@ -831,11 +831,13 @@ s2n-bignum (contributed by the mlkem-native developers), with a base
 multiplication routine for each rank: 2, 3, and 4 for ML-KEM-512, ML-KEM-768,
 and ML-KEM-1024. The surrounding FIPS-203 construction (key generation,
 encapsulation and decapsulation) is written in Rust, generic over the
-parameter set, and [`proofs/`](proofs/README.md) proves it for ML-KEM-768
-against FIPS 203 in Lean, from the API down to those routines, on the paths
-rind's arithmetic runs: key generation and decapsulation on aarch64 and on
-x86_64 with AVX2 but without AVX-512, and encapsulation on aarch64 without the
-SHA-3 instructions. Ciphertext compression at each width (4, 5, 10, and 11
+parameter set, and [`proofs/`](proofs/README.md) proves it for ML-KEM-512,
+ML-KEM-768, and ML-KEM-1024 against FIPS 203 in Lean, from the API down to
+those routines, on the paths rind's arithmetic runs: every operation of
+ML-KEM-512 and ML-KEM-1024 on aarch64 and on x86_64 with AVX2, ML-KEM-1024's
+eight-way AVX-512 matrix sampling included, and ML-KEM-768's key generation
+and decapsulation on aarch64 and on x86_64 with AVX2 but without AVX-512, and
+its encapsulation on aarch64 without the SHA-3 instructions. Ciphertext compression at each width (4, 5, 10, and 11
 bits) runs mlkem-native's AVX2 assembly with AVX2, and its verified NEON
 assembly on aarch64, which on Apple's M5 took 78 ns a polynomial against the
 Rust's 284 ns. Decompression, and ML-KEM-512's centered binomial sampling with
