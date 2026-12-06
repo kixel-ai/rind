@@ -3505,8 +3505,8 @@ as `admin/test-hol-axioms.lean` checks. What it trusts:
   against is assembled from the fork's source, so `define_assert_from_elf`
   checks the bytes as in s2n-bignum's own build. A cited file must be the one
   `admin/prove-bytes` checks the wrapper's block against, unchanged from
-  upstream at the fork's base, as `admin/regenerate` checks, unless the
-  citation names the fork. The statements are cached under a key that hashes
+  upstream at the fork's base, as `admin/regenerate` checks; a file the fork
+  changes fails the run. The statements are cached under a key that hashes
   the printing program with every file it loads, the fork, and the dev shell;
   the comparison runs on a cache hit too.
 - **Dropped machine conjuncts.** `DROPPED` in `admin/hol-axioms` lists each
@@ -3515,7 +3515,10 @@ as `admin/test-hol-axioms.lean` checks. What it trusts:
   table's (which `admin/prove bytes` checks in the Linux build and
   `admin/apple-bytes` in Apple's; the axiom takes `LinuxBuild` for a routine
   `admin/apple-bytes` lists as unchecked), and a table's RIP-relative reach,
-  which the linker guarantees.
+  which the linker guarantees. A table drops only for a block with one `sym`
+  operand, whose bytes `admin/prove bytes` checks are the routine's
+  `_constant`; the code may depend only on its own address and that table's,
+  and the reach is measured from the routine's code.
 - **`nonoverlapping`.** Each range resolves to an allocation, an offset, and
   a length; a range naming an argument must lie inside it. A conjunct drops
   only between distinct allocations one of which is a `&mut` argument, the
@@ -3543,10 +3546,12 @@ as `admin/test-hol-axioms.lean` checks. What it trusts:
   `ret`'s pop would have moved back, flags unless the block says it preserves
   them, and any register neither the core theorem's frame nor the prologue
   and epilogue around its range write. HOL Light decodes those, and each
-  must be a `push` or `pop` of a register, `sub` or `add` of a constant to
-  `rsp`, or the final `ret` the block strips. The core theorem's own
+  must be a `push` of a register, a `pop` in the epilogue, `sub` or `add` of
+  a constant to `rsp`, or the final `ret` the block strips, so the core
+  starts with the arguments the block passed. The core theorem's own
   antecedents must hold of every run, as above, its stack range lying inside
-  the block's own. A subroutine theorem's frame lets every vector register
+  the block's own, and its precondition may only bind its variables and
+  name its arguments, stack pointer, entry, and bytes. A subroutine theorem's frame lets every vector register
   change, which only this evidence excludes for a block declaring none.
 
 `admin/test-hol-axioms` checks the generator fails on a theorem citing the

@@ -17,6 +17,9 @@ import importlib.machinery
 import importlib.util
 import os
 import sys
+import tempfile
+
+sys.dont_write_bytecode = True
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 loader = importlib.machinery.SourceFileLoader("hol_axioms", os.path.join(ROOT, "admin", "hol-axioms"))
@@ -73,6 +76,16 @@ def writes_input(stmts):
     stmts[("theorem", "CURVE25519_X25519_SUBROUTINE_CORRECT")] = replace(th, res, scalar)
 
 
+def core_condition(stmts):
+    """A core theorem whose precondition reads `x` a second time, a condition
+    its runs need not meet."""
+    key = ("theorem", "BIGNUM_MONTMUL_P256_CORRECT")
+    th = stmts[key]
+    read = find(th, lambda t: (a := ha.app(t, "=", 2)) is not None and ha.app(a[0], "bignum_from_memory", 2) is not None)
+    conj = find(th, lambda t: ha.is_const(t, "/\\"))
+    stmts[key] = replace(th, read, ("A", ("A", conj, read), read))
+
+
 def frees_register():
     """A block that no longer declares RCX, which the routine writes."""
     init = ha.Wrapper.__init__
@@ -107,6 +120,11 @@ CASES = [
         "scalar and point may overlap",
     ),
     (
+        "a core theorem precondition the block's runs need not meet",
+        lambda s, m: core_condition(s),
+        "may not hold of every run",
+    ),
+    (
         "a frame that writes an input",
         lambda s, m: writes_input(s),
         "which is not a `&mut` argument's",
@@ -129,13 +147,35 @@ def main():
         failed |= expect_failure("a block that does not declare a register its routine writes", stmts, base, "may change RCX")
     finally:
         ha.Wrapper.__init__ = init
-    # An edit to a generated file differs from the generator's output.
+    # A statement after the `asm!` block is not read as its operands.
+    try:
+        ha.split_top('"nop", in("rdi") z.as_mut_ptr()); z.fill(0')
+        print("admin/test-hol-axioms: a statement after the asm! block passed as its operands", file=sys.stderr)
+        failed = True
+    except ha.Untranslatable:
+        pass
+    # An edit to an axiom in a committed generated file fails the comparison
+    # `check` makes, which reads the files back through `committed()`.
     files = ha.generate(stmts, base)
+    root = ha.ROOT
     for rel, text in files.items():
-        edited = text.replace("rind.spec.p256RInv", "rind.spec.p256", 1)
-        if edited == text or ha.differences(files, {rel: edited}) == []:
+        edited = text.replace("p256RInv * ", "p256 * ", 1)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "proofs", "Rind", rel)
+            os.makedirs(os.path.dirname(path))
+            with open(path, "w") as f:
+                f.write(edited)
+            ha.ROOT = tmp
+            try:
+                found = ha.differences(files, ha.committed())
+            finally:
+                ha.ROOT = root
+        if edited == text or found == []:
             print(f"admin/test-hol-axioms: an edited {rel} passed the comparison", file=sys.stderr)
             failed = True
+    if ha.differences(files, ha.committed()):
+        print("admin/test-hol-axioms: the committed generated files fail the comparison", file=sys.stderr)
+        failed = True
     if failed:
         sys.exit(1)
 

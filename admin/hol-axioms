@@ -48,6 +48,8 @@ import re
 import sys
 import tomllib
 
+sys.dont_write_bytecode = True
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 S2N = os.path.join(ROOT, "thirdparty", "s2n-bignum")
 MANIFEST = os.path.join(ROOT, "admin", "hol-axioms.toml")
@@ -316,12 +318,16 @@ def split_top(text):
             depth += 1
         elif c in ")]}":
             depth -= 1
+            if depth < 0:
+                raise Untranslatable("a macro's arguments close a bracket they never opened, so more than the macro is in them")
         if c == "," and depth == 0:
             items.append("".join(cur).strip())
             cur = []
         else:
             cur.append(c)
         i += 1
+    if depth:
+        raise Untranslatable("a macro's arguments leave a bracket open")
     items.append("".join(cur).strip())
     return [x for x in items if x]
 
@@ -396,6 +402,14 @@ def loaded(c):
     return w[0], head[1] if head[0] == "C" else None
 
 
+def loaded_args(c):
+    """The arguments of the head constant of the bytes `c` loads."""
+    b = app(c, "bytes_loaded", 3)[2]
+    if (x := app(b, "BUTLAST", 1)) is not None:
+        b = x[0]
+    return strip_comb(b)[1]
+
+
 def expand_all(c):
     """`ALL f [x; y]` as `f x` and `f y`."""
     a = app(c, "ALL", 2)
@@ -428,8 +442,8 @@ class Axiom:
         want = f"{ARCH[arch][1]}/proofs/{self.routine}.ml"
         if file != want:
             raise Untranslatable(f"cites {file}, but `admin/prove bytes` checks {self.wrapper.path} against {want}")
-        if file in changed and not entry.get("fork"):
-            raise Untranslatable(f"cites {file}, which rind's fork changes, without naming the fork")
+        if file in changed:
+            raise Untranslatable(f"cites {file}, which rind's fork changes, and the generator cites only upstream's files")
         self.url = f"https://github.com/awslabs/s2n-bignum/blob/{base}/{file}"
         self.linux = (arch, self.routine) in unchecked
         th = stmts.get(("theorem", entry["theorem"]))
@@ -540,7 +554,17 @@ class Axiom:
 
     def riprel(self, c, env):
         a = app(c, "riprel32_within_bounds", 2)
-        return a is not None and a[0] in env["tables"] and self.wrapper.syms
+        if a is None or a[0] not in env["tables"]:
+            return False
+        b = app(a[1], "+", 2)
+        if b is None or b[0] != env["pc"] or numeral(b[1]) is None:
+            self.fail(f"`{show(c)}` measures the table's reach from elsewhere than the routine's code")
+        return True
+
+    def code_args(self, args, env):
+        """The routine's code depends on no more than its address and its table's."""
+        if args and (len(args) != 2 or args[0] != env["pc"] or args[1] not in env["tables"]):
+            self.fail(f"the routine's code takes arguments other than its address and its table's")
 
     def read(self, t, env, state, result):
         """The Lean for `bignum_from_memory (p,k) s` in the state `state`, of
@@ -632,8 +656,8 @@ class Axiom:
         for c in rest:
             if (l := loaded(c)) is not None:
                 if l == (env["pc"], f"{self.routine}_mc"):
-                    code = True
-                elif l[1] == f"{self.routine}_constant_data" and self.wrapper.syms:
+                    code = loaded_args(c)
+                elif l[1] == f"{self.routine}_constant_data" and len(self.wrapper.syms) == 1:
                     env["tables"].add(l[0])
                 else:
                     self.fail(f"`{show(c)}` loads bytes `admin/prove bytes` does not check")
@@ -644,8 +668,9 @@ class Axiom:
                 env["values"][a[1]] = r
             else:
                 hyps.append(c)
-        if not code:
+        if code is False:
             self.fail(f"the precondition loads no {self.routine}_mc at the entry")
+        self.code_args(code, env)
         if "returnaddress" not in env:
             self.fail("the precondition reads no return address: the theorem is not a subroutine's")
         lean_hyps = ["rind.x86_64.LinuxBuild"] if self.linux else []
@@ -731,20 +756,30 @@ class Axiom:
         vs, ant, pre, post, frame = ensures(core)
         depth, outer = self.outside(outside)
         cenv = {"args": {}, "values": {}, "tables": set(), "depth": -depth}
+        bound = set()
         for c in conjuncts(pre[2]):
             if (a := app(c, "C_ARGUMENTS", 2)) is not None:
                 self.arguments(a[0], cenv)
             elif (x := read_of(c, "RSP")) is not None:
                 cenv["stackpointer"] = x
+            elif read_of(c, "RIP") is not None:
+                pass
+            elif (a := app(c, "=", 2)) is not None and app(a[0], "bignum_from_memory", 2) is not None and \
+                    a[1] in vs and a[1] not in bound:
+                bound.add(a[1])
             elif (l := loaded(c)) is not None:
                 if l[1] == f"{self.routine}_tmc":
                     cenv["pc"] = l[0]
-                elif l[1] == f"{self.routine}_constant_data" and self.wrapper.syms:
+                    code = loaded_args(c)
+                elif l[1] == f"{self.routine}_constant_data" and len(self.wrapper.syms) == 1:
                     cenv["tables"].add(l[0])
                 else:
                     self.fail(f"the core theorem's `{show(c)}` loads other bytes than {self.routine}_tmc")
+            else:
+                self.fail(f"the core theorem's precondition `{show(c)}` may not hold of every run")
         if "pc" not in cenv:
             self.fail(f"the core theorem loads no {self.routine}_tmc")
+        self.code_args(code, cenv)
         for c in ant:
             for d in expand_all(c):
                 if not self.nonoverlapping(d, cenv, "the core theorem's ") and not self.riprel(d, cenv):
@@ -765,7 +800,7 @@ class Axiom:
             name = f[1] if f[0] == "C" else None
             if name == "PUSH" and len(args) == 1 and gpr(args[0]):
                 depth += 8 if part == "prologue" else 0
-            elif name == "POP" and len(args) == 1 and gpr(args[0]):
+            elif name == "POP" and len(args) == 1 and gpr(args[0]) and part == "epilogue":
                 out.add(gpr(args[0]))
             elif name in ("SUB", "ADD") and len(args) == 2 and gpr(args[0]) == "RSP" and \
                     (k := app(args[1], "Imm32", 1) or app(args[1], "Imm8", 1)) and \
