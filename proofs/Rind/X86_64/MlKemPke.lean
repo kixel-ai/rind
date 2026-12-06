@@ -6,9 +6,9 @@ open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.mlkem rind.spe
 /-!
 # K-PKE on x86_64
 
-`mid::mlkem`'s K-PKE for ML-KEM-768, over `MlKemPoly`'s vector specs. The
-translation takes the set's `Params` impl as a parameter, since Aeneas does
-not translate it: `Is768` states what ML-KEM-768's impl is.
+`mid::mlkem`'s K-PKE for each parameter set `ps`, over `MlKemPoly`'s vector
+specs. The translation takes the set's `Params` impl as a parameter, since
+Aeneas does not translate it: `IsSet ps` states what the set's impl is.
 -/
 
 namespace rind.x86_64

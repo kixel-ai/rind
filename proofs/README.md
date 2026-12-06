@@ -2005,15 +2005,16 @@ time, as on aarch64, and assumes `RunsSha3`, the entry guard alone.
 
 ML-KEM's polynomial arithmetic, against FIPS 203 as SymCrypt's Lean spec
 (`Rind/SymCrypt/MlKem.lean`, MIT) states it, and of rind's Rust the coding
-below it and, on aarch64 and on x86_64 with AVX2, ML-KEM-768's construction
-above it: the matrix sampling, K-PKE, the key encapsulation, the decapsulation
-key parsing, and the API; on x86_64 with AVX-512 VBMI and VBMI2, also
-ML-KEM-1024's matrix sampling:
+below it and, on aarch64 and on x86_64 with AVX2, the construction above it
+for ML-KEM-512, ML-KEM-768, and ML-KEM-1024: the matrix sampling, K-PKE, the
+key encapsulation, the decapsulation key parsing, and the API, with
+ML-KEM-1024's eight-way matrix sampling on x86_64 with AVX-512 VBMI and VBMI2:
 
 - `NTT_get`, `NTTInv_get` (`Rind/MlKem.lean`): Algorithms 9 and 10 compute
   the residues FIPS 203's Equations (4.12) and (4.13) define, and back;
-- `forwardNtt_eq`, `inverseNtt_eq`, `mulcache_eq`, `basemul3Even_eq`,
-  `basemul3Odd_eq`, and `tomont3329_eq` (`Rind/S2nMlKem.lean`): the specs
+- `forwardNtt_eq`, `inverseNtt_eq`, `mulcache_eq`, `basemul2Even_eq`,
+  `basemul2Odd_eq` and their rank-3 and rank-4 kin, and `tomont3329_eq`
+  (`Rind/S2nMlKem.lean`): the specs
   s2n-bignum's aarch64 ML-KEM routines' theorems state are FIPS 203's `NTT`,
   its `NTTInv` times 2^16, and its `MultiplyNTTs` times 2^-16;
 - `avx2ForwardNtt_eq`, `avx2InverseNtt_eq`, `avx2Mulcache_eq`, and
@@ -2063,11 +2064,10 @@ is not part of that check.
 `Rind/Aarch64/MlKemRoutines.lean` restates the HOL Light theorems about the
 routines aarch64's ML-KEM runs as one axiom per wrapper in
 `low::aarch64::mlkem`: s2n-bignum's NTT, inverse NTT, mulcache, base
-multiplication, reduction, Montgomery conversion, 12-bit packing, and
-rejection sampling, and mlkem-native's compression to 4 and 10 bits, the
-only widths ML-KEM-768 takes, as `mlkem_basemul_k3` is its only base
-multiplication. The zeta tables the theorems assume are not trusted: `admin/prove`
-writes s2n-bignum's from its HOL Light sources into `MlKemTables`, and the
+multiplication for ranks 2, 3, and 4, reduction, Montgomery conversion, 12-bit
+packing, and rejection sampling, and mlkem-native's compression to 4, 5, 10,
+and 11 bits, the widths a ciphertext's halves take. The zeta tables the
+theorems assume are not trusted: `admin/prove` writes s2n-bignum's from its HOL Light sources into `MlKemTables`, and the
 kernel checks rind's against them. The rejection sampler's 4096-byte table,
 too long a literal for Lean, is the exception: its wrapper stays opaque, and
 `admin/prove` checks the table's text is s2n-bignum's. The specs after the
@@ -2076,8 +2076,9 @@ axioms state each routine in FIPS 203's terms.
 `Rind/X86_64/MlKemRoutines.lean` does the same for x86_64 with AVX2
 (`HasAvx2`), where `low::x86_64::mlkem`'s dispatching wrappers are translated
 and each axiom is about the AVX2 routine a wrapper calls: s2n-bignum's NTT,
-inverse NTT, mulcache, `mlkem_basemul_k3`, reduction, 12-bit packing and
-unpacking, and reordering, and mlkem-native's compression to 4 and 10 bits.
+inverse NTT, mulcache, base multiplication for ranks 2, 3, and 4, reduction,
+12-bit packing and unpacking, and reordering, and mlkem-native's compression
+to 4, 5, 10, and 11 bits.
 The rejection sampler's dispatching wrapper is the exception: it stays opaque
 and quote-checked, and its axiom is about the wrapper under `HasAvx2`. The kernel checks rind's `Q_DATA` against s2n-bignum's
 `qdata_full`, which `admin/prove` writes into `X86_64/MlKemTables`, and
@@ -2105,40 +2106,43 @@ order); `NHolds` and its kin, the specs in that order; and a `poly_*_spec` per
 routine. So the construction's proofs above it are written once, in
 `Rind/X86_64/`, and `admin/prove` writes aarch64's copies, dropping the lines
 between `-- BEGIN x86_64` and `-- END x86_64` that only x86_64's translation
-needs. `Rind/X86_64/MlKemPoly.lean` lifts the routines to `mid::mlkem`'s
+needs, and x86_64's hypothesis that its AVX-512 probe answers for a rank-4
+matrix (`Probes8x`). Each proof is over a parameter set `ps`, and unrolls
+FIPS 203's loops over the rank `k` by cases. `Rind/X86_64/MlKemPoly.lean` lifts the routines to `mid::mlkem`'s
 vectors: the NTT, mulcache, inverse NTT, dot product, reduction, 12-bit
 coding, and coefficient-wise sums and differences.
 
 `kpke_decrypt_fips` (`Rind/X86_64/MlKemPke.lean`): on both targets,
 `DecapKey::kpke_decrypt` is FIPS 203's `K-PKE.Decrypt` (Algorithm 15) for
-ML-KEM-768, on those axioms. Aeneas does not translate a set's `Params` impl,
-so the theorem takes it as a parameter, and `Is768` states what ML-KEM-768's
-is: its constants, and its types' `FixedArray` impls those of arrays.
+each parameter set, on those axioms. Aeneas does not translate a set's
+`Params` impl, so the theorem takes it as a parameter, and `IsSet` states what
+the set's is: its constants, and its types' `FixedArray` impls those of
+arrays.
 
 `sample_poly_cbd_spec` (`Rind/X86_64/MlKemCbd.lean`, which `admin/prove` also
-writes for aarch64): `mid::mlkem::sample_poly_cbd` with η = 2 writes FIPS
-203's `SamplePolyCBD_2(PRF_2(σ, N))` into each polynomial it fills, `N`
-counting up from its first, each coefficient in `[-2, 2]`, hashing up to four
+writes for aarch64): `mid::mlkem::sample_poly_cbd` with η of 2 or 3 writes
+FIPS 203's `SamplePolyCBD_η(PRF_η(σ, N))` into each polynomial it fills, `N`
+counting up from its first, each coefficient in `[-η, η]`, hashing up to four
 inputs at once through `shake256_batch_spec`, so it rests on SHA-3's axioms.
-ML-KEM-512's η₁ of 3 runs another path, which it leaves out.
 
 `kpke_encrypt_fips` (`Rind/X86_64/MlKemEncrypt.lean`): on both targets,
 `Decoded::kpke_encrypt` is FIPS 203's `K-PKE.Encrypt` (Algorithm 14) for
-ML-KEM-768, given a `Decoded` whose `t̂` and transposed matrix are those the
+each parameter set, given a `Decoded` whose `t̂` and transposed matrix are those the
 encapsulation key encodes (`DecodedHolds`), on the routines' and SHA-3's
 axioms. `kpke_encrypt_spec` states the ciphertext from rind's side, and
 `encrypt_eq` unrolls the spec's loops to the same terms.
 
 `decoded_new_spec` (`Rind/X86_64/MlKemSample.lean`): on both targets,
-`Decoded::new` of an ML-KEM-768 encapsulation key decodes `t̂` and samples the
+`Decoded::new` of an encapsulation key decodes `t̂` and samples the
 transposed matrix as `DecodedHolds` states, so `kpke_encrypt_fips` holds of
 the key's bytes, on the same axioms and s2n-bignum's rejection sampling's,
-given that FIPS 203's `SampleNTT` finishes on each of the matrix's nine inputs
+given that FIPS 203's `SampleNTT` finishes on each of the matrix's `k²` inputs
 (`Halts`), which no proof shows for every input. `sample_ntt_spec`
-covers `sample_ntt` for the ranks each target's `SampleRank` names, every
-rank on aarch64 and ranks 2 and 3 on x86_64, which samples rank 4 with the
-eight-way sampler `sample_ntt_fips` below proves: it
-hashes four polynomials at a time through `shake128x4_squeeze_spec` and the
+covers `sample_ntt` for every rank: on x86_64 a rank-4 matrix runs the
+eight-way sampler `sample_ntt_fips` below proves where the CPU has AVX-512,
+and the four-way one on each half where it does not (`samples8x_fallback`),
+so there it assumes the CPU's AVX-512 probe answers (`Probes8x`). The four-way
+sampler hashes four polynomials at a time through `shake128x4_squeeze_spec` and the
 rest one at a time, takes each one's first three blocks through the rejection
 sampler and then a block at a time through `tail_case`, and writes SHAKE128's
 first 256 12-bit candidates below `q`. `sampleNTT_eq` (`Rind/MlKemSample.lean`)
@@ -2163,19 +2167,18 @@ models and `Rind/X86_64/FunsExternal.lean`'s hand models of its load and
 stores, then hands back each tail's state, from which `tail_case` fills the
 rest. Without the CPU features it falls back to four at a time, over
 s2n-bignum's AVX2 rejection sampling, whose HOL Light theorem
-`Rind/X86_64/MlKemRoutines.lean` restates, or portable Rust where `HaveAvx2`
-fails; [ML-KEM-1024's quest](/quest/m4/verified/mlkem-512-1024.md) composes
-them.
+`Rind/X86_64/MlKemRoutines.lean` restates, and `samples8x_any`
+(`Rind/X86_64/MlKemSample.lean`) composes the two.
 
 `kpke_keygen_fips` (`Rind/X86_64/MlKemKeygen.lean`): on both targets,
 `DecapKey::kpke_keygen` is FIPS 203's `K-PKE.KeyGen` (Algorithm 13) for
-ML-KEM-768, and the encapsulation key it returns holds its bytes, their hash,
-and the decoded form `kpke_encrypt_fips` takes (`EkHolds`), on the routines'
-and SHA-3's axioms and s2n-bignum's rejection sampling's, given `Halts` for
-the matrix's nine inputs. `mul_add_spec` and `transpose_spec` state
+each parameter set, and the encapsulation key it returns holds its bytes,
+their hash, and the decoded form `kpke_encrypt_fips` takes (`EkHolds`), on
+the routines' and SHA-3's axioms and s2n-bignum's rejection sampling's, given
+`Halts` for the matrix's inputs. `mul_add_spec` and `transpose_spec` state
 `Coeffs::mul_add` and `Coeffs::transpose`, and `keygen_eq` unrolls the spec's
-loops to the same terms. On x86_64 it covers both of `kpke_keygen`'s bodies:
-a CPU with AVX2 but not AVX-512 VL (`HaveAvx512Vl`) runs
+loops to the same terms. On x86_64 it covers both of `kpke_keygen`'s bodies
+for ML-KEM-768: a CPU with AVX2 but not AVX-512 VL (`HaveAvx512Vl`) runs
 `kpke_keygen_interleaved`, which squeezes each matrix row's three SHAKE128
 lanes in one four-way permutation beside the noise's SHAKE256 and `H(ek)`'s
 SHA3-256, and `kpke_keygen_interleaved_spec`
@@ -2183,7 +2186,7 @@ shows it returns what the plain body does, over
 `Rind/X86_64/MlKemKeygenRow.lean`'s specs for each row's lanes.
 
 `Rind/X86_64/MlKemKem.lean` composes them to FIPS 203's internal functions
-for ML-KEM-768 on both targets, where rind's arithmetic runs:
+for each parameter set on both targets, where rind's arithmetic runs:
 `encaps_rind_fips` and `decaps_rind_fips` state `EncapKey::encaps_rind` as
 `ML-KEM.Encaps_internal` (Algorithm 17) and `DecapKey::decaps_rind` as
 `ML-KEM.Decaps_internal` (Algorithm 18), the latter over the constant-time
@@ -2191,14 +2194,14 @@ compare's axioms in `Rind/<Arch>/CtEqual.lean` and `ct_copy_spec`; and the
 entry points each `Params` method calls reach them: `keygen_mitigated_fips`
 (`ML-KEM.KeyGen_internal`, Algorithm 16, from the seed `d ‖ z`), where
 pyca/verified-garbage's key generation does not run (`vg_key_pair` finds
-none, as it always does on aarch64), and `decaps_mitigated_fips`, for a key
-that holds its decoded form, as every key rind's key generation makes does.
-`Rind/Aarch64/MlKemEncaps.lean` adds, for aarch64 CPUs without the SHA-3
-instructions, where pyca/verified-garbage's encapsulation does not run
-(`NoVgEncaps`), `encaps_mitigated_fips` and `MlKemKem.parse_mitigated_fips`,
+none, as it always does on aarch64 and outside ML-KEM-768),
+`decaps_mitigated_fips`, for a key that holds its decoded form, as every key
+rind's key generation makes does, and, where VG's encapsulation does not run
+(`NoVgEncaps`: outside ML-KEM-768, and on aarch64 CPUs without the SHA-3
+instructions), `encaps_mitigated_fips` and `MlKemKem.parse_mitigated_fips`,
 which accepts a key exactly when FIPS 203's encapsulation key check
-(`Encaps.KeyCheck`, section 7.2) does; x86_64 always runs VG's. Each that
-samples a matrix assumes `Halts` for its inputs.
+(`Encaps.KeyCheck`, section 7.2) does; x86_64 always runs VG's for
+ML-KEM-768. Each that samples a matrix assumes `Halts` for its inputs.
 
 `Rind/X86_64/MlKemDecapKey.lean` covers a decapsulation key from outside
 rind, FIPS 203's encoding `dk`: `MlKemDecapKey.parse_mitigated_fips` states
@@ -2213,33 +2216,32 @@ module's ACVP build tests, accepts it exactly when `Decaps.KeyCheck` does; and
 FIPS 203's `ML-KEM.Decaps` (Algorithm 21) on `dk`. Both parse functions sample
 the matrix before they check the hash, so they assume `Halts` too.
 `encode_spec` states that `DecapKey::encode`, which `as_bytes` runs, writes
-`dkPKE ‖ ek ‖ H(ek) ‖ z`, and `encapsulation_key_spec`
-(`Rind/Aarch64/MlKemEncaps.lean`) that `DecapKey::encapsulation_key`, where
-pyca/verified-garbage's encapsulation does not run, returns the key's own
-encapsulation key.
+`dkPKE ‖ ek ‖ H(ek) ‖ z`.
 
 Aeneas does not translate the layer above those entry points: `high::kem`'s
 `Algorithm` trait and generic keys, and `mid::mlkem`'s `FixedArray`, `Vector`,
-and `Params` impls, whose `algorithms!` impls hold ML-KEM-768's constants and
+and `Params` impls, whose `algorithms!` impls hold each set's constants and
 the MXCSR mitigation, all require auto traits whose built-in impls it cannot
 translate. `Rind/X86_64/KemModel.lean`, which `admin/prove` also writes for
 aarch64, models that Rust by hand and quotes it, and `admin/prove` checks the
 quote and that no translated function calls a `Params` method.
 `Rind/X86_64/MlKemApi.lean`, which `admin/prove` also writes for aarch64,
-proves the API over it on both targets: `DecapsulationKey::from_seed`,
-`generate`, and `new` return a key that holds the decapsulation key it encodes
-(`KeyHolds`), and `decapsulate` is `ML-KEM.Decaps` on it (`decapsulate_fips`),
-with AVX2 on x86_64 (`Simd`). Key generation also assumes
-pyca/verified-garbage's does not run (`NoVgKeyPair`, whose check each target's
-`MlKemLayout` names), as it does on x86_64 with AVX-512 and never does on
-aarch64 (`noVgKeyPair`). The public key such a key holds keeps its bytes and
-hash, and its decoded form only where VG's encapsulation does not run:
-`DecapKey::encapsulation_key` drops it where VG encapsulates, and
-decapsulation reads only the key's own. `Rind/Aarch64/MlKemEncaps.lean` adds
-that `EncapsulationKey::new` and `encapsulate` are the encapsulation key check
-and `ML-KEM.Encaps` on aarch64 without the SHA-3 instructions; x86_64 always
-runs VG's encapsulation, which [its quest](/quest/m4/verified/mlkem-vg.md)
-proves.
+proves the API over it on both targets, for each set's impl (`params ps`):
+`DecapsulationKey::from_seed`, `generate`, and `new` return a key that holds
+the decapsulation key it encodes (`KeyHolds`), and `decapsulate` is
+`ML-KEM.Decaps` on it (`decapsulate_fips`), with AVX2 on x86_64 (`Simd`). Key
+generation also assumes pyca/verified-garbage's does not run
+(`NoVgKeyPairFor`: outside ML-KEM-768, or where `NoVgKeyPair`, whose check
+each target's `MlKemLayout` names, holds), as it does on x86_64 with AVX-512
+and never does on aarch64 (`noVgKeyPair`). The public key such a key holds
+keeps its bytes and hash, and its decoded form only where VG's encapsulation
+does not run: `DecapKey::encapsulation_key` drops it where VG encapsulates,
+and decapsulation reads only the key's own. `EncapsulationKey::new`,
+`encapsulate`, and `Message::encapsulate` are the encapsulation key check and
+`ML-KEM.Encaps` where VG's encapsulation does not run (`NoVgEncaps`): for
+ML-KEM-512 and ML-KEM-1024 on both targets, and for ML-KEM-768 on aarch64
+without the SHA-3 instructions; x86_64 always runs VG's encapsulation for
+ML-KEM-768, which [its quest](/quest/m4/verified/mlkem-vg.md) proves.
 
 `Rind/MlKemCoding.lean` states what they need of the spec, with no Rust:
 `ByteEncode_bit`, `ByteDecode_get`, and `SamplePolyCBD_get` give each bit or
@@ -2267,9 +2269,8 @@ and that key's bytes), `FromBytesHolds` (parsing accepts exactly the keys
 `CiphertextHolds` and `DecapsHolds` (`ML-KEM.Decaps_internal` of every
 1,088-byte ciphertext), which
 [X-Wing on aarch64](/quest/m4/verified/xwing-aarch64.md) discharges from
-`Rind/X86_64/MlKemKem.lean`'s key generation and decapsulation,
-`Rind/Aarch64/MlKemEncaps.lean`'s encapsulation and key parsing, and
-`Rind/X86_64/MlKemApi.lean`'s key accessors. The rest is X25519's as `cpuX25519 o` and the SHA-3 sponge's, under
+`Rind/X86_64/MlKemKem.lean`'s key generation, decapsulation, encapsulation,
+and key parsing, and `Rind/X86_64/MlKemApi.lean`'s key accessors. The rest is X25519's as `cpuX25519 o` and the SHA-3 sponge's, under
 `Runs`, `RunsSha3`, `CurveIfma o`, and, where a secret is agreed,
 `CurveIfmaLadder o`:
 
@@ -3268,23 +3269,23 @@ beyond Lean's own.
   `Rind/<Arch>/MlKemLayout.lean`: both targets' routines under one set of
   names; and, on both targets, `Rind/X86_64/MlKemPoly.lean`: `mid::mlkem`'s
   vector operations over them; `Rind/X86_64/MlKemCbd.lean`: rind's noise
-  sampling; `Rind/X86_64/MlKemPke.lean`: ML-KEM-768's K-PKE decryption;
+  sampling; `Rind/X86_64/MlKemPke.lean`: ML-KEM's K-PKE decryption;
   `Rind/X86_64/MlKemEncrypt.lean`: its encryption; `Rind/MlKemSample.lean`:
   FIPS 203's `SampleNTT` as SHAKE128's first 256 candidates below `q`;
   `Rind/X86_64/MlKemTail.lean`, on both targets: `tail_case` and the
   sampling inputs' layout; `Rind/X86_64/MlKemSample.lean`: rind's matrix
-  sampling and ML-KEM-768's `Decoded::new`; `Rind/X86_64/MlKemSample8x.lean`:
+  sampling and `Decoded::new`; `Rind/X86_64/MlKemSample8x.lean`:
   ML-KEM-1024's eight-way AVX-512 matrix sampling;
-  `Rind/X86_64/MlKemKeygen.lean`: ML-KEM-768's K-PKE key generation;
+  `Rind/X86_64/MlKemKeygen.lean`: K-PKE key generation;
   `Rind/X86_64/MlKemKeygenRow.lean`: the lanes of x86_64's interleaved key
   generation;
   `Rind/X86_64/MlKemKem.lean`: its key encapsulation, as FIPS 203's internal
   functions; `Rind/X86_64/MlKemDecapKey.lean`: its decapsulation key
   parsing, as FIPS 203's input checks, and decapsulation of a parsed key;
   `Rind/X86_64/KemModel.lean`: the hand model of `high::kem` and the
-  parameter sets' impls; `Rind/X86_64/MlKemApi.lean`: ML-KEM-768's key
-  generation and decapsulation API; `Rind/Aarch64/MlKemEncaps.lean`:
-  aarch64's encapsulation, entry point and API, where VG's does not run.
+  parameter sets' impls; `Rind/X86_64/MlKemApi.lean`: the KEM API for
+  ML-KEM-512, ML-KEM-768, and ML-KEM-1024, encapsulation where VG's does
+  not run.
 - `Rind/XWing.lean`: draft-connolly-cfrg-xwing-kem, transliterated;
   `Rind/X86_64/XWingModel.lean`: the hand model of X-Wing's keys and
   `impl Algorithm for XWing`; `Rind/X86_64/XWing.lean`, on both targets:

@@ -11,9 +11,11 @@ writes aarch64's copies. Each states a routine through this file's names,
 which `Rind.Aarch64.MlKemLayout` gives aarch64's meaning: a polynomial in the
 NTT domain sits in memory in `lay`'s order, which on x86_64 is the AVX2
 layout, and the routines run where `Simd` holds, here where
-`HaveAvx2::check` finds AVX2. Key generation runs rind's arithmetic where
-`NoVgKeyPair` holds, here where the CPU lacks the AVX-512 that
-pyca/verified-garbage's key generation takes.
+`HaveAvx2::check` finds AVX2. ML-KEM-768's key generation runs rind's
+arithmetic where `NoVgKeyPair` holds, here where the CPU lacks the AVX-512
+that pyca/verified-garbage's key generation takes, and a rank-4 matrix's
+sampling asks the CPU for AVX-512 too (`Probes8x`), a hypothesis aarch64's
+copies drop.
 -/
 
 namespace rind.x86_64

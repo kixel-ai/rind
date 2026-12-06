@@ -24,10 +24,11 @@ polynomial is SHAKE128's first 256 candidates (`Sampled`), which
 that `sample_ntt` writes ML-KEM-1024's matrix, or its transpose, so.
 The matrix theorem assumes the SHA-3 entry guard and dispatch (`RunsSha3`),
 that the CPU selects the eight-way sampler (`RunsMlKem8x`), and that
-`SampleNTT` finishes on each input (`Halts`), as aarch64's proof does. The
-four-way fallback runs s2n-bignum's AVX2 rejection sampling, which
-`Rind.X86_64.MlKemRoutines` restates but no theorem here composes, or
-portable Rust where `HaveAvx2` fails.
+`SampleNTT` finishes on each input (`Halts`), as aarch64's proof does.
+`sample_poly_ntt_8x`'s four-way fallback, over s2n-bignum's AVX2 rejection
+sampling, is `Rind.X86_64.MlKemSample`'s `samples8x_fallback`, which
+`samples8x_any` composes with this file's `samples8x` for either answer of
+the CPU's AVX-512 probe (`Samples8x`).
 -/
 
 namespace rind.x86_64
