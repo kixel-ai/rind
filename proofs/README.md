@@ -2568,10 +2568,11 @@ translates it, and of it `Rind/Ed25519Points.lean` proves its point formulas
 over the field and `Rind/X86_64/Ed25519Avx2Table.lean` its static tables;
 `Rind/Ed25519Avx2Arith.lean`, `Rind/X86_64/Ed25519Avx2Vec.lean`, and
 `Rind/X86_64/Ed25519Avx2Field.lean` model its field arithmetic over the lanes
-as the intrinsics it calls and prove each operation's limbs, with
-`FunsExternal.lean` modelling its `transmute`s `v` and `lanes` by hand; that
-the translation computes those models, its point operations' bounds, and its
-loop remain. aarch64 runs the
+as the intrinsics it calls and prove each operation's limbs, and
+`Rind/X86_64/Ed25519Avx2Points.lean` its point operations over those models,
+keeping their limbs' bounds and giving the double, sum, cached point, and
+negation, with `FunsExternal.lean` modelling its `transmute`s `v` and `lanes`
+by hand; that the translation computes those models, and its loop, remain. aarch64 runs the
 multiplication over s2n-bignum's routines on every CPU, so its copy drops the hypothesis. `Rind/X86_64/Ed25519Msm.lean`
 proves that multiplication, `low::generic::edwards25519_msm`, computes
 `[b]B + [s0]P0 + [s1]P1` over the contracts of s2n-bignum's
@@ -3588,8 +3589,9 @@ beyond Lean's own.
   `Rind/Ed25519Avx2Arith.lean`, `Rind/X86_64/Ed25519Avx2Vec.lean`,
   `Rind/X86_64/Ed25519Avx2Field.lean`, `Rind/X86_64/Ed25519Avx2Points.lean`,
   and `Rind/X86_64/Ed25519Avx2Lanes.lean`: the AVX2 port's intrinsics lane by
-  lane, models of its field operations and their limbs, its shuffle controls
-  and blend masks, and the translated `add`, `blend`, and `shuffle` loops.
+  lane, models of its field operations and their limbs, models of its point
+  operations with their bounds and results, and the translated `add`,
+  `blend`, and `shuffle` loops.
 - `Rind/X86_64/Naf.lean`, on both targets: that `low::generic::naf::public_naf`
   writes a scalar's width-2, width-5, width-6, or width-8 non-adjacent form,
   for any number of words, which P-256's and P-384's ECDSA verification, the
