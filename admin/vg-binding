@@ -62,6 +62,9 @@ UNCOVERED = {
             "vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512",
             "vg_aes_gcm_open_prepared_vaes_vpclmul_avx512",
         ]
+    }
+    | {
+        "vg_aes_ctr_vaes": "rind's VAES AES-CTR is not proven yet; [its quest](/quest/m2/speed/vaes-aes-ctr-cbc.md) restates VG's",
     },
     "aarch64": {
         "vg_rsa_public_precompute": "rind's [aarch64 RSA proof](/quest/m4/verified/rsa-aarch64-end-to-end.md) is pending",

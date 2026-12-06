@@ -1,5 +1,6 @@
 module
 public import Rind.Aarch64.S2nBignum
+public import Rind.Aarch64.LinuxBuild
 public import Rind.RsaLemmas
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa
@@ -15,7 +16,7 @@ Light proof `BN_MUL_MONT_SUBROUTINE_CORRECT`, in
 of its three routines, the generic path, `__bn_mul4x_mont`, and
 `__bn_sqr8x_mont`, and `admin/prove` checks it against the object code rind's
 Linux release build emits. Apple's build lacks the entry's `.align 5`.
-The import takes `LinuxBuild` to identify the object the proof covers.
+The import takes `LinuxBuild` (`Rind.Aarch64.LinuxBuild`) to identify the object the proof covers.
 
 The theorem's hypotheses hold for every call `mul_mont` makes: `z`, `x`, `y`,
 and `m` are `k` words, at least two; `z` is a `&mut` slice, so disjoint from
@@ -31,9 +32,6 @@ pointers and width the theorem names.
 -/
 
 namespace rind.aarch64
-
-/-- The build emits the `aarch64-unknown-linux-gnu` object that HOL Light checks. -/
-opaque LinuxBuild : Prop
 
 /-- `BN_MUL_MONT_SUBROUTINE_CORRECT`: for `k`-word `x`, `y`, and `m`, `m` odd
 with `n0` its `-m⁻¹ mod 2^64`, and `x·y ≤ 2^(64k)·m`, the result is `x·y/2^(64k)`
