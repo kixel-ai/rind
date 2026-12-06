@@ -1,6 +1,8 @@
-import Rind.AssemblyAxiom
-import Rind.Aarch64.FunsExternal
-import Rind.Aarch64.Sha256HwAsm
+module
+public import Rind.AssemblyAxiom
+public import Rind.Aarch64.FunsExternal
+public import Rind.Aarch64.Sha256HwAsm
+@[expose] public section
 
 open Aeneas Aeneas.Std Rind.AssemblyAxiom VG VG.AArch64
 

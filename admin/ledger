@@ -53,6 +53,11 @@ GROUPS = [
         "published proofs; `admin/vg-binding` checks each axiom cites the theorem of its routine, and `admin/vg-bytes` that rind runs that routine's bytes",
     ),
     (
+        r"X86_64/AvxIfmaCurve25519\.lean",
+        "rind's Lean proof that its AVX-IFMA re-encoding of pyca/verified-garbage's X25519 exchange meets VG's contract, from VG's Lean theorem of its own, and VG's theorem of its Ed25519 verification, whose code the re-encoding is with VEX encodings",
+        "rind's proof in `proofs/verified-garbage/AvxIfma/` and published proofs; `admin/prove vg` builds the proof, `admin/vg-bytes` checks rind runs the bytes of the code it is about, and the cosimulation runs the VEX forms",
+    ),
+    (
         r"Armv7/Dalek\.lean",
         "Beneficial AI Foundation's Lean theorems of curve25519-dalek, in its X25519 and Edwards specs that `admin/import-dalek` vendors",
         "published proofs; `admin/prove dalek` checks that every definition the restated functions reach in armv7's configuration is the text BAIF's proofs are about, but for one pinned pair that differs only in local names",
@@ -76,6 +81,16 @@ GROUPS = [
         r"(Aarch64/Generated/Sha256Hw|X86_64/Generated/(Mul4x|Mulx4x|Sqr8x|Sqrx8x))\.lean",
         "rind's Lean proofs of the SHA-256 crypto-extension routine and the RSA 4x multiplication and 8x squaring routines",
         "`admin/prove lean` derives the wrapper statements from the checked proofs, checks the wrappers' Rust, and checks the assembly against the bytes rind's build emits",
+    ),
+    (
+        r"Aarch64/ChaCha20Poly1305\.lean",
+        "rind's Lean proofs of its copy of aws-lc's NEON ChaCha20-Poly1305 seal and open (aarch64)",
+        "rind's proofs in `Rind/Aarch64/ChaCha20Poly1305Seal.lean` and `Rind/Aarch64/ChaCha20Poly1305Open.lean`, checked against the bytes rind's build emits",
+    ),
+    (
+        r"Aarch64/RsaMont\.lean",
+        "rind's combined HOL Light theorem for the aarch64 Montgomery product",
+        "`BN_MUL_MONT_SUBROUTINE_CORRECT` in `proofs/hol-light/aarch64/bn_mul_mont.ml`; `admin/prove hol-light aarch64` checks the Linux object code and the address bounds are trusted in Lean",
     ),
 ]
 

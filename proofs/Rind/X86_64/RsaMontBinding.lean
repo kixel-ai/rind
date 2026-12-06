@@ -1,11 +1,13 @@
-import Rind.AssemblyAxiom
-import Rind.Spec
-import Rind.X86_64.FunsExternal
-import Rind.X86_64.LinuxBuild
-import Rind.X86_64.Mul4xProof
-import Rind.X86_64.Mulx4xProof
-import Rind.X86_64.Sqr8xInternal
-import Rind.X86_64.Sqrx8xInternal
+module
+public import Rind.AssemblyAxiom
+public import Rind.Spec
+public import Rind.X86_64.FunsExternal
+public import Rind.X86_64.LinuxBuild
+public import Rind.X86_64.Mul4xProof
+public import Rind.X86_64.Mulx4xProof
+public import Rind.X86_64.Sqr8xInternal
+public import Rind.X86_64.Sqrx8xInternal
+@[expose] public section
 
 open Aeneas Aeneas.Std Rind.AssemblyAxiom VG VG.X86_64
 open rind.spec rind.x86_64.asm rind.x86_64.mul4x
