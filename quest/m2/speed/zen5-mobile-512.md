@@ -2,7 +2,7 @@
 
 ## Goal
 
-On a mobile Zen 5 CPU, whose cores run 512-bit instructions on a 256-bit datapath in two halves, each 512-bit kernel rind dispatches to is timed against its 256-bit or AVX2 tier at the sizes callers use. The timing runs on a full Zen 5 core and on a Zen 5c core. Where the 256-bit tier wins on that CPU, rind's dispatch picks it there; where it does not, the refusal is recorded with its numbers. Out of scope: the NPU, and Intel's cores that lower their clock for 512-bit registers (no host here has one).
+On a mobile Zen 5 CPU, whose cores run 512-bit instructions on a 256-bit datapath in two halves, each 512-bit kernel rind dispatches to is timed against its 256-bit or AVX2 tier at the sizes callers use. The timing runs on a full Zen 5 core and on a Zen 5c core. Where another tier (the 256-bit one, or for AES-GCM plain AVX-512 without the Zen 5 tuning) wins on that CPU, rind's dispatch picks it there; where none does, the refusal is recorded with its numbers. Out of scope: the NPU, and Intel's cores that lower their clock for 512-bit registers (no host here has one).
 
 ## Plan
 
@@ -23,7 +23,7 @@ What to time. List every place `rind/src/low/x86_64` picks a 512-bit kernel on t
 
 - AES-GCM: three tiers at each size. (1) As shipped: the Zen 5 tuning, meaning the 512-bit VAES short-record dispatch and VG's AVX-512 kernel from 9 KB. (2) Plain AVX-512 without the Zen 5 tuning (`RIND_CPU_DISABLE_family1ah`), which keeps BoringSSL's 512-bit kernel as on other AVX-512 CPUs. (3) The VAES AVX2 tier (`RIND_CPU_DISABLE_avx512f`). Time seal and open at 32 B, 128 B, 256 B, 512 B, 1200 B, 1350 B, 8 KB, 9 KB, and 16 KB. Label each row with the kernel it actually reaches (`ghash.rs`, `aes_gcm.rs`), since the shortest sizes may reach no VAES kernel.
 - ChaCha20-Poly1305: VG's AVX-512 IFMA seal/open, against the AVX2 tier, at the same sizes.
-- ML-KEM, as separate rows: ML-KEM-1024 keygen, encaps, and decaps on the 8-way AVX-512 sampler (`mlkem_sample_poly_ntt_8x.rs`), the only parameter set that runs it, against the 4-way AVX2 sampler; and ML-KEM-768 on VG's AVX-512 encaps/decaps, against the AVX2 tier. ML-KEM-512 reaches neither kernel and is left out.
+- ML-KEM, as separate rows: ML-KEM-1024 key generation and encapsulation with public-key parsing on the 8-way AVX-512 sampler (`mlkem_sample_poly_ntt_8x.rs`), the only parameter set that runs it (decapsulation reuses the matrix cached at key load, so it times no sampler), against the 4-way AVX2 sampler; and ML-KEM-768 on VG's AVX-512 encaps/decaps, against the AVX2 tier. ML-KEM-512 reaches neither kernel and is left out.
 - Keccak: 8-way AVX-512 Keccak-f (`sha3_keccak8_f1600.rs`, used by SLH-DSA's SHAKE sets and ML-KEM), against the 4-way AVX2 one (`sha3_keccak4x_avx2.rs`), through SLH-DSA sign and verify.
 - RSA: VG's and aws-lc's AVX-512 IFMA routines (`rsa_ifma.rs`, `rsaz_avx512.rs`), against the ADX/BMI2 tier, for 2048/3072/4096 signing and public operations.
 - X25519 and Ed25519: VG's AVX-512 IFMA routines, against the ADX tier.
