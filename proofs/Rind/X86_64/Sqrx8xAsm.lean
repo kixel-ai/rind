@@ -1,6 +1,8 @@
-import RindIsa.X86_64.Sqrx8x
-import Rind.X86_64.Acct
-import Rind.X86_64.Mulx4xAsm
+module
+public import RindIsa.X86_64.Sqrx8x
+public import Rind.X86_64.Acct
+public import Rind.X86_64.Mulx4xAsm
+@[expose] public section
 
 /-! # bn_sqrx8x_internal's blocks, run
 
