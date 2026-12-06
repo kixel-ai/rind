@@ -73,6 +73,7 @@ Every Lean file that declares an `axiom`, by the source it restates; no file hol
 | s2n-bignum's HOL Light theorems of its assembly, and rind's own of code it runs | `Aarch64/MlDsaRoutines`, `Aarch64/S2nBignum`, `Aarch64/S2nInvSqrt`, `X86_64/MlDsaRoutines`, `X86_64/S2nBignum`, `X86_64/S2nInvSqrt` | published proofs, and rind's in `proofs/hol-light/`, which `admin/prove hol-light` checks; `admin/prove bytes` checks rind's build emits the code they are about |
 | s2n-bignum's HOL Light theorems of its ML-KEM routines, and mlkem-native's of its compression routines | `Aarch64/MlKemRoutines`, `X86_64/MlKemRoutines` | published proofs; `admin/prove bytes` checks rind's build emits the code they are about, and `admin/prove` that the tables rind passes are s2n-bignum's |
 | pyca/verified-garbage's Lean theorems of its assembly | `Aarch64/VgAesGcm`, `Aarch64/VgChaCha20`, `Aarch64/VgChaCha20Poly1305`, `Aarch64/VgChaCha20Poly1305Ct`, `Aarch64/VgMlKem`, `Aarch64/VgP256`, `Aarch64/VgP384`, `Aarch64/VgPbkdf2`, `Aarch64/VgSha512`, `X86_64/VgChaCha20`, `X86_64/VgChaCha20Poly1305`, `X86_64/VgCurve25519`, `X86_64/VgHmac`, `X86_64/VgMlKem`, `X86_64/VgMlKem768Ct`, `X86_64/VgP256`, `X86_64/VgP384`, `X86_64/VgRsa` | published proofs; `admin/vg-binding` checks each axiom cites the theorem of its routine, and `admin/vg-bytes` that rind runs that routine's bytes |
+| rind's Lean proof that its AVX-IFMA re-encoding of pyca/verified-garbage's X25519 exchange meets VG's contract, from VG's Lean theorem of its own, and VG's theorem of its Ed25519 verification, whose code the re-encoding is with VEX encodings | `X86_64/AvxIfmaCurve25519` | rind's proof in `proofs/verified-garbage/AvxIfma/` and published proofs; `admin/prove vg` builds the proof, `admin/vg-bytes` checks rind runs the bytes of the code it is about, and the cosimulation runs the VEX forms |
 | Beneficial AI Foundation's Lean theorems of curve25519-dalek, in its X25519 and Edwards specs that `admin/import-dalek` vendors | `Armv7/Dalek` | published proofs; `admin/prove dalek` checks that every definition the restated functions reach in armv7's configuration is the text BAIF's proofs are about, but for one pinned pair that differs only in local names |
 | Vale's procedures for HACL\*'s AES-GCM | `X86_64/ValeAesGcm` | published proofs; `admin/prove bytes` checks the object code |
 | aws-lc-verification's NSym proof of SHA-384/512 (aarch64) and rind's HOL Light proof of the AVX2 routine (x86_64) | `Aarch64/AwsLc`, `X86_64/AwsLc` | a published proof and rind's own; `admin/prove bytes` and `admin/prove hol-light` check the object code |
@@ -419,11 +420,20 @@ those inputs, in any worktree, restores in under a second.
   with `sha512_block_data_order_nohw` between. The theorem covers the
   routine from entry to return for a caller in A32 or T32, so every armv7
   target, and `Rind/Armv7/Sha512Entry.lean` restates it about
-  `compress_neon`. `SHA512_SCALAR_MESSAGE_ROUND_CORRECT` and
-  `SHA512_SCALAR_SCHEDULE_ROUND_CORRECT` prove the two integer round bodies
-  through the state and schedule writes and the stack pointer update.
-  `SHA512_SCALAR_FEED_FORWARD_CORRECT` proves the eight additions to the
-  chaining state. The round loops and subroutine composition remain open.
+  `compress_neon`. For the integer routine,
+  `SHA512_BLOCK_DATA_ORDER_NOHW_SUBROUTINE_CORRECT` proves the same result
+  for `compress_nohw`. A round invariant tracks the eight working words and
+  the last sixteen schedule words as SP moves down eight bytes per round.
+  The block proof composes all 80 rounds with feed-forward. The outer loop
+  advances by 128 bytes per block and restores the caller's registers from
+  the 752-byte frame. `SHA512_BLOCK_DATA_ORDER_NOHW_SUBROUTINE_SAFE`, in
+  s2n-bignum's style, proves its trace of loads, stores, and branches from
+  entry to return a function of the code's address, the three arguments,
+  SP, and the return address alone, each access in K512, the blocks, the
+  state, or the 752 bytes below SP, and each store in the last two. Each
+  round's trace is proven once per body and branch and chained 80 times;
+  the low byte of K512's word that ends each loop decides only a
+  predicated `orr`, whose value the proof takes from K512's bytes.
 - `armv7/vpaes_encrypt.ml`: `VPAES_ENCRYPT_FIPS197_SUBROUTINE_CORRECT`,
   rind's proof that aws-lc's `vpaes_encrypt` in `low::arm::vpaes_armv7`,
   which armv7 runs for an AES block without the crypto extension, stores
@@ -535,9 +545,16 @@ those inputs, in any worktree, restores in under a second.
   cipher above and decryption over `armv7/aesv8_spec.ml`'s AESD and AESIMC
   rounds, in the form of FIPS 197's equivalent inverse cipher; no proof yet
   shows those rounds invert the cipher, and no Lean theorem restates these
-  (https://github.com/kixel-ai/rind/issues/1465). No proof covers these
-  routines' constant time yet
-  ([its quest](/quest/m5/verified-armv7/aes-crypto-extension.md)).
+  (https://github.com/kixel-ai/rind/issues/1465). `AES_HW_SET_ENCRYPT_KEY_SAFE`,
+  `AES_HW_SET_DECRYPT_KEY_SAFE`, `AES_HW_ENCRYPT_SAFE`, `AES_HW_DECRYPT_SAFE`,
+  `AES_HW_CTR32_ENCRYPT_BLOCKS_SAFE`, `AES_HW_CBC_ENCRYPT_SAFE`,
+  `GCM_INIT_V8_SAFE`, and `GCM_GHASH_V8_SAFE` prove that the addresses, key
+  length or round count, block count, CBC's direction, incoming stack pointer,
+  and return address determine each routine's trace through return, and that
+  every access stays in its buffers, key schedule, IV, table, stack
+  arguments, and frame, or, for the key setup, the code's round constants.
+  Each loop's trace is `ENUMERATEL` of its iterations' traces, each a
+  function of the iteration's addresses and of whether it is the last.
 - `x86_64/ecp_nistz256_point_add_affine.ml` and
   `x86_64/ecp_nistz256_point_add_affinex.ml`:
   `ECP_NISTZ256_POINT_ADD_AFFINE_SUBROUTINE_CORRECT` and
@@ -594,7 +611,8 @@ those inputs, in any worktree, restores in under a second.
   including this handoff. Its bounds cover the 256-byte frame, 32 bytes of
   constants, and the caller's four-byte argument slot.
   `Rind/Armv7/ChaCha20Cipher.lean` restates both correctness theorems and
-  proves dispatch over them.
+  proves the dispatch's result over them; its module doc names both
+  `_SUBROUTINE_SAFE` theorems, which HOL Light checks on their own.
   It also proves counter advancement and the block-zero call that derives
   the one-time Poly1305 key. Without NEON, Poly1305 is HACL\*'s streaming
   `Hacl_MAC_Poly1305`, which rind copies into `low/portable/mac_poly1305.rs`
@@ -607,7 +625,16 @@ those inputs, in any worktree, restores in under a second.
   8439's AEAD, and carries it through `mid::chacha20poly1305` to the public
   `aead::Key` theorems. Disjoint live ranges for the AAD, in-place buffer,
   and Poly1305 state give the cumulative MAC length bound HACL\*'s 32-bit
-  length counter needs.
+  length counter needs. `Rind/Armv7/XChaCha20Poly1305.lean` proves HACL\*'s
+  HChaCha20 and the subkey against draft-irtf-cfrg-xchacha-03 and carries
+  the same glue through `mid::xchacha20poly1305` to `RandomizedNonceKey`'s
+  seal and open. Its `Vec<u8>` seal takes at most 2^30 - 16 bytes: the
+  `Vec` model tracks no capacity, and below that bound std's amortized
+  growth, at most twice the old capacity, stays within armv7's `isize::MAX`
+  whatever the capacity, so `extend` appends as the model says.
+  `Rind/Armv7/ChaCha20Api.lean` proves `cipher::ChaCha20`'s
+  `apply_keystream`, refusing a buffer the 32-bit block counter cannot cover,
+  for a buffer in the 32-bit address space.
 
 The fork adds what these proofs need to s2n-bignum: specs from s2n-bignum
 pull requests not yet merged, rind's own RFC 8439 spec of ChaCha20,
@@ -1261,6 +1288,36 @@ none, do not.
   no memory. `Rind/Poly1305Limbs.lean`'s `reduce_block` is that step as
   numbers, which the x86_64 and aarch64 proofs share.
 
+### The AVX-IFMA re-encoding
+
+On CPUs with AVX-IFMA and no AVX-512, rind runs VG's AVX-512 IFMA X25519
+exchange and Ed25519 verification as `admin/avx-ifma` re-encodes them with
+VEX, in `low::x86_64::avx_ifma`. `verified-garbage/AvxIfma/` proves the
+exchange meets VG's `exchangeContract`, its functional and constant-time
+parts, from VG's theorem of its own code:
+
+- `Progs.lean` writes the code rind runs as `Prog`s of VG's model: the
+  ladder's loop with its body re-encoded by the converter's plan
+  (`Plan.lean`, which `admin/avx-ifma` writes), in a 96-byte frame that
+  saves the registers the three accumulators VEX cannot name displace, and
+  is zeroed after the loop.
+  Ed25519 verification needs no renaming, so its `Prog` is VG's.
+- `Check.lean` is a checker over VG's code and the re-encoding, run by the
+  kernel's `decide` (`Exchange.lean`'s `chkAll_ok`), whose abstract state
+  says where each of VG's vector registers lives in the re-encoding; `Sim.lean`
+  proves that code it accepts simulates VG's, step for step, with a trace
+  determined by VG's (`TR.det`).
+- `Exchange.lean`'s `exchange_verified` composes them: from VG's `Verified`
+  of its exchange with 24 bytes of stack, the re-encoded exchange meets the
+  same contract with 120. `Axioms.lean` pins it to Lean's standard axioms.
+
+`admin/prove vg` builds it, and `admin/vg-bytes --vex-progs` checks each
+function of `low::x86_64::avx_ifma` is the text `vg-print x86_64-vex`
+prints of those `Prog`s, byte for byte, with `vpmadd52luq` and
+`vpmadd52huq` encoded with VEX, whose model the cosimulation checks on the
+CPU. `Rind/X86_64/AvxIfmaCurve25519.lean` restates the theorem, and VG's of
+its verification, for the wrappers in `low::x86_64::curve25519_avx_ifma`.
+
 ## curve25519-dalek's proofs
 
 [Beneficial AI Foundation](https://github.com/Beneficial-AI-Foundation/curve25519-dalek-fork)
@@ -1311,8 +1368,9 @@ before updating those pins.
 ## What is proven
 
 X25519 on x86_64 and aarch64, from the agreement API's `PrivateKey` to
-s2n-bignum's routines, and on x86_64 CPUs with AVX-512 IFMA to
-pyca/verified-garbage's, in `Rind/X86_64/X25519.lean`, which `admin/prove`
+s2n-bignum's routines, on x86_64 CPUs with AVX-512 IFMA to
+pyca/verified-garbage's, and agreement on those with AVX-IFMA alone to rind's
+re-encoding of VG's ladder, in `Rind/X86_64/X25519.lean`, which `admin/prove`
 also writes for aarch64:
 
 - `x25519_generate`: the key's scalar is the 32 drawn bytes, read
@@ -1328,19 +1386,24 @@ also writes for aarch64:
 
 `cpuX25519 o` is RFC 7748's X25519, clamping and masking included, as the
 code the CPU runs is proven against: HOL Light's `rfcx25519` where the IFMA
-check returns no token (`o = none`, and every aarch64 CPU), and VG's
+check returns no token (`o = none`) and the CPU lacks AVX-IFMA, and on every
+aarch64 CPU, and otherwise VG's
 `VerifiedGarbage.Spec.X25519.x25519` of the 32 little-endian bytes, as
-`Rind/VgCurve25519.lean`'s `vgX25519` reads it, where it returns one.
-`cpuX25519Base o` is the same routines' X25519 of the scalar and 9. On
+`Rind/VgCurve25519.lean`'s `vgX25519` reads it.
+`cpuX25519Base o` is the base-point routine's X25519 of the scalar and 9:
+the same, but that on x86_64 CPUs with AVX-IFMA and not AVX-512 IFMA,
+`cpuX25519 o` is VG's spec too, since their ladder is VG's re-encoded by
+`admin/avx-ifma`, while their base-point routine is s2n-bignum's. On
 x86_64, agreement's theorems take `CurveIfmaLadder o`, which for `o = none`
-also requires `NoAvxIfma`, that the AVX-IFMA check returns none, since a CPU
-with AVX-IFMA but not AVX-512 IFMA runs VG's ladder re-encoded by
-`admin/avx-ifma`, which no proof covers yet (aarch64's `CurveIfmaLadder o`
-is `CurveIfma o` alone, since no aarch64 CPU runs that ladder); key generation and loading,
-whose base-point routine is s2n-bignum's there too, take only `CurveIfma o`. The two
-specs both transliterate RFC 7748, but HOL Light's stays opaque, so no proof
-equates them. On IFMA CPUs the theorems rest on the axioms
-`vg_x25519_base_spec` and `vg_x25519_exchange_spec`.
+also takes the AVX-IFMA check's result (aarch64's `CurveIfmaLadder o` is
+`CurveIfma o` alone, since no aarch64 CPU runs that ladder); key generation
+and loading take only `CurveIfma o`. The two specs both transliterate RFC
+7748, but HOL Light's stays opaque, so no proof equates them. On IFMA CPUs
+the theorems rest on the axioms `vg_x25519_base_spec` and
+`vg_x25519_exchange_spec`, and agreement on AVX-IFMA ones on
+`avx_ifma_x25519_spec`, which `Rind/X86_64/AvxIfmaCurve25519.lean` restates
+from rind's proof that the re-encoding meets VG's contract
+([below](#the-avx-ifma-re-encoding)).
 
 X25519 on armv7, from the same `PrivateKey` to curve25519-dalek's serial
 32-bit backend and, for the shared secret where the CPU has NEON, to
@@ -1671,17 +1734,14 @@ lengths x86_64's refuse with `WrongLength`, so
 `Rind/Armv7/AesGcmApi.lean` and `Rind/Armv7/GcmKey.lean`, which
 `admin/prove` writes from x86_64's, prove the AEAD API's `Key` and
 `aead::gcm::Key` above them, over `Rind/Armv7/AeadDispatch.lean`, x86_64's
-model without `RandomizedNonceKey`, whose XChaCha20-Poly1305 armv7's
-translation leaves out. The tag check rests on
+model. The tag check rests on
 `Rind/Armv7/CtEqual.lean`, which `admin/prove` writes from x86_64's, and its
 restatement of the HOL Light proofs of armv7's compares; `#bv_axioms` in
 `Rind/Armv7/Axioms.lean` admits only those, the crypto extension's, and
 `bv_decide`'s. The ✓ waits for the NEON tier, whose `AesGcm::new` and `Parts`
 remain to prove, since both armv7 benchmark rows have NEON and an armv7 entry
-in `benchmarks/verified.toml` names no CPU features, and for the crypto
-extension's routines' constant time:
-[armv7's NEON AES and GHASH](/quest/m5/verified-armv7/neon-aes.md) and
-[the crypto extension's `_SAFE` traces](/quest/m5/verified-armv7/aes-crypto-extension.md).
+in `benchmarks/verified.toml` names no CPU features:
+[armv7's NEON AES and GHASH](/quest/m5/verified-armv7/neon-aes.md).
 
 Theorems that run an entry guard assume `Runs`: rind's CPU-feature checks
 pass, which no input affects. `Rind/<Arch>/P256Table.lean` proves that each
@@ -2270,7 +2330,8 @@ and that key's bytes), `FromBytesHolds` (parsing accepts exactly the keys
 [X-Wing on aarch64](/quest/m4/verified/xwing-aarch64.md) discharges from
 `Rind/X86_64/MlKemKem.lean`'s key generation and decapsulation,
 `Rind/Aarch64/MlKemEncaps.lean`'s encapsulation and key parsing, and
-`Rind/X86_64/MlKemApi.lean`'s key accessors. The rest is X25519's as `cpuX25519 o` and the SHA-3 sponge's, under
+`Rind/X86_64/MlKemApi.lean`'s key accessors. The rest is X25519's, as `cpuX25519Base o` of the base point, in key
+expansion and encapsulation's `ct_X`, and `cpuX25519 o` of a peer share, and the SHA-3 sponge's, under
 `Runs`, `RunsSha3`, `CurveIfma o`, and, where a secret is agreed,
 `CurveIfmaLadder o`:
 
@@ -2300,7 +2361,7 @@ equation with half-size scalars, both of which `admin/prove` also writes for
 aarch64. On x86_64 these assume `NoCurveIfma`, that the CPU lacks AVX-512
 IFMA, and `ed25519_public_key_new` also assumes `NoAvxIfma`, since a loaded
 public key verifies on the re-encoded AVX-IFMA routines where the CPU has
-them, which no proof covers yet:
+them, which `ed25519_public_key_new_avx_ifma` below covers:
 
 - `ed25519_generate`: the key pair's seed is the 32 drawn bytes, and a failed
   draw is refused;
@@ -2353,22 +2414,17 @@ Ed25519 on armv7, from the same API to curve25519-dalek's serial 32-bit
 backend, in the same six theorems, in `Rind/Armv7/Ed25519.lean`, which
 follows x86_64's above `mid::ed25519`, whose portable code calls dalek. It
 hashes through `Rind/X86_64/Sha512Context.lean`'s proof of SHA-512's
-context, which `admin/prove` writes for armv7 over armv7's `RunsSha512`:
-that rind's entry checks pass and the CPU has NEON, so SHA-512 runs aws-lc's
-NEON routine, which `armv7/sha512_armv4.ml` proves and
-`Rind/Armv7/Sha512Entry.lean` restates. The integer routine's round bodies
-and feed-forward are proven. [The scalar SHA-512 quest](/quest/m5/verified-armv7/sha512-scalar.md)
-owns the loop and subroutine composition. The
-theorems that run code assume `Runs` and `RunsSha512`, so they hold on CPUs
-with NEON, and armv7's Ed25519 earns no ✓ until the integer routine is
-proven too, since no armv7 row names a CPU feature. `Point::from_bytes`
+context, which `admin/prove` writes for armv7. `RunsSha512` assumes the
+entry checks pass and CPU feature detection returns. Either result of
+the NEON check selects a routine whose FIPS 180-4 contract
+`Rind/Armv7/Sha512Entry.lean` restates from `armv7/sha512_armv4.ml`.
+`Point::from_bytes`
 decodes with dalek's lenient `decompress` after refusing a y at or above p
 and an x of zero with the sign bit set, and the theorems prove those checks
 make it `edDecode`. They rest on the axioms `Rind/Armv7/Dalek.lean` restates
 for the dalek functions each calls, which
 [curve25519-dalek's proofs](#curve25519-daleks-proofs) describes, and those
-that hash on `Rind/Armv7/Sha512Entry.lean`'s restatement of
-`armv7/sha512_armv4.ml`'s theorem.
+that hash on `Rind/Armv7/Sha512Entry.lean`'s restatements of the two SHA-512 theorems.
 
 Ed25519 on x86_64 CPUs with AVX-512 IFMA, from the same API to
 pyca/verified-garbage's key-pair derivation, signing, and verification, in
@@ -2403,6 +2459,15 @@ constructors and `ed25519_public_key_new_ifma` assume `Runs`, and
 `ed25519_public_key_new_ifma` also that the entry guard holds, which
 the theorems above take from `RunsSha512`. Unlike HOL Light's, VG's spec
 takes messages of any length.
+
+On x86_64 CPUs with AVX-IFMA and not AVX-512 IFMA, a key loaded from its
+bytes verifies on rind's re-encoding of VG's verification, in
+`Rind/X86_64/Ed25519AvxIfma.lean`: `ed25519_public_key_new_avx_ifma` states
+what `ed25519_public_key_new_ifma` does, assuming `NoCurveIfma` and
+`AvxIfma (some t)`, that the AVX-IFMA check returns a token, and rests on
+`avx_ifma_ed25519_verify_spec` in `Rind/X86_64/AvxIfmaCurve25519.lean`. Key
+pairs there sign and verify on rind's own arithmetic, as the theorems above
+state.
 
 AES-128, AES-192, and AES-256 on x86_64 CPUs with AES-NI and aarch64 CPUs
 with the crypto extension, from `cipher::Aes` and the header-protection API's
@@ -3180,14 +3245,16 @@ beyond Lean's own.
   them; `Rind/Armv7/Ed25519.lean`, armv7's Ed25519, over the same axioms and
   `Rind/DalekEdwards.lean`, BAIF's Edwards points and encodings in
   `Rind/Ed25519.lean`'s terms, with `Rind/Armv7/Sha512Entry.lean`, armv7's
-  `RunsSha512` and the axiom restating `armv7/sha512_armv4.ml`'s theorem, and `Rind/Armv7/Sha512Context.lean`, which `admin/prove`
+  `RunsSha512` and the axioms restating `armv7/sha512_armv4.ml`'s subroutine theorems, and `Rind/Armv7/Sha512Context.lean`, which `admin/prove`
   writes from x86_64's `Rind/X86_64/Sha512Context.lean`.
 - `Rind/X86_64/{X25519,Sha512,ChaCha20,Ed25519}.lean`: the X25519, SHA-512,
   ChaCha20, and Ed25519 proofs, with `Rind/X86_64/Sha512Context.lean`,
   SHA-512's context, which armv7's Ed25519 hashes through too,
   `Rind/X86_64/X25519Bytes.lean`, X25519's byte and limb conversions, `Rind/X86_64/Ed25519Ifma.lean`, Ed25519's on
   pyca/verified-garbage's IFMA routines, `Rind/X86_64/VgCurve25519.lean`, the
-  axioms restating those routines' theorems, and `Rind/VgCurve25519.lean`,
+  axioms restating those routines' theorems, `Rind/X86_64/Ed25519AvxIfma.lean`
+  and `Rind/X86_64/AvxIfmaCurve25519.lean`, the same for rind's AVX-IFMA
+  re-encoding of them, and `Rind/VgCurve25519.lean`,
   VG's X25519 and byte encodings as those proofs read them, `Rind/X86_64/{Blockwise,Sha,Hmac}.lean`,
   SHA-1's, SHA-256's, and HMAC's, and
   `Rind/X86_64/{DigestApi,HmacApi,Hkdf,Pbkdf2}.lean`, the digest, HMAC, HKDF,
