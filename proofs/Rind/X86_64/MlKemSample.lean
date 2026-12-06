@@ -15,11 +15,8 @@ open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.mlkem rind.spe
 sponge (`squeezing_squeeze_spec`), and s2n-bignum's rejection sampling
 (`poly_rej_spec`) writes each polynomial of a `k` by `k` matrix as SHAKE128's
 first 256 candidates below `q` on its input (`Sampled`), which
-`sampleNTT_sampled` shows is FIPS 203's `SampleNTT`. On x86_64, a rank-4
-matrix runs `sample_poly_ntt_8x`, which `Rind.X86_64.MlKemSample8x` proves
-where the CPU has AVX-512 and `samples8x_fallback` where it does not, so
-`sample_ntt_spec` there assumes the CPU's AVX-512 probe answers
-(`MlKemLayout.Probes8x`). `sample_transposed_spec` states `Coeffs::sample`
+`sampleNTT_sampled` shows is FIPS 203's `SampleNTT`, for each rank.
+`sample_transposed_spec` states `Coeffs::sample`
 for each set's transposed matrix, and `decoded_new_spec` `Decoded::new`,
 whose result `kpke_encrypt_fips` takes. Each assumes that `SampleNTT`
 finishes on the matrix's inputs (`Halts`), which no proof shows for every
@@ -394,6 +391,13 @@ theorem singles_spec (hv : Simd) (h : RunsSha3) (rho : Std.Array U8 32#usize) (t
     exact ⟨hl', hs'⟩
 
 -- BEGIN x86_64
+/-! ## x86_64's eight-way sampler
+
+On x86_64, a rank-4 matrix runs `sample_poly_ntt_8x`, which
+`Rind.X86_64.MlKemSample8x` proves where the CPU has AVX-512 and
+`samples8x_fallback` where it does not, so `sample_ntt_spec` there assumes
+the CPU's AVX-512 probe answers (`MlKemLayout.Probes8x`). -/
+
 /-- Without the eight-way sampler, `sample_poly_ntt_8x` runs the four-way one
 on each half of its inputs. -/
 theorem samples8x_fallback (hv : Simd) (h : RunsSha3)

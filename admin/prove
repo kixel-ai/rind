@@ -3045,14 +3045,25 @@ vg_hmac_none Aarch64
 sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g
     s/bignum_\(mul\|sqr\)_p521_mux_spec _hr /bignum_\1_p521_spec /' \
     proofs/Rind/X86_64/P521Msm.lean >proofs/Rind/Aarch64/P521Msm.lean
-# ML-KEM-768's construction is proven once, over the names each target's own
-# `MlKemLayout.lean` gives its routines and their NTT-domain layout; aarch64's
-# copies drop what only x86_64's translation needs, between `-- BEGIN x86_64`
-# and `-- END x86_64`.
-for file in MlKemPoly MlKemPke MlKemEncrypt MlKemSample MlKemKeygen MlKemKem MlKemDecapKey MlKemApi; do
-    sed '/-- BEGIN x86_64/,/-- END x86_64/d; s/X86_64/Aarch64/g; s/x86_64/aarch64/g' \
+# ML-KEM's construction is proven once for every parameter set, over the
+# names each target's own `MlKemLayout.lean` gives its routines and their
+# NTT-domain layout; aarch64's copies drop what only x86_64's translation
+# needs, between `-- BEGIN x86_64` and `-- END x86_64`, and the hypothesis
+# that x86_64's AVX-512 probe answers for a rank-4 matrix, `Probes8x`, since
+# aarch64 samples every rank four ways.
+mlkem_copies=(MlKemPoly MlKemPke MlKemEncrypt MlKemSample MlKemKeygen MlKemKem MlKemDecapKey MlKemApi)
+for file in "${mlkem_copies[@]}"; do
+    sed '/-- BEGIN x86_64/,/-- END x86_64/d; s/X86_64/Aarch64/g; s/x86_64/aarch64/g
+        s/ (h8x : Probes8x (k ps))//g
+        s/ (h8x : Probes8x k)//g
+        s/ h8x\b//g' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
+mlkem_copies=("${mlkem_copies[@]/#/proofs/Rind/Aarch64/}")
+if grep -n 'h8x\|Probes8x\|Sample8x' "${mlkem_copies[@]/%/.lean}" >&2; then
+    echo "admin/prove: aarch64's ML-KEM copies still name x86_64's eight-way sampler" >&2
+    exit 1
+fi
 # ML-DSA's operations are proven once, over the names each target's own
 # `MlDsaRoutines.lean` gives its routines' specs and their NTT-domain order.
 # x86_64's wrappers run s2n-bignum's AVX2 routines where `HasAvx2` holds, a

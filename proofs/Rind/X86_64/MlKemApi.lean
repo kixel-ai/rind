@@ -551,10 +551,10 @@ theorem encaps_fips (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet) (
     (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = 32)
     (hfill : getrandom.fill (Std.Array.repeat 32#usize 0#u8).to_slice = ok (r, out)) :
     mid.mlkem.EncapKey.encaps (params ps) ek ⦃ res =>
-      match r with
-      | .Ok _ => ∃ ss c, res = core.result.Result.Ok (ss, c) ∧
+      match (generalizing := false) r with
+      | .Ok _ => ∃ (ss : mid.mlkem.SharedSecret) (c : CtBytes ps), res = core.result.Result.Ok (ss, c) ∧
           toVec 32 ss.val ss.property = (Encaps_internal ps E (toVec 32 out.val hout)).1 ∧
-          toVec _ c.val (ct_length ps c) = (Encaps_internal ps E (toVec 32 out.val hout)).2
+          toVec (32 * (dᵤ ps * k ps + dᵥ ps)) c.val (ct_length ps c) = (Encaps_internal ps E (toVec 32 out.val hout)).2
       | .Err _ => res = core.result.Result.Err error.Error.RngFailed ⦄ := by
   unfold mid.mlkem.EncapKey.encaps
   step with new_secret_spec h
@@ -587,11 +587,11 @@ theorem encapsulate_fips (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterS
     (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = 32)
     (hfill : getrandom.fill (Std.Array.repeat 32#usize 0#u8).to_slice = ok (r, out)) :
     high.kem.EncapsulationKey.encapsulate (alg ps) ek ⦃ res =>
-      match r with
+      match (generalizing := false) r with
       | .Ok _ => ∃ (c : high.kem.Ciphertext (alg ps)) (ss : high.kem.SharedSecret (alg ps)),
           res = core.result.Result.Ok (c, ss) ∧
           toVec 32 ss.val ss.property = (Encaps_internal ps E (toVec 32 out.val hout)).1 ∧
-          toVec _ c.val (ct_length ps c) = (Encaps_internal ps E (toVec 32 out.val hout)).2
+          toVec (32 * (dᵤ ps * k ps + dᵥ ps)) c.val (ct_length ps c) = (Encaps_internal ps E (toVec 32 out.val hout)).2
       | .Err _ => res = core.result.Result.Err error.Error.RngFailed ⦄ := by
   unfold high.kem.EncapsulationKey.encapsulate
   rw [alg_encapsulate]
