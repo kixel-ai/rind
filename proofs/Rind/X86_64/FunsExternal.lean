@@ -269,6 +269,20 @@ opaque low.x86_64.aes_ctr.hw_ctr32
   : low.x86_64.aes.HwKey → Std.Array Std.U8 16#usize → Slice (Std.Array Std.U8 16#usize) →
     Result (Slice (Std.Array Std.U8 16#usize))
 
+/-- pyca/verified-garbage's VAES CTR routine on whole blocks, run between the
+32-bit counter's wraps, which no proof covers yet: `Rind.X86_64.AesModesLow`
+proves CTR where the CPU check below finds no VAES. -/
+opaque low.x86_64.aes_ctr.vg_ctr32
+  : low.x86_64.aes.HwKey → low.x86_64.cpu.HaveVaesForVgAesCtr → Std.Array Std.U8 16#usize →
+    Slice (Std.Array Std.U8 16#usize) → Result (Slice (Std.Array Std.U8 16#usize))
+
+/-- rind's VAES CBC decryption, which `Rind.X86_64.AesCbcVaesAsm` proves runs in
+constant time and no proof yet shows computes CBC: `Rind.X86_64.AesModesLow`
+proves CBC decryption where the CPU check below finds no VAES. -/
+opaque low.x86_64.aes_cbc.vaes_decrypt
+  : low.x86_64.aes.HwDecKey → low.x86_64.cpu.HaveVaesForAesCbc → Std.Array Std.U8 16#usize →
+    Slice (Std.Array Std.U8 16#usize) → Result (Slice (Std.Array Std.U8 16#usize))
+
 /-- aws-lc's AES-NI CBC routine, encrypting; `Rind.X86_64.AesModesLow` restates
 its HOL Light theorem. -/
 opaque low.x86_64.aes_cbc.hw_encrypt
@@ -770,6 +784,12 @@ opaque low.x86_64.cpu.HaveAvx512ForAesGcm.Insts.CoreCloneClone.clone
 
 opaque low.x86_64.cpu.HaveVaesAvx2ForAesGcm.avx_movbe
   : low.x86_64.cpu.HaveVaesAvx2ForAesGcm → Result low.x86_64.cpu.HaveAvxMovbeForAesGcm
+
+opaque low.x86_64.cpu.HaveVaesForVgAesCtr.check
+  : Result (Option low.x86_64.cpu.HaveVaesForVgAesCtr)
+
+opaque low.x86_64.cpu.HaveVaesForAesCbc.check
+  : Result (Option low.x86_64.cpu.HaveVaesForAesCbc)
 
 opaque low.x86_64.cpu.HaveSsse3.check : Result (Option low.x86_64.cpu.HaveSsse3)
 
@@ -1559,6 +1579,26 @@ abbrev mid.mldsa.Params.utilByteArrayInst {Self PK SK Sig T : Type _}
     (self : mid.mldsa.Params Self PK SK Sig) : mid.util.ByteArray T :=
   b.get self
 
+/-- Which of SLH-DSA's `Params` bounds on its two arrays is the one on `T`. -/
+class mid.slhdsa.Params.ByteArrayOf (Self PK SK T : Type _) where
+  /-- The bound on `T`. -/
+  get : mid.slhdsa.Params Self PK SK → mid.util.ByteArray T
+
+/-- The public key's bound. -/
+instance mid.slhdsa.Params.ByteArrayOf.publicKey {Self PK SK : Type _} :
+    mid.slhdsa.Params.ByteArrayOf Self PK SK PK := ⟨(·.utilByteArrayPublicKeyInst)⟩
+
+/-- The private key's bound. -/
+instance mid.slhdsa.Params.ByteArrayOf.secretKey {Self PK SK : Type _} :
+    mid.slhdsa.Params.ByteArrayOf Self PK SK SK := ⟨(·.utilByteArraySecretKeyInst)⟩
+
+/-- SLH-DSA's `Params` bound on the array of type `T`, resolved by type as
+ML-DSA's `mid.mldsa.Params.utilByteArrayInst` is. -/
+abbrev mid.slhdsa.Params.utilByteArrayInst {Self PK SK T : Type _}
+    [b : mid.slhdsa.Params.ByteArrayOf Self PK SK T]
+    (self : mid.slhdsa.Params Self PK SK) : mid.util.ByteArray T :=
+  b.get self
+
 opaque low.generic.mldsa_poly.mldsa_chknorm : Array I32 256#usize → U64 → Result U64
 
 opaque low.generic.mldsa_poly.mldsa_decompose_32 : Array I32 256#usize → Array I32 256#usize → Result (Array I32 256#usize × Array I32 256#usize)
@@ -1787,5 +1827,19 @@ opaque low.x86_64.p521_jmixadd.p521_jmixadd :
 
 opaque low.x86_64.p521_jmixadd_alt.p521_jmixadd_alt :
   Array Std.U64 27#usize → Array Std.U64 27#usize → Array Std.U64 18#usize → Result (Array Std.U64 27#usize)
+
+/-! SLH-DSA's multi-lane hashing: which kernel runs, the eight-way SHA-256
+entry point, and the multi-way SHAKE256 glue, whose function-pointer
+dispatch Aeneas cannot translate. No proof assumes anything about them yet. -/
+
+opaque low.generic.keccak4x.sha3_keccak8x_available : Result Bool
+
+opaque low.x86_64.sha256x8.sha256_finish_x8 :
+  Array Std.U32 8#usize → Slice (Slice Std.U8) → Array Std.U8 8#usize →
+    Result (Array (Array Std.U8 32#usize) 8#usize)
+
+opaque mid.sha3.shake256_xn {OUT : Std.Usize} {P : Std.Usize} :
+  Slice (Array (Slice Std.U8) P) → Slice (Array Std.U8 OUT) →
+    Result (Slice (Array Std.U8 OUT))
 
 end rind.x86_64
