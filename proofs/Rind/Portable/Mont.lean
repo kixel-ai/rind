@@ -1,6 +1,8 @@
-import Rind.Portable.Funs
-import Rind.ArrayFromFn
-import Rind.RsaLemmas
+module
+public import Rind.Portable.Funs
+public import Rind.ArrayFromFn
+public import Rind.RsaLemmas
+@[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa
 
 /-!

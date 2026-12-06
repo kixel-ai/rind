@@ -1,5 +1,7 @@
-import Rind.SymCrypt.MlKem
-import Mathlib.Data.Nat.Digits.Defs
+module
+public import Rind.SymCrypt.MlKem
+public import Mathlib.Data.Nat.Digits.Defs
+@[expose] public section
 
 /-!
 # X-Wing
