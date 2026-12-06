@@ -26,6 +26,7 @@ public import Rind.X86_64.GcmKey
 public import Rind.X86_64.HkdfAead
 public import Rind.X86_64.Ed25519
 public import Rind.X86_64.Ed25519Ifma
+public import Rind.X86_64.Ed25519AvxIfma
 public import Rind.X86_64.Ed25519Verify
 public import Rind.X86_64.RsaDispatch
 public import Rind.X86_64.RsaPrivate
@@ -86,7 +87,9 @@ pyca/verified-garbage's Lean proof of its routine, which
 `Rind.X86_64.VgRsa` restates; pyca/verified-garbage's for ChaCha20's
 `apply_keystream` in `Rind.X86_64.VgChaCha20`, with rind's HOL Light proof of
 aws-lc's SSSE3 routine in `Rind.X86_64.ChaCha20Cipher`, for X25519 and Ed25519 on
-AVX-512 IFMA in `Rind.X86_64.VgCurve25519`, and for P-256's public key, ECDH,
+AVX-512 IFMA in `Rind.X86_64.VgCurve25519`, and with AVX-IFMA alone, for
+X25519's ladder and Ed25519 verification of a loaded key, rind's re-encoding
+of those in `Rind.X86_64.AvxIfmaCurve25519`, and for P-256's public key, ECDH,
 and ECDSA verification in `Rind.X86_64.VgP256`, and for P-384's `d·G`,
 which key generation and each ECDSA signature's nonce point take, and its
 ECDSA verification, in `Rind.X86_64.VgP384`, and for ChaCha20-Poly1305's
@@ -197,6 +200,7 @@ change to the trust base.
 /-- info: 'rind.x86_64.x25519_agree' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ avx_ifma_x25519_spec,
  bignum_eq_spec,
  curve25519_x25519_alt_spec,
  curve25519_x25519_spec,
@@ -986,6 +990,16 @@ change to the trust base.
  vg_ed25519_verify_spec] -/
 #guard_msgs in
 #print axioms ed25519_public_key_new_ifma
+
+/-- info: 'rind.x86_64.ed25519_public_key_new_avx_ifma' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ avx_ifma_ed25519_verify_spec,
+ bignum_eq_spec,
+ edwards25519_decode_alt_spec,
+ edwards25519_decode_spec] -/
+#guard_msgs in
+#print axioms ed25519_public_key_new_avx_ifma
 
 /-- info: 'rind.x86_64.p256_ecdsa_generate' depends on axioms: [propext,
  Classical.choice,
@@ -2744,6 +2758,7 @@ change to the trust base.
 /-- info: 'rind.x86_64.XWing.xwing_encapsulate' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ avx_ifma_x25519_spec,
  curve25519_x25519_alt_spec,
  curve25519_x25519_spec,
  curve25519_x25519base_alt_spec,
@@ -2761,6 +2776,7 @@ change to the trust base.
 /-- info: 'rind.x86_64.XWing.xwing_decapsulate' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ avx_ifma_x25519_spec,
  curve25519_x25519_alt_spec,
  curve25519_x25519_spec,
  sha3_keccak_f1600_spec,
