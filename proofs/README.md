@@ -76,7 +76,7 @@ Every Lean file that declares an `axiom`, by the source it restates; no file hol
 | Beneficial AI Foundation's Lean theorems of curve25519-dalek, in its X25519 and Edwards specs that `admin/import-dalek` vendors | `Armv7/Dalek` | published proofs; `admin/prove dalek` checks that every definition the restated functions reach in armv7's configuration is the text BAIF's proofs are about, but for one pinned pair that differs only in local names |
 | Vale's procedures for HACL\*'s AES-GCM | `X86_64/ValeAesGcm` | published proofs; `admin/prove bytes` checks the object code |
 | aws-lc-verification's NSym proof of SHA-384/512 (aarch64) and rind's HOL Light proof of the AVX2 routine (x86_64) | `Aarch64/AwsLc`, `X86_64/AwsLc` | a published proof and rind's own; `admin/prove bytes` and `admin/prove hol-light` check the object code |
-| rind's own HOL Light proofs of its assembly, and rind's Lean proofs of the SHA-256 crypto-extension routine (aarch64) and `bn_mul4x_mont`, `bn_mulx4x_mont`, `bn_sqrx8x_mont`, and `bn_sqr8x_mont` (x86_64) | `Aarch64/Sha256Hw`, `Armv7/AesHw`, `Armv7/ChaCha20Cipher`, `Armv7/Curve25519`, `Armv7/GhashNeon`, `Armv7/GhashV8`, `Armv7/Poly1305Asm`, `Armv7/Sha256Entry`, `Armv7/Sha512Entry`, `X86_64/AesModesLow`, `X86_64/ChaCha20Cipher`, `X86_64/CtEqual`, `X86_64/RsaMont`, `X86_64/Sha256Shaext`, `X86_64/ShaBlocks` | rind's proofs, in `proofs/hol-light/`, `Rind/Aarch64/Sha256HwAsm.lean`, `Rind/X86_64/Mul4xProof.lean`, `Rind/X86_64/Mulx4xProof.lean`, `Rind/X86_64/Sqrx8xInternal.lean`, and `Rind/X86_64/Sqr8xInternal.lean`, checked against the bytes rind's build emits |
+| rind's own HOL Light proofs of its assembly, and rind's Lean proofs of the SHA-256 crypto-extension routine and its copy of aws-lc's NEON ChaCha20-Poly1305 seal and open (aarch64) and `bn_mul4x_mont`, `bn_mulx4x_mont`, `bn_sqrx8x_mont`, and `bn_sqr8x_mont` (x86_64) | `Aarch64/ChaCha20Poly1305`, `Aarch64/Sha256Hw`, `Armv7/AesHw`, `Armv7/ChaCha20Cipher`, `Armv7/Curve25519`, `Armv7/GhashNeon`, `Armv7/GhashV8`, `Armv7/Poly1305Asm`, `Armv7/Sha256Entry`, `Armv7/Sha512Entry`, `X86_64/AesModesLow`, `X86_64/ChaCha20Cipher`, `X86_64/CtEqual`, `X86_64/RsaMont`, `X86_64/Sha256Shaext`, `X86_64/ShaBlocks` | rind's proofs, in `proofs/hol-light/`, `Rind/Aarch64/Sha256HwAsm.lean`, `Rind/Aarch64/ChaCha20Poly1305Seal.lean`, `Rind/Aarch64/ChaCha20Poly1305Open.lean`, `Rind/X86_64/Mul4xProof.lean`, `Rind/X86_64/Mulx4xProof.lean`, `Rind/X86_64/Sqrx8xInternal.lean`, and `Rind/X86_64/Sqr8xInternal.lean`, checked against the bytes rind's build emits |
 | rind's combined HOL Light theorem for the aarch64 Montgomery product | `Aarch64/RsaMont` | `BN_MUL_MONT_SUBROUTINE_CORRECT` in `proofs/hol-light/aarch64/bn_mul_mont.ml`; `admin/prove hol-light aarch64` checks the Linux object code and the address bounds are trusted in Lean |
 
 Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
@@ -1233,11 +1233,22 @@ none, do not.
   `openProg`, take the same branches and addresses for any two states that
   agree on the arguments `x0`–`x5`, the stack pointer, and the constants'
   address, whatever the key, nonce, message, and AAD: `check` accepts each
-  program, which the kernel computes. That they compute RFC 8439's AEAD,
-  the rest of `AwsLc`, is not yet proven.
+  program, which the kernel computes.
+
+- `Rind/Aarch64/ChaCha20Poly1305Seal.lean` and `ChaCha20Poly1305Open.lean`:
+  `seal_correct` and `open_correct`, that from a state `Pre` holds of, the
+  programs end with RFC 8439's ciphertext or plaintext in place and the tag
+  over the AAD and the ciphertext in the data block's first 16 bytes,
+  memory elsewhere but the 64 bytes below the stack pointer and AAPCS64's
+  callee-saved registers as they were, and that some state meets `Pre`: the
+  output is the input, fewer than 2^62 bytes, the AAD fewer than 2^63, the
+  data block's counter word zero, the stack pointer 16-byte aligned, and the
+  regions the routine reads and writes apart as the wrappers pass them.
+  `Rind/Aarch64/ChaCha20Poly1305.lean` restates them as axioms about the
+  wrappers `seal_aws_lc` and `open_aws_lc`.
 
 - `Rind/Aarch64/ChaCha20Poly1305Named.lean`, `ChaCha20Poly1305Poly.lean`,
-  and `ChaCha20Poly1305Ad.lean`: the first parts of that proof.
+  and `ChaCha20Poly1305Ad.lean`: parts of that proof.
   `ChaCha20Poly1305Named` restates `sealProg` and `openProg` in named
   blocks, `sealNamed` and `openNamed`, equal to them by `rfl`: Poly1305's
   multiply-and-reduce, all 31 copies; the inlined AAD hash; and ChaCha20's
@@ -1253,6 +1264,21 @@ none, do not.
   register but its scratch ones and `v20`, and its trace is a function of
   the AAD's address and length. `Rind/Aarch64/Asm.lean` holds the symbolic
   execution they share.
+
+- `Rind/Aarch64/ChaCha20Poly1305Rounds.lean`, `ChaCha20Poly1305Block.lean`,
+  `ChaCha20Poly1305Load.lean`, `ChaCha20Poly1305Stream.lean`,
+  `ChaCha20Poly1305Hash.lean`, `ChaCha20Poly1305Mix.lean`,
+  `ChaCha20Poly1305Finish.lean`, `ChaCha20Poly1305Tail.lean`,
+  `ChaCha20Poly1305Partial.lean`, `ChaCha20Poly1305OpenTail.lean`,
+  `ChaCha20Poly1305SealLoop.lean`, `ChaCha20Poly1305OpenBlocks.lean`,
+  `ChaCha20Poly1305OpenLoop.lean`, and `ChaCha20Poly1305OpenMain.lean`: the
+  rest of it. ChaCha20's double rounds run as lane-wise operations on four
+  32-bit lanes and match RFC 8439's `innerBlock`; the blocks around them
+  load the state, add it back, and turn vertical lanes into rows of the key
+  stream, which `ksOf_encrypt` shows is RFC 8439's encryption; Poly1305's
+  block step, interleaved with the rounds in the main loops, hashes the
+  buffer from memory; and the tails and `finish` leave the last bytes and
+  the tag.
 
 - `Rind/X86_64/Taint.lean`: `constantTime_of_check`, the same check for
   rind's x86_64 model. It tracks CF apart from ZF, SF, and OF, since `dec`
@@ -2853,21 +2879,23 @@ and `vg_chacha20_poly1305_open_neon_spec`, which restate VG's theorems, and
 assume the CPU-feature check finds SVE2, or finds none, as the routine needs.
 No length bound is needed: VG's spec and `Rind/Spec.lean`'s both wrap the
 32-bit block counter, which the AEAD API stops short of.
-`Rind/Aarch64/ChaCha20Poly1305.lean` carries them to the AEAD API:
-
-- `seals_sve2` and `opens_sve2`: `Seals` and `Opens` at every length where
-  the SVE2 check finds SVE2;
-- `seals_neon` and `opens_neon`: `Seals` at `SealsNeon`'s lengths and
-  `Opens` at `OpensNeon`'s where it finds none.
-
-Each assumes `RunsChaCha20Poly1305`: the entry guard admits the call and the
-SVE2 check returns. CPUs without SVE2 run rind's structured copy of aws-lc's
-`chacha20_poly1305_armv8` at the other lengths, which
-`Rind/Aarch64/ChaCha20Poly1305Asm.lean` proves constant-time but no proof yet
-shows computes the AEAD, so `seals` and `opens`, which cover every length,
-assume its contract, `AwsLc`, there;
-[the aarch64 aws-lc ChaCha20-Poly1305 quest](/quest/m4/verified/chacha20-poly1305-aarch64/aead.md)
-owns that proof.
+`Rind/Aarch64/ChaCha20Poly1305.lean` carries them to the AEAD API. CPUs
+without SVE2 run rind's structured copy of aws-lc's `chacha20_poly1305_armv8`
+at the other lengths, which `Rind/Aarch64/ChaCha20Poly1305Seal.lean` and
+`ChaCha20Poly1305Open.lean` prove computes the AEAD, and
+`Rind/Aarch64/ChaCha20Poly1305Asm.lean` constant-time; the axioms
+`seal_aws_lc_spec` and `open_aws_lc_spec` restate the first two about its
+wrappers, and from them `chacha20_poly1305_seal_aws_lc_spec` and
+`chacha20_poly1305_open_aws_lc_spec` prove the one pass there, the open
+comparing the tag in constant time. `seals` and `opens` are `Seals` and
+`Opens` at every length, assuming `RunsChaCha20Poly1305`: the entry guard
+admits the call and the SVE2 check returns; and where the copy runs, the
+axioms and they take `LinuxBuild` (`Rind/Aarch64/LinuxBuild.lean`), that the
+build is the Linux one whose bytes `admin/prove` checks. `seals_sve2` and `opens_sve2`
+(where the check finds SVE2), and `seals_neon` and `opens_neon` (at
+`SealsNeon`'s and `OpensNeon`'s lengths where it finds none), prove the same
+from VG's axioms alone, with no axiom about the copy, whose Apple bytes
+`admin/apple-bytes` cannot check, so the ✓ on macOS rests on them.
 
 ChaCha20 on x86_64, at every length, from `cipher::ChaCha20` down to
 pyca/verified-garbage's AVX2 and AVX-512 VL routines, rind's two-block AVX2
