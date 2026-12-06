@@ -1169,7 +1169,10 @@ none, do not.
   likewise rind's structured copy of aws-lc's (`RindIsa/X86_64/Power5.lean`),
   calling the proven `bn_sqr8x_internal` and its own `bn_post4x_internal` and
   `bn_mul4x_internal` (`Post4x.lean`, `Mul4xInternal.lean`), whose bytes
-  `admin/prove lean` checks, but nothing proves it yet.
+  `admin/prove lean` checks. `Post4xProof` proves `bn_post4x_internal`
+  (`bn_post4x_internal_correct`, `constant_time`), `bn_postx4x_internal`'s
+  result by `not` and `and` rather than `andn`; nothing proves the routine
+  or its multiplication yet.
 
 - `Rind/X86_64/PolyHashAdProof.lean`: `poly_hash_ad_internal_correct`, that
   rind's copy of aws-lc's AAD hash `poly_hash_ad_internal`, laid out as

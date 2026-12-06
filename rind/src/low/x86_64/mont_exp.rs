@@ -39,7 +39,8 @@
 //! `bn_sqrx8x_internal` and `bn_postx4x_internal`. `bn_power5` is likewise
 //! rind's structured copy of aws-lc's, squaring through the proven
 //! `bn_sqr8x_internal`, with its own `bn_post4x_internal` and
-//! `bn_mul4x_internal`, which `proofs/` models but does not prove yet: their
+//! `bn_mul4x_internal`, which `proofs/` models; `Post4xProof.lean` proves the
+//! former, but nothing proves the routine and its multiplication yet: their
 //! correctness rests on their use in OpenSSL and aws-lc, and on rind's tests
 //! of them against s2n-bignum's `bignum_montmul`, Wycheproof, and aws-lc-rs. rind's AVX2
 //! gather returns the row it picks by `gather_avx2_spec` in
