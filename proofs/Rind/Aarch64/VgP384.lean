@@ -1,5 +1,7 @@
-import Rind.Aarch64.Funs
-import Rind.VgP384
+module
+public import Rind.Aarch64.Funs
+public import Rind.VgP384
+@[expose] public section
 open Aeneas Aeneas.Std Result VG.Spec.Weierstrass
 
 /-!
@@ -35,7 +37,7 @@ namespace rind.aarch64
 open rind.spec.vgP384
 
 /-- `vg_ec_p384_public_key`'s `publicKeyContract`:
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/EcKey/AArch64/P384/Verified.lean#L193 (`pk_verified`),
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/EcKey/AArch64/P384/Verified.lean#L202 (`pk_scrubbed`),
 registered at
 https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/EcP384/AArch64.lean#L29. -/
 @[step]
@@ -46,7 +48,7 @@ axiom vg_p384_public_key_spec (self : low.aarch64.p384_vg.MulBase) (d : Std.Arra
       | _ => r = none ⦄
 
 /-- `vg_ecdsa_p384_verify`'s `verifyHashContract`, for a 48-byte hash:
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Ecdsa/Verify/AArch64/P384/Verified.lean#L2420 (`verifyHash_verified`),
+https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Ecdsa/Rfc6979/AArch64/P384.lean#L117 (`p384Verify`),
 registered at
 https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/EcdsaP384/AArch64.lean#L84. -/
 @[step]
