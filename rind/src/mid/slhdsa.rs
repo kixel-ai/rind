@@ -1123,15 +1123,7 @@ fn treehash<P: Params>(
     let lane_bits = if lanes == 8 { 3 } else { 2 };
     let top = tree_height - lane_bits;
     let mut nodes = subtree::<P>(
-        hasher,
-        leaves,
-        auth_path,
-        leaf_idx,
-        idx_offset,
-        top,
-        0,
-        lanes,
-        addrs,
+        hasher, leaves, auth_path, leaf_idx, idx_offset, top, 0, lanes, addrs,
     );
     let mut width = lanes;
     for height in top + 1..tree_height + 1 {
@@ -1420,12 +1412,7 @@ impl<P: Params> Hasher<P> {
     }
 
     /// `PRF(PK.seed, SK.seed, ADRS)` of the first `lanes` of `addrs`.
-    fn prf(
-        &self,
-        lanes: usize,
-        addrs: &[Address; MAX_LANES],
-        out: &mut [[u8; MAX_N]; MAX_LANES],
-    ) {
+    fn prf(&self, lanes: usize, addrs: &[Address; MAX_LANES], out: &mut [[u8; MAX_N]; MAX_LANES]) {
         self.thash(&[self.sk_seed; MAX_LANES], P::N, lanes, addrs, out);
     }
 
