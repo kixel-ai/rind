@@ -876,29 +876,26 @@ fn load(
         0 => None,
         _ => params
             .find(c"priv")
-            .map(|param| {
-                // The scalar, big-endian and padded to the curve's length
-                // in its first bytes, which wipes itself.
-                let mut scalar = Zeroizing::new([0u8; 66]);
+            .map(|param| -> Result<Private, Loading> {
+                // The scalar, big-endian and padded to the curve's length.
+                let mut scalar = [0u8; 66];
                 #[expect(
                     clippy::indexing_slicing,
                     reason = "scalar_len is at most P-521's 66 bytes"
                 )]
-                match param.unsigned_be(&mut scalar[..curve.scalar_len()]) {
-                    None => Err(Failure::invalid("priv must be an unsigned integer")),
-                    Some(false) => Err(Failure::invalid("priv is longer than the curve's order")),
-                    Some(true) => Ok(scalar),
+                let scalar = &mut scalar[..curve.scalar_len()];
+                match param.unsigned_be(scalar) {
+                    None => Err(Failure::invalid("priv must be an unsigned integer").into()),
+                    Some(false) => {
+                        Err(Failure::invalid("priv is longer than the curve's order").into())
+                    }
+                    Some(true) => Ok(Private::from_scalar(curve, scalar)?),
                 }
             })
             .transpose()?,
     };
     let key = match (private, public) {
-        (Some(scalar), public) => {
-            #[expect(
-                clippy::indexing_slicing,
-                reason = "scalar_len is at most P-521's 66 bytes"
-            )]
-            let private = Private::from_scalar(curve, &scalar[..curve.scalar_len()])?;
+        (Some(private), public) => {
             if let Some(public) = public {
                 // The same point, whichever way it is encoded. One rind
                 // refuses, such as the point at infinity, is no point of the

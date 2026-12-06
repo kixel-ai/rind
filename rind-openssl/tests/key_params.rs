@@ -119,14 +119,10 @@ fn imports_octet_pointers() {
     let mut cases = vec![];
     if common::openssl_3_5("PQ octet pointers") {
         for algorithm in [c"ML-KEM-768", c"ML-DSA-65"] {
-            cases.extend([
-                (algorithm, c"seed", &[DEFAULT, RIND][..]),
-                (algorithm, c"priv", &[DEFAULT, RIND][..]),
-            ]);
+            cases.extend([(algorithm, c"seed"), (algorithm, c"priv")]);
         }
     }
-    for (algorithm, field, providers) in cases {
-        let ec = algorithm == c"EC";
+    for (algorithm, field) in cases {
         let reference = ctx.generate(algorithm, DEFAULT, EVP_PKEY_KEYPAIR);
         let expected = reference.export(EVP_PKEY_KEYPAIR);
         let mut value = expected.param(field).data;
@@ -138,24 +134,13 @@ fn imports_octet_pointers() {
                 expected.param(field).data_size,
             )
         }];
-        if !ec {
-            params.push(unsafe {
-                OSSL_PARAM_construct_octet_ptr(
-                    c"pub".as_ptr(),
-                    &mut public,
-                    expected.param(c"pub").data_size,
-                )
-            });
-        } else {
-            let group = expected.param(c"group");
-            params.push(OSSL_PARAM {
-                key: group.key,
-                data_type: group.data_type,
-                data: group.data,
-                data_size: group.data_size,
-                return_size: group.return_size,
-            });
-        }
+        params.push(unsafe {
+            OSSL_PARAM_construct_octet_ptr(
+                c"pub".as_ptr(),
+                &mut public,
+                expected.param(c"pub").data_size,
+            )
+        });
         let mut absent_seed = null_mut();
         if algorithm == c"ML-KEM-768" && field == c"priv" {
             // OpenSSL treats a zero-length referenced field as omitted.
@@ -164,12 +149,8 @@ fn imports_octet_pointers() {
             });
         }
         params.push(unsafe { OSSL_PARAM_construct_end() });
-        let selection = if ec {
-            EVP_PKEY_PUBLIC_KEY
-        } else {
-            EVP_PKEY_KEYPAIR
-        };
-        for provider in providers {
+        let selection = EVP_PKEY_KEYPAIR;
+        for provider in [DEFAULT, RIND] {
             let loaded = ctx
                 .import(algorithm, provider, selection, &mut params)
                 .unwrap_or_else(|| {
