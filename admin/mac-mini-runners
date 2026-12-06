@@ -91,7 +91,9 @@ ssh_vm() {
 # never kills a job in flight.
 start() {
     local upgrade=${1:-0} plist=/Library/LaunchDaemons/$label.plist new tmp loaded=0
-    # launchd gives a daemon no HOME, where tart finds its VMs.
+    # launchd gives a daemon no HOME, where tart finds its VMs. At boot it
+    # spawns the daemon alongside the one mounting /nix, and a missing program
+    # fails the spawn for good, so wait for the store as nix-darwin's daemons do.
     new=$(
         cat <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -103,7 +105,7 @@ start() {
   <key>EnvironmentVariables</key>
   <dict><key>HOME</key><string>$HOME</string></dict>
   <key>ProgramArguments</key>
-  <array><string>$tart</string><string>run</string><string>--no-graphics</string><string>--no-audio</string><string>$name</string></array>
+  <array><string>/bin/sh</string><string>-c</string><string>/bin/wait4path /nix/store &amp;&amp; exec "\$@"</string><string>sh</string><string>$tart</string><string>run</string><string>--no-graphics</string><string>--no-audio</string><string>$name</string></array>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
   <key>StandardOutPath</key><string>$state/linux.log</string>
@@ -392,10 +394,11 @@ register() {
 services() {
     tart_tool
     provisioned
+    # First, so services also recovers a VM whose daemon failed to start.
+    start 1
     wait_ssh
     guest_script firewall | ssh_vm bash -s
     install_service 1
-    start 1
 }
 
 provisioned() {
