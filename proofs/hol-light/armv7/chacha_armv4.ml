@@ -2337,21 +2337,12 @@ let CHACHA_LEN_TAC =
 (* A conversion on an ensures theorem's precondition. *)
 let CHACHA_PRE_CONV conv = RAND_CONV(RATOR_CONV(RATOR_CONV(RAND_CONV conv)));;
 
-(* The constants' words, .Lchacha_sigma, which the code reads at pc. *)
-(* `aligned_bytes_loaded s (word pc) chacha_armv4_mc ==>
+(* The constants' words, .Lchacha_sigma, which the code reads at pc:
+   `aligned_bytes_loaded s (word pc) chacha_armv4_mc ==>
     read (memory :> bytes32 (word_add (word pc) (word off))) s = word v`,
    the address as LDM forms it. *)
 let CHACHA_READ_RULE off =
-  let th = SPECL [`s:aarch32state`; `word pc:int32`; `chacha_armv4_mc`;
-                  mk_small_numeral off; `4`] aligned_bytes_loaded_sub_list in
-  let th = CONV_RULE (LAND_CONV (RAND_CONV DIVIDES_CONV) THENC
-             RAND_CONV (RAND_CONV (REWRITE_CONV[chacha_armv4_mc] THENC SUB_LIST_CONV) THENC
-                        REWR_CONV aligned_bytes_loaded)) th in
-  let th = MATCH_MP LOADED_BYTES32 (CONJUNCT2 (UNDISCH (REWRITE_RULE[] th))) in
-  let th = CONV_RULE (RAND_CONV (RAND_CONV (REWRITE_CONV[num_of_bytelist] THENC
-                                            DEPTH_CONV WORD_NUM_RED_CONV THENC
-                                            NUM_REDUCE_CONV))) th in
-  GEN_ALL (DISCH_ALL th);;
+  REWRITE_RULE[WORD_ADD] (CODE_READ32_RULE chacha_armv4_mc off);;
 
 let CHACHA_SIGMA = map (REWRITE_RULE[WORD_ADD_0] o CHACHA_READ_RULE) [0; 4; 8; 12];;
 
