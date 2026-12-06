@@ -1728,7 +1728,7 @@ xwing_items() {
     items rind/src/high/kem.rs 'impl Algorithm for XWing {'
 }
 check_quote X86_64/XWingModel xwing_items
-# The KEM API, ML-KEM-768's parameter set, and the key methods that call a
+# The KEM API, ML-KEM's parameter sets, and the key methods that call a
 # `Params` method, which `KemModel.lean` models.
 kem_items() {
     items rind/src/high/kem.rs 'pub trait Algorithm:' 'pub trait MlKem:' 'impl<P: Params> Algorithm for P {' \
@@ -1741,9 +1741,11 @@ kem_items() {
         'pub struct Ciphertext<A: Algorithm>(' 'impl<A: Algorithm> Ciphertext<A> {' \
         'impl<A: Algorithm> AsRef<[u8]> for Ciphertext<A> {' 'pub struct SharedSecret<A: Algorithm>(' \
         'impl<A: Algorithm> AsRef<[u8]> for SharedSecret<A> {'
-    items rind/src/mid/mlkem.rs 'pub trait Params:' 'macro_rules! algorithms {' 'impl Params for MlKem768 {' \
+    items rind/src/mid/mlkem.rs 'pub trait Params:' 'macro_rules! algorithms {' 'impl Params for MlKem512 {' \
+        'impl Params for MlKem768 {' 'impl Params for MlKem1024 {' \
         'pub trait FixedArray<T>:' 'impl<T, const L: usize> FixedArray<T> for [T; L]' \
-        'pub trait Vector: FixedArray<Poly> {' 'impl Vector for [Poly; 3] {' \
+        'pub trait Vector: FixedArray<Poly> {' 'impl Vector for [Poly; 2] {' 'impl Vector for [Poly; 3] {' \
+        'impl Vector for [Poly; 4] {' \
         '    pub(crate) fn generate() -> Result<(Self, [u8; 64]), Error> {' \
         '    pub(crate) fn from_seed(seed: &[u8; 64]) -> Self {' \
         '    pub(crate) fn decaps(&self, c: &Ciphertext<P>) -> SharedSecret {' \
@@ -1808,7 +1810,8 @@ funs_external_items() {
 }
 check_quote X86_64/FunsExternal funs_external_items
 check_quote X86_64/MlKemRoutines items rind/src/low/x86_64/mlkem_compress.rs \
-    'pub(crate) fn mlkem_compress_d4(' 'pub(crate) fn mlkem_compress_d10('
+    'pub(crate) fn mlkem_compress_d4(' 'pub(crate) fn mlkem_compress_d5(' 'pub(crate) fn mlkem_compress_d10(' \
+    'pub(crate) fn mlkem_compress_d11('
 # `asn1::Any` and the types it holds, whose derived `PartialEq`s
 # `Der/FunsExternal.lean` models, each with the derive above it.
 der_any_items() {
@@ -3071,14 +3074,25 @@ vg_hmac_none Aarch64
 sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g
     s/bignum_\(mul\|sqr\)_p521_mux_spec _hr /bignum_\1_p521_spec /' \
     proofs/Rind/X86_64/P521Msm.lean >proofs/Rind/Aarch64/P521Msm.lean
-# ML-KEM-768's construction is proven once, over the names each target's own
-# `MlKemLayout.lean` gives its routines and their NTT-domain layout; aarch64's
-# copies drop what only x86_64's translation needs, between `-- BEGIN x86_64`
-# and `-- END x86_64`.
-for file in MlKemPoly MlKemPke MlKemEncrypt MlKemSample MlKemKeygen MlKemKem MlKemDecapKey MlKemApi; do
-    sed '/-- BEGIN x86_64/,/-- END x86_64/d; s/X86_64/Aarch64/g; s/x86_64/aarch64/g' \
+# ML-KEM's construction is proven once for every parameter set, over the
+# names each target's own `MlKemLayout.lean` gives its routines and their
+# NTT-domain layout; aarch64's copies drop what only x86_64's translation
+# needs, between `-- BEGIN x86_64` and `-- END x86_64`, and the hypothesis
+# that x86_64's AVX-512 probe answers for a rank-4 matrix, `Probes8x`, since
+# aarch64 samples every rank four ways.
+mlkem_copies=(MlKemPoly MlKemPke MlKemEncrypt MlKemSample MlKemKeygen MlKemKem MlKemDecapKey MlKemApi)
+for file in "${mlkem_copies[@]}"; do
+    sed '/-- BEGIN x86_64/,/-- END x86_64/d; s/X86_64/Aarch64/g; s/x86_64/aarch64/g
+        s/ (h8x : Probes8x (k ps))//g
+        s/ (h8x : Probes8x k)//g
+        s/ h8x\b//g' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
+mlkem_copies=("${mlkem_copies[@]/#/proofs/Rind/Aarch64/}")
+if grep -n 'h8x\|Probes8x\|Sample8x' "${mlkem_copies[@]/%/.lean}" >&2; then
+    echo "admin/prove: aarch64's ML-KEM copies still name x86_64's eight-way sampler" >&2
+    exit 1
+fi
 # ML-DSA's operations are proven once, over the names each target's own
 # `MlDsaRoutines.lean` gives its routines' specs and their NTT-domain order.
 # x86_64's wrappers run s2n-bignum's AVX2 routines where `HasAvx2` holds, a
@@ -3322,7 +3336,7 @@ if [[ $(tr -d ' ' <<<"$s2n_eta") != $(tr -d ' ' <<<"$s2n_rej") ]]; then
     exit 1
 fi
 
-# `KemModel.lean`'s `MlKem768.params` runs each `_mitigated` function at the
+# `KemModel.lean`'s `params` of each set runs each `_mitigated` function at the
 # record of the impl's constants and types' impls, without its methods, which
 # a Lean record of the impl cannot hold. That is the impl's value only if no
 # translated function calls a `Params` method, as none does: fail if one
