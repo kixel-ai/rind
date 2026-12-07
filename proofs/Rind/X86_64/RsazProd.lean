@@ -231,6 +231,8 @@ theorem ymmHi_lanes (g : VG.X86_64.State) (r : XReg) : g.ymmHi r = lanes g r 3 +
     Nat.shiftRight_eq_div_pow]
   omega
 
+theorem zero_add64 (x : BitVec 64) : (0 : BitVec 64) + x = x := BitVec.zero_add x
+
 /-- A lane kept: its register's halves are as they were. -/
 theorem lane_keep {g g' : VG.X86_64.State} {r : XReg} (hx : g'.xmm r = g.xmm r) (hh : g'.ymmHi r = g.ymmHi r)
     (i : Nat) : lanes g' r i = lanes g r i := by

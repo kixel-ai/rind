@@ -36,7 +36,8 @@ macro "mul_disch" : tactic =>
     | exact rN _ (Nat.le_of_ble_eq_true rfl)
     | exact rN8 _ (Nat.le_of_ble_eq_true rfl)
     | exact rB8 _ (Nat.le_of_ble_eq_true rfl)
-    | exact rF8 _ (Nat.le_of_ble_eq_true rfl)))
+    | exact rF8 _ (Nat.le_of_ble_eq_true rfl)
+    | exact rfl))
 
 theorem psrlq29 (x : BitVec 128) : XShiftOp.eval .psrlq x 29 = (qword x 1 >>> 29) ++ (qword x 0 >>> 29) := rfl
 
@@ -44,7 +45,7 @@ set_option hygiene false in
 /-- A lane's leaves within their bounds, from the hypotheses naming them. -/
 macro "e_ok" : tactic =>
   `(tactic| ((simp only [E.ok]) <;> (repeat' apply And.intro) <;>
-             first | assumption | exact bA _ | exact bN _ | exact bB _ | decide))
+             first | assumption | exact bA _ (by decide) | exact bN _ (by decide) | exact bB _ (by decide) | decide))
 
 /-- `E.fits` of a term, by evaluation. -/
 macro "e_fits" : tactic => `(tactic| ((simp only [E.fits, E.ub]) <;> simp only [Nat.reduceAdd, Nat.reduceMul,
@@ -281,9 +282,9 @@ theorem sub0_bv (s : S) (A N Bk F : Addr) (Y : XReg → Nat → BitVec 64) (aw n
     (hrsi : s.vg.gpr .rsi = A + 128#64) (hrcx : s.vg.gpr .rcx = N + 128#64) (hr13 : s.vg.gpr .r13 = Bk)
     (hrsp : s.vg.gpr .rsp = F)
     (hy : ∀ r, s.vg.xmm r = Y r 1 ++ Y r 0) (hh : ∀ r, s.vg.ymmHi r = Y r 3 ++ Y r 2)
-    (hA : ∀ c, c + 8 ≤ 320 → s.vg.mem.readW (A + BitVec.ofNat 64 c) 64 = aw c) (hA0 : s.vg.mem.readW A 64 = aw 0)
-    (hN : ∀ c, c + 8 ≤ 320 → s.vg.mem.readW (N + BitVec.ofNat 64 c) 64 = nw c) (hN0 : s.vg.mem.readW N 64 = nw 0)
-    (hB : ∀ c, c + 8 ≤ 40 → s.vg.mem.readW (Bk + BitVec.ofNat 64 c) 64 = bw c) (hB0 : s.vg.mem.readW Bk 64 = bw 0)
+    (hA : ∀ c, c % 8 = 0 → c + 8 ≤ 320 → s.vg.mem.readW (A + BitVec.ofNat 64 c) 64 = aw c) (hA0 : s.vg.mem.readW A 64 = aw 0)
+    (hN : ∀ c, c % 8 = 0 → c + 8 ≤ 320 → s.vg.mem.readW (N + BitVec.ofNat 64 c) 64 = nw c) (hN0 : s.vg.mem.readW N 64 = nw 0)
+    (hB : ∀ c, c % 8 = 0 → c + 8 ≤ 40 → s.vg.mem.readW (Bk + BitVec.ofNat 64 c) 64 = bw c) (hB0 : s.vg.mem.readW Bk 64 = bw 0)
     (hF : ∀ c, c + 8 ≤ 32 → s.vg.mem.readW (F + BitVec.ofNat 64 c) 64 = fw c) (hF0 : s.vg.mem.readW F 64 = fw 0)
     (rA : ∀ c, c + 32 ≤ 320 → InRegions (s.vg.rd ++ s.vg.wr) (A + BitVec.ofNat 64 c) 32)
     (rA8 : ∀ c, c + 8 ≤ 320 → InRegions (s.vg.rd ++ s.vg.wr) (A + BitVec.ofNat 64 c) 8)
@@ -390,9 +391,9 @@ theorem sub0_ok (s : S) (A N Bk F : Addr) (Y : XReg → Nat → BitVec 64) (aw n
     (hrsi : s.vg.gpr .rsi = A + 128#64) (hrcx : s.vg.gpr .rcx = N + 128#64) (hr13 : s.vg.gpr .r13 = Bk)
     (hrsp : s.vg.gpr .rsp = F)
     (hy : ∀ r, s.vg.xmm r = Y r 1 ++ Y r 0) (hh : ∀ r, s.vg.ymmHi r = Y r 3 ++ Y r 2)
-    (hA : ∀ c, c + 8 ≤ 320 → s.vg.mem.readW (A + BitVec.ofNat 64 c) 64 = aw c) (hA0 : s.vg.mem.readW A 64 = aw 0)
-    (hN : ∀ c, c + 8 ≤ 320 → s.vg.mem.readW (N + BitVec.ofNat 64 c) 64 = nw c) (hN0 : s.vg.mem.readW N 64 = nw 0)
-    (hB : ∀ c, c + 8 ≤ 40 → s.vg.mem.readW (Bk + BitVec.ofNat 64 c) 64 = bw c) (hB0 : s.vg.mem.readW Bk 64 = bw 0)
+    (hA : ∀ c, c % 8 = 0 → c + 8 ≤ 320 → s.vg.mem.readW (A + BitVec.ofNat 64 c) 64 = aw c) (hA0 : s.vg.mem.readW A 64 = aw 0)
+    (hN : ∀ c, c % 8 = 0 → c + 8 ≤ 320 → s.vg.mem.readW (N + BitVec.ofNat 64 c) 64 = nw c) (hN0 : s.vg.mem.readW N 64 = nw 0)
+    (hB : ∀ c, c % 8 = 0 → c + 8 ≤ 40 → s.vg.mem.readW (Bk + BitVec.ofNat 64 c) 64 = bw c) (hB0 : s.vg.mem.readW Bk 64 = bw 0)
     (hF : ∀ c, c + 8 ≤ 32 → s.vg.mem.readW (F + BitVec.ofNat 64 c) 64 = fw c) (hF0 : s.vg.mem.readW F 64 = fw 0)
     (rA : ∀ c, c + 32 ≤ 320 → InRegions (s.vg.rd ++ s.vg.wr) (A + BitVec.ofNat 64 c) 32)
     (rA8 : ∀ c, c + 8 ≤ 320 → InRegions (s.vg.rd ++ s.vg.wr) (A + BitVec.ofNat 64 c) 8)
@@ -405,7 +406,7 @@ theorem sub0_ok (s : S) (A N Bk F : Addr) (Y : XReg → Nat → BitVec 64) (aw n
     (rF8 : ∀ c, c + 8 ≤ 32 → InRegions (s.vg.rd ++ s.vg.wr) (F + BitVec.ofNat 64 c) 8)
     (rF0 : InRegions (s.vg.rd ++ s.vg.wr) F 8) (wF : InRegions s.vg.wr F 32)
     (h14_0 : Y .xmm14 0 = 0) (h14_1 : Y .xmm14 1 = 0) (h14_2 : Y .xmm14 2 = 0) (h14_3 : Y .xmm14 3 = 0) (h15_0 : Y .xmm15 0 = 0x1fffffff) (h15_1 : Y .xmm15 1 = 0x1fffffff) (h15_2 : Y .xmm15 2 = 0x1fffffff) (h15_3 : Y .xmm15 3 = 0x1fffffff) (h10_0 : Y .xmm10 0 = bw 0) (h10_1 : Y .xmm10 1 = bw 0) (h10_2 : Y .xmm10 2 = bw 0) (h10_3 : Y .xmm10 3 = bw 0) (hrbx : s.vg.gpr .rbx = bw 0)
-    (bA : ∀ c, (aw c).toNat ≤ 671088640) (bN : ∀ c, (nw c).toNat ≤ 536870911) (bB : ∀ c, (bw c).toNat ≤ 671088640)
+    (bA : ∀ c, c % 8 = 0 → (aw c).toNat ≤ 671088640) (bN : ∀ c, c % 8 = 0 → (nw c).toNat ≤ 536870911) (bB : ∀ c, c % 8 = 0 → (bw c).toNat ≤ 671088640)
     (bg_r9 : (s.vg.gpr .r9).toNat ≤ 8863084107970642009) (bf_8 : (fw 8).toNat ≤ 8863084085958934551) (bf_16 : (fw 16).toNat ≤ 8863084085958934551) (bf_24 : (fw 24).toNat ≤ 8863084085958934551) (bx1_0 : (Y .xmm1 0).toNat ≤ 5908722734698856467) (bx1_1 : (Y .xmm1 1).toNat ≤ 5908722734698856467) (bx1_2 : (Y .xmm1 2).toNat ≤ 5908722734698856467) (bx1_3 : (Y .xmm1 3).toNat ≤ 5908722734698856467) (bx2_0 : (Y .xmm2 0).toNat ≤ 2954361383438778383) (bx2_1 : (Y .xmm2 1).toNat ≤ 2954361383438778383) (bx2_2 : (Y .xmm2 2).toNat ≤ 2954361383438778383) (bx2_3 : (Y .xmm2 3).toNat ≤ 2954361383438778383) (bx3_0 : (Y .xmm3 0).toNat ≤ 16987577801387278371) (bx3_1 : (Y .xmm3 1).toNat ≤ 16987577801387278371) (bx3_2 : (Y .xmm3 2).toNat ≤ 16987577801387278371) (bx3_3 : (Y .xmm3 3).toNat ≤ 16987577801387278371) (bx4_0 : (Y .xmm4 0).toNat ≤ 14033216418485370899) (bx4_1 : (Y .xmm4 1).toNat ≤ 14033216418485370899) (bx4_2 : (Y .xmm4 2).toNat ≤ 14033216418485370899) (bx4_3 : (Y .xmm4 3).toNat ≤ 14033216418485370899) (bx5_0 : (Y .xmm5 0).toNat ≤ 11078855067225292815) (bx5_1 : (Y .xmm5 1).toNat ≤ 11078855067225292815) (bx5_2 : (Y .xmm5 2).toNat ≤ 11078855067225292815) (bx5_3 : (Y .xmm5 3).toNat ≤ 11078855067225292815) (bx6_0 : (Y .xmm6 0).toNat ≤ 8124493715965214731) (bx6_1 : (Y .xmm6 1).toNat ≤ 8124493715965214731) (bx6_2 : (Y .xmm6 2).toNat ≤ 8124493715965214731) (bx6_3 : (Y .xmm6 3).toNat ≤ 8124493715965214731) (bx7_0 : (Y .xmm7 0).toNat ≤ 5170132364705136647) (bx7_1 : (Y .xmm7 1).toNat ≤ 5170132364705136647) (bx7_2 : (Y .xmm7 2).toNat ≤ 5170132364705136647) (bx7_3 : (Y .xmm7 3).toNat ≤ 5170132364705136647) (bx8_0 : (Y .xmm8 0).toNat ≤ 2215771013445058563) (bx8_1 : (Y .xmm8 1).toNat ≤ 2215771013445058563) (bx8_2 : (Y .xmm8 2).toNat ≤ 2215771013445058563) (bx8_3 : (Y .xmm8 3).toNat ≤ 2215771013445058563)
     (za288 : aw 288 = 0) (za296 : aw 296 = 0) (za304 : aw 304 = 0) (za312 : aw 312 = 0)
     (zn288 : nw 288 = 0) (zn296 : nw 296 = 0) (zn304 : nw 304 = 0) (zn312 : nw 312 = 0)
@@ -561,9 +562,9 @@ theorem sub1_bv (s : S) (A N Bk F : Addr) (Y : XReg → Nat → BitVec 64) (aw n
     (hrsi : s.vg.gpr .rsi = A + 128#64) (hrcx : s.vg.gpr .rcx = N + 128#64) (hr13 : s.vg.gpr .r13 = Bk)
     (hrsp : s.vg.gpr .rsp = F)
     (hy : ∀ r, s.vg.xmm r = Y r 1 ++ Y r 0) (hh : ∀ r, s.vg.ymmHi r = Y r 3 ++ Y r 2)
-    (hA : ∀ c, c + 8 ≤ 320 → s.vg.mem.readW (A + BitVec.ofNat 64 c) 64 = aw c) (hA0 : s.vg.mem.readW A 64 = aw 0)
-    (hN : ∀ c, c + 8 ≤ 320 → s.vg.mem.readW (N + BitVec.ofNat 64 c) 64 = nw c) (hN0 : s.vg.mem.readW N 64 = nw 0)
-    (hB : ∀ c, c + 8 ≤ 40 → s.vg.mem.readW (Bk + BitVec.ofNat 64 c) 64 = bw c) (hB0 : s.vg.mem.readW Bk 64 = bw 0)
+    (hA : ∀ c, c % 8 = 0 → c + 8 ≤ 320 → s.vg.mem.readW (A + BitVec.ofNat 64 c) 64 = aw c) (hA0 : s.vg.mem.readW A 64 = aw 0)
+    (hN : ∀ c, c % 8 = 0 → c + 8 ≤ 320 → s.vg.mem.readW (N + BitVec.ofNat 64 c) 64 = nw c) (hN0 : s.vg.mem.readW N 64 = nw 0)
+    (hB : ∀ c, c % 8 = 0 → c + 8 ≤ 40 → s.vg.mem.readW (Bk + BitVec.ofNat 64 c) 64 = bw c) (hB0 : s.vg.mem.readW Bk 64 = bw 0)
     (hF : ∀ c, c + 8 ≤ 32 → s.vg.mem.readW (F + BitVec.ofNat 64 c) 64 = fw c) (hF0 : s.vg.mem.readW F 64 = fw 0)
     (rA : ∀ c, c + 32 ≤ 320 → InRegions (s.vg.rd ++ s.vg.wr) (A + BitVec.ofNat 64 c) 32)
     (rA8 : ∀ c, c + 8 ≤ 320 → InRegions (s.vg.rd ++ s.vg.wr) (A + BitVec.ofNat 64 c) 8)
@@ -672,9 +673,9 @@ theorem sub1_ok (s : S) (A N Bk F : Addr) (Y : XReg → Nat → BitVec 64) (aw n
     (hrsi : s.vg.gpr .rsi = A + 128#64) (hrcx : s.vg.gpr .rcx = N + 128#64) (hr13 : s.vg.gpr .r13 = Bk)
     (hrsp : s.vg.gpr .rsp = F)
     (hy : ∀ r, s.vg.xmm r = Y r 1 ++ Y r 0) (hh : ∀ r, s.vg.ymmHi r = Y r 3 ++ Y r 2)
-    (hA : ∀ c, c + 8 ≤ 320 → s.vg.mem.readW (A + BitVec.ofNat 64 c) 64 = aw c) (hA0 : s.vg.mem.readW A 64 = aw 0)
-    (hN : ∀ c, c + 8 ≤ 320 → s.vg.mem.readW (N + BitVec.ofNat 64 c) 64 = nw c) (hN0 : s.vg.mem.readW N 64 = nw 0)
-    (hB : ∀ c, c + 8 ≤ 40 → s.vg.mem.readW (Bk + BitVec.ofNat 64 c) 64 = bw c) (hB0 : s.vg.mem.readW Bk 64 = bw 0)
+    (hA : ∀ c, c % 8 = 0 → c + 8 ≤ 320 → s.vg.mem.readW (A + BitVec.ofNat 64 c) 64 = aw c) (hA0 : s.vg.mem.readW A 64 = aw 0)
+    (hN : ∀ c, c % 8 = 0 → c + 8 ≤ 320 → s.vg.mem.readW (N + BitVec.ofNat 64 c) 64 = nw c) (hN0 : s.vg.mem.readW N 64 = nw 0)
+    (hB : ∀ c, c % 8 = 0 → c + 8 ≤ 40 → s.vg.mem.readW (Bk + BitVec.ofNat 64 c) 64 = bw c) (hB0 : s.vg.mem.readW Bk 64 = bw 0)
     (hF : ∀ c, c + 8 ≤ 32 → s.vg.mem.readW (F + BitVec.ofNat 64 c) 64 = fw c) (hF0 : s.vg.mem.readW F 64 = fw 0)
     (rA : ∀ c, c + 32 ≤ 320 → InRegions (s.vg.rd ++ s.vg.wr) (A + BitVec.ofNat 64 c) 32)
     (rA8 : ∀ c, c + 8 ≤ 320 → InRegions (s.vg.rd ++ s.vg.wr) (A + BitVec.ofNat 64 c) 8)
@@ -687,7 +688,7 @@ theorem sub1_ok (s : S) (A N Bk F : Addr) (Y : XReg → Nat → BitVec 64) (aw n
     (rF8 : ∀ c, c + 8 ≤ 32 → InRegions (s.vg.rd ++ s.vg.wr) (F + BitVec.ofNat 64 c) 8)
     (rF0 : InRegions (s.vg.rd ++ s.vg.wr) F 8) (wF : InRegions s.vg.wr F 32)
     (h14_0 : Y .xmm14 0 = 0) (h14_1 : Y .xmm14 1 = 0) (h14_2 : Y .xmm14 2 = 0) (h14_3 : Y .xmm14 3 = 0) (h15_0 : Y .xmm15 0 = 0x1fffffff) (h15_1 : Y .xmm15 1 = 0x1fffffff) (h15_2 : Y .xmm15 2 = 0x1fffffff) (h15_3 : Y .xmm15 3 = 0x1fffffff) (h10_0 : Y .xmm10 0 = bw 8) (h10_1 : Y .xmm10 1 = bw 8) (h10_2 : Y .xmm10 2 = bw 8) (h10_3 : Y .xmm10 3 = bw 8) (hrbx : s.vg.gpr .rbx = bw 8)
-    (bA : ∀ c, (aw c).toNat ≤ 671088640) (bN : ∀ c, (nw c).toNat ≤ 536870911) (bB : ∀ c, (bw c).toNat ≤ 671088640)
+    (bA : ∀ c, c % 8 = 0 → (aw c).toNat ≤ 671088640) (bN : ∀ c, c % 8 = 0 → (nw c).toNat ≤ 536870911) (bB : ∀ c, c % 8 = 0 → (bw c).toNat ≤ 671088640)
     (bg_r10 : (s.vg.gpr .r10).toNat ≤ 9601674441658466402) (bg_r11 : (s.vg.gpr .r11).toNat ≤ 9601674423773954072) (bg_r12 : (s.vg.gpr .r12).toNat ≤ 9601674423773954072) (bx1_0 : (Y .xmm1 0).toNat ≤ 6647313072513875988) (bx1_1 : (Y .xmm1 1).toNat ≤ 6647313072513875988) (bx1_2 : (Y .xmm1 2).toNat ≤ 6647313072513875988) (bx1_3 : (Y .xmm1 3).toNat ≤ 6647313072513875988) (bx2_0 : (Y .xmm2 0).toNat ≤ 3692951721253797904) (bx2_1 : (Y .xmm2 1).toNat ≤ 3692951721253797904) (bx2_2 : (Y .xmm2 2).toNat ≤ 3692951721253797904) (bx2_3 : (Y .xmm2 3).toNat ≤ 3692951721253797904) (bx3_0 : (Y .xmm3 0).toNat ≤ 738590369993719820) (bx3_1 : (Y .xmm3 1).toNat ≤ 738590369993719820) (bx3_2 : (Y .xmm3 2).toNat ≤ 738590369993719820) (bx3_3 : (Y .xmm3 3).toNat ≤ 738590369993719820) (bx4_0 : (Y .xmm4 0).toNat ≤ 14771806756300390420) (bx4_1 : (Y .xmm4 1).toNat ≤ 14771806756300390420) (bx4_2 : (Y .xmm4 2).toNat ≤ 14771806756300390420) (bx4_3 : (Y .xmm4 3).toNat ≤ 14771806756300390420) (bx5_0 : (Y .xmm5 0).toNat ≤ 11817445405040312336) (bx5_1 : (Y .xmm5 1).toNat ≤ 11817445405040312336) (bx5_2 : (Y .xmm5 2).toNat ≤ 11817445405040312336) (bx5_3 : (Y .xmm5 3).toNat ≤ 11817445405040312336) (bx6_0 : (Y .xmm6 0).toNat ≤ 8863084053780234252) (bx6_1 : (Y .xmm6 1).toNat ≤ 8863084053780234252) (bx6_2 : (Y .xmm6 2).toNat ≤ 8863084053780234252) (bx6_3 : (Y .xmm6 3).toNat ≤ 8863084053780234252) (bx7_0 : (Y .xmm7 0).toNat ≤ 5908722702520156168) (bx7_1 : (Y .xmm7 1).toNat ≤ 5908722702520156168) (bx7_2 : (Y .xmm7 2).toNat ≤ 5908722702520156168) (bx7_3 : (Y .xmm7 3).toNat ≤ 5908722702520156168) (bx8_0 : (Y .xmm8 0).toNat ≤ 2954361351260078084) (bx8_1 : (Y .xmm8 1).toNat ≤ 2954361351260078084) (bx8_2 : (Y .xmm8 2).toNat ≤ 2954361351260078084) (bx8_3 : (Y .xmm8 3).toNat ≤ 2954361351260078084) (bx9_0 : (Y .xmm9 0).toNat ≤ 31641829388)
     (za288 : aw 288 = 0) (za296 : aw 296 = 0) (za304 : aw 304 = 0) (za312 : aw 312 = 0)
     (zn288 : nw 288 = 0) (zn296 : nw 296 = 0) (zn304 : nw 304 = 0) (zn312 : nw 312 = 0)
@@ -845,9 +846,9 @@ theorem sub2_bv (s : S) (A N Bk F : Addr) (Y : XReg → Nat → BitVec 64) (aw n
     (hrsi : s.vg.gpr .rsi = A + 128#64) (hrcx : s.vg.gpr .rcx = N + 128#64) (hr13 : s.vg.gpr .r13 = Bk)
     (hrsp : s.vg.gpr .rsp = F)
     (hy : ∀ r, s.vg.xmm r = Y r 1 ++ Y r 0) (hh : ∀ r, s.vg.ymmHi r = Y r 3 ++ Y r 2)
-    (hA : ∀ c, c + 8 ≤ 320 → s.vg.mem.readW (A + BitVec.ofNat 64 c) 64 = aw c) (hA0 : s.vg.mem.readW A 64 = aw 0)
-    (hN : ∀ c, c + 8 ≤ 320 → s.vg.mem.readW (N + BitVec.ofNat 64 c) 64 = nw c) (hN0 : s.vg.mem.readW N 64 = nw 0)
-    (hB : ∀ c, c + 8 ≤ 40 → s.vg.mem.readW (Bk + BitVec.ofNat 64 c) 64 = bw c) (hB0 : s.vg.mem.readW Bk 64 = bw 0)
+    (hA : ∀ c, c % 8 = 0 → c + 8 ≤ 320 → s.vg.mem.readW (A + BitVec.ofNat 64 c) 64 = aw c) (hA0 : s.vg.mem.readW A 64 = aw 0)
+    (hN : ∀ c, c % 8 = 0 → c + 8 ≤ 320 → s.vg.mem.readW (N + BitVec.ofNat 64 c) 64 = nw c) (hN0 : s.vg.mem.readW N 64 = nw 0)
+    (hB : ∀ c, c % 8 = 0 → c + 8 ≤ 40 → s.vg.mem.readW (Bk + BitVec.ofNat 64 c) 64 = bw c) (hB0 : s.vg.mem.readW Bk 64 = bw 0)
     (hF : ∀ c, c + 8 ≤ 32 → s.vg.mem.readW (F + BitVec.ofNat 64 c) 64 = fw c) (hF0 : s.vg.mem.readW F 64 = fw 0)
     (rA : ∀ c, c + 32 ≤ 320 → InRegions (s.vg.rd ++ s.vg.wr) (A + BitVec.ofNat 64 c) 32)
     (rA8 : ∀ c, c + 8 ≤ 320 → InRegions (s.vg.rd ++ s.vg.wr) (A + BitVec.ofNat 64 c) 8)
@@ -964,9 +965,9 @@ theorem sub2_ok (s : S) (A N Bk F : Addr) (Y : XReg → Nat → BitVec 64) (aw n
     (hrsi : s.vg.gpr .rsi = A + 128#64) (hrcx : s.vg.gpr .rcx = N + 128#64) (hr13 : s.vg.gpr .r13 = Bk)
     (hrsp : s.vg.gpr .rsp = F)
     (hy : ∀ r, s.vg.xmm r = Y r 1 ++ Y r 0) (hh : ∀ r, s.vg.ymmHi r = Y r 3 ++ Y r 2)
-    (hA : ∀ c, c + 8 ≤ 320 → s.vg.mem.readW (A + BitVec.ofNat 64 c) 64 = aw c) (hA0 : s.vg.mem.readW A 64 = aw 0)
-    (hN : ∀ c, c + 8 ≤ 320 → s.vg.mem.readW (N + BitVec.ofNat 64 c) 64 = nw c) (hN0 : s.vg.mem.readW N 64 = nw 0)
-    (hB : ∀ c, c + 8 ≤ 40 → s.vg.mem.readW (Bk + BitVec.ofNat 64 c) 64 = bw c) (hB0 : s.vg.mem.readW Bk 64 = bw 0)
+    (hA : ∀ c, c % 8 = 0 → c + 8 ≤ 320 → s.vg.mem.readW (A + BitVec.ofNat 64 c) 64 = aw c) (hA0 : s.vg.mem.readW A 64 = aw 0)
+    (hN : ∀ c, c % 8 = 0 → c + 8 ≤ 320 → s.vg.mem.readW (N + BitVec.ofNat 64 c) 64 = nw c) (hN0 : s.vg.mem.readW N 64 = nw 0)
+    (hB : ∀ c, c % 8 = 0 → c + 8 ≤ 40 → s.vg.mem.readW (Bk + BitVec.ofNat 64 c) 64 = bw c) (hB0 : s.vg.mem.readW Bk 64 = bw 0)
     (hF : ∀ c, c + 8 ≤ 32 → s.vg.mem.readW (F + BitVec.ofNat 64 c) 64 = fw c) (hF0 : s.vg.mem.readW F 64 = fw 0)
     (rA : ∀ c, c + 32 ≤ 320 → InRegions (s.vg.rd ++ s.vg.wr) (A + BitVec.ofNat 64 c) 32)
     (rA8 : ∀ c, c + 8 ≤ 320 → InRegions (s.vg.rd ++ s.vg.wr) (A + BitVec.ofNat 64 c) 8)
@@ -979,7 +980,7 @@ theorem sub2_ok (s : S) (A N Bk F : Addr) (Y : XReg → Nat → BitVec 64) (aw n
     (rF8 : ∀ c, c + 8 ≤ 32 → InRegions (s.vg.rd ++ s.vg.wr) (F + BitVec.ofNat 64 c) 8)
     (rF0 : InRegions (s.vg.rd ++ s.vg.wr) F 8) (wF : InRegions s.vg.wr F 32)
     (h14_0 : Y .xmm14 0 = 0) (h14_1 : Y .xmm14 1 = 0) (h14_2 : Y .xmm14 2 = 0) (h14_3 : Y .xmm14 3 = 0) (h15_0 : Y .xmm15 0 = 0x1fffffff) (h15_1 : Y .xmm15 1 = 0x1fffffff) (h15_2 : Y .xmm15 2 = 0x1fffffff) (h15_3 : Y .xmm15 3 = 0x1fffffff) (h10_0 : Y .xmm10 0 = bw 16) (h10_1 : Y .xmm10 1 = bw 16) (h10_2 : Y .xmm10 2 = bw 16) (h10_3 : Y .xmm10 3 = bw 16) (hrbx : s.vg.gpr .rbx = bw 16)
-    (bA : ∀ c, (aw c).toNat ≤ 671088640) (bN : ∀ c, (nw c).toNat ≤ 536870911) (bB : ∀ c, (bw c).toNat ≤ 671088640)
+    (bA : ∀ c, c % 8 = 0 → (aw c).toNat ≤ 671088640) (bN : ∀ c, c % 8 = 0 → (nw c).toNat ≤ 536870911) (bB : ∀ c, c % 8 = 0 → (bw c).toNat ≤ 671088640)
     (bg_r11 : (s.vg.gpr .r11).toNat ≤ 10340264780849217626) (bg_r12 : (s.vg.gpr .r12).toNat ≤ 10340264761588973593) (bx1_0 : (Y .xmm1 0).toNat ≤ 7385903410328895509) (bx1_1 : (Y .xmm1 1).toNat ≤ 7385903410328895509) (bx1_2 : (Y .xmm1 2).toNat ≤ 7385903410328895509) (bx1_3 : (Y .xmm1 3).toNat ≤ 7385903410328895509) (bx2_0 : (Y .xmm2 0).toNat ≤ 4431542059068817425) (bx2_1 : (Y .xmm2 1).toNat ≤ 4431542059068817425) (bx2_2 : (Y .xmm2 2).toNat ≤ 4431542059068817425) (bx2_3 : (Y .xmm2 3).toNat ≤ 4431542059068817425) (bx3_0 : (Y .xmm3 0).toNat ≤ 1477180707808739341) (bx3_1 : (Y .xmm3 1).toNat ≤ 1477180707808739341) (bx3_2 : (Y .xmm3 2).toNat ≤ 1477180707808739341) (bx3_3 : (Y .xmm3 3).toNat ≤ 1477180707808739341) (bx4_0 : (Y .xmm4 0).toNat ≤ 15510397125757239329) (bx4_1 : (Y .xmm4 1).toNat ≤ 15510397125757239329) (bx4_2 : (Y .xmm4 2).toNat ≤ 15510397125757239329) (bx4_3 : (Y .xmm4 3).toNat ≤ 15510397125757239329) (bx5_0 : (Y .xmm5 0).toNat ≤ 12556035742855331857) (bx5_1 : (Y .xmm5 1).toNat ≤ 12556035742855331857) (bx5_2 : (Y .xmm5 2).toNat ≤ 12556035742855331857) (bx5_3 : (Y .xmm5 3).toNat ≤ 12556035742855331857) (bx6_0 : (Y .xmm6 0).toNat ≤ 9601674391595253773) (bx6_1 : (Y .xmm6 1).toNat ≤ 9601674391595253773) (bx6_2 : (Y .xmm6 2).toNat ≤ 9601674391595253773) (bx6_3 : (Y .xmm6 3).toNat ≤ 9601674391595253773) (bx7_0 : (Y .xmm7 0).toNat ≤ 6647313040335175689) (bx7_1 : (Y .xmm7 1).toNat ≤ 6647313040335175689) (bx7_2 : (Y .xmm7 2).toNat ≤ 6647313040335175689) (bx7_3 : (Y .xmm7 3).toNat ≤ 6647313040335175689) (bx8_0 : (Y .xmm8 0).toNat ≤ 3692951689075097605) (bx8_1 : (Y .xmm8 1).toNat ≤ 3692951689075097605) (bx8_2 : (Y .xmm8 2).toNat ≤ 3692951689075097605) (bx8_3 : (Y .xmm8 3).toNat ≤ 3692951689075097605) (bx9_0 : (Y .xmm9 0).toNat ≤ 738590337815019521) (bx9_1 : (Y .xmm9 1).toNat ≤ 738590337815019521) (bx9_2 : (Y .xmm9 2).toNat ≤ 738590337815019521) (bx9_3 : (Y .xmm9 3).toNat ≤ 738590337815019521)
     (za288 : aw 288 = 0) (za296 : aw 296 = 0) (za304 : aw 304 = 0) (za312 : aw 312 = 0)
     (zn288 : nw 288 = 0) (zn296 : nw 296 = 0) (zn304 : nw 304 = 0) (zn312 : nw 312 = 0)
@@ -1145,9 +1146,9 @@ theorem sub3_bv (s : S) (A N Bk F : Addr) (Y : XReg → Nat → BitVec 64) (aw n
     (hrsi : s.vg.gpr .rsi = A + 128#64) (hrcx : s.vg.gpr .rcx = N + 128#64) (hr13 : s.vg.gpr .r13 = Bk)
     (hrsp : s.vg.gpr .rsp = F)
     (hy : ∀ r, s.vg.xmm r = Y r 1 ++ Y r 0) (hh : ∀ r, s.vg.ymmHi r = Y r 3 ++ Y r 2)
-    (hA : ∀ c, c + 8 ≤ 320 → s.vg.mem.readW (A + BitVec.ofNat 64 c) 64 = aw c) (hA0 : s.vg.mem.readW A 64 = aw 0)
-    (hN : ∀ c, c + 8 ≤ 320 → s.vg.mem.readW (N + BitVec.ofNat 64 c) 64 = nw c) (hN0 : s.vg.mem.readW N 64 = nw 0)
-    (hB : ∀ c, c + 8 ≤ 40 → s.vg.mem.readW (Bk + BitVec.ofNat 64 c) 64 = bw c) (hB0 : s.vg.mem.readW Bk 64 = bw 0)
+    (hA : ∀ c, c % 8 = 0 → c + 8 ≤ 320 → s.vg.mem.readW (A + BitVec.ofNat 64 c) 64 = aw c) (hA0 : s.vg.mem.readW A 64 = aw 0)
+    (hN : ∀ c, c % 8 = 0 → c + 8 ≤ 320 → s.vg.mem.readW (N + BitVec.ofNat 64 c) 64 = nw c) (hN0 : s.vg.mem.readW N 64 = nw 0)
+    (hB : ∀ c, c % 8 = 0 → c + 8 ≤ 40 → s.vg.mem.readW (Bk + BitVec.ofNat 64 c) 64 = bw c) (hB0 : s.vg.mem.readW Bk 64 = bw 0)
     (hF : ∀ c, c + 8 ≤ 32 → s.vg.mem.readW (F + BitVec.ofNat 64 c) 64 = fw c) (hF0 : s.vg.mem.readW F 64 = fw 0)
     (rA : ∀ c, c + 32 ≤ 320 → InRegions (s.vg.rd ++ s.vg.wr) (A + BitVec.ofNat 64 c) 32)
     (rA8 : ∀ c, c + 8 ≤ 320 → InRegions (s.vg.rd ++ s.vg.wr) (A + BitVec.ofNat 64 c) 8)
@@ -1159,7 +1160,7 @@ theorem sub3_bv (s : S) (A N Bk F : Addr) (Y : XReg → Nat → BitVec 64) (aw n
     (rB0 : InRegions (s.vg.rd ++ s.vg.wr) Bk 8)
     (rF8 : ∀ c, c + 8 ≤ 32 → InRegions (s.vg.rd ++ s.vg.wr) (F + BitVec.ofNat 64 c) 8)
     (rF0 : InRegions (s.vg.rd ++ s.vg.wr) F 8) (wF : InRegions s.vg.wr F 32)
-    (h14_0 : Y .xmm14 0 = 0) (h14_1 : Y .xmm14 1 = 0) (h14_2 : Y .xmm14 2 = 0) (h14_3 : Y .xmm14 3 = 0) (h15_0 : Y .xmm15 0 = 0x1fffffff) (h15_1 : Y .xmm15 1 = 0x1fffffff) (h15_2 : Y .xmm15 2 = 0x1fffffff) (h15_3 : Y .xmm15 3 = 0x1fffffff) (h0_0 : Y .xmm0 0 = aw 8) (h0_1 : Y .xmm0 1 = aw 16) (h0_2 : Y .xmm0 2 = aw 24) (h0_3 : Y .xmm0 3 = aw 32) (h10_0 : Y .xmm10 0 = bw 24) (h10_1 : Y .xmm10 1 = bw 24) (h10_2 : Y .xmm10 2 = bw 24) (h10_3 : Y .xmm10 3 = bw 24) (h12_0 : Y .xmm12 0 = aw 40) (h12_1 : Y .xmm12 1 = aw 48) (h12_2 : Y .xmm12 2 = aw 56) (h12_3 : Y .xmm12 3 = aw 64) (hrbx : s.vg.gpr .rbx = bw 24) (hNw : ∀ (v : BitVec 256) c, c + 8 ≤ 320 → (s.vg.mem.writeW F v).readW (N + BitVec.ofNat 64 c) 64 = nw c) (c : Nat) (hr14 : s.vg.gpr .r14 = BitVec.ofNat 64 c) (hc1 : 1 ≤ c) (hc9 : c ≤ 9) :
+    (h14_0 : Y .xmm14 0 = 0) (h14_1 : Y .xmm14 1 = 0) (h14_2 : Y .xmm14 2 = 0) (h14_3 : Y .xmm14 3 = 0) (h15_0 : Y .xmm15 0 = 0x1fffffff) (h15_1 : Y .xmm15 1 = 0x1fffffff) (h15_2 : Y .xmm15 2 = 0x1fffffff) (h15_3 : Y .xmm15 3 = 0x1fffffff) (h0_0 : Y .xmm0 0 = aw 8) (h0_1 : Y .xmm0 1 = aw 16) (h0_2 : Y .xmm0 2 = aw 24) (h0_3 : Y .xmm0 3 = aw 32) (h10_0 : Y .xmm10 0 = bw 24) (h10_1 : Y .xmm10 1 = bw 24) (h10_2 : Y .xmm10 2 = bw 24) (h10_3 : Y .xmm10 3 = bw 24) (h12_0 : Y .xmm12 0 = aw 40) (h12_1 : Y .xmm12 1 = aw 48) (h12_2 : Y .xmm12 2 = aw 56) (h12_3 : Y .xmm12 3 = aw 64) (hrbx : s.vg.gpr .rbx = bw 24) (hNw : ∀ (v : BitVec 256) c, c % 8 = 0 → c + 8 ≤ 320 → (s.vg.mem.writeW F v).readW (N + BitVec.ofNat 64 c) 64 = nw c) (c : Nat) (hr14 : s.vg.gpr .r14 = BitVec.ofNat 64 c) (hc1 : 1 ≤ c) (hc9 : c ≤ 9) :
     ∃ s', execBlock I Rind.X86_64.RsazMul.sub3 s = some (s', tr3 A N Bk F) ∧
       s'.vg.gpr .r9 = E.bv (.add (.shr (.add (.add (.add (.leaf (s.vg.gpr .r12) 11078855099403993114) (.leaf (s.vg.gpr .r11) 20635975745)) (.mul (.leaf (bw 24) 671088640) (.leaf (aw 0) 671088640))) (.mul (.q (.add (.add (.leaf (s.vg.gpr .r12) 11078855099403993114) (.leaf (s.vg.gpr .r11) 20635975745)) (.mul (.leaf (bw 24) 671088640) (.leaf (aw 0) 671088640))) (s.vg.gpr .r8)) (.leaf (nw 0) 536870911)))) (.add (.add (.leaf (Y .xmm1 0) 8124493748143915030) (.mul32 (.leaf (aw 8) 671088640) (.leaf (bw 24) 671088640))) (.mul32 (.leaf (nw 8) 536870911) (.q (.add (.add (.leaf (s.vg.gpr .r12) 11078855099403993114) (.leaf (s.vg.gpr .r11) 20635975745)) (.mul (.leaf (bw 24) 671088640) (.leaf (aw 0) 671088640))) (s.vg.gpr .r8))))) ∧
       qword256 (s'.vg.ymm .xmm1) 0 = E.bv (.add (.add (.leaf (Y .xmm2 0) 5170132396883836946) (.mul32 (.leaf (aw 40) 671088640) (.leaf (bw 24) 671088640))) (.mul32 (.leaf (nw 40) 536870911) (.q (.add (.add (.leaf (s.vg.gpr .r12) 11078855099403993114) (.leaf (s.vg.gpr .r11) 20635975745)) (.mul (.leaf (bw 24) 671088640) (.leaf (aw 0) 671088640))) (s.vg.gpr .r8)))) ∧
@@ -1259,9 +1260,9 @@ theorem sub3_ok (s : S) (A N Bk F : Addr) (Y : XReg → Nat → BitVec 64) (aw n
     (hrsi : s.vg.gpr .rsi = A + 128#64) (hrcx : s.vg.gpr .rcx = N + 128#64) (hr13 : s.vg.gpr .r13 = Bk)
     (hrsp : s.vg.gpr .rsp = F)
     (hy : ∀ r, s.vg.xmm r = Y r 1 ++ Y r 0) (hh : ∀ r, s.vg.ymmHi r = Y r 3 ++ Y r 2)
-    (hA : ∀ c, c + 8 ≤ 320 → s.vg.mem.readW (A + BitVec.ofNat 64 c) 64 = aw c) (hA0 : s.vg.mem.readW A 64 = aw 0)
-    (hN : ∀ c, c + 8 ≤ 320 → s.vg.mem.readW (N + BitVec.ofNat 64 c) 64 = nw c) (hN0 : s.vg.mem.readW N 64 = nw 0)
-    (hB : ∀ c, c + 8 ≤ 40 → s.vg.mem.readW (Bk + BitVec.ofNat 64 c) 64 = bw c) (hB0 : s.vg.mem.readW Bk 64 = bw 0)
+    (hA : ∀ c, c % 8 = 0 → c + 8 ≤ 320 → s.vg.mem.readW (A + BitVec.ofNat 64 c) 64 = aw c) (hA0 : s.vg.mem.readW A 64 = aw 0)
+    (hN : ∀ c, c % 8 = 0 → c + 8 ≤ 320 → s.vg.mem.readW (N + BitVec.ofNat 64 c) 64 = nw c) (hN0 : s.vg.mem.readW N 64 = nw 0)
+    (hB : ∀ c, c % 8 = 0 → c + 8 ≤ 40 → s.vg.mem.readW (Bk + BitVec.ofNat 64 c) 64 = bw c) (hB0 : s.vg.mem.readW Bk 64 = bw 0)
     (hF : ∀ c, c + 8 ≤ 32 → s.vg.mem.readW (F + BitVec.ofNat 64 c) 64 = fw c) (hF0 : s.vg.mem.readW F 64 = fw 0)
     (rA : ∀ c, c + 32 ≤ 320 → InRegions (s.vg.rd ++ s.vg.wr) (A + BitVec.ofNat 64 c) 32)
     (rA8 : ∀ c, c + 8 ≤ 320 → InRegions (s.vg.rd ++ s.vg.wr) (A + BitVec.ofNat 64 c) 8)
@@ -1273,8 +1274,8 @@ theorem sub3_ok (s : S) (A N Bk F : Addr) (Y : XReg → Nat → BitVec 64) (aw n
     (rB0 : InRegions (s.vg.rd ++ s.vg.wr) Bk 8)
     (rF8 : ∀ c, c + 8 ≤ 32 → InRegions (s.vg.rd ++ s.vg.wr) (F + BitVec.ofNat 64 c) 8)
     (rF0 : InRegions (s.vg.rd ++ s.vg.wr) F 8) (wF : InRegions s.vg.wr F 32)
-    (h14_0 : Y .xmm14 0 = 0) (h14_1 : Y .xmm14 1 = 0) (h14_2 : Y .xmm14 2 = 0) (h14_3 : Y .xmm14 3 = 0) (h15_0 : Y .xmm15 0 = 0x1fffffff) (h15_1 : Y .xmm15 1 = 0x1fffffff) (h15_2 : Y .xmm15 2 = 0x1fffffff) (h15_3 : Y .xmm15 3 = 0x1fffffff) (h0_0 : Y .xmm0 0 = aw 8) (h0_1 : Y .xmm0 1 = aw 16) (h0_2 : Y .xmm0 2 = aw 24) (h0_3 : Y .xmm0 3 = aw 32) (h10_0 : Y .xmm10 0 = bw 24) (h10_1 : Y .xmm10 1 = bw 24) (h10_2 : Y .xmm10 2 = bw 24) (h10_3 : Y .xmm10 3 = bw 24) (h12_0 : Y .xmm12 0 = aw 40) (h12_1 : Y .xmm12 1 = aw 48) (h12_2 : Y .xmm12 2 = aw 56) (h12_3 : Y .xmm12 3 = aw 64) (hrbx : s.vg.gpr .rbx = bw 24) (hNw : ∀ (v : BitVec 256) c, c + 8 ≤ 320 → (s.vg.mem.writeW F v).readW (N + BitVec.ofNat 64 c) 64 = nw c) (c : Nat) (hr14 : s.vg.gpr .r14 = BitVec.ofNat 64 c) (hc1 : 1 ≤ c) (hc9 : c ≤ 9)
-    (bA : ∀ c, (aw c).toNat ≤ 671088640) (bN : ∀ c, (nw c).toNat ≤ 536870911) (bB : ∀ c, (bw c).toNat ≤ 671088640)
+    (h14_0 : Y .xmm14 0 = 0) (h14_1 : Y .xmm14 1 = 0) (h14_2 : Y .xmm14 2 = 0) (h14_3 : Y .xmm14 3 = 0) (h15_0 : Y .xmm15 0 = 0x1fffffff) (h15_1 : Y .xmm15 1 = 0x1fffffff) (h15_2 : Y .xmm15 2 = 0x1fffffff) (h15_3 : Y .xmm15 3 = 0x1fffffff) (h0_0 : Y .xmm0 0 = aw 8) (h0_1 : Y .xmm0 1 = aw 16) (h0_2 : Y .xmm0 2 = aw 24) (h0_3 : Y .xmm0 3 = aw 32) (h10_0 : Y .xmm10 0 = bw 24) (h10_1 : Y .xmm10 1 = bw 24) (h10_2 : Y .xmm10 2 = bw 24) (h10_3 : Y .xmm10 3 = bw 24) (h12_0 : Y .xmm12 0 = aw 40) (h12_1 : Y .xmm12 1 = aw 48) (h12_2 : Y .xmm12 2 = aw 56) (h12_3 : Y .xmm12 3 = aw 64) (hrbx : s.vg.gpr .rbx = bw 24) (hNw : ∀ (v : BitVec 256) c, c % 8 = 0 → c + 8 ≤ 320 → (s.vg.mem.writeW F v).readW (N + BitVec.ofNat 64 c) 64 = nw c) (c : Nat) (hr14 : s.vg.gpr .r14 = BitVec.ofNat 64 c) (hc1 : 1 ≤ c) (hc9 : c ≤ 9)
+    (bA : ∀ c, c % 8 = 0 → (aw c).toNat ≤ 671088640) (bN : ∀ c, c % 8 = 0 → (nw c).toNat ≤ 536870911) (bB : ∀ c, c % 8 = 0 → (bw c).toNat ≤ 671088640)
     (bg_r11 : (s.vg.gpr .r11).toNat ≤ 20635975745) (bg_r12 : (s.vg.gpr .r12).toNat ≤ 11078855099403993114) (bx1_0 : (Y .xmm1 0).toNat ≤ 8124493748143915030) (bx1_1 : (Y .xmm1 1).toNat ≤ 8124493748143915030) (bx1_2 : (Y .xmm1 2).toNat ≤ 8124493748143915030) (bx1_3 : (Y .xmm1 3).toNat ≤ 8124493748143915030) (bx2_0 : (Y .xmm2 0).toNat ≤ 5170132396883836946) (bx2_1 : (Y .xmm2 1).toNat ≤ 5170132396883836946) (bx2_2 : (Y .xmm2 2).toNat ≤ 5170132396883836946) (bx2_3 : (Y .xmm2 3).toNat ≤ 5170132396883836946) (bx3_0 : (Y .xmm3 0).toNat ≤ 2215771045623758862) (bx3_1 : (Y .xmm3 1).toNat ≤ 2215771045623758862) (bx3_2 : (Y .xmm3 2).toNat ≤ 2215771045623758862) (bx3_3 : (Y .xmm3 3).toNat ≤ 2215771045623758862) (bx4_0 : (Y .xmm4 0).toNat ≤ 16248987463572258850) (bx4_1 : (Y .xmm4 1).toNat ≤ 16248987463572258850) (bx4_2 : (Y .xmm4 2).toNat ≤ 16248987463572258850) (bx4_3 : (Y .xmm4 3).toNat ≤ 16248987463572258850) (bx5_0 : (Y .xmm5 0).toNat ≤ 13294626080670351378) (bx5_1 : (Y .xmm5 1).toNat ≤ 13294626080670351378) (bx5_2 : (Y .xmm5 2).toNat ≤ 13294626080670351378) (bx5_3 : (Y .xmm5 3).toNat ≤ 13294626080670351378) (bx6_0 : (Y .xmm6 0).toNat ≤ 10340264729410273294) (bx6_1 : (Y .xmm6 1).toNat ≤ 10340264729410273294) (bx6_2 : (Y .xmm6 2).toNat ≤ 10340264729410273294) (bx6_3 : (Y .xmm6 3).toNat ≤ 10340264729410273294) (bx7_0 : (Y .xmm7 0).toNat ≤ 7385903378150195210) (bx7_1 : (Y .xmm7 1).toNat ≤ 7385903378150195210) (bx7_2 : (Y .xmm7 2).toNat ≤ 7385903378150195210) (bx7_3 : (Y .xmm7 3).toNat ≤ 7385903378150195210) (bx8_0 : (Y .xmm8 0).toNat ≤ 4431542026890117126) (bx8_1 : (Y .xmm8 1).toNat ≤ 4431542026890117126) (bx8_2 : (Y .xmm8 2).toNat ≤ 4431542026890117126) (bx8_3 : (Y .xmm8 3).toNat ≤ 4431542026890117126) (bx9_0 : (Y .xmm9 0).toNat ≤ 1477180675630039042) (bx9_1 : (Y .xmm9 1).toNat ≤ 1477180675630039042) (bx9_2 : (Y .xmm9 2).toNat ≤ 1477180675630039042) (bx9_3 : (Y .xmm9 3).toNat ≤ 1477180675630039042)
     (za288 : aw 288 = 0) (za296 : aw 296 = 0) (za304 : aw 304 = 0) (za312 : aw 312 = 0)
     (zn288 : nw 288 = 0) (zn296 : nw 296 = 0) (zn304 : nw 304 = 0) (zn312 : nw 312 = 0)
@@ -1427,9 +1428,9 @@ digits to the accumulator, over `2^116`. -/
 theorem round_ok (s : S) (A N Bk F : Addr) (aw nw bw fw : Nat → BitVec 64)
     (hrsi : s.vg.gpr .rsi = A + 128#64) (hrcx : s.vg.gpr .rcx = N + 128#64) (hr13 : s.vg.gpr .r13 = Bk)
     (hrsp : s.vg.gpr .rsp = F)
-    (hA : ∀ c, c + 8 ≤ 320 → s.vg.mem.readW (A + BitVec.ofNat 64 c) 64 = aw c) (hA0 : s.vg.mem.readW A 64 = aw 0)
-    (hN : ∀ c, c + 8 ≤ 320 → s.vg.mem.readW (N + BitVec.ofNat 64 c) 64 = nw c) (hN0 : s.vg.mem.readW N 64 = nw 0)
-    (hB : ∀ c, c + 8 ≤ 40 → s.vg.mem.readW (Bk + BitVec.ofNat 64 c) 64 = bw c) (hB0 : s.vg.mem.readW Bk 64 = bw 0)
+    (hA : ∀ c, c % 8 = 0 → c + 8 ≤ 320 → s.vg.mem.readW (A + BitVec.ofNat 64 c) 64 = aw c) (hA0 : s.vg.mem.readW A 64 = aw 0)
+    (hN : ∀ c, c % 8 = 0 → c + 8 ≤ 320 → s.vg.mem.readW (N + BitVec.ofNat 64 c) 64 = nw c) (hN0 : s.vg.mem.readW N 64 = nw 0)
+    (hB : ∀ c, c % 8 = 0 → c + 8 ≤ 40 → s.vg.mem.readW (Bk + BitVec.ofNat 64 c) 64 = bw c) (hB0 : s.vg.mem.readW Bk 64 = bw 0)
     (hF : ∀ c, c + 8 ≤ 32 → s.vg.mem.readW (F + BitVec.ofNat 64 c) 64 = fw c) (hF0 : s.vg.mem.readW F 64 = fw 0)
     (rA : ∀ c, c + 32 ≤ 320 → InRegions (s.vg.rd ++ s.vg.wr) (A + BitVec.ofNat 64 c) 32)
     (rA8 : ∀ c, c + 8 ≤ 320 → InRegions (s.vg.rd ++ s.vg.wr) (A + BitVec.ofNat 64 c) 8)
@@ -1444,12 +1445,12 @@ theorem round_ok (s : S) (A N Bk F : Addr) (aw nw bw fw : Nat → BitVec 64)
     (h14_0 : lanes s.vg .xmm14 0 = 0) (h14_1 : lanes s.vg .xmm14 1 = 0) (h14_2 : lanes s.vg .xmm14 2 = 0) (h14_3 : lanes s.vg .xmm14 3 = 0)
     (h15_0 : lanes s.vg .xmm15 0 = 0x1fffffff) (h15_1 : lanes s.vg .xmm15 1 = 0x1fffffff) (h15_2 : lanes s.vg .xmm15 2 = 0x1fffffff) (h15_3 : lanes s.vg .xmm15 3 = 0x1fffffff)
     (h10_0 : lanes s.vg .xmm10 0 = bw 0) (h10_1 : lanes s.vg .xmm10 1 = bw 0) (h10_2 : lanes s.vg .xmm10 2 = bw 0) (h10_3 : lanes s.vg .xmm10 3 = bw 0) (hrbx : s.vg.gpr .rbx = bw 0)
-    (bA : ∀ c, (aw c).toNat ≤ 671088640) (bN : ∀ c, (nw c).toNat ≤ 536870911) (bB : ∀ c, (bw c).toNat ≤ 671088640)
+    (bA : ∀ c, c % 8 = 0 → (aw c).toNat ≤ 671088640) (bN : ∀ c, c % 8 = 0 → (nw c).toNat ≤ 536870911) (bB : ∀ c, c % 8 = 0 → (bw c).toNat ≤ 671088640)
     (hb : Bnd0 (lanes s.vg) s.vg.gpr fw)
     (za288 : aw 288 = 0) (za296 : aw 296 = 0) (za304 : aw 304 = 0) (za312 : aw 312 = 0)
     (zn288 : nw 288 = 0) (zn296 : nw 296 = 0) (zn304 : nw 304 = 0) (zn312 : nw 312 = 0)
     (hk : ((s.vg.gpr .r8).toNat * (nw 0).toNat + 1) % 2 ^ 29 = 0)
-    (hNw : ∀ (v : BitVec 256) c, c + 8 ≤ 320 → (s.vg.mem.writeW F v).readW (N + BitVec.ofNat 64 c) 64 = nw c)
+    (hNw : ∀ (v : BitVec 256) c, c % 8 = 0 → c + 8 ≤ 320 → (s.vg.mem.writeW F v).readW (N + BitVec.ofNat 64 c) 64 = nw c)
     (c : Nat) (hr14 : s.vg.gpr .r14 = BitVec.ofNat 64 c) (hc1 : 1 ≤ c) (hc9 : c ≤ 9) :
     ∃ s' v, execBlock I Rind.X86_64.RsazMul.body s =
         some (s', tr0 A N Bk F ++ tr1 A N Bk F ++ tr2 A N Bk F ++ tr3 A N Bk F) ∧
@@ -1474,7 +1475,7 @@ theorem round_ok (s : S) (A N Bk F : Addr) (aw nw bw fw : Nat → BitVec 64)
   have hrsp1 := (fr0 .rsp (by simp)).trans hrsp
   have hk1 : ((s1.vg.gpr .r8).toNat * (nw 0).toNat + 1) % 2 ^ 29 = 0 := by rw [fr0 .r8 (by simp)]; exact hk
   have hr141 := (fr0 .r14 (by simp)).trans hr14
-  have hNw1 : ∀ (v : BitVec 256) c, c + 8 ≤ 320 → (s1.vg.mem.writeW F v).readW (N + BitVec.ofNat 64 c) 64 = nw c := by rw [mem0]; exact hNw
+  have hNw1 : ∀ (v : BitVec 256) c, c % 8 = 0 → c + 8 ≤ 320 → (s1.vg.mem.writeW F v).readW (N + BitVec.ofNat 64 c) 64 = nw c := by rw [mem0]; exact hNw
   obtain ⟨s2, x1, b1_bg_r11, b1_bg_r12, b1_bx1_0, b1_bx1_1, b1_bx1_2, b1_bx1_3, b1_bx2_0, b1_bx2_1, b1_bx2_2, b1_bx2_3, b1_bx3_0, b1_bx3_1, b1_bx3_2, b1_bx3_3, b1_bx4_0, b1_bx4_1, b1_bx4_2, b1_bx4_3, b1_bx5_0, b1_bx5_1, b1_bx5_2, b1_bx5_3, b1_bx6_0, b1_bx6_1, b1_bx6_2, b1_bx6_3, b1_bx7_0, b1_bx7_1, b1_bx7_2, b1_bx7_3, b1_bx8_0, b1_bx8_1, b1_bx8_2, b1_bx8_3, b1_bx9_0, b1_bx9_1, b1_bx9_2, b1_bx9_3, ⟨q1, hq1, e1⟩, t1_h10_0, t1_h10_1, t1_h10_2, t1_h10_3, t1_hrbx, fr1, k14x1, k14h1, k15x1, k15h1, rd1, wr1, lo1, mem1⟩ :=
     sub1_ok (s := s1) (A := A) (N := N) (Bk := Bk) (F := F) (Y := lanes s1.vg) (aw := aw) (nw := nw) (bw := bw) (fw := fw) (hy := xmm_lanes s1.vg) (hh := ymmHi_lanes s1.vg) (hrsi := hrsi1) (hrcx := hrcx1) (hr13 := hr131) (hrsp := hrsp1) (hA := (by rw [mem0]; exact hA)) (hA0 := (by rw [mem0]; exact hA0)) (hN := (by rw [mem0]; exact hN)) (hN0 := (by rw [mem0]; exact hN0)) (hB := (by rw [mem0]; exact hB)) (hB0 := (by rw [mem0]; exact hB0)) (hF := (by rw [mem0]; exact hF)) (hF0 := (by rw [mem0]; exact hF0)) (rA := (by rw [rd0, wr0]; exact rA)) (rA8 := (by rw [rd0, wr0]; exact rA8)) (rA0 := (by rw [rd0, wr0]; exact rA0)) (rN := (by rw [rd0, wr0]; exact rN)) (rN8 := (by rw [rd0, wr0]; exact rN8)) (rN0 := (by rw [rd0, wr0]; exact rN0)) (rB8 := (by rw [rd0, wr0]; exact rB8)) (rB0 := (by rw [rd0, wr0]; exact rB0)) (rF8 := (by rw [rd0, wr0]; exact rF8)) (rF0 := (by rw [rd0, wr0]; exact rF0)) (wF := (by rw [wr0]; exact wF)) (h14_0 := ((lane_keep k14x0 k14h0 0).trans h14_0)) (h14_1 := ((lane_keep k14x0 k14h0 1).trans h14_1)) (h14_2 := ((lane_keep k14x0 k14h0 2).trans h14_2)) (h14_3 := ((lane_keep k14x0 k14h0 3).trans h14_3)) (h15_0 := ((lane_keep k15x0 k15h0 0).trans h15_0)) (h15_1 := ((lane_keep k15x0 k15h0 1).trans h15_1)) (h15_2 := ((lane_keep k15x0 k15h0 2).trans h15_2)) (h15_3 := ((lane_keep k15x0 k15h0 3).trans h15_3)) (h10_0 := t0_h10_0) (h10_1 := t0_h10_1) (h10_2 := t0_h10_2) (h10_3 := t0_h10_3) (hrbx := t0_hrbx) (bA := bA) (bN := bN) (bB := bB) (bg_r10 := b0_bg_r10) (bg_r11 := b0_bg_r11) (bg_r12 := b0_bg_r12) (bx1_0 := b0_bx1_0) (bx1_1 := b0_bx1_1) (bx1_2 := b0_bx1_2) (bx1_3 := b0_bx1_3) (bx2_0 := b0_bx2_0) (bx2_1 := b0_bx2_1) (bx2_2 := b0_bx2_2) (bx2_3 := b0_bx2_3) (bx3_0 := b0_bx3_0) (bx3_1 := b0_bx3_1) (bx3_2 := b0_bx3_2) (bx3_3 := b0_bx3_3) (bx4_0 := b0_bx4_0) (bx4_1 := b0_bx4_1) (bx4_2 := b0_bx4_2) (bx4_3 := b0_bx4_3) (bx5_0 := b0_bx5_0) (bx5_1 := b0_bx5_1) (bx5_2 := b0_bx5_2) (bx5_3 := b0_bx5_3) (bx6_0 := b0_bx6_0) (bx6_1 := b0_bx6_1) (bx6_2 := b0_bx6_2) (bx6_3 := b0_bx6_3) (bx7_0 := b0_bx7_0) (bx7_1 := b0_bx7_1) (bx7_2 := b0_bx7_2) (bx7_3 := b0_bx7_3) (bx8_0 := b0_bx8_0) (bx8_1 := b0_bx8_1) (bx8_2 := b0_bx8_2) (bx8_3 := b0_bx8_3) (bx9_0 := b0_bx9_0) (za288 := za288) (za296 := za296) (za304 := za304) (za312 := za312) (zn288 := zn288) (zn296 := zn296) (zn304 := zn304) (zn312 := zn312) (hk := hk1)
   have hrsi2 := (fr1 .rsi (by simp)).trans hrsi1
@@ -1483,7 +1484,7 @@ theorem round_ok (s : S) (A N Bk F : Addr) (aw nw bw fw : Nat → BitVec 64)
   have hrsp2 := (fr1 .rsp (by simp)).trans hrsp1
   have hk2 : ((s2.vg.gpr .r8).toNat * (nw 0).toNat + 1) % 2 ^ 29 = 0 := by rw [fr1 .r8 (by simp)]; exact hk1
   have hr142 := (fr1 .r14 (by simp)).trans hr141
-  have hNw2 : ∀ (v : BitVec 256) c, c + 8 ≤ 320 → (s2.vg.mem.writeW F v).readW (N + BitVec.ofNat 64 c) 64 = nw c := by rw [mem1]; exact hNw1
+  have hNw2 : ∀ (v : BitVec 256) c, c % 8 = 0 → c + 8 ≤ 320 → (s2.vg.mem.writeW F v).readW (N + BitVec.ofNat 64 c) 64 = nw c := by rw [mem1]; exact hNw1
   obtain ⟨s3, x2, b2_bg_r11, b2_bg_r12, b2_bx1_0, b2_bx1_1, b2_bx1_2, b2_bx1_3, b2_bx2_0, b2_bx2_1, b2_bx2_2, b2_bx2_3, b2_bx3_0, b2_bx3_1, b2_bx3_2, b2_bx3_3, b2_bx4_0, b2_bx4_1, b2_bx4_2, b2_bx4_3, b2_bx5_0, b2_bx5_1, b2_bx5_2, b2_bx5_3, b2_bx6_0, b2_bx6_1, b2_bx6_2, b2_bx6_3, b2_bx7_0, b2_bx7_1, b2_bx7_2, b2_bx7_3, b2_bx8_0, b2_bx8_1, b2_bx8_2, b2_bx8_3, b2_bx9_0, b2_bx9_1, b2_bx9_2, b2_bx9_3, ⟨q2, hq2, e2⟩, t2_h10_0, t2_h10_1, t2_h10_2, t2_h10_3, t2_hrbx, t2_h0_0, t2_h12_0, t2_h0_1, t2_h12_1, t2_h0_2, t2_h12_2, t2_h0_3, t2_h12_3, fr2, k14x2, k14h2, k15x2, k15h2, rd2, wr2, lo2, mem2⟩ :=
     sub2_ok (s := s2) (A := A) (N := N) (Bk := Bk) (F := F) (Y := lanes s2.vg) (aw := aw) (nw := nw) (bw := bw) (fw := fw) (hy := xmm_lanes s2.vg) (hh := ymmHi_lanes s2.vg) (hrsi := hrsi2) (hrcx := hrcx2) (hr13 := hr132) (hrsp := hrsp2) (hA := (by rw [mem1, mem0]; exact hA)) (hA0 := (by rw [mem1, mem0]; exact hA0)) (hN := (by rw [mem1, mem0]; exact hN)) (hN0 := (by rw [mem1, mem0]; exact hN0)) (hB := (by rw [mem1, mem0]; exact hB)) (hB0 := (by rw [mem1, mem0]; exact hB0)) (hF := (by rw [mem1, mem0]; exact hF)) (hF0 := (by rw [mem1, mem0]; exact hF0)) (rA := (by rw [rd1, wr1, rd0, wr0]; exact rA)) (rA8 := (by rw [rd1, wr1, rd0, wr0]; exact rA8)) (rA0 := (by rw [rd1, wr1, rd0, wr0]; exact rA0)) (rN := (by rw [rd1, wr1, rd0, wr0]; exact rN)) (rN8 := (by rw [rd1, wr1, rd0, wr0]; exact rN8)) (rN0 := (by rw [rd1, wr1, rd0, wr0]; exact rN0)) (rB8 := (by rw [rd1, wr1, rd0, wr0]; exact rB8)) (rB0 := (by rw [rd1, wr1, rd0, wr0]; exact rB0)) (rF8 := (by rw [rd1, wr1, rd0, wr0]; exact rF8)) (rF0 := (by rw [rd1, wr1, rd0, wr0]; exact rF0)) (wF := (by rw [wr1, wr0]; exact wF)) (h14_0 := ((lane_keep k14x1 k14h1 0).trans ((lane_keep k14x0 k14h0 0).trans h14_0))) (h14_1 := ((lane_keep k14x1 k14h1 1).trans ((lane_keep k14x0 k14h0 1).trans h14_1))) (h14_2 := ((lane_keep k14x1 k14h1 2).trans ((lane_keep k14x0 k14h0 2).trans h14_2))) (h14_3 := ((lane_keep k14x1 k14h1 3).trans ((lane_keep k14x0 k14h0 3).trans h14_3))) (h15_0 := ((lane_keep k15x1 k15h1 0).trans ((lane_keep k15x0 k15h0 0).trans h15_0))) (h15_1 := ((lane_keep k15x1 k15h1 1).trans ((lane_keep k15x0 k15h0 1).trans h15_1))) (h15_2 := ((lane_keep k15x1 k15h1 2).trans ((lane_keep k15x0 k15h0 2).trans h15_2))) (h15_3 := ((lane_keep k15x1 k15h1 3).trans ((lane_keep k15x0 k15h0 3).trans h15_3))) (h10_0 := t1_h10_0) (h10_1 := t1_h10_1) (h10_2 := t1_h10_2) (h10_3 := t1_h10_3) (hrbx := t1_hrbx) (bA := bA) (bN := bN) (bB := bB) (bg_r11 := b1_bg_r11) (bg_r12 := b1_bg_r12) (bx1_0 := b1_bx1_0) (bx1_1 := b1_bx1_1) (bx1_2 := b1_bx1_2) (bx1_3 := b1_bx1_3) (bx2_0 := b1_bx2_0) (bx2_1 := b1_bx2_1) (bx2_2 := b1_bx2_2) (bx2_3 := b1_bx2_3) (bx3_0 := b1_bx3_0) (bx3_1 := b1_bx3_1) (bx3_2 := b1_bx3_2) (bx3_3 := b1_bx3_3) (bx4_0 := b1_bx4_0) (bx4_1 := b1_bx4_1) (bx4_2 := b1_bx4_2) (bx4_3 := b1_bx4_3) (bx5_0 := b1_bx5_0) (bx5_1 := b1_bx5_1) (bx5_2 := b1_bx5_2) (bx5_3 := b1_bx5_3) (bx6_0 := b1_bx6_0) (bx6_1 := b1_bx6_1) (bx6_2 := b1_bx6_2) (bx6_3 := b1_bx6_3) (bx7_0 := b1_bx7_0) (bx7_1 := b1_bx7_1) (bx7_2 := b1_bx7_2) (bx7_3 := b1_bx7_3) (bx8_0 := b1_bx8_0) (bx8_1 := b1_bx8_1) (bx8_2 := b1_bx8_2) (bx8_3 := b1_bx8_3) (bx9_0 := b1_bx9_0) (bx9_1 := b1_bx9_1) (bx9_2 := b1_bx9_2) (bx9_3 := b1_bx9_3) (za288 := za288) (za296 := za296) (za304 := za304) (za312 := za312) (zn288 := zn288) (zn296 := zn296) (zn304 := zn304) (zn312 := zn312) (hk := hk2)
   have hrsi3 := (fr2 .rsi (by simp)).trans hrsi2
@@ -1492,7 +1493,7 @@ theorem round_ok (s : S) (A N Bk F : Addr) (aw nw bw fw : Nat → BitVec 64)
   have hrsp3 := (fr2 .rsp (by simp)).trans hrsp2
   have hk3 : ((s3.vg.gpr .r8).toNat * (nw 0).toNat + 1) % 2 ^ 29 = 0 := by rw [fr2 .r8 (by simp)]; exact hk2
   have hr143 := (fr2 .r14 (by simp)).trans hr142
-  have hNw3 : ∀ (v : BitVec 256) c, c + 8 ≤ 320 → (s3.vg.mem.writeW F v).readW (N + BitVec.ofNat 64 c) 64 = nw c := by rw [mem2]; exact hNw2
+  have hNw3 : ∀ (v : BitVec 256) c, c % 8 = 0 → c + 8 ≤ 320 → (s3.vg.mem.writeW F v).readW (N + BitVec.ofNat 64 c) 64 = nw c := by rw [mem2]; exact hNw2
   obtain ⟨s4, x3, b3_bg_r9, b3_bx1_0, b3_bx1_1, b3_bx1_2, b3_bx1_3, b3_bx2_0, b3_bx2_1, b3_bx2_2, b3_bx2_3, b3_bx3_0, b3_bx3_1, b3_bx3_2, b3_bx3_3, b3_bx4_0, b3_bx4_1, b3_bx4_2, b3_bx4_3, b3_bx5_0, b3_bx5_1, b3_bx5_2, b3_bx5_3, b3_bx6_0, b3_bx6_1, b3_bx6_2, b3_bx6_3, b3_bx7_0, b3_bx7_1, b3_bx7_2, b3_bx7_3, b3_bx8_0, b3_bx8_1, b3_bx8_2, b3_bx8_3, ⟨v, hv, vb1, vb2, vb3, r9v, ⟨q3, hq3, e3⟩⟩, x12_0, x12_1, x12_2, x12_3, x10_0, x10_1, x10_2, x10_3, rbx3, r13_3, r14_3, zf3, fr3, k14x3, k14h3, k15x3, k15h3, rd3, wr3, lo3⟩ :=
     sub3_ok (s := s3) (A := A) (N := N) (Bk := Bk) (F := F) (Y := lanes s3.vg) (aw := aw) (nw := nw) (bw := bw) (fw := fw) (hy := xmm_lanes s3.vg) (hh := ymmHi_lanes s3.vg) (hrsi := hrsi3) (hrcx := hrcx3) (hr13 := hr133) (hrsp := hrsp3) (hA := (by rw [mem2, mem1, mem0]; exact hA)) (hA0 := (by rw [mem2, mem1, mem0]; exact hA0)) (hN := (by rw [mem2, mem1, mem0]; exact hN)) (hN0 := (by rw [mem2, mem1, mem0]; exact hN0)) (hB := (by rw [mem2, mem1, mem0]; exact hB)) (hB0 := (by rw [mem2, mem1, mem0]; exact hB0)) (hF := (by rw [mem2, mem1, mem0]; exact hF)) (hF0 := (by rw [mem2, mem1, mem0]; exact hF0)) (rA := (by rw [rd2, wr2, rd1, wr1, rd0, wr0]; exact rA)) (rA8 := (by rw [rd2, wr2, rd1, wr1, rd0, wr0]; exact rA8)) (rA0 := (by rw [rd2, wr2, rd1, wr1, rd0, wr0]; exact rA0)) (rN := (by rw [rd2, wr2, rd1, wr1, rd0, wr0]; exact rN)) (rN8 := (by rw [rd2, wr2, rd1, wr1, rd0, wr0]; exact rN8)) (rN0 := (by rw [rd2, wr2, rd1, wr1, rd0, wr0]; exact rN0)) (rB8 := (by rw [rd2, wr2, rd1, wr1, rd0, wr0]; exact rB8)) (rB0 := (by rw [rd2, wr2, rd1, wr1, rd0, wr0]; exact rB0)) (rF8 := (by rw [rd2, wr2, rd1, wr1, rd0, wr0]; exact rF8)) (rF0 := (by rw [rd2, wr2, rd1, wr1, rd0, wr0]; exact rF0)) (wF := (by rw [wr2, wr1, wr0]; exact wF)) (h14_0 := ((lane_keep k14x2 k14h2 0).trans ((lane_keep k14x1 k14h1 0).trans ((lane_keep k14x0 k14h0 0).trans h14_0)))) (h14_1 := ((lane_keep k14x2 k14h2 1).trans ((lane_keep k14x1 k14h1 1).trans ((lane_keep k14x0 k14h0 1).trans h14_1)))) (h14_2 := ((lane_keep k14x2 k14h2 2).trans ((lane_keep k14x1 k14h1 2).trans ((lane_keep k14x0 k14h0 2).trans h14_2)))) (h14_3 := ((lane_keep k14x2 k14h2 3).trans ((lane_keep k14x1 k14h1 3).trans ((lane_keep k14x0 k14h0 3).trans h14_3)))) (h15_0 := ((lane_keep k15x2 k15h2 0).trans ((lane_keep k15x1 k15h1 0).trans ((lane_keep k15x0 k15h0 0).trans h15_0)))) (h15_1 := ((lane_keep k15x2 k15h2 1).trans ((lane_keep k15x1 k15h1 1).trans ((lane_keep k15x0 k15h0 1).trans h15_1)))) (h15_2 := ((lane_keep k15x2 k15h2 2).trans ((lane_keep k15x1 k15h1 2).trans ((lane_keep k15x0 k15h0 2).trans h15_2)))) (h15_3 := ((lane_keep k15x2 k15h2 3).trans ((lane_keep k15x1 k15h1 3).trans ((lane_keep k15x0 k15h0 3).trans h15_3)))) (h10_0 := t2_h10_0) (h10_1 := t2_h10_1) (h10_2 := t2_h10_2) (h10_3 := t2_h10_3) (hrbx := t2_hrbx) (h0_0 := t2_h0_0) (h12_0 := t2_h12_0) (h0_1 := t2_h0_1) (h12_1 := t2_h12_1) (h0_2 := t2_h0_2) (h12_2 := t2_h12_2) (h0_3 := t2_h0_3) (h12_3 := t2_h12_3) (bA := bA) (bN := bN) (bB := bB) (bg_r11 := b2_bg_r11) (bg_r12 := b2_bg_r12) (bx1_0 := b2_bx1_0) (bx1_1 := b2_bx1_1) (bx1_2 := b2_bx1_2) (bx1_3 := b2_bx1_3) (bx2_0 := b2_bx2_0) (bx2_1 := b2_bx2_1) (bx2_2 := b2_bx2_2) (bx2_3 := b2_bx2_3) (bx3_0 := b2_bx3_0) (bx3_1 := b2_bx3_1) (bx3_2 := b2_bx3_2) (bx3_3 := b2_bx3_3) (bx4_0 := b2_bx4_0) (bx4_1 := b2_bx4_1) (bx4_2 := b2_bx4_2) (bx4_3 := b2_bx4_3) (bx5_0 := b2_bx5_0) (bx5_1 := b2_bx5_1) (bx5_2 := b2_bx5_2) (bx5_3 := b2_bx5_3) (bx6_0 := b2_bx6_0) (bx6_1 := b2_bx6_1) (bx6_2 := b2_bx6_2) (bx6_3 := b2_bx6_3) (bx7_0 := b2_bx7_0) (bx7_1 := b2_bx7_1) (bx7_2 := b2_bx7_2) (bx7_3 := b2_bx7_3) (bx8_0 := b2_bx8_0) (bx8_1 := b2_bx8_1) (bx8_2 := b2_bx8_2) (bx8_3 := b2_bx8_3) (bx9_0 := b2_bx9_0) (bx9_1 := b2_bx9_1) (bx9_2 := b2_bx9_2) (bx9_3 := b2_bx9_3) (za288 := za288) (za296 := za296) (za304 := za304) (za312 := za312) (zn288 := zn288) (zn296 := zn296) (zn304 := zn304) (zn312 := zn312) (hk := hk3) (hNw := hNw3) (c := c) (hr14 := hr143) (hc1 := hc1) (hc9 := hc9)
   have m3 : s4.vg.mem = s.vg.mem.writeW F v := by rw [hv, mem2, mem1, mem0]
