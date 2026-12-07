@@ -236,7 +236,7 @@ theorem aes_gcm_new_vg (h : RunsAesHw) (alg : Algorithm) (key : Slice U8)
   rintro _ ⟨-, hk, rfl, hkey⟩
   let hash := core.num.U128.from_be_bytes
     (storeBytes (aesEncrypt alg (seqNat8ToSeqNat32LE (bvs key.val)) (mkfour 0 0 0 0)))
-  obtain ⟨table, ht, -, -, -, hcell⟩ := avx512_new_tables hash hw token true (some cell) hzen hvg
+  obtain ⟨table, ht, -, -, -, hcell, -⟩ := avx512_new_tables hash hw token true (some cell) hzen hvg
   simp only [encrypt_zero _ _ _ hkey, lift, bind_ok, low.x86_64.ghash.GhashTable.new, hhw, h512, ht,
     WP.spec_ok, hash]
   exact ⟨hk, table, rfl, rfl, hcell, hkey⟩

@@ -2748,7 +2748,11 @@ The unwraps' integrity check rests on the constant-time compares'
 AES-128-GCM, AES-192-GCM, and AES-256-GCM on x86_64 CPUs with AES-NI and
 PCLMULQDQ, from the AEAD API's `Key` down to HACL*'s Vale AES-GCM routines on
 CPUs with AVX and MOVBE but no VAES, and to rind's own by-8 AES-CTR and GHASH
-on CPUs without AVX and for what Vale's routines do not take, in
+on CPUs without AVX and for what Vale's routines do not take; on CPUs with
+VAES, down to rind's copies of BoringSSL's update kernels, with by-8, by-16 on
+AVX-512, Vale's routines for short opens without AVX-512, and
+verified-garbage's on Zen 5 for the lengths the selector leaves them
+(`Rind/X86_64/AesGcmVaes.lean`); in
 `Rind/X86_64/AesGcmAead.lean` and, above `AesGcm`, `Rind/X86_64/AesGcmApi.lean`,
 which `admin/prove` copies to armv7 without the `Vec<u8>` specialization:
 
@@ -2756,7 +2760,7 @@ which `admin/prove` copies to armv7 without the `Vec<u8>` specialization:
   otherwise the key holds FIPS 197's round keys for its bytes, as Vale's
   `key_to_round_keys_LE` lays them out, and the GHASH key powers Vale's
   `hkeys_reqs_pub` requires of `E_K(0)`, or by-8's table of its first eight
-  powers;
+  powers, or, on a VAES tier, the kernel's table made from `E_K(0)` and by-8's;
 - `aes_gcm_seal`: AAD of 2^61 bytes or more, or a message past 2^36 - 32
   bytes, is refused with `WrongLength`, the message left as it is; for the
   lengths rind takes, the ciphertext in place and the tag are Vale's
@@ -2785,7 +2789,7 @@ routines run seals of 129 bytes and more and AAD and messages under 2^32
 bytes (`aes_gcm_encrypt_vale`, `aes_gcm_decrypt_vale` in
 `Rind/X86_64/AesGcm.lean`), and by-8 the rest. `aes_gcm_encrypt_spec` and `aes_gcm_decrypt_spec` state
 the refusal of AAD of 2^61 bytes or more and messages past 2^36 - 32 bytes
-(`WrongLength`, the buffer and tag left as they were) for both tiers; Vale's
+(`WrongLength`, the buffer and tag left as they were) for every tier; Vale's
 lengths are under 2^32, so its own two theorems never meet it. `Rind/X86_64/AesGcmBy8.lean`
 proves by-8, as `Rind/X86_64/AesGcmModel.lean` models it by hand, is Vale's `gctr_encrypt_LE` and `ghash_LE` without their bound:
 its counter is the block's 64-bit halves swapped, which `PADDD` steps as
@@ -2808,8 +2812,15 @@ blocks and picks the six-block loop's share, as EverCrypt's proven Low*
 wrapper does. It pads them with GHASH's `load_partial` and `store_partial`,
 whose overlapping loads and stores `Rind/X86_64/PartialBlock.lean` proves are
 the bytes at every length. The theorems assume `RunsAesGcm`: rind's
-CPU-feature checks pick Vale's tier (`RunsValeAesGcm`) or the SSE tier
-(`RunsClmulAesGcm`), and the opens that `ct_equal`'s entry guard passes.
+CPU-feature checks pick Vale's tier (`RunsValeAesGcm`), the SSE tier
+(`RunsClmulAesGcm`), or a VAES tier (`RunsVaesAesGcm`), which also holds that
+the AVX-512 tier's Zen 5 test and lazy verified-garbage key, opaque functions,
+succeed, and the opens that `ct_equal`'s entry guard passes.
+`Rind/X86_64/AesGcmVaes.lean` proves `AesGcm::new` on a VAES tier makes the
+kernel's table from the hash key, with the PCLMULQDQ powers and Vale's, and
+states `encrypt`, `decrypt`, and `tagged_from` there from
+`Rind/X86_64/VaesUpdate.lean`'s seals and opens, so `AesGcmAny` covers every
+tier too.
 `Rind/X86_64/AeadDispatch.lean` models the AEAD API's function pointers
 (`Algorithm`'s `expand` and `Sealer`'s `Ops`), and `seal_in_place_append_tag`,
 which is generic over its buffer.
@@ -2961,7 +2972,8 @@ agree with Vale's (`vg.aes_eq`, `vg.encrypt_eq`, `vg.openResult_eq`).
 `Rind/X86_64/VaesCipher.lean` proves the Rust wrapper's continuation from
 whole blocks into the AVX2 partial block, and from the empty input case.
 Its separate-tag seal and open theorems on AVX2 and AVX-512 take the
-BoringSSL updates' GCTR, GHASH, and counter preservation as hypotheses.
+BoringSSL updates' GCTR, GHASH, and counter preservation as hypotheses, which
+`Rind/X86_64/VaesUpdate.lean` discharges.
 `Rind/X86_64/AesGcmAvx2Reduce.lean` proves `hash_last_bulk_ghash`, the
 encrypting kernel's final eight-block GHASH step from the supplied
 accumulator. `first_bulk_gctr` in `Rind/X86_64/AesGcmAvx2Cipher.lean` proves
@@ -3564,7 +3576,7 @@ beyond Lean's own.
   `hol-light/x86_64/aes_hw_spec.ml`, AES on the AES-NI instructions and CTR32's
   counter blocks, for the x86_64 routines' HOL Light proofs; and
   `Rind/GhashSpec.lean` and
-  `Rind/X86_64/{Ghash,PartialBlock,AesGcmGlue,AesGcm,GhashClmul,AesGcmBy8,AesGcmClmul,AesGcmAead,AesGcmApi,AesGcmAny,GhashAvx512,AesGcmAvx512}.lean`:
+  `Rind/X86_64/{Ghash,PartialBlock,AesGcmGlue,AesGcm,GhashClmul,AesGcmBy8,AesGcmClmul,AesGcmAead,AesGcmApi,AesGcmAny,GhashAvx512,AesGcmAvx512,AesGcmVaes}.lean`:
   the AES-GCM proof, on x86_64 alone; `Rind/Aarch64/{AesGcmModel,GhashPmull,AesGcmShort,AesGcm,AesGcmComposed,AesGcmLong,AesGcmAead,AesGcmAny}.lean`,
   aarch64's hand model and its PMULL GHASH and AES-GCM proofs;
   `Rind/S2nGcm.lean`, s2n-bignum's AES and GHASH specs, transliterated, and
