@@ -478,7 +478,7 @@ against RSA-OAEP decryption. It needs quiet hardware: the weekly `timing`
 workflow runs it on GitHub's runners, and a shared host adds noise that no gate
 removes.
 `nix develop .#prove --command admin/prove` checks rind's HOL Light proofs of
-its assembly, then translates the Rust under proof to Lean with Aeneas and
+its assembly and the s2n-bignum proofs its fork changes, then translates the Rust under proof to Lean with Aeneas and
 checks the proofs in [`proofs/`](proofs/README.md).
 On aarch64 macOS, `nix develop .#prove --command admin/prove lean` translates
 every target and builds the Lean proofs, so a proof iterates without a

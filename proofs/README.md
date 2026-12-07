@@ -135,7 +135,8 @@ transliteration is trusted: the proof lists the bytes and fails unless the
 build's are the same. An axiom in
 `Rind/<Arch>/` that restates one of these theorems names the file, whose
 revision is rind's commit. `nix develop .#hol-light --command admin/prove
-hol-light` checks them alone, in nixpkgs' HOL Light.
+hol-light` checks them, and the s2n-bignum proofs the fork's `RIND.md` lists
+as changed, in nixpkgs' HOL Light.
 
 To develop one, `nix develop .#hol-light --command admin/prove session
 <arch> [<file>]` starts a HOL Light session, on Linux, in which a proof
