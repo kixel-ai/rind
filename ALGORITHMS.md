@@ -628,24 +628,24 @@ CPUs with AVX-IFMA, the VEX encoding of IFMA, and AVX2, BMI1, BMI2, and ADX
 but no AVX-512 IFMA, such as Arrow Lake, run X25519 and Ed25519 verification
 on the same routines re-encoded by `admin/avx-ifma` ✓. The transform maps each
 EVEX instruction on a ymm register to its VEX form and changes nothing else,
-except that VG's X25519 ladder holds three
-accumulators in ymm16 to ymm18, which VEX cannot name, so each live range of
-one moves onto a ymm register dead throughout it, or else stays in one while
-a 96-byte stack frame around the ladder's loop saves what it displaces, which
-the loop's exit zeroes. They are not VG's bytes, but rind's Lean proof shows
-the re-encoded X25519 meets VG's contract from VG's proof, and Ed25519
-verification is VG's code with VEX encodings, so both carry the ✓
-(`proofs/README.md`, "The AVX-IFMA re-encoding"). VG's
-key generation and signing, and X25519's public key, use 512-bit registers,
-so those stay on s2n-bignum, as does verification through a key pair's own
-public key, which shares the key pair's arithmetic; a public key loaded from
-its bytes takes the re-encoded routine. Ed25519 verification uses VG's variant
-for CPUs without the SHA-512 instructions, so no `vsha512` instruction runs. On a Core
-Ultra 7 270K Plus, against s2n-bignum's mulx routines in five paired
-rounds on each core type, X25519's agreement took 0.90 of their time on a
-P-core and 0.66 on an E-core (with key generation, 0.92 and 0.73), and
-Ed25519 verification 0.89 and 0.94. Zen 5 has AVX-512 IFMA, and no AVX-IFMA,
-so it runs the AVX-512 routines.
+except that VG's X25519 ladder holds three accumulators in ymm16 to ymm18,
+which VEX cannot name, so each live range of one moves onto a ymm register
+dead throughout it, or else stays in one while a 96-byte stack frame around
+the ladder's loop saves what it displaces. Like any stack temporary
+(AGENTS.md), that frame is not wiped when it is freed. The re-encoded routines
+are not VG's bytes, but rind's Lean proof shows the re-encoded X25519 meets
+VG's contract from VG's proof, and Ed25519 verification is VG's code with VEX
+encodings, so both carry the ✓ (`proofs/README.md`, "The AVX-IFMA
+re-encoding"). VG's key generation and signing, and X25519's public key, use
+512-bit registers, so those stay on s2n-bignum, as does verification through a
+key pair's own public key, which shares the key pair's arithmetic; a public
+key loaded from its bytes takes the re-encoded routine. Ed25519 verification
+uses VG's variant for CPUs without the SHA-512 instructions, so no `vsha512`
+instruction runs. On a Core Ultra 7 270K Plus, against s2n-bignum's mulx
+routines in five paired rounds on each core type, X25519's agreement took 0.90
+of their time on a P-core and 0.66 on an E-core (with key generation, 0.92 and
+0.73), and Ed25519 verification 0.89 and 0.94. Zen 5 has AVX-512 IFMA, and no
+AVX-IFMA, so it runs the AVX-512 routines.
 
 Where s2n-bignum ships a routine in two verified variants, aarch64 runs the
 scalar `_alt` one under the plain name: on Apple's M1 and M4 and on Neoverse
