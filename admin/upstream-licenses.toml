@@ -171,6 +171,7 @@ license = "ISC"
 copyright = ["Copyright (c) 2015, CloudFlare Ltd."]
 files = [
   "admin/chacha20poly1305-x86/header.lean",
+  "admin/chacha20poly1305-x86/helpers.lean",
   "proofs/verified-garbage/RindIsa/X86_64/ChaCha20Poly1305.lean",
   "proofs/verified-garbage/RindIsa/X86_64/PolyHashAd.lean",
   "rind/src/low/x86_64/chacha20poly1305/*.s",

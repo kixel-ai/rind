@@ -198,7 +198,7 @@ module semver '^(rind[^/]*/(src/|Cargo\.toml$)|sh/semver\.sh$)' \
 # theirs in tests/upstream.rs (admin/adapter-api says why).
 module adapters '^(rind/(src/|Cargo\.toml$)|rind-(aws-lc-rs|ring|rustls|rcgen|jsonwebtoken|dimpl|str0m|openmls)/(src/|Cargo\.toml$|README\.md$)|Cargo\.lock$|flake\.(nix|lock)$|admin/adapter-api$)' \
     tools='cargo python3'
-module license '^(rind/src/|proofs/|LICENSE$|rind[^/]*/((cryptography/)?LICENSE|Cargo\.toml)$|admin/((scan-license|check-upstream-license|upstream-licenses\.toml)$|(aes-gcm-x86|chacha20poly1305-x86)/header[^/]*\.lean$))' \
+module license '^(rind/src/|proofs/|LICENSE$|rind[^/]*/((cryptography/)?LICENSE|Cargo\.toml)$|admin/((scan-license|check-upstream-license|upstream-licenses\.toml)$|(aes-gcm-x86|chacha20poly1305-x86)/[^/]*\.lean$))' \
     tools='cmp find grep python3' check fix
 # TESTING.md's table names every export, test, and vector file.
 module testing '^(TESTING\.md$|admin/testing$|rind/(src|tests)/|fuzz/)' \

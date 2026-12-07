@@ -67,7 +67,8 @@ s2n-bignum <https://github.com/awslabs/s2n-bignum>
 
   - The ML-KEM routines (mlkem_*.rs) and the aarch64 Keccak-f routines
     (sha3_keccak_f1600.rs, sha3_keccak_f1600_alt.rs,
-    sha3_keccak2_f1600.rs), which s2n-bignum takes from mlkem-native
+    sha3_keccak2_f1600.rs, sha3_keccak4_f1600.rs, and
+    sha3_keccak4_f1600_alt.rs), which s2n-bignum takes from mlkem-native
     <https://github.com/pq-code-package/mlkem-native>.
     License: Apache-2.0 OR ISC OR MIT. Further copyright lines:
       Copyright (c) 2024 The mlkem-native project authors
@@ -87,6 +88,11 @@ s2n-bignum <https://github.com/awslabs/s2n-bignum>
     written by Andy Polyakov.
     License: Apache-2.0. Further copyright line:
       Copyright (c) 2017-2024 The OpenSSL Project Authors
+
+  - The four aarch64 AES-GCM kernels (aes{128,256}_gcm_{dec,enc}_alt.rs),
+    which s2n-bignum derives from OpenSSL via aws-lc.
+    License: Apache-2.0. Further copyright line:
+      Copyright (c) 2020-2022 The OpenSSL Project Authors
 
   s2n-bignum's NOTICE file reads:
     Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
