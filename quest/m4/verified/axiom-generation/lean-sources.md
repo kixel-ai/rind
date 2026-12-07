@@ -11,7 +11,7 @@ Each axiom that restates one of rind's own Lean assembly proofs is generated fro
 ## Plan
 
 - **rind's own Lean assembly proofs.**
-  - The theorem about the program lives in the same Lean environment. A Lean metaprogram reads its type and emits the axiom about the wrapper, under [the HOL Light generator's](/quest/m4/verified/axiom-generation/generator.md) rules: the program's memory reads become the wrapper's arguments, its result becomes the wrapper's result, and the frame is checked before it drops.
+  - The theorem about the program lives in the same Lean environment. A Lean metaprogram reads its type and emits the axiom about the wrapper, under [the HOL Light generator's](/proofs/README.md#generated-axioms) rules: the program's memory reads become the wrapper's arguments, its result becomes the wrapper's result, and the frame is checked before it drops.
   - The trusted bridge narrows to "this wrapper runs that program", which `admin/prove lean`'s byte check already backs.
 - Generated axioms go in `Rind/<Arch>/Generated/` beside the HOL Light ones, are checked the same way, and move their `Axioms.lean` pins and `admin/ledger` groups with them.
 - This quest needs nothing from the HOL Light generator, so it can land first. If it does, it owns the `Generated/` layout and the generator follows it.

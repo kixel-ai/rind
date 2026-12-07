@@ -49,6 +49,11 @@ on:
       - admin/kernel-replay.lean
       - admin/prove-bytes
       - admin/apple-bytes
+      - admin/hol-axioms
+      - admin/hol-axioms.ml
+      - admin/hol-axioms.toml
+      - admin/test-hol-axioms
+      - admin/test-hol-axioms.lean
       - benchmarks/verified.toml
       - admin/simd-vectors.rs
       - admin/neon-vectors.rs
@@ -109,12 +114,32 @@ jobs:
           JOBS: ${{ inputs.jobs }}
 
   # Checks the bytes, which nothing caches, on every run: a release relies on
-  # them as on the proofs (sh/release-proved.sh). On a push to main it also
-  # computes the key of each cached HOL Light check, looking each up without
-  # downloading anything. The jobs below skip a check whose key main saved.
-  # The Lean proofs and the cosimulation compute their own key in their job:
-  # the cosimulation's depends on the runner's CPU, which checks the SHA
-  # extensions and, with AVX-512, the whole ZMM and opmask registers.
+  # them as on the proofs (sh/release-proved.sh). That includes regenerating
+  # the HOL Light-generated Lean axioms, whose statement program a hosted
+  # runner, having no artifact cache, compiles and runs cold each time: the
+  # whole step takes about 28 minutes on ubuntu-24.04. No job needs this one,
+  # so that time delays none of the proofs.
+  bytes:
+    needs: select
+    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'bytes')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/nix
+
+      - name: Bytes
+        run: nix develop .#hol-light --command admin/prove bytes
+
+  # On a push to main, computes the key of each cached HOL Light check,
+  # looking each up without downloading anything. The jobs below skip a check
+  # whose key main saved. The Lean proofs and the cosimulation compute their
+  # own key in their job: the cosimulation's depends on the runner's CPU,
+  # which checks the SHA extensions and, with AVX-512, the whole ZMM and
+  # opmask registers.
   keys:
     needs: select
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'keys')) }}
@@ -133,9 +158,6 @@ jobs:
           persist-credentials: false
 
       - uses: ./.github/actions/nix
-
-      - name: Bytes
-        run: nix develop .#hol-light --command admin/prove bytes
 
       - name: Keys
         id: keys
@@ -182,7 +204,7 @@ jobs:
   # it sits well above the target's measured time, with room for the proofs
   # queued next, and `admin/prove` prints each proof's time to show where it
   # goes. Each cached job runs unless `keys` found its key, even when `keys`
-  # failed, so the nightly checks the proofs whether or not the bytes match.
+  # failed.
   # No job shares a concurrency group with another run's, so no run on main is
   # ever cancelled and its conclusion is its proofs' result, which
   # sh/release-proved.sh reads. Two pushes that overlap and both lack a key

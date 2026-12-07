@@ -38,6 +38,8 @@ fn ed25519_dalek_example() -> Result<(), Box<dyn core::error::Error>> {
     let message: &[u8] = b"This is a test of the tsunami alert system.";
     let signature: Signature = signing_key.sign(message);
     assert!(signing_key.verify(message, &signature).is_ok());
+    let verifying_key = signing_key.verifying_key();
+    assert!(verifying_key.verify(message, &signature).is_ok());
 
     // The same key in RustCrypto's crate, through its byte forms.
     let theirs = ed25519_dalek::SigningKey::from_keypair_bytes(&signing_key.to_keypair_bytes())?;
