@@ -1377,11 +1377,12 @@ message lengths:
 | Zen 5 | 321 B | 321 B |
 
 The cutoffs follow the first crossovers measured in
-[kixel-ai/rind#1526](https://github.com/kixel-ai/rind/issues/1526), sharing
-the lower cutoff on Granite Rapids and Emerald Rapids. The sweep found
-later reversals as the two implementations step at different block
-boundaries. CPUs outside the measured families and CPUs without the
-features for the AVX2 one pass use VG at every length that IFMA can cover.
+[kixel-ai/rind#1526](https://github.com/kixel-ai/rind/issues/1526). Intel
+CPUs with both one-pass routines use the lower cutoff measured on Granite
+Rapids and Emerald Rapids.
+The sweep found later reversals as the two implementations step at different
+block boundaries. Other CPU families and CPUs without the features for the
+AVX2 one pass use VG at every length that IFMA can cover.
 Where VG's routines hash with
 vectors they set MXCSR's status flags, for Intel's MXCSR mitigation, and
 leave them set; rind's wrappers put MXCSR back, as aws-lc never changes it,
