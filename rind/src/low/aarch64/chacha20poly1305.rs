@@ -225,9 +225,18 @@ static CHACHA20_CONSTS: Consts = Consts(include!(
 
 /// Defines a naked function running rind's structured copy of an aws-lc
 /// routine, `chacha20poly1305/<file>.<os>.s`, which reads `CHACHA20_CONSTS`.
+///
+/// The routine aligns its entry to 64 bytes and its loops to 32, so its
+/// bytes, which the proofs are of, hold only if its entry lands 64-byte
+/// aligned. On Linux each function has a section of its own, which the
+/// routine's alignment aligns. Mach-O puts every function in one `__text`
+/// and aligns an entry only to 4 bytes, so on Apple targets the routine
+/// takes a section of its own, `$section`, which its `.align 6` aligns as
+/// the linker places it, and `admin/apple-bytes` checks the bytes match.
 macro_rules! routine {
-    ($name:ident, $file:literal) => {
+    ($name:ident, $file:literal, $section:literal) => {
         #[unsafe(naked)]
+        #[cfg_attr(target_vendor = "apple", unsafe(link_section = $section))]
         unsafe extern "C" fn $name(
             out: *mut u8,
             input: *const u8,
@@ -250,8 +259,8 @@ macro_rules! routine {
     };
 }
 
-routine!(chacha20_poly1305_seal, "seal");
-routine!(chacha20_poly1305_open, "open");
+routine!(chacha20_poly1305_seal, "seal", "__TEXT,__text_cc20_seal");
+routine!(chacha20_poly1305_open, "open", "__TEXT,__text_cc20_open");
 
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
