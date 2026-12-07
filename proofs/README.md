@@ -2698,12 +2698,15 @@ rind's NEON CTR by 8 and CBC on the AES instructions, in
   keys;
 - `aes_cbc_encrypt_blocks_spec` and `aes_cbc_decrypt_blocks_spec`: a buffer
   that is not whole blocks is refused, and otherwise becomes SP 800-38A's CBC
-  encryption or decryption of it;
+  encryption or decryption of it. Decryption assumes the buffer is at most
+  `isize::MAX` bytes, as Rust bounds every object, so that x86_64's VAES
+  routine's buffers fit in the address space;
 - `aes_cbc_encrypt_vec_spec`: a `Vec` message always succeeds and becomes
   the CBC encryption of its PKCS#7 padding;
-- `aes_cbc_decrypting_key_decrypt_spec`: whole blocks decrypt, and the message
-  is returned if the PKCS#7 padding is good; otherwise decryption fails with
-  the buffer zeroed, and a buffer of no or partial blocks fails unchanged.
+- `aes_cbc_decrypting_key_decrypt_spec`: with the same bound, whole blocks
+  decrypt, and the message is returned if the PKCS#7 padding is good;
+  otherwise decryption fails with the buffer zeroed, and a buffer of no or
+  partial blocks fails unchanged.
 
 On x86_64, `Rind/X86_64/AesModesApi.lean` proves the same over
 `Rind/X86_64/AesModesLow.lean`, whose axioms `hw_ctr32_spec`,

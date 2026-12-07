@@ -692,10 +692,11 @@ theorem aes_cbc_encrypt_spec (alg : Algorithm) (key : List (BitVec 8)) (k : low.
   exact cbc_encrypt_chain alg key _ he blocks.val r.val (loadBytes iv.val) hl h
 
 /-- `aes_cbc::decrypt` is SP 800-38A's CBC decryption of the blocks under the
-key, from `iv`. -/
+key, from `iv`, for blocks within Rust's `isize::MAX`-byte bound on any
+object. -/
 theorem aes_cbc_decrypt_spec (alg : Algorithm) (key : List (BitVec 8)) (k : low.x86_64.aes.AesDecKey)
     (hk : ModeDecKeyIs alg key k) (iv : Std.Array U8 16#usize) (blocks : Slice (Std.Array U8 16#usize))
-    (hn : 16 * blocks.length ≤ Usize.max) (hbuild : AesModesBuild) :
+    (hn : 16 * blocks.length ≤ Usize.max / 2) (hbuild : AesModesBuild) :
     low.x86_64.aes_cbc.decrypt k iv blocks ⦃ r =>
       r.val.flatMap (fun b => bvs b.val) =
         cbcDecrypt alg key (bvs iv.val) (blocks.val.flatMap fun b => bvs b.val) ⦄ := by
@@ -725,7 +726,7 @@ theorem aes_cbc_decrypt_spec (alg : Algorithm) (key : List (BitVec 8)) (k : low.
           Rind.Spec.Cbc.invExpandKey (vaesCbcRounds hw) (VG.Spec.Aes.expandKey key) := by
         rw [hround, rind.vale.vg.invExpandKey_eq alg key hkey]
         cases hw <;> rcases hwk with ⟨rfl, h⟩ <;> simp [vaesCbcSchedule, ← h, leSeqQuad32ToBytes]
-      apply WP.spec_mono (vaes_cbc_decrypt_spec hw token iv blocks hbuild hfit key hk' hround hschedule)
+      apply WP.spec_mono (vaes_cbc_decrypt_spec hw token iv blocks hbuild hn key hk' hround hschedule)
       intro r h
       have bytes (s : CbcBlocks) : (cbcBlockBytes s).flatten = s.val.flatMap (fun b => bvs b.val) := rfl
       rw [← bytes r, h, ← bytes blocks]
