@@ -1858,8 +1858,10 @@ def load_verified(path=VERIFIED):
     with open(path, "rb") as f:
         entries = tomllib.load(f).get("verified", [])
     rows = [row_name(op) for op in OPERATIONS]
-    # The weekly-only SHA-256 update rows use CHUNKS in rind-bench/benches/sha2.rs.
+    # The weekly-only SHA-256 update rows use CHUNKS in rind-bench/benches/sha2.rs,
+    # and the SHA-1 rows HASH_SIZES in rind-bench/benches/sha1.rs.
     rows.extend(["sha256-updates/1B", "sha256-updates/16B"])
+    rows.extend(f"sha1/{size}" for size in ["32B", "64B", "1200B", "1350B", "8KB", "16KB"])
     required = {"library", "operations", "proof", "link"}
     optional = {"arch", "cpu", "os", "status", "note", "revision"}
     for i, e in enumerate(entries, 1):
