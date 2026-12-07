@@ -103,6 +103,7 @@ proofs/Rind/Aarch64/SlhDsaChains.lean
 proofs/Rind/Aarch64/SlhDsaHt.lean
 proofs/Rind/Aarch64/SlhDsaMessage.lean
 proofs/Rind/Aarch64/SlhDsaApi.lean
+proofs/Rind/Aarch64/SlhDsaTreehash.lean
 proofs/Rind/Portable/QuicDispatch.lean
 proofs/Rind/Portable/DigestAlgorithm.lean
 proofs/Rind/Portable/DigestDispatch.lean
