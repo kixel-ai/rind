@@ -283,7 +283,7 @@ CASES = [
     (
         "an AArch64 block whose theorem stops after the stripped ret",
         lambda s, m: arm_exits_late(s),
-        "is not a single exit at the stripped ret",
+        "is not a single exit condition at the stripped ret",
     ),
     (
         "an AArch64 core theorem that starts in the stack saves",

@@ -892,6 +892,7 @@ if __name__ == "__main__":
                 "z.len() == x.len()",
                 "z.len() == m.len()",
             ],
+            extra_clobbers=("x12", "x13"),
         )
         parse_file(input, d)
 

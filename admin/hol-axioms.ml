@@ -1,18 +1,11 @@
-(* Loaded by the program `admin/hol-axioms program` writes, after the target's
-   `proofs/base.ml` and before the proofs whose theorems Lean axioms cite. It
-   replaces `prove` with a stub that admits its goal, so loading a proof file
-   parses and type-checks every statement as the real proof does, without
-   running its tactics. The output is only statements: whether each is proven
-   stays with the proof's own check (upstream's published proof, or `admin/prove
-   hol-light` for rind's own). Nothing the program prints is ever a theorem
-   rind relies on as proven by this run.
+(* Loaded after the target's `proofs/base.ml`. The upstream statement reader
+   admits its goals, relying on upstream's published proofs. `admin/prove
+   hol-light` uses the same printer after proving rind's own theorems.
 
    `rind_axiom_theorem` prints a theorem's conclusion as JSON, fully
    parenthesized and with every type, its frame's ABI abbreviations expanded
    by rewriting with their definitions. `rind_axiom_definition` prints a
    constant's definition alike. *)
-
-let prove (tm, (_ : tactic)) = new_axiom tm;;
 
 let rind_axiom_out = open_out "statements.json";;
 let rind_axiom_arch = ref "x86_64";;

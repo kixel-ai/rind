@@ -3,13 +3,15 @@
 assembly, from the theorems' own statements.
 
 Usage: admin/hol-axioms program <dir>
+       admin/hol-axioms rind-program <dir> <arch>
        admin/hol-axioms check <statements.json> <out>
        admin/hol-axioms fix <statements.json>
 
 `admin/prove bytes` runs it. `program` writes one HOL Light program per
-target that loads the proof files its manifest cites, with
-`admin/hol-axioms.ml`'s stub for `prove`, and prints the statement of each
-cited theorem to `statements.json`. `check` translates those statements into
+target that loads the upstream proof files its manifest cites, stubbing
+`prove`, and prints each cited theorem to `statements.json`. `rind-program`
+writes the statements to print after each of rind's real proofs runs.
+`check` translates those statements into
 `<out>/<Arch>/Generated/<Source>.lean` and fails unless each is the committed
 file under `proofs/Rind/`, and no committed file with this generator's header
 is left over. `fix` writes the translation over the committed files.
@@ -116,6 +118,10 @@ def show_type(t):
     if t[0] == "U":
         return t[1]
     name, args = t[1], t[2]
+    if name in ("tybit0", "tybit1") and len(args) == 1:
+        width = show_type(args[0])
+        if width.isascii() and width.isdecimal():
+            return str(2 * int(width) + (name == "tybit1"))
     if name == "fun":
         a, b = args
         left = show_type(a)
@@ -268,24 +274,56 @@ class Wrapper:
         self.lean = ".".join(module + [name])
         self.file = os.path.join(ROOT, "rind", "src", *module) + ".rs"
         text = open(self.file).read()
-        m = re.search(r"^((?:#\[[^\n]*\]\n)*)pub\(crate\) fn %s\(([^)]*)\) \{\n" % re.escape(name), text, re.M)
+        returns = r"(?: -> (u64|bool|u8|usize))?" if arch == "aarch64" else ""
+        visibility = r"pub\((?:crate|in crate::low)\)" if arch == "aarch64" else r"pub\(crate\)"
+        signature = r"^((?:#\[[^\]]*\]\n)*)" + visibility + r" fn %s\(([^)]*)\)" % re.escape(name)
+        m = re.search(signature + returns + r" \{\n", text, re.M)
         if not m:
-            raise Untranslatable(f"no `pub(crate) fn {name}(...)` with no result in {self.file}")
+            raise Untranslatable(f"no supported `pub(crate) fn {name}(...)` signature in {self.file}")
         if "#[inline(never)]" not in m.group(1).split("\n"):
             raise Untranslatable(f"{path} is not #[inline(never)], which the stripped `ret` rule needs")
         self.args = {}
         self.order = []
         for arg in filter(None, (a.strip() for a in m.group(2).split(","))):
             a = re.fullmatch(r"(\w+): &(mut )?\[(u64|u8)(?:; (\d+))?\]", arg)
+            if not a and arch == "aarch64" and (s := re.fullmatch(r"(\w+): u64", arg)):
+                self.args[s[1]] = ("value", "u64", None)
+                self.order.append(s[1])
+                continue
             if not a:
                 raise Untranslatable(f"{path}'s argument `{arg}` is no binding form the generator reads")
             name, mut, elem, count = a.groups()
-            if count is None and (arch != "aarch64" or mut):
+            if count is None and arch != "aarch64":
                 raise Untranslatable(f"{path}'s argument `{arg}` is no supported slice binding")
             self.args[name] = ("mut" if mut else "ref", elem, int(count) if count else None)
             self.order.append(a.group(1))
         end = text.index("\n}\n", m.end())
         body = re.sub(r"//[^\n]*", "", text[m.end() : end])
+        self.assertions = []
+        if arch == "aarch64":
+            while a := re.match(r"\s*assert!\((\w+)\.len\(\)(?: \* (\d+))? (==|<=) (\w+)\.len\(\)\);", body):
+                left, scale, op, right = a.groups()
+                factor = int(scale or 1)
+                if (not 1 <= factor <= 16 or (factor != 1 and op != "<=")
+                        or any(self.args.get(arg) not in (("mut", "u64", None), ("ref", "u64", None))
+                               for arg in (left, right))):
+                    raise Untranslatable(f"{path}'s length check is not over u64 slices of bounded size")
+                self.assertions.append((left, factor, op, right))
+                body = body[a.end():]
+        result = None
+        self.prepared = {}
+        self.output_zero = False
+        self.return_type = m[3] if arch == "aarch64" else None
+        if arch == "aarch64":
+            body = self.arm_prepare(body)
+        self.output = None
+        if self.return_type:
+            conversion = {"bool": r" (?:> 0|== 0)", "u8": r" as u8", "usize": r" as usize"}.get(self.return_type, "")
+            r = re.fullmatch(r"\s*let (\w+): u64;\s*(.*?\}\s*;?)\s*\1(" + conversion + r")\s*", body, re.S)
+            if not r:
+                raise Untranslatable(f"{path} does not return the `asm!` output word directly")
+            result, body, conversion = r.groups()
+            self.output_zero = conversion == " == 0"
         b = re.fullmatch(r"\s*unsafe\s*\{\s*core::arch::asm!\((.*)\)\s*;?\s*\}\s*;?\s*", body, re.S)
         if not b:
             raise Untranslatable(f"{path}'s body is more than its `asm!` block, so the opaque item would claim it")
@@ -301,8 +339,10 @@ class Wrapper:
                 reg = register(reg, arch)
                 if kind != "in":
                     self.written.add(reg)
-                    # A register written back into the Rust would be a result the axiom does not state.
-                    if not re.fullmatch(r"_" if kind in ("out", "lateout") else r".*=>\s*_", rest.strip(), re.S):
+                    value = rest.strip() if kind in ("out", "lateout") else rest.rsplit("=>", 1)[-1].strip()
+                    if result and value == result and self.output is None:
+                        self.output = reg
+                    elif value != "_" or (kind in ("inout", "inlateout") and "=>" not in rest):
                         raise Untranslatable(f"{path}'s operand `{item}` writes a register back into the Rust")
                 if kind in ("in", "inout", "inlateout"):
                     self.inputs[reg] = re.sub(r"\s*=>.*", "", rest, flags=re.S).strip()
@@ -314,16 +354,40 @@ class Wrapper:
                 raise Untranslatable(f"{path}'s operand `{item}` is no form the frame check reads")
             else:
                 self.text.append(item)
-        if re.search(r'"\s*ret\b', " ".join(self.text)):
+        if arch == "x86_64" and re.search(r'"\s*ret\b', " ".join(self.text)):
             raise Untranslatable(f"{path}'s block holds a `ret`; only inlined blocks without one are a binding form")
-        if "nostack" in self.options:
+        if arch == "x86_64" and "nostack" in self.options:
             raise Untranslatable(f"{path}'s block is `nostack`, but its routine uses the stack")
+        if result and self.output is None:
+            raise Untranslatable(f"{path} does not return an assembly output")
+
+    def arm_prepare(self, body):
+        """Recognize the pointer and little-endian word bindings before an inline block."""
+        if re.match(r"\s*let\b", body) is None:
+            return body
+        if m := re.match(r"\s*let \((\w+), (\w+), (\w+)\) = "
+                         r"\(\2\.len\(\)\.min\(\3\.len\(\)\), \2\.as_ptr\(\), \3\.as_ptr\(\)\);", body):
+            length, a, b = m.groups()
+            if a != b and length not in self.args and all(self.args.get(p) == ("ref", "u8", None) for p in (a, b)):
+                self.prepared = {length: ("length", (a, b)),
+                                 a: ("address", a), b: ("address", b)}
+                return body[m.end():]
+        if m := re.match(r"\s*let \((\w+), (\w+)\) = \(u128::from_ne_bytes\(\*\1\), u128::from_ne_bytes\(\*\2\)\);", body):
+            a, b = m.groups()
+            if a != b and all(self.args.get(p) == ("ref", "u8", 16) for p in (a, b)):
+                for p in (a, b):
+                    self.prepared[f"{p} as u64"] = ("word", f"(rind.spec.leNat ({p}.val.take 8))")
+                    self.prepared[f"({p} >> 64) as u64"] = ("word", f"(rind.spec.leNat ({p}.val.drop 8))")
+                return body[m.end():]
+        return body
 
     def argument(self, reg):
         """The wrapper argument the block passes in `reg`."""
         expr = self.inputs.get(reg)
         if expr is None:
             raise Untranslatable(f"{self.path}'s block passes nothing in {reg}, which C_ARGUMENTS names")
+        if (prepared := self.prepared.get(expr)) and prepared[0] == "address":
+            return prepared[1]
         m = re.fullmatch(r"(\w+)\.(as_mut_ptr|as_ptr)\(\)", expr)
         if not m or m.group(1) not in self.args:
             raise Untranslatable(f"{self.path} passes `{expr}` in {reg}, no binding form the generator reads")
@@ -481,24 +545,32 @@ class Axiom:
         while self.result in self.wrapper.args:
             self.result += "'"
         self.checks = []
-        self.routine = self.source()
         file = entry["file"]
-        want = f"{ARCH[arch][1]}/proofs/{self.routine}.ml"
-        if file != want:
-            raise Untranslatable(f"cites {file}, but `admin/prove bytes` checks {self.wrapper.path} against {want}")
-        for f in (file, self.asm):
-            if f in changed:
-                raise Untranslatable(f"cites {file}, but rind's fork changes {f}, and the generator cites only upstream's files")
-        self.url = f"https://github.com/awslabs/s2n-bignum/blob/{base}/{file}"
-        # The bytes the proof asserts, which `admin/prove bytes` checks the
-        # block is, and those of the trimmed code, without the ENDBR64.
-        insns = prove_bytes.proven(arch, self.asm[: -len(".S")])
+        self.rind = entry.get("rind", False)
+        if self.rind:
+            self.routine = self.wrapper.name
+            proof_path, insns = self.rind_block(file, prove_bytes)
+            self.url = os.path.relpath(proof_path, ROOT)
+        else:
+            self.routine = self.source()
+            want = f"{ARCH[arch][1]}/proofs/{self.routine}.ml"
+            if file != want:
+                self.fail(f"cites {file}, but `admin/prove bytes` checks {self.wrapper.path} against {want}")
+            for f in (file, self.asm):
+                if f in changed:
+                    self.fail(f"cites {file}, but rind's fork changes {f}, and the generator cites only upstream's files")
+            self.url = f"https://github.com/awslabs/s2n-bignum/blob/{base}/{file}"
+            proof_path = os.path.join(S2N, file)
+            insns = prove_bytes.proven(arch, self.asm[: -len(".S")])
+            self.arm_mc = f"{self.routine}_mc"
         self.mc = sum(len(i.data) for i in insns)
         if arch == "aarch64":
-            returns = [4 * i for i, insn in enumerate(insns) if insn.data == list(prove_bytes.ARM_RET)]
-            if len(returns) != 1 or insns[0].data == list(prove_bytes.ARM_BTI_C) or any(i.reloc for i in insns):
-                self.fail("the AArch64 block must match the proof's bytes with one ret and no BTI or relocations")
-            self.ret_offset, = returns
+            self.ret_offsets = {4 * i for i, insn in enumerate(insns) if insn.data == list(prove_bytes.ARM_RET)}
+            if (not self.ret_offsets and not self.rind) or insns[0].data == list(prove_bytes.ARM_BTI_C):
+                self.fail("the AArch64 block must match the proof's bytes with a ret and no BTI")
+            if self.rind and not self.ret_offsets:
+                self.ret_offsets = {self.mc}
+            self.arm_table_size, self.arm_adrp_offsets = self.arm_table(insns, prove_bytes)
         self.tmc = self.mc - (4 if insns and insns[0].data == [0xF3, 0x0F, 0x1E, 0xFA] else 0)
         # A code range may also reach into the wrapper's code after the block:
         # it must restore each callee-saved register the block writes, in
@@ -508,7 +580,7 @@ class Axiom:
         th = stmts.get(statement_key(arch, "theorem", entry["theorem"]))
         if th is None:
             raise Untranslatable(f"no statement of {entry['theorem']}")
-        self.citations = [(entry["theorem"], line_of(file, entry["theorem"]))]
+        self.citations = [(entry["theorem"], line_of(proof_path, entry["theorem"]))]
         core = outside = None
         if "core" in entry:
             core = stmts.get(statement_key(arch, "theorem", entry["core"]))
@@ -518,11 +590,33 @@ class Axiom:
                 outside = stmts.get(statement_key(arch, "outside", self.routine))
                 if outside is None:
                     raise Untranslatable(f"no instructions outside the range of {entry['core']}")
-            self.citations.append((entry["core"], line_of(file, entry["core"])))
+            self.citations.append((entry["core"], line_of(proof_path, entry["core"])))
         if arch == "aarch64":
             self.translate_arm_block(th, core, insns)
         else:
             self.translate(th, core, outside)
+
+    def rind_block(self, file, prove_bytes):
+        """The code the real HOL Light proof checks against rind's block."""
+        if self.arch != "aarch64" or not re.fullmatch(r"aarch64/[A-Za-z0-9_]+\.ml", file):
+            self.fail(f"unsupported rind proof path {file}")
+        obj = file.removesuffix(".ml") + ".bin"
+        catalog = os.path.join(ROOT, "proofs", "hol-light", "objects.txt")
+        if f"proof {self.arch} {os.path.basename(obj)} {self.wrapper.path}" not in open(catalog).read().splitlines():
+            self.fail(f"{obj} is not the block {self.wrapper.path} in proofs/hol-light/objects.txt")
+        proof = os.path.join(ROOT, "proofs", "hol-light", file)
+        load = r'\(load_file "' + re.escape(obj) + r'"\)'
+        appended = r'\(Bytes\.cat\s+' + load + r'\s*\(Bytes\.of_string "\\xc0\\x03\\x5f\\xd6"\)\)'
+        pattern = (r'let (\w+_mc) = define_assert_word_list "\1"\s*\(term_of_bytes\s*'
+                   rf'(?:(?P<appended>{appended})|{load})\)\s*(?P<bytes>\[.*?\]);;')
+        match = re.search(pattern, open(proof).read(), re.S)
+        if not match:
+            self.fail(f"{file} does not assert a word list for {obj}")
+        self.arm_mc = match[1]
+        insns = prove_bytes.listed(list(prove_bytes.tokens(match["bytes"])), self.arch)
+        if match["appended"] and insns[-1].data != list(prove_bytes.ARM_RET):
+            self.fail(f"{file}'s asserted word list does not end in the appended ret")
+        return proof, insns
 
     def source(self):
         """The s2n-bignum routine the wrapper transliterates, from the source
@@ -543,6 +637,27 @@ class Axiom:
 
     def fail(self, msg):
         raise Untranslatable(msg)
+
+    def arm_table(self, insns, prove_bytes):
+        """A table whose address the linker supplies through ADRP and ADD."""
+        relocs = [(4 * i, v.reloc) for i, v in enumerate(insns) if v.reloc]
+        if not relocs:
+            return 0, set()
+        target = f"{self.routine}_constant_data"
+        if len(self.wrapper.syms) != 1 or any(
+            reloc not in (("ADRP", target, 0), ("ADD_rri64", target, 0))
+            for _, reloc in relocs
+        ):
+            self.fail("the AArch64 relocations do not load the block's single checked table")
+        pages = {off for off, (kind, _, _) in relocs if kind == "ADRP"}
+        lows = {off for off, (kind, _, _) in relocs if kind == "ADD_rri64"}
+        if not pages or lows != {off + 4 for off in pages}:
+            self.fail("the AArch64 table must use adjacent ADRP and ADD relocations")
+        for off in pages:
+            page, low = (int.from_bytes(i.data, "little") for i in insns[off // 4:off // 4 + 2])
+            if page & 31 != low & 31 or (low >> 5) & 31 != low & 31:
+                self.fail("the ADRP and ADD use different registers for the checked table")
+        return len(prove_bytes.constant_data(self.asm[:-len(".S")])), pages
 
     # Addresses.
 
@@ -575,6 +690,27 @@ class Axiom:
             self.fail(f"the range over {alloc} has no statically bounded size")
         return n * (8 if elem == "u64" else 1)
 
+    def extent(self, t, env):
+        """A byte or word count, expressed as a multiple of a slice's length or a literal."""
+        if (n := numeral(t)) is not None:
+            return None, n
+        if self.arch == "aarch64":
+            if (v := app(t, "val", 1)) and v[0] in env["lengths"]:
+                return env["lengths"][v[0]], 1
+            if (a := app(t, "*", 2)) and (k := numeral(a[0])) is not None:
+                name, n = self.extent(a[1], env)
+                return name, k * n
+        self.fail(f"cannot bound the length {show(t)}")
+
+    def slice_bound(self, env, alloc, name, factor, whole):
+        """Require the theorem's span to fit the borrow. A read of the whole
+        Lean slice additionally requires that span to equal its length."""
+        if alloc == name and factor == 1:
+            return
+        length = str(factor) if name is None else f"{name}.length" if factor == 1 else f"{factor} * {name}.length"
+        key = alloc, length
+        env["slice_bounds"][key] = whole or env["slice_bounds"].get(key, False)
+
     def range(self, t, env):
         """`(p,n)` as an allocation, offset, and length, checked to lie inside
         the argument it names, the routine's code and its wrapper's restores,
@@ -587,14 +723,27 @@ class Axiom:
         alloc, off = self.resolve(a[0], env)
         if alloc == "code" and (l := app(a[1], "LENGTH", 1)) is not None:
             name, n = env["code"]
-            if not is_const(strip_comb(l[0])[0], f"{self.routine}{name}"):
+            if not is_const(strip_comb(l[0])[0], self.arm_mc if self.arch == "aarch64" else f"{self.routine}{name}"):
                 self.fail(f"the code range {show(t)} is not the length of {self.routine}{name}")
-        elif (n := numeral(a[1])) is None:
-            self.fail(f"no constant length in {show(t)}")
+        else:
+            name, n = self.extent(a[1], env)
+            if alloc in self.wrapper.args and self.wrapper.args[alloc][2] is None and self.arch == "aarch64":
+                _, elem, _ = self.wrapper.args[alloc]
+                unit = 8 if elem == "u64" else 1
+                if off != 0 or n % unit:
+                    self.fail(f"the range {show(t)} does not cover an initial segment of {alloc}")
+                self.slice_bound(env, alloc, name, n // unit, False)
+                if name is not None:
+                    return alloc, off, None
+                return alloc, off, n
+            if name is not None:
+                self.fail(f"the range {show(t)} has a dynamic length without a slice")
         if alloc == "code" and (off < 0 or off + n > env["code"][1] + self.restores):
             self.fail(f"the code range {show(t)} reaches outside the routine's {env['code'][1]} bytes and its wrapper's restores")
         if alloc in self.wrapper.args and (off < 0 or off + n > self.size(alloc)):
             self.fail(f"the range {show(t)} reaches outside {alloc}")
+        if alloc == "table" and self.arch == "aarch64" and (off < 0 or off + n > self.arm_table_size):
+            self.fail(f"the range {show(t)} reaches outside the checked table")
         if alloc == "stack":
             if self.arch == "aarch64" and (off < -env["stack_size"] or off + n > 0):
                 self.fail(f"the stack range {show(t)} is outside the block's stack frame")
@@ -619,10 +768,14 @@ class Axiom:
         if a != b:
             kinds = {self.kind(a), self.kind(b)}
             return bool(kinds & {"mut", "code", "stack"})
-        return ao + an <= bo or bo + bn <= ao
+        return (an is not None and ao + an <= bo) or (bn is not None and bo + bn <= ao)
 
     def nonoverlapping(self, c, env, what):
         a = app(c, "nonoverlapping", 2)
+        if a is None and self.arch == "aarch64" and (d := app(c, "\\/", 2)):
+            eq, sep = app(d[0], "=", 2), app(d[1], "nonoverlapping", 2)
+            if eq and sep:
+                a = sep  # Proving the separation suffices for the disjunction.
         if a is None:
             return False
         x, y = self.range(a[0], env), self.range(a[1], env)
@@ -639,6 +792,16 @@ class Axiom:
             self.fail(f"`{show(c)}` measures the table's reach from elsewhere than the routine's code")
         return True
 
+    def arm_adrp(self, c, env):
+        a = app(c, "adrp_within_bounds", 2)
+        if not a:
+            return False
+        target = app(a[0], "word", 1)
+        if not target or target[0] not in env["tables"] or self.arm_pc_offset(a[1], env) not in self.arm_adrp_offsets:
+            self.fail(f"`{show(c)}` does not measure the checked table's reach from its ADRP")
+        # The linker resolves this signed page displacement or fails.
+        return True
+
     def code_args(self, args, env):
         """The routine's code depends on no more than its address and its table's."""
         if args and (len(args) != 2 or args[0] != env["pc"] or args[1] not in env["tables"]):
@@ -649,36 +812,79 @@ class Axiom:
         result when reading a mutable argument in the postcondition."""
         a = app(t, "bignum_from_memory", 2)
         if a is None and self.arch == "aarch64":
+            for count, group in ((2, "pair"), (3, "triple"), (4, "quadruple")):
+                parts = app(t, f"bignum_{group}_from_memory", 2)
+                if parts and parts[1] == state:
+                    return self.tuple_read(parts[0], env, result, count)
+        if a is None and self.arch == "aarch64":
             r = app(t, "read", 2)
             m = r and app(r[0], ":>", 2)
             if r and r[1] == state and m and is_const(m[0], "memory") and (b := app(m[1], "bytes", 1)):
+                addr = app(b[0], ",", 2)
+                length = addr and app(addr[1], "val", 1)
+                if length and length[0] in env["prefix_lengths"]:
+                    names = env["prefix_lengths"][length[0]]
+                    alloc, off = self.resolve(addr[0], env)
+                    if alloc not in names or off != 0:
+                        self.fail(f"the common-prefix read {show(t)} is outside the two slices")
+                    a_name, b_name = names
+                    return f"(rind.spec.leNat ({alloc}.val.take (min {a_name}.length {b_name}.length)))"
                 alloc, off, n = self.range(b[0], env)
                 if alloc not in self.wrapper.args:
                     self.fail(f"cannot read {show(t)}")
                 mode, elem, count = self.wrapper.args[alloc]
-                name = self.result if result and mode == "mut" else alloc
-                if elem != "u64" or off != 0 or count is None or n != 8 * count:
-                    self.fail(f"the read {show(t)} does not cover a whole array of words")
-                return f"(rind.spec.wordsNat {name}.val)"
+                name = self.post_arg(alloc) if result else alloc
+                if off == 0 and count is not None:
+                    if elem == "u8" and n == count:
+                        return f"(rind.spec.leNat {name}.val)"
+                    if elem == "u64" and n == 8 * count:
+                        return f"(rind.spec.wordsNat {name}.val)"
+                self.fail(f"the read {show(t)} does not cover a whole array")
         if a is None or a[1] != state:
             return None
         r = app(a[0], ",", 2)
         alloc, off = self.resolve(r[0], env)
-        k = numeral(r[1])
         if alloc not in self.wrapper.args:
             self.fail(f"cannot read {show(t)}")
         mode, elem, n = self.wrapper.args[alloc]
-        length = app(r[1], "val", 1)
-        if n is None and elem == "u64" and off == 0 and length and env["lengths"].get(length[0]) == alloc:
-            return f"(rind.spec.wordsNat {alloc}.val)"
-        if n is None or k is None:
+        source, k = self.extent(r[1], env)
+        name = self.post_arg(alloc) if result else alloc
+        if n is None and elem == "u64" and off == 0 and self.arch == "aarch64":
+            self.slice_bound(env, alloc, source, k, True)
+            return f"(rind.spec.wordsNat {name}.val)"
+        if n is None or source is not None:
             self.fail(f"cannot read {show(t)}")
         if elem != "u64" or off % 8 or off < 0 or off // 8 + k > n:
             self.fail(f"the read {show(t)} is not of whole words inside {alloc}")
-        name = self.result if result and mode == "mut" else alloc
         if off == 0 and k == n:
             return f"(rind.spec.wordsNat {name}.val)"
         return f"(rind.spec.wordsNat (({name}.val.drop {off // 8}).take {k}))"
+
+    def tuple_read(self, address, env, result, count):
+        """Consecutive equal-width bignums, in the order read by `bignum_*_from_memory`."""
+        p, n = app(address, ",", 2)
+        alloc, off = self.resolve(p, env)
+        width = numeral(n)
+        if alloc not in self.wrapper.args or width is None or off != 0:
+            self.fail(f"cannot read the bignum tuple at {show(address)}")
+        _, elem, words = self.wrapper.args[alloc]
+        if elem != "u64" or words != count * width:
+            self.fail(f"the bignum tuple does not cover the words of {alloc}")
+        name = self.post_arg(alloc) if result else alloc
+        simple = {(2, 4): "pairNat", (3, 4): "tripleNat", (4, 4): "quadrupleNat", (2, 6): "pairNat6", (3, 6): "tripleNat6",
+                  (2, 9): "pairNat9", (3, 9): "tripleNat9"}
+        if fn := simple.get((count, width)):
+            return f"(rind.spec.{fn} {name}.val)"
+        vals = [f"rind.spec.wordsNat (({name}.val.drop {i * width}).take {width})" for i in range(count)]
+        return "(" + ", ".join(vals) + ")"
+
+    def post_arg(self, alloc):
+        muts = [a for a in self.wrapper.order if self.wrapper.args[a][0] == "mut"]
+        if alloc not in muts:
+            return alloc
+        i = muts.index(alloc)
+        projection = ".2" * (i + (self.wrapper.output is not None)) + (".1" if i < len(muts) - 1 else "")
+        return self.result + projection
 
     # Vocabulary.
 
@@ -691,13 +897,42 @@ class Axiom:
             if t in env["values"]:
                 return env["values"][t]
             self.fail(f"`{show(t)}` is bound to nothing the wrapper passes")
-        for v in self.vocab:
-            if "shape" in v and matches(t, v["_shape"]):
-                if result_type(t) != v["type"]:
-                    self.fail(f"`{show(t)}` has another type than the vocabulary's")
-                self.use(v)
-                return v["lean"]
+        if self.arch == "aarch64":
+            if result and self.wrapper.return_type != "bool" and (r := app(t, "read", 2)) and r[1] == state and \
+                    is_const(r[0], self.wrapper.output):
+                return self.arm_output()
+            if (a := app(t, "val", 1)) and a[0] in env["lengths"]:
+                return f"{env['lengths'][a[0]]}.length"
+            if (bound := app(t, "!", 1)) and bound[0][0] == "L":
+                _, var, body = bound[0]
+                types = {"num": "Nat", "int": "Int", "int#int": "rind.spec.EdPoint",
+                         "(int#int)option": "rind.spec.nist.Point"}
+                if (ty := show_type(var[2])) not in types:
+                    self.fail(f"no Lean type for `{show(var)}` of type {ty}")
+                values = env["values"].copy()
+                name = f"hol_{len(values)}"
+                while name in values.values() or name in self.wrapper.args:
+                    name += "'"
+                values[var] = name
+                nested = self.to_lean(body, env | {"values": values}, state, result)
+                return f"(∀ {name} : {types[ty]}, {nested})"
         f, args = strip_comb(t)
+        for v in self.vocab:
+            if "shape" not in v:
+                continue
+            head, rest = t, []
+            if arity := v.get("apply"):
+                flat = len(args) - arity
+                if flat < 0:
+                    continue
+                head, rest = f, args[flat:]
+                for arg in args[:flat]:
+                    head = ("A", head, arg)
+            if matches(head, v["_shape"]):
+                if result_type(head) != v["type"]:
+                    self.fail(f"`{show(head)}` has another type than the vocabulary's")
+                self.use(v)
+                return v["lean"].format(*(self.to_lean(a, env, state, result) for a in rest))
         if f[0] != "C":
             self.fail(f"cannot translate `{show(t)}`")
         ty = show_type(f[2])
@@ -707,7 +942,7 @@ class Axiom:
         parts, tys = [], f[2]
         for x in args:
             dom, tys = tys[2]
-            if dom[0] == "T" and dom[1] == "prod":
+            if dom[0] == "T" and dom[1] == "prod" and v.get("split_pair", True):
                 p = app(x, ",", 2)
                 if p is None:
                     self.fail(f"cannot split the pair `{show(x)}`")
@@ -794,7 +1029,8 @@ class Axiom:
 
     def arm_conditions(self, vs, pre, depth, stack_size, subroutine):
         """Bind the machine state of an AArch64 block or its core."""
-        env = {"args": {}, "lengths": {}, "values": {}, "tables": set(), "code": ("_mc", self.mc),
+        env = {"args": {}, "lengths": {}, "prefix_lengths": {}, "scalars": set(), "values": {}, "tables": set(), "code": ("_mc", self.mc),
+               "slice_bounds": {},
                "depth": -depth, "stack_size": stack_size}
         rest = []
         for c in conjuncts(pre[2]):
@@ -814,18 +1050,25 @@ class Axiom:
                 if env["args"] or env["lengths"]:
                     self.fail("the block's precondition binds C_ARGUMENTS twice")
                 self.arguments(a[0], env)
+            elif (eq := app(c, "=", 2)) and (r := app(eq[0], "read", 2)) and r[1] == pre[1] and \
+                    r[0][0] == "C" and self.wrapper.prepared:
+                self.arm_prepared_argument(r[0][1], eq[1], env, vs)
             else:
                 rest.append(c)
         if "entry" not in env:
             self.fail("the precondition sets no entry address")
-        hyps = []
+        hyps, code = [], None
         for c in rest:
             if (l := loaded(c, pre[1], "aligned_bytes_loaded")) is not None:
-                if l[0] not in vs or l[1] != f"{self.routine}_mc" or "pc" in env:
+                if l[0] not in vs or l[1] != self.arm_mc or "pc" in env:
                     self.fail(f"`{show(c)}` is not the block's single aligned byte list")
-                if strip_comb(app(c, "aligned_bytes_loaded", 3)[2])[1]:
-                    self.fail(f"`{show(c)}` loads a parameterized byte list")
+                code = strip_comb(app(c, "aligned_bytes_loaded", 3)[2])[1]
                 env["pc"] = l[0]
+            elif (l := loaded(c, pre[1])) is not None:
+                if (not self.arm_table_size or l[0] not in vs or l[1] != f"{self.routine}_constant_data"
+                        or env["tables"] or not is_const(app(c, "bytes_loaded", 3)[2], l[1])):
+                    self.fail(f"`{show(c)}` does not load the block's checked table")
+                env["tables"].add(l[0])
             elif (a := app(c, "=", 2)) is not None and a[1] in vs and a[1] not in env["values"] and \
                     (r := self.read(a[0], env, pre[1], False)) is not None:
                 env["values"][a[1]] = r
@@ -833,9 +1076,35 @@ class Axiom:
                 hyps.append(c)
         if "pc" not in env:
             self.fail(f"the precondition loads no {self.routine}_mc at the entry")
+        if self.arm_table_size:
+            if len(env["tables"]) != 1 or code != [env["pc"], next(iter(env["tables"]))]:
+                self.fail("the block's byte list must be parameterized by its entry and checked table")
+        elif code:
+            self.fail("the block's byte list is parameterized without a checked table relocation")
         self.distinct([env[k] for k in ("pc", "stackpointer", "returnaddress") if k in env] +
-                      [*env["args"], *env["lengths"], *env["values"]], "")
+                      [*env["args"], *env["lengths"], *env["prefix_lengths"], *env["tables"], *env["scalars"],
+                       *(v for v in env["values"] if v not in env["scalars"])], "")
         return env, hyps
+
+    def arm_prepared_argument(self, reg, term, env, vs):
+        expr = self.wrapper.inputs.get(reg)
+        if expr == "0u64" and app(term, "word", 1) == [("N", 0)]:
+            return
+        if not (prepared := self.wrapper.prepared.get(expr)) or term not in vs or \
+                show_type(term[2]) != "(64)word":
+            self.fail(f"cannot bind {reg} to the prepared operand {show(term)}")
+        kind, value = prepared
+        fields = {"address": "args", "length": "prefix_lengths", "word": "values"}
+        target = env[fields[kind]]
+        if term in target:
+            self.fail(f"{show(term)} is already bound to another prepared operand")
+        target[term] = value
+
+    def arm_output(self):
+        return "raw" if self.wrapper.return_type == "u8" else f"{self.arm_output_word()}.val"
+
+    def arm_output_word(self):
+        return self.result + (".1" if any(kind == "mut" for kind, _, _ in self.wrapper.args.values()) else "")
 
     def arm_pc_offset(self, word, env):
         w = app(word, "word", 1)
@@ -846,38 +1115,100 @@ class Axiom:
             self.fail(f"`{show(word)}` is not an instruction offset from the block's code address")
         return n
 
+    def arm_exit_pcs(self, c, state):
+        pc = read_of(c, "PC", state)
+        if pc is not None:
+            return [pc]
+        a = app(c, "\\/", 2)
+        if a:
+            left, right = [self.arm_exit_pcs(d, state) for d in a]
+            if left and right:
+                return left + right
+        return []
+
+    def arm_return_value(self, c, env, state):
+        eq = app(c, "=", 2)
+        if eq and app(eq[0], "C_RETURN", 1) == [state]:
+            if self.wrapper.output != "X0":
+                self.fail("C_RETURN names a word the wrapper does not return")
+            rhs = self.arm_word_nat(eq[1], env, state)
+            if self.wrapper.return_type == "bool":
+                predicate = f"{rhs} = 0" if self.wrapper.output_zero else f"0 < {rhs}"
+                return f"{self.arm_output_word()} = decide ({predicate})"
+            return f"{self.arm_output()} = {rhs}"
+        return None
+
+    def arm_word_nat(self, t, env, state):
+        word = app(t, "word", 1)
+        if word and (n := numeral(word[0])) is not None and n < 1 << 64:
+            return str(n)
+        if word:
+            return self.to_lean(t, env, state, True)
+        cond = app(t, "COND", 3)
+        if cond:
+            p = self.to_lean(cond[0], env, state, True)
+            branches = [self.arm_word_nat(v, env, state) for v in cond[1:]]
+            return f"(if {p} then {branches[0]} else {branches[1]})"
+        self.fail(f"cannot read `{show(t)}` as the wrapper's 64-bit result")
+
     def translate_arm_block(self, th, core, insns):
         vs, ant, pre, post, frame = ensures(th, "arm")
         env, hyps = self.arm_conditions(vs, pre, 0, 0, core is not None)
         start = self.arm_pc_offset(env["entry"], env)
-        regs, exit_offset = None, self.ret_offset
+        regs, exits = None, self.ret_offsets
         if core is not None:
             if start != 0:
                 self.fail("the subroutine theorem does not start at the inline block's entry")
             regs, depth, _, _ = self.arm_core_frame(core, insns)
             env, hyps = self.arm_conditions(vs, pre, 0, depth, True)
         elif start != 0:
-            regs, depth, exit_offset, saved = self.arm_core_frame(th, insns)
+            regs, depth, exit_offset, saved = self.arm_core_frame(th, insns, main=True)
+            exits = {exit_offset}
             env, hyps = self.arm_conditions(vs, pre, depth, depth, False)
             regs -= saved
         if core is not None and not {"stackpointer", "returnaddress"} <= env.keys():
             self.fail("the subroutine theorem does not bind both SP and X30")
+        if env["stack_size"] and "nostack" in self.wrapper.options:
+            self.fail("the wrapper is nostack but its theorem uses a stack frame")
         self.hyps = self.hypotheses(ant, hyps, env, pre[1])
         results, exit_pc = [], False
         for c in conjuncts(post[2]):
-            if (x := read_of(c, "PC", post[1])) is not None:
-                returns = x == env["returnaddress"] if core is not None else self.arm_pc_offset(x, env) == exit_offset
+            if pcs := self.arm_exit_pcs(c, post[1]):
+                returns = (all(pc == env["returnaddress"] for pc in pcs) if core is not None
+                           else all(self.arm_pc_offset(pc, env) in exits for pc in pcs))
                 if exit_pc or not returns:
-                    self.fail(f"`{show(c)}` is not a single exit at the stripped ret")
+                    self.fail(f"`{show(c)}` is not a single exit condition at the stripped ret")
                 exit_pc = True
+            elif value := self.arm_return_value(c, env, post[1]):
+                results.append(value)
             else:
                 results.append(self.to_lean(c, env, post[1], True))
         if not exit_pc:
             self.fail("the postcondition sets no exit at the stripped ret")
         self.check_frame(frame, env, None, None, regs)
-        self.results = results or ["True"]
+        # The block gets only pointers and integer lengths. It cannot change
+        # slice metadata held by the Rust wrapper.
+        lengths = [f"{self.post_arg(a)}.length = {a}.length" for a, (kind, _, count) in self.wrapper.args.items()
+                   if kind == "mut" and count is None]
+        self.hyps = [f"{a}.length = {n}" if whole else f"{n} ≤ {a}.length"
+                     for (a, n), whole in env["slice_bounds"].items()] + self.hyps
+        for left, factor, op, right in self.wrapper.assertions:
+            amount = f"{left}.length" if factor == 1 else f"{factor} * {left}.length"
+            primary = right, amount
+            reversed_eq = left, f"{right}.length"
+            if op == "==" and (env["slice_bounds"].get(primary) or env["slice_bounds"].get(reversed_eq)):
+                continue
+            if op == "<=" and primary in env["slice_bounds"]:
+                continue
+            # Rust slices have at most isize::MAX bytes, which bounds the
+            # checked multiplication by at most 16 in a 64-bit usize.
+            self.hyps.insert(0, f"{amount} {'=' if op == '==' else '≤'} {right}.length")
+        self.results = lengths + results or ["True"]
+        if self.wrapper.return_type == "u8":
+            predicates = " ∧ ".join(f"({result})" for result in results)
+            self.results = [f"∃ raw : Nat, {self.result}.val = raw % 256 ∧ {predicates}"]
 
-    def arm_core_frame(self, th, insns):
+    def arm_core_frame(self, th, insns, main=False):
         """The core covers the instructions between matched stack saves and restores."""
         vs, ant, pre, post, frame = ensures(th, "arm")
         # First locate the byte list and the two PC offsets. A second binding
@@ -888,10 +1219,11 @@ class Axiom:
         if len(exits) != 1:
             self.fail("the core theorem must name one exit")
         end = self.arm_pc_offset(exits[0], env)
-        if self.ret_offset != self.mc - 4 or not 0 < start < end < self.ret_offset or start != self.ret_offset - end:
+        ret_offset = end + start
+        if not self.ret_offsets or ret_offset != min(self.ret_offsets) or not 0 < start < end:
             self.fail("the core theorem leaves unequal prologue and epilogue instruction counts")
         depth, saved = 0, []
-        for p, e in zip(insns[:start // 4], reversed(insns[end // 4:-1]), strict=True):
+        for p, e in zip(insns[:start // 4], reversed(insns[end // 4:ret_offset // 4]), strict=True):
             save, restore = [int.from_bytes(i.data, "little") for i in (p, e)]
             # STP Xt,Xt2,[SP,#-16]! and LDP Xt,Xt2,[SP],#16 preserve all
             # caller-saved registers when both operands are callee-saved.
@@ -909,9 +1241,10 @@ class Axiom:
             else:
                 self.fail(f"the core theorem leaves instructions {save:#010x} and {restore:#010x} outside matching stack saves and restores")
         env, hyps = self.arm_conditions(vs, pre, depth, depth, False)
-        for c in [*hyps, *ant]:
+        for c in ([] if main else [*hyps, *ant]):
             for d in expand_all(c):
-                if not self.nonoverlapping(d, env, "the core theorem's ") and not self.arm_aligned(d, env):
+                if not (self.nonoverlapping(d, env, "the core theorem's ") or
+                        self.arm_aligned(d, env) or self.arm_adrp(d, env)):
                     self.fail(f"the core theorem's precondition `{show(d)}` may not hold of every run")
         regs, memory = self.frame(frame)
         if "SP" in regs:
@@ -928,9 +1261,10 @@ class Axiom:
 
     def hypotheses(self, ant, pre, env, state):
         lean = [f"rind.{self.arch}.LinuxBuild"] if self.linux else []
+        reach = self.arm_adrp if self.arch == "aarch64" else self.riprel
         for c in ant:
             for d in expand_all(c):
-                if not self.nonoverlapping(d, env, "") and not self.riprel(d, env) and not self.arm_aligned(d, env):
+                if not self.nonoverlapping(d, env, "") and not reach(d, env) and not self.arm_aligned(d, env):
                     lean.append(self.to_lean(d, env))
         return lean + [self.to_lean(c, env, state) for c in pre]
 
@@ -955,9 +1289,17 @@ class Axiom:
                 self.fail(f"the argument `{show(v)}` is not a variable")
             if self.arch == "aarch64" and (m := re.fullmatch(r"(\w+)\.len\(\)", self.wrapper.inputs.get(reg, ""))):
                 name = m[1]
-                if name not in self.wrapper.args or self.wrapper.args[name][2] is not None or v in env["lengths"]:
+                if (name not in self.wrapper.args or self.wrapper.args[name][0] == "value"
+                        or self.wrapper.args[name][2] is not None or v in env["lengths"]):
                     self.fail(f"`{show(v)}` does not bind one slice's length")
                 env["lengths"][v] = name
+                continue
+            expr = self.wrapper.inputs.get(reg)
+            if self.arch == "aarch64" and expr in self.wrapper.args and self.wrapper.args[expr][0] == "value":
+                if v in env["scalars"] or show_type(v[2]) != "(64)word":
+                    self.fail(f"`{show(v)}` does not bind one 64-bit scalar")
+                env["scalars"].add(v)
+                env["values"][v] = f"{expr}.val"
                 continue
             name = self.wrapper.argument(reg)
             if env["args"].setdefault(v, name) != name:
@@ -984,10 +1326,8 @@ class Axiom:
             elif (self.arch == "aarch64" and m and is_const(m[0], "memory")
                   and (b := app(m[1], "bignum", 1)) and (p := app(b[0], ",", 2))):
                 # common/bignum.ml defines bignum(p,k) = bytes(p,8*k).
-                n = numeral(p[1])
-                if n is None:
-                    self.fail(f"the bignum frame `{show(x)}` has no constant size")
-                mem.append(("A", b[0][1], ("N", 8 * n)))
+                times = ("C", "*", ("T", "fun", (("T", "num", ()), ("T", "fun", (("T", "num", ()), ("T", "num", ()))))))
+                mem.append(("A", b[0][1], ("A", ("A", times, ("N", 8)), p[1])))
             elif self.arch == "aarch64" and m and m[0][0] == "C" and re.fullmatch(r"Q\d+", m[0][1]) and is_const(m[1], "tophalf"):
                 regs.add(m[0][1])
             else:
@@ -1111,13 +1451,13 @@ class Axiom:
     def render(self):
         w = self.wrapper
         muts = [a for a in w.order if w.args[a][0] == "mut"]
-        if len(muts) != 1:
-            self.fail(f"{w.path} takes {len(muts)} `&mut` arguments, and the generator reads one result")
+        if (not muts and w.output is None) or (len(muts) + (w.output is not None) > 1 and self.arch != "aarch64"):
+            self.fail(f"{w.path} does not return exactly one value through a word or `&mut` argument")
         binders = []
         for a in w.order:
-            _, elem, n = w.args[a]
+            mode, elem, n = w.args[a]
             lean_elem = "U64" if elem == "u64" else "U8"
-            ty = f"Slice {lean_elem}" if n is None else f"Std.Array {lean_elem} {n}#usize"
+            ty = lean_elem if mode == "value" else f"Slice {lean_elem}" if n is None else f"Std.Array {lean_elem} {n}#usize"
             if binders and binders[-1][1] == ty:
                 binders[-1][0].append(a)
             else:
@@ -1128,6 +1468,8 @@ class Axiom:
         target = f"{self.arch}-unknown-linux-gnu"
         builds = f"{target}, which `admin/prove bytes` checks, so the axiom takes `LinuxBuild`" if self.linux else \
             f"{target}, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes"
+        if self.rind:
+            builds = f"{target}, checked by `admin/prove hol-light`, and Apple's, checked by `admin/apple-bytes`"
         lines = ["/-- " + ", ".join(cites) + f".\nIts bytes are those of {builds}. -/"]
         lines.append(f"axiom {self.name} " + " ".join(f"({' '.join(n)} : {ty})" for n, ty in binders) + " :")
         lines += [f"    {strip_parens(h)} →" for h in self.hyps]
@@ -1174,7 +1516,7 @@ def strip_parens(s):
 
 
 def line_of(file, name):
-    for i, line in enumerate(open(os.path.join(S2N, file)), 1):
+    for i, line in enumerate(open(file), 1):
         if re.match(r"let %s = " % re.escape(name), line):
             return i
     raise Untranslatable(f"{file} defines no theorem {name}")
@@ -1270,7 +1612,7 @@ def generate(stmts, m=None):
             f"public import Rind.{lean_dir}.Funs",
             *([f"public import Rind.{lean_dir}.LinuxBuild"] if any(a.linux for a in axioms) else []),
             "public import Rind.Spec",
-            *(f"public import Rind.{name}" for name in sorted({v["import"] for v in checks if "import" in v})),
+            *(f"public import Rind.{name}" for name in sorted({v["import"] for v in checks if "import" in v} - {"Spec"})),
             "@[expose] public section",
             "open Aeneas Aeneas.Std",
             "",
@@ -1319,7 +1661,7 @@ def program(dir):
     for it. Targets have separate HOL Light environments."""
     m = manifest()
     for arch, (_, s2n) in ARCH.items():
-        entries = [e for e in m["axiom"] if entry_arch(e) == arch]
+        entries = [e for e in m["axiom"] if entry_arch(e) == arch and not e.get("rind")]
         if not entries:
             continue
         lines = [f'needs "{s2n}/proofs/base.ml";;', 'loadt "hol-axioms.ml";;']
@@ -1327,6 +1669,7 @@ def program(dir):
             lines.append('loadt "hol-axioms-x86.ml";;')
         else:
             lines.append(f'rind_axiom_arch := "{arch}";;')
+        lines.append('let prove (tm, (_ : tactic)) = new_axiom tm;;')
         files = list(dict.fromkeys(e["file"] for e in entries))
         for f in files:
             lines.append(f'loadt "{f}";;')
@@ -1348,6 +1691,25 @@ def program(dir):
             f.write("\n".join(lines) + "\n")
 
 
+def rind_program(dir, arch):
+    """The statements to print immediately after proving each of rind's files."""
+    m = manifest()
+    entries = [e for e in m["axiom"] if entry_arch(e) == arch and e.get("rind")]
+    if not entries:
+        return
+    with open(os.path.join(dir, "init.ml"), "w") as f:
+        f.write(f'needs "{ARCH[arch][1]}/proofs/base.ml";;\n'
+                f'loadt "hol-axioms.ml";;\nrind_axiom_arch := "{arch}";;\n')
+    for entry in entries:
+        proof = entry["file"]
+        if not re.fullmatch(rf"{arch}/[A-Za-z0-9_]+\.ml", proof):
+            raise Untranslatable(f"{entry['name']}: invalid rind proof path {proof}")
+        with open(os.path.join(dir, os.path.basename(proof)), "a") as f:
+            for k in ("theorem", "core"):
+                if k in entry:
+                    f.write(f'rind_axiom_theorem "{entry[k]}" {entry[k]};;\n')
+
+
 def differences(files, old):
     """What differs between the generated `files` and the committed `old`."""
     out = []
@@ -1363,6 +1725,8 @@ def main():
     match sys.argv[1:]:
         case ["program", dir]:
             program(dir)
+        case ["rind-program", dir, arch]:
+            rind_program(dir, arch)
         case ["check", stmts, out]:
             try:
                 files = generate(statements(stmts))

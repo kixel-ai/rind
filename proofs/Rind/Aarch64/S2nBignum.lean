@@ -5,6 +5,9 @@ public import Rind.Spec
 public import Rind.Ed25519
 public import Rind.Keccak
 public import Rind.Nist
+public import Rind.P256Group
+public import Rind.P384Group
+public import Rind.P521Group
 public import Rind.S2nGcm
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
@@ -45,17 +48,20 @@ theorem curve25519_x25519_spec (res scalar point : Std.Array U64 4#usize) :
 /-- `CURVE25519_X25519BASE_BYTE_ALT_SUBROUTINE_CORRECT`, whose `tables`
 precondition holds because rind's copy of the constant table is s2n-bignum's,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/curve25519_x25519base_byte_alt.ml#L3876 -/
-axiom curve25519_x25519base_spec (res scalar : Std.Array U64 4#usize) :
+theorem curve25519_x25519base_spec (res scalar : Std.Array U64 4#usize) :
     low.aarch64.curve25519_x25519base.curve25519_x25519base res scalar ⦃ r =>
-      wordsNat r.val = rfcx25519 (wordsNat scalar.val) 9 ⦄
+      wordsNat r.val = rfcx25519 (wordsNat scalar.val) 9 ⦄ :=
+  curve25519_x25519base_spec_generated res scalar
 
 /-- `BIGNUM_EQ_CORRECT`, rind's own proof of the wrapper's `asm!` block, as
 rind's build emits it, which ends where the block does, and whose 1 or 0 the
 wrapper returns as `true` or `false`, in `proofs/hol-light/aarch64/bignum_eq.ml`
 at rind's commit. -/
 @[step]
-axiom bignum_eq_spec (x y : Slice U64) :
-    low.aarch64.bignum_eq.bignum_eq x y ⦃ b => b = decide (wordsNat x.val = wordsNat y.val) ⦄
+theorem bignum_eq_spec (x y : Slice U64) :
+    low.aarch64.bignum_eq.bignum_eq x y ⦃ b => b = decide (wordsNat x.val = wordsNat y.val) ⦄ :=
+  WP.spec_mono (bignum_eq_spec_generated x y) fun _ h => by
+    by_cases equal : wordsNat x.val = wordsNat y.val <;> simpa [equal] using h
 
 /-! ### Ed25519 -/
 
@@ -140,9 +146,11 @@ theorem bignum_neg_p521_spec (z x : Std.Array U64 9#usize) :
 /-- `BIGNUM_INV_P521_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_inv_p521.ml#L3530 -/
 @[step]
-axiom bignum_inv_p521_spec (z x : Std.Array U64 9#usize) :
+theorem bignum_inv_p521_spec (z x : Std.Array U64 9#usize) :
     low.aarch64.bignum_inv_p521.bignum_inv_p521 z x ⦃ r =>
-      wordsNat x.val < p521 → wordsNat r.val = nist.inv p521 (wordsNat x.val) ⦄
+      wordsNat x.val < p521 → wordsNat r.val = nist.inv p521 (wordsNat x.val) ⦄ :=
+  WP.spec_mono (bignum_inv_p521_spec_generated z x) fun _ h hx =>
+    h.trans (primeInverseMod_eq_inv p521_prime hx)
 
 /-- `BIGNUM_MUL_P521_ALT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_mul_p521_alt.ml#L659 -/
@@ -172,17 +180,20 @@ theorem bignum_mod_n521_spec (z x : Std.Array U64 9#usize) :
 /-- `P521_JADD_ALT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p521_jadd_alt.ml#L6643 -/
 @[step]
-axiom p521_jadd_spec (z x y : Std.Array U64 27#usize) :
+theorem p521_jadd_spec (z x y : Std.Array U64 27#usize) :
     low.aarch64.p521_jadd.p521_jadd z x y ⦃ r =>
       ∀ P Q, p521Represents P x.val → p521Represents Q y.val →
-      (P = Q → Q = none) → p521Represents (nist.add p521 P Q) r.val ⦄
+      (P = Q → Q = none) → p521Represents (nist.add p521 P Q) r.val ⦄ :=
+  WP.spec_mono (p521_jadd_spec_generated z x y) fun _ h P Q hp hq he =>
+    h P Q ⟨hp, hq, he⟩
 
 /-- `P521_JDOUBLE_ALT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p521_jdouble_alt.ml#L4616 -/
 @[step]
-axiom p521_jdouble_spec (z x : Std.Array U64 27#usize) :
+theorem p521_jdouble_spec (z x : Std.Array U64 27#usize) :
     low.aarch64.p521_jdouble.p521_jdouble z x ⦃ r =>
-      ∀ P, p521Represents P x.val → p521Represents (nist.add p521 P P) r.val ⦄
+      ∀ P, p521Represents P x.val → p521Represents (nist.add p521 P P) r.val ⦄ :=
+  p521_jdouble_spec_generated z x
 
 /-- `BIGNUM_NEG_P25519_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_neg_p25519.ml#L90 -/
@@ -195,9 +206,10 @@ theorem bignum_neg_p25519_spec (z x : Std.Array U64 4#usize) :
 /-- `BIGNUM_LT_SUBROUTINE_CORRECT`, for the slices' lengths as `m` and `n`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_lt.ml#L346 -/
 @[step]
-axiom bignum_cmp_lt_spec (x y : Slice U64) :
+theorem bignum_cmp_lt_spec (x y : Slice U64) :
     low.aarch64.bignum_cmp_lt.bignum_cmp_lt x y ⦃ r =>
-      r.val = if wordsNat x.val < wordsNat y.val then 1 else 0 ⦄
+      r.val = if wordsNat x.val < wordsNat y.val then 1 else 0 ⦄ :=
+  bignum_cmp_lt_spec_generated x y
 
 /-- `BIGNUM_MUL_P25519_ALT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_mul_p25519_alt.ml#L281 -/
@@ -298,11 +310,14 @@ theorem bignum_mod_n256_spec (z x : Std.Array U64 4#usize) :
 as what it is: the number below p that n times is 1 mod p,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_inv_p256.ml#L3120 -/
 @[step]
-axiom bignum_inv_p256_spec (z x : Std.Array U64 4#usize) :
+theorem bignum_inv_p256_spec (z x : Std.Array U64 4#usize) :
     low.aarch64.bignum_inv_p256.bignum_inv_p256 z x ⦃ r =>
       wordsNat r.val < p256 ∧
         (wordsNat x.val % p256 = 0 → wordsNat r.val = 0) ∧
-        (wordsNat x.val % p256 ≠ 0 → wordsNat x.val * wordsNat r.val % p256 = 1) ⦄
+        (wordsNat x.val % p256 ≠ 0 → wordsNat x.val * wordsNat r.val % p256 = 1) ⦄ :=
+  WP.spec_mono (bignum_inv_p256_spec_generated z x) fun _ h => by
+    rw [h]
+    exact primeInverseMod_spec p256_prime
 
 /-- `BIGNUM_NEG_P256_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_neg_p256.ml#L92 -/
@@ -315,17 +330,20 @@ theorem bignum_neg_p256_spec (z x : Std.Array U64 4#usize) :
 /-- `P256_MONTJADD_ALT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p256_montjadd_alt.ml#L2677 -/
 @[step]
-axiom p256_montjadd_spec (p3 p1 p2 : Std.Array U64 12#usize) :
+theorem p256_montjadd_spec (p3 p1 p2 : Std.Array U64 12#usize) :
     low.aarch64.p256_montjadd.p256_montjadd p3 p1 p2 ⦃ r =>
       ∀ P1 P2, p256Represents P1 (tripleNat p1.val) → p256Represents P2 (tripleNat p2.val) →
-        (P1 = P2 → P2 = none) → p256Represents (p256Add P1 P2) (tripleNat r.val) ⦄
+        (P1 = P2 → P2 = none) → p256Represents (p256Add P1 P2) (tripleNat r.val) ⦄ :=
+  WP.spec_mono (p256_montjadd_spec_generated p3 p1 p2) fun _ h P Q hp hq he =>
+    h P Q ⟨hp, hq, he⟩
 
 /-- `P256_MONTJDOUBLE_ALT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p256_montjdouble_alt.ml#L2349 -/
 @[step]
-axiom p256_montjdouble_spec (p3 p1 : Std.Array U64 12#usize) :
+theorem p256_montjdouble_spec (p3 p1 : Std.Array U64 12#usize) :
     low.aarch64.p256_montjdouble.p256_montjdouble p3 p1 ⦃ r =>
-      ∀ P, p256Represents P (tripleNat p1.val) → p256Represents (p256Add P P) (tripleNat r.val) ⦄
+      ∀ P, p256Represents P (tripleNat p1.val) → p256Represents (p256Add P P) (tripleNat r.val) ⦄ :=
+  p256_montjdouble_spec_generated p3 p1
 
 /-- `P256_MONTJMIXADD_ALT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p256_montjmixadd_alt.ml#L2108,
@@ -333,11 +351,15 @@ for unequal points, and rind's `P256_MONTJMIXADD_ALT_SAME_X_SUBROUTINE_CORRECT`,
 in `proofs/hol-light/aarch64/p256_montjmixadd.ml`, for equal or opposite ones,
 whose sum's z is zero. -/
 @[step]
-axiom p256_montjmixadd_spec (p3 p1 : Std.Array U64 12#usize) (p2 : Std.Array U64 8#usize) :
+theorem p256_montjmixadd_spec (p3 p1 : Std.Array U64 12#usize) (p2 : Std.Array U64 8#usize) :
     low.aarch64.p256_montjmixadd.p256_montjmixadd p3 p1 p2 ⦃ r =>
       ∀ P1 P2, p256Represents P1 (tripleNat p1.val) → p256Represents2 P2 (pairNat p2.val) →
         (P1 ≠ P2 → p256Represents (p256Add P1 P2) (tripleNat r.val)) ∧
-        (P1 = P2 ∨ P1 = p256Neg P2 → (tripleNat r.val).2.2 = 0) ⦄
+        (P1 = P2 ∨ P1 = p256Neg P2 → (tripleNat r.val).2.2 = 0) ⦄ :=
+  WP.spec_mono
+    (WP.spec_and (p256_montjmixadd_unequal_spec_generated p3 p1 p2)
+      (p256_montjmixadd_same_x_spec_generated p3 p1 p2)) fun _ h P Q hp hq =>
+    ⟨fun hne => h.1 P Q ⟨hp, hq, hne⟩, fun he => h.2 P Q ⟨hp, hq, he⟩⟩
 
 /-! ### P-384 -/
 
@@ -388,11 +410,14 @@ theorem bignum_montsqr_p384_spec (z x : Std.Array U64 6#usize) :
 as what it is: the number below p that n times is 1 mod p,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_inv_p384.ml#L3433 -/
 @[step]
-axiom bignum_inv_p384_spec (z x : Std.Array U64 6#usize) :
+theorem bignum_inv_p384_spec (z x : Std.Array U64 6#usize) :
     low.aarch64.bignum_inv_p384.bignum_inv_p384 z x ⦃ r =>
       wordsNat r.val < p384 ∧
         (wordsNat x.val % p384 = 0 → wordsNat r.val = 0) ∧
-        (wordsNat x.val % p384 ≠ 0 → wordsNat x.val * wordsNat r.val % p384 = 1) ⦄
+        (wordsNat x.val % p384 ≠ 0 → wordsNat x.val * wordsNat r.val % p384 = 1) ⦄ :=
+  WP.spec_mono (bignum_inv_p384_spec_generated z x) fun _ h => by
+    rw [h]
+    exact primeInverseMod_spec p384_prime
 
 /-- `P384_MONTJSCALARMUL_ALT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p384_montjscalarmul_alt.ml#L8917 -/
@@ -406,17 +431,20 @@ axiom p384_montjscalarmul_spec (res : Std.Array U64 18#usize) (scalar : Std.Arra
 /-- `P384_MONTJADD_ALT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p384_montjadd_alt.ml#L5225 -/
 @[step]
-axiom p384_montjadd_spec (p3 p1 p2 : Std.Array U64 18#usize) :
+theorem p384_montjadd_spec (p3 p1 p2 : Std.Array U64 18#usize) :
     low.aarch64.p384_montjadd.p384_montjadd p3 p1 p2 ⦃ r =>
       ∀ P1 P2, p384Represents P1 (tripleNat6 p1.val) → p384Represents P2 (tripleNat6 p2.val) →
-        (P1 = P2 → P2 = none) → p384Represents (p384Add P1 P2) (tripleNat6 r.val) ⦄
+        (P1 = P2 → P2 = none) → p384Represents (p384Add P1 P2) (tripleNat6 r.val) ⦄ :=
+  WP.spec_mono (p384_montjadd_spec_generated p3 p1 p2) fun _ h P Q hp hq he =>
+    h P Q ⟨hp, hq, he⟩
 
 /-- `P384_MONTJDOUBLE_ALT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p384_montjdouble_alt.ml#L3633 -/
 @[step]
-axiom p384_montjdouble_spec (p3 p1 : Std.Array U64 18#usize) :
+theorem p384_montjdouble_spec (p3 p1 : Std.Array U64 18#usize) :
     low.aarch64.p384_montjdouble.p384_montjdouble p3 p1 ⦃ r =>
-      ∀ P, p384Represents P (tripleNat6 p1.val) → p384Represents (p384Add P P) (tripleNat6 r.val) ⦄
+      ∀ P, p384Represents P (tripleNat6 p1.val) → p384Represents (p384Add P P) (tripleNat6 r.val) ⦄ :=
+  p384_montjdouble_spec_generated p3 p1
 
 /-- `P384_MONTJMIXADD_ALT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p384_montjmixadd_alt.ml#L3895,
@@ -424,11 +452,15 @@ for unequal points, and rind's `P384_MONTJMIXADD_ALT_SAME_X_SUBROUTINE_CORRECT`,
 in `proofs/hol-light/aarch64/p384_montjmixadd.ml`, for equal or opposite
 ones, whose sum's z is zero. -/
 @[step]
-axiom p384_montjmixadd_spec (p3 p1 : Std.Array U64 18#usize) (p2 : Std.Array U64 12#usize) :
+theorem p384_montjmixadd_spec (p3 p1 : Std.Array U64 18#usize) (p2 : Std.Array U64 12#usize) :
     low.aarch64.p384_montjmixadd.p384_montjmixadd p3 p1 p2 ⦃ r =>
       ∀ P1 P2, p384Represents P1 (tripleNat6 p1.val) → p384Represents2 P2 (pairNat6 p2.val) →
         (P1 ≠ P2 → p384Represents (p384Add P1 P2) (tripleNat6 r.val)) ∧
-        (P1 = P2 ∨ P1 = p384Neg P2 → (tripleNat6 r.val).2.2 = 0) ⦄
+        (P1 = P2 ∨ P1 = p384Neg P2 → (tripleNat6 r.val).2.2 = 0) ⦄ :=
+  WP.spec_mono
+    (WP.spec_and (p384_montjmixadd_unequal_spec_generated p3 p1 p2)
+      (p384_montjmixadd_same_x_spec_generated p3 p1 p2)) fun _ h P Q hp hq =>
+    ⟨fun hne => h.1 P Q ⟨hp, hq, hne⟩, fun he => h.2 P Q ⟨hp, hq, he⟩⟩
 
 /-- `BIGNUM_NEG_P384_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_neg_p384.ml#L99 -/
@@ -448,10 +480,11 @@ theorem bignum_mod_n384_spec (z x : Std.Array U64 6#usize) :
 /-- `BIGNUM_MUX_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_mux.ml#L104 -/
 @[step]
-axiom bignum_mux_spec (p : U64) (z x y : Slice U64) (hx : x.length = z.length)
+theorem bignum_mux_spec (p : U64) (z x y : Slice U64) (hx : x.length = z.length)
     (hy : y.length = z.length) :
     low.aarch64.bignum_mux.bignum_mux p z x y ⦃ r =>
-      r.length = z.length ∧ wordsNat r.val = if p.val ≠ 0 then wordsNat x.val else wordsNat y.val ⦄
+      r.length = z.length ∧ wordsNat r.val = if p.val ≠ 0 then wordsNat x.val else wordsNat y.val ⦄ := by
+  simpa only [Nat.zero_mod] using bignum_mux_spec_generated p z x y hx hy
 
 /-! ### Generic modular arithmetic
 
@@ -464,56 +497,82 @@ assumes the inputs have it, and its `&mut` result keeps it, as Rust's do.
 below `m` the theorem's callers establish,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_modadd.ml#L319 -/
 @[step]
-axiom bignum_modadd_spec (z x y m : Slice U64) (hx : x.length = z.length)
+theorem bignum_modadd_spec (z x y m : Slice U64) (hx : x.length = z.length)
     (hy : y.length = z.length) (hm : m.length = z.length)
     (ha : wordsNat x.val < wordsNat m.val) (hb : wordsNat y.val < wordsNat m.val) :
     low.aarch64.bignum_modadd.bignum_modadd z x y m ⦃ r =>
-      r.length = z.length ∧ wordsNat r.val = (wordsNat x.val + wordsNat y.val) % wordsNat m.val ⦄
+      r.length = z.length ∧ wordsNat r.val = (wordsNat x.val + wordsNat y.val) % wordsNat m.val ⦄ :=
+  bignum_modadd_spec_generated z x y m hy.symm hx.symm (hx.trans hm.symm) (hy.trans hm.symm) hm.symm ha hb
 
 /-- `BIGNUM_MONTMUL_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_montmul.ml#L844 -/
 @[step]
-axiom bignum_montmul_spec (z x y m : Slice U64) (hx : x.length = z.length)
+theorem bignum_montmul_spec (z x y m : Slice U64) (hx : x.length = z.length)
     (hy : y.length = z.length) (hm : m.length = z.length) :
     low.aarch64.bignum_montmul.bignum_montmul z x y m ⦃ r =>
       r.length = z.length ∧
         (wordsNat m.val % 2 = 1 → wordsNat x.val * wordsNat y.val ≤ 2 ^ (64 * z.length) * wordsNat m.val →
           ∀ i, 2 ^ (64 * z.length) * i % wordsNat m.val = 1 % wordsNat m.val →
-            wordsNat r.val = i * wordsNat x.val * wordsNat y.val % wordsNat m.val) ⦄
+            wordsNat r.val = i * wordsNat x.val * wordsNat y.val % wordsNat m.val) ⦄ := by
+  refine WP.spec_mono
+    (bignum_montmul_spec_generated z x y m hy.symm hx.symm (hx.trans hm.symm) (hy.trans hm.symm) hm.symm) ?_
+  intro r hr
+  refine ⟨hr.1, fun ho hs i hi => ?_⟩
+  rw [hm] at hr
+  have hc : Nat.Coprime (2 ^ (64 * z.length)) (wordsNat m.val) :=
+    Nat.Coprime.pow_left _ (Nat.coprime_two_left.mpr (Nat.odd_iff.mpr ho))
+  rw [hr.2 ⟨ho, hs⟩, holInverseMod_mul_mod (by omega) hc hi, Nat.mul_assoc]
 
 /-- `BIGNUM_DEMONT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_demont.ml#L672 -/
 @[step]
-axiom bignum_demont_spec (z x m : Slice U64) (hx : x.length = z.length)
+theorem bignum_demont_spec (z x m : Slice U64) (hx : x.length = z.length)
     (hm : m.length = z.length) :
     low.aarch64.bignum_demont.bignum_demont z x m ⦃ r =>
       r.length = z.length ∧
         (wordsNat m.val % 2 = 1 →
           ∀ i, 2 ^ (64 * z.length) * i % wordsNat m.val = 1 % wordsNat m.val →
-            wordsNat r.val = i * wordsNat x.val % wordsNat m.val) ⦄
+            wordsNat r.val = i * wordsNat x.val % wordsNat m.val) ⦄ := by
+  refine WP.spec_mono (bignum_demont_spec_generated z x m hx.symm (hx.trans hm.symm) hm.symm) ?_
+  intro r hr
+  refine ⟨hr.1, fun ho i hi => ?_⟩
+  rw [hm] at hr
+  have hc : Nat.Coprime (2 ^ (64 * z.length)) (wordsNat m.val) :=
+    Nat.Coprime.pow_left _ (Nat.coprime_two_left.mpr (Nat.odd_iff.mpr ho))
+  rw [hr.2 ho, holInverseMod_mul_mod (by omega) hc hi]
 
 /-- `BIGNUM_MODINV_SUBROUTINE_CORRECT`, with its temporary buffer `w` of at
 least 3k words,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_modinv.ml#L4890 -/
 @[step]
-axiom bignum_modinv_spec (z a b w : Slice U64) (ha : a.length = z.length)
+theorem bignum_modinv_spec (z a b w : Slice U64) (ha : a.length = z.length)
     (hb : b.length = z.length) (hw : 3 * z.length ≤ w.length)
     (hk : z.length < 2 ^ 57) :
     low.aarch64.bignum_modinv.bignum_modinv z a b w ⦃ r =>
       r.1.length = z.length ∧
         (Nat.Coprime (wordsNat a.val) (wordsNat b.val) → wordsNat b.val % 2 = 1 → wordsNat b.val ≠ 1 →
-          wordsNat r.1.val < wordsNat b.val ∧ wordsNat a.val * wordsNat r.1.val % wordsNat b.val = 1) ⦄
+          wordsNat r.1.val < wordsNat b.val ∧ wordsNat a.val * wordsNat r.1.val % wordsNat b.val = 1) ⦄ := by
+  have hab : a.length = b.length := ha.trans hb.symm
+  have hwt : 3 * b.length ≤ w.length := hb ▸ hw
+  have hkb : b.length < 2 ^ 57 := hb ▸ hk
+  refine WP.spec_mono (bignum_modinv_spec_generated z a b w hw ha.symm hab hwt hb.symm hkb) ?_
+  intro _ h
+  refine ⟨h.1, fun hc ho hn => ?_⟩
+  obtain ⟨hr, hmod⟩ := h.2.2 ⟨hc, ho, hn⟩
+  change _ % _ = 1 % _ at hmod
+  exact ⟨hr, hmod.trans (Nat.mod_eq_of_lt (by omega))⟩
 
 /-- `BIGNUM_MODSUB_SUBROUTINE_CORRECT`, whose `rem` is Euclidean, as Lean's
 `Int` `%` is,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_modsub.ml#L261 -/
 @[step]
-axiom bignum_modsub_spec (z x y m : Slice U64) (hx : x.length = z.length)
+theorem bignum_modsub_spec (z x y m : Slice U64) (hx : x.length = z.length)
     (hy : y.length = z.length) (hm : m.length = z.length)
     (ha : wordsNat x.val < wordsNat m.val) (hb : wordsNat y.val < wordsNat m.val) :
     low.aarch64.bignum_modsub.bignum_modsub z x y m ⦃ r =>
       r.length = z.length ∧
-        (wordsNat r.val : Int) = ((wordsNat x.val : Int) - wordsNat y.val) % wordsNat m.val ⦄
+        (wordsNat r.val : Int) = ((wordsNat x.val : Int) - wordsNat y.val) % wordsNat m.val ⦄ :=
+  bignum_modsub_spec_generated z x y m hx hy hm ha hb
 
 /-- `P256_SCALARMUL_ALT_SUBROUTINE_CORRECT`, whose stack frame is 1248 bytes,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p256_scalarmul_alt.ml#L7459 -/
@@ -781,9 +840,11 @@ theorem new_public_spec (h : Runs) : low.entry.Entry.new_public ⦃ _ => True �
 /-- `P521_JMIXADD_ALT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p521_jmixadd_alt.ml#L4838 -/
 @[step]
-axiom p521_jmixadd_spec (z : Std.Array U64 27#usize) (x : Std.Array U64 27#usize) (y : Std.Array U64 18#usize) :
+theorem p521_jmixadd_spec (z : Std.Array U64 27#usize) (x : Std.Array U64 27#usize) (y : Std.Array U64 18#usize) :
     low.aarch64.p521_jmixadd.p521_jmixadd z x y ⦃ r =>
       ∀ P Q, p521Represents P x.val → p521Affine Q y.val → P ≠ Q →
-        p521Represents (nist.add p521 P Q) r.val ⦄
+        p521Represents (nist.add p521 P Q) r.val ⦄ :=
+  WP.spec_mono (p521_jmixadd_spec_generated z x y) fun _ h P Q hp hq hne =>
+    h P Q ⟨hp, hq, hne⟩
 
 end rind.aarch64

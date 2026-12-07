@@ -699,31 +699,65 @@ while IFS= read -r line || [[ -n $line ]]; do
     fi
 done <proofs/hol-light/objects.txt
 hol_light() {
-    local dir=$out/hol-light arches arch file proof
+    local dir=${1:-$out/hol-light} statements_only=${1:-} arches arch file proof key dest
+    local active=()
     hold hol-light
     hold scratch
     rm -rf "$dir"
+    mkdir -p "$dir/generated"
+    cp admin/hol-axioms.ml "$dir/generated/"
     arches=${hol_light_arch:-$(printf '%s\n' "${hol_light_proofs[@]}" | cut -d' ' -f1 | sort -u)}
     for arch in $arches; do
+        mkdir -p "$dir/$arch-statements"
+        admin/hol-axioms rind-program "$dir/$arch-statements" "$arch"
+        if [[ -n $statements_only && ! -f $dir/$arch-statements/init.ml ]]; then
+            continue
+        fi
+        active+=("$arch")
         hol_light_objects "$arch" "$dir/$arch"
         echo 'let prove_start = Unix.time ();;' >"$dir/$arch.ml"
+        if [[ -f $dir/$arch-statements/init.ml ]]; then
+            cat "$dir/$arch-statements/init.ml" >>"$dir/$arch.ml"
+        fi
     done
     release scratch
     for proof in "${hol_light_proofs[@]}"; do
         read -r arch file _ <<<"$proof"
         [[ -f $dir/$arch.ml ]] || continue
+        if [[ -n $statements_only && ! -f $dir/$arch-statements/${file%.*}.ml ]]; then
+            continue
+        fi
         # Each proof's time, so the log shows where a job's limit goes.
         printf 'let proof_start = Unix.time ();;\nloadt "%s";;\nPrintf.printf "%s: %%.0f s\\n%%!" (Unix.time () -. proof_start);;\n' \
             "$arch/${file%.*}.ml" "$arch/${file%.*}" >>"$dir/$arch.ml"
+        if [[ -f $dir/$arch-statements/${file%.*}.ml ]]; then
+            cat "$dir/$arch-statements/${file%.*}.ml" >>"$dir/$arch.ml"
+        fi
     done
-    for arch in $arches; do
+    for arch in "${active[@]}"; do
         printf 'check_axioms ();; Printf.printf "%s: %%.0f s\\n" (Unix.time () -. prove_start);;\n' "$arch" >>"$dir/$arch.ml"
         hol_light_inline "$dir" "$arch"
-        result_key "hol-light-$arch" "$dir/$arch-inlined.ml" "$dir/$arch"
+        key=hol-light-$arch${statements_only:+-statements}
+        result_key "$key" "$dir/$arch-inlined.ml" "$dir/$arch"
         [[ -z $key_only ]] || continue
-        hol_light_compile "$dir" "$arch"
-        (cd "$dir" && "./$arch.native")
+        dest=$dir/$arch-statements/output
+        if [[ -n $statements_only ]]; then
+            cached "$(<"$out/keys/$key")" "$dest" hol_light_run "$dir" "$arch" "$dest" || return
+        else
+            mkdir -p "$dest"
+            hol_light_run "$dir" "$arch" "$dest"
+        fi
     done
+    release hol-light
+}
+
+hol_light_run() {
+    local dir=$1 arch=$2 dest=$3
+    hol_light_compile "$dir" "$arch" || return
+    (cd "$dir" && "./$arch.native") || return
+    if [[ -f $dir/$arch-statements/init.ml ]]; then
+        mv "$dir/statements.json" "$dest/statements.json" || return
+    fi
 }
 
 # Writes to `dir` the object code each of `arch`'s proofs reads, the bytes
@@ -780,7 +814,7 @@ hol_light_inline() {
 hol_light_compile() {
     local dir=$1 name=$2
     OCAMLRUNPARAM=l=2000000000 ocamlopt.byte -pp "$("$HOLLIGHT_DIR/hol.sh" -pp)" \
-        -I "$HOLLIGHT_DIR" -I +unix -c hol_lib.cmxa "$dir/$name-inlined.ml" -o "$dir/$name.cmx" -w -a
+        -I "$HOLLIGHT_DIR" -I +unix -c hol_lib.cmxa "$dir/$name-inlined.ml" -o "$dir/$name.cmx" -w -a || return
     ocamlfind ocamlopt -package zarith,unix -linkpkg hol_lib.cmxa -I "$HOLLIGHT_DIR" \
         "$dir/$name.cmx" -o "$dir/$name.native"
 }
@@ -1565,7 +1599,7 @@ routine_layout() {
 # shell, which holds HOL Light and the assembler; the comparison runs on a
 # cache hit too, so an edit to a generated file alone still fails.
 hol_axioms() {
-    local dir=$out/hol-axioms root=$PWD system key source name
+    local dir=$out/hol-axioms root=$PWD system key source name stmt
     # The generator cites upstream's proof files, so the fork may change only
     # those its RIND.md lists, which the generator refuses to cite.
     fork_unchanged thirdparty/s2n-bignum s2n-bignum || return
@@ -1573,6 +1607,11 @@ hol_axioms() {
     mkdir -p "$dir/generated"
     cp admin/hol-axioms{,-x86}.ml "$dir/generated/"
     admin/hol-axioms program "$dir"
+    hol_light "$dir/rind"
+    : >"$dir/all-statements.json"
+    for stmt in "$dir"/rind/*-statements/output/statements.json; do
+        [[ ! -f $stmt ]] || cat "$stmt" >>"$dir/all-statements.json"
+    done
     system=$(nix eval --impure --raw --expr builtins.currentSystem)
     for source in "$dir"/axioms*.ml; do
         name=${source##*/}
@@ -1666,9 +1705,11 @@ bytes() {
         relocation_data "${found%% *}" "$dir/$arch/$name.bin.relocs" "$dir/$arch/$name.bin.data" "$arch"
     done <"$dir/routines"
     admin/prove-bytes check "$dir"
-    hol_axioms
     admin/apple-bytes check
     release scratch
+    hold hol-axioms
+    hol_axioms
+    release hol-axioms
 }
 # Before the first check, so a missing token fails a run at once, but only
 # for the checks that translate, and `bytes`, whose generated axioms' HOL
@@ -3180,10 +3221,21 @@ sed 's/P-256/P-384/g; s/P256/P384/g; s/p256/p384/g; s/257/385/g; s/ 256 / 384 /
 for file in Dispatch QuicDispatch P256Dispatch P256Agree P384Dispatch X25519Bytes X25519 P384 P384Table P384Keygen DigestAlgorithm \
     DigestDispatch Sha512Context Sha512 ChaCha20 SignatureBuffer Ed25519 HalfSize \
     Blockwise Sha Hmac HkdfExpand Xmd Kdf/TypesExternal Kdf/FunsExternal \
-    CtEqual HmacApi DigestApi Hkdf Pbkdf2 Sha3 AesCipher HkdfAes AesModesApi AesKw P256 EcdsaDispatch Naf P256Ecdsa P256Signature \
+    HmacApi DigestApi Hkdf Pbkdf2 Sha3 AesCipher HkdfAes AesModesApi AesKw P256 EcdsaDispatch Naf P256Ecdsa P256Signature \
     P256Sum P384Ecdsa P384Signature P384Sum KeyLoad MlKemCoding MlKemCbd MlKemTail AeadDispatch AeadVec ChaCha20Poly1305Api XWingModel XWing KemModel HashToCurve NistBytes NistHash NistScalars NistSuites NistKeys NistPoints Field25519 Ristretto255 RistrettoHash RistrettoRadix RistrettoMul Vrf OprfGroup OprfP384 OprfP256 VrfP256 FrostGroup FrostApi FrostP256; do
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
+# AArch64 derives the assembly contracts from its own theorems and shares
+# the proof of `ct_equal` that applies them.
+{
+    printf '%s\n' 'module' 'public import Rind.Aarch64.CtEqualBindings' \
+        '@[expose] public section' 'open Aeneas Aeneas.Std Result' '' 'namespace rind.aarch64' ''
+    sed -n '/^theorem ct_equal_diff/,$p' proofs/Rind/X86_64/CtEqual.lean | sed 's/x86_64/aarch64/g'
+} >proofs/Rind/Aarch64/CtEqual.lean
+if ! grep -q '^theorem ct_equal_spec ' proofs/Rind/Aarch64/CtEqual.lean; then
+    echo "admin/prove: x86_64's shared ct_equal proof was not found" >&2
+    exit 1
+fi
 # aarch64 calls the s2n-bignum multiplier directly.
 sed -i '/-- BEGIN mux/,/-- END mux/d' proofs/Rind/Aarch64/RistrettoMul.lean
 # The aarch64 field routines have no x86_64 ADX dispatch.
