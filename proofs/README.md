@@ -607,6 +607,22 @@ those inputs, in any worktree, restores in under a second.
   `aead::Key` theorems. Disjoint live ranges for the AAD, in-place buffer,
   and Poly1305 state give the cumulative MAC length bound HACL\*'s 32-bit
   length counter needs.
+- `armv7/bn_mul_mont_nohw.ml` and `armv7/bn_mul8x_mont_neon.ml`, over the
+  radix and reduction lemmas of `armv7/montgomery.ml`:
+  `BN_MUL_MONT_NOHW_SUBROUTINE_CORRECT` and
+  `BN_MUL8X_MONT_NEON_SUBROUTINE_CORRECT`, rind's proofs that aws-lc's
+  Montgomery multiplication routines in `low::arm::mont`, from entry to
+  return for an A32 or T32 caller with `k` 32-bit words, write
+  `x * y / 2^(32k) mod m` to the output when `x * y <= 2^(32k) * m`, given
+  `-m^-1 mod 2^32`. The integer theorem covers `k >= 2`, with a frame of
+  `4k + 52` bytes below SP and the two stack arguments above it, and
+  `BN_MUL_MONT_NOHW_SUBROUTINE_SAFE` proves its trace depends only on the
+  pointers, `k`, SP, and the code and return addresses. The NEON theorem
+  covers `k` a multiple of eight below 8192, the most for which each
+  column's two 64-bit lanes, worth `L + 2^16 H`, stay below `2^63`; it may
+  write the `16k + 288` bytes below SP and reads the stack arguments above
+  them. The NEON trace and the Lean restatements through `mont_mul`'s
+  dispatch remain to prove.
 
 The fork adds what these proofs need to s2n-bignum: specs from s2n-bignum
 pull requests not yet merged, rind's own RFC 8439 spec of ChaCha20,

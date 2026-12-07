@@ -5,10 +5,15 @@
 //! has it and the width is a multiple of eight 32-bit words, and integer
 //! code otherwise.
 //!
-//! The assembly is aws-lc's, imported by `admin/import-aws-lc`. It is not
-//! formally verified: its correctness rests on its use and testing in
-//! OpenSSL, BoringSSL, and aws-lc, and on rind's tests of it against the
-//! portable Montgomery reduction.
+//! The assembly is aws-lc's, imported by `admin/import-aws-lc`.
+//! `proofs/hol-light/armv7/bn_mul_mont_nohw.ml` and `bn_mul8x_mont_neon.ml`
+//! prove, on s2n-bignum's AArch32 model, that for `k` 32-bit words and
+//! `x * y <= 2^(32k) * m` both routines leave `x * y / 2^(32k) mod m`: the
+//! integer one for `k >= 2`, and the NEON one for `k` a multiple of eight
+//! below 8192. For the integer routine, branches and memory accesses from
+//! entry to return depend only on the public addresses and width; for NEON
+//! that is not yet proven, nor is this dispatch, which rind's tests check
+//! against the portable Montgomery reduction.
 //!
 //! The routines take 32-bit words. A little-endian slice of 64-bit words is
 //! the same bytes as twice as many 32-bit words, and the low half of
