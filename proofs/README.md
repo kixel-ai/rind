@@ -2201,10 +2201,10 @@ group of P-256's points and edwards25519's subgroup of order L, so each
 suite's `SigningPackage::new`, `SigningNonces::sign`,
 `SigningPackage::verify_share`, `SigningPackage::aggregate`,
 `PublicKey::new`, `VssCommitment::new`, `SigningShare::from_scalar`, and
-`PublicKey::verify` are proven, `aggregate` over shares that signing returns
-and `SigningPackage::new` over commitments in `ComRep`'s form, which
-`commit_with` returns beside the nonces, since `SignatureShare::new` and
-`Commitments::new`, which decode a peer's, are not yet, with the dealer and nonce commitment
+`PublicKey::verify` are proven, as are `Commitments::new` and
+`SignatureShare::new`, which decode a peer's commitments and signature share
+into the `ComRep` and `SigShareRep` forms that `SigningPackage::new`,
+`verify_share`, and `aggregate` take, and the dealer and nonce commitment
 (`deal_with`, `commit_with`) that `deal` and `SigningNonces::commit` run on
 the randomness they draw. Ed25519-SHA512's `PublicKey::verify` is RFC 8032's
 verification, by which section 6.1 has this suite's signatures verified, on
