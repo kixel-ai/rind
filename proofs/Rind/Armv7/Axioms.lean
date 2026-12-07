@@ -112,7 +112,7 @@ axioms are below. A change here is a change to the trust base.
  Classical.choice,
  Quot.sound,
  dalek_mul_clamped_spec,
- ladder_neon_spec] -/
+ ladder_neon_spec_generated] -/
 #guard_msgs in
 #print axioms x25519_agree
 
@@ -224,21 +224,21 @@ elab "#bv_axioms " id:ident extra:ident* : command => do
 #bv_axioms aes_gcm_new_spec aes_hw_key_new_spec aes_hw_encrypt_block_spec aes_hw_ctr32_spec ghashv8_table_new_spec
   ghashv8_table_ghash_spec
 #bv_axioms aes_gcm_encrypt_spec
-#bv_axioms aes_gcm_decrypt_spec ct_compare_16_spec ct_compare_bytes_spec
+#bv_axioms aes_gcm_decrypt_spec ct_compare_16_spec_generated ct_compare_bytes_spec
 #bv_axioms aes_gcm_encrypt_any_spec
-#bv_axioms aes_gcm_decrypt_any_spec ct_compare_16_spec ct_compare_bytes_spec
+#bv_axioms aes_gcm_decrypt_any_spec ct_compare_16_spec_generated ct_compare_bytes_spec
 #bv_axioms aes_gcm_new aes_hw_key_new_spec aes_hw_encrypt_block_spec aes_hw_ctr32_spec ghashv8_table_new_spec
   ghashv8_table_ghash_spec
 #bv_axioms aes_gcm_seal
 #bv_axioms aes_gcm_seal_append_tag
-#bv_axioms aes_gcm_open_separate_tag ct_compare_16_spec ct_compare_bytes_spec
-#bv_axioms aes_gcm_open ct_compare_16_spec ct_compare_bytes_spec
+#bv_axioms aes_gcm_open_separate_tag ct_compare_16_spec_generated ct_compare_bytes_spec
+#bv_axioms aes_gcm_open ct_compare_16_spec_generated ct_compare_bytes_spec
 #bv_axioms gcm_key_new aes_hw_key_new_spec aes_hw_encrypt_block_spec aes_hw_ctr32_spec ghashv8_table_new_spec
   ghashv8_table_ghash_spec
 #bv_axioms gcm_key_seal
 #bv_axioms gcm_key_seal_append_tag
-#bv_axioms gcm_key_open_separate_tag ct_compare_16_spec ct_compare_bytes_spec
-#bv_axioms gcm_key_open ct_compare_16_spec ct_compare_bytes_spec
+#bv_axioms gcm_key_open_separate_tag ct_compare_16_spec_generated ct_compare_bytes_spec
+#bv_axioms gcm_key_open ct_compare_16_spec_generated ct_compare_bytes_spec
 
 /-!
 NEON GHASH's theorems also rest on `Rind.Armv7.GhashNeon`'s restatements of
@@ -286,9 +286,9 @@ the constant-time compares'. -/
 #bv_axioms chacha20poly1305.chacha20_poly1305_seal_append_tag chacha.nohw_spec chacha.neon_spec poly1305.square_spec
   poly1305.addmulmod_spec poly1305.neon2_blocks_spec
 #bv_axioms chacha20poly1305.chacha20_poly1305_open_separate_tag chacha.nohw_spec chacha.neon_spec poly1305.square_spec
-  poly1305.addmulmod_spec poly1305.neon2_blocks_spec ct_compare_16_spec ct_compare_bytes_spec
+  poly1305.addmulmod_spec poly1305.neon2_blocks_spec ct_compare_16_spec_generated ct_compare_bytes_spec
 #bv_axioms chacha20poly1305.chacha20_poly1305_open chacha.nohw_spec chacha.neon_spec poly1305.square_spec poly1305.addmulmod_spec
-  poly1305.neon2_blocks_spec ct_compare_16_spec ct_compare_bytes_spec
+  poly1305.neon2_blocks_spec ct_compare_16_spec_generated ct_compare_bytes_spec
 
 /-! `cipher::ChaCha20` rests on the two ChaCha20 contracts alone, and
 XChaCha20-Poly1305's theorems on what ChaCha20-Poly1305's do: HChaCha20 is
@@ -301,4 +301,4 @@ HACL*'s Rust, proven with no axiom. -/
 #bv_axioms chacha20poly1305.randomized_nonce_key_seal_append_tag_vec chacha.nohw_spec chacha.neon_spec
   poly1305.square_spec poly1305.addmulmod_spec poly1305.neon2_blocks_spec
 #bv_axioms chacha20poly1305.randomized_nonce_key_open chacha.nohw_spec chacha.neon_spec poly1305.square_spec
-  poly1305.addmulmod_spec poly1305.neon2_blocks_spec ct_compare_16_spec ct_compare_bytes_spec
+  poly1305.addmulmod_spec poly1305.neon2_blocks_spec ct_compare_16_spec_generated ct_compare_bytes_spec

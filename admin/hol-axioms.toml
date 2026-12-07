@@ -61,6 +61,37 @@ file = "x86/proofs/bignum_montmul_p256.ml"
 theorem = "BIGNUM_MONTMUL_P256_SUBROUTINE_CORRECT"
 core = "BIGNUM_MONTMUL_P256_CORRECT"
 
+# Rind's own proofs are exported by the real HOL Light run. The binding
+# identifies the supported Rust wrapper shape and the proven routine.
+[[rind]]
+arch = "armv7"
+name = "ct_compare_16_spec_generated"
+wrapper = "rind::low::arm::cpu::ct_compare_16"
+binding = "compare_array"
+routine = "ct_compare_16"
+file = "ct_compare_16.ml"
+theorem = "CT_COMPARE_16_CORRECT"
+
+[[rind]]
+arch = "armv7"
+name = "ct_compare_bytes_spec_generated"
+wrapper = "rind::low::arm::cpu::ct_compare_bytes"
+binding = "compare_prefix"
+routine = "ct_compare_bytes"
+stack = 8 # push of R4 and LR
+file = "ct_compare_bytes.ml"
+theorem = "CT_COMPARE_BYTES_CORRECT"
+
+[[rind]]
+arch = "armv7"
+name = "ladder_neon_spec_generated"
+wrapper = "rind::low::arm::curve25519::ladder_neon"
+binding = "neon_array_out"
+routine = "x25519_NEON"
+stack = 832 # D8-D15, 736 bytes of scratch rounded down to 32, and saved SP
+file = "x25519_neon.ml"
+theorem = "X25519_NEON_SUBROUTINE_CORRECT"
+
 # Logic.
 
 [[vocab]]
@@ -104,6 +135,12 @@ hol = "="
 type = "num->num->bool"
 lean = "({0} = {1})"
 why = "equality of numbers"
+
+[[vocab]]
+hol = "="
+type = "bool->bool->bool"
+lean = "({0} ↔ {1})"
+why = "logical equivalence"
 
 # Natural-number arithmetic. HOL Light's `num` is Lean's `Nat`, and both
 # truncate subtraction at zero and take `m DIV 0 = 0` and `m MOD 0 = m`

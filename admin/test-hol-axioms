@@ -3,6 +3,7 @@
 say more than its theorem.
 
 Usage: admin/test-hol-axioms <statements.json>
+       admin/test-hol-axioms armv7 <statements.json> <objects>
 
 `admin/prove bytes` runs it on the statements `admin/hol-axioms` translates,
 each case a copy of them, of the manifest, or of the Rust binding with one
@@ -25,6 +26,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 loader = importlib.machinery.SourceFileLoader("hol_axioms", os.path.join(ROOT, "admin", "hol-axioms"))
 spec = importlib.util.spec_from_loader("hol_axioms", loader)
 ha = importlib.util.module_from_spec(spec)
+sys.modules[spec.name] = ha
 loader.exec_module(ha)
 
 
@@ -245,7 +247,40 @@ CASES = [
 ]
 
 
+def check_armv7(path, objects):
+    stmts = ha.statements(path)
+    cases = [
+        ("CT_COMPARE_BYTES_CORRECT",
+         lambda t: bool((a := ha.app(t, "<", 2)) and a[1] == ("N", 256)),
+         256, 257,
+         "must bound the full return word"),
+        ("X25519_NEON_SUBROUTINE_CORRECT",
+         lambda t: ha.app(t, "word_sub", 2) is not None,
+         832, 836,
+         "stack access exceeds the callee's frame"),
+    ]
+    for theorem, predicate, bound, expanded, message in cases:
+        key = ("theorem", theorem)
+        old = find(stmts[key], predicate)
+        if old is None:
+            sys.exit(f"admin/test-hol-axioms: no mutation site in {theorem}")
+        new = replace(old, ("N", bound), ("N", expanded))
+        mutated = stmts.copy()
+        mutated[key] = replace(stmts[key], old, new)
+        try:
+            ha.rind_generate("armv7", mutated, objects)
+        except ha.Untranslatable as exc:
+            if message in str(exc):
+                continue
+            sys.exit(f"admin/test-hol-axioms: {theorem}: expected {message}, got {exc}")
+        sys.exit(f"admin/test-hol-axioms: {theorem}: accepted a change that should fail")
+    print("admin/test-hol-axioms: ARMv7 rejects a missing return bound and excessive stack use")
+
+
 def main():
+    if len(sys.argv) == 4 and sys.argv[1] == "armv7":
+        check_armv7(*sys.argv[2:])
+        return
     if len(sys.argv) != 2:
         sys.exit(__doc__.split("\n\n")[1])
     stmts = ha.statements(sys.argv[1])

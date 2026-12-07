@@ -28,8 +28,8 @@
 # row says `os = "linux"`, which `admin/apple-bytes` describes, and that the
 # axioms `admin/hol-axioms` generates from HOL Light theorems' statements are
 # the committed ones, as `hol_axioms` below describes. `hol-light <arch>`
-# checks only that target's HOL Light proofs, so CI runs each target in its
-# own job.
+# checks only that target's HOL Light proofs and their generated axioms, so
+# CI runs each target in its own job.
 # `cosim`, which no other run includes
 # since it needs an x86_64 CPU with AVX2, checks the AArch32 model against
 # qemu-arm and the instructions rind adds to s2n-bignum's x86 model against
@@ -707,6 +707,7 @@ hol_light() {
     for arch in $arches; do
         hol_light_objects "$arch" "$dir/$arch"
         echo 'let prove_start = Unix.time ();;' >"$dir/$arch.ml"
+        admin/hol-axioms rind-program "$arch" "$dir"
     done
     release scratch
     for proof in "${hol_light_proofs[@]}"; do
@@ -715,14 +716,28 @@ hol_light() {
         # Each proof's time, so the log shows where a job's limit goes.
         printf 'let proof_start = Unix.time ();;\nloadt "%s";;\nPrintf.printf "%s: %%.0f s\\n%%!" (Unix.time () -. proof_start);;\n' \
             "$arch/${file%.*}.ml" "$arch/${file%.*}" >>"$dir/$arch.ml"
+        local export_file=$dir/generated/$arch/${file%.*}.ml
+        if [[ -f $export_file ]]; then
+            cat "$export_file" >>"$dir/$arch.ml"
+        fi
     done
     for arch in $arches; do
         printf 'check_axioms ();; Printf.printf "%s: %%.0f s\\n" (Unix.time () -. prove_start);;\n' "$arch" >>"$dir/$arch.ml"
         hol_light_inline "$dir" "$arch"
-        result_key "hol-light-$arch" "$dir/$arch-inlined.ml" "$dir/$arch"
+        local inputs
+        local -a axiom_inputs=()
+        if [[ -d $dir/generated/$arch ]]; then
+            inputs=$(admin/hol-axioms rind-inputs "$arch")
+            mapfile -t axiom_inputs <<<"$inputs"
+        fi
+        result_key "hol-light-$arch" "$dir/$arch-inlined.ml" "$dir/$arch" "${axiom_inputs[@]}"
         [[ -z $key_only ]] || continue
         hol_light_compile "$dir" "$arch"
         (cd "$dir" && "./$arch.native")
+        if [[ -d $dir/generated/$arch ]]; then
+            admin/hol-axioms rind-check "$arch" "$dir/$arch-statements.json" "$dir/$arch" "$dir/lean"
+            admin/test-hol-axioms "$arch" "$dir/$arch-statements.json" "$dir/$arch"
+        fi
     done
 }
 
@@ -1571,7 +1586,7 @@ hol_axioms() {
     fork_unchanged thirdparty/s2n-bignum s2n-bignum || return
     rm -rf "$dir"
     mkdir -p "$dir/generated"
-    cp admin/hol-axioms.ml "$dir/generated/"
+    cp admin/hol-axioms.ml admin/hol-axioms-print.ml "$dir/generated/"
     admin/hol-axioms program "$dir"
     (cd "$dir" && HOLLIGHT_LOAD_PATH="$root/$dir/generated:$root/thirdparty/s2n-bignum" \
         ocaml "$HOLLIGHT_DIR/inline_load.ml" axioms.ml axioms-inlined.ml >&2)
@@ -3297,14 +3312,14 @@ for file in RsaPublic RsaBytes RsaIfma RsaVerify RsaPss RsaKey SignatureBuffer R
         -e 's/ (hifma : IfmaCheckReturns)//; s/ hifma / /' -e 's/X86_64/Portable/g; s/x86_64/portable/g' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Portable/$file.lean"
 done
-# armv7's header-protection, agreement, AEAD, and compares' models and its
+# armv7's header-protection, agreement, and AEAD models and its
 # ChaCha20, X25519, AEAD, and SHA-512 context proofs are x86_64's with the
 # target renamed. X25519's are over `Rind.Armv7.Curve25519`'s dispatch where
 # x86_64's are over s2n-bignum's: the CPU check that picks the routine is
-# NEON's. armv7's compares live in `low::arm::cpu`. SHA-512's context is over
+# NEON's. SHA-512's context is over
 # `Rind/Armv7/Sha512Entry.lean`'s block-function contract, as the portable
 # backend's is.
-for file in QuicDispatch Dispatch P256Dispatch P384Dispatch ChaCha20 CtEqual X25519Bytes X25519 Blockwise DigestAlgorithm \
+for file in QuicDispatch Dispatch P256Dispatch P384Dispatch ChaCha20 X25519Bytes X25519 Blockwise DigestAlgorithm \
     Sha512Context AeadDispatch AeadVec AesGcmApi GcmKey; do
     sed 's/X86_64/Armv7/g; s/x86_64/armv7/g; s/low\.armv7\.cpu/low.arm.cpu/g; s/Rind\.Armv7\.S2nBignum/Rind.Armv7.Curve25519/; s/low\.armv7\.curve25519_ifma\.Curve25519Ifma/low.arm.cpu.HaveNeon/g; s/CurveIfmaLadder/NeonCheck/g; s/CurveIfma/NeonCheck/g; s/Rind\.Armv7\.AwsLc/Rind.Armv7.Sha512Entry/' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Armv7/$file.lean"
