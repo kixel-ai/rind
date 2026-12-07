@@ -1392,8 +1392,9 @@ measured, so such CPUs keep rind's copies of aws-lc's. OpenSSL's separate AVX-51
 took 0.95 of VG's time at 16 KB on Zen 5 but 1.06 on Granite Rapids, and
 twice it at 32 B, so rind does not take them. aws-lc's x86_64 routine reads
 its pick of half from `OPENSSL_ia32cap_P`; rind picks its copy of each half
-once per process, like its other paths. Without SSE4.1, ChaCha20 and
-Poly1305 run in separate passes, as in aws-lc. aarch64 CPUs with SVE2 run
+once per process, like its other paths. Without either one-pass
+implementation, ChaCha20 and Poly1305 run in separate passes, as in aws-lc.
+aarch64 CPUs with SVE2 run
 [verified-garbage]'s one-pass routines instead, which rotate with SVE2's
 `xar`: on a Neoverse N2 they took 0.60 to 0.92 of aws-lc's time at every
 size. CPUs without SVE2 run its NEON routines at the lengths where they
