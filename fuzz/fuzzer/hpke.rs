@@ -271,8 +271,7 @@ fn post_quantum((kem, their_kem): (&'static Kem, KemAlgorithm), input: &Input) {
     let mut ciphertext = sealed.unwrap_or_default();
     let mut enc = enc;
     let changed = input.enc.apply(&mut enc) | input.ciphertext.apply(&mut ciphertext);
-    // libcrux refuses an X-Wing share rind takes, so only the rest must agree.
-    if changed && !non_contributory(kem, &enc) {
+    if changed {
         let ours = ours_of(&enc, &ciphertext);
         let mut their_receiver =
             theirs.setup_receiver(&enc, &their_private, info, None, None, None);
@@ -282,7 +281,12 @@ fn post_quantum((kem, their_kem): (&'static Kem, KemAlgorithm), input: &Input) {
                 receiver.export(context, len).ok(),
             )
         });
-        assert_eq!(ours, theirs_out, "an enc of {} bytes", enc.len());
+        // libcrux refuses a well-formed X-Wing encapsulation whose X25519
+        // share is non-contributory, which rind takes, and nothing else.
+        let policy = ours.is_some() && theirs_out.is_none() && non_contributory(kem, &enc);
+        if !policy {
+            assert_eq!(ours, theirs_out, "an enc of {} bytes", enc.len());
+        }
     }
 
     // Theirs opens what ours seals.
@@ -343,16 +347,18 @@ fn post_quantum((kem, their_kem): (&'static Kem, KemAlgorithm), input: &Input) {
                 None,
             )
             .is_ok();
-        if !non_contributory(kem, peer) {
+        // The same policy: rind takes a well-formed key libcrux refuses.
+        if !(ours && !theirs && non_contributory(kem, peer)) {
             assert_eq!(ours, theirs, "public key of {} bytes", peer.len());
         }
     }
 }
 
-/// Whether `bytes` ends in an X25519 share that gives an all-zero output, as
+/// Whether `bytes` end in an X25519 share that gives an all-zero output, as
 /// MLKEM768-X25519's encapsulated and public keys do. The draft takes it, as
 /// rind does, and libcrux refuses it, the policy difference
-/// `high::kem::xwing_non_contributory_shares` pins.
+/// `high::kem::xwing_non_contributory_shares` pins. The caller checks that rind
+/// took the whole input, so its other parts are well formed.
 fn non_contributory(kem: &Kem, bytes: &[u8]) -> bool {
     let Some(share) = core::ptr::eq(kem, &MLKEM768_X25519)
         .then(|| bytes.last_chunk::<32>())
