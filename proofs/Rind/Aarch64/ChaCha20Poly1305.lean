@@ -32,7 +32,9 @@ AArch64 model, whose instructions `admin/prove vg` cosimulates against the
 CPU. Apple's build assembles its own copies, the `.apple.s` bodies, each
 starting a Mach-O section of its own, which keeps its entry 64-byte aligned
 as Linux's, and `admin/apple-bytes` checks they hold the Linux build's bytes
-in any layout, so the axioms are of both.
+in any layout, so the axioms are of both. Other aarch64 targets, such as
+Windows, assemble the `.linux.s` bodies into objects nothing checks, and
+earn no ✓.
 
 The theorems' precondition, `Pre`, holds for every call the wrappers make:
 they pass `inout` as both the input and the output, and a `Data` block on

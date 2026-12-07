@@ -163,12 +163,9 @@ def index(triple):
     units = os.path.join(OUT, "asm", f"{triple}-units")
     for obj in units_of(triple):
         names = demangled(obj)
-        # llvm-nm types a Mach-O symbol outside `__text` `s`, as it does data.
-        code = {n for _, section, _, n in symbols(obj) if is_text(section)}
-        for raw in tool("llvm-nm", "--defined-only", "-p", obj).splitlines():
-            if m := re.match(r"^[0-9a-f]+ ([tTsS]) (.*)$", raw):
-                if m.group(1) in "tT" or m.group(2) in code:
-                    found.setdefault(names[m.group(2)], []).append((obj, m.group(2)))
+        for _, section, _, name in symbols(obj):
+            if is_text(section) and name in names:
+                found.setdefault(names[name], []).append((obj, name))
     return found
 
 
@@ -233,25 +230,25 @@ def sections(obj):
 
 
 def home(obj, sym):
-    """The section `sym` is in, and the address it starts at, from which
-    `llvm-objdump -r` counts the offsets of its relocations."""
+    """The section `sym` is in, the address that section starts at, from
+    which `llvm-objdump -r` counts the offsets of its relocations, and
+    `sym`'s address."""
     me = [s for s in symbols(obj) if s[3] == sym]
     if len(me) != 1:
         sys.exit(f"admin/apple-bytes: {obj} defines {sym} {len(me)} times")
-    section = me[0][1]
+    addr, section = me[0][0], me[0][1]
     if "," not in section:
-        return section, 0
+        return section, 0, addr
     if section not in sections(obj):
         sys.exit(f"admin/apple-bytes: llvm-readobj lists no section {section} in {obj}")
-    return section, sections(obj)[section][0]
+    return section, sections(obj)[section][0], addr
 
 
 def own_section(obj, sym):
     """The alignment the Mach-O function `sym` keeps wherever the linker puts
     it beyond what rustc writes before it: its section's, if the section is
     its own, other than `__text`, and starts with it, else 1."""
-    section, start = home(obj, sym)
-    addr = next(a for a, _, _, n in symbols(obj) if n == sym)
+    section, start, addr = home(obj, sym)
     others = [n for _, sec, _, n in symbols(obj) if sec == section and n != sym and n.startswith("_")]
     if section == "__TEXT,__text" or addr != start or others:
         return 1
@@ -372,7 +369,7 @@ def relocations(obj, sym, lo, hi):
     separate `ARM64_RELOC_ADDEND` record at the same offset, which this folds
     into the record after it, so it is never a relocation of its own."""
     found, pending, text = [], {}, False
-    section, start = home(obj, sym)
+    section, start, _ = home(obj, sym)
     for line in tool("llvm-objdump", "-r", obj).splitlines():
         m = re.match(r"RELOCATION RECORDS FOR \[(.*)\]:", line)
         if m:
