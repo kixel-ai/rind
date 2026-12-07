@@ -9,6 +9,7 @@ public import Rind.Armv7.HaclPoly1305Buffer
 public import Rind.Armv7.X25519
 public import Rind.Armv7.Ed25519
 public import Rind.Armv7.AesNohwKey
+public import Rind.Armv7.AesModes
 public import Rind.Armv7.GcmKey
 public import Rind.Armv7.GhashNeon
 public import Rind.Armv7.DigestApi
@@ -287,6 +288,9 @@ proven Vale's with none.
 
 #bv_axioms aesv8Encrypt_eq
 #bv_axioms aesv8KeySchedule_eq
+#bv_axioms aesv8Decrypt_eq
+#bv_axioms aesv8DecKeySchedule_eq
+#bv_axioms aesv8Decrypt_schedule_eq
 #bv_axioms aesCtr32Block_rev
 #bv_axioms aes_hw_key_new_vale aes_hw_key_new_spec
 #bv_axioms aes_hw_encrypt_block_vale aes_hw_encrypt_block_spec
@@ -295,6 +299,23 @@ proven Vale's with none.
 #bv_axioms hw_ghashFor ghashv8_table_ghash_spec
 #bv_axioms hw_partsFor aes_hw_encrypt_block_spec aes_hw_ctr32_spec ghashv8_table_ghash_spec
 #bv_axioms hw_new_spec aes_hw_key_new_spec aes_hw_encrypt_block_spec ghashv8_table_new_spec
+
+/-! The AES block and modes APIs compose the same crypto-extension
+contracts with the decryption schedule, inverse block cipher, and CBC
+contracts. -/
+#bv_axioms aes_new aes_hw_key_new_spec
+#bv_axioms aes_encrypt_block aes_hw_encrypt_block_spec
+#bv_axioms aes_header_new aes_hw_key_new_spec
+#bv_axioms aes_header_mask aes_hw_encrypt_block_spec
+#bv_axioms mode_key_new aes_hw_key_new_spec
+#bv_axioms mode_dec_key_new aes_hw_dec_key_new_spec
+#bv_axioms mode_decrypt_block aes_hw_decrypt_block_spec
+#bv_axioms aes_hw_dec_key_new_vale aes_hw_dec_key_new_spec
+#bv_axioms aes_hw_decrypt_block_vale aes_hw_decrypt_block_spec
+#bv_axioms ctr_blocks_spec aes_hw_ctr32_spec
+#bv_axioms aes_ctr_apply_spec aes_hw_ctr32_spec
+#bv_axioms aes_cbc_encrypt_spec aes_hw_cbc_encrypt_spec
+#bv_axioms aes_cbc_decrypt_spec aes_hw_cbc_decrypt_spec
 
 /-! The constructor, streaming updates, and finalizer use the armv7 HOL
 Light contracts for the two assembly routines, including the in-place
