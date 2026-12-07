@@ -21,14 +21,15 @@
 #
 # Usage: admin/prove [bytes | hol-light [<arch>] | cosim | vg | dalek | lean | spec-tests | session <arch> [<file>] | key <check>]
 #
-# An argument checks only those proofs, `bytes` only that the assembly rind
-# imports is the object code its upstream's proofs checked, declares
+# An argument checks only those proofs, `bytes` only that rind's build of imported
+# assembly matches the instructions covered by its proof, declares
 # each register they let it change, and that rind's Apple build holds the same
 # bytes as its Linux build for each proven routine, whatever its layout, or its
 # row says `os = "linux"`, which `admin/apple-bytes` describes, and that the
 # axioms `admin/hol-axioms` generates from HOL Light theorems' statements are
 # the committed ones, as `hol_axioms` below describes. `hol-light <arch>`
-# checks only that target's HOL Light proofs, so CI runs each target in its
+# checks only that target's HOL Light proofs, rind's own and the routine
+# proofs rind's fork of s2n-bignum changes, so CI runs each target in its
 # own job.
 # `cosim`, which no other run includes
 # since it needs an x86_64 CPU with AVX2, checks the AArch32 model against
@@ -721,9 +722,58 @@ hol_light() {
         hol_light_inline "$dir" "$arch"
         result_key "hol-light-$arch" "$dir/$arch-inlined.ml" "$dir/$arch"
         [[ -z $key_only ]] || continue
+        # The fork's proofs first, since they take minutes and the suite
+        # hours.
+        hol_light_fork "$dir" "$arch"
         hol_light_compile "$dir" "$arch"
         (cd "$dir" && "./$arch.native")
     done
+}
+
+# Checks each of s2n-bignum's routine proofs that rind's fork changes, or
+# whose routine it changes, as its `RIND.md` lists them, since upstream's CI
+# checks only upstream's: builds and runs them as upstream's Makefile does, in
+# a copy of the fork under `dir` whose tools start with `env bash`, since
+# NixOS has no `/bin/bash`. A changed proof with no routine of its name, such
+# as the model's own files, runs nothing; a changed routine with no proof
+# fails.
+hol_light_fork() {
+    local dir=$1 arch=$2 sub syntax fork=thirdparty/s2n-bignum copy file name src targets=()
+    case $arch in
+    x86_64) sub=x86 syntax='x86|x86_att' ;;
+    aarch64) sub=arm syntax=arm ;;
+    *) return 0 ;;
+    esac
+    while read -r file; do
+        if [[ $file =~ ^$sub/proofs/(.*)\.ml$ ]]; then
+            name=${BASH_REMATCH[1]}
+            for src in "$fork/$sub"/*/"$name.S"; do
+                [[ -f $src ]] && targets+=("${src#"$fork/$sub/"}")
+            done
+        elif [[ $file =~ ^($syntax)/(.+)/([^/]+)\.S$ ]]; then
+            name=${BASH_REMATCH[3]}
+            if [[ ! -f $fork/$sub/proofs/$name.ml ]]; then
+                echo "admin/prove: $fork/RIND.md lists $file, but $fork/$sub/proofs/$name.ml does not exist" >&2
+                return 1
+            fi
+            targets+=("${BASH_REMATCH[2]}/$name.S")
+        fi
+    done < <(sed -n '/^## Changed files$/,/^## /s/^- `\([^`]*\)`.*/\1/p' "$fork/RIND.md")
+    mapfile -t targets < <(printf '%s\n' "${targets[@]}" | LC_ALL=C sort -u | sed '/^$/d')
+    ((${#targets[@]})) || return 0
+    copy=$dir/s2n-bignum-$arch
+    rm -rf "$copy"
+    cp -R "$fork" "$copy"
+    # Outputs of an in-tree make, which would let make skip a proof.
+    find "$copy" -type f \( -name '*.correct' -o -name '*.native' -o -name '*.o' -o -name '*.obj' \) -delete
+    for file in "$copy"/tools/*.sh; do
+        if [[ $(head -n 1 "$file") == '#!/bin/bash' ]]; then
+            { echo '#!/usr/bin/env bash' && tail -n +2 "$file"; } >"$file.new"
+            chmod +x "$file.new"
+            mv "$file.new" "$file"
+        fi
+    done
+    make -C "$copy/$sub" HOLLIGHT="$HOLLIGHT_DIR/hol.sh" "${targets[@]/%.S/.correct}"
 }
 
 # Writes to `dir` the object code each of `arch`'s proofs reads, the bytes

@@ -332,7 +332,7 @@ impl HaveAvx512ForRsa {
 
     /// Whether the CPU has AVX-512 FP16 too, as Intel's cores with two
     /// 512-bit multipliers do and AMD's Zen 4 and 5 do not: VG picks its
-    /// 512-bit CRT for 2048-bit keys by it.
+    /// CRT's form for two 512-bit multipliers by it, at every width.
     pub(crate) fn fp16(self) -> bool {
         has(AVX512FP16)
     }
