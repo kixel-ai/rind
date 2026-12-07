@@ -3131,9 +3131,10 @@ pyca/verified-garbage's NEON and SVE2 routines and rind's NEON code, in
 It rests on the axioms `vg_chacha20_init_spec`,
 `vg_chacha20_apply_neon_spec`, and `vg_chacha20_apply_sve2_spec` in
 `Rind/Aarch64/VgChaCha20.lean`, which restate VG's theorems, and composes
-them as `cipher` does: VG runs the whole request from 128 bytes where the
-SVE2 check finds SVE2, and otherwise from 192 to 256 bytes and from 448, so
-no tail resumes on rind's code. Every other request runs rind's NEON code,
+them as `cipher` does: VG runs the whole request from 192 to 255 bytes,
+from 384 to 415, and from 448 where the SVE2 check finds SVE2, and otherwise
+from 512 to 543, from 640 to 655, from 704 to 815, from 896 to 927, and from
+960, so no tail resumes on rind's code. Every other request runs rind's NEON code,
 whose contract `VgChaCha20.lean` states as `Neon` and `ChaCha20Neon.lean`
 proves, `contract`, over `Rind/Aarch64/Neon.lean`'s models of the intrinsics
 it calls, which `admin/neon-vectors.rs` tests against the CPU: its
@@ -3238,8 +3239,8 @@ given, and that those meet RFC 8017's relations (`CrtRelations`): everything
 aws-lc's `RSA_check_key` checks but the primes' primality. Where
 `IfmaCrt::new` sets VG's CRT up, its values are
 `VG.Spec.Rsa.privatePrecompute`'s (`IfmaCrtInv`). It holds given that
-`HaveAvx512ForRsa`'s CPU checks return, for AVX-512 IFMA
-(`IfmaCheckReturns`) and AVX512_FP16, and `MontProducts` at the wider prime's
+`HaveAvx512ForRsa`'s CPU check returns, for AVX-512 IFMA
+(`IfmaCheckReturns`), and `MontProducts` at the wider prime's
 width. Below it, the file proves
 `exponents_agree` and the `PosInt` routines key loading runs, among them
 `fit` and `reduce_even`.
