@@ -16,6 +16,8 @@ GHASH products they hold back.
 
 namespace rind.x86_64.aesgcmavx2asm
 
+local notation "P" => Polynomial (ZMod 2)
+
 /-! ## Memory as blocks -/
 
 /-- The first `k` blocks at `buf` read as `f`. -/
@@ -547,5 +549,34 @@ theorem short_run (ENC : Bool) (s : S) (p q base : Addr) (k u : Nat) (alg : Algo
         out1, mc, restMem, Nat.reduceEqDiff]
     · rw [ho, acc, pend, ct0 0 (by decide), ct0 1 (by decide), ct1]
       rfl
+
+/-! ## Joining the remainder -/
+
+theorem ghash_zero (H : P) (ys : List P) : ghashPoly H 0 ys = sumPow H ys := by
+  cases ys with
+  | nil => rw [ghashPoly_nil, sumPow_nil]
+  | cons y ys => rw [ghashPoly_eq H _ _ (by simp), mulRev_zero_left, zero_add]
+
+private theorem mul_pw (h x : Quad32) (k : Nat) (hk : 1 ≤ k) :
+    toPoly (mulModel x (pw h k)) = gf128MulRev (toPoly x) (gPower (toPoly h) k) :=
+  mul_data _ _ _ (small_gPower _ (small_toPoly h) k) (pw_spec h k hk)
+
+set_option maxRecDepth 20000 in
+/-- The four-block products at the powers for `ys.length + 4` blocks, with
+the GHASH of the blocks `ys` after them from zero, are GHASH from `acc` of
+all of them. -/
+theorem four_ghash (h acc : Quad32) (z : Nat → Quad32) (ys : List P) :
+    toPoly (mulModel (z 0 ^^^ acc) (pw h (ys.length + 4)) ^^^ mulModel (z 1) (pw h (ys.length + 3)) ^^^
+      mulModel (z 2) (pw h (ys.length + 2)) ^^^ mulModel (z 3) (pw h (ys.length + 1))) +
+      ghashPoly (toPoly h) 0 ys =
+    ghashPoly (toPoly h) (toPoly acc) ((List.range 4).map (fun j => toPoly (z j)) ++ ys) := by
+  rw [toPoly_xor, toPoly_xor, toPoly_xor, mul_pw _ _ _ (by omega), mul_pw _ _ _ (by omega),
+    mul_pw _ _ _ (by omega), mul_pw _ _ _ (by omega), ghash_zero, ghashPoly_eq _ _ _ (by simp)]
+  simp only [show List.range 4 = [0, 1, 2, 3] from rfl, List.map_cons, List.map_nil, List.cons_append,
+    List.nil_append, sumPow_cons, List.length_cons]
+  rw [toPoly_xor (z 0) acc, mulRev_add_left]
+  simp only [show ys.length + 1 + 1 = ys.length + 2 by omega, show ys.length + 2 + 1 = ys.length + 3 by omega,
+    show ys.length + 3 + 1 = ys.length + 4 by omega]
+  ring
 
 end rind.x86_64.aesgcmavx2asm

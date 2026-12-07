@@ -45,7 +45,7 @@ def foldLane (low cross high : BitVec 128) : BitVec 128 :=
   let middle := cross ^^^ swap low ^^^ rind.simd.clmul c64 (lo low)
   high ^^^ swap middle ^^^ rind.simd.clmul c64 (lo middle)
 
-private theorem foldLane_eq (l m h : BitVec 128) :
+theorem foldLane_eq (l m h : BitVec 128) :
     foldLane l m h = reduceModel l (m ^^^ l ^^^ h) h := by
   have hm : (m ^^^ l ^^^ h) ^^^ l ^^^ h = m := by
     calc
