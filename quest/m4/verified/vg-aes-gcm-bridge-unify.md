@@ -15,7 +15,7 @@ Decided 2026-12-07 (maintainer, `/quest-import`): ✅ consolidate the duplicate 
 
 ## Required
 
-- [AES-GCM x86 VAES](/quest/m4/verified/aes-gcm-x86-vaes.md) - lands `proofs/Rind/VgAesGcm.lean` and `proofs/Rind/X86_64/VgAesGcm.lean`
+- [AES-GCM x86 VAES](/quest/m4/verified/aes-gcm-x86-vaes.md) - claimed by PR [#1525](https://github.com/kixel-ai/rind/pull/1525), which introduces `proofs/Rind/VgAesGcm.lean` and `proofs/Rind/X86_64/VgAesGcm.lean` (if PR #1525 instead reuses `VgGcm.lean` directly, delete this quest)
 
 ## Related
 
