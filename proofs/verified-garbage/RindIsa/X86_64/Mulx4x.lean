@@ -1,4 +1,9 @@
-import RindIsa.X86_64.Mul4x
+-- Copyright 2005-2016 The OpenSSL Project Authors. All Rights Reserved.
+-- SPDX-License-Identifier: Apache-2.0
+
+module
+public import RindIsa.X86_64.Mul4x
+@[expose] public section
 
 /-!
 # aws-lc's `bn_mulx4x_mont`

@@ -52,7 +52,7 @@ macro_rules! ecdsa {
         #[test]
         fn $test() {
             use rind_signature::$module::ecdsa::{DerSignature, Signature, SigningKey};
-            use signature::{Signer, Verifier};
+            use signature::{MultipartSigner, Signer, Verifier};
             let mut scalar = [0x11u8; $len];
             scalar[0] = 0;
             secret(&scalar);
@@ -61,6 +61,12 @@ macro_rules! ecdsa {
             let der: DerSignature = key.try_sign(b"public message").unwrap();
             public(&fixed.to_bytes()[..]);
             public(der.as_bytes());
+            // A multipart message signs its streamed digest.
+            let parts: [&[u8]; 2] = [b"public ", b"message"];
+            let multi: Signature = key.try_multipart_sign(&parts).unwrap();
+            let multi_der: DerSignature = key.try_multipart_sign(&parts).unwrap();
+            public(&multi.to_bytes()[..]);
+            public(multi_der.as_bytes());
             key.verifying_key()
                 .verify(b"public message", &fixed)
                 .unwrap();
@@ -80,7 +86,7 @@ ecdsa!(ecdsa_p521_scalar, p521, 66);
 fn ml_dsa_seed() {
     use ml_dsa::{MlDsa44, MlDsa65, MlDsa87, Seed, Signature};
     use rind_signature::ml_dsa::{Params, SigningKey};
-    use signature::{Signer, Verifier};
+    use signature::{MultipartSigner, Signer, Verifier};
     fn sign<P: Params>() {
         let seed = Seed::try_from([0x5au8; 32].as_slice()).unwrap();
         secret(&seed[..]);
@@ -88,6 +94,9 @@ fn ml_dsa_seed() {
         let signature: Signature<P> = key.try_sign(b"public message").unwrap();
         let encoded = signature.encode();
         public(encoded.as_slice());
+        // A multipart message signs through rind's streaming signer.
+        let multi: Signature<P> = key.try_multipart_sign(&[b"public ", b"message"]).unwrap();
+        public(multi.encode().as_slice());
         key.verifying_key()
             .verify(b"public message", &signature)
             .unwrap();

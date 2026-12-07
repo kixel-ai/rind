@@ -4,9 +4,9 @@
 # repository lints that take a second. ci over a diff, the run before opening
 # or updating a PR, runs check's modules, adding the Rust targets' other builds
 # and docs, the browser build for changes to the wasm fixture, and the modules
-# marked `pr` below. CHECK_QUEUE=1 leaves the `pr` ones out, for the merge
-# queue. `ci --all`, check.yml's nightly run, runs every module over the whole
-# tree.
+# marked `pr` below. CHECK_QUEUE=1, for the merge queue, leaves out the `pr`
+# ones and those other builds and docs, running every test as ci does. `ci
+# --all`, check.yml's nightly run, runs every module over the whole tree.
 # check and ci run CHECK_JOBS lanes of modules at once (default 3); 1 runs
 # them in order and streams their output. CHECK_MODULES limits the selection to
 # the modules it names, or skips those named with a leading `-`; ci's may name
@@ -182,8 +182,9 @@ module deny '(^|/)Cargo\.(toml|lock)$|^deny\.toml$' \
 module vet '(^|/)Cargo\.(toml|lock)$|^supply-chain/' \
     tools='cargo-vet' check
 # proofs/README.md's TCB & Axiom Ledger counts the axioms the Lean files
-# declare, and fails on a `sorry` or an axiom its groups do not name.
-module ledger '^(proofs/(README\.md|.*\.lean)$|AUDIT\.md$|admin/(ledger|prove)$)' \
+# declare, and fails on a `sorry` or an axiom its groups do not name. Check the
+# proof trees' module headers here too, without running Lake.
+module ledger '^(proofs/(README\.md|.*\.lean)$|AUDIT\.md$|admin/(ledger|lean-modules(-test)?|prove)$)' \
     tools='python3 git' check fix
 # An adapter's manifest holds both its version and its upstream requirement.
 module versions '^(rind-[^/]+/Cargo\.toml$|sh/adapter-versions\.sh$)' \
@@ -198,8 +199,8 @@ module semver '^(rind[^/]*/(src/|Cargo\.toml$)|sh/semver\.sh$)' \
 # theirs in tests/upstream.rs (admin/adapter-api says why).
 module adapters '^(rind/(src/|Cargo\.toml$)|rind-(aws-lc-rs|ring|rustls|rcgen|jsonwebtoken|dimpl|str0m|openmls)/(src/|Cargo\.toml$|README\.md$)|Cargo\.lock$|flake\.(nix|lock)$|admin/adapter-api$)' \
     tools='cargo python3'
-module license '^(rind/src/|LICENSE$|rind[^/]*/((cryptography/)?LICENSE|Cargo\.toml)$|admin/scan-license$)' \
-    tools='cmp find grep' check fix
+module license '^(rind/src/|proofs/|LICENSE$|rind[^/]*/((cryptography/)?LICENSE|Cargo\.toml)$|admin/((scan-license|check-upstream-license|upstream-licenses\.toml)$|(aes-gcm-x86|chacha20poly1305-x86)/[^/]*\.lean$))' \
+    tools='cmp find grep python3' check fix
 # TESTING.md's table names every export, test, and vector file.
 module testing '^(TESTING\.md$|admin/testing$|rind/(src|tests)/|fuzz/)' \
     tools='python3' check
@@ -284,6 +285,14 @@ esac
 
 verb=$action
 [[ "$verb" != ci ]] || verb=check
+
+# Whether `rs` goes on past the tests to the other targets' builds, rind's
+# feature sets, the FIPS module, the doc tests, and the docs, as ci does. The
+# merge queue stops at the tests, which every group waits on, and leaves the
+# rest to check.yml's nightly run: a break only two PRs make together in one
+# of those shows there.
+extended=
+[[ "$action" != ci || -n "${CHECK_QUEUE:-}" ]] || extended=1
 
 case "$action" in
     ci) modules=("${cis[@]}") ;;
@@ -503,9 +512,9 @@ step() {
             else
                 run cargo nextest run "${packages[@]}" --tests --locked --no-tests=warn --cargo-profile test-fast
             fi
-            # The local loop stops at the tests but for the FIPS crates' own
-            # changes, below; ci goes on.
-            if [[ "$action" == ci ]]; then
+            # The local loop and the merge queue stop at the tests but for the
+            # FIPS crates' own changes, below; ci goes on.
+            if [[ -n "$extended" ]]; then
                 # What --tests leaves unbuilt, and so unlinted: benches,
                 # examples, binaries that set `test = false`, such as the fuzz
                 # targets, and a library no test links.
@@ -549,10 +558,11 @@ step() {
             # every vector set on each of this CPU's paths, with the dev
             # shell's acvptool. ci runs them whenever rind or the module
             # changes, since rind-acvp's answers come from rind's services;
-            # the local loop only under `--all` or when the FIPS crates
-            # themselves change, not for an edit to this script alone.
+            # the local loop and the merge queue only under `--all` or when
+            # the FIPS crates themselves change, not for an edit to this
+            # script alone.
             local fips=
-            if [[ "$action" == ci ]]; then
+            if [[ -n "$extended" ]]; then
                 if names rind-fips "${packages[@]}" || names rind-acvp "${packages[@]}"; then fips=1; fi
             elif [[ "$base" == --all ]] || grep -qE '^rind-(fips|acvp)/' "$changed"; then
                 fips=1
@@ -569,7 +579,7 @@ step() {
                 # targets.
                 run cargo nextest run -p rind-acvp --features module --tests --locked --cargo-profile test-fast
             fi
-            [[ "$action" == ci ]] || return 0
+            [[ -n "$extended" ]] || return 0
             # Doc tests need a library. No packages at all means the workspace.
             mapfile -t libs < <(sh/select.sh "$changed" "$all" --lib)
             if ((${#libs[@]} > 0 || ${#packages[@]} == 0)); then
@@ -811,12 +821,19 @@ step() {
             ;;
         check:adapters) run python3 admin/adapter-api ;;
         check:quest) run quest check ;;
-        check:license) run bash admin/scan-license ;;
+        check:license)
+            run bash admin/scan-license
+            run python3 admin/check-upstream-license
+            ;;
         fix:license) run bash admin/scan-license fix ;;
         check:testing) run python3 admin/testing ;;
         check:audit) run python3 admin/audit check ;;
         fix:audit) run python3 admin/audit fix ;;
-        check:ledger) run python3 admin/ledger check ;;
+        check:ledger)
+            run python3 admin/lean-modules
+            run python3 admin/lean-modules-test
+            run python3 admin/ledger check
+            ;;
         fix:ledger) run python3 admin/ledger fix ;;
         check:compat)
             run python3 admin/x86-cpu markdown-table >"$logs/compat.md"
