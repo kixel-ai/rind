@@ -45,7 +45,7 @@ GROUPS = [
     (
         r"(X86_64|Aarch64)/MlKemRoutines\.lean",
         "s2n-bignum's HOL Light theorems of its ML-KEM routines, and mlkem-native's of its compression routines",
-        "published proofs; `admin/prove bytes` checks rind's build emits the code they are about, and `admin/prove` that the tables rind passes are s2n-bignum's",
+        "published proofs, and rind's fork's edit of x86_64's `mlkem_reduce` proof, which `admin/prove hol-light` checks; `admin/prove bytes` checks rind's build emits the code they are about, and `admin/prove` that the tables rind passes are s2n-bignum's",
     ),
     (
         r"(X86_64|Aarch64)/Vg[A-Za-z0-9]*\.lean",

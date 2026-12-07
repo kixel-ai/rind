@@ -744,6 +744,8 @@ hol_light_fork() {
     copy=$dir/s2n-bignum-$arch
     rm -rf "$copy"
     cp -R "$fork" "$copy"
+    # Outputs of an in-tree make, which would let make skip a proof.
+    find "$copy" -type f \( -name '*.correct' -o -name '*.native' -o -name '*.o' -o -name '*.obj' \) -delete
     for file in "$copy"/tools/*.sh; do
         if [[ $(head -n 1 "$file") == '#!/bin/bash' ]]; then
             { echo '#!/usr/bin/env bash' && tail -n +2 "$file"; } >"$file.new"

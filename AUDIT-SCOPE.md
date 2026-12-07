@@ -158,8 +158,9 @@ Where the hand-written lines are, and what the reviewer does with each:
   The HOL Light row counts the files of rind's s2n-bignum fork that rind wrote.
   The fork also edits upstream's x86 model files (`instruction.ml`, `decode.ml`,
   `x86.ml`, and `simulator.ml`, for `RORX`, `ANDN`, the SHA-NI instructions, and
-  others): those edits are in Phase 1 too, but are not counted, since the files
-  are upstream's. Read the diff from the base commit that
+  others) and upstream's x86_64 `mlkem_reduce` routine, in both syntaxes, and
+  its proof, for its VEX constant loads: those edits are in Phase 1 too, but
+  are not counted, since the files are upstream's. Read the diff from the base commit that
   [`thirdparty/s2n-bignum/RIND.md`](thirdparty/s2n-bignum/RIND.md) names, in the
   sections it lists.
 
