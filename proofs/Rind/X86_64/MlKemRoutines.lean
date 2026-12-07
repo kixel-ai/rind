@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.Generated.S2nBignum
 public import Rind.X86_64.MlKemCoding
 public import Rind.X86_64.MlKemTables
 public import Rind.S2nMlKem
@@ -224,10 +225,11 @@ axiom mlkem_basemul_k4_axiom (r : MlkemPoly)
         (coeff (a.val[3]!).val) (coeff (b.val[3]!).val) (coeff (bt.val[3]!).val) j i [ZMOD 3329] ⦄
 
 /-- `MLKEM_REDUCE_SUBROUTINE_CORRECT`, whose `rem` is the remainder in
-`[0, 3329)`, as Lean's `%` on integers is,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mlkem_reduce.ml#L419 -/
-axiom mlkem_reduce_axiom (a : MlkemPoly) :
-    low.x86_64.mlkem_reduce.mlkem_reduce a ⦃ r => ∀ i < 256, (r.val[i]!).val = (a.val[i]!).val % 3329 ⦄
+`[0, 3329)`, as Lean's `%` on integers is, from `mlkem_reduce_generated`,
+which `admin/hol-axioms` generates from its statement. -/
+theorem mlkem_reduce_axiom (a : MlkemPoly) :
+    low.x86_64.mlkem_reduce.mlkem_reduce a ⦃ r => ∀ i < 256, (r.val[i]!).val = (a.val[i]!).val % 3329 ⦄ :=
+  WP.spec_mono (mlkem_reduce_generated a) fun _ h i hi => h i hi
 
 /-- `MLKEM_TOMONT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mlkem_tomont.ml#L310 -/

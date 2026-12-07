@@ -10,7 +10,6 @@ public import Rind.Nist
 public import Rind.X86_64.AvxIfmaCurve25519
 public import Rind.P256Group
 public import Rind.P384Group
-public import Rind.P521Group
 public import Rind.SpecTest.Ed25519
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
@@ -61,7 +60,7 @@ theorem holInv_spec {p : Nat} (hp : p.Prime) (n : Nat) :
       rwa [ZMod.val_mul, ZMod.val_natCast, ZMod.val_one, Nat.mod_mod] at h1
     have hspec : nist.inv p (n % p) < p ∧ n % p * nist.inv p (n % p) % p = 1 := by
       unfold nist.inv
-      rw [dif_pos hex]
+      rw [dite_eq_left_of_eq_true (eq_true hex)]
       exact Classical.choose_spec hex.2
     refine ⟨hspec.1, fun h => absurd h hn, fun _ => ?_⟩
     have h2 := hspec.2
@@ -116,9 +115,19 @@ them. -/
 abbrev edTriple (q : List U64) : Nat × Nat × Nat :=
   (wordsNat (q.take 4), wordsNat ((q.drop 4).take 4), wordsNat ((q.drop 8).take 4))
 
-theorem projective_xyz {P : EdPoint} (hP : edOnCurve P) {q : List U64} :
+/-- A point's coordinates lie in [0, p), as those of a point on the curve
+and of every sum do. -/
+abbrev EdRange (P : EdPoint) : Prop := 0 ≤ P.1 ∧ P.1 < p25519 ∧ 0 ≤ P.2 ∧ P.2 < p25519
+
+theorem EdRange.of_onCurve {P : EdPoint} (h : edOnCurve P) : EdRange P :=
+  ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1⟩
+
+theorem edMul_range (P Q : EdPoint) : EdRange (edMul P Q) :=
+  ⟨Int.natCast_nonneg _, Int.ofNat_lt.2 (ZMod.val_lt _), Int.natCast_nonneg _, Int.ofNat_lt.2 (ZMod.val_lt _)⟩
+
+theorem projective_xyz {P : EdPoint} (hP : EdRange P) {q : List U64} :
     Projective P q ↔ edProjectiveXyz P (edTriple q) := by
-  obtain ⟨h1, h2, h3, h4, -⟩ := hP
+  obtain ⟨h1, h2, h3, h4⟩ := hP
   unfold Projective edProjectiveXyz
   constructor
   · rintro ⟨hx, hy, hz, hz0, ex, ey⟩
@@ -145,7 +154,7 @@ theorem ed_w_iff {X Y Z W : Nat} {x y : Int} (hZ : Z < p25519) (hZ0 : Z ≠ 0)
     rw [h]
     ring
 
-theorem exProjective_xyzw {P : EdPoint} (hP : edOnCurve P) {q : List U64} :
+theorem exProjective_xyzw {P : EdPoint} (hP : EdRange P) {q : List U64} :
     ExProjective P q ↔ edExprojectiveXyzw P (edQuad q) := by
   unfold ExProjective edExprojectiveXyzw
   constructor
@@ -169,7 +178,7 @@ theorem holInv_eq {p : Nat} {n : Nat} (hn : n < p) :
     subst h0
     simp only [dvd_zero, ↓reduceIte]
     unfold nist.inv
-    rw [dif_neg]
+    rw [dite_eq_right_of_eq_false (eq_false ?_)]
     rintro ⟨-, x, -, hx⟩
     rw [Nat.zero_mul, Nat.zero_mod] at hx
     exact absurd hx (by decide)
@@ -247,13 +256,15 @@ axiom bignum_madd_n25519_spec (z x y c : Std.Array U64 4#usize) :
       wordsNat r.val = (wordsNat x.val * wordsNat y.val + wordsNat c.val) % n25519 ⦄
 
 /-- `EDWARDS25519_DECODE_ALT_SUBROUTINE_CORRECT`, whose 0 for a valid
-encoding the wrapper returns as `true`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/edwards25519_decode_alt.ml#L2071 -/
+encoding the wrapper returns as `true`, from `edwards25519_decode_alt_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom edwards25519_decode_alt_spec (z : Std.Array U64 8#usize) (c : Std.Array U8 32#usize) :
+theorem edwards25519_decode_alt_spec (z : Std.Array U64 8#usize) (c : Std.Array U8 32#usize) :
     low.x86_64.edwards25519_decode_alt.edwards25519_decode_alt z c ⦃ r =>
       (r.1 = true ↔ edValidEncode (leNat c.val)) ∧
-        (edValidEncode (leNat c.val) → pairNat r.2.val = edModEncodePair (edDecode (leNat c.val))) ⦄
+        (edValidEncode (leNat c.val) → pairNat r.2.val = edModEncodePair (edDecode (leNat c.val))) ⦄ :=
+  WP.spec_mono (edwards25519_decode_alt_spec_generated z c) fun r ⟨h1, h2⟩ =>
+    ⟨by by_cases e : edValidEncode (leNat c.val) <;> simp_all, h2⟩
 
 /-- `EDWARDS25519_SCALARMULBASE_ALT_SUBROUTINE_CORRECT`, whose `tables`
 preconditions hold because rind links s2n-bignum's constant table, which the
@@ -279,196 +290,234 @@ axiom bignum_mod_n25519_spec (z : Std.Array U64 4#usize) (x : Slice U64) :
     low.x86_64.bignum_mod_n25519.bignum_mod_n25519 z x ⦃ r =>
       wordsNat r.val = wordsNat x.val % n25519 ⦄
 
-/-- `BIGNUM_ADD_P25519_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_add_p25519.ml#L161 -/
+/-- `BIGNUM_ADD_P25519_SUBROUTINE_CORRECT`, from `bignum_add_p25519_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom bignum_add_p25519_spec (z x y : Std.Array U64 4#usize) :
+theorem bignum_add_p25519_spec (z x y : Std.Array U64 4#usize) :
     low.x86_64.bignum_add_p25519.bignum_add_p25519 z x y ⦃ r =>
       wordsNat x.val < p25519 → wordsNat y.val < p25519 →
-      wordsNat r.val = (wordsNat x.val + wordsNat y.val) % p25519 ⦄
+      wordsNat r.val = (wordsNat x.val + wordsNat y.val) % p25519 ⦄ :=
+  WP.spec_mono (bignum_add_p25519_spec_generated z x y) fun r h => by simp_all
 
-/-- `BIGNUM_SUB_P25519_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_sub_p25519.ml#L134 -/
+/-- `BIGNUM_SUB_P25519_SUBROUTINE_CORRECT`, from `bignum_sub_p25519_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom bignum_sub_p25519_spec (z x y : Std.Array U64 4#usize) :
+theorem bignum_sub_p25519_spec (z x y : Std.Array U64 4#usize) :
     low.x86_64.bignum_sub_p25519.bignum_sub_p25519 z x y ⦃ r =>
       wordsNat x.val < p25519 → wordsNat y.val < p25519 →
-      (wordsNat r.val : Int) = ((wordsNat x.val : Int) - wordsNat y.val) % p25519 ⦄
+      (wordsNat r.val : Int) = ((wordsNat x.val : Int) - wordsNat y.val) % p25519 ⦄ :=
+  WP.spec_mono (bignum_sub_p25519_spec_generated z x y) fun r h => by simp_all
 
-/-- `BIGNUM_SQR_P25519_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_sqr_p25519.ml#L413 -/
+/-- `BIGNUM_SQR_P25519_SUBROUTINE_CORRECT`, from `bignum_sqr_p25519_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom bignum_sqr_p25519_spec (z x : Std.Array U64 4#usize) :
+theorem bignum_sqr_p25519_spec (z x : Std.Array U64 4#usize) :
     low.x86_64.bignum_sqr_p25519.bignum_sqr_p25519 z x ⦃ r =>
-      wordsNat r.val = wordsNat x.val ^ 2 % p25519 ⦄
+      wordsNat r.val = wordsNat x.val ^ 2 % p25519 ⦄ :=
+  bignum_sqr_p25519_spec_generated z x
 
-/-- `BIGNUM_SQR_P25519_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_sqr_p25519_alt.ml#L365 -/
+/-- `BIGNUM_SQR_P25519_ALT_SUBROUTINE_CORRECT`, from `bignum_sqr_p25519_alt_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom bignum_sqr_p25519_alt_spec (z x : Std.Array U64 4#usize) :
+theorem bignum_sqr_p25519_alt_spec (z x : Std.Array U64 4#usize) :
     low.x86_64.bignum_sqr_p25519_alt.bignum_sqr_p25519_alt z x ⦃ r =>
-      wordsNat r.val = wordsNat x.val ^ 2 % p25519 ⦄
+      wordsNat r.val = wordsNat x.val ^ 2 % p25519 ⦄ :=
+  bignum_sqr_p25519_alt_spec_generated z x
 
-/-- `BIGNUM_ADD_P521_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_add_p521.ml#L210 -/
+/-- `BIGNUM_ADD_P521_SUBROUTINE_CORRECT`, from `bignum_add_p521_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom bignum_add_p521_spec (z x y : Std.Array U64 9#usize) :
+theorem bignum_add_p521_spec (z x y : Std.Array U64 9#usize) :
     low.x86_64.bignum_add_p521.bignum_add_p521 z x y ⦃ r =>
       wordsNat x.val < p521 → wordsNat y.val < p521 →
-      wordsNat r.val = (wordsNat x.val + wordsNat y.val) % p521 ⦄
+      wordsNat r.val = (wordsNat x.val + wordsNat y.val) % p521 ⦄ :=
+  WP.spec_mono (bignum_add_p521_spec_generated z x y) fun r h => by simp_all
 
-/-- `BIGNUM_NEG_P521_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_neg_p521.ml#L148 -/
+/-- `BIGNUM_NEG_P521_SUBROUTINE_CORRECT`, from `bignum_neg_p521_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom bignum_neg_p521_spec (z x : Std.Array U64 9#usize) :
+theorem bignum_neg_p521_spec (z x : Std.Array U64 9#usize) :
     low.x86_64.bignum_neg_p521.bignum_neg_p521 z x ⦃ r =>
-      wordsNat x.val ≤ p521 → wordsNat r.val = (p521 - wordsNat x.val) % p521 ⦄
+      wordsNat x.val ≤ p521 → wordsNat r.val = (p521 - wordsNat x.val) % p521 ⦄ :=
+  bignum_neg_p521_spec_generated z x
 
-/-- `BIGNUM_INV_P521_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_inv_p521.ml#L4494 -/
+/-- `BIGNUM_INV_P521_SUBROUTINE_CORRECT`, from `bignum_inv_p521_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom bignum_inv_p521_spec (z x : Std.Array U64 9#usize) :
+theorem bignum_inv_p521_spec (z x : Std.Array U64 9#usize) :
     low.x86_64.bignum_inv_p521.bignum_inv_p521 z x ⦃ r =>
-      wordsNat x.val < p521 → wordsNat r.val = nist.inv p521 (wordsNat x.val) ⦄
+      wordsNat x.val < p521 → wordsNat r.val = nist.inv p521 (wordsNat x.val) ⦄ :=
+  WP.spec_mono (bignum_inv_p521_spec_generated z x) fun _ h hx => h.trans (holInv_eq hx)
 
-/-- `BIGNUM_MUL_P521_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_mul_p521.ml#L829 -/
+/-- `BIGNUM_MUL_P521_SUBROUTINE_CORRECT`, from `bignum_mul_p521_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom bignum_mul_p521_spec (z x y : Std.Array U64 9#usize) :
+theorem bignum_mul_p521_spec (z x y : Std.Array U64 9#usize) :
     low.x86_64.bignum_mul_p521.bignum_mul_p521 z x y ⦃ r =>
       wordsNat x.val < p521 → wordsNat y.val < p521 →
-      wordsNat r.val = wordsNat x.val * wordsNat y.val % p521 ⦄
+      wordsNat r.val = wordsNat x.val * wordsNat y.val % p521 ⦄ :=
+  WP.spec_mono (bignum_mul_p521_spec_generated z x y) fun r h => by simp_all
 
-/-- `BIGNUM_MUL_P521_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_mul_p521_alt.ml#L763 -/
+/-- `BIGNUM_MUL_P521_ALT_SUBROUTINE_CORRECT`, from `bignum_mul_p521_alt_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom bignum_mul_p521_alt_spec (z x y : Std.Array U64 9#usize) :
+theorem bignum_mul_p521_alt_spec (z x y : Std.Array U64 9#usize) :
     low.x86_64.bignum_mul_p521_alt.bignum_mul_p521_alt z x y ⦃ r =>
       wordsNat x.val < p521 → wordsNat y.val < p521 →
-      wordsNat r.val = wordsNat x.val * wordsNat y.val % p521 ⦄
+      wordsNat r.val = wordsNat x.val * wordsNat y.val % p521 ⦄ :=
+  WP.spec_mono (bignum_mul_p521_alt_spec_generated z x y) fun r h => by simp_all
 
-/-- `BIGNUM_SQR_P521_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_sqr_p521.ml#L696 -/
+/-- `BIGNUM_SQR_P521_SUBROUTINE_CORRECT`, from `bignum_sqr_p521_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom bignum_sqr_p521_spec (z x : Std.Array U64 9#usize) :
+theorem bignum_sqr_p521_spec (z x : Std.Array U64 9#usize) :
     low.x86_64.bignum_sqr_p521.bignum_sqr_p521 z x ⦃ r =>
-      wordsNat x.val < p521 → wordsNat r.val = wordsNat x.val ^ 2 % p521 ⦄
+      wordsNat x.val < p521 → wordsNat r.val = wordsNat x.val ^ 2 % p521 ⦄ :=
+  bignum_sqr_p521_spec_generated z x
 
-/-- `BIGNUM_SQR_P521_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_sqr_p521_alt.ml#L641 -/
+/-- `BIGNUM_SQR_P521_ALT_SUBROUTINE_CORRECT`, from `bignum_sqr_p521_alt_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom bignum_sqr_p521_alt_spec (z x : Std.Array U64 9#usize) :
+theorem bignum_sqr_p521_alt_spec (z x : Std.Array U64 9#usize) :
     low.x86_64.bignum_sqr_p521_alt.bignum_sqr_p521_alt z x ⦃ r =>
-      wordsNat x.val < p521 → wordsNat r.val = wordsNat x.val ^ 2 % p521 ⦄
+      wordsNat x.val < p521 → wordsNat r.val = wordsNat x.val ^ 2 % p521 ⦄ :=
+  bignum_sqr_p521_alt_spec_generated z x
 
-/-- `BIGNUM_MOD_N521_9_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_mod_n521_9.ml#L308 -/
+/-- `BIGNUM_MOD_N521_9_SUBROUTINE_CORRECT`, from `bignum_mod_n521_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom bignum_mod_n521_spec (z x : Std.Array U64 9#usize) :
+theorem bignum_mod_n521_spec (z x : Std.Array U64 9#usize) :
     low.x86_64.bignum_mod_n521.bignum_mod_n521 z x ⦃ r =>
-      wordsNat r.val = wordsNat x.val % n521 ⦄
+      wordsNat r.val = wordsNat x.val % n521 ⦄ :=
+  bignum_mod_n521_spec_generated z x
 
-/-- `BIGNUM_MOD_N521_9_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_mod_n521_9_alt.ml#L290 -/
+/-- `BIGNUM_MOD_N521_9_ALT_SUBROUTINE_CORRECT`, from `bignum_mod_n521_alt_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom bignum_mod_n521_alt_spec (z x : Std.Array U64 9#usize) :
+theorem bignum_mod_n521_alt_spec (z x : Std.Array U64 9#usize) :
     low.x86_64.bignum_mod_n521_alt.bignum_mod_n521_alt z x ⦃ r =>
-      wordsNat r.val = wordsNat x.val % n521 ⦄
+      wordsNat r.val = wordsNat x.val % n521 ⦄ :=
+  bignum_mod_n521_alt_spec_generated z x
 
-/-- `P521_JADD_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/p521_jadd.ml#L10347 -/
+/-- `P521_JADD_SUBROUTINE_CORRECT`, from `p521_jadd_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom p521_jadd_spec (z x y : Std.Array U64 27#usize) :
+theorem p521_jadd_spec (z x y : Std.Array U64 27#usize) :
     low.x86_64.p521_jadd.p521_jadd z x y ⦃ r =>
       ∀ P Q, p521Represents P x.val → p521Represents Q y.val →
-      (P = Q → Q = none) → p521Represents (nist.add p521 P Q) r.val ⦄
+      (P = Q → Q = none) → p521Represents (nist.add p521 P Q) r.val ⦄ :=
+  WP.spec_mono (p521_jadd_spec_generated z x y) fun _ h P Q h1 h2 h3 =>
+    (p521Represents_xyz _ _).2 (h P Q ⟨(p521Represents_xyz _ _).1 h1, (p521Represents_xyz _ _).1 h2, h3⟩)
 
-/-- `P521_JADD_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/p521_jadd_alt.ml#L11175 -/
+/-- `P521_JADD_ALT_SUBROUTINE_CORRECT`, from `p521_jadd_alt_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom p521_jadd_alt_spec (z x y : Std.Array U64 27#usize) :
+theorem p521_jadd_alt_spec (z x y : Std.Array U64 27#usize) :
     low.x86_64.p521_jadd_alt.p521_jadd_alt z x y ⦃ r =>
       ∀ P Q, p521Represents P x.val → p521Represents Q y.val →
-      (P = Q → Q = none) → p521Represents (nist.add p521 P Q) r.val ⦄
+      (P = Q → Q = none) → p521Represents (nist.add p521 P Q) r.val ⦄ :=
+  WP.spec_mono (p521_jadd_alt_spec_generated z x y) fun _ h P Q h1 h2 h3 =>
+    (p521Represents_xyz _ _).2 (h P Q ⟨(p521Represents_xyz _ _).1 h1, (p521Represents_xyz _ _).1 h2, h3⟩)
 
-/-- `P521_JDOUBLE_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/p521_jdouble.ml#L6542 -/
+/-- `P521_JDOUBLE_SUBROUTINE_CORRECT`, from `p521_jdouble_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom p521_jdouble_spec (z x : Std.Array U64 27#usize) :
+theorem p521_jdouble_spec (z x : Std.Array U64 27#usize) :
     low.x86_64.p521_jdouble.p521_jdouble z x ⦃ r =>
-      ∀ P, p521Represents P x.val → p521Represents (nist.add p521 P P) r.val ⦄
+      ∀ P, p521Represents P x.val → p521Represents (nist.add p521 P P) r.val ⦄ :=
+  WP.spec_mono (p521_jdouble_spec_generated z x) fun _ h P h1 =>
+    (p521Represents_xyz _ _).2 (h P ((p521Represents_xyz _ _).1 h1))
 
-/-- `P521_JDOUBLE_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/p521_jdouble_alt.ml#L6850 -/
+/-- `P521_JDOUBLE_ALT_SUBROUTINE_CORRECT`, from `p521_jdouble_alt_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom p521_jdouble_alt_spec (z x : Std.Array U64 27#usize) :
+theorem p521_jdouble_alt_spec (z x : Std.Array U64 27#usize) :
     low.x86_64.p521_jdouble_alt.p521_jdouble_alt z x ⦃ r =>
-      ∀ P, p521Represents P x.val → p521Represents (nist.add p521 P P) r.val ⦄
+      ∀ P, p521Represents P x.val → p521Represents (nist.add p521 P P) r.val ⦄ :=
+  WP.spec_mono (p521_jdouble_alt_spec_generated z x) fun _ h P h1 =>
+    (p521Represents_xyz _ _).2 (h P ((p521Represents_xyz _ _).1 h1))
 
-/-- `BIGNUM_NEG_P25519_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_neg_p25519.ml#L120 -/
+/-- `BIGNUM_NEG_P25519_SUBROUTINE_CORRECT`, from `bignum_neg_p25519_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom bignum_neg_p25519_spec (z x : Std.Array U64 4#usize) :
+theorem bignum_neg_p25519_spec (z x : Std.Array U64 4#usize) :
     low.x86_64.bignum_neg_p25519.bignum_neg_p25519 z x ⦃ r =>
-      wordsNat x.val ≤ p25519 → wordsNat r.val = (p25519 - wordsNat x.val) % p25519 ⦄
+      wordsNat x.val ≤ p25519 → wordsNat r.val = (p25519 - wordsNat x.val) % p25519 ⦄ :=
+  bignum_neg_p25519_spec_generated z x
 
-/-- `BIGNUM_MUL_P25519_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_mul_p25519.ml#L446 -/
+/-- `BIGNUM_MUL_P25519_SUBROUTINE_CORRECT`, from `bignum_mul_p25519_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom bignum_mul_p25519_spec (z x y : Std.Array U64 4#usize) :
+theorem bignum_mul_p25519_spec (z x y : Std.Array U64 4#usize) :
     low.x86_64.bignum_mul_p25519.bignum_mul_p25519 z x y ⦃ r =>
-      wordsNat r.val = wordsNat x.val * wordsNat y.val % p25519 ⦄
+      wordsNat r.val = wordsNat x.val * wordsNat y.val % p25519 ⦄ :=
+  bignum_mul_p25519_spec_generated z x y
 
-/-- `BIGNUM_MUL_P25519_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_mul_p25519_alt.ml#L381 -/
+/-- `BIGNUM_MUL_P25519_ALT_SUBROUTINE_CORRECT`, from `bignum_mul_p25519_alt_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom bignum_mul_p25519_alt_spec (z x y : Std.Array U64 4#usize) :
+theorem bignum_mul_p25519_alt_spec (z x y : Std.Array U64 4#usize) :
     low.x86_64.bignum_mul_p25519_alt.bignum_mul_p25519_alt z x y ⦃ r =>
-      wordsNat r.val = wordsNat x.val * wordsNat y.val % p25519 ⦄
+      wordsNat r.val = wordsNat x.val * wordsNat y.val % p25519 ⦄ :=
+  bignum_mul_p25519_alt_spec_generated z x y
 
-/-- `EDWARDS25519_EPADD_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/edwards25519_epadd.ml#L2525 -/
+/-- `EDWARDS25519_EPADD_SUBROUTINE_CORRECT`, from `edwards25519_epadd_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom edwards25519_epadd_spec (p3 p1 p2 : Std.Array U64 16#usize) :
+theorem edwards25519_epadd_spec (p3 p1 p2 : Std.Array U64 16#usize) :
     low.x86_64.edwards25519_epadd.edwards25519_epadd p3 p1 p2 ⦃ r =>
       ∀ P1 P2, edOnCurve P1 → edOnCurve P2 → ExProjective P1 p1.val → ExProjective P2 p2.val →
-        ExProjective (edMul P1 P2) r.val ⦄
+        ExProjective (edMul P1 P2) r.val ⦄ :=
+  WP.spec_mono (edwards25519_epadd_spec_generated p3 p1 p2) fun _ h P1 P2 h1 h2 h3 h4 =>
+    (exProjective_xyzw (edMul_range P1 P2)).2 (h P1 P2
+      ⟨h1, h2, (exProjective_xyzw (.of_onCurve h1)).1 h3, (exProjective_xyzw (.of_onCurve h2)).1 h4⟩)
 
-/-- `EDWARDS25519_EPADD_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/edwards25519_epadd_alt.ml#L2579 -/
+/-- `EDWARDS25519_EPADD_ALT_SUBROUTINE_CORRECT`, from `edwards25519_epadd_alt_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom edwards25519_epadd_alt_spec (p3 p1 p2 : Std.Array U64 16#usize) :
+theorem edwards25519_epadd_alt_spec (p3 p1 p2 : Std.Array U64 16#usize) :
     low.x86_64.edwards25519_epadd_alt.edwards25519_epadd_alt p3 p1 p2 ⦃ r =>
       ∀ P1 P2, edOnCurve P1 → edOnCurve P2 → ExProjective P1 p1.val → ExProjective P2 p2.val →
-        ExProjective (edMul P1 P2) r.val ⦄
+        ExProjective (edMul P1 P2) r.val ⦄ :=
+  WP.spec_mono (edwards25519_epadd_alt_spec_generated p3 p1 p2) fun _ h P1 P2 h1 h2 h3 h4 =>
+    (exProjective_xyzw (edMul_range P1 P2)).2 (h P1 P2
+      ⟨h1, h2, (exProjective_xyzw (.of_onCurve h1)).1 h3, (exProjective_xyzw (.of_onCurve h2)).1 h4⟩)
 
-/-- `EDWARDS25519_EPDOUBLE_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/edwards25519_epdouble.ml#L2129 -/
+/-- `EDWARDS25519_EPDOUBLE_SUBROUTINE_CORRECT`, from `edwards25519_epdouble_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom edwards25519_epdouble_spec (p3 : Std.Array U64 16#usize) (p1 : Std.Array U64 12#usize) :
+theorem edwards25519_epdouble_spec (p3 : Std.Array U64 16#usize) (p1 : Std.Array U64 12#usize) :
     low.x86_64.edwards25519_epdouble.edwards25519_epdouble p3 p1 ⦃ r =>
-      ∀ P1, edOnCurve P1 → Projective P1 p1.val → ExProjective (edMul P1 P1) r.val ⦄
+      ∀ P1, edOnCurve P1 → Projective P1 p1.val → ExProjective (edMul P1 P1) r.val ⦄ :=
+  WP.spec_mono (edwards25519_epdouble_spec_generated p3 p1) fun _ h P1 h1 h2 =>
+    (exProjective_xyzw (edMul_range P1 P1)).2 (h P1 ⟨h1, (projective_xyz (.of_onCurve h1)).1 h2⟩)
 
-/-- `EDWARDS25519_EPDOUBLE_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/edwards25519_epdouble_alt.ml#L2179 -/
+/-- `EDWARDS25519_EPDOUBLE_ALT_SUBROUTINE_CORRECT`, from `edwards25519_epdouble_alt_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom edwards25519_epdouble_alt_spec (p3 : Std.Array U64 16#usize) (p1 : Std.Array U64 12#usize) :
+theorem edwards25519_epdouble_alt_spec (p3 : Std.Array U64 16#usize) (p1 : Std.Array U64 12#usize) :
     low.x86_64.edwards25519_epdouble_alt.edwards25519_epdouble_alt p3 p1 ⦃ r =>
-      ∀ P1, edOnCurve P1 → Projective P1 p1.val → ExProjective (edMul P1 P1) r.val ⦄
+      ∀ P1, edOnCurve P1 → Projective P1 p1.val → ExProjective (edMul P1 P1) r.val ⦄ :=
+  WP.spec_mono (edwards25519_epdouble_alt_spec_generated p3 p1) fun _ h P1 h1 h2 =>
+    (exProjective_xyzw (edMul_range P1 P1)).2 (h P1 ⟨h1, (projective_xyz (.of_onCurve h1)).1 h2⟩)
 
-/-- `EDWARDS25519_PDOUBLE_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/edwards25519_pdouble.ml#L1960 -/
+/-- `EDWARDS25519_PDOUBLE_SUBROUTINE_CORRECT`, from `edwards25519_pdouble_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom edwards25519_pdouble_spec (p3 : Std.Array U64 12#usize) (p1 : Std.Array U64 12#usize) :
+theorem edwards25519_pdouble_spec (p3 : Std.Array U64 12#usize) (p1 : Std.Array U64 12#usize) :
     low.x86_64.edwards25519_pdouble.edwards25519_pdouble p3 p1 ⦃ r =>
-      ∀ P1, edOnCurve P1 → Projective P1 p1.val → Projective (edMul P1 P1) r.val ⦄
+      ∀ P1, edOnCurve P1 → Projective P1 p1.val → Projective (edMul P1 P1) r.val ⦄ :=
+  WP.spec_mono (edwards25519_pdouble_spec_generated p3 p1) fun _ h P1 h1 h2 =>
+    (projective_xyz (edMul_range P1 P1)).2 (h P1 ⟨h1, (projective_xyz (.of_onCurve h1)).1 h2⟩)
 
-/-- `EDWARDS25519_PDOUBLE_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/edwards25519_pdouble_alt.ml#L2000 -/
+/-- `EDWARDS25519_PDOUBLE_ALT_SUBROUTINE_CORRECT`, from `edwards25519_pdouble_alt_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom edwards25519_pdouble_alt_spec (p3 : Std.Array U64 12#usize) (p1 : Std.Array U64 12#usize) :
+theorem edwards25519_pdouble_alt_spec (p3 : Std.Array U64 12#usize) (p1 : Std.Array U64 12#usize) :
     low.x86_64.edwards25519_pdouble_alt.edwards25519_pdouble_alt p3 p1 ⦃ r =>
-      ∀ P1, edOnCurve P1 → Projective P1 p1.val → Projective (edMul P1 P1) r.val ⦄
+      ∀ P1, edOnCurve P1 → Projective P1 p1.val → Projective (edMul P1 P1) r.val ⦄ :=
+  WP.spec_mono (edwards25519_pdouble_alt_spec_generated p3 p1) fun _ h P1 h1 h2 =>
+    (projective_xyz (edMul_range P1 P1)).2 (h P1 ⟨h1, (projective_xyz (.of_onCurve h1)).1 h2⟩)
 
 /-- `BIGNUM_LT_SUBROUTINE_CORRECT`, for the slices' lengths as `m` and `n`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_lt.ml#L412 -/
@@ -501,41 +550,46 @@ axiom sha3_keccak4_f1600_alt_spec (a : Std.Array (Std.Array U64 25#usize) 4#usiz
 
 /-! ### P-256 -/
 
-/-- `BIGNUM_TOMONT_P256_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_tomont_p256.ml#L373 -/
+/-- `BIGNUM_TOMONT_P256_SUBROUTINE_CORRECT`, from `bignum_tomont_p256_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom bignum_tomont_p256_spec (z x : Std.Array U64 4#usize) :
+theorem bignum_tomont_p256_spec (z x : Std.Array U64 4#usize) :
     low.x86_64.bignum_tomont_p256.bignum_tomont_p256 z x ⦃ r =>
-      wordsNat r.val = 2 ^ 256 * wordsNat x.val % p256 ⦄
+      wordsNat r.val = 2 ^ 256 * wordsNat x.val % p256 ⦄ :=
+  bignum_tomont_p256_spec_generated z x
 
-/-- `BIGNUM_TOMONT_P256_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_tomont_p256_alt.ml#L329 -/
+/-- `BIGNUM_TOMONT_P256_ALT_SUBROUTINE_CORRECT`, from `bignum_tomont_p256_alt_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom bignum_tomont_p256_alt_spec (z x : Std.Array U64 4#usize) :
+theorem bignum_tomont_p256_alt_spec (z x : Std.Array U64 4#usize) :
     low.x86_64.bignum_tomont_p256_alt.bignum_tomont_p256_alt z x ⦃ r =>
-      wordsNat r.val = 2 ^ 256 * wordsNat x.val % p256 ⦄
+      wordsNat r.val = 2 ^ 256 * wordsNat x.val % p256 ⦄ :=
+  bignum_tomont_p256_alt_spec_generated z x
 
-/-- `BIGNUM_DEMONT_P256_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_demont_p256.ml#L185 -/
+/-- `BIGNUM_DEMONT_P256_SUBROUTINE_CORRECT`, from `bignum_demont_p256_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom bignum_demont_p256_spec (z x : Std.Array U64 4#usize) :
+theorem bignum_demont_p256_spec (z x : Std.Array U64 4#usize) :
     low.x86_64.bignum_demont_p256.bignum_demont_p256 z x ⦃ r =>
-      wordsNat x.val < p256 → wordsNat r.val = p256RInv * wordsNat x.val % p256 ⦄
+      wordsNat x.val < p256 → wordsNat r.val = p256RInv * wordsNat x.val % p256 ⦄ :=
+  bignum_demont_p256_spec_generated z x
 
-/-- `BIGNUM_DEMONT_P256_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_demont_p256_alt.ml#L171 -/
+/-- `BIGNUM_DEMONT_P256_ALT_SUBROUTINE_CORRECT`, from `bignum_demont_p256_alt_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom bignum_demont_p256_alt_spec (z x : Std.Array U64 4#usize) :
+theorem bignum_demont_p256_alt_spec (z x : Std.Array U64 4#usize) :
     low.x86_64.bignum_demont_p256_alt.bignum_demont_p256_alt z x ⦃ r =>
-      wordsNat x.val < p256 → wordsNat r.val = p256RInv * wordsNat x.val % p256 ⦄
+      wordsNat x.val < p256 → wordsNat r.val = p256RInv * wordsNat x.val % p256 ⦄ :=
+  bignum_demont_p256_alt_spec_generated z x
 
-/-- `BIGNUM_ADD_P256_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_add_p256.ml#L153 -/
+/-- `BIGNUM_ADD_P256_SUBROUTINE_CORRECT`, from `bignum_add_p256_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom bignum_add_p256_spec (z x y : Std.Array U64 4#usize) :
+theorem bignum_add_p256_spec (z x y : Std.Array U64 4#usize) :
     low.x86_64.bignum_add_p256.bignum_add_p256 z x y ⦃ r =>
       wordsNat x.val < p256 → wordsNat y.val < p256 →
-        wordsNat r.val = (wordsNat x.val + wordsNat y.val) % p256 ⦄
+        wordsNat r.val = (wordsNat x.val + wordsNat y.val) % p256 ⦄ :=
+  WP.spec_mono (bignum_add_p256_spec_generated z x y) fun r h => by simp_all
 
 /-- `BIGNUM_MONTMUL_P256_SUBROUTINE_CORRECT`, from `bignum_montmul_p256_spec_generated`,
 which `admin/hol-axioms` generates from its statement. -/
@@ -546,125 +600,152 @@ theorem bignum_montmul_p256_spec (z x y : Std.Array U64 4#usize) :
         wordsNat r.val = p256RInv * wordsNat x.val * wordsNat y.val % p256 ⦄ := by
   simpa only [Nat.mul_assoc] using bignum_montmul_p256_spec_generated z x y
 
-/-- `BIGNUM_MONTMUL_P256_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_montmul_p256_alt.ml#L336 -/
+/-- `BIGNUM_MONTMUL_P256_ALT_SUBROUTINE_CORRECT`, from `bignum_montmul_p256_alt_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom bignum_montmul_p256_alt_spec (z x y : Std.Array U64 4#usize) :
+theorem bignum_montmul_p256_alt_spec (z x y : Std.Array U64 4#usize) :
     low.x86_64.bignum_montmul_p256_alt.bignum_montmul_p256_alt z x y ⦃ r =>
       wordsNat x.val * wordsNat y.val ≤ 2 ^ 256 * p256 →
-        wordsNat r.val = p256RInv * wordsNat x.val * wordsNat y.val % p256 ⦄
+        wordsNat r.val = p256RInv * wordsNat x.val * wordsNat y.val % p256 ⦄ := by simpa only [Nat.mul_assoc] using bignum_montmul_p256_alt_spec_generated z x y
 
-/-- `BIGNUM_MONTSQR_P256_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_montsqr_p256.ml#L324 -/
+/-- `BIGNUM_MONTSQR_P256_SUBROUTINE_CORRECT`, from `bignum_montsqr_p256_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom bignum_montsqr_p256_spec (z x : Std.Array U64 4#usize) :
+theorem bignum_montsqr_p256_spec (z x : Std.Array U64 4#usize) :
     low.x86_64.bignum_montsqr_p256.bignum_montsqr_p256 z x ⦃ r =>
       wordsNat x.val ^ 2 ≤ 2 ^ 256 * p256 →
-        wordsNat r.val = p256RInv * wordsNat x.val ^ 2 % p256 ⦄
+        wordsNat r.val = p256RInv * wordsNat x.val ^ 2 % p256 ⦄ :=
+  bignum_montsqr_p256_spec_generated z x
 
-/-- `BIGNUM_MONTSQR_P256_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_montsqr_p256_alt.ml#L304 -/
+/-- `BIGNUM_MONTSQR_P256_ALT_SUBROUTINE_CORRECT`, from `bignum_montsqr_p256_alt_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom bignum_montsqr_p256_alt_spec (z x : Std.Array U64 4#usize) :
+theorem bignum_montsqr_p256_alt_spec (z x : Std.Array U64 4#usize) :
     low.x86_64.bignum_montsqr_p256_alt.bignum_montsqr_p256_alt z x ⦃ r =>
       wordsNat x.val ^ 2 ≤ 2 ^ 256 * p256 →
-        wordsNat r.val = p256RInv * wordsNat x.val ^ 2 % p256 ⦄
+        wordsNat r.val = p256RInv * wordsNat x.val ^ 2 % p256 ⦄ :=
+  bignum_montsqr_p256_alt_spec_generated z x
 
-/-- `P256_SCALARMUL_SUBROUTINE_CORRECT`, whose stack frame is 1368 bytes,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/p256_scalarmul.ml#L11839 -/
+/-- `P256_SCALARMUL_SUBROUTINE_CORRECT`, whose stack frame is 1368 bytes, from `p256_scalarmul_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom p256_scalarmul_spec (res : Std.Array U64 8#usize) (scalar : Std.Array U64 4#usize)
+theorem p256_scalarmul_spec (res : Std.Array U64 8#usize) (scalar : Std.Array U64 4#usize)
     (point : Std.Array U64 8#usize) :
     low.x86_64.p256_scalarmul.p256_scalarmul res scalar point ⦃ r =>
       ∀ P, p256OnCurve P → p256Affine (pairNat point.val) P →
-        p256AffineZ (pairNat r.val) (p256Pow P (wordsNat scalar.val)) ⦄
+        p256AffineZ (pairNat r.val) (p256Pow P (wordsNat scalar.val)) ⦄ :=
+  WP.spec_mono (p256_scalarmul_spec_generated res scalar point) fun _ h P h1 h2 => h P ⟨h1, h2⟩
 
-/-- `P256_SCALARMUL_ALT_SUBROUTINE_CORRECT`, whose stack frame is 1368 bytes,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/p256_scalarmul_alt.ml#L11464 -/
+/-- `P256_SCALARMUL_ALT_SUBROUTINE_CORRECT`, whose stack frame is 1368 bytes, from `p256_scalarmul_alt_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom p256_scalarmul_alt_spec (res : Std.Array U64 8#usize) (scalar : Std.Array U64 4#usize)
+theorem p256_scalarmul_alt_spec (res : Std.Array U64 8#usize) (scalar : Std.Array U64 4#usize)
     (point : Std.Array U64 8#usize) :
     low.x86_64.p256_scalarmul_alt.p256_scalarmul_alt res scalar point ⦃ r =>
       ∀ P, p256OnCurve P → p256Affine (pairNat point.val) P →
-        p256AffineZ (pairNat r.val) (p256Pow P (wordsNat scalar.val)) ⦄
+        p256AffineZ (pairNat r.val) (p256Pow P (wordsNat scalar.val)) ⦄ :=
+  WP.spec_mono (p256_scalarmul_alt_spec_generated res scalar point) fun _ h P h1 h2 => h P ⟨h1, h2⟩
 
-/-- `BIGNUM_MOD_N256_4_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_mod_n256_4.ml#L140 -/
+/-- `BIGNUM_MOD_N256_4_SUBROUTINE_CORRECT`, from `bignum_mod_n256_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom bignum_mod_n256_spec (z x : Std.Array U64 4#usize) :
+theorem bignum_mod_n256_spec (z x : Std.Array U64 4#usize) :
     low.x86_64.bignum_mod_n256.bignum_mod_n256 z x ⦃ r =>
-      wordsNat r.val = wordsNat x.val % n256 ⦄
+      wordsNat r.val = wordsNat x.val % n256 ⦄ :=
+  bignum_mod_n256_spec_generated z x
 
 /-- `BIGNUM_INV_P256_SUBROUTINE_CORRECT`, with `inverse_mod p_256 n` stated
-as what it is: the number below p that n times is 1 mod p,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_inv_p256.ml#L3950 -/
+as what it is: the number below p that n times is 1 mod p, from `bignum_inv_p256_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom bignum_inv_p256_spec (z x : Std.Array U64 4#usize) :
+theorem bignum_inv_p256_spec (z x : Std.Array U64 4#usize) :
     low.x86_64.bignum_inv_p256.bignum_inv_p256 z x ⦃ r =>
       wordsNat r.val < p256 ∧
         (wordsNat x.val % p256 = 0 → wordsNat r.val = 0) ∧
-        (wordsNat x.val % p256 ≠ 0 → wordsNat x.val * wordsNat r.val % p256 = 1) ⦄
+        (wordsNat x.val % p256 ≠ 0 → wordsNat x.val * wordsNat r.val % p256 = 1) ⦄ :=
+  WP.spec_mono (bignum_inv_p256_spec_generated z x) fun _ h => h ▸ holInv_spec p256_prime _
 
-/-- `BIGNUM_NEG_P256_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_neg_p256.ml#L124 -/
+/-- `BIGNUM_NEG_P256_SUBROUTINE_CORRECT`, from `bignum_neg_p256_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom bignum_neg_p256_spec (z x : Std.Array U64 4#usize) :
+theorem bignum_neg_p256_spec (z x : Std.Array U64 4#usize) :
     low.x86_64.bignum_neg_p256.bignum_neg_p256 z x ⦃ r =>
-      wordsNat x.val ≤ p256 → wordsNat r.val = (p256 - wordsNat x.val) % p256 ⦄
+      wordsNat x.val ≤ p256 → wordsNat r.val = (p256 - wordsNat x.val) % p256 ⦄ :=
+  bignum_neg_p256_spec_generated z x
 
-/-- `P256_MONTJADD_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/p256_montjadd.ml#L4071 -/
+/-- `P256_MONTJADD_SUBROUTINE_CORRECT`, from `p256_montjadd_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom p256_montjadd_spec (p3 p1 p2 : Std.Array U64 12#usize) :
+theorem p256_montjadd_spec (p3 p1 p2 : Std.Array U64 12#usize) :
     low.x86_64.p256_montjadd.p256_montjadd p3 p1 p2 ⦃ r =>
       ∀ P1 P2, p256Represents P1 (tripleNat p1.val) → p256Represents P2 (tripleNat p2.val) →
-        (P1 = P2 → P2 = none) → p256Represents (p256Add P1 P2) (tripleNat r.val) ⦄
+        (P1 = P2 → P2 = none) → p256Represents (p256Add P1 P2) (tripleNat r.val) ⦄ :=
+  WP.spec_mono (p256_montjadd_spec_generated p3 p1 p2) fun _ h P1 P2 h1 h2 h3 => h P1 P2 ⟨h1, h2, h3⟩
 
-/-- `P256_MONTJADD_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/p256_montjadd_alt.ml#L3879 -/
+/-- `P256_MONTJADD_ALT_SUBROUTINE_CORRECT`, from `p256_montjadd_alt_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom p256_montjadd_alt_spec (p3 p1 p2 : Std.Array U64 12#usize) :
+theorem p256_montjadd_alt_spec (p3 p1 p2 : Std.Array U64 12#usize) :
     low.x86_64.p256_montjadd_alt.p256_montjadd_alt p3 p1 p2 ⦃ r =>
       ∀ P1 P2, p256Represents P1 (tripleNat p1.val) → p256Represents P2 (tripleNat p2.val) →
-        (P1 = P2 → P2 = none) → p256Represents (p256Add P1 P2) (tripleNat r.val) ⦄
+        (P1 = P2 → P2 = none) → p256Represents (p256Add P1 P2) (tripleNat r.val) ⦄ :=
+  WP.spec_mono (p256_montjadd_alt_spec_generated p3 p1 p2) fun _ h P1 P2 h1 h2 h3 => h P1 P2 ⟨h1, h2, h3⟩
 
-/-- `P256_MONTJDOUBLE_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/p256_montjdouble.ml#L3160 -/
+/-- `P256_MONTJDOUBLE_SUBROUTINE_CORRECT`, from `p256_montjdouble_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom p256_montjdouble_spec (p3 p1 : Std.Array U64 12#usize) :
+theorem p256_montjdouble_spec (p3 p1 : Std.Array U64 12#usize) :
     low.x86_64.p256_montjdouble.p256_montjdouble p3 p1 ⦃ r =>
-      ∀ P, p256Represents P (tripleNat p1.val) → p256Represents (p256Add P P) (tripleNat r.val) ⦄
+      ∀ P, p256Represents P (tripleNat p1.val) → p256Represents (p256Add P P) (tripleNat r.val) ⦄ :=
+  p256_montjdouble_spec_generated p3 p1
 
-/-- `P256_MONTJDOUBLE_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/p256_montjdouble_alt.ml#L3085 -/
+/-- `P256_MONTJDOUBLE_ALT_SUBROUTINE_CORRECT`, from `p256_montjdouble_alt_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom p256_montjdouble_alt_spec (p3 p1 : Std.Array U64 12#usize) :
+theorem p256_montjdouble_alt_spec (p3 p1 : Std.Array U64 12#usize) :
     low.x86_64.p256_montjdouble_alt.p256_montjdouble_alt p3 p1 ⦃ r =>
-      ∀ P, p256Represents P (tripleNat p1.val) → p256Represents (p256Add P P) (tripleNat r.val) ⦄
+      ∀ P, p256Represents P (tripleNat p1.val) → p256Represents (p256Add P P) (tripleNat r.val) ⦄ :=
+  p256_montjdouble_alt_spec_generated p3 p1
 
-/-- `P256_MONTJMIXADD_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/p256_montjmixadd.ml#L3104,
-for unequal points, and rind's `P256_MONTJMIXADD_SAME_X_SUBROUTINE_CORRECT`, in
-`proofs/hol-light/x86_64/p256_montjmixadd.ml`, for equal or opposite ones,
-whose sum's z is zero. -/
+/-- rind's `P256_MONTJMIXADD_SAME_X_SUBROUTINE_CORRECT`, in
+`proofs/hol-light/x86_64/p256_montjmixadd.ml`: for equal or opposite points, the sum's z is
+zero. -/
+axiom p256_montjmixadd_same_x_spec (p3 p1 : Std.Array U64 12#usize) (p2 : Std.Array U64 8#usize) :
+    low.x86_64.p256_montjmixadd.p256_montjmixadd p3 p1 p2 ⦃ r =>
+      ∀ P1 P2, p256Represents P1 (tripleNat p1.val) → p256Represents2 P2 (pairNat p2.val) →
+        (P1 = P2 ∨ P1 = p256Neg P2 → (tripleNat r.val).2.2 = 0) ⦄
+
+/-- `P256_MONTJMIXADD_SUBROUTINE_CORRECT` for unequal points, from `p256_montjmixadd_spec_generated`,
+which `admin/hol-axioms` generates from its statement, and
+`p256_montjmixadd_same_x_spec` for equal or opposite ones. -/
 @[step]
-axiom p256_montjmixadd_spec (p3 p1 : Std.Array U64 12#usize) (p2 : Std.Array U64 8#usize) :
+theorem p256_montjmixadd_spec (p3 p1 : Std.Array U64 12#usize) (p2 : Std.Array U64 8#usize) :
     low.x86_64.p256_montjmixadd.p256_montjmixadd p3 p1 p2 ⦃ r =>
       ∀ P1 P2, p256Represents P1 (tripleNat p1.val) → p256Represents2 P2 (pairNat p2.val) →
         (P1 ≠ P2 → p256Represents (p256Add P1 P2) (tripleNat r.val)) ∧
+        (P1 = P2 ∨ P1 = p256Neg P2 → (tripleNat r.val).2.2 = 0) ⦄ :=
+  WP.spec_mono (WP.spec_and (p256_montjmixadd_spec_generated p3 p1 p2) (p256_montjmixadd_same_x_spec p3 p1 p2))
+    fun _ ⟨h, e⟩ P1 P2 h1 h2 => ⟨fun hne => h P1 P2 ⟨h1, h2, hne⟩, e P1 P2 h1 h2⟩
+
+/-- rind's `P256_MONTJMIXADD_ALT_SAME_X_SUBROUTINE_CORRECT`, in
+`proofs/hol-light/x86_64/p256_montjmixadd_alt.ml`: for equal or opposite points, the sum's z is
+zero. -/
+axiom p256_montjmixadd_alt_same_x_spec (p3 p1 : Std.Array U64 12#usize) (p2 : Std.Array U64 8#usize) :
+    low.x86_64.p256_montjmixadd_alt.p256_montjmixadd_alt p3 p1 p2 ⦃ r =>
+      ∀ P1 P2, p256Represents P1 (tripleNat p1.val) → p256Represents2 P2 (pairNat p2.val) →
         (P1 = P2 ∨ P1 = p256Neg P2 → (tripleNat r.val).2.2 = 0) ⦄
 
-/-- `P256_MONTJMIXADD_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/p256_montjmixadd_alt.ml#L2940,
-for unequal points, and rind's `P256_MONTJMIXADD_ALT_SAME_X_SUBROUTINE_CORRECT`,
-in `proofs/hol-light/x86_64/p256_montjmixadd_alt.ml`, for equal or opposite
-ones, whose sum's z is zero. -/
+/-- `P256_MONTJMIXADD_ALT_SUBROUTINE_CORRECT` for unequal points, from `p256_montjmixadd_alt_spec_generated`,
+which `admin/hol-axioms` generates from its statement, and
+`p256_montjmixadd_alt_same_x_spec` for equal or opposite ones. -/
 @[step]
-axiom p256_montjmixadd_alt_spec (p3 p1 : Std.Array U64 12#usize) (p2 : Std.Array U64 8#usize) :
+theorem p256_montjmixadd_alt_spec (p3 p1 : Std.Array U64 12#usize) (p2 : Std.Array U64 8#usize) :
     low.x86_64.p256_montjmixadd_alt.p256_montjmixadd_alt p3 p1 p2 ⦃ r =>
       ∀ P1 P2, p256Represents P1 (tripleNat p1.val) → p256Represents2 P2 (pairNat p2.val) →
         (P1 ≠ P2 → p256Represents (p256Add P1 P2) (tripleNat r.val)) ∧
-        (P1 = P2 ∨ P1 = p256Neg P2 → (tripleNat r.val).2.2 = 0) ⦄
+        (P1 = P2 ∨ P1 = p256Neg P2 → (tripleNat r.val).2.2 = 0) ⦄ :=
+  WP.spec_mono (WP.spec_and (p256_montjmixadd_alt_spec_generated p3 p1 p2) (p256_montjmixadd_alt_same_x_spec p3 p1 p2))
+    fun _ ⟨h, e⟩ P1 P2 h1 h2 => ⟨fun hne => h P1 P2 ⟨h1, h2, hne⟩, e P1 P2 h1 h2⟩
 
 /-- `BIGNUM_MUX_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_mux.ml#L141 -/
@@ -709,168 +790,200 @@ axiom p256_point_add_affine_spec (p1 : Std.Array U64 12#usize) (p2 : Std.Array U
 
 /-! ### P-384 -/
 
-/-- `BIGNUM_TOMONT_P384_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_tomont_p384.ml#L545 -/
+/-- `BIGNUM_TOMONT_P384_SUBROUTINE_CORRECT`, from `bignum_tomont_p384_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom bignum_tomont_p384_spec (z x : Std.Array U64 6#usize) :
+theorem bignum_tomont_p384_spec (z x : Std.Array U64 6#usize) :
     low.x86_64.bignum_tomont_p384.bignum_tomont_p384 z x ⦃ r =>
-      wordsNat r.val = 2 ^ 384 * wordsNat x.val % p384 ⦄
+      wordsNat r.val = 2 ^ 384 * wordsNat x.val % p384 ⦄ :=
+  bignum_tomont_p384_spec_generated z x
 
-/-- `BIGNUM_TOMONT_P384_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_tomont_p384_alt.ml#L528 -/
+/-- `BIGNUM_TOMONT_P384_ALT_SUBROUTINE_CORRECT`, from `bignum_tomont_p384_alt_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom bignum_tomont_p384_alt_spec (z x : Std.Array U64 6#usize) :
+theorem bignum_tomont_p384_alt_spec (z x : Std.Array U64 6#usize) :
     low.x86_64.bignum_tomont_p384_alt.bignum_tomont_p384_alt z x ⦃ r =>
-      wordsNat r.val = 2 ^ 384 * wordsNat x.val % p384 ⦄
+      wordsNat r.val = 2 ^ 384 * wordsNat x.val % p384 ⦄ :=
+  bignum_tomont_p384_alt_spec_generated z x
 
-/-- `BIGNUM_DEMONT_P384_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_demont_p384.ml#L294 -/
+/-- `BIGNUM_DEMONT_P384_SUBROUTINE_CORRECT`, from `bignum_demont_p384_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom bignum_demont_p384_spec (z x : Std.Array U64 6#usize) :
+theorem bignum_demont_p384_spec (z x : Std.Array U64 6#usize) :
     low.x86_64.bignum_demont_p384.bignum_demont_p384 z x ⦃ r =>
-      wordsNat x.val < p384 → wordsNat r.val = p384RInv * wordsNat x.val % p384 ⦄
+      wordsNat x.val < p384 → wordsNat r.val = p384RInv * wordsNat x.val % p384 ⦄ :=
+  bignum_demont_p384_spec_generated z x
 
-/-- `BIGNUM_DEMONT_P384_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_demont_p384_alt.ml#L292 -/
+/-- `BIGNUM_DEMONT_P384_ALT_SUBROUTINE_CORRECT`, from `bignum_demont_p384_alt_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom bignum_demont_p384_alt_spec (z x : Std.Array U64 6#usize) :
+theorem bignum_demont_p384_alt_spec (z x : Std.Array U64 6#usize) :
     low.x86_64.bignum_demont_p384_alt.bignum_demont_p384_alt z x ⦃ r =>
-      wordsNat x.val < p384 → wordsNat r.val = p384RInv * wordsNat x.val % p384 ⦄
+      wordsNat x.val < p384 → wordsNat r.val = p384RInv * wordsNat x.val % p384 ⦄ :=
+  bignum_demont_p384_alt_spec_generated z x
 
-/-- `BIGNUM_ADD_P384_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_add_p384.ml#L172 -/
+/-- `BIGNUM_ADD_P384_SUBROUTINE_CORRECT`, from `bignum_add_p384_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom bignum_add_p384_spec (z x y : Std.Array U64 6#usize) :
+theorem bignum_add_p384_spec (z x y : Std.Array U64 6#usize) :
     low.x86_64.bignum_add_p384.bignum_add_p384 z x y ⦃ r =>
       wordsNat x.val < p384 → wordsNat y.val < p384 →
-        wordsNat r.val = (wordsNat x.val + wordsNat y.val) % p384 ⦄
+        wordsNat r.val = (wordsNat x.val + wordsNat y.val) % p384 ⦄ :=
+  WP.spec_mono (bignum_add_p384_spec_generated z x y) fun r h => by simp_all
 
-/-- `BIGNUM_MONTMUL_P384_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_montmul_p384.ml#L609 -/
+/-- `BIGNUM_MONTMUL_P384_SUBROUTINE_CORRECT`, from `bignum_montmul_p384_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom bignum_montmul_p384_spec (z x y : Std.Array U64 6#usize) :
+theorem bignum_montmul_p384_spec (z x y : Std.Array U64 6#usize) :
     low.x86_64.bignum_montmul_p384.bignum_montmul_p384 z x y ⦃ r =>
       wordsNat x.val * wordsNat y.val ≤ 2 ^ 384 * p384 →
-        wordsNat r.val = p384RInv * wordsNat x.val * wordsNat y.val % p384 ⦄
+        wordsNat r.val = p384RInv * wordsNat x.val * wordsNat y.val % p384 ⦄ := by simpa only [Nat.mul_assoc] using bignum_montmul_p384_spec_generated z x y
 
-/-- `BIGNUM_MONTMUL_P384_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_montmul_p384_alt.ml#L596 -/
+/-- `BIGNUM_MONTMUL_P384_ALT_SUBROUTINE_CORRECT`, from `bignum_montmul_p384_alt_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom bignum_montmul_p384_alt_spec (z x y : Std.Array U64 6#usize) :
+theorem bignum_montmul_p384_alt_spec (z x y : Std.Array U64 6#usize) :
     low.x86_64.bignum_montmul_p384_alt.bignum_montmul_p384_alt z x y ⦃ r =>
       wordsNat x.val * wordsNat y.val ≤ 2 ^ 384 * p384 →
-        wordsNat r.val = p384RInv * wordsNat x.val * wordsNat y.val % p384 ⦄
+        wordsNat r.val = p384RInv * wordsNat x.val * wordsNat y.val % p384 ⦄ := by simpa only [Nat.mul_assoc] using bignum_montmul_p384_alt_spec_generated z x y
 
-/-- `BIGNUM_MONTSQR_P384_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_montsqr_p384.ml#L548 -/
+/-- `BIGNUM_MONTSQR_P384_SUBROUTINE_CORRECT`, from `bignum_montsqr_p384_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom bignum_montsqr_p384_spec (z x : Std.Array U64 6#usize) :
+theorem bignum_montsqr_p384_spec (z x : Std.Array U64 6#usize) :
     low.x86_64.bignum_montsqr_p384.bignum_montsqr_p384 z x ⦃ r =>
       wordsNat x.val ^ 2 ≤ 2 ^ 384 * p384 →
-        wordsNat r.val = p384RInv * wordsNat x.val ^ 2 % p384 ⦄
+        wordsNat r.val = p384RInv * wordsNat x.val ^ 2 % p384 ⦄ :=
+  bignum_montsqr_p384_spec_generated z x
 
-/-- `BIGNUM_MONTSQR_P384_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_montsqr_p384_alt.ml#L516 -/
+/-- `BIGNUM_MONTSQR_P384_ALT_SUBROUTINE_CORRECT`, from `bignum_montsqr_p384_alt_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom bignum_montsqr_p384_alt_spec (z x : Std.Array U64 6#usize) :
+theorem bignum_montsqr_p384_alt_spec (z x : Std.Array U64 6#usize) :
     low.x86_64.bignum_montsqr_p384_alt.bignum_montsqr_p384_alt z x ⦃ r =>
       wordsNat x.val ^ 2 ≤ 2 ^ 384 * p384 →
-        wordsNat r.val = p384RInv * wordsNat x.val ^ 2 % p384 ⦄
+        wordsNat r.val = p384RInv * wordsNat x.val ^ 2 % p384 ⦄ :=
+  bignum_montsqr_p384_alt_spec_generated z x
 
 /-- `BIGNUM_INV_P384_SUBROUTINE_CORRECT`, with `inverse_mod p_384 n` stated
-as what it is: the number below p that n times is 1 mod p,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_inv_p384.ml#L4341 -/
+as what it is: the number below p that n times is 1 mod p, from `bignum_inv_p384_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom bignum_inv_p384_spec (z x : Std.Array U64 6#usize) :
+theorem bignum_inv_p384_spec (z x : Std.Array U64 6#usize) :
     low.x86_64.bignum_inv_p384.bignum_inv_p384 z x ⦃ r =>
       wordsNat r.val < p384 ∧
         (wordsNat x.val % p384 = 0 → wordsNat r.val = 0) ∧
-        (wordsNat x.val % p384 ≠ 0 → wordsNat x.val * wordsNat r.val % p384 = 1) ⦄
+        (wordsNat x.val % p384 ≠ 0 → wordsNat x.val * wordsNat r.val % p384 = 1) ⦄ :=
+  WP.spec_mono (bignum_inv_p384_spec_generated z x) fun _ h => h ▸ holInv_spec p384_prime _
 
-/-- `P384_MONTJSCALARMUL_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/p384_montjscalarmul.ml#L13042 -/
+/-- `P384_MONTJSCALARMUL_SUBROUTINE_CORRECT`, from `p384_montjscalarmul_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom p384_montjscalarmul_spec (res : Std.Array U64 18#usize) (scalar : Std.Array U64 6#usize)
+theorem p384_montjscalarmul_spec (res : Std.Array U64 18#usize) (scalar : Std.Array U64 6#usize)
     (point : Std.Array U64 18#usize) :
     low.x86_64.p384_montjscalarmul.p384_montjscalarmul res scalar point ⦃ r =>
       ∀ P, p384OnCurve P → p384Represents P (tripleNat6 point.val) →
-        p384Represents (p384Pow P (wordsNat scalar.val)) (tripleNat6 r.val) ⦄
+        p384Represents (p384Pow P (wordsNat scalar.val)) (tripleNat6 r.val) ⦄ :=
+  WP.spec_mono (p384_montjscalarmul_spec_generated res scalar point) fun _ h P h1 h2 => h P ⟨h1, h2⟩
 
-/-- `P384_MONTJSCALARMUL_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/p384_montjscalarmul_alt.ml#L13307 -/
+/-- `P384_MONTJSCALARMUL_ALT_SUBROUTINE_CORRECT`, from `p384_montjscalarmul_alt_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom p384_montjscalarmul_alt_spec (res : Std.Array U64 18#usize) (scalar : Std.Array U64 6#usize)
+theorem p384_montjscalarmul_alt_spec (res : Std.Array U64 18#usize) (scalar : Std.Array U64 6#usize)
     (point : Std.Array U64 18#usize) :
     low.x86_64.p384_montjscalarmul_alt.p384_montjscalarmul_alt res scalar point ⦃ r =>
       ∀ P, p384OnCurve P → p384Represents P (tripleNat6 point.val) →
-        p384Represents (p384Pow P (wordsNat scalar.val)) (tripleNat6 r.val) ⦄
+        p384Represents (p384Pow P (wordsNat scalar.val)) (tripleNat6 r.val) ⦄ :=
+  WP.spec_mono (p384_montjscalarmul_alt_spec_generated res scalar point) fun _ h P h1 h2 => h P ⟨h1, h2⟩
 
-/-- `P384_MONTJADD_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/p384_montjadd.ml#L7500 -/
+/-- `P384_MONTJADD_SUBROUTINE_CORRECT`, from `p384_montjadd_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom p384_montjadd_spec (p3 p1 p2 : Std.Array U64 18#usize) :
+theorem p384_montjadd_spec (p3 p1 p2 : Std.Array U64 18#usize) :
     low.x86_64.p384_montjadd.p384_montjadd p3 p1 p2 ⦃ r =>
       ∀ P1 P2, p384Represents P1 (tripleNat6 p1.val) → p384Represents P2 (tripleNat6 p2.val) →
-        (P1 = P2 → P2 = none) → p384Represents (p384Add P1 P2) (tripleNat6 r.val) ⦄
+        (P1 = P2 → P2 = none) → p384Represents (p384Add P1 P2) (tripleNat6 r.val) ⦄ :=
+  WP.spec_mono (p384_montjadd_spec_generated p3 p1 p2) fun _ h P1 P2 h1 h2 h3 => h P1 P2 ⟨h1, h2, h3⟩
 
-/-- `P384_MONTJADD_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/p384_montjadd_alt.ml#L7695 -/
+/-- `P384_MONTJADD_ALT_SUBROUTINE_CORRECT`, from `p384_montjadd_alt_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom p384_montjadd_alt_spec (p3 p1 p2 : Std.Array U64 18#usize) :
+theorem p384_montjadd_alt_spec (p3 p1 p2 : Std.Array U64 18#usize) :
     low.x86_64.p384_montjadd_alt.p384_montjadd_alt p3 p1 p2 ⦃ r =>
       ∀ P1 P2, p384Represents P1 (tripleNat6 p1.val) → p384Represents P2 (tripleNat6 p2.val) →
-        (P1 = P2 → P2 = none) → p384Represents (p384Add P1 P2) (tripleNat6 r.val) ⦄
+        (P1 = P2 → P2 = none) → p384Represents (p384Add P1 P2) (tripleNat6 r.val) ⦄ :=
+  WP.spec_mono (p384_montjadd_alt_spec_generated p3 p1 p2) fun _ h P1 P2 h1 h2 h3 => h P1 P2 ⟨h1, h2, h3⟩
 
-/-- `P384_MONTJDOUBLE_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/p384_montjdouble.ml#L4854 -/
+/-- `P384_MONTJDOUBLE_SUBROUTINE_CORRECT`, from `p384_montjdouble_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom p384_montjdouble_spec (p3 p1 : Std.Array U64 18#usize) :
+theorem p384_montjdouble_spec (p3 p1 : Std.Array U64 18#usize) :
     low.x86_64.p384_montjdouble.p384_montjdouble p3 p1 ⦃ r =>
-      ∀ P, p384Represents P (tripleNat6 p1.val) → p384Represents (p384Add P P) (tripleNat6 r.val) ⦄
+      ∀ P, p384Represents P (tripleNat6 p1.val) → p384Represents (p384Add P P) (tripleNat6 r.val) ⦄ :=
+  p384_montjdouble_spec_generated p3 p1
 
-/-- `P384_MONTJDOUBLE_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/p384_montjdouble_alt.ml#L4845 -/
+/-- `P384_MONTJDOUBLE_ALT_SUBROUTINE_CORRECT`, from `p384_montjdouble_alt_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom p384_montjdouble_alt_spec (p3 p1 : Std.Array U64 18#usize) :
+theorem p384_montjdouble_alt_spec (p3 p1 : Std.Array U64 18#usize) :
     low.x86_64.p384_montjdouble_alt.p384_montjdouble_alt p3 p1 ⦃ r =>
-      ∀ P, p384Represents P (tripleNat6 p1.val) → p384Represents (p384Add P P) (tripleNat6 r.val) ⦄
+      ∀ P, p384Represents P (tripleNat6 p1.val) → p384Represents (p384Add P P) (tripleNat6 r.val) ⦄ :=
+  p384_montjdouble_alt_spec_generated p3 p1
 
-/-- `P384_MONTJMIXADD_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/p384_montjmixadd.ml#L5505,
-for unequal points, and rind's `P384_MONTJMIXADD_SAME_X_SUBROUTINE_CORRECT`,
-in `proofs/hol-light/x86_64/p384_montjmixadd.ml`, for equal or opposite
-ones, whose sum's z is zero. -/
+/-- rind's `P384_MONTJMIXADD_SAME_X_SUBROUTINE_CORRECT`, in
+`proofs/hol-light/x86_64/p384_montjmixadd.ml`: for equal or opposite points, the sum's z is
+zero. -/
+axiom p384_montjmixadd_same_x_spec (p3 p1 : Std.Array U64 18#usize) (p2 : Std.Array U64 12#usize) :
+    low.x86_64.p384_montjmixadd.p384_montjmixadd p3 p1 p2 ⦃ r =>
+      ∀ P1 P2, p384Represents P1 (tripleNat6 p1.val) → p384Represents2 P2 (pairNat6 p2.val) →
+        (P1 = P2 ∨ P1 = p384Neg P2 → (tripleNat6 r.val).2.2 = 0) ⦄
+
+/-- `P384_MONTJMIXADD_SUBROUTINE_CORRECT` for unequal points, from `p384_montjmixadd_spec_generated`,
+which `admin/hol-axioms` generates from its statement, and
+`p384_montjmixadd_same_x_spec` for equal or opposite ones. -/
 @[step]
-axiom p384_montjmixadd_spec (p3 p1 : Std.Array U64 18#usize) (p2 : Std.Array U64 12#usize) :
+theorem p384_montjmixadd_spec (p3 p1 : Std.Array U64 18#usize) (p2 : Std.Array U64 12#usize) :
     low.x86_64.p384_montjmixadd.p384_montjmixadd p3 p1 p2 ⦃ r =>
       ∀ P1 P2, p384Represents P1 (tripleNat6 p1.val) → p384Represents2 P2 (pairNat6 p2.val) →
         (P1 ≠ P2 → p384Represents (p384Add P1 P2) (tripleNat6 r.val)) ∧
+        (P1 = P2 ∨ P1 = p384Neg P2 → (tripleNat6 r.val).2.2 = 0) ⦄ :=
+  WP.spec_mono (WP.spec_and (p384_montjmixadd_spec_generated p3 p1 p2) (p384_montjmixadd_same_x_spec p3 p1 p2))
+    fun _ ⟨h, e⟩ P1 P2 h1 h2 => ⟨fun hne => h P1 P2 ⟨h1, h2, hne⟩, e P1 P2 h1 h2⟩
+
+/-- rind's `P384_MONTJMIXADD_ALT_SAME_X_SUBROUTINE_CORRECT`, in
+`proofs/hol-light/x86_64/p384_montjmixadd_alt.ml`: for equal or opposite points, the sum's z is
+zero. -/
+axiom p384_montjmixadd_alt_same_x_spec (p3 p1 : Std.Array U64 18#usize) (p2 : Std.Array U64 12#usize) :
+    low.x86_64.p384_montjmixadd_alt.p384_montjmixadd_alt p3 p1 p2 ⦃ r =>
+      ∀ P1 P2, p384Represents P1 (tripleNat6 p1.val) → p384Represents2 P2 (pairNat6 p2.val) →
         (P1 = P2 ∨ P1 = p384Neg P2 → (tripleNat6 r.val).2.2 = 0) ⦄
 
-/-- `P384_MONTJMIXADD_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/p384_montjmixadd_alt.ml#L5607,
-for unequal points, and rind's `P384_MONTJMIXADD_ALT_SAME_X_SUBROUTINE_CORRECT`,
-in `proofs/hol-light/x86_64/p384_montjmixadd_alt.ml`, for equal or opposite
-ones, whose sum's z is zero. -/
+/-- `P384_MONTJMIXADD_ALT_SUBROUTINE_CORRECT` for unequal points, from `p384_montjmixadd_alt_spec_generated`,
+which `admin/hol-axioms` generates from its statement, and
+`p384_montjmixadd_alt_same_x_spec` for equal or opposite ones. -/
 @[step]
-axiom p384_montjmixadd_alt_spec (p3 p1 : Std.Array U64 18#usize) (p2 : Std.Array U64 12#usize) :
+theorem p384_montjmixadd_alt_spec (p3 p1 : Std.Array U64 18#usize) (p2 : Std.Array U64 12#usize) :
     low.x86_64.p384_montjmixadd_alt.p384_montjmixadd_alt p3 p1 p2 ⦃ r =>
       ∀ P1 P2, p384Represents P1 (tripleNat6 p1.val) → p384Represents2 P2 (pairNat6 p2.val) →
         (P1 ≠ P2 → p384Represents (p384Add P1 P2) (tripleNat6 r.val)) ∧
-        (P1 = P2 ∨ P1 = p384Neg P2 → (tripleNat6 r.val).2.2 = 0) ⦄
+        (P1 = P2 ∨ P1 = p384Neg P2 → (tripleNat6 r.val).2.2 = 0) ⦄ :=
+  WP.spec_mono (WP.spec_and (p384_montjmixadd_alt_spec_generated p3 p1 p2) (p384_montjmixadd_alt_same_x_spec p3 p1 p2))
+    fun _ ⟨h, e⟩ P1 P2 h1 h2 => ⟨fun hne => h P1 P2 ⟨h1, h2, hne⟩, e P1 P2 h1 h2⟩
 
-/-- `BIGNUM_NEG_P384_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_neg_p384.ml#L131 -/
+/-- `BIGNUM_NEG_P384_SUBROUTINE_CORRECT`, from `bignum_neg_p384_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom bignum_neg_p384_spec (z x : Std.Array U64 6#usize) :
+theorem bignum_neg_p384_spec (z x : Std.Array U64 6#usize) :
     low.x86_64.bignum_neg_p384.bignum_neg_p384 z x ⦃ r =>
-      wordsNat x.val ≤ p384 → wordsNat r.val = (p384 - wordsNat x.val) % p384 ⦄
+      wordsNat x.val ≤ p384 → wordsNat r.val = (p384 - wordsNat x.val) % p384 ⦄ :=
+  bignum_neg_p384_spec_generated z x
 
-/-- `BIGNUM_MOD_N384_6_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_mod_n384_6.ml#L162 -/
+/-- `BIGNUM_MOD_N384_6_SUBROUTINE_CORRECT`, from `bignum_mod_n384_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom bignum_mod_n384_spec (z x : Std.Array U64 6#usize) :
-    low.x86_64.bignum_mod_n384.bignum_mod_n384 z x ⦃ r => wordsNat r.val = wordsNat x.val % n384 ⦄
+theorem bignum_mod_n384_spec (z x : Std.Array U64 6#usize) :
+    low.x86_64.bignum_mod_n384.bignum_mod_n384 z x ⦃ r => wordsNat r.val = wordsNat x.val % n384 ⦄ :=
+  bignum_mod_n384_spec_generated z x
 
 /-! ### Generic modular arithmetic
 
@@ -986,11 +1099,12 @@ axiom bignum_optsub_spec (z x y : Slice U64) (p : U64) (hx : x.length = z.length
           else if wordsNat y.val ≤ wordsNat x.val then wordsNat x.val - wordsNat y.val
           else 2 ^ (64 * z.length) + wordsNat x.val - wordsNat y.val ⦄
 
-/-- `BIGNUM_BITSIZE_SUBROUTINE_CORRECT`, for the slice's length as `k`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_bitsize.ml#L225 -/
+/-- `BIGNUM_BITSIZE_SUBROUTINE_CORRECT`, for the slice's length as `k`, from `bignum_bitsize_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom bignum_bitsize_spec (x : Slice U64) :
-    low.x86_64.bignum_bitsize.bignum_bitsize x ⦃ r => r.val = (wordsNat x.val).size ⦄
+theorem bignum_bitsize_spec (x : Slice U64) :
+    low.x86_64.bignum_bitsize.bignum_bitsize x ⦃ r => r.val = (wordsNat x.val).size % 2 ^ 64 ⦄ :=
+  bignum_bitsize_spec_generated x
 
 /-- `WORD_RECIP_SUBROUTINE_CORRECT`, whose `&2 pow 64 + &(val(C_RETURN s)) < &2 pow 128 / &(val a)`
 and `&2 pow 128 / &(val a) <= &2 pow 64 + &(val(C_RETURN s)) + &1` are over the reals, so are these
@@ -1064,12 +1178,13 @@ axiom bignum_add_spec (z x y : Slice U64) :
         2 ^ (64 * z.length) * r.1.val + wordsNat r.2.val =
           wordsNat x.val % 2 ^ (64 * z.length) + wordsNat y.val % 2 ^ (64 * z.length) ⦄
 
-/-- `BIGNUM_DIGITSIZE_SUBROUTINE_CORRECT`, for the slice's length as `k`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_digitsize.ml#L203 -/
+/-- `BIGNUM_DIGITSIZE_SUBROUTINE_CORRECT`, for the slice's length as `k`, from `bignum_digitsize_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom bignum_digitsize_spec (x : Slice U64) :
+theorem bignum_digitsize_spec (x : Slice U64) :
     low.x86_64.bignum_digitsize.bignum_digitsize x ⦃ r =>
-      r.val = ((wordsNat x.val).size + 63) / 64 ⦄
+      r.val = ((wordsNat x.val).size + 63) / 64 % 2 ^ 64 ⦄ :=
+  bignum_digitsize_spec_generated x
 
 /-- `BIGNUM_COPY_ROW_FROM_TABLE_SUBROUTINE_CORRECT`, whose bound on `width`
 holds for `z`, a slice of `u64` as long, which the theorem's caller
@@ -1492,21 +1607,25 @@ theorem p384_montjmixadd_mux_spec (h : Runs) (p3 p1 : Std.Array U64 18#usize) (p
   rw [ht]
   cases t <;> step* <;> apply r_post <;> assumption
 
-/-- `P521_JMIXADD_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/p521_jmixadd.ml#L7452 -/
+/-- `P521_JMIXADD_SUBROUTINE_CORRECT`, from `p521_jmixadd_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom p521_jmixadd_spec (z : Std.Array U64 27#usize) (x : Std.Array U64 27#usize) (y : Std.Array U64 18#usize) :
+theorem p521_jmixadd_spec (z : Std.Array U64 27#usize) (x : Std.Array U64 27#usize) (y : Std.Array U64 18#usize) :
     low.x86_64.p521_jmixadd.p521_jmixadd z x y ⦃ r =>
       ∀ P Q, p521Represents P x.val → p521Affine Q y.val → P ≠ Q →
-        p521Represents (nist.add p521 P Q) r.val ⦄
+        p521Represents (nist.add p521 P Q) r.val ⦄ :=
+  WP.spec_mono (p521_jmixadd_spec_generated z x y) fun _ h P Q h1 h2 h3 =>
+    (p521Represents_xyz _ _).2 (h P Q ⟨(p521Represents_xyz _ _).1 h1, (p521Affine_xy _ _).1 h2, h3⟩)
 
-/-- `P521_JMIXADD_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/p521_jmixadd_alt.ml#L7919 -/
+/-- `P521_JMIXADD_ALT_SUBROUTINE_CORRECT`, from `p521_jmixadd_alt_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom p521_jmixadd_alt_spec (z : Std.Array U64 27#usize) (x : Std.Array U64 27#usize) (y : Std.Array U64 18#usize) :
+theorem p521_jmixadd_alt_spec (z : Std.Array U64 27#usize) (x : Std.Array U64 27#usize) (y : Std.Array U64 18#usize) :
     low.x86_64.p521_jmixadd_alt.p521_jmixadd_alt z x y ⦃ r =>
       ∀ P Q, p521Represents P x.val → p521Affine Q y.val → P ≠ Q →
-        p521Represents (nist.add p521 P Q) r.val ⦄
+        p521Represents (nist.add p521 P Q) r.val ⦄ :=
+  WP.spec_mono (p521_jmixadd_alt_spec_generated z x y) fun _ h P Q h1 h2 h3 =>
+    (p521Represents_xyz _ _).2 (h P Q ⟨(p521Represents_xyz _ _).1 h1, (p521Affine_xy _ _).1 h2, h3⟩)
 
 @[step]
 theorem p521_jmixadd_mux_spec (h : Runs) (z : Std.Array U64 27#usize) (x : Std.Array U64 27#usize) (y : Std.Array U64 18#usize) :

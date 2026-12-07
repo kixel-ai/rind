@@ -214,6 +214,25 @@ def code_after_ret(stmts):
     out["epilogue"].append([off + n, *out["epilogue"][0][1:]])
 
 
+REDUCE = ("theorem", "MLKEM_REDUCE_SUBROUTINE_CORRECT")
+
+
+def overaligned(stmts):
+    """`aligned 64 a` for `MLKEM_REDUCE`'s `aligned 32 a`, which `MlkemPoly`'s
+    32-byte alignment does not give."""
+    th = stmts[REDUCE]
+    old = find(th, lambda t: ha.app(t, "aligned", 2) is not None)
+    stmts[REDUCE] = replace(th, old, ("A", ("A", ha.strip_comb(old)[0], ("N", 64)), ha.app(old, "aligned", 2)[1]))
+
+
+def past_the_array(stmts):
+    """`MLKEM_REDUCE`'s precondition binding `x` to 257 elements of a
+    256-element array."""
+    th = stmts[REDUCE]
+    old = find(th, lambda t: (a := ha.app(t, "<", 2)) is not None and a[1] == ("N", 256))
+    stmts[REDUCE] = replace(th, old, ("A", old[1], ("N", 257)))
+
+
 def entry(m, name):
     return next(e for e in m["axiom"] if e["name"] == name)
 
@@ -327,6 +346,16 @@ CASES = [
         "only a core theorem's range can show",
     ),
     (
+        "an alignment the Rust type does not give",
+        lambda s, m: overaligned(s),
+        "the constant aligned",
+    ),
+    (
+        "elements read past the array",
+        lambda s, m: past_the_array(s),
+        "may reach outside a",
+    ),
+    (
         "a postcondition that drops the wrapper's result",
         lambda s, m: drops_result(s),
         "returns a result the postcondition does not state",
@@ -361,6 +390,21 @@ def main():
         ha.Wrapper.__init__ = init
     for body, ret, want in WRAPPERS:
         failed |= wrapper_fails(body, ret, want)
+    # A struct's array passes as its field `.0`, and a bare array never does.
+    w = object.__new__(ha.Wrapper)
+    w.path, w.structs = "fake", {"a"}
+    w.args = {"a": ("mut", "i16", 256), "b": ("mut", "i16", 256)}
+    w.inputs = {"RDI": "a.as_mut_ptr()", "RSI": "b.0.as_mut_ptr()", "RDX": "a.0.as_mut_ptr()"}
+    for reg in ("RDI", "RSI"):
+        try:
+            w.argument(reg)
+            print(f"admin/test-hol-axioms: `{w.inputs[reg]}` passed as an argument", file=sys.stderr)
+            failed = True
+        except ha.Untranslatable:
+            pass
+    if w.argument("RDX") != "a":
+        print("admin/test-hol-axioms: a struct's field `.0` did not bind its argument", file=sys.stderr)
+        failed = True
     # A statement after the `asm!` block is not read as its operands.
     try:
         ha.split_top('"nop", in("rdi") z.as_mut_ptr()); z.fill(0')

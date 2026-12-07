@@ -3829,7 +3829,8 @@ as `admin/test-hol-axioms.lean` checks. What it trusts:
   arguments may alias, and Lean has no hypothesis for it, so the run fails.
   `nonoverlapping_modulo (2 EXP 64) (val p,n) (val q,m)`, which defines
   `nonoverlapping (p,n) (q,m)`, reads alike, with the code's address `pc`,
-  a number there, standing for `word pc`.
+  a number there, standing for `word pc`. `p = q \/ nonoverlapping ...`, in
+  the subroutine theorem or its core, drops where its second disjunct would.
 - **Values and results.** `bignum_from_memory (p,k) s = v` binds `v` to the
   `k` words at its offset in the argument `p` names, which they must lie
   inside; in the postcondition, of the result for the `&mut` argument.
@@ -3838,16 +3839,22 @@ as `admin/test-hol-axioms.lean` checks. What it trusts:
   after another, as a tuple; `wordlist_from_memory` reads words as a list,
   and `read (memory :> bytes (p,k))` the number `k` bytes of a `u8` array
   encode. A read of a slice must be of all of it, its length the variable
-  the block passes the slice's `len()` in. `C_RETURN s = w` states the
+  the block passes the slice's `len()` in. `C_RETURN s = w`, or `read RAX s = w`, which defines it, states the
   wrapper's result, which must return the block's `rax` output `ret`
   through one of `RESULTS`' expressions (`ret`, `ret as usize`, `ret == 0`,
   `ret > 0`): `w` is `word n`, `word (bitval b)`, or a `COND` of them, and
   the axiom states the result as that value, opening `Classical` for an
   `if` on a proposition. A `&mut` slice's result keeps its length, which no
-  code can change. Every
+  code can change. `read (memory :> bytesN p) s` reads one element of an
+  argument's array, its integers `N` bits wide, at a constant offset or at
+  `p + N/8 * i` for an index `i` every value of which a quantifier `!i. i <
+  k ==> ...` keeps inside the array; `!i. i < k ==> read ... = f i` binds
+  `f` to those `k` elements, and each use of `f` must stay below `k`. A row
+  of an array of arrays reads as that row. Every
   other antecedent and precondition conjunct becomes a hypothesis, and every
   other postcondition conjunct the result. A quantifier inside one becomes
-  Lean's, its variable renamed away from every other name the axiom uses. The postcondition must set RIP to
+  Lean's, its variable renamed away from every other name the axiom uses,
+  and a `let` its body with the bound term in place of its variable. The postcondition must set RIP to
   the return address and pop it.
 - **Vocabulary.** `admin/hol-axioms.toml` maps each HOL Light constant, at its
   type, or term shape to Lean, each with why the two mean the same; a shape
@@ -3860,8 +3867,13 @@ as `admin/test-hol-axioms.lean` checks. What it trusts:
   `#[inline(never)]` function whose body is one `asm!` block, and for a
   result, `let ret: u64;` before it and one of `RESULTS` after it, passing
   each `C_ARGUMENTS` position's argument by `as_ptr` or `as_mut_ptr` of an
-  array or slice, a slice's `len()`, or a `u64` by value
-  in its System V register, with every output operand's destination `_`.
+  array or slice, or of the field `.0` of a struct around an array, a
+  slice's `len()`, or a `u64` by value. An array holds
+  `u8`, `i16`, `i32`, or `u64`, directly, in rows (an array of arrays, or of
+  structs Rust does not pad), or in a `#[repr(C, align(a))]` struct around
+  it, whose alignment drops an `aligned n p` antecedent where `n` divides
+  it and `p`'s offset. Each argument goes in its System V register, every
+  output operand's destination `_` but the result's `ret`.
   A variable bound in two roles (entry, stack pointer, return address,
   argument, table, or value) fails, as does a second read of RIP or RSP, and
   anything else.
@@ -3883,7 +3895,8 @@ as `admin/test-hol-axioms.lean` checks. What it trusts:
   antecedents must hold of every run, as above, its stack range lying inside
   the block's own, placed by the prologue's depth, whose `sub` and `add`
   immediates are signed, and its precondition may only bind its variables,
-  each in one role, and name its arguments, stack pointer, entry, and bytes,
+  each in one role (an array's elements under a bounding quantifier, as
+  above), and name its arguments, stack pointer, entry, and bytes,
   reading RSP at most once and loading its `_tmc` exactly once. Its entry and exit must be
   `word pc` or `word (pc + n)` of the code's address, at the offsets HOL
   Light split the prologue and epilogue at. A subroutine theorem's frame lets every vector register

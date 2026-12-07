@@ -63,13 +63,17 @@ let rind_axiom_theorem name th =
   rind_axiom_emit "theorem" name
     ("\"concl\":" ^ rind_axiom_term (concl (rind_axiom_expand th)));;
 
+(* `the_definitions` holds the equations `new_definition` and `define` return,
+   which for `define` differ from the kernel's: there the constant is the
+   choice `new_specification` makes, whose equation `define` then proves. A
+   benign redefinition, of the same equation in another file, adds it again. *)
 let rind_axiom_definition name =
   let is_def th =
     try let l = fst (dest_eq (snd (strip_forall (concl th)))) in
         fst (dest_const (repeat rator l)) = name
     with Failure _ -> false in
-  match filter is_def (definitions ()) with
-  | [th] -> rind_axiom_emit "definition" name ("\"concl\":" ^ rind_axiom_term (concl th))
+  match setify (map concl (filter is_def (!the_definitions))) with
+  | [c] -> rind_axiom_emit "definition" name ("\"concl\":" ^ rind_axiom_term c)
   | _ -> failwith ("no single definition of " ^ name);;
 
 (* The offset `n` in the conjunct `read RIP s = word (pc + n)`, or 0 for

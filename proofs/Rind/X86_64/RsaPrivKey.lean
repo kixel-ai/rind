@@ -1475,19 +1475,30 @@ theorem exponents_agree_spec (p dp e : low.posint.PosInt 64#usize) (d : low.posi
   rw [hb, hb1, hr1u, ho1u, ho1v, hr1v, hdpev, hdppv']
   simp
 
-theorem len_bits_spec {N : Usize} (p : low.posint.PosInt N) (hu : p.used.val ≤ N.val) :
+/-- Fewer than `2 ^ 58` words hold fewer than `2 ^ 64` bits, so `bignum_bitsize`'s
+word result is the whole bit length. -/
+theorem lowWords_size_lt {N : Usize} (p : low.posint.PosInt N) (k : Nat) (hk : k < 2 ^ 58) :
+    (wordsNat (lowWords p k)).size < 2 ^ 64 := by
+  have hl : (lowWords p k).length ≤ k := by simp [lowWords]
+  have := Nat.size_le.2 (wordsNat_lt' (lowWords p k))
+  omega
+
+theorem len_bits_spec {N : Usize} (p : low.posint.PosInt N) (hu : p.used.val ≤ N.val)
+    (hs : (wordsNat (lowWords p p.used)).size < 2 ^ 64) :
     low.posint.PosInt.len_bits p ⦃ r => r.val = (wordsNat (lowWords p p.used)).size ⦄ := by
   unfold low.posint.PosInt.len_bits low.posint.PosInt.as_words
   step*
   rw [r_post, s_post]
-  simp [lowWords, List.slice, Array.val_to_slice]
+  simp only [lowWords] at hs
+  simp only [lowWords, List.slice, Array.val_to_slice, List.drop_zero]
+  exact Nat.mod_eq_of_lt hs
 
 /-- `len_bytes` is RFC 8017's `k` of the value. -/
 theorem len_bytes_spec {N : Usize} (p : low.posint.PosInt N) (hu : p.used.val ≤ N.val)
     (hs : (wordsNat (lowWords p p.used)).size ≤ 8192) :
     low.posint.PosInt.len_bytes p ⦃ r => r.val = octetLen (wordsNat (lowWords p p.used)) ⦄ := by
   unfold low.posint.PosInt.len_bytes
-  step with len_bits_spec p hu as ⟨b, hb⟩
+  step with len_bits_spec p hu (by omega) as ⟨b, hb⟩
   step as ⟨x, x_post⟩
   step as ⟨k, k_post⟩
   rw [k_post, x_post, core.num.Usize.wrapping_add_val_eq, hb, octetLen]
@@ -1956,14 +1967,14 @@ theorem rsa_private_key_new_spec (hrun : Runs) (h : low.entry.Entry.assert_held 
   set Q := wordsNat (lowWords q q.used) with hQdef
   have h64 : (64#usize : Usize).val = 64 := rfl
   have h128 : (128#usize : Usize).val = 128 := rfl
-  step with len_bits_spec n (by rw [h128]; exact hnu) as ⟨i, hi⟩
+  step with len_bits_spec n (by rw [h128]; exact hnu) (lowWords_size_lt n _ (by omega)) as ⟨i, hi⟩
   split
   · simp [error.Error.Insts.CoreConvertFromKeyFormatError.from,
       WP.spec_ok]
   rename_i hnbits
-  step with len_bits_spec p (by rw [h64]; exact hpu) as ⟨i1, hi1⟩
+  step with len_bits_spec p (by rw [h64]; exact hpu) (lowWords_size_lt p _ (by omega)) as ⟨i1, hi1⟩
   simp only [low.ct.into_public, bind_ok]
-  step with len_bits_spec q (by rw [h64]; exact hqu) as ⟨i2, hi2⟩
+  step with len_bits_spec q (by rw [h64]; exact hqu) (lowWords_size_lt q _ (by omega)) as ⟨i2, hi2⟩
   try simp only [← hPdef] at hi1
   try simp only [← hQdef] at hi2
   have e8 : (8#usize : Usize).val = 8 := rfl

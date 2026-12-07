@@ -77,6 +77,7 @@ DROPPED = {
     "return": "`read (memory :> bytes64 stackpointer) s = returnaddress`: the return address the stripped `ret` would pop, an 8 bytes at the stack pointer that the block only reads, in the wrapper's own frame since the wrapper is `#[inline(never)]` and holds nothing but the block and, for a result, one of `RESULTS`' expressions of its result register",
     "arguments": "`C_ARGUMENTS`: the argument registers, which the block's operands bind",
     "bytes": "`bytes_loaded s (word pc) <routine>_mc`, and a constant table's `bytes_loaded`: `admin/prove bytes` checks the block assembles to these bytes, and that its relocation reaches these table bytes, in the x86_64-unknown-linux-gnu build, and `admin/apple-bytes` that the Apple build holds the same bytes, or the axiom takes `LinuxBuild` where it does not",
+    "aligned": "`aligned n p` of an argument whose Rust type `#[repr(C, align(a))]` aligns to a multiple of `n`, or whose integers are `n` bytes, which every reference to it is, at an offset a multiple of `n`",
     "riprel": "`riprel32_within_bounds tables (pc + n)`: the table is within reach of the block's RIP-relative reference, which the linker's resolution of that 32-bit PC-relative relocation guarantees, or the build fails",
 }
 
@@ -115,10 +116,24 @@ def typ(j):
     return ("T", j[1], tuple(typ(a) for a in j[2]))
 
 
+def type_size(t):
+    """The number a numeral type such as `(1)tybit0` (2) stands for, or None."""
+    if t[0] != "T":
+        return None
+    if t[1] == "1" and not t[2]:
+        return 1
+    if t[1] in ("tybit0", "tybit1") and (n := type_size(t[2][0])) is not None:
+        return 2 * n + (t[1] == "tybit1")
+    return None
+
+
 def show_type(t):
     if t[0] == "U":
         return t[1]
     name, args = t[1], t[2]
+    # A word's size prints as its number, `(32)word`, as HOL Light's printer does.
+    if name in ("tybit0", "tybit1") and (n := type_size(t)) is not None:
+        return str(n)
     if name == "fun":
         a, b = args
         left = show_type(a)
@@ -270,19 +285,30 @@ class Wrapper:
         if "#[inline(never)]" not in m.group(1).split("\n"):
             raise Untranslatable(f"{path} is not #[inline(never)], which the stripped `ret` rule needs")
         self.args = {}
+        self.rows = {}
+        self.align = {}
+        self.structs = set()
         self.order = []
         for arg in filter(None, (a.strip() for a in m.group(2).split(","))):
-            # A 64-bit word, passed by value.
-            if a := re.fullmatch(r"(\w+): u64", arg):
-                self.args[a.group(1)] = ("word", "u64", None)
-                self.order.append(a.group(1))
-                continue
-            # An array, or a slice, whose length is None.
-            a = re.fullmatch(r"(\w+): &(mut )?\[(u64|u8)(?:; (\d+))?\]", arg)
+            a = re.fullmatch(r"(\w+): (?:&(mut )?(.*)|u64)", arg, re.S)
             if not a:
                 raise Untranslatable(f"{path}'s argument `{arg}` is no binding form the generator reads")
-            self.args[a.group(1)] = ("mut" if a.group(2) else "ref", a.group(3), a.group(4) and int(a.group(4)))
-            self.order.append(a.group(1))
+            name = a.group(1)
+            self.order.append(name)
+            if a.group(3) is None:
+                # A 64-bit word, passed by value.
+                self.args[name] = ("word", "u64", None)
+                continue
+            # An array, an array of rows (`rows[name]` elements each), or a
+            # slice, whose length is None, of integers.
+            elem, n, align, row = self.layout(a.group(3).strip(), module)
+            self.args[name] = ("mut" if a.group(2) else "ref", elem, n)
+            # A struct around an array, whose field `.0` the block passes.
+            if not a.group(3).strip().startswith("[") and a.group(3).strip() not in ELEMENTS:
+                self.structs.add(name)
+            self.align[name] = align
+            if row is not None:
+                self.rows[name] = row
         end = text.index("\n}\n", m.end())
         body = re.sub(r"//[^\n]*", "", text[m.end() : end])
         # The result, if any, is `ret`, the block's output in RETURN, through one of RESULTS' expressions.
@@ -331,6 +357,43 @@ class Wrapper:
         if "nostack" in self.options:
             raise Untranslatable(f"{path}'s block is `nostack`, but its routine uses the stack")
 
+    def layout(self, ty, module):
+        """The element, length, alignment, and row length of the borrowed
+        type `ty`: `[T; n]`, `[T]`, or an array of such rows, or a struct
+        `#[repr(C, align(a))]` around an array, by its path from `module`."""
+        if m := re.fullmatch(r"\[(\w+)\]", ty):
+            if m.group(1) not in ELEMENTS:
+                raise Untranslatable(f"{self.path} borrows `{ty}`, no binding form the generator reads")
+            return m.group(1), None, ELEMENTS[m.group(1)], None
+        if m := re.fullmatch(r"\[(.*); (\d+)\]", ty):
+            elem, n, align, row = self.layout(m.group(1), module)
+            if n is None or row is not None:
+                raise Untranslatable(f"{self.path} borrows `{ty}`, no binding form the generator reads")
+            if m.group(1) in ELEMENTS:
+                return elem, int(m.group(2)), align, None
+            if n * ELEMENTS[elem] % align:
+                raise Untranslatable(f"{self.path} borrows `{ty}`, whose rows Rust pads")
+            return elem, n * int(m.group(2)), align, n
+        if ty in ELEMENTS:
+            return ty, 1, ELEMENTS[ty], None
+        m = re.fullmatch(r"((?:\w+::)*)(\w+)(?:<(\d+)>)?", ty)
+        if not m:
+            raise Untranslatable(f"{self.path} borrows `{ty}`, no binding form the generator reads")
+        parts = [x for x in m.group(1).split("::") if x]
+        if parts[:1] == ["crate"]:
+            where = parts[1:]
+        elif parts[:1] == ["super"]:
+            where = module[:-1] + parts[1:]
+        else:
+            raise Untranslatable(f"{self.path} borrows `{ty}`, not by a `crate::` or `super::` path")
+        text = open(os.path.join(ROOT, "rind", "src", *where) + ".rs").read()
+        d = re.search(r"^#\[repr\(C, align\((\d+)\)\)\]\n(?:#\[[^\n]*\]\n)*pub(?:\([\w:]+\))? struct %s(<const N: usize>)?\("
+                      r"pub(?:\([\w:]+\))? \[(\w+); (\d+|N)\]\);" % m.group(2), text, re.M)
+        if not d or d.group(3) not in ELEMENTS or (d.group(4) == "N") != bool(d.group(2)) or (d.group(4) == "N") != bool(m.group(3)):
+            raise Untranslatable(f"{self.path} borrows `{ty}`, which is no `#[repr(C, align(a))]` struct around an array of integers")
+        n = int(m.group(3) or d.group(4))
+        return d.group(3), n, max(int(d.group(1)), ELEMENTS[d.group(3)]), None
+
     def argument(self, reg):
         """The wrapper argument whose address the block passes in `reg`,
         `("len", name)` for the length of the slice `name`, or `("word",
@@ -340,10 +403,10 @@ class Wrapper:
             raise Untranslatable(f"{self.path}'s block passes nothing in {reg}, which C_ARGUMENTS names")
         if self.args.get(expr, ("",))[0] == "word":
             return ("word", expr)
-        m = re.fullmatch(r"(\w+)\.(as_mut_ptr|as_ptr|len)\(\)", expr)
-        if not m or self.args.get(m.group(1), ("word",))[0] == "word":
+        m = re.fullmatch(r"(\w+)(\.0)?\.(as_mut_ptr|as_ptr|len)\(\)", expr)
+        if not m or self.args.get(m.group(1), ("word",))[0] == "word" or bool(m.group(2)) != (m.group(1) in self.structs):
             raise Untranslatable(f"{self.path} passes `{expr}` in {reg}, no binding form the generator reads")
-        name, method = m.groups()
+        name, _, method = m.groups()
         if method == "len":
             if self.args[name][2] is not None:
                 raise Untranslatable(f"{self.path} passes `{expr}` in {reg}, the length of an array, not a slice")
@@ -463,7 +526,11 @@ def loaded_args(c):
 
 
 def expand_all(c):
-    """`ALL f [x; y]` as `f x` and `f y`."""
+    """`ALL f [x; y]` as `f x` and `f y`, and `PAIRWISE f [x; y; z]` as `f x
+    y`, `f x z`, and `f y z`."""
+    if (a := app(c, "PAIRWISE", 2)) is not None:
+        xs = hol_list(a[1])
+        return [("A", ("A", a[0], x), y) for i, x in enumerate(xs) for y in xs[i + 1 :]]
     a = app(c, "ALL", 2)
     if a is None:
         return [c]
@@ -479,6 +546,9 @@ def gpr(x):
 
 
 FLAGS = {"CF", "PF", "AF", "ZF", "SF", "OF"}
+
+# The integer types an argument's array may hold, with their sizes in bytes.
+ELEMENTS = {"u8": 1, "i16": 2, "i32": 4, "u64": 8}
 
 # Each memory read the generator translates, and how many numbers of `k`
 # words it reads one after another, as s2n-bignum's `common/bignum.ml` and
@@ -591,7 +661,7 @@ class Axiom:
     def size(self, alloc):
         """An array argument's size in bytes, or None for a slice."""
         _, elem, n = self.wrapper.args[alloc]
-        return n and n * (8 if elem == "u64" else 1)
+        return n and n * ELEMENTS[elem]
 
     def length(self, t, env):
         """The slice whose element count the word variable `t` is, from
@@ -611,9 +681,9 @@ class Axiom:
         for a `u8` slice, `8 * val m` for a `u64` one, `m` its length."""
         if self.wrapper.args.get(alloc, (0, 0, 0))[2] is not None:
             return False
-        if self.wrapper.args[alloc][1] == "u64":
+        if (size := ELEMENTS[self.wrapper.args[alloc][1]]) > 1:
             a = app(t, "*", 2)
-            if not a or numeral(a[0]) != 8:
+            if not a or numeral(a[0]) != size:
                 return False
             t = a[1]
         return self.length(t, env) == alloc
@@ -676,6 +746,21 @@ class Axiom:
             self.fail(f"cannot drop {what}`{show(c)}`: {x[0]} and {y[0]} may overlap, and Lean has no hypothesis for it")
         return True
 
+    def either(self, c, env):
+        """Whether `c` is `p = q \\/ nonoverlapping ...` whose second disjunct
+        holds of every call, as `nonoverlapping` drops."""
+        a = app(c, "\\/", 2)
+        return a is not None and app(a[0], "=", 2) is not None and self.nonoverlapping(a[1], env, "")
+
+    def aligned(self, c, env):
+        """Whether `c` is `aligned n p` of an argument whose Rust type is
+        aligned to `n`, at an offset that keeps it so."""
+        a = app(c, "aligned", 2)
+        if a is None or (n := numeral(a[0])) is None:
+            return False
+        alloc, off = self.resolve(a[1], env)
+        return alloc in self.wrapper.align and self.wrapper.align[alloc] % n == 0 and off % n == 0
+
     def word_range(self, t):
         """The range `(p,n)` of addresses for `(val p,n)`, or `(word pc,n)`
         for `(pc,n)` of the code's address `pc`, a number."""
@@ -698,7 +783,7 @@ class Axiom:
     def code_args(self, args, env):
         """The routine's code depends on no more than its address and its table's."""
         if args and (len(args) != 2 or args[0] != env["pc"] or args[1] not in env["tables"]):
-            self.fail(f"the routine's code takes arguments other than its address and its table's")
+            self.fail("the routine's code takes arguments other than its address and its table's")
 
     def read(self, t, env, state, result):
         """The Lean for `bignum_from_memory (p,k) s` in the state `state`, of
@@ -736,10 +821,15 @@ class Axiom:
         mode, have, n = self.wrapper.args[alloc]
         if n is None:
             self.fail(f"the read {show(t)} is not of a whole slice")
-        size = 8 if elem == "u64" else 1
+        size = ELEMENTS[elem]
         if have != elem or off % size or off < 0 or off // size + parts * k > n:
             self.fail(f"the read {show(t)} is not of whole {elem} elements inside {alloc}")
         name = self.mut_result() if result and mode == "mut" else alloc
+        if alloc in self.wrapper.rows:
+            row = self.wrapper.rows[alloc]
+            if parts != 1 or k != row or (off // size) % row:
+                self.fail(f"the read {show(t)} is not of one row of {alloc}")
+            return number.format(f"({name}.val[{off // size // row}]!).val")
         out = []
         for i in range(parts):
             start = off // size + i * k
@@ -750,6 +840,57 @@ class Axiom:
             else:
                 out.append(number.format(f"(({name}.val.drop {start}).take {k})"))
         return out[0] if parts == 1 else "(" + ", ".join(out) + ")"
+
+    def bound(self, t, env):
+        """The largest value the number `t` takes: a numeral, a variable
+        a quantifier bounds, or their sums and products, or None."""
+        if (n := numeral(t)) is not None:
+            return n
+        if t[0] == "V":
+            k = env.get("bounds", {}).get(t)
+            return None if k is None else k - 1
+        for op, f in (("+", lambda a, b: a + b), ("*", lambda a, b: a * b)):
+            if (a := app(t, op, 2)) is not None:
+                x, y = self.bound(a[0], env), self.bound(a[1], env)
+                return None if x is None or y is None else f(x, y)
+        return None
+
+    def element(self, t, env, state, result):
+        """The Lean for `read (memory :> bytesN p) s` of one element of an
+        argument's array, where `p` is its address plus a constant or plus
+        the element size times an index whose every value a quantifier
+        keeps inside the array, or None if `t` is no such read."""
+        r = app(t, "read", 2)
+        m = r and app(r[0], ":>", 2)
+        if not m or not is_const(m[0], "memory") or r[1] != state:
+            return None
+        width = next((n for n in (1, 2, 4, 8) if app(m[1], f"bytes{8 * n}", 1)), None)
+        if width is None:
+            return None
+        addr = app(m[1], f"bytes{8 * width}", 1)[0]
+        index = None
+        if (a := app(addr, "word_add", 2)) is not None and (w := app(a[1], "word", 1)) and numeral(w[0]) is None:
+            k = app(w[0], "*", 2)
+            if not k or numeral(k[0]) != width:
+                self.fail(f"the read {show(t)} indexes by other than its element size")
+            addr, index = a[0], k[1]
+        alloc, off = self.resolve(addr, env)
+        if alloc not in self.wrapper.args or self.wrapper.args[alloc][0] == "word":
+            self.fail(f"the read {show(t)} is of no argument's array")
+        mode, elem, n = self.wrapper.args[alloc]
+        if ELEMENTS[elem] != width or off % width or off < 0 or n is None:
+            self.fail(f"the read {show(t)} is not of one element of {alloc}")
+        hi = off // width + (0 if index is None else self.bound(index, env) if self.bound(index, env) is not None else n)
+        if hi >= n:
+            self.fail(f"the read {show(t)} may reach outside {alloc}")
+        name = self.mut_result() if result and mode == "mut" else alloc
+        if index is None:
+            i = str(off // width)
+        else:
+            i = strip_parens(self.to_lean(index, env))
+            if off:
+                i = f"{i} + {off // width}"
+        return f"({name}.val[{i}]!)"
 
     def mut_result(self):
         """The Lean for the `&mut` argument's final value: the result, or its
@@ -777,6 +918,21 @@ class Axiom:
             return r
         if t[0] == "N":
             return str(t[1])
+        if state is not None and (r := self.element(t, env, state, result)) is not None:
+            return r
+        if result and (a := app(t, "val", 1)) is not None and (app(a[0], "C_RETURN", 1) == [state] or self.reads_return(a[0], state)):
+            # The result's value, where the wrapper returns `ret`'s.
+            if self.wrapper.ret not in ("ret", "ret as usize"):
+                self.fail(f"`{show(t)}` is a value the wrapper's result does not keep")
+            self.returned = True
+            return f"{self.result}.1.val" if self.muts() else f"{self.result}.val"
+        f, args = strip_comb(t)
+        if f in env.get("funs", {}) and len(args) == 1:
+            k, template = env["funs"][f]
+            hi = self.bound(args[0], env)
+            if hi is None or hi >= k:
+                self.fail(f"`{show(t)}` may apply {show(f)} outside the {k} elements it is bound to")
+            return template.format(strip_parens(self.to_lean(args[0], env, state, result)))
         if (x := self.length(t, env)) is not None:
             return f"{x}.val.length"
         if (x := self.word(t, env)) is not None:
@@ -785,11 +941,25 @@ class Axiom:
             if t in env["values"]:
                 return env["values"][t]
             self.fail(f"`{show(t)}` is bound to nothing the wrapper passes")
+        # `let v = x in b`, `LET (\v. LET_END b) x`, is `b` with `x` for `v`.
+        if (a := app(t, "LET", 2)) is not None and a[0][0] == "L":
+            body = app(a[0][2], "LET_END", 1)
+            if body is None:
+                self.fail(f"`{show(t)}` is no `let` HOL Light parses")
+            x = self.to_lean(a[1], env, state, result)
+            if not (x.startswith("(") and strip_parens(x) != x) and not re.fullmatch(r"[\w.']+", x):
+                x = f"({x})"
+            return self.to_lean(body[0], dict(env, values={**env["values"], a[0][1]: x}), state, result)
         for q, lean in (("!", "∀"), ("?", "∃")):
             if (a := app(t, q, 1)) is not None and a[0][0] == "L":
                 v = a[0][1]
                 name = self.fresh(v[1], env)
                 inner = dict(env, values={**env["values"], v: name})
+                # `!i. i < k ==> ...` bounds `i`, for the reads its body indexes with it.
+                g = app(a[0][2], "==>", 2) if q == "!" else None
+                b = g and app(g[0], "<", 2)
+                if b and b[0] == v and numeral(b[1]) is not None:
+                    inner["bounds"] = {**env.get("bounds", {}), v: numeral(b[1])}
                 return f"({lean} {name}, {self.to_lean(a[0][2], inner, state, result)})"
         for v in self.vocab:
             holes = {}
@@ -875,6 +1045,8 @@ class Axiom:
             elif (a := app(c, "=", 2)) is not None and a[1] in vs and a[1] not in env["values"] and \
                     (r := self.read(a[0], env, pre[1], False)) is not None:
                 env["values"][a[1]] = r
+            elif (x := self.pointwise(c, vs, env, pre[1])) is not None:
+                env.setdefault("funs", {})[x[0]] = x[1:]
             else:
                 hyps.append(c)
         if code is False:
@@ -886,10 +1058,12 @@ class Axiom:
         lean_hyps = ["rind.x86_64.LinuxBuild"] if self.linux else []
         for c in ant:
             for d in expand_all(c):
-                if not self.nonoverlapping(d, env, "") and not self.riprel(d, env):
+                if not self.nonoverlapping(d, env, "") and not self.riprel(d, env) and not self.aligned(d, env) and \
+                        not self.either(d, env):
                     lean_hyps.append(self.to_lean(d, env))
         lean_hyps += [self.to_lean(c, env, pre[1]) for c in hyps]
         results, ret, rip, returned = [], False, False, False
+        self.returned = False
         for c in conjuncts(post[2]):
             if (x := read_of(c, "RIP")) is not None:
                 if x != env["returnaddress"]:
@@ -900,7 +1074,8 @@ class Axiom:
                 if not a or a[0] != env["stackpointer"] or app(a[1], "word", 1) != [("N", 8)]:
                     self.fail(f"`{show(c)}`: the routine leaves another stack pointer than its `ret` would")
                 ret = True
-            elif (a := app(c, "=", 2)) is not None and app(a[0], "C_RETURN", 1) == [post[1]]:
+            elif (a := app(c, "=", 2)) is not None and (app(a[0], "C_RETURN", 1) == [post[1]] or
+                                                         self.reads_return(a[0], post[1])):
                 if not self.wrapper.ret or returned:
                     self.fail(f"`{show(c)}` states a result the wrapper does not return through RESULTS")
                 returned = True
@@ -908,7 +1083,7 @@ class Axiom:
                 results.append(RESULTS[self.wrapper.ret][1].format(r=r, v=self.word_value(a[1], env, post[1])))
             else:
                 results.append(self.to_lean(c, env, post[1], True))
-        if self.wrapper.ret and not returned:
+        if self.wrapper.ret and not returned and not self.returned:
             self.fail("the wrapper returns a result the postcondition does not state")
         if not ret or not rip:
             self.fail("the postcondition does not return: it pops no return address or sets no RIP to it")
@@ -920,6 +1095,33 @@ class Axiom:
                 results.insert(0, f"({self.mut_result()}.val.length = {a}.val.length)")
         self.hyps = lean_hyps
         self.results = results or ["True"]
+
+    def reads_return(self, t, state):
+        """Whether `t` is `read <RETURN> state`, which `C_RETURN` is defined as."""
+        r = app(t, "read", 2)
+        return r is not None and is_const(r[0], RETURN) and r[1] == state
+
+    def pointwise(self, c, vs, env, state):
+        """`(f, k, template)` if `c` is `!i. i < k ==> read (memory :> bytesN
+        (p + N * i)) s = f i` for a function `f` the theorem binds, which it
+        binds to the `k` elements it reads, or None."""
+        q = app(c, "!", 1)
+        if q is None or q[0][0] != "L":
+            return None
+        i, body = q[0][1], q[0][2]
+        g = app(body, "==>", 2)
+        b = g and app(g[0], "<", 2)
+        e = g and app(g[1], "=", 2)
+        if not b or b[0] != i or numeral(b[1]) is None or not e:
+            return None
+        f, args = strip_comb(e[1])
+        if f not in vs or args != [i] or f in env["values"] or f in env.get("funs", {}):
+            return None
+        inner = dict(env, values={**env["values"], i: "{0}"}, bounds={**env.get("bounds", {}), i: numeral(b[1])})
+        r = self.element(e[0], inner, state, False)
+        if r is None:
+            return None
+        return f, numeral(b[1]), r
 
     def distinct(self, roles, what):
         """Fails if one variable takes two of the roles the precondition
@@ -966,6 +1168,9 @@ class Axiom:
                 regs.add(x[1])
             elif m and is_const(m[0], "memory") and app(m[1], "bytes", 1):
                 mem.append(app(m[1], "bytes", 1)[0])
+            elif m and is_const(m[0], "memory") and (b := app(m[1], "bignum", 1)) and (r := app(b[0], ",", 2)):
+                # `bignum (p,k)` is `bytes (p,8 * k)`.
+                mem.append(("A", ("A", strip_comb(b[0])[0], r[0]), ("A", ("A", ("C", "*", None), ("N", 8)), r[1])))
             else:
                 self.fail(f"cannot read the frame component `{show(x)}`")
         return regs, mem
@@ -1019,6 +1224,8 @@ class Axiom:
             elif (a := app(c, "=", 2)) is not None and a[1] in vs and a[1] not in bound and \
                     self.read(a[0], cenv, pre[1], False) is not None:
                 bound.add(a[1])
+            elif (w := self.pointwise(c, vs, cenv, pre[1])) is not None and w[0] not in bound:
+                bound.add(w[0])
             elif (l := loaded(c)) is not None:
                 if l[1] == f"{self.symbol}_tmc":
                     if "pc" in cenv:
@@ -1039,7 +1246,8 @@ class Axiom:
         self.code_args(code, cenv)
         for c in ant:
             for d in expand_all(c):
-                if not self.nonoverlapping(d, cenv, "the core theorem's ") and not self.riprel(d, cenv):
+                if (not self.nonoverlapping(d, cenv, "the core theorem's ") and not self.riprel(d, cenv) and not self.aligned(d, cenv)
+                        and not self.either(d, cenv)):
                     self.fail(f"the core theorem's antecedent `{show(d)}` may not hold")
         regs, _ = self.frame(frame)
         return (regs - FLAGS - {"events"}) | outer
@@ -1106,7 +1314,10 @@ class Axiom:
         binders = []
         for a in w.order:
             mode, elem, n = w.args[a]
-            ty = "U64" if mode == "word" else f"Std.Array {elem.upper()} {n}#usize" if n is not None else f"Slice {elem.upper()}"
+            if a in w.rows:
+                ty = f"Std.Array (Std.Array {elem.upper()} {w.rows[a]}#usize) {n // w.rows[a]}#usize"
+            else:
+                ty = "U64" if mode == "word" else f"Std.Array {elem.upper()} {n}#usize" if n is not None else f"Slice {elem.upper()}"
             if binders and binders[-1][1] == ty:
                 binders[-1][0].append(a)
             else:
@@ -1172,7 +1383,7 @@ def symbol(routine):
 
 def line_of(file, name):
     for i, line in enumerate(open(os.path.join(S2N, file)), 1):
-        if re.match(r"let %s = " % re.escape(name), line):
+        if re.match(r"let %s\s*=\s" % re.escape(name), line):
             return i
     raise Untranslatable(f"{file} defines no theorem {name}")
 
