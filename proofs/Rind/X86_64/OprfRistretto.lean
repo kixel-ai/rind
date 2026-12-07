@@ -434,7 +434,7 @@ theorem sum_reps (terms : List (curve25519.edwards.Point × Nat)) (xs : List Ed2
       rw [toG_add, toG_nsmul, ← hin]
 
 /-- Each term's scalar is below `2^255`. -/
-theorem scalars_lt {α : Type} (P : α → Ed25519Sum.Term → Prop) (terms : List (α × Nat))
+theorem scalars_lt {α : Type} (P : α × Nat → Ed25519Sum.Term → Prop) (terms : List (α × Nat))
     (xs : List Ed25519Sum.Term) (hF : List.Forall₂ (fun pn es => P pn es ∧ SRep pn.2 es.2) terms xs) :
     ∀ n < xs.length, wordsNat (xs[n]!).2.val < 2 ^ 255 := by
   induction hF with
