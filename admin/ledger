@@ -38,7 +38,7 @@ LINK = "proofs/README.md#tcb--axiom-ledger"
 # The first group that matches a file takes it.
 GROUPS = [
     (
-        r"X86_64/Generated/S2nBignum\.lean",
+        r"(X86_64|Aarch64)/Generated/S2nBignum\.lean",
         "s2n-bignum's HOL Light theorems of its assembly, generated from their statements",
         "published proofs; `admin/prove bytes` regenerates each axiom from its theorem's statement with `admin/hol-axioms`, whose vocabulary, dropped conjuncts, and frame check are trusted, fails on any difference, and checks rind's build emits the code they are about",
     ),

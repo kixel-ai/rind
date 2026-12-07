@@ -1,5 +1,6 @@
 module
 public import Rind.Aarch64.Funs
+public import Rind.Aarch64.Generated.S2nBignum
 public import Rind.Spec
 public import Rind.Ed25519
 public import Rind.Keccak
@@ -11,9 +12,10 @@ open Aeneas Aeneas.Std Result rind.spec
 /-!
 # s2n-bignum's contracts on aarch64
 
-Each axiom restates one of s2n-bignum's HOL Light theorems, at the revision
-rind transliterates (ff331f43), about the opaque Rust wrapper
-`admin/parse-asm` generates around that routine. rind's aarch64 X25519 runs
+These contracts describe opaque Rust wrappers around s2n-bignum's routines
+at the revision rind transliterates (ff331f43). The arithmetic theorems
+below that use `Generated.S2nBignum` derive their contracts from axioms
+generated from the corresponding HOL Light statements. rind's aarch64 X25519 runs
 the `_byte_alt` sources under the plain names, whose 32 little-endian bytes
 are the `[u64; 4]`'s memory, as the theorems' `bytes` and the word routines'
 `bignum_from_memory` read the same number. Its Ed25519 runs the `_alt`
@@ -26,19 +28,19 @@ the routine's code or table, the routine's stack lies below the caller's
 frame, and the ABI keeps the stack pointer 16-byte aligned. Its total correctness
 (`ensures`) gives the `ok`.
 
-The restatement, and that rind's inline assembly is s2n-bignum's object code
-and constant table with the wrapper passing the arguments the theorem names,
-are trusted. `bignum_eq`'s theorem is instead rind's own, of the bytes rind's
-build emits, so only the wrapper's arguments are trusted there.
+The hand-written axioms trust their restatement and the correspondence of
+the inline assembly, constant table, and argument bindings to the routine
+the proof checks. `bignum_eq`'s theorem is rind's own, of the bytes rind's
+build emits, with the wrapper's argument bindings trusted.
 -/
 
 namespace rind.aarch64
 
-/-- `CURVE25519_X25519_BYTE_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/curve25519_x25519_byte_alt.ml#L5579 -/
-axiom curve25519_x25519_spec (res scalar point : Std.Array U64 4#usize) :
+/-- `CURVE25519_X25519_BYTE_ALT_CORRECT`, between the wrapper's stack saves and restores. -/
+theorem curve25519_x25519_spec (res scalar point : Std.Array U64 4#usize) :
     low.aarch64.curve25519_x25519.curve25519_x25519 res scalar point ⦃ r =>
-      wordsNat r.val = rfcx25519 (wordsNat scalar.val) (wordsNat point.val) ⦄
+      wordsNat r.val = rfcx25519 (wordsNat scalar.val) (wordsNat point.val) ⦄ :=
+  curve25519_x25519_spec_generated res scalar point
 
 /-- `CURVE25519_X25519BASE_BYTE_ALT_SUBROUTINE_CORRECT`, whose `tables`
 precondition holds because rind's copy of the constant table is s2n-bignum's,
@@ -79,54 +81,61 @@ axiom edwards25519_scalarmulbase_spec (res : Std.Array U64 8#usize)
 /-- `BIGNUM_MADD_N25519_ALT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_madd_n25519_alt.ml#L829 -/
 @[step]
-axiom bignum_madd_n25519_spec (z x y c : Std.Array U64 4#usize) :
+theorem bignum_madd_n25519_spec (z x y c : Std.Array U64 4#usize) :
     low.aarch64.bignum_madd_n25519.bignum_madd_n25519 z x y c ⦃ r =>
-      wordsNat r.val = (wordsNat x.val * wordsNat y.val + wordsNat c.val) % n25519 ⦄
+      wordsNat r.val = (wordsNat x.val * wordsNat y.val + wordsNat c.val) % n25519 ⦄ :=
+  bignum_madd_n25519_spec_generated z x y c
 
 /-- `BIGNUM_MOD_N25519_SUBROUTINE_CORRECT`, for the slice's length as `k`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_mod_n25519.ml#L434 -/
 @[step]
-axiom bignum_mod_n25519_spec (z : Std.Array U64 4#usize) (x : Slice U64) :
+theorem bignum_mod_n25519_spec (z : Std.Array U64 4#usize) (x : Slice U64) :
     low.aarch64.bignum_mod_n25519.bignum_mod_n25519 z x ⦃ r =>
-      wordsNat r.val = wordsNat x.val % n25519 ⦄
+      wordsNat r.val = wordsNat x.val % n25519 ⦄ :=
+  bignum_mod_n25519_spec_generated z x
 
 /-- `BIGNUM_ADD_P25519_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_add_p25519.ml#L118 -/
 @[step]
-axiom bignum_add_p25519_spec (z x y : Std.Array U64 4#usize) :
+theorem bignum_add_p25519_spec (z x y : Std.Array U64 4#usize) :
     low.aarch64.bignum_add_p25519.bignum_add_p25519 z x y ⦃ r =>
       wordsNat x.val < p25519 → wordsNat y.val < p25519 →
-      wordsNat r.val = (wordsNat x.val + wordsNat y.val) % p25519 ⦄
+      wordsNat r.val = (wordsNat x.val + wordsNat y.val) % p25519 ⦄ :=
+  WP.spec_mono (bignum_add_p25519_spec_generated z x y) fun _ h hx hy => h ⟨hx, hy⟩
 
 /-- `BIGNUM_SUB_P25519_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_sub_p25519.ml#L109 -/
 @[step]
-axiom bignum_sub_p25519_spec (z x y : Std.Array U64 4#usize) :
+theorem bignum_sub_p25519_spec (z x y : Std.Array U64 4#usize) :
     low.aarch64.bignum_sub_p25519.bignum_sub_p25519 z x y ⦃ r =>
       wordsNat x.val < p25519 → wordsNat y.val < p25519 →
-      (wordsNat r.val : Int) = ((wordsNat x.val : Int) - wordsNat y.val) % p25519 ⦄
+      (wordsNat r.val : Int) = ((wordsNat x.val : Int) - wordsNat y.val) % p25519 ⦄ :=
+  WP.spec_mono (bignum_sub_p25519_spec_generated z x y) fun _ h hx hy => h ⟨hx, hy⟩
 
 /-- `BIGNUM_SQR_P25519_ALT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_sqr_p25519_alt.ml#L257 -/
 @[step]
-axiom bignum_sqr_p25519_spec (z x : Std.Array U64 4#usize) :
+theorem bignum_sqr_p25519_spec (z x : Std.Array U64 4#usize) :
     low.aarch64.bignum_sqr_p25519.bignum_sqr_p25519 z x ⦃ r =>
-      wordsNat r.val = wordsNat x.val ^ 2 % p25519 ⦄
+      wordsNat r.val = wordsNat x.val ^ 2 % p25519 ⦄ :=
+  bignum_sqr_p25519_spec_generated z x
 
 /-- `BIGNUM_ADD_P521_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_add_p521.ml#L157 -/
 @[step]
-axiom bignum_add_p521_spec (z x y : Std.Array U64 9#usize) :
+theorem bignum_add_p521_spec (z x y : Std.Array U64 9#usize) :
     low.aarch64.bignum_add_p521.bignum_add_p521 z x y ⦃ r =>
       wordsNat x.val < p521 → wordsNat y.val < p521 →
-      wordsNat r.val = (wordsNat x.val + wordsNat y.val) % p521 ⦄
+      wordsNat r.val = (wordsNat x.val + wordsNat y.val) % p521 ⦄ :=
+  WP.spec_mono (bignum_add_p521_spec_generated z x y) fun _ h hx hy => h ⟨hx, hy⟩
 
 /-- `BIGNUM_NEG_P521_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_neg_p521.ml#L114 -/
 @[step]
-axiom bignum_neg_p521_spec (z x : Std.Array U64 9#usize) :
+theorem bignum_neg_p521_spec (z x : Std.Array U64 9#usize) :
     low.aarch64.bignum_neg_p521.bignum_neg_p521 z x ⦃ r =>
-      wordsNat x.val ≤ p521 → wordsNat r.val = (p521 - wordsNat x.val) % p521 ⦄
+      wordsNat x.val ≤ p521 → wordsNat r.val = (p521 - wordsNat x.val) % p521 ⦄ :=
+  bignum_neg_p521_spec_generated z x
 
 /-- `BIGNUM_INV_P521_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_inv_p521.ml#L3530 -/
@@ -138,24 +147,27 @@ axiom bignum_inv_p521_spec (z x : Std.Array U64 9#usize) :
 /-- `BIGNUM_MUL_P521_ALT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_mul_p521_alt.ml#L659 -/
 @[step]
-axiom bignum_mul_p521_spec (z x y : Std.Array U64 9#usize) :
+theorem bignum_mul_p521_spec (z x y : Std.Array U64 9#usize) :
     low.aarch64.bignum_mul_p521.bignum_mul_p521 z x y ⦃ r =>
       wordsNat x.val < p521 → wordsNat y.val < p521 →
-      wordsNat r.val = wordsNat x.val * wordsNat y.val % p521 ⦄
+      wordsNat r.val = wordsNat x.val * wordsNat y.val % p521 ⦄ :=
+  WP.spec_mono (bignum_mul_p521_spec_generated z x y) fun _ h hx hy => h ⟨hx, hy⟩
 
 /-- `BIGNUM_SQR_P521_ALT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_sqr_p521_alt.ml#L485 -/
 @[step]
-axiom bignum_sqr_p521_spec (z x : Std.Array U64 9#usize) :
+theorem bignum_sqr_p521_spec (z x : Std.Array U64 9#usize) :
     low.aarch64.bignum_sqr_p521.bignum_sqr_p521 z x ⦃ r =>
-      wordsNat x.val < p521 → wordsNat r.val = wordsNat x.val ^ 2 % p521 ⦄
+      wordsNat x.val < p521 → wordsNat r.val = wordsNat x.val ^ 2 % p521 ⦄ :=
+  bignum_sqr_p521_spec_generated z x
 
 /-- `BIGNUM_MOD_N521_9_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_mod_n521_9.ml#L250 -/
 @[step]
-axiom bignum_mod_n521_spec (z x : Std.Array U64 9#usize) :
+theorem bignum_mod_n521_spec (z x : Std.Array U64 9#usize) :
     low.aarch64.bignum_mod_n521.bignum_mod_n521 z x ⦃ r =>
-      wordsNat r.val = wordsNat x.val % n521 ⦄
+      wordsNat r.val = wordsNat x.val % n521 ⦄ :=
+  bignum_mod_n521_spec_generated z x
 
 /-- `P521_JADD_ALT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p521_jadd_alt.ml#L6643 -/
@@ -175,9 +187,10 @@ axiom p521_jdouble_spec (z x : Std.Array U64 27#usize) :
 /-- `BIGNUM_NEG_P25519_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_neg_p25519.ml#L90 -/
 @[step]
-axiom bignum_neg_p25519_spec (z x : Std.Array U64 4#usize) :
+theorem bignum_neg_p25519_spec (z x : Std.Array U64 4#usize) :
     low.aarch64.bignum_neg_p25519.bignum_neg_p25519 z x ⦃ r =>
-      wordsNat x.val ≤ p25519 → wordsNat r.val = (p25519 - wordsNat x.val) % p25519 ⦄
+      wordsNat x.val ≤ p25519 → wordsNat r.val = (p25519 - wordsNat x.val) % p25519 ⦄ :=
+  bignum_neg_p25519_spec_generated z x
 
 /-- `BIGNUM_LT_SUBROUTINE_CORRECT`, for the slices' lengths as `m` and `n`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_lt.ml#L346 -/
@@ -189,9 +202,10 @@ axiom bignum_cmp_lt_spec (x y : Slice U64) :
 /-- `BIGNUM_MUL_P25519_ALT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_mul_p25519_alt.ml#L281 -/
 @[step]
-axiom bignum_mul_p25519_spec (z x y : Std.Array U64 4#usize) :
+theorem bignum_mul_p25519_spec (z x y : Std.Array U64 4#usize) :
     low.aarch64.bignum_mul_p25519.bignum_mul_p25519 z x y ⦃ r =>
-      wordsNat r.val = wordsNat x.val * wordsNat y.val % p25519 ⦄
+      wordsNat r.val = wordsNat x.val * wordsNat y.val % p25519 ⦄ :=
+  bignum_mul_p25519_spec_generated z x y
 
 /-- `EDWARDS25519_EPADD_ALT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/edwards25519_epadd_alt.ml#L1872 -/
@@ -232,47 +246,53 @@ def p256Tabulates (P : P256Point) (table : Std.Array (Std.Array U64 256#usize) 4
 /-- `BIGNUM_TOMONT_P256_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_tomont_p256.ml#L415 -/
 @[step]
-axiom bignum_tomont_p256_spec (z x : Std.Array U64 4#usize) :
+theorem bignum_tomont_p256_spec (z x : Std.Array U64 4#usize) :
     low.aarch64.bignum_tomont_p256.bignum_tomont_p256 z x ⦃ r =>
-      wordsNat r.val = 2 ^ 256 * wordsNat x.val % p256 ⦄
+      wordsNat r.val = 2 ^ 256 * wordsNat x.val % p256 ⦄ :=
+  bignum_tomont_p256_spec_generated z x
 
 /-- `BIGNUM_DEMONT_P256_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_demont_p256.ml#L117 -/
 @[step]
-axiom bignum_demont_p256_spec (z x : Std.Array U64 4#usize) :
+theorem bignum_demont_p256_spec (z x : Std.Array U64 4#usize) :
     low.aarch64.bignum_demont_p256.bignum_demont_p256 z x ⦃ r =>
-      wordsNat x.val < p256 → wordsNat r.val = p256RInv * wordsNat x.val % p256 ⦄
+      wordsNat x.val < p256 → wordsNat r.val = p256RInv * wordsNat x.val % p256 ⦄ :=
+  bignum_demont_p256_spec_generated z x
 
 /-- `BIGNUM_ADD_P256_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_add_p256.ml#L107 -/
 @[step]
-axiom bignum_add_p256_spec (z x y : Std.Array U64 4#usize) :
+theorem bignum_add_p256_spec (z x y : Std.Array U64 4#usize) :
     low.aarch64.bignum_add_p256.bignum_add_p256 z x y ⦃ r =>
       wordsNat x.val < p256 → wordsNat y.val < p256 →
-        wordsNat r.val = (wordsNat x.val + wordsNat y.val) % p256 ⦄
+        wordsNat r.val = (wordsNat x.val + wordsNat y.val) % p256 ⦄ :=
+  WP.spec_mono (bignum_add_p256_spec_generated z x y) fun _ h hx hy => h ⟨hx, hy⟩
 
 /-- `BIGNUM_MONTMUL_P256_ALT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_montmul_p256_alt.ml#L239 -/
 @[step]
-axiom bignum_montmul_p256_spec (z x y : Std.Array U64 4#usize) :
+theorem bignum_montmul_p256_spec (z x y : Std.Array U64 4#usize) :
     low.aarch64.bignum_montmul_p256.bignum_montmul_p256 z x y ⦃ r =>
       wordsNat x.val * wordsNat y.val ≤ 2 ^ 256 * p256 →
-        wordsNat r.val = p256RInv * wordsNat x.val * wordsNat y.val % p256 ⦄
+        wordsNat r.val = p256RInv * wordsNat x.val * wordsNat y.val % p256 ⦄ := by
+  simpa only [Nat.mul_assoc] using bignum_montmul_p256_spec_generated z x y
 
 /-- `BIGNUM_MONTSQR_P256_ALT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_montsqr_p256_alt.ml#L213 -/
 @[step]
-axiom bignum_montsqr_p256_spec (z x : Std.Array U64 4#usize) :
+theorem bignum_montsqr_p256_spec (z x : Std.Array U64 4#usize) :
     low.aarch64.bignum_montsqr_p256.bignum_montsqr_p256 z x ⦃ r =>
       wordsNat x.val ^ 2 ≤ 2 ^ 256 * p256 →
-        wordsNat r.val = p256RInv * wordsNat x.val ^ 2 % p256 ⦄
+        wordsNat r.val = p256RInv * wordsNat x.val ^ 2 % p256 ⦄ :=
+  bignum_montsqr_p256_spec_generated z x
 
 /-- `BIGNUM_MOD_N256_4_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_mod_n256_4.ml#L110 -/
 @[step]
-axiom bignum_mod_n256_spec (z x : Std.Array U64 4#usize) :
+theorem bignum_mod_n256_spec (z x : Std.Array U64 4#usize) :
     low.aarch64.bignum_mod_n256.bignum_mod_n256 z x ⦃ r =>
-      wordsNat r.val = wordsNat x.val % n256 ⦄
+      wordsNat r.val = wordsNat x.val % n256 ⦄ :=
+  bignum_mod_n256_spec_generated z x
 
 /-- `BIGNUM_INV_P256_SUBROUTINE_CORRECT`, with `inverse_mod p_256 n` stated
 as what it is: the number below p that n times is 1 mod p,
@@ -287,9 +307,10 @@ axiom bignum_inv_p256_spec (z x : Std.Array U64 4#usize) :
 /-- `BIGNUM_NEG_P256_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_neg_p256.ml#L92 -/
 @[step]
-axiom bignum_neg_p256_spec (z x : Std.Array U64 4#usize) :
+theorem bignum_neg_p256_spec (z x : Std.Array U64 4#usize) :
     low.aarch64.bignum_neg_p256.bignum_neg_p256 z x ⦃ r =>
-      wordsNat x.val ≤ p256 → wordsNat r.val = (p256 - wordsNat x.val) % p256 ⦄
+      wordsNat x.val ≤ p256 → wordsNat r.val = (p256 - wordsNat x.val) % p256 ⦄ :=
+  bignum_neg_p256_spec_generated z x
 
 /-- `P256_MONTJADD_ALT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p256_montjadd_alt.ml#L2677 -/
@@ -323,40 +344,45 @@ axiom p256_montjmixadd_spec (p3 p1 : Std.Array U64 12#usize) (p2 : Std.Array U64
 /-- `BIGNUM_TOMONT_P384_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_tomont_p384.ml#L501 -/
 @[step]
-axiom bignum_tomont_p384_spec (z x : Std.Array U64 6#usize) :
+theorem bignum_tomont_p384_spec (z x : Std.Array U64 6#usize) :
     low.aarch64.bignum_tomont_p384.bignum_tomont_p384 z x ⦃ r =>
-      wordsNat r.val = 2 ^ 384 * wordsNat x.val % p384 ⦄
+      wordsNat r.val = 2 ^ 384 * wordsNat x.val % p384 ⦄ :=
+  bignum_tomont_p384_spec_generated z x
 
 /-- `BIGNUM_DEMONT_P384_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_demont_p384.ml#L424 -/
 @[step]
-axiom bignum_demont_p384_spec (z x : Std.Array U64 6#usize) :
+theorem bignum_demont_p384_spec (z x : Std.Array U64 6#usize) :
     low.aarch64.bignum_demont_p384.bignum_demont_p384 z x ⦃ r =>
-      wordsNat x.val < p384 → wordsNat r.val = p384RInv * wordsNat x.val % p384 ⦄
+      wordsNat x.val < p384 → wordsNat r.val = p384RInv * wordsNat x.val % p384 ⦄ :=
+  bignum_demont_p384_spec_generated z x
 
 /-- `BIGNUM_ADD_P384_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_add_p384.ml#L171 -/
 @[step]
-axiom bignum_add_p384_spec (z x y : Std.Array U64 6#usize) :
+theorem bignum_add_p384_spec (z x y : Std.Array U64 6#usize) :
     low.aarch64.bignum_add_p384.bignum_add_p384 z x y ⦃ r =>
       wordsNat x.val < p384 → wordsNat y.val < p384 →
-        wordsNat r.val = (wordsNat x.val + wordsNat y.val) % p384 ⦄
+        wordsNat r.val = (wordsNat x.val + wordsNat y.val) % p384 ⦄ :=
+  WP.spec_mono (bignum_add_p384_spec_generated z x y) fun _ h hx hy => h ⟨hx, hy⟩
 
 /-- `BIGNUM_MONTMUL_P384_ALT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_montmul_p384_alt.ml#L447 -/
 @[step]
-axiom bignum_montmul_p384_spec (z x y : Std.Array U64 6#usize) :
+theorem bignum_montmul_p384_spec (z x y : Std.Array U64 6#usize) :
     low.aarch64.bignum_montmul_p384.bignum_montmul_p384 z x y ⦃ r =>
       wordsNat x.val * wordsNat y.val ≤ 2 ^ 384 * p384 →
-        wordsNat r.val = p384RInv * wordsNat x.val * wordsNat y.val % p384 ⦄
+        wordsNat r.val = p384RInv * wordsNat x.val * wordsNat y.val % p384 ⦄ :=
+  bignum_montmul_p384_spec_generated z x y
 
 /-- `BIGNUM_MONTSQR_P384_ALT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_montsqr_p384_alt.ml#L386 -/
 @[step]
-axiom bignum_montsqr_p384_spec (z x : Std.Array U64 6#usize) :
+theorem bignum_montsqr_p384_spec (z x : Std.Array U64 6#usize) :
     low.aarch64.bignum_montsqr_p384.bignum_montsqr_p384 z x ⦃ r =>
       wordsNat x.val ^ 2 ≤ 2 ^ 384 * p384 →
-        wordsNat r.val = p384RInv * wordsNat x.val ^ 2 % p384 ⦄
+        wordsNat r.val = p384RInv * wordsNat x.val ^ 2 % p384 ⦄ :=
+  bignum_montsqr_p384_spec_generated z x
 
 /-- `BIGNUM_INV_P384_SUBROUTINE_CORRECT`, with `inverse_mod p_384 n` stated
 as what it is: the number below p that n times is 1 mod p,
@@ -407,15 +433,17 @@ axiom p384_montjmixadd_spec (p3 p1 : Std.Array U64 18#usize) (p2 : Std.Array U64
 /-- `BIGNUM_NEG_P384_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_neg_p384.ml#L99 -/
 @[step]
-axiom bignum_neg_p384_spec (z x : Std.Array U64 6#usize) :
+theorem bignum_neg_p384_spec (z x : Std.Array U64 6#usize) :
     low.aarch64.bignum_neg_p384.bignum_neg_p384 z x ⦃ r =>
-      wordsNat x.val ≤ p384 → wordsNat r.val = (p384 - wordsNat x.val) % p384 ⦄
+      wordsNat x.val ≤ p384 → wordsNat r.val = (p384 - wordsNat x.val) % p384 ⦄ :=
+  bignum_neg_p384_spec_generated z x
 
 /-- `BIGNUM_MOD_N384_6_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_mod_n384_6.ml#L120 -/
 @[step]
-axiom bignum_mod_n384_spec (z x : Std.Array U64 6#usize) :
-    low.aarch64.bignum_mod_n384.bignum_mod_n384 z x ⦃ r => wordsNat r.val = wordsNat x.val % n384 ⦄
+theorem bignum_mod_n384_spec (z x : Std.Array U64 6#usize) :
+    low.aarch64.bignum_mod_n384.bignum_mod_n384 z x ⦃ r => wordsNat r.val = wordsNat x.val % n384 ⦄ :=
+  bignum_mod_n384_spec_generated z x
 
 /-- `BIGNUM_MUX_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_mux.ml#L104 -/

@@ -69,7 +69,7 @@ Every Lean file that declares an `axiom`, by the source it restates; no file hol
 
 | Restates | Files under `proofs/Rind/` | Checked |
 |---|---|---|
-| s2n-bignum's HOL Light theorems of its assembly, generated from their statements | `X86_64/Generated/S2nBignum` | published proofs; `admin/prove bytes` regenerates each axiom from its theorem's statement with `admin/hol-axioms`, whose vocabulary, dropped conjuncts, and frame check are trusted, fails on any difference, and checks rind's build emits the code they are about |
+| s2n-bignum's HOL Light theorems of its assembly, generated from their statements | `Aarch64/Generated/S2nBignum`, `X86_64/Generated/S2nBignum` | published proofs; `admin/prove bytes` regenerates each axiom from its theorem's statement with `admin/hol-axioms`, whose vocabulary, dropped conjuncts, and frame check are trusted, fails on any difference, and checks rind's build emits the code they are about |
 | s2n-bignum's HOL Light theorems of its assembly, and rind's own of code it runs | `Aarch64/MlDsaRoutines`, `Aarch64/S2nBignum`, `Aarch64/S2nInvSqrt`, `X86_64/MlDsaRoutines`, `X86_64/S2nBignum`, `X86_64/S2nInvSqrt` | published proofs, and rind's in `proofs/hol-light/`, which `admin/prove hol-light` checks; `admin/prove bytes` checks rind's build emits the code they are about |
 | s2n-bignum's HOL Light theorems of its ML-KEM routines, and mlkem-native's of its compression routines | `Aarch64/MlKemRoutines`, `X86_64/MlKemRoutines` | published proofs; `admin/prove bytes` checks rind's build emits the code they are about, and `admin/prove` that the tables rind passes are s2n-bignum's |
 | pyca/verified-garbage's Lean theorems of its assembly | `Aarch64/VgAesGcm`, `Aarch64/VgChaCha20`, `Aarch64/VgChaCha20Poly1305`, `Aarch64/VgChaCha20Poly1305Ct`, `Aarch64/VgMlKem`, `Aarch64/VgP256`, `Aarch64/VgP384`, `Aarch64/VgPbkdf2`, `Aarch64/VgSha512`, `X86_64/VgChaCha20`, `X86_64/VgChaCha20Poly1305`, `X86_64/VgCurve25519`, `X86_64/VgHmac`, `X86_64/VgMlKem`, `X86_64/VgMlKem768Ct`, `X86_64/VgP256`, `X86_64/VgP384`, `X86_64/VgRsa` | published proofs; `admin/vg-binding` checks each axiom cites the theorem of its routine, and `admin/vg-bytes` that rind runs that routine's bytes |
@@ -3773,7 +3773,7 @@ Beyond Lean's kernel:
 
 ### Generated axioms
 
-`admin/hol-axioms` generates the axioms `admin/hol-axioms.toml` lists from
+`admin/hol-axioms` generates the axioms its TOML manifests list from
 the statements of the HOL Light theorems they cite, so a restatement cannot
 say more than its theorem. `admin/prove bytes` runs it, in the `hol-light`
 dev shell, and fails if a committed file under `Rind/<Arch>/Generated/` with
@@ -3827,6 +3827,18 @@ as `admin/test-hol-axioms.lean` checks. What it trusts:
   routine's code, or its stack, or the constant table against anything but a
   `&` argument, or between disjoint parts of one allocation. Two `&`
   arguments may alias, and Lean has no hypothesis for it, so the run fails.
+- **AArch64 inline blocks.** `aligned_bytes_loaded` requires the bytes
+  checked by the Linux and Apple builds and the instruction alignment
+  AArch64 guarantees. The generator binds `PC` to the block entry and
+  `C_ARGUMENTS` to the wrapper's operands in `X0` through `X7`. The direct
+  theorem must end at the routine's return instruction, which the byte
+  check matches to the block exit. A subroutine theorem gets its arbitrary
+  return address from `X30` and its stack from `SP`, aligned to 16 bytes by
+  the Rust inline assembly contract and AAPCS64. Its core frame can
+  exclude caller-saved registers if the instructions outside its range
+  are matched stack saves and restores, and every core precondition holds
+  at that entry. The stack ranges the generator drops must fit in the
+  space those instructions allocate.
 - **Values and results.** `bignum_from_memory (p,k) s = v` binds `v` to the
   `k` words at its offset in the argument `p` names, which they must lie
   inside; in the postcondition, of the result for the `&mut` argument. Every

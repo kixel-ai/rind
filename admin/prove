@@ -1565,26 +1565,31 @@ routine_layout() {
 # shell, which holds HOL Light and the assembler; the comparison runs on a
 # cache hit too, so an edit to a generated file alone still fails.
 hol_axioms() {
-    local dir=$out/hol-axioms root=$PWD system key
+    local dir=$out/hol-axioms root=$PWD system key source name
     # The generator cites upstream's proof files, so the fork may change only
     # those its RIND.md lists, which the generator refuses to cite.
     fork_unchanged thirdparty/s2n-bignum s2n-bignum || return
     rm -rf "$dir"
     mkdir -p "$dir/generated"
-    cp admin/hol-axioms.ml "$dir/generated/"
+    cp admin/hol-axioms{,-x86}.ml "$dir/generated/"
     admin/hol-axioms program "$dir"
-    (cd "$dir" && HOLLIGHT_LOAD_PATH="$root/$dir/generated:$root/thirdparty/s2n-bignum" \
-        ocaml "$HOLLIGHT_DIR/inline_load.ml" axioms.ml axioms-inlined.ml >&2)
     system=$(nix eval --impure --raw --expr builtins.currentSystem)
-    key=hol-axioms-$({
-        nix eval --raw ".#devShells.$system.hol-light.drvPath"
-        declare -f hol_axioms_print hol_light_compile
-        files_hash thirdparty/s2n-bignum
-        rooted_hash "$dir/axioms-inlined.ml"
-    } | sha256sum | cut -d' ' -f1)
-    cached "$key" "$dir/statements" hol_axioms_print "$dir" || return
-    admin/hol-axioms check "$dir/statements/statements.json" "$dir/lean"
-    admin/test-hol-axioms "$dir/statements/statements.json"
+    for source in "$dir"/axioms*.ml; do
+        name=${source##*/}
+        name=${name%.ml}
+        (cd "$dir" && HOLLIGHT_LOAD_PATH="$root/$dir/generated:$root/thirdparty/s2n-bignum" \
+            ocaml "$HOLLIGHT_DIR/inline_load.ml" "$name.ml" "$name-inlined.ml" >&2)
+        key=hol-axioms-$({
+            nix eval --raw ".#devShells.$system.hol-light.drvPath"
+            declare -f hol_axioms_print hol_light_compile
+            files_hash thirdparty/s2n-bignum
+            rooted_hash "$dir/$name-inlined.ml"
+        } | sha256sum | cut -d' ' -f1)
+        cached "$key" "$dir/$name-statements" hol_axioms_print "$dir" "$name" || return
+        cat "$dir/$name-statements/statements.json" >>"$dir/all-statements.json"
+    done
+    admin/hol-axioms check "$dir/all-statements.json" "$dir/lean"
+    admin/test-hol-axioms "$dir/all-statements.json"
 }
 
 # Assembles each s2n-bignum object `$1/axioms-inlined.ml` reads from its
@@ -1592,17 +1597,22 @@ hol_axioms() {
 # `define_assert_from_elf` checks the bytes its proof lists, then compiles and
 # runs the program, which writes `statements.json` into `$1/statements`.
 hol_axioms_print() {
-    local dir=$1 obj abi
-    for obj in $(grep -oE '"x86/[A-Za-z0-9_/]+\.(o|obj)"' "$dir/axioms-inlined.ml" | tr -d '"' | sort -u); do
+    local dir=$1 name=$2 obj abi
+    for obj in $(grep -oE '"(x86|arm)/[A-Za-z0-9_/]+\.(o|obj)"' "$dir/$name-inlined.ml" | tr -d '"' | sort -u); do
         mkdir -p "$dir/$(dirname "$obj")"
-        abi=0
-        [[ $obj != *.obj ]] || abi=1
-        x86_64-linux-gnu-cpp -I thirdparty/s2n-bignum/include -DWINDOWS_ABI=$abi "thirdparty/s2n-bignum/${obj%.*}.S" |
-            x86_64-linux-gnu-as -o "$dir/$obj" || return
+        if [[ $obj == arm/* ]]; then
+            aarch64-linux-gnu-cpp -I thirdparty/s2n-bignum/include "thirdparty/s2n-bignum/${obj%.*}.S" |
+                aarch64-linux-gnu-as -march=armv8.2-a+sha3 -o "$dir/$obj" || return
+        else
+            abi=0
+            [[ $obj != *.obj ]] || abi=1
+            x86_64-linux-gnu-cpp -I thirdparty/s2n-bignum/include -DWINDOWS_ABI=$abi "thirdparty/s2n-bignum/${obj%.*}.S" |
+                x86_64-linux-gnu-as -o "$dir/$obj" || return
+        fi
     done
-    hol_light_compile "$dir" axioms || return
-    (cd "$dir" && ./axioms.native >axioms.log 2>&1) || { tail -40 "$dir/axioms.log" >&2; return 1; }
-    mv "$dir/statements.json" "$dir/statements/"
+    hol_light_compile "$dir" "$name" || return
+    (cd "$dir" && "./$name.native" >"$name.log" 2>&1) || { tail -40 "$dir/$name.log" >&2; return 1; }
+    mv "$dir/statements.json" "$dir/$name-statements/"
 }
 
 # Each routine rind imports with a published proof, against the object code
