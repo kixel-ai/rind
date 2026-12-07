@@ -3827,20 +3827,40 @@ as `admin/test-hol-axioms.lean` checks. What it trusts:
   routine's code, or its stack, or the constant table against anything but a
   `&` argument, or between disjoint parts of one allocation. Two `&`
   arguments may alias, and Lean has no hypothesis for it, so the run fails.
+  `nonoverlapping_modulo (2 EXP 64) (val p,n) (val q,m)`, which defines
+  `nonoverlapping (p,n) (q,m)`, reads alike, with the code's address `pc`,
+  a number there, standing for `word pc`.
 - **Values and results.** `bignum_from_memory (p,k) s = v` binds `v` to the
   `k` words at its offset in the argument `p` names, which they must lie
-  inside; in the postcondition, of the result for the `&mut` argument. Every
+  inside; in the postcondition, of the result for the `&mut` argument.
+  `bignum_pair_from_memory`, `bignum_triple_from_memory`, and
+  `bignum_quadruple_from_memory` read two, three, or four such numbers one
+  after another, as a tuple; `wordlist_from_memory` reads words as a list,
+  and `read (memory :> bytes (p,k))` the number `k` bytes of a `u8` array
+  encode. A read of a slice must be of all of it, its length the variable
+  the block passes the slice's `len()` in. `C_RETURN s = w` states the
+  wrapper's result, which must return the block's `rax` output `ret`
+  through one of `RESULTS`' expressions (`ret`, `ret as usize`, `ret == 0`,
+  `ret > 0`): `w` is `word n`, `word (bitval b)`, or a `COND` of them, and
+  the axiom states the result as that value, opening `Classical` for an
+  `if` on a proposition. A `&mut` slice's result keeps its length, which no
+  code can change. Every
   other antecedent and precondition conjunct becomes a hypothesis, and every
-  other postcondition conjunct the result. The postcondition must set RIP to
+  other postcondition conjunct the result. A quantifier inside one becomes
+  Lean's, its variable renamed away from every other name the axiom uses. The postcondition must set RIP to
   the return address and pop it.
 - **Vocabulary.** `admin/hol-axioms.toml` maps each HOL Light constant, at its
-  type, or closed term to Lean, each with why the two mean the same. A
+  type, or term shape to Lean, each with why the two mean the same; a shape
+  may take subterms, which it translates in turn, as
+  `if p_256 divides n then 0 else inverse_mod p_256 n` takes `n`. A
   constant defined as a numeral, such as `p_256`, is checked equal in Lean,
   and `inverse_mod p_256 (2 EXP 256)` is checked to be the inverse of
   `2 ^ 256` below `p256`. An unlisted constant or term shape fails the run.
 - **Binding.** The generator reads the wrapper from the Rust: an
-  `#[inline(never)]` function whose body is one `asm!` block without a `ret`,
-  passing each `C_ARGUMENTS` position's argument by `as_ptr` or `as_mut_ptr`
+  `#[inline(never)]` function whose body is one `asm!` block, and for a
+  result, `let ret: u64;` before it and one of `RESULTS` after it, passing
+  each `C_ARGUMENTS` position's argument by `as_ptr` or `as_mut_ptr` of an
+  array or slice, a slice's `len()`, or a `u64` by value
   in its System V register, with every output operand's destination `_`.
   A variable bound in two roles (entry, stack pointer, return address,
   argument, table, or value) fails, as does a second read of RIP or RSP, and
@@ -3854,7 +3874,12 @@ as `admin/test-hol-axioms.lean` checks. What it trusts:
   and epilogue around its range write. HOL Light decodes those, and each
   must be a `push` of a register, a `pop` in the epilogue, `sub` or `add` of
   a constant to `rsp`, or the final `ret` the block strips, so the core
-  starts with the arguments the block passed. The core theorem's own
+  starts with the arguments the block passed. Local subroutines may follow
+  that `ret`, where `admin/prove bytes` checks the block branches past them
+  instead of returning, for a block holding their `ret`s and a core theorem:
+  none of those forms branches, so only a call inside the core range, whose
+  frame covers what they write, reaches them. A core theorem may set RSP to
+  `word_add sp (word k)`, placing `sp` `k` bytes lower. The core theorem's own
   antecedents must hold of every run, as above, its stack range lying inside
   the block's own, placed by the prologue's depth, whose `sub` and `add`
   immediates are signed, and its precondition may only bind its variables,
@@ -3869,7 +3894,12 @@ wrong routine, a constant missing from the vocabulary, a `nonoverlapping`
 between two `&` inputs, a frame writing an input or a register the block does
 not declare, one variable for two arguments or for the return address and
 the result pointer, a core theorem whose precondition fixes its code's address or whose range is not where the
-prologue and epilogue were split, and a hand-edited generated file.
+prologue and epilogue were split, one variable for two slices' lengths, a
+slice read for another's length, a postcondition dropping the wrapper's
+result, code after the epilogue's `ret` without local subroutines, local
+subroutines without a core theorem, a result through an expression outside
+`RESULTS`, another register, or another type, and a hand-edited generated
+file.
 
 ### The spec tests
 

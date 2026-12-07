@@ -3,6 +3,7 @@ module
 -- Do not edit: `admin/prove bytes` regenerates it and fails on any difference.
 
 public import Rind.X86_64.Funs
+public import Rind.Ed25519
 public import Rind.Spec
 @[expose] public section
 open Aeneas Aeneas.Std
@@ -54,5 +55,24 @@ Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` check
 axiom bignum_montmul_p256_spec_generated (z x y : Std.Array U64 4#usize) :
     low.x86_64.bignum_montmul_p256.bignum_montmul_p256 z x y ⦃ r =>
       (((rind.spec.wordsNat x.val) * (rind.spec.wordsNat y.val)) ≤ ((2 ^ 256) * rind.spec.p256)) → ((rind.spec.wordsNat r.val) = ((rind.spec.p256RInv * ((rind.spec.wordsNat x.val) * (rind.spec.wordsNat y.val))) % rind.spec.p256)) ⦄
+
+open Classical in
+/-- `BIGNUM_EQ_SUBROUTINE_CORRECT`,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_eq.ml#L294, whose registers `BIGNUM_EQ_CORRECT` bounds,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_eq.ml#L54.
+Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
+axiom bignum_eq_spec_generated (x y : Slice U64) :
+    low.x86_64.bignum_eq.bignum_eq x y ⦃ r =>
+      r = true ↔ 0 < (if (rind.spec.wordsNat x.val) = (rind.spec.wordsNat y.val) then 1 else 0) ⦄
+
+open Classical in
+/-- `EDWARDS25519_DECODE_SUBROUTINE_CORRECT`,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/edwards25519_decode.ml#L2128, whose registers `EDWARDS25519_DECODE_CORRECT` bounds,
+https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/edwards25519_decode.ml#L1510.
+Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
+axiom edwards25519_decode_spec_generated (z : Std.Array U64 8#usize) (c : Std.Array U8 32#usize) :
+    low.x86_64.edwards25519_decode.edwards25519_decode z c ⦃ r =>
+      (r.1 = true ↔ (if ¬(rind.spec.edValidEncode (rind.spec.leNat c.val)) then 1 else 0) = 0) ∧
+      (rind.spec.edValidEncode (rind.spec.leNat c.val) → ((rind.spec.wordsNat (r.2.val.take 4)), (rind.spec.wordsNat ((r.2.val.drop 4).take 4))) = rind.spec.edModEncodePair (rind.spec.edDecode (rind.spec.leNat c.val))) ⦄
 
 end rind.x86_64

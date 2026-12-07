@@ -154,6 +154,70 @@ def moved_split(stmts):
     stmts[("outside", "bignum_montmul_p256")]["start"] += 1
 
 
+def one_length(stmts):
+    """`m`, `x`'s length, for `n`, `y`'s, throughout `BIGNUM_EQ`, so
+    `C_ARGUMENTS [m; a; m; b]` needs the slices to be of one length."""
+    key = ("theorem", "BIGNUM_EQ_SUBROUTINE_CORRECT")
+    th = stmts[key]
+    regs = ha.hol_list(ha.app(find(th, lambda t: ha.app(t, "C_ARGUMENTS", 2) is not None), "C_ARGUMENTS", 2)[0])
+    stmts[key] = replace(th, regs[2], regs[0])
+
+
+def short_read(stmts):
+    """`BIGNUM_EQ` reading `y` for `x`'s length, which may not be its own."""
+    key = ("theorem", "BIGNUM_EQ_SUBROUTINE_CORRECT")
+    th = stmts[key]
+    regs = ha.hol_list(ha.app(find(th, lambda t: ha.app(t, "C_ARGUMENTS", 2) is not None), "C_ARGUMENTS", 2)[0])
+    read = find(th, lambda t: (a := ha.app(t, "bignum_from_memory", 2)) is not None and ha.app(a[0], ",", 2)[0] == regs[3])
+    stmts[key] = replace(th, read, replace(read, regs[2], regs[0]))
+
+
+def drops_result(stmts):
+    """`BIGNUM_EQ`'s postcondition without its `C_RETURN`, so it says nothing
+    of the result the wrapper returns."""
+    key = ("theorem", "BIGNUM_EQ_SUBROUTINE_CORRECT")
+    th = stmts[key]
+    ret = find(th, lambda t: (a := ha.app(t, "=", 2)) is not None and ha.app(a[0], "C_RETURN", 1) is not None)
+    rip = find(th, lambda t: ha.read_of(t, "RIP") is not None and ha.read_of(t, "RIP")[1] == "returnaddress")
+    stmts[key] = replace(th, ret, rip)
+
+
+def wrapper_fails(body, ret, want):
+    """Whether a wrapper of `body`, returning `ret`, fails to parse with
+    `want`, from a stand-in module under a temporary root."""
+    text = ("// Transliterated from s2n-bignum's x86/generic/bignum_eq.S.\n#[inline(never)]\n"
+            f"pub(crate) fn fake(x: &[u64]) -> {ret} {{\n{body}\n}}\n")
+    root = ha.ROOT
+    with tempfile.TemporaryDirectory() as tmp:
+        os.makedirs(os.path.join(tmp, "rind", "src", "low", "x86_64"))
+        with open(os.path.join(tmp, "rind", "src", "low", "x86_64", "fake.rs"), "w") as f:
+            f.write(text)
+        ha.ROOT = tmp
+        try:
+            ha.Wrapper("x86_64", "rind::low::x86_64::fake::fake")
+        except ha.Untranslatable as e:
+            if want in str(e):
+                return False
+            print(f"admin/test-hol-axioms: the wrapper `{body}` failed, but with: {e}", file=sys.stderr)
+            return True
+        finally:
+            ha.ROOT = root
+    print(f"admin/test-hol-axioms: the wrapper `{body}` passed", file=sys.stderr)
+    return True
+
+
+def code_after_ret(stmts):
+    """Instructions after `bignum_montmul_p256`'s `ret`, whose block holds
+    no local subroutine to reach them."""
+    out = stmts[("outside", "bignum_montmul_p256")]
+    off, n, _ = out["epilogue"][-1]
+    out["epilogue"].append([off + n, *out["epilogue"][0][1:]])
+
+
+def entry(m, name):
+    return next(e for e in m["axiom"] if e["name"] == name)
+
+
 def frees_register():
     """A block that no longer declares RCX, which the routine writes."""
     init = ha.Wrapper.__init__
@@ -242,6 +306,41 @@ CASES = [
         lambda s, m: writes_input(s),
         "which is not a `&mut` argument's",
     ),
+    (
+        "one theorem variable for two slices' lengths",
+        lambda s, m: one_length(s),
+        "is both y's length and another argument",
+    ),
+    (
+        "a slice read for another slice's length",
+        lambda s, m: short_read(s),
+        "cannot read",
+    ),
+    (
+        "code after the epilogue's ret without a local subroutine",
+        lambda s, m: code_after_ret(s),
+        "but the block holds no local subroutine's",
+    ),
+    (
+        "a block with local subroutines and no core theorem",
+        lambda s, m: entry(m, "edwards25519_decode_spec_generated").pop("core"),
+        "only a core theorem's range can show",
+    ),
+    (
+        "a postcondition that drops the wrapper's result",
+        lambda s, m: drops_result(s),
+        "returns a result the postcondition does not state",
+    ),
+]
+
+# Wrappers whose result the generator must not read: through an expression
+# outside RESULTS, through another register than the result's, and of
+# another type than the expression's.
+BLOCK = 'let ret: u64;\n    unsafe {{ core::arch::asm!("nop", inout("rdi") x.len() => _, out("{reg}") ret) }};\n    {tail}'
+WRAPPERS = [
+    (BLOCK.format(reg="rax", tail="ret == 1"), "bool", "more than its `asm!` block"),
+    (BLOCK.format(reg="rdx", tail="ret"), "u64", "writes a register back into the Rust"),
+    (BLOCK.format(reg="rax", tail="ret"), "usize", "more than its `asm!` block"),
 ]
 
 
@@ -260,6 +359,8 @@ def main():
         failed |= expect_failure("a block that does not declare a register its routine writes", stmts, base, "may change RCX")
     finally:
         ha.Wrapper.__init__ = init
+    for body, ret, want in WRAPPERS:
+        failed |= wrapper_fails(body, ret, want)
     # A statement after the `asm!` block is not read as its operands.
     try:
         ha.split_top('"nop", in("rdi") z.as_mut_ptr()); z.fill(0')

@@ -8,6 +8,10 @@ public import Mathlib.Data.Nat.Size
 public import Rind.Keccak
 public import Rind.Nist
 public import Rind.X86_64.AvxIfmaCurve25519
+public import Rind.P256Group
+public import Rind.P384Group
+public import Rind.P521Group
+public import Rind.SpecTest.Ed25519
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 
@@ -34,6 +38,142 @@ with the wrapper passing the arguments the theorem names, are trusted.
 -/
 
 namespace rind.x86_64
+
+/-- What `admin/hol-axioms.toml` translates HOL Light's
+`if p divides n then 0 else inverse_mod p n` to, for a prime `p`: below `p`,
+0 when `p` divides `n`, and otherwise `n`'s inverse mod `p`. -/
+theorem holInv_spec {p : Nat} (hp : p.Prime) (n : Nat) :
+    (if p ∣ n then 0 else nist.inv p (n % p)) < p ∧
+      (n % p = 0 → (if p ∣ n then 0 else nist.inv p (n % p)) = 0) ∧
+      (n % p ≠ 0 → n * (if p ∣ n then 0 else nist.inv p (n % p)) % p = 1) := by
+  have := Fact.mk hp
+  by_cases hd : p ∣ n
+  · simp only [hd, ↓reduceIte]
+    exact ⟨hp.pos, fun _ => trivial, fun h => absurd (Nat.mod_eq_zero_of_dvd hd) h⟩
+  · simp only [hd, ↓reduceIte]
+    have hn : n % p ≠ 0 := fun h => hd (Nat.dvd_of_mod_eq_zero h)
+    have hex : n % p < p ∧ ∃ x, x < p ∧ n % p * x % p = 1 := by
+      refine ⟨Nat.mod_lt _ hp.pos, ((n % p : ℕ) : ZMod p)⁻¹.val, ZMod.val_lt _, ?_⟩
+      have hz : ((n % p : ℕ) : ZMod p) ≠ 0 := by
+        rw [Ne, ZMod.natCast_eq_zero_iff]
+        exact fun h => hn (Nat.eq_zero_of_dvd_of_lt h (Nat.mod_lt _ hp.pos))
+      have h1 := congrArg ZMod.val (mul_inv_cancel₀ hz)
+      rwa [ZMod.val_mul, ZMod.val_natCast, ZMod.val_one, Nat.mod_mod] at h1
+    have hspec : nist.inv p (n % p) < p ∧ n % p * nist.inv p (n % p) % p = 1 := by
+      unfold nist.inv
+      rw [dif_pos hex]
+      exact Classical.choose_spec hex.2
+    refine ⟨hspec.1, fun h => absurd h hn, fun _ => ?_⟩
+    have h2 := hspec.2
+    rw [Nat.mul_mod, Nat.mod_mod] at h2
+    rw [Nat.mul_mod]
+    exact h2
+
+/-! ### s2n-bignum's projective coordinates and `Rind.Ed25519`'s
+
+The generated axioms state edwards25519's projective coordinates as HOL Light
+defines them, `edProjectiveXyz` and `edExprojectiveXyzw`, by division in the
+field; the hand-written statements, as `Projective` and `ExProjective`, by
+congruences of the words. These agree for a point on the curve. -/
+
+section Projective
+
+local notation "F" => ZMod p25519
+
+instance : Fact (Nat.Prime p25519) := ⟨p25519_prime⟩
+
+/-- A number below p as an element of the field, read back. -/
+theorem ed_val_cast {x : Int} (h0 : 0 ≤ x) (h : x < p25519) : (((x : F).val : Nat) : Int) = x := by
+  rw [ZMod.val_intCast, Int.emod_eq_of_lt h0 h]
+
+theorem ed_cast_ne {Z : Nat} (h : Z < p25519) (h0 : Z ≠ 0) : (Z : F) ≠ 0 := by
+  rw [Ne, ZMod.natCast_eq_zero_iff]
+  exact fun hd => h0 (Nat.eq_zero_of_dvd_of_lt hd h)
+
+/-- `X / Z` is `x`, for `x` and `Z` in [0, p) and `Z` nonzero, exactly when
+`X ≡ x Z`. -/
+theorem ed_div_iff {X Z : Nat} {x : Int} (hZ : Z < p25519) (hZ0 : Z ≠ 0) (hx0 : 0 ≤ x) (hx : x < p25519) :
+    ((((X : F) * (Z : F)⁻¹).val : Nat) : Int) = x ↔ (X : Int) ≡ x * Z [ZMOD p25519] := by
+  have hz := ed_cast_ne hZ hZ0
+  rw [← div_eq_mul_inv, ← ZMod.intCast_eq_intCast_iff]
+  push_cast
+  constructor
+  · intro h
+    have h' := congrArg (fun i : Int => (i : F)) h
+    simp only [Int.cast_natCast, ZMod.natCast_zmod_val] at h'
+    rw [← h', div_mul_cancel₀ _ hz]
+  · intro h
+    rw [h, mul_div_cancel_right₀ _ hz]
+    exact ed_val_cast hx0 hx
+
+/-- Four coordinates of `q` as `bignum_quadruple_from_memory (q,4)` reads
+them. -/
+abbrev edQuad (q : List U64) : Nat × Nat × Nat × Nat :=
+  (wordsNat (q.take 4), wordsNat ((q.drop 4).take 4), wordsNat ((q.drop 8).take 4), wordsNat ((q.drop 12).take 4))
+
+/-- Three coordinates of `q` as `bignum_triple_from_memory (q,4)` reads
+them. -/
+abbrev edTriple (q : List U64) : Nat × Nat × Nat :=
+  (wordsNat (q.take 4), wordsNat ((q.drop 4).take 4), wordsNat ((q.drop 8).take 4))
+
+theorem projective_xyz {P : EdPoint} (hP : edOnCurve P) {q : List U64} :
+    Projective P q ↔ edProjectiveXyz P (edTriple q) := by
+  obtain ⟨h1, h2, h3, h4, -⟩ := hP
+  unfold Projective edProjectiveXyz
+  constructor
+  · rintro ⟨hx, hy, hz, hz0, ex, ey⟩
+    exact ⟨h1, h2, h3, h4, hx, hy, hz, hz0, (ed_div_iff hz hz0 h1 h2).2 ex, (ed_div_iff hz hz0 h3 h4).2 ey⟩
+  · rintro ⟨-, -, -, -, hx, hy, hz, hz0, ex, ey⟩
+    exact ⟨hx, hy, hz, hz0, (ed_div_iff hz hz0 h1 h2).1 ex, (ed_div_iff hz hz0 h3 h4).1 ey⟩
+
+/-- With `X ≡ x Z` and `Y ≡ y Z`, `W / Z` is `x y` exactly when `W Z ≡ X Y`. -/
+theorem ed_w_iff {X Y Z W : Nat} {x y : Int} (hZ : Z < p25519) (hZ0 : Z ≠ 0)
+    (ex : (X : Int) ≡ x * Z [ZMOD p25519]) (ey : (Y : Int) ≡ y * Z [ZMOD p25519]) :
+    ((((W : F) * (Z : F)⁻¹).val : Nat) : Int) = ((((x * y : Int) : F).val : Nat) : Int) ↔
+      (W : Int) * Z ≡ (X : Int) * Y [ZMOD p25519] := by
+  have hz := ed_cast_ne hZ hZ0
+  rw [← div_eq_mul_inv]
+  rw [← ZMod.intCast_eq_intCast_iff] at ex ey ⊢
+  push_cast at ex ey ⊢
+  rw [Int.natCast_inj, (ZMod.val_injective _).eq_iff, ex, ey, div_eq_iff hz]
+  constructor
+  · intro h
+    rw [h]
+    ring
+  · intro h
+    apply mul_right_cancel₀ hz
+    rw [h]
+    ring
+
+theorem exProjective_xyzw {P : EdPoint} (hP : edOnCurve P) {q : List U64} :
+    ExProjective P q ↔ edExprojectiveXyzw P (edQuad q) := by
+  unfold ExProjective edExprojectiveXyzw
+  constructor
+  · rintro ⟨hpr, hw, ew⟩
+    refine ⟨(projective_xyz hP).1 hpr, hw, ?_⟩
+    obtain ⟨-, -, hz, hz0, ex, ey⟩ := hpr
+    exact (ed_w_iff hz hz0 ex ey).2 ew
+  · rintro ⟨hpr, hw, ew⟩
+    have hpr' : Projective P q := (projective_xyz hP).2 hpr
+    refine ⟨hpr', hw, ?_⟩
+    obtain ⟨-, -, hz, hz0, ex, ey⟩ := hpr'
+    exact (ed_w_iff hz hz0 ex ey).1 ew
+
+end Projective
+
+/-- `holInv_spec`'s translation, for `n` below `p`, is `nist.inv`. -/
+theorem holInv_eq {p : Nat} {n : Nat} (hn : n < p) :
+    (if p ∣ n then 0 else nist.inv p (n % p)) = nist.inv p n := by
+  by_cases hd : p ∣ n
+  · have h0 : n = 0 := Nat.eq_zero_of_dvd_of_lt hd hn
+    subst h0
+    simp only [dvd_zero, ↓reduceIte]
+    unfold nist.inv
+    rw [dif_neg]
+    rintro ⟨-, x, -, hx⟩
+    rw [Nat.zero_mul, Nat.zero_mod] at hx
+    exact absurd hx (by decide)
+  · simp only [hd, ↓reduceIte, Nat.mod_eq_of_lt hn]
 
 /-- `CURVE25519_X25519_SUBROUTINE_CORRECT`, from `curve25519_x25519_spec_generated`,
 which `admin/hol-axioms` generates from its statement. -/
@@ -68,22 +208,26 @@ theorem curve25519_x25519base_alt_spec (res scalar : Std.Array U64 4#usize) :
   curve25519_x25519base_alt_spec_generated res scalar
 
 /-- `BIGNUM_EQ_SUBROUTINE_CORRECT`, whose 1 or 0 the wrapper returns as
-`true` or `false`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_eq.ml#L294 -/
+`true` or `false`, from `bignum_eq_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom bignum_eq_spec (x y : Slice U64) :
-    low.x86_64.bignum_eq.bignum_eq x y ⦃ b => b = decide (wordsNat x.val = wordsNat y.val) ⦄
+theorem bignum_eq_spec (x y : Slice U64) :
+    low.x86_64.bignum_eq.bignum_eq x y ⦃ b => b = decide (wordsNat x.val = wordsNat y.val) ⦄ :=
+  WP.spec_mono (bignum_eq_spec_generated x y) fun r h => by
+    by_cases e : wordsNat x.val = wordsNat y.val <;> simp_all
 
 /-! ### Ed25519 -/
 
 /-- `EDWARDS25519_DECODE_SUBROUTINE_CORRECT`, whose 0 for a valid
-encoding the wrapper returns as `true`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/edwards25519_decode.ml#L2128 -/
+encoding the wrapper returns as `true`, from `edwards25519_decode_spec_generated`,
+which `admin/hol-axioms` generates from its statement. -/
 @[step]
-axiom edwards25519_decode_spec (z : Std.Array U64 8#usize) (c : Std.Array U8 32#usize) :
+theorem edwards25519_decode_spec (z : Std.Array U64 8#usize) (c : Std.Array U8 32#usize) :
     low.x86_64.edwards25519_decode.edwards25519_decode z c ⦃ r =>
       (r.1 = true ↔ edValidEncode (leNat c.val)) ∧
-        (edValidEncode (leNat c.val) → pairNat r.2.val = edModEncodePair (edDecode (leNat c.val))) ⦄
+        (edValidEncode (leNat c.val) → pairNat r.2.val = edModEncodePair (edDecode (leNat c.val))) ⦄ :=
+  WP.spec_mono (edwards25519_decode_spec_generated z c) fun r ⟨h1, h2⟩ =>
+    ⟨by by_cases e : edValidEncode (leNat c.val) <;> simp_all, h2⟩
 
 /-- `EDWARDS25519_SCALARMULBASE_SUBROUTINE_CORRECT`, whose `tables`
 preconditions hold because rind links s2n-bignum's constant table, which the
