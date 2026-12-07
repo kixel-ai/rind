@@ -142,18 +142,22 @@ EXTERNAL_LIBS = {
     "Init", "Std", "Lean", "Lake", "Mathlib", "Batteries", "Aesop", "Qq",
     "Plausible", "ProofWidgets", "ImportGraph", "LeanSearchClient",
 }
-IMPORT = re.compile(r"^[ \t]*(?:(?:public|meta)\s+)*import\s+(?:all\s+)?(\S+)", re.M)
+# Lean takes several `import`s on a line, so this finds the token anywhere in
+# the code, and a stray one outside the header fails loudly.
+IMPORT = re.compile(r"(?<![\w.'])import\s+(?:all\s+)?([^\s]+)")
 
 
 def foreign_imports(lean_root, files):
     """The `import`s of `files`, which are under `lean_root/VerifiedGarbage/`,
-    of a module that is neither a standard library nor a file of that
-    directory, which the scan for `sorry` and `axiom` would not read."""
+    of a module that is neither a standard library (one VG holds no source of)
+    nor a file of that directory, which the scan for `sorry` and `axiom`
+    would not read."""
     bad = []
     for path in files:
         for module in IMPORT.findall(code_only(path.read_text())):
             root, _, rest = module.partition(".")
-            if root in EXTERNAL_LIBS:
+            # A directory of VG's own named like a library would shadow it.
+            if root in EXTERNAL_LIBS and not (lean_root / root).exists() and not (lean_root / (root + ".lean")).exists():
                 continue
             if root == "VerifiedGarbage" and (lean_root / (module.replace(".", "/") + ".lean")).is_file():
                 continue

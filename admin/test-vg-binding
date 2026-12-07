@@ -151,11 +151,19 @@ class TestBinding(unittest.TestCase):
             files = sorted((lean / "VerifiedGarbage").glob("*.lean"))
             self.assertEqual(BINDING["foreign_imports"](lean, files), [])
             for module in ("Helper", "VerifiedGarbageTest.Aes", "VerifiedGarbage.Missing", "MathlibFork.X"):
-                with self.subTest(module=module):
-                    (lean / "VerifiedGarbage/C.lean").write_text(f"import VerifiedGarbage.B\nimport {module}\n")
-                    files = sorted((lean / "VerifiedGarbage").glob("*.lean"))
-                    self.assertEqual(BINDING["foreign_imports"](lean, files),
-                                     [f"VerifiedGarbage/C.lean imports {module}"])
+                for header in ("import VerifiedGarbage.B\nimport {}\n", "import VerifiedGarbage.B import {}\n"):
+                    with self.subTest(module=module, header=header):
+                        (lean / "VerifiedGarbage/C.lean").write_text(header.format(module))
+                        files = sorted((lean / "VerifiedGarbage").glob("*.lean"))
+                        self.assertEqual(BINDING["foreign_imports"](lean, files),
+                                         [f"VerifiedGarbage/C.lean imports {module}"])
+            # A directory of VG's own under a library's name shadows the library.
+            (lean / "Mathlib").mkdir()
+            (lean / "VerifiedGarbage/C.lean").write_text("import Mathlib.Tactic\n")
+            self.assertEqual(
+                BINDING["foreign_imports"](lean, files),
+                [f"VerifiedGarbage/{f}.lean imports Mathlib.Tactic" for f in "AC"],
+            )
 
     def test_swapped_compiled_programs(self):
         path = pathlib.Path("Rind/Aarch64/VgChaCha20Poly1305Ct.lean")
