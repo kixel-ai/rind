@@ -1359,6 +1359,23 @@ none, do not.
   constants' `pshufb` masks readable at their addresses (`Masks`,
   `MasksY`), which the whole program's proof will discharge from the static.
 
+- `Rind/X86_64/ChaCha20Poly1305Rounds4.lean`: the halves on four register
+  groups. Every register holds a row, so the last group's third row goes to
+  the frame at `rbp+80` (SSE4.1) or `rbp+128` (AVX2) while `xmm8` holds a
+  mask or a rotation's scratch. `col4Sse_eq` to `diag4Avx2_eq` run each
+  once: each group's rows become `colV` or `diagV` of theirs (`quad`), the
+  slot that third row before it is turned, and nothing else changes; they
+  assume the slot aligned, writable, and apart from the masks (`Spill`,
+  `SpillY`). A store's state is named (`withMem`) and pushed under the
+  register writes, so a run's terms grow linearly with its length, and the
+  AVX2 halves run in pieces (the spill, two `stepY` halves of the quarter
+  round, and `tailY`'s reload and turns), since the kernel ran out of memory
+  checking either in one run. `initRoundsSse_loop` and `initRoundsAvx2_loop`
+  are the seals' init rounds, ten double rounds on four and eight blocks,
+  which leave `innerBlock^[10]` of every block in its rows (`rows_*_iter`),
+  and change no general-purpose register but `r10`, no static, and no memory
+  but the slot (`frame_*_iter`).
+
 ### The AVX-IFMA re-encoding
 
 On CPUs with AVX-IFMA and no AVX-512, rind runs VG's AVX-512 IFMA X25519
