@@ -220,6 +220,14 @@ set_option rind.requireWitness true
 #guard_msgs in
 #print axioms vrf_p256_response
 
+/-- info: rind.aarch64.witness.vrfEdwards.encodeToCurve witnesses rind.aarch64.Edwards25519.encode_to_curve_spec; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c] -/
+#guard_msgs in
+#check_witness Edwards25519.encode_to_curve_spec using witness.vrfEdwards.encodeToCurve
+
 /-- info: 'rind.aarch64.Edwards25519.encode_to_curve_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -231,8 +239,15 @@ set_option rind.requireWitness true
  edwards25519_pdouble_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms Edwards25519.encode_to_curve_spec
+
+/-- info: rind.aarch64.witness.vrfEdwards.proofToHash witnesses rind.aarch64.Edwards25519.proof_to_hash_spec; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c] -/
+#guard_msgs in
+#check_witness Edwards25519.proof_to_hash_spec using witness.vrfEdwards.proofToHash
 
 /-- info: 'rind.aarch64.Edwards25519.proof_to_hash_spec' depends on axioms: [propext,
  Classical.choice,
@@ -244,8 +259,15 @@ set_option rind.requireWitness false in
  edwards25519_pdouble_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms Edwards25519.proof_to_hash_spec
+
+/-- info: rind.aarch64.witness.vrfEdwards.fromSeed witnesses rind.aarch64.Edwards25519.from_seed_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c] -/
+#guard_msgs in
+#check_witness Edwards25519.from_seed_spec using witness.vrfEdwards.fromSeed
 
 /-- info: 'rind.aarch64.Edwards25519.from_seed_spec' depends on axioms: [propext,
  Classical.choice,
@@ -258,8 +280,13 @@ set_option rind.requireWitness false in
  edwards25519_scalarmulbase_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms Edwards25519.from_seed_spec
+
+/-- info: rind.aarch64.witness.vrfEdwards.publicKeyNew witnesses rind.aarch64.Edwards25519.public_key_new_spec; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness Edwards25519.public_key_new_spec using witness.vrfEdwards.publicKeyNew
 
 /-- info: 'rind.aarch64.Edwards25519.public_key_new_spec' depends on axioms: [propext,
  Classical.choice,
@@ -268,7 +295,6 @@ set_option rind.requireWitness false in
  bignum_mul_p25519_spec,
  edwards25519_decode_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms Edwards25519.public_key_new_spec
 
 /-- info: 'rind.aarch64.Edwards25519.prove_spec' depends on axioms: [propext,
@@ -309,6 +335,15 @@ set_option rind.requireWitness false in
 set_option rind.requireWitness false in
 #print axioms Edwards25519.verify_spec
 
+/-- info: rind.aarch64.witness.vrfP256.encodeToCurve witnesses rind.aarch64.VrfP256.encode_to_curve_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t)] -/
+#guard_msgs in
+#check_witness VrfP256.encode_to_curve_spec using witness.vrfP256.encodeToCurve
+
 /-- info: 'rind.aarch64.VrfP256.encode_to_curve_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -321,16 +356,27 @@ set_option rind.requireWitness false in
  bignum_tomont_p256_spec,
  sha256_block_data_order_hw_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms VrfP256.encode_to_curve_spec
+
+/-- info: rind.aarch64.witness.vrfP256.proofToHash witnesses rind.aarch64.VrfP256.proof_to_hash_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t)] -/
+#guard_msgs in
+#check_witness VrfP256.proof_to_hash_spec using witness.vrfP256.proofToHash
 
 /-- info: 'rind.aarch64.VrfP256.proof_to_hash_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  sha256_block_data_order_hw_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms VrfP256.proof_to_hash_spec
+
+/-- info: rind.aarch64.witness.vrfP256.fromSeed witnesses rind.aarch64.VrfP256.from_seed_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness VrfP256.from_seed_spec using witness.vrfP256.fromSeed
 
 /-- info: 'rind.aarch64.VrfP256.from_seed_spec' depends on axioms: [propext,
  Classical.choice,
@@ -341,8 +387,13 @@ set_option rind.requireWitness false in
  bignum_tomont_p256_spec,
  p256_scalarmulbase_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms VrfP256.from_seed_spec
+
+/-- info: rind.aarch64.witness.vrfP256.publicKeyNew witnesses rind.aarch64.VrfP256.public_key_new_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness VrfP256.public_key_new_spec using witness.vrfP256.publicKeyNew
 
 /-- info: 'rind.aarch64.VrfP256.public_key_new_spec' depends on axioms: [propext,
  Classical.choice,
@@ -355,8 +406,16 @@ set_option rind.requireWitness false in
  bignum_neg_p256_spec,
  bignum_tomont_p256_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms VrfP256.public_key_new_spec
+
+/-- info: rind.aarch64.witness.vrfP256.prove witnesses rind.aarch64.VrfP256.prove_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t)] -/
+#guard_msgs in
+#check_witness VrfP256.prove_spec using witness.vrfP256.prove
 
 /-- info: 'rind.aarch64.VrfP256.prove_spec' depends on axioms: [propext,
  Classical.choice,
@@ -377,8 +436,16 @@ set_option rind.requireWitness false in
  p256_scalarmulbase_spec,
  sha256_block_data_order_hw_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms VrfP256.prove_spec
+
+/-- info: rind.aarch64.witness.vrfP256.verify witnesses rind.aarch64.VrfP256.verify_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t)] -/
+#guard_msgs in
+#check_witness VrfP256.verify_spec using witness.vrfP256.verify
 
 /-- info: 'rind.aarch64.VrfP256.verify_spec' depends on axioms: [propext,
  Classical.choice,
@@ -399,7 +466,6 @@ set_option rind.requireWitness false in
  p256_montjmixadd_spec,
  sha256_block_data_order_hw_spec] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms VrfP256.verify_spec
 
 /-- info: rind.aarch64.witness.oprf.ristrettoServerDerive witnesses rind.aarch64.OprfRistretto.server_derive; outside facts: [((∃
