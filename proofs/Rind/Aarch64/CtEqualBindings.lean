@@ -1,6 +1,7 @@
 module
-public import Rind.Aarch64.Generated.S2nBignum
+public import Rind.Aarch64.Funs
 import Rind.Aarch64.Ed25519
+import Rind.Aarch64.Generated.S2nBignum
 @[expose] public section
 open Aeneas Aeneas.Std rind.spec
 

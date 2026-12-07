@@ -749,7 +749,7 @@ theorem flatMap_range4 {α : Type} (f : ℕ → List α) :
 
 /-- `K-PKE.Encrypt`'s `u`, from `ek`'s seed and the randomness `r`. -/
 def specU (ps : ParameterSet) (ek : 𝔹 (384 * k ps + 32)) (r : 𝔹 32) (i : ℕ) : Polynomial :=
-  NTTInv (dot (k ps) (fun j => SampleNTT (slice ek (384 * k ps) 32 ‖ #v[(i : Byte)] ‖ #v[(j : Byte)]))
+  NTTInv (dot (k ps) (fun j => SampleNTT (((slice ek (384 * k ps) 32).append #v[(i : Byte)]).append #v[(j : Byte)]))
     (fun j => NTT (SamplePolyCBD (PRF (η₁ ps) r (j : Byte))))) + SamplePolyCBD (PRF η₂ r ((k ps + i : ℕ) : Byte))
 
 /-- `K-PKE.Encrypt`'s `v`, from `ek`, the message `m`, and the randomness `r`. -/
@@ -812,7 +812,7 @@ theorem encrypt_eq (ps : ParameterSet) (ek : 𝔹 (384 * k ps + 32)) (m r : 𝔹
 theorem kpke_encrypt_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) {X : Type}
     (P : Params ps X) (hP : IsSet ps P) (d : Decoded ps X) (ek : 𝔹 (384 * k ps + 32))
     (hd : DecodedHolds ps d (fun j => (PolyVector.ByteDecode (k := k ps) 12 (slice ek 0 (384 * k ps)))[j]!)
-      (fun i j => SampleNTT (slice ek (384 * k ps) 32 ‖ #v[(i : Byte)] ‖ #v[(j : Byte)])))
+      (fun i j => SampleNTT (((slice ek (384 * k ps) 32).append #v[(i : Byte)]).append #v[(j : Byte)])))
     (m : mid.mlkem.Message) (r : mid.mlkem.KpkeRandomness) :
     mid.mlkem.Decoded.kpke_encrypt P d m r ⦃ c =>
       toVec _ c.val (ct_length ps c) =

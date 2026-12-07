@@ -169,4 +169,33 @@ def ExProjective (P : EdPoint) (q : List U64) : Prop :=
     (wordsNat ((q.drop 12).take 4) * wordsNat ((q.drop 8).take 4) : Int) ≡
       wordsNat (q.take 4) * wordsNat ((q.drop 4).take 4) [ZMOD p25519]
 
+/-- HOL Light's bignum quadruple of four four-limb coordinates. -/
+def quadrupleNat (q : List U64) : Nat × Nat × Nat × Nat :=
+  (wordsNat (q.take 4), wordsNat ((q.drop 4).take 4), wordsNat ((q.drop 8).take 4),
+    wordsNat ((q.drop 12).take 4))
+
+/-- HOL Light's projective relation also requires reduced affine coordinates. -/
+def edProjectiveCoords (P : EdPoint) (xyz : Nat × Nat × Nat) : Prop :=
+  let (X, Y, Z) := xyz
+  (0 ≤ P.1 ∧ P.1 < p25519 ∧ 0 ≤ P.2 ∧ P.2 < p25519) ∧
+    X < p25519 ∧ Y < p25519 ∧ Z < p25519 ∧ Z ≠ 0 ∧
+    (X : Int) ≡ P.1 * Z [ZMOD p25519] ∧ (Y : Int) ≡ P.2 * Z [ZMOD p25519]
+
+/-- HOL Light's extended projective relation includes its fourth coordinate. -/
+def edExProjectiveCoords (P : EdPoint) (xyzw : Nat × Nat × Nat × Nat) : Prop :=
+  let (X, Y, Z, W) := xyzw
+  edProjectiveCoords P (X, Y, Z) ∧ W < p25519 ∧ (W * Z : Int) ≡ X * Y [ZMOD p25519]
+
+theorem edProjectiveCoords_of_array (P : EdPoint) (q : List U64) (hp : edOnCurve P)
+    (hq : Projective P q) : edProjectiveCoords P (tripleNat q) :=
+  ⟨⟨hp.1, hp.2.1, hp.2.2.1, hp.2.2.2.1⟩, hq⟩
+
+theorem edExProjectiveCoords_of_array (P : EdPoint) (q : List U64) (hp : edOnCurve P)
+    (hq : ExProjective P q) : edExProjectiveCoords P (quadrupleNat q) :=
+  ⟨edProjectiveCoords_of_array P q hp hq.1, hq.2⟩
+
+theorem edExProjectiveCoords_to_array (P : EdPoint) (q : List U64)
+    (hq : edExProjectiveCoords P (quadrupleNat q)) : ExProjective P q :=
+  ⟨hq.1.2, hq.2⟩
+
 end rind.spec
