@@ -43,6 +43,9 @@ ROOTS = [
     "VerifiedGarbage.Spec.ChaCha20Poly1305",
     "VerifiedGarbage.Spec.Gcm.Powers8",
     "VerifiedGarbage.Spec.Gcm.Prepared",
+    # The memory model's lemmas, which rind's proofs of its copies of
+    # BoringSSL's AVX2 and AVX-512 AES-GCM update kernels use.
+    "VerifiedGarbage.Proof.Framework.Mem",
     "VerifiedGarbage.Spec.MlKem",
     "VerifiedGarbage.Spec.Rsa.PrivatePrecompute",
     # FIPS 204, which admin/spec-tests runs and rind's ML-DSA theorems are
