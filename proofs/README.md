@@ -402,8 +402,8 @@ those inputs, in any worktree, restores in under a second.
   `SHA1_BLOCK_DATA_ORDER_NEON_SUBROUTINE_SAFE` also bounds that routine's
   trace with `memaccess_inbounds`: every load stays inside the 120 bytes
   below the stack pointer, the state, the message, or the four round
-  constants, and every store inside the stack region or the state. As for
-  armv7 SHA-256, the other two routines' traces carry no such bound. The shared
+  constants, and every store inside the stack region or the state. The other
+  two routines' traces carry no such bound. The shared
   specification, `sha1_spec.ml`, checks the padded `abc` block against its
   known digest. The proof reads the four round constants from the same
   release object as the instruction bytes.
